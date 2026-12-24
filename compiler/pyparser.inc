@@ -223,11 +223,11 @@ var
     materialised by PyFlushImportAliases at the head of the module body.
     PyImpAliasSrc >= 0 is the exporting unit's SYMBOL; < 0 encodes a PROC as
     -(pi + 1). }
-  PyImpAliasSym: array[0..63] of Integer;
-  PyImpAliasSrc: array[0..63] of Integer;
+  PyImpAliasSym: array[0..2047] of Integer;
+  PyImpAliasSrc: array[0..2047] of Integer;
   { ...the PROC is a constant of a Pascal unit (`from math import pi`: math.pas
     has `function Pi`), so the name is bound to its value, not to a function }
-  PyImpAliasConst: array[0..63] of Boolean;
+  PyImpAliasConst: array[0..2047] of Boolean;
   { Which from-import STATEMENT queued this entry, as that statement's own
     token index. The self-capture scan asks "did the SAME statement just bind
     this name?", and neither cheaper answer survives: a queue INDEX is wrong
@@ -236,7 +236,7 @@ var
     silently stops firing; the raw queue is wrong because it spans every
     statement in the run. The token index is stable across both passes and
     unique per statement, so it is what actually identifies a statement. }
-  PyImpAliasStmt: array[0..63] of Integer;
+  PyImpAliasStmt: array[0..2047] of Integer;
   PyImpAliasCount: Integer;
   { The alias NAMES, kept after PyFlushImportAliases drains the queue above —
     call sites run long after the flush and still have to know that a name was
@@ -245,14 +245,14 @@ var
     module-level var for the plain spelling too, and treating that var as a
     rebinding shadows the real import with None. That is exactly what a first
     attempt at this did, and test_nilpy_fallback_import_try_wins caught it. }
-  PyAliasNameId: array[0..255] of Integer;
-  PyAliasNameUnit: array[0..255] of Integer;
+  PyAliasNameId: array[0..4095] of Integer;
+  PyAliasNameUnit: array[0..4095] of Integer;
   { ...and, when the alias names a stackless GENERATOR, that proc (else -1):
     see PyImportAliasGenProc. }
-  PyAliasNameGen: array[0..255] of Integer;
+  PyAliasNameGen: array[0..4095] of Integer;
   { ...and the proc the binding was made FROM (else -1): see
     PyImportAliasIsSameProc. }
-  PyAliasNameSrc: array[0..255] of Integer;
+  PyAliasNameSrc: array[0..4095] of Integer;
   PyAliasNameCount: Integer;
   PyTypingChanged: Boolean;
   PyHiddenSeq: Integer;   { serial for hidden for-in loop temps }
@@ -2262,6 +2262,15 @@ var
   PyStdAliasBase: array[0..127] of Integer;  { interned lowercase DOTTED root ('sys', 'os.path') }
   PyStdAliasUnit: array[0..127] of Integer;  { CurrentUnitIdx of the importer }
   PyStdAliasCount: Integer;
+  { the variables that from-imports of modules made, for a module that imports
+    from this one; a call by the name still means what was imported, unless the
+    module binds the name again }
+  PyFromImpSym: array[0..4095] of Integer;
+  PyFromImpCount: Integer;
+  { `from M import *` of a module: the importer and M }
+  PyStarOfUnit: array[0..127] of Integer;
+  PyStarOfSrc: array[0..127] of Integer;
+  PyStarOfCount: Integer;
   { `from sys import *` -- the ROOTS a star import named, per importing unit.
     Not an enumeration of members: a bare name falls back to asking whether a
     star root PROVIDES it (PyStdProvidesMember), the same question an explicit
@@ -2282,17 +2291,17 @@ var
   PyOptMissingSym: array[0..127] of Integer;  { interned names bound to None by an unresolved optional import }
   PyExprHadOptionalMissing: Boolean;  { the expression just parsed reached an unavailable module }
   PyOptMissingCount: Integer;
-  PyImpName: array[0..255] of Integer;      { interned lowercase name }
-  PyImpNameUnit: array[0..255] of Integer;  { CurrentUnitIdx of the importer }
-  PyImpNameSrc: array[0..255] of Integer;   { the unit it was imported FROM (FindUnitOrAlias), or -1 }
-  PyImpNameReal: array[0..255] of Integer;  { interned source spelling: `X` of `from M import X as Y` }
+  PyImpName: array[0..4095] of Integer;      { interned lowercase name }
+  PyImpNameUnit: array[0..4095] of Integer;  { CurrentUnitIdx of the importer }
+  PyImpNameSrc: array[0..4095] of Integer;   { the unit it was imported FROM (FindUnitOrAlias), or -1 }
+  PyImpNameReal: array[0..4095] of Integer;  { interned source spelling: `X` of `from M import X as Y` }
   PyImpNameCount: Integer;
   { What `from M import *` binds, read off M's source as its top level is
     parsed: every `def`/`class`/`NAME =` at M's top level, and the strings of
     an `__all__ = [...]` there (IsAll). PyStarImportRecord reads it. }
-  PyTopName: array[0..2047] of AnsiString;    { exact spelling }
-  PyTopNameUnit: array[0..2047] of Integer;   { the module's unit }
-  PyTopNameIsAll: array[0..2047] of Boolean;  { listed in __all__, not declared }
+  PyTopName: array[0..16383] of AnsiString;    { exact spelling }
+  PyTopNameUnit: array[0..16383] of Integer;   { the module's unit }
+  PyTopNameIsAll: array[0..16383] of Boolean;  { listed in __all__, not declared }
   PyTopNameCount: Integer;
   { True only while parsing a def's RETURN annotation: there Optional[int] maps
     to tyVariant (None = VT_EMPTY tag) instead of the tyInt64 0-sentinel, so
@@ -11035,8 +11044,22 @@ end;
   this module defines it (a def or a module-level variable, both tagged with the
   current unit) or imported it by name. A def in some OTHER module does not,
   even though flat unit scope makes it findable. bug-nilpy-imported-name-shadows-builtin-everywhere. }
+{ does srcUnit's `import *` give the name out: its __all__ has it, or there is
+  no __all__ and the name does not begin with `_` }
+function PyStarExports(const name: AnsiString; srcUnit: Integer): Boolean;
+var i: Integer;
+begin
+  Result := (name <> '') and (name[1] <> '_');
+  for i := 0 to PyTopNameCount - 1 do
+    if (PyTopNameUnit[i] = srcUnit) and PyTopNameIsAll[i] then
+    begin
+      Result := PyTopName[i] = name;
+      if Result then Exit;
+    end;
+end;
+
 function PyUnitImportedName(const name: AnsiString; unitIdx, srcUnit: Integer): Boolean;
-var i, ni: Integer;
+var i, j, ni: Integer;
 begin
   Result := False;
   ni := InternStr(LowerCase(name));
@@ -11047,18 +11070,49 @@ begin
       Result := True;
       Exit;
     end;
+  { by a star, unless the name was imported by itself too }
+  if name = '' then Exit;
+  for i := 0 to PyStarOfCount - 1 do
+    if (PyStarOfUnit[i] = unitIdx) and (PyStarOfSrc[i] = srcUnit) then
+    begin
+      Result := PyStarExports(name, srcUnit);
+      if not Result then Exit;
+      for j := 0 to PyImpNameCount - 1 do
+        if (PyImpName[j] = ni) and (PyImpNameUnit[j] = unitIdx) then Result := False;
+      Exit;
+    end;
+end;
+
+{ `from M import name`, or `from M import *`, in this module, where M has a def
+  of that name: a def of the same name in another module that happens to be
+  loaded, declUnit, is not what the name means here. }
+function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean;
+var i, ni, pi: Integer;
+begin
+  Result := True;
+  if name = '' then begin Result := False; Exit; end;
+  if PyImpNameCount > 0 then
+  begin
+    ni := InternStr(LowerCase(name));
+    for i := 0 to PyImpNameCount - 1 do
+      if (PyImpName[i] = ni) and (PyImpNameUnit[i] = CurrentUnitIdx) and
+         (PyImpNameSrc[i] >= 0) and (PyImpNameSrc[i] <> declUnit) and
+         (Strs[PyImpNameReal[i]].Text = name) and
+         (FindProcInUnit(name, PyImpNameSrc[i]) >= 0) then Exit;
+  end;
+  for i := 0 to PyStarOfCount - 1 do
+      if (PyStarOfUnit[i] = CurrentUnitIdx) and (PyStarOfSrc[i] <> declUnit) and
+         PyStarExports(name, PyStarOfSrc[i]) and
+         (FindProcInUnit(name, PyStarOfSrc[i]) >= 0) then Exit;
+  Result := False;
 end;
 
 procedure PyTopNameAdd(const nm: AnsiString; isAll: Boolean);
 var i: Integer;
 begin
   if (nm = '') or (CurrentUnitIdx < 0) then Exit;
-  { A declared name matters to a star import only when a builtin shares it
-    (PyStarImportRecord), so only those are kept; __all__ items all are,
-    since their presence is what says the module has an __all__. }
-  if (not isAll) and (not PythonSideDeclaresRoutine(nm, CurrentUnitIdx)) then Exit;
   for i := 0 to PyTopNameCount - 1 do
-    if (PyTopName[i] = nm) and (PyTopNameUnit[i] = CurrentUnitIdx) and
+    if (PyTopNameUnit[i] = CurrentUnitIdx) and (PyTopName[i] = nm) and
        (PyTopNameIsAll[i] = isAll) then Exit;       { the second pass }
   if PyTopNameCount > High(PyTopName) then Exit;
   PyTopName[PyTopNameCount] := nm;
@@ -11114,8 +11168,52 @@ end;
   small. A name M does not export stays reachable through flat scope, where
   CPython raises NameError: a known difference, and the same one a named
   from-import has. }
+function PyStarTakes(i, srcUnit: Integer; hasAll: Boolean): Boolean;
+begin
+  Result := False;
+  if PyTopNameUnit[i] <> srcUnit then Exit;
+  if hasAll then Result := PyTopNameIsAll[i]
+  else Result := (not PyTopNameIsAll[i]) and (Length(PyTopName[i]) > 0) and
+                 (PyTopName[i][1] <> '_');
+end;
+
+{ The names `from M import *` binds, written as tokens after the last one:
+  `a, b, c`. Inside a module a star import is then read as the from-import of
+  those names, so that the module has them for whoever imports it. Answers
+  where they start, -1 when M says nothing about its names (a Pascal unit). }
+function PyStarAsNameTokens(srcUnit: Integer): Integer;
+var i, n: Integer; hasAll: Boolean;
+
+  procedure Put(k: TTokenKind; const sv: AnsiString);
+  begin
+    EnsureTokCapacity(TokCount + 1);
+    Tokens[TokCount] := Tokens[TokPos - 1];
+    Tokens[TokCount].Kind := k;
+    Tokens[TokCount].SOffset := StoredName(sv);
+    Tokens[TokCount].SLen := Length(sv);
+    Inc(TokCount);
+    EnsureTokCapacity(TokCount + 1);
+  end;
+
+begin
+  Result := -1;
+  if srcUnit < 0 then Exit;
+  hasAll := False;
+  for i := 0 to PyTopNameCount - 1 do
+    if (PyTopNameUnit[i] = srcUnit) and PyTopNameIsAll[i] then hasAll := True;
+  n := 0;
+  for i := 0 to PyTopNameCount - 1 do
+    if PyStarTakes(i, srcUnit, hasAll) then
+    begin
+      if n = 0 then Result := TokCount else Put(tkComma, ',');
+      Put(tkIdent, PyTopName[i]);
+      Inc(n);
+    end;
+  if n > 0 then Put(tkNewline, '');
+end;
+
 procedure PyStarImportRecord(srcUnit: Integer);
-var i, j: Integer; hasAll, take: Boolean; nm: AnsiString;
+var i, j: Integer; hasAll: Boolean; nm: AnsiString;
 begin
   if srcUnit < 0 then Exit;
   hasAll := False;
@@ -11123,14 +11221,7 @@ begin
     if (PyTopNameUnit[i] = srcUnit) and PyTopNameIsAll[i] then hasAll := True;
   for i := 0 to PyTopNameCount - 1 do
   begin
-    if PyTopNameUnit[i] <> srcUnit then Continue;
-    if hasAll then take := PyTopNameIsAll[i]
-    else
-    begin
-      nm := PyTopName[i];
-      take := (not PyTopNameIsAll[i]) and (Length(nm) > 0) and (nm[1] <> '_');
-    end;
-    if not take then Continue;
+    if not PyStarTakes(i, srcUnit, hasAll) then Continue;
     nm := PyTopName[i];
     if not PythonSideDeclaresRoutine(nm, srcUnit) then Continue;
     if PyUnitImportedName(nm, CurrentUnitIdx, srcUnit) then Continue;
@@ -11141,6 +11232,14 @@ begin
     PyImpNameSrc[j] := srcUnit;
     PyImpNameReal[j] := InternStr(nm);
     Inc(PyImpNameCount);
+  end;
+  for i := 0 to PyStarOfCount - 1 do
+    if (PyStarOfUnit[i] = CurrentUnitIdx) and (PyStarOfSrc[i] = srcUnit) then Exit;
+  if PyStarOfCount <= High(PyStarOfUnit) then
+  begin
+    PyStarOfUnit[PyStarOfCount] := CurrentUnitIdx;
+    PyStarOfSrc[PyStarOfCount] := srcUnit;
+    Inc(PyStarOfCount);
   end;
 end;
 
@@ -17461,6 +17560,15 @@ end;
   one — the read side of PyStdAlias*. A name this module DECLARES wins: an
   import binds a name and a later def or assignment rebinds it, exactly as
   CPython scopes it. bug-n-a-from-import-of-a-compiler-provided-module-binds-no-names }
+function PyIsFromImpSym(si: Integer): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := 0 to PyFromImpCount - 1 do
+    if PyFromImpSym[i] = si then Exit;
+  Result := False;
+end;
+
 function PyStdAliasLookup(const nm: AnsiString; var member: AnsiString): AnsiString;
 var i, ni, pi, si: Integer;
 begin
@@ -17474,7 +17582,7 @@ begin
       pi := FindProcInUnit(nm, CurrentUnitIdx);
       if (pi >= 0) and PyDefBoundHere(pi) then Exit;
       si := FindSym(nm);
-      if (si >= 0) and (SymUnitIdx[si] = CurrentUnitIdx) then Exit;
+      if (si >= 0) and (SymUnitIdx[si] = CurrentUnitIdx) and not PyIsFromImpSym(si) then Exit;
       { The MEMBER, not the local name: `from sys import argv as av` puts `av`
         in scope and still means sys.ARGV. Keeping only the local spelling made
         the rename resolve nothing at all. }
@@ -18446,6 +18554,21 @@ begin
     reason math.log is lowered here — a BUILTIN unit cannot reach the RTL's
     transcendentals at all.
     bug-n-math-pow-domain-error-raises-the-wrong-exception }
+  { what is not a float when it is compiled may be a big int, or an object with
+    a __floor__ }
+  if ((pname = 'pymath_floor') or (pname = 'pymath_ceil') or (pname = 'pymath_trunc')) and
+     (nArgs = 1) and not TypeIsFloat(IntToTypeKind(ASTTk[ASTLeft[ASTLeft[callNode]]])) then
+  begin
+    procIdx := FindProc(pname + '_v');
+    if procIdx < 0 then Error('Nil Python: pylib (' + pname + '_v) not loaded');
+    ASTIVal[callNode] := procIdx;
+    ASTTk[callNode] := Ord(tyVariant);
+    ASTRight[callNode] := -1;
+    ASTLeft[ASTLeft[callNode]] := PyForceVariant(ASTLeft[ASTLeft[callNode]]);
+    LastExprTk := tyVariant;
+    Result := callNode;
+    Exit;
+  end;
   { math.sqrt(obj) handed the object's address on as the number }
   argNode := ASTLeft[callNode];
   i := 0;
@@ -32775,8 +32898,10 @@ end;
   variant where the second path is not merely stale but is a COPY and therefore
   wrong in exactly the same way. One routine now, called from both arms.
   bug-n-an-except-class-qualifier-is-consumed-one-dot-deep }
-function PyConsumeExceptClassName: AnsiString;
-var qual, joined: AnsiString; qualOk: Boolean;
+{ ci: the class, from the module named before the dot; two modules may each
+  have a class `error`. Without a module, or when it has none, by name. }
+function PyConsumeExceptClassName(var ci: Integer): AnsiString;
+var qual, joined: AnsiString; qualOk: Boolean; qualUnit: Integer;
 begin
   if CurTok.Kind <> tkIdent then
     Error('Nil Python: except: expected an exception class');
@@ -32785,13 +32910,15 @@ begin
   qual := '';
   joined := '';
   qualOk := False;                     { locals are NOT zeroed here }
+  qualUnit := -1;
   while (CurTok.Kind = tkDot) and (TokPos < TokCount) and
         (Tokens[TokPos].Kind = tkIdent) do
   begin
     { what we just held was a QUALIFIER segment, not the class }
     if qual = '' then begin qual := Result; joined := LowerCase(Result); end
     else begin qual := qual + '.' + Result; joined := joined + '_' + LowerCase(Result); end;
-    if not qualOk then qualOk := FindUnitOrAlias(joined) >= 0;
+    qualUnit := FindUnitOrAlias(joined);
+    if not qualOk then qualOk := qualUnit >= 0;
     Next;
     Result := CurTok.SVal;
     Next;
@@ -32818,6 +32945,11 @@ begin
           qual + '.' + Result + '` cannot be the class it says it is — the ' +
           'qualifier used to be discarded, which let this bind to any class ' +
           'spelled `' + Result + '` anywhere in the program');
+  ci := -1;
+  if qualUnit >= 0 then ci := PyClassOfUnit(Result, qualUnit);
+  if ci >= 0 then Exit;
+  if CaseEqual(Result, 'Exception') then ci := PyEnsureExceptionClass
+  else ci := FindUClass(Result);
 end;
 
 function PyParseTry: Integer;
@@ -32862,9 +32994,7 @@ begin
             `except (urllib.error.URLError, ...)` is how a fetch is. Both arms
             call one routine now; they used to hold two copies of it, and the
             copy carried the one-dot limit with it. }
-          className := PyConsumeExceptClassName;
-          if CaseEqual(className, 'Exception') then ci := PyEnsureExceptionClass
-          else ci := FindUClass(className);
+          className := PyConsumeExceptClassName(ci);
           if ci < 0 then Error('Nil Python: unknown exception class ' + className);
           if nExc > 15 then Error('Nil Python: too many exception classes in one except');
           excRecs[nExc] := REC_UCLASS_BASE + ci; Inc(nExc);
@@ -32894,9 +33024,7 @@ begin
         { `except tk.TclError:` / `except urllib.error.URLError:` — a QUALIFIED
           class, at any depth. Unit scope is flat, so the member name alone
           resolves; the qualifier just has to be consumed, WHOLE. }
-        className := PyConsumeExceptClassName;
-        if CaseEqual(className, 'Exception') then ci := PyEnsureExceptionClass
-        else ci := FindUClass(className);
+        className := PyConsumeExceptClassName(ci);
         if ci < 0 then Error('Nil Python: unknown exception class ' + className);
         recId := REC_UCLASS_BASE + ci;
         excRecs[0] := recId; nExc := 1;
@@ -44848,6 +44976,20 @@ end;
 
 { Is the name at token i of the main program a target anywhere else in it? A
   keyword argument of that name counts too, which only costs a type. }
+{ Is `nm` assigned to, or a loop's or `as`'s target, anywhere in this module? }
+function PyNameBoundInModule(const nm: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := PyScanLo to MainProgramTokCount - 2 do
+    if (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = nm) then
+      if (Tokens[k + 1].Kind = tkAssign) or
+         ((Tokens[k + 1].Kind = tkColon) and (Tokens[k + 2].Kind = tkAssign)) or
+         ((k > PyScanLo) and (Tokens[k - 1].Kind = tkFor)) or
+         ((k > PyScanLo) and (Tokens[k - 1].Kind = tkFunction)) then Exit;
+  Result := False;
+end;
+
 function PyBoundTwice(i: Integer): Boolean;
 var k: Integer; nm: AnsiString;
 begin
@@ -58387,14 +58529,19 @@ begin
   Result := CurTok.SVal;
   dotted := CurTok.SVal;
   { Python's `random` is lib/rtl/mimic_random.py; lib/rtl/random.pas has the
-    name in Pascal and would be found first. Not after a dot: `from .random
-    import x` is the package's own. }
-  if (dotted = 'random') and ((TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkDot)) and
-     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) then
+    name in Pascal and would be found first. The same for `platform`.
+    Not after a dot (`from .random import x` is the package's own), and not when the
+    program has a module of that name beside it, which comes first in Python. }
+  if ((dotted = 'random') or (dotted = 'platform')) and
+     ((TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkDot)) and
+     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
+     not (ElfRtFileExists(SourceFileDir + dotted + '.py') or
+          ElfRtFileExists(SourceFileDir + dotted + '.npy') or
+          ElfRtFileExists(SourceFileDir + dotted + '/__init__.py')) then
   begin
     Next;
-    PyShimAlias('random');
-    rootName := 'mimic_random';
+    PyShimAlias(dotted);
+    rootName := 'mimic_' + dotted;
     PyDottedImport := rootName;
     Result := rootName;
     Exit;
@@ -58929,7 +59076,8 @@ begin
       PyParseImportUnit(impName);
     end;
     { `from .mod import (A as B,` / `C)`: the parenthesised, line-broken list,
-      as in the unit arm of PyParseImportRun }
+      as in the unit arm of PyParseImportRun, which has bound what a star names }
+    if CurTok.Kind = tkStar then Next;
     impParen := Eat(tkLParen);
     if impParen then PySkipNewlines;
     while CurTok.Kind = tkIdent do
@@ -59112,6 +59260,7 @@ var impName, impAlias, impRoot, impReal: AnsiString; isCount: Boolean;
     aliasSelfIdx: Integer;      { scans the pending alias queue, so a source
                                   name is not captured by an alias this same
                                   from-import STATEMENT created a moment earlier }
+    starBack, starEnd, starAt: Integer;   { see PyStarAsNameTokens }
     aliasStmtTok: Integer;      { THIS from-import statement's token index --
                                   the stamp the scan below matches on }
     runMissed: Boolean;         { did ANY import in this run miss? see below }
@@ -59262,8 +59411,20 @@ begin
           { ...and the call-table members of a root that also has a unit:
             random's seed/choice live in the table, not in lib/rtl/random. }
           PyStdStarRecord(impDotted);
+          starBack := TokPos;
+          starEnd := TokCount;
+          starAt := -1;
+          if (CurrentUnitIdx >= 0) and (not SoftUnitMissed) then
+            starAt := PyStarAsNameTokens(FindUnitOrAlias(impName));
+          if starAt >= 0 then
+          begin
+            TokPos := starAt;
+            Next;
+          end;
         end
         else
+          starBack := -1;
+        if (starBack < 0) or (starAt >= 0) then
         begin
         { `from X import (a,` / `b)`: a parenthesised list, continued across
           lines. Without this the loop below saw '(' and ran zero times -- harmless
@@ -59522,7 +59683,7 @@ begin
               { nothing to do }
             else if aliasCi >= 0 then
               RegisterUClassAlias(StoredName(impAlias), Length(impAlias), aliasCi)
-            else if PyImpAliasCount < 64 then
+            else if PyImpAliasCount <= High(PyImpAliasSym) then
             begin
               { FindSym, not PyProgSym: the name belongs to the EXPORTING unit
                 and PyProgSym deliberately hides other units' symbols. Flat unit
@@ -59645,7 +59806,7 @@ begin
                   Syms[aliasSym].RecName := Syms[aliasRealSym].RecName;
                   SymSyncTypeRef(aliasSym);
                 end;
-                if PyAliasNameCount < 256 then
+                if PyAliasNameCount <= High(PyAliasNameId) then
                 begin
                   PyAliasNameId[PyAliasNameCount] := InternStr(LowerCase(impAlias));
                   PyAliasNameUnit[PyAliasNameCount] := CurrentUnitIdx;
@@ -59658,6 +59819,11 @@ begin
                   Inc(PyAliasNameCount);
                 end;
                 PyImpAliasSym[PyImpAliasCount] := aliasSym;
+                if (PyFromImpCount <= High(PyFromImpSym)) and not PyNameBoundInModule(impAlias) then
+                begin
+                  PyFromImpSym[PyFromImpCount] := aliasSym;
+                  Inc(PyFromImpCount);
+                end;
                 PyImpAliasStmt[PyImpAliasCount] := aliasStmtTok;
                 PyImpAliasConst[PyImpAliasCount] := aliasConst;
                 if aliasRealSym >= 0 then
@@ -59803,7 +59969,7 @@ begin
             if PyProgSym(impAlias) < 0 then optSym := AllocVar(impAlias, tyVariant);
             PyNoteOptionalMissingName(impAlias);
           end;
-          if PyImpNameCount < 256 then
+          if PyImpNameCount <= High(PyImpName) then
           begin
             PyImpName[PyImpNameCount] := InternStr(LowerCase(impAlias));
             PyImpNameUnit[PyImpNameCount] := CurrentUnitIdx;
@@ -59811,6 +59977,7 @@ begin
             PyImpNameReal[PyImpNameCount] := InternStr(impReal);
             Inc(PyImpNameCount);
           end;
+          if CurrentUnitIdx >= 0 then PyTopNameAdd(impAlias, False);
           if impParen then PySkipNewlines;
           if not Eat(tkComma) then Break;
           if impParen then PySkipNewlines;
@@ -59819,6 +59986,13 @@ begin
         begin
           PySkipNewlines;
           Expect(tkRParen, ')');
+        end;
+        if starBack >= 0 then
+        begin
+          { back to the newline after the star; the names' tokens go }
+          TokPos := starBack - 1;
+          TokCount := starEnd;
+          Next;
         end;
         end;
       end;
@@ -61492,6 +61666,8 @@ begin
   PyImpNameCount := 0;
   PyTopNameCount := 0;
   PyStdAliasCount := 0;
+  PyFromImpCount := 0;
+  PyStarOfCount := 0;
   PyStdStarCount := 0;
   PyOptMissingCount := 0;
   PyInferSelfCi := -1;
@@ -70502,6 +70678,14 @@ begin
           bug-nilpy-two-argument-round-of-an-int-returns-a-float }
         rndRawArg := CurASTNode;
         rndRawTk := LastExprTk;
+        if LastExprTk = tyClass then
+        begin
+          { an object: its __round__, found when it runs }
+          CurASTNode := PyForceVariant(CurASTNode);
+          rndRawArg := CurASTNode;
+          rndRawTk := tyVariant;
+          LastExprTk := tyVariant;
+        end;
         if (LastExprTk = tyVariant) then
         begin
           node := AllocNode(AN_CALL);

@@ -39,6 +39,7 @@ function PalBackendStat(path: PChar; var info: TPalFileStat): Integer;
 function PalBackendStatAt(dirHandle: Integer; path: PChar; var info: TPalFileStat): Integer;
 function PalBackendFstat(handle: Integer; var info: TPalFileStat): Integer;
 function PalBackendLstat(path: PChar; var info: TPalFileStat): Integer;
+function PalBackendFlock(handle, operation: Integer): Integer;
 function PalBackendFcntl(handle, cmd: Integer; arg: Int64): Integer;
 function PalBackendSync: Integer;
 function PalBackendSetsid: Integer;
@@ -214,7 +215,7 @@ const
   SYS_chdir = 80; SYS_linkat = 265; SYS_symlinkat = 266;
   SYS_unlinkat = 263; SYS_renameat = 264;
   SYS_socket=41; SYS_connect=42; SYS_accept4=288; SYS_bind=49; SYS_listen=50;
-  SYS_setsockopt=54; SYS_shutdown=48; SYS_fcntl=72;
+  SYS_setsockopt=54; SYS_shutdown=48; SYS_fcntl=72; SYS_flock=73;
   SYS_getsockopt=55; SYS_getsockname=51; SYS_getpeername=52; SYS_ioctl=16;
   SYS_sendto=44; SYS_recvfrom=45; SYS_ppoll=271;
   SYS_vfork = 58; SYS_fork = 57; SYS_execve = 59; SYS_pipe2 = 293; SYS_dup2 = 33; SYS_wait4 = 61; SYS_kill = 62;
@@ -242,7 +243,7 @@ const
   SYS_fsync = 118; SYS_fdatasync = 148; SYS_openat = 295; SYS_mkdirat = 296; SYS_getdents64 = 220; SYS_statx = 383;
   SYS_chdir = 12; SYS_linkat = 303; SYS_symlinkat = 304;
   SYS_unlinkat = 301; SYS_renameat = 302;
-  SYS_socketcall=102; SYS_fcntl=55;
+  SYS_socketcall=102; SYS_fcntl=55; SYS_flock=143;
   SC_SOCKET=1; SC_BIND=2; SC_CONNECT=3; SC_LISTEN=4; SC_ACCEPT4=18;
   SC_SETSOCKOPT=14; SC_SHUTDOWN=13; SC_SENDTO=11; SC_RECVFROM=12;
   SC_GETSOCKNAME=6; SC_GETSOCKOPT=15; SC_GETPEERNAME=7;
@@ -273,7 +274,7 @@ const
   SYS_chdir = 49; SYS_linkat = 37; SYS_symlinkat = 36;
   SYS_unlinkat = 35; SYS_renameat = 38;
   SYS_socket=198; SYS_connect=203; SYS_accept4=242; SYS_bind=200; SYS_listen=201;
-  SYS_setsockopt=208; SYS_shutdown=210; SYS_fcntl=25;
+  SYS_setsockopt=208; SYS_shutdown=210; SYS_fcntl=25; SYS_flock=32;
   SYS_getsockopt=209; SYS_getsockname=204; SYS_getpeername=205; SYS_ioctl=29;
   SYS_sendto=206; SYS_recvfrom=207; SYS_ppoll=73;
   SYS_clone = 220; SYS_execve = 221; SYS_pipe2 = 59; SYS_dup3 = 24; SYS_wait4 = 260; SYS_kill = 129;
@@ -302,7 +303,7 @@ const
   SYS_chdir = 12; SYS_linkat = 330; SYS_symlinkat = 331;
   SYS_unlinkat = 328; SYS_renameat = 329;
   SYS_socket=281; SYS_connect=283; SYS_accept4=366; SYS_bind=282; SYS_listen=284;
-  SYS_setsockopt=294; SYS_shutdown=293; SYS_fcntl=55;
+  SYS_setsockopt=294; SYS_shutdown=293; SYS_fcntl=55; SYS_flock=143;
   SYS_getsockopt=295; SYS_getsockname=286; SYS_getpeername=287; SYS_ioctl=54;
   SYS_sendto=290; SYS_recvfrom=292; SYS_ppoll=336;
   SYS_vfork = 190; SYS_fork = 2; SYS_execve = 11; SYS_pipe2 = 359; SYS_dup2 = 63; SYS_wait4 = 114; SYS_kill = 37;
@@ -357,7 +358,7 @@ const
   SYS_chdir = 49; SYS_linkat = 37; SYS_symlinkat = 36;
   SYS_unlinkat = 35; SYS_renameat = 38;
   SYS_socket=198; SYS_connect=203; SYS_accept4=242; SYS_bind=200; SYS_listen=201;
-  SYS_setsockopt=208; SYS_shutdown=210; SYS_fcntl=25;
+  SYS_setsockopt=208; SYS_shutdown=210; SYS_fcntl=25; SYS_flock=32;
   SYS_getsockopt=209; SYS_getsockname=204; SYS_getpeername=205; SYS_ioctl=29;
   SYS_sendto=206; SYS_recvfrom=207; SYS_ppoll=414;   { ppoll_time64 }
   SYS_clone = 220; SYS_execve = 221; SYS_pipe2 = 59; SYS_dup3 = 24; SYS_kill = 129;
@@ -411,7 +412,7 @@ const
   SYS_chdir = 41; SYS_linkat = 293; SYS_symlinkat = 294;
   SYS_unlinkat = 291; SYS_renameat = 292;
   SYS_socket=96; SYS_connect=101; SYS_accept4=333; SYS_bind=100; SYS_listen=102;
-  SYS_setsockopt=97; SYS_shutdown=99; SYS_fcntl=67;
+  SYS_setsockopt=97; SYS_shutdown=99; SYS_fcntl=67; SYS_flock=-1;
   SYS_getsockopt=98; SYS_getsockname=104; SYS_getpeername=105; SYS_ioctl=66;
   SYS_sendto=110; SYS_recvfrom=111; SYS_ppoll=414;   { ppoll_time64 }
   SYS_clone = 116; SYS_execve = 117; SYS_pipe2 = 311; SYS_dup3 = 310; SYS_wait4 = 121; SYS_kill = 123;
@@ -948,6 +949,12 @@ var empty: array[0..0] of Byte;
 begin
   empty[0] := 0;   { statx(fd, "", AT_EMPTY_PATH) = fstat }
   Result := DoStatx(handle, PChar(@empty[0]), PAL_AT_EMPTY_PATH, info);
+end;
+
+function PalBackendFlock(handle, operation: Integer): Integer;
+begin
+  if SYS_flock < 0 then Result := PAL_ERR_UNSUPPORTED
+  else Result := Integer(__pxxrawsyscall(SYS_flock, handle, operation, 0, 0, 0, 0));
 end;
 
 function PalBackendFcntl(handle, cmd: Integer; arg: Int64): Integer;

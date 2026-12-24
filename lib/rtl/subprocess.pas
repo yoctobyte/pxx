@@ -25,9 +25,9 @@ unit subprocess;
     check_output -> what the program wrote; getoutput / getstatusoutput(cmd).
     shell=True runs a string with /bin/sh -c; env= takes a dict; input= is fed
     to stdin.
-    subprocess.DEVNULL / PIPE / STDOUT — the constants. stdout= takes PIPE or
-      DEVNULL; stderr= takes PIPE, DEVNULL or STDOUT; stdin= takes PIPE or
-      DEVNULL.
+    subprocess.DEVNULL / PIPE / STDOUT — the constants. stdout=, stderr= and
+      stdin= take PIPE, DEVNULL, a file object or a descriptor; stderr= takes
+      STDOUT too.
     stdin=PIPE / stdout=PIPE / stderr=PIPE -> file objects on the parent's end
       of each pipe (write/flush/close, readline/read/close): a program driving
       a child line by line. They are unbuffered, so `bufsize=` is accepted and
@@ -309,28 +309,43 @@ end;
   caller means here. }
 function Given(const v: Variant): Boolean;
 begin
-  Result := (pyvartag(v) <> 0) and (pyvar_to_int(v) <> 0);
+  Result := pyvartag(v) <> 0;
+  if Result and pyvar_is_inttag(v) then Result := pyvar_to_int(v) <> 0;
+end;
+
+function IsConst(const v: Variant; k: Integer): Boolean;
+begin
+  Result := Given(v) and pyvar_is_inttag(v) and (pyvar_to_int(v) = k);
+end;
+
+{ A duplicate, above 2, of the descriptor given by itself or as an object with
+  a fileno(); -1 for none. A duplicate because the spawn closes what it has put
+  in place, and one file may be both stdout and stderr. }
+function FdOf(const v: Variant): Integer;
+begin
+  Result := -1;
+  if not Given(v) then Exit;
+  Result := PalFcntl(pyfd_of(v), 1030, 3);          { F_DUPFD_CLOEXEC }
+  if Result < 0 then pyos_raise_oserror(-Result);
 end;
 
 procedure CheckRedirect(const v: Variant; const which: AnsiString; stdoutOk: Boolean);
 begin
-  if not Given(v) then Exit;
-  if pyvar_to_int(v) = DEVNULL then Exit;
-  if pyvar_to_int(v) = PIPE then Exit;
-  if stdoutOk and (pyvar_to_int(v) = STDOUT_REDIRECT) then Exit;
+  if (not Given(v)) or IsConst(v, DEVNULL) or IsConst(v, PIPE) then Exit;
+  if stdoutOk and IsConst(v, STDOUT_REDIRECT) then Exit;
+  if pyfd_of(v) >= 0 then Exit;
   raise ValueError.Create('subprocess: ' + which + '= takes PIPE, DEVNULL' +
-                          ' (or STDOUT, for stderr) or nothing; a file object' +
-                          ' or descriptor is not supported yet');
+                          ' (or STDOUT, for stderr), a file or a descriptor');
 end;
 
 function WantsDevNull(const v: Variant): Boolean;
 begin
-  Result := Given(v) and (pyvar_to_int(v) = DEVNULL);
+  Result := IsConst(v, DEVNULL);
 end;
 
 function WantsPipe(const v: Variant): Boolean;
 begin
-  Result := Given(v) and (pyvar_to_int(v) = PIPE);
+  Result := IsConst(v, PIPE);
 end;
 
 { A file object on one end of a pipe. TPyFile's raw fd is unbuffered, which is
@@ -441,6 +456,11 @@ begin
   else if WantsPipe(stdout) then
   begin
     if not MakePipe(outR, outW) then pyos_raise_oserror(24);
+  end
+  else
+  begin
+    devNull := FdOf(stdout);
+    outW := devNull;
   end;
   if WantsDevNull(stderr) then
   begin
@@ -451,8 +471,13 @@ begin
   begin
     if not MakePipe(errR, errW) then pyos_raise_oserror(24);
   end
-  else if Given(stderr) and (pyvar_to_int(stderr) = STDOUT_REDIRECT) then
-    errW := -2;                                     { fd 2 := the child's fd 1 }
+  else if IsConst(stderr, STDOUT_REDIRECT) then
+    errW := -2                                      { fd 2 := the child's fd 1 }
+  else
+  begin
+    devNullErr := FdOf(stderr);
+    errW := devNullErr;
+  end;
   if WantsDevNull(stdin) then
   begin
     devNullIn := PalOpen(PChar('/dev/null'), 0, 0);   { O_RDONLY }
@@ -461,6 +486,11 @@ begin
   else if WantsPipe(stdin) then
   begin
     if not MakePipe(inR, inW) then pyos_raise_oserror(24);
+  end
+  else
+  begin
+    devNullIn := FdOf(stdin);
+    inR := devNullIn;
   end;
   returncode := -1;
   { cwd=: the PAL's spawn has no chdir in the child, so the PARENT steps into

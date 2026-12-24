@@ -21,6 +21,9 @@ function px_utime(const p: AnsiString; aSec, aNs, mSec, mNs: Int64): Int64;
 function px_urandom(n: Int64): TPyBytes;
 function px_uname: TPyList;
 function px_winsize(fd: Int64): TPyList;
+{ a new terminal's two ends: [master, slave] }
+function px_openpty: TPyList;
+function px_pgrp(fd, setTo: Int64): Int64;
 { [pid, wait status] }
 function px_wait(pid, options: Int64): TPyList;
 function px_exec(const path: AnsiString; argv, env: TPyList): Int64;
@@ -86,6 +89,8 @@ begin
     18: Result := PalFchown(a, b, c);
     19: Result := PalGetSid(a);
     20: Result := PalExit(a);
+    21: Result := PalFcntl(a, 1, 0);         { F_GETFD }
+    22: Result := PalFcntl(a, 2, b);         { F_SETFD }
   else Result := -38;
   end;
   if (Result < 0) and (op <> 16) then Failed(Result, '', '');
@@ -197,6 +202,41 @@ begin
   if r < 0 then Failed(r, '', '');
   Result.append(Int64(w[1]));
   Result.append(Int64(w[0]));
+end;
+
+function px_openpty: TPyList;
+var m, sl, r: Int64; n: Integer; p: AnsiString;
+begin
+  Result := TPyList.Create;
+  p := '/dev/ptmx';
+  m := PalOpen(PChar(p), $80102, 0);              { O_RDWR, O_NOCTTY, O_CLOEXEC }
+  if m < 0 then Failed(m, '', '');
+  n := 0;
+  r := PalIoctl(m, NativeInt($40045431), @n);     { TIOCSPTLCK: unlock the slave }
+  if r = 0 then r := PalIoctl(m, NativeInt($80045430), @n);       { TIOCGPTN }
+  sl := r;
+  if r = 0 then
+  begin
+    p := '/dev/pts/' + pystr_of(Int64(n));
+    sl := PalOpen(PChar(p), $80102, 0);
+  end;
+  if sl < 0 then
+  begin
+    PalClose(m);
+    Failed(sl, '', '');
+  end;
+  Result.append(m);
+  Result.append(sl);
+end;
+
+function px_pgrp(fd, setTo: Int64): Int64;
+var n: Integer;
+begin
+  n := setTo;
+  if setTo < 0 then Result := PalIoctl(fd, $540F, @n)              { TIOCGPGRP }
+  else Result := PalIoctl(fd, $5410, @n);
+  if Result < 0 then Failed(Result, '', '');
+  Result := n;
 end;
 
 function px_wait(pid, options: Int64): TPyList;

@@ -886,6 +886,11 @@ begin
   Error('internal: PyParamDefaultAt reached in a build without the NilPy frontend');
 end;
 
+function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean;
+begin
+  PyNameBoundElsewhere := False;
+end;
+
 function PyUnitImportedName(const name: AnsiString; unitIdx, srcUnit: Integer): Boolean;
 begin
   Error('internal: PyUnitImportedName reached in a build without the NilPy frontend');

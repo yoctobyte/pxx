@@ -503,3 +503,4 @@ function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statem
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;
+function ElfRtFileExists(const path: AnsiString): Boolean; forward;   { real body in elfreader.inc }

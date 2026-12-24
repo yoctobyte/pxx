@@ -1,0 +1,13 @@
+import platform
+import os
+from platform import system, uname as un
+print(platform.system(), system(), platform.machine() == os.uname().machine, platform.node() == os.uname().nodename)
+u = un()
+print(u.system, len(u), u[0], u.release == platform.release(), list(u)[4] == u.machine)
+a, b, c, d, e, f = platform.uname()
+print(a, e == u.machine, platform.version() == u.version)
+print(platform.platform().startswith("Linux-"), platform.python_implementation(), platform.architecture()[0])
+print(".".join(platform.python_version_tuple()) == platform.python_version(), platform.mac_ver(), platform.win32_ver())
+print("ID" in platform.freedesktop_os_release(), repr(u).startswith("uname_result(system='Linux', node="))
+if platform.system() == "Windows":
+    print("no")

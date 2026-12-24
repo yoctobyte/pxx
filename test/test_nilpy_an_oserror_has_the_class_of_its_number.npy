@@ -1,0 +1,40 @@
+import os
+def show(e):
+    print(type(e).__name__, e, e.errno, e.strerror, e.filename, e.filename2, e.args)
+show(OSError(2, "gone"))
+show(OSError(13, "no", "f.txt"))
+show(OSError(17, "there", "a", None, "b"))
+show(OSError(99, "odd"))
+show(OSError(32, "pipe"))
+show(OSError(104, "reset"))
+show(OSError("x"))
+show(OSError(2, "s", None))
+try:
+    raise OSError(2, "gone", "a.txt")
+except FileNotFoundError as e:
+    print("fnf", e, repr(e.filename), repr(e))
+try:
+    raise OSError(111, os.strerror(111))
+except ConnectionError as e:
+    print(type(e).__name__, e)
+class Mine(OSError):
+    pass
+try:
+    raise Mine(2, "gone")
+except OSError as e:
+    print(type(e).__name__, e, isinstance(e, FileNotFoundError), e.filename)
+try:
+    open("/nonexistent/file")
+except OSError as e:
+    print(e.filename, e.filename2, e.errno, e)
+try:
+    os.rename("/nonexistent/a", "/nonexistent/b")
+except OSError as e:
+    print(e.filename, e.filename2, e)
+try:
+    os.listdir("/nonexistent/d")
+except Exception as e:
+    print(e.filename)
+e = PermissionError(1, "x", "y")
+print(e, e.filename)
+print(type(OSError(4, "x")).__name__)

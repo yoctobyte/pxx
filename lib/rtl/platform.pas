@@ -155,6 +155,7 @@ function PalStat(path: PChar; var info: TPalFileStat): Integer;
 function PalStatAt(dirHandle: Integer; path: PChar; var info: TPalFileStat): Integer;
 function PalFstat(handle: Integer; var info: TPalFileStat): Integer;
 function PalLstat(path: PChar; var info: TPalFileStat): Integer;
+function PalFlock(handle, operation: Integer): Integer;
 function PalFcntl(handle, cmd: Integer; arg: Int64): Integer;
 function PalSync: Integer;
 function PalSetsid: Integer;
@@ -536,6 +537,11 @@ end;
 function PalLstat(path: PChar; var info: TPalFileStat): Integer;
 begin
   Result := PalBackendLstat(path, info);
+end;
+
+function PalFlock(handle, operation: Integer): Integer;
+begin
+  Result := PalBackendFlock(handle, operation);
 end;
 
 function PalFcntl(handle, cmd: Integer; arg: Int64): Integer;

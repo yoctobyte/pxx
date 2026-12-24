@@ -1,0 +1,16 @@
+FileNotFoundError [Errno 2] gone 2 gone None None (2, 'gone')
+PermissionError [Errno 13] no: 'f.txt' 13 no f.txt None (13, 'no')
+FileExistsError [Errno 17] there: 'a' -> 'b' 17 there a b (17, 'there')
+OSError [Errno 99] odd 99 odd None None (99, 'odd')
+BrokenPipeError [Errno 32] pipe 32 pipe None None (32, 'pipe')
+ConnectionResetError [Errno 104] reset 104 reset None None (104, 'reset')
+OSError x None None None None ('x',)
+FileNotFoundError [Errno 2] s 2 s None None (2, 's', None)
+fnf [Errno 2] gone: 'a.txt' 'a.txt' FileNotFoundError(2, 'gone')
+ConnectionRefusedError [Errno 111] Connection refused
+Mine [Errno 2] gone False None
+/nonexistent/file None 2 [Errno 2] No such file or directory: '/nonexistent/file'
+/nonexistent/a /nonexistent/b [Errno 2] No such file or directory: '/nonexistent/a' -> '/nonexistent/b'
+/nonexistent/d
+[Errno 1] x: 'y' y
+InterruptedError

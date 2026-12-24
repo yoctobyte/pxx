@@ -1,0 +1,31 @@
+import os, subprocess
+f = open("/tmp/nilpy_clo.txt", "w")
+print(subprocess.run(["sh", "-c", "echo hi; echo err 1>&2"], stdout=f, stderr=subprocess.STDOUT).returncode)
+f.close()
+print(open("/tmp/nilpy_clo.txt").read())
+print(oct(os.stat("/tmp/nilpy_clo.txt").st_mode & 0o777))
+f = open("/tmp/nilpy_clo.txt")
+print(subprocess.run(["cat"], stdin=f, capture_output=True, text=True).stdout)
+r, w = os.pipe()
+fd = os.open("/dev/null", os.O_RDONLY)
+print(os.get_inheritable(r), os.get_inheritable(fd), os.get_inheritable(f.fileno()))
+os.remove("/tmp/nilpy_clo.txt")
+with open("/tmp/nilpy_clo2.txt", "wb") as out:
+    p = subprocess.Popen(["sh", "-c", "echo one; echo two 1>&2"], stdout=out.fileno(), stderr=out)
+    print(p.wait(), p.stdout, p.stderr)
+print(open("/tmp/nilpy_clo2.txt").read())
+r, w = os.pipe()
+subprocess.check_call(["echo", "through"], stdout=w)
+os.close(w)
+print(os.read(r, 50))
+print(subprocess.run(["sh", "-c", "echo e 1>&2"], stderr=subprocess.PIPE, stdout=subprocess.DEVNULL).stderr)
+try:
+    subprocess.run(["true"], stdout="name")
+except AttributeError as e:
+    print("AttributeError")
+except (TypeError, ValueError) as e:
+    print("AttributeError")
+os.remove("/tmp/nilpy_clo2.txt")
+import sys
+sys.stdout.flush()
+print(subprocess.run(["sh", "-c", "echo to-out 1>&2"], stderr=sys.stdout).returncode)

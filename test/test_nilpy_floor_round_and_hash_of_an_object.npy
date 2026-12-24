@@ -1,0 +1,57 @@
+import math
+from math import floor, ceil, trunc
+import nilpy_math_functions_mod as m
+
+print(m.low(-4, -8), m.low(2 ** 70, 2 ** 71 * 3), m.cut(-2.5), m.gcd(12, 18))
+
+
+class Third:
+    def __init__(self, n):
+        self.n = n
+
+    def __floor__(self):
+        return self.n // 3
+
+    def __ceil__(self):
+        return -(-self.n // 3)
+
+    def __trunc__(self):
+        return int(self.n / 3)
+
+    def __round__(self, ndigits=None):
+        return ("rounded", self.n, ndigits)
+
+
+class Whole:
+    def __round__(self):
+        return 5
+
+
+def each(x):
+    return (math.floor(x), math.ceil(x), math.trunc(x), round(x), round(x, 1), round(x, -1))
+
+
+t = Third(-7)
+print(floor(t), ceil(t), trunc(t), math.floor(t), round(t), round(t, 2), round(Whole()), each(t))
+print(each(2.5), each(-3.5), each(7), each(1e300), each(2 ** 70 + 1), each(True))
+print(math.floor(2 ** 80), round(25 * 10 ** 30, -31), round(35 * 10 ** 30, -31), round(-(10 ** 25) - 7, -1), math.ceil(2 ** 53 + 1))
+for f in (lambda: math.floor(float("nan")), lambda: each(float("inf")), lambda: round(object()), lambda: math.trunc("a")):
+    try:
+        print(f())
+    except (ValueError, OverflowError, TypeError) as e:
+        print(type(e).__name__, e)
+
+
+class Named:
+    def __init__(self, n):
+        self.n = n
+
+    def __hash__(self):
+        return hash(self.n)
+
+    def __eq__(self, o):
+        return self.n == (o.n if isinstance(o, Named) else o)
+
+
+for k in (0.5, -1, 0, 3, "abc", "", 2 ** 70, -(2 ** 65), 1e300, (1, "a"), (0.5, 2), None, True, 2 ** 62, b"xy"):
+    print({Named(k): "h"}.get(k), {k: "k"}.get(Named(k)), Named(k) in {k}, k in {Named(k)}, len({Named(k), k}))

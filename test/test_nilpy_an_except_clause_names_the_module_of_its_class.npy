@@ -1,0 +1,18 @@
+import exc_one, exc_two
+
+for m in (1, 2):
+    try:
+        if m == 1:
+            exc_one.fail()
+        else:
+            exc_two.fail()
+    except exc_one.error as e:
+        print("one", e)
+    except exc_two.error as e:
+        print("two", e)
+    try:
+        exc_two.fail()
+    except (KeyError, exc_one.error):
+        print("wrong")
+    except (ValueError, exc_two.error) as e:
+        print("right", e)

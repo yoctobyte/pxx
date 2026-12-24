@@ -1,0 +1,13 @@
+7 32 b'\x03' True True
+0 1 0 True
+True
+(33, 101) (33, 101, 0, 0)
+busy [Errno 11] Resource temporarily unavailable
+1
+0
+error (25, 'Inappropriate ioctl for device')
+[Errno 9] Bad file descriptor
+someone
+True /dev/tty True False
+b'hello\r\n'
+Connection timed out | Unknown error 41 | Memory page has hardware error | Unknown error 134

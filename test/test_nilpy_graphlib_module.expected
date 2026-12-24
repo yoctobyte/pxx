@@ -1,0 +1,11 @@
+['A', 'B', 'C', 'D']
+(1, 2, 5) True
+(3,) True
+(4,) True
+False
+nodes are in a cycle True 4 True
+node 9 was not added using add()
+node 3 was already marked done
+Nodes cannot be added after a call to prepare()
+prepare() must be called first
+node 1 was not passed out (still not ready)

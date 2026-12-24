@@ -35,6 +35,7 @@ Modules for Nil Python:
 - [`tempfile`](#tempfile-temporary-files-and-directories): temporary files and directories.
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
+- [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
 - [`collections`](#collections-counter-and-deque): `Counter` and `deque`.
 - [`html`](#html-escaping-text-for-html): escaping text for HTML.
 - [`markdown`](#markdown-readme-shaped-markdown-to-html): Markdown to HTML.
@@ -920,10 +921,38 @@ print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 
 ```text
 42 20
-[2, 3, 4, 1] [90, 81, 80] ['b', 'b', 'b', 'b']```
+[2, 3, 4, 1] [90, 81, 80] ['b', 'b', 'b', 'b']
+```
 
 CPython prints the same. A distribution that goes through `log` or `exp`
 (`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
+
+## `fractions`, `graphlib`, `platform` and the terminal modules for Nil Python
+
+- `fractions`: `Fraction`, whole, with its formatting.
+- `graphlib`: `TopologicalSorter` and `CycleError`.
+- `platform`: what `uname` knows, and `freedesktop_os_release`.
+  `platform.libc_ver()` is empty, since a program built here carries no C library.
+- `termios`, `tty` and `fcntl`: terminal settings, `ioctl`, `flock`, `lockf`.
+- `getpass`: `getpass` and `getuser`.
+
+```python
+from fractions import Fraction
+from graphlib import TopologicalSorter
+import platform
+
+print(Fraction(3, 4) + Fraction("0.1"), Fraction(1.5), Fraction(22, 7).limit_denominator(5))
+print(list(TopologicalSorter({"link": ["build"], "build": ["fetch"]}).static_order()))
+print(platform.system())
+```
+
+```text
+17/20 3/2 16/5
+['fetch', 'build', 'link']
+Linux
+```
+
+CPython prints the same.
 
 ## `collections`: `Counter` and `deque`
 
@@ -1052,8 +1081,10 @@ Where it differs from Python-Markdown:
 
 ## `subprocess`: running other programs
 
-`run`, `call` and `Popen` with `wait` and `poll`, and `subprocess.DEVNULL` for
-`stdout`.
+`run`, `call`, `check_call`, `check_output`, `getoutput` and `Popen`, with
+`capture_output`, `input`, `timeout`, `check`, `cwd`, `env` and `shell`.
+`stdout`, `stderr` and `stdin` take `PIPE`, `DEVNULL`, an open file or a
+descriptor, and `stderr` takes `STDOUT` too.
 
 ```python
 import subprocess
@@ -1083,13 +1114,9 @@ Where it differs from CPython, on v451:
   `subprocess.call(["true"])` returns 127, where CPython finds `/bin/sh` and
   `/bin/true` and returns 3 and 0. Fixed after v451 (8356b05c2a): the program
   is looked up in `PATH`, and those two calls return 3 and 0.
-- There is no way to read a child's output yet. `run` refuses
-  `capture_output=`, `stdout=`, `shell=`, `check=` and `cwd=` when the program
-  is compiled (`run has no parameter named ...`), `check_output` and
-  `communicate` do not exist, and `Popen(..., stdout=subprocess.PIPE)` stops
-  the program with `subprocess: stdout= is not supported yet (only DEVNULL or
-  omitted)`.
-- `stderr=subprocess.DEVNULL` is accepted but not honoured: the child's
+- On v451 there is no way to read a child's output: `capture_output=`,
+  `check_output`, `communicate` and `stdout=subprocess.PIPE` came after it.
+- On v451 `stderr=subprocess.DEVNULL` is accepted but not honoured: the child's
   standard error still reaches the terminal.
 
 ## Next

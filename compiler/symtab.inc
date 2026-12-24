@@ -1359,6 +1359,7 @@ function DeclVisibleBareRoutine(declUnit: Integer; declInImpl: Boolean;
 function PythonSideDeclaresRoutine(const name: AnsiString;
                                    exceptUnit: Integer): Boolean; forward;
 function PyUnitImportedName(const name: AnsiString; unitIdx, srcUnit: Integer): Boolean; forward;
+function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean; forward;
 { Did `unitIdx` bind `name` with a `from <srcUnit> import name` (pyparser.inc,
   where the import table lives)? }
 { …and its helper, whose BODY sits below ProcNameMatches because it calls it —
@@ -1763,7 +1764,7 @@ begin
   if UnitIsPyModule(declUnit) and (declUnit <> CurrentUnitIdx) then
   begin
     if PyUnitImportedName(name, CurrentUnitIdx, declUnit) then Exit;
-    if PythonSideDeclaresRoutine(name, declUnit) then
+    if PythonSideDeclaresRoutine(name, declUnit) or PyNameBoundElsewhere(name, declUnit) then
       DeclVisibleBareRoutine := False;
     Exit;
   end;

@@ -655,10 +655,10 @@ type
     pylib's own file calls (pyos_raise_for, which stores the same pair) answer
     alike. MicroPython drivers test `e.errno` or `e.args[0]` against an errno
     to tell "no device" from a real failure, so both must see the number.
-    The three-argument form (a filename) is NOT handled: str and args are
-    CPython's only up to two arguments. }
+    A third argument is the file name, a fifth the second one. }
   OSError           = class(Exception)
   public
+    filename, filename2: Variant;
     { __prop_get_ spelling: the runtime getattr (PyPropertyGet) finds a
       property by that name, which is how a receiver typed only as an
       exception -- `except Exception as e` -- reaches it. }
@@ -2466,6 +2466,8 @@ function pysys_module_file(const modBase: AnsiString): AnsiString;
 { select.select(r, w, x, timeout): the ready-sets triple. The shim returns three
   empty lists (nothing ready), which is the safe answer for the non-tty default
   and all uforth asks of it. }
+{ the descriptor `v` is, or what its fileno() answers; TypeError without one }
+function pyfd_of(const v: Variant): Int64;
 function pyselect_select(const r: Variant; const w: Variant; const x: Variant; const t: Variant): TPyList;
 { open(path[, mode, encoding=...]) in READ mode -> a TPyList of the file's
   lines, each keeping its trailing '\n' exactly as Python's `for line in f`
@@ -3040,6 +3042,11 @@ function pymath_fabs(x: Double): Double;
   positives (trunc(-2.5) is -2, floor(-2.5) is -3).
   bug-n-math-trunc-and-log-need-frontend-intercepts }
 function pymath_trunc(x: Double): Int64;
+{ ...and of what is a number only when the program runs: an int of any size, a
+  float past 2**63, an object with a __floor__, __ceil__ or __trunc__ }
+function pymath_floor_v(const x: Variant): Variant;
+function pymath_ceil_v(const x: Variant): Variant;
+function pymath_trunc_v(const x: Variant): Variant;
 { math.copysign — cannot live in lib/rtl/math.pas under this name at all: a
   Pascal `copysign` there hijacks libc's in every C program through pxxcio
   (bug-c-pascal-math-names-hijack-libc-through-pxxcio, measured — copysign(3,-1)
@@ -11304,18 +11311,6 @@ begin
   raise TypeError.Create('unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''');
 end;
 
-{ a float beyond Int64 is the big int it equals: hash that one's digits.
-  One inside Int64 (9.2e18 < x < 2^63) is the plain int. }
-function PyBigFloatHash(d: Double): NativeUInt;
-var v: Variant; p: PPyVarRec;
-begin
-  v := PyFloatToIntV(d);
-  p := PPyVarRec(@v);
-  if p^.VType = 8193 then
-    Result := PyStrBytesHash(PChar(p^.Payload), Integer(PInt64(NativeInt(p^.Payload) - 8)^))
-  else Result := NativeUInt(p^.Payload);
-end;
-
 function PyCharKeyHash(p: PPyVarRec): NativeUInt;
 var s: AnsiString;
 begin
@@ -11323,11 +11318,16 @@ begin
   Result := PyStrBytesHash(PChar(s), Length(s));
 end;
 
-function PyVarHashKey(p: PPyVarRec): NativeUInt;
-{ Hash CONSISTENT WITH PyVarEq (equal keys MUST hash equal):
-  - int-family VT_INT/VT_INT64/VT_BOOL (1/2/4): by payload, tag-independent
-    (PyVarEq compares these cross-tag by value);
-  - VT_PROMO_INT64 (8193) and VT_STRING (6): by string CONTENT;
+function PyIntHash(v: Int64): Int64; forward;
+function PyFloatHash(d: Double; var h: Int64): Boolean; forward;
+function PyBigHash(p: PPyVarRec): Int64; forward;
+
+function PyVarHashRaw(p: PPyVarRec): NativeUInt;
+{ What hash() answers, unless the key is an object with a __hash__ of its own.
+  Hash CONSISTENT WITH PyVarEq (equal keys MUST hash equal):
+  - a number of any tag by its VALUE, as Python documents it (PyIntHash): a
+    program's own __hash__ that answers hash(0.5) must find the key 0.5;
+  - VT_STRING (6): by string CONTENT;
   - VT_OBJECT (7) holding a TPyList: by ELEMENT CONTENT, recursively. A tuple
     lowers to a TPyList, so `d[(1, 2)]` hashed the list HANDLE while PyVarEq
     compares two distinct lists element by element — every tuple key stored fine
@@ -11336,30 +11336,21 @@ function PyVarHashKey(p: PPyVarRec): NativeUInt;
     identity hash, which is what PyVarEq's identity compare needs;
   - else: same VType required by PyVarEq, so hash (VType, payload).
   A wrong hash here silently loses keys, so this mirrors PyVarEq arm-for-arm. }
-var h: NativeUInt; ol: TObject; k: Integer; dv: Double; cc, cr: Pointer; fr: TPyVarRec;
+var h: NativeUInt; n: Int64; ol: TObject; k: Integer; cc, cr: Pointer; fr: TPyVarRec;
     rg: TPyRange;
 begin
   if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) then
-    h := NativeUInt(p^.Payload)
+    h := NativeUInt(PyIntHash(p^.Payload))
   else if p^.VType = 3 then
   begin
-    { A float that is numerically an INTEGER must hash as that integer, because
-      PyVarEq now says they are equal and equal keys MUST hash equal — the
-      invariant this whole routine is written to hold. A non-integral float
-      cannot equal any int, so its bits are a fine hash.
-      (bug-nilpy-int-and-float-dict-keys-are-not-the-same-key) }
-    dv := PPyDouble(@p^.Payload)^;
-    if (dv = Trunc(dv)) and (dv >= -9.2e18) and (dv <= 9.2e18) then
-      h := NativeUInt(Int64(Trunc(dv)))
-    else if (Abs(dv) > 9.2e18) and (dv - dv = 0) then
-      h := PyBigFloatHash(dv)
-    else
-      h := NativeUInt(p^.Payload);
+    if PyFloatHash(PPyDouble(@p^.Payload)^, n) then h := NativeUInt(n)
+    else h := NativeUInt(p^.Payload);
   end
-  else if (p^.VType = 6) or (p^.VType = 8193) then
+  else if p^.VType = 8193 then
+    h := NativeUInt(PyBigHash(p))
+  else if p^.VType = 6 then
   begin
-    { the promotable int's digits are a string handle exactly like a str's,
-      read raw here: going through the AnsiString gave this routine a
+    { read raw here: going through the AnsiString gave this routine a
       managed temporary and so a cleanup frame on every dict lookup }
     if Pointer(p^.Payload) = nil then h := PyStrBytesHash(nil, 0)
     else h := PyStrBytesHash(PChar(p^.Payload),
@@ -11434,7 +11425,7 @@ begin
     { 2+0j is the key 2 }
     fr.VType := 3;
     PPyDouble(@fr.Payload)^ := PyVarComplex(p).FRe;
-    h := PyVarHashKey(@fr);
+    h := PyVarHashRaw(@fr);
     if PyVarComplex(p).FIm = 0.0 then
     begin
       Result := h;
@@ -11447,6 +11438,13 @@ begin
     h := PyCharKeyHash(p)
   else
     h := (NativeUInt(p^.VType) * NativeUInt($100000001b3)) xor NativeUInt(p^.Payload);
+  Result := h;
+end;
+
+function PyVarHashKey(p: PPyVarRec): NativeUInt;
+var h: NativeUInt;
+begin
+  h := PyVarHashRaw(p);
   { murmur3 fmix64 avalanche so the low bits that FHashCap-1 masks are well mixed }
   h := h xor (h shr 33);
   h := h * NativeUInt($ff51afd7ed558ccd);
@@ -11507,8 +11505,9 @@ const
 
 function PyIntHash(v: Int64): Int64;
 begin
-  Result := v mod PY_HASH_P;
-  if Result = -1 then Result := -2;
+  if (v >= PY_HASH_P) or (v <= -PY_HASH_P) then v := v mod PY_HASH_P;
+  if v = -1 then v := -2;
+  Result := v;
 end;
 
 function PyFloatHash(d: Double; var h: Int64): Boolean;
@@ -11536,14 +11535,19 @@ begin
   if h = -1 then h := -2;
 end;
 
-function PyBigHash(const v: Variant): Int64;
-var s: AnsiString; neg: Boolean; i: Integer; h: Int64;
+function PyBigHash(p: PPyVarRec): Int64;
+{ from the decimal text a big int is kept as: h * 10 + digit, mod 2**61-1, with
+  h * 10 = h * 8 + h * 2 as rotations }
+var a: PChar; i, n: Integer; h: Int64; neg: Boolean;
 begin
-  s := PromoBits(v, neg);
+  a := PChar(p^.Payload);
+  n := Integer(PInt64(NativeInt(p^.Payload) - 8)^);
+  neg := (n > 0) and (a[0] = '-');
   h := 0;
-  for i := 1 to Length(s) do
+  for i := Ord(neg) to n - 1 do
   begin
-    h := h * 2 + Ord(s[i]) - Ord('0');
+    h := (((h shl 3) and PY_HASH_P) or (h shr 58)) + (((h shl 1) and PY_HASH_P) or (h shr 60));
+    h := (h and PY_HASH_P) + (h shr 61) + Ord(a[i]) - Ord('0');
     if h >= PY_HASH_P then h := h - PY_HASH_P;
   end;
   if neg then h := -h;
@@ -11591,10 +11595,10 @@ begin
   end;
   if VarIsPromo(v) then
   begin
-    pyhash_v := PyBigHash(v);
+    pyhash_v := PyBigHash(PPyVarRec(@v));
     Exit;
   end;
-  h := PyVarHashKey(PPyVarRec(@v));
+  h := PyVarHashRaw(PPyVarRec(@v));
   pyhash_v := Int64(h);
 end;
 
@@ -12486,6 +12490,42 @@ begin
   { Pascal's Trunc already rounds toward zero AND yields an integer type, so
     the whole fix is that this returns Int64 rather than Double. }
   Result := pyint_f(x);
+end;
+
+function PyIntegralOf(const x: Variant; const dunder: AnsiString; mode: Integer): Variant;
+var t: Int64; d: Double; o: TObject;
+begin
+  t := pyvartag(x);
+  if (t = 1) or (t = 2) or (t >= 8192) then begin Result := x; Exit; end;
+  if t = 4 then begin Result := pyvar_of_int(pyvar_to_int(x)); Exit; end;
+  if t = 7 then
+  begin
+    o := TObject(Pointer(PPyVarRec(@x)^.Payload));
+    if PyUserObjNoArgDunder(o, dunder, Result) then Exit;
+  end;
+  if (mode = 0) and (t <> 3) then
+    raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __trunc__ method');
+  d := pyvar_to_float(x);
+  if not (Abs(d) < 4503599627370496.0) then begin Result := PyFloatToIntV(d); Exit; end;
+  t := Trunc(d);
+  if (mode < 0) and (d < t) then Dec(t);
+  if (mode > 0) and (d > t) then Inc(t);
+  Result := pyvar_of_int(t);
+end;
+
+function pymath_floor_v(const x: Variant): Variant;
+begin
+  Result := PyIntegralOf(x, '__floor__', -1);
+end;
+
+function pymath_ceil_v(const x: Variant): Variant;
+begin
+  Result := PyIntegralOf(x, '__ceil__', 1);
+end;
+
+function pymath_trunc_v(const x: Variant): Variant;
+begin
+  Result := PyIntegralOf(x, '__trunc__', 0);
 end;
 
 { The raises of the math helpers, out of line. A `raise X.Create('...')`
@@ -20000,6 +20040,33 @@ end;
   before the rounding position is an implicit 0, which is even, so an exact
   tie goes to zero — round(0.5, 0) is 0.0 in Python, and this gets that for
   the same reason CPython does rather than by a special case. }
+function PyUserRound(const x, n: Variant; var res: Variant): Boolean;
+{ an object's own __round__, declared with ndigits or without }
+var o: TObject;
+begin
+  o := TObject(Pointer(PPyVarRec(@x)^.Payload));
+  Result := False;
+  if o = nil then Exit;
+  if not PyUserObjHasDunder(o, '__round__') then
+    raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __round__ method');
+  Result := PyUserArithCall1(o, nil, n, '__round__', res);
+  if (not Result) and (pyvartag(n) = 0) then
+    Result := PyUserObjNoArgDunder(o, '__round__', res);
+end;
+
+function PyRoundBig(const x: Variant; n: Int64): Variant;
+{ to a multiple of 10**n, a half to the even one }
+var p, q, r: Variant;
+begin
+  p := pypow_v(Int64(10), n);
+  q := pyfloordiv_v(x, p);
+  r := pymul_v(pysub_v(x, pymul_v(q, p)), Int64(2));
+  if pyvar_gt(r, p) or (not pyvar_gt(p, r) and
+     pyvar_gt(pysub_v(q, pymul_v(pyfloordiv_v(q, Int64(2)), Int64(2))), Int64(0))) then
+    q := pyadd_v(q, Int64(1));
+  Result := pymul_v(q, p);
+end;
+
 function pyround_v(const x: Variant; n: Int64): Variant;
 { The variant twin: an int-tagged value (int, bool, or an arbitrary-precision
   int) keeps its intness, a float rounds as a float. Reached whenever the
@@ -20013,11 +20080,10 @@ begin
   if t >= 8192 then
   begin
     if n >= 0 then pyround_v := x
-    else
-      raise TypeError.Create('round() of an arbitrary-precision int with a '
-        + 'negative ndigits is not supported yet');
+    else pyround_v := PyRoundBig(x, -n);
     Exit;
   end;
+  if (t = 7) and PyUserRound(x, n, Result) then Exit;
   if (t = 1) or (t = 2) or (t = 4) then         { int / int64 / bool }
     pyround_v := pyvar_of_int(pyround_int(pyvar_to_int(x), n))
   else
@@ -20025,11 +20091,17 @@ begin
 end;
 
 function pyround1_v(const x: Variant): Variant;
-var t: Int64; d, fl: Double; iv: Int64;
+var t: Int64; d, fl: Double; iv: Int64; none: Variant;
 begin
   t := pyvartag(x);
   if (t >= 8192) or (t = 1) or (t = 2) then begin pyround1_v := x; Exit; end;
   if t = 4 then begin pyround1_v := pyvar_of_int(pyvar_to_int(x)); Exit; end;
+  if t = 7 then
+  begin
+    PPyVarRec(@none)^.VType := 0;
+    PPyVarRec(@none)^.Payload := 0;
+    if PyUserRound(x, none, Result) then Exit;
+  end;
   d := pyvar_to_float(x);
   if not (Abs(d) < 4503599627370496.0) then begin pyround1_v := PyFloatToIntV(d); Exit; end;   { integral }
   iv := Trunc(d);
@@ -20719,6 +20791,55 @@ begin
   Result := pylist_repr(t);
 end;
 
+{ An OSError of the class CPython has for errno e. }
+function PyOsErrorNew(e: Int64; const msg: AnsiString): Exception;
+begin
+  case e of
+    2: Result := FileNotFoundError.Create(msg);
+    1, 13: Result := PermissionError.Create(msg);
+    3: Result := ProcessLookupError.Create(msg);
+    4: Result := InterruptedError.Create(msg);
+    10: Result := ChildProcessError.Create(msg);
+    11, 114, 115: Result := BlockingIOError.Create(msg);
+    17: Result := FileExistsError.Create(msg);
+    20: Result := NotADirectoryError.Create(msg);
+    21: Result := IsADirectoryError.Create(msg);
+    32, 108: Result := BrokenPipeError.Create(msg);
+    103: Result := ConnectionAbortedError.Create(msg);
+    104: Result := ConnectionResetError.Create(msg);
+    110: Result := TimeoutError.Create(msg);
+    111: Result := ConnectionRefusedError.Create(msg);
+  else Result := OSError.Create(msg);
+  end;
+end;
+
+{ OSError(errno, text[, filename[, None, filename2]]) }
+procedure PyOsErrorArgs(e: OSError; t: TPyList);
+var x: Exception;
+begin
+  ExceptionBase(e).msg := '[Errno ' + pyexc_msgstr(t.at(0)) + '] ' + pyexc_msgstr(t.at(1));
+  if t.count >= 3 then
+  begin
+    e.filename := t.at(2);
+    if t.count = 5 then e.filename2 := t.at(4);
+    if pyvartag(e.filename) <> 0 then
+    begin
+      ExceptionBase(e).msg := ExceptionBase(e).msg + ': ' + pyvar_repr(e.filename);
+      if pyvartag(e.filename2) <> 0 then
+        ExceptionBase(e).msg := ExceptionBase(e).msg + ' -> ' + pyvar_repr(e.filename2);
+      while t.count > 2 do t.pop;                    { args keeps the first two }
+    end;
+  end;
+  { `OSError(2, ...)` itself is a FileNotFoundError: the subclasses add no
+    field, so the object takes the class of one }
+  if (PyObjTypeName(e) = 'OSError') and pyvar_is_inttag(t.at(0)) then
+  begin
+    x := PyOsErrorNew(pyvar_to_int(t.at(0)), '');
+    PPointer(Pointer(e))^ := PPointer(Pointer(x))^;
+    PXXObjRelease(Pointer(x));
+  end;
+end;
+
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
 begin
   { argsv is the untyped root slot (see exceptions.pas): pylib is the only code
@@ -20738,9 +20859,8 @@ begin
   ExceptionBase(e).argsv := t;
   { OSError's two-argument form prints as CPython's errno sentence, not as
     the tuple repr every other multi-argument exception prints. }
-  if (e is OSError) and (t <> nil) and (t.count = 2) then
-    ExceptionBase(e).msg := '[Errno ' + pyexc_msgstr(t.at(0)) + '] ' +
-                            pyexc_msgstr(t.at(1));
+  if (e is OSError) and (t <> nil) and (t.count >= 2) and (t.count <= 5) then
+    PyOsErrorArgs(OSError(e), t);
 end;
 
 { `super().__init__(*a, **k)` in an exception: k has to be empty }
@@ -21717,54 +21837,78 @@ end;
   bug-nilpy-a-failed-file-syscall-loses-both-its-class-and-its-message }
 { glibc's strerror text -- what CPython on Linux prints -- for the errnos a
   file call produces. An errno outside the table prints CPython's fallback. }
+const
+  { the texts of errno 1, 2, 3 ... on Linux, each ended by a bar }
+  PY_ERRNO_TEXTS =
+    'Operation not permitted|No such file or directory|No such process|Interrupted system call|' +
+    'Input/output error|No such device or address|Argument list too long|Exec format error|' +
+    'Bad file descriptor|No child processes|Resource temporarily unavailable|Cannot allocate memory|' +
+    'Permission denied|Bad address|Block device required|Device or resource busy|File exists|' +
+    'Invalid cross-device link|No such device|Not a directory|Is a directory|Invalid argument|' +
+    'Too many open files in system|Too many open files|Inappropriate ioctl for device|Text file busy|' +
+    'File too large|No space left on device|Illegal seek|Read-only file system|Too many links|' +
+    'Broken pipe|Numerical argument out of domain|Numerical result out of range|' +
+    'Resource deadlock avoided|File name too long|No locks available|Function not implemented|' +
+    'Directory not empty|Too many levels of symbolic links||No message of desired type|' +
+    'Identifier removed|Channel number out of range|Level 2 not synchronized|Level 3 halted|' +
+    'Level 3 reset|Link number out of range|Protocol driver not attached|No CSI structure available|' +
+    'Level 2 halted|Invalid exchange|Invalid request descriptor|Exchange full|No anode|' +
+    'Invalid request code|Invalid slot||Bad font file format|Device not a stream|No data available|' +
+    'Timer expired|Out of streams resources|Machine is not on the network|Package not installed|' +
+    'Object is remote|Link has been severed|Advertise error|Srmount error|' +
+    'Communication error on send|Protocol error|Multihop attempted|RFS specific error|Bad message|' +
+    'Value too large for defined data type|Name not unique on network|File descriptor in bad state|' +
+    'Remote address changed|Can not access a needed shared library|' +
+    'Accessing a corrupted shared library|.lib section in a.out corrupted|' +
+    'Attempting to link in too many shared libraries|Cannot exec a shared library directly|' +
+    'Invalid or incomplete multibyte or wide character|Interrupted system call should be restarted|' +
+    'Streams pipe error|Too many users|Socket operation on non-socket|Destination address required|' +
+    'Message too long|Protocol wrong type for socket|Protocol not available|Protocol not supported|' +
+    'Socket type not supported|Operation not supported|Protocol family not supported|' +
+    'Address family not supported by protocol|Address already in use|Cannot assign requested address|' +
+    'Network is down|Network is unreachable|Network dropped connection on reset|' +
+    'Software caused connection abort|Connection reset by peer|No buffer space available|' +
+    'Transport endpoint is already connected|Transport endpoint is not connected|' +
+    'Cannot send after transport endpoint shutdown|Too many references: cannot splice|' +
+    'Connection timed out|Connection refused|Host is down|No route to host|' +
+    'Operation already in progress|Operation now in progress|Stale file handle|' +
+    'Structure needs cleaning|Not a XENIX named type file|No XENIX semaphores available|' +
+    'Is a named type file|Remote I/O error|Disk quota exceeded|No medium found|Wrong medium type|' +
+    'Operation canceled|Required key not available|Key has expired|Key has been revoked|' +
+    'Key was rejected by service|Owner died|State not recoverable|' +
+    'Operation not possible due to RF-kill|Memory page has hardware error|';
+
 function pyos_errno_text(e: Int64): AnsiString;
+var i, n, from: Integer;
 begin
-  case e of
-    1: Result := 'Operation not permitted';
-    2: Result := 'No such file or directory';
-    4: Result := 'Interrupted system call';
-    5: Result := 'Input/output error';
-    9: Result := 'Bad file descriptor';
-    11: Result := 'Resource temporarily unavailable';
-    12: Result := 'Cannot allocate memory';
-    13: Result := 'Permission denied';
-    16: Result := 'Device or resource busy';
-    17: Result := 'File exists';
-    18: Result := 'Invalid cross-device link';
-    19: Result := 'No such device';
-    20: Result := 'Not a directory';
-    21: Result := 'Is a directory';
-    22: Result := 'Invalid argument';
-    23: Result := 'Too many open files in system';
-    24: Result := 'Too many open files';
-    27: Result := 'File too large';
-    28: Result := 'No space left on device';
-    29: Result := 'Illegal seek';
-    30: Result := 'Read-only file system';
-    32: Result := 'Broken pipe';
-    36: Result := 'File name too long';
-    38: Result := 'Function not implemented';
-    39: Result := 'Directory not empty';
-    95: Result := 'Operation not supported';
-  else
-    Result := 'Unknown error ' + StrInt(e, 0);
-  end;
+  n := 0;
+  from := 1;
+  if (e > 0) and (e < 134) then
+    for i := 1 to Length(PY_ERRNO_TEXTS) do
+      if PY_ERRNO_TEXTS[i] = '|' then
+      begin
+        Inc(n);
+        if n = e then
+        begin
+          if i > from then
+          begin
+            Result := Copy(PY_ERRNO_TEXTS, from, i - from);
+            Exit;
+          end;
+          Break;
+        end;
+        from := i + 1;
+      end;
+  if e = 0 then Result := 'Success'
+  else Result := 'Unknown error ' + StrInt(e, 0);
 end;
 
 { The PEP 3151 subclass for errno `e`, raised with `msg`. }
-procedure pyos_raise_args(e: Int64; const msg: AnsiString; const strerr: AnsiString);
+{ ...with the file names it is about, '' for none }
+procedure PyOsRaiseNamed(e: Int64; const msg, strerr, path, path2: AnsiString);
 var x: Exception; t: TPyList;
 begin
-  if e = 2 then x := FileNotFoundError.Create(msg)
-  else if (e = 13) or (e = 1) then x := PermissionError.Create(msg)
-  else if e = 17 then x := FileExistsError.Create(msg)
-  else if e = 20 then x := NotADirectoryError.Create(msg)
-  else if e = 21 then x := IsADirectoryError.Create(msg)
-  else if e = 4 then x := InterruptedError.Create(msg)
-  else if e = 11 then x := BlockingIOError.Create(msg)
-  else if e = 32 then x := BrokenPipeError.Create(msg)
-  else if e = 110 then x := TimeoutError.Create(msg)
-  else x := OSError.Create(msg);
+  x := PyOsErrorNew(e, msg);
   { args is CPython's (errno, strerror) -- the path is in str() only -- so
     e.errno and e.args[0] read the number. Reuse the 1-tuple the ctor built. }
   t := TPyList(x.argsv);
@@ -21778,7 +21922,14 @@ begin
     t.clear;
   t.append(e);
   t.append(strerr);
+  if path <> '' then OSError(x).filename := path;
+  if path2 <> '' then OSError(x).filename2 := path2;
   raise x;
+end;
+
+procedure pyos_raise_args(e: Int64; const msg: AnsiString; const strerr: AnsiString);
+begin
+  PyOsRaiseNamed(e, msg, strerr, '', '');
 end;
 
 procedure pyos_raise_for(e: Int64; const msg: AnsiString);
@@ -21798,7 +21949,7 @@ begin
   if e < 0 then e := -e;
   msg := '[Errno ' + StrInt(e, 0) + '] ' + pyos_errno_text(e) + ': ''' + path + '''';
   if path2 <> '' then msg := msg + ' -> ''' + path2 + '''';
-  pyos_raise_for(e, msg);
+  PyOsRaiseNamed(e, msg, pyos_errno_text(e), path, path2);
 end;
 
 procedure pyos_raise_oserror(err: Int64);
@@ -25517,7 +25668,7 @@ end;
 { The descriptor of one entry of a select() list: an integer (a NilPy
   `sys.stdin` IS its descriptor), a file object, or any object with a fileno()
   method, a socket for one. }
-function PySelectFd(const v: Variant): Int64;
+function pyfd_of(const v: Variant): Int64;
 var o: TObject; r: Variant;
 begin
   if (pyvartag(v) = 1) or (pyvartag(v) = 2) then
@@ -25568,7 +25719,7 @@ begin
   for k := 0 to 2 do
     for i := 0 to src[k].count - 1 do
     begin
-      fds[at].fd := LongInt(PySelectFd(src[k].at(i)));
+      fds[at].fd := LongInt(pyfd_of(src[k].at(i)));
       if fds[at].fd < 0 then raise ValueError.Create('file descriptor cannot be a negative integer (' + StrInt(fds[at].fd, 0) + ')');
       if k = 0 then fds[at].events := 1            { POLLIN }
       else if k = 1 then fds[at].events := 4       { POLLOUT }
@@ -30049,7 +30200,10 @@ begin
   else if wantRW then flags := PYPAL_O_RDWR
   else flags := PYPAL_O_RDONLY;
   z := path + #0;
-  fd := PyPalOpen(PChar(z), flags, 420);          { 0644 }
+{$ifndef PXX_ESP_IDF}
+  flags := flags or $80000;                       { O_CLOEXEC: a child does not inherit it }
+{$endif}
+  fd := PyPalOpen(PChar(z), flags, 438);          { 0666, less the umask }
   if fd < 0 then
     { CPython open() raises a CATCHABLE OSError (uforth's OPEN-FILE wraps the
       call in try/except and turns it into a nonzero ior — the Forth-2012

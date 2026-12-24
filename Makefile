@@ -6327,6 +6327,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_passes_on_what_a_star_gave_it.npy $(TESTTMP)/test_nilpy_b32b_0
+	$(TESTTMP)/test_nilpy_b32b_0 | diff -u test/test_nilpy_a_module_passes_on_what_a_star_gave_it.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_except_clause_names_the_module_of_its_class.npy $(TESTTMP)/test_nilpy_b32b_1
+	$(TESTTMP)/test_nilpy_b32b_1 | diff -u test/test_nilpy_an_except_clause_names_the_module_of_its_class.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_graphlib_module.npy $(TESTTMP)/test_nilpy_b32b_2
+	$(TESTTMP)/test_nilpy_b32b_2 | diff -u test/test_nilpy_graphlib_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_platform_module.npy $(TESTTMP)/test_nilpy_b32b_3
+	$(TESTTMP)/test_nilpy_b32b_3 | diff -u test/test_nilpy_platform_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_termios_tty_and_fcntl.npy $(TESTTMP)/test_nilpy_b32b_4
+	$(TESTTMP)/test_nilpy_b32b_4 | diff -u test/test_nilpy_termios_tty_and_fcntl.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_oserror_has_the_class_of_its_number.npy $(TESTTMP)/test_nilpy_b32b_5
+	$(TESTTMP)/test_nilpy_b32b_5 | diff -u test/test_nilpy_an_oserror_has_the_class_of_its_number.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_subprocess_writes_to_a_file.npy $(TESTTMP)/test_nilpy_b32b_6
+	$(TESTTMP)/test_nilpy_b32b_6 | diff -u test/test_nilpy_subprocess_writes_to_a_file.expected -
 	./$(COMPILER) test/test_nilpy_global_radd.npy $(TESTTMP)/test_nilpy_nilpy26
 	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_global_radd.expected -
 	./$(COMPILER) test/test_nilpy_builtin_and_class_values.npy $(TESTTMP)/test_nilpy_nilpy26
@@ -6343,6 +6357,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_onelsu26 | diff -u test/test_nilpy_one_line_suites.expected -
 	./$(COMPILER) test/test_nilpy_global_numeric_stores.npy $(TESTTMP)/test_nilpy_gnumst26
 	$(TESTTMP)/test_nilpy_gnumst26 | diff -u test/test_nilpy_global_numeric_stores.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_from_import_name_is_its_modules_own.npy $(TESTTMP)/test_nilpy_b32_7
+	$(TESTTMP)/test_nilpy_b32_7 | diff -u test/test_nilpy_a_from_import_name_is_its_modules_own.expected -
+	./$(COMPILER) test/test_nilpy_fractions_module.npy $(TESTTMP)/test_nilpy_b32_5
+	$(TESTTMP)/test_nilpy_b32_5 | diff -u test/test_nilpy_fractions_module.expected -
+	./$(COMPILER) test/test_nilpy_floor_round_and_hash_of_an_object.npy $(TESTTMP)/test_nilpy_b32_6
+	$(TESTTMP)/test_nilpy_b32_6 | diff -u test/test_nilpy_floor_round_and_hash_of_an_object.expected -
 	./$(COMPILER) test/test_nilpy_random_draws_what_cpython_draws.npy $(TESTTMP)/test_nilpy_b32_0
 	$(TESTTMP)/test_nilpy_b32_0 | diff -u test/test_nilpy_random_draws_what_cpython_draws.expected -
 	./$(COMPILER) test/test_nilpy_int_bytes_of_any_size.npy $(TESTTMP)/test_nilpy_b32_1

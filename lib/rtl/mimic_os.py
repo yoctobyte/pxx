@@ -387,12 +387,42 @@ def dup2(fd, fd2, inheritable=True):
     return _pxxos.px_num(6, fd, fd2, 0)
 
 
+def get_inheritable(fd):
+    return _pxxos.px_num(21, fd, 0, 0) & 1 == 0
+
+
+def set_inheritable(fd, inheritable):
+    _pxxos.px_num(22, fd, 0 if inheritable else 1, 0)
+
+
 def isatty(fd):
     try:
         _pxxos.px_winsize(fd)
         return True
     except OSError:
         return False
+
+
+def openpty():
+    return tuple(_pxxos.px_openpty())
+
+
+def ttyname(fd):
+    if not isatty(fd):
+        raise OSError(25, strerror(25))
+    return readlink("/proc/self/fd/" + str(fd))
+
+
+def ctermid():
+    return "/dev/tty"
+
+
+def tcgetpgrp(fd):
+    return _pxxos.px_pgrp(fd, -1)
+
+
+def tcsetpgrp(fd, pg):
+    _pxxos.px_pgrp(fd, pg)
 
 
 class terminal_size:

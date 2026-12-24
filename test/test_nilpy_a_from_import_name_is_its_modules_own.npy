@@ -1,0 +1,13 @@
+from samename_one import pick
+from samename_two import use, other
+import samename_star
+
+print(pick(1), other(1), use())
+print(samename_star.go())
+
+
+def inside():
+    return pick(6), other(7), [f(8) for f in (pick, other)]
+
+
+print(inside())

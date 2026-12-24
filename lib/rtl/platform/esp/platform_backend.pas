@@ -36,6 +36,7 @@ function PalBackendStat(path: PChar; var info: TPalFileStat): Integer;
 function PalBackendStatAt(dirHandle: Integer; path: PChar; var info: TPalFileStat): Integer;
 function PalBackendFstat(handle: Integer; var info: TPalFileStat): Integer;
 function PalBackendLstat(path: PChar; var info: TPalFileStat): Integer;
+function PalBackendFlock(handle, operation: Integer): Integer;
 function PalBackendFcntl(handle, cmd: Integer; arg: Int64): Integer;
 function PalBackendSync: Integer;
 function PalBackendSetsid: Integer;
@@ -632,6 +633,11 @@ end;
 function PalBackendLstat(path: PChar; var info: TPalFileStat): Integer;
 begin
   ClearPalFileStat(info);
+  Result := PAL_ERR_UNSUPPORTED;
+end;
+
+function PalBackendFlock(handle, operation: Integer): Integer;
+begin
   Result := PAL_ERR_UNSUPPORTED;
 end;
 

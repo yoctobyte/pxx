@@ -1,0 +1,6 @@
+import star_passes_on as m
+from star_passes_on import *
+from star_passes_on import f as g
+
+print(m.use(), m.A, m.one(), m.K().v, m.f())
+print(use(), A, one(), K().v, f(), g())

@@ -1,0 +1,28 @@
+import graphlib
+from graphlib import TopologicalSorter, CycleError
+print(list(TopologicalSorter({"D": {"B"}, "B": ["A"], "C": ["A"], "A": []}).static_order()))
+t = TopologicalSorter()
+t.add(3, 1, 2)
+t.add(4, 3)
+t.add(5)
+t.prepare()
+while t.is_active():
+    r = t.get_ready()
+    print(r, bool(t))
+    t.done(*r)
+print(bool(t))
+try:
+    list(TopologicalSorter({1: [2], 2: [3], 3: [1], 4: []}).static_order())
+except CycleError as e:
+    print(e.args[0], e.args[1][0] == e.args[1][-1], len(e.args[1]), isinstance(e, ValueError))
+for f in (lambda: t.done(9), lambda: t.done(3), lambda: t.add(1), lambda: TopologicalSorter().get_ready()):
+    try:
+        f()
+    except ValueError as e:
+        print(e)
+t = graphlib.TopologicalSorter({1: [2]})
+t.prepare()
+try:
+    t.done(1)
+except ValueError as e:
+    print(e)

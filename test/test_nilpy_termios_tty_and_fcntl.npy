@@ -1,0 +1,43 @@
+import os
+import termios, tty, fcntl, struct, getpass
+m, s = os.openpty()
+a = termios.tcgetattr(s)
+print(len(a), len(a[6]), a[6][termios.VINTR], a[3] & termios.ECHO != 0, a[4] == termios.B38400)
+old = tty.setraw(s)
+b = termios.tcgetattr(s)
+print(b[3] & (termios.ECHO | termios.ICANON), b[6][termios.VMIN], b[6][termios.VTIME], old == a)
+termios.tcsetattr(s, termios.TCSANOW, a)
+print(termios.tcgetattr(s) == a)
+termios.tcsetwinsize(s, (33, 101))
+print(termios.tcgetwinsize(s), struct.unpack("HHHH", fcntl.ioctl(s, termios.TIOCGWINSZ, b"\0" * 8)))
+f = open("/tmp/nilpy_tty_lock.txt", "w")
+g = open("/tmp/nilpy_tty_lock.txt", "w")
+fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+try:
+    fcntl.flock(g, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except BlockingIOError as e:
+    print("busy", e)
+fcntl.flock(f, fcntl.LOCK_UN)
+fcntl.flock(g.fileno(), fcntl.LOCK_SH)
+fcntl.lockf(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+fcntl.lockf(f, fcntl.LOCK_UN, 10, 5)
+fl = fcntl.fcntl(f, fcntl.F_GETFD)
+print(fl & fcntl.FD_CLOEXEC)
+fcntl.fcntl(f, fcntl.F_SETFD, 0)
+print(fcntl.fcntl(f.fileno(), fcntl.F_GETFD))
+r, w = os.pipe()
+try:
+    termios.tcgetattr(r)
+except termios.error as e:
+    print(type(e).__name__, e)
+try:
+    fcntl.ioctl(999, termios.TIOCGWINSZ, b"\0" * 8)
+except OSError as e:
+    print(e)
+os.environ["LOGNAME"] = "someone"
+print(getpass.getuser())
+os.remove("/tmp/nilpy_tty_lock.txt")
+print(os.ttyname(s).startswith("/dev/pts/"), os.ctermid(), os.isatty(m), os.isatty(r))
+os.write(s, b"hello\n")
+print(os.read(m, 100))
+print(os.strerror(110), "|", os.strerror(41), "|", os.strerror(133), "|", os.strerror(134))
