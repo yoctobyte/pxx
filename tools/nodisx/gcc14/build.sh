@@ -32,6 +32,11 @@ G47=$(cd "$G47" && pwd); G48=$(cd "$G48" && pwd)
 "$G48/prefix/bin/g++" --version | head -1 | grep -q ' 4\.8\.' || { echo "gcc14: $G48/prefix/bin/g++ is not 4.8" >&2; exit 2; }
 [ -x "$G47/pxxbin/as" ] && [ -x "$G47/pxxbin/ld" ] || { echo "gcc14: no pxxbin in $G47 (gcc47 built with GCC47_PROBES=pxx?)" >&2; exit 2; }
 export PXX=${PXX:?set PXX to the pxx compiler} PXX_HOME=${PXX_HOME:-$(cd "$HERE/../../.." && pwd)}
+# G47's crtl-include is crtl's include/ as it was when gcc47 was built, and
+# every gcc on the ladder takes its system headers from there. Headers crtl
+# gained since (<syscall.h>, for libstdc++'s atomic_wait.h) are added; -n
+# keeps the ones there, which crtl-cxx-fix.sh has edited.
+cp -Rn "$PXX_HOME/lib/crtl/include/." "$G47/crtl-include/"
 mkdir -p "$WORK/dl"
 WORK=$(cd "$WORK" && pwd)
 cd "$WORK/dl"

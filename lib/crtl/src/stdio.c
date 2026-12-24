@@ -875,11 +875,19 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
        x86-64/i386 that is the 80-bit x87 type, passed in memory, so reading a
        double there took the wrong slot (c-testsuite 00204; only x86-64 formats
        it at 80 bits, __crtl_ldfmt). bug-c-long-double-is-8-bytes-in-pxx-and-16-in-gcc */
-    int lng = 0, ldbl = 0;
+    /* z (size_t) and t (ptrdiff_t) are long-sized, j (intmax_t) is long
+       long. They used to be consumed and IGNORED, so %zu read an int: 32 bits
+       of a 64-bit size_t (gcc 14's string::max_size() printed 4294967295).
+       h and hh narrow the promoted int, as C99 7.19.6.1 says: %hu of
+       (unsigned short)-1 is 65535, %hhd of (signed char)200 is -56. */
+    int lng = 0, ldbl = 0, sh = 0;
     while (fmt[i] == 'l' || fmt[i] == 'h' || fmt[i] == 'z' || fmt[i] == 'j' ||
            fmt[i] == 't' || fmt[i] == 'L') {
       if (fmt[i] == 'l') lng++;
       if (fmt[i] == 'L') ldbl = 1;
+      if (fmt[i] == 'h') sh++;
+      if (fmt[i] == 'z' || fmt[i] == 't') lng = (sizeof(long) == sizeof(long long)) ? 2 : 1;
+      if (fmt[i] == 'j') lng = 2;
       i++;
     }
 
@@ -903,6 +911,8 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
       if (lng >= 2) sv = va_arg(ap, long long);
       else if (lng == 1) sv = va_arg(ap, long);
       else sv = (long long)va_arg(ap, int);
+      if (!lng && sh == 1) sv = (short)sv;
+      else if (!lng && sh >= 2) sv = (signed char)sv;
       if (sv < 0) { neg = 1; uv = (unsigned long long)(-sv); } else uv = (unsigned long long)sv;
       nl = __crtl_utoa(num, uv, 10, 0);
       s = num;
@@ -913,17 +923,23 @@ static int __crtl_vformat(char *buf, size_t cap, const char *fmt, va_list ap) {
       if (lng >= 2) uv = va_arg(ap, unsigned long long);
       else if (lng == 1) uv = va_arg(ap, unsigned long);
       else uv = (unsigned long long)va_arg(ap, unsigned int);
+      if (!lng && sh == 1) uv = (unsigned short)uv;
+      else if (!lng && sh >= 2) uv = (unsigned char)uv;
       nl = __crtl_utoa(num, uv, 10, 0); s = num;
     } else if (k == 'x' || k == 'X') {
       if (lng >= 2) uv = va_arg(ap, unsigned long long);
       else if (lng == 1) uv = va_arg(ap, unsigned long);
       else uv = (unsigned long long)va_arg(ap, unsigned int);
+      if (!lng && sh == 1) uv = (unsigned short)uv;
+      else if (!lng && sh >= 2) uv = (unsigned char)uv;
       nl = __crtl_utoa(num, uv, 16, k == 'X'); s = num;
       if (alt && uv != 0) { prefix = (k == 'X') ? "0X" : "0x"; preflen = 2; }
     } else if (k == 'o') {
       if (lng >= 2) uv = va_arg(ap, unsigned long long);
       else if (lng == 1) uv = va_arg(ap, unsigned long);
       else uv = (unsigned long long)va_arg(ap, unsigned int);
+      if (!lng && sh == 1) uv = (unsigned short)uv;
+      else if (!lng && sh >= 2) uv = (unsigned char)uv;
       nl = __crtl_utoa(num, uv, 8, 0); s = num;
       /* C99 7.19.6.1: '#' on %o increases the precision so the FIRST digit is
          a zero -- `%#o` of 8 is "010". Only IF it is not already zero: the

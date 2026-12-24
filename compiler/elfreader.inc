@@ -382,6 +382,11 @@ var
     __stop_<name>, which is what ld does for such a name and what NetBSD's
     __link_set_foreach walks. -1 for every other section. }
   ElfLnkSecSet   : array of Integer;
+  { an init/fini section's priority: N for gcc's `.init_array.N` (from
+    __attribute__((init_priority(N))) or constructor(N); libstdc++ 14 puts
+    its iostreams set-up at 90), 65536 for a plain .init_array. The kind is
+    laid out in ascending priority, as ld's SORT_BY_INIT_PRIORITY. }
+  ElfLnkSecPrio  : array of Integer;
   ElfLnkSetName  : array of AnsiString;
   ElfLnkSetStart : array of Int64;
   ElfLnkSetStop  : array of Int64;
@@ -589,6 +594,24 @@ end;
   not one of ours. THE TYPE AND FLAGS ARE CHECKED AGAINST THE NAME: the name
   picks the kind, and a section whose type contradicts its name is refused
   rather than mapped by whichever of the two a reader happened to trust. }
+{ N for `.init_array.N` / `.fini_array.N` with N all digits (gcc writes
+  five), else -1 }
+function ElfLnkInitPrio(const nm: AnsiString): Integer;
+var j, v: Integer;
+begin
+  Result := -1;
+  if (Length(nm) < 13) or (Length(nm) > 18) then Exit;
+  if (Copy(nm, 1, 12) <> '.init_array.') and (Copy(nm, 1, 12) <> '.fini_array.') then Exit;
+  v := 0;
+  for j := 13 to Length(nm) do
+  begin
+    if (nm[j] < '0') or (nm[j] > '9') then Exit;
+    v := v * 10 + (Ord(nm[j]) - Ord('0'));
+  end;
+  if v > 65535 then Exit;
+  Result := v;
+end;
+
 function ElfLnkSecKind(i: Integer): Integer;
 var nm: AnsiString; ty, fl, wantTy, wantFl: Int64; k: Integer;
 begin
@@ -632,6 +655,10 @@ begin
     begin k := ELFLNK_K_TDATA; wantTy := 1; wantFl := 3; end
   else if nm = '.init_array' then begin k := ELFLNK_K_INIT; wantTy := 14; wantFl := 3; end
   else if nm = '.fini_array' then begin k := ELFLNK_K_FINI; wantTy := 15; wantFl := 3; end
+  else if (ElfLnkInitPrio(nm) >= 0) and (Copy(nm, 1, 12) = '.init_array.') then
+    begin k := ELFLNK_K_INIT; wantTy := 14; wantFl := 3; end
+  else if (ElfLnkInitPrio(nm) >= 0) and (Copy(nm, 1, 12) = '.fini_array.') then
+    begin k := ELFLNK_K_FINI; wantTy := 15; wantFl := 3; end
   else if FreestandingMode and (nm = '.multiboot') then
     begin k := ELFLNK_K_HEAD; wantTy := 1; wantFl := 2; end
   else if FreestandingMode and ((nm = '.rodata') or (Copy(nm, 1, 8) = '.rodata.')) then
@@ -684,7 +711,7 @@ begin
   if k < 0 then
   begin
     ElfRdErr := 'allocated section ''' + nm + ''' is not one pxx emits -- this '
-              + 'links pxx''s and gcc''s objects (.text .text.* .data .data.* .rodata .rodata.* .tdata.* .bss .bss.* .init_array .fini_array .eh_frame .gcc_except_table, and data sections named like a C identifier), '
+              + 'links pxx''s and gcc''s objects (.text .text.* .data .data.* .rodata .rodata.* .tdata.* .bss .bss.* .init_array(.N) .fini_array(.N) .eh_frame .gcc_except_table, and data sections named like a C identifier), '
               + 'and nothing else';
     Exit;
   end;
@@ -723,6 +750,7 @@ begin
   SetLength(ElfLnkSecAddr, cap);
   SetLength(ElfLnkSecLive, cap);
   SetLength(ElfLnkSecSet, cap);
+  SetLength(ElfLnkSecPrio, cap);
 end;
 
 
@@ -853,6 +881,7 @@ begin
     ElfLnkSecAddr[slot] := 0;
     ElfLnkSecLive[slot] := False;
     ElfLnkSecSet[slot] := -1;
+    ElfLnkSecPrio[slot] := 65536;
     if i = 0 then Continue;
     kind := ElfLnkSecKind(i);
     if kind < 0 then Exit;
@@ -862,15 +891,21 @@ begin
     else if (kind = ELFLNK_K_DATA) and (ElfRdSecName(i) = '.eh_frame') then
       ElfLnkSecSet[slot] := ElfLnkSetOf('pxx_eh_frame');
     if kind = ELFLNK_NKIND then Continue;
+    if ((kind = ELFLNK_K_INIT) or (kind = ELFLNK_K_FINI))
+       and (ElfLnkInitPrio(ElfRdSecName(i)) >= 0) then
+      ElfLnkSecPrio[slot] := ElfLnkInitPrio(ElfRdSecName(i));
     { ONE PER NAME PER OBJECT is what the emitter writes for everything but
       code and data. Two .init_array sections would need a rule for their
       relative order -- constructor order -- that nothing here has had to
       decide. Code and data may come in any number: --function-sections writes
       one per function and one per C global, and their order is simply header
       order. }
+    { init/fini: a gcc object may have .init_array and .init_array.N; the
+      order between them is the priority (ElfLnkSecPrio), then link order }
     if (kind <> ELFLNK_K_TEXT) and (kind <> ELFLNK_K_RODATA) and
        (kind <> ELFLNK_K_DATA) and (kind <> ELFLNK_K_TDATA) and
-       (kind <> ELFLNK_K_BSS) and seen[kind] then
+       (kind <> ELFLNK_K_BSS) and (kind <> ELFLNK_K_INIT) and
+       (kind <> ELFLNK_K_FINI) and seen[kind] then
     begin
       ElfRdErr := 'two ' + ElfLnkKindName(kind) + ' sections in one object; pxx writes one';
       Exit;
@@ -1050,6 +1085,7 @@ begin
       ElfLnkSecAddr[slot] := 0;
       ElfLnkSecLive[slot] := False;
       ElfLnkSecSet[slot] := -1;
+      ElfLnkSecPrio[slot] := 65536;
       ElfLnkDefObj[g] := 0;
       ElfLnkDefSec[g] := slot;
       ElfLnkDefVal[g] := 0;
@@ -1214,7 +1250,7 @@ end;
   An output section with no inputs has size 0 and an address that nothing
   refers to; the writer omits it. }
 procedure ElfLnkLayout;
-var k, o, i, s0, st: Integer;
+var k, o, i, s0, st, prio, nextPrio: Integer;
     addr, start, maxAl, rwFile, setAl: Int64;
 begin
   { decided before .text is placed, because the entry stub that ends .text
@@ -1244,18 +1280,31 @@ begin
     { object order, then header order within an object -- which for a split
       object is code order, so a link that keeps every section reproduces the
       unsplit object's layout }
-    for o := 0 to ElfLnkObjCount - 1 do
-    begin
-      s0 := ElfLnkObjSec0[o];
-      for i := s0 to s0 + ElfLnkObjNsec[o] - 1 do
+    { init/fini: one pass per priority, lowest first; every other kind
+      has only priority 65536, so one pass }
+    prio := -1;
+    repeat
+      nextPrio := MaxInt;
+      for i := 0 to ElfLnkSecCount - 1 do
+        if ElfLnkSecLive[i] and (ElfLnkSecKindOf[i] = k) and (ElfLnkSecPrio[i] > prio)
+           and (ElfLnkSecPrio[i] < nextPrio) then
+          nextPrio := ElfLnkSecPrio[i];
+      if nextPrio = MaxInt then Break;
+      prio := nextPrio;
+      for o := 0 to ElfLnkObjCount - 1 do
       begin
-        if (not ElfLnkSecLive[i]) or (ElfLnkSecKindOf[i] <> k) then Continue;
-        if ElfLnkSecSet[i] >= 0 then Continue;     { a link set: below }
-        addr := ElfLnkAlignUp(addr, ElfLnkSecAlign[i]);
-        ElfLnkSecAddr[i] := addr;
-        addr := addr + ElfLnkSecSize[i];
+        s0 := ElfLnkObjSec0[o];
+        for i := s0 to s0 + ElfLnkObjNsec[o] - 1 do
+        begin
+          if (not ElfLnkSecLive[i]) or (ElfLnkSecKindOf[i] <> k) then Continue;
+          if ElfLnkSecPrio[i] <> prio then Continue;
+          if ElfLnkSecSet[i] >= 0 then Continue;     { a link set: below }
+          addr := ElfLnkAlignUp(addr, ElfLnkSecAlign[i]);
+          ElfLnkSecAddr[i] := addr;
+          addr := addr + ElfLnkSecSize[i];
+        end;
       end;
-    end;
+    until False;
     { each LINK SET contiguous, in link order, after the rest of .data: its
       entries are walked from __start_ to __stop_, so nothing else may sit
       between them. A set starts at its largest member alignment, so the

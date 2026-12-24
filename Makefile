@@ -21111,6 +21111,11 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_p.o $(TESTTMP)/gas_movabs_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_g.o $(TESTTMP)/gas_movabs_g.bin
 	cmp $(TESTTMP)/gas_movabs_p.bin $(TESTTMP)/gas_movabs_g.bin || { echo "gas_movabs: encodings differ from gcc"; exit 1; }
+	./$(COMPILER) --emit-obj test/gas_movd_r64.s $(TESTTMP)/gas_movd_p.o > /dev/null
+	gcc -c test/gas_movd_r64.s -o $(TESTTMP)/gas_movd_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_movd_p.o $(TESTTMP)/gas_movd_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_movd_g.o $(TESTTMP)/gas_movd_g.bin
+	cmp $(TESTTMP)/gas_movd_p.bin $(TESTTMP)/gas_movd_g.bin || { echo "gas_movd_r64: encodings differ from gcc"; exit 1; }
 	./$(COMPILER) --emit-obj test/gas_short_forms_and_16bit_immediates.S $(TESTTMP)/gas_shortf_p.o > /dev/null
 	gcc -c test/gas_short_forms_and_16bit_immediates.S -o $(TESTTMP)/gas_shortf_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_p.o $(TESTTMP)/gas_shortf_p.bin
@@ -24218,6 +24223,19 @@ test-core: $(COMPILER)
 	else \
 	  echo "=== gcc_object_link: gcc absent, NOT verified ==="; \
 	fi
+	# constructor(N) priorities: gcc's .init_array.N run lowest first, before
+	# plain .init_array, whatever the link order (libstdc++ 14's iostreams at 90)
+	@if command -v gcc >/dev/null 2>&1; then \
+	  F="-O2 -nostdinc -isystem lib/crtl/include -isystem $$(gcc -print-file-name=include) -fno-stack-protector -fcf-protection=none -fno-pie"; \
+	  gcc $$F -c test/c_link_init_priority.c -o $(TESTTMP)/lip_a.o && gcc $$F -DSECOND -c test/c_link_init_priority.c -o $(TESTTMP)/lip_b.o || exit 1; \
+	  ./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/lip_anchor.o > /dev/null || exit 1; \
+	  ./$(COMPILER) --link -o $(TESTTMP)/lip $(TESTTMP)/lip_a.o $(TESTTMP)/lip_b.o $(TESTTMP)/lip_anchor.o > $(TESTTMP)/lip.log 2>&1 || { echo "FAIL link_init_priority: link"; tail -2 $(TESTTMP)/lip.log; exit 1; }; \
+	  tools/expect_same.sh link_init_priority "$$($(TESTTMP)/lip)" "order: 101 200 plain" || exit 1; \
+	else \
+	  echo "=== link_init_priority: gcc absent, NOT verified ==="; \
+	fi
+	./$(COMPILER) test/c_printf_length_modifiers.c $(TESTTMP)/c_plm26 > /dev/null
+	$(TESTTMP)/c_plm26 | diff -u test/c_printf_length_modifiers.expected -
 	./$(COMPILER) --emit-obj test/link_writable_eh_frame.s $(TESTTMP)/lweh.o > /dev/null
 	./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/lweh_anchor.o > /dev/null
 	./$(COMPILER) --link -o $(TESTTMP)/lweh $(TESTTMP)/lweh.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lweh.log 2>&1 || { echo "FAIL: --link refused a writable .eh_frame"; tail -2 $(TESTTMP)/lweh.log; exit 1; }

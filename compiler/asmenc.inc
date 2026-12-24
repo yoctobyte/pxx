@@ -1695,10 +1695,24 @@ begin
   if CaseEqual(mn,'movd') then
   begin
     if nops <> 2 then Error('asm: movd needs two operands');
+    { A 64-bit GP register makes it movq, REX.W, as gas does: gcc 14
+      writes `movd %rbp, %xmm0`. Without the W only the low half moved --
+      libstdc++'s stringbuf::_M_sync stored a truncated eback/pbase and
+      every ostringstream::str() threw bad_alloc. }
     if (AsmOpKind[0] = AOP_REG) and (AsmOpSize[0] = 16) then
-      AsmSseEmit($66, $6E, AsmOpReg[0], 1, 4)        { xmm <- r/m32 }
+    begin
+      if (AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] = 8) then
+        AsmSseEmit($66, $6E, AsmOpReg[0], 1, 8)      { xmm <- r64 }
+      else
+        AsmSseEmit($66, $6E, AsmOpReg[0], 1, 4);     { xmm <- r/m32 }
+    end
     else if (AsmOpKind[1] = AOP_REG) and (AsmOpSize[1] = 16) then
-      AsmSseEmit($66, $7E, AsmOpReg[1], 0, 4)        { r/m32 <- xmm }
+    begin
+      if (AsmOpKind[0] = AOP_REG) and (AsmOpSize[0] = 8) then
+        AsmSseEmit($66, $7E, AsmOpReg[1], 0, 8)      { r64 <- xmm }
+      else
+        AsmSseEmit($66, $7E, AsmOpReg[1], 0, 4);     { r/m32 <- xmm }
+    end
     else
       Error('asm: movd needs one xmm operand');
     Exit;
