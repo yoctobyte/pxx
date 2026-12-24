@@ -9211,6 +9211,7 @@ var
     hoisted class, the alias is registered unit-globally, and `TOther.TInner`
     then resolves through it.
     bug-p-a-nested-specialization-is-named-by-its-alias-so-one-name-serves-every-outer-specialization }
+  UClsAliasOwnerProc : array[0..MAX_TYPEALIAS-1] of Integer; { the declaring ROUTINE, -1 at unit level }
   UClsAliasOwnerCi : array[0..MAX_TYPEALIAS-1] of Integer;
   UClsAliasCount : Integer;
   UClsIsComInterface : array[0..MAX_UCLASS-1] of Boolean; { COM/ARC interface ({$interfaces com}): reference-counted via the IMT _Release slot (slot 2). Compiler inserts _AddRef/_Release at assign/param/result/scope-exit/unwind. Default ON (COM, as FPC); {$interfaces corba} declares a non-refcounted one. }
@@ -9462,6 +9463,7 @@ var
     declared under {$PACKENUM 1} keeps its byte after {$PACKENUM 4}. }
   EnumTypeNOff    : array[0..MAX_ENUMTYPE-1] of Integer;  { type name in TokChars }
   EnumTypeUnitIdx : array[0..MAX_ENUMTYPE-1] of Integer; { Strs[] idx of the DECLARING unit (CurrentUnitIdx at registration), -1 = compiler-registered. One more name table that has to know, or the non-transitive uses rule holds for routines and leaks here (bug-pascal-uses-non-transitivity-only-covers-routines-and-types). }
+  EnumTypeOwnerProc : array[0..MAX_ENUMTYPE-1] of Integer; { the declaring ROUTINE, -1 at unit level }
   EnumTypeDeclImpl : array[0..MAX_ENUMTYPE-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
   EnumTypeNLen    : array[0..MAX_ENUMTYPE-1] of Integer;
   EnumTypeValBase : array[0..MAX_ENUMTYPE-1] of Integer;  { into EnumVal* arrays }
@@ -9585,6 +9587,15 @@ var
     and the siblings were never grepped. }
   AliasOwnerProc : array[0..MAX_TYPEALIAS-1] of Integer;
   AliasDeclImpl : array[0..MAX_TYPEALIAS-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
+  { Every type a Pascal routine declares, whichever table its row is in
+    (NoteLocalType / NearestLocalType): the name with a hash of it, and the
+    routine. A name is bound by the innermost routine that declares it, and
+    that is a question over ALL the tables: `type TT = record` inside a routine
+    hides the `type TT = array` around it. }
+  LTyName : array of AnsiString;
+  LTyHash : array of Integer;
+  LTyProc : array of Integer;
+  LTyCount : Integer;
   AliasCount   : Integer;
 
   { Named fixed-array types: `type TA = array[lo..hi (, lo2..hi2)] of T`.
@@ -9592,6 +9603,7 @@ var
     (0..span1*span2-1 for 2-D); 2-D dims in the Arr2* fields. }
   ArrTypeName   : array[0..MAX_TYPEALIAS-1] of AnsiString;
   ArrTypeUnitIdx : array[0..MAX_TYPEALIAS-1] of Integer; { Strs[] idx of the DECLARING unit (CurrentUnitIdx at registration), -1 = compiler-registered. One more name table that has to know, or the non-transitive uses rule holds for routines and leaks here (bug-pascal-uses-non-transitivity-only-covers-routines-and-types). }
+  ArrTypeOwnerProc : array[0..MAX_TYPEALIAS-1] of Integer; { the declaring ROUTINE, -1 at unit level }
   ArrTypeDeclImpl : array[0..MAX_TYPEALIAS-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
   ArrTypeLo     : array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypeHi     : array[0..MAX_TYPEALIAS-1] of Integer;

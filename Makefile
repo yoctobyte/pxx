@@ -20122,6 +20122,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh test_generic_qualified_arg26 "$$($(TESTTMP)/test_generic_qualified_arg26 | tail -1)" "total ok 5 / 5"
 	./$(COMPILER) test/test_generic_qualified_arg_declared_after_the_template.pas $(TESTTMP)/genqualafter > /dev/null
 	$(TESTTMP)/genqualafter | diff -u test/test_generic_qualified_arg_declared_after_the_template.expected -
+	./$(COMPILER) test/test_generic_routine_local_type_args.pas $(TESTTMP)/genloctyargs > /dev/null
+	$(TESTTMP)/genloctyargs | diff -u test/test_generic_routine_local_type_args.expected -
+	./$(COMPILER) test/test_routine_local_type_kinds.pas $(TESTTMP)/loctykinds > /dev/null
+	$(TESTTMP)/loctykinds | diff -u test/test_routine_local_type_kinds.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

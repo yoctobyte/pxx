@@ -3,7 +3,7 @@ track: P
 prio: 50
 type: bug
 blocked-by: []
-status: unfinished
+status: done
 owner: unassigned
 summary: "A specialization's concrete argument is keyed by its SPELLING, so two different types of one name collapse into a single specialization: `TRec` declared in an outer routine and a DIFFERENT `TRec` in a nested one both key `TBox<TRec>`, and the nested `SizeOf` answers the outer record's 3 where fpc answers 1. The bare name resolves correctly a line earlier — the compiler knows which type is meant and the specialization does not ask. THREE ARMS, one cause. Class/record templates: FIXED 2026-09-08. The ALIAS MIRROR (bug-p-a-nested-specialization-is-named-by-its-alias-...), the same flaw in the opposite direction — two aliases of ONE specialization over-minting where this under-mints: RESOLVED 2026-09-08, and NOT by the canonical key this ticket predicted would close it. Generic ROUTINES: STILL OPEN and blocked on PASS ORDER, not on keying — its keying half is a different mechanism (SpecFuncAlreadyEmitted, name plus value-parameter count), and fixing its visibility half ALONE turns a compile error into a silent wrong value by handing Test2 the body compiled for Test1's TTest. Do not fix the remaining arm by making the comparison stricter in isolation, and do not carry this ticket's canonical-key prediction into it unre-derived: the alias mirror closed without touching the mint at all. Corpus row: tgenfunc10.pp, still `unknown type: TTest`."
 ---
@@ -312,3 +312,23 @@ ability to resolve the alias name to its record from a table. It shows up as a
 specialization argument answering `TAliasRec` where fpc answers `TMyRec`.
 Banked, not plumbed: adding a resolution route from the RTTI emitter would be a
 second mechanism for a question the alias table should answer once.
+
+## 2026-12-24: the generic-ROUTINE arm is done
+
+LiftRoutineLocalTypeArg (pasparser_generic.inc): the routine-local type is
+declared in front of its routine under a name of its own, the local name
+becomes an alias of it, and the argument is spelled with the lifted name. So
+the body is materialised at unit level as before and two routines' types of one
+name are two specializations. Local types the lifted one names go along. Still
+refused, loudly: a local enumeration, and a type that uses a local constant.
+
+Found on the way, silent and without any generics: array types, enumerations
+and class aliases had no routine scope at all, and no lookup compared across
+the tables, so `type TT = record` inside a routine lost to a `TT = array`
+around it, or in an EARLIER routine, or at unit level. NoteLocalType /
+NearestLocalType now answer for every kind. 481 programs over 13 kinds (nested,
+sibling, unit-level) against fpc: 271 differed, now only the 73 that print the
+size of a small set (always 32 bytes here).
+
+Tests: test_generic_routine_local_type_args, test_routine_local_type_kinds
+(the published compiler fails both). fpc's tgenfunc10.pp passes.

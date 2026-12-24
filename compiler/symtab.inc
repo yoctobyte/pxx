@@ -253,8 +253,43 @@ end;
   half: a new Register*Alias that forgets to call this does not get an
   unstamped row, it gets NO row, which fails immediately and loudly instead of
   registering something globally visible that should not be. }
+function LTyHashOf(const nm: AnsiString): Integer;
+var i, h: Integer; c: Char;
+begin
+  h := Length(nm);
+  for i := 1 to Length(nm) do
+  begin
+    c := nm[i];
+    if (c >= 'A') and (c <= 'Z') then c := Chr(Ord(c) + 32);
+    h := (h * 31 + Ord(c)) and $FFFFFF;
+  end;
+  LTyHashOf := h;
+end;
+
+{ A type row called nm is being registered. The result is the routine that owns
+  it, -1 for a unit-level type (and in a front end with scoping of its own). A
+  type nested in a class body belongs to the class and is not noted. }
+function NoteLocalType(const nm: AnsiString): Integer;
+begin
+  NoteLocalType := -1;
+  if (CurProc < 0) or not IsPascalFrontend then Exit;
+  NoteLocalType := CurProc;
+  if (nm = '') or (ParsingClassBodyCi >= 0) then Exit;
+  if LTyCount >= Length(LTyName) then
+  begin
+    SetLength(LTyName, LTyCount * 2 + 64);
+    SetLength(LTyHash, LTyCount * 2 + 64);
+    SetLength(LTyProc, LTyCount * 2 + 64);
+  end;
+  LTyName[LTyCount] := nm;
+  LTyHash[LTyCount] := LTyHashOf(nm);
+  LTyProc[LTyCount] := CurProc;
+  Inc(LTyCount);
+end;
+
 procedure AliasCommit;
 begin
+  NoteLocalType(GetTokenStrFromRaw(AliasNOff[AliasCount], AliasNLen[AliasCount]));
   AliasUnitIdx[AliasCount]  := CurrentUnitIdx;
   AliasDeclImpl[AliasCount] := DeclInImplNow;
   AliasOwnerCi[AliasCount]  := ParsingClassBodyCi;   { -1 when not in a class body }
@@ -463,6 +498,33 @@ begin
   ScopeHopsToProc := -1;
 end;
 
+{ How many lexical hops out the innermost routine is that declares a type called
+  nm, in whichever table; MaxInt when no routine around here does. }
+function NearestLocalType(const nm: AnsiString): Integer;
+var i, h, hop, best: Integer;
+begin
+  best := MaxInt;
+  if (LTyCount > 0) and (ScopeStartProc >= 0) then
+  begin
+    h := LTyHashOf(nm);
+    for i := LTyCount - 1 downto 0 do
+      if (LTyHash[i] = h) and CaseEqual(LTyName[i], nm) then
+      begin
+        hop := ScopeHopsToProc(LTyProc[i]);
+        if (hop >= 0) and (hop < best) then best := hop;
+      end;
+  end;
+  NearestLocalType := best;
+end;
+
+{ Is a type row of routine ownerProc the one a name binds here, `near` being
+  NearestLocalType's answer for the name? }
+function TypeRowBinds(ownerProc, near: Integer): Boolean;
+begin
+  if near = MaxInt then TypeRowBinds := ScopeReachesProc(ownerProc)
+  else TypeRowBinds := (ownerProc >= 0) and (ScopeHopsToProc(ownerProc) = near);
+end;
+
 function SymScopeHops(idx: Integer): Integer;
 { ScopeHopsToProc's twin for a SYMBOL: how many lexical hops out from CurProc
   the routine that declared symbol `idx` sits; MaxInt for a global. Symbols
@@ -484,8 +546,9 @@ begin
 end;
 
 function FindTypeAlias(const name: AnsiString): Integer;
-var i, bestRank, r, hop, bestHop: Integer; lo, name2: AnsiString; owned, bestOwned: Boolean;
+var i, bestRank, r, hop, bestHop, near: Integer; lo, name2: AnsiString; owned, bestOwned: Boolean;
 begin
+  near := NearestLocalType(name);
   Result := -1;
   bestRank := -2;
   bestHop := 0;
@@ -566,7 +629,7 @@ begin
         "nested scoping mostly works". }
       owned := AliasOwnerCi[i] >= 0;
       hop := ScopeHopsToProc(AliasOwnerProc[i]);
-      if (hop >= 0) and
+      if (hop >= 0) and ((near = MaxInt) or (hop = near)) and
          ((Result < 0) or (hop < bestHop) or
           ((hop = bestHop) and (owned and (not bestOwned))) or
           ((hop = bestHop) and (owned = bestOwned) and (r > bestRank))) then
@@ -860,12 +923,13 @@ end;
 function FindArrayType(const name: AnsiString): Integer;
 { Latest-named unit wins among the visible rows — see FindUClass.
   bug-p-scope-hiding-covers-routines-but-not-types-and-classes }
-var i, bestRank, r, guard: Integer;
+var i, bestRank, r, guard, near: Integer;
 begin
   Result := -1;
   bestRank := -2;
+  near := NearestLocalType(name);
   for i := 0 to ArrTypeCount - 1 do
-    if CaseEqual(ArrTypeName[i], name) and DeclVisibleSect(ArrTypeUnitIdx[i], ArrTypeDeclImpl[i], IMPLTAB_ARRTYPE, i) then
+    if CaseEqual(ArrTypeName[i], name) and TypeRowBinds(ArrTypeOwnerProc[i], near) and DeclVisibleSect(ArrTypeUnitIdx[i], ArrTypeDeclImpl[i], IMPLTAB_ARRTYPE, i) then
     begin
       r := UsesRankOf(CurrentUnitIdx, ArrTypeUnitIdx[i]);
       if (Result < 0) or (r > bestRank) then begin Result := i; bestRank := r; end;
@@ -1041,16 +1105,17 @@ end;
 function FindEnumType(const name: AnsiString): Integer;
 { Latest-named unit wins among the visible rows — see FindUClass.
   bug-p-scope-hiding-covers-routines-but-not-types-and-classes }
-var i, bestRank, r: Integer; lo, name2: AnsiString;
+var i, bestRank, r, near: Integer; lo, name2: AnsiString;
 begin
   Result := -1;
   bestRank := -2;
   name2 := name;
   lo := ULower(name2);
+  near := NearestLocalType(name);
   i := 0;
   while i < EnumTypeCount do
   begin
-    if UNameMatch(EnumTypeNOff[i], EnumTypeNLen[i], lo) and
+    if UNameMatch(EnumTypeNOff[i], EnumTypeNLen[i], lo) and TypeRowBinds(EnumTypeOwnerProc[i], near) and
        DeclVisibleSect(EnumTypeUnitIdx[i], EnumTypeDeclImpl[i], IMPLTAB_ENUMTYPE, i) then
     begin
       r := UsesRankOf(CurrentUnitIdx, EnumTypeUnitIdx[i]);
@@ -1074,6 +1139,7 @@ begin
   EnumTypeValCount[Result] := 0;
   EnumTypeRTTIOff[Result] := -1;
   EnumTypeUnitIdx[Result] := CurrentUnitIdx; EnumTypeDeclImpl[Result] := DeclInImplNow;
+  EnumTypeOwnerProc[Result] := NoteLocalType(GetTokenStrFromRaw(noff, nlen));
   Inc(EnumTypeCount);
 end;
 
@@ -1876,18 +1942,20 @@ begin
 end;
 
 function FindUClassAliasRow(const lo: AnsiString; nonRecordOnly: Boolean): Integer;
-var i, bestRank, r: Integer;
+var i, bestRank, r, near: Integer;
 
   function Candidate(k: Integer): Boolean;
   begin
     Candidate := UNameMatch(UClsAliasNOff[k], UClsAliasNLen[k], lo) and
                  ClassOwnerVisibleHere(UClsAliasOwnerCi[k]) and
+                 TypeRowBinds(UClsAliasOwnerProc[k], near) and
                  UClsAliasVisibleHere(k) and
                  ((not nonRecordOnly) or
                   ((UClsAliasCi[k] >= 0) and (not UClsIsRecord[UClsAliasCi[k]])));
   end;
 
 begin
+  near := NearestLocalType(lo);
   Result := -1;
   bestRank := -2;
   if CurrentUnitIdx >= 0 then
@@ -2021,7 +2089,7 @@ function FindUClassImpl(const name: AnsiString; useIdx: Boolean): Integer;
   arms; only which rows are visited differs, and the index visits exactly the
   rows a full scan would have name-matched, in the same ascending order -- which
   is what preserves the documented tie-break (a tie keeps the FIRST row). }
-var i, k, bestRank, r, hop, bestHop, hsh: Integer; lo, name2: AnsiString;
+var i, k, bestRank, r, hop, bestHop, hsh, near: Integer; lo, name2: AnsiString;
 begin
 {$IFDEF PXX_UCLS_STATS}
   PxxFUCCalls := PxxFUCCalls + 1;
@@ -2059,6 +2127,7 @@ begin
     below rather than ranked, which is the half the alias table cannot have:
     there a unit-level row legitimately answers from every scope. }
   bestHop := 0;
+  near := NearestLocalType(name);
   if useIdx then i := UClsBHead[hsh] else i := 0;
   while (i >= 0) and (useIdx or (i < UClsCount)) do
   begin
@@ -2067,12 +2136,18 @@ begin
        UNameMatch(UClsNOff[i], UClsNLen[i], lo) then
     begin
       hop := ScopeHopsToProc(UClsOwnerProc[i]);
-      if (hop >= 0) and ((Result < 0) or (hop < bestHop)) then
+      if (hop >= 0) and ((near = MaxInt) or (hop = near)) and ((Result < 0) or (hop < bestHop)) then
       begin Result := i; bestHop := hop; end;
     end;
     if useIdx then i := UClsBNext[i] else i := i + 1;
   end;
   if Result >= 0 then Exit;
+  if near <> MaxInt then
+  begin
+    { some other kind of type hides every class of the name, unless it is an alias of one }
+    Result := FindUClassAliasCi(lo);
+    Exit;
+  end;
   { A class declared in the unit being parsed wins over a same-named one
     elsewhere. Two libraries may legitimately export the same class name —
     tkinter's `Canvas` and reportlab's `Canvas` are both spellings their
@@ -2124,6 +2199,7 @@ begin
          ((k = 1) or (UClsAliasOwnerCi[i] >= 0)) and
          UNameMatch(UClsAliasNOff[i], UClsAliasNLen[i], lo) and
          ClassOwnerVisibleHere(UClsAliasOwnerCi[i]) and
+         ScopeReachesProc(UClsAliasOwnerProc[i]) and
          UClsAliasVisibleHere(i) then
       begin
         Result := UClsAliasCi[i];
@@ -2199,6 +2275,7 @@ begin
     if (UClsAliasCi[i] >= 0) and
        UNameMatch(UClsAliasNOff[i], UClsAliasNLen[i], lo) and
        ClassOwnerVisibleHere(UClsAliasOwnerCi[i]) and
+       ScopeReachesProc(UClsAliasOwnerProc[i]) and
        UClsAliasVisibleHere(i) then
     begin
       r := UsesRankOf(CurrentUnitIdx, UClsAliasUnitIdx[i]);
@@ -2262,6 +2339,7 @@ begin
   UClsAliasCi[UClsAliasCount]   := ci;
   UClsAliasUnitIdx[UClsAliasCount] := CurrentUnitIdx;
   UClsAliasOwnerCi[UClsAliasCount] := ParsingClassBodyCi;   { -1 at unit level }
+  UClsAliasOwnerProc[UClsAliasCount] := NoteLocalType(GetTokenStrFromRaw(noff, nlen));
   Inc(UClsAliasCount);
 end;
 
@@ -2659,6 +2737,7 @@ begin
   UClsPCount[UClsCount] := 0;
   UClsParent[UClsCount] := -1;
   UClsUnitIdx[UClsCount] := CurrentUnitIdx; UClsDeclImpl[UClsCount] := DeclInImplNow;   { declaring unit — access-control scope }
+  NoteLocalType(GetTokenStrFromRaw(off, len));
   UClsOwnerProc[UClsCount] := CurProc;   { declaring ROUTINE -- see the declaration }
   UClsVirtCount[UClsCount] := 0;
   UClsFreeInstMth[UClsCount] := -1;

@@ -5788,6 +5788,304 @@ begin
     end;
 end;
 
+{ ===== A ROUTINE-LOCAL TYPE AS A GENERIC ROUTINE'S ARGUMENT =====
+
+  `procedure P; type TT = record .. end; begin specialize F<TT>(t) end;`
+  F's body for TT is materialised at unit level, where P's TT does not exist
+  (`unknown type: TT`), and a second routine with a TT of its own would have
+  shared the mangled name F_TT. The local declaration is lifted in front of P
+  under a name of its own, the local name becomes an alias of it, and the
+  argument is spelled with the lifted name:
+
+    type P$1$TT = record .. end;
+    procedure P; type TT = P$1$TT; begin specialize F<P$1$TT>(t) end;
+
+  the remedy HoistClassNestedGenericArgs uses for a class's nested type. A
+  local type the lifted one names is lifted with it. Left alone (and refused as
+  before): an enumeration, whose names would become unit-level ones, and a
+  right-hand side that names a local constant.
+  bug-p-a-specializations-concrete-argument-is-keyed-by-its-spelling-so-two-scopes-types-collide }
+const
+  MAX_LTYPES = 128;
+  MAX_LROUT = 32;
+var
+  LTypeSerial: Integer;
+
+{ The next token index after the routine header at h (its `procedure` or
+  `function`), past the directives; hasBody False for forward/external. }
+function LTypeHeaderEnd(h: Integer; var hasBody: Boolean): Integer;
+var q, par: Integer;
+begin
+  hasBody := True;
+  q := h + 1; par := 0;
+  while q < TokCount do
+  begin
+    if Tokens[q].Kind = tkLParen then Inc(par)
+    else if Tokens[q].Kind = tkRParen then Dec(par)
+    else if (Tokens[q].Kind = tkSemicolon) and (par <= 0) then Break;
+    Inc(q);
+  end;
+  Inc(q);
+  while (q + 1 < TokCount) and (Tokens[q].Kind = tkIdent) do
+  begin
+    if DGenIdentIs(q, 'forward') or DGenIdentIs(q, 'external') then hasBody := False;
+    while (q < TokCount) and (Tokens[q].Kind <> tkSemicolon) do Inc(q);
+    Inc(q);
+  end;
+  LTypeHeaderEnd := q;
+end;
+
+{ The argument at token u of a generic routine's use: the token to spell it
+  with, u's own unless it names a type of a routine around it. Tokens may be
+  inserted and removed; u follows them, and the result is False when nothing
+  changed. }
+function LiftRoutineLocalTypeArg(fromTok: Integer; var u: Integer): Boolean;
+var
+  tNm: array[0..MAX_LTYPES-1] of AnsiString;
+  tR0, tR1, tLev: array[0..MAX_LTYPES-1] of Integer;   { the right-hand side; the routine level }
+  tLift: array[0..MAX_LTYPES-1] of Boolean;
+  tFull: array[0..MAX_LTYPES-1] of AnsiString;
+  cNm: array[0..MAX_LTYPES-1] of AnsiString;           { local constants }
+  cLev: array[0..MAX_LTYPES-1] of Integer;
+  rHdr, rDep: array[0..MAX_LROUT-1] of Integer;        { open routines: header, begin depth }
+  nT, nC, nR, i, k, q, m, want, r1, n, body: Integer;
+  sec: TTokenKind;
+  hasBody, inIntf, more: Boolean;
+  nm, src, rn: AnsiString;
+  buf: array of TRawToken;
+  one: array[0..0] of TRawToken;
+
+  procedure Put(kd: TTokenKind; const txt: AnsiString; ln: Integer);
+  begin
+    if n >= Length(buf) then SetLength(buf, n * 2 + 64);
+    buf[n].Kind := kd; buf[n].IVal := 0; buf[n].Line := ln;
+    buf[n].SOffset := 0; buf[n].SLen := 0;
+    if txt <> '' then
+    begin
+      buf[n].SOffset := TokCharsAppend(txt);
+      buf[n].SLen := Length(txt);
+    end;
+    Inc(n);
+  end;
+
+  { the innermost local type called as token t reads, or -1 }
+  function LocalAt(t: Integer): Integer;
+  var c: Integer;
+  begin
+    Result := -1;
+    if (Tokens[t].Kind <> tkIdent) or (Tokens[t-1].Kind = tkDot) then Exit;
+    for c := nT - 1 downto 0 do
+      if DGenIdentIs(t, tNm[c]) then begin Result := c; Exit; end;
+  end;
+
+begin
+  LiftRoutineLocalTypeArg := False;
+  if Tokens[u].Kind <> tkIdent then Exit;
+  nT := 0; nC := 0; nR := 0;
+  src := PasSrcOfTok(u);
+  inIntf := False;
+  i := fromTok;
+  while i < u do
+  begin
+    if DGenIdentIs(i, 'implementation') then begin inIntf := True; Break; end;
+    Inc(i);
+  end;
+  i := fromTok;
+  sec := tkBegin;
+  while i < u do
+  begin
+    if inIntf then
+    begin
+      if DGenIdentIs(i, 'implementation') then inIntf := False;
+      Inc(i);
+      Continue;
+    end;
+    if (nR > 0) and (rDep[nR-1] > 0) then
+    begin
+      { statements }
+      if (Tokens[i].Kind = tkBegin) or (Tokens[i].Kind = tkCase) or
+         (Tokens[i].Kind = tkTry) or (Tokens[i].Kind = tkAsm) then Inc(rDep[nR-1])
+      else if Tokens[i].Kind = tkEnd then
+      begin
+        Dec(rDep[nR-1]);
+        if rDep[nR-1] = 0 then
+        begin
+          Dec(nR);
+          while (nT > 0) and (tLev[nT-1] > nR) do Dec(nT);
+          while (nC > 0) and (cLev[nC-1] > nR) do Dec(nC);
+          sec := tkEnd;
+        end;
+      end;
+      Inc(i);
+      Continue;
+    end;
+    if ((Tokens[i].Kind = tkProcedure) or (Tokens[i].Kind = tkFunction) or
+        ((Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkIdent) and
+         (DGenIdentIs(i, 'constructor') or DGenIdentIs(i, 'destructor')))) and
+       (i > 0) and (Tokens[i-1].Kind <> tkEq) and (Tokens[i-1].Kind <> tkColon) then
+    begin
+      k := LTypeHeaderEnd(i, hasBody);
+      if hasBody then
+      begin
+        if nR >= MAX_LROUT then Exit;
+        rHdr[nR] := i; rDep[nR] := 0;
+        { `class function T.F` and `generic function F<T>`: the declaration
+          starts a token earlier }
+        if (Tokens[i-1].Kind = tkClass) or DGenIdentIs(i - 1, 'generic') then rHdr[nR] := i - 1;
+        Inc(nR);
+      end;
+      sec := tkEnd;
+      i := k;
+      Continue;
+    end;
+    if (Tokens[i].Kind = tkBegin) or (Tokens[i].Kind = tkAsm) then
+    begin
+      if nR = 0 then Exit;              { the program's own body }
+      rDep[nR-1] := 1;
+      Inc(i);
+      Continue;
+    end;
+    if (Tokens[i].Kind = tkType) or (Tokens[i].Kind = tkVar) or (Tokens[i].Kind = tkConst) or
+       DGenIdentIs(i, 'label') or DGenIdentIs(i, 'threadvar') or DGenIdentIs(i, 'resourcestring') then
+    begin
+      sec := Tokens[i].Kind;
+      Inc(i);
+      Continue;
+    end;
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind in [tkEq, tkLt, tkColon, tkComma]) then
+    begin
+      { one declaration, to its `;` }
+      r1 := CNestDeclEnd(i + 2);
+      if r1 < 0 then Exit;
+      if (nR > 0) and (sec = tkType) and (Tokens[i+1].Kind = tkEq) then
+      begin
+        if nT >= MAX_LTYPES then Exit;
+        tNm[nT] := GetTokenStr(i); tR0[nT] := i + 2; tR1[nT] := r1; tLev[nT] := nR;
+        tLift[nT] := False;
+        Inc(nT);
+      end
+      else if (nR > 0) and (sec = tkConst) then
+      begin
+        if nC >= MAX_LTYPES then Exit;
+        cNm[nC] := GetTokenStr(i); cLev[nC] := nR;
+        Inc(nC);
+      end;
+      i := r1 + 2;
+      Continue;
+    end;
+    Inc(i);
+  end;
+  if (nR = 0) or (nT = 0) then Exit;
+  want := LocalAt(u);
+  if want < 0 then Exit;
+  if (tR1[want] = tR0[want]) and
+     ((Tokens[tR0[want]].Kind <> tkIdent) or (LocalAt(tR0[want]) < 0)) then
+  begin
+    { an alias of something not local (or of a type an earlier use lifted) }
+    Tokens[u] := Tokens[tR0[want]];
+    LiftRoutineLocalTypeArg := True;
+    Exit;
+  end;
+  { what has to go along }
+  tLift[want] := True;
+  repeat
+    more := False;
+    for k := 0 to nT - 1 do
+      if tLift[k] then
+      begin
+        if Tokens[tR0[k]].Kind = tkLParen then Exit;       { an enumeration }
+        for q := tR0[k] to tR1[k] do
+          if (Tokens[q].Kind = tkIdent) and (Tokens[q-1].Kind <> tkDot) then
+          begin
+            for m := 0 to nC - 1 do
+              if DGenIdentIs(q, cNm[m]) then Exit;
+            m := LocalAt(q);
+            if (m >= 0) and (Tokens[q+1].Kind <> tkColon) and not tLift[m] then
+            begin
+              tLift[m] := True;
+              more := True;
+            end;
+          end;
+      end;
+  until not more;
+  body := rHdr[0];
+  k := body;
+  while (Tokens[k].Kind <> tkProcedure) and (Tokens[k].Kind <> tkFunction) and
+        not DGenIdentIs(k, 'constructor') and not DGenIdentIs(k, 'destructor') do Inc(k);
+  rn := GetTokenStr(k + 1);
+  Inc(LTypeSerial);
+  n := 0;
+  SetLength(buf, 256);
+  Put(tkType, '', Tokens[body].Line);
+  for k := 0 to nT - 1 do
+    if tLift[k] then tFull[k] := rn + '$' + AIntToStr(LTypeSerial) + '$' + tNm[k] + '$' + AIntToStr(k);
+  for k := 0 to nT - 1 do
+    if tLift[k] then
+    begin
+      Put(tkIdent, tFull[k], Tokens[tR0[k]].Line);
+      Put(tkEq, '', Tokens[tR0[k]].Line);
+      for q := tR0[k] to tR1[k] do
+      begin
+        m := LocalAt(q);
+        if (m >= 0) and (Tokens[q+1].Kind <> tkColon) then Put(tkIdent, tFull[m], Tokens[q].Line)
+        else
+        begin
+          Put(Tokens[q].Kind, '', Tokens[q].Line);
+          buf[n-1] := Tokens[q];
+        end;
+      end;
+      Put(tkSemicolon, '', Tokens[tR0[k]].Line);
+    end;
+  nm := tFull[want];
+  Tokens[u].SOffset := TokCharsAppend(nm);
+  Tokens[u].SLen := Length(nm);
+  { the local declarations become aliases, last first so the indices hold }
+  for k := nT - 1 downto 0 do
+    if tLift[k] then
+    begin
+      one[0].SOffset := TokCharsAppend(tFull[k]);
+      Tokens[tR0[k]].Kind := tkIdent;
+      Tokens[tR0[k]].IVal := 0;
+      Tokens[tR0[k]].SOffset := one[0].SOffset;
+      Tokens[tR0[k]].SLen := Length(tFull[k]);
+      if tR1[k] > tR0[k] then
+      begin
+        RemoveTokens(tR0[k] + 1, tR1[k] - tR0[k]);
+        u := u - (tR1[k] - tR0[k]);
+      end;
+    end;
+  InsertTokens(body, buf, n);
+  u := u + n;
+  LiftRoutineLocalTypeArg := True;
+end;
+
+{ Every use of the generic routine called fname from fromTok on: the arguments
+  that name a routine-local type are lifted. }
+procedure LiftLocalTypeArgsOf(const fname: AnsiString; fromTok: Integer);
+var i, j: Integer; src: AnsiString;
+begin
+  src := PasSrcOfTok(fromTok);
+  i := fromTok;
+  while i + 3 < TokCount do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkLt) and TokenCaseEqual(i, fname) and
+       (Tokens[i-1].Kind <> tkFunction) and (Tokens[i-1].Kind <> tkProcedure) and
+       (PasSrcOfTok(i) = src) then
+    begin
+      j := i + 2;
+      while (j + 1 < TokCount) and (Tokens[j].Kind = tkIdent) and
+            ((Tokens[j+1].Kind = tkComma) or (Tokens[j+1].Kind = tkGt)) do
+      begin
+        LiftRoutineLocalTypeArg(fromTok, j);
+        if Tokens[j+1].Kind = tkGt then Break;
+        j := j + 2;
+      end;
+      if j > i then i := j;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure SpecializeInlineGenericFuncUses(gfi: Integer);
 const MAX_INLINE_SPECS = 64;
 var i, k, q, j, nSpec, nArg, base, sweepEnd, sg: Integer;
@@ -5816,6 +6114,14 @@ begin
     away sat the overload that takes exactly 2. Scan the whole stream, not just
     forward from TokPos: an overload declared BEFORE this one is as real as one
     declared after. bug-p-... (see the skip row for tgenfunc8.pp) }
+  { from CurTok, which may be the `procedure` the types are lifted in front of:
+    step back over it and read it (or what now stands there) again }
+  if (TokPos > 0) and (CurTok.Kind <> tkEOF) and (Tokens[TokPos-1].Kind = CurTok.Kind) then
+  begin
+    Dec(TokPos);
+    LiftLocalTypeArgsOf(fname, TokPos);
+    Next;
+  end;
   for q := 0 to MAX_TEMPLATE_PARAMS do declArity[q] := False;
   sweepEnd := TokCount;
   sweepStart := TokPos;

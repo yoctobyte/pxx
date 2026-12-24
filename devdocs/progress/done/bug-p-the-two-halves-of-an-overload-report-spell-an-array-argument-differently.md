@@ -3,7 +3,7 @@ track: P
 prio: 50
 type: bug
 blocked-by: []
-status: unfinished
+status: done
 tags: [diagnostics, overload, param-kind-union, corpus]
 summary: "FIXED 2026-09-07, both halves, and the free half was a different bug from the method half. The argument side of `no overload of X matches` printed a raw TTypeKind while the candidate side printed an IsArray-aware spelling, so a CORRECT array argument read as a mismatch. TWO causes: the printers had no array-aware argument spelling (one new function, `ArgSpellingForReport`, reading the MatchArgArray channels that already existed — the tickets stated signature-change obstacle was wrong), and on the FREE path the failed variadic-bracket-elision retry overwrote OverloadReport with a report about the argument list IT invented. Both halves now print `array of record`; two negative fixtures in test-core, controlled against a compiler with the fix stashed out."
 owner: unassigned
@@ -189,3 +189,7 @@ and it stops testing cause 3 — that is written into the fixture.
 cares; nothing is broken by it today. Not filed: the save/restore makes the
 class safe, and a ticket saying "this scan is loose" with no observable would be
 `rejected/` on arrival.
+
+## 2026-12-24
+
+Re-checked on master: both halves print `array of record`. Closed.

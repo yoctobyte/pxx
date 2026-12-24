@@ -1838,6 +1838,7 @@ begin
   ArrTypeAliasOf[Result] := -1;
   ArrTypeUnitIdx[Result] := CurrentUnitIdx;
   ArrTypeDeclImpl[Result] := DeclInImplNow;
+  ArrTypeOwnerProc[Result] := NoteLocalType(ArrTypeName[Result]);
   Inc(ArrTypeCount);
 end;
 
@@ -10443,7 +10444,7 @@ begin
           else
             ArrTypeStrElemTk[ArrTypeCount] := 0;
           ArrTypeAliasOf[ArrTypeCount] := -1;   { a real row, not a `TB = TA` indirection }
-          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; Inc(ArrTypeCount);
+          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); Inc(ArrTypeCount);
         end
         else
         begin
@@ -10529,7 +10530,7 @@ begin
           ArrTypeElemDynDepth[ArrTypeCount] := 0;
           ArrTypeDynDepth[ArrTypeCount] := tdCnt;
           ArrTypeAliasOf[ArrTypeCount] := -1;   { a real row, not a `TB = TA` indirection }
-          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; Inc(ArrTypeCount);
+          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); Inc(ArrTypeCount);
         end;
       end
       else if (CurTok.Kind = tkProcedure) or (CurTok.Kind = tkFunction) then
@@ -10625,7 +10626,7 @@ begin
           bug-p-an-alias-to-a-named-dynamic-array-type-cannot-be-indexed }
         ArrTypeName[ArrTypeCount] := GetTokenStrFromRaw(tnOff, tnLen);
         ArrTypeAliasOf[ArrTypeCount] := FindArrayType(CurTok.SVal);
-        ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow;
+        ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]);
         Inc(ArrTypeCount);
         Next;                       { consume the source type name }
       end

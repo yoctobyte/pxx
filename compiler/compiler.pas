@@ -4370,6 +4370,7 @@ begin
   EnumTypeCount := 0; EnumValCount := 0; LastTypeSemId := -1;
   TypeInfoReqCount := 0;
   AliasCount := 0;
+  LTyCount := 0;
   AddConst('StdErr', tyInteger, 2);
   { Predefined System ordinal limits (FPC parity — System unit consts, always
     available, no `uses`). This AddConst block is pxx's System-const surface (cf.
