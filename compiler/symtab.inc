@@ -12242,6 +12242,39 @@ begin
   else ParamStrCapOf := 0;
 end;
 
+const
+  ALIAS_ENUM = -10;         { ...of one of enumeration e: ALIAS_ENUM - e }
+  ALIAS_UNTYPED_PTR = -2;   { ProcParamAliasIdx of a parameter written `Pointer` }
+
+function TypeIsMachineInt(tk: TTypeKind): Boolean; forward;
+function ParamSigAlias(tk: TTypeKind; isArr: Boolean): Integer;
+{ What a parameter's type is besides its kind, for a method DECLARATION, in the
+  terms ptypesAlias has for a routine header: a distinct type's alias, an
+  enumeration, `Pointer` itself, -1 for nothing. Ask right after ParseTypeKind:
+  `Pointer` is recognised by the token just read. }
+begin
+  ParamSigAlias := -1;
+  if isArr or (not IsPascalFrontend) then Exit;
+  if (LastTypeAlias >= 0) and (LastTypeAlias < AliasCount) and AliasIsDistinct[LastTypeAlias] then
+    ParamSigAlias := LastTypeAlias
+  else if TypeIsMachineInt(tk) then
+  begin
+    if SemKindMatches(tk, LastTypeSemId) and (SemEnumOf(LastTypeSemId) >= 0) then
+      ParamSigAlias := ALIAS_ENUM - SemEnumOf(LastTypeSemId);
+  end
+  else if (tk = tyPointer) and (LastTypePointerElemTk = tyUnknown) and (TokPos >= 2) and
+          (Tokens[TokPos-2].Kind = tkIdent) and TokenCaseEqual(TokPos - 2, 'Pointer') then
+    ParamSigAlias := ALIAS_UNTYPED_PTR;
+end;
+
+procedure SetParamSigAlias(pi, j, sig: Integer);
+{ ...and its two columns: a call may come before the body does. }
+begin
+  if (j < 0) or (j >= MAX_PROC_PARAMS) then Exit;
+  ProcParamAliasIdx[pi * MAX_PROC_PARAMS + j] := sig;
+  if sig <= ALIAS_ENUM then ProcParamSemId[pi * MAX_PROC_PARAMS + j] := ALIAS_ENUM - sig;
+end;
+
 function ParamPtrElemOf(tk: TTypeKind): Integer;
 { AN UNRESOLVED FORWARD POINTEE IS NOT A POINTEE, AND CALLING IT tyInteger COST
   A WHOLE METHOD BODY.
@@ -12380,6 +12413,7 @@ end;
   (bug-overload-resolution-record-identity). A rec id is only compared when
   both sides are known (<> REC_NONE), so registration paths that never stored
   ProcParamRecId keep matching as before. }
+
 function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
 var i, j: Integer; match: Boolean;
 begin
@@ -12456,6 +12490,10 @@ begin
             fix alone produced (`candidates: P(Byte)`, one row, two decls). One
             predicate, AliasIdentityMismatch, read from both.
             bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
+          { an enumeration, by the same column (ALIAS_ENUM - its id) }
+          if (j < MAX_PROC_PARAMS) and (paliases[j] <> ProcParamAliasIdx[i * MAX_PROC_PARAMS + j]) and
+             ((paliases[j] <= ALIAS_ENUM) or (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] <= ALIAS_ENUM)) then
+            match := False;
           if (j < MAX_PROC_PARAMS) and
              AliasIdentityMismatch(paliases[j],
                                    ProcParamAliasIdx[i * MAX_PROC_PARAMS + j]) then
@@ -12477,6 +12515,14 @@ begin
              (pptrelem[j] <> tyUnknown) and
              (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown)) and
              (Ord(pptrelem[j]) <> ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j]) then
+            match := False;
+          { ...or one of them is written `Pointer`, which says it as positively:
+            P(x: Pointer) and P(x: PChar) are two routines. }
+          if (ptypes[j] = tyPointer) and (j < MAX_PROC_PARAMS) and
+             (((paliases[j] = ALIAS_UNTYPED_PTR) and
+               (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown))) or
+              ((ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] = ALIAS_UNTYPED_PTR) and
+               (pptrelem[j] <> tyUnknown))) then
             match := False;
           { ...and the FIFTH instance of the one shape, on ARRAY parameters:
             `procedure P(a: array of LongInt)` and `procedure P(a: TDynArr)`
@@ -12987,6 +13033,21 @@ begin
             (ProcParamProcSig[i * MAX_PROC_PARAMS + j] >= 0);
 end;
 
+function PasIsStrKind(tk: TTypeKind): Boolean;
+begin
+  PasIsStrKind := TypeIsFrozenString(tk) or (tk = tyAnsiString);
+end;
+
+{ Argument j is a PChar and parameter j of candidate i a string: converted by
+  the caller (WrapPCharToString), so TypesCompatible does not know it. }
+function PasPCharToStr(i, j: Integer; aTk: TTypeKind): Boolean;
+begin
+  PasPCharToStr := (aTk = tyPointer) and MatchArgElemValid and (j < MAX_PROC_PARAMS) and
+    (MatchArgPtrElemTk[j] = tyChar) and (not (MatchArgNilValid and MatchArgNil[j])) and
+    (not Procs[i].Params[j].IsArray) and (not Procs[i].Params[j].IsRef) and
+    PasIsStrKind(Procs[i].Params[j].TypeKind);
+end;
+
 function MatchParamAccepted(i, j: Integer; aTk: TTypeKind): Boolean; forward;
 
 function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
@@ -13155,7 +13216,8 @@ begin
               a CORBA-interface parameter, which is what `l.Add(TFoo.Create(3))`
               is on an fgl TFPGInterfacedObjectList<IFoo> }
             (ProcParamIsInterface(i, j) and (aTk = tyClass)) or
-            ProcParamUntyped[i * MAX_PROC_PARAMS + j];
+            ProcParamUntyped[i * MAX_PROC_PARAMS + j] or
+            (IsPascalFrontend and PasPCharToStr(i, j, aTk));
 end;
 
 
@@ -13503,7 +13565,27 @@ begin
   end;
 end;
 
-function FindUMethForSig(ci: Integer; const name: AnsiString; sigProc: Integer): Integer;
+function ParamIdentityDiffers(a, b, k: Integer): Boolean;
+{ Parameter k of routines a and b: one kind, and two types? }
+var x, y, pa, pb: Integer;
+begin
+  ParamIdentityDiffers := False;
+  if (k < 0) or (k >= MAX_PROC_PARAMS) then Exit;
+  x := a * MAX_PROC_PARAMS + k;
+  y := b * MAX_PROC_PARAMS + k;
+  pa := ProcParamPtrElemTk[x];
+  pb := ProcParamPtrElemTk[y];
+  ParamIdentityDiffers :=
+    (SemEnumOf(ProcParamSemId[x]) <> SemEnumOf(ProcParamSemId[y])) or
+    AliasIdentityMismatch(ProcParamAliasIdx[x], ProcParamAliasIdx[y]) or
+    (StrElemIsWide(ProcParamStrElemTk[x]) <> StrElemIsWide(ProcParamStrElemTk[y])) or
+    (ProcParamDynDepth[x] <> ProcParamDynDepth[y]) or
+    ((Procs[a].Params[k].TypeKind = tyPointer) and (pa <> pb) and
+     (((pa <> Ord(tyUnknown)) and (pb <> Ord(tyUnknown))) or
+      (ProcParamAliasIdx[x] = ALIAS_UNTYPED_PTR) or (ProcParamAliasIdx[y] = ALIAS_UNTYPED_PTR)));
+end;
+
+function FindUMethForSigIn(ci: Integer; const name: AnsiString; sigProc: Integer; strict: Boolean): Integer;
 { The class method that implements ONE interface method SLOT.
 
   The IMT builder used to fill every slot with FindUMeth -- a NAME-only lookup --
@@ -13543,7 +13625,8 @@ begin
           while k < Procs[cp].ParamCount do
           begin
             if (Procs[cp].Params[k].TypeKind <> Procs[sigProc].Params[k].TypeKind) or
-               (Procs[cp].Params[k].IsArray <> Procs[sigProc].Params[k].IsArray) then
+               (Procs[cp].Params[k].IsArray <> Procs[sigProc].Params[k].IsArray) or
+               (strict and ParamIdentityDiffers(cp, sigProc, k)) then
             begin ok := False; k := Procs[cp].ParamCount; end
             else
             begin
@@ -13569,8 +13652,17 @@ begin
     end;
     curr := UClsParent[curr];
   end;
-  Result := FindUMeth(ci, name);
 end;
+
+function FindUMethForSig(ci: Integer; const name: AnsiString; sigProc: Integer): Integer;
+{ ...the one that takes the very same types when there is one: M(x: Pointer) and
+  M(x: PChar) are one row of kinds. }
+begin
+  FindUMethForSig := FindUMethForSigIn(ci, name, sigProc, True);
+  if Result < 0 then Result := FindUMethForSigIn(ci, name, sigProc, False);
+  if Result < 0 then Result := FindUMeth(ci, name);
+end;
+
 
 function FindUMethByProc(ci, procIdx: Integer): Integer; forward;
 
@@ -14449,6 +14541,11 @@ var paramTk: TTypeKind;
 begin
   paramTk := Procs[i].Params[j].TypeKind;
   Result := SameExactTypeKind(paramTk, argTk);
+  { an enumeration and an integer are one kind and two types }
+  if Result and IsPascalFrontend and MatchArgElemValid and (j < MAX_PROC_PARAMS) and
+     TypeIsMachineInt(argTk) and (not Procs[i].Params[j].IsArray) and
+     (SemEnumOf(ProcParamSemId[i * MAX_PROC_PARAMS + j]) <> MatchArgEnum[j]) then
+    Result := False;
   { A DISTINCT TYPE (`type TMyB = type byte`) and its base are the SAME KIND and
     different types, so the exact phase would otherwise take whichever candidate
     came first in the chain -- declaration order again, the same failure the
@@ -14678,8 +14775,270 @@ begin
     ArgSpellingForReport := 'array of ' + ArgSpellingForReport;
 end;
 
+{ ===== CHOOSING AMONG OVERLOADS, for a call in a Pascal program =====
+
+  Once no candidate fits exactly, the phases of MatchProcCall take the first one
+  in the chain that is compatible at all, and "compatible" is wide here: an
+  Integer reaches a Char, a nil a Byte, a PChar an Int64. So the order of two
+  declarations decided `P(5)` between P(Char) and P(Double).
+
+  Each argument gets a LEVEL, fpc's (compare_defs_ext, get_information):
+    0 the same type           1 equal: an integer whose every value fits, a float
+    2..7 fpc's convert levels 1..6
+    8 to a Variant            9 a conversion only pxx has
+  and candidates are compared the way fpc does (is_better_candidate): fewer
+  arguments at the worst level, then at the next one, then more exact ones,
+  then the distance (classes up the ancestry, precision of floats). What is
+  left is pxx's own: which of several integer types that all hold the argument
+  wins is a dialect choice (the first declared, signedness first; the narrowest
+  under --strict-overload-width). }
+const
+  RANK_KEYS = 12;
+var
+  RankKey, RankBest: array[0..RANK_KEYS-1] of Int64;
+
+function PasFloatScore(tk: TTypeKind): Integer;
+begin
+  if tk = tySingle then PasFloatScore := 1 else PasFloatScore := 2;
+end;
+
+function PasConvLevel(i, j: Integer; aTk: TTypeKind; var dist: Int64): Integer;
+var p, ae: TTypeKind; k, pe, pr, ar, c: Integer; isNil: Boolean;
+begin
+  k := i * MAX_PROC_PARAMS + j;
+  p := Procs[i].Params[j].TypeKind;
+  if ProcParamUntyped[k] then begin PasConvLevel := 7; Exit; end;
+  isNil := MatchArgNilValid and MatchArgNil[j];
+  pe := ProcParamPtrElemTk[k];
+  if Procs[i].Params[j].IsArray then
+  begin
+    if isNil then PasConvLevel := 2
+    else if MatchArgArrayValid and MatchArgElemValid and
+            (not MatchArgArray[j]) and (not MatchArgOpenCtor[j]) and (MatchArgDynDepth[j] = 0) and
+            (aTk <> tyVariant) and (p <> tyRecord) and (p <> tyVariant) then
+    begin
+      if (p = tyChar) and ((aTk = tyChar) or PasIsStrKind(aTk)) then PasConvLevel := 7
+      else if (aTk = tyPointer) and (ProcParamDynDepth[k] > 0) then PasConvLevel := 7
+      else PasConvLevel := 9;
+    end
+    else if MatchParamExact(i, j, aTk) then PasConvLevel := 0
+    else PasConvLevel := 3;
+    Exit;
+  end;
+  { an enumeration is its ordinal kind here; what it is an enumeration OF is in
+    a column of its own, on both sides }
+  if MatchArgElemValid and TypeIsMachineInt(p) and TypeIsMachineInt(aTk) and
+     (SemEnumOf(ProcParamSemId[k]) <> MatchArgEnum[j]) then
+  begin
+    PasConvLevel := 9;
+    Exit;
+  end;
+  if isNil then
+  begin
+    if p = tyPointer then
+    begin
+      if pe = Ord(tyUnknown) then PasConvLevel := 0 else PasConvLevel := 1;
+    end
+    else if (p = tyClass) or (p = tyRecord) then PasConvLevel := 2
+    else if p = tyVariant then PasConvLevel := 8
+    else PasConvLevel := 9;
+    Exit;
+  end;
+  if (p = tyClass) and (aTk = tyClass) then
+  begin
+    pr := ProcParamRecId[k];
+    ar := REC_NONE;
+    if MatchArgRecValid then ar := MatchArgRec[j];
+    if pr = ar then begin PasConvLevel := 0; Exit; end;
+    PasConvLevel := 2;
+    if (pr >= REC_UCLASS_BASE) and (ar >= REC_UCLASS_BASE) then
+    begin
+      c := ar - REC_UCLASS_BASE;
+      while (c >= 0) and (c <> pr - REC_UCLASS_BASE) do
+      begin
+        Inc(dist);
+        c := UClsParent[c];
+      end;
+    end;
+    Exit;
+  end;
+  if (p = tyPointer) and (aTk = tyPointer) then
+  begin
+    ae := tyUnknown;
+    if MatchArgElemValid then ae := MatchArgPtrElemTk[j];
+    if pe = Ord(tyUnknown) then PasConvLevel := 1
+    else if pe = Ord(ae) then PasConvLevel := 0
+    else if ae = tyUnknown then PasConvLevel := 2
+    else PasConvLevel := 9;
+    Exit;
+  end;
+  if MatchParamExact(i, j, aTk) then begin PasConvLevel := 0; Exit; end;
+  if TypeIsMachineInt(p) and TypeIsMachineInt(aTk) then
+  begin
+    if IntParamHoldsEveryValue(p, aTk) then
+    begin
+      PasConvLevel := 1;
+      if StrictOverloadWidth then dist := dist + TypeSlotSize(p) - TypeSlotSize(aTk);
+    end
+    else PasConvLevel := 4;
+    Exit;
+  end;
+  if TypeIsFloat(p) and TypeIsFloat(aTk) then
+  begin
+    PasConvLevel := 1;
+    c := PasFloatScore(p) - PasFloatScore(aTk);
+    if c < 0 then c := -16 * c;
+    dist := dist + c;
+    Exit;
+  end;
+  if TypeIsFloat(p) and TypeIsMachineInt(aTk) then
+  begin
+    if MatchArgElemValid and (MatchArgEnum[j] >= 0) then PasConvLevel := 9
+    else if p = tySingle then PasConvLevel := 4 else PasConvLevel := 5;
+    Exit;
+  end;
+  if PasIsStrKind(p) then
+  begin
+    if aTk = tyChar then
+    begin
+      if p <> tyAnsiString then PasConvLevel := 2
+      else if ProcParamStrElemTk[k] = Ord(tyWideChar) then PasConvLevel := 4
+      else PasConvLevel := 3;
+      Exit;
+    end;
+    if PasIsStrKind(aTk) then
+    begin
+      if p = aTk then PasConvLevel := 3        { another width }
+      else if (p <> tyAnsiString) and (aTk <> tyAnsiString) then PasConvLevel := 1
+      else PasConvLevel := 2;
+      Exit;
+    end;
+    if aTk = tyPointer then
+    begin
+      if p = tyAnsiString then PasConvLevel := 2 else PasConvLevel := 3;
+      Exit;
+    end;
+  end;
+  if (p = tyPointer) and ((aTk = tyChar) or PasIsStrKind(aTk)) then
+  begin
+    if ((pe = Ord(tyChar)) or (pe = Ord(tyWideChar))) and MatchArgElemValid and MatchArgTextLit[j] then
+      PasConvLevel := 3 + Ord(aTk <> tyChar) else PasConvLevel := 9;
+    Exit;
+  end;
+  if (p = tyPointer) and (aTk = tyClass) then
+  begin
+    { the builtin TObject is a pointer to a class: an ancestor of everything }
+    PasConvLevel := 2;
+    dist := dist + 1000;
+    Exit;
+  end;
+  if (aTk = tyClass) and ProcParamIsInterface(i, j) then begin PasConvLevel := 2; Exit; end;
+  if p = tyVariant then begin PasConvLevel := 8; Exit; end;
+  if p = aTk then PasConvLevel := 3 else PasConvLevel := 9;
+end;
+
+procedure RankClear;
+var k: Integer;
+begin
+  for k := 0 to RANK_KEYS - 1 do RankKey[k] := 0;
+end;
+
+{ Argument j, of kind aTk, for parameter j of candidate i; the argument's
+  channels are in slot j. }
+procedure RankAddArg(i, j: Integer; aTk: TTypeKind);
+var lv: Integer; p: TTypeKind;
+begin
+  if MatchArgElemValid and TypeIsMachineInt(aTk) and TypeIsMachineInt(MatchArgLitTk[j]) and
+     (Procs[i].Params[j].TypeKind <> aTk) then
+    aTk := MatchArgLitTk[j];
+  lv := PasConvLevel(i, j, aTk, RankKey[9]);
+  if lv >= 2 then Inc(RankKey[9 - lv])
+  else if lv = 0 then Dec(RankKey[8]);
+  p := Procs[i].Params[j].TypeKind;
+  if (not Procs[i].Params[j].IsArray) and TypeIsMachineInt(p) and TypeIsMachineInt(aTk) then
+  begin
+    if ArgNarrowsInt(p, aTk) then Inc(RankKey[10]);
+    if TypeSigned(p) <> TypeSigned(aTk) then Inc(RankKey[11]);
+  end
+  else if TypeIsFloat(p) and TypeIsMachineInt(aTk) then
+    Inc(RankKey[10]);   { an integer stays one, narrowed or not }
+end;
+
+{ Is the candidate just summed up strictly better than the best one so far? }
+function RankBetter: Boolean;
+var k: Integer;
+begin
+  for k := 0 to RANK_KEYS - 1 do
+    if RankKey[k] <> RankBest[k] then
+    begin
+      RankBetter := RankKey[k] < RankBest[k];
+      Exit;
+    end;
+  RankBetter := False;
+end;
+
+function RankSame: Boolean;
+var k: Integer;
+begin
+  RankSame := True;
+  for k := 0 to RANK_KEYS - 1 do
+    if RankKey[k] <> RankBest[k] then RankSame := False;
+end;
+
+procedure RankTake;
+var k: Integer;
+begin
+  for k := 0 to RANK_KEYS - 1 do RankBest[k] := RankKey[k];
+end;
+
+{ The free routine a Pascal call binds, or -1 when the phases of the caller are
+  to decide (nothing accepted here, or an argument that is a Variant or a
+  promotable integer, which have rules of their own there). onlyUnit >= 0: a
+  call qualified with that unit's name. }
+function RankPascalCall(const name: AnsiString; nArgs: Integer; const argTypes: array of TTypeKind;
+                        demote: Boolean; bIdx, onlyUnit: Integer): Integer;
+var i, j, best: Integer; ok: Boolean;
+begin
+  RankPascalCall := -1;
+  if not IsPascalFrontend then Exit;
+  for j := 0 to nArgs - 1 do
+    if (argTypes[j] = tyVariant) or TypeIsPromoInt(argTypes[j]) then Exit;
+  best := -1;
+  i := ProcChainHead(name);
+  while i >= 0 do
+  begin
+    if ((onlyUnit < 0) or (ProcUnitIdx[i] = onlyUnit)) and
+       MatchElig(i, name, demote, bIdx, False, False) and ProcArityMatches(i, nArgs) then
+    begin
+      ok := True;
+      RankClear;
+      for j := 0 to ProcMatchArgCount(i, nArgs) - 1 do
+      begin
+        if not (MatchParamAccepted(i, j, argTypes[j]) or PasPCharToStr(i, j, argTypes[j])) or
+           MatchArgRecMismatch(i, j, argTypes[j]) then
+        begin
+          ok := False;
+          Break;
+        end;
+        RankAddArg(i, j, argTypes[j]);
+      end;
+      if ok then
+        if (best < 0) or RankBetter or
+           ((ProcUnitIdx[i] = CurrentUnitIdx) and (ProcUnitIdx[best] <> CurrentUnitIdx) and
+            RankSame) then
+        begin
+          best := i;
+          RankTake;
+        end;
+    end;
+    i := ProcHashNext[i];
+  end;
+  RankPascalCall := best;
+end;
+
 function MatchProcCall(const name: AnsiString; nArgs: Integer; const argTypes: array of TTypeKind; suppressBuiltin: Boolean): Integer;
-var i, j: Integer; match: Boolean; cn, nl: AnsiString; demote: Boolean; bIdx: Integer;
+var nExact: Integer;
+    i, j: Integer; match: Boolean; cn, nl: AnsiString; demote: Boolean; bIdx: Integer;
     userOnly: Boolean; ownM, anyM: Integer; pass: Integer;
     bestW, bestI, w: Integer;   { --strict-overload-width ranking }
     fits: Boolean;
@@ -14760,7 +15119,7 @@ begin
     everything else. The later compatible/lifting phases rank by argument fit,
     and a better-fitting routine should still win regardless of where it lives. }
   i := ProcChainHead(name);
-  ownM := -1; anyM := -1;
+  ownM := -1; anyM := -1; nExact := 0;
   while i >= 0 do
   begin
     if MatchElig(i, name, demote, bIdx, userOnly, dropLateDef) then
@@ -14777,12 +15136,20 @@ begin
         end;
         if match then
         begin
+          Inc(nExact);
           if anyM < 0 then anyM := i;
           if (ProcUnitIdx[i] = CurrentUnitIdx) and (ownM < 0) then ownM := i;
         end;
       end;
     end;
     i := ProcHashNext[i];
+  end;
+  { "Exact" by kind is not always one type: a class's ancestor and an untyped
+    Pointer pass too. Several of them are ranked. }
+  if nExact > 1 then
+  begin
+    i := RankPascalCall(name, nArgs, argTypes, demote, bIdx, -1);
+    if i >= 0 then begin Result := i; Exit; end;
   end;
   if ownM >= 0 then begin Result := ownM; Exit; end;
   if anyM >= 0 then begin Result := anyM; Exit; end;
@@ -14793,6 +15160,9 @@ begin
     with no match and no diagnostic; the caller then matches again on the real
     argument types. }
   if MatchExactOnly then begin Result := -1; Exit; end;
+
+  i := RankPascalCall(name, nArgs, argTypes, demote, bIdx, -1);
+  if i >= 0 then begin Result := i; Exit; end;
 
   { Phase 1b: Try exact match with return-lifting }
   i := ProcChainHead(name);
@@ -15332,6 +15702,9 @@ begin
     end;
 
   if MatchExactOnly then begin Result := -1; Exit; end;   { see MatchProcCall }
+
+  i := RankPascalCall(name, nArgs, argTypes, False, -1, unitIdx);
+  if i >= 0 then begin Result := i; Exit; end;
 
   { Phase 1b: Try exact match with return-lifting }
   for i := 0 to ProcCount - 1 do

@@ -20157,6 +20157,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/genloctyargs | diff -u test/test_generic_routine_local_type_args.expected -
 	./$(COMPILER) test/test_routine_local_type_kinds.pas $(TESTTMP)/loctykinds > /dev/null
 	$(TESTTMP)/loctykinds | diff -u test/test_routine_local_type_kinds.expected -
+	./$(COMPILER) test/test_overload_choice_matrix.pas $(TESTTMP)/ovlchoicemx > /dev/null
+	$(TESTTMP)/ovlchoicemx | diff -u test/test_overload_choice_matrix.expected -
+	./$(COMPILER) test/test_method_overload_param_identity.pas $(TESTTMP)/methovlident > /dev/null
+	$(TESTTMP)/methovlident | diff -u test/test_method_overload_param_identity.expected -
+	./$(COMPILER) test/test_pchar_argument_to_string_params.pas $(TESTTMP)/pchartostrarg > /dev/null
+	$(TESTTMP)/pchartostrarg | diff -u test/test_pchar_argument_to_string_params.expected -
+	./$(COMPILER) test/test_nested_routine_reads_enclosing_consts.pas $(TESTTMP)/nestenclconst > /dev/null
+	$(TESTTMP)/nestenclconst | diff -u test/test_nested_routine_reads_enclosing_consts.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

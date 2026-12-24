@@ -8215,7 +8215,6 @@ begin
   end;
   MatchQuiet := False;
   Result := match0;
-
   { PChar -> string implicit conversion in a call argument (FPC parity): when no
     overload matches as-is, retry treating each PChar argument as an AnsiString.
     If that matches, wrap every PChar arg whose matched parameter is a string in
@@ -8544,6 +8543,12 @@ begin
         begin
           retry[i] := ek;
           anySet := True;
+        end
+        else if IsPascalFrontend and (ASTLeft[node] < 0) then
+        begin
+          { `[]`: an array of anything, which is what nil is }
+          retry[i] := tyPointer;
+          anySet := True;
         end;
       end;
       currArg := ASTRight[currArg];
@@ -8559,6 +8564,7 @@ begin
         begin
           MatchArgArray[i] := True;
           MatchArgArrayElemTk[i] := tyUnknown;
+          if retry[i] = tyPointer then MatchArgNil[i] := True;
         end;
         currArg := ASTRight[currArg];
       end;

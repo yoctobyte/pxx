@@ -4730,6 +4730,15 @@ var
     because a flag named for one of the two things it gates is the shape
     "the name is not the thing" warns about. }
   MatchArgElemValid : Boolean;
+  { The kind an integer CONSTANT argument ranks as in a Pascal call, the
+    smallest that holds its value (fpc's type for it); any other argument's own.
+    Gated by MatchArgElemValid. }
+  MatchArgLitTk : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+  { ...and the enumeration its value belongs to, -1 for none. }
+  MatchArgEnum : array[0..MAX_PROC_PARAMS-1] of Integer;
+  { ...and whether it is a string or character CONSTANT, the only ones that
+    convert to a PChar. }
+  MatchArgTextLit : array[0..MAX_PROC_PARAMS-1] of Boolean;
   { ...and whether argument j is a ROUTINE OR METHOD ADDRESS -- an AN_PROCADDR
     (`@Free`, and a Delphi bare routine name, which TryDelphiBareProcArg builds
     as one) or an AN_METHODREF (`@obj.Method`, and bare `@Method` inside a

@@ -9238,6 +9238,12 @@ begin
            (SymScopeHops(idx) <= ScopeHopsToProc(SetConstOwner[sci])) then
           sci := -1;
       end;
+      { ...and unless a STRING constant of the name is nearer still: `const X =
+        'st'` in a routine inside the scope of a `const X = [5]` }
+      if (sci >= 0) and (FindStrConstIn(name, qUnit) >= 0) and
+         (ScopeHopsToProc(StrConstOwner[FindStrConstIn(name, qUnit)]) <
+          ScopeHopsToProc(SetConstOwner[sci])) then
+        sci := -1;
       if sci >= 0 then
       begin
         { Named set constant — yields the baked 32-byte mask's address, exactly

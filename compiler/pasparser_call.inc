@@ -3841,7 +3841,8 @@ procedure FillMatchArgChannelsAt(i, node: Integer; argTk: TTypeKind);
   MatchArgElemValid (defs.inc). Count them there, not here.
 
   refactor-p-the-overload-probe-cannot-see-the-argument-match-channels }
-var mElem: Integer;   { MatchArgListElemDyn: the element list's first element }
+var litV: Int64;
+    mElem: Integer;   { MatchArgListElemDyn: the element list's first element }
 begin
   if i >= MAX_PROC_PARAMS then Exit;
 
@@ -3897,6 +3898,7 @@ begin
     ((TypeIsOrdinal(argTk) or TypeIsFloat(argTk)) and
      (argTk <> tyChar) and (argTk <> tyPointer)) and
     (((ASTKind[node] = AN_INT_LIT) or (ASTKind[node] = AN_FLOAT_LIT) or
+      (ASTKind[node] = AN_NEG) or (ASTKind[node] = AN_NOT) or
       (ASTKind[node] = AN_BINOP)) or
      ((ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) and
       (ASTIVal[node] < SymCount) and not Syms[ASTIVal[node]].IsArray) or
@@ -4016,6 +4018,19 @@ begin
     formal is spelled all three ways across the RTL and the C bindings.
     bug-p-a-pchar-and-a-pwidechar-parameter-are-one-overload }
   MatchArgPtrElemTk[i] := NodePtrElemTkCertain(node, argTk);
+  { In a Pascal call the other PChar shapes count too (a cast, a field, a call's
+    result): with P(x: Pointer) beside P(x: PChar) "unconstrained" is a choice
+    for the first. }
+  if IsPascalFrontend and (argTk = tyPointer) and (MatchArgPtrElemTk[i] = tyUnknown) and
+     IsNodePChar(node) then
+    MatchArgPtrElemTk[i] := tyChar;
+  MatchArgLitTk[i] := argTk;
+  MatchArgEnum[i] := -1;
+  MatchArgTextLit[i] := (ASTKind[node] = AN_STR_LIT) or
+    (IsPascalFrontend and (argTk = tyChar) and ASTConstIntValue(node, litV, 0));
+  if IsPascalFrontend and TypeIsMachineInt(argTk) then MatchArgEnum[i] := SemEnumOf(NodeSemIdOf(node));
+  if IsPascalFrontend and TypeIsMachineInt(argTk) then
+    MatchArgLitTk[i] := IntToTypeKind(OpConvSrcTkOfNode(node));
 end;
 
 function TrailingDefaultArgsAcceptable(cand, nArgs, argsHead: Integer): Boolean;
@@ -4092,6 +4107,29 @@ begin
   MatchArgElemValid := False;
 end;
 
+{ RankAddArg for an argument the method and constructor probes hold as a node:
+  its channels are filled in the parameter's slot, asked, and closed again.
+  The result: can the argument go there at all? }
+function RankMethodArg(pi, pj, node: Integer; aTk: TTypeKind; accepted: Boolean): Boolean;
+begin
+  FillMatchArgChannelsAt(pj, node, aTk);
+  MatchArgRecValid := True;
+  MatchArgAliasValid := True;
+  MatchArgNilValid := True;
+  MatchArgScalarValid := True;
+  MatchArgArrayValid := True;
+  MatchArgElemValid := True;
+  { `accepted`: by the kinds. A nil and a PChar are not judged by those. }
+  RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk);
+  RankAddArg(pi, pj, aTk);
+  MatchArgRecValid := False;
+  MatchArgAliasValid := False;
+  MatchArgNilValid := False;
+  MatchArgScalarValid := False;
+  MatchArgArrayValid := False;
+  MatchArgElemValid := False;
+end;
+
 function FindUMethOverloadAhead(ci: Integer; const name: AnsiString; nExplicitArgs: Integer): Integer;
 { TYPE-aware method overload selection.
 
@@ -4108,7 +4146,7 @@ function FindUMethOverloadAhead(ci: Integer; const name: AnsiString; nExplicitAr
   TypesCompatible (which is what maps a tyString literal onto an `AnsiString`
   param). See bug-pascal-method-overload-ignores-arg-types. }
 const MAX_OVL_CAND = 32;
-var
+var usePas: Boolean;
   cand: array[0..MAX_OVL_CAND-1] of Integer;
   argTk: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   argRec: array[0..MAX_PROC_PARAMS-1] of Integer;
@@ -4485,9 +4523,13 @@ begin
   best := -1;
   bestScore := 0;
   bestSign := 0;
+  usePas := IsPascalFrontend and (nCand > 1);
+  for j := 0 to nArgs - 1 do
+    if (argTk[j] = tyVariant) or TypeIsPromoInt(argTk[j]) or (argKwTok[j] >= 0) then usePas := False;
   for c := 0 to nCand - 1 do
   begin
     pi := UMthProc_[cand[c]];
+    RankClear;
     base := 1;   { params[0] is always Self (metaclass for a class method) }
     ok := True;
     score := 0;
@@ -4535,7 +4577,11 @@ begin
         bug-p-a-pchar-and-a-pwidechar-parameter-are-one-overload }
       if (rank = 0) and OverloadArgElemMismatch(pi, pj, argNode[j], argTk[j]) then
         rank := 2;
-      if rank >= 3 then ok := False;
+      if usePas then
+      begin
+        if ok then ok := RankMethodArg(pi, pj, argNode[j], argTk[j], rank < 3);
+      end
+      else if rank >= 3 then ok := False;
       score := score + rank;
       signMiss := signMiss + OverloadSignMiss(ParamStoredKind(pi, pj), argTk[j]);
     end;
@@ -4543,7 +4589,15 @@ begin
       parameters is the whole of the decision -- they tie at rank 1 by
       construction. Signedness is asked first now and declaration order still
       settles what it cannot separate. }
-    if ok and ((best < 0) or (score < bestScore) or
+    if usePas then
+    begin
+      if ok and ((best < 0) or RankBetter) then
+      begin
+        best := cand[c];
+        RankTake;
+      end;
+    end
+    else if ok and ((best < 0) or (score < bestScore) or
                ((score = bestScore) and (signMiss < bestSign))) then
     begin
       best := cand[c];
@@ -5135,7 +5189,7 @@ function FindUCtorOverloadArgs(ci: Integer; argsHead: Integer): Integer;
   parameterless first Create died with "too many arguments", and a same-arity set
   silently ran the wrong body. Same ranking as FindUMethOverloadAhead. }
 const MAX_OVL_CAND = 32;
-var
+var usePas: Boolean;
   cand: array[0..MAX_OVL_CAND-1] of Integer;
   argTk: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   argNodeC: array[0..MAX_PROC_PARAMS-1] of Integer;   { the argument NODES, for the element-aware tie-break }
@@ -5203,9 +5257,13 @@ begin
   best := -1;
   bestScore := 0;
   bestSign := 0;
+  usePas := IsPascalFrontend and (nCand > 1);
+  for j := 0 to nArgs - 1 do
+    if (argTk[j] = tyVariant) or TypeIsPromoInt(argTk[j]) then usePas := False;
   for c := 0 to nCand - 1 do
   begin
     pi := UMthProc_[cand[c]];
+    RankClear;
     ok := True;
     score := 0;
     signMiss := 0;
@@ -5239,12 +5297,24 @@ begin
         is not on the kind. }
       if (rank = 0) and OverloadArgElemMismatch(pi, 1 + j, argNodeC[j], argTk[j]) then
         rank := 2;
-      if rank >= 3 then ok := False;
+      if usePas and (1 + j < MAX_PROC_PARAMS) then
+      begin
+        if ok then ok := RankMethodArg(pi, 1 + j, argNodeC[j], argTk[j], rank < 3);
+      end
+      else if rank >= 3 then ok := False;
       score := score + rank;
       signMiss := signMiss + OverloadSignMiss(ParamStoredKind(pi, 1 + j), argTk[j]);
     end;
     { the twin of the tie-break in FindUMethOverloadAhead, same reason }
-    if ok and ((best < 0) or (score < bestScore) or
+    if usePas then
+    begin
+      if ok and ((best < 0) or RankBetter) then
+      begin
+        best := cand[c];
+        RankTake;
+      end;
+    end
+    else if ok and ((best < 0) or (score < bestScore) or
                ((score = bestScore) and (signMiss < bestSign))) then
     begin
       best := cand[c];

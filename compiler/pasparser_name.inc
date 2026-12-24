@@ -1198,6 +1198,17 @@ function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
   feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
 var opPi, opArg, opCall, aRec: Integer; aTk: TTypeKind;
 begin
+  { a PChar to a string parameter, whatever expression it is }
+  if IsPascalFrontend and (cpi >= 0) and (cpi < ProcCount) and (slot >= 0) and
+     (slot < Procs[cpi].ParamCount) and (slot < MAX_PROC_PARAMS) and IsNodePChar(node) and
+     (not Procs[cpi].Params[slot].IsArray) and (not Procs[cpi].Params[slot].IsRef) and
+     (not ProcParamUntyped[cpi * MAX_PROC_PARAMS + slot]) and
+     (TypeIsFrozenString(Procs[cpi].Params[slot].TypeKind) or
+      (Procs[cpi].Params[slot].TypeKind = tyAnsiString)) then
+  begin
+    ImplicitOpArgNode := WrapPCharToString(node);
+    Exit;
+  end;
   Result := node;
   if (node < 0) or CProgramMode or PyExprMode then Exit;
   { After selection the channels are cleared, so a record or class source's

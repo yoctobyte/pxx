@@ -2228,7 +2228,15 @@ begin
         isArr := True;
       end
       else
+      begin
         tk := ParseTypeKind;
+        { `Pointer` itself: a pointee POSITIVELY absent, which tyUnknown in the
+          pointee column is not (see FindProcOverloadRec). A method's
+          declaration records the same through ParamSigAlias. }
+        if (tk = tyPointer) and (LastTypePointerElemTk = tyUnknown) and
+           (TokPos >= 2) and (Tokens[TokPos-2].Kind = tkIdent) and TokenCaseEqual(TokPos - 2, 'Pointer') then
+          LastTypeAlias := ALIAS_UNTYPED_PTR;
+      end;
       { Default value: `b: Integer = 10`. Constant-folded; supplied at a call that
         omits the (trailing) argument. A STRING literal default (`s: string = ''`)
         is not an ordinal — keep its text and rebuild an AN_STR_LIT at the call. }
@@ -2256,6 +2264,9 @@ begin
           was not written through a named alias.
           bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
         ptypesAlias[i] := LastTypeAlias;
+        if IsPascalFrontend and TypeIsMachineInt(tk) and (not isArr) and
+           SemKindMatches(tk, LastTypeSemId) and (SemEnumOf(LastTypeSemId) >= 0) then
+          ptypesAlias[i] := ALIAS_ENUM - SemEnumOf(LastTypeSemId);
         { LastTypeSetEnumId is only meaningful when the type just parsed WAS a
           set — it is not cleared for other kinds. }
         if tk = tySet then ptypesSetEnum[i] := LastTypeSetEnumId
@@ -2837,6 +2848,8 @@ begin
         bug-p-a-class-helpers-class-method-is-refused-by-the-record-metaclass-rule }
       ptypes[0] := tyPointer;
       ptypesRec[0] := REC_NONE;
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       pbyref[0] := False;
     end
     else if isStaticMethod and (methOwnerCi >= 0) and (UClsHelperTk[methOwnerCi] >= 0) then
@@ -2845,11 +2858,15 @@ begin
         (dummy; static bodies may not use Self) — must agree with the decl }
       ptypes[0] := IntToTypeKind(UClsHelperTk[methOwnerCi]);
       ptypesRec[0] := UClsHelperRec[methOwnerCi];
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       if UClsHelperArrAi[methOwnerCi] > 0 then
       begin
         hlpAi := UClsHelperArrAi[methOwnerCi] - 1;
         ptypes[0] := IntToTypeKind(ArrTypeElemTk[hlpAi]);
         ptypesRec[0] := ArrTypeElemRec[hlpAi];
+        ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+        ptypesSem[0] := SEM_NONE;
       end;
       pbyref[0] := False;
     end
@@ -2858,6 +2875,8 @@ begin
       { class method: Self is the metaclass -- a class reference }
       ptypes[0] := tyPointer;
       ptypesRec[0] := REC_NONE;
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       pbyref[0] := False;
     end
     else if (methOwnerCi >= 0) and (UClsHelperTk[methOwnerCi] >= 0) then
@@ -2868,6 +2887,8 @@ begin
         Self goes by value (same fork as the decl side). }
       ptypes[0] := IntToTypeKind(UClsHelperTk[methOwnerCi]);
       ptypesRec[0] := UClsHelperRec[methOwnerCi];
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       { …and the ARRAY target, which UClsHelperTk structurally cannot carry: see
         the matching fork on the decl side, which this must agree with. }
       if UClsHelperArrAi[methOwnerCi] > 0 then
@@ -2875,6 +2896,8 @@ begin
         hlpAi := UClsHelperArrAi[methOwnerCi] - 1;
         ptypes[0] := IntToTypeKind(ArrTypeElemTk[hlpAi]);
         ptypesRec[0] := ArrTypeElemRec[hlpAi];
+        ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+        ptypesSem[0] := SEM_NONE;
       end;
       pbyref[0] := ptypes[0] <> tyClass;
     end
@@ -2886,12 +2909,16 @@ begin
         by-value Self would mutate a copy and silently lose the write. }
       ptypes[0] := tyRecord;
       ptypesRec[0] := methOwnerRec;
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       pbyref[0] := True;
     end
     else
     begin
       ptypes[0] := tyClass;
       ptypesRec[0] := REC_NONE;   { Self's RecName is wired to the owner class below }
+      ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+      ptypesSem[0] := SEM_NONE;
       pbyref[0] := False;
     end;
     if isStaticMethod then
@@ -3036,6 +3063,8 @@ begin
     puntyped[0] := False; { ...nor an untyped one: Self always has a type }
     ptypes[0] := tyPointer;
     ptypesRec[0] := REC_NONE;
+    ptypesAlias[0] := -1;   { not the first parameter's, which moved up }
+    ptypesSem[0] := SEM_NONE;
     ptypesPtrElemTk[0] := tyUnknown;
     ptypesPtrElemRec[0] := REC_NONE;
     ptypesPtrDepth[0] := 0;

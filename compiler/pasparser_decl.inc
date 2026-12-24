@@ -5863,7 +5863,9 @@ var
   rmClassCtorDtor: Boolean;   { `class constructor`/`class destructor` in a record -- inherently static, see the check below }
   rmMandatory: Integer;
   hlpAi: Integer;   { the helper target's ArrType row, when it has one }
+  rmSig: Integer; rmSigA, rmPtrE: array[0..MAX_PROC_PARAMS-1] of Integer;   { ParamSigAlias / ParamPtrElemOf per parameter }
 begin
+  for i := 0 to MAX_PROC_PARAMS - 1 do begin rmSigA[i] := -1; rmPtrE[i] := Ord(tyUnknown); end;
   for k := 0 to MAX_PROC_PARAMS - 1 do
   begin
     rmHasDef[k] := False; rmStrDef[k] := False; rmArr[k] := False; rmDynA[k] := 0;
@@ -6005,6 +6007,7 @@ begin
       else if IsConstParamTok then begin sawConst := True; Next; end;
 
       startIdx := nP;
+      rmSig := -1;
       while IsDeclNameTok do
       begin
         CheckParamCap(nP);
@@ -6027,17 +6030,26 @@ begin
         Expect(tkOf, 'of');
         rmIsArr := True;
         curTk := ParseTypeKind;
+        rmSig := -1;
       end
       { ...and the NAMED array type, which this parser did not know about at all
         -- see ParamNamedArrayType above. }
       else if ParamNamedArrayType(curTk, rmDyn) then
-        rmIsArr := True
+      begin
+        rmIsArr := True;
+        rmSig := -1;
+      end
       else
+      begin
         curTk := ParseTypeKind;
+        rmSig := ParamSigAlias(curTk, False);
+      end;
       for k := startIdx to nP - 1 do
       begin
         pt[k] := curTk;
         ptRec[k] := LastTypeRecId;
+        rmSigA[k] := rmSig;
+        if curTk = tyPointer then rmPtrE[k] := ParamPtrElemOf(curTk);
         rmArr[k] := rmIsArr;
         rmDynA[k] := rmDyn;
         { a const record/variant param goes by reference, as everywhere else }
@@ -6258,6 +6270,11 @@ begin
       ProcParamDynDepth[mpi * MAX_PROC_PARAMS + i] := rmDynA[i];
     if (pt[i] = tyRecord) or (pt[i] = tyClass) then
       ProcParamRecId[mpi * MAX_PROC_PARAMS + i] := ptRec[i];
+    if i < MAX_PROC_PARAMS then
+    begin
+      SetParamSigAlias(mpi, i, rmSigA[i]);
+      ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := rmPtrE[i];
+    end;
     { the bare class-reference Self of a record `class` method: PtrElemTk is
       part of the signature FindProcOverloadRec compares, so the impl's
       `ptypesPtrElemTk[0] := tyClass` has to be met here or the two rows still
@@ -7537,7 +7554,6 @@ var
   mPNames: array[0..MAX_PROC_PARAMS-1] of AnsiString;
   mPTypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   mPTypesRec: array[0..MAX_PROC_PARAMS-1] of Integer;
-  mPAliases: array[0..MAX_PROC_PARAMS-1] of Integer;   { the alias each param was declared through, -1 = none. Filled beside mPTypesRec. }
   mPArr, mPByRef: array[0..MAX_PROC_PARAMS-1] of Boolean;
   mPConstPT: array[0..MAX_PROC_PARAMS-1] of Boolean;   { `const` per parameter -- see the note at the row-write below }
   mPDynA: array[0..MAX_PROC_PARAMS-1] of Integer;   { see rmDynA }
@@ -8180,6 +8196,7 @@ var
   mPTypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   mPTypesRec: array[0..MAX_PROC_PARAMS-1] of Integer;
   mPAliases: array[0..MAX_PROC_PARAMS-1] of Integer;   { the alias each param was declared through, -1 = none. Filled beside mPTypesRec. }
+  mSig: Integer;   { ...of the group being parsed }
   { A managed-string PARAMETER's element width, Ord(tyChar) / Ord(tyWideChar),
     0 = not a managed string. The declaration-side twin of ParseSubroutine's
     ptypesStrElemTk, and it has to be captured HERE, in the window right after
@@ -8550,7 +8567,7 @@ begin
               if (CurTok.Kind = tkVar) or ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'out')) then
               begin mIsByRef := True; Next; end
               else if IsConstParamTok then begin mSawConst := True; Next; end;
-              mStartIdx := mNParams; mDoneParam := False;
+              mStartIdx := mNParams; mSig := -1; mDoneParam := False;
               while IsDeclNameTok and not mDoneParam do
               begin
                 CheckParamCap(mNParams);
@@ -8580,7 +8597,7 @@ begin
                   the arm the bug was reported against, because an interface
                   method has no implementation header to repair its row. }
                 else if ParamNamedArrayType(mTk, mDyn) then mIsArr := True
-                else mTk := ParseTypeKind;
+                else begin mTk := ParseTypeKind; mSig := ParamSigAlias(mTk, False); end;
               end;
               { Default value: `n: Integer = 5` — mirror ParseSubroutine. }
               mHasDefault := False; mDefaultVal := 0;
@@ -8600,7 +8617,7 @@ begin
               if mSawConst and ((mTk = tyRecord) or (mTk = tyVariant)) and not mIsArr then
                 mIsByRef := True;
               for i := mStartIdx to mNParams-1 do
-              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
+              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPAliases[i] := mSig; mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
               if not Eat(tkSemicolon) then mDoneArgs := True;
             end;
             Expect(tkRParen, ')');
@@ -8656,8 +8673,8 @@ begin
           { inject implicit Self (the instance) at param 0, like a class method }
           CheckParamCap(mNParams);   { Self takes a slot }
           for i := mNParams downto 1 do
-          begin mPNames[i] := mPNames[i-1]; mPTypes[i] := mPTypes[i-1]; mPTypesRec[i] := mPTypesRec[i-1]; mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1]; mPPtrElemTk[i] := mPPtrElemTk[i-1]; mPArr[i] := mPArr[i-1]; mPDynA[i] := mPDynA[i-1]; mPByRef[i] := mPByRef[i-1]; mPConst[i] := mPConst[i-1]; mPUntyped[i] := mPUntyped[i-1]; mPDefault[i] := mPDefault[i-1]; mPDefaultVal[i] := mPDefaultVal[i-1]; mPDefaultIsStr[i] := mPDefaultIsStr[i-1]; mPDefaultIsFloat[i] := mPDefaultIsFloat[i-1]; mPDefaultIsSet[i] := mPDefaultIsSet[i-1]; mPDefaultSOff[i] := mPDefaultSOff[i-1]; mPDefaultSLen[i] := mPDefaultSLen[i-1]; end;
-          mPNames[0] := 'Self'; mPTypes[0] := tyClass; mPTypesRec[0] := REC_NONE; mPStrElemTk[0] := 0; mPStrCap[0] := 0; mPPtrElemTk[0] := tyUnknown; mPArr[0] := False; mPDynA[0] := 0; mPByRef[0] := False; mPConst[0] := False; mPUntyped[0] := False; mPDefault[0] := False; mPDefaultVal[0] := 0; mPDefaultIsStr[0] := False; mPDefaultIsFloat[0] := False; mPDefaultIsSet[0] := False; mPDefaultSOff[0] := 0; mPDefaultSLen[0] := 0;
+          begin mPNames[i] := mPNames[i-1]; mPTypes[i] := mPTypes[i-1]; mPTypesRec[i] := mPTypesRec[i-1]; mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1]; mPPtrElemTk[i] := mPPtrElemTk[i-1]; mPAliases[i] := mPAliases[i-1]; mPArr[i] := mPArr[i-1]; mPDynA[i] := mPDynA[i-1]; mPByRef[i] := mPByRef[i-1]; mPConst[i] := mPConst[i-1]; mPUntyped[i] := mPUntyped[i-1]; mPDefault[i] := mPDefault[i-1]; mPDefaultVal[i] := mPDefaultVal[i-1]; mPDefaultIsStr[i] := mPDefaultIsStr[i-1]; mPDefaultIsFloat[i] := mPDefaultIsFloat[i-1]; mPDefaultIsSet[i] := mPDefaultIsSet[i-1]; mPDefaultSOff[i] := mPDefaultSOff[i-1]; mPDefaultSLen[i] := mPDefaultSLen[i-1]; end;
+          mPNames[0] := 'Self'; mPTypes[0] := tyClass; mPTypesRec[0] := REC_NONE; mPStrElemTk[0] := 0; mPStrCap[0] := 0; mPPtrElemTk[0] := tyUnknown; mPAliases[0] := -1; mPArr[0] := False; mPDynA[0] := 0; mPByRef[0] := False; mPConst[0] := False; mPUntyped[0] := False; mPDefault[0] := False; mPDefaultVal[0] := 0; mPDefaultIsStr[0] := False; mPDefaultIsFloat[0] := False; mPDefaultIsSet[0] := False; mPDefaultSOff[0] := 0; mPDefaultSLen[0] := 0;
           mNParams := mNParams + 1;
           { The ROW's name, for the reason the class and record arms give: a
             NESTED interface is registered qualified when the bare name is
@@ -8730,6 +8747,7 @@ begin
             if i < MAX_PROC_PARAMS then ProcParamStrCap[mpi * MAX_PROC_PARAMS + i] := mPStrCap[i];
             { ...and the pointee, for the reason mPPtrElemTk's declaration gives }
             if i < MAX_PROC_PARAMS then ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := Ord(mPPtrElemTk[i]);
+            SetParamSigAlias(mpi, i, mPAliases[i]);
             if i < MAX_PROC_PARAMS then ProcParamIsConst[mpi * MAX_PROC_PARAMS + i] := mPConst[i];
             if (i < MAX_PROC_PARAMS) and mPDefault[i] then
             begin
@@ -9406,7 +9424,7 @@ begin
                 end
                 else if IsConstParamTok then
                 begin mSawConst := True; Next; end;
-                mStartIdx := mNParams;
+                mStartIdx := mNParams; mSig := -1;
                 mDoneParam := False;
                 while IsDeclNameTok and not mDoneParam do
                 begin
@@ -9451,7 +9469,10 @@ begin
                   else if ParamNamedArrayType(mTk, mDyn) then
                     mIsArr := True
                   else
+                  begin
                     mTk := ParseTypeKind;
+                    mSig := ParamSigAlias(mTk, False);
+                  end;
                   { Default value: `n: Integer = 5` — mirror ParseSubroutine
                     (~13915). Constant-folded; a call omitting the trailing arg
                     supplies it (ctor fill at ~5609, general fill in ir.inc). }
@@ -9477,6 +9498,7 @@ begin
                   mPTypesRec[i] := LastTypeRecId;
                   mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk);
                   mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk));
+                  mPAliases[i] := mSig;
                   mPArr[i] := mIsArr;
                   mPDynA[i] := mDyn;
                   mPByRef[i] := mIsByRef;
@@ -9552,6 +9574,7 @@ begin
                 mPTypesRec[i] := mPTypesRec[i-1];
                 mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1];
                 mPPtrElemTk[i] := mPPtrElemTk[i-1];
+                mPAliases[i] := mPAliases[i-1];
                 mPArr[i]   := mPArr[i-1];
                 mPDynA[i]  := mPDynA[i-1];
                 mPByRef[i] := mPByRef[i-1];
@@ -9583,6 +9606,7 @@ begin
               mPTypesRec[0] := REC_NONE;   { must agree with the impl side's Self }
               mPStrElemTk[0] := 0; mPStrCap[0] := 0;
               mPPtrElemTk[0] := tyUnknown;
+              mPAliases[0] := -1;
               mPArr[0]   := False;
               mPDynA[0]  := 0;
               mPByRef[0] := False;
@@ -9619,16 +9643,6 @@ begin
               proc and each IMPL body clobbered the other's — fpjson's
               `Add(TJSONData(AnObject))` then re-dispatched to Add(TJSONObject) and
               recursed to stack overflow (bug-pascal-overload-impl-decl-signature-match). }
-            { -1 EVERYWHERE, AND THAT IS A STATED BOUNDARY RATHER THAN AN
-              OMISSION. This class-method declaration path does not stage an
-              alias identity per parameter the way ParseProcHeader's ptypesAlias
-              does, so a DISTINCT type used as a METHOD parameter still collapses
-              with its base type here. -1 means unconstrained, which is exactly
-              today's behaviour, so the boundary costs nothing and pretending
-              otherwise would cost a wrong split. Filling it means staging
-              LastTypeAlias through this path's own parameter loop.
-              bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
-            for i := 0 to MAX_PROC_PARAMS - 1 do mPAliases[i] := -1;
             mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPArr, mPByRef, mPAliases, mPDynA, []);
             if mpi < 0 then
             begin
@@ -9647,6 +9661,7 @@ begin
                   ProcParamStrCap[mpi * MAX_PROC_PARAMS + i] := mPStrCap[i];
                 if i < MAX_PROC_PARAMS then
                   ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := Ord(mPPtrElemTk[i]);
+                SetParamSigAlias(mpi, i, mPAliases[i]);
               end;
               if (mRetType = tyClass) or (mRetType = tyRecord) then ProcRetRecId[mpi] := mRetRecId;
               if mIsFunc and SemKindMatches(mRetType, mRetSem) then ProcRetSemId[mpi] := mRetSem;
@@ -10952,6 +10967,78 @@ begin
   else Result := Copy(n, cut + 1, Length(n) - cut);
 end;
 
+{ `const nm = ...;` for constant sidx of the routine being parsed, appended to
+  buf: its own right-hand side, or its value when that names something else
+  local to the routine (which the nested routine may not see, or see otherwise).
+  False when it can be written neither way. }
+function NestConstDecl(sidx: Integer; const nm: AnsiString; before: Integer;
+                       var buf: array of TRawToken; var n: Integer): Boolean;
+var p, e, q, k, start: Integer; local: Boolean;
+
+  procedure Put(kd: TTokenKind; const txt: AnsiString; v: Int64);
+  begin
+    if n > High(buf) then Error('nested routine: a constant of the enclosing routine is too long');
+    buf[n].Kind := kd; buf[n].IVal := v; buf[n].Line := Tokens[before].Line;
+    buf[n].SOffset := 0; buf[n].SLen := 0;
+    if txt <> '' then
+    begin
+      buf[n].SOffset := NestStrOff(txt);
+      buf[n].SLen := Length(txt);
+    end;
+    Inc(n);
+  end;
+
+begin
+  NestConstDecl := False;
+  start := n;
+  Put(tkConst, '', 0);
+  Put(tkIdent, nm, 0);
+  Put(tkEq, '', 0);
+  { the nearest `nm =` above }
+  p := before - 1;
+  while (p > 0) and not ((Tokens[p].Kind = tkIdent) and (Tokens[p+1].Kind = tkEq) and
+        ((Tokens[p-1].Kind = tkConst) or (Tokens[p-1].Kind = tkSemicolon)) and
+        TokenCaseEqual(p, nm)) do Dec(p);
+  local := p <= 0;
+  e := p + 2;
+  if not local then
+    while (e < before) and (Tokens[e].Kind <> tkSemicolon) do
+    begin
+      if Tokens[e].Kind = tkIdent then
+      begin
+        k := FindSym(GetTokenStrFromRaw(Tokens[e].SOffset, Tokens[e].SLen));
+        if (k >= Procs[CurProc].ScopeBase) and (Tokens[e-1].Kind <> tkDot) then local := True;
+      end;
+      Inc(e);
+    end;
+  if not local then
+  begin
+    for q := p + 2 to e - 1 do
+    begin
+      Put(Tokens[q].Kind, '', 0);
+      buf[n-1] := Tokens[q];
+    end;
+  end
+  else if Syms[sidx].TypeKind = tyChar then
+    Put(tkString, Chr(Syms[sidx].ConstVal and 255), 0)
+  else if Syms[sidx].TypeKind = tyBoolean then
+  begin
+    if Syms[sidx].ConstVal <> 0 then Put(tkTrue, 'True', 0) else Put(tkFalse, 'False', 0);
+  end
+  else if TypeIsMachineInt(Syms[sidx].TypeKind) and (Syms[sidx].ConstVal <> Low(Int64)) then
+  begin
+    if Syms[sidx].ConstVal < 0 then Put(tkMinus, '', 0);
+    Put(tkInteger, AIntToStr(Abs(Syms[sidx].ConstVal)), Abs(Syms[sidx].ConstVal));
+  end
+  else
+  begin
+    n := start;
+    Exit;
+  end;
+  Put(tkSemicolon, '', 0);
+  NestConstDecl := True;
+end;
+
 procedure ParseNestedRoutine;
 const MAX_NEST_REFS = 4096; MAX_NEST_CAPS = 64; MAX_NEST_DEPTH = 32;
       MAX_NEST_SKIPS = 64;
@@ -11012,7 +11099,12 @@ var
   skipLo, skipHi: array[0..MAX_NEST_SKIPS-1] of Integer;
   skipCount, sk: Integer;
   skipped: Boolean;
+  { constants of the enclosing routine the body reads: declared again in it }
+  cstSym: array[0..MAX_NEST_CAPS-1] of Integer;
+  cstCount, cstToks: Integer;
+  cstBuf: array[0..1023] of TRawToken;
 begin
+  cstCount := 0;
   nestedStart := TokPos - 1;   { the 'procedure'/'function' token (= CurTok) }
   nameTokIdx := nestedStart + 1;
   { Same widening as the top-level header in pasparser_proc.inc: a NESTED
@@ -11408,7 +11500,9 @@ begin
       begin
         sidx := FindSym(nm);
         if (sidx < 0) and (Pos('$up', nm) > 0) then sidx := FindSym(NestUpBase(nm));
-        if (sidx >= 0) and ((Syms[sidx].Kind = skLocal) or (Syms[sidx].Kind = skParam)) then
+        { ...skGlobal within the routine's scope is its typed constant }
+        if (sidx >= 0) and ((Syms[sidx].Kind = skLocal) or (Syms[sidx].Kind = skParam) or
+           ((Syms[sidx].Kind = skGlobal) and (CurProc >= 0) and (sidx >= Procs[CurProc].ScopeBase))) then
         begin
           { Capture an enclosing local/param by reference. Snapshot its type now —
             the enclosing Syms slot is recycled before the lifted body is parsed.
@@ -11466,6 +11560,18 @@ begin
             Inc(capCount);
           end;
         end
+        else if (sidx >= 0) and (Syms[sidx].Kind = skConst) and (CurProc >= 0) and
+                (sidx >= Procs[CurProc].ScopeBase) then
+        begin
+          found := False;
+          for j := 0 to cstCount - 1 do
+            if cstSym[j] = sidx then found := True;
+          if (not found) and (cstCount < MAX_NEST_CAPS) then
+          begin
+            cstSym[cstCount] := sidx;
+            Inc(cstCount);
+          end;
+        end
         else if (sidx < 0) and (ci >= 0) and
                 ((FindUField(ci, nm) >= 0) or (FindUMeth(ci, nm) >= 0) or
                  (FindUProp(ci, nm) >= 0) or (FindClassVar(ci, nm) >= 0) or
@@ -11508,6 +11614,29 @@ begin
       end;
     end;
     Inc(i);
+  end;
+
+  { The constants, in front of everything the routine declares itself (an inner
+    routine reads them too), past the header's directives. }
+  if cstCount > 0 then
+  begin
+    cstToks := 0;
+    for j := 0 to cstCount - 1 do
+      NestConstDecl(cstSym[j], Syms[cstSym[j]].Name, nestedStart, cstBuf, cstToks);
+    i := hdrEnd + 1;
+    while (i < bodyBegin) and (Tokens[i].Kind = tkIdent) and not TokenCaseEqual(i, 'label') do
+    begin
+      while (i < bodyBegin) and (Tokens[i].Kind <> tkSemicolon) do Inc(i);
+      Inc(i);
+    end;
+    if cstToks > 0 then
+    begin
+      InsertTokens(i, cstBuf, cstToks);
+      for j := 0 to fieldCnt - 1 do if fieldPos[j] >= i then fieldPos[j] := fieldPos[j] + cstToks;
+      for j := 0 to selfCnt - 1 do if selfPos[j] >= i then selfPos[j] := selfPos[j] + cstToks;
+      for j := 0 to nameCnt - 1 do if namePos[j] >= i then namePos[j] := namePos[j] + cstToks;
+      NestScanSpans(nestedStart, hdrEnd, bodyBegin, finalCur);
+    end;
   end;
 
   if needSelf and (ci < 0) then
