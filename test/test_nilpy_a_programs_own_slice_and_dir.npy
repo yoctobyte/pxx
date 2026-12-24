@@ -1,0 +1,20 @@
+slice = 3
+print(slice)
+def g(slice):
+    return slice + 1
+print(g(4))
+class Slice:
+    def __init__(self, a):
+        self.a = a
+print(Slice(5).a)
+for slice in [7]:
+    print(slice)
+def dir(x):
+    return "own dir " + str(x)
+print(dir(1))
+class Box:
+    def dir(self):
+        return 1
+    def slice(self, a):
+        return a
+print(Box().dir(), Box().slice(2))

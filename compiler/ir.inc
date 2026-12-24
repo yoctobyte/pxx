@@ -16849,12 +16849,15 @@ begin
         fall into the pointer compare. }
       if PyNodeIsUser(node) and (ASTSLen[node] <> PY_BINOP_IDENTITY) and
          ((Integer(ASTIVal[node]) = Ord(tkEq)) or (Integer(ASTIVal[node]) = Ord(tkNeq))) and
-         (FindUClass('TPyRange') >= 0) and
-         (ResolveNodeRec(ASTLeft[node]) = REC_UCLASS_BASE + FindUClass('TPyRange')) and
-         (ResolveNodeRec(ASTRight[node]) = REC_UCLASS_BASE + FindUClass('TPyRange')) then
+         (ResolveNodeRec(ASTLeft[node]) >= REC_UCLASS_BASE) and
+         (ResolveNodeRec(ASTLeft[node]) = ResolveNodeRec(ASTRight[node])) and
+         ((ResolveNodeRec(ASTLeft[node]) = REC_UCLASS_BASE + FindUClass('TPyRange')) or
+          (ResolveNodeRec(ASTLeft[node]) = REC_UCLASS_BASE + FindUClass('slice'))) then
       begin
-        cpi := FindProc('pyrange_eq');
-        if cpi < 0 then Error('Nil Python: pyrange_eq (pylib) not loaded');
+        if ResolveNodeRec(ASTLeft[node]) = REC_UCLASS_BASE + FindUClass('TPyRange') then
+          cpi := FindProc('pyrange_eq')
+        else cpi := FindProc('pyslice_eq');
+        if cpi < 0 then Error('Nil Python: pyrange_eq/pyslice_eq (pylib) not loaded');
         left := IRLowerAST(ASTLeft[node]);
         first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyClass));
         right := IRLowerAST(ASTRight[node]);

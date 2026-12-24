@@ -6343,6 +6343,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b32b_1 | diff -u test/test_nilpy_an_except_clause_names_the_module_of_its_class.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_graphlib_module.npy $(TESTTMP)/test_nilpy_b32b_2
 	$(TESTTMP)/test_nilpy_b32b_2 | diff -u test/test_nilpy_graphlib_module.expected -
+	./$(COMPILER) test/test_nilpy_slice_objects.npy $(TESTTMP)/test_nilpy_b35_0
+	$(TESTTMP)/test_nilpy_b35_0 | diff -u test/test_nilpy_slice_objects.expected -
+	./$(COMPILER) test/test_nilpy_slices_and_tuples_as_keys_of_a_class.npy $(TESTTMP)/test_nilpy_b35_1
+	$(TESTTMP)/test_nilpy_b35_1 | diff -u test/test_nilpy_slices_and_tuples_as_keys_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_dir_of_a_value.npy $(TESTTMP)/test_nilpy_b35_2
+	$(TESTTMP)/test_nilpy_b35_2 | diff -u test/test_nilpy_dir_of_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_programs_own_slice_and_dir.npy $(TESTTMP)/test_nilpy_b35_3
+	$(TESTTMP)/test_nilpy_b35_3 | diff -u test/test_nilpy_a_programs_own_slice_and_dir.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1

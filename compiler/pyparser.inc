@@ -578,6 +578,8 @@ var
   PyPSMemoTk: array[0..8191] of TTypeKind;
   PyPSMemoCi: array[0..8191] of Integer;   { the class index beside a tyClass answer }
   PyPSLastCi: Integer;   { set beside a tyClass result of PyParamTypeFromSites, like PyAnnLastCi }
+  PyUsesSliceObj: Boolean;     { the program calls slice(..): a subscript's key may be one (PySubEllipsis) }
+  PyKeyTuple: Boolean;         { the tuple PyMakeTupleFrom builds next is a subscript's key, whose items may be slices }
   PyPSDepth: Integer;          { PyParamTypeFromSites re-entry depth (a bare argument that is the caller's own parameter) }
   PyPSEnclN: Integer;          { memo: def token -> (mode, class name) }
   { PyClassDeclTok memo: class name -> its `class` token, over every lexed
@@ -13577,9 +13579,9 @@ begin
   begin
     Next;
     PyParseBoolExpr;
-    node := PyMakeStrIndex(node, CurASTNode);
+    node := PyMakeSuffixIndex(node, CurASTNode);
     Expect(tkRBrack, ']');
-    tk := tyAnsiString;   { a 1-character str — see PyMakeStrIndex }
+    tk := IntToTypeKind(ASTTk[node]);   { a 1-character str — see PyMakeStrIndex }
   end;
 end;
 
@@ -16790,9 +16792,74 @@ begin
   PyIndexNotIntRaise := PyIndexNotIntKind(PyIndexSeqKind(baseNode), idxNode);
 end;
 
+{ May this key of a builtin sequence be a slice object? }
+function PyKeyMaybeSlice(idxNode: Integer): Boolean;
+var tk: TTypeKind;
+begin
+  Result := False;
+  if (idxNode < 0) or not PyUsesSliceObj then Exit;
+  tk := IntToTypeKind(ASTTk[idxNode]);
+  Result := (tk = tyVariant) or ((tk = tyClass) and PyRecIsCls(ResolveNodeRec(idxNode), 'slice'));
+end;
+
+{ The same for the bracket at Tokens[i], not parsed yet: a lone literal or a
+  name of a number is no slice. }
+function PyBracketMaybeSlice(i: Integer): Boolean;
+var si: Integer;
+begin
+  Result := False;
+  if not PyUsesSliceObj or PySliceBracketAt(i) then Exit;
+  if (i + 2 < TokCount) and (Tokens[i + 2].Kind = tkRBrack) then
+  begin
+    if Tokens[i + 1].Kind <> tkIdent then Exit;
+    si := FindSym(GetTokenStr(i + 1));
+    if si >= 0 then
+      if TypeIsOrdinal(Syms[si].TypeKind) then Exit;
+  end;
+  Result := True;
+end;
+
+{ A builtin sequence, `range` included }
+function PyIsBuiltinSeq(n: Integer): Boolean;
+var rec: Integer;
+begin
+  Result := PyIndexSeqKind(n) <> '';
+  if Result or (n < 0) then Exit;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  rec := ResolveNodeRec(n);
+  if rec >= REC_UCLASS_BASE then Result := PyIndexSeqKindCi(rec - REC_UCLASS_BASE) <> '';
+end;
+
+{ Does the bracket at Tokens[i] read the builtin sequence n with a key that may
+  be a slice object? }
+function PyReadMaybeSlice(n, i: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if not PyUsesSliceObj then Exit;
+  if not PyIsBuiltinSeq(n) then Exit;
+  if not PyBracketMaybeSlice(i) then Exit;
+  d := 0;
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind = tkLBrack then Inc(d)
+    else if Tokens[i].Kind = tkRBrack then
+    begin
+      Dec(d);
+      if d = 0 then Break;
+    end;
+    Inc(i);
+  end;
+  if i + 1 >= TokCount then Exit;
+  Result := (Tokens[i + 1].Kind <> tkAssign) and (Tokens[i + 1].Kind <> tkPowEq) and
+            (PyAugBinTok(Tokens[i + 1].Kind) = tkEOF);
+end;
+
 function PyMakeSuffixIndex(baseNode, idxNode: Integer): Integer;
 var rec, listCi, dictCi, procIdx, a0, a1, notIntN: Integer;
 begin
+  if PyKeyMaybeSlice(idxNode) then
+    if PyIsBuiltinSeq(baseNode) then baseNode := PyForceVariant(baseNode);
   { An object index with no `__index__` on a SEQUENCE raises TypeError. The
     raiser stands in for the index EXPRESSION rather than replacing the whole
     subscript, so both this path and the named-receiver one in pasparser_*.inc use
@@ -16860,6 +16927,18 @@ end;
 function PyBytesCi: Integer;
 begin
   PyBytesCi := FindUClass('TPyBytes');
+end;
+
+{ A class over a builtin container whose own __getitem__ or __setitem__ takes
+  this subscript }
+function PyOwnSubscript(n, lbrackIdx: Integer): Boolean;
+var rec: Integer;
+begin
+  Result := False;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  rec := ResolveNodeRec(n);
+  if rec >= REC_UCLASS_BASE then
+    Result := PySubscriptWantsDunder(rec - REC_UCLASS_BASE, lbrackIdx);
 end;
 
 { Is this node sliceable? str, bytes and list are; a dict is NOT (Python has
@@ -24891,13 +24970,14 @@ begin
   end;
   if (FindUClass('TPyList') >= 0) and (ci = FindUClass('TPyList')) then
   begin
-    { the list half of the same subscript pair — pylib spells it at/put }
-    if mname = '__getitem__' then Result := 'at'
-    else if mname = '__setitem__' then Result := 'put'
+    { the list half of the same subscript pair — pylib spells it
+      key_at/key_put, which also take a slice }
+    if mname = '__getitem__' then Result := 'key_at'
+    else if mname = '__setitem__' then Result := 'key_put'
     { by INDEX, which is what __delitem__ means — TPyList.remove takes a VALUE
       and is `list.remove`'s own spelling, so aliasing to it would delete the
       wrong element without a word }
-    else if mname = '__delitem__' then Result := 'pop_at'
+    else if mname = '__delitem__' then Result := 'key_del'
     else if mname = '__len__' then Result := 'count'
     else if mname = '__contains__' then Result := '__dcontains'
     else if mname = 'update' then Result := 'setupdate'
@@ -28457,10 +28537,100 @@ begin
   Result := PyMakeIdent(tmpSym);
 end;
 
+{ CurTok is the ':' of a slice in the key of a user class's subscript: the
+  slice object, loNode its first bound (-1 for none). }
+function PySliceObjTail(loNode: Integer): Integer;
+var b: array[0..2] of Integer; i, pi, a, prev: Integer;
+begin
+  b[0] := loNode; b[1] := -1; b[2] := -1;
+  i := 1;
+  while (CurTok.Kind = tkColon) and (i <= 2) do
+  begin
+    Next;
+    if not (CurTok.Kind in [tkColon, tkComma, tkRBrack]) then
+    begin
+      PyParseBoolExpr;
+      b[i] := CurASTNode;
+    end;
+    Inc(i);
+  end;
+  pi := FindProc('pyslice_obj');
+  if pi < 0 then Error('Nil Python: pylib (pyslice_obj) not loaded');
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi;
+  ASTTk[Result] := Ord(tyVariant);
+  ASTRight[Result] := -1;
+  prev := -1;
+  for i := 0 to 2 do
+  begin
+    a := AllocNode(AN_ARG);
+    if b[i] < 0 then ASTLeft[a] := PyMakeNone else ASTLeft[a] := PyForceVariant(b[i]);
+    ASTRight[a] := -1;
+    if prev < 0 then ASTLeft[Result] := a else ASTRight[prev] := a;
+    prev := a;
+  end;
+end;
+
+{ The key of a user class's subscript, up to its ']': an expression, a slice, or
+  a tuple of those. }
+{ CurTok is the first dot of `...` in a subscript's key: the value Ellipsis }
+function PyKeyEllipsis: Integer;
+var pi: Integer;
+begin
+  Next; Next; Next;
+  pi := FindProc('pyellipsis');
+  if pi < 0 then Error('Nil Python: pylib (pyellipsis) not loaded');
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi;
+  ASTTk[Result] := Ord(Procs[pi].RetType);
+  ASTLeft[Result] := -1;
+  ASTRight[Result] := -1;
+end;
+
+function PyParseSubscriptKey: Integer;
+begin
+  Result := -1;
+  if CurTok.Kind = tkDot then Result := PyKeyEllipsis
+  else if CurTok.Kind <> tkColon then
+  begin
+    PyParseBoolExpr;
+    Result := CurASTNode;
+  end;
+  if CurTok.Kind = tkColon then Result := PySliceObjTail(Result);
+  if CurTok.Kind = tkComma then
+  begin
+    PyKeyTuple := True;
+    Result := PyMakeTupleFrom(Result);
+  end;
+end;
+
+{ Has the bracket at Tokens[i] both a ':' and a ',' of its own? }
+function PySliceInKeyTuple(i: Integer): Boolean;
+var depth: Integer; comma, colon: Boolean;
+begin
+  depth := 0; comma := False; colon := False;
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
+    else if Tokens[i].Kind in [tkEnd, tkRBrack, tkRParen] then
+    begin
+      Dec(depth);
+      if depth = 0 then Break;
+    end
+    else if depth = 1 then
+      if Tokens[i].Kind = tkColon then colon := True
+      else if Tokens[i].Kind = tkComma then comma := True;
+    Inc(i);
+  end;
+  Result := comma and colon;
+end;
+
 function PyMakeTupleFrom(firstNode: Integer): Integer;
 var ci, recId, node, argNode, sizeNode, callNode, selfArg, valArg, mmi, mpi,
-    tmpSym, asgn, elemNode: Integer;
+    tmpSym, asgn, elemNode: Integer; keyTuple: Boolean;
 begin
+  keyTuple := PyKeyTuple;
+  PyKeyTuple := False;
   ci := FindUClass('TPyList');
   if ci < 0 then Error('Nil Python: pylib (TPyList) not loaded');
   recId := REC_UCLASS_BASE + ci;
@@ -28512,9 +28682,12 @@ begin
     end
     else
     begin
-      PyParseBoolExpr;
+      if keyTuple and (CurTok.Kind = tkColon) then CurASTNode := -1
+      else if keyTuple and (CurTok.Kind = tkDot) then CurASTNode := PyKeyEllipsis
+      else PyParseBoolExpr;
       elemNode := CurASTNode;
     end;
+    if keyTuple and (CurTok.Kind = tkColon) then elemNode := PySliceObjTail(elemNode);
   end;
   { Mark it a TUPLE, for rendering. A tuple and a list are the same TPyList here,
     so `print((1, 2))` printed `[1, 2]` — the one visible place the shared
@@ -62792,7 +62965,8 @@ begin
         chained-selector twin of the divert in ParseLValueAST: same reason
         (ParsePropIndexArgs below consumes the bracket), same lookahead. A
         plain `[i]` is untouched and still becomes the getter call. }
-      if PyIsSliceBase(node) and PySliceBracketAt(TokPos - 1) then
+      if PyIsSliceBase(node) and PySliceBracketAt(TokPos - 1) and
+         not PyOwnSubscript(node, TokPos - 1) then
       begin
         Next;                     { consume '[' }
         if CurTok.Kind = tkColon then
@@ -62819,11 +62993,15 @@ begin
         rather than by two paths happening to match — which is the failure this
         function's own header already records twice for other cases.
         bug-nilpy-subscript-of-a-call-result-ignores-the-index }
+      if PyReadMaybeSlice(node, TokPos - 1) then
+      begin
+        node := PyForceVariant(node);
+        tk := tyVariant;
+      end;
       if tk = tyVariant then
       begin
         Next;                     { consume '[' }
-        PyParseBoolExpr;
-        node := PyMakeSuffixIndex(node, CurASTNode);
+        node := PyMakeSuffixIndex(node, PyParseSubscriptKey);
         Expect(tkRBrack, ']');
         tk := IntToTypeKind(ASTTk[node]);
         recId := ASTRight[node];
@@ -62893,8 +63071,7 @@ begin
           begin crAugPow := True; isAssign := True; end;
         end;
         Next;                     { consume '[' }
-        PyParseBoolExpr;
-        margIdx := CurASTNode;    { the key }
+        margIdx := PyParseSubscriptKey;
         Expect(tkRBrack, ']');
         if isAssign then
         begin
@@ -63270,6 +63447,7 @@ var
   autoDeref, peRec: Integer;
   ccReg, ccNode: Integer; ccKey: AnsiString; ccTk: TTypeKind;   { qualified TClass.Const }
   keyNode: Integer;   { __getitem__/__setitem__ subscript key }
+  keyTup: Boolean;
   mixMmi: Integer;
   pyInitCall: Boolean;   { NilPy `Base.__init__(self, ...)` — run the ctor BODY on self, never construct }
   setTmpSym, setTmpAssign, setInnerComma: Integer;   { chained subscript-assign value }
@@ -64506,18 +64684,27 @@ begin
       { `v[key]` / `v[key] = val` on a VARIANT base — dispatched to pyvar_getitem
         / pyvar_setitem at run time (dict by key, list by int). A variant that
         holds a container reaches here as an ordinary ident subscript. }
+      if PyUsesSliceObj and ((tk = tyClass) or PyIsStrBaseTk(tk)) then
+        if PyIsBuiltinSeq(node) and PyBracketMaybeSlice(TokPos - 1) then
+        begin
+          node := PyForceVariant(node);
+          tk := tyVariant; recName := REC_NONE;
+        end;
       if (tk = tyVariant) then
       begin
+        keyTup := PySliceInKeyTuple(TokPos - 1);
         Next;                     { consume '[' }
         { a `:` in the group makes it a SLICE — `token[:n]` on a variant. }
-        if CurTok.Kind = tkColon then
+        if keyTup or (CurTok.Kind = tkDot) then CurASTNode := PyParseSubscriptKey
+        else if CurTok.Kind = tkColon then
         begin
           node := PyParseSliceTail(node, -1);
           tk := IntToTypeKind(ASTTk[node]); recName := ASTRight[node];
           CurASTNode := node;
           Continue;
-        end;
-        PyParseBoolExpr;
+        end
+        else
+          PyParseBoolExpr;
         indexNode := CurASTNode;
         if CurTok.Kind = tkColon then
         begin
@@ -64579,7 +64766,8 @@ begin
         consumes the bracket itself — so the decision has to be made by
         lookahead (a depth-1 ':' in the group). A plain `[i]` still falls
         through to the property machinery unchanged. }
-      if PyIsSliceBase(node) and PySliceBracketAt(TokPos - 1) then
+      if PyIsSliceBase(node) and PySliceBracketAt(TokPos - 1) and
+         not PyOwnSubscript(node, TokPos - 1) then
       begin
         Next;                     { consume '[' }
         if CurTok.Kind = tkColon then
@@ -64843,7 +65031,7 @@ begin
           end;
           if (i < TokCount) and (Tokens[i].Kind = tkAssign) then isAssign := True;
           Next;                     { consume '[' }
-          ParseExpr;                { the key is still evaluated, as Python does }
+          PyParseSubscriptKey;      { the key is still evaluated, as Python does }
           Expect(tkRBrack, ']');
           if not isAssign then
           begin
@@ -64869,10 +65057,8 @@ begin
             `obj[i]` fell all the way through to the generic AN_INDEX
             fallback below — raw array/pointer arithmetic on the instance,
             a silent WRONG value (`0` observed), not even a crash.
-            Single-key subscript only (no `obj[a, b]` tuple key) -- the common
-            shape; that one loudly errors below rather than guessing. The `+=`
-            augmented form used to be refused here too and is now desugared;
-            see the note on the aug scan below.
+            The `+=` augmented form is desugared; see the note on the aug scan
+            below.
             bug-nilpy-dunder-protocols-ignored-fall-back-to-handle-arithmetic }
           isAssign := False;
           i := TokPos - 1; w := 0;   { TokPos-1 = the '[' }
@@ -64918,10 +65104,7 @@ begin
             begin augPow := True; isAssign := True; end;
           end;
           Next;                       { consume '[' }
-          PyParseBoolExpr;
-          keyNode := CurASTNode;
-          if CurTok.Kind = tkComma then
-            Error('Nil Python: __getitem__/__setitem__ with a tuple key is not supported');
+          keyNode := PyParseSubscriptKey;
           Expect(tkRBrack, ']');
           if isAssign then
           begin

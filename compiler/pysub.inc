@@ -3300,6 +3300,8 @@ var i, line: Integer; b: TPyTokBuf;
 begin
   for i := TokCount - 4 downto lo do
   begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) then
+      if PyNcIs(i, 'slice') then PyUsesSliceObj := True;
     if Tokens[i].Kind = tkDot then
     begin
       if (Tokens[i + 1].Kind <> tkDot) or (Tokens[i + 2].Kind <> tkDot) then Continue;

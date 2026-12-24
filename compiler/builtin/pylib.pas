@@ -295,6 +295,10 @@ type
     function __dcontains(const v: Variant): Boolean;    { list.__contains__ }
     function at(i: Integer): Variant;
     procedure put(i: Integer; const v: Variant);
+    { list.__getitem__ and its siblings: an int, an object with __index__, a slice }
+    function key_at(const k: Variant): Variant;
+    procedure key_put(const k: Variant; const v: Variant);
+    procedure key_del(const k: Variant);
     { Two arities, and they are different Python things: the no-argument form is
       this unit's internal length accessor (len(l) goes through it), while
       Python's own `l.count(v)` counts OCCURRENCES of a value. Overloaded rather
@@ -1111,6 +1115,20 @@ type
     `r = range(3)` was `undefined variable (range)` and `list(range(3))` needed
     a hard-coded whitelist of "callees that only iterate their argument"
     (PyRangeIterConsumer, now deleted). feature-nilpy-range-as-a-value. }
+  { slice(stop), slice(start, stop[, step]): what a class's own __getitem__,
+    __setitem__ and __delitem__ get for obj[a:b:c] }
+  slice = class
+  public
+    start, stop, step: Variant;
+    constructor Create(const b: Variant); overload;
+    constructor Create(const a, b: Variant); overload;
+    constructor Create(const a, b, c: Variant); overload;
+    function indices(const n: Variant): TPyList;
+    function __repr__: AnsiString;
+    function __eq__(const o: Variant): Boolean;
+    function __hash__: Int64;
+  end;
+
   TPyRange = class
   public
     FStart: Int64;
@@ -2288,6 +2306,9 @@ function pyrange_slice(r: TPyRange; lo: Int64; hi: Int64; step: Int64): TPyRange
 { Two ranges are equal when they yield the same SEQUENCE, so range(0) equals
   range(2, 2, 3) and range(0, 3, 2) equals range(0, 4, 2). CPython's rule. }
 function pyrange_eq(a: TPyRange; b: TPyRange): Boolean;
+function pyslice_eq(a: slice; b: slice): Boolean;
+{ dir(x): the names of a value, sorted }
+function dir(const v: Variant): TPyList;
 function pyrange_repr(r: TPyRange): AnsiString;
 
 { ===== complex ===== bug-nilpy-no-complex-number-type }
@@ -3496,6 +3517,8 @@ function callable(const v: Variant): Boolean;
   entry that was itself a `.get()` result, so its container type is only known
   at run time. Dispatch on the boxed object: dict fetch/store by key, list index
   by an integer key. }
+{ slice(a, b, c), for obj[a:b:c] on a user class }
+function pyslice_obj(const a, b, c: Variant): Variant;
 function pyvar_getitem(const v: Variant; const key: Variant): Variant;
 { str()/print() of a user class instance; 'None' for a nil handle. }
 function pyobj_str_of(o: TObject): AnsiString;
@@ -8622,6 +8645,80 @@ begin
   raise TypeError.Create(nm + 'does not support item deletion');
 end;
 
+function pyslice_obj(const a, b, c: Variant): Variant;
+var o: slice;
+begin
+  o := slice.Create(a, b, c);
+  Result := o;
+  PXXObjRelease(Pointer(o));
+end;
+
+function PySliceBoundV(n: Integer): Variant;
+begin
+  if n = PY_SLICE_OMIT then Result := pynone else Result := Int64(n);
+end;
+
+{ obj[lo:hi:step] on an object with the method m: the call with a slice; omitted
+  bounds are PY_SLICE_OMIT }
+function PyUserSliceCall(const v: Variant; lo, hi, step: Integer; const m: AnsiString;
+                         var res: Variant): Boolean;
+var o, nilo: TObject; k: Variant;
+begin
+  Result := False;
+  nilo := nil;
+  if (pyvartag(v) <> 7) or (PPyVarRec(@v)^.Payload = 0) then Exit;
+  o := TObject(pyvarobj(v));
+  if PyBoxKind(o) in [1, 2, 5] then
+    if not PyIsSubObj(o) then Exit;
+  k := pyslice_obj(PySliceBoundV(lo), PySliceBoundV(hi), PySliceBoundV(step));
+  Result := PyUserArithCall1(o, nilo, k, m, res);
+end;
+
+function PyUserSliceSet(const v: Variant; lo, hi, step: Integer; const src: Variant): Boolean;
+var o: TObject; k: Variant;
+begin
+  Result := False;
+  if (pyvartag(v) <> 7) or (PPyVarRec(@v)^.Payload = 0) then Exit;
+  o := TObject(pyvarobj(v));
+  if PyBoxKind(o) in [1, 2, 5] then
+    if not PyIsSubObj(o) then Exit;
+  k := pyslice_obj(PySliceBoundV(lo), PySliceBoundV(hi), PySliceBoundV(step));
+  Result := PyUserSetitemCall(o, k, src);
+end;
+
+{ Is key a slice for the builtin sequence v? Its bounds then, an omitted one
+  as PY_SLICE_OMIT; step 1 when none. }
+function PySliceKey(const v, key: Variant; var lo, hi, step: Integer): Boolean;
+var o: TObject; k: slice;
+
+  function Bound(const x: Variant; d: Integer): Integer;
+  var n: Int64;
+  begin
+    if pyvartag(x) = 0 then begin Bound := d; Exit; end;
+    n := PySliceInt(x, 0);
+    if n > 2147483646 then n := 2147483646
+    else if n < -2147483647 then n := -2147483647;
+    Bound := Integer(n);
+  end;
+
+begin
+  Result := False;
+  if (pyvartag(key) <> 7) or (PPyVarRec(@key)^.Payload = 0) then Exit;
+  if not (TObject(pyvarobj(key)) is slice) then Exit;
+  if pyvartag(v) = 7 then
+  begin
+    if PPyVarRec(@v)^.Payload = 0 then Exit;
+    o := TObject(pyvarobj(v));
+    if not ((o is TPyList) or (o is TPyBytes) or (o is TPyRange)) then Exit;
+  end
+  else if not (pyvartag(v) in [5, 6]) then Exit;
+  k := slice(pyvarobj(key));
+  lo := Bound(k.start, PY_SLICE_OMIT);
+  hi := Bound(k.stop, PY_SLICE_OMIT);
+  step := Bound(k.step, 1);
+  Result := True;
+end;
+
 { Everything but pyvar_getitem's fast path, as a PROCEDURE writing through
   `res`: its managed temporaries (about fifteen, zeroed on entry and cleared on
   exit, plus the cleanup frame they need) were paid on EVERY subscript while
@@ -8631,7 +8728,13 @@ end;
 procedure pyvar_getitem_slow(const v: Variant; const key: Variant; var res: Variant);
 var o: TObject; ki: Int64; tg: Int64; uv: Variant; nilo: TObject;
     kt: Int64; keyIsInt: Boolean; bk: Integer;
+    slo, shi, sst: Integer;
 begin
+  if PySliceKey(v, key, slo, shi, sst) then
+  begin
+    res := pyvar_slice_step(v, slo, shi, sst);
+    Exit;
+  end;
   { CHECK THE TAG BEFORE CASTING. This cast to TObject was unconditional, so a
     variant holding a STRING had its character data dereferenced as an object
     and the `is TPyDict` test read a VMT pointer out of string bytes ->
@@ -8823,14 +8926,227 @@ begin
   else raise TypeError.Create('list indices must be integers or slices, not ' + pytype_name_v(key));
 end;
 
+{ del l[lo:hi:step] }
+procedure PyDelSliceStep(l: TPyList; lo, hi, step: Integer);
+var n, i: Integer;
+begin
+  n := PySliceBoundsStep(l.count, lo, hi, step);
+  if n <= 0 then Exit;
+  if step < 0 then i := lo else i := lo + (n - 1) * step;
+  while n > 0 do
+  begin
+    pylist_del_at(l, i);
+    i := i - Abs(step);
+    Dec(n);
+  end;
+end;
+
+procedure PyDirWords(d: TPyDict; const w: AnsiString);
+var i, a: Integer;
+begin
+  i := 1;
+  while i <= Length(w) do
+  begin
+    while (i <= Length(w)) and (w[i] = ' ') do Inc(i);
+    a := i;
+    while (i <= Length(w)) and (w[i] <> ' ') do Inc(i);
+    if i > a then d.store(Copy(w, a, i - a), True);
+  end;
+end;
+
+procedure PyDirName(d: TPyDict; const nm: AnsiString);
+begin
+  if (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) and (Copy(nm, 1, 4) <> '_pxx') and
+     (nm <> 'create') and (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') then
+    d.store(nm, True);
+end;
+
+{ The names the classes from c up define, down to pylib's own. `create` is
+  `__init__`; Create, CreateFmt and GetArgs are pylib's exceptions'. }
+procedure PyDirClass(d: TPyDict; c: PClassRTTI);
+var i: Integer; meths: PMethInfo; props: PPropInfo; pre, k: AnsiString; nm: AnsiString;
+begin
+  while c <> nil do
+  begin
+    nm := c^.NamePtr^;
+    if (Copy(nm, 1, 3) = 'TPy') or (nm = 'TObject') then Break;
+    if nm = 'ExceptionBase' then
+    begin
+      PyDirWords(d, 'add_note args with_traceback __cause__ __context__ __setstate__ __suppress_context__ __traceback__');
+      Break;
+    end;
+    meths := c^.MethsPtr;
+    for i := 0 to Integer(c^.MethCount) - 1 do PyDirName(d, meths[i].NamePtr^);
+    props := c^.PropsPtr;
+    for i := 0 to Integer(c^.PropCount) - 1 do PyDirName(d, props[i].NamePtr^);
+    if PyClsAttrAddrStore <> nil then
+    begin
+      pre := PyDynAttrKey(Pointer(c), '');
+      for i := 0 to PyClsAttrAddrStore.FLen - 1 do
+      begin
+        k := PVariant(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^;
+        if Copy(k, 1, Length(pre)) = pre then PyDirName(d, Copy(k, Length(pre) + 1, Length(k)));
+      end;
+    end;
+    c := PClassRTTI(c^.ParentRTTI);
+  end;
+end;
+
+function PyDirSeq(kind: Integer): AnsiString;
+begin
+  case kind of
+    PYSEQ_LIST: Result := SF_LIST;
+    PYSEQ_TUPLE: Result := SF_TUP;
+    PYSEQ_SET: Result := SF_FSET + SF_SET;
+  else
+    Result := SF_FSET;
+  end;
+end;
+
+function dir(const v: Variant): TPyList;
+var d, vd: TPyDict; o: TObject; r, vv: Variant; tg: Int64; i: Integer; k: AnsiString;
+begin
+  tg := pyvartag(v);
+  o := nil;
+  if (tg = 7) and (PPyVarRec(@v)^.Payload <> 0) then
+  begin
+    o := TObject(pyvarobj(v));
+    if (PyBoxKind(o) = 0) or PyIsSubObj(o) then
+      if PyUserObjNoArgDunder(o, '__dir__', r) then
+      begin
+        Result := pystar_as_list(r);
+        Result.sort;
+        Exit;
+      end;
+  end;
+  d := TPyDict.Create;
+  PyDirWords(d, SF_OBJ);
+  if o <> nil then
+  begin
+    if ((PyBoxKind(o) = 0) or PyIsSubObj(o)) and not (o is slice) then
+    begin
+      PyDirWords(d, '__dict__ __module__ __weakref__');
+      PyDirClass(d, GetInstanceRTTI(Pointer(o)));
+      vv := pyobj_vars(o);
+      vd := TPyDict(pyvarobj(vv));
+      for i := 0 to vd.FLen - 1 do
+      begin
+        k := PVariant(NativeInt(vd.FKeys) + i * 16)^;
+        PyDirName(d, k);
+      end;
+    end;
+    if o is TPyList then PyDirWords(d, PyDirSeq(TPyList(o).FKind))
+    else if o is TPyDict then
+    begin
+      PyDirWords(d, SF_DICT);
+      if TPyDict(o).FCounterMode then PyDirWords(d, SF_CTR);
+      if TPyDict(o).FHasFactory then PyDirWords(d, 'default_factory __missing__ __copy__');
+      if TPyDict(o).FOrdered then PyDirWords(d, 'move_to_end');
+    end
+    else if o is TPyBytes then
+    begin
+      if TPyBytes(o).FViewOf <> nil then PyDirWords(d, SF_MV)
+      else if TPyBytes(o).FIsByteArray then PyDirWords(d, SF_TEXT + SF_BARR)
+      else PyDirWords(d, SF_TEXT + SF_BYTES);
+    end
+    else if o is TPyDeque then PyDirWords(d, SF_DEQ)
+    else if o is TPyRange then PyDirWords(d, SF_RNG)
+    else if o is TPyComplex then PyDirWords(d, SF_CPLX)
+    else if o is TPyIter then PyDirWords(d, '__iter__ __next__')
+    else if o is slice then PyDirWords(d, 'indices start step stop');
+  end
+  else if (tg = 0) or (tg = 7) then PyDirWords(d, '__bool__')
+  else if tg = 3 then PyDirWords(d, SF_NUM + SF_FLT)
+  else if (tg = 5) or (tg = 6) then PyDirWords(d, SF_TEXT + SF_STR)
+  else if (tg = 1) or (tg = 2) or (tg = 4) or (tg = 15) or (tg >= 8192) then PyDirWords(d, SF_NUM + SF_INT)
+  else if tg = 11 then
+  begin
+    PyDirWords(d, '__dict__ __module__ __weakref__');
+    PyDirClass(d, PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload))));
+  end
+  else if pybtype_is(v) then
+    case Integer(pybtype_code(v)) of
+      PYBT_STR: PyDirWords(d, SF_TEXT + SF_STR);
+      PYBT_INT, PYBT_BOOL: PyDirWords(d, SF_NUM + SF_INT);
+      PYBT_FLOAT: PyDirWords(d, SF_NUM + SF_FLT);
+      PYBT_BYTES: PyDirWords(d, SF_TEXT + SF_BYTES);
+      PYBT_BYTEARRAY: PyDirWords(d, SF_TEXT + SF_BARR);
+      PYBT_LIST: PyDirWords(d, SF_LIST);
+      PYBT_DICT: PyDirWords(d, SF_DICT);
+      PYBT_SET: PyDirWords(d, SF_FSET + SF_SET);
+      PYBT_FROZENSET: PyDirWords(d, SF_FSET);
+      PYBT_TUPLE: PyDirWords(d, SF_TUP);
+    end
+  else PyDirWords(d, '__call__ __name__ __qualname__');
+  Result := TPyList.Create;
+  for i := 0 to d.FLen - 1 do
+    Result.append(PVariant(NativeInt(d.FKeys) + i * 16)^);
+  PXXObjRelease(Pointer(d));
+  Result.sort;
+end;
+
+function pyslice_eq(a: slice; b: slice): Boolean;
+begin
+  if (a = nil) or (b = nil) then Result := Pointer(a) = Pointer(b)
+  else Result := PyVarEq(@a.start, @b.start) and PyVarEq(@a.stop, @b.stop) and PyVarEq(@a.step, @b.step);
+end;
+
+{ The bounds of k when it is a slice }
+function PyListSliceKey(l: TPyList; const k: Variant; var lo, hi, step: Integer): Boolean;
+var v: Variant;
+begin
+  Result := False;
+  if pyvartag(k) <> 7 then Exit;
+  v := l;
+  Result := PySliceKey(v, k, lo, hi, step);
+end;
+
+function TPyList.key_at(const k: Variant): Variant;
+var lo, hi, st: Integer;
+begin
+  if PyListSliceKey(Self, k, lo, hi, st) then Result := pylist_slice_step(Self, lo, hi, st)
+  else Result := at(PyListKeyInt(k));
+end;
+
+procedure TPyList.key_put(const k: Variant; const v: Variant);
+var lo, hi, st: Integer; l: TPyList;
+begin
+  if not PyListSliceKey(Self, k, lo, hi, st) then
+  begin
+    put(PyListKeyInt(k), v);
+    Exit;
+  end;
+  l := pystar_as_list(v);
+  try
+    if st = 1 then pylist_setslice(Self, lo, hi, l)
+    else pylist_setslice_step(Self, lo, hi, st, l);
+  finally
+    PXXObjRelease(Pointer(l));
+  end;
+end;
+
+procedure TPyList.key_del(const k: Variant);
+var lo, hi, st: Integer;
+begin
+  if not PyListSliceKey(Self, k, lo, hi, st) then pylist_del_at(Self, PyListKeyInt(k))
+  else if st = 1 then pylist_del_slice(Self, lo, hi)
+  else PyDelSliceStep(Self, lo, hi, st);
+end;
+
 function pyvar_delitem(const v: Variant; const key: Variant): Variant;
-var o, nilo: TObject; ki: Int64; uv: Variant;
+var o, nilo: TObject; ki: Int64; uv: Variant; slo, shi, sst: Integer;
 begin
   nilo := nil;
   Result := pyvar_of_int(0);
   if pyvartag(v) <> 7 then
     PyVarItemError(v, 2);
   o := TObject(pyvarobj(v));
+  if PySliceKey(v, key, slo, shi, sst) and (o is TPyList) then
+  begin
+    if sst = 1 then pylist_del_slice(TPyList(o), slo, shi)
+    else PyDelSliceStep(TPyList(o), slo, shi, sst);
+    Exit;
+  end;
   if o is TPyDict then
   begin
     TPyDict(o).remove(key);
@@ -8849,6 +9165,7 @@ end;
 function pyvar_slice(const v: Variant; lo, hi: Integer): Variant;
 var o: TObject;
 begin
+  if PyUserSliceCall(v, lo, hi, PY_SLICE_OMIT, '__getitem__', Result) then Exit;
   if pyvartag(v) = 6 then
     Result := pystr_slice(pystr_of(v), lo, hi)     { str -> boxes to VT_STRING }
   else if pyvartag(v) = 7 then
@@ -8856,6 +9173,7 @@ begin
     o := TObject(pyvarobj(v));
     if o is TPyList then Result := pylist_slice(TPyList(o), lo, hi)
     else if o is TPyBytes then Result := pybytes_slice(TPyBytes(o), lo, hi)
+    else if o is TPyRange then Result := pyrange_slice(TPyRange(o), lo, hi, 1)
     else
       PyVarItemError(v, 0);
   end
@@ -8866,6 +9184,7 @@ end;
 function pyvar_slice_step(const v: Variant; lo, hi, step: Integer): Variant;
 var o: TObject;
 begin
+  if PyUserSliceCall(v, lo, hi, step, '__getitem__', Result) then Exit;
   if pyvartag(v) = 6 then
     Result := pystr_slice_step(pystr_of(v), lo, hi, step)   { str -> VT_STRING }
   else if pyvartag(v) = 7 then
@@ -8873,6 +9192,7 @@ begin
     o := TObject(pyvarobj(v));
     if o is TPyList then Result := pylist_slice_step(TPyList(o), lo, hi, step)
     else if o is TPyBytes then Result := pybytes_slice_step(TPyBytes(o), lo, hi, step)
+    else if o is TPyRange then Result := pyrange_slice(TPyRange(o), lo, hi, step)
     else
       PyVarItemError(v, 0);
   end
@@ -8903,6 +9223,7 @@ end;
 function pyvar_del_slice(const v: Variant; lo, hi: Integer): Variant;
 var o: TObject;
 begin
+  if PyUserSliceCall(v, lo, hi, PY_SLICE_OMIT, '__delitem__', Result) then Exit;
   Result := pyvar_of_int(0);
   if pyvartag(v) = 7 then
   begin
@@ -8917,7 +9238,7 @@ begin
 end;
 
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
-var o: TObject; ki: Int64;
+var o: TObject; ki: Int64; slo, shi, sst: Integer;
 begin
   { CHECK THE TAG BEFORE CASTING, exactly as pyvar_getitem does — the same
     predicate written in two places, and only one of them had it. An unguarded
@@ -8929,6 +9250,12 @@ begin
   o := TObject(pyvarobj(v));
   if PyIsSubObj(o) then
     if PyUserSetitemCall(o, key, val) then Exit;
+  if PySliceKey(v, key, slo, shi, sst) then
+  begin
+    if sst = 1 then pyvar_setslice(v, slo, shi, val)
+    else pyvar_setslice_step(v, slo, shi, sst, val);
+    Exit;
+  end;
   if o is TPyDict then
     TPyDict(o).store(key, val)
   else if o is TPyList then
@@ -19423,8 +19750,8 @@ end;
 procedure pyvar_setslice(const dst: Variant; lo, hi: Integer; const src: Variant);
 var d: TObject; l: TPyList;
 begin
-  if pyvartag(dst) <> 7 then
-    raise TypeError.Create('object does not support slice assignment');
+  if PyUserSliceSet(dst, lo, hi, PY_SLICE_OMIT, src) then Exit;
+  if pyvartag(dst) <> 7 then PyVarItemError(dst, 1);
   d := TObject(pyvarobj(dst));
   if d is TPyBytes then
   begin
@@ -19440,7 +19767,7 @@ begin
     PXXObjRelease(Pointer(l));
     Exit;
   end;
-  raise TypeError.Create('object does not support slice assignment');
+  PyVarItemError(dst, 1);
 end;
 
 { `v[lo:hi:step] = src` where the TARGET has no static class — the extended-slice
@@ -19451,8 +19778,8 @@ end;
 procedure pyvar_setslice_step(const dst: Variant; lo, hi, step: Integer; const src: Variant);
 var d, o: TObject; l: TPyList;
 begin
-  if pyvartag(dst) <> 7 then
-    raise TypeError.Create('object does not support slice assignment');
+  if PyUserSliceSet(dst, lo, hi, step, src) then Exit;
+  if pyvartag(dst) <> 7 then PyVarItemError(dst, 1);
   d := TObject(pyvarobj(dst));
   if pyvartag(src) = 7 then o := TObject(pyvarobj(src)) else o := nil;
   if d is TPyBytes then
@@ -19474,7 +19801,7 @@ begin
     end;
     Exit;
   end;
-  raise TypeError.Create('object does not support slice assignment');
+  PyVarItemError(dst, 1);
 end;
 
 { Little-endian, two's complement — the same layout the machine already uses,
@@ -31431,6 +31758,99 @@ begin
                                 Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
 end;
 
+constructor slice.Create(const b: Variant); overload;
+begin
+  start := pynone; stop := b; step := pynone;
+end;
+
+constructor slice.Create(const a, b: Variant); overload;
+begin
+  start := a; stop := b; step := pynone;
+end;
+
+constructor slice.Create(const a, b, c: Variant); overload;
+begin
+  start := a; stop := b; step := c;
+end;
+
+{ A bound of a slice as an int, d for None }
+function PySliceInt(const v: Variant; d: Int64): Int64;
+begin
+  if pyvartag(v) = 0 then PySliceInt := d
+  else if pyvar_is_inttag(v) or (pyvartag(v) = 4) then PySliceInt := pyvar_to_int(v)
+  else
+    try
+      PySliceInt := PyListKeyInt(v);
+    except
+      on TypeError do
+        raise TypeError.Create('slice indices must be integers or None or have an __index__ method');
+    end;
+end;
+
+function slice.indices(const n: Variant): TPyList;
+var len, a, b, c, lo, hi: Int64;
+begin
+  len := PyListKeyInt(n);
+  if len < 0 then raise ValueError.Create('length should not be negative');
+  c := PySliceInt(step, 1);
+  if c = 0 then raise ValueError.Create('slice step cannot be zero');
+  if c < 0 then begin lo := -1; hi := len - 1; end
+  else begin lo := 0; hi := len; end;
+  if pyvartag(start) = 0 then
+  begin
+    if c < 0 then a := hi else a := lo;
+  end
+  else
+  begin
+    a := PySliceInt(start, 0);
+    if a < 0 then begin a := a + len; if a < lo then a := lo; end
+    else if a > hi then a := hi;
+  end;
+  if pyvartag(stop) = 0 then
+  begin
+    if c < 0 then b := lo else b := hi;
+  end
+  else
+  begin
+    b := PySliceInt(stop, 0);
+    if b < 0 then begin b := b + len; if b < lo then b := lo; end
+    else if b > hi then b := hi;
+  end;
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  Result.append(a);
+  Result.append(b);
+  Result.append(c);
+end;
+
+function slice.__hash__: Int64;
+var t: TPyList; v: Variant;
+begin
+  t := TPyList.Create;
+  t.FKind := PYSEQ_TUPLE;
+  t.append(start);
+  t.append(stop);
+  t.append(step);
+  v := t;
+  PXXObjRelease(Pointer(t));
+  Result := pyhash_v(v);
+end;
+
+function slice.__repr__: AnsiString;
+begin
+  Result := 'slice(' + pyvar_repr(start) + ', ' + pyvar_repr(stop) + ', ' + pyvar_repr(step) + ')';
+end;
+
+function slice.__eq__(const o: Variant): Boolean;
+var t: slice;
+begin
+  Result := False;
+  if pyvartag(o) <> 7 then Exit;
+  if not (TObject(pyvarobj(o)) is slice) then Exit;
+  t := slice(pyvarobj(o));
+  Result := PyVarEq(@start, @t.start) and PyVarEq(@stop, @t.stop) and PyVarEq(@step, @t.step);
+end;
+
 { `<class '__main__.A'>` — CPython's str()/repr() of a CLASS OBJECT, which is
   what a VT_CLASSREF variant holds (feature-nilpy-class-as-a-value). Unlike the
   function case above the name IS recoverable: the payload is the class's RTTI
@@ -31477,6 +31897,7 @@ begin
     if nm = 'TPyRange' then nm := 'range'
     else if nm = 'TPyComplex' then nm := 'complex'
     else if nm = 'TPyDeque' then nm := 'collections.deque'
+    else if nm = 'slice' then
     else if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then nm := '__main__.' + nm;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';

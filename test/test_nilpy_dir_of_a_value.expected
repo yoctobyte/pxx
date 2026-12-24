@@ -1,0 +1,7 @@
+['cl', 'k', 'low', 'm', 'pr', 'shared', 'st', 'x', 'y'] ['cl', 'k', 'low', 'm', 'pr', 'shared', 'st'] ['cl', 'low', 'pr', 'shared', 'st']
+['cl', 'k', 'late', 'low', 'm', 'pr', 'shared', 'st', 'x', 'y'] ['a', 'b'] ['append', 'clear', 'copy', 'count', 'extend', 'extra', 'index', 'insert', 'pop', 'remove', 'reverse', 'sort']
+True True ['as_integer_ratio', 'bit_count', 'bit_length', 'conjugate', 'denominator', 'from_bytes', 'imag', 'is_integer', 'numerator', 'real', 'to_bytes'] ['as_integer_ratio', 'conjugate', 'from_number', 'fromhex', 'hex', 'imag', 'is_integer', 'real'] []
+['indices', 'start', 'step', 'stop'] ['clear', 'copy', 'fromkeys', 'get', 'items', 'keys', 'pop', 'popitem', 'setdefault', 'update', 'values'] ['count', 'index'] ['add', 'clear', 'copy', 'difference', 'difference_update', 'discard', 'intersection', 'intersection_update', 'isdisjoint', 'issubset', 'issuperset', 'pop', 'remove', 'symmetric_difference', 'symmetric_difference_update', 'union', 'update'] ['capitalize', 'center', 'count', 'decode', 'endswith', 'expandtabs', 'find', 'fromhex', 'hex', 'index', 'isalnum', 'isalpha', 'isascii', 'isdigit', 'islower', 'isspace', 'istitle', 'isupper', 'join', 'ljust', 'lower', 'lstrip', 'maketrans', 'partition', 'removeprefix', 'removesuffix', 'replace', 'rfind', 'rindex', 'rjust', 'rpartition', 'rsplit', 'rstrip', 'split', 'splitlines', 'startswith', 'strip', 'swapcase', 'title', 'translate', 'upper', 'zfill'] ['count', 'index', 'start', 'step', 'stop']
+True True ['add_note', 'args', 'with_traceback']
+[] True True
+/tmp

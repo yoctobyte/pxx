@@ -1,0 +1,42 @@
+class Base:
+    shared = 3
+    def low(self):
+        return 1
+    @property
+    def pr(self):
+        return 2
+    @staticmethod
+    def st():
+        return 1
+    @classmethod
+    def cl(cls):
+        return 1
+class A(Base):
+    k = 1
+    def __init__(self):
+        self.x = 1
+        self.y = "z"
+    def m(self):
+        pass
+class L(list):
+    def extra(self):
+        pass
+class D:
+    def __dir__(self):
+        return ["b", "a"]
+class E(ValueError):
+    pass
+def pub(x):
+    return [n for n in dir(x) if not n.startswith("_")]
+a = A()
+print(pub(a), pub(A), pub(Base))
+a.late = 4
+print(pub(a), pub(D()), pub(L()))
+print("append" in dir([]), "upper" in dir("s"), pub(3), pub(1.5), pub(None))
+print(pub(slice(1)), pub({}), pub((1,)), pub({1}), pub(b""), pub(range(3)))
+print(pub(str) == pub(""), pub(int) == pub(2), pub(E("x")))
+print([n for n in dir(D) if n[:2] != "__"], "__init__" in dir(a), "__dict__" in dir(a))
+def h():
+    dir = "/tmp"
+    return dir
+print(h())

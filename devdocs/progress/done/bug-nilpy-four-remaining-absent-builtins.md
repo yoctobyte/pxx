@@ -4,6 +4,7 @@ prio: 12
 type: bug
 blocked-by: []
 summary: "The residue of the 2026-08-12 builtin sweep: `slice`, `dir`, `vars`, `memoryview` are `undefined variable`, and `complex` is a numeric TYPE this dialect does not have rather than a missing name. None has appeared in any corpus scan."
+status: done
 ---
 
 # Four absent builtins, and one that is not a builtin
@@ -40,3 +41,6 @@ waiting for.
 Per name as it lands: a `.npy` diffed against CPython, plus a row asserting a
 user `def slice` / `def dir` still shadows the builtin, which is Python's rule
 and the pattern every intercept in this family already follows.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
