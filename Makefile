@@ -32973,6 +32973,9 @@ test-core: $(COMPILER)
 	# movlps/movhps/movlpd/movhpd loads and stores (gcc 14's libgcc). gcc's output.
 	./$(COMPILER) test/c_asm_movhps.c $(TESTTMP)/c_movhps26
 	$(TESTTMP)/c_movhps26 | diff -u test/c_asm_movhps.expected -
+	# shrdq/shldq %cl with a size suffix (libgcc soft-fp). gcc's output.
+	./$(COMPILER) test/c_asm_shrd_cl.c $(TESTTMP)/c_shrdcl26
+	$(TESTTMP)/c_shrdcl26 | diff -u test/c_asm_shrd_cl.expected -
 	./$(COMPILER) test/c_statement_expression_in_constant_context.c $(TESTTMP)/c_stmtcx26
 	$(TESTTMP)/c_stmtcx26 | diff -u test/c_statement_expression_in_constant_context.expected -
 	# chained array designators [i][j] = v in static initialisers and the

@@ -2209,6 +2209,12 @@ begin
               or CaseEqual(base,'shr') or CaseEqual(base,'sar')
               or CaseEqual(base,'rol') or CaseEqual(base,'ror')) then
         Continue;
+      { shld/shrd's count is the third operand after the reversal (`shrdq
+        %%cl, %1, %0` in libgcc's soft-fp, gcc 14) }
+      if (i = 2) and (nops = 3) and (AsmOpKind[i] = AOP_REG) and (AsmOpReg[i] = 1)
+         and (AsmOpSize[i] = 1)
+         and (CaseEqual(base,'shld') or CaseEqual(base,'shrd')) then
+        Continue;
       { the suffix of cvtsi2sdl / cvttsd2siq names the GP side's width;
         the xmm side is the other operand and has its own }
       if (AsmOpKind[i] = AOP_REG) and (AsmOpSize[i] = 16) and
