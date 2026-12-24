@@ -1,0 +1,45 @@
+# a property of one class, a method or an attribute of another, read and called
+class Region:
+    def __init__(self): self._n = "r"; self._o = (1, 2)
+    @property
+    def name(self): return self._n
+    @property
+    def origin(self): return self._o
+    @property
+    def bed(self): return [1.5, 2.5]
+    @property
+    def size(self): return 3
+    @property
+    def flow(self): return None
+class World:
+    def __init__(self): self._w = 7; self.length = 4
+    @property
+    def name(self): return "world"
+    @property
+    def origin(self): return {"x": self._w}
+    @property
+    def bed(self): return "mud"
+    @property
+    def size(self): return 2.5
+    @property
+    def flow(self): return lambda: 9
+class Car:
+    def __init__(self, n): self.name = n; self.origin = 5; self.size = "big"
+    @property
+    def length(self): return 11
+    def bed(self): return "method"
+    def flow(self): return "m"
+def show(o):
+    print(o.name, o.origin, o.size)
+    if not isinstance(o, Car): print(o.bed, o.flow() if o.flow else None)
+    else: print(o.bed(), o.flow())
+def ln(o): return o.length + 1
+for o in (Region(), World(), Car("c")): show(o)
+print(ln(World()), ln(Car("q")))
+def up(o, v): o.name = v; return o.name
+print(up(Car("a"), "zz"))
+try: up(Region(), "k")
+except AttributeError as e: print("AE", e)
+def m(xs): return [x.size for x in xs]
+print(m([Region(), World(), Car("e")]))
+

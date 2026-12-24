@@ -1,0 +1,10 @@
+r (1, 2) 3
+[1.5, 2.5] None
+world {'x': 7} 2.5
+mud 9
+c 5 big
+method m
+5 12
+zz
+AE property 'name' of 'Region' object has no setter
+[3, 2.5, 'big']

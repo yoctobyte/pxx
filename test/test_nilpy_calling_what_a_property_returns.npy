@@ -1,0 +1,61 @@
+# o.flow(), a method of one class and a property of another
+class W:
+    @property
+    def bed(self): return "mud"
+    @property
+    def flow(self): return lambda: 9
+def a(o): return o.flow()
+def b(o):
+    f = o.flow
+    return f()
+def c(o): return o.bed if o.flow else None
+def d(o): return (o.flow)()
+w = W()
+print(w.flow()); print(b(w)); print(c(w)); print(d(w)); print(a(w))
+
+class W:
+    @property
+    def bed(self): return "mud"
+    @property
+    def flow(self): return lambda: 9
+class C:
+    def flow(self): return "m"
+def a(o): return o.flow()
+def e(o): return o.bed, o.flow()
+def g(o): return o.flow() if o.flow else 1
+print(a(W()), a(C())); print(e(W())); print(g(W()), g(C()))
+
+from typing import Any
+class W:
+    def __init__(self): self.k = 3
+    @property
+    def flow(self): return lambda x, y=2: x + y + self.k
+class C:
+    def flow(self, x, y=5): return x * y
+class D:
+    def __init__(self): self.flow: Any = max
+def a(o): return o.flow(4), o.flow(4, 1), o.flow(4, y=7) if not isinstance(o, D) else 0
+print(a(W()), a(C()))
+def h(o): return o.flow(4, 9)
+print(h(W()), h(C()), h(D()))
+
+from typing import Any
+class C:
+    def flow(self, x, y=5): return x * y
+class D:
+    def __init__(self): self.flow: Any = max
+def h(o): return o.flow(4, 9)
+print(h(C()), h(D()))
+def f(x, y=2): return x + y
+class W:
+    @property
+    def go(self): return f
+    @property
+    def lam(self): return lambda x, y=2: x + y
+def a(o): return o.go(1), o.go(1, y=5), o.go(y=7, x=1)
+def b(o): return o.lam(1), o.lam(1, 4)
+def c(o): return o.lam(1, y=5)
+print(a(W())); print(b(W())); print(c(W()))
+w = W(); print(w.lam(1, y=5), w.go(1, y=6))
+g = w.lam; print(g(1, y=5))
+

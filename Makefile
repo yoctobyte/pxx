@@ -6319,6 +6319,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_calling_what_a_property_returns.npy $(TESTTMP)/test_nilpy_propcall26
+	$(TESTTMP)/test_nilpy_propcall26 | diff -u test/test_nilpy_calling_what_a_property_returns.expected -
+	./$(COMPILER) test/test_nilpy_one_property_name_in_unrelated_classes.npy $(TESTTMP)/test_nilpy_propconf26
+	$(TESTTMP)/test_nilpy_propconf26 | diff -u test/test_nilpy_one_property_name_in_unrelated_classes.expected -
 	./$(COMPILER) test/test_nilpy_a_module_s_method_replaced_by_a_store.npy $(TESTTMP)/test_nilpy_optx26
 	$(TESTTMP)/test_nilpy_optx26 | diff -u test/test_nilpy_a_module_s_method_replaced_by_a_store.expected -
 	./$(COMPILER) test/test_nilpy_a_method_replaced_by_a_store.npy $(TESTTMP)/test_nilpy_methstore26

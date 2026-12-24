@@ -15,7 +15,7 @@ track: N
 type: bug
 prio: 45
 owner: unassigned
-status: open  # mechanism found; fix building at the compiler seat
+status: done
 ---
 
 ## Why this is worth a ticket rather than a shrug
@@ -155,3 +155,18 @@ ticket should record why it correctly should not.
 - 2026-09-14 — filed from the lekkerzeilen seat at compiler 934ba0418. Table and
   contrast measured from the build log of the owner's pristine tree; file is
   UNTRACKED and nothing already tracked was touched.
+
+## Fixed
+
+PENDING-COMMIT. The warning tells of a read that goes through the receiver at
+run time, and those reads are right whether it is printed or not: five names
+that two classes declare as properties and a third as an attribute or method
+(test_nilpy_one_property_name_in_unrelated_classes) read as in CPython, without
+a warning where an attribute is among them, because that read is dynamic anyway.
+
+What was really wrong is a CALL, `o.flow()`, with `flow` a property of one class
+and a method of another: the method's fixed slot was called on either object and
+ran whatever stood there. `.flow` is the name that crashed here. Such a call is
+now dispatched at run time (test_nilpy_calling_what_a_property_returns). The
+lekkerzeilen build itself was not repeated.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

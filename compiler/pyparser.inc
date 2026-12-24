@@ -27347,6 +27347,16 @@ begin
       end;
     end;
   end;
+  { `o.flow()`, a method of one class and a property of another, whose value
+    is what is called: a fixed slot ran whatever the other class has there }
+  if (hitCi >= 0) and (CurTok.Kind = tkLParen) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + hitCi) then
+    for ci := 0 to UClsCount - 1 do
+      if not UClsIsRecord[ci] and (ci <> hitCi) and (FindUProp(ci, mname) >= 0) and
+         (FindUMeth(ci, mname) < 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then
+      begin
+        Result := PyMakeDynMethCall(baseNode, mname);
+        Exit;
+      end;
   { `f.reset()`, with a class around that has a reset too }
   if (hitCi >= 0) and (PyFnAttrNames <> '') and (CurTok.Kind = tkLParen) then
     if Pos(':' + mname + ':', PyFnAttrNames) > 0 then
