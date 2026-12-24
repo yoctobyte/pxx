@@ -580,7 +580,7 @@ begin
 end;
 
 procedure CxgNeedStruct(cls: Integer);
-var s: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd, j, gEnd, gMax: Integer;
+var s, why: AnsiString; bl, i, d, bt, ft, n, k, off, cur, sz, al, tmp, bitEnd, j, gEnd, gMax: Integer;
     io, ik, iw: array of Integer;   { items: offset, kind (0 base, 1 field), which }
     grp: Boolean;
 begin
@@ -747,6 +747,25 @@ begin
     AppendString(CxgTypes, s);
     CxgStructDone[cls] := 2;
     Exit;
+  end;
+  { the layout failed: the members alone below drop every base. With a base
+    that has data (or none pxx can lay out) that is a wrong size and wrong
+    offsets, found only as a crash far away (cmGlobalCommonGenerator was 0x60
+    bytes for g++'s 0x7d8, its base's layout failing unseen) }
+  if CtDKind[cls] <> cdkUnion then
+  begin
+    why := CxbErr;
+    for i := 0 to CtListLen(bl) - 1 do
+    begin
+      bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+      if (CtTKind[bt] <> ctkClass) or (CtTDecl[bt] < 0) or not CxbLayout(CtTDecl[bt]) or
+         (CxbNvDSize(CtTDecl[bt]) > 0) then
+      begin
+        if why = '' then why := 'the class cannot be laid out';
+        CxsError(-1, 'pxx cannot lay out class ' + CtDName[cls] + ', which has bases: ' + why);
+        Break;
+      end;
+    end;
   end;
   if CxgIsEmptyClass(cls) then s := s + '  char cx_empty;' + #10;
   if CtDInner[cls] >= 0 then

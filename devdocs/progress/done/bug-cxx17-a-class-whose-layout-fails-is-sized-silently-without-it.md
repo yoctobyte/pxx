@@ -3,7 +3,7 @@ summary: "When CxbLayout fails for a class (a member type not resolvable, a base
 type: bug
 track: C++
 prio: 50
-status: open
+status: done
 created: 2026-12-24
 found-by: claude-dupwt
 tags: [cxx17, abi, layout, silent-miscompile]
@@ -29,3 +29,5 @@ failures were visible (debug lines not kept).
 
 A failed layout reaching code generation should be a compile error; a
 silent wrong size turns into a crash far away.
+
+Done 2026-12-24: CxgNeedStruct reports a failed layout of a class with bases that have data (or cannot be laid out) as an error.
