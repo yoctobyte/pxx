@@ -10,7 +10,7 @@ track: N
 type: feature
 prio: 30
 owner: unassigned
-status: open
+status: done
 status-note: "2026-11-11: the refusal now names the construct (test_nilpy_a_class_statement_inside_a_def_is_refused_fail.py); the lowering is still open."
 ---
 
@@ -68,3 +68,18 @@ captured name bound again after the class (or in a loop around it), one read at
 class level or in a default, a base class that itself captures, a class or
 static method that captures. `isinstance(x, C)` outside the def, with C the
 returned value, sees a lambda and not a class.
+
+## Fixed
+
+PENDING-COMMIT: a class-level value that is no literal (`items = []`, `val = v`)
+is evaluated at the class statement and given to each instance, or put into the
+class behind the statement when the class is a base or is read by its name
+(PySubLocalVal). Enum members with auto(). Test:
+test_nilpy_a_class_in_a_def_with_computed_values.
+
+Still refused by name: a computed value in a class that is also handed out as a
+value and named, a base that captures. A class that captures and is returned is
+a lambda to the caller: no `__name__`, no isinstance.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

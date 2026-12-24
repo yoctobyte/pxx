@@ -469,6 +469,7 @@ var
     are kept as a belt on any profile whose unit initialization does not run.
     feature-nilpy-object-reclamation }
   PXXObjFinalizeHook: TPXXObjFinalize;
+  PXXObjRevived: Boolean;   { the finalizer found the object alive again: keep it }
 {$ifdef PXX_CYCLE_GC}
   PXXGcTraverseHook: TPXXGcTraverse;
 {$endif}
@@ -4836,6 +4837,11 @@ begin
         PXXObjFinalizeHook(p, 3)
       else
         PXXObjFinalizeHook(p, 0);
+      if PXXObjRevived then
+      begin
+        PXXObjRevived := False;
+        Exit;
+      end;
     end;
 {$ifdef PXX_CYCLE_GC}
     PXXGcUnlink(PXXHdrBase(p) - PXX_GC_PREFIX);

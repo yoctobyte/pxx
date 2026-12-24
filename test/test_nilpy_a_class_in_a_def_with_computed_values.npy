@@ -1,0 +1,65 @@
+# items = [] and val = v in a class in a def
+def mk(n):
+    class P:
+        base = 10
+        def __init__(self, v): self.v = v + n
+        def get(self): return self.v * self.base
+        def __repr__(self): return "P(%d)" % self.v
+    return P
+A = mk(1); B = mk(2)
+print(A(1).get(), B(1).get(), A(1))
+def run():
+    class E1(Exception): pass
+    class H:
+        items = []
+        def add(self, x): self.items.append(x); return self
+    try: raise E1("boo")
+    except E1 as e: print("caught", e)
+    print(H().add(1).add(2).items)
+    class K(H):
+        def add(self, x): return super().add(x * 2)
+    print(K().add(5).items)
+    return K
+r = run()
+print(isinstance(r(), r), r.__name__)
+
+from enum import Enum, auto
+def box(v):
+    class Box:
+        val = v
+        items = []
+        def put(self, x): self.items.append(x); return self
+    return Box()
+a = box(1); b = box([2])
+a.put(1).put(2); b.put(3)
+print(a.val, b.val, a.items, b.items)
+def two():
+    class T:
+        seen = []
+        cfg = {"k": 1}
+        def __init__(self, n): self.n = n; self.seen.append(n)
+    T(1); T(2)
+    return T(3).seen, T(4).cfg
+print(two(), two())
+def en():
+    class Mode(Enum):
+        A = auto()
+        B = auto()
+    return Mode.B, [m.name for m in Mode]
+print(en())
+def nam():
+    class R:
+        reg = []
+        @classmethod
+        def add(cls, x): cls.reg.append(x); return len(cls.reg)
+    R.add(1); R.add(2)
+    return R.reg
+print(nam(), nam())
+def exc(limit):
+    class Too(ValueError):
+        cap = limit
+        def msg(self): return "%s over %d" % (self, self.cap)
+    try: raise Too("x")
+    except Too as e: return e.msg()
+print(exc(3), exc(4))
+

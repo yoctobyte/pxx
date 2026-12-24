@@ -1,0 +1,135 @@
+# __del__, and when an object goes
+class T:
+    def __init__(self, n, child=None): self.n = n; self.child = child
+    def __del__(self): log.append(self.n)
+log = []
+def f():
+    a = T("a"); b = T("b", T("inner"))
+    log.append("body")
+f(); print(sorted(log)); log.clear()
+def g():
+    t = T("t")
+    return t.n
+g(); print(log); log.clear()
+xs = [T(i) for i in range(3)]
+xs.pop(0); print(log)
+del xs[0]; print(log)
+xs = None; print(log); log.clear()
+d = {"k": T("k")}
+d["k"] = T("k2"); print(log)
+del d["k"]; print(log); log.clear()
+T("temp"); print(log); log.clear()
+class Sub(T):
+    def __del__(self):
+        super().__del__()
+        log.append("sub")
+s = Sub("s"); s = 1; print(log); log.clear()
+kept = []
+class Z:
+    def __del__(self): kept.append(self)
+z = Z(); z = None
+print(len(kept), type(kept[0]).__name__)
+def h():
+    try:
+        q = T("q")
+        raise KeyError("x")
+    except KeyError as e:
+        log.append("caught")
+h(); print(log); log.clear()
+def lp():
+    for i in range(3): v = T(i)
+    log.append("end")
+lp(); print(log); log.clear()
+def ar(p): log.append("in")
+ar(T("arg")); print(log); log.clear()
+
+class T:
+    def __init__(self, n): self.n = n
+    def __del__(self): log.append(self.n)
+    def me(self): return self
+    def val(self): return self.n
+log = []
+def p(w): print(w, log); log.clear()
+def mk(n): return T(n)
+def F():
+    T(1); p("F ctor stmt")
+    mk(2); p("F call stmt")
+    T(3).val(); p("F meth on temp")
+    x = T(4).val(); p("F assign meth on temp")
+    l = [T(5), T(6)]; l.pop(); p("F pop stmt")
+    del l[0]; p("F del item")
+    l = [T(7)]; l = None; p("F list None")
+    d = {"a": T(8)}; d["a"] = 1; p("F dict store")
+    d["b"] = T(9); d.pop("b"); p("F dict pop")
+    d["c"] = T(10); del d["c"]; p("F dict del")
+    t = T(11); t = T(12); p("F rebind")
+    del t; p("F del")
+    a, b = T(13), T(14); a = b = None; p("F pair")
+    l = [T(15)]; l.clear(); p("F clear")
+    u = T(16).me(); u = None; p("F me")
+    str(T(17)); p("F str arg")
+    if T(18): pass
+    p("F if")
+F()
+T(1); p("M ctor stmt")
+mk(2); p("M call stmt")
+T(3).val(); p("M meth on temp")
+x = T(4).val(); p("M assign meth on temp")
+l = [T(5), T(6)]; l.pop(); p("M pop stmt")
+del l[0]; p("M del item")
+l = [T(7)]; l = None; p("M list None")
+d = {"a": T(8)}; d["a"] = 1; p("M dict store")
+d["b"] = T(9); d.pop("b"); p("M dict pop")
+d["c"] = T(10); del d["c"]; p("M dict del")
+t = T(11); t = T(12); p("M rebind")
+del t; p("M del")
+
+class Conn:
+    live = 0
+    def __init__(self, n): self.n = n; Conn.live += 1
+    def close(self): print("close", self.n)
+    def __del__(self): self.close(); Conn.live -= 1
+class Node:
+    def __init__(self, v, nxt=None): self.v = v; self.nxt = nxt
+    def __del__(self): out.append(self.v)
+out = []
+def use():
+    with_list = [Conn(2), Conn(3)]
+    print("live", Conn.live)
+    return with_list[0].n
+print(use(), Conn.live)
+def chain(n):
+    h = None
+    for i in range(n): h = Node(i, h)
+    return h
+h = chain(4); h = None
+print(out); out.clear()
+def gen():
+    n = Node("g")
+    yield 1
+    yield 2
+for x in gen(): print(x, out)
+print(out); out.clear()
+it = gen(); next(it); it = None
+print(out); out.clear()
+f = lambda v: Node(v).v
+print(f("lam"), out); out.clear()
+s = {Node(1), Node(2)}; s.clear(); print(sorted(out)); out.clear()
+def deep(o, k): return o if k == 0 else deep(o, k - 1)
+z = deep(Node("d"), 5); print(out); z = None; print(out); out.clear()
+class W:
+    def __init__(self): self.n = Node("attr")
+    def swap(self): self.n = Node("attr2")
+w = W(); w.swap(); print(out); del w; print(out); out.clear()
+def exc():
+    n = Node("e")
+    raise ValueError("v")
+try: exc()
+except ValueError as e: print("caught", e)
+print(out)
+def many():
+    for i in range(20000):
+        t = Node(i); u = [t]; t = None
+    return len(out)
+out.clear(); print(many(), len(out))
+

@@ -305,10 +305,10 @@ end;
 
 { A member's value, copied out of the class body, where the members and class
   attributes above it are plain names and hold plain values. }
-procedure PyEnumValue(a, e: Integer; const cls, nm: AnsiString;
+procedure PyEnumValue(a, e: Integer; const cls, nm: AnsiString; gen: Boolean;
                       const mem, attr: array of AnsiString; nMem, nAttr: Integer;
                       var b: TPyTokBuf);
-var i, j, line: Integer; hit: Boolean;
+var i, j, line: Integer; hit: Boolean; g: TPyTokBuf;
 begin
   i := a;
   while i < e do
@@ -321,6 +321,14 @@ begin
       if (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i + 2].Kind <> tkRParen) then
         PyEnumError(i, 'auto takes no arguments');
       Inc(i, 3);
+      if gen then
+      begin
+        { the enumeration's own _generate_next_value_ }
+        PyEnumSnippet('$._enum_gen_("' + nm + '", 1, len($._enum_all_), [m._value_ for m in $._enum_all_])'#10, cls, line, g);
+        j := 0;
+        while (j < g.N) and (g.T[j].Kind <> tkNewline) do begin PyTbTok(b, g.T[j]); Inc(j); end;
+        Continue;
+      end;
       PyTbAdd(b, tkIdent, cls, line);
       PyTbAdd(b, tkDot, '', line);
       PyTbAdd(b, tkIdent, '_enum_next_', line);
@@ -396,6 +404,39 @@ begin
   Result := comma;
 end;
 
+{ `__new__(cls, code, text)` of an enumeration, whose def is at k, as a method that
+  the member made without it is given to: its first parameter is the o of
+  `o = object.__new__(cls)`, which goes, as `return o` does. }
+function PyEnumNew(k: Integer): Boolean;
+var e, i, j: Integer; o, cp: AnsiString;
+begin
+  Result := False;
+  e := PyNcEnd(k);
+  if (e < 0) or (Tokens[k + 3].Kind <> tkIdent) then Exit;
+  cp := PyLexTokText(k + 3);
+  i := k + 4;
+  while (i < e) and not PyNcIs(i, '__new__') and not PyNcIs(i, 'pynew_raw') do Inc(i);
+  j := i;
+  while (j > k) and not (Tokens[j].Kind in [tkNewline, tkIndent]) do Dec(j);
+  if (i >= e) or (Tokens[j + 1].Kind <> tkIdent) or (Tokens[j + 2].Kind <> tkAssign) then Exit;
+  o := PyLexTokText(j + 1);
+  while Tokens[i].Kind <> tkNewline do Inc(i);
+  RemoveTokens(j + 1, i - j);
+  e := PyNcEnd(k);
+  i := j + 1;
+  while i < e - 1 do
+  begin
+    if (Tokens[i].Kind = tkExit) and PyNcIs(i + 1, o) and (Tokens[i + 2].Kind = tkNewline) then
+      RemoveTokens(i + 1, 1);
+    if PyNcIs(i, cp) and (Tokens[i - 1].Kind <> tkDot) then Exit;
+    if PyNcIs(i, o) and (Tokens[i - 1].Kind <> tkDot) then PyNcSetName(i, 'self');
+    Inc(i);
+  end;
+  PyNcSetName(k + 3, 'self');
+  PyNcSetName(k + 1, '_enum_new_');
+  Result := True;
+end;
+
 { The classmethods of the memberless enumerations above go into the one with
   members too: there `for m in cls` can be told which class that is. Those the
   body [lo, hi) defines itself stay its own. }
@@ -437,7 +478,7 @@ end;
   extends, `parent` then being that one's row). }
 procedure PyEnumRewrite(c, lo, base, parent: Integer);
 var cls, nm, bnm, mix: AnsiString; line, e, k, le, eq, d, row, i, bodyStart, colon: Integer;
-    nMem, nAttr: Integer; unique, missing, own: Boolean;
+    nMem, nAttr: Integer; unique, missing, own, gen, hasNew: Boolean;
     mem, attr: array of AnsiString;
     after, val, one, vb: TPyTokBuf;
 begin
@@ -469,11 +510,11 @@ begin
   while (Tokens[k].Kind <> tkRParen) and (k < TokCount) do
   begin
     if PyNcIs(k, 'str') and (k <> base) then mix := '_StrMix'
-    else if PyNcIs(k, 'int') and (k <> base) then mix := '_IntMix'
-    else if PyNcIs(k, 'float') or PyNcIs(k, 'bytes') then
-      PyEnumError(k, 'only int and str can be mixed into an enumeration');
+    else if (PyNcIs(k, 'int') or PyNcIs(k, 'float')) and (k <> base) then mix := '_IntMix'
+    else if PyNcIs(k, 'bytes') then
+      PyEnumError(k, 'only int, float and str can be mixed into an enumeration');
     if (mix <> '') and (k < base) and (Tokens[k + 1].Kind = tkComma) and
-       (PyNcIs(k, 'str') or PyNcIs(k, 'int')) then
+       (PyNcIs(k, 'str') or PyNcIs(k, 'int') or PyNcIs(k, 'float')) then
     begin
       RemoveTokens(k, 2);
       Dec(base, 2);
@@ -529,6 +570,83 @@ begin
     else if Tokens[k].Kind = tkDedent then Dec(d)
     else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__init__') then
       PyEnumInit[row] := True;
+  { `OK = 200, "fine"`: with its brackets. `self._value_ = v` is .value too. }
+  k := bodyStart;
+  d := 0;
+  while k < e - 2 do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and PyNcLineStart(k, c) then
+    begin
+      le := PyEnumLineEnd(k);
+      i := k + 2;
+      while (i < le) and (Tokens[i].Kind <> tkComma) do
+        if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then i := PySubClose(i) + 1 else Inc(i);
+      if i < le then
+      begin
+        PyTbInit(one);
+        PyTbAdd(one, tkRParen, '', Tokens[k].Line);
+        PyTbInsert(le, one);
+        PyTbInit(one);
+        PyTbAdd(one, tkLParen, '', Tokens[k].Line);
+        PyTbInsert(k + 2, one);
+        Inc(e, 2);
+      end;
+    end
+    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, '_value_') and
+            (Tokens[k + 3].Kind = tkAssign) and PyNcLineStart(k, c) then
+    begin
+      PyTbInit(one);
+      PyTbTok(one, Tokens[k]);
+      PyTbAdd(one, tkDot, '', Tokens[k].Line);
+      PyTbAdd(one, tkIdent, 'value', Tokens[k].Line);
+      PyTbAdd(one, tkAssign, '', Tokens[k].Line);
+      PyTbInsert(k, one);
+      Inc(e, 4);
+      Inc(k, 7);
+    end;
+    Inc(k);
+  end;
+  { before the members are read: auto() asks for it }
+  gen := False;
+  hasNew := False;
+  k := bodyStart;
+  d := 0;
+  while k < e - 2 do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '_generate_next_value_') then
+    begin
+      gen := True;
+      PyNcSetName(k + 1, '_enum_gen_');
+      if not ((Tokens[k - 1].Kind = tkNewline) and PyNcIs(k - 2, 'staticmethod')) then
+      begin
+        PyTbInit(one);
+        PyTbAdd(one, tkAt, '', Tokens[k].Line);
+        PyTbAdd(one, tkIdent, 'staticmethod', Tokens[k].Line);
+        PyTbAdd(one, tkNewline, '', Tokens[k].Line);
+        PyTbInsert(k, one);
+        Inc(k, 3);
+        Inc(e, 3);
+      end;
+    end
+    else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__new__') then
+    begin
+      i := TokCount;
+      if PyNcIs(k - 2, 'staticmethod') and (Tokens[k - 3].Kind = tkAt) then
+      begin
+        Dec(k, 3);
+        RemoveTokens(k, 3);
+      end;
+      if not PyEnumNew(k) then
+        PyEnumError(k, 'this __new__ in an enumeration is not supported: `o = object.__new__(cls)`, stores into o, `return o` is');
+      Inc(e, TokCount - i);
+      hasNew := True;
+    end;
+    Inc(k);
+  end;
   PyTbInit(after);
   k := bodyStart;
   while k < e - 1 do
@@ -539,10 +657,6 @@ begin
       own := Tokens[k].Kind = tkFunction;
       if own and PyNcIs(k + 1, '__init__') then
         PyNcSetName(k + 1, '_enum_init_')
-      else if own and PyNcIs(k + 1, '__new__') then
-        PyEnumError(k, '__new__ in an enumeration is not supported; __init__ is')
-      else if own and PyNcIs(k + 1, '_generate_next_value_') then
-        PyEnumError(k, '_generate_next_value_ is not supported; write the values out')
       else if own and PyNcIs(k + 1, '_missing_') then missing := True;
       i := PyNcEnd(k);
       if i < 0 then k := PyEnumLineEnd(k) else k := i;
@@ -589,9 +703,18 @@ begin
     { behind the class: Cls.NM = Cls._enum_add_(Cls("NM", (value))) }
     line := Tokens[k].Line;
     PyTbInit(val);
-    PyEnumValue(eq + 1, le, cls, nm, mem, attr, nMem, nAttr, val);
+    PyEnumValue(eq + 1, le, cls, nm, gen, mem, attr, nMem, nAttr, val);
     PyEnumSnippet('$.' + nm + ' = $._enum_add_($("' + nm + '", (__v__)))'#10, cls, line, one);
     PyTbSplice(after, one, val);
+    if hasNew then
+    begin
+      PyTbInit(vb);
+      if PyEnumIsTuple(eq + 1, le) then
+        for i := 1 to val.N - 2 do PyTbTok(vb, val.T[i])
+      else PyTbCat(vb, val);
+      PyEnumSnippet('$.' + nm + '._enum_new_(__v__)'#10, cls, line, one);
+      PyTbSplice(after, one, vb);
+    end;
     if PyEnumInit[row] then
     begin
       if PyEnumIsTuple(eq + 1, le) then

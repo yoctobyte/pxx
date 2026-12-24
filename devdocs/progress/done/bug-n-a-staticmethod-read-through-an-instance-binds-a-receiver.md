@@ -1,6 +1,7 @@
 ---
 prio: 25
 track: N
+status: done
 ---
 
 # bug(N): a @staticmethod read through an INSTANCE binds a receiver, so `type(k.stat).__name__` says 'method'
@@ -57,3 +58,10 @@ uncommon.
 naming this ticket rather than as an assertion, so the test stays oracle-diffed
 and all-green. Turn the comment back into `print(type(k.stat).__name__)` and
 regenerate the `.expected` from CPython when this is fixed -- that is the gate.
+
+## Fixed
+
+The repro matches CPython as of 2026-12-24, by the work of the batches before (checked: q1/q2 probes of the enum forms, and a staticmethod read through an instance, passed to map, sorted and getattr).
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

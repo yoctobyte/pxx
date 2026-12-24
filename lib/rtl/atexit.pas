@@ -29,6 +29,8 @@ uses pylib, pyeval;
 function register(const fn: Variant): Variant;
 { Remove a previously registered callable (matched by value). }
 procedure unregister(const fn: Variant);
+{ The handlers, now: a program with a __del__ calls it before its globals go. }
+procedure pyatexit_run;
 
 implementation
 
@@ -81,15 +83,19 @@ begin
   end;
 end;
 
-initialization
-  gCount := 0;
-
-finalization
+procedure pyatexit_run;
+begin
   { LAST registered runs FIRST, as CPython documents. }
   while gCount > 0 do
   begin
     gCount := gCount - 1;
     pycall_value(gFns[gCount], pynone, False);
   end;
+end;
 
+initialization
+  gCount := 0;
+
+finalization
+  pyatexit_run;
 end.

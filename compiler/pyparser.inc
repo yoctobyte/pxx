@@ -912,6 +912,8 @@ function PyClassDeclTok(const name: AnsiString): Integer; forward;
 procedure PyKeepKwOrder(mpi: Integer; var kwArg, kwIdx: array of Integer; cnt: Integer); forward;
 function PyStorageTk(tk: Integer): TTypeKind; forward;
 procedure PyNoteStmtTemp(tmpSym: Integer); forward;
+procedure PyNoteDelTemp(sym: Integer); forward;
+function PyDropGlobals(seq: Integer): Integer; forward;
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
 function PyTokClassBody(ct, limit: Integer; var bs, be: Integer): Boolean; forward;
 var PyForIterNode: Integer = -1;   { PyParseForIn's iterable, when its caller has parsed it }
@@ -1684,10 +1686,20 @@ begin
   end;
 end;
 
+function PyStmtMark(k: Integer): Integer;
+begin
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := k;
+  ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := -1;
+  ASTRight[Result] := -1;
+end;
+
 function PyFlushHoistFor(seq, stmt, startTok: Integer): Integer;
 { PyFlushHoist for the statement just parsed, which began at startTok. }
 var h, n, i: Integer; keep: Boolean;
 begin
+  if PyHasDel then seq := PySeqAppend(seq, PyStmtMark(PY_MARK_START));
   h := PyHoistHead;
   n := 0;
   while h >= 0 do begin Inc(n); h := ASTRight[h]; end;
@@ -2475,7 +2487,7 @@ begin
   if UClsUnitIdx[ci] < 0 then Exit;
   u := Strs[UClsUnitIdx[ci]].Text;
   Result := (u = 'mimic_collections_abc') or (u = 'collections_abc') or
-            (u = 'mimic_numbers') or (u = 'numbers');
+            (u = 'mimic_numbers') or (u = 'numbers') or (nm = 'PathLike');
 end;
 
 function PyAnnTypeTermAt(var i: Integer): TTypeKind;
@@ -2822,6 +2834,8 @@ begin
       bug-nilpy-text-class-name-binds-the-rtl-file-record. }
     PyAnnLastCi := FindUClassNonRecord(GetTokenStr(i));
     Inc(i);
+    { `Queue[int]`: what is in it does not matter here }
+    if (i < MainProgramTokCount) and (Tokens[i].Kind = tkLBrack) then i := PySubClose(i) + 1;
     Exit;
   end;
 
@@ -4618,6 +4632,7 @@ begin
   asgn := -1;
   if not PyCallYieldsOwnedObj(n) then Exit;
   sym := AllocVar(PyHiddenName('opnd'), tyClass);
+  PyNoteDelTemp(sym);
   Syms[sym].RecName := ResolveNodeRec(n);
   SymSyncTypeRef(sym);
   asgn := AllocNode(AN_ASSIGN);
@@ -5792,6 +5807,7 @@ begin
   if PyBoolOpNeedsBind(a) and PyBoolOpBindableTk(ta) then
   begin
     aSym := AllocVar(PyHiddenName('boolop'), ta);
+    PyNoteDelTemp(aSym);
     Syms[aSym].RecName := ResolveNodeRec(a);
     SymSyncTypeRef(aSym);
     asgn := AllocNode(AN_ASSIGN);
@@ -11549,6 +11565,55 @@ begin
   Inc(PyStmtTempCount);
 end;
 
+function PyDropGlobals(seq: Integer): Integer;
+{ The end of a program with a __del__: the module's names go, in the order the
+  source mentions them, as they do when CPython exits. }
+var i, k, d, n, z, asgn: Integer; had: array of Boolean;
+begin
+  Result := seq;
+  if FindProc('pyatexit_run') >= 0 then
+  begin
+    z := AllocNode(AN_CALL);
+    ASTIVal[z] := FindProc('pyatexit_run');
+    ASTTk[z] := Ord(tyUnknown);
+    ASTLeft[z] := -1;
+    Result := PySeqAppend(Result, z);
+  end;
+  n := SymCount;
+  SetLength(had, n);
+  for i := 0 to n - 1 do had[i] := False;
+  d := 0;
+  for k := 0 to MainProgramTokCount - 1 do
+  begin
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d);
+    if Tokens[k].Kind <> tkIdent then Continue;
+    if k > 0 then
+      if (Tokens[k - 1].Kind = tkDot) or (d > 0) and not PyNcLineStart(k, 0) then Continue;
+    i := PyProgSym(PyLexTokText(k));
+    if (i < 0) or (i >= n) then Continue;
+    if had[i] then Continue;
+    if (Syms[i].Kind = skGlobal) and (Syms[i].TypeKind in [tyClass, tyVariant]) and
+       not Syms[i].IsArray and (SymUnitIdx[i] < 0) then
+    begin
+      had[i] := True;
+      z := AllocNode(AN_INT_LIT);
+      ASTIVal[z] := 0;
+      ASTTk[z] := Ord(tyInteger);
+      asgn := AllocNode(AN_ASSIGN);
+      ASTLeft[asgn] := PyMakeIdent(i);
+      ASTRight[asgn] := z;
+      Result := PySeqAppend(Result, asgn);
+    end;
+  end;
+end;
+
+procedure PyNoteDelTemp(sym: Integer);
+{ A temp that otherwise waits for the end of the routine }
+begin
+  if PyHasDel and (Syms[sym].TypeKind in [tyClass, tyVariant]) then PyNoteStmtTemp(sym);
+end;
+
 
 { Stamp a TPyList-producing node as a SET (pylib's pylist_mark_set). Every form
   that yields a Python set must go through this — `set()`, a `{a, b}` literal
@@ -16864,6 +16929,8 @@ begin
     call node itself did
     (bug-nilpy-chained-subscript-assignment-writes-only-the-last-target). }
   tmpSym := AllocVar(PyHiddenName('setval'), tyVariant);
+  PyNoteDelTemp(tmpSym);
+  PyNoteDelTemp(tmpSym);
   tmpAssign := AllocNode(AN_ASSIGN);
   ASTLeft[tmpAssign] := PyMakeIdent(tmpSym);
   ASTRight[tmpAssign] := valNode;
@@ -19995,6 +20062,7 @@ begin
     if SymHeldBox[ASTIVal[node]] <> 0 then
     begin
       sym := AllocVar(PyHiddenName('box'), tyVariant);
+      PyNoteDelTemp(sym);
       SymIsHiddenArgTemp[sym] := True;
       argNode := AllocNode(AN_ASSIGN);
       ASTLeft[argNode] := PyMakeIdent(sym);
@@ -23064,6 +23132,7 @@ begin
   if (ASTKind[node] = AN_CALL) and (ASTIVal[node] = FindProc('pytype_of_v')) then PyTypeOfRecv := sym;
   Syms[sym].RecName := ResolveNodeRec(node);
   SymSyncTypeRef(sym);
+  if PyHasDel and (Syms[sym].TypeKind in [tyClass, tyVariant]) then PyNoteStmtTemp(sym);
   asgn := AllocNode(AN_ASSIGN);
   ASTLeft[asgn] := PyMakeIdent(sym);
   ASTRight[asgn] := node;
@@ -29458,6 +29527,9 @@ begin
         end;
     PyStmtTempCount := n;
   end;
+  if PyHasDel then
+    if PyStmtKeepsTemps(stmt) then Result := PySeqAppend(Result, PyStmtMark(PY_MARK_POP))
+    else Result := PySeqAppend(Result, PyStmtMark(PY_MARK_END));
 end;
 
 { One hoisted `tmp.<meth>(a [, b])` on a container temp. }
@@ -31630,6 +31702,7 @@ begin
     discSym := AllocVar(PyHiddenName('disc'), tyClass);
     Syms[discSym].RecName := ResolveNodeRec(discNew);
     SymSyncTypeRef(discSym);
+    if PyHasDel then PyNoteStmtTemp(discSym);
     node := AllocNode(AN_ASSIGN);
     ASTLeft[node] := PyMakeIdent(discSym);
     ASTRight[node] := discNew;
@@ -42194,6 +42267,7 @@ begin
     tk := ASTTk[vals[i]];
     if IntToTypeKind(tk) = tyString then tk := Ord(tyAnsiString);
     tmps[i] := AllocVar(PyHiddenName('unp'), IntToTypeKind(tk));
+    PyNoteDelTemp(tmps[i]);
     if IntToTypeKind(tk) = tyClass then
       Syms[tmps[i]].RecName := ResolveNodeRec(vals[i]);
     node := AllocNode(AN_ASSIGN);
@@ -63155,6 +63229,7 @@ begin
     broken (devdocs/dev/normalise-dont-special-case.md).
     bug-n-the-last-class-in-a-module-reads-every-attribute-as-zero }
   mainNode := PyFlushHoist(mainNode);
+  if PyHasDel then mainNode := PyDropGlobals(mainNode);
   ASTArenaFloor := ASTNodeCount;
   PatchProgramEntryJump(jmpPatch);
   { Install the default-managed signals (SIGINT/SIGTERM), the same call the
@@ -65833,6 +65908,8 @@ begin
               (bug-nilpy-chained-subscript-assignment-writes-only-the-last-target). }
             tk := IntToTypeKind(UPropTk[pri]);
             setTmpSym := AllocVar(PyHiddenName('setval'), tk);
+            PyNoteDelTemp(setTmpSym);
+            PyNoteDelTemp(setTmpSym);
             setTmpAssign := AllocNode(AN_ASSIGN);
             ASTLeft[setTmpAssign] := PyMakeIdent(setTmpSym);
             ASTRight[setTmpAssign] := CurASTNode;

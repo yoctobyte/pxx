@@ -13582,6 +13582,40 @@ begin
   Result := first;
 end;
 
+procedure IRPyStmtMark(k: Integer);
+{ The start or the end of a Python statement (PyHasDel): behind it the unnamed
+  value temps that lowering it made are emptied. }
+var i, clr, rel: Integer;
+begin
+  if k = PY_MARK_START then
+  begin
+    if PyMarkTop <= High(PyMarkSym) then PyMarkSym[PyMarkTop] := SymCount;
+    Inc(PyMarkTop);
+    Exit;
+  end;
+  if PyMarkTop > 0 then Dec(PyMarkTop);
+  if (k = PY_MARK_POP) or (PyMarkTop > High(PyMarkSym)) then Exit;
+  clr := FindProc('PXXVarClear');
+  if clr < 0 then Exit;
+  rel := FindProc('PXXObjRelease');
+  for i := PyMarkSym[PyMarkTop] to SymCount - 1 do
+    if (Syms[i].TypeKind = tyClass) and (Syms[i].Name = '') and (rel >= 0) and PyClassSymArcEligible(i) then
+    begin
+      IRIVal[IRAppend(IR_CALL, rel,
+               IRAppend(IR_ARG,
+                 IRAppend(IR_LOAD_SYM, i, -1, -1, 0, Ord(tyPointer)),
+                 -1, -1, 0, Ord(tyPointer)),
+               -1, 0, Ord(tyUnknown))] := 1;
+      IRAppend(IR_STORE_SYM, i, IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyInteger)), -1, 0, Ord(tyClass));
+    end
+    else if (Syms[i].TypeKind = tyVariant) and (Syms[i].Name = '') and (Syms[i].Kind in [skLocal, skGlobal]) then
+      IRIVal[IRAppend(IR_CALL, clr,
+               IRAppend(IR_ARG,
+                 IRAppend(IR_LEA, i, -1, -1, 0, Ord(tyPointer)),
+                 -1, -1, 0, Ord(tyPointer)),
+               -1, 0, Ord(tyUnknown))] := 1;
+end;
+
 function IRLowerAST(node: Integer): Integer;
 var x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
@@ -13691,6 +13725,13 @@ var x80m: Int64; x80e: Integer;
     constArmTaken: Boolean;
     caseIsStr, caseWide: Boolean;
 begin
+  if PyHasDel and (node >= 0) then
+    if (ASTKind[node] = AN_CALL) and (ASTIVal[node] <= PY_MARK_START) and (ASTIVal[node] >= PY_MARK_POP) then
+    begin
+      IRPyStmtMark(ASTIVal[node]);
+      Result := -1;
+      Exit;
+    end;
   if node = -1 then
   begin
     Result := -1;

@@ -3633,6 +3633,7 @@ procedure pyfrozen_store(const name: AnsiString);
 function pymeth_of(const cls: Variant; const name: AnsiString): Variant;
 procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
+function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 procedure pydynattr_del(obj: Pointer; const name: AnsiString);
 function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
@@ -3884,6 +3885,9 @@ function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
 
 procedure PyIterStop(it: TPyIter);
+
+var PyDelOn: Boolean;   { a class of the program has a __del__ }
+procedure pydel_on;
 
 implementation
 
@@ -26157,9 +26161,52 @@ begin
   PXXClassFinalize(objp);
 end;
 
+procedure pydel_on;
+begin
+  PyDelOn := True;
+end;
+
+procedure PyCallDel(objp: Pointer);
+{ A routine of its own: what it holds of the object is gone when it returns. }
+var found: Boolean;
+begin
+  pybound_callv0(PyBindMethOf(objp, '__del__', found));
+end;
+
+function PyRunDel(objp: Pointer): Boolean;
+{ The object's own __del__, before anything of it goes. True when it stored
+  itself somewhere and so lives on. }
+var mi: PMethInfo; rc: PNativeInt; exObj, exCls: Pointer; cls: PClassRTTI;
+begin
+  Result := False;
+  cls := GetInstanceRTTI(objp);
+  if cls = nil then Exit;
+  mi := PyFindMethByName(cls, '__del__');
+  if mi = nil then Exit;
+  rc := PNativeInt(Int64(objp) - PXX_HDR_SIZE + PXX_HDR_RC);
+  rc^ := 1;
+  exObj := __pxxExceptObject;
+  exCls := __pxxExceptClass;
+  try
+    PyCallDel(objp);
+  except
+    on e: Exception do
+      writeln(StdErr, 'Exception ignored in: ', PyQualTail(cls^.NamePtr^), '.__del__'#10, PyQualTail(GetInstanceRTTI(Pointer(e))^.NamePtr^), ': ', e.Message);
+  end;
+  exObj := __pxxExceptPark(exObj, exCls);
+  rc^ := rc^ - 1;
+  Result := rc^ > 0;
+end;
+
 { a __del__ in there still sees the attributes, so they go after it }
 procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
 begin
+  if PyDelOn and ((rawKind = 0) or (rawKind = 3)) then
+    if PyRunDel(objp) then
+    begin
+      PXXObjRevived := True;
+      Exit;
+    end;
   PyObjFinalizeOwn(objp, rawKind);
   if PyDynLen <> 0 then
     if PyDynObjSeen[PyDynHash(objp) and 1023] <> 0 then PyDynAttrsDrop(objp);

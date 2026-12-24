@@ -6319,6 +6319,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_enum_new_and_generated_values.npy $(TESTTMP)/test_nilpy_enumnew26
+	$(TESTTMP)/test_nilpy_enumnew26 | diff -u test/test_nilpy_enum_new_and_generated_values.expected -
+	./$(COMPILER) test/test_nilpy_a_class_in_a_def_with_computed_values.npy $(TESTTMP)/test_nilpy_clsdefval26
+	$(TESTTMP)/test_nilpy_clsdefval26 | diff -u test/test_nilpy_a_class_in_a_def_with_computed_values.expected -
+	./$(COMPILER) test/test_nilpy_the_del_dunder.npy $(TESTTMP)/test_nilpy_deldun26
+	$(TESTTMP)/test_nilpy_deldun26 | diff -u test/test_nilpy_the_del_dunder.expected -
 	./$(COMPILER) test/test_nilpy_an_abc_in_an_annotation.npy $(TESTTMP)/test_nilpy_abcann26
 	$(TESTTMP)/test_nilpy_abcann26 | diff -u test/test_nilpy_an_abc_in_an_annotation.expected -
 	./$(COMPILER) test/test_nilpy_unpacking_target_forms.npy $(TESTTMP)/test_nilpy_unptgt26

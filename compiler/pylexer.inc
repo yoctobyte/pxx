@@ -1599,6 +1599,7 @@ end;
   feature-n-a-class-statement-inside-a-def-is-refused }
 
 const NC_SKIP = -77;   { IVal of a class token the hoist leaves where it is }
+      NC_RESET = -79;  { the dot of a store PySubLocalVals wrote behind the class }
       NC_CAPS = -78;   { one whose captures PySubCaptureClass turned into attributes }
       PY_LOCAL_CLS = '__pxxloc_';   { `make__pxxloc_P` is `make.<locals>.P` }
 
@@ -1774,7 +1775,7 @@ begin
   if PyNcBinds(da, db, s, e, nm) then Exit;     { the name is rebound }
   { a store to a class attribute through the class would outlive the call }
   for k := da to db - 1 do
-    if (Tokens[k].Kind = tkDot) and (PyNcIs(k - 1, nm) or PyNcIs(k - 1, 'cls') or
+    if (Tokens[k].Kind = tkDot) and (Tokens[k].IVal <> NC_RESET) and (PyNcIs(k - 1, nm) or PyNcIs(k - 1, 'cls') or
         PyNcIs(k - 1, '__class__')) and
        (Tokens[k + 1].Kind = tkIdent) and
        (Tokens[k + 2].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq,
@@ -1809,7 +1810,8 @@ begin
           begin
             Inc(j);
             if Tokens[j].Kind = tkMinus then Inc(j);
-            if Tokens[j].Kind = tkLParen then
+            if PyNcIs(j, 'auto') and (Tokens[j + 1].Kind = tkLParen) and (Tokens[j + 2].Kind = tkRParen) then Inc(j, 2)
+            else if Tokens[j].Kind = tkLParen then
               while Tokens[j + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(j);
             if (Tokens[j].Kind <> tkRParen) and not (Tokens[j].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) or
                (Tokens[j + 1].Kind <> tkNewline) then Exit;

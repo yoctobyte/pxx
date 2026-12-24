@@ -1,0 +1,8 @@
+A.X 1 [<A.X: 0>, <A.Y: 1>, <A.Z: 7>]
+0.6 0.937 P.MARS
+200 missing C.NO OK
+True S.B a B xa
+1.5 H
+2 True dict_keys(['A', 'B'])
+red G.BLUE
+(1, 'z') (1,)     (1, 'z')

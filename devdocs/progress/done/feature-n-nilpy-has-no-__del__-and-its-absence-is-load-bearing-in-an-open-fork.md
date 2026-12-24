@@ -4,7 +4,7 @@ title: "NilPy implements no `__del__`, in an otherwise near-complete dunder prot
 track: N
 type: feature
 prio: 35
-status: backlog
+status: done
 owner: ""
 created: 2026-09-06
 found-by: owner (asked directly), measured by frankuser
@@ -69,3 +69,20 @@ ticket per missing dunder is how a backlog stops meaning anything.
 A named program we want to compile that uses `__del__`. Absent that, it is a
 protocol hole worth closing for completeness and worth exactly what completeness
 is worth — which is why it is not ranked higher despite being standard Python.
+
+## Fixed
+
+PENDING-COMMIT. A `__del__` in the program switches it on (`PyHasDel`,
+`pydel_on`); other programs are compiled as before. PyObjFinalize calls it
+before the attributes go; one that stores the object somewhere keeps it. An
+exception in it goes to stderr. In such a program what a statement made and
+nothing keeps goes when the statement ends, and the main module's globals go at
+the end, after atexit's handlers. Test: test_nilpy_the_del_dunder.
+
+Left: `sys.exit()` and an uncaught exception end the program without the
+globals' `__del__`; the locals of a def go first to last, CPython 3.14 clears
+them last to first; the elements of a comprehension go at the end of the
+statement.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

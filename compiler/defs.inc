@@ -2273,6 +2273,9 @@ const
   PYSIG_STAR_HASFNAME = 256;
   { ...and one more after the name, to the def's docstring, when it has one and
     the program reads `__doc__`. }
+  PY_MARK_START = -990001;
+  PY_MARK_END = -990002;
+  PY_MARK_POP = -990003;
   PYSIG_STAR_HASDOC = 512;
   { ...and bits 16..23 of the same word: the `**kwargs` collector's USER-SPACE
     slot PLUS ONE (0 = none). The collector is not counted in ReqN/TotN and has
@@ -5982,6 +5985,12 @@ var
   PySetattrNames: AnsiString;  { `:A:B:`, the classes with a __setattr__, own or inherited (PySubSetattr) }
   PyDeleterNames: AnsiString; { `:x:y:`, the properties with a deleter, a method _pxxdel_x (PySubAccessors) }
   PyDescrNames: array[0..2] of AnsiString; { `:A:B:`, the classes with a __get__, __set__, __set_name__, own or inherited (PySubDescriptors) }
+  { A class of the program has a __del__ (PySubDels): what a statement made and
+    nothing keeps goes when the statement ends. Two markers round it, calls
+    with these numbers, tell the lowering which of its temps those are. }
+  PyHasDel: Boolean = False;
+  PyMarkSym: array[0..255] of Integer;
+  PyMarkTop: Integer = 0;
   PyFnAttrNames: AnsiString;   { `:calls:reset:`, stored on a def (PySubFnAttrs) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }

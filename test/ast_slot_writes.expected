@@ -90,6 +90,7 @@ AN_ARG Left PyForceVariant(intBaseArg)
 AN_ARG Left PyForceVariant(left)
 AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
+AN_ARG Left PyForceVariant(objNode)
 AN_ARG Left PyForceVariant(op)
 AN_ARG Left PyForceVariant(recvNode)
 AN_ARG Left PyForceVariant(rhs)
@@ -272,6 +273,8 @@ AN_ARG Left opnd
 AN_ARG Left ordNode
 AN_ARG Left padNode
 AN_ARG Left pairNode
+AN_ARG Left part[0]
+AN_ARG Left part[1]
 AN_ARG Left polAddr
 AN_ARG Left ppBase
 AN_ARG Left ppExp
@@ -651,6 +654,7 @@ AN_ASSIGN Right vlaAlloc
 AN_ASSIGN Right vlaMul
 AN_ASSIGN Right vlaSzLit
 AN_ASSIGN Right x
+AN_ASSIGN Right z
 AN_ASSIGN Right zeroNode
 AN_AS_CAST Left argAST
 AN_AS_CAST Left left
@@ -662,7 +666,6 @@ AN_BINOP Left ASTLeft[node]
 AN_BINOP Left ASTLeft[nx]
 AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
-AN_BINOP Left CurASTNode
 AN_BINOP Left DRef
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, fldIdx)
