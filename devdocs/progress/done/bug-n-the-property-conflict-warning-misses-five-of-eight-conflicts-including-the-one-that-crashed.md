@@ -169,4 +169,4 @@ and a method of another: the method's fixed slot was called on either object and
 ran whatever stood there. `.flow` is the name that crashed here. Such a call is
 now dispatched at run time (test_nilpy_calling_what_a_property_returns). The
 lekkerzeilen build itself was not repeated.
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 50e69d9256.
