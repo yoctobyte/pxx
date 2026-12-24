@@ -6,6 +6,6 @@ import re
 
 for k in (0, 1, 15, 16, 17, 100, 4096, 4097, 10000):
     s = "ab" * k
-    print(k, len(re.findall("a", s)), len(re.finditer("b", s)), len(re.split("b", s)), len(re.sub("a", "", s)))
+    print(k, len(re.findall("a", s)), len(list(re.finditer("b", s))), len(re.split("b", s)), len(re.sub("a", "", s)))
 print(re.findall("(a)(b)", "abab" * 3)[-1])
 print(re.subn("b", "B", "ab" * 5000)[1])

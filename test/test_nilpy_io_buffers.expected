@@ -1,0 +1,34 @@
+one
+ 4 'two é\r\n' th 13 ree '' ''
+'one\n' 'two é\r\n' 'three' 
+['two é\r\n', 'three'] 0 ['one\n', 'two é\r\n', 'three'] 0 ['one\n'] two é
+
+one
+ ['two é\r\n', 'three']
+6 0 6 héllo
+
+'héllo\nab\nc' 1 1 hEllo
+ab
+c 2 'hE' 2
+'hE\x00\x00\x00x' 1 h 6 True True True False False
+True
+ValueError: I/O operation on closed file ValueError: I/O operation on closed file ValueError: I/O operation on closed file
+TypeError: string argument expected, got 'bytes' TypeError: string argument expected, got 'int' TypeError: a bytes-like object is required, not 'str' ValueError: Negative seek position -1 OSError: Can't do nonzero cur-relative seeks OSError: Can't do nonzero cur-relative seeks
+ValueError: negative seek value -1 ValueError: Invalid whence (5, should be 0, 1 or 2) ValueError: negative size value -1 TypeError: initial_value must be str or None, not int UnsupportedOperation: fileno
+1 b'bc' 2 b'c' b'' 3 4 b'abc\xff\n\x00z' 7
+b'abc\xff\n' b'\x00z' [] 0 [b'abc\xff\n', b'\x00z']
+4 bytearray(b'abc\xff') b'\n\x00' b'z'
+b'abc\xff\n\x00z\x00\x00!' 10 True bytes str
+b'a\n'
+b'b'
+q
+True
+'\n' 'Z\r\nb\rc\nd\r\ne\nf' ['Z\r\n', 'b\rc\n', 'd\r\n', 'e\n', 'f']
+'' 'Z\r\nb\rc\nd\r\ne\nf' ['Z\r\n', 'b\r', 'c\n', 'd\r\n', 'e\n', 'f']
+None 'Z\nb\nc\nd\ne\nf' ['Z\n', 'b\n', 'c\n', 'd\n', 'e\n', 'f']
+'\r\n' 'Z\r\r\nb\rc\r\nd\r\r\ne\r\nf' ['Z\r\r\n', 'b\rc\r\n', 'd\r\r\n', 'e\r\n', 'f']
+'\r' 'Z\r\rb\rc\rd\r\re\rf' ['Z\r', '\r', 'b\r', 'c\r', 'd\r', '\r', 'e\r', 'f']
+'Z\r\rb\rc\rd\r\re\rfp 1 2\r'
+0 1 2 True True False 131072
+'ABCDEF\n'
+8 8

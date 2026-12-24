@@ -1,15 +1,7 @@
-# re.compile raises re.error when the engine cannot take the pattern, and so do
-# re.search / re.match / re.findall / re.sub, which compile through it. Before,
-# the pattern compiled "fine" and search() answered None: a program using
-# lookahead or a backreference got a silent wrong answer.
-#
-# The first block is patterns CPython rejects too; those lines are CPython's own
-# output. The second block is patterns CPython ACCEPTS but this engine does not
-# implement -- lookaround, \1, (?P<name>...), inline flags, possessive a++.
-# There this port deliberately differs from CPython: it raises re.error rather
-# than answer, and those lines are NOT CPython's (CPython prints "compiled").
-# Only whether it raised is printed, not the message: CPython's says "... at
-# position N" and the engine's does not.
+# re.compile raises re.error for a pattern that is not valid, and so do
+# re.search / re.match / re.findall / re.sub, which compile through it.
+# The second block used to be patterns this engine did not have, which raised
+# too: lookaround, \1, (?P<name>...), inline flags, a++. It has them now.
 import re
 
 
@@ -17,15 +9,15 @@ def try_compile(p):
     try:
         re.compile(p)
         return "compiled"
-    except re.error:
-        return "re.error"
+    except re.error as e:
+        return "re.error: " + str(e)
 
 
-print("-- rejected by CPython too --")
-for p in ["(", ")", "a**", "[z-a]", "a{2,1}", "\\"]:
+print("-- not valid --")
+for p in ["(", ")", "a**", "[z-a]", "a{2,1}", "\\", "(?P<1>a)", "(?<=a*)b", "\\2", "(?z)", "\\q"]:
     print(repr(p), try_compile(p))
 
-print("-- valid, but not implemented here --")
+print("-- valid --")
 for p in ["(?=a)a", "(?<=a)b", "(?!a)b", "(a)\\1", "(?P<n>a)", "(?i)a", "a++"]:
     print(repr(p), try_compile(p))
 
@@ -33,13 +25,13 @@ print("-- the module-level functions raise too --")
 for f in ("search", "match", "findall", "sub"):
     try:
         if f == "search":
-            re.search("(a)\\1", "aa")
+            re.search("(a)\\2", "aa")
         elif f == "match":
-            re.match("(?=a)a", "a")
+            re.match("(?=a", "a")
         elif f == "findall":
-            re.findall("(?<=a)b", "ab")
+            re.findall("(?<=a|bc)b", "ab")
         else:
-            re.sub("(?P<n>a)", "x", "a")
+            re.sub("(?P<n>a", "x", "a")
         print(f, "answered")
     except re.error:
         print(f, "re.error")

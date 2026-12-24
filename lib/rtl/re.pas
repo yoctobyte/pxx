@@ -7,618 +7,974 @@ unit re;
   `import X` into the Pascal unit resolver's `uses X`, and both the qualified
   spelling `re.match(p, s)` and the flat `match(p, s)` then resolve through
   ordinary unit scoping. The engine underneath is language-neutral
-  ([[regex]] / lib/rtl/regex.pas); this unit is only the Python shape.
+  ([[regex]] / lib/rtl/regex.pas); this unit is the Python shape: str and bytes,
+  offsets in characters, None for a group that took no part, tuples, templates.
 
-  What Python code gets:
+  Differences from CPython:
 
-    m = re.match(pat, s)      -> a TMatch, or None (nil) when it does not match,
-                                 so `if m:` and `m is None` behave as in Python
-    m.group(n)                -> the text of group n, '' when it did not take part
-    re.search / re.fullmatch  -> same, with Python's anchoring rules
-    re.findall(pat, s)        -> a Python list
-    re.sub(pat, repl, s)      -> replacement with \1..\9 templates
-    p = re.compile(pat)       -> a TPattern with .match/.search/.fullmatch/
-                                 .findall/.sub, and usable as the first argument
-                                 to the module-level functions, as CPython allows
-    re.I / re.X / re.S        -> the flags (also IGNORECASE / VERBOSE / DOTALL)
-
-  Two documented differences from CPython, both places where the language has no
-  equivalent yet rather than places where behaviour was guessed:
-
-  * `findall` on a pattern with two or more groups yields a LIST per match where
-    CPython yields a tuple. NilPy has no tuple type; indexing is identical
-    (`note[0]`), which is how real code consumes it.
-  * `m.end()` is spelled `m.stop(n)`, because `end` is a Pascal keyword. `m.start(n)`
-    keeps its name. Both report 0-based Python offsets, and -1 for a group that
-    did not participate, exactly as CPython does. }
+  * finditer() finds all matches first and then hands them out; the order and
+    the matches are the same.
+  * a flag is a plain int, so print(re.I) says 2 and not re.IGNORECASE.
+  * the classes cannot be named: `re.Match` and the function `re.match` are one
+    name to a Pascal unit. type(m) says TMatch, and TPattern.
+  * not here: \N(NAME) in a pattern, re.DEBUG, re.Scanner, and matching by
+    locale. IGNORECASE compares a letter's lower and upper case, without the
+    extra pairs CPython adds (the Kelvin sign and k, the long s and s). }
 
 interface
 
 uses regex, pylib;
 
 const
-  { Python's flag spellings. NOTE the single-letter ones are exported into the
-    importing scope, as every unit symbol is; a local named I/X/S shadows them,
-    which is the common case, but a module-level global by those names would
-    collide. }
-  I = 1;
-  IGNORECASE = 1;
-  X = 2;
-  VERBOSE = 2;
-  S = 4;
-  DOTALL = 4;
+  NOFLAG = 0;
+  I = 2;
+  IGNORECASE = 2;
+  L = 4;
+  LOCALE = 4;
+  M = 8;
+  MULTILINE = 8;
+  S = 16;
+  DOTALL = 16;
+  U = 32;
+  UNICODE = 32;
+  X = 64;
+  VERBOSE = 64;
+  A = 256;
+  ASCII = 256;
 
 type
-  { re.error. Raised by compile() -- and so by every module-level function,
-    which all compile through the same cache -- when the engine cannot take the
-    pattern: a pattern CPython also rejects ("(", "a**", "[z-a]"), and one
-    CPython accepts but this engine does not implement (lookaround, \1, (?P<n>),
-    inline flags, possessive a++). It used to come back as a pattern whose
-    search() answered None, so a program that used one of those features got a
-    silent wrong answer; now it gets an exception it can catch or read. The
-    message is the engine's, not CPython's "... at position N". }
-  error = class(Exception);
+  { Raised by compile(), and so by every module-level function, for a pattern
+    or a template that is not valid. }
+  PatternError = class(Exception)
+    msg: AnsiString;
+    pattern, pos, lineno, colno: Variant;
+  end;
+  error = PatternError;
 
-  { A match. Carries its subject so group() can cut text out of it. }
   TMatch = class
-    subject: AnsiString;
-    m: TReMatch;
-    function group(n: Integer): AnsiString;
-    function group: AnsiString; overload;      { group() == group(0) }
-    function start(n: Integer): Integer;
-    function start: Integer; overload;         { start() == start(0), as in CPython }
-    function stop(n: Integer): Integer;        { CPython's m.end(n) }
-    function stop: Integer; overload;
-    function &end(n: Integer): Integer;        { CPython's own spelling of it }
-    function &end: Integer; overload;
-    function groupCount: Integer;
-    { m.groups(): every capturing group as a TUPLE, None for one that did not
-      take part -- what `"%s by %s" % m.groups()` spreads (That Space Program's
-      commentary). No `default` argument; extend on encounter. }
+    &string: Variant;            { the subject, as it was given }
+    &re: Variant;                { the pattern }
+    FText: AnsiString;
+    FBytes: Boolean;
+    FM: TReMatch;
+    FPos, FStop: Integer;        { where the search was allowed, 0-based bytes }
+    FBaseB, FBaseC: Integer;     { byte FBaseB is character FBaseC }
+    function Num(const g: Variant): Integer;
+    function GroupText(n: Integer; const &default: Variant): Variant;
+    function CharPos(b: Integer): Integer;
+    function group: Variant;
+    function group(const g: Variant): Variant; overload;
+    function group(const g, g2: Variant): Variant; overload;
+    function group(const g, g2, g3: Variant): Variant; overload;
+    function group(const g, g2, g3, g4: Variant): Variant; overload;
+    function group(const g, g2, g3, g4, g5: Variant): Variant; overload;
+    function group(const g, g2, g3, g4, g5, g6: Variant): Variant; overload;
     function groups: TPyList;
+    function groups(const &default: Variant): TPyList; overload;
+    function groupdict: TPyDict;
+    function groupdict(const &default: Variant): TPyDict; overload;
+    function start: Integer;
+    function start(const g: Variant): Integer; overload;
+    { `end` is a keyword in Pascal; `stop` is the older name for it here }
+    function &end: Integer;
+    function &end(const g: Variant): Integer; overload;
+    function stop: Integer;
+    function stop(const g: Variant): Integer; overload;
+    function span: TPyList;
+    function span(const g: Variant): TPyList; overload;
+    function expand(const template: Variant): Variant;
+    function __getitem__(const g: Variant): Variant;
+    function __repr__: AnsiString;
+    { __prop_get_ is the name the runtime getattr looks for }
+    function __prop_get_pos: Integer;
+    function __prop_get_endpos: Integer;
+    function __prop_get_lastindex: Variant;
+    function __prop_get_lastgroup: Variant;
+    property pos: Integer read __prop_get_pos;
+    property endpos: Integer read __prop_get_endpos;
+    property lastindex: Variant read __prop_get_lastindex;
+    property lastgroup: Variant read __prop_get_lastgroup;
   end;
 
-  { A compiled pattern. }
   TPattern = class
-    { not named `re`: inside this unit that identifier is the UNIT itself }
-    compiled: TRegex;
-    pattern: AnsiString;
-    function match(const s: AnsiString): TMatch;
-    function search(const s: AnsiString): TMatch;
-    function fullmatch(const s: AnsiString): TMatch;
-    function findall(const s: AnsiString): TPyList;
-    function finditer(const s: AnsiString): TPyList;
-    function split(const s: AnsiString): TPyList;
-    function split(const s: AnsiString; maxsplit: Integer): TPyList; overload;
-    function sub(const repl, s: AnsiString): AnsiString;
-    function subn(const repl, s: AnsiString): TPyList;
-    function subn(const repl, s: AnsiString; count: Integer): TPyList; overload;
-    function ok: Boolean;
-    function error: AnsiString;
+    pattern: Variant;
+    flags: Integer;
+    groups: Integer;
+    FRe: TRegex;
+    FBytes: Boolean;
+    function match(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
+    function search(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
+    function fullmatch(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TMatch;
+    function findall(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyList;
+    function finditer(const &string: Variant; pos: Integer = 0; endpos: Integer = 2147483647): TPyIter;
+    function split(const &string: Variant; maxsplit: Integer = 0): TPyList;
+    function sub(const repl, &string: Variant; count: Integer = 0): Variant;
+    function subn(const repl, &string: Variant; count: Integer = 0): TPyList;
+    function __repr__: AnsiString;
+    function __prop_get_groupindex: TPyDict;
+    property groupindex: TPyDict read __prop_get_groupindex;
   end;
 
-{ re.compile(pattern[, flags]) }
-function compile(const pattern: AnsiString): TPattern;
-function compile(const pattern: AnsiString; flags: Integer): TPattern; overload;
-
-{ re.match / re.search / re.fullmatch — the pattern may be a string or an
-  already-compiled TPattern, as in CPython. }
-function match(const pattern, s: AnsiString): TMatch;
-function match(const pattern, s: AnsiString; flags: Integer): TMatch; overload;
-function match(p: TPattern; const s: AnsiString): TMatch; overload;
-
-function search(const pattern, s: AnsiString): TMatch;
-function search(const pattern, s: AnsiString; flags: Integer): TMatch; overload;
-function search(p: TPattern; const s: AnsiString): TMatch; overload;
-
-function fullmatch(const pattern, s: AnsiString): TMatch;
-function fullmatch(const pattern, s: AnsiString; flags: Integer): TMatch; overload;
-function fullmatch(p: TPattern; const s: AnsiString): TMatch; overload;
-
-{ re.sub(pattern, repl, string[, count]) — count 0 means every match, as in
-  CPython (the engine's own -1 also means every match). }
-function sub(const pattern, repl, s: AnsiString): AnsiString;
-function sub(const pattern, repl, s: AnsiString; count: Integer): AnsiString; overload;
-function sub(p: TPattern; const repl, s: AnsiString): AnsiString; overload;
-
-{ re.findall(pattern, string) — a list of strings when the pattern has no group
-  or one group, a list of per-match lists when it has more. }
-function findall(const pattern, s: AnsiString): TPyList;
-function findall(const pattern, s: AnsiString; flags: Integer): TPyList; overload;
-function findall(p: TPattern; const s: AnsiString): TPyList; overload;
-
-{ re.escape(string) — quote every character that is special in a pattern. }
-{ Every non-overlapping match as a MATCH OBJECT, so .group(n)/.start()/.end()
-  are reachable -- findall answers text, this answers matches. CPython hands
-  back a lazy callable_iterator; this is a list, which is the same thing to
-  `for m in ...` and to list(), and differs only for next() on the iterator. }
-function finditer(const pattern, s: AnsiString): TPyList;
-function finditer(const pattern, s: AnsiString; flags: Integer): TPyList; overload;
-function finditer(p: TPattern; const s: AnsiString): TPyList; overload;
-
-{ Split on each match. A pattern with GROUPS interleaves them into the result,
-  and a group that did not participate contributes None -- both of which CPython
-  does and neither of which falls out of a plain scan. `maxsplit` follows the
-  count convention documented at ReLimit. }
-function split(const pattern, s: AnsiString): TPyList;
-function split(const pattern, s: AnsiString; maxsplit: Integer): TPyList; overload;
-function split(p: TPattern; const s: AnsiString): TPyList; overload;
-
-{ sub(), plus how many replacements were made, as a (string, count) TUPLE. }
-function subn(const pattern, repl, s: AnsiString): TPyList;
-function subn(const pattern, repl, s: AnsiString; count: Integer): TPyList; overload;
-function subn(p: TPattern; const repl, s: AnsiString): TPyList; overload;
-
-function escape(const s: AnsiString): AnsiString;
+{ `pattern` is a str, a bytes, or a compiled pattern everywhere. }
+function compile(const pattern: Variant; flags: Integer = 0): TPattern;
+function match(const pattern, &string: Variant; flags: Integer = 0): TMatch;
+function search(const pattern, &string: Variant; flags: Integer = 0): TMatch;
+function fullmatch(const pattern, &string: Variant; flags: Integer = 0): TMatch;
+function findall(const pattern, &string: Variant; flags: Integer = 0): TPyList;
+function finditer(const pattern, &string: Variant; flags: Integer = 0): TPyIter;
+function split(const pattern, &string: Variant; maxsplit: Integer = 0; flags: Integer = 0): TPyList;
+{ repl is a template or a function of the match }
+function sub(const pattern, repl, &string: Variant; count: Integer = 0; flags: Integer = 0): Variant;
+function subn(const pattern, repl, &string: Variant; count: Integer = 0; flags: Integer = 0): TPyList;
+function escape(const pattern: Variant): Variant;
+procedure purge;
 
 implementation
 
 type
-  TReMatchArr = array of TReMatch;
+  { A template taken apart: text, group, text, group, ..., text }
+  TTemplate = record
+    n: Integer;                    { how many groups }
+    text: array of AnsiString;     { n + 1 }
+    group: array of Integer;
+  end;
 
-{ Every non-overlapping match of re in s, into ms. ReFindAll fills at most the
-  room it is given, so a full buffer is retried with twice the room. The
-  buffer used to be a fixed 4096 matches up front: a TReMatch is ~164 bytes,
-  so every findall/finditer/split/sub asked for ~670 KB, which an ESP32-C3 or
-  S3 cannot give (re.findall("a", "banana") ran out of memory), and a subject
-  with more than 4096 matches was silently cut short. }
-function FindAllInto(const re: TRegex; const s: AnsiString; var ms: TReMatchArr): Integer;
-var cap, n: Integer;
+  { Where a scan over a subject stands }
+  TScan = record
+    from, stop, bar: Integer;      { as ReExec takes them }
+  end;
+
+{ ---- str and bytes ------------------------------------------------------- }
+
+{ The text in v and whether it is bytes; False when it is neither. }
+function TakeText(const v: Variant; var s: AnsiString; var isBytes: Boolean): Boolean;
+var o: TObject; b: TPyBytes;
 begin
-  cap := 16;
-  repeat
-    SetLength(ms, cap);
-    n := ReFindAll(re, s, ms, cap);
-    if n < cap then break;
-    cap := cap * 2;
-  until False;
-  FindAllInto := n;
+  Result := False;
+  isBytes := False;
+  if (pyvartag(v) = 6) or (pyvartag(v) = 5) then
+  begin
+    s := AnsiString(v);
+    Result := True;
+  end
+  else if pyvar_is_objtag(v) then
+  begin
+    o := TObject(pyvarobj(v));
+    if o is TPyBytes then
+    begin
+      b := TPyBytes(o);
+      SetLength(s, b.FLen);
+      if b.FLen > 0 then Move(PByte(b.FData)^, s[1], b.FLen);
+      isBytes := True;
+      Result := True;
+    end;
+  end;
+end;
+
+function Give(const s: AnsiString; isBytes: Boolean): Variant;
+begin
+  if isBytes then Result := bytes(s) else Result := s;
+end;
+
+procedure TakeSubject(const v: Variant; patBytes: Boolean; var s: AnsiString);
+var b: Boolean;
+begin
+  if not TakeText(v, s, b) then
+    raise TypeError.Create('expected string or bytes-like object, got ''' +
+                           pytype_name_v(v) + '''');
+  if b and not patBytes then
+    raise TypeError.Create('cannot use a string pattern on a bytes-like object');
+  if patBytes and not b then
+    raise TypeError.Create('cannot use a bytes pattern on a string-like object');
+end;
+
+{ Bytes before character c of s, c counted from 0; all of them past the end }
+function ByteOf(const s: AnsiString; c: Integer; isBytes: Boolean): Integer;
+begin
+  Result := 0;
+  if c <= 0 then Exit;
+  if isBytes or (c >= Length(s)) then
+  begin
+    Result := c;
+    if Result > Length(s) then Result := Length(s);
+    Exit;
+  end;
+  while (Result < Length(s)) and (c > 0) do
+  begin
+    Inc(Result);
+    while (Result < Length(s)) and ((Ord(s[Result + 1]) and $C0) = $80) do Inc(Result);
+    Dec(c);
+  end;
+end;
+
+{ Characters that start in bytes from .. till-1 of s, counted from 0 }
+function CharsIn(const s: AnsiString; from, till: Integer): Integer;
+var k: Integer;
+begin
+  Result := 0;
+  for k := from + 1 to till do
+    if (Ord(s[k]) and $C0) <> $80 then Inc(Result);
+end;
+
+procedure Complain(const msg: AnsiString; const pat: Variant; const s: AnsiString; at: Integer);
+var e: PatternError; k, c, line, col: Integer; t, u: AnsiString;
+begin
+  t := msg;
+  line := 1; col := 1;
+  if at >= 0 then
+  begin
+    Str(at, u);
+    t := t + ' at position ' + u;
+    c := 0;
+    for k := 1 to Length(s) do
+    begin
+      if c >= at then Break;
+      if (Ord(s[k]) and $C0) <> $80 then Inc(c);
+      if s[k] = #10 then begin Inc(line); col := 1; end
+      else if (Ord(s[k]) and $C0) <> $80 then Inc(col);
+    end;
+    k := 1;
+    while (k <= Length(s)) and (s[k] <> #10) do Inc(k);
+    if k <= Length(s) then
+    begin
+      Str(line, u);
+      t := t + ' (line ' + u;
+      Str(col, u);
+      t := t + ', column ' + u + ')';
+    end;
+  end;
+  e := PatternError.Create(t);
+  e.msg := msg;
+  e.pattern := pat;
+  if at >= 0 then
+  begin
+    e.pos := at;
+    e.lineno := line;
+    e.colno := col;
+  end
+  else
+  begin
+    e.pos := pynone;
+    e.lineno := pynone;
+    e.colno := pynone;
+  end;
+  raise e;
 end;
 
 { ---- TMatch -------------------------------------------------------------- }
 
-function TMatch.group(n: Integer): AnsiString;
+function TMatch.Num(const g: Variant): Integer;
+var k, t: Int64; nm: AnsiString; p: TPattern;
 begin
-  group := ReGroup(m, subject, n);
+  k := -1;
+  t := pyvartag(g);
+  if (t = 6) or (t = 5) then
+  begin
+    p := TPattern(pyvarobj(Self.&re));
+    nm := AnsiString(g);
+    for t := 0 to Length(p.FRe.names) - 1 do
+      if p.FRe.names[t] = nm then k := p.FRe.nameGroup[t];
+  end
+  else if (not pyvar_is_objtag(g)) and (t <> 0) then k := pyint_v(g);
+  if (k < 0) or (k >= FM.count) then raise IndexError.Create('no such group');
+  Result := k;
 end;
 
-function TMatch.group: AnsiString;
+function TMatch.GroupText(n: Integer; const &default: Variant): Variant;
 begin
-  group := ReGroup(m, subject, 0);
+  if FM.starts[n] <= 0 then Result := &default
+  else Result := Give(Copy(FText, FM.starts[n], FM.stops[n] - FM.starts[n]), FBytes);
 end;
 
-{ Python offsets are 0-based, the engine's are 1-based Pascal indices. The
-  subtraction also produces CPython's -1 for a group that did not participate,
-  which the engine reports as 0. }
-function TMatch.start(n: Integer): Integer;
+function TMatch.CharPos(b: Integer): Integer;
 begin
-  start := m.starts[n] - 1;
+  if (b < 0) or FBytes then Result := b
+  else if b >= FBaseB then Result := FBaseC + CharsIn(FText, FBaseB, b)
+  else Result := CharsIn(FText, 0, b);
 end;
 
-function TMatch.stop(n: Integer): Integer;
+function TMatch.group: Variant;
 begin
-  stop := m.stops[n] - 1;
+  Result := GroupText(0, pynone);
 end;
 
-{ CPython spells this `end`, which is a Pascal keyword -- hence `stop` as the
-  native name and this &-escaped alias beside it. Working CPython code says
-  m.end(), so without this the module is not upward compatible, which is the
-  one direction NilPy promises. }
-function TMatch.&end(n: Integer): Integer;
+function TMatch.group(const g: Variant): Variant;
 begin
-  &end := m.stops[n] - 1;
+  Result := GroupText(Num(g), pynone);
+end;
+
+function TMatch.group(const g, g2: Variant): Variant;
+var r: TPyList;
+begin
+  r := TPyList.Create;
+  r.FKind := PYSEQ_TUPLE;
+  r.append(GroupText(Num(g), pynone));
+  r.append(GroupText(Num(g2), pynone));
+  Result := r;
+  PXXObjRelease(Pointer(r));
+end;
+
+function TMatch.group(const g, g2, g3: Variant): Variant;
+var r: TPyList;
+begin
+  r := TPyList.Create;
+  r.FKind := PYSEQ_TUPLE;
+  r.append(GroupText(Num(g), pynone));
+  r.append(GroupText(Num(g2), pynone));
+  r.append(GroupText(Num(g3), pynone));
+  Result := r;
+  PXXObjRelease(Pointer(r));
+end;
+
+function TMatch.group(const g, g2, g3, g4: Variant): Variant;
+var r: TPyList;
+begin
+  r := TPyList.Create;
+  r.FKind := PYSEQ_TUPLE;
+  r.append(GroupText(Num(g), pynone));
+  r.append(GroupText(Num(g2), pynone));
+  r.append(GroupText(Num(g3), pynone));
+  r.append(GroupText(Num(g4), pynone));
+  Result := r;
+  PXXObjRelease(Pointer(r));
+end;
+
+function TMatch.group(const g, g2, g3, g4, g5: Variant): Variant;
+var r: TPyList;
+begin
+  r := TPyList.Create;
+  r.FKind := PYSEQ_TUPLE;
+  r.append(GroupText(Num(g), pynone));
+  r.append(GroupText(Num(g2), pynone));
+  r.append(GroupText(Num(g3), pynone));
+  r.append(GroupText(Num(g4), pynone));
+  r.append(GroupText(Num(g5), pynone));
+  Result := r;
+  PXXObjRelease(Pointer(r));
+end;
+
+function TMatch.group(const g, g2, g3, g4, g5, g6: Variant): Variant;
+var r: TPyList;
+begin
+  r := TPyList.Create;
+  r.FKind := PYSEQ_TUPLE;
+  r.append(GroupText(Num(g), pynone));
+  r.append(GroupText(Num(g2), pynone));
+  r.append(GroupText(Num(g3), pynone));
+  r.append(GroupText(Num(g4), pynone));
+  r.append(GroupText(Num(g5), pynone));
+  r.append(GroupText(Num(g6), pynone));
+  Result := r;
+  PXXObjRelease(Pointer(r));
+end;
+
+function TMatch.__getitem__(const g: Variant): Variant;
+begin
+  Result := GroupText(Num(g), pynone);
+end;
+
+function TMatch.groups(const &default: Variant): TPyList;
+var k: Integer;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  for k := 1 to FM.count - 1 do Result.append(GroupText(k, &default));
+end;
+
+function TMatch.groups: TPyList;
+begin
+  Result := groups(pynone);
+end;
+
+function TMatch.groupdict(const &default: Variant): TPyDict;
+var k: Integer; p: TPattern;
+begin
+  Result := TPyDict.Create;
+  p := TPattern(pyvarobj(Self.&re));
+  for k := 0 to Length(p.FRe.names) - 1 do
+    Result.store(p.FRe.names[k], GroupText(p.FRe.nameGroup[k], &default));
+end;
+
+function TMatch.groupdict: TPyDict;
+begin
+  Result := groupdict(pynone);
+end;
+
+{ -1 for a group that took no part }
+function TMatch.start(const g: Variant): Integer;
+begin
+  Result := CharPos(FM.starts[Num(g)] - 1);
 end;
 
 function TMatch.start: Integer;
 begin
-  start := m.starts[0] - 1;
+  Result := CharPos(FM.starts[0] - 1);
 end;
 
-function TMatch.stop: Integer;
+function TMatch.&end(const g: Variant): Integer;
 begin
-  stop := m.stops[0] - 1;
+  Result := CharPos(FM.stops[Num(g)] - 1);
 end;
 
 function TMatch.&end: Integer;
 begin
-  &end := m.stops[0] - 1;
+  Result := CharPos(FM.stops[0] - 1);
 end;
 
-function TMatch.groupCount: Integer;
+function TMatch.stop(const g: Variant): Integer;
 begin
-  groupCount := m.count;
+  Result := CharPos(FM.stops[Num(g)] - 1);
 end;
 
-function TMatch.groups: TPyList;
-var i: Integer; r: TPyList;
+function TMatch.stop: Integer;
 begin
-  r := TPyList.Create;
-  r.FKind := PYSEQ_TUPLE;
-  for i := 1 to m.count - 1 do       { m.count counts group 0 too }
-    if m.starts[i] <= 0 then r.append(pynone)
-    else r.append(ReGroup(m, subject, i));
-  groups := r;
+  Result := CharPos(FM.stops[0] - 1);
 end;
 
-{ Wrap a raw engine result, or return nil for "no match" so that Python's
-  `if m:` / `m is None` work without a truthiness shim. }
-function MakeMatch(const raw: TReMatch; const s: AnsiString): TMatch;
-var r: TMatch;
+function TMatch.span(const g: Variant): TPyList;
+var n: Integer;
 begin
-  if not raw.matched then
+  n := Num(g);
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  Result.append(CharPos(FM.starts[n] - 1));
+  Result.append(CharPos(FM.stops[n] - 1));
+end;
+
+function TMatch.span: TPyList;
+begin
+  Result := span(0);
+end;
+
+function TMatch.__prop_get_pos: Integer;
+begin
+  Result := CharPos(FPos);
+end;
+
+function TMatch.__prop_get_endpos: Integer;
+begin
+  Result := CharPos(FStop);
+end;
+
+function TMatch.__prop_get_lastindex: Variant;
+begin
+  if FM.lastIndex = 0 then Result := pynone else Result := FM.lastIndex;
+end;
+
+function TMatch.__prop_get_lastgroup: Variant;
+var k: Integer; p: TPattern;
+begin
+  Result := pynone;
+  p := TPattern(pyvarobj(Self.&re));
+  for k := 0 to Length(p.FRe.names) - 1 do
+    if p.FRe.nameGroup[k] = FM.lastIndex then Result := p.FRe.names[k];
+end;
+
+{ A repr cut off after n characters, as "%.50R" does }
+function ShortRepr(const v: Variant; n: Integer): AnsiString;
+begin
+  Result := pyrepr_of(v);
+  Result := Copy(Result, 1, ByteOf(Result, n, False));
+end;
+
+function TMatch.__repr__: AnsiString;
+var a, b: AnsiString;
+begin
+  Str(start, a);
+  Str(&end, b);
+  Result := '<re.Match object; span=(' + a + ', ' + b + '), match=' +
+            ShortRepr(group, 50) + '>';
+end;
+
+{ ---- templates ----------------------------------------------------------- }
+
+procedure ParseTemplate(const v: Variant; p: TPattern; var t: TTemplate);
+var s, cur, nm: AnsiString; i, g, at0, k, j: Integer; c: Char; isBytes, digits: Boolean;
+
+  function Dig(k: Integer; top: Char): Boolean;
   begin
-    MakeMatch := nil;
-    exit;
+    Dig := (k <= Length(s)) and (s[k] >= '0') and (s[k] <= top);
   end;
-  r := TMatch.Create;
-  r.subject := s;
-  r.m := raw;
-  MakeMatch := r;
+
+  procedure AddGroup(g, at0: Integer);
+  var u: AnsiString;
+  begin
+    if g >= p.FRe.groupCount then
+    begin
+      Str(g, u);
+      Complain('invalid group reference ' + u, v, s, at0);
+    end;
+    SetLength(t.text, t.n + 2);
+    SetLength(t.group, t.n + 1);
+    t.text[t.n] := cur;
+    t.group[t.n] := g;
+    Inc(t.n);
+    cur := '';
+  end;
+
+begin
+  t.n := 0;
+  if not TakeText(v, s, isBytes) then
+    raise TypeError.Create('decoding to str: need a bytes-like object, ' +
+                           pytype_name_v(v) + ' found');
+  SetLength(t.text, 1);
+  SetLength(t.group, 0);
+  cur := '';
+  i := 1;
+  while i <= Length(s) do
+  begin
+    if s[i] <> '\' then begin cur := cur + s[i]; Inc(i); Continue; end;
+    at0 := CharsIn(s, 0, i - 1);
+    if i = Length(s) then Complain('bad escape (end of pattern)', v, s, at0);
+    c := s[i + 1];
+    i := i + 2;
+    if c = 'g' then
+    begin
+      if (i > Length(s)) or (s[i] <> '<') then Complain('missing <', v, s, at0 + 2);
+      k := i + 1;
+      while (k <= Length(s)) and (s[k] <> '>') do Inc(k);
+      nm := Copy(s, i + 1, k - i - 1);
+      if k > Length(s) then
+      begin
+        if nm = '' then Complain('missing group name', v, s, at0 + 3);
+        Complain('missing >, unterminated name', v, s, at0 + 3);
+      end;
+      if nm = '' then Complain('missing group name', v, s, at0 + 3);
+      i := k + 1;
+      digits := True;
+      g := 0;
+      for j := 1 to Length(nm) do
+        if (nm[j] < '0') or (nm[j] > '9') then digits := False
+        else if g < 100000000 then g := g * 10 + Ord(nm[j]) - 48;
+      if not digits then
+      begin
+        g := -1;
+        for j := 0 to Length(p.FRe.names) - 1 do
+          if p.FRe.names[j] = nm then g := p.FRe.nameGroup[j];
+        if g < 0 then
+        begin
+          if not pystr_isidentifier(nm) then
+            Complain('bad character in group name ' + pyrepr_of(nm), v, s, at0 + 3);
+          raise IndexError.Create('unknown group name ' + pyrepr_of(nm));
+        end;
+      end;
+      AddGroup(g, at0 + 3);
+    end
+    else if c = '0' then
+    begin
+      g := 0;
+      k := 0;
+      while (k < 2) and Dig(i, '7') do begin g := g * 8 + Ord(s[i]) - 48; Inc(i); Inc(k); end;
+      if isBytes then cur := cur + Chr(g and 255) else cur := cur + pychr_s(g and 255);
+    end
+    else if (c >= '1') and (c <= '9') then
+    begin
+      g := Ord(c) - 48;
+      if Dig(i, '9') then
+      begin
+        if (c <= '7') and Dig(i, '7') and Dig(i + 1, '7') then
+        begin
+          g := (g * 8 + Ord(s[i]) - 48) * 8 + Ord(s[i + 1]) - 48;
+          i := i + 2;
+          if g > 255 then
+            Complain('octal escape value ' + Copy(s, i - 4, 4) + ' outside of range 0-0o377', v, s, at0);
+          if isBytes then cur := cur + Chr(g) else cur := cur + pychr_s(g);
+          Continue;
+        end;
+        g := g * 10 + Ord(s[i]) - 48;
+        Inc(i);
+      end;
+      AddGroup(g, at0 + 1);
+    end
+    else
+      case c of
+        'a': cur := cur + #7;
+        'b': cur := cur + #8;
+        'f': cur := cur + #12;
+        'n': cur := cur + #10;
+        'r': cur := cur + #13;
+        't': cur := cur + #9;
+        'v': cur := cur + #11;
+        '\': cur := cur + '\';
+      else
+        if ((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) then
+          Complain('bad escape \' + c, v, s, at0);
+        cur := cur + '\' + c;
+      end;
+  end;
+  t.text[t.n] := cur;
+end;
+
+procedure ExpandInto(const t: TTemplate; const m: TReMatch; const s: AnsiString; var o: TReText);
+var k, g: Integer;
+begin
+  for k := 0 to t.n - 1 do
+  begin
+    ReTextAdd(o, t.text[k], 1, Length(t.text[k]));
+    g := t.group[k];
+    if m.starts[g] > 0 then ReTextAdd(o, s, m.starts[g], m.stops[g] - m.starts[g]);
+  end;
+  ReTextAdd(o, t.text[t.n], 1, Length(t.text[t.n]));
+end;
+
+function TMatch.expand(const template: Variant): Variant;
+var t: TTemplate; o: TReText;
+begin
+  ParseTemplate(template, TPattern(pyvarobj(Self.&re)), t);
+  o.s := ''; o.n := 0;
+  ExpandInto(t, FM, FText, o);
+  Result := Give(ReTextDone(o), FBytes);
 end;
 
 { ---- TPattern ------------------------------------------------------------ }
 
-function TPattern.match(const s: AnsiString): TMatch;
+{ nil, which is None, when there is no match }
+function MakeMatch(p: TPattern; const raw: TReMatch; const subj: Variant; const s: AnsiString;
+                   from, stop: Integer): TMatch;
 begin
-  match := MakeMatch(ReMatch(compiled, s), s);
+  if not raw.matched then begin Result := nil; Exit; end;
+  Result := TMatch.Create;
+  Result.&string := subj;
+  Result.&re := p;
+  Result.FText := s;
+  Result.FBytes := p.FBytes;
+  Result.FM := raw;
+  Result.FPos := from;
+  Result.FStop := stop;
+  Result.FBaseB := 0;
+  Result.FBaseC := 0;
 end;
 
-function TPattern.search(const s: AnsiString): TMatch;
+{ from and stop as ReExec takes them, for the characters pos .. endpos-1 }
+procedure Bounds(const s: AnsiString; pos, endpos: Integer; isBytes: Boolean; var sc: TScan);
 begin
-  search := MakeMatch(ReSearch(compiled, s), s);
+  sc.stop := ByteOf(s, endpos, isBytes) + 1;
+  sc.from := ByteOf(s, pos, isBytes) + 1;
+  if endpos < 0 then sc.stop := 1;
+  sc.bar := 0;
 end;
 
-function TPattern.fullmatch(const s: AnsiString): TMatch;
+function NextMatch(p: TPattern; const s: AnsiString; var sc: TScan; var m: TReMatch): Boolean;
 begin
-  fullmatch := MakeMatch(ReFullMatch(compiled, s), s);
+  m := ReExec(p.FRe, s, sc.from, sc.stop, RE_SEARCH, sc.bar);
+  Result := m.matched;
+  if not Result then Exit;
+  sc.from := m.stops[0];
+  if m.stops[0] = m.starts[0] then sc.bar := sc.from else sc.bar := 0;
 end;
 
-function TPattern.sub(const repl, s: AnsiString): AnsiString;
+function One(p: TPattern; const subj: Variant; pos, endpos, how: Integer): TMatch;
+var s: AnsiString; sc: TScan;
 begin
-  sub := ReReplace(compiled, s, repl, -1);
+  TakeSubject(subj, p.FBytes, s);
+  Bounds(s, pos, endpos, p.FBytes, sc);
+  Result := MakeMatch(p, ReExec(p.FRe, s, sc.from, sc.stop, how, 0), subj, s, sc.from - 1, sc.stop - 1);
 end;
 
-function TPattern.ok: Boolean;
+function TPattern.match(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
 begin
-  ok := compiled.ok;
+  Result := One(Self, &string, pos, endpos, RE_ANCHOR);
 end;
 
-function TPattern.error: AnsiString;
+function TPattern.search(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
 begin
-  error := compiled.error;
+  Result := One(Self, &string, pos, endpos, RE_SEARCH);
 end;
 
-{ CPython's findall: no group -> the whole match; exactly one group -> that
-  group; several -> one entry per group. The several case is a tuple there and a
-  list here (NilPy has no tuple), indexed the same way. }
-function TPattern.findall(const s: AnsiString): TPyList;
-var ms: TReMatchArr; n, i, g: Integer; out_: TPyList; row: TPyList;
+function TPattern.fullmatch(const &string: Variant; pos: Integer; endpos: Integer): TMatch;
 begin
-  n := FindAllInto(compiled, s, ms);
-  out_ := TPyList.Create;
-  for i := 0 to n - 1 do
-  begin
-    if compiled.groupCount <= 1 then
-      { append_self, not append: Python's list.append returns NONE, so the
-        Self-returning form the chaining idiom needs has its own name
-        (bug-nilpy-list-mutators-return-self-instead-of-none). }
-      out_ := out_.append_self(ReGroup(ms[i], s, 0))
-    else if compiled.groupCount = 2 then
-      out_ := out_.append_self(ReGroup(ms[i], s, 1))
+  Result := One(Self, &string, pos, endpos, RE_FULL);
+end;
+
+function TPattern.findall(const &string: Variant; pos: Integer; endpos: Integer): TPyList;
+var s: AnsiString; sc: TScan; m: TReMatch; g: Integer; row: TPyList;
+begin
+  TakeSubject(&string, FBytes, s);
+  Bounds(s, pos, endpos, FBytes, sc);
+  Result := TPyList.Create;
+  while NextMatch(Self, s, sc, m) do
+    if FRe.groupCount <= 2 then
+      Result.append(Give(ReGroup(m, s, FRe.groupCount - 1), FBytes))
     else
     begin
       row := TPyList.Create;
-      for g := 1 to compiled.groupCount - 1 do
-        row := row.append_self(ReGroup(ms[i], s, g));
-      out_ := out_.append_self(row);
+      row.FKind := PYSEQ_TUPLE;
+      for g := 1 to FRe.groupCount - 1 do row.append(Give(ReGroup(m, s, g), FBytes));
+      Result.append(row);
+      PXXObjRelease(Pointer(row));    { the list has its own reference }
     end;
-  end;
-  findall := out_;
 end;
 
-{ CPython's count/maxsplit convention is NOT the engine's, and they disagree on
-  exactly one input. CPython: 0 means "no limit", a NEGATIVE value means "do
-  NOTHING" -- re.sub('a','X','banana',-1) answers 'banana'. ReReplace spells
-  "no limit" as -1 and reads EVERY negative that way, so passing a Python count
-  straight through turns "replace nothing" into "replace everything". That is a
-  wrong VALUE with no error, which is why it is normalised in one place here
-  rather than at each call site. }
-function ReLimit(n: Integer): Integer;
+function TPattern.finditer(const &string: Variant; pos: Integer; endpos: Integer): TPyIter;
+var s: AnsiString; sc: TScan; m: TReMatch; all: TPyList; one: TMatch; from, b, c: Integer;
 begin
-  if n = 0 then ReLimit := -1          { Python: no limit }
-  else if n < 0 then ReLimit := 0      { Python: none at all }
-  else ReLimit := n;
-end;
-
-function TPattern.finditer(const s: AnsiString): TPyList;
-var ms: TReMatchArr; n, i: Integer; out_: TPyList;
-begin
-  n := FindAllInto(compiled, s, ms);
-  out_ := TPyList.Create;
-  for i := 0 to n - 1 do
-    out_ := out_.append_self(MakeMatch(ms[i], s));
-  finditer := out_;
-end;
-
-function TPattern.split(const s: AnsiString): TPyList;
-begin
-  split := split(s, 0);
-end;
-
-function TPattern.split(const s: AnsiString; maxsplit: Integer): TPyList;
-var ms: TReMatchArr; n, i, g, lim, pos: Integer; out_: TPyList;
-begin
-  n := FindAllInto(compiled, s, ms);
-  lim := ReLimit(maxsplit);
-  out_ := TPyList.Create;
-  pos := 1;
-  for i := 0 to n - 1 do
+  TakeSubject(&string, FBytes, s);
+  Bounds(s, pos, endpos, FBytes, sc);
+  from := sc.from - 1;
+  all := TPyList.Create;
+  b := 0; c := 0;
+  while NextMatch(Self, s, sc, m) do
   begin
-    if (lim >= 0) and (i >= lim) then Break;
-    out_ := out_.append_self(Copy(s, pos, ms[i].starts[0] - pos));
-    { Groups are part of the RESULT, not just of the match: re.split(r'(\d)',
-      'a1b') is ['a','1','b']. A group that did not participate is None and not
-      '' -- ReGroup cannot tell those apart (it answers '' for both), so the
-      start sentinel is read directly. }
-    for g := 1 to compiled.groupCount - 1 do
-      if ms[i].starts[g] <= 0 then out_ := out_.append_self(pynone)
-      else out_ := out_.append_self(ReGroup(ms[i], s, g));
-    pos := ms[i].stops[0];
+    one := MakeMatch(Self, m, &string, s, from, sc.stop - 1);
+    { so that .start() need not count from the beginning every time }
+    if not FBytes then c := c + CharsIn(s, b, m.starts[0] - 1);
+    b := m.starts[0] - 1;
+    one.FBaseB := b;
+    one.FBaseC := c;
+    all.append(one);
+    PXXObjRelease(Pointer(one));
   end;
-  { The tail always exists, including when it is empty: splitting '' on ','
-    is [''] and not [], and a trailing separator leaves a final ''. }
-  out_ := out_.append_self(Copy(s, pos, Length(s) - pos + 1));
-  split := out_;
+  Result := pyiter_of_list(all);
+  PXXObjRelease(Pointer(all));
 end;
 
-function TPattern.subn(const repl, s: AnsiString): TPyList;
+function TPattern.split(const &string: Variant; maxsplit: Integer): TPyList;
+var s: AnsiString; sc: TScan; m: TReMatch; g, done, pos: Integer;
 begin
-  subn := subn(repl, s, 0);
+  TakeSubject(&string, FBytes, s);
+  Bounds(s, 0, Length(s), FBytes, sc);
+  Result := TPyList.Create;
+  pos := 1;
+  done := 0;
+  while ((maxsplit = 0) or (done < maxsplit)) and NextMatch(Self, s, sc, m) do
+  begin
+    Result.append(Give(Copy(s, pos, m.starts[0] - pos), FBytes));
+    { the groups are part of the answer }
+    for g := 1 to FRe.groupCount - 1 do
+      if m.starts[g] <= 0 then Result.append(pynone)
+      else Result.append(Give(ReGroup(m, s, g), FBytes));
+    pos := m.stops[0];
+    Inc(done);
+  end;
+  Result.append(Give(Copy(s, pos, Length(s) - pos + 1), FBytes));
 end;
 
-function TPattern.subn(const repl, s: AnsiString; count: Integer): TPyList;
-var ms: TReMatchArr; n, lim: Integer;
+{ count: 0 is every match, less than 0 none }
+function Replace(p: TPattern; const repl, subj: Variant; count: Integer; var done: Integer): AnsiString;
+var s, r, u: AnsiString; sc: TScan; m: TReMatch; t: TTemplate; pos, piece: Integer;
+    call, b: Boolean; mv, rv: Variant; o: TReText;
 begin
-  lim := ReLimit(count);
-  n := FindAllInto(compiled, s, ms);
-  if (lim >= 0) and (n > lim) then n := lim;
+  TakeSubject(subj, p.FBytes, s);
+  Bounds(s, 0, Length(s), p.FBytes, sc);
+  call := PyVarIsCallable(repl);
+  if not call then ParseTemplate(repl, p, t);
+  o.s := ''; o.n := 0;
+  pos := 1;
+  done := 0;
+  piece := 0;
+  while ((count = 0) or (done < count)) and NextMatch(p, s, sc, m) do
+  begin
+    ReTextAdd(o, s, pos, m.starts[0] - pos);
+    if m.starts[0] > pos then Inc(piece);
+    if call then
+    begin
+      mv := MakeMatch(p, m, subj, s, 0, Length(s));
+      rv := PyCallKeyVar(repl, mv);
+      if pyvartag(rv) <> 0 then
+      begin
+        if (not TakeText(rv, r, b)) or (b <> p.FBytes) then
+        begin
+          Str(piece, u);
+          if p.FBytes then r := 'a bytes-like object' else r := 'str instance';
+          raise TypeError.Create('sequence item ' + u + ': expected ' + r + ', ' +
+                                 pytype_name_v(rv) + ' found');
+        end;
+        Inc(piece);
+        ReTextAdd(o, r, 1, Length(r));
+      end;
+    end
+    else ExpandInto(t, m, s, o);
+    pos := m.stops[0];
+    Inc(done);
+  end;
+  if done = 0 then Result := s
+  else
+  begin
+    ReTextAdd(o, s, pos, Length(s) - pos + 1);
+    Result := ReTextDone(o);
+  end;
+end;
+
+function TPattern.sub(const repl, &string: Variant; count: Integer): Variant;
+var n: Integer;
+begin
+  Result := Give(Replace(Self, repl, &string, count, n), FBytes);
+end;
+
+function TPattern.subn(const repl, &string: Variant; count: Integer): TPyList;
+var n: Integer; s: AnsiString;
+begin
+  s := Replace(Self, repl, &string, count, n);
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
-  Result.append(ReReplace(compiled, s, repl, lim));
-  Result.append(Int64(n));
+  Result.append(Give(s, FBytes));
+  Result.append(n);
+end;
+
+function TPattern.__prop_get_groupindex: TPyDict;
+var k: Integer;
+begin
+  Result := TPyDict.Create;
+  for k := 0 to Length(FRe.names) - 1 do Result.store(FRe.names[k], FRe.nameGroup[k]);
+end;
+
+function TPattern.__repr__: AnsiString;
+var f: AnsiString;
+
+  procedure Flag(bit: Integer; const nm: AnsiString);
+  begin
+    if (flags and bit) = 0 then Exit;
+    if f <> '' then f := f + '|';
+    f := f + 're.' + nm;
+  end;
+
+begin
+  f := '';
+  Flag(RE_IGNORECASE, 'IGNORECASE');
+  Flag(RE_LOCALE, 'LOCALE');
+  Flag(RE_MULTILINE, 'MULTILINE');
+  Flag(RE_DOTALL, 'DOTALL');
+  Flag(RE_VERBOSE, 'VERBOSE');
+  Flag(RE_ASCII, 'ASCII');
+  Result := 're.compile(' + ShortRepr(pattern, 200);
+  if f <> '' then Result := Result + ', ' + f;
+  Result := Result + ')';
 end;
 
 { ---- module level -------------------------------------------------------- }
 
-{ The compiled-pattern cache. CPython has one (`re._cache`) and we need it for
-  the same two reasons plus a third that is ours.
-
-  THE LEAK IS THE REASON IT IS NOT OPTIONAL. Every module-level convenience
-  wrapper below -- `findall`, `split`, `match`, `search`, `sub`, `subn`,
-  `finditer`, `fullmatch` -- calls MakePattern on EVERY call and nothing ever
-  frees the TPattern, because the TMatch and TPyList it hands back may reference
-  `p.compiled`. Measured 2026-09-13, 3000 iterations, -dPXX_ALLOC_CENSUS:
-
-    re.findall("a", "banana")   x3000    live=8349   ~2.78 per iteration
-    re.findall("z", "banana")   x3000    live=8335   same -- NOT the matches
-    re.match("b", "banana")     x3000    live=10975  ~3.66, and returns no list
-    p = re.compile("a"); p.findall(...)  live=8      ZERO
-
-  The controls matter: `str.split` in the same loop shape leaks NOTHING
-  (live=1), so this was never "a container return leaks"; and the 0-match and
-  longer-pattern rows rule out the results and the pattern size. The one row
-  that clears it is precompiling, which is what names the cache as the fix.
-
-  NO EVICTION, DELIBERATELY. CPython clears the whole cache past _MAXCACHE and
-  can do that safely because it is refcounted -- a pattern still in use survives
-  the clear. We are not, and a TMatch holding `p.compiled` would be left
-  dangling, which trades a leak for a use-after-free. So the residue here is
-  bounded by the number of DISTINCT (pattern, flags) pairs a program mentions,
-  which is a property of its source and does not grow with how often it loops.
-  That is the whole point: O(distinct patterns) instead of O(calls).
-
-  It is also a speed fix -- ReCompile ran on every call to every wrapper. }
+{ Compiled patterns are kept, as CPython keeps them: a module-level function
+  compiles on every call otherwise. Nothing is ever thrown out, so what this
+  holds is the number of DIFFERENT patterns a program mentions, not the number
+  of calls. CPython empties its cache now and then; there a pattern in use
+  survives that, being counted, and here a TMatch would be left with nothing. }
 var
   PatCacheSrc: array of AnsiString;
   PatCacheFlg: array of Integer;
   PatCacheVal: array of TPattern;
+  PatLast: Integer;
 
-function MakePattern(const pattern: AnsiString; flags: Integer): TPattern;
-var p: TPattern; i, n: Integer;
+function MakePattern(const pattern: Variant; flags: Integer): TPattern;
+var k, n, key: Integer; o: TObject; s: AnsiString; b: Boolean;
 begin
-  { The key is the PAIR, held in two parallel arrays rather than concatenated
-    into one string: a pattern may contain any byte, so no separator makes a
-    flattened key injective, and this unit has no IntToStr anyway (it uses only
-    regex and pylib). }
-  n := Length(PatCacheSrc);
-  for i := 0 to n - 1 do
-    if (PatCacheFlg[i] = flags) and (PatCacheSrc[i] = pattern) then
+  if pyvar_is_objtag(pattern) then
+  begin
+    o := TObject(pyvarobj(pattern));
+    if o is TPattern then
     begin
-      MakePattern := PatCacheVal[i];
+      if flags <> 0 then
+        raise ValueError.Create('cannot process flags argument with a compiled pattern');
+      Result := TPattern(o);
       Exit;
     end;
-  p := TPattern.Create;
-  p.pattern := pattern;
-  p.compiled := ReCompile(pattern, flags);
-  if not p.compiled.ok then
-    raise error.Create(p.compiled.error);
+  end;
+  if not TakeText(pattern, s, b) then
+    raise TypeError.Create('first argument must be string or compiled pattern');
+  key := flags;
+  if b then key := key or RE_BYTES;
+  n := Length(PatCacheSrc);
+  if (PatLast < n) and (PatCacheFlg[PatLast] = key) and (PatCacheSrc[PatLast] = s) then
+  begin
+    Result := PatCacheVal[PatLast];
+    Exit;
+  end;
+  for k := 0 to n - 1 do
+    if (PatCacheFlg[k] = key) and (PatCacheSrc[k] = s) then
+    begin
+      PatLast := k;
+      Result := PatCacheVal[k];
+      Exit;
+    end;
+  Result := TPattern.Create;
+  Result.pattern := pattern;
+  Result.FBytes := b;
+  Result.FRe := ReCompile(s, key);
+  if not Result.FRe.ok then
+    Complain(Result.FRe.error, pattern, s, Result.FRe.errorPos);
+  Result.flags := Result.FRe.flags and not RE_BYTES;
+  if (not b) and ((Result.flags and RE_ASCII) = 0) then
+    Result.flags := Result.flags or RE_UNICODE;
+  Result.groups := Result.FRe.groupCount - 1;
   SetLength(PatCacheSrc, n + 1);
   SetLength(PatCacheFlg, n + 1);
   SetLength(PatCacheVal, n + 1);
-  PatCacheSrc[n] := pattern;
-  PatCacheFlg[n] := flags;
-  PatCacheVal[n] := p;
-  MakePattern := p;
+  PatCacheSrc[n] := s;
+  PatCacheFlg[n] := key;
+  PatCacheVal[n] := Result;
+  PatLast := n;
 end;
 
-function compile(const pattern: AnsiString): TPattern;
+function compile(const pattern: Variant; flags: Integer): TPattern;
 begin
-  compile := MakePattern(pattern, RE_NONE);
+  Result := MakePattern(pattern, flags);
 end;
 
-function compile(const pattern: AnsiString; flags: Integer): TPattern;
+function match(const pattern, &string: Variant; flags: Integer): TMatch;
 begin
-  compile := MakePattern(pattern, flags);
+  Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_ANCHOR);
 end;
 
-function match(const pattern, s: AnsiString): TMatch;
-var p: TPattern;
+function search(const pattern, &string: Variant; flags: Integer): TMatch;
 begin
-  p := MakePattern(pattern, RE_NONE);
-  match := p.match(s);
+  Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_SEARCH);
 end;
 
-function match(const pattern, s: AnsiString; flags: Integer): TMatch;
-var p: TPattern;
+function fullmatch(const pattern, &string: Variant; flags: Integer): TMatch;
 begin
-  p := MakePattern(pattern, flags);
-  match := p.match(s);
+  Result := One(MakePattern(pattern, flags), &string, 0, 2147483647, RE_FULL);
 end;
 
-function match(p: TPattern; const s: AnsiString): TMatch;
+function findall(const pattern, &string: Variant; flags: Integer): TPyList;
 begin
-  match := p.match(s);
+  Result := MakePattern(pattern, flags).findall(&string);
 end;
 
-function search(const pattern, s: AnsiString): TMatch;
-var p: TPattern;
+function finditer(const pattern, &string: Variant; flags: Integer): TPyIter;
 begin
-  p := MakePattern(pattern, RE_NONE);
-  search := p.search(s);
+  Result := MakePattern(pattern, flags).finditer(&string);
 end;
 
-function search(const pattern, s: AnsiString; flags: Integer): TMatch;
-var p: TPattern;
+function split(const pattern, &string: Variant; maxsplit: Integer; flags: Integer): TPyList;
 begin
-  p := MakePattern(pattern, flags);
-  search := p.search(s);
+  Result := MakePattern(pattern, flags).split(&string, maxsplit);
 end;
 
-function search(p: TPattern; const s: AnsiString): TMatch;
+function sub(const pattern, repl, &string: Variant; count: Integer; flags: Integer): Variant;
 begin
-  search := p.search(s);
+  Result := MakePattern(pattern, flags).sub(repl, &string, count);
 end;
 
-function fullmatch(const pattern, s: AnsiString): TMatch;
-var p: TPattern;
+function subn(const pattern, repl, &string: Variant; count: Integer; flags: Integer): TPyList;
 begin
-  p := MakePattern(pattern, RE_NONE);
-  fullmatch := p.fullmatch(s);
+  Result := MakePattern(pattern, flags).subn(repl, &string, count);
 end;
 
-function fullmatch(const pattern, s: AnsiString; flags: Integer): TMatch;
-var p: TPattern;
+function escape(const pattern: Variant): Variant;
+var s, r: AnsiString; k: Integer; b: Boolean;
 begin
-  p := MakePattern(pattern, flags);
-  fullmatch := p.fullmatch(s);
-end;
-
-function fullmatch(p: TPattern; const s: AnsiString): TMatch;
-begin
-  fullmatch := p.fullmatch(s);
-end;
-
-function sub(const pattern, repl, s: AnsiString): AnsiString;
-var p: TPattern;
-begin
-  p := MakePattern(pattern, RE_NONE);
-  sub := ReReplace(p.compiled, s, repl, -1);
-end;
-
-function sub(const pattern, repl, s: AnsiString; count: Integer): AnsiString;
-var p: TPattern; lim: Integer;
-begin
-  p := MakePattern(pattern, RE_NONE);
-  { was `if lim = 0 then lim := -1` -- which handled CPython's 0 but passed a
-    NEGATIVE count straight through, where the engine reads it as "every match".
-    re.sub('a','X','banana',-1) answered 'bXnXnX'; CPython answers 'banana'. }
-  lim := ReLimit(count);
-  sub := ReReplace(p.compiled, s, repl, lim);
-end;
-
-function sub(p: TPattern; const repl, s: AnsiString): AnsiString;
-begin
-  sub := ReReplace(p.compiled, s, repl, -1);
-end;
-
-function findall(const pattern, s: AnsiString): TPyList;
-var p: TPattern;
-begin
-  p := MakePattern(pattern, RE_NONE);
-  findall := p.findall(s);
-end;
-
-function findall(const pattern, s: AnsiString; flags: Integer): TPyList;
-var p: TPattern;
-begin
-  p := MakePattern(pattern, flags);
-  findall := p.findall(s);
-end;
-
-function findall(p: TPattern; const s: AnsiString): TPyList;
-begin
-  findall := p.findall(s);
-end;
-
-function finditer(const pattern, s: AnsiString): TPyList;
-begin
-  finditer := MakePattern(pattern, RE_NONE).finditer(s);
-end;
-
-function finditer(const pattern, s: AnsiString; flags: Integer): TPyList;
-begin
-  finditer := MakePattern(pattern, flags).finditer(s);
-end;
-
-function finditer(p: TPattern; const s: AnsiString): TPyList;
-begin
-  finditer := p.finditer(s);
-end;
-
-function split(const pattern, s: AnsiString): TPyList;
-begin
-  split := MakePattern(pattern, RE_NONE).split(s, 0);
-end;
-
-function split(const pattern, s: AnsiString; maxsplit: Integer): TPyList;
-begin
-  split := MakePattern(pattern, RE_NONE).split(s, maxsplit);
-end;
-
-function split(p: TPattern; const s: AnsiString): TPyList;
-begin
-  split := p.split(s, 0);
-end;
-
-function subn(const pattern, repl, s: AnsiString): TPyList;
-begin
-  subn := MakePattern(pattern, RE_NONE).subn(repl, s, 0);
-end;
-
-function subn(const pattern, repl, s: AnsiString; count: Integer): TPyList;
-begin
-  subn := MakePattern(pattern, RE_NONE).subn(repl, s, count);
-end;
-
-function subn(p: TPattern; const repl, s: AnsiString): TPyList;
-begin
-  subn := p.subn(repl, s, 0);
-end;
-
-
-function escape(const s: AnsiString): AnsiString;
-var i: Integer; c: Char; r: AnsiString;
-begin
+  if not TakeText(pattern, s, b) then
+    raise TypeError.Create('expected string or bytes-like object, got ''' +
+                           pytype_name_v(pattern) + '''');
   r := '';
-  for i := 1 to Length(s) do
+  for k := 1 to Length(s) do
   begin
-    c := s[i];
-    if not (((c >= 'a') and (c <= 'z')) or ((c >= 'A') and (c <= 'Z')) or
-            ((c >= '0') and (c <= '9')) or (c = '_')) then
-      r := r + '\';
-    r := r + c;
+    case s[k] of
+      '(', ')', '[', ']', '{', '}', '?', '*', '+', '-', '|', '^', '$', '\',
+      '.', '&', '~', '#', ' ', #9..#13: r := r + '\';
+    end;
+    r := r + s[k];
   end;
-  escape := r;
+  Result := Give(r, b);
 end;
 
+{ Nothing to do: see the cache above. }
+procedure purge;
+begin
+end;
+
+initialization
+  ReLowerHook := @PyCpLower;
+  ReUpperHook := @PyCpUpper;
+  ReWordHook := @pycp_isalnum;
+  ReDigitHook := @pycp_isdecimal;
 end.

@@ -3694,6 +3694,14 @@ function pystr_rfind(const s: AnsiString; const sub: AnsiString): Integer;
 function pystr_title(const s: AnsiString): AnsiString;
 function pystr_capitalize(const s: AnsiString): AnsiString;
 function pystr_swapcase(const s: AnsiString): AnsiString;
+{ about one code point: str.lower/upper where that is one character, and what
+  isalnum() and isdecimal() say; and the calls a repl function needs. For `re`. }
+function PyVarIsCallable(const v: Variant): Boolean;
+function PyCallKeyVar(const key: Variant; const a0: Variant): Variant;
+function PyCpLower(cp: Int64): Int64;
+function PyCpUpper(cp: Int64): Int64;
+function pycp_isalnum(cp: Int64): Boolean;
+function pycp_isdecimal(cp: Int64): Boolean;
 function pystr_isalnum(const s: AnsiString): Boolean;
 function pystr_ljust(const s: AnsiString; w: Int64): AnsiString;
 function pystr_ljust_c(const s: AnsiString; w: Int64; const fill: AnsiString): AnsiString;
@@ -3789,164 +3797,277 @@ begin
   end;
 end;
 
-{ Case mapping for ONE code point, the simple (1:1) part of Unicode's rules.
+{ Upper and lower case where that is one character, CPython's answers, Unicode
+  16.0.0: runs of first, last, distance (mod 65536). At distance 1 the run is of
+  every second character. PyUpMulti is where upper() makes more characters: the
+  character and up to three it becomes. ESP has these up to U+05FF. }
+const
+{$ifdef PXX_PLATFORM_ESP}
+  PyUpBmp: array[0..344] of Word = (
+    $B5, $B5, $2E7, $E0, $F6, $FFE0, $F8, $FE, $FFE0, $FF, $FF, $79, $101,
+    $12F, $FFFF, $131, $131, $FF18, $133, $137, $FFFF, $13A, $148, $FFFF, $14B,
+    $177, $FFFF, $17A, $17E, $FFFF, $17F, $17F, $FED4, $180, $180, $C3, $183,
+    $185, $FFFF, $188, $188, $FFFF, $18C, $18C, $FFFF, $192, $192, $FFFF, $195,
+    $195, $61, $199, $199, $FFFF, $19A, $19A, $A3, $19B, $19B, $A641, $19E,
+    $19E, $82, $1A1, $1A5, $FFFF, $1A8, $1A8, $FFFF, $1AD, $1AD, $FFFF, $1B0,
+    $1B0, $FFFF, $1B4, $1B6, $FFFF, $1B9, $1B9, $FFFF, $1BD, $1BD, $FFFF, $1BF,
+    $1BF, $38, $1C5, $1C5, $FFFF, $1C6, $1C6, $FFFE, $1C8, $1C8, $FFFF, $1C9,
+    $1C9, $FFFE, $1CB, $1CB, $FFFF, $1CC, $1CC, $FFFE, $1CE, $1DC, $FFFF, $1DD,
+    $1DD, $FFB1, $1DF, $1EF, $FFFF, $1F2, $1F2, $FFFF, $1F3, $1F3, $FFFE, $1F5,
+    $1F5, $FFFF, $1F9, $21F, $FFFF, $223, $233, $FFFF, $23C, $23C, $FFFF, $23F,
+    $240, $2A3F, $242, $242, $FFFF, $247, $24F, $FFFF, $250, $250, $2A1F, $251,
+    $251, $2A1C, $252, $252, $2A1E, $253, $253, $FF2E, $254, $254, $FF32, $256,
+    $257, $FF33, $259, $259, $FF36, $25B, $25B, $FF35, $25C, $25C, $A54F, $260,
+    $260, $FF33, $261, $261, $A54B, $263, $263, $FF31, $264, $264, $A567, $265,
+    $265, $A528, $266, $266, $A544, $268, $268, $FF2F, $269, $269, $FF2D, $26A,
+    $26A, $A544, $26B, $26B, $29F7, $26C, $26C, $A541, $26F, $26F, $FF2D, $271,
+    $271, $29FD, $272, $272, $FF2B, $275, $275, $FF2A, $27D, $27D, $29E7, $280,
+    $280, $FF26, $282, $282, $A543, $283, $283, $FF26, $287, $287, $A52A, $288,
+    $288, $FF26, $289, $289, $FFBB, $28A, $28B, $FF27, $28C, $28C, $FFB9, $292,
+    $292, $FF25, $29D, $29D, $A515, $29E, $29E, $A512, $345, $345, $54, $371,
+    $373, $FFFF, $377, $377, $FFFF, $37B, $37D, $82, $3AC, $3AC, $FFDA, $3AD,
+    $3AF, $FFDB, $3B1, $3C1, $FFE0, $3C2, $3C2, $FFE1, $3C3, $3CB, $FFE0, $3CC,
+    $3CC, $FFC0, $3CD, $3CE, $FFC1, $3D0, $3D0, $FFC2, $3D1, $3D1, $FFC7, $3D5,
+    $3D5, $FFD1, $3D6, $3D6, $FFCA, $3D7, $3D7, $FFF8, $3D9, $3EF, $FFFF, $3F0,
+    $3F0, $FFAA, $3F1, $3F1, $FFB0, $3F2, $3F2, $7, $3F3, $3F3, $FF8C, $3F5,
+    $3F5, $FFA0, $3F8, $3F8, $FFFF, $3FB, $3FB, $FFFF, $430, $44F, $FFE0, $450,
+    $45F, $FFB0, $461, $481, $FFFF, $48B, $4BF, $FFFF, $4C2, $4CE, $FFFF, $4CF,
+    $4CF, $FFF1, $4D1, $52F, $FFFF, $561, $586, $FFD0);
+  PyLowBmp: array[0..254] of Word = (
+    $C0, $D6, $20, $D8, $DE, $20, $100, $12E, $1, $132, $136, $1, $139, $147,
+    $1, $14A, $176, $1, $178, $178, $FF87, $179, $17D, $1, $181, $181, $D2,
+    $182, $184, $1, $186, $186, $CE, $187, $187, $1, $189, $18A, $CD, $18B,
+    $18B, $1, $18E, $18E, $4F, $18F, $18F, $CA, $190, $190, $CB, $191, $191,
+    $1, $193, $193, $CD, $194, $194, $CF, $196, $196, $D3, $197, $197, $D1,
+    $198, $198, $1, $19C, $19C, $D3, $19D, $19D, $D5, $19F, $19F, $D6, $1A0,
+    $1A4, $1, $1A6, $1A6, $DA, $1A7, $1A7, $1, $1A9, $1A9, $DA, $1AC, $1AC, $1,
+    $1AE, $1AE, $DA, $1AF, $1AF, $1, $1B1, $1B2, $D9, $1B3, $1B5, $1, $1B7,
+    $1B7, $DB, $1B8, $1B8, $1, $1BC, $1BC, $1, $1C4, $1C4, $2, $1C5, $1C5, $1,
+    $1C7, $1C7, $2, $1C8, $1C8, $1, $1CA, $1CA, $2, $1CB, $1DB, $1, $1DE, $1EE,
+    $1, $1F1, $1F1, $2, $1F2, $1F4, $1, $1F6, $1F6, $FF9F, $1F7, $1F7, $FFC8,
+    $1F8, $21E, $1, $220, $220, $FF7E, $222, $232, $1, $23A, $23A, $2A2B, $23B,
+    $23B, $1, $23D, $23D, $FF5D, $23E, $23E, $2A28, $241, $241, $1, $243, $243,
+    $FF3D, $244, $244, $45, $245, $245, $47, $246, $24E, $1, $370, $372, $1,
+    $376, $376, $1, $37F, $37F, $74, $386, $386, $26, $388, $38A, $25, $38C,
+    $38C, $40, $38E, $38F, $3F, $391, $3A1, $20, $3A3, $3AB, $20, $3CF, $3CF,
+    $8, $3D8, $3EE, $1, $3F4, $3F4, $FFC4, $3F7, $3F7, $1, $3F9, $3F9, $FFF9,
+    $3FA, $3FA, $1, $3FD, $3FF, $FF7E, $400, $40F, $50, $410, $42F, $20, $460,
+    $480, $1, $48A, $4BE, $1, $4C0, $4C0, $F, $4C1, $4CD, $1, $4D0, $52E, $1,
+    $531, $556, $30);
+  PyUpMulti: array[0..23] of Word = (
+    $DF, $53, $53, $0, $149, $2BC, $4E, $0, $1F0, $4A, $30C, $0, $390, $399,
+    $308, $301, $3B0, $3A5, $308, $301, $587, $535, $552, $0);
+{$else}
+  PyUpBmp: array[0..569] of Word = (
+    $B5, $B5, $2E7, $E0, $F6, $FFE0, $F8, $FE, $FFE0, $FF, $FF, $79, $101,
+    $12F, $FFFF, $131, $131, $FF18, $133, $137, $FFFF, $13A, $148, $FFFF, $14B,
+    $177, $FFFF, $17A, $17E, $FFFF, $17F, $17F, $FED4, $180, $180, $C3, $183,
+    $185, $FFFF, $188, $188, $FFFF, $18C, $18C, $FFFF, $192, $192, $FFFF, $195,
+    $195, $61, $199, $199, $FFFF, $19A, $19A, $A3, $19B, $19B, $A641, $19E,
+    $19E, $82, $1A1, $1A5, $FFFF, $1A8, $1A8, $FFFF, $1AD, $1AD, $FFFF, $1B0,
+    $1B0, $FFFF, $1B4, $1B6, $FFFF, $1B9, $1B9, $FFFF, $1BD, $1BD, $FFFF, $1BF,
+    $1BF, $38, $1C5, $1C5, $FFFF, $1C6, $1C6, $FFFE, $1C8, $1C8, $FFFF, $1C9,
+    $1C9, $FFFE, $1CB, $1CB, $FFFF, $1CC, $1CC, $FFFE, $1CE, $1DC, $FFFF, $1DD,
+    $1DD, $FFB1, $1DF, $1EF, $FFFF, $1F2, $1F2, $FFFF, $1F3, $1F3, $FFFE, $1F5,
+    $1F5, $FFFF, $1F9, $21F, $FFFF, $223, $233, $FFFF, $23C, $23C, $FFFF, $23F,
+    $240, $2A3F, $242, $242, $FFFF, $247, $24F, $FFFF, $250, $250, $2A1F, $251,
+    $251, $2A1C, $252, $252, $2A1E, $253, $253, $FF2E, $254, $254, $FF32, $256,
+    $257, $FF33, $259, $259, $FF36, $25B, $25B, $FF35, $25C, $25C, $A54F, $260,
+    $260, $FF33, $261, $261, $A54B, $263, $263, $FF31, $264, $264, $A567, $265,
+    $265, $A528, $266, $266, $A544, $268, $268, $FF2F, $269, $269, $FF2D, $26A,
+    $26A, $A544, $26B, $26B, $29F7, $26C, $26C, $A541, $26F, $26F, $FF2D, $271,
+    $271, $29FD, $272, $272, $FF2B, $275, $275, $FF2A, $27D, $27D, $29E7, $280,
+    $280, $FF26, $282, $282, $A543, $283, $283, $FF26, $287, $287, $A52A, $288,
+    $288, $FF26, $289, $289, $FFBB, $28A, $28B, $FF27, $28C, $28C, $FFB9, $292,
+    $292, $FF25, $29D, $29D, $A515, $29E, $29E, $A512, $345, $345, $54, $371,
+    $373, $FFFF, $377, $377, $FFFF, $37B, $37D, $82, $3AC, $3AC, $FFDA, $3AD,
+    $3AF, $FFDB, $3B1, $3C1, $FFE0, $3C2, $3C2, $FFE1, $3C3, $3CB, $FFE0, $3CC,
+    $3CC, $FFC0, $3CD, $3CE, $FFC1, $3D0, $3D0, $FFC2, $3D1, $3D1, $FFC7, $3D5,
+    $3D5, $FFD1, $3D6, $3D6, $FFCA, $3D7, $3D7, $FFF8, $3D9, $3EF, $FFFF, $3F0,
+    $3F0, $FFAA, $3F1, $3F1, $FFB0, $3F2, $3F2, $7, $3F3, $3F3, $FF8C, $3F5,
+    $3F5, $FFA0, $3F8, $3F8, $FFFF, $3FB, $3FB, $FFFF, $430, $44F, $FFE0, $450,
+    $45F, $FFB0, $461, $481, $FFFF, $48B, $4BF, $FFFF, $4C2, $4CE, $FFFF, $4CF,
+    $4CF, $FFF1, $4D1, $52F, $FFFF, $561, $586, $FFD0, $10D0, $10FA, $BC0,
+    $10FD, $10FF, $BC0, $13F8, $13FD, $FFF8, $1C80, $1C80, $E792, $1C81, $1C81,
+    $E793, $1C82, $1C82, $E79C, $1C83, $1C84, $E79E, $1C85, $1C85, $E79D,
+    $1C86, $1C86, $E7A4, $1C87, $1C87, $E7DB, $1C88, $1C88, $89C2, $1C8A,
+    $1C8A, $FFFF, $1D79, $1D79, $8A04, $1D7D, $1D7D, $EE6, $1D8E, $1D8E, $8A38,
+    $1E01, $1E95, $FFFF, $1E9B, $1E9B, $FFC5, $1EA1, $1EFF, $FFFF, $1F00,
+    $1F07, $8, $1F10, $1F15, $8, $1F20, $1F27, $8, $1F30, $1F37, $8, $1F40,
+    $1F45, $8, $1F51, $1F51, $8, $1F53, $1F53, $8, $1F55, $1F55, $8, $1F57,
+    $1F57, $8, $1F60, $1F67, $8, $1F70, $1F71, $4A, $1F72, $1F75, $56, $1F76,
+    $1F77, $64, $1F78, $1F79, $80, $1F7A, $1F7B, $70, $1F7C, $1F7D, $7E, $1FB0,
+    $1FB1, $8, $1FBE, $1FBE, $E3DB, $1FD0, $1FD1, $8, $1FE0, $1FE1, $8, $1FE5,
+    $1FE5, $7, $214E, $214E, $FFE4, $2170, $217F, $FFF0, $2184, $2184, $FFFF,
+    $24D0, $24E9, $FFE6, $2C30, $2C5F, $FFD0, $2C61, $2C61, $FFFF, $2C65,
+    $2C65, $D5D5, $2C66, $2C66, $D5D8, $2C68, $2C6C, $FFFF, $2C73, $2C73,
+    $FFFF, $2C76, $2C76, $FFFF, $2C81, $2CE3, $FFFF, $2CEC, $2CEE, $FFFF,
+    $2CF3, $2CF3, $FFFF, $2D00, $2D25, $E3A0, $2D27, $2D27, $E3A0, $2D2D,
+    $2D2D, $E3A0, $A641, $A66D, $FFFF, $A681, $A69B, $FFFF, $A723, $A72F,
+    $FFFF, $A733, $A76F, $FFFF, $A77A, $A77C, $FFFF, $A77F, $A787, $FFFF,
+    $A78C, $A78C, $FFFF, $A791, $A793, $FFFF, $A794, $A794, $30, $A797, $A7A9,
+    $FFFF, $A7B5, $A7C3, $FFFF, $A7C8, $A7CA, $FFFF, $A7CD, $A7CD, $FFFF,
+    $A7D1, $A7D1, $FFFF, $A7D7, $A7DB, $FFFF, $A7F6, $A7F6, $FFFF, $AB53,
+    $AB53, $FC60, $AB70, $ABBF, $6830, $FF41, $FF5A, $FFE0);
+  PyLowBmp: array[0..530] of Word = (
+    $C0, $D6, $20, $D8, $DE, $20, $100, $12E, $1, $132, $136, $1, $139, $147,
+    $1, $14A, $176, $1, $178, $178, $FF87, $179, $17D, $1, $181, $181, $D2,
+    $182, $184, $1, $186, $186, $CE, $187, $187, $1, $189, $18A, $CD, $18B,
+    $18B, $1, $18E, $18E, $4F, $18F, $18F, $CA, $190, $190, $CB, $191, $191,
+    $1, $193, $193, $CD, $194, $194, $CF, $196, $196, $D3, $197, $197, $D1,
+    $198, $198, $1, $19C, $19C, $D3, $19D, $19D, $D5, $19F, $19F, $D6, $1A0,
+    $1A4, $1, $1A6, $1A6, $DA, $1A7, $1A7, $1, $1A9, $1A9, $DA, $1AC, $1AC, $1,
+    $1AE, $1AE, $DA, $1AF, $1AF, $1, $1B1, $1B2, $D9, $1B3, $1B5, $1, $1B7,
+    $1B7, $DB, $1B8, $1B8, $1, $1BC, $1BC, $1, $1C4, $1C4, $2, $1C5, $1C5, $1,
+    $1C7, $1C7, $2, $1C8, $1C8, $1, $1CA, $1CA, $2, $1CB, $1DB, $1, $1DE, $1EE,
+    $1, $1F1, $1F1, $2, $1F2, $1F4, $1, $1F6, $1F6, $FF9F, $1F7, $1F7, $FFC8,
+    $1F8, $21E, $1, $220, $220, $FF7E, $222, $232, $1, $23A, $23A, $2A2B, $23B,
+    $23B, $1, $23D, $23D, $FF5D, $23E, $23E, $2A28, $241, $241, $1, $243, $243,
+    $FF3D, $244, $244, $45, $245, $245, $47, $246, $24E, $1, $370, $372, $1,
+    $376, $376, $1, $37F, $37F, $74, $386, $386, $26, $388, $38A, $25, $38C,
+    $38C, $40, $38E, $38F, $3F, $391, $3A1, $20, $3A3, $3AB, $20, $3CF, $3CF,
+    $8, $3D8, $3EE, $1, $3F4, $3F4, $FFC4, $3F7, $3F7, $1, $3F9, $3F9, $FFF9,
+    $3FA, $3FA, $1, $3FD, $3FF, $FF7E, $400, $40F, $50, $410, $42F, $20, $460,
+    $480, $1, $48A, $4BE, $1, $4C0, $4C0, $F, $4C1, $4CD, $1, $4D0, $52E, $1,
+    $531, $556, $30, $10A0, $10C5, $1C60, $10C7, $10C7, $1C60, $10CD, $10CD,
+    $1C60, $13A0, $13EF, $97D0, $13F0, $13F5, $8, $1C89, $1C89, $1, $1C90,
+    $1CBA, $F440, $1CBD, $1CBF, $F440, $1E00, $1E94, $1, $1E9E, $1E9E, $E241,
+    $1EA0, $1EFE, $1, $1F08, $1F0F, $FFF8, $1F18, $1F1D, $FFF8, $1F28, $1F2F,
+    $FFF8, $1F38, $1F3F, $FFF8, $1F48, $1F4D, $FFF8, $1F59, $1F59, $FFF8,
+    $1F5B, $1F5B, $FFF8, $1F5D, $1F5D, $FFF8, $1F5F, $1F5F, $FFF8, $1F68,
+    $1F6F, $FFF8, $1F88, $1F8F, $FFF8, $1F98, $1F9F, $FFF8, $1FA8, $1FAF,
+    $FFF8, $1FB8, $1FB9, $FFF8, $1FBA, $1FBB, $FFB6, $1FBC, $1FBC, $FFF7,
+    $1FC8, $1FCB, $FFAA, $1FCC, $1FCC, $FFF7, $1FD8, $1FD9, $FFF8, $1FDA,
+    $1FDB, $FF9C, $1FE8, $1FE9, $FFF8, $1FEA, $1FEB, $FF90, $1FEC, $1FEC,
+    $FFF9, $1FF8, $1FF9, $FF80, $1FFA, $1FFB, $FF82, $1FFC, $1FFC, $FFF7,
+    $2126, $2126, $E2A3, $212A, $212A, $DF41, $212B, $212B, $DFBA, $2132,
+    $2132, $1C, $2160, $216F, $10, $2183, $2183, $1, $24B6, $24CF, $1A, $2C00,
+    $2C2F, $30, $2C60, $2C60, $1, $2C62, $2C62, $D609, $2C63, $2C63, $F11A,
+    $2C64, $2C64, $D619, $2C67, $2C6B, $1, $2C6D, $2C6D, $D5E4, $2C6E, $2C6E,
+    $D603, $2C6F, $2C6F, $D5E1, $2C70, $2C70, $D5E2, $2C72, $2C72, $1, $2C75,
+    $2C75, $1, $2C7E, $2C7F, $D5C1, $2C80, $2CE2, $1, $2CEB, $2CED, $1, $2CF2,
+    $2CF2, $1, $A640, $A66C, $1, $A680, $A69A, $1, $A722, $A72E, $1, $A732,
+    $A76E, $1, $A779, $A77B, $1, $A77D, $A77D, $75FC, $A77E, $A786, $1, $A78B,
+    $A78B, $1, $A78D, $A78D, $5AD8, $A790, $A792, $1, $A796, $A7A8, $1, $A7AA,
+    $A7AA, $5ABC, $A7AB, $A7AB, $5AB1, $A7AC, $A7AC, $5AB5, $A7AD, $A7AD,
+    $5ABF, $A7AE, $A7AE, $5ABC, $A7B0, $A7B0, $5AEE, $A7B1, $A7B1, $5AD6,
+    $A7B2, $A7B2, $5AEB, $A7B3, $A7B3, $3A0, $A7B4, $A7C2, $1, $A7C4, $A7C4,
+    $FFD0, $A7C5, $A7C5, $5ABD, $A7C6, $A7C6, $75C8, $A7C7, $A7C9, $1, $A7CB,
+    $A7CB, $5A99, $A7CC, $A7CC, $1, $A7D0, $A7D0, $1, $A7D6, $A7DA, $1, $A7DC,
+    $A7DC, $59BF, $A7F5, $A7F5, $1, $FF21, $FF3A, $20);
+  PyUpMulti: array[0..407] of Word = (
+    $DF, $53, $53, $0, $149, $2BC, $4E, $0, $1F0, $4A, $30C, $0, $390, $399,
+    $308, $301, $3B0, $3A5, $308, $301, $587, $535, $552, $0, $1E96, $48, $331,
+    $0, $1E97, $54, $308, $0, $1E98, $57, $30A, $0, $1E99, $59, $30A, $0,
+    $1E9A, $41, $2BE, $0, $1F50, $3A5, $313, $0, $1F52, $3A5, $313, $300,
+    $1F54, $3A5, $313, $301, $1F56, $3A5, $313, $342, $1F80, $1F08, $399, $0,
+    $1F81, $1F09, $399, $0, $1F82, $1F0A, $399, $0, $1F83, $1F0B, $399, $0,
+    $1F84, $1F0C, $399, $0, $1F85, $1F0D, $399, $0, $1F86, $1F0E, $399, $0,
+    $1F87, $1F0F, $399, $0, $1F88, $1F08, $399, $0, $1F89, $1F09, $399, $0,
+    $1F8A, $1F0A, $399, $0, $1F8B, $1F0B, $399, $0, $1F8C, $1F0C, $399, $0,
+    $1F8D, $1F0D, $399, $0, $1F8E, $1F0E, $399, $0, $1F8F, $1F0F, $399, $0,
+    $1F90, $1F28, $399, $0, $1F91, $1F29, $399, $0, $1F92, $1F2A, $399, $0,
+    $1F93, $1F2B, $399, $0, $1F94, $1F2C, $399, $0, $1F95, $1F2D, $399, $0,
+    $1F96, $1F2E, $399, $0, $1F97, $1F2F, $399, $0, $1F98, $1F28, $399, $0,
+    $1F99, $1F29, $399, $0, $1F9A, $1F2A, $399, $0, $1F9B, $1F2B, $399, $0,
+    $1F9C, $1F2C, $399, $0, $1F9D, $1F2D, $399, $0, $1F9E, $1F2E, $399, $0,
+    $1F9F, $1F2F, $399, $0, $1FA0, $1F68, $399, $0, $1FA1, $1F69, $399, $0,
+    $1FA2, $1F6A, $399, $0, $1FA3, $1F6B, $399, $0, $1FA4, $1F6C, $399, $0,
+    $1FA5, $1F6D, $399, $0, $1FA6, $1F6E, $399, $0, $1FA7, $1F6F, $399, $0,
+    $1FA8, $1F68, $399, $0, $1FA9, $1F69, $399, $0, $1FAA, $1F6A, $399, $0,
+    $1FAB, $1F6B, $399, $0, $1FAC, $1F6C, $399, $0, $1FAD, $1F6D, $399, $0,
+    $1FAE, $1F6E, $399, $0, $1FAF, $1F6F, $399, $0, $1FB2, $1FBA, $399, $0,
+    $1FB3, $391, $399, $0, $1FB4, $386, $399, $0, $1FB6, $391, $342, $0, $1FB7,
+    $391, $342, $399, $1FBC, $391, $399, $0, $1FC2, $1FCA, $399, $0, $1FC3,
+    $397, $399, $0, $1FC4, $389, $399, $0, $1FC6, $397, $342, $0, $1FC7, $397,
+    $342, $399, $1FCC, $397, $399, $0, $1FD2, $399, $308, $300, $1FD3, $399,
+    $308, $301, $1FD6, $399, $342, $0, $1FD7, $399, $308, $342, $1FE2, $3A5,
+    $308, $300, $1FE3, $3A5, $308, $301, $1FE4, $3A1, $313, $0, $1FE6, $3A5,
+    $342, $0, $1FE7, $3A5, $308, $342, $1FF2, $1FFA, $399, $0, $1FF3, $3A9,
+    $399, $0, $1FF4, $38F, $399, $0, $1FF6, $3A9, $342, $0, $1FF7, $3A9, $342,
+    $399, $1FFC, $3A9, $399, $0, $FB00, $46, $46, $0, $FB01, $46, $49, $0,
+    $FB02, $46, $4C, $0, $FB03, $46, $46, $49, $FB04, $46, $46, $4C, $FB05,
+    $53, $54, $0, $FB06, $53, $54, $0, $FB13, $544, $546, $0, $FB14, $544,
+    $535, $0, $FB15, $544, $53B, $0, $FB16, $54E, $546, $0, $FB17, $544, $53D,
+    $0);
+  PyUpHi: array[0..32] of LongInt = (
+    $10428, $1044F, $28, $104D8, $104FB, $28, $10597, $105A1, $27, $105A3,
+    $105B1, $27, $105B3, $105B9, $27, $105BB, $105BC, $27, $10CC0, $10CF2, $40,
+    $10D70, $10D85, $20, $118C0, $118DF, $20, $16E60, $16E7F, $20, $1E922,
+    $1E943, $22);
+  PyLowHi: array[0..32] of LongInt = (
+    $10400, $10427, $28, $104B0, $104D3, $28, $10570, $1057A, $27, $1057C,
+    $1058A, $27, $1058C, $10592, $27, $10594, $10595, $27, $10C80, $10CB2, $40,
+    $10D50, $10D65, $20, $118A0, $118BF, $20, $16E40, $16E5F, $20, $1E900,
+    $1E921, $22);
+{$endif}
 
-  ASCII plus the European blocks whose case pairs are pure arithmetic:
-  Latin-1 Supplement, Latin Extended-A, Greek and Cyrillic. That is a few
-  ranges of code, not a Unicode database, and it covers essentially all
-  European text — which is the "256-entry table" the ticket asks for, done at
-  code-point level because NilPy strings are UTF-8 and character-indexed
-  (they stopped being byte-indexed 2026-08-14).
-
-  Deliberately NOT here: any mapping that changes the code-point COUNT.
-  `'ß'.upper()` is `'SS'` and `'ﬁ'.upper()` is `'FI'` in CPython, which a 1:1
-  mapper cannot express — that is its own ticket
-  (bug-nilpy-case-mapping-cannot-change-code-point-count), and leaving those
-  characters ALONE is the honest answer here rather than a wrong single
-  character. bug-nilpy-non-ascii-string-surface-measured }
-function PyCpUpper(cp: Int64): Int64;
+function PyCaseIn(const t: array of Word; cp: Integer): Integer;
+var lo, hi, mid, d: Integer;
 begin
-  PyCpUpper := cp;
-  if (cp >= 97) and (cp <= 122) then begin PyCpUpper := cp - 32; Exit; end;
-  if cp < 128 then Exit;
-  { Latin-1 Supplement: à-þ -> À-Þ, minus ÷ (which is not a letter) and ß }
-  if (cp >= $E0) and (cp <= $FE) and (cp <> $F7) then
-  begin PyCpUpper := cp - 32; Exit; end;
-  if cp = $FF then begin PyCpUpper := $178; Exit; end;   { ÿ -> Ÿ }
-  if cp = $B5 then begin PyCpUpper := $39C; Exit; end;   { µ MICRO SIGN -> Μ }
-  if cp = $17F then begin PyCpUpper := $53; Exit; end;   { ſ long s -> S }
-  { The Turkish dotted/dotless I is NOT the adjacent pair its code points look
-    like: `'ı'.upper()` is ASCII `I`, and `'İ'.lower()` is `i` plus a COMBINING
-    DOT — two code points, so it is left alone rather than answered wrongly.
-    Taken as a pair (which the surrounding Extended-A band would do) this
-    produced İ for upper('ı') and ı for lower('İ'), the only two characters in
-    a 0..$500 sweep where we answered a DIFFERENT character rather than none. }
-  if cp = $131 then begin PyCpUpper := $49; Exit; end;
-  if cp = $130 then Exit;
-  { Latin Extended-A comes in adjacent PAIRS, but which half is the capital
-    flips twice across the block: even-upper through $137, ODD-upper for
-    $139-$148 (that is where Ł/ł live — reading the whole block as even-upper
-    left `'łódź'.upper()` with one letter unchanged), even-upper again to $177,
-    then odd-upper for $179-$17E (Ź/Ż/Ž). $138 and $149 have no pair. }
-  if (cp >= $100) and (cp <= $137) and ((cp and 1) = 1) then
-  begin PyCpUpper := cp - 1; Exit; end;
-  if (cp >= $139) and (cp <= $148) and ((cp and 1) = 0) then
-  begin PyCpUpper := cp - 1; Exit; end;
-  if (cp >= $14A) and (cp <= $177) and ((cp and 1) = 1) then
-  begin PyCpUpper := cp - 1; Exit; end;
-  if (cp >= $17A) and (cp <= $17E) and ((cp and 1) = 0) then
-  begin PyCpUpper := cp - 1; Exit; end;
-  { Greek: α-ω -> Α-Ω, with final sigma folding onto Σ like every other sigma }
-  if cp = $3C2 then begin PyCpUpper := $3A3; Exit; end;
-  if (cp >= $3B1) and (cp <= $3C9) then begin PyCpUpper := cp - 32; Exit; end;
-  { ...and the ACCENTED Greek vowels, whose capitals sit in a separate block —
-    scattered, so listed rather than derived. Without these `'αθήνα'.upper()`
-    left the one accented letter alone, which is the same one-character-wrong
-    failure the Latin block had. }
-  if cp = $3AC then begin PyCpUpper := $386; Exit; end;
-  if (cp >= $3AD) and (cp <= $3AF) then begin PyCpUpper := cp - 37; Exit; end;
-  if cp = $3CA then begin PyCpUpper := $3AA; Exit; end;
-  if cp = $3CB then begin PyCpUpper := $3AB; Exit; end;
-  if cp = $3CC then begin PyCpUpper := $38C; Exit; end;
-  if (cp >= $3CD) and (cp <= $3CE) then begin PyCpUpper := cp - 63; Exit; end;
-  { Cyrillic: а-я -> А-Я, and the separate ё-џ block }
-  if (cp >= $430) and (cp <= $44F) then begin PyCpUpper := cp - 32; Exit; end;
-  if (cp >= $450) and (cp <= $45F) then begin PyCpUpper := cp - 80; Exit; end;
-  { Armenian: ա-ֆ -> Ա-Ֆ, offset 48. Reached by ordinary Armenian text and also
-    by the title form of the և ligature, whose expansion's second letter has to
-    lower. }
-  if (cp >= $561) and (cp <= $586) then begin PyCpUpper := cp - 48; Exit; end;
+  Result := cp;
+  lo := 0;
+  hi := Length(t) div 3 - 1;
+  while lo < hi do
+  begin
+    mid := (lo + hi + 1) div 2;
+    if t[mid * 3] <= cp then lo := mid else hi := mid - 1;
+  end;
+  lo := lo * 3;
+  if (cp < t[lo]) or (cp > t[lo + 1]) then Exit;
+  d := t[lo + 2];
+  if ((d = 1) or (d = $FFFF)) and (((cp - t[lo]) and 1) = 1) then Exit;
+  Result := (cp + d) and $FFFF;
+end;
+
+function PyCpUpper(cp: Int64): Int64;
+{$ifndef PXX_PLATFORM_ESP}
+var i: Integer;
+{$endif}
+begin
+  Result := cp;
+  if cp < 128 then
+  begin
+    if (cp >= 97) and (cp <= 122) then Result := cp - 32;
+  end
+  else if cp < $10000 then Result := PyCaseIn(PyUpBmp, cp)
+{$ifndef PXX_PLATFORM_ESP}
+  else
+  begin
+    i := 0;
+    while i < Length(PyUpHi) do
+    begin
+      if (cp >= PyUpHi[i]) and (cp <= PyUpHi[i + 1]) then Result := cp - PyUpHi[i + 2];
+      i := i + 3;
+    end;
+  end
+{$endif}
+  ;
 end;
 
 function PyCpLower(cp: Int64): Int64;
+{$ifndef PXX_PLATFORM_ESP}
+var i: Integer;
+{$endif}
 begin
-  PyCpLower := cp;
-  if (cp >= 65) and (cp <= 90) then begin PyCpLower := cp + 32; Exit; end;
-  if cp < 128 then Exit;
-  if (cp >= $C0) and (cp <= $DE) and (cp <> $D7) then
-  begin PyCpLower := cp + 32; Exit; end;
-  if cp = $178 then begin PyCpLower := $FF; Exit; end;
-  { see PyCpUpper: `'İ'.lower()` is two code points, so this one stays put }
-  if (cp = $130) or (cp = $131) then Exit;
-  if (cp >= $100) and (cp <= $137) and ((cp and 1) = 0) then
-  begin PyCpLower := cp + 1; Exit; end;
-  if (cp >= $139) and (cp <= $148) and ((cp and 1) = 1) then
-  begin PyCpLower := cp + 1; Exit; end;
-  if (cp >= $14A) and (cp <= $177) and ((cp and 1) = 0) then
-  begin PyCpLower := cp + 1; Exit; end;
-  if (cp >= $179) and (cp <= $17D) and ((cp and 1) = 1) then
-  begin PyCpLower := cp + 1; Exit; end;
-  if (cp >= $391) and (cp <= $3A9) then begin PyCpLower := cp + 32; Exit; end;
-  if cp = $386 then begin PyCpLower := $3AC; Exit; end;
-  if (cp >= $388) and (cp <= $38A) then begin PyCpLower := cp + 37; Exit; end;
-  if cp = $38C then begin PyCpLower := $3CC; Exit; end;
-  if (cp >= $38E) and (cp <= $38F) then begin PyCpLower := cp + 63; Exit; end;
-  if cp = $3AA then begin PyCpLower := $3CA; Exit; end;
-  if cp = $3AB then begin PyCpLower := $3CB; Exit; end;
-  if (cp >= $531) and (cp <= $556) then begin PyCpLower := cp + 48; Exit; end;
-  if (cp >= $410) and (cp <= $42F) then begin PyCpLower := cp + 32; Exit; end;
-  if (cp >= $400) and (cp <= $40F) then begin PyCpLower := cp + 80; Exit; end;
-end;
-
-{ The case mappings that CHANGE THE CODE-POINT COUNT — `'ß'.upper()` is `'SS'`,
-  not a single character. A 1:1 mapper cannot express these at all, which is why
-  they were left alone until PyStrMapCase gained a code-point cursor and a
-  growable result; now they are a table.
-
-  Answers '' when the code point has no multi-character upper mapping, so the
-  caller falls through to the ordinary PyCpUpper. The TITLE form CPython uses
-  for capitalize()/title() is this same string with only its first character
-  upper ('Ss', 'Ffi'), which is derived rather than tabulated.
-  bug-nilpy-case-mapping-cannot-change-code-point-count }
-function PyCpUpperStr(cp: Int64): AnsiString;
-begin
-  PyCpUpperStr := '';
-  if cp = $DF then PyCpUpperStr := 'SS'                     { ß }
-  else if cp = $149 then PyCpUpperStr := #$CA#$BC + 'N'     { ŉ -> ʼN }
-  else if cp = $1F0 then PyCpUpperStr := 'J' + #$CC#$8C     { ǰ -> J + caron }
-  else if cp = $587 then PyCpUpperStr := #$D4#$B5#$D5#$92   { և -> ԵՒ }
-  else if cp = $1E96 then PyCpUpperStr := 'H' + #$CC#$B1    { ẖ }
-  else if cp = $1E97 then PyCpUpperStr := 'T' + #$CC#$88    { ẗ }
-  else if cp = $1E98 then PyCpUpperStr := 'W' + #$CC#$8A    { ẘ }
-  else if cp = $1E99 then PyCpUpperStr := 'Y' + #$CC#$8A    { ẙ }
-  else if cp = $FB00 then PyCpUpperStr := 'FF'
-  else if cp = $FB01 then PyCpUpperStr := 'FI'
-  else if cp = $FB02 then PyCpUpperStr := 'FL'
-  else if cp = $FB03 then PyCpUpperStr := 'FFI'
-  else if cp = $FB04 then PyCpUpperStr := 'FFL'
-  else if cp = $FB05 then PyCpUpperStr := 'ST'
-  else if cp = $FB06 then PyCpUpperStr := 'ST';
-end;
-
-{ …and the one in the other direction: `'İ'.lower()` is `i` plus a COMBINING
-  DOT ABOVE, two code points. Its 1:1 sibling is deliberately absent (see
-  PyCpUpper's note on the Turkish dotted/dotless I). }
-function PyCpLowerStr(cp: Int64): AnsiString;
-begin
-  PyCpLowerStr := '';
-  if cp = $130 then PyCpLowerStr := 'i' + #$CC#$87;
-end;
-
-{ An expansion in TITLE form: first character upper, the rest lower — 'Ss' from
-  'SS'. Derived from the upper table rather than tabulated beside it, so the two
-  cannot drift. }
-function PyTitleFormOf(const up: AnsiString): AnsiString;
-var i: Integer; cp: Int64; seenCased: Boolean;
-begin
-  PyTitleFormOf := '';
-  i := 1;
-  seenCased := False;
-  while i <= Length(up) do
+  Result := cp;
+  if cp < 128 then
   begin
-    cp := PyUtf8CpAt(up, i);
-    { lowercase everything after the first CASED character, not after the first
-      character: `'ŉ'.title()` is `ʼN`, whose leading modifier apostrophe is
-      uncased, so the N is the one that stays upper. Lowering by position gave
-      `ʼn`. }
-    if seenCased then cp := PyCpLower(cp)
-    else if (PyCpUpper(cp) <> cp) or (PyCpLower(cp) <> cp) then seenCased := True;
-    PyCpToUtf8(PyTitleFormOf, cp);
-  end;
+    if (cp >= 65) and (cp <= 90) then Result := cp + 32;
+  end
+  else if cp < $10000 then Result := PyCaseIn(PyLowBmp, cp)
+{$ifndef PXX_PLATFORM_ESP}
+  else
+  begin
+    i := 0;
+    while i < Length(PyLowHi) do
+    begin
+      if (cp >= PyLowHi[i]) and (cp <= PyLowHi[i + 1]) then Result := cp + PyLowHi[i + 2];
+      i := i + 3;
+    end;
+  end
+{$endif}
+  ;
 end;
 
 { Walk a UTF-8 string, mapping each code point. `mode` 0 = upper, 1 = lower,
@@ -4023,9 +4144,82 @@ begin
   b.Len := 0;
 end;
 
+{ Where in PyUpMulti cp is, or -1 }
+function PyUpMultiAt(cp: Int64): Integer;
+var lo, hi, mid: Integer;
+begin
+  Result := -1;
+  if (cp < $DF) or (cp > $FFFF) then Exit;
+  lo := 0;
+  hi := Length(PyUpMulti) div 4 - 1;
+  while lo < hi do
+  begin
+    mid := (lo + hi + 1) div 2;
+    if PyUpMulti[mid * 4] <= cp then lo := mid else hi := mid - 1;
+  end;
+  if PyUpMulti[lo * 4] = cp then Result := lo * 4;
+end;
+
+{ title() of one character that has a title case of one character, other than its
+  upper case: the digraphs, Georgian (which has none, so stays), and the Greek
+  vowels with an iota below. -1 for any other. }
+function PyCpTitle(cp: Int64): Int64;
+begin
+  Result := -1;
+  if cp < $1C4 then Exit;
+  if cp <= $1CC then Result := cp - (cp - $1C4) mod 3 + 1
+  else if (cp >= $1F1) and (cp <= $1F3) then Result := $1F2
+  else if (cp >= $10D0) and (cp <= $10FF) then Result := cp
+  else if (cp >= $1F80) and (cp <= $1FAF) then Result := cp or 8
+  else if (cp = $1FB3) or (cp = $1FC3) or (cp = $1FF3) then Result := cp + 9
+  else if (cp = $1FBC) or (cp = $1FCC) or (cp = $1FFC) then Result := cp;
+end;
+
+function PyCpCased(cp: Int64): Boolean;
+begin
+  Result := (PyUniClass(cp) and (PYU_UPPER or PYU_LOWER or PYU_TITLE)) <> 0;
+end;
+
+{ What the final sigma looks through: accents and the signs written inside words }
+function PyCpCaseIgnorable(cp: Int64): Boolean;
+begin
+  case cp of
+    $27, $2E, $3A, $5E, $60, $A8, $AD, $AF, $B4, $B7, $B8, $2B0..$36F, $387,
+    $483..$489, $591..$5BD, $1AB0..$1AFF, $1DC0..$1DFF, $200B..$200F, $2018,
+    $2019, $2024, $2027, $20D0..$20FF, $FE00..$FE0F, $FE20..$FE2F: Result := True;
+  else
+    Result := False;
+  end;
+end;
+
+{ Is the capital sigma at bytes at..next-1 of s the last letter of a word? }
+function PySigmaFinal(const s: AnsiString; at, next: Integer): Boolean;
+var i, k: Integer; cp: Int64;
+begin
+  Result := False;
+  i := at;
+  repeat
+    if i <= 1 then Exit;
+    Dec(i);
+    while (i > 1) and ((Ord(s[i]) and $C0) = $80) do Dec(i);
+    k := i;
+    cp := PyUtf8CpAt(s, k);
+  until not PyCpCaseIgnorable(cp);
+  if not PyCpCased(cp) then Exit;
+  Result := True;
+  while next <= Length(s) do
+  begin
+    cp := PyUtf8CpAt(s, next);
+    if PyCpCaseIgnorable(cp) then Continue;
+    Result := not PyCpCased(cp);
+    Exit;
+  end;
+end;
+
 function PyStrMapCase(const s: AnsiString; mode: Integer): AnsiString;
-var i, n: Integer; cp, mapped: Int64; first, prevAlnum: Boolean;
-    wantUp, wantTitle: Boolean; sb: TPyStrBuf; src, dst: PByte;
+const cSame = 0; cUp = 1; cLow = 2; cTitle = 3;
+var i, n, at, m, k, want: Integer; cp, t: Int64; inWord, cased: Boolean;
+    sb: TPyStrBuf; src, dst: PByte;
 begin
   n := Length(s);
   if (mode <= 1) and pystr_isascii(s) then
@@ -4046,60 +4240,56 @@ begin
   end;
   PyBufInit(sb);
   i := 1;
-  first := True;
-  prevAlnum := False;
+  inWord := False;
   while i <= n do
   begin
+    at := i;
     cp := PyUtf8CpAt(s, i);
-    mapped := cp;
-    { does this position want the UPPER mapping, the TITLE one, or LOWER? One
-      decision, so the count-changing table below is consulted once rather than
-      per mode. }
-    wantUp := False; wantTitle := False;
-    if mode = 0 then wantUp := True
-    else if mode = 2 then
-    begin
-      if first then wantTitle := True;
-    end
-    else if mode = 3 then
-      { …including a character whose only upper mapping is a multi-character
-        one: `'ß'.swapcase()` is `'SS'`, and asking PyCpUpper alone said "no
-        mapping, so it must already be uppercase" and left it alone }
-      wantUp := (PyCpUpper(cp) <> cp) or (PyCpUpperStr(cp) <> '')
-    else if mode = 4 then
-    begin
-      if not prevAlnum then wantTitle := True;
-      { a character is "in a word" when it has a case mapping either way or is
-        an ASCII digit — CPython's title() rule, near enough for this block }
-      prevAlnum := (PyCpUpper(cp) <> cp) or (PyCpLower(cp) <> cp) or
-                   ((cp >= 48) and (cp <= 57)) or (PyCpUpperStr(cp) <> '') or
-                   (PyCpLowerStr(cp) <> '');
+    case mode of
+      0: want := cUp;
+      1: want := cLow;
+      2: if at = 1 then want := cTitle else want := cLow;
+      3:
+        begin
+          k := PyUniClass(cp);
+          if (k and PYU_UPPER) <> 0 then want := cLow
+          else if (k and PYU_LOWER) <> 0 then want := cUp
+          else want := cSame;
+        end;
+    else
+      if inWord then want := cLow else want := cTitle;
+      inWord := PyCpCased(cp);
     end;
-    { …and a swapcase of an already-uppercase character with a multi-character
-      LOWER mapping }
-    if (mode = 3) and (not wantUp) and (PyCpLowerStr(cp) <> '') then
+    if want = cLow then
     begin
-      PyBufAdd(sb, PyCpLowerStr(cp));
-      first := False;
+      if cp = $130 then begin PyBufCp(sb, 105); PyBufCp(sb, $307); end
+      else if (cp = $3A3) and PySigmaFinal(s, at, i) then PyBufCp(sb, $3C2)
+      else PyBufCp(sb, PyCpLower(cp));
       Continue;
     end;
-    if (mode = 1) and (PyCpLowerStr(cp) <> '') then
+    if want = cSame then begin PyBufCp(sb, cp); Continue; end;
+    if want = cTitle then
     begin
-      PyBufAdd(sb, PyCpLowerStr(cp));
-      first := False;
-      Continue;
+      t := PyCpTitle(cp);
+      if t >= 0 then begin PyBufCp(sb, t); Continue; end;
     end;
-    if (wantUp or wantTitle) and (PyCpUpperStr(cp) <> '') then
+    m := PyUpMultiAt(cp);
+    if m < 0 then begin PyBufCp(sb, PyCpUpper(cp)); Continue; end;
+    { the title form is the same characters, all after the first letter small:
+      'Ss', and for the Greek ones the iota goes below }
+    cased := False;
+    for k := 1 to 3 do
     begin
-      if wantTitle then PyBufAdd(sb, PyTitleFormOf(PyCpUpperStr(cp)))
-      else PyBufAdd(sb, PyCpUpperStr(cp));
-      first := False;
-      Continue;
+      t := PyUpMulti[m + k];
+      if t = 0 then Break;
+      if (want = cTitle) and cased then
+      begin
+        if (cp >= $1F80) and (cp < $2000) and (t = $399) then t := $345
+        else t := PyCpLower(t);
+      end
+      else if PyCpLower(t) <> t then cased := True;
+      PyBufCp(sb, t);
     end;
-    if wantUp or wantTitle then mapped := PyCpUpper(cp)
-    else if mode <> 0 then mapped := PyCpLower(cp);
-    PyBufCp(sb, mapped);
-    first := False;
   end;
   Result := PyBufStr(sb);
 end;
@@ -5006,6 +5196,16 @@ begin
   if k > 1 then Result := PyUniMask[k]
   else if ((cp - lo) and 1) = k then Result := PyAsciiCls[65]
   else Result := PyAsciiCls[97];
+end;
+
+function pycp_isalnum(cp: Int64): Boolean;
+begin
+  Result := (PyUniClass(cp) and PYU_ALNUM) <> 0;
+end;
+
+function pycp_isdecimal(cp: Int64): Boolean;
+begin
+  Result := (PyUniClass(cp) and PYU_DECIMAL) <> 0;
 end;
 
 { s is not empty and every character has one of the bits }
@@ -15618,6 +15818,15 @@ begin
     { takes over rep's rc=1 -- `Result := rep` retained it and the list leaked
       once per variant repeat (see pyadd_v's list arm) }
     r^.VType := 7; r^.Payload := Int64(NativeInt(Pointer(rep)));
+    Exit;
+  end;
+  if (lo <> nil) and (lo is TPyBytes) then
+  begin
+    if (np^.VType = 7) and
+       PyUserObjNoArgDunder(TObject(Pointer(np^.Payload)), '__index__', ixv) then np := @ixv;
+    if (np^.VType <> 1) and (np^.VType <> 2) and (np^.VType <> 4) then
+      PyTypeError(np^.VType, 'an integer to repeat a bytes by');
+    Result := pybytes_repeat(TPyBytes(lo), np^.Payload);
     Exit;
   end;
   sp := nil; np := nil;
@@ -28873,6 +29082,7 @@ begin
   if (b = nil) or (n < 0) then n := 0;
   if b = nil then w := 0 else w := b.count;
   r := TPyBytes.Create(w * n);
+  if b <> nil then r.FIsByteArray := b.FIsByteArray;
   for k := 0 to n - 1 do
     for i := 0 to w - 1 do
       r.put(k * w + i, b.at(i));

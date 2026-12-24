@@ -437,11 +437,19 @@ TRUE item 42
 FALSE only (?:...) group extensions are supported
 ```
 
-The syntax is Python's. Lookahead and lookbehind, backreferences such as
-`\1`, named groups `(?P<name>...)` and possessive quantifiers such as `a++`
-are not supported. `ReCompile` reports each one through `ok` and `error`;
-check `ok` before searching. The [`re`](#re-regular-expressions-for-nil-python)
-entry lists what the same engine does from Python.
+The syntax is Python's. On v451 lookahead and lookbehind, backreferences,
+named groups and possessive quantifiers are not there, and `ok` is `False` for
+a pattern that uses one. The flags there are only those three.
+
+After v451 the engine has all of Python's syntax: those, conditionals
+`(?(1)a|b)`, atomic groups `(?>...)`, inline flags, `\b` and `\B`, and the
+flags `RE_MULTILINE`, `RE_ASCII` and `RE_BYTES` as well. A character is a UTF-8
+code point (a byte with `RE_BYTES`); offsets stay byte offsets, counted from 1.
+The program above then prints `TRUE item 42` and `TRUE`, `error` holds
+Python's message and `errorPos` where in the pattern. `ReExec` takes a start,
+an end and how to match. Case and classes beyond ASCII come from four hooks,
+which Nil Python's `re` fills in; without them every code point from 128 up
+counts as a letter.
 
 ## `random`: seeded generators
 
@@ -826,6 +834,13 @@ Where it differs from CPython, on v451:
 - With two or more groups, `findall` returns lists where CPython returns
   tuples: `re.findall(r"(\w)=(\d)", "a=1 b=2")` prints
   `[['a', '1'], ['b', '2']]`, CPython `[('a', '1'), ('b', '2')]`.
+
+After v451 `re` has all of CPython's syntax and functions: the above, `\b`,
+conditionals and atomic groups, inline flags, `re.M`, `re.A` and `re.U`, bytes
+patterns, a function as `repl`, `finditer`, `expand`, `groupdict`, `span`,
+`lastgroup`, `pos` and `endpos`, tuples from `findall`, and `re.error` with
+`msg`, `pos`, `lineno` and `colno`. `\N{...}`, `re.DEBUG` and matching by
+locale are not there, and `re.Match` and `re.Pattern` cannot be named.
 
 ## `random` for Nil Python
 

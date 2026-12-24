@@ -1,24 +1,29 @@
--- rejected by CPython too --
-'(' re.error
-')' re.error
-'a**' re.error
-'[z-a]' re.error
-'a{2,1}' re.error
-'\\' re.error
--- valid, but not implemented here --
-'(?=a)a' re.error
-'(?<=a)b' re.error
-'(?!a)b' re.error
-'(a)\\1' re.error
-'(?P<n>a)' re.error
-'(?i)a' re.error
-'a++' re.error
+-- not valid --
+'(' re.error: missing ), unterminated subpattern at position 0
+')' re.error: unbalanced parenthesis at position 0
+'a**' re.error: multiple repeat at position 2
+'[z-a]' re.error: bad character range z-a at position 1
+'a{2,1}' re.error: min repeat greater than max repeat at position 2
+'\\' re.error: bad escape (end of pattern) at position 0
+'(?P<1>a)' re.error: bad character in group name '1' at position 4
+'(?<=a*)b' re.error: look-behind requires fixed-width pattern
+'\\2' re.error: invalid group reference 2 at position 1
+'(?z)' re.error: unknown extension ?z at position 1
+'\\q' re.error: bad escape \q at position 0
+-- valid --
+'(?=a)a' compiled
+'(?<=a)b' compiled
+'(?!a)b' compiled
+'(a)\\1' compiled
+'(?P<n>a)' compiled
+'(?i)a' compiled
+'a++' compiled
 -- the module-level functions raise too --
 search re.error
 match re.error
 findall re.error
 sub re.error
 -- a raise is not cached, and valid patterns still work --
-re.error re.error
+re.error: missing ), unterminated subpattern at position 0 re.error: missing ), unterminated subpattern at position 0
 b ['1', '22', '333']
 re.error is an Exception: True

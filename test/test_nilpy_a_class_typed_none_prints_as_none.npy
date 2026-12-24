@@ -1,0 +1,45 @@
+# A def annotated `-> C` may return None, and so may a library function such as
+# re.match: print, str, repr, an f-string and % called the class's __repr__ on
+# nothing and died (runtime error 216).
+class C:
+    def __init__(self, n):
+        self.n = n
+    def __repr__(self):
+        return "C%d" % self.n
+def f(n) -> C:
+    if n > 1:
+        return None
+    return C(n)
+def show(g):
+    try:
+        print(g())
+    except Exception as e:
+        print("EXC", e)
+x = f(2)
+show(lambda: str(f(1)) + repr(f(1)))
+print(x)
+print(f(2))
+print(str(f(2)), repr(f(2)))
+print(f"{f(2)} {x!r} {f(1)}")
+print("%s %r" % (f(2), x))
+class D:
+    def __str__(self):
+        return "D" + str(self.k())
+    def k(self):
+        return 3
+    def me(self):
+        return "<" + str(self) + ">"
+class H:
+    def __init__(self):
+        self.d = D()
+        self.e: D = None
+h = H()
+print(h.d, h.e, str(h.d) + str(h.e), h.d.me(), [h.d.k(), str(h.d)], len(str(h.d)))
+def loop():
+    t = 0
+    for i in range(3000):
+        t += len(str(h.d)) + len(str(f(1))) + len(f"{f(3)}{h.d}")
+    return t
+print(loop())
+import re
+print(re.match("a", "b"), str(re.match("a", "b")), re.match("a", "a"))

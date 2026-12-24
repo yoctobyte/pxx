@@ -1,0 +1,76 @@
+# io.StringIO and io.BytesIO: lines, iteration, positions in characters, bytes from
+# BytesIO, newline=, truncate, and the errors of a closed file or a wrong type.
+import io
+from io import StringIO, BytesIO
+def lines(f):
+    return [x for x in f]
+s = io.StringIO("one\ntwo é\r\nthree")
+print(s.readline(), s.tell(), repr(s.readline()), s.read(2), s.tell(), s.read(), repr(s.read()), repr(s.readline()))
+s.seek(0)
+for line in s:
+    print(repr(line), end=" ")
+print()
+s.seek(4)
+print(list(s), s.seek(0), s.readlines(), s.seek(0), s.readlines(3), next(s, None))
+s.seek(0)
+print(next(s), lines(s))
+s = StringIO()
+print(s.write("héllo\n"), s.write(""), s.tell(), s.getvalue())
+s.writelines(["a", "b\n", "c"])
+print(repr(s.getvalue()), s.seek(1), s.write("E"), s.getvalue(), s.truncate(), repr(s.getvalue()), s.tell())
+s.seek(5)
+s.write("x")
+print(repr(s.getvalue()), s.truncate(1), s.getvalue(), s.tell(), s.readable(), s.writable(), s.seekable(), s.isatty(), s.closed)
+s.flush()
+s.close()
+print(s.closed)
+def tr(f):
+    try:
+        return f()
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)
+print(tr(lambda: s.read()), tr(lambda: s.write("a")), tr(lambda: s.getvalue()))
+s = StringIO("abc")
+b = BytesIO(b"abc")
+print(tr(lambda: s.write(b"x")), tr(lambda: s.write(5)), tr(lambda: b.write("x")), tr(lambda: s.seek(-1)), tr(lambda: s.seek(1, 1)), tr(lambda: s.seek(1, 2)))
+print(tr(lambda: b.seek(-1)), tr(lambda: s.seek(0, 5)), tr(lambda: b.truncate(-1)), tr(lambda: StringIO(5)), tr(lambda: s.fileno()))
+print(b.seek(-2, 2), b.read(), b.seek(-1, 1), b.read(1), b.read(5), b.seek(0, 2), b.write(b"\xff\n\x00z"), b.getvalue(), b.tell())
+b.seek(0)
+print(b.readline(), b.readline(2), b.readlines(), b.seek(0), list(b))
+b.seek(0)
+buf = bytearray(4)
+print(b.readinto(buf), buf, b.read1(2), b.read(None))
+b.seek(9)
+b.write(b"!")
+print(b.getvalue(), len(b.getvalue()), b.getvalue().decode("latin-1") == "abc\xff\n\x00z\0\0!", type(b.getvalue()).__name__, type(s.getvalue()).__name__)
+for x in BytesIO(b"a\nb"):
+    print(x)
+with StringIO("q") as f:
+    print(f.read())
+print(f.closed)
+for nl in ["\n", "", None, "\r\n", "\r"]:
+    s = StringIO("a\r\nb\rc\nd", newline=nl)
+    s.write("Z")
+    s.seek(0, 2)
+    s.write("\r\ne\nf")
+    s.seek(0)
+    print(repr(nl), repr(s.getvalue()), s.readlines())
+print("p", 1, 2, file=s)
+print(repr(s.getvalue()))
+print(io.SEEK_SET, io.SEEK_CUR, io.SEEK_END, isinstance(s, io.StringIO), isinstance(s, io.IOBase), isinstance(b, io.TextIOBase), io.DEFAULT_BUFFER_SIZE)
+class Tee(io.StringIO):
+    def write(self, t):
+        return super().write(t.upper())
+t = Tee()
+t.write("abc")
+print("def", file=t)
+print(repr(t.getvalue()))
+def count(f):
+    n = 0
+    while True:
+        l = f.readline()
+        if not l:
+            break
+        n += len(l)
+    return n
+print(count(StringIO("a\nbb\nccc")), count(BytesIO(b"a\nbb\nccc")))

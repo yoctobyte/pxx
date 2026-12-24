@@ -339,6 +339,13 @@ begin
   end;
 end;
 
+{ rb, br, in any case }
+function PyIsRawBytesPrefix(a, b: Char): Boolean;
+begin
+  Result := (((a = 'r') or (a = 'R')) and ((b = 'b') or (b = 'B'))) or
+            (((a = 'b') or (a = 'B')) and ((b = 'r') or (b = 'R')));
+end;
+
 { Python concatenates adjacent string/f-string literals: `"a" "b"` and, across
   lines inside parentheses, `f"a"\n f"b"`. After a literal is emitted, peek past
   the whitespace that follows; if another string literal begins (optionally
@@ -396,8 +403,11 @@ begin
     if (j + 1 <= srcLen) and PyFStrIsQuote(src[j + 1]) then Result := True;
     if (j + 2 <= srcLen) and PyFStrIsQuote(src[j + 2]) and
        ((((ch = 'r') or (ch = 'R')) and ((src[j + 1] = 'f') or (src[j + 1] = 'F'))) or
-        (((ch = 'f') or (ch = 'F')) and ((src[j + 1] = 'r') or (src[j + 1] = 'R')))) then Result := True;
+        (((ch = 'f') or (ch = 'F')) and ((src[j + 1] = 'r') or (src[j + 1] = 'R'))) or
+        PyIsRawBytesPrefix(ch, src[j + 1])) then Result := True;
   end
+  else if ((ch = 'u') or (ch = 'U')) and (j + 1 <= srcLen) and PyFStrIsQuote(src[j + 1]) then
+    Result := True
   else if PyFStrIsQuote(ch) then Result := True;
 end;
 
@@ -612,10 +622,23 @@ begin
     end;
     { b"..." / b'...' — a BYTES literal, rewritten to bytes("...") so it lands
       on the pylib bytes(str) overload. Same not-tail-of-an-ident guard as f. }
-    if ((c = 'b') or (c = 'B')) and (i + 1 <= n) and PyFStrIsQuote(Source[i + 1]) and
+    { u"..." is "..." }
+    if ((c = 'u') or (c = 'U')) and (i + 1 <= n) and PyFStrIsQuote(Source[i + 1]) and
        ((i = 1) or (not PyIsIdentCont(Source[i - 1]))) then
     begin
+      Inc(i);
+      continue;
+    end;
+    fraw := (i + 2 <= n) and PyFStrIsQuote(Source[i + 2]) and
+            PyIsRawBytesPrefix(c, Source[i + 1]) and
+            ((i = 1) or (not PyIsIdentCont(Source[i - 1])));
+    if fraw or
+       (((c = 'b') or (c = 'B')) and (i + 1 <= n) and PyFStrIsQuote(Source[i + 1]) and
+        ((i = 1) or (not PyIsIdentCont(Source[i - 1])))) then
+    begin
+      if fraw then Inc(i);       { rb"..." }
       q := Source[i + 1];
+      sawTriple := (i + 3 <= n) and (Source[i + 2] = q) and (Source[i + 3] = q);
       runStart := PyFsLen + 1;
       PyFsPut('bytes(');
       { #1 marks the literal as a BYTES body for the main lexer, which strips
@@ -623,8 +646,14 @@ begin
         \U and \N are not escapes. A user-written bytes("\xe9", "utf-8") gets
         no marker and so keeps str semantics, as in CPython. }
       PyFsPutCh(#1);
+      if fraw then PyFsPutCh('r');
       PyFsPutCh(q);
       Inc(i, 2);
+      if sawTriple then
+      begin
+        PyFsPutCh(q); PyFsPutCh(q);
+        Inc(i, 2);
+      end;
       while i <= n do
       begin
         if Source[i] = '\' then
@@ -633,8 +662,21 @@ begin
           if i <= n then begin PyFsPutCh(Source[i]); Inc(i); end;
           continue;
         end;
-        if Source[i] = q then begin PyFsPutCh(q); Inc(i); break; end;
-        if Source[i] = #10 then break;
+        if sawTriple then
+        begin
+          if (Source[i] = q) and (i + 2 <= n) and (Source[i + 1] = q) and (Source[i + 2] = q) then
+          begin
+            PyFsPutCh(q); PyFsPutCh(q); PyFsPutCh(q);
+            Inc(i, 3);
+            break;
+          end;
+          if Source[i] = #10 then Inc(ln);
+        end
+        else
+        begin
+          if Source[i] = q then begin PyFsPutCh(q); Inc(i); break; end;
+          if Source[i] = #10 then break;
+        end;
         PyFsPutCh(Source[i]); Inc(i);
       end;
       PyFsPutCh(')');
@@ -3877,8 +3919,8 @@ begin
         prefix as a one-letter name followed by an ordinary string. }
       rawStr := False;
       bytesStr := False;
-      if (c = #1) and (P + 1 <= Length(Source)) and
-         ((Source[P + 1] = '"') or (Source[P + 1] = '''')) then
+      if (c = #1) and (P + 2 <= Length(Source)) and
+         ((Source[P + 1] = '"') or (Source[P + 1] = '''') or (Source[P + 1] = 'r')) then
       begin
         bytesStr := True;       { the pre-pass's BYTES-literal marker }
         Inc(P);

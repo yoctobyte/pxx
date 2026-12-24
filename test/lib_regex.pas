@@ -187,9 +187,11 @@ begin
   re := ReCompile('*x', RE_NONE);
   CheckBool('bare quantifier fails', re.ok, False);
   re := ReCompile('(?=x)', RE_NONE);
-  CheckBool('lookahead reported unsupported', re.ok, False);
+  CheckBool('lookahead compiles', re.ok, True);
+  CheckInt('lookahead takes nothing', ReSearch(re, 'axb').stops[0], 2);
   re := ReCompile('(a)\1', RE_NONE);
-  CheckBool('backreference reported unsupported', re.ok, False);
+  CheckBool('backreference compiles', re.ok, True);
+  CheckStr('backreference', SearchGroup('(\w)\1', 'abccd', 0), 'cc');
 
   { ---- the songformatter patterns, verbatim ---- }
   CheckStr('chord root split',

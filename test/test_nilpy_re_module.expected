@@ -1,0 +1,32 @@
+re.compile(b'(?P<x>[\xe0-\xff]+)|(\\w)') 0 b'(?P<x>[\xe0-\xff]+)|(\\w)'
+(48, 49) b'0' None (49, 50) b'1' None (50, 51) b'2' None (51, 52) b'3' None (52, 53) b'4' None (53, 54) b'5' None (54, 55) b'6' None (55, 56) b'7' None (56, 57) b'8' None (57, 58) b'9' None (65, 66) b'A' None (66, 67) b'B' None (67, 68) b'C' None (68, 69) b'D' None (69, 70) b'E' None (70, 71) b'F' None (71, 72) b'G' None (72, 73) b'H' None (73, 74) b'I' None (74, 75) b'J' None (75, 76) b'K' None (76, 77) b'L' None (77, 78) b'M' None (78, 79) b'N' None (79, 80) b'O' None (80, 81) b'P' None (81, 82) b'Q' None (82, 83) b'R' None (83, 84) b'S' None (84, 85) b'T' None (85, 86) b'U' None (86, 87) b'V' None (87, 88) b'W' None (88, 89) b'X' None (89, 90) b'Y' None (90, 91) b'Z' None (95, 96) b'_' None (97, 98) b'a' None (98, 99) b'b' None (99, 100) b'c' None (100, 101) b'd' None (101, 102) b'e' None (102, 103) b'f' None (103, 104) b'g' None (104, 105) b'h' None (105, 106) b'i' None (106, 107) b'j' None (107, 108) b'k' None (108, 109) b'l' None (109, 110) b'm' None (110, 111) b'n' None (111, 112) b'o' None (112, 113) b'p' None (113, 114) b'q' None (114, 115) b'r' None (115, 116) b's' None (116, 117) b't' None (117, 118) b'u' None (118, 119) b'v' None (119, 120) b'w' None (120, 121) b'x' None (121, 122) b'y' None (122, 123) b'z' None (224, 256) b'\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' 
+b'<\n><\xe9\n><\n>' [b'--', None, b'a', b'--'] (b'xxyy-', 2)
+b'a\\.b' a\.b\-c\ d_é/%\
+ [(b'a', b'b'), (b'c', b'd')] b'a'
+TypeError cannot use a string pattern on a bytes-like object
+TypeError cannot use a bytes pattern on a string-like object
+TypeError expected string or bytes-like object, got 'int'
+TypeError first argument must be string or compiled pattern
+TypeError sequence item 0: expected str instance, int found
+IndexError no such group
+IndexError no such group
+ValueError cannot process flags argument with a compiled pattern
+IndexError unknown group name 'zz'
+PatternError bad escape \q at position 0
+PatternError missing >, unterminated name at position 3
+PatternError bad character in group name '1-' at position 3
+PatternError bad escape (end of pattern) at position 1
+PatternError octal escape value \777 outside of range 0-0o377 at position 0
+missing ), unterminated subpattern at position 4 (line 2, column 3) | missing ), unterminated subpattern 4 2 3 'a\n  (b'
+<re.Match object; span=(3, 5), match='bb'> <re.Match object; span=(1, 2), match='b'> ['b', 'b'] 3 4 3
+('a', None, 'c') ('a', '-', 'c') {'k': 0} -1 -1 (-1, -1) ('a', 'c') ('ac', 'a', None) ca. acd True {'k': 2}
+['a', '-', None, 'b', None, ',', 'c'] ['', 'a', 'b', 'c', ''] ['a', 'bxc'] ['', 'a', '', 'b', 'c', ''] bbaa -a-b--d- ('aaa', 0)
+a 1 0 5
+bé 2 6 11
+c 3 13 16
+0 2 None
+[('num', '3.14'), ('op', '*'), ('op', '('), ('num', '2'), ('op', '+'), ('op', ')')]
+re.compile("a'b\n", re.DOTALL|re.VERBOSE|re.ASCII) <re.Match object; span=(0, 60), match='aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa>
+falsy
+['a', 'b', 'c'] World Hello
+<re.Match object; span=(0, 2), match='ab'> None 42!

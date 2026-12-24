@@ -1,0 +1,28 @@
+# str.upper/lower/title/swapcase/capitalize for every code point below U+1F000,
+# as one checksum per 256: letters outside Latin-1, Greek and Cyrillic stayed as
+# they were ("việt".upper()), title() took a digit for part of a word, and a
+# final sigma was not one. Also `bytes * n` where the bytes are in a variant.
+def show(name, f):
+    h = 0
+    n = 0
+    for c in range(0x1F000):
+        if 0xD800 <= c < 0xE000:
+            continue
+        t = f(chr(c))
+        for q in t:
+            h = (h * 31 + ord(q)) % 1000000007
+        h = (h * 31 + 7) % 1000000007
+        if c % 256 == 255:
+            print(name, hex(c), h)
+            h = 0
+show("upper", lambda s: s.upper())
+show("lower", lambda s: s.lower())
+show("title", lambda s: s.title())
+show("swap", lambda s: s.swapcase())
+show("cap", lambda s: s.capitalize())
+show("title2", lambda s: (s + "ab").title())
+for s in ["việt nam", "ΟΔΥΣΣΕΥΣ ΣΑΣ. Σ ΑΣ' Σ", "a1b c'd e_f", "ßa ßb", "ǆabc", "ﬁn ŉa", "ᾳᾲx", "İI", "aΣ\u0301", "Σ", "ქართული", "x"]:
+    print(s.upper(), s.lower(), s.title(), s.capitalize(), s.swapcase())
+def f(x):
+    return x * 2
+print(f(b"xy"), f([1]), f("a"), 3 * b"x", f(bytearray(b"q")))

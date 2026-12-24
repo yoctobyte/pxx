@@ -1,0 +1,250 @@
+1 40 ['[]', "['\\n']", 'ERR invalid group reference 2 at position 1']
+2 112 ['[]', "['.c']", "'.c'"]
+3 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '', '']", "['', 'b', 'b', 'b', 'c', 'É', 'c', '']", "'\\\\n\\nb\\\\n\\nb\\\\n\\nb\\\\n\\nc\\\\n\\nÉ\\\\n\\nc\\\\n\\n'"]
+4 40 ['[]', "['']", "''"]
+5 ERR 'nothing to repeat at position 17'
+6 ERR 'unknown extension ?Pa at position 1'
+7 ERR 'nothing to repeat at position 42'
+8 32 ["<re.Match object; span=(3, 4), match='\\n'>", '[(3, 4)]NoneNone', "['\\n']", "['cbc', '']", 'ERR invalid group reference 1 at position 2']
+9 ERR 'nothing to repeat at position 17'
+10 40 ["<re.Match object; span=(4, 7), match='-c\\n'>", '[(4, 7)]NoneNone', "['-c\\n']", "['bcB1', '']", "'bcB1[-c\\n]'"]
+11 40 ['[]', "['ßbBBxB- ']", "'ßbBBxB- '"]
+12 96 ['[]', "['cééa']", "'cééa'"]
+13 ERR 'cannot refer to an open group at position 45'
+14 ERR 'nothing to repeat at position 14'
+15 ERR 'cannot refer to an open group at position 7'
+16 112 ['[]', "['ß _ ébA_']", 'ERR invalid group reference 2 at position 1']
+17 32 ["<re.Match object; span=(1, 1), match=''>", '[(1, 1)]NoneNone', '(1, 1)()', "['']", "['É', 'a']", "'É-a'"]
+18 ERR 'cannot refer to an open group at position 25'
+19 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '.', '']", "['', 'c', 'a', 'c', 'ß', '', '', '']", "'-c-a-c-ß---'"]
+20 32 ['[]', "['x\\nÉß..b']", "'x\\nÉß..b'"]
+21 32 ['[]', "['.é']", "'.é'"]
+22 32 ["<re.Match object; span=(2, 4), match='ßb'>", '[(2, 4), (3, 4)]1n1', "['b', 'b']", "['aé', 'b', '', 'b', 'a']", "'aé<b><b>a'"]
+23 48 ['[]', "['bbAb_ 1']", 'ERR invalid group reference 2 at position 1']
+24 ERR 'cannot refer to an open group at position 29'
+25 ERR 'cannot refer to an open group at position 11'
+26 32 ["<re.Match object; span=(1, 2), match='_'>", '[(1, 2), (1, 2)]1None', "(1, 2)('_',)", "['_']", "['1', '_', '']", "'1<_>'"]
+27 ERR 'bad character range é-( at position 2'
+28 96 ['[]', "['x\\nab._']", "'x\\nab._'"]
+29 ERR 'nothing to repeat at position 3'
+30 ERR 'cannot refer to an open group at position 12'
+31 32 ['[]', "['ax']", "'ax'"]
+32 ERR 'cannot refer to an open group at position 8'
+33 32 ['[]', "['bA\\nc_ß']", 'ERR invalid group reference 1 at position 2']
+34 34 ["<re.Match object; span=(8, 9), match='b'>", '[(8, 9)]NoneNone', "['b']", "[' .cA\\n1É.', '']", "' .cA\\n1É.-'"]
+35 ERR 'cannot refer to an open group at position 11'
+36 32 ['[]', "['.xÉÉ']", "'.xÉÉ'"]
+37 256 ['[]', "['aaß']", "'aaß'"]
+38 ERR 'nothing to repeat at position 1'
+39 ERR 'cannot refer to an open group at position 17'
+40 32 ['[]', "['B-_x-']", "'B-_x-'"]
+41 34 ['[]', "['.b A__.b']", "'.b A__.b'"]
+42 ERR 'nothing to repeat at position 11'
+43 42 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0), (0, 0)]1None', "['', '', '', '']", "['', '', 'aca_', '', '\\n', '', 'cbB', '', '']", 'ERR invalid group reference 2 at position 1']
+44 32 ["<re.Match object; span=(0, 1), match='a'>", '[(0, 1), (0, 1)]1n1', "(1, 2)('x',)", "['a', 'x', 'c', 'b', '_', 'a', 'B', '', '']", "['', 'a', '', 'x', '', 'c', '', 'b', '', '_', '', 'a', '', 'B', '', None, 'b', None, '']", "'--------b-'"]
+45 32 ['[]', "['AcßaÉ']", 'ERR invalid group reference 2 at position 1']
+46 32 ["<re.Match object; span=(5, 6), match='b'>", '[(5, 6)]NoneNone', "['b']", "['Abax_', '']", "'Abax_-'"]
+47 ERR 'nothing to repeat at position 4'
+48 32 ['[]', "['-é_cAc']", 'ERR invalid group reference 2 at position 1']
+49 ERR 'nothing to repeat at position 9'
+50 ERR 'cannot refer to an open group at position 7'
+51 ERR 'cannot refer to an open group at position 23'
+52 40 ["<re.Match object; span=(1, 2), match='_'>", '[(1, 2)]NoneNone', '(1, 2)()', "['_']", "['É', 'xA.a É']", 'ERR invalid group reference 1 at position 2']
+53 ERR 'nothing to repeat at position 13'
+54 320 ['[]', "['.cb']", "'.cb'"]
+55 96 ["<re.Match object; span=(2, 2), match=''>", '[(2, 2)]NoneNone', "['']", "['_ß', '']", 'ERR invalid group reference 2 at position 1']
+56 34 ['[]', "['.BÉ']", "'.BÉ'"]
+57 32 ["<re.Match object; span=(0, 1), match='\\n'>", '[(0, 1), (-1, -1)]NoneNone', "['']", "['', None, 'ßAaaA']", "'\\\\n\\nßAaaA'"]
+58 258 ['[]', "['cAx1.\\n1x']", "'cAx1.\\n1x'"]
+59 40 ["<re.Match object; span=(0, 3), match='\\nx1'>", '[(0, 3)]NoneNone', '(1, 3)()', '(0, 3){}', "['\\nx1']", "['', '']", "'-'"]
+60 ERR 'nothing to repeat at position 18'
+61 32 ['[]', "['\\ncß-bA']", 'ERR invalid group reference 2 at position 1']
+62 34 ["<re.Match object; span=(1, 4), match='ÉAc'>", '[(1, 4)]NoneNone', '(1, 4)()', "['ÉAc']", "['x', 'bcb']", 'ERR invalid group reference 1 at position 2']
+63 32 ['[]', "['Éé\\nb éax']", "'Éé\\nb éax'"]
+64 258 ["<re.Match object; span=(4, 5), match='É'>", '[(4, 5)]NoneNone', "['É']", "['caaA', '1']", 'ERR invalid group reference 2 at position 1']
+65 ERR 'cannot refer to an open group at position 17'
+66 32 ['[]', "['AÉ-é_\\nB']", "'AÉ-é_\\nB'"]
+67 ERR 'nothing to repeat at position 2'
+68 32 ["<re.Match object; span=(4, 5), match='a'>", '[(4, 5)]NoneNone', "['a']", "['Acc\\n', 'éA']", 'ERR invalid group reference 2 at position 1']
+69 40 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', ' ', '', '', ' .', '']", "['', 'x', 'é', '', '1', 'A', '', '']", 'ERR invalid group reference 1 at position 2']
+70 ERR 'nothing to repeat at position 7'
+71 56 ['[]', "['-É.A..b']", "'-É.A..b'"]
+72 32 ["<re.Match object; span=(0, 1), match='A'>", '[(0, 1)]NoneNone', '(1, 2)()', '(0, 8){}', "['A', 'B', 'x', 'É', 'é', 'c', 'é', 'c']", "['', '', '', '', '', '', '', '', '']", 'ERR invalid group reference 2 at position 1']
+73 32 ['[]', "['bc..\\n']", "'bc..\\n'"]
+74 42 ['[]', "['\\nccc1é']", 'ERR invalid group reference 2 at position 1']
+75 ERR 'nothing to repeat at position 20'
+76 32 ['[]', "['']", 'ERR invalid group reference 1 at position 2']
+77 ERR 'bad character range é-- at position 44'
+78 104 ['[]', "['é']", "'é'"]
+79 ERR 'nothing to repeat at position 3'
+80 48 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '']", "['', 'a', '_', 'a', '']", "'[]a[]_[]a[]'"]
+81 ERR 'cannot refer to an open group at position 29'
+82 ERR 'nothing to repeat at position 6'
+83 ERR 'cannot refer to an open group at position 10'
+84 98 ['[]', "['']", 'ERR invalid group reference 2 at position 1']
+85 ERR 'nothing to repeat at position 3'
+86 ERR 'cannot refer to an open group at position 15'
+87 32 ["<re.Match object; span=(7, 7), match=''>", '[(7, 7)]NoneNone', "['']", "['ßAA-ßb1', '']", "'ßAA-ßb1[]'"]
+88 34 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0), (0, 0)]1None', "(1, 1)('',)", "['', '', '', '', '', '', '']", "['', '', 'é', '', 'x', '', '-', '', 'é', '', 'b', '', 'É', '', '']", "'-é-x---é-b-É-'"]
+89 32 ['[]', "['Aa1É_Aa.']", "'Aa1É_Aa.'"]
+90 ERR 'cannot refer to an open group at position 19'
+91 ERR 'invalid group reference 21 at position 51'
+92 34 ["<re.Match object; span=(0, 1), match='É'>", '[(0, 1)]NoneNone', "['É']", "['', 'cxxbßA_']", 'ERR invalid group reference 1 at position 2']
+93 32 ['[]', "['Éxcc\\n\\nccb']", "'Éxcc\\n\\nccb'"]
+94 ERR 'cannot refer to an open group at position 8'
+95 ERR 'cannot refer to an open group at position 20'
+96 34 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', "['']", "['', 'bÉ_ xb-_']", "'[]bÉ_ xb-_'"]
+97 32 ['[]', "['..\\n11']", 'ERR invalid group reference 2 at position 1']
+98 32 ["<re.Match object; span=(0, 1), match='é'>", '[(0, 1)]NoneNone', '(1, 1)()', "['é', '', '', '']", "['', '', ' ', '1', 'b']", "'[é][] []1[]b'"]
+99 32 ['[]', "['1c']", "'1c'"]
+100 ERR 'cannot refer to an open group at position 16'
+101 ERR 'cannot refer to an open group at position 13'
+102 ERR 'cannot refer to an open group at position 54'
+103 32 ['[]', "['']", "''"]
+104 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '', '', '', '\\n', '', '']", "['', '1', 'a', '1', 'A', 'b', 'b', 'ß', '', '', 'é', '']", "'[]1[]a[]1[]A[]b[]b[]ß[][\\n][]é[]'"]
+105 40 ['[]', "['_.Bc']", "'_.Bc'"]
+106 32 ["<re.Match object; span=(0, 1), match='é'>", '[(0, 1)]NoneNone', '(0, 1){}', "['é']", "['', '']", "'-'"]
+107 ERR 'cannot refer to an open group at position 1'
+108 32 ['[]', "['ca-Bc']", "'ca-Bc'"]
+109 ERR 'unterminated character set at position 14'
+110 ERR 'cannot refer to an open group at position 12'
+111 ERR 'cannot refer to an open group at position 5'
+112 ERR 'cannot refer to an open group at position 40'
+113 256 ['[]', "['']", "''"]
+114 32 ['[]', "['ßßc-1é']", 'ERR invalid group reference 1 at position 2']
+115 ERR 'cannot refer to an open group at position 34'
+116 32 ['[]', "['.']", "'.'"]
+117 ERR 'cannot refer to an open group at position 11'
+118 ERR 'cannot refer to an open group at position 10'
+119 48 ['[]', "['Ac_']", "'Ac_'"]
+120 96 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '']", "['', 'a', '\\n', 'a', '']", "'\\\\n\\na\\\\n\\n\\n\\\\n\\na\\\\n\\n'"]
+121 256 ['[]', "['x\\ncßb-']", "'x\\ncßb-'"]
+122 32 ['[]', "['b _béßb']", "'b _béßb'"]
+123 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '', '', '', '']", "['', 'A', 'É', ' ', 'ß', 'A', 'c', ' ', ' ', '']", "'-A-É- -ß-A-c- - -'"]
+124 ERR 'nothing to repeat at position 22'
+125 32 ["<re.Match object; span=(0, 1), match='.'>", '[(0, 1)]NoneNone', "['.', '.']", "['', '_1', 'a']", "'-_1-a'"]
+126 42 ["<re.Match object; span=(0, 1), match='ß'>", '[(0, 1)]NoneNone', '(1, 2)()', "['ß', 'ß', 'b', 'A', 'c', 'a']", "['', '', '', '', '', '', '']", "'[ß][ß][b][A][c][a]'"]
+127 ERR 'nothing to repeat at position 2'
+128 ERR 'cannot refer to an open group at position 28'
+129 ERR 'cannot refer to an open group at position 18'
+130 48 ['[]', "['']", "''"]
+131 ERR 'cannot refer to an open group at position 5'
+132 ERR 'nothing to repeat at position 7'
+133 ERR 'cannot refer to an open group at position 12'
+134 32 ["<re.Match object; span=(6, 7), match='B'>", '[(6, 7)]NoneNone', "['B']", "['aÉbxba', '']", 'ERR invalid group reference 2 at position 1']
+135 ERR 'nothing to repeat at position 3'
+136 34 ["<re.Match object; span=(0, 2), match='-b'>", '[(0, 2), (1, 1)]1None', "(1, 2)('',)", "['']", "['', '', 'c c']", "'[-b]c c'"]
+137 32 ['[]', "['ß-A']", 'ERR invalid group reference 2 at position 1']
+138 ERR 'cannot refer to an open group at position 12'
+139 ERR 'cannot refer to an open group at position 25'
+140 32 ['[]', "['ßÉA.1xbcß']", 'ERR invalid group reference 1 at position 2']
+141 32 ['[]', "['']", "''"]
+142 96 ['[]', "['ßßBbc.']", "'ßßBbc.'"]
+143 ERR 'nothing to repeat at position 8'
+144 ERR 'cannot refer to an open group at position 12'
+145 48 ['[]', "['É ßb']", "'É ßb'"]
+146 58 ['[]', "['é']", "'é'"]
+147 ERR 'nothing to repeat at position 24'
+148 32 ['[]', "['1axabc.B']", "'1axabc.B'"]
+149 ERR 'nothing to repeat at position 2'
+150 98 ['[]', "['']", "''"]
+151 34 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '']", "['', 'x', ' ']", 'ERR invalid group reference 1 at position 2']
+152 ERR 'nothing to repeat at position 21'
+153 ERR 'nothing to repeat at position 49'
+154 ERR 'nothing to repeat at position 33'
+155 40 ['[]', "['']", "''"]
+156 48 ['[]', "['B']", "'B'"]
+157 ERR 'unknown extension ?, at position 17'
+158 ERR 'cannot refer to an open group at position 5'
+159 34 ['[]', "['B\\n']", "'B\\n'"]
+160 32 ['[]', "['a1_']", "'a1_'"]
+161 48 ['[]', "['-']", "'-'"]
+162 96 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '', '', '', '']", "['', '_', 'ß', 'c', 'é', '.', '_', 'b', 'b', '']", 'ERR invalid group reference 1 at position 2']
+163 ERR 'nothing to repeat at position 12'
+164 ERR 'nothing to repeat at position 18'
+165 32 ["<re.Match object; span=(3, 5), match='-A'>", '[(3, 5)]NoneNone', "['-A']", "['.ac', '']", "'.ac[-A]'"]
+166 ERR 'cannot refer to an open group at position 11'
+167 ERR 'cannot refer to an open group at position 37'
+168 256 ['[]', "['1B ß']", "'1B ß'"]
+169 ERR 'cannot refer to an open group at position 8'
+170 48 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 2)()', "['', 'b', '', '', '', '', '', '']", "['', 'ß', '', 'A', 'A', '\\n', '-', 'a', '']", 'ERR invalid group reference 2 at position 1']
+171 32 ['[]', "['-aé é\\nAÉ']", "'-aé é\\nAÉ'"]
+172 ERR 'nothing to repeat at position 2'
+173 ERR 'nothing to repeat at position 6'
+174 ERR 'multiple repeat at position 25'
+175 ERR 'cannot refer to an open group at position 6'
+176 ERR 'nothing to repeat at position 1'
+177 32 ['[]', "['BA']", "'BA'"]
+178 ERR 'nothing to repeat at position 19'
+179 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', "['']", "['', '.bcBa']", 'ERR invalid group reference 1 at position 2']
+180 ERR 'cannot refer to an open group at position 35'
+181 32 ['[]', "['']", 'ERR invalid group reference 1 at position 2']
+182 32 ['[]', "['aa-xÉ']", 'ERR invalid group reference 1 at position 2']
+183 ERR 'nothing to repeat at position 21'
+184 32 ['[]', "['\\n']", "'\\n'"]
+185 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '']", "['', '-', '-', 'A.', 'aßAab']", "'\\\\n\\n-\\\\n\\n-\\\\n\\nA.\\\\n\\naßAab'"]
+186 96 ['[]', "['bÉ1aBaÉ ']", 'ERR invalid group reference 2 at position 1']
+187 48 ["<re.Match object; span=(0, 1), match='_'>", '[(0, 1)]NoneNone', "['_', '_']", "['', 'c-c', '']", "'[_]c-c[_]'"]
+188 ERR 'unbalanced parenthesis at position 65'
+189 ERR 'nothing to repeat at position 9'
+190 32 ["<re.Match object; span=(0, 4), match='Éc11'>", '[(0, 4)]NoneNone', '(1, 2)()', '(0, 4){}', "['Éc11']", "['', '']", "'-'"]
+191 32 ['[]', "['a']", "'a'"]
+192 ERR 'cannot refer to an open group at position 26'
+193 112 ['[]', "['ßB']", "'ßB'"]
+194 336 ['[]', "['ß_a\\nxc']", 'ERR invalid group reference 1 at position 2']
+195 32 ['[]', "['']", 'ERR invalid group reference 1 at position 2']
+196 32 ['[]', "['xca-']", "'xca-'"]
+197 ERR 'cannot refer to an open group at position 19'
+198 34 ['[]', "['']", 'ERR invalid group reference 1 at position 2']
+199 ERR 'cannot refer to an open group at position 15'
+200 ERR 'cannot refer to an open group at position 11'
+201 ERR 'cannot refer to an open group at position 21'
+202 ERR 'cannot refer to an open group at position 19'
+203 ERR 'nothing to repeat at position 7'
+204 ERR 'nothing to repeat at position 6'
+205 32 ['[]', "['cbccß']", 'ERR invalid group reference 1 at position 2']
+206 ERR 'multiple repeat at position 2'
+207 32 ['[]', "['xéb']", "'xéb'"]
+208 40 ['[]', "['ß.1']", 'ERR invalid group reference 1 at position 2']
+209 ERR 'multiple repeat at position 36'
+210 256 ["<re.Match object; span=(0, 2), match='11'>", '[(0, 2)]NoneNone', '(1, 2)()', "['11', '\\nxx']", "['', 'a', '']", "'-a-'"]
+211 ERR 'cannot refer to an open group at position 9'
+212 ERR 'unterminated character set at position 55'
+213 34 ['[]', "['b']", "'b'"]
+214 106 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', "['', '']", "['', 'Abbéßb_B', '']", "'-Abbéßb_B-'"]
+215 ERR 'cannot refer to an open group at position 51'
+216 48 ['[]', "['a\\naßc bx']", "'a\\naßc bx'"]
+217 ERR 'cannot refer to an open group at position 21'
+218 32 ['[]', "['bb_bacA-']", "'bb_bacA-'"]
+219 32 ['[]', "['cbAb']", 'ERR invalid group reference 1 at position 2']
+220 ERR 'cannot refer to an open group at position 5'
+221 32 ['[]', "['xéÉ']", "'xéÉ'"]
+222 ERR 'cannot refer to an open group at position 6'
+223 96 ["<re.Match object; span=(2, 3), match='b'>", '[(2, 3)]NoneNone', "['b', 'b']", "[' A', 'a1', '_B']", "' A[b]a1[b]_B'"]
+224 32 ['[]', "['']", "''"]
+225 ERR 'nothing to repeat at position 60'
+226 ERR 'missing ), unterminated subpattern at position 28'
+227 ERR 'cannot refer to an open group at position 28'
+228 40 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0), (-1, -1)]NoneNone', "['']", "['', None, '__ccé']", "'<>__ccé'"]
+229 96 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0), (-1, -1)]NoneNone', "(1, 1)('',)", "['', '']", "['', None, 'b', '', '']", 'ERR invalid group reference 2 at position 1']
+230 ERR 'nothing to repeat at position 19'
+231 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', '(1, 1)()', "['', '', '', '', '', '']", "['', 'a', '.', '.', 'A', '-', '']", "'[]a[].[].[]A[]-[]'"]
+232 ERR 'nothing to repeat at position 37'
+233 264 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', "['']", "['', 'b_aÉ\\n-Aßx']", "'[]b_aÉ\\n-Aßx'"]
+234 ERR 'cannot refer to an open group at position 16'
+235 32 ['[]', "['BbÉb']", 'ERR invalid group reference 2 at position 1']
+236 ERR 'cannot refer to an open group at position 16'
+237 256 ['[]', "['É']", "'É'"]
+238 ERR 'cannot refer to an open group at position 11'
+239 ERR 'cannot refer to an open group at position 5'
+240 34 ['[]', "['a1aé\\n_1x.']", 'ERR invalid group reference 2 at position 1']
+241 40 ['[]', "['1_AxAxa']", "'1_AxAxa'"]
+242 32 ['[]', "['\\nbÉxé']", 'ERR invalid group reference 1 at position 2']
+243 32 ["<re.Match object; span=(0, 1), match='1'>", '[(0, 1)]NoneNone', "['1', '1']", "['', 'B', 'a']", "'[1]B[1]a'"]
+244 272 ['[]', "['ßé']", 'ERR invalid group reference 2 at position 1']
+245 32 ["<re.Match object; span=(0, 0), match=''>", '[(0, 0)]NoneNone', "['']", "['', 'cxa']", 'ERR invalid group reference 2 at position 1']
+246 ERR 'nothing to repeat at position 2'
+247 ERR 'cannot refer to an open group at position 20'
+248 ERR 'cannot refer to an open group at position 71'
+249 ERR 'nothing to repeat at position 32'
+250 96 ['[]', "['-céc-ébbß']", "'-céc-ébbß'"]

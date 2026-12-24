@@ -1,0 +1,24 @@
+# An operand datetime does not know is asked itself (__radd__, __rsub__, __gt__),
+# and an error names both types as CPython does.
+from datetime import timedelta, datetime, date
+class R:
+    def __radd__(self, o):
+        return "radd " + type(o).__name__
+    def __gt__(self, o):
+        return "gt"
+    def __rsub__(self, o):
+        return "rsub"
+print(timedelta(1) + R(), date(2020, 1, 1) - R(), timedelta(2) < R(), datetime(2020, 1, 1) - R())
+def tr(f):
+    try:
+        print(f())
+    except TypeError as e:
+        print(e)
+tr(lambda: timedelta(1) + 1)
+tr(lambda: 1 + timedelta(1))
+tr(lambda: timedelta(1) < 1)
+tr(lambda: datetime(2020, 1, 1) - 5)
+tr(lambda: date(2020, 1, 1) >= "x")
+x = datetime(2020, 1, 31) + timedelta(days=1)
+y = x - datetime(2020, 1, 1)
+print(x.month, y.days, (y * 2).days, (y / 2).total_seconds(), y > timedelta(3))

@@ -6327,6 +6327,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_io_buffers.npy $(TESTTMP)/test_nilpy_iobuffers
+	$(TESTTMP)/test_nilpy_iobuffers | diff -u test/test_nilpy_io_buffers.expected -
+	./$(COMPILER) test/test_nilpy_datetime_asks_the_other_operand.npy $(TESTTMP)/test_nilpy_dtother
+	$(TESTTMP)/test_nilpy_dtother | diff -u test/test_nilpy_datetime_asks_the_other_operand.expected -
+	./$(COMPILER) test/test_nilpy_re_module.npy $(TESTTMP)/test_nilpy_remodule
+	$(TESTTMP)/test_nilpy_remodule | diff -u test/test_nilpy_re_module.expected -
+	./$(COMPILER) test/test_nilpy_re_generated_patterns.npy $(TESTTMP)/test_nilpy_regenpat
+	$(TESTTMP)/test_nilpy_regenpat | diff -u test/test_nilpy_re_generated_patterns.expected -
+	./$(COMPILER) test/test_nilpy_upper_lower_title_of_every_letter.npy $(TESTTMP)/test_nilpy_caseall
+	$(TESTTMP)/test_nilpy_caseall | diff -u test/test_nilpy_upper_lower_title_of_every_letter.expected -
+	./$(COMPILER) test/test_nilpy_raw_and_triple_quoted_bytes_literals.npy $(TESTTMP)/test_nilpy_rawbytes
+	$(TESTTMP)/test_nilpy_rawbytes | diff -u test/test_nilpy_raw_and_triple_quoted_bytes_literals.expected -
+	./$(COMPILER) test/test_nilpy_a_class_typed_none_prints_as_none.npy $(TESTTMP)/test_nilpy_nonecls
+	$(TESTTMP)/test_nilpy_nonecls | diff -u test/test_nilpy_a_class_typed_none_prints_as_none.expected -
+	./$(COMPILER) test/test_nilpy_a_kept_library_object_passed_straight_on.npy $(TESTTMP)/test_nilpy_keptobj
+	$(TESTTMP)/test_nilpy_keptobj | diff -u test/test_nilpy_a_kept_library_object_passed_straight_on.expected -
 	./$(COMPILER) test/test_nilpy_fstring_quotes_triple_and_raw.npy $(TESTTMP)/test_nilpy_fstrqtr
 	$(TESTTMP)/test_nilpy_fstrqtr | diff -u test/test_nilpy_fstring_quotes_triple_and_raw.expected -
 	./$(COMPILER) test/test_nilpy_tuple_after_in_goes_on.npy $(TESTTMP)/test_nilpy_tupin

@@ -113,6 +113,13 @@ def _kind(x):
     return type(x).__name__
 
 
+def _plain(x):
+    """Has x no operator of its own for a type of this module? Then the error
+    can be raised here, with the names CPython gives; else x is asked."""
+    return x is None or isinstance(x, (int, float, str, bytes, list, tuple, dict, set,
+                                       date, time, timedelta, timezone))
+
+
 def _no_operator(op, a, b):
     return TypeError(f"unsupported operand type(s) for {op}: '{_kind(a)}' and '{_kind(b)}'")
 
@@ -206,17 +213,23 @@ class timedelta:
             return timedelta(self._d + other._d, self._s + other._s, self._us + other._us)
         if isinstance(other, date):
             return other._shift(self, 1)
-        raise _no_operator('+', self, other)
+        if _plain(other):
+            raise _no_operator('+', self, other)
+        return NotImplemented
 
     def __radd__(self, other):
         if isinstance(other, timedelta):
             return timedelta(self._d + other._d, self._s + other._s, self._us + other._us)
-        raise _no_operator('+', other, self)
+        if _plain(other):
+            raise _no_operator('+', other, self)
+        return NotImplemented
 
     def __sub__(self, other):
         if isinstance(other, timedelta):
             return timedelta(self._d - other._d, self._s - other._s, self._us - other._us)
-        raise _no_operator('-', self, other)
+        if _plain(other):
+            raise _no_operator('-', self, other)
+        return NotImplemented
 
     def __neg__(self):
         return timedelta(-self._d, -self._s, -self._us)
@@ -235,7 +248,9 @@ class timedelta:
         if isinstance(other, float):
             a, b = other.as_integer_ratio()
             return timedelta(0, 0, _round_half_even(self._total() * a, b))
-        raise _no_operator('*', self, other)
+        if _plain(other):
+            raise _no_operator('*', self, other)
+        return NotImplemented
 
     def __rmul__(self, other):
         return self.__mul__(other)
@@ -257,7 +272,9 @@ class timedelta:
             if a < 0:
                 return timedelta(0, 0, _round_half_even(-n, -a))
             return timedelta(0, 0, _round_half_even(n, a))
-        raise _no_operator('/', self, other)
+        if _plain(other):
+            raise _no_operator('/', self, other)
+        return NotImplemented
 
     def __floordiv__(self, other):
         if isinstance(other, timedelta):
@@ -268,14 +285,18 @@ class timedelta:
             if other == 0:
                 raise ZeroDivisionError("integer division or modulo by zero")
             return timedelta(0, 0, self._total() // other)
-        raise _no_operator('//', self, other)
+        if _plain(other):
+            raise _no_operator('//', self, other)
+        return NotImplemented
 
     def __mod__(self, other):
         if isinstance(other, timedelta):
             if other._total() == 0:
                 raise ZeroDivisionError("integer modulo by zero")
             return timedelta(0, 0, self._total() % other._total())
-        raise _no_operator('%', self, other)
+        if _plain(other):
+            raise _no_operator('%', self, other)
+        return NotImplemented
 
     def __divmod__(self, other):
         return self // other, self % other
@@ -299,22 +320,30 @@ class timedelta:
     def __lt__(self, other):
         if isinstance(other, timedelta):
             return self._cmp(other) < 0
-        raise _no_order('<', self, other)
+        if _plain(other):
+            raise _no_order('<', self, other)
+        return NotImplemented
 
     def __le__(self, other):
         if isinstance(other, timedelta):
             return self._cmp(other) <= 0
-        raise _no_order('<=', self, other)
+        if _plain(other):
+            raise _no_order('<=', self, other)
+        return NotImplemented
 
     def __gt__(self, other):
         if isinstance(other, timedelta):
             return self._cmp(other) > 0
-        raise _no_order('>', self, other)
+        if _plain(other):
+            raise _no_order('>', self, other)
+        return NotImplemented
 
     def __ge__(self, other):
         if isinstance(other, timedelta):
             return self._cmp(other) >= 0
-        raise _no_order('>=', self, other)
+        if _plain(other):
+            raise _no_order('>=', self, other)
+        return NotImplemented
 
 
 class tzinfo:
@@ -667,19 +696,25 @@ class date:
     def __add__(self, other):
         if isinstance(other, timedelta):
             return self._shift(other, 1)
-        raise _no_operator('+', self, other)
+        if _plain(other):
+            raise _no_operator('+', self, other)
+        return NotImplemented
 
     def __radd__(self, other):
         if isinstance(other, timedelta):
             return self._shift(other, 1)
-        raise _no_operator('+', other, self)
+        if _plain(other):
+            raise _no_operator('+', other, self)
+        return NotImplemented
 
     def __sub__(self, other):
         if isinstance(other, timedelta):
             return self._shift(other, -1)
         if isinstance(other, date) and not isinstance(other, datetime):
             return timedelta(self.toordinal() - other.toordinal())
-        raise _no_operator('-', self, other)
+        if _plain(other):
+            raise _no_operator('-', self, other)
+        return NotImplemented
 
     def __hash__(self):
         return hash((self._y, self._m, self._dd))
@@ -692,22 +727,30 @@ class date:
     def __lt__(self, other):
         if isinstance(other, date) and not isinstance(other, datetime):
             return self.toordinal() < other.toordinal()
-        raise _no_order('<', self, other)
+        if _plain(other):
+            raise _no_order('<', self, other)
+        return NotImplemented
 
     def __le__(self, other):
         if isinstance(other, date) and not isinstance(other, datetime):
             return self.toordinal() <= other.toordinal()
-        raise _no_order('<=', self, other)
+        if _plain(other):
+            raise _no_order('<=', self, other)
+        return NotImplemented
 
     def __gt__(self, other):
         if isinstance(other, date) and not isinstance(other, datetime):
             return self.toordinal() > other.toordinal()
-        raise _no_order('>', self, other)
+        if _plain(other):
+            raise _no_order('>', self, other)
+        return NotImplemented
 
     def __ge__(self, other):
         if isinstance(other, date) and not isinstance(other, datetime):
             return self.toordinal() >= other.toordinal()
-        raise _no_order('>=', self, other)
+        if _plain(other):
+            raise _no_order('>=', self, other)
+        return NotImplemented
 
 
 def _clock_text(h, m, s, us, timespec):
@@ -853,25 +896,33 @@ class time:
         if isinstance(other, time):
             self._both(other)
             return self._count() < other._count()
-        raise _no_order('<', self, other)
+        if _plain(other):
+            raise _no_order('<', self, other)
+        return NotImplemented
 
     def __le__(self, other):
         if isinstance(other, time):
             self._both(other)
             return self._count() <= other._count()
-        raise _no_order('<=', self, other)
+        if _plain(other):
+            raise _no_order('<=', self, other)
+        return NotImplemented
 
     def __gt__(self, other):
         if isinstance(other, time):
             self._both(other)
             return self._count() > other._count()
-        raise _no_order('>', self, other)
+        if _plain(other):
+            raise _no_order('>', self, other)
+        return NotImplemented
 
     def __ge__(self, other):
         if isinstance(other, time):
             self._both(other)
             return self._count() >= other._count()
-        raise _no_order('>=', self, other)
+        if _plain(other):
+            raise _no_order('>=', self, other)
+        return NotImplemented
 
 
 class datetime(date):
@@ -1099,7 +1150,9 @@ class datetime(date):
             if self._tz is other._tz:
                 return timedelta(0, 0, self._count() - other._count())
             return timedelta(0, 0, self._utc_count() - other._utc_count())
-        raise _no_operator('-', self, other)
+        if _plain(other):
+            raise _no_operator('-', self, other)
+        return NotImplemented
 
     def _both(self, other):
         if (self.utcoffset() is None) != (other.utcoffset() is None):
@@ -1119,25 +1172,33 @@ class datetime(date):
         if isinstance(other, datetime):
             self._both(other)
             return self._utc_count() < other._utc_count()
-        raise _no_order('<', self, other)
+        if _plain(other):
+            raise _no_order('<', self, other)
+        return NotImplemented
 
     def __le__(self, other):
         if isinstance(other, datetime):
             self._both(other)
             return self._utc_count() <= other._utc_count()
-        raise _no_order('<=', self, other)
+        if _plain(other):
+            raise _no_order('<=', self, other)
+        return NotImplemented
 
     def __gt__(self, other):
         if isinstance(other, datetime):
             self._both(other)
             return self._utc_count() > other._utc_count()
-        raise _no_order('>', self, other)
+        if _plain(other):
+            raise _no_order('>', self, other)
+        return NotImplemented
 
     def __ge__(self, other):
         if isinstance(other, datetime):
             self._both(other)
             return self._utc_count() >= other._utc_count()
-        raise _no_order('>=', self, other)
+        if _plain(other):
+            raise _no_order('>=', self, other)
+        return NotImplemented
 
 
 def _plain_date(y, m, d):

@@ -1,0 +1,45 @@
+# re: str and bytes patterns, match objects, templates and repl functions,
+# split, finditer, flags, escape, and the errors with their positions.
+import re
+p = re.compile(b"(?P<x>[\xe0-\xff]+)|(\\w)")
+s = bytes(range(256))
+print(p, p.flags, p.pattern)
+for m in p.finditer(s):
+    print(m.span(), m.group(), m["x"], end=" ")
+print()
+print(p.sub(b"<\\1\\n>", b"a\xe9b"), p.split(b"--a--"), p.subn(lambda m: m.group() * 2, b"xy-"))
+print(re.escape(b"a.b"), re.escape("a.b-c d_é/%\n"), re.findall(b"(.)(.)", b"abcd"), re.match(b"a", bytearray(b"abc")).group())
+for f in [lambda: re.match("a", b"a"), lambda: re.match(b"a", "a"), lambda: re.match("a", 5), lambda: re.compile(5),
+          lambda: re.sub("a", lambda m: 5, "a"), lambda: re.match("(a)", "a").group(2), lambda: re.match("(a)", "a")["q"],
+          lambda: re.compile(re.compile("a"), re.I), lambda: re.sub("a", "\\g<zz>", "a"), lambda: re.sub("a", "\\q", "a"),
+          lambda: re.sub("a", "\\g<z", "a"), lambda: re.sub("a", "\\g<1->", "a"), lambda: re.sub("a", "x\\", "a"), lambda: re.sub("a", "\\777", "a")]:
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+try:
+    re.compile("a\n  (b")
+except re.error as e:
+    print(e, "|", e.msg, e.pos, e.lineno, e.colno, repr(e.pattern))
+p = re.compile(r"b+")
+print(p.search("aébbbc", 3), p.match("abb", 1, 2), p.findall("abbabb", 2, 5), p.search("aébbbc", 3).pos, p.search("aébbbc", 3, 4).endpos, p.search("abc").endpos)
+m = re.match(r"(a)(?P<k>b)?(c)", "acd")
+print(m.groups(), m.groups("-"), m.groupdict(0), m.start(2), m.end("k"), m.span("k"), m.group(1, 3), m.group(0, 1, "k"), m.expand(r"\3\1\g<k>."), m.string, m.re is re.compile(r"(a)(?P<k>b)?(c)"), m.re.groupindex)
+print(re.split(r"(-)|(,)", "a-b,c"), re.split("", "abc"), re.split("x", "axbxc", maxsplit=1), re.split("x*", "axbc"), re.sub("a", "b", "aaaa", count=2), re.sub("x*", "-", "abxd"), re.subn("a", "b", "aaa", -1))
+for m in re.finditer(r"(?m)^(\w+)\s*=\s*(.*)$", "a = 1\nbé= 2\n\nc=3"):
+    print(m.group(1), m.group(2), m.start(), m.end())
+it = re.finditer("a", "aba")
+print(next(it).start(), next(it).start(), next(it, None))
+p = re.compile(r"""
+   (?P<num> \d+ (?: \. \d* )? )   # a number
+ | (?P<op> [-+*/()] )             # an operator
+ | \s+
+""", re.VERBOSE)
+print([(m.lastgroup, m.group()) for m in p.finditer("3.14 * (2+x)") if m.lastgroup])
+print(repr(re.compile("a'b\n", re.X | re.S | re.A)), re.match("a" * 60, "a" * 60))
+if re.match("a", "b"):
+    print("no")
+else:
+    print("falsy")
+print([x.strip() for x in re.split(",", " a, b ,c")], re.sub(r"(\w+) (\w+)", r"\2 \1", "hello world").title())
+print(re.match("(?i:A)b", "ab"), re.match("(?i:A)b", "aB"), re.search(r"(?<=\$)\d+(?=\.)", "cost $42.50").group(0) + "!")

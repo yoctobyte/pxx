@@ -1,0 +1,7 @@
+radd timedelta rsub gt rsub
+unsupported operand type(s) for +: 'datetime.timedelta' and 'int'
+unsupported operand type(s) for +: 'int' and 'datetime.timedelta'
+'<' not supported between instances of 'datetime.timedelta' and 'int'
+unsupported operand type(s) for -: 'datetime.datetime' and 'int'
+'>=' not supported between instances of 'datetime.date' and 'str'
+2 31 62 1339200.0 True

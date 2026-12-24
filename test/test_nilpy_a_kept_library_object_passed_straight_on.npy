@@ -1,0 +1,26 @@
+# re.compile returns the pattern its cache keeps. Passed straight on, in a call
+# or in a list, it lost a reference that was not the caller's, and after two or
+# three times the cache held a freed pattern: findall("a", ...) answered [].
+import re
+
+
+def work():
+    n = 0
+    for i in range(50):
+        m = re.match(re.compile("a"), "abc")
+        n += m.end()
+        ps = [re.compile("a"), re.compile("(b)")]
+        n += len(ps)
+        try:
+            re.compile(re.compile("a"), re.I)
+        except ValueError:
+            n += 1
+        try:
+            re.compile("a\n  (b%d" % i)
+        except re.error as e:
+            n += e.pos
+    return n
+
+
+print(work())
+print(re.findall("a", "aba"), re.sub("a", "b", "aaaa", count=2), re.findall("(b)|c", "aba"))

@@ -1,0 +1,9 @@
+# rb"", br"", b"""""" and u"" literals, alone and joined to a neighbour.
+print(rb"a\w" b"\x41", br'\d', Rb"x\"y", BR"""a
+\q""", b"""tri
+"ple\t\x00""", b'''x''')
+print(u"abc" "def", u'x', "a" u"b", [u"q"])
+rb = 5
+u = 6
+br = 7
+print(rb, u, br, len(rb"\n"))

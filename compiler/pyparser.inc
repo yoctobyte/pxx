@@ -31018,6 +31018,34 @@ begin
   ASTLeft[Result] := arg0;
 end;
 
+{ `callN`, which renders the object in the name `node`, or 'None' when there is
+  no object: a def annotated `-> C` may return None, and so may a library
+  function (`print(re.match(p, s))`); the call then ran with nil for self. }
+function PyNoneOrCall(node, callN: Integer): Integer;
+var cond, zero, pair, lit: Integer;
+begin
+  zero := AllocNode(AN_INT_LIT);
+  ASTIVal[zero] := 0;
+  ASTTk[zero] := Ord(tyPointer);
+  cond := AllocNode(AN_BINOP);
+  ASTIVal[cond] := Ord(tkNeq);
+  ASTLeft[cond] := PyMakeIdent(ASTIVal[node]);
+  ASTRight[cond] := zero;
+  ASTTk[cond] := Ord(tyBoolean);
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := StoredName('None');
+  ASTSLen[lit] := 4;
+  ASTTk[lit] := Ord(tyAnsiString);
+  if IntToTypeKind(ASTTk[callN]) = tyVariant then lit := PyForceVariant(lit);
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := callN;
+  ASTRight[pair] := lit;
+  Result := AllocNode(AN_TERNARY);
+  ASTLeft[Result] := cond;
+  ASTRight[Result] := pair;
+  ASTTk[Result] := ASTTk[callN];
+end;
+
 { Render a CLASS-typed value as text the way Python does: a user-declared
   `__str__` (or `__repr__`) wins, and only a class descended from Exception that
   declares NEITHER falls back to reading its `.msg` field. Returns -1 when
@@ -31054,12 +31082,19 @@ begin
     begin
       hoistTail := PyHoistTail;
       node := PyEvalOnce(node);
-      PyClassStrNode := PyFoldHoistSince(hoistTail,
-        PyCallMeth1(argCi, PyRawName(UMthNOff[mmi], UMthNLen[mmi]), node, -1));
+      PyClassStrNode := PyFoldHoistSince(hoistTail, PyNoneOrCall(node,
+        PyCallMeth1(argCi, PyRawName(UMthNOff[mmi], UMthNLen[mmi]), node, -1)));
       Exit;
     end;
-    PyClassStrNode := PyCallMeth1(argCi, PyRawName(UMthNOff[mmi], UMthNLen[mmi]),
-                                  node, -1);
+    if (ASTKind[node] = AN_IDENT) and (LowerCase(Syms[ASTIVal[node]].Name) = 'self') then
+    begin
+      PyClassStrNode := PyCallMeth1(argCi, PyRawName(UMthNOff[mmi], UMthNLen[mmi]), node, -1);
+      Exit;
+    end;
+    hoistTail := PyHoistTail;
+    if ASTKind[node] <> AN_IDENT then node := PyEvalOnce(node);
+    PyClassStrNode := PyFoldHoistSince(hoistTail, PyNoneOrCall(node,
+      PyCallMeth1(argCi, PyRawName(UMthNOff[mmi], UMthNLen[mmi]), node, -1)));
     Exit;
   end;
   { An exception of EITHER tree: pylib's `Exception` or the RTL's (sysutils).

@@ -6531,6 +6531,19 @@ begin
      IRNodeOwnsFreshCallResult(n));
 end;
 
+{ A Pascal function that returns an object it keeps in a field, an array or a
+  global (ProcResultArgIdx = -3, see NoteResultArg) lends it: nobody counted a
+  reference for the caller. Assigning such a result to a name read that verdict
+  already; boxing it did not, so `f(re.compile("a"))` and `[re.compile("a")]`
+  each released a reference of the pattern cache's, and the second or third one
+  freed a pattern still in the cache. }
+function IRCallLendsStoredObj(n: Integer): Boolean;
+begin
+  Result := (IRKind[n] = IR_CALL) and (IRA[n] >= 0) and (IRA[n] < ProcCount) and
+            (ProcResultArgIdx[IRA[n]] = -3) and (ProcUnitIdx[IRA[n]] >= 0) and
+            (not UnitIsPyModule(ProcUnitIdx[IRA[n]]));
+end;
+
 { The object twin of IRNodeOwnsManagedStr, and it needs one case that one does
   not. A NilPy construction is lowered through a CONDUIT local (`inst :=
   PXXObjAlloc(size)`, VMT stamp, ctor call, then a LOAD_SYM as the expression's
@@ -6547,7 +6560,7 @@ end;
 function IRNodeOwnsManagedObj(n: Integer): Boolean;
 begin
   IRNodeOwnsManagedObj := (n >= 0) and
-    (IRNodeOwnsFreshCallResult(n) or
+    ((IRNodeOwnsFreshCallResult(n) and not IRCallLendsStoredObj(n)) or
      ((IRKind[n] = IR_LOAD_SYM) and (IRA[n] >= 0) and
       (IRA[n] < Length(SymIsCtorResultTemp)) and SymIsCtorResultTemp[IRA[n]]));
 end;
