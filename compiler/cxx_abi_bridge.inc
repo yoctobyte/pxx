@@ -364,10 +364,25 @@ begin
   for i := 0 to CtListLen(l) - 1 do CxaListSet(Result, i, CxbType(CtUnqual(CtListAt(l, i))));
 end;
 
+var CxbInPack: Boolean = False;   { CxbArgList is mangling a pack's elements }
+
 function CxbArgList(l: Integer): Integer;
-var i, a, r, f: Integer;
+var i, a, r, f, t, packTy: Integer; sp: Boolean;
 begin
   Result := CxaList(CtListLen(l));
+  { a pack's elements all have the pack parameter's type: one computed in
+    the expansion (gtest's MakeIndexSequence, `IndexSequence<I...,
+    (sizeofT + I)..., 2 * sizeofT>`) had none and mangled as L?24E, so the
+    generated C had a struct name with a `?` in it }
+  packTy := -1;
+  sp := CxbInPack;
+  CxbInPack := False;
+  if sp then
+    for i := 0 to CtListLen(l) - 1 do begin
+      a := CtListAt(l, i);
+      if (packTy < 0) and (CtAKind[a] = 2) and (CtAType[a] >= 0) and not CtIsDependent(CtAType[a]) then
+        packTy := CtAType[a];
+    end;
   for i := 0 to CtListLen(l) - 1 do begin
     a := CtListAt(l, i);
     { a constant expression is its value: int_hash<int, 0, -1> inside
@@ -392,10 +407,14 @@ begin
            { a value naming an entity: &f, &v (a reference parameter binds without &) }
            if CtDKind[CtADecl[a]] = cdkFunc then r := CxaArgAddrOf(CxbDeclName(CtADecl[a]), CxbType(CtDType[CtADecl[a]]))
            else r := CxaArgAddrOf(CxbDeclName(CtADecl[a]), -1);
-         end else
-           r := CxaArgLit(CxbType(CtAType[a]), CtAVal[a]);
+         end else begin
+           t := CtAType[a];
+           if (t < 0) and (CtANode[a] >= 0) and (CtNType[CtANode[a]] >= 0) then t := CtUnqual(CtNType[CtANode[a]]);
+           if t < 0 then t := packTy;
+           r := CxaArgLit(CxbType(t), CtAVal[a]);
+         end;
       3: r := CxaArgTemplate(CxbDeclName(CtADecl[a]));
-      4: r := CxaArgPackOf(CxbArgList(CtAType[a]));
+      4: begin CxbInPack := True; r := CxaArgPackOf(CxbArgList(CtAType[a])); end;
     else
       begin CxbErr := 'template argument kind ' + CxaIntStr(CtAKind[a]); r := CxaArgType(CxaTyBuiltin('?')); end;
     end;
