@@ -1,0 +1,36 @@
+def v(x):
+    return x
+for n, k in ((2 ** 100 + 5, 13), (2 ** 63, 8), (255, 1), (2 ** 64 - 1, 8), (65536, 4)):
+    print(n.to_bytes(k, "big"), v(n).to_bytes(k + 3, "little"))
+for f in (lambda: (256).to_bytes(1, "big"), lambda: (-1).to_bytes(2, "big"), lambda: (2 ** 70).to_bytes(8, "big"), lambda: (-129).to_bytes(1, "big", signed=True), lambda: (128).to_bytes(1, "big", signed=True)):
+    try:
+        print(f())
+    except OverflowError as e:
+        print(e)
+print((-2 ** 90).to_bytes(12, "big", signed=True), (-1).to_bytes(10, "little", signed=True), (-128).to_bytes(1, "big", signed=True))
+d = bytes(range(1, 21))
+n = int.from_bytes(d, "big")
+print(n, type(n).__name__)
+print(int.from_bytes(d, "little"), int.from_bytes(b"\xff" * 9, "big", signed=True), int.from_bytes(b"\x80" + bytes(9), "big", signed=True))
+print(n >> 32, n & 0xFFFFFFFF, (n >> 130))
+n >>= 100
+print(n)
+def g(x):
+    m = int.from_bytes(x, "big")
+    return m
+print(g(d))
+for k in range(1, 20):
+    for m in (0, 1, 2 ** (8 * k - 1) - 1):
+        for s in (False, True):
+            for o in ("little", "big"):
+                b = m.to_bytes(k, o, signed=s)
+                assert int.from_bytes(b, o, signed=s) == m, (k, m, s, o)
+    m = -(2 ** (8 * k - 1))
+    assert int.from_bytes(m.to_bytes(k, "big", signed=True), "big", signed=True) == m, k
+print("round trips ok")
+print((5).to_bytes(3, byteorder="little"), (5).to_bytes(length=2, byteorder="big"), int.from_bytes(b"\x01\x02"))
+for o in ("little", "big", "middle"):
+    try:
+        print(int.from_bytes(b"\x01\x02\xf3", o), int.from_bytes(b"\x01\x02\xf3", signed=True, byteorder=o), (258).to_bytes(3, o))
+    except ValueError as e:
+        print(e)

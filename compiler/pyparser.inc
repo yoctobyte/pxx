@@ -225,6 +225,9 @@ var
     -(pi + 1). }
   PyImpAliasSym: array[0..63] of Integer;
   PyImpAliasSrc: array[0..63] of Integer;
+  { ...the PROC is a constant of a Pascal unit (`from math import pi`: math.pas
+    has `function Pi`), so the name is bound to its value, not to a function }
+  PyImpAliasConst: array[0..63] of Boolean;
   { Which from-import STATEMENT queued this entry, as that statement's own
     token index. The self-capture scan asks "did the SAME statement just bind
     this name?", and neither cheaper answer survives: a queue INDEX is wrong
@@ -1756,6 +1759,14 @@ begin
   begin
     if PyImpAliasSrc[i] >= 0 then
       rhs := PyMakeIdent(PyImpAliasSrc[i])
+    else if PyImpAliasConst[i] then
+    begin
+      rhs := AllocNode(AN_CALL);
+      ASTIVal[rhs] := -(PyImpAliasSrc[i]) - 1;
+      ASTLeft[rhs] := -1;
+      ASTTk[rhs] := Ord(Procs[-(PyImpAliasSrc[i]) - 1].RetType);
+      rhs := PyForceVariant(rhs);
+    end
     else
       { a def: the same function object `g = f` builds, via the shared helper,
         under the SOURCE's name. The helper looks up an all-Variant overload BY
@@ -6135,6 +6146,21 @@ begin
   end;
 end;
 
+{ `name = <comprehension building class cls>` where the name has a slot already:
+  tells the type pass, and what is read from the name from here on is a `cls`,
+  as after any other assignment. }
+procedure PyNoteCompRebind(const name: AnsiString; symIdx: Integer; const cls: AnsiString);
+var rec: Integer;
+begin
+  rec := REC_UCLASS_BASE + FindUClass(cls);
+  if (Syms[symIdx].TypeKind = tyVariant) or
+     ((Syms[symIdx].TypeKind = tyClass) and (Syms[symIdx].RecName = rec)) then Exit;
+  if PyTypingPass and (PyFindConstraint(name) >= 0) then PyNoteLocalType(name, tyClass, rec);
+  if Syms[symIdx].TypeKind <> tyClass then Exit;
+  Syms[symIdx].RecName := rec;
+  SymSyncTypeRef(symIdx);
+end;
+
 { `name: float` -- fix the local's type at float for every later round; see
   TPyLocalConstraint.Pinned. Trial parse only, like PyNoteLocalType. }
 procedure PyPinLocalType(const name: AnsiString; tk: TTypeKind);
@@ -6163,6 +6189,18 @@ begin
   for i := 0 to PyModuleLocalCount - 1 do
     if PyModuleLocals[i].Name = name then begin Result := i; Exit; end;
   Result := -1;
+end;
+
+{ A module name about to be born from a comprehension, when the pre-pass saw it
+  bound to something else as well: its variant slot. -1 = not such a name. }
+function PyAllocWidenedModuleVar(const name: AnsiString): Integer;
+var ci: Integer;
+begin
+  Result := -1;
+  if CurProc >= 0 then Exit;
+  ci := PyFindModuleConstraint(name);
+  if (ci >= 0) and (PyModuleLocals[ci].TypeKind = tyVariant) then
+    Result := AllocVar(name, tyVariant);
 end;
 
 { (PyDefReturnType, the token scan that recovered a top-level def's return
@@ -17095,33 +17133,43 @@ end;
   'big' is now the reversal of the little-endian image (see pybytes_reversed),
   not a second conversion.
   bug-nilpy-to-bytes-refuses-big-endian-and-demands-the-signed-keyword }
-function PyParseByteOrderAndSigned(var bigEnd: Boolean): Integer;
-var ordText: AnsiString;
+{ After the first argument: `, "little"`, `, byteorder=...`, `, signed=...`, any
+  of them, up to the `)`. ordNode is the order when it is not a literal. }
+function PyParseByteOrderAndSigned(var bigEnd: Boolean; var ordNode: Integer): Integer;
+var kw: AnsiString;
 begin
   bigEnd := True;            { CPython 3.11+ default }
+  ordNode := -1;
   Result := -1;
-  if CurTok.Kind = tkComma then
+  while CurTok.Kind = tkComma do
   begin
     Next;
-    if CurTok.Kind <> tkString then
-      Error('Nil Python: to_bytes/from_bytes needs a literal byte order, "little" or "big"');
-    ordText := CurTok.SVal;
-    if ordText = 'little' then bigEnd := False
-    else if ordText = 'big' then bigEnd := True
+    if CurTok.Kind = tkRParen then Break;
+    kw := 'byteorder';
+    if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkAssign) then
+    begin
+      kw := CurTok.SVal;
+      Next; Next;
+    end;
+    if kw = 'signed' then
+    begin
+      PyParseBoolExpr;
+      Result := PyMakeTruthy(CurASTNode);
+    end
+    else if kw <> 'byteorder' then
+      Error('Nil Python: to_bytes/from_bytes got an unexpected keyword argument "' + kw + '"')
+    else if (CurTok.Kind = tkString) and
+            ((Tokens[TokPos].Kind = tkComma) or (Tokens[TokPos].Kind = tkRParen)) and
+            ((CurTok.SVal = 'little') or (CurTok.SVal = 'big')) then
+    begin
+      bigEnd := CurTok.SVal = 'big';
+      Next;
+    end
     else
-      Error('Nil Python: byte order must be "little" or "big", got "'
-            + ordText + '"');
-    Next;
-  end;
-  if CurTok.Kind = tkComma then
-  begin
-    Next;
-    if (CurTok.Kind <> tkIdent) or (LowerCase(CurTok.SVal) <> 'signed') then
-      Error('Nil Python: to_bytes/from_bytes takes only the signed= keyword after the byte order');
-    Next;
-    Expect(tkAssign, '=');
-    PyParseBoolExpr;
-    Result := CurASTNode;
+    begin
+      PyParseBoolExpr;
+      ordNode := PyForceVariant(CurASTNode);
+    end;
   end;
   if Result < 0 then
   begin
@@ -17130,6 +17178,22 @@ begin
     ASTIVal[Result] := 0;
     ASTTk[Result] := Ord(tyBoolean);
   end;
+end;
+
+{ The bytes `node` in the order parsed above. }
+function PyMakeBytesInOrder(node, ordNode: Integer): Integer;
+var procIdx, a0, a1: Integer;
+begin
+  procIdx := FindProc('pybytes_in_order');
+  if procIdx < 0 then Error('Nil Python: pylib (pybytes_in_order) not loaded');
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := node;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := ordNode; ASTRight[a1] := -1;
+  ASTRight[a0] := a1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := procIdx;
+  ASTTk[Result] := Ord(tyClass);
+  ASTRight[Result] := ProcRetRecId[procIdx];
+  ASTLeft[Result] := a0;
 end;
 
 { Wrap a TPyBytes-valued node in pybytes_reversed — the big-endian half. }
@@ -17149,23 +17213,17 @@ end;
 
 { `<int>.to_bytes(...)`; CurTok is the '(' . }
 function PyParseToBytes(baseNode: Integer): Integer;
-var procIdx, callNode, a0, a1, a2, nNode, sNode, unboxPi: Integer;
+var procIdx, callNode, a0, a1, a2, nNode, sNode, ordNode: Integer;
     bigEnd: Boolean;
 begin
   procIdx := FindProc('pyint_to_bytes');
   if procIdx < 0 then Error('Nil Python: pylib (pyint_to_bytes) not loaded');
-  { pyint_to_bytes takes an Int64, so a VARIANT receiver is unboxed first —
-    the shape uforth uses (`int(value).to_bytes(...)` where value is dynamic). }
-  if IntToTypeKind(ASTTk[baseNode]) = tyVariant then
+  { pyint_to_bytes takes an Int64; an int that may be larger goes to its twin }
+  if not PyIsIntBaseTk(IntToTypeKind(ASTTk[baseNode])) then
   begin
-    unboxPi := FindProc('pyvar_to_int');
-    if unboxPi < 0 then Error('Nil Python: pylib (pyvar_to_int) not loaded');
-    a0 := AllocNode(AN_ARG); ASTLeft[a0] := baseNode; ASTRight[a0] := -1;
-    callNode := AllocNode(AN_CALL);
-    ASTIVal[callNode] := unboxPi;
-    ASTTk[callNode] := Ord(tyInt64);
-    ASTLeft[callNode] := a0;
-    baseNode := callNode;
+    procIdx := FindProc('pyint_to_bytes_v');
+    if procIdx < 0 then Error('Nil Python: pylib (pyint_to_bytes_v) not loaded');
+    baseNode := PyForceVariant(baseNode);
   end;
   Expect(tkLParen, '(');
   if CurTok.Kind = tkRParen then
@@ -17175,10 +17233,14 @@ begin
   end
   else
   begin
+    if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'length') and (Tokens[TokPos].Kind = tkAssign) then
+    begin
+      Next; Next;
+    end;
     PyParseBoolExpr;
     nNode := CurASTNode;
   end;
-  sNode := PyParseByteOrderAndSigned(bigEnd);
+  sNode := PyParseByteOrderAndSigned(bigEnd, ordNode);
   Expect(tkRParen, ')');
   a0 := AllocNode(AN_ARG); ASTLeft[a0] := baseNode;
   a1 := AllocNode(AN_ARG); ASTLeft[a1] := nNode;
@@ -17189,33 +17251,35 @@ begin
   ASTTk[callNode] := Ord(tyClass);
   ASTRight[callNode] := ProcRetRecId[procIdx];   { TPyBytes identity }
   ASTLeft[callNode] := a0;
-  if bigEnd then callNode := PyMakeBytesReversed(callNode);
+  if ordNode >= 0 then callNode := PyMakeBytesInOrder(callNode, ordNode)
+  else if bigEnd then callNode := PyMakeBytesReversed(callNode);
   LastExprTk := tyClass;
   Result := callNode;
 end;
 
 { `int.from_bytes(...)`; CurTok is the '(' . }
 function PyParseFromBytes: Integer;
-var procIdx, callNode, a0, a1, bNode, sNode: Integer;
+var procIdx, callNode, a0, a1, bNode, sNode, ordNode: Integer;
     bigEnd: Boolean;
 begin
-  procIdx := FindProc('pyint_from_bytes');
-  if procIdx < 0 then Error('Nil Python: pylib (pyint_from_bytes) not loaded');
+  procIdx := FindProc('pyint_from_bytes_v');
+  if procIdx < 0 then Error('Nil Python: pylib (pyint_from_bytes_v) not loaded');
   Expect(tkLParen, '(');
   PyParseBoolExpr;
   bNode := CurASTNode;
-  sNode := PyParseByteOrderAndSigned(bigEnd);
+  sNode := PyParseByteOrderAndSigned(bigEnd, ordNode);
   Expect(tkRParen, ')');
-  if bigEnd then bNode := PyMakeBytesReversed(bNode);
+  if ordNode >= 0 then bNode := PyMakeBytesInOrder(bNode, ordNode)
+  else if bigEnd then bNode := PyMakeBytesReversed(bNode);
   a0 := AllocNode(AN_ARG); ASTLeft[a0] := bNode;
   a1 := AllocNode(AN_ARG); ASTLeft[a1] := sNode;
   ASTRight[a0] := a1; ASTRight[a1] := -1;
   callNode := AllocNode(AN_CALL);
   ASTIVal[callNode] := procIdx;
-  ASTTk[callNode] := Ord(tyInt64);
+  ASTTk[callNode] := Ord(tyVariant);
   ASTRight[callNode] := -1;
   ASTLeft[callNode] := a0;
-  LastExprTk := tyInt64;
+  LastExprTk := tyVariant;
   Result := callNode;
 end;
 
@@ -18029,20 +18093,6 @@ begin
   else if dotted = 'math.lcm' then Result := 'pymath_lcm'
   else if dotted = 'math.factorial' then Result := 'pymath_factorial'
   else if dotted = 'math.comb' then Result := 'pymath_comb'
-  { `import random` resolved to nothing at all — every name under it was
-    `undefined variable`, and it is one of the first imports a script reaches
-    for. The generator is pylib's own (SplitMix64); the SEQUENCE is not
-    CPython's and is not meant to be, but the contract is. }
-  else if dotted = 'random.random' then Result := 'pyrandom_random'
-  else if dotted = 'random.seed' then Result := 'pyrandom_seed'
-  else if dotted = 'random.randint' then Result := 'pyrandom_randint'
-  else if dotted = 'random.randrange' then Result := 'pyrandom_randrange'
-  else if dotted = 'random.uniform' then Result := 'pyrandom_uniform'
-  else if dotted = 'random.choice' then Result := 'pyrandom_choice'
-  else if dotted = 'random.shuffle' then Result := 'pyrandom_shuffle'
-  else if dotted = 'random.sample' then Result := 'pyrandom_sample'
-  { random.Random(seed): pylib's TPyRandom, the deque route (a factory). }
-  else if dotted = 'random.Random' then Result := 'pyrandom_new'
   { math.dist is NOT here: it needs Sqrt, which lives in lib/rtl/math.pas and a
     BUILTIN unit cannot reach (the same wall math.log/math.pow hit — see their
     note above), while its arguments are pylib CONTAINERS the RTL cannot name.
@@ -18180,7 +18230,7 @@ begin
     added here.) }
   if (base <> 'os') and (base <> 'os.path') and (base <> 'sys') and (base <> 'textwrap') and
      (base <> 'select') and (base <> 'dict') and (base <> 'math') and
-     (base <> 'random') and (base <> 'str') and (base <> 'time') and
+     (base <> 'str') and (base <> 'time') and
      (base <> 'collections') and (base <> 'float') and (base <> 'bytes') then Exit;
   if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot) then Exit;
   if TokPos + 1 >= TokCount then Exit;
@@ -43499,6 +43549,7 @@ begin
     begin
       { A name being introduced HERE is born as the list itself; only a name
         that already exists with some other type needs the detour below. }
+      if symIdx < 0 then symIdx := PyAllocWidenedModuleVar(name);
       cmpExisted := symIdx >= 0;
       if symIdx < 0 then symIdx := AllocVar(name, tyClass);
       if cmpExisted and (PyNodeListCi(PyMakeIdent(symIdx)) < 0) then
@@ -43514,6 +43565,7 @@ begin
         Syms[cmpTmp].RecName := REC_UCLASS_BASE + FindUClass('TPyList');
         SymSyncTypeRef(cmpTmp);
         cmpSeq := PyParseListComp(cmpTmp);
+        PyNoteCompRebind(name, symIdx, 'TPyList');
         PyNoteStmtTemp(cmpTmp);
         cmpAsgn := AllocNode(AN_ASSIGN);
         ASTLeft[cmpAsgn] := PyMakeIdent(symIdx);
@@ -43527,6 +43579,24 @@ begin
     { a brace comprehension with a colon key — a dict comprehension. }
     if PyIsDictCompAhead and PyBracketEndsRhs(TokPos - 1) then
     begin
+      if symIdx < 0 then symIdx := PyAllocWidenedModuleVar(name);
+      if (symIdx >= 0) and ((Syms[symIdx].TypeKind <> tyClass) or
+         ((Syms[symIdx].RecName >= REC_UCLASS_BASE) and
+          (Syms[symIdx].RecName <> REC_UCLASS_BASE + FindUClass('TPyDict')))) then
+      begin
+        { as for the list above: into a hidden dict, assigned across }
+        cmpTmp := AllocVar(PyHiddenName('comp'), tyClass);
+        Syms[cmpTmp].RecName := REC_UCLASS_BASE + FindUClass('TPyDict');
+        SymSyncTypeRef(cmpTmp);
+        cmpSeq := PyParseDictComp(cmpTmp);
+        PyNoteCompRebind(name, symIdx, 'TPyDict');
+        PyNoteStmtTemp(cmpTmp);
+        cmpAsgn := AllocNode(AN_ASSIGN);
+        ASTLeft[cmpAsgn] := PyMakeIdent(symIdx);
+        ASTRight[cmpAsgn] := PyMakeIdent(cmpTmp);
+        Result := PySeqAppend(cmpSeq, cmpAsgn);
+        Exit;
+      end;
       if symIdx < 0 then symIdx := AllocVar(name, tyClass);
       Syms[symIdx].RecName := REC_UCLASS_BASE + FindUClass('TPyDict');
       SymSyncTypeRef(symIdx);
@@ -58298,12 +58368,37 @@ begin
   Inc(PyStdAliasCount);
 end;
 
+{ `name` names the unit mimic_<name>, as the resolver's shim mapping has it }
+procedure PyShimAlias(const name: AnsiString);
+var i: Integer;
+begin
+  for i := 0 to UnitAliasCount - 1 do
+    if (Strs[UnitAliasName[i]].Text = name) and (Strs[UnitAliasReal[i]].Text = 'mimic_' + name) then Exit;
+  if UnitAliasCount >= MAX_UNIT_ALIASES then Error('too many unit aliases (raise MAX_UNIT_ALIASES)');
+  UnitAliasName[UnitAliasCount] := InternStr(name);
+  UnitAliasReal[UnitAliasCount] := InternStr('mimic_' + name);
+  Inc(UnitAliasCount);
+end;
+
 function PyConsumeDottedModule(var rootName: AnsiString): AnsiString;
 var dotted: AnsiString;
 begin
   rootName := CurTok.SVal;
   Result := CurTok.SVal;
   dotted := CurTok.SVal;
+  { Python's `random` is lib/rtl/mimic_random.py; lib/rtl/random.pas has the
+    name in Pascal and would be found first. Not after a dot: `from .random
+    import x` is the package's own. }
+  if (dotted = 'random') and ((TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkDot)) and
+     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) then
+  begin
+    Next;
+    PyShimAlias('random');
+    rootName := 'mimic_random';
+    PyDottedImport := rootName;
+    Result := rootName;
+    Exit;
+  end;
   Next;
   while (CurTok.Kind = tkDot) and (TokPos < TokCount) and
         (Tokens[TokPos].Kind = tkIdent) do
@@ -58533,13 +58628,11 @@ begin
 end;
 
 function PyImportRootPlainIsConsumedOnly(const root: AnsiString): Boolean;
-{ Plain `import X`. Adds `random`, which also has a unit (lib/rtl/random) whose
-  symbols arrive as pylib builtins anyway. `collections` is deliberately NOT
+{ Plain `import X`. `collections` is deliberately NOT
   here, unlike the from-spelling above: `import collections` must keep reaching
   the resolver so a `collections.Sym` qualifier has a unit to resolve against. }
 begin
-  Result := PyImportRootHasNoBackingUnit(root) or
-            CaseEqual(root, 'random');
+  Result := PyImportRootHasNoBackingUnit(root);
 end;
 
 { ParseUsesUnit for a NilPy IMPORT STATEMENT — the one place that records the
@@ -59013,7 +59106,7 @@ var impName, impAlias, impRoot, impReal: AnsiString; isCount: Boolean;
       `__init__`, or ''; see PyRelImportMemberPackage }
     impPkg: AnsiString;
     aStrIdx, realStrIdx, optSym, impLevel: Integer;
-    aliasSym, aliasCi, aliasRealSym, aliasRealProc, aliasPi, aliasUnit: Integer;
+    aliasSym, aliasCi, aliasRealSym, aliasRealProc, aliasPi, aliasUnit: Integer; aliasConst: Boolean;
     mainClsFix: Boolean;   { see the main-program class arm below }
     aliasUnitTarget: Integer;   { the unit a from-imported SUBMODULE name really names }
     aliasSelfIdx: Integer;      { scans the pending alias queue, so a source
@@ -59531,6 +59624,12 @@ begin
               end;
               if (aliasRealSym < 0) and (aliasRealProc < 0) then
                 aliasRealProc := FindProc(impReal);
+              { the rule of `math.pi` as a value: found by folding the case,
+                and without parameters }
+              aliasConst := (aliasRealSym < 0) and (aliasRealProc >= 0) and
+                            (Procs[aliasRealProc].Name <> impReal) and
+                            (Procs[aliasRealProc].ParamCount = 0) and
+                            not ProcCaseSensitive[aliasRealProc];
               if (aliasRealSym >= 0) or (aliasRealProc >= 0) then
               begin
                 aliasSym := PyProgSym(impAlias);
@@ -59552,7 +59651,7 @@ begin
                   PyAliasNameUnit[PyAliasNameCount] := CurrentUnitIdx;
                   PyAliasNameGen[PyAliasNameCount] := -1;
                   PyAliasNameSrc[PyAliasNameCount] := aliasRealProc;
-                  if impAlias <> impReal then PyAliasNameSrc[PyAliasNameCount] := -1;
+                  if (impAlias <> impReal) or aliasConst then PyAliasNameSrc[PyAliasNameCount] := -1;
                   if (aliasRealProc >= 0) and ProcIsGenerator[aliasRealProc] and
                      ProcIsStackless[aliasRealProc] then
                     PyAliasNameGen[PyAliasNameCount] := aliasRealProc;
@@ -59560,6 +59659,7 @@ begin
                 end;
                 PyImpAliasSym[PyImpAliasCount] := aliasSym;
                 PyImpAliasStmt[PyImpAliasCount] := aliasStmtTok;
+                PyImpAliasConst[PyImpAliasCount] := aliasConst;
                 if aliasRealSym >= 0 then
                   PyImpAliasSrc[PyImpAliasCount] := aliasRealSym
                 else

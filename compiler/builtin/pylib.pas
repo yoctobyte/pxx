@@ -1123,13 +1123,6 @@ type
   lose nothing visibly. Nothing measured passes it; a caller who does gets a
   loud unknown-argument error. Also absent: rotate, extendleft, index, count,
   insert, remove, reverse — none is reached, and each would be a guess. }
-  { random.Random(seed) -- a generator with its OWN state, so seeding one
-    neither moves nor is moved by the module-level functions. Same SplitMix64
-    as those; the sequence is not CPython's (Mersenne Twister) and is not meant
-    to be, but a given seed always gives the same sequence, which is the
-    contract a seeded Random is used for (That Space Program casts a mission's
-    voices from `random.Random(mission_id)`). A str seed is hashed (FNV-1a), an
-    int seed is used as is, no seed draws from the module generator. }
   { A bare `object()`: no state, no attributes, identity only. Python's
     sentinel (`_MISSING = object()`, then `x is _MISSING`). The Pascal name
     cannot be `object`, a reserved word, so the Python name is given by
@@ -1147,24 +1140,6 @@ type
   public
     FRecv: Variant;
     FName: AnsiString;
-  end;
-
-  TPyRandom = class
-  public
-    FState: Int64;
-    constructor Create;
-    function next64: Int64;
-    function seed(const a: Variant): Variant;
-    function random: Double;
-    function uniform(a, b: Double): Double;
-    function randint(a, b: Int64): Int64;
-    function randrange(n: Int64): Int64; overload;
-    function randrange(a, b: Int64): Int64; overload;
-    function randrange(a, b, step: Int64): Int64; overload;
-    function choice(const src: Variant): Variant;
-    function shuffle(const src: Variant): Variant;
-    function sample(const src: Variant; k: Int64): TPyList;
-    function getrandbits(k: Int64): Int64;
   end;
 
   TPyDeque = class
@@ -1761,6 +1736,11 @@ procedure pyvar_setslice(const dst: Variant; lo, hi: Integer; const src: Variant
   frontend REJECTS anything else rather than silently ignoring it. }
 function pyint_to_bytes(v: Int64; n: Integer; signed: Boolean): TPyBytes;
 function pyint_from_bytes(b: TPyBytes; signed: Boolean): Int64;
+{ ...and past 64 bits: any int, any number of bytes }
+function pyint_to_bytes_v(const v: Variant; n: Integer; signed: Boolean): TPyBytes;
+function pyint_from_bytes_v(b: TPyBytes; signed: Boolean): Variant;
+{ the little-endian image `b` in the order named at run time, and back }
+function pybytes_in_order(b: TPyBytes; const order: Variant): TPyBytes;
 { The BIG-endian half of both, as one reversal rather than a second conversion:
   to_bytes(..., 'big') is the little-endian image reversed, and from_bytes(b,
   'big') is from_bytes(reverse(b), 'little'). Two byte orders, one extra
@@ -3150,26 +3130,6 @@ function pymath_fsum(const src: Variant): Double;
 function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
 function pymath_perm(const n: Variant; const k: Variant = 2147483647): Variant;
-{ ---- random ------------------------------------------------------------
-  `import random` had nothing behind it at all — `random.random()` was
-  `undefined variable`, and it is one of the first imports a script reaches
-  for. A SplitMix64 generator: 64 bits of state, one multiply-xor step, and
-  good enough for the shuffling and sampling a script does.
-
-  The SEQUENCE is deliberately not CPython's. CPython uses Mersenne Twister and
-  its exact stream is an implementation detail even there; what a program can
-  legitimately depend on is the CONTRACT — random() in [0, 1), randint(a, b)
-  inclusive at both ends, choice() an element of the sequence, shuffle() a
-  permutation — and that a given seed repeats. Those are what the test asserts.
-  bug-nilpy-math-surface-remaining-gaps-and-degrees-association }
-procedure pyrandom_seed(n: Int64);
-function pyrandom_random: Double;
-function pyrandom_randint(a, b: Int64): Int64;
-function pyrandom_randrange(n: Int64): Int64;
-function pyrandom_uniform(a, b: Double): Double;
-function pyrandom_choice(const src: Variant): Variant;
-procedure pyrandom_shuffle(const src: Variant);
-function pyrandom_sample(const src: Variant; k: Int64): Variant;
 function pynext_first(l: TPyList): Variant;
 function pynext_first_or(l: TPyList; const dflt: Variant): Variant;
 { `next(x)` / `next(x, default)` where x is whatever the argument turned out to
@@ -3252,8 +3212,6 @@ function deque(const iterable: Variant): TPyDeque; overload;
   The bare `deque()` above stays shadowable, which is correct: shadowing a
   builtin by defining one is ordinary Python. }
 function pydeque_new(const iterable: Variant = 0; const maxlen: Variant = 0): TPyDeque; overload;
-function pyrandom_new: TPyRandom; overload;
-function pyrandom_new(const a: Variant): TPyRandom; overload;
 function pyobject_new: TPyObject;
 { dataclasses.replace(obj, a=x, b=y) is compiled as
   pydc_set(pydc_set(pydc_clone(obj), 'a', x), 'b', y). See pydc_clone. }
@@ -8360,7 +8318,6 @@ begin
   else if o is TPyDeque then Result := 'deque'
   { CPython's own names for the other pylib-backed objects a program can hold.
     feature-n-random-random-has-no-per-instance-rng-class-and-the-state-machinery-already-exists }
-  else if o is TPyRandom then Result := 'Random'
   else if o is TPyImplementation then Result := 'SimpleNamespace'
   else if o is TPyStat then Result := 'stat_result'
   else if o is TPyObject then Result := 'object'
@@ -11528,8 +11485,74 @@ begin
     PyDictHashPut(d, i);
 end;
 
+function PromoBits(const v: Variant; var neg: Boolean): AnsiString;
+{ the magnitude of a big int in binary digits, and its sign }
+var slot: array[0..1] of NativeInt; i: Integer; s: AnsiString;
+begin
+  PXXPromoInit(@slot);
+  PXXPromoFromVariant(@slot, @v);
+  s := PXXPromoToBase(@slot, 2);
+  PXXPromoClear(@slot);
+  neg := (Length(s) > 0) and (s[1] = '-');
+  i := 1;
+  while (i <= Length(s)) and (s[i] <> 'b') and (s[i] <> 'B') do Inc(i);
+  Result := Copy(s, i + 1, Length(s) - i);
+end;
+
+{ The hash Python documents for numbers: the value modulo the prime 2**61-1, a
+  fraction by the inverse of its denominator, so equal numbers of any type hash
+  equal. A factor of 2**k is a rotation of the 61 bits by k. }
+const
+  PY_HASH_P = Int64($1FFFFFFFFFFFFFFF);
+
+function PyIntHash(v: Int64): Int64;
+begin
+  Result := v mod PY_HASH_P;
+  if Result = -1 then Result := -2;
+end;
+
+function PyFloatHash(d: Double; var h: Int64): Boolean;
+var b, m: Int64; e: Integer;
+begin
+  b := PInt64(@d)^;
+  e := Integer((b shr 52) and 2047);
+  m := b and Int64($FFFFFFFFFFFFF);
+  Result := True;
+  if e = 2047 then
+  begin
+    { a NaN has no value to hash }
+    if m <> 0 then begin Result := False; Exit; end;
+    h := 314159;
+  end
+  else
+  begin
+    if e = 0 then e := 1 else m := m or Int64($10000000000000);
+    e := (e - 1075 + 61 * 20) mod 61;
+    if e = 0 then h := m
+    else h := ((m shl e) and PY_HASH_P) or (m shr (61 - e));
+    if h = PY_HASH_P then h := 0;
+  end;
+  if b < 0 then h := -h;
+  if h = -1 then h := -2;
+end;
+
+function PyBigHash(const v: Variant): Int64;
+var s: AnsiString; neg: Boolean; i: Integer; h: Int64;
+begin
+  s := PromoBits(v, neg);
+  h := 0;
+  for i := 1 to Length(s) do
+  begin
+    h := h * 2 + Ord(s[i]) - Ord('0');
+    if h >= PY_HASH_P then h := h - PY_HASH_P;
+  end;
+  if neg then h := -h;
+  if h = -1 then h := -2;
+  Result := h;
+end;
+
 function pyhash_v(const v: Variant): Int64;
-var h: NativeUInt;
+var h: NativeUInt; n: Int64;
 { Python's `hash(x)`.
 
   PyVarHashKey is already exactly this — the dict's own key hash, written to
@@ -11538,8 +11561,8 @@ var h: NativeUInt;
   reachable from the language, so a program could not ask what a value hashes
   to — which is part of why an ignored __hash__ dunder was hard to narrow.
 
-  Answers a SIGNED Int64, as CPython does. The numbers are not CPython's and
-  must never be asserted: CPython salts string hashing per process, so its own
+  Answers a SIGNED Int64, as CPython does. A number's is CPython's; no other
+  may be asserted: CPython salts string hashing per process, so its own
   hash("ab") differs between two runs. What holds, and what a test may rely on,
   is the INVARIANT: equal values hash equal within one run.
   bug-n-hash-builtin-is-not-implemented }
@@ -11549,8 +11572,13 @@ begin
   case PPyVarRec(@v)^.VType of
     1, 2, 4:
       begin
-        pyhash_v := PPyVarRec(@v)^.Payload;
-        if PPyVarRec(@v)^.Payload = -1 then pyhash_v := -2;
+        pyhash_v := PyIntHash(PPyVarRec(@v)^.Payload);
+        Exit;
+      end;
+    3:
+      if PyFloatHash(PPyDouble(@PPyVarRec(@v)^.Payload)^, n) then
+      begin
+        pyhash_v := n;
         Exit;
       end;
     7:
@@ -11561,10 +11589,12 @@ begin
         Exit;
       end;
   end;
+  if VarIsPromo(v) then
+  begin
+    pyhash_v := PyBigHash(v);
+    Exit;
+  end;
   h := PyVarHashKey(PPyVarRec(@v));
-  if (PPyVarRec(@v)^.VType = 3) and (Frac(PPyDouble(@PPyVarRec(@v)^.Payload)^) = 0.0) and
-     (Abs(PPyDouble(@PPyVarRec(@v)^.Payload)^) < 9.0e18) then
-    h := NativeUInt(Trunc(PPyDouble(@PPyVarRec(@v)^.Payload)^));
   pyhash_v := Int64(h);
 end;
 
@@ -13105,151 +13135,6 @@ begin
   end;
 end;
 
-{ SplitMix64 — see the block comment on the declarations. The state is seeded
-  from PXXEntropy64 in this unit's initialization section, so an unseeded
-  program gets a DIFFERENT sequence each run, as it does on CPython; the
-  literal below is only what the state holds before that runs.
-
-  This file used to argue the other way — a fixed start so a failing run
-  reproduces from the source alone — and that argument was overruled, because
-  it answers a question nobody asked. The objection it defeats is "the exact
-  sequence differs from CPython's", which is true, unfixable and harmless: no
-  program may depend on a particular stream. The objection that MATTERS is
-  that a program depends on not getting the SAME answer twice — a shuffled
-  deck, a sampled subset, a random port, retry jitter — and CPython guarantees
-  that at `import random` while we denied it. That is squarely the
-  upward-compatibility rule, and the reproducibility it cost is still
-  available, spelled the way a CPython program already spells it: seed().
-  decide-does-nilpy-random-seed-itself-at-import,
-  bug-b-nilpy-random-is-never-seeded-and-its-first-draw-is-the-low-bound }
-var
-  PyRandState: Int64 = Int64($9E3779B97F4A7C15);
-
-function PyRandNext: Int64;
-var z: Int64;
-begin
-  PyRandState := PyRandState + Int64($9E3779B97F4A7C15);
-  z := PyRandState;
-  z := (z xor (z shr 30)) * Int64($BF58476D1CE4E5B9);
-  z := (z xor (z shr 27)) * Int64($94D049BB133111EB);
-  Result := z xor (z shr 31);
-end;
-
-{ the top 53 bits, scaled — the same construction CPython uses to land in
-  [0, 1) with every representable double of that precision reachable }
-function pyrandom_random: Double;
-var u: Int64;
-begin
-  u := PyRandNext;
-  u := (u shr 11) and Int64($1FFFFFFFFFFFFF);     { 53 bits, non-negative }
-  Result := u / 9007199254740992.0;               { / 2^53 }
-end;
-
-procedure pyrandom_seed(n: Int64);
-begin
-  PyRandState := n;
-end;
-
-{ CPython's randint is inclusive at BOTH ends, unlike randrange. Reduced with a
-  modulo over the width, which is fine for the widths a script uses. }
-function pyrandom_randint(a, b: Int64): Int64;
-var w, r: Int64;
-begin
-  if b < a then
-    raise ValueError.Create('empty range for randint()');
-  w := b - a + 1;
-  if w <= 0 then begin Result := a; Exit; end;
-  r := PyRandNext;
-  if r < 0 then r := -r;
-  if r < 0 then r := 0;              { the one value -(-2^63) cannot negate }
-  Result := a + (r mod w);
-end;
-
-function pyrandom_randrange(n: Int64): Int64;
-begin
-  if n <= 0 then
-    raise ValueError.Create('empty range for randrange()');
-  Result := pyrandom_randint(0, n - 1);
-end;
-
-function pyrandom_uniform(a, b: Double): Double;
-begin
-  Result := a + (b - a) * pyrandom_random;
-end;
-
-function pyrandom_choice(const src: Variant): Variant;
-var l: TPyList;
-begin
-  l := pylist_v(src);
-  { pylist_v answers a fresh copy for every input (see max below) }
-  try
-    if (l = nil) or (l.count = 0) then
-      raise IndexError.Create('Cannot choose from an empty sequence');
-    Result := l.at(Integer(pyrandom_randint(0, l.count - 1)));
-  finally
-    if l <> nil then PXXObjRelease(Pointer(l));
-  end;
-end;
-
-{ Fisher-Yates, in place — `random.shuffle(xs)` returns None and mutates, which
-  is the half of the contract a caller most often gets wrong. }
-procedure pyrandom_shuffle(const src: Variant);
-var i, j: Integer; tmp: Variant; o: TObject; l: TPyList;
-begin
-  { NOT pylist_v here, and that is the whole difference from choice/prod/fsum:
-    pylist_v COPIES, and shuffle's contract is to mutate in place — a copy
-    would shuffle nothing the caller can see. So the real TPyList is taken
-    directly, and everything else is refused by name the way CPython does
-    (`random.shuffle("abc")` is a TypeError there, not a silent no-op). }
-  l := nil;
-  if pyvartag(src) = 7 then
-  begin
-    o := TObject(pyvarobj(src));
-    if o is TPyList then l := TPyList(o);
-  end;
-  if l = nil then
-    raise TypeError.Create('object does not support item assignment');
-  for i := l.count - 1 downto 1 do
-  begin
-    j := Integer(pyrandom_randint(0, i));
-    tmp := l.at(i);
-    l.put(i, l.at(j));
-    l.put(j, tmp);
-  end;
-end;
-
-{ k distinct elements, in selection order, as a NEW list; the population is
-  not touched. A partial Fisher-Yates over pylist_v's copy. CPython (3.11+)
-  refuses a set or a dict here, so that is refused too, before the copy. }
-function pyrandom_sample(const src: Variant; k: Int64): Variant;
-var i, j: Integer; tmp: Variant; o: TObject; l, r: TPyList;
-begin
-  if pyvartag(src) = 7 then
-  begin
-    o := TObject(pyvarobj(src));
-    if (o is TPyDict) or ((o is TPyList) and (TPyList(o).FKind = PYSEQ_SET)) then
-      raise TypeError.Create('Population must be a sequence.  For dicts or sets, use sorted(d).');
-  end;
-  l := pylist_v(src);
-  if (k < 0) or (k > l.count) then
-  begin
-    PXXObjRelease(Pointer(l));
-    raise ValueError.Create('Sample larger than population or is negative');
-  end;
-  r := TPyList.Create;
-  for i := 0 to Integer(k) - 1 do
-  begin
-    j := Integer(pyrandom_randint(i, l.count - 1));
-    tmp := l.at(i);
-    l.put(i, l.at(j));
-    l.put(j, tmp);
-    r.append(l.at(i));
-  end;
-  PXXObjRelease(Pointer(l));
-  Result := r;                { the Variant takes its own reference }
-  PXXObjRelease(Pointer(r));
-end;
-
 { x mod y for finite x >= 0, y > 0, exact: long division on the mantissas. }
 function PyFmodPos(x, y: Double): Double;
 var bx, by, ex, ey, mx, my: Int64;
@@ -14379,159 +14264,6 @@ end;
 
 { ---- random.Random --------------------------------------------------------- }
 
-constructor TPyRandom.Create;
-begin
-  FState := PyRandNext;
-end;
-
-function TPyRandom.next64: Int64;
-var z: Int64;
-begin
-  FState := FState + Int64($9E3779B97F4A7C15);
-  z := FState;
-  z := (z xor (z shr 30)) * Int64($BF58476D1CE4E5B9);
-  z := (z xor (z shr 27)) * Int64($94D049BB133111EB);
-  Result := z xor (z shr 31);
-end;
-
-function TPyRandom.seed(const a: Variant): Variant;
-var s: AnsiString; h: Int64; i: Integer;
-begin
-  Result := pynone;
-  if pyvartag(a) = 0 then FState := PyRandNext
-  else if pyvar_is_inttag(a) then FState := pyvar_to_int(a)
-  else
-  begin
-    s := pystr_of(a);
-    h := Int64($CBF29CE484222325);
-    for i := 1 to Length(s) do
-      h := (h xor Ord(s[i])) * Int64($100000001B3);
-    FState := h;
-  end;
-end;
-
-function TPyRandom.random: Double;
-var u: Int64;
-begin
-  u := (next64 shr 11) and Int64($1FFFFFFFFFFFFF);
-  Result := u / 9007199254740992.0;
-end;
-
-function TPyRandom.uniform(a, b: Double): Double;
-begin
-  Result := a + (b - a) * random;
-end;
-
-function TPyRandom.randint(a, b: Int64): Int64;
-var w, r: Int64;
-begin
-  if b < a then
-    raise ValueError.Create('empty range for randint()');
-  w := b - a + 1;
-  if w <= 0 then begin Result := a; Exit; end;
-  r := next64;
-  if r < 0 then r := -r;
-  if r < 0 then r := 0;
-  Result := a + (r mod w);
-end;
-
-function TPyRandom.randrange(n: Int64): Int64;
-begin
-  if n <= 0 then
-    raise ValueError.Create('empty range for randrange()');
-  Result := randint(0, n - 1);
-end;
-
-{ randrange(start, stop[, step]) and sample(population, k) -- the rest of the
-  surface a seeded Random instance is used through (TSP's smoke/commentary).
-  feature-n-random-random-has-no-per-instance-rng-class-and-the-state-machinery-already-exists }
-function TPyRandom.randrange(a, b: Int64): Int64;
-begin
-  if b <= a then
-    raise ValueError.Create('empty range for randrange()');
-  Result := randint(a, b - 1);
-end;
-
-function TPyRandom.randrange(a, b, step: Int64): Int64;
-var n: Int64;
-begin
-  if step = 0 then raise ValueError.Create('zero step for randrange()');
-  if step > 0 then n := (b - a + step - 1) div step
-  else n := (a - b - step - 1) div (-step);
-  if n <= 0 then raise ValueError.Create('empty range for randrange()');
-  Result := a + step * randint(0, n - 1);
-end;
-
-function TPyRandom.sample(const src: Variant; k: Int64): TPyList;
-var l: TPyList; i, j, n: Integer; tmp: Variant;
-begin
-  l := pylist_v(src);
-  Result := TPyList.Create;
-  try
-    if l <> nil then
-      for i := 0 to l.count - 1 do Result.append(l.at(i));
-  finally
-    if l <> nil then PXXObjRelease(Pointer(l));
-  end;
-  n := Result.count;
-  if (k < 0) or (k > n) then
-  begin
-    PXXObjRelease(Pointer(Result));
-    raise ValueError.Create('Sample larger than population or is negative');
-  end;
-  { a partial Fisher-Yates from the front: the first k slots are the sample }
-  for i := 0 to Integer(k) - 1 do
-  begin
-    j := Integer(randint(i, n - 1));
-    tmp := Result.at(i);
-    Result.put(i, Result.at(j));
-    Result.put(j, tmp);
-  end;
-  while Result.count > k do Result.pop;
-end;
-
-function TPyRandom.getrandbits(k: Int64): Int64;
-begin
-  if k < 0 then raise ValueError.Create('number of bits must be non-negative');
-  if k = 0 then begin Result := 0; Exit; end;
-  if k > 63 then raise OverflowError.Create('getrandbits beyond 63 bits is not supported');
-  Result := next64 and ((Int64(1) shl k) - 1);
-end;
-
-function TPyRandom.choice(const src: Variant): Variant;
-var l: TPyList;
-begin
-  l := pylist_v(src);
-  try
-    if (l = nil) or (l.count = 0) then
-      raise IndexError.Create('Cannot choose from an empty sequence');
-    Result := l.at(Integer(randint(0, l.count - 1)));
-  finally
-    if l <> nil then PXXObjRelease(Pointer(l));
-  end;
-end;
-
-function TPyRandom.shuffle(const src: Variant): Variant;
-var i, j: Integer; tmp: Variant; o: TObject; l: TPyList;
-begin
-  Result := pynone;
-  l := nil;
-  if pyvartag(src) = 7 then
-  begin
-    o := TObject(pyvarobj(src));
-    if o is TPyList then l := TPyList(o);
-  end;
-  if l = nil then
-    raise TypeError.Create('object does not support item assignment');
-  for i := l.count - 1 downto 1 do
-  begin
-    j := Integer(randint(0, i));
-    tmp := l.at(i);
-    l.put(i, l.at(j));
-    l.put(j, tmp);
-  end;
-end;
-
 { ---- dataclasses.replace ---------------------------------------------------- }
 
 function pydc_clone(const v: Variant): Variant;
@@ -14616,7 +14348,7 @@ begin
   if pyvartag(v) <> 7 then Exit;
   o := TObject(pyvarobj(v));
   if (o = nil) or (GetInstanceRTTI(Pointer(o)) = nil) then Exit;
-  Result := (PyFinKind(o) = 0) and not (o is TPyRandom);
+  Result := PyFinKind(o) = 0;
 end;
 
 function pyobj_dyn_names(const v: Variant): TPyList;
@@ -14843,21 +14575,10 @@ begin
   Result := PyDcConvert(v, True);
 end;
 
-function pyrandom_new: TPyRandom; overload;
-begin
-  Result := TPyRandom.Create;
-end;
-
 { `object()` called by name -- see TPyObject. }
 function pyobject_new: TPyObject;
 begin
   Result := TPyObject.Create;
-end;
-
-function pyrandom_new(const a: Variant): TPyRandom; overload;
-begin
-  Result := TPyRandom.Create;
-  Result.seed(a);
 end;
 
 function pydeque_new: TPyDeque; overload;
@@ -19531,7 +19252,7 @@ begin
   for k := 0 to n - 1 do
   begin
     p := PByte(NativeInt(Result.FData) + k);
-    p^ := u and 255;
+    if (k >= 8) and (v < 0) then p^ := 255 else p^ := u and 255;
     u := u shr 8;   { arithmetic shift: sign bits fill, which is what two's
                       complement little-endian wants for a negative value }
   end;
@@ -19609,6 +19330,94 @@ begin
       acc := acc - (Int64(1) shl (8 * b.FLen));
   end;
   Result := acc;
+end;
+
+function pybytes_in_order(b: TPyBytes; const order: Variant): TPyBytes;
+var i: Integer;
+begin
+  if pyvar_is_strtag(order) and (pystr_of(order) = 'little') then
+  begin
+    Result := TPyBytes.Create(b.FLen);
+    for i := 0 to b.FLen - 1 do
+      PByte(NativeInt(Result.FData) + i)^ := PByte(NativeInt(b.FData) + i)^;
+  end
+  else if pyvar_is_strtag(order) and (pystr_of(order) = 'big') then Result := pybytes_reversed(b)
+  else if pyvar_is_strtag(order) then
+    raise ValueError.Create('byteorder must be either ''little'' or ''big''')
+  else
+    raise TypeError.Create('to_bytes() argument ''byteorder'' must be str, not ' + pytype_name_v(order));
+end;
+
+function pyint_to_bytes_v(const v: Variant; n: Integer; signed: Boolean): TPyBytes;
+var bits: AnsiString; neg, one: Boolean; i, k, carry: Integer; p: PByte;
+begin
+  if not VarIsPromo(v) then
+  begin
+    Result := pyint_to_bytes(pyvar_to_int(v), n, signed);
+    Exit;
+  end;
+  if n < 0 then raise ValueError.Create('length argument must be non-negative');
+  bits := PromoBits(v, neg);
+  if neg and not signed then
+    raise OverflowError.Create('can''t convert negative int to unsigned');
+  k := 8 * n;
+  if signed then Dec(k);
+  if Length(bits) > k then
+  begin
+    { -(2**(8n-1)) is the one more that a signed field holds }
+    one := neg and (Length(bits) = k + 1);
+    for i := 2 to Length(bits) do
+      if bits[i] <> '0' then one := False;
+    if not one then raise OverflowError.Create('int too big to convert');
+  end;
+  Result := TPyBytes.Create(n);
+  for i := 0 to n - 1 do PByte(NativeInt(Result.FData) + i)^ := 0;
+  for i := 0 to Length(bits) - 1 do
+    if bits[Length(bits) - i] = '1' then
+    begin
+      p := PByte(NativeInt(Result.FData) + (i shr 3));
+      p^ := p^ or (1 shl (i and 7));
+    end;
+  if neg then
+  begin
+    carry := 1;
+    for i := 0 to n - 1 do
+    begin
+      p := PByte(NativeInt(Result.FData) + i);
+      carry := carry + (p^ xor 255);
+      p^ := carry and 255;
+      carry := carry shr 8;
+    end;
+  end;
+end;
+
+function pyint_from_bytes_v(b: TPyBytes; signed: Boolean): Variant;
+var slot: array[0..1] of NativeInt; k, n, turn: Integer;
+begin
+  n := b.FLen;
+  if (n < 8) or ((n = 8) and (signed or (PByte(NativeInt(b.FData) + 7)^ < 128))) then
+  begin
+    Result := pyvar_of_int(pyint_from_bytes(b, signed));
+    Exit;
+  end;
+  { a negative one by its complement: -(not x) - 1 }
+  turn := 0;
+  if signed and (PByte(NativeInt(b.FData) + n - 1)^ >= 128) then turn := 255;
+  PXXPromoInit(@slot);
+  PXXPromoFromInt(@slot, 0);
+  for k := n - 1 downto 0 do
+  begin
+    PXXPromoMulInt(@slot, @slot, 256);
+    PXXPromoAddInt(@slot, @slot, PByte(NativeInt(b.FData) + k)^ xor turn);
+  end;
+  if turn <> 0 then
+  begin
+    PXXPromoMulInt(@slot, @slot, -1);
+    PXXPromoAddInt(@slot, @slot, -1);
+  end;
+  if PXXPromoFitsInt64(@slot) then Result := pyvar_of_int(PXXPromoToInt64(@slot))
+  else PXXPromoToVariant(@Result, @slot);
+  PXXPromoClear(@slot);
 end;
 
 { ---- exact decimal core: A COPY of lib/rtl/sysutils.pas ------------------
@@ -32772,13 +32581,5 @@ initialization
 {$ifdef PXX_CYCLE_GC}
   PXXGcTraverseHook := @PyGcTraverse;
 {$endif}
-
-  { Seed `random` from entropy, the way CPython seeds it at `import random`.
-    Unconditional rather than lazy-on-first-draw: CPython does not make it
-    conditional either, one clock read at startup is not worth a
-    have-I-been-seeded flag on every draw, and the flag is the part that
-    would have to get the interaction with seed() right. random.seed(n)
-    still pins the stream — it runs later and simply overwrites this. }
-  PyRandState := PXXEntropy64;
 
 end.

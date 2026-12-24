@@ -1,0 +1,22 @@
+def v(x):
+    return x
+
+
+print([hash(n) for n in (0, 1, -1, -2, 2 ** 61 - 2, 2 ** 61 - 1, 2 ** 61, -(2 ** 61), 2 ** 63 - 1, -(2 ** 63), 2 ** 63, 2 ** 70, -(2 ** 65), 10 ** 40, -(10 ** 40))])
+print([hash(x) for x in (0.0, -0.0, 0.5, 1.5, -1.0, 0.1, -2.5, 1e300, -1e300, 5e-324, 2.2250738585072014e-308, 1e18, 1e19, 2.0 ** 61, float("inf"), float("-inf"))])
+print(hash(True), hash(1.5), hash(v(1.5)), hash(2.0 ** 100) == hash(2 ** 100), hash(3.0) == hash(3))
+
+
+class Key:
+    def __init__(self, n):
+        self.n = n
+
+    def __hash__(self):
+        return hash(self.n)
+
+    def __eq__(self, o):
+        return self.n == (o.n if isinstance(o, Key) else o)
+
+
+d = {Key(1.5): "a", Key(2 ** 70): "b", Key(3): "c", 2.5: "e"}
+print(d[Key(1.5)], d[Key(2 ** 70)], d[Key(3.0)], d[2.5], 1.5 in {1.5: 1}, 2 ** 70 in {2.0 ** 70})

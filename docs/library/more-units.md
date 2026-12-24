@@ -902,34 +902,28 @@ for folder, dirs, files in os.walk("src"):
 
 ## `random` for Nil Python
 
-`seed`, `random`, `randint`, `uniform`, `choice` and `shuffle`.
+The whole module: the functions, `Random` with a state of its own,
+`SystemRandom`, and every distribution. The generator is CPython's (Mersenne
+Twister), seeded the same way, so a seeded program draws the same numbers as
+CPython 3.13.
 
 ```python
 import random
 
 random.seed(7)
+print(random.randint(1, 100), random.randint(1, 100))
+r = random.Random("a name")
 x = [1, 2, 3, 4]
-random.shuffle(x)
-print(sorted(x), 1 <= random.randint(1, 6) <= 6, 0 <= random.random() < 1)
-print(random.choice("abc") in "abc", 1 <= random.uniform(1, 2) <= 2)
+r.shuffle(x)
+print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 ```
 
 ```text
-[1, 2, 3, 4] True True
-True True
-```
+42 20
+[2, 3, 4, 1] [90, 81, 80] ['b', 'b', 'b', 'b']```
 
-CPython prints the same.
-
-Where it differs from CPython, on v451:
-
-- The numbers are not CPython's. After `random.seed(7)`, two `randint(1, 100)`
-  calls give 88 and 5, CPython 42 and 20. A seeded sequence repeats from run
-  to run, but a test that expects CPython's exact values fails.
-- `random.sample` does not compile (`undefined variable (random)`).
-- `random.seed(1)` returns 1; CPython returns `None`.
-- `gauss`, `choices`, `randrange` and the other distributions were not
-  checked for this entry.
+CPython prints the same. A distribution that goes through `log` or `exp`
+(`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
 
 ## `collections`: `Counter` and `deque`
 

@@ -1,0 +1,86 @@
+a = [i for i in range(3)]
+print(a)
+a = 0.5
+print(a)
+b = {i: i * i for i in range(3)}
+print(b)
+b = "text"
+print(b)
+b = None
+print(b)
+c = {i: 1 for i in "xy"}
+c = [k for k in c]
+c.append("z")
+print(c)
+d = {1: 2}
+d = [k + v for k, v in d.items()]
+print(d)
+e = [1, 2]
+e = {k: 1 for k in e}
+print(e, e[2], sorted(e))
+f = {3}
+f = {k: f for k in f}
+print(f)
+g = 7
+g = [g for _ in range(2)]
+print(g)
+g = {k: g for k in g}
+print(g)
+g = len(g)
+print(g + 1)
+for h in range(2):
+    k = [h]
+    k = {x: h for x in k}
+    k = [x for x in k]
+print(k)
+
+
+def inside():
+    a = [i for i in range(3)]
+    print(a)
+    a = 0.5
+    print(a)
+    b = {i: i * i for i in range(3)}
+    print(b)
+    b = "text"
+    print(b)
+    b = None
+    print(b)
+    c = {i: 1 for i in "xy"}
+    c = [k for k in c]
+    c.append("z")
+    print(c)
+    d = {1: 2}
+    d = [k + v for k, v in d.items()]
+    print(d)
+    e = [1, 2]
+    e = {k: 1 for k in e}
+    print(e, e[2], sorted(e))
+    f = {3}
+    f = {k: f for k in f}
+    print(f)
+    g = 7
+    g = [g for _ in range(2)]
+    print(g)
+    g = {k: g for k in g}
+    print(g)
+    g = len(g)
+    print(g + 1)
+    for h in range(2):
+        k = [h]
+        k = {x: h for x in k}
+        k = [x for x in k]
+    print(k)
+
+
+def params(p, q: dict, r: list):
+    p = [x for x in p]
+    q = [x for x in q]
+    r = {x: 1 for x in r}
+    print(p, q, r)
+    q.append(1)
+    return len(q), r[5]
+
+
+inside()
+print(params({1: 2}, {3: 4}, [5]))

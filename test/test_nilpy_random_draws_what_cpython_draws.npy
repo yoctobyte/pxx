@@ -1,0 +1,48 @@
+import random
+from random import Random, choice as pick
+import random as rr
+for s in (0, 7, -7, 2 ** 40 + 5, 2 ** 100 + 1, "abc", "", b"xy", 1.5, True):
+    random.seed(s)
+    print([random.random() for _ in range(3)], random.randint(1, 100), random.getrandbits(5), random.getrandbits(50), random.getrandbits(200))
+r = random.Random(42)
+print(r.randrange(10), r.randrange(5, 50), r.randrange(0, 100, 7), r.randrange(10, 0, -3), r.randrange(10 ** 25), r.choice("abcdef"), r.randbytes(5))
+x = list(range(20))
+r.shuffle(x)
+print(x)
+for n, k in ((10, 3), (10, 10), (30, 5), (100, 7), (1000, 10), (1000, 200), (5, 0)):
+    print(r.sample(range(n), k))
+print(r.sample(["a", "b", "c"], 4, counts=[2, 3, 1]), r.choices("abc", k=6), r.choices("abc", [1, 5, 2], k=8), r.choices([1, 2, 3], cum_weights=[1, 2, 9], k=5))
+
+
+def show(*xs):
+    # log and exp may differ in the last digit
+    print(*[f"{x:.12g}" for x in xs])
+
+
+for i in range(3):
+    show(r.uniform(2, 5), r.triangular(), r.triangular(1, 9, 3), r.normalvariate(), r.normalvariate(5, 2), r.gauss(), r.gauss(1, 3), r.gauss())
+    show(r.lognormvariate(0, 0.5), r.expovariate(), r.expovariate(3), r.vonmisesvariate(1, 2), r.vonmisesvariate(0, 0), r.gammavariate(3, 2), r.gammavariate(1, 2), r.gammavariate(0.4, 1))
+    show(r.betavariate(2, 3), r.paretovariate(3), r.weibullvariate(1, 1.5), r.binomialvariate(10, 0.3), r.binomialvariate(100, 0.7), r.binomialvariate(1000, 0.4), r.binomialvariate())
+st = r.getstate()
+a = [r.random() for _ in range(700)]
+r.setstate(st)
+print(a == [r.random() for _ in range(700)], len(st), st[0], len(st[1]), a[-1])
+for f in (lambda: r.randrange(0), lambda: r.randrange(5, 5), lambda: r.randint(5, 1), lambda: r.choice([]), lambda: r.sample([1], 2), lambda: r.choices([1], [0]), lambda: r.sample({1, 2}, 1)):
+    try:
+        print(f())
+    except (ValueError, IndexError, TypeError) as e:
+        print(type(e).__name__, e)
+sr = random.SystemRandom()
+print(0 <= sr.random() < 1, 1 <= sr.randint(1, 6) <= 6, sr.choice([3]))
+print(random.Random().random() != random.Random().random())
+class Fixed(random.Random):
+    def random(self):
+        return 0.25
+print(Fixed(1).uniform(0, 8), Fixed(1).choices("abcd", k=2))
+random.seed(3)
+a = random.random()
+rr.seed(3)
+print(rr.random() == a, isinstance(rr.Random(1), Random), pick([4]), type(r).__name__)
+f = random.random
+random.seed(3)
+print(f() == a, sorted([3, 1, 2], key=lambda n: Random(n).random()))

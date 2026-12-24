@@ -1,0 +1,7 @@
+from nilpy_math_constants_mod import TWO, turn, both
+import nilpy_math_constants_mod as m
+from math import pi as p
+print(TWO, turn(), both(), p, m.pi, m.T)
+def f():
+    return p * 2
+print(f())

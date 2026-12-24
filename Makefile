@@ -6343,6 +6343,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_onelsu26 | diff -u test/test_nilpy_one_line_suites.expected -
 	./$(COMPILER) test/test_nilpy_global_numeric_stores.npy $(TESTTMP)/test_nilpy_gnumst26
 	$(TESTTMP)/test_nilpy_gnumst26 | diff -u test/test_nilpy_global_numeric_stores.expected -
+	./$(COMPILER) test/test_nilpy_random_draws_what_cpython_draws.npy $(TESTTMP)/test_nilpy_b32_0
+	$(TESTTMP)/test_nilpy_b32_0 | diff -u test/test_nilpy_random_draws_what_cpython_draws.expected -
+	./$(COMPILER) test/test_nilpy_int_bytes_of_any_size.npy $(TESTTMP)/test_nilpy_b32_1
+	$(TESTTMP)/test_nilpy_b32_1 | diff -u test/test_nilpy_int_bytes_of_any_size.expected -
+	./$(COMPILER) test/test_nilpy_hash_of_a_number.npy $(TESTTMP)/test_nilpy_b32_2
+	$(TESTTMP)/test_nilpy_b32_2 | diff -u test/test_nilpy_hash_of_a_number.expected -
+	./$(COMPILER) test/test_nilpy_a_module_imports_a_constant_of_math.npy $(TESTTMP)/test_nilpy_b32_3
+	$(TESTTMP)/test_nilpy_b32_3 | diff -u test/test_nilpy_a_module_imports_a_constant_of_math.expected -
+	./$(COMPILER) test/test_nilpy_a_name_bound_to_a_comprehension_and_to_something_else.npy $(TESTTMP)/test_nilpy_b32_4
+	$(TESTTMP)/test_nilpy_b32_4 | diff -u test/test_nilpy_a_name_bound_to_a_comprehension_and_to_something_else.expected -
 	./$(COMPILER) test/test_nilpy_os_files_and_folders.npy $(TESTTMP)/test_nilpy_b31_0
 	$(TESTTMP)/test_nilpy_b31_0 | diff -u test/test_nilpy_os_files_and_folders.expected -
 	./$(COMPILER) test/test_nilpy_os_names_in_every_spelling.npy $(TESTTMP)/test_nilpy_b31_1

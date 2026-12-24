@@ -6129,7 +6129,7 @@ begin
     rvt := PPyRec(@recv)^.VType;
 
     { int.to_bytes(length, byteorder, *, signed=…) -> bytes }
-    if (rvt = 1) or (rvt = 2) or (rvt = 4) then
+    if (rvt = 1) or (rvt = 2) or (rvt = 4) or (rvt = 8193) then
     begin
       if mname = 'to_bytes' then
       begin
@@ -6139,7 +6139,7 @@ begin
           (PyMakeBytesReversed wraps the call node when bigEnd); this arm did not,
           which is why `(5).to_bytes(2, "big")` answered `5 0` here and `0 5` when
           compiled, and why "little" passed for the wrong reason. }
-        by := pyint_to_bytes(pyvar_to_int(recv), pyvar_to_int(args.at(0)), signedKw);
+        by := pyint_to_bytes_v(recv, pyvar_to_int(args.at(0)), signedKw);
         if PyByteOrderIsBig(args, 1) then
         begin
           byRev := pybytes_reversed(by);
@@ -6155,7 +6155,10 @@ begin
       if mname = 'bit_length' then res := pyvar_of_int(pyint_bit_length(recv))
       else if mname = 'bit_count' then res := pyvar_of_int(pyint_bit_count(recv))
       else if mname = 'is_integer' then res := pyvar_of_bool(True)
-      else if mname = 'conjugate' then res := pyvar_of_int(pyvar_to_int(recv))
+      else if mname = 'conjugate' then
+      begin
+        if rvt = 8193 then res := recv else res := pyvar_of_int(pyvar_to_int(recv));
+      end
       else if mname = 'as_integer_ratio' then
         res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(pyvar_to_int(recv))))
       else
@@ -6192,13 +6195,13 @@ begin
         if PyByteOrderIsBig(args, 1) then
         begin
           byRev := pybytes_reversed(TPyBytes(pyvarobj(args.at(0))));
-          res := pyvar_of_int(pyint_from_bytes(byRev, signedKw));
+          res := pyint_from_bytes_v(byRev, signedKw);
           { byRev is ours alone: the caller's bytes are untouched and this copy was
             never boxed, so nothing else will release it. }
           byRev.Free;
         end
         else
-          res := pyvar_of_int(pyint_from_bytes(TPyBytes(pyvarobj(args.at(0))), signedKw));
+          res := pyint_from_bytes_v(TPyBytes(pyvarobj(args.at(0))), signedKw);
         Exit;
       end;
       EvalError('type method not supported: ' + mname);
