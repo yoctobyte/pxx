@@ -30213,7 +30213,7 @@ begin
     with IsADirectoryError, and so do we. A 0-byte read answers EISDIR on a
     directory and 0 on anything else, so it costs nothing and needs no stat
     layout per target. }
-  if flags = PYPAL_O_RDONLY then
+  if (flags and 3) = PYPAL_O_RDONLY then
     if PyPalRead(fd, @z[1], 0) = -21 then
     begin
       PyPalClose(fd);
