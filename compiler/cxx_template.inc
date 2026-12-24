@@ -5487,6 +5487,13 @@ begin
   CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d]; CtDAlignReq[nd] := CtDAlignReq[d];
   CtDAbiTags[nd] := CtDAbiTags[d]; CtDDisc[nd] := CtDDisc[d]; CtDSeq[nd] := CtDSeq[d];
   CtDPattern[nd] := CtDPattern[d];
+  { a template declared in the body being cloned (a generic lambda's
+    operator()) has its pattern cloned too: kept, the operator() of
+    `[&] (auto x) { return Ty::v () + x; }` in an instance of f<A> was
+    instantiated from the pattern's body, which still named Ty ("a
+    dependent name outside a template instantiation"; llvm TableGen's
+    PredicateListMatcher::contains<Ty>, isa<Ty> (P.get ())) }
+  if (CtDKind[d] = cdkTemplate) and (CtDPattern[d] >= 0) then CtDPattern[nd] := CxiDecl(CtDPattern[d]);
   if CtDTArgs[d] >= 0 then CtDTArgs[nd] := CxtSubstArgs(CtDTArgs[d]);
   if CtDBases[d] >= 0 then begin
     n := CtList(CtListLen(CtDBases[d]));
