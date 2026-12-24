@@ -1,0 +1,22 @@
+# __class_getitem__, __set_name__ on a class without __get__
+class R:
+    def __class_getitem__(cls, k): return (cls.__name__, k)
+    def me(self) -> "R": return self
+print(R[3], R["a"], [R[i] for i in range(2)], {"k": R[1]})
+class S(R): pass
+print(S[1, 2], S[(3)][1])
+class T(R):
+    @classmethod
+    def __class_getitem__(cls, k): return "T" + str(k)
+print(T[4], T[5].lower())
+def f(x: R[int], y: S[str] = None) -> R[int]:
+    z: R[int] = x
+    return z
+print(type(f(R())).__name__)
+class Box:
+    def __set_name__(self, o, nm): self.nm = nm; self.o = o.__name__
+class H:
+    b = Box()
+    c: Box = Box()
+print(H.b.nm, H.c.nm, H().b.o)
+

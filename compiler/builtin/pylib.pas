@@ -1389,6 +1389,8 @@ function repr(o: TObject): AnsiString; overload;
   kind, of a plain one: what super().__init__(..) does there (pysub.inc). }
 procedure pysub_take(l: TPyList; src: TPyList); overload;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
+function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
+procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
 { `t += u` on a tuple or frozenset binds a new one }
 function pylist_isfixed(l: TPyList): Boolean;
@@ -15128,7 +15130,9 @@ function pydeque_repr(d: TPyDeque): AnsiString;
 var w: TPyList;
 begin
   w := d.Window;
-  Result := 'deque(' + pylist_repr(w);
+  Result := PyQualTail(GetInstanceRTTI(Pointer(d))^.NamePtr^);
+  if Result = 'TPyDeque' then Result := 'deque';
+  Result := Result + '(' + pylist_repr(w);
   if d.FMaxLen >= 0 then Result := Result + ', maxlen=' + pystr_of(Int64(d.FMaxLen));
   Result := Result + ')';
   PXXObjRelease(Pointer(w));
@@ -35639,7 +35643,19 @@ end;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
 begin
   if d.FLen > 0 then d.clear;
+  d.FOrdered := src.FOrdered;
+  d.FCounterMode := src.FCounterMode;
+  d.FHasFactory := src.FHasFactory;
+  if src.FHasFactory then d.FDefFactory := src.FDefFactory;
   pysub_more(d, src);
+end;
+
+procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
+var i: Integer;
+begin
+  if q.FBuf = nil then q.FBuf := TPyList.Create else q.clear;
+  q.FMaxLen := src.FMaxLen;
+  for i := 0 to src.__len__ - 1 do q.append(src.at(i));
 end;
 
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
@@ -35866,6 +35882,29 @@ begin
   Result := PyBufStr(sb);
 end;
 
+function PyDictKind(d: TPyDict; const nm: AnsiString): AnsiString;
+{ The name of d's class when the program made it, else nm. }
+begin
+  Result := PyQualTail(GetInstanceRTTI(Pointer(d))^.NamePtr^);
+  if Result = 'TPyDict' then Result := nm;
+end;
+
+function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
+{ isinstance(v, OrderedDict), and the other dicts of collections }
+var o: TObject; d: TPyDict;
+begin
+  Result := False;
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then Exit;
+  o := TObject(pyvarobj(v));
+  if nm = 'deque' then begin Result := o is TPyDeque; Exit; end;
+  if not (o is TPyDict) then Exit;
+  d := TPyDict(o);
+  if nm = 'OrderedDict' then Result := d.FOrdered
+  else if nm = 'Counter' then Result := d.FCounterMode
+  else Result := d.FHasFactory or
+    (PyFindMethByName(GetInstanceRTTI(Pointer(d)), '__pxx_is_defaultdict__') <> nil);
+end;
+
 function pydict_repr(d: TPyDict): AnsiString;
 var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf;
 begin
@@ -35876,11 +35915,11 @@ begin
   if d.FCounterMode then
   begin
     mc := d.most_common;
-    if mc.count = 0 then Result := 'Counter()'
+    if mc.count = 0 then Result := PyDictKind(d, 'Counter') + '()'
     else
     begin
       PyBufInit(sb);
-      PyBufAdd(sb, 'Counter({');
+      PyBufAdd(sb, PyDictKind(d, 'Counter') + '({');
       for i := 0 to mc.count - 1 do
       begin
         if i > 0 then PyBufAdd(sb, ', ');
@@ -35908,13 +35947,13 @@ begin
   Result := PyBufStr(sb);
   { a defaultdict names its factory, as CPython's repr does:
     `defaultdict(<class 'list'>, {1: [2]})` }
-  if d.FHasFactory then
-    Result := 'defaultdict(' + pyvar_repr(d.FDefFactory) + ', ' + Result + ')'
+  if d.FHasFactory or (PyDictKind(d, '') <> '') and (PyFindMethByName(GetInstanceRTTI(Pointer(d)), '__pxx_is_defaultdict__') <> nil) then
+    Result := PyDictKind(d, 'defaultdict') + '(' + pyvar_repr(d.FDefFactory) + ', ' + Result + ')'
   else if d.FOrdered then
   begin
     { CPython 3.12+: `OrderedDict({'b': 1})`, and `OrderedDict()` when empty }
-    if Result = '{}' then Result := 'OrderedDict()'
-    else Result := 'OrderedDict(' + Result + ')';
+    if Result = '{}' then Result := PyDictKind(d, 'OrderedDict') + '()'
+    else Result := PyDictKind(d, 'OrderedDict') + '(' + Result + ')';
   end;
 end;
 

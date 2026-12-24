@@ -232,7 +232,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (43)
+## backlog-nilpy (45)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -256,7 +256,9 @@ _none_
 | bug-nilpy-delattr-globals-and-locals-are-absent | N | 12 | bug | `delattr`, `globals()` and `locals()` are `undefined variable`. delattr is a real gap with no runtime entry behind it; globals/locals want a run-time name table this dialect deliberately does not build, so they may be a documented divergence rather than a bug. | — |
 | bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only | N | 20 | bug | `except (A, B) as e` binds ONE variable typed as the FIRST listed class, so when B is caught its object is read at A's field offsets. Harmless inside the Python tree (every arm descends from PyException) and a SILENT WRONG VALUE the moment a tuple crosses hierarchies — measured: `except (ValueError, su.Exception) as e` prints an EMPTY message once the two classes' layouts differ by one field. | — |
 | feature-a-declaration-phase | N | 60 | feature | A real declaration phase: all decls before any body is typed | — |
+| feature-n-del-of-a-class-attribute | N | 15 | feature | `del C.a` on a class is refused at compile time. | — |
 | feature-n-dict-views-are-live | N | 30 | feature | `k = d.keys(); d['b'] = 2; len(k)` answers the count from before the store: keys(), values() and items() are lists of the entries at that moment. Silent. | — |
+| feature-n-exception-groups-and-except-star | N | 25 | feature | ExceptionGroup is an undefined variable and except* is refused, both at compile time. | — |
 | feature-n-from-accepts-a-quoted-foreign-file | N | 45 | feature | `from 'basehook.pas' import ConfigBase` and `from 'basehook.pas' as bh import X, Y` are refused with \"expected a module name after from\", while `import 'basehook.pas' as bh` works. Both from-arms test tkIdent and never consider tkString. The semantics already exist — from-import discards its name list and importing a unit opens its namespace flat — so this is a parser change with no new resolution path. | — |
 | feature-n-int-of-a-typed-float-beyond-int64-is-not-a-big-int | N | 25 | feature | `int(x)` of a typed float beyond 2^63 raises instead of giving a big int | — |
 | feature-n-nilpy-ast-typing-module-scope | N | 20 | feature | NilPy: type MODULE locals from the AST too | — |
@@ -1310,6 +1312,7 @@ _none_
 - [p 25] [A] feature-a-o-the-refcount-lock-is-still-global-but-nobody-has-measured-that-it-costs
 - [p 25] [A] feature-a-the-pascal-reduced-build-must-be-able-to-seed-the-full-compiler
 - [p 25] [S] feature-esp-hardware-flash-validation
+- [p 25] [N] feature-n-exception-groups-and-except-star
 - [p 25] [N] feature-n-int-of-a-typed-float-beyond-int64-is-not-a-big-int
 - [p 25] [N] feature-n-route-pypal-through-wasi-imports-so-nilpy-can-do-file-io-on-wasm32
 - [p 25] [A] feature-nilpy-arc-cross-parity
@@ -1359,6 +1362,7 @@ _none_
 - [p 15] [C] feature-c-float16-type
 - [p 15] [B+S] feature-dns-esp-wire-nameservers-from-lwip
 - [p 15] [A] feature-n-a-quoted-from-import-reaches-another-language
+- [p 15] [N] feature-n-del-of-a-class-attribute
 - [p 15] [W] feature-promo-launch-plan
 - [p 15] [A] idea-cross-namespace-ambiguity-warning [idea — a brainstorm parent, not a unit of work; spin out a concrete ticket instead of claiming it]
 - [p 15] [P] task-pascal-conformance-long-tail

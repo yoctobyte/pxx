@@ -1,0 +1,32 @@
+# class LRU(OrderedDict), defaultdict, Counter, deque; isinstance and repr
+import collections
+from collections import OrderedDict, defaultdict, Counter, deque
+class LRU(OrderedDict):
+    def __init__(self, n): super().__init__(); self.n = n
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        self.move_to_end(k)
+        if len(self) > self.n: self.popitem(last=False)
+l = LRU(2); l["a"] = 1; l["b"] = 2; l["a"] = 5; l["c"] = 3
+print(list(l), len(l), l, l["a"], isinstance(l, OrderedDict), isinstance(l, dict))
+class DD(defaultdict):
+    def __missing__(self, k): self[k] = k * 2; return self[k]
+d = DD(); print(d["x"], d)
+class DL(defaultdict):
+    def total(self): return sum(len(v) for v in self.values())
+dl = DL(list); dl["a"].append(1); dl["a"].append(2); dl["b"].append(3)
+print(dl.total(), dl["a"], sorted(dl))
+class Ct(Counter):
+    def top(self): return self.most_common(1)[0]
+c = Ct("aabbb"); c.update("aaaa"); print(c.top(), c["zz"], sum(c.values()))
+class Bag(collections.Counter):
+    @property
+    def size(self): return sum(self.values())
+b = Bag(a=2, b=1); b["q"] += 1; print(b.size, b)
+class Dq(deque):
+    def peek(self): return self[-1]
+q = Dq([1, 2]); q.append(3); q.appendleft(0); print(q.peek(), len(q), list(q), q.popleft(), q)
+r = Dq(maxlen=2); r.extend([1, 2, 3]); print(list(r), r.maxlen, bool(Dq()))
+class Od(OrderedDict): pass
+o = Od([("z", 1), ("y", 2)]); o.move_to_end("z"); print(o, list(reversed(o)), o == {"z": 1, "y": 2})
+

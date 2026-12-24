@@ -25473,6 +25473,7 @@ begin
   lo := nm;
   if (lo = 'list') or (lo = 'set') then Result := FindUClass('TPyList')
   else if lo = 'dict' then Result := FindUClass('TPyDict')
+  else if lo = 'deque' then Result := FindUClass('TPyDeque')
   else if (lo = 'bytes') or (lo = 'bytearray') then Result := FindUClass('TPyBytes');
 end;
 

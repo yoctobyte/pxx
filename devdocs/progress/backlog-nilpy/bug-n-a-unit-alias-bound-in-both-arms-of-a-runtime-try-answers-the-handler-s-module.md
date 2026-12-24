@@ -86,3 +86,19 @@ Two one-line packages (`armone/__init__.py` = `WHO = "one"`, `armtwo` the same
 with `"two"`) and the file above. Under pxx the answer does not change if the
 arms are swapped in source order — whichever is lexically first wins, which is
 the confirmation that it is the alias table and not the branch.
+
+## 2026-12-24: only a read BEHIND the try is left
+
+Measured on the batch 49 build: inside each arm `impl` is that arm's module,
+at module level and in a def; the example above prints `else two`. Still wrong,
+and silent: the alias read after the whole statement is the lexically LAST
+import, whichever arm ran.
+
+```python
+def go(n):
+    try: x = 10 // n
+    except ZeroDivisionError: import armone as impl
+    else: import armtwo as impl
+    return impl.WHO
+print(go(1), go(0))      # CPython: two one; here: two two
+```

@@ -6319,6 +6319,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_class_getitem_and_set_name.npy $(TESTTMP)/test_nilpy_clsgetitem26
+	$(TESTTMP)/test_nilpy_clsgetitem26 | diff -u test/test_nilpy_class_getitem_and_set_name.expected -
+	./$(COMPILER) test/test_nilpy_subclassing_collections.npy $(TESTTMP)/test_nilpy_subcoll26
+	$(TESTTMP)/test_nilpy_subcoll26 | diff -u test/test_nilpy_subclassing_collections.expected -
 	./$(COMPILER) test/test_nilpy_enum_new_and_generated_values.npy $(TESTTMP)/test_nilpy_enumnew26
 	$(TESTTMP)/test_nilpy_enumnew26 | diff -u test/test_nilpy_enum_new_and_generated_values.expected -
 	./$(COMPILER) test/test_nilpy_a_class_in_a_def_with_computed_values.npy $(TESTTMP)/test_nilpy_clsdefval26
