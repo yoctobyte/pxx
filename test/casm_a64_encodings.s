@@ -239,3 +239,41 @@ stclrb w1, [x3]
 steorlh w1, [x3]
 stset x5, [x6]
 stumin w1, [x3]
+// feature-aarch64-kernel-mode-codegen: what Rainyday's aarch64 .S files use
+ret
+ret x1
+br x2
+blr x3
+movz x0, #0x1234, lsl #16
+movk x0, #0xbeef, lsl #48
+movn w1, #7
+movk w2, #1, lsl #16
+mov x0, #0x10000
+mov x0, #-2
+mov w0, #0xffff0000
+mov x0, #0xff00ff00ff00ff00
+udiv x0, x1, x2
+sdiv w3, w4, w5
+add x1, x0, #0x4000
+sub sp, sp, #304
+add sp, sp, #16
+add x29, sp, #0
+mov sp, x0
+mov x0, sp
+add x2, sp, x3
+bic x0, x0, x1
+bic x0, x0, #0xfff
+bics w1, w2, w3, lsl #4
+orn x0, x1, x2
+eon w0, w1, w2, ror #3
+orr w2, w2, w5, lsl #1
+and x0, x1, x2, lsr #12
+eor x3, x4, x5, asr #63
+strb w3, [x0, x4]
+ldr x0, [x1, x2, lsl #3]
+ldr w0, [x1, w2, uxtw #2]
+ldrb w0, [x1, w2, sxtw]
+str x5, [sp, x6]
+hint #34
+mrs x0, pmcr_el0
+msr mdcr_el2, x1

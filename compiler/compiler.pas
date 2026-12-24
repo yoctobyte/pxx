@@ -4239,8 +4239,12 @@ begin
     there is no program to compile, only sections and symbols to write. }
   if isGas then
   begin
-    if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) then
-      ErrorNoPos('.S/.s sources are x86-64 and i386 only');
+    if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_I386) and
+       (TargetArch <> TARGET_AARCH64) then
+      ErrorNoPos('.S/.s sources are x86-64, i386 and aarch64 only');
+    { aarch64: instructions through the inline-asm encoder (casm_a64.inc).
+      feature-aarch64-kernel-mode-codegen }
+    GasA64 := TargetArch = TARGET_AARCH64;
     { i386: an ELF32 object, starting in .code32 as gas --32 does.
       feature-gas-i386-objects }
     GasElf32 := TargetArch = TARGET_I386;

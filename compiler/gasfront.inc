@@ -57,6 +57,23 @@ const
   GFK_GOTPC  = 5;   { sym@GOTPCREL(%rip): the GOT slot, never resolved here }
   GFK_ULEB4  = 6;   { .uleb128 of a symbol difference: four bytes, padded }
   GFK_SLEB4  = 7;   { .sleb128 likewise }
+  { aarch64 (--target=aarch64): one per relocation field of a 32-bit word.
+    The branch-like ones are resolved here when the target is a local label
+    of the same section; ADRP and the :lo12: ones are always relocations.
+    feature-aarch64-kernel-mode-codegen }
+  GFK_A64_B26    = 20;  { b: R_AARCH64_JUMP26 }
+  GFK_A64_CALL26 = 21;  { bl: R_AARCH64_CALL26 }
+  GFK_A64_B19    = 22;  { b.cond, cbz, cbnz: R_AARCH64_CONDBR19 }
+  GFK_A64_B14    = 23;  { tbz, tbnz: R_AARCH64_TSTBR14 }
+  GFK_A64_ADR    = 24;  { adr: R_AARCH64_ADR_PREL_LO21 }
+  GFK_A64_LD19   = 25;  { ldr (literal): R_AARCH64_LD_PREL_LO19 }
+  GFK_A64_ADRP   = 26;  { adrp: R_AARCH64_ADR_PREL_PG_HI21 }
+  GFK_A64_ADDLO  = 27;  { add :lo12: R_AARCH64_ADD_ABS_LO12_NC }
+  GFK_A64_LDST8  = 28;  { ldr/str :lo12: by access size, the _NC forms }
+  GFK_A64_LDST16 = 29;
+  GFK_A64_LDST32 = 30;
+  GFK_A64_LDST64 = 31;
+  GFK_A64_LDST128 = 32;
   GAS_FIX_CALL = -2; { GasFixBr: a call/rip fixup, relocated against a global }
   GAS_SYM_HASH = 4096;
 
@@ -93,6 +110,11 @@ var
     addend stored in the section bytes, as gas --32 does), and start every
     pass in .code32. feature-gas-i386-objects }
   GasElf32: Boolean;
+  { --target=aarch64: an EM_AARCH64 object; instructions go through the
+    inline-asm encoder of casm_a64.inc, # starts an immediate (a comment only
+    at the start of a line), // is the comment, .align is a power of two and
+    .word is four bytes. feature-aarch64-kernel-mode-codegen }
+  GasA64: Boolean;
   GasCode16: Boolean;     { .code16: GasCode32 is set too (see GasCode16Fix) }
 
   GasSymName: array of AnsiString;
@@ -545,6 +567,15 @@ begin
   { the third operand: skip the alignment when it needs more than that }
   if (maxSkip >= 0) and (pad > maxSkip) then Exit;
   f := fill;
+  if GasA64 and (not useFill) and GasSecIsExec(GasCur) and (GasSecType[GasCur] <> 8) and (pad > 0) then
+  begin
+    { zeros up to a word, then nop words (d503201f), as gas does }
+    GasEmitFill(pad mod 4, 0);
+    pad := pad - pad mod 4;
+    while pad > 0 do begin GasEmitLE($D503201F, 4); pad := pad - 4; end;
+    GasSecTailData[GasCur] := False;
+    Exit;
+  end;
   if (not useFill) and GasSecIsExec(GasCur) and (GasSecType[GasCur] <> 8) and (pad > 0) then
   begin
     { the pattern follows the OBJECT, not .code32: gas pads .code32 inside
@@ -2486,12 +2517,235 @@ end;
 
 { ---- directives ---- }
 
+
+{$ifndef PXX_NO_AARCH64}
+{ ---- aarch64 instructions (GasA64) ----
+  One statement through casm_a64.inc's encoder, which writes AsmBytes. What
+  names a symbol is taken out first and becomes a fixup here: bl, adr, adrp,
+  ldr (literal) and the :lo12: operand of add/ldr/str. A branch to a label
+  (b, b.cond, cbz, tbz) is encoded by casm_a64 with its own label fixup,
+  which is turned into a gas fixup, so it may reach any symbol. }
+procedure GasA64Put(fixKind: Integer; const target: AnsiString);
+var i, k: Integer; base: Int64; c: Int64; p, m: Integer;
+    fc: array[0..CA64_MAX_LBL] of Int64; fp, fm: array[0..CA64_MAX_LBL] of Integer;
+begin
+  base := GasCurOff;
+  { every target first: `.` in one is this instruction's address, not the
+    next one's }
+  if fixKind >= 0 then GasEval(target, c, p, m);
+  for i := 0 to CA64FixCount - 1 do GasEval(CA64FixName[i], fc[i], fp[i], fm[i]);
+  for i := 0 to AsmBytesCount - 1 do GasEmitByte(AsmBytes[i]);
+  if fixKind >= 0 then GasAddFix(GasCur, base, 4, fixKind, c, p, m, base + 4);
+  for i := 0 to CA64FixCount - 1 do
+  begin
+    case CA64FixKind[i] of
+      26: if (AsmBytes[CA64FixPos[i] + 3] and $FC) = $94 then k := GFK_A64_CALL26 else k := GFK_A64_B26;
+      19: k := GFK_A64_B19;
+    else k := GFK_A64_B14;
+    end;
+    GasAddFix(GasCur, base + CA64FixPos[i], 4, k, fc[i], fp[i], fm[i], base + CA64FixPos[i] + 4);
+  end;
+  CA64FixCount := 0;
+end;
+
+{ each `#expr` that is not a plain number, worked out by gas's evaluator:
+  `#(38 * 8)`, `#~4095`, `#SOME_EQU`. One that names a label is left. }
+function GasA64Imms(const ops: AnsiString): AnsiString;
+var i, j, depth: Integer; e: AnsiString; c: Int64; p, m: Integer; plain: Boolean;
+begin
+  Result := '';
+  i := 1;
+  while i <= Length(ops) do
+  begin
+    if (ops[i] <> '#') or ((i < Length(ops)) and (ops[i + 1] = ':')) then
+    begin
+      Result := Result + ops[i];
+      Inc(i);
+      Continue;
+    end;
+    j := i + 1; depth := 0;
+    while (j <= Length(ops)) and not ((depth = 0) and ((ops[j] = ',') or (ops[j] = ']') or (ops[j] = '!'))) do
+    begin
+      if ops[j] = '(' then Inc(depth) else if ops[j] = ')' then Dec(depth);
+      Inc(j);
+    end;
+    e := GasTrim(Copy(ops, i + 1, j - i - 1));
+    plain := e <> '';
+    for p := 1 to Length(e) do
+      if not (e[p] in ['0'..'9', 'a'..'f', 'A'..'F', 'x', 'X', '-']) then plain := False;
+    if not plain and (e <> '') then
+    begin
+      GasEval(e, c, p, m);
+      if (p < 0) and (m < 0) then e := AInt64ToStr(c);
+    end;
+    Result := Result + '#' + e;
+    i := j;
+  end;
+end;
+
+{ `ldr Rt, =expr`: a value one mov builds is that mov (as gas and llvm-mc
+  do), anything else a literal in the pool of its section, written at
+  .ltorg / .pool or at the end of the file. }
+var
+  GasLitSec, GasLitSz: array of Integer;
+  GasLitVal, GasLitSym: array of AnsiString;
+  GasLitCount, GasLitSeq: Integer;
+
+function GasA64MovFits(v: Int64; is64: Boolean): Boolean;
+var w, a, b, c: Integer; v2: Int64;
+begin
+  Result := True;
+  if not is64 then v := v and $FFFFFFFF;
+  v2 := not v;
+  if not is64 then v2 := v2 and $FFFFFFFF;
+  for w := 0 to 1 + 2 * Ord(is64) do
+    if ((v and not (Int64($FFFF) shl (16 * w))) = 0) or ((v2 and not (Int64($FFFF) shl (16 * w))) = 0) then Exit;
+  Result := CA64Bitmask(v, is64, a, b, c);
+end;
+
+{ the pool entries of section sec (all sections when sec < 0) }
+procedure GasA64FlushLits(sec: Integer);
+var i, keep, saved: Integer;
+begin
+  saved := GasCur;
+  keep := 0;
+  for i := 0 to GasLitCount - 1 do
+    if (sec < 0) or (GasLitSec[i] = sec) then
+    begin
+      GasCur := GasLitSec[i];
+      GasAlign(GasLitSz[i], 0, True, -1);
+      GasDefine(GasSym(GasLitSym[i]));
+      GasEmitValue(GasLitVal[i], GasLitSz[i]);
+    end
+    else
+    begin
+      GasLitSec[keep] := GasLitSec[i]; GasLitSz[keep] := GasLitSz[i];
+      GasLitVal[keep] := GasLitVal[i]; GasLitSym[keep] := GasLitSym[i];
+      Inc(keep);
+    end;
+  GasLitCount := keep;
+  GasCur := saved;
+end;
+
+procedure GasA64Instr(const mnIn, opsIn: AnsiString);
+var mn, ops, r0, rest, t, sym: AnsiString; i, k, rd, sz: Integer; is64: Boolean; w: Int64;
+begin
+  mn := GasLower(mnIn);
+  ops := GasA64Imms(GasTrim(opsIn));
+  CA64Where := GasFile + ':' + AIntToStr(GasLineNo);
+  if GasSecType[GasCur] = 8 then GasError('an instruction in a @nobits section');
+  AsmBytesCount := 0; CA64LblCount := 0; CA64FixCount := 0;
+  GasInData := False;
+  { the first operand and the rest }
+  k := Pos(',', ops);
+  if k > 0 then begin r0 := GasTrim(Copy(ops, 1, k - 1)); rest := GasTrim(Copy(ops, k + 1, Length(ops) - k)); end
+  else begin r0 := ops; rest := ''; end;
+  if ((mn = 'ldr') or (mn = 'ldrsw')) and (rest <> '') and (rest[1] = '=') then
+  begin
+    CA64Line := mn + ' ' + ops;
+    if not CA64RegOf(r0, rd, is64) then GasError(mn + ' takes a register first: ' + ops);
+    t := GasTrim(Copy(rest, 2, Length(rest) - 1));
+    GasEval(t, w, i, k);
+    if (mn = 'ldr') and (i < 0) and (k < 0) and GasA64MovFits(w, is64) then
+    begin
+      CA64EncodeLine('mov ' + r0 + ', #' + AInt64ToStr(w));
+      GasA64Put(-1, '');
+      Exit;
+    end;
+    { the same value again in this pool: its literal, as llvm-mc does }
+    if is64 and (mn = 'ldr') then sz := 8 else sz := 4;
+    for i := 0 to GasLitCount - 1 do
+      if (GasLitSec[i] = GasCur) and (GasLitSz[i] = sz) and (GasLitVal[i] = t) then
+      begin
+        if mn = 'ldrsw' then w := $98000000 else if is64 then w := $58000000 else w := $18000000;
+        CA64Word(w or rd);
+        GasA64Put(GFK_A64_LD19, GasLitSym[i]);
+        Exit;
+      end;
+    if GasLitCount >= Length(GasLitSec) then
+    begin
+      SetLength(GasLitSec, GasLitCount * 2 + 16); SetLength(GasLitSz, GasLitCount * 2 + 16);
+      SetLength(GasLitVal, GasLitCount * 2 + 16); SetLength(GasLitSym, GasLitCount * 2 + 16);
+    end;
+    GasLitSec[GasLitCount] := GasCur;
+    if is64 and (mn = 'ldr') then GasLitSz[GasLitCount] := 8 else GasLitSz[GasLitCount] := 4;
+    GasLitVal[GasLitCount] := t;
+    GasLitSym[GasLitCount] := '.Lpxx_lit' + AIntToStr(GasLitSeq);
+    Inc(GasLitSeq);
+    if mn = 'ldrsw' then w := $98000000 else if is64 then w := $58000000 else w := $18000000;
+    CA64Word(w or rd);
+    GasA64Put(GFK_A64_LD19, GasLitSym[GasLitCount]);
+    Inc(GasLitCount);
+    Exit;
+  end;
+  if mn = 'bl' then
+  begin
+    CA64Word($94000000);
+    GasA64Put(GFK_A64_CALL26, ops);
+    Exit;
+  end;
+  if (mn = 'adr') or (mn = 'adrp') or
+     (((mn = 'ldr') or (mn = 'ldrsw')) and (rest <> '') and (rest[1] <> '[') and (rest[1] <> '=')) then
+  begin
+    CA64Line := mn + ' ' + ops;
+    if not CA64RegOf(r0, rd, is64) then GasError(mn + ' takes a register first: ' + ops);
+    if mn = 'adr' then begin CA64Word($10000000 or rd); GasA64Put(GFK_A64_ADR, rest); end
+    else if mn = 'adrp' then begin CA64Word($90000000 or rd); GasA64Put(GFK_A64_ADRP, rest); end
+    else
+    begin
+      if mn = 'ldrsw' then w := $98000000 else if is64 then w := $58000000 else w := $18000000;
+      CA64Word(w or rd);
+      GasA64Put(GFK_A64_LD19, rest);
+    end;
+    Exit;
+  end;
+  k := Pos(':lo12:', GasLower(ops));
+  if k > 0 then
+  begin
+    { the symbol runs to the operand's end: a comma or ] }
+    i := k + 6;
+    while (i <= Length(ops)) and (ops[i] <> ',') and (ops[i] <> ']') do Inc(i);
+    sym := GasTrim(Copy(ops, k + 6, i - k - 6));
+    t := Copy(ops, 1, k - 1) + '0' + Copy(ops, i, Length(ops) - i + 1);
+    CA64EncodeLine(mn + ' ' + t);
+    if (mn = 'add') then k := GFK_A64_ADDLO
+    else
+    begin
+      sz := 0;
+      if (mn = 'ldrb') or (mn = 'strb') or (mn = 'ldrsb') then sz := 1
+      else if (mn = 'ldrh') or (mn = 'strh') or (mn = 'ldrsh') then sz := 2
+      else if mn = 'ldrsw' then sz := 4
+      else if (mn = 'ldr') or (mn = 'str') then
+        case GasLower(r0)[1] of
+          'x', 'd': sz := 8;
+          'w', 's': sz := 4;
+          'q': sz := 16;
+          'h': sz := 2;
+          'b': sz := 1;
+        end;
+      case sz of
+        1: k := GFK_A64_LDST8;
+        2: k := GFK_A64_LDST16;
+        4: k := GFK_A64_LDST32;
+        8: k := GFK_A64_LDST64;
+        16: k := GFK_A64_LDST128;
+      else GasError(':lo12: on ' + mn + ', which is not add, ldr or str');
+      end;
+    end;
+    GasA64Put(k, sym);
+    Exit;
+  end;
+  if ops = '' then CA64EncodeLine(mn) else CA64EncodeLine(mn + ' ' + ops);
+  GasA64Put(-1, '');
+end;
+{$endif}
+
 procedure GasDirective(const dirIn, rest: AnsiString);
 var dir, a, b, t, flags, typ: AnsiString; n, i, k: Integer; v, fill, cnt: Int64; haveF: Boolean;
     savedPrev, savedCur: Integer;
 begin
   dir := GasLower(dirIn);
-  GasInData := (dir = '.byte') or (dir = '.word') or (dir = '.short') or (dir = '.hword') or
+  GasInData := (dir = '.byte') or (dir = '.word') or (dir = '.xword') or (dir = '.dword') or (dir = '.short') or (dir = '.hword') or
     (dir = '.2byte') or (dir = '.long') or (dir = '.int') or (dir = '.4byte') or (dir = '.quad') or
     (dir = '.8byte') or (dir = '.octa') or (dir = '.value') or (dir = '.ascii') or (dir = '.asciz') or
     (dir = '.string') or (dir = '.skip') or (dir = '.space') or (dir = '.zero') or (dir = '.fill') or
@@ -2535,6 +2789,11 @@ begin
     Exit;
   end;
   if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; Exit; end;
+  { aarch64: the architecture level; the encoder knows one instruction set }
+  if GasA64 and ((dir = '.arch') or (dir = '.arch_extension') or (dir = '.cpu')) then Exit;
+{$ifndef PXX_NO_AARCH64}
+  if GasA64 and ((dir = '.ltorg') or (dir = '.pool')) then begin GasA64FlushLits(GasCur); Exit; end;
+{$endif}
   if dir = '.code64' then
   begin
     if GasElf32 then GasError('.code64 in an i386 object (--target=i386)');
@@ -2574,9 +2833,12 @@ begin
     (the .debug_info version and abbrev fields) uses it }
   if (dir = '.byte') or (dir = '.word') or (dir = '.short') or (dir = '.hword') or (dir = '.2byte') or
      (dir = '.value') or
-     (dir = '.long') or (dir = '.int') or (dir = '.4byte') or (dir = '.quad') or (dir = '.8byte') then
+     (dir = '.long') or (dir = '.int') or (dir = '.4byte') or (dir = '.quad') or (dir = '.8byte') or
+     (dir = '.xword') or (dir = '.dword') or (GasA64 and (dir = '.inst')) then
   begin
     if (dir = '.byte') then k := 1
+    else if GasA64 and ((dir = '.word') or (dir = '.inst')) then k := 4
+    else if (dir = '.xword') or (dir = '.dword') then k := 8
     else if (dir = '.word') or (dir = '.short') or (dir = '.hword') or (dir = '.2byte') or (dir = '.value') then k := 2
     else if (dir = '.quad') or (dir = '.8byte') then k := 8
     else k := 4;
@@ -2687,7 +2949,7 @@ begin
   if (dir = '.balign') or (dir = '.p2align') or (dir = '.align') then
   begin
     v := GasEvalConst(GasSplitItem(rest, 0));
-    if dir = '.p2align' then v := Int64(1) shl Integer(v);
+    if (dir = '.p2align') or (GasA64 and (dir = '.align')) then v := Int64(1) shl Integer(v);
     fill := 0; haveF := False;
     if (GasSplitCount(rest) >= 2) and (GasSplitItem(rest, 1) <> '') then
     begin
@@ -2927,6 +3189,9 @@ begin
   if w[1] = '.' then begin GasDirective(w, rest); Exit; end;
   k := GasFindMacro(w);
   if k >= 0 then begin GasExpandMacro(k, rest); Exit; end;
+{$ifndef PXX_NO_AARCH64}
+  if GasA64 then begin GasA64Instr(w, rest); Exit; end;
+{$endif}
   GasInstr(w, rest);
 end;
 
@@ -2965,7 +3230,12 @@ begin
     end;
     if ch = '"' then begin inStr := True; cur := cur + ch; Inc(i); Continue; end;
     if (ch = '/') and (i < n) and (src[i + 1] = '*') then begin inBlock := True; i := i + 2; Continue; end;
-    if ch = '#' then
+    if GasA64 and (ch = '/') and (i < n) and (src[i + 1] = '/') then
+    begin
+      while (i <= n) and (src[i] <> #10) do Inc(i);
+      Continue;
+    end;
+    if (ch = '#') and ((not GasA64) or (GasTrim(cur) = '')) then
     begin
       { a comment to the end of the line (also cpp's `# 12 "file"` markers) }
       while (i <= n) and (src[i] <> #10) do Inc(i);
@@ -3032,6 +3302,63 @@ begin
   end;
 end;
 
+{$ifndef PXX_NO_AARCH64}
+{ an aarch64 fixup: the field patched when the target is a local label of
+  this section (branches, adr, ldr literal), else a RELA relocation }
+procedure GasA64Resolve(i: Integer; c: Int64; p: Integer);
+var k, sym, typ, bits, shift, j: Integer; d, add, w, mask: Int64;
+begin
+  k := GasFixKind[i];
+  if (k <= GFK_A64_LD19) and (p >= 0) and (GasSymSec[p] = GasFixSec[i]) and
+     not GasSymWeak[p] and not GasSymGlobal[p] then
+  begin
+    d := GasSymVal[p] + c - GasFixPos[i];
+    w := 0;
+    for j := 0 to 3 do w := w or (Int64(Ord(GasSecData[GasFixSec[i]][Integer(GasFixPos[i]) + 1 + j])) shl (8 * j));
+    if k = GFK_A64_ADR then
+    begin
+      if (d < -(Int64(1) shl 20)) or (d >= (Int64(1) shl 20)) then GasError('adr: the label is out of range');
+      w := w or ((d and 3) shl 29) or (((d shr 2) and $7FFFF) shl 5);
+    end
+    else
+    begin
+      if (d and 3) <> 0 then GasError('a branch to a label that is not on a word');
+      d := d div 4;
+      case k of
+        GFK_A64_B26, GFK_A64_CALL26: begin bits := 26; shift := 0; end;
+        GFK_A64_B14: begin bits := 14; shift := 5; end;
+      else begin bits := 19; shift := 5; end;
+      end;
+      if (d < -(Int64(1) shl (bits - 1))) or (d >= (Int64(1) shl (bits - 1))) then
+        GasError('a branch out of range');
+      mask := (Int64(1) shl bits) - 1;
+      w := w or ((d and mask) shl shift);
+    end;
+    GasPatch(GasFixSec[i], GasFixPos[i], w, 4);
+    Exit;
+  end;
+  if p < 0 then GasError('an aarch64 address operand that is a constant: not supported');
+  add := c;
+  GasRelTarget(p, sym, add);
+  case k of
+    GFK_A64_B26: typ := 282;
+    GFK_A64_CALL26: typ := 283;
+    GFK_A64_B19: typ := 280;
+    GFK_A64_B14: typ := 279;
+    GFK_A64_ADR: typ := 274;
+    GFK_A64_LD19: typ := 273;
+    GFK_A64_ADRP: typ := 275;
+    GFK_A64_ADDLO: typ := 277;
+    GFK_A64_LDST8: typ := 278;
+    GFK_A64_LDST16: typ := 284;
+    GFK_A64_LDST32: typ := 285;
+    GFK_A64_LDST64: typ := 286;
+  else typ := 299;
+  end;
+  GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
+end;
+{$endif}
+
 procedure GasResolve;
 var i, p, m, sym, typ: Integer; c, d, add: Int64;
 begin
@@ -3075,6 +3402,7 @@ begin
         add := c + GasFixPos[i] - GasSymVal[m];
         GasRelTarget(p, sym, add);
         if GasFixSize[i] = 8 then typ := 24 else typ := 2;
+        if GasA64 then begin if GasFixSize[i] = 8 then typ := 260 else typ := 261; end;   { PREL64 / PREL32 }
         GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
         Continue;
       end
@@ -3096,6 +3424,13 @@ begin
                ((((c shr 14) and $7F) or $80) shl 16) or (((c shr 21) and $7F) shl 24), 4);
       Continue;
     end;
+{$ifndef PXX_NO_AARCH64}
+    if GasFixKind[i] >= GFK_A64_B26 then
+    begin
+      GasA64Resolve(i, c, p);
+      Continue;
+    end;
+{$endif}
     if GasFixKind[i] = GFK_GOTPC then
     begin
       { always a relocation against the symbol itself: R_X86_64_REX_GOTPCRELX
@@ -3186,6 +3521,13 @@ begin
           2: typ := 12;
         else typ := 14;
         end;
+        if GasA64 then
+          case GasFixSize[i] of
+            8: typ := 257;   { R_AARCH64_ABS64 }
+            4: typ := 258;   { ABS32 }
+            2: typ := 259;   { ABS16 }
+          else GasError('a one-byte address on aarch64');
+          end;
         GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
       end;
     end;
@@ -3406,7 +3748,7 @@ begin
   GasPut(1, 1); GasPut(1, 1); GasPut(0, 1);
   GasPut(0, 8);
   GasPut(1, 2);            { ET_REL }
-  if GasElf32 then GasPut(3, 2) else GasPut(62, 2);  { EM_386 / EM_X86_64 }
+  if GasElf32 then GasPut(3, 2) else if GasA64 then GasPut(183, 2) else GasPut(62, 2);  { EM_386 / EM_AARCH64 / EM_X86_64 }
   GasPut(1, 4);
   GasPut(0, GasW);         { entry }
   GasPut(0, GasW);         { phoff }
@@ -3559,8 +3901,14 @@ begin
   end;
   repeat
     GasResetPass;
+{$ifndef PXX_NO_AARCH64}
+    GasLitCount := 0; GasLitSeq := 0;
+{$endif}
     GasProcessText(src);
     if GasIfN <> 0 then GasError('.if without .endif');
+{$ifndef PXX_NO_AARCH64}
+    if GasA64 then GasA64FlushLits(-1);
+{$endif}
     GasSubClose;
     GasResolve;
   until not GasBrGrew;

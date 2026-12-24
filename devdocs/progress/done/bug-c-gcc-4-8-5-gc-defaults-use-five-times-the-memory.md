@@ -4,7 +4,7 @@ title: "gcc 4.8.5 (built by pxx's gcc 4.7.4) uses 19 GB on gcc 14's insn-recog.c
 track: C
 prio: 40
 type: bug
-status: open
+status: done
 created: 2026-12-24
 found-by: pxx2 (gcc 14 recipe OOM-killed twice at 32 GB)
 owner: unassigned
@@ -57,3 +57,12 @@ the file, -g, the jobs running beside it, or the build of g48r itself.
 Next: measure one insn-recog.cc compile twice, with and without the
 params, nothing else changed. If it is the same both times, close this
 ticket and drop the params from gcc14/build.sh.
+
+## 2026-12-24 (pxx2): measured, not a bug; closed
+
+One insn-recog.cc compile by g48r at -O2 -g on seven, nothing else running
+(job 20261224-142815-f11c): without the params 18952804 kB max RSS, with
+them 18953548 kB. The same. The 3.8 GB figure was from a compile that
+differed in something else, not the params. That file simply needs 19 GB
+under 4.8.5. gcc14/build.sh no longer passes the params, and its comment
+says so.

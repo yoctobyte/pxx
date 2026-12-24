@@ -21,6 +21,15 @@ begin
   Result := -1;
   if s = 'midr_el1' then Result := E(3,0,0,0,0)
   else if s = 'mpidr_el1' then Result := E(3,0,0,0,5)
+  { the debug and performance-monitor controls a kernel's boot sets }
+  else if s = 'mdcr_el2' then Result := E(3,4,1,1,1)
+  else if s = 'mdcr_el3' then Result := E(3,6,1,3,1)
+  else if s = 'pmcr_el0' then Result := E(3,3,9,12,0)
+  else if s = 'pmcntenset_el0' then Result := E(3,3,9,12,1)
+  else if s = 'pmcntenclr_el0' then Result := E(3,3,9,12,2)
+  else if s = 'pmccntr_el0' then Result := E(3,3,9,13,0)
+  else if s = 'pmuserenr_el0' then Result := E(3,3,9,14,0)
+  else if s = 'pmccfiltr_el0' then Result := E(3,3,14,15,7)
   else if s = 'revidr_el1' then Result := E(3,0,0,0,6)
   else if s = 'id_aa64pfr0_el1' then Result := E(3,0,0,4,0)
   else if s = 'id_aa64pfr1_el1' then Result := E(3,0,0,4,1)
@@ -290,14 +299,64 @@ begin
   end;
 end;
 
+{ `[xn, xm]`, `[xn, xm, lsl #s]`, `[xn, wm, uxtw|sxtw {#s}]`, `[xn, xm, sxtx]`:
+  the register-offset form (option, S). False for any other operand. }
+function CA64MemRegOff(k, size: Integer; var rn, rm, opt, sbit: Integer): Boolean;
+var s, inner, a, b, e: AnsiString; p: Integer; is64, m64: Boolean; amt: Int64;
+begin
+  Result := False;
+  if k >= CA64N then Exit;
+  s := AsmTextTrim(CA64Ops[k]);
+  if (Length(s) < 3) or (s[1] <> '[') or (s[Length(s)] <> ']') then Exit;
+  inner := Copy(s, 2, Length(s) - 2);
+  p := Pos(',', inner);
+  if p = 0 then Exit;
+  a := Copy(inner, 1, p - 1); b := AsmTextTrim(Copy(inner, p + 1, Length(inner) - p));
+  e := '';
+  p := Pos(',', b);
+  if p > 0 then begin e := AsmTextLowerStr(AsmTextTrim(Copy(b, p + 1, Length(b) - p))); b := AsmTextTrim(Copy(b, 1, p - 1)); end;
+  if not CA64RegOf(b, rm, m64) then Exit;
+  if not CA64GpOrSp(a, True, rn, is64) or not is64 then CA64Fail(CA64Mn + ': the base must be an x register or sp');
+  if k + 1 < CA64N then CA64Fail(CA64Mn + ': a register offset has no post-index');
+  opt := 3; sbit := 0; amt := -1;
+  if e <> '' then
+  begin
+    p := Pos(' ', e);
+    if p > 0 then
+    begin
+      if not CA64ImmOf(AsmTextTrim(Copy(e, p + 1, Length(e) - p)), amt) then CA64Fail(CA64Mn + ': the shift is not a number');
+      e := Copy(e, 1, p - 1);
+    end;
+    if e = 'lsl' then opt := 3 else if e = 'uxtw' then opt := 2
+    else if e = 'sxtw' then opt := 6 else if e = 'sxtx' then opt := 7
+    else CA64Fail(CA64Mn + ': ' + e + ' is not lsl, uxtw, sxtw or sxtx');
+    if (e = 'lsl') and (amt < 0) then CA64Fail(CA64Mn + ': lsl needs an amount');
+  end;
+  if ((opt = 2) or (opt = 6)) = m64 then CA64Fail(CA64Mn + ': the offset register is the wrong width for its extend');
+  if amt > 0 then
+  begin
+    if amt <> size then CA64Fail(CA64Mn + ': the shift must be the access size');
+    sbit := 1;
+  end
+  else if amt = 0 then sbit := 0;
+  Result := True;
+end;
+
 { ldr/str and their b/h forms, ldur/stur, ldtr/sttr (+b/h). size 0..3. }
 procedure CA64LdSt(isLoad: Boolean; size: Integer; unpriv, unscaled: Boolean);
-var rt, rn, mode: Integer; imm: Int64; is64: Boolean; base: Int64;
+var rt, rn, mode, rm, opt, sbit: Integer; imm: Int64; is64: Boolean; base: Int64;
 begin
   if not CA64GpOrSp(CA64Ops[0], False, rt, is64) then
     CA64Fail('operand 1 of ' + CA64Mn + ' is not a register');
   if size < 0 then begin if is64 then size := 3 else size := 2; end
   else if is64 then CA64Fail(CA64Mn + ' takes a w register');
+  if not unpriv and not unscaled and CA64MemRegOff(1, size, rn, rm, opt, sbit) then
+  begin
+    if isLoad then base := $38600800 else base := $38200800;
+    CA64Word(base or (Int64(size) shl 30) or (Int64(rm) shl 16) or (Int64(opt) shl 13) or
+             (Int64(sbit) shl 12) or (Int64(rn) shl 5) or rt);
+    Exit;
+  end;
   CA64MemOp(1, rn, imm, mode);
   if isLoad then base := $38400000 else base := $38000000;
   base := base or (Int64(size) shl 30);

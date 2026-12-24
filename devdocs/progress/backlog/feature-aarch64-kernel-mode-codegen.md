@@ -92,3 +92,27 @@ orders a/l/al and the b/h sizes, in inline asm. 27 lines added to
 test/casm_a64_encodings.s, all 235 equal llvm-mc -mattr=+lse. ldaddal and
 casal run in qemu. Open: kernel link layout, branches out of an asm block,
 .S files, real page relocations for adrp.
+
+## 2026-12-24 (pxx2): .S files
+
+`--target=aarch64` takes .S/.s: gasfront.inc's directives, expressions,
+macros and sections, with the instructions through casm_a64.inc and an
+EM_AARCH64 object with RELA relocations (JUMP26, CALL26, CONDBR19, TSTBR14,
+ADR_PREL_LO21, LD_PREL_LO19, ADR_PREL_PG_HI21, ADD_ABS_LO12_NC, the
+LDSTn_ABS_LO12_NC, ABS64/32/16, PREL64/32). A branch to a local label of its
+own section is resolved. `ldr Rt, =expr` is a mov when one mov builds the
+value, else a literal (merged, as llvm-mc) written at .ltorg/.pool or at the
+end. `#expr` is worked out by gas's evaluator; .align is a power of two,
+.word four bytes, .xword/.dword eight; .arch/.cpu are ignored.
+
+New in the encoder (inline asm too): ret/br/blr, movz/movk/movn, mov of
+any one-instruction immediate, udiv/sdiv, sp in add/sub/mov, the shifted
+imm12, bic/bics/orn/eon, shifted registers for the logical ops,
+register-offset ldr/str (lsl, uxtw, sxtw, sxtx), hint, and the
+mdcr/pmcr/pm* system registers.
+
+All six of Rainyday's kernel/arch/aarch64/*.S (boot, entry, fpu, memcpy,
+uaccess, vdso) assemble to sections and relocations identical to clang's.
+Rows: tools/check_gas_a64.sh (test/gas_a64_kernel.S against clang) and 37
+lines more in test/casm_a64_encodings.s (272 against llvm-mc). Open: kernel
+link layout, branches out of an inline asm block.

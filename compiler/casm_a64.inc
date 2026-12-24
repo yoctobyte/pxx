@@ -37,10 +37,13 @@ var
   CA64Ops: array[0..5] of AnsiString;
   CA64N: Integer;
   CA64Sf: Integer;          { 1 when the first register operand is an x register }
+  CA64Where: AnsiString;    { set by an aarch64 .S file: its file:line }
   CA64Is64: Boolean;
 
 procedure CA64Fail(const why: AnsiString);
 begin
+  { an aarch64 .S file (gasfront.inc) names its own file and line }
+  if CA64Where <> '' then ErrorNoPos(CA64Where + ': ' + why + ' in "' + CA64Line + '"');
   Error('C: aarch64 inline asm: ' + why + ' in "' + CA64Line + '"');
 end;
 
@@ -293,25 +296,58 @@ begin
     CA64Word($0B000000 or op or CA64SfBits or (Int64(rm) shl 16) or (Int64(rn) shl 5) or rd);
     Exit;
   end;
-  if CA64N <> k + 1 then CA64Fail(CA64Mn + ' has too many operands');
   v := CA64I(k);
+  if CA64N = k + 2 then
+  begin
+    { `#imm, lsl #12` (or #0) }
+    if (AsmTextLowerStr(AsmTextTrim(CA64Ops[k + 1])) = 'lsl #12') then v := v shl 12
+    else if AsmTextLowerStr(AsmTextTrim(CA64Ops[k + 1])) <> 'lsl #0' then
+      CA64Fail(CA64Mn + ': only lsl #12 may follow the immediate');
+  end
+  else if CA64N <> k + 1 then CA64Fail(CA64Mn + ' has too many operands');
   if v < 0 then begin v := -v; op := op xor $40000000; end;
+  { gas takes an immediate of 12 bits shifted by 12 (the low bits clear) }
+  if (v > 4095) and ((v and $FFF) = 0) and ((v shr 12) <= 4095) then
+  begin
+    CA64Word($11400000 or op or CA64SfBits or ((v shr 12) shl 10) or (Int64(rn) shl 5) or rd);
+    Exit;
+  end;
   if v > 4095 then CA64Fail(CA64Mn + ': the immediate does not fit 12 bits');
   CA64Word($11000000 or op or CA64SfBits or (v shl 10) or (Int64(rn) shl 5) or rd);
 end;
 
 { and/orr/eor/ands (tst with rd = zr): operand k is a register or a bitmask
   immediate. }
+{ `lsl #n` / `lsr` / `asr` / `ror` after a register operand: the shift
+  field (bits 23:22) and amount (15:10) of the shifted-register forms }
+function CA64ShiftBits(k: Integer; allowRor: Boolean): Int64;
+var t: AnsiString; p, sh: Integer; amt: Int64;
+begin
+  Result := 0;
+  if k >= CA64N then Exit;
+  t := AsmTextLowerStr(AsmTextTrim(CA64Ops[k]));
+  p := Pos(' ', t);
+  if p = 0 then CA64Fail(CA64Mn + ': ' + t + ' is not a shift');
+  if not CA64ImmOf(AsmTextTrim(Copy(t, p + 1, Length(t) - p)), amt) then CA64Fail(CA64Mn + ': the shift is not a number');
+  t := Copy(t, 1, p - 1);
+  if t = 'lsl' then sh := 0 else if t = 'lsr' then sh := 1 else if t = 'asr' then sh := 2
+  else if (t = 'ror') and allowRor then sh := 3
+  else CA64Fail(CA64Mn + ': ' + t + ' is not a shift it takes');
+  if (amt < 0) or (amt >= 32 + 32 * CA64Sf) then CA64Fail(CA64Mn + ': shift out of range');
+  Result := (Int64(sh) shl 22) or (amt shl 10);
+end;
+
 procedure CA64Logical(regOp, immOp: Int64; rd, rn, k: Integer);
 var v: Int64; rm, nbit, immr, imms: Integer;
 begin
-  if CA64N <> k + 1 then CA64Fail(CA64Mn + ': a shifted register operand is not supported');
   if CA64IsReg(k) then
   begin
     rm := CA64R(k);
-    CA64Word(regOp or CA64SfBits or (Int64(rm) shl 16) or (Int64(rn) shl 5) or rd);
+    if CA64N > k + 2 then CA64Fail(CA64Mn + ' has too many operands');
+    CA64Word(regOp or CA64SfBits or (Int64(rm) shl 16) or (Int64(rn) shl 5) or rd or CA64ShiftBits(k + 1, True));
     Exit;
   end;
+  if CA64N <> k + 1 then CA64Fail(CA64Mn + ' has too many operands');
   v := CA64I(k);
   if not CA64Bitmask(v, CA64Is64, nbit, immr, imms) then
     CA64Fail(CA64Mn + ': ' + AIntToStr(v) + ' is not a logical (bitmask) immediate');
@@ -323,7 +359,7 @@ end;
 {$I casm_a64_sys.inc}
 
 procedure CA64EncodeLine(const line: AnsiString);
-var rest, mn: AnsiString; p, q, depth, rd, rn, rm, ra, cc, w, imms: Integer;
+var rest, mn, t: AnsiString; p, q, depth, rd, rn, rm, ra, cc, w, imms: Integer;
     b64: Boolean; v, v2, op: Int64;
 begin
   CA64Line := line;
@@ -432,6 +468,25 @@ begin
     CA64Word(op or CA64SfBits or (Int64(rn) shl 5) or rd);
     Exit;
   end;
+  { the inverted ones: a register (shifted or not), or an immediate that
+    gas turns into and/ands/orr/eor of its complement }
+  if (mn = 'bic') or (mn = 'bics') or (mn = 'orn') or (mn = 'eon') then
+  begin
+    if CA64N < 3 then CA64Fail(mn + ' takes 3 operands');
+    rd := CA64R(0); rn := CA64R(1);
+    if mn = 'bic' then begin op := $0A200000; v2 := $12000000; end
+    else if mn = 'bics' then begin op := $6A200000; v2 := $72000000; end
+    else if mn = 'orn' then begin op := $2A200000; v2 := $32000000; end
+    else begin op := $4A200000; v2 := $52000000; end;
+    if not CA64IsReg(2) then
+    begin
+      v := not CA64I(2);
+      if not CA64Is64 then v := v and $FFFFFFFF;
+      CA64Ops[2] := '#' + AInt64ToStr(v);
+    end;
+    CA64Logical(op, v2, rd, rn, 2);
+    Exit;
+  end;
   if (mn = 'and') or (mn = 'orr') or (mn = 'eor') or (mn = 'ands') then
   begin
     if CA64N < 3 then CA64Fail(mn + ' takes 3 operands');
@@ -447,6 +502,73 @@ begin
     if CA64N < 2 then CA64Fail('tst takes 2 operands');
     rn := CA64R(0);
     CA64Logical($6A000000, $72000000, 31, rn, 1);
+    Exit;
+  end;
+  { sp as the destination or first source of add/sub (gas's mov to or from
+    sp is add #0): the immediate form, or the extended register one with
+    uxtx. feature-aarch64-kernel-mode-codegen }
+  if ((mn = 'add') or (mn = 'sub') or (mn = 'adds') or (mn = 'subs') or (mn = 'mov')) and (CA64N >= 2) and
+     ((AsmTextLowerStr(AsmTextTrim(CA64Ops[0])) = 'sp') or (AsmTextLowerStr(AsmTextTrim(CA64Ops[1])) = 'sp')) then
+  begin
+    if not CA64GpOrSp(CA64Ops[0], True, rd, b64) or not b64 then CA64Fail(mn + ': operand 1 is not an x register or sp');
+    if not CA64GpOrSp(CA64Ops[1], True, rn, b64) or not b64 then CA64Fail(mn + ': operand 2 is not an x register or sp');
+    CA64Sf := 1; CA64Is64 := True;
+    if mn = 'mov' then
+    begin
+      CA64Need(2);
+      CA64Word($91000000 or (Int64(rn) shl 5) or rd);
+      Exit;
+    end;
+    if CA64N < 3 then CA64Fail(mn + ' takes 3 operands');
+    if CA64IsReg(2) then
+    begin
+      rm := CA64R(2);
+      if CA64N <> 3 then CA64Fail(mn + ' with sp: an extend or shift is not supported');
+      op := $8B206000;
+      if mn[1] = 's' then op := op or $40000000;
+      if Length(mn) = 4 then op := op or $20000000;
+      CA64Word(op or (Int64(rm) shl 16) or (Int64(rn) shl 5) or rd);
+      Exit;
+    end;
+    CA64AddSub(mn[1] = 's', Length(mn) = 4, rd, rn, 2);
+    Exit;
+  end;
+  if (mn = 'movz') or (mn = 'movk') or (mn = 'movn') then
+  begin
+    rd := CA64R(0);
+    v := CA64I(1);
+    w := 0;
+    if CA64N = 3 then
+    begin
+      t := AsmTextLowerStr(AsmTextTrim(CA64Ops[2]));
+      if Copy(t, 1, 3) <> 'lsl' then CA64Fail(mn + ': only lsl may follow the immediate');
+      if not CA64ImmOf(AsmTextTrim(Copy(t, 4, Length(t) - 3)), v2) then CA64Fail(mn + ': the shift is not a number');
+      w := Integer(v2);
+    end
+    else CA64Need(2);
+    if (w mod 16 <> 0) or (w < 0) or (w > 16 + 32 * CA64Sf) then CA64Fail(mn + ': the shift must be 0, 16, 32 or 48');
+    if (v < 0) or (v > $FFFF) then CA64Fail(mn + ': the immediate is not 16 bits');
+    if mn = 'movz' then op := $52800000 else if mn = 'movk' then op := $72800000 else op := $12800000;
+    CA64Word(op or CA64SfBits or (Int64(w div 16) shl 21) or (v shl 5) or rd);
+    Exit;
+  end;
+  if (mn = 'ret') or (mn = 'br') or (mn = 'blr') then
+  begin
+    if (mn = 'ret') and (CA64N = 0) then rn := 30
+    else
+    begin
+      CA64Need(1);
+      if not CA64RegOf(CA64Ops[0], rn, b64) or not b64 then CA64Fail(mn + ' takes an x register');
+    end;
+    if mn = 'ret' then op := $D65F0000 else if mn = 'br' then op := $D61F0000 else op := $D63F0000;
+    CA64Word(op or (Int64(rn) shl 5));
+    Exit;
+  end;
+  if (mn = 'udiv') or (mn = 'sdiv') then
+  begin
+    CA64Need(3); rd := CA64R(0); rn := CA64R(1); rm := CA64R(2);
+    if mn = 'udiv' then op := $1AC00800 else op := $1AC00C00;
+    CA64Word(op or CA64SfBits or (Int64(rm) shl 16) or (Int64(rn) shl 5) or rd);
     Exit;
   end;
   if (mn = 'add') or (mn = 'sub') or (mn = 'adds') or (mn = 'subs') then
@@ -490,9 +612,28 @@ begin
       Exit;
     end;
     v := CA64I(1);
-    if (v < 0) or (v > $FFFF) then CA64Fail('mov: only an immediate 0..65535 is supported');
-    CA64Word($52800000 or CA64SfBits or (v shl 5) or rd);                { movz }
-    Exit;
+    if not CA64Is64 then v := v and $FFFFFFFF;
+    { movz of one halfword, movn of one, or orr of a bitmask, as gas picks }
+    for w := 0 to 1 + 2 * CA64Sf do
+      if (v and not (Int64($FFFF) shl (16 * w))) = 0 then
+      begin
+        CA64Word($52800000 or CA64SfBits or (Int64(w) shl 21) or (((v shr (16 * w)) and $FFFF) shl 5) or rd);
+        Exit;
+      end;
+    v2 := not v;
+    if not CA64Is64 then v2 := v2 and $FFFFFFFF;
+    for w := 0 to 1 + 2 * CA64Sf do
+      if (v2 and not (Int64($FFFF) shl (16 * w))) = 0 then
+      begin
+        CA64Word($12800000 or CA64SfBits or (Int64(w) shl 21) or (((v2 shr (16 * w)) and $FFFF) shl 5) or rd);
+        Exit;
+      end;
+    if CA64Bitmask(v, CA64Is64, ra, cc, imms) then
+    begin
+      CA64Word($320003E0 or CA64SfBits or (Int64(ra) shl 22) or (Int64(cc) shl 16) or (Int64(imms) shl 10) or rd);
+      Exit;
+    end;
+    CA64Fail('mov: ' + AInt64ToStr(v) + ' needs more than one instruction (movz + movk)');
   end;
   if (mn = 'neg') or (mn = 'mvn') then
   begin
@@ -511,6 +652,13 @@ begin
     Exit;
   end;
   if mn = 'nop' then begin CA64Need(0); CA64Word($D503201F); Exit; end;
+  if mn = 'hint' then
+  begin
+    CA64Need(1); v := CA64I(0);
+    if (v < 0) or (v > 127) then CA64Fail('hint: the immediate is not 0..127');
+    CA64Word($D503201F or (v shl 5));
+    Exit;
+  end;
   if CA64EncodeSys(mn) then Exit;
   if Pos('[', line) > 0 then CA64Fail('instruction "' + mn + '" with a memory operand is not supported');
   CA64Fail('instruction "' + mn + '" is not supported (register and immediate data'
