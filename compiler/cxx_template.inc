@@ -4159,8 +4159,27 @@ end;
 { [temp.class.order]: is partial specialization s1 at least as
   specialized as s2? s2 must match s1's arguments with s1's parameters
   replaced by unique synthesized values }
+{ the primary template whose partial specializations CxtChooseSpec0 is
+  ordering (-1 outside it): their written arguments may leave the
+  primary's defaults out }
+var CxtOrderTmpl: Integer = -1;
+function CxtHasPackParam(l: Integer): Boolean; forward;
+
+{ arguments l (concrete) completed with tmpl's defaults, l itself when
+  that fails or nothing is missing }
+function CxtOrderComplete(tmpl, l: Integer): Integer;
+var k: Integer;
+begin
+  Result := l;
+  if (tmpl < 0) or (CtListLen(l) >= CtListLen(CxtParams(tmpl))) then Exit;
+  CxtSubstFailed := False;
+  k := CxtCompleteArgs(tmpl, l);
+  if not CxtSubstFailed then Result := k;
+  CxtSubstFailed := False;
+end;
+
 function CxtSpecAtLeast0(s1, s2: Integer; packLen: Integer): Boolean;
-var params1, synth, i, p, d: Integer;
+var params1, synth, i, p, d, k, short, full: Integer;
 begin
   params1 := CtDTParams[s1];
   synth := CtList(CtListLen(params1));
@@ -4189,6 +4208,34 @@ begin
   i := CxtSubstArgs(CtDTArgs[s1]);
   Dec(CxtOrdering);
   CxtPopCtx;
+  { written without the primary's defaulted arguments (Ty<T0> and
+    Ty<T0, T1> of `template <class T0 = void, class T1 = void, class T2 =
+    void> struct Ty`, llvm PatternMatch's m_Intrinsic_Ty): both sides
+    completed, as CxtChooseSpec0 matches them. Compared as written, one
+    argument against two, neither was more specialized, and a return type
+    `typename Ty<T0>::T` failed deduction (m_Intrinsic<ID> (a, b)) }
+  if (CxtOrderTmpl >= 0) and not CxtHasPackParam(params1) and
+     not CxtHasPackParam(CtDTParams[s2]) and
+     (CtListLen(i) < CtListLen(CxtParams(CxtOrderTmpl))) then
+  begin
+    i := CxtOrderComplete(CxtOrderTmpl, i);
+    if CtListLen(CtDTArgs[s2]) < CtListLen(i) then
+    begin
+      short := CtList(CtListLen(CtDTArgs[s2]));
+      for k := 0 to CtListLen(CtDTArgs[s2]) - 1 do CtListSet(short, k, CtListAt(i, k));
+      k := CxtMatchSpec(s2, short);
+      Result := False;
+      if k >= 0 then begin
+        CxtPushCtx(CtDTParams[s2], k);
+        CxtSubstFailed := False;
+        full := CxtCompleteArgs(CxtOrderTmpl, CxtSubstArgs(CtDTArgs[s2]));
+        CxtPopCtx;
+        Result := not CxtSubstFailed and (CxtArgsKeyS(CxtFoldedArgs(full)) = CxtArgsKeyS(CxtFoldedArgs(i)));
+        CxtSubstFailed := False;
+      end;
+      Exit;
+    end;
+  end;
   Result := CxtMatchSpec(s2, i) >= 0;
 end;
 
@@ -4282,7 +4329,7 @@ begin
 end;
 
 function CxtChooseSpec0(tmpl, targs: Integer; var sargs: Integer): Integer;
-var sp, k, best, bestArgs, nBest, i, short, full, a, r: Integer; key: AnsiString; cand, candArgs: array of Integer;
+var sp, k, best, bestArgs, nBest, i, short, full, a, r, saveOrder: Integer; key: AnsiString; cand, candArgs: array of Integer;
 begin
   Result := -1; sargs := -1;
   { by structure: `template <> struct int_traits <rtx_mode_t>` names
@@ -4373,12 +4420,14 @@ begin
   if Length(cand) = 0 then Exit;
   { the one more specialized than every other }
   best := -1; bestArgs := -1; nBest := 0;
+  saveOrder := CxtOrderTmpl; CxtOrderTmpl := tmpl;
   for k := 0 to High(cand) do begin
     i := 0;
     while (i <= High(cand)) and ((i = k) or (CxtSpecAtLeast(cand[k], cand[i]) and not CxtSpecAtLeast(cand[i], cand[k]))) do
       i := i + 1;
     if i > High(cand) then begin best := cand[k]; bestArgs := candArgs[k]; nBest := nBest + 1; end;
   end;
+  CxtOrderTmpl := saveOrder;
   if nBest <> 1 then begin
     CxtWhy := 'ambiguous partial specializations of ' + CtDName[tmpl];
     Result := -2; Exit;
