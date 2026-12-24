@@ -6351,6 +6351,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b35_2 | diff -u test/test_nilpy_dir_of_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_programs_own_slice_and_dir.npy $(TESTTMP)/test_nilpy_b35_3
 	$(TESTTMP)/test_nilpy_b35_3 | diff -u test/test_nilpy_a_programs_own_slice_and_dir.expected -
+	./$(COMPILER) test/test_nilpy_fnmatch_module.npy $(TESTTMP)/test_nilpy_b35_4
+	$(TESTTMP)/test_nilpy_b35_4 | diff -u test/test_nilpy_fnmatch_module.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1

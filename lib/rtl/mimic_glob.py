@@ -18,6 +18,7 @@ case folding (fnmatch folds case only on Windows). Asked for by sysdash
 `temp*_label`), which is what test/lib_mimic_glob.npy checks against CPython.
 """
 import os
+from fnmatch import fnmatchcase
 
 
 def has_magic(s):
@@ -35,82 +36,6 @@ def escape(pathname):
         else:
             out = out + ch
     return out
-
-
-def _class_end(pat, i):
-    """Index just past the `]` closing the class that opens at pat[i], or -1
-    when it never closes (then `[` is an ordinary character, as in fnmatch)."""
-    j = i + 1
-    if j < len(pat) and pat[j] == "!":
-        j += 1
-    if j < len(pat) and pat[j] == "]":
-        j += 1
-    while j < len(pat) and pat[j] != "]":
-        j += 1
-    if j >= len(pat):
-        return -1
-    return j + 1
-
-
-def _class_has(pat, lo, hi, ch):
-    """Does the class body pat[lo:hi] (no brackets, no `!`) contain ch?"""
-    k = lo
-    while k < hi:
-        if k + 2 < hi and pat[k + 1] == "-":
-            if pat[k] <= ch and ch <= pat[k + 2]:
-                return True
-            k += 3
-        else:
-            if pat[k] == ch:
-                return True
-            k += 1
-    return False
-
-
-def _match(name, pat):
-    """fnmatch.fnmatchcase(name, pat): iterative, with one backtrack point for
-    the most recent `*`, so a pattern costs O(len(name) * len(pat)) at worst."""
-    n = 0
-    p = 0
-    star_p = -1
-    star_n = 0
-    while n < len(name):
-        ok = False
-        if p < len(pat):
-            c = pat[p]
-            if c == "*":
-                star_p = p
-                star_n = n
-                p += 1
-                continue
-            if c == "?":
-                ok = True
-                p += 1
-            elif c == "[" and _class_end(pat, p) > 0:
-                end = _class_end(pat, p)
-                lo = p + 1
-                neg = False
-                if pat[lo] == "!":
-                    neg = True
-                    lo += 1
-                hit = _class_has(pat, lo, end - 1, name[n])
-                if hit != neg:
-                    ok = True
-                    p = end
-            elif c == name[n]:
-                ok = True
-                p += 1
-        if ok:
-            n += 1
-        elif star_p >= 0:
-            star_n += 1
-            n = star_n
-            p = star_p + 1
-        else:
-            return False
-    while p < len(pat) and pat[p] == "*":
-        p += 1
-    return p == len(pat)
 
 
 def _exists(path):
@@ -131,7 +56,7 @@ def _match_in(dirname, pattern):
     for name in _list(dirname):
         if name[:1] == "." and pattern[:1] != ".":
             continue
-        if _match(name, pattern):
+        if fnmatchcase(name, pattern):
             out.append(name)
     return out
 

@@ -1,0 +1,16 @@
+*.txt ['a.txt'] True True
+* ['a.txt', 'b.TXT', 'c.py', '.hid', 'x[1]', 'a-b', 'z', '', 'a\\b', 'tab\t'] True True
+? ['z'] True True
+[a-c].* ['a.txt', 'b.TXT', 'c.py'] True True
+[!a]* ['b.TXT', 'c.py', '.hid', 'x[1]', 'z', 'tab\t'] True True
+x[[]1] ['x[1]'] True True
+[ [] True True
+[]a]* ['a.txt', 'a-b', 'a\\b'] True True
+a[-]b ['a-b'] True True
+a**t ['a.txt'] True True
+*[] [] True True
+[^a]* ['a.txt', 'a-b', 'a\\b'] True True
+a\* ['a\\b'] True True
+ [''] True True
+[a-]* ['a.txt', 'a-b', 'a\\b'] True True
+True False

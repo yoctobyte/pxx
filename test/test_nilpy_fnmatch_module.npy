@@ -1,0 +1,9 @@
+import fnmatch
+import re
+from fnmatch import fnmatchcase
+names = ["a.txt", "b.TXT", "c.py", ".hid", "x[1]", "a-b", "z", "", "a\\b", "tab\t"]
+for p in ["*.txt", "*", "?", "[a-c].*", "[!a]*", "x[[]1]", "[", "[]a]*", "a[-]b", "a**t", "*[]", "[^a]*", "a\\*", "", "[a-]*"]:
+    f = fnmatch.filter(names, p)
+    r = re.compile(fnmatch.translate(p))
+    print(p, f, [n for n in names if fnmatchcase(n, p)] == f, [n for n in names if r.match(n)] == f)
+print(fnmatch.fnmatch("foo.c", "*.[ch]"), fnmatch.fnmatch("foo.C", "*.[ch]"))

@@ -35,6 +35,7 @@ Modules for Nil Python:
 - [`tempfile`](#tempfile-temporary-files-and-directories): temporary files and directories.
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
+- `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
 - [`collections`](#collections-counter-and-deque): `Counter` and `deque`.
