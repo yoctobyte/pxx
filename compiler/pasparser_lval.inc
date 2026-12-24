@@ -251,6 +251,16 @@ begin
   BuildIndirectCallAST := callIndNode;
 end;
 
+procedure CallProcValueSuffix(var node: Integer; var tk: TTypeKind; sigPi: Integer);
+{ `(args)` after a value of the procedural type whose signature is sigPi (-1 =
+  not procedural): the call replaces the node. }
+begin
+  if (sigPi < 0) or (CurTok.Kind <> tkLParen) then Exit;
+  if (tk <> tyPointer) and (tk <> tyRecord) then Exit;
+  node := BuildIndirectCallAST(node, sigPi, tk = tyRecord);
+  tk := Procs[sigPi].RetType;
+end;
+
 procedure ReportUndefinedName(const nm: AnsiString);
 begin
   ErrorIdent := nm;
@@ -2057,6 +2067,17 @@ begin
         Error('dereferenced value is not a pointer');
       ASTTk[indexNode] := StrValTk(tk);
       node := indexNode;
+      { a pointer to a procedural type: `p^(args)` }
+      if (CurTok.Kind = tkLParen) and ((tk = tyPointer) or (tk = tyRecord)) then
+      begin
+        fldSigPi := PasNodeProcSig(indexNode);
+        if fldSigPi >= 0 then
+        begin
+          node := BuildIndirectCallAST(indexNode, fldSigPi, tk = tyRecord);
+          tk := Procs[fldSigPi].RetType;
+          recName := ProcRetRecId[fldSigPi];
+        end;
+      end;
     end
     else if CurTok.Kind = tkLBrack then
     begin
@@ -2729,35 +2750,12 @@ begin
         pointer (tyRecord); AN_CALL_IND evaluates ASTRight (the index node) as the
         callee. Mirrors the record-field path below. The element signature is
         SymElemProcSig, captured at the array declaration. }
-      baseNode := ASTLeft[indexNode];
       fldSigPi := -1;
-      if (ASTKind[baseNode] = AN_IDENT) and (CurTok.Kind = tkLParen) and
-         ((tk = tyPointer) or (tk = tyRecord)) then
-        fldSigPi := SymElemProcSig[ASTIVal[baseNode]];
+      if (CurTok.Kind = tkLParen) and ((tk = tyPointer) or (tk = tyRecord)) then
+        fldSigPi := PasNodeProcSig(indexNode);
       if fldSigPi >= 0 then
       begin
-        isMethodPtr := (tk = tyRecord);
-        Expect(tkLParen, '(');
-        argsHead2 := -1; lastArg2 := -1;
-        while CurTok.Kind <> tkRParen do
-        begin
-          ParseExpr;
-          argSeq2 := AllocNode(AN_ARG);
-          ASTLeft[argSeq2] := CurASTNode;
-          if argsHead2 = -1 then argsHead2 := argSeq2
-          else ASTRight[lastArg2] := argSeq2;
-          lastArg2 := argSeq2;
-          if CurTok.Kind = tkComma then Next
-          else if CurTok.Kind <> tkRParen then Error('expected comma or close parenthesis');
-        end;
-        Expect(tkRParen, ')');
-        callIndNode := AllocNode(AN_CALL_IND);
-        ASTLeft[callIndNode]  := argsHead2;
-        ASTRight[callIndNode] := indexNode;
-        ASTIVal[callIndNode]  := fldSigPi;
-        ASTTk[callIndNode]    := Ord(Procs[fldSigPi].RetType);
-        if isMethodPtr then ASTSLen[callIndNode] := 1 else ASTSLen[callIndNode] := 0;
-        node := callIndNode;
+        node := BuildIndirectCallAST(indexNode, fldSigPi, tk = tyRecord);
         tk := Procs[fldSigPi].RetType;
         recName := ProcRetRecId[fldSigPi];
       end;
@@ -7022,6 +7020,8 @@ begin
       LastTypeRecId := ProcRetElemRec[procIdx];
       node := IndexDynArrayValue(node, Ord(tk), ProcRetElemRec[procIdx],
                                  ProcRetDynDepth[procIdx], nIdx, tk);
+      if ProcRetArrAi[procIdx] >= 0 then
+        CallProcValueSuffix(node, tk, ArrTypeElemProcSig[ProcRetArrAi[procIdx]]);
       CurASTNode := node;
       LastExprTk := tk;
       Exit;
@@ -7044,6 +7044,7 @@ begin
       if ArrTypeStrElemTk[arrAi] <> 0 then
         LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[arrAi]);
     tmpSym := AllocArray('', tk, ArrTypeLo[arrAi], ArrTypeHi[arrAi]);
+    SymElemProcSig[tmpSym] := ArrTypeElemProcSig[arrAi];
     if ArrTypeNDims[arrAi] >= 2 then
     begin
       SymArrNDims[tmpSym] := ArrTypeNDims[arrAi];
@@ -7130,6 +7131,7 @@ begin
     ASTTk[prevTok] := StrValTk(tk);
     node := prevTok;
     tk := IntToTypeKind(StrValTk(tk));
+    CallProcValueSuffix(node, tk, ArrTypeElemProcSig[arrAi]);
   end;
   CurASTNode := node;
   LastExprTk := tk;
@@ -10494,6 +10496,7 @@ begin
           ASTTk[indexNode] := StrValTk(tk);
         end;
         node := indexNode;
+        CallProcValueSuffix(node, tk, PasNodeProcSig(node));
         Continue;
       end;
       derefRem := 0; derefBaseTk := Ord(tyUnknown); derefBaseRec := REC_NONE;
@@ -10513,6 +10516,7 @@ begin
       end;
       ASTTk[indexNode] := StrValTk(tk);
       node := indexNode;
+      CallProcValueSuffix(node, tk, PasNodeProcSig(node));
     end
     else if CurTok.Kind = tkLBrack then
     begin

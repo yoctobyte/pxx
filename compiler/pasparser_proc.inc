@@ -3883,12 +3883,14 @@ begin
                 ' basetk=', ptypesPtrBaseTk[i],
                 ' baserec=', ptypesPtrBaseRec[i],
                 ' symcount=', SymCount);
-      SymProcSig[idx] := ptypesProcSig[i];
+      if parr[i] then SymElemProcSig[idx] := ptypesProcSig[i]
+      else SymProcSig[idx] := ptypesProcSig[i];
     end
     else if (ptypes[i] = tyRecord) and (ptypesProcSig[i] >= 0) then
       { method-pointer param ({Code,Data} record, `of object` type): callable —
         Compare(a, b) inside the body must see the signature (fgl QuickSort) }
-      SymProcSig[idx] := ptypesProcSig[i];
+      if parr[i] then SymElemProcSig[idx] := ptypesProcSig[i]
+      else SymProcSig[idx] := ptypesProcSig[i];
     { Record the parameter's procedural signature on the PROC entry too, not only
       on the parameter's symbol. A param symbol is a local: RegisterProc leaves
       Params[].SymIdx = -1 and the symbol itself does not outlive the callee's
@@ -3958,7 +3960,11 @@ begin
         LastTypeDynElemRowAi  := ArrTypeElemRowAi[ProcRetArrAi[procIdx]];
       end;
       idx := AllocDynArray('Result', retElemTk, idx);
-      if ProcRetArrAi[procIdx] >= 0 then SymStrCap[idx] := ArrTypeElemStrCap[ProcRetArrAi[procIdx]];
+      if ProcRetArrAi[procIdx] >= 0 then
+      begin
+        SymStrCap[idx] := ArrTypeElemStrCap[ProcRetArrAi[procIdx]];
+        SymElemProcSig[idx] := ArrTypeElemProcSig[ProcRetArrAi[procIdx]];
+      end;
       Procs[procIdx].RetSymIdx := idx;
     end
     else if retType = tyString then
@@ -3986,6 +3992,7 @@ begin
         if ArrTypeStrElemTk[retArrAi] <> 0 then
           LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[retArrAi]);
       idx := AllocArray('Result', retType, ArrTypeLo[retArrAi], ArrTypeHi[retArrAi]);
+      SymElemProcSig[idx] := ArrTypeElemProcSig[retArrAi];
       Syms[idx].Kind := skLocal;
       if ArrTypeNDims[retArrAi] >= 2 then
       begin

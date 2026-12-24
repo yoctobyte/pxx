@@ -964,6 +964,8 @@ begin
         TP -- it segfaulted for three element kinds and silently wrote the
         wrong slot for the fourth. }
       childPtrAlias := LastTypePointerAlias;
+      if (LastTypeProcSig >= 0) and (elemTk = tyRecord) then childPtrAlias := LastTypeAlias;
+      LastTypeProcSig := -1;       { the pointer itself is not callable }
       LastTypePointerElemTk := elemTk;
       { The pointee's managed-string WIDTH, captured in the ONE window where it
         is knowable: the ParseTypeKind that produced elemTk has just returned,
@@ -2334,6 +2336,8 @@ begin
         end;
       end;
     end;
+    if (VDElemProcSig < 0) and ((VDElemTk = tyPointer) or (VDElemTk = tyRecord)) then
+      VDElemProcSig := LastTypeProcSig;
     if VDElemProcSig >= 0 then SymElemProcSig[idx] := VDElemProcSig;  { array of proc-type: indexed indirect call arr[i](args) }
     { array of TEnum: the element's enum identity. NOT SymSemId — that one means
       "this value is an enum", and an array is not one. }
@@ -4645,6 +4649,8 @@ begin
         cIdx := AllocArray(name, cElemTk, cLo, cHi);
         cBssAfter := BSSSize;
         AllocStaticLocal := False;
+        if (cElemTk = tyPointer) or (cElemTk = tyRecord) then
+          SymElemProcSig[cIdx] := LastTypeProcSig;   { a constant dispatch table: K[i](args) }
         if cElemTk = tyRecord then
         begin
           Syms[cIdx].ElemRecName := LastTypeRecId;
@@ -7550,7 +7556,8 @@ begin
       "is this lvalue a procedural value?" by testing SymProcSig >= 0 answers
       no for Result and yes for a declared local of the identical type.
       bug-p-result-is-not-a-method-pointer-lvalue }
-    if (retType = tyRecord) or (retType = tyPointer) then
+    if ((retType = tyRecord) or (retType = tyPointer)) and (retArrAi < 0) and
+       (not retIsDynArr) then
       retProcSig := LastTypeProcSig;
     if retType = tyPointer then
     begin
@@ -10373,6 +10380,8 @@ begin
           which is what the alias arm in ParseTypeKind wants and this arm does
           not. Two spellings of `^`, two different right answers. }
         LastTypePointerElemAlias := LastTypePointerAlias;
+        if (aPtrArrAi < 0) and (LastTypeProcSig >= 0) and (fTk = tyRecord) then
+          LastTypePointerElemAlias := LastTypeAlias;      { ^TMethodPointerType }
         { `PCell = ^TCell` inside a class body, where TCell is declared BELOW it
           in that same body -- ordinary Pascal, and how every linked node is
           spelled. The name is not unknown here, so the PtrElemDepth deferral
@@ -10537,6 +10546,7 @@ begin
             aElemTk := IntToTypeKind(ArrTypeElemTk[fAi]);
             aElemEnumId := ArrTypeElemEnumId[fAi];
             LastTypeRecId := ArrTypeElemRec[fAi];
+            LoadPointeeFromArrType(fAi);
             Next;   { consume the named array type }
           end
           else

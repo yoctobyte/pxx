@@ -8309,6 +8309,7 @@ end;
   bug-a-an-unused-pointer-to-record-alias-changes-an-unrelated-deref }
 procedure LoadPointeeFromArrType(ai: Integer);
 begin
+  LastTypeProcSig          := ArrTypeElemProcSig[ai];
   LastTypePointerElemTk    := IntToTypeKind(ArrTypePtrElemTk[ai]);
   LastTypePointerStrElemTk := ArrTypePtrElemStrTk[ai];
   LastTypePointerElemRec   := ArrTypePtrElemRec[ai];
@@ -8320,6 +8321,7 @@ end;
 
 procedure StorePointeeToArrType(row: Integer);
 begin
+  ArrTypeElemProcSig[row]  := LastTypeProcSig;
   ArrTypePtrElemRec[row]   := LastTypePointerElemRec;
   ArrTypePtrElemTk[row]    := Ord(LastTypePointerElemTk);
   ArrTypePtrElemStrTk[row] := LastTypePointerStrElemTk;

@@ -1774,7 +1774,7 @@ end;
   Anything else answers -1, which is the "not a procedural value" reading and
   leaves every existing path untouched. devdocs/dev/normalise-dont-special-case.md }
 function PasNodeProcSig(node: Integer): Integer;
-var baseRec, fIdx, bi: Integer;
+var baseRec, fIdx, bi, base: Integer;
 begin
   Result := -1;
   if (node < 0) or (node >= ASTNodeCount) then Exit;
@@ -1792,19 +1792,46 @@ begin
       if (fIdx >= 0) and (not UFldIsArray[fIdx]) then Result := UFldProcSig[fIdx];
     end;
   end
+  else if ASTKind[node] = AN_DEREF then
+  begin
+    { a pointer to a procedural type }
+    bi := NodePtrAlias(node);
+    if bi >= 0 then Result := AliasProcSig[bi];
+  end
   else if ASTKind[node] = AN_INDEX then
   begin
-    if ASTKind[ASTLeft[node]] = AN_IDENT then
+    base := ASTLeft[node];
+    while ASTKind[base] = AN_INDEX do base := ASTLeft[base];   { a[i][j] }
+    if ASTKind[base] = AN_IDENT then
     begin
-      bi := Integer(ASTIVal[ASTLeft[node]]);
+      bi := Integer(ASTIVal[base]);
       if (bi >= 0) and (bi < SymCount) then Result := SymElemProcSig[bi];
     end
-    else if ASTKind[ASTLeft[node]] = AN_FIELD then
+    else if ASTKind[base] = AN_DEREF then
     begin
-      baseRec := ResolveNodeRec(ASTLeft[ASTLeft[node]]);
+      { p^[i], p a pointer to an array of them }
+      bi := -1;
+      if ASTKind[ASTLeft[base]] = AN_IDENT then
+        bi := SymPtrElemArrAi[Integer(ASTIVal[ASTLeft[base]])]
+      else
+      begin
+        fIdx := NodePtrAlias(ASTLeft[base]);
+        if fIdx >= 0 then bi := AliasPtrElemArrAi[fIdx];
+      end;
+      if bi >= 0 then Result := ArrTypeElemProcSig[bi];
+    end
+    else if ASTKind[base] = AN_CALL then
+    begin
+      bi := Integer(ASTIVal[base]);
+      if (bi >= 0) and (bi < ProcCount) and (ProcRetArrAi[bi] >= 0) then
+        Result := ArrTypeElemProcSig[ProcRetArrAi[bi]];
+    end
+    else if ASTKind[base] = AN_FIELD then
+    begin
+      baseRec := ResolveNodeRec(ASTLeft[base]);
       if baseRec >= REC_UCLASS_BASE then
       begin
-        fIdx := FindUField(baseRec - REC_UCLASS_BASE, GetASTIdentName(ASTLeft[node]));
+        fIdx := FindUField(baseRec - REC_UCLASS_BASE, GetASTIdentName(base));
         if (fIdx >= 0) and UFldIsArray[fIdx] then Result := UFldProcSig[fIdx];
       end;
     end;

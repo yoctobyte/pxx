@@ -9695,6 +9695,7 @@ var
     resolved against whatever pointer type was parsed last in the unit, e.g. a
     local var in the last routine, instead of the array's real element type). }
   ArrTypePtrElemRec: array[0..MAX_TYPEALIAS-1] of Integer;
+  ArrTypeElemProcSig: array[0..MAX_TYPEALIAS-1] of Integer; { the element procedural type's signature, else -1 }
   { ...and the pointee's TYPE KIND, which was dropped in exactly the same way and
     for exactly as long. The comment above explains the Rec half's leak; the Tk
     half leaked identically and more visibly: `TAp = array[0..1] of PChar` then

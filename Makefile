@@ -20878,6 +20878,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/statcm | diff -u test/test_a_static_method_calls_class_methods.expected -
 	./$(COMPILER) test/test_another_name_for_a_procedural_type.pas $(TESTTMP)/paname > /dev/null
 	$(TESTTMP)/paname | diff -u test/test_another_name_for_a_procedural_type.expected -
+	./$(COMPILER) test/test_calling_an_element_of_an_array_of_procedural_type.pas $(TESTTMP)/pbelem > /dev/null
+	$(TESTTMP)/pbelem | diff -u test/test_calling_an_element_of_an_array_of_procedural_type.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
