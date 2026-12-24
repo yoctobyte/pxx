@@ -124,3 +124,9 @@ gpu-i915 (i915 + ttm, 474 units) records and replays on site; drmhost-i915
 is 5.9 MB text. QEMU has no i915 device, so it is BUILT, not drm-tested:
 that needs real Intel hardware. Copied to /data/projects/nodisx/gpu-recipes.
 Open: nouveau; amdgpu is Pixx's.
+
+gpu-nouveau (nouveau + ttm, 917 units, 2167 source files) records and
+replays on site (2026-12-24, Rainyday 24104ac0); drmhost-nouveau is 4.5 MB
+text. QEMU has no nouveau device, so it is BUILT, not drm-tested: that needs
+real NVIDIA hardware. Copied to /data/projects/nodisx/gpu-recipes. With
+amdgpu (Pixx) every driver in the plan has a recipe.
