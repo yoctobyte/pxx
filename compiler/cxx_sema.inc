@@ -8046,6 +8046,15 @@ begin
       the variant by value, so variant's move constructor visited a
       temporary copy and destroyed it: a double free }
     else if (CtNCat[e] = ccXvalue) and ((CtNKind[e] <> cnkName) or CxsRetParen) then Result := CtTyRRef(et)
+    { a plain name: its declared type, a reference included
+      ([dcl.type.decltype]/1.3). llvm Casting.h's `decltype (auto)
+      unwrapValue (T &t) { return t; }` returned a copy, so
+      dyn_cast_or_null<MDNode> (TrackingMDRef &) had no doCastIfPossible
+      (From &) to take it (MetadataLoader.cpp) }
+    else if (CtNKind[e] = cnkName) and (CtNDecl[e] >= 0) and
+            ((CtDKind[CtNDecl[e]] = cdkVar) or (CtDKind[CtNDecl[e]] = cdkParam) or (CtDKind[CtNDecl[e]] = cdkField)) and
+            (CtDType[CtNDecl[e]] >= 0) and CtIsRef(CxsResolveT(CtDType[CtNDecl[e]])) then
+      Result := CxsResolveT(CtDType[CtNDecl[e]])
     else Result := et;
   end
   else
