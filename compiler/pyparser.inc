@@ -40065,7 +40065,7 @@ begin
             (Tokens[i + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
                                     tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
                                     tkPipeEq, tkXorEq, tkShlEq, tkShrEq,
-                                    tkAtEq]) and
+                                    tkAtEq, tkPowEq]) and
             (GetTokenStr(i) = nm) then
     begin
       Result := True;
@@ -49008,6 +49008,10 @@ begin
       if (pbTk = tyUnknown) and (PyHdrPTypes[i] <> tyClass) and
          (PyNonlocalCellTk(bodyStart, PyHdrPNames[i], PyHdrPTypes[i]) <> PyHdrPTypes[i]) then
         pbTk := tyVariant;
+      { a str parameter is borrowed as a class-typed one is (above): `url =
+        url[1:]` released the caller's string, and the next one took its memory }
+      if (pbTk = tyUnknown) and (PyHdrPTypes[i] = tyAnsiString) and
+         PyParamRebound(bodyStart, PyHdrPNames[i]) then pbTk := tyAnsiString;
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + PyHdrPNames[i];
@@ -50852,7 +50856,7 @@ begin
             (Tokens[j + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq,
                                     tkSlashEq, tkModEq, tkTrueDivEq, tkAmpEq,
                                     tkPipeEq, tkXorEq, tkShlEq, tkShrEq,
-                                    tkAtEq]) then
+                                    tkAtEq, tkPowEq]) then
     begin
       nm := GetTokenStr(j);
       for i := 0 to n - 1 do
@@ -57133,6 +57137,8 @@ begin
       if (pbTk = tyUnknown) and (ptypes[i] <> tyClass) and
          (PyNonlocalCellTk(bodyStart, pnames[i], ptypes[i]) <> ptypes[i]) then
         pbTk := tyVariant;
+      if (pbTk = tyUnknown) and (ptypes[i] = tyAnsiString) and
+         PyParamRebound(bodyStart, pnames[i]) then pbTk := tyAnsiString;   { see PyParseDef }
       if pbTk <> tyUnknown then
       begin
         Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + pnames[i];

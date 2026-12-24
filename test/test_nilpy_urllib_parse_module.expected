@@ -1,0 +1,86 @@
+SplitResult(scheme='http', netloc='user:pw@Example.COM:8080', path='/a/b;p=1', query='q=2&r=3', fragment='top') ParseResult(scheme='http', netloc='user:pw@Example.COM:8080', path='/a/b', params='p=1', query='q=2&r=3', fragment='top') http://user:pw@Example.COM:8080/a/b;p=1?q=2&r=3#top http://user:pw@Example.COM:8080/a/b;p=1?q=2&r=3#top user pw example.com 8080
+SplitResult(scheme='data', netloc='', path='text/html;base64,AAA', query='', fragment='') ParseResult(scheme='data', netloc='', path='text/html;base64,AAA', params='', query='', fragment='') data:text/html;base64,AAA data:text/html;base64,AAA None None None None
+SplitResult(scheme='mailto', netloc='', path='a@b', query='', fragment='') ParseResult(scheme='mailto', netloc='', path='a@b', params='', query='', fragment='') mailto:a@b mailto:a@b None None None None
+SplitResult(scheme='', netloc='h', path='/p', query='', fragment='') ParseResult(scheme='', netloc='h', path='/p', params='', query='', fragment='') //h/p //h/p None None h None
+SplitResult(scheme='', netloc='', path='a/b/c;x/d;y', query='', fragment='') ParseResult(scheme='', netloc='', path='a/b/c;x/d', params='y', query='', fragment='') a/b/c;x/d;y a/b/c;x/d;y None None None None
+SplitResult(scheme='file', netloc='', path='/etc/x', query='', fragment='') ParseResult(scheme='file', netloc='', path='/etc/x', params='', query='', fragment='') file:///etc/x file:///etc/x None None None None
+SplitResult(scheme='', netloc='', path='1a:b', query='', fragment='') ParseResult(scheme='', netloc='', path='1a:b', params='', query='', fragment='') 1a:b 1a:b None None None None
+SplitResult(scheme='http', netloc='x', path='', query='', fragment='') ParseResult(scheme='http', netloc='x', path='', params='', query='', fragment='') http://x http://x None None x None
+SplitResult(scheme='http', netloc='[::1]:80', path='/x', query='', fragment='') ParseResult(scheme='http', netloc='[::1]:80', path='/x', params='', query='', fragment='') http://[::1]:80/x http://[::1]:80/x None None ::1 80
+SplitResult(scheme='', netloc='', path='', query='', fragment='') ParseResult(scheme='', netloc='', path='', params='', query='', fragment='')   None None None None
+SplitResult(scheme='', netloc='', path='', query='q', fragment='') ParseResult(scheme='', netloc='', path='', params='', query='q', fragment='') ?q ?q None None None None
+SplitResult(scheme='', netloc='', path='', query='', fragment='f') ParseResult(scheme='', netloc='', path='', params='', query='', fragment='f') #f #f None None None None
+SplitResult(scheme='http', netloc='h', path='', query='x', fragment='y?z') ParseResult(scheme='http', netloc='h', path='', params='', query='x', fragment='y?z') http://h?x#y?z http://h?x#y?z None None h None
+SplitResult(scheme='http', netloc='a', path='/b', query='', fragment='') ParseResult(scheme='http', netloc='a', path='/b', params='', query='', fragment='') http://a/b http://a/b None None a None
+SplitResult(scheme='http', netloc='', path='p', query='', fragment='') ParseResult(scheme='http', netloc='', path='p', params='', query='', fragment='') http:p http:p None None None None
+SplitResult(scheme='x', netloc='y', path='/;a', query='', fragment='') ParseResult(scheme='x', netloc='y', path='/;a', params='', query='', fragment='') x://y/;a x://y/;a None None y None
+SplitResult(scheme='http', netloc='a:b@c@d', path='/', query='', fragment='') ParseResult(scheme='http', netloc='a:b@c@d', path='/', params='', query='', fragment='') http://a:b@c@d/ http://a:b@c@d/ a b@c d None
+SplitResult(scheme='tel', netloc='', path='1;x=2', query='', fragment='') ParseResult(scheme='tel', netloc='', path='1', params='x=2', query='', fragment='') tel:1;x=2 tel:1;x=2 None None None None
+g:h g:h
+g http://a/b/c/g
+./g http://a/b/c/g
+g/ http://a/b/c/g/
+/g http://a/g
+//g http://g
+?y http://a/b/c/d;p?y
+g?y http://a/b/c/g?y
+#s http://a/b/c/d;p?q#s
+g#s http://a/b/c/g#s
+g?y#s http://a/b/c/g?y#s
+;x http://a/b/c/;x
+g;x http://a/b/c/g;x
+g;x?y#s http://a/b/c/g;x?y#s
+ http://a/b/c/d;p?q
+. http://a/b/c/
+./ http://a/b/c/
+.. http://a/b/
+../ http://a/b/
+../g http://a/b/g
+../.. http://a/
+../../ http://a/
+../../g http://a/g
+../../../g http://a/g
+../../../../g http://a/g
+/./g http://a/g
+/../g http://a/g
+g. http://a/b/c/g.
+.g http://a/b/c/.g
+g.. http://a/b/c/g..
+..g http://a/b/c/..g
+./../g http://a/b/g
+./g/. http://a/b/c/g/
+g/./h http://a/b/c/g/h
+g/../h http://a/b/c/h
+g;x=1/./y http://a/b/c/g;x=1/y
+g;x=1/../y http://a/b/c/y
+g?y/./x http://a/b/c/g?y/./x
+g#s/../x http://a/b/c/g#s/../x
+http:g http://a/b/c/g
+mailto:x@y mailto:x@y
+http://a b http://a/b
+http://a/ /b//c http://a/b//c
+a/b c a/c
+a/b ../../c c
+http://a/b//c/d e http://a/b/c/e
+http://a/b/ c//d/../e http://a/b/c/e
+ x x
+x  x
+file:///a/b c file:///a/c
+mailto:a b b
+http://a/b?x#y #z http://a/b?x#z
+/a .. /
+a%20b/%C3%BC%26~%2B a%2Fb %FF%20 a+b%26c%2F a bü%zz% a b+ � é b'a\x00b' %E9 a%3F
+a=1&b+c=x+y%26&u=%C3%BC a=1&a=2&b=xy a=%5B1%2C+2%5D a%20b=c%20d n=None&b=%FF
+{'a': ['1', '2'], 'c': ['x y&']} [('a', '1'), ('b', ''), ('', '3'), ('d', '')] {} {b'a': [b'\xff'], b'b': [b'2']} [('a', '1'), ('b', '2')]
+DefragResult(url='http://a/b', fragment='c') DefragResult(url='x', fragment='') http://a/b
+http://x:1/p#f True h ('http', 'h') 6 ('http', 'h', '/p', '', 'q', 'f') {'scheme': 'http', 'netloc': 'h', 'path': '/p', 'params': '', 'query': 'q', 'fragment': 'f'}
+http h /p q f SplitResult(scheme='https', netloc='', path='/x', query='', fragment='') ParseResult(scheme='http', netloc='a', path='/#b', params='', query='', fragment='')
+b'a' b'http://a/c' http://h/p ////x mailto:a@b
+ValueError Invalid IPv6 URL
+ValueError Port out of range 0-65535
+ValueError Port could not be cast to integer value as 'ab'
+TypeError Cannot mix str and non-str arguments
+ValueError bad query field: 'a'
+ValueError Max number of fields exceeded
+TypeError not a valid non-string sequence or mapping object
+ValueError 'zz' does not appear to be an IPv4 or IPv6 address

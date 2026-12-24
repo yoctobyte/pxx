@@ -1,0 +1,15 @@
+def z(a, b):
+    a **= b
+    return a
+class K:
+    def m(self, a, b=2):
+        a **= b
+        return a
+def fl(a: float):
+    a **= 2
+    return a
+def it(a: int):
+    a **= 3
+    return a
+x = 2
+print(z(x, 5), x, z(2, 5), z(2.5, 2), z(2, -1), K().m(x), K().m(3), x, fl(1.5), it(4))

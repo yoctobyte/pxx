@@ -689,8 +689,11 @@ Limits:
 
 ## `urllib.parse`: splitting a URL
 
-`urlparse`, `urlsplit`, `urlunparse`, `urlunsplit`, `quote` and `unquote`,
-following the rules in CPython's own source.
+The whole module: `urlparse`, `urlsplit`, `urlunparse`, `urlunsplit`,
+`urljoin`, `urldefrag`, `urlencode`, `parse_qs`, `parse_qsl`, `quote`,
+`quote_plus`, `quote_from_bytes`, `unquote`, `unquote_plus` and
+`unquote_to_bytes`. The results have `hostname`, `port`, `username`,
+`password`, `geturl()` and `_replace()`; URLs may be `str` or `bytes`.
 
 ```python
 from urllib.parse import urlparse, urlsplit, quote, unquote
@@ -710,10 +713,6 @@ a%20b/c%26d a b/c
 
 CPython prints the same lines. Note the lower-cased scheme, and that a `data:`
 URL keeps its `;base64` in the path.
-
-Limits: only these six functions. `urlencode`, `parse_qs`, `parse_qsl`,
-`urljoin` and `quote_plus` are not there, and using one fails to compile
-(`undefined variable (urlencode)`).
 
 ## `sqlite3`: the DB-API over the system library
 

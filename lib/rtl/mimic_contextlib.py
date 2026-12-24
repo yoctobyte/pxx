@@ -5,6 +5,8 @@
 cursor a generator call returns has __enter__ and __exit__ of its own (TPyIter
 in pylib). The function below is for `contextmanager(f)` as a call.
 """
+from typing import Any
+
 
 
 def contextmanager(func):
@@ -82,3 +84,88 @@ class redirect_stderr:
 
     def __exit__(self, exctype, excinst, exctb):
         pysys_assign(2, self._old_targets.pop())
+
+
+class chdir:
+    """`with chdir(path):` -- another working directory inside the block."""
+
+    def __init__(self, path):
+        self.path = path
+        self._old = []
+
+    def __enter__(self):
+        import os
+        self._old.append(os.getcwd())
+        os.chdir(self.path)
+
+    def __exit__(self, *excinfo):
+        import os
+        os.chdir(self._old.pop())
+
+
+class AbstractContextManager:
+    """A base class: __enter__ gives the object itself."""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return None
+
+
+class ExitStack:
+    """Several context managers and callbacks, left in reverse order."""
+
+    def __init__(self):
+        self._todo = []
+
+    def enter_context(self, cm: Any) -> Any:
+        r = cm.__enter__()
+        self._todo.append((0, cm, (), {}))
+        return r
+
+    def push(self, exit: Any) -> Any:
+        self._todo.append((0 if hasattr(exit, "__exit__") else 1, exit, (), {}))
+        return exit
+
+    def callback(self, callback: Any, /, *args, **kwds) -> Any:
+        self._todo.append((2, callback, args, kwds))
+        return callback
+
+    def pop_all(self) -> Any:
+        other = ExitStack()
+        other._todo = self._todo
+        self._todo = []
+        return other
+
+    def close(self):
+        self.__exit__(None, None, None)
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(self, t: Any, exc: Any, tb: Any) -> Any:
+        had = exc is not None
+        raised = False
+        while self._todo:
+            kind, what, args, kwds = self._todo.pop()
+            try:
+                if kind == 0:
+                    ended = what.__exit__(type(exc) if exc is not None else None, exc, tb)
+                elif kind == 1:
+                    ended = what(type(exc) if exc is not None else None, exc, tb)
+                else:
+                    ended = False
+                    if kwds:
+                        what(*args, **kwds)
+                    else:
+                        what(*args)
+                if ended and exc is not None:
+                    exc = None
+                    raised = False
+            except Exception as e:
+                exc = e
+                raised = True
+        if raised:
+            raise exc
+        return had and exc is None

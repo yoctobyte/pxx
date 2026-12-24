@@ -39,6 +39,8 @@ DIVERGENCES, SAID OUT LOUD RATHER THAN HIDDEN:
 
 ABSENT: `batched` (3.12; NilPy's version claim is 3.9).
 """
+from typing import Any
+
 
 
 def count(start=0, step=1):
@@ -356,3 +358,23 @@ def _combinations_with_replacement(pool, r):
 
 def combinations_with_replacement(iterable, r):
     return _combinations_with_replacement(list(iterable), r)
+
+
+def batched(iterable: Any, n, *, strict=False) -> Any:
+    """Tuples of n items; the last one may be shorter, unless strict."""
+    if n < 1:
+        raise ValueError("n must be at least one")
+    return _batched(iterable, n, strict)
+
+
+def _batched(iterable: Any, n, strict) -> Any:
+    part = []
+    for x in iterable:
+        part.append(x)
+        if len(part) == n:
+            yield tuple(part)
+            part = []
+    if part:
+        if strict:
+            raise ValueError("batched(): incomplete batch")
+        yield tuple(part)

@@ -19,8 +19,9 @@ PROVIDED
   cmp_to_key(cmp)                  a key object with the six comparisons
 
 DELIBERATELY ABSENT
-  total_ordering, singledispatch -- a CLASS decorator and a registry keyed on
-  annotations; NilPy refuses a decorated class, so neither could be used.
+  total_ordering -- a CLASS decorator, which NilPy refuses. singledispatch
+  takes `@f.register(cls)`; a bare `@f.register` reading the annotation is not
+  supported.
   lru_cache(typed=True) is accepted and ignored. A cache key is the POSITIONAL
   argument tuple: a cached function called with keywords is not supported.
 
@@ -31,6 +32,7 @@ through a variant. Each of those was a crash or a compile error before; the
 tests named in that commit pin them, and test/lib_mimic_functools.npy pins
 this file against CPython.
 """
+from typing import Any
 
 
 def reduce(function, iterable, *initial):
@@ -166,3 +168,73 @@ class _CmpToKey:
 
 def cmp_to_key(mycmp):
     return _CmpToKey(mycmp)
+
+
+WRAPPER_ASSIGNMENTS = ("__module__", "__name__", "__qualname__", "__doc__", "__annotate__", "__type_params__")
+WRAPPER_UPDATES = ("__dict__",)
+
+
+class partialmethod:
+    """A partial for use as a method: call it as f(self, ...)."""
+
+    def __init__(self, func, /, *args, **keywords):
+        self.func = func
+        self.args = args
+        self.keywords = keywords
+
+    def __call__(self, obj, /, *args, **keywords):
+        kw = dict(self.keywords)
+        kw.update(keywords)
+        return self.func(obj, *self.args, *args, **kw)
+
+
+class _Dispatch:
+    """A function that picks its body by the type of the first argument."""
+
+    def __init__(self, func: Any):
+        self._default: Any = func
+        self._types = []
+        self._funcs = []
+
+    @property
+    def registry(self) -> Any:
+        d = {object: self._default}
+        for i in range(len(self._types)):
+            d[self._types[i]] = self._funcs[i]
+        return d
+
+    def register(self, cls: Any, func: Any = None) -> Any:
+        if func is None:
+            def take(f):
+                self.register(cls, f)
+                return f
+            return take
+        for i in range(len(self._types)):
+            if self._types[i] == cls:
+                self._funcs[i] = func
+                return func
+        self._types.append(cls)
+        self._funcs.append(func)
+        return func
+
+    def dispatch(self, cls: Any) -> Any:
+        best = -1
+        for i in range(len(self._types)):
+            t = self._types[i]
+            if t == cls:
+                return self._funcs[i]
+            if issubclass(cls, t) and (best < 0 or issubclass(t, self._types[best])):
+                best = i
+        return self._default if best < 0 else self._funcs[best]
+
+    def __call__(self, *args, **kw):
+        if not args:
+            raise TypeError("singledispatch function requires at least 1 positional argument")
+        f = self.dispatch(type(args[0]))
+        if kw:
+            return f(*args, **kw)
+        return f(*args)
+
+
+def singledispatch(func: Any) -> Any:
+    return _Dispatch(func)

@@ -25,6 +25,8 @@ for every undo step. A "deepcopy" that stopped one level down would be a
 shallow copy under a name that promises otherwise, which is why it recurses
 fully or refuses.
 """
+import dataclasses
+
 
 
 class Error(Exception):
@@ -127,3 +129,17 @@ def deepcopy(x, memo=None):
             setattr(o, name, deepcopy(getattr(x, name), memo))
         return o
     raise Error("un(deep)copyable object of type " + type(x).__name__)
+
+
+def replace(obj, /, **changes):
+    """A copy of obj with some fields changed."""
+    if hasattr(obj, "__replace__"):
+        return obj.__replace__(**changes)
+    if hasattr(obj, "_replace"):
+        return obj._replace(**changes)
+    if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+        for f in dataclasses.fields(obj):
+            if f.name not in changes:
+                changes[f.name] = getattr(obj, f.name)
+        return type(obj)(**changes)
+    raise TypeError("replace() does not support %s objects" % type(obj).__name__)

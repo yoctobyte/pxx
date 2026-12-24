@@ -1,0 +1,59 @@
+import itertools, heapq, operator, copy, colorsys
+print(list(itertools.batched("ABCDEFG", 3)), list(itertools.batched([1, 2, 3, 4], 2, strict=True)))
+try:
+    print(list(itertools.batched([1, 2, 3], 2, strict=True)))
+except ValueError as e:
+    print(e)
+try:
+    itertools.batched([1], 0)
+except ValueError as e:
+    print(e)
+print(list(heapq.merge([1, 4, 9], [2, 3, 10], [0])), list(heapq.merge([9, 4, 1], [10, 3], reverse=True)))
+print(list(heapq.merge(["a", "ccc"], ["bb", "dddd"], key=len)))
+def nat(k):
+    n = k
+    while True:
+        yield n
+        n += 2
+m = heapq.merge(nat(0), nat(1))
+print([next(m) for _ in range(6)])
+h = [3, 1, 4, 1, 5, 9, 2, 6]
+heapq.heapify_max(h)
+print(h)
+heapq.heappush_max(h, 7)
+print(h, heapq.heappop_max(h), h)
+print(heapq.heapreplace_max(h, 0), h, heapq.heappushpop_max(h, 1), heapq.heappushpop_max(h, 100), h)
+print([heapq.heappop_max(h) for _ in range(len(h))])
+l = [1]
+print(operator.iconcat(l, [2]), l, operator.ior(4, 1), operator.iand(6, 3), operator.ixor(6, 3), operator.ipow(2, 5))
+print(operator.ifloordiv(7, 2), operator.itruediv(7, 2), operator.imod(7, 4), operator.ilshift(1, 4), operator.irshift(16, 2))
+print(operator.call(max, 3, 8), operator.call(sorted, [2, 1], reverse=True))
+class M:
+    def __matmul__(self, o):
+        return "mm"
+print(operator.matmul(M(), M()), operator.imatmul(M(), 1))
+from collections import namedtuple
+P = namedtuple("P", "x y")
+print(copy.replace(P(1, 2), y=5))
+from dataclasses import dataclass
+@dataclass
+class D:
+    a: int
+    b: str = "q"
+print(copy.replace(D(1), a=4))
+try:
+    copy.replace([1], a=4)
+except TypeError as e:
+    print(e)
+print([round(v, 6) for v in colorsys.rgb_to_yiq(0.2, 0.4, 0.4)], [round(v, 6) for v in colorsys.yiq_to_rgb(0.34, -0.12, -0.04)])
+@dataclass(frozen=True)
+class F:
+    a: int
+    b: list
+f = F(1, [2])
+g = copy.replace(f, a=9)
+print(g, f, g.b is f.b)
+try:
+    copy.replace(f, zz=1)
+except TypeError as e:
+    print("TypeError")

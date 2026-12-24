@@ -1,0 +1,134 @@
+from typing import Any
+def mk():
+    return ["host" * 2, "/pa" * 3, "zz" * 5]
+def t(x: Any) -> str:
+    return x
+def p0(url: str):
+    return len(url)
+def p1(url: str):
+    url = "x" + url
+    return len(url)
+def p2(url: str):
+    url = url + "x"
+    return len(url)
+def p3(url: str):
+    url = "abc" * 2
+    return len(url)
+def p4(url: str):
+    url = url.upper()
+    return len(url)
+def p5(url: str):
+    url += "x"
+    return len(url)
+def p6(url: str):
+    u = "x" + url
+    return len(u)
+def c0(l):
+    x = t(l[2])
+    return p0(x)
+def c1(l):
+    x = t(l[2])
+    return p1(x)
+def c2(l):
+    x = t(l[2])
+    return p2(x)
+def c3(l):
+    x = t(l[2])
+    return p3(x)
+def c4(l):
+    x = t(l[2])
+    return p4(x)
+def c5(l):
+    x = t(l[2])
+    return p5(x)
+def c6(l):
+    x = t(l[2])
+    return p6(x)
+def c7(l):
+    x = t(l[2])
+    n = p1(x)
+    return n + len(x)
+def c8(l):
+    x: str = "ab" * 6
+    n = p1(x)
+    j = [chr(65 + i) * 12 for i in range(30)]
+    print(x)
+    return n
+def run(f):
+    l = mk()
+    n = f(l)
+    j = [chr(65 + i) * 12 for i in range(30)]
+    print(n, l)
+for f in (c0, c1, c2, c3, c4, c5, c6, c7, c8):
+    run(f)
+def mk2():
+    return ["host" * 2, "zz" * 5]
+class K:
+    def m(self, s: str, n: int):
+        for i in range(n):
+            s = s + "-"
+        return s
+    def k(self, s: str = "de" * 2):
+        s += "f"
+        return s
+    @staticmethod
+    def st(s: str):
+        s = s[1:]
+        return s
+def chain(s: str):
+    q = s = s.strip()
+    return q + s
+def unp(s: str):
+    s, r = s[:3], s[3:]
+    return s + "|" + r
+def loop2(s: str):
+    for s in ("a" * 3, "b" * 3):
+        pass
+    return s
+def cond(s: str, f: bool):
+    if f:
+        s = "new" * 2
+    return s
+def num(s: str):
+    s = int(s)
+    return s + 1
+def nest(s: str):
+    def g():
+        nonlocal s
+        s = s + "!"
+    g()
+    return s
+def lam(s: str):
+    s = s * 2
+    return (lambda: s)()
+def rec(s: str, n: int) -> str:
+    if n == 0:
+        return s
+    s = s + str(n)
+    return rec(s, n - 1) + s
+def gen(s: str):
+    while s:
+        yield s[0]
+        s = s[1:]
+def tr(s: str):
+    try:
+        s = s + "t"
+        raise ValueError(s)
+    except ValueError as e:
+        s = str(e) + s
+    return s
+o = K()
+def run(f):
+    l = mk2()
+    x: str = l[1]
+    n = f(x)
+    j = [chr(65 + i) * 12 for i in range(30)]
+    print(n, x, l)
+run(lambda x: o.m(x, 3)); run(lambda x: o.k(x)); run(lambda x: K.st(x)); run(chain); run(unp); run(loop2)
+def r1():
+    l = mk2(); x: str = l[1]
+    a = [o.m(x, 3), o.k(x), K.st(x), chain(x), unp(x), loop2(x), cond(x, True), cond(x, False), nest(x), lam(x), rec(x, 2), list(gen(x)), tr(x)]
+    j = [chr(65 + i) * 12 for i in range(30)]
+    print(a, x, l)
+r1(); r1()
+print(num("41"), o.k(), o.k())

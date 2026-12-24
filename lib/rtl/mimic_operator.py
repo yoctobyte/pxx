@@ -219,3 +219,68 @@ def methodcaller(name, *args, **kwargs):
     if kwargs:
         return lambda x: getattr(x, name)(*args, **kwargs)
     return lambda x: getattr(x, name)(*args)
+
+
+def matmul(a, b):
+    return a @ b
+
+
+def call(obj, /, *args, **kwargs):
+    if kwargs:
+        return obj(*args, **kwargs)
+    return obj(*args)
+
+
+def iand(a, b):
+    a &= b
+    return a
+
+
+def iconcat(a, b):
+    a += b
+    return a
+
+
+def ifloordiv(a, b):
+    a //= b
+    return a
+
+
+def ilshift(a, b):
+    a <<= b
+    return a
+
+
+def imatmul(a, b):
+    a @= b
+    return a
+
+
+def imod(a, b):
+    a %= b
+    return a
+
+
+def ior(a, b):
+    a |= b
+    return a
+
+
+def ipow(a, b):
+    a **= b
+    return a
+
+
+def irshift(a, b):
+    a >>= b
+    return a
+
+
+def itruediv(a, b):
+    a /= b
+    return a
+
+
+def ixor(a, b):
+    a ^= b
+    return a

@@ -1,0 +1,76 @@
+import contextlib, functools, os, secrets
+class C:
+    def __init__(self, n, eat=False):
+        self.n = n
+        self.eat = eat
+    def __enter__(self):
+        print("in", self.n)
+        return self.n
+    def __exit__(self, t, e, tb):
+        print("out", self.n, t.__name__ if t else None, e)
+        return self.eat
+def note(*a, **k):
+    print("note", a, k)
+with contextlib.ExitStack() as st:
+    print(st.enter_context(C(1)), st.enter_context(C(2)))
+    st.callback(note, 1, 2, z=3)
+    st.callback(note)
+with contextlib.ExitStack() as st:
+    st.enter_context(C(1))
+    st.enter_context(C(2, True))
+    raise ValueError("boom")
+print("eaten")
+try:
+    with contextlib.ExitStack() as st:
+        st.push(C(5))
+        st.push(lambda t, e, tb: print("fn", t, e))
+        raise KeyError("k")
+except KeyError as e:
+    print("got", e)
+def bad():
+    raise RuntimeError("late")
+try:
+    with contextlib.ExitStack() as st:
+        st.enter_context(C(6))
+        st.callback(bad)
+except RuntimeError as e:
+    print("got", e)
+st = contextlib.ExitStack()
+st.enter_context(C(7))
+o = st.pop_all()
+st.close()
+print("--")
+o.close()
+old = os.getcwd()
+with contextlib.chdir("/usr"):
+    print(os.getcwd())
+print(os.getcwd() == old)
+class A(contextlib.AbstractContextManager):
+    def __exit__(self, t, e, tb):
+        print("bye")
+with A() as a:
+    print(type(a).__name__)
+@functools.singledispatch
+def show(x, p="-"):
+    return p + "any " + str(x)
+@show.register(int)
+def _(x, p="-"):
+    return p + "int " + str(x)
+@show.register(list)
+@show.register(tuple)
+def _seq(x, p="-"):
+    return p + "seq " + str(len(x))
+class B: pass
+class B2(B): pass
+class B3(B2): pass
+@show.register(B)
+def _b(x, p="-"):
+    return p + "B"
+@show.register(B2)
+def _b2(x, p="-"):
+    return p + "B2"
+print(show(1), show("s"), show([1, 2]), show((1,)), show(1.5), show(True), show(None), show(B()), show(B3()), show(3, p="+"))
+print(show.dispatch(int)(5), len(show.registry))
+r = secrets.SystemRandom()
+x = r.random()
+print(0 <= x < 1, 1 <= r.randint(1, 6) <= 6, r.choice([4]), r.getrandbits(5) < 32, len(r.randbytes(9)))

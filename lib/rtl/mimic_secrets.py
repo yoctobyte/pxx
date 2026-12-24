@@ -2,6 +2,7 @@
 """secrets for Nil Python: random numbers from the operating system."""
 import base64
 import os
+import random
 
 DEFAULT_ENTROPY = 32
 
@@ -54,3 +55,22 @@ def choice(seq):
     if not len(seq):
         raise IndexError("Cannot choose from an empty sequence")
     return seq[randbelow(len(seq))]
+
+
+class SystemRandom(random.Random):
+    """Random numbers from the operating system; there is no seed."""
+
+    def random(self):
+        return (int.from_bytes(os.urandom(7), "big") >> 3) * 2.0 ** -53
+
+    def getrandbits(self, k):
+        if k < 0:
+            raise ValueError("number of bits must be non-negative")
+        n = (k + 7) // 8
+        return int.from_bytes(os.urandom(n), "big") >> (n * 8 - k)
+
+    def randbytes(self, n):
+        return os.urandom(n)
+
+    def seed(self, *args, **kwds):
+        return None

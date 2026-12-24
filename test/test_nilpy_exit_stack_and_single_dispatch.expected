@@ -1,0 +1,28 @@
+in 1
+in 2
+1 2
+note () {}
+note (1, 2) {'z': 3}
+out 2 None None
+out 1 None None
+in 1
+in 2
+out 2 ValueError boom
+out 1 None None
+eaten
+fn <class 'KeyError'> 'k'
+out 5 KeyError 'k'
+got 'k'
+in 6
+out 6 RuntimeError late
+got late
+in 7
+--
+out 7 None None
+/usr
+True
+A
+bye
+-int 1 -any s -seq 2 -seq 1 -any 1.5 -int True -any None -B -B2 +int 3
+-int 5 6
+True True 4 True 9

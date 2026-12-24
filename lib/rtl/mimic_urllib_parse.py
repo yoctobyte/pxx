@@ -1,232 +1,325 @@
 # SPDX-License-Identifier: 0BSD
-"""mimic_urllib_parse -- CPython's `urllib.parse`: splitting a URL into pieces.
+"""Taking URLs apart, putting them together, and quoting (RFC 3986)."""
+from typing import Any
 
-Reached as `from urllib.parse import ...` or, via `six.moves`, as
-`urllib_parse`. The NilPy import resolver maps the dotted module name to this
-file and announces it as a shim. Not named for the upstream package: no file in
-this tree carries an upstream name.
+uses_relative = ["", "ftp", "http", "gopher", "nntp", "imap", "wais", "file", "https", "shttp", "mms",
+                 "prospero", "rtsp", "rtsps", "rtspu", "sftp", "svn", "svn+ssh", "ws", "wss"]
+uses_netloc = ["", "ftp", "http", "gopher", "nntp", "telnet", "imap", "wais", "file", "mms", "https",
+               "shttp", "snews", "prospero", "rtsp", "rtsps", "rtspu", "rsync", "svn", "svn+ssh", "sftp",
+               "nfs", "git", "git+ssh", "ws", "wss", "itms-services"]
+uses_params = ["", "ftp", "hdl", "prospero", "http", "imap", "https", "shttp", "rtsp", "rtsps", "rtspu",
+               "sip", "sips", "mms", "sftp", "tel"]
 
-WHY THIS ONE IS WRITABLE EXACTLY. URL splitting is string work against a
-published grammar (RFC 3986) with no platform behind it — no network, no
-encoding tables, no version drift. The bodies below follow CPython's
-`Lib/urllib/parse.py`, and every rule that could plausibly be guessed wrong was
-read off a running CPython rather than remembered. Correct here means "returns
-the same six fields", which test/lib_mimic_urllib_parse.npy checks by running
-the same file both ways.
-
-THE FOUR RULES A PLAUSIBLE IMPLEMENTATION GETS WRONG, all of them observable
-from the one corpus caller:
-
-  * **The scheme is lower-cased.** `HTTP://x` parses as scheme `http`. A
-    sanitizer comparing `uri.scheme not in allowed_protocols` against a
-    lower-case allow-list lets `JavaScript:` through if this is missed. That is
-    a security-relevant difference, not a cosmetic one.
-  * **Params are split off the path for SOME schemes only.** `a/b;p=1` yields
-    params `p=1`, but `data:text/html;base64,AAA` keeps the whole thing in
-    `path` — because `data` is not in `uses_params`. Get this wrong and the
-    corpus's `data:` content-type check reads a truncated path.
-  * **A scheme must look like one.** A leading letter then letters, digits,
-    `+`, `-`, `.`; otherwise there is no scheme and the colon stays in the
-    path. So `1a:b` has no scheme.
-  * **An unbalanced `[` or `]` in the netloc raises ValueError.** This is not an
-    edge case to shrug at: `html5lib/filters/sanitizer.py` wraps its
-    `urlparse()` call in `try/except ValueError` and DELETES the attribute when
-    it fires. A shim that returned a result instead would keep an attribute the
-    sanitizer meant to drop.
-
-SCOPE. The corpus calls exactly one name — `urlparse` — and reads `.scheme` and
-`.path`. `urlsplit`, the two un-split inverses, and `quote`/`unquote` are here
-because they are the same grammar walked forwards and backwards, and a caller
-reaching for one reaches for the others.
-
-DELIBERATELY ABSENT: `urljoin`. It is not more of the same — it is RFC 3986
-§5.2's reference resolution, a dozen interacting rules about relative paths,
-`.` and `..` removal, and inheriting parts of a base URL. A half-right
-`urljoin` returns a plausible URL that points somewhere else, which is the
-worst failure this module could have. Also absent: `parse_qs`/`urlencode` (the
-query-string layer, a separate job), and the `SplitResult`/`ParseResult`
-`_replace`/`geturl` conveniences.
-"""
-
-# Exactly CPython's list, in its order. Membership decides whether `;params`
-# is split off the path, so an omission here silently changes results.
-uses_params = ['', 'ftp', 'hdl', 'prospero', 'http', 'imap', 'https', 'shttp',
-               'rtsp', 'rtsps', 'rtspu', 'sip', 'sips', 'mms', 'sftp', 'tel']
-
-# Exactly CPython's list, in its order. Membership decides whether `urlunsplit`
-# emits a `//` authority marker when the netloc is EMPTY -- which is the whole
-# difference between `mailto:a@b` and the nonsense `mailto:///a@b`.
-#
-# This list was MISSING, and its absence was not visible: `urlunsplit` had
-# open-coded a condition that never consulted it, so nine of twenty tuples came
-# out wrong (mailto/news/tel/data all gained a spurious authority, and a
-# relative path was rewritten absolute). Nothing failed, because no
-# differential existed -- the shim's header claimed one that had never been
-# written.
-uses_netloc = ['', 'ftp', 'http', 'gopher', 'nntp', 'telnet', 'imap', 'wais',
-               'file', 'mms', 'https', 'shttp', 'snews', 'prospero', 'rtsp',
-               'rtsps', 'rtspu', 'rsync', 'svn', 'svn+ssh', 'sftp', 'nfs',
-               'git', 'git+ssh', 'ws', 'wss', 'itms-services']
-
-_SCHEME_CHARS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-."
-_SCHEME_START = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+scheme_chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-."
+_LETTERS = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_SAFE = _LETTERS + "0123456789_.-~"
 _HEX = "0123456789ABCDEFabcdef"
+_UNWANTED = "\t\r\n"
+_BLANKS = "".join([chr(i) for i in range(33)])
 
 
-class SplitResult:
-    """`urlsplit`'s five fields. CPython's is a named tuple; this exposes the
-    attribute access and indexing that callers actually use."""
+def _text(x: Any) -> str:
+    """The text of an argument; bytes must be ASCII."""
+    if x is None:
+        return ""
+    if isinstance(x, (bytes, bytearray)):
+        return x.decode("ascii")
+    return x
 
-    def __init__(self, scheme, netloc, path, query, fragment):
-        self.scheme = scheme
-        self.netloc = netloc
-        self.path = path
-        self.query = query
-        self.fragment = fragment
 
-    def __getitem__(self, i):
-        return (self.scheme, self.netloc, self.path, self.query,
-                self.fragment)[i]
+def _mixed(args: Any) -> bool:
+    """Are the arguments bytes? An empty one or None goes with either kind."""
+    raw = False
+    text = False
+    for a in args:
+        if a is None or len(a) == 0:
+            if isinstance(a, (bytes, bytearray)):
+                raw = True
+            continue
+        if isinstance(a, (bytes, bytearray)):
+            raw = True
+        else:
+            text = True
+    if raw and text:
+        raise TypeError("Cannot mix str and non-str arguments")
+    return raw
+
+
+class _Result:
+    """The fields of a URL, as a tuple and by name."""
+
+    _names = ()
+
+    def _set(self, fields: Any, raw: bool):
+        self._raw = raw
+        self._f = [f.encode("ascii") if raw else f for f in fields]
+
+    def __getitem__(self, i: Any) -> Any:
+        return tuple(self._f)[i]
 
     def __len__(self):
-        return 5
+        return len(self._f)
 
-    def __eq__(self, other):
-        return tuple(self) == tuple(other)
+    def __iter__(self) -> Any:
+        return iter(self._f)
 
+    def __contains__(self, x: Any):
+        return x in self._f
 
-class ParseResult:
-    """`urlparse`'s six fields — `urlsplit`'s five plus `params`."""
+    def __hash__(self):
+        return hash(tuple(self._f))
 
-    def __init__(self, scheme, netloc, path, params, query, fragment):
-        self.scheme = scheme
-        self.netloc = netloc
-        self.path = path
-        self.params = params
-        self.query = query
-        self.fragment = fragment
+    def __eq__(self, other: Any):
+        if isinstance(other, _Result):
+            return self._f == other._f
+        return tuple(self._f) == other
 
-    def __getitem__(self, i):
-        return (self.scheme, self.netloc, self.path, self.params, self.query,
-                self.fragment)[i]
+    def __repr__(self):
+        return "%s(%s)" % (type(self).__name__,
+                           ", ".join(["%s=%r" % (self._names[i], self._f[i]) for i in range(len(self._f))]))
 
-    def __len__(self):
-        return 6
+    @property
+    def _fields(self):
+        return self._names
 
-    def __eq__(self, other):
-        return tuple(self) == tuple(other)
+    def _asdict(self):
+        return {self._names[i]: self._f[i] for i in range(len(self._f))}
 
-
-def _valid_scheme(s):
-    """A scheme is a letter followed by letters, digits, `+`, `-` or `.`."""
-    if not s:
-        return False
-    if s[0] not in _SCHEME_START:
-        return False
-    for ch in s:
-        if ch not in _SCHEME_CHARS:
-            return False
-    return True
+    def _with(self, changes: Any) -> Any:
+        out = list(self._f)
+        for k in changes:
+            if k not in self._names:
+                raise TypeError("Got unexpected field names: %r" % ([k],))
+            out[self._names.index(k)] = changes[k]
+        return out
 
 
-def _split_netloc(url):
-    """Take the `//netloc` off the front of what follows the scheme.
+class _WithHost(_Result):
+    @property
+    def scheme(self) -> Any:
+        return self._f[0]
 
-    Raises ValueError on unbalanced IPv6 brackets, exactly as CPython does —
-    html5lib's sanitizer depends on that exception being raised.
-    """
-    end = len(url)
-    for c in "/?#":
-        i = url.find(c, 2)
-        if i >= 0 and i < end:
-            end = i
-    netloc = url[2:end]
-    if ("[" in netloc and "]" not in netloc) or ("]" in netloc and "[" not in netloc):
+    @property
+    def netloc(self) -> Any:
+        return self._f[1]
+
+    @property
+    def path(self) -> Any:
+        return self._f[2]
+
+    def _userinfo(self) -> Any:
+        info, at, host = _text(self._f[1]).rpartition("@")
+        if not at:
+            return None, None
+        user, colon, password = info.partition(":")
+        return user, password if colon else None
+
+    def _hostinfo(self) -> Any:
+        host = _text(self._f[1]).rpartition("@")[2]
+        before, bracket, inside = host.partition("[")
+        if bracket:
+            name, bracket, rest = inside.partition("]")
+            port = rest.partition(":")[2]
+        else:
+            name, colon, port = host.partition(":")
+        return name, port if port else None
+
+    def _give(self, x: Any) -> Any:
+        return x.encode("ascii") if self._raw and x is not None else x
+
+    @property
+    def username(self) -> Any:
+        return self._give(self._userinfo()[0])
+
+    @property
+    def password(self) -> Any:
+        return self._give(self._userinfo()[1])
+
+    @property
+    def hostname(self) -> Any:
+        name = self._hostinfo()[0]
+        if not name:
+            return None
+        name, percent, zone = name.partition("%")
+        return self._give(name.lower() + percent + zone)
+
+    @property
+    def port(self) -> Any:
+        text = self._hostinfo()[1]
+        if text is None:
+            return None
+        if not (text.isascii() and text.isdigit()):
+            raise ValueError("Port could not be cast to integer value as %r" % (text,))
+        n = int(text)
+        if n > 65535:
+            raise ValueError("Port out of range 0-65535")
+        return n
+
+
+class SplitResult(_WithHost):
+    _names = ("scheme", "netloc", "path", "query", "fragment")
+
+    def __init__(self, scheme: Any, netloc: Any, path: Any, query: Any, fragment: Any):
+        raw = isinstance(scheme, bytes)
+        self._set([_text(scheme), _text(netloc), _text(path), _text(query), _text(fragment)], raw)
+
+    @property
+    def query(self) -> Any:
+        return self._f[3]
+
+    @property
+    def fragment(self) -> Any:
+        return self._f[4]
+
+    def geturl(self) -> Any:
+        return urlunsplit(self)
+
+    def _replace(self, **changes) -> Any:
+        f = self._with(changes)
+        return SplitResult(f[0], f[1], f[2], f[3], f[4])
+
+
+class ParseResult(_WithHost):
+    _names = ("scheme", "netloc", "path", "params", "query", "fragment")
+
+    def __init__(self, scheme: Any, netloc: Any, path: Any, params: Any, query: Any, fragment: Any):
+        raw = isinstance(scheme, bytes)
+        self._set([_text(scheme), _text(netloc), _text(path), _text(params), _text(query), _text(fragment)], raw)
+
+    @property
+    def params(self) -> Any:
+        return self._f[3]
+
+    @property
+    def query(self) -> Any:
+        return self._f[4]
+
+    @property
+    def fragment(self) -> Any:
+        return self._f[5]
+
+    def geturl(self) -> Any:
+        return urlunparse(self)
+
+    def _replace(self, **changes) -> Any:
+        f = self._with(changes)
+        return ParseResult(f[0], f[1], f[2], f[3], f[4], f[5])
+
+
+class DefragResult(_Result):
+    _names = ("url", "fragment")
+
+    def __init__(self, url: Any, fragment: Any):
+        raw = isinstance(url, bytes)
+        self._set([_text(url), _text(fragment)], raw)
+
+    @property
+    def url(self) -> Any:
+        return self._f[0]
+
+    @property
+    def fragment(self) -> Any:
+        return self._f[1]
+
+    def geturl(self) -> Any:
+        if self._f[1]:
+            return self._f[0] + (b"#" if self._raw else "#") + self._f[1]
+        return self._f[0]
+
+
+class SplitResultBytes(SplitResult):
+    pass
+
+
+class ParseResultBytes(ParseResult):
+    pass
+
+
+class DefragResultBytes(DefragResult):
+    pass
+
+
+def _check_host(netloc: str):
+    if ("[" in netloc) != ("]" in netloc):
         raise ValueError("Invalid IPv6 URL")
-    return netloc, url[end:]
+    if "[" in netloc:
+        host = netloc.rpartition("@")[2]
+        before, bracket, rest = host.partition("[")
+        inside, bracket, after = rest.partition("]")
+        if before or (after and after[:1] != ":"):
+            raise ValueError("Invalid IPv6 URL")
+        if inside[:1] in ("v", "V"):
+            head, dot, tail = inside[1:].partition(".")
+            if not head or not dot or not tail or not all([c in _HEX for c in head]):
+                raise ValueError("IPvFuture address is invalid")
+        else:
+            import ipaddress
+            ip = ipaddress.ip_address(inside)
+            if ip.version == 4:
+                raise ValueError("An IPv4 address cannot be in brackets")
 
 
-def urlsplit(url, scheme="", allow_fragments=True):
-    """Split a URL into scheme, netloc, path, query, fragment.
-
-    Unlike `urlparse` this does NOT pull `;params` out of the path.
-    """
+def _split(url: str, scheme: str, allow_fragments) -> Any:
+    url = url.lstrip(_BLANKS)
+    scheme = scheme.strip(_BLANKS)
+    for c in _UNWANTED:
+        if c in url:
+            url = url.replace(c, "")
+        if c in scheme:
+            scheme = scheme.replace(c, "")
     netloc = ""
     query = ""
     fragment = ""
     i = url.find(":")
-    if i > 0 and _valid_scheme(url[:i]):
+    if i > 0 and url[0] in _LETTERS and all([c in scheme_chars for c in url[:i]]):
         scheme = url[:i].lower()
         url = url[i + 1:]
     if url[:2] == "//":
-        netloc, url = _split_netloc(url)
-    if allow_fragments and "#" in url:
-        i = url.find("#")
-        url, fragment = url[:i], url[i + 1:]
-    if "?" in url:
-        i = url.find("?")
-        url, query = url[:i], url[i + 1:]
-    return SplitResult(scheme, netloc, url, query, fragment)
+        end = len(url)
+        for c in "/?#":
+            k = url.find(c, 2)
+            if 0 <= k < end:
+                end = k
+        netloc = url[2:end]
+        url = url[end:]
+        _check_host(netloc)
+    if allow_fragments:
+        url, mark, fragment = url.partition("#")
+    url, mark, query = url.partition("?")
+    return scheme, netloc, url, query, fragment
 
 
-def urlparse(url, scheme="", allow_fragments=True):
-    """Split a URL into six fields, pulling `;params` off the LAST path segment.
-
-    Params are only split for the schemes in `uses_params` — which is why
-    `data:text/html;base64,AAA` keeps its semicolon in the path.
-    """
-    s = urlsplit(url, scheme, allow_fragments)
-    params = ""
-    path = s.path
-    if s.scheme in uses_params and ";" in path:
-        i = path.rfind("/")
-        if i >= 0:
-            j = path.find(";", i)
-        else:
-            j = path.find(";")
-        if j >= 0:
-            path, params = path[:j], path[j + 1:]
-    return ParseResult(s.scheme, s.netloc, path, params, s.query, s.fragment)
+def _cut_params(scheme: str, path: str) -> Any:
+    """The parameters of the last segment, for a scheme that has them."""
+    if scheme not in uses_params or ";" not in path:
+        return path, ""
+    i = path.find(";", path.rfind("/") if "/" in path else 0)
+    if i < 0:
+        return path, ""
+    return path[:i], path[i + 1:]
 
 
-def urlunsplit(parts):
-    """The inverse of `urlsplit`.
+def urlsplit(url: Any, scheme: Any = "", allow_fragments=True) -> SplitResult:
+    raw = _mixed([url, scheme])
+    a, b, c, d, e = _split(_text(url), _text(scheme), allow_fragments)
+    r = SplitResult(a, b, c, d, e)
+    if raw:
+        r._set([a, b, c, d, e], True)
+    return r
 
-    TWO STAGES, and they are separate in CPython for a reason worth keeping.
-    Stage one decides whether an authority is present AT ALL -- a three-state
-    question, because "no netloc" and "empty netloc" are different URLs
-    (`mailto:a@b` versus `file:///etc/x`). Stage two renders. Collapsing them
-    into one truthiness test is what the previous version did, and it could not
-    express the difference: an empty netloc is falsy either way.
 
-    The rule, off CPython's own source rather than the docs:
+def urlparse(url: Any, scheme: Any = "", allow_fragments=True) -> ParseResult:
+    raw = _mixed([url, scheme])
+    a, b, c, d, e = _split(_text(url), _text(scheme), allow_fragments)
+    c, params = _cut_params(a, c)
+    r = ParseResult(a, b, c, params, d, e)
+    if raw:
+        r._set([a, b, c, params, d, e], True)
+    return r
 
-      * an authority is emitted when netloc is non-empty; or when the scheme is
-        in `uses_netloc` AND the path is empty or absolute. `mailto` and `news`
-        are not in that list, so they never get one; `http` is, but only earns
-        one when its path is absolute, which is why `('http','','p')` is
-        `http:p` and not `http:///p`;
-      * with no authority, a path that already starts `//` gets ANOTHER `//`
-        prefix. That looks like a typo and is not: without it the result would
-        re-parse with `x` as a host, so `('','','//x')` is `////x`.
 
-    Nine of twenty tuples were wrong before this, including `mailto:///a@b` and
-    `data:///text/html,x`. Round-tripping was broken for every scheme outside
-    `uses_netloc`, and the header advertises these inverses as the same grammar
-    walked backwards -- so `urlunsplit(urlsplit(u))` returning a different URL
-    was a failure of the module's stated contract, not a nicety.
-    """
-    scheme, netloc, url, query, fragment = (parts[0], parts[1], parts[2],
-                                            parts[3], parts[4])
-    # stage one: is there an authority? `has_authority` False is CPython's
-    # `netloc = None`; True with an empty `netloc` is its `netloc = ''`.
-    if netloc:
-        has_authority = True
-    else:
-        has_authority = (scheme != "" and scheme in uses_netloc
-                         and (url == "" or url[:1] == "/"))
-    # stage two: render
-    if has_authority:
+def _unsplit(scheme: str, netloc: str, url: str, query: str, fragment: str) -> str:
+    if netloc or (scheme and scheme in uses_netloc and (not url or url[:1] == "/")):
         if url and url[:1] != "/":
             url = "/" + url
         url = "//" + netloc + url
@@ -241,42 +334,243 @@ def urlunsplit(parts):
     return url
 
 
-def urlunparse(parts):
-    """The inverse of `urlparse`: re-attaches `;params` before un-splitting."""
-    scheme, netloc, url, params, query, fragment = (
-        parts[0], parts[1], parts[2], parts[3], parts[4], parts[5])
+def urlunsplit(components: Any) -> Any:
+    parts = list(components)
+    raw = _mixed(parts)
+    a, b, c, d, e = [_text(p) for p in parts]
+    url = _unsplit(a, b, c, d, e)
+    return url.encode("ascii") if raw else url
+
+
+def urlunparse(components: Any) -> Any:
+    parts = list(components)
+    raw = _mixed(parts)
+    a, b, c, params, d, e = [_text(p) for p in parts]
     if params:
-        url = url + ";" + params
-    return urlunsplit((scheme, netloc, url, query, fragment))
+        c = c + ";" + params
+    url = _unsplit(a, b, c, d, e)
+    return url.encode("ascii") if raw else url
 
 
-def quote(s, safe="/"):
-    """Percent-encode a string. `/` is safe by default, as in CPython."""
-    always = ("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
-              "0123456789_.-~")
-    out = ""
-    for ch in s:
-        if ch in always or ch in safe:
-            out = out + ch
+def _no_dots(path: str) -> str:
+    """RFC 3986, 5.2.4: the path without its `.` and `..` segments."""
+    out = []
+    segments = path.split("/")
+    for s in segments:
+        if s == "..":
+            if len(out) > 1 or (out and out[0]):
+                out.pop()
+        elif s != ".":
+            out.append(s)
+    if segments[-1] in (".", ".."):
+        out.append("")
+    return "/".join(out) or "/"
+
+
+def urljoin(base: Any, url: Any, allow_fragments=True) -> Any:
+    if not base:
+        return url
+    if not url:
+        return base
+    raw = _mixed([base, url])
+    r = _join(_text(base), _text(url), allow_fragments)
+    return r.encode("ascii") if raw else r
+
+
+def _join(base: str, url: str, allow_fragments) -> str:
+    bscheme, bnetloc, bpath, bquery, bfragment = _split(base, "", allow_fragments)
+    bpath, bparams = _cut_params(bscheme, bpath)
+    scheme, netloc, path, query, fragment = _split(url, bscheme, allow_fragments)
+    path, params = _cut_params(scheme, path)
+    if scheme != bscheme or scheme not in uses_relative:
+        return url
+    if scheme in uses_netloc:
+        if netloc:
+            return urlunparse((scheme, netloc, path, params, query, fragment))
+        netloc = bnetloc
+    if not path and not params:
+        return urlunparse((scheme, netloc, bpath, bparams, query or bquery, fragment))
+    if path[:1] == "/":
+        full = path
+    else:
+        full = bpath[:bpath.rfind("/") + 1] + path
+        if bnetloc and full[:1] != "/":
+            full = "/" + full
+    if path[:1] != "/":
+        parts = full.split("/")
+        last = len(parts) - 1
+        full = "/".join([parts[i] for i in range(last + 1) if i == 0 or i == last or parts[i]])
+    lead = full[:1] == "/"
+    done = _no_dots(full if lead else "/" + full)
+    if not lead:
+        done = done[1:] or "/"
+    return urlunparse((scheme, netloc, done, params, query, fragment))
+
+
+def urldefrag(url: Any) -> DefragResult:
+    raw = _mixed([url])
+    text = _text(url)
+    frag = ""
+    if "#" in text:
+        a, b, c, d, frag = _split(text, "", True)
+        c, params = _cut_params(a, c)
+        text = urlunparse((a, b, c, params, d, ""))
+    r = DefragResult(text, frag)
+    if raw:
+        r._set([text, frag], True)
+    return r
+
+
+def unwrap(url: Any) -> str:
+    url = str(url).strip()
+    if url[:1] == "<" and url[-1:] == ">":
+        url = url[1:-1].strip()
+    if url[:4] == "URL:":
+        url = url[4:].strip()
+    return url
+
+
+def quote_from_bytes(bs: Any, safe: Any = "/") -> str:
+    if not isinstance(bs, (bytes, bytearray)):
+        raise TypeError("quote_from_bytes() expected bytes")
+    if isinstance(safe, str):
+        keep = _SAFE + "".join([c for c in safe if ord(c) < 128])
+    else:
+        keep = _SAFE + "".join([chr(c) for c in safe if c < 128])
+    return "".join([chr(b) if b < 128 and chr(b) in keep else "%%%02X" % b for b in bs])
+
+
+def quote(string: Any, safe: Any = "/", encoding: Any = None, errors: Any = None) -> str:
+    if isinstance(string, str):
+        if not string:
+            return string
+        return quote_from_bytes(string.encode(encoding or "utf-8", errors or "strict"), safe)
+    if encoding is not None:
+        raise TypeError("quote() doesn't support 'encoding' for bytes")
+    if errors is not None:
+        raise TypeError("quote() doesn't support 'errors' for bytes")
+    return quote_from_bytes(string, safe)
+
+
+def quote_plus(string: Any, safe: Any = "", encoding: Any = None, errors: Any = None) -> str:
+    s = quote(string, (safe if isinstance(safe, str) else safe.decode("ascii")) + " ", encoding, errors)
+    return s.replace(" ", "+")
+
+
+def unquote_to_bytes(string: Any) -> bytes:
+    data = string.encode("utf-8") if isinstance(string, str) else bytes(string)
+    if b"%" not in data:
+        return data
+    out = bytearray()
+    i = 0
+    n = len(data)
+    while i < n:
+        c = data[i]
+        if c == 37 and i + 2 < n and chr(data[i + 1]) in _HEX and chr(data[i + 2]) in _HEX:
+            out.append(int(data[i + 1:i + 3], 16))
+            i += 3
         else:
-            for b in ch.encode("utf-8"):
-                out = out + "%%%02X" % b
+            out.append(c)
+            i += 1
+    return bytes(out)
+
+
+def unquote(string: Any, encoding: Any = "utf-8", errors: Any = "replace") -> str:
+    encoding = encoding or "utf-8"
+    errors = errors or "replace"
+    if isinstance(string, (bytes, bytearray)):
+        return unquote_to_bytes(string).decode(encoding, errors)
+    if "%" not in string:
+        return string
+    # only the escapes are in `encoding`; the text around them is text already
+    out = []
+    i = 0
+    n = len(string)
+    while i < n:
+        k = string.find("%", i)
+        if k < 0:
+            out.append(string[i:])
+            break
+        out.append(string[i:k])
+        raw = bytearray()
+        while k + 2 < n and string[k] == "%" and string[k + 1] in _HEX and string[k + 2] in _HEX:
+            raw.append(int(string[k + 1:k + 3], 16))
+            k += 3
+        if raw:
+            out.append(bytes(raw).decode(encoding, errors))
+            i = k
+        else:
+            out.append("%")
+            i = k + 1
+    return "".join(out)
+
+
+def unquote_plus(string: Any, encoding: Any = "utf-8", errors: Any = "replace") -> str:
+    return unquote(string.replace("+", " "), encoding, errors)
+
+
+def parse_qsl(qs: Any, keep_blank_values=False, strict_parsing=False, encoding: Any = "utf-8",
+              errors: Any = "replace", max_num_fields: Any = None, separator: Any = "&") -> Any:
+    if not separator or not isinstance(separator, (str, bytes)):
+        raise ValueError("Separator must be of type string or bytes.")
+    out = []
+    if not qs:
+        return out
+    raw = isinstance(qs, (bytes, bytearray))
+    text = qs.decode("latin-1") if raw else qs
+    sep = separator.decode("ascii") if isinstance(separator, bytes) else separator
+    if max_num_fields is not None and max_num_fields < 1 + text.count(sep):
+        raise ValueError("Max number of fields exceeded")
+    for pair in text.split(sep):
+        if not pair and not strict_parsing:
+            continue
+        name, has, value = pair.partition("=")
+        if not has and strict_parsing:
+            raise ValueError("bad query field: %r" % (pair,))
+        if value or keep_blank_values:
+            if raw:
+                out.append((unquote_to_bytes(name.replace("+", " ").encode("latin-1")),
+                            unquote_to_bytes(value.replace("+", " ").encode("latin-1"))))
+            else:
+                out.append((unquote_plus(name, encoding, errors), unquote_plus(value, encoding, errors)))
     return out
 
 
-def unquote(s):
-    """Undo percent-encoding. A `%` not followed by two hex digits is left
-    alone, which is CPython's behaviour and not an error."""
-    out = b""
-    i = 0
-    n = len(s)
-    while i < n:
-        if s[i] == "%" and i + 2 < n + 1 and i + 2 < n + 1:
-            h = s[i + 1:i + 3]
-            if len(h) == 2 and h[0] in _HEX and h[1] in _HEX:
-                out = out + bytes([int(h, 16)])
-                i = i + 3
-                continue
-        out = out + s[i].encode("utf-8")
-        i = i + 1
-    return out.decode("utf-8")
+def parse_qs(qs: Any, keep_blank_values=False, strict_parsing=False, encoding: Any = "utf-8",
+             errors: Any = "replace", max_num_fields: Any = None, separator: Any = "&") -> Any:
+    out = {}
+    for name, value in parse_qsl(qs, keep_blank_values, strict_parsing, encoding, errors, max_num_fields,
+                                 separator):
+        if name in out:
+            out[name].append(value)
+        else:
+            out[name] = [value]
+    return out
+
+
+def urlencode(query: Any, doseq=False, safe: Any = "", encoding: Any = None, errors: Any = None,
+              quote_via: Any = quote_plus) -> str:
+    if hasattr(query, "items"):
+        pairs = list(query.items())
+    else:
+        if isinstance(query, (str, bytes, int, float)):
+            raise TypeError("not a valid non-string sequence or mapping object")
+        pairs = list(query)
+        if pairs and not isinstance(pairs[0], (tuple, list)):
+            raise TypeError("not a valid non-string sequence or mapping object")
+
+    def q(x: Any) -> str:
+        if isinstance(x, bytes):
+            return quote_via(x, safe)
+        return quote_via(x if isinstance(x, str) else str(x), safe, encoding, errors)
+
+    out = []
+    for pair in pairs:
+        k = q(pair[0])
+        v: Any = pair[1]
+        if doseq and not isinstance(v, (str, bytes, int, float)) and v is not None and hasattr(v, "__iter__"):
+            for x in v:
+                out.append(k + "=" + q(x))
+        else:
+            out.append(k + "=" + q(v))
+    return "&".join(out)

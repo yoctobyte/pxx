@@ -31,15 +31,9 @@ deliberately. They are private, but they are private names that real code
 reaches for (CPython's own `Lib/queue.py` does not, but third-party heap code
 does), and a shim whose private helpers are spelled differently fails in a way
 that reads as a missing feature rather than as a deliberate subset.
-
-ABSENT, AND SAID OUT LOUD RATHER THAN APPROXIMATED: `merge`. It is the one
-function in this module with a LAZINESS contract -- it returns an iterator over
-inputs it must not exhaust -- so the cheap version (collect everything, sort,
-return a list) is wrong in the one property callers use it for, on exactly the
-infinite or expensive iterables it exists to serve. Nothing in any corpus here
-calls it. A missing name raises at import and is found in one run; a `merge`
-that silently materialises its inputs is found when something hangs.
 """
+from typing import Any
+
 
 
 def _siftdown(heap, startpos, pos):
@@ -157,3 +151,113 @@ def nlargest(n, iterable, key=None):
         items.sort(key=key)
     items.reverse()
     return items[:n]
+
+
+def _down_max(heap: Any, startpos, pos):
+    item = heap[pos]
+    while pos > startpos:
+        up = (pos - 1) >> 1
+        if not heap[up] < item:
+            break
+        heap[pos] = heap[up]
+        pos = up
+    heap[pos] = item
+
+
+def _up_max(heap: Any, pos):
+    end = len(heap)
+    start = pos
+    item = heap[pos]
+    child = 2 * pos + 1
+    while child < end:
+        right = child + 1
+        if right < end and not heap[right] < heap[child]:
+            child = right
+        heap[pos] = heap[child]
+        pos = child
+        child = 2 * pos + 1
+    heap[pos] = item
+    _down_max(heap, start, pos)
+
+
+def heapify_max(x: Any):
+    for i in range(len(x) // 2 - 1, -1, -1):
+        _up_max(x, i)
+
+
+def heappush_max(heap: Any, item: Any):
+    heap.append(item)
+    _down_max(heap, 0, len(heap) - 1)
+
+
+def heappop_max(heap: Any) -> Any:
+    last = heap.pop()
+    if not heap:
+        return last
+    top = heap[0]
+    heap[0] = last
+    _up_max(heap, 0)
+    return top
+
+
+def heapreplace_max(heap: Any, item: Any) -> Any:
+    top = heap[0]
+    heap[0] = item
+    _up_max(heap, 0)
+    return top
+
+
+def heappushpop_max(heap: Any, item: Any) -> Any:
+    if heap and item < heap[0]:
+        top = heap[0]
+        heap[0] = item
+        _up_max(heap, 0)
+        return top
+    return item
+
+
+class _Head:
+    """The next item of one input of merge()."""
+
+    def __init__(self, key: Any, order, item: Any, source: Any, reverse):
+        self.key: Any = key
+        self.order = order
+        self.item: Any = item
+        self.source: Any = source
+        self.reverse = reverse
+
+    def __lt__(self, other: Any):
+        if self.reverse:
+            if other.key < self.key:
+                return True
+            if self.key < other.key:
+                return False
+        else:
+            if self.key < other.key:
+                return True
+            if other.key < self.key:
+                return False
+        return self.order < other.order
+
+
+def merge(*iterables, key: Any = None, reverse=False) -> Any:
+    """One sorted iterator over sorted inputs, reading each only as needed."""
+    heads = []
+    n = 0
+    for it in iterables:
+        source = iter(it)
+        for x in source:
+            heads.append(_Head(x if key is None else key(x), n, x, source, reverse))
+            break
+        n += 1
+    heapify(heads)
+    while heads:
+        h: Any = heads[0]
+        yield h.item
+        done = True
+        for x in h.source:
+            heapreplace(heads, _Head(x if key is None else key(x), h.order, x, h.source, reverse))
+            done = False
+            break
+        if done:
+            heappop(heads)

@@ -6479,6 +6479,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b47_2 | diff -u test/test_nilpy_cmath_module.expected -
 	./$(COMPILER) test/test_nilpy_augmented_division_of_an_object.npy $(TESTTMP)/test_nilpy_b47_3
 	$(TESTTMP)/test_nilpy_b47_3 | diff -u test/test_nilpy_augmented_division_of_an_object.expected -
+	./$(COMPILER) test/test_nilpy_reassigned_str_parameter.npy $(TESTTMP)/test_nilpy_b48_0
+	$(TESTTMP)/test_nilpy_b48_0 | diff -u test/test_nilpy_reassigned_str_parameter.expected -
+	./$(COMPILER) test/test_nilpy_urllib_parse_module.npy $(TESTTMP)/test_nilpy_b48_1
+	$(TESTTMP)/test_nilpy_b48_1 | diff -u test/test_nilpy_urllib_parse_module.expected -
+	./$(COMPILER) test/test_nilpy_iterator_heap_operator_and_copy_additions.npy $(TESTTMP)/test_nilpy_b48_2
+	$(TESTTMP)/test_nilpy_b48_2 | diff -u test/test_nilpy_iterator_heap_operator_and_copy_additions.expected -
+	./$(COMPILER) test/test_nilpy_exit_stack_and_single_dispatch.npy $(TESTTMP)/test_nilpy_b48_3
+	$(TESTTMP)/test_nilpy_b48_3 | diff -u test/test_nilpy_exit_stack_and_single_dispatch.expected -
+	./$(COMPILER) test/test_nilpy_power_assign_to_a_parameter.npy $(TESTTMP)/test_nilpy_b48_4
+	$(TESTTMP)/test_nilpy_b48_4 | diff -u test/test_nilpy_power_assign_to_a_parameter.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

@@ -1,0 +1,24 @@
+from urllib.parse import *
+import urllib.parse
+for u in ("http://user:pw@Example.COM:8080/a/b;p=1?q=2&r=3#top", "data:text/html;base64,AAA", "mailto:a@b", "//h/p", "a/b/c;x/d;y", "file:///etc/x", "1a:b", "HTTP://x", "http://[::1]:80/x", "", "?q", "#f", "http://h?x#y?z", "  http://a\n/b", "http:p", "x://y/;a", "http://a:b@c@d/", "tel:1;x=2"):
+    s = urlsplit(u); p = urlparse(u)
+    print(s, p, s.geturl(), p.geturl(), p.username, p.password, p.hostname, p.port)
+b = "http://a/b/c/d;p?q"
+for r in ("g:h", "g", "./g", "g/", "/g", "//g", "?y", "g?y", "#s", "g#s", "g?y#s", ";x", "g;x", "g;x?y#s", "", ".", "./", "..", "../", "../g", "../..", "../../", "../../g", "../../../g", "../../../../g", "/./g", "/../g", "g.", ".g", "g..", "..g", "./../g", "./g/.", "g/./h", "g/../h", "g;x=1/./y", "g;x=1/../y", "g?y/./x", "g#s/../x", "http:g", "mailto:x@y"):
+    print(r, urljoin(b, r))
+for x, y in (("http://a", "b"), ("http://a/", "/b//c"), ("a/b", "c"), ("a/b", "../../c"), ("http://a/b//c/d", "e"), ("http://a/b/", "c//d/../e"), ("", "x"), ("x", ""), ("file:///a/b", "c"), ("mailto:a", "b"), ("http://a/b?x#y", "#z"), ("/a", "..")):
+    print(x, y, urljoin(x, y))
+print(quote("a b/ü&~+"), quote("a/b", safe=""), quote(b"\xff "), quote_plus("a b&c/"), unquote("a%20b%C3%BC%zz%"), unquote_plus("a+b%2B"), unquote("%ff"), unquote("%E9", "latin-1"), unquote_to_bytes("a%00b"), quote("é", encoding="latin-1"), quote_from_bytes(b"a?"))
+print(urlencode({"a": 1, "b c": "x y&", "u": "ü"}), urlencode([("a", [1, 2]), ("b", "xy")], doseq=True), urlencode({"a": [1, 2]}), urlencode({"a b": "c d"}, quote_via=quote), urlencode({"n": None, "b": b"\xff"}))
+print(parse_qs("a=1&a=2&b=&c=x+y%26"), parse_qsl("a=1&b=&=3&d", keep_blank_values=True), parse_qs(""), parse_qs(b"a=%ff&b=2"), parse_qsl("a=1;b=2", separator=";"))
+print(urldefrag("http://a/b#c"), urldefrag("x"), urldefrag("http://a/b#c").url)
+p = urlparse("http://h/p?q#f")
+print(p._replace(netloc="x:1", query="").geturl(), p == ("http", "h", "/p", "", "q", "f"), p[1], p[0:2], len(p), tuple(p), p._asdict())
+sch, net, path, par, q, f = p
+print(sch, net, path, q, f, urlsplit("/x", scheme="https"), urlparse("http://a/#b", allow_fragments=False))
+print(urlsplit(b"http://a/b?c").netloc, urljoin(b"http://a/b", b"c"), urlunsplit(("http", "h", "p", "", "")), urlunparse(["", "", "//x", "", "", ""]), urlunsplit(("mailto", "", "a@b", None, None)))
+for fn in (lambda: urlsplit("http://[::1/x"), lambda: urlparse("http://h:99999/").port, lambda: urlparse("http://h:ab/").port, lambda: urljoin("http://a", b"b"), lambda: parse_qs("a", strict_parsing=True), lambda: parse_qs("a=1&b=2", max_num_fields=1), lambda: urlencode("abc"), lambda: urlsplit("http://[zz]/")):
+    try:
+        print(fn())
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, e)
