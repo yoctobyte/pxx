@@ -672,6 +672,7 @@ begin
 end;
 
 function CpArgsDependent(args: Integer): Boolean; forward;
+function CpNestedInPattern(d: Integer): Boolean; forward;
 function CpEnclosingClass(sc: Integer): Integer; forward;
 
 { lookup of a plain identifier from the current scope, walking enclosing
@@ -719,6 +720,19 @@ begin
     if (bt >= 0) and (CtTKind[bt] = ctkClass) then
       if (CtTDecl[bt] = b) or CpIsBaseClassOf(b, CtTDecl[bt], depth + 1) then begin Result := True; Exit; end;
   end;
+end;
+
+{ is class d an explicit specialization (or an instance) outside every
+  template pattern? Its bases cannot depend on anything, however they read:
+  llvm's `template <> struct GraphTraits<DomTreeNode *> :
+  DomTreeGraphTraitsBase<DomTreeNode, DomTreeNode::const_iterator>`, the
+  member type of a class template's specialization not made yet, read as
+  dependent, the base was skipped, and GraphTraits<DominatorTree *> found
+  no nodes_iterator (Dominators.h:274) }
+function CpConcreteOwner(d: Integer): Boolean;
+begin
+  Result := (d >= 0) and (CtDKind[d] in [cdkClass, cdkUnion]) and (CtDTArgs[d] >= 0) and
+            not CpArgsDependent(CtDTArgs[d]) and not CpNestedInPattern(d);
 end;
 
 function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): Integer;
@@ -854,7 +868,8 @@ begin
       { a specialization not instantiated yet: the primary template's members
         stand in (a dependent base is not searched at all, [temp.dep]) }
       else if (bt >= 0) and (CtTKind[bt] = ctkSpecial) and
-              ((not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt])) or (CpViaSpec > 0)) then
+              ((not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt])) or (CpViaSpec > 0) or
+               CpConcreteOwner(owner)) then
       begin
         { inside a primary that stands in for a concrete specialization, its
           own dependent bases are concrete too: `nofree<loc>` reaches
@@ -885,7 +900,8 @@ begin
           { the outermost concrete specialization it was found through: a
             dependent typedef there names the arguments, not T, so the type
             parser defers it to the instance (sema resolves it) }
-          if (CpViaSpec = 0) and not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt]) then
+          if (CpViaSpec = 0) and ((not CtIsDependent(bt) and not CpArgsDependent(CtTList[bt])) or
+                                  CpConcreteOwner(owner)) then
             CpFoundViaSpec := bt;
           Result := d;
           Exit;

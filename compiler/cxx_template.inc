@@ -3290,6 +3290,16 @@ begin
       if CtTList[t] < 0 then Exit;
       for i := 0 to CtListLen(CtTList[t]) - 1 do begin
         a := CtListAt(CtTList[t], i);
+        { a value argument deduces only as a bare parameter name; a literal
+          or an expression of parameters (DT::IsPostDominator) is no
+          deduced context ([temp.deduct.type]/5.3). llvm's
+          DomTreeBuilder::ApplyUpdates (DomTreeT &, GraphDiff<typename
+          DomTreeT::NodePtr, DomTreeT::IsPostDominator> &, GraphDiff<...> *)
+          given nullptr as the third argument failed deduction. A pack
+          expansion (index_sequence<Ns...>) deduces }
+        if (CtAKind[a] = 2) and (CtANode[a] >= 0) and (CtNKind[CtANode[a]] <> cnkPackExpand) and
+           not ((CtNKind[CtANode[a]] = cnkName) and (CtNQual[CtANode[a]] = -1) and
+                ((CtNDecl[CtANode[a]] < 0) or (CtDKind[CtNDecl[CtANode[a]]] = cdkTValueParm))) then Continue;
         if CtAKind[a] <> 1 then Exit;
         if CxtDeducibleIn(CtAType[a]) then Exit;
       end;

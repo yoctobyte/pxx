@@ -50,6 +50,7 @@ function CxsListCtor(cls: Integer): Integer; forward;
 function CxsInit(d, st, i, tok: Integer): Integer; forward;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer); forward;
 procedure CxsDefaults(n, f, have: Integer); forward;
+procedure CxsTemplateIdArg(k: Integer); forward;
 function CxsConstructNode(tok, cls, args: Integer; direct: Boolean): Integer; forward;
 function CxgNeedsCtor(cls: Integer; depth: Integer): Boolean; forward;   { cxx_emit.inc }
 
@@ -3754,8 +3755,15 @@ begin
             CxsInitListTo(dn, CtUnqual(CtNonRef(CxsResolveT(CtDType[p]))));
             CxsSetDone(dn);
           end
-          else
+          else begin
             CxsExpr(dn);
+            { a function template-id naming one specialization, as a
+              written argument has it: `function_ref<void (const Value *)>
+              Func = NoopCallback<StripKind>` stayed an overload set with
+              no type, and the constructor template saw nothing to convert
+              (llvm Value.cpp:707) }
+            CxsTemplateIdArg(dn);
+          end;
           CxsScope := ins;
           CxsHoldBase := sBase;
         end;

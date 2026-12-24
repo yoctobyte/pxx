@@ -680,7 +680,7 @@ begin
 end;
 
 function CxeEnumerator(d: Integer; var v: Int64): Boolean;
-var p, e, prev, pushed, i, old, sc: Integer;
+var p, e, prev, pushed, i, old, sc, sInBody, sBase: Integer;
 begin
   if d < Length(CxeEnumHas) then
     if CxeEnumHas[d] then begin v := CxeEnumMemo[d]; Result := True; Exit; end;
@@ -693,7 +693,22 @@ begin
   if CtDBody[p] >= 0 then begin
     sc := CxeScope;
     CxeScope := CtDScope[p];
+    { a class instance's enumerator is no part of the body being
+      instantiated, as for a static member's initializer (CxeVar): `enum
+      { Value = sizeof (check<R> (0)) == 1 }` typed in the function body
+      that named the class found no check (llvm PassManagerInternal.h:176,
+      ResultHasInvalidateMethod as AnalysisResultModel's default argument
+      inside a function template) }
+    sInBody := CxiInBody; sBase := CxiBaseScope;
+    if pushed > 0 then begin
+      if sInBody > 0 then Inc(CxiInBodyHeld);
+      CxiInBody := 0; CxiBaseScope := -1;
+    end;
     Result := CxeEval(CtDBody[p], v);
+    if pushed > 0 then begin
+      CxiInBody := sInBody; CxiBaseScope := sBase;
+      if sInBody > 0 then Dec(CxiInBodyHeld);
+    end;
     CxeScope := sc;
     while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
   end else if CtDTarget[d] < 0 then begin
