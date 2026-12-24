@@ -1,0 +1,94 @@
+import collections.abc
+import collections.abc as cabc
+from collections.abc import Sequence, MutableSequence, MutableSet, Mapping, Iterable
+
+def kinds(x):
+    out = []
+    for name, c in (("Hashable", cabc.Hashable), ("Iterable", cabc.Iterable), ("Iterator", cabc.Iterator),
+                    ("Sized", cabc.Sized), ("Container", cabc.Container), ("Callable", cabc.Callable),
+                    ("Collection", cabc.Collection), ("Sequence", cabc.Sequence),
+                    ("MutableSequence", cabc.MutableSequence), ("Set", cabc.Set), ("MutableSet", cabc.MutableSet),
+                    ("Mapping", cabc.Mapping), ("MutableMapping", cabc.MutableMapping)):
+        if isinstance(x, c):
+            out.append(name)
+    return " ".join(out)
+
+class Seq(Sequence):
+    def __init__(self, v):
+        self.v = v
+    def __getitem__(self, i):
+        return self.v[i]
+    def __len__(self):
+        return len(self.v)
+
+class ML(MutableSequence):
+    def __init__(self):
+        self.v = []
+    def __getitem__(self, i):
+        return self.v[i]
+    def __setitem__(self, i, x):
+        self.v[i] = x
+    def __delitem__(self, i):
+        del self.v[i]
+    def __len__(self):
+        return len(self.v)
+    def insert(self, i, x):
+        self.v.insert(i, x)
+
+class LS(MutableSet):
+    def __init__(self, it=()):
+        self.d = []
+        for x in it:
+            self.add(x)
+    def __contains__(self, x):
+        return x in self.d
+    def __iter__(self):
+        return iter(self.d)
+    def __len__(self):
+        return len(self.d)
+    def add(self, x):
+        if x not in self.d:
+            self.d.append(x)
+    def discard(self, x):
+        if x in self.d:
+            self.d.remove(x)
+    def __repr__(self):
+        return "LS(%r)" % (self.d,)
+
+class Ducky:
+    def __iter__(self):
+        return iter([1])
+class Call:
+    def __call__(self):
+        return 1
+class M(Mapping):
+    def __getitem__(self, k):
+        return {"a": 1}[k]
+    def __iter__(self):
+        return iter(["a"])
+    def __len__(self):
+        return 1
+
+for x in (1, 2.5, None, "s", b"b", bytearray(b"c"), [1], (1,), {1}, frozenset([1]), {1: 2}, range(3), iter([1]), 
+          int, Seq([1]), ML(), LS(), Ducky(), Call(), M(), {1: 2}.keys(), {1: 2}.values()):
+    print(type(x).__name__, "-", kinds(x))
+
+s = Seq([5, 6, 7, 6])
+print(list(s), 6 in s, 9 in s, list(reversed(s)), s.index(7), s.count(6), s.index(6, 2))
+m = ML()
+m.append(1); m.extend([2, 3, 4]); m += [5]
+m.reverse()
+print(m.v, m.pop(), m.pop(0), m.v)
+m.remove(3)
+print(m.v, len(m))
+m.clear()
+print(m.v)
+a = LS([1, 2, 3]); b = LS([2, 3, 4])
+print(a & b, a | b, a - b, a ^ b, a <= b, a == LS([3, 2, 1]), a == {1, 2, 3}, a.isdisjoint([9]), a.isdisjoint(b))
+a |= [7]; a -= [1]; a.remove(2)
+print(a, a.pop(), a)
+try:
+    a.remove(99)
+except KeyError as e:
+    print("KeyError", e)
+print(M() == {"a": 1}, M() == {"a": 2}, M() == M(), M().get("z", 4))

@@ -917,7 +917,8 @@ type
     function lstrip(chars: TPyBytes): TPyBytes; overload;
     function rstrip: TPyBytes; overload;
     function rstrip(chars: TPyBytes): TPyBytes; overload;
-    function replace(old_, new_: TPyBytes): TPyBytes;
+    function replace(old_, new_: TPyBytes): TPyBytes; overload;
+    function replace(old_, new_: TPyBytes; count: Int64): TPyBytes; overload;
     { .index is .find that RAISES instead of answering -1 — CPython's own
       distinction, and the reason both exist. }
     function index(sub: TPyBytes): Integer; overload;
@@ -934,8 +935,24 @@ type
       the two rules are described the same way in pystr_split_ws/_sep. }
     function split: TPyList; overload;
     function split(sep: TPyBytes): TPyList; overload;
+    function split(const sep: Variant; maxsplit: Int64): TPyList; overload;
     function rsplit: TPyList; overload;
-    function splitlines: TPyList;
+    function rsplit(sep: TPyBytes): TPyList; overload;
+    function rsplit(const sep: Variant; maxsplit: Int64): TPyList; overload;
+    function splitlines: TPyList; overload;
+    function splitlines(keepends: Boolean): TPyList; overload;
+    function partition(sep: TPyBytes): TPyList;
+    function rpartition(sep: TPyBytes): TPyList;
+    function removeprefix(prefix: TPyBytes): TPyBytes;
+    function removesuffix(suffix: TPyBytes): TPyBytes;
+    function ljust(width: Int64): TPyBytes; overload;
+    function ljust(width: Int64; fillbyte: TPyBytes): TPyBytes; overload;
+    function rjust(width: Int64): TPyBytes; overload;
+    function rjust(width: Int64; fillbyte: TPyBytes): TPyBytes; overload;
+    function center(width: Int64): TPyBytes; overload;
+    function center(width: Int64; fillbyte: TPyBytes): TPyBytes; overload;
+    function zfill(width: Int64): TPyBytes;
+    function isascii: Boolean;
     { b'-'.join([b'a', b'b']) — Self is the SEPARATOR, as for str. }
     function join(parts: TPyList): TPyBytes; overload;
     { ...and over an ITERATOR, which str.join has always accepted and this did
@@ -2742,6 +2759,8 @@ function pygev_v(const a: Variant; const b: Variant): Variant;
 function pyeqv_v(const a: Variant; const b: Variant): Variant;
 function pynev_v(const a: Variant; const b: Variant): Variant;
 function pyeq_v(const a: Variant; const b: Variant): Boolean;
+{ the text int(v, base) reads: a str's, or that of bytes }
+function pyint_text(const v: Variant): AnsiString;
 function pyint_v(const v: Variant): Variant;      { int(v) as a variant }
 { `isinstance(x, t)` with t a VALUE — a class object or a tuple of them —
   rather than a literal type name. See the body.
@@ -16945,6 +16964,42 @@ begin
 end;
 {$IMPLICITEXCEPTIONS ON}
 
+function pyint_text(const v: Variant): AnsiString;
+var b: TPyBytes;
+begin
+  if (pyvartag(v) = 7) and (TObject(pyvarobj(v)) is TPyBytes) then
+  begin
+    b := TPyBytes(pyvarobj(v));
+    SetLength(Result, b.FLen);
+    if b.FLen > 0 then Move(PByte(b.FData)^, Result[1], b.FLen);
+    Exit;
+  end;
+  if not (pyvartag(v) in [5, 6]) then
+    raise TypeError.Create('int() can''t convert non-string with explicit base');
+  Result := pystr_of(v);
+end;
+
+function PyIntOfObject(const v: Variant): Variant;
+{ int() of an object with neither __int__ nor __index__: bytes are parsed }
+var o: TObject; b: TPyBytes; s: AnsiString; t, r: Variant;
+begin
+  o := TObject(Pointer(PPyVarRec(@v)^.Payload));
+  if not (o is TPyBytes) then
+    raise TypeError.Create('int() argument must be a string, a bytes-like object or a real number, not '''
+                           + pytype_name_v(v) + '''');
+  b := TPyBytes(o);
+  SetLength(s, b.FLen);
+  if b.FLen > 0 then Move(PByte(b.FData)^, s[1], b.FLen);
+  t := s;
+  try
+    r := pyint_v(t);      { a Variant result is not handed straight on }
+    Result := r;
+  except
+    on ValueError do
+      raise ValueError.Create('invalid literal for int() with base 10: ' + pyrepr_of(v));
+  end;
+end;
+
 function pyint_v(const v: Variant): Variant;
 var p: PPyVarRec; pr: array[0..1] of NativeInt; r: Variant;
 begin
@@ -16982,6 +17037,8 @@ begin
       program's `except TypeError` never ran (sysdash read a root-only RAPL
       counter as 0 J; bug-nilpy-int-of-none-returns-zero). }
     raise TypeError.Create('int() argument must be a string, a bytes-like object or a real number, not ''NoneType''')
+  else if p^.VType = 7 then
+    Result := PyIntOfObject(v)
   else
     Result := pyvar_of_int(pyvar_to_int(v));
 end;
@@ -21223,7 +21280,7 @@ begin
 end;
 
 function pyfloat_any_slow(const v: Variant): Double;
-var t: Int64; r: Variant;
+var t: Int64; r: Variant; b: TPyBytes; s: AnsiString;
 begin
   t := pyvartag(v);
   if (t = 5) or (t = 6) then Result := pyfloat_parse(pystr_of(v))
@@ -21231,6 +21288,20 @@ begin
           (PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__float__', r) or
            PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r)) then
     Result := pyvar_to_float(r)
+  else if (t = 7) and (TObject(Pointer(PPyVarRec(@v)^.Payload)) is TPyBytes) then
+  begin
+    b := TPyBytes(Pointer(PPyVarRec(@v)^.Payload));
+    SetLength(s, b.FLen);
+    if b.FLen > 0 then Move(PByte(b.FData)^, s[1], b.FLen);
+    try
+      Result := pyfloat_parse(s);
+    except
+      on ValueError do
+        raise ValueError.Create('could not convert string to float: ' + pyrepr_of(v));
+    end;
+  end
+  else if (t = 0) or (t = 7) then
+    raise TypeError.Create('float() argument must be a string or a real number, not ''' + pytype_name_v(v) + '''')
   else Result := pyvar_to_float(v);
 end;
 
@@ -31434,10 +31505,301 @@ begin
   Result.append(PyBytesSlice(Self, st, FLen));
 end;
 
+function PyBytesSep(const sep: Variant): TPyBytes;
+{ split's separator: nil for None }
+begin
+  Result := nil;
+  if pyvartag(sep) = 0 then Exit;
+  if (pyvartag(sep) <> 7) or not (TObject(pyvarobj(sep)) is TPyBytes) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(sep) + '''');
+  Result := TPyBytes(pyvarobj(sep));
+  if Result.FLen = 0 then raise ValueError.Create('empty separator');
+end;
+
+function PyByteIsSpace(v: Integer): Boolean;
+begin
+  Result := (v = 32) or ((v >= 9) and (v <= 13));
+end;
+
+function TPyBytes.split(const sep: Variant; maxsplit: Int64): TPyList;
+var sp: TPyBytes; i, st, hit: Integer;
+begin
+  sp := PyBytesSep(sep);
+  if maxsplit < 0 then
+  begin
+    if sp = nil then Result := PyBytesSplitWS(Self) else Result := split(sp);
+    Exit;
+  end;
+  Result := TPyList.Create;
+  i := 0;
+  if sp = nil then
+  begin
+    while True do
+    begin
+      while (i < FLen) and PyByteIsSpace(at(i)) do Inc(i);
+      if i >= FLen then Exit;
+      if maxsplit = 0 then
+      begin
+        hit := FLen;
+        Result.append(PyBytesSlice(Self, i, hit));
+        Exit;
+      end;
+      st := i;
+      while (i < FLen) and not PyByteIsSpace(at(i)) do Inc(i);
+      Result.append(PyBytesSlice(Self, st, i));
+      Dec(maxsplit);
+    end;
+  end;
+  while maxsplit > 0 do
+  begin
+    hit := pybytes_find(Self, sp, i);
+    if hit < 0 then Break;
+    Result.append(PyBytesSlice(Self, i, hit));
+    i := hit + sp.FLen;
+    Dec(maxsplit);
+  end;
+  Result.append(PyBytesSlice(Self, i, FLen));
+end;
+
+function PyBytesMatchAt(b, sub: TPyBytes; at_: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (at_ < 0) or (at_ + sub.FLen > b.FLen) then Exit;
+  for k := 0 to sub.FLen - 1 do
+    if b.at(at_ + k) <> sub.at(k) then Exit;
+  Result := True;
+end;
+
+function TPyBytes.rsplit(sep: TPyBytes): TPyList;
+begin
+  Result := split(sep);      { without a limit the end it starts from does not show }
+end;
+
+function TPyBytes.rsplit(const sep: Variant; maxsplit: Int64): TPyList;
+var sp: TPyBytes; i, e: Integer;
+begin
+  sp := PyBytesSep(sep);
+  if maxsplit < 0 then
+  begin
+    if sp = nil then Result := PyBytesSplitWS(Self) else Result := split(sp);
+    Exit;
+  end;
+  Result := TPyList.Create;
+  e := FLen;
+  if sp = nil then
+  begin
+    while True do
+    begin
+      while (e > 0) and PyByteIsSpace(at(e - 1)) do Dec(e);
+      if e = 0 then Break;
+      if maxsplit = 0 then
+      begin
+        Result.append(PyBytesSlice(Self, 0, e));
+        Break;
+      end;
+      i := e;
+      while (i > 0) and not PyByteIsSpace(at(i - 1)) do Dec(i);
+      Result.append(PyBytesSlice(Self, i, e));
+      e := i;
+      Dec(maxsplit);
+    end;
+  end
+  else
+  begin
+    i := e - sp.FLen;
+    while (maxsplit > 0) and (i >= 0) do
+      if PyBytesMatchAt(Self, sp, i) then
+      begin
+        Result.append(PyBytesSlice(Self, i + sp.FLen, e));
+        e := i;
+        i := e - sp.FLen;
+        Dec(maxsplit);
+      end
+      else Dec(i);
+    Result.append(PyBytesSlice(Self, 0, e));
+  end;
+  Result.reverse;
+end;
+
+function PyBytesThree(b: TPyBytes; at_, n: Integer; atEnd: Boolean): TPyList;
+{ (before, separator, after); at_ < 0: the separator is not there }
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  if at_ >= 0 then
+  begin
+    Result.append(PyBytesSlice(b, 0, at_));
+    Result.append(PyBytesSlice(b, at_, at_ + n));
+    Result.append(PyBytesSlice(b, at_ + n, b.FLen));
+    Exit;
+  end;
+  if atEnd then
+  begin
+    Result.append(PyBytesSlice(b, 0, 0));
+    Result.append(PyBytesSlice(b, 0, 0));
+  end;
+  Result.append(PyBytesSlice(b, 0, b.FLen));
+  if not atEnd then
+  begin
+    Result.append(PyBytesSlice(b, 0, 0));
+    Result.append(PyBytesSlice(b, 0, 0));
+  end;
+end;
+
+function TPyBytes.partition(sep: TPyBytes): TPyList;
+begin
+  if (sep = nil) or (sep.FLen = 0) then raise ValueError.Create('empty separator');
+  Result := PyBytesThree(Self, pybytes_find(Self, sep, 0), sep.FLen, False);
+end;
+
+function TPyBytes.rpartition(sep: TPyBytes): TPyList;
+var i: Integer;
+begin
+  if (sep = nil) or (sep.FLen = 0) then raise ValueError.Create('empty separator');
+  i := FLen - sep.FLen;
+  while (i >= 0) and not PyBytesMatchAt(Self, sep, i) do Dec(i);
+  Result := PyBytesThree(Self, i, sep.FLen, True);
+end;
+
+function TPyBytes.removeprefix(prefix: TPyBytes): TPyBytes;
+var i: Integer;
+begin
+  i := 0;
+  if PyBytesMatchAt(Self, prefix, 0) then i := prefix.FLen;
+  Result := PyBytesSlice(Self, i, FLen);
+end;
+
+function TPyBytes.removesuffix(suffix: TPyBytes): TPyBytes;
+var i: Integer;
+begin
+  i := FLen;
+  if PyBytesMatchAt(Self, suffix, FLen - suffix.FLen) then i := FLen - suffix.FLen;
+  Result := PyBytesSlice(Self, 0, i);
+end;
+
+function PyBytesPad(b: TPyBytes; left, right: Int64; fill: Integer): TPyBytes;
+var i: Integer;
+begin
+  if left < 0 then left := 0;
+  if right < 0 then right := 0;
+  Result := PyBytesLike(b, left + b.FLen + right);
+  for i := 0 to left - 1 do Result.put(i, fill);
+  for i := 0 to b.FLen - 1 do Result.put(left + i, b.at(i));
+  for i := 0 to right - 1 do Result.put(left + b.FLen + i, fill);
+end;
+
+function PyBytesFill(const nm: AnsiString; f: TPyBytes): Integer;
+begin
+  if f.FLen <> 1 then
+    raise TypeError.Create(nm + '() argument 2 must be a byte string of length 1, not a bytes object of length '
+                           + pystr_of(Int64(f.FLen)));
+  Result := f.at(0);
+end;
+
+function TPyBytes.ljust(width: Int64): TPyBytes;
+begin
+  Result := PyBytesPad(Self, 0, width - FLen, 32);
+end;
+
+function TPyBytes.ljust(width: Int64; fillbyte: TPyBytes): TPyBytes;
+begin
+  Result := PyBytesPad(Self, 0, width - FLen, PyBytesFill('ljust', fillbyte));
+end;
+
+function TPyBytes.rjust(width: Int64): TPyBytes;
+begin
+  Result := PyBytesPad(Self, width - FLen, 0, 32);
+end;
+
+function TPyBytes.rjust(width: Int64; fillbyte: TPyBytes): TPyBytes;
+begin
+  Result := PyBytesPad(Self, width - FLen, 0, PyBytesFill('rjust', fillbyte));
+end;
+
+function PyBytesCentre(b: TPyBytes; width: Int64; fill: Integer): TPyBytes;
+var m, l: Int64;
+begin
+  m := width - b.FLen;
+  if m < 0 then m := 0;
+  l := m div 2 + (m and width and 1);      { CPython's rounding }
+  Result := PyBytesPad(b, l, m - l, fill);
+end;
+
+function TPyBytes.center(width: Int64): TPyBytes;
+begin
+  Result := PyBytesCentre(Self, width, 32);
+end;
+
+function TPyBytes.center(width: Int64; fillbyte: TPyBytes): TPyBytes;
+begin
+  Result := PyBytesCentre(Self, width, PyBytesFill('center', fillbyte));
+end;
+
+function TPyBytes.zfill(width: Int64): TPyBytes;
+var n: Int64; c: Integer;
+begin
+  n := width - FLen;
+  Result := PyBytesPad(Self, n, 0, 48);
+  if (n > 0) and (FLen > 0) then
+  begin
+    c := at(0);
+    if (c = 43) or (c = 45) then      { the sign goes in front }
+    begin
+      Result.put(n, 48);
+      Result.put(0, c);
+    end;
+  end;
+end;
+
+function TPyBytes.isascii: Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to FLen - 1 do
+    if at(i) > 127 then Exit;
+  Result := True;
+end;
+
+function TPyBytes.replace(old_, new_: TPyBytes; count: Int64): TPyBytes;
+var i, hit, w, k, n: Integer; hits: Int64;
+begin
+  if (count < 0) or (old_.FLen = 0) and (count > FLen) then
+  begin
+    Result := replace(old_, new_);
+    Exit;
+  end;
+  { an empty old_ matches before every byte }
+  hits := 0;
+  i := 0;
+  if old_.FLen = 0 then hits := count
+  else
+    while hits < count do
+    begin
+      hit := pybytes_find(Self, old_, i);
+      if hit < 0 then Break;
+      Inc(hits);
+      i := hit + old_.FLen;
+    end;
+  n := FLen + hits * (new_.FLen - old_.FLen);
+  Result := PyBytesLike(Self, n);
+  i := 0;
+  w := 0;
+  while w < n do
+  begin
+    if (hits > 0) and PyBytesMatchAt(Self, old_, i) then
+    begin
+      for k := 0 to new_.FLen - 1 do begin Result.put(w, new_.at(k)); Inc(w); end;
+      Dec(hits);
+      i := i + old_.FLen;
+      if old_.FLen > 0 then Continue;
+    end;
+    if i < FLen then begin Result.put(w, at(i)); Inc(w); Inc(i); end;
+  end;
+end;
+
 { rsplit() with no argument is split() with no argument: whitespace runs, empty
-  fields dropped, and the result is the same list read either way. The
-  separator and maxsplit forms are where the two differ, and neither is
-  implemented here rather than answered wrongly. }
+  fields dropped, and the result is the same list read either way. }
 function TPyBytes.rsplit: TPyList;
 begin
   Result := PyBytesSplitWS(Self);
@@ -31447,7 +31809,12 @@ end;
   produce a trailing empty field for a final newline — the three ways it
   differs from split(b'\n'). }
 function TPyBytes.splitlines: TPyList;
-var i, st, v: Integer;
+begin
+  Result := splitlines(False);
+end;
+
+function TPyBytes.splitlines(keepends: Boolean): TPyList;
+var i, st, v, e: Integer;
 begin
   Result := TPyList.Create;
   i := 0;
@@ -31457,9 +31824,11 @@ begin
     v := at(i);
     if (v = 10) or (v = 13) then
     begin
-      Result.append(PyBytesSlice(Self, st, i));
+      e := i;
       if (v = 13) and (i + 1 < FLen) and (at(i + 1) = 10) then Inc(i);
       Inc(i);
+      if keepends then e := i;
+      Result.append(PyBytesSlice(Self, st, e));
       st := i;
     end
     else
@@ -32462,6 +32831,95 @@ begin
   Result := pytype_look(x);
 end;
 
+function PyAbcMember(const nm: AnsiString; const x: Variant): Boolean;
+{ Is x one of what the abstract class nm (collections.abc, numbers) stands for?
+  An instance of a class that DERIVES from nm was answered before. }
+var o: TObject; n: AnsiString; c, tg: Int64;
+    str, lst, tup, sets, dct, byt, view, rng, itr, deq, user: Boolean;
+
+  function Has(const d: AnsiString): Boolean;
+  begin
+    Result := user and PyUserObjHasDunder(o, d);
+  end;
+
+begin
+  tg := pyvartag(x);
+  c := pybtype_of_value(x);
+  if (nm = 'Number') or (nm = 'Complex') or (nm = 'Real') or (nm = 'Rational') or (nm = 'Integral') then
+  begin
+    Result := (c = PYBT_INT) or (c = PYBT_BOOL);
+    if (nm = 'Number') or (nm = 'Complex') or (nm = 'Real') then Result := Result or (c = PYBT_FLOAT);
+    if ((nm = 'Number') or (nm = 'Complex')) and (tg = 7) then
+      Result := Result or (TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload))) is TPyComplex);
+    Exit;
+  end;
+  if (tg = 8) or (tg = 10) or (tg = 11) or (tg = 13) then      { a method, a function, a class }
+  begin
+    Result := (nm = 'Callable') or (nm = 'Hashable');
+    Exit;
+  end;
+  str := c = PYBT_STR;
+  lst := False; tup := False; sets := False; dct := False; byt := False;
+  view := False; rng := False; itr := False; deq := False; user := False;
+  o := nil;
+  if (tg = 7) and (PPyVarRec(@x)^.Payload <> 0) then
+  begin
+    o := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
+    if o is TPyList then
+      case TPyList(o).FKind of
+        PYSEQ_TUPLE: tup := True;
+        PYSEQ_SET, PYSEQ_FROZENSET: sets := True;
+        PYSEQ_KEYS, PYSEQ_VALUES, PYSEQ_ITEMS: view := True;
+      else lst := True;
+      end
+    else if o is TPyDict then dct := True
+    else if o is TPyBytes then byt := True
+    else if o is TPyRange then rng := True
+    else if o is TPyIter then itr := True
+    else if o is TPyDeque then deq := True
+    else user := True;
+  end;
+  if nm = 'Hashable' then
+    Result := str or tup or rng or itr or (c = PYBT_FROZENSET) or (c = PYBT_BYTES) or
+              (view and (TPyList(o).FKind = PYSEQ_VALUES)) or
+              ((o = nil) and (c <> 0)) or
+              (user and (Has('__hash__') or not Has('__eq__')))
+  else if nm = 'Callable' then
+    Result := Has('__call__') or (user and (o is TPyBuiltinMethod))
+  else if nm = 'Iterable' then
+    Result := str or ((o <> nil) and not user) or Has('__iter__')
+  else if nm = 'Iterator' then
+    Result := itr or (Has('__next__') and Has('__iter__'))
+  else if nm = 'Generator' then
+    Result := itr and (pytype_name_v(x) = 'generator')
+  else if nm = 'Sized' then
+    Result := str or ((o <> nil) and not user and not itr) or Has('__len__')
+  else if nm = 'Container' then
+    Result := str or ((o <> nil) and not user and not itr) or Has('__contains__')
+  else if nm = 'Collection' then
+    Result := str or ((o <> nil) and not user and not itr) or
+              (Has('__len__') and Has('__iter__') and Has('__contains__'))
+  else if nm = 'Reversible' then
+    Result := str or lst or tup or dct or byt or rng or deq or view or
+              (Has('__reversed__') and Has('__iter__'))
+  else if nm = 'Sequence' then
+    Result := str or lst or tup or byt or rng or deq
+  else if nm = 'MutableSequence' then
+    Result := lst or deq or (c = PYBT_BYTEARRAY)
+  else if nm = 'Set' then
+    Result := sets or (view and (TPyList(o).FKind <> PYSEQ_VALUES))
+  else if nm = 'MutableSet' then
+    Result := sets and (TPyList(o).FKind = PYSEQ_SET)
+  else if (nm = 'Mapping') or (nm = 'MutableMapping') then
+    Result := dct
+  else if nm = 'MappingView' then Result := view
+  else if nm = 'KeysView' then Result := view and (TPyList(o).FKind = PYSEQ_KEYS)
+  else if nm = 'ItemsView' then Result := view and (TPyList(o).FKind = PYSEQ_ITEMS)
+  else if nm = 'ValuesView' then Result := view and (TPyList(o).FKind = PYSEQ_VALUES)
+  else if nm = 'Buffer' then Result := byt
+  else Result := False;
+end;
+
 function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
 { `isinstance(x, t)` where t is a VALUE rather than a literal type name.
 
@@ -32532,12 +32990,17 @@ begin
   if pyvartag(t) <> 11 then Exit;                 { VT_CLASSREF }
   want := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
   if want = nil then Exit;
-  if pyvartag(x) <> 7 then Exit;                  { only an object can be an instance }
-  if PPyVarRec(@x)^.Payload = 0 then Exit;
-  xo := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
-  curr := GetInstanceRTTI(Pointer(xo));
-  { a DESCENDANT's instance too, and through a second base }
-  pyisinstance_v := (curr <> nil) and __pxxInheritsFrom(Pointer(curr), Pointer(want));
+  if (pyvartag(x) = 7) and (PPyVarRec(@x)^.Payload <> 0) then    { only an object can be an instance }
+  begin
+    xo := TObject(Pointer(NativeInt(PPyVarRec(@x)^.Payload)));
+    curr := GetInstanceRTTI(Pointer(xo));
+    { a DESCENDANT's instance too, and through a second base }
+    Result := (curr <> nil) and __pxxInheritsFrom(Pointer(curr), Pointer(want));
+  end;
+  { an abstract class of the library marks itself with its first method }
+  if (not Result) and (want^.MethCount > 0) and
+     PyNameEqAt(want^.MethsPtr^.NamePtr, '__pxxabc__', False) then
+    Result := PyAbcMember(want^.NamePtr^, x);
 end;
 
 function pyissubclass_v(const c: Variant; const t: Variant): Boolean;

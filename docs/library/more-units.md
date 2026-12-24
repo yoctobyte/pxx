@@ -40,6 +40,9 @@ Modules for Nil Python:
 - [`zlib`, `gzip`](#zlib-and-gzip-for-nil-python): compressing data, and gzip files.
 - [`shutil`, `zipfile`](#shutil-and-zipfile-for-nil-python): copying and removing trees, and ZIP archives.
 - `linecache`, `filecmp`, `reprlib`: as in CPython; `linecache` reads the file it is given and does not search `sys.path`.
+- `tarfile`: reading, writing and extracting, plain and gzip, in the ustar, GNU and pax formats. `extractall` applies the `data` filter unless told otherwise, as Python 3.14 does. No bz2, xz or zstd.
+- `optparse`, `fileinput`, `mimetypes`, `pwd`, `grp`: as in CPython.
+- `collections.abc`, `numbers`: the abstract classes, as bases and for `isinstance`. An abstract method that is missing is not refused when an object is made; `keys()`, `items()` and `values()` of a `Mapping` are lists.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.

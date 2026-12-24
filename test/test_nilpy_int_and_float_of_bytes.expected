@@ -1,0 +1,10 @@
+30 -7 1.5 12 255 8
+ValueError invalid literal for int() with base 10: b'zz'
+ValueError could not convert string to float: b'q'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+TypeError float() argument must be a string or a real number, not 'list'
+ValueError invalid literal for int() with base 10: b''
+255
+255 3
+int() can't convert non-string with explicit base

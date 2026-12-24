@@ -3872,7 +3872,7 @@ begin
       if hadTuple and (CurTok.Kind = tkComma) then Continue;   { the until-test eats it }
       Break;
     end;
-    nm := LowerCase(CurTok.SVal);
+    nm := CurTok.SVal;                    { a class Set of the program is not set }
     { any call, `isinstance(x, tuple(ts))`, is a value }
     if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
     begin
@@ -3969,7 +3969,11 @@ begin
         the runtime decide — but only for a name that IS bound, so an actual
         typo still gets the compile-time diagnostic naming it.
         bug-n-a-type-name-is-not-a-first-class-value }
-      if (ci < 0) and (FindSym(CurTok.SVal) >= 0) then
+      { An abstract class of the library (collections.abc, numbers), which its
+        method __pxxabc__ marks: builtin values belong to it, and objects that
+        only have its methods (pylib's PyAbcMember). }
+      if ((ci < 0) and (FindSym(CurTok.SVal) >= 0)) or
+         ((ci >= 0) and (FindUMeth(ci, '__pxxabc__') >= 0)) then
       begin
         PyParseBoolExpr;                    { consumes the name (and any suffix) }
         rtArg := AllocNode(AN_ARG);
@@ -6704,7 +6708,7 @@ function PyBuiltinTypeCode(const nm: AnsiString): Integer;
   bug-n-a-type-name-is-not-a-first-class-value }
 var lo: AnsiString;
 begin
-  lo := LowerCase(nm);
+  lo := nm;      { a class Set or List of the program is not the builtin }
   if lo = 'str' then Result := 1
   else if lo = 'int' then Result := 2
   else if lo = 'float' then Result := 3
@@ -25172,10 +25176,19 @@ function PyBuiltinBaseCi(const nm: AnsiString): Integer;
 var lo: AnsiString;
 begin
   Result := -1;
-  lo := LowerCase(nm);
+  lo := nm;
   if (lo = 'list') or (lo = 'set') then Result := FindUClass('TPyList')
   else if lo = 'dict' then Result := FindUClass('TPyDict')
   else if (lo = 'bytes') or (lo = 'bytearray') then Result := FindUClass('TPyBytes');
+end;
+
+{ `class Dict(dict)`: a class lookup does not see case, so `dict` finds the
+  Dict being declared (or an earlier one); the builtin is meant. }
+function PyBaseNamesBuiltin(const nm: AnsiString; found: Integer): Boolean;
+begin
+  Result := False;
+  if (found >= 0) and (PyBuiltinBaseCi(nm) >= 0) then
+    Result := PyRawName(UClsNOff[found], UClsNLen[found]) <> nm;
 end;
 
 function PyPylibMethodAlias(ci: Integer; const mname: AnsiString): AnsiString;
@@ -58004,6 +58017,8 @@ begin
               baseCi := PyHoistQualifiedBase(i + 3, ci)
             else
               baseCi := FindUClassNonRecord(GetTokenStr(i + 3));
+            if (Tokens[i + 4].Kind <> tkDot) and PyBaseNamesBuiltin(GetTokenStr(i + 3), baseCi) then
+              baseCi := -1;
             if (baseCi < 0) and (i + 4 < MainProgramTokCount) and
                (Tokens[i + 4].Kind in [tkComma, tkRParen]) then
               baseCi := PyBuiltinBaseCi(GetTokenStr(i + 3));
@@ -58585,7 +58600,10 @@ begin
       if baseCi < 0 then baseCi := FindUClassNonRecord(CurTok.SVal);
     end
     else
+    begin
       baseCi := FindUClassNonRecord(CurTok.SVal);
+      if PyBaseNamesBuiltin(CurTok.SVal, baseCi) then baseCi := -1;
+    end;
     { A BUILTIN type as the base — `class MethodDispatcher(dict)`. NilPy's
       containers are real classes (pylib's TPyList / TPyDict / TPyBytes), they
       are just not spelled the way Python spells them, so the user-class lookup
@@ -69930,6 +69948,18 @@ begin
         if CurTok.Kind = tkComma then
         begin
           intBaseArg := CurASTNode;
+          if IntToTypeKind(ASTTk[intBaseArg]) in [tyClass, tyVariant] then
+          begin
+            { bytes, or a value only known at run time: its text }
+            argSeq := AllocNode(AN_ARG);
+            ASTLeft[argSeq] := PyForceVariant(intBaseArg);
+            ASTRight[argSeq] := -1;
+            intBaseArg := AllocNode(AN_CALL);
+            ASTIVal[intBaseArg] := FindProc('pyint_text');
+            if ASTIVal[intBaseArg] < 0 then Error('Nil Python: pylib (pyint_text) not loaded');
+            ASTTk[intBaseArg] := Ord(tyAnsiString);
+            ASTLeft[intBaseArg] := argSeq;
+          end;
           Next;
           PyEatKwNamed('base');          { `int(s, base=16)` }
           ParseArgExpr;
@@ -69957,6 +69987,22 @@ begin
         if TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) then
         begin
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+          Exit;
+        end;
+        { bytes (and any other of pylib's own objects): the run-time int() }
+        if (IntToTypeKind(ASTTk[CurASTNode]) = tyClass) and
+           PyRecIsPylibOwnClass(ResolveNodeRec(CurASTNode)) then
+        begin
+          argSeq := AllocNode(AN_ARG);
+          ASTLeft[argSeq] := PyForceVariant(CurASTNode);
+          ASTRight[argSeq] := -1;
+          node := AllocNode(AN_CALL);
+          ASTIVal[node] := FindProc('pyint_v');
+          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyint_v) not loaded');
+          ASTTk[node] := Ord(tyVariant);
+          ASTLeft[node] := argSeq;
+          CurASTNode := node;
+          LastExprTk := tyVariant;
           Exit;
         end;
         node := AllocNode(AN_CALL);
@@ -70997,6 +71043,7 @@ begin
            (LastExprTk = tyChar) then
           ASTIVal[node] := FindProc('pyfloat_parse')
         else if (LastExprTk = tyVariant) or
+                (IntToTypeKind(ASTTk[CurASTNode]) = tyClass) or
                 TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) then
         begin
           { the tag is a RUN-TIME fact: parse a str, widen a number; and an

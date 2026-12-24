@@ -1,0 +1,54 @@
+w 2 20480 51d6ac233f75f9d8c580a9dd8579cb0e True
+in 0 0o755 1700000000.0 b'5'  False True root
+in/a.txt 12 0o644 1700000000.0 b'0'  True False root
+in/ln 0 0o777 5 b'2' a.txt False False root
+in/nnnnnnnnnnnnnnnnn 9 0o664 1700000000.0 b'0'  True False root
+in/sub 0 0o755 1700000000.0 b'5'  False True root
+in/sub/run.sh 2000 0o755 1700000000.0 b'0'  True False root
+in/z_hard 0 0o644 1700000000.0 b'1' in/a.txt False False root
+mem/x.bin 4 0o644 1.5 b'0'  True False 
+mem/x.bin b'hello\nworld\n' [b'hello\n', b'world\n'] b'hel' None
+['a.txt', 'ln', 'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt'] hello
+world
+ 0o100755 1700000000
+TarFile is closed
+w 1 10240 92eae8878058b7a6615e502341ff26e9 True
+in 0 0o755 1700000000 b'5'  False True root
+in/a.txt 12 0o644 1700000000 b'0'  True False root
+in/ln 0 0o777 5 b'2' a.txt False False root
+in/nnnnnnnnnnnnnnnnn 9 0o664 1700000000 b'0'  True False root
+in/sub 0 0o755 1700000000 b'5'  False True root
+in/sub/run.sh 2000 0o755 1700000000 b'0'  True False root
+in/z_hard 0 0o644 1700000000 b'1' in/a.txt False False root
+mem/x.bin 4 0o644 1 b'0'  True False 
+mem/x.bin b'hello\nworld\n' [b'hello\n', b'world\n'] b'hel' None
+['a.txt', 'ln', 'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt'] hello
+world
+ 0o100755 1700000000
+TarFile is closed
+w:gz 2   True
+in 0 0o755 1700000000.0 b'5'  False True root
+in/a.txt 12 0o644 1700000000.0 b'0'  True False root
+in/ln 0 0o777 5 b'2' a.txt False False root
+in/nnnnnnnnnnnnnnnnn 9 0o664 1700000000.0 b'0'  True False root
+in/sub 0 0o755 1700000000.0 b'5'  False True root
+in/sub/run.sh 2000 0o755 1700000000.0 b'0'  True False root
+in/z_hard 0 0o644 1700000000.0 b'1' in/a.txt False False root
+mem/x.bin 4 0o644 1.5 b'0'  True False 
+mem/x.bin b'hello\nworld\n' [b'hello\n', b'world\n'] b'hel' None
+['a.txt', 'ln', 'nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.txt'] hello
+world
+ 0o100755 1700000000
+TarFile is closed
+['mem/x.bin', 'again.txt']
+"filename 'nope' not found"
+['again.txt']
+OutsideDestinationError '../evil' would be extracted to '/tmp/pxx_tf/evil', which is outside the destination
+extracted /abs
+extracted ok
+AbsoluteLinkError 'lnk' is a link to an absolute path
+extracted héé
+['abs', 'héé', 'ok']
+ReadError file could not be opened successfully:
+ReadError file could not be opened successfully:
+ReadError file could not be opened successfully:

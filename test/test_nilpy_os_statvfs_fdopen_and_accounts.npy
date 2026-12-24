@@ -1,0 +1,33 @@
+import os
+st = os.statvfs("/")
+print(st.f_bsize > 0, st.f_blocks >= st.f_bfree, st.f_namemax)
+r, w = os.pipe()
+with os.fdopen(w, "w") as f:
+    f.write("hi\n")
+with os.fdopen(r) as f:
+    print(f.read())
+os.putenv("QQ", "1")
+os.environ["ZZ"] = "2"
+os.unsetenv("QQ")
+print(len(os.getrandom(5)), os.sched_yield(), len(os.getloadavg()), len(os.sched_getaffinity(0)) > 0)
+print(os.sysconf("SC_PAGE_SIZE"), os.sysconf("SC_NPROCESSORS_ONLN") > 0, os.getpriority(os.PRIO_PROCESS, 0) >= 0)
+print(os.O_DIRECTORY, len(os.getgroups()) > 0, os.times().user >= 0)
+fd = os.open("/etc/hostname", os.O_RDONLY)
+print(os.pread(fd, 3, 0) == open("/etc/hostname", "rb").read(3))
+os.close(fd)
+import pwd, grp
+me = pwd.getpwuid(os.getuid())
+print(me.pw_name == me[0], me.pw_dir[0], pwd.getpwnam("root")[2:4], repr(pwd.getpwnam("root"))[:36])
+print(grp.getgrgid(0), grp.getgrnam("root").gr_gid, len(pwd.getpwall()) > 5)
+try:
+    pwd.getpwnam("no such")
+except KeyError as e:
+    print(e)
+try:
+    os.statvfs("/no/such")
+except OSError as e:
+    print(e)
+os.putenv("QQ", "seen")
+print(os.popen("echo $QQ").read())
+print(os.R_OK, os.SEEK_END, os.statvfs("/")[9], type(os.statvfs("/")).__name__)
+print(sorted(os.getgroups()) == sorted(os.getgroups()), os.sysconf("SC_OPEN_MAX") > 10)

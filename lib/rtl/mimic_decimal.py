@@ -3,6 +3,7 @@
 
 A finite number is (-1)**_sign * _int * 10**_exp; _kind says whether it is one.
 """
+import numbers
 import math
 import _pxxctx
 
@@ -507,7 +508,7 @@ def _parse(text):
     return sign, int(low), exp, _FINITE
 
 
-class Decimal:
+class Decimal(numbers.Number):
     def __init__(self, value=None, context=None):
         self._sign = 0
         self._int = 0

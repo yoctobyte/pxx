@@ -1,0 +1,15 @@
+True True 255
+hi
+
+5 None 3 True
+4096 True True
+65536 True True
+True
+True / (0, 0) pwd.struct_passwd(pw_name='root', pw
+grp.struct_group(gr_name='root', gr_passwd='x', gr_gid=0, gr_mem=[]) 0 True
+"getpwnam(): name not found: 'no such'"
+[Errno 2] No such file or directory: '/no/such'
+seen
+
+4 2 255 statvfs_result
+True True

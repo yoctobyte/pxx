@@ -1,0 +1,30 @@
+int - Hashable
+float - Hashable
+NoneType - Hashable
+str - Hashable Iterable Sized Container Collection Sequence
+bytes - Hashable Iterable Sized Container Collection Sequence
+bytearray - Iterable Sized Container Collection Sequence MutableSequence
+list - Iterable Sized Container Collection Sequence MutableSequence
+tuple - Hashable Iterable Sized Container Collection Sequence
+set - Iterable Sized Container Collection Set MutableSet
+frozenset - Hashable Iterable Sized Container Collection Set
+dict - Iterable Sized Container Collection Mapping MutableMapping
+range - Hashable Iterable Sized Container Collection Sequence
+list_iterator - Hashable Iterable Iterator
+type - Hashable Callable
+Seq - Hashable Iterable Sized Container Collection Sequence
+ML - Hashable Iterable Sized Container Collection Sequence MutableSequence
+LS - Iterable Sized Container Collection Set MutableSet
+Ducky - Hashable Iterable
+Call - Hashable Callable
+M - Iterable Sized Container Collection Mapping
+dict_keys - Iterable Sized Container Collection Set
+dict_values - Hashable Iterable Sized Container Collection
+[5, 6, 7, 6] True False [6, 7, 6, 5] 2 2 3
+[4, 3, 2] 1 5 [4, 3, 2]
+[4, 2] 2
+[]
+LS([2, 3]) LS([1, 2, 3, 4]) LS([1]) LS([1, 4]) False True True True False
+LS([7]) 3 LS([7])
+KeyError 99
+True False True 4

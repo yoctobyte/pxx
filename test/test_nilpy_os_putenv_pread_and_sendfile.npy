@@ -1,0 +1,30 @@
+import os
+os.putenv("QQ", "one")
+print(os.popen("echo $QQ").read().strip(), "QQ" in os.environ)
+os.environ["QQ"] = "two"
+print(os.popen("echo $QQ").read().strip())
+os.unsetenv("QQ")
+print(os.popen("echo [$QQ]").read().strip(), os.environ["QQ"])
+fd = os.open("/tmp/pxx_os2.tmp", os.O_RDWR | os.O_CREAT | os.O_TRUNC)
+print(os.pwrite(fd, b"hello world", 0), os.pread(fd, 5, 6), os.pread(fd, 50, 9))
+out = os.open("/tmp/pxx_os2b.tmp", os.O_RDWR | os.O_CREAT | os.O_TRUNC)
+print(os.sendfile(out, fd, 0, 5), os.pread(out, 10, 0))
+f = os.fdopen(fd, "rb")
+print(f.read(), f.fileno() == fd)
+f.close()
+os.close(out)
+os.remove("/tmp/pxx_os2.tmp")
+os.remove("/tmp/pxx_os2b.tmp")
+for bad in (lambda: os.fdopen(fd), lambda: os.pread(fd, 1, 0), lambda: os.sysconf("SC_NO"), lambda: os.setpriority(os.PRIO_PROCESS, 1, -5)):
+    try:
+        bad()
+    except (OSError, ValueError) as e:
+        print(type(e).__name__, e)
+d = os.open("/etc", os.O_RDONLY | os.O_DIRECTORY)
+print(os.fstatvfs(d).f_bsize == os.statvfs("/etc").f_bsize, len(tuple(os.times())))
+os.close(d)
+import shutil, numbers
+u = shutil.disk_usage("/")
+print(u.total >= u.used, u.free > 0, len(u), u[0] == u.total)
+a, b, c = u
+print(a == u.total)

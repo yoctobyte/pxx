@@ -1,0 +1,13 @@
+one False
+two
+[] two
+11 b'world' b'ld'
+5 b'hello'
+b'hello world' True
+OSError [Errno 9] Bad file descriptor
+OSError [Errno 9] Bad file descriptor
+ValueError unrecognized configuration name
+PermissionError [Errno 1] Operation not permitted
+True 5
+True True 3 True
+True

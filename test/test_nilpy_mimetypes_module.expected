@@ -1,0 +1,17 @@
+a.html ('text/html', None)
+b.tar.gz ('application/x-tar', 'gzip')
+c.tgz ('application/x-tar', 'gzip')
+x.PNG ('image/png', None)
+y.jpeg ('image/jpeg', None)
+z (None, None)
+f.json ('application/json', None)
+http://h.nl/a/b.css?x=1 ('text/css', None)
+data:image/gif;base64,xx ('image/gif', None)
+data:,x ('text/plain', None)
+q.svgz ('image/svg+xml', 'gzip')
+w.js ('text/javascript', None)
+e.txt.bz2 ('text/plain', 'bzip2')
+u.unknownx (None, None)
+.html .png None
+('x/yz', None) .yz ['.yz']
+('text/x-python', None) ('application/rtf', None) text/html

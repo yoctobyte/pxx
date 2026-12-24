@@ -1,0 +1,8 @@
+import mimetypes
+for n in ("a.html", "b.tar.gz", "c.tgz", "x.PNG", "y.jpeg", "z", "f.json", "http://h.nl/a/b.css?x=1", "data:image/gif;base64,xx", "data:,x", "q.svgz", "w.js", "e.txt.bz2", "u.unknownx"):
+    print(n, mimetypes.guess_type(n))
+print(mimetypes.guess_extension("text/html"), mimetypes.guess_extension("image/png"), mimetypes.guess_extension("no/such"))
+mimetypes.add_type("x/yz", ".yz")
+print(mimetypes.guess_type("a.yz"), mimetypes.guess_extension("x/yz"), mimetypes.guess_all_extensions("x/yz"))
+db = mimetypes.MimeTypes()
+print(db.guess_type("a.py"), mimetypes.guess_type("a.rtf", strict=False), mimetypes.types_map[".html"])

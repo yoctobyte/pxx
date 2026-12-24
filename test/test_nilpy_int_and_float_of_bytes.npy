@@ -1,0 +1,18 @@
+def f(x):
+    return int(x)
+def g(x):
+    return float(x)
+print(f(b"30"), f(bytearray(b" -7 ")), g(b"1.5"), int(b"12"), int(b"ff", 16), f("8"))
+for h, bad in ((f, b"zz"), (g, b"q"), (f, [1]), (f, None), (g, [1]), (f, b"")):
+    try:
+        h(bad)
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, e)
+print(int(b"ff", 16))
+def h(x, b):
+    return int(x, b)
+print(h("ff", 16), h(b"11", 2))
+try:
+    h(5, 10)
+except TypeError as e:
+    print(e)

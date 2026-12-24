@@ -1,0 +1,43 @@
+cb --cb --cb zz (1, 2)
+{'filename': 'out.txt', 'verbose': False, 'n': 5, 'ratio': 2.5, 'loud': 2, 'include': ['a', 'b'], 'mode': 'b', 'point': (3, 4), 'cb': None, 'secret': None, 'g': None, 'seen': 'zz'} ['one', 'two', '-n', 'three']
+out.txt False 5 2.5 2 ['a', 'b'] b (3, 4) zz None
+1.5 None False
+Usage: tool [options] FILE
+
+A tool that does a rather large number of things to the files that it is
+given, one after another.
+
+Options:
+  --version             show program's version number and exit
+  -h, --help            show this help message and exit
+  -f FILE, --file=FILE  write report to FILE
+  -q, --quiet           don't print status messages to stdout [default: True]
+  -n N                  a number
+  -x RATIO, --ratio=RATIO
+  -v                    
+  -I INCLUDE, --include=INCLUDE
+                        a directory to search for the files that are named by
+                        the other files, may be given more than once
+  --mode=MODE           mode
+  --point=POINT         
+  --cb=CB               
+
+  Dangerous Options:
+    Caution: use these options at your own risk.
+
+    -g                  Group option.
+
+That is all.
+exit 2
+exit 2
+exit 2
+exit 2
+exit 2
+exit 2
+exit 2
+tool 1.2
+exit 0
+option -f: conflicting option string(s): -f
+option -k: invalid action: 'bogus'
+{'z': 9, 'l': [1, 1]} ['rest', '-a'] True False
+False {'z': None, 'l': None}

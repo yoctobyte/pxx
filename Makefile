@@ -6439,6 +6439,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b44_5 | diff -u test/test_nilpy_a_mapping_class_in_a_loop_and_a_slice_key.expected -
 	./$(COMPILER) test/test_nilpy_dict_update_from_any_mapping_or_pairs.npy $(TESTTMP)/test_nilpy_b44_6
 	$(TESTTMP)/test_nilpy_b44_6 | diff -u test/test_nilpy_dict_update_from_any_mapping_or_pairs.expected -
+	./$(COMPILER) test/test_nilpy_abstract_classes_and_isinstance.npy $(TESTTMP)/test_nilpy_b45_0
+	$(TESTTMP)/test_nilpy_b45_0 | diff -u test/test_nilpy_abstract_classes_and_isinstance.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_of_numbers_and_sequences.npy $(TESTTMP)/test_nilpy_b45_1
+	$(TESTTMP)/test_nilpy_b45_1 | diff -u test/test_nilpy_isinstance_of_numbers_and_sequences.expected -
+	./$(COMPILER) test/test_nilpy_a_class_named_like_a_builtin_type.npy $(TESTTMP)/test_nilpy_b45_2
+	$(TESTTMP)/test_nilpy_b45_2 | diff -u test/test_nilpy_a_class_named_like_a_builtin_type.expected -
+	./$(COMPILER) test/test_nilpy_os_statvfs_fdopen_and_accounts.npy $(TESTTMP)/test_nilpy_b45_3
+	$(TESTTMP)/test_nilpy_b45_3 | diff -u test/test_nilpy_os_statvfs_fdopen_and_accounts.expected -
+	./$(COMPILER) test/test_nilpy_os_putenv_pread_and_sendfile.npy $(TESTTMP)/test_nilpy_b45_4
+	$(TESTTMP)/test_nilpy_b45_4 | diff -u test/test_nilpy_os_putenv_pread_and_sendfile.expected -
+	./$(COMPILER) test/test_nilpy_mimetypes_module.npy $(TESTTMP)/test_nilpy_b45_5
+	$(TESTTMP)/test_nilpy_b45_5 | diff -u test/test_nilpy_mimetypes_module.expected -
+	./$(COMPILER) test/test_nilpy_fileinput_module.npy $(TESTTMP)/test_nilpy_b45_6
+	$(TESTTMP)/test_nilpy_b45_6 | diff -u test/test_nilpy_fileinput_module.expected -
+	./$(COMPILER) test/test_nilpy_optparse_module.npy $(TESTTMP)/test_nilpy_b45_7
+	$(TESTTMP)/test_nilpy_b45_7 2>/dev/null | diff -u test/test_nilpy_optparse_module.expected -
+	./$(COMPILER) test/test_nilpy_tarfile_module.npy $(TESTTMP)/test_nilpy_b45_8
+	$(TESTTMP)/test_nilpy_b45_8 | diff -u test/test_nilpy_tarfile_module.expected -
+	./$(COMPILER) test/test_nilpy_int_and_float_of_bytes.npy $(TESTTMP)/test_nilpy_b45_9
+	$(TESTTMP)/test_nilpy_b45_9 | diff -u test/test_nilpy_int_and_float_of_bytes.expected -
+	./$(COMPILER) test/test_nilpy_bytes_split_partition_and_padding.npy $(TESTTMP)/test_nilpy_b45_10
+	$(TESTTMP)/test_nilpy_b45_10 | diff -u test/test_nilpy_bytes_split_partition_and_padding.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

@@ -1,0 +1,11 @@
+1 1 True pxx_fi_a.txt 'one\n'
+2 2 False pxx_fi_a.txt 'two\n'
+3 1 True pxx_fi_b.txt 'three\n'
+4 2 False pxx_fi_b.txt 'four'
+ONE
+TWO
+
+[b'ONE\n', b'TWO\n', b'three\n', b'four'] 4
+> three
+> four True
+FileInput opening mode must be 'r' or 'rb'

@@ -1,0 +1,81 @@
+import tarfile, io, os, sys, shutil
+d = "/tmp/pxx_tf"
+shutil.rmtree(d, ignore_errors=True)
+os.makedirs(d + "/in/sub")
+with open(d + "/in/a.txt", "w") as f:
+    f.write("hello\nworld\n")
+with open(d + "/in/sub/run.sh", "w") as f:
+    f.write("#!/bin/sh\n" * 200)
+os.chmod(d + "/in/sub/run.sh", 0o755)
+os.chmod(d + "/in/a.txt", 0o644)
+os.symlink("a.txt", d + "/in/ln")
+os.link(d + "/in/a.txt", d + "/in/z_hard")
+long = "n" * 120 + ".txt"
+with open(d + "/in/" + long, "w") as f:
+    f.write("long name")
+for n in ("a.txt", "sub/run.sh", long, "sub", ""):
+    os.utime(d + "/in/" + n, (1700000000, 1700000000))
+def clean(t):
+    t.uid = t.gid = 0
+    t.uname = t.gname = "root"
+    if t.issym():
+        t.mtime = 5
+        t.mode = 0o777
+    if t.isdir():
+        t.mode = 0o755
+    return t
+import hashlib
+for mode, fmt in (("w", tarfile.PAX_FORMAT), ("w", tarfile.GNU_FORMAT), ("w:gz", tarfile.PAX_FORMAT)):
+    name = d + "/t" + str(fmt) + mode.replace(":", "")
+    with tarfile.open(name, mode, format=fmt) as t:
+        t.add(d + "/in", arcname="in", filter=clean)
+        i = tarfile.TarInfo("mem/x.bin")
+        i.size = 4
+        i.mtime = 1.5
+        t.addfile(i, io.BytesIO(b"abcd"))
+    data = open(name, "rb").read()
+    print(mode, fmt, len(data) if mode == "w" else "", hashlib.md5(data).hexdigest() if mode == "w" else "", tarfile.is_tarfile(name))
+    with tarfile.open(name) as t:
+        for m in t:
+            print(m.name[:20], m.size, oct(m.mode), m.mtime, m.type, m.linkname, m.isfile(), m.isdir(), m.uname)
+        print(t.getnames()[-1], t.extractfile("in/a.txt").read(), t.extractfile("in/ln").readlines(), t.extractfile("in/z_hard").read(3), t.extractfile("in/sub"))
+        out = d + "/out" + str(fmt) + mode.replace(":", "")
+        t.extractall(out, filter="data")
+    print(sorted(os.listdir(out + "/in"))[:3], open(out + "/in/ln").read(), oct(os.stat(out + "/in/sub/run.sh").st_mode), int(os.stat(out + "/in/a.txt").st_mtime))
+    try:
+        t.getnames()
+    except OSError as e:
+        print(e)
+with tarfile.open(d + "/t2w", "a") as t:
+    t.add(d + "/in/a.txt", "again.txt")
+with tarfile.open(d + "/t2w") as t:
+    print(t.getnames()[-2:])
+    try:
+        t.getmember("nope")
+    except KeyError as e:
+        print(e)
+    t.extract("again.txt", d + "/one")
+    print(os.listdir(d + "/one"))
+b = io.BytesIO()
+with tarfile.open(fileobj=b, mode="w") as t:
+    for n in ("../evil", "/abs", "ok"):
+        i = tarfile.TarInfo(n); i.size = 1
+        t.addfile(i, io.BytesIO(b"x"))
+    i = tarfile.TarInfo("lnk"); i.type = tarfile.SYMTYPE; i.linkname = "/etc/passwd"
+    t.addfile(i)
+    i = tarfile.TarInfo("héé"); t.addfile(i)
+for n in ("../evil", "/abs", "ok", "lnk", "héé"):
+    b.seek(0)
+    with tarfile.open(fileobj=b) as t:
+        try:
+            t.extract(n, d + "/x", filter="data")
+            print("extracted", n)
+        except tarfile.FilterError as e:
+            print(type(e).__name__, e)
+print(sorted(os.listdir(d + "/x")))
+for bad in (b"", b"junk" * 300, b"x"):
+    try:
+        tarfile.open(fileobj=io.BytesIO(bad))
+    except tarfile.ReadError as e:
+        print("ReadError", str(e).split("\n")[0])
+shutil.rmtree(d)

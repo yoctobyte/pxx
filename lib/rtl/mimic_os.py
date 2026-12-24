@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """The part of os that is not in the runtime itself (pylib), on Linux."""
+import io
 import _pxxos
 
 name = "posix"
@@ -18,6 +19,28 @@ O_APPEND = 0o2000
 O_NONBLOCK = 0o4000
 O_SYNC = 0o4010000
 O_CLOEXEC = 0o2000000
+O_DSYNC = 0o10000
+O_NDELAY = O_NONBLOCK
+O_ACCMODE = 3
+O_PATH = 0o10000000
+_arm = _pxxos.px_uname()[4][:3] in ("arm", "aar")
+O_DIRECTORY = 0o40000 if _arm else 0o200000
+O_NOFOLLOW = 0o100000 if _arm else 0o400000
+
+F_OK = 0
+X_OK = 1
+W_OK = 2
+R_OK = 4
+SEEK_SET = 0
+SEEK_CUR = 1
+SEEK_END = 2
+PRIO_PROCESS = 0
+PRIO_PGRP = 1
+PRIO_USER = 2
+GRND_NONBLOCK = 1
+GRND_RANDOM = 2
+ST_RDONLY = 1
+ST_NOSUID = 2
 
 WNOHANG = 1
 WUNTRACED = 2
@@ -474,6 +497,33 @@ def cpu_count():
     return n
 
 
+# putenv's variables: the value (None: unset) and what os.environ had then, so
+# that a later os.environ[name] = value wins.
+_putenv = {}
+
+
+def putenv(name, value):
+    name = fsdecode(name)
+    _putenv[name] = (fsdecode(value), os.environ.get(name))
+
+
+def unsetenv(name):
+    name = fsdecode(name)
+    _putenv[name] = (None, os.environ.get(name))
+
+
+def _own_env():
+    env = {str(k): str(os.environ[k]) for k in os.environ}
+    for k in _putenv:
+        value, had = _putenv[k]
+        if env.get(k) == had:
+            if value is not None:
+                env[k] = value
+            elif k in env:
+                del env[k]
+    return env
+
+
 def _environ_list(env):
     return [str(k) + "=" + str(env[k]) for k in env]
 
@@ -488,7 +538,7 @@ def execve(path, argv, env):
 
 def execv(path, argv):
     import os
-    execve(path, argv, os.environ)
+    execve(path, argv, _own_env())
 
 
 def get_exec_path(env=None):
@@ -514,7 +564,7 @@ def _execvpe(file, argv, env):
 
 def execvp(file, argv):
     import os
-    _execvpe(file, argv, os.environ)
+    _execvpe(file, argv, _own_env())
 
 
 def execvpe(file, argv, env):
@@ -547,7 +597,7 @@ class _Popen:
                 dup2(r, 0)
             os.close(r)
             os.close(w)
-            _pxxos.px_exec("/bin/sh", ["sh", "-c", command], _environ_list(os.environ))
+            _pxxos.px_exec("/bin/sh", ["sh", "-c", command], _environ_list(_own_env()))
             _exit(127)
         os.close(w if mode == "r" else r)
         self._fd = r if mode == "r" else w
@@ -727,3 +777,176 @@ def close(fd):
 
 def stat(path):
     return stat_result(_pxxos.px_stat(0, _p(path), 0, False))
+
+
+class _Named:
+    """A tuple with names: what the C library's structures become."""
+    _title = ""
+    _names = ()
+
+    def __init__(self, v):
+        self._v = tuple(v)
+
+    def __getitem__(self, i):
+        return self._v[i]
+
+    def __len__(self):
+        return len(self._v)
+
+    def __iter__(self):
+        return iter(self._v)
+
+    def __eq__(self, other):
+        return self._v == tuple(other)
+
+    def __repr__(self):
+        return self._title + "(" + ", ".join(
+            [self._names[i] + "=" + repr(self._v[i]) for i in range(len(self._v))]) + ")"
+
+
+class statvfs_result(_Named):
+    _title = "os.statvfs_result"
+    _names = ("f_bsize", "f_frsize", "f_blocks", "f_bfree", "f_bavail", "f_files", "f_ffree",
+              "f_favail", "f_flag", "f_namemax")
+
+    def __init__(self, v):
+        self.f_bsize, self.f_frsize, self.f_blocks, self.f_bfree, self.f_bavail, self.f_files, \
+            self.f_ffree, self.f_flag, self.f_namemax, self.f_fsid = v
+        self.f_favail = self.f_ffree
+        self._v = (self.f_bsize, self.f_frsize, self.f_blocks, self.f_bfree, self.f_bavail,
+                   self.f_files, self.f_ffree, self.f_favail, self.f_flag, self.f_namemax)
+
+
+def statvfs(path):
+    if isinstance(path, int):
+        return statvfs_result(_pxxos.px_statvfs("", int(path)))
+    return statvfs_result(_pxxos.px_statvfs(_p(path), -1))
+
+
+def fstatvfs(fd):
+    return statvfs_result(_pxxos.px_statvfs("", fd))
+
+
+class times_result(_Named):
+    _title = "posix.times_result"
+    _names = ("user", "system", "children_user", "children_system", "elapsed")
+
+    def __init__(self, v):
+        self.user, self.system, self.children_user, self.children_system, self.elapsed = v
+        self._v = tuple(v)
+
+
+def times():
+    return times_result([t / 100 for t in _pxxos.px_times()])
+
+
+def fdopen(fd, mode="r", buffering=-1, encoding=None, errors=None, newline=None):
+    if not isinstance(fd, int):
+        raise TypeError("invalid fd type (%s, expected integer)" % type(fd).__name__)
+    return _pxxos.px_fdopen(fd, mode)
+
+
+def pread(fd, n, offset):
+    return _pxxos.px_pread(fd, n, offset)
+
+
+def pwrite(fd, data, offset):
+    return _pxxos.px_pwrite(fd, bytes(data), offset)
+
+
+def sendfile(out_fd, in_fd, offset, count):
+    return _pxxos.px_sendfile(out_fd, in_fd, -1 if offset is None else offset, count)
+
+
+def getrandom(size, flags=0):
+    return _pxxos.px_urandom(size)
+
+
+def getgroups():
+    return _pxxos.px_groups()
+
+
+def getlogin():
+    import pwd
+    with io.open("/proc/self/loginuid") as f:
+        uid = int(f.read())
+    if uid == 4294967295:
+        raise OSError(6, "No such device or address")
+    return pwd.getpwuid(uid).pw_name
+
+
+def getloadavg():
+    with io.open("/proc/loadavg") as f:
+        a = f.read().split()
+    return float(a[0]), float(a[1]), float(a[2])
+
+
+def getpriority(which, who):
+    return _pxxos.px_priority(which, who)
+
+
+def setpriority(which, who, priority):
+    _pxxos.px_setpriority(which, who, priority)
+
+
+def sched_yield():
+    _pxxos.px_yield()
+
+
+def sched_getaffinity(pid):
+    return set(_pxxos.px_affinity(pid))
+
+
+def process_cpu_count():
+    return len(_pxxos.px_affinity(0))
+
+
+sysconf_names = {
+    "SC_ARG_MAX": 0, "SC_CHILD_MAX": 1, "SC_CLK_TCK": 2, "SC_NGROUPS_MAX": 3, "SC_OPEN_MAX": 4,
+    "SC_PAGESIZE": 30, "SC_PAGE_SIZE": 30, "SC_NPROCESSORS_CONF": 83, "SC_NPROCESSORS_ONLN": 84,
+    "SC_PHYS_PAGES": 85, "SC_AVPHYS_PAGES": 86,
+}
+
+
+def _limit(text):
+    with io.open("/proc/self/limits") as f:
+        for line in f.read().split("\n"):
+            if line.startswith(text):
+                soft = line[len(text):].split()[0]
+                return -1 if soft == "unlimited" else int(soft)
+    return -1
+
+
+def _meminfo(key):
+    with io.open("/proc/meminfo") as f:
+        for line in f.read().split("\n"):
+            if line.startswith(key):
+                return int(line.split()[1]) * 1024 // 4096
+    return -1
+
+
+def sysconf(name):
+    if isinstance(name, str):
+        if name not in sysconf_names:
+            raise ValueError("unrecognized configuration name")
+        name = sysconf_names[name]
+    if name == 0:
+        stack = _limit("Max stack size")
+        return max(stack // 4, 131072) if stack > 0 else 4611686018427387903
+    if name == 1:
+        return _limit("Max processes")
+    if name == 2:
+        return 100
+    if name == 3:
+        return 65536
+    if name == 4:
+        return _limit("Max open files")
+    if name == 30:
+        return 4096
+    if name == 83 or name == 84:
+        return cpu_count()
+    if name == 85:
+        return _meminfo("MemTotal:")
+    if name == 86:
+        return _meminfo("MemFree:")
+    raise OSError(22, "Invalid argument")

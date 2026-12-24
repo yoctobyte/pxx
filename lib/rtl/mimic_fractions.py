@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """fractions for Nil Python: exact rational numbers."""
+import numbers
 import re
 from math import gcd
 
@@ -54,7 +55,7 @@ def _pair(x):
     return None
 
 
-class Fraction:
+class Fraction(numbers.Rational):
     __slots__ = ("_numerator", "_denominator")
 
     def __init__(self, numerator=0, denominator=None, _lowest=False):

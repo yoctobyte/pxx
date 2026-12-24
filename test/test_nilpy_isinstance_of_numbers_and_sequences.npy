@@ -1,0 +1,26 @@
+from numbers import Number, Integral, Rational
+from collections.abc import Iterable, Callable, Sequence, Mapping, MutableSequence
+from collections import UserList, UserDict, UserString
+from fractions import Fraction
+from decimal import Decimal
+class Set:
+    pass
+class List(Set):
+    pass
+s = Set()
+print(isinstance(s, Set), isinstance({1}, Set), isinstance({1}, set), isinstance(List(), Set), isinstance([1], List), isinstance([1], list))
+def flat(x):
+    if isinstance(x, Iterable) and not isinstance(x, (str, bytes)):
+        out = []
+        for y in x:
+            out.extend(flat(y))
+        return out
+    return [x]
+print(flat([1, (2, 3), {4: 5}, "abc", [[6]]]))
+def run(x):
+    return x() if isinstance(x, Callable) else x
+print(run(3), run(lambda: 4), run(int))
+print(isinstance(3, Number), isinstance("a", Number), isinstance(Fraction(1, 2), Rational), isinstance(Fraction(1, 2), Integral), isinstance(Decimal(1), Number), isinstance(Decimal(1), Rational))
+print(isinstance([1], Sequence), isinstance((1,), (int, Sequence)), isinstance({}, Mapping), isinstance(UserDict(), Mapping), isinstance(UserList(), MutableSequence), isinstance(UserString("a"), Sequence))
+T = (int, Iterable)
+print(isinstance([1], T), isinstance(None, T), Fraction(1, 2) + 1, Decimal("1.5") * 2)

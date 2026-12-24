@@ -1,0 +1,13 @@
+def s(b):
+    print(b.split(b"=", 1), b.split(), b.split(b"="), b.rsplit(b"=", 1), b.partition(b"="), b.rpartition(b"="), b.splitlines())
+s(b"a=b=c d\nx")
+b = b"a=b=c"
+print(b.split(b"=", 1), b.rsplit(b"=", 1), b.split(None, 1), b.split(b"=", maxsplit=1), b.split(sep=b"="))
+def m(b, o):
+    print(b.split(None, 1), b.rsplit(None, 1), b.rsplit(), b.split(o, 0), b.split(o, -1), b.rsplit(o), b.splitlines(True), b.splitlines(False))
+    print(b.removeprefix(b"a"), b.removesuffix(b"x"), b.replace(o, b"##", 1), b.replace(o, b"", 2), b.replace(b"", b"-", 3), b.isascii())
+    print(b.ljust(12), b.rjust(12, b"."), b.center(12, b"*"), b.center(13), b.zfill(12), b"-5".zfill(4), b.partition(b"@"), b.rpartition(b"@"))
+m(b"a= b =c\r\nx", b"=")
+m(bytearray(b"a= b =c\r\nx"), b"=")
+b = b"a  b c "
+print(b.split(None, 1), b.rsplit(None, 1), b.partition(b" "), b.splitlines(keepends=True), b.replace(b" ", b"_", 2), b.center(10))

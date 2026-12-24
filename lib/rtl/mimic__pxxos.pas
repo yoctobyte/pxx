@@ -29,8 +29,37 @@ function px_wait(pid, options: Int64): TPyList;
 function px_exec(const path: AnsiString; argv, env: TPyList): Int64;
 function px_strerror(e: Int64): AnsiString;
 function px_failed(r: Int64; const p: AnsiString): Int64;
+{ bsize frsize blocks bfree bavail files ffree flag namemax fsid }
+function px_statvfs(const p: AnsiString; fd: Int64): TPyList;
+function px_groups: TPyList;
+function px_affinity(pid: Int64): TPyList;
+{ user, system, children's user and system, elapsed; in clock ticks }
+function px_times: TPyList;
+function px_pread(fd, n, pos: Int64): TPyBytes;
+function px_pwrite(fd: Int64; const b: TPyBytes; pos: Int64): Int64;
+{ pos < 0: from the file's own position }
+function px_sendfile(outFd, inFd, pos, n: Int64): Int64;
+function px_yield: Int64;
+function px_priority(which, who: Int64): Int64;
+function px_setpriority(which, who, prio: Int64): Int64;
+function px_fdopen(fd: Int64; const mode: AnsiString): TPyFile;
 
 implementation
+
+const
+{$ifdef CPUX86_64}
+  NR_statfs = 137; NR_fstatfs = 138; NR_getaff = 204; NR_times = 100;
+  NR_pread = 17; NR_pwrite = 18; NR_sendfile = 40; NR_yield = 24;
+{$else}{$ifdef CPU_I386}
+  NR_statfs = 268; NR_fstatfs = 269; NR_getaff = 242; NR_times = 43;
+  NR_pread = 180; NR_pwrite = 181; NR_sendfile = 239; NR_yield = 158;
+{$else}{$ifdef CPU_ARM32}
+  NR_statfs = 266; NR_fstatfs = 267; NR_getaff = 242; NR_times = 43;
+  NR_pread = 180; NR_pwrite = 181; NR_sendfile = 239; NR_yield = 158;
+{$else}   { the asm-generic table: aarch64, riscv32 }
+  NR_statfs = 43; NR_fstatfs = 44; NR_getaff = 123; NR_times = 153;
+  NR_pread = 67; NR_pwrite = 68; NR_sendfile = 71; NR_yield = 124;
+{$endif}{$endif}{$endif}
 
 procedure Failed(r: Int64; const p, q: AnsiString);
 begin
@@ -285,6 +314,152 @@ function px_failed(r: Int64; const p: AnsiString): Int64;
 begin
   Result := r;
   Failed(r, p, '');
+end;
+
+function px_statvfs(const p: AnsiString; fd: Int64): TPyList;
+var
+  buf: array[0..63] of Int64;
+  r, nr, where: Int64;
+  i: Integer;
+  function U(off: Integer): Int64;   { a 32-bit field at a byte offset }
+  begin
+    Result := PLongWord(NativeInt(@buf[0]) + off)^;
+  end;
+begin
+  Result := TPyList.Create;
+  for i := 0 to 63 do buf[i] := 0;
+  if fd < 0 then begin nr := NR_statfs; where := Int64(NativeInt(PChar(p))); end
+  else begin nr := NR_fstatfs; where := fd; end;
+{$ifdef CPU64}
+  r := __pxxrawsyscall(nr, where, NativeInt(@buf[0]), 0, 0, 0, 0);
+  if r < 0 then Failed(r, p, '');
+  Result.append(buf[1]);
+  if buf[9] <> 0 then Result.append(buf[9]) else Result.append(buf[1]);
+  for i := 2 to 6 do Result.append(buf[i]);
+  Result.append(buf[10] and not $20);          { ST_VALID is the kernel's own }
+  Result.append(buf[8]);
+  Result.append(buf[7]);
+{$else}
+{$ifdef CPU_RISCV32} i := 88; {$else} i := 84; {$endif}
+  r := Integer(__pxxrawsyscall(nr, where, i, NativeInt(@buf[0]), 0, 0, 0));
+  if r < 0 then Failed(r, p, '');
+  Result.append(U(4));
+  if U(60) <> 0 then Result.append(U(60)) else Result.append(U(4));
+  for i := 1 to 5 do Result.append(buf[i]);
+  Result.append(U(64) and not $20);
+  Result.append(U(56));
+  Result.append(U(48));
+{$endif}
+end;
+
+function px_groups: TPyList;
+var g: array of LongWord; n, i: Integer;
+begin
+  Result := TPyList.Create;
+  n := PalGetGroups(0, nil);
+  if n < 0 then Failed(n, '', '');
+  if n = 0 then Exit;
+  SetLength(g, n);
+  n := PalGetGroups(n, @g[0]);
+  if n < 0 then Failed(n, '', '');
+  for i := 0 to n - 1 do Result.append(Int64(g[i]));
+end;
+
+function px_affinity(pid: Int64): TPyList;
+var m: array[0..1023] of Byte; r: Int64; i: Integer;
+begin
+  Result := TPyList.Create;
+  r := Integer(__pxxrawsyscall(NR_getaff, pid, 1024, NativeInt(@m[0]), 0, 0, 0));
+  if r < 0 then Failed(r, '', '');
+  for i := 0 to r * 8 - 1 do
+    if (m[i shr 3] shr (i and 7)) and 1 <> 0 then Result.append(Int64(i));
+end;
+
+function px_times: TPyList;
+var t: array[0..3] of NativeInt; r: Int64; i: Integer;
+begin
+  Result := TPyList.Create;
+  r := __pxxrawsyscall(NR_times, NativeInt(@t[0]), 0, 0, 0, 0, 0);
+  for i := 0 to 3 do Result.append(Int64(t[i]));
+{$ifndef CPU64}
+  r := r and $FFFFFFFF;
+{$endif}
+  Result.append(r);
+end;
+
+function PosCall(nr, fd: Int64; buf: Pointer; n, pos: Int64): Int64;
+{ a 64-bit offset is one register, or two; on ARM the two start at an even one }
+begin
+{$ifdef CPU64}
+  Result := __pxxrawsyscall(nr, fd, NativeInt(buf), n, pos, 0, 0);
+{$else}{$ifdef CPU_ARM32}
+  Result := Integer(__pxxrawsyscall(nr, fd, NativeInt(buf), n, 0, pos and $FFFFFFFF, pos shr 32));
+{$else}
+  Result := Integer(__pxxrawsyscall(nr, fd, NativeInt(buf), n, pos and $FFFFFFFF, pos shr 32, 0));
+{$endif}{$endif}
+end;
+
+function px_pread(fd, n, pos: Int64): TPyBytes;
+var r: Int64; b: TPyBytes;
+begin
+  if n < 0 then Failed(-22, '', '');
+  b := TPyBytes.Create(n);
+  r := PosCall(NR_pread, fd, b.FData, n, pos);
+  if r < 0 then Failed(r, '', '');
+  if r < n then
+  begin
+    Result := TPyBytes.Create(r);
+    if r > 0 then Move(PByte(b.FData)^, PByte(Result.FData)^, r);
+  end
+  else Result := b;
+end;
+
+function px_pwrite(fd: Int64; const b: TPyBytes; pos: Int64): Int64;
+begin
+  Result := PosCall(NR_pwrite, fd, b.FData, b.FLen, pos);
+  if Result < 0 then Failed(Result, '', '');
+end;
+
+function px_sendfile(outFd, inFd, pos, n: Int64): Int64;
+var at: Int64; q: Pointer;
+begin
+  at := pos;
+  q := nil;
+  if pos >= 0 then q := @at;
+  Result := Integer(__pxxrawsyscall(NR_sendfile, outFd, inFd, NativeInt(q), n, 0, 0));
+  if Result < 0 then Failed(Result, '', '');
+end;
+
+function px_yield: Int64;
+begin
+  Result := __pxxrawsyscall(NR_yield, 0, 0, 0, 0, 0, 0);
+end;
+
+function px_priority(which, who: Int64): Int64;
+begin
+  Result := PalGetPriority(which, who);
+  if Result < 0 then Failed(Result, '', '');
+  Result := 20 - Result;                       { the kernel gives 20 - nice }
+end;
+
+function px_setpriority(which, who, prio: Int64): Int64;
+begin
+  Result := PalSetPriority(which, who, prio);
+  if Result < 0 then Failed(Result, '', '');
+end;
+
+function px_fdopen(fd: Int64; const mode: AnsiString): TPyFile;
+var i: Integer; r: Int64;
+begin
+  r := PalFcntl(fd, 1, 0);                     { F_GETFD: is it open? }
+  if r < 0 then Failed(r, '', '');
+  Result := TPyFile.Create;
+  Result.FFd := fd;
+  for i := 1 to Length(mode) do
+  begin
+    if mode[i] = 'b' then Result.FBinary := True;
+    if mode[i] = 'a' then PalSeek(fd, 0, 2);
+  end;
 end;
 
 end.

@@ -360,3 +360,28 @@ def get_terminal_size(fallback=(80, 24)):
         if lines <= 0:
             lines = high or fallback[1]
     return os.terminal_size((columns, lines))
+
+
+class _Usage:
+    def __init__(self, total, used, free):
+        self.total = total
+        self.used = used
+        self.free = free
+
+    def __getitem__(self, i):
+        return (self.total, self.used, self.free)[i]
+
+    def __len__(self):
+        return 3
+
+    def __iter__(self):
+        return iter((self.total, self.used, self.free))
+
+    def __repr__(self):
+        return "usage(total=%d, used=%d, free=%d)" % (self.total, self.used, self.free)
+
+
+def disk_usage(path: Any):
+    st = os.statvfs(path)
+    return _Usage(st.f_blocks * st.f_frsize, (st.f_blocks - st.f_bfree) * st.f_frsize,
+                  st.f_bavail * st.f_frsize)

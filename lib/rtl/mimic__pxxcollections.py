@@ -4,7 +4,7 @@
 # namedtuple are the compiler's own; compiler/pysub.inc (PySubCollections)
 # sends a program that names one of these four here.
 from typing import Any
-from collections.abc import MutableMapping
+from collections.abc import MutableMapping, MutableSequence, Sequence
 
 
 class ChainMap(MutableMapping):
@@ -179,7 +179,7 @@ def _items(x: Any):
     return x
 
 
-class UserList:
+class UserList(MutableSequence):
     """A list to derive from; the contents are in .data"""
 
     def __init__(self, initlist: Any = None):
@@ -278,7 +278,7 @@ def _text(x: Any):
     return x
 
 
-class UserString:
+class UserString(Sequence):
     """A str to derive from; the contents are in .data"""
 
     def __init__(self, seq: Any):

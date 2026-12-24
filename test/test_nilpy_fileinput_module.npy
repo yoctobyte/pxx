@@ -1,0 +1,25 @@
+import fileinput, os, sys
+a, b = "/tmp/pxx_fi_a.txt", "/tmp/pxx_fi_b.txt"
+with open(a, "w") as f:
+    f.write("one\ntwo\n")
+with open(b, "w") as f:
+    f.write("three\nfour")
+for line in fileinput.input([a, b]):
+    print(fileinput.lineno(), fileinput.filelineno(), fileinput.isfirstline(), os.path.basename(fileinput.filename()), repr(line))
+fileinput.close()
+with fileinput.input(files=(a,), inplace=True) as f:
+    for line in f:
+        print(line.upper(), end="")
+print(open(a).read())
+with fileinput.FileInput([a, b], mode="rb") as f:
+    print(list(f), f.lineno())
+with fileinput.input(b, inplace=True, backup=".old") as f:
+    for line in f:
+        sys.stdout.write("> " + line)
+print(open(b).read(), os.path.exists(b + ".old"))
+try:
+    fileinput.FileInput([a], mode="w")
+except ValueError as e:
+    print(e)
+for n in (a, b, b + ".old"):
+    os.remove(n)
