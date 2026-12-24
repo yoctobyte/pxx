@@ -1,0 +1,41 @@
+# b'%s-%d' % args (PEP 461), and += on a bytearray held in an attribute
+from typing import Any
+def a(x: Any): return b"I%d\n" % x
+def b(x: Any) -> Any: return b"I%d\n" % x
+def c(x: Any, i: int): return b"p%d\n" % i, b"%s-%d" % (b"q", x)
+def t(f: Any, x: Any):
+    try: print(f % x)
+    except (TypeError, ValueError, KeyError, OverflowError) as e: print(type(e).__name__, e)
+print(b"I%d\n" % 5, c(3, 4), b(5), a(5), type(bytearray(b"%d") % 5), bytearray(b"%d") % 5)
+print(b"%x|%05d|%-6s|%6.2f|%%|%c%c|%a|%r" % (255, 42, b"ab", 3.14159, 65, b"z", "é", b"q"), b"\xff%s" % b"\xfe\x00")
+print(b"%(k)s=%(n)03d" % {b"k": b"key", b"n": 7}, b"%*d" % (5, 3), b"%.2s" % b"abcdef", b"%b" % bytearray(b"ba"))
+class B:
+    def __bytes__(self): return b"mine"
+t(b"%s", B()); t(b"%s", "str"); t(b"%d", "x"); t(b"%d %d", (1,)); t(b"%d", (1, 2)); t(b"%c", 300); t(b"%c", b"ab"); t(b"%(a)d", 5); t(b"%(a)d", {b"b": 1}); t(b"plain", 1); t(b"plain", ()); t(b"%", 1)
+x = b"n=%d"
+x %= 4; print(x)
+from typing import Any
+class A:
+    def __init__(self):
+        self.b: Any = bytearray()
+        self.c = bytearray()
+    def put(self, d: Any): self.b += d; self.c += d
+    def two(self): self.b += self.c; self.b += b"\x95" + b"qq"
+    def out(self) -> bytes:
+        r = bytes(self.b); return r
+a = A(); a.put(b"xy"); a.put(b"z"); print(a.b, a.c); a.two(); print(a.b, a.out(), len(a.b))
+def g(x: Any, d: Any):
+    x += d
+    return x
+print(g(bytearray(b"1"), b"2"), g([1], (2,)))
+from typing import Any
+class A:
+    def __init__(self):
+        self.c = bytearray()
+        self.d: Any = bytearray()
+    def pc(self, x: Any): self.c += x
+    def pd(self, x: Any): self.d += x
+    def pt(self, x: bytes): self.c += x
+a = A(); x: Any = b"x"
+a.pc(x); print(a.c); a.pc(b"yy"); print(a.c); a.pt(b"r"); print(a.c); a.pd(x); print(a.d); a.pd(b"yy"); print(a.d)
+a = A(); a.c += x; a.d += x; print(a.c, a.d); a.c += x; a.d += x; print(a.c, a.d)

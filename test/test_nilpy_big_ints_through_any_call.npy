@@ -1,0 +1,27 @@
+# an int past 64 bits through a bound method, a by-name call, defaults
+from typing import Any
+class U:
+    def __init__(self): self.st: Any = []
+    def go(self, x: Any):
+        push = self.st.append
+        push(2**100); print(self.st)
+        push(x); print(self.st)
+        push(x * 3); push(int("99999999999999999999")); push(x if x else 1); print(self.st)
+U().go(2**70)
+l = []; p = l.append; p(2**100); print(l)
+def f(g: Any): g(2**100); g(int("1" * 30))
+f(p); print(l)
+def h(v): return v
+k = h; print(k(2**100)); q: Any = h; print(q(2**100), q(int("1" * 30)))
+class T:
+    def one(self, a): return a
+    def typed(self, a: int): return a
+    def nine(self, a, b, c, d, e, f, g, h, i): return (a, i)
+    def star(self, *a, **k): return a, k
+    def deflt(self, a, b=2**90): return a + b
+def go(t: Any):
+    b = 2**100
+    print(t.one(b), t.nine(b, 1, 2, 3, 4, 5, 6, 7, b), t.star(b, k=b), t.deflt(b), t.deflt(1), t.one(a=b))
+    print(getattr(t, "one")(b), t.one(-b), t.one(2**63), t.one(2**63 - 1))
+go(T())
+s: Any = set(); ad = s.add; ad(2**100); print(s, 2**100 in s)

@@ -1,0 +1,45 @@
+# pickle: instances, state, reducers, enums, exceptions
+import pickle, io
+from collections import namedtuple, OrderedDict, defaultdict, deque, Counter
+from enum import Enum
+class P:
+    def __init__(self, x, name="n"):
+        self.x = x
+        self.name = name
+    def __eq__(self, o): return type(o) is P and o.x == self.x and o.name == self.name
+class Q: pass
+class St:
+    def __init__(self): self.a = 1; self.tmp = "gone"
+    def __getstate__(self):
+        d = dict(self.__dict__); del d["tmp"]; return d
+    def __setstate__(self, d): self.__dict__.update(d); self.tmp = "new"
+class Rd:
+    def __init__(self, a, b): self.a = a; self.b = b
+    def __reduce__(self): return (Rd, (self.a, self.b))
+class Col(Enum):
+    RED = 1
+    BLUE = "b"
+class MyErr(Exception):
+    def __init__(self, a, b): super().__init__(a, b); self.a = a
+class L(list): pass
+class D(dict): pass
+Pt = namedtuple("Pt", "x y")
+def show(o, f):
+    for p in range(6):
+        d = pickle.dumps(o, p)
+        print(p, d, f(pickle.loads(d)))
+show(P(1), lambda o: (o.x, o.name, type(o).__name__, o == P(1)))
+show([P(1), P(2, "z")], lambda o: [q.name for q in o])
+show(Q(), lambda o: type(o).__name__)
+show(St(), lambda o: (o.a, o.tmp))
+show(Rd(1, [2]), lambda o: (o.a, o.b))
+show(Col.RED, lambda o: (o, o is Col.RED))
+show([Col.BLUE, Col.BLUE], lambda o: o)
+show(Pt(1, 2), lambda o: (o, o.x))
+show(ValueError("bad", 3), lambda o: (repr(o), o.args))
+show(MyErr(1, 2), lambda o: (repr(o), o.a))
+show(P, lambda o: o is P)
+show([int, str, ValueError], lambda o: o)
+show(1 + 2j, lambda o: o)
+show({1, 2}, lambda o: o)
+show(frozenset([3]), lambda o: o)

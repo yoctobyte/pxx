@@ -7432,8 +7432,6 @@ begin
         if not PySubIsInit(k, 'super', '__init__', p, first) then Continue;
         if not direct then Continue;
         calls := True;
-        { with arguments the parser has it }
-        if Tokens[first].Kind <> tkRParen then Continue;
       end
       else
       begin

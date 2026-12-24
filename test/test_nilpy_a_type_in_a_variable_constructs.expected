@@ -1,0 +1,91 @@
+Col.RED True
+Col.BLUE True
+9 is not a valid Col
+1 True
+F.X|Y True
+Col.BLUE Col.BLUE
+Col.RED
+bytes b'' <class 'bytes'>
+bytearray bytearray(b'') <class 'bytearray'>
+set set() <class 'set'>
+frozenset frozenset() <class 'frozenset'>
+complex 0j <class 'complex'>
+list [] <class 'list'>
+int 0 <class 'int'>
+str  <class 'str'>
+tuple () <class 'tuple'>
+dict {} <class 'dict'>
+float 0.0 <class 'float'>
+bool False <class 'bool'>
+b'ab' bytearray(b'ab') {1} frozenset({2}) (1+2j) (1.5-2j)
+b'\xe9' b'\xc3\xa9' é bytearray(b'x')
+Exception Exception() () | 
+Exception Exception('x') ('x',) | x
+Exception Exception(5) (5,) | 5
+Exception Exception('bad', 3) ('bad', 3) | ('bad', 3)
+Exception Exception(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+ValueError ValueError() () | 
+ValueError ValueError('x') ('x',) | x
+ValueError ValueError(5) (5,) | 5
+ValueError ValueError('bad', 3) ('bad', 3) | ('bad', 3)
+ValueError ValueError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+KeyError KeyError() () | 
+KeyError KeyError('x') ('x',) | 'x'
+KeyError KeyError(5) (5,) | 5
+KeyError KeyError('bad', 3) ('bad', 3) | ('bad', 3)
+KeyError KeyError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+OSError OSError() () | 
+OSError OSError('x') ('x',) | x
+OSError OSError(5) (5,) | 5
+OSError OSError('bad', 3) ('bad', 3) | [Errno bad] 3
+TypeError TypeError() () | 
+TypeError TypeError('x') ('x',) | x
+TypeError TypeError(5) (5,) | 5
+TypeError TypeError('bad', 3) ('bad', 3) | ('bad', 3)
+TypeError TypeError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+IndexError IndexError() () | 
+IndexError IndexError('x') ('x',) | x
+IndexError IndexError(5) (5,) | 5
+IndexError IndexError('bad', 3) ('bad', 3) | ('bad', 3)
+IndexError IndexError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+RuntimeError RuntimeError() () | 
+RuntimeError RuntimeError('x') ('x',) | x
+RuntimeError RuntimeError(5) (5,) | 5
+RuntimeError RuntimeError('bad', 3) ('bad', 3) | ('bad', 3)
+RuntimeError RuntimeError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+StopIteration StopIteration() () | 
+StopIteration StopIteration('x') ('x',) | x
+StopIteration StopIteration(5) (5,) | 5
+StopIteration StopIteration('bad', 3) ('bad', 3) | ('bad', 3)
+StopIteration StopIteration(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+SystemError SystemError() () | 
+SystemError SystemError('x') ('x',) | x
+SystemError SystemError(5) (5,) | 5
+SystemError SystemError('bad', 3) ('bad', 3) | ('bad', 3)
+SystemError SystemError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+E1 E1() () | 
+E1 E1('x') ('x',) | x
+E1 E1(5) (5,) | 5
+E1 E1('bad', 3) ('bad', 3) | ('bad', 3)
+E1 E1(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+ZeroDivisionError ZeroDivisionError() () | 
+ZeroDivisionError ZeroDivisionError('x') ('x',) | x
+ZeroDivisionError ZeroDivisionError(5) (5,) | 5
+ZeroDivisionError ZeroDivisionError('bad', 3) ('bad', 3) | ('bad', 3)
+ZeroDivisionError ZeroDivisionError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+ImportError ImportError() () | 
+ImportError ImportError('x') ('x',) | x
+ImportError ImportError(5) (5,) | 5
+ImportError ImportError('bad', 3) ('bad', 3) | ('bad', 3)
+ImportError ImportError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+EOFError EOFError() () | 
+EOFError EOFError('x') ('x',) | x
+EOFError EOFError(5) (5,) | 5
+EOFError EOFError('bad', 3) ('bad', 3) | ('bad', 3)
+EOFError EOFError(1, 2, 3) (1, 2, 3) | (1, 2, 3)
+E2 E2(1) (1,) | 1
+E2 E2(1) (1,) | 1
+ValueError() ValueError('a') ValueError('a', [1])
+E1() E1('a') E1('a', [1])
+E2(1) E3(1) E3([1])
+E3(1) E3(1)

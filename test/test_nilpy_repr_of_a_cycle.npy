@@ -1,0 +1,20 @@
+# a container that holds itself prints as [...]
+from collections import deque, defaultdict, OrderedDict
+from typing import Any
+a: Any = [1]; a.append(a); print(a, str(a), f"{a}", [a])
+d: Any = {"x": 1}; d["me"] = d; print(d); d["l"] = [d, a]; print(d)
+t: Any = ([],); t[0].append(t); print(t, t[0])
+q: Any = deque([1]); q.append(q); print(q)
+f: Any = defaultdict(list); f["a"].append(f); print(f)
+o: Any = OrderedDict(); o["o"] = o; print(o)
+b = [1, 2]; print([b, b], {"a": b, "b": b}, (b, [b]))
+class R:
+    def __init__(self): self.k: Any = []
+    def __repr__(self): return "R(%r)" % self.k
+r = R(); r.k.append([1]); print(r)
+class X:
+    def __repr__(self): raise ValueError("no")
+for i in range(3):
+    try: print([[X()]])
+    except ValueError as e: print(e)
+print([[[]]], [b])

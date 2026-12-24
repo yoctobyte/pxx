@@ -1,0 +1,6 @@
+# pickle: each protocol's bytes, as CPython writes them, and back
+import pickle
+vals = [None, True, 5, -1, 300, 70000, 2**31, -2**31, 2**40, -2**63, 2**100, -2**100, 1.5, "abc", "é€\n\\", "", b"xy", b"", bytearray(b"q"), (), (1,), (1, 2, 3), (1, 2, 3, 4), [], [1], [1, 2], {}, {"a": 1}, {"a": 1, "b": [2]}, [["x"], "x"]]
+for p in range(6):
+    for v in vals:
+        d = pickle.dumps(v, p); print(p, d, pickle.loads(d) == v)

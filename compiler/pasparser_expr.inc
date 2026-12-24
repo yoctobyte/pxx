@@ -11800,7 +11800,9 @@ begin
         past this arm into the generic arithmetic and silently computed on the
         list HANDLE, where it had previously produced a loud (if compile-time)
         error. Skip the lookup, keep the raise. }
-      if PyRecIsPylibOwnClass(ResolveNodeRec(left)) then node := -1
+      if (op = tkMod) and (ResolveNodeRec(left) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
+        node := PyMakePercentFormat(left, right)
+      else if PyRecIsPylibOwnClass(ResolveNodeRec(left)) then node := -1
       else if op = tkStar then node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__mul__', left, right)
       else if op = tkDiv then node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__floordiv__', left, right)
       else if op = tkMod then node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__mod__', left, right)

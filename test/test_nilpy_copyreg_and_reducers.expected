@@ -1,0 +1,9 @@
+1
+2 b'\x80\x02c__main__\nT\nq\x00K\x02\x85q\x01Rq\x02.' True
+77
+99
+reduction functions must be callable
+key ('m', 'n') is already registered with code 5
+{'a': [1, 2]}
+b'c__main__\nfn\np0\n.'
+__reduce__ must return a string or tuple, not int

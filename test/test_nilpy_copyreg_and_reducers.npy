@@ -1,0 +1,32 @@
+# copyreg, dispatch_table, reducer_override
+import copyreg, pickle, io
+class T:
+    def __init__(self, a): self.a = a
+def red(t): return T, (t.a * 2,)
+print(pickle.loads(pickle.dumps(T(1))).a)
+copyreg.pickle(T, red)
+print(pickle.loads(pickle.dumps(T(1))).a, pickle.dumps(T(1), 2), T in copyreg.dispatch_table)
+class P(pickle.Pickler): pass
+f = io.BytesIO(); p = P(f); p.dispatch_table = {T: lambda t: (T, (77,))}; p.dump([T(1), "x"]); print(pickle.loads(f.getvalue())[0].a)
+class RO(pickle.Pickler):
+    def reducer_override(self, obj):
+        if isinstance(obj, T): return T, (99,)
+        return NotImplemented
+f = io.BytesIO(); RO(f).dump([T(1), {1}]); print(pickle.loads(f.getvalue())[0].a)
+try: copyreg.pickle(T, 5)
+except TypeError as e: print(e)
+copyreg.add_extension("m", "n", 5)
+try: copyreg.add_extension("m", "n", 6)
+except ValueError as e: print(e)
+import tempfile, os
+name = os.path.join(tempfile.mkdtemp(), "x.pkl")
+with open(name, "wb") as h: pickle.dump({"a": [1, 2]}, h)
+with open(name, "rb") as h: print(pickle.load(h))
+os.remove(name)
+os.rmdir(os.path.dirname(name))
+def fn(): pass
+print(pickle.dumps(fn, 0))
+class Bad:
+    def __reduce__(self): return 5
+try: pickle.dumps(Bad())
+except pickle.PicklingError as e: print(e)

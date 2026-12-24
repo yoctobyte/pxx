@@ -1,0 +1,27 @@
+# list, dict and set methods on untyped receivers and subclasses
+from typing import Any
+class D(dict): pass
+class L(list): pass
+class S(set): pass
+def g(o: Any, m: str, *a: Any):
+    r: Any = getattr(o, m)(*a); return r
+def u(o: Any, x: Any): o.update(x); print(o)
+def e(o: Any, x: Any): o.extend(x); print(o)
+for mk in (dict, D): 
+    u(mk(), {"a": 1}); u(mk(), [("b", 2)]); u(mk(), D(c=3))
+    o: Any = mk(k=1); g(o, "update", {"z": 1}); print(o, g(o, "get", "z"), g(o, "pop", "z"), list(g(o, "items")), g(o, "copy"), g(o, "setdefault", "n", 5), g(o, "popitem"))
+for ml in (list, L):
+    e(ml([1]), (2, 3)); e(ml([1]), {4}); e(ml(), {"k": 1}); e(ml(), "ab"); e(ml(), range(2)); e(ml(), (i for i in range(2)))
+    q: Any = ml([3, 1, 2]); g(q, "sort"); g(q, "insert", 0, 9); g(q, "remove", 1); print(q, g(q, "index", 2), g(q, "count", 3), g(q, "pop"), g(q, "pop", 0), g(q, "copy")); g(q, "reverse"); g(q, "clear"); print(q)
+for ms in (set, S):
+    s: Any = ms([1, 2]); s.update([3]); s.update((4, 5)); g(s, "update", {6}); s.discard(1); print(sorted(s), sorted(s.union([9])), sorted(s & {2, 3}), g(s, "issubset", {2, 3, 4, 5, 6}))
+from typing import Any
+def t(f: Any):
+    try: r = f(); print(sorted(r) if isinstance(r, (set, frozenset)) else r)
+    except Exception as e: print(type(e).__name__, e)
+def go(s: Any):
+    t(lambda: s.update([3])); t(lambda: s); t(lambda: s.update((4, 5), {6})); t(lambda: s); t(lambda: s.union([9])); t(lambda: s.union([9], (10,)))
+    t(lambda: s.intersection([1, 2])); t(lambda: s.difference([1])); t(lambda: s.symmetric_difference([1, 50])); t(lambda: s.issubset([1])); t(lambda: s.issuperset([1])); t(lambda: s.isdisjoint([1]))
+    t(lambda: s.discard(77)); t(lambda: s.remove(1)); t(lambda: s.add(8)); t(lambda: s.difference_update([8])); t(lambda: s.intersection_update([2, 3, 4])); t(lambda: s.symmetric_difference_update([2, 70])); t(lambda: s)
+    t(lambda: s.copy()); t(lambda: s.pop() is not None); t(lambda: s.clear()); t(lambda: s); t(lambda: s.remove(5))
+go(set([1, 2])); go({1, 2})

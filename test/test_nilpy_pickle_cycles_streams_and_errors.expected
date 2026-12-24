@@ -1,0 +1,141 @@
+0 14 b2d3674c25ad53be795dcec81a2e9717
+True [1, [...]]
+0 125 1e886c81e19ed9e051d56efe3e424af0
+True True 1
+0 34 5af5465f58a7574a1f09b28a6ad31404
+['shared', 'shared', ('shared', 'shared')]
+0 16396 b5019dbc93ddcd6c354d3c342acfd9bf
+0 15698 49652f355860b484d810eaa2fcac0eb8
+0 4010 4fa21d25277e52db71f995aa37f2cc08
+2500 1001 1001
+0 150167 cb8874a4cb212994e44eec057cf232cb
+True
+0 297790 d64f0b51325507add6fb453750907c62
+k19999
+0 87 e1788bc6d02c8060b923c825581e3437
+L [1, 2]
+0 89 93db1f0a98d168a82e7c6ea3bc6bd98a
+D {'a': 1}
+1 10 68ea251b1be77388e13510bc3069a106
+True [1, [...]]
+1 118 4d9b32677406510f14a0f3c38998d47d
+True True 1
+1 29 186ecc53279da7eb9995ba75fea20e99
+['shared', 'shared', ('shared', 'shared')]
+1 7254 9063b5e88d1ed923e7e1902675c58c5c
+1 14894 4cc3d503c8a0042686255a074488c79c
+1 2010 be121f79e696484c979b69d694e83fa6
+2500 1001 1001
+1 150167 e83db4504223e2bb4679dbdad122746e
+True
+1 308169 b74c7de102e1b54df9911b4d8430a716
+k19999
+1 78 eac77c0cd453e4892e089204a6ba33aa
+L [1, 2]
+1 83 6c1874d3b9c34050a9422b697a6e5b6f
+D {'a': 1}
+2 12 8acdaaeb1987e9d5cf5c76847ed58c01
+True [1, [...]]
+2 67 7a1bd0c494a8019bfdc31a016223e891
+True True 1
+2 30 c64c7d4d67642dd9848137527e18039c
+['shared', 'shared', ('shared', 'shared')]
+2 7256 f20abde9aa6e1793c49351b93b5986b4
+2 14896 ed6c28954dc6443c30f01923c68d2eff
+2 2012 dd34a10381b581c9fbb4a5b68d652d5f
+2500 1001 1001
+2 150168 f583ae0caa0529d4a94fe0e28d232015
+True
+2 308171 511c9e800343fbd1d0b44be6eb00ab2f
+k19999
+2 27 3add8d5a7335778e65230be98ba90d51
+L [1, 2]
+2 32 42102241b56c92c92617ee00e7b29808
+D {'a': 1}
+3 12 690135b3e3a85f1bb17e46e903b06895
+True [1, [...]]
+3 67 686f45e02be59a9c8dd47ed3489d0f85
+True True 1
+3 30 21be27cff2ae16e77212a489e6d16a8f
+['shared', 'shared', ('shared', 'shared')]
+3 7256 dc369445d58de1c0d1de19f0b8d6c5c4
+3 14896 0d0b61131ba67f62d05c7571b67d4308
+3 2012 eff9f8bc81dfd5ec6e849201351e2330
+2500 1001 1001
+3 150131 bfd79c15cb2e87d180c6c77899364a69
+True
+3 308171 89ada710d072c42409fe101857a2d90f
+k19999
+3 27 cc9c2c24a3a2b3573977840f96fd261e
+L [1, 2]
+3 32 78b04f3a348e4493d8080006b5d2889e
+D {'a': 1}
+4 20 14ac3159432ad37a5af45ff907561943
+True [1, [...]]
+4 64 15f79fae75d9276f2a12cd04c9de9530
+True True 1
+4 33 2ee73d2fb1e0f028abf193d81d8ca607
+['shared', 'shared', ('shared', 'shared')]
+4 7264 a1f72b140f66d9b5a9316ec08f4c4cd5
+4 8662 85924ef6785b6dd7a8c39575db001456
+4 2020 07beb66ba31bd48ff5123e344a854e47
+2500 1001 1001
+4 150133 f3b1479e9571ce5b6d46f90b3923f506
+True
+4 168962 114de6d29c9492001bac84281ec4c209
+k19999
+4 38 9f2808248d288f98e1a02a470fe58fbb
+L [1, 2]
+4 39 ce48a9450e0e0d077560b96ea9829d52
+D {'a': 1}
+5 20 1b4ef495b3c75d2bddae95d943b1db6a
+True [1, [...]]
+5 64 f1bcb6cf96f151efe2ef068f5fd3f937
+True True 1
+5 33 80838b726bd14f89aca82f7b97b18945
+['shared', 'shared', ('shared', 'shared')]
+5 7264 f7b9f09af17f6211eb8b336964728865
+5 8662 6096a3e09c1b6aadd2f5f735c9b8d1c8
+5 2020 dfa920db4a1e0eee53d3fee7b888604b
+2500 1001 1001
+5 150133 d5e4a73f92d9c43bea6df3ce87efee39
+True
+5 168962 409a93123975d21aa5f373c6ddafd04f
+k19999
+5 38 36294f5256aa70ef8aa92f6ca008a8c2
+L [1, 2]
+5 39 866f2240a344fb57ee407ffac52cd914
+D {'a': 1}
+b'\x80\x05\x95\x06\x00\x00\x00\x00\x00\x00\x00]\x94K\x01a.\x80\x02}q\x00X\x01\x00\x00\x00bq\x01K\x02s.\x80\x03X\x01\x00\x00\x00aq\x00.\x80\x03h\x00.\x80\x03X\x01\x00\x00\x00aq\x00.'
+[1]
+{'b': 2}
+a
+a
+a
+EOF Ran out of input
+b'(lp0\nPid-7\naI2\na.'
+['loaded id-7', 2]
+b'\x80\x02]q\x00(X\x04\x00\x00\x00id-7q\x01QK\x02e.'
+['loaded id-7', 2]
+b'\x80\x05\x95\x0f\x00\x00\x00\x00\x00\x00\x00]\x94(\x8c\x04id-7\x94QK\x02e.'
+['loaded id-7', 2]
+EOFError Ran out of input
+EOFError Ran out of input
+ValueError unsupported pickle protocol: 9
+UnpicklingError pickle data was truncated
+UnpicklingError unpickling stack underflow
+UnpicklingError invalid load key, 'z'.
+UnpicklingError Memo value not found at index 5
+ModuleNotFoundError No module named 'nosuchmod'
+AttributeError module '__main__' has no attribute 'Nope'
+list
+UnpicklingError pickle data was truncated
+N
+global 'evil.x' is forbidden
+PicklingError Can't pickle <function <lambda>
+TypeError cannot pickle 'generator' object
+ValueError pickle protocol must be <= 5
+1
+5 5
+True
+a bytes-like object is required, not 'str'

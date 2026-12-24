@@ -1,0 +1,12 @@
+# the unicode_escape and raw_unicode_escape codecs
+from typing import Any
+t = "abc\\ \t\n\r\x00\x7f\x80é€😀'\""
+for e in ("unicode_escape", "raw_unicode_escape", "unicode-escape"):
+    print(t.encode(e), t.encode(e).decode(e) == t)
+def d(b: Any, e: str, err: str = "strict"):
+    try: print(ascii(b.decode(e, err)))
+    except UnicodeDecodeError as x: print(x, x.start, x.end)
+for e in ("unicode_escape", "raw-unicode-escape"):
+    for b in (b"a\\x41\\101\\0\\q\\\nz\\\\", b"\\u20ac\\U0001F600", b"\\u12", b"\\U00110000", b"\\\\u0041", b"q\\", b"\\x4", b"\xe9"):
+        d(b, e)
+    d(b"a\\u12z", e, "replace"); d(b"a\\u12z", e, "ignore")

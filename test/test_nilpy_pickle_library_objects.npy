@@ -1,0 +1,54 @@
+# pickle: slots, dataclasses, collections, datetime and other library values
+import pickle, datetime, decimal, fractions, pathlib, collections, copy
+from collections import OrderedDict, defaultdict, deque, Counter
+from dataclasses import dataclass, field
+@dataclass
+class Dc:
+    a: int
+    b: list = field(default_factory=list)
+class Sl:
+    __slots__ = ("p", "q")
+    def __init__(self): self.p = 1; self.q = [2]
+class Base:
+    def __init__(self): self.base = 1
+class Sub(Base):
+    klass = 5
+    def __init__(self): super().__init__(); self.sub = {"k": Base()}
+class Na:
+    def __new__(cls, v=0): o = super().__new__(cls); o.v = v; return o
+    def __getnewargs__(self): return (self.v,)
+class Rx:
+    def __init__(self, n=0): self.n = n; self.items = []; self.d = {}
+    def append(self, x): self.items.append(x)
+    def __setitem__(self, k, v): self.d[k] = v
+    def __reduce__(self): return (Rx, (self.n,), {"extra": 1}, iter([7, 8]), iter({"a": 1}.items()))
+def t(name, o, f):
+    for p in (0, 1, 2, 4, 5):
+        try: d = pickle.dumps(o, p); print(name, p, d, f(pickle.loads(d)))
+        except Exception as e: print(name, p, type(e).__name__, e)
+t("dc", Dc(1, [2]), lambda o: o)
+t("slots", Sl(), lambda o: (o.p, o.q))
+t("sub", Sub(), lambda o: (o.base, o.sub["k"].base, isinstance(o, Sub)))
+t("newargs", Na(4), lambda o: o.v)
+t("reduce", Rx(3), lambda o: (o.n, o.items, o.d, o.extra))
+t("odict", OrderedDict([("b", 1), ("a", 2)]), lambda o: o)
+t("ddict", defaultdict(list, {"x": [1]}), lambda o: (o, o["new"]))
+t("deque", deque([1, 2], 5), lambda o: o)
+t("counter", Counter("aab"), lambda o: o)
+t("date", datetime.date(2026, 12, 24), lambda o: o)
+t("dt", datetime.datetime(2026, 12, 24, 19, 30, 1, 5), lambda o: o)
+t("dtz", datetime.datetime(2026, 12, 24, tzinfo=datetime.timezone.utc), lambda o: o)
+t("td", datetime.timedelta(days=1, seconds=5), lambda o: o)
+t("time", datetime.time(1, 2), lambda o: o)
+t("dec", decimal.Decimal("1.50"), lambda o: o)
+t("frac", fractions.Fraction(3, 4), lambda o: o)
+
+t("path", pathlib.Path("/a/b"), lambda o: o)
+t("range", range(1, 9, 2), lambda o: o)
+t("slice", slice(1, 2), lambda o: o)
+t("deq2", deque([1]), lambda o: o)
+t("ddn", defaultdict(None, {1: 2}), lambda o: o)
+t("tz2", datetime.timezone(datetime.timedelta(hours=1), "X"), lambda o: o)
+t("tz3", datetime.timezone(datetime.timedelta(hours=1)), lambda o: o)
+t("none", type(None), lambda o: o)
+t("ell", [..., NotImplemented], lambda o: o)

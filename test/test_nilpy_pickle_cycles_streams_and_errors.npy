@@ -1,0 +1,50 @@
+# pickle: cycles, frames, persistent ids, damaged input
+import pickle, io
+from typing import Any
+import hashlib
+def sh(o: Any, p: int):
+    d = pickle.dumps(o, p); print(p, len(d), hashlib.md5(d).hexdigest()); return pickle.loads(d)
+class N:
+    def __init__(self, v): self.v = v; self.next = None; self.kids = []
+class L(list): pass
+class D(dict):
+    pass
+for p in range(6):
+    a: Any = [1]; a.append(a); b = sh(a, p); print(b[1] is b, b)
+    n = N(1); n.next = n; n.kids.append(n); m = sh(n, p); print(m.next is m, m.kids[0] is m, m.v)
+    s = "shared"; r = sh([s, s, (s, s)], p); print(r)
+    print(len(sh(list(range(2500)), p)), len(sh({i: str(i) for i in range(1001)}, p)), len(sh([1] * 1001, p)))
+    big = "x" * 70000; print(sh([big, 1, "y" * 100, b"z" * 80000], p) == [big, 1, "y" * 100, b"z" * 80000])
+    print(sh(["k%d" % i for i in range(20000)], p)[-1])
+    x = L([1, 2]); y = sh(x, p); print(type(y).__name__, y)
+    z = D(a=1); w = sh(z, p); print(type(w).__name__, w)
+f = io.BytesIO()
+pickle.dump([1], f); pickle.dump({"b": 2}, f, 2); k = pickle.Pickler(f, protocol=3); k.dump("a"); k.dump("a"); k.clear_memo(); k.dump("a")
+print(f.getvalue()); f.seek(0)
+un = pickle.Unpickler(f)
+while True:
+    try: print(un.load())
+    except EOFError as e: print("EOF", e); break
+class PP(pickle.Pickler):
+    def persistent_id(self, obj):
+        return "id-7" if isinstance(obj, N) else None
+class UP(pickle.Unpickler):
+    def persistent_load(self, pid): return "loaded " + pid
+    def find_class(self, module, name):
+        if module == "evil": raise pickle.UnpicklingError("global '%s.%s' is forbidden" % (module, name))
+        return super().find_class(module, name)
+for p in (0, 2, 5):
+    f = io.BytesIO(); PP(f, p).dump([N(1), 2]); print(f.getvalue()); f.seek(0); print(UP(f).load())
+def t(d: bytes):
+    try: print(type(pickle.loads(d)).__name__)
+    except Exception as e: print(type(e).__name__, e)
+for d in (b"", b"\x80\x04", b"\x80\x09.", b"\x80\x04K", b".", b"zz", b"\x80\x04h\x05.", b"cnosuchmod\nX\n.", b"c__main__\nNope\n.", b"(lp0\nS'abc'\np1\naI01\naL5L\na.", b"\x80\x04\x8c\x05ab.", b"(I5\ni__main__\nN\n."): t(d)
+try: UP(io.BytesIO(b"cevil\nx\n.")).load()
+except pickle.UnpicklingError as e: print(e)
+def g(o: Any, p: Any = None):
+    try: print(pickle.loads(pickle.dumps(o, p)))
+    except Exception as e: print(type(e).__name__, str(e).split(" at 0x")[0])
+g(lambda: 1); g(x for x in [1]); g(1, 9); g(1, -1); print(pickle.HIGHEST_PROTOCOL, pickle.DEFAULT_PROTOCOL)
+print(issubclass(pickle.PicklingError, pickle.PickleError))
+try: pickle.loads("str")
+except TypeError as e: print(e)

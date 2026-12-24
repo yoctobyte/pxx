@@ -1671,6 +1671,7 @@ function pystr_formatn(const fmt: AnsiString;
   by placeholder into the {}-spec grammar below so padding, precision and base
   conversion have ONE implementation rather than two that drift. args is a single
   value, or a TPyList when a tuple was written, which is Python's own rule. }
+function pybytes_percent(b: TPyBytes; const args: Variant): TPyBytes;
 function pypercent_format(const fmt: AnsiString; const args: Variant): AnsiString;
 function pyformat_of(const s: AnsiString; const spec: AnsiString): AnsiString; overload;
 function PyFmtFixed(d: Double; prec: Integer): AnsiString;
@@ -1707,7 +1708,7 @@ function pyformat_v(const v: Variant; const spec: AnsiString): AnsiString;
   landed and was reverted for list/tuple/bytes on 2026-08-27; bytearray was the
   original, and had carried it for as long as the overload existed.
   bug-n-bytearrays-zero-argument-overload-makes-the-bare-name-a-call }
-function pybytes_mark_bytearray(b: TPyBytes): TPyBytes;
+function pybytearray_from_list(l: TPyList): TPyBytes;
 function bytearray(n: Integer): TPyBytes; overload;
 { ...and the VARIANT arm, for the reason the `bytes` one three declarations
   below spells out in full — read that comment, this is its twin and the bug it
@@ -7322,6 +7323,11 @@ begin
       if nm = 'real' then begin Result := TPyComplex(o).FRe; Exit; end;
       if nm = 'imag' then begin Result := TPyComplex(o).FIm; Exit; end;
     end
+    else if (o is TPyDict) and (nm = 'default_factory') then
+    begin
+      Result := TPyDict(o).FDefFactory;
+      Exit;
+    end
     else if (o is TPyDeque) and (nm = 'maxlen') then
     begin
       Result := TPyDeque(o).GetMaxLen;
@@ -10915,24 +10921,47 @@ begin
   Result := other.issubset(Self);
 end;
 
-function TPyList.union(other: TPyList): TPyList;
+{ What a named set method takes is any iterable; the operators want sets. }
+function PySetArg(other: TPyList): TPyList;
 begin
-  Result := pyset_or(Self, other);
+  if (other = nil) or (other.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) then
+  begin
+    Result := other;
+    if other <> nil then PXXObjRetain(Pointer(other));
+  end
+  else Result := pyset_of(TObject(other));
+end;
+
+function TPyList.union(other: TPyList): TPyList;
+var x: TPyList;
+begin
+  x := PySetArg(other);
+  Result := pyset_or(Self, x);
+  if x <> nil then PXXObjRelease(Pointer(x));
 end;
 
 function TPyList.intersection(other: TPyList): TPyList;
+var x: TPyList;
 begin
-  Result := pyset_and(Self, other);
+  x := PySetArg(other);
+  Result := pyset_and(Self, x);
+  if x <> nil then PXXObjRelease(Pointer(x));
 end;
 
 function TPyList.difference(other: TPyList): TPyList;
+var x: TPyList;
 begin
-  Result := pyset_sub(Self, other);
+  x := PySetArg(other);
+  Result := pyset_sub(Self, x);
+  if x <> nil then PXXObjRelease(Pointer(x));
 end;
 
 function TPyList.symmetric_difference(other: TPyList): TPyList;
+var x: TPyList;
 begin
-  Result := pyset_xor(Self, other);
+  x := PySetArg(other);
+  Result := pyset_xor(Self, x);
+  if x <> nil then PXXObjRelease(Pointer(x));
 end;
 
 function TPyList.isdisjoint(other: TPyList): Boolean;
@@ -12627,7 +12656,7 @@ begin
       exit;
     end;
     { defaultdict: __missing__ is "call the factory, store, answer it" }
-    if FHasFactory then
+    if FHasFactory and (pyvartag(FDefFactory) <> 0) then
     begin
       if PyCall0Hook = nil then
         raise Exception.Create('defaultdict: the callable dispatch (pyeval) is not linked');
@@ -15177,13 +15206,27 @@ begin
   PXXObjRelease(Pointer(wb));
 end;
 
+{ The containers being written: one that is met again inside itself is `[...]`. }
+var
+  PyReprObj: array[0..127] of Pointer;
+  PyReprN: Integer;
+
+function PyReprInside(o: Pointer): Boolean; forward;
+procedure PyReprPush(o: Pointer); forward;
+
 function pydeque_repr(d: TPyDeque): AnsiString;
 var w: TPyList;
 begin
+  if PyReprInside(Pointer(d)) then begin Result := '[...]'; Exit; end;
   w := d.Window;
   Result := PyQualTail(GetInstanceRTTI(Pointer(d))^.NamePtr^);
   if Result = 'TPyDeque' then Result := 'deque';
-  Result := Result + '(' + pylist_repr(w);
+  PyReprPush(Pointer(d));
+  try
+    Result := Result + '(' + pylist_repr(w);
+  finally
+    Dec(PyReprN);
+  end;
   if d.FMaxLen >= 0 then Result := Result + ', maxlen=' + pystr_of(Int64(d.FMaxLen));
   Result := Result + ')';
   PXXObjRelease(Pointer(w));
@@ -15596,17 +15639,15 @@ end;
 function pydefaultdict_new: TPyDict;
 begin
   Result := TPyDict.Create;
+  Result.FHasFactory := True;
 end;
 
 function pydefaultdict_new(const f: Variant): TPyDict;
 begin
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   Result := TPyDict.Create;
-  if pyvartag(f) <> 0 then
-  begin
-    Result.FHasFactory := True;
-    Result.FDefFactory := f;
-  end;
+  Result.FHasFactory := True;
+  Result.FDefFactory := f;
 end;
 
 function pydefaultdict_new(const f: Variant; const src: Variant): TPyDict;
@@ -17157,6 +17198,7 @@ end;
 
 function pyfloormod_v(const a: Variant; const b: Variant): Variant;
 var
+  pbf: TPyBytes;
   pa, pb, r: PPyVarRec;
   dv: Double;
 begin
@@ -17167,6 +17209,14 @@ begin
     program plainly declares. Placed FIRST so a user class can override even the
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
+  { a bytes formats, whatever the operand (see below for str) }
+  if (pyvartag(a) = 7) and (pyvarobj(a) <> nil) and (TObject(pyvarobj(a)) is TPyBytes) then
+  begin
+    pbf := pybytes_percent(TPyBytes(pyvarobj(a)), b);
+    Result := TObject(pbf);
+    PXXObjRelease(Pointer(pbf));
+    Exit;
+  end;
   if PyVarUserArith(a, b, '__mod__', '__rmod__', Result) then Exit;
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
@@ -19323,6 +19373,9 @@ begin
   p^ := v;
 end;
 
+function PyEscCodec(const enc: AnsiString): Integer; forward;
+function PyEscDecode(b: TPyBytes; kind: Integer; const errors: AnsiString): AnsiString; forward;
+
 function TPyBytes.decode: AnsiString; overload;
 { Python's `b.decode()` defaults to utf-8. Without this zero-argument overload a
   bare `b.decode()` bound to the one-argument form with an UNINITIALISED
@@ -19497,6 +19550,11 @@ begin
     decode := text;
     Exit;
   end;
+  if (code = PYENC_UNKNOWN) and (PyEscCodec(encoding) > 0) then
+  begin
+    decode := PyEscDecode(Self, PyEscCodec(encoding), errors);
+    Exit;
+  end;
   PyEncRequire(encoding, code);
   { no bytes is no text, whatever errors= says }
   if FLen = 0 then begin Result := ''; Exit; end;
@@ -19663,10 +19721,10 @@ begin
   Result := PyBufStr(sb);
 end;
 
-function pybytes_mark_bytearray(b: TPyBytes): TPyBytes;
+function pybytearray_from_list(l: TPyList): TPyBytes;
 begin
-  Result := b;
-  if b <> nil then b.FIsByteArray := True;
+  Result := pybytes_from_list(l);
+  Result.FIsByteArray := True;
 end;
 
 function bytearray(n: Integer): TPyBytes; overload;
@@ -20291,6 +20349,148 @@ begin
   Result := pystr_encode_enc_err(s, enc, 'strict');
 end;
 
+{ `unicode_escape` 1, `raw_unicode_escape` 2, any other codec 0 }
+function PyEscCodec(const enc: AnsiString): Integer;
+var n: AnsiString;
+begin
+  n := PyEncNormalize(enc);
+  Result := 0;
+  if (n = 'unicode-escape') or (n = 'unicodeescape') then Result := 1
+  else if (n = 'raw-unicode-escape') or (n = 'rawunicodeescape') then Result := 2;
+end;
+
+function PyEscEncode(const s: AnsiString; kind: Integer): TPyBytes;
+var sb: TPyStrBuf; i: Integer; c: Int64;
+begin
+  PyBufInit(sb);
+  PyBufRoom(sb, Length(s));
+  i := 1;
+  while i <= Length(s) do
+  begin
+    c := PyUtf8CpAt(s, i);
+    if kind = 2 then
+    begin
+      if c < 256 then PyBufChar(sb, Chr(c)) else PyBufUniEscape(sb, Integer(c));
+    end
+    else if (c = 92) or (c = 9) or (c = 10) or (c = 13) then
+    begin
+      PyBufChar(sb, '\');
+      case c of
+        9: PyBufChar(sb, 't');
+        10: PyBufChar(sb, 'n');
+        13: PyBufChar(sb, 'r');
+      else PyBufChar(sb, '\');
+      end;
+    end
+    else if (c < 32) or (c > 126) then PyBufUniEscape(sb, Integer(c))
+    else PyBufChar(sb, Chr(c));
+  end;
+  Result := PyBytesOfStr(PyBufStr(sb));
+end;
+
+function PyEscDecode(b: TPyBytes; kind: Integer; const errors: AnsiString): AnsiString;
+var sb: TPyStrBuf; k, n, at, eh, want, got: Integer; c, v, d: Int64; me: Variant; why, name, m: AnsiString;
+
+  function Hex(x: Int64): Int64;
+  begin
+    if (x >= 48) and (x <= 57) then Hex := x - 48
+    else if (x >= 97) and (x <= 102) then Hex := x - 87
+    else if (x >= 65) and (x <= 70) then Hex := x - 55
+    else Hex := -1;
+  end;
+
+begin
+  eh := PyErrCode(errors);
+  if kind = 1 then name := 'unicodeescape' else name := 'rawunicodeescape';
+  PyBufInit(sb);
+  n := b.FLen;
+  PyBufRoom(sb, n);
+  k := 0;
+  while k < n do
+  begin
+    c := b.at(k);
+    at := k;
+    Inc(k);
+    if c <> 92 then begin PyBufCp(sb, c); Continue; end;
+    why := '';
+    want := 0;
+    if k >= n then
+    begin
+      if kind = 2 then begin PyBufChar(sb, '\'); Continue; end;
+      why := '\ at end of string';
+    end
+    else
+    begin
+      c := b.at(k);
+      Inc(k);
+      if c = 117 then want := 4
+      else if c = 85 then want := 8
+      else if kind = 2 then begin PyBufChar(sb, '\'); PyBufCp(sb, c); Continue; end
+      else if c = 120 then want := 2
+      else
+      begin
+        case c of
+          10: ;
+          92, 39, 34: PyBufCp(sb, c);
+          97: PyBufCp(sb, 7);
+          98: PyBufCp(sb, 8);
+          116: PyBufCp(sb, 9);
+          110: PyBufCp(sb, 10);
+          118: PyBufCp(sb, 11);
+          102: PyBufCp(sb, 12);
+          114: PyBufCp(sb, 13);
+          48..55:
+            begin
+              v := c - 48;
+              got := 1;
+              while (got < 3) and (k < n) and (b.at(k) >= 48) and (b.at(k) <= 55) do
+              begin
+                v := v * 8 + b.at(k) - 48;
+                Inc(k);
+                Inc(got);
+              end;
+              PyBufCp(sb, v);
+            end;
+        else
+          PyBufChar(sb, '\');
+          PyBufCp(sb, c);
+        end;
+        Continue;
+      end;
+      v := 0;
+      got := 0;
+      while (got < want) and (k < n) do
+      begin
+        d := Hex(b.at(k));
+        if d < 0 then Break;
+        v := v * 16 + d;
+        Inc(k);
+        Inc(got);
+      end;
+      if got < want then
+      begin
+        if want = 2 then why := 'truncated \xXX escape'
+        else if want = 4 then why := 'truncated \uXXXX escape'
+        else why := 'truncated \UXXXXXXXX escape';
+      end
+      else if v > $10FFFF then
+      begin
+        if kind = 1 then why := 'illegal Unicode character' else why := '\Uxxxxxxxx out of range';
+      end;
+    end;
+    if why = '' then begin PyBufCp(sb, v); Continue; end;
+    if eh = 99 then PyErrUnknown(errors);
+    if eh = 2 then Continue;
+    if eh = 1 then begin PyBufCp(sb, $FFFD); Continue; end;
+    if k = at + 1 then m := 'byte 0x5c in position ' + pystr_of(Int64(at))
+    else m := 'bytes in position ' + pystr_of(Int64(at)) + '-' + pystr_of(Int64(k - 1));
+    me := b;
+    PyUniErrRaise(UnicodeDecodeError.Create('''' + name + ''' codec can''t decode ' + m + ': ' + why),
+                  name, me, at, k, why);
+  end;
+  Result := PyBufStr(sb);
+end;
+
 function pystr_encode_enc_err(const s: AnsiString; const enc: AnsiString;
                               const errors: AnsiString): TPyBytes;
 var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
@@ -20369,6 +20569,11 @@ begin
   if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(enc) then
   begin
     Result := pystr_encode_enc_err(#$EF#$BB#$BF + s, 'utf-8', errors);
+    Exit;
+  end;
+  if (code = PYENC_UNKNOWN) and (PyEscCodec(enc) > 0) then
+  begin
+    Result := PyEscEncode(s, PyEscCodec(enc));
     Exit;
   end;
   PyEncRequire(enc, code);
@@ -28839,6 +29044,130 @@ begin
   Result := PyFormatFields(fmt, c, 1);
 end;
 
+{ `b"%s-%d" % args` (PEP 461): the str formatter over the bytes as latin-1.
+  %s and %b take bytes, %a and %r the ascii(), %c a byte. }
+function pybytes_percent(b: TPyBytes; const args: Variant): TPyBytes;
+var f, o, key: AnsiString; i, at: Integer; src, dst: TPyList; d: TPyDict; v, w: Variant; r: TPyBytes;
+
+  function Next: Variant;
+  begin
+    if at >= src.count then raise TypeError.Create('not enough arguments for format string');
+    Next := src.at(at);
+    Inc(at);
+  end;
+
+  function Raw(const x: Variant; ch: Boolean): AnsiString;
+  var q: Variant; n: Int64;
+  begin
+    if (pyvartag(x) = 7) and (pyvarobj(x) <> nil) then
+    begin
+      if TObject(pyvarobj(x)) is TPyBytes then
+      begin
+        Raw := TPyBytes(pyvarobj(x)).decode('latin-1');
+        if ch and (TPyBytes(pyvarobj(x)).FLen <> 1) then
+          raise TypeError.Create('%c requires an integer in range(256) or a single byte, not a bytes object of length ' +
+                                 pystr_of(TPyBytes(pyvarobj(x)).FLen));
+        Exit;
+      end;
+      if not ch and PyUserObjNoArgDunder(TObject(pyvarobj(x)), '__bytes__', q) then
+      begin
+        Raw := TPyBytes(pyvarobj(q)).decode('latin-1');
+        Exit;
+      end;
+    end;
+    if ch then
+    begin
+      if not pyvar_is_inttag(x) then
+        raise TypeError.Create('%c requires an integer in range(256) or a single byte');
+      n := pyvar_to_int(x);
+      if (n < 0) or (n > 255) then raise OverflowError.Create('%c arg not in range(256)');
+      Raw := pychr_s(n);
+      Exit;
+    end;
+    raise TypeError.Create('%b requires a bytes-like object, or an object that implements __bytes__, not ''' +
+                           pytype_name_v(x) + '''');
+  end;
+
+begin
+  f := b.decode('latin-1');
+  d := nil;
+  src := nil;
+  if (pyvartag(args) = 7) and (pyvarobj(args) <> nil) then
+  begin
+    if TObject(pyvarobj(args)) is TPyDict then d := TPyDict(pyvarobj(args))
+    else if (TObject(pyvarobj(args)) is TPyList) and (TPyList(pyvarobj(args)).FKind = PYSEQ_TUPLE) then
+    begin
+      src := TPyList(pyvarobj(args));
+      PXXObjRetain(Pointer(src));
+    end;
+  end;
+  if src = nil then
+  begin
+    src := TPyList.Create;
+    src.append(args);
+  end;
+  dst := TPyList.Create;
+  at := 0;
+  o := '';
+  i := 1;
+  while i <= Length(f) do
+  begin
+    o := o + f[i];
+    Inc(i);
+    if o[Length(o)] <> '%' then Continue;
+    if (i <= Length(f)) and (f[i] = '%') then
+    begin
+      o := o + '%';
+      Inc(i);
+      Continue;
+    end;
+    key := '';
+    if (i <= Length(f)) and (f[i] = '(') then
+    begin
+      if d = nil then raise TypeError.Create('format requires a mapping');
+      Inc(i);
+      while (i <= Length(f)) and (f[i] <> ')') do
+      begin
+        key := key + f[i];
+        Inc(i);
+      end;
+      Inc(i);
+      r := pystr_encode_enc(key, 'latin-1');
+      w := r;
+      PXXObjRelease(Pointer(r));
+      v := d.fetch(w);
+      key := '(';
+    end;
+    while (i <= Length(f)) and (f[i] in ['-', '+', ' ', '#', '0'..'9', '.', '*', 'l', 'h', 'L']) do
+    begin
+      if f[i] = '*' then dst.append(Next);
+      if not (f[i] in ['l', 'h', 'L']) then o := o + f[i];
+      Inc(i);
+    end;
+    if i > Length(f) then raise ValueError.Create('incomplete format');
+    if key = '' then v := Next;
+    case f[i] of
+      's', 'b': begin o := o + 's'; key := Raw(v, False); w := key; dst.append(w); end;
+      'c': begin o := o + 's'; key := Raw(v, True); w := key; dst.append(w); end;
+      'a', 'r': begin o := o + 's'; key := pyascii_v(v); w := key; dst.append(w); end;
+    else
+      o := o + f[i];
+      dst.append(v);
+    end;
+    Inc(i);
+  end;
+  if (d = nil) and (at < src.count) then
+    raise TypeError.Create('not all arguments converted during bytes formatting');
+  dst.FKind := PYSEQ_TUPLE;
+  w := TObject(dst);
+  o := pypercent_format(o, w);
+  r := pystr_encode_enc(o, 'latin-1');
+  r.FIsByteArray := b.FIsByteArray;
+  Result := r;
+  PXXObjRelease(Pointer(dst));
+  PXXObjRelease(Pointer(src));
+end;
+
 function pypercent_format(const fmt: AnsiString; const args: Variant): AnsiString;
 var i, k, width, prec, argi, nargs: Integer;
     zero, leftAlign, hasPrec, alt: Boolean;
@@ -33971,7 +34300,7 @@ begin
 end;
 
 procedure pybtype_call0(const t: Variant; var res: Variant);
-var tmp: Variant; e: TPyList; d: TPyDict; o: TPyObject; z: TPyComplex;
+var tmp: Variant; e: TPyList; d: TPyDict; o: TPyObject; z: TPyComplex; b: TPyBytes;
 begin
   { the empty value of the type — `list()`, `str()`, `int()`, spelled through a
     binding. Built by handing the conversion an empty value of its own shape,
@@ -33985,6 +34314,12 @@ begin
       begin
         z := pycomplex_make(0.0, 0.0);
         PyObjAsVar(z, tmp); PXXObjRelease(Pointer(z)); res := tmp;
+      end;
+    PYBT_BYTES, PYBT_BYTEARRAY:
+      begin
+        b := TPyBytes.Create(0);
+        b.FIsByteArray := pybtype_code(t) = PYBT_BYTEARRAY;
+        PyObjAsVar(b, tmp); PXXObjRelease(Pointer(b)); res := tmp;
       end;
     { PyObjAsVar takes its OWN reference, so the construction's is dropped
       once the box holds one -- without that every `f = list; f()` leaked the
@@ -35938,7 +36273,55 @@ begin
 end;
 
 
+function PyReprInside(o: Pointer): Boolean;
+var i: Integer;
+begin
+  PyReprInside := True;
+  for i := 0 to PyReprN - 1 do
+    if (i <= High(PyReprObj)) and (PyReprObj[i] = o) then Exit;
+  PyReprInside := False;
+end;
+
+{ A cycle is found again within as many levels as it has containers, so past
+  the table's end nothing needs noting. }
+procedure PyReprPush(o: Pointer);
+begin
+  if PyReprN <= High(PyReprObj) then PyReprObj[PyReprN] := o;
+  Inc(PyReprN);
+end;
+
+function PyListReprIn(l: TPyList): AnsiString; forward;
+function PyDictReprIn(d: TPyDict): AnsiString; forward;
+
 function pylist_repr(l: TPyList): AnsiString;
+var i: Integer; p: PPyVarRec;
+begin
+  if l <> nil then
+    for i := 0 to l.count - 1 do
+    begin
+      p := PPyVarRec(NativeInt(l.FItems) + i * 16);
+      if p^.VType <> 7 then Continue;
+      if PyReprInside(Pointer(l)) then
+      begin
+        if l.FKind = PYSEQ_TUPLE then Result := '(...)'
+        else if l.FKind = PYSEQ_LIST then Result := '[...]'
+        else if l.FKind = PYSEQ_FROZENSET then Result := 'frozenset(...)'
+        else if l.FKind = PYSEQ_SET then Result := 'set(...)'
+        else Result := '...';
+        Exit;
+      end;
+      PyReprPush(Pointer(l));
+      try
+        Result := PyListReprIn(l);
+      finally
+        Dec(PyReprN);
+      end;
+      Exit;
+    end;
+  Result := PyListReprIn(l);
+end;
+
+function PyListReprIn(l: TPyList): AnsiString;
 var i: Integer; sb: TPyStrBuf;
 begin
   if l = nil then begin Result := '[]'; Exit; end;
@@ -36062,6 +36445,27 @@ begin
 end;
 
 function pydict_repr(d: TPyDict): AnsiString;
+begin
+  if d <> nil then
+  begin
+    if PyReprInside(Pointer(d)) then
+    begin
+      if d.FHasFactory then Result := PyDictKind(d, 'defaultdict') + '(' + pyvar_repr(d.FDefFactory) + ', {...})'
+      else if d.FOrdered then Result := '...'
+      else Result := '{...}';
+      Exit;
+    end;
+    PyReprPush(Pointer(d));
+    try
+      Result := PyDictReprIn(d);
+    finally
+      Dec(PyReprN);
+    end;
+  end
+  else Result := PyDictReprIn(d);
+end;
+
+function PyDictReprIn(d: TPyDict): AnsiString;
 var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf;
 begin
   if d = nil then begin Result := '{}'; Exit; end;

@@ -1393,7 +1393,20 @@ begin
   if cls^.NamePtr <> nil then Result := cls^.NamePtr^ else Result := '<unnamed class>';
 end;
 
-{ The overload of a Pascal method that takes n arguments, or nil. }
+{ Do all n parameters of a method take any value? }
+function PyMethTakesAny(mi: PMethInfo; n: Integer): Boolean;
+var pk: PInt64; i: Integer;
+begin
+  PyMethTakesAny := False;
+  pk := PInt64(mi^.ParamKinds);
+  if (pk = nil) and (n > 0) then Exit;
+  for i := 1 to n do
+    if pk[i] <> TK_VARIANT then Exit;
+  PyMethTakesAny := True;
+end;
+
+{ The overload of a Pascal method that takes n arguments, the one for any value
+  if it has that, or nil. }
 function PyFindMethTaking(cls: PClassRTTI; const name: AnsiString; n: Integer): PMethInfo;
 var meths: PMethInfo; i: Integer;
 begin
@@ -1404,9 +1417,14 @@ begin
     for i := 0 to Integer(cls^.MethCount) - 1 do
       if (Integer(meths[i].Arity) = n + 1) and PyNameEqAt(meths[i].NamePtr, name, True) then
       begin
-        Result := @meths[i];
-        Exit;
+        if Result = nil then Result := @meths[i];
+        if PyMethTakesAny(@meths[i], n) then
+        begin
+          Result := @meths[i];
+          Exit;
+        end;
       end;
+    if Result <> nil then Exit;
     cls := PClassRTTI(cls^.ParentRTTI);
   end;
 end;
@@ -1574,7 +1592,6 @@ begin
   for i := 0 to n - 1 do
   begin
     a[i] := args.at(i);
-    if IsPromoV(a[i]) then a[i] := pyvar_of_int(PyToI64(a[i]));
     p[i] := NativeInt(@a[i]);
   end;
   if rk = TK_VARIANT then
@@ -1776,7 +1793,7 @@ begin
   sig := nil;
   if (mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0 then
     sig := Pointer(NativeInt(PInt64(mi^.ParamKinds)[2 * (n + 1)]))
-  else if nargs <> n then
+  else if (nargs <> n) or not PyMethTakesAny(mi, n) then
   begin
     other := PyFindMethTaking(cls, name, nargs);
     if other <> nil then begin mi := other; n := nargs; end;
@@ -2322,17 +2339,6 @@ begin
   if n >= 6 then a5 := args.at(5);
   if n >= 7 then a6 := args.at(6);
   if n >= 8 then a7 := args.at(7);
-  { A host method (push/define_word/…) expects 64-bit cells: coerce any bignum
-    arg back to Int64 so a promo never leaks onto the Forth stack. The double-cell
-    words mask to 64 bits before push; this is the defensive belt. }
-  if IsPromoV(a0) then a0 := pyvar_of_int(PyToI64(a0));
-  if IsPromoV(a1) then a1 := pyvar_of_int(PyToI64(a1));
-  if IsPromoV(a2) then a2 := pyvar_of_int(PyToI64(a2));
-  if IsPromoV(a3) then a3 := pyvar_of_int(PyToI64(a3));
-  if IsPromoV(a4) then a4 := pyvar_of_int(PyToI64(a4));
-  if IsPromoV(a5) then a5 := pyvar_of_int(PyToI64(a5));
-  if IsPromoV(a6) then a6 := pyvar_of_int(PyToI64(a6));
-  if IsPromoV(a7) then a7 := pyvar_of_int(PyToI64(a7));
   code := mi^.Code;
 
   { Variant return }
@@ -4761,6 +4767,12 @@ begin
   PyMethSig := Pointer(NativeInt(pk[2 * (n + 1)]));
 end;
 
+function PyRttiIsExc(cls: PClassRTTI): Boolean;
+begin
+  while (cls <> nil) and (cls^.NamePtr^ <> 'ExceptionBase') do cls := PClassRTTI(cls^.ParentRTTI);
+  PyRttiIsExc := cls <> nil;
+end;
+
 procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
                          var av: TPyCtorArgv; kwd: TPyDict; var res: Variant);
 { kwd: what a `**kw` constructor collects, or nil; released here.
@@ -4788,6 +4800,7 @@ var
   mi: PMethInfo;
   inst: Pointer;
   pk: PInt64;
+  ea: TPyList;
   i, n, starIdx, nFixed: Integer;
   star, coll: TPyList;
   kwIdx: Integer;                { the `**kw` parameter, 1-based like starIdx }
@@ -4802,6 +4815,18 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  { an enumeration: Color(1) finds the member }
+  if (nargs = 1) and (kwd = nil) and (PyFindMethCI(cls, '_enum_call_') <> nil) then
+  begin
+    ea := TPyList.Create;
+    ea.append(av[0]);
+    try
+      res := pydyn_methl(cb, '_enum_call_', '', ea);
+    finally
+      ea.Free;
+    end;
+    Exit;
+  end;
   mi := PyFindMethCI(cls, '_pxx_make');
   if mi <> nil then
   begin
@@ -4815,6 +4840,32 @@ begin
   nFixed := 0;
   star := nil;
   mi := PyFindMethCI(cls, '__init__');
+  { a built-in exception, or one that inherits its constructor: args are
+    whatever is given }
+  if (mi <> nil) and (kwd = nil) and (mi^.Arity = 2) and (mi^.ParamKinds <> nil) and
+     ((mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0) and PyRttiIsExc(cls) then
+  begin
+    inst := PXXObjAlloc(NativeInt(cls^.InstanceSize));
+    PPointer(inst)^ := cls^.VMTPtr;
+    if PInt64(mi^.ParamKinds)[1] = TK_VARIANT then
+    begin
+      vp1 := TVPr1(mi^.Code);
+      vp1(inst, av[0]);
+    end
+    else
+    begin
+      sp1 := TSPr1(mi^.Code);
+      if nargs > 0 then sp1(inst, pystr_of(av[0])) else sp1(inst, '');
+    end;
+    star := TPyList.Create;
+    star.FKind := PYSEQ_TUPLE;
+    for i := 0 to nargs - 1 do star.append(av[i]);
+    pyexc_init(TObject(inst), star);
+    PXXObjRelease(Pointer(star));
+    PPyRec(@res)^.VType := 7;
+    PPyRec(@res)^.Payload := Int64(NativeInt(inst));
+    Exit;
+  end;
   if mi <> nil then
   begin
     n := Integer(mi^.Arity) - 1;             { user args; index 0 is Self }
@@ -7588,7 +7639,7 @@ end;
   `int(s, 2)`, `int(s, base=2)`, `dict(a=1)`, `dict(d, a=1)`. }
 procedure PyBTypeCallArgs(const cb: Variant; n: Integer; const a0, a1: Variant;
                           kwNames, kwVals: TPyList; var res: Variant);
-var code: Int64; i, nk: Integer; base: Variant; d: TPyDict;
+var code: Int64; i, nk: Integer; base: Variant; d: TPyDict; z: TPyComplex; b: TPyBytes; enc, err, kn: AnsiString;
 begin
   code := pybtype_code(cb);
   nk := 0;
@@ -7601,6 +7652,36 @@ begin
     if pyvartag(a0) <> 6 then
       raise TypeError.Create('int() can''t convert non-string with explicit base');
     res := pyint_parse(pystr_of(a0), Integer(pyvar_to_int(base)));
+    Exit;
+  end;
+  if (code = PYBT_COMPLEX) and (nk = 0) and (n = 2) and (pyvartag(a0) <> 7) and (pyvartag(a1) <> 7) then
+  begin
+    z := pycomplex_make(pyvar_to_float(a0), pyvar_to_float(a1));
+    PyObjAsVar(z, res);
+    PXXObjRelease(Pointer(z));
+    Exit;
+  end;
+  { str(b, 'utf-8'), bytes(s, encoding='ascii') }
+  if (code in [PYBT_STR, PYBT_BYTES, PYBT_BYTEARRAY]) and (n in [1, 2]) then
+  begin
+    enc := 'utf-8';
+    err := 'strict';
+    if n = 2 then enc := pystr_of(a1);
+    for i := 0 to nk - 1 do
+    begin
+      kn := pystr_of(kwNames.at(i));
+      if kn = 'encoding' then enc := pystr_of(kwVals.at(i))
+      else if kn = 'errors' then err := pystr_of(kwVals.at(i))
+      else raise TypeError.Create(pybtype_name(code) + '() got an unexpected keyword argument ''' + kn + '''');
+    end;
+    if code = PYBT_STR then
+      res := pystr_decoded(a0, enc, err)
+    else
+    begin
+      if code = PYBT_BYTES then b := bytes(a0, enc, err) else b := bytearray(a0, enc, err);
+      PyObjAsVar(b, res);
+      PXXObjRelease(Pointer(b));
+    end;
     Exit;
   end;
   if (code = PYBT_DICT) and (nk > 0) and (n <= 1) then
@@ -8039,6 +8120,60 @@ begin
   Result := (top <> nil) and (PyFindMethCI(cls, 'index') = PyFindMethCI(top, 'index'));
 end;
 
+{ s.update(xs, ys) and the other set methods that take any iterable. pylib
+  declares them for sets, some under names of its own. }
+function PySetMethodByName(l: TPyList; const name: AnsiString; args: TPyList; var res: Variant): Boolean;
+var i, n, op: Integer; r, t, x: TPyList; b: Boolean; mi: PMethInfo;
+begin
+  Result := False;
+  op := Pos(' ' + name + ' ', ' union intersection difference symmetric_difference update ' +
+             'intersection_update difference_update symmetric_difference_update issubset issuperset isdisjoint ');
+  if op = 0 then Exit;
+  { a class over set may have its own }
+  mi := PyFindMethCI(GetInstanceRTTI(Pointer(l)), name);
+  if (mi <> nil) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) then Exit;
+  n := 0;
+  if args <> nil then n := args.count;
+  if (n <> 1) and ((Copy(name, 1, 2) = 'is') or (Copy(name, 1, 9) = 'symmetric')) then
+    raise TypeError.Create(pytype_name_v(PyBoxObj(l)) + '.' + name + '() takes exactly one argument (' +
+                           pystr_of(Int64(n)) + ' given)');
+  Result := True;
+  if Copy(name, 1, 2) = 'is' then
+  begin
+    x := pyset_of(args.at(0));
+    if name = 'issubset' then b := l.issubset(x)
+    else if name = 'issuperset' then b := l.issuperset(x)
+    else b := l.isdisjoint(x);
+    PXXObjRelease(Pointer(x));
+    res := pyvar_of_bool(b);
+    Exit;
+  end;
+  r := pyset_or(l, nil);
+  for i := 0 to n - 1 do
+  begin
+    x := pyset_of(args.at(i));
+    if (name = 'union') or (name = 'update') then t := pyset_or(r, x)
+    else if Copy(name, 1, 12) = 'intersection' then t := pyset_and(r, x)
+    else if Copy(name, 1, 10) = 'difference' then t := pyset_sub(r, x)
+    else t := pyset_xor(r, x);
+    PXXObjRelease(Pointer(x));
+    PXXObjRelease(Pointer(r));
+    r := t;
+  end;
+  if (name = 'update') or (Pos('_update', name) > 0) then
+  begin
+    l.clear;
+    for i := 0 to r.count - 1 do l.add(r.at(i));
+    res := pynone;
+  end
+  else
+  begin
+    r.FKind := l.FKind;
+    PyObjAsVar(r, res);
+  end;
+  PXXObjRelease(Pointer(r));
+end;
+
 function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
                     args: TPyList): Variant;
 { The worker behind pydyn_methl AND behind pydyn_meth0..4. See the interface
@@ -8078,6 +8213,9 @@ begin
       else Result := Int64(TPyList(obj).index(args.at(0), i1, i2));
       Exit;
     end;
+  if (obj <> nil) and (kwspec = '') and (TObject(obj) is TPyList) and
+     (TPyList(obj).FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) then
+    if PySetMethodByName(TPyList(obj), name, args, Result) then Exit;
   { A None receiver reaches here as VT_NULL, not as a nil-payload object, and
     either way there is no class to look in. PyVarTypeNameOf answers
     'NoneType' for it, which is the name CPython puts in this message. }
@@ -8356,8 +8494,7 @@ end;
   caller's own `const` Variants are what a statically typed call would pass, by
   address, and the thunk is the same one PyHostCall picks. Measured at 18% of
   lekkerzeilen's frame. Anything else answers False and takes the full path
-  unchanged: keywords, defaults to fill, typed parameters, a promo-int argument
-  (PyHostCall narrows those), the other return kinds, a callable field, a
+  unchanged: keywords, typed parameters, the other return kinds, a callable field, a
   missing method and every error message. }
 function PyDynMethFast(const recv: Variant; const name: AnsiString; nargs: Integer;
                        const a0, a1, a2, a3: Variant; var res: Variant): Boolean;
@@ -8381,10 +8518,6 @@ begin
   if pk = nil then Exit;
   for i := 1 to n do
     if pk[i] <> TK_VARIANT then Exit;
-  if (nargs >= 1) and IsPromoV(a0) then Exit;
-  if (nargs >= 2) and IsPromoV(a1) then Exit;
-  if (nargs >= 3) and IsPromoV(a2) then Exit;
-  if (nargs >= 4) and IsPromoV(a3) then Exit;
   { The arguments by ADDRESS: the caller's own for the ones it passed, the
     signature's stored default for each trailing one it left out -- the same
     value pysig_fill_defaults would append, and the same object CPython passes
@@ -8399,7 +8532,6 @@ begin
     begin
       ap[i] := pysig_default_slot(sig, i);
       if ap[i] = nil then Exit;
-      if IsPromoV(PVariant(ap[i])^) then Exit;
     end;
   end;
   if (mi^.Flags and 4) <> 0 then obj := Pointer(cls);

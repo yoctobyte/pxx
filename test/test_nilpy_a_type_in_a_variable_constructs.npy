@@ -1,0 +1,47 @@
+# builtin types, enumerations and exceptions called through a variable
+from typing import Any
+from enum import Enum, IntEnum, Flag
+class Col(Enum):
+    RED = 1
+    BLUE = "b"
+class I(IntEnum):
+    A = 1
+class F(Flag):
+    X = 1
+    Y = 2
+def t(c: Any, v: Any):
+    try: print(c(v), c(v) is c(v))
+    except ValueError as e: print(e)
+for c, v in ((Col, 1), (Col, "b"), (Col, 9), (I, 1), (F, 3)): t(c, v)
+d: Any = {"c": Col}; print(d["c"]("b"), type(Col.RED)("b"))
+def st(c: Any, a: Any): return c(*a)
+print(st(Col, (1,)))
+from typing import Any
+T: Any = {"bytes": bytes, "bytearray": bytearray, "set": set, "frozenset": frozenset, "complex": complex, "list": list, "int": int, "str": str, "tuple": tuple, "dict": dict, "float": float, "bool": bool}
+def call(f: Any, args: Any) -> Any: return f(*args)
+for k in T: print(k, call(T[k], ()), type(call(T[k], ())))
+print(call(bytes, (b"ab",)), call(bytearray, (b"ab",)), call(set, ([1],)), call(frozenset, ([2],)), call(complex, (1, 2)), call(T["complex"], (1.5, -2.0)))
+B: Any = bytes; print(call(B, ("é", "latin-1")), B("é", encoding="utf-8"), call(str, (b"\xe9", "latin1")), call(bytearray, ("x", "ascii")))
+from typing import Any
+class E1(Exception): pass
+class E2(Exception):
+    def __init__(self, a, b=5): super().__init__(a); self.b = b
+def t(c: Any, a: Any):
+    try: raise c(*a)
+    except Exception as e: print(type(e).__name__, repr(e), e.args, "|", e)
+for c in (Exception, ValueError, KeyError, OSError, TypeError, IndexError, RuntimeError, StopIteration, SystemError, E1, ZeroDivisionError, ImportError, EOFError):
+    for a in ((), ("x",), (5,), ("bad", 3), (1, 2, 3)):
+        if c is OSError and len(a) == 3: continue
+        t(c, a)
+t(E2, (1,)); t(E2, (1, 2))
+def d(c: Any): print(repr(c()), repr(c("a")), repr(c("a", [1])))
+d(ValueError); d(E1)
+from typing import Any
+class E2(Exception):
+    def __init__(self, a, b=5): super().__init__(a); self.b = b
+class E3(Exception):
+    def __init__(self, a, b=5):
+        super().__init__(a)
+        self.b = b
+print(repr(E2(1)), repr(E3(1)), repr(E3([1])))
+c: Any = E3; print(repr(c(1)), repr(c(1, 2)))

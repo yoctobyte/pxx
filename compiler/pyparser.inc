@@ -7108,7 +7108,11 @@ begin
     end;
     if (lo = 'bytes') or (lo = 'bytearray') then
     begin
-      bPi := FindProc('pybytes_from_list');
+      { a routine of its own for bytearray: stamping the result of the bytes one
+        through a function that hands its argument back freed the object while
+        `self.d: Any = bytearray()` still held it }
+      if lo = 'bytearray' then bPi := FindProc('pybytearray_from_list')
+      else bPi := FindProc('pybytes_from_list');
       if bPi < 0 then Error('Nil Python: pylib (pybytes_from_list) not loaded');
       bArg := AllocNode(AN_ARG);
       ASTLeft[bArg] := CurASTNode;
@@ -7120,28 +7124,6 @@ begin
       if bCi >= 0 then ASTRight[bCall] := REC_UCLASS_BASE + bCi;
       ASTLeft[bCall] := bArg;
       CurASTNode := bCall;
-      { ...and bytearray is that, STAMPED. bytes and bytearray are one class
-        here (see TPyBytes.FIsByteArray), so the Python type is a runtime flag
-        and the empty bytearray needs it set: without the stamp
-        `repr(bytearray())` is `b''` and `type(bytearray()).__name__` is
-        `bytes`. That flag is the only reason bytearray was left out when
-        list/tuple/bytes moved into this arm — the pylib overload set it, and
-        this arm had no way to. pybytes_mark_bytearray is that way.
-        bug-n-bytearrays-zero-argument-overload-makes-the-bare-name-a-call }
-      if lo = 'bytearray' then
-      begin
-        bPi := FindProc('pybytes_mark_bytearray');
-        if bPi < 0 then Error('Nil Python: pylib (pybytes_mark_bytearray) not loaded');
-        bArg := AllocNode(AN_ARG);
-        ASTLeft[bArg] := CurASTNode;
-        ASTRight[bArg] := -1;
-        bCall := AllocNode(AN_CALL);
-        ASTIVal[bCall] := bPi;
-        ASTTk[bCall] := Ord(tyClass);
-        if bCi >= 0 then ASTRight[bCall] := REC_UCLASS_BASE + bCi;
-        ASTLeft[bCall] := bArg;
-        CurASTNode := bCall;
-      end;
     end;
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
@@ -32463,14 +32445,15 @@ begin
   end;
 end;
 
-{ `<str> % <args>` — Python's printf-style interpolation, lowered to the pylib
+{ `<str> % <args>`, `<bytes> % <args>` — Python's printf-style interpolation, lowered to the pylib
   formatter. The argument travels as a VARIANT, which is what lets one helper
   take both shapes Python allows: a single value, or the TPyList a written tuple
   builds (bug-nilpy-percent-string-format-garbage). }
 function PyMakePercentFormat(fmtNode, argsNode: Integer): Integer;
 var procIdx, arg0, arg1: Integer;
 begin
-  procIdx := FindProc('pypercent_format');
+  if ASTTk[fmtNode] = Ord(tyClass) then procIdx := FindProc('pybytes_percent')
+  else procIdx := FindProc('pypercent_format');
   if procIdx < 0 then Error('Nil Python: pylib (pypercent_format) not loaded');
   arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := fmtNode;
   arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := argsNode; ASTRight[arg1] := -1;
@@ -32478,6 +32461,11 @@ begin
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := procIdx;
   ASTTk[Result] := Ord(tyAnsiString);
+  if ASTTk[fmtNode] = Ord(tyClass) then
+  begin
+    ASTTk[Result] := Ord(tyClass);
+    ASTRight[Result] := ProcRetRecId[procIdx];
+  end;
   ASTLeft[Result] := arg0;
 end;
 

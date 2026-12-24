@@ -1,0 +1,26 @@
+b'I5\n' (b'p4\n', b'q-3') b'I5\n' b'I5\n' <class 'bytearray'> bytearray(b'5')
+b"ff|00042|ab    |  3.14|%|Az|'\\xe9'|b'q'" b'\xff\xfe\x00'
+b'key=007' b'    3' b'ab' b'ba'
+b'mine'
+TypeError %b requires a bytes-like object, or an object that implements __bytes__, not 'str'
+TypeError %d format: a real number is required, not str
+TypeError not enough arguments for format string
+TypeError not all arguments converted during bytes formatting
+OverflowError %c arg not in range(256)
+TypeError %c requires an integer in range(256) or a single byte, not a bytes object of length 2
+TypeError format requires a mapping
+KeyError b'a'
+TypeError not all arguments converted during bytes formatting
+b'plain'
+ValueError incomplete format
+b'n=4'
+bytearray(b'xyz') bytearray(b'xyz')
+bytearray(b'xyzxyz\x95qq') b'xyzxyz\x95qq' 9
+bytearray(b'12') [1, 2]
+bytearray(b'x')
+bytearray(b'xyy')
+bytearray(b'xyyr')
+bytearray(b'x')
+bytearray(b'xyy')
+bytearray(b'x') bytearray(b'x')
+bytearray(b'xx') bytearray(b'xx')

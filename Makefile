@@ -6640,6 +6640,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b54_3 | diff -u test/test_nilpy_a_reexported_function_takes_a_list.expected -
 	./$(COMPILER) test/test_nilpy_a_big_int_beside_an_intenum.npy $(TESTTMP)/test_nilpy_b54_4
 	$(TESTTMP)/test_nilpy_b54_4 | diff -u test/test_nilpy_a_big_int_beside_an_intenum.expected -
+	./$(COMPILER) test/test_nilpy_pickle_values.npy $(TESTTMP)/test_nilpy_b55_0
+	$(TESTTMP)/test_nilpy_b55_0 | diff -u test/test_nilpy_pickle_values.expected -
+	./$(COMPILER) test/test_nilpy_pickle_objects.npy $(TESTTMP)/test_nilpy_b55_1
+	$(TESTTMP)/test_nilpy_b55_1 | diff -u test/test_nilpy_pickle_objects.expected -
+	./$(COMPILER) test/test_nilpy_pickle_library_objects.npy $(TESTTMP)/test_nilpy_b55_2
+	$(TESTTMP)/test_nilpy_b55_2 | diff -u test/test_nilpy_pickle_library_objects.expected -
+	./$(COMPILER) test/test_nilpy_pickle_cycles_streams_and_errors.npy $(TESTTMP)/test_nilpy_b55_3
+	$(TESTTMP)/test_nilpy_b55_3 | diff -u test/test_nilpy_pickle_cycles_streams_and_errors.expected -
+	./$(COMPILER) test/test_nilpy_copyreg_and_reducers.npy $(TESTTMP)/test_nilpy_b55_4
+	$(TESTTMP)/test_nilpy_b55_4 | diff -u test/test_nilpy_copyreg_and_reducers.expected -
+	./$(COMPILER) test/test_nilpy_bytes_percent_format.npy $(TESTTMP)/test_nilpy_b55_5
+	$(TESTTMP)/test_nilpy_b55_5 | diff -u test/test_nilpy_bytes_percent_format.expected -
+	./$(COMPILER) test/test_nilpy_unicode_escape_codecs.npy $(TESTTMP)/test_nilpy_b55_6
+	$(TESTTMP)/test_nilpy_b55_6 | diff -u test/test_nilpy_unicode_escape_codecs.expected -
+	./$(COMPILER) test/test_nilpy_big_ints_through_any_call.npy $(TESTTMP)/test_nilpy_b55_7
+	$(TESTTMP)/test_nilpy_b55_7 | diff -u test/test_nilpy_big_ints_through_any_call.expected -
+	./$(COMPILER) test/test_nilpy_a_type_in_a_variable_constructs.npy $(TESTTMP)/test_nilpy_b55_8
+	$(TESTTMP)/test_nilpy_b55_8 | diff -u test/test_nilpy_a_type_in_a_variable_constructs.expected -
+	./$(COMPILER) test/test_nilpy_repr_of_a_cycle.npy $(TESTTMP)/test_nilpy_b55_9
+	$(TESTTMP)/test_nilpy_b55_9 | diff -u test/test_nilpy_repr_of_a_cycle.expected -
+	./$(COMPILER) test/test_nilpy_container_methods_by_name.npy $(TESTTMP)/test_nilpy_b55_10
+	$(TESTTMP)/test_nilpy_b55_10 | diff -u test/test_nilpy_container_methods_by_name.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

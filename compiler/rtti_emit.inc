@@ -244,6 +244,14 @@ begin
     (ClassHasPublished(ci) or ClassImplementsGuidedInterface(ci));
 end;
 
+{ What GetClass finds: the streamable classes, and a Python program's own,
+  which pickle looks up by name. }
+function ClassIsRegistered(ci: Integer): Boolean;
+begin
+  ClassIsRegistered := ClassIsStreamable(ci) or
+    (isNilPy and UClsCaseSensFields[ci] and not UClsIsRecord[ci]);
+end;
+
 procedure DataPutZeros(n: Integer);
 var i: Integer;
 begin
@@ -1571,7 +1579,7 @@ begin
       the class-RTTI Pass-1 predicate above. }
     regEntries := 0;
     for ci := 0 to UClsCount - 1 do
-      if (UClsRTTIOff[ci] >= 0) and ClassIsStreamable(ci) then Inc(regEntries);
+      if (UClsRTTIOff[ci] >= 0) and ClassIsRegistered(ci) then Inc(regEntries);
 
     { THE REGISTRY IS EMITTED ONLY IF THIS PROGRAM CONTAINS A READER FOR IT.
 
@@ -1613,7 +1621,7 @@ begin
       PatchDataU64(RTTIRegistryOff, regEntries);
       for ci := 0 to UClsCount - 1 do
       begin
-        if (UClsRTTIOff[ci] < 0) or (not ClassIsStreamable(ci)) then continue;
+        if (UClsRTTIOff[ci] < 0) or (not ClassIsRegistered(ci)) then continue;
         entryPos := DataLen;
         DataPutZeros(16);
         { ClassRttiName, NOT the raw TokSlice spelling. The blob's own name word

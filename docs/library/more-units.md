@@ -910,6 +910,23 @@ A program that imports `signal`, or has an `except KeyboardInterrupt`, gets
 Ctrl-C as `KeyboardInterrupt` at the same points. A second Ctrl-C before the
 first was handled ends the program. The frame a handler receives is `None`.
 
+## `pickle` for Nil Python
+
+The module writes and reads protocols 0 to 5. For ordinary values the bytes are
+the same as CPython's, and each side reads the other's files: numbers, text,
+containers, instances with their `__getstate__`, `__setstate__`,
+`__getnewargs__` and `__reduce__`, enumerations, exceptions, and the values of
+`collections`, `datetime`, `decimal`, `fractions` and `pathlib`.
+
+A class is found by its name in the program that reads. It need not be in the
+module the pickle names, and when two modules have a class of one name, the one
+declared last is taken. Every class of a program is written as `__main__`'s, so
+CPython finds a class from an imported module only if `__main__` has it too.
+
+A function can be written but not read back, since a program keeps no names of
+functions. As in CPython, reading a pickle can run code of the program's
+classes: read only what you trust.
+
 ## `random` for Nil Python
 
 The whole module: the functions, `Random` with a state of its own,

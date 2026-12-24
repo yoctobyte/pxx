@@ -1,0 +1,23 @@
+b'abc\\\\ \\t\\n\\r\\x00\\x7f\\x80\\xe9\\u20ac\\U0001f600\'"' True
+b'abc\\ \t\n\r\x00\x7f\x80\xe9\\u20ac\\U0001f600\'"' True
+b'abc\\\\ \\t\\n\\r\\x00\\x7f\\x80\\xe9\\u20ac\\U0001f600\'"' True
+'aAA\x00\\qz\\'
+'\u20ac\U0001f600'
+'unicodeescape' codec can't decode bytes in position 0-3: truncated \uXXXX escape 0 4
+'unicodeescape' codec can't decode bytes in position 0-9: illegal Unicode character 0 10
+'\\u0041'
+'unicodeescape' codec can't decode byte 0x5c in position 1: \ at end of string 1 2
+'unicodeescape' codec can't decode bytes in position 0-2: truncated \xXX escape 0 3
+'\xe9'
+'a\ufffdz'
+'az'
+'a\\x41\\101\\0\\q\\\nz\\\\'
+'\u20ac\U0001f600'
+'rawunicodeescape' codec can't decode bytes in position 0-3: truncated \uXXXX escape 0 4
+'rawunicodeescape' codec can't decode bytes in position 0-9: \Uxxxxxxxx out of range 0 10
+'\\\\u0041'
+'q\\'
+'\\x4'
+'\xe9'
+'a\ufffdz'
+'az'
