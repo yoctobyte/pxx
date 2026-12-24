@@ -84,3 +84,11 @@ the same sum. Code that uses the page alone (masking, page tables) would
 differ; a real ADR_PREL_PG_HI21/ADD_ABS_LO12_NC pair needs those relocations
 in the exe writer, the object writer and the linker. Row c_a64_asm_adrp_lo12.
 Open: kernel link layout, branches out of an asm block, cas*, .S files.
+
+## 2026-12-24 (pxx2): LSE atomics
+
+cas/swp/ld<op>/st<op> (add clr eor set smax smin umax umin), with the
+orders a/l/al and the b/h sizes, in inline asm. 27 lines added to
+test/casm_a64_encodings.s, all 235 equal llvm-mc -mattr=+lse. ldaddal and
+casal run in qemu. Open: kernel link layout, branches out of an asm block,
+.S files, real page relocations for adrp.

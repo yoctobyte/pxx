@@ -17,7 +17,7 @@ exec python3 -I - "$PXX" "$W" "$MC" test/casm_a64_encodings.s <<'PY'
 import re, subprocess, sys
 pxx, w, mc, src = sys.argv[1:5]
 lines = [l.strip() for l in open(src) if l.strip() and not l.strip().startswith("//")]
-r = subprocess.run([mc, "-triple=aarch64", "-show-encoding"], input="\n".join(lines) + "\n",
+r = subprocess.run([mc, "-triple=aarch64", "-mattr=+lse,+el3", "-show-encoding"], input="\n".join(lines) + "\n",
                    capture_output=True, text=True)
 if r.returncode != 0:
     sys.exit("check_casm_a64_encodings: FAIL: llvm-mc refused the file:\n" + r.stderr)

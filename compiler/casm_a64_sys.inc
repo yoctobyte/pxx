@@ -377,6 +377,69 @@ begin
   CA64Word(op or (Int64(size) shl 30) or (Int64(rs) shl 16) or (Int64(rn) shl 5) or rt);
 end;
 
+{ The ARMv8.1 LSE atomics: cas / swp / ld<op> / st<op>, each with the
+  orders '' a l al and the b/h sizes (size here; -1 = from the register).
+  ld<op>: add clr eor set smax smin umax umin (opc 0..7); st<op> is ld<op>
+  with Rt = the zero register and takes Rs, [Xn]. Encodings checked against
+  llvm-mc -mattr=+lse (test/casm_a64_encodings.s). Answers False for a name
+  outside the family. feature-aarch64-kernel-mode-codegen }
+function CA64Lse(const base: AnsiString; size: Integer): Boolean;
+const ops: array[0..7] of AnsiString = ('add', 'clr', 'eor', 'set', 'smax', 'smin', 'umax', 'umin');
+var fam, ord_: AnsiString; acq, rel, st, is64, is64b: Boolean;
+    opc, rs, rt, rn, mode, k, memAt: Integer; imm, w: Int64;
+begin
+  Result := False;
+  fam := base; ord_ := '';
+  if (Length(fam) > 2) and (Copy(fam, Length(fam) - 1, 2) = 'al') then begin ord_ := 'al'; fam := Copy(fam, 1, Length(fam) - 2); end
+  else if (Length(fam) > 1) and ((fam[Length(fam)] = 'a') or (fam[Length(fam)] = 'l')) then
+  begin ord_ := fam[Length(fam)]; fam := Copy(fam, 1, Length(fam) - 1); end;
+  acq := (ord_ = 'a') or (ord_ = 'al');
+  rel := (ord_ = 'l') or (ord_ = 'al');
+  st := False; opc := -1;
+  if fam = 'cas' then opc := 100
+  else if fam = 'swp' then opc := 101
+  else
+    for k := 0 to 7 do
+      if fam = 'ld' + ops[k] then opc := k
+      else if fam = 'st' + ops[k] then begin opc := k; st := True; end;
+  if opc < 0 then Exit;
+  { st<op> has no acquire form (its result is discarded) }
+  if st and acq then Exit;
+  if st then
+  begin
+    if CA64N <> 2 then CA64Fail(CA64Mn + ' takes Rs, [Xn]');
+    if not CA64GpOrSp(CA64Ops[0], False, rs, is64) then CA64Fail(CA64Mn + ': operand 1 is not a register');
+    rt := 31; memAt := 1;
+  end
+  else
+  begin
+    if CA64N <> 3 then CA64Fail(CA64Mn + ' takes Rs, Rt, [Xn]');
+    if not CA64GpOrSp(CA64Ops[0], False, rs, is64) then CA64Fail(CA64Mn + ': operand 1 is not a register');
+    if not CA64GpOrSp(CA64Ops[1], False, rt, is64b) or (is64b <> is64) then
+      CA64Fail(CA64Mn + ': the two registers must be the same width');
+    memAt := 2;
+  end;
+  if size < 0 then begin if is64 then size := 3 else size := 2; end
+  else if is64 then CA64Fail(CA64Mn + ' takes w registers');
+  CA64MemOp(memAt, rn, imm, mode);
+  if (mode <> 0) or (imm <> 0) then CA64Fail(CA64Mn + ' takes only [xn]');
+  if opc = 100 then
+  begin
+    w := $08A07C00;
+    if acq then w := w or $00400000;
+    if rel then w := w or $00008000;
+  end
+  else
+  begin
+    w := $38200000;
+    if opc = 101 then w := w or $00008000 else w := w or (Int64(opc) shl 12);
+    if acq then w := w or $00800000;
+    if rel then w := w or $00400000;
+  end;
+  CA64Word(w or (Int64(size) shl 30) or (Int64(rs) shl 16) or (Int64(rn) shl 5) or rt);
+  Result := True;
+end;
+
 { ---- labels and branches inside ONE asm block --------------------------
   Both ends are in the block's own bytes, so a branch is resolved when the
   block is done (CA64ResolveLabels): no relocation. `name:` and GNU's numeric
@@ -621,5 +684,6 @@ begin
   if base = 'stlr' then begin CA64Excl($089FFC00, r, False); Exit; end;
   if base = 'stxr' then begin CA64Excl($08007C00, r, True); Exit; end;
   if base = 'stlxr' then begin CA64Excl($0800FC00, r, True); Exit; end;
+  if CA64Lse(base, r) then Exit;
   Result := False;
 end;
