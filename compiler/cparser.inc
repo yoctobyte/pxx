@@ -17235,10 +17235,19 @@ begin
 end;
 
 function ParseCBlockAST: Integer;
-var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, enumMark, labMark: Integer;
+var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, enumMark, labMark, fsMark: Integer;
 begin
   Expect(tkBegin, '{');
   labMark := CLocalLabCount;
+  { Frame slots of a block's locals are free again at its closing brace, as
+    gcc and clang reuse them: sibling blocks share their bytes, and a
+    function with four 256-byte name buffers in disjoint scopes needs one or
+    two of them, not four. The deepest point is kept in CFramePeak, and the
+    function's FrameSize is raised to it before anything is lowered (temps
+    allocated during lowering and code generation must not share a block's
+    slots). A pointer to a block local used after the block is undefined
+    behaviour in C. feature-aarch64-kernel-mode-codegen (stack frames) }
+  fsMark := FrameSize;
   { C block scope: an inner `int v` SHADOWS an outer v (FindSym's hash chain
     is newest-first, so the inner decl wins while in scope) and DIES at the
     closing brace — implemented by blanking the names of locals declared
@@ -17303,6 +17312,8 @@ begin
         if hj >= 0 then SymHashPrev[hj] := SymHashPrev[si];
       end;
     end;
+  if FrameSize > CFramePeak then CFramePeak := FrameSize;
+  FrameSize := fsMark;
   Result := blockNode;
 end;
 
@@ -26689,7 +26700,7 @@ end;
 procedure ParseCSubroutine;
 var
   retType, ptype: TTypeKind;
-  sspFirstNode, sspGuard: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
+  sspFirstNode, sspGuard, savedPeak: Integer; sspArgIntact: Boolean;   { -fstack-protector-strong, see the body }
   name, extLib, hdrLib: AnsiString;
   isFunc: Boolean;
   nparams, procIdx, i, j, idx, patchPos, sz, gli: Integer;
@@ -28705,7 +28716,12 @@ begin
 
   { Parse & Compile Body }
   sspFirstNode := ASTNodeCount;
+  savedPeak := CFramePeak;
+  CFramePeak := FrameSize;
   node := ParseCBlockAST;
+  { the deepest block, so nothing allocated from here on shares its slots }
+  if CFramePeak > FrameSize then FrameSize := CFramePeak;
+  CFramePeak := savedPeak;
   { -fstack-protector-strong: the body is parsed and none of its code is
     generated yet, so this store is the first thing the body runs (the
     parameter spills above it only write their own slots). r11: the argument

@@ -4377,6 +4377,7 @@ var
     ReqDataAlign carry the largest such request to the writers, which raise
     the section's alignment (objects) or bssBase (executables) to match. }
   AllocMinAlign : Integer;
+  CFramePeak : Integer;    { C: the deepest FrameSize any block reached; a closed block's slots are reused (ParseCBlockAST) }
   CFrameAlign : Integer;   { the C function being compiled has its rbp aligned to this (CEmitFrameAlignStub); 0 = the ABI's 16 }
   ReqBssAlign   : Integer;
   ReqDataAlign  : Integer;

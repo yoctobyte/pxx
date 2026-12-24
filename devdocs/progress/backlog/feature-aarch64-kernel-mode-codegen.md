@@ -296,3 +296,14 @@ bytes. A 16 KiB kernel stack overflowed at -O3 (their send path, fixed on
 their side). Worth measuring where frame bytes go: every local gets its own
 slot (no slot sharing between disjoint scopes), the 16-byte argument temps
 and expression pushes, and -O3's spill/save areas.
+
+Speed after the size batches (Rainyday ports, 8a5c0edc30, default level):
+nfttest 140 s, 142 s at a0fbc6a04f, clang 77 s; Image 3.37 MB (clang 1.24).
+The size work did not buy time. Next lever for speed: keeping locals in
+registers below -O3 (every local is a frame slot, read and written per
+use), and the operand/argument staging through sp.
+
+First step (2026-12-25): a C block's locals give their frame slots back at
+the closing brace (ParseCBlockAST, CFramePeak), as gcc and clang reuse
+them. net/nft.o frames summed: 15,970 -> 14,594 bytes; expr_parse 1088 ->
+560. Next: argument and expression temps.
