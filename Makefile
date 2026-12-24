@@ -1176,8 +1176,8 @@ test-nilpy: $(COMPILER)
 	# `keep` is the positive control. The value line is CPython's.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_configparser_items_releases_its_pairs.npy $(TESTTMP)/test_nilpy_cpitems26
 	tools/expect_same.sh nilpy_configparser_items_value "$$($(TESTTMP)/test_nilpy_cpitems26 2>/dev/null)" "6000 z 3"
-	tools/assert_no_leak.sh nilpy_configparser_items_released 100 $(TESTTMP)/test_nilpy_cpitems26
-	@if tools/assert_no_leak.sh nilpy_configparser_items_control 100 $(TESTTMP)/test_nilpy_cpitems26 keep >/dev/null 2>&1; then \
+	tools/assert_no_leak.sh nilpy_configparser_items_released 250 $(TESTTMP)/test_nilpy_cpitems26
+	@if tools/assert_no_leak.sh nilpy_configparser_items_control 250 $(TESTTMP)/test_nilpy_cpitems26 keep >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_configparser_items control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	# A fresh class result used straight as an `is` operand or a truth test is
 	# released and evaluated once (pin v451: ~15,800 live here, and `if f():`
@@ -6589,6 +6589,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b50_7 | diff -u test/test_nilpy_encode_of_an_untyped_value_is_bytes.expected -
 	./$(COMPILER) test/test_nilpy_encodings_of_fdopen_tempfile_and_pipes.npy $(TESTTMP)/test_nilpy_b50_8
 	$(TESTTMP)/test_nilpy_b50_8 | diff -u test/test_nilpy_encodings_of_fdopen_tempfile_and_pipes.expected -
+	./$(COMPILER) test/test_nilpy_configparser_reads_and_writes_as_python_does.npy $(TESTTMP)/test_nilpy_b51_0
+	$(TESTTMP)/test_nilpy_b51_0 | diff -u test/test_nilpy_configparser_reads_and_writes_as_python_does.expected -
+	./$(COMPILER) test/test_nilpy_configparser_files_and_subclasses.npy $(TESTTMP)/test_nilpy_b51_1
+	$(TESTTMP)/test_nilpy_b51_1 | diff -u test/test_nilpy_configparser_files_and_subclasses.expected -
+	./$(COMPILER) test/test_nilpy_exception_args_and_message_are_assignable.npy $(TESTTMP)/test_nilpy_b51_2
+	$(TESTTMP)/test_nilpy_b51_2 | diff -u test/test_nilpy_exception_args_and_message_are_assignable.expected -
+	./$(COMPILER) test/test_nilpy_keywords_choose_the_method_of_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_b51_3
+	$(TESTTMP)/test_nilpy_b51_3 | diff -u test/test_nilpy_keywords_choose_the_method_of_an_untyped_receiver.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

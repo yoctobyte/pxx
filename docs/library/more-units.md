@@ -613,44 +613,39 @@ too; they were not run for this page.
 
 ## `configparser`: INI files
 
-Python's `configparser`, for reading and writing settings files. Sections and
-options keep the order they were added in, and there is no limit on how many
-there are.
+All of Python's `configparser`: `ConfigParser`, `RawConfigParser`, sections as
+mappings, `%(name)s` and `${section:name}` values, converters, and the same
+exceptions with the same messages.
 
 ```python
 import configparser
 
 cfg = configparser.ConfigParser()
-cfg.add_section("net")
-cfg.set("net", "host", "example.org")
-cfg.set("net", "port", "8080")
-cfg.write("settings.ini")
+cfg["net"] = {"host": "example.org", "port": "8080"}
+cfg["net"]["url"] = "http://%(host)s:%(port)s/"
+with open("settings.ini", "w") as f:
+    cfg.write(f)
 
 back = configparser.ConfigParser()
 back.read("settings.ini")
 print(back.sections())
-print(back.get("net", "port"))
-print(repr(back.get("net", "missing")))
+print(back.getint("net", "port"), back["net"]["url"])
+print(back.get("net", "missing", fallback="none"))
+try:
+    back.get("net", "missing")
+except configparser.NoOptionError as e:
+    print(e)
 ```
 
 ```text
 ['net']
-8080
-''
+8080 http://example.org:8080/
+none
+No option 'missing' in section: 'net'
 ```
 
-`cfg.write` accepts a file name, as above, or an open file, as in CPython
-(`with open("o.ini", "w") as f: cfg.write(f)`). For an open file the output is
-byte for byte what CPython writes.
-
-Where it differs from CPython:
-
-- A missing section or option reads as `''`. CPython raises `NoSectionError`
-  or `NoOptionError`. Test with `has_section` and `has_option` first.
-- There is no interpolation: a value holding `%(name)s` comes back as written.
-  CPython substitutes it, or raises when the name is not defined.
-- Passing a file name to `write` is PXX's own. CPython's `write` takes only an
-  open file.
+A Pascal program that says `uses configparser` gets a smaller unit of the same
+name, without interpolation, where a missing option reads as `''`.
 
 ## `pathlib`: paths as objects
 

@@ -1,0 +1,30 @@
+# The parser through files, subclasses and an interpolation of the program's own.
+# `configparser.Error` stands beside os's `error`: found in its own module.
+import configparser, os, tempfile
+d = tempfile.mkdtemp(); p = os.path.join(d, "a.ini")
+c = configparser.ConfigParser()
+c["net"] = {"host": "é.org", "port": 80}
+with open(p, "w", encoding="utf-8") as f: c.write(f)
+b = configparser.ConfigParser()
+print(b.read([p, p + "x"], encoding="utf-8") == [p], b["net"]["host"], b.getint("net", "port"), b["net"].getfloat("port"))
+import pathlib
+print(len(b.read(pathlib.Path(p), encoding="utf-8")))
+with open(p, encoding="utf-8") as f:
+    b = configparser.ConfigParser(); b.read_file(f)
+print(dict(b["net"]), b == c, b != c)
+b.read_file(["[x]\n", "a = 1\n"])
+print(b.sections(), "x" in b, "y" in b, b.get("x", "a"))
+try:
+    with open(p, "a") as f: f.write("[net]\n")
+    b.read(p)
+except configparser.DuplicateSectionError as e:
+    print(str(e).replace(p, "P"), e.section, e.lineno, e.source == p, e.message == str(e), isinstance(e, configparser.Error))
+class Up(configparser.ConfigParser):
+    def optionxform(self, s): return s.upper()
+    def extra(self): return self.sections()
+u = Up(defaults={"a": "1"}); u.read_dict({"s": {"b": "%(A)s"}}); print(u.items("s"), u.extra(), u.defaults())
+print(type(u["s"]).__name__, type(u).__name__)
+class Upper(configparser.BasicInterpolation):
+    def before_get(self, parser, section, option, value, defaults):
+        return super().before_get(parser, section, option, value, defaults).upper()
+v = configparser.ConfigParser(interpolation=Upper()); v.read_string("[a]\nx=y%(z)s\nz=w"); print(v["a"]["x"])

@@ -7458,7 +7458,8 @@ begin
       Continue;
     end
     else if PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
-            (Tokens[i + 3].Kind = tkComma) and (Tokens[i + 4].Kind = tkString) then j := i + 4;
+            (Tokens[i + 3].Kind = tkComma) and (Tokens[i + 4].Kind = tkString) and
+            (Tokens[i + 5].Kind = tkComma) then j := i + 4;   { not `"get" + name` }
     if j < 0 then Continue;
     nm := PyLexTokText(j);
     if (nm = '') or (Copy(nm, 1, 2) = '__') or (Pos(':' + nm + ':', names) > 0) then Continue;

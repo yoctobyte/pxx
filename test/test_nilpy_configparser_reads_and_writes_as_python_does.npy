@@ -1,0 +1,63 @@
+# Every row is CPython 3.14's own output.
+import configparser as c, io
+def t(f):
+    try: print(repr(f()))
+    except Exception as e: print(type(e).__name__, repr(str(e)), e.args)
+print(len(c.__all__), c.MAX_INTERPOLATION_DEPTH, c.DEFAULTSECT)
+def rd(s, p=None):
+    if p is None: p = c.ConfigParser()
+    p.read_string(s); return p
+t(lambda: rd("a=1"))
+t(lambda: rd("[a]\nx=1\nx=2"))
+t(lambda: rd("[a]\n[a]\n"))
+t(lambda: rd("[a]\njunk\nmore junk\nx=1"))
+t(lambda: rd("[a]\n=3\n"))
+p=rd("[DEFAULT]\nd=1\n[a]\nx = %(y)s\ny=%(d)s 100%%\nz=%(q)s\nw=50%\nv=%(x\nr=%(r)s\nm = one\n  two\n\n  three\n\nn: 4\n e = 5\n")
+for k in "xyzwvrmn": t(lambda: p.get("a",k))
+t(lambda: p.items("a", raw=True)); t(lambda: p.items("a"))
+t(lambda: list(p)); t(lambda: p["a"]); t(lambda: p["zz"]); t(lambda: p["a"]["zz"])
+t(lambda: p["a"].get("zz")); t(lambda: p["a"].getint("n")); t(lambda: p.getboolean("a","n")); t(lambda: p["a"].getboolean("n", fallback=3))
+t(lambda: p.get("a","zz")); t(lambda: p.get("b","zz")); t(lambda: p.getint("a","zz",fallback="k")); t(lambda: p.getint("a", "d")); t(lambda: p["a"].getfloat("d"))
+t(lambda: p.set("a","x",3)); t(lambda: p.set("a","x","50%")); t(lambda: p.set("b","x","5")); t(lambda: p.set("a","x"))
+t(lambda: p.add_section("a")); t(lambda: p.add_section("DEFAULT")); t(lambda: p.add_section(3))
+t(lambda: p.options("b")); t(lambda: p.items("b")); t(lambda: p.remove_option("b","x")); t(lambda: p.remove_option("a","n")); t(lambda: p.remove_section("b"))
+p["k"] = {"A": "1"}
+t(lambda: p["k"].name); t(lambda: p["k"].parser is p); t(lambda: dict(p["k"])); t(lambda: len(p)); t(lambda: len(p["k"]))
+def dl(m, k): del m[k]
+def st(m, k, v): m[k] = v
+t(lambda: dl(p, "DEFAULT")); t(lambda: dl(p, "nn")); t(lambda: dl(p["k"], "nn")); t(lambda: st(p["k"], "a", 4)); t(lambda: st(p["k"], "b", "x%"))
+t(lambda: p.read(["/nonexist","/etc/hostname2"]))
+t(lambda: p.read_dict({"k":{"a":2,"b":None},"n":{}})); t(lambda: p["k"]["a"]); t(lambda: p["k"]["b"])
+t(lambda: p.read_dict({"d":{"A":1,"a":2}}))
+def w(p, space=True):
+    s=io.StringIO(); p.write(s, space_around_delimiters=space); return s.getvalue()
+t(lambda: w(p)); t(lambda: w(p, False))
+q=rd("[a]\nflag\nx=\n k\ny = 1 ; c\n", c.ConfigParser(allow_no_value=True, inline_comment_prefixes=";")); t(lambda: q.items("a")); t(lambda: w(q)); t(lambda: q.get("a", "flag")); t(lambda: q["a"]["flag"]); t(lambda: q.has_option("a", "FLAG"))
+t(lambda: rd("[a]\nflag\n more\n", c.ConfigParser(allow_no_value=True)))
+t(lambda: rd("[a]\nx=\n", c.ConfigParser(empty_lines_in_values=False)).items("a"))
+t(lambda: rd("[a]\nx=1\n\n 2\n", c.ConfigParser(empty_lines_in_values=False)).items("a"))
+t(lambda: rd("[a]\nx=1\n # note\n 2\n\n\n[b]\n").items("a"))
+q=c.ConfigParser(interpolation=c.ExtendedInterpolation()); q.read_string("[a]\nx=${y}$$\ny=${b:z}\nw=$q\nu=${k\nv=${b:z:z}\ns=${nope}\nt=${c:d}\nr=${r}\n[b]\nz=9${y}\ny=q\n")
+for k in "xywuvstr": t(lambda: q.get("a",k))
+t(lambda: q.set("a","x","$q")); t(lambda: q.set("a", "x", "${y}$$"))
+q=c.ConfigParser(delimiters=("=",),comment_prefixes=("//",)); q.read_string("[a]\nx:y = 1\n// c\n"); t(lambda:q.items("a"))
+q=c.ConfigParser(converters={"list":lambda v:v.split(",")}); q.read_string("[a]\nx=1,2\n"); t(lambda:q.getlist("a","x")); t(lambda:q["a"].getlist("x")); t(lambda: q["a"].getlist("k")); t(lambda: list(q.converters))
+t(lambda: dict(c.ConfigParser({"a":"1"}).defaults())); t(lambda: p.BOOLEAN_STATES)
+t(lambda: rd("[a]\nx=1\n", c.ConfigParser(default_section="a")).sections())
+t(lambda: rd("[a]\nx=1 \n  # c\n  y\n").items("a"))
+t(lambda: rd("[a] trailing\nx=1").sections()); t(lambda: rd("[a]b]\nx=1").sections()); t(lambda: rd("[]\nx=1").sections()); t(lambda: rd("[a\nx=1").sections())
+t(lambda: rd("[a]\nx=1\n[b]\n[a]\ny=2", c.ConfigParser(strict=False)).items("a"))
+t(lambda: p.get("a","x",vars={"X":"v"})); t(lambda: p.get("a","x",raw=True)); t(lambda: p.has_option("","d")); t(lambda: p.has_option("DEFAULT","d")); t(lambda: p.has_option("nono","d")); t(lambda: "a" in p); t(lambda: p.popitem()[0]); t(lambda: p.pop("k",3)); t(lambda: p.clear()); t(lambda: list(p)); t(lambda: p.pop("DEFAULT"))
+t(lambda: c.ConfigParser() == c.ConfigParser())
+q=c.ConfigParser(allow_unnamed_section=True); q.read_string("x=1\n[a]\ny=2\n"); t(lambda: len(q.sections())); t(lambda: q[c.UNNAMED_SECTION]["x"]); t(lambda: w(q)); t(lambda: q.sections())
+r = c.RawConfigParser(); r.read_string("[a]\nx=%(y)s\n"); t(lambda: r["a"]["x"]); t(lambda: r.set("a", "n", 5)); t(lambda: r.get("a", "n"))
+class Keep(c.ConfigParser):
+    def optionxform(self, s): return s
+q = Keep(); q.read_string("[S]\nCamelCase=1\n"); t(lambda: q.options("S")); t(lambda: "camelcase" in q["S"])
+for sec in p: print(sec)
+q = rd("[s1]\na=1\nb=2\n[s2]\nc=3\n")
+for name, sec in q.items(): print(name, dict(sec), list(sec.items()), list(sec.keys()), list(sec.values()))
+for k in q["s1"]: print(k, q["s1"][k], q["s1"].get(k, "z"), q["s1"].get("no", "z"))
+t(lambda: {s: dict(q.items(s)) for s in q.sections()})
+q["s1"].update(z="9"); q["s1"].setdefault("y", "8"); t(lambda: q["s1"].pop("a")); t(lambda: dict(q["s1"]))
+q.read_file(io.StringIO("[s3]\nv = 1\n")); t(lambda: q.sections())

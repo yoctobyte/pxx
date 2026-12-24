@@ -1,7 +1,6 @@
-# configparser as a Python module: lib/rtl/configparser.pas is NAMED for it, so
-# `from configparser import ConfigParser` resolves through the unit resolver.
-# optionxform is virtual, so a subclass can keep option-name case - which is the
-# only reason real code subclasses ConfigParser.
+# configparser as a Python module (lib/rtl/mimic_configparser.py).
+# A subclass with its own optionxform can keep option-name case - which is the
+# usual reason real code subclasses ConfigParser.
 from configparser import ConfigParser
 
 class KeepCase(ConfigParser):
@@ -12,11 +11,11 @@ INI = "[UI]\nWindowSize = 1280x800\n\n[Render]\nFontSize = 13\n# a comment\n"
 
 cfg = ConfigParser()
 cfg.read_string(INI)
-print("sections:", cfg.section_count())
+print("sections:", len(cfg.sections()))
 print("has UI:", cfg.has_section("UI"), "has nope:", cfg.has_section("nope"))
 print("get:", cfg.get("UI", "WindowSize"))
 print("default lowercases:", cfg.has_option("Render", "fontsize"))
-print("option:", cfg.option_at("Render", 0), "=", cfg.value_at("Render", 0))
+print("option:", cfg.options("Render")[0], "=", cfg["Render"]["fontsize"])
 
 keep = KeepCase()
 keep.read_string(INI)

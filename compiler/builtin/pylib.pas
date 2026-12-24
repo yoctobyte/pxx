@@ -628,7 +628,10 @@ type
       get nil rather than a short object's neighbouring bytes. Everything in
       here casts it; pylib is the only code that ever stores into it. }
     function GetArgs: TPyList;
-    property args: TPyList read GetArgs;
+    { `e.args = (...)`: str(e) follows it, as in CPython }
+    procedure SetArgs(v: TPyList);
+    procedure SetArgsV(const v: Variant);
+    property args: TPyList read GetArgs write SetArgs;
   end;
   { `except Exception:` does not see the three BaseException descendants below
     (SystemExit, KeyboardInterrupt, GeneratorExit), as in CPython. Everything
@@ -7013,11 +7016,19 @@ function PyPropertyGet(obj: Pointer; const name: AnsiString;
   records). An unannotated NilPy getter returns a Variant, which is the common
   case by a wide margin. }
 var mi: PMethInfo; fv: TPyPropV; fi_: TPyPropI; fd: TPyPropD;
-    fs: TPyPropS; fb: TPyPropB;
+    fs: TPyPropS; fb: TPyPropB; al: TPyList;
 begin
   found := False;
   Result := pynone;
   if obj = nil then Exit;
+  if (name = 'args') and (TObject(obj) is BaseException) then
+  begin
+    al := BaseException(obj).GetArgs;
+    PyObjAsVar(al, Result);
+    PXXObjRelease(Pointer(al));
+    found := True;
+    Exit;
+  end;
   mi := PyFindPropAccessor(GetInstanceRTTI(obj), name, False);
   if (mi = nil) or (mi^.Code = nil) then Exit;
   case mi^.RetKind of
@@ -7067,6 +7078,12 @@ var mi: PMethInfo; pk: PInt64; ignored: Variant;
 begin
   Result := False;
   if obj = nil then Exit;
+  if (name = 'args') and (TObject(obj) is BaseException) then
+  begin
+    BaseException(obj).SetArgsV(val);
+    Result := True;
+    Exit;
+  end;
   mi := PyFindPropAccessor(GetInstanceRTTI(obj), name, True);
   if (mi = nil) or (mi^.Code = nil) then Exit;
   { Arity counts Self, so a one-value setter is 2. Anything else is not the
@@ -9268,7 +9285,7 @@ end;
 procedure PyDirName(d: TPyDict; const nm: AnsiString);
 begin
   if (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) and (Copy(nm, 1, 4) <> '_pxx') and
-     (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') then
+     (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') and (nm <> 'SetArgs') and (nm <> 'SetArgsV') then
     d.store(nm, True);
 end;
 
@@ -18726,7 +18743,7 @@ begin
     { RAISE — see PyIndexError. `int("abc")` is the shape
       bug-nilpy-int-parse-halts-instead-of-raising was opened for, and Python
       raises ValueError here. }
-    raise ValueError.Create('invalid literal for int() with base 10: ' + Chr(39) + s + Chr(39));
+    raise ValueError.Create('invalid literal for int() with base 10: ' + pyrepr_of(s));
   end;
   Result := v;
 end;
@@ -18779,7 +18796,7 @@ begin
       if (t[i] < '0') or (t[i] > '9') then begin ok := False; Break; end;
   end;
   if not ok then
-    raise ValueError.Create('invalid literal for int() with base 10: ' + Chr(39) + s + Chr(39));
+    raise ValueError.Create('invalid literal for int() with base 10: ' + pyrepr_of(s));
   { PXXPromoFromStr reads the sign itself and STOPS at the first non-digit —
     which is why the loop above must reject junk first: without it `int("12x")`
     would quietly answer 12 where pystr_to_int raises. }
@@ -22315,6 +22332,33 @@ begin
   Result := pynone;
   if (argsv <> nil) and (TPyList(argsv).count >= 2) then
     Result := TPyList(argsv).at(1);
+end;
+
+procedure BaseException.SetArgsV(const v: Variant);
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.extend(v);
+  SetArgs(l);
+  PXXObjRelease(Pointer(l));
+end;
+
+procedure BaseException.SetArgs(v: TPyList);
+var t: TPyList; i: Integer; one: Variant;
+begin
+  t := TPyList.Create;
+  if v <> nil then
+    for i := 0 to v.count - 1 do t.append(v.at(i));
+  t := pylist_mark_tuple(t);
+  pyexc_setargs(Self, t);
+  if t.count = 0 then msg := ''
+  else if t.count = 1 then
+  begin
+    one := t.at(0);
+    if Self is KeyError then msg := pyvar_repr(one) else msg := pystr_of(one);
+  end
+  else msg := pylist_repr(t);
+  PXXObjRelease(Pointer(t));      { the exception has its own }
 end;
 
 function BaseException.GetArgs: TPyList;

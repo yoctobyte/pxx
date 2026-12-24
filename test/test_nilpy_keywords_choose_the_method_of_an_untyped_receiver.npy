@@ -1,0 +1,20 @@
+# The receiver is not known: a candidate whose required parameter the keywords leave
+# out is not the pick, and setattr(o, "get" + n, v) does not reassign a method `get`.
+from typing import Any
+class A:
+    def g(self, sec, opt, *, fallback=1): return ("A", sec, opt, fallback)
+class B:
+    def g(self, opt, fallback=2, *, raw=0): return ("B", opt, fallback, raw)
+def f(x: Any): return x.g("n", fallback=3)
+def h(x: Any): return x.g("n", "m", fallback=4)
+print(f(B()))
+print(h(A()))
+try: f(A())
+except TypeError as e: print("TypeError")
+class P:
+    def get(self, sec: Any, opt: Any, *, fallback: Any = 1) -> Any: return ("P", sec, opt, fallback)
+def s(o: Any, n: Any): setattr(o, "get" + n, 3)
+def k(x): return x.get("n", "m")
+print(k({"n": 1}))
+print(k(P()))
+p = P(); s(p, "x"); print(p.getx)

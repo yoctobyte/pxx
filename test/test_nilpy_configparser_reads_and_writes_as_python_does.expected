@@ -1,0 +1,122 @@
+23 10 DEFAULT
+MissingSectionHeaderError "File contains no section headers.\nfile: '<string>', line: 1\n'a=1'" ('<string>', 1, 'a=1')
+DuplicateOptionError "While reading from '<string>' [line  3]: option 'x' in section 'a' already exists" ('a', 'x', '<string>', 3)
+DuplicateSectionError "While reading from '<string>' [line  2]: section 'a' already exists" ('a', '<string>', 2)
+ParsingError "Source contains parsing errors: '<string>'\n\t[line  2]: 'junk\\n'\n\t[line  3]: 'more junk\\n'" ('<string>',)
+ParsingError "Source contains parsing errors: '<string>'\n\t[line  2]: '=3\\n'" ('<string>',)
+'1 100%'
+'1 100%'
+InterpolationMissingOptionError "Bad value substitution: option 'z' in section 'a' contains an interpolation key 'q' which is not a valid option name. Raw value: '%(q)s'" ('z', 'a', '%(q)s', 'q')
+InterpolationSyntaxError "'%' must be followed by '%' or '(', found: '%'" ('w', 'a', "'%' must be followed by '%' or '(', found: '%'")
+InterpolationSyntaxError "bad interpolation variable reference '%(x'" ('v', 'a', "bad interpolation variable reference '%(x'")
+InterpolationDepthError "Recursion limit exceeded in value substitution: option 'r' in section 'a' contains an interpolation key which cannot be substituted in 10 steps. Raw value: '%(r)s'" ('r', 'a', '%(r)s')
+'one\ntwo\n\nthree'
+'4\ne = 5'
+[('d', '1'), ('x', '%(y)s'), ('y', '%(d)s 100%%'), ('z', '%(q)s'), ('w', '50%'), ('v', '%(x'), ('r', '%(r)s'), ('m', 'one\ntwo\n\nthree'), ('n', '4\ne = 5')]
+InterpolationMissingOptionError "Bad value substitution: option 'z' in section 'a' contains an interpolation key 'q' which is not a valid option name. Raw value: '%(q)s'" ('z', 'a', '%(q)s', 'q')
+['DEFAULT', 'a']
+<Section: a>
+KeyError "'zz'" ('zz',)
+KeyError "'zz'" ('zz',)
+None
+ValueError "invalid literal for int() with base 10: '4\\ne = 5'" ("invalid literal for int() with base 10: '4\\ne = 5'",)
+ValueError 'Not a boolean: 4\ne = 5' ('Not a boolean: 4\ne = 5',)
+ValueError 'Not a boolean: 4\ne = 5' ('Not a boolean: 4\ne = 5',)
+NoOptionError "No option 'zz' in section: 'a'" ('zz', 'a')
+NoSectionError "No section: 'b'" ('b',)
+'k'
+1
+1.0
+TypeError 'option values must be strings' ('option values must be strings',)
+ValueError "invalid interpolation syntax in '50%' at position 2" ("invalid interpolation syntax in '50%' at position 2",)
+NoSectionError "No section: 'b'" ('b',)
+TypeError 'option values must be strings' ('option values must be strings',)
+DuplicateSectionError "Section 'a' already exists" ('a', None, None)
+ValueError "Invalid section name: 'DEFAULT'" ("Invalid section name: 'DEFAULT'",)
+TypeError 'section names must be strings or UNNAMED_SECTION' ('section names must be strings or UNNAMED_SECTION',)
+NoSectionError "No section: 'b'" ('b',)
+NoSectionError "No section: 'b'" ('b',)
+NoSectionError "No section: 'b'" ('b',)
+True
+False
+'k'
+True
+{'a': '1', 'd': '1'}
+3
+2
+ValueError 'Cannot remove the default section.' ('Cannot remove the default section.',)
+KeyError "'nn'" ('nn',)
+KeyError "'nn'" ('nn',)
+TypeError 'option values must be strings' ('option values must be strings',)
+ValueError "invalid interpolation syntax in 'x%' at position 1" ("invalid interpolation syntax in 'x%' at position 1",)
+[]
+TypeError 'option values must be strings' ('option values must be strings',)
+'2'
+KeyError "'b'" ('b',)
+DuplicateOptionError "While reading from '<dict>': option 'a' in section 'd' already exists" ('d', 'a', '<dict>', None)
+'[DEFAULT]\nd = 1\n\n[a]\nx = %(y)s\ny = %(d)s 100%%\nz = %(q)s\nw = 50%\nv = %(x\nr = %(r)s\nm = one\n\ttwo\n\t\n\tthree\n\n[k]\na = 2\n\n[d]\na = 1\n\n'
+'[DEFAULT]\nd=1\n\n[a]\nx=%(y)s\ny=%(d)s 100%%\nz=%(q)s\nw=50%\nv=%(x\nr=%(r)s\nm=one\n\ttwo\n\t\n\tthree\n\n[k]\na=2\n\n[d]\na=1\n\n'
+[('flag', ''), ('x', '\nk'), ('y', '1')]
+'[a]\nflag\nx = \n\tk\ny = 1\n\n'
+None
+None
+True
+MultilineContinuationError "Key without value continued with an indented line.\nfile: '<string>', line: 3\n' more\\n'" ('<string>', 3, ' more\n')
+[('x', '')]
+ParsingError "Source contains parsing errors: '<string>'\n\t[line  4]: ' 2\\n'" ('<string>',)
+[('x', '1\n2')]
+'9q$'
+'9q'
+InterpolationSyntaxError "'$' must be followed by '$' or '{', found: '$q'" ('w', 'a', "'$' must be followed by '$' or '{', found: '$q'")
+InterpolationSyntaxError "bad interpolation variable reference '${k'" ('u', 'a', "bad interpolation variable reference '${k'")
+InterpolationSyntaxError "More than one ':' found: ''" ('v', 'a', "More than one ':' found: ''")
+InterpolationMissingOptionError "Bad value substitution: option 's' in section 'a' contains an interpolation key 'nope' which is not a valid option name. Raw value: '${nope}'" ('s', 'a', '${nope}', 'nope')
+InterpolationMissingOptionError "Bad value substitution: option 't' in section 'a' contains an interpolation key 'c:d' which is not a valid option name. Raw value: '${c:d}'" ('t', 'a', '${c:d}', 'c:d')
+InterpolationDepthError "Recursion limit exceeded in value substitution: option 'r' in section 'a' contains an interpolation key which cannot be substituted in 10 steps. Raw value: '${r}'" ('r', 'a', '${r}')
+ValueError "invalid interpolation syntax in '$q' at position 0" ("invalid interpolation syntax in '$q' at position 0",)
+None
+[('x:y', '1')]
+['1', '2']
+['1', '2']
+None
+['boolean', 'float', 'int', 'list']
+{'a': '1'}
+{'1': True, 'yes': True, 'true': True, 'on': True, '0': False, 'no': False, 'false': False, 'off': False}
+[]
+[('x', '1\ny')]
+['a']
+['a]b']
+MissingSectionHeaderError "File contains no section headers.\nfile: '<string>', line: 1\n'[]\\n'" ('<string>', 1, '[]\n')
+MissingSectionHeaderError "File contains no section headers.\nfile: '<string>', line: 1\n'[a\\n'" ('<string>', 1, '[a\n')
+[('x', '1'), ('y', '2')]
+'v'
+'%(y)s'
+True
+True
+False
+True
+'a'
+<Section: k>
+None
+['DEFAULT']
+ValueError 'Cannot remove the default section.' ('Cannot remove the default section.',)
+True
+2
+'1'
+'x = 1\n\n[a]\ny = 2\n\n'
+[<UNNAMED_SECTION>, 'a']
+'%(y)s'
+None
+5
+['CamelCase']
+False
+DEFAULT
+DEFAULT {} [] [] []
+s1 {'a': '1', 'b': '2'} [('a', '1'), ('b', '2')] ['a', 'b'] ['1', '2']
+s2 {'c': '3'} [('c', '3')] ['c'] ['3']
+a 1 1 z
+b 2 2 z
+{'s1': {'a': '1', 'b': '2'}, 's2': {'c': '3'}}
+'1'
+{'b': '2', 'z': '9', 'y': '8'}
+['s1', 's2', 's3']

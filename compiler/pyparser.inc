@@ -23889,6 +23889,39 @@ begin
   end;
 end;
 
+{ A call with keywords leaves a parameter of the METHOD pi (slot 0 is self) with
+  neither a value nor a default }
+function PyCallKwLeavesRequired(pi, parenTok: Integer): Boolean;
+var k, depth, nPos, nKw: Integer; names: AnsiString;
+begin
+  Result := False;
+  if (parenTok < 0) or (Tokens[parenTok].Kind <> tkLParen) then Exit;
+  nKw := 0; names := ':';
+  k := parenTok + 1; depth := 1;
+  while (k < TokCount) and (depth > 0) do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(depth)
+    else if (depth = 1) and (Tokens[k].Kind = tkIdent) and (k + 1 < TokCount) and
+            (Tokens[k + 1].Kind = tkAssign) and
+            (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+    begin
+      Inc(nKw);
+      names := names + GetTokenStr(k) + ':';
+    end;
+    Inc(k);
+  end;
+  if nKw = 0 then Exit;
+  nPos := PyCallArgCountAt(parenTok) - nKw;
+  for k := nPos + 1 to Procs[pi].ParamCount - 1 do
+    if (k < MAX_PROC_PARAMS) and (not ProcParamHasDefault[pi * MAX_PROC_PARAMS + k]) and
+       (Pos(':' + Procs[pi].Params[k].Name + ':', names) = 0) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 { Does this call's argument list carry a `*seq` (or `**mapping`, which lexes as
   two tkStar) unpack at the top level?
 
@@ -27555,6 +27588,16 @@ begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
     end;
+  end;
+
+  { ...and the pick has a REQUIRED parameter this call neither reaches by position
+    nor names, `x.get("n", fallback=3)` with get(section, option, *, fallback)
+    declared first: the receiver decides. }
+  if (nDual > 0) and (hitPi >= 0) and (CurTok.Kind = tkLParen) and
+     (not PyCallHasStarArgAt(TokPos - 1)) and PyCallKwLeavesRequired(hitPi, TokPos - 1) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
   end;
 
   { Same question again, answered by ARITY rather than by a keyword. A keyword
@@ -59827,10 +59870,11 @@ begin
   Result := CurTok.SVal;
   dotted := CurTok.SVal;
   { Python's `random` is lib/rtl/mimic_random.py; lib/rtl/random.pas has the
-    name in Pascal and would be found first. The same for `platform`.
+    name in Pascal and would be found first. The same for `platform` and
+    `configparser`.
     Not after a dot (`from .random import x` is the package's own), and not when the
     program has a module of that name beside it, which comes first in Python. }
-  if ((dotted = 'random') or (dotted = 'platform')) and
+  if ((dotted = 'random') or (dotted = 'platform') or (dotted = 'configparser')) and
      ((TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkDot)) and
      ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
      not (ElfRtFileExists(SourceFileDir + dotted + '.py') or
@@ -65092,7 +65136,11 @@ begin
           Third site of one family, after PyIsClassTypeExact (typing) and
           PyIsExactCtorName (construction)
           (bug-nilpy-a-lowercase-name-is-hijacked-by-a-case-matching-class). }
-        if (ci >= 0) and (not PyIsClassTypeExact(fieldName)) then
+        if (ci >= 0) and (not PyIsClassTypeExact(fieldName)) and
+           { `configparser.Error` beside os's `error`: asked in its own module }
+           not ((PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) and
+                (FindUClassInUnit(fieldName, PyQualNameUnit) = ci) and
+                PyIsExactCtorNameInUnit(fieldName, PyQualNameUnit)) then
           ci := -1;
         { A BUILTIN type name as a RECEIVER — `list.append(self, x)`,
           `dict.__getitem__(self, k)`: how a subclass of a builtin reaches the

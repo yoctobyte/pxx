@@ -2780,6 +2780,10 @@ begin
   Result := -1;
   name2 := name;
   lo := ULower(name2);
+  { Exception.Message is Pascal's. Python's exceptions have no `message`; a class
+    that assigns self.message has an attribute of its own, of any type. Found
+    here, a list was stored as the string's pointer. }
+  if NilPyUserCode and (name = 'message') and (ci >= 0) and (FindUField(ci, 'argsv') >= 0) then Exit;
   curr := ci;
   while curr >= 0 do
   begin

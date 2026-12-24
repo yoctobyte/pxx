@@ -1,0 +1,10 @@
+one more ('one more',) A('one more')
+(1, 'b') (1, 'b')
+'' ()
+'z' ('z',)
+('p', 2) ('p', 2) msg p
+msg p ('p', 2) msg p
+4 (4,)
+other ('other',) msg p
+other ('other',) ['p']
+msg p ['p'] False

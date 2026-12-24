@@ -1,0 +1,33 @@
+# e.args can be assigned: str(e) follows it. A class that sets self.message has an
+# attribute of its own (Pascal's Message string took a list's pointer).
+class A(Exception): pass
+class M(Exception):
+    def __init__(self, a, b):
+        self.message = "msg " + a
+        Exception.__init__(self, self.message)
+        self.args = (a, b)
+class N(M):
+    def __str__(self): return self.message
+try:
+    try: raise A("one")
+    except A as e:
+        e.args = (e.args[0] + " more",)
+        raise
+except A as e: print(e, e.args, repr(e))
+e = A("x"); e.args = (1, "b"); print(e, e.args); e.args = (); print(repr(str(e)), e.args)
+e = KeyError("k"); e.args = ("z",); print(e, e.args)
+m = M("p", 2); print(m, m.args, m.message)
+n = N("p", 2); print(n, n.args, n.message)
+e = ValueError(3); e.args = [4]; print(e, e.args)
+class Q(Exception):
+    def __init__(self, a):
+        self.message = "msg " + a
+        super().__init__("other")
+q = Q("p"); print(q, q.args, q.message)
+class K(Exception):
+    def __init__(self, a):
+        super().__init__("other")
+        self.message = [a]
+k = K("p"); print(k, k.args, k.message)
+def f(x): return x.message
+print(f(q), f(k), hasattr(ValueError("x"), "message"))
