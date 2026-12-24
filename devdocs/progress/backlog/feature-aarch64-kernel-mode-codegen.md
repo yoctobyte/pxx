@@ -166,3 +166,19 @@ GlobFixHiLo (riscv32's lui/addi pair is the same shape). The 23 sites
 call the helper instead of spelling the literal. DynCall gains movk G2/G3
 (or becomes adrp+add too). Then every aarch64 row and the dropbear and
 nilpy aarch64 runs, since it touches every global access.
+
+## 2026-12-24 (pxx2): globals by adrp + add
+
+EmitLoadGlobAddrA64 is `adrp xD, X; add xD, xD, :lo12:X` (GlobFixHiLo on
+the fixup), and the 21 sites that spelled the 4-byte literal call it. The
+executable writer fills both fields (PatchA64AdrpAdd), an object carries
+ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC, and pxx --link applies them. A global
+is reached from anywhere within 4 GiB of the code, so a kernel at
+0xFFFFFFFF80000000 can address its own .data and .bss, and every access
+is a word shorter. Two hand-counted branches stepped over the old three
+words (the signal handler's hook load, the TLS base) and were
+re-counted. test-aarch64 passes on seven (job 20261224-165123-4096, with
+frank's unrelated Random row left out).
+
+Still 32-bit: inline asm's adrp/ldr = (a literal, casm_a64.inc) and
+DynCall's movz/movk (one pair per external call).

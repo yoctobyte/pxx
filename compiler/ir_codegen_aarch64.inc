@@ -5,6 +5,7 @@
   Registers used: x0 for expression results, x1..x7 for arguments/temporaries. }
 
 procedure IREmitNodeAarch64(node: Integer); forward;
+procedure EmitLoadGlobAddrA64(rd: Integer; offset: Integer); forward;
 
 procedure EmitLoadArgvPtrA64;
 { On entry x0 = argv index. Returns x0 = argv[index] C-string pointer. }
@@ -22,9 +23,7 @@ begin
     loaded pointer is neutralised after so the caller gets nil. This is the ONE
     loader both the managed and the frozen path call, so both are fixed here.
     bug-a-argv-to-frozen-string-is-unchecked-on-four-untested-targets }
-  EmitI32($18000041);                         { ldr w1, [pc+8] }
-  EmitI32($14000002);                         { b [pc+8] }
-  EmitGlobRef(BSS_INITIAL_RSP);
+  EmitLoadGlobAddrA64(1, BSS_INITIAL_RSP);
   EmitI32($F9400021);                         { ldr x1, [x1] = initial sp }
   EmitI32($F9400022);                         { ldr x2, [x1] = argc }
   EmitI32($EB02001F);                         { cmp x0, x2 }
@@ -110,11 +109,23 @@ begin
   EmitDataRef(dataOff);
 end;
 
+{ x[rd] := the address of a global (BSS or .data offset): `adrp xD, X` +
+  `add xD, xD, :lo12:X`, PC-relative, so it reaches the global wherever the
+  image is linked -- a kernel at 0xFFFFFFFF80000000 included. It was a 4-byte
+  literal (`ldr wD, [pc+8]; b .+8; .word X`, ABS32), which cannot hold an
+  address above 4 GiB. The fixup is EmitGlobRef's at the adrp with
+  GlobFixHiLo set (riscv32's lui/addi pair is the same shape): the writers
+  fill the page into the adrp and the low 12 bits into the add, or write
+  ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC. feature-aarch64-kernel-mode-codegen }
 procedure EmitLoadGlobAddrA64(rd: Integer; offset: Integer);
+var at: Integer;
 begin
-  EmitI32($18000040 or rd);  { ldr w[rd], [pc+8] }
-  EmitI32($14000002);        { b [pc+8] }
-  EmitGlobRef(offset);
+  at := CodeLen;
+  EmitGlobRef(offset);                   { 4 placeholder bytes: the adrp }
+  GlobFixHiLo[GlobFixCount - 1] := True;
+  Code[at] := Byte(rd);                  { adrp xD, 0 }
+  Code[at + 1] := 0; Code[at + 2] := 0; Code[at + 3] := $90;
+  EmitI32($91000000 or (rd shl 5) or rd);   { add xD, xD, #0 }
 end;
 
 procedure IREmitLeaveExceptionFramesAarch64(count: Integer);
@@ -122,9 +133,7 @@ var i: Integer;
 begin
   for i := 1 to count do
   begin
-    EmitI32($18000041);                                         { ldr w1, [pc+8] }
-    EmitI32($14000002);                                         { b [pc+8] }
-    EmitGlobRef(BSS_EXC_TOP);
+    EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
     EmitI32($F94003E2);                                         { ldr x2, [sp] }
     EmitI32($F9000022);                                         { str x2, [x1] }
     EmitI32($910203FF);                                         { add sp, sp, #128 }
@@ -335,10 +344,10 @@ begin
   EmitI32($F900012B);   { str  x11, [x9] }
 
   EmitI32($7100041F);   { cmp  w0, #1 }
-  EmitI32($5400014B);   { b.lt .out  (+10 words — the glob load below is 3 words) }
+  EmitI32($5400012B);   { b.lt .out  (+9 words — the glob load below is 2 words) }
   EmitI32($7101001F);   { cmp  w0, #64 }
-  EmitI32($5400010C);   { b.gt .out  (+8 words) }
-  EmitLoadGlobAddrA64(9, BSS_SIG_HOOKS);        { x9 = &hooks (3 words) }
+  EmitI32($540000EC);   { b.gt .out  (+7 words) }
+  EmitLoadGlobAddrA64(9, BSS_SIG_HOOKS);        { x9 = &hooks (2 words: adrp + add) }
   EmitI32($5100040A);   { sub  w10, w0, #1 }
   EmitI32($F86A792B);   { ldr  x11, [x9, x10, lsl #3] }
   EmitI32($B400008B);   { cbz  x11, .dfl  (+4 words) }
@@ -1355,9 +1364,7 @@ begin
   { x9 := the address to load from. }
   if Syms[idx].Kind = skGlobal then
   begin
-    EmitI32($18000049);  { ldr w9, [pc+8] }
-    EmitI32($14000002);  { b [pc+8] }
-    EmitGlobRef(Syms[idx].Offset);
+    EmitLoadGlobAddrA64(9, Syms[idx].Offset);
   end
   else
   begin
@@ -1650,9 +1657,7 @@ begin
     EmitI32($1E260000);    { fmov w0, s0 }
     if Syms[idx].Kind = skGlobal then
     begin
-      EmitI32($18000041);  { ldr w1, [pc+8] }
-      EmitI32($14000002);  { b [pc+8] }
-      EmitGlobRef(Syms[idx].Offset);
+      EmitLoadGlobAddrA64(1, Syms[idx].Offset);
       EmitI32($B9000020);  { str w0, [x1] }
     end
     else
@@ -1677,9 +1682,7 @@ begin
   begin
     if Syms[idx].Kind = skGlobal then
     begin
-      EmitI32($18000049);  { ldr w9, [pc+8] }
-      EmitI32($14000002);  { b [pc+8] }
-      EmitGlobRef(Syms[idx].Offset);
+      EmitLoadGlobAddrA64(9, Syms[idx].Offset);
     end
     else
     begin
@@ -1695,9 +1698,7 @@ begin
 
   if Syms[idx].Kind = skGlobal then
   begin
-    EmitI32($18000041);  { ldr w1, [pc+8] }
-    EmitI32($14000002);  { b [pc+8] }
-    EmitGlobRef(Syms[idx].Offset);
+    EmitLoadGlobAddrA64(1, Syms[idx].Offset);
     if sz = 1 then
       EmitI32($39000020)  { strb w0, [x1] }
     else if sz = 2 then
@@ -1767,9 +1768,7 @@ procedure EmitLoadVarAddrA64(idx: Integer);
 begin
   if Syms[idx].Kind = skGlobal then
   begin
-    EmitI32($18000040);  { ldr w0, [pc+8] }
-    EmitI32($14000002);  { b [pc+8] }
-    EmitGlobRef(Syms[idx].Offset);
+    EmitLoadGlobAddrA64(0, Syms[idx].Offset);
   end
   else if (Syms[idx].Kind = skParam) and Syms[idx].IsRef then
   begin
@@ -2758,9 +2757,7 @@ begin
           Mirrors the x86-64/i386/arm32 raw-lea implementations. }
         if Syms[IRA[node]].Kind = skGlobal then
         begin
-          EmitI32($18000040);  { ldr w0, [pc+8] }
-          EmitI32($14000002);  { b [pc+8] }
-          EmitGlobRef(Syms[IRA[node]].Offset);
+          EmitLoadGlobAddrA64(0, Syms[IRA[node]].Offset);
         end
         else
         begin
@@ -2885,10 +2882,8 @@ begin
         EmitI32($D53BD040);               { mrs  x0, tpidr_el0 }
         EmitI32($F9400009);               { ldr  x9, [x0] }
         EmitI32($EB09001F);               { cmp  x0, x9 }
-        EmitI32($54000080);               { b.eq .own  (+4 words) }
-        EmitI32($18000040);               { ldr  w0, [pc+8] }
-        EmitI32($14000002);               { b    [pc+8] }
-        EmitGlobRef(BSS_TLS_MAIN);
+        EmitI32($54000060);               { b.eq .own  (+3 words: over the 2-word adrp + add) }
+        EmitLoadGlobAddrA64(0, BSS_TLS_MAIN);
                                           { .own: }
       end;
 
@@ -3825,9 +3820,7 @@ begin
           end;
           if specialId = Ord(tkArgCount) then
           begin
-            EmitI32($18000040);                 { ldr w0, [pc+8] }
-            EmitI32($14000002);                 { b [pc+8] }
-            EmitGlobRef(BSS_INITIAL_RSP);
+            EmitLoadGlobAddrA64(0, BSS_INITIAL_RSP);
             EmitI32($F9400000);                 { ldr x0, [x0] = initial sp }
             EmitI32($F9400000);                 { ldr x0, [x0] = argc }
             EmitI32($D1000400);                 { sub x0, x0, #1 }
@@ -5200,9 +5193,7 @@ begin
         IREmitNodeAarch64(IRB[node]);            { x0 = rhs addr }
         EmitI32($AA0003E2);                      { mov x2, x0 (rhs) }
         EmitI32($F84107E1);                      { ldr x1, [sp],#16 (lhs) }
-        EmitI32($18000043);                      { ldr w3, [pc+8] (scratch addr) }
-        EmitI32($14000002);                      { b .+8 }
-        EmitGlobRef(IRIVal[node]);
+        EmitLoadGlobAddrA64(3, IRIVal[node]);
         for i := 0 to 3 do
         begin
           EmitI32($F9400024 or (i * 1024));      { ldr x4, [x1, #i*8] }
@@ -5938,9 +5929,7 @@ begin
             before sp moves) so the landing pad can restore it. }
           FloatPoolSaveA64;
           EmitI32($D10203FF);                                         { sub sp, sp, #128 }
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_TOP);
+          EmitLoadGlobAddrA64(1, BSS_EXC_TOP);
           EmitI32($F9400022);                                         { ldr x2, [x1] }
           EmitI32($F90003E2);                                         { str x2, [sp] }
           EmitI32($910003E2);                                         { mov x2, sp }
@@ -6001,15 +5990,11 @@ begin
           if IRA[i] <> -1 then
           begin
             IREmitNodeAarch64(IRA[i]);                                { result in x0 }
-            EmitI32($18000041);                                       { ldr w1, [pc+8] }
-            EmitI32($14000002);                                       { b [pc+8] }
-            EmitGlobRef(BSS_EXC_OBJ);
+            EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
             EmitI32($F9000020);                                       { str x0, [x1] }
             classIdx := Integer(IRIVal[i]);
             EmitLoadImmA64(0, classIdx);                              { x0 = classIdx }
-            EmitI32($18000041);                                       { ldr w1, [pc+8] }
-            EmitI32($14000002);                                       { b [pc+8] }
-            EmitGlobRef(BSS_EXC_CLS);
+            EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
             EmitI32($F9000020);                                       { str x0, [x1] }
           end;
           IREmitCodeCall(ExcRaiseAddr);                                          { bl ExcRaiseAddr }
@@ -6018,9 +6003,7 @@ begin
       IR_EXC_STORE:
         begin
           si := IRA[i];
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(IRExcStoreSlot(i));
+          EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitStoreVarA64(si);
         end;
@@ -6028,9 +6011,7 @@ begin
       IR_EXC_MATCH:
         begin
           lblId := IRA[i];
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitLoadImmA64(1, Integer(IRIVal[i]));                      { x1 = expected }
           EmitI32($EB01001F);                                         { cmp x0, x1 (subs xzr, x0, x1) }
@@ -6049,9 +6030,7 @@ begin
       IR_EXC_MATCH_HIT:
         begin
           lblId := IRA[i];
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9400020);                                         { ldr x0, [x1] }
           EmitLoadImmA64(1, Integer(IRIVal[i]));                      { x1 = expected }
           EmitI32($EB01001F);                                         { cmp x0, x1 (subs xzr, x0, x1) }
@@ -6070,26 +6049,18 @@ begin
       IR_EXC_PARK:
         begin
           IREmitNodeAarch64(IRA[i]);                                  { result in x0 }
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(IRExcStoreSlot(i));
+          EmitLoadGlobAddrA64(1, IRExcStoreSlot(i));
           EmitI32($F9000020);                                         { str x0, [x1] }
         end;
 
       IR_EXC_CLEAR:
         begin
           EmitI32($D2800000);                                         { movz x0, #0 }
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_OBJ);
+          EmitLoadGlobAddrA64(1, BSS_EXC_OBJ);
           EmitI32($F9000020);                                         { str x0, [x1] }
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_CLS);
+          EmitLoadGlobAddrA64(1, BSS_EXC_CLS);
           EmitI32($F9000020);                                         { str x0, [x1] }
-          EmitI32($18000041);                                         { ldr w1, [pc+8] }
-          EmitI32($14000002);                                         { b [pc+8] }
-          EmitGlobRef(BSS_EXC_ADDR);
+          EmitLoadGlobAddrA64(1, BSS_EXC_ADDR);
           EmitI32($F9000020);                                         { str x0, [x1] }
         end;
 

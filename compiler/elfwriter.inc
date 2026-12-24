@@ -2460,6 +2460,24 @@ begin
   ObsdPinVA := ImageBase + codeOffset + a;
 end;
 
+{ aarch64 `adrp xD; add xD, xD, #lo12` at pos (EmitLoadGlobAddrA64): the
+  4 KiB page distance from pc into the adrp, the low 12 bits into the add.
+  feature-aarch64-kernel-mode-codegen }
+procedure PatchA64AdrpAdd(pos: Integer; pc, addr: Int64);
+var d, w: Int64;
+begin
+  d := (addr and not Int64($FFF)) - (pc and not Int64($FFF));
+  if (d < -(Int64(1) shl 32)) or (d >= (Int64(1) shl 32)) then
+    ErrorNoPos('aarch64: a global is more than 4 GiB from the code that uses it (adrp)');
+  d := d div 4096;
+  w := $90000000 or (Code[pos] and $1F);
+  w := w or ((d and 3) shl 29) or (((d shr 2) and $7FFFF) shl 5);
+  Patch32(pos, w);
+  w := Int64(Code[pos + 4]) or (Int64(Code[pos + 5]) shl 8) or (Int64(Code[pos + 6]) shl 16) or (Int64(Code[pos + 7]) shl 24);
+  w := (w and $FFC003FF) or ((addr and $FFF) shl 10);
+  Patch32(pos + 4, w);
+end;
+
 procedure ApplyImageFixups(codeVA, dataBase, bssBase, entry: Int64);
 { Resolve every code and data fixup against the addresses an IMAGE will have.
   One copy, because there were two and they had already drifted: writeELF is
@@ -2522,6 +2540,8 @@ begin
       Patch32(GlobFix[i].CodePos,
               addr - (codeVA + GlobFix[i].CodePos + 4
                       + GlobFixTrail[i]))
+    else if GlobFixHiLo[i] and (TargetArch = TARGET_AARCH64) then
+      PatchA64AdrpAdd(GlobFix[i].CodePos, codeVA + GlobFix[i].CodePos, addr)
     else
       Patch32(GlobFix[i].CodePos, addr);
   end;
@@ -8069,7 +8089,7 @@ procedure ObjBuildTextRelocsA64(firstGlobal, extSym0, impSym0,
   carries an overflow check, and a linker refuses rather than truncating. An
   ABS64 here would write eight bytes over four and destroy the branch that
   follows the literal. }
-var i, dsym: Integer;
+var i, dsym, rty, rty2, rsym: Integer; radd: Int64;
 begin
   { Section syms: 1 = .text, 2 = .data, 3 = .bss -- the same three the caller
     writes, and this object keeps that numbering so the two writers' symbol
@@ -8109,12 +8129,15 @@ begin
       if dsym >= 0 then
         dsym := firstGlobal + numExportProcs + ObjDataExportOrdinal(dsym);
     end;
-    if dsym >= 0 then
-      ObjRelPush(GlobFix[i].CodePos, dsym, 258, 0)
-    else if SymOffIsData(GlobFix[i].BSSoff) then
-      ObjRelPush(GlobFix[i].CodePos, 2, 258, SymOffDataPart(GlobFix[i].BSSoff))
-    else
-      ObjRelPush(GlobFix[i].CodePos, 3, 258, GlobFix[i].BSSoff);
+    { an adrp + add pair (EmitLoadGlobAddrA64): ADR_PREL_PG_HI21 on the
+      adrp, ADD_ABS_LO12_NC on the add, the same symbol and addend; else the
+      ABS32 of a 4-byte literal (inline asm's) }
+    if GlobFixHiLo[i] then begin rty := 275; rty2 := 277; end else begin rty := 258; rty2 := -1; end;
+    if dsym >= 0 then begin rsym := dsym; radd := 0; end
+    else if SymOffIsData(GlobFix[i].BSSoff) then begin rsym := 2; radd := SymOffDataPart(GlobFix[i].BSSoff); end
+    else begin rsym := 3; radd := GlobFix[i].BSSoff; end;
+    ObjRelPush(GlobFix[i].CodePos, rsym, rty, radd);
+    if rty2 > 0 then ObjRelPush(GlobFix[i].CodePos + 4, rsym, rty2, radd);
   end;
   { The external call. DynCallCodePos is the movz; the movk is four bytes on.
     The operand names OUR GOT slot in .data, never the callee -- the slot's own
