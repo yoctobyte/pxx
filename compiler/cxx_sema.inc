@@ -6026,6 +6026,9 @@ begin
     CtNKid[n] := -1;
   end;
   if a >= 0 then CxsExpr(a);
+  { NormalCtor_t (callDefaultCtor<P>): the template-id is its
+    specialization (llvm's INITIALIZE_PASS emitted the bare name) }
+  if a >= 0 then CxsTemplateIdArg(a);
   if (a >= 0) and CtIsRef(t) then
   begin
     { static_cast<const T (&)[N]> (w) of a class to a reference of a
@@ -7137,8 +7140,11 @@ begin
     CtNCat[n] := ccPrvalue;
     Exit;
   end;
+  { (a function template-id among them is its specialization, as in a
+    call: llvm's INITIALIZE_PASS, `new PassInfo (..., NormalCtor_t
+    (callDefaultCtor<P>), ...)`, emitted the bare template name) }
   k := CtNKid[n];
-  while k >= 0 do begin CxsExpr(k); k := CtNNext[k]; end;
+  while k >= 0 do begin CxsExpr(k); CxsTemplateIdArg(k); k := CtNNext[k]; end;
   { placement arguments: the kids of the call node the parser made }
   if CtNList[n] >= 0 then begin
     k := CtNKid[CtNList[n]];
@@ -8344,7 +8350,10 @@ begin
           if CxsIsAutoRet(rt) then rt := CxsDeduceRet(t, rt);
           if not CxsIsVoid(rt) then
           begin
-            if not CtIsRef(rt) then CxsDecay(t);
+            { not to a class: its constructor may take the array itself
+              (llvm StringLiteral's `template <N> StringLiteral (const char
+              (&)[N])`: `return "x";` in a member had no viable one) }
+            if not CtIsRef(rt) and not CxsIsClassT(CtUnqual(rt)) then CxsDecay(t);
             if CxsIsClassT(CtUnqual(rt)) and (CtNCat[t] = ccLvalue) and (CtNKind[t] = cnkName) and
                (CtNDecl[t] >= 0) and (CtDKind[CtNDecl[t]] <> cdkField) and not CtIsRef(CtDType[CtNDecl[t]]) and
                CxsAutomaticVar(CtNDecl[t]) and
