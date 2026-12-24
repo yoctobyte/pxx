@@ -64,6 +64,30 @@ grep -q '^drmhost\.o h ' "$R/units" || {
   echo "record: $CCLOG has no compile of host/drmhost.c: build/h/ was already built; remove its objects and rebuild under cclog.sh" >&2
   exit 1
 }
+# ...and so must every object the gcc link used: the shared kernel.a, ttm.a
+# and host.a of an earlier target are not recompiled either (nouveau after
+# i915: 31 undefined bsd_* at the on-site link). The link line's archive
+# members and loose objects, counted against the units.
+need=$(python3 -I - "$CCLOG" <<'PY'
+import shlex, subprocess, sys
+link = [l for l in open(sys.argv[1]) if 'drmhost-' in l and ' -c ' not in l and "'-c'" not in l]
+if not link: print(0); sys.exit()
+cd, cmd = link[-1].split(' && ', 1)
+d = cd[3:].strip()
+n = 0
+for a in shlex.split(cmd)[1:]:
+    if a.endswith('.a'):
+        n += len(subprocess.run(['ar', 't', a], cwd=d, capture_output=True, text=True).stdout.split())
+    elif a.endswith('.o'):
+        n += 1
+print(n)
+PY
+)
+have=$(wc -l < "$R/units")
+[ "$have" -ge "$need" ] || {
+  echo "record: $CCLOG compiles $have units, but the gcc link used $need objects: some were built before the log (another target's kernel.a/ttm.a/host.a); build into a fresh OUT= under cclog.sh" >&2
+  exit 1
+}
 
 # compile each once, here, under strace, exactly as onsite.sh will: what
 # the compiles open is the source set
