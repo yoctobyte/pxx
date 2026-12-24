@@ -4568,6 +4568,77 @@ begin
   Result := CxaListLen(CxaCVBases[c]) > 0;
 end;
 
+{ is expression e, a member's default initializer, a zero: `{}`, 0,
+  false, nullptr, '\0', possibly under an implicit conversion }
+function CxgZeroInitExpr(e: Integer): Boolean;
+begin
+  Result := False;
+  while (e >= 0) and (CtNKind[e] = cnkCast) and (CtNIVal[e] = 6) do e := CtNA[e];
+  if e < 0 then Exit;
+  case CtNKind[e] of
+    cnkInitList: Result := (CtNKid[e] < 0) or
+                           ((CtNNext[CtNKid[e]] < 0) and CxgZeroInitExpr(CtNKid[e]));
+    cnkIntLit, cnkBoolLit, cnkCharLit: Result := CtNIVal[e] = 0;
+    cnkNullptr: Result := True;
+  end;
+end;
+
+{ does default-initializing an object of class cls with static storage
+  only zero it, so the zero-filled storage already holds it and no
+  constructor may run? Its default constructor is implicit or defaulted,
+  no vptr, and every base and member is the same or has a zero
+  initializer. [basic.start.static]/2 makes that constant initialization:
+  llvm's `static ManagedStatic<CommandLineParser> GlobalParser`
+  (`constexpr ManagedStaticBase() = default`, `std::atomic<void *> Ptr{}`)
+  was constructed by cx_global_init, which wiped the command-line options
+  other files had registered from their own initializers
+  (SupportTests ProgramEnvTest.CreateProcessTrailingSlash) }
+function CxgStaticZeroInit(cls: Integer; depth: Integer): Boolean;
+var d, bl, i, t, ft, f: Integer;
+begin
+  Result := False;
+  if (cls < 0) or (depth > 32) or (CtDKind[cls] = cdkUnion) then Exit;
+  if CxbHasVptr(cls) or CxgHasVBases(cls) then Exit;
+  if CtDInner[cls] < 0 then Exit;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    f := d;
+    if (CtDKind[f] <> cdkFunc) and (CxsTmplFunc(f) >= 0) then f := CxsTmplFunc(f);
+    if (CtDKind[f] = cdkFunc) and ((CtDFlags[f] and cdfCtor) <> 0) then
+    begin
+      ft := CtDType[f];
+      { a constructor callable with no arguments must be the defaulted one;
+        any other constructor, even with defaults, is code to run }
+      if (ft < 0) or (CtTKind[ft] <> ctkFunc) then Exit;
+      if (CtListLen(CtTList[ft]) = 0) and ((CtDFlags[f] and cdfDefaulted) = 0) then Exit;
+      if (CtDKind[f] <> cdkFunc) or (f <> d) then Exit;
+    end;
+    if CtDKind[d] = cdkField then
+    begin
+      if CtDBody[d] >= 0 then
+      begin
+        if not CxgZeroInitExpr(CtDBody[d]) then Exit;
+      end
+      else if (CtDPattern[d] >= 0) and (CtDKind[CtDPattern[d]] = cdkField) and (CtDBody[CtDPattern[d]] >= 0) then
+        Exit;
+      t := CtUnqual(CtDType[d]);
+      while CtTKind[t] = ctkArray do t := CtUnqual(CtTSub[t]);
+      if CtTKind[t] in [ctkLRef, ctkRRef] then Exit;
+      if CxsIsClassT(t) and CxgNeedsCtor(CtTDecl[t], 0) and not CxgStaticZeroInit(CtTDecl[t], depth + 1) then Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    t := CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])];
+    if CxgNeedsCtor(t, 0) and not CxgStaticZeroInit(t, depth + 1) then Exit;
+  end;
+  Result := True;
+end;
+
+
 { ---- virtual bases: the complete-object (C1/D1) and base-object (C2/D2)
   flavours of constructors and destructors (Itanium 2.6, 5.1.4). A class
   with virtual bases has two: the complete one constructs the virtual
@@ -6134,7 +6205,7 @@ begin
     CxgTemps := saveTemps;
     Exit;
   end;
-  if (i < 0) and (cls >= 0) and CxgNeedsCtor(cls, 0) then
+  if (i < 0) and (cls >= 0) and CxgNeedsCtor(cls, 0) and not CxgStaticZeroInit(cls, 0) then
   begin
     { default initialization that runs code without a user constructor:
       `std::map<int, int> m;`, whose `map() = default` builds _Rb_tree_impl
