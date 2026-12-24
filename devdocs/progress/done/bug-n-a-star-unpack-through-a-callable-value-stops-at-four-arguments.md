@@ -145,7 +145,7 @@ cap), and an attribute holding a callable.
 
 ## Fixed
 
-PENDING-COMMIT: a star call through a value hands the list to
+e8e4b66dd4: a star call through a value hands the list to
 `pyvar_callv_kw_star`; the count is checked against the callee's own signature.
 Up to 16 declared parameters, any number for a callee that collects. Also: an
 instance with `__call__` called with four or more arguments (it segfaulted), a

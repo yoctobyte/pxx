@@ -15,7 +15,7 @@ owner: ""
 ## Fixed
 
 PySubModTargets (pysub.inc) sends it through a name of its own.
-Commit PENDING-COMMIT. Test: test_nilpy_module_class_attr_target.
+Commit 2abc51fa2e. Test: test_nilpy_module_class_attr_target.
 
 ## Log
 - 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.

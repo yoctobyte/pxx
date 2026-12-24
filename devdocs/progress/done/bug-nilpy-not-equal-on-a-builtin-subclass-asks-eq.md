@@ -16,7 +16,7 @@ status: done
 ## Fixed
 
 Such a class gets a `__ne__` that compares the contents (PySubBuiltinNe). With it: a `__ne__` a class writes itself is asked behind an untyped receiver too; `!=` negated `__eq__` there.
-Commit PENDING-COMMIT. Test: test_nilpy_not_equal_dunder.
+Commit 2abc51fa2e. Test: test_nilpy_not_equal_dunder.
 
 ## Log
 - 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit e8e4b66dd4.

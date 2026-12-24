@@ -1,0 +1,100 @@
+# loops, ifs, calls and unpacking in a class body
+import sys
+def cond(n): return n
+i = "global i"
+class A:
+    """doc"""
+    y = 2
+    t = 0
+    names = []
+    squares: dict = {}
+    n: int = 3
+    if cond(1) > 5:
+        x = 1
+    elif y == 2:
+        x = 5
+    else:
+        x = 9
+    for i in range(4):
+        t += i
+        names.append(f"n{i}{y}")
+        squares[i] = i * i
+    a, b = 1, 2.5
+    a += 5
+    print("body", a, b, x)
+    c = d = 4
+    try:
+        import json
+        has = True
+    except ImportError:
+        has = False
+    keep = 1
+    for tmp in "ab": keep += len(tmp)
+    del tmp
+    while n < 6: n += 1
+    z = [q * 2 for q in range(3)]
+    def show(self): return (self.x, self.t, self.a, A.b, self.names, i)
+print(A.x, A.t, A.names, A.squares, A.a, A.b, A.c + A.d, A.has, A.keep, A.n, A.z, A.i, i)
+print(A().show(), hasattr(A, "tmp"), hasattr(A, "x"))
+class B(A):
+    x = 7
+    if x > 3: w = x * 2
+print(B.x, B.w, B().show())
+class C:
+    if cond(0):
+        def g(self, a, b=2): return ("one", self.v, a, b)
+    else:
+        def g(self, a, b=2): return ("two", self.v, a, b)
+    def __init__(self): self.v = 7
+c = C()
+print(c.g(1), c.g(1, b=5), c.g(a=3))
+
+import sys
+from typing import TYPE_CHECKING
+DEBUG = False
+class C:
+    if TYPE_CHECKING:
+        q: int
+        def never(self) -> "Nope": ...
+    if sys.version_info >= (3, 5):
+        def f(self): return "new"
+        @property
+        def p(self): return self.v + 1
+    else:
+        def f(self): return "old"
+    if not DEBUG:
+        def h(self): return repr(self.v)
+    def g(self): return 0
+    if DEBUG:
+        def g(self): return 1
+    def __init__(self): self.v = 1
+    if False: pass
+c = C()
+print(c.f(), c.p, c.g(), len(c.h()))
+class Only:
+    if DEBUG:
+        x = 1
+print(hasattr(Only, "x"))
+class Outer:
+    base = 3
+    class Inner:
+        r = []
+        for k in range(2): r.append(k)
+    vals = []
+    for v in [5, 6]:
+        vals.append(v * base)
+print(Outer.Inner.r, Outer.vals, Outer().vals)
+class P:
+    x = 5
+    x = x + 1
+    if x: pass
+    with open("/dev/null") as fh: size = len(fh.read())
+print(P.x, P.size)
+
+class C:
+    def f(n): return n + 1
+    x = f(2)
+    print(x)
+    for i in range(2): x += f(i)
+print(C.x)
+

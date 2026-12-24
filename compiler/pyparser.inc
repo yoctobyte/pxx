@@ -3029,6 +3029,13 @@ begin
   if a = tyUnknown then begin Result := b; Exit; end;
   if b = tyUnknown then begin Result := a; Exit; end;
   if a = b then begin Result := a; Exit; end;
+  { a big int and a str or an object box, as a plain int and those do }
+  if (TypeIsPromoInt(a) and ((b = tyClass) or (b = tyString) or (b = tyAnsiString))) or
+     (TypeIsPromoInt(b) and ((a = tyClass) or (a = tyString) or (a = tyAnsiString))) then
+  begin
+    Result := tyVariant;
+    Exit;
+  end;
   if TypeIsPromoInt(a) or TypeIsPromoInt(b) then
   begin
     { Promotable int (a wide literal, or an expression it infected). It joins a
@@ -3190,10 +3197,6 @@ function PyWidenBinding(a, b: TTypeKind): TTypeKind;
 begin
   if (TypeIsPromoInt(a) and TypeIsFloat(b)) or
      (TypeIsPromoInt(b) and TypeIsFloat(a)) then
-    Result := tyVariant
-  { a name that is a big int here and a str or an object there }
-  else if (TypeIsPromoInt(a) and ((b = tyClass) or (b = tyString) or (b = tyAnsiString))) or
-          (TypeIsPromoInt(b) and ((a = tyClass) or (a = tyString) or (a = tyAnsiString))) then
     Result := tyVariant
   else if PyNumeric(a) and PyNumeric(b) and (a <> b) and
           (TypeIsFloat(a) <> TypeIsFloat(b)) then
@@ -54611,6 +54614,8 @@ begin
           the same reading that settled the Pascal half, not a new argument. }
         curOff := AlignTo(curOff, TypeFieldAlign(tk));
         AddUField(ci, Tokens[i].SOffset, Tokens[i].SLen, curOff, Ord(tk), REC_NONE);
+        { `LIMIT = 3` in a dataclass, no annotation, is no field of it }
+        UFldDcExtra[UFldCount - 1] := isDC and (Tokens[i + 1].Kind = tkAssign);
         Inc(curOff, sz);
       end;
       if (not caClassW) and (PyClsAttrCount < 256) then
@@ -54768,6 +54773,8 @@ begin
         sz := TypeSlotSize(tk);
         curOff := AlignTo(curOff, TypeFieldAlign(tk));
         AddUField(ci, Tokens[i].SOffset, Tokens[i].SLen, curOff, Ord(tk), k);
+        { `LIMIT = 3` in a dataclass, no annotation, is no field of it }
+        UFldDcExtra[UFldCount - 1] := isDC and (Tokens[i + 1].Kind = tkAssign);
         Inc(curOff, sz);
       end;
       while (i < bodyEnd) and (Tokens[i].Kind <> tkNewline) do Inc(i);
@@ -56646,7 +56653,7 @@ begin
   SetProcBodyAddrHere(procIdx);
   patchPos := EmitProcPrologue; Procs[procIdx].FramePatch := patchPos;
   EmitParamSpillsForTarget(procIdx, nparams);
-  seqHead := -1;
+  seqHead := PyClassAttrInitSeq(ci, Procs[procIdx].Params[0].SymIdx);
   for i := 1 to nparams - 1 do
   begin
     k := PyDcFlatUFld(ci, i - 1);   { an inherited field is stored through self too }
@@ -58164,7 +58171,8 @@ begin
       else if CurTok.Kind = tkDedent then Dec(k)
       else if (k = 0) and (CurTok.Kind = tkIdent) and
               (Tokens[TokPos - 2].Kind in [tkNewline, tkIndent, tkDedent]) and
-              (Tokens[TokPos].Kind in [tkAssign, tkColon]) and not isDC and
+              (Tokens[TokPos].Kind in [tkAssign, tkColon]) and
+              (not isDC or (Tokens[TokPos].Kind = tkAssign)) and
               (PyClsMethodAliasTarget(TokPos - 1, TokCount, ci) < 0) and
               not PyClsPropertyCallAt(TokPos - 1, TokCount, propGi, propSi) then
       begin
@@ -58251,7 +58259,7 @@ begin
       Next;
       PySkipNewlines;
     end
-    else if isDC and (CurTok.Kind = tkIdent) then
+    else if isDC and (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind <> tkAssign) then
     begin
       { A dataclass field line is already registered by the pre-pass and is
         normally just stepped over — its default is a folded constant. An

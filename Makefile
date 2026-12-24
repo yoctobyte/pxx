@@ -5324,21 +5324,13 @@ test-nilpy: $(COMPILER)
 	# the body read whatever was in the slot). .expected is CPython's own output.
 	./$(COMPILER) test/test_nilpy_wide_call_through_a_callable_value.npy $(TESTTMP)/test_nilpy_widecall26
 	$(TESTTMP)/test_nilpy_widecall26 | diff -u test/test_nilpy_wide_call_through_a_callable_value.expected -
-	# ...and the CEILING refuses rather than truncating, and NAMES the callee. A
-	# nameless `forwarded call got N arguments` out of a binary with 11711
-	# procedures says which mechanism failed and nothing else; locating the demo's
-	# own call took an AST census over 34 modules. The callee here is reached as a
-	# VALUE, so it has no Procs[] entry to name and the name comes from the source
-	# spelling (PyDynCalleeName) -- the variable for `fn(*xs)`, the attribute for
-	# `h.cb(*xs)`.
-	printf 'def nine(a, b, c, d, e, f, g, h, i):\n    return a\nfn = nine\nprint(fn(*[1, 2, 3, 4, 5, 6, 7, 8, 9]))\n' > $(TESTTMP)/nilpy_widecall_over.npy
-	@out=$$(./$(COMPILER) $(TESTTMP)/nilpy_widecall_over.npy $(TESTTMP)/nilpy_widecall_over26 2>&1 && $(TESTTMP)/nilpy_widecall_over26 2>&1); \
-	 printf '%s\n' "$$out" | grep -q 'fn(): forwarded call got 9 arguments, expected 0 to 8' \
-	  || { echo "wide call through a value: FAIL - nine arguments past the eight-deep ladder was not refused, or the message does not NAME the callee and the ceiling"; printf '%s\n' "$$out"; exit 1; }
-	printf 'class H:\n    def __init__(self):\n        self.cb = None\ndef nine(a, b, c, d, e, f, g, h, i):\n    return a\nh = H()\nh.cb = nine\nprint(h.cb(*[1, 2, 3, 4, 5, 6, 7, 8, 9]))\n' > $(TESTTMP)/nilpy_widecall_attr.npy
-	@out=$$(./$(COMPILER) $(TESTTMP)/nilpy_widecall_attr.npy $(TESTTMP)/nilpy_widecall_attr26 2>&1 && $(TESTTMP)/nilpy_widecall_attr26 2>&1); \
-	 printf '%s\n' "$$out" | grep -q 'cb(): forwarded call got 9 arguments, expected 0 to 8' \
-	  || { echo "wide call through a callable ATTRIBUTE: FAIL - not refused past the ceiling, or the message does not NAME the attribute"; printf '%s\n' "$$out"; exit 1; }
+	# ...and past eight, where the per-arity ladder ended.
+	printf 'def nine(a, b, c, d, e, f, g, h, i):\n    return (a, i)\nfn = nine\nprint(fn(*[1, 2, 3, 4, 5, 6, 7, 8, 9]))\n' > $(TESTTMP)/nilpy_widecall_over.npy
+	./$(COMPILER) $(TESTTMP)/nilpy_widecall_over.npy $(TESTTMP)/nilpy_widecall_over26
+	tools/expect_same.sh nilpy_widecall_over26 "$$($(TESTTMP)/nilpy_widecall_over26)" "(1, 9)"
+	printf 'class H:\n    def __init__(self):\n        self.cb = None\ndef nine(a, b, c, d, e, f, g, h, i):\n    return (a, i)\nh = H()\nh.cb = nine\nprint(h.cb(*[1, 2, 3, 4, 5, 6, 7, 8, 9]))\n' > $(TESTTMP)/nilpy_widecall_attr.npy
+	./$(COMPILER) $(TESTTMP)/nilpy_widecall_attr.npy $(TESTTMP)/nilpy_widecall_attr26
+	tools/expect_same.sh nilpy_widecall_attr26 "$$($(TESTTMP)/nilpy_widecall_attr26)" "(1, 9)"
 	# ...and the same ceiling for a callable FIELD reached on a DYNAMICALLY-TYPED
 	# receiver, which is a different pair of arms from the two above and was capped
 	# at FOUR in BOTH of them. The cap was stale in two spellings that no grep for
@@ -6341,6 +6333,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b32b_5 | diff -u test/test_nilpy_an_oserror_has_the_class_of_its_number.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_subprocess_writes_to_a_file.npy $(TESTTMP)/test_nilpy_b32b_6
 	$(TESTTMP)/test_nilpy_b32b_6 | diff -u test/test_nilpy_subprocess_writes_to_a_file.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_with_class_attributes.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_dataclass_with_class_attributes.expected -
+	./$(COMPILER) test/test_nilpy_class_body_statements_more.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_class_body_statements_more.expected -
+	./$(COMPILER) test/test_nilpy_class_body_statements.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_class_body_statements.expected -
 	./$(COMPILER) test/test_nilpy_global_radd.npy $(TESTTMP)/test_nilpy_nilpy26
 	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_global_radd.expected -
 	./$(COMPILER) test/test_nilpy_builtin_and_class_values.npy $(TESTTMP)/test_nilpy_nilpy26

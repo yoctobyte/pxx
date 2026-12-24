@@ -1,0 +1,21 @@
+# an unannotated class attribute of a dataclass is no field of it
+from dataclasses import dataclass, field, asdict, replace
+@dataclass
+class P:
+    KINDS = ("a", "b")
+    a: int
+    LIMIT = 3
+    b: int = 4
+    def big(self): return self.a > self.LIMIT
+    names = {}
+@dataclass
+class Q(P):
+    MORE = "m"
+    c: str = "c"
+    LIMIT = 9
+p = P(1); q = Q(5, 6, c="z")
+print(p, q, p.big(), q.big(), P.LIMIT, Q.LIMIT, q.KINDS, q.MORE)
+print(p == P(1, 4), asdict(q), replace(q, a=2))
+P.names["k"] = 1
+print(P.LIMIT, P(7).LIMIT, p.names, len(P.names))
+

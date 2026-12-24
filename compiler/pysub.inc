@@ -3819,10 +3819,10 @@ end;
   abbreviates: the passes that type module names look for a statement at the
   start of a line, and took a name bound here for one that never changes. }
 procedure PySubOneLineSuites(lo: Integer);
-var i, c, e, br, d, w: Integer; b: TPyTokBuf; hdr: Boolean;
+var i, c, e, br, d, w: Integer; b: TPyTokBuf; hdr, cls: Boolean;
 begin
   i := lo;
-  d := 0;          { inside this many blocks of a def or a class }
+  d := 0;          { inside this many blocks of a def }
   w := 0;
   while i < TokCount - 2 do
   begin
@@ -3855,9 +3855,10 @@ begin
     if (c >= TokCount - 1) or (Tokens[c].Kind <> tkColon) then begin Inc(i); Continue; end;
     if Tokens[c + 1].Kind = tkNewline then
     begin
+      cls := Tokens[i].Kind = tkClass;
       i := c + 1;
       while (i < TokCount - 1) and (Tokens[i].Kind = tkNewline) do Inc(i);
-      if not hdr and (Tokens[i].Kind = tkIndent) then begin d := 2; Inc(i); end;
+      if not hdr and not cls and (Tokens[i].Kind = tkIndent) then begin d := 2; Inc(i); end;
       Continue;
     end;
     e := c + 1;
@@ -3874,11 +3875,542 @@ begin
   end;
 end;
 
+function PySubStatic(a, z, lo: Integer): Integer;
+{ The value of the condition Tokens[a..z-1] when it is known before the program
+  runs: 1, 0, or -1. }
+var i, n: Integer; w: AnsiString; v: Int64;
+begin
+  Result := -1;
+  if a >= z then Exit;
+  if Tokens[a].Kind = tkNot then
+  begin
+    n := PySubStatic(a + 1, z, lo);
+    if n >= 0 then Result := 1 - n;
+    Exit;
+  end;
+  if z = a + 1 then
+  begin
+    case Tokens[a].Kind of
+      tkTrue: Result := 1;
+      tkFalse: Result := 0;
+      tkInteger: Result := Ord(Tokens[a].IVal <> 0);
+      tkIdent:
+        begin
+          w := PyLexTokText(a);
+          if w = 'TYPE_CHECKING' then begin Result := 0; Exit; end;
+          { a module name with one binding, `FLAG = True` before this }
+          n := 0;
+          for i := lo to TokCount - 2 do
+            if (Tokens[i].Kind = tkIdent) and PyNcIs(i, w) and (Tokens[i + 1].Kind <> tkColon) then
+              if PyNcLineStart(i, lo) and (Tokens[i + 1].Kind = tkAssign) and
+                 (Tokens[i + 2].Kind in [tkTrue, tkFalse]) and (Tokens[i + 3].Kind = tkNewline) and
+                 (PySubOuter(i, lo) < 0) and (i < a) then
+              begin
+                if n > 0 then begin Result := -1; Exit; end;
+                Inc(n);
+                Result := Ord(Tokens[i + 2].Kind = tkTrue);
+              end
+              else if (Tokens[i + 1].Kind in [tkAssign, tkComma]) or
+                      ((i > lo) and ((Tokens[i - 1].Kind in [tkFunction, tkClass, tkUses, tkComma]) or
+                                     PyNcIs(i - 1, 'as') or PyNcIs(i - 1, 'for') or PyNcIs(i - 1, 'global'))) or
+                      (Tokens[i + 2].Kind = tkAssign) then
+              begin
+                Result := -1;
+                Exit;
+              end;
+        end;
+    end;
+    Exit;
+  end;
+  if (z = a + 3) and PyNcIs(a, 'typing') and (Tokens[a + 1].Kind = tkDot) and PyNcIs(a + 2, 'TYPE_CHECKING') then
+    Result := 0
+  else if (z = a + 9) and PyNcIs(a, 'sys') and (Tokens[a + 1].Kind = tkDot) and PyNcIs(a + 2, 'version_info') and
+          (Tokens[a + 4].Kind = tkLParen) and (Tokens[a + 5].Kind = tkInteger) and (Tokens[a + 6].Kind = tkComma) and
+          (Tokens[a + 7].Kind = tkInteger) and (Tokens[a + 8].Kind = tkRParen) then
+  begin
+    { PYVER_HEX in pylib: 3.9 }
+    v := Tokens[a + 5].IVal * 256 + Tokens[a + 7].IVal;
+    if Tokens[a + 3].Kind = tkGe then Result := Ord(3 * 256 + 9 >= v)
+    else if Tokens[a + 3].Kind = tkLt then Result := Ord(3 * 256 + 9 < v);
+  end;
+end;
+
+procedure PySubUnwrap(k: Integer);
+{ `if x:` or `else:` at k whose suite is an indented block: only the statements
+  of the block stay. }
+var e, c: Integer;
+begin
+  e := PyNcEnd(k);
+  c := k;
+  while Tokens[c].Kind <> tkIndent do Inc(c);
+  RemoveTokens(e - 1, 1);
+  RemoveTokens(k, c + 1 - k);
+end;
+
+procedure PySubClassIfs(c, lo: Integer);
+{ An `if` in a class body whose condition is known is its arm. }
+var k, e, v, p: Integer; b: TPyTokBuf; none: Boolean;
+begin
+  k := PySubBody(c);
+  while k < PyNcEnd(c) - 1 do
+  begin
+    if Tokens[k].Kind = tkNewline then begin Inc(k); Continue; end;
+    e := PyNcEnd(k);
+    if Tokens[k].Kind in [tkIf, tkFunction, tkClass, tkFor, tkWhile, tkTry, tkElse, tkExcept, tkFinally] then
+    else if not (PyNcIs(k, 'for') or PyNcIs(k, 'with') or PyNcIs(k, 'elif')) then e := -1;
+    if (Tokens[k].Kind = tkIf) and (e > 0) then
+    begin
+      p := PySubTop(k + 1, e, tkColon, '');
+      v := PySubStatic(k + 1, p, lo);
+      if v = 1 then
+      begin
+        while (Tokens[e].Kind = tkElse) or PyNcIs(e, 'elif') do
+          if PyNcEnd(e) < 0 then Break else RemoveTokens(e, PyNcEnd(e) - e);
+        PySubUnwrap(k);
+        Continue;
+      end;
+      if v = 0 then
+      begin
+        RemoveTokens(k, e - k);
+        if PyNcIs(k, 'elif') then Tokens[k].Kind := tkIf
+        else if (Tokens[k].Kind = tkElse) and (PyNcEnd(k) > 0) then PySubUnwrap(k);
+        Continue;
+      end;
+    end;
+    if e > 0 then k := e
+    else
+    begin
+      while not (Tokens[k].Kind in [tkNewline, tkEOF, tkDedent]) do Inc(k);
+      if Tokens[k].Kind = tkNewline then Inc(k) else Exit;
+    end;
+  end;
+  none := True;
+  k := PySubBody(c);
+  while none and (k < PyNcEnd(c) - 1) do
+  begin
+    if Tokens[k].Kind <> tkNewline then none := False;
+    Inc(k);
+  end;
+  if none then
+  begin
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'pass', Tokens[c].Line);
+    PyTbAdd(b, tkNewline, '', Tokens[c].Line);
+    PyTbInsert(PySubBody(c), b);
+  end;
+end;
+
+procedure PySubClassRun(c, lo: Integer);
+{ The statements of a class body that are more than a binding, a def or a class
+  -- a loop, an `if`, a call, `a, b = 1, 2` -- run just before the class, on
+  hidden variables, and the class binds each name to its variable's value. A
+  binding that they read or change moves along with them. A def among them is
+  an ordinary function, and its method hands the call on. }
+const MAXST = 400; MAXNM = 200;
+type
+  TSt = record a, z, kind: Integer; tgt: AnsiString; end;     { kind 0 stays, 1 a binding, 2 runs, 3 a binding that runs,
+                                                               4 a def that they call, 5 a def }
+  TNm = record nm: AnsiString; first: Integer; comp, simple, gone, fn: Boolean; end;
+var st: array[0..MAXST - 1] of TSt; ns: array[0..MAXNM - 1] of TNm;
+    nst, nnm, i, k, e, last, line, at, x: Integer; ok, more: Boolean;
+    defs, pre: AnsiString; b, t: TPyTokBuf;
+
+  function Compound(k: Integer): Boolean;
+  begin
+    Result := (Tokens[k].Kind in [tkIf, tkFor, tkWhile, tkTry, tkElse, tkExcept, tkFinally]) or
+              ((PyNcIs(k, 'for') or PyNcIs(k, 'with') or PyNcIs(k, 'elif')) and (PyNcEnd(k) > 0));
+  end;
+
+  function Start(k: Integer): Boolean;
+  begin
+    Result := Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon];
+  end;
+
+  function LineEnd(k: Integer): Integer;
+  begin
+    while not (Tokens[k].Kind in [tkNewline, tkEOF, tkDedent]) do Inc(k);
+    if Tokens[k].Kind = tkNewline then Inc(k);
+    Result := k;
+  end;
+
+  function Find(const w: AnsiString): Integer;
+  var i: Integer;
+  begin
+    Result := -1;
+    for i := 0 to nnm - 1 do if ns[i].nm = w then begin Result := i; Exit; end;
+  end;
+
+  { a variable of a class inside this one }
+  function Lifted(const w: AnsiString): Boolean;
+  begin
+    Result := Copy(w, 1, 6) = '_pxxcb';
+  end;
+
+  function Bind(k, s: Integer; comp: Boolean): Integer;
+  var w: AnsiString;
+  begin
+    w := PyLexTokText(k);
+    Result := Find(w);
+    if Lifted(w) then Exit;
+    if (Result >= 0) and (ns[Result].first > s) then
+    begin
+      ns[Result].first := s;
+      ns[Result].comp := comp;
+    end;
+    if (Result >= 0) or (nnm >= MAXNM) then Exit;
+    Result := nnm;
+    ns[nnm].nm := w;
+    ns[nnm].first := s;
+    ns[nnm].comp := comp;
+    ns[nnm].simple := False;
+    ns[nnm].gone := False;
+    ns[nnm].fn := False;
+    Inc(nnm);
+  end;
+
+  { the `=` that ends the targets of the statement at k, or -1 }
+  function Targets(k: Integer): Integer;
+  var d: Integer;
+  begin
+    Result := -1;
+    d := 0;
+    while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and PyNcIs(k, 'lambda') then Exit
+      else if (d = 0) and (Tokens[k].Kind = tkAssign) then Result := k;
+      Inc(k);
+    end;
+  end;
+
+  { every name the statement(s) in a..z-1 bind }
+  procedure Binds(a, z, s: Integer; comp: Boolean);
+  var k, q, d, x: Integer;
+  begin
+    k := a;
+    while k < z do
+    begin
+      if not Start(k) or (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then begin Inc(k); Continue; end;
+      if Tokens[k].Kind = tkFunction then
+      begin
+        x := Bind(k + 1, s, True);
+        if x >= 0 then
+        begin
+          ns[x].fn := True;
+          if Pos(':' + ns[x].nm + ':', defs) > 0 then ok := False;
+        end;
+        k := PyNcEnd(k);
+        if k < 0 then begin ok := False; Exit; end;
+        Continue;
+      end;
+      if Tokens[k].Kind in [tkClass, tkAt] then begin ok := False; Exit; end;
+      if (Tokens[k].Kind = tkFor) or PyNcIs(k, 'for') then
+      begin
+        q := k + 1;
+        while (q < z) and (Tokens[q].Kind <> tkIn) and not PyNcIs(q, 'in') do
+        begin
+          if (Tokens[q].Kind = tkIdent) and (Tokens[q - 1].Kind <> tkDot) and
+             not (Tokens[q + 1].Kind in [tkDot, tkLBrack, tkLParen]) then Bind(q, s, True);
+          Inc(q);
+        end;
+      end
+      else if PyNcIs(k, 'with') then
+      begin
+        q := k;
+        while not (Tokens[q].Kind in [tkNewline, tkEOF]) do
+        begin
+          if PyNcIs(q, 'as') and (Tokens[q + 1].Kind = tkIdent) and (Tokens[q + 2].Kind <> tkDot) then
+            Bind(q + 1, s, True);
+          Inc(q);
+        end;
+      end
+      else if PyNcIs(k, 'del') and (Tokens[k + 1].Kind = tkIdent) and (Tokens[k + 2].Kind in [tkComma, tkNewline, tkSemicolon]) then
+      begin
+        if comp then begin ok := False; Exit; end;
+        q := k + 1;
+        while Tokens[q].Kind = tkIdent do
+        begin
+          x := Bind(q, s, comp);
+          if x >= 0 then ns[x].gone := True;
+          Inc(q);
+          if Tokens[q].Kind = tkComma then Inc(q);
+        end;
+      end
+      else if not Compound(k) and not (Tokens[k].Kind in [tkUses, tkExit]) and not PyNcIs(k, 'from') and not PyNcIs(k, 'global') then
+      begin
+        x := Targets(k);
+        d := 0;
+        for q := k to x - 1 do
+        begin
+          if Tokens[q].Kind = tkLBrack then Inc(d) else if Tokens[q].Kind = tkRBrack then Dec(d);
+          if (d = 0) and (Tokens[q].Kind = tkIdent) and (Tokens[q - 1].Kind <> tkDot) and
+             not (Tokens[q + 1].Kind in [tkDot, tkLBrack, tkLParen]) then Bind(q, s, comp);
+        end;
+      end;
+      Inc(k);
+    end;
+  end;
+
+  { is Tokens[k] a use of a name of the class body? its row in ns, or -1 }
+  function Use(k, d, s, eq: Integer): Integer;
+  begin
+    Result := -1;
+    if (Tokens[k].Kind <> tkIdent) or (Tokens[k - 1].Kind = tkDot) then Exit;
+    if (d > 0) and (Tokens[k + 1].Kind = tkAssign) then Exit;       { f(name=..) }
+    Result := Find(PyLexTokText(k));
+    if Result < 0 then Exit;
+    { before its first binding the name is the module's }
+    if (s < ns[Result].first) or ((s = ns[Result].first) and not ns[Result].comp and (k > eq)) then Result := -1;
+  end;
+
+  { a..z-1 with the names of the class body as variables }
+  procedure Copy1(a, z, s, eq: Integer);
+  var k, d, x: Integer;
+  begin
+    d := 0;
+    k := a;
+    while k < z do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+      if (Tokens[k].Kind = tkFunction) and Start(k) then
+      begin
+        e := PyNcEnd(k);
+        PyTbTok(b, Tokens[k]);
+        if Lifted(PyLexTokText(k + 1)) then PyTbTok(b, Tokens[k + 1])
+        else PyTbAdd(b, tkIdent, pre + PyLexTokText(k + 1), Tokens[k].Line);
+        for x := k + 2 to e - 1 do PyTbTok(b, Tokens[x]);
+        k := e;
+        Continue;
+      end;
+      if (d = 0) and Start(k) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkColon) then
+      begin
+        { `x: int = 1` is `x = 1`, and `x: int` nothing }
+        x := k;
+        while not (Tokens[x].Kind in [tkAssign, tkNewline, tkSemicolon]) do Inc(x);
+        if Tokens[x].Kind = tkAssign then
+          PyTbAdd(b, tkIdent, pre + PyLexTokText(k), Tokens[k].Line)
+        else
+          PyTbAdd(b, tkIdent, 'pass', Tokens[k].Line);
+        k := x;
+        Continue;
+      end;
+      x := Use(k, d, s, eq);
+      if x >= 0 then PyTbAdd(b, tkIdent, pre + ns[x].nm, Tokens[k].Line)
+      else PyTbTok(b, Tokens[k]);
+      Inc(k);
+    end;
+  end;
+
+  { do the statements in a..z-1 use a name that a binding which stays gives? }
+  function Pull(a, z, s, eq: Integer): Boolean;
+  var k, d, i: Integer; w: AnsiString;
+  begin
+    Result := False;
+    d := 0;
+    k := a;
+    while k < z do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (Tokens[k].Kind = tkFunction) and Start(k) then begin k := PyNcEnd(k); Continue; end
+      else if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and
+              not ((d > 0) and (Tokens[k + 1].Kind = tkAssign)) then
+      begin
+        w := PyLexTokText(k);
+        if Pos(':' + w + ':', defs) > 0 then
+        begin
+          i := nst - 1;
+          while (i >= 0) and not ((st[i].tgt = w) and (st[i].kind in [0, 4, 5]) and
+                                  (Tokens[st[i].a].Kind in [tkFunction, tkClass])) do Dec(i);
+          if (i < 0) or (st[i].kind = 0) then ok := False
+          else if st[i].kind = 5 then
+          begin
+            { the def runs as a plain function too }
+            st[i].kind := 4;
+            x := Bind(st[i].a + 1, i, False);
+            if x >= 0 then ns[x].simple := True;
+            Result := True;
+          end;
+        end;
+        if (w = 'locals') or (w = 'vars') then ok := False;
+        for i := 0 to nst - 1 do
+          if (st[i].kind = 1) and (st[i].tgt = w) and (st[i].a < last) and
+             ((i < s) or (Find(w) >= 0)) then
+          begin
+            st[i].kind := 3;
+            x := Bind(st[i].a, i, False);
+            ns[x].simple := True;
+            Result := True;
+          end;
+      end;
+      Inc(k);
+    end;
+  end;
+
+begin
+  nst := 0; nnm := 0; last := -1; defs := ':'; ok := True;
+  k := PySubBody(c);
+  e := PyNcEnd(c) - 1;
+  line := Tokens[c].Line;
+  Str(c, pre);
+  pre := '_pxxcb' + pre + '_';
+  while k < e do
+  begin
+    if Tokens[k].Kind = tkNewline then begin Inc(k); Continue; end;
+    if nst >= MAXST then Exit;
+    st[nst].a := k; st[nst].kind := 0; st[nst].tgt := '';
+    if Tokens[k].Kind in [tkFunction, tkClass] then
+    begin
+      st[nst].tgt := PyLexTokText(k + 1);
+      defs := defs + st[nst].tgt + ':';
+      if (Tokens[k].Kind = tkFunction) and (PyNcEnd(k) > 0) and
+         ((nst = 0) or (Tokens[st[nst - 1].a].Kind <> tkAt)) then st[nst].kind := 5;
+      if PyNcEnd(k) > 0 then k := PyNcEnd(k) else k := LineEnd(k);
+    end
+    else if (Tokens[k].Kind in [tkAt, tkString, tkDot]) or PyNcIs(k, 'pass') then k := LineEnd(k)
+    else if PyNcIs(k, 'async') then Exit
+    else if Compound(k) then
+    begin
+      st[nst].kind := 2;
+      k := PyNcEnd(k);
+      if k < 0 then Exit;
+      while (Tokens[k].Kind in [tkElse, tkExcept, tkFinally]) or PyNcIs(k, 'elif') do
+      begin
+        k := PyNcEnd(k);
+        if k < 0 then Exit;
+      end;
+      last := k;
+    end
+    else
+    begin
+      x := Targets(k);
+      if Lifted(PyLexTokText(k)) then st[nst].kind := 2
+      else if (Tokens[k].Kind = tkIdent) and ((x = k + 1) or (Tokens[k + 1].Kind = tkColon)) then
+      begin
+        st[nst].kind := 1;
+        st[nst].tgt := PyLexTokText(k);
+        if x < 0 then st[nst].kind := 0;       { `x: int` }
+      end
+      else st[nst].kind := 2;
+      k := LineEnd(k);
+      if st[nst].kind = 2 then last := k;
+    end;
+    st[nst].z := k;
+    Inc(nst);
+  end;
+  if last < 0 then Exit;
+  for i := 0 to nst - 1 do
+    if st[i].kind = 2 then Binds(st[i].a, st[i].z, i, Compound(st[i].a));
+  { a binding above a `del a` may have read a }
+  more := False;
+  for i := 0 to nnm - 1 do if ns[i].gone then more := True;
+  if more then
+    for i := 0 to nst - 1 do
+      if (st[i].kind = 1) and (st[i].a < last) then
+      begin
+        st[i].kind := 3;
+        x := Bind(st[i].a, i, False);
+        ns[x].simple := True;
+      end;
+  { what the moved statements use moves too }
+  repeat
+    more := False;
+    for i := 0 to nst - 1 do
+      if ok and (st[i].kind in [2, 3]) then
+        if Pull(st[i].a, st[i].z, i, 0) then more := True;
+  until not more or not ok;
+  if not ok then
+    ErrorAt(Tokens[c].Line, 'Nil Python: class ' + PyLexTokText(c + 1) + ': a loop, an if or a call in the class ' +
+      'body that uses a decorated def or a class of that same body is not supported; put the statement after the class');
+  PyTbInit(b);
+  for i := 0 to nnm - 1 do
+    if ns[i].comp and not ns[i].simple then
+    begin
+      PyTbAdd(b, tkIdent, pre + ns[i].nm, line);
+      PyTbAdd(b, tkAssign, '', line);
+      PyTbAdd(b, tkNil, 'None', line);
+      PyTbAdd(b, tkNewline, '', line);
+    end;
+  for i := 0 to nst - 1 do
+    if (st[i].kind in [2, 3, 4]) and not PyNcIs(st[i].a, 'del') then
+      Copy1(st[i].a, st[i].z, i, Targets(st[i].a));
+  { the class body, from its end }
+  for i := nst - 1 downto 0 do
+    if st[i].kind in [2, 3] then
+    begin
+      PyTbInit(t);
+      for k := 0 to nnm - 1 do
+        if (ns[k].first = i) and not ns[k].gone then
+          if ns[k].fn then
+          begin
+            PySubSnippet('def ' + ns[k].nm + '(self, *a, **k):' + #10 +
+                         '    return ' + pre + ns[k].nm + '(self, *a, **k)' + #10, Tokens[st[i].a].Line, t);
+            PyTbInsert(st[i].z, t);
+            PyTbInit(t);
+          end
+          else if st[i].kind = 2 then
+          begin
+            PyTbAdd(t, tkIdent, ns[k].nm, Tokens[st[i].a].Line);
+            PyTbAdd(t, tkAssign, '', Tokens[st[i].a].Line);
+            PyTbAdd(t, tkIdent, pre + ns[k].nm, Tokens[st[i].a].Line);
+            PyTbAdd(t, tkNewline, '', Tokens[st[i].a].Line);
+          end;
+      if st[i].kind = 3 then
+      begin
+        x := Find(st[i].tgt);
+        if not ns[x].gone then
+        begin
+          k := st[i].a;
+          while Tokens[k].Kind <> tkAssign do begin PyTbTok(t, Tokens[k]); Inc(k); end;
+          PyTbTok(t, Tokens[k]);
+          PyTbAdd(t, tkIdent, pre + st[i].tgt, Tokens[k].Line);
+          PyTbAdd(t, tkNewline, '', Tokens[k].Line);
+        end;
+      end;
+      RemoveTokens(st[i].a, st[i].z - st[i].a);
+      PyTbInsert(st[i].a, t);
+    end;
+  if PyNcEnd(c) - 1 = PySubBody(c) then
+  begin
+    PyTbInit(t);
+    PyTbAdd(t, tkIdent, 'pass', line);
+    PyTbAdd(t, tkNewline, '', line);
+    PyTbInsert(PySubBody(c), t);
+  end;
+  at := PySubDecorated(c, lo);
+  PyTbInsert(at, b);
+end;
+
+procedure PySubClassStmts(lo: Integer);
+var i, k: Integer; enum: Boolean;
+begin
+  i := TokCount - 5;
+  while i >= lo do
+  begin
+    if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (PySubBody(i) >= 0) then
+    begin
+      PySubClassIfs(i, lo);
+      enum := False;
+      k := i;
+      while Tokens[k].Kind <> tkNewline do
+      begin
+        if (Tokens[k].Kind = tkIdent) and (Pos('Enum', PyLexTokText(k)) + Pos('Flag', PyLexTokText(k)) > 0) then enum := True;
+        Inc(k);
+      end;
+      if not enum then PySubClassRun(i, lo);
+    end;
+    Dec(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubOneLineSuites(lo);
+  PySubClassStmts(lo);
   PySubEllipsis(lo);
   PySubSuper(lo);
   PySubCmpMix(lo);

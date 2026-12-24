@@ -1,0 +1,61 @@
+# the same in a dataclass, beside static methods, in a subclass
+from dataclasses import dataclass, field
+from typing import List
+@dataclass
+class P:
+    a: int
+    LIMIT = 3
+    if LIMIT > 2:
+        BIG = True
+    b: int = 4
+    xs: List[int] = field(default_factory=list)
+    def tot(self): return self.a + self.b + len(self.xs)
+p = P(1)
+print(p, p.tot(), P.BIG, p.LIMIT)
+class E(Exception): pass
+class F(E): code = 3
+class G: x = 1; y = 2
+print(F.code, G.y)
+class T:
+    ops = {}
+    for name, val in [("add", 1), ("sub", 2)]:
+        ops[name] = val
+    total = sum(ops.values())
+    lookup = lambda self, k: self.ops[k]
+    @staticmethod
+    def st(v): return v * 2
+    @classmethod
+    def cm(cls): return cls.total
+print(T.ops, T.total, T().lookup("sub"), T.st(4), T.cm(), T.name, T.val)
+class U:
+    count = 0
+    assert count == 0, "no"
+    if count == 0 and T.total > 2: count = 10
+    def inc(self):
+        U.count += 1
+        return U.count
+print(U().inc(), U().inc(), U.count)
+class V:
+    table = [0] * 4
+    table[2] = 7
+    table[0], table[1] = 1, 2
+    s = "x"
+    s += "y"
+    f"{s}"
+    msg = f"{s}-{table[2]}"
+print(V.table, V.s, V.msg)
+class W:
+    try:
+        v = int("zz")
+    except ValueError as e:
+        v = -1
+    finally:
+        done = "yes"
+print(W.v, W.done)
+class X(W):
+    if True:
+        if False: q = 1
+        else: q = 2
+    def r(self): return self.q + self.v
+print(X().r())
+
