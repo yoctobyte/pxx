@@ -8525,7 +8525,7 @@ var
     unrelated things, so a bump for one silently moved the other.
     feature-dynamic-compiler-tables }
   LoadFileBuf : array of Byte;
-  LoadFileCap : Integer;   { never shrinks across loads, like TokCapacity }
+  LoadFileCap : Int64;     { never shrinks across loads, like TokCapacity; 64-bit: gcc 14's libbackend.a is 1.2 GB }
   { Token stream — parallel arrays, DYNAMIC (grown by EnsureTokCapacity, called after
     every Inc(TokCount) append + once at startup). Indexed by token id; the parser only
     READS by index (no raw @Tokens[i] held across a grow — audited), so realloc is safe.

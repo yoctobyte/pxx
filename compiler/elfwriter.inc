@@ -11025,18 +11025,18 @@ begin
 end;
 
 procedure LoadFile(const path: AnsiString; var dst: AnsiString);
-var f, n, i, used: Integer;
+var f, n, chunk: Integer; i, used: Int64;
 begin
   { Staging buffer is the global LoadFileBuf — global rather than a stack local
     because an 8 MB frame here overflowed a default 8 MB stack (FPC
     cold-bootstrap segfaulted in this prologue). Single-use, never re-entered,
     so a shared global is safe.
 
-    THIS BODY RUNS ONLY UNDER THE FPC SEED. `LoadFile` is intercepted in
-    pasparser_stmt.inc as a builtin (PXXStrLoadFile), so a self-hosted pxx never
-    calls it -- which is why the pinned compiler loads a 30 MB unit correctly
-    through what looks like an 8 MB buffer. Do not read a fix here as changing
-    anything a released compiler does; it changes the cold-bootstrap one.
+    Most callers reach PXXStrLoadFile instead: `LoadFile` is intercepted in
+    pasparser_stmt.inc as a builtin. But a self-hosted pxx DOES run this body
+    on some paths: `pxx --link` crashed here, in the copy loop, on gcc 14's
+    1.2 GB libbackend.a while used and LoadFileCap were Integer (the doubling
+    passed 2^31). They are Int64 now and each sysread is at most 1 GB.
 
     LOOPS TO EOF. It used to do ONE sysread of STRING_CAP bytes and keep
     whatever came back, so on the seed path a file over 8 MB compiled as its
@@ -11061,7 +11061,12 @@ begin
       LoadFileCap := LoadFileCap * 2;
       SetLength(LoadFileBuf, LoadFileCap);
     end;
-    n := sysread(f, LoadFileBuf[used], LoadFileCap - used);
+    { sysread takes an Integer count; the buffer and the total are Int64.
+      With Integer here a 1.2 GB archive (gcc 14's libbackend.a, linked
+      by pxx --link) doubled the capacity past 2^31 and crashed in the copy }
+    if LoadFileCap - used > 1073741824 then chunk := 1073741824
+    else chunk := Integer(LoadFileCap - used);
+    n := sysread(f, LoadFileBuf[used], chunk);
     if n > 0 then used := used + n;
   until n <= 0;
   sysclose(f);

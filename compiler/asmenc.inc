@@ -673,6 +673,13 @@ begin
   else if CaseEqual(mn,'cvtpd2dq') then begin pfx := $F2; op := $E6; end
   else if CaseEqual(mn,'movhlps')  then begin pfx := 0;   op := $12; end
   else if CaseEqual(mn,'movlhps')  then begin pfx := 0;   op := $16; end
+  { the half-register loads: the same opcodes as movhlps/movlhps with a
+    memory operand (the store forms are one above, in AsmSseStoreOp).
+    gcc 14's libgcc builds generic-morestack.c through these }
+  else if CaseEqual(mn,'movlps')   then begin pfx := 0;   op := $12; end
+  else if CaseEqual(mn,'movhps')   then begin pfx := 0;   op := $16; end
+  else if CaseEqual(mn,'movlpd')   then begin pfx := $66; op := $12; end
+  else if CaseEqual(mn,'movhpd')   then begin pfx := $66; op := $16; end
   { SSE3's, and the reciprocal estimates: crtl's <pmmintrin.h>, <xmmintrin.h> }
   else if CaseEqual(mn,'rcpps') then begin pfx := 0; op := $53; end
   else if CaseEqual(mn,'rcpss') then begin pfx := $F3; op := $53; end
@@ -724,6 +731,8 @@ begin
   else if CaseEqual(mn,'movups') then op := $11
   else if CaseEqual(mn,'movdqu') then op := $7F
   else if CaseEqual(mn,'movdqa') then op := $7F
+  else if CaseEqual(mn,'movlps') or CaseEqual(mn,'movlpd') then op := $13
+  else if CaseEqual(mn,'movhps') or CaseEqual(mn,'movhpd') then op := $17
   else begin op := 0; Result := False; end;
 end;
 

@@ -52,9 +52,17 @@ fi
 CH="$WORK/src/gcc-14.3.0/libstdc++-v3/configure.host"
 sed -i 's|^\( *\)os_include_dir="os/gnu-linux"$|\1os_include_dir="os/generic"|' "$CH"
 ! grep -q 'os_include_dir="os/gnu-linux"' "$CH" || { echo "gcc14: configure.host not patched" >&2; exit 1; }
+# insn-opinit.cc is one huge initialiser function: 4.8.5's cc1plus takes over
+# 25 GB on it at -O1 or -O2, and 240 MB / 10 s at -O0. It runs once, at
+# startup, so it is compiled at -O0. gcc's Makefile puts CXXFLAGS after the
+# per-file CFLAGS-$@, so the switch is a g++ in front of 4.8.5's that appends
+# -O0 -g0 for that one file (the later -O wins).
+mkdir -p "$WORK/wrap"
+printf '#!/bin/sh\ncase " $* " in *insn-opinit.cc*) exec "%s/prefix/bin/g++" "$@" -O0 -g0 ;; esac\nexec "%s/prefix/bin/g++" "$@"\n' "$G48" "$G48" > "$WORK/wrap/g++"
+chmod +x "$WORK/wrap/g++"
 # the 4.8 compilers first, then pxx's as/ld/ar; nothing of the host's
 # toolchain is needed past this point
-export PATH="$G47/pxxbin:$G48/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
+export PATH="$WORK/wrap:$G47/pxxbin:$G48/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
 mkdir -p build prefix
 cd build
 [ -f Makefile ] || CC=gcc CXX=g++ ../src/gcc-14.3.0/configure --prefix="$WORK/prefix" \
