@@ -339,9 +339,10 @@ type
   EAbort            = class(Exception) end;
   EConvertError     = class(Exception) end;      { StrToInt/StrToFloat on malformed input }
   EInOutError       = class(Exception) ErrorCode: LongInt; end;
-  EAccessViolation  = class(Exception) end;
+  EExternal         = class(Exception) end;
+  EAccessViolation  = class(EExternal) end;
   EInvalidCast      = class(Exception) end;   { a failed `as` downcast }
-  EIntError         = class(Exception) end;
+  EIntError         = class(EExternal) end;
   EDivByZero        = class(EIntError) end;      { INTEGER division by zero }
   ERangeError       = class(EIntError) end;
   EIntOverflow      = class(EIntError) end;
@@ -353,13 +354,14 @@ type
     "any float error". EInvalidOp used to descend from Exception here, so that
     idiom caught nothing. Found 2026-09-06 attempting uPSCompiler, which catches
     EZeroDivide and EMathError by name. }
-  EMathError        = class(Exception) end;
+  EMathError        = class(EExternal) end;
   EInvalidOp        = class(EMathError) end;
   EZeroDivide       = class(EMathError) end;     { FLOAT division by zero }
   EOverflow         = class(EMathError) end;
   EUnderflow        = class(EMathError) end;
-  EInvalidPointer   = class(Exception) end;
-  EOutOfMemory      = class(Exception) end;
+  EHeapMemoryError  = class(Exception) end;
+  EInvalidPointer   = class(EHeapMemoryError) end;
+  EOutOfMemory      = class(EHeapMemoryError) end;
   { fpc sysutilh.inc:206 declares it straight off Exception with a public
     ErrorCode, and ExecuteProcess is the only thing in this unit that raises it.
     Added for the FPC-compiler-source march: cfileutl.pas:136 declares two
@@ -395,6 +397,32 @@ type
     Null converts quietly (owner 2026-12-10), so the runtime does not raise
     it; it is here for code that names it. feature-a-a-variant-has-no-null-tag }
   EVariantTypeCastError = class(EVariantError) end;
+{$ifndef PXX_PLATFORM_ESP}
+  { the rarer names; a class costs some 300 bytes of data whether used or not,
+    and that is RAM on an ESP32 }
+  EExternalException = class(EExternal) end;
+  EBusError         = class(EAccessViolation) end;
+  EPrivilege        = class(EExternal) end;
+  EStackOverflow    = class(EExternal) end;
+  EControlC         = class(EExternal) end;
+  EAbstractError    = class(Exception) end;
+  EPropReadOnly     = class(Exception) end;
+  EPropWriteOnly    = class(Exception) end;
+  EIntfCastError    = class(Exception) end;
+  EInvalidContainer = class(Exception) end;
+  EInvalidInsert    = class(Exception) end;
+  EPackageError     = class(Exception) end;
+  ESafecallException = class(Exception) end;
+  EThreadError      = class(Exception) end;
+  EFormatError      = class(Exception) end;
+  EDirectoryNotFoundException = class(Exception) end;
+  EFileNotFoundException = class(Exception) end;
+  EPathNotFoundException = class(Exception) end;
+  EPathTooLongException = class(Exception) end;
+  EInvalidOpException = class(Exception) end;
+  ENoConstructException = class(Exception) end;
+  EArgumentNilException = class(EArgumentException) end;
+{$endif}
 
   { FPC's System.TRuntimeError, in FPC 3.2.2's own declared order — read off a
     running FPC program rather than recalled, because the tail is NOT Delphi's
@@ -701,47 +729,83 @@ function LowerCase(const s: AnsiString): AnsiString;
 function AnsiUpperCase(const s: AnsiString): AnsiString;
 function AnsiLowerCase(const s: AnsiString): AnsiString;
 
+type
+  TMonthNameArray = array[1..12] of AnsiString;
+  TWeekNameArray = array[1..7] of AnsiString;
+  { What the formatting and parsing routines look at. The ones without a
+    TFormatSettings parameter use DefaultFormatSettings, and the old single
+    variables below ARE its fields, as in FPC. }
+  TFormatSettings = record
+    CurrencyFormat: Byte;
+    NegCurrFormat: Byte;
+    ThousandSeparator: Char;
+    DecimalSeparator: Char;
+    CurrencyDecimals: Byte;
+    DateSeparator: Char;
+    TimeSeparator: Char;
+    ListSeparator: Char;
+    CurrencyString: AnsiString;
+    ShortDateFormat: AnsiString;
+    LongDateFormat: AnsiString;
+    TimeAMString: AnsiString;
+    TimePMString: AnsiString;
+    ShortTimeFormat: AnsiString;
+    LongTimeFormat: AnsiString;
+    ShortMonthNames: TMonthNameArray;
+    LongMonthNames: TMonthNameArray;
+    ShortDayNames: TWeekNameArray;
+    LongDayNames: TWeekNameArray;
+    TwoDigitYearCenturyWindow: Word;
+  end;
+
 var
+  DefaultFormatSettings: TFormatSettings;
   { FPC locale format settings, fixed POSIX/C defaults here (no locale layer).
     Writable vars like FPC so code may override (Synapse rewrites time strings
     with TimeSeparator). }
-  TimeSeparator: Char;
-  DateSeparator: Char;
-  DecimalSeparator: Char;
+  TimeSeparator: Char {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.TimeSeparator{$endif};
+  DateSeparator: Char {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.DateSeparator{$endif};
+  DecimalSeparator: Char {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.DecimalSeparator{$endif};
   { Field ORDER for StrToDate — only the y/m/d letters and their sequence are
     read, so 'd/m/y' and 'dd/mm/yyyy' parse alike. FPC's own C-locale default
     is 'd/m/y' with DateSeparator '-', which looks inconsistent and is not:
     '/' inside a format string MEANS "the date separator". }
-  ShortDateFormat: AnsiString;
+  ShortDateFormat: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ShortDateFormat{$endif};
   { The time and long-date layouts DateToStr / TimeToStr / DateTimeToStr expand
     to. FPC's C-locale defaults, measured on fpc 3.2.2 under LANG=C:
     LongTimeFormat 'hh:nn:ss', ShortTimeFormat 'hh:nn',
     LongDateFormat 'dd" "mmmm" "yyyy'. Writable like FPC's. }
-  LongTimeFormat: AnsiString;
-  ShortTimeFormat: AnsiString;
-  LongDateFormat: AnsiString;
+  LongTimeFormat: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.LongTimeFormat{$endif};
+  ShortTimeFormat: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ShortTimeFormat{$endif};
+  LongDateFormat: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.LongDateFormat{$endif};
   { A one- or two-digit year is placed in the 100 years ENDING at
     CurrentYear - TwoDigitYearCenturyWindow + 100, i.e. the window slides with
     the clock. FPC's default is 50. }
-  TwoDigitYearCenturyWindow: Word;
+  TwoDigitYearCenturyWindow: Word {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.TwoDigitYearCenturyWindow{$endif};
   { Grouping and currency, for Format's '%n' and '%m'. FPC's own defaults are
     these regardless of the process locale (verified against fpc under both
     LANG=C and en_US.UTF-8), so hardcoding them IS the parity answer, not a
     stand-in for a locale layer. NegCurrFormat 5 is '-1$'; CurrencyFormat 1 is
     '1$' — value first, symbol suffixed, no space. }
-  ThousandSeparator: Char;
-  CurrencyString: AnsiString;
-  CurrencyFormat: Byte;
-  NegCurrFormat: Byte;
-  CurrencyDecimals: Byte;
+  ThousandSeparator: Char {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ThousandSeparator{$endif};
+  CurrencyString: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.CurrencyString{$endif};
+  CurrencyFormat: Byte {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.CurrencyFormat{$endif};
+  NegCurrFormat: Byte {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.NegCurrFormat{$endif};
+  CurrencyDecimals: Byte {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.CurrencyDecimals{$endif};
   { FPC's month/day name tables, 1-based (index 0 unused, as FPC declares them
     array[1..12] / array[1..7]). Synapse reads ShortMonthNames to build its RFC
     822 date parser's month table (synautil.pas), so the whole unit failed to
     compile without them. English/C defaults, writable like FPC's. }
-  ShortMonthNames: array[1..12] of AnsiString;
-  LongMonthNames: array[1..12] of AnsiString;
-  ShortDayNames: array[1..7] of AnsiString;
-  LongDayNames: array[1..7] of AnsiString;
+  ShortMonthNames: TMonthNameArray {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ShortMonthNames{$endif};
+  LongMonthNames: TMonthNameArray {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.LongMonthNames{$endif};
+  ShortDayNames: TWeekNameArray {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ShortDayNames{$endif};
+  LongDayNames: TWeekNameArray {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.LongDayNames{$endif};
+  TimeAMString: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.TimeAMString{$endif};
+  TimePMString: AnsiString {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.TimePMString{$endif};
+  ListSeparator: Char {$ifdef PXX_ABSOLUTE_FIELD}absolute DefaultFormatSettings.ListSeparator{$endif};
+{$ifdef PXX_ABSOLUTE_FIELD}
+  FormatSettings: TFormatSettings absolute DefaultFormatSettings;
+{$endif}
 
 type
   { FPC Currency is a fixed-point 4-decimal Int64; this RTL models it as
@@ -765,6 +829,7 @@ type
   ([[bug-b-floattostr-of-a-single-prints-15-digits-where-fpc-prints-10]]) }
 function FloatToStr(value: Double): AnsiString; overload;
 function FloatToStr(value: Single): AnsiString; overload;
+function FloatToStr(value: Double; const fs: TFormatSettings): AnsiString; overload;
 { FloatToStr with an explicit significant-digit count (1..15). Format's `%.Ng`
   is the caller that needs it; FloatToStr is this with FPC's fifteen. }
 function FloatToStrSig(value: Double; sigDigits: Integer): AnsiString;
@@ -801,6 +866,8 @@ function FloatToStrF(value: Double; precision: Integer): AnsiString; overload;
   Digits 0 gives E+3. Format's '%e' is the same routine pinned at three. }
 function FloatToStrF(value: Double; format: TFloatFormat;
                      Precision, Digits: Integer): AnsiString; overload;
+function FloatToStrF(value: Double; format: TFloatFormat;
+                     Precision, Digits: Integer; const fs: TFormatSettings): AnsiString; overload;
 
 { EXACT float -> string. Unlike FloatToStrSig, which normalises the mantissa by
   scaling in doubles and therefore cannot honestly offer more than 15
@@ -819,6 +886,17 @@ function FloatToStrShortest(value: Double): AnsiString;
   EConvertError, as FPC does and as the integer arms of this family already did. }
 function StrToFloatDef(const s: AnsiString; def: Double): Double;
 function StrToFloat(const s: AnsiString): Double;
+function StrToFloat(const s: AnsiString; const fs: TFormatSettings): Double;
+function StrToFloatDef(const s: AnsiString; def: Double; const fs: TFormatSettings): Double;
+function TryStrToFloat(const s: AnsiString; var value: Double; const fs: TFormatSettings): Boolean;
+{ Delphi's picture formats: '#,##0.00;(#,##0.00);zero', '0.0##E+00', quoted
+  literals. An empty section means FloatToStr. }
+function FormatFloat(const fmt: AnsiString; value: Double): AnsiString;
+function FormatFloat(const fmt: AnsiString; value: Double; const fs: TFormatSettings): AnsiString;
+function FormatCurr(const fmt: AnsiString; value: Currency): AnsiString;
+function FormatCurr(const fmt: AnsiString; value: Currency; const fs: TFormatSettings): AnsiString;
+function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer): AnsiString;
+function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer; const fs: TFormatSettings): AnsiString;
 
 { FPC's non-raising PChar-taking parser — StrToFloat is defined in terms of it.
   True on success with Value set; False leaves Value alone. Measured against
@@ -1034,6 +1112,7 @@ function QuotedStr(const s: AnsiString): AnsiString;
   %g %c %%, with width, '-' (left-align) / '0' (zero-pad) flags, and .precision
   (max chars for %s, fraction digits for %f). FPC SysUtils.Format. }
 function Format(const fmt: AnsiString; const args: array of const): AnsiString;
+function Format(const fmt: AnsiString; const args: array of const; const fs: TFormatSettings): AnsiString;
 
 { FPC SysUtils.BoolToStr. With UseBoolStrs the result is 'True'/'False'; without it
   the Delphi-compatible '-1'/'0'. The TrueS/FalseS form lets the caller name both. }
@@ -1122,6 +1201,7 @@ function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer): TDateTime
   quoted literals, everything else copied through. AM/PM and locale-name
   tokens (mmm/ddd) are NOT implemented — extend when a consumer needs them. }
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
+function FormatDateTime(const Fmt: string; DateTime: TDateTime; const fs: TFormatSettings): string;
 
 { Parse "hh[:nn[:ss[.zzz]]]" (TimeSeparator-separated) into a time-of-day
   fraction. Raises EConvertError on malformed input. The fraction after the
@@ -1129,6 +1209,7 @@ function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
   25 ms — and is accepted only after a full h:m:s; see the implementation.
   No AM/PM — extend on demand. }
 function StrToTime(const S: string): TDateTime;
+function StrToTime(const S: string; const fs: TFormatSettings): TDateTime;
 
 { The parse direction of the date surface, mirroring the format direction
   (FormatDateTime / EncodeDate). Field ORDER comes from ShortDateFormat and the
@@ -1156,6 +1237,17 @@ function StrToDateTime(const S: string): TDateTime;
 function TryStrToDate(const S: string; var Value: TDateTime): Boolean;
 function TryStrToTime(const S: string; var Value: TDateTime): Boolean;
 function TryStrToDateTime(const S: string; var Value: TDateTime): Boolean;
+function StrToDate(const S: string; const fs: TFormatSettings): TDateTime;
+function StrToDateTime(const S: string; const fs: TFormatSettings): TDateTime;
+function TryStrToDate(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
+function TryStrToTime(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
+function TryStrToDateTime(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
+{ UseFormat gives the order of day, month and year }
+function StrToDate(const S, UseFormat: string; Separator: Char): TDateTime;
+function TryStrToDate(const S: string; var Value: TDateTime; const UseFormat: string; Separator: Char): Boolean;
+function StrToDateDef(const S: string; const def: TDateTime): TDateTime;
+function StrToTimeDef(const S: string; const def: TDateTime): TDateTime;
+function StrToDateTimeDef(const S: string; const def: TDateTime): TDateTime;
 
 { Wall-clock now as a TDateTime (CLOCK_REALTIME via the PAL; UTC — this RTL
   has no timezone database, matching its POSIX/C fixed-locale stance). }
@@ -1187,6 +1279,9 @@ function DateToStr(Date: TDateTime): string;
 function TimeToStr(Time: TDateTime): string;
 function DateTimeToStr(DateTime: TDateTime): string;
 function DateTimeToStr(DateTime: TDateTime; ForceTimeIfZero: Boolean): string;
+function DateToStr(Date: TDateTime; const fs: TFormatSettings): string;
+function TimeToStr(Time: TDateTime; const fs: TFormatSettings): string;
+function DateTimeToStr(DateTime: TDateTime; const fs: TFormatSettings; ForceTimeIfZero: Boolean = False): string;
 
 { Milliseconds since an unspecified origin, from the MONOTONIC clock — it does
   not jump when the wall clock is set, which is the whole reason timeout loops
@@ -1490,6 +1585,169 @@ procedure SetString(var S: AnsiString; Buf: PChar; Len: Integer);
   builtin and cannot reach the moved name. The full note on sLineBreak carries
   the measurement and the retirement test. }
 
+{ ---- bytes, GUIDs, file handles and the rest of FPC's SysUtils ---- }
+const
+  fmOpenRead       = 0;
+  fmOpenWrite      = 1;
+  fmOpenReadWrite  = 2;
+  fmShareCompat    = $0000;
+  fmShareExclusive = $0010;
+  fmShareDenyWrite = $0020;
+  fmShareDenyRead  = $0030;
+  fmShareDenyNone  = $0040;
+  fsFromBeginning  = 0;
+  fsFromCurrent    = 1;
+  fsFromEnd        = 2;
+  feInvalidHandle: LongInt = -1;   { LongInt is THandle; the pinned compiler lacks the name }
+  SwitchChars = ['-'];
+
+type
+  TBytes = array of Byte;
+  TFileName = AnsiString;
+  TIntegerSet = set of 0..31;
+  WordRec = packed record
+    Lo, Hi: Byte;
+  end;
+  LongRec = packed record
+    case Integer of
+      0: (Lo, Hi: Word);
+      1: (Bytes: array[0..3] of Byte);
+  end;
+  Int64Rec = packed record
+    case Integer of
+      0: (Lo, Hi: Cardinal);
+      1: (Words: array[0..3] of Word);
+      2: (Bytes: array[0..7] of Byte);
+  end;
+  TWordArray = array[0..16383] of Word;
+  PWordArray = ^TWordArray;
+  PSysStr = ^AnsiString;
+  TMbcsByteType = (mbSingleByte, mbLeadByte, mbTrailByte);
+
+function BytesOf(const s: AnsiString): TBytes; overload;
+function BytesOf(c: Char): TBytes; overload;
+function StringOf(const b: TBytes): AnsiString;
+
+function GUIDToString(const g: TGUID): AnsiString;
+function StringToGUID(const s: AnsiString): TGUID;
+function TryStringToGUID(const s: AnsiString; out g: TGUID): Boolean;
+function IsEqualGUID(const a, b: TGUID): Boolean;
+function CreateGUID(out g: TGUID): Integer;
+
+{ File handles. The share bits are accepted and not enforced: FPC's unix locks
+  are advisory as well. }
+function FileOpen(const FileName: AnsiString; Mode: Integer): LongInt;
+function FileCreate(const FileName: AnsiString): LongInt; overload;
+function FileCreate(const FileName: AnsiString; Rights: Integer): LongInt; overload;
+function FileCreate(const FileName: AnsiString; ShareMode, Rights: Integer): LongInt; overload;
+function FileRead(Handle: LongInt; out Buffer; Count: LongInt): LongInt;
+function FileWrite(Handle: LongInt; const Buffer; Count: LongInt): LongInt;
+function FileSeek(Handle: LongInt; Offset: Int64; Origin: LongInt): Int64;
+procedure FileClose(Handle: LongInt);
+function FileFlush(Handle: LongInt): Boolean;
+function FileTruncate(Handle: LongInt; Size: Int64): Boolean;
+function FileGetAttr(const FileName: AnsiString): LongInt;
+function FileSetDate(const FileName: AnsiString; Age: Int64): LongInt;
+function FileIsReadOnly(const FileName: AnsiString): Boolean;
+{ Name in one of the directories of a ':'-separated list }
+function FileSearch(const Name, DirList: AnsiString; ImplicitCurrentDir: Boolean = True): AnsiString;
+function ExeSearch(const Name: AnsiString; const DirList: AnsiString = ''): AnsiString;
+
+function GetLastOSError: Integer;
+function SysErrorMessage(ErrorCode: Integer): AnsiString;
+procedure RaiseLastOSError; overload;
+procedure RaiseLastOSError(LastError: Integer); overload;
+procedure CheckOSError(LastError: Integer);
+
+function ExtractFileDrive(const FileName: AnsiString): AnsiString;
+function ExtractRelativePath(const BaseName, DestName: AnsiString): AnsiString;
+function ExtractShortPathName(const FileName: AnsiString): AnsiString;
+function IsDelimiter(const Delimiters, S: AnsiString; Index: Integer): Boolean;
+function IsPathDelimiter(const Path: AnsiString; Index: Integer): Boolean;
+function IncludeLeadingPathDelimiter(const Path: AnsiString): AnsiString;
+function ExcludeLeadingPathDelimiter(const Path: AnsiString): AnsiString;
+function IncludeTrailingBackslash(const Path: AnsiString): AnsiString;
+function ExcludeTrailingBackslash(const Path: AnsiString): AnsiString;
+function ConcatPaths(const Paths: array of AnsiString): AnsiString;
+function AnsiCompareFileName(const S1, S2: AnsiString): Integer;
+function SameFileName(const S1, S2: AnsiString): Boolean;
+function GetUserDir: AnsiString;
+function ApplicationName: AnsiString;
+function GetAppConfigDir(Global: Boolean): AnsiString;
+function GetAppConfigFile(Global: Boolean): AnsiString; overload;
+function GetAppConfigFile(Global, SubDir: Boolean): AnsiString; overload;
+function FindCmdLineSwitch(const Switch: AnsiString; const Chars: TSysCharSet; IgnoreCase: Boolean): Boolean; overload;
+function FindCmdLineSwitch(const Switch: AnsiString; IgnoreCase: Boolean): Boolean; overload;
+function FindCmdLineSwitch(const Switch: AnsiString): Boolean; overload;
+
+function StrToUInt(const s: AnsiString): Cardinal;
+function StrToUIntDef(const s: AnsiString; def: Cardinal): Cardinal;
+function TryStrToUInt(const s: AnsiString; out value: Cardinal): Boolean;
+function StrToDWord(const s: AnsiString): Cardinal;
+function StrToDWordDef(const s: AnsiString; def: Cardinal): Cardinal;
+function TryStrToDWord(const s: AnsiString; out value: Cardinal): Boolean;
+function StrToUInt64(const s: AnsiString): QWord;
+function StrToUInt64Def(const s: AnsiString; def: QWord): QWord;
+function TryStrToUInt64(const s: AnsiString; out value: QWord): Boolean;
+function TryStrToCurr(const s: AnsiString; out value: Currency): Boolean;
+function FloatToCurr(const value: Double): Currency;
+function TryFloatToCurr(const value: Double; out c: Currency): Boolean;
+function FloatToDateTime(const value: Double): TDateTime;
+function BCDToInt(Value: Integer): Integer;
+
+{ Breaks after a break character once MaxCol is reached; quoted text is whole }
+function WrapText(const Line, BreakStr: AnsiString; const BreakChars: TSysCharSet; MaxCol: Integer): AnsiString; overload;
+function WrapText(const Line: AnsiString; MaxCol: Integer): AnsiString; overload;
+procedure FmtStr(var Res: AnsiString; const Fmt: AnsiString; const Args: array of const);
+procedure AppendStr(var Dest: AnsiString; const S: AnsiString);
+function StrFmt(Buffer, Fmt: PChar; const Args: array of const): PChar;
+function StrLFmt(Buffer: PChar; MaxLen: Cardinal; Fmt: PChar; const Args: array of const): PChar;
+function FormatBuf(var Buffer; BufLen: Cardinal; const Fmt; FmtLen: Cardinal; const Args: array of const): Cardinal;
+{ %d, %s, %f and %c into the variables pointed at; the result is their number }
+function SScanf(const s, fmt: AnsiString; const Pointers: array of Pointer): Integer;
+
+function StrLCat(Dest, Source: PChar; MaxLen: Cardinal): PChar;
+function StrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+function AnsiStrComp(S1, S2: PChar): Integer;
+function AnsiStrIComp(S1, S2: PChar): Integer;
+function AnsiStrLComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+function AnsiStrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+function AnsiStrPos(Str, SubStr: PChar): PChar;
+function AnsiStrScan(Str: PChar; Chr: Char): PChar;
+function AnsiStrRScan(Str: PChar; Chr: Char): PChar;
+function AnsiStrUpper(Str: PChar): PChar;
+function AnsiStrLower(Str: PChar): PChar;
+function AnsiLastChar(const S: AnsiString): PChar;
+function ByteType(const S: AnsiString; Index: Integer): TMbcsByteType;
+function ByteToCharLen(const S: AnsiString; MaxLen: Integer): Integer;
+function CharToByteLen(const S: AnsiString; MaxLen: Integer): Integer;
+function ByteToCharIndex(const S: AnsiString; Index: Integer): Integer;
+function IsLeadChar(B: Char): Boolean;
+
+function UnicodeUpperCase(const s: UnicodeString): UnicodeString;
+function UnicodeLowerCase(const s: UnicodeString): UnicodeString;
+function WideUpperCase(const s: UnicodeString): UnicodeString;
+function WideLowerCase(const s: UnicodeString): UnicodeString;
+function UnicodeSameStr(const s1, s2: AnsiString): Boolean;
+function UnicodeSameText(const s1, s2: AnsiString): Boolean;
+function WideSameStr(const s1, s2: AnsiString): Boolean;
+function WideSameText(const s1, s2: AnsiString): Boolean;
+function WideFormat(const fmt: AnsiString; const args: array of const): AnsiString;
+function UnicodeStringReplace(const S, OldPattern, NewPattern: UnicodeString; Flags: TReplaceFlags): UnicodeString;
+function WideStringReplace(const S, OldPattern, NewPattern: UnicodeString; Flags: TReplaceFlags): UnicodeString;
+
+function TryEncodeDate(Year, Month, Day: Word; out Date: TDateTime): Boolean;
+function TryEncodeTime(Hour, Min, Sec, MSec: Word; out Time: TDateTime): Boolean;
+function DecodeDateFully(const DateTime: TDateTime; out Year, Month, Day, DOW: Word): Boolean;
+procedure IncAMonth(var Year, Month, Day: Word; NumberOfMonths: Integer = 1);
+procedure ReplaceTime(var DateTime: TDateTime; const NewTime: TDateTime);
+procedure ReplaceDate(var DateTime: TDateTime; const NewDate: TDateTime);
+function TimeStampToDateTime(const TimeStamp: TTimeStamp): TDateTime;
+function TimeStampToMSecs(const TimeStamp: TTimeStamp): Double;
+function MSecsToTimeStamp(MSecs: Double): TTimeStamp;
+{ 0: this unit's clock is UTC (see Now) }
+function GetLocalTimeOffset: Integer;
+
 implementation
 
 function StringOfChar(ch: Char; count: Integer): AnsiString;
@@ -1629,7 +1887,24 @@ begin
     family paid it: measured at 1.9-2.0x on every shape from the fast path to a
     subnormal ([[bug-b-strtofloat-is-3600x-slower-than-cpython-for-small-exponents]]).
     ParseFloatCore returns the flag directly, so the trick is not needed. }
-  Result := ParseFloatCore(s, value);
+  Result := TryStrToFloat(s, value, DefaultFormatSettings);
+end;
+
+function TryStrToFloat(const s: AnsiString; var value: Double; const fs: TFormatSettings): Boolean;
+var t: AnsiString; i: Integer;
+begin
+  if fs.DecimalSeparator = '.' then
+    Result := ParseFloatCore(s, value)
+  else
+  begin
+    { the settings' separator is then the only one }
+    t := s;
+    Result := False;
+    for i := 1 to Length(t) do
+      if t[i] = '.' then begin value := 0.0; Exit; end
+      else if t[i] = fs.DecimalSeparator then t[i] := '.';
+    Result := ParseFloatCore(t, value);
+  end;
   if not Result then value := 0.0;             { see TryStrToInt64 }
 end;
 
@@ -2542,16 +2817,31 @@ begin
   Result := s;
 end;
 
+{ the conversions below write a '.'; the settings say what the caller sees }
+function FmtSep(const s: AnsiString; const fs: TFormatSettings): AnsiString;
+var i: Integer;
+begin
+  Result := s;
+  if fs.DecimalSeparator <> '.' then
+    for i := 1 to Length(Result) do
+      if Result[i] = '.' then begin Result[i] := fs.DecimalSeparator; Exit; end;
+end;
+
+function FloatToStr(value: Double; const fs: TFormatSettings): AnsiString;
+begin
+  Result := FmtSep(FloatToStrSig(value, 15), fs);
+end;
+
 function FloatToStr(value: Double): AnsiString;
 begin
-  Result := FloatToStrSig(value, 15);
+  Result := FmtSep(FloatToStrSig(value, 15), DefaultFormatSettings);
 end;
 
 { 10, not 15: a Single carries ~7 decimal digits, and FPC prints 10 of them.
   Measured against FPC 3.2.2 rather than derived — see the interface note. }
 function FloatToStr(value: Single): AnsiString;
 begin
-  Result := FloatToStrSig(value, 10);
+  Result := FmtSep(FloatToStrSig(value, 10), DefaultFormatSettings);
 end;
 
 function CurrToStr(C: Currency): AnsiString;
@@ -2610,7 +2900,18 @@ end;
 
 function StrToFloatDef(const s: AnsiString; def: Double): Double;
 begin
-  if not ParseFloatCore(s, Result) then Result := def;
+  if not TryStrToFloat(s, Result, DefaultFormatSettings) then Result := def;
+end;
+
+function StrToFloatDef(const s: AnsiString; def: Double; const fs: TFormatSettings): Double;
+begin
+  if not TryStrToFloat(s, Result, fs) then Result := def;
+end;
+
+function StrToFloat(const s: AnsiString; const fs: TFormatSettings): Double;
+begin
+  if not TryStrToFloat(s, Result, fs) then
+    raise EConvertError.CreateFmt('"%s" is an invalid float', [s]);
 end;
 
 
@@ -3258,7 +3559,7 @@ end;
   has to find that point first — grouping from the right end of the whole
   string would put a separator inside the fraction ('1,234.50' vs '1,234.5,0').
   A leading sign is kept out of the count for the same reason. }
-function FmtGroup(const s: AnsiString): AnsiString;
+function FmtGroup(const s: AnsiString; const fs: TFormatSettings): AnsiString;
 var sign, ip, rest, g: AnsiString; k, dot, cnt: Integer;
 begin
   sign := ''; ip := s;
@@ -3266,15 +3567,15 @@ begin
   begin sign := ip[1]; ip := Copy(ip, 2, Length(ip) - 1); end;
   dot := 0;
   for k := 1 to Length(ip) do
-    if ip[k] = DecimalSeparator then begin dot := k; Break; end;
+    if ip[k] = '.' then begin dot := k; Break; end;
   if dot = 0 then begin rest := ''; end
-  else begin rest := Copy(ip, dot, Length(ip) - dot + 1); ip := Copy(ip, 1, dot - 1); end;
+  else begin rest := fs.DecimalSeparator + Copy(ip, dot + 1, Length(ip)); ip := Copy(ip, 1, dot - 1); end;
   g := ''; cnt := 0;
   for k := Length(ip) downto 1 do
   begin
     g := ip[k] + g;
     Inc(cnt);
-    if (cnt mod 3 = 0) and (k > 1) then g := ThousandSeparator + g;
+    if (cnt mod 3 = 0) and (k > 1) then g := fs.ThousandSeparator + g;
   end;
   Result := sign + g + rest;
 end;
@@ -3283,57 +3584,289 @@ end;
   CurrencyFormat / NegCurrFormat layout codes. Only the layouts FPC's defaults
   select (1 and 5) plus their obvious siblings are laid out; anything else
   falls back to value-then-symbol rather than dropping the symbol. }
-function FmtCurrency(v: Double; prec: Integer): AnsiString;
+function FmtCurrency(v: Double; prec: Integer; const fs: TFormatSettings): AnsiString;
 var body: AnsiString; neg: Boolean;
 begin
   neg := v < 0;
   if neg then v := -v;
-  body := FmtGroup(FmtFixed(v, prec));
+  body := FmtGroup(FmtFixed(v, prec), fs);
   if neg then
-    case NegCurrFormat of
-      0: Result := '(' + CurrencyString + body + ')';
-      1: Result := '-' + CurrencyString + body;
-      2: Result := CurrencyString + '-' + body;
-      3: Result := CurrencyString + body + '-';
-      4: Result := '(' + body + CurrencyString + ')';
-      6: Result := body + '-' + CurrencyString;
-      7: Result := body + CurrencyString + '-';
-      8: Result := '-' + body + ' ' + CurrencyString;
-      9: Result := '-' + CurrencyString + ' ' + body;
-      10: Result := CurrencyString + ' ' + body + '-';
+    case fs.NegCurrFormat of
+      0: Result := '(' + fs.CurrencyString + body + ')';
+      1: Result := '-' + fs.CurrencyString + body;
+      2: Result := fs.CurrencyString + '-' + body;
+      3: Result := fs.CurrencyString + body + '-';
+      4: Result := '(' + body + fs.CurrencyString + ')';
+      6: Result := body + '-' + fs.CurrencyString;
+      7: Result := body + fs.CurrencyString + '-';
+      8: Result := '-' + body + ' ' + fs.CurrencyString;
+      9: Result := '-' + fs.CurrencyString + ' ' + body;
+      10: Result := fs.CurrencyString + ' ' + body + '-';
     else
-      Result := '-' + body + CurrencyString;    { 5, and the default }
+      Result := '-' + body + fs.CurrencyString;    { 5, and the default }
     end
   else
-    case CurrencyFormat of
-      0: Result := CurrencyString + body;
-      2: Result := CurrencyString + ' ' + body;
-      3: Result := body + ' ' + CurrencyString;
+    case fs.CurrencyFormat of
+      0: Result := fs.CurrencyString + body;
+      2: Result := fs.CurrencyString + ' ' + body;
+      3: Result := body + ' ' + fs.CurrencyString;
     else
-      Result := body + CurrencyString;          { 1, and the default }
+      Result := body + fs.CurrencyString;          { 1, and the default }
     end;
 end;
 
 function FloatToStrF(value: Double; format: TFloatFormat;
-                     Precision, Digits: Integer): AnsiString;
+                     Precision, Digits: Integer; const fs: TFormatSettings): AnsiString;
 begin
   { FPC defines its own Format's float conversions IN TERMS of FloatToStrF, so
     routing this onto the same five helpers Format already uses is the shared
     path, not a parallel one: '%f' is ffFixed, '%g' ffGeneral, '%e' ffExponent,
     '%n' ffNumber, '%m' ffCurrency, and the rounding lives in one place. }
   case format of
-    ffFixed:    Result := FmtFixed(value, Digits);
-    ffNumber:   Result := FmtGroup(FmtFixed(value, Digits));
-    ffCurrency: Result := FmtCurrency(value, Digits);
+    ffFixed:    Result := FmtSep(FmtFixed(value, Digits), fs);
+    ffNumber:   Result := FmtGroup(FmtFixed(value, Digits), fs);
+    ffCurrency: Result := FmtCurrency(value, Digits, fs);
     { the ONE format that reads Digits as an exponent width rather than as a
       decimal count — see the interface table }
-    ffExponent: Result := FmtExponentEx(value, Precision, Digits);
+    ffExponent: Result := FmtSep(FmtExponentEx(value, Precision, Digits), fs);
   else
-    Result := FmtGeneral(value, Precision);   { ffGeneral }
+    Result := FmtSep(FmtGeneral(value, Precision), fs);   { ffGeneral }
   end;
 end;
 
-function Format(const fmt: AnsiString; const args: array of const): AnsiString;
+function FloatToStrF(value: Double; format: TFloatFormat;
+                     Precision, Digits: Integer): AnsiString;
+begin
+  Result := FloatToStrF(value, format, Precision, Digits, DefaultFormatSettings);
+end;
+
+function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer; const fs: TFormatSettings): AnsiString;
+begin
+  Result := FloatToStrF(value, format, 19, Digits, fs);
+end;
+
+function CurrToStrF(value: Currency; format: TFloatFormat; Digits: Integer): AnsiString;
+begin
+  Result := FloatToStrF(value, format, 19, Digits, DefaultFormatSettings);
+end;
+
+{ The end of the quoted text that starts at fmt[i], or the last character }
+function PicQuoteEnd(const fmt: AnsiString; i: Integer): Integer;
+var q: Char;
+begin
+  q := fmt[i];
+  Result := i + 1;
+  while (Result < Length(fmt)) and (fmt[Result] <> q) do Inc(Result);
+  if Result > Length(fmt) then Result := Length(fmt);
+end;
+
+{ Section n (0..) of a picture; sections are divided by unquoted semicolons }
+function PicSection(const fmt: AnsiString; n: Integer): AnsiString;
+var i, start: Integer;
+begin
+  i := 1;
+  start := 1;
+  while i <= Length(fmt) do
+  begin
+    if (fmt[i] = '"') or (fmt[i] = #39) then i := PicQuoteEnd(fmt, i)
+    else if fmt[i] = ';' then
+    begin
+      if n = 0 then Break;
+      Dec(n);
+      start := i + 1;
+    end;
+    Inc(i);
+  end;
+  if n > 0 then Result := ''
+  else Result := Copy(fmt, start, i - start);
+end;
+
+{ One picture section applied to value >= 0. A first pass counts places, a
+  second one writes. }
+function PicApply(const f: AnsiString; value: Double; const fs: TFormatSettings): AnsiString;
+var
+  i, k, r, pass, intPl, intMin, decPl, decMin, expMin, e10, exponent, p, q: Integer;
+  grouped, afterDot, scientific, plus: Boolean;
+  ip, dp, ds, es: AnsiString;
+  c: Char;
+
+  procedure PutInt(rightFrom, rightTo: Integer);
+  { the digits of ip whose place, counted from the right, is in the range }
+  var d: Integer;
+  begin
+    for d := rightFrom downto rightTo do
+      if d < Length(ip) then
+      begin
+        Result := Result + ip[Length(ip) - d];
+        if grouped and (d > 0) and (d mod 3 = 0) then Result := Result + fs.ThousandSeparator;
+      end;
+  end;
+
+begin
+  Result := '';
+  intPl := 0; intMin := 0; decPl := 0; decMin := 0; expMin := 0; exponent := 0;
+  grouped := False; scientific := False; plus := False;
+  ip := ''; dp := '';
+  for pass := 1 to 2 do
+  begin
+    afterDot := False;
+    p := 0; q := 0;
+    i := 1;
+    while i <= Length(f) do
+    begin
+      c := f[i];
+      if (c = '"') or (c = #39) then
+      begin
+        k := PicQuoteEnd(f, i);
+        if pass = 2 then
+        begin
+          r := k - i - 1;
+          if f[k] <> c then r := k - i;    { no closing quote }
+          Result := Result + Copy(f, i + 1, r);
+        end;
+        i := k;
+      end
+      else if (c = '0') or (c = '#') then
+      begin
+        if afterDot then
+        begin
+          Inc(q);
+          if pass = 1 then
+          begin
+            decPl := q;
+            if c = '0' then decMin := q;
+          end
+          else if q <= Length(dp) then Result := Result + dp[q];
+        end
+        else
+        begin
+          Inc(p);
+          if pass = 1 then
+          begin
+            intPl := p;
+            if (c = '0') or (intMin > 0) then Inc(intMin);
+          end
+          else if p = 1 then PutInt(Length(ip), intPl - 1)
+          else PutInt(intPl - p, intPl - p);
+        end;
+      end
+      else if c = ',' then
+        grouped := True
+      else if (c = '.') and not afterDot then
+      begin
+        afterDot := True;
+        if pass = 2 then
+        begin
+          if intPl = 0 then PutInt(Length(ip), 0);
+          if dp <> '' then Result := Result + fs.DecimalSeparator;
+        end;
+      end
+      else if ((c = 'E') or (c = 'e')) and (i < Length(f)) and
+              ((f[i + 1] = '+') or (f[i + 1] = '-')) then
+      begin
+        k := i + 2;
+        while (k <= Length(f)) and (f[k] = '0') do Inc(k);
+        if pass = 1 then
+        begin
+          scientific := True;
+          plus := f[i + 1] = '+';
+          expMin := k - i - 2;
+        end
+        else
+        begin
+          es := IntToStr(Abs(exponent));
+          while Length(es) < expMin do es := '0' + es;
+          Result := Result + c;
+          if exponent < 0 then Result := Result + '-'
+          else if plus then Result := Result + '+';
+          Result := Result + es;
+        end;
+        i := k - 1;
+      end
+      else if pass = 2 then
+        Result := Result + c;
+      Inc(i);
+    end;
+    if pass = 1 then
+    begin
+      if scientific then
+      begin
+        r := intPl + decPl;
+        if r < 1 then r := 1;
+        if value = 0.0 then begin ds := ''; e10 := intPl - 1; end
+        else
+        begin
+          ExDecDigits(value, ds, e10);
+          ExDecRound(ds, e10, r);
+        end;
+        while Length(ds) < r do ds := ds + '0';
+        ip := Copy(ds, 1, intPl);
+        dp := Copy(ds, intPl + 1, decPl);
+        exponent := e10 - (intPl - 1);
+      end
+      else
+      begin
+        ds := FmtFixed(value, decPl);
+        k := Pos('.', ds);
+        if k = 0 then ip := ds
+        else
+        begin
+          ip := Copy(ds, 1, k - 1);
+          dp := Copy(ds, k + 1, decPl);
+        end;
+        if ip = '0' then ip := '';
+        while Length(ip) < intMin do ip := '0' + ip;
+      end;
+      { FPC keeps the zeros of a small value that rounded away: '0.##' of
+        0.004 is '0.00' and of 0 is '0' }
+      k := Length(dp);
+      while (k > decMin) and (dp[k] = '0') do Dec(k);
+      if (value = 0.0) or (ip + dp <> StringOfChar('0', Length(ip) + Length(dp))) then
+        dp := Copy(dp, 1, k);
+    end;
+  end;
+end;
+
+function FormatFloat(const fmt: AnsiString; value: Double; const fs: TFormatSettings): AnsiString;
+var sect, neg: AnsiString;
+begin
+  if (value <> value) or (value > 1.7976931348623157e308) or (value < -1.7976931348623157e308) then
+  begin
+    Result := FloatToStr(value, fs);
+    Exit;
+  end;
+  neg := '';
+  sect := '';
+  if value < 0 then
+  begin
+    { a negative section stands for the sign too }
+    sect := PicSection(fmt, 1);
+    if sect = '' then neg := '-';
+  end
+  else if value = 0.0 then
+    sect := PicSection(fmt, 2);
+  if sect = '' then sect := PicSection(fmt, 0);
+  if value < 0 then value := -value;
+  if sect = '' then Result := neg + FloatToStr(value, fs)
+  else Result := neg + PicApply(sect, value, fs);
+end;
+
+function FormatFloat(const fmt: AnsiString; value: Double): AnsiString;
+begin
+  Result := FormatFloat(fmt, value, DefaultFormatSettings);
+end;
+
+function FormatCurr(const fmt: AnsiString; value: Currency; const fs: TFormatSettings): AnsiString;
+begin
+  Result := FormatFloat(fmt, value, fs);
+end;
+
+function FormatCurr(const fmt: AnsiString; value: Currency): AnsiString;
+begin
+  Result := FormatFloat(fmt, value, DefaultFormatSettings);
+end;
+
+function Format(const fmt: AnsiString; const args: array of const; const fs: TFormatSettings): AnsiString;
 var
   i, j, n, argIdx, idxVal, width, prec: Integer;
   c: Char;
@@ -3447,8 +3980,8 @@ begin
         begin
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtFixed(FmtArgFloat(args[argIdx]), prec)
-            else piece := FmtFixed(FmtArgFloat(args[argIdx]), 2);
+            if hasPrec then piece := FmtSep(FmtFixed(FmtArgFloat(args[argIdx]), prec), fs)
+            else piece := FmtSep(FmtFixed(FmtArgFloat(args[argIdx]), 2), fs);
           end;
           Inc(argIdx);
         end;
@@ -3458,8 +3991,8 @@ begin
           begin
             { no precision given -> FPC prints 17 significant digits
               ('%g' of 1/3 is 0.33333333333333331), not FloatToStr's 15 }
-            if hasPrec then piece := FmtGeneral(FmtArgFloat(args[argIdx]), prec)
-            else piece := FmtGeneral(FmtArgFloat(args[argIdx]), 17);
+            if hasPrec then piece := FmtSep(FmtGeneral(FmtArgFloat(args[argIdx]), prec), fs)
+            else piece := FmtSep(FmtGeneral(FmtArgFloat(args[argIdx]), 17), fs);
           end;
           Inc(argIdx);
         end;
@@ -3472,8 +4005,8 @@ begin
               after. FmtExponent's argument is a count of SIGNIFICANT digits
               (which is why '%.4e' of 3.14159 is 3.142, four in total), so the
               default has to be 17, the number that round-trips a Double. }
-            if hasPrec then piece := FmtExponent(FmtArgFloat(args[argIdx]), prec)
-            else piece := FmtExponent(FmtArgFloat(args[argIdx]), 17);
+            if hasPrec then piece := FmtSep(FmtExponent(FmtArgFloat(args[argIdx]), prec), fs)
+            else piece := FmtSep(FmtExponent(FmtArgFloat(args[argIdx]), 17), fs);
           end;
           Inc(argIdx);
         end;
@@ -3483,8 +4016,8 @@ begin
             precision says otherwise }
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), prec))
-            else piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), 2));
+            if hasPrec then piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), prec), fs)
+            else piece := FmtGroup(FmtFixed(FmtArgFloat(args[argIdx]), 2), fs);
           end;
           Inc(argIdx);
         end;
@@ -3492,8 +4025,8 @@ begin
         begin
           if argIdx < Length(args) then
           begin
-            if hasPrec then piece := FmtCurrency(FmtArgFloat(args[argIdx]), prec)
-            else piece := FmtCurrency(FmtArgFloat(args[argIdx]), CurrencyDecimals);
+            if hasPrec then piece := FmtCurrency(FmtArgFloat(args[argIdx]), prec, fs)
+            else piece := FmtCurrency(FmtArgFloat(args[argIdx]), fs.CurrencyDecimals, fs);
           end;
           Inc(argIdx);
         end;
@@ -3512,6 +4045,11 @@ begin
     r := r + FmtPad(piece, width, leftAlign);
   end;
   Result := r;
+end;
+
+function Format(const fmt: AnsiString; const args: array of const): AnsiString;
+begin
+  Result := Format(fmt, args, DefaultFormatSettings);
 end;
 
 function UnicodeFormat(const fmt: AnsiString; const args: array of const): AnsiString;
@@ -4044,7 +4582,8 @@ end;
 
 function EncodeDate(Year, Month, Day: Word): TDateTime;
 begin
-  Result := DaysFromCivil(Year, Month, Day) - DaysFromCivil(1899, 12, 30);
+  if not TryEncodeDate(Year, Month, Day, Result) then
+    raise EConvertError.CreateFmt('%d-%d-%d is not a valid date specification', [Year, Month, Day]);
 end;
 
 procedure DecodeDate(aDate: TDateTime; out Year, Month, Day: Word);
@@ -4056,7 +4595,8 @@ end;
 
 function EncodeTime(Hour, Min, Sec, MSec: Word): TDateTime;
 begin
-  Result := (Hour * 3600000 + Min * 60000 + Sec * 1000 + MSec) / 86400000.0;
+  if not TryEncodeTime(Hour, Min, Sec, MSec, Result) then
+    raise EConvertError.CreateFmt('%d:%d:%d.%d is not a valid time specification', [Hour, Min, Sec, MSec]);
 end;
 
 function IsLeapYear(Year: Word): Boolean;
@@ -4171,34 +4711,42 @@ begin
   Result.Date := Trunc(DateTime) + DateDelta;
 end;
 
+{ FPC: FormatDateTime('ddddd'), which is ShortDateFormat; 'tt' LongTimeFormat;
+  'c' both, without the time at exact midnight (milliseconds do not count). }
+function DateToStr(Date: TDateTime; const fs: TFormatSettings): string;
+begin
+  Result := FormatDateTime('ddddd', Date, fs);
+end;
+
 function DateToStr(Date: TDateTime): string;
 begin
-  { FPC: FormatDateTime('ddddd', Date), and 'ddddd' IS ShortDateFormat. Passing
-    the setting straight through is the same operation with one indirection
-    fewer — and it keeps working whatever the caller has set the format to. }
-  Result := FormatDateTime(ShortDateFormat, Date);
+  Result := FormatDateTime('ddddd', Date, DefaultFormatSettings);
+end;
+
+function TimeToStr(Time: TDateTime; const fs: TFormatSettings): string;
+begin
+  Result := FormatDateTime('tt', Time, fs);
 end;
 
 function TimeToStr(Time: TDateTime): string;
 begin
-  Result := FormatDateTime(LongTimeFormat, Time);
+  Result := FormatDateTime('tt', Time, DefaultFormatSettings);
+end;
+
+function DateTimeToStr(DateTime: TDateTime; const fs: TFormatSettings; ForceTimeIfZero: Boolean): string;
+begin
+  if ForceTimeIfZero then Result := FormatDateTime('f', DateTime, fs)
+  else Result := FormatDateTime('c', DateTime, fs);
 end;
 
 function DateTimeToStr(DateTime: TDateTime; ForceTimeIfZero: Boolean): string;
-var
-  h, mi, s, ms: Word;
 begin
-  Result := FormatDateTime(ShortDateFormat, DateTime);
-  DecodeTime(DateTime, h, mi, s, ms);
-  { FPC's 'c' omits the time half at exact midnight. Note the test is on
-    h/mi/s only — MSec is deliberately NOT consulted, matching FPC. }
-  if ForceTimeIfZero or (h <> 0) or (mi <> 0) or (s <> 0) then
-    Result := Result + ' ' + FormatDateTime(LongTimeFormat, DateTime);
+  Result := DateTimeToStr(DateTime, DefaultFormatSettings, ForceTimeIfZero);
 end;
 
 function DateTimeToStr(DateTime: TDateTime): string;
 begin
-  Result := DateTimeToStr(DateTime, False);
+  Result := FormatDateTime('c', DateTime, DefaultFormatSettings);
 end;
 
 function GetTickCount64: Int64;
@@ -4788,7 +5336,7 @@ end;
   RAISES rather than truncating), and only after a full h:m:s ('13:05.5'
   raises).
   ([[bug-b-strtotime-raises-the-wrong-class-and-rejects-milliseconds]]) }
-function TryStrToTime(const S: string; var Value: TDateTime): Boolean;
+function TryStrToTime(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
 var
   part: array[0..2] of Integer;
   np, i, v, digits, ms, msDigits: Integer;
@@ -4825,14 +5373,14 @@ begin
         digits := digits + 1;
       end;
     end
-    else if (c = TimeSeparator) and (np < 2) and (digits > 0) and (not inFrac) then
+    else if (c = fs.TimeSeparator) and (np < 2) and (digits > 0) and (not inFrac) then
     begin
       part[np] := v;
       np := np + 1;
       v := 0;
       digits := 0;
     end
-    else if (c = DecimalSeparator) and (not inFrac) and (digits > 0)
+    else if (c = fs.DecimalSeparator) and (not inFrac) and (digits > 0)
             and (np = 2) then       { only after h:m:s, as FPC requires }
       inFrac := True
     else if c <> ' ' then
@@ -4846,9 +5394,9 @@ begin
   Result := True;
 end;
 
-function StrToTime(const S: string): TDateTime;
+function StrToTime(const S: string; const fs: TFormatSettings): TDateTime;
 begin
-  if not TryStrToTime(S, Result) then
+  if not TryStrToTime(S, Result, fs) then
     { FPC's exact wording — "is not a valid time", not "is an invalid time",
       which is what the integer arms say. Callers match on message text. }
     raise EConvertError.CreateFmt('"%s" is not a valid time', [S]);
@@ -4861,7 +5409,7 @@ const
   dpFormat  = 1;   { does not scan as a date at all -> quoted message }
   dpInvalid = 2;   { scans, but the fields name no real day -> 'Invalid date' }
 
-function ParseDate(const S: string; var Value: TDateTime): Integer;
+function ParseDate(const S: string; var Value: TDateTime; const fs: TFormatSettings): Integer;
 var
   fld, fdig: array[0..2] of Integer;
   order: array[0..2] of Char;
@@ -4890,7 +5438,7 @@ begin
       digits := digits + 1;
       if digits > 4 then Exit;
     end
-    else if c = DateSeparator then
+    else if c = fs.DateSeparator then
     begin
       if (digits = 0) or (nf > 2) then Exit;
       fld[nf] := v; fdig[nf] := digits; nf := nf + 1;
@@ -4910,9 +5458,9 @@ begin
     so 'd/m/y' and 'dd/mm/yyyy' behave alike. A format naming fewer than three
     of them cannot order anything, so fall back to FPC's default. }
   no := 0; sy := False; sm := False; sd := False;
-  for i := 1 to Length(ShortDateFormat) do
+  for i := 1 to Length(fs.ShortDateFormat) do
   begin
-    c := ShortDateFormat[i];
+    c := fs.ShortDateFormat[i];
     if (c >= 'A') and (c <= 'Z') then c := Chr(Ord(c) + 32);
     if (c = 'y') and (not sy) then begin order[no] := 'y'; no := no + 1; sy := True; end
     else if (c = 'm') and (not sm) then begin order[no] := 'm'; no := no + 1; sm := True; end
@@ -4939,9 +5487,9 @@ begin
     low bound is 1976, so '49' is 2049 and '99' is 1999. }
   if yd <= 2 then
   begin
-    base := ((cy - TwoDigitYearCenturyWindow) div 100) * 100;
+    base := ((cy - fs.TwoDigitYearCenturyWindow) div 100) * 100;
     y := base + y;
-    if y < (cy - TwoDigitYearCenturyWindow) then y := y + 100;
+    if y < (cy - fs.TwoDigitYearCenturyWindow) then y := y + 100;
   end;
 
   if (mo < 1) or (mo > 12) or (y < 1) or (y > 9999) then
@@ -4958,10 +5506,10 @@ begin
   Result := dpOK;
 end;
 
-function TryStrToDate(const S: string; var Value: TDateTime): Boolean;
+function TryStrToDate(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
 begin
   Value := 0.0;                 { see TryStrToTime }
-  Result := ParseDate(S, Value) = dpOK;
+  Result := ParseDate(S, Value, fs) = dpOK;
 end;
 
 procedure RaiseDateError(code: Integer; const S: string);
@@ -4972,17 +5520,17 @@ begin
     raise EConvertError.CreateFmt('"%s" is not a valid date format', [S]);
 end;
 
-function StrToDate(const S: string): TDateTime;
+function StrToDate(const S: string; const fs: TFormatSettings): TDateTime;
 var code: Integer;
 begin
-  code := ParseDate(S, Result);
+  code := ParseDate(S, Result, fs);
   if code <> dpOK then RaiseDateError(code, S);
 end;
 
 { Split "<date> <time>" on whitespace. A lone token is a TIME if it contains
   TimeSeparator and a DATE otherwise, which is how FPC decides — and why
   StrToDateTime('x') complains about a date and not a time. }
-procedure SplitDateTime(const S: string; var ds, ts: string);
+procedure SplitDateTime(const S: string; var ds, ts: string; const fs: TFormatSettings);
 var st, en, i, sp: Integer;
 begin
   st := 1; en := Length(S);
@@ -4997,16 +5545,16 @@ begin
     ds := Copy(S, st, sp - st);
     ts := Trim(Copy(S, sp, en - sp + 1));
   end
-  else if Pos(TimeSeparator, Copy(S, st, en - st + 1)) > 0 then
+  else if Pos(fs.TimeSeparator, Copy(S, st, en - st + 1)) > 0 then
     ts := Copy(S, st, en - st + 1)
   else
     ds := Copy(S, st, en - st + 1);
 end;
 
-function TryStrToDateTime(const S: string; var Value: TDateTime): Boolean;
+function TryStrToDateTime(const S: string; var Value: TDateTime; const fs: TFormatSettings): Boolean;
 var ds, ts: string; dv, tv: TDateTime;
 begin
-  SplitDateTime(S, ds, ts);
+  SplitDateTime(S, ds, ts, fs);
   dv := 0.0; tv := 0.0;
   Value := 0.0;                 { see TryStrToTime }
   Result := False;
@@ -5014,27 +5562,27 @@ begin
     half a mixed-up string is blamed on ('12:34:56 14-08-2026' complains that
     the right-hand token is not a valid TIME). Order is observable here. }
   if ts <> '' then
-    if not TryStrToTime(ts, tv) then Exit;
+    if not TryStrToTime(ts, tv, fs) then Exit;
   if ds <> '' then
-    if ParseDate(ds, dv) <> dpOK then Exit;
+    if ParseDate(ds, dv, fs) <> dpOK then Exit;
   if (ds = '') and (ts = '') then Exit;
   Value := dv + tv;
   Result := True;
 end;
 
-function StrToDateTime(const S: string): TDateTime;
+function StrToDateTime(const S: string; const fs: TFormatSettings): TDateTime;
 var ds, ts: string; dv, tv: TDateTime; code: Integer;
 begin
-  SplitDateTime(S, ds, ts);
+  SplitDateTime(S, ds, ts, fs);
   dv := 0.0; tv := 0.0;
   if (ds = '') and (ts = '') then RaiseDateError(dpFormat, S);
   { time half first — see TryStrToDateTime }
   if ts <> '' then
-    if not TryStrToTime(ts, tv) then
+    if not TryStrToTime(ts, tv, fs) then
       raise EConvertError.CreateFmt('"%s" is not a valid time', [ts]);
   if ds <> '' then
   begin
-    code := ParseDate(ds, dv);
+    code := ParseDate(ds, dv, fs);
     if code <> dpOK then RaiseDateError(code, ds);
   end;
   Result := dv + tv;
@@ -5043,7 +5591,7 @@ end;
 { one format string of FormatDateTime; the letters that name another format (c, t,
   tt, ddddd, dddddd, f) come back here once. inTime: `m` means minutes from the
   start, not only after an `h`. }
-function FormatDateTimePart(const Fmt: string; DateTime: TDateTime; nesting: Integer; inTime: Boolean): string;
+function FormatDateTimePart(const Fmt: string; DateTime: TDateTime; nesting: Integer; inTime: Boolean; const fs: TFormatSettings): string;
 var
   y, mo, d, h, mi, sec, ms, h12: Word;
   i, k, n, run: Integer;
@@ -5103,13 +5651,13 @@ begin
     end
     { '/' and ':' are the date and time SEPARATOR, whatever those are set to
       ([[bug-b-formatdatetime-emits-slash-and-colon-literally]]) }
-    else if c = '/' then begin Result := Result + DateSeparator; Inc(i); end
-    else if c = ':' then begin Result := Result + TimeSeparator; Inc(i); end
+    else if c = '/' then begin Result := Result + fs.DateSeparator; Inc(i); end
+    else if c = ':' then begin Result := Result + fs.TimeSeparator; Inc(i); end
     else if lo = 'a' then
     begin
       if SameText(Copy(Fmt, i, 4), 'ampm') then
       begin
-        if h < 12 then Result := Result + 'AM' else Result := Result + 'PM';
+        if h < 12 then Result := Result + fs.TimeAMString else Result := Result + fs.TimePMString;
         i := i + 4;
       end
       else if SameText(Copy(Fmt, i, 5), 'am/pm') then
@@ -5141,28 +5689,28 @@ begin
         'y': if run >= 3 then Result := Result + PadNum(y, 4)
              else Result := Result + PadNum(y mod 100, 2);
         'm': if (last = 'h') or inTime then Result := Result + Num(mi, k)
-             else if run >= 4 then Result := Result + LongMonthNames[mo]
-             else if run = 3 then Result := Result + ShortMonthNames[mo]
+             else if run >= 4 then Result := Result + fs.LongMonthNames[mo]
+             else if run = 3 then Result := Result + fs.ShortMonthNames[mo]
              else Result := Result + Num(mo, k);
         'd': case run of
                1, 2: Result := Result + Num(d, k);
-               3: Result := Result + ShortDayNames[DayOfWeek(DateTime)];
-               4: Result := Result + LongDayNames[DayOfWeek(DateTime)];
-               5: Result := Result + FormatDateTimePart(ShortDateFormat, DateTime, nesting + 1, False);
-             else Result := Result + FormatDateTimePart(LongDateFormat, DateTime, nesting + 1, False);
+               3: Result := Result + fs.ShortDayNames[DayOfWeek(DateTime)];
+               4: Result := Result + fs.LongDayNames[DayOfWeek(DateTime)];
+               5: Result := Result + FormatDateTimePart(fs.ShortDateFormat, DateTime, nesting + 1, False, fs);
+             else Result := Result + FormatDateTimePart(fs.LongDateFormat, DateTime, nesting + 1, False, fs);
              end;
         'h': Result := Result + Num(h12, k);
         'n': Result := Result + Num(mi, k);
         's': Result := Result + Num(sec, k);
         'z': if run >= 2 then Result := Result + PadNum(ms, 3)
              else Result := Result + IntToStr(ms);
-        't': if run = 1 then Result := Result + FormatDateTimePart(ShortTimeFormat, DateTime, nesting + 1, True)
-             else Result := Result + FormatDateTimePart(LongTimeFormat, DateTime, nesting + 1, True);
+        't': if run = 1 then Result := Result + FormatDateTimePart(fs.ShortTimeFormat, DateTime, nesting + 1, True, fs)
+             else Result := Result + FormatDateTimePart(fs.LongTimeFormat, DateTime, nesting + 1, True, fs);
         'c', 'f':
           begin
-            Result := Result + FormatDateTimePart(ShortDateFormat, DateTime, nesting + 1, False);
+            Result := Result + FormatDateTimePart(fs.ShortDateFormat, DateTime, nesting + 1, False, fs);
             if (lo = 'f') or (h <> 0) or (mi <> 0) or (sec <> 0) then
-              Result := Result + ' ' + FormatDateTimePart(LongTimeFormat, DateTime, nesting + 1, True);
+              Result := Result + ' ' + FormatDateTimePart(fs.LongTimeFormat, DateTime, nesting + 1, True, fs);
           end;
       end;
       last := lo;
@@ -5177,10 +5725,78 @@ begin
   end;
 end;
 
+function FormatDateTime(const Fmt: string; DateTime: TDateTime; const fs: TFormatSettings): string;
+begin
+  if Fmt = '' then Result := FormatDateTimePart('c', DateTime, 0, False, fs)
+  else Result := FormatDateTimePart(Fmt, DateTime, 0, False, fs);
+end;
+
 function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
 begin
-  if Fmt = '' then Result := FormatDateTimePart('c', DateTime, 0, False)
-  else Result := FormatDateTimePart(Fmt, DateTime, 0, False);
+  Result := FormatDateTime(Fmt, DateTime, DefaultFormatSettings);
+end;
+
+function TryStrToTime(const S: string; var Value: TDateTime): Boolean;
+begin
+  Result := TryStrToTime(S, Value, DefaultFormatSettings);
+end;
+
+function TryStrToDate(const S: string; var Value: TDateTime): Boolean;
+begin
+  Result := TryStrToDate(S, Value, DefaultFormatSettings);
+end;
+
+function TryStrToDateTime(const S: string; var Value: TDateTime): Boolean;
+begin
+  Result := TryStrToDateTime(S, Value, DefaultFormatSettings);
+end;
+
+function StrToTime(const S: string): TDateTime;
+begin
+  Result := StrToTime(S, DefaultFormatSettings);
+end;
+
+function StrToDate(const S: string): TDateTime;
+begin
+  Result := StrToDate(S, DefaultFormatSettings);
+end;
+
+function StrToDateTime(const S: string): TDateTime;
+begin
+  Result := StrToDateTime(S, DefaultFormatSettings);
+end;
+
+function TryStrToDate(const S: string; var Value: TDateTime; const UseFormat: string; Separator: Char): Boolean;
+var fs: TFormatSettings;
+begin
+  fs := DefaultFormatSettings;
+  if UseFormat <> '' then fs.ShortDateFormat := UseFormat;
+  if Separator <> #0 then fs.DateSeparator := Separator;
+  Result := TryStrToDate(S, Value, fs);
+end;
+
+function StrToDate(const S, UseFormat: string; Separator: Char): TDateTime;
+var fs: TFormatSettings;
+begin
+  fs := DefaultFormatSettings;
+  if UseFormat <> '' then fs.ShortDateFormat := UseFormat;
+  if Separator <> #0 then fs.DateSeparator := Separator;
+  Result := StrToDate(S, fs);
+end;
+
+function StrToDateDef(const S: string; const def: TDateTime): TDateTime;
+begin
+  if not TryStrToDate(S, Result) then Result := def;
+end;
+
+function StrToTimeDef(const S: string; const def: TDateTime): TDateTime;
+begin
+  if not TryStrToTime(S, Result) then Result := def;
+end;
+
+function StrToDateTimeDef(const S: string; const def: TDateTime): TDateTime;
+begin
+  if not TryStrToDateTime(S, Result) then Result := def;
 end;
 
 procedure DecodeTime(aTime: TDateTime; out Hour, Min, Sec, MSec: Word);
@@ -5519,6 +6135,895 @@ begin
 end;
 
 
+function BytesOf(const s: AnsiString): TBytes;
+begin
+  Result := nil;
+  SetLength(Result, Length(s));
+  if Length(s) > 0 then Move(s[1], Result[0], Length(s));
+end;
+
+function BytesOf(c: Char): TBytes;
+begin
+  Result := nil;
+  SetLength(Result, 1);
+  Result[0] := Ord(c);
+end;
+
+function StringOf(const b: TBytes): AnsiString;
+begin
+  Result := '';
+  SetLength(Result, Length(b));
+  if Length(b) > 0 then Move(b[0], Result[1], Length(b));
+end;
+
+function GUIDToString(const g: TGUID): AnsiString;
+var i: Integer;
+begin
+  Result := '{' + IntToHex(Int64(g.D1), 8) + '-' + IntToHex(Int64(g.D2), 4) + '-' + IntToHex(Int64(g.D3), 4) + '-';
+  for i := 0 to 7 do
+  begin
+    if i = 2 then Result := Result + '-';
+    Result := Result + IntToHex(Int64(g.D4[i]), 2);
+  end;
+  Result := Result + '}';
+end;
+
+function TryStringToGUID(const s: AnsiString; out g: TGUID): Boolean;
+var i, n: Integer; v: Int64; hex: AnsiString;
+
+  function Part(from, len: Integer): Int64;
+  begin
+    Result := StrToInt64('$' + Copy(hex, from, len));
+  end;
+
+begin
+  Result := False;
+  FillChar(g, SizeOf(g), 0);
+  if (Length(s) <> 38) or (s[1] <> '{') or (s[38] <> '}') then Exit;
+  hex := '';
+  for i := 2 to 37 do
+    if (i = 10) or (i = 15) or (i = 20) or (i = 25) then
+    begin
+      if s[i] <> '-' then Exit;
+    end
+    else if s[i] in ['0'..'9', 'a'..'f', 'A'..'F'] then hex := hex + s[i]
+    else Exit;
+  { by way of a variable: an older compiler took D1 for a procedural field }
+  v := Part(1, 8); g.D1 := v;
+  v := Part(9, 4); g.D2 := v;
+  v := Part(13, 4); g.D3 := v;
+  for n := 0 to 7 do begin v := Part(17 + n * 2, 2); g.D4[n] := v; end;
+  Result := True;
+end;
+
+function StringToGUID(const s: AnsiString): TGUID;
+begin
+  if not TryStringToGUID(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is not a valid GUID value', [s]);
+end;
+
+function IsEqualGUID(const a, b: TGUID): Boolean;
+begin
+  Result := CompareMem(@a, @b, SizeOf(TGUID));
+end;
+
+function CreateGUID(out g: TGUID): Integer;
+begin
+  if PalRandomBytes(@g, SizeOf(TGUID)) < 0 then begin Result := -1; Exit; end;
+  { version 4, the RFC 4122 variant }
+  g.D3 := (g.D3 and $0FFF) or $4000;
+  g.D4[0] := (g.D4[0] and $3F) or $80;
+  Result := 0;
+end;
+
+var
+  { of the last call below that failed; positive }
+  SysLastOSError: Integer;
+
+function SysNoteOS(r: Int64): Int64;
+begin
+  if r < 0 then begin SysLastOSError := -r; Result := -1; end
+  else Result := r;
+end;
+
+function FileOpen(const FileName: AnsiString; Mode: Integer): LongInt;
+begin
+  Result := LongInt(SysNoteOS(PalOpen(PChar(FileName), Mode and 3, 0)));
+end;
+
+function FileCreate(const FileName: AnsiString; Rights: Integer): LongInt;
+begin
+  Result := LongInt(SysNoteOS(PalOpen(PChar(FileName), PAL_OPEN_RDWR or PAL_OPEN_CREATE or PAL_OPEN_TRUNC, Rights)));
+end;
+
+function FileCreate(const FileName: AnsiString; ShareMode, Rights: Integer): LongInt;
+begin
+  Result := FileCreate(FileName, Rights);
+end;
+
+function FileCreate(const FileName: AnsiString): LongInt;
+begin
+  Result := FileCreate(FileName, 438);   { rw-rw-rw-, less the umask }
+end;
+
+function FileRead(Handle: LongInt; out Buffer; Count: LongInt): LongInt;
+begin
+  Result := SysNoteOS(PalRead(Handle, @Buffer, Count));
+end;
+
+function FileWrite(Handle: LongInt; const Buffer; Count: LongInt): LongInt;
+begin
+  Result := SysNoteOS(PalWrite(Handle, @Buffer, Count));
+end;
+
+function FileSeek(Handle: LongInt; Offset: Int64; Origin: LongInt): Int64;
+begin
+  Result := SysNoteOS(PalSeek(Handle, Offset, Origin));
+end;
+
+procedure FileClose(Handle: LongInt);
+begin
+  SysNoteOS(PalClose(Handle));
+end;
+
+function FileFlush(Handle: LongInt): Boolean;
+begin
+  Result := SysNoteOS(PalFsync(Handle)) = 0;
+end;
+
+function FileTruncate(Handle: LongInt; Size: Int64): Boolean;
+begin
+  Result := SysNoteOS(PalFtruncate(Handle, Size)) = 0;
+end;
+
+function FileGetAttr(const FileName: AnsiString): LongInt;
+var info, target: TPalFileStat; r: Integer; link: Boolean;
+begin
+  r := PalLstat(PChar(FileName), info);
+  if r <> 0 then begin Result := SysNoteOS(r); Exit; end;
+  link := (info.Mode and SU_S_IFMT) = $A000;
+  target := info;
+  if link then PalStat(PChar(FileName), target);
+  Result := UnixModeToAttr(ExtractFileName(FileName), info.Mode, link, target.IsDir);
+end;
+
+function FileSetDate(const FileName: AnsiString; Age: Int64): LongInt;
+begin
+  Result := SysNoteOS(PalUtimes(PChar(FileName), Age, Age));
+end;
+
+function FileIsReadOnly(const FileName: AnsiString): Boolean;
+begin
+  Result := PalAccess(PChar(FileName), 2) <> 0;
+end;
+
+function FileSearch(const Name, DirList: AnsiString; ImplicitCurrentDir: Boolean): AnsiString;
+var i, start: Integer; d: AnsiString;
+begin
+  Result := Name;
+  if (Name = '') or (ImplicitCurrentDir and FileExists(Name)) then Exit;
+  start := 1;
+  for i := 1 to Length(DirList) + 1 do
+    if (i > Length(DirList)) or (DirList[i] = ':') then
+    begin
+      d := Copy(DirList, start, i - start);
+      start := i + 1;
+      if d <> '' then
+      begin
+        Result := IncludeTrailingPathDelimiter(d) + Name;
+        if FileExists(Result) then Exit;
+      end;
+    end;
+  Result := '';
+end;
+
+function ExeSearch(const Name: AnsiString; const DirList: AnsiString): AnsiString;
+begin
+  if DirList = '' then Result := FileSearch(Name, GetEnvironmentVariable('PATH'), False)
+  else Result := FileSearch(Name, DirList, False);
+end;
+
+function GetLastOSError: Integer;
+begin
+  Result := SysLastOSError;
+end;
+
+{ Linux's numbers, FPC's wording }
+function SysErrorMessage(ErrorCode: Integer): AnsiString;
+{$ifdef PXX_PLATFORM_ESP}
+const names: AnsiString = '';
+{$else}
+const names: AnsiString =
+    'Operation not permitted|No such file or directory|No such process|Interrupted system call|' +
+    'I/O error|No such device or address|Arg list too long|Exec format error|Bad file number|' +
+    'No child processes|Try again|Out of memory|Permission denied|Bad address|Block device required|' +
+    'Device or resource busy|File exists|Cross-device link|No such device|Not a directory|' +
+    'Is a directory|Invalid argument|File table overflow|Too many open files|Not a typewriter|' +
+    'Text (code segment) file busy|File too large|No space left on device|Illegal seek|' +
+    'Read-only file system|Too many links|Broken pipe|Math argument out of domain of func|' +
+    'Math result not representable|Resource deadlock would occur|File name too long|' +
+    'No record locks available|Function not implemented|Directory not empty|' +
+    'Too many symbolic links encountered|Operation would block|No message of desired type|' +
+    'Identifier removed|Channel number out of range|Level 2 not synchronized|Level 3 halted|' +
+    'Level 3 reset|Link number out of range|Protocol driver not attached|No CSI structure available|' +
+    'Level 2 halted|Invalid exchange|Invalid request descriptor|Exchange full|No anode|' +
+    'Invalid request code|Invalid slot|File locking deadlock error|Bad font file format|' +
+    'Device not a stream|No data available|Timer expired|Out of streams resources|' +
+    'Machine is not on the network|Package not installed|Object is remote|Link has been severed|' +
+    'Advertise error|Srmount error|Communication error on send|Protocol error|Multihop attempted|' +
+    'RFS specific error|Not a data message|Value too large for defined data type|' +
+    'Name not unique on network|File descriptor in bad state|Remote address changed|' +
+    'Can not access a needed shared library|Accessing a corrupted shared library|' +
+    '.lib section in a.out corrupted|Attempting to link in too many shared libraries|' +
+    'Cannot exec a shared library directly|Illegal byte sequence|' +
+    'Interrupted system call should be restarted|Streams pipe error|Too many users|' +
+    'Socket operation on non-socket|Destination address required|Message too long|' +
+    'Protocol wrong type for socket|Protocol not available|Protocol not supported|' +
+    'Socket type not supported|Operation not supported on transport endpoint|' +
+    'Protocol family not supported|Address family not supported by protocol|Address already in use|' +
+    'Cannot assign requested address|Network is down|Network is unreachable|' +
+    'Network dropped connection because of reset|Software caused connection abort|' +
+    'Connection reset by peer|No buffer space available|Transport endpoint is already connected|' +
+    'Transport endpoint is not connected|Cannot send after transport endpoint shutdown|' +
+    'Too many references: cannot splice|Connection timed out|Connection refused|Host is down|' +
+    'No route to host|Operation already in progress|Operation now in progress|Stale NFS file handle|' +
+    'Structure needs cleaning|Not a XENIX named type file|No XENIX semaphores available|' +
+    'Is a named type file|Remote I/O error|Quota exceeded|No medium found|Wrong medium type|' +
+    'Operation canceled|Required key not available|Key has expired|Key has been revoked|' +
+    'Key was rejected by service|Owner died|State not recoverable|' +
+    'Operation not possible due to RF-kill|Memory page has hardware error|';
+{$endif}
+var i, n, start: Integer;
+begin
+  if ErrorCode = 0 then begin Result := 'Success'; Exit; end;
+  n := 1;
+  start := 1;
+  for i := 1 to Length(names) do
+    if names[i] = '|' then
+    begin
+      if n = ErrorCode then begin Result := Copy(names, start, i - start); Exit; end;
+      Inc(n);
+      start := i + 1;
+    end;
+  Result := 'Unknown Error (' + IntToStr(ErrorCode) + ')';
+end;
+
+procedure RaiseLastOSError(LastError: Integer);
+var e: EOSError;
+begin
+  if LastError <> 0 then
+    e := EOSError.Create('System error, (OS Code ' + IntToStr(LastError) + '):' + #10 + SysErrorMessage(LastError))
+  else
+    e := EOSError.Create('An unknown OS error occurred');
+  e.ErrorCode := LastError;
+  raise e;
+end;
+
+procedure RaiseLastOSError;
+begin
+  RaiseLastOSError(SysLastOSError);
+end;
+
+procedure CheckOSError(LastError: Integer);
+begin
+  if LastError <> 0 then RaiseLastOSError(LastError);
+end;
+
+function ExtractFileDrive(const FileName: AnsiString): AnsiString;
+begin
+  Result := '';
+end;
+
+function ExtractRelativePath(const BaseName, DestName: AnsiString): AnsiString;
+var b, d: AnsiString; i, same: Integer;
+begin
+  b := ExtractFilePath(BaseName);
+  d := ExtractFilePath(DestName);
+  { the directories both begin with }
+  same := 0;
+  i := 1;
+  while (i <= Length(b)) and (i <= Length(d)) and (b[i] = d[i]) do
+  begin
+    if b[i] = '/' then same := i;
+    Inc(i);
+  end;
+  Result := '';
+  for i := same + 1 to Length(b) do
+    if b[i] = '/' then Result := Result + '../';
+  Result := Result + Copy(DestName, same + 1, Length(DestName));
+end;
+
+function ExtractShortPathName(const FileName: AnsiString): AnsiString;
+begin
+  Result := FileName;
+end;
+
+function IsDelimiter(const Delimiters, S: AnsiString; Index: Integer): Boolean;
+begin
+  Result := (Index >= 1) and (Index <= Length(S)) and (Pos(S[Index], Delimiters) > 0);
+end;
+
+function IsPathDelimiter(const Path: AnsiString; Index: Integer): Boolean;
+begin
+  Result := (Index >= 1) and (Index <= Length(Path)) and (Path[Index] = '/');
+end;
+
+function IncludeLeadingPathDelimiter(const Path: AnsiString): AnsiString;
+begin
+  if IsPathDelimiter(Path, 1) then Result := Path else Result := '/' + Path;
+end;
+
+function ExcludeLeadingPathDelimiter(const Path: AnsiString): AnsiString;
+begin
+  if IsPathDelimiter(Path, 1) then Result := Copy(Path, 2, Length(Path)) else Result := Path;
+end;
+
+function IncludeTrailingBackslash(const Path: AnsiString): AnsiString;
+begin
+  Result := IncludeTrailingPathDelimiter(Path);
+end;
+
+function ExcludeTrailingBackslash(const Path: AnsiString): AnsiString;
+begin
+  Result := ExcludeTrailingPathDelimiter(Path);
+end;
+
+function ConcatPaths(const Paths: array of AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  if Length(Paths) = 0 then Exit;
+  Result := Paths[0];
+  for i := 1 to High(Paths) do
+    Result := IncludeTrailingPathDelimiter(Result) + ExcludeLeadingPathDelimiter(Paths[i]);
+end;
+
+function AnsiCompareFileName(const S1, S2: AnsiString): Integer;
+begin
+  Result := CompareStr(S1, S2);
+end;
+
+function SameFileName(const S1, S2: AnsiString): Boolean;
+begin
+  Result := S1 = S2;
+end;
+
+function GetUserDir: AnsiString;
+begin
+  Result := GetEnvironmentVariable('HOME');
+  if Result = '' then Result := GetTempDir
+  else Result := IncludeTrailingPathDelimiter(Result);
+end;
+
+function ApplicationName: AnsiString;
+begin
+  Result := ChangeFileExt(ExtractFileName(ParamStr(0)), '');
+end;
+
+function GetAppConfigDir(Global: Boolean): AnsiString;
+begin
+  if Global then Result := '/etc'
+  else
+  begin
+    Result := GetEnvironmentVariable('XDG_CONFIG_HOME');
+    if Result = '' then Result := GetUserDir + '.config';
+  end;
+  Result := IncludeTrailingPathDelimiter(Result) + ApplicationName + '/';
+end;
+
+function GetAppConfigFile(Global, SubDir: Boolean): AnsiString;
+begin
+  Result := GetAppConfigDir(Global);
+  if not SubDir then Result := ExcludeTrailingPathDelimiter(Result)
+  else Result := Result + ApplicationName;
+  Result := Result + '.cfg';
+end;
+
+function GetAppConfigFile(Global: Boolean): AnsiString;
+begin
+  Result := GetAppConfigFile(Global, False);
+end;
+
+function FindCmdLineSwitch(const Switch: AnsiString; const Chars: TSysCharSet; IgnoreCase: Boolean): Boolean;
+var i: Integer; s: AnsiString;
+begin
+  Result := True;
+  for i := 1 to ParamCount do
+  begin
+    s := ParamStr(i);
+    if (s <> '') and ((Chars = []) or (s[1] in Chars)) then
+    begin
+      if Chars <> [] then s := Copy(s, 2, Length(s));
+      if (s = Switch) or (IgnoreCase and SameText(s, Switch)) then Exit;
+    end;
+  end;
+  Result := False;
+end;
+
+function FindCmdLineSwitch(const Switch: AnsiString; IgnoreCase: Boolean): Boolean;
+begin
+  Result := FindCmdLineSwitch(Switch, SwitchChars, IgnoreCase);
+end;
+
+function FindCmdLineSwitch(const Switch: AnsiString): Boolean;
+begin
+  Result := FindCmdLineSwitch(Switch, SwitchChars, False);
+end;
+
+function TryStrToUInt64(const s: AnsiString; out value: QWord): Boolean;
+var t: AnsiString; i, base, d: Integer; v: QWord; c: Char;
+begin
+  Result := False;
+  value := 0;
+  t := Trim(s);
+  i := 1;
+  base := 10;
+  if (Length(t) > 0) and (t[1] = '+') then Inc(i);
+  if i <= Length(t) then
+    case t[i] of
+      '$', 'x', 'X': begin base := 16; Inc(i); end;
+      '%': begin base := 2; Inc(i); end;
+      '&': begin base := 8; Inc(i); end;
+      '0': if (i < Length(t)) and (t[i + 1] in ['x', 'X']) then begin base := 16; i := i + 2; end;
+    end;
+  if i > Length(t) then Exit;
+  v := 0;
+  while i <= Length(t) do
+  begin
+    c := UpCase(t[i]);
+    if (c >= '0') and (c <= '9') then d := Ord(c) - Ord('0')
+    else if (c >= 'A') and (c <= 'F') then d := Ord(c) - Ord('A') + 10
+    else Exit;
+    if d >= base then Exit;
+    if v > (High(QWord) - QWord(d)) div QWord(base) then Exit;
+    v := v * QWord(base) + QWord(d);
+    Inc(i);
+  end;
+  value := v;
+  Result := True;
+end;
+
+function StrToUInt64Def(const s: AnsiString; def: QWord): QWord;
+begin
+  if not TryStrToUInt64(s, Result) then Result := def;
+end;
+
+function StrToUInt64(const s: AnsiString): QWord;
+begin
+  if not TryStrToUInt64(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+function TryStrToUInt(const s: AnsiString; out value: Cardinal): Boolean;
+var q: QWord;
+begin
+  Result := TryStrToUInt64(s, q) and (q <= High(Cardinal));
+  if Result then value := q else value := 0;
+end;
+
+function StrToUIntDef(const s: AnsiString; def: Cardinal): Cardinal;
+begin
+  if not TryStrToUInt(s, Result) then Result := def;
+end;
+
+function StrToUInt(const s: AnsiString): Cardinal;
+begin
+  if not TryStrToUInt(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+function TryStrToDWord(const s: AnsiString; out value: Cardinal): Boolean;
+begin
+  Result := TryStrToUInt(s, value);
+end;
+
+function StrToDWordDef(const s: AnsiString; def: Cardinal): Cardinal;
+begin
+  Result := StrToUIntDef(s, def);
+end;
+
+function StrToDWord(const s: AnsiString): Cardinal;
+begin
+  Result := StrToUInt(s);
+end;
+
+function TryStrToCurr(const s: AnsiString; out value: Currency): Boolean;
+var d: Double;
+begin
+  Result := TryStrToFloat(s, d);
+  value := d;
+end;
+
+function FloatToCurr(const value: Double): Currency;
+begin
+  Result := value;
+end;
+
+function TryFloatToCurr(const value: Double; out c: Currency): Boolean;
+begin
+  Result := Abs(value) <= 922337203685477.5807;
+  if Result then c := value else c := 0;
+end;
+
+function FloatToDateTime(const value: Double): TDateTime;
+begin
+  Result := value;
+end;
+
+function BCDToInt(Value: Integer): Integer;
+var i, d, m: Integer;
+begin
+  Result := 0;
+  m := 1;
+  for i := 0 to 7 do
+  begin
+    d := (Value shr (i * 4)) and 15;
+    if d > 9 then
+      raise EConvertError.CreateFmt('$%x is an invalid BCD code', [Value]);
+    Result := Result + d * m;
+    if i < 7 then m := m * 10;
+  end;
+end;
+
+function WrapText(const Line, BreakStr: AnsiString; const BreakChars: TSysCharSet; MaxCol: Integer): AnsiString;
+var i, col, from: Integer; q: Char;
+begin
+  Result := '';
+  if MaxCol <= 0 then begin Result := Line; Exit; end;
+  col := 0;
+  from := 1;
+  q := #0;
+  i := 1;
+  while i <= Length(Line) do
+  begin
+    if (BreakStr <> '') and (Copy(Line, i, Length(BreakStr)) = BreakStr) then
+    begin
+      { a break that is there already }
+      i := i + Length(BreakStr);
+      col := 0;
+      Continue;
+    end;
+    Inc(col);
+    if q <> #0 then
+    begin
+      if Line[i] = q then q := #0;
+    end
+    else if (Line[i] = '"') or (Line[i] = #39) then q := Line[i]
+    else if (col >= MaxCol) and (Line[i] in BreakChars) and (i < Length(Line)) then
+    begin
+      Result := Result + Copy(Line, from, i - from + 1) + BreakStr;
+      from := i + 1;
+      col := 0;
+    end;
+    Inc(i);
+  end;
+  Result := Result + Copy(Line, from, Length(Line));
+end;
+
+function WrapText(const Line: AnsiString; MaxCol: Integer): AnsiString;
+begin
+  Result := WrapText(Line, #10, [' ', '-', #9], MaxCol);
+end;
+
+procedure FmtStr(var Res: AnsiString; const Fmt: AnsiString; const Args: array of const);
+begin
+  Res := Format(Fmt, Args);
+end;
+
+procedure AppendStr(var Dest: AnsiString; const S: AnsiString);
+begin
+  Dest := Dest + S;
+end;
+
+function StrLFmt(Buffer: PChar; MaxLen: Cardinal; Fmt: PChar; const Args: array of const): PChar;
+var s: AnsiString;
+begin
+  s := Copy(Format(StrPas(Fmt), Args), 1, MaxLen);
+  Result := StrPCopy(Buffer, s);
+end;
+
+function StrFmt(Buffer, Fmt: PChar; const Args: array of const): PChar;
+var s: AnsiString;
+begin
+  s := Format(StrPas(Fmt), Args);
+  Result := StrPCopy(Buffer, s);
+end;
+
+function FormatBuf(var Buffer; BufLen: Cardinal; const Fmt; FmtLen: Cardinal; const Args: array of const): Cardinal;
+var s, f: AnsiString;
+begin
+  f := '';
+  SetLength(f, FmtLen);
+  if FmtLen > 0 then Move(Fmt, f[1], FmtLen);
+  s := Format(f, Args);
+  Result := Length(s);
+  if Result > BufLen then Result := BufLen;
+  if Result > 0 then Move(s[1], Buffer, Result);
+end;
+
+function SScanf(const s, fmt: AnsiString; const Pointers: array of Pointer): Integer;
+var i, k, start: Integer; w: AnsiString; v: Int64; d: Double; c: Char;
+
+  procedure Blanks;
+  begin
+    while (k <= Length(s)) and (s[k] <= ' ') do Inc(k);
+  end;
+
+begin
+  Result := 0;
+  k := 1;
+  i := 1;
+  while i <= Length(fmt) do
+  begin
+    c := fmt[i];
+    if c <= ' ' then Blanks
+    else if (c = '%') and (i < Length(fmt)) and (fmt[i + 1] <> '%') then
+    begin
+      Inc(i);
+      if Result > High(Pointers) then Exit;
+      c := LowerCase(fmt[i]);
+      if c <> 'c' then Blanks;
+      if k > Length(s) then Exit;
+      start := k;
+      case c of
+        'c': begin PChar(Pointers[Result])^ := s[k]; Inc(k); end;
+        's':
+          begin
+            while (k <= Length(s)) and (s[k] > ' ') do Inc(k);
+            PSysStr(Pointers[Result])^ := Copy(s, start, k - start);
+          end;
+        'd', 'f', 'g', 'e':
+          begin
+            if s[k] in ['+', '-'] then Inc(k);
+            while (k <= Length(s)) and ((s[k] in ['0'..'9']) or
+                  ((c <> 'd') and (s[k] in ['.', 'e', 'E', '+', '-']))) do Inc(k);
+            w := Copy(s, start, k - start);
+            if c = 'd' then
+            begin
+              if not TryStrToInt64(w, v) then Exit;
+              if fmt[i] = 'D' then PInt64(Pointers[Result])^ := v
+              else PInteger(Pointers[Result])^ := v;
+            end
+            else
+            begin
+              if not ParseFloatCore(w, d) then Exit;
+              PDouble(Pointers[Result])^ := d;
+            end;
+          end;
+      else
+        Exit;
+      end;
+      Inc(Result);
+    end
+    else
+    begin
+      if (k > Length(s)) or (s[k] <> c) then Exit;
+      Inc(k);
+      if c = '%' then Inc(i);
+    end;
+    Inc(i);
+  end;
+end;
+
+function StrLCat(Dest, Source: PChar; MaxLen: Cardinal): PChar;
+var n: Cardinal;
+begin
+  n := StrLen(Dest);
+  if n < MaxLen then StrLCopy(Dest + n, Source, MaxLen - n);
+  Result := Dest;
+end;
+
+function StrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+var a, b: Char;
+begin
+  Result := 0;
+  while MaxLen > 0 do
+  begin
+    a := UpCase(S1^); b := UpCase(S2^);
+    if a <> b then begin Result := Ord(a) - Ord(b); Exit; end;
+    if a = #0 then Exit;
+    Inc(S1); Inc(S2);
+    Dec(MaxLen);
+  end;
+end;
+
+function AnsiStrComp(S1, S2: PChar): Integer;
+begin
+  Result := StrComp(S1, S2);
+end;
+
+function AnsiStrIComp(S1, S2: PChar): Integer;
+begin
+  Result := StrIComp(S1, S2);
+end;
+
+function AnsiStrLComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+begin
+  Result := StrLComp(S1, S2, MaxLen);
+end;
+
+function AnsiStrLIComp(S1, S2: PChar; MaxLen: Cardinal): Integer;
+begin
+  Result := StrLIComp(S1, S2, MaxLen);
+end;
+
+function AnsiStrPos(Str, SubStr: PChar): PChar;
+begin
+  Result := StrPos(Str, SubStr);
+end;
+
+function AnsiStrScan(Str: PChar; Chr: Char): PChar;
+begin
+  Result := StrScan(Str, Chr);
+end;
+
+function AnsiStrRScan(Str: PChar; Chr: Char): PChar;
+begin
+  Result := StrRScan(Str, Chr);
+end;
+
+function AnsiStrUpper(Str: PChar): PChar;
+begin
+  Result := StrUpper(Str);
+end;
+
+function AnsiStrLower(Str: PChar): PChar;
+begin
+  Result := StrLower(Str);
+end;
+
+function AnsiLastChar(const S: AnsiString): PChar;
+begin
+  if S = '' then Result := nil else Result := PChar(S) + Length(S) - 1;
+end;
+
+function ByteType(const S: AnsiString; Index: Integer): TMbcsByteType;
+begin
+  Result := mbSingleByte;
+end;
+
+function ByteToCharLen(const S: AnsiString; MaxLen: Integer): Integer;
+begin
+  Result := Length(S);
+  if Result > MaxLen then Result := MaxLen;
+end;
+
+function CharToByteLen(const S: AnsiString; MaxLen: Integer): Integer;
+begin
+  Result := ByteToCharLen(S, MaxLen);
+end;
+
+function ByteToCharIndex(const S: AnsiString; Index: Integer): Integer;
+begin
+  Result := Index;
+end;
+
+function IsLeadChar(B: Char): Boolean;
+begin
+  Result := False;
+end;
+
+function UnicodeUpperCase(const s: UnicodeString): UnicodeString;
+begin
+  Result := UTF8Decode(UpperCase(UTF8Encode(s)));
+end;
+
+function UnicodeLowerCase(const s: UnicodeString): UnicodeString;
+begin
+  Result := UTF8Decode(LowerCase(UTF8Encode(s)));
+end;
+
+function WideUpperCase(const s: UnicodeString): UnicodeString;
+begin
+  Result := UnicodeUpperCase(s);
+end;
+
+function WideLowerCase(const s: UnicodeString): UnicodeString;
+begin
+  Result := UnicodeLowerCase(s);
+end;
+
+function UnicodeSameStr(const s1, s2: AnsiString): Boolean;
+begin
+  Result := s1 = s2;
+end;
+
+function UnicodeSameText(const s1, s2: AnsiString): Boolean;
+begin
+  Result := SameText(s1, s2);
+end;
+
+function WideSameStr(const s1, s2: AnsiString): Boolean;
+begin
+  Result := s1 = s2;
+end;
+
+function WideSameText(const s1, s2: AnsiString): Boolean;
+begin
+  Result := SameText(s1, s2);
+end;
+
+function WideFormat(const fmt: AnsiString; const args: array of const): AnsiString;
+begin
+  Result := Format(fmt, args);
+end;
+
+function UnicodeStringReplace(const S, OldPattern, NewPattern: UnicodeString; Flags: TReplaceFlags): UnicodeString;
+begin
+  Result := UTF8Decode(StringReplace(UTF8Encode(S), UTF8Encode(OldPattern), UTF8Encode(NewPattern), Flags));
+end;
+
+function WideStringReplace(const S, OldPattern, NewPattern: UnicodeString; Flags: TReplaceFlags): UnicodeString;
+begin
+  Result := UnicodeStringReplace(S, OldPattern, NewPattern, Flags);
+end;
+
+function TryEncodeDate(Year, Month, Day: Word; out Date: TDateTime): Boolean;
+begin
+  Result := (Year >= 1) and (Year <= 9999) and (Month >= 1) and (Month <= 12) and (Day >= 1);
+  if Result then Result := Day <= MonthDays[IsLeapYear(Year)][Month];
+  if Result then Date := DaysFromCivil(Year, Month, Day) - DaysFromCivil(1899, 12, 30)
+  else Date := 0;
+end;
+
+function TryEncodeTime(Hour, Min, Sec, MSec: Word; out Time: TDateTime): Boolean;
+begin
+  Result := (Hour < 24) and (Min < 60) and (Sec < 60) and (MSec < 1000);
+  if Result then Time := (Hour * 3600000 + Min * 60000 + Sec * 1000 + MSec) / 86400000.0
+  else Time := 0;
+end;
+
+function DecodeDateFully(const DateTime: TDateTime; out Year, Month, Day, DOW: Word): Boolean;
+begin
+  DecodeDate(DateTime, Year, Month, Day);
+  DOW := DayOfWeek(DateTime);
+  Result := IsLeapYear(Year);
+end;
+
+procedure IncAMonth(var Year, Month, Day: Word; NumberOfMonths: Integer);
+begin
+  DecodeDate(IncMonth(EncodeDate(Year, Month, Day), NumberOfMonths), Year, Month, Day);
+end;
+
+procedure ReplaceTime(var DateTime: TDateTime; const NewTime: TDateTime);
+begin
+  if DateTime >= 0 then DateTime := Trunc(DateTime) + Abs(Frac(NewTime))
+  else DateTime := Trunc(DateTime) - Abs(Frac(NewTime));
+end;
+
+procedure ReplaceDate(var DateTime: TDateTime; const NewDate: TDateTime);
+var t: TDateTime;
+begin
+  t := NewDate;
+  ReplaceTime(t, DateTime);
+  DateTime := t;
+end;
+
+function TimeStampToMSecs(const TimeStamp: TTimeStamp): Double;
+begin
+  Result := Int64(TimeStamp.Date) * MSecsPerDay + TimeStamp.Time;
+end;
+
+function MSecsToTimeStamp(MSecs: Double): TTimeStamp;
+var n: Int64;
+begin
+  n := Round(MSecs);
+  Result.Date := n div MSecsPerDay;
+  Result.Time := n mod MSecsPerDay;
+end;
+
+function TimeStampToDateTime(const TimeStamp: TTimeStamp): TDateTime;
+begin
+  Result := TimeStamp.Date - DateDelta;
+  if Result < 0 then Result := Result - TimeStamp.Time / MSecsPerDay
+  else Result := Result + TimeStamp.Time / MSecsPerDay;
+end;
+
+function GetLocalTimeOffset: Integer;
+begin
+  Result := 0;
+end;
+
 initialization
   BackTraceStrFunc := @SysBackTraceStr;
   AssertErrorProc := @SysAssertError;
@@ -5529,36 +7034,62 @@ initialization
   PXXNilRefHook := @SysRaiseAccessViolation;
   PXXInvalidCastHook := @SysRaiseInvalidCast;
   PXXVariantErrorHook := @SysRaiseVariantError;
-  TimeSeparator := ':';
-  DateSeparator := '-';
-  ShortDateFormat := 'd/m/y';
-  LongTimeFormat := 'hh:nn:ss';
-  ShortTimeFormat := 'hh:nn';
-  LongDateFormat := 'dd" "mmmm" "yyyy';
-  TwoDigitYearCenturyWindow := 50;
-  DecimalSeparator := '.';
-  ThousandSeparator := ',';
-  CurrencyString := '$';
-  CurrencyFormat := 1;
-  NegCurrFormat := 5;
-  CurrencyDecimals := 2;
-  ShortMonthNames[1] := 'Jan';  ShortMonthNames[2] := 'Feb';
-  ShortMonthNames[3] := 'Mar';  ShortMonthNames[4] := 'Apr';
-  ShortMonthNames[5] := 'May';  ShortMonthNames[6] := 'Jun';
-  ShortMonthNames[7] := 'Jul';  ShortMonthNames[8] := 'Aug';
-  ShortMonthNames[9] := 'Sep';  ShortMonthNames[10] := 'Oct';
-  ShortMonthNames[11] := 'Nov'; ShortMonthNames[12] := 'Dec';
-  LongMonthNames[1] := 'January';   LongMonthNames[2] := 'February';
-  LongMonthNames[3] := 'March';     LongMonthNames[4] := 'April';
-  LongMonthNames[5] := 'May';       LongMonthNames[6] := 'June';
-  LongMonthNames[7] := 'July';      LongMonthNames[8] := 'August';
-  LongMonthNames[9] := 'September'; LongMonthNames[10] := 'October';
-  LongMonthNames[11] := 'November'; LongMonthNames[12] := 'December';
-  ShortDayNames[1] := 'Sun'; ShortDayNames[2] := 'Mon'; ShortDayNames[3] := 'Tue';
-  ShortDayNames[4] := 'Wed'; ShortDayNames[5] := 'Thu'; ShortDayNames[6] := 'Fri';
-  ShortDayNames[7] := 'Sat';
-  LongDayNames[1] := 'Sunday';    LongDayNames[2] := 'Monday';
-  LongDayNames[3] := 'Tuesday';   LongDayNames[4] := 'Wednesday';
-  LongDayNames[5] := 'Thursday';  LongDayNames[6] := 'Friday';
-  LongDayNames[7] := 'Saturday';
+  DefaultFormatSettings.TimeSeparator := ':';
+  DefaultFormatSettings.DateSeparator := '-';
+  DefaultFormatSettings.ShortDateFormat := 'd/m/y';
+  DefaultFormatSettings.LongTimeFormat := 'hh:nn:ss';
+  DefaultFormatSettings.ShortTimeFormat := 'hh:nn';
+  DefaultFormatSettings.LongDateFormat := 'dd" "mmmm" "yyyy';
+  DefaultFormatSettings.TwoDigitYearCenturyWindow := 50;
+  DefaultFormatSettings.DecimalSeparator := '.';
+  DefaultFormatSettings.ThousandSeparator := ',';
+  DefaultFormatSettings.CurrencyString := '$';
+  DefaultFormatSettings.CurrencyFormat := 1;
+  DefaultFormatSettings.NegCurrFormat := 5;
+  DefaultFormatSettings.CurrencyDecimals := 2;
+  DefaultFormatSettings.ListSeparator := ',';
+  DefaultFormatSettings.TimeAMString := 'AM';
+  DefaultFormatSettings.TimePMString := 'PM';
+  DefaultFormatSettings.ShortMonthNames[1] := 'Jan';  DefaultFormatSettings.ShortMonthNames[2] := 'Feb';
+  DefaultFormatSettings.ShortMonthNames[3] := 'Mar';  DefaultFormatSettings.ShortMonthNames[4] := 'Apr';
+  DefaultFormatSettings.ShortMonthNames[5] := 'May';  DefaultFormatSettings.ShortMonthNames[6] := 'Jun';
+  DefaultFormatSettings.ShortMonthNames[7] := 'Jul';  DefaultFormatSettings.ShortMonthNames[8] := 'Aug';
+  DefaultFormatSettings.ShortMonthNames[9] := 'Sep';  DefaultFormatSettings.ShortMonthNames[10] := 'Oct';
+  DefaultFormatSettings.ShortMonthNames[11] := 'Nov'; DefaultFormatSettings.ShortMonthNames[12] := 'Dec';
+  DefaultFormatSettings.LongMonthNames[1] := 'January';   DefaultFormatSettings.LongMonthNames[2] := 'February';
+  DefaultFormatSettings.LongMonthNames[3] := 'March';     DefaultFormatSettings.LongMonthNames[4] := 'April';
+  DefaultFormatSettings.LongMonthNames[5] := 'May';       DefaultFormatSettings.LongMonthNames[6] := 'June';
+  DefaultFormatSettings.LongMonthNames[7] := 'July';      DefaultFormatSettings.LongMonthNames[8] := 'August';
+  DefaultFormatSettings.LongMonthNames[9] := 'September'; DefaultFormatSettings.LongMonthNames[10] := 'October';
+  DefaultFormatSettings.LongMonthNames[11] := 'November'; DefaultFormatSettings.LongMonthNames[12] := 'December';
+  DefaultFormatSettings.ShortDayNames[1] := 'Sun'; DefaultFormatSettings.ShortDayNames[2] := 'Mon'; DefaultFormatSettings.ShortDayNames[3] := 'Tue';
+  DefaultFormatSettings.ShortDayNames[4] := 'Wed'; DefaultFormatSettings.ShortDayNames[5] := 'Thu'; DefaultFormatSettings.ShortDayNames[6] := 'Fri';
+  DefaultFormatSettings.ShortDayNames[7] := 'Sat';
+  DefaultFormatSettings.LongDayNames[1] := 'Sunday';    DefaultFormatSettings.LongDayNames[2] := 'Monday';
+  DefaultFormatSettings.LongDayNames[3] := 'Tuesday';   DefaultFormatSettings.LongDayNames[4] := 'Wednesday';
+  DefaultFormatSettings.LongDayNames[5] := 'Thursday';  DefaultFormatSettings.LongDayNames[6] := 'Friday';
+  DefaultFormatSettings.LongDayNames[7] := 'Saturday';
+{$ifndef PXX_ABSOLUTE_FIELD}
+  { an older compiler: separate variables, which only start out the same }
+  TimeSeparator := DefaultFormatSettings.TimeSeparator;
+  DateSeparator := DefaultFormatSettings.DateSeparator;
+  DecimalSeparator := DefaultFormatSettings.DecimalSeparator;
+  ShortDateFormat := DefaultFormatSettings.ShortDateFormat;
+  LongTimeFormat := DefaultFormatSettings.LongTimeFormat;
+  ShortTimeFormat := DefaultFormatSettings.ShortTimeFormat;
+  LongDateFormat := DefaultFormatSettings.LongDateFormat;
+  TwoDigitYearCenturyWindow := DefaultFormatSettings.TwoDigitYearCenturyWindow;
+  ThousandSeparator := DefaultFormatSettings.ThousandSeparator;
+  CurrencyString := DefaultFormatSettings.CurrencyString;
+  CurrencyFormat := DefaultFormatSettings.CurrencyFormat;
+  NegCurrFormat := DefaultFormatSettings.NegCurrFormat;
+  CurrencyDecimals := DefaultFormatSettings.CurrencyDecimals;
+  ShortMonthNames := DefaultFormatSettings.ShortMonthNames;
+  LongMonthNames := DefaultFormatSettings.LongMonthNames;
+  ShortDayNames := DefaultFormatSettings.ShortDayNames;
+  LongDayNames := DefaultFormatSettings.LongDayNames;
+  TimeAMString := DefaultFormatSettings.TimeAMString;
+  TimePMString := DefaultFormatSettings.TimePMString;
+  ListSeparator := DefaultFormatSettings.ListSeparator;
+{$endif}
 end.

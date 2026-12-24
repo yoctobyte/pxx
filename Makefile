@@ -20710,6 +20710,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/absfield | diff -u test/test_absolute_over_a_record_field.expected -
 	./$(COMPILER) test/test_absolute_over_a_nested_field.pas $(TESTTMP)/absnested > /dev/null
 	$(TESTTMP)/absnested | diff -u test/test_absolute_over_a_nested_field.expected -
+	./$(COMPILER) test/test_format_settings_and_formatfloat.pas $(TESTTMP)/fmtsett > /dev/null
+	$(TESTTMP)/fmtsett | diff -u test/test_format_settings_and_formatfloat.expected -
+	./$(COMPILER) test/test_sysutils_files_guids_paths.pas $(TESTTMP)/sysufile > /dev/null
+	$(TESTTMP)/sysufile | diff -u test/test_sysutils_files_guids_paths.expected -
+	./$(COMPILER) test/test_sysutils_time_pchar_scanf.pas $(TESTTMP)/sysutime > /dev/null
+	$(TESTTMP)/sysutime | diff -u test/test_sysutils_time_pchar_scanf.expected -
+	./$(COMPILER) test/test_guid_field_assigned_from_a_call.pas $(TESTTMP)/guidfld > /dev/null
+	$(TESTTMP)/guidfld | diff -u test/test_guid_field_assigned_from_a_call.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

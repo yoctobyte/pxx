@@ -892,6 +892,7 @@ var ci: Integer;
 begin
   if FindUClass('TGuid') >= 0 then Exit;
   ci := AddUClass(TokCharsAppend('TGuid'), 5);
+  LastTypeProcSig := -1;   { AddUField records it; no type was parsed yet, so it is still 0 }
   UClsIsRecord[ci] := True;
   AddUField(ci, TokCharsAppend('D1'), 2, 0, Ord(tyUInt32), REC_NONE);
   AddUField(ci, TokCharsAppend('D2'), 2, 4, Ord(tyUInt16), REC_NONE);
@@ -924,6 +925,7 @@ var ci: Integer;
 begin
   if FindUClass('TMethod') >= 0 then Exit;
   ci := AddUClass(TokCharsAppend('TMethod'), 7);
+  LastTypeProcSig := -1;   { AddUField records it; no type was parsed yet, so it is still 0 }
   UClsIsRecord[ci] := True;
   AddUField(ci, TokCharsAppend('Code'), 4, 0, Ord(tyPointer), REC_NONE);
   AddUField(ci, TokCharsAppend('Data'), 4, TARGET_PTR_SIZE, Ord(tyPointer), REC_NONE);

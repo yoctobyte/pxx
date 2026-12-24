@@ -3049,7 +3049,7 @@ var names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTy
     isArr, isDyn: Boolean; arrLo, arrHi: Integer; elemTk: TTypeKind;
     initElem: Integer; initVal: Int64;
     absTarget: Integer;   { `x: T absolute y` — y's symbol, or -1 }
-    absOff, absFld, absRec: Integer;   { `x: T absolute y.f`: f's offset in y }
+    absBss, absOff, absFld, absRec: Integer;   { `x: T absolute y.f`: f's offset in y }
     initDepth, scOff, scLen: Integer;
     vNDims, vRowSpan: Integer;   { the declared array's dimension count and INNERMOST span, for a char-array row literal }
     vIsLocal: Boolean;   { this declaration is inside a routine: elements go to LocalInit*, not PendingInit* }
@@ -3307,7 +3307,10 @@ begin
 	    for i := 0 to n-1 do
 	    begin
 	      grpIdx[i] := -1;
+	      absBss := BSSSize;
 	      idx := AllocFromDeclTypeDesc(names[i]);
+	      if (absTarget >= 0) and (Syms[idx].Kind = skGlobal) then
+	        BSSSize := absBss;   { an overlay needs no storage of its own }
 	      grpIdx[i] := idx;   { the group a trailing `cvar`/`public` would apply to }
 	      { A `threadvar` section runs this same parser -- one grammar, one set of
 	        type rules, one place that knows about `absolute` and initialisers --
@@ -3328,8 +3331,8 @@ begin
 	      end;
 	      if declTypeNOff <> 0 then begin SymDeclTypeNOff[idx] := declTypeNOff; SymDeclTypeNLen[idx] := declTypeNLen; end;
 	      { `absolute` overlay: take the target's storage instead of our own. The alloc
-	        already reserved a slot; we simply never use it, which costs a few bytes and
-	        keeps every other invariant (scope, rollback, slot recycling) intact.
+	        already reserved a slot; a global's was given back above, a local's is left,
+	        which costs a few bytes of frame.
 	        A FIXED array overlays exactly the same way — its Offset is the base of
 	        its contiguous storage — and `b: array[0..3] of Byte absolute i` is the
 	        canonical byte-view idiom, so it is included. It used to be excluded and
