@@ -98,7 +98,6 @@ AN_ARG Left PyMakeBuiltinTypeValue(16)
 AN_ARG Left PyMakeIdent(ASTIVal[CurASTNode])
 AN_ARG Left PyMakeIdent(Procs[procIdx].Params[0].SymIdx)
 AN_ARG Left PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
-AN_ARG Left PyMakeIdent(baseSym)
 AN_ARG Left PyMakeIdent(cSym)
 AN_ARG Left PyMakeIdent(dcSyms[i])
 AN_ARG Left PyMakeIdent(dictSym)
@@ -114,7 +113,6 @@ AN_ARG Left PyMakeIdent(restSym)
 AN_ARG Left PyMakeIdent(rngStepSym)
 AN_ARG Left PyMakeIdent(setTmpSym)
 AN_ARG Left PyMakeIdent(slotSym)
-AN_ARG Left PyMakeIdent(slotSyms[k])
 AN_ARG Left PyMakeIdent(slotSyms[kwIdx])
 AN_ARG Left PyMakeIdent(smTmpSym)
 AN_ARG Left PyMakeIdent(starSym)
@@ -341,9 +339,11 @@ AN_ARG Right idxArgs
 AN_ARG Right keyArg
 AN_ARG Right left
 AN_ARG Right margIdx
+AN_ARG Right noArg2
 AN_ARG Right ppDomArg2
 AN_ARG Right ppRngArg2
 AN_ARG Right ppRngArg3
+AN_ARG Right rest
 AN_ARG Right rngArg2
 AN_ARG Right rngArg3
 AN_ARG Right smArg2
@@ -378,7 +378,6 @@ AN_ASSIGN Left PyMakeIdent(aSym)
 AN_ASSIGN Left PyMakeIdent(accSym)
 AN_ASSIGN Left PyMakeIdent(attrSym)
 AN_ASSIGN Left PyMakeIdent(bSym)
-AN_ASSIGN Left PyMakeIdent(baseSym)
 AN_ASSIGN Left PyMakeIdent(buildSym)
 AN_ASSIGN Left PyMakeIdent(cSym)
 AN_ASSIGN Left PyMakeIdent(caN)
@@ -971,6 +970,7 @@ AN_COMMA Left asg
 AN_COMMA Left asgn
 AN_COMMA Left asn
 AN_COMMA Left blockNode
+AN_COMMA Left c
 AN_COMMA Left call
 AN_COMMA Left callNode
 AN_COMMA Left chAssign
@@ -1133,7 +1133,6 @@ AN_IF Left CCondOf(cond)
 AN_IF Left CMakeIsZero(cond)
 AN_IF Left GenMakeCmp(Ord(tkGt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(cap))
 AN_IF Left GenMakeCmp(Ord(tkLt), GenMakeIdent(tmp, tyInteger), GenMakeIntLit(0))
-AN_IF Left PyCallProc1('pylist_isfixed', CloneAST(target))
 AN_IF Left PyMakeIdent(elseFlag)
 AN_IF Left PyMakeTruthy(CurASTNode)
 AN_IF Left PyMakeTruthy(PyMakeIdent(PyCompTarget))
@@ -1266,6 +1265,7 @@ AN_PAIR Left GenMakeGoto(lblIdx)
 AN_PAIR Left GenSlCloseAndFree(i, gpiN)
 AN_PAIR Left PyCompInner(PyParseFor())
 AN_PAIR Left PyForceVariant(PyMakeDynAttrGet(baseNode, fname))
+AN_PAIR Left PyForceVariant(rd)
 AN_PAIR Left PyMakeDynAttrGet(atRecv, atName)
 AN_PAIR Left PyMakeIdent(bSym)
 AN_PAIR Left PyMakeIdent(caN)
@@ -1327,15 +1327,18 @@ AN_PAIR Left thenN
 AN_PAIR Left thenNode
 AN_PAIR Left thenS
 AN_PAIR Left thenSeq
+AN_PAIR Left unboxCall
 AN_PAIR Left v
 AN_PAIR Left vtRaiseCall
 AN_PAIR Left x
 AN_PAIR Right -1
+AN_PAIR Right AllocNode(AN_CALL)
 AN_PAIR Right AllocNode(AN_INT_LIT)
 AN_PAIR Right CurASTNode
 AN_PAIR Right DefaultArgValueNode(mpi, rbK)
 AN_PAIR Right DefaultArgValueNode(procIdx, k)
 AN_PAIR Right ParseSetElementAST
+AN_PAIR Right PyForceVariant(PyMakeDynAttrGet(baseNode, pname))
 AN_PAIR Right PyForceVariant(atDflt)
 AN_PAIR Right PyMakeIdent(accSym)
 AN_PAIR Right PyMakeIdent(cbN)
@@ -1467,6 +1470,8 @@ AN_TERNARY Left ASTLeft[tern]
 AN_TERNARY Left CCondOf(c)
 AN_TERNARY Left CCondOf(left)
 AN_TERNARY Left CCondOf(lv)
+AN_TERNARY Left PyMakeVariantIsTest(baseNode, ci)
+AN_TERNARY Left PyMakeVariantIsTest(baseNode, root)
 AN_TERNARY Left a
 AN_TERNARY Left bfIsCall
 AN_TERNARY Left clsCondCall

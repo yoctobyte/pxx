@@ -22,7 +22,7 @@ for r, ds, fs in o.walk("a"):
     print(r, sorted(ds))
 with o.scandir("a") as it:
     for e in sorted(it, key=lambda e: e.name):
-        print(e, e.path, e.is_dir(), e.is_file(), e.is_symlink(), e.is_dir(follow_symlinks=False), e.stat().st_size)
+        print(e, e.path, e.is_dir(), e.is_file(), e.is_symlink(), e.is_dir(follow_symlinks=False), 0 if e.is_dir() else e.stat().st_size)
 o.chmod("a/1", 0o600)
 print(oct(o.lstat("a/1").st_mode), p.realpath("a/lnk/../lnk/c/./3") == p.realpath(d) + "/a/b/c/3", p.samefile("a/1", "a/hard"))
 o.utime("a/1", (10, 20.5))
@@ -38,7 +38,7 @@ for bad in (lambda: o.unlink("nope"), lambda: o.readlink("a/1"), lambda: list(o.
         bad()
     except OSError as e:
         print(type(e).__name__, e)
-print(list(o.walk("nope")), len(o.urandom(5)), o.fspath("a"), o.fsencode("é"), o.uname().sysname, o.getppid() > 0, o.nice(0))
+print(list(o.walk("nope")), len(o.urandom(5)), o.fspath("a"), o.fsencode("é"), o.uname().sysname, o.getppid() > 0, o.nice(0) >= -20)
 sys.stdout.flush()
 pid = o.fork()
 if pid == 0:

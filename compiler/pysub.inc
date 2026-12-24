@@ -1438,7 +1438,11 @@ begin
         if Tokens[colon].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
         else if Tokens[colon].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
         else if (br = 0) and (Tokens[colon].Kind = tkStar) and
-                (Tokens[colon + 1].Kind = tkStar) then ok := True;
+                (Tokens[colon + 1].Kind = tkStar) then ok := True
+        { `lambda x, b=0, *a:` }
+        else if (br = 0) and (Tokens[colon].Kind = tkStar) and (Tokens[colon + 1].Kind = tkIdent) then
+          for j := i + 1 to colon - 1 do
+            if Tokens[j].Kind = tkAssign then ok := True;
         Inc(colon);
       end;
       if ok and (Tokens[colon].Kind = tkColon) then
@@ -3811,10 +3815,70 @@ begin
   end;
 end;
 
+{ `for i in xs: n = n * i` at module level, on one line, becomes the block it
+  abbreviates: the passes that type module names look for a statement at the
+  start of a line, and took a name bound here for one that never changes. }
+procedure PySubOneLineSuites(lo: Integer);
+var i, c, e, br, d, w: Integer; b: TPyTokBuf; hdr: Boolean;
+begin
+  i := lo;
+  d := 0;          { inside this many blocks of a def or a class }
+  w := 0;
+  while i < TokCount - 2 do
+  begin
+    if Tokens[i].Kind = tkIndent then begin if d > 0 then Inc(d); end
+    else if Tokens[i].Kind = tkDedent then begin if d > 0 then Dec(d); end;
+    if d = 1 then d := 0;
+    if (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+    begin Inc(i); Continue; end;
+    if (d > 0) or (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) then begin Inc(i); Continue; end;
+    hdr := (Tokens[i].Kind in [tkIf, tkElse, tkWhile, tkTry, tkExcept, tkFinally, tkFor]) or
+           PyNcIs(i, 'for') or PyNcIs(i, 'elif') or PyNcIs(i, 'with');
+    if not (hdr or (Tokens[i].Kind in [tkFunction, tkClass])) then begin Inc(i); Continue; end;
+    { the colon that ends the header }
+    c := i + 1; br := 0; w := 0;
+    while (c < TokCount) and not (Tokens[c].Kind in [tkNewline, tkEOF]) do
+    begin
+      if Tokens[c].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[c].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+      else if br = 0 then
+      begin
+        if PyNcIs(c, 'lambda') then Inc(w)
+        else if Tokens[c].Kind = tkColon then
+        begin
+          if w = 0 then Break;
+          Dec(w);
+        end;
+      end;
+      Inc(c);
+    end;
+    if (c >= TokCount - 1) or (Tokens[c].Kind <> tkColon) then begin Inc(i); Continue; end;
+    if Tokens[c + 1].Kind = tkNewline then
+    begin
+      i := c + 1;
+      while (i < TokCount - 1) and (Tokens[i].Kind = tkNewline) do Inc(i);
+      if not hdr and (Tokens[i].Kind = tkIndent) then begin d := 2; Inc(i); end;
+      Continue;
+    end;
+    e := c + 1;
+    while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkEOF]) do Inc(e);
+    if not hdr or (Tokens[e].Kind <> tkNewline) then begin i := e; Continue; end;
+    PyTbInit(b);
+    PyTbAdd(b, tkDedent, '', Tokens[e].Line);
+    PyTbInsert(e + 1, b);
+    PyTbInit(b);
+    PyTbAdd(b, tkNewline, '', Tokens[c].Line);
+    PyTbAdd(b, tkIndent, '', Tokens[c].Line);
+    PyTbInsert(c + 1, b);
+    i := e + 4;
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubOneLineSuites(lo);
   PySubEllipsis(lo);
   PySubSuper(lo);
   PySubCmpMix(lo);

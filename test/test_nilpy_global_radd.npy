@@ -1,0 +1,16 @@
+# a module-level += that an object's __radd__ answers
+class A:
+    def __init__(self, v): self.v = v
+    def __radd__(self, o): return (o if isinstance(o, int) else o.v) + self.v
+    def __rmul__(self, o): return o * 10 + self.v
+h = 0
+for i in range(3): h += A(i)
+print(h)
+g = 1
+for i in range(3):
+    g *= A(i)
+print(g)
+k = 0
+k += A(5)
+print(k)
+

@@ -1,0 +1,31 @@
+# max and min as values are variadic; the program's own class Counter is not the library's
+def ap(f, *a): return f(*a)
+for f in [max, min, sum, len, sorted]:
+    try: print(ap(f, [3, 1, 2]))
+    except Exception as e: print("E", e)
+print(ap(max, 1, 5), ap(min, 4, 2, 3))
+ap(print, 1, 2, 3)
+m = max
+print(m(1, 2), m(1, 2, 9), m("abc"), max("b", "a"))
+from functools import reduce
+print(reduce(max, [3, 8, 2]), list(map(max, [1, 5], [4, 2])), list(map(min, [[3, 1], [9, 7]])))
+d = {"hi": max, "lo": min}
+print(d["hi"](3, 4), d["lo"]([3, 4]))
+def g(agg=max): return agg([1, 2])
+print(g(), g(min))
+
+class E:
+    def __init__(self, *a): self.a = a
+l = [E][0]
+print(l(1).a)
+class Counter:
+    def __init__(self, a): self.a = a
+print(Counter(3).a)
+l = [Counter][0]
+print(l(1).a)
+class Counter:
+    def __init__(self, a): self.a = a
+def f(c): return c(3).a
+print(f(Counter))
+print((lambda: Counter)()(5).a)
+

@@ -3576,8 +3576,14 @@ type
       compiler/defs.inc), or nil when the producer could not supply one. Read
       for parameter NAMES only -- see pyboundfn_setsig. }
     Sig: Pointer;
+    { A nested def that collects (`*a`, `**k`): its parameters are not plain
+      ones, then defaulted ones -- `def f(x, b=0, *a, sep=1, **k)` -- so each
+      slot is filled by its declared position (PyBoundFnCallLayout). 0 for
+      everything else. pyboundfn_setstar's argument, see there. }
+    Layout: Int64;
   end;
   PBoundFnObj = ^TBoundFnObj;
+  TPyBfnWords = array[0..31] of Int64;
   { The caller's arguments as the lifted bound-fn bridge sees them: up to
     PY_BFN_MAXARGS, the widest call a callable value can receive
     (pyvar_callv8). Slots past nargs hold None. }
@@ -3720,6 +3726,7 @@ begin
   o^.BKindMask := 0;
   o^.StarIdx := -1;                                      { pyboundfn_setstar overrides }
   o^.Sig := nil;                                         { pyboundfn_setsig overrides }
+  o^.Layout := 0;
   for i := 0 to 19 do o^.Bound[i] := 0;
   pyboundfn_new := Pointer(o);
 end;
@@ -3738,10 +3745,17 @@ end;
 
 function pyboundfn_setstar(obj: Pointer; si: Int64): Pointer;
 { Chained like setown, and for the same reason. si is the own-parameter index
-  of the lambda's `*args` slot. }
+  of the lambda's `*args` slot. For a def that collects it is the whole
+  layout: bits 0-7 the star's index plus one, 8-15 the number of parameters,
+  16 always set, 20-35 the parameters with a default, 36-51 the variant ones. }
 var o: PBoundFnObj;
 begin
   o := PBoundFnObj(obj);
+  if si >= 65536 then
+  begin
+    o^.Layout := si;
+    si := (si and 255) - 1;
+  end;
   o^.StarIdx := si;
   pyboundfn_setstar := obj;
 end;
@@ -4053,6 +4067,154 @@ begin
   pyboundfn_callvn_mask(objptr, a0, a1, a2, nargs, -1, res);
 end;
 
+procedure PyBoundFnGo(code: Pointer; total: Int64; var p: TPyBfnWords; var rv: Variant);
+var
+    f0: TBF0; f1: TBF1; f2: TBF2; f3: TBF3; f4: TBF4; f5: TBF5;
+    f6: TBF6; f7: TBF7; f8: TBF8; f9: TBF9; f10: TBF10; f11: TBF11;
+    f12: TBF12; f13: TBF13; f14: TBF14; f15: TBF15; f16: TBF16; f17: TBF17;
+    f18: TBF18; f19: TBF19; f20: TBF20; f21: TBF21; f22: TBF22; f23: TBF23;
+    f24: TBF24; f25: TBF25; f26: TBF26; f27: TBF27; f28: TBF28; f29: TBF29;
+    f30: TBF30; f31: TBF31; f32: TBF32;
+begin
+  { EXACT arity only — see the TBF table. Never round up: a call with more
+    arguments than the body declares crashes it. }
+  case total of
+    0: begin f0 := TBF0(code); rv := f0(); end;
+    1: begin f1 := TBF1(code); rv := f1(p[0]); end;
+    2: begin f2 := TBF2(code); rv := f2(p[0], p[1]); end;
+    3: begin f3 := TBF3(code); rv := f3(p[0], p[1], p[2]); end;
+    4: begin f4 := TBF4(code); rv := f4(p[0], p[1], p[2], p[3]); end;
+    5: begin f5 := TBF5(code); rv := f5(p[0], p[1], p[2], p[3], p[4]); end;
+    6: begin f6 := TBF6(code); rv := f6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    7: begin f7 := TBF7(code); rv := f7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
+    8: begin f8 := TBF8(code); rv := f8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
+    9: begin f9 := TBF9(code); rv := f9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
+    10: begin f10 := TBF10(code); rv := f10(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]); end;
+    11: begin f11 := TBF11(code); rv := f11(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
+    12: begin f12 := TBF12(code); rv := f12(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
+    13: begin f13 := TBF13(code); rv := f13(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
+    14: begin f14 := TBF14(code); rv := f14(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
+    15: begin f15 := TBF15(code); rv := f15(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14]); end;
+    16: begin f16 := TBF16(code); rv := f16(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15]); end;
+    17: begin f17 := TBF17(code); rv := f17(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16]); end;
+    18: begin f18 := TBF18(code); rv := f18(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17]); end;
+    19: begin f19 := TBF19(code); rv := f19(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18]); end;
+    20: begin f20 := TBF20(code); rv := f20(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19]); end;
+    21: begin f21 := TBF21(code); rv := f21(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
+    22: begin f22 := TBF22(code); rv := f22(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
+    23: begin f23 := TBF23(code); rv := f23(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
+    24: begin f24 := TBF24(code); rv := f24(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]); end;
+    25: begin f25 := TBF25(code); rv := f25(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24]); end;
+    26: begin f26 := TBF26(code); rv := f26(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25]); end;
+    27: begin f27 := TBF27(code); rv := f27(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26]); end;
+    28: begin f28 := TBF28(code); rv := f28(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27]); end;
+    29: begin f29 := TBF29(code); rv := f29(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28]); end;
+    30: begin f30 := TBF30(code); rv := f30(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29]); end;
+    31: begin f31 := TBF31(code); rv := f31(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30]); end;
+    32: begin f32 := TBF32(code); rv := f32(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30], p[31]); end;
+  else
+    { unreachable: the frontend refuses a lifted signature past 32 parameters.
+      Say so rather than returning None — a silent wrong answer here is how the
+      rounded-up call above stayed hidden for so long. }
+    raise TypeError.Create('closure call needs ' + pystr_of(total)
+      + ' argument slots, past the 32 the runtime bridge can pass');
+  end;
+end;
+
+procedure PyBoundFnCallLayout(o: PBoundFnObj; var av: TPyBfnArgv; nPos: Integer;
+                              more, kwNames, kwVals: TPyList; var res: Variant);
+{ A call of a nested def that collects. The positional arguments are av's, or
+  more's when there are over eight. Every parameter has the slot it was
+  declared in; the captures follow. }
+var p: TPyBfnWords; va: array[0..15] of Variant; rv: Variant;
+    np, si, ks, lim, i, d, hit, miss: Integer; defs, vars, got: Int64;
+    star: TPyList; kwd: TPyDict; kn: AnsiString; b: PInt64;
+
+  function Word(j: Integer): Int64;
+  begin
+    if (PyBFGetKind(o, j) = BK_STRSLOT) and (b[j] <> 0) then
+      Result := PPyRec(Pointer(NativeInt(b[j])))^.Payload
+    else
+      Result := b[j];
+  end;
+
+  procedure Give(j: Integer; const v: Variant);
+  begin
+    p[j] := PyBoundFnDefWord(v, (vars shr j) and 1, @va[j]);
+    got := got or (Int64(1) shl j);
+  end;
+
+begin
+  rv := pynone;
+  np := (o^.Layout shr 8) and 255;
+  defs := (o^.Layout shr 20) and 65535;
+  vars := (o^.Layout shr 36) and 65535;
+  si := o^.StarIdx;
+  ks := PySigKwSlot(o^.Sig);
+  if ks >= np then ks := -1;
+  b := @o^.Bound[0];
+  for i := 0 to 31 do p[i] := 0;
+  got := 0;
+  lim := np;
+  if si >= 0 then lim := si else if ks >= 0 then lim := ks;
+  if (nPos > lim) and (si < 0) then
+    raise TypeError.Create('takes ' + pystr_of(Int64(lim))
+      + ' positional argument(s) but ' + pystr_of(Int64(nPos)) + ' were given');
+  star := nil;
+  kwd := nil;
+  if si >= 0 then star := TPyList.Create;
+  if ks >= 0 then kwd := TPyDict.Create;
+  try
+    for i := 0 to nPos - 1 do
+      if i < lim then
+      begin
+        if more <> nil then Give(i, more.at(i)) else Give(i, av[i]);
+      end
+      else if more <> nil then star.append(more.at(i))
+      else star.append(av[i]);
+    if kwNames <> nil then
+      for i := 0 to kwNames.count - 1 do
+      begin
+        kn := pystr_of(kwNames.at(i));
+        hit := PySigFindParam(o^.Sig, kn);
+        if (hit < 0) or (hit >= np) or (hit = si) or (hit = ks) then
+        begin
+          if kwd = nil then
+            raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+          kwd.store(kwNames.at(i), kwVals.at(i));
+        end
+        else if (got shr hit) and 1 = 1 then
+          raise TypeError.Create('got multiple values for argument ''' + kn + '''')
+        else
+          Give(hit, kwVals.at(i));
+      end;
+    d := 0;
+    miss := 0;
+    for i := 0 to np - 1 do
+      if (defs shr i) and 1 = 1 then
+      begin
+        if (got shr i) and 1 = 0 then p[i] := Word(d);
+        Inc(d);
+      end
+      else if i = si then
+      begin
+        pylist_mark_tuple(star);
+        p[i] := Int64(NativeInt(star));
+      end
+      else if i = ks then p[i] := Int64(NativeInt(kwd))
+      else if (got shr i) and 1 = 0 then Inc(miss);
+    if miss > 0 then
+      raise TypeError.Create('missing ' + pystr_of(Int64(miss))
+              + ' required positional argument(s)');
+    for i := d to o^.NBound - 1 do p[np + i - d] := Word(i);
+    PyBoundFnGo(o^.Code, np + o^.NBound - d, p, rv);
+  finally
+    if star <> nil then PXXObjRelease(Pointer(star));
+    if kwd <> nil then PXXObjRelease(Pointer(kwd));
+  end;
+  res := rv;
+end;
+
 procedure PyBoundFnCallvnMaskBody(objptr: Pointer; var av: TPyBfnArgv;
                                 nargs, suppliedMask: Int64; var res: Variant;
                                 kwd: TPyDict);
@@ -4072,18 +4234,17 @@ var o: PBoundFnObj; b: PInt64; code: Pointer;
     dv, si, ks: Int64;
     star: TPyList;
     ownKwd: Boolean;
-    p: array[0..31] of Int64;
+    p: TPyBfnWords;
     n, i: Integer;
-    f0: TBF0; f1: TBF1; f2: TBF2; f3: TBF3; f4: TBF4; f5: TBF5;
-    f6: TBF6; f7: TBF7; f8: TBF8; f9: TBF9; f10: TBF10; f11: TBF11;
-    f12: TBF12; f13: TBF13; f14: TBF14; f15: TBF15; f16: TBF16; f17: TBF17;
-    f18: TBF18; f19: TBF19; f20: TBF20; f21: TBF21; f22: TBF22; f23: TBF23;
-    f24: TBF24; f25: TBF25; f26: TBF26; f27: TBF27; f28: TBF28; f29: TBF29;
-    f30: TBF30; f31: TBF31; f32: TBF32;
     rv: Variant;
 begin
   rv := pynone;
   o := PBoundFnObj(objptr);
+  if o^.Layout <> 0 then
+  begin
+    PyBoundFnCallLayout(o, av, nargs, nil, nil, nil, res);
+    Exit;
+  end;
   code := o^.Code;
   { the body takes what it declares, not what the caller happened to supply }
   n := o^.NOwn;
@@ -4174,49 +4335,7 @@ begin
       dv := (o^.DefVarMask shr i) and 1;
       p[n + i] := PyBoundFnDefWord(av[o^.NDefBase + i], dv, @vd[o^.NDefBase + i]);
     end;
-  { EXACT arity only — see the TBF table. Never round up: a call with more
-    arguments than the body declares crashes it. }
-  case n + o^.NBound of
-    0: begin f0 := TBF0(code); rv := f0(); end;
-    1: begin f1 := TBF1(code); rv := f1(p[0]); end;
-    2: begin f2 := TBF2(code); rv := f2(p[0], p[1]); end;
-    3: begin f3 := TBF3(code); rv := f3(p[0], p[1], p[2]); end;
-    4: begin f4 := TBF4(code); rv := f4(p[0], p[1], p[2], p[3]); end;
-    5: begin f5 := TBF5(code); rv := f5(p[0], p[1], p[2], p[3], p[4]); end;
-    6: begin f6 := TBF6(code); rv := f6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
-    7: begin f7 := TBF7(code); rv := f7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
-    8: begin f8 := TBF8(code); rv := f8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
-    9: begin f9 := TBF9(code); rv := f9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
-    10: begin f10 := TBF10(code); rv := f10(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]); end;
-    11: begin f11 := TBF11(code); rv := f11(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
-    12: begin f12 := TBF12(code); rv := f12(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
-    13: begin f13 := TBF13(code); rv := f13(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
-    14: begin f14 := TBF14(code); rv := f14(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
-    15: begin f15 := TBF15(code); rv := f15(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14]); end;
-    16: begin f16 := TBF16(code); rv := f16(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15]); end;
-    17: begin f17 := TBF17(code); rv := f17(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16]); end;
-    18: begin f18 := TBF18(code); rv := f18(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17]); end;
-    19: begin f19 := TBF19(code); rv := f19(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18]); end;
-    20: begin f20 := TBF20(code); rv := f20(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19]); end;
-    21: begin f21 := TBF21(code); rv := f21(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
-    22: begin f22 := TBF22(code); rv := f22(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
-    23: begin f23 := TBF23(code); rv := f23(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
-    24: begin f24 := TBF24(code); rv := f24(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23]); end;
-    25: begin f25 := TBF25(code); rv := f25(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24]); end;
-    26: begin f26 := TBF26(code); rv := f26(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25]); end;
-    27: begin f27 := TBF27(code); rv := f27(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26]); end;
-    28: begin f28 := TBF28(code); rv := f28(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27]); end;
-    29: begin f29 := TBF29(code); rv := f29(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28]); end;
-    30: begin f30 := TBF30(code); rv := f30(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29]); end;
-    31: begin f31 := TBF31(code); rv := f31(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30]); end;
-    32: begin f32 := TBF32(code); rv := f32(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13], p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22], p[23], p[24], p[25], p[26], p[27], p[28], p[29], p[30], p[31]); end;
-  else
-    { unreachable: the frontend refuses a lifted signature past 32 parameters.
-      Say so rather than returning None — a silent wrong answer here is how the
-      rounded-up call above stayed hidden for so long. }
-    raise TypeError.Create('closure call needs ' + pystr_of(n + o^.NBound)
-      + ' argument slots, past the 32 the runtime bridge can pass');
-  end;
+  PyBoundFnGo(code, n + o^.NBound, p, rv);
   { the packed tuple's own +1, dropped like the hidden local a written call
     site gets: a body that KEEPS it has retained it by now }
   if star <> nil then PXXObjRelease(Pointer(star));
@@ -4289,6 +4408,16 @@ procedure pyboundfn_call_wide(objptr: Pointer; args: TPyList; var res: Variant);
 var av: TPyBfnArgv; i, n: Integer;
 begin
   n := args.count;
+  if (n > 8) and (PBoundFnObj(objptr)^.Layout <> 0) then
+  begin
+    PXXObjRetain(objptr);
+    try
+      PyBoundFnCallLayout(PBoundFnObj(objptr), av, n, args, nil, nil, res);
+    finally
+      PXXObjRelease(objptr);
+    end;
+    Exit;
+  end;
   if n > 8 then
     raise TypeError.Create('a compiled closure takes at most 8 arguments, got '
       + pystr_of(Int64(n)));
@@ -4408,6 +4537,7 @@ begin
   if o = nil then Exit;
   if not pyboundfn_is(o) then Exit;
   b := PBoundFnObj(o);
+  if b^.Layout <> 0 then Exit;                    { PyBoundFnCallLayout counts }
   { a collecting lambda has no upper bound — `lambda *a:` takes anything, and
     a default written after the star is keyword-only, never positional }
   if b^.StarIdx >= 0 then
@@ -7019,6 +7149,29 @@ begin
   PyCallDunder := True;
 end;
 
+function PyCallDunderL(const cb: Variant; args, kwNames, kwVals: TPyList;
+                       var res: Variant): Boolean;
+{ PyCallDunder for any number of arguments, and keywords: the instance's own
+  `__call__` as a bound value. }
+var inst: Pointer; m: Variant;
+begin
+  Result := False;
+  if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
+  inst := Pointer(NativeInt(PPyRec(@cb)^.Payload));
+  if (inst = nil) or pyclosure_is(inst) or pyboundfn_is(inst) then Exit;
+  if TObject(inst) is TPyBuiltinMethod then
+  begin
+    if (kwNames <> nil) and (kwNames.count > 0) then Exit;
+    PyBuiltinMethodCallL(inst, args, res);
+    Result := True;
+    Exit;
+  end;
+  if PyFindMethCI(GetInstanceRTTI(inst), '__call__') = nil then Exit;
+  m := pydynattr_get_v(cb, '__call__');
+  res := pyvar_callv_kw_star(m, args, kwNames, kwVals);
+  Result := True;
+end;
+
 function pyvar_callv0(const cb: Variant): Variant;
 var o: Pointer; aLo, aHi: Int64; f0: TPyCallFn0; args: TPyList;
 begin
@@ -7091,6 +7244,16 @@ begin
   if o^.Sig = nil then
     raise TypeError.Create('this callable value carries no parameter names, '
             + 'so a keyword argument cannot be matched to a parameter');
+  if o^.Layout <> 0 then
+  begin
+    PXXObjRetain(Pointer(o));
+    try
+      PyBoundFnCallLayout(o, pos, nPos, nil, kwNames, kwVals, Result);
+    finally
+      PXXObjRelease(Pointer(o));
+    end;
+    Exit;
+  end;
   if nPos > 8 then
     raise TypeError.Create('a keyword argument through a callable value is '
             + 'not supported yet past eight positional arguments');
@@ -7212,7 +7375,7 @@ function pyvar_callv_kw(const cb: Variant; nPos: Integer;
   still have no names get a NAMED refusal rather than a wrong answer -- a
   keyword silently dropped would bind the default and return something
   plausible, which is the failure mode worth avoiding most. }
-var o: Pointer;
+var o: Pointer; lst: TPyList;
 begin
   Result := pynone;
   if pycallback_is(cb) then
@@ -7236,6 +7399,19 @@ begin
     PyClassRefNewKw(cb, nPos, a0, a1, a2, a3, kwNames, kwVals, Result);
     Exit;
   end;
+  if (o = nil) and (PPyRec(@cb)^.VType = VT_NC_OBJECT) then
+  begin
+    lst := TPyList.Create;
+    if nPos > 0 then lst.append(a0);
+    if nPos > 1 then lst.append(a1);
+    if nPos > 2 then lst.append(a2);
+    if nPos > 3 then lst.append(a3);
+    try
+      if PyCallDunderL(cb, lst, kwNames, kwVals, Result) then Exit;
+    finally
+      lst.Free;
+    end;
+  end;
   raise TypeError.Create('a keyword argument through this kind of callable '
           + 'value is not supported yet (an interpreted closure still carries '
           + 'no parameter names)');
@@ -7258,9 +7434,33 @@ var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer; cv: TPyCtorArgv;
 begin
   n := args.count;
   if n > 8 then
-    raise TypeError.Create('a call through a callable value with keyword '
-            + 'arguments takes at most 8 positional arguments, got '
+  begin
+    if pycallback_is(cb) then
+    begin
+      Result := pybound_pair_call_list(Pointer(NativeInt(PPyRec(@cb)^.Payload)),
+                                       args, kwNames, kwVals);
+      Exit;
+    end;
+    Result := pynone;
+    if PyCallDunderL(cb, args, kwNames, kwVals, Result) then Exit;
+    o := PyCallableObj(cb);
+    if (o <> nil) and pyboundfn_is(o) and (PBoundFnObj(o)^.Layout <> 0) then
+    begin
+      PXXObjRetain(o);
+      try
+        PyBoundFnCallLayout(PBoundFnObj(o), a, n, args, kwNames, kwVals, Result);
+      finally
+        PXXObjRelease(o);
+      end;
+      Exit;
+    end;
+    if ((kwNames = nil) or (kwNames.count = 0)) and
+       ((o <> nil) or (pyclassref_is(cb) and (n <= 12))) then
+      if pyvar_wide_prelude(cb, n, args, Result) then Exit;
+    raise TypeError.Create('a call through this kind of callable value '
+            + 'takes at most 8 positional arguments, got '
             + pystr_of(Int64(n)));
+  end;
   for i := 0 to 7 do
     if i < n then a[i] := args.at(i) else a[i] := pynone;
   if (kwNames = nil) or (kwNames.count = 0) then
@@ -7291,6 +7491,7 @@ begin
                                    a[4], a[5], a[6], a[7], kwNames, kwVals);
     Exit;
   end;
+  if PyCallDunderL(cb, args, kwNames, kwVals, Result) then Exit;
   o := PyCallableObj(cb);
   if (o <> nil) and pyboundfn_is(o) then
   begin
@@ -7395,6 +7596,16 @@ begin
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 4, a0, a1, a2, a3, Result); Exit; end;
   PyNotCallable(cb);
   o := PyCallableObj(cb);
+  if (o = nil) and (PPyRec(@cb)^.VType = VT_NC_OBJECT) then
+  begin
+    args := TPyList.Create;
+    args.append(a0); args.append(a1); args.append(a2); args.append(a3);
+    try
+      if PyCallDunderL(cb, args, nil, nil, Result) then Exit;
+    finally
+      args.Free;
+    end;
+  end;
   if PyClosureArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
   if PyBoundFnArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
   if o <> nil then
@@ -7475,6 +7686,7 @@ begin
     Exit;
   end;
   PyNotCallable(cb);
+  if PyCallDunderL(cb, args, nil, nil, res) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);
   if PyBoundFnArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);

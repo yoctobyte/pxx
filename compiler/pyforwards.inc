@@ -282,6 +282,7 @@ begin
       Exit;
     end;
 end;
+function PyTokenIsName(idx: Integer; const nm: AnsiString): Boolean; forward;
 function PyMakeFuncValueFor(pi: Integer; const nm: AnsiString): Integer; forward; { the same pair for a KNOWN proc (pyparser.inc) }
 function PyFindVariantParamOverload(const nm: AnsiString; wantArity, ofPi: Integer): Integer; forward; { Nil Python: same-arity all-Variant-param overload of nm, IN ofPi's OWN UNIT (pyparser.inc) }
 function PyGetOrMakeCallableWrapper(realPi: Integer): Integer; forward; { Nil Python: Variant-ABI wrapper around realPi, cached by name (pyparser.inc) }

@@ -6327,6 +6327,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_global_radd.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_global_radd.expected -
+	./$(COMPILER) test/test_nilpy_builtin_and_class_values.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_builtin_and_class_values.expected -
+	./$(COMPILER) test/test_nilpy_star_call_any_count.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_star_call_any_count.expected -
+	./$(COMPILER) test/test_nilpy_collecting_nested_def_as_value.npy $(TESTTMP)/test_nilpy_nilpy26
+	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_collecting_nested_def_as_value.expected -
+	./$(COMPILER) test/test_nilpy_int_name_rebound.npy $(TESTTMP)/test_nilpy_intreb26
+	$(TESTTMP)/test_nilpy_intreb26 | diff -u test/test_nilpy_int_name_rebound.expected -
+	./$(COMPILER) test/test_nilpy_field_shift_grows.npy $(TESTTMP)/test_nilpy_fshgrw26
+	$(TESTTMP)/test_nilpy_fshgrw26 | diff -u test/test_nilpy_field_shift_grows.expected -
+	./$(COMPILER) test/test_nilpy_one_line_suites.npy $(TESTTMP)/test_nilpy_onelsu26
+	$(TESTTMP)/test_nilpy_onelsu26 | diff -u test/test_nilpy_one_line_suites.expected -
+	./$(COMPILER) test/test_nilpy_global_numeric_stores.npy $(TESTTMP)/test_nilpy_gnumst26
+	$(TESTTMP)/test_nilpy_gnumst26 | diff -u test/test_nilpy_global_numeric_stores.expected -
 	./$(COMPILER) test/test_nilpy_os_files_and_folders.npy $(TESTTMP)/test_nilpy_b31_0
 	$(TESTTMP)/test_nilpy_b31_0 | diff -u test/test_nilpy_os_files_and_folders.expected -
 	./$(COMPILER) test/test_nilpy_os_names_in_every_spelling.npy $(TESTTMP)/test_nilpy_b31_1
@@ -8804,7 +8820,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_float_repeat_typeerror.npy $(TESTTMP)/test_nilpy_float_repeat_typeerror26
 	@out=$$(timeout 20 $(TESTTMP)/test_nilpy_float_repeat_typeerror26 2>&1); rc=$$?; \
 	  if [ "$$rc" = "124" ]; then echo "test_nilpy_float_repeat_typeerror: TIMEOUT after 20s (not a wrong diagnostic)"; exit 1; fi; \
-	  tools/expect_same.sh test_nilpy_float_repeat_typeerror "$$out" "$$(printf 'ababab ababab ababab\nUnhandled exception: TypeError: expected an integer to repeat a str by, got float')"
+	  tools/expect_same.sh test_nilpy_float_repeat_typeerror "$$out" "$$(printf 'ababab ababab ababab\nUnhandled exception: TypeError: can%st multiply sequence by non-int of type %sfloat%s' "'" "'" "'")"
 	@# ...and the same diagnostics are CATCHABLE — PyTypeError raises, it no
 	@# longer Halt(219)s (bug-nilpy-pytypeerror-halts-instead-of-raising)
 	./$(COMPILER) test/test_nilpy_typeerror_is_catchable.npy $(TESTTMP)/test_nilpy_typeerror_catch26

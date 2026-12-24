@@ -1,0 +1,47 @@
+# a nested def or lambda with a default and a collector, taken as a value
+def ap(f): return f(1, b=2)
+if 1:
+    print(ap(lambda x, b=0, **k: (x, b, k)))
+
+def ap(f): return f(1, b=2)
+if 1:
+    def z(x, b=0, **k): return (x, b, k)
+    print(ap(z))
+
+def ap(f): return f(1, b=2)
+if 1:
+    def z(x, b=0, *a): return (x, b, a)
+    print(ap(z))
+    def y(x, b=0, c=3): return (x, b, c)
+    print(ap(y))
+def g():
+    def z(x, b=0, **k): return (x, b, k)
+    print(ap(z))
+g()
+
+def call(f, *a, **k):
+    try:
+        print(f(*a, **k))
+    except TypeError as e:
+        print("TypeError")
+def g(c):
+    def z(x, b=0, **k): return (x, b, k, c)
+    def y(x, b=0, *a): return (x, b, a, c)
+    def w(x, b=0, *a, **k): return (x, b, a, k, c)
+    def v(*a, sep=1): return (a, sep, c)
+    def u(x=1, y=2, *a, sep=1, **k): return (x, y, a, sep, k, c)
+    for f in [z, y, w, v, u]:
+        call(f, 1)
+        call(f, 1, 2)
+        call(f, 1, 2, 3)
+        call(f, 1, 2, 3, 4)
+        call(f, 1, b=5)
+        call(f, 1, sep=5)
+        call(f, 1, 2, 3, sep=5)
+        call(f, 1, q=5)
+g("cap")
+for f in [lambda x, b=0, *a: (x, b, a), lambda *a: a, lambda a=1, *b: (a, b), lambda: 3]:
+    call(f)
+    call(f, 1)
+    call(f, 1, 2, 3)
+

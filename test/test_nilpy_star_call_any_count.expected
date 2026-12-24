@@ -1,0 +1,50 @@
+f5 [1, 2, 3, 4, 5]
+f9 [0, 1, 2, 3, 4, 5, 6, 7, 8]
+f10 [0, 8, 10]
+s 12
+sk (0, 11, 1)
+sk2 (0, 11, 5)
+kw (1, ['b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'])
+m 7
+cs 12
+D 6
+lam 7
+max 11
+str 5
+(1, 6)
+[0, 1, 2, 3, 4, 5, 6, 7, 8]
+f5() missing 5 required positional arguments: 'a', 'b', 'c', 'd', and 'e'
+f5() missing 4 required positional arguments: 'b', 'c', 'd', and 'e'
+f5() missing 3 required positional arguments: 'c', 'd', and 'e'
+f5() missing 2 required positional arguments: 'd' and 'e'
+f5() takes 5 positional arguments but 6 were given
+f5() takes 5 positional arguments but 11 were given
+f2() missing 1 required positional argument: 'a'
+1
+1
+f2() takes from 1 to 2 positional arguments but 3 were given
+f2() takes from 1 to 2 positional arguments but 6 were given
+f2() takes from 1 to 2 positional arguments but 11 were given
+f1() missing 1 required positional argument: 'a'
+1
+f1() takes 1 positional argument but 2 were given
+f1() takes 1 positional argument but 3 were given
+f1() takes 1 positional argument but 6 were given
+f1() takes 1 positional argument but 11 were given
+0
+f0() takes 0 positional arguments but 1 was given
+f0() takes 0 positional arguments but 2 were given
+f0() takes 0 positional arguments but 3 were given
+f0() takes 0 positional arguments but 6 were given
+f0() takes 0 positional arguments but 11 were given
+(0, 9, 11, 12)
+(0, 9, 10, 11)
+f12() missing 1 required positional argument: 'j'
+f12() takes from 10 to 12 positional arguments but 13 were given
+(0, 9, 11, 3)
+(1, 10, 11, 12)
+f5() missing 3 required positional arguments: 'c', 'd', and 'e'
+f1() takes 1 positional argument but 2 were given
+(1, 4, 5, (), 0) (1, 4, 6, (), 0) (1, 4, 6, (7, 8), 0) (0, 3, 4, (5, 6, 7, 8, 9, 10, 11), 0) (1, 4, 5, (), 9)
+(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10) {'z': 2}
+(0, 9, 10, 11) (0, 9, 1, 12)

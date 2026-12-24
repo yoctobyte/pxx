@@ -4,7 +4,7 @@ track: N
 prio: 45
 type: bug
 blocked-by: []
-status: open
+status: done
 found: 2026-09-13
 found-by: frankH
 owner: frankH
@@ -142,3 +142,16 @@ all four carrier families at 5 and 8, defaults filled at a wide arity, written
 arguments as well as a star, a written argument BESIDE a star (the arrangement a
 star-only fixture never reaches), a lambda (the closure road, which never had a
 cap), and an attribute holding a callable.
+
+## Fixed
+
+PENDING-COMMIT: a star call through a value hands the list to
+`pyvar_callv_kw_star`; the count is checked against the callee's own signature.
+Up to 16 declared parameters, any number for a callee that collects. Also: an
+instance with `__call__` called with four or more arguments (it segfaulted), a
+surplus argument (it was dropped silently), `max`/`min` as values (extra
+arguments were dropped), and the program's own `class Counter` used as a value
+(it bound pylib's). Test: `test_nilpy_star_call_any_count`.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

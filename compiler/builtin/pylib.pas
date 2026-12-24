@@ -1535,6 +1535,9 @@ function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
   (sep=, end=) through the value are refused by the bridge, which has no names
   for a Pascal routine -- loud, not approximated. }
 procedure pyprint_value(args: TPyList);
+{ `max` and `min` taken as a value }
+function pymax_value(args: TPyList): Variant;
+function pymin_value(args: TPyList): Variant;
 function pyprint_text(l: TPyList; const sep, en: AnsiString): AnsiString;
 { Python's format() for an f-string hole with a spec. The spec arrives as the
   literal text between ':' and the closing brace; this unit is the ONE place
@@ -2436,6 +2439,7 @@ function pyvar_callv0Lite(const cb: Variant): Variant;
   `f(a, b)` as an expression. Arities 0..3 cover every dynamic call NilPy emits a
   guard for; beyond that a receiver-less pair still runs through the plain
   indirect path (pyvar_callee_addr unwraps it). }
+function pybound_pair_call_list(pair: Pointer; args, kwNames, kwVals: TPyList): Variant;
 function pybound_callv0(const cb: Variant): Variant;
 function pybound_callv1(const cb: Variant; const a0: Variant): Variant;
 function pybound_callv2(const cb: Variant; const a0, a1: Variant): Variant;
@@ -25002,6 +25006,14 @@ type
   TPyCbQ7 = function(p0, p1, p2, p3, p4, p5, p6: Pointer): Variant;
   TPyCbQ8 = function(p0, p1, p2, p3, p4, p5, p6, p7: Pointer): Variant;
   TPyCbQ9 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8: Pointer): Variant;
+  TPyCbQ10 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9: Pointer): Variant;
+  TPyCbQ11 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: Pointer): Variant;
+  TPyCbQ12 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: Pointer): Variant;
+  TPyCbQ13 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: Pointer): Variant;
+  TPyCbQ14 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13: Pointer): Variant;
+  TPyCbQ15 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14: Pointer): Variant;
+  TPyCbQ16 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15: Pointer): Variant;
+  TPyCbQ17 = function(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16: Pointer): Variant;
   TPyCbQP1 = procedure(p0: Pointer);
   TPyCbQP2 = procedure(p0, p1: Pointer);
   TPyCbQP3 = procedure(p0, p1, p2: Pointer);
@@ -25011,6 +25023,67 @@ type
   TPyCbQP7 = procedure(p0, p1, p2, p3, p4, p5, p6: Pointer);
   TPyCbQP8 = procedure(p0, p1, p2, p3, p4, p5, p6, p7: Pointer);
   TPyCbQP9 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8: Pointer);
+  TPyCbQP10 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9: Pointer);
+  TPyCbQP11 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: Pointer);
+  TPyCbQP12 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: Pointer);
+  TPyCbQP13 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: Pointer);
+  TPyCbQP14 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13: Pointer);
+  TPyCbQP15 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14: Pointer);
+  TPyCbQP16 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15: Pointer);
+  TPyCbQP17 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16: Pointer);
+
+{ The arity errors of a call through a function value, in CPython's words. The
+  function's name is there when the program reads any `__name__`. }
+function PySigWho(sg: Pointer): AnsiString;
+var sr: PPySigRec;
+begin
+  sr := PPySigRec(sg);
+  if ((sr^.Star and 256) <> 0) and (sr^.Names <> nil) then
+    Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^)) + '() '
+  else
+    Result := '';
+end;
+
+procedure PySigSurplus(sg: Pointer; given, recvN: Integer);
+var sr: PPySigRec; hi: Integer; m: AnsiString;
+begin
+  sr := PPySigRec(sg);
+  hi := Integer(sr^.TotN) + recvN;
+  m := PySigWho(sg) + 'takes ';
+  if sr^.ReqN < sr^.TotN then m := m + 'from ' + pystr_of(Int64(sr^.ReqN + recvN)) + ' to ';
+  m := m + pystr_of(Int64(hi)) + ' positional argument';
+  if hi <> 1 then m := m + 's';
+  m := m + ' but ' + pystr_of(Int64(given + recvN));
+  if given + recvN = 1 then m := m + ' was given' else m := m + ' were given';
+  raise TypeError.Create(m);
+end;
+
+{ bit i of `lacking`: parameter i was not given }
+procedure PySigMissing(sg: Pointer; lacking: Int64);
+var sr: PPySigRec; i, n, left: Integer; m: AnsiString;
+begin
+  sr := PPySigRec(sg);
+  n := 0;
+  for i := 0 to 15 do if (lacking shr i) and 1 = 1 then Inc(n);
+  m := PySigWho(sg) + 'missing ' + pystr_of(Int64(n)) + ' required positional argument';
+  if n > 1 then m := m + 's';
+  if sr^.Names <> nil then
+  begin
+    m := m + ': ';
+    left := n;
+    for i := 0 to 15 do
+      if (lacking shr i) and 1 = 1 then
+      begin
+        if left < n then
+          if left > 1 then m := m + ', '
+          else if n = 2 then m := m + ' and '
+          else m := m + ', and ';
+        m := m + Chr(39) + AnsiString(PChar(PPointer(NativeInt(sr^.Names) + i * 8)^)) + Chr(39);
+        Dec(left);
+      end;
+  end;
+  raise TypeError.Create(m);
+end;
 
 { A dynamic call into a COLLECTING callee that carries its signature. The
   callee's slots are numbered by DECLARATION -- fixed parameters, the `*args`
@@ -25024,7 +25097,8 @@ type
   the surplus, every other slot from a keyword or the def-time default. }
 function PyBoundCallStarSig(b: PPyBoundRec; nPos: Integer;
                             const av: array of Variant;
-                            kwNames, kwVals: TPyList): Variant;
+                            more, kwNames, kwVals: TPyList): Variant;
+{ over eight positional arguments come in `more`, not in av. }
 { ...and a `**kwargs` collector rides the same staging (PYSIG_STAR_KWSHIFT in
   the record's star word): its slot gets a dict of every keyword no parameter
   claims, empty when there are none. A callee may collect either or both, so
@@ -25034,13 +25108,21 @@ function PyBoundCallStarSig(b: PPyBoundRec; nPos: Integer;
   would hand the body garbage where its dict belongs.
   feature-n-a-kwargs-collecting-callee-through-a-callable-value }
 var sr: PPySigRec; si, ks, n, totN, i, j, hit, m: Integer;
-    slots: array[0..7] of Variant; bnd: array[0..7] of Boolean;
-    ptr: array[0..8] of Pointer;
-    star: TPyList; kwd: TPyDict; kn: AnsiString; dp, code: Pointer;
+    slots: array[0..15] of Variant; bnd: array[0..15] of Boolean;
+    ptr: array[0..16] of Pointer;
+    star: TPyList; kwd: TPyDict; kn: AnsiString; dp, code: Pointer; lack: Int64;
     q1: TPyCbQ1; q2: TPyCbQ2; q3: TPyCbQ3; q4: TPyCbQ4; q5: TPyCbQ5;
     q6: TPyCbQ6; q7: TPyCbQ7; q8: TPyCbQ8; q9: TPyCbQ9;
     r1: TPyCbQP1; r2: TPyCbQP2; r3: TPyCbQP3; r4: TPyCbQP4; r5: TPyCbQP5;
     r6: TPyCbQP6; r7: TPyCbQP7; r8: TPyCbQP8; r9: TPyCbQP9;
+    q10: TPyCbQ10; r10: TPyCbQP10;
+    q11: TPyCbQ11; r11: TPyCbQP11;
+    q12: TPyCbQ12; r12: TPyCbQP12;
+    q13: TPyCbQ13; r13: TPyCbQP13;
+    q14: TPyCbQ14; r14: TPyCbQP14;
+    q15: TPyCbQ15; r15: TPyCbQP15;
+    q16: TPyCbQ16; r16: TPyCbQP16;
+    q17: TPyCbQ17; r17: TPyCbQP17;
 begin
   Result := pynone;
   sr := PPySigRec(b^.Sig);
@@ -25052,26 +25134,25 @@ begin
   n := totN;
   if n < si + 1 then n := si + 1;
   if n < ks + 1 then n := ks + 1;
-  if n > 8 then
-    raise TypeError.Create('a collecting callee reached as a value takes at '
-      + 'most 8 declared parameters, got ' + pystr_of(Int64(n)));
-  for i := 0 to 7 do bnd[i] := False;
+  if n > 16 then
+    raise TypeError.Create('a function reached as a value takes at '
+      + 'most 16 declared parameters, got ' + pystr_of(Int64(n)));
+  for i := 0 to 15 do bnd[i] := False;
   { positional arguments fill the fixed slots; past them they go to the star
     tuple, or are one too many when there is no star }
-  if (si < 0) and (nPos > totN) then
-    raise TypeError.Create('takes ' + pystr_of(Int64(totN))
-      + ' positional argument(s) but ' + pystr_of(Int64(nPos)) + ' were given');
+  if (si < 0) and (nPos > totN) then PySigSurplus(b^.Sig, nPos, Ord(b^.Recv <> nil));
   for i := 0 to nPos - 1 do
     if (si < 0) or (i < si) then
     begin
-      slots[i] := av[i];
+      if more <> nil then slots[i] := more.at(i) else slots[i] := av[i];
       bnd[i] := True;
     end;
   star := nil;
   if si >= 0 then
   begin
     star := TPyList.Create;
-    for i := si to nPos - 1 do star.append(av[i]);
+    for i := si to nPos - 1 do
+      if more <> nil then star.append(more.at(i)) else star.append(av[i]);
     pylist_mark_tuple(star);
     bnd[si] := True;
   end;
@@ -25101,6 +25182,11 @@ begin
       bnd[hit] := True;
     end;
   dp := sr^.Dflts;
+  lack := 0;
+  for i := 0 to n - 1 do
+    if not bnd[i] and ((dp = nil) or (i >= totN) or
+       (PPyVarRec(NativeInt(dp) + i * 16)^.VType = -1)) then lack := lack or (Int64(1) shl i);
+  if lack <> 0 then PySigMissing(b^.Sig, lack);
   for i := 0 to n - 1 do
   begin
     if bnd[i] then Continue;
@@ -25135,6 +25221,14 @@ begin
       7: begin q7 := TPyCbQ7(code); Result := q7(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6]); end;
       8: begin q8 := TPyCbQ8(code); Result := q8(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7]); end;
       9: begin q9 := TPyCbQ9(code); Result := q9(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8]); end;
+      10: begin q10 := TPyCbQ10(code); Result := q10(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9]); end;
+      11: begin q11 := TPyCbQ11(code); Result := q11(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10]); end;
+      12: begin q12 := TPyCbQ12(code); Result := q12(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11]); end;
+      13: begin q13 := TPyCbQ13(code); Result := q13(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12]); end;
+      14: begin q14 := TPyCbQ14(code); Result := q14(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13]); end;
+      15: begin q15 := TPyCbQ15(code); Result := q15(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14]); end;
+      16: begin q16 := TPyCbQ16(code); Result := q16(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]); end;
+      17: begin q17 := TPyCbQ17(code); Result := q17(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16]); end;
     end
   else
     case m of
@@ -25147,6 +25241,14 @@ begin
       7: begin r7 := TPyCbQP7(code); r7(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6]); end;
       8: begin r8 := TPyCbQP8(code); r8(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7]); end;
       9: begin r9 := TPyCbQP9(code); r9(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8]); end;
+      10: begin r10 := TPyCbQP10(code); r10(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9]); end;
+      11: begin r11 := TPyCbQP11(code); r11(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10]); end;
+      12: begin r12 := TPyCbQP12(code); r12(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11]); end;
+      13: begin r13 := TPyCbQP13(code); r13(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12]); end;
+      14: begin r14 := TPyCbQP14(code); r14(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13]); end;
+      15: begin r15 := TPyCbQP15(code); r15(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14]); end;
+      16: begin r16 := TPyCbQP16(code); r16(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15]); end;
+      17: begin r17 := TPyCbQP17(code); r17(ptr[0], ptr[1], ptr[2], ptr[3], ptr[4], ptr[5], ptr[6], ptr[7], ptr[8], ptr[9], ptr[10], ptr[11], ptr[12], ptr[13], ptr[14], ptr[15], ptr[16]); end;
     end;
   if star <> nil then PXXObjRelease(Pointer(star));
   if kwd <> nil then PXXObjRelease(Pointer(kwd));
@@ -25171,7 +25273,7 @@ const MAXSLOT = 7;   { av[0..MAXSLOT]; the widest rung is MAXSLOT + 1 }
 var code, recv, sg, dp: Pointer; isFn: Boolean;
     av: array[0..MAXSLOT] of Variant; i, want, totN, reqN: Integer;
     bound: array[0..MAXSLOT] of Boolean; j, hit, nkw: Integer; kn: AnsiString;
-    sr: PPySigRec; b: PPyBoundRec;
+    sr: PPySigRec; b: PPyBoundRec; lack: Int64;
     m0: TPyCbM0; m1: TPyCbM1; m2: TPyCbM2; m3: TPyCbM3; m4: TPyCbM4;
     m5: TPyCbM5; m6: TPyCbM6; m7: TPyCbM7; m8: TPyCbM8;
     f0: TPyCbF0; f1: TPyCbF1; f2: TPyCbF2; f3: TPyCbF3; f4: TPyCbF4;
@@ -25194,9 +25296,10 @@ begin
   { a collecting callee with a signature: slots and positions disagree past
     the star, so it is staged on its own -- see PyBoundCallStarSig }
   if (b^.Sig <> nil) and
-     ((b^.StarIdx >= 0) or (((PPySigRec(b^.Sig)^.Star shr 16) and $FF) <> 0)) then
+     ((b^.StarIdx >= 0) or (((PPySigRec(b^.Sig)^.Star shr 16) and $FF) <> 0) or
+      (PPySigRec(b^.Sig)^.TotN > MAXSLOT + 1)) then
   begin
-    Result := PyBoundCallStarSig(b, nPos, av, kwNames, kwVals);
+    Result := PyBoundCallStarSig(b, nPos, av, nil, kwNames, kwVals);
     Exit;
   end;
   for i := 0 to MAXSLOT do bound[i] := i < nPos;
@@ -25215,6 +25318,7 @@ begin
     sr := PPySigRec(sg);
     reqN := Integer(sr^.ReqN);
     totN := Integer(sr^.TotN);
+    if (nPos > totN) and (sr^.Code <> nil) then PySigSurplus(sg, nPos, Ord(recv <> nil));
     { KEYWORDS FIRST: each name is matched against the callee's own parameter
       names, which is the only thing that can turn `final=True` into a
       position. Done before the defaults so a supplied keyword WINS over the
@@ -25250,8 +25354,12 @@ begin
       for i := 0 to reqN - 1 do
         if (i > MAXSLOT) or (not bound[i]) then Inc(hit);
       if hit > 0 then
-        raise TypeError.Create('missing ' + pystr_of(Int64(hit))
-                + ' required positional argument(s)');
+      begin
+        lack := 0;
+        for i := 0 to reqN - 1 do
+          if (i <= MAXSLOT) and not bound[i] then lack := lack or (Int64(1) shl i);
+        PySigMissing(sg, lack);
+      end;
     end;
     if (totN > want) and (totN <= MAXSLOT + 1) then want := totN;
     if (want > nPos) and (sr^.Dflts <> nil) and (want <= MAXSLOT + 1) then
@@ -25374,6 +25482,24 @@ begin
   try
     Result := PyBoundPairCallKwBody(pair, nPos, a0, a1, a2, a3, a4, a5, a6, a7,
                                     kwNames, kwVals);
+  finally
+    PXXObjRelease(pair);
+  end;
+end;
+
+function pybound_pair_call_list(pair: Pointer; args, kwNames, kwVals: TPyList): Variant;
+{ Any number of positional arguments, as a list. The callee says by its
+  signature how many it takes. }
+var av: array[0..0] of Variant;
+begin
+  if (PPyBoundRec(pair)^.Sig = nil) or
+     ((PPySigRec(PPyBoundRec(pair)^.Sig)^.Code = nil) and (PPyBoundRec(pair)^.StarIdx < 0)) then
+    raise TypeError.Create('this callable value carries no signature, so it takes '
+      + 'at most 8 arguments, got ' + pystr_of(Int64(args.count)));
+  av[0] := pynone;
+  PXXObjRetain(pair);
+  try
+    Result := PyBoundCallStarSig(PPyBoundRec(pair), args.count, av, args, kwNames, kwVals);
   finally
     PXXObjRelease(pair);
   end;
@@ -32209,6 +32335,18 @@ begin
     if (i > 0) or leadSep then Result := Result + ' ';
     Result := Result + pyvar_print_of(l[i]);
   end;
+end;
+
+function pymax_value(args: TPyList): Variant;
+begin
+  if args.count = 0 then raise TypeError.Create('max expected at least 1 argument, got 0');
+  if args.count = 1 then Result := max(args.at(0)) else Result := PyExtremeOfList(args, True);
+end;
+
+function pymin_value(args: TPyList): Variant;
+begin
+  if args.count = 0 then raise TypeError.Create('min expected at least 1 argument, got 0');
+  if args.count = 1 then Result := min(args.at(0)) else Result := PyExtremeOfList(args, False);
 end;
 
 procedure pyprint_value(args: TPyList);

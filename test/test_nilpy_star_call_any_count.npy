@@ -1,0 +1,86 @@
+# a star call through a callable value takes any number of arguments
+def f5(a, b, c, d, e): return [a, b, c, d, e]
+def f9(a, b, c, d, e, f, g, h, i): return [a, b, c, d, e, f, g, h, i]
+def f10(a, b, c, d, e, f, g, h, i, j=10): return [a, i, j]
+def s(*a): return len(a)
+def sk(a, *b, k=1): return (a, len(b), k)
+def kw(a, **k): return (a, sorted(k))
+class C:
+    def m(self, a, b, c, d, e, f): return a + f
+    def s(self, *a): return len(a)
+class V:
+    def __init__(self, a, b, c, d, e, f): self.t = (a, f)
+class D:
+    def __call__(self, a, b, c, d, e, f): return a * f
+x5 = [1, 2, 3, 4, 5]
+x6 = x5 + [6]
+x9 = list(range(9))
+x12 = list(range(12))
+fs = {"f5": f5, "s": s, "f9": f9}
+def go(name, fn, *a, **k):
+    try:
+        print(name, fn(*a, **k))
+    except TypeError as e:
+        print(name, "TypeError", e)
+go("f5", f5, *x5)
+go("f9", f9, *x9)
+go("f10", f10, *x9)
+go("s", s, *x12)
+go("sk", sk, *x12)
+go("sk2", sk, *x12, k=5)
+go("kw", kw, 1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9, j=10)
+go("m", C().m, *x6)
+go("cs", C().s, *x12)
+go("D", D(), *x6)
+go("lam", lambda a, b, c, d, e, f: a + f, *x6)
+go("max", max, *x12)
+go("str", str, 5)
+v = V
+print(v(*x6).t)
+g = fs["f9"]
+print(g(*x9))
+
+def f5(a, b, c, d, e): return [a, b, c, d, e]
+def f2(a, b=1): return a
+def f1(a): return a
+def f0(): return 0
+def f12(a, b, c, d, e, f, g, h, i, j, k=11, l=12): return (a, j, k, l)
+class C:
+    def m(self, a, b=2): return a
+    def n(self, a): return a
+f5.__name__
+def t(fn, *a, **k):
+    try:
+        print(fn(*a, **k))
+    except TypeError as e:
+        print(e)
+for fn in [f5, f2, f1, f0]:
+    t(fn)
+    t(fn, 1)
+    t(fn, 1, 2)
+    t(fn, 1, 2, 3)
+    t(fn, 1, 2, 3, 4, 5, 6)
+    t(fn, *range(11))
+t(f12, *range(10))
+t(f12, *range(12))
+t(f12, *range(9))
+t(f12, *range(13))
+t(f12, *range(10), l=3)
+t(f12, 1, 2, 3, d=4, e=5, f=6, g=7, h=8, i=9, j=10)
+for q in [f5, f1]:
+    try: print(q(1, 2))
+    except TypeError as e: print(e)
+class D:
+    def __call__(self, a, b, c, d, e=5, *r, k=0): return (a, d, e, r, k)
+d = [D()][0]
+print(d(1, 2, 3, 4), d(1, 2, 3, 4, 6), d(1, 2, 3, 4, 6, 7, 8), d(*range(12)), d(1, 2, 3, 4, k=9))
+class E:
+    def __init__(self, *a, **k): self.a = a; self.k = k
+ee = [E][0]
+print(ee(*range(11)).a, ee(1, z=2).k)
+def deco(fn):
+    def w(*a, **k): return fn(*a, **k)
+    return w
+g = deco(f12)
+print(g(*range(12)), g(*range(10), k=1))
+

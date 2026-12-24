@@ -3171,6 +3171,10 @@ begin
   if (TypeIsPromoInt(a) and TypeIsFloat(b)) or
      (TypeIsPromoInt(b) and TypeIsFloat(a)) then
     Result := tyVariant
+  { a name that is a big int here and a str or an object there }
+  else if (TypeIsPromoInt(a) and ((b = tyClass) or (b = tyString) or (b = tyAnsiString))) or
+          (TypeIsPromoInt(b) and ((a = tyClass) or (a = tyString) or (a = tyAnsiString))) then
+    Result := tyVariant
   else if PyNumeric(a) and PyNumeric(b) and (a <> b) and
           (TypeIsFloat(a) <> TypeIsFloat(b)) then
     Result := tyVariant
@@ -15226,10 +15230,25 @@ var defTok, i, j, k, depth: Integer;
     binding an integer capture as a variant address
     (bug-nilpy-escaping-closure-captures-unbound-unless-arity-is-one). Named so
     the two sites cannot drift apart again. }
+  { ...unless the def collects: `def f(x, b=0, *a)` declares its defaulted
+    parameters among the others }
+  function BoundParamIdx(bi: Integer): Integer;
+  var q: Integer;
+  begin
+    BoundParamIdx := nOwn + bi;
+    if bi < nDef then
+      for q := 0 to nP - 1 do
+        if pDefS[q] >= 0 then
+        begin
+          if bi = 0 then begin BoundParamIdx := q; Exit; end;
+          Dec(bi);
+        end;
+  end;
+
   function BoundParamIsVariant(bi: Integer): Boolean;
   var pidx: Integer;
   begin
-    pidx := nOwn + bi;
+    pidx := BoundParamIdx(bi);
     BoundParamIsVariant := (pidx < Procs[procIdx].ParamCount) and
                            (Procs[procIdx].Params[pidx].TypeKind = tyVariant);
   end;
@@ -15248,7 +15267,7 @@ var defTok, i, j, k, depth: Integer;
   function BoundParamIsDouble(bi: Integer): Boolean;
   var pidx: Integer;
   begin
-    pidx := nOwn + bi;
+    pidx := BoundParamIdx(bi);
     BoundParamIsDouble := (pidx < Procs[procIdx].ParamCount) and
                           (Procs[procIdx].Params[pidx].TypeKind = tyDouble) and
                           not Procs[procIdx].Params[pidx].IsRef;
@@ -15257,7 +15276,7 @@ var defTok, i, j, k, depth: Integer;
   function BoundParamIsRef(bi: Integer): Boolean;
   var pidx: Integer;
   begin
-    pidx := nOwn + bi;
+    pidx := BoundParamIdx(bi);
     BoundParamIsRef := (pidx < Procs[procIdx].ParamCount) and
                        Procs[procIdx].Params[pidx].IsRef;
   end;
@@ -15268,7 +15287,7 @@ var defTok, i, j, k, depth: Integer;
   function BoundParamIsStr(bi: Integer): Boolean;
   var pidx: Integer;
   begin
-    pidx := nOwn + bi;
+    pidx := BoundParamIdx(bi);
     BoundParamIsStr := (pidx < Procs[procIdx].ParamCount) and
                        (Procs[procIdx].Params[pidx].TypeKind = tyAnsiString) and
                        not Procs[procIdx].Params[pidx].IsRef;
@@ -15431,7 +15450,7 @@ begin
     (bug-nilpy-escaping-closure-captures-unbound-unless-arity-is-one).
     Past eight, there is still no way to pass the arguments — WARN rather than
     silently produce that wrong value. }
-  if nOwn > 8 then
+  if (nOwn > 8) or ((nP > 16) and ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0))) then
   begin
     PyWarnUnbindableClosure(procIdx, 'it takes ' + PyIntLiteralText(nOwn) +
                             ' arguments and the call bridge marshals at most 8');
@@ -15538,13 +15557,20 @@ begin
     defaults note below records. }
   starPi := FindProc('pyboundfn_setstar');
   if (starPi >= 0) and (procIdx >= 0) and (procIdx < ProcCount) and
-     (ProcPyStarIdx[procIdx] >= 0) then
+     ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0)) then
   begin
     argA := AllocNode(AN_ARG);
     ASTLeft[argA] := node;
     argB := AllocNode(AN_ARG);
     vNode := AllocNode(AN_INT_LIT);
-    ASTIVal[vNode] := ProcPyStarIdx[procIdx]; ASTTk[vNode] := Ord(tyInt64);
+    ASTIVal[vNode] := (ProcPyStarIdx[procIdx] + 1) or (nP shl 8) or 65536;
+    for j := 0 to nP - 1 do
+    begin
+      if pDefS[j] >= 0 then ASTIVal[vNode] := ASTIVal[vNode] or (Int64(1) shl (20 + j));
+      if Procs[procIdx].Params[j].TypeKind = tyVariant then
+        ASTIVal[vNode] := ASTIVal[vNode] or (Int64(1) shl (36 + j));
+    end;
+    ASTTk[vNode] := Ord(tyInt64);
     ASTLeft[argB] := vNode;
     ASTRight[argA] := argB;
     node := AllocNode(AN_CALL);
@@ -20042,125 +20068,30 @@ begin
     Result := '';
 end;
 
-function PyStarDynCall(baseNode, listSym: Integer; const calleeNm: AnsiString): Integer;
-const
-  { The widest rung pyeval offers. Not a taste: a compiled def taken as a VALUE
-    is called through its code address and an indirect call needs a STATIC arity,
-    so the arms have to be enumerated and only the CEILING is a choice. Eight
-    because the widest star-unpack in the lekkerzeilen corpus is seven
-    (`Grid(*row[1:])`), and because past the ceiling the guard's refusal now
-    names the callee. It was FOUR, which refused `_quad(out, *quad)` --
-    one written argument and a four-tuple, four call sites in lines.py, and
-    CPython accepts every one. }
-  MAX_STAR_DYN = 8;
-var listCi, k, n, chkArg, a2, a3, callNode, argNode, elemNode, lastArg: Integer;
-    slotSyms: array[0..MAX_STAR_DYN - 1] of Integer;
-    baseSym, asgn, lenNode, cntNode, condNode, pairNode, ternNode, dispPi: Integer;
+function PyStarDynCall(baseNode, listSym: Integer): Integer;
+{ `fn(*xs)` through a callable value: the count is the list's, and what fn can
+  take is fn's own to say, at run time. }
+var a, k, pi: Integer;
 begin
-  Result := -1;
-  listCi := FindUClass('TPyList');
-  if listCi < 0 then Error('Nil Python: pylib (TPyList) not loaded');
-  { the callee is read ONCE: it appears in all five arms, and unlike the plain
-    dynamic call its base here may be an arbitrary expression }
-  baseSym := AllocVar(PyHiddenName('dynfn'), tyVariant);
-  asgn := AllocNode(AN_ASSIGN);
-  ASTLeft[asgn] := PyMakeIdent(baseSym);
-  ASTRight[asgn] := baseNode;
-  PyHoistStmt(asgn);
-
-  chkArg := AllocNode(AN_ARG);
-  ASTLeft[chkArg] := PyMakeIdent(listSym);
-  a2 := AllocNode(AN_ARG);
-  ASTLeft[a2] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTLeft[a2]] := 0; ASTTk[ASTLeft[a2]] := Ord(tyInteger);
-  a3 := AllocNode(AN_ARG);
-  ASTLeft[a3] := AllocNode(AN_INT_LIT);
-  ASTIVal[ASTLeft[a3]] := MAX_STAR_DYN; ASTTk[ASTLeft[a3]] := Ord(tyInteger);
-  ASTRight[a3] := -1;
-  ASTRight[chkArg] := a2; ASTRight[a2] := a3;
-  PyStarGuardName(chkArg, calleeNm);
-  callNode := AllocNode(AN_CALL);
-  ASTIVal[callNode] := FindProc('pystar_check_arity');
-  if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pystar_check_arity) not loaded');
-  ASTTk[callNode] := Ord(tyInteger);
-  ASTLeft[callNode] := chkArg;
-  PyHoistStmt(callNode);
-
-  { pystar_arg yields None past the end, so every slot is safe to read whatever
-    the actual count is — a ternary arm cannot carry hoisted setup, which is
-    why the reads happen here and not inside the arms }
-  for k := 0 to MAX_STAR_DYN - 1 do
+  pi := FindProc('pyvar_callv_kw_star');
+  if pi < 0 then Error('Nil Python: pyeval (pyvar_callv_kw_star) not loaded');
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := pi;
+  ASTTk[Result] := Ord(tyVariant);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := baseNode;
+  ASTLeft[Result] := a;
+  ASTRight[a] := AllocNode(AN_ARG);
+  a := ASTRight[a];
+  ASTLeft[a] := PyMakeIdent(listSym);
+  for k := 1 to 2 do
   begin
-    slotSyms[k] := AllocVar(PyHiddenName('dyna'), tyVariant);
-    elemNode := AllocNode(AN_ARG);
-    ASTLeft[elemNode] := PyMakeIdent(listSym);
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := AllocNode(AN_INT_LIT);
-    ASTIVal[ASTLeft[argNode]] := k; ASTTk[ASTLeft[argNode]] := Ord(tyInteger);
-    ASTRight[argNode] := -1;
-    ASTRight[elemNode] := argNode;
-    callNode := AllocNode(AN_CALL);
-    ASTIVal[callNode] := FindProc('pystar_arg');
-    if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pystar_arg) not loaded');
-    ASTTk[callNode] := Ord(tyVariant);
-    ASTLeft[callNode] := elemNode;
-    asgn := AllocNode(AN_ASSIGN);
-    ASTLeft[asgn] := PyMakeIdent(slotSyms[k]);
-    ASTRight[asgn] := callNode;
-    PyHoistStmt(asgn);
+    ASTRight[a] := AllocNode(AN_ARG);
+    a := ASTRight[a];
+    ASTLeft[a] := AllocNode(AN_INT_LIT);        { nil }
+    ASTTk[ASTLeft[a]] := Ord(tyPointer);
   end;
-
-  for n := 0 to MAX_STAR_DYN do
-  begin
-    dispPi := FindProc('pyvar_callv' + AIntToStr(n));
-    { A rung pyeval does not offer ends the chain, and the guard above has to
-      agree with where it ended or the refusal would name an arity the lowering
-      cannot reach. }
-    if dispPi < 0 then
-    begin
-      ASTIVal[ASTLeft[a3]] := n - 1;
-      Break;
-    end;
-    callNode := AllocNode(AN_CALL);
-    ASTIVal[callNode] := dispPi;
-    ASTTk[callNode] := Ord(tyVariant);
-    argNode := AllocNode(AN_ARG);
-    ASTLeft[argNode] := PyMakeIdent(baseSym);
-    ASTRight[argNode] := -1;
-    ASTLeft[callNode] := argNode;
-    lastArg := argNode;
-    for k := 0 to n - 1 do
-    begin
-      argNode := AllocNode(AN_ARG);
-      ASTLeft[argNode] := PyMakeIdent(slotSyms[k]);
-      ASTRight[argNode] := -1;
-      ASTRight[lastArg] := argNode;
-      lastArg := argNode;
-    end;
-    { the LOWEST arity is the final else, which the guard above has made safe }
-    if n = 0 then
-    begin
-      Result := callNode;
-      Continue;
-    end;
-    lenNode := PyCallMeth1(listCi, 'count', PyMakeIdent(listSym), -1);
-    if lenNode < 0 then Error('Nil Python: pylib (TPyList.count) not loaded');
-    cntNode := AllocNode(AN_INT_LIT);
-    ASTIVal[cntNode] := n; ASTTk[cntNode] := Ord(tyInteger);
-    condNode := AllocNode(AN_BINOP);
-    ASTIVal[condNode] := Ord(tkEq);
-    ASTLeft[condNode] := lenNode;
-    ASTRight[condNode] := cntNode;
-    ASTTk[condNode] := Ord(tyBoolean);
-    pairNode := AllocNode(AN_PAIR);
-    ASTLeft[pairNode] := callNode;
-    ASTRight[pairNode] := Result;
-    ternNode := AllocNode(AN_TERNARY);
-    ASTLeft[ternNode] := condNode;
-    ASTRight[ternNode] := pairNode;
-    ASTTk[ternNode] := Ord(tyVariant);
-    Result := ternNode;
-  end;
+  ASTRight[a] := -1;
 end;
 
 { Does any `class X(...)` in the lexed stream name `nm` among its bases? A
@@ -20440,7 +20371,7 @@ begin
     if kwNamesSym >= 0 then
       Error('Nil Python: `*iterable` with keyword arguments through a callable '
             + 'value needs pyvar_callv_kw_star (pyeval)');
-    Result := PyStarDynCall(baseNode, starSym, calleeNm);
+    Result := PyStarDynCall(baseNode, starSym);
     Exit;
   end;
 
@@ -22205,6 +22136,8 @@ begin
   else if nm = 'round' then helperNm := 'pyround1_v'
   { variadic: PyBuiltinValueNameAhead marks the helper's slot 0 as `*args` }
   else if nm = 'print' then helperNm := 'pyprint_value'
+  else if nm = 'max' then helperNm := 'pymax_value'
+  else if nm = 'min' then helperNm := 'pymin_value'
   else begin helperNm := ''; Result := False; end;
 end;
 
@@ -22239,7 +22172,8 @@ begin
   if hpi < 0 then Exit;                  { pylib not linked -- as the call side tests }
   { `print` collects: a call through the value packs every positional argument
     into the one TPyList pyprint_value takes (PyBoundCallStar) }
-  if helperNm = 'pyprint_value' then ProcPyStarIdx[hpi] := 0;
+  if (helperNm = 'pyprint_value') or (helperNm = 'pymax_value') or
+     (helperNm = 'pymin_value') then ProcPyStarIdx[hpi] := 0;
   Result := True;
 end;
 
@@ -22329,6 +22263,8 @@ begin
   if PyNestPrefix <> '' then pi := FindProcExactCase(PyQualifyNested(CurTok.SVal));
   if pi < 0 then pi := FindProcExactCase(CurTok.SVal);
   if pi < 0 then Exit;
+  { the program's own `class Counter` is not pylib's Counter() }
+  if not PyProcIsNilPyDef(pi) and (PyUserClassBoundHere(CurTok.SVal) >= 0) then Exit;
   Result := PyMakeFuncValueFor(pi, CurTok.SVal);
   if Result >= 0 then Next;  { consume the name }
 end;
@@ -44337,6 +44273,164 @@ begin
   end;
 end;
 
+{ What the right-hand side starting at token j can be, read off its tokens:
+  0 = an int as far as they tell, 1 = certainly a float at some point,
+  2 = anything (a call, a subscript, an attribute, a name of unknown type). }
+function PyRhsNumKind(j, limit: Integer; var hasArith: Boolean): Integer;
+var w, c, pi: Integer; nm: AnsiString; tk: TTypeKind;
+begin
+  Result := 0;
+  hasArith := False;
+  while (j < limit) and not (Tokens[j].Kind in [tkNewline, tkDedent, tkSemicolon, tkEOF]) do
+  begin
+    case Tokens[j].Kind of
+      tkInteger, tkTrue, tkFalse, tkLParen, tkRParen, tkMod, tkDiv, tkAnd, tkOr, tkNot: ;
+      tkPlus, tkMinus, tkShl: hasArith := True;
+      tkStar:
+        begin
+          hasArith := True;
+          { `**` answers a float for a negative exponent }
+          if (j + 1 < limit) and (Tokens[j + 1].Kind = tkStar) then begin Result := 2; Exit; end;
+        end;
+      tkFloat, tkSlash: Result := 1;
+      tkIdent:
+        begin
+          nm := GetTokenStr(j);
+          if (j + 1 < limit) and (Tokens[j + 1].Kind in [tkDot, tkLBrack]) then
+          begin Result := 2; Exit; end;
+          if (j + 1 < limit) and (Tokens[j + 1].Kind = tkLParen) then
+          begin
+            tk := tyUnknown;
+            if (nm = 'len') or (nm = 'ord') or (nm = 'int') then tk := tyInt64
+            else if nm = 'float' then tk := tyDouble
+            else if FindUClass(nm) < 0 then
+            begin
+              pi := FindProc(nm);
+              if (pi >= 0) and Procs[pi].IsFunc then tk := Procs[pi].RetType;
+            end;
+            if TypeIsFloat(tk) then Result := 1
+            else if not (PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean)) then
+            begin Result := 2; Exit; end;
+            w := 0;
+            Inc(j);
+            while j < limit do
+            begin
+              if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(w)
+              else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(w);
+              if w = 0 then Break;
+              Inc(j);
+            end;
+          end
+          else
+          begin
+            c := PyFindConstraint(nm);
+            if c >= 0 then tk := PyLocals[c].TypeKind
+            else
+            begin
+              c := PyProgSym(nm);
+              if c >= 0 then tk := Syms[c].TypeKind else tk := tyUnknown;
+            end;
+            if TypeIsFloat(tk) then Result := 1
+            else if not (PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean)) then
+            begin Result := 2; Exit; end;
+          end;
+        end;
+    else
+      Result := 2;
+      Exit;
+    end;
+    Inc(j);
+  end;
+end;
+
+{ `x = ...` in a def that says `global x`, or `x OP= ...` there or at module
+  level, at token i: a name that has been an int (or a float) so far becomes a
+  big int or a value of any kind when the store can give it one. Without this
+  the float went into the int slot as its bits. }
+procedure PyNoteNumericStore(i, limit: Integer);
+var c, k: Integer; tk, op: TTypeKind; opk: TTokenKind; arith, isInt: Boolean; nm: AnsiString;
+begin
+  nm := GetTokenStr(i);
+  c := PyFindConstraint(nm);
+  if c >= 0 then tk := PyLocals[c].TypeKind
+  else
+  begin
+    c := PyProgSym(nm);
+    if c < 0 then Exit;
+    tk := Syms[c].TypeKind;
+  end;
+  isInt := PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean);
+  if not (isInt or TypeIsFloat(tk)) then Exit;
+  opk := Tokens[i + 1].Kind;
+  op := tyUnknown;
+  if opk = tkPowEq then op := tyVariant
+  else if opk = tkTrueDivEq then
+  begin
+    if isInt then op := tyVariant;
+  end
+  else
+  begin
+    k := PyRhsNumKind(i + 2, limit, arith);
+    if opk = tkAssign then
+    begin
+      if k = 2 then op := tyVariant
+      else if (k = 1) and isInt then op := tyVariant
+      else if (k = 0) and not isInt then op := tyVariant
+      else if (k = 0) and arith and not TypeIsPromoInt(tk) then op := tyPromoInt64;
+    end
+    else if isInt then
+    begin
+      if k > 0 then op := tyVariant
+      else if opk in [tkPlusEq, tkMinusEq, tkStarEq, tkShlEq] then op := tyPromoInt64;
+    end;
+  end;
+  if (op <> tyUnknown) and (op <> tk) then PyNoteLocalType(nm, op, REC_NONE);
+end;
+
+{ The module names that a def declares `global`, and what the def stores in
+  them. }
+procedure PyNoteGlobalStores;
+var i, j, n, d, e: Integer; nm: AnsiString;
+begin
+  i := PyScanLo;
+  while i < MainProgramTokCount do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (i > PyScanLo) and
+       (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+       TokenCaseEqual(i, 'global') then
+    begin
+      e := i + 1;
+      while (e < MainProgramTokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon]) do Inc(e);
+      n := i + 1;
+      while n < e do
+      begin
+        if Tokens[n].Kind = tkIdent then
+        begin
+          nm := GetTokenStr(n);
+          d := 0;
+          j := e;
+          while (j < MainProgramTokCount - 1) and (d >= 0) do
+          begin
+            if Tokens[j].Kind = tkIndent then Inc(d)
+            else if Tokens[j].Kind = tkDedent then Dec(d)
+            else if (Tokens[j].Kind = tkIdent) and
+                    (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+                    ((Tokens[j + 1].Kind in [tkAssign, tkPowEq]) or
+                     (PyAugBinTok(Tokens[j + 1].Kind) <> tkEOF)) and
+                    PyTokenIsName(j, nm) then
+              PyNoteNumericStore(j, MainProgramTokCount);
+            Inc(j);
+          end;
+        end;
+        Inc(n);
+      end;
+      i := e;
+    end
+    else
+      Inc(i);
+  end;
+end;
+
 { `p -= q` at module level, at token i: p may leave its class, the operator
   method's answer is what it holds then. }
 procedure PyNoteAugmentedGlobal(i: Integer);
@@ -44778,7 +44872,10 @@ begin
          ((PyAugBinTok(Tokens[i + 1].Kind) <> tkEOF) or (Tokens[i + 1].Kind = tkPowEq)) and
          ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
          (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+      begin
         PyNoteAugmentedGlobal(i);
+        PyNoteNumericStore(i, MainProgramTokCount);
+      end;
       if Tokens[i].Kind = tkIndent then
       begin
         Inc(depth);
@@ -45060,170 +45157,8 @@ begin
           continue;
         end;
       end
-      { `n /= 2` at MODULE level. Python's `/` is ALWAYS true division, so the
-        target becomes a float — but this collector only ever matched
-        tkIdent-then-tkAssign, so an augmented assignment was invisible to it
-        and the name kept whatever type its plain binding gave it. The frame
-        slot stayed Int64 and the Double's raw BITS were then read through an
-        integer formatter: `i = 8; i /= 4` printed 0, because the low half of
-        2.0's bit pattern is zero. Silent, and the same class of bug as
-        bug-nilpy-str-of-mixed-mod-prints-double-bits.
-
-        The def-level collector already handles this (via the fast path in
-        PyParseStatement noting the constraint); only the MODULE scope was
-        missing it, which is why the identical program was correct inside a
-        function and wrong at the top level
-        (bug-nilpy-module-level-true-divide-assign-keeps-an-int-slot).
-
-        `/=`, `**=` and the value-GROWING ops (`+= -= *= <<=`, the arm below
-        these two) need this. `//=` `%=` `&=` `|=` `^=` `>>=` genuinely do
-        preserve the target's type — none can exceed its operands. }
-      else if (depth <= 255) and
-              ((depth = 0) or (not blockIsDef[depth])) and
-              (Tokens[i].Kind = tkIdent) and
-              (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkTrueDivEq) and
-              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
-      begin
-        { ...and ONLY when the target is already known to be a NUMBER. `/=` is
-          not a float-only operator — `d = D(10); d /= 2` dispatches
-          __itruediv__ exactly as `+=` dispatches __iadd__ — and this arm is a
-          token shape, so it cannot see the type. Noting tyDouble regardless
-          asserted "this name is a float" about a class-typed target;
-          PyWiden(tyClass, tyDouble) falls to the both-kinds-BOX rule and yields
-          tyVariant, the name became a variant holding an object, and augmented
-          dispatch on a variant does not find the dunder — the program compiled
-          and died with "TypeError: expected a number, got object"
-          (bug-nilpy-truediv-and-pow-assign-on-a-class-instance-skip-the-dunder).
-          Same guard, same reason, as the `+=` arm below; deferring is free
-          because this pre-pass is a fixpoint over rounds. }
-        blkName := GetTokenStr(i);
-        blkJ := PyFindConstraint(blkName);
-        if blkJ >= 0 then blkTk := PyLocals[blkJ].TypeKind
-        else
-        begin
-          si := PyProgSym(blkName);
-          if si >= 0 then blkTk := Syms[si].TypeKind else blkTk := tyUnknown;
-        end;
-        if (blkTk = tyInteger) or (blkTk = tyInt64) or (blkTk = tyBoolean) or
-           (blkTk = tySingle) or (blkTk = tyDouble) or TypeIsPromoInt(blkTk) then
-          PyNoteLocalType(blkName, tyDouble, REC_NONE);
-        Inc(i);
-      end
-      { `**=` is the same shape as `/=` and for the same reason, but it widens
-        to a VARIANT rather than a float: `2 ** 3` is an int and `2 ** -1` is a
-        float, and pypow_v returns the one tag that carries either. Inside a def
-        the ordinary trial parse notes this from the lowered node; at module
-        scope it needs the token-shape arm, exactly as `/=` did
-        (bug-nilpy-chained-assign-power-assign-and-semicolon-statements). }
-      else if (depth <= 255) and
-              ((depth = 0) or (not blockIsDef[depth])) and
-              (Tokens[i].Kind = tkIdent) and
-              (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkPowEq) and
-              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
-      begin
-        { the same numeric guard the `/=` arm above carries, and for the same
-          reason: `e = D(3); e **= 2` dispatches __ipow__, and
-          PyWiden(tyClass, tyVariant) is tyVariant directly — an even shorter
-          road to the same "expected a number, got object" }
-        blkName := GetTokenStr(i);
-        blkJ := PyFindConstraint(blkName);
-        if blkJ >= 0 then blkTk := PyLocals[blkJ].TypeKind
-        else
-        begin
-          si := PyProgSym(blkName);
-          if si >= 0 then blkTk := Syms[si].TypeKind else blkTk := tyUnknown;
-        end;
-        if (blkTk = tyInteger) or (blkTk = tyInt64) or (blkTk = tyBoolean) or
-           (blkTk = tySingle) or (blkTk = tyDouble) or (blkTk = tyVariant) or
-           TypeIsPromoInt(blkTk) then
-          PyNoteLocalType(blkName, tyVariant, REC_NONE);
-        Inc(i);
-      end
-      { `n += x` / `n *= x` / `n <<= x` at MODULE level — an accumulator, and
-        Python ints have no ceiling. The PLAIN spelling of the same loop is
-        already promoted by the PyBlkIntArith arm above ("an accumulator:
-        `n = n * 2`"), but that arm matches tkIdent-then-tkAssign, so the
-        augmented spelling was invisible to it and the name kept the Int64 its
-        initialiser gave it: `a = 1` then `for i in range(1,22): a *= i` printed
-        -4249290049419214848 for 21! while `a = a * i` printed
-        51090942171709440000. Same shape as the `/=` arm above — the def-level
-        collector already handles it (the augmented-assign site notes the promo
-        constraint), only MODULE scope was missing it
-        (bug-nilpy-augmented-assignment-truncates-to-32-bits).
-
-        Only when the target is ALREADY KNOWN to be an integer — the arm is a
-        token shape, so it cannot see the type, and `+=` is not an int-only
-        operator: `a = Acc(10); a += 5` dispatches __iadd__ and `xs = [1]; xs +=
-        [2, 3]` is an in-place extend. Noting promo unconditionally asserted
-        "this name is an int" about every one of them, and PyWiden(promo, class)
-        is an honest error, so a whole valid program stopped compiling with
-        "annotate the type / too dynamic"
-        (regression-test-core-test-nilpy-augmented-assign-class-dunder). The
-        earlier note here claimed PyWiden would join promo with whatever the
-        target really is; that holds for a variant and for machine ints, and
-        for nothing else.
-
-        Deferring costs nothing: this pre-pass is a FIXPOINT over rounds, so a
-        name whose type is not established yet is simply promoted on the next
-        round — `a = 1` notes tyInt64 in round 1 and this arm fires in round 2,
-        which is still before any code is emitted. }
-      else if (depth <= 255) and
-              ((depth = 0) or (not blockIsDef[depth])) and
-              (Tokens[i].Kind = tkIdent) and
-              (i + 1 < MainProgramTokCount) and
-              (Tokens[i + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkShlEq]) and
-              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
-      begin
-        blkName := GetTokenStr(i);
-        blkJ := PyFindConstraint(blkName);
-        if blkJ >= 0 then blkTk := PyLocals[blkJ].TypeKind
-        else
-        begin
-          si := PyProgSym(blkName);
-          if si >= 0 then blkTk := Syms[si].TypeKind else blkTk := tyUnknown;
-        end;
-        if (blkTk = tyInteger) or (blkTk = tyInt64) or (blkTk = tyBoolean) or
-           TypeIsPromoInt(blkTk) then
-        begin
-          { …unless the SOURCE is a variant, in which case the accumulator is
-            not an int at all. `vals = [1, 2.5]` then `for v in vals: tot += v`
-            promoted tot on the strength of its `= 0` initialiser alone, and the
-            first float element met PXXPromoFromVariant's "not convertible to an
-            integer" — RunError 219, at module scope, on ordinary CPython code.
-            (The def-scope twin of this fix is in the augmented-assign site in
-            PyParseStatement, where the same shape truncated silently instead.)
-
-            Widening to variant costs nothing on the fast path this arm exists
-            for: `for i in range(n): a *= i` binds i as a static tyInt64, not a
-            variant, so the promoted-accumulator benchmark never reaches here.
-            Only a container-sourced element — which was already crossing a
-            variant boundary every iteration — widens.
-            bug-nilpy-int-local-accumulating-a-float-from-a-list-crashes-219 }
-          blkSrcVar := False;
-          blkJ := i + 2;
-          while (blkJ < MainProgramTokCount) and
-                (not (Tokens[blkJ].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon])) do
-          begin
-            if Tokens[blkJ].Kind = tkIdent then
-            begin
-              si := PyFindConstraint(GetTokenStr(blkJ));
-              if si >= 0 then
-              begin
-                if PyLocals[si].TypeKind = tyVariant then blkSrcVar := True;
-              end
-              else
-              begin
-                si := PyProgSym(GetTokenStr(blkJ));
-                if (si >= 0) and (Syms[si].TypeKind = tyVariant) then blkSrcVar := True;
-              end;
-            end;
-            Inc(blkJ);
-          end;
-          if blkSrcVar then PyNoteLocalType(blkName, tyVariant, REC_NONE)
-          else PyNoteLocalType(blkName, tyPromoInt64, REC_NONE);
-        end;
-        Inc(i);
-      end
+      { `n /= 2`, `n **= -1`, `n += x` at module level: PyNoteNumericStore,
+        called above }
       else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
               (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkAssign) and
               { …and at a STATEMENT BOUNDARY. Parentheses do not change `depth`
@@ -45482,6 +45417,7 @@ begin
     end;
     PyTypingPass := False;
     PyExprMode := savedExprMode;
+    PyNoteGlobalStores;
     if PyTypingChanged then changed := True;
     { A name with BOTH a readable and an unreadable binding cannot be pinned to
       the shape that happened to be readable — the other binding stores a value
@@ -50727,7 +50663,7 @@ begin
        TokenCaseEqual(k + 2, fld) then
     begin
       { `self.f += 1` — the self-reference is implicit in the operator }
-      if Tokens[k + 3].Kind in [tkPlusEq, tkMinusEq, tkStarEq] then
+      if Tokens[k + 3].Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkShlEq] then
       begin
         PyFieldIsIntAccumulator := True;
         Exit;
@@ -50740,7 +50676,7 @@ begin
         while (e < bodyEnd) and
               not (Tokens[e].Kind in [tkNewline, tkDedent, tkSemicolon]) do
         begin
-          if Tokens[e].Kind in [tkPlus, tkMinus, tkStar] then
+          if Tokens[e].Kind in [tkPlus, tkMinus, tkStar, tkShl] then
             sawOp := True
           else if (Tokens[e].Kind = tkIdent) and (GetTokenStr(e) = 'self') and
                   (e + 2 < bodyEnd) and (Tokens[e + 1].Kind = tkDot) and
@@ -53990,7 +53926,7 @@ var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; n
       if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant
       else if ft = tyBoolean then nt := tyInt64;
     end
-    else if op = tkStarEq then nt := tyVariant
+    else if op in [tkStarEq, tkShlEq] then nt := tyVariant
     else if op in [tkSlashEq, tkModEq] then
     begin
       if not PyIsMachineIntTk(vt) then nt := tyVariant;
@@ -68238,7 +68174,9 @@ begin
       if (CurTok.Kind = tkIdent) and
          (Tokens[TokPos].Kind <> tkLParen) and (Tokens[TokPos].Kind <> tkDot) and
          ((PyProgSym(name) < 0) or PyNestedDefOutranksSym(name)) and
-         (FindProcExactCase(PyQualifyNested(name)) >= 0) then
+         (FindProcExactCase(PyQualifyNested(name)) >= 0) and
+         (PyProcIsNilPyDef(FindProcExactCase(PyQualifyNested(name))) or
+          (PyUserClassBoundHere(name) < 0)) then
       begin
         { EXACT case, as in PyMakeFuncValue's twin arm: a Python name is
           case-sensitive and Pascal's proc lookup is not, so `Counter` used to

@@ -1,0 +1,47 @@
+# self.a <<= 70 does not wrap
+class A:
+    def __init__(self):
+        self.a = 1
+        self.b = 9223372036854775807
+        self.c = 7
+        self.d = 7
+        self.e = 7
+        self.f = 3
+        self.g = 7
+    def up(self):
+        self.a <<= 70
+        self.b += 1
+        self.c /= 2
+        self.d //= 2.0
+        self.e %= 2.5
+        self.f **= 50
+        self.g *= 10 ** 19
+o = A()
+o.up()
+print(o.a, o.b, o.c, o.d, o.e, o.f, o.g)
+p = A()
+p.a <<= 70
+p.b += 1
+p.c /= 2
+p.f **= 50
+print(p.a, p.b, p.c, p.f)
+
+class A:
+    def __init__(self):
+        self.a = 1
+    def up(self):
+        self.a <<= 70
+class B:
+    def __init__(self):
+        self.a = 1
+    def up(self):
+        self.a = self.a << 70
+class C:
+    def __init__(self):
+        self.a = 1
+    def up(self):
+        self.a += 70
+o = A(); o.up(); print(o.a)
+o = B(); o.up(); print(o.a)
+o = C(); o.up(); print(o.a)
+

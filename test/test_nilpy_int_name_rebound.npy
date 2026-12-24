@@ -1,0 +1,61 @@
+# a name that is an int here and a str or an object there
+def conv(s):
+    try:
+        q = int(s)
+    except ValueError:
+        q = "bad"
+    return q
+print(conv("12"), conv("x"))
+try:
+    v = int("99999999999999999999")
+except ValueError:
+    v = "bad"
+print(v, v + 1)
+w = int("5")
+w = [w]
+print(w)
+class A:
+    def __iadd__(self, o): return self
+a = A()
+a += 5
+print(type(a).__name__)
+xs = [1]
+xs += [2]
+xs *= 2
+print(xs)
+s = "a"
+s += "b"
+s *= 3
+print(s)
+state = 0
+def setup():
+    global state
+    state = {"k": 1}
+setup()
+print(state["k"])
+cnt = 0
+def bump():
+    global cnt
+    cnt += 1
+for i in range(5): bump()
+print(cnt, cnt == 5)
+name = "a"
+def rename():
+    global name
+    name = name + "z"
+rename()
+print(name)
+best = None
+def upd(x):
+    global best
+    if best is None or x > best: best = x
+upd(3)
+upd(2.5)
+print(best)
+ratio = 1.5
+def r2():
+    global ratio
+    ratio = 3
+r2()
+print(ratio)
+
