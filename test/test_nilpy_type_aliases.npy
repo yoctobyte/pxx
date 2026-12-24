@@ -1,0 +1,34 @@
+# Type aliases, unions, Literal, Annotated, Final
+from typing import *
+L = List[int]
+D = dict[str, int]
+Num = Union[int, float]
+Num2 = int | float
+V = Optional[str]
+Pred = Callable[[int], bool]
+type Pt = tuple[int, int]
+Row: TypeAlias = Dict[str, "Num"]
+J = Union[Dict[str, 'J'], List['J'], int, None]
+Mode = Literal['r', 'w']
+A = Annotated[int, 'x']
+K = TypeVar("K", bound=Hashable)
+x: Final = 3
+y: Final[int] = 4
+def f(l: L, d: D) -> int: return l[0] + d['a']
+def g(l: Num) -> Num: return l * 2
+def h(l: Num2) -> Num2: return l * 2
+def k(l: V = None) -> V: return l
+def both(a: Pred, b: Pred) -> Pred: return lambda x: a(x) and b(x)
+def px(p: Pt) -> int: return p[0]
+def tot(j: J) -> int:
+    if isinstance(j, dict): return sum(tot(v) for v in j.values())
+    if isinstance(j, list): return sum(map(tot, j))
+    return j or 0
+def m(a: Mode, b: A) -> Mode: return a * b
+def u(a: str | int, b: Union[int, str]) -> str | int: return a
+print(f([3], {'a': 4}), g(3), g(2.5), h(3), h(2.5), k(), k('x'), both(lambda x: x > 1, lambda x: x < 5)(3))
+print(px((3, 4)), tot({'a': [1, 2, None], 'b': 4}), m('r', 2), x, y, u('a', 1), u(2, 'b'))
+hs: List[Pred] = [lambda x: True]
+row: Row = {"a": 1.5}
+print(hs[0](1), row, isinstance(3, Num2), isinstance("a", Num2))
+

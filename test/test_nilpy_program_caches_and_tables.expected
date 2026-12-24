@@ -1,0 +1,16 @@
+['a', 'c'] -1 1 2 1 2
+['car', 'card', 'care'] ['do', 'dog'] [] 6
+['low', 'low', '-3', 'five', '-6', 'teens', 'teens', '-20']
+ name     |   n |  value  
+----------+-----+---------
+ ab       |   1 |  2.50   
+ c        | 200 |    3    
+ long one |   3 | 1000.00 
+bad 'start' in run
+Machine has no nothing
+run [('idle', 'start', 'run'), ('run', 'pause', 'hold'), ('hold', 'start', 'run'), ('run', 'start', 'run')] ['start', 'start', 'start']
+[('the', 3), ('cat', 2)] [('the', 3), ('cat', 2), ('a', 1)] 1
+one two three
+  four five
+  six seven
+{'a': ['apple', 'avocado'], 'b': ['banana', 'blue'], 'c': ['cherry']}

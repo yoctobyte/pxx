@@ -1,0 +1,41 @@
+# super str in an exception; modulo by zero on untyped values
+class E(Exception):
+    def __init__(self, m, p=None):
+        super().__init__(m)
+        self.p = p
+    def __str__(self):
+        b = super().__str__()
+        return b if self.p is None else f'{b} at {self.p}'
+print(E('x'), E('y', 3), repr(E('z')))
+class F(ValueError):
+    def __str__(self): return '<' + super().__str__() + '>'
+    def __repr__(self): return '{' + super().__repr__() + '}'
+print(F('q'), F(), F(1, 2), str(F('a')), repr(F('a', 1)))
+class K(KeyError):
+    def __str__(self): return "missing " + super().__str__()
+print(K("a"))
+class G(E):
+    def __str__(self): return "G:" + super().__str__()
+try:
+    raise G('k', 2)
+except E as e:
+    print(e, e.args, [e])
+class P:
+    def __repr__(self): return "P!"
+    def __str__(self): return "s" + super().__str__()
+print(P(), [P()])
+class D(dict):
+    def __repr__(self): return "D" + super().__repr__()
+class L(list):
+    def __str__(self): return "L" + super().__str__()
+print(D(a=1), L([1, 2]))
+f = lambda a, b: a % b == 0
+g = lambda a, b: a // b
+for h, a, b in ((f, 1, 0), (g, 5, 0), (g, 5, False), (f, 2**70, 0), (g, 2**70, 0), (f, 4, 2), (g, 2**70, 2)):
+    try:
+        print(h(a, b))
+    except ZeroDivisionError as e:
+        print("zero", type(e).__name__)
+try: print(divmod(2**70, 0))
+except ZeroDivisionError as e: print("zero")
+

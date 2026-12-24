@@ -1,0 +1,73 @@
+# it.q += n with it and n untyped and q an int field
+class I:
+    def __init__(self):
+        self.q: int = 10
+        self.f: float = 1.5
+        self.s: str = "s"
+        self.b: bool = True
+        self.l: list = [1]
+def add(d, k, n):
+    it = d.get(k)
+    it.q += n
+    it.q -= 1
+    it.q *= n
+    it.q //= 2
+    it.q %= 7
+    it.q <<= n
+    it.q |= n
+    it.f += n
+    it.f *= n
+    it.f /= 2
+    return it
+def adds(d, k, n, l):
+    it = d.get(k)
+    it.s += n
+    it.l += l
+    it.s = it.s + n
+    return it
+d = {"a": I()}
+r = add(d, "a", 3)
+print(r.q, r.f)
+r = adds(d, "a", "xy", [4, 5])
+print(r.s, r.l)
+def one(d, n):
+    it = d["a"]
+    it.q += 1
+    it.f += 1
+    it.f -= 0.25
+    it.q += len(n)
+    return it.q, it.f
+print(one(d, "abc"))
+class J:
+    def __init__(self, v=0): self.q = v
+def both(o, n):
+    o.q += n
+    return o.q
+print(both(I(), 4), both(J(2), 5), both(J(2.5), 5), both(J("a"), "b"))
+
+class I:
+    def __init__(self):
+        self.q: int = 0
+class St:
+    def __init__(self):
+        self.d = {}
+    def add(self, s: str, n: int, *tags: str):
+        it = self.d.setdefault(s, I())
+        it.q += n
+        return it
+s = St()
+print(s.add('a', 5, 'x').q)
+
+class I:
+    def __init__(self):
+        self.q: int = 0
+class St:
+    def __init__(self):
+        self.d = {}
+    def add(self, s: str, n: int, *tags: str):
+        it = self.d.get(s) or I()
+        it.q += n
+        return it
+s = St()
+print(s.add('a', 5, 'x').q)
+

@@ -1,0 +1,140 @@
+# Matrix, polynomials, singledispatch, dijkstra
+"""Matrix, polynomial, graph and scheduler pieces."""
+from abc import ABC, abstractmethod
+from collections.abc import Iterable, Sequence
+from contextlib import contextmanager, suppress
+from fractions import Fraction
+from functools import reduce, total_ordering, singledispatch, partial
+from heapq import heappush, heappop
+from operator import itemgetter, mul, attrgetter
+import math
+
+class Matrix(Sequence):
+    __slots__ = ("rows",)
+    def __init__(self, rows):
+        self.rows = [list(r) for r in rows]
+    def __len__(self): return len(self.rows)
+    def __getitem__(self, ij):
+        if isinstance(ij, tuple):
+            i, j = ij
+            return self.rows[i][j]
+        return self.rows[ij]
+    def __setitem__(self, ij, v):
+        i, j = ij
+        self.rows[i][j] = v
+    def __matmul__(self, o):
+        return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __eq__(self, o): return isinstance(o, Matrix) and self.rows == o.rows
+    def __hash__(self): return hash(tuple(map(tuple, self.rows)))
+    def __repr__(self): return f"Matrix({self.rows})"
+    @classmethod
+    def eye(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    def __pow__(self, k):
+        r, b = Matrix.eye(len(self)), self
+        while k:
+            if k & 1: r = r @ b
+            b = b @ b
+            k >>= 1
+        return r
+    @property
+    def T(self): return Matrix(zip(*self.rows))
+    def det(self):
+        m = [[Fraction(x) for x in r] for r in self.rows]
+        n, d = len(m), Fraction(1)
+        for c in range(n):
+            p = next((r for r in range(c, n) if m[r][c]), None)
+            if p is None: return Fraction(0)
+            if p != c:
+                m[c], m[p] = m[p], m[c]
+                d = -d
+            d *= m[c][c]
+            for r in range(c + 1, n):
+                f = m[r][c] / m[c][c]
+                m[r] = [x - f * y for x, y in zip(m[r], m[c])]
+        return d
+
+fib = Matrix([[1, 1], [1, 0]]) ** 90
+print(fib[0, 1], fib.T == fib, Matrix([[2, 1, 3], [0, 4, 1], [5, 6, 0]]).det())
+print(list(reversed(Matrix.eye(2))), [1, 0] in Matrix.eye(2), Matrix.eye(3).index([0, 1, 0]))
+
+@total_ordering
+class Poly:
+    def __init__(self, *c): self.c = c
+    def __call__(self, x): return reduce(lambda a, k: a * x + k, self.c, 0)
+    def __mul__(self, o):
+        out = [0] * (len(self.c) + len(o.c) - 1)
+        for i, a in enumerate(self.c):
+            for j, b in enumerate(o.c): out[i + j] += a * b
+        return Poly(*out)
+    def __eq__(self, o): return self.c == o.c
+    def __lt__(self, o): return (len(self.c), self.c) < (len(o.c), o.c)
+    def __str__(self):
+        n = len(self.c) - 1
+        parts = []
+        for i, k in enumerate(self.c):
+            if not k: continue
+            e = n - i
+            parts.append(f"{k:+d}" + ("" if e == 0 else "x" if e == 1 else f"x^{e}"))
+        return " ".join(parts) or "0"
+p = Poly(1, -3) * Poly(1, 3)
+print(p, p(5), p(0.5), sorted([p, Poly(2), Poly(1, 1)], reverse=True)[0], p >= Poly(9))
+
+class Shape(ABC):
+    registry = {}
+    def __init_subclass__(cls, *, tag=None, **kw):
+        super().__init_subclass__(**kw)
+        cls.registry[tag or cls.__name__.lower()] = cls
+    @abstractmethod
+    def area(self) -> float: ...
+    def describe(self): return "%s with area %.3f" % (type(self).__name__, self.area())
+class Circle(Shape, tag="o"):
+    def __init__(self, r): self.r = r
+    def area(self): return math.pi * self.r ** 2
+class Sq(Shape):
+    def __init__(self, a): self.a = a
+    def area(self): return self.a * self.a
+for k, a in (("o", 2), ("sq", 3)): print(k, Shape.registry[k](a).describe())
+try: Shape()
+except TypeError as e: print(e)
+
+@singledispatch
+def show(x): return f"?{x}"
+@show.register
+def _(x: int): return f"int {x}"
+@show.register(list)
+def _(x): return "[" + ", ".join(map(show, x)) + "]"
+@show.register(str)
+@show.register(bytes)
+def _(x): return f"text {len(x)}"
+print(show([1, "ab", b"abc", 2.5, [True]]))
+
+def dijkstra(g, a):
+    dist, q = {a: 0}, [(0, a)]
+    while q:
+        d, u = heappop(q)
+        if d > dist[u]: continue
+        for v, w in g.get(u, {}).items():
+            if (nd := d + w) < dist.get(v, math.inf):
+                dist[v] = nd
+                heappush(q, (nd, v))
+    return dist
+g = {"a": {"b": 7, "c": 3}, "c": {"b": 1, "d": 8}, "b": {"d": 2}}
+print(dijkstra(g, "a"), min(dijkstra(g, "a").items(), key=itemgetter(1)))
+
+@contextmanager
+def section(name, out):
+    out.append(f"<{name}>")
+    try: yield partial(out.append)
+    except ValueError as e: out.append(f"!{e}")
+    finally: out.append(f"</{name}>")
+out = []
+with section("a", out) as put, section("b", out):
+    put("x"); raise ValueError("boom")
+with suppress(KeyError, IndexError): [][1]
+print("".join(out), reduce(mul, range(1, 15)))
+def flat(x):
+    for i in x:
+        if isinstance(i, Iterable) and not isinstance(i, str): yield from flat(i)
+        else: yield i
+print(list(flat([1, [2, (3, {4: 0}), "ab"], [[[]]], range(2)])))
+

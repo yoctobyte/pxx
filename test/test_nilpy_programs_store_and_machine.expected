@@ -1,0 +1,37 @@
+stock nut: wanted 51, have 50 1
+lookup no item 'glue' LookupError
+saw   |   2|   39.00|tool|2
+bolt  |  70|    3.50|metal,small|None
+nut   |  50|    1.00|metal|None
+['added:bolt', 'added:nut', 'added:saw', 'taken:bolt'] {'added': 3, 'full': 1, 'taken': 1} True False
+['added', 'full', 'taken'] Event(name='taken', payload={'sku': 'bolt', 'left': 70}, source=None)
+{3: ['saw', 'nut'], 4: ['bolt']}
+58.5 58.5 CacheInfo(hits=1, misses=1, maxsize=None, currsize=1)
+{
+ "bolt": {
+  "limit": null,
+  "qty": 70,
+  "tags": [
+   "metal",
+   "small"
+  ]
+ },
+ "nut": {
+  "limit": null,
+  "qty": 50,
+  "tags": [
+   "metal"
+  ]
+ },
+ "saw": {
+  "limit": 2,
+  "qty": 2,
+  "tags": [
+   "tool"
+  ]
+ }
+}
+{'sku': 'bolt', 'n': '3'} 67
+{'sku': 'saw', 'n': '1'} 1
+{'sku': 'nut', 'n': '10'} 40
+skip 'bad'

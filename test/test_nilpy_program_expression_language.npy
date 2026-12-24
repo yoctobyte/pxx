@@ -1,0 +1,231 @@
+# Tokenizer, Pratt parser, closures
+"""An expression language: tokenizer, Pratt parser, compiler to closures, VM."""
+from __future__ import annotations
+import enum, operator, sys, io
+from collections import ChainMap, namedtuple
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Tuple, Union
+
+class Tok(enum.Enum):
+    NUM = enum.auto(); NAME = enum.auto(); OP = enum.auto(); STR = enum.auto(); END = enum.auto()
+
+class Token(NamedTuple):
+    kind: Tok
+    text: str
+    pos: int
+
+Value = Union[int, float, str, bool, None, Callable]
+Env = ChainMap
+
+class LangError(Exception):
+    def __init__(self, msg: str, pos: Optional[int] = None) -> None:
+        super().__init__(msg)
+        self.pos = pos
+    def __str__(self) -> str:
+        base = super().__str__()
+        return base if self.pos is None else f"{base} at {self.pos}"
+
+def tokenize(src: str) -> Iterator[Token]:
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        if c.isspace():
+            i += 1
+        elif c.isdigit():
+            j = i
+            while j < n and (src[j].isdigit() or src[j] == "."): j += 1
+            yield Token(Tok.NUM, src[i:j], i); i = j
+        elif c.isalpha() or c == "_":
+            j = i
+            while j < n and (src[j].isalnum() or src[j] == "_"): j += 1
+            yield Token(Tok.NAME, src[i:j], i); i = j
+        elif c == "'":
+            j = src.find("'", i + 1)
+            if j < 0: raise LangError("open string", i)
+            yield Token(Tok.STR, src[i + 1:j], i); i = j + 1
+        elif src[i:i + 2] in ("==", "<=", ">=", "!=", "->", "&&", "||"):
+            yield Token(Tok.OP, src[i:i + 2], i); i += 2
+        elif c in "+-*/%()<>=,;{}!^":
+            yield Token(Tok.OP, c, i); i += 1
+        else:
+            raise LangError(f"bad character {c!r}", i)
+    yield Token(Tok.END, "", n)
+
+@dataclass
+class Node: pass
+@dataclass
+class Lit(Node):
+    v: Any
+@dataclass
+class Var(Node):
+    name: str
+    pos: int = 0
+@dataclass
+class Bin(Node):
+    op: str
+    a: Node
+    b: Node
+@dataclass
+class Un(Node):
+    op: str
+    a: Node
+@dataclass
+class Let(Node):
+    name: str
+    v: Node
+@dataclass
+class Fn(Node):
+    params: Tuple[str, ...]
+    body: Node
+@dataclass
+class Call(Node):
+    f: Node
+    args: List[Node]
+@dataclass
+class If(Node):
+    c: Node
+    t: Node
+    e: Optional[Node] = None
+@dataclass
+class Seq(Node):
+    items: List[Node]
+
+PREC: Dict[str, int] = {"||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, ">": 4, "<=": 4, ">=": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "^": 8}
+RIGHT = frozenset("^")
+
+class Parser:
+    def __init__(self, src: str) -> None:
+        self.toks = list(tokenize(src)); self.i = 0
+    @property
+    def cur(self) -> Token: return self.toks[self.i]
+    def eat(self, text: Optional[str] = None, kind: Optional[Tok] = None) -> Token:
+        t = self.cur
+        if (text is not None and t.text != text) or (kind is not None and t.kind is not kind):
+            raise LangError(f"expected {text or kind.name}, got {t.text or 'end'!r}", t.pos)
+        self.i += 1
+        return t
+    def at(self, *texts: str) -> bool:
+        return self.cur.kind in (Tok.OP, Tok.NAME) and self.cur.text in texts
+    def program(self) -> Seq:
+        out: List[Node] = []
+        while self.cur.kind is not Tok.END:
+            out.append(self.stmt())
+            while self.at(";"): self.eat()
+        return Seq(out)
+    def stmt(self) -> Node:
+        if self.at("let"):
+            self.eat(); name = self.eat(kind=Tok.NAME).text; self.eat("=")
+            return Let(name, self.expr())
+        return self.expr()
+    def expr(self, lvl: int = 0) -> Node:
+        left = self.unary()
+        while self.cur.kind is Tok.OP and (p := PREC.get(self.cur.text, -1)) > lvl:
+            op = self.eat().text
+            left = Bin(op, left, self.expr(p - 1 if op in RIGHT else p))
+        return left
+    def unary(self) -> Node:
+        if self.at("-", "!"): return Un(self.eat().text, self.unary() if not self.at("(") else self.postfix())
+        return self.postfix()
+    def postfix(self) -> Node:
+        n = self.atom()
+        while self.at("("):
+            self.eat(); args = []
+            while not self.at(")"):
+                args.append(self.expr())
+                if not self.at(")"): self.eat(",")
+            self.eat(")"); n = Call(n, args)
+        return n
+    def atom(self) -> Node:
+        t = self.cur
+        if t.kind is Tok.NUM: self.eat(); return Lit(float(t.text) if "." in t.text else int(t.text))
+        if t.kind is Tok.STR: self.eat(); return Lit(t.text)
+        if self.at("if"):
+            self.eat(); c = self.expr(); a = self.block(); b = None
+            if self.at("else"): self.eat(); b = self.block()
+            return If(c, a, b)
+        if self.at("fn"):
+            self.eat(); self.eat("("); ps = []
+            while not self.at(")"):
+                ps.append(self.eat(kind=Tok.NAME).text)
+                if self.at(","): self.eat()
+            self.eat(")")
+            return Fn(tuple(ps), self.block())
+        if t.kind is Tok.NAME:
+            self.eat()
+            return Lit({"true": True, "false": False, "nil": None}[t.text]) if t.text in ("true", "false", "nil") else Var(t.text, t.pos)
+        self.eat("("); e = self.expr(); self.eat(")")
+        return e
+    def block(self) -> Seq:
+        self.eat("{"); out = []
+        while not self.at("}"):
+            out.append(self.stmt())
+            while self.at(";"): self.eat()
+        self.eat("}")
+        return Seq(out)
+
+OPS: Dict[str, Callable[[Any, Any], Any]] = {
+    "+": operator.add, "-": operator.sub, "*": operator.mul, "%": operator.mod, "==": operator.eq, "!=": operator.ne,
+    "<": operator.lt, ">": operator.gt, "<=": operator.le, ">=": operator.ge, "^": pow,
+    "/": lambda a, b: a // b if isinstance(a, int) and isinstance(b, int) and a % b == 0 else a / b}
+
+def compile_(n: Node) -> Callable[[Env], Value]:
+    return KINDS[type(n).__name__.lower()](n)
+def c_lit(n: Lit): return lambda env, v=n.v: v
+def c_var(n: Var):
+    def run(env):
+        try: return env[n.name]
+        except KeyError: raise LangError(f"unknown name {n.name}", n.pos) from None
+    return run
+def c_bin(n: Bin):
+    a, b = compile_(n.a), compile_(n.b)
+    if n.op == "&&": return lambda env: a(env) and b(env)
+    if n.op == "||": return lambda env: a(env) or b(env)
+    f = OPS[n.op]
+    return lambda env: f(a(env), b(env))
+def c_un(n: Un):
+    a = compile_(n.a)
+    return (lambda env: -a(env)) if n.op == "-" else (lambda env: not a(env))
+def c_let(n: Let):
+    v = compile_(n.v)
+    def run(env): env[n.name] = r = v(env); return r
+    return run
+def c_seq(n: Seq):
+    items = [compile_(x) for x in n.items]
+    def run(env):
+        r = None
+        for f in items: r = f(env)
+        return r
+    return run
+def c_if(n: If):
+    c, t, e = compile_(n.c), compile_(n.t), compile_(n.e) if n.e else (lambda env: None)
+    return lambda env: t(env) if c(env) else e(env)
+def c_fn(n: Fn):
+    body = compile_(n.body)
+    def make(env):
+        def fn(*args):
+            if len(args) != len(n.params): raise LangError(f"want {len(n.params)} args, got {len(args)}")
+            return body(env.new_child(dict(zip(n.params, args))))
+        return fn
+    return make
+def c_call(n: Call):
+    f, args = compile_(n.f), [compile_(a) for a in n.args]
+    return lambda env: f(env)(*[a(env) for a in args])
+
+KINDS = {"lit": c_lit, "var": c_var, "bin": c_bin, "un": c_un, "let": c_let, "seq": c_seq, "if": c_if, "fn": c_fn, "call": c_call}
+
+def run(src: str, env: Optional[Env] = None) -> Value:
+    out: List[str] = []
+    base = {"print": lambda *a: out.append(" ".join(map(str, a))), "len": len, "max": max, "str": str}
+    try: r = compile_(Parser(src).program())(ChainMap({}, base) if env is None else env)
+    except LangError as e: r = f"error: {e}"
+    except (TypeError, ZeroDivisionError) as e: r = f"{type(e).__name__}"
+    return r, out
+
+for src in ["1 + 2 * 3 ^ 2 ^ 1 - 4", "let x = 5; x * (x - 1) / 2", "-(3) + 10 % 4", "'a' + 'b' * 3 == 'abbb'",
+            "let fact = fn(n) { if n < 2 { 1 } else { n * fact(n - 1) } }; fact(20)",
+            "let mk = fn(a) { fn(b) { a = 1; a + b } }", "let mk = fn(a) { fn(b) { a + b } }; let i = mk(10); print('sum', i(5), i(7.5)); i(1)",
+            "nope + 1", "(1", "1 $ 2", "'x", "1 / 0", "fn(a) { a }(1, 2)", "true && !false || nil", "max(3, len('hello'), 2)",
+            "let f = fn(n) { if n == 0 { 'done' } else { f(n - 1) } }; f(50)", "7 / 2", "1 + 'a'"]:
+    print(repr(run(src)[0]) if not callable(run(src)[0]) else "<fn>", run(src)[1])
+print(Parser("a + 1 * b").program())
+

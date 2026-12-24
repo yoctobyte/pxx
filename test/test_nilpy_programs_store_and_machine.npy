@@ -1,0 +1,130 @@
+# Event bus and store
+"""Inventory with a small event system."""
+from __future__ import annotations
+import collections
+import functools
+import itertools
+import json
+import re
+import typing as t
+from dataclasses import dataclass, field
+
+Handler = t.Callable[["Event"], None]
+
+@dataclass(frozen=True)
+class Event:
+    name: str
+    payload: t.Mapping[str, t.Any] = field(default_factory=dict)
+    source: t.Optional[str] = None
+
+class Bus:
+    _subs: t.DefaultDict[str, t.List[Handler]]
+    def __init__(self) -> None:
+        self._subs = collections.defaultdict(list)
+        self.history: t.Deque[Event] = collections.deque(maxlen=3)
+    def on(self, name: str) -> t.Callable[[Handler], Handler]:
+        def deco(fn: Handler) -> Handler:
+            self._subs[name].append(fn)
+            return fn
+        return deco
+    def emit(self, name: str, **payload: t.Any) -> int:
+        ev = Event(name, payload)
+        self.history.append(ev)
+        for fn in itertools.chain(self._subs[name], self._subs["*"]):
+            fn(ev)
+        return len(self._subs[name])
+
+@dataclass
+class Item:
+    sku: str
+    qty: int = 0
+    price: float = 0.0
+    tags: t.Set[str] = field(default_factory=set)
+    limit: t.Optional[int] = None
+    def total(self) -> float:
+        return self.qty * self.price
+    def full(self) -> bool:
+        return self.limit is not None and self.qty >= self.limit
+
+class OutOfStock(Exception):
+    def __init__(self, sku: str, wanted: int, have: int):
+        super().__init__(f"{sku}: wanted {wanted}, have {have}")
+        self.sku, self.wanted, self.have = sku, wanted, have
+
+class Store:
+    def __init__(self, bus: Bus):
+        self.items: t.Dict[str, Item] = {}
+        self.bus = bus
+    def __contains__(self, sku: object) -> bool:
+        return sku in self.items
+    def __getitem__(self, sku: str) -> Item:
+        try:
+            return self.items[sku]
+        except KeyError:
+            raise LookupError(f"no item {sku!r}") from None
+    def __iter__(self) -> t.Iterator[Item]:
+        return iter(sorted(self.items.values(), key=lambda i: (-i.total(), i.sku)))
+    def add(self, sku: str, qty: int, price: t.Optional[float] = None, *tags: str, limit: t.Optional[int] = None) -> Item:
+        it = self.items.setdefault(sku, Item(sku, limit=limit))
+        if it.full():
+            self.bus.emit("full", sku=sku, limit=it.limit)
+            return it
+        it.qty += qty
+        if price is not None:
+            it.price = price
+        it.tags |= set(tags)
+        self.bus.emit("added", sku=sku, qty=it.qty)
+        return it
+    def take(self, sku: str, n: int = 1) -> None:
+        it = self[sku]
+        if it.qty < n:
+            raise OutOfStock(sku, n, it.qty)
+        it.qty -= n
+        self.bus.emit("taken", sku=sku, left=it.qty)
+
+bus = Bus()
+log: t.List[str] = []
+
+@bus.on("added")
+@bus.on("taken")
+def note(ev: Event) -> None:
+    log.append(f"{ev.name}:{ev.payload['sku']}")
+
+@bus.on("*")
+def count(ev: Event, _c=collections.Counter()) -> None:
+    _c[ev.name] += 1
+    count.seen = dict(_c)
+
+s = Store(bus)
+s.add("bolt", 100, 0.05, "metal", "small")
+s.add("nut", 50, 0.02, "metal")
+s.add("saw", 2, 19.5, "tool", limit=2)
+s.add("saw", 1)
+s.take("bolt", 30)
+for bad in (lambda: s.take("nut", 51), lambda: s.take("glue")):
+    try:
+        bad()
+    except OutOfStock as e:
+        print("stock", e, e.wanted - e.have)
+    except LookupError as e:
+        print("lookup", e, type(e).__name__)
+for it in s:
+    print(f"{it.sku:<6}|{it.qty:>4}|{it.total():8.2f}|{','.join(sorted(it.tags))}|{it.limit}")
+print(log, count.seen, "saw" in s, "x" in s)
+print([e.name for e in bus.history], bus.history[-1])
+groups = {k: [i.sku for i in g] for k, g in itertools.groupby(sorted(s, key=lambda i: len(i.sku)), key=lambda i: len(i.sku))}
+print(groups)
+@functools.lru_cache(maxsize=None)
+def cost(sku: str, n: int) -> float:
+    return round(s[sku].price * n, 2)
+print(cost("saw", 3), cost("saw", 3), cost.cache_info())
+print(json.dumps({i.sku: {"qty": i.qty, "tags": sorted(i.tags), "limit": i.limit} for i in s}, indent=1, sort_keys=True))
+spec = "bolt x3; saw x1;nut  x 10; bad"
+for part in spec.split(";"):
+    if m := re.match(r"\s*(?P<sku>\w+)\s+x\s*(?P<n>\d+)\s*$", part):
+        d = m.groupdict()
+        s.take(d["sku"], int(d["n"]))
+        print(d, s[d["sku"]].qty)
+    else:
+        print("skip", repr(part.strip()))
+

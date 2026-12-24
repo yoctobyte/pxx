@@ -1,0 +1,10 @@
+2880067194370816120 True -67
+[[0, 1], [1, 0]] True 1
++1x^2 -9 16 -8.75 +1x^2 -9 True
+o Circle with area 12.566
+sq Sq with area 9.000
+Can't instantiate abstract class Shape without an implementation for abstract method 'area'
+[int 1, text 2, text 3, ?2.5, [int True]]
+{'a': 0, 'b': 4, 'c': 3, 'd': 6} ('a', 0)
+<a><b>x!boom</b></a> 87178291200
+[1, 2, 3, 4, 'ab', 0, 1]

@@ -17515,6 +17515,9 @@ begin
       and `x % (2**64)` raised ZeroDivisionError because the DIVISOR narrowed to
       0. Op 11 is FLOOR div, not the truncating 4 — see PXXPromoVarArithTry
       (bug-nilpy-floordiv-mod-compare-and-float-narrow-a-variant-held-bignum). }
+    {$ifndef PXX_PLATFORM_ESP}
+    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('integer division or modulo by zero');
+    {$endif}
     if PXXPromoVarArithTry(@Result, @a, @b, 11) <> 0 then Exit;
     r^.VType := 2;
     { pyvar_to_int, not raw Payload: a non-int-tagged operand (e.g. a VT_CHAR /
@@ -17591,6 +17594,9 @@ begin
   begin
     { arbitrary precision stays exact — see pyfloordiv_v. Op 12 is FLOOR mod
       (remainder takes the DIVISOR's sign), not the truncating 5. }
+    {$ifndef PXX_PLATFORM_ESP}
+    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('integer modulo by zero');
+    {$endif}
     if PXXPromoVarArithTry(@Result, @a, @b, 12) <> 0 then Exit;
     r^.VType := 2;
     { pyvar_to_int, not raw Payload — see pyfloordiv_v: a non-directly-tagged
@@ -25049,13 +25055,31 @@ begin
   raise ValueError.Create('zip() argument ' + pystr_of(Int64(i + 1)) + ' is ' + how + ref);
 end;
 
+function PyExcArgsRender(o: TObject; wantRepr: Boolean; var outS: AnsiString): Boolean; forward;
+
 function pysuper_repr(const o: Variant): AnsiString;
+var s: AnsiString;
 begin
+  s := '';
+  { a class over list, tuple, set or dict: the container's own }
+  if TObject(pyvarobj(o)) is TPyList then begin Result := pylist_repr(TPyList(pyvarobj(o))); Exit; end;
+  if TObject(pyvarobj(o)) is TPyDict then begin Result := pydict_repr(TPyDict(pyvarobj(o))); Exit; end;
+  { an exception's own repr is made from its arguments, its str is the message }
+  if TObject(pyvarobj(o)) is BaseException then
+    if PyExcArgsRender(TObject(pyvarobj(o)), True, s) then begin Result := s; Exit; end;
   Result := '<__main__.' + TObject(pyvarobj(o)).ClassName + ' object at ' + hex(Int64(NativeUInt(pyvarobj(o)))) + '>';
 end;
 
 function pysuper_str(const o: Variant): AnsiString;
+var s: AnsiString;
 begin
+  s := '';
+  if TObject(pyvarobj(o)) is BaseException then
+  begin
+    if PyExcArgsRender(TObject(pyvarobj(o)), False, s) then Result := s
+    else Result := BaseException(pyvarobj(o)).Message;
+    Exit;
+  end;
   Result := pyvar_repr(o);
 end;
 

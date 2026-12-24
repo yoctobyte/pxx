@@ -8567,10 +8567,296 @@ begin
   end;
 end;
 
+function PySubTypingHead(const w: AnsiString): Boolean;
+{ A name of typing that stands in front of `[..]` and is no value here. }
+begin
+  Result := (w = 'List') or (w = 'Dict') or (w = 'Set') or (w = 'FrozenSet') or (w = 'Tuple') or
+            (w = 'Type') or (w = 'Optional') or (w = 'Union') or (w = 'Callable') or
+            (w = 'Iterable') or (w = 'Iterator') or (w = 'Sequence') or (w = 'MutableSequence') or
+            (w = 'Mapping') or (w = 'MutableMapping') or (w = 'Collection') or (w = 'Generator') or
+            (w = 'Literal') or (w = 'Annotated') or (w = 'DefaultDict') or (w = 'Awaitable') or
+            (w = 'Coroutine') or (w = 'AbstractSet') or (w = 'Container') or (w = 'Deque');
+end;
+
+function PySubPlainType(const w: AnsiString): Boolean;
+begin
+  Result := (w = 'int') or (w = 'float') or (w = 'str') or (w = 'bool') or (w = 'bytes');
+end;
+
+function PySubBuiltinColl(const w: AnsiString): Boolean;
+begin
+  Result := (w = 'list') or (w = 'dict') or (w = 'set') or (w = 'tuple') or (w = 'frozenset');
+end;
+
+{ `Handler = Callable[[Event], None]`, `Num = int | float`, `type P = ..`,
+  `P: TypeAlias = ..` at the top of a module: a type under a name of its own.
+  Every use of the name is written out, for the annotations to be read. }
+procedure PySubTypeAliases(lo: Integer);
+var i, k, r, e, d, j: Integer; nm, w: AnsiString; b: TPyTokBuf; ok, typ, pipe, builtin: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or not PyNcLineStart(i, lo) then begin Inc(i); Continue; end;
+    { `type P[T] = ..` and `P: TypeAlias = ..` }
+    if PyNcIs(i, 'type') and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind in [tkAssign, tkLBrack]) then
+    begin
+      if Tokens[i + 2].Kind = tkLBrack then
+      begin
+        k := PySubClose(i + 2);
+        if (k > 0) and (Tokens[k].Kind = tkRBrack) then RemoveTokens(i + 2, k - i - 1);
+      end;
+      RemoveTokens(i, 1);
+    end
+    else if (Tokens[i + 1].Kind = tkColon) and PyNcIs(i + 2, 'TypeAlias') and (Tokens[i + 3].Kind = tkAssign) then
+      RemoveTokens(i + 1, 2);
+    if (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 2].Kind <> tkIdent) or (PySubOuter(i, lo) >= 0) then
+    begin Inc(i); Continue; end;
+    nm := PyLexTokText(i);
+    r := i + 2;
+    w := PyLexTokText(r);
+    typ := (PySubTypingHead(w) and (Tokens[r + 1].Kind = tkLBrack)) or
+           ((w = 'Any') and (Tokens[r + 1].Kind = tkNewline));
+    { to the end of the line; only what a type is made of }
+    ok := True;
+    pipe := False;
+    builtin := False;
+    d := 0;
+    e := r;
+    while ok and not (Tokens[e].Kind in [tkNewline, tkEOF]) do
+    begin
+      case Tokens[e].Kind of
+        tkLBrack: Inc(d);
+        tkRBrack: Dec(d);
+        tkPipe: if d = 0 then pipe := True;
+        tkNil: if d = 0 then builtin := True;
+        tkIdent:
+          if d = 0 then
+          begin
+            w := PyLexTokText(e);
+            if PySubPlainType(w) or PySubBuiltinColl(w) then builtin := True;
+          end;
+        tkComma, tkDot, tkString: ;
+        tkInteger, tkTrue, tkFalse, tkMinus, tkLParen, tkRParen: if d = 0 then ok := False;
+      else
+        ok := False;
+      end;
+      Inc(e);
+    end;
+    w := PyLexTokText(r);
+    if not typ then
+      ok := ok and ((pipe and builtin) or
+                    (PySubPlainType(w) and (e = r + 1)) or
+                    (PySubBuiltinColl(w) and (Tokens[r + 1].Kind = tkLBrack)));
+    { the name means this and nothing else }
+    k := lo + 1;
+    while ok and (k < TokCount - 1) do
+    begin
+      if (k <> i) and PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
+        if ((Tokens[k + 1].Kind = tkAssign) and not (Tokens[k - 1].Kind in [tkColon, tkPipe])) or
+           (Tokens[k - 1].Kind in [tkFunction, tkClass, tkUses]) or PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'for') or PyNcIs(k - 1, 'global') or PyNcIs(k - 1, 'del') or
+           ((Tokens[k + 1].Kind = tkColon) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkNewline, tkIndent, tkDedent])) then
+          ok := False;
+      Inc(k);
+    end;
+    if ok then
+    begin
+      k := e;
+      while k < TokCount - 1 do
+      begin
+        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
+        begin
+          PyTbInit(b);
+          for j := r to e - 1 do PyTbTok(b, Tokens[j]);
+          for j := 0 to b.n - 1 do b.t[j].Line := Tokens[k].Line;
+          RemoveTokens(k, 1);
+          PyTbInsert(k, b);
+          k := k + (e - r);
+        end
+        else Inc(k);
+      end;
+      if typ then
+      begin
+        { the statement itself: no value here has those names. Not `object`,
+          which an isinstance() in a module that imports it would match. }
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'NotImplemented', Tokens[r].Line);
+        RemoveTokens(r, e - r);
+        PyTbInsert(r, b);
+      end
+      else if pipe then
+      begin
+        { `int | list[str] | None` as a value: what isinstance() takes }
+        PyTbInit(b);
+        PyTbAdd(b, tkLParen, '', Tokens[r].Line);
+        d := 0;
+        for j := r to e - 1 do
+          if Tokens[j].Kind = tkLBrack then Inc(d)
+          else if Tokens[j].Kind = tkRBrack then Dec(d)
+          else if d > 0 then
+          else if Tokens[j].Kind = tkPipe then PyTbAdd(b, tkComma, '', Tokens[j].Line)
+          else if Tokens[j].Kind = tkNil then
+          begin
+            PyTbAdd(b, tkIdent, 'type', Tokens[j].Line);
+            PyTbAdd(b, tkLParen, '', Tokens[j].Line);
+            PyTbTok(b, Tokens[j]);
+            PyTbAdd(b, tkRParen, '', Tokens[j].Line);
+          end
+          else PyTbTok(b, Tokens[j]);
+        PyTbAdd(b, tkRParen, '', Tokens[r].Line);
+        RemoveTokens(r, e - r);
+        PyTbInsert(r, b);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `x: Final[int]`, `a: Annotated[int, ..]` say int; `m: Literal['r', 'w']` says
+  str; `Union[A, B]` is `A | B`. `x: Final = 3` says nothing. }
+procedure PySubAnnWrappers(lo: Integer);
+var i, k, c, d: Integer; w: AnsiString; b: TPyTokBuf; strs, ints: Boolean;
+begin
+  i := lo + 1;
+  while i < TokCount - 3 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and
+       ((Tokens[i - 1].Kind in [tkColon, tkLBrack, tkComma, tkPipe]) or
+        ((Tokens[i - 1].Kind = tkGt) and (Tokens[i - 2].Kind = tkMinus))) then
+    begin
+      w := PyLexTokText(i);
+      if (w = 'Final') and (Tokens[i - 1].Kind = tkColon) and (Tokens[i + 1].Kind = tkAssign) and
+         (Tokens[i - 2].Kind = tkIdent) and PySubImports(lo, 'typing', 'Final') then
+        RemoveTokens(i - 1, 2)
+      else if (Tokens[i + 1].Kind = tkLBrack) and
+              ((w = 'Final') or (w = 'Annotated') or (w = 'Literal') or (w = 'Required') or (w = 'NotRequired') or
+               (w = 'Union')) then
+      begin
+        c := PySubClose(i + 1);
+        if (c > i + 2) and (Tokens[c].Kind = tkRBrack) then
+        begin
+          if w = 'Union' then
+          begin
+            { `Union[A, B]` is `A | B` }
+            d := 0;
+            for k := i + 2 to c - 1 do
+              if Tokens[k].Kind in [tkLBrack, tkLParen] then Inc(d)
+              else if Tokens[k].Kind in [tkRBrack, tkRParen] then Dec(d)
+              else if (Tokens[k].Kind = tkComma) and (d = 0) then Tokens[k].Kind := tkPipe;
+            RemoveTokens(c, 1);
+            RemoveTokens(i, 2);
+            Dec(i);
+          end
+          else if w = 'Literal' then
+          begin
+            strs := True;
+            ints := True;
+            for k := i + 2 to c - 1 do
+              if Tokens[k].Kind = tkString then ints := False
+              else if Tokens[k].Kind = tkInteger then strs := False
+              else if Tokens[k].Kind <> tkComma then begin strs := False; ints := False; end;
+            if strs or ints then
+            begin
+              if strs then w := 'str' else w := 'int';
+              PyTbInit(b);
+              PyTbAdd(b, tkIdent, w, Tokens[i].Line);
+              RemoveTokens(i, c - i + 1);
+              PyTbInsert(i, b);
+            end;
+          end
+          else
+          begin
+            { to the first comma of its own }
+            d := 0;
+            k := i + 2;
+            while k < c do
+            begin
+              if Tokens[k].Kind in [tkLBrack, tkLParen] then Inc(d)
+              else if Tokens[k].Kind in [tkRBrack, tkRParen] then Dec(d)
+              else if (Tokens[k].Kind = tkComma) and (d = 0) then Break;
+              Inc(k);
+            end;
+            RemoveTokens(k, c - k + 1);
+            RemoveTokens(i, 2);
+            Dec(i);   { `Final[Annotated[..]]` }
+          end;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `K = TypeVar("K", bound=Hashable)`: all but the name is for a checker. }
+procedure PySubTypeVars(lo: Integer);
+var i, c: Integer;
+begin
+  i := lo + 1;
+  while i < TokCount - 4 do
+  begin
+    if ((PyNcIs(i, 'TypeVar') or PyNcIs(i, 'ParamSpec') or PyNcIs(i, 'TypeVarTuple')) and
+        (Tokens[i - 1].Kind = tkAssign)) and (Tokens[i + 1].Kind = tkLParen) and
+       (Tokens[i + 2].Kind = tkString) and (Tokens[i + 3].Kind = tkComma) then
+    begin
+      c := PySubClose(i + 1);
+      if (c > i + 3) and (Tokens[c].Kind = tkRParen) then RemoveTokens(i + 3, c - i - 3);
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `isinstance(x, int | None)` is `isinstance(x, (int, type(None)))`. }
+procedure PySubIsUnions(lo: Integer);
+var i, k, c, d, m: Integer; b: TPyTokBuf; hit: Boolean;
+begin
+  i := lo + 1;
+  while i < TokCount - 5 do
+  begin
+    if (PyNcIs(i, 'isinstance') or PyNcIs(i, 'issubclass')) and (Tokens[i - 1].Kind <> tkDot) and
+       (Tokens[i - 1].Kind <> tkFunction) and (Tokens[i + 1].Kind = tkLParen) then
+    begin
+      c := PySubClose(i + 1);
+      m := -1;
+      hit := False;
+      d := 0;
+      for k := i + 2 to c - 1 do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+        else if (Tokens[k].Kind = tkComma) and (d = 0) and (m < 0) then m := k
+        else if (Tokens[k].Kind = tkPipe) and (m > 0) then hit := True;
+      end;
+      if hit then
+      begin
+        PyTbInit(b);
+        if Tokens[m + 1].Kind <> tkLParen then PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+        for k := m + 1 to c - 1 do
+          if Tokens[k].Kind = tkPipe then PyTbAdd(b, tkComma, '', Tokens[k].Line)
+          else if Tokens[k].Kind = tkNil then
+          begin
+            PyTbAdd(b, tkIdent, 'type', Tokens[k].Line);
+            PyTbAdd(b, tkLParen, '', Tokens[k].Line);
+            PyTbTok(b, Tokens[k]);
+            PyTbAdd(b, tkRParen, '', Tokens[k].Line);
+          end
+          else PyTbTok(b, Tokens[k]);
+        if Tokens[m + 1].Kind <> tkLParen then PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+        RemoveTokens(m + 1, c - m - 1);
+        PyTbInsert(m + 1, b);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubModAlias(lo);
   PySubTypingNames(lo);
+  PySubTypeAliases(lo);
+  PySubTypeVars(lo);
+  PySubAnnWrappers(lo);
+  PySubIsUnions(lo);
   PySubTypedDicts(lo);
   if PySubBusy then Exit;
   PySubBusy := True;

@@ -1,0 +1,104 @@
+# Caches, trie, table, state machine
+"""LRU/TTL caches, tries, interval maps, text tables, state machine."""
+import bisect, string, textwrap, itertools as it, collections as co, functools as ft
+from typing import Generic, Hashable, Iterable, Optional, TypeVar, Union
+K = TypeVar("K", bound=Hashable)
+V = TypeVar("V")
+
+class LRU(Generic[K, V]):
+    def __init__(self, cap: int):
+        self._d: "co.OrderedDict[K, V]" = co.OrderedDict()
+        self.cap = cap
+        self.hits = self.misses = 0
+    def __getitem__(self, k: K) -> V:
+        try: v = self._d[k]
+        except KeyError:
+            self.misses += 1
+            raise
+        self.hits += 1
+        self._d.move_to_end(k)
+        return v
+    def __setitem__(self, k: K, v: V) -> None:
+        if k in self._d: self._d.move_to_end(k)
+        self._d[k] = v
+        while len(self._d) > self.cap: self._d.popitem(last=False)
+    def get(self, k: K, default: Optional[V] = None) -> Optional[V]:
+        try: return self[k]
+        except KeyError: return default
+    def __len__(self): return len(self._d)
+    def __iter__(self): return iter(self._d)
+c: LRU[str, int] = LRU(2)
+c["a"] = 1; c["b"] = 2; c.get("a"); c["c"] = 3
+print(list(c), c.get("b", -1), c.get("a"), c.hits, c.misses, len(c))
+
+class Trie:
+    __slots__ = ("kids", "end")
+    def __init__(self): self.kids = {}; self.end = False
+    def add(self, w):
+        n = self
+        for ch in w: n = n.kids.setdefault(ch, Trie())
+        n.end = True
+        return self
+    def walk(self, pre=""):
+        if self.end: yield pre
+        for ch in sorted(self.kids): yield from self.kids[ch].walk(pre + ch)
+    def find(self, pre):
+        n = self
+        for ch in pre:
+            if (n := n.kids.get(ch)) is None: return []
+        return list(n.walk(pre))
+t = ft.reduce(Trie.add, "car card care cat dog do".split(), Trie())
+print(t.find("car"), t.find("d"), t.find("x"), sum(1 for _ in t.walk()))
+
+class Ranges:
+    def __init__(self): self.starts, self.vals = [], []
+    def __setitem__(self, key, v):
+        if isinstance(key, slice): lo, hi = key.start, key.stop
+        else: lo, hi = key, key + 1
+        i = bisect.bisect_left(self.starts, lo)
+        self.starts.insert(i, lo); self.vals.insert(i, (hi, v))
+    def __getitem__(self, x):
+        i = bisect.bisect_right(self.starts, x) - 1
+        if i >= 0 and x < self.vals[i][0]: return self.vals[i][1]
+        raise KeyError(x)
+r = Ranges(); r[10:20] = "teens"; r[0:3] = "low"; r[5] = "five"
+def at(x):
+    try: return r[x]
+    except KeyError as e: return f"-{e}"
+print([at(x) for x in (0, 2, 3, 5, 6, 10, 19, 20)])
+
+def table(rows: Iterable[Iterable[Union[str, int, float]]], heads=(), align="<>^"):
+    rows = [[f"{x:.2f}" if isinstance(x, float) else str(x) for x in r] for r in rows]
+    ws = [max(map(len, col)) for col in it.zip_longest(heads, *rows, fillvalue="")]
+    line = "+".join("-" * (w + 2) for w in ws)
+    fmt = lambda r: "|".join(f" {x:{a}{w}} " for x, w, a in zip(r, ws, it.cycle(align)))
+    return "\n".join([fmt(heads), line, *map(fmt, rows)])
+print(table([("ab", 1, 2.5), ("c", 200, 3), ("long one", 3, 1e3)], heads=("name", "n", "value")))
+
+class Machine:
+    states = {"idle": {"start": "run"}, "run": {"pause": "hold", "stop": "idle"}, "hold": {"start": "run", "stop": "idle"}}
+    def __init__(self): self.state = "idle"; self.log = co.deque(maxlen=4); self.hooks = co.defaultdict(list)
+    def __getattr__(self, name):
+        if name.startswith("do_"): return ft.partial(self.fire, name[3:])
+        raise AttributeError(f"{type(self).__name__} has no {name}")
+    def fire(self, ev, *, force=False):
+        nxt = self.states[self.state].get(ev)
+        if nxt is None:
+            if not force: raise ValueError(f"{ev!r} in {self.state}")
+            nxt = self.state
+        self.log.append((self.state, ev, nxt)); self.state = nxt
+        for h in self.hooks[nxt]: h(self)
+        return self
+m = Machine(); seen = []
+m.hooks["run"].append(lambda s: seen.append(s.log[-1][1]))
+m.do_start().do_pause().do_start(); m.do_start(force=True)
+try: m.do_start()
+except ValueError as e: print("bad", e)
+try: m.nothing
+except AttributeError as e: print(e)
+print(m.state, list(m.log), seen)
+words = co.Counter(w.strip(string.punctuation).lower() for w in "The cat, the dog. The end! A cat?".split())
+print(words.most_common(2), sorted(words.items(), key=lambda kv: (-kv[1], kv[0]))[:3], (words - co.Counter("the the cat".split()))["the"])
+print(textwrap.fill("one two three four five six seven", width=14, subsequent_indent="  "))
+print({k: [*g] for k, g in it.groupby(sorted("banana cherry apple blue avocado".split()), key=lambda w: w[0])})
+

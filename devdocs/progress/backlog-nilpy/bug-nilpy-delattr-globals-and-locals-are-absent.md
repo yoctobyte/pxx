@@ -49,3 +49,13 @@ user `def delattr` still shadows the builtin.
 With a written name it is `del o.name`; with a computed one `pydynattr_del_v`,
 which raises for a name the class declares. `globals()`/`locals()` remain and
 need the owner (see above).
+
+## 2026-12-25: what a read-only `globals()` would take (not landed, owner's call)
+
+Programs use it mostly to look a def or class up by its text:
+`globals()["cmd_" + name]`, `globals().get(name)`. A token pass can point those
+two shapes, inside a def, at a generated def at the module's end that returns a
+dict of the names bound at the module's top level, read at that moment. Tried:
+it matches CPython for defs, classes and rebound variables. A store
+(`globals()["x"] = 1`), `locals()` and a bare `globals()` would stay refused, so
+no write is lost silently.

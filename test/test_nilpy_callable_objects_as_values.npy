@@ -1,0 +1,39 @@
+# An object whose call takes star args and keywords, out of a list or dict
+from functools import partial
+class Q:
+    def __init__(self): self.z = 1
+    def __call__(self, *args, **kw):
+        return self.z, args, kw
+class A:
+    def __call__(self, *args): return args
+class K:
+    def __call__(self, **kw): return kw
+class D:
+    def __call__(self, a, *rest, sep="-", **kw): return a, rest, sep, kw
+class E:
+    def __call__(self, a=1, b=2): return a, b
+def show(f, *a, **k): print(f(*a, **k))
+def one(f): return f(7)
+def none(f): return f()
+fs = {"q": Q(), "a": A(), "d": D(), "e": E(), "k": K()}
+print(fs["q"](), fs["q"](1), fs["q"](1, 2, 3, 4), fs["q"](1, b=2))
+print(none(fs["a"]), one(fs["a"]), none(fs["e"]), one(fs["e"]), none(fs["k"]))
+print(one(fs["d"]), fs["d"](1, 2, sep="+", z=0))
+show(fs["q"]); show(fs["q"], 1, x=3); show(fs["d"], 1, sep="/")
+ps = [partial(max, 3), partial(int, base=2), partial(print, "p", end="!\n")]
+print(ps[0](5, 4), ps[1]("101"))
+ps[2]("x")
+print(list(map(partial(pow, 2), range(5))), sorted([3, 1], key=partial(lambda s, v: s * v, -1)))
+class M:
+    def __init__(self): self.n = 0
+    def __getattr__(self, name):
+        if name.startswith("do_"): return partial(self.fire, name[3:])
+        raise AttributeError(name)
+    def fire(self, ev, *, force=False):
+        self.n += 1
+        print(ev, force, self.n)
+        return self
+m = M()
+m.do_a().do_b()
+m.do_c(force=True)
+

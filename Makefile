@@ -6352,6 +6352,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_type_aliases_of_another_module.npy $(TESTTMP)/test_nilpy_typealiasmod26
+	$(TESTTMP)/test_nilpy_typealiasmod26 | diff -u test/test_nilpy_type_aliases_of_another_module.expected -
+	./$(COMPILER) test/test_nilpy_program_caches_and_tables.npy $(TESTTMP)/test_nilpy_progcaches26
+	$(TESTTMP)/test_nilpy_progcaches26 | diff -u test/test_nilpy_program_caches_and_tables.expected -
+	./$(COMPILER) test/test_nilpy_program_matrix_poly_dispatch.npy $(TESTTMP)/test_nilpy_progmatrix26
+	$(TESTTMP)/test_nilpy_progmatrix26 | diff -u test/test_nilpy_program_matrix_poly_dispatch.expected -
+	./$(COMPILER) test/test_nilpy_program_expression_language.npy $(TESTTMP)/test_nilpy_progexprlang26
+	$(TESTTMP)/test_nilpy_progexprlang26 | diff -u test/test_nilpy_program_expression_language.expected -
+	./$(COMPILER) test/test_nilpy_programs_store_and_machine.npy $(TESTTMP)/test_nilpy_progstoremachine26
+	$(TESTTMP)/test_nilpy_progstoremachine26 | diff -u test/test_nilpy_programs_store_and_machine.expected -
+	./$(COMPILER) test/test_nilpy_super_str_of_exceptions.npy $(TESTTMP)/test_nilpy_superstrexc26
+	$(TESTTMP)/test_nilpy_superstrexc26 | diff -u test/test_nilpy_super_str_of_exceptions.expected -
+	./$(COMPILER) test/test_nilpy_callable_objects_as_values.npy $(TESTTMP)/test_nilpy_callobjvals26
+	$(TESTTMP)/test_nilpy_callobjvals26 | diff -u test/test_nilpy_callable_objects_as_values.expected -
+	./$(COMPILER) test/test_nilpy_augmented_store_through_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_augfieldvar26
+	$(TESTTMP)/test_nilpy_augfieldvar26 | diff -u test/test_nilpy_augmented_store_through_an_untyped_receiver.expected -
+	./$(COMPILER) test/test_nilpy_type_aliases.npy $(TESTTMP)/test_nilpy_typealiases26
+	$(TESTTMP)/test_nilpy_typealiases26 | diff -u test/test_nilpy_type_aliases.expected -
 	./$(COMPILER) test/test_nilpy_program_lisp_interpreter.npy $(TESTTMP)/test_nilpy_lispinterp26
 	$(TESTTMP)/test_nilpy_lispinterp26 | diff -u test/test_nilpy_program_lisp_interpreter.expected -
 	./$(COMPILER) test/test_nilpy_typeddict_classes.npy $(TESTTMP)/test_nilpy_typeddict26
@@ -8344,7 +8362,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_isinstance.npy $(TESTTMP)/test_nilpy_isinstance26
 	tools/expect_same.sh test_nilpy_isinstance26 "$$($(TESTTMP)/test_nilpy_isinstance26)" "$$(printf 'num\nnum\ntext\nword\ncall\nnum')"
 	./$(COMPILER) test/test_nilpy_optional.npy $(TESTTMP)/test_nilpy_optional26
-	tools/expect_same.sh test_nilpy_optional26 "$$($(TESTTMP)/test_nilpy_optional26)" "$$(printf 'dup\n0\nFalse\n65536')"
+	tools/expect_same.sh test_nilpy_optional26 "$$($(TESTTMP)/test_nilpy_optional26)" "$$(printf 'dup\nNone\nFalse\n65536')"
 	./$(COMPILER) test/test_nilpy_variant_str_ownership.npy $(TESTTMP)/test_nilpy_variant_str_ownership26
 	tools/expect_same.sh test_nilpy_variant_str_ownership26 "$$($(TESTTMP)/test_nilpy_variant_str_ownership26)" "$$(printf '1\n2\none\ntwo\n2\n1\n2\n3 4\n9 2 3\naaa 9\nbbb 2\nccc 3\naaa 9')"
 	./$(COMPILER) test/test_nilpy_floordiv_modulo.npy $(TESTTMP)/test_nilpy_floordiv_modulo26

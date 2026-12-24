@@ -1,0 +1,14 @@
+x y at 3 E('z')
+<q> <> <(1, 2)> <a> {F('a', 1)}
+missing 'a'
+G:k at 2 ('k',) [G('k')]
+sP! [P!]
+D{'a': 1} L[1, 2]
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+zero ZeroDivisionError
+True
+590295810358705651712
+zero

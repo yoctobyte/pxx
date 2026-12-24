@@ -1,0 +1,14 @@
+# Aliases imported from a module
+from nilpy_tymod import Num, MaybeStr, Fn, Table, Opt
+import nilpy_tymod
+def twice(n: Num, f: Fn) -> Num:
+    return f(n) * 2
+def look(t: Table, k: str, d: Opt = None) -> Opt:
+    return t.get(k, d)
+def name(s: MaybeStr = None) -> str:
+    return "none" if s is None else s
+def q(n: nilpy_tymod.Num) -> nilpy_tymod.Num:
+    return n + 1
+print(twice(3, lambda x: x + 1), look({"a": 1}, "a"), look({}, "b"), look({}, "b", 7), name(), name("z"), q(1.5))
+print(isinstance(3, Num), isinstance("a", Num), isinstance(None, MaybeStr), isinstance(2.5, nilpy_tymod.Num))
+

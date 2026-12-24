@@ -2928,6 +2928,14 @@ begin
     if (i < MainProgramTokCount) and (Tokens[i].Kind = tkNil) then
       sawNone := True;
     termT := PyAnnTypeTermAt(i);
+    { `int | str`, `A | B`: neither of them says what the value is }
+    if not first and (Result <> tyUnknown) and (termT <> tyUnknown) and
+       ((Result <> termT) or ((termT = tyClass) and (ci <> PyAnnLastCi))) then
+    begin
+      Result := tyVariant;
+      ci := -1;
+      sig := -1;
+    end;
     if first or ((Result = tyUnknown) and (termT <> tyUnknown)) then
     begin
       if first or (termT <> tyUnknown) then
@@ -20532,9 +20540,10 @@ begin
     { `b.xs += [..]` where the field holds a LIST: in-place extend, the whole
       statement IS the call -- the typed-target arm's rule. The raw binop
       below SEGFAULTED on it (two TPyList handles added). Same ticket. }
-    if augOp = Ord(tkPlus) then
+    if (augOp = Ord(tkPlus)) or (augOp = Ord(tkOr)) or (augOp = Ord(tkAnd)) or
+       (augOp = Ord(tkXor)) or (augOp = Ord(tkMinus)) then
     begin
-      Result := PyAugListNode(lhsN, tkPlus, valNode);
+      Result := PyAugListNode(lhsN, TTokenKind(augOp), valNode);
       if Result >= 0 then Exit;
     end;
     { A field that HOLDS A USER-CLASS INSTANCE dispatches __i<op>__ / __<op>__
@@ -20558,6 +20567,9 @@ begin
     ASTLeft[binN] := lhsN;
     ASTRight[binN] := valNode;
     ASTTk[binN] := UFldTk[fi];
+    { a Variant operand makes a Variant sum; typed as the field's int, the
+      store took the ADDRESS of the sum }
+    if IntToTypeKind(ASTTk[valNode]) = tyVariant then ASTTk[binN] := Ord(tyVariant);
     { a VARIANT field takes the same marker the name and typed-field targets
       take, so a list held there is extended IN PLACE and a user object held
       there reaches its __i<op>__ (same ticket, the variant-field row) }
