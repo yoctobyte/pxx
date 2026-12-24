@@ -1,0 +1,37 @@
+import plistlib, datetime, io, os, tempfile
+from plistlib import UID, FMT_BINARY, FMT_XML
+D = {"name": "x <&> \"y\"", "n": 5, "neg": -3, "big": 2 ** 63 + 1, "f": 1.5, "t": True, "no": False, "e": {}, "l": [], "list": [1, "a", [2.0]], "nested": {"b": b"\x00\x01binary" * 12, "a": "\u00e9\u20ac\U0001f600"},
+     "when": datetime.datetime(2024, 2, 29, 12, 30, 5), "tup": (1, 2), "s": "", "z": b"", "long": "x" * 300, "many": list(range(20)), "k5": 70000, "k6": 5000000000, "same": "a"}
+x = plistlib.dumps(D)
+print(x.decode())
+print(plistlib.dumps(D, sort_keys=False).decode()[150:400])
+print(plistlib.loads(x))
+b = plistlib.dumps(D, fmt=FMT_BINARY)
+print(len(b), b[:60], b[-40:])
+print(b.hex())
+print(plistlib.loads(b) == plistlib.loads(x))
+u = plistlib.dumps({"u": UID(5), "v": [UID(70000), UID(5)]}, fmt=FMT_BINARY)
+print(u, plistlib.loads(u))
+s = [1, 2]
+print(plistlib.dumps([s, s, 1, 1.0, True], fmt=FMT_BINARY))
+print(plistlib.dumps({1: 2, "a": 3}, skipkeys=True, sort_keys=False).decode()[-60:])
+def tr(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+tr(lambda: plistlib.dumps({1: 2}))
+tr(lambda: plistlib.dumps({"a": None}))
+tr(lambda: plistlib.dumps({"a": "\x01"}))
+tr(lambda: plistlib.dumps(2 ** 64))
+tr(lambda: plistlib.loads(b"hello"))
+tr(lambda: plistlib.loads(b"bplist00short"))
+H = '<?xml version="1.0"?>\n<!-- c --><plist version="1.0">'
+for t in ("<dict><key>a</key><integer>0x1F</integer><key>b</key><true></true><key>c</key><date>2020-01-02T03:04:05Z</date></dict>", "<array><string>a&lt;&#65;&#x42;<![CDATA[<x>]]></string><string/><data>AAEC\n Aw==</data><real>-1e5</real></array>",
+          "<dict><string>x</string></dict>", "<dict><key>q</key></dict>", "<string>a<!-- z -->b</string>", "<date>2020-05-06T07Z</date>"):
+    tr(lambda: plistlib.loads(H + t + "</plist>"))
+tr(lambda: plistlib.loads((H + "<date>2020-01-02T03:04:05Z</date></plist>").encode(), aware_datetime=True))
+f = io.BytesIO()
+plistlib.dump([1], f, fmt=FMT_BINARY)
+f.seek(0)
+print(plistlib.load(f))

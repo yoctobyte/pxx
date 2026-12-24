@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>big</key>
+	<integer>9223372036854775809</integer>
+	<key>e</key>
+	<dict/>
+	<key>f</key>
+	<real>1.5</real>
+	<key>k5</key>
+	<integer>70000</integer>
+	<key>k6</key>
+	<integer>5000000000</integer>
+	<key>l</key>
+	<array/>
+	<key>list</key>
+	<array>
+		<integer>1</integer>
+		<string>a</string>
+		<array>
+			<real>2.0</real>
+		</array>
+	</array>
+	<key>long</key>
+	<string>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</string>
+	<key>many</key>
+	<array>
+		<integer>0</integer>
+		<integer>1</integer>
+		<integer>2</integer>
+		<integer>3</integer>
+		<integer>4</integer>
+		<integer>5</integer>
+		<integer>6</integer>
+		<integer>7</integer>
+		<integer>8</integer>
+		<integer>9</integer>
+		<integer>10</integer>
+		<integer>11</integer>
+		<integer>12</integer>
+		<integer>13</integer>
+		<integer>14</integer>
+		<integer>15</integer>
+		<integer>16</integer>
+		<integer>17</integer>
+		<integer>18</integer>
+		<integer>19</integer>
+	</array>
+	<key>n</key>
+	<integer>5</integer>
+	<key>name</key>
+	<string>x &lt;&amp;&gt; "y"</string>
+	<key>neg</key>
+	<integer>-3</integer>
+	<key>nested</key>
+	<dict>
+		<key>a</key>
+		<string>é€😀</string>
+		<key>b</key>
+		<data>
+		AAFiaW5hcnkAAWJpbmFyeQABYmluYXJ5AAFiaW5hcnkAAWJpbmFyeQABYmlu
+		YXJ5AAFiaW5hcnkAAWJpbmFyeQABYmluYXJ5AAFiaW5hcnkAAWJpbmFyeQAB
+		YmluYXJ5
+		</data>
+	</dict>
+	<key>no</key>
+	<false/>
+	<key>s</key>
+	<string></string>
+	<key>same</key>
+	<string>a</string>
+	<key>t</key>
+	<true/>
+	<key>tup</key>
+	<array>
+		<integer>1</integer>
+		<integer>2</integer>
+	</array>
+	<key>when</key>
+	<date>2024-02-29T12:30:05Z</date>
+	<key>z</key>
+	<data>
+	</data>
+</dict>
+</plist>
+
+ersion="1.0">
+<dict>
+	<key>name</key>
+	<string>x &lt;&amp;&gt; "y"</string>
+	<key>n</key>
+	<integer>5</integer>
+	<key>neg</key>
+	<integer>-3</integer>
+	<key>big</key>
+	<integer>9223372036854775809</integer>
+	<key>f</key>
+	<real>1.5</real>
+	<key>t</ke
+{'big': 9223372036854775809, 'e': {}, 'f': 1.5, 'k5': 70000, 'k6': 5000000000, 'l': [], 'list': [1, 'a', [2.0]], 'long': 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', 'many': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19], 'n': 5, 'name': 'x <&> "y"', 'neg': -3, 'nested': {'a': 'é€😀', 'b': b'\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary\x00\x01binary'}, 'no': False, 's': '', 'same': 'a', 't': True, 'tup': [1, 2], 'when': datetime.datetime(2024, 2, 29, 12, 30, 5), 'z': b''}
+861 b'bplist00\xdf\x10\x14\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b !&567;<\x1d=>?@SbigQeQfR' b'\x02\xad\x02\xae\x02\xb1\x02\xba\x00\x00\x00\x00\x00\x00\x02\x01\x00\x00\x00\x00\x00\x00\x00A\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\xbb'
+62706c6973743030df10140102030405060708090a0b0c0d0e0f101112131415161718191a1b2021263536373b3c1d3d3e3f405362696751655166526b35526b36516c546c697374546c6f6e67546d616e79516e546e616d65536e6567566e6573746564526e6f51735473616d65517453747570547768656e517a1400000000000000008000000000000001d0233ff8000000000000120001117013000000012a05f200a0a31c1d1e10015161a11f2340000000000000005f11012c787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878787878af1014221c232425262728292a2b2c2d2e2f3031323334100010021003100410051006100710081009100a100b100c100d100e100f10101011101210135978203c263e2022792213fffffffffffffffdd21d38393a51626400e920acd83dde004f1060000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279000162696e617279085009a21c233341c5c85826800000400008003300370039003b003e004100430048004d005200540059005d006400670069006e007000740079007b008c008d0096009b00a400a500a900ab00ad00af00b801e801ff02010203020502070209020b020d020f02110213021502170219021b021d021f022102230225022f0238023d023f024802ab02ac02ad02ae02b102ba00000000000002010000000000000041000000000000000000000000000002bb
+True
+b'bplist00\xd2\x01\x02\x03\x04QuQv\x80\x05\xa2\x05\x06\x83\x00\x01\x11p\x80\x05\x08\r\x0f\x11\x13\x16\x1b\x00\x00\x00\x00\x00\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1d' {'u': UID(5), 'v': [UID(70000), UID(5)]}
+b'bplist00\xa5\x01\x01\x02\x04\x05\xa2\x02\x03\x10\x01\x10\x02#?\xf0\x00\x00\x00\x00\x00\x00\t\x08\x0e\x11\x13\x15\x1e\x00\x00\x00\x00\x00\x00\x01\x01\x00\x00\x00\x00\x00\x00\x00\x06\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x1f'
+<dict>
+	<key>a</key>
+	<integer>3</integer>
+</dict>
+</plist>
+
+TypeError keys must be strings
+TypeError unsupported type: <class 'NoneType'>
+ValueError strings can't contain control characters; use bytes instead
+OverflowError 18446744073709551616
+InvalidFileException Invalid file
+InvalidFileException Invalid file
+{'a': 31, 'b': True, 'c': datetime.datetime(2020, 1, 2, 3, 4, 5)}
+['a<AB<x>', '', b'\x00\x01\x02\x03', -100000.0]
+ValueError unexpected element at line 2
+ValueError missing value for key 'q' at line 2
+ab
+2020-05-06 07:00:00
+2020-01-02 03:04:05+00:00
+[1]

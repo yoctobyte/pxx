@@ -1,0 +1,32 @@
+{'host.com': ('fred', 'a1', 'pass word'), 'two.org': ('bob', '', 'p#q r'), 'default': ('anonymous', '', 'me@x'), 'last': ('q"z', '', '')}
+{'init': ['cd /pub\n', 'ls\n'], 'two': ['x\n']}
+('fred', 'a1', 'pass word') ('anonymous', '', 'me@x')
+machine host.com
+	login fred
+	account a1
+	password pass word
+machine two.org
+	login bob
+	password p#q r
+machine default
+	login anonymous
+	password me@x
+machine last
+	login q"z
+	password 
+macdef init
+cd /pub
+ls
+
+macdef two
+x
+
+
+bad toplevel token 'foo' (FILE, line 1) | bad toplevel token 'foo' 1
+bad follower token 'zork' (FILE, line 2) | bad follower token 'zork' 2
+missing 'machine' name (FILE, line 2) | missing 'machine' name 2
+Macro definition missing null line terminator. (FILE, line 2) | Macro definition missing null line terminator. 2
+{} None
+{'a': ('', '', ''), 'b': ('c', '', '')} None
+~/.netrc access too permissive: access permissions must restrict access to only the owner
+{'a': ('b', '', 'c')}

@@ -1,0 +1,44 @@
+import netrc, os, tempfile
+T = '''# top comment
+machine host.com login fred account a1 password "pass word"
+machine two.org user bob password p#q\\ r
+  # inner
+default login anonymous password me@x
+macdef init
+cd /pub
+ls
+
+macdef two
+x
+
+machine last login "q\\"z" password ""
+'''
+d = tempfile.mkdtemp()
+p = os.path.join(d, "n")
+def put(t):
+    with open(p, "w") as f:
+        f.write(t)
+put(T)
+n = netrc.netrc(p)
+print(n.hosts)
+print(n.macros)
+print(n.authenticators("host.com"), n.authenticators("zz"))
+print(repr(n))
+for bad in ("foo bar\n", "machine a login b\nzork 1\n", "machine\n", "macdef x\nabc\n", "", "machine a\nmachine b login c password\n"):
+    put(bad)
+    try:
+        n = netrc.netrc(p)
+        print(n.hosts, n.authenticators("q"))
+    except netrc.NetrcParseError as e:
+        print(str(e).replace(p, "FILE"), "|", e.msg, e.lineno)
+os.environ["HOME"] = d
+os.rename(p, os.path.join(d, ".netrc"))
+with open(os.path.join(d, ".netrc"), "w") as f:
+    f.write("machine a login b password c")
+os.chmod(os.path.join(d, ".netrc"), 0o644)
+try:
+    netrc.netrc()
+except netrc.NetrcParseError as e:
+    print(e.msg)
+os.chmod(os.path.join(d, ".netrc"), 0o600)
+print(netrc.netrc().hosts)

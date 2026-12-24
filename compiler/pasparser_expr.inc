@@ -12647,7 +12647,7 @@ begin
   begin
     op := CurTok.Kind; Next;
     left := CurASTNode;
-    ParseSimpleExpr;
+    if PyExprMode then PyParseCmpRight else ParseSimpleExpr;
     right := CurASTNode;
     { a fresh object compared is released: see PyBindOwnedOperandInline }
     if PyExprMode and NilPyUserCode then
@@ -13116,7 +13116,7 @@ begin
         ASTRight[node] := chSeq;    { the FIRST comparison consumes the binding }
       end;
       op := CurTok.Kind; Next;
-      ParseSimpleExpr;
+      PyParseCmpRight;
       chRight := CurASTNode;
       chCmp := AllocNode(AN_BINOP);
       ASTIVal[chCmp] := Ord(op);

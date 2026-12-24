@@ -1,0 +1,40 @@
+print(1 << 63, 1 << 64, -(1 << 63), 1 << 62)
+x = 2 ** 63 + 1
+print(x < 1 << 64, x > 1 << 63, -(1 << 63) <= x, 5 < 1 << 63, 5 < (1 << 64))
+def f(x):
+    print(1 << 63, x < 1 << 63, x < 1 << 64, -(1 << 63) <= x, -(1 << 63) <= x < 1 << 64, not -(1 << 63) <= x < 1 << 64)
+    n = 63
+    print(1 << n, x < 1 << n)
+f(x); f(5); f(2 ** 70)
+def f(x):
+    print(1, 0 <= x < 1 << 64)
+    print(2, 0 <= x < 100)
+    print(3, -(1 << 63) <= x < 100)
+    print(4, -(1 << 63) <= x <= x)
+    print(5, 0 <= x < 2 ** 64)
+    b = 1 << 64
+    print(6, 0 <= x < b)
+    c = -(1 << 63)
+    print(7, c <= x < 100)
+    print(8, 0 <= x < 1 << 20)
+    print(9, -5 <= x < 100, -(5) <= x < 100, -(1 << 3) <= x < 100, (1 - 9) <= x < 100, 1 - 9 <= x < 100)
+    if 1 - 9 <= x < 100:
+        print("yes")
+f(5)
+def g(x: int):
+    print(-(1 << 63) <= x < 1 << 64, 1 - 9 <= x < 100)
+g(5)
+y = 5
+print(-(1 << 63) <= y < 1 << 64, 1 - 9 <= y < 100)
+def f(x, a, b):
+    print(0 <= x < 1 << 20, 0 <= x < a | b, 0 <= x & 3 < a, x < a << 2 < 1 << 30, x < a | b < 100, x | 1 < 7 < 9)
+    print(x == a | b, x == a & b ^ x, x & 1 == 1, x & 1 == a & b, a << 1 > b >> 1, x ^ a != b, (x < 7) << 2, (0 <= x < 7) << 3, (x < 7) | (a < b))
+    print({1} | {2} == {1, 2}, {1, 2} == {1} | {2}, x < ~a, x > ~a & 7, x in [1, 2] or x < 3 | 4 and a > 0, not x < a | b)
+    print(x < a and a < b | 8, 1 if x < a | 1 else 2, [i for i in range(9) if i < a << 1], x < a + 1 << 2, -x < a - b << 1 | 1)
+    print(1 < x < 1 << 4 if a else 0, max(0 < x < 1 << 3, False), {k: 0 < k < 1 << 1 for k in (1, 2)}, x is not None and 0 < x < b << 3)
+    if 0 < x < 1 << 3 and x & 4 == 4 or x == 1 | 2:
+        print("in")
+    while x < 1 << 3 | 1:
+        x += 1
+    print(x)
+f(5, 6, 3); f(3, 2, 1)

@@ -1,0 +1,43 @@
+class K:
+    def r(self, a=1, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9):
+        return [a, b, c, d, e, f, g, h, i]
+    def s(self, a, b, c, d, e, f, g, h, i, j):
+        return "%s%s%s" % (a, i, j)
+    def n(self, a, b, c, d, e, f, g, h, i, j, k, l):
+        self.x = a + l
+    def b(self, a, b, c, d, e, f, g, h, i, j, k):
+        return a == k
+class L:
+    def r(self):
+        return 1
+def call(o):
+    for m in range(2):
+        print(o.r(), o.r(i=0, a="z"), o.r(1, 2, 3, 4, 5, 6, 7, [8], "nine"))
+    print(getattr(o, "s")(1, 2, 3, 4, 5, 6, 7, 8, "i", 2.5), o.n(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), o.x, o.b(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1))
+call(K())
+print(bytes("h\u00e9", "utf-8"), bytes("h\u00e9", "latin-1"), bytes("h\u00e9", "ascii", "ignore"), bytes("a", encoding="utf-16-le"), bytearray("ab", "ascii"), bytes("a", errors="strict", encoding="ascii"))
+def t(f):
+    try:
+        print(f())
+    except Exception as e:
+        print(type(e).__name__, e)
+v = "x\u20ac"
+t(lambda: bytes(v, "utf-8"))
+t(lambda: bytes(v, "ascii"))
+t(lambda: bytes(v, "zork"))
+t(lambda: bytes(3, "ascii"))
+b = "h\u00e9".encode("latin-1")
+print(str(b, "latin-1"), str(b"abc", encoding="ascii"), str(b"a\xff", "ascii", "replace"), str(b"a\xff", errors="ignore"), str(b"x", "utf-8",), str(bytearray(b"q"), "ascii"), len(str(b"\xc3\xa9", "utf-8")))
+t(lambda: str(b, "utf-8"))
+t(lambda: str("s", "utf-8"))
+t(lambda: str(5, "utf-8"))
+def kw(a, *, d=dict, flag=False, z=3, y="s"):
+    return a, d is dict, flag, z, y
+print(kw(1), kw(1, d=5), kw(1, flag=True), kw(1, y="q", d=dict))
+def kw2(a=max, *args, d=min, flag=False, z=3):
+    return a(1, 2), args, d(1, 2), flag, z
+print(kw2(), kw2(min, 4, 5), kw2(flag=True))
+
+b = "h\u00e9llo".encode("utf-8-sig")
+print(b, b.decode("utf-8-sig"), repr(b.decode("utf-8")), b"abc".decode("utf_8_sig"), b"".decode("utf-8-sig") == "", "".encode("utf-8-sig"), bytes("a", "UTF-8-SIG"))
+print(repr((b[:3] * 2 + b"x").decode("utf-8-sig")), b"\xef\xbb".decode("utf-8-sig", "replace"))

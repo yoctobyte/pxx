@@ -1,0 +1,16 @@
+[1, 2, 3, 4, 5, 6, 7, 8, 9] ['z', 2, 3, 4, 5, 6, 7, 8, 0] [1, 2, 3, 4, 5, 6, 7, [8], 'nine']
+[1, 2, 3, 4, 5, 6, 7, 8, 9] ['z', 2, 3, 4, 5, 6, 7, 8, 0] [1, 2, 3, 4, 5, 6, 7, [8], 'nine']
+1i2.5 None 13 True
+b'h\xc3\xa9' b'h\xe9' b'h' b'a\x00' bytearray(b'ab') b'a'
+b'x\xe2\x82\xac'
+UnicodeEncodeError 'ascii' codec can't encode character '\u20ac' in position 1: ordinal not in range(128)
+LookupError unknown encoding: zork
+TypeError encoding without a string argument
+hé abc a� a x q 1
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 1: unexpected end of data
+TypeError decoding str is not supported
+TypeError decoding to str: need a bytes-like object, int found
+(1, True, False, 3, 's') (1, False, False, 3, 's') (1, True, True, 3, 's') (1, True, False, 3, 'q')
+(2, (), 1, False, 3) (1, (4, 5), 1, False, 3) (2, (), 1, True, 3)
+b'\xef\xbb\xbfh\xc3\xa9llo' héllo '\ufeffhéllo' abc True b'\xef\xbb\xbf' b'\xef\xbb\xbfa'
+'\ufeffx' �

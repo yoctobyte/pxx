@@ -1,0 +1,149 @@
+from html.parser import HTMLParser
+class P(HTMLParser):
+    def __init__(self, conv=True):
+        super().__init__(convert_charrefs=conv)
+        self.out = []
+    def handle_starttag(self, tag, attrs):
+        self.out.append(("start", tag, attrs, self.get_starttag_text(), self.getpos()))
+    def handle_endtag(self, tag):
+        self.out.append(("end", tag))
+    def handle_data(self, data):
+        self.out.append(("data", data))
+    def handle_comment(self, data):
+        self.out.append(("comment", data))
+    def handle_decl(self, decl):
+        self.out.append(("decl", decl))
+    def handle_pi(self, data):
+        self.out.append(("pi", data))
+    def handle_entityref(self, name):
+        self.out.append(("ent", name))
+    def handle_charref(self, name):
+        self.out.append(("char", name))
+    def unknown_decl(self, data):
+        self.out.append(("unknown", data))
+class Q(P):
+    def handle_startendtag(self, tag, attrs):
+        self.out.append(("startend", tag, attrs))
+DOCS = [
+    '<!DOCTYPE html>\n<html><head><title>T &amp; x</title></head><body class="a b" id=\'x\' data-q=7 checked>Hi<br/>there</body></html>',
+    '<p>one<p>two &lt;b&gt; &copy; &#65; &#x42; &unknown; &amp</p>',
+    '<!-- a comment --><!----><!-- x -- y --><?php echo 1 ?>text',
+    '<script>if (a < b && c) { "</div>" }</script><style>p > a {}</style>after',
+    '<a href="x?a=1&amp;b=2" title=\'q"q\'>l</a><A HREF=UP>u</A >',
+    '<img src=a.png alt="multi\nline"\n  width = 5 />',
+    'a < b and c > d <3 & e',
+    '<br><hr/><input disabled value="">',
+    'plain text only',
+    '<div\tx=1\ty>\n<span>z</span></div>',
+    '</p></ p><//x>',
+    '<![CDATA[some]]>rest',
+    '<textarea>a &amp; <b></textarea><title>x<b>y</title>',
+    '<a-b:c d_e.f="1">q</a-b:c>',
+    '',
+]
+for d in DOCS:
+    for k in (P, Q):
+        for conv in (True, False):
+            p = k(conv)
+            p.feed(d)
+            p.close()
+            for x in p.out:
+                print(x)
+            print("--", p.getpos())
+p = P()
+for c in '<div a="b c">t&amp;u<!--co--></div>tail':
+    p.feed(c)
+p.close()
+data = "".join([x[1] for x in p.out if x[0] == "data"])
+print(data, [x[:2] for x in p.out if x[0] != "data"])
+p.reset()
+p.out = []
+p.feed("<i>x</i>")
+p.close()
+print(p.out, p.rawdata == "")
+for bad in ("<a href='x", "text <b", "<!-- open", "<!DOCTYPE x", "x &am", "<script>x", "</b", "<?x"):
+    p = P()
+    p.feed(bad)
+    a = list(p.out)
+    p.close()
+    print(repr(bad), a, p.out)
+from html.parser import HTMLParser
+class P(HTMLParser):
+    def __init__(self, conv=True):
+        super().__init__(convert_charrefs=conv)
+        self.out = []
+    def handle_starttag(self, tag, attrs):
+        self.out.append(("start", tag, attrs))
+    def handle_startendtag(self, tag, attrs):
+        self.out.append(("startend", tag, attrs))
+    def handle_endtag(self, tag):
+        self.out.append(("end", tag))
+    def handle_data(self, data):
+        self.out.append(("data", data))
+    def handle_comment(self, data):
+        self.out.append(("comment", data))
+    def handle_decl(self, decl):
+        self.out.append(("decl", decl))
+    def handle_pi(self, data):
+        self.out.append(("pi", data))
+    def handle_entityref(self, name):
+        self.out.append(("ent", name))
+    def handle_charref(self, name):
+        self.out.append(("char", name))
+    def unknown_decl(self, data):
+        self.out.append(("unknown", data))
+DOCS = ["<![foo bar]]>x", "<!foo bar>x", "<![CDATA[a>b]]>x", "<![CDATA[a", "<!>x", "<!->x", "<!-->x-->y", "<!--->x", "<!--a--!>x", "<!--a--b",
+ "<a href=x/>q", "<script/>a<b>", "<script src=x />1<2</script>", "<script>a</scriptx></SCRIPT >b", "<a =b c==d e=>x", "<a b='1'c=2>", "<a\"b>x", "<a b=\"1\"\"c\">x",
+ "</>x", "</", "<", "x<", "</a b=c>x", "</a/>x", "<?>x", "<?a?>x", "<?a", "<!DOCTYPE", "<!doctype html public \"a>b\">x", "<!D", "<!",
+ "<a t='&notit;&not;&amp=1&amp;&lt'>", "&#65&#x41;&#xZ&#; & &a &a; &", "&#65", "&am", "&amp", "a&#", "a&", "<xmp><b></xmp>", "<iframe><b></iframe>", "<noscript><b></noscript>",
+ "<plaintext><b></plaintext>", "<title>a", "<title>a<", "<title>a</tit", "<script>a</scr", "<script>a&amp;<!-- </script> --></script>z", "<textarea>&amp;&lt</textarea>", "<A B=C/ D>", "<a/b/c>", "<a / >", "<é>", "<aé É=1>",
+ "<!--a-->\n<b\n>\n</b>", "x\x00y<a\x00b>", "<a b=c'd\"e`f>", "<a b>\r\n</a>"]
+for d in DOCS:
+    for conv in (True, False):
+        p = P(conv)
+        p.feed(d)
+        n = len(p.out)
+        r = p.rawdata
+        p.close()
+        print(repr(d), n, repr(r), p.out, p.getpos())
+from html.parser import HTMLParser
+class P(HTMLParser):
+    def __init__(self, conv=True):
+        super().__init__(convert_charrefs=conv)
+        self.out = []
+    def handle_starttag(self, tag, attrs):
+        self.out.append(("start", tag, attrs))
+    def handle_startendtag(self, tag, attrs):
+        self.out.append(("startend", tag, attrs))
+    def handle_endtag(self, tag):
+        self.out.append(("end", tag))
+    def handle_data(self, data):
+        self.out.append(("data", data))
+    def handle_comment(self, data):
+        self.out.append(("comment", data))
+    def handle_decl(self, decl):
+        self.out.append(("decl", decl))
+    def handle_pi(self, data):
+        self.out.append(("pi", data))
+    def handle_entityref(self, name):
+        self.out.append(("ent", name))
+    def handle_charref(self, name):
+        self.out.append(("char", name))
+    def unknown_decl(self, data):
+        self.out.append(("unknown", data))
+DOCS = ["<!--a--", "<!--a--!", "<!--a-", "<!--->x-->", "<!--", "<!---->x", "<title>a&amp;b&lt", "<script>a</script", "<script>a</script ", "<textarea>a&", "<a b", "<a b='x>y'z>", "<a b= >x",
+ "&#x", "&#x;", "&a-b.c;", "a & b &", "</ >x", "</ ", "<a\nb='1\n2'\n/>\n<!--\n\n-->\nz", "<a href='?a&b=1&copy=2&copy;&#65&#66;'>", "<a b=&lt;c&gt>", "<p/ >", "<plaintext>a&amp;b", "<title/>x<b>", "<a b=c/>", "<a b=/>", "<a b/>", "<a b='c'/>", "x&lt", "&lt<b>", "&lt;b"]
+for d in DOCS:
+    for conv in (True, False):
+        p = P(conv)
+        p.feed(d)
+        n = len(p.out)
+        r = p.rawdata
+        p.close()
+        print(repr(d), n, repr(r), p.out, p.getpos())
+p = P()
+for part in ("<scr", "ipt>a", "a</", "scr", "ipt><title>x", "y</title>m &a", "mp; n &", " o<", "b>", "<!-", "-q-", "->", "&l", "t"):
+    p.feed(part)
+
+p.close()
+print(p.out)

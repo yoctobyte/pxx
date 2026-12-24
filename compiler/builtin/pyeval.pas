@@ -1542,6 +1542,91 @@ begin
 end;
 
 {$endif}
+type
+  { methods of 9 to 12 parameters, each of them a Variant and so an address }
+  TPLongV_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Variant;
+  TPLongV_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Variant;
+  TPLongV_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Variant;
+  TPLongV_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Variant;
+  TPLongS_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): AnsiString;
+  TPLongS_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): AnsiString;
+  TPLongS_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): AnsiString;
+  TPLongS_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): AnsiString;
+  TPLongD_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Double;
+  TPLongD_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Double;
+  TPLongD_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Double;
+  TPLongD_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Double;
+  TPLongI_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Int64;
+  TPLongI_10 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: NativeInt): Int64;
+  TPLongI_11 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: NativeInt): Int64;
+  TPLongI_12 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: NativeInt): Int64;
+
+procedure PyHostCallLong(code, self: Pointer; args: TPyList; n: Integer; rk: Int64;
+                         owned: Boolean; var res: Variant);
+var a: array[0..11] of Variant; p: array[0..11] of NativeInt;
+    i: Integer; v: Variant; t: AnsiString; d: Double; q: Int64;
+begin
+  q := 0; d := 0;
+  for i := 0 to n - 1 do
+  begin
+    a[i] := args.at(i);
+    if IsPromoV(a[i]) then a[i] := pyvar_of_int(PyToI64(a[i]));
+    p[i] := NativeInt(@a[i]);
+  end;
+  if rk = TK_VARIANT then
+  begin
+    case n of
+      9: v := TPLongV_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: v := TPLongV_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: v := TPLongV_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: v := TPLongV_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := v;
+  end
+  else if rk = 23 then
+  begin
+    case n of
+      9: t := TPLongS_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: t := TPLongS_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: t := TPLongS_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: t := TPLongS_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := MakeStr(t);
+  end
+  else if rk = TK_DOUBLE then
+  begin
+    case n of
+      9: d := TPLongD_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: d := TPLongD_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: d := TPLongD_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: d := TPLongD_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    res := MakeFloat(d);
+  end
+  else
+  begin
+    case n of
+      9: q := TPLongI_9(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]);
+      10: q := TPLongI_10(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9]);
+      11: q := TPLongI_11(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10]);
+      12: q := TPLongI_12(code)(self, p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]);
+    end;
+    if rk = 0 then res := MakeNone
+    else if (rk = 6) or (rk = 17) then
+    begin
+      q := PyNarrowRet(q, rk);
+      res := MakeNone;
+      if q <> 0 then
+      begin
+        PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := q;
+        if not owned then PXXObjRetain(Pointer(NativeInt(q)));
+      end;
+    end
+    else if rk = 2 then res := pyvar_of_bool(PyNarrowRet(q, rk) <> 0)
+    else res := pyvar_of_int(PyNarrowRet(q, rk));
+  end;
+end;
+
 procedure PyHostCall(vmobj: Pointer; const name: AnsiString;
                      args: TPyList; kwNames: TPyList; var res: Variant);
 var
@@ -2218,6 +2303,12 @@ begin
     raise TypeError.Create(name + '() missing positional argument(s): its '
             + 'parameter list holds ' + pystr_of(Int64(n)) + ' and only '
             + pystr_of(Int64(nargs)) + ' could be bound');
+
+  if (n > 8) and (n <= 12) then
+  begin
+    PyHostCallLong(mi^.Code, vmobj, args, n, rk, owned, res);
+    Exit;
+  end;
 
   if n >= 1 then a0 := args.at(0);
   if n >= 2 then a1 := args.at(1);

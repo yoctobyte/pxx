@@ -116,6 +116,8 @@ program reaches them with `import`. The ones below have entries of their own.
 | [`random`](./more-units.md#random-for-nil-python) | Random numbers and distributions, with CPython's sequence for a seed. |
 | [`collections`](./more-units.md#collections-counter-and-deque) | `Counter` and `deque`. |
 | [`html`](./more-units.md#html-escaping-text-for-html) | `escape` and `unescape`. |
+| [`html.parser`](./more-units.md#htmlparser-reading-html) | Reading HTML with your own handlers. |
+| [`plistlib`, `netrc`](./more-units.md#plistlib-and-netrc-two-file-formats) | Property lists; `.netrc` files. |
 | [`markdown`](./more-units.md#markdown-readme-shaped-markdown-to-html) | A subset of Markdown to HTML. |
 | [`subprocess`](./more-units.md#subprocess-running-other-programs) | Running other programs. |
 

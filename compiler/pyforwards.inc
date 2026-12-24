@@ -107,6 +107,7 @@ procedure PyNotImplOperands(const mine, theirs: AnsiString; var left, right: Int
 function PyMakePow(ppBase, ppExp: Integer): Integer; forward;  { Nil Python `**` lowering, shared with `**=` (pyparser.inc) }
 function PyAugClassDunderNode(lhsNode: Integer; binTk: TTokenKind; rhsNode: Integer): Integer; forward; { Nil Python obj.field += x dunder dispatch (pyparser.inc) }
 function PyIsVarGetitemCall(n: Integer): Boolean; forward;
+procedure PyParseCmpRight; forward;
 function PyZeroArgCtorIsContainer(const nm: AnsiString): Boolean; forward; { Nil Python: zero-arg ctor whose () is an empty literal (pyparser.inc) }
 function PyIsZeroArgCtorName(const nm: AnsiString): Boolean; forward; { Nil Python: a builtin type ctor with a zero-argument form (pyparser.inc) }
 function PyZeroArgScalarCtor(const nm: AnsiString): Boolean; forward; { Nil Python: str()/int()/float()/bool() with no argument -> that type's zero value (pyparser.inc) } { Nil Python: is this the pyvar_getitem read a non-lvalue receiver builds? (pyparser.inc) }

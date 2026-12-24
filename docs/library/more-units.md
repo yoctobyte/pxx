@@ -51,6 +51,8 @@ Modules for Nil Python:
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
 - [`collections`](#collections-counter-and-deque): `Counter` and `deque`.
 - [`html`](#html-escaping-text-for-html): escaping text for HTML.
+- [`html.parser`](#htmlparser-reading-html): reading HTML.
+- [`plistlib`, `netrc`](#plistlib-and-netrc-two-file-formats): property lists, `.netrc` files.
 - [`markdown`](#markdown-readme-shaped-markdown-to-html): Markdown to HTML.
 - [`subprocess`](#subprocess-running-other-programs): running other programs.
 
@@ -1084,13 +1086,41 @@ print(html.unescape("caf&eacute; &copy; &nbsp;x &bogus;"))
 &lt;a href=&quot;x&quot;&gt;Tom &amp; &#x27;Jerry&#x27;&lt;/a&gt;
 &lt;a href="x"&gt;Tom &amp; 'Jerry'&lt;/a&gt;
 <b> & "q" 's' AB
-caf&eacute; &copy; &nbsp;x &bogus;
+café ©  x &bogus;
 ```
 
-CPython prints the same first three lines. The difference is in the last
-line: `unescape` knows the five entities `&lt;`, `&gt;`, `&amp;`, `&quot;` and
-`&#39;` and every numeric form, and leaves other named entities as they are.
-CPython prints `café © ` followed by a no-break space and `x &bogus;`.
+CPython prints the same lines. `unescape` knows all names of the HTML
+standard; `html.entities` has them as dictionaries (`html5`,
+`name2codepoint`, `codepoint2name`).
+
+## `html.parser`: reading HTML
+
+`HTMLParser` calls a method of yours for every tag, text and comment. Feed it
+the document in one or more pieces, then call `close()`.
+
+```python
+from html.parser import HTMLParser
+
+class Links(HTMLParser):
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            print(dict(attrs)["href"])
+
+p = Links()
+p.feed('<p>See <a href="/one">one</a> and <a href="/two?a&amp;b">two</a>.')
+p.close()
+```
+
+```text
+/one
+/two?a&b
+```
+
+## `plistlib` and `netrc`: two file formats
+
+`plistlib` reads and writes Apple property lists, as XML and as binary
+(`load`, `loads`, `dump`, `dumps`, `UID`). `netrc.netrc(file)` reads a
+`.netrc` file; `authenticators(host)` answers `(login, account, password)`.
 
 ## `markdown`: README-shaped Markdown to HTML
 

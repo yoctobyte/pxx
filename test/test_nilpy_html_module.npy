@@ -1,0 +1,8 @@
+import html
+from html import unescape, escape
+import html.entities as E
+print(escape("<a href='x'>\"&"), escape("'\"", False), escape("'\"", quote=False))
+for s in ("&lt;b&gt;", "&copy;&copy &copyx &notit; &notin; &CounterClockwiseContourIntegral;", "&#65;&#x42;&#67 &#x44z", "&#128;&#0;&#xD800;&#x110000;&#1;&#13;|", "&;& &#; &#x; &", "&fjlig;&NotEqualTilde;", "&unknown; &ampere; &amp;amp;", "none", "", "&#99999999999999999999;"):
+    print(repr(unescape(s)))
+print(html.unescape("&eacute;"), len(E.html5), len(E.name2codepoint), E.name2codepoint["euro"], E.codepoint2name[233], E.entitydefs["amp"], E.entitydefs["eacute"], E.entitydefs["alpha"])
+print(sum([ord(c) for k in E.html5 for c in E.html5[k]]), sum(E.name2codepoint.values()))

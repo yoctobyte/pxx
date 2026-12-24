@@ -6489,6 +6489,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b48_3 | diff -u test/test_nilpy_exit_stack_and_single_dispatch.expected -
 	./$(COMPILER) test/test_nilpy_power_assign_to_a_parameter.npy $(TESTTMP)/test_nilpy_b48_4
 	$(TESTTMP)/test_nilpy_b48_4 | diff -u test/test_nilpy_power_assign_to_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_html_module.npy $(TESTTMP)/test_nilpy_b49_0
+	$(TESTTMP)/test_nilpy_b49_0 | diff -u test/test_nilpy_html_module.expected -
+	./$(COMPILER) test/test_nilpy_html_parser_module.npy $(TESTTMP)/test_nilpy_b49_1
+	$(TESTTMP)/test_nilpy_b49_1 | diff -u test/test_nilpy_html_parser_module.expected -
+	./$(COMPILER) test/test_nilpy_netrc_module.npy $(TESTTMP)/test_nilpy_b49_2
+	$(TESTTMP)/test_nilpy_b49_2 | diff -u test/test_nilpy_netrc_module.expected -
+	./$(COMPILER) test/test_nilpy_plistlib_module.npy $(TESTTMP)/test_nilpy_b49_3
+	$(TESTTMP)/test_nilpy_b49_3 | diff -u test/test_nilpy_plistlib_module.expected -
+	./$(COMPILER) test/test_nilpy_comparison_bounds_with_shifts_and_bit_operators.npy $(TESTTMP)/test_nilpy_b49_4
+	$(TESTTMP)/test_nilpy_b49_4 | diff -u test/test_nilpy_comparison_bounds_with_shifts_and_bit_operators.expected -
+	./$(COMPILER) test/test_nilpy_text_encodings_and_long_calls.npy $(TESTTMP)/test_nilpy_b49_5
+	$(TESTTMP)/test_nilpy_b49_5 | diff -u test/test_nilpy_text_encodings_and_long_calls.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

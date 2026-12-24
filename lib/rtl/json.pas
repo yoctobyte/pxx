@@ -1075,7 +1075,12 @@ begin
   args := TPyList.Create;
   try
     args.append(t);
+    { the pinned compiler's pylib has no call by name yet }
+    {$if declared(PyMethCallHook)}
     PyMethCallHook(Pointer(o), 'write', Pointer(args));
+    {$else}
+    raise TypeError.Create('json.dump needs a file here');
+    {$endif}
   finally
     PXXObjRelease(Pointer(args));
   end;
@@ -1494,7 +1499,11 @@ begin
   begin
     args := TPyList.Create;
     try
+      {$if declared(PyMethCallHook)}
       t := PyMethCallHook(Pointer(o), 'read', Pointer(args));
+      {$else}
+      raise TypeError.Create('json.load needs a file here');
+      {$endif}
     finally
       PXXObjRelease(Pointer(args));
     end;

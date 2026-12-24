@@ -15,8 +15,10 @@ with open("src/b.bin", "wb") as f:
 os.chmod("src/a.txt", 0o644)
 os.chmod("src/b.bin", 0o600)
 os.chmod("src", 0o755)
+# a local time, so that the listing is the same in every time zone
+WHEN = time.mktime((2023, 11, 14, 23, 13, 21, 0, 0, -1))
 for n in ("src/a.txt", "src/b.bin", "src"):
-    os.utime(n, (1700000001, 1700000001))
+    os.utime(n, (WHEN, WHEN))
 with ZipFile("t.zip", "w", zipfile.ZIP_DEFLATED) as z:
     z.write("src")
     z.write("src/a.txt")

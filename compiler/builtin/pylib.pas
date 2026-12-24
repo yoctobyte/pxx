@@ -1737,6 +1737,10 @@ function bytes(b: TPyBytes): TPyBytes; overload;
 function bytes(l: TPyList): TPyBytes; overload;
 function pybytes_from_list(l: TPyList): TPyBytes;
 function bytes(const s: AnsiString): TPyBytes; overload;
+function bytes(const source: Variant; const encoding: AnsiString; const errors: AnsiString = 'strict'): TPyBytes; overload;
+function bytearray(const source: Variant; const encoding: AnsiString; const errors: AnsiString = 'strict'): TPyBytes; overload;
+{ str(b, encoding, errors) }
+function pystr_decoded(const object_: Variant; const encoding: AnsiString = 'utf-8'; const errors: AnsiString = 'strict'): AnsiString;
 function pybytes_find(b: TPyBytes; sub: TPyBytes; start: Integer): Integer;
 function len(b: TPyBytes): Integer; overload;
 { SLICES. `b[lo:hi]` desugars to one of these calls in the frontend, with an
@@ -19111,7 +19115,7 @@ end;
 
 function TPyBytes.decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
 var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
-    bswap: Boolean; sb: TPyStrBuf; why: AnsiString;
+    bswap: Boolean; sb: TPyStrBuf; why, text: AnsiString;
 
   function ByteAt(idx: Integer): Int64;
   var q: PByte;
@@ -19189,6 +19193,14 @@ var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
 
 begin
   code := PyEncCode(encoding);
+  if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(encoding) then
+  begin
+    { UTF-8 that may begin with a mark, which is not part of the text }
+    text := Self.decode('utf-8', errors);
+    if Copy(text, 1, 3) = #$EF#$BB#$BF then Delete(text, 1, 3);
+    decode := text;
+    Exit;
+  end;
   PyEncRequire(encoding, code);
   { no bytes is no text, whatever errors= says }
   if FLen = 0 then begin Result := ''; Exit; end;
@@ -19844,6 +19856,13 @@ begin
   PyCharmapByte := -1;
 end;
 
+function PyIsUtf8Sig(const enc: AnsiString): Boolean;
+var n: AnsiString;
+begin
+  n := PyEncNormalize(enc);
+  PyIsUtf8Sig := (n = 'utf-8-sig') or (n = 'utf8-sig');
+end;
+
 function PyEncCode(const enc: AnsiString): Integer;
 var n: AnsiString;
 begin
@@ -20050,6 +20069,11 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
 
 begin
   code := PyEncCode(enc);
+  if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(enc) then
+  begin
+    Result := pystr_encode_enc_err(#$EF#$BB#$BF + s, 'utf-8', errors);
+    Exit;
+  end;
   PyEncRequire(enc, code);
   if s <> '' then eh := PyErrCode(errors) else eh := 0;
   if (code = PYENC_UTF8) and not PyHasSurrogate(s) then
@@ -27787,6 +27811,30 @@ begin
     p := PByte(NativeInt(Result.FData) + (k - 1));
     p^ := Ord(s[k]);
   end;
+end;
+
+function bytes(const source: Variant; const encoding: AnsiString; const errors: AnsiString): TPyBytes; overload;
+begin
+  if not pyvar_is_strtag(source) then
+    raise TypeError.Create('encoding without a string argument');
+  Result := pystr_encode_enc_err(pystr_of(source), encoding, errors);
+end;
+
+function bytearray(const source: Variant; const encoding: AnsiString; const errors: AnsiString): TPyBytes; overload;
+var b: TPyBytes;
+begin
+  b := bytes(source, encoding, errors);
+  Result := bytearray(b);
+  PXXObjRelease(Pointer(b));
+end;
+
+function pystr_decoded(const object_: Variant; const encoding: AnsiString; const errors: AnsiString): AnsiString;
+begin
+  if pyvar_is_strtag(object_) then
+    raise TypeError.Create('decoding str is not supported');
+  if not (pyvar_is_objtag(object_) and (TObject(pyvarobj(object_)) is TPyBytes)) then
+    raise TypeError.Create('decoding to str: need a bytes-like object, ' + pytype_name_v(object_) + ' found');
+  Result := TPyBytes(pyvarobj(object_)).decode(encoding, errors);
 end;
 
 { bytes.find(sub, start): first index at/after `start` where `sub`'s bytes match,

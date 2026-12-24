@@ -3283,6 +3283,16 @@ begin
   end;
 end;
 
+{ The first comparison of `n`: itself, or the first link of the chain
+  `a < b < c`, which arrives as `(a < b) and (b < c)`. -1 when it is neither. }
+function PyCmpHead(n: Integer): Integer;
+begin
+  while (n >= 0) and (ASTKind[n] = AN_BINOP) and (ASTIVal[n] = Ord(tkAnd)) and
+        (ASTSLen[n] <> PY_BINOP_PARENED) do
+    n := ASTLeft[n];
+  if PyIsBareCmp(n) then Result := n else Result := -1;
+end;
+
 function PyBitTk(n: Integer): TTypeKind;
 { The type a bitwise operand contributes to PyWiden. A Python bool IS an int
   (bool subclasses int), so it must widen with the integers rather than falling
@@ -4113,8 +4123,26 @@ begin
 end;
 
 { Bitwise-not / comparison+arithmetic atom. `~` binds like a unary op. }
+{ `~n` for a value that is no user object with a dunder of its own }
+function PyMakeInvert(n: Integer): Integer;
+var litNode: Integer;
+begin
+  if IntToTypeKind(ASTTk[n]) = tyVariant then
+  begin
+    { a variant may hold a user object with __invert__ -- see pyvar_invert }
+    Result := PyCallProc1('pyvar_invert', n);
+    Exit;
+  end;
+  litNode := AllocNode(AN_INT_LIT);
+  ASTIVal[litNode] := -1;
+  ASTTk[litNode] := Ord(tyInt64);
+  Result := AllocNode(AN_BINOP); ASTIVal[Result] := Ord(tkXor);
+  ASTLeft[Result] := n; ASTRight[Result] := litNode;
+  ASTTk[Result] := Ord(PyBitWiden(n, litNode));
+end;
+
 procedure PyParseBitOperand;
-var node, castDepth, litNode, cmpNode: Integer;
+var node, castDepth, litNode, cmpNode, cmpRoot: Integer;
 begin
   if PyIsIdent('isinstance') and (TokPos < TokCount) and
      (Tokens[TokPos].Kind = tkLParen) then
@@ -4214,29 +4242,15 @@ begin
       operand answered `~True` False where CPython answers -2. }
     { `~x > 0` is `(~x) > 0`: the atom handed back the comparison, so the
       complement goes onto its LEFT operand (see PyBitRotate). }
-    cmpNode := -1;
-    if PyIsBareCmp(CurASTNode) then
-    begin
-      cmpNode := CurASTNode;
-      CurASTNode := ASTLeft[cmpNode];
-    end;
-    if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
-      { a variant may hold a user object with __invert__ -- see pyvar_invert }
-      node := PyCallProc1('pyvar_invert', CurASTNode)
-    else
-    begin
-      litNode := AllocNode(AN_INT_LIT);
-      ASTIVal[litNode] := -1;
-      ASTTk[litNode] := Ord(tyInt64);
-      node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(tkXor);
-      ASTLeft[node] := CurASTNode; ASTRight[node] := litNode;
-      ASTTk[node] := Ord(PyBitWiden(CurASTNode, litNode));
-    end;
+    cmpRoot := CurASTNode;
+    cmpNode := PyCmpHead(CurASTNode);
+    if cmpNode >= 0 then CurASTNode := ASTLeft[cmpNode];
+    node := PyMakeInvert(CurASTNode);
     CurASTNode := node;
     if cmpNode >= 0 then
     begin
       ASTLeft[cmpNode] := node;
-      CurASTNode := cmpNode;
+      CurASTNode := cmpRoot;
     end;
   end
   else
@@ -4408,10 +4422,12 @@ end;
   sides comparisons (`a < b & c < d`, a CHAINED comparison in Python) still
   reach PyBitGuard's refusal: chained compares are not this shape. }
 function PyBitRotate(op: TTokenKind; left, right: Integer): Integer;
+var head: Integer;
 begin
-  if PyIsBareCmp(right) and (not PyIsBareCmp(left)) then
+  if (PyCmpHead(right) >= 0) and (not PyIsBareCmp(left)) then
   begin
-    ASTLeft[right] := PyBitCombine(op, left, ASTLeft[right]);
+    head := PyCmpHead(right);
+    ASTLeft[head] := PyBitCombine(op, left, ASTLeft[head]);
     Result := right;
   end
   else if PyIsBareCmp(left) and (not PyIsBareCmp(right)) then
@@ -4478,6 +4494,92 @@ begin
     LastExprTk := IntToTypeKind(ASTTk[left]);
   end;
   CurASTNode := left;
+end;
+
+{ The right side of a COMPARISON, after its first simple expression: Python
+  reads on through << >> & ^ |. Left to the levels above, `0 <= x < 1 << 20`
+  became `(0 <= x < 1) << 20`: PyBitRotate cannot see into a chain. The
+  operands are simple expressions, so a next comparison stays with the chain. }
+procedure PyParseCmpOperand;
+var node: Integer;
+begin
+  if CurTok.Kind <> tkLogNot then begin ParseSimpleExpr; Exit; end;
+  Next;
+  PyParseCmpOperand;
+  node := PyBitDunder('__invert__', CurASTNode, -1);
+  if node < 0 then node := PyMakeInvert(CurASTNode);
+  CurASTNode := node;
+  LastExprTk := IntToTypeKind(ASTTk[node]);
+end;
+
+procedure PyParseCmpBitTail(level: Integer);
+const OPS: array[1..3] of TTokenKind = (tkAmp, tkXor, tkPipe);
+var left: Integer; op: TTokenKind;
+begin
+  if level > 0 then PyParseCmpBitTail(level - 1);
+  while ((level = 0) and (CurTok.Kind in [tkShl, tkShr])) or
+        ((level > 0) and (CurTok.Kind = OPS[level])) do
+  begin
+    left := CurASTNode;
+    op := CurTok.Kind;
+    Next;
+    PyParseCmpOperand;
+    if level > 0 then PyParseCmpBitTail(level - 1);
+    CurASTNode := PyBitCombine(op, left, CurASTNode);
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+  end;
+end;
+
+procedure PyParseCmpRight;
+begin
+  PyParseCmpOperand;
+  if CurTok.Kind in [tkShl, tkShr, tkAmp, tkXor, tkPipe] then PyParseCmpBitTail(3);
+end;
+
+{ The rest of `str(obj, encoding, errors)` from its first comma on, both names
+  also as keywords; answers the call of pylib's pystr_decoded. }
+function PyParseStrDecodeArgs(objNode: Integer): Integer;
+var part: array[0..1] of Integer; k, at, a0, a1, a2: Integer;
+
+  function Lit(const t: AnsiString): Integer;
+  begin
+    Result := AllocNode(AN_STR_LIT);
+    ASTSOffset[Result] := StoredName(t);
+    ASTSLen[Result] := Length(t);
+    ASTTk[Result] := Ord(tyString);
+  end;
+
+begin
+  part[0] := -1; part[1] := -1;
+  at := 0;
+  while CurTok.Kind = tkComma do
+  begin
+    Next;
+    if CurTok.Kind = tkRParen then Break;
+    k := at;
+    if (CurTok.Kind = tkIdent) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkAssign) then
+    begin
+      if PyIsIdent('encoding') then k := 0
+      else if PyIsIdent('errors') then k := 1
+      else Error('Nil Python: str() has no parameter named ''' + CurTok.SVal + '''');
+      Next; Next;
+    end;
+    if (k > 1) or (part[k] >= 0) then Error('Nil Python: too many arguments to str()');
+    PyParseBoolExpr;
+    part[k] := CurASTNode;
+    Inc(at);
+  end;
+  Expect(tkRParen, ')');
+  if part[0] < 0 then part[0] := Lit('utf-8');
+  if part[1] < 0 then part[1] := Lit('strict');
+  a2 := AllocNode(AN_ARG); ASTLeft[a2] := part[1]; ASTRight[a2] := -1;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := part[0]; ASTRight[a1] := a2;
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyForceVariant(objNode); ASTRight[a0] := a1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pystr_decoded');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pystr_decoded) not loaded');
+  ASTLeft[Result] := a0;
+  ASTTk[Result] := Ord(tyAnsiString);
 end;
 
 function PyDiscardedCallIsOwned(p: Integer): Boolean; forward;
@@ -47940,7 +48042,10 @@ begin
     end
     else if (depth = 1) and (Tokens[j].Kind = tkComma) then
     begin
-      Inc(pIdx);
+      { a bare `*` is no parameter: counted, `*, d=dict,
+        flag=False` gave flag the default of d }
+      if Tokens[j - 1].Kind <> tkStar then
+        Inc(pIdx);
       pname := '';
     end
     else if (depth = 1) and (Tokens[j].Kind = tkIdent) and (pname = '') and
@@ -71439,6 +71544,14 @@ begin
       else if (name = 'str') and (not PyShadowedHere(name)) then
       begin
         Next; Expect(tkLParen, '('); ParseArgExpr;
+        { str(b, encoding, errors): the text those bytes stand for }
+        if (CurTok.Kind = tkComma) and
+           not ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkRParen)) then
+        begin
+          CurASTNode := PyParseStrDecodeArgs(CurASTNode);
+          LastExprTk := tyAnsiString;
+          Exit;
+        end;
         { str() of an ARBITRARY-PRECISION int renders through the promo runtime.
           This site hand-builds its call with FindProc, which returns ONE proc
           and never consults overloads

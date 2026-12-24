@@ -305,6 +305,11 @@ begin
   Error('internal: PyAugClassDunderNode reached in a build without the NilPy frontend');
 end;
 
+procedure PyParseCmpRight;
+begin
+  Error('internal: PyParseCmpRight reached in a build without the NilPy frontend');
+end;
+
 function PyIsVarGetitemCall(n: Integer): Boolean;
 begin
   Error('internal: PyIsVarGetitemCall reached in a build without the NilPy frontend');
