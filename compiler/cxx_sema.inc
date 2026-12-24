@@ -3193,6 +3193,37 @@ begin
   end;
 end;
 
+{ a conversion function of cls (or a base) to a pointer or reference to a
+  function, -1: a call of an object with no operator() goes through it
+  ([over.call.object]/2, a surrogate call function) }
+function CxsConvFnToFnPtr(cls: Integer; depth: Integer): Integer;
+var d, bl, i, rt: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and (CtDType[d] >= 0) then
+      begin
+        rt := CtUnqual(CtNonRef(CtTSub[CtDType[d]]));
+        if (rt >= 0) and ((CtTKind[rt] = ctkFunc) or
+           CxsIsPtr(rt) and (CtTSub[rt] >= 0) and (CtTKind[CtUnqual(CtTSub[rt])] = ctkFunc)) then
+        begin Result := d; Exit; end;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    Result := CxsConvFnToFnPtr(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 { a class operand of a builtin `*` or `[]` converted to the pointer its
   conversion function gives (fmt's format_to_result, `operator char * ()
   const`: `auto end = fmt::format_to (buf, ...); *end = 0;` was
@@ -4566,6 +4597,22 @@ begin
   if cls >= 0 then
   begin
     f := CpLookupIn(CtDInner[cls], 'operator()');
+    { no operator(): through a conversion to a function pointer (llvm's
+      `cl::opt<FunctionPassCtor, ...> ISHeuristic; ISHeuristic (this,
+      OptLevel)`, opt_storage's `operator DataType () const`) }
+    if f < 0 then
+    begin
+      f := CxsConvFnToFnPtr(cls, 0);
+      if f >= 0 then
+      begin
+        CxsConvertArg(callee, CtNonRef(CtTSub[CtDType[f]]), cxcUser, f);
+        ft := CtUnqual(CtNonRef(CtNType[callee]));
+        cls := -1;
+      end;
+    end;
+  end;
+  if cls >= 0 then
+  begin
     if f < 0 then begin CxsError(n, 'the called object has no operator()'); Exit; end;
     f := CxsResolveOrDie(n, CxsOverloadSet(f), args, callee, -1, 'operator()');
     if f < 0 then Exit;   { a failed SFINAE probe }
