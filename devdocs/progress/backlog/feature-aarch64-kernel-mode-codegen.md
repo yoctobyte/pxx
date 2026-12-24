@@ -116,3 +116,26 @@ uaccess, vdso) assemble to sections and relocations identical to clang's.
 Rows: tools/check_gas_a64.sh (test/gas_a64_kernel.S against clang) and 37
 lines more in test/casm_a64_encodings.s (272 against llvm-mc). Open: kernel
 link layout, branches out of an inline asm block.
+
+## 2026-12-24 (pxx2): address initialisers; the kernel's units compile
+
+A `--freestanding` aarch64 object refused every file-scope initialiser that
+holds an address (`int *p = &g`, function-pointer tables, `{&h, &h}`): they
+were start-up stores. The writer, x86-64's body, already writes baked
+addresses as R_AARCH64_ABS64. Only cparser's placement gate left aarch64
+out. Row c_a64_freestanding_addr_init.
+
+With that, all 135 units of Rainyday's aarch64 kernel (its 129 C files and
+6 .S) compile with pxx --target=aarch64 --freestanding. What is still in the
+way of the link and the Image:
+
+1. Addresses are 32-bit absolutes: the C backend loads a global's address
+   as movz/movk (MOVW_UABS_G0_NC/G1_NC, 8820 pairs) or a 32-bit literal
+   (ABS32, 12493). A kernel at 0xFFFFFFFF80000000 needs them PC-relative
+   (adrp + add/ldr :lo12:, as clang's -mcmodel=small), or 64-bit.
+2. pxx --link for aarch64 takes ABS64/32, PREL32, MOVW_UABS and
+   JUMP26/CALL26 only: the .S files also need ADR_PREL_PG_HI21, ADD and
+   LDSTn_ABS_LO12_NC, ADR_PREL_LO21, LD_PREL_LO19, CONDBR19 and TSTBR14.
+3. The image layout: .head.text first, base 0xFFFFFFFF80000000, and the
+   script's symbols (_etext, __data_start, _image_size, the _pe_* sizes).
+4. -fstack-protector-strong is x86-64 only (built without it here).

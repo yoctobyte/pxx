@@ -20251,7 +20251,11 @@ begin
         { an i386 object in static-data mode (--freestanding, -ffreestanding,
           --c-static-data): the writer relocates baked addresses since
           feature-c-i386-objects-bake-c-initialisers }
-        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode)) and
+        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode) or
+        { an aarch64 object likewise: its writer is x86-64's body, and its
+          .rela.data carries the baked addresses as R_AARCH64_ABS64.
+          feature-aarch64-kernel-mode-codegen }
+        ((TargetArch = TARGET_AARCH64) and CStaticDataMode and EmitObjMode)) and
        (not EmitSharedMode) then
       CPlaceGlobalInData(idx, gAlign);
     if idx >= 0 then
@@ -20839,7 +20843,11 @@ begin
         { an i386 object in static-data mode (--freestanding, -ffreestanding,
           --c-static-data): the writer relocates baked addresses since
           feature-c-i386-objects-bake-c-initialisers }
-        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode)) and
+        ((TargetArch = TARGET_I386) and CStaticDataMode and EmitObjMode) or
+        { an aarch64 object likewise: its writer is x86-64's body, and its
+          .rela.data carries the baked addresses as R_AARCH64_ABS64.
+          feature-aarch64-kernel-mode-codegen }
+        ((TargetArch = TARGET_AARCH64) and CStaticDataMode and EmitObjMode)) and
        (not EmitSharedMode) then
       CPlaceGlobalInData(idx, gAlign);
     { Record a multidimensional array's shape so `a[i][j]` strides correctly and
