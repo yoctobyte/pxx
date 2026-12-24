@@ -12525,7 +12525,7 @@ begin
 end;
 
 function PyIntegralOf(const x: Variant; const dunder: AnsiString; mode: Integer): Variant;
-var t: Int64; d: Double; o: TObject;
+var t: Int64; d: Double; o: TObject; r: Variant;
 begin
   t := pyvartag(x);
   if (t = 1) or (t = 2) or (t >= 8192) then begin Result := x; Exit; end;
@@ -12534,6 +12534,12 @@ begin
   begin
     o := TObject(Pointer(PPyVarRec(@x)^.Payload));
     if PyUserObjNoArgDunder(o, dunder, Result) then Exit;
+    { floor and ceil then take its __float__ or __index__, trunc does not }
+    if (mode <> 0) and (PyUserObjNoArgDunder(o, '__float__', r) or PyUserObjNoArgDunder(o, '__index__', r)) then
+    begin
+      Result := PyIntegralOf(r, dunder, mode);
+      Exit;
+    end;
   end;
   if (mode = 0) and (t <> 3) then
     raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __trunc__ method');
