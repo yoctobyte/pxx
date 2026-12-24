@@ -21955,6 +21955,20 @@ begin
       rv32_jalr(reg_ra, reg_t0, 0);
       Exit;
     end;
+    { aarch64 and arm32 had no arm here and fell through to the x86-64 block
+      below: an external called through EmitCallProc (the stack protector's
+      __stack_chk_fail in a --freestanding object, from a939a71553) was x86
+      bytes in aarch64 code. IR_CALL calls externals through these two. }
+    if TargetArch = TARGET_AARCH64 then
+    begin
+      EmitExternalCallA64(extIdx);
+      Exit;
+    end;
+    if TargetArch = TARGET_ARM32 then
+    begin
+      EmitExternalCallArm32(extIdx);
+      Exit;
+    end;
     { Realign the stack to 16 bytes for the SysV call: our internal call
       convention does not keep rsp 16-aligned at every call site, but C
       callees (GTK/GLib) use aligned SSE (movaps) and fault otherwise. This

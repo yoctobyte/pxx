@@ -254,3 +254,28 @@ arch.mk does that).
 Still absolute: `@proc` / `&function` (ProcAddrFix, an 8-byte literal
 against .text; dce.inc reads those fixups in several places). The stub
 takes no function's address.
+
+## 2026-12-24 (pxx2): size, and -O3 under --freestanding
+
+Rainyday's kernel by pxx: .text 7.4 MB against clang -O2's 1.0 MB, and -O
+levels made no difference. Measured on net/nft.o (446 KB, clang 59 KB):
+- EmitLoadImmA64 put every value outside 0..65535 in an inline literal
+  (`ldr; b; .quad`), every negative frame offset among them. Now movz/movn
+  + movk.
+- A local or value parameter near x29 is one ldur/stur, not an immediate,
+  an add and the access; A64FrameAddr9 is one sub/add immediate.
+- A constant right operand skips the push/pop staging at every level (it
+  was an -O3 arm).
+- IR_JUMP_IF_FALSE on a compare: `cmp; b.!c` instead of `cmp; cset; cbz`.
+nft.o 446 -> 216 KB; the kernel's .text 7.4 -> 3.6 MB. Boots directly and
+by UEFI.
+
+A bug from a939a71553: EmitCallProc had no aarch64 (or arm32) arm for an
+external, so the stack protector's call to __stack_chk_fail in a
+--freestanding object fell through to the x86-64 sequence: x86 bytes in
+aarch64 code, run on a detected smash. Its `xmm` text also made -O3 refuse
+111 kernel objects as "float arithmetic". Both gone; the kernel builds and
+boots at -O3 (.text 4.0 MB). Row c_ssp26_a64_failcall.
+
+Still bigger than clang: operands are staged through the stack (push x0,
+evaluate, pop), and call arguments go through temps.

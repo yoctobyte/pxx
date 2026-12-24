@@ -947,10 +947,30 @@ end;
   EmitLoadVarA64 reads the register, EmitStoreVarA64 dual-writes + refreshes,
   EmitProcEpilog's aarch64 branch restores the caller's registers. }
 
+{ x9 := x29 + off: one sub/add immediate for a frame slot within 4095 of
+  x29, which is nearly all of them. }
 procedure A64FrameAddr9(off: Integer);
 begin
-  EmitLoadImmA64(9, off);
-  EmitI32($8B0903A9);                    { add x9, x29, x9 }
+  if (off < 0) and (off >= -4095) then
+    EmitI32($D10003A9 or (LongWord(-off) shl 10))      { sub x9, x29, #-off }
+  else if (off >= 0) and (off <= 4095) then
+    EmitI32($910003A9 or (LongWord(off) shl 10))       { add x9, x29, #off }
+  else
+  begin
+    EmitLoadImmA64(9, off);
+    EmitI32($8B0903A9);                                { add x9, x29, x9 }
+  end;
+end;
+
+{ A slot ldur/stur reaches straight off x29: a signed 9-bit offset. }
+function A64FrameImm9(off: Integer): Boolean;
+begin
+  A64FrameImm9 := (off >= -256) and (off <= 255);
+end;
+
+function A64Imm9Field(off: Integer): LongWord;
+begin
+  A64Imm9Field := (LongWord(off) and $1FF) shl 12;
 end;
 
 procedure FloatPoolSaveA64;
@@ -1351,6 +1371,42 @@ begin
     stays broken, and this one had already drifted (see the dyn-array guard
     above, added to the store side and forgotten on the load side). }
 
+  { A local or a value parameter near x29: one ldur straight off the frame
+    pointer, where the address used to be formed in x9 first (an immediate,
+    an add, then the load). Same widths and extensions as the ladder below. }
+  if (Syms[idx].Kind <> skGlobal) and
+     not ((Syms[idx].Kind = skParam) and Syms[idx].IsRef) and
+     not ((tk = tyExtended) and not Syms[idx].IsArray) and
+     A64FrameImm9(Syms[idx].Offset) then
+  begin
+    if tk = tySingle then
+    begin
+      EmitI32($B84003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd));  { ldur w(rd), [x29, #off] }
+      EmitI32($1E270000 or (rd shl 5));  { fmov s0, w(rd) }
+      EmitI32($1E22C000);                { fcvt d0, s0 }
+      EmitI32($9E660000 or rd);          { fmov x(rd), d0 }
+      Exit;
+    end;
+    if sz = 1 then
+    begin
+      if sgn then EmitI32($388003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd))
+      else EmitI32($384003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd));
+    end
+    else if sz = 2 then
+    begin
+      if sgn then EmitI32($788003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd))
+      else EmitI32($784003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd));
+    end
+    else if sz = 4 then
+    begin
+      if sgn then EmitI32($B88003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd))
+      else EmitI32($B84003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd));
+    end
+    else
+      EmitI32($F84003A0 or A64Imm9Field(Syms[idx].Offset) or LongWord(rd));
+    Exit;
+  end;
+
   { x9 := the address to load from. }
   if Syms[idx].Kind = skGlobal then
   begin
@@ -1650,10 +1706,12 @@ begin
       EmitLoadGlobAddrA64(1, Syms[idx].Offset);
       EmitI32($B9000020);  { str w0, [x1] }
     end
+    else if not ((Syms[idx].Kind = skParam) and Syms[idx].IsRef) and
+            A64FrameImm9(Syms[idx].Offset) then
+      EmitI32($B80003A0 or A64Imm9Field(Syms[idx].Offset))   { stur w0, [x29, #off] }
     else
     begin
-      EmitLoadImmA64(9, Syms[idx].Offset);
-      EmitI32($8B0903A9);  { add x9, x29, x9 }
+      A64FrameAddr9(Syms[idx].Offset);
       if (Syms[idx].Kind = skParam) and Syms[idx].IsRef then
       begin
         EmitI32($F9400121);  { ldr x1, [x9] }
@@ -1706,10 +1764,18 @@ begin
       is unaffected: at OptLevel >= 3 it re-extends x0 and never reads memory,
       which is exactly why RegcallRefreshResidentFromX0A64 had to land first. }
   end
+  else if not ((Syms[idx].Kind = skParam) and Syms[idx].IsRef) and
+          A64FrameImm9(Syms[idx].Offset) then
+  begin
+    { a local or value parameter near x29: one stur }
+    if sz = 1 then EmitI32($380003A0 or A64Imm9Field(Syms[idx].Offset))       { sturb w0 }
+    else if sz = 2 then EmitI32($780003A0 or A64Imm9Field(Syms[idx].Offset))  { sturh w0 }
+    else if sz = 4 then EmitI32($B80003A0 or A64Imm9Field(Syms[idx].Offset))  { stur w0 }
+    else EmitI32($F80003A0 or A64Imm9Field(Syms[idx].Offset));                { stur x0 }
+  end
   else
   begin
-    EmitLoadImmA64(9, Syms[idx].Offset);
-    EmitI32($8B0903A9);  { add x9, x29, x9 }
+    A64FrameAddr9(Syms[idx].Offset);
     if (Syms[idx].Kind = skParam) and Syms[idx].IsRef then
     begin
       EmitI32($F9400121);  { ldr x1, [x9] }
@@ -1777,8 +1843,13 @@ end;
   compare of unsigned operands; without it `(size_t)x <= 0xFFFF...F` used the
   signed `le` and read the RHS as -1 (bug-aarch64-unsigned-compare, the lua
   luaM_limitN limit=-1 wall). eq/ne are sign-agnostic. }
+var
+  { where the last compare's `cset x0, c` was emitted, for IR_JUMP_IF_FALSE }
+  A64LastCsetPos: Integer;
+
 procedure EmitSetccA64Ex(opTk: Integer; isUnsigned: Boolean);
 begin
+  A64LastCsetPos := CodeLen;
   if opTk = Ord(tkEq) then EmitAsmA64('cset x0, eq')
   else if opTk = Ord(tkNeq) then EmitAsmA64('cset x0, ne')
   else if opTk = Ord(tkLt) then begin if isUnsigned then EmitAsmA64('cset x0, lo') else EmitAsmA64('cset x0, lt') end
@@ -1800,6 +1871,7 @@ procedure EmitSetccA64Float(opTk: Integer);
   so use the FP-safe `mi` (N==1) for < and `ls` (C==0 or Z==1) for <=. eq/ne
   (Z-based) and gt/ge (N==V, both 0 on unordered) are already correct. }
 begin
+  A64LastCsetPos := CodeLen;
   if opTk = Ord(tkEq) then EmitAsmA64('cset x0, eq')
   else if opTk = Ord(tkNeq) then EmitAsmA64('cset x0, ne')
   else if opTk = Ord(tkLt) then EmitAsmA64('cset x0, mi')
@@ -3355,7 +3427,13 @@ begin
             the stack, and there the deferred read has to move with it. }
           w1ExtLA64 := W1ExtLeftEligibleA64(node, left, op);
 
-        if (OptLevel >= 3) and (IRKind[right] = IR_CONST_INT) then
+        { A constant right at EVERY level, not only -O3: it has no side
+          effects and reads nothing, so loading it after the left is the same
+          program. Below -O3 both fold registers are 0 and this is just
+          `x0 = left; x1 = #k` -- the general arm spent five instructions on
+          it (push x0, the constant into x0, mov x1, pop x0), the commonest
+          sequence in Rainyday's aarch64 kernel. }
+        if (IRKind[right] = IR_CONST_INT) then
         begin
           if (w1CmpLA64 = 0) and (w1ExtLA64 = 0) then
             IREmitNodeAarch64(left);            { x0 = left }
@@ -5802,7 +5880,7 @@ begin
 end;
 
 procedure IREmitMachineCodeAarch64;
-var i, lblId, pos, targetOffset, f, si, classIdx, procIdx, excSkip, sz: Integer;
+var i, lblId, pos, targetOffset, f, si, classIdx, procIdx, excSkip, sz, k: Integer;
 begin
   { Clear only this body's labels ([0, IRLabelCount) — see IREmitMachineCode). }
   for i := 0 to IRLabelCount - 1 do
@@ -5904,11 +5982,39 @@ begin
       IR_JUMP_IF_FALSE:
         begin
           lblId := IRA[i];
+          A64LastCsetPos := -1;
           IREmitNodeAarch64(IRB[i]); { condition -> x0 }
           { a 128-bit condition is true when EITHER half is non-zero }
           if A64I128Node(IRB[i]) then
             EmitI32($AA010000);      { orr x0, x0, x1 }
-          if LabelPositions[lblId] <> -1 then
+          { A compare as the whole condition ends in `cset x0, c`, which is
+            csinc x0, xzr, xzr, !c: `cbz x0` after it is `b.!c`, with !c the
+            cset's own condition field. The cset goes and the branch reads the
+            flags (cset does not change them). Only when the condition node IS
+            the compare and the cset is its last word, so nothing can branch
+            to the point between them; float conditions are the FP-safe ones
+            (EmitSetccA64Float), inverted the same way. }
+          if (IRKind[IRB[i]] = IR_BINOP) and (A64LastCsetPos >= 0) and
+             (A64LastCsetPos = CodeLen - 4) and
+             (Code[CodeLen - 4] = $E0) and ((Code[CodeLen - 4 + 1] and $0F) = $07) and
+             (Code[CodeLen - 4 + 2] = $9F) and (Code[CodeLen - 4 + 3] = $9A) then
+          begin
+            k := (Code[CodeLen - 4 + 1] shr 4) and $F;   { the cset's field: !c }
+            Dec(CodeLen, 4);
+            A64LastCsetPos := -1;
+            if LabelPositions[lblId] <> -1 then
+              EmitI32($54000000 or LongWord(k) or
+                      ((LongWord((LabelPositions[lblId] - CodeLen) div 4) and $7FFFF) shl 5))
+            else
+            begin
+              if LabelFixupCount >= MAX_IR then Error('label fixup overflow');
+              LabelFixupPos[LabelFixupCount] := CodeLen;
+              LabelFixupTarget[LabelFixupCount] := lblId;
+              Inc(LabelFixupCount);
+              EmitI32($54000000 or LongWord(k));                     { b.!c (patched) }
+            end;
+          end
+          else if LabelPositions[lblId] <> -1 then
             EmitAsmA64(['cbz x0, %', LabelPositions[lblId] - CodeLen])
           else
           begin

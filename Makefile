@@ -24457,6 +24457,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 -O3 -fstack-protector-strong test/c_stack_protector_strong.c $(TESTTMP)/c_ssp26_a64o3 > /dev/null
 	tools/expect_same.sh c_ssp26_a64_o3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_ssp26_a64o3; echo rc=$$?)" "$$(printf 'ssp 3\nin bounds 65 43\nstack smashed\nrc=42')"
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding -fstack-protector-strong test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_a64rule.o > /dev/null
+	# each epilogue check (cmp x9, x10) calls __stack_chk_fail by bl: the call
+	# was x86-64 bytes in an aarch64 object (EmitCallProc had no aarch64 arm
+	# for an external), so a smash in a kernel ran garbage. 0 calls before.
+	tools/expect_same.sh c_ssp26_a64_failcall "$$(readelf -rW $(TESTTMP)/c_ssp26_a64rule.o | grep -c 'CALL26.*__stack_chk_fail') $$(llvm-objdump-21 -d $(TESTTMP)/c_ssp26_a64rule.o | grep -c 'cmp	x9, x10') $$(llvm-objdump-21 -d $(TESTTMP)/c_ssp26_a64rule.o | grep -c '<unknown>')" "11 11 0"
 	tools/expect_same.sh c_ssp26_a64_rule "$$(llvm-objdump-21 -dr $(TESTTMP)/c_ssp26_a64rule.o | awk '/^[0-9a-f]+ <[a-z]+>:$$/ {f=$$2; gsub(/[<>:]/, "", f)} /__stack_chk_guard/ {print f}' | uniq | tr '\n' ' ')" "arr nested addr saddr sarr "
 	tools/expect_same.sh c_ssp26_tls "$$(./$(COMPILER) --emit-obj -fstack-protector-strong test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_x.o 2>&1; echo rc=$$?)" "$$(printf -- '-fstack-protector-strong needs -mstack-protector-guard=global (the TLS guard is not implemented)\nrc=1')"
 	# __stack_chk_fail in another object (Rainyday's kernel): the failure call

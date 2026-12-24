@@ -2559,20 +2559,49 @@ begin
   Result := StrCount; Inc(StrCount);
 end;
 
+{ x[rd] := v. movz, or movn where more 16-bit chunks are all ones than
+  zero, then a movk for each chunk left: 1 to 4 words, most often 1. Every
+  value outside 0..65535 was `ldr xD, [pc+8]; b .+12; .quad v`, four words
+  with a load and a taken branch -- every frame slot offset among them
+  (they are negative), so each local access in a kernel cost five words
+  where clang's costs one. Variable length; nothing patches the result. }
 procedure EmitLoadImmA64(rd: Integer; v: Int64);
+var i, nz, nf, first: Integer; c: LongWord; useN: Boolean;
 begin
   if (v >= 0) and (v <= 65535) then
-    EmitI32($D2800000 + (v shl 5) + rd)
-  else
   begin
-    { Fallback to PC-relative load }
-    if (rd >= 0) and (rd <= 30) then
-      EmitI32($58000040 + rd)  { ldr x[rd], [pc+8] }
-    else
-      Error('target aarch64: unsupported constant destination register');
-    EmitI32($14000003);  { b [pc+12] }
-    EmitI64(v);
+    EmitI32($D2800000 + (v shl 5) + rd);
+    Exit;
   end;
+  if (rd < 0) or (rd > 30) then
+    Error('target aarch64: unsupported constant destination register');
+  nz := 0; nf := 0;
+  for i := 0 to 3 do
+  begin
+    c := LongWord((v shr (16 * i)) and $FFFF);
+    if c <> 0 then Inc(nz);
+    if c <> $FFFF then Inc(nf);
+  end;
+  useN := nf < nz;
+  first := -1;
+  for i := 0 to 3 do
+  begin
+    c := LongWord((v shr (16 * i)) and $FFFF);
+    if useN and (c = $FFFF) then Continue;
+    if (not useN) and (c = 0) then Continue;
+    if first < 0 then
+    begin
+      first := i;
+      if useN then
+        EmitI32($92800000 or (LongWord(i) shl 21) or ((c xor $FFFF) shl 5) or LongWord(rd))  { movn }
+      else
+        EmitI32($D2800000 or (LongWord(i) shl 21) or (c shl 5) or LongWord(rd));          { movz }
+    end
+    else
+      EmitI32($F2800000 or (LongWord(i) shl 21) or (c shl 5) or LongWord(rd));            { movk }
+  end;
+  if first < 0 then   { all ones: movn xD, #0 }
+    EmitI32($92800000 or LongWord(rd));
 end;
 
 procedure EmitwriteCharA64;
