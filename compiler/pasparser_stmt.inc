@@ -10648,7 +10648,9 @@ begin
               ASTLeft[node]  := valNode;
               ASTRight[node] := CurASTNode;
             end
-            else if not ASTNodeIsCall(node) then
+            else if (not ASTNodeIsCall(node)) and
+                    (ASTKind[node] <> AN_IF) and (ASTKind[node] <> AN_BLOCK) and
+                    (ASTKind[node] <> AN_SEQ) then   { `PObj(p)^.Free` is an if }
               Error('statement is neither a call nor an assignment');
           end;
 

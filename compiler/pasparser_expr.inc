@@ -1244,7 +1244,12 @@ begin
             the node `c := nil` builds. Aggregates keep the materialised static
             above -- they are the case that cannot be a literal at all.
             bug-a-an-assignment-is-not-type-checked-at-all (follow-up) }
+          { the zero of a dynamic array is nil; ParseTypeKind answers its element }
+          dfAi := -1;
+          if CurTok.Kind = tkIdent then dfAi := FindArrayType(CurTok.SVal);
+          if (dfAi >= 0) and not ArrTypeIsDyn[dfAi] then dfAi := -1;
           dfTk := ParseTypeKind;
+          if dfAi >= 0 then dfTk := tyPointer;
           node := AllocNode(AN_INT_LIT);
           ASTIVal[node] := 0;
           if TypeIsManagedStr(dfTk) or TypeIsFrozenString(dfTk) then
@@ -1256,6 +1261,24 @@ begin
           end
           else if (dfTk = tyClass) or (dfTk = tyPointer) then
             ASTTk[node] := Ord(tyPointer)
+          else if dfTk = tySet then
+          begin
+            node := AllocNode(AN_SET_LIT);
+            ASTTk[node] := Ord(tySet);
+            ASTLeft[node] := -1;
+            ASTSLen[node] := 0;
+          end
+          else if dfTk = tyVariant then
+          begin
+            { Unassigned, not the integer 0: a zeroed hidden static, as for an aggregate }
+            dfSaveStatic := AllocStaticLocal;
+            AllocStaticLocal := True;
+            dfSym := AllocVar('', tyVariant);
+            AllocStaticLocal := dfSaveStatic;
+            node := AllocNode(AN_IDENT);
+            ASTIVal[node] := dfSym;
+            ASTTk[node] := Ord(tyVariant);
+          end
           else
           begin
             { every ordinal, char, bool, float and enum: the integer zero, as
@@ -1609,6 +1632,9 @@ begin
       end
       else
       begin
+        { `@PShortString(p)^[1]`: the lvalue parser knows alias rows only }
+        if (idx < 0) and (Tokens[TokPos].Kind = tkLParen) and (FindTypeAlias(name) < 0) then
+          EnsureBuiltinPtrAlias(name);
         Next;
         valNode := ParseLValueAST(idx, TokPos - 2);
         node := AllocNode(AN_ADDR);
@@ -5344,6 +5370,18 @@ begin
           else
             ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_CLASS, ci);
         end
+        else if (CaseEqual(tiName, 'widestring') or CaseEqual(tiName, 'unicodestring') or
+                 ((tiAlias >= 0) and (not AliasIsDistinct[tiAlias]) and (AliasTk[tiAlias] = Ord(tyAnsiString)) and
+                  (AliasStrElemTk[tiAlias] <> 0) and (AliasStrElemTk[tiAlias] <> Ord(tyChar)))) then
+        begin
+          ASTLeft[node] := 1;
+          ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ORD, TYPEINFO_KEY_WIDESTR);
+        end
+        else if CaseEqual(tiName, 'widechar') or CaseEqual(tiName, 'unicodechar') then
+        begin
+          ASTLeft[node] := 1;
+          ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ORD, TYPEINFO_KEY_WIDECHAR);
+        end
         else if tiTk <> tyUnknown then
         begin
           ASTLeft[node] := 1;
@@ -5358,6 +5396,11 @@ begin
         begin
           ASTLeft[node] := 1;
           ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ALIAS, tiAlias);
+        end
+        else if CaseEqual(tiName, 'tclass') then
+        begin
+          ASTLeft[node] := 1;
+          ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ORD, TYPEINFO_KEY_CLASSREF);
         end
         else
           Error('TypeInfo is not supported for type: ' + tiName);
@@ -9035,7 +9078,9 @@ begin
               ctorSig := ClassCtorArraySigAt(ctorCi, ctorArgN, ctorNm);
               if ctorSig >= 0 then
                 ctorBrk := TryParseBracketArgForSlot(ctorSig, ctorArgN + 1);
-            end;
+            end
+            else
+              ctorBrk := TryDelphiBareProcArg;
             if ctorBrk >= 0 then
               CurASTNode := ctorBrk
             else
@@ -9251,10 +9296,16 @@ begin
           begin
             { `TClassName.ClassMethod(...)` in an EXPRESSION. Self is the class named,
               which is exactly what makes `TMyTest.Suite` see Self = TMyTest. }
-            mpi := UMthProc_[mmi];
+            mcCtorNm := GetTokenStr(TokPos+1);
             Next; { consume class name }
             Expect(tkDot, '.');
             Next; { consume method name }
+            { the overload the ARGUMENTS name: the lookup above took the first
+              method of the name, whatever its parameters.
+              bug-p-an-overloaded-class-function-called-in-an-expression-runs-the-first-one }
+            i := FindUMethOverloadAhead(ci, mcCtorNm, CountCallArgsAhead);
+            if (i >= 0) and UMthIsStatic[i] then mmi := i;
+            mpi := UMthProc_[mmi];
             mselfArg := AllocNode(AN_CLASSREF);
             { hostCi, not ci, when a class helper claimed the name: ci is the
               HELPER row, which has no VMT of its own, and Delphi passes the

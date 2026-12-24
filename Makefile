@@ -20528,6 +20528,56 @@ test-core: $(COMPILER)
 	$(TESTTMP)/dateutilsfpc | diff -u test/test_dateutils_against_fpc.expected -
 	./$(COMPILER) test/test_pascal_rtl_mix_two.pas $(TESTTMP)/pasmix2 > /dev/null
 	$(TESTTMP)/pasmix2 | diff -u test/test_pascal_rtl_mix_two.expected -
+	./$(COMPILER) test/test_generic_nested_class_and_outer_property.pas $(TESTTMP)/gennestprop > /dev/null
+	$(TESTTMP)/gennestprop | diff -u test/test_generic_nested_class_and_outer_property.expected -
+	./$(COMPILER) test/test_generic_nested_enumerator_property.pas $(TESTTMP)/gennestprop2 > /dev/null
+	$(TESTTMP)/gennestprop2 | diff -u test/test_generic_nested_enumerator_property.expected -
+	./$(COMPILER) test/test_generic_class_array_type_per_type.pas $(TESTTMP)/genarrtype > /dev/null
+	$(TESTTMP)/genarrtype | diff -u test/test_generic_class_array_type_per_type.expected -
+	./$(COMPILER) test/test_bare_routine_name_as_a_method_argument.pas $(TESTTMP)/barerout > /dev/null
+	$(TESTTMP)/barerout | diff -u test/test_bare_routine_name_as_a_method_argument.expected -
+	./$(COMPILER) test/test_generic_comparer_over_an_interface.pas $(TESTTMP)/gencmpintf > /dev/null
+	$(TESTTMP)/gencmpintf | diff -u test/test_generic_comparer_over_an_interface.expected -
+	./$(COMPILER) test/test_default_of_a_set_variant_and_interface.pas $(TESTTMP)/defsetvar > /dev/null
+	$(TESTTMP)/defsetvar | diff -u test/test_default_of_a_set_variant_and_interface.expected -
+	./$(COMPILER) test/test_unit_generic_of_a_program_record_field.pas $(TESTTMP)/ugenprog1 > /dev/null
+	$(TESTTMP)/ugenprog1 | diff -u test/test_unit_generic_of_a_program_record_field.expected -
+	./$(COMPILER) test/test_unit_generic_of_a_program_record_in_code.pas $(TESTTMP)/ugenprog2 > /dev/null
+	$(TESTTMP)/ugenprog2 | diff -u test/test_unit_generic_of_a_program_record_in_code.expected -
+	./$(COMPILER) test/test_overload_method_pointer_or_routine.pas $(TESTTMP)/ovmptr > /dev/null
+	$(TESTTMP)/ovmptr | diff -u test/test_overload_method_pointer_or_routine.expected -
+	./$(COMPILER) test/test_class_function_overload_in_an_expression.pas $(TESTTMP)/ovclsfn > /dev/null
+	$(TESTTMP)/ovclsfn | diff -u test/test_class_function_overload_in_an_expression.expected -
+	./$(COMPILER) test/test_generic_base_of_a_specialization.pas $(TESTTMP)/genbasespec > /dev/null
+	$(TESTTMP)/genbasespec | diff -u test/test_generic_base_of_a_specialization.expected -
+	./$(COMPILER) test/test_generic_method_returns_its_array.pas $(TESTTMP)/genarrres > /dev/null
+	$(TESTTMP)/genarrres | diff -u test/test_generic_method_returns_its_array.expected -
+	./$(COMPILER) test/test_method_array_result_before_its_body.pas $(TESTTMP)/arrresfwd > /dev/null
+	$(TESTTMP)/arrresfwd | diff -u test/test_method_array_result_before_its_body.expected -
+	./$(COMPILER) test/test_free_through_a_pointer_cast.pas $(TESTTMP)/freecast > /dev/null
+	$(TESTTMP)/freecast | diff -u test/test_free_through_a_pointer_cast.expected -
+	./$(COMPILER) test/test_pshortstring_cast.pas $(TESTTMP)/pshortcast > /dev/null
+	$(TESTTMP)/pshortcast | diff -u test/test_pshortstring_cast.expected -
+	./$(COMPILER) test/test_pshortstring_uses.pas $(TESTTMP)/pshortuse > /dev/null
+	$(TESTTMP)/pshortuse | diff -u test/test_pshortstring_uses.expected -
+	./$(COMPILER) test/test_index_a_pointer_to_a_short_string.pas $(TESTTMP)/ptrshort1 > /dev/null
+	$(TESTTMP)/ptrshort1 | diff -u test/test_index_a_pointer_to_a_short_string.expected -
+	./$(COMPILER) test/test_index_a_pointer_to_a_short_string_everywhere.pas $(TESTTMP)/ptrshort2 > /dev/null
+	$(TESTTMP)/ptrshort2 | diff -u test/test_index_a_pointer_to_a_short_string_everywhere.expected -
+	./$(COMPILER) test/test_index_an_element_of_an_array_of_pointers.pas $(TESTTMP)/ptrarrel > /dev/null
+	$(TESTTMP)/ptrarrel | diff -u test/test_index_an_element_of_an_array_of_pointers.expected -
+	./$(COMPILER) test/test_index_the_pointer_a_method_returns.pas $(TESTTMP)/ptrmethres > /dev/null
+	$(TESTTMP)/ptrmethres | diff -u test/test_index_the_pointer_a_method_returns.expected -
+	./$(COMPILER) test/test_generics_defaults.pas $(TESTTMP)/gendefaults > /dev/null
+	$(TESTTMP)/gendefaults | diff -u test/test_generics_defaults.expected -
+	./$(COMPILER) test/test_generics_collections.pas $(TESTTMP)/gencoll1 > /dev/null
+	$(TESTTMP)/gencoll1 | diff -u test/test_generics_collections.expected -
+	./$(COMPILER) test/test_generics_collections_random.pas $(TESTTMP)/gencoll2 > /dev/null
+	$(TESTTMP)/gencoll2 | diff -u test/test_generics_collections_random.expected -
+	./$(COMPILER) test/test_generics_collections_no_leak.pas $(TESTTMP)/gencoll3 > /dev/null
+	$(TESTTMP)/gencoll3 | diff -u test/test_generics_collections_no_leak.expected -
+	./$(COMPILER) test/test_generics_collections_alone.pas $(TESTTMP)/gencoll4 > /dev/null
+	$(TESTTMP)/gencoll4 | diff -u test/test_generics_collections_alone.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

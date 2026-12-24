@@ -207,6 +207,7 @@ type
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     DataPtr: Pointer;    { category-specific, see above; nil if none }
     {$ifdef CPU32} _pad_data: LongInt; {$endif}
+    function Name: string;   { FPC: the type's name }
   end;
   PTypeInfo = ^TTypeInfoHdr;
 
@@ -1066,6 +1067,11 @@ begin
     PMethod(addr)^.Code := v.Code;
     PMethod(addr)^.Data := v.Data;
   end;
+end;
+
+function TTypeInfoHdr.Name: string;
+begin
+  if NamePtr = nil then Result := '' else Result := NamePtr^;
 end;
 
 function GetTypeData(TypeInfo: PTypeInfo): PTypeData;

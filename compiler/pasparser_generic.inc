@@ -357,6 +357,8 @@ begin
   Result := j;
 end;
 
+function NestedSpecAlias(ts, i, gEnd: Integer): AnsiString; forward;
+
 function NestedSpecGroup(ts, i, count: Integer): Integer;
 var j, k, ti: Integer; nm: AnsiString; scanning: Boolean;
 begin
@@ -412,6 +414,8 @@ begin
   begin
     if j >= count then Exit;
     if not IsConcreteTypeArgKind(TemplateTokens[ts + j].Kind) then Exit;
+    k := NestedSpecGroup(ts, j, count);   { `TList<TPair<K, V>>`: a group as the argument }
+    if k >= 0 then j := k;
     Inc(j);
     if (j < count) and (TemplateTokens[ts + j].Kind = tkComma) then Inc(j)
     else scanning := False;
@@ -423,9 +427,24 @@ end;
 { One argument token of such a group, mapped through the substitution set in
   force (SpecSub*): a reference to the enclosing template's parameter becomes
   the concrete type it is being specialized with. }
-procedure NestedSpecArg(ts, at: Integer; var t: TRawToken);
+procedure NestedSpecArg(ts: Integer; var at: Integer; count: Integer; var t: TRawToken);
+{ at: left on the argument's last token }
 var k: Integer; nm, hn: AnsiString;
 begin
+  k := NestedSpecGroup(ts, at, count);
+  if k >= 0 then
+  begin
+    { an argument that is a specialization itself goes by its own alias
+      bug-p-a-specialization-of-a-specialization-inside-a-generic-class-is-refused }
+    nm := NestedSpecAlias(ts, at, k);
+    t.Kind := tkIdent;
+    t.IVal := 0;
+    t.Line := TemplateTokens[ts + at].Line;
+    t.SOffset := TokCharsAppend(nm);
+    t.SLen := Length(nm);
+    at := k;
+    Exit;
+  end;
   t.Kind := TemplateTokens[ts + at].Kind;
   t.IVal := TemplateTokens[ts + at].IVal;
   t.Line := TemplateTokens[ts + at].Line;
@@ -465,7 +484,7 @@ begin
   begin
     if TemplateTokens[ts + j].Kind <> tkComma then
     begin
-      NestedSpecArg(ts, j, t);
+      NestedSpecArg(ts, j, gEnd, t);
       Result := Result + '$' + GetTokenStrFromRaw(t.SOffset, t.SLen);
     end;
     Inc(j);
@@ -1848,78 +1867,6 @@ begin
   end;
 end;
 
-function DGenVarSectionAnchor(fromIdx, useIdx: Integer): Integer;
-{ The `var` / `const` / `threadvar` keyword opening the TOP-LEVEL declaration
-  section that holds useIdx, or -1 when the use is not in one.
-
-  For DelphiRewriteGenericUses' fallback, which declares the alias at the
-  sweep start. For a template that came in through a uses clause, or ambiently
-  (TArray, from builtin/sysgenerics.pas), the sweep start is just after the
-  program header -- AHEAD of the program's own type section, so `var v:
-  specialize TArray<TE>` declared `TArray$TE = specialize TArray<TE>` before
-  TE existed and failed with `unknown type: TE`, reported against sysgenerics.
-  Declaring it in front of the var section instead (`type TArray$TE = ...;
-  var v: TArray$TE;`) is ordinary Pascal and comes after every type the
-  section can name.
-
-  Top level means outside parentheses (a `var` parameter is not a section),
-  type bodies (a `class var` / record section is not one either) and code
-  blocks. A `case` counts as a block only inside code: a variant record's
-  `case` shares its record's `end`. A later `type`, routine heading or `begin`
-  at top level ends the candidate, so the answer is always the section the use
-  is in, never an earlier one.
-  bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type }
-var k, paren, sdepth, bdepth, angEnd, last: Integer;
-begin
-  DGenVarSectionAnchor := -1;
-  paren := 0; sdepth := 0; bdepth := 0; last := -1;
-  k := fromIdx;
-  while k < useIdx do
-  begin
-    angEnd := DGenAngleGroupEnd(k, useIdx);
-    if angEnd > k then k := angEnd
-    else if Tokens[k].Kind = tkLParen then Inc(paren)
-    else if Tokens[k].Kind = tkRParen then Dec(paren)
-    else if (Tokens[k].Kind = tkBegin) or (Tokens[k].Kind = tkTry) or
-            (Tokens[k].Kind = tkAsm) or
-            ((Tokens[k].Kind = tkCase) and (bdepth > 0)) then
-      Inc(bdepth)
-    else if (Tokens[k].Kind = tkRecord) or
-            (DGenIdentIs(k, 'object') and ((k = 0) or (Tokens[k-1].Kind <> tkOf))) or
-            DGenIdentIs(k, 'interface') then
-      Inc(sdepth)
-    else if Tokens[k].Kind = tkClass then
-    begin
-      if DGenClassOpensBody(k, useIdx) then Inc(sdepth);
-    end
-    else if Tokens[k].Kind = tkEnd then
-    begin
-      if bdepth > 0 then Dec(bdepth)
-      else if sdepth > 0 then Dec(sdepth)
-      else Exit;   { left the scope the walk started in }
-    end
-    else if (paren = 0) and (sdepth = 0) and (bdepth = 0) then
-    begin
-      if ((Tokens[k].Kind = tkVar) or (Tokens[k].Kind = tkConst) or
-          DGenIdentIs(k, 'threadvar')) and
-         ((k = 0) or (Tokens[k-1].Kind <> tkClass)) then
-        last := k
-      else if (Tokens[k].Kind = tkType) or (Tokens[k].Kind = tkProcedure) or
-              (Tokens[k].Kind = tkFunction) or (Tokens[k].Kind = tkUses) or
-              DGenIdentIs(k, 'constructor') or DGenIdentIs(k, 'destructor') or
-              DGenIdentIs(k, 'implementation') or
-              DGenIdentIs(k, 'resourcestring') or DGenIdentIs(k, 'label') then
-      begin
-        if (Tokens[k].Kind <> tkType) or (k = 0) or (Tokens[k-1].Kind <> tkEq) then
-          last := -1;
-      end;
-    end;
-    Inc(k);
-  end;
-  if (paren = 0) and (sdepth = 0) and (bdepth = 0) then
-    DGenVarSectionAnchor := last;
-end;
-
 function DGenDeclAnchor(fromIdx, useIdx: Integer): Integer;
 var k, depth, paren, angEnd: Integer;
 begin
@@ -1986,6 +1933,156 @@ begin
       if Tokens[k].Kind = tkSemicolon then DGenDeclAnchor := k + 1;
     end;
     Inc(k);
+  end;
+end;
+
+function LTypeHeaderEnd(h: Integer; var hasBody: Boolean): Integer; forward;
+procedure LiftLocalTypeArgsOf(const fname: AnsiString; fromTok: Integer); forward;
+
+function DGenIsRoutineHeading(k: Integer): Boolean;
+{ Tokens[k] starts a routine's heading: not a procedural type, not a method
+  named after a keyword. }
+begin
+  Result := False;
+  if (k > 0) and (Tokens[k-1].Kind in [tkEq, tkColon, tkDot, tkLParen, tkComma, tkOf]) then Exit;
+  if (Tokens[k].Kind = tkProcedure) or (Tokens[k].Kind = tkFunction) then Result := True
+  else if DGenIdentIs(k, 'constructor') or DGenIdentIs(k, 'destructor') then
+    Result := Tokens[k+1].Kind = tkIdent
+  else if DGenIdentIs(k, 'operator') then
+    Result := (k > 0) and ((Tokens[k-1].Kind = tkSemicolon) or (Tokens[k-1].Kind = tkClass));
+end;
+
+function DGenDeclEnd(d: Integer): Integer;
+{ The `;` that ends the declaration Tokens[d] is in, class and record bodies
+  stepped over; the last token when there is none. }
+var q, dep, par: Integer;
+begin
+  q := d; dep := 0; par := 0;
+  while (q < TokCount) and (Tokens[q].Kind <> tkEOF) do
+  begin
+    if Tokens[q].Kind = tkLParen then Inc(par)
+    else if Tokens[q].Kind = tkRParen then Dec(par)
+    else if (Tokens[q].Kind = tkRecord) or
+            (DGenIdentIs(q, 'object') and (Tokens[q-1].Kind <> tkOf)) or
+            (DGenIdentIs(q, 'interface') and (Tokens[q-1].Kind = tkEq) and
+             (Tokens[q+1].Kind <> tkSemicolon)) then
+      Inc(dep)
+    else if Tokens[q].Kind = tkClass then
+    begin
+      if DGenClassOpensBody(q, TokCount) then Inc(dep);
+    end
+    else if Tokens[q].Kind = tkEnd then Dec(dep)
+    else if (Tokens[q].Kind = tkSemicolon) and (dep <= 0) and (par <= 0) then Break;
+    Inc(q);
+  end;
+  Result := q;
+end;
+
+function DGenRoutineEnd(k: Integer): Integer;
+{ The last token of the routine whose local declarations or body start at
+  Tokens[k], nested routines included. }
+var q, dep: Integer; hasBody: Boolean;
+begin
+  q := k;
+  while (q < TokCount) and (Tokens[q].Kind <> tkEOF) do
+  begin
+    if DGenIsRoutineHeading(q) then
+    begin
+      q := LTypeHeaderEnd(q, hasBody);
+      if hasBody then q := DGenRoutineEnd(q) + 1;
+    end
+    else if (Tokens[q].Kind = tkBegin) or (Tokens[q].Kind = tkAsm) then
+    begin
+      dep := 0;
+      while (q < TokCount) and (Tokens[q].Kind <> tkEOF) do
+      begin
+        if Tokens[q].Kind in [tkBegin, tkCase, tkTry, tkAsm] then Inc(dep)
+        else if Tokens[q].Kind = tkEnd then
+        begin
+          Dec(dep);
+          if dep = 0 then Break;
+        end;
+        Inc(q);
+      end;
+      if (q + 1 < TokCount) and (Tokens[q+1].Kind = tkSemicolon) then Inc(q);
+      Result := q;
+      Exit;
+    end
+    else if (Tokens[q].Kind = tkIdent) and (Tokens[q+1].Kind in [tkEq, tkLt, tkColon, tkComma]) then
+      q := DGenDeclEnd(q) + 1
+    else
+      Inc(q);
+  end;
+  Result := q;
+end;
+
+function DGenItemAnchor(fromIdx, useIdx: Integer; var ownType: Boolean): Integer;
+{ Where to declare the alias for the use at useIdx: in front of the top-level
+  item it is in, which comes after every type the use can name. A type
+  declaration takes it in its own section; a var/const section, a routine and
+  the main block get a `type` section in front of them (ownType). fromIdx is at
+  the top level, in a type section or just behind a uses clause. -1: not found.
+  Declaring it at the sweep start put `TList<TRec>` of a unit's template ahead
+  of the program's TRec, whenever the first use was in a routine, in the main
+  block or in a later type section.
+  bug-p-a-units-generic-of-a-program-type-first-used-in-code-is-an-unknown-type }
+var i, k, h, secAt, implAt: Integer; hasBody, inType: Boolean;
+begin
+  Result := -1;
+  ownType := False;
+  implAt := -1;
+  i := fromIdx;
+  while (i < TokCount) and (Tokens[i].Kind <> tkEOF) do
+  begin
+    if DGenIdentIs(i, 'implementation') and (Tokens[i+1].Kind <> tkEq) then
+    begin
+      if PasSrcOfTok(i) = PasSrcOfTok(fromIdx) then implAt := i;   { else a later file's }
+      Break;
+    end;
+    Inc(i);
+  end;
+  i := fromIdx;
+  secAt := fromIdx;
+  inType := True;
+  while (i <= useIdx) and (Tokens[i].Kind <> tkEOF) do
+  begin
+    if DGenIsRoutineHeading(i) then
+    begin
+      h := i;
+      if (h > fromIdx) and ((Tokens[h-1].Kind = tkClass) or DGenIdentIs(h - 1, 'generic')) then Dec(h);
+      k := LTypeHeaderEnd(i, hasBody);
+      if hasBody and (i > implAt) then k := DGenRoutineEnd(k) + 1;
+      if useIdx < k then begin Result := h; ownType := True; Exit; end;
+      i := k;
+    end
+    else if (Tokens[i].Kind = tkBegin) or (Tokens[i].Kind = tkAsm) or
+            ((Tokens[i+1].Kind <> tkEq) and
+             (DGenIdentIs(i, 'initialization') or DGenIdentIs(i, 'finalization'))) then
+    begin
+      Result := i; ownType := True;
+      Exit;
+    end
+    else if (Tokens[i].Kind = tkType) or (Tokens[i].Kind = tkVar) or (Tokens[i].Kind = tkConst) or
+            ((Tokens[i+1].Kind = tkIdent) and
+             (DGenIdentIs(i, 'threadvar') or DGenIdentIs(i, 'resourcestring'))) then
+    begin
+      secAt := i;
+      inType := Tokens[i].Kind = tkType;
+      Inc(i);
+    end
+    else if (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind in [tkEq, tkLt, tkColon, tkComma]) then
+    begin
+      k := DGenDeclEnd(i);
+      if useIdx <= k then
+      begin
+        if inType then Result := i
+        else begin Result := secAt; ownType := True; end;
+        Exit;
+      end;
+      i := k + 1;
+    end
+    else
+      Inc(i);
   end;
 end;
 
@@ -2407,6 +2504,40 @@ end;
   puts the tuple's alias at its use); the alias for TD.TE went behind the
   template, ahead of TD.
   bug-p-a-class-nested-type-as-a-specialization-argument-resolves-at-unit-scope }
+function DGenParamGroupEnd(j: Integer): Integer;
+{ Tokens[j] starts `X<...>` or `specialize X<...>` with a template parameter's
+  name inside: the index of its `>`. -1 otherwise. A group of concrete types is
+  left out: it becomes a plain alias in a round of its own. }
+var q, dep, kk: Integer; bound: Boolean;
+begin
+  Result := -1;
+  q := j;
+  if (Tokens[q].Kind = tkIdent) and (Tokens[q+1].Kind = tkIdent) and TokenCaseEqual(q, 'specialize') then Inc(q);
+  if (Tokens[q].Kind <> tkIdent) or (Tokens[q+1].Kind <> tkLt) then Exit;
+  dep := 0;
+  bound := False;
+  Inc(q);
+  while q < TokCount do
+  begin
+    if Tokens[q].Kind = tkLt then Inc(dep)
+    else if Tokens[q].Kind = tkGt then
+    begin
+      Dec(dep);
+      if dep = 0 then Break;
+    end
+    else if Tokens[q].Kind = tkIdent then
+    begin
+      for kk := 0 to SpecBoundNameCount - 1 do
+        if CaseEqual(GetTokenStrFromRaw(Tokens[q].SOffset, Tokens[q].SLen),
+                     GetTokenStrFromRaw(SpecBoundNameOff[kk], SpecBoundNameLen[kk])) then bound := True;
+    end
+    else if (Tokens[q].Kind <> tkComma) and (Tokens[q].Kind <> tkDot) and
+            not IsConcreteTypeArgKind(Tokens[q].Kind) then Exit;
+    Inc(q);
+  end;
+  if bound and (q < TokCount) then Result := q;
+end;
+
 function DGenQualAnchor(fromIdx: Integer; const path: AnsiString): Integer;
 var i, j, depth, paren: Integer;
     root: AnsiString;
@@ -2485,8 +2616,8 @@ var
   dgQCount: Integer;
   qPath, qMint: AnsiString;
   anchor: Integer;
-  vsec: Integer;       { DGenVarSectionAnchor's answer for a fallback anchor }
   ownType: Boolean;    { the alias goes in front of a var section, behind its own `type` }
+  grpArg: Boolean;     { an argument is itself a group -- DGenParamGroupEnd }
 begin
   DelphiRewriteGenericUses := 0;
   dgQCount := 0;
@@ -2501,6 +2632,9 @@ begin
     DelphiRewriteGenericUses := nIns;
     Exit;
   end;
+  { a type local to a routine goes to the top level first: the alias, and the
+    method bodies behind it, cannot be declared inside the routine }
+  LiftLocalTypeArgsOf(tname, insertAt);
   seenCnt := 0;
   i := insertAt;
   { `PXXDBG=p.dgen:<TemplateName>` — one template's whole sweep. The sweep is
@@ -2548,7 +2682,7 @@ begin
          (not TokenCaseEqual(i-1, 'specialize')))) then
     begin
       { collect the <...> argument list }
-      ok := True; na := 0;
+      ok := True; na := 0; grpArg := False;
       if specB then j := i + 3 else j := i + 2;
       while ok do
       begin
@@ -2586,7 +2720,12 @@ begin
             end;
           end
           else
+          begin
             argTok[na] := Tokens[j];
+            { an argument that is a group over an enclosing template's parameters }
+            k := DGenParamGroupEnd(j);
+            if k > j then begin grpArg := True; j := k; end;
+          end;
           Inc(na); Inc(j);
           if (j < TokCount) and (Tokens[j].Kind = tkComma) then Inc(j)
           else Break;
@@ -2631,7 +2770,7 @@ begin
           the deferred path (method impls) or the nested-specialization path
           (type references). Matching is by name against ANY parameter, not
           position: `TBar<V, K>` forwards the same names in the other order. }
-        isParamForm := False;
+        isParamForm := grpArg;
         for k := 0 to na - 1 do
           for kk := 0 to np - 1 do
             if (argTok[k].Kind = tkIdent) and
@@ -2795,20 +2934,12 @@ begin
       behind the template. -1 means the use is outside insertAt's type section
       and today's position is the only one that can work there -- see
       DGenDeclAnchor. }
-    anchor := DGenDeclAnchor(insertAt, seenUse[si]);
-    if (anchor < insertAt) or (anchor > seenUse[si]) then anchor := insertAt;
-    { ...and when that fallback lands at the sweep start but the use sits in a
-      later var/const section, declare the alias in front of THAT section, in
-      a type section of its own -- see DGenVarSectionAnchor. bug-p-specialize-tarray-of-a-program-type-in-a-var-section-is-an-unknown-type }
-    ownType := False;
-    if anchor = insertAt then
+    anchor := DGenItemAnchor(insertAt, seenUse[si], ownType);
+    if anchor < insertAt then
     begin
-      vsec := DGenVarSectionAnchor(insertAt, seenUse[si]);
-      if vsec > insertAt then
-      begin
-        anchor := vsec;
-        ownType := True;
-      end;
+      ownType := False;
+      anchor := DGenDeclAnchor(insertAt, seenUse[si]);
+      if (anchor < insertAt) or (anchor > seenUse[si]) then anchor := insertAt;
     end;
     sOff := TokCharsAppend('specialize');
     tOff := TokCharsAppend(tname);
@@ -4174,6 +4305,7 @@ begin
   QualPush(tkIdent, aliasNm, ln);
   QualPush(tkEq, '', ln);
   QualPush(tkIdent, 'specialize', ln);
+  NSpecIns[NSpecInsCnt - 1].IVal := SPEC_DECL_EMITTED;
   QualPush(tkIdent, tmplNm, ln);
   QualPush(tkLt, '', ln);
   for k := 0 to nArgs - 1 do
@@ -4845,6 +4977,7 @@ begin
     gEnd := NestedSpecGroup(ts, i, tc);
     if gEnd >= 0 then
     begin
+      ScanRangeForNestedSpecs(ts + i + 3, gEnd - i - 3, specName);   { its arguments' own, first }
       aliasNm := NestedSpecAlias(ts, i, gEnd);
       if (not CaseEqual(aliasNm, specName)) and (not NestedSpecKnown(aliasNm)) then
       begin
@@ -4864,7 +4997,7 @@ begin
           begin
             if TemplateTokens[ts + j].Kind <> tkComma then
             begin
-              NestedSpecArg(ts, j, NSpecArg[NSpecCount * MAX_TEMPLATE_PARAMS + na]);
+              NestedSpecArg(ts, j, gEnd, NSpecArg[NSpecCount * MAX_TEMPLATE_PARAMS + na]);
               Inc(na);
             end;
             Inc(j);
@@ -4954,9 +5087,11 @@ var
   nDeclEdges: Integer;   { NSpec entries below this came from the CLASS BODY }
   dup: Boolean;
   qPath: AnsiString;     { non-empty while the current argument is a dotted name }
+  emitted: Boolean;      { written by EmitSpecDecl, not by the user }
   hoistPending: Boolean; { some nested type of this template must be lifted out }
 begin
   Result := False;
+  emitted := CurTok.IVal = SPEC_DECL_EMITTED;
   Next; { consume 'specialize' }
   if CurTok.Kind <> tkIdent then Error('expected generic template name');
   templateName := CurTok.SVal; Next;
@@ -5028,6 +5163,13 @@ begin
     before the next arity is even captured; a nested prerequisite is emitted
     much further down the stream, where every arity is visible at once. }
   ti := FindNameableTemplate(templateName, nc);
+  { A declaration this compiler wrote names a template that ANOTHER template
+    uses, whose unit the code here need not know: `uses Generics.Collections`
+    alone, with TList<T> built on Generics.Defaults' IComparer<T>.
+    bug-p-a-generic-built-on-another-units-generic-needs-that-unit-too }
+  if (ti < 0) and emitted then
+    for k := 0 to TemplateCount - 1 do
+      if CaseEqual(Templates[k].Name, templateName) and (TemplateNParams[k] = nc) then ti := k;
   if ti < 0 then Error('generic template ' + templateName + ' not found');
   if nc <> TemplateNParams[ti] then
     Error('specialize ' + templateName + ': wrong number of type arguments');

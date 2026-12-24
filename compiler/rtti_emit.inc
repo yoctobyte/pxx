@@ -1695,6 +1695,9 @@ begin
     Ord(tyInt64), Ord(tyPromoInt64): Result := 19;         { tkInt64 }
     Ord(tyUInt64): Result := 20;                           { tkQWord }
     Ord(tyPointer): Result := 29;                          { tkPointer }
+    TYPEINFO_KEY_CLASSREF: Result := 28;                   { tkClassRef }
+    TYPEINFO_KEY_WIDESTR: Result := 24;                    { tkUString }
+    TYPEINFO_KEY_WIDECHAR: Result := 17;                   { tkWChar }
     else Result := 0;                                      { tkUnknown }
   end;
 end;
@@ -1705,6 +1708,9 @@ end;
 function TypeInfoOrdName(tk: Integer): AnsiString;
 begin
   case tk of
+    TYPEINFO_KEY_CLASSREF: Result := 'TClass';
+    TYPEINFO_KEY_WIDESTR: Result := 'UnicodeString';
+    TYPEINFO_KEY_WIDECHAR: Result := 'WideChar';
     Ord(tyInteger):     Result := 'Integer';
     Ord(tyInt8):        Result := 'ShortInt';
     Ord(tyUInt8):       Result := 'Byte';

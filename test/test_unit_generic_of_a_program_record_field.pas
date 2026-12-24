@@ -1,0 +1,1 @@
+{$mode delphi} uses unit_generic_elsewhere; type TR = record a, b, c: Integer; end;  type TX = class F: TS<TR>; end; var c: TX; x: TR; begin c := TX.Create; c.F := TS<TR>.Create; WriteLn(c.F.Q(x)); end.

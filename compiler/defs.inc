@@ -2338,6 +2338,10 @@ const
   TYPEINFO_REQ_DATAREF_BASE = 500000;
   { TypeInfoReq categories (see TypeInfoReqCat/Key/Off below) and cap. }
   TYPEINFO_REQ_CAT_ORD    = 1;  { scalar/ordinal/string TTypeKind: key = Ord(TTypeKind) }
+  SPEC_DECL_EMITTED = -7719;   { IVal of the `specialize` token of a declaration EmitSpecDecl wrote }
+  TYPEINFO_KEY_CLASSREF = 1000;  { TYPEINFO_REQ_CAT_ORD keys that are no TTypeKind: TClass, }
+  TYPEINFO_KEY_WIDESTR  = 1001;  { WideString / UnicodeString, }
+  TYPEINFO_KEY_WIDECHAR = 1002;  { WideChar / UnicodeChar }
   TYPEINFO_REQ_CAT_CLASS  = 2;  { class type: key = UCls index }
   TYPEINFO_REQ_CAT_RECORD = 3;  { record type: key = UCls index (UClsIsRecord) }
   { A NAMED structural type — subrange, set, procedural type, string[N] — where
@@ -9632,6 +9636,7 @@ var
   ArrTypeName   : array[0..MAX_TYPEALIAS-1] of AnsiString;
   ArrTypeUnitIdx : array[0..MAX_TYPEALIAS-1] of Integer; { Strs[] idx of the DECLARING unit (CurrentUnitIdx at registration), -1 = compiler-registered. One more name table that has to know, or the non-transitive uses rule holds for routines and leaks here (bug-pascal-uses-non-transitivity-only-covers-routines-and-types). }
   ArrTypeOwnerProc : array[0..MAX_TYPEALIAS-1] of Integer; { the declaring ROUTINE, -1 at unit level }
+  ArrTypeOwnerCi   : array[0..MAX_TYPEALIAS-1] of Integer; { the class whose body declares it, -1 outside one }
   ArrTypeDeclImpl : array[0..MAX_TYPEALIAS-1] of Boolean; { declared in a UNIT IMPLEMENTATION section -- see DeclInImplNow }
   ArrTypeLo     : array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypeHi     : array[0..MAX_TYPEALIAS-1] of Integer;

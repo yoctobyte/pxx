@@ -4490,7 +4490,8 @@ begin
         here. Probed with the Pascal chain it stopped at the comma, typed the
         argument Integer and counted the tuple as two — which then ranked a
         `(x, y: Integer)` overload above the tuple one. }
-      ParseArgExpr;
+      i := TryDelphiBareProcArg;
+      if i >= 0 then CurASTNode := i else ParseArgExpr;
       argTk[nArgs] := IntToTypeKind(ASTTk[CurASTNode]);
       { the literal `nil`, for the single-candidate gate below. Read off the
         node here rather than through MatchArgNil[], which is the FREE path's
@@ -5229,6 +5230,8 @@ begin
   while (argSeq <> -1) and (nArgs < MAX_PROC_PARAMS) do
   begin
     argTk[nArgs] := IntToTypeKind(ASTTk[ASTLeft[argSeq]]);
+    { a method reference fills a method-pointer parameter, as in FindUMethOverloadAhead }
+    if ASTKind[ASTLeft[argSeq]] = AN_METHODREF then argTk[nArgs] := tyRecord;
     { the NODE too, not only its kind: the element-aware tie-break below asks
       about a managed string's width and a typed pointer's pointee, and neither
       is on the kind. Kept here rather than re-walked, because this loop is the

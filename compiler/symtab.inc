@@ -679,6 +679,7 @@ function TypeIsAnyString(tk: TTypeKind): Boolean; forward;
   it is what caught this. }
 function AliasIdentityMismatch(a, b: Integer): Boolean; forward;
 function ResolveVMTSlotProc(ci, slot: Integer): Integer; forward;
+function IsNodeArray(node: Integer): Boolean; forward;
 { The length-prefix WIDTH the two frozen kinds disagree about; see its body. }
 function FrozenStrPrefixSize(tk: TTypeKind): Integer; forward;
 function FrozenStrAlign(tk: TTypeKind): Integer; forward;
@@ -922,18 +923,28 @@ begin
 end;
 
 function FindArrayType(const name: AnsiString): Integer;
-{ Latest-named unit wins among the visible rows — see FindUClass.
-  bug-p-scope-hiding-covers-routines-but-not-types-and-classes }
-var i, bestRank, r, guard, near: Integer;
+{ Latest-named unit wins among the visible rows — see FindUClass. A class's own
+  array type hides one outside it, and is that class's only: every specialization
+  of a generic class declares its own `TArr = array of T`. A row of a class that
+  is not visible here answers only when nothing else does.
+  bug-p-scope-hiding-covers-routines-but-not-types-and-classes
+  bug-p-an-array-type-inside-a-generic-class-is-shared-by-its-specializations }
+var i, bestRank, r, guard, near, cls, bestCls: Integer;
 begin
   Result := -1;
   bestRank := -2;
+  bestCls := -1;
   near := NearestLocalType(name);
   for i := 0 to ArrTypeCount - 1 do
     if CaseEqual(ArrTypeName[i], name) and TypeRowBinds(ArrTypeOwnerProc[i], near) and DeclVisibleSect(ArrTypeUnitIdx[i], ArrTypeDeclImpl[i], IMPLTAB_ARRTYPE, i) then
     begin
+      if ArrTypeOwnerCi[i] < 0 then cls := 1
+      else if ClassOwnerVisibleHere(ArrTypeOwnerCi[i]) then cls := 2
+      else cls := 0;
       r := UsesRankOf(CurrentUnitIdx, ArrTypeUnitIdx[i]);
-      if (Result < 0) or (r > bestRank) then begin Result := i; bestRank := r; end;
+      if (cls > bestCls) or ((cls = bestCls) and (cls = 2)) or
+         ((cls = bestCls) and (r > bestRank)) then
+      begin Result := i; bestRank := r; bestCls := cls; end;
     end;
   { Resolve `TB = TA` to TA's row. This is the ONLY place the ArrType table is
     iterated -- every other access uses an index this function returned -- so
@@ -2805,6 +2816,44 @@ begin
   end;
 end;
 
+procedure KeepUPropsTogether(ci: Integer);
+{ A class's properties are one run of rows. A nested class with a property of its
+  own puts rows in between, so what ci has moves to the end first, as AddUField
+  and AddUMeth do. bug-p-a-nested-class-property-hides-the-outer-classs-properties }
+var src, dst, k, n: Integer;
+begin
+  n := UClsPCount[ci];
+  if UClsPBase[ci] + n = UPropCount then Exit;
+  if UPropCount + n >= MAX_UPROP then Error('too many class properties (MAX_UPROP)');
+  for k := 0 to n - 1 do
+  begin
+    src := UClsPBase[ci] + k; dst := UPropCount + k;
+    UPropNOff[dst] := UPropNOff[src];
+    UPropNLen[dst] := UPropNLen[src];
+    UPropTk[dst] := UPropTk[src];
+    UPropRec[dst] := UPropRec[src];
+    UPropReadFOff[dst] := UPropReadFOff[src];
+    UPropReadFLen[dst] := UPropReadFLen[src];
+    UPropReadMOff[dst] := UPropReadMOff[src];
+    UPropReadMLen[dst] := UPropReadMLen[src];
+    UPropWriteFOff[dst] := UPropWriteFOff[src];
+    UPropWriteFLen[dst] := UPropWriteFLen[src];
+    UPropWriteMOff[dst] := UPropWriteMOff[src];
+    UPropWriteMLen[dst] := UPropWriteMLen[src];
+    UPropPub[dst] := UPropPub[src];
+    UPropEnumId[dst] := UPropEnumId[src];
+    UPropSetEnumId[dst] := UPropSetEnumId[src];
+    UPropIsIndexed[dst] := UPropIsIndexed[src];
+    UPropHasIndex[dst] := UPropHasIndex[src];
+    UPropIndexVal[dst] := UPropIndexVal[src];
+    UPropIsDefault[dst] := UPropIsDefault[src];
+  end;
+  if (n > 0) and (UClsEnumCurrentP[ci] >= UClsPBase[ci]) and (UClsEnumCurrentP[ci] < UClsPBase[ci] + n) then
+    UClsEnumCurrentP[ci] := UClsEnumCurrentP[ci] - UClsPBase[ci] + UPropCount;
+  UClsPBase[ci] := UPropCount;
+  UPropCount := UPropCount + n;
+end;
+
 function AddUProperty(ci, noff, nlen, tk, recId: Integer): Integer;
 var pri: Integer;
 begin
@@ -2812,6 +2861,7 @@ begin
     entry spills into the NEXT array's low indices) -- flipping random flags
     like UPropIsIndexed on unrelated properties, order-dependently
     (bug-property-setter-resolution-uses-order). Fail loudly instead. }
+  KeepUPropsTogether(ci);
   if UPropCount >= MAX_UPROP then Error('too many class properties (MAX_UPROP)');
   pri := UPropCount;
   UPropNOff[pri] := noff; UPropNLen[pri] := nlen;
@@ -22320,6 +22370,98 @@ begin
   if not TypeIsFrozenString(Syms[Result].PtrElemTk) then Result := -1;
 end;
 
+function FieldArrPtrElem(node: Integer; var tk: TTypeKind; var rec: Integer): Boolean;
+{ `r.G[k]`, G a field that is an array of typed one-level pointers: what the
+  element points at.
+  bug-p-indexing-an-array-of-pointers-element-indexes-the-array }
+var ci, fi: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (node < 0) or (ASTKind[node] <> AN_INDEX) or (ASTLeft[node] < 0) then Exit;
+  if ASTKind[ASTLeft[node]] <> AN_FIELD then Exit;
+  if IsNodeArray(node) or (NodeDynDepth(node) <> 0) then Exit;
+  ci := ResolveNodeRec(ASTLeft[ASTLeft[node]]);
+  if ci < REC_UCLASS_BASE then Exit;
+  nm := GetASTIdentName(ASTLeft[node]);
+  fi := FindUField(ci - REC_UCLASS_BASE, nm);
+  if fi < 0 then Exit;
+  if (not UFldIsArray[fi]) or (UFldTk[fi] <> Ord(tyPointer)) or (UFldPtrDepth[fi] <> 1) or
+     (UFldPtrElemTk[fi] = Ord(tyUnknown)) then Exit;
+  tk := IntToTypeKind(UFldPtrElemTk[fi]);
+  rec := UFldPtrElemRec[fi];
+  Result := True;
+end;
+
+function PtrPointeeStrCap(node: Integer): Integer;
+{ The N of the `string[N]` a pointer EXPRESSION points at; 0 when it is none or
+  not known. A kind does not say how long a frozen string's slot is, so every
+  stride and every truncating store through a pointer has to ask here.
+  bug-p-indexing-a-pointer-to-a-short-string-steps-eight-bytes }
+var ai, fi, rec: Integer; nm: AnsiString; isEl: Boolean;
+begin
+  Result := 0;
+  ai := -1;
+  while (node >= 0) and (ASTKind[node] = AN_COMMA) do node := ASTRight[node];
+  if node < 0 then Exit;
+  if ASTKind[node] = AN_BINOP then
+  begin
+    Result := PtrPointeeStrCap(ASTLeft[node]);
+    if Result = 0 then Result := PtrPointeeStrCap(ASTRight[node]);
+    Exit;
+  end;
+  if ASTKind[node] = AN_IDENT then
+  begin
+    fi := ASTIVal[node];
+    if (fi >= 0) and (fi < SymCount) and (Syms[fi].TypeKind = tyPointer) and
+       (not Syms[fi].IsArray) and (SymPtrElemArrLen[fi] <= 0) and
+       TypeIsFrozenString(Syms[fi].PtrElemTk) then
+      Result := SymPtrElemStrCap[fi];
+    Exit;
+  end;
+  { `g[i]`, g an array of such pointers: the array's row holds the element's pointee }
+  isEl := (ASTKind[node] = AN_INDEX) and (ASTLeft[node] >= 0);
+  if isEl then
+  begin
+    node := ASTLeft[node];
+    if ASTKind[node] = AN_IDENT then
+    begin
+      fi := ASTIVal[node];
+      if (fi >= 0) and (fi < SymCount) and Syms[fi].IsArray and
+         TypeIsFrozenString(Syms[fi].PtrElemTk) then
+        Result := SymPtrElemStrCap[fi];
+      Exit;
+    end;
+    if ASTKind[node] <> AN_FIELD then Exit;
+  end;
+  if ASTKind[node] = AN_FIELD then
+  begin
+    rec := ResolveNodeRec(ASTLeft[node]);
+    nm := GetASTIdentName(node);
+    if rec >= REC_UCLASS_BASE then
+    begin
+      fi := FindUField(rec - REC_UCLASS_BASE, nm);
+      if (fi >= 0) and (UFldTk[fi] = Ord(tyPointer)) and (UFldIsArray[fi] = isEl) then
+      begin
+        ai := UFldPtrAlias[fi];
+        if UFldPtrElemTk[fi] = Ord(tyShortString) then Result := 255;   { `F: PShortString` has no alias row }
+      end;
+    end;
+  end
+  else if ASTKind[node] = AN_PTR_CAST then ai := ASTIVal[node]
+  else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
+          (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
+  begin
+    if ASTIVal[node] >= 0 then
+    begin
+      ai := ProcRetPtrAlias[ASTIVal[node]];
+      if ProcRetPtrElemTk[ASTIVal[node]] = Ord(tyShortString) then Result := 255;
+    end;
+  end;
+  if (ai >= 0) and (ai < AliasCount) and (AliasPtrStrCap[ai] > 0) and
+     TypeIsFrozenString(IntToTypeKind(AliasElemTk[ai])) then
+    Result := AliasPtrStrCap[ai];
+end;
+
 function FrozenStrCapOfDeref(node: Integer): Integer;
 { `p^` where the pointee IS a `string[N]`: that N, or 0 when there is none.
 
@@ -22337,7 +22479,11 @@ begin
   if node < 0 then Exit;
   if ASTKind[node] <> AN_DEREF then Exit;
   if ASTLeft[node] < 0 then Exit;
-  if ASTKind[ASTLeft[node]] <> AN_IDENT then Exit;
+  if ASTKind[ASTLeft[node]] <> AN_IDENT then
+  begin
+    Result := PtrPointeeStrCap(ASTLeft[node]);   { `(p + 1)^`, `r.p^`, `PStr(q)^` }
+    Exit;
+  end;
   if (ASTIVal[ASTLeft[node]] < 0) or (ASTIVal[ASTLeft[node]] >= SymCount) then Exit;
   Result := SymPtrElemStrCap[ASTIVal[ASTLeft[node]]];
 end;
@@ -22368,6 +22514,15 @@ var sym: Integer;
 begin
   Result := 0;
   if node < 0 then Exit;
+  if (ASTKind[node] = AN_INDEX) or
+     ((ASTKind[node] = AN_DEREF) and (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] <> AN_IDENT)) then
+  begin
+    sym := PtrPointeeStrCap(ASTLeft[node]);   { `p[i]`, `r.p^`: N, and the kind that goes with it }
+    if TypeIsFrozenString(IntToTypeKind(ASTTk[node])) and (sym > 0) then
+      if sym <= 255 then Result := SizeOfSlot(tyShortString, sym)
+      else Result := SizeOfSlot(tyFixedString, sym);
+    Exit;
+  end;
   if ASTKind[node] <> AN_DEREF then Exit;
   if ASTLeft[node] < 0 then Exit;
   if ASTKind[ASTLeft[node]] <> AN_IDENT then Exit;

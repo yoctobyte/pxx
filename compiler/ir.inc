@@ -2613,6 +2613,27 @@ begin
     bug-a-a-store-through-a-pointer-loses-the-shortstring-capacity-clamp }
   else if DerefPtrArraySym(base) >= 0 then
     Result := SymPtrElemStrCap[DerefPtrArraySym(base)];
+  if Result = 0 then Result := PtrPointeeStrCap(base);   { `p[i] := s`, `r.p[i] := s` }
+end;
+
+{ The bytes from one pointee to the next, for a pointer expression whose
+  pointee kind and record the caller has already found. }
+function PointeeStoreTk(tk: TTypeKind; ptrNode: Integer): TTypeKind;
+{ An AST node tags every frozen string tyString, which has the 8-byte length:
+  the layout of the element behind the pointer. }
+begin
+  Result := tk;
+  if (tk = tyString) and (PtrPointeeStrCap(ptrNode) > 0) then
+    if PtrPointeeStrCap(ptrNode) <= 255 then Result := tyShortString
+    else Result := tyFixedString;
+end;
+
+function PointeeStride(tk: TTypeKind; rec, ptrNode: Integer): Integer;
+begin
+  if (tk = tyShortString) or (tk = tyFixedString) then
+    Result := FrozenStrSlotSize(tk, PtrPointeeStrCap(ptrNode))
+  else
+    Result := TypeStorageSize(tk, rec);
 end;
 
 { THE LOW BOUND OF THE FIXED ARRAY A NODE REFERENCES -- asked once, answered the
@@ -2741,7 +2762,14 @@ begin
     { the array symbol's TypeKind IS its element kind for
       `array[0..N] of string[M]` — the same row IRLowerAddress's AN_INDEX arm
       reads for the element stride. }
-    Result := Syms[ASTIVal[ASTLeft[node]]].TypeKind;
+    Result := Syms[ASTIVal[ASTLeft[node]]].TypeKind
+  else if (ASTKind[node] = AN_INDEX) and TypeIsFrozenString(Result) and
+          (PtrPointeeStrCap(ASTLeft[node]) > 0) then
+  begin
+    { `p[i]`, p a pointer to string[N]: up to 255 it has the one-byte prefix }
+    if PtrPointeeStrCap(ASTLeft[node]) <= 255 then Result := tyShortString
+    else Result := tyFixedString;
+  end;
 end;
 
 function ASTStrElemTkOf(node: Integer): Integer;
@@ -3181,7 +3209,7 @@ begin
     begin
       indexNode := IRLowerAST(ASTRight[node]);
       tk := Syms[ASTIVal[baseNode]].PtrElemTk;
-      elemSize := TypeStorageSize(tk, Syms[ASTIVal[baseNode]].PtrElemRec);
+      elemSize := PointeeStride(tk, Syms[ASTIVal[baseNode]].PtrElemRec, baseNode);
       baseAddr := IRLowerAST(baseNode);
       Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, Ord(tk));
       Exit;
@@ -3210,7 +3238,7 @@ begin
       begin
         indexNode := IRLowerAST(ASTRight[node]);
         tk := RecFieldPtrElemTk(recName, fieldName);
-        elemSize := TypeStorageSize(tk, RecFieldPtrElemRec(recName, fieldName));
+        elemSize := PointeeStride(tk, RecFieldPtrElemRec(recName, fieldName), baseNode);
         baseAddr := IRLowerAST(baseNode);   { field value = the pointer }
         Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, Ord(tk));
         Exit;
@@ -3299,7 +3327,7 @@ begin
       else
       begin
         tk := IntToTypeKind(AliasElemTk[aliasIdx]);
-        elemSize := TypeStorageSize(tk, AliasElemRec[aliasIdx]);
+        elemSize := PointeeStride(tk, AliasElemRec[aliasIdx], baseNode);
       end;
       baseAddr := IRLowerAST(baseNode);
       Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, Ord(tk));
@@ -3335,10 +3363,10 @@ begin
       { the parser typed the element through the array's pointee (pasparser_
         lval.inc's AN_INDEX arm), so the node's own kind is the stride }
       indexNode := IRLowerAST(ASTRight[node]);
-      tk := IntToTypeKind(ASTTk[node]);
-      elemSize := TypeStorageSize(tk, ResolveNodeRec(node));
+      tk := PointeeStoreTk(IntToTypeKind(ASTTk[node]), baseNode);
+      elemSize := PointeeStride(tk, ResolveNodeRec(node), baseNode);
       baseAddr := IRLowerAST(baseNode);
-      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, ASTTk[node]);
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, Ord(tk));
       Exit;
     end;
     { Computed pointer-value indexing, e.g. C `(cond ? a : b)[i]` and Pascal
@@ -3374,7 +3402,7 @@ begin
       indexNode := IRLowerAST(ASTRight[node]);
       elemSize := IRPointerStride(baseNode);
       baseAddr := IRLowerAST(baseNode);
-      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, ASTTk[node]);
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 0, elemSize, Ord(PointeeStoreTk(IntToTypeKind(ASTTk[node]), baseNode)));
       Exit;
     end;
     { Nested dynamic-array indexing: base is a nested dyn array (depth>=2) or a
@@ -5198,7 +5226,7 @@ begin
   else if elemTk = tyUnknown then
     Result := 1
   else
-    Result := TypeSlotSize(elemTk);
+    Result := PointeeStride(elemTk, recId, node);
 end;
 
 { The ELEMENT stride of an INDEXED base — the pre-decay answer. Split out
@@ -18755,7 +18783,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if (lhsTk = tyUnknown) or (lhsTk = tyAuto) then
           lhsTk := lhsStoreTk;
       end
-      else if (ASTKind[ASTLeft[node]] = AN_INDEX) and (lhsTk = tyString) then
+      else if (ASTKind[ASTLeft[node]] = AN_INDEX) and TypeIsFrozenString(lhsTk) then
         { `array[..] of string[N]` ELEMENT: same capacity clamp the record-field
           arm above has had all along. Without it `a[0] := s` copied the SOURCE
           length — writing past the element's N chars into its neighbour, and

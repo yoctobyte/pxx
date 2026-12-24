@@ -1377,6 +1377,7 @@ begin
       begin
         LastTypePointerElemTk := BuiltinPtrNameElemTk(lo);
         LastTypePointerElemRec := REC_NONE;
+        if LastTypePointerElemTk = tyShortString then LastTypePointerStrCap := 255;
         { DEPTH and ULTIMATE BASE too, not just the immediate pointee. A builtin
           pointer NAME is a one-level typed pointer exactly like the `^Byte` a
           user writes, and the caret arm above builds `^PByte` by adding one to
@@ -1861,7 +1862,7 @@ begin
   ArrTypeAliasOf[Result] := -1;
   ArrTypeUnitIdx[Result] := CurrentUnitIdx;
   ArrTypeDeclImpl[Result] := DeclInImplNow;
-  ArrTypeOwnerProc[Result] := NoteLocalType(ArrTypeName[Result]);
+  ArrTypeOwnerProc[Result] := NoteLocalType(ArrTypeName[Result]); ArrTypeOwnerCi[Result] := ParsingClassBodyCi;
   Inc(ArrTypeCount);
 end;
 
@@ -8285,6 +8286,10 @@ var
   mRetSem: Integer;     { …and its ENUM identity (ProcRetSemId), for a DECL-ONLY method that no body will ever fill }
   mRetPtrDepth, mRetPtrBaseTk, mRetPtrBaseRec: Integer;   { ...and the depth + ultimate base: feature-a-typeref-migrate-consumers }
   mRetStrElemTk: Integer;   { managed-string RETURN: element width ord, 0 = not one }
+  mRetIsDynArr: Boolean;    { an array RETURN, as in ParseSubroutine }
+  mRetElemTk: TTypeKind;
+  mRetDynDepth, mRetElemRec, mRetFixedArrBytes, mRetArrAi: Integer;
+  mRetSetEnumId, mRetSetElemTk, mRetProcSig: Integer;
   mRetStrCap: Integer;      { frozen-string RETURN: declared capacity N, 0 = none }
   mEnumRole: Integer;       { `enumerator MoveNext` / `enumerator Current` on the member just parsed: 1, 2 or 0 }
   mRetPtrElemTk, mRetPtrElemRec, mRetPtrAlias: Integer;   { A pointer RETURN type's element kind, captured at the declaration exactly like
@@ -8660,33 +8665,23 @@ begin
           mRetStrElemTk := 0;
           mRetStrCap := 0;
           mRetPtrDepth := 0; mRetPtrBaseTk := Ord(tyUnknown); mRetPtrBaseRec := REC_NONE;
+          mRetIsDynArr := False; mRetDynDepth := 0; mRetElemTk := tyUnknown; mRetElemRec := REC_NONE;
+          mRetFixedArrBytes := 0; mRetArrAi := -1; mRetProcSig := -1;
+          mRetSetEnumId := -1; mRetSetElemTk := 0;
           if mIsFunc then
           begin
             Expect(tkColon, ':');
-            mRetType := ParseTypeKind;
-            mRetRecId := LastTypeRecId;   { the return type's class/record id }
-            { …and the enum identity, for the same reason one line up and one
-              that only bites a DECL-ONLY method: a class method's row is filled
-              again when its BODY goes through ParseSubroutine, and an INTERFACE
-              method has no body, so nothing else ever fills it. Measured against
-              fpc 3.2.2 -- `Writeln(ifc.M(1))` for an interface method returning
-              TCol printed **1** where FPC prints **cGreen**, while the same
-              method called on the CLASS printed cGreen, which is exactly the
-              body-fills-it asymmetry. }
-            mRetSem := LastTypeSemId;
-            if mRetType = tyAnsiString then
-            begin
-              if LastTypeStrElemTk = tyWideChar then mRetStrElemTk := Ord(tyWideChar)
-              else mRetStrElemTk := Ord(tyChar);
-            end;
-            mRetStrCap := LastTypeStrCap;
-            mRetPtrElemTk := Ord(LastTypePointerElemTk);
-            mRetPtrAlias := LastTypePointerAlias;
-            mRetPtrStrElemTk := LastTypePointerStrElemTk;
-            mRetPtrElemRec := LastTypePointerElemRec;
-            mRetPtrDepth := LastTypePointerDepth;
-            mRetPtrBaseTk := LastTypePointerBaseTk;
-            mRetPtrBaseRec := LastTypePointerBaseRec;
+            { The shared parse: a method called above its own body, and an interface
+              method, have only this row to say that the result is an array.
+              bug-p-an-array-result-of-a-method-called-before-its-body-is-an-element }
+            mRetRecId := REC_NONE;
+            mRetSem := SEM_NONE;
+            ParseFuncReturnTypeShape(mRetType, mRetIsDynArr, mRetDynDepth, mRetElemTk,
+                                     mRetElemRec, mRetFixedArrBytes, mRetArrAi,
+                                     mRetSem, mRetSetEnumId, mRetSetElemTk, mRetStrElemTk, mRetStrCap,
+                                     mRetRecId, mRetProcSig,
+                                     mRetPtrElemTk, mRetPtrStrElemTk, mRetPtrElemRec,
+                                     mRetPtrDepth, mRetPtrBaseTk, mRetPtrBaseRec, mRetPtrAlias);
           end;
           Eat(tkSemicolon);
           while EatIntfMethodDirective do ;
@@ -8741,6 +8736,18 @@ begin
             compiler does not check and the next person to add a line here would
             have inherited. Same value, stated on purpose. }
           ProcRetStrCap[mpi] := mRetStrCap;
+          if mIsFunc then
+          begin
+            ProcRetIsDynArray[mpi] := mRetIsDynArr;
+            ProcRetDynDepth[mpi] := mRetDynDepth;
+            ProcRetFixedArrBytes[mpi] := mRetFixedArrBytes;
+            ProcRetArrAi[mpi] := mRetArrAi;
+            ProcRetElemTk[mpi] := mRetElemTk;
+            ProcRetElemRec[mpi] := mRetElemRec;
+            ProcRetSetEnumId[mpi] := mRetSetEnumId;
+            ProcRetSetElemTk[mpi] := mRetSetElemTk;
+            ProcRetProcSig[mpi] := mRetProcSig;
+          end;
           if mIsFunc and (mRetType = tyPointer) then
           begin
             ProcRetPtrElemTk[mpi] := mRetPtrElemTk;
@@ -9557,25 +9564,23 @@ begin
             mRetStrElemTk := 0;
             mRetStrCap := 0;
             mRetPtrDepth := 0; mRetPtrBaseTk := Ord(tyUnknown); mRetPtrBaseRec := REC_NONE;
+            mRetIsDynArr := False; mRetDynDepth := 0; mRetElemTk := tyUnknown; mRetElemRec := REC_NONE;
+            mRetFixedArrBytes := 0; mRetArrAi := -1; mRetProcSig := -1;
+            mRetSetEnumId := -1; mRetSetElemTk := 0;
             if mIsFunc then
             begin
               Expect(tkColon, ':');
-              mRetType := ParseTypeKind;
-              mRetRecId := LastTypeRecId;   { see the twin site above }
-              mRetSem := LastTypeSemId; { see the twin site above }
-              if mRetType = tyAnsiString then
-              begin
-                if LastTypeStrElemTk = tyWideChar then mRetStrElemTk := Ord(tyWideChar)
-                else mRetStrElemTk := Ord(tyChar);
-              end;
-              mRetStrCap := LastTypeStrCap;
-              mRetPtrElemTk := Ord(LastTypePointerElemTk);
-              mRetPtrAlias := LastTypePointerAlias;
-              mRetPtrStrElemTk := LastTypePointerStrElemTk;
-              mRetPtrElemRec := LastTypePointerElemRec;
-              mRetPtrDepth := LastTypePointerDepth;
-              mRetPtrBaseTk := LastTypePointerBaseTk;
-              mRetPtrBaseRec := LastTypePointerBaseRec;
+              { The shared parse: a method called above its own body, and an interface
+                method, have only this row to say that the result is an array.
+                bug-p-an-array-result-of-a-method-called-before-its-body-is-an-element }
+              mRetRecId := REC_NONE;
+              mRetSem := SEM_NONE;
+              ParseFuncReturnTypeShape(mRetType, mRetIsDynArr, mRetDynDepth, mRetElemTk,
+                                       mRetElemRec, mRetFixedArrBytes, mRetArrAi,
+                                       mRetSem, mRetSetEnumId, mRetSetElemTk, mRetStrElemTk, mRetStrCap,
+                                       mRetRecId, mRetProcSig,
+                                       mRetPtrElemTk, mRetPtrStrElemTk, mRetPtrElemRec,
+                                       mRetPtrDepth, mRetPtrBaseTk, mRetPtrBaseRec, mRetPtrAlias);
             end
             else
             begin
@@ -9704,6 +9709,18 @@ begin
                 carries the reasoning. Both were written under an unbraced `if`
                 and indented as though guarded. }
               ProcRetStrCap[mpi] := mRetStrCap;
+              if mIsFunc then
+              begin
+                ProcRetIsDynArray[mpi] := mRetIsDynArr;
+                ProcRetDynDepth[mpi] := mRetDynDepth;
+                ProcRetFixedArrBytes[mpi] := mRetFixedArrBytes;
+                ProcRetArrAi[mpi] := mRetArrAi;
+                ProcRetElemTk[mpi] := mRetElemTk;
+                ProcRetElemRec[mpi] := mRetElemRec;
+                ProcRetSetEnumId[mpi] := mRetSetEnumId;
+                ProcRetSetElemTk[mpi] := mRetSetElemTk;
+                ProcRetProcSig[mpi] := mRetProcSig;
+              end;
               if mIsFunc and (mRetType = tyPointer) then
               begin
                 ProcRetPtrElemTk[mpi] := mRetPtrElemTk;
@@ -10494,7 +10511,7 @@ begin
           else
             ArrTypeStrElemTk[ArrTypeCount] := 0;
           ArrTypeAliasOf[ArrTypeCount] := -1;   { a real row, not a `TB = TA` indirection }
-          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); Inc(ArrTypeCount);
+          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); ArrTypeOwnerCi[ArrTypeCount] := ParsingClassBodyCi; Inc(ArrTypeCount);
         end
         else
         begin
@@ -10580,7 +10597,7 @@ begin
           ArrTypeElemDynDepth[ArrTypeCount] := 0;
           ArrTypeDynDepth[ArrTypeCount] := tdCnt;
           ArrTypeAliasOf[ArrTypeCount] := -1;   { a real row, not a `TB = TA` indirection }
-          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); Inc(ArrTypeCount);
+          ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); ArrTypeOwnerCi[ArrTypeCount] := ParsingClassBodyCi; Inc(ArrTypeCount);
         end;
       end
       else if (CurTok.Kind = tkProcedure) or (CurTok.Kind = tkFunction) then
@@ -10676,7 +10693,7 @@ begin
           bug-p-an-alias-to-a-named-dynamic-array-type-cannot-be-indexed }
         ArrTypeName[ArrTypeCount] := GetTokenStrFromRaw(tnOff, tnLen);
         ArrTypeAliasOf[ArrTypeCount] := FindArrayType(CurTok.SVal);
-        ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]);
+        ArrTypeUnitIdx[ArrTypeCount] := CurrentUnitIdx; ArrTypeDeclImpl[ArrTypeCount] := DeclInImplNow; ArrTypeOwnerProc[ArrTypeCount] := NoteLocalType(ArrTypeName[ArrTypeCount]); ArrTypeOwnerCi[ArrTypeCount] := ParsingClassBodyCi;
         Inc(ArrTypeCount);
         Next;                       { consume the source type name }
       end

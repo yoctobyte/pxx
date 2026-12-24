@@ -123,6 +123,14 @@ function TryParseBracketArgForSlot(procIdx, slotIdx: Integer): Integer;
   bug-p-an-open-array-literal-loses-its-length-through-a-procedural-type-call }
 begin
   Result := -1;
+  { `TC.K(Rev)` in Delphi mode: a bare routine name. Asked here because every
+    argument loop comes through this door.
+    bug-p-a-bare-routine-name-is-refused-as-a-class-method-argument }
+  if DelphiMode and (CurTok.Kind = tkIdent) then
+  begin
+    Result := TryDelphiBareProcArg;
+    Exit;
+  end;
   if CurTok.Kind <> tkLBrack then Exit;
   { A `[` that is the LEFT OPERAND of an operator is not an argument this door
     can answer for -- see BracketArgIsTheWholeArgument just above. }
@@ -2483,6 +2491,22 @@ begin
           bug-p-indexing-an-array-of-pointers-element-indexes-the-array }
         tk := Syms[ASTIVal[ASTLeft[node]]].PtrElemTk;
         recName := Syms[ASTIVal[ASTLeft[node]]].PtrElemRec;
+      end
+      else if (tk = tyPointer) and FieldArrPtrElem(node, tk, recName) then
+      begin
+        { `r.G[k][i]`, the same array as a record or class field }
+      end
+      else if (tk = tyPointer) and (not isNilPy) and
+              ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
+               (ASTKind[node] = AN_INTF_CALL)) and
+              (ASTIVal[node] >= 0) and (Procs[ASTIVal[node]].RetType = tyPointer) and
+              (not ProcRetIsDynArray[ASTIVal[node]]) and (ProcRetFixedArrBytes[ASTIVal[node]] = 0) and
+              (ProcRetPtrElemTk[ASTIVal[node]] <> Ord(tyUnknown)) then
+      begin
+        { `c.M[2]`, M a method that returns a typed pointer: it read an Integer
+          bug-p-indexing-the-pointer-a-method-returns-reads-an-integer }
+        tk := IntToTypeKind(ProcRetPtrElemTk[ASTIVal[node]]);
+        recName := ProcRetPtrElemRec[ASTIVal[node]];
       end
       else if (tk = tyPointer) and (ASTKind[node] = AN_PTR_CAST) then
       begin
@@ -7181,6 +7205,27 @@ begin
   Result := -1;
   if not DelphiMode then Exit;
   if CurTok.Kind <> tkIdent then Exit;
+  { `obj.Meth` whose method cannot be a value here: it is the method reference }
+  if Tokens[TokPos].Kind = tkDot then
+  begin
+    rmmi := LastDotOfDesignator(TokPos - 1);
+    if (rmmi < TokPos) or not (Tokens[rmmi + 2].Kind in [tkComma, tkRParen]) or
+       not IsMethodNameTokAt(rmmi + 1) then Exit;
+    rsym := TokPos;
+    node := TryParseParenlessMethodRef;
+    if node < 0 then Exit;
+    mpi := Integer(ASTIVal[node]);
+    if Procs[mpi].IsFunc and
+       ((Procs[mpi].ParamCount <= 1) or ProcParamHasDefault[mpi * MAX_PROC_PARAMS + 1]) then
+    begin
+      TokPos := rsym - 1;
+      Next;
+      Exit;
+    end;
+    LastExprTk := tyRecord;
+    Result := node;
+    Exit;
+  end;
   if not (Tokens[TokPos].Kind in [tkComma, tkRParen]) then Exit;
   if FindSym(CurTok.SVal) >= 0 then Exit;
   pi := FindProc(CurTok.SVal);
@@ -8885,28 +8930,14 @@ begin
     NOT here: PChar has its own dedicated handling (PChar<->string conversions, the
     NUL-terminated model), and routing it through the generic builtin-pointer alias
     would bypass that. }
-  { PShortString MUST ANSWER WHAT `ShortString` ITSELF ANSWERS, and until
-    2026-09-02 it did not: `shortstring` as a TYPE NAME maps to a 255-cap
-    tyFixedString (pasparser_decl.inc:542, a documented interim until the
-    byte-prefix codegen lands), while this line made the POINTEE tyShortString,
-    whose slot rule is cap+1. Two names for one type, disagreeing about where
-    the characters start -- the pointee looked for them at offset 1 and the
-    storage has them at offset 8.
-
-    Measured before the fix, `var s: ShortString; p := @s; s := 'hello'`:
-    `WriteLn(p^)` printed ~1000 NUL bytes where FPC prints `hello`, while
-    `Length(p^)` and `t := p^` were both CORRECT -- the length word is at offset
-    0 under both conventions and the two disagree only about its WIDTH, so the
-    low byte reads right on a little-endian target. Half-working, which is the
-    shape that survives review.
-
-    This also makes tyShortString genuinely unreachable-with-a-value from
-    source, which is what the byte-prefix feature's phase 2 needs: it can then
-    change that kind's codegen without any source spelling observing it. The two
-    names flip TOGETHER at the re-type, and they must stay together -- that is
-    the whole content of this comment.
-    bug-p-a-pshortstring-deref-reads-chars-at-the-wrong-prefix-offset }
-  else if CaseEqual(nm, 'pshortstring') then Result := tyFixedString
+  { PShortString answers what `ShortString` itself answers: tyShortString, the
+    one-byte length prefix. The two names must move together. They did not in
+    phase 4 (fd186a975), and `PShortString(p)^` then read an 8-byte length and
+    the characters 8 bytes in: `Length` 122511465736197, no diagnostic.
+    bug-p-a-pshortstring-deref-reads-chars-at-the-wrong-prefix-offset
+    bug-p-pshortstring-still-has-the-old-length-prefix }
+  else if CaseEqual(nm, 'pshortstring') then Result := tyShortString
+  else if CaseEqual(nm, 'pansistring') then Result := tyAnsiString
   else Result := tyUnknown;
 end;
 
@@ -9402,6 +9433,13 @@ begin
   end;
   RegisterPtrAlias(noff, Length(nm), Ord(elemTk), REC_NONE, 0, 0);
   Result := AliasCount - 1;
+  { the rest of the row, as a declared `^T` leaves it }
+  AliasPtrStrCap[Result] := 0;
+  if elemTk = tyShortString then AliasPtrStrCap[Result] := 255;
+  AliasPtrStrElemTk[Result] := 0;
+  if elemTk = tyAnsiString then AliasPtrStrElemTk[Result] := Ord(tyChar);
+  AliasPtrDepth[Result] := 1;
+  AliasPtrBaseTk[Result] := Ord(elemTk);
 end;
 
 function OrdinalNameToTk(const nm: AnsiString): TTypeKind;
