@@ -85,4 +85,4 @@ them last to first; the elements of a comprehension go at the end of the
 statement.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 71d392a44a.

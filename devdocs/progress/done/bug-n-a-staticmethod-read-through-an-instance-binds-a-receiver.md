@@ -64,4 +64,4 @@ regenerate the `.expected` from CPython when this is fixed -- that is the gate.
 The repro matches CPython as of 2026-12-24, by the work of the batches before (checked: q1/q2 probes of the enum forms, and a staticmethod read through an instance, passed to map, sorted and getattr).
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 71d392a44a.

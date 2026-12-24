@@ -82,4 +82,4 @@ value and named, a base that captures. A class that captures and is returned is
 a lambda to the caller: no `__name__`, no isinstance.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 71d392a44a.
