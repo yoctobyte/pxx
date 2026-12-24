@@ -15,6 +15,7 @@ AN_ADDR Left fraIdn
 AN_ADDR Left identNode
 AN_ADDR Left idn
 AN_ADDR Left lv
+AN_ADDR Left n
 AN_ADDR Left node
 AN_ADDR Left operand
 AN_ADDR Left policyNode
@@ -964,6 +965,7 @@ AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
+AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
 AN_COMMA Left PyOrdItem[i]
 AN_COMMA Left arm
 AN_COMMA Left asg
@@ -1003,6 +1005,7 @@ AN_COMMA Right CZeroOf(IntToTypeKind(ASTTk[node]))
 AN_COMMA Right CurASTNode
 AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
 AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
+AN_COMMA Right GenMakeIdent(t, tk)
 AN_COMMA Right ParseCExpr
 AN_COMMA Right PyMakeIdent(setTmpSym)
 AN_COMMA Right PyMakeIdent(sym)
@@ -1053,6 +1056,7 @@ AN_DEREF Left GenMakeIdent(ps, tyPointer)
 AN_DEREF Left GenMakeSlotAddr(i)
 AN_DEREF Left PyMakeCellPtr(si)
 AN_DEREF Left PyMakeCellPtr(symIdx)
+AN_DEREF Left a
 AN_DEREF Left a2
 AN_DEREF Left addrNode
 AN_DEREF Left c

@@ -13039,6 +13039,22 @@ begin
   PasIsStrKind := TypeIsFrozenString(tk) or (tk = tyAnsiString);
 end;
 
+{ A sized boolean goes to a by-value Boolean parameter as its truth value
+  (IRLowerCallArg converts it). }
+function PasBoolArgOk(i, j: Integer): Boolean;
+begin
+  PasBoolArgOk := MatchArgElemValid and (j < MAX_PROC_PARAMS) and MatchArgSizedBool[j] and
+    (Procs[i].Params[j].TypeKind = tyBoolean) and (not Procs[i].Params[j].IsArray) and
+    (not Procs[i].Params[j].IsRef);
+end;
+
+{ A WideChar goes to a by-value string parameter (WrapWideCharToUTF8). }
+function PasWideToStr(i, j: Integer; aTk: TTypeKind): Boolean;
+begin
+  PasWideToStr := (aTk = tyWideChar) and PasIsStrKind(Procs[i].Params[j].TypeKind) and
+    (not Procs[i].Params[j].IsArray) and (not Procs[i].Params[j].IsRef);
+end;
+
 { Argument j is a PChar and parameter j of candidate i a string: converted by
   the caller (WrapPCharToString), so TypesCompatible does not know it. }
 function PasPCharToStr(i, j: Integer; aTk: TTypeKind): Boolean;
@@ -13218,7 +13234,7 @@ begin
               is on an fgl TFPGInterfacedObjectList<IFoo> }
             (ProcParamIsInterface(i, j) and (aTk = tyClass)) or
             ProcParamUntyped[i * MAX_PROC_PARAMS + j] or
-            (IsPascalFrontend and PasPCharToStr(i, j, aTk));
+            (IsPascalFrontend and (PasPCharToStr(i, j, aTk) or PasBoolArgOk(i, j) or PasWideToStr(i, j, aTk)));
 end;
 
 
@@ -14427,6 +14443,48 @@ begin
                    tyUInt32, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt];
 end;
 
+function KindIsUnsignedInt(tk: TTypeKind): Boolean;
+begin
+  Result := tk in [tyUInt8, tyUInt16, tyUInt32, tyUInt64, tyNativeUInt];
+end;
+
+function ScalarKindFits(dst, src: TTypeKind): Boolean;
+{ Is every value of kind src the same value in kind dst, so that a node of src
+  can stand where a dst was asked for with no conversion? The inliner asks: a
+  parameter and a function result are variables of their own type, and leaving
+  them out must not leave the conversion out with them. }
+var ds, ss: Integer;
+begin
+  Result := True;
+  if dst = src then Exit;
+  if TypeIsFloat(dst) and TypeIsFloat(src) then
+  begin
+    Result := TypeStorageSize(dst, -1) >= TypeStorageSize(src, -1);
+    Exit;
+  end;
+  if (not TypeIsMachineInt(dst)) and (dst <> tyChar) then Exit;
+  if (not TypeIsMachineInt(src)) and (src <> tyChar) and (src <> tyWideChar) then Exit;
+  ds := TypeStorageSize(dst, -1);
+  ss := TypeStorageSize(src, -1);
+  if KindIsUnsignedInt(src) or (src = tyChar) or (src = tyWideChar) then
+    Result := (ss < ds) or ((ss = ds) and (KindIsUnsignedInt(dst) or (dst = tyChar)))
+  else
+    Result := (ss <= ds) and (not KindIsUnsignedInt(dst)) and (dst <> tyChar);
+end;
+
+function IntValueFitsKind(v: Int64; dst: TTypeKind): Boolean;
+var n: Integer;
+begin
+  Result := True;
+  if (not TypeIsMachineInt(dst)) and (dst <> tyChar) then Exit;
+  n := TypeStorageSize(dst, -1) * 8;
+  if n >= 64 then Exit;
+  if KindIsUnsignedInt(dst) or (dst = tyChar) then
+    Result := (v >= 0) and (v < (Int64(1) shl n))
+  else
+    Result := (v >= -(Int64(1) shl (n - 1))) and (v < (Int64(1) shl (n - 1)));
+end;
+
 function ArgNarrowsInt(pType, aType: TTypeKind): Boolean;
 { True when binding an integer argument to this parameter would silently DROP
   high bits — a 16-bit argument onto a Byte parameter, an Int64 onto a LongInt.
@@ -14825,6 +14883,11 @@ begin
     end
     else if MatchParamExact(i, j, aTk) then PasConvLevel := 0
     else PasConvLevel := 3;
+    Exit;
+  end;
+  if PasBoolArgOk(i, j) then
+  begin
+    PasConvLevel := 3;
     Exit;
   end;
   { an enumeration is its ordinal kind here; what it is an enumeration OF is in

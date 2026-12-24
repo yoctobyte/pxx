@@ -5193,6 +5193,8 @@ begin
         SetConstUnitIdx[SetConstCount] := CurrentUnitIdx; SetConstDeclImpl[SetConstCount] := DeclInImplNow; Inc(SetConstCount);
       end
       else if ((CurTok.Kind = tkString) and
+               { `const K = #1234` is a WideChar, an ordinal }
+               (not ((WideCharTokCode(CurTok) > 0) and (Tokens[TokPos].Kind <> tkPlus))) and
                { …but a ONE-CHARACTER literal followed by a RELATIONAL operator
                  is an OPERAND of a folded boolean expression, not the constant
                  itself: `const F = 'a' < 'b'` is a Boolean const in fpc. Without

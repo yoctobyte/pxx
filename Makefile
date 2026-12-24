@@ -20236,6 +20236,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/pchartostrarg | diff -u test/test_pchar_argument_to_string_params.expected -
 	./$(COMPILER) test/test_nested_routine_reads_enclosing_consts.pas $(TESTTMP)/nestenclconst > /dev/null
 	$(TESTTMP)/nestenclconst | diff -u test/test_nested_routine_reads_enclosing_consts.expected -
+	./$(COMPILER) test/test_inlined_result_has_its_own_type.pas $(TESTTMP)/inlrestype > /dev/null
+	$(TESTTMP)/inlrestype | diff -u test/test_inlined_result_has_its_own_type.expected -
+	./$(COMPILER) test/test_inlined_argument_has_the_parameters_type.pas $(TESTTMP)/inlargtype > /dev/null
+	$(TESTTMP)/inlargtype | diff -u test/test_inlined_argument_has_the_parameters_type.expected -
+	./$(COMPILER) test/test_sized_boolean_conversions.pas $(TESTTMP)/szboolconv > /dev/null
+	$(TESTTMP)/szboolconv | diff -u test/test_sized_boolean_conversions.expected -
+	./$(COMPILER) test/test_text_conversions_to_short_strings.pas $(TESTTMP)/txttoshort > /dev/null
+	$(TESTTMP)/txttoshort | diff -u test/test_text_conversions_to_short_strings.expected -
+	./$(COMPILER) test/test_short_string_cast_index_in_place.pas $(TESTTMP)/shortcastidx > /dev/null
+	$(TESTTMP)/shortcastidx | diff -u test/test_short_string_cast_index_in_place.expected -
+	./$(COMPILER) test/test_short_string_alias_casts.pas $(TESTTMP)/shortalcast > /dev/null
+	$(TESTTMP)/shortalcast | diff -u test/test_short_string_alias_casts.expected -
+	./$(COMPILER) test/test_character_to_string_casts.pas $(TESTTMP)/chrtostrcast > /dev/null
+	$(TESTTMP)/chrtostrcast | diff -u test/test_character_to_string_casts.expected -
+	./$(COMPILER) test/test_wide_character_codes.pas $(TESTTMP)/widechrcode > /dev/null
+	$(TESTTMP)/widechrcode | diff -u test/test_wide_character_codes.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
@@ -21197,6 +21213,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_pointers_to_functions_with_array_or_function_results.c $(TESTTMP)/cfnres > /dev/null
 	$(TESTTMP)/cfnres | diff -u test/c_pointers_to_functions_with_array_or_function_results.expected -
 	# gcc's retpoline flags: no call or goto through a register is left in the file.
+	./$(COMPILER) test/c_inlined_conversions.c $(TESTTMP)/cinlconv > /dev/null
+	tools/expect_same.sh cinlconv "$$($(TESTTMP)/cinlconv)" "$$(cat test/c_inlined_conversions.expected)"
 	./$(COMPILER) test/c_comma_argument_evaluated_once.c $(TESTTMP)/ccommaonce > /dev/null
 	tools/expect_same.sh ccommaonce "$$($(TESTTMP)/ccommaonce)" "$$(cat test/c_comma_argument_evaluated_once.expected)"
 	./$(COMPILER) -mindirect-branch=thunk-extern -mindirect-branch-register -c test/c_retpoline_indirect_branches.c -o $(TESTTMP)/cretpa.o > /dev/null

@@ -26,6 +26,7 @@
   a missing one, and pxx tolerates both, so either mistake is invisible to
   `make compiler/pascal26` and surfaces only in `make bootstrap` -- the
   recurrence frontend_forwards.inc's own header records twice. }
+function SingleBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
 procedure NormalizeWideUnsignedLiteral(lit: Integer); forward;   { body sits with the
   other wide-literal normalisers, ~9500; ParseFactor is the CREATION site and calls it
   so one routine owns the "a decimal literal above High(Int64) is a QWord" rule. }
@@ -1638,6 +1639,11 @@ begin
         ASTSOffset[node] := Tokens[prevTok].SOffset; ASTSLen[node] := Tokens[prevTok].SLen;
         CurASTNode := node; Next; LastExprTk := tyChar;
       end
+      else if WideCharTokCode(CurTok) > 0 then
+      begin
+        node := AllocNode(AN_INT_LIT); ASTIVal[node] := WideCharTokCode(CurTok); ASTTk[node] := Ord(tyWideChar);
+        CurASTNode := node; Next; LastExprTk := tyWideChar;
+      end
       else
       begin
         prevTok := TokPos - 1; Next;
@@ -2353,7 +2359,7 @@ begin
       begin
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
         { demote a promotable operand first — see PromoDemoteToInt64 }
-        CurASTNode := PromoDemoteToInt64(CurASTNode);
+        CurASTNode := SingleBitsNode(PromoDemoteToInt64(CurASTNode), tyUInt32);
         vcNode := VariantCastToTemp(CurASTNode, tyUInt32);   { LongWord(v) converts }
         if vcNode >= 0 then
         begin
@@ -2375,7 +2381,7 @@ begin
         op := Ord(CurTok.Kind);
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
         { a promotable operand demotes before the pun — see PromoDemoteToInt64 }
-        CurASTNode := PromoDemoteToInt64(CurASTNode);
+        CurASTNode := SingleBitsNode(PromoDemoteToInt64(CurASTNode), tyUInt32);
         { …and a VARIANT operand is a CONVERSION, not a pun — see
           VariantCastToTemp. Same Exit shape as the Explicit-operator arm
           just below. }
@@ -2535,6 +2541,7 @@ begin
         so it works in both frozen and managed string modes with no backend code. }
       LastExprTk := tyString;
       Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
+      if IntToTypeKind(ASTTk[CurASTNode]) = tyWideChar then CurASTNode := WrapWideCharToUTF8(CurASTNode);
       if (IntToTypeKind(ASTTk[CurASTNode]) = tyString) or
          (IntToTypeKind(ASTTk[CurASTNode]) = tyAnsiString) then
       begin
@@ -8414,6 +8421,7 @@ begin
           { `string` is a KEYWORD, not one of the identifier-spelled builtins,
             so it stays here rather than joining the shared table. }
           if (castTk = tyUnknown) and CaseEqual(name, 'string') then castTk := tyString;
+          if (castTk = tyUnknown) and CaseEqual(name, 'shortstring') then castTk := tyShortString;
           { Ordinal->enum typecast, TEnum(intExpr): a reinterpret at the enum's
             OWN storage width, which under {$PACKENUM} is no longer always
             integer-sized (cf. ParseTypeKind / the SizeOf branch above). The
@@ -8484,10 +8492,13 @@ begin
                (IntToTypeKind(ASTTk[CurASTNode]) = tyChar) then
             begin
               CurASTNode := WrapCharToStringExpr(CurASTNode);
+              if CurTok.Kind = tkLBrack then
+                CurASTNode := GenMakeStringValueIndexAs(CurASTNode, tyString);
               LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
               Exit;
             end;
-            if TryScalarNamedCast(castTk, castSem, 0) then Exit;
+            if CaseEqual(name, 'shortstring') then acTmp := 255 else acTmp := 0;
+            if TryScalarNamedCast(castTk, castSem, acTmp) then Exit;
             { ...and on a promotable int, `Pointer(n)` IS `@n`, so make it one.
               Punning the operand worked for a LOCAL, whose rvalue already is
               its slot address, and CRASHED for a by-ref PARAMETER, whose cell
@@ -8539,10 +8550,15 @@ begin
               LastExprTk := tyAnsiString;
               Exit;
             end;
-            node := AllocNode(AN_PTR_CAST);
-            ASTLeft[node] := CurASTNode;
-            ASTIVal[node] := -1; { indicates built-in cast }
-            ASTTk[node]   := Ord(castTk);
+            if TypeIsFrozenString(castTk) and (ASTKind[CurASTNode] = AN_COMMA) then
+              node := CurASTNode   { ShortString(a)[2]: already of the type }
+            else
+            begin
+              node := AllocNode(AN_PTR_CAST);
+              ASTLeft[node] := CurASTNode;
+              ASTIVal[node] := -1; { indicates built-in cast }
+              ASTTk[node]   := Ord(castTk);
+            end;
             { `TEnum(i)` — the cast target IS the value's enum type, and the
               reinterpret to its storage kind is the only trace left of it. Keep
               the identity or WriteLn prints the ordinal. castSem is SEM_NONE for
@@ -8581,7 +8597,26 @@ begin
               bug-p-indexing-a-string-cast-of-a-pointer-slot-reads-blank-and-stores-nowhere }
             if TypeIsAnyString(castTk) and (CurTok.Kind = tkLBrack) then
             begin
-              CurASTNode := ParseClassRecordSelectors(node, REC_NONE, castTk);
+              if ASTKind[node] = AN_COMMA then
+              begin
+                CurASTNode := GenMakeStringValueIndexAs(node, tyString);
+              end
+              else if TypeIsFrozenString(castTk) and (ASTKind[node] = AN_PTR_CAST) and
+                      TypeIsFrozenString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
+              begin
+                { a short string is indexed where it is, by its own layout; the
+                  selector walk reads an index on a FIELD as an array element }
+                Next;
+                argSeq := AllocNode(AN_INDEX);
+                ASTLeft[argSeq] := ASTLeft[node];
+                ParseExpr;
+                ASTRight[argSeq] := CurASTNode;
+                Expect(tkRBrack, ']');
+                ASTTk[argSeq] := Ord(tyChar);
+                CurASTNode := argSeq;
+              end
+              else
+                CurASTNode := ParseClassRecordSelectors(node, REC_NONE, castTk);
               LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
               Exit;
             end;
@@ -10708,6 +10743,27 @@ begin
   VariantCastToIntfTemp := icNd;
 end;
 
+function SingleBitsNode(n: Integer; castTk: TTypeKind): Integer;
+{ A Single VARIABLE cast to a 4-byte ordinal: its memory, read as that. }
+var a: Integer;
+begin
+  Result := n;
+  if (n < 0) or (IntToTypeKind(ASTTk[n]) <> tySingle) or (TypeStorageSize(castTk, -1) <> 4) then Exit;
+  if not (ASTKind[n] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  a := AllocNode(AN_ADDR);
+  ASTLeft[a] := n;
+  ASTTk[a] := Ord(tyPointer);
+  Result := AllocNode(AN_DEREF);
+  ASTLeft[Result] := a;
+  ASTTk[Result] := Ord(castTk);
+  ASTSLen[Result] := Ord(castTk);
+end;
+
+function PasTextKind(tk: TTypeKind): Boolean;
+begin
+  PasTextKind := (tk = tyChar) or (tk = tyWideChar) or (tk = tyAnsiString) or TypeIsFrozenString(tk);
+end;
+
 function TryScalarNamedCast(castTk: TTypeKind; semId, castCap: Integer): Boolean;
 { THE SHARED CONSTRUCTION HALF OF A NAMED-TYPE SCALAR CAST — the arms that must
   mean the same thing however the type NAME was recognised.
@@ -10757,6 +10813,47 @@ begin
     TryScalarNamedCast := True;
     Exit;
   end;
+  { A string, a character or a PChar cast to a frozen string is that string cut
+    to its capacity: stored into a temporary of the type, as an assignment does
+    it. The reinterpret printed the handle, or the character's ordinal. }
+  if TypeIsFrozenString(castTk) and (castCap > 0) and
+     (PasTextKind(IntToTypeKind(ASTTk[CurASTNode])) or IsNodePChar(CurASTNode)) then
+  begin
+    { `TS(s)[2] := 'x'` writes s: a short string with storage is indexed where
+      it is, by the caller }
+    if (CurTok.Kind = tkLBrack) and
+       (IntToTypeKind(ASTTk[CurASTNode]) in [tyString, tyShortString, tyFixedString]) and
+       (ASTKind[CurASTNode] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+    scNode := FrozenStringTemp(CurASTNode, castTk, castCap);
+    CurASTNode := scNode;
+    LastExprTk := castTk;
+    { `TS3(a)[2]`: the caller's selector walk goes on from here }
+    if CurTok.Kind = tkLBrack then Exit;
+    TryScalarNamedCast := True;
+    Exit;
+  end;
+  { a sized boolean's truth value, or a cast between two widths of them }
+  if IsPascalFrontend and SemIsBool(NodeSemIdOf(CurASTNode)) and (castTk = tyBoolean) then
+  begin
+    CurASTNode := SemBoolAsBoolean(CurASTNode);
+    LastExprTk := castTk;
+    TryScalarNamedCast := True;
+    Exit;
+  end;
+  { `LongInt(s)` over a Single variable is its 4 bytes, as fpc has it; a Single
+    is a double once loaded, whose low half this answered. }
+  { a character to a managed string: a one-character string, not its code as a
+    handle }
+  if (castTk = tyAnsiString) and (IntToTypeKind(ASTTk[CurASTNode]) in [tyChar, tyWideChar]) then
+  begin
+    if IntToTypeKind(ASTTk[CurASTNode]) = tyChar then CurASTNode := WrapCharToStringExpr(CurASTNode)
+    else CurASTNode := WrapWideCharToUTF8(CurASTNode);
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+    if CurTok.Kind = tkLBrack then Exit;
+    TryScalarNamedCast := True;
+    Exit;
+  end;
+  if TypeIsOrdinal(castTk) then CurASTNode := SingleBitsNode(CurASTNode, castTk);
   { A cast of an UNTYPED deref reinterprets the MEMORY at the cast's width, as
     FPC does: `Int64(p^)` over a bare Pointer reads 8 bytes. The deref has no
     kind of its own (tyUnknown), so it was loaded at native width and then
@@ -13418,6 +13515,8 @@ begin
     { single-char literal 'x' used as an ordinal constant (Char typed-const
       element, `Ord('A')`-free contexts) -> its character code. }
     begin r := Ord(CurTok.SVal[1]); CEOrdTk := tyChar; Next; end
+  else if WideCharTokCode(CurTok) > 0 then
+    begin r := WideCharTokCode(CurTok); CEOrdTk := tyWideChar; Next; end
   else if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'sizeof') then
   begin
     { SizeOf(TypeName) as a compile-time constant — needed for default-parameter

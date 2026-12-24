@@ -8055,6 +8055,20 @@ begin
     argAST := SemBoolMaterialiseSem(argAST,
                 ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx]);
 
+  if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
+     (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     SemIsBool(ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx]) and SemIsBool(NodeSemIdOf(argAST)) and
+     (ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx] <> NodeSemIdOf(argAST)) then
+    argAST := SemBoolMaterialiseSem(SemBoolAsBoolean(argAST),
+                ProcParamSemId[cpi * MAX_PROC_PARAMS + pathIdx]);
+  { ...and the other way round, a sized boolean's truth value is what a Boolean
+    takes. }
+  if IsPascalFrontend and (not isRefArg) and (cpi >= 0) and (cpi < ProcCount) and
+     (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyBoolean) and
+     (not Procs[cpi].Params[pathIdx].IsArray) then
+    argAST := SemBoolAsBoolean(argAST);
+
   { A by-VALUE SET or FROZEN-STRING param gets its OWN COPY too — the same rule
     as the open array above, on the two remaining parameter kinds that got it
     wrong. Measured against FPC:
@@ -10733,6 +10747,14 @@ begin
       and hid it). The temp below converts on its store. }
     argClassOk := (not TypeIsFloat(Procs[cpi].Params[n].TypeKind)) or
                   TypeIsFloat(IntToTypeKind(ASTTk[rawArg[n]]));
+    { ...and neither is one whose value the parameter's type would change: the
+      temp narrows on its store. `function G(x: Byte): LongInt; begin G := x
+      end` answered 300 for G(i), i = 300. }
+    if argClassOk then
+      if ASTKind[rawArg[n]] = AN_INT_LIT then
+        argClassOk := IntValueFitsKind(ASTIVal[rawArg[n]], Procs[cpi].Params[n].TypeKind)
+      else
+        argClassOk := ScalarKindFits(Procs[cpi].Params[n].TypeKind, IntToTypeKind(ASTTk[rawArg[n]]));
     if (not argBoxed) and argClassOk and
        ((ASTKind[rawArg[n]] = AN_INT_LIT) or
         ((not anyImpure) and InlineArgIsPure(rawArg[n]))) then
@@ -10830,7 +10852,18 @@ begin
       IRCondDone := True;
     end
     else
-      IRInlineExpand := IRLowerAST(clonedRoot);
+    begin
+      ptk := IntToTypeKind(ASTTk[clonedRoot]);
+      aval := IRLowerAST(clonedRoot);
+      { the function's result is a variable of ITS type }
+      if not ScalarKindFits(Procs[cpi].RetType, ptk) then
+      begin
+        resSym := AllocVar('', Procs[cpi].RetType);
+        IRAppend(IR_STORE_SYM, resSym, aval, -1, 0, Ord(Procs[cpi].RetType));
+        aval := IRAppend(IR_LOAD_SYM, resSym, -1, -1, 0, Ord(Procs[cpi].RetType));
+      end;
+      IRInlineExpand := aval;
+    end;
   end;
   Dec(InliningActive);
 end;
@@ -17885,6 +17918,19 @@ begin
           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyBool8)) then
         ASTRight[node] := SemBoolMaterialiseSem(ASTRight[node],
                             NodeSemIdOf(ASTLeft[node]));
+
+      { ...and so does one of another WIDTH: fpc takes the truth value, a copy
+        cut or widened LongBool(256) into 0. }
+      if IsPascalFrontend and SemIsBool(NodeSemIdOf(ASTLeft[node])) and
+         SemIsBool(NodeSemIdOf(ASTRight[node])) and
+         (NodeSemIdOf(ASTLeft[node]) <> NodeSemIdOf(ASTRight[node])) then
+        ASTRight[node] := SemBoolMaterialiseSem(SemBoolAsBoolean(ASTRight[node]),
+                            NodeSemIdOf(ASTLeft[node]));
+      { ...and into a plain Boolean goes the truth value: `b := lb` stored the
+        low byte, so Ord(b) was 255, and FALSE for LongBool(256). }
+      if IsPascalFrontend and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyBoolean) and
+         TypeIsMachineInt(IntToTypeKind(ASTTk[ASTRight[node]])) then
+        ASTRight[node] := SemBoolAsBoolean(ASTRight[node]);
 
       { FPC/Delphi parity: a procedural VARIABLE named in a VALUE context is
         CALLED. Taking its address is what `@fp` is for, and `fp()` with explicit

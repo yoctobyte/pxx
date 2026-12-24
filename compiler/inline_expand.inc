@@ -897,6 +897,8 @@ begin
       TryRetainInlineStmtBody(procIdx, bodyNode, retSym);
       Exit;
     end;
+    { between a Boolean and a sized one the assignment converts the VALUE }
+    if (Syms[retSym].TypeKind = tyBoolean) <> (IntToTypeKind(ASTTk[rhs]) = tyBoolean) then Exit;
     if not InlineExprSimple(rhs, procIdx, False, retSym, False) then Exit;
     startNext := InlineASTNext;
     if InlineASTNext + 48 >= INLINE_AST_RESERVE then Exit;    { budget guard }
@@ -922,6 +924,11 @@ begin
     if (ASTKind[ASTLeft[elseA]] <> AN_IDENT) or (ASTIVal[ASTLeft[elseA]] <> retSym) then Exit;
     aE := ASTRight[thenA];
     bE := ASTRight[elseA];
+    { each arm is an assignment to the result: no shortcut where that converts }
+    if not (ScalarKindFits(Syms[retSym].TypeKind, IntToTypeKind(ASTTk[aE])) and
+            ScalarKindFits(Syms[retSym].TypeKind, IntToTypeKind(ASTTk[bE]))) then Exit;
+    if ((Syms[retSym].TypeKind = tyBoolean) <> (IntToTypeKind(ASTTk[aE]) = tyBoolean)) or
+       ((Syms[retSym].TypeKind = tyBoolean) <> (IntToTypeKind(ASTTk[bE]) = tyBoolean)) then Exit;
     if not InlineExprSimple(condN, procIdx, False, retSym, False) then Exit;
     if not InlineExprSimple(aE, procIdx, False, retSym, False) then Exit;
     if not InlineExprSimple(bE, procIdx, False, retSym, False) then Exit;

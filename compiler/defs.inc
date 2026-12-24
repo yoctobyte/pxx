@@ -4739,6 +4739,8 @@ var
   { ...and whether it is a string or character CONSTANT, the only ones that
     convert to a PChar. }
   MatchArgTextLit : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  { ...and whether it is a ByteBool, WordBool or LongBool. }
+  MatchArgSizedBool : array[0..MAX_PROC_PARAMS-1] of Boolean;
   { ...and whether argument j is a ROUTINE OR METHOD ADDRESS -- an AN_PROCADDR
     (`@Free`, and a Delphi bare routine name, which TryDelphiBareProcArg builds
     as one) or an AN_METHODREF (`@obj.Method`, and bare `@Method` inside a

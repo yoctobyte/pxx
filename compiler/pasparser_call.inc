@@ -4036,6 +4036,7 @@ begin
     MatchArgPtrElemTk[i] := tyChar;
   MatchArgLitTk[i] := argTk;
   MatchArgEnum[i] := -1;
+  MatchArgSizedBool[i] := IsPascalFrontend and TypeIsMachineInt(argTk) and SemIsBool(NodeSemIdOf(node));
   MatchArgTextLit[i] := (ASTKind[node] = AN_STR_LIT) or
     (IsPascalFrontend and (argTk = tyChar) and ASTConstIntValue(node, litV, 0));
   if IsPascalFrontend and TypeIsMachineInt(argTk) then MatchArgEnum[i] := SemEnumOf(NodeSemIdOf(node));
@@ -4130,7 +4131,7 @@ begin
   MatchArgArrayValid := True;
   MatchArgElemValid := True;
   { `accepted`: by the kinds. A nil and a PChar are not judged by those. }
-  RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk);
+  RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk) or PasBoolArgOk(pi, pj) or PasWideToStr(pi, pj, aTk);
   RankAddArg(pi, pj, aTk);
   MatchArgRecValid := False;
   MatchArgAliasValid := False;
@@ -4533,7 +4534,7 @@ begin
   best := -1;
   bestScore := 0;
   bestSign := 0;
-  usePas := IsPascalFrontend and (nCand > 1);
+  usePas := IsPascalFrontend and (nCand > 0);
   for j := 0 to nArgs - 1 do
     if (argTk[j] = tyVariant) or TypeIsPromoInt(argTk[j]) or (argKwTok[j] >= 0) then usePas := False;
   for c := 0 to nCand - 1 do
@@ -5267,7 +5268,7 @@ begin
   best := -1;
   bestScore := 0;
   bestSign := 0;
-  usePas := IsPascalFrontend and (nCand > 1);
+  usePas := IsPascalFrontend and (nCand > 0);
   for j := 0 to nArgs - 1 do
     if (argTk[j] = tyVariant) or TypeIsPromoInt(argTk[j]) then usePas := False;
   for c := 0 to nCand - 1 do

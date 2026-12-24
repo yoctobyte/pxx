@@ -1185,6 +1185,22 @@ end;
   AFTER overload selection: retagging earlier would change what the match sees,
   and the match must keep reading the argument as the Char it also is (that is
   how `Ov('-')` picks the PChar overload over the Integer one at all). }
+function FrozenStringTemp(node: Integer; tk: TTypeKind; cap: Integer): Integer;
+{ `node`, a string, character or PChar, stored into a temporary string[cap] and
+  read back from it. No cap (0) is a plain ShortString. }
+var t: Integer;
+begin
+  if IsNodePChar(node) then node := WrapPCharToString(node)
+  else if IntToTypeKind(ASTTk[node]) = tyWideChar then node := WrapWideCharToUTF8(node);
+  if cap <= 0 then cap := 255;
+  LastTypeStrCap := cap;
+  t := AllocVar('', tk);
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := GenMakeAssign(GenMakeIdent(t, tk), node);
+  ASTRight[Result] := GenMakeIdent(t, tk);
+  ASTTk[Result] := Ord(tk);
+end;
+
 function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
 { A scalar argument to a record parameter goes through the user implicit
   conversion operator that let the overload choice accept it (MatchProcCall's
@@ -1198,6 +1214,15 @@ function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
   feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
 var opPi, opArg, opCall, aRec: Integer; aTk: TTypeKind;
 begin
+  { a WideChar to a string[N] one }
+  if IsPascalFrontend and (node >= 0) and (IntToTypeKind(ASTTk[node]) = tyWideChar) and
+     (cpi >= 0) and (cpi < ProcCount) and (slot >= 0) and (slot < Procs[cpi].ParamCount) and
+     (slot < MAX_PROC_PARAMS) and TypeIsFrozenString(Procs[cpi].Params[slot].TypeKind) and
+     (not Procs[cpi].Params[slot].IsArray) then
+  begin
+    ImplicitOpArgNode := WrapWideCharToUTF8(node);
+    Exit;
+  end;
   { a PChar to a string parameter, whatever expression it is }
   if IsPascalFrontend and (cpi >= 0) and (cpi < ProcCount) and (slot >= 0) and
      (slot < Procs[cpi].ParamCount) and (slot < MAX_PROC_PARAMS) and IsNodePChar(node) and

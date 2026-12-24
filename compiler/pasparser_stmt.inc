@@ -4825,6 +4825,12 @@ begin
       ASTIVal[node] := Ord(CurTok.SVal[1]);
       ASTTk[node] := Ord(tyChar);
     end
+    else if WideCharTokCode(CurTok) > 0 then
+    begin
+      node := AllocNode(AN_INT_LIT);
+      ASTIVal[node] := WideCharTokCode(CurTok);
+      ASTTk[node] := Ord(tyWideChar);
+    end
     else
     begin
       node := AllocNode(AN_STR_LIT);

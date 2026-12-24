@@ -4814,6 +4814,15 @@ begin
   else DbgMarkTokFile(TokCount, DbgFileId(path));
 end;
 
+function WideCharTokCode(const t: TToken): Integer;
+{ The code of a token that is one #N character constant above #255, else 0. }
+begin
+  WideCharTokCode := 0;
+  if (t.Kind = tkString) and (t.IVal > 255) and (t.IVal <= 65535) and
+     (Length(t.SVal) = 2 + Ord(t.IVal >= 2048)) and (t.SVal[1] >= #192) then
+    WideCharTokCode := t.IVal;
+end;
+
 procedure LexOne(var tokStart: Integer);
 { `tokStart` is where the token's SOURCE TEXT begins -- SrcPos once whitespace,
   comments, directives and include markers are behind us. With SrcPos on return
@@ -4829,6 +4838,7 @@ var
 {$endif}
   s: AnsiString;
   n: Int64;
+  wideCode: Int64;   { a literal that is one #N above #255 }
   decDigits: AnsiString;   { the literal's digits, for the over-range check }
   floatStart, fpos: Integer;
 begin
@@ -4976,6 +4986,7 @@ begin
       token, which happened to parse in plain expressions but broke inside
       argument lists. }
     s := '';
+    wideCode := 0;
     while SrcPos <= Length(Source) do
     begin
       if Source[SrcPos] = '''' then
@@ -5045,12 +5056,29 @@ begin
           while (SrcPos <= Length(Source)) and (Source[SrcPos] in ['0'..'9']) do
             begin n := n*10 + (Ord(Source[SrcPos])-48); Inc(SrcPos); end;
         end;
-        AppendChar(s, Chr(n));
+        { #1234 is a WideChar: its UTF-8, which is what a WideChar's text is
+          here, and alone it is that character (WideCharTokCode). It was cut
+          to its low byte. }
+        if (n > 255) and (n <= 65535) then
+        begin
+          if s = '' then wideCode := n;
+          if n < 2048 then
+            AppendChar(s, Chr(192 or (n shr 6)))
+          else
+          begin
+            AppendChar(s, Chr(224 or (n shr 12)));
+            AppendChar(s, Chr(128 or ((n shr 6) and 63)));
+          end;
+          AppendChar(s, Chr(128 or (n and 63)));
+        end
+        else
+          AppendChar(s, Chr(n));
       end
       else
         break;
     end;
-    CurTok.Kind := tkString; CurTok.SVal := s; Exit;
+    if (wideCode > 0) and (Length(s) > 2 + Ord(wideCode >= 2048)) then wideCode := 0;
+    CurTok.Kind := tkString; CurTok.SVal := s; CurTok.IVal := wideCode; Exit;
   end;
 
   Inc(SrcPos);
