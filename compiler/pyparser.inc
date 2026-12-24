@@ -745,6 +745,7 @@ end;
 function PySeqAppend(head, stmt: Integer): Integer; forward;
 function PyLibBaseExceptionCi: Integer; forward; { the root of pylib's exception tree }
 function PyLibExceptionCi: Integer; forward; { pylib's `Exception`, BY UNIT }
+procedure PyClsAttrRedeclScan; forward;
 { An integer literal node, for the pair-unpack indices below. }
 function PyMakeIntLit(v: Int64): Integer;
 begin
