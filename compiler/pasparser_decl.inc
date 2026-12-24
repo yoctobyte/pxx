@@ -725,6 +725,28 @@ begin
   PendPtrCount := fromIdx;
 end;
 
+{ `class of TFoo` where a type is written (`var c: class of TFoo`): the same as
+  naming it in a type section first. Leaves CurTok on that hidden name. }
+procedure NameAnonymousClassRef;
+var ci: Integer; nm, hidden: AnsiString;
+begin
+  Next;
+  Expect(tkOf, 'of');
+  if CurTok.Kind <> tkIdent then Error('expected base class after class of');
+  nm := CurTok.SVal;
+  ci := FindUClass(nm);
+  if (ci < 0) and CaseEqual(nm, 'TObject') then begin CurTok.SVal := 'TClass'; Exit; end;
+  if ci < 0 then
+  begin
+    ci := AddUClass(NestStrOff(nm), Length(nm));
+    UClsForward[ci] := True;
+  end;
+  hidden := '__classof_' + MangleSuffix(ci);
+  if FindTypeAlias(hidden) < 0 then
+    RegisterClassRefAlias(NestStrOff(hidden), Length(hidden), REC_UCLASS_BASE + ci);
+  CurTok.SVal := hidden;
+end;
+
 function ParseTypeKind: TTypeKind;
 var savedQTO: Integer; savedDistinct: Boolean;
 begin
@@ -741,6 +763,7 @@ begin
     bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
   savedDistinct := DeclDistinctNow;
   DeclDistinctNow := False;
+  if (CurTok.Kind = tkClass) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkOf) then NameAnonymousClassRef;
   ParseTypeKind := ParseTypeKindInner;
   QualTypeOwnerCi := savedQTO;
   DeclDistinctNow := savedDistinct;
@@ -8784,7 +8807,10 @@ begin
         Expect(tkOf, 'of');
         if CurTok.Kind <> tkIdent then Error('expected base class after class of');
         ci := FindUClass(CurTok.SVal);
-        if ci < 0 then
+        { the builtin TObject has no row: the reference is TClass, any class fits }
+        if (ci < 0) and CaseEqual(CurTok.SVal, 'TObject') then
+          ci := REC_NONE - REC_UCLASS_BASE
+        else if ci < 0 then
         begin
           { FPC allows `TFooClass = class of TFoo` BEFORE TFoo's declaration in
             the same type section (generics.defaults' THashServiceClass): mint

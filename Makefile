@@ -20372,6 +20372,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/dynstrnalloc | diff -u test/test_setlength_allocates_whole_string_n_elements.expected -
 	./$(COMPILER) test/test_var_open_array_given_a_dynamic_field_or_element.pas $(TESTTMP)/varopendyn > /dev/null
 	$(TESTTMP)/varopendyn | diff -u test/test_var_open_array_given_a_dynamic_field_or_element.expected -
+	./$(COMPILER) test/test_class_of_without_a_named_type.pas $(TESTTMP)/anonclassof > /dev/null
+	$(TESTTMP)/anonclassof | diff -u test/test_class_of_without_a_named_type.expected -
+	./$(COMPILER) test/test_class_of_a_forward_class_in_a_field.pas $(TESTTMP)/anonclassof2 > /dev/null
+	$(TESTTMP)/anonclassof2 | diff -u test/test_class_of_a_forward_class_in_a_field.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -8069,6 +8069,9 @@ begin
     AppendChar(lhsName, TokChars[i]);
   for i := UClsNOff[rhsCi] to UClsNOff[rhsCi] + UClsNLen[rhsCi] - 1 do
     AppendChar(rhsName, TokChars[i]);
+  { every class descends from TObject, also one whose row records no parent.
+    bug-p-class-of-as-an-anonymous-type-and-class-of-tobject-are-refused }
+  if CaseEqual(lhsName, 'TObject') then Exit;
   Error('metaclass type mismatch: ' + rhsName + ' is not ' + lhsName +
         ' or a descendant');
 end;
