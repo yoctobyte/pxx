@@ -39,3 +39,9 @@ finished in 5 min at about 2 GB RSS, with malloc live under 1 GB. The
 19 GB runs were all started under /usr/bin/time from a shell. So the
 difference follows how the process is started (environment, stdio, ASLR?),
 not the GC values. Not chased further; the recipe pins the params anyway.
+
+## 2026-12-24 (pxx2): not the movd bug
+
+pxx's assembler encoded `movd %r64, %xmm` as the 32-bit move until
+deb45b1a60. The pxx-built 4.8.5 cc1plus has only one 32-bit gp<->xmm movd
+(objdump), so that bug does not explain this ticket.
