@@ -1,0 +1,10 @@
+# Template.substitute(who=..)
+from string import Template
+import string
+t = Template("$who likes ${what}")
+print(t.substitute(who="tim", what="kung pao"), t.safe_substitute(who="x"))
+d = {"who": 1, "what": 2}
+print(t.substitute(**d), t.substitute(d), string.Template("$a$$").substitute(a=1))
+try: t.substitute(who=1)
+except KeyError as e: print("KE", e)
+

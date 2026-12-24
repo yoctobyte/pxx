@@ -1393,6 +1393,7 @@ function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
 { `t += u` on a tuple or frozenset binds a new one }
+function pylist_augrhs(l: TPyList; const v: Variant): TPyList;
 function pylist_isfixed(l: TPyList): Boolean;
 function pylist_unshared(l: TPyList): TPyList;
 { the one argument in a collected `*args`, an empty tuple without it }
@@ -35602,6 +35603,14 @@ end;
 function pylist_isfixed(l: TPyList): Boolean;
 begin
   Result := (l <> nil) and ((l.FKind = PYSEQ_TUPLE) or (l.FKind = PYSEQ_FROZENSET));
+end;
+
+function pylist_augrhs(l: TPyList; const v: Variant): TPyList;
+{ `l += v`: a list takes any iterable, a tuple only a tuple. Owned. }
+begin
+  if (l <> nil) and (l.FKind = PYSEQ_TUPLE) and (pytype_name_v(v) <> 'tuple') then
+    raise TypeError.Create('can only concatenate tuple (not "' + pytype_name_v(v) + '") to tuple');
+  Result := pystar_as_list(v);
 end;
 
 function pylist_unshared(l: TPyList): TPyList;

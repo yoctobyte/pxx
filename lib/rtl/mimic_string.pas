@@ -44,30 +44,9 @@ const
 type
   { `string.Template` — the `$`-placeholder class.
 
-    THE MAPPING FORM ONLY, AND THAT IS FORCED RATHER THAN PREFERRED.
-    CPython's signature is `substitute(self, mapping, /, **kws)` with an empty
-    default mapping, so both `t.substitute(<dict>)` and `t.substitute(who=...)`
-    are valid
-    there. Only the first is expressible here, because NilPy binds a keyword
-    argument to a DECLARED PARAMETER NAME, and a Template's keyword names are
-    the caller's own placeholders — unknown when this unit is compiled. There
-    is no parameter for `who` to bind to, so the literal-keyword form is
-    rejected at compile time with
-
-      error: Nil Python: Template.substitute has no parameter named 'who'
-
-    which is the loud failure python-compat-tiers.md asks for: state the subset,
-    fail outside it, never approximate. The mapping form is not a lesser
-    substitute — it is ordinary CPython and equals the keyword form exactly.
-
-    `t.substitute(**values)` — the spelling `logging.StringTemplateStyle` uses —
-    is ALSO rejected today, but for an unrelated reason that is not about this
-    class: `**` unpacking is a parse error at ANY method call in this dialect,
-    pure-Python classes included. Filed as
-    bug-n-double-star-unpacking-is-rejected-at-a-method-call (Track N). When
-    that closes, `**values` will reach `mapping` as a dict and this class needs
-    no change — which is why the parameter is a Variant dict and not something
-    narrower.
+    The method takes a mapping. `t.substitute(who=..)` and `t.substitute(**d)`
+    are made one by the compiler (PySubKwItems in compiler/pysub.inc), since a
+    template's names are not parameters that this unit could declare.
 
     Behaviour below was derived by DIFFING CPython 3.12, not from the docs, on
     this module's own precedent: `capwords(s, sep)` looked like a variation of

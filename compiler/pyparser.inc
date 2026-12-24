@@ -20375,6 +20375,20 @@ begin
   if own <> ci then
     if (FindUMeth(own, PyAugDunderName(op, True)) >= 0) or
        (FindUMeth(own, PyAugDunderName(op, False)) >= 0) then Exit;
+  if (op = tkPlus) and (IntToTypeKind(ASTTk[rhs]) = tyVariant) then
+  begin
+    a := AllocNode(AN_ARG);
+    ASTLeft[a] := CloneAST(target);
+    ASTRight[a] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[a]] := rhs;
+    ASTRight[ASTRight[a]] := -1;
+    rhs := AllocNode(AN_CALL);
+    ASTIVal[rhs] := FindProc('pylist_augrhs');
+    if ASTIVal[rhs] < 0 then Error('Nil Python: pylib (pylist_augrhs) not loaded');
+    ASTLeft[rhs] := a;
+    ASTTk[rhs] := Ord(tyClass);
+    ASTRight[rhs] := REC_UCLASS_BASE + ci;
+  end;
   copyMi := FindProc('pylist_unshared');
   if copyMi < 0 then Error('Nil Python: pylib (pylist_unshared) not loaded');
   PyAugCopyGuard(target, PyCallProc1('pylist_isfixed', CloneAST(target)), copyMi, guard);
@@ -30839,9 +30853,9 @@ begin
         deciding whether a display deduplicates
         (bug-nilpy-set-star-spread-does-not-dedup). }
       if dedup then starExt := PyCallMeth1(ci, 'setupdate', PyMakeIdent(tmpSym),
-                                           PyIterArgAsList(CurASTNode))
+                                           PyStarOperandAsList(CurASTNode, ci))
       else starExt := PyCallMeth1(ci, 'extend', PyMakeIdent(tmpSym),
-                                  PyIterArgAsList(CurASTNode));
+                                  PyStarOperandAsList(CurASTNode, ci));
       if starExt < 0 then Error('Nil Python: pylib TPyList.extend/setupdate not loaded');
       PyHoistStmt(starExt);
       if not Eat(tkComma) then break;

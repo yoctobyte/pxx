@@ -6319,6 +6319,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_string_template_keywords.npy $(TESTTMP)/test_nilpy_tmplkw26
+	$(TESTTMP)/test_nilpy_tmplkw26 | diff -u test/test_nilpy_string_template_keywords.expected -
+	./$(COMPILER) test/test_nilpy_spreading_a_value_of_no_known_type.npy $(TESTTMP)/test_nilpy_spreadvar26
+	$(TESTTMP)/test_nilpy_spreadvar26 | diff -u test/test_nilpy_spreading_a_value_of_no_known_type.expected -
 	./$(COMPILER) test/test_nilpy_calling_what_a_property_returns.npy $(TESTTMP)/test_nilpy_propcall26
 	$(TESTTMP)/test_nilpy_propcall26 | diff -u test/test_nilpy_calling_what_a_property_returns.expected -
 	./$(COMPILER) test/test_nilpy_one_property_name_in_unrelated_classes.npy $(TESTTMP)/test_nilpy_propconf26

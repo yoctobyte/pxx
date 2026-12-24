@@ -506,6 +506,8 @@ function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
 function PySubClose(i: Integer): Integer; forward;
+function PySubTop(i, stop: Integer; k: TTokenKind; const w: AnsiString): Integer; forward;
+function PySubTopDef(lo, n: Integer): Integer; forward;
 function PySubIsCollBase(const nm: AnsiString): Boolean; forward;
 function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;

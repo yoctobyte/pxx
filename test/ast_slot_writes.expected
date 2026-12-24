@@ -82,6 +82,7 @@ AN_ARG Left PyForceVariant(ASTLeft[excFoldN])
 AN_ARG Left PyForceVariant(ASTLeft[lhs])
 AN_ARG Left PyForceVariant(ASTRight[node])
 AN_ARG Left PyForceVariant(CurASTNode)
+AN_ARG Left PyForceVariant(PyBoxCallableValue(CurASTNode))
 AN_ARG Left PyForceVariant(PyDynCallLeadArg)
 AN_ARG Left PyForceVariant(a)
 AN_ARG Left PyForceVariant(b)
@@ -92,6 +93,7 @@ AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
 AN_ARG Left PyForceVariant(objNode)
 AN_ARG Left PyForceVariant(op)
+AN_ARG Left PyForceVariant(opnArg[opnI])
 AN_ARG Left PyForceVariant(recvNode)
 AN_ARG Left PyForceVariant(rhs)
 AN_ARG Left PyForceVariant(right)
@@ -232,6 +234,7 @@ AN_ARG Left instNode
 AN_ARG Left intBaseArg
 AN_ARG Left isFuncNode
 AN_ARG Left itemNode
+AN_ARG Left k
 AN_ARG Left keyNode
 AN_ARG Left kindNode
 AN_ARG Left kwDictNode
@@ -266,7 +269,6 @@ AN_ARG Left node
 AN_ARG Left objNode
 AN_ARG Left op
 AN_ARG Left opNode
-AN_ARG Left openNode
 AN_ARG Left operand
 AN_ARG Left opnMode
 AN_ARG Left opnd
@@ -341,6 +343,7 @@ AN_ARG Right argSeq
 AN_ARG Right argsHead
 AN_ARG Right asrtA0
 AN_ARG Right asrtA1
+AN_ARG Right atFld
 AN_ARG Right bfArgA
 AN_ARG Right cArgs
 AN_ARG Right clArgA
@@ -355,9 +358,11 @@ AN_ARG Right keyArg
 AN_ARG Right left
 AN_ARG Right margIdx
 AN_ARG Right noArg2
+AN_ARG Right node
 AN_ARG Right ppDomArg2
 AN_ARG Right ppRngArg2
 AN_ARG Right ppRngArg3
+AN_ARG Right prevTok
 AN_ARG Right rest
 AN_ARG Right rngArg2
 AN_ARG Right rngArg3
@@ -1035,7 +1040,6 @@ AN_COMMA Right PyMakeIdent(wSym)
 AN_COMMA Right PyMakeNone
 AN_COMMA Right PyMakeTruthy(PyMakeIdent(aSym))
 AN_COMMA Right Result
-AN_COMMA Right atRecv
 AN_COMMA Right body
 AN_COMMA Right c
 AN_COMMA Right callN
