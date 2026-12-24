@@ -26009,7 +26009,7 @@ begin
     PXXObjRetain(b^.Code);
     PXXObjRetain(obj);
     PySlotFnSig.Star := 1 + (2 shl 16);
-    Result := pybound_new_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
+    Result := pybound_make_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
     PXXObjRelease(b);
     Exit;
   end;
@@ -26018,7 +26018,7 @@ begin
   r^.Payload := Int64(NativeInt(obj));
   PXXObjRetain(obj);
   if star > 0 then Dec(star);
-  Result := pybound_new_sig(code, r, isf, star, PySigLessSelf(sig));
+  Result := pybound_make_sig(code, r, isf, star, PySigLessSelf(sig));
   PXXObjRelease(r);
 end;
 
