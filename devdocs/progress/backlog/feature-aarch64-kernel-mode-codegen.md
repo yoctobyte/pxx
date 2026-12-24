@@ -74,3 +74,13 @@ in c_a64_freestanding_int), so -ffixed-x18 is accepted as already true.
 -mgeneral-regs-only is accepted on aarch64 with --freestanding (it was
 refused as x86-64 only). Open: kernel link layout, adrp :lo12:, branches
 out of an asm block, cas*, .S files.
+
+## 2026-12-24 (pxx2): adrp / adr / ldr = and :lo12: in inline asm
+
+`adrp xD, sym` (and adr, `ldr xD, =sym[+N]`) loads the global's WHOLE
+address from a literal (the backend's own ldr-literal form, patched by
+EmitGlobRef at replay), and `:lo12:sym` reads as 0, so the usual pair gives
+the same sum. Code that uses the page alone (masking, page tables) would
+differ; a real ADR_PREL_PG_HI21/ADD_ABS_LO12_NC pair needs those relocations
+in the exe writer, the object writer and the linker. Row c_a64_asm_adrp_lo12.
+Open: kernel link layout, branches out of an asm block, cas*, .S files.

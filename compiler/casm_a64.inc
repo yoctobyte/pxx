@@ -66,12 +66,48 @@ begin
   Result := AsmA64RegNum(s, r, is64);
 end;
 
+function CA64ImmOf(const sIn: AnsiString; var v: Int64): Boolean; forward;
+
+{ A global variable named in a template, `sym` or `sym+N`: its data offset
+  (the BSSoff EmitGlobRef takes), or an error naming why not. A local, a
+  function or a thread-local is refused, as on x86-64 (asmatt.inc). }
+function CA64GlobalOff(const sIn: AnsiString): Integer;
+var s, nm: AnsiString; p, g: Integer; off: Int64;
+begin
+  s := AsmTextTrim(sIn);
+  p := 1;
+  while (p <= Length(s)) and (s[p] <> '+') and (s[p] <> '-') do Inc(p);
+  nm := AsmTextTrim(Copy(s, 1, p - 1));
+  off := 0;
+  if p <= Length(s) then
+  begin
+    if not CA64ImmOf(Copy(s, p + 1, Length(s) - p), off) then CA64Fail('bad offset after ' + nm);
+    if s[p] = '-' then off := -off;
+  end;
+  g := FindSym(nm);
+  if (g < 0) or (Syms[g].Kind <> skGlobal) or
+     ((g < Length(SymTlsOffset)) and (SymTlsOffset[g] >= 0)) then
+    CA64Fail('"' + nm + '" is not a global variable (adrp/adr/:lo12:/ldr = take one)');
+  Result := Integer(Int64(Syms[g].Offset) + off);
+end;
+
 function CA64ImmOf(const sIn: AnsiString; var v: Int64): Boolean;
 var s: AnsiString; neg: Boolean; i, d: Integer;
 begin
   Result := False;
   s := AsmTextLowerStr(AsmTextTrim(sIn));
   if (s <> '') and (s[1] = '#') then s := AsmTextTrim(Copy(s, 2, Length(s) - 1));
+  { `:lo12:sym`: 0. adrp put the WHOLE address of sym in the register (see
+    CA64EncodeLine), so the page offset the pair adds is already in it }
+  if Copy(s, 1, 6) = ':lo12:' then
+  begin
+    s := AsmTextTrim(sIn);
+    if (s <> '') and (s[1] = '#') then s := AsmTextTrim(Copy(s, 2, Length(s) - 1));
+    CA64GlobalOff(Copy(s, 7, Length(s) - 6));
+    v := 0;
+    Result := True;
+    Exit;
+  end;
   neg := False;
   if (s <> '') and (s[1] = '-') then begin neg := True; s := Copy(s, 2, Length(s) - 1); end
   else if (s <> '') and (s[1] = '+') then s := Copy(s, 2, Length(s) - 1);
@@ -319,6 +355,32 @@ begin
     Inc(CA64N);
   end;
   CA64Sf := 0; CA64Is64 := False;
+
+  { adrp / adr xD, sym and ldr xD, =sym: the global's whole address, from a
+    literal (`ldr wD, [pc+8]; b +8; .word sym`, the backend's own
+    EmitLoadGlobAddrA64 form). The literal is a placeholder in AsmGlobFix,
+    which the IR_ASM replay turns into EmitGlobRef. An adrp that loads the
+    whole address is the page plus what `:lo12:sym` would add, so the pair
+    (adrp + add/ldr/str :lo12:) reads as 0 there and the sum is the same.
+    Code that uses the PAGE on its own (masking, page tables) would differ.
+    feature-aarch64-kernel-mode-codegen }
+  if (mn = 'adrp') or (mn = 'adr') or
+     ((mn = 'ldr') and (CA64N = 2) and (Copy(AsmTextTrim(CA64Ops[1]), 1, 1) = '=')) then
+  begin
+    CA64Need(2);
+    rd := CA64R(0);
+    if mn = 'ldr' then v := CA64GlobalOff(Copy(AsmTextTrim(CA64Ops[1]), 2, Length(AsmTextTrim(CA64Ops[1])) - 1))
+    else v := CA64GlobalOff(CA64Ops[1]);
+    if AsmGlobFixCount >= MAX_ASM_GLOBFIX then CA64Fail('too many global operands');
+    CA64Word($18000040 or rd);   { ldr wD, [pc+8] }
+    CA64Word($14000002);         { b +8 }
+    AsmGlobFix[AsmGlobFixCount].AsmOff := AsmBytesCount;
+    AsmGlobFix[AsmGlobFixCount].BSSoff := Integer(v);
+    AsmGlobFix[AsmGlobFixCount].Abs32 := False;
+    Inc(AsmGlobFixCount);
+    CA64Word(0);
+    Exit;
+  end;
 
   if (mn = 'lsl') or (mn = 'lsr') or (mn = 'asr') or (mn = 'ror') then
   begin

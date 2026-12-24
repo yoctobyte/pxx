@@ -2358,7 +2358,7 @@ end;
 procedure IREmitNodeAarch64(node: Integer);
 var
   valNode, si, left, right, op, procIdx, argNode, nArgs, i, sz, wid: Integer;
-  asmBlk, asmK: Integer;    { IR_ASM: the C inline-asm binding block, and a cursor }
+  asmBlk, asmK, asmQ: Integer; asmFixed: Boolean;   { IR_ASM: the C inline-asm binding block, and a cursor }
   pNilStr: Integer;   { cbz patch over the nil-handle write; NOT `wid`, which
                         this arm used to reuse as a code offset }
   scFrac, scExp: Integer;   { scientific-write format, from SciFormatFor }
@@ -2439,8 +2439,21 @@ begin
         asmK := 0;
         while asmK < IRB[node] do
         begin
-          EmitB(AsmBytes[IRA[node] + asmK]);
-          Inc(asmK);
+          { a global's literal (adrp/adr/ldr =, casm_a64.inc): the real
+            EmitGlobRef, the same four bytes, so no label moves }
+          asmFixed := False;
+          for asmQ := 0 to AsmGlobFixCount - 1 do
+            if AsmGlobFix[asmQ].AsmOff = IRA[node] + asmK then
+            begin
+              EmitGlobRef(AsmGlobFix[asmQ].BSSoff);
+              asmFixed := True;
+            end;
+          if asmFixed then Inc(asmK, 4)
+          else
+          begin
+            EmitB(AsmBytes[IRA[node] + asmK]);
+            Inc(asmK);
+          end;
         end;
         for asmK := CAsmA64BlkFirst[asmBlk] + CAsmA64BlkIn[asmBlk] to
                     CAsmA64BlkFirst[asmBlk] + CAsmA64BlkIn[asmBlk] + CAsmA64BlkOut[asmBlk] - 1 do

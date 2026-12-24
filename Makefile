@@ -22027,6 +22027,8 @@ test-core: $(COMPILER)
 	# feature-aarch64-kernel-mode-codegen: memory, exclusive, barrier and sysreg forms with operands
 	./$(COMPILER) --target=aarch64 test/c_a64_asm_kernel_forms.c $(TESTTMP)/c_a64kforms
 	tools/expect_same.sh aarch64/c_a64_asm_kernel_forms "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64kforms)" "$$(printf '42 4 3 3 5a5a 1\n47 155 0')"
+	./$(COMPILER) --target=aarch64 test/c_a64_asm_adrp_lo12.c $(TESTTMP)/c_a64adrp > /dev/null
+	tools/expect_same.sh aarch64/c_a64_asm_adrp_lo12 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64adrp)" "42 5 7 1"
 	./$(COMPILER) --target=aarch64 test/casm_a64_operands.c $(TESTTMP)/casma64op_a64
 	tools/expect_same.sh casma64op_a64 "$$(tools/run_target.sh aarch64 $(TESTTMP)/casma64op_a64)" "$$(printf '16 unary bad=0 sum=69\n64 unary bad=0 sum=49697999\nbinary bad=0 sum=72585166')"
 	./$(COMPILER) test/casm_a64_operands.c $(TESTTMP)/casma64op_x64
