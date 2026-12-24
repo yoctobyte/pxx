@@ -192,7 +192,7 @@ const
   PY_ARG_KWSPREAD = 1000001;  { `**mapping` into a callee collecting *args AND **kwargs }
   PROC_HASH_SIZE = 16384;  { FindProc hash buckets; power of two (mask below) }
   SYM_HASH_SIZE  = 65536;  { FindSym hash buckets; power of two }
-  MAX_PROC_PARAMS = 72;   { amdgpu's display_mode_vba_*: CalculatePrefetchSchedule takes 64 (bug-c-a-function-with-more-than-32-parameters-is-refused) }
+  MAX_PROC_PARAMS = 160;  { a gtest Values(...) in LLVM takes 145 (measured: +60 MB, no time); amdgpu's display_mode_vba_*: CalculatePrefetchSchedule takes 64 (bug-c-a-function-with-more-than-32-parameters-is-refused) }
   MAX_INLINE_LOCALS = 8;   { max callee locals in a slice-2b (-O3) inline body }
   MAX_INLINE_REC_FIELDS = 4; { max fields in an inlinable RECORD result. 4 covers the double-double kernels (2) with headroom; a wider record is more copying than the removed call saves, and the cap keeps the per-field definite vector a fixed array. }
   MAX_INLINE_DEPTH = 3;    { -O3 re-inline budget: how many nested splice levels a

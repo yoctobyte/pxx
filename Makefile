@@ -21213,6 +21213,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_pointers_to_functions_with_array_or_function_results.c $(TESTTMP)/cfnres > /dev/null
 	$(TESTTMP)/cfnres | diff -u test/c_pointers_to_functions_with_array_or_function_results.expected -
 	# gcc's retpoline flags: no call or goto through a register is left in the file.
+	./$(COMPILER) test/c_function_with_150_parameters.c $(TESTTMP)/cparams150 > /dev/null
+	tools/expect_same.sh cparams150 "$$($(TESTTMP)/cparams150)" "$$(cat test/c_function_with_150_parameters.expected)"
 	./$(COMPILER) test/c_inlined_conversions.c $(TESTTMP)/cinlconv > /dev/null
 	tools/expect_same.sh cinlconv "$$($(TESTTMP)/cinlconv)" "$$(cat test/c_inlined_conversions.expected)"
 	./$(COMPILER) test/c_comma_argument_evaluated_once.c $(TESTTMP)/ccommaonce > /dev/null
