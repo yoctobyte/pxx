@@ -810,6 +810,15 @@ begin
   end;
 end;
 
+{ CxtLiteralNode of argument a's folded form, folding before CtANode is read:
+  CxtFoldArg may grow the argument arrays (see CxtFoldsToNonLiteral) }
+function CxtFoldsToLiteral(a: Integer): Boolean;
+var f: Integer;
+begin
+  f := CxtFoldArg(a);
+  Result := CxtLiteralNode(CtANode[f]);
+end;
+
 function CxtDependent(t: Integer): Boolean;
 var i, a: Integer;
 begin
@@ -858,7 +867,7 @@ begin
           name stays dependent }
         if ((CtAKind[a] = 2) and not CxtLiteralNode(CtANode[a]) and not CxtClosedNode(CtANode[a], 0) and
             not CxtIsEntityArg(a) and not CxtNamespaceConstNode(CtANode[a]) and
-            not ((CxtCtxN = 0) and CxtLiteralNode(CtANode[CxtFoldArg(a)]) and
+            not ((CxtCtxN = 0) and CxtFoldsToLiteral(a) and
                  { `true || is_convertible<decltype (C ...), void>::value`
                    folds with no context, but its skipped operand names
                    a parameter and is still substituted (t2<const char
@@ -2117,6 +2126,19 @@ function CxtSameTypeLoose(a, b, depth: Integer): Boolean; forward;
 
 function CxtTypeKeyS(t: Integer): AnsiString; forward;
 
+{ Does argument a fold to an expression that is not a literal? Folds ONCE,
+  before CtANode is read: CxtFoldArg may make an argument (CtArg), and
+  `CtANode[CxtFoldArg(pa)]` loaded CtANode's base first, so a grow in the call
+  left the read in the freed array. Harmless while freed blocks stayed
+  mapped; since big blocks go back to the kernel (fdad6d399d) it was SIGSEGV
+  on cmake's cmSubdirCommand.cxx and seven more cmake units. }
+function CxtFoldsToNonLiteral(a: Integer): Boolean;
+var f: Integer;
+begin
+  f := CxtFoldArg(a);
+  Result := (CtANode[f] >= 0) and not CxtLiteralNode(CtANode[f]);
+end;
+
 function CxtDeduceArgs(pl, al: Integer): Boolean;
 var i, j, pa, aa, k, pt, rest, fp, fa: Integer;
 begin
@@ -2229,7 +2251,7 @@ begin
         non-deduced context ([temp.deduct.type]/5.3). It folded to 0 here
         and the spec never matched; a partial specialization's
         back-substitution checks it once the rest is deduced }
-      else if not CxtIsEntityArg(pa) and (CtANode[CxtFoldArg(pa)] >= 0) and not CxtLiteralNode(CtANode[CxtFoldArg(pa)]) then
+      else if not CxtIsEntityArg(pa) and CxtFoldsToNonLiteral(pa) then
       else begin
         { each folded before either is read: CxtFoldArg may make an
           argument, and CtArg growing CtAVal between the two reads left the

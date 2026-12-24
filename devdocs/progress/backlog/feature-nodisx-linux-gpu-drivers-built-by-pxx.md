@@ -117,3 +117,10 @@ Still open:
 - record and link i915, nouveau and amdgpu (nouveau's member names repeat;
   mkunits.py names them base.N.o);
 - the owner's decision on putting it in onsite-all.sh and the ISO.
+
+## 2026-12-24 (pxx2): i915 recipe built
+
+gpu-i915 (i915 + ttm, 474 units) records and replays on site; drmhost-i915
+is 5.9 MB text. QEMU has no i915 device, so it is BUILT, not drm-tested:
+that needs real Intel hardware. Copied to /data/projects/nodisx/gpu-recipes.
+Open: nouveau; amdgpu is Pixx's.

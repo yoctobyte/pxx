@@ -5699,10 +5699,31 @@ const
   OBJ_INIT_THUNK_NAME = '__pxx_init_thunk';
   OBJ_FINI_THUNK_NAME = '__pxx_fini_thunk';
 
+{ Is this callee one of the WEAK runtime bodies every object carries (crtl, the
+  builtin Pascal units, a C __attribute__((weak)) definition)? Then a call to it
+  is a relocation even WITHOUT --function-sections, so the linker's choice of
+  ONE copy reaches every caller. Baked, each object's own calls kept going to
+  its own copy and its own heap globals: gcc's libiberty xmalloc allocated from
+  xmalloc.o's heap while every other object's free() put the block in the
+  first object's bins, so xmalloc's heap never reused a byte -- cc1plus 4.7.4
+  (built by pxx) took 6.6 GB on insn-recog.c where the glibc build takes 0.5,
+  and two 3-line objects (malloc in one, free in the other, 200000 x 4 KiB)
+  took 802 MB. The ObjProcBind note's "every caller reaches the same allocator"
+  held only for calls BETWEEN objects. Same predicate as ObjProcBind's WEAK
+  arm, and nothing on a private-runtime (ESP) object. }
+function ObjProcIsSharedWeak(p: Integer): Boolean;
+begin
+  Result := False;
+  if not EmitObjMode or EmitSharedMode then Exit;   { a .so keeps its calls in itself }
+  if ObjRuntimeIsPrivate then Exit;
+  Result := ProcObjRuntimeCopy[p] or ObjProcIsBuiltinRtl(p) or ProcCWeakDef[p];
+end;
+
 function ObjProcRefIsRelocatable(p: Integer): Boolean;
 begin
   ObjProcRefIsRelocatable := False;
-  if not FunctionSections then Exit;
+  if (p < 0) or (p >= ProcCount) then Exit;
+  if not FunctionSections and not ObjProcIsSharedWeak(p) then Exit;
   if not EmitObjMode then Exit;
   if (p < 0) or (p >= ProcCount) then Exit;
   if not ObjProcIsDefined(p) then Exit;
@@ -5714,10 +5735,10 @@ function ObjCallFixIsRelocatable(i: Integer): Boolean;
 var p: Integer;
 begin
   ObjCallFixIsRelocatable := False;
-  if not FunctionSections then Exit;
   if not EmitObjMode then Exit;
   p := CallFix[i].ProcIdx;
   if (p < 0) or (p >= ProcCount) then Exit;
+  if not FunctionSections and not ObjProcIsSharedWeak(p) then Exit;
   if (CallFixTarget[i] >= 0) and (CallFixTarget[i] <> Procs[p].BodyAddr) then Exit;
   if not ObjProcIsDefined(p) then Exit;
   if ObjProcSymIdx[p] < 0 then Exit;
@@ -8147,8 +8168,8 @@ begin
   { --function-sections: every internal bl becomes R_AARCH64_CALL26 (283)
     against the callee's symbol, addend 0 (the linker computes S + A - P into
     imm26, the displacement ApplyCallFixups baked), LAST in .rela.text as on
-    x86-64. The linker range-checks +/-128 MiB. Without the flag the calls stay
-    inside one .text and ObjCallFixIsRelocatable answers False for all. }
+    x86-64. The linker range-checks +/-128 MiB. Without the flag only the calls
+    to the weak runtime copies are relocated (ObjProcIsSharedWeak). }
   for i := 0 to CallFixCount-1 do
     if ObjCallFixIsRelocatable(i) then
       ObjRelPush(CallFix[i].CodePos, ObjProcSymIdx[CallFix[i].ProcIdx], 283, 0);

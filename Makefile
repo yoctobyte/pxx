@@ -21988,6 +21988,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/clnka64fs $(TESTTMP)/clnka64fs_a.o $(TESTTMP)/clnka64fs_b.o
 	tools/expect_same.sh clnka64fs "$$(PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/clnka64fs one; echo rc=$$?)" "$$(printf 'argc 2 argv1 one\nbump 15 shared 115\nname alpha\nname beta\nname gamma\nops 13 42\nenv yes\nstrlen 1\nrc=3')"
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_freestanding_int.c $(TESTTMP)/c_a64fs_int.o > /dev/null
+	# one heap across objects: a call to a weak runtime copy is a relocation, so
+	# a.o's malloc and b.o's free reach the same allocator (it was one per object)
+	./$(COMPILER) --emit-obj test/c_obj_one_heap_a.c $(TESTTMP)/c_ohA.o > /dev/null
+	./$(COMPILER) --emit-obj test/c_obj_one_heap_b.c $(TESTTMP)/c_ohB.o > /dev/null
+	./$(COMPILER) --link -o $(TESTTMP)/c_oh $(TESTTMP)/c_ohA.o $(TESTTMP)/c_ohB.o > /dev/null
+	tools/expect_same.sh c_obj_one_heap "$$($(TESTTMP)/c_oh)" "reuse 1"
 	tools/expect_same.sh c_a64_freestanding_float "$$(./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_freestanding_float.c $(TESTTMP)/c_a64fs_flt.o 2>&1 | grep -c 'FP/SIMD registers, which kernel code must leave alone')" "1"
 	# `*(arr + n)` / `(arr + n)[k]` have the array's element type (a byte store
 	# wrote four; dropbear's sha512 STORE64H zeroed past the hash state).
