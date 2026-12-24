@@ -32,3 +32,6 @@ program waits. The assignment does reach the field. Fields named
 `eoln` and `length` are read correctly.
 
 Found in `lib/rtl/zlib.pas` (TZDecompress.eof), which says `Self.eof`.
+
+**Fixed 2026-12-24 (dupwt)**, see bug-p-a-builtin-writes-the-global-instead-of-the-field-of-the-same-name.
+Test: test_field_hides_a_builtin_of_the_same_name.
