@@ -1642,6 +1642,20 @@ begin
     257: ElfLnkRelTypeName := 'R_AARCH64_ABS64';
     258: ElfLnkRelTypeName := 'R_AARCH64_ABS32';
     261: ElfLnkRelTypeName := 'R_AARCH64_PREL32';
+    259: ElfLnkRelTypeName := 'R_AARCH64_ABS16';
+    260: ElfLnkRelTypeName := 'R_AARCH64_PREL64';
+    273: ElfLnkRelTypeName := 'R_AARCH64_LD_PREL_LO19';
+    274: ElfLnkRelTypeName := 'R_AARCH64_ADR_PREL_LO21';
+    275: ElfLnkRelTypeName := 'R_AARCH64_ADR_PREL_PG_HI21';
+    276: ElfLnkRelTypeName := 'R_AARCH64_ADR_PREL_PG_HI21_NC';
+    277: ElfLnkRelTypeName := 'R_AARCH64_ADD_ABS_LO12_NC';
+    278: ElfLnkRelTypeName := 'R_AARCH64_LDST8_ABS_LO12_NC';
+    279: ElfLnkRelTypeName := 'R_AARCH64_TSTBR14';
+    280: ElfLnkRelTypeName := 'R_AARCH64_CONDBR19';
+    284: ElfLnkRelTypeName := 'R_AARCH64_LDST16_ABS_LO12_NC';
+    285: ElfLnkRelTypeName := 'R_AARCH64_LDST32_ABS_LO12_NC';
+    286: ElfLnkRelTypeName := 'R_AARCH64_LDST64_ABS_LO12_NC';
+    299: ElfLnkRelTypeName := 'R_AARCH64_LDST128_ABS_LO12_NC';
     263: ElfLnkRelTypeName := 'R_AARCH64_MOVW_UABS_G0';
     264: ElfLnkRelTypeName := 'R_AARCH64_MOVW_UABS_G0_NC';
     265: ElfLnkRelTypeName := 'R_AARCH64_MOVW_UABS_G1';
@@ -1745,14 +1759,21 @@ begin
     add := ElfRdU64(e + 16);
     rtype := info and $FFFFFFFF;
     si := (info shr 32) and $FFFFFFFF;
-    if rtype = 257 then width := 8
+    if (rtype = 257) or (rtype = 260) then width := 8
+    else if rtype = 259 then width := 2
     else if (rtype = 258) or (rtype = 261) or ((rtype >= 263) and (rtype <= 269))
-            or (rtype = 282) or (rtype = 283) then width := 4
+            or (rtype = 282) or (rtype = 283)
+            { what hand-written assembly adds (an aarch64 .S): adr/adrp, the
+              :lo12: forms, ldr (literal), b.cond/cbz and tbz.
+              feature-aarch64-kernel-mode-codegen }
+            or ((rtype >= 273) and (rtype <= 280)) or ((rtype >= 284) and (rtype <= 286))
+            or (rtype = 299) then width := 4
     else
     begin
       ElfRdErr := ElfLnkRelTypeName(rtype) + ' in ' + ElfRdSecName(target)
-                + ' -- the aarch64 link takes R_AARCH64_ABS64/ABS32/PREL32, MOVW_UABS_G0..G3'
-                + ' and JUMP26/CALL26';
+                + ' -- the aarch64 link takes R_AARCH64_ABS64/32/16, PREL64/32, MOVW_UABS_G0..G3,'
+                + ' JUMP26/CALL26, CONDBR19, TSTBR14, LD_PREL_LO19, ADR_PREL_LO21, ADR_PREL_PG_HI21,'
+                + ' ADD_ABS_LO12_NC and LDST8/16/32/64/128_ABS_LO12_NC';
       Exit;
     end;
     if (off < 0) or (off + width > secSize) then
@@ -1766,6 +1787,70 @@ begin
     P := ElfLnkSecAddr[ElfLnkObjSec0[obj] + target] + off;
     if rtype = 257 then
       ElfLnkPutLE(buf, bufOff + off, S + add, 8)
+    else if rtype = 260 then
+      ElfLnkPutLE(buf, bufOff + off, S + add - P, 8)
+    else if rtype = 259 then
+    begin
+      v := S + add;
+      if (v < -32768) or (v > $FFFF) then
+      begin
+        ElfRdErr := 'R_AARCH64_ABS16 at ' + ElfRdSecName(target) + '+' + AIntToStr(off) + ' does not fit';
+        Exit;
+      end;
+      ElfLnkPutLE(buf, bufOff + off, v, 2);
+    end
+    else if (rtype >= 273) and (rtype <= 299) and (rtype <> 282) and (rtype <> 283) then
+    begin
+      { the instruction-field relocations of hand-written code: patch the
+        word in place (its opcode and registers stay) }
+      w := Int64(buf[Integer(bufOff + off)]) or (Int64(buf[Integer(bufOff + off) + 1]) shl 8)
+           or (Int64(buf[Integer(bufOff + off) + 2]) shl 16) or (Int64(buf[Integer(bufOff + off) + 3]) shl 24);
+      v := S + add;
+      case Integer(rtype) of
+        275: begin   { ADR_PREL_PG_HI21: adrp, the 4 KiB page distance }
+               v := (v and not Int64($FFF)) - (P and not Int64($FFF));
+               if (v < -(Int64(1) shl 32)) or (v >= (Int64(1) shl 32)) then g := -1 else g := 0;
+               v := v shr 12;
+               w := (w and $9F00001F) or ((v and 3) shl 29) or (((v shr 2) and $7FFFF) shl 5);
+             end;
+        274: begin   { ADR_PREL_LO21: adr }
+               v := v - P;
+               if (v < -(Int64(1) shl 20)) or (v >= (Int64(1) shl 20)) then g := -1 else g := 0;
+               w := (w and $9F00001F) or ((v and 3) shl 29) or (((v shr 2) and $7FFFF) shl 5);
+             end;
+        277: begin g := 0; w := (w and $FFC003FF) or ((v and $FFF) shl 10); end;   { ADD_ABS_LO12_NC }
+        278, 284, 285, 286, 299:
+             begin   { LDSTn_ABS_LO12_NC: the low 12 bits scaled by the access size }
+               case Integer(rtype) of 278: width := 0; 284: width := 1; 285: width := 2; 286: width := 3; else width := 4; end;
+               if (v and ((Int64(1) shl width) - 1)) <> 0 then g := -1 else g := 0;
+               w := (w and $FFC003FF) or (((v and $FFF) shr width) shl 10);
+               width := 4;
+             end;
+        273, 280: begin   { LD_PREL_LO19 / CONDBR19: imm19 words }
+               v := v - P;
+               if ((v and 3) <> 0) or (v < -(Int64(1) shl 20)) or (v >= (Int64(1) shl 20)) then g := -1 else g := 0;
+               w := (w and $FF00001F) or (((v shr 2) and $7FFFF) shl 5);
+             end;
+        279: begin   { TSTBR14: imm14 words }
+               v := v - P;
+               if ((v and 3) <> 0) or (v < -(Int64(1) shl 15)) or (v >= (Int64(1) shl 15)) then g := -1 else g := 0;
+               w := (w and $FFF8001F) or (((v shr 2) and $3FFF) shl 5);
+             end;
+      else
+        begin
+          ElfRdErr := ElfLnkRelTypeName(rtype) + ' in ' + ElfRdSecName(target) + ': not supported';
+          Exit;
+        end;
+      end;
+      if g < 0 then
+      begin
+        ElfRdErr := ElfLnkRelTypeName(rtype) + ' at ' + ElfRdSecName(target) + '+'
+                  + AIntToStr(off) + ': the target 0x' + IntToHexStr(S + add, 16)
+                  + ' is out of range or misaligned';
+        Exit;
+      end;
+      ElfLnkPutLE(buf, bufOff + off, w, 4);
+    end
     else if (rtype = 258) or (rtype = 261) then
     begin
       if rtype = 261 then v := S + add - P else v := S + add;

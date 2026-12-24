@@ -22573,6 +22573,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/clnka64fs $(TESTTMP)/clnka64fs_a.o $(TESTTMP)/clnka64fs_b.o
 	tools/expect_same.sh clnka64fs "$$(PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/clnka64fs one; echo rc=$$?)" "$$(printf 'argc 2 argv1 one\nbump 15 shared 115\nname alpha\nname beta\nname gamma\nops 13 42\nenv yes\nstrlen 1\nrc=3')"
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding -ffixed-x18 -mgeneral-regs-only test/c_a64_freestanding_int.c $(TESTTMP)/c_a64fs_int.o > /dev/null
+	# an aarch64 .S linked with C: adrp/:lo12:, ldr literal, adr, cbz/tbz/b.cond,
+	# PREL32 and JUMP26 resolved by pxx --link (feature-aarch64-kernel-mode-codegen)
+	./$(COMPILER) --target=aarch64 --emit-obj test/c_link_a64_asm.S $(TESTTMP)/cla64_s.o > /dev/null
+	./$(COMPILER) --target=aarch64 --emit-obj test/c_link_a64_asm.c $(TESTTMP)/cla64_c.o > /dev/null
+	./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/cla64 $(TESTTMP)/cla64_c.o $(TESTTMP)/cla64_s.o > /dev/null
+	tools/expect_same.sh c_link_a64_asm "$$(PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/cla64; echo rc=$$?)" "$$(printf 'page 77\nlo12 1230\nliteral 123456789\nbranches 10 11 12 2\nadr+tail 12345678a\nrc=0')"
 	# address initialisers in an aarch64 freestanding object: R_AARCH64_ABS64 in .data
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_freestanding_addr_init.c $(TESTTMP)/c_a64fs_addr.o > /dev/null
 	tools/expect_same.sh c_a64_freestanding_addr_init "$$(readelf -rW $(TESTTMP)/c_a64fs_addr.o | grep R_AARCH64_ABS64 | grep -cE ' (counter|table|twice|head) ')" "6"

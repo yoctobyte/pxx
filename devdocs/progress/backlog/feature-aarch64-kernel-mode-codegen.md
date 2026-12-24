@@ -139,3 +139,12 @@ way of the link and the Image:
 3. The image layout: .head.text first, base 0xFFFFFFFF80000000, and the
    script's symbols (_etext, __data_start, _image_size, the _pe_* sizes).
 4. -fstack-protector-strong is x86-64 only (built without it here).
+
+## 2026-12-24 (pxx2): the link takes hand-written code's relocations
+
+pxx --link for aarch64 now applies ADR_PREL_PG_HI21, ADR_PREL_LO21,
+ADD_ABS_LO12_NC, LDST8/16/32/64/128_ABS_LO12_NC, LD_PREL_LO19, CONDBR19,
+TSTBR14, ABS16 and PREL64, with range and alignment checks. Row
+c_link_a64_asm: a .S with each of them linked with C and run under qemu
+(clang's object of the same .S gives the same output). Item 2 of the list
+above is done.
