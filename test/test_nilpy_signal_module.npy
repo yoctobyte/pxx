@@ -1,0 +1,57 @@
+import os
+import signal
+import time
+from signal import SIGUSR2, Signals
+def t(f, *a):
+    try: print(repr(f(*a)))
+    except (ValueError, TypeError, OSError) as e: print(type(e).__name__, e)
+log = []
+def h(s, frame): log.append(int(s))
+print(signal.SIGINT, repr(signal.SIGINT), signal.SIGTERM.name, Signals(15), Signals["SIGHUP"].value, signal.SIGCLD, repr(signal.SIG_DFL), signal.NSIG, repr(signal.SIG_BLOCK))
+t(signal.signal, signal.SIGUSR1, h); print(signal.getsignal(signal.SIGUSR1) is h, signal.getsignal(SIGUSR2), signal.getsignal(signal.SIGINT) is signal.default_int_handler)
+os.kill(os.getpid(), signal.SIGUSR1); print(log)
+signal.raise_signal(signal.SIGUSR1); print(log)
+print(signal.signal(signal.SIGUSR1, lambda s, f: log.append("lambda")) is h); signal.raise_signal(10); print(log)
+class Timeout(Exception): pass
+def on_alarm(s, f): raise Timeout("too long")
+signal.signal(signal.SIGALRM, on_alarm)
+print(signal.alarm(5), signal.alarm(0))
+signal.setitimer(signal.ITIMER_REAL, 0.05)
+try:
+    n = 0
+    while True: n += 1
+except Timeout as e: print("loop", e, n > 0)
+signal.setitimer(signal.ITIMER_REAL, 0.05)
+try: time.sleep(20)
+except Timeout as e: print("sleep", e)
+finally: signal.alarm(0)
+hits = 0
+def tick(s, f):
+    global hits
+    hits += 1
+signal.signal(signal.SIGALRM, tick); signal.setitimer(signal.ITIMER_REAL, 0.02, 0.02)
+a = time.monotonic(); time.sleep(0.2); print(time.monotonic() - a >= 0.199, hits >= 5)
+while hits < 15: pass
+signal.pause(); print(hits >= 16, [round(x, 1) for x in signal.setitimer(signal.ITIMER_REAL, 0)], signal.getitimer(signal.ITIMER_REAL))
+try: signal.raise_signal(signal.SIGINT)
+except KeyboardInterrupt as e: print("interrupt", repr(e))
+class Box:
+    def __init__(self): self.stop = False
+    def end(self, s, f): self.stop = True
+b = Box(); signal.signal(signal.SIGTERM, b.end); signal.setitimer(signal.ITIMER_REAL, 0)
+os.kill(os.getpid(), signal.SIGTERM)
+for i in range(3):
+    if b.stop: break
+print(b.stop, i)
+t(signal.signal, signal.SIGKILL, h); t(signal.signal, 99, h); t(signal.signal, 10, "x"); t(signal.signal, 10, 5); t(signal.getsignal, 0); t(signal.setitimer, 9, 1.0); t(signal.setitimer, 0, -1)
+print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, [SIGUSR2, 10])), signal.pthread_sigmask(signal.SIG_BLOCK, []) == {10, SIGUSR2})
+log.clear(); signal.raise_signal(10); print(log, signal.sigpending()); print(repr(signal.sigwait({10})), log, signal.sigpending())
+signal.raise_signal(SIGUSR2); x = signal.sigtimedwait([SIGUSR2], 1); print(x.si_signo, x.si_pid == os.getpid(), x.si_uid == os.getuid(), x.si_code); print(signal.sigtimedwait([SIGUSR2], 0.01))
+signal.pthread_sigmask(signal.SIG_UNBLOCK, [10]); signal.pthread_sigmask(signal.SIG_SETMASK, [])
+print(signal.strsignal(11), signal.strsignal(40), len(signal.valid_signals())); t(signal.strsignal, 65)
+r, w = os.pipe(); os.set_blocking(w, False); print(signal.set_wakeup_fd(w)); signal.raise_signal(10); print(os.read(r, 5), signal.set_wakeup_fd(-1) == w)
+pid = os.fork()
+if pid == 0:
+    signal.signal(signal.SIGTERM, signal.SIG_DFL); time.sleep(20); os._exit(1)
+time.sleep(0.05); os.kill(pid, signal.SIGTERM); print(os.WTERMSIG(os.waitpid(pid, 0)[1]))
+print(signal.signal(signal.SIGTERM, signal.SIG_IGN) == b.end, repr(signal.getsignal(15))); signal.raise_signal(15); print("still here", repr(signal.signal(15, signal.SIG_DFL)))

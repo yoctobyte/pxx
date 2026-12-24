@@ -7511,6 +7511,134 @@ begin
   end;
 end;
 
+{ In a module with a `def __delattr__`: `object.__delattr__(o, n)` and
+  `super().__delattr__(n)` are the plain delete, and every `del a.b.n` asks at run
+  time, where the class's own one is found. }
+procedure PySubDelHook(lo: Integer);
+var i, k, z, c: Integer; b: TPyTokBuf; own: Boolean; nm: AnsiString;
+begin
+  own := False;
+  for i := lo + 1 to TokCount - 3 do
+    if PyNcIs(i, '__delattr__') and (Tokens[i - 1].Kind = tkFunction) then own := True;
+  if not own then Exit;
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, '__delattr__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkLParen) then
+    begin
+      if PyNcIs(i - 2, 'object') then
+      begin
+        PyNcSetName(i, 'pydynattr_del_raw');
+        RemoveTokens(i - 2, 2);
+      end
+      else if (Tokens[i - 2].Kind = tkRParen) and (Tokens[i - 3].Kind = tkLParen) and PyNcIs(i - 4, 'super') then
+      begin
+        { a base of the module with one of its own keeps the call }
+        c := i;
+        while (c > lo) and not ((Tokens[c].Kind = tkClass) and PyNcLineStart(c, lo) and (PyNcEnd(c) > i)) do Dec(c);
+        if (c <= lo) and (Tokens[c].Kind <> tkClass) then Continue;
+        if PySubChainOwner(c, '__delattr__', lo, 0) <> '' then Continue;
+        z := i;
+        while (z > c) and not ((Tokens[z].Kind = tkFunction) and PyNcIs(z + 1, '__delattr__')) do Dec(z);
+        if z = c then Continue;
+        nm := PyLexTokText(z + 3);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+        PyTbAdd(b, tkComma, '', Tokens[i].Line);
+        PyTbInsert(i + 2, b);
+        PyNcSetName(i, 'pydynattr_del_raw');
+        RemoveTokens(i - 4, 4);
+      end;
+    end
+    else if PyNcIs(i, 'del') and (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind in [tkSemicolon, tkColon])) and
+            (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkDot) then
+    begin
+      k := i + 1;
+      while (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) do k := k + 2;
+      if (Tokens[k].Kind <> tkIdent) or not (Tokens[k + 1].Kind in [tkNewline, tkSemicolon]) then Continue;
+      nm := PyLexTokText(k);
+      PyTbInit(b);
+      PyTbAdd(b, tkComma, '', Tokens[i].Line);
+      PyTbAdd(b, tkString, nm, Tokens[i].Line);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      RemoveTokens(k - 1, 2);
+      PyTbInsert(k - 1, b);
+      PyNcSetName(i, 'pydynattr_del_v');
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbInsert(i + 1, b);
+    end;
+end;
+
+var PySubSignals: Boolean = False;
+
+{ In a program that imports `signal`, or has an `except KeyboardInterrupt` (which
+  then gets the import), every turn of a loop starts with `pysig_poll()`: where
+  the handlers of arrived signals run (mimic__pxxsig). }
+procedure PySubPolls(lo: Integer);
+var i, k, br: Integer; b: TPyTokBuf; has, wants, line: Boolean;
+begin
+  if NoSignals or not TargetHasSignalRuntime then Exit;
+  has := False;
+  wants := False;
+  for i := lo to TokCount - 3 do
+    if PyNcIs(i, 'signal') then
+    begin
+      k := i;
+      while (k > lo) and not PyNcLineStart(k, lo) and (Tokens[k].Kind <> tkSemicolon) do Dec(k);
+      if (Tokens[k].Kind = tkUses) or (PyNcIs(k, 'from') and (k = i - 1)) then has := True;
+    end
+    else if PyNcIs(i, 'KeyboardInterrupt') then
+    begin
+      k := i;
+      while (k > lo) and not PyNcLineStart(k, lo) do Dec(k);
+      if Tokens[k].Kind = tkExcept then wants := True;
+    end;
+  if wants and not has then
+  begin
+    { behind the docstring and `from __future__` }
+    i := lo;
+    while Tokens[i].Kind = tkNewline do Inc(i);
+    while (Tokens[i].Kind = tkString) or PyNcIs(i, 'from') and PyNcIs(i + 1, '__future__') do
+    begin
+      while not (Tokens[i].Kind in [tkNewline, tkEOF]) do Inc(i);
+      while Tokens[i].Kind = tkNewline do Inc(i);
+    end;
+    PySubSnippet('import signal as __pxx_signal' + #10, Tokens[i].Line, b);
+    PyTbInsert(i, b);
+  end;
+  if has or wants then PySubSignals := True;
+  if not PySubSignals then Exit;
+  for i := TokCount - 2 downto lo do
+  begin
+    if not (Tokens[i].Kind in [tkFor, tkWhile]) then Continue;
+    line := PyNcLineStart(i, lo);
+    if not line then Continue;
+    k := i;
+    br := 0;
+    while (Tokens[k].Kind <> tkEOF) and not ((br = 0) and (Tokens[k].Kind = tkColon)) do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+      Inc(k);
+    end;
+    if Tokens[k].Kind = tkEOF then Continue;
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, 'pysig_poll', Tokens[k].Line);
+    PyTbAdd(b, tkLParen, '', Tokens[k].Line);
+    PyTbAdd(b, tkRParen, '', Tokens[k].Line);
+    if Tokens[k + 1].Kind = tkNewline then
+    begin
+      while Tokens[k + 1].Kind in [tkNewline, tkIndent] do
+      begin
+        Inc(k);
+        if Tokens[k].Kind = tkIndent then Break;
+      end;
+      PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+    end
+    else PyTbAdd(b, tkSemicolon, '', Tokens[k].Line);
+    PyTbInsert(k + 1, b);
+  end;
+end;
+
 { `self.on = cb`, `c.m = f`, `C.m = f` for a method the class defines: calls of
   it are resolved when compiling, so the store changed nothing. The method
   becomes a function in a class attribute, where the store finds it:
@@ -7764,6 +7892,7 @@ begin
   PySubBuiltinValues(lo);
   PySubReverseArg(lo);
   PySubReassigned(lo);
+  PySubPolls(lo);
   PySubExcInit(lo);
   PySubNew(lo);
   PySubSuper(lo);
@@ -7800,6 +7929,7 @@ begin
   PySubGenWide(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
+  PySubDelHook(lo);
   PySubDelattr(lo);
   PySubEnums(lo);
   PySubExcChain(lo);

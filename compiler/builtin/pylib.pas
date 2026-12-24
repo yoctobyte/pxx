@@ -2192,6 +2192,11 @@ function pystderr_write(const s: AnsiString): Integer;
   each call answers a +1 reference, as every object-returning routine here
   does. sys.stdin stays its fd: select() and `for line in sys.stdin` read it
   as one. bug-n-a-sys-stream-in-a-variable-has-no-methods-and-fails-at-run-time }
+{ Set by mimic__pxxsig: runs the handlers of the signals that arrived. The
+  compiler calls pysig_poll in every turn of a loop of a program with signals. }
+type TPySigHook = procedure;
+var PySigHook: TPySigHook;
+procedure pysig_poll;
 function pysys_stream(fd: Int64): TPyFile;
 { `sys.stdout = None` / `sys.stderr = None`. CPython's print() then writes
   nothing. NilPy's print is an inline write(2) on the fd, so the fd itself is
@@ -3680,6 +3685,7 @@ procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Vari
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
+procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
 procedure pydynattr_del(obj: Pointer; const name: AnsiString);
 function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
@@ -6800,8 +6806,24 @@ begin
   else pydynattr_set(obj, name, val);
 end;
 
-{ delattr with a computed name. }
+{ delattr with a computed name; the class's `__delattr__` runs if it has one. }
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
+var args: TPyList; r: Variant;
+begin
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) and Assigned(PyMethCallHook) then
+    if PyFindDunder(GetInstanceRTTI(pyvarobj(v)), '__delattr__') <> nil then
+    begin
+      args := TPyList.Create;
+      args.append(name);
+      r := PyMethCallHook(pyvarobj(v), '__delattr__', Pointer(args));
+      PXXObjRelease(Pointer(args));
+      Exit;
+    end;
+  pydynattr_del_raw(v, name);
+end;
+
+{ `object.__delattr__(o, name)` }
+procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
 var o: Pointer; cls: PClassRTTI;
 begin
   o := nil;
@@ -6899,6 +6921,13 @@ var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
 begin
   if (o = nil) or (PyBoxKind(o) <> 0) and not PyIsSubObj(o) then
     raise AttributeError.Create('''' + PyObjTypeName(o) + ''' object has no attribute ''__dict__''');
+  { a library object that keeps its attributes in a dict hands that out: live,
+    as CPython's __dict__ }
+  if PyUserObjNoArgDunder(o, '__pxxvars__', v) then
+  begin
+    Result := v;
+    Exit;
+  end;
   d := TPyDict.Create;
   isExc := o is ExceptionBase;
   n := 0;
@@ -23306,6 +23335,12 @@ begin
   if not PyPalSupported then Exit;
   want := n;
   if want > 8192 then want := 8192;
+  { a read would go on after a signal's handler; poll does not }
+  if Assigned(PySigHook) then
+  begin
+    PySigHook();
+    while PyPalPoll(0, 1, 200) <= 0 do PySigHook();
+  end;
   nread := PyPalRead(0, @buf[0], want);
   if nread > 0 then
     for i := 0 to nread - 1 do Result := Result + buf[i];
@@ -23603,6 +23638,11 @@ begin
   Result.st_ctime_ns := st.ctimeNs;
   Result.st_ctime := PyStatSeconds(st.ctimeNs);
   Result.st_dev := st.dev;
+end;
+
+procedure pysig_poll;
+begin
+  if Assigned(PySigHook) then PySigHook();
 end;
 
 function pystdin_readline: AnsiString;

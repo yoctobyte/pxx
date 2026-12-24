@@ -244,6 +244,7 @@ end;
 procedure sleep(seconds: Double);
 var sec, nsec: Int64;
     whole: Double;
+    till, left: Int64;
 begin
   { A DELIBERATE, MEASURED DIVERGENCE, and in the permitted direction.
     `sleep(0)` returns at once in CPython too. `sleep(-1)` does NOT: CPython
@@ -293,7 +294,17 @@ begin
   end;
   if nsec < 0 then
     nsec := 0;
-  PalNanosleep(sec, nsec);
+  { A signal ends the wait early; its handler runs in the drain, and unless that
+    raised, the rest of the time follows, as in CPython }
+  till := PalMonotonicMillis + Trunc(seconds * 1000.0);
+  while (PalNanosleep(sec, nsec) = -4) and (PalPendingDrain <> nil) do
+  begin
+    PalDrainPending;
+    left := till - PalMonotonicMillis;
+    if left <= 0 then Exit;
+    sec := left div 1000;
+    nsec := (left mod 1000) * 1000000;
+  end;
   PalDrainPending;
 end;
 

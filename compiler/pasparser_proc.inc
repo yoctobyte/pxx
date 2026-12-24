@@ -8075,7 +8075,12 @@ begin
     CompiledUnitCount := savedCUC;
     CurrentCLibrary := savedCurrentCLibrary;
     if isPyUnit and (Length(UnitContent) > 0) then
-      PyLexModuleForClosure(UnitContent, path);
+      PyLexModuleForClosure(UnitContent, path)
+    { ours, under its mimic_ name; PyLexModuleForClosure takes the ones that
+      define enumerations }
+    else if isNilPy and pyLookupOK and (not isPath) and (not softMissOK) and (not NoShims) and
+            ((Length(UnitContent) = 0) or isCHeader) and (Copy(lo, 1, 6) <> 'mimic_') then
+      ParseUsesUnit('mimic_' + lo);
     Exit;
   end;
 {$endif}

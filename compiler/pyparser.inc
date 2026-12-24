@@ -61557,6 +61557,9 @@ procedure PyLexModuleForClosure(const src, path: AnsiString);
 var startPos, endPos: Integer; savedDir: AnsiString;
 begin
   if PyLexedRangeStart(path) >= 0 then Exit;
+  { a library module is lexed at its import, except one with enumerations: the
+    programs' uses of those are rewritten with the classes (PyEnumLower) }
+  if (Pos('/mimic_', path) > 0) and (Pos(#10 + 'from enum import', src) = 0) then Exit;
   startPos := PyLexAppend(src, path);
   DbgMarkTokFile(startPos, DbgFileId(path));
   endPos := TokCount;

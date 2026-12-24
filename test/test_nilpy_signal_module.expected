@@ -1,0 +1,33 @@
+2 <Signals.SIGINT: 2> SIGTERM 15 1 17 <Handlers.SIG_DFL: 0> 65 <Sigmasks.SIG_BLOCK: 0>
+<Handlers.SIG_DFL: 0>
+True 0 True
+[10]
+[10, 10]
+True
+[10, 10, 'lambda']
+0 5
+loop too long True
+sleep too long
+True True
+True [0.0, 0.0] (0.0, 0.0)
+interrupt KeyboardInterrupt()
+True 0
+OSError [Errno 22] Invalid argument
+ValueError signal number out of range
+TypeError signal handler must be signal.SIG_IGN, signal.SIG_DFL, or a callable object
+TypeError signal handler must be signal.SIG_IGN, signal.SIG_DFL, or a callable object
+ValueError signal number out of range
+ItimerError [Errno 22] Invalid argument
+ItimerError [Errno 22] Invalid argument
+[] True
+[] {<Signals.SIGUSR1: 10>}
+<Signals.SIGUSR1: 10> [] set()
+12 True True 0
+None
+Segmentation fault Real-time signal 6 62
+ValueError signal number out of range
+-1
+b'\n' True
+15
+True <Handlers.SIG_IGN: 1>
+still here <Handlers.SIG_IGN: 1>

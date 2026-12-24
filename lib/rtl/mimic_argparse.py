@@ -90,9 +90,17 @@ class ArgumentTypeError(Exception):
 
 class Namespace:
     def __init__(self, **kwargs):
-        self._values = {}
+        object.__setattr__(self, "_values", {})
         for k in kwargs:
             self._values[k] = kwargs[k]
+
+    def __setattr__(self, name, value):
+        self._values[name] = value
+
+    def __delattr__(self, name):
+        if name not in self._values:
+            raise AttributeError("'Namespace' object has no attribute '" + name + "'")
+        del self._values[name]
 
     def __getattr__(self, name):
         if name in self._values:
@@ -110,6 +118,9 @@ class Namespace:
         for k in self._values:
             parts.append(k + "=" + repr(self._values[k]))
         return "Namespace(" + ", ".join(parts) + ")"
+
+    def __pxxvars__(self):
+        return self._values
 
     def _set(self, name, value):
         self._values[name] = value

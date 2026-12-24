@@ -895,6 +895,21 @@ for folder, dirs, files in os.walk("src"):
             print(hashlib.sha256(f.read()).hexdigest()[:12], path)
 ```
 
+## `signal` for Nil Python
+
+The module is Python's, on Linux: `signal`, `getsignal`, `alarm`, `setitimer`,
+`pause`, `raise_signal`, the masks (`pthread_sigmask`, `sigwait`,
+`sigtimedwait`), and the constants as `signal.Signals`.
+
+A handler runs on the main thread at the next safe point: a turn of a `for` or
+`while` loop, or a call that waits (`time.sleep`, `input`, `signal.pause`,
+`os.kill` on the program itself). A long call into a library that does neither
+delays it, and so does a blocking read from a socket or a pipe.
+
+A program that imports `signal`, or has an `except KeyboardInterrupt`, gets
+Ctrl-C as `KeyboardInterrupt` at the same points. A second Ctrl-C before the
+first was handled ends the program. The frame a handler receives is `None`.
+
 ## `random` for Nil Python
 
 The whole module: the functions, `Random` with a state of its own,

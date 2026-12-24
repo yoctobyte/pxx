@@ -373,11 +373,11 @@ def setpgid(pid, pgrp):
 
 
 def kill(pid, sig):
-    _pxxos.px_num(1, pid, sig, 0)
+    _pxxos.px_num(1, pid, int(sig), 0)
 
 
 def killpg(pgid, sig):
-    _pxxos.px_num(1, -pgid, sig, 0)
+    _pxxos.px_num(1, -pgid, int(sig), 0)
 
 
 def nice(increment):

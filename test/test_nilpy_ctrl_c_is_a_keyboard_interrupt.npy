@@ -1,0 +1,25 @@
+# A program without `import signal`: SIGINT reaches `except KeyboardInterrupt` in
+# a sleep, in a bare loop and in both kinds of one-line loop.
+import os
+import time
+def later(n):
+    if os.fork() == 0:
+        time.sleep(0.15)
+        os.kill(os.getppid(), 2)
+        os._exit(0)
+later(0)
+try: time.sleep(20)
+except KeyboardInterrupt: print("sleep")
+os.wait(); later(0)
+try:
+    while True: pass
+except KeyboardInterrupt: print("loop")
+os.wait(); later(0)
+def spin():
+    n = 0
+    while True:
+        n += 1
+        for i in range(1000): n += i
+try: spin()
+except KeyboardInterrupt: print("def")
+os.wait()

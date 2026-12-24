@@ -124,6 +124,8 @@ begin
   else Result := -38;
   end;
   if (Result < 0) and (op <> 16) then Failed(Result, '', '');
+  { a signal to this process: its handler runs before the call returns }
+  if op = 1 then PalDrainPending;
 end;
 
 function px_readlink(const p: AnsiString): AnsiString;
@@ -275,6 +277,7 @@ begin
   st := 0;
   repeat
     r := PalWait4(pid, @st, options, nil);
+    if r = -4 then PalDrainPending;
   until r <> -4;
   if r < 0 then Failed(r, '', '');
   Result := TPyList.Create;

@@ -1,0 +1,14 @@
+import argparse
+from typing import Any
+p = argparse.ArgumentParser()
+p.add_argument("--name", default="n"); p.add_argument("--count", type=int, default=2); p.add_argument("--flag", action="store_true")
+a = p.parse_args(["--count", "5"])
+print(vars(a), a.__dict__, a)
+d = vars(a); print(d["count"], sorted(d), dict(**vars(a)))
+d["count"] = 7; print(a.count)
+a.extra = [1]; print(a.extra, vars(a), a, "extra" in a)
+a.name = "new"; print(a.name, vars(a), a)
+setattr(a, "flag", 3); print(a.flag, vars(a)); del a.extra; print(hasattr(a, "extra"), vars(a))
+def f(o: Any): o.count += 1; print(o.count, vars(o)); return o
+f(a); n = argparse.Namespace(x=1, y="b"); print(vars(n), n == argparse.Namespace(y="b", x=1)); n.x = 2; print(n, n.x, getattr(n, "z", None))
+q = argparse.Namespace(); q.z = 1; p.parse_args([], namespace=q); print(q)

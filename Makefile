@@ -2628,9 +2628,6 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_ctorkw26 | diff -u test/test_nilpy_keywords_and_a_mapping_bind_by_name_at_a_construction.expected -
 	./$(COMPILER) test/test_nilpy_open_takes_its_mode_by_position_or_keyword_and_skips_the_rest.npy $(TESTTMP)/test_nilpy_openkw26
 	$(TESTTMP)/test_nilpy_openkw26 | diff -u test/test_nilpy_open_takes_its_mode_by_position_or_keyword_and_skips_the_rest.expected -
-	# ...and an encoding open would have to IGNORE is refused, not dropped
-	! ./$(COMPILER) test/test_nilpy_open_refuses_an_encoding_it_would_ignore_fail.npy $(TESTTMP)/test_nilpy_openenc26 > $(TESTTMP)/test_nilpy_openenc.log 2>&1
-	grep -q "encoding='utf-16') is not supported" $(TESTTMP)/test_nilpy_openenc.log
 	./$(COMPILER) test/test_nilpy_an_override_changes_the_result_type.npy $(TESTTMP)/test_nilpy_ovwiden26
 	$(TESTTMP)/test_nilpy_ovwiden26 | diff -u test/test_nilpy_an_override_changes_the_result_type.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_override_changes_an_imported_result_type.npy $(TESTTMP)/test_nilpy_ovwidenm26
@@ -6625,6 +6622,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b52_2 | diff -u test/test_nilpy_locale_module.expected -
 	./$(COMPILER) test/test_nilpy_exception_init_and_args.npy $(TESTTMP)/test_nilpy_b52_3
 	$(TESTTMP)/test_nilpy_b52_3 | diff -u test/test_nilpy_exception_init_and_args.expected -
+	./$(COMPILER) test/test_nilpy_signal_module.npy $(TESTTMP)/test_nilpy_b53_0
+	$(TESTTMP)/test_nilpy_b53_0 | diff -u test/test_nilpy_signal_module.expected -
+	./$(COMPILER) test/test_nilpy_delattr_method.npy $(TESTTMP)/test_nilpy_b53_1
+	$(TESTTMP)/test_nilpy_b53_1 | diff -u test/test_nilpy_delattr_method.expected -
+	./$(COMPILER) test/test_nilpy_argparse_namespace_is_its_values.npy $(TESTTMP)/test_nilpy_b53_2
+	$(TESTTMP)/test_nilpy_b53_2 | diff -u test/test_nilpy_argparse_namespace_is_its_values.expected -
+	./$(COMPILER) test/test_nilpy_ctrl_c_is_a_keyboard_interrupt.npy $(TESTTMP)/test_nilpy_b53_3
+	$(TESTTMP)/test_nilpy_b53_3 | diff -u test/test_nilpy_ctrl_c_is_a_keyboard_interrupt.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

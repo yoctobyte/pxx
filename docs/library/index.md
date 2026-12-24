@@ -118,6 +118,7 @@ program reaches them with `import`. The ones below have entries of their own.
 | [`html`](./more-units.md#html-escaping-text-for-html) | `escape` and `unescape`. |
 | [`html.parser`](./more-units.md#htmlparser-reading-html) | Reading HTML with your own handlers. |
 | `textwrap`, `getopt`, `sched`, `errno` | Wrapping and indenting text, options as C's getopt reads them, planned calls, error numbers. |
+| [`signal`](./more-units.md#signal-for-nil-python) | Signal handlers, timers and masks; Ctrl-C as `KeyboardInterrupt`. |
 | `locale` | Number and money formats of the `C` and `en_US` locales; other locales can be selected and format as `C` does. |
 | [`plistlib`, `netrc`](./more-units.md#plistlib-and-netrc-two-file-formats) | Property lists; `.netrc` files. |
 | [`markdown`](./more-units.md#markdown-readme-shaped-markdown-to-html) | A subset of Markdown to HTML. |
