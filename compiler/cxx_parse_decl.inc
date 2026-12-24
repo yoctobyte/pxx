@@ -172,6 +172,21 @@ begin
       d := CtDShadow[d];
       Continue;
     end;
+    { nor are two friends defined in different class templates, typed by
+      each one's own parameters: `friend bool operator== (const D &, const
+      D &)` in llvm's StringMapIterBase<D, V> and `(const RefType &, const
+      RefType &)` in BinaryStreamRefBase<RefType, S> compare as one type
+      (a parameter is its position), and the second took the first's
+      place: StringMap's `it == m.end ()` found no operator== in every unit
+      that also included BinaryStreamArray.h }
+    if (kind = cdkFunc) and ((flags and cdfFriend) <> 0) and (CtDKind[d] = cdkFunc) and
+       ((CtDFlags[d] and cdfFriend) <> 0) and CtIsDependent(ty) and (CtDInner[d] >= 0) and
+       (CtSParent[CtDInner[d]] >= 0) and (CtSKind[CtSParent[CtDInner[d]]] = cskClass) and
+       (CtSParent[CtDInner[d]] <> CpScope) then
+    begin
+      d := CtDShadow[d];
+      Continue;
+    end;
     if (CtDKind[d] = kind) and ((kind <> cdkFunc) or CpSameRedeclType(CpLessNoexcept(CtDType[d]), CpLessNoexcept(ty))) then Break;
     { a member function that is not a template cannot be overloaded on its
       return type alone: `typename vec<T, A, vl_embed>::pop_ret_type
