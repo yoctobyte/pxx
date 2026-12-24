@@ -23,4 +23,4 @@ Test: test_nilpy_generator_send.
 Left: two yields in one statement is an error that says so.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 57563ef255.

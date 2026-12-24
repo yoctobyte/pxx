@@ -40,4 +40,4 @@ an inherited `create`, and a classmethod `create(cls)` (a factory).
 answers its Create, in the RTTI too. Test: test_nilpy_method_named_create.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 57563ef255.

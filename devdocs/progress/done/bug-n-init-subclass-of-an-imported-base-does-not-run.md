@@ -23,4 +23,4 @@ Left: a class that has an `__init_subclass__` of its own besides an imported
 base's does not run the base's.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 57563ef255.
