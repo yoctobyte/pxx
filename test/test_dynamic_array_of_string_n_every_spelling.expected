@@ -1,0 +1,20 @@
+zero0123456789two01234567890123456789two01234567890123456789
+d cc aa bb
+d cc dd ee
+q cc dd ee
+rp cc dd ee
+cc dd ee cc dd ee 
+v cc vv ee end end
+copy vv ee
+asg cc vv ee end end
+mk1mk2
+mk mk0 mk1 mk2
+mkd mk0 mk1 mk2
+mk1mk2mk1
+g mk0 mk1 mk2
+x11x10x01
+dd x10 x11 x12
+pdd x10 x11 x12
+ins cc ins vv ee end end
+del ins vv ee end end
+cat ins vv ee end end mk0 mk1 mk2

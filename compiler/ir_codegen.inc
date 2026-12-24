@@ -14642,6 +14642,11 @@ begin
                (Syms[symIdx].TypeKind <> tyAnsiString) then
               Error('SetLength: dynamic array of record/string not yet supported');
             elemSize := TypeStorageSize(IntToTypeKind(SymTR[symIdx].ElemTk), SymTR[symIdx].ElemRec);
+            { string[N]: prefix and N, as the index path strides. Its kind alone
+              answered 8 bytes, and the last elements ran past the block.
+              bug-a-setlength-of-an-array-of-string-n-allocates-8-bytes-per-element }
+            if TypeIsFrozenString(IntToTypeKind(SymTR[symIdx].ElemTk)) and (SymStrCap[symIdx] > 0) then
+              elemSize := FrozenStrSlotSize(IntToTypeKind(SymTR[symIdx].ElemTk), SymStrCap[symIdx]);
             { fixed-array ROW element (`array of T`): stride = whole row }
             if SymDynElemRowLen[symIdx] > 0 then
               elemSize := elemSize * SymDynElemRowLen[symIdx];

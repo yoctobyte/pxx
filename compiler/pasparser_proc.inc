@@ -3958,6 +3958,7 @@ begin
         LastTypeDynElemRowAi  := ArrTypeElemRowAi[ProcRetArrAi[procIdx]];
       end;
       idx := AllocDynArray('Result', retElemTk, idx);
+      if ProcRetArrAi[procIdx] >= 0 then SymStrCap[idx] := ArrTypeElemStrCap[ProcRetArrAi[procIdx]];
       Procs[procIdx].RetSymIdx := idx;
     end
     else if retType = tyString then

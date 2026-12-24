@@ -1882,6 +1882,7 @@ begin
   dmSaved := LastTypeRecId;
   LastTypeRecId := NodeDynBaseRec(astNode);
   dmTmp := AllocDynArray('', NodeDynBaseTk(astNode), dmDepth);
+  SymStrCap[dmTmp] := NodeDynBaseStrCap(astNode);
   LastTypeRecId := dmSaved;
   SymIsHiddenArgTemp[dmTmp] := True;
   IRDropManagedResult := IRAppend(IR_STORE_SYM, dmTmp, irNode, -1, 0, Ord(tyPointer));
@@ -6428,6 +6429,8 @@ begin
     while (ASTKind[node] = AN_DYN_COPY) or (ASTKind[node] = AN_DYN_DELETE) or
           (ASTKind[node] = AN_DYN_INSERT) do node := ASTLeft[node];
     row := ArrayElemByteSize(node);          { string[N]: by its capacity }
+    if (row = 0) and (NodeDynBaseStrCap(node) > 0) then
+      row := SizeOfSlot(DynSrcElemTk(node), NodeDynBaseStrCap(node));
     if row > 0 then DynElemStride := row;
   end;
   row := NodeDynElemRowLen(node);
@@ -6439,9 +6442,8 @@ procedure CopyDynElemRow(dst, node: Integer);
 begin
   while (node >= 0) and ((ASTKind[node] = AN_DYN_COPY) or (ASTKind[node] = AN_DYN_DELETE) or
         (ASTKind[node] = AN_DYN_INSERT)) do node := ASTLeft[node];
-  if (node >= 0) and (ASTKind[node] = AN_IDENT) and
-     TypeIsFrozenString(Syms[ASTIVal[node]].ElemType) then
-    SymStrCap[dst] := SymStrCap[ASTIVal[node]];
+  if (node >= 0) and TypeIsFrozenString(Syms[dst].ElemType) and (NodeDynBaseStrCap(node) > 0) then
+    SymStrCap[dst] := NodeDynBaseStrCap(node);
   if NodeDynElemRowLen(node) = 0 then Exit;
   SymDynElemRowLen[dst] := SymDynElemRowLen[ASTIVal[node]];
   SymDynElemRowLo[dst] := SymDynElemRowLo[ASTIVal[node]];
@@ -7044,6 +7046,7 @@ begin
   pdSaved := LastTypeRecId;
   LastTypeRecId := NodeDynBaseRec(argAST);
   pdSym := AllocDynArray('', NodeDynBaseTk(argAST), pdDepth);
+  SymStrCap[pdSym] := NodeDynBaseStrCap(argAST);
   LastTypeRecId := pdSaved;
   SymIsHiddenArgTemp[pdSym] := True;
   IRAppend(IR_STORE_SYM, pdSym, val, -1, 0, Ord(tyPointer));
@@ -9337,7 +9340,15 @@ begin
     controls in test_open_array_fresh_result_leaks.
     bug-a-a-fresh-dyn-array-result-passed-to-an-open-array-param-is-never-freed }
   if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
-     Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) and
+     Procs[cpi].Params[pathIdx].IsArray and
+     ((not Procs[cpi].Params[pathIdx].IsRef) or
+      { `var x: array of T` given `r.d`, `dd[1]` or `p^`: the elements, as for a
+        plain variable, not the slot that holds the handle.
+        bug-a-a-dynamic-array-field-given-to-a-var-open-array-passes-its-slot }
+      ((not CProgramMode) and (pathIdx < MAX_PROC_PARAMS) and
+       (ProcParamDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and
+       (not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx]) and
+       (ASTKind[argAST] in [AN_FIELD, AN_INDEX, AN_DEREF]))) and
      (NodeDynDepth(argAST) > 0) then
   begin
     Result := IRParkManagedDyn(IRLowerAST(argAST), argAST);
@@ -14677,6 +14688,16 @@ begin
         else
           IRAppend(IR_STORE_SYM, dcValTmp, IRLowerAST(dcCntAst), -1, 0, Ord(tyPointer));
       end
+      else if TypeIsFrozenString(dcElemTk) then
+      begin
+        { string[N]: assigned to a temp of the element's type, which converts and
+          cuts at N; copied into the gap whole }
+        dcSavedRec := LastTypeStrCap;
+        LastTypeStrCap := NodeDynBaseStrCap(dcSrcAst);
+        dcValTmp := AllocVar('', dcElemTk);
+        LastTypeStrCap := dcSavedRec;
+        IRMarkStatementNode(IRLowerAST(GenMakeAssign(GenMakeIdent(dcValTmp, dcElemTk), dcCntAst)));
+      end
       else
       begin
         dcValTmp := AllocVar('', dcElemTk);
@@ -14899,6 +14920,9 @@ begin
           bulk-copy. The retain is what the new buffer's ownership needs. }
         IRAppend(IR_COPY_REC_MANAGED, IRAppend(IR_LOAD_SYM, dcGapTmp, -1, -1, 0, Ord(tyPointer)),
           IRAppend(IR_LOAD_SYM, dcValTmp, -1, -1, 0, Ord(tyPointer)), dcElemRec, dcElemSz, Ord(tyRecord))
+      else if TypeIsFrozenString(dcElemTk) then
+        IRAppend(IR_COPY_REC, IRAppend(IR_LOAD_SYM, dcGapTmp, -1, -1, 0, Ord(tyPointer)),
+          IRAppend(IR_LEA, dcValTmp, -1, -1, 0, Ord(tyPointer)), -1, dcElemSz, Ord(tyRecord))
       else if (dcElemTk = tyRecord) or (dcElemTk = tySet) then
         IRAppend(IR_COPY_REC, IRAppend(IR_LOAD_SYM, dcGapTmp, -1, -1, 0, Ord(tyPointer)),
           IRAppend(IR_LOAD_SYM, dcValTmp, -1, -1, 0, Ord(tyPointer)), -1, dcElemSz, Ord(tyRecord))
@@ -14970,9 +14994,9 @@ begin
         Result := IRLowerBitFieldRead(node, left,
                                       RecFieldType(ResolveNodeRec(ASTLeft[node]),
                                                    GetASTIdentName(node)))
-      else if TypeIsFrozenString(IntToTypeKind(ASTTk[node])) or
-              ((IntToTypeKind(ASTTk[node]) = tySet) and
-               { ...but `saa[1]` of an array of arrays of sets is a dyn-array
+      else if (TypeIsFrozenString(IntToTypeKind(ASTTk[node])) or
+               (IntToTypeKind(ASTTk[node]) = tySet)) and
+              ({ ...but `saa[1]` of an array of arrays of sets is a dyn-array
                  HANDLE that merely carries the base kind: presenting its
                  address made `F(saa[1])` and `sa := saa[1]` read the slot's
                  address as the handle -- Length 0, or garbage.
@@ -20483,7 +20507,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           path with leaf element metadata walked from the dyn-array base
           (NodeDynBaseTk/Rec handle the field+index chain). The array-symbol
           rooted nested case (`m[i]`) is already taken by the depth>=2 branch. }
-        if (ASTKind[slTargetAST] = AN_INDEX) and (NodeDynDepth(slTargetAST) >= 1) then
+        { ...and `p^`, p a pointer to a dynamic array: the pointer IS the slot's address }
+        if (ASTKind[slTargetAST] in [AN_INDEX, AN_DEREF]) and (NodeDynDepth(slTargetAST) >= 1) then
         begin
           slDepth := NodeDynDepth(slTargetAST);
           slTargetAddr := IRLowerAddress(slTargetAST);

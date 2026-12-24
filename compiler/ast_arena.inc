@@ -751,13 +751,16 @@ begin
   else if ASTKind[node] = AN_FIELD then
     Result := RecFieldStrCap(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node))
   else if (ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DYN_COPY) or
-          (ASTKind[node] = AN_DYN_INSERT) then
+          (ASTKind[node] = AN_DYN_INSERT) or (ASTKind[node] = AN_DYN_DELETE) then
     Result := NodeDynBaseStrCap(ASTLeft[node])
   else if ASTKind[node] = AN_COMMA then
-    Result := NodeDynBaseStrCap(ASTRight[node]);
-  { A CALL returning a dyn array has no capacity carrier -- ProcRet* records the
-    element KIND only. Left at 0 deliberately: 0 routes to the existing
-    kind-only answer rather than inventing a width. }
+    Result := NodeDynBaseStrCap(ASTRight[node])
+  else if NodeCallProcIdx(node) >= 0 then
+  begin
+    { `function F: TDyn`: on the row of the named type }
+    ndbcTk := ProcRetArrAi[NodeCallProcIdx(node)];
+    if ndbcTk >= 0 then Result := ArrTypeElemStrCap[ndbcTk];
+  end;
 end;
 
 function NodeDynBaseRec(node: Integer): Integer;

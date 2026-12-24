@@ -20362,6 +20362,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/fieldglobal | diff -u test/test_field_hides_a_global_of_the_same_name.expected -
 	./$(COMPILER) test/test_field_hides_a_builtin_of_the_same_name.pas $(TESTTMP)/fieldbuiltin > /dev/null
 	$(TESTTMP)/fieldbuiltin | diff -u test/test_field_hides_a_builtin_of_the_same_name.expected -
+	./$(COMPILER) test/test_setlength_through_a_pointer_to_a_dynamic_array.pas $(TESTTMP)/setlenptr > /dev/null
+	$(TESTTMP)/setlenptr | diff -u test/test_setlength_through_a_pointer_to_a_dynamic_array.expected -
+	./$(COMPILER) test/test_setlength_through_a_pointer_strings_and_records.pas $(TESTTMP)/setlenptr2 > /dev/null
+	$(TESTTMP)/setlenptr2 | diff -u test/test_setlength_through_a_pointer_strings_and_records.expected -
+	./$(COMPILER) test/test_dynamic_array_of_string_n_every_spelling.pas $(TESTTMP)/dynstrn > /dev/null
+	$(TESTTMP)/dynstrn | diff -u test/test_dynamic_array_of_string_n_every_spelling.expected -
+	./$(COMPILER) test/test_setlength_allocates_whole_string_n_elements.pas $(TESTTMP)/dynstrnalloc > /dev/null
+	$(TESTTMP)/dynstrnalloc | diff -u test/test_setlength_allocates_whole_string_n_elements.expected -
+	./$(COMPILER) test/test_var_open_array_given_a_dynamic_field_or_element.pas $(TESTTMP)/varopendyn > /dev/null
+	$(TESTTMP)/varopendyn | diff -u test/test_var_open_array_given_a_dynamic_field_or_element.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

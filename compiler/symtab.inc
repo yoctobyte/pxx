@@ -22448,6 +22448,13 @@ begin
     elemTk := Ord(Syms[dpaSi].PtrElemTk);
     elemRec := Syms[dpaSi].PtrElemRec;
     elemStrCap := SymPtrElemStrCap[dpaSi];
+    if elemStrCap = 0 then
+    begin
+      { a DYNAMIC array of string[N]: the symbol has no N, its type row does.
+        bug-p-an-array-of-string-n-reached-through-a-pointer-is-read-at-the-wrong-stride }
+      dpaAi := DerefPtrElemArrAi(node);
+      if dpaAi >= 0 then elemStrCap := ArrTypeElemStrCap[dpaAi];
+    end;
     Result := True;
     Exit;
   end;
