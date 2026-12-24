@@ -497,3 +497,7 @@ function PyPromoteCellSym(si, seq: Integer): Integer; forward;   { Nil Python: m
 function PyMakeBoolLit(v: Boolean): Integer; forward;
 function PyAnyIndexDunder: Boolean; forward;
 function PyFloatCoerce(n: Integer): Integer; forward;
+function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
+function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
+function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
+function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;

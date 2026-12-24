@@ -654,6 +654,7 @@ AN_BINOP Left PyClsAttrOvrGet(node, fieldName, cvIdx)
 AN_BINOP Left PyClsAttrOvrGet(node, fieldName, fldIdx)
 AN_BINOP Left PyMakeDynAttrGet(baseNode, fname)
 AN_BINOP Left PyMakeDynAttrGet(node, fieldName)
+AN_BINOP Left PyMakeIdent(ASTIVal[node])
 AN_BINOP Left PyMakeIdent(bSym)
 AN_BINOP Left PyMakeIdent(caN)
 AN_BINOP Left PyMakeIdent(iSym)
@@ -1059,7 +1060,7 @@ AN_DEREF Left callCur
 AN_DEREF Left callNode
 AN_DEREF Left e
 AN_DEREF Left fieldNode
-AN_DEREF Left identNode
+AN_DEREF Left id
 AN_DEREF Left inner
 AN_DEREF Left innerAddr
 AN_DEREF Left inode
@@ -1285,6 +1286,7 @@ AN_PAIR Left bfCall
 AN_PAIR Left blk
 AN_PAIR Left bodies[i]
 AN_PAIR Left bodyNode
+AN_PAIR Left callN
 AN_PAIR Left callNode
 AN_PAIR Left clauseBody
 AN_PAIR Left clsRaiseCall
@@ -1364,6 +1366,7 @@ AN_PAIR Right flCall
 AN_PAIR Right flRaiseCall
 AN_PAIR Right limitN
 AN_PAIR Right limitNode
+AN_PAIR Right lit
 AN_PAIR Right lo
 AN_PAIR Right p2
 AN_PAIR Right pair2

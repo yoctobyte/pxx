@@ -1,0 +1,21 @@
+def acc(k):
+    items = []
+    total = 0
+    name = "x"
+    def feed(vs, *more):
+        nonlocal total, items, name
+        for v in vs:
+            total += v
+            items += [v]
+            name = name + str(v)
+            yield [total]
+        yield more
+    out = []
+    for t in feed([1, 2, 3], k, [k]): out.append(t)
+    g = feed([4], "p")
+    next(g)
+    return items, total, name
+i = 0
+while i < 3000:
+    acc(i)
+    i += 1

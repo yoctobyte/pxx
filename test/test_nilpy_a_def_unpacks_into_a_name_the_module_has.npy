@@ -1,0 +1,39 @@
+# d, f = 4, 5 makes f local, for a nested def too
+def chain(*its): return its
+f = chain
+def o2(a):
+    d, f = 4, 5
+    return a + f
+print(o2(1))
+
+f = "x"
+def o3(a):
+    d, f = 4, 5
+    def g(n): return a + f + n
+    return g(1)
+print(o3(1), f)
+
+def chain(*its): return its
+f = chain
+def o2(a):
+    d, f = 4, 5
+    f = f + 1
+    return a + f
+def o4():
+    for d, f in [(1, 2)]: pass
+    return f
+print(o2(1), o4(), f(2))
+
+def chain(*its): return its
+f = chain
+def outer(a):
+    d, f = 4, 5
+    def g(n):
+        return a + f + n
+    return g(2)
+print(outer(1))
+def o2(a):
+    d, f = 4, 5
+    return a + f
+print(o2(1))
+

@@ -1,0 +1,38 @@
+# p -= q where the operator method returns no instance of p's class
+class P:
+    def __init__(self, n): self.n = n
+    def __sub__(self, o): return self.n - o.n
+    def __add__(self, k): return P(self.n + k)
+    def __iadd__(self, k): return "s" + str(k)
+p = P(8)
+p -= P(2)
+print(p)
+q = P(1)
+q += 4
+print(q)
+r = P(3)
+r = r + 1
+print(r.n)
+class D:
+    def __init__(self, n): self.n = n
+    def __sub__(self, o):
+        if isinstance(o, D): return self.n - o.n
+        return D(self.n - o)
+    def __add__(self, k): return D(self.n + k)
+d = D(10)
+for i in range(3):
+    d -= 1
+print(d.n)
+d -= D(2)
+print(d + 1)
+e = D(1)
+e += 5
+print(e.n)
+if e.n:
+    e += 1
+print(e.n)
+import datetime
+t = datetime.date(2026, 1, 5)
+t -= datetime.date(2026, 1, 1)
+print(t)
+

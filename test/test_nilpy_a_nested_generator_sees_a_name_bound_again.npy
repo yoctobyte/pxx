@@ -1,0 +1,182 @@
+# A generator reads and writes the names of the def around it as they are now
+def f():
+    k = 5
+    def g():
+        while True: yield k
+    it = g()
+    k = 50
+    return next(it)
+print(f())
+def f2(a):
+    def g(n):
+        for i in range(n):
+            yield a + i
+    out = []
+    for v in g(3):
+        out.append(v)
+        a = a * 2
+    return out
+print(f2(1))
+def f3():
+    s = "a"
+    it = (s + c for c in "xyz")
+    print(next(it))
+    s = "b"
+    return list(it)
+print(f3())
+def f4():
+    def g():
+        yield late
+        yield late.upper()
+    late = "q"
+    it = g()
+    r = [next(it)]
+    late = "w"
+    r.append(next(it))
+    return r
+print(f4())
+def f5():
+    n = 0
+    def g():
+        nonlocal n
+        while n < 3:
+            n += 1
+            yield n
+    r = []
+    for v in g():
+        r.append((v, n))
+    return r
+print(f5())
+def f6():
+    k = 1
+    def g(k): yield k
+    def h():
+        k = 9
+        yield k
+    def j():
+        yield [k for k in range(2)]
+        yield {"k": k}["k"]
+        yield dict(k=k)
+        yield (lambda k: k + 1)(3)
+        yield (lambda: k)()
+        yield f"{k}!"
+    a, b, c = g(7), h(), j()
+    k = 2
+    return list(a), list(b), list(c)
+print(f6())
+class C:
+    def m(self):
+        w = 1
+        def g():
+            for i in range(3):
+                yield self.n + w
+        self.n = 10
+        o = []
+        for v in g():
+            o.append(v)
+            w += 1
+            self.n += 100
+        return o
+print(C().m())
+
+def acc():
+    items = []
+    total = 0
+    name = "x"
+    def feed(vs):
+        nonlocal total, items, name
+        for v in vs:
+            total += v
+            items += [v]
+            name = name + str(v), 
+            name = name[0]
+            if v > 2: total *= 2
+            yield total
+        items = list(items) + ["end"]
+        yield -1
+    out = []
+    same = items
+    for t in feed([1, 2, 3]):
+        out.append((t, total, len(items), name))
+    return out, items, same, total
+print(acc())
+def loop():
+    gens = []
+    for i in range(3):
+        def g():
+            yield i
+            yield i * 10
+        gens.append(g())
+    return [list(x) for x in gens]
+print(loop())
+def shared():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    def g():
+        while n < 5:
+            yield n
+    r = []
+    for v in g():
+        r.append(v)
+        inc(); inc()
+    return r
+print(shared())
+def kw(a, b=2):
+    def g():
+        yield dict(a=a, b=b)
+        yield (lambda a: a + b)(1)
+    it = g()
+    a = 10; b = 20
+    return list(it)
+print(kw(1))
+def deep():
+    x = 1
+    def mid():
+        def g():
+            yield x
+            yield x + 1
+        return g()
+    it = mid()
+    x = 7
+    return list(it)
+print(deep())
+def fl():
+    z = 1.5
+    s = None
+    def g():
+        yield z
+        yield s
+    it = g()
+    z = z * 2
+    s = [z]
+    return list(it), it
+print(fl()[0])
+
+def f():
+    k = 5
+    def g():
+        nonlocal k
+        yield k
+        k += 1
+        yield k
+    it = g()
+    a = next(it)
+    k = 50
+    return a, next(it), k
+print(f())
+
+def f():
+    k = 5
+    def g():
+        nonlocal k
+        yield k
+        k += 1
+        yield k
+    return g()
+it = f()
+print(next(it))
+print([1, 2, 3][1], next(it))
+

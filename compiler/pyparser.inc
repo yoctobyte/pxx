@@ -3357,6 +3357,20 @@ end;
 { Tracked by NAME, not by symbol index: NilPy parses a body more than once
   (the module-local pre-pass trial-parses; def bodies compile from stored token
   positions), and a fresh pass allocates fresh symbols. A name is stable. }
+{ Is nm a local of the def around the one at defTok? }
+function PyEnclosingOwns(defTok: Integer; const nm: AnsiString): Boolean;
+var f, k: Integer;
+begin
+  Result := False;
+  f := PySubOuter(defTok, PyScanLo - 1);
+  while (f >= 0) and (Tokens[f].Kind <> tkFunction) do f := PySubOuter(f, PyScanLo - 1);
+  if f < 0 then Exit;
+  { a def of that name is no variable: its call site finds what it captures }
+  for k := f + 1 to PyNcEnd(f) - 1 do
+    if (Tokens[k].Kind in [tkFunction, tkClass]) and PyNcIs(k + 1, nm) then Exit;
+  Result := PySubDefOwn(f, PyNcEnd(f), nm) and not PyDefDeclaresGlobal(nm);
+end;
+
 { Does the ENCLOSING function assign this name AFTER the nested def being
   parsed? Python binds a closure at CALL time, so a name assigned further down
   is an ordinary capture that simply has no symbol yet at this point. The scan
@@ -12853,7 +12867,8 @@ begin
     call decouples arity from position, so the loops that normally stop at `)`
     and hand the tail to FillDefaultArgs have already been broken out of. }
   i := maxIdx + 1;
-  while (i <= Procs[mpi].ParamCount - 1) and (i < MAX_PROC_PARAMS) and
+  { a nested def's captures are no parameters of its: the call adds them }
+  while (i <= Procs[mpi].ParamCount - PyCapCount[mpi] - 1) and (i < MAX_PROC_PARAMS) and
         ProcParamHasDefault[mpi * MAX_PROC_PARAMS + i] do
   begin
     slot[i] := -1;
@@ -28586,6 +28601,48 @@ begin
     Result := PyStarForwardCall(procIdx, PyMakeIdent(lstSym), -1);
 end;
 
+{ The argument for the i-th captured name of the nested def procIdx, read where
+  the call is }
+function PyCaptureArg(procIdx, i: Integer): Integer;
+var capSym, id, k: Integer;
+begin
+  capSym := FindSym(PyCapName[procIdx * PY_MAX_CAPS + i]);
+  if capSym < 0 then
+  begin
+    if PxxDbgEnabled('n.caps') then
+    begin
+      Write('PXXDBG n.caps MISS ', PyCapName[procIdx * PY_MAX_CAPS + i],
+            ' callee=', Procs[procIdx].Name, ' in=');
+      if CurProc >= 0 then Write(Procs[CurProc].Name) else Write('<main>');
+      Write(' params=');
+      if CurProc >= 0 then
+        for k := 0 to Procs[CurProc].ParamCount - 1 do
+          Write(Procs[CurProc].Params[k].Name, ' ');
+      WriteLn;
+    end;
+    Error('nested def captures ' + PyCapName[procIdx * PY_MAX_CAPS + i]
+          + ', which is not in scope at this call');
+  end;
+  id := AllocNode(AN_IDENT);
+  ASTIVal[id] := capSym;
+  ASTTk[id] := Ord(Syms[capSym].TypeKind);
+  { a CELL capture travels as the cell itself: the parameter is by-ref
+    and address-of a deref collapses to the pointer, so the callee
+    gets the frame's one storage rather than a copy of its value }
+  if SymCellPtr[capSym] >= 0 then
+  begin
+    ASTIVal[id] := SymCellPtr[capSym];
+    ASTTk[id] := Ord(tyPointer);
+    k := AllocNode(AN_DEREF);
+    ASTLeft[k] := id;
+    ASTTk[k] := Ord(Syms[capSym].TypeKind);
+    id := k;
+  end;
+  Result := AllocNode(AN_ARG);
+  ASTLeft[Result] := id;
+  ASTRight[Result] := -1;
+end;
+
 function PyStarForwardCall(procIdx, listNode, dictNode: Integer): Integer;
 var required, total, fwdTotal, n, k, i, argNode, lastArg, callNode, elemNode: Integer;
     nameNode, headNode, hasArg, hasCall: Integer;   { the parameter's name literal and the was-it-supplied test, for a kwargs fetch; the arg chain's head }
@@ -28628,7 +28685,7 @@ begin
     PyHoistStmt(asgn);
   end;
 
-  total := Procs[procIdx].ParamCount;
+  total := Procs[procIdx].ParamCount - PyCapCount[procIdx];
   { A `**kwargs` COLLECTOR is not an ordinary named slot: it ABSORBS the
     forwarded dict whole, it fills no positional position, and it is never
     bound by looking up its own name as a key. ProcPyKwIdx records it (-1 =
@@ -28645,6 +28702,10 @@ begin
     and PyStarExpandKwArgs builds the same remainder the same way for the
     method and constructor spellings. Only for a collector that is the LAST
     parameter of a callee without *args — the shape a `def` produces. }
+  { `f(*xs)` into `def f(a, **kw)`: an empty mapping for the collector }
+  if (dictSym < 0) and (ProcPyKwIdx[procIdx] >= 0) and (ProcPyStarIdx[procIdx] < 0) and
+     (ProcPyKwIdx[procIdx] = total - 1) then
+    dictSym := PyNewContainerTemp('TPyDict', 'fwdkw');
   kwIdx := -1;
   if dictSym >= 0 then kwIdx := ProcPyKwIdx[procIdx];
   if (kwIdx >= 0) and ((kwIdx <> total - 1) or (ProcPyStarIdx[procIdx] >= 0)) then
@@ -28920,6 +28981,13 @@ begin
     begin
       argNode := AllocNode(AN_ARG);
       ASTLeft[argNode] := PyMakeIdent(slotSyms[kwIdx]);
+      if lastArg < 0 then ASTLeft[callNode] := argNode
+      else ASTRight[lastArg] := argNode;
+      lastArg := argNode;
+    end;
+    for k := 0 to PyCapCount[procIdx] - 1 do
+    begin
+      argNode := PyCaptureArg(procIdx, k);
       if lastArg < 0 then ASTLeft[callNode] := argNode
       else ASTRight[lastArg] := argNode;
       lastArg := argNode;
@@ -36964,7 +37032,11 @@ begin
   for k := 0 to PyCapCount[gpi] - 1 do
   begin
     capSym := PyProgSym(PyCapName[gpi * PY_MAX_CAPS + k]);
-    if (capSym < 0) or (SymCellPtr[capSym] >= 0) then
+    { a cell is read through and its value copied: what is bound again after
+      this is no longer captured by name (PySubGenCells, pysub.inc) }
+    if (capSym < 0) or ((SymCellPtr[capSym] >= 0) and
+       (Procs[gpi].Params[Procs[gpi].ParamCount - PyCapCount[gpi] + k].IsRef and
+        (Procs[gpi].Params[Procs[gpi].ParamCount - PyCapCount[gpi] + k].TypeKind <> tyVariant))) then
       Error('Nil Python: nested generator `' + Procs[gpi].Name
             + '` captures `' + PyCapName[gpi * PY_MAX_CAPS + k]
             + '`, which is not a plain enclosing local here');
@@ -39487,35 +39559,37 @@ end;
 
 function PyBodyBindsLocal(bodyStart, bodyEnd: Integer;
                           const nm: AnsiString): Boolean;
-var i: Integer;
+var i, f: Integer; comp: Boolean;
 begin
-  Result := False;
+  Result := True;
+  comp := False;
   i := bodyStart;
   while i < bodyEnd do
   begin
     if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then
     begin
-      { `nm = ...` — an assignment, hence a binding. }
-      if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) then
+      { `nm = ...` -- an assignment, hence a binding. }
+      if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) then Exit;
+      { `for nm in ...`, `nm, other = ...`, `for nm, other in ...` }
+      if (i > bodyStart) and (PyTokIsFor(i - 1) or PyInUnpackTarget(i, bodyStart, bodyEnd)) then
       begin
-        Result := True;
-        Exit;
-      end;
-      { `for nm in ...` — the loop target is a binding too. }
-      if (i > bodyStart) and PyTokIsFor(i - 1) then
-      begin
-        Result := True;
-        Exit;
-      end;
-      { `nm, other = ...` / `for nm, other in ...` }
-      if PyInUnpackTarget(i, bodyStart, bodyEnd) then
-      begin
-        Result := True;
-        Exit;
+        f := i - 1;
+        while (f > bodyStart) and not PyTokIsFor(f) and
+              (Tokens[f].Kind in [tkIdent, tkComma, tkLParen, tkStar]) do Dec(f);
+        if not PyTokIsFor(f) then Exit;
+        if (f = bodyStart) or (Tokens[f - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then Exit;
+        comp := True;               { the target of a comprehension }
       end;
     end;
     Inc(i);
   end;
+  Result := False;
+  if not comp then Exit;
+  { it is a name of the body around it only when that reads it too }
+  for i := bodyStart to bodyEnd - 1 do
+    if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) and (Tokens[i - 1].Kind <> tkDot) and
+       not PySubBoundIn(i, bodyStart, nm) then Exit;
+  Result := True;
 end;
 
 { The token index of a sibling nested `def <nm>` that appears LATER in the
@@ -39795,6 +39869,10 @@ begin
             captured like any other name }
           if (csym < 0) and PyEnclosingAssigns(bodyEnd, cname) then
             csym := AllocVar(cname, tyVariant);
+          { the module has one too, and the enclosing def binds its own in a way
+            that made no symbol yet: `d, f = 4, 5` }
+          if (csym >= 0) and (Syms[csym].Kind = skGlobal) and PyEnclosingOwns(defTok, cname) then
+            csym := AllocVar(cname, tyVariant);
           if (csym >= 0) and (Syms[csym].Kind in [skLocal, skParam]) and
              not Syms[csym].IsArray and
              (Syms[csym].TypeKind <> tyRecord) then
@@ -39876,6 +39954,9 @@ begin
     for j := 0 to nCaps - 1 do Write(capNames[j], ' ');
     WriteLn;
   end;
+  if isGenNest and (PyHdrNParams - 1 + nCaps > SL_MAX_PARAMS) then
+    Error('Nil Python: a generator takes at most ' + AIntToStr(SL_MAX_PARAMS) +
+          ' parameters and captured names together (v1)');
   procIdx := FindProc(qname);
   if procIdx < 0 then
   begin
@@ -44016,6 +44097,27 @@ begin
   end;
 end;
 
+{ `p -= q` at module level, at token i: p may leave its class, the operator
+  method's answer is what it holds then. }
+procedure PyNoteAugmentedGlobal(i: Integer);
+var c, m, pi: Integer; k: TTokenKind;
+begin
+  c := PyFindConstraint(GetTokenStr(i));
+  if c < 0 then Exit;
+  if (PyLocals[c].TypeKind <> tyClass) or (PyLocals[c].RecCi < 0) then Exit;
+  if PyRecIsPylibOwnClass(REC_UCLASS_BASE + PyLocals[c].RecCi) then Exit;
+  k := PyAugBinTok(Tokens[i + 1].Kind);
+  if k = tkEOF then k := tkPowEq;
+  m := FindUMeth(PyLocals[c].RecCi, PyAugDunderName(k, True));
+  if m < 0 then m := FindUMeth(PyLocals[c].RecCi, PyAugDunderName(k, False));
+  if m >= 0 then
+  begin
+    pi := UMthProc_[m];
+    if (Procs[pi].RetType = tyClass) and (ProcRetRecId[pi] = REC_UCLASS_BASE + PyLocals[c].RecCi) then Exit;
+  end;
+  PyNoteLocalType(GetTokenStr(i), tyVariant, REC_NONE);
+end;
+
 function PyModuleBindingsOf(const name: AnsiString;
                            var sites: array of Integer): Integer;
 { Every MODULE-LEVEL binding of `name`, in source order, as token indices: the
@@ -44448,6 +44550,11 @@ begin
               PyBoundTwice(i) then
         { a walrus on a name that something else binds as well }
         PyNoteLocalType(GetTokenStr(i), tyVariant, REC_NONE)
+      else if (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and
+              ((PyAugBinTok(Tokens[i + 1].Kind) <> tkEOF) or (Tokens[i + 1].Kind = tkPowEq)) and
+              ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
+              (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+        PyNoteAugmentedGlobal(i)
       { No explicit skip for `def` / `class`: their bodies raise depth, and a
         def or class HEADER is not tkIdent-then-assign, so neither can match
         the statement tests below. Skipping them with PyFindBodyEnd instead
@@ -73996,43 +74103,10 @@ begin
            (nArgs < Procs[procIdx].ParamCount) then
           for i := 0 to PyCapCount[procIdx] - 1 do
           begin
-            capSym := FindSym(PyCapName[procIdx * PY_MAX_CAPS + i]);
-            if capSym < 0 then
-            begin
-              if PxxDbgEnabled('n.caps') then
-              begin
-                Write('PXXDBG n.caps MISS ', PyCapName[procIdx * PY_MAX_CAPS + i],
-                      ' callee=', Procs[procIdx].Name, ' in=');
-                if CurProc >= 0 then Write(Procs[CurProc].Name) else Write('<main>');
-                Write(' params=');
-                if CurProc >= 0 then
-                  for capIdx := 0 to Procs[CurProc].ParamCount - 1 do
-                    Write(Procs[CurProc].Params[capIdx].Name, ' ');
-                WriteLn;
-              end;
-              Error('nested def captures ' + PyCapName[procIdx * PY_MAX_CAPS + i]
-                    + ', which is not in scope at this call');
-            end;
-            identNode := AllocNode(AN_IDENT);
-            ASTIVal[identNode] := capSym;
-            ASTTk[identNode] := Ord(Syms[capSym].TypeKind);
-            { a CELL capture travels as the cell itself: the parameter is by-ref
-              and address-of a deref collapses to the pointer, so the callee
-              gets the frame's one storage rather than a copy of its value }
-            if SymCellPtr[capSym] >= 0 then
-            begin
-              ASTIVal[identNode] := SymCellPtr[capSym];
-              ASTTk[identNode] := Ord(tyPointer);
-              derefNode := AllocNode(AN_DEREF);
-              ASTLeft[derefNode] := identNode;
-              ASTTk[derefNode] := Ord(Syms[capSym].TypeKind);
-              identNode := derefNode;
-            end;
-            argSeq := AllocNode(AN_ARG);
-            ASTLeft[argSeq] := identNode;
-            if argsHead = -1 then begin argsHead := argSeq; lastArg := argSeq; end
-            else begin ASTRight[lastArg] := argSeq; lastArg := argSeq; end;
-            argTypes[nArgs] := Syms[capSym].TypeKind;
+            argSeq := PyCaptureArg(procIdx, i);
+            if argsHead = -1 then argsHead := argSeq else ASTRight[lastArg] := argSeq;
+            lastArg := argSeq;
+            argTypes[nArgs] := IntToTypeKind(ASTTk[ASTLeft[argSeq]]);
             Inc(nArgs);
           end;
 

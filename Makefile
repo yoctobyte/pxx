@@ -1114,6 +1114,8 @@ test-nilpy: $(COMPILER)
 	tools/assert_no_leak.sh nilpy_lambda_unwind 600 $(TESTTMP)/test_nilpy_lamleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_notimplemented_does_not_leak.npy $(TESTTMP)/test_nilpy_notimplleak26
 	tools/assert_no_leak.sh nilpy_notimplemented 600 $(TESTTMP)/test_nilpy_notimplleak26 1000
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_generator_over_cells_does_not_leak.npy $(TESTTMP)/test_nilpy_gencellleak26
+	tools/assert_no_leak.sh nilpy_generator_cells 600 $(TESTTMP)/test_nilpy_gencellleak26 1000
 	@if tools/assert_no_leak.sh nilpy_generator_close_control 300 $(TESTTMP)/test_nilpy_genclose26 keep 5000 >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_generator_close control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_generator_closed_early_or_exhausted_does_not_leak.npy $(TESTTMP)/test_nilpy_genclose_hd26
@@ -6343,6 +6345,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_nonecls | diff -u test/test_nilpy_a_class_typed_none_prints_as_none.expected -
 	./$(COMPILER) test/test_nilpy_a_kept_library_object_passed_straight_on.npy $(TESTTMP)/test_nilpy_keptobj
 	$(TESTTMP)/test_nilpy_keptobj | diff -u test/test_nilpy_a_kept_library_object_passed_straight_on.expected -
+	./$(COMPILER) test/test_nilpy_a_def_unpacks_into_a_name_the_module_has.npy $(TESTTMP)/test_nilpy_unpacklocal26
+	$(TESTTMP)/test_nilpy_unpacklocal26 | diff -u test/test_nilpy_a_def_unpacks_into_a_name_the_module_has.expected -
+	./$(COMPILER) test/test_nilpy_a_module_variable_leaves_its_class_by_augmented_assignment.npy $(TESTTMP)/test_nilpy_augglobal26
+	$(TESTTMP)/test_nilpy_augglobal26 | diff -u test/test_nilpy_a_module_variable_leaves_its_class_by_augmented_assignment.expected -
+	./$(COMPILER) test/test_nilpy_a_nested_def_with_star_args_captures.npy $(TESTTMP)/test_nilpy_starcaps26
+	$(TESTTMP)/test_nilpy_starcaps26 | diff -u test/test_nilpy_a_nested_def_with_star_args_captures.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_takes_any_arguments.npy $(TESTTMP)/test_nilpy_genwide26
+	$(TESTTMP)/test_nilpy_genwide26 | diff -u test/test_nilpy_a_generator_takes_any_arguments.expected -
+	./$(COMPILER) test/test_nilpy_a_nested_generator_sees_a_name_bound_again.npy $(TESTTMP)/test_nilpy_gencells26
+	$(TESTTMP)/test_nilpy_gencells26 | diff -u test/test_nilpy_a_nested_generator_sees_a_name_bound_again.expected -
 	./$(COMPILER) test/test_nilpy_fstring_quotes_triple_and_raw.npy $(TESTTMP)/test_nilpy_fstrqtr
 	$(TESTTMP)/test_nilpy_fstrqtr | diff -u test/test_nilpy_fstring_quotes_triple_and_raw.expected -
 	./$(COMPILER) test/test_nilpy_tuple_after_in_goes_on.npy $(TESTTMP)/test_nilpy_tupin

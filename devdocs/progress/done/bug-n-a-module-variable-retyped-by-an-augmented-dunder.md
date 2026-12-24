@@ -4,7 +4,7 @@ title: "p -= q at module level, where the dunder returns no instance of p's clas
 track: N
 type: bug
 prio: 30
-status: backlog
+status: done
 owner: ""
 created: 2026-12-23
 found-by: pxx-nilpy
@@ -18,3 +18,13 @@ summary: "`p = P(8); p -= P(2)` with a __sub__ that returns a number raises `can
 A module variable gets its type from its bindings (PyModuleBindingsOf), and an
 augmented assignment is not one. PyAugClassDunder notes the result type for a
 local (PyNoteLocalType); a global needs the same before its slot is made.
+
+## Fixed
+
+2026-12-24, PENDING-COMMIT. PyNoteAugmentedGlobal (compiler/pyparser.inc): the
+typing pass over the module makes the variable a variant unless the operator
+method is known to return the same class. Test:
+test_nilpy_a_module_variable_leaves_its_class_by_augmented_assignment.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

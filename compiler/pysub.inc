@@ -1009,16 +1009,12 @@ begin
   Result := True;
 end;
 
-{ Does the def [m, me) itself bind w: not a comprehension or a lambda in it, nor a
-  def inside it (its name counts)? }
-function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean;
-var k, e, j, br: Integer;
+{ Do the statements [k, me) of the def m bind w, other than in a comprehension,
+  a lambda or a def inside them? }
+function PySubOwnFrom(m, k, me: Integer; const w: AnsiString): Boolean;
+var e, j, br: Integer;
 begin
-  Result := False;
-  if not PySubDefBinds(m, me, -1, -1, w) then Exit;
   Result := True;
-  k := PySubBody(m);
-  if (k < 0) or PyNcBinds(m, k, -1, -1, w) then Exit;
   while k < me do
   begin
     if (Tokens[k].Kind = tkFunction) and PyNcLineStart(k, m) then
@@ -1046,13 +1042,24 @@ begin
   Result := False;
 end;
 
-{ Is the w at k, in the method [m, me), a name of that method or of a lambda, a
-  comprehension or a def around k in it? }
-function PySubBoundAt(k, m, me: Integer; const w: AnsiString): Boolean;
+{ Does the def [m, me) itself bind w: not a comprehension or a lambda in it, nor a
+  def inside it (its name counts)? }
+function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if not PySubDefBinds(m, me, -1, -1, w) then Exit;
+  Result := True;
+  k := PySubBody(m);
+  if (k < 0) or PyNcBinds(m, k, -1, -1, w) then Exit;
+  Result := PySubOwnFrom(m, k, me, w);
+end;
+
+{ PySubBoundAt without the names of the def m itself }
+function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean;
 var i, j, d, br: Integer; tgt: Boolean;
 begin
   Result := True;
-  if PySubDefOwn(m, me, w) then Exit;
   i := PySubOuter(k, m);
   while i > m do
   begin
@@ -1107,6 +1114,13 @@ begin
     Dec(i);
   end;
   Result := False;
+end;
+
+{ Is the w at k, in the method [m, me), a name of that method or of a lambda, a
+  comprehension or a def around k in it? }
+function PySubBoundAt(k, m, me: Integer; const w: AnsiString): Boolean;
+begin
+  Result := PySubDefOwn(m, me, w) or PySubBoundIn(k, m, w);
 end;
 
 const
@@ -2774,6 +2788,387 @@ begin
     end;
 end;
 
+{ Does the def f itself declare w nonlocal? }
+function PySubNonlocalOf(f: Integer; const w: AnsiString): Boolean;
+var k, e, o: Integer;
+begin
+  Result := False;
+  e := PyNcEnd(f);
+  for k := PySubBody(f) to e - 1 do
+    if PyNcIs(k, 'nonlocal') and PySubNonlocal(k, k + 1, w) then
+    begin
+      o := PySubOuter(k, f - 1);
+      while (o > f) and (Tokens[o].Kind <> tkFunction) do o := PySubOuter(o, f - 1);
+      if o = f then begin Result := True; Exit; end;
+    end;
+end;
+
+{ The first token of the line k is on }
+function PyNcLineOf(k: Integer): Integer;
+begin
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(k);
+  Result := k;
+end;
+
+{ A generator copies what it captures when it is made. A name of the enclosing
+  def that is bound again after that, or that the generator declares nonlocal,
+  is reached through a pair of closures over the cell:
+
+    def f():                         def _pxxget_1():
+        k = 5                            nonlocal k
+        def g():                         return k
+            yield k       ->         _pxxref_1 = _pxxget_1
+        it = g()                     def g():
+        k = 50                           yield _pxxref_1()
+
+  and `k += e` in g is `t = _pxxref_1(); t += e; _pxxset_1(t)`. }
+procedure PySubGenCells(lo: Integer);
+var g, ge, f, fe, a, x, k, j, e, n, line: Integer;
+    w, num, ln, done: AnsiString;
+    non, later, writes, ok: Boolean;
+    b: TPyTokBuf;
+
+  procedure Id_(const s: AnsiString);
+  begin
+    PyTbAdd(b, tkIdent, s, line);
+  end;
+
+  procedure Op_(t: TTokenKind);
+  begin
+    PyTbAdd(b, t, '', line);
+  end;
+
+  procedure Helper_(const what, par: AnsiString);
+  begin
+    PyTbAdd(b, tkFunction, 'def', line);
+    Id_('_pxx' + what + num);
+    Op_(tkLParen);
+    if par <> '' then Id_(par);
+    Op_(tkRParen); Op_(tkColon); Op_(tkNewline); Op_(tkIndent);
+    Id_('nonlocal'); Id_(w); Op_(tkNewline);
+    if par <> '' then
+    begin
+      Id_(w); Op_(tkAssign); Id_(par);
+    end
+    else
+    begin
+      PyTbAdd(b, tkExit, 'return', line); Id_(w);
+    end;
+    Op_(tkNewline); Op_(tkDedent);
+  end;
+
+  function Written_(k: Integer): Boolean;
+  begin
+    Result := (Tokens[k + 1].Kind in [tkAssign, tkPowEq]) or (PyAugBinTok(Tokens[k + 1].Kind) <> tkEOF);
+  end;
+
+begin
+  n := 0;
+  g := TokCount - 5;
+  while g > lo do
+  begin
+    Dec(g);
+    if (Tokens[g].Kind <> tkFunction) or not PyNcLineStart(g, lo) then Continue;
+    if PySubOuter(g, lo) < 0 then Continue;
+    if not PySubIsGen(g) then Continue;
+    done := ':';
+    k := PySubBody(g) - 1;
+    while (k > 0) and (k + 1 < PyNcEnd(g)) do
+    begin
+      Inc(k);
+      if (Tokens[k].Kind <> tkIdent) or (Tokens[k - 1].Kind = tkDot) then Continue;
+      w := PyLexTokText(k);
+      if (Pos(':' + w + ':', done) > 0) or (Copy(w, 1, 4) = '_pxx') then Continue;
+      done := done + w + ':';
+      ge := PyNcEnd(g);
+      { the def it is a name of, and the def a in there that holds g }
+      a := g;
+      f := PySubOuter(g, lo);
+      while f >= 0 do
+      begin
+        if Tokens[f].Kind = tkFunction then
+        begin
+          if PySubDefOwn(f, PyNcEnd(f), w) then Break;
+          a := f;
+        end;
+        f := PySubOuter(f, lo);
+      end;
+      if f < 0 then Continue;
+      fe := PyNcEnd(f);
+      if PySubNonlocalOf(f, w) then Continue;
+      non := PySubNonlocal(g, ge, w);
+      if not non and PySubDefOwn(g, ge, w) then Continue;
+      later := non or PySubOwnFrom(f, PyNcEnd(a), fe, w) or
+               PySubNonlocal(PySubBody(f), a, w) or PySubNonlocal(PyNcEnd(a), fe, w);
+      x := PySubOuter(a, lo);
+      while not later and (x > f) do
+      begin
+        if (Tokens[x].Kind = tkWhile) or PyNcIs(x, 'while') or PySubIsFor(x) then
+          later := PySubOwnFrom(f, x, a, w);
+        x := PySubOuter(x, lo);
+      end;
+      if not later then Continue;
+      if (Copy(PyLexTokText(g + 1), 1, 8) = '_pxxgen_') and (Tokens[ge].Kind = tkExit) then Continue;
+      { a def of that name, a global, a declaration deeper down, a store that is
+        no plain statement }
+      ok := True;
+      writes := False;
+      for j := PySubBody(f) to fe - 1 do
+        if PyNcIs(j, w) then
+        begin
+          if Tokens[j - 1].Kind in [tkFunction, tkClass] then ok := False;
+          if (j > g) and (j < ge) and (Tokens[j - 1].Kind <> tkDot) and
+             (PyNcLineStart(j, g) or (Tokens[j - 1].Kind = tkColon)) and Written_(j) then
+          begin
+            if non then writes := True;
+            e := j + 2;
+            while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+            begin
+              if (Tokens[e].Kind = tkAssign) and (Tokens[e - 1].Kind <> tkColon) and
+                 (Tokens[j + 1].Kind = tkAssign) then
+                ok := ok and (PySubClose(j + 2) > e);
+              Inc(e);
+            end;
+          end
+          else if (j > g) and (j < ge) and non and
+                  (PyNcIs(j - 1, 'as') or PyNcIs(j - 1, 'del') or PyNcIs(j - 1, 'import') or
+                   PySubIsFor(j - 1) and not PySubBoundIn(j, g, w)) then ok := False;
+        end
+        else if PyNcIs(j, 'global') then
+        begin
+          e := j;
+          while Tokens[e].Kind <> tkNewline do
+          begin
+            if PyNcIs(e, w) then ok := False;
+            Inc(e);
+          end;
+        end
+        else if (j > g) and (j < ge) and PyNcIs(j, 'nonlocal') then
+        begin
+          x := PySubOuter(j, lo);
+          while (x > g) and (Tokens[x].Kind <> tkFunction) do x := PySubOuter(x, lo);
+          if (x <> g) and PySubNonlocal(j, j + 1, w) then ok := False;
+        end;
+      if not ok then Continue;
+      Inc(n);
+      Str(n, num);
+      Str(Tokens[g].Line, ln);
+      num := '_' + ln + '_' + num;
+      { back to front, so that what is ahead keeps its place }
+      j := ge;
+      while j > PySubBody(g) do
+      begin
+        Dec(j);
+        line := Tokens[j].Line;
+        if PyNcIs(j, 'nonlocal') and non and PySubNonlocal(j, j + 1, w) then
+        begin
+          e := j;
+          while Tokens[e].Kind <> tkNewline do Inc(e);
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, 'pass', line);
+          for x := j + 1 to e - 1 do
+            if (Tokens[x].Kind = tkIdent) and not PyNcIs(x, w) then
+            begin
+              if b.N = 1 then PyTbInit(b);
+              if b.N = 0 then Id_('nonlocal') else Op_(tkComma);
+              PyTbTok(b, Tokens[x]);
+            end;
+          RemoveTokens(j, e - j);
+          PyTbInsert(j, b);
+        end
+        else if PyNcIs(j, w) and (Tokens[j - 1].Kind <> tkDot) and
+                not ((Tokens[j + 1].Kind = tkAssign) and (Tokens[j - 1].Kind in [tkLParen, tkComma])) then
+        begin
+          if PySubBoundIn(j, g, w) then Continue;
+          if PyNcIs(PyNcLineOf(j), 'nonlocal') then Continue;
+          PyTbInit(b);
+          if writes and (PyNcLineStart(j, g) or (Tokens[j - 1].Kind = tkColon)) and Written_(j) then
+          begin
+            e := j + 2;
+            while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+            if Tokens[j + 1].Kind = tkAssign then
+            begin
+              Id_('_pxxput' + num); Op_(tkLParen); Op_(tkLParen);
+              for x := j + 2 to e - 1 do PyTbTok(b, Tokens[x]);
+              Op_(tkRParen); Op_(tkRParen);
+            end
+            else
+            begin
+              Id_('_pxxtmp' + num); Op_(tkAssign);
+              Id_('_pxxref' + num); Op_(tkLParen); Op_(tkRParen); Op_(tkSemicolon);
+              Id_('_pxxtmp' + num);
+              for x := j + 1 to e - 1 do PyTbTok(b, Tokens[x]);
+              Op_(tkSemicolon);
+              Id_('_pxxput' + num); Op_(tkLParen); Id_('_pxxtmp' + num); Op_(tkRParen);
+            end;
+            RemoveTokens(j, e - j);
+            PyTbInsert(j, b);
+          end
+          else
+          begin
+            Id_('_pxxref' + num); Op_(tkLParen); Op_(tkRParen);
+            RemoveTokens(j, 1);
+            PyTbInsert(j, b);
+          end;
+        end;
+      end;
+      PyTbInit(b);
+      line := Tokens[a].Line;
+      Helper_('get', '');
+      Id_('_pxxref' + num); Op_(tkAssign); Id_('_pxxget' + num); Op_(tkNewline);
+      if writes then
+      begin
+        Helper_('set', '_pxxv');
+        Id_('_pxxput' + num); Op_(tkAssign); Id_('_pxxset' + num); Op_(tkNewline);
+      end;
+      PyTbInsert(PySubDecorated(a, lo), b);
+      { the next name of g: from the start, its tokens moved }
+      g := g + b.N;
+      k := PySubBody(g) - 1;
+    end;
+  end;
+end;
+
+{ The step routine of a generator takes SL_MAX_PARAMS values and no star. One
+  that needs more, its captures counted, gets them in a tuple:
+
+    def g(a, *b):                  def _pxxgw_1(_pxxa):
+        yield a, b, c      ->          (a, b, c) = _pxxa
+                                       yield a, b, c
+                                   def g(a, *b):
+                                       return _pxxgw_1((a, b, c)) }
+procedure PySubGenWide(lo: Integer);
+const MAXV = 40;
+var g, ge, f, c, body, k, j, d, n, np, nv, line: Integer;
+    star, meth, dup: Boolean;
+    w, nm: AnsiString;
+    vals: array[0..MAXV-1] of AnsiString;
+    b: TPyTokBuf;
+
+  procedure Id_(const s: AnsiString);
+  begin
+    PyTbAdd(b, tkIdent, s, line);
+  end;
+
+  procedure Op_(t: TTokenKind);
+  begin
+    PyTbAdd(b, t, '', line);
+  end;
+
+  { the values from the first past self on: a, b, c or (a, b, c) }
+  procedure Vals_;
+  var i: Integer;
+  begin
+    if nv - Ord(meth) > 1 then Op_(tkLParen);
+    for i := Ord(meth) to nv - 1 do
+    begin
+      if i > Ord(meth) then Op_(tkComma);
+      Id_(vals[i]);
+    end;
+    if nv - Ord(meth) > 1 then Op_(tkRParen);
+  end;
+
+begin
+  n := 0;
+  g := TokCount - 5;
+  while g > lo do
+  begin
+    Dec(g);
+    if (Tokens[g].Kind <> tkFunction) or (Tokens[g + 2].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(g, lo) then Continue;
+    if not PySubIsGen(g) then Continue;
+    ge := PyNcEnd(g);
+    c := PySubClose(g + 2);
+    { the parameters }
+    star := False;
+    nv := 0;
+    d := 0;
+    for k := g + 3 to c - 1 do
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and (Tokens[k].Kind = tkStar) and (Tokens[k - 1].Kind in [tkComma, tkLParen, tkStar]) then star := True
+      else if (d = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkComma, tkLParen, tkStar]) and
+              (nv < MAXV) then
+      begin
+        vals[nv] := PyLexTokText(k);
+        Inc(nv);
+      end;
+    np := nv;
+    meth := PySubInClassBody(g, lo);
+    if meth and ((np = 0) or (PySubDecorated(g, lo) <> g) or (Tokens[g + 3].Kind <> tkIdent)) then Continue;
+    body := PySubBody(g);
+    { the names of the defs around it that it reads }
+    if PySubOuter(g, lo) >= 0 then
+      for k := body to ge - 1 do
+      begin
+        if (Tokens[k].Kind <> tkIdent) or (Tokens[k - 1].Kind = tkDot) or (nv >= MAXV) then Continue;
+        w := PyLexTokText(k);
+        dup := False;
+        for j := 0 to nv - 1 do
+          if vals[j] = w then dup := True;
+        if dup then Continue;
+        if PySubNonlocal(body, ge, w) then Continue;
+        f := PySubOuter(g, lo);
+        while f >= 0 do
+        begin
+          if Tokens[f].Kind = tkFunction then
+            if PySubDefOwn(f, PyNcEnd(f), w) then Break;
+          f := PySubOuter(f, lo);
+        end;
+        if f < 0 then Continue;
+        { not a sibling def, whose captures its call site finds; `f(w=1)` is no use }
+        for j := PySubBody(f) to PyNcEnd(f) - 1 do
+          if (Tokens[j].Kind in [tkFunction, tkClass]) and PyNcIs(j + 1, w) then dup := True;
+        if dup then Continue;
+        if (Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkComma, tkLParen]) then Continue;
+        if PySubBoundAt(k, g, ge, w) then Continue;
+        vals[nv] := w;
+        Inc(nv);
+      end;
+    if (nv >= MAXV) or not (star or (nv > SL_MAX_PARAMS)) then Continue;
+    Inc(n);
+    line := Tokens[g].Line;
+    Str(n, w);
+    Str(line, nm);
+    nm := '_pxxgw_' + nm + '_' + w;
+    PyTbInit(b);
+    PyTbAdd(b, tkFunction, 'def', line);
+    Id_(nm);
+    Op_(tkLParen);
+    if meth then
+    begin
+      Id_(vals[0]);
+      Op_(tkComma);
+    end;
+    Id_('_pxxa');
+    Op_(tkRParen); Op_(tkColon); Op_(tkNewline); Op_(tkIndent);
+    if nv > Ord(meth) then
+    begin
+      Vals_;
+      Op_(tkAssign); Id_('_pxxa'); Op_(tkNewline);
+    end;
+    for k := body to ge - 1 do PyTbTok(b, Tokens[k]);
+    PyTbInsert(PySubDecorated(g, lo), b);
+    k := b.N;
+    g := g + k; ge := ge + k; c := c + k;
+    PyTbInit(b);
+    Op_(tkColon); Op_(tkNewline); Op_(tkIndent);
+    PyTbAdd(b, tkExit, 'return', line);
+    if meth then
+    begin
+      Id_(vals[0]);
+      Op_(tkDot);
+    end;
+    Id_(nm);
+    Op_(tkLParen);
+    Vals_;
+    Op_(tkRParen); Op_(tkNewline); Op_(tkDedent);
+    RemoveTokens(c + 1, ge - c - 1);
+    PyTbInsert(c + 1, b);
+    g := g - k;
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
@@ -2792,6 +3187,8 @@ begin
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
   PySubGenExprs(lo);
+  PySubGenCells(lo);
+  PySubGenWide(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
   PySubDelattr(lo);

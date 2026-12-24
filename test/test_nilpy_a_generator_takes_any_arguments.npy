@@ -1,0 +1,76 @@
+# Generators with *args, **kwargs and more than six values
+def g(a, *b): yield a
+def g1(a, *b):
+    yield a
+    for x in b: yield x
+print(list(g1(1)), list(g1(1, 2, 3)))
+def g2(**kw):
+    for k in kw: yield k, kw[k]
+print(list(g2(x=1, y="b")))
+def g3(a, b=2, *c, d=4, **e):
+    """doc"""
+    yield a, b, c, d, e
+print(list(g3(1)), next(g3(1, 5, 6, 7, d=8, z=9)))
+class C:
+    def __init__(self): self.k = 10
+    def m(self, *xs):
+        for x in xs: yield x + self.k
+    def w(self, a, b, c, d, e, f, g=7):
+        yield a + b + c + d + e + f + g + self.k
+    def none(self): yield from self.m(1, 2)
+print(list(C().m(1, 2, 3)), sum(C().w(1, 2, 3, 4, 5, 6)), list(C().none()))
+def chain(*its):
+    for it in its:
+        for v in it: yield v
+for v in chain([1, 2], "ab", chain((3,), [])): print(v, end=" ")
+print()
+def fan(*fs):
+    x = yield_all = 3
+    def one(*a):
+        for f in fs: yield f(x, *a)
+    return list(one(1)), yield_all
+print(fan(lambda a, b: a + b, lambda a, b: a * b))
+f = chain
+print(list(f([5], [6])))
+print(list(map(lambda t: list(chain(t, t)), [[1], [2]])))
+def seven(a, b, c, d, e, f, g):
+    yield a
+    yield g
+print(list(seven(1, 2, 3, 4, 5, 6, g="g")))
+
+import contextlib
+@contextlib.contextmanager
+def many(*names):
+    print("in", names)
+    yield len(names)
+    print("out")
+with many("a", "b") as n: print(n)
+def outer(a, b, c):
+    d, e, f = 4, 5, 6
+    def g(n, *rest):
+        for i in range(n):
+            yield a + b + c + d + e + f + i + len(rest)
+    r = list(g(2, 0))
+    f = 100
+    return r, list(g(1))
+print(outer(1, 2, 3))
+def rec(t, *path):
+    yield path
+    for k in t: yield from rec(t[k], *path, k)
+print(list(rec({"a": {"b": {}}, "c": {}})))
+class T:
+    def walk(self, *p):
+        """walk"""
+        yield p
+        if len(p) < 2: yield from self.walk(*p, 1)
+class U(T):
+    def walk(self, *p):
+        for x in super().walk(*p): yield ("u", x)
+print(list(T().walk()), list(U().walk(5)))
+def any_of(o): return list(o.walk(7, 8))
+print(any_of(T()), any_of(U()))
+g = rec({"z": {}}, 0)
+print(next(g), next(g))
+try: next(g)
+except StopIteration: print("stop")
+

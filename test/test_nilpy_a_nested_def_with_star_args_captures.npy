@@ -1,0 +1,54 @@
+# Captures of a nested def called with *args, keywords or a spread; a comprehension target of the same name
+def fan(x, z):
+    def one(*a):
+        return (a, x, z)
+    def two(a, b=5, **k):
+        return (a, b, k, x, z)
+    def three(a, *, c=3):
+        return a, c, x, z
+    def four(a, b=5):
+        return a, b, x, z
+    xs = [1, 2]
+    print(one(1, 2), one(), one(*xs), one(0, *xs))
+    print(two(1), two(1, q=3), two(*xs), two(a=9, b=1), two(1, **{"r": 1}))
+    print(three(1), three(1, c=2), four(1), four(*xs), four(b=1, a=2), four(**{"a": 3}))
+    f = one
+    print(f(1), f(*xs))
+fan(30, "s")
+def top(a, b=5, **k): return a, b, k
+xs = [1]
+print(top(*xs), top(*[1, 2]), top(*xs, b=3), top(*xs, z=3))
+try: top(*[1, 2, 3])
+except TypeError: print("TypeError")
+
+def f6():
+    k = 1
+    def j():
+        a = [k for k in range(2)]
+        return a, k
+    return j()
+print(f6())
+def g():
+    k = "o"
+    i = 5
+    def a():
+        return {k: 1 for k in "ab"}, [i + n for i, n in [(1, 2)]]
+    def b():
+        return [k + x for x in "ab"], [i * n for i, n in [(3, 2)]], i
+    def c():
+        r = []
+        for k in range(2): r.append(k)
+        return r, k
+    def d():
+        t = sorted([3, 1], key=lambda k: -k)
+        s = [k for k in t if k > 1]
+        return t, s, k
+    return a(), b(), c(), d(), k, i
+print(g())
+
+def fan4(*fs):
+    def one(*a):
+        return (a, fs)
+    return one(1)
+print(fan4(3))
+
