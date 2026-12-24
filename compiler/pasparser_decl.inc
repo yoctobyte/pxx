@@ -8215,6 +8215,7 @@ var
   subLoVal, subHiVal: Int64;
   variantBaseOff, variantMax, branchFieldOff: Integer;
   enumNOff, enumNLen: Integer; enumNm: AnsiString;
+  isPtr: Boolean;
   fTk: TTypeKind;
   parentCi, slot, mmi, mnOff, mnLen, pnOff, pnLen, rFOff, rFLen, rMOff, rMLen, wFOff, wFLen, wMOff, wMLen, rnOff, rnLen, wnOff, wnLen, propRec, i, vmtSlots, vmtStart: Integer;
   implIntf: array[0..15] of Integer; implCnt, tmpCi, ii, imSlot, imProc: Integer;
@@ -10771,8 +10772,16 @@ begin
       else
       begin
         { Named simple type alias: PFoo = BaseType }
+        isPtr := CurTok.Kind = tkCaret;
+        LastTypeProcSig := -1;
         fTk := ParseTypeKind;
-        RegisterGeneralAlias(tnOff, tnLen, Ord(fTk), LastTypeRecId);
+        { another name for a procedural type keeps its signature }
+        if isPtr or (LastTypeProcSig < 0) then
+          RegisterGeneralAlias(tnOff, tnLen, Ord(fTk), LastTypeRecId)
+        else if fTk = tyRecord then
+          RegisterMethodPtrTypeAlias(tnOff, tnLen, LastTypeProcSig, LastTypeRecId)
+        else
+          RegisterProcTypeAlias(tnOff, tnLen, LastTypeProcSig);
       end;
       SkipHintDirectives;   { type T = BaseType deprecated; }
       Eat(tkSemicolon);

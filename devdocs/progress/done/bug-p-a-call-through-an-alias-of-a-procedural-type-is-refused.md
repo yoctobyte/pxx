@@ -26,3 +26,9 @@ Found by seven (testing/outbox/pxx-URGENT-contnrs, 2026-12-24): since
 classes.TListSortCompare`, and no program using contnrs compiled.
 b2c9679054 writes the type out again in contnrs; the gap is still open.
 When it is fixed, contnrs can alias the classes type again.
+
+## Fixed 2026-12-24
+
+The alias copies the signature (pasparser_decl.inc, the general alias arm).
+contnrs keeps its written-out type until the pin has this.
+Test: test/test_another_name_for_a_procedural_type.pas (= fpc).
