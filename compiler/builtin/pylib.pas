@@ -1396,6 +1396,7 @@ function pyvar_repr(const v: Variant): AnsiString;
   have avoided needing a pin: that copies the tag ENCODING out of pylib and into
   two lib/rtl units, and the second copy is the one that stays wrong when the
   encoding moves. The pin is the smaller cost. }
+function pyvar_is_strtag(const v: Variant): Boolean;
 function pyvar_is_inttag(const v: Variant): Boolean;
 { True iff v holds a CLASS held as a value (VT_CLASSREF, tag 11) -- its payload
   is the class's RTTI blob, not an instance. Its sibling pyvar_holds is NOT this
