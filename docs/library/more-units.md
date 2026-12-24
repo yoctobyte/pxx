@@ -872,6 +872,34 @@ exceptions it came from, without the `Traceback` heading and the `File` lines.
 
 `types` has `SimpleNamespace` only.
 
+## `os`, `hashlib`, `base64`, `pprint` and small ones for Nil Python
+
+After v451.
+
+- `os` and `os.path` have most of what a program on Linux asks of them: files
+  and folders (`walk`, `scandir`, `chmod`, `symlink`, `realpath`, `utime`),
+  descriptors, `urandom`, and processes (`fork`, `exec*`, `waitpid`, `kill`,
+  `popen`). A program that uses only the older, smaller set does not grow; one
+  that uses more is about 330 KB larger. A name that is not there is a compile
+  error.
+- A function of `os.path` can be passed on: `sorted(files, key=os.path.getmtime)`.
+- `hashlib` has MD5, SHA-1, SHA-2, SHA-3, SHAKE, BLAKE2b and BLAKE2s, and
+  `pbkdf2_hmac`, `scrypt` and `file_digest` (by the name of the hash). It is
+  written in Pascal and slower than CPython's.
+- `base64` has the base 64, 32, 16 and 85 functions, not the Ascii85 ones.
+- `hmac`, `secrets`, `pprint`, `stat` and `keyword`; `timeit` with a callable,
+  not with source text.
+
+```python
+import hashlib, os
+
+for folder, dirs, files in os.walk("src"):
+    for name in sorted(files):
+        path = os.path.join(folder, name)
+        with open(path, "rb") as f:
+            print(hashlib.sha256(f.read()).hexdigest()[:12], path)
+```
+
 ## `random` for Nil Python
 
 `seed`, `random`, `randint`, `uniform`, `choice` and `shuffle`.

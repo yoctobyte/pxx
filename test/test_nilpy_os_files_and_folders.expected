@@ -1,0 +1,30 @@
+b True False False 2
+a ['b', 'lnk'] ['1', 'hard']
+a/b ['c'] ['2']
+a/b/c [] ['3']
+a/b/c [] ['3']
+a/b ['c'] ['2']
+a ['b', 'lnk'] ['1', 'hard']
+1
+a ['lnk']
+<DirEntry '1'> a/1 False True False False 3
+<DirEntry 'b'> a/b True False False True 4096
+<DirEntry 'hard'> a/hard False True False False 3
+<DirEntry 'lnk'> a/lnk True False True False 4096
+0o100600 True True
+10.0 20.5
+6 b'world' 11
+3 False
+FileNotFoundError [Errno 2] No such file or directory: 'nope'
+OSError [Errno 22] Invalid argument: 'a/1'
+NotADirectoryError [Errno 20] Not a directory: 'a/1'
+FileExistsError [Errno 17] File exists: 'x' -> 'a/1'
+FileNotFoundError [Errno 2] No such file or directory: 'q'
+[] 5 a b'\xc3\xa9' Linux True 0
+7
+/a /a/
+/a /a/b
+a a
+/ /
+v/vx/$NOPE_/$ ('', '/a') True False ('', '//', 'a')
+False

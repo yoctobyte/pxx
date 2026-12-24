@@ -309,6 +309,14 @@ begin
   for i := 1 to Length(cand) do
     if cand[i] = '.' then m := m + '_' else m := m + cand[i];
   Result := FindUnitOrAlias(m);
+  { `import os as o`, `o.path.islink`: the first name by what it stands for }
+  i := Pos('.', cand);
+  if (Result < 0) and (i > 1) then
+  begin
+    m := PyUnitAliasRootName(Copy(cand, 1, i - 1));
+    if not CaseEqual(m, Copy(cand, 1, i - 1)) then
+      Result := PyFindUnitDotted(m + Copy(cand, i, Length(cand)));
+  end;
 end;
 
 { Strip a leading `System.` qualifier. pxx has no separate System unit — System

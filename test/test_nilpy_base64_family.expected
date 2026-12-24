@@ -1,0 +1,97 @@
+b'' True
+b'Cw==' True
+b'CzA=' True
+b'CzBV' True
+b'CzBVeg==' True
+b'CzBVep8=' True
+b'CzBVep/E' True
+b'CzBVep/E6Q==' True
+b'CzBVep/E6Q4=' True
+b'CzBVep/E6Q4zWH2ixw==' True
+b'CzBVep/E6Q4zWH2ix+wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW+yBFao+02f4jSG2St9wBJg==' True
+b'' True
+b'Cw==' True
+b'CzA=' True
+b'CzBV' True
+b'CzBVeg==' True
+b'CzBVep8=' True
+b'CzBVep_E' True
+b'CzBVep_E6Q==' True
+b'CzBVep_E6Q4=' True
+b'CzBVep_E6Q4zWH2ixw==' True
+b'CzBVep_E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW-yBFao-02f4jSG2St9wBJg==' True
+b'' True
+b'Cw==' True
+b'CzA=' True
+b'CzBV' True
+b'CzBVeg==' True
+b'CzBVep8=' True
+b'CzBVep/E' True
+b'CzBVep/E6Q==' True
+b'CzBVep/E6Q4=' True
+b'CzBVep/E6Q4zWH2ixw==' True
+b'CzBVep/E6Q4zWH2ix+wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW+yBFao+02f4jSG2St9wBJg==' True
+b'' True
+b'0B' True
+b'0B30' True
+b'0B3055' True
+b'0B30557A' True
+b'0B30557A9F' True
+b'0B30557A9FC4' True
+b'0B30557A9FC4E9' True
+b'0B30557A9FC4E90E' True
+b'0B30557A9FC4E90E33587DA2C7' True
+b'0B30557A9FC4E90E33587DA2C7EC11365B80A5CAEF14395E83A8CDF2173C6186ABD0F51A3F6489AED3F81D42678CB1D6FB20456A8FB4D9FE23486D92B7DC0126' True
+b'' True
+b'BM======' True
+b'BMYA====' True
+b'BMYFK===' True
+b'BMYFK6Q=' True
+b'BMYFK6U7' True
+b'BMYFK6U7YQ======' True
+b'BMYFK6U7YTUQ====' True
+b'BMYFK6U7YTUQ4===' True
+b'BMYFK6U7YTUQ4M2YPWRMO===' True
+b'BMYFK6U7YTUQ4M2YPWRMP3ARGZNYBJOK54KDSXUDVDG7EFZ4MGDKXUHVDI7WJCNO2P4B2QTHRSY5N6ZAIVVI7NGZ7YRUQ3MSW7OACJQ=' True
+b'' True
+b'1C======' True
+b'1CO0====' True
+b'1CO5A===' True
+b'1CO5AUG=' True
+b'1CO5AUKV' True
+b'1CO5AUKVOG======' True
+b'1CO5AUKVOJKG====' True
+b'1CO5AUKVOJKGS===' True
+b'1CO5AUKVOJKGSCQOFMHCE===' True
+b'1CO5AUKVOJKGSCQOFMHCFR0H6PDO19EATSA3INK3L36V45PSC63ANK7L38VM92DEQFS1QGJ7HIOTDUP08LL8VD6PVOHKGRCIMVE029G=' True
+b'' True
+b'3j' True
+b'3or' True
+b'3oum' True
+b'3ouoB' True
+b'3ouoBp8' True
+b'3ouoBpTq' True
+b'3ouoBpTy|' True
+b'3ouoBpTy}7' True
+b'3ouoBpTy}7Ggy71#{' True
+b'3ouoBpTy}7Ggy71$LtX{TY#m??-V&+gQ(5&7d&BxtI+itKV*rn)A$`iXN<Ad`yfSXkF?qTBS>wMx7-0H' True
+b'' True
+b'Cw==\n' True
+b'CzA=\n' True
+b'CzBV\n' True
+b'CzBVeg==\n' True
+b'CzBVep8=\n' True
+b'CzBVep/E\n' True
+b'CzBVep/E6Q==\n' True
+b'CzBVep/E6Q4=\n' True
+b'CzBVep/E6Q4zWH2ixw==\n' True
+b'CzBVep/E6Q4zWH2ix+wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW+yBFao+02f4j\nSG2St9wBJg==\n' True
+b'CzBVep.E6Q4zWH2ix-wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW-yBFao-02f4jSG2St9wBJg==' b'CzBVep_E6Q4zWH2ix*wRNluApcrvFDleg6jN8hc8YYar0PUaP2SJrtP4HUJnjLHW*yBFao*02f4jSG2St9wBJg==' b'\xfb\xff\xfe'
+b'abc' b'\xab\x12' b'VPXIP'
+True Non-base16 digit found
+True Incorrect padding
+True Non-base32 digit found
+True bad base85 character at position 0
+True base85 overflow in hunk starting at byte 0
+False memoryview: a bytes-like object is required, not 'str'
+True Incorrect padding

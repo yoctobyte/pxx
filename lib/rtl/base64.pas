@@ -46,7 +46,23 @@ function Base64DecodeStr(const s: AnsiString): AnsiString;
   returning AnsiString, which is what a Pascal caller wants.
   bug-b-base64-b64encode-returns-a-string-where-cpython-returns-bytes }
 function b64encode(const data: Variant): TPyBytes;
+function b64encode(const data, altchars: Variant): TPyBytes; overload;
 function b64decode(const data: Variant): TPyBytes;
+function b64decode(const data, altchars: Variant; validate: Boolean = False): TPyBytes; overload;
+function standard_b64encode(const s: Variant): TPyBytes;
+function standard_b64decode(const s: Variant): TPyBytes;
+function urlsafe_b64encode(const s: Variant): TPyBytes;
+function urlsafe_b64decode(const s: Variant): TPyBytes;
+function encodebytes(const s: Variant): TPyBytes;
+function decodebytes(const s: Variant): TPyBytes;
+function b16encode(const s: Variant): TPyBytes;
+function b16decode(const s: Variant; casefold: Boolean = False): TPyBytes;
+function b32encode(const s: Variant): TPyBytes;
+function b32decode(const s: Variant; casefold: Boolean = False): TPyBytes;
+function b32hexencode(const s: Variant): TPyBytes;
+function b32hexdecode(const s: Variant; casefold: Boolean = False): TPyBytes;
+function b85encode(const b: Variant; pad: Boolean = False): TPyBytes;
+function b85decode(const b: Variant): TPyBytes;
 
 type
   { CPython's `binascii.Error`, declared HERE because b64decode raises it and
@@ -78,6 +94,241 @@ begin
     `b64decode(b64encode(x)) == x` was False against CPython's True and is the
     row that found it. }
   b64decode := StrToPy(PyB64DecodeText(PyToText(data)));
+end;
+
+{ a bytes argument, which a str is not }
+function NeedBytes(const v: Variant; const who: AnsiString = ''): AnsiString;
+begin
+  if pyvar_is_strtag(v) then
+    raise TypeError.Create(who + 'a bytes-like object is required, not ''str''');
+  Result := PyToText(v);
+end;
+
+procedure Swap2(var t: AnsiString; a, b, x, y: Char);
+var i: Integer;
+begin
+  for i := 1 to Length(t) do
+    if t[i] = a then t[i] := x
+    else if t[i] = b then t[i] := y;
+end;
+
+{ altchars: None, or the two characters for + and / }
+function AltOf(const v: Variant): AnsiString;
+begin
+  if pyvartag(v) = 0 then Result := '+/'
+  else
+  begin
+    Result := PyToText(v);
+    if Length(Result) <> 2 then raise ValueError.Create('invalid altchars: ' + pyrepr_of(v));
+  end;
+end;
+
+function b64encode(const data, altchars: Variant): TPyBytes; overload;
+var t, alt: AnsiString;
+begin
+  alt := AltOf(altchars);
+  t := Base64Encode(PyToBytes(data));
+  Swap2(t, '+', '/', alt[1], alt[2]);
+  Result := StrToPy(t);
+end;
+
+function b64decode(const data, altchars: Variant; validate: Boolean): TPyBytes; overload;
+var t, alt: AnsiString; i, n: Integer;
+begin
+  alt := AltOf(altchars);
+  t := PyToText(data);
+  Swap2(t, alt[1], alt[2], '+', '/');
+  if validate then
+  begin
+    n := Length(t);
+    while (n > 0) and (t[n] = '=') and (Length(t) - n < 2) do Dec(n);
+    for i := 1 to n do
+      if not (t[i] in ['A'..'Z', 'a'..'z', '0'..'9', '+', '/']) then
+        raise BinasciiError.Create('Only base64 data is allowed');
+  end;
+  Result := StrToPy(PyB64DecodeText(t));
+end;
+
+function standard_b64encode(const s: Variant): TPyBytes;
+begin Result := b64encode(s); end;
+function standard_b64decode(const s: Variant): TPyBytes;
+begin Result := b64decode(s); end;
+
+function urlsafe_b64encode(const s: Variant): TPyBytes;
+var t: AnsiString;
+begin
+  t := Base64Encode(PyToBytes(s));
+  Swap2(t, '+', '/', '-', '_');
+  Result := StrToPy(t);
+end;
+
+function urlsafe_b64decode(const s: Variant): TPyBytes;
+var t: AnsiString;
+begin
+  t := PyToText(s);
+  Swap2(t, '-', '_', '+', '/');
+  Result := StrToPy(PyB64DecodeText(t));
+end;
+
+function encodebytes(const s: Variant): TPyBytes;
+var t, r: AnsiString; i: Integer;
+begin
+  t := Base64Encode(PyToBytes(s));
+  r := '';
+  i := 1;
+  while i <= Length(t) do
+  begin
+    r := r + Copy(t, i, 76) + #10;
+    i := i + 76;
+  end;
+  Result := StrToPy(r);
+end;
+
+function decodebytes(const s: Variant): TPyBytes;
+begin Result := StrToPy(PyB64DecodeText(NeedBytes(s))); end;
+
+function b16encode(const s: Variant): TPyBytes;
+const D = '0123456789ABCDEF';
+var t, r: AnsiString; i: Integer;
+begin
+  t := NeedBytes(s);
+  r := '';
+  for i := 1 to Length(t) do r := r + D[(Ord(t[i]) shr 4) + 1] + D[(Ord(t[i]) and 15) + 1];
+  Result := StrToPy(r);
+end;
+
+function b16decode(const s: Variant; casefold: Boolean): TPyBytes;
+var t, r: AnsiString; i, v, hi: Integer;
+begin
+  t := PyToText(s);
+  r := '';
+  hi := 0;
+  for i := 1 to Length(t) do
+  begin
+    v := Ord(t[i]);
+    if (v >= 48) and (v <= 57) then v := v - 48
+    else if (v >= 65) and (v <= 70) then v := v - 55
+    else if casefold and (v >= 97) and (v <= 102) then v := v - 87
+    else raise BinasciiError.Create('Non-base16 digit found');
+    if Odd(i) then hi := v else r := r + Chr(hi * 16 + v);
+  end;
+  if Odd(Length(t)) then raise BinasciiError.Create('Odd-length string');
+  Result := StrToPy(r);
+end;
+
+const
+  B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  B32HEX = '0123456789ABCDEFGHIJKLMNOPQRSTUV';
+  B85 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~';
+
+function Enc32(const v: Variant; const abc: AnsiString): TPyBytes;
+var t, r: AnsiString; i, bits, held: Integer;
+begin
+  t := NeedBytes(v, 'memoryview: ');
+  r := '';
+  bits := 0;
+  held := 0;
+  for i := 1 to Length(t) do
+  begin
+    held := ((held shl 8) or Ord(t[i])) and $FFFF;
+    bits := bits + 8;
+    while bits >= 5 do
+    begin
+      bits := bits - 5;
+      r := r + abc[((held shr bits) and 31) + 1];
+    end;
+  end;
+  if bits > 0 then r := r + abc[((held shl (5 - bits)) and 31) + 1];
+  while Length(r) mod 8 <> 0 do r := r + '=';
+  Result := StrToPy(r);
+end;
+
+function Dec32(const v: Variant; const abc: AnsiString; casefold: Boolean): TPyBytes;
+var t, r: AnsiString; i, n, k, bits, held, pad: Integer; c: Char;
+begin
+  t := PyToText(v);
+  n := Length(t);
+  if n mod 8 <> 0 then raise BinasciiError.Create('Incorrect padding');
+  while (n > 0) and (t[n] = '=') do Dec(n);
+  pad := Length(t) - n;
+  r := '';
+  bits := 0;
+  held := 0;
+  for i := 1 to n do
+  begin
+    c := t[i];
+    if casefold and (c >= 'a') and (c <= 'z') then c := Chr(Ord(c) - 32);
+    k := Pos(c, abc);
+    if k = 0 then raise BinasciiError.Create('Non-base32 digit found');
+    held := ((held shl 5) or (k - 1)) and $FFFF;
+    bits := bits + 5;
+    if bits >= 8 then
+    begin
+      bits := bits - 8;
+      r := r + Chr((held shr bits) and 255);
+    end;
+  end;
+  if not (pad in [0, 1, 3, 4, 6]) then raise BinasciiError.Create('Incorrect padding');
+  Result := StrToPy(r);
+end;
+
+function b32encode(const s: Variant): TPyBytes;
+begin Result := Enc32(s, B32); end;
+function b32decode(const s: Variant; casefold: Boolean): TPyBytes;
+begin Result := Dec32(s, B32, casefold); end;
+function b32hexencode(const s: Variant): TPyBytes;
+begin Result := Enc32(s, B32HEX); end;
+function b32hexdecode(const s: Variant; casefold: Boolean): TPyBytes;
+begin Result := Dec32(s, B32HEX, casefold); end;
+
+function b85encode(const b: Variant; pad: Boolean): TPyBytes;
+var t, r, five: AnsiString; i, j, miss: Integer; w: Int64;
+begin
+  t := NeedBytes(b, 'memoryview: ');
+  miss := (4 - Length(t) mod 4) mod 4;
+  for i := 1 to miss do t := t + #0;
+  r := '';
+  i := 1;
+  while i <= Length(t) do
+  begin
+    w := (Int64(Ord(t[i])) shl 24) or (Ord(t[i + 1]) shl 16) or (Ord(t[i + 2]) shl 8) or Ord(t[i + 3]);
+    five := '';
+    for j := 1 to 5 do
+    begin
+      five := B85[Integer(w mod 85) + 1] + five;
+      w := w div 85;
+    end;
+    r := r + five;
+    i := i + 4;
+  end;
+  if (miss > 0) and not pad then SetLength(r, Length(r) - miss);
+  Result := StrToPy(r);
+end;
+
+function b85decode(const b: Variant): TPyBytes;
+var t, r: AnsiString; i, j, k, miss: Integer; w: Int64;
+begin
+  t := PyToText(b);
+  miss := (5 - Length(t) mod 5) mod 5;
+  for i := 1 to miss do t := t + '~';
+  r := '';
+  i := 1;
+  while i <= Length(t) do
+  begin
+    w := 0;
+    for j := 0 to 4 do
+    begin
+      k := Pos(t[i + j], B85);
+      if k = 0 then raise ValueError.Create('bad base85 character at position ' + pystr_of(Int64(i + j - 1)));
+      w := w * 85 + (k - 1);
+    end;
+    if w > $FFFFFFFF then
+      raise ValueError.Create('base85 overflow in hunk starting at byte ' + pystr_of(Int64(i - 1)));
+    r := r + Chr((w shr 24) and 255) + Chr((w shr 16) and 255) + Chr((w shr 8) and 255) + Chr(w and 255);
+    i := i + 5;
+  end;
+  SetLength(r, Length(r) - miss);
+  Result := StrToPy(r);
 end;
 
 const

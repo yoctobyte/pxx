@@ -1,0 +1,61 @@
+# os and os.path past what the runtime itself has: lib/rtl/mimic_os*.py.
+import os as o
+import os.path as p
+import os, sys
+d = os.popen("mktemp -d").read().strip()
+o.chdir(d)
+os.makedirs("a/b/c")
+for f in ("a/1", "a/b/2", "a/b/c/3"):
+    with open(f, "w") as fh:
+        fh.write(f)
+o.symlink("b", "a/lnk")
+o.link("a/1", "a/hard")
+print(o.readlink("a/lnk"), p.islink("a/lnk"), p.lexists("a/none"), p.islink("a/1"), o.lstat("a/1").st_nlink)
+for top in (True, False):
+    for r, ds, fs in o.walk("a", topdown=top):
+        ds.sort()
+        print(r, ds, sorted(fs))
+print([x[0] for x in o.walk("a", followlinks=True)].count("a/lnk/c"))
+for r, ds, fs in o.walk("a"):
+    if "b" in ds:
+        ds.remove("b")
+    print(r, sorted(ds))
+with o.scandir("a") as it:
+    for e in sorted(it, key=lambda e: e.name):
+        print(e, e.path, e.is_dir(), e.is_file(), e.is_symlink(), e.is_dir(follow_symlinks=False), e.stat().st_size)
+o.chmod("a/1", 0o600)
+print(oct(o.lstat("a/1").st_mode), p.realpath("a/lnk/../lnk/c/./3") == p.realpath(d) + "/a/b/c/3", p.samefile("a/1", "a/hard"))
+o.utime("a/1", (10, 20.5))
+print(p.getatime("a/1"), os.path.getmtime("a/1"))
+fd = o.open("a/n", o.O_CREAT | o.O_RDWR | o.O_TRUNC, 0o644)
+os.write(fd, b"hello world")
+print(o.lseek(fd, 6, 0), os.read(fd, 5), o.fstat(fd).st_size)
+o.ftruncate(fd, 3)
+print(o.fstat(fd)[6], o.isatty(fd))
+os.close(fd)
+for bad in (lambda: o.unlink("nope"), lambda: o.readlink("a/1"), lambda: list(o.scandir("a/1")), lambda: o.symlink("x", "a/1"), lambda: o.chdir("q")):
+    try:
+        bad()
+    except OSError as e:
+        print(type(e).__name__, e)
+print(list(o.walk("nope")), len(o.urandom(5)), o.fspath("a"), o.fsencode("é"), o.uname().sysname, o.getppid() > 0, o.nice(0))
+sys.stdout.flush()
+pid = o.fork()
+if pid == 0:
+    o._exit(7)
+print(o.waitstatus_to_exitcode(o.waitpid(pid, 0)[1]))
+for c in (["/a/b", "/a/c"], ["/a/b", "/a/bc"], ["a", "a/b"], ["/x", "/y"]):
+    print(p.commonpath(c), p.commonprefix(c))
+os.environ["QQ"] = "v" if hasattr(os, "environ") else ""
+print(p.expandvars("$QQ/${QQ}x/$NOPE_/$"), p.splitdrive("/a"), p.ismount("/"), p.ismount("a"), p.splitroot("//a"))
+o.chdir("/")
+for r, ds, fs in o.walk(d, topdown=False):
+    for f in fs:
+        o.unlink(r + "/" + f)
+    for x in ds:
+        if p.islink(r + "/" + x):
+            o.unlink(r + "/" + x)
+        else:
+            os.rmdir(r + "/" + x)
+os.rmdir(d)
+print(os.path.exists(d))

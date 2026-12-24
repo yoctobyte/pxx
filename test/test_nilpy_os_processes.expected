@@ -1,0 +1,14 @@
+one
+ tw ['o\n', '12\n']
+768 None
+SHOUT
+True No such file or directory Permission denied
+hi there
+0
+z
+5
+[Errno 2] No such file or directory
+9
+[Errno 2] No such file or directory
+9
+[Errno 9] Bad file descriptor

@@ -1,0 +1,19 @@
+# os.X and os.path.X in every spelling, called and referred to.
+import os, sys
+import os as o
+import os.path as osp
+from os import path, getcwd, walk, sep
+import xml.sax.saxutils
+from os.path import basename as bn
+fs = ["/usr/lib", "/etc/passwd", "/"]
+print(list(map(os.path.islink, ["/", "."])), list(map(os.path.basename, fs)), sorted(fs, key=os.path.dirname))
+print(sorted(fs, key=os.path.getmtime) == sorted(fs, key=lambda f: os.path.getmtime(f)), list(map(bn, fs)))
+f = os.path.join
+print(f("a", "b", "/c", "d"), os.sep.join(["a", "b"]), os.path.sep.join(["a", "b"]))
+g = xml.sax.saxutils.escape
+print(g("<a/>"))
+t = {"cwd": os.getcwd, "ls": os.listdir}
+print(t["cwd"]() == os.getcwd(), sorted(t["ls"]("/")) == sorted(os.listdir("/")), os.name.upper())
+print(list(filter(os.path.isfile, fs)), [os.path.splitext(x)[0] for x in fs], hasattr(os, "fork"), hasattr(os, "zork"))
+print(o.path.islink("/"), o.path.realpath("/."), osp.islink("/"), path.join("a", "b"), getcwd() == o.getcwd(), sep, len(list(walk("/nonexist"))))
+print(os.path.expandvars("$NOPE_"), os.O_CREAT, os.error is OSError, len(os.urandom(4)))

@@ -17371,6 +17371,9 @@ begin
     end;
     Inc(hops);
   until (not moved) or (hops > MAX_UNIT_ALIASES);
+  { os is both: pylib's table answers first, mimic_os has what is not in it }
+  if cur = 'mimic_os' then cur := 'os'
+  else if cur = 'mimic_os_path' then cur := 'os.path';
   PyUnitAliasRootName := cur;
 end;
 
@@ -18054,7 +18057,7 @@ begin
     there alone is silently dead code. Adding a base costs a line; forgetting
     it costs the shim. (time.time went in and did nothing until `time` was
     added here.) }
-  if (base <> 'os') and (base <> 'sys') and (base <> 'textwrap') and
+  if (base <> 'os') and (base <> 'os.path') and (base <> 'sys') and (base <> 'textwrap') and
      (base <> 'select') and (base <> 'dict') and (base <> 'math') and
      (base <> 'random') and (base <> 'str') and (base <> 'time') and
      (base <> 'collections') and (base <> 'float') and (base <> 'bytes') then Exit;
@@ -58248,6 +58251,106 @@ begin
   while CurTok.Kind = tkDot do begin Next; Inc(Result); end;
 end;
 
+{ Does this module use something of `os` or `os.path` that pylib's table has
+  not, so that `import os` has to bring lib/rtl/mimic_os in? Most programs do
+  not, and are spared the size and the time of it. The token stream is asked:
+  every `os.X`, `os.path.X`, their aliases, and what a from-import names. A name
+  of the table that is not called wants the module too: there it is a function
+  to refer to. }
+function PyOsNeedsModule: Boolean;
+var i, n: Integer; nm, m, root: AnsiString; inImp: Boolean;
+    alName, alRoot: array[0..15] of AnsiString; alN: Integer;
+
+  procedure Note(const a, r: AnsiString);
+  begin
+    if alN > High(alName) then Exit;
+    alName[alN] := a;
+    alRoot[alN] := r;
+    Inc(alN);
+  end;
+
+  function Txt(k: Integer): AnsiString;
+  begin
+    Result := '';
+    if (k >= 0) and (k < TokCount) and (Tokens[k].Kind = tkIdent) then Result := GetTokenStr(k);
+  end;
+
+begin
+  Result := True;
+  alN := 0;
+  Note('os', 'os');
+  { the names the imports bind }
+  i := 0;
+  while i < TokCount do
+  begin
+    if (Tokens[i].Kind = tkUses) and (Txt(i - 1) = 'os') and (Txt(i - 2) = 'from') then root := 'os'
+    else if (Tokens[i].Kind = tkUses) and (Txt(i - 1) = 'path') and (Txt(i - 3) = 'os') and
+            (Txt(i - 4) = 'from') then root := 'os.path'
+    else root := '';
+    if root <> '' then
+    begin
+      Inc(i);
+      while (i < TokCount) and ((Tokens[i].Kind = tkLParen) or (Tokens[i].Kind = tkNewline)) do Inc(i);
+      if Txt(i) = '' then Exit;             { a star }
+      while Txt(i) <> '' do
+      begin
+        m := Txt(i);
+        nm := m;
+        if Txt(i + 1) = 'as' then begin nm := Txt(i + 2); Inc(i, 2); end;
+        if (root = 'os') and (m = 'path') then Note(nm, 'os.path')
+        else if (PyStdlibCallProc(root + '.' + m) = '') and
+                not PyIsStdlibMemberValue(root, LowerCase(m), False) then Exit
+        else if PyStdlibCallProc(root + '.' + m) <> '' then Note(nm, '');
+        Inc(i);
+        while (i < TokCount) and (Tokens[i].Kind = tkNewline) and (Tokens[i - 1].Kind = tkComma) do Inc(i);
+        if (i >= TokCount) or (Tokens[i].Kind <> tkComma) then Break;
+        Inc(i);
+        while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
+      end;
+      Continue;
+    end;
+    if (Txt(i) = 'as') and (Txt(i - 1) = 'os') then Note(Txt(i + 1), 'os')
+    else if (Txt(i) = 'as') and (Txt(i - 1) = 'path') and (Txt(i - 3) = 'os') then Note(Txt(i + 1), 'os.path');
+    Inc(i);
+  end;
+  { and the uses of them }
+  inImp := False;
+  for i := 0 to TokCount - 1 do
+  begin
+    if Tokens[i].Kind = tkNewline then inImp := False
+    else if Tokens[i].Kind = tkUses then inImp := True;
+    if Tokens[i].Kind <> tkIdent then Continue;
+    if inImp then Continue;
+    if (i > 0) and (Tokens[i - 1].Kind = tkDot) then Continue;
+    nm := Txt(i);
+    root := '-';
+    for n := 0 to alN - 1 do
+      if alName[n] = nm then root := alRoot[n];
+    if root = '-' then Continue;
+    if Txt(i - 1) = 'from' then Continue;
+    if root = '' then
+    begin
+      { a function of the table by its own name }
+      if (i + 1 >= TokCount) or (Tokens[i + 1].Kind <> tkLParen) then Exit;
+      Continue;
+    end;
+    n := i + 1;
+    if (n >= TokCount) or (Tokens[n].Kind <> tkDot) then Exit;
+    m := Txt(n + 1);
+    if (root = 'os') and (m = 'path') then
+    begin
+      n := n + 2;
+      if (n >= TokCount) or (Tokens[n].Kind <> tkDot) then Exit;
+      root := 'os.path';
+      m := Txt(n + 1);
+    end;
+    if PyIsStdlibMemberValue(root, LowerCase(m), False) then Continue;
+    if (n + 2 >= TokCount) or (Tokens[n + 2].Kind <> tkLParen) or
+       (PyStdlibCallProc(root + '.' + m) = '') then Exit;
+  end;
+  Result := False;
+end;
+
 function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean;
 { The roots with NO unit and NO mimic_ shim anywhere on disk: the compiler
   either provides them directly (sys, os, textwrap, select) or they have no
@@ -58266,7 +58369,7 @@ function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean;
   differently is named at that path, where the reason is visible.
   bug-n-from-sys-import-fails-while-import-sys-works }
 begin
-  Result := CaseEqual(root, 'sys') or CaseEqual(root, 'os') or
+  Result := CaseEqual(root, 'sys') or (CaseEqual(root, 'os') and not PyOsNeedsModule) or
             CaseEqual(root, 'textwrap') or CaseEqual(root, 'select') or
             CaseEqual(root, 'typing') or
             CaseEqual(root, 'dataclasses') or CaseEqual(root, '__future__');
@@ -58400,7 +58503,7 @@ begin
 end;
 
 procedure PyParseImportUnitAs(const name, lang: AnsiString);
-var savedCUC: Integer;
+var savedCUC: Integer; dotted: AnsiString;
 begin
   { AN IMPORT STANDING AFTER A FAILED ONE IN THE SAME GUARDED ARM IS NOT
     REACHED, AND RESOLVING IT COMPILES A MODULE CPYTHON NEVER IMPORTS. The arm
@@ -58472,6 +58575,15 @@ begin
   ParseUsesUnit(name);
   if (CompiledUnitCount > savedCUC) and SoftUnitMissed then
     SoftUnitMissed := False;
+  { `import os` has os.path too, as in CPython }
+  if (name = 'os') and (lang = 'py') and not SoftUnitMissed then
+  begin
+    dotted := PyDottedImport;
+    PyDottedImport := 'os.path';
+    ParseUsesUnit('os_path');
+    PyDottedImport := dotted;
+    SoftUnitMissed := False;
+  end;
 end;
 
 procedure PyParseImportUnit(const name: AnsiString);
@@ -66479,7 +66591,7 @@ var modName: AnsiString;   { __name__ of an imported module }
     helperPi, wrapperArg, wrapperCall, sci: Integer;
     isLiftedCall, isCStringCall: Boolean;
     rsvMapped: AnsiString;   { a reserved member's underscored spelling, probed before it is adopted }
-    qvUnit, qvPi, strNode: Integer; qvMemb: AnsiString;   { `mod.f` as a VALUE — bug-n-a-resolved-module-member-as-a-value-is-an-undefined-variable }
+    qvUnit, qvPi, qvMore, qvAt, strNode: Integer; qvMemb, qvPath: AnsiString;   { `mod.f` as a VALUE — bug-n-a-resolved-module-member-as-a-value-is-an-undefined-variable }
     gaUnit, gaPi, gaSi: Integer; gaMemb, gaRecv: AnsiString; gaDeclared: Boolean;   { getattr/hasattr over a UNIT ALIAS — bug-n-a-module-bound-by-an-import-is-not-a-value }
     atRec, atCi, atNm: Integer; atAl: AnsiString;   { getattr(o, "<lit>") naming a plain METHOD — bug-n-getattr-cannot-see-a-method-and-segfaults-through-a-dynamic-receiver }
     capSym: Integer;   { NilPy nested-def capture actual (feature-nilpy-nested-defs) }
@@ -68017,9 +68129,37 @@ begin
          (FindSym(name) < 0) then
       begin
         qvUnit := PyFindUnitDotted(name);
+        qvMemb := GetTokenStr(TokPos + 1);
+        { `os.path.basename`, `xml.dom.minidom.parseString`: the longest dotted
+          name in front of a member that is a unit }
+        qvMore := 0;
+        qvAt := 0;
+        qvPath := name;
+        while (TokPos + 3 + 2 * qvMore < TokCount) and
+              (Tokens[TokPos + 2 + 2 * qvMore].Kind = tkDot) and
+              (Tokens[TokPos + 3 + 2 * qvMore].Kind = tkIdent) do
+        begin
+          qvPath := qvPath + '.' + GetTokenStr(TokPos + 1 + 2 * qvMore);
+          qvPi := PyFindUnitDotted(qvPath);
+          if qvPi < 0 then
+          begin
+            if (qvUnit >= 0) and (qvMore = 0) and (FindProcInUnit(qvMemb, qvUnit) >= 0) then Break;
+            if qvMore >= 4 then Break;
+          end;
+          Inc(qvMore);
+          if qvPi >= 0 then
+          begin
+            qvUnit := qvPi;
+            qvMemb := GetTokenStr(TokPos + 1 + 2 * qvMore);
+            qvAt := qvMore;
+          end;
+        end;
+        { segments that led to no unit are attributes of what was found }
+        if qvAt > 0 then qvMore := qvAt else qvMore := 0;
+        if (TokPos + 2 + 2 * qvMore < TokCount) and
+           (Tokens[TokPos + 2 + 2 * qvMore].Kind = tkLParen) then qvUnit := -1;
         if qvUnit >= 0 then
         begin
-          qvMemb := GetTokenStr(TokPos + 1);
           { ASK THE LOOKUP, DO NOT RE-DECIDE. This line used to be followed by
             `if Procs[qvPi].Name <> qvMemb then qvPi := -1` — a blanket
             exact-case override on an answer FindProcInUnit had already made
@@ -68077,6 +68217,7 @@ begin
               Next;                { the module name }
               Next;                { '.' }
               Next;                { the member }
+              while qvMore > 0 do begin Next; Next; Dec(qvMore); end;
               CurASTNode := node;
               LastExprTk := tyVariant;
               Exit;

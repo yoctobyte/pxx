@@ -1,0 +1,17 @@
+# base64, base32, base16 and base85.
+import base64, binascii
+src = bytes([(i * 37 + 11) & 255 for i in range(64)])
+fs = [(base64.b64encode, base64.b64decode), (base64.urlsafe_b64encode, base64.urlsafe_b64decode), (base64.standard_b64encode, base64.standard_b64decode),
+      (base64.b16encode, base64.b16decode), (base64.b32encode, base64.b32decode), (base64.b32hexencode, base64.b32hexdecode),
+      (base64.b85encode, base64.b85decode), (base64.encodebytes, base64.decodebytes)]
+for enc, dec in fs:
+    for n in (0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 64):
+        e = enc(src[:n])
+        print(e, dec(e) == src[:n])
+print(base64.b64encode(src, b"-."), base64.b64encode(src, altchars=b"*_") , base64.b64decode(b"-..-", b"-."))
+print(base64.b32decode(b"mfrgg===", True), base64.b16decode("ab12", casefold=True), base64.b85encode(b"ab", pad=True))
+for f in (lambda: base64.b16decode("ab"), lambda: base64.b32decode("abc"), lambda: base64.b32decode("a1======"), lambda: base64.b85decode('"abcd'), lambda: base64.b85decode("~~~~~"), lambda: base64.b32encode("text"), lambda: base64.b64decode("abc")):
+    try:
+        print(f())
+    except (ValueError, TypeError) as e:
+        print(isinstance(e, ValueError), e)

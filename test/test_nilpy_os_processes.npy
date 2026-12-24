@@ -1,0 +1,33 @@
+# os.popen, fork, exec and wait.
+import os, sys
+with os.popen("echo one; echo two; echo $((3*4))") as f:
+    print(f.readline(), f.read(2), f.readlines())
+print(os.popen("exit 3").close(), os.popen("true").close())
+sys.stdout.flush()
+w = os.popen("tr a-z A-Z", "w")
+w.write("shout\n")
+w.close()
+print(os.cpu_count() > 0, os.strerror(2), os.strerror(13))
+sys.stdout.flush()
+for how in ("p", "v", "bad", "nof"):
+    pid = os.fork()
+    if pid == 0:
+        try:
+            if how == "p":
+                os.execvp("echo", ["echo", "hi", "there"])
+            elif how == "v":
+                os.execve("/bin/sh", ["sh", "-c", "echo $ZED; exit 5"], {"ZED": "z"})
+            elif how == "bad":
+                os.execvp("no-such-program", ["x"])
+            else:
+                os.execl("/no/such", "x")
+        except OSError as e:
+            print(e)
+            sys.stdout.flush()
+            os._exit(9)
+    print(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+    sys.stdout.flush()
+try:
+    os.get_terminal_size(99)
+except OSError as e:
+    print(e)

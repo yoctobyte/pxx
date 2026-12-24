@@ -6327,6 +6327,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_os_files_and_folders.npy $(TESTTMP)/test_nilpy_b31_0
+	$(TESTTMP)/test_nilpy_b31_0 | diff -u test/test_nilpy_os_files_and_folders.expected -
+	./$(COMPILER) test/test_nilpy_os_names_in_every_spelling.npy $(TESTTMP)/test_nilpy_b31_1
+	$(TESTTMP)/test_nilpy_b31_1 | diff -u test/test_nilpy_os_names_in_every_spelling.expected -
+	./$(COMPILER) test/test_nilpy_os_processes.npy $(TESTTMP)/test_nilpy_b31_2
+	$(TESTTMP)/test_nilpy_b31_2 | diff -u test/test_nilpy_os_processes.expected -
+	./$(COMPILER) test/test_nilpy_hashlib_every_hash.npy $(TESTTMP)/test_nilpy_b31_3
+	$(TESTTMP)/test_nilpy_b31_3 | diff -u test/test_nilpy_hashlib_every_hash.expected -
+	./$(COMPILER) test/test_nilpy_base64_family.npy $(TESTTMP)/test_nilpy_b31_4
+	$(TESTTMP)/test_nilpy_b31_4 | diff -u test/test_nilpy_base64_family.expected -
+	./$(COMPILER) test/test_nilpy_small_modules_stat_keyword_timeit_hmac_secrets.npy $(TESTTMP)/test_nilpy_b31_5
+	$(TESTTMP)/test_nilpy_b31_5 | diff -u test/test_nilpy_small_modules_stat_keyword_timeit_hmac_secrets.expected -
+	./$(COMPILER) test/test_nilpy_pprint_module.npy $(TESTTMP)/test_nilpy_b31_6
+	$(TESTTMP)/test_nilpy_b31_6 | diff -u test/test_nilpy_pprint_module.expected -
 	./$(COMPILER) test/test_nilpy_a_property_another_class_has.npy $(TESTTMP)/test_nilpy_propother
 	$(TESTTMP)/test_nilpy_propother | diff -u test/test_nilpy_a_property_another_class_has.expected -
 	./$(COMPILER) test/test_nilpy_attributes_go_with_their_object.npy $(TESTTMP)/test_nilpy_attrgo

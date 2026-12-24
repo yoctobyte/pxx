@@ -315,6 +315,7 @@ begin
   Error('internal: PyNodeListCi reached in a build without the NilPy frontend');
 end;
 
+function PyUnitAliasRootName(const nm: AnsiString): AnsiString; begin Result := nm; end;
 function PyMakeDynAttrGet(baseNode: Integer; const fname: AnsiString): Integer;
 begin
   Error('internal: PyMakeDynAttrGet reached in a build without the NilPy frontend');

@@ -1,0 +1,8 @@
+[False, False] ['lib', 'passwd', ''] ['/', '/etc/passwd', '/usr/lib']
+True ['lib', 'passwd', '']
+/c/d a/b a/b
+&lt;a/&gt;
+True True POSIX
+['/etc/passwd'] ['/usr/lib', '/etc/passwd', '/'] True False
+False / False a/b True / 0
+$NOPE_ 64 True 4
