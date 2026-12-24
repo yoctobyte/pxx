@@ -24318,6 +24318,8 @@ test-core: $(COMPILER)
 	fi
 	./$(COMPILER) test/c_printf_length_modifiers.c $(TESTTMP)/c_plm26 > /dev/null
 	$(TESTTMP)/c_plm26 | diff -u test/c_printf_length_modifiers.expected -
+	./$(COMPILER) test/c_bsearch_const_table.c $(TESTTMP)/c_bsct26 > /dev/null
+	$(TESTTMP)/c_bsct26 | diff -u test/c_bsearch_const_table.expected -
 	./$(COMPILER) --emit-obj test/link_writable_eh_frame.s $(TESTTMP)/lweh.o > /dev/null
 	./$(COMPILER) --emit-obj --shared-runtime tools/nodisx/gcc47/pxxrt-anchor.c $(TESTTMP)/lweh_anchor.o > /dev/null
 	./$(COMPILER) --link -o $(TESTTMP)/lweh $(TESTTMP)/lweh.o $(TESTTMP)/lweh_anchor.o > $(TESTTMP)/lweh.log 2>&1 || { echo "FAIL: --link refused a writable .eh_frame"; tail -2 $(TESTTMP)/lweh.log; exit 1; }
