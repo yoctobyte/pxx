@@ -14107,7 +14107,12 @@ begin
     whole deque }
   Result := ((listCi >= 0) and (rec = REC_UCLASS_BASE + listCi)) or
             ((dictCi >= 0) and (rec = REC_UCLASS_BASE + dictCi)) or
-            PyRecIsCls(rec, 'TPyDeque');
+            PyRecIsCls(rec, 'TPyDeque') or
+            { `tk.Label(root, text="5")["text"]` }
+            (not PyRecIsPylibOwnClass(rec) and
+             ((FindUMeth(rec - REC_UCLASS_BASE, '__getitem__') >= 0) or
+              ((listCi >= 0) and IsSubclassOf(rec - REC_UCLASS_BASE, listCi)) or
+              ((dictCi >= 0) and IsSubclassOf(rec - REC_UCLASS_BASE, dictCi))));
 end;
 
 function PyDynAttrSuffix(n: Integer): Boolean;
@@ -16618,6 +16623,13 @@ begin
     Result := PyCallMeth1(FindUClass('TPyRange'), 'at', baseNode, idxNode)
   else if PyRecIsCls(rec, 'TPyDeque') then
     Result := PyCallMeth1(FindUClass('TPyDeque'), 'at', baseNode, idxNode)
+  else if (rec >= REC_UCLASS_BASE) and not PyRecIsPylibOwnClass(rec) then
+  begin
+    if FindUMeth(rec - REC_UCLASS_BASE, '__getitem__') >= 0 then
+      Result := PyCallMeth1(rec - REC_UCLASS_BASE, '__getitem__', baseNode, idxNode)
+    else
+      Result := PyMakeVariantGetItem(PyForceVariant(baseNode), idxNode);
+  end
   else
     Result := -1;
   if Result < 0 then Error('Nil Python: this value cannot be subscripted');
@@ -19495,14 +19507,56 @@ begin
   recName := REC_NONE;
 end;
 
+procedure PyAugCopyGuard(target, cond, copyProc: Integer; out guard: Integer);
+{ `if cond: target = copyProc(target)` }
+var a, pair, asgn: Integer;
+begin
+  guard := AllocNode(AN_IF);
+  ASTLeft[guard] := cond;
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := CloneAST(target);
+  ASTRight[a] := -1;
+  asgn := AllocNode(AN_ASSIGN);
+  ASTLeft[asgn] := CloneAST(target);
+  ASTRight[asgn] := AllocNode(AN_CALL);
+  ASTIVal[ASTRight[asgn]] := copyProc;
+  ASTTk[ASTRight[asgn]] := Ord(tyClass);
+  ASTRight[ASTRight[asgn]] := ProcRetRecId[copyProc];
+  ASTLeft[ASTRight[asgn]] := a;
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := asgn;
+  ASTRight[pair] := -1;
+  ASTRight[guard] := pair;
+end;
+
 function PyAugListNode(target: Integer; op: TTokenKind; rhs: Integer): Integer;
 { `xs += ys`, and `|=` `&=` `^=` `-=` on a set: the object itself is changed, so
   every name for it sees that. A tuple or frozenset is not: the target gets a
   copy first. -1 when the target is no list, or of a class over one with a
   dunder of its own. }
-var ci, own, copyMi, a: Integer; meth: AnsiString; guard, pair, asgn: Integer;
+var ci, own, copyMi, a: Integer; meth: AnsiString; guard, asgn: Integer;
 begin
   Result := -1;
+  { `b += v` on bytes and bytearray, the same way }
+  if (op = tkPlus) and (IntToTypeKind(ASTTk[target]) = tyClass) and
+     (ResolveNodeRec(target) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
+  begin
+    copyMi := FindProc('pybytes_unshared');
+    if copyMi < 0 then Error('Nil Python: pylib (pybytes_unshared) not loaded');
+    a := PyCallProc1('pybytes_isfixed', CloneAST(target));
+    PyAugCopyGuard(target, a, copyMi, guard);
+    a := AllocNode(AN_ARG);
+    ASTLeft[a] := target;
+    ASTRight[a] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[a]] := PyForceVariant(rhs);
+    ASTRight[ASTRight[a]] := -1;
+    asgn := AllocNode(AN_CALL);
+    ASTIVal[asgn] := FindProc('pybytes_augext');
+    ASTTk[asgn] := Ord(tyUnknown);
+    ASTLeft[asgn] := a;
+    Result := PySeqAppend(PySeqAppend(-1, guard), asgn);
+    Exit;
+  end;
   if not PyNodeIsListKin(target) then Exit;
   if op = tkPlus then meth := 'extend'
   else if op = tkOr then meth := 'setupdate'
@@ -19525,22 +19579,7 @@ begin
        (FindUMeth(own, PyAugDunderName(op, False)) >= 0) then Exit;
   copyMi := FindProc('pylist_unshared');
   if copyMi < 0 then Error('Nil Python: pylib (pylist_unshared) not loaded');
-  guard := AllocNode(AN_IF);
-  ASTLeft[guard] := PyCallProc1('pylist_isfixed', CloneAST(target));
-  a := AllocNode(AN_ARG);
-  ASTLeft[a] := CloneAST(target);
-  ASTRight[a] := -1;
-  asgn := AllocNode(AN_ASSIGN);
-  ASTLeft[asgn] := CloneAST(target);
-  ASTRight[asgn] := AllocNode(AN_CALL);
-  ASTIVal[ASTRight[asgn]] := copyMi;
-  ASTTk[ASTRight[asgn]] := Ord(tyClass);
-  ASTRight[ASTRight[asgn]] := ProcRetRecId[copyMi];
-  ASTLeft[ASTRight[asgn]] := a;
-  pair := AllocNode(AN_PAIR);
-  ASTLeft[pair] := asgn;
-  ASTRight[pair] := -1;
-  ASTRight[guard] := pair;
+  PyAugCopyGuard(target, PyCallProc1('pylist_isfixed', CloneAST(target)), copyMi, guard);
   a := PyCallMeth1(ci, meth, target, rhs);
   if a < 0 then Error('Nil Python: pylib TPyList.' + meth + ' not loaded');
   Result := PySeqAppend(PySeqAppend(-1, guard), a);
@@ -39754,8 +39793,9 @@ begin
       { `nm = ...` -- an assignment, hence a binding. }
       if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) then Exit;
       { `for nm in ...`, `nm, other = ...`, `for nm, other in ...` }
-      if (i > bodyStart) and (PyTokIsFor(i - 1) or PyInUnpackTarget(i, bodyStart, bodyEnd)) then
+      if PyInUnpackTarget(i, bodyStart, bodyEnd) or ((i > bodyStart) and PyTokIsFor(i - 1)) then
       begin
+        if i = bodyStart then Exit;
         f := i - 1;
         while (f > bodyStart) and not PyTokIsFor(f) and
               (Tokens[f].Kind in [tkIdent, tkComma, tkLParen, tkStar]) do Dec(f);
@@ -44733,6 +44773,12 @@ begin
       if ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) and
          not (Tokens[i].Kind in [tkIndent, tkDedent, tkNewline]) then
         pendingDefClass := (Tokens[i].Kind = tkFunction) or (Tokens[i].Kind = tkClass);
+      { not an arm of the chain below, which has its own for these }
+      if (i > 0) and (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and
+         ((PyAugBinTok(Tokens[i + 1].Kind) <> tkEOF) or (Tokens[i + 1].Kind = tkPowEq)) and
+         ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
+         (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+        PyNoteAugmentedGlobal(i);
       if Tokens[i].Kind = tkIndent then
       begin
         Inc(depth);
@@ -44750,11 +44796,6 @@ begin
               PyBoundTwice(i) then
         { a walrus on a name that something else binds as well }
         PyNoteLocalType(GetTokenStr(i), tyVariant, REC_NONE)
-      else if (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and
-              ((PyAugBinTok(Tokens[i + 1].Kind) <> tkEOF) or (Tokens[i + 1].Kind = tkPowEq)) and
-              ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
-              (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
-        PyNoteAugmentedGlobal(i)
       { No explicit skip for `def` / `class`: their bodies raise depth, and a
         def or class HEADER is not tkIdent-then-assign, so neither can match
         the statement tests below. Skipping them with PyFindBodyEnd instead
@@ -55166,8 +55207,9 @@ begin
         step routine, which has its own convention }
       if (not fieldsOnly) and (not isCtor) and
          not ((Pos(':' + origName + ':', PyGenMethNames) > 0) and PyDefAtHasYield(methodStart)) and
-         (PyMethodUsedAsValue(origName) or
-          (((mStarIdx >= 0) or (mKwIdx >= 0)) and PyDefinedTwice(origName))) then
+         { one that collects is called through the bound value by the run-time
+           dispatcher (PyDynMethL), whoever else has its name }
+         (PyMethodUsedAsValue(origName) or (mStarIdx >= 0) or (mKwIdx >= 0)) then
       begin
         { PXXDBG=p.boxed:<name> (or :*) -- which methods took the boxed ABI.
           A boxed method is ~4x per call and nothing else says so; the
@@ -66780,7 +66822,7 @@ begin
     wTail := PyHoistTail;
     PyParseBoolExpr;
     wVal := PyFoldHoistSince(wTail, PyBoxCallableValue(CurASTNode));
-    wSym := FindSym(wName);
+    wSym := PyAssignTargetSym(wName);   { not a unit's `m` }
     { inside a def a walrus binds a LOCAL, as any assignment does (`global n`
       beside a walrus is not distinguished here -- rare enough to leave) }
     if (wSym >= 0) and (CurProc >= 0) and (Syms[wSym].Kind = skGlobal) then

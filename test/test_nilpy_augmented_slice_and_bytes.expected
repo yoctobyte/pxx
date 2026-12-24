@@ -1,0 +1,16 @@
+[1, 2, 8, 3, 4]
+ix 0
+ix 2
+[1, 2, 7, 7, 8, 3, 4]
+[1, 2, 1, 2, 7, 7, 8, 3, 4]
+[1, 2, 3, 9]
+bytearray(b'abzzc')
+attempt to assign sequence of size 3 to extended slice of size 2
+bytearray(b'bzz') bytearray(b'bzz') True
+b'abc' b'ab'
+bytearray(b'xyxy') b'xy' True
+bytearray(b'1!') b'1'
+{'a': bytearray(b'12'), 'b': b'12'}
+can't concat str to bytearray
+can't concat list to bytearray
+(bytearray(b'bABC'), b'ABC')

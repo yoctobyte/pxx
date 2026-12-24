@@ -3514,12 +3514,313 @@ begin
   end;
 end;
 
+{ Is k, outside brackets, where a comparison starts or ends? }
+function PySubCmpEdge(k: Integer): Boolean;
+begin
+  Result := (Tokens[k].Kind in [tkAnd, tkOr, tkIf, tkElse, tkWhile, tkExit, tkComma, tkColon,
+              tkSemicolon, tkNewline, tkIndent, tkDedent, tkEOF, tkAssign, tkPlusEq, tkMinusEq,
+              tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq]) or
+            ((Tokens[k].Kind = tkNot) and not PySubIsIn(k + 1) and not PyNcIs(k - 1, 'is')) or
+            PySubIsFor(k) or PyNcIs(k, 'elif') or PyNcIs(k, 'assert') or PyNcIs(k, 'return') or
+            PyNcIs(k, 'yield') or PyNcIs(k, 'lambda') or PyNcIs(k, 'if') or PyNcIs(k, 'else') or
+            PyNcIs(k, 'while') or PyNcIs(k, 'and') or PyNcIs(k, 'or') or PyNcIs(k, 'print');
+end;
+
+{ `x in t == t` is `(x in t) and (t == t)`, the middle evaluated once. A chain
+  of the ordering operators alone is the parser's; one with `in` or `is` in it
+  becomes that. }
+procedure PySubCmpMix(lo: Integer);
+const MAXOPS = 16;
+var i, k, s, e, br, n, j, line, a, z: Integer;
+    opAt, opLen: array[0..MAXOPS - 1] of Integer;
+    b, t: TPyTokBuf; nm, num, prev: AnsiString;
+begin
+  i := lo + 1;
+  while i < TokCount - 1 do
+  begin
+    if not (PySubIsIn(i) or PyNcIs(i, 'is')) then begin Inc(i); Continue; end;
+    s := i; br := 0;
+    while s > lo do
+    begin
+      if Tokens[s - 1].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+      else if Tokens[s - 1].Kind in [tkLParen, tkLBrack, tkBegin] then
+      begin
+        if br = 0 then Break;
+        Dec(br);
+      end
+      else if (br = 0) and PySubCmpEdge(s - 1) then Break;
+      Dec(s);
+    end;
+    if (s > lo) and PySubIsFor(s - 1) then begin Inc(i); Continue; end;
+    n := 0; br := 0; e := s;
+    while e < TokCount do
+    begin
+      if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then
+      begin
+        if br = 0 then Break;
+        Dec(br);
+      end
+      else if br = 0 then
+      begin
+        if PySubCmpEdge(e) then Break;
+        if (Tokens[e].Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe, tkNot]) or
+           PySubIsIn(e) or PyNcIs(e, 'is') then
+        begin
+          if n = MAXOPS then Break;
+          opAt[n] := e;
+          opLen[n] := 1;
+          if (Tokens[e].Kind = tkNot) or (PyNcIs(e, 'is') and (Tokens[e + 1].Kind = tkNot)) then opLen[n] := 2;
+          e := e + opLen[n] - 1;
+          Inc(n);
+        end;
+      end;
+      Inc(e);
+    end;
+    if (n < 2) or (n = MAXOPS) then begin Inc(i); Continue; end;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    PyTbAdd(b, tkLParen, '', line);
+    prev := '';
+    for j := 0 to n - 1 do
+    begin
+      if j > 0 then PyTbAdd(b, tkAnd, 'and', line);
+      PyTbAdd(b, tkLParen, '', line);
+      { the left operand: as written, or the one the comparison before read }
+      if j = 0 then a := s else a := opAt[j - 1] + opLen[j - 1];
+      if prev <> '' then PyTbAdd(b, tkIdent, prev, line)
+      else for k := a to opAt[j] - 1 do PyTbTok(b, Tokens[k]);
+      for k := opAt[j] to opAt[j] + opLen[j] - 1 do PyTbTok(b, Tokens[k]);
+      a := opAt[j] + opLen[j];
+      if j = n - 1 then z := e else z := opAt[j + 1];
+      prev := '';
+      if (j < n - 1) and (z - a > 1) then
+      begin
+        Str(a, num);
+        nm := '_pxxch_' + num;
+        PySubSnippet('(' + nm + ' := 0)' + #10, line, t);
+        for k := 0 to t.N - 1 do
+          if (t.T[k].Kind <> tkNewline) and (t.T[k].Kind <> tkEOF) and (t.T[k].Kind <> tkRParen) and
+             (k < 4) then PyTbTok(b, t.T[k]);
+        for k := a to z - 1 do PyTbTok(b, Tokens[k]);
+        PyTbAdd(b, tkRParen, '', line);
+        prev := nm;
+      end
+      else
+        for k := a to z - 1 do PyTbTok(b, Tokens[k]);
+      PyTbAdd(b, tkRParen, '', line);
+    end;
+    PyTbAdd(b, tkRParen, '', line);
+    RemoveTokens(s, e - s);
+    PyTbInsert(s, b);
+    i := s + 1;
+  end;
+end;
+
+{ `o[a:b] += v`: the slice, bound to a name, is added to and stored back. What
+  is not a name or a number is evaluated once, into a name of its own. }
+procedure PySubSliceAug(lo: Integer);
+var i, o, c, st, e, br, k, p, part, line, op: Integer; b, sub: TPyTokBuf; num: AnsiString; sliced: Boolean;
+
+  { tokens [x, y) for later use: themselves, or a name they are bound to first }
+  procedure Take(x, y: Integer; const how: AnsiString; var into: TPyTokBuf);
+  var q: Integer;
+  begin
+    if y <= x then Exit;
+    if (y - x = 1) and (Tokens[x].Kind in [tkIdent, tkInteger, tkNil]) then
+    begin
+      PyTbTok(into, Tokens[x]);
+      Exit;
+    end;
+    PyTbAdd(b, tkIdent, '_pxxsa' + how + num, line);
+    PyTbAdd(b, tkAssign, '', line);
+    for q := x to y - 1 do PyTbTok(b, Tokens[q]);
+    PyTbAdd(b, tkSemicolon, '', line);
+    PyTbAdd(into, tkIdent, '_pxxsa' + how + num, line);
+  end;
+
+begin
+  i := TokCount - 2;
+  while i > lo + 2 do
+  begin
+    if not (Tokens[i].Kind in [tkPlusEq, tkStarEq]) or (Tokens[i - 1].Kind <> tkRBrack) then
+    begin Dec(i); Continue; end;
+    c := i - 1; o := c; br := 0; sliced := False;
+    while o > lo do
+    begin
+      if Tokens[o].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+      else if Tokens[o].Kind in [tkLParen, tkLBrack, tkBegin] then
+      begin
+        Dec(br);
+        if br = 0 then Break;
+      end
+      else if br = 1 then
+      begin
+        if Tokens[o].Kind = tkColon then sliced := True
+        else if Tokens[o].Kind = tkComma then begin sliced := False; Break; end;
+      end;
+      Dec(o);
+    end;
+    if not sliced or (Tokens[o].Kind <> tkLBrack) then begin Dec(i); Continue; end;
+    st := o; br := 0;
+    while (st > lo) and not ((br = 0) and (Tokens[st - 1].Kind in [tkNewline, tkSemicolon, tkColon, tkIndent, tkDedent])) do
+    begin
+      if Tokens[st - 1].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(br)
+      else if Tokens[st - 1].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(br);
+      if br < 0 then Break;
+      Dec(st);
+    end;
+    if br < 0 then begin Dec(i); Continue; end;
+    e := i + 1;
+    while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do Inc(e);
+    line := Tokens[i].Line;
+    Str(i, num);
+    PyTbInit(b); PyTbInit(sub);
+    Take(st, o, 'o', sub);
+    PyTbAdd(sub, tkLBrack, '', line);
+    p := o + 1; br := 0; part := 0;
+    for k := o + 1 to c do
+    begin
+      if (br = 0) and ((k = c) or (Tokens[k].Kind = tkColon)) then
+      begin
+        case part of
+          0: Take(p, k, 'a', sub);
+          1: Take(p, k, 'b', sub);
+        else Take(p, k, 'c', sub);
+        end;
+        PyTbTok(sub, Tokens[k]);
+        p := k + 1;
+        Inc(part);
+      end
+      else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+    end;
+    PyTbAdd(b, tkIdent, '_pxxsav' + num, line);
+    PyTbAdd(b, tkAssign, '', line);
+    PyTbCat(b, sub);
+    PyTbAdd(b, tkSemicolon, '', line);
+    PyTbAdd(b, tkIdent, '_pxxsav' + num, line);
+    for op := i to e - 1 do PyTbTok(b, Tokens[op]);
+    PyTbAdd(b, tkSemicolon, '', line);
+    PyTbCat(b, sub);
+    PyTbAdd(b, tkAssign, '', line);
+    PyTbAdd(b, tkIdent, '_pxxsav' + num, line);
+    RemoveTokens(st, e - st);
+    PyTbInsert(st, b);
+    i := st - 1;
+  end;
+end;
+
+{ A class over a builtin with an `__eq__` and no `__ne__` has the builtin's
+  `!=`, which compares the contents. }
+procedure PySubBuiltinNe(lo: Integer);
+var i, k, d, e, at, line: Integer; hasNe: Boolean; b: TPyTokBuf; base, shown: AnsiString;
+begin
+  i := TokCount - 6;
+  while i >= lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, '__ne__') then PyNeSeen := True;
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       (Tokens[i + 4].Kind = tkRParen) and (Tokens[i + 5].Kind = tkColon) then
+    begin
+      base := PyLexTokText(i + 3);
+      e := PyNcEnd(i);
+      if (e > 0) and ((base = 'tuple') or (base = 'list') or (base = 'dict') or (base = 'set') or
+                      (base = 'frozenset')) then
+      begin
+        at := -1; hasNe := False; d := 0;
+        for k := i + 6 to e - 1 do
+          if Tokens[k].Kind = tkIndent then Inc(d)
+          else if Tokens[k].Kind = tkDedent then Dec(d)
+          else if (d = 1) and PyNcIs(k, '__eq__') then at := k - 1
+          else if (d = 1) and PyNcIs(k, '__ne__') then hasNe := True;
+        if (at > 0) and not hasNe and (Tokens[at].Kind = tkFunction) then
+        begin
+          line := Tokens[at].Line;
+          { tuple(t) is t itself, of its own class }
+          shown := base;
+          if base = 'tuple' then base := 'list'
+          else if base = 'frozenset' then base := 'set';
+          PySubSnippet('def __ne__(self, _pxxo):' + #10 + ' return not isinstance(_pxxo, ' + shown + ') or ' +
+                       base + '(self) != ' + base + '(_pxxo)' + #10, line, b);
+          k := PyNcEnd(at);
+          if k < 0 then   { a body on the def's own line }
+          begin
+            k := at;
+            while not (Tokens[k].Kind in [tkNewline, tkEOF]) do Inc(k);
+            Inc(k);
+          end;
+          PyTbInsert(k, b);
+          PyNeSeen := True;
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
+{ `mod.Cls.attr, z = 1, 2`: the unpacking parser takes a name, an attribute and
+  a subscript. A module in front goes through a name of its own. }
+procedure PySubModTargets(lo: Integer);
+var i, k, e, br, line: Integer; b: TPyTokBuf; nm, num: AnsiString; many: Boolean;
+begin
+  i := TokCount - 6;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and
+       (Tokens[i + 3].Kind = tkDot) and (Tokens[i + 4].Kind = tkIdent) and
+       (Tokens[i + 5].Kind in [tkComma, tkAssign]) and
+       ((Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) or (Tokens[i - 1].Kind = tkComma)) and
+       PyNameIsImportedModule(PyLexTokText(i), lo, TokCount) then
+    begin
+      { back to the start of the statement and on to its `=`, no brackets }
+      many := Tokens[i + 5].Kind = tkComma;
+      k := i - 1;
+      while (k > lo) and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon, tkAssign,
+                                                 tkLParen, tkLBrack, tkBegin]) do
+      begin
+        if Tokens[k].Kind = tkComma then many := True;
+        Dec(k);
+      end;
+      if (Tokens[k].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) and many and
+         not (Tokens[k + 1].Kind in [tkUses, tkExit]) then
+      begin
+        e := i + 5;
+        while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF, tkAssign, tkLParen, tkLBrack, tkBegin]) do Inc(e);
+        if Tokens[e].Kind = tkAssign then
+        begin
+          br := 0;
+          while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) do Inc(e);
+          line := Tokens[i].Line;
+          Str(i, num);
+          nm := '_pxxmt_' + num;
+          PyTbInit(b);
+          PyTbAdd(b, tkSemicolon, '', line);
+          for br := i to i + 4 do PyTbTok(b, Tokens[br]);
+          PyTbAdd(b, tkAssign, '', line);
+          PyTbAdd(b, tkIdent, nm, line);
+          PyTbInsert(e, b);
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, nm, line);
+          RemoveTokens(i, 5);
+          PyTbInsert(i, b);
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubEllipsis(lo);
   PySubSuper(lo);
+  PySubCmpMix(lo);
+  PySubSliceAug(lo);
+  PySubBuiltinNe(lo);
+  PySubModTargets(lo);
   PySubDecos(lo);
   PySubNotImpl(lo);
   PySubCmpObj(lo);

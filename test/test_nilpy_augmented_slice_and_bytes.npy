@@ -1,0 +1,69 @@
+# o[a:b] += v, and += on bytes and bytearray
+l = [1, 2, 3, 4]
+l[1:2] += [8]
+print(l)
+def ix(n):
+    print("ix", n)
+    return n
+l[ix(0):ix(2)] += (7, 7)
+print(l)
+l[:2] *= 2
+print(l)
+class H:
+    def __init__(self): self.v = [1, 2, 3]
+h = H()
+h.v[1:] += [9]
+print(h.v)
+b = bytearray(b"abc")
+b[1:2] += b"zz"
+print(b)
+def f(o):
+    o[::2] += [5]
+    return o
+try: print(f([1, 2, 3]))
+except ValueError as e: print(e)
+
+g = bytearray(b"b")
+h = g
+g += b"zz"
+print(g, h, g is h)
+q = b"ab"
+r = q
+q += b"c"
+print(q, r)
+class C:
+    def __init__(self):
+        self.b = bytearray()
+        self.c = b""
+    def go(self):
+        self.b += b"xy"
+        self.c += b"xy"
+        self.b += bytes(self.b)
+c = C()
+k = c.b
+c.go()
+print(c.b, c.c, k is c.b)
+def dyn(o):
+    p = o
+    o += b"!"
+    return p
+print(dyn(bytearray(b"1")), dyn(b"1"))
+d = {"a": bytearray(b"1"), "b": b"1"}
+d["a"] += b"2"
+d["b"] += bytearray(b"2")
+print(d)
+try:
+    g += "s"
+except TypeError as e: print(e)
+try:
+    g += [1]
+except TypeError as e: print(e)
+def f():
+    v = bytearray(b"b")
+    w = v
+    for i in range(3): v += bytes([65 + i])
+    x = b""
+    for i in range(3): x += bytes([65 + i])
+    return w, x
+print(f())
+

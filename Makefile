@@ -6341,6 +6341,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b31_5 | diff -u test/test_nilpy_small_modules_stat_keyword_timeit_hmac_secrets.expected -
 	./$(COMPILER) test/test_nilpy_pprint_module.npy $(TESTTMP)/test_nilpy_b31_6
 	$(TESTTMP)/test_nilpy_b31_6 | diff -u test/test_nilpy_pprint_module.expected -
+	./$(COMPILER) test/test_nilpy_subscript_on_module_ctor.npy $(TESTTMP)/test_nilpy_modctor26
+	$(TESTTMP)/test_nilpy_modctor26 | diff -u test/test_nilpy_subscript_on_module_ctor.expected -
+	./$(COMPILER) test/test_nilpy_module_class_attr_target.npy $(TESTTMP)/test_nilpy_modtarget26
+	$(TESTTMP)/test_nilpy_modtarget26 | diff -u test/test_nilpy_module_class_attr_target.expected -
+	./$(COMPILER) test/test_nilpy_not_equal_dunder.npy $(TESTTMP)/test_nilpy_nedunder26
+	$(TESTTMP)/test_nilpy_nedunder26 | diff -u test/test_nilpy_not_equal_dunder.expected -
+	./$(COMPILER) test/test_nilpy_augmented_slice_and_bytes.npy $(TESTTMP)/test_nilpy_augslice26
+	$(TESTTMP)/test_nilpy_augslice26 | diff -u test/test_nilpy_augmented_slice_and_bytes.expected -
+	./$(COMPILER) test/test_nilpy_comparison_chain_in_is.npy $(TESTTMP)/test_nilpy_cmpmix26
+	$(TESTTMP)/test_nilpy_cmpmix26 | diff -u test/test_nilpy_comparison_chain_in_is.expected -
 	./$(COMPILER) test/test_nilpy_a_property_another_class_has.npy $(TESTTMP)/test_nilpy_propother
 	$(TESTTMP)/test_nilpy_propother | diff -u test/test_nilpy_a_property_another_class_has.expected -
 	./$(COMPILER) test/test_nilpy_attributes_go_with_their_object.npy $(TESTTMP)/test_nilpy_attrgo
@@ -12533,6 +12543,9 @@ test-asm: $(COMPILER)
 	       grep -n "^    db " $(TESTTMP)/test_asm_dis_self26.s | head -5 | sed 's/^/  /'; exit 1; }
 
 test-core: $(COMPILER)
+	# an indirect call with over six arguments passed no place for its result
+	./$(COMPILER) test/test_indirect_call_seven_args_result.pas $(TESTTMP)/indcall7res26
+	$(TESTTMP)/indcall7res26 | diff -u test/test_indirect_call_seven_args_result.expected -
 	# compiler constants (__pxxTlsFsEntrySlotOff, ...) fold in a `const`
 	# declaration, and so every BSD's ABI translator compiles: a small program for
 	# each --os (9b65baca4d broke netbsd, openbsd and dragonfly; nothing here built one)

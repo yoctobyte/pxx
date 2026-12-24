@@ -10482,6 +10482,13 @@ begin
               EmitAsmX64(['push rax']); { push arg }
               argNode := IRB[argNode];
             end;
+            if IRCallDest[node] >= 0 then
+            begin
+              { the hidden result destination, as in the register arm below:
+                without it the callee wrote its result through whatever r10 held }
+              IREmitNode(IRCallDest[node]);
+              EmitAsmX64(['mov r10, rax']);
+            end;
             EmitAsmX64(['mov r11, qword [rsp+%]', nArgs * 8]); { mov r11, [rsp + nArgs*8] = callee }
             EmitIndirectCallR11;
             EmitAsmX64(['add rsp, %', (nArgs + 1) * 8]); { add rsp: args + callee }

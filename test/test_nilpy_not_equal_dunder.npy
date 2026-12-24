@@ -1,0 +1,22 @@
+# __ne__ through an untyped receiver, and != on a class over a builtin
+class V(tuple):
+    def __eq__(self, o): return self[0] == o[0]
+    def __hash__(self): return 1
+v = V((1, 2))
+print(v == V((1, 9)), v != V((1, 9)), [v][0] != V((1, 9)), [v][0] == V((1, 9)), v != V((1, 2)))
+class L(list):
+    def __eq__(self, o): return True
+print(L([1]) == L([2]), L([1]) != L([2]))
+class D(dict):
+    def __eq__(self, o): return True
+print(D(a=1) == D(b=2), D(a=1) != D(b=2))
+class P:
+    def __eq__(self, o): return True
+print(P() == P(), P() != P())
+
+class P:
+    def __eq__(self, o): return True
+    def __ne__(self, o): return True
+a = [P()]
+print(a[0] != P(), a[0] == P(), P() != a[0], a[0] != 3, 3 != a[0])
+

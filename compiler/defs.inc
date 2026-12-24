@@ -8127,6 +8127,7 @@ var
   PyNotImplNames  : AnsiString;   { `:__add__:__eq__:`, the operator methods some class answers NotImplemented from }
   PyAbstractMeths: AnsiString;  { `:Shape.area:Shape.name:`, the @abstractmethod defs by class (PySubDecos, pysub.inc) }
   PyCmpObjSeen    : Boolean;   { a NilPy comparison dunder returns something that is not a bool }
+  PyNeSeen: Boolean;            { some class has a `__ne__`: `!=` on variants asks it }
   BSS_EXC_ADDR    : Integer;  { code address of the RAISE SITE of the exception in flight — the return address the `call` to the raise stub pushed. Read by System/SysUtils ExceptAddr. }
   BSS_IO_OWNER    : Integer;  { --threadsafe I/O statement lock: owning thread id (gettid), 0 = free }
   BSS_IO_DEPTH    : Integer;  { --threadsafe I/O statement lock: reentrancy depth of the owner }

@@ -1,0 +1,11 @@
+# mod.Cls.attr as one of several targets
+import nilpy_modq_helper
+nilpy_modq_helper.Cfg.size, z = 1, 2
+print(nilpy_modq_helper.Cfg.size, z)
+nilpy_modq_helper.Cfg.size, nilpy_modq_helper.Cfg.name = 5, "k"
+print(nilpy_modq_helper.Cfg.size, nilpy_modq_helper.Cfg.name)
+def f():
+    y, nilpy_modq_helper.Cfg.size = nilpy_modq_helper.Cfg.size, 9
+    return y
+print(f(), nilpy_modq_helper.Cfg.size)
+

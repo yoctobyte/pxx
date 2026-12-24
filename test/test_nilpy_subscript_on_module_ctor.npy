@@ -1,0 +1,18 @@
+# mod.Cls(...)[k]
+import nilpy_modk_helper as tk
+import nilpy_modk_helper
+print(tk.Label(1, text="5")["text"])
+print(nilpy_modk_helper.Label(1, "7")["text"], nilpy_modk_helper.Label(2)["r"])
+print(tk.Label(1, text="5").name(), tk.Label(1, text="5").o["text"])
+print(tk.mk()[1], tk.mk()[1:])
+x = tk.Label(3, text="a")["text"].upper()
+print(x)
+from nilpy_modk_helper import Label
+print(Label(1, text="z")["text"], (Label(1))["r"])
+class LL(list): pass
+class DD(dict):
+    def __missing__(self, k): return "miss" + k
+print((LL([4, 5]))[1], (DD(a=1))["a"], (DD(a=1))["zz"])
+y = nilpy_modk_helper.Label(9, "q")["r"]
+print(y)
+

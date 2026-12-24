@@ -1,0 +1,8 @@
+# x in t == t is (x in t) and (t == t)
+t = [1, 2]
+x = 1
+print(x in t == t, x in t != [3], 5 in t == t, 1 < 2 in t, x not in t == t, 3 not in [1] != [2])
+print(1 in [1] in [[1]])
+if x in t is t: print("is")
+print(None is None in [None], "a" in "abc" == "abc")
+

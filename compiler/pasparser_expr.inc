@@ -12854,7 +12854,7 @@ begin
     ASTTk[node] := Ord(tyBoolean); CurASTNode := node;
     { some class of the program answers a comparison with an object, and what
       an operand is shows at run time: the value is what the method returns }
-    if PyExprMode and PyCmpObjSeen and NilPyUserCode and
+    if PyExprMode and (PyCmpObjSeen or (PyNeSeen and (op = tkNeq))) and NilPyUserCode and
        (op in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
        not (CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
        ((IntToTypeKind(ASTTk[left]) = tyVariant) or (IntToTypeKind(ASTTk[right]) = tyVariant)) then

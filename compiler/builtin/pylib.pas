@@ -2792,6 +2792,9 @@ function pylist_repeat_inplace(l: TPyList; n: Int64): TPyList;
 function pylist_repeat(l: TPyList; n: Int64): TPyList;
 function pybytes_repeat(b: TPyBytes; n: Int64): TPyBytes;
 function pybytes_concat(a, b: TPyBytes): TPyBytes;
+function pybytes_isfixed(b: TPyBytes): Boolean;       { bytes, which += does not change }
+function pybytes_unshared(b: TPyBytes): TPyBytes;     { a copy }
+procedure pybytes_augext(b: TPyBytes; const v: Variant);  { b += v }
 function pybytes_eq(a, b: TPyBytes): Boolean;
 { Lexicographic ORDER for bytes, -1/0/1, the same contract pylist_cmp has:
   element by element, then the shorter sequence first. Ordering operators on two
@@ -16947,6 +16950,30 @@ end;
   Anything else falls through to ordinary `pyadd_v` (numbers add, strings
   concatenate, and a genuine type mismatch raises there)
   (bug-nilpy-augmented-add-on-variant-list-is-not-in-place). }
+function pybytes_isfixed(b: TPyBytes): Boolean;
+begin
+  Result := (b <> nil) and not b.FIsByteArray;
+end;
+
+function pybytes_unshared(b: TPyBytes): TPyBytes;
+begin
+  Result := pybytes_concat(b, nil);
+end;
+
+procedure pybytes_augext(b: TPyBytes; const v: Variant);
+var o: TObject; what: AnsiString;
+begin
+  o := nil;
+  if pyvartag(v) = 7 then o := TObject(pyvarobj(v));
+  if (o <> nil) and (o is TPyBytes) then
+  begin
+    b.extend(TPyBytes(o));
+    Exit;
+  end;
+  if b.FIsByteArray then what := 'bytearray' else what := 'bytes';
+  raise TypeError.Create('can''t concat ' + pytype_name_v(v) + ' to ' + what);
+end;
+
 function pyaugadd_v(const a: Variant; const b: Variant): Variant;
 var pa: PPyVarRec; oa: TObject;
 begin
@@ -16962,6 +16989,12 @@ begin
       { hand back the SAME object, retained -- PyVarSlotInit is the shared
         "copy a variant slot, retaining a managed payload" step pyor_v/pyand_v
         already use for returning an OPERAND as-is. }
+      PyVarSlotInit(PPyVarRec(@Result), pa);
+      Exit;
+    end;
+    if (oa is TPyBytes) and TPyBytes(oa).FIsByteArray then
+    begin
+      pybytes_augext(TPyBytes(oa), b);
       PyVarSlotInit(PPyVarRec(@Result), pa);
       Exit;
     end;
@@ -17705,9 +17738,22 @@ begin
   Result := pyvar_of_bool(PyVarEq(PPyVarRec(@a), PPyVarRec(@b)));
 end;
 
+{ `!=` where a class over a builtin wrote `__ne__` itself }
+function PySubNe(const a, b: Variant; var res: Variant): Boolean;
+var pa, pb: TObject; r: Boolean;
+begin
+  pa := PyVarSubObj(PPyVarRec(@a));
+  pb := PyVarSubObj(PPyVarRec(@b));
+  Result := False;
+  if pa <> nil then Result := PyUserObjBoolDunder(pa, TObject(pyvarobj(b)), b, '__ne__', r)
+  else if pb <> nil then Result := PyUserObjBoolDunder(pb, TObject(pyvarobj(a)), a, '__ne__', r);
+  if Result then res := pyvar_of_bool(r);
+end;
+
 function pynev_v(const a: Variant; const b: Variant): Variant;
 var pa, pb: TObject;
 begin
+  if PySubNe(a, b, Result) then Exit;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
   if (pa <> nil) or (pb <> nil) then
