@@ -8,3 +8,9 @@ crtl's, in a program that links no crtl.
 
 Reproduce: `pxx --target=aarch64 --emit-obj --freestanding` on any C file,
 `readelf -sW` the object, look for `__pxx_crtl_static`. Check x86-64 too.
+
+Same family (Rainyday ports, 2026-12-24): efi_stub.o's .rela.data has
+ABS64 entries for Pascal runtime names (TInterfacedObject.*,
+__pxxTObjectDestroy), so a C object compiled --freestanding still carries
+the builtin RTL's class tables. Harmless while nothing uses them; a
+freestanding unit should not carry them.

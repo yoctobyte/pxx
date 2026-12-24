@@ -352,9 +352,7 @@ begin
   begin
     if not AsmA64RegNum(op0, r0, is64_0) then Error('EmitAsmA64: expected register');
     imm := AsmA64Int(op2, holes, holeCur);
-    EmitI32($58000040 or r0);
-    EmitI32($14000003);
-    EmitDataRef(imm);
+    EmitLoadDataRefA64(r0, imm);
     Exit;
   end;
   if CaseEqual(mnem, 'ldr') and CaseEqual(op1, '@glob') then

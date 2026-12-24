@@ -2505,6 +2505,8 @@ begin
     if FixupPCRel[i] then
       Patch32(Fixups[i].CodePos,
               addr - (codeVA + Fixups[i].CodePos + 4))
+    else if FixupHiLo[i] and (TargetArch = TARGET_AARCH64) then
+      PatchA64AdrpAdd(Fixups[i].CodePos, codeVA + Fixups[i].CodePos, addr)   { EmitLoadDataRefA64 }
     else
       PatchAddr8(Fixups[i].CodePos, addr);
   end;
@@ -8106,7 +8108,14 @@ begin
           + 'which no emitter on this target produces; the shared EmitDataRef '
           + 'rewrites are i386 and x86-64 only, so arriving here means one of '
           + 'them has grown an arm that fires for this target');
-    ObjRelPush(Fixups[i].CodePos, 2, 257, Fixups[i].DataOff);
+    if FixupHiLo[i] then
+    begin
+      { EmitLoadDataRefA64's adrp + add }
+      ObjRelPush(Fixups[i].CodePos, 2, 275, Fixups[i].DataOff);
+      ObjRelPush(Fixups[i].CodePos + 4, 2, 277, Fixups[i].DataOff);
+    end
+    else
+      ObjRelPush(Fixups[i].CodePos, 2, 257, Fixups[i].DataOff);
   end;
   { EmitGlobRef: a 4-byte literal. The import/export symbol lookup is the same
     decision the x86-64 builder makes and for the same reason -- an IMPORTED
@@ -8177,6 +8186,25 @@ begin
     distinction is also exactly what the 4 GiB limit above turns on. }
   for i := 0 to DynCallCount-1 do
   begin
+    { A CALL through the slot (EmitExternalCallA64: adrp x16; add x16;
+      ldr x16, [x16]; blr x16) becomes `bl sym` + three nops with CALL26
+      against the external, as x86-64 turns `call [slot]` into `call rel32`:
+      a kernel's 8820 calls between its own units went through a memory load
+      each. `@extern` (an ldr x0) keeps the slot. }
+    if (DynCallCodePos[i] + 16 <= CodeLen) and
+       (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) and
+       (Code[DynCallCodePos[i] + 8] = $10) and (Code[DynCallCodePos[i] + 9] = $02) and
+       (Code[DynCallCodePos[i] + 10] = $40) and (Code[DynCallCodePos[i] + 11] = $F9) and
+       (Code[DynCallCodePos[i] + 12] = $00) and (Code[DynCallCodePos[i] + 13] = $02) and
+       (Code[DynCallCodePos[i] + 14] = $3F) and (Code[DynCallCodePos[i] + 15] = $D6) then
+    begin
+      Patch32(DynCallCodePos[i], $94000000);         { bl sym }
+      Patch32(DynCallCodePos[i] + 4, $D503201F);     { nop }
+      Patch32(DynCallCodePos[i] + 8, $D503201F);     { nop }
+      Patch32(DynCallCodePos[i] + 12, $D503201F);    { nop }
+      ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 283, 0);
+      Continue;
+    end;
     { adrp + add since 2026-12-24 (the movz/movk below reached 4 GiB only) }
     ObjRelPush(DynCallCodePos[i], 2, 275,
                ExternalGotOff[DynCallExtIdx[i]]);

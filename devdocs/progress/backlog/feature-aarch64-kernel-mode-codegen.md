@@ -236,3 +236,21 @@ with x86-64 (the same five functions in c_stack_protector_strong_rule.c).
 Rows c_ssp26_a64, _a64_o3, _a64_rule. Rainyday's aarch64 kernel built
 with its own CFLAGS (canary.c and the EFI stub with -fno-stack-protector)
 boots as before.
+
+## 2026-12-24 (pxx2): position-independent code for the EFI stub
+
+Rainyday's EFI stub runs at the firmware's load address before any
+relocation, so its code may only use PC-relative addresses.
+- An external CALL in an object is `bl sym` + three nops with CALL26 (as
+  x86-64's `call rel32`); the GOT slot stays only for `&extern_fn`.
+- A data address (string literals, the runtime's sys_write messages,
+  inline asm's `ldr xD, @data`) is adrp + add (EmitLoadDataRefA64 in
+  emit.inc, FixupHiLo) instead of an 8-byte ABS64 literal.
+efi_stub.o and efi_acpi.o have no ABS64 left in their code. The kernel
+boots through QEMU_EFI.fd (virt,acpi=off, cortex-a57, smp 2) at
+0x5c200000, with the Image padded to __bss_start - _start (Rainyday's
+arch.mk does that).
+
+Still absolute: `@proc` / `&function` (ProcAddrFix, an 8-byte literal
+against .text; dce.inc reads those fixups in several places). The stub
+takes no function's address.

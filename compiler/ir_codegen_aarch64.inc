@@ -98,15 +98,6 @@ begin
                     or (LongWord((delta shr 2) and $7FFFF) shl 5);
 end;
 
-procedure EmitLoadDataRefA64(rd, dataOff: Integer);
-{ Load a data address (or descriptor sentinel) into x[rd]. EmitDataRef emits an
-  8-byte slot on this 64-bit target, so use the 64-bit literal load and branch
-  past the full 8 bytes (mirrors EmitwriteSyscallA64). }
-begin
-  EmitI32($58000040 or rd);  { ldr x[rd], [pc+8] }
-  EmitI32($14000003);        { b [pc+12] (skip 8-byte literal) }
-  EmitDataRef(dataOff);
-end;
 
 { x[rd] := the address of a global (BSS or .data offset): `adrp xD, X` +
   `add xD, xD, :lo12:X`, PC-relative, so it reaches the global wherever the

@@ -1251,6 +1251,25 @@ begin
   EmitI64(0);
 end;
 
+{ x[rd] := a data address, aarch64: `adrp xD, D` + `add xD, xD, :lo12:D`,
+  PC-relative like EmitLoadGlobAddrA64's globals (FixupHiLo marks the pair;
+  the executable writer fills both fields, an object carries
+  ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC). It was `ldr xD, [pc+8]; b; .quad D`
+  with ABS64: an absolute address, which code that runs before it is
+  relocated cannot use (Rainyday's EFI stub, at the firmware's address).
+  feature-aarch64-kernel-mode-codegen }
+procedure EmitLoadDataRefA64(rd, dataOff: Integer);
+begin
+  FixupEnsure;
+  FixupPCRel[FixCount] := False;
+  FixupPicDelta[FixCount] := 0;
+  FixupHiLo[FixCount] := True;
+  Fixups[FixCount].CodePos := CodeLen; Fixups[FixCount].DataOff := dataOff;
+  Inc(FixCount);
+  EmitI32($90000000 or rd);                        { adrp xD, D }
+  EmitI32($91000000 or (rd shl 5) or rd);          { add xD, xD, #lo12(D) }
+end;
+
 function SymOffIsData(off: Integer): Boolean;
 { Is this global symbol offset a .data offset rather than a BSS one? See
   DATA_SYM_BIAS. Ask this, never the raw comparison -- the ELF writers, the
@@ -1943,9 +1962,7 @@ procedure EmitwriteSyscallA64(dataOff, len: Integer);
 begin
   EmitI32($D2800808);  { movz x8, #64 }
   EmitI32($D2800000 + (CurWriteFd shl 5));  { movz x0, #fd }
-  EmitI32($58000041);  { ldr x1, [pc+8] }
-  EmitI32($14000003);  { b [pc+12] }
-  EmitDataRef(dataOff);
+  EmitLoadDataRefA64(1, dataOff);   { adrp + add }
   EmitI32($D2800002 + (len shl 5)); { movz x2, #len }
   EmitSvcA64;  { svc #0 }
 end;
@@ -2741,9 +2758,7 @@ begin
   { Print padding: write(1, SpacesOffset, x4) }
   EnsureSpaces;
   EmitI32($AA0403E2);  { mov x2, x4 (len) }
-  EmitI32($58000041);  { ldr x1, [pc+8] }
-  EmitI32($14000003);  { b [pc+12] }
-  EmitDataRef(SpacesOffset);
+  EmitLoadDataRefA64(1, SpacesOffset);   { adrp + add }
   EmitI32($D2800000 + (CurWriteFd shl 5));  { mov x0, #fd }
   EmitI32($D2800808);  { mov x8, #64 }
   EmitSvcA64;  { svc #0 }
@@ -2761,9 +2776,7 @@ begin
   
   { Write minus sign: write(1, MINUS_OFFSET, 1) }
   EmitI32($D2800022);  { mov x2, #1 }
-  EmitI32($58000041);  { ldr x1, [pc+8] }
-  EmitI32($14000003);  { b [pc+12] }
-  EmitDataRef(MINUS_OFFSET);
+  EmitLoadDataRefA64(1, MINUS_OFFSET);   { adrp + add }
   EmitI32($D2800000 + (CurWriteFd shl 5));  { mov x0, #fd }
   EmitI32($D2800808);  { mov x8, #64 }
   EmitSvcA64;  { svc #0 }
@@ -2820,9 +2833,7 @@ begin
   { Print padding: write(1, SpacesOffset, x4) }
   EnsureSpaces;
   EmitI32($AA0403E2);  { mov x2, x4 (len) }
-  EmitI32($58000041);  { ldr x1, [pc+8] }
-  EmitI32($14000003);  { b [pc+12] }
-  EmitDataRef(SpacesOffset);
+  EmitLoadDataRefA64(1, SpacesOffset);   { adrp + add }
   EmitI32($D2800000 + (CurWriteFd shl 5));  { mov x0, #fd }
   EmitI32($D2800808);  { mov x8, #64 }
   EmitSvcA64;  { svc #0 }

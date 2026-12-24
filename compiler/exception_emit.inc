@@ -681,9 +681,7 @@ begin
       si := InternStr('Unhandled exception');
       EmitI32($D2800808);                                       { movz x8, #64 (sys_write) }
       EmitI32($D2800040);                                       { movz x0, #2 (stderr) }
-      EmitI32($58000041);                                       { ldr x1, [pc+8] }
-      EmitI32($14000003);                                       { b [pc+12] }
-      EmitDataRef(Strs[si].Offset + 8);
+      EmitLoadDataRefA64(1, Strs[si].Offset + 8);   { adrp + add }
       EmitI32($D2800002 + (Strs[si].Len shl 5));                { movz x2, #len }
       EmitSvcA64;                                       { svc #0 }
 
@@ -719,9 +717,7 @@ begin
       jc4 := CodeLen; EmitI32($54000002);                       { b.hs noclass }
       EmitI32($D2800808);                                       { movz x8, #64 }
       EmitI32($D2800040);                                       { movz x0, #2 }
-      EmitI32($58000041);                                       { ldr x1, [pc+8] }
-      EmitI32($14000003);                                       { b [pc+12] }
-      EmitDataRef(Strs[siColon].Offset + 8);
+      EmitLoadDataRefA64(1, Strs[siColon].Offset + 8);   { adrp + add }
       EmitI32($D2800002 + (Strs[siColon].Len shl 5));           { movz x2, #len }
       EmitSvcA64;                                       { svc #0 }
       EmitI32($F9400281);                                       { ldr x1, [x20] }
@@ -747,9 +743,7 @@ begin
       jm4 := CodeLen; EmitI32($54000002);                       { b.hs nomsg }
       EmitI32($D2800808);                                       { movz x8, #64 }
       EmitI32($D2800040);                                       { movz x0, #2 }
-      EmitI32($58000041);                                       { ldr x1, [pc+8] }
-      EmitI32($14000003);                                       { b [pc+12] }
-      EmitDataRef(Strs[siColon].Offset + 8);
+      EmitLoadDataRefA64(1, Strs[siColon].Offset + 8);   { adrp + add }
       EmitI32($D2800002 + (Strs[siColon].Len shl 5));           { movz x2, #len }
       EmitSvcA64;                                       { svc #0 }
       EmitI32($F9400661);                                       { ldr x1, [x19, #8] }
@@ -764,9 +758,7 @@ begin
 
       EmitI32($D2800808);                                       { movz x8, #64 }
       EmitI32($D2800040);                                       { movz x0, #2 }
-      EmitI32($58000041);                                       { ldr x1, [pc+8] }
-      EmitI32($14000003);                                       { b [pc+12] }
-      EmitDataRef(NEWLINE_OFFSET);
+      EmitLoadDataRefA64(1, NEWLINE_OFFSET);   { adrp + add }
       EmitI32($D2800002 + (1 shl 5));                           { movz x2, #1 }
       EmitSvcA64;                                       { svc #0 }
     end;

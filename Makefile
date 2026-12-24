@@ -24431,6 +24431,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj --freestanding -fstack-protector-strong -mstack-protector-guard=global -fno-stack-protector test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_off.o > /dev/null
 	tools/expect_same.sh c_ssp26_off "$$(readelf -sW $(TESTTMP)/c_ssp26_off.o | grep -c __stack_chk_)" "0"
 	tools/expect_same.sh c_ssp26_refuse "$$(./$(COMPILER) --emit-obj -fstack-protector-all test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_x.o 2>&1; echo rc=$$?)" "$$(printf 'unsupported option: -fstack-protector-all (only -fstack-protector-strong with -mstack-protector-guard=global is implemented)\nrc=1')"
+	# aarch64 code that runs before relocation (Rainyday's EFI stub): string
+	# literals and globals by adrp + add, external calls by bl; no ABS64 in code
+	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_pic_code.c $(TESTTMP)/c_a64_pic.o > /dev/null
+	tools/expect_same.sh c_a64_pic_code "$$(readelf -rW $(TESTTMP)/c_a64_pic.o | awk '/Relocation section/ {s=$$3} s ~ /rela.text/ && $$3 ~ /R_AARCH64/ {print $$3"/"$$5}' | grep -E 'ABS64|CALL26/say' | sort | uniq -c | tr -s ' ')" " 2 R_AARCH64_CALL26/say"
 	# integer-only aarch64 code loads no FP/SIMD register: a 16-byte integer
 	# struct result is x0/x1, and parking d0..d3 around it zeroed v0..v3's top
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_int_struct_return_no_fp.c $(TESTTMP)/c_a64_isr.o > /dev/null
