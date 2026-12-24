@@ -1311,7 +1311,10 @@ begin
   SlotPackU64 := s;
 end;
 
-{ packed positive payload -> QWord, when it has <= 3 limbs; False otherwise }
+{ packed positive payload -> QWord, when it is below 2^64; False otherwise.
+  Three limbs reach 10^27, so the third needs a look: 2^64-1 is 18, then
+  446744073709551615. `v & 0xFFFFFFFFFFFFFFFF` answered v itself for every v
+  from 2^64 up to 10^27. }
 function SlotPackedToU64(const s: AnsiString; var u: QWord): Boolean;
 var n, i, k: Integer; limb: Int64; m: QWord;
 begin
@@ -1326,6 +1329,7 @@ begin
     limb := 0;
     for k := 7 downto 0 do
       limb := (limb shl 8) or Ord(s[1 + i * 8 + k + 1]);
+    if (i = 2) and ((limb > 18) or ((limb = 18) and (u > QWord(446744073709551615)))) then Exit;
     u := u + QWord(limb) * m;
     m := m * 1000000000;
   end;

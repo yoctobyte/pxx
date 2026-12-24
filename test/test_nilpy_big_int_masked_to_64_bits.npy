@@ -1,0 +1,42 @@
+# v & 0xFFFFFFFFFFFFFFFF for v past 2**64, and the other bitwise operators
+M = 1 << 64
+F = 0xFFFFFFFFFFFFFFFF
+def f(a, b): return a & b, a | b, a ^ b
+for a in (M, 5 * M, 5 * M + 1, 5 * M + (1 << 63), 3 << 100, -M, -5 * M, -5 * M + 7, 1 << 32, M * M):
+    for b in (F, F - 1, 1 << 63, 0xFFFFFFFF, M, M - 256, -1, -M, 255, F << 64):
+        print(*f(a, b), a & b, end=" ")
+    print()
+for d in range(-3, 4):          # around 2**64, 2**63 and 10**27
+    for b in (1 << 64, 1 << 63, 10 ** 27, 10 ** 18):
+        print((b + d) & F, (-(b + d)) & F, (b + d) & (F >> 1), end=" ")
+    print()
+h = 14695981039346656037
+for c in b"hello":
+    h = ((h ^ c) * 1099511628211) & F
+x = 1
+for i in range(200):
+    x = (x * 6364136223846793005 + 1442695040888963407) & F
+    x = (x + (x << 3)) & F
+print(hex(h), x)
+class VM:
+    def __init__(self): self.st = []
+    def push(self, value): self.st.append(value)
+vm = VM()
+src = """
+M = 0x10000000000000000
+d = 5 * M + 0
+push(M); push(d); push(5 * M); push(d >> 64); push(d & 0xFFFFFFFFFFFFFFFF); push(0xFFFFFFFFFFFFFFFF); push((d >> 64) & 0xFFFFFFFFFFFFFFFF); push(0x8000000000000000)
+"""
+exec(src, {"push": vm.push})
+print(vm.st)
+class VM2:
+    def __init__(self): self.st = []
+    def push(self, value):
+        if isinstance(value, int) and not isinstance(value, bool):
+            value = value & 0xFFFFFFFFFFFFFFFF
+            if value >= 0x8000000000000000:
+                value -= 0x10000000000000000
+        self.st.append(value)
+w = VM2()
+exec(src, {"push": w.push})
+print(w.st)
