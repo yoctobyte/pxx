@@ -49179,7 +49179,16 @@ check-stable:
 selfcheck: check-stable
 	@tools/stable_runs.sh $(PXX_STABLE) "(selfcheck)"
 	@echo "=== selfcheck: self-host from committed stable $(PXX_STABLE) ==="
-	$(PXX_STABLE) $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g1
+	@# a seed whose token pool the source has outgrown builds a slim
+	@# compiler first (SEED_SLIM), as $(COMPILER_STAMP) does; g1 is then
+	@# the full compiler that slim one builds
+	@if ! $(PXX_STABLE) $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g1 > $(TESTTMP)/pxx-sc-g1.log 2>&1; then \
+	  cat $(TESTTMP)/pxx-sc-g1.log; \
+	  grep -q "token char pool overflow" $(TESTTMP)/pxx-sc-g1.log || exit 1; \
+	  echo "the seed cannot hold the whole source: building a slim compiler first"; \
+	  $(PXX_STABLE) $(SEED_SLIM) $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g0 || exit 1; \
+	  $(TESTTMP)/pxx-sc-g0 $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g1 || exit 1; \
+	fi
 	$(TESTTMP)/pxx-sc-g1 $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g2
 	$(TESTTMP)/pxx-sc-g2 $(COMPILER_SRC) $(TESTTMP)/pxx-sc-g3
 	cmp $(TESTTMP)/pxx-sc-g2 $(TESTTMP)/pxx-sc-g3
