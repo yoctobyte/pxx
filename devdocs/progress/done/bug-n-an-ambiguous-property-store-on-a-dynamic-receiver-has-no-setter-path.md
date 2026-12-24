@@ -69,4 +69,4 @@ is the only reason the two halves can differ at all — the field name is
 deliberately not consumed before the call.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 469f599b59.
