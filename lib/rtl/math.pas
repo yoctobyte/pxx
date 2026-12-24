@@ -358,6 +358,10 @@ function InterestRate(NPeriods: Integer; APayment, APresentValue, AFutureValue: 
 
 implementation
 
+{ Random. Stated here, because the compiler also loads this unit by itself, for
+  a program that says Sin and has no `uses`. }
+uses builtin;
+
 {$ifdef CPUX86_64}
 { set <-> the intrinsics' 6-bit integer, 1 = masked. Nothing else lives here:
   the compiler already chose this encoding so the wrapper is a conversion. }

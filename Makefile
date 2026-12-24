@@ -20718,6 +20718,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/sysutime | diff -u test/test_sysutils_time_pchar_scanf.expected -
 	./$(COMPILER) test/test_guid_field_assigned_from_a_call.pas $(TESTTMP)/guidfld > /dev/null
 	$(TESTTMP)/guidfld | diff -u test/test_guid_field_assigned_from_a_call.expected -
+	./$(COMPILER) test/test_math_loaded_without_uses.pas $(TESTTMP)/mathnouse > /dev/null
+	$(TESTTMP)/mathnouse | diff -u test/test_math_loaded_without_uses.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
