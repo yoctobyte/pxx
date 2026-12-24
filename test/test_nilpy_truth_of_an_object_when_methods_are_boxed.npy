@@ -1,0 +1,18 @@
+# __bool__ in a program with a computed getattr
+import operator
+class V:
+    def __init__(self, x): self.x = x
+    def __bool__(self): return bool(self.x)
+class L:
+    def __init__(self, n): self.n = n
+    def __len__(self): return self.n
+a, b = V(0), V(3)
+print(bool(a), bool(b), not a, not b, "y" if a else "n", "y" if b else "n")
+if a: print("bad")
+if a or b: print("or")
+if not (a and b): print("and")
+while b: b = V(0); print("loop")
+print(bool(L(0)), bool(L(2)), not L(0), [x.x for x in (V(0), V(2)) if x])
+def f(q): return bool(q), not q
+print(f(V(0)), f(V(1)), f(L(0)), f(None))
+

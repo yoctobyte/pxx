@@ -1,0 +1,53 @@
+# return v if c else v / 2, v dynamic
+def at(t): return float(t) if "." in t else int(t)
+def t1(op):
+    v = at("3")
+    r = at("2"); v = v * r if op == "*" else v / r
+    return v
+def t2(op):
+    v = at("3"); r = at("2")
+    v = v / r if op else v
+    return v
+def t3(op):
+    v = at("3"); r = at("2")
+    if op: v = v / r
+    return v
+def t4(v, r, op): return v * r if op else v / r
+print(t1("*"), t2(0), t3(0), t4(3, 2, 1))
+
+def at(t): return float(t) if "." in t else int(t)
+def u1(t):
+    v = at(t)
+    v = v if len(t) > 5 else v / 2
+    return v
+def u2(t):
+    v = at(t); r = v * 2
+    return r if len(t) < 5 else r / 2
+def u3(t):
+    v = at(t); w = v * 3
+    return w
+def u4(t):
+    v = at(t); w = v * 3 if t else 0.5
+    return w
+def u5(t):
+    v = at(t); w = v if t else 0.5
+    return w
+def u6(t):
+    v = at(t)
+    return v or 0.5
+print(u1("3"), u1("333333"), u2("3"), u2("333333"), u3("3"), u4("3"), u5("3"), u6("3"))
+
+class P:
+    def atom(self, t): return float(t) if "." in t else int(t)
+    def atom2(self, t):
+        if t == "(": v = self.expr(t); return v
+        return float(t) if "." in t else int(t)
+    def expr(self, t): return self.atom2(t[1:])
+    def term(self, op):
+        v = self.atom("3")
+        while op:
+            r = self.atom("2"); v = v * r if op == "*" else v / r
+            op = ""
+        return v
+p = P(); print(p.atom("3"), p.atom2("3"), p.term("*"), p.term("/"), p.term(""))
+

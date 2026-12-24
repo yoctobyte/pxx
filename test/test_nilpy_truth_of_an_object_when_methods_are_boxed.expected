@@ -1,0 +1,6 @@
+False True True False n y
+or
+and
+loop
+False True True [2]
+(False, True) (True, False) (False, True) (False, True)

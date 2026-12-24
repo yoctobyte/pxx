@@ -6319,6 +6319,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_programs_tree_parser_events.npy $(TESTTMP)/test_nilpy_progs226
+	$(TESTTMP)/test_nilpy_progs226 | diff -u test/test_nilpy_programs_tree_parser_events.expected -
+	./$(COMPILER) test/test_nilpy_programs_graph_vector_stack.npy $(TESTTMP)/test_nilpy_progs126
+	$(TESTTMP)/test_nilpy_progs126 | diff -u test/test_nilpy_programs_graph_vector_stack.expected -
+	./$(COMPILER) test/test_nilpy_truth_of_an_object_when_methods_are_boxed.npy $(TESTTMP)/test_nilpy_truthbox26
+	$(TESTTMP)/test_nilpy_truthbox26 | diff -u test/test_nilpy_truth_of_an_object_when_methods_are_boxed.expected -
+	./$(COMPILER) test/test_nilpy_a_conditional_with_a_division_keeps_an_int.npy $(TESTTMP)/test_nilpy_condint26
+	$(TESTTMP)/test_nilpy_condint26 | diff -u test/test_nilpy_a_conditional_with_a_division_keeps_an_int.expected -
 	./$(COMPILER) test/test_nilpy_string_template_keywords.npy $(TESTTMP)/test_nilpy_tmplkw26
 	$(TESTTMP)/test_nilpy_tmplkw26 | diff -u test/test_nilpy_string_template_keywords.expected -
 	./$(COMPILER) test/test_nilpy_spreading_a_value_of_no_known_type.npy $(TESTTMP)/test_nilpy_spreadvar26

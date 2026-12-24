@@ -1,0 +1,7 @@
+({'a': 0, 'b': 3, 'c': 1, 'd': 8}, {'b': 'c', 'c': 'a', 'd': 'b'})
+Vec(2.5, 5) True False 4 Vec(-1, -1) Vec(3, 3)
+{1, 2, 3} [2, 4] 9
+[1, 'in', 2, 'ok', 'in', 'KeyError'] 6 True True True
+2 [9, 5] ['e']
+int list obj
+5 32

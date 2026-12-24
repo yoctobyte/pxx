@@ -5005,6 +5005,9 @@ begin
   begin
     { __bool__ already yields a Boolean; use the call as the condition. }
     PyClassTruthyDunder := PyCallMeth1(ci, '__bool__', operand, -1);
+    { ...unless every method of the program answers a Variant }
+    if (PyClassTruthyDunder >= 0) and (IntToTypeKind(ASTTk[PyClassTruthyDunder]) = tyVariant) then
+      PyClassTruthyDunder := PyMakeTruthy(PyClassTruthyDunder);
     Exit;
   end;
   if FindUMeth(ci, '__len__') >= 0 then
@@ -7503,7 +7506,10 @@ begin
   if not PyNameBoundInDef(PyInferHdrLo, PyInferHdrHi, PyInferBodyLo, PyInferBodyHi,
                           GetTokenStr(s)) then Exit;
   Inc(PyChaseBareDepth);
-  t2 := PyRetNameType(PyInferBodyLo, s, GetTokenStr(s));
+  { up to its own statement: `v = v / 2 if c else v` reads the v before it }
+  e := s;
+  while (e > PyInferBodyLo) and not (Tokens[e - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(e);
+  t2 := PyRetNameType(PyInferBodyLo, e, GetTokenStr(s));
   PyChaseLastTk := t2;
   { A bare PARAMETER has no assignment to chase: its identity is what its
     call sites pass, the same answer the def's own body is typed with. A
@@ -7727,6 +7733,24 @@ begin
     if PyTopDefNames[i] = name then begin Result := True; Exit; end;
 end;
 
+function PyInferArmType(startIdx, endIdx: Integer): TTypeKind;
+{ An operand whose type is joined with another's. A local known to hold a
+  dynamic value says so: unknown, it would take the other one's type, and
+  `return v if c else v / 2` made a float of an int. }
+var ci: Integer;
+begin
+  Result := PyInferExprType(startIdx, endIdx);
+  if Result <> tyUnknown then Exit;
+  ci := PyInferLastCi;
+  PyChaseBareLocalClass(startIdx, endIdx, Result, ci);
+  if (Result = tyUnknown) and (PyChaseLastTk = tyVariant) then
+  begin
+    Result := tyVariant;
+    ci := -1;
+  end;
+  PyInferLastCi := ci;
+end;
+
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind;
 var ownPi: Integer;
 var i, ci, si, procIdx, depth, smArgs, fci, fi, k2, rcvCi: Integer; tk: TTypeKind;
@@ -7886,7 +7910,7 @@ begin
         conclusion the reassigned-local rule reaches
         (bug-nilpy-local-reassigned-across-classes-keeps-one-static-class).
         feature-nilpy-runtime-method-dispatch-on-variant }
-      Result := PyInferExprType(startIdx, k2);
+      Result := PyInferArmType(startIdx, k2);
       ternCi := PyInferLastCi;
       ternElse := -1;
       ternDepth := 0;
@@ -7899,7 +7923,7 @@ begin
       end;
       if ternElse >= 0 then
       begin
-        ternTk := PyInferExprType(ternElse + 1, endIdx);
+        ternTk := PyInferArmType(ternElse + 1, endIdx);
         Result := PyJoinInferTk(Result, ternCi, ternTk, PyInferLastCi, ternCi);
       end;
       PyInferLastCi := ternCi;
@@ -7941,9 +7965,9 @@ begin
               (((k2 = 0) and (Tokens[i].Kind = tkOr)) or
                ((k2 = 1) and (Tokens[i].Kind = tkAnd))) then
       begin
-        Result := PyInferExprType(startIdx, i);
+        Result := PyInferArmType(startIdx, i);
         ternCi := PyInferLastCi;
-        ternTk := PyInferExprType(i + 1, endIdx);
+        ternTk := PyInferArmType(i + 1, endIdx);
         Result := PyJoinInferTk(Result, ternCi, ternTk, PyInferLastCi, ternCi);
         PyInferLastCi := ternCi;
         Exit;
