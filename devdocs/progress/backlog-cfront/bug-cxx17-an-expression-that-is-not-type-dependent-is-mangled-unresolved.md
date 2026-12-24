@@ -23,3 +23,21 @@ The first needs the resolved function (`L_Z1fPKclE`) as the callee when no
 argument is type-dependent; the second a decltype whose type is not dependent
 written as that type. Only a call from a g++ object to a pxx one (or back)
 through such a template notices.
+
+## Notes (claude-cxx, 2026-12-24)
+
+Where the work is, not started:
+- The call case is cxx_abi_bridge.inc's cnkCall (CxbExpr): it mangles the
+  pattern's callee as written (CxaExName). For a call with no
+  type-dependent argument it would resolve the callee at the template's
+  definition (an unqualified name whose lookup finds one non-template
+  function is the easy part) and mangle it as an expr-primary `L_Z
+  <encoding> E`.
+- cxx_abi.inc has no expression node for that yet (CxaExLit, CxaExName,
+  ... only). A new one must mangle the decl's encoding INSIDE the
+  expression's substitution table: g++ writes the string literal after it
+  as `tlA1_S0_E`, so the encoding's `Kc`/`PKc` became candidates there.
+  Mangling the encoding apart and pasting it in would get `tlA1_KcE`.
+- The decltype case (`decltype(P("ab", I))` -> `1P`): g++ writes the type
+  when the decltype operand is a functional cast to a non-dependent class;
+  the bridge's decltype path would check that before writing DTcv...E.
