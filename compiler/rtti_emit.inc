@@ -577,6 +577,7 @@ begin
   Result := PyProcIsNilPyDef(pi);
 {$ifndef PXX_NO_NILPY}
   if Result or not isNilPy then Exit;
+  if ProcPyKwIdx[pi] >= 0 then begin Result := True; Exit; end;    { print as a value }
   dflt := False;
   for k := 1 to Procs[pi].ParamCount - 1 do
     if ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then dflt := True;

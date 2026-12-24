@@ -6353,6 +6353,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b35_3 | diff -u test/test_nilpy_a_programs_own_slice_and_dir.expected -
 	./$(COMPILER) test/test_nilpy_fnmatch_module.npy $(TESTTMP)/test_nilpy_b35_4
 	$(TESTTMP)/test_nilpy_b35_4 | diff -u test/test_nilpy_fnmatch_module.expected -
+	./$(COMPILER) test/test_nilpy_str_methods_on_an_unknown_receiver.npy $(TESTTMP)/test_nilpy_b39_0
+	$(TESTTMP)/test_nilpy_b39_0 | diff -u test/test_nilpy_str_methods_on_an_unknown_receiver.expected -
+	./$(COMPILER) test/test_nilpy_a_method_value_is_the_subclass_override.npy $(TESTTMP)/test_nilpy_b39_1
+	$(TESTTMP)/test_nilpy_b39_1 | diff -u test/test_nilpy_a_method_value_is_the_subclass_override.expected -
+	./$(COMPILER) test/test_nilpy_print_through_a_value_takes_keywords.npy $(TESTTMP)/test_nilpy_b39_2
+	$(TESTTMP)/test_nilpy_b39_2 | diff -u test/test_nilpy_print_through_a_value_takes_keywords.expected -
+	./$(COMPILER) test/test_nilpy_tomllib_module.npy $(TESTTMP)/test_nilpy_b39_3
+	$(TESTTMP)/test_nilpy_b39_3 | diff -u test/test_nilpy_tomllib_module.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1

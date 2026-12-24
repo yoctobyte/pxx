@@ -33144,10 +33144,17 @@ begin
   begin
     if (o = nil) or not Assigned(PyMethCallHook) then
       raise AttributeError.Create('''' + pytype_name_v(f) + ''' object has no attribute ''write''');
-    l := TPyList.Create;
-    l.append(t);
-    r := PyMethCallHook(Pointer(o), 'write', Pointer(l));
-    PXXObjRelease(Pointer(l));
+    { every argument, separator and the end is a write of its own }
+    for i := 0 to 2 * args.count - 1 + Ord(args.count = 0) do
+    begin
+      if (i = 2 * args.count - 1) or (args.count = 0) then t := fin
+      else if Odd(i) then t := sep
+      else t := pyvar_print_of(args.at(i div 2));
+      l := TPyList.Create;
+      l.append(t);
+      r := PyMethCallHook(Pointer(o), 'write', Pointer(l));
+      PXXObjRelease(Pointer(l));
+    end;
   end;
 end;
 

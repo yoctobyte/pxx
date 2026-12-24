@@ -1,0 +1,33 @@
+def go(f, *a, **k):
+    try:
+        f(*a, **k)
+    except Exception as e:
+        print(type(e).__name__, e)
+go(print, "a", 2, sep="-")
+go(print, "a", 2, end="!\n")
+p = print
+p("x", "y", sep="+")
+import io, sys
+b = io.StringIO()
+go(print, "z", 1, file=b, sep="")
+class W:
+    def write(self, s):
+        self.last = s
+w = W()
+go(print, 5, file=w)
+print(repr(b.getvalue()), repr(w.last))
+go(print, 1, sep=3)
+go(print, 1, foo=3)
+go(print)
+go(print, "x", flush=True, file=sys.stdout, end=None)
+list(map(print, [1, 2]))
+class V:
+    def __init__(self):
+        self.l = []
+    def write(self, s):
+        self.l.append(s)
+v = V()
+go(print, 5, "a", file=v)
+go(print, file=v)
+go(print, "x", "y", sep="", end="", file=v)
+print(v.l)

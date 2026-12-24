@@ -1,0 +1,8 @@
+base t (('T', 1, 1), 't')
+A quiet
+A a (('A', 1, 2, 3), 'a')
+A quiet
+B b (('A', 1, 2, 3), 'a')
+A x base x base y
+True False [1, 3]
+B q A r

@@ -35,6 +35,7 @@ Modules for Nil Python:
 - [`tempfile`](#tempfile-temporary-files-and-directories): temporary files and directories.
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
+- [`tomllib`](#tomllib-for-nil-python): reading TOML.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
@@ -928,6 +929,17 @@ print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 
 CPython prints the same. A distribution that goes through `log` or `exp`
 (`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
+
+## `tomllib` for Nil Python
+
+`loads`, `load` and `TOMLDecodeError`, for TOML 1.0.
+
+```python
+import tomllib
+
+doc = tomllib.loads("[server]\nports = [80, 443]")
+print(doc["server"]["ports"])
+```
 
 ## `decimal` and `difflib` for Nil Python
 

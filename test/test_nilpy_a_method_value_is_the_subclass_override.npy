@@ -1,0 +1,47 @@
+class T:
+    def __init__(self, n):
+        self.n = n
+    def hook(self):
+        return "base " + self.n
+    def with_default(self, a, b=1):
+        return ("T", a, b)
+    def quiet(self):
+        pass
+    def text(self) -> str:
+        return "t"
+    def value(self):
+        f = self.hook
+        return f()
+    def pair(self):
+        g = self.with_default
+        h = self.text
+        self.keep(self.quiet)
+        return g(1), h()
+    def keep(self, f):
+        f()
+    @classmethod
+    def make(cls, n):
+        return cls(n)
+class A(T):
+    def hook(self):
+        return "A " + self.n
+    def with_default(self, a, b=2, c=3):
+        return ("A", a, b, c)
+    def quiet(self):
+        print("A quiet")
+    def text(self) -> str:
+        return "a"
+    def sup(self):
+        return super().hook()
+class B(A):
+    def hook(self):
+        return "B " + self.n
+for o in [T("t"), A("a"), B("b")]:
+    print(o.value(), o.pair())
+a = A("x")
+t: T = a
+f = t.hook
+print(f(), a.sup(), B("y").sup())
+print(a.hook == a.hook, a.hook is a.hook, sorted([3, 1], key=T("k").with_default))
+mk = B.make
+print(mk("q").value(), a.make("r").value())

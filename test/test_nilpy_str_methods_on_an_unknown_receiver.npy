@@ -1,0 +1,88 @@
+import io
+class Q:
+    def find(self, a, b=None):
+        return "Q"
+    def rfind(self, a):
+        return "Q"
+    def index(self, a):
+        return "Q"
+    def rindex(self, a):
+        return "Q"
+    def count(self, a):
+        return "Q"
+    def startswith(self, a):
+        return "Q"
+    def endswith(self, a):
+        return "Q"
+class R(Q):
+    def find(self, a, b=1, c=2, d=3):
+        return "R"
+    def rfind(self, a, b=1, c=2, d=3):
+        return "R"
+    def index(self, a, b=1, c=2, d=3):
+        return "R"
+    def rindex(self, a, b=1, c=2, d=3):
+        return "R"
+    def count(self, a, b=1, c=2, d=3):
+        return "R"
+    def startswith(self, a, b=1, c=2, d=3):
+        return "R"
+    def endswith(self, a, b=1, c=2, d=3):
+        return "R"
+def all3(s, a, lo, hi):
+    return (s.find(a, lo, hi), s.rfind(a, lo, hi), s.count(a, lo, hi),
+            s.startswith(a, lo, hi), s.endswith(a, lo, hi))
+def two(s, a, lo):
+    return s.find(a, lo), s.rfind(a, lo), s.count(a, lo), s.startswith(a, lo), s.endswith(a, lo)
+def one(s, a):
+    return s.find(a), s.rfind(a), s.count(a), s.startswith(a), s.endswith(a)
+def miss(s, a, lo, hi):
+    try:
+        return s.index(a, lo, hi), s.rindex(a, lo, hi)
+    except ValueError as e:
+        return str(e)
+for s in ["banana", "éa\né a", "", R()]:
+    for a in ["a", "an", "z", ""]:
+        print(one(s, a), two(s, a, 1), two(s, a, -3), all3(s, a, 1, 4), all3(s, a, None, -1), all3(s, a, 2, 99), miss(s, a, 1, 4))
+def pre(s, p):
+    return s.startswith(p), s.endswith(p)
+print(pre("abc", ("x", "ab")), pre("abc", ("bc", "z")), pre(R(), "a"))
+def rd(f):
+    return f.read()
+def rl(f):
+    return f.readline(), f.read(3), f.readlines()
+for f in [io.BytesIO(b"ab\ncdef\ng"), io.StringIO("ab\ncdef\ng")]:
+    print(rl(f), rd(f))
+    f.seek(0)
+    print(rd(f))
+class Q2:
+    def replace(self, a=None, b=None):
+        return "Q"
+    def split(self, sep=None):
+        return "qs"
+    def index(self, x):
+        return -5
+    def upper(self):
+        return "QU"
+class R2(Q2):
+    def replace(self, a=None, b=None, c=None, *, f=None):
+        return "R"
+    def split(self, sep=None, n=3):
+        return "rs"
+    def index(self, x, y=2):
+        return y
+    def upper(self, really=True):
+        return "RU"
+def f(s):
+    return s.replace("a", "b"), s.split("a"), s.upper()
+def g(s):
+    return s.index("a")
+for v in ["banana", Q2(), R2(), "", "é a"]:
+    print(f(v))
+for v in ["banana", Q2(), R2(), ["b", "a"], ("a",)]:
+    print(g(v))
+for v in [5, None, 1.5]:
+    try:
+        f(v)
+    except AttributeError as e:
+        print(e)

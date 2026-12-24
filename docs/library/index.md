@@ -106,6 +106,7 @@ program reaches them with `import`. The ones below have entries of their own.
 | [`zlib`](./more-units.md#zlib-deflate-and-inflate) | Deflate, `crc32` and `adler32`. |
 | [`base64`](./more-units.md#base64-encoding-bytes-as-text) | `b64encode` and `b64decode`. |
 | [`re`](./more-units.md#re-regular-expressions-for-nil-python) | Regular expressions. |
+| [`tomllib`](./more-units.md#tomllib-for-nil-python) | Reading TOML. |
 | `fnmatch` | Shell patterns on names (`fnmatch`, `filter`, `translate`). |
 | [`decimal`, `difflib`](./more-units.md#decimal-and-difflib-for-nil-python) | Decimal arithmetic, comparing sequences and texts. |
 | [`fractions`, `graphlib`, `platform`, `termios`, `tty`, `fcntl`, `getpass`](./more-units.md#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python) | Exact fractions, ordering a graph, the system, the terminal. |

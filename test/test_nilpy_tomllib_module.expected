@@ -1,0 +1,57 @@
+{'title': 'x', 'owner': {'name': 'Tom', 'dob': datetime.datetime(1979, 5, 27, 7, 32, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=57600)))}, 'database': {'ports': [8000, 8001, [1, 2]], 't': {'a': 1, 'b': {'c': 2}}}}
+{'p': [{'n': 1, 'q': {'z': 3}}, {'n': 2, 'r': [{'k': 1}, {'k': 2}]}]}
+ERR Expected newline or end of document after a statement (at line 2, column 7)
+{'a': 3735928559, 'b': 15, 'c': 5, 'd': -17, 'e': 1500.0, 'f': 0.06, 'g': -inf, 'h': 100000.0}
+ERR Expected newline or end of document after a statement (at line 1, column 6)
+ERR Expected newline or end of document after a statement (at line 1, column 6)
+ERR Invalid value (at line 1, column 5)
+ERR Expected newline or end of document after a statement (at line 1, column 6)
+ERR Expected newline or end of document after a statement (at line 1, column 6)
+{'s': 'abcd "q" é', 't': "x\\y'"}
+ERR Unescaped '\' in a string (at line 1, column 9)
+ERR Illegal character '\n' (at line 1, column 7)
+ERR Escaped character is not a Unicode scalar value (at line 1, column 12)
+{'a': {'b': {'c': 1, 'd': 2, 'e': {'x': 1}}}}
+ERR Cannot declare ('a',) twice (at line 2, column 3)
+ERR Cannot declare ('a',) twice (at line 2, column 3)
+ERR Cannot overwrite a value (at line 3, column 5)
+ERR Cannot overwrite a value (at line 2, column 6)
+ERR Cannot mutate immutable namespace ('a',) (at line 2, column 8)
+ERR Cannot mutate immutable namespace ('a',) (at line 2, column 4)
+ERR Cannot declare ('a',) twice (at line 2, column 3)
+ERR Cannot redefine namespace ('a', 'b', 'c') (at line 4, column 10)
+{'a': {'b': {'c': {'x': 1}, 'z': 1}}}
+{'quoted key': {'x y': 1}, 'l': 2, '1': {'2': 3}}
+ERR Expected newline or end of document after a statement (at line 5, column 9)
+{'a': datetime.date(1979, 5, 27), 'b': True, 'c': False}
+ERR Expected newline or end of document after a statement (at line 1, column 7)
+ERR Invalid value (at line 1, column 5)
+ERR Invalid statement (at line 1, column 1)
+ERR Expected '=' after a key in a key/value pair (at line 1, column 2)
+ERR Expected ']' at the end of a table declaration (at line 1, column 3)
+ERR Expected newline or end of document after a statement (at line 1, column 4)
+ERR Unclosed array (at end of document)
+ERR Invalid initial character for a key part (at line 1, column 10)
+ERR Duplicate inline table key 'x' (at line 1, column 14)
+{'a': {'x': {'y': 1, 'z': 2}}}
+ERR Cannot mutate immutable namespace ('x', 'z') (at line 1, column 20)
+ERR Unterminated string (at end of document)
+ERR Invalid value (at line 1, column 5)
+{}
+{'a': '\t"\\', 'b': 1}
+{'a': 9223372036854775808}
+{'a': [1, 2]}
+{'fruit': {'apple': {'color': 'red', 'taste': {'sweet': True}, 'texture': {}}}}
+ERR Cannot declare ('fruit', 'apple') twice (at line 3, column 13)
+ERR Invalid date or datetime (at line 1, column 5)
+ERR Expected newline or end of document after a statement (at line 1, column 7)
+ERR Expected newline or end of document after a statement (at line 1, column 24)
+{'a': datetime.time(0, 32, 0, 500000), 'b': 0.0, 'c': 0, 'd': 0.0}
+ERR Expected newline or end of document after a statement (at line 1, column 8)
+ERR Expected newline or end of document after a statement (at line 1, column 6)
+{'': 1}
+ERR Unescaped '\' in a string (at line 1, column 11)
+{'a': '"q""'}
+ERR Cannot declare ('a', 'x') twice (at line 4, column 5)
+{'a': 1, 'b': 2}
+{'x': 1.1} {'x': '1.10'}

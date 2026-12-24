@@ -5997,8 +5997,12 @@ var n, i: Integer; b2: TPyBytes;
   var t: AnsiString; k: Integer; l: TPyList; p: AnsiString;
   begin
     t := s;
-    if n >= 2 then t := pystr_slice(s, Lo, Hi);
     AnyFix := False;
+    if n >= 2 then
+    begin
+      if pystr_find_range(s, '', Lo, Hi) < 0 then Exit;     { starts past the end }
+      t := pystr_slice(s, Lo, Hi);
+    end;
     if pyvartag(args.at(0)) <> 7 then
     begin
       p := SArg(0);

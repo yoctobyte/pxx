@@ -1,0 +1,11 @@
+a-2
+a 2!
+x+y
+'z1\n' '\n'
+TypeError sep must be None or a string, not int
+TypeError print() got an unexpected keyword argument 'foo'
+
+x
+1
+2
+['5', ' ', 'a', '\n', '\n', 'x', '', 'y', '']
