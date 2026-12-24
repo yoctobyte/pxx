@@ -3183,6 +3183,12 @@ begin
         C has no overloads, so that is the plain address) }
       if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
         Result := '(' + CxgAddr(CtNKid[n]) + ')'
+      { code that runs is never constant evaluation (the constant evaluator
+        answers 1 itself): libstdc++'s bitset<N>::_M_do_set and friends ask
+        unguarded, and the C stage knew no such function (11 llvm Analysis
+        units through std::bitset) }
+      else if CtNStr[n] = '__builtin_is_constant_evaluated' then
+        Result := '0'
       else if (CtNStr[n] = '__builtin_convertvector') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] >= 0) then
         Result := '__builtin_convertvector (' + CxgExpr(CtNKid[n]) + ', ' + CxgDeclarator(CtNType[n], '') + ')'
       else if (CtNStr[n] = '__builtin_va_arg') and (CtNKid[n] >= 0) and (CtNNext[CtNKid[n]] >= 0) and

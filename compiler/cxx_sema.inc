@@ -7427,6 +7427,8 @@ begin
             CtNType[n] := CtTBuiltin[ctbFloat]
           else if (CtNStr[n] = '__builtin_unreachable') or (CtNStr[n] = '__builtin_trap') then
             CtNType[n] := CtTBuiltin[ctbVoid]
+          else if CtNStr[n] = '__builtin_is_constant_evaluated' then
+            CtNType[n] := CtTBuiltin[ctbBool]
           else if (CtNStr[n] = '__builtin_addressof') and (CtNKid[n] >= 0) then
             CtNType[n] := CtTyPtr(CtNType[CtNKid[n]])
           else if (Copy(CtNStr[n], 1, 9) = '__atomic_') or (Copy(CtNStr[n], 1, 7) = '__sync_') then

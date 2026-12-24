@@ -3317,6 +3317,8 @@ begin
     end;
     Exit;
   end;
+  { evaluated here, so in a constant evaluation: true }
+  if s = '__builtin_is_constant_evaluated' then begin v := 1; Result := True; Exit; end;
   { a hint: its first argument }
   if (s = '__builtin_expect') or (s = '__builtin_expect_with_probability') then begin
     if CtNKid[n] < 0 then begin Result := CxeFail('the builtin ' + s); Exit; end;
