@@ -58,7 +58,10 @@ L_Z <encoding> E inside the expression's substitutions). With value-only
 operands the whole decltype is the return type, as g++ has it
 (`decltype (g (I))` is i). Test a_call_resolved_in_a_decltype_mangles_its_callee.
 
-Still open: an OVERLOADED callee. g++ resolves `decltype (h (sizeof (T)))`
-with h(int) and h(unsigned long) to L_Z1hmE; pxx keeps `1h` (the
-bridge has no overload resolution). Also qualified callees (N::f) and
-member calls are untried.
+An overloaded callee is resolved when one overload's parameter types are
+the arguments' types exactly (CxbExactOverload; h(sizeof (T)) with h(int)
+and h(unsigned long) is L_Z1hmE). Test
+an_overloaded_callee_resolved_in_a_decltype_mangles_the_exact_overload.
+
+Still open: overloads picked by a conversion (no exact match), qualified
+callees (N::f) and member calls; all are written bare, as before.

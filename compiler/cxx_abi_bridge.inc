@@ -740,6 +740,71 @@ end;
 { the function call n's callee names when it is an unqualified name with
   no template arguments whose lookup finds one non-template function with
   C++ linkage, and no argument depends on a type: -1 else }
+{ the type of a call argument the bridge accepts (CxbResolvedCallee):
+  a literal, sizeof/alignof, or a named value parameter or variable; -1
+  when it cannot tell }
+function CxbArgTypeOf(k: Integer): Integer;
+var d: Integer;
+begin
+  Result := -1;
+  case CtNKind[k] of
+    cnkIntLit: if CtNType[k] >= 0 then Result := CtNType[k] else Result := CtTBuiltin[ctbInt];
+    cnkCharLit: if CtNType[k] >= 0 then Result := CtNType[k] else Result := CtTBuiltin[ctbChar];
+    cnkBoolLit: Result := CtTBuiltin[ctbBool];
+    cnkStrLit: if CtNIVal[k] = 1 then Result := CtTyPtr(CtTyCv(CtTBuiltin[ctbChar], CtCvConst));
+    cnkSizeof, cnkAlignof: Result := CtTBuiltin[ctbULong];
+    cnkName: begin
+      d := CtNDecl[k];
+      if (d < 0) and (CtNQual[k] = -1) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[k]);
+      if (d >= 0) and ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkVar)) and (CtDType[d] >= 0) and
+         not CxtDependent(CtDType[d]) then Result := CtUnqual(CtDType[d]);
+    end;
+  end;
+end;
+
+{ among the functions on d's CtDShadow chain (overloads and
+  redeclarations, newest first), the one whose parameter types are call
+  n's argument types exactly; -1 when none or more than one type fits }
+function CxbExactOverload(d, n: Integer): Integer;
+var e, ft, k, i, depth: Integer; ok: Boolean; key, found: AnsiString;
+begin
+  Result := -1;
+  { redeclarations of one function only (declared, then defined): it }
+  key := ''; ok := True;
+  e := d; depth := 0;
+  while (e >= 0) and (depth < 64) do begin
+    Inc(depth);
+    if (CtDKind[e] <> cdkFunc) or (CtDType[e] < 0) then begin ok := False; Break; end;
+    if key = '' then key := CtTypeStr(CtDType[e])
+    else if CtTypeStr(CtDType[e]) <> key then begin ok := False; Break; end;
+    e := CtDShadow[e];
+  end;
+  if ok then begin Result := d; Exit; end;
+  found := '';
+  e := d; depth := 0;
+  while (e >= 0) and (depth < 64) do begin
+    Inc(depth);
+    if (CtDKind[e] = cdkFunc) and (CtDType[e] >= 0) and (CtTKind[CtDType[e]] = ctkFunc) then begin
+      ft := CtDType[e];
+      ok := (CtTFlags[ft] and ctfVariadic) = 0;
+      k := CtNKid[n]; i := 0;
+      while ok and (k >= 0) do begin
+        if i >= CtListLen(CtTList[ft]) then ok := False
+        else if (CxbArgTypeOf(k) < 0) or CtIsRef(CtListAt(CtTList[ft], i)) or
+                (CtTypeStr(CxbArgTypeOf(k)) <> CtTypeStr(CtUnqual(CtListAt(CtTList[ft], i)))) then ok := False;
+        k := CtNNext[k]; Inc(i);
+      end;
+      if ok and (i = CtListLen(CtTList[ft])) then begin
+        key := CtTypeStr(ft);
+        if found = '' then begin found := key; Result := e; end
+        else if key <> found then begin Result := -1; Exit; end;
+      end;
+    end
+    else if CtDKind[e] <> cdkFunc then begin Result := -1; Exit; end;   { a template among them }
+    e := CtDShadow[e];
+  end;
+end;
+
 function CxbValueOnlyArgs(n: Integer): Boolean;
 var k: Integer;
 begin
@@ -765,8 +830,12 @@ begin
   end;
   d := CtNDecl[c];
   if (d < 0) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[c]);
-  if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDShadow[d] >= 0) or (CtDType[d] < 0) then Exit;
-  if CxtDependent(CtDType[d]) or ((CtDFlags[d] and cdfExternC) <> 0) then Exit;
+  if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDType[d] < 0) then Exit;
+  { overloads: the one whose parameters are the arguments' types exactly
+    (g++ resolves `decltype (h (sizeof (T)))` with h(int) and h(unsigned
+    long) to L_Z1hmE); anything less certain stays the bare name }
+  if CtDShadow[d] >= 0 then d := CxbExactOverload(d, n);
+  if (d < 0) or CxtDependent(CtDType[d]) or ((CtDFlags[d] and cdfExternC) <> 0) then Exit;
   Result := d;
 end;
 
