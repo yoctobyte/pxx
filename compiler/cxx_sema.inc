@@ -2367,6 +2367,25 @@ begin
   if withs <> '' then Result := Result + ' [with ' + withs + ']';
 end;
 
+{ do two direct bases of class cls find different members named name? }
+function CxsAmbiguousInBases(cls: Integer; const name: AnsiString): Boolean;
+var bl, i, bc, x, found: Integer;
+begin
+  Result := False;
+  bl := CtDBases[cls];
+  if (bl < 0) or (CtListLen(bl) < 2) then Exit;
+  found := -1;
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    bc := CxsClassOf(CtUnqual(CxsResolveT(CtBType[CtListAt(bl, i)])));
+    if (bc < 0) or (CtDInner[bc] < 0) then Continue;
+    x := CpLookupIn(CtDInner[bc], name);
+    if x < 0 then Continue;
+    if found < 0 then found := x
+    else if x <> found then begin Result := True; Exit; end;
+  end;
+end;
+
 procedure CxsName(n: Integer);
 var d, d0, q, c, iq, bits: Integer; name: AnsiString; v: Int64; sgn: Boolean;
 begin
@@ -2454,6 +2473,18 @@ begin
     Exit;
   end;
   if d < 0 then begin CxsError(n, '`' + name + '` was not declared'); Exit; end;
+  { C::m that C does not declare, found in two of its bases as different
+    members: ambiguous ([class.member.lookup]), so in a substitution a
+    failure. llvm PassManagerInternal.h's ResultHasInvalidateMethod takes
+    &Checker<T>::invalidate, Checker deriving from CheckerBase { int
+    invalidate; } and T, to tell whether T has an invalidate member; the
+    first base's was taken, and every result type was "without" one }
+  if (CxtProbe > 0) and (q >= 0) and (CtSKind[q] = cskClass) and (CtSOwner[q] >= 0) and
+     (CtLookupHere(q, name) < 0) and CxsAmbiguousInBases(CtSOwner[q], name) then
+  begin
+    CxsError(n, '`' + name + '` is ambiguous');
+    Exit;
+  end;
   { a member of a class template's pattern, named unqualified in a
     probe while the pattern's parameters are bound to concrete arguments
     (a member template's default `typename = decltype (conv<T> (get
@@ -7014,7 +7045,7 @@ begin
 end;
 
 procedure CxsNew(n: Integer);
-var t, cls, k, c, el, ecls, lst, last, nx: Integer;
+var t, cls, k, c, el, ecls, lst, last, nx, cq: Integer;
 begin
   CtNType2[n] := CxsResolveT(CtNType2[n]);
   CtNType[n] := CxsResolveT(CtNType[n]);
@@ -7118,9 +7149,20 @@ begin
       NamedBufferAlloc, which allocates room for the buffer name too).
       The standard (void *) form and nothrow keep their direct lowering. }
     k := CtNKid[CtNList[n]];
+    { the allocated class's own placement operator new (or a base's) is
+      looked up first ([expr.new]/12): llvm ConstantsContext.h's `new
+      (AllocMarker) ConstantClass (...)` with User's protected `operator
+      new (size_t, IntrusiveOperandsAllocMarker)` found no global one }
+    cq := -1;
+    cls := CxsClassOf(CtUnqual(t));
+    if (k >= 0) and (CtNA[n] < 0) and (cls >= 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
+       ((CtNIVal[n] and 8) = 0) and
+       (CtDInner[cls] >= 0) and (CxtMemberDecl(cls, 'operator new') >= 0) then
+      cq := CtDInner[cls];
     if (k >= 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and (CtNType[k] >= 0) and
-       (CxsClassOf(CtUnqual(CtNonRef(CtNType[k]))) >= 0) and
-       (CtDName[CxsClassOf(CtUnqual(CtNonRef(CtNType[k])))] <> 'nothrow_t') then
+       ((cq >= 0) or
+        ((CxsClassOf(CtUnqual(CtNonRef(CtNType[k]))) >= 0) and
+         (CtDName[CxsClassOf(CtUnqual(CtNonRef(CtNType[k])))] <> 'nothrow_t'))) then
     begin
       c := CtNode(cnkSizeof, CtNTok[n]);
       CtNType2[c] := t;
@@ -7128,6 +7170,7 @@ begin
       CtNKid[CtNList[n]] := c;
       k := CtNode(cnkName, CtNTok[n]);
       CtNStr[k] := 'operator new';
+      if cq >= 0 then CtNQual[k] := cq;
       CtNA[CtNList[n]] := k;
       CxsSetDone(CtNList[n]);
       CxsDone[CtNList[n]] := False;

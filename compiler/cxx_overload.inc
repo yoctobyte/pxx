@@ -179,8 +179,20 @@ end;
   conversion? Every level adds cv only, and where cv is added below the
   top, every level above is const ([conv.qual], the simple rule). }
 function CxoQualConv(pf, pt: Integer; top: Boolean; var allConst: Boolean): Boolean;
-var cf, ct: Integer;
+var cf, ct, af, at: Integer;
 begin
+  { arrays of one bound: a cv-qualified array is an array of cv-qualified
+    elements ([basic.type.qualifier]/3), and the array is no level of its
+    own. llvm's ArrayRef<OperandType[MaxOperands]> (&OpTypes[0], n) had
+    no viable constructor: `const T *` held its const on the array }
+  af := CtUnqual(pf); at := CtUnqual(pt);
+  if (CtTKind[af] = ctkArray) and (CtTKind[at] = ctkArray) and (CtTN[af] = CtTN[at]) and
+     (CtTSub[af] >= 0) and (CtTSub[at] >= 0) then
+  begin
+    Result := CxoQualConv(CtTyCv(CtTSub[af], CtTCv[CtTSub[af]] or CtTCv[pf]),
+                          CtTyCv(CtTSub[at], CtTCv[CtTSub[at]] or CtTCv[pt]), top, allConst);
+    Exit;
+  end;
   cf := CtTCv[pf]; ct := CtTCv[pt];
   Result := False;
   if (cf and not ct) <> 0 then Exit;                       { dropping a qualifier }
@@ -373,6 +385,8 @@ end;
 { is template m a constructor template that converts (not explicit) }
 procedure CxsPrepClass(cls: Integer); forward;   { cxx_sema.inc }
 function CxsResolveT(t: Integer): Integer; forward;   { cxx_sema.inc }
+function CxsHasUserCtor(cls: Integer): Boolean; forward;   { cxx_sema.inc }
+function CxsIsAggMember(f: Integer): Boolean; forward;   { cxx_sema.inc }
 function CxsInheritedCtors(cls: Integer): Integer; forward;   { cxx_sema.inc }
 
 function CxoIsConvCtorTemplate(m: Integer): Boolean;
@@ -1101,6 +1115,45 @@ begin
   if (CtTKind[t] = ctkSpecial) and not CxtDependent(t) then Result := CxsResolveT(Result);
 end;
 
+{ can braced list n (cnt elements) initialize class c, which declares no
+  constructor, as an aggregate? Elements go to the data members in order;
+  each one to a scalar member, or to a member of a class with
+  constructors, must convert. From the first array or aggregate member on
+  nothing is checked (brace elision may spread an element over it), and
+  neither is a class with bases. More elements than members, all checked,
+  do not fit. llvm Debuginfod's setResponse ({404u, "text/plain", "..."})
+  was ambiguous between HTTPResponse {unsigned, const char *, StringRef}
+  and StreamingHTTPResponse {unsigned, const char *, size_t, ...} }
+function CxoListFitsAggregate(n, c, cnt: Integer): Boolean;
+var f, e, ft, fc: Integer; tmp: TCxoIcs;
+begin
+  Result := True;
+  if (c < 0) or (CtDInner[c] < 0) or (CtDKind[c] = cdkUnion) then Exit;
+  if (CtDBases[c] >= 0) and (CtListLen(CtDBases[c]) > 0) then Exit;
+  f := CtSFirst[CtDInner[c]];
+  e := CtNKid[n];
+  while e >= 0 do
+  begin
+    while (f >= 0) and not CxsIsAggMember(f) do f := CtDNextInScope[f];
+    if f < 0 then begin Result := False; Exit; end;
+    ft := CtDType[f];
+    if ft < 0 then Exit;
+    if (CtTKind[CtUnqual(ft)] = ctkSpecial) and not CxtDependent(CtUnqual(ft)) then ft := CxsResolveT(ft);
+    ft := CtUnqual(ft);
+    if CtTKind[ft] = ctkArray then Exit;
+    fc := CxoClassOf(ft);
+    if (fc >= 0) and not CxsHasUserCtor(fc) then Exit;
+    if (fc < 0) and (CtTKind[ft] = ctkClass) then Exit;
+    if (CtNKind[e] <> cnkInitList) and (CtNType[e] >= 0) then
+    begin
+      CxoIcs(CxoElemType(e), CtNCat[e], e, CtDType[f], True, tmp);
+      if tmp.Kind = cxcNone then begin Result := False; Exit; end;
+    end;
+    f := CtDNextInScope[f];
+    e := CtNNext[e];
+  end;
+end;
+
 function CxoListFitsCtor(n, c: Integer): Boolean;
 var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf, hasPack, cvar: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
 begin
@@ -1310,6 +1363,7 @@ begin
     d := CtDNextInScope[d];
   end;
   Result := any = 0;
+  if Result then Result := CxoListFitsAggregate(n, c, cnt);
 end;
 
 function CxoListIcs0(n, pt: Integer; var s: TCxoIcs): Boolean;

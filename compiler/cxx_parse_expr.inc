@@ -1042,10 +1042,11 @@ begin
 end;
 
 function CpParseUnary: Integer;
-var s: AnsiString; n, save, last, t, k: Integer; isParen, isPl: Boolean;
+var s: AnsiString; n, save, last, t, k: Integer; isParen, isPl, glob: Boolean;
 begin
   { ::new / ::delete: the global allocation functions (sema notes the `::`) }
-  if CpIs('::') and ((CpPeek(1) = 'new') or (CpPeek(1) = 'delete')) then CpNext;
+  glob := CpIs('::') and ((CpPeek(1) = 'new') or (CpPeek(1) = 'delete'));
+  if glob then CpNext;
   s := CpTok;
   if (CpKind = CXK_PUNCT) and ((s = '-') or (s = '+') or (s = '!') or (s = '~') or (s = '*') or
      (s = '&') or (s = '++') or (s = '--')) then
@@ -1122,6 +1123,8 @@ begin
   if (s = 'new') then
   begin
     n := CtNode(cnkNew, CpP);
+    { ::new: bit 8, the class's own allocation functions are not looked up }
+    if glob then CtNIVal[n] := 8;
     CpNext;
     if CpIs('(') then
     begin
@@ -1661,13 +1664,17 @@ begin
       `K (BC ()).Sep (&r)` is a functional cast and a call, though
       `K (BC ())` alone declares a function BC (leveldb's dbformat_test,
       InternalKeyComparator (BytewiseComparator ()).FindShortestSeparator) }
+    { ...and they hold no comma of their own, only a parameter list's,
+      nested deeper: `WithColor (errs (), Warn ? a : b) << s;` is a
+      functional cast (llvm MarkupFilter.cpp), not a function errs }
     if Result then
     begin
       CpRestore(save);
       CpParseDeclSpecs(sp);
       k := 0;
       repeat
-        if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k);
+        if CpIs('(') then Inc(k) else if CpIs(')') then Dec(k)
+        else if (k = 1) and CpIs(',') then Result := False;
         CpNext;
       until (k = 0) or (CpKind = CXK_EOF);
       if CpIs('.') or CpIs('->') then Result := False;

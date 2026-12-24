@@ -83,6 +83,16 @@ begin
   Result := t;
 end;
 
+function CxsHasUserCtor(cls: Integer): Boolean;
+begin
+  Result := False;
+end;
+
+function CxsIsAggMember(f: Integer): Boolean;
+begin
+  Result := CtDKind[f] = cdkField;
+end;
+
 function CxsInheritedCtors(cls: Integer): Integer;
 begin
   Result := -1;
