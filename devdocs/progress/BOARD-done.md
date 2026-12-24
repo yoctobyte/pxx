@@ -2681,6 +2681,7 @@ should not read it to find out what to do. Grep it freely._
 | bug-nilpy-for-range-loop-counter-is-32-bit-and-never-terminates | N | 70 | bug | NilPy: a `for i in range(...)` counter is allocated tyInteger (4 bytes), so a bound at or past 2^31 wraps — range(3000000000, 3000000003) starts at -1294967296 and loops forever, while list(range(...)) of the same bounds is correct | — |
 | bug-nilpy-for-rejects-an-inline-suite | N | 35 | bug | NilPy: `for i in r: body` on one line is a parse error, while `if c: body` and `while c: body` both accept the same inline suite | — |
 | bug-nilpy-for-variable-reused-after-a-non-string-binding-iterates-garbage | N | 70 | bug | A `for` variable that was previously bound to a non-string value iterates GARBAGE | — |
+| bug-nilpy-four-remaining-absent-builtins | N | 12 | bug | The residue of the 2026-08-12 builtin sweep: `slice`, `dir`, `vars`, `memoryview` are `undefined variable`, and `complex` is a numeric TYPE this dialect does not have rather than a missing name. None has appeared in any corpus scan. | — |
 | bug-nilpy-from-import-as-alias-is-discarded | N | 60 | bug | `from mod import NAME as ALIAS` — the alias is parsed and thrown away | — |
 | bug-nilpy-function-level-import-drops-body | N | 70 | bug | An import inside a function body — and the fix that silently emptied the body | — |
 | bug-nilpy-function-local-assignment-clobbers-module-global | N | 80 | bug | A function-local assignment WRITES the module global of the same name | — |
