@@ -16,4 +16,4 @@ them apart, on all three routes: `ValueError(None)`, `def f(x): ValueError(x)`
 and a class held in a variable. KeyError.Create does the same.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 244c7653b4.

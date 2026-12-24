@@ -36,4 +36,4 @@ annotated class would get Variant fields. The field pass needs a scan that
 leaves annotations out.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 244c7653b4.
