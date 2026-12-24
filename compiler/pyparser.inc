@@ -13613,6 +13613,7 @@ begin
   Result := callNode;
 end;
 
+function PySliceIdxNode(n: Integer; isStep: Boolean): Integer; forward;
 function PyStrMethodFinish(const mname: AnsiString;
                            argHead, lastArg, argCount: Integer): Integer; forward;
 
@@ -14143,6 +14144,14 @@ begin
     else if i = 3 then pname := pname + '_range'
     else if i <> 1 then
       Error('Nil Python: str method .' + mname + '() takes one to three arguments');
+    { the window's ends, as slice bounds }
+    k := ASTRight[argNode];
+    if k >= 0 then k := ASTRight[k];
+    while k >= 0 do
+    begin
+      ASTLeft[k] := PySliceIdxNode(ASTLeft[k], False);
+      k := ASTRight[k];
+    end;
     { `s.startswith(("a", "b"))` — Python's TUPLE-of-prefixes form, which
       answers True if ANY matches. The single AnsiString parameter turned a
       tuple argument into text that matches nothing, so it silently answered
@@ -16972,6 +16981,36 @@ begin
   ASTTk[Result] := Ord(tyInteger);
 end;
 
+{ A slice bound (or step) on its way into pylib's Integer parameter: None and a
+  number past the Integer range are settled at run time (pyslice_idx). A small
+  literal and an Integer need nothing. }
+function PySliceIdxNode(n: Integer; isStep: Boolean): Integer;
+var tk: TTypeKind; pi, a, c: Integer; nm: AnsiString;
+begin
+  PySliceIdxNode := n;
+  if n < 0 then Exit;
+  tk := IntToTypeKind(ASTTk[n]);
+  if (tk = tyVariant) or (tk = tyPromoInt32) or (tk = tyPromoInt64) then
+  begin
+    if isStep then nm := 'pyslice_step_v' else nm := 'pyslice_idx_v';
+  end
+  else if tk = tyInt64 then
+  begin
+    if (ASTKind[n] = AN_INT_LIT) and (ASTIVal[n] <= 2147483647) and
+       (ASTIVal[n] >= -2147483647) then Exit;
+    nm := 'pyslice_idx';
+  end
+  else Exit;
+  pi := FindProc(nm);
+  if pi < 0 then Exit;
+  a := AllocNode(AN_ARG); ASTLeft[a] := n; ASTRight[a] := -1;
+  c := AllocNode(AN_CALL);
+  ASTIVal[c] := pi;
+  ASTTk[c] := Ord(tyInteger);
+  ASTLeft[c] := a;
+  PySliceIdxNode := c;
+end;
+
 { base[lo:hi] or base[lo:hi:step] as a VALUE. Picks the pylib function by
   element type so each container keeps its own result type: str -> str, bytes
   -> bytes, list -> list.
@@ -16996,6 +17035,9 @@ begin
   loNode := PyIndexCoerce(loNode);
   hiNode := PyIndexCoerce(hiNode);
   if stepNode >= 0 then stepNode := PyIndexCoerce(stepNode);
+  loNode := PySliceIdxNode(loNode, False);
+  hiNode := PySliceIdxNode(hiNode, False);
+  stepNode := PySliceIdxNode(stepNode, True);
   pname := '';
   retTk := tyInteger;
   if stepNode >= 0 then suffix := '_step' else suffix := '';

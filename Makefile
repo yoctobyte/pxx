@@ -6369,6 +6369,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b39_2 | diff -u test/test_nilpy_print_through_a_value_takes_keywords.expected -
 	./$(COMPILER) test/test_nilpy_tomllib_module.npy $(TESTTMP)/test_nilpy_b39_3
 	$(TESTTMP)/test_nilpy_b39_3 | diff -u test/test_nilpy_tomllib_module.expected -
+	./$(COMPILER) test/test_nilpy_slice_bounds_of_any_size.npy $(TESTTMP)/test_nilpy_b40_0
+	$(TESTTMP)/test_nilpy_b40_0 | diff -u test/test_nilpy_slice_bounds_of_any_size.expected -
+	./$(COMPILER) test/test_nilpy_zlib_objects.npy $(TESTTMP)/test_nilpy_b40_1
+	$(TESTTMP)/test_nilpy_b40_1 | diff -u test/test_nilpy_zlib_objects.expected -
+	./$(COMPILER) test/test_nilpy_gzip_module.npy $(TESTTMP)/test_nilpy_b40_2
+	$(TESTTMP)/test_nilpy_b40_2 | diff -u test/test_nilpy_gzip_module.expected -
+	./$(COMPILER) test/test_nilpy_open_checks_its_mode.npy $(TESTTMP)/test_nilpy_b40_3
+	$(TESTTMP)/test_nilpy_b40_3 | diff -u test/test_nilpy_open_checks_its_mode.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1

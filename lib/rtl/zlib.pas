@@ -85,10 +85,7 @@ procedure DeflateZlib(const src: TByteArray; var dst: TByteArray; level: Integer
   wrong body (mimic_array.pas:89, bug-n-an-overloaded-constructor-is-picked-by-
   name-ignoring-argument-type).
 
-  STILL NOT IMPLEMENTED, stated rather than left to be discovered:
-  `compressobj`, `decompressobj` (the incremental objects) and the `Z_*`
-  constants. No program has asked for them — but ZLIB_VERSION now has one, see
-  below. }
+  The incremental objects are TZCompress and TZDecompress, below. }
 
 { `zlib.ZLIB_VERSION`. CPython's names the libz it was BUILT AGAINST; there is no
   libz here, this unit is a from-scratch RFC 1950 / 1951 implementation, so any
@@ -152,8 +149,93 @@ type
     application binds here. }
   error = class(Exception) end;
 
-function compress(const data: Variant; const level: Variant = -1): TPyBytes;
-function decompress(const data: Variant): TPyBytes;
+const
+  Z_NO_FLUSH = 0; Z_PARTIAL_FLUSH = 1; Z_SYNC_FLUSH = 2; Z_FULL_FLUSH = 3;
+  Z_FINISH = 4; Z_BLOCK = 5; Z_TREES = 6;
+  Z_NO_COMPRESSION = 0; Z_BEST_SPEED = 1; Z_BEST_COMPRESSION = 9;
+  Z_DEFAULT_COMPRESSION = -1;
+  Z_DEFAULT_STRATEGY = 0; Z_FILTERED = 1; Z_HUFFMAN_ONLY = 2; Z_RLE = 3; Z_FIXED = 4;
+  DEFLATED = 8; MAX_WBITS = 15; DEF_MEM_LEVEL = 8; DEF_BUF_SIZE = 16384;
+
+type
+  { One Huffman code: a table for codes of up to 10 bits, the counts per length
+    and the symbols in code order for the longer ones. }
+  TZCodes = record
+    fast:  array[0..1023] of Integer;    { sym shl 4 or length; 0 = longer or none }
+    count: array[0..15] of Integer;
+    symb:  array[0..319] of Integer;
+  end;
+
+  { What zlib.decompressobj returns. All state is in the object, and every step
+    either completes or leaves the state as it was, so input may arrive in
+    pieces of any size. }
+  TZDecompress = class
+  private
+    FIn: TByteArray; FPos: Integer;      { this call's input }
+    FBits: QWord; FCnt: Integer;         { bits taken from it and not used yet }
+    FShort: Boolean;                     { the last step needs more input }
+    FState, FWrap, FWbits: Integer;
+    FHdr, FHdrLeft, FFlags: Integer;     { gzip header }
+    FLast: Boolean;                      { in the final block }
+    FStored: Integer;                    { bytes left of a stored block }
+    FNLit, FNDist, FNClc, FIdx: Integer; { a dynamic block's header }
+    FLens: array[0..319] of Integer;
+    FLit, FDst: TZCodes;
+    FOut: TByteArray;                    { history, then what is not returned yet }
+    FLen, FRet, FSummed: Integer;
+    FSum, FTotal, FWant: LongWord;
+    FDict: TByteArray;
+    procedure Fill;
+    function Take(n: Integer): Integer;
+    function Decode(const h: TZCodes): Integer;
+    procedure Put(b: Integer);
+    procedure Header;
+    procedure Block;
+    procedure Lengths;
+    procedure Codes(limit: Integer);
+    procedure Trailer;
+    procedure SumUp;
+    procedure Run(limit: Integer);
+    function Collect(limit: Integer): TPyBytes;
+  public
+    unused_data: TPyBytes;
+    unconsumed_tail: TPyBytes;
+    eof: Boolean;
+    constructor Create(wbits: Integer; const zdict: Variant);
+    destructor Destroy; override;
+    function decompress(const data: Variant; const max_length: Variant = 0): TPyBytes;
+    function flush(const length: Variant = 0): TPyBytes;
+    function copy: TZDecompress;
+  end;
+
+  { What zlib.compressobj returns. Input is collected and compressed a quarter of
+    a megabyte at a time. }
+  TZCompress = class
+  private
+    FBuf: TByteArray; FLen: Integer;
+    FLevel, FWrap, FWbits: Integer;
+    FHead, FDone: Boolean;
+    FSum, FTotal: LongWord;
+    FDictId: Int64;                      { -1 = no dictionary }
+    procedure Head(b: TPyBytes);
+    procedure Emit(b: TPyBytes; last: Boolean);
+  public
+    constructor Create(level, wbits: Integer; const zdict: Variant);
+    function compress(const data: Variant): TPyBytes;
+    function flush(const mode: Variant = 4): TPyBytes;
+    function copy: TZCompress;
+  end;
+
+{ wbits: 9..15 a zlib stream, -9..-15 a bare deflate stream, 25..31 gzip, and for
+  decompression 40..47 whichever of zlib and gzip it is, 0 the header's size. }
+function compress(const data: Variant; const level: Variant = -1;
+                  const wbits: Variant = 15): TPyBytes;
+function decompress(const data: Variant; const wbits: Variant = 15;
+                    const bufsize: Variant = 16384): TPyBytes;
+function compressobj(const level: Variant = -1; const method: Variant = 8;
+                     const wbits: Variant = 15; const memLevel: Variant = 8;
+                     const strategy: Variant = 0; const zdict: Variant = 0.5): TZCompress;
+function decompressobj(const wbits: Variant = 15; const zdict: Variant = 0.5): TZDecompress;
 
 implementation
 
@@ -170,6 +252,8 @@ var
   gDst:     TByteArray;
   gDLen:    Integer;
   gDefDst:  TByteArray;   { module-global deflate output buffer }
+  gDefMore: Boolean;      { more blocks follow: none is final, and an empty stored
+                            block brings the output to a byte boundary }
   { HOW MANY TRAILING BYTES OF gData ARE A CHECKSUM AND NOT DEFLATE DATA.
     InflateStored used the literal 4 for this, which is right for zlib, WRONG for
     a raw RFC 1951 stream (no trailer at all) and wrong for gzip (CRC32 + ISIZE =
@@ -813,7 +897,7 @@ begin
   nBlocks := (srcLen + 65534) div 65535;
   if nBlocks = 0 then nBlocks := 1;
   { 2 header + nBlocks*(1+4) + srcLen + 4 adler }
-  SetLength(gDefDst, 2 + nBlocks * 5 + srcLen + 4);
+  SetLength(gDefDst, 2 + nBlocks * 5 + srcLen + 5 + 4);
   n := 0;
 
   gDefDst[n] := $78; n := n + 1;  { CMF: deflate, window 32K }
@@ -823,7 +907,7 @@ begin
   repeat
     blockLen := srcLen - pos;
     if blockLen > 65535 then blockLen := 65535;
-    if pos + blockLen >= srcLen then
+    if (pos + blockLen >= srcLen) and not gDefMore then
       gDefDst[n] := 1
     else
       gDefDst[n] := 0;
@@ -841,6 +925,12 @@ begin
     end;
     pos := pos + blockLen;
   until pos >= srcLen;
+  if gDefMore then
+  begin
+    gDefDst[n] := 0; gDefDst[n + 1] := 0; gDefDst[n + 2] := 0;
+    gDefDst[n + 3] := 255; gDefDst[n + 4] := 255;
+    n := n + 5;
+  end;
 
   ad := hashing.Adler32(src);   { qualified -- see the note in InflateZlib }
   gDefDst[n] := Byte((ad shr 24) and $FF); n := n + 1;
@@ -1571,6 +1661,17 @@ begin
   end;
 end;
 
+{ The end of the block; with more to follow, an empty stored block after it }
+procedure EndBlock;
+begin
+  if gDefMore then PutBits(0, 3);
+  FlushBits;
+  if gDefMore then
+  begin
+    DefPutByte(0); DefPutByte(0); DefPutByte(255); DefPutByte(255);
+  end;
+end;
+
 procedure DeflateZlib(const src: TByteArray; var dst: TByteArray; level: Integer);
 var i, cmf, flg, maxChain, niceLen, maxLazy: Integer;
     storedLen, nBlocks, headerEnd, fixedN, dynN, numLit, numDist: Integer;
@@ -1633,29 +1734,29 @@ begin
     Fixed goes first so that, if it wins, the buffer only has to be rebuilt once
     rather than the dynamic bytes being stashed somewhere. }
   DefResetTo(headerEnd);
-  PutBits(1, 1);      { BFINAL = 1: one block for the whole input }
+  PutBits(1 - Ord(gDefMore), 1);      { BFINAL = 1: one block for the whole input }
   PutBits(1, 2);      { BTYPE  = 01: fixed Huffman }
   LoadFixedTables;
   EmitTokens;
-  FlushBits;
+  EndBlock;
   fixedN := gDefN;
 
   DefResetTo(headerEnd);
-  PutBits(1, 1);
+  PutBits(1 - Ord(gDefMore), 1);
   PutBits(2, 2);      { BTYPE = 10: dynamic Huffman }
   EmitDynamicHeader(numLit, numDist);
   EmitTokens;
-  FlushBits;
+  EndBlock;
   dynN := gDefN;
 
   if fixedN <= dynN then
   begin
     DefResetTo(headerEnd);
-    PutBits(1, 1);
+    PutBits(1 - Ord(gDefMore), 1);
     PutBits(1, 2);
     LoadFixedTables;
     EmitTokens;
-    FlushBits;
+    EndBlock;
   end;
 
   SetLength(gTokA, 0);
@@ -1780,27 +1881,732 @@ begin
   Result := BytesToPy(a);
 end;
 
-function compress(const data: Variant; const level: Variant = -1): TPyBytes;
-var src, dst: TByteArray; lv: Integer;
+{ ---- the incremental inflater ---- }
+
+const
+  zsHeader = 0; zsDictId = 1; zsBlock = 2; zsStoredLen = 3; zsStored = 4;
+  zsClc = 5; zsLens = 6; zsCodes = 7; zsTrailer = 8; zsDone = 9;
+  zwRaw = 0; zwZlib = 1; zwGzip = 2; zwAuto = 3;
+
+procedure ZFail(const msg: AnsiString);
 begin
-  src := PyBytesToArray(data);
-  { An absent level is CPython's -1, which DeflateZlib reads as 6. Through
-    PyArgInt rather than a bare pynone test so the two spellings of "default"
-    stay one value in one place, and so this parameter is covered by the same
-    absence handling as the checksum seeds. }
-  lv := Integer(PyArgInt(level, -1));
-  DeflateZlib(src, dst, lv);
-  Result := ArrayToPyBytes(dst);
+  raise error.Create('Error -3 while decompressing data: ' + msg);
 end;
 
-function decompress(const data: Variant): TPyBytes;
-var src, dst: TByteArray; err: AnsiString;
+{ False when the lengths describe no code. An incomplete code is only allowed
+  as a single code of one bit, and not for the code lengths' own code. }
+function ZBuild(var h: TZCodes; const lens: array of Integer; first, n: Integer;
+                strict: Boolean): Boolean;
+var i, k, l, left, code, idx, r, step, top: Integer;
+    offs: array[0..16] of Integer;
 begin
+  ZBuild := False;
+  for i := 0 to 15 do h.count[i] := 0;
+  for i := 0 to 1023 do h.fast[i] := 0;
+  for i := 0 to n - 1 do Inc(h.count[lens[first + i]]);
+  h.count[0] := 0;
+  left := 1; top := 0;
+  for l := 1 to 15 do
+  begin
+    left := left * 2 - h.count[l];
+    if left < 0 then Exit;
+    if h.count[l] > 0 then top := l;
+  end;
+  if (left > 0) and (top > 0) and (strict or (top > 1)) then Exit;
+  if strict and (top = 0) then Exit;
+  offs[1] := 0;
+  for l := 1 to 15 do offs[l + 1] := offs[l] + h.count[l];
+  for i := 0 to n - 1 do
+  begin
+    l := lens[first + i];
+    if l > 0 then begin h.symb[offs[l]] := i; Inc(offs[l]); end;
+  end;
+  code := 0; idx := 0;
+  for l := 1 to 10 do
+  begin
+    for k := 1 to h.count[l] do
+    begin
+      r := RevBits(code, l);
+      step := 1 shl l;
+      while r < 1024 do begin h.fast[r] := (h.symb[idx] shl 4) or l; r := r + step; end;
+      Inc(code); Inc(idx);
+    end;
+    code := code * 2;
+  end;
+  ZBuild := True;
+end;
+
+function ZClone(const a: TByteArray; n: Integer): TByteArray;
+var i: Integer; r: TByteArray;
+begin
+  SetLength(r, n);
+  for i := 0 to n - 1 do r[i] := a[i];
+  ZClone := r;
+end;
+
+constructor TZDecompress.Create(wbits: Integer; const zdict: Variant);
+begin
+  FWbits := wbits;
+  if (wbits <= -8) and (wbits >= -15) then begin FWrap := zwRaw; FState := zsBlock; end
+  else if (wbits = 0) or ((wbits >= 8) and (wbits <= 15)) then FWrap := zwZlib
+  else if (wbits >= 24) and (wbits <= 31) then FWrap := zwGzip
+  else if (wbits >= 40) and (wbits <= 47) then FWrap := zwAuto
+  else raise ValueError.Create('Invalid initialization option');
+  if wbits > 15 then FWbits := wbits and 15;
+  if pyvar_is_objtag(zdict) then
+  begin
+    FDict := PyBytesToArray(zdict);
+    if FWrap = zwRaw then
+    begin
+      FLen := Length(FDict);
+      FOut := ZClone(FDict, FLen);
+      FRet := FLen; FSummed := FLen;
+    end;
+  end;
+  unused_data := TPyBytes.Create;
+  unconsumed_tail := TPyBytes.Create;
+end;
+
+destructor TZDecompress.Destroy;
+begin
+  PXXObjRelease(Pointer(unused_data));
+  PXXObjRelease(Pointer(unconsumed_tail));
+  inherited Destroy;
+end;
+
+procedure TZDecompress.Fill;
+begin
+  while (FCnt <= 48) and (FPos < Length(FIn)) do
+  begin
+    FBits := FBits or (QWord(FIn[FPos]) shl FCnt);
+    FCnt := FCnt + 8;
+    Inc(FPos);
+  end;
+end;
+
+{ n bits, or FShort }
+function TZDecompress.Take(n: Integer): Integer;
+begin
+  Take := 0;
+  if n > FCnt then begin FShort := True; Exit; end;
+  Take := Integer(FBits and ((QWord(1) shl n) - 1));
+  FBits := FBits shr n;
+  FCnt := FCnt - n;
+end;
+
+{ A symbol, or -1 for a code that is none. The bits above FCnt are 0. }
+function TZDecompress.Decode(const h: TZCodes): Integer;
+var e, l, code, first, index: Integer; b: QWord;
+begin
+  Decode := -1;
+  e := h.fast[Integer(FBits and 1023)];
+  l := e and 15;
+  if l > 0 then
+  begin
+    if l > FCnt then begin FShort := True; Exit; end;
+    FBits := FBits shr l;
+    FCnt := FCnt - l;
+    Decode := e shr 4;
+    Exit;
+  end;
+  code := 0; first := 0; index := 0; b := FBits;
+  for l := 1 to 15 do
+  begin
+    if l > FCnt then begin FShort := True; Exit; end;
+    code := code or Integer(b and 1);
+    b := b shr 1;
+    if code - h.count[l] < first then
+    begin
+      FBits := FBits shr l;
+      FCnt := FCnt - l;
+      Decode := h.symb[index + code - first];
+      Exit;
+    end;
+    index := index + h.count[l];
+    first := (first + h.count[l]) * 2;
+    code := code * 2;
+  end;
+end;
+
+procedure TZDecompress.Put(b: Integer);
+begin
+  if FLen >= Length(FOut) then SetLength(FOut, FLen * 2 + 1024);
+  FOut[FLen] := Byte(b);
+  Inc(FLen);
+end;
+
+{ zlib: two bytes. gzip: a byte at a time, FHdr says where. }
+procedure TZDecompress.Header;
+var v, b: Integer;
+begin
+  if FWrap <> zwGzip then
+  begin
+    if FCnt < 16 then begin FShort := True; Exit; end;
+    v := Integer(FBits and $FFFF);
+    if (FWrap = zwAuto) and (v = $8B1F) then begin FWrap := zwGzip; Exit; end;
+    FWrap := zwZlib;
+    v := Take(16);
+    if (((v and 255) * 256 + (v shr 8)) mod 31) <> 0 then ZFail('incorrect header check');
+    if (v and 15) <> 8 then ZFail('unknown compression method');
+    b := ((v shr 4) and 15) + 8;
+    if (b > 15) or ((FWbits <> 0) and (b > FWbits)) then ZFail('invalid window size');
+    FSum := 1;
+    if (v and $2000) <> 0 then FState := zsDictId else FState := zsBlock;
+    Exit;
+  end;
+  b := Take(8);
+  if FShort then Exit;
+  { FHdr: 0..9 the fixed part, 10/11 the extra field's length, 12 the field,
+    13 the name, 14 the comment, 15/16 the header's checksum }
+  if FHdr <= 9 then
+  begin
+    { the magic number is judged as a whole, and so are method and flags }
+    if (FHdr = 0) or (FHdr = 2) then FHdrLeft := b;
+    if (FHdr = 1) and ((FHdrLeft <> $1F) or (b <> $8B)) then ZFail('incorrect header check');
+    if FHdr = 3 then
+    begin
+      if FHdrLeft <> 8 then ZFail('unknown compression method');
+      if (b and $E0) <> 0 then ZFail('unknown header flags set');
+      FFlags := b;
+    end;
+  end;
+  if (FHdr <= 14) and ((FFlags and 2) <> 0) or (FHdr <= 3) then FWant := CRC32Update(FWant, Byte(b));
+  case FHdr of
+    10: FHdrLeft := b;
+    11: FHdrLeft := FHdrLeft + b * 256;
+    12: begin Dec(FHdrLeft); if FHdrLeft > 0 then Exit; end;
+    13, 14: if b <> 0 then Exit;
+    15: if b <> Integer((FWant xor LongWord($FFFFFFFF)) and 255) then ZFail('header crc mismatch');
+    16: if b <> Integer(((FWant xor LongWord($FFFFFFFF)) shr 8) and 255) then ZFail('header crc mismatch');
+  end;
+  Inc(FHdr);
+  if (FHdr = 10) and ((FFlags and 4) = 0) then FHdr := 13;
+  if (FHdr = 12) and (FHdrLeft = 0) then FHdr := 13;
+  if (FHdr = 13) and ((FFlags and 8) = 0) then FHdr := 14;
+  if (FHdr = 14) and ((FFlags and 16) = 0) then FHdr := 15;
+  if (FHdr = 15) and ((FFlags and 2) = 0) then FHdr := 17;
+  if FHdr = 17 then begin FSum := 0; FState := zsBlock; end;
+end;
+
+{ A block's header, up to where its data or its codes start }
+procedure TZDecompress.Block;
+var v: Integer;
+begin
+  if FState = zsBlock then
+  begin
+    if FLast then
+    begin
+      Take(FCnt and 7);
+      FHdr := 0; FWant := 0;
+      if FWrap = zwRaw then FState := zsDone else FState := zsTrailer;
+      Exit;
+    end;
+    v := Take(3);
+    if FShort then Exit;
+    FLast := (v and 1) <> 0;
+    case v shr 1 of
+      0: begin Take(FCnt and 7); FState := zsStoredLen; end;
+      1: begin
+           for v := 0 to 143 do FLens[v] := 8;
+           for v := 144 to 255 do FLens[v] := 9;
+           for v := 256 to 279 do FLens[v] := 7;
+           for v := 280 to 287 do FLens[v] := 8;
+           for v := 288 to 319 do FLens[v] := 5;
+           ZBuild(FLit, FLens, 0, 288, False);
+           ZBuild(FDst, FLens, 288, 32, False);
+           FState := zsCodes;
+         end;
+      2: begin FIdx := -1; FState := zsClc; end;
+    else
+      ZFail('invalid block type');
+    end;
+  end
+  else if FState = zsStoredLen then
+  begin
+    if FCnt < 32 then begin FShort := True; Exit; end;
+    FStored := Take(16);
+    if Take(16) <> 65535 - FStored then ZFail('invalid stored block lengths');
+    FState := zsStored;
+  end
+  else if FIdx < 0 then
+  begin
+    v := Take(14);
+    if FShort then Exit;
+    FNLit := (v and 31) + 257;
+    FNDist := ((v shr 5) and 31) + 1;
+    FNClc := (v shr 10) + 4;
+    if (FNLit > 286) or (FNDist > 30) then ZFail('too many length or distance symbols');
+    for v := 0 to 18 do FLens[v] := 0;
+    FIdx := 0;
+  end
+  else if FIdx < FNClc then
+  begin
+    v := Take(3);
+    if FShort then Exit;
+    FLens[CLCL_ORDER[FIdx]] := v;
+    Inc(FIdx);
+  end
+  else
+  begin
+    if not ZBuild(FLit, FLens, 0, 19, True) then ZFail('invalid code lengths set');
+    FIdx := 0;
+    FState := zsLens;
+  end;
+end;
+
+{ The code lengths of a dynamic block, a symbol at a time }
+procedure TZDecompress.Lengths;
+var sym, n, v, cnt: Integer; bits: QWord;
+begin
+  if FIdx >= FNLit + FNDist then
+  begin
+    if FLens[256] = 0 then ZFail('invalid code -- missing end-of-block');
+    if not ZBuild(FDst, FLens, FNLit, FNDist, False) then ZFail('invalid distances set');
+    if not ZBuild(FLit, FLens, 0, FNLit, False) then ZFail('invalid literal/lengths set');
+    FState := zsCodes;
+    Exit;
+  end;
+  bits := FBits; cnt := FCnt;
+  sym := Decode(FLit);
+  if FShort then Exit;
+  if sym < 16 then begin FLens[FIdx] := sym; Inc(FIdx); Exit; end;
+  v := 0;
+  if sym = 16 then
+  begin
+    n := Take(2) + 3;
+    if not FShort then
+    begin
+      if FIdx = 0 then ZFail('invalid bit length repeat');
+      v := FLens[FIdx - 1];
+    end;
+  end
+  else if sym = 17 then n := Take(3) + 3
+  else n := Take(7) + 11;
+  if FShort then begin FBits := bits; FCnt := cnt; Exit; end;
+  if FIdx + n > FNLit + FNDist then ZFail('invalid bit length repeat');
+  while n > 0 do begin FLens[FIdx] := v; Inc(FIdx); Dec(n); end;
+end;
+
+procedure TZDecompress.Codes(limit: Integer);
+var sym, n, d, i, cnt: Integer; bits: QWord;
+begin
+  while FLen - FRet < limit do
+  begin
+    Fill;
+    bits := FBits; cnt := FCnt;
+    sym := Decode(FLit);
+    if FShort then Exit;
+    if sym < 0 then ZFail('invalid literal/length code');
+    if sym < 256 then
+    begin
+      if FLen >= Length(FOut) then SetLength(FOut, FLen * 2 + 1024);
+      FOut[FLen] := Byte(sym);
+      Inc(FLen);
+      Continue;
+    end;
+    if sym = 256 then begin FState := zsBlock; Exit; end;
+    if sym > 285 then ZFail('invalid literal/length code');
+    n := LEN_BASE[sym - 257] + Take(LEN_EXTRA[sym - 257]);
+    d := 0;
+    if not FShort then
+    begin
+      sym := Decode(FDst);
+      if not FShort then
+      begin
+        if (sym < 0) or (sym > 29) then ZFail('invalid distance code');
+        d := DIST_BASE[sym] + Take(DIST_EXTRA[sym]);
+      end;
+    end;
+    if FShort then begin FBits := bits; FCnt := cnt; Exit; end;
+    if d > FLen then ZFail('invalid distance too far back');
+    if FLen + n > Length(FOut) then SetLength(FOut, (FLen + n) * 2 + 1024);
+    for i := 1 to n do
+    begin
+      FOut[FLen] := FOut[FLen - d];
+      Inc(FLen);
+    end;
+  end;
+end;
+
+{ The checksum and size of what came out since the last time }
+procedure TZDecompress.SumUp;
+var a, b, c: LongWord; i: Integer;
+begin
+  if FWrap = zwGzip then
+  begin
+    c := FSum xor LongWord($FFFFFFFF);
+    for i := FSummed to FLen - 1 do c := CRC32Update(c, FOut[i]);
+    FSum := c xor LongWord($FFFFFFFF);
+  end
+  else if FWrap = zwZlib then
+  begin
+    a := FSum and $FFFF; b := FSum shr 16;
+    for i := FSummed to FLen - 1 do
+    begin
+      a := a + FOut[i];
+      if a >= 65521 then a := a - 65521;
+      b := b + a;
+      if b >= 65521 then b := b - 65521;
+    end;
+    FSum := (b shl 16) or a;
+  end;
+  FTotal := FTotal + LongWord(FLen - FSummed);
+  FSummed := FLen;
+end;
+
+procedure TZDecompress.Trailer;
+var b: Integer;
+begin
+  b := Take(8);
+  if FShort then Exit;
+  if FWrap = zwZlib then FWant := (FWant shl 8) or LongWord(b)
+  else FWant := FWant or (LongWord(b) shl ((FHdr and 3) * 8));
+  Inc(FHdr);
+  if FHdr = 4 then
+  begin
+    SumUp;
+    if FWant <> FSum then ZFail('incorrect data check');
+    FWant := 0;
+    if FWrap = zwZlib then FState := zsDone;
+  end
+  else if FHdr = 8 then
+  begin
+    if FWant <> FTotal then ZFail('incorrect length check');
+    FState := zsDone;
+  end;
+end;
+
+{ Go on until the input is used up, the stream ends or `limit` bytes wait }
+procedure TZDecompress.Run(limit: Integer);
+var i: Integer; id: LongWord;
+begin
+  FShort := False;
+  while not FShort and (FState <> zsDone) do
+  begin
+    { a full output still lets the end of the stream through, as zlib does }
+    if (FLen - FRet >= limit) and (FState < zsTrailer) and
+       not ((FState = zsBlock) and FLast) then Break;
+    Fill;
+    case FState of
+      zsHeader:
+        begin
+          if (FHdr = 0) and (FWrap = zwGzip) and (FFlags = 0) then FWant := LongWord($FFFFFFFF);
+          Header;
+        end;
+      zsDictId:
+        begin
+          if FCnt < 32 then begin FShort := True; Break; end;
+          id := 0;
+          for i := 1 to 4 do id := (id shl 8) or LongWord(Take(8));
+          if Length(FDict) = 0 then
+            raise error.Create('Error 2 while decompressing data');
+          if id <> hashing.Adler32(FDict) then
+            raise error.Create('Error -3 while setting zdict: incorrect data check');
+          FLen := Length(FDict);
+          FOut := ZClone(FDict, FLen);
+          FRet := FLen; FSummed := FLen;
+          FState := zsBlock;
+        end;
+      zsBlock, zsStoredLen, zsClc: Block;
+      zsStored:
+        begin
+          while (FStored > 0) and (FLen - FRet < limit) and (FCnt >= 8) do
+          begin
+            Put(Take(8));
+            Dec(FStored);
+            if FCnt < 8 then Fill;
+          end;
+          if FStored = 0 then FState := zsBlock
+          else if FCnt < 8 then FShort := True;
+        end;
+      zsLens: Lengths;
+      zsCodes: Codes(limit);
+      zsTrailer: Trailer;
+    end;
+  end;
+end;
+
+function TZDecompress.Collect(limit: Integer): TPyBytes;
+var n, i, keep: Integer; part: TByteArray; b: Byte;
+begin
+  SumUp;
+  n := FLen - FRet;
+  if n > limit then n := limit;
+  SetLength(part, n);
+  for i := 0 to n - 1 do part[i] := FOut[FRet + i];
+  FRet := FRet + n;
+  { only the last 32 KiB can be copied from }
+  keep := FRet - 32768;
+  if keep > 65536 then
+  begin
+    for i := keep to FLen - 1 do begin b := FOut[i]; FOut[i - keep] := b; end;
+    FLen := FLen - keep; FRet := FRet - keep; FSummed := FSummed - keep;
+  end;
+  Collect := BytesToPy(part);
+end;
+
+function ZRest(const a: TByteArray; from: Integer): TPyBytes;
+var i: Integer; r: TByteArray;
+begin
+  SetLength(r, Length(a) - from);
+  for i := from to Length(a) - 1 do r[i - from] := a[i];
+  ZRest := BytesToPy(r);
+end;
+
+function TZDecompress.decompress(const data: Variant; const max_length: Variant): TPyBytes;
+var limit: Integer; m: Int64; old: TPyBytes;
+begin
+  m := PyArgInt(max_length, 0);
+  if m < 0 then raise ValueError.Create('max_length must be non-negative');
+  if (m = 0) or (m > $7FFFFFFF) then limit := $7FFFFFFF else limit := Integer(m);
+  FIn := PyBytesToArray(data);
+  FPos := 0;
+  if not Self.eof then Run(limit);
+  { whole bytes that were taken and not used go back }
+  if (FState = zsDone) or (FLen - FRet >= limit) then
+    while (FCnt >= 8) and (FPos > 0) do
+    begin
+      Dec(FPos);
+      FCnt := FCnt - 8;
+      FBits := FBits and ((QWord(1) shl FCnt) - 1);
+    end;
+  Result := Collect(limit);
+  old := unconsumed_tail;
+  if FState = zsDone then
+  begin
+    Self.eof := True;
+    unconsumed_tail := TPyBytes.Create;
+    PXXObjRelease(Pointer(old));
+    if FPos < Length(FIn) then
+    begin
+      old := unused_data;
+      unused_data := TPyBytes.Create;
+      unused_data.extend(old);
+      PXXObjRelease(Pointer(old));
+      old := ZRest(FIn, FPos);
+      unused_data.extend(old);
+      PXXObjRelease(Pointer(old));
+    end;
+  end
+  else
+  begin
+    unconsumed_tail := ZRest(FIn, FPos);
+    PXXObjRelease(Pointer(old));
+  end;
+  SetLength(FIn, 0);
+end;
+
+function TZDecompress.flush(const length: Variant): TPyBytes;
+var tail: Variant;
+begin
+  if pyvartag(length) = 1 then
+    if PyArgInt(length, 1) < 0 then raise ValueError.Create('length must be greater than zero');
+  tail := unconsumed_tail;
+  Result := decompress(tail, 0);
+end;
+
+function TZDecompress.copy: TZDecompress;
+var r: TZDecompress; none: Variant;
+begin
+  none := 0;
+  if FWrap = zwRaw then r := TZDecompress.Create(-15, none)
+  else r := TZDecompress.Create(15, none);
+  r.FBits := FBits; r.FCnt := FCnt;
+  r.FState := FState; r.FWrap := FWrap; r.FWbits := FWbits;
+  r.FHdr := FHdr; r.FHdrLeft := FHdrLeft; r.FFlags := FFlags;
+  r.FLast := FLast; r.FStored := FStored;
+  r.FNLit := FNLit; r.FNDist := FNDist; r.FNClc := FNClc; r.FIdx := FIdx;
+  r.FLens := FLens; r.FLit := FLit; r.FDst := FDst;
+  r.FOut := ZClone(FOut, FLen);
+  r.FLen := FLen; r.FRet := FRet; r.FSummed := FSummed;
+  r.FSum := FSum; r.FTotal := FTotal; r.FWant := FWant;
+  r.FDict := FDict;
+  r.eof := Self.eof;
+  r.unused_data.extend(unused_data);
+  r.unconsumed_tail.extend(unconsumed_tail);
+  Result := r;
+end;
+
+{ ---- the incremental deflater ---- }
+
+const
+  ZCHUNK = 262144;
+
+var
+  gZLock: Integer;      { the encoder's state is in globals: one caller at a time }
+
+{ src as deflate blocks, without a wrapper. When more follows, they end on a byte
+  boundary with an empty stored block, 00 00 FF FF. }
+procedure ZBody(const src: TByteArray; level: Integer; last: Boolean; b: TPyBytes);
+var enc: TByteArray; i: Integer;
+begin
+  while __pxxatomic_xchg(@gZLock, 1) <> 0 do ;
+  gDefMore := not last;
+  DeflateZlib(src, enc, level);
+  gDefMore := False;
+  i := __pxxatomic_xchg(@gZLock, 0);
+  for i := 2 to Length(enc) - 5 do b.append(enc[i]);
+end;
+
+constructor TZCompress.Create(level, wbits: Integer; const zdict: Variant);
+begin
+  if (level < -1) or (level > 9) then raise ValueError.Create('Invalid initialization option');
+  FLevel := level;
+  FWbits := wbits;
+  FDictId := -1;
+  if (wbits <= -9) and (wbits >= -15) then FWrap := zwRaw
+  else if (wbits >= 8) and (wbits <= 15) then begin FWrap := zwZlib; FSum := 1; end
+  else if (wbits >= 25) and (wbits <= 31) then FWrap := zwGzip
+  else raise ValueError.Create('Invalid initialization option');
+  { nothing is copied from a dictionary, which is allowed; a reader needs its id }
+  if pyvar_is_objtag(zdict) then FDictId := hashing.Adler32(PyBytesToArray(zdict));
+end;
+
+procedure TZCompress.Head(b: TPyBytes);
+var v, i, lv: Integer;
+begin
+  if FHead then Exit;
+  FHead := True;
+  lv := FLevel;
+  if lv < 0 then lv := 6;
+  if FWrap = zwZlib then
+  begin
+    if lv <= 1 then v := 0 else if lv <= 5 then v := 64 else if lv = 6 then v := 128 else v := 192;
+    if FDictId >= 0 then v := v or 32;
+    v := v + (31 - ($7800 + v) mod 31) mod 31;
+    b.append($78); b.append(v);
+    if FDictId >= 0 then
+      for i := 3 downto 0 do b.append((FDictId shr (i * 8)) and 255);
+  end
+  else if FWrap = zwGzip then
+  begin
+    b.append($1F); b.append($8B); b.append(8);
+    for i := 1 to 5 do b.append(0);
+    if lv = 9 then b.append(2) else if lv <= 1 then b.append(4) else b.append(0);
+    b.append(3);
+  end;
+end;
+
+procedure TZCompress.Emit(b: TPyBytes; last: Boolean);
+var i: Integer; x, y, c: LongWord;
+begin
+  SetLength(FBuf, FLen);
+  if FWrap = zwGzip then
+  begin
+    c := FSum xor LongWord($FFFFFFFF);
+    for i := 0 to FLen - 1 do c := CRC32Update(c, FBuf[i]);
+    FSum := c xor LongWord($FFFFFFFF);
+  end
+  else if FWrap = zwZlib then
+  begin
+    x := FSum and $FFFF; y := FSum shr 16;
+    for i := 0 to FLen - 1 do
+    begin
+      x := (x + FBuf[i]) mod 65521;
+      y := (y + x) mod 65521;
+    end;
+    FSum := (y shl 16) or x;
+  end;
+  FTotal := FTotal + LongWord(FLen);
+  ZBody(FBuf, FLevel, last, b);
+  FLen := 0;
+  SetLength(FBuf, 0);
+end;
+
+function TZCompress.compress(const data: Variant): TPyBytes;
+var src: TByteArray; i: Integer;
+begin
+  if FDone then raise error.Create('Error -2 while compressing data: inconsistent stream state');
   src := PyBytesToArray(data);
-  err := '';
-  if not InflateZlib(src, dst, err) then
-    raise error.Create('zlib.error: ' + err);
-  Result := ArrayToPyBytes(dst);
+  Result := TPyBytes.Create;
+  Head(Result);
+  for i := 0 to Length(src) - 1 do
+  begin
+    if FLen >= ZCHUNK then Emit(Result, False);
+    if FLen >= Length(FBuf) then SetLength(FBuf, FLen * 2 + 256);
+    FBuf[FLen] := src[i];
+    Inc(FLen);
+  end;
+end;
+
+function TZCompress.flush(const mode: Variant): TPyBytes;
+var m: Int64; i: Integer;
+begin
+  m := PyArgInt(mode, 4);
+  Result := TPyBytes.Create;
+  if m = 0 then Exit;
+  if (m < 0) or (m > 6) or FDone then
+    raise error.Create('Error -2 while flushing: inconsistent stream state');
+  Head(Result);
+  if m <> 4 then
+  begin
+    if FLen > 0 then Emit(Result, False);
+    Exit;
+  end;
+  Emit(Result, True);
+  FDone := True;
+  if FWrap = zwZlib then
+    for i := 3 downto 0 do Result.append((FSum shr (i * 8)) and 255)
+  else if FWrap = zwGzip then
+  begin
+    for i := 0 to 3 do Result.append((FSum shr (i * 8)) and 255);
+    for i := 0 to 3 do Result.append((FTotal shr (i * 8)) and 255);
+  end;
+end;
+
+function TZCompress.copy: TZCompress;
+var r: TZCompress; none: Variant;
+begin
+  if FDone then raise ValueError.Create('Inconsistent stream state');
+  none := 0;
+  r := TZCompress.Create(FLevel, FWbits, none);
+  r.FBuf := ZClone(FBuf, FLen); r.FLen := FLen;
+  r.FHead := FHead; r.FSum := FSum; r.FTotal := FTotal; r.FDictId := FDictId;
+  Result := r;
+end;
+
+function compressobj(const level, method, wbits, memLevel, strategy, zdict: Variant): TZCompress;
+begin
+  if PyArgInt(method, 8) <> 8 then raise ValueError.Create('Invalid initialization option');
+  Result := TZCompress.Create(Integer(PyArgInt(level, -1)), Integer(PyArgInt(wbits, 15)), zdict);
+end;
+
+function decompressobj(const wbits, zdict: Variant): TZDecompress;
+begin
+  Result := TZDecompress.Create(Integer(PyArgInt(wbits, 15)), zdict);
+end;
+
+function compress(const data, level, wbits: Variant): TPyBytes;
+var c: TZCompress; tail: TPyBytes; lv: Int64; none: Variant;
+begin
+  lv := PyArgInt(level, -1);
+  if (lv < -1) or (lv > 9) then raise error.Create('Bad compression level');
+  none := 0;
+  c := TZCompress.Create(Integer(lv), Integer(PyArgInt(wbits, 15)), none);
+  Result := c.compress(data);
+  tail := c.flush(4);
+  Result.extend(tail);
+  PXXObjRelease(Pointer(tail));
+  PXXObjRelease(Pointer(c));
+end;
+
+function decompress(const data, wbits, bufsize: Variant): TPyBytes;
+var d: TZDecompress; none: Variant; ended: Boolean;
+begin
+  if PyArgInt(bufsize, 1) <= 0 then raise ValueError.Create('bufsize must be non-zero');
+  none := 0;
+  d := TZDecompress.Create(Integer(PyArgInt(wbits, 15)), none);
+  try
+    Result := d.decompress(data, 0);
+    ended := d.eof;
+  finally
+    PXXObjRelease(Pointer(d));
+  end;
+  if not ended then
+  begin
+    PXXObjRelease(Pointer(Result));
+    raise error.Create('Error -5 while decompressing data: incomplete or truncated stream');
+  end;
 end;
 
 end.

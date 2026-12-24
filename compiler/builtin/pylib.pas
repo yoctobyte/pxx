@@ -867,7 +867,8 @@ type
     function hex: AnsiString;
     { bytes.find(sub[, start]) — index of the sub-bytes at/after start (0), or -1. }
     function find(sub: TPyBytes): Integer; overload;
-    function find(sub: TPyBytes; start: Integer): Integer; overload;
+    function find(sub: TPyBytes; const start: Variant): Integer; overload;
+    function find(sub: TPyBytes; const start, stop: Variant): Integer; overload;
     { bytes.decode(encoding [, errors]). Our strings ARE byte strings, so
       latin-1 is an exact identity mapping; the `errors` argument is accepted
       and ignored because latin-1 cannot fail. Named `errors` so the keyword
@@ -876,7 +877,9 @@ type
     function decode(const encoding: AnsiString): AnsiString; overload;
     function decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
     { bytes.endswith(suffix) — the READ-LINE CR/LF trim }
-    function endswith(sfx: TPyBytes): Boolean;
+    function endswith(sfx: TPyBytes): Boolean; overload;
+    function endswith(sfx: TPyBytes; const start: Variant): Boolean; overload;
+    function endswith(sfx: TPyBytes; const start, stop: Variant): Boolean; overload;
     { ---- the rest of the ASCII-shaped `bytes` contract ----------------------
 
       Added as a SET, not one at a time. This class grew a method whenever
@@ -895,7 +898,9 @@ type
       Every method that BUILDS a buffer carries FIsByteArray across, or the
       bytes/bytearray tag is lost at the first transformation — the same rule
       pybytes_slice already states. }
-    function startswith(pfx: TPyBytes): Boolean;
+    function startswith(pfx: TPyBytes): Boolean; overload;
+    function startswith(pfx: TPyBytes; const start: Variant): Boolean; overload;
+    function startswith(pfx: TPyBytes; const start, stop: Variant): Boolean; overload;
     function lower: TPyBytes;
     function upper: TPyBytes;
     function title: TPyBytes;
@@ -912,9 +917,15 @@ type
     function replace(old_, new_: TPyBytes): TPyBytes;
     { .index is .find that RAISES instead of answering -1 — CPython's own
       distinction, and the reason both exist. }
-    function index(sub: TPyBytes): Integer;
-    function rfind(sub: TPyBytes): Integer;
-    function rindex(sub: TPyBytes): Integer;
+    function index(sub: TPyBytes): Integer; overload;
+    function index(sub: TPyBytes; const start: Variant): Integer; overload;
+    function index(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+    function rfind(sub: TPyBytes): Integer; overload;
+    function rfind(sub: TPyBytes; const start: Variant): Integer; overload;
+    function rfind(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+    function rindex(sub: TPyBytes): Integer; overload;
+    function rindex(sub: TPyBytes; const start: Variant): Integer; overload;
+    function rindex(sub: TPyBytes; const start, stop: Variant): Integer; overload;
     { .split() with no argument splits on RUNS of whitespace and drops empty
       fields; with a separator it keeps them. Same split as str's, which is why
       the two rules are described the same way in pystr_split_ws/_sep. }
@@ -1721,6 +1732,12 @@ function pystr_encode(const s: AnsiString): TPyBytes;
 function pystr_encode_enc(const s: AnsiString; const enc: AnsiString): TPyBytes;
 function pystr_encode_enc_err(const s: AnsiString; const enc: AnsiString;
                               const errors: AnsiString): TPyBytes;
+{ A slice bound or step as the Integer the functions below take. One past the
+  Integer range is held at its end, so x[:sys.maxsize] is the rest of x, and
+  None is PY_SLICE_OMIT (a step of None: 1). }
+function pyslice_idx(i: Int64): Integer;
+function pyslice_idx_v(const v: Variant): Integer;
+function pyslice_step_v(const v: Variant): Integer;
 function pystr_slice(const s: AnsiString; lo, hi: Integer): AnsiString;
 function pybytes_slice(b: TPyBytes; lo, hi: Integer): TPyBytes;
 function pylist_slice(l: TPyList; lo, hi: Integer): TPyList;
@@ -15783,6 +15800,37 @@ begin
   else pyvar_to_index := pyvar_to_int(v);
 end;
 
+function pyslice_idx(i: Int64): Integer;
+begin
+  if i > 2147483646 then i := 2147483646
+  else if i < -2147483647 then i := -2147483647;
+  pyslice_idx := Integer(i);
+end;
+
+function pyslice_idx_v(const v: Variant): Integer;
+var t: Int64; p: PPyVarRec; r: Variant;
+begin
+  p := PPyVarRec(@v);
+  t := p^.VType;
+  if (t = 1) or (t = 2) or (t = 4) then pyslice_idx_v := pyslice_idx(p^.Payload)
+  else if t = 0 then pyslice_idx_v := PY_SLICE_OMIT
+  else if t = 8193 then
+  begin
+    if Copy(PPyAnsiString(@p^.Payload)^, 1, 1) = '-' then pyslice_idx_v := -2147483647
+    else pyslice_idx_v := 2147483646;
+  end
+  else if (t = 7) and PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__index__', r) then
+    pyslice_idx_v := pyslice_idx_v(r)
+  else
+    raise TypeError.Create('slice indices must be integers or None or have an __index__ method');
+end;
+
+function pyslice_step_v(const v: Variant): Integer;
+begin
+  if PPyVarRec(@v)^.VType = 0 then pyslice_step_v := 1
+  else pyslice_step_v := pyslice_idx_v(v);
+end;
+
 { pyvar_to_float's TypeError, out of line. The 'a number' argument is a
   managed string temp, and holding one gave pyvar_to_float an implicit cleanup
   frame -- a setjmp on EVERY call, for an arm that runs only to raise. TSP
@@ -26745,9 +26793,116 @@ begin
   Result := pybytes_find(Self, sub, 0);
 end;
 
-function TPyBytes.find(sub: TPyBytes; start: Integer): Integer; overload;
+{ The part of b that `start` and `stop` name; False when it starts past the end
+  of b or of itself, where not even an empty value is found. }
+function PyBytesWindow(b: TPyBytes; const start, stop: Variant; var lo, hi: Integer): Boolean;
 begin
-  Result := pybytes_find(Self, sub, start);
+  lo := pyslice_idx_v(start);
+  if lo = PY_SLICE_OMIT then lo := 0;
+  if lo < 0 then lo := lo + b.FLen;
+  if lo < 0 then lo := 0;
+  hi := pyslice_idx_v(stop);
+  if hi < 0 then hi := hi + b.FLen;
+  if hi < 0 then hi := 0;
+  if hi > b.FLen then hi := b.FLen;
+  PyBytesWindow := lo <= hi;
+end;
+
+{ Does sub stand at i, inside lo..hi-1? }
+function PyBytesAt(b, sub: TPyBytes; i, lo, hi: Integer): Boolean;
+var j: Integer; pb, ps: PByte;
+begin
+  PyBytesAt := False;
+  if (i < lo) or (i + sub.FLen > hi) then Exit;
+  for j := 0 to sub.FLen - 1 do
+  begin
+    pb := PByte(NativeInt(b.FData) + i + j);
+    ps := PByte(NativeInt(sub.FData) + j);
+    if pb^ <> ps^ then Exit;
+  end;
+  PyBytesAt := True;
+end;
+
+function PyBytesFindIn(b, sub: TPyBytes; const start, stop: Variant; back: Boolean): Integer;
+var lo, hi, i: Integer;
+begin
+  PyBytesFindIn := -1;
+  if not PyBytesWindow(b, start, stop, lo, hi) then Exit;
+  if back then
+  begin
+    for i := hi - sub.FLen downto lo do
+      if PyBytesAt(b, sub, i, lo, hi) then begin PyBytesFindIn := i; Exit; end;
+    Exit;
+  end;
+  if sub.FLen = 0 then begin PyBytesFindIn := lo; Exit; end;
+  i := pybytes_find(b, sub, lo);
+  if (i >= 0) and (i + sub.FLen <= hi) then PyBytesFindIn := i;
+end;
+
+function TPyBytes.find(sub: TPyBytes; const start: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, pynone, False);
+end;
+
+function TPyBytes.find(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, stop, False);
+end;
+
+function TPyBytes.rfind(sub: TPyBytes; const start: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, pynone, True);
+end;
+
+function TPyBytes.rfind(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, stop, True);
+end;
+
+function TPyBytes.index(sub: TPyBytes; const start: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, pynone, False);
+  if Result < 0 then raise ValueError.Create('subsection not found');
+end;
+
+function TPyBytes.index(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, stop, False);
+  if Result < 0 then raise ValueError.Create('subsection not found');
+end;
+
+function TPyBytes.rindex(sub: TPyBytes; const start: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, pynone, True);
+  if Result < 0 then raise ValueError.Create('subsection not found');
+end;
+
+function TPyBytes.rindex(sub: TPyBytes; const start, stop: Variant): Integer; overload;
+begin
+  Result := PyBytesFindIn(Self, sub, start, stop, True);
+  if Result < 0 then raise ValueError.Create('subsection not found');
+end;
+
+function TPyBytes.startswith(pfx: TPyBytes; const start, stop: Variant): Boolean; overload;
+var lo, hi: Integer;
+begin
+  Result := PyBytesWindow(Self, start, stop, lo, hi) and PyBytesAt(Self, pfx, lo, lo, hi);
+end;
+
+function TPyBytes.startswith(pfx: TPyBytes; const start: Variant): Boolean; overload;
+begin
+  Result := startswith(pfx, start, pynone);
+end;
+
+function TPyBytes.endswith(sfx: TPyBytes; const start, stop: Variant): Boolean; overload;
+var lo, hi: Integer;
+begin
+  Result := PyBytesWindow(Self, start, stop, lo, hi) and PyBytesAt(Self, sfx, hi - sfx.FLen, lo, hi);
+end;
+
+function TPyBytes.endswith(sfx: TPyBytes; const start: Variant): Boolean; overload;
+begin
+  Result := endswith(sfx, start, pynone);
 end;
 
 { bytes("...") — the bytes of a string, one per character. This is also where a
@@ -30372,7 +30527,7 @@ begin
   else Result := 0;
 end;
 
-function TPyBytes.endswith(sfx: TPyBytes): Boolean;
+function TPyBytes.endswith(sfx: TPyBytes): Boolean; overload;
 var i, n, m: Integer;
 begin
   Result := False;
@@ -30444,7 +30599,7 @@ begin
   PyByteIsDigit := (v >= 48) and (v <= 57);
 end;
 
-function TPyBytes.startswith(pfx: TPyBytes): Boolean;
+function TPyBytes.startswith(pfx: TPyBytes): Boolean; overload;
 var i, m: Integer;
 begin
   Result := False;
@@ -30625,13 +30780,13 @@ begin
   end;
 end;
 
-function TPyBytes.index(sub: TPyBytes): Integer;
+function TPyBytes.index(sub: TPyBytes): Integer; overload;
 begin
   Result := pybytes_find(Self, sub, 0);
   if Result < 0 then raise ValueError.Create('subsection not found');
 end;
 
-function TPyBytes.rfind(sub: TPyBytes): Integer;
+function TPyBytes.rfind(sub: TPyBytes): Integer; overload;
 var i, j, m: Integer; hit: Boolean;
 begin
   Result := -1;
@@ -30649,7 +30804,7 @@ begin
   end;
 end;
 
-function TPyBytes.rindex(sub: TPyBytes): Integer;
+function TPyBytes.rindex(sub: TPyBytes): Integer; overload;
 begin
   Result := rfind(sub);
   if Result < 0 then raise ValueError.Create('subsection not found');
@@ -30935,9 +31090,35 @@ begin
   Result := f;
 end;
 
+{ CPython's checks on open()'s mode, in its order }
+procedure PyOpenModeCheck(const mode: AnsiString);
+var i, j, kinds: Integer; t, b: Boolean;
+begin
+  kinds := 0; t := False; b := False;
+  for i := 1 to Length(mode) do
+  begin
+    for j := 1 to i - 1 do
+      if mode[j] = mode[i] then raise ValueError.Create('invalid mode: ' + pyrepr_of(mode));
+    case mode[i] of
+      'r', 'w', 'x', 'a': Inc(kinds);
+      't': t := True;
+      'b': b := True;
+      '+': ;
+    else
+      raise ValueError.Create('invalid mode: ' + pyrepr_of(mode));
+    end;
+  end;
+  if t and b then raise ValueError.Create('can''t have text and binary mode at once');
+  if kinds > 1 then
+    raise ValueError.Create('must have exactly one of create/read/write/append mode');
+  if kinds = 0 then
+    raise ValueError.Create('Must have exactly one of create/read/write/append mode and at most one plus');
+end;
+
 function pyfile_open(const path, mode: AnsiString): TPyFile;
 var flags, fd: Int64; z: AnsiString; i: Integer; wantCreate, wantRW, wantAppend, wantExcl: Boolean;
 begin
+  PyOpenModeCheck(mode);
   wantCreate := False; wantRW := False; wantAppend := False; wantExcl := False;
   for i := 1 to Length(mode) do
   begin

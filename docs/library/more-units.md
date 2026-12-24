@@ -36,6 +36,7 @@ Modules for Nil Python:
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
 - [`tomllib`](#tomllib-for-nil-python): reading TOML.
+- [`zlib`, `gzip`](#zlib-and-gzip-for-nil-python): compressing data, and gzip files.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
@@ -929,6 +930,25 @@ print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 
 CPython prints the same. A distribution that goes through `log` or `exp`
 (`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
+
+## `zlib` and `gzip` for Nil Python
+
+- `zlib`: `compress`, `decompress`, `compressobj`, `decompressobj`, `crc32`,
+  `adler32`, for zlib, gzip and bare deflate streams (`wbits`). The compressed
+  bytes differ from CPython's; any zlib reads them. `compressobj` takes a `zdict`
+  and copies nothing from it.
+- `gzip`: `open`, `GzipFile`, `compress`, `decompress`, `BadGzipFile`, in binary
+  and text mode.
+
+```python
+import gzip
+
+with gzip.open("log.gz", "wt", encoding="utf-8") as f:
+    f.write("first\nsecond\n")
+with gzip.open("log.gz", "rt", encoding="utf-8") as f:
+    for line in f:
+        print(line, end="")
+```
 
 ## `tomllib` for Nil Python
 

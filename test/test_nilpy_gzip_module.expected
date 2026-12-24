@@ -1,0 +1,29 @@
+1000 63890 64890 False True
+b'\x1f\x8b\x08\x08' b'\x02\xffa.txt\x00u\xdd9' True
+True b'' True rb a.txt.gz
+b'line 0 of the file\n' b'line' b' 1 of the file\n' b'line ' b'2 o' 43
+100 b'5 of the ' 10 b'the fi' True b'the file\n'
+3000 False
+True
+I/O operation on closed file
+3001 line 0 of the file
+ more
+64895
+6
+b'\xc3\xa91\r\n\xc3\xbc2\r\na\r\nb'
+b'\xc3\xa91\n' [b'\xc3\xbc2\n', b'a\n', b'b']
+b'\xc3\xa91\r' [b'\n', b'\xc3\xbc2\r\n', b'a\r\n', b'b']
+b'\xc3\xa91\r' [b'\n\xc3\xbc2\r\n', b'a\r\n', b'b']
+b'\xc3\xa91\r' [b'\n', b'\xc3\xbc2\r\n', b'a\r\n', b'b']
+b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff' True True
+b'' BadGzipFile: Not a gzipped file (b'no') EOFError: Compressed file ended before the end-of-stream marker was reached b'data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data data ' BadGzipFile: CRC check failed
+BadGzipFile: Incorrect length of data produced BadGzipFile: Unknown compression method BadGzipFile: Not a gzipped file (b'ju')
+b'\x1f\x8b\x08\x08\xd2\x02\x96I\x00\xffwhere\x00' b'abcabcabcabcabcabcabcabcabcabcdef'
+b'abca' 1234567890 b'bca' True
+5 bytearray(b'bcabc')
+Invalid mode: 'rbt'
+invalid mode: 'qb'
+Argument 'encoding' not supported in binary mode
+missing 2
+[Errno 9] write() on read-only GzipFile object
+True

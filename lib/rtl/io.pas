@@ -43,13 +43,14 @@ type
     procedure Put(const s: AnsiString);
     function Take(n: Integer): AnsiString;
     function LineEnd(limit: Integer): Integer; virtual;
-    procedure close;
-    procedure flush;
-    function readable: Boolean;
-    function writable: Boolean;
-    function seekable: Boolean;
-    function isatty: Boolean;
-    function fileno: Integer;
+    { virtual: gzip and others override them }
+    procedure close; virtual;
+    procedure flush; virtual;
+    function readable: Boolean; virtual;
+    function writable: Boolean; virtual;
+    function seekable: Boolean; virtual;
+    function isatty: Boolean; virtual;
+    function fileno: Integer; virtual;
   end;
   RawIOBase = class(IOBase);
   BufferedIOBase = class(IOBase);

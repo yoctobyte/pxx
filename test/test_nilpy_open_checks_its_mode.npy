@@ -1,0 +1,6 @@
+# open() refuses the modes CPython refuses
+for m in ("q", "rw", "", "rbt", "r+", "b", "wx", "ab+", "r++", "U", "rt", "rr"):
+    try:
+        open("/nonexistent-dir/x", m)
+    except (ValueError, OSError) as e:
+        print(repr(m), type(e).__name__, e)

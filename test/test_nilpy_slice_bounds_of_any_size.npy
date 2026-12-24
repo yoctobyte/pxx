@@ -1,0 +1,45 @@
+b = b"hello"
+s = "hello"
+l = [1, 2, 3]
+n = 1 << 62
+m = 1 << 32
+def f(x, a, z):
+    return x[a:z], x[-z:a + 2], x[:z:2]
+for k in (n, m, 1 << 31, 1 << 70):
+    print(b[0:k], s[1:k], l[:k], b[-k:3], s[-k:], f(b, 1, k), f(s, 1, k), f(l, 1, k), f((1, 2, 3), 1, k))
+    print(b[1:1 + k], s[k:], l[k:], s[::k], s.find("l", 0, k), s.count("l", 0, k))
+r = range(10)
+print(r[2:n], r[:None], "hello".find("l", None, 4), "hello".count("l", 3, None))
+b = b"hello world, hello"
+for a, z in ((0, None), (1, None), (None, 5), (-5, None), (3, -3), (99, None), (18, None), (2, 1), (-n, n)):
+    print(b.find(b"hello", a, z), b.rfind(b"l", a, z), b.count(b"l"), b.find(b"", a, z), b.rfind(b"", a, z), b.startswith(b"h", a, z), b.endswith(b"o", a, z), end=" ")
+    try:
+        print(b.index(b"o", a, z), b.rindex(b"o", a, z))
+    except ValueError as e:
+        print(e)
+print(b.find(b"o", 5), b.rfind(b"h", 1), b.index(b"o", 5), b.rindex(b"o", 5), b.startswith(b"ello", 1), b.endswith(b"lo", 15))
+l = [1, 2, 3, 4]
+l[1:n] = [9]
+print(l)
+del l[:m]
+print(l)
+def f4(x, a, z, st):
+    return x[a:z], x[a:z:st]
+for x in ("hello", b"hello", [1, 2, 3], (1, 2, 3)):
+    print(f4(x, None, 2, None), f4(x, 1, None, 2), f4(x, None, None, -1))
+    try:
+        print(f4(x, 1.5, None, 1))
+    except TypeError as e:
+        print(e)
+    try:
+        print(f4(x, "a", None, 1))
+    except TypeError as e:
+        print(e)
+import sys
+n = 1 << 62
+l = [1, 2, 3, 4]
+print(l[1:n], l[1:sys.maxsize], "abcd"[:n], "abcd"[:sys.maxsize], l[1:2 ** 40], l[:4294967296], l[-9999999999:2], l[len(l) * 2 ** 40:])
+i = 3
+print(l[i - 1:i + 2 ** 33])
+l[1:n] = [9]
+print(l)

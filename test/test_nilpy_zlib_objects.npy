@@ -1,0 +1,85 @@
+import zlib
+d0 = b"hello hello hello " * 50
+c = zlib.compress(d0)
+print(len(c) < len(d0), zlib.decompress(c) == d0, zlib.crc32(b"abc"), zlib.adler32(b"abc"), zlib.crc32(b"c", zlib.crc32(b"ab")))
+print(zlib.decompress(c, bufsize=10) == d0)
+o = zlib.compressobj(9, zlib.DEFLATED, -15)
+r = o.compress(d0) + o.flush()
+print(zlib.decompress(r, -15) == d0)
+i = zlib.decompressobj(-15)
+x = i.decompress(r + b"tail")
+print(x == d0, i.unused_data, i.eof)
+i = zlib.decompressobj()
+z1 = bytes.fromhex("789ccb48cdc9c957c8182547c9517280480012784a88")
+print(i.decompress(z1[:20], 30), len(i.unconsumed_tail))
+print(i.decompress(i.unconsumed_tail, 7), len(i.unconsumed_tail) > 0)
+print(len(i.decompress(i.unconsumed_tail + z1[20:])), i.eof)
+try:
+    zlib.decompress(b"nope")
+except zlib.error as e:
+    print(e)
+import random
+random.seed(5)
+words = [bytes(random.randrange(256) for _ in range(random.randrange(1, 9))) for _ in range(300)]
+big = b"".join(random.choice(words) for _ in range(120000))
+print(len(big))
+for wb in (15, -15, 31):
+    co = zlib.compressobj(6, zlib.DEFLATED, wb)
+    out = []
+    for k in range(0, len(big), 50001):
+        out.append(co.compress(big[k:k + 50001]))
+    out.append(co.flush())
+    z = b"".join(out)
+    print(len(z) < len(big), zlib.decompress(z, wb) == big)
+    d = zlib.decompressobj(wb)
+    got = []
+    for k in range(0, len(z), 7777):
+        got.append(d.decompress(z[k:k + 7777]))
+    print(b"".join(got) == big, d.eof, d.unused_data)
+    d = zlib.decompressobj(wb if wb < 0 else 47)
+    got = []
+    data = z + b"xyz"
+    while not d.eof:
+        got.append(d.decompress(data, 100000))
+        data = d.unconsumed_tail
+    print(b"".join(got) == big, max(len(g) for g in got), d.unused_data)
+small = b"abcabcabc" * 3 + bytes(range(60))
+for wb in (15, -15, 31):
+    for lv in (0, 1, 6, 9):
+        co = zlib.compressobj(lv, zlib.DEFLATED, wb)
+        z = co.compress(small[:10]) + co.flush(zlib.Z_SYNC_FLUSH)
+        print(z.endswith(b"\0\0\xff\xff"), end=" ")
+        d = zlib.decompressobj(wb)
+        e = d.decompress(z)
+        print(e, end=" ")
+        c2 = co.copy()
+        z2 = co.compress(small[10:]) + co.flush()
+        d2 = d.copy()
+        x = b"".join(d.decompress(z2[k:k + 1]) for k in range(len(z2)))
+        print(e + x == small, d.eof, d2.decompress(c2.flush()) == b"", d2.eof)
+z = zlib.compress(small)
+def t(data, wb=15):
+    try:
+        return zlib.decompress(data, wb)
+    except zlib.error as e:
+        return str(e)
+print(t(z[:-1]), t(z[:-1] + b"!"), t(z + b"junk") == small, t(b""), t(b"x"))
+print(t(b"\x07\x00", -15), t(b"\x01\x05\x00\x05\x00", -15), t(b"\x79\x9c"), t(b"\x78\xbb"), t(b"\x1f\x8b\x07", 31), t(b"\x1f\x8b\x07\0", 31), t(b"\x1e", 31), t(b"\x1e\x8b", 31), t(b"\x1f\x8b\x08\xff", 31))
+print(t(b"\x05\xff\xff\xff\xff\xff\xff\xff", -15), t(b"\x4b\x04\x12\x00", -15), t(b"\x03\x00", -15))
+import struct
+hd = b"\x1f\x8b\x08\x1e" + bytes(6) + struct.pack("<H", 3) + b"abc" + b"name\0" + b"note\0"
+hd += struct.pack("<H", zlib.crc32(hd) & 0xffff)
+g = zlib.compress(small, 6, 31)
+print(t(hd + g[10:], 31) == small, t(hd[:-1] + b"?" + g[10:], 31))
+print(t(g[:-1] + b"\1", 31), t(g[:-5] + b"\1" + g[-4:], 31), zlib.compress(small, wbits=31)[:10])
+co = zlib.compressobj(zdict=b"some words that occur")
+z = co.compress(b"words that occur and more") + co.flush()
+print(t(z), zlib.decompressobj(zdict=b"some words that occur").decompress(z))
+d = zlib.decompressobj()
+print(d.flush(), d.decompress(b""), d.eof)
+for f in (lambda: zlib.compress(b"", 77), lambda: zlib.compressobj(4, 8, 99), lambda: zlib.decompressobj(99), lambda: d.decompress(b"", -1)):
+    try:
+        f()
+    except (zlib.error, ValueError) as e:
+        print(type(e).__name__, e)
+print(zlib.Z_BEST_COMPRESSION, zlib.MAX_WBITS, zlib.Z_FINISH)

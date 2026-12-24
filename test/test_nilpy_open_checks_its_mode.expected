@@ -1,0 +1,12 @@
+'q' ValueError invalid mode: 'q'
+'rw' ValueError must have exactly one of create/read/write/append mode
+'' ValueError Must have exactly one of create/read/write/append mode and at most one plus
+'rbt' ValueError can't have text and binary mode at once
+'r+' FileNotFoundError [Errno 2] No such file or directory: '/nonexistent-dir/x'
+'b' ValueError Must have exactly one of create/read/write/append mode and at most one plus
+'wx' ValueError must have exactly one of create/read/write/append mode
+'ab+' FileNotFoundError [Errno 2] No such file or directory: '/nonexistent-dir/x'
+'r++' ValueError invalid mode: 'r++'
+'U' ValueError invalid mode: 'U'
+'rt' FileNotFoundError [Errno 2] No such file or directory: '/nonexistent-dir/x'
+'rr' ValueError invalid mode: 'rr'

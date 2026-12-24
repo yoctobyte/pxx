@@ -1,0 +1,42 @@
+True True 891568578 38600999 891568578
+True
+True
+True b'tail' True
+b'hello hello hello hello hello ' 8
+b'hello h' True
+863 True
+Error -3 while decompressing data: incorrect header check
+544300
+True True
+True True b''
+True 100000 b'xyz'
+True True
+True True b''
+True 100000 b'xyz'
+True True
+True True b''
+True 100000 b'xyz'
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+True b'abcabcabca' True True True True
+Error -5 while decompressing data: incomplete or truncated stream Error -3 while decompressing data: incorrect data check True Error -5 while decompressing data: incomplete or truncated stream Error -5 while decompressing data: incomplete or truncated stream
+Error -3 while decompressing data: invalid block type Error -3 while decompressing data: invalid stored block lengths Error -3 while decompressing data: incorrect header check Error -5 while decompressing data: incomplete or truncated stream Error -5 while decompressing data: incomplete or truncated stream Error -3 while decompressing data: unknown compression method Error -5 while decompressing data: incomplete or truncated stream Error -3 while decompressing data: incorrect header check Error -3 while decompressing data: unknown header flags set
+Error -3 while decompressing data: too many length or distance symbols Error -3 while decompressing data: invalid distance too far back b''
+True Error -3 while decompressing data: header crc mismatch
+Error -3 while decompressing data: incorrect length check Error -3 while decompressing data: incorrect data check b'\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03'
+Error 2 while decompressing data b'words that occur and more'
+b'' b'' False
+error Bad compression level
+ValueError Invalid initialization option
+ValueError Invalid initialization option
+ValueError max_length must be non-negative
+9 15 4

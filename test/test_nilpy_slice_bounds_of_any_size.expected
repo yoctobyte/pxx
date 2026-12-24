@@ -1,0 +1,36 @@
+b'hello' ello [1, 2, 3] b'hel' hello (b'ello', b'hel', b'hlo') ('ello', 'hel', 'hlo') ([2, 3], [1, 2, 3], [1, 3]) ((2, 3), (1, 2, 3), (1, 3))
+b'ello'  [] h 2 2
+b'hello' ello [1, 2, 3] b'hel' hello (b'ello', b'hel', b'hlo') ('ello', 'hel', 'hlo') ([2, 3], [1, 2, 3], [1, 3]) ((2, 3), (1, 2, 3), (1, 3))
+b'ello'  [] h 2 2
+b'hello' ello [1, 2, 3] b'hel' hello (b'ello', b'hel', b'hlo') ('ello', 'hel', 'hlo') ([2, 3], [1, 2, 3], [1, 3]) ((2, 3), (1, 2, 3), (1, 3))
+b'ello'  [] h 2 2
+b'hello' ello [1, 2, 3] b'hel' hello (b'ello', b'hel', b'hlo') ('ello', 'hel', 'hlo') ([2, 3], [1, 2, 3], [1, 3]) ((2, 3), (1, 2, 3), (1, 3))
+b'ello'  [] h 2 2
+range(2, 10) range(0, 10) 2 1
+0 16 5 0 18 True True 4 17
+13 16 5 1 18 False True 4 17
+0 3 5 0 5 True True 4 4
+13 16 5 13 18 True True 17 17
+-1 9 5 3 15 False False 4 7
+-1 -1 5 -1 -1 False False subsection not found
+-1 -1 5 18 18 False False subsection not found
+-1 -1 5 -1 -1 False False subsection not found
+0 16 5 0 18 True True 4 17
+7 13 7 17 True True
+[1, 9]
+[]
+('he', 'he') ('ello', 'el') ('hello', 'olleh')
+slice indices must be integers or None or have an __index__ method
+slice indices must be integers or None or have an __index__ method
+(b'he', b'he') (b'ello', b'el') (b'hello', b'olleh')
+slice indices must be integers or None or have an __index__ method
+slice indices must be integers or None or have an __index__ method
+([1, 2], [1, 2]) ([2, 3], [2]) ([1, 2, 3], [3, 2, 1])
+slice indices must be integers or None or have an __index__ method
+slice indices must be integers or None or have an __index__ method
+((1, 2), (1, 2)) ((2, 3), (2,)) ((1, 2, 3), (3, 2, 1))
+slice indices must be integers or None or have an __index__ method
+slice indices must be integers or None or have an __index__ method
+[2, 3, 4] [2, 3, 4] abcd abcd [2, 3, 4] [1, 2, 3, 4] [1, 2] []
+[3, 4]
+[1, 9]

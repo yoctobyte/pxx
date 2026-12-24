@@ -1,0 +1,79 @@
+import gzip
+import io
+import os
+import tempfile
+import zlib
+d = tempfile.mkdtemp()
+p = os.path.join(d, "a.txt.gz")
+lines = ["line %d of the file\n" % i for i in range(3000)]
+body = "".join(lines).encode()
+with gzip.open(p, "wb") as f:
+    print(f.write(body[:1000]), f.write(body[1000:]), f.tell(), f.readable(), f.writable())
+raw = open(p, "rb").read()
+print(raw[:4], raw[8:19], len(raw) < len(body))
+with gzip.open(p) as f:
+    print(f.read() == body, f.read(), f.tell() == len(body), f.mode, os.path.basename(f.name))
+with gzip.open(p, "rb") as f:
+    print(f.readline(), f.readline(4), f.readline(), f.read(5), f.peek(3)[:3], f.tell())
+    print(f.seek(100), f.read(9), f.seek(10), f.read(6), f.seek(-9, 2) == len(body) - 9, f.read())
+    f.rewind()
+    print(sum(1 for _ in f), f.closed)
+print(f.closed)
+try:
+    f.read()
+except ValueError as e:
+    print(e)
+with gzip.open(p, "ab") as f:
+    f.write(b"more\n")
+with gzip.open(p, "rt") as f:
+    got = f.readlines()
+    print(len(got), got[0], got[-1], end="")
+with gzip.open(p, "rt", encoding="utf-8") as f:
+    n = 0
+    for line in f:
+        n += len(line)
+    print(n)
+with gzip.open(p, "wt", encoding="utf-8", newline="\r\n") as f:
+    print(f.write("é1\nü2\n"))
+    f.writelines(["a\n", "b"])
+print(gzip.open(p).read())
+for nl in (None, "", "\r\n", "\n"):
+    with gzip.open(p, "rt", encoding="utf-8", newline=nl) as f:
+        print(f.read(3).encode(), [x.encode() for x in f])
+b = gzip.compress(b"data " * 100, 6)
+print(b[:10], gzip.decompress(b) == b"data " * 100, gzip.decompress(b + b"\0\0" + gzip.compress(b"x")) == b"data " * 100 + b"x")
+def t(x):
+    try:
+        return gzip.decompress(x)
+    except (OSError, EOFError, zlib.error) as e:
+        return type(e).__name__ + ": " + str(e)
+print(t(b""), t(b"nope"), t(b[:-3]), t(b[:30]), t(b[:-8] + b"\0" + b[-7:]))
+print(t(b[:-1] + b"\x01"), t(b"\x1f\x8b\x07" + b[3:]), t(b + b"junk"))
+buf = io.BytesIO()
+with gzip.GzipFile("some/where.gz", "wb", 6, buf, 1234567890.5) as f:
+    f.write(b"abc" * 10)
+    f.flush()
+    f.write(b"def")
+z = buf.getvalue()
+print(z[:16], gzip.decompress(z))
+buf.seek(0)
+f = gzip.GzipFile(fileobj=buf)
+print(f.read(4), f.mtime, f.read1(3), f.name == "")
+ba = bytearray(5)
+print(f.readinto(ba), ba)
+for args in (("rbt",), ("q",), ("rb", 9, "utf-8")):
+    try:
+        gzip.open(p, *args)
+    except ValueError as e:
+        print(e)
+try:
+    gzip.open(os.path.join(d, "none.gz"))
+except FileNotFoundError as e:
+    print("missing", e.errno)
+try:
+    f.write(b"x")
+except OSError as e:
+    print(e)
+print(issubclass(gzip.BadGzipFile, OSError))
+os.remove(p)
+os.rmdir(d)
