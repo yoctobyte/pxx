@@ -21999,7 +21999,7 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 --emit-obj --function-sections test/c_link_aarch64_b.c $(TESTTMP)/clnka64fs_b.o > /dev/null
 	./$(COMPILER) --target=aarch64 --link -o $(TESTTMP)/clnka64fs $(TESTTMP)/clnka64fs_a.o $(TESTTMP)/clnka64fs_b.o
 	tools/expect_same.sh clnka64fs "$$(PXX_LINK_A64=yes tools/run_target.sh aarch64 $(TESTTMP)/clnka64fs one; echo rc=$$?)" "$$(printf 'argc 2 argv1 one\nbump 15 shared 115\nname alpha\nname beta\nname gamma\nops 13 42\nenv yes\nstrlen 1\nrc=3')"
-	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_freestanding_int.c $(TESTTMP)/c_a64fs_int.o > /dev/null
+	./$(COMPILER) --target=aarch64 --emit-obj --freestanding -ffixed-x18 -mgeneral-regs-only test/c_a64_freestanding_int.c $(TESTTMP)/c_a64fs_int.o > /dev/null
 	# one heap across objects: a call to a weak runtime copy is a relocation, so
 	# a.o's malloc and b.o's free reach the same allocator (it was one per object)
 	./$(COMPILER) --emit-obj test/c_obj_one_heap_a.c $(TESTTMP)/c_ohA.o > /dev/null

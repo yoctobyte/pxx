@@ -66,3 +66,11 @@ Item 2: integer code uses no FP/SIMD register (measured with llvm-objdump
 on struct copies, zeroing loops, a returned 72-byte struct); float code
 under --freestanding is refused, as on x86-64 (asked of the IR, since this
 backend's literal pools make a word scan unreliable).
+
+## 2026-12-24 (pxx2): x18 and -mgeneral-regs-only
+
+The backend never allocates x18 (no x18 in a 947-section runtime object or
+in c_a64_freestanding_int), so -ffixed-x18 is accepted as already true.
+-mgeneral-regs-only is accepted on aarch64 with --freestanding (it was
+refused as x86-64 only). Open: kernel link layout, adrp :lo12:, branches
+out of an asm block, cas*, .S files.

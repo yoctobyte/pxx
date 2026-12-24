@@ -3173,6 +3173,16 @@ begin
       CGccGeneralRegs := True;   { checked against --freestanding below }
       Inc(i);
     end
+    else if option = '-ffixed-x18' then
+    begin
+      { the aarch64 platform register (Linux's shadow call stack, a kernel's
+        per-CPU pointer): the backend never allocates x18, so the option is
+        already true of everything it emits -- checked by the
+        c_a64_freestanding_int row (no x18 in the object). Accepted on any
+        target, as gcc accepts it for aarch64 only; elsewhere it is a no-op.
+        feature-aarch64-kernel-mode-codegen }
+      Inc(i);
+    end
     else if (option = '-msse') or (option = '-msse2') or (option = '-mhard-float') then
     begin
       { SSE float in --freestanding code, which otherwise refuses it: Linux
@@ -4506,10 +4516,14 @@ begin
       and no XMM register -- and are not of hosted code, whose runtime uses
       both. So they are accepted where they hold and refused where they do not.
       feature-c-accept-rainydays-gcc-kernel-cflags }
-    if (CGccNoRedZone or CGccGeneralRegs or CGccCmodelSet) and
+    { aarch64: -mgeneral-regs-only is gcc's own aarch64 option, and true of
+      --freestanding code there too (float is refused, integer code uses no
+      FP/SIMD register). feature-aarch64-kernel-mode-codegen }
+    if (CGccNoRedZone or CGccCmodelSet or
+        (CGccGeneralRegs and (TargetArch <> TARGET_AARCH64))) and
        (TargetArch <> TARGET_X86_64) then
     begin
-      writeln(StdErr, '-mno-red-zone, -mgeneral-regs-only and -mcmodel= are x86-64 options');
+      writeln(StdErr, '-mno-red-zone, -mgeneral-regs-only and -mcmodel= are x86-64 options (-mgeneral-regs-only: aarch64 too)');
       Halt(1);
     end;
     if CGccHardFloat and CGccGeneralRegs then
