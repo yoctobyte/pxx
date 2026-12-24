@@ -1,0 +1,43 @@
+# a method with *args/**kwargs beside a builtin of its name
+class A:
+    def __init__(self): self.log = []
+    def add(self, *a, **k):
+        self.log.append((a, k))
+        return self
+    def append(self, *a): self.log.append(a)
+    def update(self, x=0, **k): self.log.append((x, k))
+    def pop(self, *a): return self.log.pop(*a)
+class B(A):
+    def add(self, *a, **k):
+        self.log.append("b")
+        return super().add(*a, **k)
+def f(o, v): return o.add(v)
+def g(o, v): o.append(v)
+def h(o): return o.pop()
+s = set(); l = []; a = A(); b = B()
+print(f(s, 3), s)
+g(l, 4); g(a, 5)
+print(l, a.log)
+f(a, 6); f(b, 7)
+print(a.log, b.log)
+def two(o): return o.add(1, 2, z=3)
+print(two(a).log, two(b).log)
+print(h(l), l, h(a), h(b))
+def up(o): o.update(p=1, q=2)
+d = {"p": 0}
+up(d); up(a)
+print(d, a.log)
+def kw(o, **k): o.update(**k)
+kw(d, r=3); kw(a, s=4)
+print(d, a.log)
+def st(o, *xs): return o.add(*xs)
+print(st(b, 8, 9).log, st(s, 1), sorted(s))
+def kk(o, k): return o.add(1, **k)
+print(kk(b, {"z": 1}).log[-1], kk(s, {}), len(s))
+xs = [1, 2, 3, 4]
+def pp(*a): return xs.pop(*a)
+print(pp(), pp(0), xs)
+dd = {"a": 1}
+def pd(*a): return dd.pop(*a)
+print(pd("a"), pd("a", 5))
+

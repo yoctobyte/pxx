@@ -1,0 +1,24 @@
+# the Ellipsis object and ... as a statement
+class A:
+    def f(self): ...
+    def g(self): return 1
+def h(): ...
+def k():
+    ...
+class E(Exception): ...
+class F: ...
+print(A().f(), A().g(), h(), k())
+x = ...
+print(x, x is ..., x is Ellipsis)
+if x is ...: print("e")
+F(); 
+from typing import Tuple, Callable
+def z(a: Tuple[int, ...], f: Callable[..., int] = None, d=...): return d is ..., len(a)
+print(z((1, 2)), z((1,), d=3))
+print([1, ...], {"a": ...}, (..., 2)[0] == ..., bool(...))
+def later(x):
+    if x: ...
+    else: return "no"
+    return "yes"
+print(later(1), later(0))
+

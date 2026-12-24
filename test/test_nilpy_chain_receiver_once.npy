@@ -1,0 +1,36 @@
+# the receiver of an attribute read runs once; collecting static methods
+def deco(s, *a): return s
+class A:
+    def __init__(self): self.t = 0
+    def step(self, n):
+        print("step", n)
+        self.t += n
+        return deco(self)
+    def many(self, *a, **k):
+        print("many", a)
+        return deco(self)
+a = A()
+print("1", a.step(1).t)
+x = a.step(1).step(2)
+print("2")
+print(a.step(1).step(2).t)
+print("3")
+x = a.many(1).many(2)
+print("4")
+a.many(1).many(2)
+print("5", a.many(1).many(2) is a)
+if a.many(1).many(2): pass
+def f(o): return o.many(5).many(6).t
+f(a)
+
+class C:
+    @staticmethod
+    def f(*a): return a
+    @staticmethod
+    def g(*a, **k): return a, k
+    @classmethod
+    def h(cls, *a, **k): return cls.__name__, a, k
+print(C.f(1, 2), C().f(3))
+print(C.g(1, b=2), C().g())
+print(C.h(1, b=2), C().h())
+

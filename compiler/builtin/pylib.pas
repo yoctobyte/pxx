@@ -102,6 +102,7 @@ const
   PYBT_LAST      = 16;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
+  PYBT_ELLIPSIS  = 98;
 
   { Which cursor a TPyIter is — see TPyIter. The kind decides where the next
     value comes from, so it is the whole of the object's behaviour; there is no
@@ -2680,6 +2681,7 @@ function pybtype_name(code: Int64): AnsiString;
   prefix: a builtin is not in the main module, which is exactly the difference
   PyClassRefStr's comment records for user classes. }
 function pynotimplemented: Variant;
+function pyellipsis: Variant;
 function pyvar_notimpl(const v: Variant): Boolean;
 function pybtype_repr(const v: Variant): AnsiString;
 { The code the VALUE x is an instance of, or 0 when it is nothing this table
@@ -30542,6 +30544,12 @@ begin
   PPyVarRec(@Result)^.Payload := PYBT_NOTIMPL;
 end;
 
+function pyellipsis: Variant;
+begin
+  PPyVarRec(@Result)^.VType := 13;
+  PPyVarRec(@Result)^.Payload := PYBT_ELLIPSIS;
+end;
+
 function pyvar_notimpl(const v: Variant): Boolean;
 begin
   Result := (PPyVarRec(@v)^.VType = 13) and (PPyVarRec(@v)^.Payload = PYBT_NOTIMPL);
@@ -30574,6 +30582,7 @@ end;
 function pybtype_repr(const v: Variant): AnsiString;
 begin
   if pyvar_notimpl(v) then begin Result := 'NotImplemented'; Exit; end;
+  if (PPyVarRec(@v)^.VType = 13) and (PPyVarRec(@v)^.Payload = PYBT_ELLIPSIS) then begin Result := 'Ellipsis'; Exit; end;
   Result := '<class ' + Chr(39) + pybtype_name(pybtype_code(v)) + Chr(39) + '>';
 end;
 

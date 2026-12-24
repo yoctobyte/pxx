@@ -1,0 +1,85 @@
+# a property overridden in a subclass, read by a base method; super().prop
+class Shape:
+    @property
+    def name(self):
+        """nm"""
+    @property
+    def two(self): return None
+    @property
+    def three(self): return 3
+    def show(self): return self.name, self.two, self.three
+class Sq(Shape):
+    @property
+    def name(self): return "sq"
+    @property
+    def two(self): return "x"
+    @property
+    def three(self): return "three"
+print(Sq().show(), Shape().show())
+def f(o): return o.name, o.two, o.three
+print(f(Sq()), Sq().name)
+
+class Shape:
+    def three(self): return 3
+    def show(self): return self.three()
+class Sq(Shape):
+    def three(self): return "three"
+print(Sq().show(), Shape().show())
+
+class A:
+    def __init__(self): self._w = 1
+    @property
+    def w(self): return self._w
+    @w.setter
+    def w(self, v): self._w = v
+    def bump(self):
+        self.w += 1
+        self.w = self.w * 2
+        return self.w
+class B(A):
+    @property
+    def w(self): return self._w * 10
+    @w.setter
+    def w(self, v): self._w = v + 1
+class C(B):
+    @property
+    def w(self): return "c" + str(super().w)
+    def show(self): return self.w
+class D(A):
+    def bump(self): return super().bump() + 0.5
+print(A().bump(), B().bump(), C().show(), D().bump())
+class R:
+    @property
+    def ro(self): return 1
+    def get(self): return [self.ro, self.ro + 1]
+class S(R):
+    ro = 5
+class T(R):
+    @property
+    def ro(self): return 2.5
+print(R().get(), T().get())
+class U:
+    @property
+    def items(self): return [1, 2]
+    @property
+    def d(self): return {"k": "v"}
+class V(U):
+    @property
+    def items(self): return super().items + [3]
+    @property
+    def d(self):
+        x = super().d
+        x["n"] = len(super().items)
+        return x
+    def first(self): return super().items[0], super().d["k"].upper()
+print(V().items, V().d, V().first())
+
+class U:
+    def items(self): return [1, 2]
+class V(U):
+    def items(self): return (super().items())[0]
+    def z(self):
+        (super().items()).append(3)
+        return (super().items()).index(2)
+print(V().items(), V().z())
+

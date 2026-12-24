@@ -1,0 +1,6 @@
+None 1 None None
+Ellipsis True True
+e
+(True, 2) (False, 1)
+[1, Ellipsis] {'a': Ellipsis} True True
+yes no

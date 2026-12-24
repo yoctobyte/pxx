@@ -3365,8 +3365,8 @@ function PyEnclosingOwns(defTok: Integer; const nm: AnsiString): Boolean;
 var f, k: Integer;
 begin
   Result := False;
-  f := PySubOuter(defTok, PyScanLo - 1);
-  while (f >= 0) and (Tokens[f].Kind <> tkFunction) do f := PySubOuter(f, PyScanLo - 1);
+  f := PySubOuter(defTok, PyScanLo);
+  while (f >= 0) and (Tokens[f].Kind <> tkFunction) do f := PySubOuter(f, PyScanLo);
   if f < 0 then Exit;
   { a def of that name is no variable: its call site finds what it captures }
   for k := f + 1 to PyNcEnd(f) - 1 do
@@ -11717,7 +11717,7 @@ begin
   end;
 end;
 
-function PyClassCreate: Integer;
+function PyClassCreateAny: Integer;
 var kwCap: Integer;
     name: AnsiString; ci, recId, node, argNode, lastArg, sizeNode: Integer;
     rsvCtor: AnsiString;   { the underscored spelling, probed before it is adopted }
@@ -12595,6 +12595,85 @@ begin
   end;
 end;
 
+{ What is left abstract in class ci: CPython's words for the TypeError, or '' }
+function PyAbstractLeft(ci: Integer): AnsiString;
+var p, q, d, m, own, n: Integer; e, cls, meth, names: AnsiString;
+begin
+  Result := '';
+  names := '';
+  n := 0;
+  p := 2;
+  while p < Length(PyAbstractMeths) do
+  begin
+    q := p;
+    d := 0;
+    while PyAbstractMeths[q] <> ':' do
+    begin
+      if PyAbstractMeths[q] = '.' then d := q;
+      Inc(q);
+    end;
+    cls := Copy(PyAbstractMeths, p, d - p);
+    meth := Copy(PyAbstractMeths, d + 1, q - d - 1);
+    p := q + 1;
+    own := ci;
+    while (own >= 0) and (TokSliceStr(UClsNOff[own], UClsNLen[own]) <> cls) do own := UClsParent[own];
+    if own < 0 then Continue;
+    { the class whose def it is that ci has }
+    m := FindUMeth(ci, meth);
+    if m < 0 then m := FindUMeth(ci, '__prop_get_' + meth);
+    if m < 0 then Continue;
+    own := ci;
+    while (own >= 0) and not ((m >= UClsMBase[own]) and (m < UClsMBase[own] + UClsMCount[own])) do
+      own := UClsParent[own];
+    if own < 0 then Continue;
+    e := TokSliceStr(UClsNOff[own], UClsNLen[own]);
+    if (e <> cls) or (Pos('''' + meth + '''', names) > 0) then Continue;
+    { in the order of their names }
+    e := '''' + meth + '''';
+    d := 1;
+    while d < Length(names) do
+    begin
+      q := d;
+      while (q <= Length(names)) and (names[q] <> ',') do Inc(q);
+      if Copy(names, d, q - d) > e then Break;
+      d := q + 2;
+    end;
+    if names = '' then names := e
+    else if d > Length(names) then names := names + ', ' + e
+    else names := Copy(names, 1, d - 1) + e + ', ' + Copy(names, d, Length(names));
+    Inc(n);
+  end;
+  if n = 0 then Exit;
+  if n = 1 then e := ' method ' else e := ' methods ';
+  Result := 'Can''t instantiate abstract class ' + TokSliceStr(UClsNOff[ci], UClsNLen[ci]) +
+            ' without an implementation for abstract' + e + names;
+end;
+
+function PyClassCreate: Integer;
+var ci, lit, a, c: Integer; msg: AnsiString;
+begin
+  Result := PyClassCreateAny;
+  if (PyAbstractMeths = '') or (Result < 0) then Exit;
+  if IntToTypeKind(ASTTk[Result]) <> tyClass then Exit;
+  ci := ResolveNodeRec(Result) - REC_UCLASS_BASE;
+  if ci < 0 then Exit;
+  msg := PyAbstractLeft(ci);
+  if msg = '' then Exit;
+  lit := AllocNode(AN_STR_LIT);
+  ASTSOffset[lit] := StoredName(msg);
+  ASTSLen[lit] := Length(msg);
+  ASTTk[lit] := Ord(tyString);
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := lit; ASTRight[a] := -1;
+  c := AllocNode(AN_CALL);
+  ASTIVal[c] := FindProc('PyCallTypeError');
+  ASTLeft[c] := a; ASTTk[c] := Ord(tyInt64);
+  a := AllocNode(AN_COMMA);
+  ASTLeft[a] := c; ASTRight[a] := Result; ASTTk[a] := Ord(tyClass);
+  Result := a;
+  CurASTNode := a;
+end;
+
 { The class attributes of `ci`, as assignments onto SELF, for the head of the
   constructor. Python creates class attributes when the CLASS is defined, so an
   instance sees them before `__init__` runs and `__init__` may overwrite them —
@@ -13050,7 +13129,11 @@ begin
     if CurTok.Kind <> tkIdent then Error('Nil Python: expected method after super().');
     sdName := CurTok.SVal;
     Next;
-    Expect(tkLParen, '(');
+    { `super().name` without a call is a property }
+    if CurTok.Kind = tkLParen then Next
+    else if (CurSelfClass < REC_UCLASS_BASE) or (UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
+            (FindUMeth(UClsParent[CurSelfClass - REC_UCLASS_BASE], '__prop_get_' + sdName) < 0) then
+      Expect(tkLParen, '(');
     CurASTNode := PyMakeSuperCall(sdName);
     if CurASTNode < 0 then
       Error('Nil Python: super().' + sdName + ' — no such method on the parent class');
@@ -19320,6 +19403,10 @@ begin
   Result := -1;
   n := PyVariantFieldCands(fname, cands, candFi, sameShape);
   if n = 0 then Exit;
+  { every arm below reads the receiver again: a call must not run again }
+  PyOrdRuns := False; PyOrdReads := False;
+  PyOrdClassify(baseNode, 0);
+  if PyOrdRuns then baseNode := PyEvalOnce(baseNode);
 
   { A class that declares the name as a @PROPERTY is a CANDIDATE TOO, and it
     has no field to read. PyMakeVariantPropRecv hands the name over to this
@@ -24958,6 +25045,25 @@ begin
   Result := PyBuiltinMethOverridden(PyViewMethName(PyRawName(UMthNOff[mmi], UMthNLen[mmi])));
 end;
 
+function PyStarOverOverloads(mmi, parenTok: Integer): Boolean;
+{ `xs.pop(*a)`: list has pop() and pop(i), and only the run knows which. }
+var c, j: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (parenTok < 0) or not PyCallHasStarArgAt(parenTok) then Exit;
+  c := UClsCount - 1;
+  while (c >= 0) and not ((mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c])) do Dec(c);
+  if (c < 0) or not PyIsPylibContainerCi(c) then Exit;
+  nm := ULower(PyRawName(UMthNOff[mmi], UMthNLen[mmi]));
+  for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+    if (j <> mmi) and (ULower(PyRawName(UMthNOff[j], UMthNLen[j])) = nm) and
+       (Procs[UMthProc_[j]].ParamCount <> Procs[UMthProc_[mmi]].ParamCount) then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 { Does a subclass redefine Python method mmi with parameters the caller of mmi
   cannot fill: another count, a *args or **kwargs, or another name for one this
@@ -24974,6 +25080,8 @@ begin
   Result := PyGenOverridden(mmi);
   if not Result and (mmi >= 0) then
     Result := PyBuiltinMethHidden(mmi);
+  if not Result and (mmi >= 0) then
+    Result := PyStarOverOverloads(mmi, parenTok);
   if Result or (mmi < 0) or not UMthHidesInherited[mmi] or UMthIsStatic[mmi] then Exit;
   slot := UMthVirSlot[mmi];
   pi := UMthProc_[mmi];
@@ -26461,6 +26569,25 @@ begin
          (ProcPyStarIdx[UMthProc_[dualMmis[di]]] >= 0) or
          (ProcPyKwIdx[UMthProc_[dualMmis[di]]] >= 0) then
         starAllUser := False;
+    if starAllUser then
+    begin
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
+    end;
+  end;
+
+  { Several candidates, and one collects (`def add(self, *a, **k)`, next to
+    set.add): there is no one argument list for the arms to share, since the
+    collector's is packed. By arity the collector lost to list.add, which was
+    then called on an instance of the class. The receiver decides, at run time. }
+  if (nDual > 0) and (hitPi >= 0) and (CurTok.Kind = tkLParen) then
+  begin
+    starAllUser := (ProcPyStarIdx[hitPi] >= 0) or (ProcPyKwIdx[hitPi] >= 0);
+    for di := 0 to nDual - 1 do
+      if (dualMmis[di] >= 0) and
+         ((ProcPyStarIdx[UMthProc_[dualMmis[di]]] >= 0) or
+          (ProcPyKwIdx[UMthProc_[dualMmis[di]]] >= 0)) then
+        starAllUser := True;
     if starAllUser then
     begin
       Result := PyMakeDynMethCall(baseNode, mname);
@@ -30367,6 +30494,22 @@ begin
   symIdx := PyProgSym('self');
   ci := -1;
   if CurSelfClass >= REC_UCLASS_BASE then ci := UClsParent[CurSelfClass - REC_UCLASS_BASE];
+  { `super().name`, a property of the base: its getter }
+  if (ci >= 0) and (symIdx >= 0) then
+  begin
+    mmi := FindUMeth(ci, '__prop_get_' + name);
+    if mmi >= 0 then
+    begin
+      selfArg := AllocNode(AN_ARG);
+      ASTLeft[selfArg] := PyMakeIdent(symIdx);
+      ASTRight[selfArg] := -1;
+      Result := AllocNode(AN_CALL);
+      ASTIVal[Result] := UMthProc_[mmi];
+      ASTTk[Result] := Ord(Procs[UMthProc_[mmi]].RetType);
+      ASTLeft[Result] := selfArg;
+      Exit;
+    end;
+  end;
   if (ci >= 0) and (symIdx >= 0) then
   begin
     mmi := FindUMeth(ci, PyMethodName(name));
@@ -50096,8 +50239,9 @@ begin
   else if PyIsScalarRetKind(ovr) and PyIsScalarRetKind(base) then
     PyOverrideRetJoinsToVariant := True
   else
-    PyOverrideRetJoinsToVariant := ((ovr = tyVariant) and (base = tyAnsiString)) or
-                                   ((ovr = tyAnsiString) and (base = tyVariant));
+    { a string against a number: `return 3`, and `return "three"` in the override }
+    PyOverrideRetJoinsToVariant := (PyIsScalarRetKind(ovr) and (base = tyAnsiString)) or
+                                   ((ovr = tyAnsiString) and PyIsScalarRetKind(base));
 end;
 
 function PyMethodReturnsSelf(defIdx: Integer): Boolean;
@@ -50447,10 +50591,11 @@ function PyLexedRangeEnd(startTok: Integer): Integer; forward;
 
 function PyLateOverrideWidens(const cls, mname: AnsiString; late: Boolean; at, depth: Integer;
                               ret: TTypeKind): Boolean;
-{ Does a class below `cls` that is laid out after cls's bodies are compiled --
-  one with several bases, or of another file, or below such a one -- override
-  `mname` with a result that only a variant can stand for? The base's method has
-  to be a variant from the start then: the join at the override comes too late.
+{ Does a class below `cls` override `mname` with a result that only a variant
+  can stand for? The base's method has to be a variant from the start then: the
+  join at the override comes too late for a method that returns what this one
+  returns, and for a class laid out after cls's bodies are compiled (several
+  bases, another file). `late` is True from the caller, for all of them.
   By name, so a class of the same name elsewhere can answer: that widens a
   result that need not be, and no more. }
 var c, k, bs, be, d, rec: Integer; lt: Boolean; r: TTypeKind; nm: AnsiString;
@@ -54875,7 +55020,7 @@ begin
         mRetRec := REC_NONE;
       end;
       if (not fieldsOnly) and (not isCtor) and (mRet <> tyVariant) and (not PyStrDunderName(name)) and
-         PyLateOverrideWidens(PyRawName(UClsNOff[ci], UClsNLen[ci]), origName, False, i, 0, mRet) then
+         PyLateOverrideWidens(PyRawName(UClsNOff[ci], UClsNLen[ci]), origName, True, i, 0, mRet) then
       begin
         mRet := tyVariant;
         mRetRec := REC_NONE;
@@ -55247,7 +55392,8 @@ begin
           slot := -1;
           if UClsParent[ci] >= 0 then
           begin
-            inhMmi := FindUMeth(UClsParent[ci],
+            { a property's accessor by the name it is registered under }
+            inhMmi := FindUMeth(UClsParent[ci], PyPropAccessorPrefixAt(methodStart) +
                                 PyRawName(Tokens[i + 1].SOffset, Tokens[i + 1].SLen));
             if inhMmi >= 0 then slot := UMthVirSlot[inhMmi];
           end;

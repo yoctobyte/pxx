@@ -1,0 +1,82 @@
+# abc: abstract methods, ABC, ABCMeta
+from abc import ABC, abstractmethod
+class Shape(ABC):
+    def __init__(self, n): self.n = n
+    @abstractmethod
+    def area(self): ...
+    @property
+    @abstractmethod
+    def name(self):
+        """nm"""
+    def show(self): return f"{self.name}: {self.area()}"
+class Sq(Shape):
+    def area(self): return self.n ** 2
+    @property
+    def name(self): return "sq"
+class Half(Shape):
+    def area(self): return super().area()
+print(Sq(3).show())
+for f in (lambda: Shape(1), lambda: Half(2)):
+    try: f()
+    except TypeError as e: print(e)
+s = Sq(4)
+print(isinstance(s, Shape), isinstance(s, ABC), issubclass(Half, Shape))
+
+import abc
+class A(metaclass=abc.ABCMeta):
+    @abc.abstractmethod
+    def f(self, x): return x + 1
+    @staticmethod
+    @abc.abstractmethod
+    def g(): pass
+    @classmethod
+    @abc.abstractmethod
+    def h(cls): pass
+class B(A):
+    def f(self, x): return super().f(x) * 2
+    @staticmethod
+    def g(): return "g"
+    @classmethod
+    def h(cls): return cls.__name__
+b = B()
+print(b.f(1), b.g(), B.h())
+try: A()
+except TypeError as e: print(e)
+class E(A):
+    pass
+try: E()
+except TypeError as e: print(e)
+
+import functools
+def log(fn):
+    @functools.wraps(fn)
+    def w(self, *a, **k):
+        print("call", fn.__name__, a, k)
+        return fn(self, *a, **k)
+    return w
+def times(n):
+    def deco(fn):
+        def w(self, *a):
+            return [fn(self, *a) for _ in range(n)]
+        return w
+    return deco
+class C:
+    def __init__(self, k): self.k = k
+    @log
+    def add(self, x, y=1): return self.k + x + y
+    @times(3)
+    def get(self): return self.k
+    @log
+    @times(2)
+    def both(self, z): return z * self.k
+    def plain(self): return self.add(5)
+class D(C):
+    def add(self, x, y=2): return -super().add(x, y)
+c = C(10)
+print(c.add(1), c.add(1, y=5), c.get(), c.both(2), c.plain())
+print(D(1).add(1), D(2).plain(), c.add.__name__)
+f = c.add
+print(f(3))
+def dyn(o): return o.get()
+print(dyn(c))
+

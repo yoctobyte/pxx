@@ -2797,8 +2797,8 @@ begin
   for k := PySubBody(f) to e - 1 do
     if PyNcIs(k, 'nonlocal') and PySubNonlocal(k, k + 1, w) then
     begin
-      o := PySubOuter(k, f - 1);
-      while (o > f) and (Tokens[o].Kind <> tkFunction) do o := PySubOuter(o, f - 1);
+      o := PySubOuter(k, f);
+      while (o > f) and (Tokens[o].Kind <> tkFunction) do o := PySubOuter(o, f);
       if o = f then begin Result := True; Exit; end;
     end;
 end;
@@ -3169,10 +3169,358 @@ begin
   end;
 end;
 
+{ Is the token at i inside `X[..]`, brackets nearest to it counted? }
+function PySubInSubscript(i, lo: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  d := 0;
+  Dec(i);
+  while (i > lo) and not (Tokens[i].Kind in [tkIndent, tkDedent]) do
+  begin
+    if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      if d = 0 then
+      begin
+        Result := (Tokens[i].Kind = tkLBrack) and (Tokens[i - 1].Kind in [tkIdent, tkRParen, tkRBrack]);
+        Exit;
+      end;
+      Dec(d);
+    end;
+    Dec(i);
+  end;
+end;
+
+{ `...`: a statement of its own does nothing, elsewhere it is the value Ellipsis.
+  In a subscript it stays, `Tuple[int, ...]` is for the annotation reader. }
+procedure PySubEllipsis(lo: Integer);
+var i, line: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 4 downto lo do
+  begin
+    if Tokens[i].Kind = tkDot then
+    begin
+      if (Tokens[i + 1].Kind <> tkDot) or (Tokens[i + 2].Kind <> tkDot) then Continue;
+      if (i > lo) and (Tokens[i - 1].Kind = tkDot) then Continue;
+      if PyNcIs(PyNcLineOf(i), 'from') then Continue;
+    end
+    else if not PyNcIs(i, 'Ellipsis') or (Tokens[i - 1].Kind = tkDot) or (Tokens[i + 1].Kind = tkAssign) then Continue;
+    if PySubInSubscript(i, lo) then Continue;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    if (Tokens[i].Kind = tkDot) and (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkEOF]) and
+       ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon])) then
+      PyTbAdd(b, tkIdent, 'pass', line)
+    else
+    begin
+      PyTbAdd(b, tkIdent, 'pyellipsis', line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbAdd(b, tkRParen, '', line);
+    end;
+    if Tokens[i].Kind = tkDot then RemoveTokens(i, 3) else RemoveTokens(i, 1);
+    PyTbInsert(i, b);
+  end;
+end;
+
+{ A method decorated by the program itself:
+
+    class C:                          def __pxxdec900012_add(self, *a, **k):
+        @log                              return self._pxxraw_12_add(*a, **k)
+        def add(self, x):             _pxxdeco_12_add = log(__pxxdec900012_add)
+            return x           ->     class C:
+                                          def _pxxraw_12_add(self, x):
+                                              return x
+                                          def add(self, *a, **k):
+                                              return _pxxdeco_12_add(self, *a, **k)
+
+  @property, @staticmethod, @classmethod and a setter stay, on the def that keeps
+  the name. The function is made ahead of the class: it needs only its self.
+  @abstractmethod is noted and dropped, @final and @override are dropped, and a
+  metaclass=ABCMeta goes. }
+procedure PySubDecos(lo: Integer);
+const MAXD = 8;
+var i, c, cc, d, d0, ge, k, e, p, nUser, line, kind: Integer;
+    keepAt, keepEnd, userAt, userEnd: array[0..MAXD-1] of Integer;
+    nKeep: Integer;
+    w, nm, id, slf: AnsiString;
+    b, pre: TPyTokBuf;
+    isStatic, isClass, isProp, isSet, isAbs, isDun, ok: Boolean;
+    dunPars, dunArgs: TPyTokBuf;
+    preCls, preN: Integer;   { the class last worked on, and what stands before it }
+
+  procedure Id_(var t: TPyTokBuf; const s: AnsiString);
+  begin
+    PyTbAdd(t, tkIdent, s, line);
+  end;
+
+  procedure Op_(var t: TPyTokBuf; k: TTokenKind);
+  begin
+    PyTbAdd(t, k, '', line);
+  end;
+
+  { `(self, *a, **k)`, or what a property takes; with its brackets }
+  procedure Pars_(var t: TPyTokBuf; withSelf: Boolean);
+  begin
+    Op_(t, tkLParen);
+    if withSelf then Id_(t, slf);
+    if isDun then
+    begin
+      if dunPars.N > 0 then Op_(t, tkComma);
+      PyTbCat(t, dunPars);
+    end
+    else if isSet then begin Op_(t, tkComma); Id_(t, '_pxxv'); end
+    else if not isProp then
+    begin
+      if withSelf then Op_(t, tkComma);
+      Op_(t, tkStar); Id_(t, '_pxxa'); Op_(t, tkComma);
+      Op_(t, tkStar); Op_(t, tkStar); Id_(t, '_pxxk');
+    end;
+    Op_(t, tkRParen);
+  end;
+
+  procedure Args_(var t: TPyTokBuf);
+  begin
+    Op_(t, tkLParen);
+    if isDun then PyTbCat(t, dunArgs)
+    else if isSet then Id_(t, '_pxxv')
+    else if not isProp then
+    begin
+      Op_(t, tkStar); Id_(t, '_pxxa'); Op_(t, tkComma);
+      Op_(t, tkStar); Op_(t, tkStar); Id_(t, '_pxxk');
+    end;
+    Op_(t, tkRParen);
+  end;
+
+  procedure Head_(var t: TPyTokBuf);
+  begin
+    Op_(t, tkColon); Op_(t, tkNewline); Op_(t, tkIndent);
+    PyTbAdd(t, tkExit, 'return', line);
+  end;
+
+  procedure Tail_(var t: TPyTokBuf);
+  begin
+    Op_(t, tkNewline); Op_(t, tkDedent);
+  end;
+
+begin
+  preCls := -1;
+  preN := 0;
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 2].Kind = tkLParen) and PyNcLineStart(i, lo) then
+    begin
+      e := PySubClose(i + 2);
+      for k := i + 3 to e - 1 do
+        if PyNcIs(k, 'metaclass') and (Tokens[k + 1].Kind = tkAssign) and PyNcIs(e - 1, 'ABCMeta') then
+        begin
+          if Tokens[k - 1].Kind = tkComma then RemoveTokens(k - 1, e - k + 1)
+          else RemoveTokens(i + 2, e - i - 1);
+          Break;
+        end;
+    end;
+    if (Tokens[i].Kind <> tkFunction) or (Tokens[i + 1].Kind <> tkIdent) or
+       (Tokens[i + 2].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(i, lo) then Continue;
+    d0 := PySubDecorated(i, lo);
+    if d0 = i then Continue;
+    if not PySubInClassBody(i, lo) then Continue;
+    nm := PyLexTokText(i + 1);
+    c := PySubOuter(i, lo);
+    nUser := 0; nKeep := 0;
+    isStatic := False; isClass := False; isProp := False; isSet := False; isAbs := False;
+    ok := True;
+    d := d0;
+    while d < i do
+    begin
+      e := d;
+      while Tokens[e].Kind <> tkNewline do Inc(e);
+      w := PyLexTokText(e - 1);
+      { what it is: 0 the program's own, 1 kept, 2 dropped }
+      kind := 0;
+      if (e = d + 2) or ((e = d + 4) and (Tokens[d + 2].Kind = tkDot)) then
+      begin
+        if (w = 'overload') then ok := False
+        else if (w = 'abstractmethod') or (w = 'final') or (w = 'override') then
+        begin
+          kind := 2;
+          isAbs := isAbs or (w = 'abstractmethod');
+        end
+        else if e = d + 2 then
+        begin
+          if w = 'property' then begin kind := 1; isProp := True; end
+          else if w = 'staticmethod' then begin kind := 1; isStatic := True; end
+          else if w = 'classmethod' then begin kind := 1; isClass := True; end;
+        end
+        else if (w = 'setter') and (PyLexTokText(d + 1) = nm) then begin kind := 1; isSet := True; end
+        else if (w = 'deleter') or (w = 'getter') then ok := False;
+      end;
+      if (kind < 2) and ((nUser >= MAXD) or (nKeep >= MAXD)) then ok := False;
+      if ok and (kind = 0) then
+      begin
+        userAt[nUser] := d; userEnd[nUser] := e; Inc(nUser);
+      end
+      else if ok and (kind = 1) then
+      begin
+        { below one of its own it would get what that returned }
+        keepAt[nKeep] := d; keepEnd[nKeep] := e; Inc(nKeep);
+      end;
+      d := e + 1;
+      while (d < i) and (Tokens[d].Kind = tkNewline) do Inc(d);
+    end;
+    if not ok then Continue;
+    if isAbs then
+    begin
+      if PyAbstractMeths = '' then PyAbstractMeths := ':';
+      PyAbstractMeths := PyAbstractMeths + PyLexTokText(c + 1) + '.' + nm + ':';
+    end;
+    if (nUser = 0) and (nKeep > 0) and not isAbs then
+    begin
+      { nothing to drop either }
+      k := 0;
+      d := d0;
+      while d < i do
+      begin
+        if Tokens[d].Kind = tkAt then Inc(k);
+        Inc(d);
+      end;
+      if k = nKeep then Continue;
+    end;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    if nUser = 0 then
+    begin
+      for d := 0 to nKeep - 1 do
+      begin
+        for k := keepAt[d] to keepEnd[d] do PyTbTok(b, Tokens[k]);
+      end;
+      RemoveTokens(d0, i - d0);
+      PyTbInsert(d0, b);
+      i := d0;
+      Continue;
+    end;
+    ge := PyNcEnd(i);
+    if ge < 0 then
+    begin
+      { `def f(self): return 1` on one line }
+      ge := i;
+      while not (Tokens[ge].Kind in [tkNewline, tkEOF]) do Inc(ge);
+      Inc(ge);
+    end;
+    Str(line, id);
+    id := id + '_' + nm;
+    slf := '_pxxself';
+    p := i + 3;
+    if not isStatic and (Tokens[p].Kind = tkIdent) then slf := PyLexTokText(p);
+    { an operator method is called by its signature }
+    PyTbInit(dunPars); PyTbInit(dunArgs);
+    isDun := False;
+    if (Copy(nm, 1, 2) = '__') and not isStatic then
+      isDun := PySubPassOn(i, line, dunPars, dunArgs);
+    { ahead of the class }
+    PyTbInit(pre);
+    PyTbAdd(pre, tkFunction, 'def', line);
+    Id_(pre, '__pxxdec9000' + id);
+    if isStatic then
+      for k := i + 2 to ge - 1 do PyTbTok(pre, Tokens[k])
+    else
+    begin
+      Pars_(pre, True);
+      Head_(pre);
+      Id_(pre, slf); Op_(pre, tkDot); Id_(pre, '_pxxraw_' + id);
+      Args_(pre);
+      Tail_(pre);
+    end;
+    Id_(pre, '_pxxdeco_' + id);
+    Op_(pre, tkAssign);
+    for d := 0 to nUser - 1 do
+    begin
+      for k := userAt[d] + 1 to userEnd[d] - 1 do PyTbTok(pre, Tokens[k]);
+      Op_(pre, tkLParen);
+    end;
+    Id_(pre, '__pxxdec9000' + id);
+    for d := 0 to nUser - 1 do Op_(pre, tkRParen);
+    Op_(pre, tkNewline);
+    { in the class }
+    if not isStatic then
+    begin
+      if isClass then
+      begin
+        Op_(b, tkAt); Id_(b, 'classmethod'); Op_(b, tkNewline);
+      end;
+      PyTbTok(b, Tokens[i]);
+      Id_(b, '_pxxraw_' + id);
+      for k := i + 2 to ge - 1 do PyTbTok(b, Tokens[k]);
+    end;
+    for d := 0 to nKeep - 1 do
+      for k := keepAt[d] to keepEnd[d] do PyTbTok(b, Tokens[k]);
+    PyTbTok(b, Tokens[i]);
+    PyTbTok(b, Tokens[i + 1]);
+    Pars_(b, not isStatic);
+    Head_(b);
+    Id_(b, '_pxxdeco_' + id);
+    if isStatic then Args_(b)
+    else
+    begin
+      Op_(b, tkLParen);
+      Id_(b, slf);
+      if isDun then
+      begin
+        if dunArgs.N > 0 then Op_(b, tkComma);
+        PyTbCat(b, dunArgs);
+      end
+      else if isSet then begin Op_(b, tkComma); Id_(b, '_pxxv'); end
+      else if not isProp then
+      begin
+        Op_(b, tkComma);
+        Op_(b, tkStar); Id_(b, '_pxxa'); Op_(b, tkComma);
+        Op_(b, tkStar); Op_(b, tkStar); Id_(b, '_pxxk');
+      end;
+      Op_(b, tkRParen);
+    end;
+    Tail_(b);
+    RemoveTokens(d0, ge - d0);
+    PyTbInsert(d0, b);
+    { the outermost class around it }
+    cc := c;
+    while PySubInClassBody(cc, lo) do cc := PySubOuter(cc, lo);
+    { the methods are met last one first, their decorators run in order }
+    if cc <> preCls then preN := 0;
+    PyTbInsert(PySubDecorated(cc, lo) - preN, pre);
+    preN := preN + pre.N;
+    preCls := cc + pre.N;
+    i := d0 + pre.N;
+  end;
+end;
+
+{ `super().m(a)[0]`, `super().p.x`: in brackets of its own, which is where the
+  parser takes what follows }
+procedure PySubSuper(lo: Integer);
+var i, c, e, line: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 6 downto lo do
+  begin
+    if not PyNcIs(i, 'super') or (Tokens[i + 1].Kind <> tkLParen) then Continue;
+    c := PySubClose(i + 1);
+    if (Tokens[c + 1].Kind <> tkDot) or (Tokens[c + 2].Kind <> tkIdent) then Continue;
+    e := c + 2;
+    if Tokens[e + 1].Kind = tkLParen then e := PySubClose(e + 1);
+    if not (Tokens[e + 1].Kind in [tkDot, tkLBrack]) then Continue;
+    line := Tokens[i].Line;
+    PyTbInit(b); PyTbAdd(b, tkRParen, '', line); PyTbInsert(e + 1, b);
+    PyTbInit(b); PyTbAdd(b, tkLParen, '', line); PyTbInsert(i, b);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubEllipsis(lo);
+  PySubSuper(lo);
+  PySubDecos(lo);
   PySubNotImpl(lo);
   PySubCmpObj(lo);
   PySubFuncAttrs(lo);

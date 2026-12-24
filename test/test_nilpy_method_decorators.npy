@@ -1,0 +1,79 @@
+# user decorators on methods
+import functools
+from functools import lru_cache, wraps
+from typing import final, override
+from contextlib import contextmanager
+def check(fn):
+    @wraps(fn)
+    def w(self, *a):
+        if a and a[0] < 0: raise ValueError(fn.__name__)
+        return fn(self, *a)
+    return w
+reg = []
+def register(fn):
+    reg.append(fn.__name__)
+    return fn
+class Acc:
+    total = 0
+    @check
+    def add(self, n):
+        """adds"""
+        self.total += n
+        return self
+    @property
+    @check
+    def dbl(self): return self.total * 2
+    @dbl.setter
+    @check
+    def dbl(self, v): self.total = v // 2
+    @staticmethod
+    @register
+    def st(a, b=2): return a * b
+    @classmethod
+    @register
+    def cm(cls, x): return cls.__name__, x
+    @lru_cache(maxsize=None)
+    def slow(self, n):
+        print("computing", n)
+        return n * 2
+    @contextmanager
+    def opened(self, nm):
+        print("open", nm)
+        yield self
+        print("close", nm)
+    @final
+    def fin(self): return "fin"
+    @register
+    def kwonly(self, a, *, b=3): return a, b
+    @register
+    def __len__(self): return 7
+class Sub(Acc):
+    @check
+    def add(self, n):
+        super().add(n)
+        return self
+    @override
+    def fin(self): return "sub"
+a = Acc()
+print(a.add(2).add(3).total, a.dbl)
+a.dbl = 50
+print(a.total)
+try: a.add(-1)
+except ValueError as e: print("ValueError", e)
+print(Acc.st(4), a.st(4, b=5), Acc.cm(1), a.cm(2), Sub.cm(3))
+print(a.slow(3), a.slow(3), a.slow(4))
+with a.opened("x") as z: print(z is a)
+print(a.fin(), Sub().fin(), a.kwonly(1), a.kwonly(1, b=9), len(a))
+print(Sub().add(5).add(6).total, reg)
+def local():
+    class L:
+        @check
+        def f(self, n): return n + 1
+    return L().f(1)
+print(local())
+class Outer:
+    class In:
+        @check
+        def f(self, n): return n + 2
+print(Outer.In().f(1))
+

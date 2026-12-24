@@ -1,0 +1,18 @@
+sq: 9
+Can't instantiate abstract class Shape without an implementation for abstract methods 'area', 'name'
+Can't instantiate abstract class Half without an implementation for abstract method 'name'
+True True True
+4 g B
+Can't instantiate abstract class A without an implementation for abstract methods 'f', 'g', 'h'
+Can't instantiate abstract class E without an implementation for abstract methods 'f', 'g', 'h'
+call add (1,) {}
+call add (1,) {'y': 5}
+call w (2,) {}
+call add (5,) {}
+12 16 [10, 10, 10] [20, 20] 16
+call add (1, 2) {}
+call add (5, 2) {}
+-4 -9 add
+call add (3,) {}
+14
+[10, 10, 10]

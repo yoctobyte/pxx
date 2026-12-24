@@ -3145,6 +3145,16 @@ begin
   if CurTok.Kind = tkLParen then
   begin
     Next;
+    { Nil Python: `C.st(1, 2)` into a static or class method that collects }
+    if PyExprMode and (selfBase = 1) and
+       ((ProcPyStarIdx[mpi] >= 0) or (ProcPyKwIdx[mpi] >= 0)) then
+    begin
+      ai := 1;
+      PyParseStarMethodArgs(mpi, callNode, lastArg, ai);
+      Expect(tkRParen, ')');
+      Result := callNode;
+      Exit;
+    end;
     ai := selfBase;             { param 0 is Self -- unless the method is static }
     { `obj.F()` -- EMPTY parens on a method whose parameters ALL have defaults. FPC accepts
       it (it is the ordinary way to call `FormatJSON()` in fcl-json's own test suite); the

@@ -6360,6 +6360,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_logmod | diff -u test/test_nilpy_logging_module.expected -
 	./$(COMPILER) test/test_nilpy_sys_exc_info_and_exception_attributes.npy $(TESTTMP)/test_nilpy_excinfo
 	$(TESTTMP)/test_nilpy_excinfo | diff -u test/test_nilpy_sys_exc_info_and_exception_attributes.expected -
+	./$(COMPILER) test/test_nilpy_chain_receiver_once.npy $(TESTTMP)/test_nilpy_chainonce26
+	$(TESTTMP)/test_nilpy_chainonce26 | diff -u test/test_nilpy_chain_receiver_once.expected -
+	./$(COMPILER) test/test_nilpy_collecting_method_dispatch.npy $(TESTTMP)/test_nilpy_colldisp26
+	$(TESTTMP)/test_nilpy_colldisp26 | diff -u test/test_nilpy_collecting_method_dispatch.expected -
+	./$(COMPILER) test/test_nilpy_method_decorators.npy $(TESTTMP)/test_nilpy_methdeco26
+	$(TESTTMP)/test_nilpy_methdeco26 | diff -u test/test_nilpy_method_decorators.expected -
+	./$(COMPILER) test/test_nilpy_property_override.npy $(TESTTMP)/test_nilpy_propover26
+	$(TESTTMP)/test_nilpy_propover26 | diff -u test/test_nilpy_property_override.expected -
+	./$(COMPILER) test/test_nilpy_ellipsis.npy $(TESTTMP)/test_nilpy_ellipsis26
+	$(TESTTMP)/test_nilpy_ellipsis26 | diff -u test/test_nilpy_ellipsis.expected -
+	./$(COMPILER) test/test_nilpy_abc_module.npy $(TESTTMP)/test_nilpy_abc26
+	$(TESTTMP)/test_nilpy_abc26 | diff -u test/test_nilpy_abc_module.expected -
 	./$(COMPILER) test/test_nilpy_io_buffers.npy $(TESTTMP)/test_nilpy_iobuffers
 	$(TESTTMP)/test_nilpy_iobuffers | diff -u test/test_nilpy_io_buffers.expected -
 	./$(COMPILER) test/test_nilpy_datetime_asks_the_other_operand.npy $(TESTTMP)/test_nilpy_dtother
