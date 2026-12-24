@@ -1,0 +1,21 @@
+# a container built by a statement of its own is released
+def e(q):
+    yield 1
+    yield 2
+o = {"a": [1, 2]}["a"]
+def g():
+    for i in range(500):
+        list(e(o))
+        sorted(e(o))
+        list(iter(o))
+g()
+for i in range(500):
+    list(e(o))
+    set(e(o))
+    tuple(e(o))
+    sum(e(o))
+    sorted(o)
+    list(o)
+    dict(a=1)
+print("x")
+

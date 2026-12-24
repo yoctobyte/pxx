@@ -7746,6 +7746,8 @@ var a: Pointer; k: Int64; found: Boolean;
 begin
   Result := pynone;
   if obj = nil then Exit;
+  { the instance's own value, `p.limit = 0`, comes before the class's }
+  if pydynattr_has(obj, name) then begin Result := pydynattr_get(obj, name); Exit; end;
   a := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(obj)), name, k);
   if a = nil then
   begin

@@ -1,0 +1,64 @@
+# a list or dict class attribute replaced with something else
+class A:
+    L = [4]
+A.L = 5
+print(A.L)
+
+class A:
+    L = [4]
+    D = {}
+    N = None
+A.L = "s"
+A.D = [1]
+A.N = {"a": 1}
+print(A.L, A.D, A.N, A().L)
+
+class B: pass
+class A:
+    L = B()
+    def f(self): return self.L
+A.L = None
+print(A.L, A().f())
+A.L = [3]
+print(A.L, A().f())
+
+class A:
+    L = [4]
+    def f(self): self.L = 5; return self.L
+a = A()
+print(a.f(), A.L)
+a.L = "x"
+print(a.L, A.L)
+
+class A:
+    L = [4]
+    D = {"a": 1}
+    def add(self, v): self.L.append(v); return len(self.L)
+    def wipe(self): self.L = 0
+    def look(self): return self.D["a"], [x for x in self.L]
+a = A()
+print(a.add(5), A.L, a.look(), a.L[0] + 1)
+a.wipe()
+print(a.L, A.L, A().L)
+A.D = 3
+print(A.D + 1, a.D)
+for v in A.L: print(v)
+
+class A:
+    L = [4]
+    def set(self, n): self.L = len(self.L) + n
+a = A()
+for i in range(3):
+    b = A()
+    b.L = [str(i)]
+    print(b.L)
+    b.L = str(i)
+    print(b.L, A.L)
+a.set(4)
+print(a.L + 1, A.L)
+class B:
+    xs = []
+    def __init__(self, xs=None):
+        if xs: self.xs = list(xs)
+print(B([1]).xs, B().xs, B.xs)
+

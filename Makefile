@@ -6333,6 +6333,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b32b_5 | diff -u test/test_nilpy_an_oserror_has_the_class_of_its_number.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_subprocess_writes_to_a_file.npy $(TESTTMP)/test_nilpy_b32b_6
 	$(TESTTMP)/test_nilpy_b32b_6 | diff -u test/test_nilpy_subprocess_writes_to_a_file.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_discarded_containers_do_not_leak.npy $(TESTTMP)/test_nilpy_discleak26
+	tools/assert_no_leak.sh nilpy_discarded_containers 600 $(TESTTMP)/test_nilpy_discleak26
+	./$(COMPILER) test/test_nilpy_class_attribute_changes_kind.npy $(TESTTMP)/test_nilpy_clskind26
+	$(TESTTMP)/test_nilpy_clskind26 | diff -u test/test_nilpy_class_attribute_changes_kind.expected -
+	./$(COMPILER) test/test_nilpy_names_that_differ_in_case.npy $(TESTTMP)/test_nilpy_casenames26
+	$(TESTTMP)/test_nilpy_casenames26 | diff -u test/test_nilpy_names_that_differ_in_case.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_instance_value.npy $(TESTTMP)/test_nilpy_clsinstval26
+	$(TESTTMP)/test_nilpy_clsinstval26 | diff -u test/test_nilpy_class_attribute_instance_value.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_with_class_attributes.npy $(TESTTMP)/test_nilpy_nilpy26
 	$(TESTTMP)/test_nilpy_nilpy26 | diff -u test/test_nilpy_dataclass_with_class_attributes.expected -
 	./$(COMPILER) test/test_nilpy_class_body_statements_more.npy $(TESTTMP)/test_nilpy_nilpy26

@@ -1,0 +1,74 @@
+# an instance's own value of a class attribute, beside a subclass that redefines it and a variable named like the class
+class P:
+    LIMIT = 3
+    def __init__(self, a): self.a = a
+    def big(self): return self.LIMIT
+class Q(P):
+    LIMIT = 9
+p = P(1)
+p.LIMIT = 0
+print(p.LIMIT, p.big())
+q = Q(2)
+print(q.big(), q.LIMIT)
+q.LIMIT = 5
+print(q.big(), q.LIMIT)
+
+class P:
+    LIMIT = 3
+    kind = "p"
+    def __init__(self, a): self.a = a
+    def big(self): return self.a > self.LIMIT
+    def bump(self): self.LIMIT += 1
+    def show(self): return (self.kind, self.LIMIT)
+class Q(P):
+    LIMIT = 9
+    kind = "q"
+class R(Q): pass
+ps = [P(1), Q(2), R(3)]
+for p in ps:
+    print(p.show(), p.big())
+    p.LIMIT = 0
+    print(p.show(), p.big(), P.LIMIT, Q.LIMIT, R.LIMIT)
+    p.bump()
+    print(p.LIMIT, p.show(), type(p).LIMIT)
+P.kind = "PP"
+print(P(1).show(), Q(1).show(), ps[0].show())
+ps[1].kind = 5
+print(ps[1].kind + 1, ps[1].show(), R.kind)
+setattr(ps[2], "kind", "set")
+print(ps[2].kind, ps[2].show())
+
+from dataclasses import dataclass
+@dataclass
+class P:
+    a: int
+    LIMIT = 3
+    def big(self): return self.a > self.LIMIT
+@dataclass
+class Q(P):
+    LIMIT = 9
+p = P(1)
+print(p.big())
+p.LIMIT = 0
+print(p.big(), P.LIMIT, P(7).LIMIT, Q(1).LIMIT)
+
+class Point:
+    n = 0
+    s = 'a'
+    def get(self): return (self.n, self.s)
+point = Point()
+point.n = 5
+Point.s = 'z'
+point.s += '!'
+print(point.get(), Point.n, Point.s, Point().get())
+
+class Node:
+    n = 0
+    s = 'a'
+    def get(self): return (self.n, self.s)
+node = Node()
+node.n = 5
+Node.s = 'z'
+node.s += '!'
+print(node.get(), Node.n, Node.s, Node().get())
+

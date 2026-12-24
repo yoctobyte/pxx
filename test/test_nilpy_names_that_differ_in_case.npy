@@ -1,0 +1,62 @@
+# names that differ in case only are different names
+class Node:
+    count = 1
+    def __init__(self, v): self.v = v; self.next = None
+    def name(self): return "node%d" % self.v
+class Tree:
+    def __init__(self): self.node = Node(1); self.nodes = []
+    def add(self, node):
+        node.next = self.node
+        self.node = node
+        node = 5
+        return node + 1
+def node(x): return x * 2
+def f(tree):
+    tree = [tree]
+    return len(tree)
+def g():
+    Tree = 3
+    tree = Tree + 1
+    return tree, Tree
+tree = Tree()
+print(tree.add(Node(2)), tree.node.name(), tree.node.next.name(), node(4))
+print(f(tree), g())
+item = "x"
+class Item:
+    item = 3
+    ITEM = 4
+    def m(self, Item): return Item + self.item + self.ITEM
+print(item + "y", Item().m(1), Item.item, Item.ITEM)
+for node in [Node(3)]: print(node.name(), node.count)
+Node.count = 7
+node.count = 8
+print(node.count, Node.count, Node(1).count, node.v)
+def h(node=None, Node=Node): return node if node is not None else Node(9).v
+print(h(), h(node=1))
+data = [Node(1), Node(2)]
+print([node.v for node in data], sum(node.v for node in data), max(data, key=lambda node: node.v).v)
+class Config: pass
+config = Config()
+config.debug = True
+config.level = 3
+print(config.debug, config.level, hasattr(Config, "debug"))
+
+class A:
+    def __init__(self):
+        self.item = 3
+        self.ITEM = 4
+    def Get(self): return 1
+    def get(self): return 2
+a = A()
+print(a.item, a.ITEM, a.get(), a.Get())
+a.item += 1
+print(a.item, a.ITEM, vars(a))
+
+class A:
+    item = []
+    ITEM = [4]
+A.item.append(1)
+print(A.item, A.ITEM, A().item, A().ITEM)
+A.ITEM = 5
+print(A.item, A.ITEM)
+

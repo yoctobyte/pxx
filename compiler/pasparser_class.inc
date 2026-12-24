@@ -107,15 +107,16 @@ function FindClassVar(ci: Integer; const name: AnsiString): Integer;
 { Class-variable lookup by (class ci, name), walking up the parent chain so a
   subclass sees an inherited `class var`. Returns the backing global var sym idx,
   or -1. }
-var i, cur: Integer;
+var i, cur: Integer; lo: AnsiString;
 begin
   Result := -1;
+  lo := ULower(name);
   cur := ci;
   while cur >= 0 do
   begin
     for i := 0 to ClassVarCount - 1 do
       if (ClassVarCi[i] = cur) and
-         CaseEqual(GetTokenStrFromRaw(ClassVarNOff[i], ClassVarNLen[i]), name) then
+         UMemberNameMatch(ClassVarNOff[i], ClassVarNLen[i], cur, name, lo) then
       begin Result := ClassVarSym[i]; Exit; end;
     cur := UClsParent[cur];
   end;

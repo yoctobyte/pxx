@@ -4,7 +4,7 @@ title: "an instance value is ignored when a subclass redefines the class attribu
 track: N
 type: bug
 prio: 50
-status: backlog
+status: done
 owner: "pxx nilpy"
 created: 2026-12-24
 found-by: pxx nilpy
@@ -26,3 +26,13 @@ p = P(1)
 p.LIMIT = 0
 print(p.big())      # CPython True, NilPy False
 ```
+
+## Fixed
+
+PENDING-COMMIT: `p.LIMIT = 0` was not taken for a write through an instance,
+because the variable `p` matched the class `P` without regard to case; and
+`pyclsattr_inst_get` never looked at the instance own value. Test:
+`test_nilpy_class_attribute_instance_value`.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

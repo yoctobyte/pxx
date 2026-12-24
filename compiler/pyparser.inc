@@ -9475,7 +9475,7 @@ begin
   begin
     for i := 0 to PyClsAttrCount - 1 do
       if (PyClsAttrCi[i] = c) and
-         CaseEqual(PyRawName(PyClsAttrNOff[i], PyClsAttrNLen[i]), nm) then
+         (PyRawName(PyClsAttrNOff[i], PyClsAttrNLen[i]) = nm) then
       begin
         Result := i;
         Exit;
@@ -9931,6 +9931,32 @@ begin
   end;
 end;
 
+function PyClsAttrOtherKind(const attrName: AnsiString; open: TTokenKind): Boolean;
+{ Does some store to `.attrName` put in what is no container of the kind the
+  bracket `open` writes: a number, a str, a display with another bracket? }
+var j, k, e: Integer; tk: TTypeKind;
+begin
+  Result := False;
+  PyIndexAttrStores;
+  for k := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[k];
+    if (Tokens[j + 1].Kind = tkAssign) and (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) then
+      if Tokens[j + 2].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkMinus] then Result := True
+      else if Tokens[j + 2].Kind in [tkLBrack, tkBegin] then
+      begin
+        if Tokens[j + 2].Kind <> open then Result := True;
+      end
+      else if Tokens[j + 2].Kind = tkIdent then
+      begin
+        e := j + 2;
+        while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+        tk := PyInferExprType(j + 2, e);
+        if PyNumeric(tk) or TypeIsPromoInt(tk) or (tk in [tyString, tyAnsiString, tyBoolean]) then Result := True;
+      end;
+  end;
+end;
+
 procedure PyClsAttrWriteScan(const clsName, attrName: AnsiString;
                              var classW, instW: Boolean);
 { The whole-module scan that picks the lowering for one class attribute.
@@ -9970,7 +9996,7 @@ procedure PyClsAttrWriteScan(const clsName, attrName: AnsiString;
 
   Defining both reports visits=0, which is the control that separates "the scan
   costs nothing" from "my off-switch never fired". }
-var j, k: Integer;
+var j, k, c: Integer;
 begin
   classW := False;
   instW := False;
@@ -9993,9 +10019,15 @@ begin
       if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (GetTokenStr(j - 2) = clsName) then
         classW := True
       { `V.b = ..` is no instance's write: it is a store to V's own slot }
-      else if (j < 2) or (Tokens[j - 2].Kind <> tkIdent) or
-              (FindUClassNonRecord(GetTokenStr(j - 2)) < 0) then
-        instW := True;
+      else
+      begin
+        c := -1;
+        if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) then c := FindUClassNonRecord(GetTokenStr(j - 2));
+        { `p` is not the class P }
+        if c >= 0 then
+          if PyRawName(UClsNOff[c], UClsNLen[c]) <> GetTokenStr(j - 2) then c := -1;
+        if c < 0 then instW := True;
+      end;
   end;
 end;
 
@@ -10539,6 +10571,10 @@ begin
                 (IntToTypeKind(ASTTk[valNode]) <> tyClass) and
                 (IntToTypeKind(ASTTk[valNode]) <> tyVariant) and
                 (IntToTypeKind(ASTTk[valNode]) <> tyPointer);
+  { ...and a container that a store elsewhere replaces with something else }
+  if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and (Tokens[eqAt + 1].Kind in [tkLBrack, tkBegin]) and
+     (IntToTypeKind(ASTTk[valNode]) = tyClass) and PyClsAttrOtherKind(nm, Tokens[eqAt + 1].Kind) then
+    scalarKeep := True;
   if scalarKeep then valNode := PyForceVariant(valNode);
   if gsym < 0 then
   begin
@@ -30763,6 +30799,11 @@ begin
     whatever its parameters are -- `a.tobytes()` on a method, which the rule
     below had to leave leaking because Self is a class parameter }
   if ProcResultFresh[p] then Exit;
+  { the constructors of Python's containers answer a new object by contract,
+    in every overload, also where the body hands it on from another routine }
+  if ((Strs[ProcUnitIdx[p]].Text = 'pylib') or (Strs[ProcUnitIdx[p]].Text = 'pyeval')) and
+     ((Procs[p].Name = 'list') or (Procs[p].Name = 'tuple') or (Procs[p].Name = 'dict') or
+      (Procs[p].Name = 'sorted') or (Procs[p].Name = 'pyset_of') or (Procs[p].Name = 'pyfrozenset_of')) then Exit;
   for j := 0 to Procs[p].ParamCount - 1 do
     if Procs[p].Params[j].TypeKind = tyClass then
     begin
@@ -54755,7 +54796,7 @@ begin
               Inc(k2);
             end;
           end;
-          if rhsName <> '' then
+          if (rhsName <> '') and not PyClsAttrOtherKind(GetTokenStr(i), Tokens[caVal].Kind) then
           begin
             j := FindUClass(rhsName);
             if j >= 0 then begin tk := tyClass; k := REC_UCLASS_BASE + j; end;
