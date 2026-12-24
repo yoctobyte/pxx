@@ -1,0 +1,139 @@
+# send(), what a generator returns, and yield as a value
+def running():
+    total = 0
+    count = 0
+    avg = None
+    while True:
+        x = yield avg
+        total += x
+        count += 1
+        avg = total / count
+g = running(); next(g)
+print(g.send(10), g.send(20), g.send(6)); g.close()
+def echo():
+    got = []
+    while len(got) < 3:
+        v = yield len(got)
+        got.append(v)
+    return got
+e = echo()
+print(next(e), e.send("a"), next(e))
+try: e.send([1])
+except StopIteration as s: print("done", s.value)
+try: next(e)
+except StopIteration as s: print("again", s.value)
+def acc():
+    t = 0
+    while True: t += (yield t)
+a = acc(); next(a); print(a.send(5), a.send(7))
+def inner():
+    a = yield "i1"
+    b = yield "i2"
+    return (a, b)
+def outer():
+    r = yield from inner()
+    print("r", r)
+    z = yield from [1, 2]
+    print("z", z)
+    return "end"
+o = outer()
+print(next(o), o.send("A"), o.send("B"), next(o))
+try: next(o)
+except StopIteration as s: print(s.value)
+print(list(outer()))
+def coroutine(f):
+    def start(*a):
+        c = f(*a); next(c); return c
+    return start
+@coroutine
+def grep(pat, out):
+    while True:
+        line = yield
+        if pat in line: out.append(line)
+out = []
+c = grep("py", out)
+for w in ["python", "ruby", "pypy"]: c.send(w)
+print(out)
+cs = [c]; cs[0].send("happy"); print(out)
+try: running().send(1)
+except TypeError as x: print(x)
+def countdown(n):
+    while n > 0:
+        cmd = yield n
+        if cmd == "stop": return "stopped"
+        n -= 1 if cmd is None else cmd
+k = countdown(10); print(next(k), next(k), k.send(3))
+try: k.send("stop")
+except StopIteration as s: print(s.value, s.args)
+def both():
+    try:
+        while True:
+            try:
+                m = yield
+                print("got", m)
+            except ValueError as v: print("ve", v)
+    finally: print("fin")
+b = both(); next(b); b.send(1); b.throw(ValueError("q")); b.send(2); b.close()
+
+class It:
+    def __init__(self): self.n = 0
+    def __iter__(self): return self
+    def __next__(self):
+        self.n += 1
+        if self.n > 2: raise StopIteration("bye")
+        return self.n
+i = It()
+try:
+    while True: print(next(i))
+except StopIteration as e: print(e, e.value, e.args)
+try: next(iter([]))
+except StopIteration as e: print(repr(e), e.args, e.value, str(e) == "")
+class Tree:
+    def __init__(self, v, kids=()):
+        self.v = v
+        self.kids = kids
+    def walk(self, depth=0):
+        yield depth, self.v
+        n = 1
+        for k in self.kids:
+            n += yield from k.walk(depth + 1)
+        return n
+def count(t):
+    n = yield from t.walk()
+    yield "nodes", n
+t = Tree("r", [Tree("a", [Tree("c")]), Tree("b")])
+print(list(count(t)))
+def sched(tasks):
+    q = list(tasks); res = []
+    while q:
+        g, val = q.pop(0)
+        try: q.append((g, g.send(val) * 2))
+        except StopIteration as e: res.append(e.value)
+    return res
+def task(n):
+    a = yield n
+    b = yield a + 1
+    return [n, a, b]
+print(sched([(task(1), None), (task(5), None)]))
+def early(n):
+    if n < 0: return
+    yield n
+    if n == 2: return "two", n
+    yield -n
+print(list(early(-1)), list(early(2)), list(early(3)))
+def p():
+    while (x := (yield)) is not None: print("p", x)
+q = p(); next(q); q.send(4); q.send(5)
+try: q.send(None)
+except StopIteration: print("p end")
+g = early(2)
+for x in g: print(x)
+def sub():
+    try:
+        while True:
+            r = yield
+            print("sub", r)
+    except GeneratorExit: print("closed"); raise
+def top(): yield from sub()
+z = top(); next(z); z.send(1); z.send(2); z.close()
+

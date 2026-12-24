@@ -1,0 +1,22 @@
+# a method named create is not the constructor
+class B:
+    def create(self): return "b"
+class C:
+    def __init__(self, n): self.n = n
+    def create(self, k=1): return self.n + k
+class D(C):
+    def create(self, k=2): return "D" + str(super().create(k))
+class F:
+    @classmethod
+    def create(cls): return cls()
+    @staticmethod
+    def Create(x): return x * 2
+print(B().create(), C(4).create(), C(4).create(k=3), D(5).create())
+for o in [B(), C(1), D(2)]: print(o.create())
+def call(o): return o.create()
+print(call(B()), call(C(7)), getattr(B(), "create")(), hasattr(B(), "create"))
+f = C(9).create
+print(f(1), type(F.create()).__name__, F.Create(4), C.create(C(3), 4))
+class G: pass
+print(hasattr(G(), "create"), isinstance(F().create(), F))
+

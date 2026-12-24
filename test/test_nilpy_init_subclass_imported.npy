@@ -1,0 +1,13 @@
+# __init_subclass__ of a class from another module
+import nilpy_isub_helper
+from nilpy_isub_helper import P as R, Plain
+from nilpy_isub_helper import P
+class Q(nilpy_isub_helper.P): pass
+class S(P, tag=3):
+    y = 2
+class T(R): pass
+class U(Plain): pass
+class V(nilpy_isub_helper.Plain): z = 1
+class W(nilpy_isub_helper.M): pass
+print(nilpy_isub_helper.reg, U.x, V.z)
+

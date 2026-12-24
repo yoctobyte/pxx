@@ -4667,7 +4667,7 @@ begin
   kwIdx := 0;
   nFixed := 0;
   star := nil;
-  mi := PyFindMethCI(cls, 'create');
+  mi := PyFindMethCI(cls, '__init__');
   if mi <> nil then
   begin
     n := Integer(mi^.Arity) - 1;             { user args; index 0 is Self }
@@ -4804,7 +4804,7 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
-  mi := PyFindMethCI(cls, 'create');
+  mi := PyFindMethCI(cls, '__init__');
   nkw := 0;
   if kwNames <> nil then nkw := kwNames.count;
   if mi = nil then

@@ -2455,7 +2455,19 @@ begin
   if UClsCaseSensFields[cls] then
     UMemberNameMatch := UNameMatchCS(off, len, name)
   else
+  begin
     UMemberNameMatch := UNameMatch(off, len, lo);
+    { a Python class's `__init__` over a Pascal one: that class calls it Create }
+    if (len = 6) and (Length(lo) = 8) and (lo = '__init__') then
+      UMemberNameMatch := UNameMatch(off, len, 'create');
+  end;
+end;
+
+{ What class ci's constructor is found under. A Python class keeps `__init__`,
+  so that a method of its own named `create` is only that. }
+function UCtorName(ci: Integer): AnsiString;
+begin
+  if UClsCaseSensFields[ci] then UCtorName := '__init__' else UCtorName := 'create';
 end;
 
 function FindUField(ci: Integer; const name: AnsiString): Integer;

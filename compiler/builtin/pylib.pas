@@ -687,7 +687,10 @@ type
   KeyboardInterrupt = class(BaseException) end;
   RuntimeError      = class(Exception) end;
   NotImplementedError = class(RuntimeError) end;
-  StopIteration     = class(Exception) end;
+  StopIteration     = class(Exception)
+    value: Variant;   { what the generator returned }
+    constructor Create(const m: Variant);
+  end;
   OverflowError     = class(ArithmeticError) end;
   { CPython 3 makes IOError and EnvironmentError ALIASES of OSError, and
     FileNotFoundError / PermissionError subclasses of it. Real code catches
@@ -1096,6 +1099,7 @@ type
     { generator.close() and .throw(e) }
     procedure close;
     function throw(const e: Variant): Variant;
+    function send(const v: Variant): Variant;
     { What contextlib.contextmanager puts around a generator. It is on every
       cursor, so the decorator itself is dropped (PyLexDecoratorKind). }
     function __enter__: Variant;
@@ -2160,6 +2164,12 @@ var
 { ---- cursors (TPyIter) -------------------------------------------------
   The two-call protocol: `pyiter_has` prefetches, `pyiter_take` consumes. See
   TPyIter's declaration for why it is two calls and not one. }
+{ `x = yield v`, `return v` and `x = yield from e` in a generator (compiler/pysub.inc, PySubYieldValues) }
+function pygen_sent: Variant;
+procedure pygen_return(const v: Variant);
+function pygen_from(const v: Variant): TPyIter;
+function pygen_more(it: TPyIter; const sent: Variant): Boolean;
+function pygen_result(it: TPyIter): Variant;
 procedure pygen_take_thrown;
 procedure pygen_raise_exit;
 function pygen_is_exit(e: BaseException; closing: Int64): Int64;
@@ -3796,6 +3806,8 @@ function PyNarrowRet(v: Int64; rk: Integer): Int64;
 function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
+
+procedure PyIterStop(it: TPyIter);
 
 implementation
 
@@ -7035,7 +7047,7 @@ begin
       { what @contextmanager makes is a generator here, and has these two }
       if (nm = '__enter__') or (nm = '__exit__') then Exit;
       { not `send` and the gi_ names: there is nothing behind them }
-      yes := yes or (nm = 'close') or (nm = 'throw') or (nm = '__name__') or (nm = '__qualname__');
+      yes := yes or (nm = 'close') or (nm = 'throw') or (nm = 'send') or (nm = '__name__') or (nm = '__qualname__');
     end;
   end
   else Exit;
@@ -8958,12 +8970,12 @@ end;
 procedure PyDirName(d: TPyDict; const nm: AnsiString);
 begin
   if (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) and (Copy(nm, 1, 4) <> '_pxx') and
-     (nm <> 'create') and (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') then
+     (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') then
     d.store(nm, True);
 end;
 
-{ The names the classes from c up define, down to pylib's own. `create` is
-  `__init__`; Create, CreateFmt and GetArgs are pylib's exceptions'. }
+{ The names the classes from c up define, down to pylib's own. Create,
+  CreateFmt and GetArgs are pylib's exceptions'. }
 procedure PyDirClass(d: TPyDict; c: PClassRTTI);
 var i: Integer; meths: PMethInfo; props: PPropInfo; pre, k: AnsiString; nm: AnsiString;
 begin
@@ -13814,7 +13826,7 @@ end;
 function pynext_first(l: TPyList): Variant;
 begin
   if (l = nil) or (l.count = 0) then
-    raise StopIteration.Create('next() on an exhausted sequence');
+    raise StopIteration.Create(pynone);
   pynext_first := l.at(0);
 end;
 
@@ -13833,8 +13845,7 @@ begin
       "read element 0", and it is what single consumption means }
     if o is TPyIter then
     begin
-      if not pyiter_has(TPyIter(o)) then
-        raise StopIteration.Create('next() on an exhausted iterator');
+      if not pyiter_has(TPyIter(o)) then PyIterStop(TPyIter(o));
       pynext_v := pyiter_next(TPyIter(o));
       Exit;
     end;
@@ -13844,7 +13855,7 @@ begin
     if PyUserObjHasDunder(o, '__next__') then
     begin
       if not PyUserObjNoArgDunder(o, '__next__', r) then
-        raise StopIteration.Create('next() on an exhausted iterator');
+        raise StopIteration.Create(pynone);
       pynext_v := r;
       Exit;
     end;
@@ -21418,6 +21429,12 @@ begin
   kargs.append(m);
 end;
 
+constructor StopIteration.Create(const m: Variant);
+begin
+  inherited Create(m);
+  value := m;
+end;
+
 constructor KeyError.CreateRendered(const shown: AnsiString);
 begin
   inherited Create(shown);
@@ -23071,12 +23088,83 @@ begin
 end;
 
 { One step of a generator cursor, in the shape its step function takes. }
+var
+  PyGenSend, PyGenSent, PyGenRet: Variant;   { to the next step, in this one, from its return }
+
 function PyGenStepOnce(it: TPyIter): Boolean;
 begin
+  PyGenSent := PyGenSend;
+  PyGenSend := pynone;
+  PyGenRet := pynone;
   if it.FGenWide then
     Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
   else
     Result := TPyGenStep(it.FGenStep)(it.FGenInst);
+  if (not Result) and (pyvartag(PyGenRet) <> 0) then
+  begin
+    if it.FBox = nil then it.FBox := TPyList.Create;
+    it.FBox.append(PyGenRet);
+    PyGenRet := pynone;
+  end;
+end;
+
+{ read as the first thing after a yield, before another generator can run }
+function pygen_sent: Variant;
+begin
+  Result := PyGenSent;
+end;
+
+procedure pygen_return(const v: Variant);
+begin
+  PyGenRet := v;
+end;
+
+function pygen_from(const v: Variant): TPyIter;
+begin
+  Result := pyiter_v(v);
+  { a cursor comes back as it is, still its owner's }
+  if (pyvartag(v) = 7) and (pyvarobj(v) = Pointer(Result)) then PXXObjRetain(Pointer(Result));
+end;
+
+function pygen_more(it: TPyIter; const sent: Variant): Boolean;
+begin
+  if (pyvartag(sent) <> 0) and (it.FKind <> PYITER_K_SLGEN) then
+    raise AttributeError.Create('''' + PyObjTypeName(Pointer(it)) + ''' object has no attribute ''send''');
+  PyGenSend := sent;
+  Result := pyiter_has(it);
+  PyGenSend := pynone;
+end;
+
+function pygen_result(it: TPyIter): Variant;
+begin
+  Result := pynone;
+  if (it <> nil) and it.FEnd and (not it.FHas) and (it.FKind = PYITER_K_SLGEN) and
+     (it.FBox <> nil) and (it.FBox.FLen > 0) then Result := it.FBox.at(it.FBox.FLen - 1);
+end;
+
+{ the StopIteration of a cursor that has no more }
+procedure PyIterStop(it: TPyIter);
+var v: Variant;
+begin
+  v := pygen_result(it);
+  { delivered once: the next StopIteration has none }
+  if pyvartag(v) <> 0 then it.FBox.put(it.FBox.FLen - 1, pynone);
+  raise StopIteration.Create(v);
+end;
+
+function TPyIter.send(const v: Variant): Variant;
+begin
+  if FKind <> PYITER_K_SLGEN then
+    raise AttributeError.Create('''' + PyObjTypeName(Pointer(Self)) + ''' object has no attribute ''send''');
+  if (pyvartag(v) <> 0) and (not FEnd) and (FGenInst <> nil) and (PInt64(FGenInst)^ = 0) then
+    raise TypeError.Create('can''t send non-None value to a just-started generator');
+  PyGenSend := v;
+  if not pyiter_has(Self) then
+  begin
+    PyGenSend := pynone;
+    PyIterStop(Self);
+  end;
+  send := pyiter_take(Self);
 end;
 
 function pyiter_of_list(l: TPyList): TPyIter;
@@ -23788,7 +23876,7 @@ function pyiter_next(it: TPyIter): Variant;
 begin
   Result := pynone;
   if (it = nil) or (not pyiter_has(it)) then
-    raise StopIteration.Create('next() on an exhausted iterator');
+    PyIterStop(it);
   Result := pyiter_take(it);
 end;
 

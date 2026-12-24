@@ -1,0 +1,31 @@
+# an omitted argument takes the default of the method that runs
+class B:
+    def go(self): return "b"
+class C:
+    def go(self, k=1): return k
+class D(C):
+    def go(self, k=2): return k
+class E(D): pass
+for o in [B(), C(), D(), E()]: print(o.go())
+def call(o): return o.go()
+print(call(D()), call(C()), call(E()), call(B()))
+
+class C:
+    def go(self, k=1): return k
+    def run(self): return self.go()
+class D(C):
+    def go(self, k=2): return k
+def mk(n) -> C:
+    return D() if n else C()
+print(mk(1).go(), mk(0).go(), D().run(), C().run())
+c = C()
+c = D()
+print(c.go())
+for x in [C(), D()]: print(x.go())
+class P:
+    def f(self, a, sep=",", n=3): return sep * n + a
+class Q(P):
+    def f(self, a, sep="-", n=1): return sep * n + a
+def t(p: P): return p.f("z"), p.f("z", n=2)
+print(t(P()), t(Q()))
+

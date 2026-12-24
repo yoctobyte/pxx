@@ -1,0 +1,7 @@
+reg = []
+class P:
+    def __init_subclass__(cls, **kw):
+        reg.append((cls.__name__, kw))
+class M(P): pass
+class Plain:
+    x = 1

@@ -3374,11 +3374,55 @@ begin
   end;
 end;
 
+function PySubNamedOnImport(j: Integer; const w: AnsiString): Boolean;
+var e: Integer;
+begin
+  Result := False;
+  e := j + 1;
+  if Tokens[e].Kind = tkLParen then
+  begin
+    j := e;
+    e := PySubClose(e);
+  end
+  else
+    while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+  while j < e do
+  begin
+    if PyNcIs(j, w) and (Tokens[j + 1].Kind in [tkComma, tkNewline, tkSemicolon, tkEOF, tkRParen]) then Result := True;
+    Inc(j);
+  end;
+end;
+
+{ Is base token k (a class line's) a class from another module, which may have
+  an `__init_subclass__` this file cannot see? }
+function PySubForeignBase(k, lo: Integer): Boolean;
+var j: Integer; w: AnsiString;
+begin
+  Result := False;
+  w := PyLexTokText(k);
+  if (w = 'ABC') or (w = 'Enum') or (w = 'IntEnum') or (w = 'StrEnum') or (w = 'Flag') or (w = 'IntFlag') or
+     (w = 'NamedTuple') or (w = 'TypedDict') or (w = 'Protocol') or (w = 'Generic') or (w = 'Exception') then Exit;
+  if (Tokens[k - 1].Kind = tkDot) and not (Tokens[k + 1].Kind in [tkDot, tkLParen]) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if Tokens[k + 1].Kind = tkDot then Exit;
+  for j := lo + 2 to k - 1 do
+    if (Tokens[j].Kind = tkUses) or PyNcIs(j, 'import') then
+      if (Tokens[j].Line <> Tokens[k].Line) and
+         (PyNcIs(j - 2, 'from') or (j >= lo + 4) and PyNcIs(j - 4, 'from')) then
+      begin
+        Result := PySubNamedOnImport(j, w);
+        if Result then Exit;
+      end;
+end;
+
 { `__init_subclass__` is a class method that runs behind every subclass, with
   the keywords of its class line. Over a class without one, a
   `super().__init_subclass__(..)` does nothing. }
 procedure PySubInitSub(lo: Integer);
-var i, k, e, d, c, z, own, line: Integer; inh: Boolean; nm: AnsiString; b, kw: TPyTokBuf;
+var i, k, e, d, c, z, own, line: Integer; inh, far: Boolean; nm: AnsiString; b, kw: TPyTokBuf;
 begin
   i := lo;
   while i < TokCount - 5 do
@@ -3388,13 +3432,21 @@ begin
       line := Tokens[i].Line;
       nm := PyLexTokText(i + 1);
       inh := False;
+      far := False;
       PyTbInit(kw);
-      if (Tokens[i + 2].Kind = tkLParen) and (PyInitSubNames <> '') then
+      if Tokens[i + 2].Kind = tkLParen then
       begin
         z := PySubClose(i + 2);
         for k := i + 3 to z - 1 do
           if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkDot]) and
              (Tokens[k + 1].Kind <> tkAssign) and (Pos(':' + PyLexTokText(k) + ':', PyInitSubNames) > 0) then inh := True;
+        if not inh then
+          for k := i + 3 to z - 1 do
+            if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkDot]) and
+               (Tokens[k + 1].Kind <> tkAssign) and PySubForeignBase(k, lo) then far := True;
+        { the parser drops the call when no class above has the method }
+        if far and PySubInClassBody(i, lo) then far := False;
+        if far then inh := True;
         if inh then
         begin
           { the keywords leave the class line }
@@ -3419,6 +3471,7 @@ begin
           if Tokens[c].Kind = tkIndent then Inc(d)
           else if Tokens[c].Kind = tkDedent then Dec(d)
           else if (d = 1) and (Tokens[c].Kind = tkFunction) and PyNcIs(c + 1, '__init_subclass__') then own := c;
+        if far and (own >= 0) then inh := False;
         if inh and (own >= 0) then
           ErrorAt(line, 'Nil Python: class ' + nm + ' has an __init_subclass__ and so has its base; one of them only is supported');
         if inh then
@@ -3465,6 +3518,210 @@ begin
       end;
     end;
     Inc(i);
+  end;
+end;
+
+{ The innermost def around token i; -1 when there is none. }
+function PySubDefAround(i, lo: Integer): Integer;
+var j: Integer;
+begin
+  Result := -1;
+  for j := i - 1 downto lo do
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) and PyNcLineStart(j, lo) and (PyNcEnd(j) > i) then
+    begin
+      Result := j;
+      Exit;
+    end;
+end;
+
+{ Does a compound statement start at s? }
+function PySubHeadWord(s: Integer): Boolean;
+begin
+  Result := (Tokens[s].Kind in [tkIf, tkElse, tkWhile, tkTry, tkExcept, tkFinally]) or PySubIsFor(s) or
+            PyNcIs(s, 'if') or PyNcIs(s, 'elif') or PyNcIs(s, 'else') or PyNcIs(s, 'while') or PyNcIs(s, 'for') or
+            PyNcIs(s, 'try') or PyNcIs(s, 'except') or PyNcIs(s, 'finally') or PyNcIs(s, 'with');
+end;
+
+{ What a generator is sent. `x = yield v` is `yield v; x = pygen_sent()`, and a
+  `(yield v)` in a larger statement goes ahead of it the same way.
+  `x = yield from e` is the loop that hands on what it is sent:
+      it = pygen_from(e); s = None
+      while pygen_more(it, s): s = yield next(it)
+      x = pygen_result(it)
+  and a plain `yield from` too when the module sends at all. `return v` keeps v
+  for StopIteration.value. }
+procedure PySubYieldValues(lo: Integer);
+var i, s, e, k, d, line: Integer; sends, yf: Boolean; num: AnsiString; b, t: TPyTokBuf;
+begin
+  sends := False;
+  yf := False;
+  for i := lo to TokCount - 4 do
+    if (Tokens[i].Kind = tkDot) and PyNcIs(i + 1, 'send') and (Tokens[i + 2].Kind = tkLParen) then sends := True
+    else if PyNcIs(i, 'yield') then yf := True;
+  if not yf then Exit;
+  i := TokCount - 2;
+  while i > lo do
+  begin
+    Dec(i);
+    if Tokens[i].Kind = tkExit then
+    begin
+      if (Tokens[i + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) or (Tokens[i - 1].Kind = tkDot) then Continue;
+      d := PySubDefAround(i, lo);
+      if (d < 0) or not PySubIsGen(d) then Continue;
+      e := i;
+      while not (Tokens[e].Kind in [tkNewline, tkEOF]) do Inc(e);
+      line := Tokens[i].Line;
+      { `return a, b` is one tuple }
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkSemicolon, '', line);
+      PyTbTok(b, Tokens[i]);
+      PyTbInsert(e, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'pygen_return', line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbAdd(b, tkLParen, '', line);
+      RemoveTokens(i, 1);
+      PyTbInsert(i, b);
+      Continue;
+    end;
+    if not PyNcIs(i, 'yield') or (Tokens[i - 1].Kind = tkDot) then Continue;
+    { the start of the statement }
+    s := i;
+    while (s > lo) and not (Tokens[s - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(s);
+    line := Tokens[i].Line;
+    { `while True: t += (yield t)`: a suite of its own }
+    d := 0;
+    for k := s to i - 1 do
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and (Tokens[k].Kind = tkColon) and PySubHeadWord(s) then
+      begin
+        e := i;
+        while not (Tokens[e].Kind in [tkNewline, tkEOF]) do Inc(e);
+        PyTbInit(b);
+        PyTbAdd(b, tkDedent, '', line);
+        PyTbInsert(e + 1, b);
+        PyTbInit(b);
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbAdd(b, tkIndent, '', line);
+        PyTbInsert(k + 1, b);
+        i := i + 2;
+        s := k + 3;
+        Break;
+      end;
+    e := i + 1;
+    d := 0;
+    while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+    begin
+      if PyNcIs(e, 'yield') then d := 1;
+      Inc(e);
+    end;
+    if d = 1 then ErrorAt(line, 'Nil Python: two yields in one statement are not supported; give each a statement of its own');
+    if s = i then
+    begin
+      if not (sends and PyNcIs(i + 1, 'from')) then Continue;
+      e := i;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+    end
+    else
+    begin
+      if (Tokens[s].Kind = tkWhile) or PyNcIs(s, 'while') then
+      begin
+        { `while (x := (yield)):` asks at every turn: `while True:` with
+          `if not (..): break` first in its suite }
+        d := 0;
+        e := s + 1;
+        while not (Tokens[e].Kind in [tkNewline, tkEOF]) and ((d > 0) or (Tokens[e].Kind <> tkColon)) do
+        begin
+          if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          Inc(e);
+        end;
+        if Tokens[e].Kind <> tkColon then Continue;
+        if Tokens[e + 1].Kind <> tkNewline then
+        begin
+          k := e;
+          while not (Tokens[k].Kind in [tkNewline, tkEOF]) do Inc(k);
+          PyTbInit(b);
+          PyTbAdd(b, tkDedent, '', line);
+          PyTbInsert(k + 1, b);
+          PyTbInit(b);
+          PyTbAdd(b, tkNewline, '', line);
+          PyTbAdd(b, tkIndent, '', line);
+          PyTbInsert(e + 1, b);
+        end;
+        k := PyNcEnd(s);
+        if (Tokens[e + 2].Kind <> tkIndent) or (k < 0) or (Tokens[k].Kind = tkElse) or PyNcIs(k, 'else') then Continue;
+        PySubSnippet('if not (0):' + #10 + '    break' + #10, line, t);
+        while (t.N > 0) and (t.T[t.N - 1].Kind = tkEOF) do Dec(t.N);
+        PyTbInit(b);
+        for d := 0 to t.N - 1 do
+          if t.T[d].Kind = tkInteger then
+            for k := s + 1 to e - 1 do PyTbTok(b, Tokens[k])
+          else PyTbTok(b, t.T[d]);
+        PyTbInsert(e + 3, b);
+        i := e + 3 + b.N;
+        RemoveTokens(s + 1, e - s - 1);
+        i := i - (e - s - 1);
+        PySubSnippet('True', line, t);
+        t.N := 1;
+        PyTbInsert(s + 1, t);
+        Inc(i);
+        Continue;
+      end;
+      if Tokens[i - 1].Kind = tkLParen then
+      begin
+        e := PySubClose(i - 1);
+      end
+      else
+      begin
+        if not (Tokens[i - 1].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq]) then Continue;
+        e := i;
+        while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+      end;
+    end;
+    Str(i, num);
+    PyTbInit(b);
+    if PyNcIs(i + 1, 'from') then
+    begin
+      PyTbAdd(b, tkIdent, '_pxxyf_' + num, line);
+      PyTbAdd(b, tkAssign, '', line);
+      PyTbAdd(b, tkIdent, 'pygen_from', line);
+      PyTbAdd(b, tkLParen, '', line);
+      for k := i + 2 to e - 1 do PyTbTok(b, Tokens[k]);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkNewline, '', line);
+      PySubSnippet('_pxxys_' + num + ' = None' + #10 +
+        'while pygen_more(_pxxyf_' + num + ', _pxxys_' + num + '):' + #10 +
+        '    yield next(_pxxyf_' + num + ')' + #10 +
+        '    _pxxys_' + num + ' = pygen_sent()' + #10, line, t);
+      PyTbCat(b, t);
+      PySubSnippet('pygen_result(_pxxyf_' + num + ')', line, t);
+    end
+    else
+    begin
+      for k := i to e - 1 do PyTbTok(b, Tokens[k]);
+      PyTbAdd(b, tkNewline, '', line);
+      PySubSnippet('pygen_sent()', line, t);
+    end;
+    while (t.N > 0) and (t.T[t.N - 1].Kind in [tkNewline, tkEOF]) do Dec(t.N);
+    if s = i then
+    begin
+      RemoveTokens(i, e - i);
+      PyTbInsert(i, t);
+      PyTbInsert(i, b);
+    end
+    else
+    begin
+      RemoveTokens(i, e - i);
+      PyTbInsert(i, t);
+      { behind a `;` the lines cannot stand: end that statement first }
+      if Tokens[s - 1].Kind = tkSemicolon then Tokens[s - 1].Kind := tkNewline;
+      PyTbInsert(s, b);
+    end;
+    i := i + b.N;
   end;
 end;
 
@@ -4920,6 +5177,7 @@ begin
   PySubBuiltinNe(lo);
   PySubCallChain(lo);
   PySubModTargets(lo);
+  PySubYieldValues(lo);
   PySubClassDecos(lo);
   PySubInitSub(lo);
   PySubDescriptors(lo);

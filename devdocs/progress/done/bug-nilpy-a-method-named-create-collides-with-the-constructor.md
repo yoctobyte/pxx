@@ -4,6 +4,7 @@ prio: 60
 type: bug
 blocked-by: []
 summary: "A user method `def create(self)` shares the internal name `create` with `__init__` (PyMethodName): the call returns None or a garbage number, silently."
+status: done
 ---
 
 # A method named `create` collides with the constructor
@@ -31,3 +32,12 @@ fixed, `PyDirClass` in pylib must list the user's method under its own name.
 
 The program above, the same through a variant receiver, `getattr(o, "create")`,
 an inherited `create`, and a classmethod `create(cls)` (a factory).
+
+## Fixed
+
+2026-12-24, commit PENDING-COMMIT. A Python class keeps its constructor under
+`__init__` (UCtorName, UMemberNameMatch); a Pascal class asked for `__init__`
+answers its Create, in the RTTI too. Test: test_nilpy_method_named_create.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

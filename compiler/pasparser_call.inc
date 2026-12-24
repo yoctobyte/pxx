@@ -5211,7 +5211,7 @@ var usePas: Boolean;
   ok: Boolean;
   lo, nm: AnsiString;
 begin
-  nm := 'create';
+  nm := UCtorName(ci);
   lo := ULower(nm);
 
   nArgs := 0;
@@ -5261,7 +5261,7 @@ begin
 
   if nCand = 0 then
   begin
-    Result := FindUMeth(ci, 'create');
+    Result := FindUMeth(ci, UCtorName(ci));
     Exit;
   end;
 

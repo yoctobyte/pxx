@@ -12034,7 +12034,7 @@ begin
     Single star only: a LEADING `**` is the keyword-mapping shape, which the
     loop below takes whole -- that is what lets `C(**d, k=v)` and
     `C(**a, **b)` through, where this arm refused anything after the mapping. }
-  ctorMi := FindUMeth(ci, 'create');
+  ctorMi := FindUMeth(ci, '__init__');
   { `C(*xs, z=9)` into a ctor that COLLECTS `*args`: the method path's packing,
     whole. The GetMem size argument stands where Self does, at slot 0, so the
     parameter indices line up. }
@@ -12102,7 +12102,7 @@ begin
        ((CurTok.Kind = tkIdent) and (TokPos < TokCount) and
         (Tokens[TokPos].Kind = tkAssign) and PyDStarAheadInArgs) then
     begin
-      ctorMi := FindUMeth(ci, 'create');
+      ctorMi := FindUMeth(ci, '__init__');
       if ctorMi < 0 then
         Error('Nil Python: **unpacking into ' + name
               + '() needs a constructor to unpack into');
@@ -12139,7 +12139,7 @@ begin
         with "got multiple values for field 'on_next'" — an argument list that
         is plain Python. Only a class with NO ctor (the dataclass shape, whose
         arguments map straight onto its fields) falls through to the fields. }
-      kwCtorMi := FindUMeth(ci, 'create');
+      kwCtorMi := FindUMeth(ci, '__init__');
       kwFld := -1;
       if kwCtorMi >= 0 then
       begin
@@ -12278,7 +12278,7 @@ begin
             (`tk.Canvas(self, highlightthickness=0)`), which is what made such a
             façade impossible to write. Param 0 is self, so user arg kwI is
             param kwI+1. }
-          kwCtorMi := FindUMeth(ci, 'create');
+          kwCtorMi := FindUMeth(ci, '__init__');
           if kwCtorMi < 0 then
             Error('Nil Python: ' + name + '() has no constructor to take defaults from');
           kwCtorPi := UMthProc_[kwCtorMi];
@@ -12339,7 +12339,7 @@ begin
     through the shared path that fills omitted trailing args, and `C()` on a
     ctor with defaults handed the body uninitialised stack (a segfault, not a
     diagnostic). Param 0 is self, so user arg n is param n+1. }
-  ctorMi := FindUMeth(ci, 'create');
+  ctorMi := FindUMeth(ci, '__init__');
   if ctorMi >= 0 then
   begin
     ctorPi := UMthProc_[ctorMi];
@@ -12561,7 +12561,7 @@ begin
   missing := '';
   missN := 0;
   if ctorMi >= 0 then
-    if PyRawName(UMthNOff[ctorMi], UMthNLen[ctorMi]) = 'create' then
+    if PyRawName(UMthNOff[ctorMi], UMthNLen[ctorMi]) = '__init__' then
       for k := given + 1 to Procs[ctorPi].ParamCount - 1 do
         if not ProcParamHasDefault[ctorPi * MAX_PROC_PARAMS + k] and
            (k <> ProcPyStarIdx[ctorPi]) and (k <> ProcPyKwIdx[ctorPi]) then
@@ -12690,7 +12690,7 @@ begin
     a class with no constructor at all. attrTop bounds the walk to them; an OWN
     constructor leaves it 0, so nothing is hoisted, as before. }
   attrTop := PyClassDepth(ci);
-  attrMi := FindUMeth(ci, 'create');
+  attrMi := FindUMeth(ci, '__init__');
   if attrMi >= 0 then
   begin
     attrOwner := PyMethOwnerCi(ci, attrMi);
@@ -24142,7 +24142,7 @@ begin
   for c := 0 to UClsCount - 1 do
     if (c < PY_MAX_DC_FIELDS) and PyDcClassIsDc[c] then
     begin
-      mi := FindUMeth(c, 'create');
+      mi := FindUMeth(c, '__init__');
       if (mi >= 0) and (UMthProc_[mi] = procIdx) then
       begin
         Result := c;
@@ -24318,9 +24318,9 @@ begin
   p := UClsParent[ci];
   while (p >= 0) and (PyClsBodyS[p] >= 0) do
   begin
-    mine := FindUMeth(p, 'create');
+    mine := FindUMeth(p, '__init__');
     up := -1;
-    if UClsParent[p] >= 0 then up := FindUMeth(UClsParent[p], 'create');
+    if UClsParent[p] >= 0 then up := FindUMeth(UClsParent[p], '__init__');
     if (mine >= 0) and (mine <> up) then begin Result := True; Exit; end;
     p := UClsParent[p];
   end;
@@ -25371,6 +25371,41 @@ begin
     end;
 end;
 
+function PyDefaultsDiffer(p1, p2, k: Integer): Boolean;
+begin
+  Result := False;
+  if k >= MAX_PROC_PARAMS then Exit;
+  Result := ProcParamHasDefault[p1 * MAX_PROC_PARAMS + k] <> ProcParamHasDefault[p2 * MAX_PROC_PARAMS + k];
+  if not Result and ProcParamHasDefault[p1 * MAX_PROC_PARAMS + k] then
+    Result := not PyParamDefaultsSame(p1, p2, k);
+end;
+
+function PyFamilyDefaultsDiffer(mmi, own: Integer): Boolean;
+{ `o.go()` with nobody knowing o's class: does an override below class own have
+  another default than method mmi? The default is the running function's. }
+var c, d, j, k, pi, qi: Integer;
+begin
+  Result := False;
+  if (mmi < 0) or (UMthVirSlot[mmi] < 0) or UMthIsStatic[mmi] or UMthIsCtor[mmi] then Exit;
+  pi := UMthProc_[mmi];
+  if pi < 0 then Exit;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if c = own then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if (UMthVirSlot[j] = UMthVirSlot[mmi]) and UMthHidesInherited[j] and (UMthProc_[j] >= 0) then
+      begin
+        qi := UMthProc_[j];
+        for k := 1 to Procs[pi].ParamCount - 1 do
+          if (k < Procs[qi].ParamCount) and PyDefaultsDiffer(pi, qi, k) then
+          begin Result := True; Exit; end;
+      end;
+  end;
+end;
+
 function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 { Does a subclass redefine Python method mmi with parameters the caller of mmi
   cannot fill: another count, a *args or **kwargs, or another name for one this
@@ -25424,7 +25459,7 @@ begin
            (ProcPyKwIdx[qi] <> ProcPyKwIdx[pi]) then begin Result := True; Exit; end;
         if hasKw then
           for k := 1 to Procs[pi].ParamCount - 1 do
-            if not ParamNameEq(pi, Procs[pi].Params[k].Name, Procs[qi].Params[k].Name) then
+            if not ParamNameEq(pi, Procs[pi].Params[k].Name, Procs[qi].Params[k].Name) or PyDefaultsDiffer(pi, qi, k) then
             begin Result := True; Exit; end;
       end;
   end;
@@ -26322,7 +26357,7 @@ begin
       for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
         if UMthHidesInherited[k] and
            UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then mmi := k;
-      if PyOverridesVary(mmi, TokPos - 1) then
+      if PyOverridesVary(mmi, TokPos - 1) or PyFamilyDefaultsDiffer(mmi, i) then
       begin
         Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
         Exit;
@@ -42711,6 +42746,16 @@ begin
     diagnostic: a yield outside a def is caught by the marking pass. The node is
     the SAME AN_YIELD the Pascal frontend builds, and it lowers through the same
     stackless state-machine transform (SLLowerYield, pasparser_*.inc). }
+  { PySubInitSub's `Q.__init_subclass__()` behind a class whose base comes from
+    another module, and no class above it has the method }
+  if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
+     (GetTokenStr(TokPos + 1) = '__init_subclass__') and (FindUClass(CurTok.SVal) >= 0) and
+     (FindUMeth(FindUClass(CurTok.SVal), '__init_subclass__') < 0) then
+  begin
+    while not (CurTok.Kind in [tkNewline, tkEOF]) do Next;
+    Result := GenMakeSeq(-1, -1);
+    Exit;
+  end;
   if PyIsIdent('yield') then
   begin
     if not CurProcIsStackless then
@@ -48809,7 +48854,7 @@ end;
 
 function PyMethodName(const name: AnsiString): AnsiString;
 begin
-  if name = '__init__' then Result := 'create' else Result := name;
+  Result := name;
 end;
 
 { Is `name` one of this method's parameters at all — annotated or not? Used to
@@ -51929,7 +51974,7 @@ begin
      (Tokens[d + 1].Kind = tkIdent) then
   begin
     clsName := GetTokenStr(d + 1);
-    if PyMethodName(GetTokenStr(defTok + 1)) = 'create' then Result := 0
+    if GetTokenStr(defTok + 1) = '__init__' then Result := 0
     else Result := 1;
   end;                  { a def encloses it, or nothing does: stays 2 }
   if PyPSEnclN < PY_PSMEMO_MAX then
@@ -53993,7 +54038,7 @@ begin
       methodStart := i;
       { `create`, not `__init__` — PyMethodName is what the registering pass
         compares too, and isCtor changes which inference arms are available }
-      isCtor := PyMethodName(GetTokenStr(i + 1)) = 'create';
+      isCtor := GetTokenStr(i + 1) = '__init__';
       j := PyFindSuiteIndent(i, bodyEnd);
       if j < 0 then j := bodyEnd else Inc(j);
       { the WHOLE method body, nested blocks included: see the registering
@@ -55333,7 +55378,7 @@ begin
       if PyMethodShadowedAt(i) then name := PyShadowedMethodName(name, i);
       mixHidden := inMixin and PyMixSkipHas(PyDefMemberKeyAt(i));
       if mixHidden then name := PyMixHiddenName(PyMixCurBase, origName);
-      isCtor := name = 'create';
+      isCtor := name = '__init__';
       nparams := 0;
       { @staticmethod: a HIDDEN receiver at slot 0. Python's static method
         declares no receiver, but UMthIsStatic is Pascal's `class procedure`
@@ -55808,8 +55853,8 @@ begin
           field scan below, which is the only thing the pre-pass wants }
       else if isCtor then
       begin
-        k := StoredName('create');
-        AddUMeth(ci, k, 6, procIdx);
+        k := StoredName('__init__');
+        AddUMeth(ci, k, 8, procIdx);
         { mark it a real constructor, like the Pascal declaration does — the
           metaclass and ctor-overload paths test UMthIsCtor, not the name }
         UMthIsCtor[UMthCount - 1] := True;
@@ -56090,11 +56135,11 @@ begin
     end;
     fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
     AppendChar(fullName, '.');
-    name := 'create';
+    name := '__init__';
     for k := 1 to Length(name) do AppendChar(fullName, name[k]);
     procIdx := RegisterProc(fullName, False, tyInteger, nparams, pnames, ptypes);
-    k := StoredName('create');
-    AddUMeth(ci, k, 6, procIdx);
+    k := StoredName('__init__');
+    AddUMeth(ci, k, 8, procIdx);
     { CPython's @dataclass also generates __eq__, comparing the declared fields
       — `P(1) == P(1)` is True there and was False here, an identity compare
       with no method to dispatch to (bug-nilpy-dataclass-no-generated-eq).
@@ -56335,7 +56380,7 @@ begin
   if PyMixReplay and PyMixSkipHas(PyDefMemberKeyAt(TokPos - 2)) then
     name := PyMixHiddenName(PyMixCurBase, origName);
   Next;
-  isCtor := name = 'create';
+  isCtor := name = '__init__';
   Expect(tkLParen, '(');
   nparams := 0;
   { the same hidden receiver the member pre-pass injected — see its note.
@@ -56933,7 +56978,7 @@ var fullName, name: AnsiString;
 begin
   fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
   AppendChar(fullName, '.');
-  name := 'create';
+  name := '__init__';
   for k := 1 to Length(name) do AppendChar(fullName, name[k]);
   procIdx := FindProc(fullName);
   if procIdx < 0 then Error('Nil Python: internal: dataclass ctor not registered');
@@ -64210,7 +64255,7 @@ begin
 
           { NilPy `Base.__init__(self, n)` — the pre-super() spelling of a
             base-class constructor call, and still ordinary Python. The ctor is
-            registered under PyMethodName's 'create', so the raw name above
+            registered apart from the ordinary methods, so the raw name above
             finds nothing and this died on 'class method not found: __init__'
             while the neighbouring `Base.show(self)` and `super().__init__(n)`
             both worked (bug-nilpy-unbound-base-class-init-call-is-rejected).
@@ -64231,12 +64276,7 @@ begin
             mmi := mixMmi;
             pyInitCall := UMthIsCtor[mmi];
           end;
-          if (mmi < 0) and (fieldName = '__init__') then
-          begin
-            mmi := FindUMethOverloadAhead(ci, 'create', CountCallArgsAhead);
-            if mmi < 0 then mmi := FindUMeth(ci, 'create');
-            pyInitCall := mmi >= 0;
-          end;
+          if (mmi >= 0) and (fieldName = '__init__') then pyInitCall := True;
 
           { A CLASS PROPERTY reached through the class name: `TJSONData.CompressedJSON := False`
             (fcl-json). Its accessors are static class methods, whose Self is the METACLASS --
@@ -74217,7 +74257,7 @@ begin
         end;
         if (nestDepth > 0) and (nestScanPos + 1 < TokCount) and
            (Tokens[nestScanPos].Kind = tkDot) and (Tokens[nestScanPos+1].Kind = tkIdent) and
-           ((GetTokenStr(nestScanPos+1) = 'Create') or (GetTokenStr(nestScanPos+1) = 'create')) then
+           ((GetTokenStr(nestScanPos+1) = 'Create') or (GetTokenStr(nestScanPos+1) = 'create')) and not UClsCaseSensFields[nestScanCi] then
         begin
           nestCtorCi := nestScanCi;
           for nestI := 1 to nestDepth do
@@ -74231,7 +74271,8 @@ begin
       if (idx < 0) and (procIdx < 0) and IsClassType(name) and
          (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkDot) and
          (Tokens[TokPos+1].Kind = tkIdent) and
-         ((GetTokenStr(TokPos+1) = 'Create') or (GetTokenStr(TokPos+1) = 'create')) then
+         ((GetTokenStr(TokPos+1) = 'Create') or (GetTokenStr(TokPos+1) = 'create')) and
+         not ((FindUClass(name) >= 0) and UClsCaseSensFields[FindUClass(name)]) then
       begin
         Next; { Eat class name }
         Next; { Eat dot }

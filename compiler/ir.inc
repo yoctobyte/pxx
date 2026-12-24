@@ -4462,7 +4462,7 @@ begin
   if Result >= 0 then Exit;
   if classIdx >= REC_UCLASS_BASE then
   begin
-    Result := FindUMeth(classIdx - REC_UCLASS_BASE, 'create');
+    Result := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
     if Result >= 0 then Result := UMthProc_[Result];
   end;
 end;
@@ -11524,9 +11524,9 @@ begin
   if nt and (Copy(TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs]), 1, 1) = '_') then Exit;
   { a plain subclass may set what the dataclass does not declare }
   if (a <> ci) and (FindUField(a, TokSliceStr(ASTSOffset[lhs], ASTSLen[lhs])) < 0) then Exit;
-  mi := FindUMeth(a, 'create');
+  mi := FindUMeth(a, UCtorName(a));
   if (mi >= 0) and (UMthProc_[mi] = CurProc) then Exit;
-  mi := FindUMeth(ci, 'create');
+  mi := FindUMeth(ci, UCtorName(ci));
   if (mi >= 0) and (UMthProc_[mi] = CurProc) and ((PyDcOpt[ci] and PYDC_FROZEN) <> 0) then Exit;
   mi := AllocNode(AN_STR_LIT);
   ASTSOffset[mi] := ASTSOffset[lhs];
@@ -20667,7 +20667,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           cpi := UMthProc_[slot]
         else
         begin
-          cpi := FindUMeth(classIdx - REC_UCLASS_BASE, 'create');
+          cpi := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
           if cpi >= 0 then cpi := UMthProc_[cpi];
         end;
         if cpi >= 0 then
@@ -20714,7 +20714,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           cpi := UMthProc_[slot]
         else
         begin
-          cpi := FindUMeth(classIdx - REC_UCLASS_BASE, 'create');
+          cpi := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
           if cpi >= 0 then cpi := UMthProc_[cpi];
         end;
         if cpi >= 0 then
@@ -20809,7 +20809,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
               one that runs is the same disagreement in a nastier place. }
             slot := FindUCtorOverloadArgs(classIdx - REC_UCLASS_BASE,
                       ASTRight[ASTLeft[node]]);
-            if slot < 0 then slot := FindUMeth(classIdx - REC_UCLASS_BASE, 'create');
+            if slot < 0 then slot := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
             if slot >= 0 then
             begin
               slot := UMthProc_[slot];
@@ -20941,7 +20941,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             ctorArgSlot := FindUCtorOverloadArgs(classIdx - REC_UCLASS_BASE,
                              ASTRight[ASTLeft[node]]);
             if ctorArgSlot < 0 then
-              ctorArgSlot := FindUMeth(classIdx - REC_UCLASS_BASE, 'create');
+              ctorArgSlot := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
             if ctorArgSlot >= 0 then ctorArgCpi := UMthProc_[ctorArgSlot];
           end;
           value := IRLowerCallArg(ctorArgCpi, pathIdx, ASTLeft[item], isRefArg);

@@ -6319,6 +6319,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_init_subclass_imported.npy $(TESTTMP)/test_nilpy_isubimp126
+	$(TESTTMP)/test_nilpy_isubimp126 | diff -u test/test_nilpy_init_subclass_imported.expected -
+	./$(COMPILER) test/test_nilpy_override_default_any_receiver.npy $(TESTTMP)/test_nilpy_ovrdef126
+	$(TESTTMP)/test_nilpy_ovrdef126 | diff -u test/test_nilpy_override_default_any_receiver.expected -
+	./$(COMPILER) test/test_nilpy_method_named_create.npy $(TESTTMP)/test_nilpy_mcreate126
+	$(TESTTMP)/test_nilpy_mcreate126 | diff -u test/test_nilpy_method_named_create.expected -
+	./$(COMPILER) test/test_nilpy_generator_send.npy $(TESTTMP)/test_nilpy_gensend126
+	$(TESTTMP)/test_nilpy_gensend126 | diff -u test/test_nilpy_generator_send.expected -
 	./$(COMPILER) test/test_nilpy_dict_views.npy $(TESTTMP)/test_nilpy_dictviews26
 	$(TESTTMP)/test_nilpy_dictviews26 | diff -u test/test_nilpy_dict_views.expected -
 	./$(COMPILER) test/test_nilpy_class_attribute_made_from_outside.npy $(TESTTMP)/test_nilpy_clsoutside26

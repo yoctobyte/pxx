@@ -404,6 +404,8 @@ var strIdx, procIdx, arity, p, paramOff, flags: Integer;
     nm: AnsiString;
 begin
   nm := TokSliceStr(UMthNOff[mi], UMthNLen[mi]);
+  { the one name pyeval looks for, UCtorName's rule at run time }
+  if isNilPy and UMthIsCtor[mi] and CaseEqual(nm, 'create') then nm := '__init__';
   strIdx := InternStr(nm);
   AddDataPtrFix(miPos + 0, Strs[strIdx].Offset);
   procIdx := UMthProc_[mi];
