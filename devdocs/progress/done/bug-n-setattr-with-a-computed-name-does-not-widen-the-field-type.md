@@ -4,7 +4,7 @@ title: "setattr with a computed name cannot store a value the field's compiled t
 track: N
 type: bug
 prio: 30
-status: backlog
+status: done
 owner: ""
 created: 2026-12-23
 found-by: pxx-nilpy
@@ -23,3 +23,15 @@ Repro:
     m = M()
     put(m, "a", 1.5)
     print(m.a)      # CPython: 1.5; pxx: TypeError
+
+## Fixed
+
+PENDING-COMMIT: a token pass (PySubOpenFields) names the classes a computed
+`setattr` or `o.__dict__.update(..)` can reach, and their fields are Variants:
+on `self` the class around it with its bases and subclasses, else every class
+of the same module. A computed setattr in ANOTHER module on an object of this
+one still raises the TypeError, on purpose: one call in a library must not box
+the fields of every program. Test: `test_nilpy_setattr_computed_name_any_kind`.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

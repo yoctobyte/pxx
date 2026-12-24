@@ -6319,6 +6319,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_chained_assignment_with_calls_in_the_targets.npy $(TESTTMP)/test_nilpy_chaincalls26
+	$(TESTTMP)/test_nilpy_chaincalls26 | diff -u test/test_nilpy_chained_assignment_with_calls_in_the_targets.expected -
+	./$(COMPILER) test/test_nilpy_setattr_computed_name_any_kind.npy $(TESTTMP)/test_nilpy_setattrkind26
+	$(TESTTMP)/test_nilpy_setattrkind26 | diff -u test/test_nilpy_setattr_computed_name_any_kind.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_passes_on_what_a_star_gave_it.npy $(TESTTMP)/test_nilpy_b32b_0
 	$(TESTTMP)/test_nilpy_b32b_0 | diff -u test/test_nilpy_a_module_passes_on_what_a_star_gave_it.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_an_except_clause_names_the_module_of_its_class.npy $(TESTTMP)/test_nilpy_b32b_1

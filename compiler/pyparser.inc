@@ -55712,9 +55712,11 @@ begin
                 both routes come through here.
                 bug-n-a-field-declared-in-an-ancestor-is-not-widened-by-a-descendants-rebind }
               fj := PyFJFind(ci, GetTokenStr(j + 2));
-              { a __setattr__ stores by name, any value }
-              if (PySetattrNames <> '') and
-                 (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PySetattrNames) > 0) then
+              { a __setattr__ or a computed setattr stores by name, any value }
+              if ((PySetattrNames <> '') and
+                  (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PySetattrNames) > 0)) or
+                 ((PyOpenFieldNames <> '') and
+                  (Pos(':' + PyRawName(UClsNOff[ci], UClsNLen[ci]) + ':', PyOpenFieldNames) > 0)) then
               begin
                 tk := tyVariant;
                 fldRec := REC_NONE;

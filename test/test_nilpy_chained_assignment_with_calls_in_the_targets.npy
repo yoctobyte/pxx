@@ -1,0 +1,29 @@
+# the value first, then the targets from left to right
+order = []
+def idx(tag):
+    order.append(tag); return 0
+rows = {1: [0, 0], 2: [0, 0]}
+def box(w):
+    order.append(w); return rows[w]
+def val(v):
+    order.append("v"); return v
+class P: pass
+p = P(); q = P()
+def get(o):
+    order.append("g"); return o
+box(1)[idx("i")] = box(2)[idx("j")] = val(7)
+print(order, rows); order.clear()
+get(p).x = get(q).x = y = val([1])
+p.x.append(2); print(order, p.x, q.x, y); order.clear()
+a = rows[idx("k") + 1][1] = b = val("s")
+print(order, rows, a, b); order.clear()
+def f():
+    m = {}
+    if m.get("a") is None: m[idx("z")] = m[str(idx("y"))] = val(3); print(m)
+    n = m[len(m)] = max(4, 5); return n, m
+print(f(), order)
+for i in range(2): box(1)[i] = box(2)[i] = i * 1.5
+print(rows)
+x = z = len([1, 2]); print(x, z)
+w = box(1)[0] = None; print(w, rows[1])
+

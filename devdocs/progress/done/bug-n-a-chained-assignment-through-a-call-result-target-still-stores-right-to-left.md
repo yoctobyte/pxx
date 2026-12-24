@@ -3,7 +3,7 @@ slug: bug-n-a-chained-assignment-through-a-call-result-target-still-stores-right
 track: N
 prio: 25
 type: bug
-status: backlog
+status: done
 owner: ""
 created: 2026-09-10
 found-by: frankB
@@ -54,3 +54,12 @@ what is left of the second path.
 
 The ORDER probe, not a value assertion. A test that only checks `7 7` passes on
 the broken compiler.
+
+## Fixed
+
+PENDING-COMMIT: a token pass (PySubCallChain) writes such a statement as the
+value in a hidden name and one store per target, left to right. The test
+checks the order: `test_nilpy_chained_assignment_with_calls_in_the_targets`.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1540,6 +1540,103 @@ begin
     end;
 end;
 
+{ `setattr(o, name, v)` with a computed name and `o.__dict__.update(..)` store
+  any value in any field, so the fields of the classes they can reach are
+  variants: their names go to PyOpenFieldNames. On `self` that is the class
+  around it with its bases and subclasses, else every class of the module. A
+  class of another module stays typed and a value it cannot hold is refused at
+  run time: one call in a library must not box the fields of every program. }
+procedure PySubOpenFields(lo: Integer);
+var i, k, e, m, d, c: Integer; every, selfs, hit, more: Boolean; mine, local, nm: AnsiString;
+begin
+  every := False;
+  mine := ':';
+  local := ':';
+  for i := lo to TokCount - 4 do
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+      local := local + PyLexTokText(i + 1) + ':'
+    else if Tokens[i].Kind = tkIdent then
+    begin
+      hit := False;
+      selfs := False;
+      if PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) and
+         ((i = lo) or not (Tokens[i - 1].Kind in [tkDot, tkFunction])) then
+      begin
+        { onto the comma behind the receiver }
+        k := i + 2;
+        d := 0;
+        while (k < TokCount - 2) and not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+        begin
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+          else if (d = 0) and (Tokens[k].Kind = tkComma) then Break;
+          Inc(k);
+        end;
+        if Tokens[k].Kind = tkComma then
+          hit := (Tokens[k + 1].Kind <> tkString) or (Tokens[k + 2].Kind <> tkComma);
+        selfs := PyNcIs(i + 2, 'self') and (k = i + 3);
+      end
+      else if PyNcIs(i, '__dict__') and (i > lo + 1) and (Tokens[i - 1].Kind = tkDot) and
+              (((Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'update')) or
+               ((Tokens[i + 1].Kind = tkLBrack) and (Tokens[i + 2].Kind <> tkString))) then
+      begin
+        hit := True;
+        selfs := PyNcIs(i - 2, 'self');
+      end;
+      if hit then
+      begin
+        { the innermost class around it }
+        c := -1;
+        if selfs then
+          for m := lo to i - 1 do
+            if (Tokens[m].Kind = tkClass) and (Tokens[m + 1].Kind = tkIdent) and PyNcLineStart(m, lo) and
+               (PyNcEnd(m) > i) then c := m;
+        if c < 0 then every := True
+        else mine := mine + PyLexTokText(c + 1) + ':';
+      end;
+    end;
+  if every then mine := local;
+  if mine = ':' then Exit;
+  if PyOpenFieldNames = '' then PyOpenFieldNames := ':';
+  repeat
+    more := False;
+    for i := lo to TokCount - 4 do
+      if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+      begin
+        nm := PyLexTokText(i + 1);
+        e := PySubBody(i);
+        hit := Pos(':' + nm + ':', mine) > 0;
+        k := i + 3;
+        if Tokens[i + 2].Kind <> tkLParen then k := e;
+        while k < e do
+        begin
+          if Tokens[k].Kind = tkIdent then
+            if hit then
+            begin
+              if Pos(':' + PyLexTokText(k) + ':', local) > 0 then
+              begin
+                if Pos(':' + PyLexTokText(k) + ':', mine) <= 0 then
+                begin
+                  mine := mine + PyLexTokText(k) + ':';
+                  more := True;
+                end;
+              end
+              else if Pos(':' + PyLexTokText(k) + ':', PyOpenFieldNames) <= 0 then
+                PyOpenFieldNames := PyOpenFieldNames + PyLexTokText(k) + ':';
+            end
+            else if Pos(':' + PyLexTokText(k) + ':', mine) > 0 then
+            begin
+              mine := mine + nm + ':';
+              hit := True;
+              more := True;
+            end;
+          Inc(k);
+        end;
+      end;
+  until not more;
+  PyOpenFieldNames := PyOpenFieldNames + mine;
+end;
+
 { Classes with a `__setattr__` of their own or a base's: their names go to
   PySetattrNames, which makes `o.x = v` and setattr call it. In one,
   `super().__setattr__(k, v)` over no other such class is the raw
@@ -3763,6 +3860,74 @@ begin
   end;
 end;
 
+{ `f(1)[g()] = f(2)[h()] = v` is `t = v; f(1)[g()] = t; f(2)[h()] = t`: the
+  value first, then the targets from left to right. The parser's own chain arm
+  does that for targets it can name; this is for one with a call in it. }
+procedure PySubCallChain(lo: Integer);
+var i, k, e, n, d, line, from: Integer; call: Boolean; num: AnsiString; b: TPyTokBuf;
+begin
+  i := TokCount - 6;
+  while i > lo do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) then
+    begin
+      k := i;
+      n := 0;
+      d := 0;
+      e := -1;
+      call := False;
+      while not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
+        begin
+          if Tokens[k].Kind = tkLParen then call := True;
+          Inc(d);
+        end
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+        else if d = 0 then
+        begin
+          if Tokens[k].Kind = tkSemicolon then Break;
+          if Tokens[k].Kind in [tkColon, tkComma] then begin n := 0; Break; end;
+          if Tokens[k].Kind = tkAssign then begin Inc(n); e := k; end;
+        end;
+        Inc(k);
+      end;
+      if (n >= 2) and call then
+      begin
+        { a call in a target, not only in the value }
+        call := False;
+        for d := i to e do
+          if Tokens[d].Kind = tkLParen then call := True;
+      end;
+      if (n >= 2) and call and (Tokens[k].Kind in [tkNewline, tkSemicolon]) then
+      begin
+        line := Tokens[i].Line;
+        Str(i, num);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, '_pxxca_' + num, line);
+        PyTbAdd(b, tkAssign, '', line);
+        for from := e + 1 to k - 1 do PyTbTok(b, Tokens[from]);
+        PyTbAdd(b, tkSemicolon, '', line);
+        d := 0;
+        for from := i to e do
+        begin
+          if Tokens[from].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[from].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          PyTbTok(b, Tokens[from]);
+          if (d = 0) and (Tokens[from].Kind = tkAssign) then
+          begin
+            PyTbAdd(b, tkIdent, '_pxxca_' + num, line);
+            if from < e then PyTbAdd(b, tkSemicolon, '', line);
+          end;
+        end;
+        RemoveTokens(i, k - i);
+        PyTbInsert(i, b);
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
 { `mod.Cls.attr, z = 1, 2`: the unpacking parser takes a name, an attribute and
   a subscript. A module in front goes through a name of its own. }
 procedure PySubModTargets(lo: Integer);
@@ -4416,6 +4581,7 @@ begin
   PySubCmpMix(lo);
   PySubSliceAug(lo);
   PySubBuiltinNe(lo);
+  PySubCallChain(lo);
   PySubModTargets(lo);
   PySubDecos(lo);
   PySubNotImpl(lo);
@@ -4429,6 +4595,7 @@ begin
   PySubBuiltins(lo);
   PySubKwItems(lo);
   PySubSetattr(lo);
+  PySubOpenFields(lo);
   PySubMethodValues(lo);
   PySubKwLambdas(lo);
   PySubGenExprs(lo);

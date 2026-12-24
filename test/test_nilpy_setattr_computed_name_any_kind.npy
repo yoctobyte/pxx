@@ -1,0 +1,67 @@
+# setattr with a computed name stores any kind of value in a field
+class P:
+    def __init__(self):
+        self.n = 1
+        self.s = "a"
+        self.f = 1.5
+        self.l = [1]
+        self.b = True
+    def show(self): return (self.n, self.s, self.f, self.l, self.b)
+p = P()
+print(p.show())
+vals = {"n": "text", "s": 7, "f": "ff", "l": {"k": 1}, "b": None}
+for k, v in vals.items():
+    setattr(p, k, v)
+print(p.show())
+print(p.n, p.s, p.f, p.l, p.b)
+for k, v in [("n", 2.5), ("s", None), ("f", 3), ("l", (1, 2)), ("b", "yes")]:
+    setattr(p, k, v)
+print(p.show(), p.n * 2)
+class C:
+    def __init__(self, **kw):
+        self.w = 0
+        self.h = 0
+        for k in kw: setattr(self, k, kw[k])
+c = C(w=2.5, h="x")
+print(c.w, c.h)
+
+class Q:
+    def __init__(self, **kw):
+        self.w = 0
+        self.name = None
+        self.__dict__.update(kw)
+q = Q(w=2.5, name=3)
+print(q.w, q.name)
+
+class Base:
+    def __init__(self): self.size = 1; self.tag = "t"
+    def load(self, d):
+        for k in d: setattr(self, k, d[k])
+        return self
+class Kid(Base):
+    def __init__(self):
+        super().__init__()
+        self.extra = 2
+        self.kids = [1, 2]
+    def total(self): return self.extra + self.size
+class Other:
+    def __init__(self): self.size = 4
+    def twice(self): return self.size * 2
+k = Kid().load({"size": 1.5, "extra": 2.25, "kids": None, "tag": 9, "fresh": [1]})
+print(k.total(), k.kids, k.tag, k.fresh, Other().twice(), Kid().total(), Kid().kids[1])
+k.size += 1
+print(k.size, sorted(vars(k).items(), key=lambda t: t[0]))
+
+class M:
+    def __init__(self): self.a = 7; self.o = [1]
+def put(o, n, v): setattr(o, n, v)
+m = M()
+put(m, "a", 1.5); print(m.a)
+put(m, "a", "s"); print(m.a, m.a.upper())
+put(m, "o", {}); m.o["k"] = 1; print(m.o)
+m.o = [3]; m.o.append(4); print(m.o, len(m.o), m.a + "!")
+class V:
+    def __init__(self, x): self.x = x; self.w = M()
+    def sm(self): return self.x + self.w.a
+v = V(3); print(v.sm()); setattr(v, "x" + "", 0.5); print(v.sm())
+
