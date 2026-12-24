@@ -6018,6 +6018,14 @@ begin
         value. bug-nilpy-ternary-comprehension-element-stringified. }
       ASTTk[node] := Ord(PyWidenValue(IntToTypeKind(ASTTk[left]),
                                       IntToTypeKind(ASTTk[elseNode])));
+    { two classes: the node is read as the THEN arm's, so the other has to be
+      that class or one below it. `(A() if c else B()).p` read B's fields where
+      A has them. }
+    if (IntToTypeKind(ASTTk[left]) = tyClass) and (IntToTypeKind(ASTTk[elseNode]) = tyClass) and
+       (ResolveNodeRec(left) >= REC_UCLASS_BASE) and (ResolveNodeRec(elseNode) >= REC_UCLASS_BASE) and
+       (ResolveNodeRec(left) <> ResolveNodeRec(elseNode)) then
+      if not IsSubclassOf(ResolveNodeRec(elseNode) - REC_UCLASS_BASE, ResolveNodeRec(left) - REC_UCLASS_BASE) then
+        ASTTk[node] := Ord(tyVariant);
     left := node;
   end;
   CurASTNode := left;
@@ -10038,6 +10046,24 @@ begin
             ((tk = tyAnsiString) and (a = 'str')) or ((tk = tyBoolean) and (a = 'bool'));
 end;
 
+function PyStoreOnTypeOf(j: Integer): Boolean;
+{ Is the attribute named at token j one of `type(E)`, or of `E.__class__`, which
+  PySubTypeAttr made the same? }
+var d, k: Integer;
+begin
+  Result := False;
+  k := j - 2;
+  if (k < 3) or (Tokens[k].Kind <> tkRParen) then Exit;
+  d := 0;
+  repeat
+    if Tokens[k].Kind = tkRParen then Inc(d)
+    else if Tokens[k].Kind = tkLParen then Dec(d)
+    else if Tokens[k].Kind = tkNewline then Exit;
+    Dec(k);
+  until (d = 0) or (k < 1);
+  Result := (d = 0) and (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'pytype_of_v');
+end;
+
 function PyClsAttrSlotType(const clsName, attrName: AnsiString; tk: TTypeKind;
                            annotated: Boolean): TTypeKind;
 { The type of the shared slot of a class attribute that starts as a literal of
@@ -10054,9 +10080,9 @@ begin
   while (k < PyAttrStoreCount) and (Result = tk) do
   begin
     j := PyAttrStoreTok[k];
-    if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (Tokens[j].SLen = Length(attrName)) and
-       (Tokens[j - 2].SLen = Length(clsName)) and (GetTokenStr(j) = attrName) and
-       (GetTokenStr(j - 2) = clsName) then
+    if (j >= 2) and (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) and
+       (((Tokens[j - 2].Kind = tkIdent) and (Tokens[j - 2].SLen = Length(clsName)) and
+         (GetTokenStr(j - 2) = clsName)) or PyStoreOnTypeOf(j)) then
     begin
       a := j + 2;
       e := a;
@@ -10184,6 +10210,9 @@ begin
 {$ENDIF}
     if (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) then
       if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (GetTokenStr(j - 2) = clsName) then
+        classW := True
+      { `type(self).n += 1`, `self.__class__.n = 0`: some class's own }
+      else if PyStoreOnTypeOf(j) then
         classW := True
       { `V.b = ..` is no instance's write: it is a store to V's own slot }
       else
@@ -10820,6 +10849,7 @@ var
     collected into, and the `*xs` list that starts at parameter PyKwTakeBase;
     0 = none (a hidden temp is never symbol 0) }
   PyKwTakeDict, PyKwTakeList, PyKwTakeBase: Integer;
+  PyTypeOfRecv: Integer = -1;   { the temp PyEvalOnce last put a type(E) in }
   { set by a caller of PyTakeKwTailWithMapping that has no other arm for `*xs` }
   PyStarTailAlways: Boolean;
 
@@ -12080,6 +12110,8 @@ var kwCap: Integer;
     excFoldCi, excFoldPi, excFoldStr, excFoldN, excFoldI, excArgsTup: Integer;
     excFoldA, excFoldC: Integer;   { the multi-arg Exception fold }
     szArgNode, starHead: Integer;  { *args packing (see below) }
+    ctorKwAt: Boolean;
+    ctorKwSet: set of 0..255;   { the parameters bound by keyword }
     kwExtraHead, kwExtraLast, kwKeyNode: Integer;   { keywords bound for **kwargs }
     kwMapSym: Integer;   { `C(a, k=v, **d)`: the keywords and mappings, folded }
     noParens: Boolean;   { `raise ValueError` — construct with no argument list }
@@ -12194,7 +12226,7 @@ begin
   kwAny := False;
   kwMax := -1; kwOrdN := 0;
   kwPos := 0;
-  kwExtraHead := -1; kwExtraLast := -1;
+  kwExtraHead := -1; kwExtraLast := -1; ctorKwAt := False; ctorKwSet := [];
   { `C(*xs)` — the whole argument list is one unpack, the shape the METHOD paths
     already handle via PyStarUnpackMethodArgs and this one did not (it reached
     PyParseBoolExpr on the '*' and died with "expected expression"). Handled
@@ -12333,6 +12365,30 @@ begin
         same convention PyKwArgIndex uses for a method; PyPackStarArgs below
         decodes it into the dict.
         bug-nilpy-kwargs-and-star-unpack-at-a-construction-are-refused }
+      { One of the parameters, of a ctor that collects positionals: those past
+        the star have no slot, so this one goes by its number (slot + 1, Self
+        at 0) in the same chain. }
+      if (kwFld >= 0) and (kwCtorMi >= 0) and (ProcPyStarIdx[kwCtorPi] >= 0) then
+      begin
+        if kwFld < kwPos then
+          if kwFld + 1 < ProcPyStarIdx[kwCtorPi] then
+            Error('Nil Python: ' + name + '() got multiple values for argument ''' + kwName + '''');
+        kwAny := True;
+        Next; Next;                        { the name and the '=' }
+        PyParseBoolExpr;
+        argNode := AllocNode(AN_ARG);
+        ASTLeft[argNode] := CurASTNode;
+        ASTIVal[argNode] := kwFld + 2;
+        ctorKwAt := True;
+        if kwFld < 255 then ctorKwSet := ctorKwSet + [kwFld + 1];
+        ASTRight[argNode] := -1;
+        if kwExtraHead < 0 then kwExtraHead := argNode
+        else ASTRight[kwExtraLast] := argNode;
+        kwExtraLast := argNode;
+        Inc(nArgs);
+        if not Eat(tkComma) then Break;
+        Continue;
+      end;
       if (kwFld < 0) and (kwCtorMi >= 0) and (ProcPyKwIdx[kwCtorPi] >= 0) then
       begin
         kwKeyNode := AllocNode(AN_STR_LIT);
@@ -12545,6 +12601,16 @@ begin
       starHead := ASTRight[szArgNode];
       given := kwMax + 1;
       PyPackStarArgs(ctorPi, starHead, lastArg, nArgs, 1);
+      if ctorKwAt then
+      begin
+        { by number, with a Self in front that this chain does not hold }
+        argNode := AllocNode(AN_ARG);
+        ASTRight[argNode] := starHead;
+        Inc(nArgs);
+        PyBindKwArgs(ctorPi, argNode, lastArg, nArgs);
+        starHead := ASTRight[argNode];
+        Dec(nArgs);
+      end;
       ASTRight[szArgNode] := starHead;
       if lastArg < 0 then lastArg := szArgNode;
     end;
@@ -12737,7 +12803,8 @@ begin
     if PyRawName(UMthNOff[ctorMi], UMthNLen[ctorMi]) = '__init__' then
       for k := given + 1 to Procs[ctorPi].ParamCount - 1 do
         if not ProcParamHasDefault[ctorPi * MAX_PROC_PARAMS + k] and
-           (k <> ProcPyStarIdx[ctorPi]) and (k <> ProcPyKwIdx[ctorPi]) then
+           (k <> ProcPyStarIdx[ctorPi]) and (k <> ProcPyKwIdx[ctorPi]) and
+           not (ctorKwAt and (k in ctorKwSet)) then
         begin
           if missN > 0 then missing := missing + '|';
           missing := missing + Procs[ctorPi].Params[k].Name;
@@ -13806,6 +13873,7 @@ begin
   begin
     Next;
     PyParseBoolExpr;
+    if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
     node := PyMakeSuffixIndex(node, CurASTNode);
     Expect(tkRBrack, ']');
     tk := IntToTypeKind(ASTTk[node]);   { a 1-character str — see PyMakeStrIndex }
@@ -22979,6 +23047,7 @@ begin
   PyEvalOnce := node;
   if node < 0 then Exit;
   sym := AllocVar(PyHiddenName('recv'), PyStorageTk(ASTTk[node]));
+  if (ASTKind[node] = AN_CALL) and (ASTIVal[node] = FindProc('pytype_of_v')) then PyTypeOfRecv := sym;
   Syms[sym].RecName := ResolveNodeRec(node);
   SymSyncTypeRef(sym);
   asgn := AllocNode(AN_ASSIGN);
@@ -33854,11 +33923,8 @@ begin
       Error('Nil Python: try ... else: needs an except: clause');
     Next;
     Expect(tkColon, ':');
-    Expect(tkNewline, 'newline');
-    Expect(tkIndent, 'indent');
     elseFlag := AllocVar(PyHiddenName('tryelse'), tyBoolean);
-    elseSeq := PyParseBlock;
-    Expect(tkDedent, 'dedent');
+    elseSeq := PyParseSuite;
     PySkipNewlines;
     if ASTKind[trySeq] <> AN_SEQ then trySeq := PySeqAppend(-1, trySeq);
     trySeq := PySeqAppend(trySeq, PyMakeFlagSet(elseFlag, True));
@@ -33870,10 +33936,7 @@ begin
   begin
     Next;
     Expect(tkColon, ':');
-    Expect(tkNewline, 'newline');
-    Expect(tkIndent, 'indent');
-    finSeq := PyParseBlock;
-    Expect(tkDedent, 'dedent');
+    finSeq := PyParseSuite;
   end;
 
   { hasFin, not finSeq: a `finally: pass` parses to an empty block (-1), and
@@ -35632,16 +35695,15 @@ begin
   if PyCompStop = PYSTOP_FIRST then Exit;
   Result := AllocNode(AN_IF);
   ASTLeft[Result] := PyMakeTruthy(e);
-  if PyCompStop = PYSTOP_FALSE then
-  begin
-    pair := AllocNode(AN_NOT);
-    ASTLeft[pair] := ASTLeft[Result];
-    ASTTk[pair] := Ord(tyBoolean);
-    ASTLeft[Result] := pair;
-  end;
   pair := AllocNode(AN_PAIR);
   ASTLeft[pair] := v;
   ASTRight[pair] := -1;
+  if PyCompStop = PYSTOP_FALSE then
+  begin
+    { the else arm; a NOT of an int element would flip its bits }
+    ASTLeft[pair] := -1;
+    ASTRight[pair] := v;
+  end;
   ASTRight[Result] := pair;
 end;
 
@@ -36243,6 +36305,7 @@ begin
   begin
     fj := TokPos - 1;                  { CurTok's index = first ITER token }
     fdepth := 0;
+    if enumMode then fdepth := 1;      { `enumerate(` is read already, its ')' is not }
     while fj < TokCount do
     begin
       case Tokens[fj].Kind of
@@ -41840,6 +41903,19 @@ begin
   Next;
 end;
 
+{ The statements of a chain PyHoistStmt built, behind seq }
+function PyAppendHeld(seq, h: Integer): Integer;
+var nx: Integer;
+begin
+  Result := seq;
+  while h >= 0 do
+  begin
+    nx := ASTRight[h];
+    if ASTLeft[h] >= 0 then Result := PySeqAppend(Result, ASTLeft[h]);
+    h := nx;
+  end;
+end;
+
 function PyParseUnpackAssign: Integer;
 var clsVar: Integer;
     names: array of AnsiString;
@@ -41852,6 +41928,8 @@ var clsVar: Integer;
       bug-nilpy-tuple-assignment-to-subscript-targets-does-not-parse }
     subBase: array of Integer;
     subIdx: array of Integer;
+    holds: array of Integer;      { what evaluates the target's own index, to run just before its store }
+    outer: Integer;
     vals: array of Integer;       { each value's node, before any temp }
     cap: Integer;   { the arrays' length: grown, never a limit (bme280 unpacks 9+) }
     tgtBase: Integer;
@@ -41865,7 +41943,7 @@ begin
   unpFromIter := False;
   cap := 8;
   SetLength(names, cap); SetLength(flds, cap); SetLength(tmps, cap);
-  SetLength(subBase, cap); SetLength(subIdx, cap); SetLength(vals, cap);
+  SetLength(subBase, cap); SetLength(subIdx, cap); SetLength(vals, cap); SetLength(holds, cap);
   nTargets := 0;
   starAt := -1;
   nestOwner := PyNestBegin;
@@ -41898,7 +41976,7 @@ begin
     begin
       cap := cap * 2;
       SetLength(names, cap); SetLength(flds, cap); SetLength(tmps, cap);
-      SetLength(subBase, cap); SetLength(subIdx, cap); SetLength(vals, cap);
+      SetLength(subBase, cap); SetLength(subIdx, cap); SetLength(vals, cap); SetLength(holds, cap);
     end;
     { a NESTED group — `a, (b, c) = ...`. Bound to a hidden name here like any
       other target, and unpacked into the user's names after every outer store;
@@ -41910,6 +41988,7 @@ begin
       flds[nTargets] := '';
       subBase[nTargets] := -1;
       subIdx[nTargets] := -1;
+      holds[nTargets] := -1;
       Inc(nTargets);
       Continue;
     end;
@@ -41918,6 +41997,8 @@ begin
     flds[nTargets] := '';
     subBase[nTargets] := -1;
     subIdx[nTargets] := -1;
+    outer := PyHoistHead;
+    PyHoistHead := -1;
     Next;
     clsVar := PyClsVarTarget(names[nTargets]);
     if clsVar >= 0 then
@@ -41935,6 +42016,7 @@ begin
         Next;
         subBase[nTargets] := PyMakeIdent(clsVar);
         PyParseBoolExpr;
+        if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
         subIdx[nTargets] := CurASTNode;
         Expect(tkRBrack, ']');
       end;
@@ -41967,6 +42049,7 @@ begin
       begin
         Next;                          { consume '[' }
         PyParseBoolExpr;
+        if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
         node := CurASTNode;
         Expect(tkRBrack, ']');
         if subIdx[nTargets] >= 0 then
@@ -42008,10 +42091,13 @@ begin
       begin
         Next;
         PyParseBoolExpr;
+        if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
         subIdx[nTargets] := CurASTNode;
         Expect(tkRBrack, ']');
       end;
     end;
+    holds[nTargets] := PyHoistHead;
+    PyHoistHead := outer;
     Inc(nTargets);
   until not PyEatTargetComma(oneTupleParen, tupleTarget);
   if oneTupleParen then Expect(tkRParen, ')');
@@ -42058,6 +42144,28 @@ begin
     if unpFromIter then
       vals[0] := PyCallProc1('pystr_charlist', vals[0]);
     vals[0] := PyDrainIfCursor(vals[0]);
+    { a value of any type, or a dict: its elements }
+    if (IntToTypeKind(ASTTk[vals[0]]) = tyVariant) or
+       ((IntToTypeKind(ASTTk[vals[0]]) = tyClass) and (FindUClass('TPyDict') >= 0) and
+        (ResolveNodeRec(vals[0]) = REC_UCLASS_BASE + FindUClass('TPyDict'))) then
+    begin
+      unpIdx := AllocNode(AN_ARG);
+      ASTLeft[unpIdx] := AllocNode(AN_INT_LIT);
+      ASTIVal[ASTLeft[unpIdx]] := nTargets;
+      if starAt >= 0 then ASTIVal[ASTLeft[unpIdx]] := -1;
+      ASTTk[ASTLeft[unpIdx]] := Ord(tyInteger);
+      ASTRight[unpIdx] := -1;
+      unpElem := AllocNode(AN_ARG);
+      ASTLeft[unpElem] := PyForceVariant(vals[0]);
+      ASTRight[unpElem] := unpIdx;
+      node := AllocNode(AN_CALL);
+      ASTIVal[node] := FindProc('pyunpack_list');
+      if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyunpack_list) not loaded');
+      ASTLeft[node] := unpElem;
+      ASTTk[node] := Ord(tyClass);
+      ASTRight[node] := REC_UCLASS_BASE + FindUClass('TPyList');
+      vals[0] := node;
+    end;
   end;
   for i := 0 to nValues - 1 do
   begin
@@ -42165,6 +42273,7 @@ begin
     end;
     for i := 0 to nTargets - 1 do
     begin
+      seq := PyAppendHeld(seq, holds[i]);
       if (starAt >= 0) and (i = starAt) then
       begin
         { the surplus: xs[starAt : count - unpTrail]. The high bound is a
@@ -42259,6 +42368,7 @@ begin
   { then the stores }
   for i := 0 to nTargets - 1 do
   begin
+    seq := PyAppendHeld(seq, holds[i]);
     if subIdx[i] >= 0 then
       node := PyMakeSubscriptStore(subBase[i], subIdx[i], PyMakeIdent(tmps[i]))
     else if subBase[i] >= 0 then
@@ -42747,6 +42857,8 @@ var names: array[0..7] of AnsiString;
     recvs: array[0..7] of Integer;        { receiver node when flds[] is not the FIRST level; else -1 }
     subBase: array[0..7] of Integer;      { -1 unless the target ends in [...] }
     subIdx: array[0..7] of Integer;
+    holds: array[0..7] of Integer;        { what evaluates the target's own index }
+    outer: Integer;
     i, symIdx, node, seq, chainTmp, tgtBase, clsVar: Integer;
 begin
   for i := 0 to nTgts - 1 do
@@ -42756,6 +42868,8 @@ begin
     recvs[i] := -1;
     subBase[i] := -1;
     subIdx[i] := -1;
+    outer := PyHoistHead;
+    PyHoistHead := -1;
     Next;
     clsVar := PyClsVarTarget(names[i]);
     if clsVar >= 0 then recvs[i] := PyMakeIdent(clsVar);
@@ -42799,6 +42913,7 @@ begin
       begin
         Next;                            { consume '[' }
         PyParseBoolExpr;
+        if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
         node := CurASTNode;
         Expect(tkRBrack, ']');
         if subIdx[i] >= 0 then
@@ -42807,6 +42922,8 @@ begin
         subIdx[i] := node;
       end;
     end;
+    holds[i] := PyHoistHead;
+    PyHoistHead := outer;
     Expect(tkAssign, '=');
   end;
   PyParseBoolExpr;
@@ -42821,6 +42938,7 @@ begin
   seq := PySeqAppend(-1, node);
   for i := 0 to nTgts - 1 do
   begin
+    seq := PyAppendHeld(seq, holds[i]);
     if subIdx[i] >= 0 then
       node := PyMakeSubscriptStore(subBase[i], subIdx[i], PyMakeIdent(chainTmp))
     else if recvs[i] >= 0 then
@@ -50153,6 +50271,40 @@ begin
   end;
 end;
 
+var
+  PyClsDefNames: AnsiString;       { ':'-separated, of the tokens up to PyClsDefAt }
+  PyClsDefAt: Integer = -1;
+
+function PyDefInAClass(const nm: AnsiString): Boolean;
+{ Does a class statement of the program have a `def nm`? Asked of the tokens,
+  so every pass gets the same answer. }
+var idx, lo, hi, i, d, c: Integer;
+begin
+  if PyClsDefAt <> TokCount then
+  begin
+    PyClsDefAt := TokCount;
+    PyClsDefNames := ':';
+    idx := 0;
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      d := 0;
+      c := -1;       { the depth of the class body around i }
+      for i := lo to hi - 2 do
+        if Tokens[i].Kind = tkIndent then Inc(d)
+        else if Tokens[i].Kind = tkDedent then
+        begin
+          Dec(d);
+          if d < c then c := -1;
+        end
+        else if (Tokens[i].Kind = tkClass) and (c < 0) and PyNcLineStart(i, lo) then c := d + 1
+        else if (Tokens[i].Kind = tkFunction) and (d = c) and (Tokens[i + 1].Kind = tkIdent) then
+          PyClsDefNames := PyClsDefNames + GetTokenStr(i + 1) + ':';
+      Inc(idx);
+    end;
+  end;
+  Result := Pos(':' + nm + ':', PyClsDefNames) > 0;
+end;
+
 function PyInferDefRetTypeScanInner(methodStart: Integer; var retRec: Integer;
                                var sawNone: Boolean): TTypeKind;
 var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
@@ -50671,6 +50823,13 @@ begin
                                      GetTokenStr(j + 1)) then
         begin
           cur := smRetTk;
+          { a receiver nobody typed, and a class of the program has a method of
+            the name too: `return s.index("a")` is what either gives }
+          if PyDefInAClass(GetTokenStr(j + 3)) and
+             (PyRetNameType(bodyScanStart, j, GetTokenStr(j + 1)) <> tyAnsiString) then
+            if not PyHeaderHasParam(methodStart, bodyScanStart, GetTokenStr(j + 1)) or
+               (PyHeaderParamType(methodStart, bodyScanStart, GetTokenStr(j + 1)) = tyUnknown) then
+              cur := tyVariant;
           PyInferLastCi := -1;
         end
         { NOTHING RESOLVED THE CALL -- so the ARGUMENTS must not decide the
@@ -51268,10 +51427,14 @@ function PyMethodReturnsSelf(defIdx: Integer): Boolean;
   (`B().add(1).add(2)`) had no class to resolve against — "expected expression"
   (bug-nilpy-method-chaining-on-a-call-result). Nested defs are skipped, as in
   PyDefHasValueReturn, so an inner helper's `return self` is not read as this
-  method's. }
-var j, pdepth, bdepth, k, e2: Integer;
+  method's.
+  Not when another `return` answers something else: `if i is None: return self`
+  over `return self.f(i)`, how a descriptor's __get__ reads, handed the value
+  back as an instance. A new instance of the class is no other answer. }
+var j, pdepth, bdepth, k: Integer; seen: Boolean;
 begin
   Result := False;
+  seen := False;
   j := defIdx + 2;
   pdepth := 0;
   while j < TokCount do
@@ -51291,7 +51454,11 @@ begin
     else if Tokens[j].Kind = tkDedent then
     begin
       Dec(bdepth);
-      if bdepth <= 0 then Exit;
+      if bdepth <= 0 then
+      begin
+        Result := seen;
+        Exit;
+      end;
     end
     else if Tokens[j].Kind = tkFunction then
     begin
@@ -51305,13 +51472,16 @@ begin
     end
     else if (Tokens[j].Kind = tkExit) and (bdepth >= 1) then
     begin
-      if (j + 2 < TokCount) and (Tokens[j + 1].Kind = tkIdent) and
-         TokenCaseEqual(j + 1, 'self') and
-         (Tokens[j + 2].Kind in [tkNewline, tkDedent, tkEOF]) then
-      begin
-        Result := True;
+      if j + 2 >= TokCount then Exit;
+      if (Tokens[j + 1].Kind = tkIdent) and TokenCaseEqual(j + 1, 'self') and
+         (Tokens[j + 2].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) then
+        seen := True
+      else if not (Tokens[j + 1].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) and
+              not ((Tokens[j + 1].Kind = tkNil) and
+                   (Tokens[j + 2].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF])) and
+              not ((Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkLParen) and
+                   IsClassType(GetTokenStr(j + 1))) then
         Exit;
-      end;
     end;
     Inc(j);
   end;
@@ -66472,6 +66642,11 @@ begin
           The statically-typed receivers reach it via FindClassVar a few hundred
           lines down; a variant receiver has only the name to go on. }
         fldIdx := PyClsAttrSharedSym(fieldName, sharedNeedsOvr);
+        { `type(self).n += 1`: the class is known at run time, and one that has
+          no `n` of its own gets it here, beside its base's }
+        if fldIdx >= 0 then
+          if ((ASTKind[node] = AN_CALL) and (ASTIVal[node] = FindProc('pytype_of_v'))) or
+             ((ASTKind[node] = AN_IDENT) and (ASTIVal[node] = PyTypeOfRecv)) then fldIdx := -1;
         if (fldIdx >= 0) and sharedNeedsOvr then
         begin
           { ...and if instances also write it, the same fall-through the

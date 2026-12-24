@@ -1,0 +1,17 @@
+# h = f, or for h in (..), with a def h further down
+def f(x, k=1): return x + k
+for h, a in ((f, 1), (f, 2)): print(h(a))
+h2 = f
+print(h2(1, k=5))
+def h(x, b):
+    if b == 0: return x
+    return h(x, b - 1) * 2
+def h2(x, b=3): return x * b
+print(h(2, 3), h2(2), h2(2, b=5), h.__name__)
+def use(): return h2(4)
+print(use())
+g = None
+if g is None: print("none")
+def g(): return "g"
+print(g())
+

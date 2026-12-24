@@ -1,0 +1,10 @@
+# itertools.chain.from_iterable
+import itertools
+from itertools import chain
+print(list(chain.from_iterable([[1], [2, 3]])), list(itertools.chain.from_iterable("ab" for _ in range(2))))
+def f(xs): return sum(chain.from_iterable(xs))
+print(f([[1, 2], (3,)]), set(chain.from_iterable({"a": [1], "b": [1, 2]}.values())))
+print(list(chain.from_iterable(chain.from_iterable([[[1], [2]], [[3]]]))))
+for v in chain.from_iterable(["xy", "z"]): print(v, end=" ")
+print()
+

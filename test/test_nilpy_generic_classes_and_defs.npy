@@ -1,0 +1,21 @@
+# user classes over Generic[T], class C[T], def f[T], C[int]()
+from __future__ import annotations
+from typing import Generic, TypeVar, Protocol, Iterable
+T = TypeVar("T")
+K = TypeVar("K")
+class Node(Generic[T]):
+    def __init__(self, v: T, nxt: "Node[T] | None" = None): self.v = v; self.nxt = nxt
+    def add(self, v: T) -> Node[T]: return Node(v, self)
+class Named(Protocol[T]):
+    def name(self) -> str: ...
+class Pair(Node[T], Generic[T, K]):
+    def key(self) -> str: return "k" + str(self.v)
+class Box[U]:
+    def __init__(self, items: list[U]): self.items = items
+    def first(self) -> U: return self.items[0]
+def pick[V](xs: Iterable[V], n: int = 0) -> V: return list(xs)[n]
+n = Node[int](1).add(2)
+print(n.v, n.nxt.v, Pair[int, str](3).key(), Box[str](["a", "b"]).first(), pick([4, 5], 1))
+d: dict[str, Node[int]] = {"a": n}
+print(d["a"].v, isinstance(n, Node))
+

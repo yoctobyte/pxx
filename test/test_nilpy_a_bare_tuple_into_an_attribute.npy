@@ -1,0 +1,18 @@
+# self.shape = a, b and d[k] = a, b
+class M:
+    def __init__(self, r):
+        self.r = [list(x) for x in r]; self.shape = len(self.r), len(self.r[0])
+        self.one = 1,
+        self.f = lambda a, b=2: (a, b)
+    def g(self): self.shape = self.shape[1], self.shape[0]; return self.shape
+m = M([[1, 2]]); print(m.shape, m.g(), m.one, m.f(1))
+d = {}
+d["a"] = 1, 2; d["b"], d["c"] = 3, 4
+if d: d["e"] = "x", *[1, 2]
+xs = [0, 0]
+xs[0] = d["a"] = 5, 6
+print(d, xs)
+def gen():
+    d["y"] = yield 1, 2
+g = gen(); print(next(g))
+

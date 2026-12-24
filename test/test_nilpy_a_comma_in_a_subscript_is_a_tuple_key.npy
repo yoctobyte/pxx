@@ -1,0 +1,70 @@
+# d[a, b] read, stored, deleted, augmented and as a target; swaps with tuple keys
+memo = {}
+def lcs(a: str, b: str) -> str:
+    if (a, b) in memo: return memo[a, b]
+    if not a or not b: r = ""
+    elif a[-1] == b[-1]: r = lcs(a[:-1], b[:-1]) + a[-1]
+    else: r = max(lcs(a[:-1], b), lcs(a, b[:-1]), key=len)
+    memo[a, b] = r
+    return r
+print(lcs("AGGTAB", "GXTXAYB"), len(memo))
+m = {}
+m[1, 2] = 3
+m[1, 2] += 4
+m["a", "b", 1.5] = "x"
+k = 1
+m[k, k + 1] *= 2
+print(m, m[1, 2], m[k, 2], (1, 2) in m)
+del m[k, 2]
+print(m)
+class G:
+    def __init__(self): self.cells = {}; self.d: dict[tuple[int, int], int] = {}
+    def put(self, x, y, v): self.cells[x, y] = v; self.d[x, y] = v
+    def get(self, x, y): return self.cells[x, y] + self.d[x, y], self.cells.get((x, 9), -1)
+g = G(); g.put(1, 2, 5); print(g.get(1, 2), g.cells[1, 2], g.cells)
+from collections import defaultdict, Counter
+dd = defaultdict(int); dd["a", 1] += 1; dd["a", 1] += 1; print(dict(dd))
+c = Counter(); c[0, 1] += 1; print(c[0, 1], c[5, 5])
+x, m[0, 0] = 1, 2; print(m[0, 0])
+try: m[9, 9]
+except KeyError as e: print("KeyError", e)
+
+m = {}
+x, m[0, 0] = 1, 2
+print(m)
+for m[1, 1] in [3]: pass
+print(m)
+
+m = {}
+def f(i, j):
+    m[i, j], m[j, i] = 1, 2
+    m[i, j], m[j, i] = m[j, i], m[i, j]
+    m[0, 0] = m[5, 5] = 7
+f(1, 2)
+print(m)
+
+m = {(1, 2): 3, (2, 1): 4}
+def f(i, j):
+    m[(i, j)], m[(j, i)] = m[(j, i)], m[(i, j)]
+    m[i, j], m[9, 9] = m[j, i] + 1, [i, j]
+f(1, 2)
+print(m)
+m[(1, 2)], m[(2, 1)] = m[(2, 1)], m[(1, 2)]
+print(m)
+def k(n, v): print("k", n); return v
+xs = [0, 0, 0]
+i = 0
+i, xs[i + 1] = 1, 5
+print(i, xs)
+d = {}
+d[k("a", (1, 1))], d[k("b", (2, 2))] = k("v1", 1), k("v2", 2)
+d[k("c", (3, 3))] = d[k("d", (4, 4))] = k("v3", 3)
+print(d)
+class G: pass
+g = G(); g.c = {}
+g.c[(1, 0)], g.x = (7, 8)
+a = 0
+a, g.c[a, a] = 2, "z"
+(p, q), g.c[(5, 5)] = (1, 2), 3
+print(g.c, g.x, p, q)
+

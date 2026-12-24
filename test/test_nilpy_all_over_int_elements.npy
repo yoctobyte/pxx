@@ -1,0 +1,11 @@
+# all() and any() over a comprehension of ints and floats
+print([n for n in range(2, 50) if all(n % d for d in range(2, int(n ** 0.5) + 1))])
+print([n for n in range(2, 20) if all([n % d for d in range(2, int(n ** 0.5) + 1)])])
+print([all(n % d for d in range(2, 4)) for n in (11, 13, 17)])
+print([int(n ** 0.5) for n in (11, 13, 17)], [n % d for n in (11, 13) for d in range(2, 4)])
+def g(n): return all(n % d for d in range(2, 4))
+print(g(11), g(13), all(x for x in [1, 2]), all(x for x in [1, 1]), all(x % 5 for x in [6, 7]))
+for n in range(11, 14): print(all(n % d for d in range(2, 4)), all(0.5 * d for d in [1, 2]), all(n - d for d in [11, 12]), any(n - 11 for d in [1]), all(str(d) for d in [0]), all([d] for d in [0]))
+def h(xs: list[int]): return all(x & 6 for x in xs), all(not x for x in xs), all(x for x in xs), all(-x for x in xs)
+print(h([2, 4]), h([1]), h([]), h([0, 0]))
+

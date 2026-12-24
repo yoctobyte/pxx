@@ -1357,6 +1357,8 @@ var n: Integer;
 begin
   Expect(tkLBrack, '[');
   ParseArgExpr;
+  { `d[a, b]` in Python is one key, a tuple }
+  if isNilPy and (CurTok.Kind = tkComma) then CurASTNode := PyMakeTupleFrom(CurASTNode);
   head := AllocNode(AN_ARG); ASTLeft[head] := CurASTNode; tail := head;
   while CurTok.Kind = tkComma do
   begin

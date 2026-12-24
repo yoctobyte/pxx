@@ -1,0 +1,66 @@
+# every option of dataclasses.field, kw_only and KW_ONLY
+from dataclasses import dataclass, field, asdict, KW_ONLY
+import dataclasses
+class Z:
+    def __repr__(self): return "Z"
+@dataclass
+class A1:
+    a: int
+    b: int = field(default=3)
+print(A1(1), A1(1, 2))
+@dataclass
+class A2:
+    b: set = field(default_factory=set)
+    c: Z = field(default_factory=Z)
+    d: list = dataclasses.field(default_factory=lambda: [1, 2])
+x = A2(); x.b.add(4); x.d.append(3)
+print(x, A2())
+@dataclass
+class A3:
+    a: int
+    secret: str = field(repr=False)
+    b: list = field(default_factory=list, repr=False)
+    def twice(self): return self.a * 2
+print(A3(1, "k"), A3(1, "k").twice(), A3(1, "k") == A3(1, "k"), A3(1, "k") == A3(1, "l"), A3(1, "k").b)
+@dataclass(order=True)
+class Job:
+    prio: int
+    name: str = field(compare=False)
+    tags: list[str] = field(default_factory=list, compare=False, repr=False)
+print(Job(1, "x") == Job(1, "y"), Job(1, "z") < Job(2, "a"), sorted([Job(3, "c"), Job(1, "b")]), Job(1, "a") >= Job(1, "b"))
+@dataclass
+class A4:
+    a: int
+    b: int = field(init=False)
+    c: int = 7
+    hits: list = field(init=False, default_factory=list)
+    def __post_init__(self): self.b = self.a * 2
+print(A4(1), A4(4, 5).b, A4(4, 5).c, A4(c=1, a=2))
+@dataclass(kw_only=True)
+class A5:
+    a: int
+    b: int = 2
+print(A5(a=1), A5(b=3, a=1))
+@dataclass
+class A6:
+    a: int
+    _: KW_ONLY
+    b: int = 2
+print(A6(1, b=5), A6(1))
+@dataclass(frozen=True)
+class A7:
+    a: int = field(metadata={"x": 1})
+    b: "list[int] | None" = field(default=None, compare=False, hash=False)
+print(A7(1), A7(1, [2]) == A7(1), hash(A7(1, [2])) == hash(A7(1)), {A7(1): 2}[A7(1)])
+try: A7(1).a = 3
+except Exception as e: print(type(e).__name__, e)
+@dataclass
+class B6(A3):
+    extra: float = 1.5
+print(B6(1, "s"), B6(1, "s") == B6(1, "s"), asdict(B6(1, "s")))
+@dataclass
+class Own:
+    a: int = field(repr=False, default=0)
+    def __repr__(self): return "own"
+print(Own())
+

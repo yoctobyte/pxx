@@ -1,0 +1,8 @@
+fin fin errs ValueError('v')('v',) / errs ValueError('v')('v',)
+fin fin os 5 / errs MyErr('my')('my',)
+fin fin outer 'kk' / outer 'kk'
+fin fin none / none
+5 -1
+zero IndexError ok 1 any
+2
+get failed MyErr('my')

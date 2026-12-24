@@ -1,0 +1,28 @@
+# functools.singledispatch, with a type and by annotation
+import functools
+from functools import singledispatch
+class A: pass
+class B(A): pass
+@singledispatch
+def show(x, pre=""): return pre + "obj"
+@show.register(int)
+def show_int(x, pre=""): return pre + "int"
+@show.register(list)
+def show_list(x, pre=""): return pre + "list" + str(len(x))
+@show.register(A)
+def show_a(x, pre=""): return "A"
+@show.register(B)
+def show_b(x, pre=""): return "B"
+print(show(1), show([1], pre=">"), show("s"), show(True), show(A()), show(B()), show(None), show_int(4))
+@functools.singledispatch
+def fmt(v): return "?" + str(v)
+@fmt.register
+def _(v: int): return "i" + str(v)
+@fmt.register
+def _(v: str | bytes): return "s" + str(len(v))
+@fmt.register
+def _(v: list): return "[" + ",".join(fmt(x) for x in v) + "]"
+@fmt.register(dict)
+def _(v): return "{" + ",".join(fmt(k) + ":" + fmt(x) for k, x in v.items()) + "}"
+print(fmt(1), fmt("ab"), fmt(b"abc"), fmt([1, "x", [2.5]]), fmt({"a": 1}))
+

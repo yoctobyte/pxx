@@ -1,0 +1,56 @@
+# except with its classes in a parameter, a field or a tuple variable
+import functools, json
+ERRS = (ValueError, KeyError)
+class MyErr(OSError):
+    def __init__(self, code): super().__init__("my"); self.code = code
+def t(errs, k):
+    try:
+        try:
+            if k == 0: raise ValueError("v")
+            if k == 1: raise MyErr(5)
+            if k == 2: raise KeyError("kk")
+            return "none"
+        except errs as e:
+            return "errs " + repr(e) + str(e.args)
+        except OSError as e:
+            return "os " + str(e.code)
+        finally: print("fin", end=" ")
+    except KeyError as e:
+        return "outer " + str(e)
+for k in range(4): print(t(ValueError, k), "/", t((ValueError, OSError), k))
+def u(s):
+    try: return int(s)
+    except ERRS: return -1
+print(u("5"), u("x"))
+class Guard:
+    exc = ZeroDivisionError
+    def __init__(self, *more): self.more = more
+    def run(self, f):
+        try: r = f()
+        except self.exc as e: r = "zero"
+        except (TypeError, *self.more) as e: r = type(e).__name__
+        except: r = "any"
+        else: r = "ok " + str(r)
+        return r
+g = Guard(IndexError)
+print(g.run(lambda: 1 // 0), g.run(lambda: [][1]), g.run(lambda: 1), g.run(lambda: {}["a"]))
+def retry(n, exc=Exception):
+    def deco(f):
+        @functools.wraps(f)
+        def w(*a, **k):
+            for i in range(n):
+                try: return f(*a, **k)
+                except exc as e: last = e
+            raise RuntimeError(f"{f.__name__} failed") from last
+        return w
+    return deco
+calls = []
+@retry(3, exc=OSError)
+def get(ok):
+    calls.append(1)
+    if len(calls) < ok: raise MyErr(1)
+    return len(calls)
+print(get(2))
+try: get(99)
+except RuntimeError as e: print(e, repr(e.__cause__))
+

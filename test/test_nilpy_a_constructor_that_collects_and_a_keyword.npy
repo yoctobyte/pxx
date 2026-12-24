@@ -1,0 +1,14 @@
+# __init__(self, *a, rate=None, **k) with rate given
+class A:
+    def __init__(self, *a, rate=None, **k): print(a, rate, k)
+A("x", b=2, rate=1)
+A(1, 2, 3, rate=4)
+class B:
+    def __init__(self, o, b=0, *a, rate=None): print(o, b, a, rate)
+B(1, b=2); B(1, 2, 3, rate=4); B(o=5); B(1, rate=2); B(1)
+class C(B):
+    def __init__(self, *a, fast=False, **k):
+        super().__init__(*a, **k)
+        self.fast = fast
+print(C(1, 2, fast=True).fast, C(3, rate=5).fast)
+

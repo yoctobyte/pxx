@@ -84,6 +84,7 @@ AN_ARG Left PyForceVariant(PyDynCallLeadArg)
 AN_ARG Left PyForceVariant(a)
 AN_ARG Left PyForceVariant(b)
 AN_ARG Left PyForceVariant(fld)
+AN_ARG Left PyForceVariant(intBaseArg)
 AN_ARG Left PyForceVariant(left)
 AN_ARG Left PyForceVariant(nameNode)
 AN_ARG Left PyForceVariant(node)
@@ -94,6 +95,7 @@ AN_ARG Left PyForceVariant(right)
 AN_ARG Left PyForceVariant(srcNode)
 AN_ARG Left PyForceVariant(tpObjNode)
 AN_ARG Left PyForceVariant(valNode)
+AN_ARG Left PyForceVariant(vals[0])
 AN_ARG Left PyForceVariant(xNode)
 AN_ARG Left PyMakeBoundMethod(UMthProc_[UClsMBase[ci] + i], PyClassPtrNode(ci))
 AN_ARG Left PyMakeBuiltinTypeValue(12)
@@ -355,6 +357,7 @@ AN_ARG Right rest
 AN_ARG Right rngArg2
 AN_ARG Right rngArg3
 AN_ARG Right smArg2
+AN_ARG Right starHead
 AN_ARG Right unpIdx
 AN_ARG Right valArg
 AN_ARG Right valNode
@@ -1258,7 +1261,6 @@ AN_NEG Left a
 AN_NEG Left i
 AN_NEG Left left
 AN_NEG Left operand
-AN_NOT Left ASTLeft[Result]
 AN_NOT Left GParsePrimary()
 AN_NOT Left PyMakeIdent(flagSym)
 AN_NOT Left RParseUnary()
@@ -1396,6 +1398,7 @@ AN_PAIR Right right
 AN_PAIR Right rngLt
 AN_PAIR Right stmtNode
 AN_PAIR Right tern
+AN_PAIR Right v
 AN_PAIR Right y
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode

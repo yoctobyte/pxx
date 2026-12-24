@@ -1,0 +1,9 @@
+(1, 2, 3, 4)
+p q
+3 4
+3 [4, 5]
+{'x'} {'y': 1}
+ne eq ne z
+too many values to unpack (expected 2) not enough values to unpack (expected 2, got 1) ('1', '2') ('a', 'b') cannot unpack non-iterable int object (1, 3) (0, 1)
+2 True True [True, False]
+too many values to unpack (expected 2) cannot unpack non-iterable NoneType object (7, 8)

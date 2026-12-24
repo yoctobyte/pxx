@@ -1,0 +1,9 @@
+[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47]
+[2, 3, 5, 7, 11, 13, 17, 19]
+[True, True, True]
+[3, 3, 4] [1, 2, 1, 1]
+True True True True True
+True True False False True True
+False True False True True True
+True True True True True True
+(True, False, True, True) (False, False, True, True) (True, True, True, True) (False, True, False, False)

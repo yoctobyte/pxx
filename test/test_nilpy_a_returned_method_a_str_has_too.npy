@@ -1,0 +1,22 @@
+# return s.index(x) where a class has an index as well
+class Q:
+    def index(self, x): return "Q" + x
+    def count(self, x): return 1.5
+    def find(self, x): return [x]
+    def upper(self): return 7
+    def startswith(self, p): return "sw"
+    def replace(self, **ch): return ch
+def g1(s): return s.index("a")
+def g2(s): return s.count("a")
+def g3(s): return s.find("a")
+def g4(s): return s.upper()
+def g5(s): return s.startswith("b")
+def g6(s: str): return s.count("a") + 1
+def g7(m, d): return m.replace(**d)
+def g8():
+    t = "aba"
+    return t.count("a")
+print(g1(Q()), g1(["b", "a"]), g1("ba"), g1(("a",)))
+print(g2(Q()), g2(["b", "a"]), g2("baa"), g3(Q()), g3("ba"))
+print(g4(Q()), g4("x"), g5(Q()), g5("ba"), g6("aa"), g7(Q(), {"a": 1}), g8())
+

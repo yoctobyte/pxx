@@ -1381,6 +1381,7 @@ function pyunpack_check(have, need: Integer): Integer;
 { ...and the EXACT count an unstarred unpack needs: `a, b = xs` with three
   values raises ValueError in CPython rather than dropping the third, and with
   one value raises ValueError rather than IndexError. }
+function pyunpack_list(const v: Variant; need: Integer): TPyList;
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;
 function pylist_mark_tuple(l: TPyList): TPyList;
 function pylist_mark_set(l: TPyList): TPyList;
@@ -34909,6 +34910,40 @@ begin
     raise ValueError.Create('not enough values to unpack (expected at least '
       + pystr_of(Int64(need)) + ', got ' + pystr_of(Int64(have)) + ')');
   Result := have;
+end;
+
+function pyunpack_list(const v: Variant; need: Integer): TPyList;
+{ `a, b = v` for a v whose type is not known: the list or tuple itself, else the
+  elements of whatever it is, a generator or a dict among them. No more than one
+  past `need` is taken; need < 0 takes them all (`a, *b = v`). Owned. }
+var o: TObject; it: TPyIter; l: TPyList;
+begin
+  if pyvartag(v) = 7 then
+  begin
+    o := TObject(pyvarobj(v));
+    if o is TPyList then
+    begin
+      PXXObjRetain(Pointer(o));
+      pyunpack_list := TPyList(o);
+      Exit;
+    end;
+  end
+  else if not (pyvartag(v) in [5, 6]) then
+    raise TypeError.Create('cannot unpack non-iterable ' + pytype_name_v(v) + ' object');
+  it := pyiter_v(v);
+  if need < 0 then l := pyiter_drain(it)
+  else
+  begin
+    l := TPyList.Create;
+    while (l.count <= need) and pyiter_has(it) do l.append(pyiter_take(it));
+  end;
+  PXXObjRelease(Pointer(it));
+  if (need >= 0) and (l.count > need) then
+  begin
+    PXXObjRelease(Pointer(l));
+    raise ValueError.Create('too many values to unpack (expected ' + pystr_of(Int64(need)) + ')');
+  end;
+  pyunpack_list := l;
 end;
 
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;

@@ -1,0 +1,17 @@
+A 1 2 True True False False
+A 2 2 False True False True
+A 3 2 False False True True
+B 1 2 True True False False
+B 2 2 False True False True
+B 3 2 False False True True
+C 1 2 True True False False
+C 2 2 False True False True
+C 3 2 False False True True
+D 1 2 True True False False
+D 2 2 False True False True
+D 3 2 False False True True
+5 [3, 1]
+'<=' not supported between instances of 'A' and 'int'
+ok 3
+f
+2

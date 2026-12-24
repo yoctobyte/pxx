@@ -19,9 +19,8 @@ PROVIDED
   cmp_to_key(cmp)                  a key object with the six comparisons
 
 DELIBERATELY ABSENT
-  total_ordering -- a CLASS decorator, which NilPy refuses. singledispatch
-  takes `@f.register(cls)`; a bare `@f.register` reading the annotation is not
-  supported.
+  total_ordering -- a CLASS decorator, which the compiler does itself, as it
+  gives a bare `@f.register` the type of the annotation (PySubDispatch).
   lru_cache(typed=True) is accepted and ignored. A cache key is the POSITIONAL
   argument tuple: a cached function called with keywords is not supported.
 

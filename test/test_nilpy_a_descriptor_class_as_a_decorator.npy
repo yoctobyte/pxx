@@ -1,0 +1,31 @@
+# @Lazy over a method, Lazy a class with __get__
+class Lazy:
+    def __init__(self, f): self.f = f; self.n = f.__name__
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, i, o):
+        if i is None: return self
+        v = self.f(i); i.cache[self.n] = v; return v
+class Data:
+    calls = 0
+    def __init__(self, k): self.k = k; self.cache = {}
+    @Lazy
+    def total(self):
+        Data.calls += 1
+        return 42 + self.k
+    @Lazy
+    def name(self): return "n" + str(self.k)
+d = Data(1); print(d.total, Data(2).total, Data.calls, d.name, d.cache)
+
+class Lazy2:
+    def __init__(self, f): self.f = f; self.n = None
+    def __set_name__(self, o, n): self.n = n
+    def __get__(self, i, o):
+        if i is None: return self
+        v = self.f(i); i.__dict__[self.n] = v; return v
+class Data2:
+    calls = 0
+    @Lazy2
+    def total(self): Data2.calls += 1; return [42]
+d2 = Data2(); print(d2.total, d2.total, Data2.calls, d2.total is d2.total)
+e2 = Data2(); e2.total = 7; print(e2.total, Data2.calls)
+

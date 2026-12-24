@@ -446,6 +446,12 @@ begin
   Error('internal: PyLexedRangeStart reached in a build without the NilPy frontend');
 end;
 
+function PyMakeTupleFrom(firstNode: Integer): Integer;
+begin
+  Result := -1;
+  Error('internal: PyMakeTupleFrom reached in a build without the NilPy frontend');
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   Error('internal: PySubLower reached in a build without the NilPy frontend');

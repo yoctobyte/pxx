@@ -1,0 +1,46 @@
+# (A() if c else B()).p, the arms unrelated
+class A:
+    def __init__(self): self.p = 1; self.q = 2
+class B:
+    def __init__(self): self.q = 3; self.p = 4
+def mk(c):
+    x = A() if c else B()
+    return x.p
+print(mk(False), mk(True))
+y = A() if len("") else B()
+print(y.p)
+print((A() if len("") else B()).p)
+def r(c): return A() if c else B()
+print(r(0).p)
+x = None or B()
+z = A() or B()
+w = len("") and A() or B()
+print(x.p, z.p, w.p)
+def i(c):
+    if c: v = A()
+    else: v = B()
+    return v.p
+print(i(0))
+class C2(A):
+    def __init__(self): self.z = 9; super().__init__()
+def s(c): return (C2() if c else A())
+print(s(0).p, s(1).z, s(1).p)
+def t(c):
+    m = [1] if c else {"a": 2}
+    return m
+print(t(0), t(1), len(t(0)))
+def u(c, a, b):
+    n = a if c else b
+    n = B() if c else A()
+    return n.q
+print(u(1, 2, 3), u(0, 2, 3))
+class H:
+    def __init__(self, c): self.o = A() if c else B()
+    def g(self): return self.o.p
+print(H(0).g(), H(1).g(), H(0).o.q)
+def two(c):
+    o = A() if c == 1 else B() if c == 2 else C2()
+    return o.p, o.q
+print(two(1), two(2), two(3))
+print(max([A() if i else B() for i in range(2)], key=lambda v: v.p).p)
+

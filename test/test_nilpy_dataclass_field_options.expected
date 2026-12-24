@@ -1,0 +1,11 @@
+A1(a=1, b=3) A1(a=1, b=2)
+A2(b={4}, c=Z, d=[1, 2, 3]) A2(b=set(), c=Z, d=[1, 2])
+A3(a=1) 2 True False []
+True True [Job(prio=1, name='b'), Job(prio=3, name='c')] True
+A4(a=1, b=2, c=7, hits=[]) 8 5 A4(a=2, b=4, c=1, hits=[])
+A5(a=1, b=2) A5(a=1, b=3)
+A6(a=1, b=5) A6(a=1, b=2)
+A7(a=1, b=None) True True 2
+FrozenInstanceError cannot assign to field 'a'
+B6(a=1, extra=1.5) True {'a': 1, 'secret': 's', 'b': [], 'extra': 1.5}
+own

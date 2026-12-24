@@ -1,0 +1,39 @@
+# a, b = v where v is a generator, a dict or untyped; isinstance(..) != isinstance(..)
+class X:
+    def g(self): yield 1; yield 2
+    def h(self): return iter([3, 4])
+def f(x):
+    a, b = x.g()
+    c, d = x.h()
+    return a, b, c, d
+print(f(X()))
+from typing import Any
+def gen(): yield "p"; yield "q"
+v: Any = gen()
+a, b = v
+print(a, b)
+a, b = {3: 1, 4: 2}
+print(a, b)
+a, *b = {3: 1, 4: 2, 5: 3}
+print(a, b)
+a, b = {"x"}, {"y": 1}
+print(a, b)
+def p(a, b):
+    if a is None or isinstance(a, int) != isinstance(b, int): return "ne"
+    if isinstance(a, int) == isinstance(b, int) and a: return "eq"
+    return "z"
+print(p(1, "a"), p(1, 2), p(None, 1), p(0, 0))
+def q(z):
+    try:
+        m, n = z
+    except ValueError as e: return str(e)
+    except TypeError as e: return str(e)
+    return m, n
+print(q(iter([1, 2, 3])), q(iter([1])), q(map(str, [1, 2])), q("ab"), q(5), q({1: 2, 3: 4}), q(range(2)))
+r = isinstance(1, int) + isinstance("a", int) + 1
+print(r, isinstance(1, int) is True, issubclass(bool, int) == True, [isinstance(k, str) != True for k in (1, "a")])
+def cnt():
+    n = 0
+    while True: yield n; n += 1
+print(q(cnt()), q(None), q({"k", "l"} and [7, 8]))
+

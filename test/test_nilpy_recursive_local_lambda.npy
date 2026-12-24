@@ -1,0 +1,19 @@
+# a lambda in a local that calls itself
+def f(k):
+    fact = lambda n, acc=1: acc if n < 2 else fact(n - 1, acc * n)
+    fib = lambda n: n if n < 2 else fib(n - 1) + fib(n - 2)
+    return fact(k), fib(k), list(map(fib, range(6)))
+print(f(6))
+class T:
+    def go(self, xs):
+        flat = lambda v: [y for x in v for y in (flat(x) if isinstance(x, list) else [x])]
+        return flat(xs)
+print(T().go([1, [2, [3]], 4]))
+g = lambda n: 0 if n == 0 else 1 + g(n - 1)
+print(g(4))
+def h(x): return x
+def u():
+    h = lambda q: q + 1
+    return h(2)
+print(u())
+

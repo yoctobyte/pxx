@@ -6319,6 +6319,44 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_unpack_any_iterable.npy $(TESTTMP)/test_nilpy_unpany26
+	$(TESTTMP)/test_nilpy_unpany26 | diff -u test/test_nilpy_unpack_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_a_conditional_over_two_classes.npy $(TESTTMP)/test_nilpy_cond2cls26
+	$(TESTTMP)/test_nilpy_cond2cls26 | diff -u test/test_nilpy_a_conditional_over_two_classes.expected -
+	./$(COMPILER) test/test_nilpy_a_returned_method_a_str_has_too.npy $(TESTTMP)/test_nilpy_strmeth26
+	$(TESTTMP)/test_nilpy_strmeth26 | diff -u test/test_nilpy_a_returned_method_a_str_has_too.expected -
+	./$(COMPILER) test/test_nilpy_a_def_after_its_name_is_a_variable.npy $(TESTTMP)/test_nilpy_latedef26
+	$(TESTTMP)/test_nilpy_latedef26 | diff -u test/test_nilpy_a_def_after_its_name_is_a_variable.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_through_type_self.npy $(TESTTMP)/test_nilpy_clsself26
+	$(TESTTMP)/test_nilpy_clsself26 | diff -u test/test_nilpy_class_attribute_through_type_self.expected -
+	./$(COMPILER) test/test_nilpy_returns_self_or_something_else.npy $(TESTTMP)/test_nilpy_retself26
+	$(TESTTMP)/test_nilpy_retself26 | diff -u test/test_nilpy_returns_self_or_something_else.expected -
+	./$(COMPILER) test/test_nilpy_a_constructor_that_collects_and_a_keyword.npy $(TESTTMP)/test_nilpy_ctorkw26
+	$(TESTTMP)/test_nilpy_ctorkw26 | diff -u test/test_nilpy_a_constructor_that_collects_and_a_keyword.expected -
+	./$(COMPILER) test/test_nilpy_a_descriptor_class_as_a_decorator.npy $(TESTTMP)/test_nilpy_dscdec26
+	$(TESTTMP)/test_nilpy_dscdec26 | diff -u test/test_nilpy_a_descriptor_class_as_a_decorator.expected -
+	./$(COMPILER) test/test_nilpy_a_bare_tuple_into_an_attribute.npy $(TESTTMP)/test_nilpy_bartup26
+	$(TESTTMP)/test_nilpy_bartup26 | diff -u test/test_nilpy_a_bare_tuple_into_an_attribute.expected -
+	./$(COMPILER) test/test_nilpy_enumerate_then_a_second_for.npy $(TESTTMP)/test_nilpy_enumfor26
+	$(TESTTMP)/test_nilpy_enumfor26 | diff -u test/test_nilpy_enumerate_then_a_second_for.expected -
+	./$(COMPILER) test/test_nilpy_recursive_local_lambda.npy $(TESTTMP)/test_nilpy_reclam26
+	$(TESTTMP)/test_nilpy_reclam26 | diff -u test/test_nilpy_recursive_local_lambda.expected -
+	./$(COMPILER) test/test_nilpy_all_over_int_elements.npy $(TESTTMP)/test_nilpy_allint26
+	$(TESTTMP)/test_nilpy_allint26 | diff -u test/test_nilpy_all_over_int_elements.expected -
+	./$(COMPILER) test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.npy $(TESTTMP)/test_nilpy_tupkey26
+	$(TESTTMP)/test_nilpy_tupkey26 | diff -u test/test_nilpy_a_comma_in_a_subscript_is_a_tuple_key.expected -
+	./$(COMPILER) test/test_nilpy_total_ordering.npy $(TESTTMP)/test_nilpy_totord26
+	$(TESTTMP)/test_nilpy_totord26 | diff -u test/test_nilpy_total_ordering.expected -
+	./$(COMPILER) test/test_nilpy_except_classes_in_a_value.npy $(TESTTMP)/test_nilpy_xval26
+	$(TESTTMP)/test_nilpy_xval26 | diff -u test/test_nilpy_except_classes_in_a_value.expected -
+	./$(COMPILER) test/test_nilpy_singledispatch.npy $(TESTTMP)/test_nilpy_sdisp26
+	$(TESTTMP)/test_nilpy_sdisp26 | diff -u test/test_nilpy_singledispatch.expected -
+	./$(COMPILER) test/test_nilpy_chain_from_iterable.npy $(TESTTMP)/test_nilpy_chfrom26
+	$(TESTTMP)/test_nilpy_chfrom26 | diff -u test/test_nilpy_chain_from_iterable.expected -
+	./$(COMPILER) test/test_nilpy_generic_classes_and_defs.npy $(TESTTMP)/test_nilpy_gencls26
+	$(TESTTMP)/test_nilpy_gencls26 | diff -u test/test_nilpy_generic_classes_and_defs.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_field_options.npy $(TESTTMP)/test_nilpy_dcfld26
+	$(TESTTMP)/test_nilpy_dcfld26 | diff -u test/test_nilpy_dataclass_field_options.expected -
 	./$(COMPILER) test/test_nilpy_builtins_as_values.npy $(TESTTMP)/test_nilpy_bltval26
 	$(TESTTMP)/test_nilpy_bltval26 | diff -u test/test_nilpy_builtins_as_values.expected -
 	./$(COMPILER) test/test_nilpy_max_with_key_and_star_annotations.npy $(TESTTMP)/test_nilpy_maxkey26

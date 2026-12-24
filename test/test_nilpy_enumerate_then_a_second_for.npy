@@ -1,0 +1,12 @@
+# comprehensions whose later clauses read what enumerate bound
+g = ["ab", "c"]
+print([(r, c) for r, row in enumerate(g) for c, ch in enumerate(row)])
+print({(r, c): ch for r, row in enumerate(g) for c, ch in enumerate(row, 1) if ch != "a"})
+print([ch for r, row in enumerate(g, 5) if r > 5 for ch in row])
+print([(i, x) for i, x in enumerate([3, 4, 5]) if x % 2], [i if x else -1 for i, x in enumerate([0, 1])])
+def f(g, k): return sum(1 for r, row in enumerate(g) for ch in row if ch > "a" and r < k)
+print(f(g, 2), f(g, 1), sorted({x for i, (a, b) in enumerate([(1, 2), (3, 4)]) for x in (a, b, i)}))
+row = "keep"
+print([len(row) for _, row in enumerate(["x", "yy"])], row)
+print(list(c for i, w in enumerate(["ab", "cd"]) for c in w[i:]))
+

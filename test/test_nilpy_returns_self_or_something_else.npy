@@ -1,0 +1,25 @@
+# a method with return self beside another return
+class L:
+    def __init__(self, f): self.f = f
+    def __get__(self, i, o):
+        if i is None: return self
+        return self.f(i)
+class D:
+    k = 5
+    t = L(lambda s: s.k + 1)
+print(D().t)
+class Q:
+    def __init__(self): self.n = 0
+    def add(self, x):
+        self.n += x
+        return self
+    def val(self, x=None):
+        if x is None: return self.n
+        self.n = x
+        return self
+    def dup(self):
+        if self.n: return Q()
+        return self
+q = Q().add(2).add(3)
+print(q.n, q.val(), q.val(9).val(), q.dup().n, Q().dup().add(1).n)
+

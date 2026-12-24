@@ -1,0 +1,24 @@
+# type(self).n += 1 and self.__class__.n
+class A:
+    x = 0
+    def __init__(self): type(self).x += 1
+a = A(); b = A()
+print(a.x, b.x, A.x)
+type(a).x = 9
+print(a.x, A.x, vars(a))
+class B:
+    n = 0
+    names = "a"
+    def __init__(self): self.__class__.n += 1; self.__class__.names += "b"
+    def get(self): return self.n, self.names
+class C(B): pass
+p = B(); q = C(); r = C()
+print(p.n, q.n, r.n, B.n, C.n, p.get(), q.get(), vars(q))
+q.n = 50
+print(q.n, r.n, C.n, vars(q))
+class T:
+    v = 1
+    w = 2
+    def go(self): type(self).v = "now"; type(self).w += 0.5
+t = T(); t.go(); print(t.v, T.v, t.w, T().w)
+

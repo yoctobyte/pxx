@@ -12,6 +12,8 @@
   of those in U's module gets its own, and `cls._pxx_own_b = True` behind the
   store says whose it was.
 
+  `type(self).b = ..` and `self.__class__.b = ..` are the same store.
+
   Not covered: a store through another variable that holds a class, and a class
   in another module than the store. }
 
@@ -185,10 +187,22 @@ begin
   end;
 end;
 
+{ Is the attribute at j one of type(self), as PySubTypeAttr wrote it? }
+function PyOwnTypeSelf(j: Integer): Boolean;
+begin
+  Result := (j > 6) and (Tokens[j - 2].Kind = tkRParen) and PyNcIs(j - 3, 'self') and
+            (Tokens[j - 4].Kind = tkLParen) and PyNcIs(j - 5, 'pytype_of_v');
+end;
+
 { `V.b` with whatever names V in front of the attribute at j: `mod.V` too. }
 function PyOwnRecv(j: Integer): AnsiString;
 var k, i: Integer;
 begin
+  if PyOwnTypeSelf(j) then
+  begin
+    Result := 'pytype_of_v(self)';
+    Exit;
+  end;
   k := j - 2;
   while (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
   Result := '';
@@ -279,8 +293,8 @@ var c: Integer;
 begin
   Result := -1;
   byCls := False;
-  if (j < 3) or (Tokens[j - 2].Kind <> tkIdent) then Exit;
-  if PyNcIs(j - 2, 'cls') and (Tokens[j - 3].Kind <> tkDot) then
+  if (j < 3) or ((Tokens[j - 2].Kind <> tkIdent) and not PyOwnTypeSelf(j)) then Exit;
+  if PyOwnTypeSelf(j) or (PyNcIs(j - 2, 'cls') and (Tokens[j - 3].Kind <> tkDot)) then
   begin
     byCls := True;
     for c := 0 to PyOwnN - 1 do
@@ -318,7 +332,7 @@ var
   { does `; <receiver>._pxx_own_b = True` follow the statement that ends at e? }
   function Marked(e: Integer): Boolean;
   begin
-    while (Tokens[e].Kind in [tkSemicolon, tkIdent, tkDot]) and (Tokens[e + 1].Kind <> tkAssign) do Inc(e);
+    while (Tokens[e].Kind in [tkSemicolon, tkIdent, tkDot, tkLParen, tkRParen]) and (Tokens[e + 1].Kind <> tkAssign) do Inc(e);
     Result := PyNcIs(e, own);
   end;
 
@@ -346,7 +360,7 @@ begin
   for i := 0 to PyAttrStoreCount - 1 do
   begin
     j := PyAttrStoreTok[i];
-    if not PyOwnSame(j, k) or (Tokens[j - 2].Kind <> tkIdent) then Continue;
+    if not PyOwnSame(j, k) or ((Tokens[j - 2].Kind <> tkIdent) and not PyOwnTypeSelf(j)) then Continue;
     m := PyOwnModOf(j);
     r := PyOwnStoreClass(j, byCls);
     if (r < 0) or (r = c) or not PyOwnIsBelow(c, r, 0) then Continue;
@@ -365,7 +379,7 @@ begin
         end
         else
         begin
-          mark := 'cls.' + own + ' = True; ';
+          mark := PyOwnRecv(j) + '.' + own + ' = True; ';
           if not Declares(r) then Edit(PyOwnLo[r] + 2, '#');
         end;
       Edit(e, mark + cls + '.' + nm + ' = ' + cls + '.' + nm + ' if ' + cls + '.' + own +
