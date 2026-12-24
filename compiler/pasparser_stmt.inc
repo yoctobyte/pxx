@@ -1588,6 +1588,7 @@ begin
                               GenMakeIdent(setSym, tySet), bodyNode);
 end;
 
+function BuildForInStringValueLoop(varIdx, srcNode: Integer): Integer; forward;
 function ParseForInSetCallAST(varIdx, contNode: Integer): Integer;
 { `for x in F` where F is a CALL returning a set -- a plain function, a method,
   an interface method or a procedural variable. -1 when `contNode` is not one,
@@ -1621,11 +1622,20 @@ begin
   if contNode < 0 then Exit;
   if IntToTypeKind(ASTTk[contNode]) <> tySet then Exit;
   scProc := NodeCallProcIdx(contNode);
-  if scProc < 0 then Exit;
-
+  if (scProc < 0) and (Syms[varIdx].TypeKind = tyAuto) then Exit;
   scSym := AllocVar('', tySet);
-  SymSetEnumId[scSym] := ProcRetSetEnumId[scProc];
-  SymSetElemTk[scSym] := ProcRetSetElemTk[scProc];
+  if scProc >= 0 then
+  begin
+    SymSetEnumId[scSym] := ProcRetSetEnumId[scProc];
+    SymSetElemTk[scSym] := ProcRetSetElemTk[scProc];
+  end
+  else
+  begin
+    { any other set value -- `for c in s1 + s2`, `for c in TColors([red])`:
+      the loop variable says what the elements are
+      bug-p-for-in-over-a-set-expression-is-refused }
+    SymSetElemTk[scSym] := Ord(Syms[varIdx].TypeKind);
+  end;
   SymSyncTypeRef(scSym);
   scAssign := GenMakeAssign(GenMakeIdent(scSym, tySet), contNode);
   scLoop := ParseForInSetAST(varIdx, scSym);
@@ -2281,6 +2291,14 @@ begin
       arrives here as a call node with no symbol and no field, which is neither
       of the two shapes above. Handled by the SAME routine the bare spelling
       uses, so the two cannot drift apart again. }
+    if IntToTypeKind(ASTTk[contNode]) in
+         [tyString, tyAnsiString, tyShortString, tyFixedString] then
+    begin
+      { a string element of an array, a string field of one ...
+        bug-p-for-in-over-a-string-element-of-an-array-field-is-refused }
+      Result := BuildForInStringValueLoop(varIdx, contNode);
+      Exit;
+    end;
     fnSetCall := ParseForInSetCallAST(varIdx, contNode);
     if fnSetCall >= 0 then
     begin
@@ -4373,7 +4391,9 @@ begin
       as list iteration this would silently produce a different ORDER, which is
       the expensive kind of wrong.
       bug-a-for-in-refuses-a-set-constructor-and-a-string-literal }
-    if CurTok.Kind = tkLBrack then
+    { `for b in [1..3] + s`: the list is an operand; the expression arm at the
+      end takes it. }
+    if (CurTok.Kind = tkLBrack) and BracketListIsFollowedBy(tkDo) then
     begin
       { …but only when the LOOP VARIABLE is ORDINAL. FPC decides the bracket
         list's kind from the variable it is iterating into, not from the
@@ -9255,7 +9275,7 @@ begin
           if (ASTKind[exprNode] = AN_SET_LIT) and (NodeDynDepth(exprNode) = 0) and
              SetLitElemsArePlain(exprNode) and (NodeDynElemRowLen(valNode) = 0) then
             RetagSetLitAsArrayCtor(exprNode, NodeDynBaseTk(valNode),
-                                   NodeDynDepth(valNode));
+                                   NodeDynDepth(valNode), NodeDynBaseStrCap(valNode));
           { A FIXED-length source array is materialised into the same element
             list, so it reaches the splice through the AN_ARRAY_CTOR arm below
             rather than being mistaken for a single ELEMENT. Untreated it was:

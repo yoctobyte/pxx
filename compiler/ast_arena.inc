@@ -755,6 +755,9 @@ begin
     Result := NodeDynBaseStrCap(ASTLeft[node])
   else if ASTKind[node] = AN_COMMA then
     Result := NodeDynBaseStrCap(ASTRight[node])
+  else if (ASTKind[node] = AN_ARRAY_CTOR) and (ASTSOffset[node] <= 0) and
+          TypeIsFrozenString(IntToTypeKind(ASTTk[node])) then
+    Result := ASTSLen[node]   { an element list: RetagSetLitAsArrayCtor }
   else if NodeCallProcIdx(node) >= 0 then
   begin
     { `function F: TDyn`: on the row of the named type }

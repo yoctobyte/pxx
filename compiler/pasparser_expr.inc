@@ -707,10 +707,10 @@ begin
     fpc-testsuite tarray17 }
   if (ASTKind[left] = AN_SET_LIT) and (NodeDynDepth(right) >= 1) and
      SetLitElemsArePlain(left) then
-    RetagSetLitAsArrayCtor(left, NodeDynBaseTk(right), NodeDynDepth(right));
+    RetagSetLitAsArrayCtor(left, NodeDynBaseTk(right), NodeDynDepth(right), NodeDynBaseStrCap(right));
   if (ASTKind[right] = AN_SET_LIT) and (NodeDynDepth(left) >= 1) and
      SetLitElemsArePlain(right) then
-    RetagSetLitAsArrayCtor(right, NodeDynBaseTk(left), NodeDynDepth(left));
+    RetagSetLitAsArrayCtor(right, NodeDynBaseTk(left), NodeDynDepth(left), NodeDynBaseStrCap(left));
   if (NodeDynDepth(left) < 1) or (NodeDynDepth(right) < 1) then
     Error('array concatenation: both operands must be dynamic arrays');
   if NodeDynDepth(left) <> NodeDynDepth(right) then
@@ -7928,6 +7928,31 @@ begin
         Exit;
       end;
 
+      { `TArr([e0, e1, ...])`: `TArr.Create(e0, e1, ...)` written as a cast. As a set
+        literal under a cast it had no lowering at all.
+        bug-p-a-cast-of-an-element-list-to-a-dynamic-array-is-refused }
+      if (idx < 0) and (procIdx < 0) and (not ownMeth) and (CurTok.Kind = tkIdent) and
+         (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos+1].Kind = tkLBrack) and
+         (FindArrayType(name) >= 0) and ArrTypeIsDyn[FindArrayType(name)] and
+         (ArrTypeElemRowLen[FindArrayType(name)] <= 0) then
+      begin
+        dynCtorAi := FindArrayType(name);
+        Next;   { the array type name }
+        Expect(tkLParen, '(');
+        ParseExpr;
+        Expect(tkRParen, ')');
+        if ASTKind[CurASTNode] = AN_SET_LIT then
+        begin
+          if not SetLitElemsArePlain(CurASTNode) then
+            Error('a range cannot be an element of ' + name);
+          RetagSetLitAsArrayCtor(CurASTNode,
+                                 IntToTypeKind(ArrTypeElemTk[dynCtorAi]),
+                                 ArrTypeDynDepth[dynCtorAi], ArrTypeElemStrCap[dynCtorAi]);
+          ASTCtorDynDepth[CurASTNode] := ArrTypeDynDepth[dynCtorAi];
+        end;
+        Exit;
+      end;
+
       { C4: pointer-type-alias cast — PFoo(expr) where PFoo = ^TFoo }
       if (idx < 0) and (procIdx < 0) and (not ownMeth) and (Tokens[TokPos].Kind = tkLParen) then
       begin
@@ -8169,6 +8194,12 @@ begin
             door -- an indexed string alias, a pointer alias walking with
             AliasElemTk -- and TryScalarNamedCast declines those targets so they
             still reach their own code. }
+          { a set of one set type as another: one representation, so the operand }
+          if (AliasTk[aliasIdx] = Ord(tySet)) and (ASTTk[CurASTNode] = Ord(tySet)) then
+          begin
+            LastExprTk := tySet;
+            Exit;
+          end;
           aliasEtid := -1;
           if AliasSemId[aliasIdx] <> 0 then
             aliasEtid := AliasSemId[aliasIdx] - 1
@@ -9013,7 +9044,7 @@ begin
         CurASTNode := ParseDynArrayInitElemsAST(0);
         RetagSetLitAsArrayCtor(CurASTNode,
                                IntToTypeKind(ArrTypeElemTk[dynCtorAi]),
-                               ArrTypeDynDepth[dynCtorAi]);
+                               ArrTypeDynDepth[dynCtorAi], ArrTypeElemStrCap[dynCtorAi]);
         { The NAMED type is the whole difference between this node and the
           `[1, 2, 3]` spelling, and the retag above does not carry it: for
           depth 1 it encodes ASTSOffset as 0, which is exactly what an

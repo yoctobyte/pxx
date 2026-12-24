@@ -57,6 +57,22 @@ procedure ParseCastPostfixSuffix(var node: Integer; var tk: TTypeKind;
   { the ONE postfix `^ / .field / [i]` walker — every opener with a suffix ends here }
 procedure ApplyCallResultPtrSuffix(node, procIdx: Integer); forward;   { the ONE materialisation point for a suffix on a call RESULT — the index arm below hands array-returning calls to it }
 
+function BracketListIsFollowedBy(k: TTokenKind): Boolean;
+{ CurTok is a `[`: is its matching `]` directly followed by a `k`? }
+var i, depth: Integer;
+begin
+  Result := False;
+  depth := 1;
+  i := TokPos;                        { the token AFTER CurTok's `[` }
+  while (i < TokCount) and (depth > 0) do
+  begin
+    if Tokens[i].Kind = tkLBrack then Inc(depth)
+    else if Tokens[i].Kind = tkRBrack then Dec(depth);
+    Inc(i);
+  end;
+  Result := (depth = 0) and (i < TokCount) and (Tokens[i].Kind = k);
+end;
+
 function BracketArgIsTheWholeArgument: Boolean;
 { CurTok is the `[` at the HEAD of an argument. True when the matching `]`
   is immediately followed by `,` or `)` -- i.e. the bracket IS the argument
@@ -138,9 +154,16 @@ begin
   if ParamIsVarRecArray(procIdx, slotIdx) then
     Result := ParseVarRecLiteralAST
   else if ParamIsOpenArrayScalar(procIdx, slotIdx) then
+  begin
     Result := ParseArrayCtorAST(ParamElemKind(procIdx, slotIdx),
       OpenArrayCtorRowLen(procIdx, slotIdx),
       ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + slotIdx]);
+    { `array of string[N]`: the N, which the kind does not say. Slot SLen is
+      the row's low bound only when there is a row.
+      bug-p-an-array-constructor-of-short-strings-passes-garbage }
+    if TypeIsFrozenString(ParamElemKind(procIdx, slotIdx)) and (ASTSOffset[Result] <= 0) then
+      ASTSLen[Result] := ProcParamStrCap[procIdx * MAX_PROC_PARAMS + slotIdx];
+  end;
 end;
 
 function BuildIndirectCallAST(calleeNode, sigPi: Integer; isMethodPtr: Boolean): Integer;
@@ -8572,7 +8595,11 @@ begin
        (i < Procs[procIdx].ParamCount) and Procs[procIdx].Params[i].IsArray and
        (ProcParamDynDepth[procIdx * MAX_PROC_PARAMS + i] = 0) and
        (OpenArrayCtorRowLen(procIdx, i) <= 0) then
+    begin
       ASTSOffset[node] := OpenArrayCtorRowLen(procIdx, i);
+      if TypeIsFrozenString(ParamElemKind(procIdx, i)) then
+        ASTSLen[node] := ProcParamStrCap[procIdx * MAX_PROC_PARAMS + i];
+    end;
     if (node >= 0) and (ASTKind[node] = AN_SET_LIT) and
        (i < Procs[procIdx].ParamCount) and
        Procs[procIdx].Params[i].IsArray and
@@ -8584,7 +8611,7 @@ begin
       begin
         d := ProcParamDynDepth[procIdx * MAX_PROC_PARAMS + i];
         if d < 1 then d := 1;
-        RetagSetLitAsArrayCtor(node, ek, d);
+        RetagSetLitAsArrayCtor(node, ek, d, ProcParamStrCap[procIdx * MAX_PROC_PARAMS + i]);
       end;
     end;
     currArg := ASTRight[currArg];

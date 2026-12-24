@@ -20580,6 +20580,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/gencoll4 | diff -u test/test_generics_collections_alone.expected -
 	./$(COMPILER) test/test_system_handle_date_and_pointer_type_names.pas $(TESTTMP)/sysnames > /dev/null
 	$(TESTTMP)/sysnames | diff -u test/test_system_handle_date_and_pointer_type_names.expected -
+	./$(COMPILER) test/test_array_of_short_string_literals.pas $(TESTTMP)/shstrlit > /dev/null
+	$(TESTTMP)/shstrlit | diff -u test/test_array_of_short_string_literals.expected -
+	./$(COMPILER) test/test_short_string_array_assign_concat_insert.pas $(TESTTMP)/shstrasg > /dev/null
+	$(TESTTMP)/shstrasg | diff -u test/test_short_string_array_assign_concat_insert.expected -
+	./$(COMPILER) test/test_cast_element_list_to_dynamic_array.pas $(TESTTMP)/listcast > /dev/null
+	$(TESTTMP)/listcast | diff -u test/test_cast_element_list_to_dynamic_array.expected -
+	./$(COMPILER) test/test_for_in_set_expressions_and_string_elements.pas $(TESTTMP)/forinexpr > /dev/null
+	$(TESTTMP)/forinexpr | diff -u test/test_for_in_set_expressions_and_string_elements.expected -
+	./$(COMPILER) test/test_short_strings_in_records_every_path.pas $(TESTTMP)/shstrrec > /dev/null
+	$(TESTTMP)/shstrrec | diff -u test/test_short_strings_in_records_every_path.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
