@@ -1,4 +1,5 @@
 import tarfile, io, os, sys, shutil
+os.umask(2)
 d = "/tmp/pxx_tf"
 shutil.rmtree(d, ignore_errors=True)
 os.makedirs(d + "/in/sub")

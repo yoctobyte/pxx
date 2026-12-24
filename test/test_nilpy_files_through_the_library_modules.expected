@@ -1,0 +1,39 @@
+b'a,"b\r\nc"\r\n1,2\r\n'
+[['a', 'b\r\nc'], ['1', '2']]
+3
+('a,"b\n', 'c"\n', '1,2\n')
+0 'a,"b\n'
+1 'c"\n'
+2 '1,2\n'
+'a,"b\n' True
+'c"\n' True
+'1,2\n' True
+['1,2\n', 'a,"b\n', 'c"\n'] False
+['a,"b', 'c"', '1,2'] []
+12 a,"b
+
+{'k': ['é', 1]}
+one 2
+three
+one 2
+ three
+stop
+v
+hi
+('more\n', None)
+b'a\n'
+b'b\n'
+b'c'
+b'34'
+b'012345'
+012
+012345END
+012345END! True False
+True True
+z
+
+['a\n'] ['b\n']
+['a', 'b']
+[2, 2]
+'a\nb'
+'\n'

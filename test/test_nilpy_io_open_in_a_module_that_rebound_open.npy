@@ -57,7 +57,7 @@ with io.open(P, "r") as h:
 # The shadow is live — so the row above really did need the qualified name.
 print(open("harbour"))
 
-# utf-8 is the identity for a byte string; so is latin-1; so is the `_` spelling.
+# the spellings of an encoding's name
 with io.open(P, encoding="UTF_8") as h:
     print(h.read().strip())
 with io.open(P, encoding="latin-1") as h:
@@ -65,22 +65,15 @@ with io.open(P, encoding="latin-1") as h:
 with io.open(P, encoding=None) as h:
     print(h.read().strip())
 
-# The three refusals, each one a decode or a translation we do not do.
-try:
-    io.open(P, encoding="utf-16")
-    print("NOT REFUSED utf-16")
-except ValueError:
-    print("refused utf-16")
-try:
-    io.open(P, errors="replace")
-    print("NOT REFUSED errors")
-except ValueError:
-    print("refused errors")
-try:
-    io.open(P, newline="\n")
-    print("NOT REFUSED newline")
-except ValueError:
-    print("refused newline")
-# newline="" is "translate nothing", which is what we do — accepted.
+# encoding, errors and newline do what the builtin's do
+with io.open(P, "w", encoding="utf-16", newline="\r\n") as h:
+    h.write("be\u00e9ta\n")
+with io.open(P, encoding="utf-16", newline="\n") as h:
+    print(repr(h.read()))
+with io.open(P, errors="replace") as h:
+    print(repr(h.read()))
+with io.open(P, "w") as h:
+    h.write("alpha\n")
+# newline="" translates nothing
 with io.open(P, newline="") as h:
     print(h.read().strip())

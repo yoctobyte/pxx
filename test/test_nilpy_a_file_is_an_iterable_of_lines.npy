@@ -1,0 +1,49 @@
+p = "/tmp/pxx_file_iter.txt"
+with open(p, "w") as f:
+    f.write("a\nbbb\nc\n")
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+t(1, lambda: max(open(p)))
+t(2, lambda: min(open(p)))
+t(3, lambda: max(open(p), key=len))
+t(4, lambda: sorted(open(p), key=len))
+t(5, lambda: list(map(len, open(p))))
+t(6, lambda: tuple(open(p)))
+t(7, lambda: set(open(p)) == {"a\n", "bbb\n", "c\n"})
+t(8, lambda: "".join(open(p)))
+t(9, lambda: list(enumerate(open(p), 1)))
+t(10, lambda: any(l == "c\n" for l in open(p)))
+t(11, lambda: any(open(p)))
+t(12, lambda: dict(zip(open(p), range(3))))
+t(13, lambda: list(filter(None, open(p))))
+def u():
+    a, b, c = open(p)
+    return c, a
+t(14, u)
+t(15, lambda: [*open(p)])
+t(16, lambda: list(reversed(list(open(p)))))
+def x():
+    l = []
+    l.extend(open(p)); l += open(p)
+    return l
+t(17, x)
+def w():
+    d = {}
+    for i, line in enumerate(open(p)): d[i] = line
+    return d
+t(18, w)
+def y():
+    with open(p) as f:
+        yield from f
+t(19, lambda: list(y()))
+t(20, lambda: min((l for l in open(p)), default=0))
+t(21, lambda: print(*open(p)))
+t(22, lambda: all(open(p)))
+t(23, lambda: [(a, b) for a, b in zip(open(p), open(p))])
+import itertools, collections
+t(24, lambda: list(itertools.islice(open(p), 2)))
+t(25, lambda: collections.Counter(open(p))["a\n"])
+t(26, lambda: collections.deque(open(p), 1))
+t(27, lambda: list(itertools.chain(open(p), [1])))
+t(30, lambda: bool(open(p)))

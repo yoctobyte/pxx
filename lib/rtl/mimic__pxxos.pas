@@ -42,7 +42,8 @@ function px_sendfile(outFd, inFd, pos, n: Int64): Int64;
 function px_yield: Int64;
 function px_priority(which, who: Int64): Int64;
 function px_setpriority(which, who, prio: Int64): Int64;
-function px_fdopen(fd: Int64; const mode: AnsiString): TPyFile;
+function px_fdopen(fd: Int64; const mode: AnsiString;
+                   const encoding, errors, newline: Variant): TPyFile;
 
 implementation
 
@@ -448,7 +449,8 @@ begin
   if Result < 0 then Failed(Result, '', '');
 end;
 
-function px_fdopen(fd: Int64; const mode: AnsiString): TPyFile;
+function px_fdopen(fd: Int64; const mode: AnsiString;
+                   const encoding, errors, newline: Variant): TPyFile;
 var i: Integer; r: Int64;
 begin
   r := PalFcntl(fd, 1, 0);                     { F_GETFD: is it open? }
@@ -459,6 +461,14 @@ begin
   begin
     if mode[i] = 'b' then Result.FBinary := True;
     if mode[i] = 'a' then PalSeek(fd, 0, 2);
+  end;
+  Result.name := fd;
+  Result.mode := mode;
+  if not Result.FBinary then pyfile_textmode(Result, encoding, errors, newline);
+  if Pos('+', mode) = 0 then
+  begin
+    Result.FNoWrite := Pos('r', mode) > 0;
+    Result.FNoRead := not Result.FNoWrite;
   end;
 end;
 

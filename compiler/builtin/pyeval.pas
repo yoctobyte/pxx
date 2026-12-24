@@ -158,6 +158,10 @@ function max(it: TPyIter; key: Pointer = nil): Variant; overload;
 { ...and over a RANGE, which is a sequence rather than a cursor but reaches
   these the same way: materialise once, then the routine that already exists. }
 function sorted(r: TPyRange; key: Pointer = nil; reverse: Boolean = False): TPyList; overload;
+function min(f: TPyFile; key: Pointer = nil): Variant; overload;
+function max(f: TPyFile; key: Pointer = nil): Variant; overload;
+function min(q: TPyDeque; key: Pointer = nil): Variant; overload;
+function max(q: TPyDeque; key: Pointer = nil): Variant; overload;
 function min(r: TPyRange; key: Pointer = nil): Variant; overload;
 function max(r: TPyRange; key: Pointer = nil): Variant; overload;
 
@@ -6283,11 +6287,42 @@ begin
   else if mname = 'isascii' then res := pyvar_of_bool(pystr_isascii(s))
   else if mname = 'encode' then
   begin
-    if n >= 1 then b2 := pystr_encode_enc(s, SArg(0)) else b2 := pystr_encode(s);
+    if n >= 2 then b2 := pystr_encode_enc_err(s, SArg(0), SArg(1))
+    else if n >= 1 then b2 := pystr_encode_enc(s, SArg(0)) else b2 := pystr_encode(s);
     res := PyBoxObjNew(Pointer(b2));   { fresh: the slot takes its +1 }
   end
   else
     PyStrMethodByName := False;
+end;
+
+{ The arguments of a str method that was called with keywords, in the order of
+  its parameters; nil: it takes no keywords. }
+function PyStrKwArgs(const mname: AnsiString; args, kwNames: TPyList): TPyList;
+var n1, n2, kn: AnsiString; v1, v2: Variant; i, k, top: Integer;
+begin
+  Result := nil;
+  n2 := '';
+  if mname = 'encode' then begin n1 := 'encoding'; n2 := 'errors'; v1 := 'utf-8'; v2 := 'strict'; end
+  else if (mname = 'split') or (mname = 'rsplit') then
+  begin n1 := 'sep'; n2 := 'maxsplit'; v1 := pynone; v2 := -1; end
+  else if mname = 'splitlines' then begin n1 := 'keepends'; v1 := False; end
+  else if mname = 'expandtabs' then begin n1 := 'tabsize'; v1 := 8; end
+  else Exit;
+  top := 0;
+  for i := 0 to args.count - 1 do
+  begin
+    kn := '';
+    if (kwNames <> nil) and (i < kwNames.count) then kn := pystr_of(kwNames.at(i));
+    if kn = '' then k := i + 1
+    else if kn = n1 then k := 1
+    else if (n2 <> '') and (kn = n2) then k := 2
+    else raise TypeError.Create(mname + '() got an unexpected keyword argument ''' + kn + '''');
+    if k = 1 then v1 := args.at(i) else v2 := args.at(i);
+    if k > top then top := k;
+  end;
+  Result := TPyList.Create;
+  if top >= 1 then Result.append(v1);
+  if top >= 2 then Result.append(v2);
 end;
 
 { The method dispatch of ParseMethodCall, on already-parsed arguments, so a
@@ -6303,6 +6338,7 @@ var
   i: Integer;
   rvt: Int64;
   byRev: TPyBytes;   { the byte-reversed half of a big-endian to_bytes/from_bytes }
+  posArgs: TPyList;
 begin
     while kwNames.count < args.count do kwNames.append(MakeStr(''));
     rvt := PPyRec(@recv)^.VType;
@@ -6390,6 +6426,20 @@ begin
       bound method held as a value }
     if rvt = 6 then
     begin
+      posArgs := nil;
+      if kwNames <> nil then
+        for i := 0 to kwNames.count - 1 do
+          if pystr_of(kwNames.at(i)) <> '' then
+          begin
+            posArgs := PyStrKwArgs(mname, args, kwNames);
+            Break;
+          end;
+      if posArgs <> nil then
+      begin
+        PyStrMethodByName(PAnsiString(@PPyRec(@recv)^.Payload)^, mname, posArgs, res);
+        PXXObjRelease(Pointer(posArgs));
+        Exit;
+      end;
       if not PyStrMethodByName(PAnsiString(@PPyRec(@recv)^.Payload)^, mname, args, res) then
         EvalError('str method not supported: ' + mname);
       Exit;
@@ -8070,7 +8120,8 @@ begin
   { `f.reset()`, a function's attribute }
   isFn := False;
   if PPyRec(@recv)^.VType in [8, 9, 10, 12] then isFn := pydynattr_has_v(recv, name);
-  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) and not isFn then
+  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) and not isFn and
+     not ((kwspec <> '') and (PPyRec(@recv)^.VType in [5, 6])) then
     raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
       ''' object has no attribute ''' + name + '''');
 
@@ -8109,6 +8160,19 @@ begin
         end;
       end;
     end;
+  if (obj = nil) and (PPyRec(@recv)^.VType in [5, 6]) then
+  begin
+    posArgs := PyStrKwArgs(name, args, kwNames);
+    try
+      if (posArgs = nil) or not PyStrMethodByName(pystr_of(recv), name, posArgs, Result) then
+        raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
+          ''' object has no attribute ''' + name + '''');
+    finally
+      if posArgs <> nil then PXXObjRelease(Pointer(posArgs));
+      kwNames.Free;
+    end;
+    Exit;
+  end;
   mi := nil;
   isCls := (obj = nil) and not isFn;
   if isFn then cls := nil
@@ -8880,6 +8944,35 @@ begin
   if pyvartag(v) = 6 then begin Result := max(pystr_of(v), key); Exit; end;
   raise ValueError.Create('max() iterable argument is empty');
 end;
+
+function min(f: TPyFile; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(f, x);
+  Result := min(x, key);
+end;
+
+function min(q: TPyDeque; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(q, x);
+  Result := min(x, key);
+end;
+
+function max(f: TPyFile; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(f, x);
+  Result := max(x, key);
+end;
+
+function max(q: TPyDeque; key: Pointer): Variant; overload;
+var x: Variant;
+begin
+  PyObjAsVar(q, x);
+  Result := max(x, key);
+end;
+
 
 function sorted(d: TPyDict; key: Pointer; reverse: Boolean): TPyList; overload;
 var kl: TPyList;

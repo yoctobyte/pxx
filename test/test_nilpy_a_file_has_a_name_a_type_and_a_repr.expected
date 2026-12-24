@@ -1,0 +1,11 @@
+<_io.TextIOWrapper name='/tmp/pxx_fr_probe.txt' mode='w' encoding='UTF-8'> TextIOWrapper
+True b
+ False ''
+<_io.TextIOWrapper name='/tmp/pxx_fr_probe.txt' mode='r' encoding='UTF-8'> <_io.TextIOWrapper name='/tmp/pxx_fr_probe.txt' mode='r' encoding='UTF-8'> [<_io.TextIOWrapper name='/tmp/pxx_fr_probe.txt' mode='r' encoding='UTF-8'>]
+<_io.BufferedReader name='/tmp/pxx_fr_probe.txt'> BufferedReader
+<_io.BufferedWriter name='/tmp/pxx_fr_probe.txt'> BufferedWriter
+<_io.BufferedRandom name='/tmp/pxx_fr_probe.txt'> BufferedRandom
+<_io.BufferedWriter name='/tmp/pxx_fr_probe.txt'> BufferedWriter
+True 3 False []
+backslashreplace utf-8 <stdout> w True False <stderr>
+True [9]

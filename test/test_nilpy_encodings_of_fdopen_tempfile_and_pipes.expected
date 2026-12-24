@@ -1,0 +1,14 @@
+2 utf-16 False
+b'\xff\xfe\xe9\x00\r\x00\n\x00'
+'é\n'
+b'\xe9\r\n'
+'é\r\n'
+a
+
+unknown encoding: nope
+'é\n'
+['a\n', 'b']
+'é'
+True
+'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+�

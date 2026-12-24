@@ -171,6 +171,7 @@ const
     feature. bug-n-the-old-style-iteration-protocol-reaches-only-the-for-loop }
   PYITER_K_SEQOBJ = 12;
   { iter(f, sentinel): f() until it answers the sentinel; FSrc = [f, sentinel] }
+  PYITER_K_FILE   = 14;   { a file, by line }
   PYITER_K_CALL   = 13;
 
 type
@@ -732,6 +733,7 @@ type
     property reason: Variant read __prop_get_reason;
   end;
   UnicodeDecodeError = class(UnicodeError) end;
+  UnsupportedOperation = class(OSError) end;   { io.UnsupportedOperation }
   UnicodeEncodeError = class(UnicodeError) end;
   MemoryError       = class(Exception) end;
   BufferError       = class(Exception) end;
@@ -879,7 +881,7 @@ type
       form binds through the ordinary method keyword-argument path. }
     function decode: AnsiString; overload;
     function decode(const encoding: AnsiString): AnsiString; overload;
-    function decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
+    function decode(const encoding: AnsiString = 'utf-8'; const errors: AnsiString = 'strict'): AnsiString; overload;
     { bytes.endswith(suffix) — the READ-LINE CR/LF trim }
     function endswith(sfx: TPyBytes): Boolean; overload;
     function endswith(sfx: TPyBytes; const start: Variant): Boolean; overload;
@@ -936,10 +938,10 @@ type
       the two rules are described the same way in pystr_split_ws/_sep. }
     function split: TPyList; overload;
     function split(sep: TPyBytes): TPyList; overload;
-    function split(const sep: Variant; maxsplit: Int64): TPyList; overload;
+    function split(const sep: Variant = 0; maxsplit: Int64 = -1): TPyList; overload;
     function rsplit: TPyList; overload;
     function rsplit(sep: TPyBytes): TPyList; overload;
-    function rsplit(const sep: Variant; maxsplit: Int64): TPyList; overload;
+    function rsplit(const sep: Variant = 0; maxsplit: Int64 = -1): TPyList; overload;
     function splitlines: TPyList; overload;
     function splitlines(keepends: Boolean): TPyList; overload;
     function partition(sep: TPyBytes): TPyList;
@@ -986,12 +988,37 @@ type
     FFd: Int64;
     { CPython's `f.closed`. A plain field: set once by close() }
     closed: Boolean;
-    { open(..., errors="replace"): text reads swap each invalid UTF-8
-      sequence for U+FFFD, as CPython's decoder does, instead of handing the
-      raw bytes through. Set by pyfile_errors_replace. }
-    FReplace: Boolean;
-    { a text read's string, with FReplace applied }
-    function TextOf(const raw: AnsiString): AnsiString;
+    { What the program reads: open()'s first two arguments; '' and None for a
+      text attribute of a binary file }
+    name: Variant;
+    mode: AnsiString;
+    encoding: Variant;
+    errors: Variant;
+    { READ-AHEAD. FBuf from FAt (0-based) on is what the next read answers: the
+      bytes of a binary file, the decoded UTF-8 text of a text file with its
+      line ends as they are in the file. FTail holds bytes that begin a
+      character whose rest was not read yet. A write or a seek drops all of it
+      and puts the descriptor back where the program thinks it is. }
+    FBuf: AnsiString;
+    FAt: Integer;
+    FTail: AnsiString;
+    { text files: PYENC_ code, 0 for the default (utf-8, strict); how line ends
+      are read and written: 0 newline=None, 1 '', 2 #10, 3 #13, 4 #13#10 }
+    FEnc: Integer;
+    FNewline: Integer;
+    FFromStart: Boolean;      { nothing was read since position 0 }
+    FRaw: Boolean;            { buffering=0: one read is one system call }
+    FNoRead, FNoWrite: Boolean;
+    function Fill: Boolean;
+    procedure AddText(const raw: AnsiString; last: Boolean);
+    function CharsEnd(n: Int64): Integer;
+    function LineEnd(from: Integer; atEof: Boolean): Integer;
+    function Take(upto: Integer): AnsiString;
+    function TakeValue(upto: Integer): Variant;
+    function RawLeft: Int64;
+    procedure DropAhead;
+    procedure CheckRead;
+    function NextLine(var line: AnsiString): Boolean;
     { WHICH of the two string types this file's reads yield — the one fact that
       decides it, held once instead of hard-coded four times.
 
@@ -1017,7 +1044,13 @@ type
     { CPython's readlines(): the rest of the file split into lines, each KEEPING
       its trailing newline, exactly as TPyList's version yielded them so that
       joining reproduces the file byte for byte. }
-    function readlines: TPyList;
+    function readlines: TPyList; overload;
+    function readlines(const hint: Variant): TPyList; overload;
+    function readinto(b: TPyBytes): Int64;
+    function readable: Boolean;
+    function writable: Boolean;
+    function seekable: Boolean;
+    function isatty: Boolean;
     function readline: Variant; overload;
     { `f.readline(size)`: at most `size` bytes, stopping after a newline as the
       plain form does -- how a reader bounds a line from a peer it does not
@@ -1398,6 +1431,7 @@ function PySeqKindName(k: Integer): AnsiString;
 function pybytes_kind_v(const v: Variant): Integer;
 function pyseq_kind_v(const v: Variant): Integer;
 function pylist_repr(l: TPyList): AnsiString;
+procedure PyObjAsVar(o: TObject; var v: Variant);   { pyeval's too }
 function pybytes_repr(b: TPyBytes): AnsiString;
 function pydict_repr(d: TPyDict): AnsiString;
 { ONE place that knows how each callable tag stores what it calls.
@@ -2918,13 +2952,14 @@ function pybytes_eq(a, b: TPyBytes): Boolean;
   from the two objects' HEAP ADDRESSES
   (bug-nilpy-list-ordering-compares-heap-addresses, the bytes half). }
 function pybytes_cmp(a, b: TPyBytes): Int64;
-{ open()'s encoding / errors / newline when the value is not a literal --
-  `open(p, encoding=encoding)` with a parameter, logging.FileHandler's shape.
-  The same accepted set the frontend judges a literal against
-  (PyOpenCheckTextArg), judged when the call RUNS: open reads bytes and never
-  decodes, so a value that would need a decode is refused, not ignored. }
-function pyopen_text_arg_check(const role: AnsiString; const v: Variant): Int64;
-function pyfile_errors_replace(f: TPyFile): TPyFile;
+{ open() with an encoding, errors, newline or buffering of its own }
+function pyfile_open_text(const path, mode: AnsiString;
+                          const buffering, encoding, errors, newline: Variant): TPyFile;
+procedure pyfile_textmode(f: TPyFile; const encoding, errors, newline: Variant);
+function pyiter_of_file(f: TPyFile): TPyIter;
+{ the class CPython's open() would have made }
+function PyFileTypeName(f: TPyFile): AnsiString;
+function PyFileRepr(f: TPyFile): AnsiString;
 function pyfile_open(const path, mode: AnsiString): TPyFile;
 { `s.rjust(w)` / `s.rjust(w, fill)` — right-align in a field of w characters.
   Python returns the string UNCHANGED when it is already at least that long
@@ -6187,7 +6222,11 @@ begin
       outLen := outLen + n; col := col + n;
     end
     else if (ch = #10) or (ch = #13) then begin outLen := outLen + 1; col := 0; end
-    else begin outLen := outLen + 1; col := col + 1; end;
+    else
+    begin
+      outLen := outLen + 1;
+      if (Ord(ch) and $C0) <> $80 then col := col + 1;   { a column is a character }
+    end;
   end;
   SetLength(Result, outLen);
   k := 1; col := 0;
@@ -6202,7 +6241,10 @@ begin
     end
     else if (ch = #10) or (ch = #13) then
     begin Result[k] := ch; Inc(k); col := 0; end
-    else begin Result[k] := ch; Inc(k); Inc(col); end;
+    else begin
+      Result[k] := ch; Inc(k);
+      if (Ord(ch) and $C0) <> $80 then Inc(col);
+    end;
   end;
 end;
 
@@ -8673,6 +8715,7 @@ begin
     `type(reversed(xs)).__name__` is 'list_reverseiterator', so the NAME comes
     from the kind, not from ClassName (which would answer 'TPyIter'). }
   else if o is TPyIter then Result := pyiter_typename(TPyIter(o))
+  else if o is TPyFile then Result := PyFileTypeName(TPyFile(o))
   else if o is TPyRange then Result := 'range'
   else if o is TPyComplex then Result := 'complex'
   else if o is TPyDeque then Result := 'deque'
@@ -11849,6 +11892,18 @@ begin
   raise TypeError.Create('argument of type ''' + pytype_name_v(c) + ''' is not a container or iterable');
 end;
 
+{ `v in cursor` steps it up to the element that is equal, and no further }
+function PyCursorHas(it: TPyIter; const v: Variant): Boolean;
+var x: Variant;
+begin
+  Result := False;
+  while pyiter_has(it) do
+  begin
+    x := pyiter_next(it);
+    if pyeq_v(x, v) then begin Result := True; Exit; end;
+  end;
+end;
+
 function pyvar_contains(const c: Variant; const v: Variant): Boolean;
 var o: TObject; r: Variant; it: TPyIter;
 begin
@@ -11866,7 +11921,13 @@ begin
     else if o is TPyList then Result := pycontains(TPyList(o), v)
     { a range answers membership in CONSTANT time — one modulo, no scan }
     else if o is TPyRange then Result := pyrange_contains(TPyRange(o), v)
-    else if o is TPyIter then Result := pycontains(pyiter_drain(TPyIter(o)), v)
+    else if o is TPyIter then Result := PyCursorHas(TPyIter(o), v)
+    else if o is TPyFile then
+    begin
+      it := pyiter_of_file(TPyFile(o));
+      Result := PyCursorHas(it, v);
+      PXXObjRelease(Pointer(it));
+    end
     else if o is TPyBytes then Result := pybytes_contains(TPyBytes(o), v)
     { a user class: its __contains__, else the items it hands out }
     else if PyUserArithCall1(o, nil, v, '__contains__', r) then Result := pyvar_to_bool(r)
@@ -12349,6 +12410,40 @@ end;
   pylist_v is also the single-consumption rule: it drains the cursor once and
   everything below reads the materialised list, where the old shape would have
   walked the argument twice had pylen_v answered at all. }
+function PyExtremeKeyed(const c, d, key: Variant; wantMax: Boolean): Variant;
+var l: TPyList; i, at: Integer; k, best: Variant; better: Boolean;
+begin
+  if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
+    raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
+  l := pylist_v(c);
+  try
+    if (l = nil) or (l.count = 0) then begin Result := d; Exit; end;
+    at := 0;
+    for i := 0 to l.count - 1 do
+    begin
+      if pyvartag(key) = 0 then k := l.at(i) else k := PyCallKeyVar(key, l.at(i));
+      if i = 0 then better := True
+      else if wantMax then better := pyvar_gt(k, best)
+      else better := pyvar_lt(k, best);
+      if better then begin best := k; at := i; end;
+    end;
+    k := l.at(at);
+    Result := k;
+  finally
+    if l <> nil then PXXObjRelease(Pointer(l));
+  end;
+end;
+
+function pymax_key_default(const c, d, key: Variant): Variant;
+begin
+  Result := PyExtremeKeyed(c, d, key, True);
+end;
+
+function pymin_key_default(const c, d, key: Variant): Variant;
+begin
+  Result := PyExtremeKeyed(c, d, key, False);
+end;
+
 function pymax_default(const c: Variant; const d: Variant): Variant;
 var l: TPyList;
 begin
@@ -14143,6 +14238,14 @@ begin
       pynext_v := pyiter_next(TPyIter(o));
       Exit;
     end;
+    if o is TPyFile then
+    begin
+      TPyFile(o).CheckRead;
+      r := TPyFile(o).readline(-1);
+      if not pyvar_to_bool(r) then raise StopIteration.Create(pynone);
+      pynext_v := r;
+      Exit;
+    end;
     { a USER iterator: one __next__, whose StopIteration is the caller's.
       Draining it into a list (below) consumed every element to answer the
       first. }
@@ -14169,6 +14272,14 @@ begin
   if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) then
   begin
     o := TObject(pyvarobj(v));
+    if o is TPyFile then
+    begin
+      TPyFile(o).CheckRead;
+      r := TPyFile(o).readline(-1);
+      if not pyvar_to_bool(r) then r := dflt;
+      pynext_or_v := r;
+      Exit;
+    end;
     if o is TPyIter then
     begin
       pynext_or_v := pyiter_next_or(TPyIter(o), dflt);
@@ -19776,6 +19887,7 @@ const
   PYENC_UTF16    = 8;   { BOM: emits one on encode, honours one on decode }
   PYENC_CHARMAP  = 16;  { the first of the one-byte character sets below }
   PYENC_UTF32    = 9;
+  PYENC_UTF8SIG  = 10;  { files only; the codec functions know the name }
 
 { Normalise the way CPython does: case-insensitive, and '-'/'_'/' ' are all the
   same separator, so 'UTF_8', 'utf-8' and 'Utf 8' are one encoding. }
@@ -23460,6 +23572,12 @@ begin
   begin
     f := TPyFile.Create;   { this reference is the cache's, never released }
     f.FFd := fd;
+    f.FNoRead := True;
+    if fd = 1 then f.name := '<stdout>' else f.name := '<stderr>';
+    f.mode := 'w';
+    f.encoding := 'utf-8';
+    if fd = 1 then f.errors := 'strict' else f.errors := 'backslashreplace';
+    if fd = 2 then f.FEnc := PYENC_UTF8;
     PySysStreamObj[fd] := f;
   end;
   PXXObjRetain(Pointer(f));
@@ -23916,7 +24034,7 @@ begin
       Exit;
     end;
     if o is TPyBytes then begin Result := PyIterAdoptList(list(TPyBytes(o))); Exit; end;
-    if o is TPyFile then begin Result := PyIterAdoptList(TPyFile(o).readlines); Exit; end;
+    if o is TPyFile then begin Result := pyiter_of_file(TPyFile(o)); Exit; end;
     { a RANGE hands back a FRESH cursor every time — that is what re-iterable
       means, and it is why range is not itself a cursor }
     if o is TPyRange then begin Result := pyiter_of_range(TPyRange(o)); Exit; end;
@@ -24527,6 +24645,28 @@ end;
 { The hot cursor kinds -- a list, a range, a generator -- with no managed
   temps of their own, so a step costs what its arm does. The arms are the
   same code as pyiter_has_slow's; everything else goes there. }
+{ The step of a file cursor: the next line into the box }
+function PyIterFileStep(it: TPyIter): Boolean;
+var f: TPyFile; line: AnsiString; b: TPyBytes;
+begin
+  f := TPyFile(it.FObj);
+  if not f.NextLine(line) then
+  begin
+    it.FEnd := True;
+    PyIterFileStep := False;
+    Exit;
+  end;
+  if f.FBinary then
+  begin
+    b := PyBytesOfStr(line);
+    it.FBox.put(0, b);
+    PXXObjRelease(Pointer(b));
+  end
+  else it.FBox.put(0, line);
+  it.FHas := True;
+  PyIterFileStep := True;
+end;
+
 { NO IMPLICIT CLEANUP FRAME: every arm writes the box slot directly. The
   range arm's `put(0, it.FStart)` boxed the Int64 into a Variant temporary,
   which gave this routine a setjmp per step of every `for`. }
@@ -24552,6 +24692,7 @@ begin
     Result := True;
     Exit;
   end;
+  if it.FKind = PYITER_K_FILE then begin Result := PyIterFileStep(it); Exit; end;
   if it.FKind = PYITER_K_RANGE then
   begin
     if it.FPos <= 0 then begin it.FEnd := True; Exit; end;
@@ -25552,6 +25693,31 @@ begin
   if o <> nil then PXXObjRelease(Pointer(o));
 end;
 
+function PyFileTypeName(f: TPyFile): AnsiString;
+begin
+  if not f.FBinary then Result := 'TextIOWrapper'
+  else if f.FRaw then Result := 'FileIO'
+  else if f.FNoWrite then Result := 'BufferedReader'
+  else if f.FNoRead then Result := 'BufferedWriter'
+  else Result := 'BufferedRandom';
+end;
+
+function PyFileRepr(f: TPyFile): AnsiString;
+begin
+  Result := '<_io.' + PyFileTypeName(f) + ' name=' + pyrepr_of(f.name);
+  if not f.FBinary then
+    Result := Result + ' mode=' + pyrepr_of(f.mode) + ' encoding=' + pyrepr_of(f.encoding);
+  Result := Result + '>';
+end;
+
+function pyiter_of_file(f: TPyFile): TPyIter;
+begin
+  Result := TPyIter.Create;
+  Result.FKind := PYITER_K_FILE;
+  Result.FObj := f;
+  PXXObjRetain(Pointer(f));
+end;
+
 function pyiter_of_range(r: TPyRange): TPyIter;
 begin
   Result := TPyIter.Create;
@@ -26080,6 +26246,7 @@ begin
   begin
     if TPyFile(objp).FFd > 2 then PyPalClose(TPyFile(objp).FFd);
     TPyFile(objp).FFd := -1;
+    PXXClassFinalize(objp);
     Exit;
   end;
   { a CURSOR owns its source, its upstream(s) and its prefetch box — every one
@@ -32470,44 +32637,11 @@ end;
 constructor TPyFile.Create;
 begin
   FFd := -1;
+  FFromStart := True;
+  name := pynone;
+  encoding := pynone;
+  errors := pynone;
   FBinary := False;
-end;
-
-function pyopen_text_arg_check(const role: AnsiString; const v: Variant): Int64;
-var t, f: AnsiString; i: Integer; c: Char; ok: Boolean;
-begin
-  Result := 0;
-  if pyvartag(v) = 0 then Exit;     { None }
-  if not pyvar_is_strtag(v) then
-    raise TypeError.Create('open() argument ''' + role + ''' must be str or None, not '
-                           + pytype_name_v(v));
-  t := pystr_of(v);
-  f := '';
-  for i := 1 to Length(t) do
-  begin
-    c := t[i];
-    if (c >= 'A') and (c <= 'Z') then c := Chr(Ord(c) + 32);
-    if c = '_' then c := '-';
-    f := f + c;
-  end;
-  if role = 'encoding' then
-    ok := (f = 'utf-8') or (f = 'utf8') or (f = 'ascii') or
-          (f = 'us-ascii') or (f = 'latin-1') or (f = 'latin1') or
-          (f = 'iso-8859-1')
-  else if role = 'errors' then
-    ok := f = 'strict'
-  else
-    ok := t = '';
-  if not ok then
-    raise ValueError.Create('open(..., ' + role + '=' + t + ') is not supported: '
-                            + 'open reads bytes and never decodes');
-end;
-
-function pyfile_errors_replace(f: TPyFile): TPyFile;
-{ `open(..., errors="replace")`: the frontend wraps the open in this }
-begin
-  if f <> nil then f.FReplace := True;
-  Result := f;
 end;
 
 { CPython's checks on open()'s mode, in its order }
@@ -32585,155 +32719,526 @@ begin
   { 'b' anywhere in the mode is CPython's own test for a binary stream }
   for i := 1 to Length(mode) do
     if mode[i] = 'b' then Result.FBinary := True;
+  Result.name := path;
+  Result.mode := mode;
+  if not Result.FBinary then
+  begin
+    Result.encoding := 'UTF-8';
+    Result.errors := 'strict';
+  end;
+  Result.FNoRead := (wantCreate or wantExcl or wantAppend) and not wantRW;
+  Result.FNoWrite := not (wantCreate or wantExcl or wantAppend or wantRW);
+  if wantAppend then PyPalLseek(fd, 0, 2);
 end;
 
-{ A text read under errors="replace" that stops partway through a valid UTF-8
-  sequence reads the rest of it first, so each read decodes WHOLE characters:
-  `read(1)` over 'é' (C3 A9) gave U+FFFD twice, where CPython's incremental
-  decoder gives 'é'. A byte that turns out not to be a continuation is kept --
-  it starts the next character, and decode replaces the cut sequence as
-  CPython does. Only the replace path: without it the bytes pass through
-  undecoded and two halves concatenate back to the character.
-  bug-n-errors-replace-splits-a-utf-8-character-across-two-reads }
-function PyFileFinishUtf8(fd: Int64; const s: AnsiString): AnsiString;
-var n, i, lead, need, have: Integer; ch: Byte; r: AnsiString;
+{ How a text file decodes and encodes, and what its line ends are }
+procedure pyfile_textmode(f: TPyFile; const encoding, errors, newline: Variant);
+var i, code, nl: Integer; e, t: AnsiString;
 begin
-  r := s;
-  Result := r;
-  n := Length(r);
-  if n = 0 then Exit;
-  i := n;
-  while (i > 1) and (n - i < 3) and ((Ord(r[i]) and $C0) = $80) do Dec(i);
-  lead := Ord(r[i]);
-  if (lead >= $C2) and (lead <= $DF) then need := 2
-  else if (lead >= $E0) and (lead <= $EF) then need := 3
-  else if (lead >= $F0) and (lead <= $F4) then need := 4
-  else Exit;
-  have := n - i + 1;
-  while have < need do
+  nl := 0;
+  if pyvartag(newline) <> 0 then
   begin
-    if PyPalRead(fd, @ch, 1) <= 0 then Break;
-    r := r + Chr(ch);
-    Inc(have);
-    if (ch and $C0) <> $80 then Break;
+    t := pystr_of(newline);
+    if t = '' then nl := 1
+    else if t = #10 then nl := 2
+    else if t = #13 then nl := 3
+    else if t = #13#10 then nl := 4
+    else raise ValueError.Create('illegal newline value: ' + t);
   end;
-  Result := r;
+  code := 0;
+  e := 'UTF-8';
+  if (pyvartag(encoding) <> 0) then
+  begin
+    e := pystr_of(encoding);
+    code := PyEncCode(e);
+    if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(e) then code := PYENC_UTF8SIG;
+    PyEncRequire(e, code);
+  end;
+  t := 'strict';
+  if pyvartag(errors) <> 0 then t := pystr_of(errors);
+  i := PyErrCode(t);
+  if i = 99 then PyErrUnknown(t);
+  f.encoding := e;
+  f.errors := t;
+  f.FNewline := nl;
+  if (code = PYENC_UTF8) and (t = 'strict') then code := 0;
+  if (code = 0) and (t <> 'strict') then code := PYENC_UTF8;
+  f.FEnc := code;
+end;
+
+function pyfile_open_text(const path, mode: AnsiString;
+                          const buffering, encoding, errors, newline: Variant): TPyFile;
+var bin: Boolean;
+
+  procedure NeedStr(const role: AnsiString; const v: Variant);
+  begin
+    if pyvartag(v) = 0 then Exit;
+    if not pyvar_is_strtag(v) then
+      raise TypeError.Create('open() argument ''' + role + ''' must be str or None, not ' + pytype_name_v(v));
+    if bin then
+    begin
+      if role = 'newline' then
+        raise ValueError.Create('binary mode doesn''t take a newline argument');
+      raise ValueError.Create('binary mode doesn''t take an ' + role + ' argument');
+    end;
+  end;
+
+begin
+  PyOpenModeCheck(mode);
+  bin := Pos('b', mode) > 0;
+  NeedStr('encoding', encoding);
+  NeedStr('errors', errors);
+  NeedStr('newline', newline);
+  if (pyvartag(buffering) <> 0) and (pyvartag(buffering) <> 5) and (pyvartag(buffering) <> 6) and
+     (pyint_v(buffering) = 0) and not bin then
+    raise ValueError.Create('can''t have unbuffered text I/O');
+  Result := pyfile_open(path, mode);
+  if bin then
+  begin
+    Result.FRaw := (pyvartag(buffering) <> 0) and (pyint_v(buffering) = 0);
+    Exit;
+  end;
+  try
+    pyfile_textmode(Result, encoding, errors, newline);
+  except
+    PXXObjRelease(Pointer(Result));
+    raise;
+  end;
+end;
+
+{ How many of the bytes raw[at..] form whole, valid UTF-8 characters. `cut`:
+  what follows is only the beginning of a character. }
+function PyUtf8Good(const raw: AnsiString; at: Integer; var cut: Boolean): Integer;
+var i, k, n, need: Integer; b, c: Integer;
+begin
+  cut := False;
+  i := at; n := Length(raw);
+  while i <= n do
+  begin
+    b := Ord(raw[i]);
+    if b < $80 then begin Inc(i); Continue; end;
+    if (b >= $C2) and (b <= $DF) then need := 1
+    else if (b >= $E0) and (b <= $EF) then need := 2
+    else if (b >= $F0) and (b <= $F4) then need := 3
+    else Break;
+    k := 1;
+    while k <= need do
+    begin
+      if i + k > n then begin cut := True; Break; end;
+      c := Ord(raw[i + k]);
+      if (c and $C0) <> $80 then Break;
+      if k = 1 then
+        if ((b = $E0) and (c < $A0)) or ((b = $ED) and (c > $9F)) or
+           ((b = $F0) and (c < $90)) or ((b = $F4) and (c > $8F)) then Break;
+      Inc(k);
+    end;
+    if k <= need then Break;
+    i := i + need + 1;
+  end;
+  PyUtf8Good := i - at;
+end;
+
+{ More bytes of a text file: decode them onto FBuf. `last`: there is no more,
+  so a character that is not complete is an error. }
+procedure TPyFile.AddText(const raw: AnsiString; last: Boolean);
+var all, enc: AnsiString; good, keep, n, i, u: Integer; cut, plain: Boolean; b: TPyBytes;
+begin
+  if FTail = '' then all := raw
+  else begin all := FTail + raw; FTail := ''; end;
+  n := Length(all);
+  if n = 0 then Exit;
+  { a mark at the beginning tells the byte order, or is just not text }
+  if FFromStart then
+  begin
+    if (FEnc = PYENC_UTF8SIG) and (n < 3) and not last and
+       (all = Copy(#$EF#$BB#$BF, 1, n)) then begin FTail := all; Exit; end;
+    if (FEnc = PYENC_UTF8SIG) and (Copy(all, 1, 3) = #$EF#$BB#$BF) then
+    begin
+      Delete(all, 1, 3);
+      n := n - 3;
+    end;
+    if (FEnc = PYENC_UTF16) or (FEnc = PYENC_UTF32) then
+    begin
+      if (n < 4) and not last then begin FTail := all; Exit; end;
+      if (FEnc = PYENC_UTF32) and (Copy(all, 1, 4) = #$FF#$FE#0#0) then
+      begin FEnc := PYENC_UTF32LE; Delete(all, 1, 4); end
+      else if (FEnc = PYENC_UTF32) and (Copy(all, 1, 4) = #0#0#$FE#$FF) then
+      begin FEnc := PYENC_UTF32BE; Delete(all, 1, 4); end
+      else if (FEnc = PYENC_UTF16) and (Copy(all, 1, 2) = #$FF#$FE) then
+      begin FEnc := PYENC_UTF16LE; Delete(all, 1, 2); end
+      else if (FEnc = PYENC_UTF16) and (Copy(all, 1, 2) = #$FE#$FF) then
+      begin FEnc := PYENC_UTF16BE; Delete(all, 1, 2); end
+      else if FEnc = PYENC_UTF16 then FEnc := PYENC_UTF16LE
+      else FEnc := PYENC_UTF32LE;
+      n := Length(all);
+    end;
+    FFromStart := False;
+    if n = 0 then Exit;
+  end;
+  keep := 0;
+  if (FEnc = 0) or (FEnc = PYENC_UTF8) or (FEnc = PYENC_UTF8SIG) then
+  begin
+    good := PyUtf8Good(all, 1, cut);
+    if (good = n) or (cut and not last) then
+    begin
+      if good < n then FTail := Copy(all, good + 1, n - good);
+      if good = n then FBuf := FBuf + all else FBuf := FBuf + Copy(all, 1, good);
+      Exit;
+    end;
+{$ifdef PXX_ESP_TARGET}
+    FBuf := FBuf + all;      { no decoder is linked in for this }
+    Exit;
+{$endif}
+    enc := 'utf-8';
+    if not last then
+    begin
+      { the end may be the beginning of a character }
+      i := n;
+      while (i > n - 3) and (i > 1) and ((Ord(all[i]) and $C0) = $80) do Dec(i);
+      if Ord(all[i]) >= $C0 then
+      begin
+        good := PyUtf8Good(all, i, cut);
+        if (good = 0) and cut then keep := n - i + 1;
+      end;
+    end;
+  end
+  else if (FEnc = PYENC_UTF16LE) or (FEnc = PYENC_UTF16BE) then
+  begin
+    enc := PyEncName(FEnc);
+    if not last then
+    begin
+      keep := n and 1;
+      if n - keep >= 2 then
+      begin
+        if FEnc = PYENC_UTF16LE then u := Ord(all[n - keep]) else u := Ord(all[n - keep - 1]);
+        if (u >= $D8) and (u <= $DB) then keep := keep + 2;
+      end;
+    end;
+  end
+  else if (FEnc = PYENC_UTF32LE) or (FEnc = PYENC_UTF32BE) then
+  begin
+    enc := PyEncName(FEnc);
+    if not last then keep := n and 3;
+  end
+  else
+  begin
+    { one byte a character, and the first 128 are ASCII }
+    plain := True;
+    for i := 1 to n do
+      if Ord(all[i]) >= $80 then begin plain := False; Break; end;
+    if plain then begin FBuf := FBuf + all; Exit; end;
+    enc := pystr_of(encoding);
+  end;
+  if keep > 0 then
+  begin
+    FTail := Copy(all, n - keep + 1, keep);
+    SetLength(all, n - keep);
+  end;
+  if all = '' then Exit;
+  b := PyBytesOfStr(all);
+  try
+    FBuf := FBuf + b.decode(enc, pystr_of(errors));
+  finally
+    PXXObjRelease(Pointer(b));
+  end;
+end;
+
+{ One more read. False at the end of the file. }
+function TPyFile.Fill: Boolean;
+var chunk: AnsiString; got: Int64;
+begin
+  if FAt > 0 then
+  begin
+    if FAt >= Length(FBuf) then FBuf := '' else Delete(FBuf, 1, FAt);
+    FAt := 0;
+  end;
+  SetLength(chunk, 8192);
+  repeat
+    got := PyPalRead(FFd, @chunk[1], 8192);
+  until got <> -4;                              { EINTR }
+  if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
+  if got < 0 then got := 0;
+  SetLength(chunk, Integer(got));
+  Fill := got > 0;
+  if FBinary then
+  begin
+    if FBuf = '' then FBuf := chunk else FBuf := FBuf + chunk;
+  end
+  else AddText(chunk, got = 0);
+end;
+
+procedure TPyFile.CheckRead;
+begin
+  CheckOpen;
+  if FNoRead then
+    if FBinary and not FRaw then raise UnsupportedOperation.Create('read')
+    else raise UnsupportedOperation.Create('not readable');
+end;
+
+{ The end of n characters from FAt on, as a count of bytes; more than there is
+  answers -1. A translated #13#10 is one character. }
+function TPyFile.CharsEnd(n: Int64): Integer;
+var i, len: Integer;
+begin
+  len := Length(FBuf);
+  if FBinary then
+  begin
+    if n <= len - FAt then CharsEnd := Integer(n) else CharsEnd := -1;
+    Exit;
+  end;
+  i := FAt;
+  while n > 0 do
+  begin
+    if i >= len then begin CharsEnd := -1; Exit; end;
+    if (FBuf[i + 1] = #13) and (FNewline = 0) then
+    begin
+      if i + 1 >= len then begin CharsEnd := -1; Exit; end;   { a #10 may follow }
+      if FBuf[i + 2] = #10 then Inc(i);
+      Inc(i);
+    end
+    else
+    begin
+      Inc(i);
+      while (i < len) and ((Ord(FBuf[i + 1]) and $C0) = $80) do Inc(i);
+    end;
+    Dec(n);
+  end;
+  CharsEnd := i - FAt;
+end;
+
+{ The end of the line at FAt, as a count of bytes, looking from `from` bytes
+  on; -1: not in the buffer. }
+function TPyFile.LineEnd(from: Integer; atEof: Boolean): Integer;
+var i, len: Integer; c: Char;
+begin
+  LineEnd := -1;
+  len := Length(FBuf);
+  i := FAt + from + 1;
+  if FBinary or (FNewline = 2) then
+  begin
+    while (i <= len) and (FBuf[i] <> #10) do Inc(i);
+    if i <= len then LineEnd := i - FAt;
+    Exit;
+  end;
+  while i <= len do
+  begin
+    c := FBuf[i];
+    if FNewline = 4 then
+    begin
+      if (c = #10) and (i > FAt + 1) and (FBuf[i - 1] = #13) then begin LineEnd := i - FAt; Exit; end;
+    end
+    else if c = #13 then
+    begin
+      if FNewline = 3 then begin LineEnd := i - FAt; Exit; end;
+      if i < len then
+      begin
+        if FBuf[i + 1] = #10 then Inc(i);
+        LineEnd := i - FAt;
+        Exit;
+      end;
+      if atEof then LineEnd := i - FAt;
+      Exit;
+    end
+    else if (c = #10) and (FNewline <> 3) then begin LineEnd := i - FAt; Exit; end;
+    Inc(i);
+  end;
+end;
+
+{ The next `upto` bytes of the buffer, line ends made #10 if this file does }
+function TPyFile.Take(upto: Integer): AnsiString;
+var i, k, n: Integer;
+begin
+  if (FAt = 0) and (upto = Length(FBuf)) then
+  begin
+    Result := FBuf;
+    FBuf := '';
+  end
+  else
+  begin
+    Result := Copy(FBuf, FAt + 1, upto);
+    FAt := FAt + upto;
+  end;
+  if FBinary or (FNewline <> 0) then Exit;
+  n := Length(Result);
+  i := 1;
+  while (i <= n) and (Result[i] <> #13) do Inc(i);
+  if i > n then Exit;
+  k := i - 1;
+  while i <= n do
+  begin
+    Inc(k);
+    if Result[i] = #13 then
+    begin
+      Result[k] := #10;
+      if (i < n) and (Result[i + 1] = #10) then Inc(i);
+    end
+    else Result[k] := Result[i];
+    Inc(i);
+  end;
+  SetLength(Result, k);
+end;
+
+function TPyFile.TakeValue(upto: Integer): Variant;
+var b: TPyBytes;
+begin
+  if not FBinary then begin Result := Take(upto); Exit; end;
+  b := PyBytesOfStr(Take(upto));
+  Result := b;
+  PXXObjRelease(Pointer(b));
+end;
+
+{ How many bytes of the file the buffer still holds }
+function TPyFile.RawLeft: Int64;
+var i, w: Integer; n: Int64;
+begin
+  n := Length(FBuf) - FAt;
+  if (not FBinary) and (FEnc <> 0) and (FEnc <> PYENC_UTF8) and (FEnc <> PYENC_UTF8SIG) then
+  begin
+    w := 1;
+    if (FEnc = PYENC_UTF16LE) or (FEnc = PYENC_UTF16BE) then w := 2
+    else if (FEnc = PYENC_UTF32LE) or (FEnc = PYENC_UTF32BE) then w := 4;
+    n := 0;
+    for i := FAt + 1 to Length(FBuf) do
+      if (Ord(FBuf[i]) and $C0) <> $80 then
+      begin
+        n := n + w;
+        if (w = 2) and (Ord(FBuf[i]) >= $F0) then n := n + 2;
+      end;
+  end;
+  RawLeft := n + Length(FTail);
+end;
+
+{ Before a write: forget what was read ahead, and go back to where the reads
+  of the program stand }
+procedure TPyFile.DropAhead;
+var n: Int64;
+begin
+  n := RawLeft;
+  FBuf := ''; FAt := 0; FTail := '';
+  if n > 0 then PyPalLseek(FFd, -n, 1);
 end;
 
 function TPyFile.read(u: Int64): Variant;
-{ `f.read(n)`. TEXT mode yields a str, binary yields bytes — see FBinary. This
-  arity used to yield bytes unconditionally, so `print(f.read(3))` on a text
-  file printed b'one' where CPython prints one, and `f.read(3) + "x"` was a type
-  error against working Python. Its own zero-argument sibling was already
-  correct for text, so the two arities of one method disagreed.
-  bug-nilpy-text-mode-read-n-returns-bytes-not-str }
-var r: TPyBytes; got: Int64; s: AnsiString; i: Integer;
+{ `f.read(n)`: n characters of a text file, n bytes of a binary one, fewer only
+  at the end. A negative n reads everything. }
+var e: Integer; more: Boolean; r: TPyBytes; got: Int64;
 begin
-  CheckOpen;
-  if u < 0 then u := 0;
-  r := TPyBytes.Create(u);
-  got := PyPalRead(FFd, r.FData, u);
-  if got < 0 then got := 0;
-  r.FLen := got;
-  if FBinary then
+  if u < 0 then begin Result := Self.read; Exit; end;
+  CheckRead;
+  if FRaw then
   begin
+    r := TPyBytes.Create(u);
+    got := PyPalRead(FFd, r.FData, u);
+    if got < 0 then got := 0;
+    r.FLen := got;
     Result := r;
+    PXXObjRelease(Pointer(r));
     Exit;
   end;
-  s := '';
-  for i := 0 to Integer(got) - 1 do s := s + Chr(PByte(NativeInt(r.FData) + i)^);
-  if FReplace then s := PyFileFinishUtf8(FFd, s);
-  Result := TextOf(s);
+  repeat
+    e := CharsEnd(u);
+    if e >= 0 then Break;
+    more := Fill;
+  until not more;
+  if e < 0 then e := CharsEnd(u);
+  if e < 0 then e := Length(FBuf) - FAt;
+  Result := TakeValue(e);
 end;
 
-{ Read to EOF from the current position. Chunked rather than byte-at-a-time
-  (readline's excuse — "line reads are rare and short" — does not hold for a
-  whole file), and it leaves the position at EOF like CPython. }
+{ Read to EOF from the current position, as the bytes or the text of it }
 function TPyFile.readall: AnsiString;
-{ the slurp itself, mode-blind — both public readers are built on it }
 var buf: array[0..8191] of Char; got: Int64; res: AnsiString;
-    rlen, rcap, i: Integer;
+    rlen, rcap, n: Integer;
 begin
-  CheckOpen;
+  CheckRead;
   res := ''; rlen := 0; rcap := 0;
   while True do
   begin
     got := PyPalRead(FFd, @buf[0], 8192);
+    if got = -4 then Continue;
+    if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
     if got <= 0 then Break;
-    if rlen + Integer(got) > rcap then
+    n := Integer(got);
+    if rlen + n > rcap then
     begin
-      rcap := (rlen + Integer(got)) * 2;
+      rcap := (rlen + n) * 2;
       if rcap < 8192 then rcap := 8192;
       SetLength(res, rcap);
     end;
-    for i := 0 to Integer(got) - 1 do
-      res[rlen + i + 1] := buf[i];
-    rlen := rlen + Integer(got);
+    Move(buf[0], res[rlen + 1], n);
+    rlen := rlen + n;
   end;
   SetLength(res, rlen);
-  Result := res;
+  if FBinary then
+  begin
+    if FAt < Length(FBuf) then res := Copy(FBuf, FAt + 1, Length(FBuf) - FAt) + res;
+    FBuf := ''; FAt := 0;
+    Result := res;
+    Exit;
+  end;
+  AddText(res, True);
+  res := '';
+  Result := Take(Length(FBuf) - FAt);
 end;
 
 function TPyFile.read: Variant;
-{ `f.read()`. Binary mode must yield BYTES — it answered a str, so
-  `open(p,"rb").read()` printed 'one\n' where CPython prints b'one\n'. The
-  mirror of the read(n) bug, in the other direction.
-  bug-nilpy-text-mode-read-n-returns-bytes-not-str }
-var s: AnsiString; b: TPyBytes; i: Integer;
+var b: TPyBytes;
 begin
-  s := Self.readall;
-  if not FBinary then
-  begin
-    Result := TextOf(s);
-    Exit;
-  end;
-  b := TPyBytes.Create(Length(s));
-  for i := 1 to Length(s) do PByte(NativeInt(b.FData) + i - 1)^ := Ord(s[i]);
-  b.FLen := Length(s);
+  if not FBinary then begin Result := Self.readall; Exit; end;
+  b := PyBytesOfStr(Self.readall);
   Result := b;
+  PXXObjRelease(Pointer(b));
+end;
+
+{ The next line of a file; False at the end }
+function TPyFile.NextLine(var line: AnsiString): Boolean;
+var e, seen: Integer; more: Boolean;
+begin
+  CheckRead;
+  seen := 0;
+  repeat
+    e := LineEnd(seen, False);
+    if e >= 0 then Break;
+    { a #13 at the end is looked at again }
+    seen := Length(FBuf) - FAt;
+    if (seen > 0) and (FBuf[Length(FBuf)] = #13) then Dec(seen);
+    more := Fill;
+  until not more;
+  if e < 0 then e := LineEnd(seen, True);
+  if e < 0 then e := Length(FBuf) - FAt;
+  NextLine := e > 0;
+  line := Take(e);
 end;
 
 function TPyFile.readlines: TPyList;
-{ ...and its ELEMENTS follow the mode too: binary readlines() is a list of
-  bytes in CPython, and answering a list of str is the same divergence one
-  level down. bug-nilpy-text-mode-read-n-returns-bytes-not-str }
-var content, line: AnsiString; i, n, k: Integer; lb: TPyBytes;
 begin
+  Result := readlines(-1);
+end;
+
+{ The rest of the file by line, each with its line end; with a hint, no more
+  lines once that many characters were read }
+function TPyFile.readlines(const hint: Variant): TPyList;
+var line: AnsiString; b: TPyBytes; h, got: Int64;
+begin
+  h := -1;
+  if pyvartag(hint) <> 0 then h := pyint_v(hint);
+  got := 0;
   Result := TPyList.Create;
-  content := Self.readall;
-  if not FBinary then content := TextOf(content);   { U+FFFD has no newline byte }
-  { each line KEEPS its trailing newline -- Python's file iteration yields them
-    that way, and a final unterminated line is still a line }
-  i := 1; n := Length(content); line := '';
-  while i <= n do
-  begin
-    line := line + content[i];
-    if content[i] = #10 then
-    begin
-      if FBinary then
-      begin
-        lb := TPyBytes.Create(Length(line));
-        for k := 1 to Length(line) do PByte(NativeInt(lb.FData) + k - 1)^ := Ord(line[k]);
-        lb.FLen := Length(line);
-        Result.append(lb);
-      end
-      else
-        Result.append(line);
-      line := '';
-    end;
-    Inc(i);
-  end;
-  if line <> '' then
+  while NextLine(line) do
   begin
     if FBinary then
     begin
-      lb := TPyBytes.Create(Length(line));
-      for k := 1 to Length(line) do PByte(NativeInt(lb.FData) + k - 1)^ := Ord(line[k]);
-      lb.FLen := Length(line);
-      Result.append(lb);
+      b := PyBytesOfStr(line);
+      Result.append(b);
+      PXXObjRelease(Pointer(b));
+      got := got + Length(line);
     end
     else
+    begin
       Result.append(line);
+      if h > 0 then got := got + pystr_len(line);
+    end;
+    if (h > 0) and (got >= h) then Break;
   end;
 end;
 
@@ -32743,46 +33248,137 @@ begin
 end;
 
 function TPyFile.readline(size: Int64): Variant;
-{ TEXT mode yields a str here too — it answered bytes, so `f.readline()` on a
-  text file printed b'one\n'. bug-nilpy-text-mode-read-n-returns-bytes-not-str }
-var r: TPyBytes; got, n: Int64; ch: Byte; s: AnsiString;
+var s: AnsiString; b: TPyBytes; e, l: Integer; more: Boolean;
+begin
+  if size < 0 then
+  begin
+    NextLine(s);
+    if not FBinary then begin Result := s; Exit; end;
+    b := PyBytesOfStr(s);
+    Result := b;
+    PXXObjRelease(Pointer(b));
+    Exit;
+  end;
+  CheckRead;
+  repeat
+    e := CharsEnd(size);
+    l := LineEnd(0, False);
+    if (e >= 0) or (l >= 0) then Break;
+    more := Fill;
+  until not more;
+  if e < 0 then e := CharsEnd(size);
+  if l < 0 then l := LineEnd(0, True);
+  if (e < 0) or ((l >= 0) and (l < e)) then e := l;
+  if e < 0 then e := Length(FBuf) - FAt;
+  Result := TakeValue(e);
+end;
+
+{ f.readinto(buffer): fill a bytearray or memoryview; how many bytes it got }
+function TPyFile.readinto(b: TPyBytes): Int64;
+var v: Variant; r: TPyBytes;
+begin
+  if not FBinary then
+    raise AttributeError.Create('''TextIOWrapper'' object has no attribute ''readinto''');
+  v := Self.read(b.FLen);
+  r := TPyBytes(pyvarobj(v));
+  if r.FLen > 0 then Move(PByte(r.FData)^, PByte(b.FData)^, r.FLen);
+  Result := r.FLen;
+end;
+
+function TPyFile.readable: Boolean;
 begin
   CheckOpen;
-  { one byte at a time — line reads are rare and short in the corpus }
-  r := TPyBytes.Create(0);
-  s := '';
-  n := 0;
-  while (size < 0) or (n < size) do
+  Result := not FNoRead;
+end;
+
+function TPyFile.writable: Boolean;
+begin
+  CheckOpen;
+  Result := not FNoWrite;
+end;
+
+function TPyFile.seekable: Boolean;
+begin
+  CheckOpen;
+  Result := PyPalLseek(FFd, 0, 1) >= 0;
+end;
+
+function TPyFile.isatty: Boolean;
+begin
+  CheckOpen;
+  Result := PyPalIsatty(FFd);
+end;
+
+{ all of it: a pipe or a full disk takes a part }
+function PyPalWriteAll(fd: Int64; p: Pointer; n: Int64): Int64;
+var done, r: Int64;
+begin
+  done := 0;
+  while done < n do
   begin
-    got := PyPalRead(FFd, @ch, 1);
-    if got <= 0 then Break;
-    if FBinary then r.append(ch) else s := s + Chr(ch);
-    Inc(n);
-    if ch = 10 then Break;
+    r := PyPalWrite(fd, Pointer(NativeInt(p) + NativeInt(done)), n - done);
+    if r = -4 then Continue;
+    if r < 0 then begin PyPalWriteAll := r; Exit; end;
+    if r = 0 then Break;
+    done := done + r;
   end;
-  if (not FBinary) and FReplace and (size >= 0) and (n >= size) then
-    s := PyFileFinishUtf8(FFd, s);
-  if FBinary then Result := r else Result := TextOf(s);
+  PyPalWriteAll := done;
 end;
 
 function TPyFile.write(b: TPyBytes): Int64;
 begin
   CheckOpen;
+  if FNoWrite then
+    if FBinary and not FRaw then raise UnsupportedOperation.Create('write')
+    else raise UnsupportedOperation.Create('not writable');
+  if not FBinary then
+    raise TypeError.Create('write() argument must be str, not ' + pytype_name_v(b));
+  if (FBuf <> '') or (FTail <> '') then DropAhead;
   if (b = nil) or (b.FLen = 0) then begin Result := 0; Exit; end;
-  Result := PyPalWrite(FFd, b.FData, b.FLen);
+  Result := PyPalWriteAll(FFd, b.FData, b.FLen);
   { a failed write RAISES in CPython (`[Errno 28] No space left on device`);
     it used to come back here as a negative count nobody looked at }
   if Result < 0 then pyos_raise_oserror(Result);
 end;
 
 function TPyFile.write(const s: AnsiString): Int64;
+var t, enc: AnsiString; b: TPyBytes; r: Int64; code: Integer; plain: Boolean;
 begin
   CheckOpen;
-  { our strings are byte strings, so a text write is the bytes of s -- no
-    encode step, matching how pyopen treats latin-1/utf-8 of ASCII as identity }
+  if FNoWrite then
+    if FBinary and not FRaw then raise UnsupportedOperation.Create('write')
+    else raise UnsupportedOperation.Create('not writable');
+  if FBinary then
+    raise TypeError.Create('a bytes-like object is required, not ''str''');
+  if (FBuf <> '') or (FTail <> '') then DropAhead;
   if Length(s) = 0 then begin Result := 0; Exit; end;
-  Result := PyPalWrite(FFd, @s[1], Length(s));
-  if Result < 0 then pyos_raise_oserror(Result);
+  Result := pystr_len(s);
+  t := s;
+  if FNewline = 3 then t := pystr_replace(t, #10, #13)
+  else if FNewline = 4 then t := pystr_replace(t, #10, #13#10);
+  code := FEnc;
+  plain := (code = 0) and ((Pos(#$ED, t) = 0) or not PyHasSurrogate(t));
+{$ifdef PXX_ESP_TARGET}
+  if code = 0 then plain := True;
+{$endif}
+  if plain then
+    r := PyPalWriteAll(FFd, @t[1], Length(t))
+  else
+  begin
+    if code = 0 then enc := 'utf-8' else enc := pystr_of(encoding);
+    { the byte order mark is only at the very beginning }
+    if (code = PYENC_UTF16) or (code = PYENC_UTF32) or (code = PYENC_UTF8SIG) then
+      if PyPalLseek(FFd, 0, 1) <> 0 then
+      begin
+        if code = PYENC_UTF16 then enc := 'utf-16-le'
+        else if code = PYENC_UTF32 then enc := 'utf-32-le'
+        else enc := 'utf-8';
+      end;
+    b := pystr_encode_enc_err(t, enc, pystr_of(errors));
+    r := PyPalWriteAll(FFd, b.FData, b.FLen);
+    PXXObjRelease(Pointer(b));
+  end;
+  if r < 0 then pyos_raise_oserror(r);
 end;
 
 function TPyFile.write(const v: Variant): Int64;
@@ -32829,13 +33425,31 @@ end;
 function TPyFile.seek(pos: Int64; whence: Int64): Int64;
 begin
   if closed then raise ValueError.Create('I/O operation on closed file.');
+  if (not FBinary) and (pos <> 0) then
+  begin
+    if whence = 1 then raise UnsupportedOperation.Create('can''t do nonzero cur-relative seeks');
+    if whence = 2 then raise UnsupportedOperation.Create('can''t do nonzero end-relative seeks');
+  end;
+  if whence = 1 then pos := pos - RawLeft;
   Result := PyPalLseek(FFd, pos, whence);
   if Result < 0 then pyos_raise_oserror(Result);
+  FBuf := ''; FAt := 0; FTail := '';
+  FFromStart := Result = 0;
+  if FFromStart and (not FBinary) and (FEnc <> 0) then
+  begin
+    { the mark is read again }
+    if pyvar_is_strtag(encoding) then
+      if PyEncCode(pystr_of(encoding)) in [PYENC_UTF16, PYENC_UTF32] then
+        FEnc := PyEncCode(pystr_of(encoding));
+  end;
 end;
 
 function TPyFile.tell: Int64;
 begin
-  Result := seek(0, 1);           { SEEK_CUR }
+  if closed then raise ValueError.Create('I/O operation on closed file.');
+  Result := PyPalLseek(FFd, 0, 1);
+  if Result < 0 then pyos_raise_oserror(Result);
+  Result := Result - RawLeft;
 end;
 
 function TPyFile.truncate(const sz: Variant): Int64;
@@ -32872,16 +33486,6 @@ begin
   r := PyPalClose(FFd);
   FFd := -1;
   if r < 0 then pyos_raise_oserror(r);
-end;
-
-function TPyFile.TextOf(const raw: AnsiString): AnsiString;
-var b: TPyBytes; i: Integer;
-begin
-  if not FReplace then begin Result := raw; Exit; end;
-  b := TPyBytes.Create(Length(raw));
-  for i := 1 to Length(raw) do PByte(NativeInt(b.FData) + i - 1)^ := Ord(raw[i]);
-  b.FLen := Length(raw);
-  Result := b.decode('utf-8', 'replace');
 end;
 
 procedure TPyFile.CheckOpen;
@@ -34818,6 +35422,7 @@ begin
     { a cursor reprs as CPython's `<map object at 0x...>` — it does NOT render
       its contents, because reading them would CONSUME it }
     if o is TPyIter then begin Result := pyiter_repr(TPyIter(o)); Exit; end;
+    if o is TPyFile then begin Result := PyFileRepr(TPyFile(o)); Exit; end;
     { a range reprs as `range(0, 3)` — it does NOT print its values, which is
       the visible half of being lazy }
     if o is TPyRange then begin Result := pyrange_repr(TPyRange(o)); Exit; end;
@@ -34873,6 +35478,7 @@ begin
       Exit;
     end;
     if o is TPyIter then begin Result := pyiter_repr(TPyIter(o)); Exit; end;
+    if o is TPyFile then begin Result := PyFileRepr(TPyFile(o)); Exit; end;
     if o is TPyRange then begin Result := pyrange_repr(TPyRange(o)); Exit; end;
     if o is TPyComplex then begin Result := pycomplex_repr(TPyComplex(o)); Exit; end;
     if o is TPyDeque then begin Result := pydeque_repr(TPyDeque(o)); Exit; end;

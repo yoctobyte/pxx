@@ -1,0 +1,14 @@
+import sys
+p = "/tmp/pxx_fr_probe.txt"
+with open(p, "w") as f:
+    f.write("a\nb\nc\n"); print(f, type(f).__name__)
+with open(p) as f:
+    print("a\n" in f, f.readline(), "zz" in f, repr(f.readline()))
+    print("%s" % f, str(f), [f])
+for m in ["rb", "wb", "r+b", "ab"]:
+    with open(p, m) as f: print(repr(f), type(f).__name__)
+it = iter([1, 2, 3, 4])
+print(2 in it, next(it), 9 in it, list(it))
+print(sys.stderr.errors, sys.stdout.encoding, sys.stdout.name, sys.stdout.mode, sys.stdout.writable(), sys.stdout.readable(), sys.stderr.name)
+g = (x * x for x in [1, 2, 3])
+print(4 in g, list(g))

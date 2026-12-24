@@ -1,0 +1,21 @@
+import os, tempfile, subprocess
+p = os.path.join(tempfile.mkdtemp(), "x")
+f = os.fdopen(os.open(p, os.O_WRONLY | os.O_CREAT), "w", encoding="utf-16", newline="\r\n")
+print(f.write("\u00e9\n"), f.encoding, f.readable()); f.close()
+print(open(p, "rb").read())
+f = os.fdopen(os.open(p, os.O_RDONLY), encoding="utf-16"); print(repr(f.read())); f.close()
+with tempfile.NamedTemporaryFile("w+", encoding="latin-1", newline="\r\n") as t:
+    t.write("\u00e9\n"); t.flush()
+    print(open(t.name, "rb").read()); t.seek(0); print(repr(t.read()))
+with tempfile.TemporaryFile("w+") as t:
+    t.write("a\n"); t.seek(0); print(t.read())
+try: tempfile.TemporaryFile("w", encoding="nope")
+except LookupError as e: print(e)
+r = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="latin-1")
+r.stdin.write("\u00e9\n"); r.stdin.close(); print(repr(r.stdout.readline())); r.wait()
+r = subprocess.Popen(["printf", "a\\r\\nb"], stdout=subprocess.PIPE, text=True); print(r.stdout.readlines()); r.wait()
+print(repr(subprocess.run(["printf", "\\351"], capture_output=True, encoding="latin-1").stdout))
+print(subprocess.run(["cat"], input="\u00e9\r\n", capture_output=True, encoding="utf-16").stdout == "\u00e9\n")
+try: subprocess.run(["printf", "\\377"], capture_output=True, text=True)
+except UnicodeDecodeError as e: print(e)
+print(subprocess.run(["printf", "\\377"], capture_output=True, errors="replace").stdout)

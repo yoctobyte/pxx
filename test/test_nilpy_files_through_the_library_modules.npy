@@ -1,0 +1,65 @@
+import csv, json, sys, os, tempfile, configparser, subprocess, codecs, io, zipfile, gzip
+d = tempfile.mkdtemp(); p = os.path.join(d, "f")
+def count(f):
+    n = 0
+    for line in f:
+        n += 1
+    return n
+def first(f):
+    return next(f), next(f, "none"), next(f, "none")
+with open(p, "w", newline="") as f:
+    w = csv.writer(f); w.writerow(["a", "b\r\nc"]); w.writerow([1, 2])
+with open(p, "rb") as f: print(f.read())
+with open(p, newline="") as f: print(list(csv.reader(f)))
+with open(p) as f: print(count(f))
+with open(p) as f: print(first(f))
+with open(p) as f:
+    for i, l in enumerate(f): print(i, repr(l))
+with open(p) as f, open(p) as g:
+    for a, b in zip(f, g): print(repr(a), a == b)
+with open(p) as f: print(sorted(f), "x" in f)
+with open(p) as f: print([l.strip() for l in f if l.strip()], list(f))
+with open(p) as f: print(sum(len(l) for l in f), max(open(p), key=len))
+with open(p, "w") as f: json.dump({"k": ["\u00e9", 1]}, f, ensure_ascii=False)
+with open(p, encoding="utf-8") as f: print(json.load(f))
+with open(p, "w") as f: print("one", 2, file=f); print("three", file=f, end="")
+print(open(p).read())
+with open(p) as f:
+    it = iter(f)
+    print(next(it), next(it))
+    try: next(it)
+    except StopIteration: print("stop")
+with open(p, "w") as f: f.write("[s]\r\nk = v\n")
+c = configparser.ConfigParser(); c.read(p); print(c.get("s", "k"))
+r = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+r.stdin.write("hi\nthere\n"); r.stdin.flush(); print(r.stdout.readline(), end="")
+print(r.communicate("more\n"))
+r = subprocess.Popen(["printf", "a\\nb\\nc"], stdout=subprocess.PIPE)
+for l in r.stdout: print(l)
+r.wait()
+with open(p, "w+b") as f:
+    f.write(b"0123456789"); f.seek(3); print(f.read(2)); f.truncate(6); f.seek(0); print(f.read())
+with open(p, "r+") as f:
+    print(f.readline(3)); f.seek(0, 2); f.write("END"); f.seek(0); print(f.read())
+with open(p, "a+") as f:
+    f.write("!"); f.seek(0); print(f.read(), f.fileno() > 2, f.isatty())
+f = open(p); g = f; f.close(); print(g.closed, f.name == p)
+with gzip.open(p, "wt") as f: f.write("z\n")
+with gzip.open(p, "rt") as f: print(f.read())
+with open(p, "w") as f: f.writelines(["a\n", "b\n"])
+with open(p) as f: print(f.readlines(1), f.readlines())
+class T:
+    def __init__(self): self.f = open(p)
+    def go(self):
+        for l in self.f: yield l.rstrip("\n")
+print(list(T().go()))
+def lens():
+    with open(p) as f:
+        while True:
+            l = f.readline()
+            if not l: break
+            yield len(l)
+print(list(lens()))
+with open(p) as f:
+    while chunk := f.read(3):
+        print(repr(chunk))

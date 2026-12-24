@@ -224,26 +224,26 @@ class _TemporaryFileWrapper:
         return False
 
 
-def _open(mode, encoding: Any, newline: Any, suffix: Any, prefix: Any, dir: Any):
+def _open(mode, encoding: Any, errors: Any, newline: Any, suffix: Any, prefix: Any, dir: Any):
     fd, path = _create(suffix, prefix, dir)
     try:
-        return os.fdopen(fd, mode), path
+        return os.fdopen(fd, mode, -1, encoding, errors, newline), path
     except BaseException:
         os.close(fd)
         _unlink(path)
         raise
 
 
-def NamedTemporaryFile(mode="w+b", buffering=-1, encoding=None, newline=None, suffix=None,
-                       prefix=None, dir=None, delete=True, *, errors=None,
+def NamedTemporaryFile(mode="w+b", buffering=-1, encoding: Any = None, newline: Any = None, suffix=None,
+                       prefix=None, dir=None, delete=True, *, errors: Any = None,
                        delete_on_close=True) -> _TemporaryFileWrapper:
-    f, path = _open(mode, encoding, newline, suffix, prefix, dir)
+    f, path = _open(mode, encoding, errors, newline, suffix, prefix, dir)
     return _TemporaryFileWrapper(f, path, delete, delete_on_close)
 
 
-def TemporaryFile(mode="w+b", buffering=-1, encoding=None, newline=None, suffix=None, prefix=None,
-                  dir=None, *, errors=None) -> Any:
-    f, path = _open(mode, encoding, newline, suffix, prefix, dir)
+def TemporaryFile(mode="w+b", buffering=-1, encoding: Any = None, newline: Any = None, suffix=None, prefix=None,
+                  dir=None, *, errors: Any = None) -> Any:
+    f, path = _open(mode, encoding, errors, newline, suffix, prefix, dir)
     os.unlink(path)
     return f
 
@@ -251,8 +251,8 @@ def TemporaryFile(mode="w+b", buffering=-1, encoding=None, newline=None, suffix=
 class SpooledTemporaryFile:
     """Kept in memory until it grows past max_size or its descriptor is asked for."""
 
-    def __init__(self, max_size=0, mode="w+b", buffering=-1, encoding=None, newline=None,
-                 suffix=None, prefix=None, dir=None, *, errors=None):
+    def __init__(self, max_size=0, mode="w+b", buffering=-1, encoding: Any = None, newline: Any = None,
+                 suffix=None, prefix=None, dir=None, *, errors: Any = None):
         self._max_size = max_size
         self.mode = mode
         self._rolled = False

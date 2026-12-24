@@ -1,0 +1,31 @@
+xs = [3, 2, 0, 1]
+def pop(): return xs.pop(0)
+while c := pop(): print(c)
+xs = [3, 2, 0, 1]
+while a := pop():
+    print(a)
+if (z := 4) > 3: print(z)
+def f():
+    ys = [1, 2, 0]
+    while q := ys.pop(0): print(q)
+    if w := 7: print(w)
+f()
+n = 5
+def dec():
+    global n
+    n -= 1
+    return n
+while k := dec():
+    if k == 3: continue
+    print("k", k)
+else:
+    print("done", k)
+if m := dec() and 4:
+    print("yes", m)
+elif t := [1, 2]:
+    print("elif", t)
+if e := {}: print("no")
+elif g := "text": print(g)
+else: print("else")
+import re
+if m2 := re.match(r"(\d+)", "12ab"): print(m2.group(1))

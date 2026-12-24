@@ -1,0 +1,25 @@
+import collections
+xs = ["bb", "a", "ccc"]; e: list = []
+print(max(xs, key=len, default="z"), min(xs, default="z", key=len), max(e, key=len, default=None), min(e, key=lambda q: -q, default=7))
+def f(rows, k=None):
+    return max(rows, key=k, default=("none", 0)), min((r for r in rows), key=lambda r: r[1], default=0)
+print(f([("a", 1), ("b", 3), ("c", 3)], lambda r: r[1]), f([]), f([("x", 1)]))
+d = {"a": 3, "b": 1}
+print(max(d, key=d.get, default=0), min(d, key=d.get, default=0), max(d.values(), key=abs, default=0), max(collections.deque([1, -5]), key=abs))
+print(max("hello", key=ord, default=""))
+try: print(max(5, key=abs, default=1))
+except TypeError as x: print(x)
+class P:
+    def __init__(self, n): self.n = n
+    def s(self): return self.n
+print(max([P(1), P(4), P(2)], key=P.s, default=None).n, max([P(1), P(9)], key=lambda p: p.n).n)
+
+import collections
+d = collections.deque([1, 2]); e = {"k": 1, "j": 2}; c = collections.Counter("aab")
+print(list(zip(d, e)), list(map(str, d)), list(enumerate(d)), list(enumerate(e)), list(map(len, e)), list(zip(c, d)))
+print(max(d, key=lambda v: -v), max(e, key=len), min(e.values()), max(c, key=c.get), list(filter(None, d)))
+a, b = d; print(a, b)
+a, b = e; print(a, b)
+print(2 in d, "k" in e)
+od = collections.OrderedDict(x=1, y=2)
+print(list(zip(od, od.values())), sorted(od, key=lambda q: q), list(map(str, frozenset([3]))))

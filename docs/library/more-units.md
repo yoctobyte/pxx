@@ -787,7 +787,7 @@ True True 0
 
 CPython prints the same.
 
-Text files are read and written as UTF-8 whatever `encoding` says.
+Text files follow `encoding` and `newline`, as `open()` does.
 
 ## `re`: regular expressions for Nil Python
 

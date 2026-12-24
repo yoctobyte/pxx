@@ -5,7 +5,6 @@ scene:harbour
 alpha
 alpha
 alpha
-refused utf-16
-refused errors
-refused newline
+'beéta\r\n'
+'��b\x00e\x00�\x00t\x00a\x00\n\x00\n\x00'
 alpha

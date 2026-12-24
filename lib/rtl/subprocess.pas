@@ -95,6 +95,7 @@ type
     stdout: TPyFile;
     stderr: TPyFile;
     FText: Boolean;
+    FEncoding, FErrors: Variant;     { None: utf-8, strict }
     { `Popen(argv, stdout=, stderr=, stdin=, text=, bufsize=, cwd=,
       universal_newlines=)`. argv is a Python LIST. See the unit header for
       what is refused. }
@@ -348,15 +349,19 @@ begin
   Result := IsConst(v, PIPE);
 end;
 
-{ A file object on one end of a pipe. TPyFile's raw fd is unbuffered, which is
-  what a line-by-line conversation with a child needs: a write is in the pipe
-  when write() returns. BINARY unless text= (or universal_newlines=) asked for
+{ A file object on one end of a pipe. A write is in the pipe when
+  write() returns, which a line-by-line conversation with a child needs. BINARY unless text= (or universal_newlines=) asked for
   str, as in CPython: `p.stdout.readline()` is bytes by default. }
-function PipeFile(fd: Integer; textMode: Boolean): TPyFile;
+function PipeFile(fd: Integer; p: Popen; reads: Boolean): TPyFile;
 begin
   Result := TPyFile.Create;
   Result.FFd := fd;
-  Result.FBinary := not textMode;
+  Result.FBinary := not p.FText;
+  Result.name := fd;
+  Result.FNoRead := not reads;
+  Result.FNoWrite := reads;
+  if reads then Result.mode := 'r' else Result.mode := 'w';
+  if p.FText then pyfile_textmode(Result, p.FEncoding, p.FErrors, pynone);
 end;
 
 { cwd= : None / 0 / "" is "where we are". }
@@ -406,6 +411,8 @@ begin
   Self.args := argv;
   FText := pyvar_to_bool(text) or pyvar_to_bool(universal_newlines) or
            (pyvartag(encoding) = 6) or (pyvartag(errors) = 6);
+  if pyvartag(encoding) = 6 then FEncoding := encoding else FEncoding := pynone;
+  if pyvartag(errors) = 6 then FErrors := errors else FErrors := pynone;
   run := ArgvOf(argv, shell);
   prog := ArgvProgram(run);
   l := pylist_v(run);
@@ -508,17 +515,17 @@ begin
   if WantsPipe(stdout) then
   begin
     res := PalClose(outW);
-    Self.stdout := PipeFile(outR, FText);
+    Self.stdout := PipeFile(outR, Self, True);
   end;
   if WantsPipe(stderr) then
   begin
     res := PalClose(errW);
-    Self.stderr := PipeFile(errR, FText);
+    Self.stderr := PipeFile(errR, Self, True);
   end;
   if WantsPipe(stdin) then
   begin
     res := PalClose(inR);
-    Self.stdin := PipeFile(inW, FText);
+    Self.stdin := PipeFile(inW, Self, False);
   end;
   if devNull >= 0 then res := PalClose(devNull);
   if devNullErr >= 0 then res := PalClose(devNullErr);
@@ -613,10 +620,19 @@ begin
 end;
 
 { A captured stream as Python sees it: str in text mode, bytes otherwise. }
-function Captured(const s: AnsiString; textMode: Boolean): Variant;
+function Captured(const s: AnsiString; p: Popen): Variant;
+var b: TPyBytes; enc, err: AnsiString;
 begin
-  if textMode then Result := TranslateNewlines(s)
-  else Result := bytes(s);
+  if not p.FText then begin Result := bytes(s); Exit; end;
+  enc := 'utf-8'; err := 'strict';
+  if pyvartag(p.FEncoding) <> 0 then enc := pystr_of(p.FEncoding);
+  if pyvartag(p.FErrors) <> 0 then err := pystr_of(p.FErrors);
+  b := bytes(s);
+  try
+    Result := TranslateNewlines(b.decode(enc, err));
+  finally
+    PXXObjRelease(Pointer(b));
+  end;
 end;
 
 { The deadline for a timeout= value, as PalMonotonicMillis; -1 for none. }
@@ -753,11 +769,21 @@ begin
 end;
 
 { input= as the bytes to send }
-function InputText(const v: Variant): AnsiString;
-var o: TObject;
+function InputText(const v: Variant; p: Popen): AnsiString;
+var o: TObject; enc, err: AnsiString;
 begin
   Result := '';
-  if pyvartag(v) = 6 then Result := pystr_of(v)
+  if (pyvartag(v) = 6) and ((pyvartag(p.FEncoding) <> 0) or (pyvartag(p.FErrors) <> 0)) then
+  begin
+    enc := 'utf-8'; err := 'strict';
+    if pyvartag(p.FEncoding) <> 0 then enc := pystr_of(p.FEncoding);
+    if pyvartag(p.FErrors) <> 0 then err := pystr_of(p.FErrors);
+    o := pystr_encode_enc_err(pystr_of(v), enc, err);
+    SetLength(Result, TPyBytes(o).FLen);
+    if TPyBytes(o).FLen > 0 then Move(PByte(TPyBytes(o).FData)^, Result[1], TPyBytes(o).FLen);
+    PXXObjRelease(Pointer(o));
+  end
+  else if pyvartag(v) = 6 then Result := pystr_of(v)
   else if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
@@ -773,14 +799,14 @@ var outS, errS: AnsiString; deadline: Int64; l: TPyList; v: Variant; res: Intege
 begin
   outS := ''; errS := '';
   deadline := DeadlineOf(timeout);
-  if not Drain(Self, deadline, InputText(input), outS, errS) then
+  if not Drain(Self, deadline, InputText(input, Self), outS, errS) then
     RaiseTimeout(args, timeout, outS, errS, stdout <> nil, stderr <> nil);
   if not ReapBy(Self, deadline) then
     RaiseTimeout(args, timeout, outS, errS, stdout <> nil, stderr <> nil);
   l := TPyList.Create;
-  if stdout <> nil then v := Captured(outS, FText) else v := pynone;
+  if stdout <> nil then v := Captured(outS, Self) else v := pynone;
   l.append(v);
-  if stderr <> nil then v := Captured(errS, FText) else v := pynone;
+  if stderr <> nil then v := Captured(errS, Self) else v := pynone;
   l.append(v);
   Result := pylist_mark_tuple(l);
 end;
@@ -839,7 +865,7 @@ begin
   p := Popen.Create(argv, o, e, i, text, 0, cwd, universal_newlines, shell, env, 0, 0, encoding, errors);
   deadline := DeadlineOf(timeout);
   outS := ''; errS := '';
-  if (not Drain(p, deadline, InputText(input), outS, errS)) or (not ReapBy(p, deadline)) then
+  if (not Drain(p, deadline, InputText(input, p), outS, errS)) or (not ReapBy(p, deadline)) then
   begin
     { CPython's run(): kill the child, reap it, then raise }
     p.kill;
@@ -851,8 +877,8 @@ begin
   cp := CompletedProcess.Create;
   cp.args := argv;
   cp.returncode := p.returncode;
-  if p.stdout <> nil then cp.stdout := Captured(outS, p.FText) else cp.stdout := pynone;
-  if p.stderr <> nil then cp.stderr := Captured(errS, p.FText) else cp.stderr := pynone;
+  if p.stdout <> nil then cp.stdout := Captured(outS, p) else cp.stdout := pynone;
+  if p.stderr <> nil then cp.stderr := Captured(errS, p) else cp.stderr := pynone;
   { nothing else holds the Popen }
   PXXObjRelease(Pointer(p));
   if pyvar_to_bool(check) then cp.check_returncode;

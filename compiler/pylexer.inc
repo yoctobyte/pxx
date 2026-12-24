@@ -3787,6 +3787,8 @@ var
     measured against exactly the stack it would have seen. }
   lineIsDefClass: Boolean;   { this logical line opened with `def`, `class`, `try`, `except` or `finally` }
   lineSawColon: Boolean;     { ...and its depth-0 `:` has been passed }
+  walrus, headWalrus: Boolean;   { at a `:=`; a bare one is open in this header }
+  swapTok: TRawToken;
   inlineSuite: Boolean;      { ...and an INDENT was synthesised, so a DEDENT is owed }
   peekP: Integer;
   { where THIS lex started writing. Not always 0: PyLexAppend leaves the stream
@@ -3837,6 +3839,7 @@ begin
   lineIsDefClass := False;
   lineSawColon := False;
   inlineSuite := False;
+  headWalrus := False;
   PyDecTokCount := 0;
   PyDecPendCount := 0;
   PyDecCloseCount := 0;
@@ -4370,10 +4373,30 @@ begin
         end;
         ':':
         begin
+          walrus := (P <= Length(Source)) and (Source[P] = '=');
+          if (parenDepth = 0) and (not lineSawColon) then
+            if walrus then
+            begin
+              { `while c := f():` -- a bare walrus is the whole condition; as
+                `while (c := f()):` the header has one colon of its own }
+              if (not headWalrus) and (TokCount > 0) and (Tokens[TokCount - 1].Kind = tkIdent) then
+              begin
+                PyEmitToken(tkLParen, 0, SrcLine, '');
+                swapTok := Tokens[TokCount - 1];
+                Tokens[TokCount - 1] := Tokens[TokCount - 2];
+                Tokens[TokCount - 2] := swapTok;
+                headWalrus := True;
+              end;
+            end
+            else if headWalrus then
+            begin
+              PyEmitToken(tkRParen, 0, SrcLine, '');
+              headWalrus := False;
+            end;
           PyEmitToken(tkColon, 0, SrcLine, '');
           { a header colon with anything but a comment or the line end after it
             opens an inline suite }
-          if lineIsDefClass and (parenDepth = 0) and (not lineSawColon) then
+          if lineIsDefClass and (not walrus) and (parenDepth = 0) and (not lineSawColon) then
           begin
             lineSawColon := True;
             peekP := P;

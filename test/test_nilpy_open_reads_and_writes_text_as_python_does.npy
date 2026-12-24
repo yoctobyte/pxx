@@ -1,0 +1,135 @@
+import io, os, sys, tempfile
+p = os.path.join(tempfile.mkdtemp(), "f")
+def put(b: bytes):
+    with open(p, "wb") as f:
+        f.write(b)
+def raw():
+    with open(p, "rb") as f:
+        return f.read()
+def t(f):
+    try:
+        print(repr(f()))
+    except Exception as e:
+        print(type(e).__name__, e)
+text = "h\u00e9llo\nw\u20acrld\n\U0001f600!\n"
+for enc in ["utf-8", "utf-16", "utf-32", "utf-16-le", "utf-16-be", "utf-32-le", "utf-32-be", "utf-8-sig", "UTF_8", "cp1252", "latin-1", "ascii"]:
+    for err in ["strict", "replace", "ignore", "backslashreplace"]:
+        def go():
+            with open(p, "w", encoding=enc, errors=err) as f:
+                n = f.write(text)
+                n += f.write("tail\n")
+            r = raw()
+            with open(p, encoding=enc, errors=err) as f:
+                return n, r, f.read()
+        t(go)
+def app():
+    with open(p, "w", encoding="utf-16") as f:
+        f.write("ab")
+    with open(p, "a", encoding="utf-16") as f:
+        f.write("cd")
+    return raw()
+t(app)
+for nl in [None, "", "\n", "\r", "\r\n"]:
+    def go():
+        with open(p, "w", newline=nl) as f:
+            f.write("a\nb\r\nc\rd\n")
+        return raw()
+    t(go)
+    put(b"a\nb\r\nc\rd\r\r\n\n\re\r")
+    def rd():
+        with open(p, newline=nl) as f:
+            return f.readlines()
+    t(rd)
+    def one():
+        with open(p, newline=nl) as f:
+            return [f.read(1) for i in range(14)]
+    t(one)
+    def sz():
+        with open(p, newline=nl) as f:
+            return [f.readline(2) for i in range(9)]
+    t(sz)
+# long files: characters and line ends across the chunk borders
+for pad in [8188, 8189, 8190, 8191]:
+    put(b"x" * pad + "\u20ac\r\n\U0001f600\r\nz".encode() + b"y" * 9000 + b"\r\nend")
+    with open(p, encoding="utf-8") as f:
+        ls = f.readlines()
+        print([len(l) for l in ls], ls[1:2], ls[-1])
+    with open(p, encoding="utf-8") as f:
+        a = f.read(pad)
+        print(len(a), repr(f.read(4)), f.readline()[:3], f.read())
+with open(p, "w", encoding="utf-8") as f:
+    for i in range(3000):
+        f.write(f"line {i} \u00e9\n")
+with open(p, encoding="utf-8") as f:
+    n = 0
+    for line in f:
+        n += len(line)
+    print(n)
+with open(p, encoding="utf-8") as f:
+    print(next(f), f.readline(), len(f.readlines(100)), len(f.read()))
+put("ab\u00e9cd\nsecond\nthird\n".encode())
+with open(p, encoding="utf-8") as f:
+    print(f.readline(), f.tell(), f.read(3), f.tell())
+    f.seek(0)
+    print(f.read(3), f.tell())
+    f.seek(0, 2)
+    print(repr(f.read()), f.tell())
+with open(p, "r+b") as f:
+    print(f.read(2), f.tell())
+    f.write(b"XY")
+    print(f.tell(), f.read(3))
+    f.seek(-2, 1)
+    print(f.tell(), f.readline(), f.readlines())
+    f.seek(-3, 2)
+    print(f.read(), f.seekable(), f.readable(), f.writable())
+    b = bytearray(4)
+    f.seek(0)
+    print(f.readinto(b), b)
+with open(p, "w+") as f:
+    print(f.write("abc\ndef\n"), f.seek(0), f.read(2), f.tell())
+    f.seek(0); print(f.readlines())
+    print(f.name == p, f.mode, f.encoding, f.errors, f.closed)
+    t(lambda: f.seek(1, 1))
+    t(lambda: f.seek(-1, 2))
+print(f.closed)
+t(lambda: f.read())
+t(lambda: f.readline())
+t(lambda: [l for l in f])
+t(lambda: f.write("x"))
+t(lambda: open(p, "w").read())
+t(lambda: open(p, "r").write("x"))
+t(lambda: open(p, "a").readline())
+t(lambda: open(p, "rb").write(b"x"))
+t(lambda: open(p, "wb").write("x"))
+t(lambda: open(p, "w").write(b"x"))
+t(lambda: open(p, "rb", encoding="utf-8"))
+t(lambda: open(p, "rb", errors="strict"))
+t(lambda: open(p, "rb", newline=""))
+t(lambda: open(p, newline="x"))
+t(lambda: open(p, encoding="nope"))
+t(lambda: open(p, encoding=3))
+t(lambda: open(p, "r", 0))
+t(lambda: open(p, "w").write("\ud800"))
+t(lambda: io.open(p, "r", encoding="latin-1", newline="").read())
+t(lambda: open(p, "r", 1, "utf-8", "strict", "\n").read())
+put(b"ok\n\xff\xfe bad\nmore\xe2\x82")
+t(lambda: open(p).read())
+t(lambda: open(p).readline())
+for err in ["replace", "ignore", "surrogateescape", "backslashreplace"]:
+    t(lambda: open(p, errors=err).readlines())
+put(b"\xef\xbb\xbfmark\n")
+t(lambda: open(p, encoding="utf-8-sig").readline())
+t(lambda: open(p, encoding="utf-8").readline())
+put(b"")
+t(lambda: open(p, encoding="utf-16").read())
+t(lambda: list(open(p)))
+t(lambda: open(p, "rb", buffering=0).read(5))
+r, w = os.pipe()
+wf = os.fdopen(w, "w"); rf = os.fdopen(r)
+wf.write("one\ntwo\n"); wf.close()
+print(rf.readline(), rf.read(), rf.readable(), rf.writable())
+rf.close()
+try:
+    open(p, "r").write("x")
+except io.UnsupportedOperation as e:
+    print("unsupported", e, isinstance(e, OSError))

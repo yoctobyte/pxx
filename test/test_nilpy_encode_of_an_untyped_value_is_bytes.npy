@@ -1,0 +1,17 @@
+def w(text):
+    return text.encode("ascii")
+class W:
+    def w(self, text):
+        x = text.encode()
+        return x
+    def s(self, t): return t.split(), t.partition(","), t.splitlines()
+    def p(self, t): return t.split(",")
+def z(t):
+    if t: return t.encode("utf-8")
+    return b""
+print(w("h"), len(w("abc")), w("ab")[0], w("q") + b"z", w("h") == b"h", type(w("h")).__name__)
+print(W().w("h\u00e9"), W().w("h\u00e9").decode(), W().s("a,b c"), W().p("a,b"), z("e"), z(""))
+for b in w("ab"): print(b)
+class U:
+    def encode(self, a="u"): return "U"
+print(w(U()), w("k"))

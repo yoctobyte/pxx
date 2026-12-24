@@ -15,7 +15,7 @@ f.close()
 os.close(out)
 os.remove("/tmp/pxx_os2.tmp")
 os.remove("/tmp/pxx_os2b.tmp")
-for bad in (lambda: os.fdopen(fd), lambda: os.pread(fd, 1, 0), lambda: os.sysconf("SC_NO"), lambda: os.setpriority(os.PRIO_PROCESS, 1, -5)):
+for bad in (lambda: os.fdopen(fd), lambda: os.pread(fd, 1, 0), lambda: os.sysconf("SC_NO"), lambda: os.setpriority(os.PRIO_PROCESS, 2 ** 30, 5)):
     try:
         bad()
     except (OSError, ValueError) as e:

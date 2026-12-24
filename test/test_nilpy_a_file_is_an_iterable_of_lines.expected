@@ -1,0 +1,39 @@
+1 c
+
+2 a
+
+3 bbb
+
+4 ['a\n', 'c\n', 'bbb\n']
+5 [2, 4, 2]
+6 ('a\n', 'bbb\n', 'c\n')
+7 True
+8 a
+bbb
+c
+
+9 [(1, 'a\n'), (2, 'bbb\n'), (3, 'c\n')]
+10 True
+11 True
+12 {'a\n': 0, 'bbb\n': 1, 'c\n': 2}
+13 ['a\n', 'bbb\n', 'c\n']
+14 ('c\n', 'a\n')
+15 ['a\n', 'bbb\n', 'c\n']
+16 ['c\n', 'bbb\n', 'a\n']
+17 ['a\n', 'bbb\n', 'c\n', 'a\n', 'bbb\n', 'c\n']
+18 {0: 'a\n', 1: 'bbb\n', 2: 'c\n'}
+19 ['a\n', 'bbb\n', 'c\n']
+20 a
+
+a
+ bbb
+ c
+
+21 None
+22 True
+23 [('a\n', 'a\n'), ('bbb\n', 'bbb\n'), ('c\n', 'c\n')]
+24 ['a\n', 'bbb\n']
+25 1
+26 deque(['c\n'], maxlen=1)
+27 ['a\n', 'bbb\n', 'c\n', 1]
+30 True

@@ -1,0 +1,5 @@
+b'h' 3 97 b'qz' True bytes
+b'h\xc3\xa9' hé (['a,b', 'c'], ('a', ',', 'b c'), ['a,b c']) ['a', 'b'] b'e' b''
+97
+98
+U b'k'

@@ -6553,6 +6553,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b49_4 | diff -u test/test_nilpy_comparison_bounds_with_shifts_and_bit_operators.expected -
 	./$(COMPILER) test/test_nilpy_text_encodings_and_long_calls.npy $(TESTTMP)/test_nilpy_b49_5
 	$(TESTTMP)/test_nilpy_b49_5 | diff -u test/test_nilpy_text_encodings_and_long_calls.expected -
+	./$(COMPILER) test/test_nilpy_open_reads_and_writes_text_as_python_does.npy $(TESTTMP)/test_nilpy_b50_0
+	$(TESTTMP)/test_nilpy_b50_0 | diff -u test/test_nilpy_open_reads_and_writes_text_as_python_does.expected -
+	./$(COMPILER) test/test_nilpy_a_file_is_an_iterable_of_lines.npy $(TESTTMP)/test_nilpy_b50_1
+	$(TESTTMP)/test_nilpy_b50_1 | diff -u test/test_nilpy_a_file_is_an_iterable_of_lines.expected -
+	./$(COMPILER) test/test_nilpy_a_file_has_a_name_a_type_and_a_repr.npy $(TESTTMP)/test_nilpy_b50_2
+	$(TESTTMP)/test_nilpy_b50_2 | diff -u test/test_nilpy_a_file_has_a_name_a_type_and_a_repr.expected -
+	./$(COMPILER) test/test_nilpy_files_through_the_library_modules.npy $(TESTTMP)/test_nilpy_b50_3
+	$(TESTTMP)/test_nilpy_b50_3 | diff -u test/test_nilpy_files_through_the_library_modules.expected -
+	./$(COMPILER) test/test_nilpy_a_bare_walrus_in_a_statement_head.npy $(TESTTMP)/test_nilpy_b50_4
+	$(TESTTMP)/test_nilpy_b50_4 | diff -u test/test_nilpy_a_bare_walrus_in_a_statement_head.expected -
+	./$(COMPILER) test/test_nilpy_max_and_min_with_key_and_default.npy $(TESTTMP)/test_nilpy_b50_5
+	$(TESTTMP)/test_nilpy_b50_5 | diff -u test/test_nilpy_max_and_min_with_key_and_default.expected -
+	./$(COMPILER) test/test_nilpy_str_method_keywords_on_untyped_values.npy $(TESTTMP)/test_nilpy_b50_6
+	$(TESTTMP)/test_nilpy_b50_6 | diff -u test/test_nilpy_str_method_keywords_on_untyped_values.expected -
+	./$(COMPILER) test/test_nilpy_encode_of_an_untyped_value_is_bytes.npy $(TESTTMP)/test_nilpy_b50_7
+	$(TESTTMP)/test_nilpy_b50_7 | diff -u test/test_nilpy_encode_of_an_untyped_value_is_bytes.expected -
+	./$(COMPILER) test/test_nilpy_encodings_of_fdopen_tempfile_and_pipes.npy $(TESTTMP)/test_nilpy_b50_8
+	$(TESTTMP)/test_nilpy_b50_8 | diff -u test/test_nilpy_encodings_of_fdopen_tempfile_and_pipes.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

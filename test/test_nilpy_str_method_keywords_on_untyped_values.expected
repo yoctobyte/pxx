@@ -1,0 +1,30 @@
+b'a? a\tc d'
+b'a a\tc d'
+b'a\xc3\xa9 a\tc d'
+['aé', 'a\tc d']
+['aé', 'a\tc d']
+['aé a\tc', 'd']
+['aé a\tc d']
+aé a  c d
+bé a	c d
+aé a	c d
+a b c
+aé b c
+a� b c
+[b'a\xe9', b'b c']
+a
+([b'a\xe9', b'b', b'c'], [b'a\xe9', b'b', b'c'], 'aé b c')
+b'h\xc3\xa9'
+b'h\xe9'
+b'h?'
+(b'h?', b'h')
+('ab', 'ab', 'ab')
+b'h'
+b'h'
+['a', 'b']
+['a', 'b']
+['a', 'bxc']
+b'h?'
+b'h'
+Uutf-8strict Uxstrict Uxy s s s
+b'h?' b'h\xc3\xa9' hé  x b'a\xe9'

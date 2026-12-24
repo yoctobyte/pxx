@@ -7,7 +7,7 @@ b'hello world' True
 OSError [Errno 9] Bad file descriptor
 OSError [Errno 9] Bad file descriptor
 ValueError unrecognized configuration name
-PermissionError [Errno 1] Operation not permitted
+ProcessLookupError [Errno 3] No such process
 True 5
 True True 3 True
 True

@@ -4856,6 +4856,12 @@ begin
         here and let the ordinary container dispatch below treat it as the list
         it now is. Done BEFORE that dispatch, whose user-class arm would
         otherwise call a cursor "not a container". }
+      { ...but only up to the element that is equal: a cursor and a file go
+        through the run-time test, which steps them. }
+      if (IntToTypeKind(ASTTk[right]) = tyClass) and
+         (PyRecIsCls(ResolveNodeRec(right), 'TPyIter') or
+          PyRecIsCls(ResolveNodeRec(right), 'TPyFile')) then
+        right := PyForceVariant(right);
       right := PyDrainIfCursor(right);
       { The container decides the helper, and getting it wrong is not a type
         error but a CRASH: pycontains would scan a TPyDict's or a string's
@@ -6580,6 +6586,7 @@ begin
     -7:     Result := (argCount = 2) or (argCount = 3);      { replace }
     -9:     Result := (argCount >= 1) and (argCount <= 3);   { find/index/count window }
     -10:    Result := (argCount = 0) or (argCount = 1);      { expandtabs }
+    -11:    Result := (argCount >= 0) and (argCount <= 2);   { encode }
   end;
 end;
 
@@ -8396,7 +8403,8 @@ begin
        (Tokens[i + 3].Kind = tkLParen) and
        PyStrMethodInfo(GetTokenStr(i + 2), smPName, tk, smArgs) then
     begin
-      if tk = tyClass then PyInferLastCi := FindUClass('TPyList');
+      if smArgs = -11 then PyInferLastCi := FindUClass('TPyBytes')   { encode }
+          else if tk = tyClass then PyInferLastCi := FindUClass('TPyList');
       i := i + 3; depth := 0;
       while i < endIdx do
       begin
@@ -9211,7 +9219,8 @@ begin
             tyClass with no identity and overload resolution mis-picks — len()
             on it chose the AnsiString overload and read a class pointer as a
             string handle, segfaulting. }
-          if tk = tyClass then PyInferLastCi := FindUClass('TPyList');
+          if smArgs = -11 then PyInferLastCi := FindUClass('TPyBytes')   { encode }
+          else if tk = tyClass then PyInferLastCi := FindUClass('TPyList');
           i := i + 3; depth := 0;
           while i < endIdx do
           begin
@@ -14298,6 +14307,28 @@ begin
        (PyIsIdent('encoding') or PyIsIdent('errors')) and
        (TokPos < TokCount) and (Tokens[TokPos].Kind = tkAssign) then
     begin
+      if PyIsIdent('errors') and (i = 0) then
+      begin
+        { errors= without an encoding before it }
+        k := AllocNode(AN_STR_LIT);
+        ASTSOffset[k] := StoredName('utf-8');
+        ASTSLen[k] := 5;
+        ASTTk[k] := Ord(tyString);
+        callNode := AllocNode(AN_ARG);
+        ASTLeft[callNode] := k;
+        ASTRight[lastArg] := callNode;
+        lastArg := callNode;
+        Inc(i);
+      end
+      else if PyIsIdent('encoding') and (i = 2) then
+      begin
+        { ...and an encoding= after it }
+        Next; Next;
+        PyParseBoolExpr;
+        ASTLeft[ASTRight[argNode]] := CurASTNode;
+        if CurTok.Kind = tkComma then Next;
+        Continue;
+      end;
       Next;
       Next;
     end;
@@ -16715,6 +16746,13 @@ begin
       the quiet failure, not a crash.
       bug-nilpy-builtins-over-a-user-iterable-answer-empty }
     Result := PyCallProc1('pyiter_of_userobj', node)
+  else if (tk = tyClass) and PyRecIsCls(ResolveNodeRec(node), 'TPyFile') then
+    Result := PyCallProc1('pyiter_of_file', node)
+  else if (tk = tyClass) and (ResolveNodeRec(node) >= REC_UCLASS_BASE) and
+          not PyRecIsCls(ResolveNodeRec(node), 'TPyList') then
+    { any other object is asked at run time: read as a list's header it
+      crashed (`map(len, open(p))`) }
+    Result := PyCallProc1('pyiter_v', PyForceVariant(node))
   else if tk = tyClass then
     Result := PyCallProc1('pyiter_of_list', node)
   else
@@ -34890,6 +34928,11 @@ begin
     Result := PyCallProc1('pyiter_drain', PyCallProc1('pyiter_of_userobj', node));
     Exit;
   end;
+  if PyRecIsCls(ResolveNodeRec(node), 'TPyFile') then
+  begin
+    Result := PyCallProc1('pyiter_drain', PyCallProc1('pyiter_of_file', node));
+    Exit;
+  end;
   iterCi := FindUClass('TPyIter');
   if iterCi < 0 then Exit;
   if ResolveNodeRec(node) <> REC_UCLASS_BASE + iterCi then Exit;
@@ -36678,17 +36721,13 @@ begin
       ci := iterCi;
       isIter := True;
     end;
-    { `for line in f:` over a FILE. CPython iterates a file object by LINE, so
-      read the lines and iterate that list — the same shape the dict arm just
-      below uses to iterate its keys. Without it the loop reached the generic
-      count/at protocol, which a TPyFile does not have, and the error named
-      `count`, a word the user never wrote. This is what lets open() answer ONE
-      class in every mode (bug-nilpy-open-returns-two-different-classes-by-mode). }
+    { `for line in f:` over a FILE: a cursor that reads one line a step }
     if (fileCi >= 0) and (ci = fileCi) then
     begin
-      contNode := PyCallMeth1(fileCi, 'readlines', contNode, -1);
-      if contNode < 0 then Error('Nil Python: pylib (TPyFile.readlines) not loaded');
-      ci := listCi;
+      contNode := PyCallProc1('pyiter_of_file', contNode);
+      if contNode < 0 then Error('Nil Python: pylib (pyiter_of_file) not loaded');
+      ci := iterCi;
+      isIter := True;
     end;
     { A USER class implementing the ITERATOR PROTOCOL — `__iter__` once, then
       `__next__` per step, terminating on StopIteration. Wrapped into a cursor,
@@ -42260,6 +42299,14 @@ begin
       ASTTk[node] := Ord(tyClass);
       ASTRight[node] := REC_UCLASS_BASE + FindUClass('TPyList');
       vals[0] := node;
+    end
+    { a deque, a bytes ...: whatever pylib can iterate }
+    else if (IntToTypeKind(ASTTk[vals[0]]) = tyClass) and
+       PyRecIsPylibOwnClass(ResolveNodeRec(vals[0])) and
+       (PyNodeListCi(vals[0]) < 0) then
+    begin
+      vals[0] := PyCallProc1('pyiter_drain', PyMakeIterOf(vals[0]));
+      unpFromIter := True;
     end;
   end;
   for i := 0 to nValues - 1 do
@@ -68059,92 +68106,6 @@ begin
   end;
 end;
 
-{ open()'s encoding / errors / newline argument, checked where it is written.
-  The builtin reads BYTES and never decodes, so -- exactly io.open's policy
-  (lib/rtl/io.pas, which states the reasoning) -- a value that is the identity
-  on bytes is accepted and dropped, and one that would need a decode, a byte
-  rewrite or a line-ending translation is REFUSED rather than ignored, because
-  ignoring it hands the caller a plausible wrong string. Checked at compile
-  time, so only a LITERAL (or None) can be judged; anything else is refused by
-  name. Before this the argument was not reached at all: the builtin took the
-  second argument as the mode, so `open(p, encoding="ascii")` died on
-  "undefined variable (encoding)". CurTok is the argument's first token. }
-var PyOpenErrorsReplace: Boolean;
-
-function PyOpenCheckTextArg(const role: AnsiString): Boolean;
-var v, f: AnsiString; i: Integer; c: Char; ok: Boolean;
-begin
-  Result := True;
-  if (TokPos < TokCount) and (Tokens[TokPos].Kind in [tkComma, tkRParen]) then
-  begin
-    if CurTok.Kind = tkNil then Exit;          { None: the default }
-    if CurTok.Kind = tkString then
-    begin
-      v := CurTok.SVal;
-      f := '';
-      for i := 1 to Length(v) do
-      begin
-        c := v[i];
-        if (c >= 'A') and (c <= 'Z') then c := Chr(Ord(c) + 32);
-        if c = '_' then c := '-';
-        f := f + c;
-      end;
-      if role = 'encoding' then
-        ok := (f = 'utf-8') or (f = 'utf8') or (f = 'ascii') or
-              (f = 'us-ascii') or (f = 'latin-1') or (f = 'latin1') or
-              (f = 'iso-8859-1')
-      else if role = 'errors' then
-      begin
-        ok := f = 'strict';
-        { "replace" is HONOURED, not dropped: the open is wrapped in
-          pyfile_errors_replace and its text reads decode with U+FFFD }
-        if f = 'replace' then
-        begin
-          ok := True;
-          PyOpenErrorsReplace := True;
-        end;
-      end
-      else
-        ok := v = '';                          { newline='' reads bytes through }
-      if ok then Exit;
-      { escaped: a line ending interpolated raw splits the diagnostic }
-      f := '';
-      for i := 1 to Length(v) do
-        if v[i] = #10 then f := f + '\n'
-        else if v[i] = #13 then f := f + '\r'
-        else f := f + v[i];
-      Error('Nil Python: open(..., ' + role + '=''' + f + ''') is not supported: '
-            + 'open reads bytes and never decodes, so it would return a wrong '
-            + 'string rather than fail (accepted: encoding utf-8/ascii/latin-1, '
-            + 'errors strict or replace, newline empty or None)');
-    end;
-  end;
-  { not a literal -- `open(p, encoding=encoding)` with a parameter
-    (logging.FileHandler). Judged when the call RUNS instead, against the same
-    set, by pyopen_text_arg_check; the caller builds that. }
-  Result := False;
-end;
-
-{ `open(..., errors="replace")` -> pyfile_errors_replace(<the open call>), so
-  the file's text reads decode invalid UTF-8 to U+FFFD (TPyFile.TextOf). Any
-  other open is handed back untouched. }
-function PyOpenWrapReplace(openNode: Integer): Integer;
-var node, arg: Integer;
-begin
-  Result := openNode;
-  if not PyOpenErrorsReplace then Exit;
-  PyOpenErrorsReplace := False;
-  node := AllocNode(AN_CALL);
-  ASTIVal[node] := FindProc('pyfile_errors_replace');
-  if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyfile_errors_replace) not loaded');
-  ASTTk[node] := Ord(tyClass);
-  ASTRight[node] := REC_UCLASS_BASE + FindUClass('TPyFile');
-  arg := AllocNode(AN_ARG);
-  ASTLeft[arg] := openNode;
-  ASTLeft[node] := arg;
-  Result := node;
-end;
-
 { A Pascal `array of T` call result is a raw heap handle to NilPy -- nothing
   converts it to a list. It is right in exactly three uses, and refused in
   every other:
@@ -68323,7 +68284,7 @@ var modName: AnsiString;   { __name__ of an imported module }
     rndIntArg: Boolean;      { …and was it an INTEGER? then round is identity }
     rndArgTk, rndRawTk: TTypeKind;   { its type, to restore after the identity }
     fwdList, fwdDict: Integer;   { `f(*args, **kwargs)` forwarded into fixed parameters }
-    opnMode, opnPos: Integer; opnKw, opnRole: AnsiString;   { open(): the mode, wherever it was written }
+    opnMode, opnPos: Integer; opnArg: array[0..3] of Integer; opnI: Integer; opnKw: AnsiString;   { open(): the mode, wherever it was written }
     altPi, wpj: Integer; paramsAllVariant: Boolean;   { callable-value wrapper selection }
     vcNode: Integer;   { a typecast of a VARIANT, rewritten as the conversion }
     tiName: AnsiString; tiTk: TTypeKind;   { widened TypeInfo(T): scalar/string/class/record }
@@ -71417,10 +71378,9 @@ begin
       begin
         { open(path[, mode], ...) -> a TPyFile, whatever the mode. With no mode
           it goes through pyopen, which is pyfile_open(path, 'r') -- Python's
-          default. Every OTHER argument (buffering, encoding, errors, newline,
-          ...) is skipped, positional or keyword -- after encoding, errors and
-          newline are checked (PyOpenCheckTextArg): skipping one that open
-          cannot honour would return a wrong string.
+          default. buffering, encoding, errors and newline go along to
+          pyfile_open_text when one of them asks for something else than the
+          default; closefd and opener are skipped.
 
           The mode is the second POSITIONAL or a `mode=` KEYWORD. This took the
           second argument as the mode whatever it was, so the ordinary
@@ -71444,7 +71404,7 @@ begin
         atRecv := CurASTNode;
         opnMode := -1;
         opnPos := 1;                     { the path was positional 0 }
-        PyOpenErrorsReplace := False;
+        for opnI := 0 to 3 do opnArg[opnI] := -1;
         while CurTok.Kind = tkComma do
         begin
           Next;
@@ -71464,37 +71424,17 @@ begin
           else
           begin
             { open(file, mode, buffering, encoding, errors, newline, ...) }
-            opnRole := '';
-            if (opnKw = 'encoding') or ((opnKw = '') and (opnPos = 3)) then
-              opnRole := 'encoding'
-            else if (opnKw = 'errors') or ((opnKw = '') and (opnPos = 4)) then
-              opnRole := 'errors'
-            else if (opnKw = 'newline') or ((opnKw = '') and (opnPos = 5)) then
-              opnRole := 'newline';
-            if (opnRole <> '') and not PyOpenCheckTextArg(opnRole) then
+            opnI := -1;
+            if opnKw = 'buffering' then opnI := 0
+            else if opnKw = 'encoding' then opnI := 1
+            else if opnKw = 'errors' then opnI := 2
+            else if opnKw = 'newline' then opnI := 3
+            else if (opnKw = '') and (opnPos >= 2) and (opnPos <= 5) then
+              opnI := opnPos - 2;
+            if (opnI >= 0) and (CurTok.Kind <> tkNil) then
             begin
-              { a run-time check, evaluated ahead of the path: see
-                pyopen_text_arg_check }
               ParseArgExpr;
-              node := AllocNode(AN_STR_LIT);
-              ASTSOffset[node] := StoredName(opnRole);
-              ASTSLen[node] := Length(opnRole);
-              ASTTk[node] := Ord(tyString);
-              atFld := AllocNode(AN_ARG);
-              ASTLeft[atFld] := node;
-              node := AllocNode(AN_ARG);
-              ASTLeft[node] := CurASTNode; ASTRight[node] := -1;
-              ASTRight[atFld] := node;
-              node := AllocNode(AN_CALL);
-              ASTIVal[node] := FindProc('pyopen_text_arg_check');
-              if ASTIVal[node] < 0 then
-                Error('Nil Python: pylib (pyopen_text_arg_check) not loaded');
-              ASTTk[node] := Ord(tyInt64);
-              ASTLeft[node] := atFld;
-              atFld := AllocNode(AN_COMMA);
-              ASTLeft[atFld] := node; ASTRight[atFld] := atRecv;
-              ASTTk[atFld] := ASTTk[atRecv];
-              atRecv := atFld;
+              opnArg[opnI] := CurASTNode;
             end;
             { skip one argument, balanced across nested parens }
             atFld := 0;
@@ -71509,6 +71449,38 @@ begin
           if opnKw = '' then Inc(opnPos);
         end;
         Expect(tkRParen, ')');
+        if (opnArg[0] >= 0) or (opnArg[1] >= 0) or (opnArg[2] >= 0) or (opnArg[3] >= 0) then
+        begin
+          if opnMode < 0 then
+          begin
+            opnMode := AllocNode(AN_STR_LIT);
+            ASTSOffset[opnMode] := StoredName('r');
+            ASTSLen[opnMode] := 1;
+            ASTTk[opnMode] := Ord(tyString);
+          end;
+          atFld := -1;
+          for opnI := 3 downto 0 do
+          begin
+            node := AllocNode(AN_ARG);
+            if opnArg[opnI] < 0 then ASTLeft[node] := PyMakeNone
+            else ASTLeft[node] := PyForceVariant(opnArg[opnI]);
+            ASTRight[node] := atFld;
+            atFld := node;
+          end;
+          node := AllocNode(AN_ARG);
+          ASTLeft[node] := opnMode; ASTRight[node] := atFld;
+          atFld := AllocNode(AN_ARG);
+          ASTLeft[atFld] := atRecv; ASTRight[atFld] := node;
+          node := AllocNode(AN_CALL);
+          ASTIVal[node] := FindProc('pyfile_open_text');
+          if ASTIVal[node] < 0 then Error('Nil Python: pylib (pyfile_open_text) not loaded');
+          ASTTk[node] := Ord(tyClass);
+          ASTLeft[node] := atFld;
+          ASTRight[node] := REC_UCLASS_BASE + FindUClass('TPyFile');
+          CurASTNode := node;
+          LastExprTk := tyClass;
+          Exit;
+        end;
         if opnMode >= 0 then
         begin
           node := AllocNode(AN_ARG);
@@ -71522,7 +71494,7 @@ begin
           ASTTk[atRecv] := Ord(tyClass);
           ASTLeft[atRecv] := node;
           ASTRight[atRecv] := REC_UCLASS_BASE + FindUClass('TPyFile');   { .write/.seek resolve }
-          CurASTNode := PyOpenWrapReplace(atRecv);
+          CurASTNode := atRecv;
           LastExprTk := tyClass;
           Exit;
         end;
@@ -71534,7 +71506,7 @@ begin
         ASTRight[node] := REC_UCLASS_BASE + FindUClass('TPyFile');
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := atRecv;
         ASTLeft[node] := argSeq;
-        CurASTNode := PyOpenWrapReplace(node);
+        CurASTNode := node;
         LastExprTk := tyClass;
         Exit;
       end
@@ -74242,16 +74214,38 @@ begin
         Next; Expect(tkLParen, '(');
         ParseArgExpr; node := CurASTNode;
         Expect(tkComma, ',');
-        if not CaseEqual(CurTok.SVal, 'default') then
-          Error('Nil Python: min()/max() take `default=` as their only keyword '
-                + 'here; `key=` together with `default=` is not supported yet');
-        Next; Expect(tkAssign, '=');
-        ParseArgExpr; op := CurASTNode;
+        { default= and key=, in either order }
+        op := -1; helperPi := -1;
+        while CurTok.Kind <> tkRParen do
+        begin
+          if (CurTok.Kind <> tkIdent) or (Tokens[TokPos].Kind <> tkAssign) or
+             not ((CaseEqual(CurTok.SVal, 'default') and (op < 0)) or
+                  (CaseEqual(CurTok.SVal, 'key') and (helperPi < 0))) then
+            Error('Nil Python: with default=, min() and max() take one iterable and key=');
+          if CaseEqual(CurTok.SVal, 'default') then
+          begin
+            Next; Next; ParseArgExpr; op := CurASTNode;
+          end
+          else
+          begin
+            Next; Next; ParseArgExpr;
+            helperPi := AllocNode(AN_ARG);
+            ASTLeft[helperPi] := PyForceVariant(PyBoxCallableValue(CurASTNode));
+            ASTRight[helperPi] := -1;
+          end;
+          if CurTok.Kind = tkComma then Next else Break;
+        end;
         Expect(tkRParen, ')');
-        if CaseEqual(name, 'max') then helperPi := FindProc('pymax_default')
+        prevTok := helperPi;          { the key's argument }
+        if prevTok >= 0 then
+        begin
+          if CaseEqual(name, 'max') then helperPi := FindProc('pymax_key_default')
+          else helperPi := FindProc('pymin_key_default');
+        end
+        else if CaseEqual(name, 'max') then helperPi := FindProc('pymax_default')
         else helperPi := FindProc('pymin_default');
         if helperPi < 0 then Error('Nil Python: pylib (min/max default) not loaded');
-        left := AllocNode(AN_ARG); ASTLeft[left] := PyForceVariant(op);
+        left := AllocNode(AN_ARG); ASTLeft[left] := PyForceVariant(op); ASTRight[left] := prevTok;
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := PyForceVariant(node);
         ASTRight[argSeq] := left;
         CurASTNode := AllocNode(AN_CALL); ASTIVal[CurASTNode] := helperPi;
