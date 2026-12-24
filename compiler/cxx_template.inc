@@ -383,6 +383,7 @@ begin
     CxtWhy := 'the trait ' + name + ' is not evaluated yet';
 end;
 
+function CxlClosureOf(fn: Integer): Integer; forward;
 function CxtSubstList(l: Integer): Integer; forward;
 function CxtSubstArgs(l: Integer): Integer; forward;
 function CxtInstantiateClass(tmpl, targs: Integer): Integer; forward;
@@ -6371,6 +6372,15 @@ begin
   CxiOldPS := oldPS;
   { an instance friend sees its class, as the pattern's did }
   if fc >= 0 then CxiNewPS := CtScope(CtSKind[oldPS], CtDInner[fc], spec)
+  { a generic lambda's init-captures live in a block scope between its
+    operator()'s parameters and the template's (CxsLambda): the instance's
+    parameters sit under it too, so a use is a capture (CxsOuterLocal).
+    They went straight to the closure, and `[x = k] (auto a) { return a +
+    x; }` was "`x` was not declared" (llvm VPlanTransforms.cpp's
+    `[WideMember0, Idx = I] (const auto &P)`) }
+  else if (CtSParent[oldPS] >= 0) and (CtSKind[CtSParent[oldPS]] = cskBlock) and
+          (CtSOwner[CtSParent[oldPS]] < 0) and (CxlClosureOf(spec) >= 0) then
+    CxiNewPS := CtScope(CtSKind[oldPS], CtSParent[oldPS], spec)
   else CxiNewPS := CtScope(CtSKind[oldPS], CtDScope[spec], spec);
   CxiSpec := spec;
   SetLength(CxiNodeMap, 0); SetLength(CxiScopeMap, 0); SetLength(CxiDeclMap, 0);

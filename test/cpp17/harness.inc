@@ -54,6 +54,11 @@ end;
 
 { sema's (cxx_sema.inc), which no test here runs: a type is resolved already,
   and nothing is dependent or found }
+function CxlClosureOf(fn: Integer): Integer;
+begin
+  Result := -1;
+end;
+
 function CxsResolveTQuiet(t: Integer): Integer;
 begin
   Result := t;

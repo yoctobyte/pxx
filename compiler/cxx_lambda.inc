@@ -466,6 +466,10 @@ begin
       begin
         CxsDecay(CtNA[cap]);
         t := CtUnqual(CtNType[CtNA[cap]]);
+        { the field is direct-initialized from it: `[q = std::move (p)]`
+          moves a unique_ptr, where the C copied it through the deleted
+          copy constructor (an undefined symbol at link time) }
+        if CxsIsClassT(t) and (CtNCat[CtNA[cap]] <> ccPrvalue) then CxsConvert(CtNA[cap], t);
       end;
       { its name, for the body: a variable in a scope between the
         operator()'s parameters and the enclosing block, so a use of it

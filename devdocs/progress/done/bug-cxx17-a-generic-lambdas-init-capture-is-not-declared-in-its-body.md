@@ -22,3 +22,12 @@ CxsLambdaCapture/CxlFind must also run (or the instance's body analysis
 must know it is inside the closure for those decls). Next: see how a
 by-copy explicit capture `[k](auto a)` gets mapped in an instance
 (CxlPrescanNode at pattern time) and do the same for init-captures.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+The instance's parameter scope is parented on the init-capture block
+(CxtInstantiateFunc0), so CxsOuterLocal sees the use as a capture. While
+testing: a by-copy class init-capture from an xvalue (`[q = std::move (p)]`)
+copied through the deleted copy constructor in any lambda; CxsLambda now
+converts the initializer to the field's type. Test
+a_generic_lambdas_init_captures_are_seen_and_moved.
