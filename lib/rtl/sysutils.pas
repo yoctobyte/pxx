@@ -2122,6 +2122,13 @@ end;
 
 uses platform, platform_types, wideint, strings, decfloat;
 
+{ `"text" is an invalid integer`. Not by CreateFmt: that kept Format, 20 KB with
+  the float printing, in every program that reads a number. }
+procedure ConvertError(const text, what: string);
+begin
+  raise EConvertError.Create('"' + text + '"' + what);
+end;
+
 function GetProcessID: NativeUInt;
 begin
   Result := NativeUInt(PalGetpid);
@@ -2193,7 +2200,7 @@ begin
   { FPC parity: raises EConvertError on a string that is neither a boolean
     word nor numeric (this RTL used to return False silently). }
   if not TryStrToBool(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is not a valid boolean', [s]);
+    ConvertError(s, ' is not a valid boolean');
 end;
 
 { Both bodies are a bare assignment ON PURPOSE -- see the declaration. The store carries the
@@ -2281,7 +2288,7 @@ function StrToInt64(const s: AnsiString): Int64;
 begin
   { FPC parity: raises EConvertError on malformed input (used to return 0). }
   if not TryStrToInt64(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 function StrToQWordDef(const s: AnsiString; def: QWord): QWord;
@@ -2311,7 +2318,7 @@ function StrToQWord(const s: AnsiString): QWord;
 begin
   { FPC parity: raises EConvertError on malformed input (used to return 0). }
   if not TryStrToQWord(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid QWord', [s]);
+    ConvertError(s, ' is an invalid QWord');
 end;
 
 function HexStr(Value: Int64; Digits: Integer): AnsiString;
@@ -2632,7 +2639,7 @@ function StrToInt(const s: AnsiString): Integer;
 begin
   { FPC parity: raises EConvertError on malformed input (used to return 0). }
   if not TryStrToInt(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 function StrToInt64Def(const s: AnsiString; def: Int64): Int64;
@@ -3274,7 +3281,7 @@ end;
 function StrToFloat(const s: AnsiString; const fs: TFormatSettings): Double;
 begin
   if not TryStrToFloat(s, Result, fs) then
-    raise EConvertError.CreateFmt('"%s" is an invalid float', [s]);
+    ConvertError(s, ' is an invalid float');
 end;
 
 
@@ -3288,7 +3295,7 @@ begin
     FPC's exactly, since callers match on it.
     ([[bug-b-strtofloat-returns-0-for-malformed-input-and-rejects-trailing-space]]) }
   if not TryStrToFloat(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid float', [s]);
+    ConvertError(s, ' is an invalid float');
 end;
 
 function PadLeft(const s: AnsiString; len: Integer; ch: Char): AnsiString;
@@ -4973,7 +4980,7 @@ end;
 function EncodeDate(Year, Month, Day: Word): TDateTime;
 begin
   if not TryEncodeDate(Year, Month, Day, Result) then
-    raise EConvertError.CreateFmt('%d-%d-%d is not a valid date specification', [Year, Month, Day]);
+    raise EConvertError.Create(IntToStr(Year) + '-' + IntToStr(Month) + '-' + IntToStr(Day) + ' is not a valid date specification');
 end;
 
 procedure DecodeDate(aDate: TDateTime; out Year, Month, Day: Word);
@@ -4986,7 +4993,7 @@ end;
 function EncodeTime(Hour, Min, Sec, MSec: Word): TDateTime;
 begin
   if not TryEncodeTime(Hour, Min, Sec, MSec, Result) then
-    raise EConvertError.CreateFmt('%d:%d:%d.%d is not a valid time specification', [Hour, Min, Sec, MSec]);
+    raise EConvertError.Create(IntToStr(Hour) + ':' + IntToStr(Min) + ':' + IntToStr(Sec) + '.' + IntToStr(MSec) + ' is not a valid time specification');
 end;
 
 function IsLeapYear(Year: Word): Boolean;
@@ -5349,7 +5356,7 @@ procedure RaiseExecuteProcessFailed(const Path: AnsiString; code: Longint);
   its message is SExecuteProcessFailed, 'Failed to execute %s : %d'. }
 var e: EOSError;
 begin
-  e := EOSError.CreateFmt('Failed to execute %s : %d', [Path, code]);
+  e := EOSError.Create('Failed to execute ' + Path + ' : ' + IntToStr(code));
   e.ErrorCode := code;
   raise e;
 end;
@@ -5789,7 +5796,7 @@ begin
   if not TryStrToTime(S, Result, fs) then
     { FPC's exact wording — "is not a valid time", not "is an invalid time",
       which is what the integer arms say. Callers match on message text. }
-    raise EConvertError.CreateFmt('"%s" is not a valid time', [S]);
+    ConvertError(S, ' is not a valid time');
 end;
 
 { ParseDate results. The two failure classes are not cosmetic: FPC gives a
@@ -5907,7 +5914,7 @@ begin
   if code = dpInvalid then
     raise EConvertError.Create('Invalid date')
   else
-    raise EConvertError.CreateFmt('"%s" is not a valid date format', [S]);
+    ConvertError(S, ' is not a valid date format');
 end;
 
 function StrToDate(const S: string; const fs: TFormatSettings): TDateTime;
@@ -5969,7 +5976,7 @@ begin
   { time half first — see TryStrToDateTime }
   if ts <> '' then
     if not TryStrToTime(ts, tv, fs) then
-      raise EConvertError.CreateFmt('"%s" is not a valid time', [ts]);
+      ConvertError(ts, ' is not a valid time');
   if ds <> '' then
   begin
     code := ParseDate(ds, dv, fs);
@@ -6589,7 +6596,7 @@ end;
 function StringToGUID(const s: AnsiString): TGUID;
 begin
   if not TryStringToGUID(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is not a valid GUID value', [s]);
+    ConvertError(s, ' is not a valid GUID value');
 end;
 
 function IsEqualGUID(const a, b: TGUID): Boolean;
@@ -6981,7 +6988,7 @@ end;
 function StrToUInt64(const s: AnsiString): QWord;
 begin
   if not TryStrToUInt64(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 function TryStrToUInt(const s: AnsiString; out value: Cardinal): Boolean;
@@ -6999,7 +7006,7 @@ end;
 function StrToUInt(const s: AnsiString): Cardinal;
 begin
   if not TryStrToUInt(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 function TryStrToDWord(const s: AnsiString; out value: Cardinal): Boolean;
@@ -7764,7 +7771,7 @@ end;
 class function TByteHelper.Parse(const s: AnsiString): Byte;
 begin
   if not TByteHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TByteHelper.Size: Integer;
@@ -7850,7 +7857,7 @@ end;
 class function TShortIntHelper.Parse(const s: AnsiString): ShortInt;
 begin
   if not TShortIntHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TShortIntHelper.Size: Integer;
@@ -7936,7 +7943,7 @@ end;
 class function TSmallIntHelper.Parse(const s: AnsiString): SmallInt;
 begin
   if not TSmallIntHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TSmallIntHelper.Size: Integer;
@@ -8022,7 +8029,7 @@ end;
 class function TWordHelper.Parse(const s: AnsiString): Word;
 begin
   if not TWordHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TWordHelper.Size: Integer;
@@ -8108,7 +8115,7 @@ end;
 class function TCardinalHelper.Parse(const s: AnsiString): Cardinal;
 begin
   if not TCardinalHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TCardinalHelper.Size: Integer;
@@ -8194,7 +8201,7 @@ end;
 class function TIntegerHelper.Parse(const s: AnsiString): Integer;
 begin
   if not TIntegerHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TIntegerHelper.Size: Integer;
@@ -8278,7 +8285,7 @@ end;
 class function TInt64Helper.Parse(const s: AnsiString): Int64;
 begin
   if not TInt64Helper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TInt64Helper.Size: Integer;
@@ -8362,7 +8369,7 @@ end;
 class function TQWordHelper.Parse(const s: AnsiString): QWord;
 begin
   if not TQWordHelper.TryParse(s, Result) then
-    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+    ConvertError(s, ' is an invalid integer');
 end;
 
 class function TQWordHelper.Size: Integer;

@@ -1044,6 +1044,18 @@ function ExtractStrings(Separators, WhiteSpace: TSysCharSet; Content: PChar; Str
 
 implementation
 
+{ These errors are not made by CreateFmt: that kept Format, 20 KB with the float
+  printing, in every program with a list. }
+procedure ListIndexError(Index: Integer);
+begin
+  raise EListError.Create('List index (' + IntToStr(Index) + ') out of bounds');
+end;
+
+procedure LinesIndexError(i: Integer);
+begin
+  raise EStringListError.Create('List index (' + IntToStr(i) + ') out of bounds');
+end;
+
 { ============================ TStream ============================ }
 
 function TStream.GetPosition: Int64;
@@ -1370,9 +1382,9 @@ begin
   inherited Create(PalOpen(PChar(AFileName), flags, 438));   { 0666 }
   if FHandle < 0 then
     if (Mode and fmCreate) = fmCreate then
-      raise EFCreateError.CreateFmt('Unable to create file "%s": %s', [AFileName, SysErrorMessage(-FHandle)])
+      raise EFCreateError.Create('Unable to create file "' + AFileName + '": ' + SysErrorMessage(-FHandle))
     else
-      raise EFOpenError.CreateFmt('Unable to open file "%s": %s', [AFileName, SysErrorMessage(-FHandle)]);
+      raise EFOpenError.Create('Unable to open file "' + AFileName + '": ' + SysErrorMessage(-FHandle));
 end;
 
 destructor TFileStream.Destroy;
@@ -1477,11 +1489,6 @@ end;
 function TList.GetList: PPointerList;
 begin
   Result := PPointerList(FItems);
-end;
-
-procedure ListIndexError(Index: Integer);
-begin
-  raise EListError.CreateFmt('List index (%d) out of bounds', [Index]);
 end;
 
 function TList.GetItem(Index: Integer): Pointer;
@@ -1614,8 +1621,8 @@ end;
 procedure TList.Exchange(Index1, Index2: Integer);
 var t: Pointer;
 begin
-  if (Index1 < 0) or (Index1 >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [Index1]);
-  if (Index2 < 0) or (Index2 >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [Index2]);
+  if (Index1 < 0) or (Index1 >= FCount) then ListIndexError(Index1);
+  if (Index2 < 0) or (Index2 >= FCount) then ListIndexError(Index2);
   t := FItems[Index1];
   FItems[Index1] := FItems[Index2];
   FItems[Index2] := t;
@@ -1624,8 +1631,8 @@ end;
 procedure TList.Move(CurIndex, NewIndex: Integer);
 var t: Pointer; i: Integer;
 begin
-  if (CurIndex < 0) or (CurIndex >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [CurIndex]);
-  if (NewIndex < 0) or (NewIndex >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [NewIndex]);
+  if (CurIndex < 0) or (CurIndex >= FCount) then ListIndexError(CurIndex);
+  if (NewIndex < 0) or (NewIndex >= FCount) then ListIndexError(NewIndex);
   t := FItems[CurIndex];
   if CurIndex < NewIndex then
     for i := CurIndex to NewIndex - 1 do FItems[i] := FItems[i + 1]
@@ -1691,7 +1698,7 @@ end;
 
 procedure TList.SetCapacity(NewCapacity: Integer);
 begin
-  if NewCapacity < FCount then raise EListError.CreateFmt('List capacity (%d) exceeded.', [NewCapacity]);
+  if NewCapacity < FCount then raise EListError.Create('List capacity (' + IntToStr(NewCapacity) + ') exceeded.');
   SetLength(FItems, NewCapacity);
 end;
 
@@ -1708,7 +1715,7 @@ end;
 
 procedure TPersistent.AssignTo(Dest: TPersistent);
 begin
-  raise EConvertError.CreateFmt('Cannot assign a %s to a %s.', [ClassName, Dest.ClassName]);
+  raise EConvertError.Create('Cannot assign a ' + ClassName + ' to a ' + Dest.ClassName + '.');
 end;
 
 function TPersistent.GetOwner: TPersistent;
@@ -1852,7 +1859,7 @@ procedure TComponent.SetName(const NewName: string);
 begin
   if FName = NewName then Exit;
   if (NewName <> '') and not IsValidIdent(NewName) then
-    raise EComponentError.CreateFmt('"%s" is not a valid component name', [NewName]);
+    raise EComponentError.Create('"' + NewName + '" is not a valid component name');
   if FOwner <> nil then FOwner.ValidateRename(Self, FName, NewName)
   else ValidateRename(nil, FName, NewName);
   FName := NewName;
@@ -1861,7 +1868,7 @@ end;
 procedure TComponent.ValidateRename(AComponent: TComponent; const CurName, NewName: string);
 begin
   if (AComponent <> nil) and not SameText(CurName, NewName) and (FindComponent(NewName) <> nil) then
-    raise EComponentError.CreateFmt('Duplicate name: A component named "%s" already exists', [NewName]);
+    raise EComponentError.Create('Duplicate name: A component named "' + NewName + '" already exists');
 end;
 
 { ---- TComponentEnumerator ---- }
@@ -2730,7 +2737,7 @@ end;
 procedure TStringList.CheckIndex(Index: Integer);
 begin
   if (Index < 0) or (Index >= FCount) then
-    raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index]);
+    LinesIndexError(Index);
 end;
 
 procedure TStringList.Changed;
@@ -2755,7 +2762,7 @@ end;
 
 procedure TStringList.SetCapacity(NewCapacity: Integer);
 begin
-  if NewCapacity < 0 then raise EStringListError.CreateFmt('List capacity (%d) exceeded.', [NewCapacity]);
+  if NewCapacity < 0 then raise EStringListError.Create('List capacity (' + IntToStr(NewCapacity) + ') exceeded.');
   if NewCapacity >= FCount then SetLength(FList, NewCapacity);
 end;
 
@@ -2903,7 +2910,7 @@ procedure TStringList.InsertItem(Index: Integer; const S: string);
 var i: Integer;
 begin
   if (Index < 0) or (Index > FCount) then
-    raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index]);
+    LinesIndexError(Index);
   Changing;
   if FCount >= Length(FList) then
   begin
@@ -2954,8 +2961,8 @@ end;
 procedure TStringList.Exchange(Index1, Index2: Integer);
 var t: TStringItem;
 begin
-  if (Index1 < 0) or (Index1 >= FCount) then raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index1]);
-  if (Index2 < 0) or (Index2 >= FCount) then raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index2]);
+  if (Index1 < 0) or (Index1 >= FCount) then LinesIndexError(Index1);
+  if (Index2 < 0) or (Index2 >= FCount) then LinesIndexError(Index2);
   t := FList[Index1];
   FList[Index1] := FList[Index2];
   FList[Index2] := t;
@@ -3088,13 +3095,13 @@ end;
 procedure TBits.CheckBit(Bit: LongInt; InSize: Boolean);
 begin
   if (Bit < 0) or (InSize and (Bit >= FBSize)) then
-    raise EBitsError.CreateFmt('Invalid bit index : %d', [Bit]);
+    raise EBitsError.Create('Invalid bit index : ' + IntToStr(Bit));
 end;
 
 procedure TBits.Grow(NBit: LongInt);
 var n: Integer;
 begin
-  if NBit < 0 then raise EBitsError.CreateFmt('Invalid size for bit array : %d', [NBit]);
+  if NBit < 0 then raise EBitsError.Create('Invalid size for bit array : ' + IntToStr(NBit));
   n := (NBit + 31) div 32;
   if n > Length(FBits) then SetLength(FBits, n);
   if NBit > FBSize then FBSize := NBit;
@@ -3104,7 +3111,7 @@ procedure TBits.SetSize(Value: LongInt);
 var old, i: LongInt;
 begin
   old := FBSize;
-  if Value < 0 then raise EBitsError.CreateFmt('Invalid size for bit array : %d', [Value]);
+  if Value < 0 then raise EBitsError.Create('Invalid size for bit array : ' + IntToStr(Value));
   Grow(Value);
   FBSize := Value;
   { what a smaller size cuts off must read as off after growing again }
@@ -3751,7 +3758,7 @@ var old: TPersistentClass;
 begin
   old := GetClass(AClass.ClassName);
   if (old <> nil) and (old <> AClass) then
-    raise EFilerError.CreateFmt('A class named "%s" already exists', [AClass.ClassName]);
+    raise EFilerError.Create('A class named "' + AClass.ClassName + '" already exists');
   RegisterClassAlias(AClass, AClass.ClassName);
 end;
 
@@ -3787,7 +3794,7 @@ end;
 function FindClass(const AClassName: string): TPersistentClass;
 begin
   Result := GetClass(AClassName);
-  if Result = nil then raise EClassNotFound.CreateFmt('Class "%s" not found', [AClassName]);
+  if Result = nil then raise EClassNotFound.Create('Class "' + AClassName + '" not found');
 end;
 
 { ---- small helpers ---- }
