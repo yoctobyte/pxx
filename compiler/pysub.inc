@@ -6350,6 +6350,9 @@ begin
     n := PySubTypeMethArgs(t, m);
     if (n = 0) and (Pos(':' + t + '.' + m + ':', ':str.lower:str.upper:str.title:str.capitalize:str.isdigit:str.isalpha:') = 0) or
        (PySubTopDef(lo, i) >= 0) then Continue;
+    { `__getattr__ = dict.get` in a class; and `dict.get(self, k)` in a subclass
+      of dict passes over its own get: the parser does both }
+    if PySubInClassBody(i, lo) or (Tokens[i + 3].Kind = tkLParen) and (t <> 'str') then Continue;
     if Tokens[i + 3].Kind = tkLParen then
     begin
       { `str.strip(x, y)` is `(x).strip(y)` }

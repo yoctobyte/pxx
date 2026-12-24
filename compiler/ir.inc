@@ -7662,6 +7662,25 @@ begin
             (nm = 'TPyDict.fetch');
 end;
 
+var IRArgsBehindP1: Integer;   { the arguments after the one IRLowerCallArg gets, +1 }
+
+{ Does subtree n (its siblings included) hold a call that is no Variant? Boxed
+  for a Variant parameter it becomes a statement, and runs before the call its
+  argument belongs to is made. }
+function IRHasTypedCall(n, depth: Integer): Boolean;
+begin
+  Result := False;
+  while n >= 0 do
+  begin
+    if depth > 100 then begin Result := True; Exit; end;
+    if ((ASTKind[n] = AN_CALL) or (ASTKind[n] = AN_VIRTUAL_CALL) or (ASTKind[n] = AN_CALL_IND)) and
+       (IntToTypeKind(ASTTk[n]) <> tyVariant) then begin Result := True; Exit; end;
+    if IRHasTypedCall(ASTChildLeft(n), depth + 1) then begin Result := True; Exit; end;
+    n := ASTChildRight(n);
+    Inc(depth);
+  end;
+end;
+
 { The k-th argument VALUE of call n, or -1. }
 function IRCallArgNode(n, k: Integer): Integer;
 var a, i: Integer;
@@ -7993,7 +8012,10 @@ var argTk: TTypeKind;
   pvSinkIsProcVar: Boolean;
   tempIsByValueCopy: Boolean;
   fcBoxPi, fcObjPi, fcArg, fcBox: Integer;   { a fresh callable argument }
+    behind: Integer;   { the arguments after this one, or -1 }
 begin
+  behind := IRArgsBehindP1 - 1;
+  IRArgsBehindP1 := 0;
   if isRefArg then CheckVarArgWidth(cpi, pathIdx, argAST);
   if isRefArg then IRStrUniqueForByRefElem(cpi, pathIdx, argAST);
   { --os=nt: a program's own routine passed straight to a DLL routine is a
@@ -8741,6 +8763,7 @@ begin
        (Procs[ASTIVal[argAST]].RetType = tyVariant) and
        (ProcResultArgIdx[ASTIVal[argAST]] = -1) and
        (not IRCallHasClassArg(argAST)) and IRArgSlotConsumerOK(cpi) and
+       not (isNilPy and IRHasTypedCall(behind, 0)) and
        ABIRetViaHiddenDestProc(ASTIVal[argAST]) then
     begin
       caIdent := IRLowerAST(argAST);
@@ -21196,6 +21219,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
               ctorArgSlot := FindUMeth(classIdx - REC_UCLASS_BASE, UCtorName(classIdx - REC_UCLASS_BASE));
             if ctorArgSlot >= 0 then ctorArgCpi := UMthProc_[ctorArgSlot];
           end;
+          IRArgsBehindP1 := ASTRight[item] + 1;
           value := IRLowerCallArg(ctorArgCpi, pathIdx, ASTLeft[item], isRefArg);
         end;
 

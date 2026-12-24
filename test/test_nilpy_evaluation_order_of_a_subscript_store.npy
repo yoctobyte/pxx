@@ -1,0 +1,37 @@
+# The receiver of a subscript store runs before its index; dict.get as a class member
+order = []
+def idx(tag):
+    order.append(tag)
+    return 0
+rows = {1: [0, 0], 2: [0, 0]}
+def box(w):
+    order.append(w)
+    return rows[w]
+def val(v):
+    order.append("v")
+    return v
+box(1)[idx("i")] = box(2)[idx("j")] = val(7)
+print(order)
+order.clear()
+box(1)[idx("i")] = 5
+print(order)
+
+order = []
+def idx(tag):
+    order.append(tag)
+    return 2
+rows = {1: [0, 0], 2: 5}
+def box(w):
+    order.append(w)
+    return rows[w]
+print(box(2) * idx('i'), box(2) - idx('j'), box(1)[idx('k') - 1], box(2) < idx('l'), idx('m') in box(1), order)
+
+class B(dict):
+    __getattr__ = dict.get
+print(B(q=2).q, B(q=2).zz)
+class C(dict):
+    def get(self, k, d=None):
+        return ("mine", dict.get(self, k, d))
+print(C(a=1).get("a"), C(a=1).get("b", 5))
+print(list(map(str.strip, [" a ", "b "])), sorted(["b", "A"], key=str.lower))
+
