@@ -1026,20 +1026,41 @@ end;
 
 { names brought in by `using namespace X;` in scope (CtSUsing: a chain of
   cdkUsing decls with CtDFlags cdfImplicit, CtDTarget = the namespace) }
+{ the namespaces one CpLookupUsing has searched, stamped with its serial:
+  a namespace reached again (directives forming a diamond or a cycle) is
+  not searched again. It had not held the name the first time, or the
+  lookup would have ended there. Without this a failed lookup walked every
+  path through the directives to depth 16: llvm TextStubV5.cpp, with
+  `using namespace` for llvm, llvm::json and llvm::MachO over libstdc++'s
+  literals namespaces, ran over 30 minutes in CpParseQualifier's lookups }
+var
+  CpUsingSeen: array of Integer;
+  CpUsingSerial: Integer = 0;
+
 function CpLookupUsing(scope: Integer; const name: AnsiString; depth: Integer): Integer;
-var u, inner, d: Integer;
+var u, inner, d, old, i: Integer;
 begin
   Result := -1;
   if depth > 16 then Exit;
+  if depth = 0 then Inc(CpUsingSerial);
   u := CtSUsing[scope];
   while u >= 0 do
   begin
     inner := CpInnerOf(CtDTarget[u]);
     if inner >= 0 then
     begin
-      d := CtLookupHere(inner, name);
-      if d < 0 then d := CpLookupUsing(inner, name, depth + 1);
-      if d >= 0 then begin Result := d; Exit; end;
+      if inner >= Length(CpUsingSeen) then begin
+        old := Length(CpUsingSeen);
+        SetLength(CpUsingSeen, inner + 4096);
+        for i := old to Length(CpUsingSeen) - 1 do CpUsingSeen[i] := 0;
+      end;
+      if CpUsingSeen[inner] <> CpUsingSerial then
+      begin
+        CpUsingSeen[inner] := CpUsingSerial;
+        d := CtLookupHere(inner, name);
+        if d < 0 then d := CpLookupUsing(inner, name, depth + 1);
+        if d >= 0 then begin Result := d; Exit; end;
+      end;
     end;
     u := CtDPrev[u];   { the using-directive chain reuses CtDPrev }
   end;

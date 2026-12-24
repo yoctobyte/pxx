@@ -1557,11 +1557,23 @@ begin
 end;
 
 function CpStartsTypeAfterColon: Boolean;
-var save: Integer;
+var save, d: Integer;
 begin
   save := CpP;
   CpNext;
-  Result := CpStartsType;
+  { a name followed by `<` or `::`: what the name is decides it. Parsing
+    the whole template-id first parsed its arguments, which may name the
+    class being declared, not yet entered: `struct value_op_iterator :
+    iterator_adaptor_base<value_op_iterator, ..., value_op_iterator *>`
+    inside SDNode, "expected an expression" (llvm SelectionDAGNodes.h:1049,
+    about 90 CodeGen units) }
+  if CpIsIdent and ((CpPeek(1) = '<') or (CpPeek(1) = '::')) then
+  begin
+    d := CpLookup(CpTok);
+    Result := (CpPeek(1) = '::') or CpDeclIsType(d) or CpDeclIsTemplate(d);
+  end
+  else
+    Result := CpStartsType;
   CpRestore(save);
 end;
 

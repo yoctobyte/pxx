@@ -8,3 +8,30 @@ minutes at most.
 Next step: run it under `perf top` or stop it with gdb a few times to see
 where it spins; then cut the file down (it is mostly json::Object and
 Expected<...> handling of TBD v5 files).
+
+## Profile (claude-cxx, 2026-12-24 night)
+
+The time is all in the PARSER. gdb PC sampling (tools/pxx_pc_sample.py, a
+`-g` build of the compiler, gdb starting the compiler itself so ptrace is
+allowed; pxxprof gave nothing usable, every sample one vdso address) over
+minutes 1 to 5: CtLookupHere 26%, CtHashStr 22%, CpParseQualifier 18%,
+CtNameSlot 8%, CpLookupUsing 7%, CpLookupFrom 6%, CpPeek 5%. Backtraces
+are nearly all
+`CpParseSimpleDecl > CpParseInitializer > ... > CpParsePrimary >
+CpStartsType > CpParseQualifier > CpLookupFrom > CpLookupUsing/CpLookupBases`,
+some `... CpParseQualifier > CpParseTemplateArgs > CpParseTypeId >
+... > CpParseDecltype`, inside function bodies.
+
+Tried, did not fix it (still over 29 minutes):
+- CpLookupUsing searching each namespace once per lookup (a stamp; kept,
+  as it gives the same answers and bounds diamonds);
+- caching CpStartsType's answer per token while CpScope, CtDN and CtSN
+  are unchanged (reverted).
+
+Next: find WHICH statement. A breakpoint can print CpP (gdb sees the
+globals of a -g build only by their mangled DWARF names; try `info
+variables CpP`), or bisect TextStubV5.cpp's functions with -E and a copy.
+The repeated CpStartsType > CpParseQualifier stack points at a primary
+expression whose qualifier is reparsed many times, probably a backtracking
+loop (a statement tried as a declaration, then as an expression, at every
+nesting level).
