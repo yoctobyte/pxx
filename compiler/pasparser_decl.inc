@@ -281,7 +281,10 @@ begin
   packHere := TokPackEnum[TokPos - 1];
   Next; ordinal := 0;
   done := False;
-  while (CurTok.Kind = tkIdent) and not done do
+  { True and False can name members of a scoped enum: they are said with the
+    type's name in front. FPC's own TUseBoolStrs is one. }
+  while ((CurTok.Kind = tkIdent) or
+         (EnumTypeScoped[etid] and (CurTok.Kind in [tkTrue, tkFalse]))) and not done do
   begin
     { Optional explicit ordinal: `(a = 1, b = 5, c)` -- a value sets the
       member's ordinal; the next valueless member continues from value+1
@@ -5872,6 +5875,8 @@ begin
   StaticDirectiveAheadInMethodHeader := r;
 end;
 
+function ParseArrayOfConstElem(var tk: TTypeKind): Boolean; forward;
+
 procedure ParseRecordMethodDecl(ci: Integer; isObjectType: Boolean; vis: Integer);
 { A method SIGNATURE inside an advanced record ({$modeswitch advancedrecords} in FPC; its
   own RTL leans on it — TPoint/TSize/TRect are all advanced records).
@@ -6088,7 +6093,7 @@ begin
         Next;
         Expect(tkOf, 'of');
         rmIsArr := True;
-        curTk := ParseTypeKind;
+        if not ParseArrayOfConstElem(curTk) then curTk := ParseTypeKind;
         rmSig := -1;
       end
       { ...and the NAMED array type, which this parser did not know about at all

@@ -4971,13 +4971,18 @@ var
   { EVERY range RttiRoMark saw (VMTs, class headers, prop/meth/field arrays,
     parameter blobs), whatever the RO decision. The DCE reads it: a pointer
     from inside RTTI to a class is metadata, not a reference that can bring
-    an instance into being (DceClassDataReached). }
+    an instance into being (DceClassRoots). }
   RttiAllS, RttiAllE : array of Integer;
   RttiAllCount : Integer;
   { The Data[] spans EmitRTTI and EmitTypeInfoHeaders wrote (-1 = none).
     The first is metadata; the second is what TypeInfo(X) in code names, and
     the DCE counts a live reference to it as a reference to a class. }
   RttiSpanS, RttiSpanE, TiSpanS, TiSpanE : Integer;
+  { where class ci's own property/method/field/interface tables start in Data[]
+    (-1 = none); they end where the next class's start, the last one's at
+    RttiBodiesEnd. The DCE reads whose table a pointer or a method slot is in. }
+  UClsRttiBodyS : array[0..MAX_UCLASS-1] of Integer;
+  RttiBodiesEnd : Integer;
   { DescKindSeen[k]: some record or class descriptor carries a member of
     kind k (1 string .. 7 promo, 8 a class field's management-operator
     record). A dispatch arm for a kind no descriptor carries cannot run, and

@@ -156,35 +156,96 @@ type
     Every other member here works today. The declaration stays platonic rather
     than being respelled as a method, per CLAUDE.md's no-compiler-appeasement
     rule; it starts working when that bug is fixed, with no change here. }
+  {$SCOPEDENUMS ON}
+  {$ifdef PXX_ENUM_TRUE_FALSE}
+  TUseBoolStrs = (False, True);
+  {$else}
+  TUseBoolStrs = (UseFalse, UseTrue);   { an older compiler refuses the names }
+  {$endif}
+  TStringSplitOptions = (None, ExcludeEmpty);
+  {$SCOPEDENUMS OFF}
+
   TStringHelper = type helper for AnsiString
   private
     { private because FPC declares it private -- `s.GetLength` is an
       `Illegal qualifier` there, so exposing it here would be a divergence
       invented to work around the property gap. }
     function GetLength: SizeInt;
+    function GetChar(Index: SizeInt): Char;
   public
     property Length: SizeInt read GetLength;
     function IsEmpty: Boolean;
     function ToUpper: AnsiString;
     function ToLower: AnsiString;
-    function Trim: AnsiString;
-    function TrimLeft: AnsiString;
-    function TrimRight: AnsiString;
+    function Trim: AnsiString; overload;
+    function TrimLeft: AnsiString; overload;
+    function TrimRight: AnsiString; overload;
     function Substring(AStartIndex: SizeInt): AnsiString; overload;
     function Substring(AStartIndex: SizeInt; ALen: SizeInt): AnsiString; overload;
     function IndexOf(const AValue: AnsiString): SizeInt; overload;
     function IndexOf(const AValue: AnsiString; StartIndex: SizeInt): SizeInt; overload;
-    function LastIndexOf(const AValue: AnsiString): SizeInt;
-    function StartsWith(const AValue: AnsiString): Boolean;
-    function EndsWith(const AValue: AnsiString): Boolean;
+    function LastIndexOf(const AValue: AnsiString): SizeInt; overload;
+    function StartsWith(const AValue: AnsiString): Boolean; overload;
+    function EndsWith(const AValue: AnsiString): Boolean; overload;
     function Contains(const AValue: AnsiString): Boolean;
     function Replace(const OldValue, NewValue: AnsiString): AnsiString; overload;
     function Replace(const OldValue, NewValue: AnsiString; Flags: TReplaceFlags): AnsiString; overload;
-    function Split(const Separators: array of Char): TStringArray;
+    function Split(const Separators: array of Char): TStringArray; overload;
     function PadLeft(ATotalWidth: SizeInt): AnsiString; overload;
     function PadLeft(ATotalWidth: SizeInt; PaddingChar: Char): AnsiString; overload;
     function PadRight(ATotalWidth: SizeInt): AnsiString; overload;
     function PadRight(ATotalWidth: SizeInt; PaddingChar: Char): AnsiString; overload;
+    { the rest of FPC's TStringHelper; positions count from 0 }
+    class function Compare(const A, B: AnsiString): Integer; overload; static;
+    class function Compare(const A, B: AnsiString; IgnoreCase: Boolean): Integer; overload; static;
+    class function CompareOrdinal(const A, B: AnsiString): Integer; static;
+    class function CompareText(const A, B: AnsiString): Integer; static;
+    class function Create(C: Char; Count: SizeInt): AnsiString; static;
+    class function EndsText(const SubText, Text: AnsiString): Boolean; static;
+    {$ifdef PXX_ENUM_TRUE_FALSE}   { nor does an older compiler take this one }
+    class function Format(const Fmt: AnsiString; const Args: array of const): AnsiString; static;
+    {$endif}
+    class function IsNullOrEmpty(const A: AnsiString): Boolean; static;
+    class function IsNullOrWhiteSpace(const A: AnsiString): Boolean; static;
+    class function Join(const Separator: AnsiString; const Values: array of AnsiString): AnsiString; static;
+    class function LowerCase(const A: AnsiString): AnsiString; static;
+    class function UpperCase(const A: AnsiString): AnsiString; static;
+    function CompareTo(const B: AnsiString): Integer;
+    function Equals(const B: AnsiString): Boolean;
+    function CountChar(C: Char): SizeInt;
+    function DeQuotedString: AnsiString; overload;
+    function DeQuotedString(Quote: Char): AnsiString; overload;
+    function QuotedString: AnsiString; overload;
+    function QuotedString(Quote: Char): AnsiString; overload;
+    function StartsWith(const AValue: AnsiString; IgnoreCase: Boolean): Boolean; overload;
+    function EndsWith(const AValue: AnsiString; IgnoreCase: Boolean): Boolean; overload;
+    function IndexOfAny(const AnyOf: array of Char): SizeInt; overload;
+    function IndexOfAny(const AnyOf: array of Char; StartIndex: SizeInt): SizeInt; overload;
+    function LastIndexOfAny(const AnyOf: array of Char): SizeInt;
+    function LastIndexOf(const AValue: AnsiString; StartIndex: SizeInt): SizeInt; overload;
+    function Insert(StartIndex: SizeInt; const AValue: AnsiString): AnsiString;
+    function Remove(StartIndex: SizeInt): AnsiString; overload;
+    function Remove(StartIndex, ACount: SizeInt): AnsiString; overload;
+    function IsDelimiter(const Delimiters: AnsiString; Index: SizeInt): Boolean;
+    function LastDelimiter(const Delims: AnsiString): SizeInt;
+    function Split(const Separators: array of Char; ACount: SizeInt): TStringArray; overload;
+    function Split(const Separators: array of Char; Options: TStringSplitOptions): TStringArray; overload;
+    function Split(const Separators: array of AnsiString): TStringArray; overload;
+    function Split(const Separators: array of AnsiString; Options: TStringSplitOptions): TStringArray; overload;
+    function ToBoolean: Boolean;
+    function ToInteger: Integer;
+    function ToInt64: Int64;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function ToLowerInvariant: AnsiString;
+    function ToUpperInvariant: AnsiString;
+    function Trim(const ATrimChars: array of Char): AnsiString; overload;
+    function TrimLeft(const ATrimChars: array of Char): AnsiString; overload;
+    function TrimRight(const ATrimChars: array of Char): AnsiString; overload;
+    function TrimStart(const ATrimChars: array of Char): AnsiString;
+    function TrimEnd(const ATrimChars: array of Char): AnsiString;
+    property Chars[Index: SizeInt]: Char read GetChar;
   end;
 
   { FPC SysUtils event-log severity (eventlog.pp et al). }
@@ -671,6 +732,7 @@ function TryStrToQWord(const s: AnsiString; var value: QWord): Boolean;
   on anything else (FPC raises; this RTL's other StrTo* return a default rather than raise,
   and this follows them). }
 function StrToBool(const s: AnsiString): Boolean;
+function TryStrToBool(const s: AnsiString; out value: Boolean): Boolean;
 function StrToBoolDef(const s: AnsiString; def: Boolean): Boolean;
 
 { FPC's UTF-8 <-> UnicodeString converters.
@@ -1748,6 +1810,297 @@ function MSecsToTimeStamp(MSecs: Double): TTimeStamp;
 { 0: this unit's clock is UTC (see Now) }
 function GetLocalTimeOffset: Integer;
 
+{ ---- helpers on the simple types: `i.ToString`, `Integer.Parse(s)` ---- }
+type
+  TByteHelper = type helper for Byte
+  const
+    MinValue = 0;
+    MaxValue = 255;
+  public
+    class function Parse(const s: AnsiString): Byte; static;
+    class function TryParse(const s: AnsiString; out value: Byte): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: Byte): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): Byte;
+    function ClearBit(const Index: Integer): Byte;
+    function ToggleBit(const Index: Integer): Byte;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TShortIntHelper = type helper for ShortInt
+  const
+    MinValue = -128;
+    MaxValue = 127;
+  public
+    class function Parse(const s: AnsiString): ShortInt; static;
+    class function TryParse(const s: AnsiString; out value: ShortInt): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: ShortInt): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): ShortInt;
+    function ClearBit(const Index: Integer): ShortInt;
+    function ToggleBit(const Index: Integer): ShortInt;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TSmallIntHelper = type helper for SmallInt
+  const
+    MinValue = -32768;
+    MaxValue = 32767;
+  public
+    class function Parse(const s: AnsiString): SmallInt; static;
+    class function TryParse(const s: AnsiString; out value: SmallInt): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: SmallInt): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): SmallInt;
+    function ClearBit(const Index: Integer): SmallInt;
+    function ToggleBit(const Index: Integer): SmallInt;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TWordHelper = type helper for Word
+  const
+    MinValue = 0;
+    MaxValue = 65535;
+  public
+    class function Parse(const s: AnsiString): Word; static;
+    class function TryParse(const s: AnsiString; out value: Word): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: Word): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): Word;
+    function ClearBit(const Index: Integer): Word;
+    function ToggleBit(const Index: Integer): Word;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TCardinalHelper = type helper for Cardinal
+  const
+    MinValue = 0;
+    MaxValue = 4294967295;
+  public
+    class function Parse(const s: AnsiString): Cardinal; static;
+    class function TryParse(const s: AnsiString; out value: Cardinal): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: Cardinal): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): Cardinal;
+    function ClearBit(const Index: Integer): Cardinal;
+    function ToggleBit(const Index: Integer): Cardinal;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TIntegerHelper = type helper for Integer
+  const
+    MinValue = Integer($80000000);
+    MaxValue = 2147483647;
+  public
+    class function Parse(const s: AnsiString): Integer; static;
+    class function TryParse(const s: AnsiString; out value: Integer): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: Integer): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): Integer;
+    function ClearBit(const Index: Integer): Integer;
+    function ToggleBit(const Index: Integer): Integer;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TInt64Helper = type helper for Int64
+  const
+    MinValue = Low(Int64);
+    MaxValue = High(Int64);
+  public
+    class function Parse(const s: AnsiString): Int64; static;
+    class function TryParse(const s: AnsiString; out value: Int64): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: Int64): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): Int64;
+    function ClearBit(const Index: Integer): Int64;
+    function ToggleBit(const Index: Integer): Int64;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TQWordHelper = type helper for QWord
+  const
+    MinValue = QWord(0);
+    MaxValue = High(QWord);
+  public
+    class function Parse(const s: AnsiString): QWord; static;
+    class function TryParse(const s: AnsiString; out value: QWord): Boolean; static;
+    class function Size: Integer; static;
+    class function ToString(const value: QWord): AnsiString; overload; static;
+    function ToString: AnsiString; overload;
+    function ToHexString: AnsiString; overload;
+    function ToHexString(const MinDigits: Integer): AnsiString; overload;
+    function ToBinString: AnsiString;
+    function ToBoolean: Boolean;
+    function ToSingle: Single;
+    function ToDouble: Double;
+    function ToExtended: Double;
+    function SetBit(const Index: Integer): QWord;
+    function ClearBit(const Index: Integer): QWord;
+    function ToggleBit(const Index: Integer): QWord;
+    function TestBit(const Index: Integer): Boolean;
+  end;
+
+  TDoubleHelper = type helper for Double
+  const
+    Epsilon = 4.9406564584124654e-324;
+    MaxValue = 1.7976931348623157e308;
+    MinValue = -1.7976931348623157e308;
+  private
+    function GetSign: Boolean;
+  public
+    class function Parse(const s: AnsiString): Double; overload; static;
+    class function Parse(const s: AnsiString; const fs: TFormatSettings): Double; overload; static;
+    class function TryParse(const s: AnsiString; out value: Double): Boolean; overload; static;
+    class function TryParse(const s: AnsiString; out value: Double; const fs: TFormatSettings): Boolean; overload; static;
+    class function Size: Integer; static;
+    function IsNan: Boolean;
+    function IsInfinity: Boolean;
+    function IsPositiveInfinity: Boolean;
+    function IsNegativeInfinity: Boolean;
+    function Exponent: Integer;
+    function Fraction: Double;
+    function ToString: AnsiString; overload;
+    function ToString(const fs: TFormatSettings): AnsiString; overload;
+    function ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer): AnsiString; overload;
+    function ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer; const fs: TFormatSettings): AnsiString; overload;
+    property Sign: Boolean read GetSign;
+  end;
+
+  TSingleHelper = type helper for Single
+  const
+    Epsilon = 1.4012984643248171e-45;
+    MaxValue = 3.4028234663852886e38;
+    MinValue = -3.4028234663852886e38;
+  private
+    function GetSign: Boolean;
+  public
+    class function Parse(const s: AnsiString): Single; overload; static;
+    class function Parse(const s: AnsiString; const fs: TFormatSettings): Single; overload; static;
+    class function TryParse(const s: AnsiString; out value: Single): Boolean; overload; static;
+    class function TryParse(const s: AnsiString; out value: Single; const fs: TFormatSettings): Boolean; overload; static;
+    class function Size: Integer; static;
+    function IsNan: Boolean;
+    function IsInfinity: Boolean;
+    function IsPositiveInfinity: Boolean;
+    function IsNegativeInfinity: Boolean;
+    function Exponent: Integer;
+    function Fraction: Double;
+    function ToString: AnsiString; overload;
+    function ToString(const fs: TFormatSettings): AnsiString; overload;
+    function ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer): AnsiString; overload;
+    function ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer; const fs: TFormatSettings): AnsiString; overload;
+    property Sign: Boolean read GetSign;
+  end;
+
+  TBooleanHelper = type helper for Boolean
+    class function Parse(const s: AnsiString): Boolean; static;
+    class function TryParse(const s: AnsiString; out value: Boolean): Boolean; static;
+    class function Size: Integer; static;
+    function ToInteger: Integer;
+    function ToString: AnsiString; overload;
+    function ToString(UseBoolStrs: TUseBoolStrs): AnsiString; overload;
+  end;
+
+  { Grows as it is appended to; positions count from 0 }
+  TStringBuilder = class
+  private
+    FData: AnsiString;
+    FLength: Integer;
+    function GetChar(Index: Integer): Char;
+    procedure SetChar(Index: Integer; c: Char);
+    procedure SetLen(n: Integer);
+    function GetCapacity: Integer;
+    procedure SetCapacity(n: Integer);
+    procedure CheckRange(Start, Count: Integer);
+  public
+    constructor Create; overload;
+    constructor Create(ACapacity: Integer); overload;
+    constructor Create(const s: AnsiString); overload;
+    function Append(const s: AnsiString): TStringBuilder; overload;
+    function Append(const s: AnsiString; Start, Count: Integer): TStringBuilder; overload;
+    function Append(c: Char): TStringBuilder; overload;
+    function Append(c: Char; Count: Integer): TStringBuilder; overload;
+    function Append(v: Integer): TStringBuilder; overload;
+    function Append(v: Cardinal): TStringBuilder; overload;
+    function Append(v: Int64): TStringBuilder; overload;
+    function Append(v: QWord): TStringBuilder; overload;
+    function Append(v: Boolean): TStringBuilder; overload;
+    function Append(const v: Double): TStringBuilder; overload;
+    function AppendFormat(const Fmt: AnsiString; const Args: array of const): TStringBuilder;
+    function AppendLine: TStringBuilder; overload;
+    function AppendLine(const s: AnsiString): TStringBuilder; overload;
+    procedure Clear;
+    function EnsureCapacity(n: Integer): Integer;
+    function Equals(sb: TStringBuilder): Boolean;
+    function Insert(Index: Integer; const s: AnsiString): TStringBuilder; overload;
+    function Insert(Index: Integer; const s: AnsiString; Count: Integer): TStringBuilder; overload;
+    function Insert(Index: Integer; v: Integer): TStringBuilder; overload;
+    function Remove(Start, Count: Integer): TStringBuilder;
+    function Replace(const OldValue, NewValue: AnsiString): TStringBuilder; overload;
+    function Replace(const OldValue, NewValue: AnsiString; Start, Count: Integer): TStringBuilder; overload;
+    function ToString: AnsiString; overload;
+    function ToString(Start, Count: Integer): AnsiString; overload;
+    property Chars[Index: Integer]: Char read GetChar write SetChar; default;
+    property Length: Integer read FLength write SetLen;
+    property Capacity: Integer read GetCapacity write SetCapacity;
+  end;
+
 implementation
 
 function StringOfChar(ch: Char; count: Integer): AnsiString;
@@ -1821,16 +2174,18 @@ begin
   else Result := def;
 end;
 
+function TryStrToBool(const s: AnsiString; out value: Boolean): Boolean;
+begin
+  value := StrToBoolDef(s, False);
+  Result := value or not StrToBoolDef(s, True);
+end;
+
 function StrToBool(const s: AnsiString): Boolean;
-var t: AnsiString; f: Double;
 begin
   { FPC parity: raises EConvertError on a string that is neither a boolean
     word nor numeric (this RTL used to return False silently). }
-  t := LowerCase(Trim(s));
-  if t = 'true' then Result := True
-  else if t = 'false' then Result := False
-  else if TryStrToFloat(t, f) then Result := (f <> 0)
-  else raise EConvertError.CreateFmt('"%s" is not a valid boolean', [s]);
+  if not TryStrToBool(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is not a valid boolean', [s]);
 end;
 
 { Both bodies are a bare assignment ON PURPOSE -- see the declaration. The store carries the
@@ -7022,6 +7377,1476 @@ end;
 function GetLocalTimeOffset: Integer;
 begin
   Result := 0;
+end;
+
+function HelperIsOneOf(c: Char; const Set_: array of Char): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := 0 to High(Set_) do
+    if Set_[i] = c then Exit;
+  Result := False;
+end;
+
+procedure HelperDropEmpty(var a: TStringArray);
+var i, n: Integer;
+begin
+  n := 0;
+  for i := 0 to High(a) do
+    if a[i] <> '' then
+    begin
+      if n <> i then a[n] := a[i];
+      Inc(n);
+    end;
+  SetLength(a, n);
+end;
+
+function TStringHelper.GetChar(Index: SizeInt): Char;
+begin
+  Result := Self[Index + 1];
+end;
+
+class function TStringHelper.Compare(const A, B: AnsiString): Integer;
+begin
+  Result := CompareStr(A, B);
+end;
+
+class function TStringHelper.Compare(const A, B: AnsiString; IgnoreCase: Boolean): Integer;
+begin
+  if IgnoreCase then Result := SysUtils.CompareText(A, B) else Result := CompareStr(A, B);
+end;
+
+class function TStringHelper.CompareOrdinal(const A, B: AnsiString): Integer;
+begin
+  Result := CompareStr(A, B);
+end;
+
+class function TStringHelper.CompareText(const A, B: AnsiString): Integer;
+begin
+  Result := SysUtils.CompareText(A, B);
+end;
+
+class function TStringHelper.Create(C: Char; Count: SizeInt): AnsiString;
+begin
+  Result := StringOfChar(C, Count);
+end;
+
+class function TStringHelper.EndsText(const SubText, Text: AnsiString): Boolean;
+begin
+  Result := Text.EndsWith(SubText, True);
+end;
+
+{$ifdef PXX_ENUM_TRUE_FALSE}
+class function TStringHelper.Format(const Fmt: AnsiString; const Args: array of const): AnsiString;
+begin
+  Result := SysUtils.Format(Fmt, Args);
+end;
+{$endif}
+
+class function TStringHelper.IsNullOrEmpty(const A: AnsiString): Boolean;
+begin
+  Result := A = '';
+end;
+
+class function TStringHelper.IsNullOrWhiteSpace(const A: AnsiString): Boolean;
+begin
+  Result := SysUtils.Trim(A) = '';
+end;
+
+class function TStringHelper.Join(const Separator: AnsiString; const Values: array of AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to High(Values) do
+  begin
+    if i > 0 then Result := Result + Separator;
+    Result := Result + Values[i];
+  end;
+end;
+
+class function TStringHelper.LowerCase(const A: AnsiString): AnsiString;
+begin
+  Result := SysUtils.LowerCase(A);
+end;
+
+class function TStringHelper.UpperCase(const A: AnsiString): AnsiString;
+begin
+  Result := SysUtils.UpperCase(A);
+end;
+
+function TStringHelper.CompareTo(const B: AnsiString): Integer;
+begin
+  Result := CompareStr(Self, B);
+end;
+
+function TStringHelper.Equals(const B: AnsiString): Boolean;
+begin
+  Result := Self = B;
+end;
+
+function TStringHelper.CountChar(C: Char): SizeInt;
+var i: SizeInt;
+begin
+  Result := 0;
+  for i := 1 to System.Length(Self) do
+    if Self[i] = C then Inc(Result);
+end;
+
+function TStringHelper.DeQuotedString: AnsiString;
+begin
+  Result := AnsiDequotedStr(Self, #39);
+end;
+
+function TStringHelper.DeQuotedString(Quote: Char): AnsiString;
+begin
+  Result := AnsiDequotedStr(Self, Quote);
+end;
+
+function TStringHelper.QuotedString: AnsiString;
+begin
+  Result := QuotedStr(Self);
+end;
+
+function TStringHelper.QuotedString(Quote: Char): AnsiString;
+begin
+  Result := AnsiQuotedStr(Self, Quote);
+end;
+
+function TStringHelper.StartsWith(const AValue: AnsiString; IgnoreCase: Boolean): Boolean;
+var t: AnsiString;
+begin
+  t := Copy(Self, 1, System.Length(AValue));
+  if IgnoreCase then Result := SameText(t, AValue) else Result := t = AValue;
+end;
+
+function TStringHelper.EndsWith(const AValue: AnsiString; IgnoreCase: Boolean): Boolean;
+var t: AnsiString;
+begin
+  t := Copy(Self, System.Length(Self) - System.Length(AValue) + 1, System.Length(AValue));
+  if IgnoreCase then Result := SameText(t, AValue) else Result := t = AValue;
+end;
+
+function TStringHelper.IndexOfAny(const AnyOf: array of Char): SizeInt;
+begin
+  Result := IndexOfAny(AnyOf, 0);
+end;
+
+function TStringHelper.IndexOfAny(const AnyOf: array of Char; StartIndex: SizeInt): SizeInt;
+begin
+  Result := StartIndex;
+  while Result < System.Length(Self) do
+  begin
+    if HelperIsOneOf(Self[Result + 1], AnyOf) then Exit;
+    Inc(Result);
+  end;
+  Result := -1;
+end;
+
+function TStringHelper.LastIndexOfAny(const AnyOf: array of Char): SizeInt;
+begin
+  Result := System.Length(Self) - 1;
+  while (Result >= 0) and not HelperIsOneOf(Self[Result + 1], AnyOf) do Dec(Result);
+end;
+
+function TStringHelper.LastIndexOf(const AValue: AnsiString; StartIndex: SizeInt): SizeInt;
+var t: AnsiString;
+begin
+  t := Copy(Self, 1, StartIndex + 1);
+  Result := t.LastIndexOf(AValue);
+end;
+
+function TStringHelper.Insert(StartIndex: SizeInt; const AValue: AnsiString): AnsiString;
+begin
+  System.Insert(AValue, Self, StartIndex + 1);   { FPC's changes the string as well }
+  Result := Self;
+end;
+
+function TStringHelper.Remove(StartIndex: SizeInt): AnsiString;
+begin
+  Result := Copy(Self, 1, StartIndex);
+end;
+
+function TStringHelper.Remove(StartIndex, ACount: SizeInt): AnsiString;
+begin
+  Result := Copy(Self, 1, StartIndex) + Copy(Self, StartIndex + ACount + 1, System.Length(Self));
+end;
+
+function TStringHelper.IsDelimiter(const Delimiters: AnsiString; Index: SizeInt): Boolean;
+begin
+  Result := SysUtils.IsDelimiter(Delimiters, Self, Index + 1);
+end;
+
+function TStringHelper.LastDelimiter(const Delims: AnsiString): SizeInt;
+begin
+  Result := SysUtils.LastDelimiter(Delims, Self) - 1;
+end;
+
+function TStringHelper.Split(const Separators: array of Char; ACount: SizeInt): TStringArray;
+begin
+  Result := Split(Separators);
+  if System.Length(Result) > ACount then SetLength(Result, ACount);   { FPC drops the rest }
+end;
+
+function TStringHelper.Split(const Separators: array of Char; Options: TStringSplitOptions): TStringArray;
+begin
+  Result := Split(Separators);
+  if Options = TStringSplitOptions.ExcludeEmpty then HelperDropEmpty(Result);
+end;
+
+function TStringHelper.Split(const Separators: array of AnsiString): TStringArray;
+var i, k, n, start: SizeInt;
+begin
+  Result := nil;
+  n := 0;
+  start := 1;
+  i := 1;
+  while i <= System.Length(Self) do
+  begin
+    k := High(Separators);
+    while (k >= 0) and ((Separators[k] = '') or
+          (Copy(Self, i, System.Length(Separators[k])) <> Separators[k])) do Dec(k);
+    if k < 0 then Inc(i)
+    else
+    begin
+      SetLength(Result, n + 1);
+      Result[n] := Copy(Self, start, i - start);
+      Inc(n);
+      i := i + System.Length(Separators[k]);
+      start := i;
+    end;
+  end;
+  SetLength(Result, n + 1);
+  Result[n] := Copy(Self, start, System.Length(Self));
+end;
+
+function TStringHelper.Split(const Separators: array of AnsiString; Options: TStringSplitOptions): TStringArray;
+begin
+  Result := Split(Separators);
+  if Options = TStringSplitOptions.ExcludeEmpty then HelperDropEmpty(Result);
+end;
+
+function TStringHelper.ToBoolean: Boolean;
+begin
+  Result := StrToBool(Self);
+end;
+
+function TStringHelper.ToInteger: Integer;
+begin
+  Result := StrToInt(Self);
+end;
+
+function TStringHelper.ToInt64: Int64;
+begin
+  Result := StrToInt64(Self);
+end;
+
+function TStringHelper.ToSingle: Single;
+begin
+  Result := StrToFloat(Self);
+end;
+
+function TStringHelper.ToDouble: Double;
+begin
+  Result := StrToFloat(Self);
+end;
+
+function TStringHelper.ToExtended: Double;
+begin
+  Result := StrToFloat(Self);
+end;
+
+function TStringHelper.ToLowerInvariant: AnsiString;
+begin
+  Result := SysUtils.LowerCase(Self);
+end;
+
+function TStringHelper.ToUpperInvariant: AnsiString;
+begin
+  Result := SysUtils.UpperCase(Self);
+end;
+
+function TStringHelper.Trim(const ATrimChars: array of Char): AnsiString;
+var a, b: SizeInt;
+begin
+  a := 1;
+  b := System.Length(Self);
+  while (a <= b) and HelperIsOneOf(Self[a], ATrimChars) do Inc(a);
+  while (b >= a) and HelperIsOneOf(Self[b], ATrimChars) do Dec(b);
+  Result := Copy(Self, a, b - a + 1);
+end;
+
+function TStringHelper.TrimLeft(const ATrimChars: array of Char): AnsiString;
+var a: SizeInt;
+begin
+  a := 1;
+  while (a <= System.Length(Self)) and HelperIsOneOf(Self[a], ATrimChars) do Inc(a);
+  Result := Copy(Self, a, System.Length(Self));
+end;
+
+function TStringHelper.TrimRight(const ATrimChars: array of Char): AnsiString;
+var b: SizeInt;
+begin
+  b := System.Length(Self);
+  while (b > 0) and HelperIsOneOf(Self[b], ATrimChars) do Dec(b);
+  Result := Copy(Self, 1, b);
+end;
+
+function TStringHelper.TrimStart(const ATrimChars: array of Char): AnsiString;
+begin
+  Result := TrimLeft(ATrimChars);
+end;
+
+function TStringHelper.TrimEnd(const ATrimChars: array of Char): AnsiString;
+begin
+  Result := TrimRight(ATrimChars);
+end;
+
+{ ---- helpers on the simple types ---- }
+
+{ the low `size` bytes of v in hex (4) or binary (1), at least `digits` long }
+function HelperBits(v: Int64; size, bitsPer, digits: Integer): AnsiString;
+var d: Integer;
+begin
+  Result := '';
+  while size * 8 > Length(Result) * bitsPer do
+  begin
+    d := v and ((1 shl bitsPer) - 1);
+    v := v shr bitsPer;
+    Result := Copy('0123456789ABCDEF', d + 1, 1) + Result;
+  end;
+  d := 1;
+  while (d < Length(Result)) and (Length(Result) - d + 1 > digits) and (Result[d] = '0') do Inc(d);
+  Result := StringOfChar('0', digits - Length(Result)) + Copy(Result, d, Length(Result));
+end;
+
+class function TByteHelper.TryParse(const s: AnsiString; out value: Byte): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= 0) and (n <= 255);
+  if Result then value := n else value := 0;
+end;
+
+class function TByteHelper.Parse(const s: AnsiString): Byte;
+begin
+  if not TByteHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TByteHelper.Size: Integer;
+begin
+  Result := 1;
+end;
+
+class function TByteHelper.ToString(const value: Byte): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TByteHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TByteHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 4, MinDigits);
+end;
+
+function TByteHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 4, 2);
+end;
+
+function TByteHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 1, 8);
+end;
+
+function TByteHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TByteHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TByteHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TByteHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TByteHelper.SetBit(const Index: Integer): Byte;
+begin
+  Self := Byte(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TByteHelper.ClearBit(const Index: Integer): Byte;
+begin
+  Self := Byte(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TByteHelper.ToggleBit(const Index: Integer): Byte;
+begin
+  Self := Byte(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TByteHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TShortIntHelper.TryParse(const s: AnsiString; out value: ShortInt): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= -128) and (n <= 127);
+  if Result then value := n else value := 0;
+end;
+
+class function TShortIntHelper.Parse(const s: AnsiString): ShortInt;
+begin
+  if not TShortIntHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TShortIntHelper.Size: Integer;
+begin
+  Result := 1;
+end;
+
+class function TShortIntHelper.ToString(const value: ShortInt): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TShortIntHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TShortIntHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 4, MinDigits);
+end;
+
+function TShortIntHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 4, 2);
+end;
+
+function TShortIntHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 1, 1, 8);
+end;
+
+function TShortIntHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TShortIntHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TShortIntHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TShortIntHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TShortIntHelper.SetBit(const Index: Integer): ShortInt;
+begin
+  Self := ShortInt(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TShortIntHelper.ClearBit(const Index: Integer): ShortInt;
+begin
+  Self := ShortInt(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TShortIntHelper.ToggleBit(const Index: Integer): ShortInt;
+begin
+  Self := ShortInt(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TShortIntHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TSmallIntHelper.TryParse(const s: AnsiString; out value: SmallInt): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= -32768) and (n <= 32767);
+  if Result then value := n else value := 0;
+end;
+
+class function TSmallIntHelper.Parse(const s: AnsiString): SmallInt;
+begin
+  if not TSmallIntHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TSmallIntHelper.Size: Integer;
+begin
+  Result := 2;
+end;
+
+class function TSmallIntHelper.ToString(const value: SmallInt): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TSmallIntHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TSmallIntHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 4, MinDigits);
+end;
+
+function TSmallIntHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 4, 4);
+end;
+
+function TSmallIntHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 1, 16);
+end;
+
+function TSmallIntHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TSmallIntHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TSmallIntHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TSmallIntHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TSmallIntHelper.SetBit(const Index: Integer): SmallInt;
+begin
+  Self := SmallInt(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TSmallIntHelper.ClearBit(const Index: Integer): SmallInt;
+begin
+  Self := SmallInt(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TSmallIntHelper.ToggleBit(const Index: Integer): SmallInt;
+begin
+  Self := SmallInt(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TSmallIntHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TWordHelper.TryParse(const s: AnsiString; out value: Word): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= 0) and (n <= 65535);
+  if Result then value := n else value := 0;
+end;
+
+class function TWordHelper.Parse(const s: AnsiString): Word;
+begin
+  if not TWordHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TWordHelper.Size: Integer;
+begin
+  Result := 2;
+end;
+
+class function TWordHelper.ToString(const value: Word): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TWordHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TWordHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 4, MinDigits);
+end;
+
+function TWordHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 4, 4);
+end;
+
+function TWordHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 2, 1, 16);
+end;
+
+function TWordHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TWordHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TWordHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TWordHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TWordHelper.SetBit(const Index: Integer): Word;
+begin
+  Self := Word(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TWordHelper.ClearBit(const Index: Integer): Word;
+begin
+  Self := Word(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TWordHelper.ToggleBit(const Index: Integer): Word;
+begin
+  Self := Word(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TWordHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TCardinalHelper.TryParse(const s: AnsiString; out value: Cardinal): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= 0) and (n <= 4294967295);
+  if Result then value := n else value := 0;
+end;
+
+class function TCardinalHelper.Parse(const s: AnsiString): Cardinal;
+begin
+  if not TCardinalHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TCardinalHelper.Size: Integer;
+begin
+  Result := 4;
+end;
+
+class function TCardinalHelper.ToString(const value: Cardinal): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TCardinalHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TCardinalHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 4, MinDigits);
+end;
+
+function TCardinalHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 4, 8);
+end;
+
+function TCardinalHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 1, 32);
+end;
+
+function TCardinalHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TCardinalHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TCardinalHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TCardinalHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TCardinalHelper.SetBit(const Index: Integer): Cardinal;
+begin
+  Self := Cardinal(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TCardinalHelper.ClearBit(const Index: Integer): Cardinal;
+begin
+  Self := Cardinal(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TCardinalHelper.ToggleBit(const Index: Integer): Cardinal;
+begin
+  Self := Cardinal(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TCardinalHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TIntegerHelper.TryParse(const s: AnsiString; out value: Integer): Boolean;
+var n: Int64;
+begin
+  Result := TryStrToInt64(s, n) and (n >= Integer($80000000)) and (n <= 2147483647);
+  if Result then value := n else value := 0;
+end;
+
+class function TIntegerHelper.Parse(const s: AnsiString): Integer;
+begin
+  if not TIntegerHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TIntegerHelper.Size: Integer;
+begin
+  Result := 4;
+end;
+
+class function TIntegerHelper.ToString(const value: Integer): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TIntegerHelper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TIntegerHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 4, MinDigits);
+end;
+
+function TIntegerHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 4, 8);
+end;
+
+function TIntegerHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 4, 1, 32);
+end;
+
+function TIntegerHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TIntegerHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TIntegerHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TIntegerHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TIntegerHelper.SetBit(const Index: Integer): Integer;
+begin
+  Self := Integer(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TIntegerHelper.ClearBit(const Index: Integer): Integer;
+begin
+  Self := Integer(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TIntegerHelper.ToggleBit(const Index: Integer): Integer;
+begin
+  Self := Integer(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TIntegerHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TInt64Helper.TryParse(const s: AnsiString; out value: Int64): Boolean;
+begin
+  Result := TryStrToInt64(s, value);
+end;
+
+class function TInt64Helper.Parse(const s: AnsiString): Int64;
+begin
+  if not TInt64Helper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TInt64Helper.Size: Integer;
+begin
+  Result := 8;
+end;
+
+class function TInt64Helper.ToString(const value: Int64): AnsiString;
+begin
+  Result := IntToStr(Int64(value));
+end;
+
+function TInt64Helper.ToString: AnsiString;
+begin
+  Result := IntToStr(Int64(Self));
+end;
+
+function TInt64Helper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 4, MinDigits);
+end;
+
+function TInt64Helper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 4, 16);
+end;
+
+function TInt64Helper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 1, 64);
+end;
+
+function TInt64Helper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TInt64Helper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TInt64Helper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TInt64Helper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TInt64Helper.SetBit(const Index: Integer): Int64;
+begin
+  Self := Int64(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TInt64Helper.ClearBit(const Index: Integer): Int64;
+begin
+  Self := Int64(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TInt64Helper.ToggleBit(const Index: Integer): Int64;
+begin
+  Self := Int64(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TInt64Helper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+class function TQWordHelper.TryParse(const s: AnsiString; out value: QWord): Boolean;
+begin
+  Result := TryStrToUInt64(s, value);
+end;
+
+class function TQWordHelper.Parse(const s: AnsiString): QWord;
+begin
+  if not TQWordHelper.TryParse(s, Result) then
+    raise EConvertError.CreateFmt('"%s" is an invalid integer', [s]);
+end;
+
+class function TQWordHelper.Size: Integer;
+begin
+  Result := 8;
+end;
+
+class function TQWordHelper.ToString(const value: QWord): AnsiString;
+begin
+  Result := UIntToStr(value);
+end;
+
+function TQWordHelper.ToString: AnsiString;
+begin
+  Result := UIntToStr(Self);
+end;
+
+function TQWordHelper.ToHexString(const MinDigits: Integer): AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 4, MinDigits);
+end;
+
+function TQWordHelper.ToHexString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 4, 16);
+end;
+
+function TQWordHelper.ToBinString: AnsiString;
+begin
+  Result := HelperBits(Int64(Self), 8, 1, 64);
+end;
+
+function TQWordHelper.ToBoolean: Boolean;
+begin
+  Result := Self <> 0;
+end;
+
+function TQWordHelper.ToSingle: Single;
+begin
+  Result := Self;
+end;
+
+function TQWordHelper.ToDouble: Double;
+begin
+  Result := Self;
+end;
+
+function TQWordHelper.ToExtended: Double;
+begin
+  Result := Self;
+end;
+
+function TQWordHelper.SetBit(const Index: Integer): QWord;
+begin
+  Self := QWord(Int64(Self) or (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TQWordHelper.ClearBit(const Index: Integer): QWord;
+begin
+  Self := QWord(Int64(Self) and not (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TQWordHelper.ToggleBit(const Index: Integer): QWord;
+begin
+  Self := QWord(Int64(Self) xor (Int64(1) shl Index));
+  Result := Self;
+end;
+
+function TQWordHelper.TestBit(const Index: Integer): Boolean;
+begin
+  Result := (Int64(Self) and (Int64(1) shl Index)) <> 0;
+end;
+
+{ the binary exponent; with keepFrac also strips it, leaving the fraction part }
+function HelperSplit(var d: Double; keepFrac: Boolean): Integer;
+var q: Int64;
+begin
+  q := PInt64Rec(@d)^;
+  Result := (q shr 52) and 2047;
+  if Result = 0 then
+  begin
+    if (q and $FFFFFFFFFFFFF) <> 0 then Result := -1022;
+  end
+  else if Result = 2047 then Result := 0
+  else Result := Result - 1023;
+  if keepFrac then d := Abs(d) - Int(Abs(d));
+end;
+
+function TDoubleHelper.GetSign: Boolean;
+var d: Double;
+begin
+  d := Self;
+  Result := PInt64Rec(@d)^ < 0;
+end;
+
+class function TDoubleHelper.TryParse(const s: AnsiString; out value: Double): Boolean;
+var d: Double;
+begin
+  Result := TryStrToFloat(s, d);
+  value := d;
+end;
+
+class function TDoubleHelper.TryParse(const s: AnsiString; out value: Double; const fs: TFormatSettings): Boolean;
+var d: Double;
+begin
+  Result := TryStrToFloat(s, d, fs);
+  value := d;
+end;
+
+class function TDoubleHelper.Parse(const s: AnsiString): Double;
+begin
+  Result := StrToFloat(s);
+end;
+
+class function TDoubleHelper.Parse(const s: AnsiString; const fs: TFormatSettings): Double;
+begin
+  Result := StrToFloat(s, fs);
+end;
+
+class function TDoubleHelper.Size: Integer;
+begin
+  Result := SizeOf(Double);
+end;
+
+function TDoubleHelper.IsNan: Boolean;
+begin
+  Result := Self <> Self;
+end;
+
+function TDoubleHelper.IsPositiveInfinity: Boolean;
+begin
+  Result := Self > MaxValue;
+end;
+
+function TDoubleHelper.IsNegativeInfinity: Boolean;
+begin
+  Result := Self < -MaxValue;
+end;
+
+function TDoubleHelper.IsInfinity: Boolean;
+begin
+  Result := (Self > MaxValue) or (Self < -MaxValue);
+end;
+
+function TDoubleHelper.Exponent: Integer;
+begin
+  Result := HelperSplit(Self, False);
+end;
+
+function TDoubleHelper.Fraction: Double;
+var d: Double;
+begin
+  d := Self;
+  HelperSplit(d, True);
+  Result := d;
+end;
+
+function TDoubleHelper.ToString: AnsiString;
+begin
+  Result := FloatToStr(Self);
+end;
+
+function TDoubleHelper.ToString(const fs: TFormatSettings): AnsiString;
+begin
+  Result := FloatToStr(Self, fs);
+end;
+
+function TDoubleHelper.ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer): AnsiString;
+begin
+  Result := FloatToStrF(Self, Fmt, Precision, Digits);
+end;
+
+function TDoubleHelper.ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer; const fs: TFormatSettings): AnsiString;
+begin
+  Result := FloatToStrF(Self, Fmt, Precision, Digits, fs);
+end;
+
+function TSingleHelper.GetSign: Boolean;
+var d: Double;
+begin
+  d := Self;
+  Result := PInt64Rec(@d)^ < 0;
+end;
+
+class function TSingleHelper.TryParse(const s: AnsiString; out value: Single): Boolean;
+var d: Double;
+begin
+  Result := TryStrToFloat(s, d);
+  value := d;
+end;
+
+class function TSingleHelper.TryParse(const s: AnsiString; out value: Single; const fs: TFormatSettings): Boolean;
+var d: Double;
+begin
+  Result := TryStrToFloat(s, d, fs);
+  value := d;
+end;
+
+class function TSingleHelper.Parse(const s: AnsiString): Single;
+begin
+  Result := StrToFloat(s);
+end;
+
+class function TSingleHelper.Parse(const s: AnsiString; const fs: TFormatSettings): Single;
+begin
+  Result := StrToFloat(s, fs);
+end;
+
+class function TSingleHelper.Size: Integer;
+begin
+  Result := SizeOf(Single);
+end;
+
+function TSingleHelper.IsNan: Boolean;
+begin
+  Result := Self <> Self;
+end;
+
+function TSingleHelper.IsPositiveInfinity: Boolean;
+begin
+  Result := Self > MaxValue;
+end;
+
+function TSingleHelper.IsNegativeInfinity: Boolean;
+begin
+  Result := Self < -MaxValue;
+end;
+
+function TSingleHelper.IsInfinity: Boolean;
+begin
+  Result := (Self > MaxValue) or (Self < -MaxValue);
+end;
+
+function TSingleHelper.Exponent: Integer;
+var d: Double;
+begin
+  d := Self;
+  Result := HelperSplit(d, False);
+end;
+
+function TSingleHelper.Fraction: Double;
+var d: Double;
+begin
+  d := Self;
+  HelperSplit(d, True);
+  Result := d;
+end;
+
+function TSingleHelper.ToString: AnsiString;
+begin
+  Result := FloatToStr(Self);
+end;
+
+function TSingleHelper.ToString(const fs: TFormatSettings): AnsiString;
+begin
+  Result := FloatToStr(Self, fs);
+end;
+
+function TSingleHelper.ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer): AnsiString;
+begin
+  Result := FloatToStrF(Self, Fmt, Precision, Digits);
+end;
+
+function TSingleHelper.ToString(const Fmt: TFloatFormat; const Precision, Digits: Integer; const fs: TFormatSettings): AnsiString;
+begin
+  Result := FloatToStrF(Self, Fmt, Precision, Digits, fs);
+end;
+
+class function TBooleanHelper.Parse(const s: AnsiString): Boolean;
+begin
+  Result := StrToBool(s);
+end;
+
+class function TBooleanHelper.TryParse(const s: AnsiString; out value: Boolean): Boolean;
+begin
+  Result := TryStrToBool(s, value);
+end;
+
+class function TBooleanHelper.Size: Integer;
+begin
+  Result := 1;
+end;
+
+function TBooleanHelper.ToInteger: Integer;
+begin
+  Result := Ord(Self);
+end;
+
+function TBooleanHelper.ToString: AnsiString;
+begin
+  Result := BoolToStr(Self);
+end;
+
+function TBooleanHelper.ToString(UseBoolStrs: TUseBoolStrs): AnsiString;
+begin
+  Result := BoolToStr(Self, Ord(UseBoolStrs) = 1);
+end;
+
+{ ---- TStringBuilder ---- }
+
+constructor TStringBuilder.Create;
+begin
+  SetCapacity(16);
+end;
+
+constructor TStringBuilder.Create(ACapacity: Integer);
+begin
+  SetCapacity(ACapacity);
+end;
+
+constructor TStringBuilder.Create(const s: AnsiString);
+begin
+  Append(s);
+end;
+
+procedure TStringBuilder.CheckRange(Start, Count: Integer);
+begin
+  if (Start < 0) or (Count < 0) or (Start > FLength - Count) then
+    raise ERangeError.Create('Range check error');
+end;
+
+function TStringBuilder.GetChar(Index: Integer): Char;
+begin
+  CheckRange(Index, 1);
+  Result := FData[Index + 1];
+end;
+
+procedure TStringBuilder.SetChar(Index: Integer; c: Char);
+begin
+  CheckRange(Index, 1);
+  FData[Index + 1] := c;
+end;
+
+function TStringBuilder.GetCapacity: Integer;
+begin
+  Result := System.Length(FData);
+end;
+
+procedure TStringBuilder.SetCapacity(n: Integer);
+begin
+  if n < FLength then raise ERangeError.Create('Range check error');
+  SetLength(FData, n);
+end;
+
+function TStringBuilder.EnsureCapacity(n: Integer): Integer;
+begin
+  if n > System.Length(FData) then
+  begin
+    if n < System.Length(FData) * 2 then n := System.Length(FData) * 2;
+    SetLength(FData, n);
+  end;
+  Result := System.Length(FData);
+end;
+
+procedure TStringBuilder.SetLen(n: Integer);
+var i: Integer;
+begin
+  if n < 0 then raise ERangeError.Create('Range check error');
+  EnsureCapacity(n);
+  for i := FLength + 1 to n do FData[i] := #0;
+  FLength := n;
+end;
+
+procedure TStringBuilder.Clear;
+begin
+  FLength := 0;
+end;
+
+function TStringBuilder.Append(const s: AnsiString; Start, Count: Integer): TStringBuilder;
+begin
+  if (Start < 0) or (Count < 0) or (Start > System.Length(s) - Count) then
+    raise ERangeError.Create('Range check error');
+  if Count > 0 then
+  begin
+    EnsureCapacity(FLength + Count);
+    Move(s[Start + 1], FData[FLength + 1], Count);
+    FLength := FLength + Count;
+  end;
+  Result := Self;
+end;
+
+function TStringBuilder.Append(const s: AnsiString): TStringBuilder;
+begin
+  Result := Append(s, 0, System.Length(s));
+end;
+
+function TStringBuilder.Append(c: Char; Count: Integer): TStringBuilder;
+begin
+  EnsureCapacity(FLength + Count);
+  while Count > 0 do
+  begin
+    Inc(FLength);
+    FData[FLength] := c;
+    Dec(Count);
+  end;
+  Result := Self;
+end;
+
+function TStringBuilder.Append(c: Char): TStringBuilder;
+begin
+  Result := Append(c, 1);
+end;
+
+function TStringBuilder.Append(v: Integer): TStringBuilder;
+begin
+  Result := Append(IntToStr(v));
+end;
+
+function TStringBuilder.Append(v: Cardinal): TStringBuilder;
+begin
+  Result := Append(IntToStr(Int64(v)));
+end;
+
+function TStringBuilder.Append(v: Int64): TStringBuilder;
+begin
+  Result := Append(IntToStr(v));
+end;
+
+function TStringBuilder.Append(v: QWord): TStringBuilder;
+begin
+  Result := Append(UIntToStr(v));
+end;
+
+function TStringBuilder.Append(v: Boolean): TStringBuilder;
+begin
+  Result := Append(BoolToStr(v, True));
+end;
+
+function TStringBuilder.Append(const v: Double): TStringBuilder;
+begin
+  Result := Append(FloatToStr(v));
+end;
+
+function TStringBuilder.AppendFormat(const Fmt: AnsiString; const Args: array of const): TStringBuilder;
+begin
+  Result := Append(Format(Fmt, Args));
+end;
+
+function TStringBuilder.AppendLine: TStringBuilder;
+begin
+  Result := Append(LineEnding);
+end;
+
+function TStringBuilder.AppendLine(const s: AnsiString): TStringBuilder;
+begin
+  Append(s);
+  Result := Append(LineEnding);
+end;
+
+function TStringBuilder.Equals(sb: TStringBuilder): Boolean;
+begin
+  Result := (sb <> nil) and (ToString = sb.ToString);
+end;
+
+function TStringBuilder.Insert(Index: Integer; const s: AnsiString): TStringBuilder;
+var n: Integer;
+begin
+  CheckRange(Index, 0);
+  n := System.Length(s);
+  if n > 0 then
+  begin
+    EnsureCapacity(FLength + n);
+    if Index < FLength then Move(FData[Index + 1], FData[Index + n + 1], FLength - Index);
+    Move(s[1], FData[Index + 1], n);
+    FLength := FLength + n;
+  end;
+  Result := Self;
+end;
+
+function TStringBuilder.Insert(Index: Integer; const s: AnsiString; Count: Integer): TStringBuilder;
+begin
+  while Count > 0 do
+  begin
+    Insert(Index, s);
+    Dec(Count);
+  end;
+  Result := Self;
+end;
+
+function TStringBuilder.Insert(Index: Integer; v: Integer): TStringBuilder;
+begin
+  Result := Insert(Index, IntToStr(v));
+end;
+
+function TStringBuilder.Remove(Start, Count: Integer): TStringBuilder;
+begin
+  CheckRange(Start, Count);
+  if (Count > 0) and (Start + Count < FLength) then
+    Move(FData[Start + Count + 1], FData[Start + 1], FLength - Start - Count);
+  FLength := FLength - Count;
+  Result := Self;
+end;
+
+function TStringBuilder.Replace(const OldValue, NewValue: AnsiString; Start, Count: Integer): TStringBuilder;
+var s: AnsiString;
+begin
+  CheckRange(Start, Count);
+  s := ToString(Start + Count, FLength - Start - Count);
+  s := StringReplace(ToString(Start, Count), OldValue, NewValue, [rfReplaceAll]) + s;
+  FLength := Start;
+  Result := Append(s);
+end;
+
+function TStringBuilder.Replace(const OldValue, NewValue: AnsiString): TStringBuilder;
+begin
+  Result := Replace(OldValue, NewValue, 0, FLength);
+end;
+
+function TStringBuilder.ToString: AnsiString;
+begin
+  Result := Copy(FData, 1, FLength);
+end;
+
+function TStringBuilder.ToString(Start, Count: Integer): AnsiString;
+begin
+  CheckRange(Start, Count);
+  Result := Copy(FData, Start + 1, Count);
 end;
 
 initialization

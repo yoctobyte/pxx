@@ -4481,7 +4481,11 @@ begin
     if CurTok.Kind = tkString then
     begin
       ParseExpr;
-      Result := BuildForInStringValueLoop(varIdx, CurASTNode);
+      { `'a b'.Split([' '])` starts with a literal and is an array }
+      if NodeDynDepth(CurASTNode) > 0 then
+        Result := ParseForInNodeAST(varIdx, CurASTNode)
+      else
+        Result := BuildForInStringValueLoop(varIdx, CurASTNode);
       Exit;
     end;
     { NOT a refusal any more, and it never described the container.
@@ -4929,7 +4933,7 @@ begin
       if Syms[si].TypeKind = tyChar then ASTTk[node] := Ord(tyChar);
     end
     else if (si < 0) and (TokPos + 1 < TokCount) and
-            (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind = tkIdent) and
+            (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind in [tkIdent, tkTrue, tkFalse]) and
             (FindEnumType(CurTok.SVal) >= 0) and
             FindEnumMemberOrd(FindEnumType(CurTok.SVal), GetTokenStr(TokPos+1), prevTok) then
     begin

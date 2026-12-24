@@ -1021,6 +1021,9 @@ begin
     like over DefaultFormatSettings with it. Same reason, same retirement. }
   name := 'PXX_ABSOLUTE_FIELD';
   PasDefine(name);
+  { a scoped enum may have members True and False: SysUtils' TUseBoolStrs }
+  name := 'PXX_ENUM_TRUE_FALSE';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';

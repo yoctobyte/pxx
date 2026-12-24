@@ -1085,41 +1085,97 @@ end;
   class as a root: TInterfacedObject's _Release alone pinned ~11 KB of
   interface and finalizer runtime in a class-free ESP firmware.
 
-  So DceRun marks once with the class slots withheld, and asks this whether
-  anything LIVE names class data. If so the slots go back in and the pass is
-  repeated (liveness only grows, so that is the old answer exactly). The
-  sources checked are every code->data reference (Fixups, GlobFix into the
-  data part) whose owning body is live or that sits outside every body, and
-  every data->data pointer (DataPtrFix, DataRelFix) from outside the class
-  tables into them. NilPy ProcSig slots (MFK_PYSIG) are never withheld.
+  THE QUESTION IS ASKED PER CLASS. The class tables are nodes of the same
+  reachability walk: a class is live once live code names its header, VMT or an
+  IMT of its own (Fixups, GlobFix into the data part), once the tables of a live
+  class point at it (its parent, a property's type), or once any data outside
+  the RTTI does. Only then are the method slots in its tables roots. TypeInfo's
+  headers and the class registry are nodes too: naming one makes every class it
+  lists live. What cannot be laid to one class -- a slot or a pointer elsewhere
+  in the RTTI -- counts as soon as any class is live. NilPy ProcSig slots
+  (MFK_PYSIG) are never withheld.
+  It was one question for the whole program until 2026-12-24, so a single
+  Exception kept every method of every class of every unit used.
+  feature-a-dce-drops-the-methods-of-a-class-nothing-names
 
-  Gated to the ESP-family object writers (ESP and hosted xtensa/riscv32), where
-  those tables are the complete list of ways code reaches data; elsewhere the
-  slots stay unconditional roots. }
+  Not on aarch64 and arm32, whose tables have not been checked to be the
+  complete list of ways code reaches data; there the slots stay roots. }
 var
   DceWithholdClassSlots: Boolean;
-  DceClsS, DceClsE: array of Integer;
-  DceClsCount: Integer;
+  { Data[] ranges of the class tables, ascending. Node < UClsCount is that
+    class; DceNodeReg, DceNodeLoose and one node per TypeInfo header, from
+    DceNodeTi on, follow. Hard: a range code can
+    name (the property and method arrays are only reached through a header). }
+  DceRgS, DceRgE, DceRgNode: array of Integer;
+  DceRgHard: array of Boolean;
+  DceRgCount: Integer;
+  DceNodeTi, DceNodeReg, DceNodeLoose, DceNodeCount: Integer;
+  DceNodeLive: array of Boolean;
+  { a class table named by code (owner = the body, or -1) }
+  DceClsRefOwner, DceClsRefNode: array of Integer;
+  DceClsRefCount: Integer;
+  { ...and by data in another table: From points at To }
+  DceClsEdgeFrom, DceClsEdgeTo: array of Integer;
+  DceClsEdgeCount: Integer;
+  DceSlotNode: array of Integer;   { MethodFixups[i]'s table }
+  DceNodeNew: Boolean;             { a node came alive since its slots were last marked }
 
-procedure DceClsAdd(a, b: Integer);
+procedure DceRangeAdd(a, b, node: Integer; hard: Boolean);
 begin
   if b <= a then Exit;
-  if DceClsCount >= Length(DceClsS) then
+  if DceRgCount >= Length(DceRgS) then
   begin
-    SetLength(DceClsS, 2 * DceClsCount + 64);
-    SetLength(DceClsE, 2 * DceClsCount + 64);
+    SetLength(DceRgS, 2 * DceRgCount + 64);
+    SetLength(DceRgE, 2 * DceRgCount + 64);
+    SetLength(DceRgNode, 2 * DceRgCount + 64);
+    SetLength(DceRgHard, 2 * DceRgCount + 64);
   end;
-  DceClsS[DceClsCount] := a;
-  DceClsE[DceClsCount] := b;
-  Inc(DceClsCount);
+  DceRgS[DceRgCount] := a;
+  DceRgE[DceRgCount] := b;
+  DceRgNode[DceRgCount] := node;
+  DceRgHard[DceRgCount] := hard;
+  Inc(DceRgCount);
 end;
 
-function DceInClassData(x: Integer): Boolean;
-var k: Integer;
+procedure DceRangeSort;
+{ by start; a shell sort -- a few thousand rows, mostly ascending already }
+var gap, i, j, a, b, n: Integer; h: Boolean;
 begin
-  Result := False;
-  for k := 0 to DceClsCount - 1 do
-    if (x >= DceClsS[k]) and (x < DceClsE[k]) then begin Result := True; Exit; end;
+  gap := DceRgCount div 2;
+  while gap > 0 do
+  begin
+    for i := gap to DceRgCount - 1 do
+    begin
+      a := DceRgS[i]; b := DceRgE[i]; n := DceRgNode[i]; h := DceRgHard[i];
+      j := i;
+      while j >= gap do
+      begin
+        if DceRgS[j - gap] <= a then Break;
+        DceRgS[j] := DceRgS[j - gap]; DceRgE[j] := DceRgE[j - gap];
+        DceRgNode[j] := DceRgNode[j - gap]; DceRgHard[j] := DceRgHard[j - gap];
+        j := j - gap;
+      end;
+      DceRgS[j] := a; DceRgE[j] := b; DceRgNode[j] := n; DceRgHard[j] := h;
+    end;
+    gap := gap div 2;
+  end;
+end;
+
+function DceRangeOf(x: Integer): Integer;
+{ the row of the range x is in, or -1 }
+var lo, hi, m: Integer;
+begin
+  Result := -1;
+  lo := 0;
+  hi := DceRgCount - 1;
+  while lo <= hi do
+  begin
+    m := (lo + hi) div 2;
+    if DceRgS[m] <= x then begin Result := m; lo := m + 1; end
+    else hi := m - 1;
+  end;
+  if Result >= 0 then
+    if x >= DceRgE[Result] then Result := -1;
 end;
 
 function DceInRtti(x: Integer): Boolean;
@@ -1148,38 +1204,84 @@ begin
     (GRUB x86_64-efi, every module). Both writers read MethodFixups after the
     compaction below, so a withheld slot stays 0 there as it does here.
     feature-i386-objects-drop-unreferenced-class-slots }
-  Result := EmitObjMode and
-            ((((TargetPlatform = PLATFORM_ESP) or (TargetPlatform = PLATFORM_POSIX)) and
-              ((TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA))) or
-             (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64));
+  Result := (TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA) or
+            (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64);
 end;
 
-{ PXXDBG=a.dceclass: the first reference that keeps the class slots rooted }
-procedure DceClassWhy(const kind: AnsiString; at, owner, target: Integer);
-var k: Integer;
+procedure DceClsRefAdd(owner, node: Integer);
 begin
-  if not PxxDbgEnabled('a.dceclass') then Exit;
-  WriteLn('PXXDBG a.dceclass   registry @', RTTIRegistryOff, ' x', RTTIRegistryCount);
-  for k := 0 to UClsCount - 1 do
-    if (not UClsIsRecord[k]) and
-       (((UClsVMTOffset[k] >= 0) and (target >= UClsVMTOffset[k] - 16) and (target < UClsVMTOffset[k] + 8 * (UClsVirtCount[k] + 1))) or
-        ((UClsRTTIOff[k] >= 0) and (target >= UClsRTTIOff[k]) and (target < UClsRTTIOff[k] + RTTI_CLS_SIZE))) then
-      WriteLn('PXXDBG a.dceclass   class ', k, ' vmt@', UClsVMTOffset[k], ' rtti@', UClsRTTIOff[k], ' layout@', UClsLayoutOff[k]);
-  for k := 0 to DceClsCount - 1 do
-    if (target >= DceClsS[k]) and (target < DceClsE[k]) then
-      WriteLn('PXXDBG a.dceclass   in class range [', DceClsS[k], ',', DceClsE[k], ')');
-  if owner >= 0 then
-    WriteLn('PXXDBG a.dceclass   slots kept: ', kind, ' ref @', at, ' in ', Procs[owner].Name, ' -> data ', target)
-  else
-    WriteLn('PXXDBG a.dceclass   slots kept: ', kind, ' ref @', at, ' (no owning body) -> data ', target);
+  if DceClsRefCount >= Length(DceClsRefOwner) then
+  begin
+    SetLength(DceClsRefOwner, 2 * DceClsRefCount + 256);
+    SetLength(DceClsRefNode, 2 * DceClsRefCount + 256);
+  end;
+  DceClsRefOwner[DceClsRefCount] := owner;
+  DceClsRefNode[DceClsRefCount] := node;
+  Inc(DceClsRefCount);
 end;
 
-function DceClassDataReached: Boolean;
-var i, k, n, owner: Integer;
+procedure DceClsCodeRef(codePos, dataOff: Integer);
+{ code at codePos names Data[dataOff] }
+var target, kind, r, k, owner: Integer; why: AnsiString;
 begin
-  Result := True;
-  DceClsCount := 0;
-  for k := 0 to UClsCount - 1 do
+  owner := DceOwnerOf(codePos);
+  case ResolveDataRefSentinel(dataOff, target, kind, why) of
+    DATAREF_UNRESOLVED:
+    begin
+      for k := 0 to DceNodeCount - 1 do DceClsRefAdd(owner, k);
+      Exit;
+    end;
+    DATAREF_DROP: Exit;
+  end;
+  r := DceRangeOf(target);
+  if r >= 0 then
+    if DceRgHard[r] then DceClsRefAdd(owner, DceRgNode[r]);
+end;
+
+procedure DceClsDataRef(dataPos, target: Integer);
+{ the pointer at Data[dataPos] is to Data[target] }
+var r, src: Integer;
+begin
+  r := DceRangeOf(target);
+  if r < 0 then Exit;
+  if not DceRgHard[r] then Exit;
+  src := DceRangeOf(dataPos);
+  if src >= 0 then src := DceRgNode[src]
+  else if DceInRtti(dataPos) then src := DceNodeLoose
+  else begin DceClsRefAdd(-1, DceRgNode[r]); Exit; end;
+  if src = DceRgNode[r] then Exit;
+  if DceClsEdgeCount >= Length(DceClsEdgeFrom) then
+  begin
+    SetLength(DceClsEdgeFrom, 2 * DceClsEdgeCount + 256);
+    SetLength(DceClsEdgeTo, 2 * DceClsEdgeCount + 256);
+  end;
+  DceClsEdgeFrom[DceClsEdgeCount] := src;
+  DceClsEdgeTo[DceClsEdgeCount] := DceRgNode[r];
+  Inc(DceClsEdgeCount);
+end;
+
+function DceNodeName(node: Integer): AnsiString;
+begin
+  if node < UClsCount then Result := GetTokenStrFromRaw(UClsNOff[node], UClsNLen[node])
+  else if node >= DceNodeTi then Result := '(TypeInfo ' + AIntToStr(node - DceNodeTi) + ')'
+  else if node = DceNodeReg then Result := '(registry)'
+  else Result := '(shared RTTI)';
+end;
+
+procedure DceClassSetup;
+{ the ranges, references and edges, once per run; DceMarkAll walks them }
+var i, k, n, last: Integer;
+begin
+  DceRgCount := 0;
+  DceClsRefCount := 0;
+  DceClsEdgeCount := 0;
+  DceNodeReg := UClsCount;
+  DceNodeLoose := UClsCount + 1;
+  DceNodeTi := UClsCount + 2;
+  DceNodeCount := DceNodeTi + TypeInfoReqCount;
+  SetLength(DceNodeLive, DceNodeCount);
+  last := RttiBodiesEnd;
+  for k := UClsCount - 1 downto 0 do
   begin
     { a RECORD's RTTI is how a managed record is finalized; it makes no
       instance of any class }
@@ -1188,37 +1290,103 @@ begin
     begin
       n := UClsVirtCount[k];
       if n < 1 then n := 1;
-      DceClsAdd(UClsVMTOffset[k] - 16, UClsVMTOffset[k] + 8 * n);   { layout/RTTI backlinks + slots }
+      DceRangeAdd(UClsVMTOffset[k] - 16, UClsVMTOffset[k] + 8 * n, k, True);   { layout/RTTI backlinks + slots }
     end;
-    if UClsRTTIOff[k] >= 0 then DceClsAdd(UClsRTTIOff[k], UClsRTTIOff[k] + RTTI_CLS_SIZE);
+    if UClsRTTIOff[k] >= 0 then
+    begin
+      DceRangeAdd(UClsRTTIOff[k], UClsRTTIOff[k] + RTTI_CLS_SIZE, k, True);
+      if UClsRttiBodyS[k] >= 0 then
+      begin
+        DceRangeAdd(UClsRttiBodyS[k], last, k, False);
+        last := UClsRttiBodyS[k];
+      end;
+    end;
   end;
   for k := 0 to IMTCount - 1 do
-    DceClsAdd(IMTOff[k], IMTOff[k] + 8 * UClsMCount[IMTIntf[k]] + 8);
-  DceClsAdd(TiSpanS, TiSpanE);   { TypeInfo(X): counted, whatever X is }
+    DceRangeAdd(IMTOff[k], IMTOff[k] + 8 * UClsMCount[IMTIntf[k]] + 8, IMTClass[k], True);
+  { a header and its type data end where the next header starts }
+  last := TiSpanE;
+  if TiSpanE > TiSpanS then
+    for k := TypeInfoReqCount - 1 downto 0 do
+      if TypeInfoReqOff[k] >= 0 then
+      begin
+        DceRangeAdd(TypeInfoReqOff[k], last, DceNodeTi + k, True);
+        last := TypeInfoReqOff[k];
+      end;
+  if RTTIRegistryOff >= 0 then
+    DceRangeAdd(RTTIRegistryOff, RTTIRegistryOff + 8 + 16 * RTTIRegistryCount, DceNodeReg, True);
+  DceRangeSort;
+  if PxxDbgEnabled('a.dceranges') then
+    for i := 0 to DceRgCount - 1 do
+      WriteLn('PXXDBG a.dceranges ', DceRgS[i], '..', DceRgE[i], ' ', DceNodeName(DceRgNode[i]), ' ', DceRgHard[i]);
   for i := 0 to FixCount - 1 do
-    { a negative DataOff is a sentinel (the class registry, TypeInfo, the
-      resource table, NilPy signatures) resolved at write time: counted as a
-      class reference without asking which }
-    if (Fixups[i].DataOff < 0) or DceInClassData(Fixups[i].DataOff) then
-    begin
-      owner := DceOwnerOf(Fixups[i].CodePos);
-      if (owner < 0) or DceLive[owner] then begin DceClassWhy('code', Fixups[i].CodePos, owner, Fixups[i].DataOff); Exit; end;
-    end;
+    DceClsCodeRef(Fixups[i].CodePos, Fixups[i].DataOff);
   for i := 0 to GlobFixCount - 1 do
-    if SymOffIsData(GlobFix[i].BSSoff) and DceInClassData(SymOffDataPart(GlobFix[i].BSSoff)) then
-    begin
-      owner := DceOwnerOf(GlobFix[i].CodePos);
-      if (owner < 0) or DceLive[owner] then begin DceClassWhy('glob', GlobFix[i].CodePos, owner, SymOffDataPart(GlobFix[i].BSSoff)); Exit; end;
-    end;
+    if SymOffIsData(GlobFix[i].BSSoff) then
+      DceClsCodeRef(GlobFix[i].CodePos, SymOffDataPart(GlobFix[i].BSSoff));
   for i := 0 to DataPtrFixCount - 1 do
-    if DceInClassData(DataPtrFix[i].TargetOff) and not DceInClassData(DataPtrFix[i].DataPos) and
-       not DceInRtti(DataPtrFix[i].DataPos) then
-    begin DceClassWhy('dataptr', DataPtrFix[i].DataPos, -1, DataPtrFix[i].TargetOff); Exit; end;
+    DceClsDataRef(DataPtrFix[i].DataPos, DataPtrFix[i].TargetOff);
   for i := 0 to DataRelFixCount - 1 do
-    if DceInClassData(DataRelFixTarget[i]) and not DceInClassData(DataRelFixPos[i]) and
-       not DceInRtti(DataRelFixPos[i]) then
-    begin DceClassWhy('datarel', DataRelFixPos[i], -1, DataRelFixTarget[i]); Exit; end;
+    DceClsDataRef(DataRelFixPos[i], DataRelFixTarget[i]);
+  SetLength(DceSlotNode, MethodFixCount + 1);
+  for i := 0 to MethodFixCount - 1 do
+  begin
+    k := DceRangeOf(MethodFixups[i].DataPos);
+    if k >= 0 then DceSlotNode[i] := DceRgNode[k]
+    else DceSlotNode[i] := DceNodeLoose;
+  end;
+end;
+
+procedure DceNodeMark(node: Integer);
+{ the tables that point on from it follow in DceClassRoots }
+begin
+  if DceNodeLive[node] then Exit;
+  DceNodeLive[node] := True;
+  DceNodeLive[DceNodeLoose] := True;
+  DceNodeNew := True;
+end;
+
+function DceClassRoots: Boolean;
+{ One pass over the class references, run when the walk has stopped: the
+  classes live code now names, and their method slots. True if it marked
+  anything (the walk must then continue). }
+var i, w: Integer; again: Boolean;
+begin
   Result := False;
+  for i := 0 to DceClsRefCount - 1 do
+    if not DceNodeLive[DceClsRefNode[i]] then
+    begin
+      if DceClsRefOwner[i] >= 0 then
+        if not DceLive[DceClsRefOwner[i]] then Continue;
+      if PxxDbgEnabled('a.dceclass') then
+      begin
+        Write('PXXDBG a.dceclass ', DceNodeName(DceClsRefNode[i]));
+        if DceClsRefOwner[i] >= 0 then WriteLn(' named in ', Procs[DceClsRefOwner[i]].Name)
+        else WriteLn(' named outside every body');
+      end;
+      DceNodeMark(DceClsRefNode[i]);
+    end;
+  if not DceNodeNew then Exit;
+  DceNodeNew := False;
+  repeat
+    again := False;
+    for i := 0 to DceClsEdgeCount - 1 do
+      if DceNodeLive[DceClsEdgeFrom[i]] and not DceNodeLive[DceClsEdgeTo[i]] then
+      begin
+        DceNodeLive[DceClsEdgeTo[i]] := True;
+        again := True;
+        if PxxDbgEnabled('a.dceclass') then
+          WriteLn('PXXDBG a.dceclass ', DceNodeName(DceClsEdgeTo[i]), ' pointed at by ', DceNodeName(DceClsEdgeFrom[i]));
+      end;
+  until not again;
+  DceWhyNow := DCE_WHY_VMT;
+  DceViaNow := -1;
+  for i := 0 to MethodFixCount - 1 do
+    if DceNodeLive[DceSlotNode[i]] then
+    begin
+      w := MethodFixups[i].ProcIdx;
+      if not DceLive[w] then begin DceMark(w); Result := True; end;
+    end;
 end;
 
 { CONDITIONAL ROOTS: an address taken in unowned code that keeps a body only
@@ -1350,6 +1518,9 @@ begin
     DceLive[i] := False; DceWhy[i] := DCE_WHY_UNSET; DceVia[i] := -1;
     Inc(i);
   end;
+  DceNodeNew := False;
+  if DceWithholdClassSlots then
+    for i := 0 to DceNodeCount - 1 do DceNodeLive[i] := False;
   DceWorkCount := 0;
   DceViaNow := -1;   { every loop below installs a ROOT; only the walk sets a via }
   { An address in a VMT / RTTI / interface table can be called from anywhere --
@@ -1370,7 +1541,7 @@ begin
       from somewhere else is in the subtree and costs nothing. }
     DceWhyNow := DCE_WHY_VMT;   {STAGE2}
     if DceWithholdClassSlots and (MethodFixups[i].Kind <> MFK_PYSIG) then
-      { no live code names any class: see DceClassDataReached }
+      { a root only once live code names the class: DceClassRoots }
     else if suppressVmt and (DceCostFilter <> '') and
        (Pos(LowerCase(DceCostFilter),
             LowerCase(Procs[MethodFixups[i].ProcIdx].Name)) > 0) then
@@ -1632,6 +1803,7 @@ begin
       Inc(i);
     end;
     if (not progressed) and (DceCondN > 0) then progressed := DceCondRoots;
+    if (not progressed) and DceWithholdClassSlots then progressed := DceClassRoots;
   until not progressed;
 end;
 
@@ -1854,12 +2026,8 @@ begin
     end;
   end;
   DceWithholdClassSlots := DceClassSlotsWithholdable;
+  if DceWithholdClassSlots then DceClassSetup;
   DceMarkAll(False);
-  if DceWithholdClassSlots and DceClassDataReached then
-  begin
-    DceWithholdClassSlots := False;
-    DceMarkAll(False);
-  end;
 
   { Marking is complete and DceLive is now authoritative -- set here rather
     than at the end of the procedure, because everything below only REMOVES

@@ -3489,7 +3489,7 @@ const
   from the tokens.
 
   DELIBERATELY CONSERVATIVE: an element counts only if it is exactly ONE
-  literal token. `[x + 1]`, `[f(y)]`, `[1..5]`, a named constant -- all answer
+  token, a literal or a plain variable. `[x + 1]`, `[f(y)]`, `[1..5]` answer
   BEC_UNKNOWN, and the caller then behaves exactly as it did before this
   existed. The point is to rank the cases where the answer is certain, not to
   reimplement expression typing here; a wrong confident answer costs more than
@@ -3508,6 +3508,7 @@ var i, depth, cur, nTok, nElem, nInt, nFloat, nStr, nStr1, lastTok: Integer;
   { One element has just ended. It counts only if it was exactly one literal
     token -- see the header on why anything else is deliberately unknown. }
   procedure CountOne(at: Integer);
+  var si: Integer;
   begin
     if nTok <> 1 then Exit;
     if at < 0 then Exit;
@@ -3517,6 +3518,16 @@ var i, depth, cur, nTok, nElem, nInt, nFloat, nStr, nStr1, lastTok: Integer;
       tkString:  begin
                    Inc(nStr);
                    if Tokens[at].SLen = 1 then Inc(nStr1);
+                 end;
+      tkIdent:   begin   { a plain variable or constant }
+                   si := FindSym(GetTokenStr(at));
+                   if (si >= 0) and not Syms[si].IsArray then
+                     case Syms[si].TypeKind of
+                       tyChar: begin Inc(nStr); Inc(nStr1); end;
+                       tyString, tyAnsiString: Inc(nStr);
+                       tyInteger, tyInt32, tyInt64: if SymSemId[si] = SEM_NONE then Inc(nInt);
+                       tySingle, tyDouble: Inc(nFloat);
+                     end;
                  end;
     end;
   end;
@@ -3609,7 +3620,8 @@ end;
       candidate), and a string array is not viable at all.
     real elements -> only a float array; fpc refuses when the only other
       candidate is `array of string`.
-    string/char elements -> only a string array.
+    string elements -> only a string array; one-character ones prefer an
+      `array of char` (SysUtils' Split has both).
 
   NOT ENCODED, AND ON PURPOSE: `tySet` at the slot. fpc gives the SET the slot
   for ordinal elements even against `array of Integer`, and matching that means
@@ -3664,6 +3676,8 @@ begin
     BEC_STRING, BEC_CHAR:
       case ek of
         tyString, tyAnsiString: Result := 90;
+        { `[',']` with both an `array of char` and an `array of string` there }
+        tyChar: if cls = BEC_CHAR then Result := 95;
       end;
   end;
 end;
@@ -4143,6 +4157,13 @@ begin
   MatchArgElemValid := False;
 end;
 
+function UMthFirstParam(mmi: Integer): Integer;
+{ the parameter slot a method's first explicit argument goes to: after Self,
+  which every method has but one declared `static` }
+begin
+  if UMthNoSelf[mmi] then Result := 0 else Result := 1;
+end;
+
 function FindUMethOverloadAhead(ci: Integer; const name: AnsiString; nExplicitArgs: Integer): Integer;
 { TYPE-aware method overload selection.
 
@@ -4180,12 +4201,15 @@ var usePas: Boolean;
   rep, varNote: AnsiString;   { varNote: VarRowWidthNote of a dropped row }
   rep0: AnsiString;   { the refusal's argument-type list — see the Error below }
   bmask: LongWord;
+  brSkip: LongWord;   { argument slots holding a `[...]` the probe steps over }
+  candRk: array[0..MAX_OVL_CAND-1] of Integer;
   ok, okBr, okVR, okSet, vetoed, okAny: Boolean;
   okCand: Integer;   { the first candidate the union check accepted }
   lo, name2: AnsiString;
   probeHoist: Integer;   { the NilPy hoist queue, parked across the probe }
 begin
   Result := -1;
+  brSkip := 0;
   varNote := '';
   name2 := name;
   lo := ULower(name2);
@@ -4212,9 +4236,8 @@ begin
     begin
       if UMemberNameMatch(UMthNOff[mbase + i], UMthNLen[mbase + i], curr, name, lo) then
       begin
-        { EVERY method carries a Self at index 0 now -- a class method's Self is the
-          metaclass. So the implicit arg is always there, static or not. }
-        want := nExplicitArgs + 1;
+        { a class method's Self is the metaclass; only a `static` one has none }
+        want := nExplicitArgs + UMthFirstParam(mbase + i);
         { ...and a NilPy generator METHOD carries its injected instance ahead
           of Self, one parameter the call never spells }
         if isNilPy and ProcIsGenerator[UMthProc_[mbase + i]] and
@@ -4305,7 +4328,7 @@ begin
     for c := 0 to nCand - 1 do
     begin
       pi := UMthProc_[cand[c]];
-      for j := 1 to Procs[pi].ParamCount - 1 do
+      for j := UMthFirstParam(cand[c]) to Procs[pi].ParamCount - 1 do
         if (j < MAX_PROC_PARAMS) and Procs[pi].Params[j].IsArray then ok := True;
     end;
     if ok then
@@ -4335,7 +4358,7 @@ begin
         for j := 0 to nExplicitArgs - 1 do
           if (j < 32) and ((bmask and (LongWord(1) shl j)) <> 0) then
           begin
-            pj := 1 + j;
+            pj := UMthFirstParam(cand[c]) + j;
             if (pj >= MAX_PROC_PARAMS) or (pj >= Procs[pi].ParamCount) then
             begin
               okBr := False;
@@ -4430,12 +4453,14 @@ begin
             for j := 0 to nExplicitArgs - 1 do
               if (j < 32) and ((bmask and (LongWord(1) shl j)) <> 0) then
               begin
-                pj := 1 + j;
+                pj := UMthFirstParam(cand[c]) + j;
                 if (pj >= MAX_PROC_PARAMS) or (pj >= Procs[pi].ParamCount) then
                   okBr := False
                 else if rk < 0 then
                   rk := BracketCandRank(pi, pj, BracketArgElemClass(lp, j));
               end;
+            candRk[c] := -1;
+            if okBr then candRk[c] := rk;
             if okBr and (rk > 0) then
             begin
               if rk > bestRank then
@@ -4448,10 +4473,28 @@ begin
             Result := bestCand;
             Exit;
           end;
+          { SEVERAL TAKE THE LIST EQUALLY WELL: the other arguments decide, as
+            in `s.Split([','], 2)` against a count and an options overload.
+            The probe below steps over the brackets it cannot parse. }
+          if (nBest > 1) and not isNilPy and (nExplicitArgs > 1) then
+          begin
+            i := 0;
+            for c := 0 to nCand - 1 do
+              if candRk[c] = bestRank then
+              begin
+                cand[i] := cand[c];
+                Inc(i);
+              end;
+            nCand := i;
+            brSkip := bmask;
+          end;
         end;
       end;
-      Result := FindUMethArity(ci, name, nExplicitArgs);
-      Exit;
+      if brSkip = 0 then
+      begin
+        Result := FindUMethArity(ci, name, nExplicitArgs);
+        Exit;
+      end;
     end;
   end;
 
@@ -4486,6 +4529,20 @@ begin
         argKwTok[nArgs] := TokPos - 1;   { CurTok IS the name; TokPos is its `=` }
         Next;   { the name }
         Next;   { the '=' }
+      end;
+      if (nArgs < 32) and ((brSkip and (LongWord(1) shl nArgs)) <> 0) then
+      begin
+        i := 0;
+        repeat
+          if (CurTok.Kind = tkLBrack) or (CurTok.Kind = tkLParen) then Inc(i)
+          else if (CurTok.Kind = tkRBrack) or (CurTok.Kind = tkRParen) then Dec(i);
+          Next;
+        until (i = 0) or (CurTok.Kind = tkEOF);
+        argTk[nArgs] := tyUnknown;
+        argNode[nArgs] := -1;
+        argRec[nArgs] := REC_NONE;
+        Inc(nArgs);
+        if CurTok.Kind = tkComma then begin Next; Continue; end else Break;
       end;
       { ParseArgExpr, not ParseExpr: under NilPy an argument obeys PYTHON
         precedence and grammar, so a tuple argument `(0, 0)` is one expression
@@ -4544,12 +4601,13 @@ begin
   begin
     pi := UMthProc_[cand[c]];
     RankClear;
-    base := 1;   { params[0] is always Self (metaclass for a class method) }
+    base := UMthFirstParam(cand[c]);
     ok := True;
     score := 0;
     signMiss := 0;
     for j := 0 to nArgs - 1 do
     begin
+      if (j < 32) and ((brSkip and (LongWord(1) shl j)) <> 0) then continue;
       pj := OverloadArgParamIdx(pi, base, j, argKwTok[j]);
       if (pj < base) or (pj >= MAX_PROC_PARAMS) then continue;   { abstain: see the helper }
       { STORED kind on purpose: an array parameter is ranked by its ELEMENT
@@ -4641,7 +4699,7 @@ begin
     every candidate rejects the arguments through the shared predicate with the
     channels filled. When one accepts, the answer is exactly what it was before.
     bug-p-a-bare-method-overload-call-accepts-any-argument-type-and-runs-the-first-body }
-  if (nCand = 1) or (best < 0) then
+  if ((nCand = 1) or (best < 0)) and (brSkip = 0) then
   begin
     { An ALLOWLIST, and deliberately a narrow one.
 
@@ -4691,6 +4749,7 @@ begin
     while (c < nCand) and not okAny do
     begin
     pi := UMthProc_[cand[c]];
+    base := UMthFirstParam(cand[c]);
 
     { THE ARGUMENT-MATCH SIDE CHANNELS, filled here so this gate can reach the
       free path's own answer instead of re-deriving a weaker one from kinds.
@@ -4724,8 +4783,8 @@ begin
       fixed in PyParseVariadicMinMax. }
     for j := 0 to nArgs - 1 do
     begin
-      pj := OverloadArgParamIdx(pi, 1, j, argKwTok[j]);
-      if (pj >= 1) and (pj < MAX_PROC_PARAMS) then
+      pj := OverloadArgParamIdx(pi, base, j, argKwTok[j]);
+      if (pj >= base) and (pj < MAX_PROC_PARAMS) then
         FillMatchArgChannelsAt(pj, argNode[j], argTk[j]);
     end;
     MatchArgRecValid := True;
@@ -4764,8 +4823,8 @@ begin
     else
     for j := 0 to nArgs - 1 do
     begin
-      pj := OverloadArgParamIdx(pi, 1, j, argKwTok[j]);
-      if (pj >= 1) and (pj < MAX_PROC_PARAMS) then
+      pj := OverloadArgParamIdx(pi, base, j, argKwTok[j]);
+      if (pj >= base) and (pj < MAX_PROC_PARAMS) then
       begin
         { The shared answer, reached rather than re-derived. This is the
           predicate the FREE path refuses on, and the asymmetry it removes was

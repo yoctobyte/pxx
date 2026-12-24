@@ -1246,7 +1246,7 @@ end;
 { -1 = "no RTTI / layout for this class", before anything reads them. EmitRTTI
   sets them as it writes; a compile that never calls it (a C object) left them
   0, so every class seemed to own RTTI at Data[0] and DCE's class-data test
-  (DceClassDataReached) saw the runtime's own error strings there as a class
+  (DceClassRoots) saw the runtime's own error strings there as a class
   reference. That kept TInterfacedObject's slots and ~17 KB of release code in
   every i386 C object. feature-i386-objects-drop-unreferenced-class-slots }
 procedure RTTIResetClassOffsets;
@@ -1254,6 +1254,7 @@ var ci: Integer;
 begin
   for ci := 0 to MAX_UCLASS - 1 do UClsRTTIOff[ci] := -1;
   for ci := 0 to MAX_UCLASS - 1 do UClsLayoutOff[ci] := -1;
+  for ci := 0 to MAX_UCLASS - 1 do UClsRttiBodyS[ci] := -1;
 end;
 
 procedure EmitRTTI;
@@ -1268,6 +1269,7 @@ begin
   MethSigFixCount := 0;
   for ci := 0 to MAX_UCLASS - 1 do UClsRTTIOff[ci] := -1;
   for ci := 0 to MAX_UCLASS - 1 do UClsLayoutOff[ci] := -1;
+  for ci := 0 to MAX_UCLASS - 1 do UClsRttiBodyS[ci] := -1;
 
   { Enum type RTTI first, so prop typeRefs can point at it. }
   for etid := 0 to EnumTypeCount - 1 do
@@ -1303,6 +1305,7 @@ begin
     for ci := 0 to UClsCount - 1 do
     begin
       if UClsRTTIOff[ci] < 0 then continue;
+      UClsRttiBodyS[ci] := DataLen;
       hdr := UClsRTTIOff[ci];
       tobjCi := FindUClass('TObject');   { the implicit root -- parent link and UnitName both ask }
 
@@ -1520,6 +1523,7 @@ begin
     end;
   end;
 
+  RttiBodiesEnd := DataLen;
   EmitLayoutRTTI;
 
   if UClsCount > 0 then

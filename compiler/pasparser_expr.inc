@@ -845,7 +845,8 @@ var tk: TTypeKind;
 begin
   Result := False;
   if CProgramMode or PyExprMode then Exit;
-  if not (CurTok.Kind in [tkInteger_T, tkBoolean_T, tkChar_T, tkString_T, tkReal_T, tkLongWord_T]) then Exit;
+  if not (CurTok.Kind in [tkInteger_T, tkBoolean_T, tkChar_T, tkString_T, tkLongWord_T,
+                          tkSingle_T, tkDouble_T, tkExtended_T, tkReal_T]) then Exit;
   if (TokPos + 1 >= TokCount) or (Tokens[TokPos].Kind <> tkDot) or
      (Tokens[TokPos + 1].Kind <> tkIdent) then Exit;
   tk := BuiltinTypeNameTk(GetTokenStr(TokPos - 1));
@@ -3760,7 +3761,7 @@ begin
         member's ordinal. Guarded on the name not being a real symbol so a
         record var shadowing an enum type name keeps the field path. }
       if (qUnit < 0) and (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
-         (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind = tkIdent) and
+         (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind in [tkIdent, tkTrue, tkFalse]) and
          (FindSym(name) < 0) then
       begin
         seEtid := FindEnumType(name);
@@ -3789,6 +3790,7 @@ begin
           node := AllocNode(AN_INT_LIT);
           ASTIVal[node] := seOrd;
           ASTTk[node] := Ord(tyInteger);
+          ASTSemId[node] := seEtid;   { as the bare member has: overloads and Write ask }
           CurASTNode := node;
           LastExprTk := tyInteger;
           Exit;
@@ -13768,7 +13770,7 @@ begin
     Expect(tkRParen, ')');
   end
   else if (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
-          (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind = tkIdent) and
+          (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind in [tkIdent, tkTrue, tkFalse]) and
           (FindEnumType(CurTok.SVal) >= 0) and
           FindEnumMemberOrd(FindEnumType(CurTok.SVal), GetTokenStr(TokPos+1), ceOrd) then
   begin

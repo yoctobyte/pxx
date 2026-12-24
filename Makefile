@@ -20752,6 +20752,25 @@ test-core: $(COMPILER)
 	$(TESTTMP)/hlpnum | diff -u test/test_type_helpers_on_numbers_and_enums.expected -
 	./$(COMPILER) test/test_type_helper_by_integer_alias.pas $(TESTTMP)/hlpali > /dev/null
 	$(TESTTMP)/hlpali | diff -u test/test_type_helper_by_integer_alias.expected -
+	./$(COMPILER) test/test_number_and_string_helpers.pas $(TESTTMP)/hlpstr > /dev/null
+	$(TESTTMP)/hlpstr | diff -u test/test_number_and_string_helpers.expected -
+	./$(COMPILER) test/test_a_qualified_enum_member_picks_its_overload.pas $(TESTTMP)/qenov > /dev/null
+	$(TESTTMP)/qenov | diff -u test/test_a_qualified_enum_member_picks_its_overload.expected -
+	./$(COMPILER) test/test_scoped_enum_members_true_and_false.pas $(TESTTMP)/enumtf > /dev/null
+	$(TESTTMP)/enumtf | diff -u test/test_scoped_enum_members_true_and_false.expected -
+	./$(COMPILER) test/test_array_of_const_in_record_and_helper_methods.pas $(TESTTMP)/aocrec > /dev/null
+	$(TESTTMP)/aocrec | diff -u test/test_array_of_const_in_record_and_helper_methods.expected -
+	./$(COMPILER) test/test_overloaded_static_methods.pas $(TESTTMP)/ovlstat > /dev/null
+	$(TESTTMP)/ovlstat | diff -u test/test_overloaded_static_methods.expected -
+	./$(COMPILER) test/test_bracket_overloads_tie_by_the_other_arguments.pas $(TESTTMP)/brktie > /dev/null
+	$(TESTTMP)/brktie | diff -u test/test_bracket_overloads_tie_by_the_other_arguments.expected -
+	./$(COMPILER) test/test_bracket_overloads_char_against_string.pas $(TESTTMP)/brkchr > /dev/null
+	$(TESTTMP)/brkchr | diff -u test/test_bracket_overloads_char_against_string.expected -
+	./$(COMPILER) test/test_for_in_over_a_literal_helper_result.pas $(TESTTMP)/forlit > /dev/null
+	$(TESTTMP)/forlit | diff -u test/test_for_in_over_a_literal_helper_result.expected -
+	./$(COMPILER) test/test_dce_keeps_methods_reached_by_data.pas $(TESTTMP)/dcekeep > /dev/null
+	$(TESTTMP)/dcekeep | diff -u test/test_dce_keeps_methods_reached_by_data.expected -
+	./$(COMPILER) --dce-why=MarkerNeverCalled test/test_dce_keeps_methods_reached_by_data.pas $(TESTTMP)/dcekeep2 2>&1 | grep -q "TNever.MarkerNeverCalled <- DROPPED"
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
