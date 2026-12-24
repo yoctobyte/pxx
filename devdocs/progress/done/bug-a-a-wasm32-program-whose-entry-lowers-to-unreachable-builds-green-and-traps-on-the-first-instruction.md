@@ -3,7 +3,7 @@ slug: bug-a-a-wasm32-program-whose-entry-lowers-to-unreachable-builds-green-and-
 track: A
 type: bug
 prio: 55
-status: backlog
+status: done
 owner: ""
 created: 2026-09-19
 found-by: frankb-56
@@ -99,3 +99,12 @@ PXXStrFromLit) goes through `WasmRuntimeHelper`, which calls `Error`. The
 documentation test's gaps are lowering gaps, not helpers, so it is unaffected.
 Census at HEAD, `test/wasm/*.pas` + `test/*wasm*.pas`, 44 sources: 43 clean, 1
 with gaps, 0 invalid.
+
+## 2026-12-24 (dupwt): a trapping entry fails the build
+
+Policy chosen as a default (the owner may overrule it): when a body that runs at
+program start (`main$N`, or C's `main`) lowers to `unreachable`, the build ends
+with an error and rc=1. A gap in any other routine stays a report, because the
+program may never reach it. `--wasm-allow-gaps` writes the module anyway; the
+documentation test and tools/wasm32_gap_census.sh pass it. Of the 101 sources
+the Makefile builds for wasm32, only the documentation test is affected.

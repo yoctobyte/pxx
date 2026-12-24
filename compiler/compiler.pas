@@ -2072,6 +2072,11 @@ begin
       DumpPp := True;
       Inc(i);
     end
+    else if option = '--wasm-allow-gaps' then
+    begin
+      WasmAllowGaps := True;
+      Inc(i);
+    end
     else if option = '--system-libs' then
     begin
       { Opt out of the libc-free crtl auto-pull: resolve C library functions as

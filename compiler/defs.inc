@@ -7782,6 +7782,7 @@ var
     re-includes its own header). Bare `--system-libs` opts the whole program back
     to real shared-library externs; `--system-libs=m,pthread` does that only for
     selected soname stems and leaves the rest on the bundled crtl path. }
+  WasmAllowGaps    : Boolean;   { --wasm-allow-gaps: write a wasm32 module whose entry traps }
   CUseSystemLibs   : Boolean;
   CSystemLibs       : array[0..MAX_C_INCLUDE_DIRS-1] of AnsiString;
   CSystemLibCount   : Integer;

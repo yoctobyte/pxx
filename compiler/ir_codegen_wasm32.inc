@@ -53,6 +53,7 @@ var
   WasmBodyBroken    : Boolean = False;  { current body hit an unlowered op }
   WasmBrokenReason  : AnsiString = '';
   WasmBrokenCount   : Integer = 0;
+  WasmEntryBroken   : Boolean = False;  { ...one of them runs at program start }
   WasmLoweredCount  : Integer = 0;
   WasmBrokenNames   : AnsiString = '';
   WasmBrokenUnlisted: Integer = 0;   { broken bodies past the listing cap }
@@ -7993,6 +7994,7 @@ begin
     WasmBodyDiscard;
     WasmBodyUnreachable;
     Inc(WasmBrokenCount);
+    if (Copy(nm, 1, 5) = 'main$') or (CProgramMode and (nm = 'main')) then WasmEntryBroken := True;
     { The list is capped, but the cap ANNOUNCES itself below. A report that
       silently stops listing is worse than one that lists nothing: it reads as
       a complete answer to `grep <name>` and returns no match for a body that
@@ -8582,6 +8584,12 @@ begin
     declaration: both add functions, and WasmFinishMemory adds roots. }
   WasmDceRun;
   WasmReportCoverage;
+  { A module whose entry is `unreachable` traps on its first instruction: not a
+    program. A gap in a routine the program may never reach stays a report.
+    bug-a-a-wasm32-program-whose-entry-lowers-to-unreachable-builds-green-and-traps-on-the-first-instruction }
+  if WasmEntryBroken and not WasmAllowGaps then
+    WasmFail('wasm32: the program''s entry uses something this target cannot do yet (listed above), '
+          + 'so the module would trap at once; --wasm-allow-gaps writes it anyway');
   if WasmFuncCount = 0 then
     WasmFail('wasm32: nothing to write — no code was generated for this module '
           + '(the module writer is present and tested via '

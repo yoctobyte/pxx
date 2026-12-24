@@ -54,7 +54,7 @@ while IFS= read -r f <&3; do
   n=$((n+1))
   echo "### $f" >> "$out"
   rm -f "$tmpw/m.wasm"
-  ./compiler/pascal26 --target=wasm32 "$f" "$tmpw/m.wasm" >> "$out" 2>&1 </dev/null
+  ./compiler/pascal26 --target=wasm32 --wasm-allow-gaps "$f" "$tmpw/m.wasm" >> "$out" 2>&1 </dev/null
   # ONLY when a module was actually WRITTEN. Asserting the precondition, not
   # just the check: validating a file that does not exist reports a failure
   # that belongs to the compile, and the two buckets would merge.

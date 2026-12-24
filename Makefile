@@ -40748,13 +40748,16 @@ test-wasm32: $(COMPILER)
 	# for `and also` returns a hit, in a PROSE COMMENT, so the cheap control
 	# would have been read as refuting a claim that is in fact true.
 	# bug-a-the-wasm32-coverage-report-shows-one-refusal-per-body
-	@out=$$(./$(COMPILER) --target=wasm32 test/test_wasm32_two_gaps_in_one_body.pas $(TESTTMP)/w32_cov_multi.wasm 2>&1); \
+	@out=$$(./$(COMPILER) --target=wasm32 --wasm-allow-gaps test/test_wasm32_two_gaps_in_one_body.pas $(TESTTMP)/w32_cov_multi.wasm 2>&1); \
 	 rc=$$?; \
 	 test "$$rc" = "0" \
 	   && printf '%s\n' "$$out" | grep -q 'main\$$0 — string operand of type Pointer' \
 	   && printf '%s\n' "$$out" | grep -q 'and also — `=` on strings' \
 	   && printf '%s\n' "$$out" | grep -q 'distinct gap(s) seen' \
 	   || { echo "wasm32 coverage report: FAIL - a body's SECOND gap is not listed (rc=$$rc)"; printf '%s\n' "$$out"; exit 1; }
+	# ...and without the flag it is a failed build: the entry would trap at once
+	@if ./$(COMPILER) --target=wasm32 test/test_wasm32_two_gaps_in_one_body.pas $(TESTTMP)/w32_cov_entry.wasm > /dev/null 2>&1; then \
+	   echo "wasm32: a program whose entry traps built green"; exit 1; fi
 	# VARIANT. This backend had no arm for IR_VAR_STORE / IR_VAR_BOX /
 	# IR_VAR_BINOP, so `var v: Variant; v := 1;` did not lower at all -- the body
 	# was emitted as `unreachable` and trapped. Measured over 300 corpus sources
