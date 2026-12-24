@@ -37,6 +37,7 @@
   ============================================================================ }
 
 const
+  CXX_CLASS_DEPTH = 1024; { how deep a walk over base classes and members goes: std::tuple with n elements is a chain of n bases }
   { ---- type kinds ---- }
   ctkBuiltin  = 1;   { CtTB: one of ctb* below }
   ctkPtr      = 2;   { CtTSub = pointee }

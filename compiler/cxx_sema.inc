@@ -1760,7 +1760,7 @@ function CxsDerivesFrom(cls, base: Integer; depth: Integer): Boolean;
 var bl, i, bt: Integer;
 begin
   Result := cls = base;
-  if Result or (cls < 0) or (depth > 64) then Exit;
+  if Result or (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
   begin
@@ -3045,7 +3045,7 @@ begin
   if (CxsMoveCtor(cls) >= 0) and not CxsDefaultedFirst(CxsMoveCtor(cls)) then Exit;
   if CxbHasVptr(cls) then Exit;
   Result := False;
-  if depth > 32 then Exit;
+  if depth > CXX_CLASS_DEPTH then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
     if CxsNontrivialCopy(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
@@ -3079,7 +3079,7 @@ function CxsConvFn(cls, want: Integer; depth: Integer): Integer;
 var d, bl, i, r: Integer;
 begin
   Result := -1;
-  if (cls < 0) or (depth > 32) then Exit;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   if CtDInner[cls] >= 0 then
   begin
     d := CtSFirst[CtDInner[cls]];
@@ -3126,7 +3126,7 @@ function CxsConvFnToPtr(cls: Integer; depth: Integer): Integer;
 var d, bl, i, rt: Integer;
 begin
   Result := -1;
-  if (cls < 0) or (depth > 32) then Exit;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   if CtDInner[cls] >= 0 then
   begin
     d := CtSFirst[CtDInner[cls]];

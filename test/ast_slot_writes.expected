@@ -59,6 +59,8 @@ AN_ARG Left GenMakeIdent(oSym, tyInteger)
 AN_ARG Left GenMakeIdent(symIdx, tk)
 AN_ARG Left GenMakeIdent(symIdx, tyClass)
 AN_ARG Left GenMakeSelfClassFieldNode(selfIdx, fOff, fLen)
+AN_ARG Left IRStrIdent(tAdd)
+AN_ARG Left IRStrIdent(tOld)
 AN_ARG Left ImplicitOpArgNode(mpi, argNo, CurASTNode)
 AN_ARG Left MakeVarRecArrayFromArgs(tailHead)
 AN_ARG Left PyBuildKeywordDictHere
@@ -147,6 +149,7 @@ AN_ARG Left a5
 AN_ARG Left aAddr
 AN_ARG Left aNode
 AN_ARG Left acc
+AN_ARG Left added
 AN_ARG Left addr1
 AN_ARG Left addr2
 AN_ARG Left addrNode
@@ -199,6 +202,7 @@ AN_ARG Left dNode
 AN_ARG Left dcCountIdent
 AN_ARG Left dcTempIdent
 AN_ARG Left dcast
+AN_ARG Left dest
 AN_ARG Left dynFbName
 AN_ARG Left e
 AN_ARG Left elemNode
@@ -234,6 +238,7 @@ AN_ARG Left l2
 AN_ARG Left leadLit
 AN_ARG Left left
 AN_ARG Left leftExpr
+AN_ARG Left lhs
 AN_ARG Left lhsNode
 AN_ARG Left listNode
 AN_ARG Left lit
@@ -371,6 +376,7 @@ AN_ASSIGN Left CVarRef(sym, tyRecord)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
 AN_ASSIGN Left CloneAST(valNode)
+AN_ASSIGN Left IRStrIdent(sym)
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
 AN_ASSIGN Left PyMakeCellPtr(si)
 AN_ASSIGN Left PyMakeIdent(Procs[procIdx].RetSymIdx)
@@ -632,6 +638,7 @@ AN_ASSIGN Right vListNode
 AN_ASSIGN Right val
 AN_ASSIGN Right valNode
 AN_ASSIGN Right vals[i]
+AN_ASSIGN Right value
 AN_ASSIGN Right valueNode
 AN_ASSIGN Right varNode
 AN_ASSIGN Right vlaAlloc
@@ -708,6 +715,7 @@ AN_BINOP Left n1
 AN_BINOP Left node
 AN_BINOP Left op
 AN_BINOP Left operand
+AN_BINOP Left rest
 AN_BINOP Left rhsNode
 AN_BINOP Left scaled
 AN_BINOP Left smGuardCall
@@ -775,6 +783,7 @@ AN_BINOP Right node
 AN_BINOP Right one
 AN_BINOP Right oneN
 AN_BINOP Right oneNode
+AN_BINOP Right op[i]
 AN_BINOP Right pairNode
 AN_BINOP Right r
 AN_BINOP Right rhs
@@ -967,6 +976,7 @@ AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
+AN_COMMA Left IRStrAssignTo(tOld, lhs)
 AN_COMMA Left PyOrdItem[i]
 AN_COMMA Left arm
 AN_COMMA Left asg
@@ -998,6 +1008,7 @@ AN_COMMA Left wAsg
 AN_COMMA Right ASTLeft[lastArg]
 AN_COMMA Right ASTLeft[n]
 AN_COMMA Right ASTRight[val]
+AN_COMMA Right AllocNode(AN_COMMA)
 AN_COMMA Right AllocNode(AN_INT_LIT)
 AN_COMMA Right CConvertAsIfAssigned(tk, CVecMember(CVarRef(sym, tyRecord), rec, 1))
 AN_COMMA Right CMakeBinop(Ord(tkNeq), fraArg, fraIdn)

@@ -11543,6 +11543,164 @@ begin
   ASTLeft[Result] := a;
 end;
 
+function IRSameDesignator(a, b, depth: Integer): Boolean;
+{ Two designators that name one place, by shape; both are known to run nothing. }
+begin
+  IRSameDesignator := False;
+  if (a < 0) or (b < 0) or (depth > 32) then Exit;
+  if a = b then begin IRSameDesignator := True; Exit; end;
+  if (ASTKind[a] <> ASTKind[b]) or (ASTTk[a] <> ASTTk[b]) then Exit;
+  case ASTKind[a] of
+    AN_IDENT, AN_INT_LIT: IRSameDesignator := ASTIVal[a] = ASTIVal[b];
+    AN_FIELD: IRSameDesignator := CaseEqual(GetASTIdentName(a), GetASTIdentName(b)) and
+                                  IRSameDesignator(ASTLeft[a], ASTLeft[b], depth + 1);
+    AN_DEREF: IRSameDesignator := IRSameDesignator(ASTLeft[a], ASTLeft[b], depth + 1);
+    AN_INDEX: IRSameDesignator := IRSameDesignator(ASTLeft[a], ASTLeft[b], depth + 1) and
+                                  IRSameDesignator(ASTRight[a], ASTRight[b], depth + 1);
+  end;
+end;
+
+function IRStrAppendDestOk(n: Integer; runs: Boolean; depth: Integer): Boolean;
+{ A destination whose address may be taken after the added part has run: with
+  `runs`, a subscript has to be a constant or a local the call cannot change. }
+var k: Integer;
+begin
+  IRStrAppendDestOk := False;
+  if (n < 0) or (depth > 32) then Exit;
+  case ASTKind[n] of
+    AN_IDENT: IRStrAppendDestOk := (ASTIVal[n] >= 0) and (ASTIVal[n] < SymCount);
+    AN_FIELD, AN_DEREF: IRStrAppendDestOk := IRStrAppendDestOk(ASTLeft[n], runs, depth + 1);
+    AN_INDEX:
+      begin
+        k := ASTRight[n];
+        if k < 0 then Exit;
+        if runs and (ASTKind[k] <> AN_INT_LIT) then
+        begin
+          if ASTKind[k] <> AN_IDENT then Exit;
+          if (ASTIVal[k] < 0) or (Syms[ASTIVal[k]].Kind = skGlobal) or Syms[ASTIVal[k]].IsRef then Exit;
+        end;
+        IRStrAppendDestOk := IRStrAppendDestOk(ASTLeft[n], runs, depth + 1);
+      end;
+  end;
+end;
+
+function IRStrAppendCall(dest, added: Integer): Integer;
+{ PXXStrAddStr(dest, added), or PXXStrAddChar for a character. }
+var a0, a1, pi, c: Integer;
+begin
+  IRStrAppendCall := -1;
+  if IntToTypeKind(ASTTk[added]) = tyChar then pi := FindProc('PXXStrAddChar')
+  else pi := FindProc('PXXStrAddStr');
+  if pi < 0 then Exit;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := added; ASTRight[a1] := -1;
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := dest; ASTRight[a0] := a1;
+  c := AllocNode(AN_CALL);
+  ASTIVal[c] := pi; ASTTk[c] := Ord(tyUnknown); ASTLeft[c] := a0;
+  IRStrAppendCall := c;
+end;
+
+function IRStrAppendStatic(n: Integer): Boolean;
+{ A variable or a field of a record variable: a place with a fixed address. }
+begin
+  while (n >= 0) and (ASTKind[n] = AN_FIELD) and (IntToTypeKind(ASTTk[ASTLeft[n]]) = tyRecord) do n := ASTLeft[n];
+  IRStrAppendStatic := (n >= 0) and (ASTKind[n] = AN_IDENT) and not Syms[ASTIVal[n]].IsRef;
+end;
+
+function IRStrIdent(sym: Integer): Integer;
+var n: Integer;
+begin
+  n := AllocNode(AN_IDENT); ASTIVal[n] := sym; ASTTk[n] := Ord(tyAnsiString);
+  IRStrIdent := n;
+end;
+
+function IRStrAssignTo(sym, value: Integer): Integer;
+var n: Integer;
+begin
+  n := AllocNode(AN_ASSIGN); ASTLeft[n] := IRStrIdent(sym); ASTRight[n] := value;
+  ASTTk[n] := Ord(tyAnsiString);
+  IRStrAssignTo := n;
+end;
+
+function IRStrAppendRewrite(node: Integer): Integer;
+{ `X := X + a + b` appends a + b to X, in X's own block when X is its only
+  owner: the statement that does it, or -1.
+
+  IRIsSelfStrAppend already does this for a plain variable and one operand that
+  is a variable or a literal. A field, a var parameter, an array element, a
+  dereference, a function call in the added part or a second operand all built
+  a new string of everything: 40000 appends to a var parameter took 35 seconds.
+
+  The added part is evaluated before X is read. fpc does so with one operand;
+  with more it depends on X's storage. It is also the only safe order here: X's
+  handle was read first and not retained, and a call that assigned X freed it.
+  bug-o-appending-to-a-string-that-is-not-a-plain-variable-copies-all-of-it }
+const MAXOP = 64;
+var lhs, x, b, n, i, rest, r, tOld, tAdd, a0, a1, a2: Integer; runs: Boolean;
+    op: array[0..63] of Integer;
+begin
+  IRStrAppendRewrite := -1;
+  lhs := ASTLeft[node]; b := ASTRight[node];
+  if (lhs < 0) or (b < 0) or (ASTKind[b] <> AN_BINOP) then Exit;
+  if IntToTypeKind(ASTTk[lhs]) <> tyAnsiString then Exit;
+  if not (ASTKind[lhs] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  n := 0;
+  x := b;
+  while (x >= 0) and (ASTKind[x] = AN_BINOP) do
+  begin
+    if (ASTIVal[x] <> Ord(tkPlus)) or not (IntToTypeKind(ASTTk[x]) in [tyAnsiString, tyString]) then Exit;
+    if n >= MAXOP then Exit;
+    r := ASTRight[x];
+    if r < 0 then Exit;
+    if not (IntToTypeKind(ASTTk[r]) in [tyAnsiString, tyString, tyShortString, tyFixedString, tyChar]) then Exit;
+    op[n] := r; Inc(n);
+    x := ASTLeft[x];
+  end;
+  { a wide payload has its own append }
+  if ASTStrElemTkOf(lhs) = Ord(tyWideChar) then Exit;
+  if (n = 0) or not PureDesignator(lhs) or not PureDesignator(x) then Exit;
+  if not IRSameDesignator(lhs, x, 0) then Exit;
+  runs := False;
+  for i := 0 to n - 1 do
+    if ASTSubtreeRuns(op[i], 0) then runs := True;
+  if not IRStrAppendDestOk(lhs, runs, 0) then Exit;
+  { the backends' own in-place append }
+  if (n = 1) and not runs and (ASTKind[lhs] = AN_IDENT) and
+     not Syms[ASTIVal[lhs]].IsRef and (ASTKind[op[0]] in [AN_IDENT, AN_STR_LIT, AN_INT_LIT]) then Exit;
+  if n = 1 then rest := op[0]
+  else
+  begin
+    { a character pair has no string to start from }
+    if (IntToTypeKind(ASTTk[op[n - 1]]) = tyChar) and (IntToTypeKind(ASTTk[op[n - 2]]) = tyChar) then Exit;
+    rest := op[n - 1];
+    for i := n - 2 downto 0 do
+    begin
+      r := AllocNode(AN_BINOP);
+      ASTIVal[r] := Ord(tkPlus); ASTTk[r] := Ord(tyAnsiString);
+      ASTLeft[r] := rest; ASTRight[r] := op[i];
+      rest := r;
+    end;
+  end;
+  if runs and (n > 1) and IRStrAppendStatic(lhs) then
+  begin
+    { a call in a longer sum sees the old X in the sum, as in fpc: hold it, and
+      append only when X is still that string }
+    tOld := AllocVar('', tyAnsiString); tAdd := AllocVar('', tyAnsiString);
+    r := AllocNode(AN_COMMA);
+    ASTLeft[r] := IRStrAssignTo(tOld, lhs);
+    ASTRight[r] := AllocNode(AN_COMMA);
+    ASTLeft[ASTRight[r]] := IRStrAssignTo(tAdd, rest);
+    a2 := AllocNode(AN_ARG); ASTLeft[a2] := IRStrIdent(tAdd); ASTRight[a2] := -1;
+    a1 := AllocNode(AN_ARG); ASTLeft[a1] := IRStrIdent(tOld); ASTRight[a1] := a2;
+    a0 := AllocNode(AN_ARG); ASTLeft[a0] := lhs; ASTRight[a0] := a1;
+    x := AllocNode(AN_CALL);
+    ASTIVal[x] := FindProc('PXXStrAddHeld'); ASTTk[x] := Ord(tyUnknown); ASTLeft[x] := a0;
+    ASTRight[ASTRight[r]] := x;
+    if ASTIVal[x] >= 0 then IRStrAppendRewrite := r;
+    Exit;
+  end;
+  IRStrAppendRewrite := IRStrAppendCall(lhs, rest);
+end;
+
 function IRPySetattrStore(node: Integer): Integer;
 { `o.x = v` where o's class, an ancestor or a subclass of it has a `__setattr__`:
   the call that runs it, or -1. }
@@ -15655,6 +15813,11 @@ begin
          (not Syms[ASTIVal[ASTLeft[node]]].IsArray) then
       begin
         Result := IRAppend(IR_SLOTADDR, Integer(ASTIVal[ASTLeft[node]]), -1, -1, 0, Ord(tyPointer));
+        { a var parameter's slot holds the caller's: `@s` was the address of
+          the parameter, so a pointer to the string read stack words.
+          bug-p-the-address-of-a-var-string-or-array-parameter-is-the-parameters-slot }
+        if Syms[ASTIVal[ASTLeft[node]]].IsRef then
+          Result := IRAppend(IR_LOAD_MEM, Result, -1, -1, 0, Ord(tyPointer));
         Exit;
       end;
 
@@ -15682,6 +15845,8 @@ begin
          (Syms[ASTIVal[ASTLeft[node]]].ArrLen = -1) then
       begin
         Result := IRAppend(IR_SLOTADDR, Integer(ASTIVal[ASTLeft[node]]), -1, -1, 0, Ord(tyPointer));
+        if Syms[ASTIVal[ASTLeft[node]]].IsRef then
+          Result := IRAppend(IR_LOAD_MEM, Result, -1, -1, 0, Ord(tyPointer));
         Exit;
       end;
 
@@ -17774,6 +17939,15 @@ begin
       if PyAnyFrozen and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPyFrozenStore(node);
+        if cpi >= 0 then
+        begin
+          Result := IRLowerAST(cpi);
+          Exit;
+        end;
+      end;
+      if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyAnsiString) and not CProgramMode and not PyExprMode then
+      begin
+        cpi := IRStrAppendRewrite(node);
         if cpi >= 0 then
         begin
           Result := IRLowerAST(cpi);

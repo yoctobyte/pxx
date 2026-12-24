@@ -701,7 +701,7 @@ function CpIsBaseClassOf(b, c, depth: Integer): Boolean;
 var l, i, bt: Integer;
 begin
   Result := False;
-  if (b < 0) or (c < 0) or (depth > 32) then Exit;
+  if (b < 0) or (c < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   l := CtDBases[c];
   if l < 0 then Exit;
   for i := 0 to CtListLen(l) - 1 do
@@ -716,7 +716,7 @@ function CpLookupBases(scope: Integer; const name: AnsiString; depth: Integer): 
 var d, owner, i, bt, sa, k, at, j, d2, bt2, dc, fvs: Integer;
 begin
   Result := -1;
-  if (scope < 0) or (depth > 32) then Exit;
+  if (scope < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   { each class scope is searched once per lookup: a template whose base is
     a specialization of itself (_Tuple_impl) leads back to its own scope }
   if depth = 0 then begin Inc(CpLookupGen); CpFoundViaSpec := -1; end;

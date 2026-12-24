@@ -835,7 +835,7 @@ function CxgBaseOffIn(top, cur, curOff, toCls, depth: Integer): Integer;
 var bl, i, bt, b, at: Integer;
 begin
   Result := curOff;
-  if (cur = toCls) or (depth > 64) then Exit;
+  if (cur = toCls) or (depth > CXX_CLASS_DEPTH) then Exit;
   CxbLayout(cur);
   bl := CtDBases[cur];
   for i := 0 to CtListLen(bl) - 1 do
@@ -880,7 +880,7 @@ function CxgBasePathVirtual(from, toCls, depth: Integer): Boolean;
 var bl, i, bt, b: Integer;
 begin
   Result := False;
-  if (from = toCls) or (depth > 64) then Exit;
+  if (from = toCls) or (depth > CXX_CLASS_DEPTH) then Exit;
   bl := CtDBases[from];
   for i := 0 to CtListLen(bl) - 1 do
   begin
@@ -903,7 +903,7 @@ function CxgBasePath(const p: AnsiString; from, toCls, depth: Integer): AnsiStri
 var bl, i, bt, b, sl: Integer; q: AnsiString;
 begin
   Result := p;
-  if (from = toCls) or (depth > 64) then Exit;
+  if (from = toCls) or (depth > CXX_CLASS_DEPTH) then Exit;
   CxbLayout(from);
   bl := CtDBases[from];
   for i := 0 to CtListLen(bl) - 1 do
@@ -988,7 +988,7 @@ begin
   Result := (d >= 0) and not (((CtDFlags[d] and cdfDefaulted) <> 0) and ((CtDFlags[d] and (cdfVirtual or cdfDeleted)) = 0));
   { a union destroys no member implicitly ([class.dtor]/7): only its own
     declared destructor counts }
-  if Result or (depth > 32) or (CtDKind[cls] = cdkUnion) then Exit;
+  if Result or (depth > CXX_CLASS_DEPTH) or (CtDKind[cls] = cdkUnion) then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
     if CxgNeedsDtor(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
@@ -4132,7 +4132,7 @@ function CxgTiClass(cls: Integer; const sym: AnsiString; depth: Integer): Intege
 var bl, i, r: Integer;
 begin
   Result := -1;
-  if depth > 64 then Exit;
+  if depth > CXX_CLASS_DEPTH then Exit;
   if CxbTypeinfoSymbol(CtTyClass(cls)) = sym then begin Result := cls; Exit; end;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
@@ -4349,7 +4349,7 @@ function CxgFindFn(cls: Integer; const sym: AnsiString; var variant: AnsiString;
 var d, bl, i, r: Integer;
 begin
   Result := -1;
-  if (cls < 0) or (depth > 64) then Exit;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   if CtDInner[cls] >= 0 then
   begin
     d := CtSFirst[CtDInner[cls]];
@@ -4392,7 +4392,7 @@ function CxgImplDtorClass(cls: Integer; const sym: AnsiString; var variant: Ansi
 var bl, i, r: Integer; pre: AnsiString;
 begin
   Result := -1;
-  if (cls < 0) or (depth > 64) then Exit;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   pre := CxgMemberPrefix(cls);
   for i := 0 to 2 do
   begin
@@ -4599,7 +4599,7 @@ begin
   if CxsHasUserCtor(cls) then Exit;
   if CxbHasVptr(cls) then Exit;
   Result := False;
-  if depth > 32 then Exit;
+  if depth > CXX_CLASS_DEPTH then Exit;
   bl := CtDBases[cls];
   for i := 0 to CtListLen(bl) - 1 do
     if CxgNeedsCtor(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1) then begin Result := True; Exit; end;
@@ -4660,7 +4660,7 @@ function CxgStaticZeroInit(cls: Integer; depth: Integer): Boolean;
 var d, bl, i, t, ft, f: Integer;
 begin
   Result := False;
-  if (cls < 0) or (depth > 32) or (CtDKind[cls] = cdkUnion) then Exit;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) or (CtDKind[cls] = cdkUnion) then Exit;
   if CxbHasVptr(cls) or CxgHasVBases(cls) then Exit;
   if CtDInner[cls] < 0 then Exit;
   d := CtSFirst[CtDInner[cls]];
@@ -5081,7 +5081,7 @@ function CxgNontrivialAssign(c, depth: Integer): Boolean;
 var d, bl, i, t: Integer;
 begin
   Result := False;
-  if (c < 0) or (depth > 32) then Exit;
+  if (c < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   if (CxgAssignOp(c, False) >= 0) or (CxgAssignOp(c, True) >= 0) then begin Result := True; Exit; end;
   bl := CtDBases[c];
   for i := 0 to CtListLen(bl) - 1 do

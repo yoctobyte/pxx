@@ -1560,7 +1560,7 @@ function CxbPodForLayout(d, depth: Integer): Boolean;
 var m, t: Integer;
 begin
   Result := False;
-  if (d < 0) or (depth > 32) then Exit;
+  if (d < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   if (CtDFlags[d] and cdfPodLayout) <> 0 then begin Result := True; Exit; end;
   if CtListLen(CtDBases[d]) > 0 then Exit;
   if CtDInner[d] < 0 then Exit;
@@ -1595,7 +1595,7 @@ function CxbDerivesFrom(x, d, depth: Integer): Boolean;
 var i, b: Integer;
 begin
   Result := x = d;
-  if Result or (x < 0) or (depth > 64) then Exit;
+  if Result or (x < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   for i := 0 to CtListLen(CtDBases[x]) - 1 do begin
     b := CxbClassOf(CtBType[CtListAt(CtDBases[x], i)]);
     if (b >= 0) and CxbDerivesFrom(b, d, depth + 1) then begin Result := True; Exit; end;

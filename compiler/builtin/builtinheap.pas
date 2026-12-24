@@ -191,6 +191,12 @@ procedure PXXStrAppend(strSlot: Pointer; srcB: Pointer; lenB: NativeInt);
   emitting a call is the one thing every backend already does. }
 procedure PXXStrAppendStr(strSlot: Pointer; srcH: Pointer);
 procedure PXXStrAppendChar(strSlot: Pointer; chCode: NativeInt);
+{ `X := X + a + b` for a destination that is not a plain variable, and for one
+  whose added part is more than a variable or a literal: see
+  IRStrAppendRewrite. }
+procedure PXXStrAddStr(var s: AnsiString; const x: AnsiString);
+procedure PXXStrAddHeld(var s, old: AnsiString; const x: AnsiString);
+procedure PXXStrAddChar(var s: AnsiString; c: Char);
 { Word-at-a-time forward block copy; answers $80 if any byte copied had its high
   bit set (the one bit PXXStrMeta reads), else 0. Word loop only when both ends
   are machine-word aligned — ARM32 faults otherwise. }
@@ -2964,6 +2970,27 @@ end;
 { Append one character, passed by CODE rather than by address: a backend has the
   char in a register and would otherwise have to spill it somewhere addressable
   to hand over a pointer. The byte to copy is this routine's own local. }
+procedure PXXStrAddStr(var s: AnsiString; const x: AnsiString);
+begin
+  PXXStrAppend(@s, Pointer(x), Length(x));
+end;
+
+{ s := old + x, where old holds the string s had before x was computed: when s
+  still has it, old lets go and s is appended to in place. }
+procedure PXXStrAddHeld(var s, old: AnsiString; const x: AnsiString);
+begin
+  if Pointer(s) <> Pointer(old) then s := old;
+  old := '';
+  PXXStrAppend(@s, Pointer(x), Length(x));
+end;
+
+procedure PXXStrAddChar(var s: AnsiString; c: Char);
+var b: Byte;
+begin
+  b := Ord(c);
+  PXXStrAppend(@s, @b, 1);
+end;
+
 procedure PXXStrAppendChar(strSlot: Pointer; chCode: NativeInt);
 var b: Byte;
 begin
