@@ -8667,8 +8667,10 @@ begin
           else if lo = 'bool' then tk := tyBoolean
           else if (lo = 'len') or (lo = 'index') then tk := tyInteger
           else if (lo = 'any') or (lo = 'all') then tk := tyBoolean
-          else if (lo = 'list') or (lo = 'sorted') or (lo = 'set') or
-                  (lo = 'zip') or (lo = 'enumerate') then
+          { iterators, not lists: a parameter typed TPyList by the call read the
+            iterator's fields as a list's }
+          else if (lo = 'zip') or (lo = 'enumerate') then tk := tyVariant
+          else if (lo = 'list') or (lo = 'sorted') or (lo = 'set') then
           begin
             tk := tyClass;
             PyInferLastCi := FindUClass('TPyList');
@@ -40521,6 +40523,13 @@ begin
                                     tkPipeEq, tkXorEq, tkShlEq, tkShrEq,
                                     tkAtEq, tkPowEq]) and
             (GetTokenStr(i) = nm) then
+    begin
+      Result := True;
+      Exit;
+    end
+    { ...or a walrus }
+    else if (Tokens[i].Kind = tkIdent) and (i + 2 < TokCount) and (Tokens[i + 1].Kind = tkColon) and
+            (Tokens[i + 2].Kind = tkAssign) and (GetTokenStr(i) = nm) then
     begin
       Result := True;
       Exit;

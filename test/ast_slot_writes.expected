@@ -28,6 +28,7 @@ AN_ARG Left -1
 AN_ARG Left ASTLeft[ASTLeft[callNode]]
 AN_ARG Left ASTLeft[clsSrcArg]
 AN_ARG Left ASTLeft[currArg]
+AN_ARG Left ASTLeft[excFoldN]
 AN_ARG Left ASTLeft[lastArg]
 AN_ARG Left ASTLeft[n]
 AN_ARG Left ASTLeft[src]

@@ -434,6 +434,14 @@ begin
     bug-n-importing-both-f-and-F-from-one-module-loses-the-class }
   if isNilPy and NameHasUpper(name) and PyIsClassTypeExact(name) then Exit;
 
+  { `from datetime import datetime`: the name is the class here, whatever the
+    module is called }
+  if isNilPy then
+  begin
+    u := PyFindUnitDotted(name);
+    if (u >= 0) and (FindUClassInUnit(name, u) >= 0) and PyUnitImportedName(name, CurrentUnitIdx, u) then Exit;
+  end;
+
   { …and a CLASS DECLARED IN THE UNIT BEING COMPILED beats a unit of the same
     name, which is ordinary Pascal scoping: the unit's own declarations are
     searched before the names of other units. It is reachable because a NilPy

@@ -1,0 +1,35 @@
+# m[1] if (m := f()) else x
+import re
+P = re.compile(r"(?P<a>\w+)=(?P<b>\w+)")
+def f(**k): return sorted(k.items())
+def g(x, y=0): return (x, y)
+class R:
+    def __init__(self, a="", b=""): self.v = (a, b)
+    @classmethod
+    def parse(cls, s): return cls(**m.groupdict()) if (m := P.match(s)) else None
+def t1(s): return f(**m.groupdict()) if (m := P.match(s)) else None
+def t2(s): return g(*m.groups()) if (m := P.match(s)) else None
+def t3(s): return m.group("a") if (m := P.match(s)) else None
+def t4(s): return g(y=m["a"], x=1) if (m := P.match(s)) else None
+def t5(s): return {"k": m[1]} if (m := P.match(s)) else None
+def t6(s): return f"{m[1]}!" if (m := P.match(s)) else "none"
+def t7(s): return [*m.groups()] if (m := P.match(s)) else None
+def t8(s): return [f(**m.groupdict()) for s in [s, "?"] if (m := P.match(s))]
+def t9(xs):
+    out = []
+    for s in xs:
+        out.append(m[2] if (m := P.match(s)) else "-")
+        r = m[1] if (m := P.match(s)) else "+"
+        out.append(r)
+    return out, m
+def t10(m): return m + 1 if (m := m * 2) > 5 else m
+def t11(d):
+    x = y * 2 if (y := d.get("y")) is not None else -1
+    print(x, y, end=" ")
+    if (n + 1 if (n := d.get("n", 0)) else 5) > 4: return "big"
+    elif (q := d.get("n")): return q
+    return "small"
+for t in (t1, t2, t3, t4, t5, t6, t7, t8): print(t("x=y"), t("?"))
+print(R.parse("x=y").v, R.parse("?"), t9(["a=b", "?"]), t10(1), t10(4), t11({"y": 3}), t11({"n": 2}))
+print(z * 2 if (z := len("abc")) else 0, z, [w for v in (1, 2, 3) if (w := v * v) > 1], w)
+

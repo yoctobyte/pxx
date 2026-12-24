@@ -1,0 +1,10 @@
+[('a', 'x'), ('b', 'y')] None
+('x', 'y') None
+x None
+(1, 'x') None
+{'k': 'x'} None
+x! none
+['x', 'y'] None
+[[('a', 'x'), ('b', 'y')]] []
+6 3 -1 None ('x', 'y') None (['b', 'a', '-', '+'], None) 2 9 big 2
+6 3 [4, 9] 9

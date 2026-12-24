@@ -1,0 +1,51 @@
+# re groups, csv, json, pathlib, groupby
+import json, re, os, sys, tempfile, csv, io, textwrap
+from pathlib import Path
+from collections import Counter, defaultdict, ChainMap
+from datetime import datetime, timedelta, date
+from itertools import groupby, accumulate, islice, count, takewhile, pairwise
+LOG = """2024-01-02 10:00:01 INFO  web: GET /a 200 12ms
+2024-01-02 10:00:05 ERROR db: timeout after 30s
+2024-01-03 11:10:00 INFO  web: GET /b 404 3ms
+bad line
+2024-01-03 11:12:30 WARN  web: slow GET /a 200 950ms"""
+PAT = re.compile(r"(?P<ts>\S+ \S+)\s+(?P<lvl>[A-Z]+)\s+(?P<src>\w+): (?P<msg>.*)")
+class Rec:
+    __slots__ = ("ts", "lvl", "src", "msg")
+    def __init__(self, **kw):
+        for k, v in kw.items(): setattr(self, k, v)
+        self.ts = datetime.strptime(self.ts, "%Y-%m-%d %H:%M:%S")
+    @classmethod
+    def parse(cls, line): return cls(**m.groupdict()) if (m := PAT.match(line)) else None
+recs = [r for r in map(Rec.parse, LOG.splitlines()) if r]
+print(len(recs), recs[1].ts.isoformat(), recs[-1].ts - recs[0].ts)
+print({k.isoformat(): [r.lvl for r in g] for k, g in groupby(recs, key=lambda r: r.ts.date())})
+print(Counter(r.lvl for r in recs).most_common(1), sum(int(m[1]) for r in recs if (m := re.search(r"(\d+)ms", r.msg))))
+with tempfile.TemporaryDirectory() as td:
+    root = Path(td); (root / "sub" / "x").mkdir(parents=True)
+    for i, n in enumerate(["a.txt", "sub/b.txt", "sub/x/c.md"]): (root / n).write_text("line\n" * (i + 1))
+    print(sorted(str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()), [p.stem for p in sorted(root.glob("*.txt"))])
+    for d, ds, fs in sorted(os.walk(root)): print(os.path.relpath(d, root), sorted(ds), sorted(fs))
+    with open(root / "o.csv", "w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=["n", "v"]); w.writeheader(); w.writerows({"n": k, "v": len(k) / 2} for k in ("x", "yy, z", 'q"'))
+    with (root / "o.csv").open() as f: rows = list(csv.DictReader(f)); print(rows)
+    (root / "c.json").write_text(json.dumps({"a": [1, 2.5, None, True], "b": {"c": "é"}}, indent=2, ensure_ascii=False, sort_keys=True))
+    print(json.loads((root / "c.json").read_text())["b"], os.path.getsize(root / "a.txt"))
+cfg = ChainMap({"x": 1}, {"x": 2, "y": 3}); print(cfg["x"], cfg["y"], dict(cfg) == {"x": 1, "y": 3}, list(accumulate([1, 2, 3], lambda a, b: a * b)))
+print([b - a for a, b in pairwise([1, 4, 9, 16])], list(takewhile(lambda x: x < 20, (n * n for n in count(1)))), (date(2024, 2, 28) + timedelta(days=2)).strftime("%d %b %Y"))
+tree = lambda: defaultdict(tree)
+t = tree(); t["a"]["b"]["c"] = 1; print(json.dumps(t))
+print(textwrap.dedent("""\
+    hi
+      there
+    """), end="")
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, (set, frozenset)): return sorted(o)
+        if isinstance(o, datetime): return o.isoformat()
+        return super().default(o)
+print(json.dumps({"s": {3, 1}, "t": recs[0].ts}, cls=Enc))
+try: json.dumps({"x": object}, cls=Enc)
+except TypeError as e: print("TypeError")
+print(re.sub(r"(\w+)@(\w+)", lambda m: m[2].upper() + "@" + m.group(1), "me@home you@work"), re.split(r"[,;]\s*", "a, b;c"), re.findall(r"(a)(b)?", "abaa"))
+

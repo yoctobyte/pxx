@@ -1,0 +1,10 @@
+['0', '1', '2'] {'i': 3} <STORE 'i'> <PUSH 5>
+[1, 4, 1, 9, 4] 8 1 5
+Dog(ace, woof); Dog(rex, woof); Bird(tweety, tweet)
+3 True ace ['rex', 'ace']
+[(0, 0), (0, 1), (1, 1), (2, 1), (2, 0)]
+{'t': {'the': [3, 3]}, 'c': {'cat': [3], 'cats': [4]}, 'd': {'dog': [3], 'dogs': [4]}}
+nm  | val   
+-----+--------
+a   |   1.50
+bcd |  22.12

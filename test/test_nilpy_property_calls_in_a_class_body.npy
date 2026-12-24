@@ -1,0 +1,21 @@
+# property(lambda self: ..), fget=, overriding
+from operator import attrgetter
+class C:
+    def __init__(self): self._x = 1; self.r = [(1, 2), (3, 4)]
+    def g(self): return self._x
+    def s(self, v): self._x = v
+    a = property(g); b = property(g, s)
+    x = property(fget=g, fset=s, doc="d")
+    y = property(lambda self: self._x + 1, s)
+    z = property(lambda self: self._x * 2, lambda self, v: setattr(self, "_x", v // 2))
+    w = property(attrgetter("_x"))
+    T = property(lambda self: [*zip(*self.r)], doc="transposed")
+    q = property(fset=s, fget=lambda o: (o._x, o.w))
+class D(C):
+    def g(self): return -1
+    z = property(lambda self: "D")
+assert C.a is not None
+c = C(); c.b = 5; print(c.a, c.b, c.x, c.y, c.z, c.w, c.T, c.q)
+c.z = 20; print(c._x, c.y); c.y = 3; c.x += 1; c.q = c.q[0] * 2; print(c.z, c.q)
+print(D().z, D().a, D().y, [o.z for o in (C(), D())])
+

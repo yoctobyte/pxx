@@ -1,0 +1,16 @@
+# a parameter that gets a list and a zip
+def mk(rows): return [list(r) for r in rows]
+def en(it): return [i * 2 for i, _ in it]
+def ret(a, b): return zip(a, b)
+def cnt(rows):
+    n = 0
+    for r in rows: n += 1
+    return n
+class Foo:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    def T(self): return Foo(zip(*self.rows))
+    def add(self, it): self.rows.extend(it); return len(self.rows)
+print(mk(zip([1, 2], [3, 4])), mk([[1], [2]]), en(enumerate("abc")), list(ret([1], "a")), cnt(zip("ab", "cd")), cnt([1]))
+f = Foo([[1, 2], [3, 4]]); print(f.T().rows, Foo(zip("ab", "cd")).rows, f.add(zip([1], [2])), f.add([5]), f.rows)
+print(mk(reversed([[1], [2]])), mk(map(list, ["ab"])), mk(filter(None, [[1], []])), mk({(1, 2): 3}), mk({"k": 1}.items()), mk({"a": [1]}.values()))
+

@@ -1,0 +1,2 @@
+2 Counter({'A': 2}) deque(['aa', 'bb', 'aa']) OrderedDict({'a': 1, 'b': 1}) 1 deque(['b', 'a'], maxlen=2)
+3 8 ('', 2) abc (2, 2) (3.5, 3.5) ([[0, 1], [0, 1]], 2) [0]

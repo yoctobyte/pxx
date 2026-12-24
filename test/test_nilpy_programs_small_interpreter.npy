@@ -1,0 +1,101 @@
+# tokenizer, precedence parser, evaluator with closures
+import sys, traceback
+class Token:
+    def __init__(self, t, v): self.type = t; self.value = v
+    def __repr__(self): return "Token(%s, %r)" % (self.type, self.value)
+class Interp:
+    PREC = {"or": 1, "and": 2, "==": 3, "<": 3, "+": 4, "-": 4, "*": 5, "/": 5}
+    def __init__(self): self.env = [{"print": lambda *a: self.out.append(" ".join(map(str, a)))}]; self.out = []
+    def tokens(self, src):
+        i = 0
+        while i < len(src):
+            ch = src[i]
+            if ch.isspace(): i += 1; continue
+            if ch.isdigit():
+                j = i
+                while j < len(src) and (src[j].isdigit() or src[j] == "."): j += 1
+                yield Token("num", float(src[i:j]) if "." in src[i:j] else int(src[i:j])); i = j; continue
+            if ch.isalpha():
+                j = i
+                while j < len(src) and src[j].isalnum(): j += 1
+                yield Token("id", src[i:j]); i = j; continue
+            if src[i:i + 2] in ("==",): yield Token("op", src[i:i + 2]); i += 2; continue
+            yield Token("op", ch); i += 1
+        yield Token("eof", None)
+    def parse(self, src):
+        self.toks = list(self.tokens(src)); self.p = 0; body = []
+        while self.cur.type != "eof": body.append(self.stmt())
+        return ("block", body)
+    @property
+    def cur(self): return self.toks[self.p]
+    def eat(self, v=None):
+        t = self.cur
+        if v is not None and t.value != v: raise SyntaxError(f"expected {v!r}, got {t}")
+        self.p += 1; return t
+    def stmt(self):
+        if self.cur.value == "while":
+            self.eat(); c = self.expr(); return ("while", c, self.block())
+        if self.cur.value == "fn":
+            self.eat(); n = self.eat().value; self.eat("("); ps = []
+            while self.cur.value != ")":
+                ps.append(self.eat().value)
+                if self.cur.value == ",": self.eat()
+            self.eat(")"); return ("fn", n, ps, self.block())
+        if self.cur.value == "return": self.eat(); e = self.expr(); self.eat(";"); return ("return", e)
+        if self.cur.type == "id" and self.toks[self.p + 1].value == "=":
+            n = self.eat().value; self.eat(); e = self.expr(); self.eat(";"); return ("set", n, e)
+        e = self.expr(); self.eat(";"); return ("expr", e)
+    def block(self):
+        self.eat("{"); b = []
+        while self.cur.value != "}": b.append(self.stmt())
+        self.eat("}"); return ("block", b)
+    def expr(self, prec=0):
+        t = self.eat()
+        if t.value == "(": l = self.expr(); self.eat(")")
+        elif t.type == "num": l = ("num", t.value)
+        elif t.type == "id": l = ("var", t.value)
+        else: raise SyntaxError(str(t))
+        while True:
+            t = self.cur
+            if t.value == "(":
+                self.eat(); a = []
+                while self.cur.value != ")":
+                    a.append(self.expr())
+                    if self.cur.value == ",": self.eat()
+                self.eat(); l = ("call", l, a)
+            elif t.value in self.PREC and self.PREC[t.value] > prec: self.eat(); l = ("bin", t.value, l, self.expr(self.PREC[t.value]))
+            else: return l
+    class Ret(Exception): pass
+    def ev(self, n):
+        k, *a = n
+        return getattr(self, "ev_" + k)(*a)
+    def ev_num(self, v): return v
+    def ev_block(self, b):
+        for s in b: self.ev(s)
+    def ev_expr(self, e): self.ev(e)
+    def ev_var(self, n):
+        for s in reversed(self.env):
+            if n in s: return s[n]
+        raise NameError(n)
+    def ev_set(self, n, e): self.env[-1][n] = self.ev(e)
+    def ev_while(self, c, b):
+        while self.ev(c): self.ev(b)
+    def ev_bin(self, o, l, r):
+        a, b = self.ev(l), self.ev(r)
+        return {"+": lambda: a + b, "-": lambda: a - b, "*": lambda: a * b, "/": lambda: a / b, "<": lambda: a < b, "==": lambda: a == b}[o]()
+    def ev_fn(self, n, ps, body):
+        def call(*args):
+            self.env.append(dict(zip(ps, args)))
+            try: self.ev(body)
+            except Interp.Ret as r: return r.args[0]
+            finally: self.env.pop()
+        self.env[-1][n] = call
+    def ev_return(self, e): raise Interp.Ret(self.ev(e))
+    def ev_call(self, f, a): return self.ev(f)(*[self.ev(x) for x in a])
+it = Interp()
+it.ev(it.parse("i = 0; while i < 3 { print(i, i * i + 0.5); i = i + 1; } fn add(a, b) { return a + b * 2; } print(add(1, 2), add(3 - 1, 4) / 2); fn f(n) { while n < 5 { return f(n + 1) + 1; } return 0; } print(f(0));"))
+print("\n".join(it.out))
+for bad in ("x = ;", "print(q);", "a = (1;"):
+    try: it.ev(it.parse(bad))
+    except (SyntaxError, NameError) as e: print(type(e).__name__, e)
+

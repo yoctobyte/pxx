@@ -6316,6 +6316,36 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_programs_logs_files_json.npy $(TESTTMP)/test_nilpy_progs826
+	$(TESTTMP)/test_nilpy_progs826 | diff -u test/test_nilpy_programs_logs_files_json.expected -
+	./$(COMPILER) test/test_nilpy_programs_poly_queue_tree_matrix.npy $(TESTTMP)/test_nilpy_progs726
+	$(TESTTMP)/test_nilpy_progs726 | diff -u test/test_nilpy_programs_poly_queue_tree_matrix.expected -
+	./$(COMPILER) test/test_nilpy_programs_small_interpreter.npy $(TESTTMP)/test_nilpy_progs626
+	$(TESTTMP)/test_nilpy_progs626 | diff -u test/test_nilpy_programs_small_interpreter.expected -
+	./$(COMPILER) test/test_nilpy_programs_vm_cache_tables.npy $(TESTTMP)/test_nilpy_progs526
+	$(TESTTMP)/test_nilpy_progs526 | diff -u test/test_nilpy_programs_vm_cache_tables.expected -
+	./$(COMPILER) test/test_nilpy_global_under_a_local_of_the_same_name.npy $(TESTTMP)/test_nilpy_globund26
+	$(TESTTMP)/test_nilpy_globund26 | diff -u test/test_nilpy_global_under_a_local_of_the_same_name.expected -
+	./$(COMPILER) test/test_nilpy_zip_and_enumerate_as_arguments.npy $(TESTTMP)/test_nilpy_ziparg26
+	$(TESTTMP)/test_nilpy_ziparg26 | diff -u test/test_nilpy_zip_and_enumerate_as_arguments.expected -
+	./$(COMPILER) test/test_nilpy_property_with_a_deleter.npy $(TESTTMP)/test_nilpy_propdel26
+	$(TESTTMP)/test_nilpy_propdel26 | diff -u test/test_nilpy_property_with_a_deleter.expected -
+	./$(COMPILER) test/test_nilpy_property_calls_in_a_class_body.npy $(TESTTMP)/test_nilpy_propcall26
+	$(TESTTMP)/test_nilpy_propcall26 | diff -u test/test_nilpy_property_calls_in_a_class_body.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_expression_over_an_endless_source.npy $(TESTTMP)/test_nilpy_genendless26
+	$(TESTTMP)/test_nilpy_genendless26 | diff -u test/test_nilpy_a_generator_expression_over_an_endless_source.expected -
+	./$(COMPILER) test/test_nilpy_a_walrus_rebinds_a_parameter.npy $(TESTTMP)/test_nilpy_walrparm26
+	$(TESTTMP)/test_nilpy_walrparm26 | diff -u test/test_nilpy_a_walrus_rebinds_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_a_walrus_read_to_the_left_of_it.npy $(TESTTMP)/test_nilpy_walrleft26
+	$(TESTTMP)/test_nilpy_walrleft26 | diff -u test/test_nilpy_a_walrus_read_to_the_left_of_it.expected -
+	./$(COMPILER) test/test_nilpy_from_datetime_import_datetime.npy $(TESTTMP)/test_nilpy_dtdt26
+	$(TESTTMP)/test_nilpy_dtdt26 | diff -u test/test_nilpy_from_datetime_import_datetime.expected -
+	./$(COMPILER) test/test_nilpy_set_union_of_a_list_of_sets.npy $(TESTTMP)/test_nilpy_setall26
+	$(TESTTMP)/test_nilpy_setall26 | diff -u test/test_nilpy_set_union_of_a_list_of_sets.expected -
+	./$(COMPILER) test/test_nilpy_set_methods_take_any_iterable.npy $(TESTTMP)/test_nilpy_setiter26
+	$(TESTTMP)/test_nilpy_setiter26 | diff -u test/test_nilpy_set_methods_take_any_iterable.expected -
+	./$(COMPILER) test/test_nilpy_star_arguments_to_builtins.npy $(TESTTMP)/test_nilpy_starblt26
+	$(TESTTMP)/test_nilpy_starblt26 | diff -u test/test_nilpy_star_arguments_to_builtins.expected -
 	./$(COMPILER) test/test_nilpy_programs_matrix_list_memo.npy $(TESTTMP)/test_nilpy_progs426
 	$(TESTTMP)/test_nilpy_progs426 | diff -u test/test_nilpy_programs_matrix_list_memo.expected -
 	./$(COMPILER) test/test_nilpy_a_path_object_for_os_functions.npy $(TESTTMP)/test_nilpy_fspatharg26

@@ -1,0 +1,31 @@
+# global x in a def inside a def with its own x
+x = 10; y = 1
+def outer():
+    x = 1
+    def inc():
+        nonlocal x; x += 1; return x
+    def g(): global x, y; x += 100; y = x
+    def h(x): return x + 1
+    def k(): return h(x=x), dict(x=x), f"{x}"
+    inc(); g(); return x, inc, h(5), k()
+r = outer(); print(r[0], r[1](), r[2:], x, y)
+def two():
+    global x
+    x = 3
+    def g(): global x; x += 1
+    g(); return x
+print(two(), x)
+def three(x):
+    def g(): global y; y = x
+    g(); return x
+print(three(8), y)
+class A:
+    x = 5
+    def m(self):
+        x = self.x
+        def g():
+            global x
+            x = 77
+        g(); return x, self.x
+print(A().m(), x)
+

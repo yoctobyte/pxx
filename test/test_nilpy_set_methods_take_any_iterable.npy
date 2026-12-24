@@ -1,0 +1,12 @@
+# s.union([..]), generators, several arguments
+def g(): yield 1; yield 2
+s = {1, 5}
+for x in ([1, 2], (3,), "ab", {4: 1}, range(2), {7}): print(sorted(s.union(x), key=str), sorted(s.intersection(x), key=str), sorted(s.difference(x), key=str), sorted(s.symmetric_difference(x), key=str), s.issubset(x), s.issuperset(x), s.isdisjoint(x))
+print(sorted(s.union(g())), sorted(s.intersection(g())), sorted(s.difference(g())), s.isdisjoint(g()))
+print(sorted(set().union(x for x in [3, 4])), sorted(set().union(g())), sorted(s.union([9], g())), sorted(frozenset([1]).union([2])))
+def f(a, b): return sorted(a.union(b)), sorted(a.intersection(b)), sorted(a.difference(b))
+print(f({1, 2}, [2, 3]), f({1, 2}, g()))
+t = {1}; t.update(g()); t.update([8], (9,)); t.intersection_update([1, 8]); t.difference_update(g()); print(t)
+try: {1} | [2]
+except TypeError as e: print(e)
+

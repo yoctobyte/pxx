@@ -1,0 +1,21 @@
+# and Counter(x for x in xs)
+from collections import Counter, deque, OrderedDict
+import collections
+xs = ["a", "b", "a"]
+print(Counter(x for x in xs)["a"], Counter(x.upper() for x in xs if x != "b"), deque(x * 2 for x in xs), OrderedDict((x, 1) for x in xs), collections.Counter(c for x in xs for c in x)["b"], deque((x for x in xs), maxlen=2))
+def t(m):
+    if (m := m * 2) > 5: return m
+    return m + 1
+def u(s):
+    n = 0
+    while (s := s[1:]): n += 1
+    return s, n
+def v(m):
+    k = (m := m + 1)
+    return m, k
+def w(l):
+    r = [l := l + [1], l]
+    return r, len(l)
+q = [0]; z = "abc"
+print(t(1), t(4), u(z), z, v(1), v(2.5), w(q), q)
+

@@ -1,0 +1,13 @@
+# property(g, s, d, doc)
+class X:
+    def __init__(self): self._x = 1
+    def g(self): return self._x
+    def s(self, v): self._x = v
+    def d(self): self._x = None
+    x = property(g, s, d, "doc")
+c = X(); c.x = 5; del c.x; print(c.x)
+def mod(self): return 7
+class Y:
+    v = property(mod)
+print(Y().v)
+

@@ -1,0 +1,10 @@
+# set.union(*sets), set.intersection(*sets)
+ss = [{1, 2, 3}, {2, 3}, {3, 4}]
+print(sorted(set.union(*ss)), set.intersection(*ss), sorted(set.difference(*ss)))
+print(sorted(set.union({1}, {2})), set.intersection({1, 2}, {2}))
+def f(*sets): return sorted(set.intersection(*map(set, sets)))
+print(f("abc", "bcd"), {1, 2}.intersection([2, 3], (2,)), {1, 2, 3}.intersection(*[[1, 2], [2]]))
+x = {1}
+y = set.union(*[x]); y.add(4); print(x, sorted(y))
+d = {"a": 1}; d.update({"b": 2}, c=3); print(d)
+

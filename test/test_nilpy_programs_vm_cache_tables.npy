@@ -1,0 +1,77 @@
+# a virtual machine, a cache decorator, bfs, tables
+import sys
+from collections import OrderedDict, deque, namedtuple
+from abc import ABC, abstractmethod
+class Instr(namedtuple("Instr", ["op", "arg"])):
+    def __repr__(self): return f"<{self.op} {self.arg!r}>"
+class VM:
+    ops = {}
+    def __init__(self, code): self.code, self.stack, self.pc, self.vars, self.out = code, [], 0, {}, []
+    def run(self):
+        while self.pc < len(self.code):
+            i = self.code[self.pc]; self.pc += 1
+            getattr(self, "do_" + i.op.lower())(i.arg)
+        return self.out
+    def do_push(self, a): self.stack.append(a)
+    def do_add(self, _): b, a = self.stack.pop(), self.stack.pop(); self.stack.append(a + b)
+    def do_lt(self, _): b, a = self.stack.pop(), self.stack.pop(); self.stack.append(a < b)
+    def do_store(self, n): self.vars[n] = self.stack.pop()
+    def do_load(self, n): self.stack.append(self.vars[n])
+    def do_jnz(self, t):
+        if self.stack.pop(): self.pc = t
+    def do_print(self, _): self.out.append(str(self.stack.pop()))
+code = [Instr("PUSH", 0), Instr("STORE", "i"), Instr("LOAD", "i"), Instr("PRINT", None), Instr("LOAD", "i"), Instr("PUSH", 1), Instr("ADD", None), Instr("STORE", "i"), Instr("LOAD", "i"), Instr("PUSH", 3), Instr("LT", None), Instr("JNZ", 2)]
+vm = VM(code); print(vm.run(), vm.vars, code[1], code[0]._replace(arg=5))
+class Cache:
+    def __init__(self, cap): self.cap = cap; self.d = OrderedDict(); self.hits = self.miss = 0
+    def __call__(self, f):
+        def w(*a, **k):
+            key = (a, tuple(sorted(k.items())))
+            if key in self.d: self.hits += 1; self.d.move_to_end(key); return self.d[key]
+            self.miss += 1; r = self.d[key] = f(*a, **k)
+            while len(self.d) > self.cap: self.d.popitem(last=False)
+            return r
+        w.cache = self
+        return w
+@Cache(2)
+def sq(x, *, p=2): return x ** p
+print([sq(i) for i in (1, 2, 1, 3, 2)], sq(2, p=3), sq.cache.hits, sq.cache.miss)
+class Animal(ABC):
+    count = 0
+    def __new__(cls, *a, **k): Animal.count += 1; return super().__new__(cls)
+    def __init__(self, name, *, legs=4): self.name = name; self.legs = legs
+    @abstractmethod
+    def noise(self): ...
+    def __str__(self): return f"{type(self).__name__}({self.name}, {self.noise()})"
+    def __lt__(self, o): return self.name < o.name
+class Dog(Animal):
+    def noise(self): return "woof"
+class Bird(Animal):
+    def __init__(self, name): super().__init__(name, legs=2)
+    def noise(self): return "tweet"
+zoo = [Dog("rex"), Bird("tweety"), Dog("ace")]
+print(*sorted(zoo), sep="; "); print(Animal.count, {a.legs for a in zoo} == {2, 4}, min(zoo).name, [a.name for a in zoo if isinstance(a, Dog)])
+def bfs(grid, s, t):
+    q = deque([(s, [s])]); seen = {s}
+    while q:
+        (r, c), path = q.popleft()
+        if (r, c) == t: return path
+        for dr, dc in ((0, 1), (1, 0), (0, -1), (-1, 0)):
+            nr, nc = r + dr, c + dc
+            if 0 <= nr < len(grid) and 0 <= nc < len(grid[0]) and grid[nr][nc] != "#" and (nr, nc) not in seen:
+                seen.add((nr, nc)); q.append(((nr, nc), path + [(nr, nc)]))
+print(bfs(["..#", "#..", "..."], (0, 0), (2, 0)))
+def wc(text):
+    r = {}
+    for ln in text.splitlines():
+        for w in ln.lower().split():
+            w = w.strip(".,!?"); r.setdefault(w[0], {}).setdefault(w, []).append(len(w))
+    return r
+print(wc("The cat. The dog!\ncats, dogs"))
+def table(rows, hdr):
+    ws = [max(len(str(x)) for x in col) for col in zip(hdr, *rows)]
+    line = "+".join("-" * (w + 2) for w in ws)
+    yield " | ".join(str(h).ljust(w) for h, w in zip(hdr, ws)); yield line
+    for r in rows: yield " | ".join(f"{x:<{w}}" if isinstance(x, str) else f"{x:>{w}.2f}" for x, w in zip(r, ws))
+print("\n".join(table([("a", 1.5), ("bcd", 22.123)], ("nm", "val"))))
+

@@ -1,0 +1,19 @@
+# the class by its module's name
+from datetime import datetime, timedelta, date
+import time, glob
+from time import time as now
+from glob import glob
+a = datetime.strptime("2024-01-02 10:00:01", "%Y-%m-%d %H:%M:%S")
+print(a, datetime.now() > a, datetime.fromisoformat("2024-02-03").date(), datetime.min.year, datetime(2024, 1, 2) + timedelta(1), isinstance(a, datetime))
+print(datetime.combine(date(2024, 1, 2), a.time()), datetime.fromtimestamp(0).year >= 1969, now() > 1, time.time() > 1, glob("/nonexist*"))
+class Ev:
+    at: datetime = datetime.min
+    def __init__(self, s): self.at = datetime.strptime(s, "%Y")
+    def f(self, when: datetime = None) -> datetime: when = when or datetime.max; return when
+print(Ev("2020").at, Ev.at.year, Ev("2021").f().year, sorted([datetime(2, 1, 1), datetime.min])[0].year, datetime.__name__)
+def parse(fmts, s):
+    for f in fmts:
+        try: return datetime.strptime(s, f)
+        except ValueError: pass
+print(parse(["%d/%m/%Y", "%Y.%m.%d"], "2024.05.06"), list(map(datetime.fromisoformat, ["2024-01-01"])))
+

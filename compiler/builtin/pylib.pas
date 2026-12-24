@@ -290,9 +290,12 @@ type
       same contract — mutate Self, return None — and each takes a SNAPSHOT of
       the side it iterates before removing, because removal renumbers the
       elements under an index walk. }
-    function setintersect(other: TPyList): Variant;
-    function setsymdiff(other: TPyList): Variant;
-    function setdiff(other: TPyList): Variant;
+    function setintersect(other: TPyList): Variant; overload;
+    function setintersect(const v: Variant): Variant; overload;
+    function setsymdiff(other: TPyList): Variant; overload;
+    function setsymdiff(const v: Variant): Variant; overload;
+    function setdiff(other: TPyList): Variant; overload;
+    function setdiff(const v: Variant): Variant; overload;
     { NOT spelled `get`: Python lists have no .get, and sharing the name with
       TPyDict.get made every `.get(...)` on a dynamically-typed receiver
       ambiguous across classes. Internal accessor only — indexing goes through
@@ -363,17 +366,30 @@ type
       distinct set class — set(x).union(set(y)) and the OPERATOR forms
       (pyset_and/or/sub/xor in this unit) share the same pycontains-based
       membership test. }
-    function issubset(other: TPyList): Boolean;
-    function issuperset(other: TPyList): Boolean;
-    function union(other: TPyList): TPyList;
-    function intersection(other: TPyList): TPyList;
-    function difference(other: TPyList): TPyList;
+    function issubset(other: TPyList): Boolean; overload;
+    function issubset(const a: Variant): Boolean; overload;
+    function issuperset(other: TPyList): Boolean; overload;
+    function issuperset(const a: Variant): Boolean; overload;
+    function union(other: TPyList): TPyList; overload;
+    function union(const a: Variant): TPyList; overload;
+    function union(const a: Variant; const b: Variant): TPyList; overload;
+    function union(const a: Variant; const b: Variant; const c: Variant): TPyList; overload;
+    function intersection(other: TPyList): TPyList; overload;
+    function intersection(const a: Variant): TPyList; overload;
+    function intersection(const a: Variant; const b: Variant): TPyList; overload;
+    function intersection(const a: Variant; const b: Variant; const c: Variant): TPyList; overload;
+    function difference(other: TPyList): TPyList; overload;
+    function difference(const a: Variant): TPyList; overload;
+    function difference(const a: Variant; const b: Variant): TPyList; overload;
+    function difference(const a: Variant; const b: Variant; const c: Variant): TPyList; overload;
     { set.symmetric_difference / set.isdisjoint — the last two of the set
       protocol, thin over the operator forms that already exist (pyset_xor,
       and intersection for the disjoint test).
       feature-nilpy-stdlib-coverage-gaps-measured }
-    function symmetric_difference(other: TPyList): TPyList;
-    function isdisjoint(other: TPyList): Boolean;
+    function symmetric_difference(other: TPyList): TPyList; overload;
+    function symmetric_difference(const a: Variant): TPyList; overload;
+    function isdisjoint(other: TPyList): Boolean; overload;
+    function isdisjoint(const a: Variant): Boolean; overload;
     { set.discard: like remove(), but does NOT raise when the value is absent. }
     procedure discard(const v: Variant);
     property Items[i: Integer]: Variant read at write put; default;
@@ -1393,6 +1409,7 @@ function repr(o: TObject): AnsiString; overload;
 procedure pysub_take(l: TPyList; src: TPyList); overload;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
 function pyis_mix(const v: Variant; const nms: AnsiString): Boolean;
+function pyset_all(l: TPyList; op: Integer): TPyList;
 function pyfspath_arg(const v: Variant): AnsiString;
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
@@ -10372,6 +10389,30 @@ begin
   PXXObjRelease(Pointer(keep));
 end;
 
+function TPyList.setintersect(const v: Variant): Variant;
+var l: TPyList;
+begin
+  l := pylist_v(v);
+  Result := setintersect(l);
+  PXXObjRelease(Pointer(l));
+end;
+
+function TPyList.setsymdiff(const v: Variant): Variant;
+var l: TPyList;
+begin
+  l := pylist_v(v);
+  Result := setsymdiff(l);
+  PXXObjRelease(Pointer(l));
+end;
+
+function TPyList.setdiff(const v: Variant): Variant;
+var l: TPyList;
+begin
+  l := pylist_v(v);
+  Result := setdiff(l);
+  PXXObjRelease(Pointer(l));
+end;
+
 function TPyList.setintersect(other: TPyList): Variant;
 var i: Integer; snap, keep: TPyList;
 begin
@@ -10922,47 +10963,174 @@ begin
   Result := other.issubset(Self);
 end;
 
-{ What a named set method takes is any iterable; the operators want sets. }
-function PySetArg(other: TPyList): TPyList;
+function PyListAsSet(l: TPyList): TPyList;
+{ The set itself, or a set of a list's elements. Owned. }
+var i: Integer;
 begin
-  if (other = nil) or (other.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) then
+  Result := l;
+  if l = nil then Exit;
+  if (l.FKind = PYSEQ_SET) or (l.FKind = PYSEQ_FROZENSET) then
   begin
-    Result := other;
-    if other <> nil then PXXObjRetain(Pointer(other));
-  end
-  else Result := pyset_of(TObject(other));
+    PXXObjRetain(Pointer(l));
+    Exit;
+  end;
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_SET;
+  for i := 0 to l.count - 1 do Result.add(l.at(i));
+end;
+
+function PyAsSet(const v: Variant): TPyList;
+{ What a method of set takes: the set itself, or one made of any iterable. Owned. }
+var o: TObject;
+begin
+  if pyvartag(v) = 7 then
+  begin
+    o := TObject(pyvarobj(v));
+    if (o <> nil) and (o is TPyList) and
+       ((TPyList(o).FKind = PYSEQ_SET) or (TPyList(o).FKind = PYSEQ_FROZENSET)) then
+    begin
+      PXXObjRetain(Pointer(o));
+      Result := TPyList(o);
+      Exit;
+    end;
+  end;
+  Result := pyset_of(v);
+end;
+
+function TPyList.issubset(const a: Variant): Boolean;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := issubset(o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.issuperset(const a: Variant): Boolean;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := issuperset(o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.union(const a: Variant): TPyList;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := pyset_or(Self, o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.union(const a: Variant; const b: Variant): TPyList;
+var t: TPyList;
+begin
+  t := union(a);
+  Result := t.union(b);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.union(const a: Variant; const b: Variant; const c: Variant): TPyList;
+var t: TPyList;
+begin
+  t := union(a, b);
+  Result := t.union(c);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.intersection(const a: Variant): TPyList;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := pyset_and(Self, o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.intersection(const a: Variant; const b: Variant): TPyList;
+var t: TPyList;
+begin
+  t := intersection(a);
+  Result := t.intersection(b);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.intersection(const a: Variant; const b: Variant; const c: Variant): TPyList;
+var t: TPyList;
+begin
+  t := intersection(a, b);
+  Result := t.intersection(c);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.difference(const a: Variant): TPyList;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := pyset_sub(Self, o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.difference(const a: Variant; const b: Variant): TPyList;
+var t: TPyList;
+begin
+  t := difference(a);
+  Result := t.difference(b);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.difference(const a: Variant; const b: Variant; const c: Variant): TPyList;
+var t: TPyList;
+begin
+  t := difference(a, b);
+  Result := t.difference(c);
+  PXXObjRelease(Pointer(t));
+end;
+
+function TPyList.symmetric_difference(const a: Variant): TPyList;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := pyset_xor(Self, o);
+  PXXObjRelease(Pointer(o));
+end;
+
+function TPyList.isdisjoint(const a: Variant): Boolean;
+var o: TPyList;
+begin
+  o := PyAsSet(a);
+  Result := isdisjoint(o);
+  PXXObjRelease(Pointer(o));
 end;
 
 function TPyList.union(other: TPyList): TPyList;
-var x: TPyList;
+var o: TPyList;
 begin
-  x := PySetArg(other);
-  Result := pyset_or(Self, x);
-  if x <> nil then PXXObjRelease(Pointer(x));
+  o := PyListAsSet(other);
+  Result := pyset_or(Self, o);
+  PXXObjRelease(Pointer(o));
 end;
 
 function TPyList.intersection(other: TPyList): TPyList;
-var x: TPyList;
+var o: TPyList;
 begin
-  x := PySetArg(other);
-  Result := pyset_and(Self, x);
-  if x <> nil then PXXObjRelease(Pointer(x));
+  o := PyListAsSet(other);
+  Result := pyset_and(Self, o);
+  PXXObjRelease(Pointer(o));
 end;
 
 function TPyList.difference(other: TPyList): TPyList;
-var x: TPyList;
+var o: TPyList;
 begin
-  x := PySetArg(other);
-  Result := pyset_sub(Self, x);
-  if x <> nil then PXXObjRelease(Pointer(x));
+  o := PyListAsSet(other);
+  Result := pyset_sub(Self, o);
+  PXXObjRelease(Pointer(o));
 end;
 
 function TPyList.symmetric_difference(other: TPyList): TPyList;
-var x: TPyList;
+var o: TPyList;
 begin
-  x := PySetArg(other);
-  Result := pyset_xor(Self, x);
-  if x <> nil then PXXObjRelease(Pointer(x));
+  o := PyListAsSet(other);
+  Result := pyset_xor(Self, o);
+  PXXObjRelease(Pointer(o));
 end;
 
 function TPyList.isdisjoint(other: TPyList): Boolean;
@@ -36425,6 +36593,30 @@ begin
   if PyFindMethByName(c, '__pxx_is_float__') <> nil then Result := Pos(' float ', nms) > 0
   else if PyFindMethByName(c, '__pxx_is_int__') <> nil then Result := Pos(' int ', nms) > 0
   else if PyFindMethByName(c, '__pxx_is_str__') <> nil then Result := Pos(' str ', nms) > 0;
+end;
+
+function pyset_all(l: TPyList; op: Integer): TPyList;
+{ The union (1), intersection (2) or difference (3) of the sets in l }
+var i: Integer; t: TPyList;
+begin
+  if l.count = 0 then
+    raise TypeError.Create('unbound method set method needs an argument');
+  Result := PyAsSet(l.at(0));
+  for i := 1 to l.count - 1 do
+  begin
+    t := Result;
+    if op = 1 then Result := t.union(l.at(i))
+    else if op = 2 then Result := t.intersection(l.at(i))
+    else Result := t.difference(l.at(i));
+    PXXObjRelease(Pointer(t));
+  end;
+  if l.count = 1 then
+  begin
+    { a set of its own, not the argument }
+    t := Result;
+    Result := pyset_or(t, nil);
+    PXXObjRelease(Pointer(t));
+  end;
 end;
 
 function pyfspath_arg(const v: Variant): AnsiString;

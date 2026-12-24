@@ -1,0 +1,15 @@
+# zip, islice, takewhile, map over (n for n in count())
+from itertools import count, takewhile, islice, chain, pairwise, dropwhile, accumulate
+import itertools
+print(list(takewhile(lambda x: x < 20, (n * n for n in count(1)))), list(islice((n * n for n in count(1)), 3)))
+for a, b in zip("ab", (n * n for n in count(1))): print(a, b)
+for i, x in enumerate((n * n for n in count(1)), 5):
+    if x > 5: break
+    print(i, x)
+print(list(itertools.islice((n for n in itertools.count(1) if n % 2), 2, 5)), next(filter(lambda v: v > 10, (n * 3 for n in count()))), next(map(str, (n for n in count(7)))))
+def f(k): return list(islice((n * k for n in count(1)), k)), [p for p in zip((x for x in range(k)), (y + k for y in range(9)))]
+print(f(3), list(pairwise(x for x in "abc")), list(enumerate(x for x in "ab")), list(chain((x for x in "ab"), [1], (y for y in (2, 3)))))
+print(dict(zip((c for c in "ab"), (i for i in range(2)))), list(accumulate((x for x in [1, 2, 3]))), next(dropwhile(lambda x: x < 4, (n for n in count()))))
+def primes(): return (n for n in count(2) if all(n % d for d in range(2, int(n ** .5) + 1)))
+print(list(islice(primes(), 6)), sum(takewhile(lambda p: p < 20, primes())))
+
