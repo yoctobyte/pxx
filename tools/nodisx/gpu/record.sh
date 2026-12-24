@@ -56,6 +56,14 @@ mkdir -p "$R" "$H/obj" "$W/dl"
 python3 -I "$T/mkunits.py" "$CCLOG" "R=$RD,K=$KMOD,F=$FBSD,L=$LINUX,A=$ARCH,G=$GCCINC" > "$R/units"
 echo "$TARGET" > "$R/target"
 echo "record: $(wc -l < "$R/units") units"
+# the host side (drmhost.o: main) must be in the log. In a Rainyday tree that
+# built another target first, make does not recompile build/h/, the log has
+# no host compiles, and the recipe then fails only at the on-site link ("no
+# object defines main"), hours later: nouveau after i915
+grep -q '^drmhost\.o h ' "$R/units" || {
+  echo "record: $CCLOG has no compile of host/drmhost.c: build/h/ was already built; remove its objects and rebuild under cclog.sh" >&2
+  exit 1
+}
 
 # compile each once, here, under strace, exactly as onsite.sh will: what
 # the compiles open is the source set
