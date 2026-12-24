@@ -1622,6 +1622,7 @@ function pyexc_init(e: TObject; t: TPyList): Integer;
 function pyexc_newargs(e: TObject; t: TPyList): Integer;
 function pyexc_given(l: TPyList): TPyList;
 function pyexc_nokw(e: TObject; const k: Variant): Integer;
+function pyexc_arg(const v: Variant): Variant;
 function pyexc_msgstr(const v: Variant): AnsiString;
 { print()'s string form of a VARIANT: a container payload (list/dict) shows its
   Python repr (`[1, 2]`), every scalar its plain str() (no quotes). Used by the
@@ -15638,6 +15639,7 @@ end;
 
 function pydefaultdict_new: TPyDict;
 begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { default_factory may be set later (see PyEvalDispatchMark) }
   Result := TPyDict.Create;
   Result.FHasFactory := True;
 end;
@@ -22410,6 +22412,25 @@ begin
   Result := acc;
 end;
 
+{ The argument a program wrote in `ValueError(x)`. The constructors read None as
+  "no argument", since that is what the frontend fills in for `ValueError()`; a
+  None that was written carries a payload to tell them apart. }
+const PY_NONE_GIVEN = $4E6F6E65;
+function pyexc_arg(const v: Variant): Variant;
+begin
+  Result := v;
+  if pyvartag(v) = 0 then
+  begin
+    PPyVarRec(@Result)^.VType := 0;
+    PPyVarRec(@Result)^.Payload := PY_NONE_GIVEN;
+  end;
+end;
+
+function PyExcNoneGiven(const v: Variant): Boolean;
+begin
+  PyExcNoneGiven := (pyvartag(v) = 0) and (PPyVarRec(@v)^.Payload = PY_NONE_GIVEN);
+end;
+
 constructor KeyError.Create(const m: Variant);
 var kargs: TPyList;
 begin
@@ -22418,10 +22439,9 @@ begin
     supplied" this dialect has), and CPython's str(KeyError()) is the empty
     string, not 'None'. So an empty tag means the no-argument form — and
     argsv is left nil, so GetArgs derives `()` the way it does for every other
-    empty exception. The cost is that an EXPLICIT `KeyError(None)` renders as
-    '' rather than 'None'; the no-argument spelling is much the commoner, and
-    this is the same call already made for `ValueError('')`. }
-  if pyvartag(m) = 0 then
+    empty exception. An explicit
+    None is marked (pyexc_arg) and is an argument like any other. }
+  if (pyvartag(m) = 0) and not PyExcNoneGiven(m) then
   begin
     { pass `m` ITSELF, not '': the base now stores args, and an empty STRING is
       a real one-element tuple ('',) while an empty TAG is the no-argument form
@@ -22446,13 +22466,13 @@ begin
     kargs := TPyList(argsv);
     kargs.clear;
   end;
-  kargs.append(m);
+  if pyvartag(m) = 0 then kargs.append(pynone) else kargs.append(m);
 end;
 
 constructor StopIteration.Create(const m: Variant);
 begin
   inherited Create(m);
-  value := m;
+  if pyvartag(m) <> 0 then value := m;
 end;
 
 constructor KeyError.CreateRendered(const shown: AnsiString);
@@ -22687,11 +22707,11 @@ begin
     variant slot with None, which is the only addressable "not supplied" this
     dialect has. Leave msg '' and argsv nil, and GetArgs derives `()`; the same
     call KeyError.Create already makes. }
-  if pyvartag(m) = 0 then Exit;
+  if (pyvartag(m) = 0) and not PyExcNoneGiven(m) then Exit;
   msg := pyexc_msgstr(m);
   cargs := TPyList.Create;
   cargs.FKind := PYSEQ_TUPLE;
-  cargs.append(m);
+  if pyvartag(m) = 0 then cargs.append(pynone) else cargs.append(m);
   argsv := cargs;
 end;
 

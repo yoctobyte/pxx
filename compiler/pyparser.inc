@@ -12819,7 +12819,27 @@ begin
     begin
       excFoldN := ASTRight[ASTLeft[node]];   { the single user arg }
       if Procs[ctorPi].Params[1].TypeKind = tyVariant then
-        ASTLeft[excFoldN] := PyForceVariant(ASTLeft[excFoldN])
+      begin
+        excFoldC := -1;
+        { a None that was written is an argument, unlike the one filled in for
+          an omitted argument; the program's own __init__ needs no telling }
+        if (TTypeKind(ASTTk[ASTLeft[excFoldN]]) = tyVariant) and
+           (PyRawName(UMthNOff[ctorMi], UMthNLen[ctorMi]) <> '__init__') then
+          excFoldC := FindProc('pyexc_arg');
+        ASTLeft[excFoldN] := PyForceVariant(ASTLeft[excFoldN]);
+        if excFoldC >= 0 then
+        begin
+          excFoldA := AllocNode(AN_ARG);
+          ASTLeft[excFoldA] := ASTLeft[excFoldN];
+          ASTRight[excFoldA] := -1;
+          excFoldPi := excFoldC;
+          excFoldC := AllocNode(AN_CALL);
+          ASTIVal[excFoldC] := excFoldPi;
+          ASTTk[excFoldC] := Ord(tyVariant);
+          ASTLeft[excFoldC] := excFoldA;
+          ASTLeft[excFoldN] := excFoldC;
+        end;
+      end
       else if (Procs[ctorPi].Params[1].TypeKind in [tyString, tyAnsiString]) and
               (TTypeKind(ASTTk[ASTLeft[excFoldN]]) <> tyString) and
               (TTypeKind(ASTTk[ASTLeft[excFoldN]]) <> tyAnsiString) then

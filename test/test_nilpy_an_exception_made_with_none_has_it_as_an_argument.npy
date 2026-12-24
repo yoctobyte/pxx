@@ -1,0 +1,10 @@
+# ValueError(None) has the argument None; ValueError() has none
+def f(x): return ValueError(x)
+def g(x): return KeyError(x)
+c = ValueError
+class U(Exception): pass
+class V(ValueError):
+    def __init__(self, m): super().__init__(m)
+for e in [ValueError(None), ValueError(), f(None), f(1), c(None), c(), KeyError(None), KeyError(), g(None), U(None), U(), V(None), OSError(None), StopIteration(None), StopIteration(), SystemExit(None), SystemExit()]:
+    print(type(e).__name__, e.args, repr(e), "[" + str(e) + "]")
+print(StopIteration(None).value, SystemExit(None).code)
