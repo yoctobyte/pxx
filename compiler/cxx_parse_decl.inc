@@ -131,6 +131,12 @@ begin
     if nm.IsDtor then flags := flags or cdfDtor;
     if nm.IsConv then flags := flags or cdfConv;
     if nm.IsOp then flags := flags or cdfOperator;
+    { a class's allocation and deallocation functions are static members
+      even when not declared so ([class.free]/1, /3): called with `this`
+      the pointer argument was garbage (llvm's TrieRawHashMap) }
+    if nm.IsOp and (cls >= 0) and ((nm.Ident = 'operator new') or (nm.Ident = 'operator delete') or
+       (nm.Ident = 'operator new[]') or (nm.Ident = 'operator delete[]')) then
+      flags := flags or cdfStatic;
   end;
   { a specialization: unnamed for lookup (the primary stays visible),
     chained to its template }

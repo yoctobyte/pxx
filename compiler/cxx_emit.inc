@@ -2604,6 +2604,14 @@ begin
   { a user placement operator new, resolved by CxsNew }
   else if (CtNList[n] >= 0) and (CtNA[CtNList[n]] >= 0) then
     Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')(void *)(' + CxgExpr(CtNList[n]) + ')'
+  { the class's own operator new (CxsClassOpNew), which sema marked used }
+  else if (cls >= 0) and (CxsClassOpNew(cls) >= 0) and
+          (CxsIsUsed(CxsClassOpNew(cls)) or (CtDBody[CxsClassOpNew(cls)] < 0)) then
+  begin
+    CxgNeedProto(CxsClassOpNew(cls), '');
+    Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')' + CxgFnName(CxsClassOpNew(cls), '') +
+              '(sizeof(' + CxgDeclarator(elem, '') + '))';
+  end
   else
   Result := '(' + p + ' = (' + CxgDeclarator(CtNType[n], '') + ')_Znwm(sizeof(' + CxgDeclarator(elem, '') + '))';
   k := CtNKid[n];

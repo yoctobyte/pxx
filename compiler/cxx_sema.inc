@@ -235,6 +235,29 @@ begin
   end;
 end;
 
+{ the class's own `operator new (size_t)` (or a base's), -1 when it has
+  none: a new-expression of one object of the class allocates with it
+  ([expr.new]/12). Without it llvm's TrieNode, whose delete is the class
+  one, was allocated by the global one }
+function CxsClassOpNew(cls: Integer): Integer;
+var d, l, i, f, ft: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtDInner[cls] < 0) then Exit;
+  d := CxtMemberDecl(cls, 'operator new');
+  if d < 0 then Exit;
+  l := CxsOverloadSet(d);
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    f := CtListAt(l, i);
+    if (f < 0) or (CtDKind[f] <> cdkFunc) then Continue;
+    ft := CtDType[f];
+    if (ft < 0) or (CtTKind[ft] <> ctkFunc) or (CtListLen(CtTList[ft]) <> 1) then Continue;
+    Result := f;
+    Exit;
+  end;
+end;
+
 { ---------------------------------------------------------------- nodes }
 
 function CxsClone(n: Integer): Integer;
@@ -6990,6 +7013,8 @@ begin
     pd_range, read-rtl map_value, cfgexpand entry); there is no
     constructor to call }
   cls := CxsClassOf(CtUnqual(t));
+  if (CtNA[n] < 0) and (CtNList[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) then
+    CxsMarkUsed(CxsClassOpNew(cls));
   if ((CtNIVal[n] and 2) <> 0) and (CtNA[n] < 0) and (CtTKind[CtUnqual(t)] <> ctkArray) and
      (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) and (CtNNext[CtNKid[n]] < 0) and
      ((cls < 0) or not CxsHasUserCtor(cls)) then
