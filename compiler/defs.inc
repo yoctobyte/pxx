@@ -3494,6 +3494,7 @@ type
     the DCE_WHY_IMT..DCE_WHY_PYSIG block. It is REPORTING ONLY: every kind is
     marked exactly as before, so no kind here changes what survives. }
 const
+  PACKENUM_MPLUS = 16;   { the $M+ bit in PackEnumVal and the TokPackEnum words }
   MFK_VMT      = 0;   { UClsVMTOffset[ci] + slot*8 -- a real dispatch slot }
   MFK_IMT      = 1;   { an interface method table entry }
   MFK_RTTIPROP = 2;   { published property getter/setter }
@@ -7975,7 +7976,7 @@ var
     and DEFAULT; 8, 3, ON and OFF are all `Illegal enum minimum-size specifier`
     there, so the value space is closed and not merely conventional. Default 4,
     which is fpc's with no directive. feature-p-packenum-and-h-minus-for-the-fpc-compiler-corpus }
-  PackEnumVal : Integer;
+  PackEnumVal : Integer;     { 1, 2 or 4, plus PACKENUM_MPLUS under $M+ }
   { {$H-} / {$LONGSTRINGS OFF}: a bare `string` is a 256-byte ShortString rather
     than the managed default, from here on. Line 3 of fpc's own fpcdefs.inc, so
     it is the FPC compiler corpus's string model. Same per-token discipline as
@@ -9275,6 +9276,7 @@ var
     with nothing recorded there was nothing to look up. }
   UClsHasGuid : array[0..MAX_UCLASS-1] of Boolean;
   UClsGuidB   : array[0..MAX_UCLASS*16-1] of Byte;
+  UClsMPlus : array[0..MAX_UCLASS-1] of Boolean;   { declared under $M+, or below such a class: unmarked members are published }
   UClsCaseSensFields : array[0..MAX_UCLASS-1] of Boolean; { field names match case-SENSITIVELY (C structs/unions; C distinguishes `b` and `B`). Default off = case-insensitive Pascal fields. }
   UClsCount  : Integer;
   PxxFUCCalls: Int64;   { -dPXX_UCLS_STATS only }

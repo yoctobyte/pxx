@@ -3632,7 +3632,8 @@ begin
   { Z is the enum minimum size: ON means 4, the default. See the table above --
     this is a MEASURED mapping, not the obvious reading of a numeric switch, and
     A one letter away is the same shape with the opposite answer. }
-  else if CaseEqual(letter, 'z') then isOn := (PackEnumVal = 4)
+  else if CaseEqual(letter, 'z') then isOn := (PackEnumVal and (PACKENUM_MPLUS - 1) = 4)
+  else if CaseEqual(letter, 'm') then isOn := (PackEnumVal and PACKENUM_MPLUS) <> 0
   { $C+ is ASSERTIONS, and ours defaults ON where fpc's defaults off -- a
     decision recorded at AssertionsVal's declaration in defs.inc, because
     matching fpc would turn every existing pxx assertion into dead code
@@ -3645,6 +3646,18 @@ begin
   else if CaseEqual(letter, 'g') or CaseEqual(letter, 'j') or
           CaseEqual(letter, 'x') then isOn := True
   else begin isOn := False; Result := False; end;
+end;
+
+procedure SetPackEnum(size: Integer);
+{ the enum minimum size, keeping the $M bit that shares its word }
+begin
+  PackEnumVal := (PackEnumVal and PACKENUM_MPLUS) or size;
+end;
+
+procedure SetMPlus(isOn: Boolean);
+begin
+  PackEnumVal := PackEnumVal and (PACKENUM_MPLUS - 1);
+  if isOn then PackEnumVal := PackEnumVal or PACKENUM_MPLUS;
 end;
 
 procedure ProcessPasDirective;
@@ -4114,10 +4127,10 @@ begin
         rejects is a choice here rather than a rule -- accepting more is not a
         defect -- but a bad value SILENTLY changes a record layout, so the error
         is worth more than the tolerance. }
-      if CaseEqual(name, 'normal') or CaseEqual(name, 'default') then PackEnumVal := 4
-      else if CaseEqual(name, '1') then PackEnumVal := 1
-      else if CaseEqual(name, '2') then PackEnumVal := 2
-      else if CaseEqual(name, '4') then PackEnumVal := 4
+      if CaseEqual(name, 'normal') or CaseEqual(name, 'default') then SetPackEnum(4)
+      else if CaseEqual(name, '1') then SetPackEnum(1)
+      else if CaseEqual(name, '2') then SetPackEnum(2)
+      else if CaseEqual(name, '4') then SetPackEnum(4)
       else ErrorAt(SrcLine, 'invalid ' + command + ' value: ' + name +
                    ' (1, 2, 4, NORMAL or DEFAULT)');
     end
@@ -4144,15 +4157,25 @@ begin
       else if CaseEqual(name, 'off') then HMinusVal := True
       else ErrorAt(SrcLine, 'longstrings requires on or off');
     end
-    else if CaseEqual(command, 'z1') then PackEnumVal := 1
-    else if CaseEqual(command, 'z2') then PackEnumVal := 2
-    else if CaseEqual(command, 'z4') then PackEnumVal := 4
+    { M with a sign is TYPEINFO: a class declared here publishes its members by
+      default, and so do its descendants. M with numbers sets memory sizes. }
+    else if CaseEqual(command, 'm') and ((dsign = '+') or (dsign = '-')) then
+      SetMPlus(dsign = '+')
+    else if CaseEqual(command, 'typeinfo') then
+    begin
+      if CaseEqual(name, 'on') then SetMPlus(True)
+      else if CaseEqual(name, 'off') then SetMPlus(False)
+      else ErrorAt(SrcLine, 'typeinfo requires on or off');
+    end
+    else if CaseEqual(command, 'z1') then SetPackEnum(1)
+    else if CaseEqual(command, 'z2') then SetPackEnum(2)
+    else if CaseEqual(command, 'z4') then SetPackEnum(4)
     else if CaseEqual(command, 'z') and ((dsign = '+') or (dsign = '-')) then
     begin
       { {$Z+} is {$Z4} and {$Z-} is {$Z1} -- measured, not inferred from the
         usual +/- polarity, because "on" meaning the WIDER layout is the
         opposite of how {$PACKRECORDS} reads. fpc 3.2.2: {$Z+} 4 4 4, {$Z-} 1 2 4. }
-      if dsign = '+' then PackEnumVal := 4 else PackEnumVal := 1;
+      if dsign = '+' then SetPackEnum(4) else SetPackEnum(1);
     end
     else if PasAlignSwitchVal(command, dsign, idx) then
       { {$A1}/{$A8}/{$A+}/{$A-} -- the same setting as {$PACKRECORDS}, under its

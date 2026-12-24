@@ -11,6 +11,7 @@
   answer tkFloat, so an ABI selector reading a converted kind could not tell an
   xmm-32 return from an xmm-64 one.
   (bug-a-rtti-kind-numbers-are-the-compilers-not-the-typinfo-enum-the-unit-documents) }
+{$M+}
 program test_rtti_kind_numbering;
 
 uses typinfo;

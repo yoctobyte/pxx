@@ -2932,6 +2932,7 @@ begin
   { NilPy classes are Python classes: `self.c` and `self.C` are two attributes
     and `def Run` is not `def run` (bug-nilpy-identifiers-are-case-insensitive).
     Same reason C sets this for structs; Pascal classes stay case-insensitive. }
+  UClsMPlus[UClsCount] := False;
   UClsCaseSensFields[UClsCount] := NilPyUserCode;
   UClsCount := UClsCount + 1;
 end;

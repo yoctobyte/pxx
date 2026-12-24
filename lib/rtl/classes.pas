@@ -167,6 +167,7 @@ type
   end;
 
   { ---- TPersistent: assignable base (FPC Classes surface) ---- }
+  {$M+}
   TPersistent = class(TObject)
   protected
     procedure AssignTo(Dest: TPersistent); virtual;
@@ -175,6 +176,7 @@ type
     procedure Assign(Source: TPersistent); virtual;
     function GetNamePath: string; virtual;
   end;
+  {$M-}
 
   TPersistentClass = class of TPersistent;
 

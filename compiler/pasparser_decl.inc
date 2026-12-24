@@ -278,7 +278,7 @@ var ordinal, hiVal, enumNOff, enumNLen, packHere: Integer;
 begin
   { The {$PACKENUM} in force AT THE '(' -- CurTok is on it at entry, so TokPos-1
     is its index, the same position EnumTypeScoped is read from. }
-  packHere := TokPackEnum[TokPos - 1];
+  packHere := TokPackEnum[TokPos - 1] and (PACKENUM_MPLUS - 1);
   Next; ordinal := 0;
   done := False;
   { True and False can name members of a scoped enum: they are said with the
@@ -9131,12 +9131,14 @@ begin
             UClsVirtCount[ci] := RootVMTSlotCount;
         end;
 
-        { Implicit first section defaults to published, as Delphi/Lazarus do for
-          $M+ (TPersistent-descended) classes — so a stock TForm's fields and
-          event handlers are streamable/reflectable without an explicit
-          `published`. We don't track $M+, so this applies to every class; the
-          only effect is extra RTTI, which is harmless. }
-        curPublished := 1;
+        { The implicit first section is published for a class declared under
+          $M+ and for its descendants (TPersistent's), else public. It used to
+          be published for every class, and the RTTI row of each unmarked
+          method kept its body in the program. }
+        UClsMPlus[ci] := (TokPackEnum[TokPos - 1] and PACKENUM_MPLUS) <> 0;
+        if parentCi >= 0 then
+          if UClsMPlus[parentCi] then UClsMPlus[ci] := True;
+        if UClsMPlus[ci] then curPublished := 1 else curPublished := 0;
         curPublishedExplicit := False;
         curVis := VIS_PUBLIC;   { the implicit first section is public (published for RTTI) }
         { FPC shorthand: `TFoo = class(TBase);` — semicolon closes the type

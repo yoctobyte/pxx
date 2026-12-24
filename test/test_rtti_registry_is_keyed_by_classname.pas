@@ -21,6 +21,7 @@
   That did not reproduce, and a later class is what would show it if it ever did.
 
   feature-a-unreferenced-class-rtti-keeps-every-method-alive }
+{$M+}
 program test_rtti_registry_is_keyed_by_classname;
 uses typinfo;
 type

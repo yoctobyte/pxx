@@ -20798,6 +20798,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/ifcall | diff -u test/test_interface_cast_of_a_call_result.expected -
 	./$(COMPILER) test/test_compare_text_folds_like_fpc.pas $(TESTTMP)/cmpfold > /dev/null
 	$(TESTTMP)/cmpfold | diff -u test/test_compare_text_folds_like_fpc.expected -
+	./$(COMPILER) test/test_unmarked_members_are_published_under_m_plus_only.pas $(TESTTMP)/mplusp > /dev/null
+	$(TESTTMP)/mplusp | diff -u test/test_unmarked_members_are_published_under_m_plus_only.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

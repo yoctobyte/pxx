@@ -36,6 +36,7 @@ const
   vaInt64  = 19;
 
 type
+  {$M+}
   TComponent = class
   private
     FName: string;
@@ -56,6 +57,7 @@ type
   published
     property Name: string read FName write FName;
   end;
+  {$M-}
 
   TComponentClass = class of TComponent;
 
