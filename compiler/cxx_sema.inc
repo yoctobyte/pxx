@@ -2388,9 +2388,12 @@ begin
 end;
 
 procedure CxsName(n: Integer);
-var d, d0, q, c, iq, bits: Integer; name: AnsiString; v: Int64; sgn: Boolean;
+var d, d0, q, c, iq, bits, pin, i: Integer; name: AnsiString; v: Int64; sgn: Boolean;
 begin
   name := CtNStr[n];
+  { one function already chosen (a value template argument's, CxiNode) }
+  pin := -1;
+  if (CtNList[n] >= 0) and (CtListLen(CtNList[n]) = 1) then pin := CtListAt(CtNList[n], 0);
   q := CtNQual[n];
   { a function template-id's value arguments naming a local constant
     (`std::get<Native> (Path)` with `constexpr int Native` in the loop
@@ -2647,6 +2650,15 @@ begin
         CtNDecl[n] := d;
         CtNList[n] := CxsOverloadSet(d0);
         if q = -1 then CtNList[n] := CxsWithUsingOverloads(CtNList[n], d0, name);
+        if (pin >= 0) and (CtListLen(CtNList[n]) > 1) then
+          for i := 0 to CtListLen(CtNList[n]) - 1 do
+            if CtListAt(CtNList[n], i) = pin then
+            begin
+              d := pin;
+              CtNDecl[n] := d;
+              CtNList[n] := CtListFrom([d], 1);
+              Break;
+            end;
         { a single function has its type; an overload set has none until a
           call or a target type picks one ([over.over]) }
         if (CtDKind[d] = cdkFunc) and (CtListLen(CtNList[n]) <= 1) then CtNType[n] := CtDType[d];
@@ -3440,6 +3452,14 @@ begin
             (CxsVecElemSize(a) = CxsVecElemSize(b)) and
             (CtTKind[CtVecElem(a)] = ctkBuiltin) and (CtTKind[CtVecElem(b)] = ctkBuiltin) and
             not (CtTB[CtVecElem(a)] in [ctbFloat, ctbDouble]) and not (CtTB[CtVecElem(b)] in [ctbFloat, ctbDouble]);
+end;
+
+{ CxtAddrOfHook: the function of an overload-set value template argument n
+  for a parameter of type t, -1 when t takes no function or none fits }
+function CxsAddrOfTArg(n, t: Integer): Integer;
+begin
+  Result := -1;
+  if CxsIsFuncTarget(t) then Result := CxsAddrOfOverload(n, t);
 end;
 
 procedure CxsConvert(n, t: Integer);
@@ -9043,6 +9063,7 @@ begin
   CxeDefaultHook := @CxsDefaultOf;
   CxePrepHook := @CxsPrepClass;   { sizeof(an instance) met by the constexpr evaluator first }
   CxoAddrOfHook := @CxsAddrOfOverload;   { overload-set arguments in overload resolution }
+  CxtAddrOfHook := @CxsAddrOfTArg;       { an overload set as a value template argument }
   CxtDecltypeOf := @CxsDecltypeIn;       { decltype(e) in an instantiated body }
   CxtAlignEval := @CxsAlignEvalIn;       { an instance member's alignas operand }
   CxtSpecArgResolve := @CxsResolveT;     { an explicit specialization's argument types }

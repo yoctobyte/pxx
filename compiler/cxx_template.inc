@@ -85,6 +85,9 @@ var
   { sema's resolution of a type an explicit specialization's argument
     names (CxsResolveT) }
   CxtSpecArgResolve: TCxtResolve = nil;
+  { [over.over] for a value template argument naming an overload set: the
+    function of the parameter's type (sema installs CxsAddrOfOverload) }
+  CxtAddrOfHook: TCxtDecltype = nil;
   { > 0 while a function body is being instantiated: CxiNode's maps are
     this instantiation's, so a decltype's expression can be cloned }
   CxiInBody: Integer = 0;
@@ -3732,7 +3735,7 @@ begin
 end;
 
 function CxtCompleteArgs(tmpl, targs: Integer): Integer;
-var params, n, i, a, p, t: Integer; items: array of Integer; failed0: Boolean;
+var params, n, i, a, p, t, cn, f: Integer; items: array of Integer; failed0: Boolean;
 begin
   Result := targs;
   if targs < 0 then Exit;
@@ -3787,6 +3790,30 @@ begin
           CxtPushCtx(params, CtListFrom(items, i)); t := CxtSubstType(t); CxtPopCtx;
         end;
         a := CtArg(2, t, CtANode[a], CtADecl[a], CtAVal[a]);
+      end;
+      { `&Module::functions`, an overloaded member, for a parameter
+        `iterator_range<...> (Module::*Iterator) ()`: the overload of the
+        parameter's type ([over.over]). The first one stood, the const
+        overload, and `(M.*Iterator) ()` on a Module was "no conversion
+        from Module" (llvm SymbolRewriter.cpp) }
+      cn := CtANode[a];
+      if (cn >= 0) and (CtNKind[cn] = cnkUnary) and (CtNOp[cn] = '&') and (CtNA[cn] >= 0) then cn := CtNA[cn];
+      if (cn >= 0) and (CtNKind[cn] = cnkName) and (CtListLen(CtNList[cn]) > 1) and Assigned(CxtAddrOfHook) then
+      begin
+        t := CtDType[p];
+        if CtIsDependent(t) then begin
+          CxtPushCtx(params, CtListFrom(items, i)); t := CxtSubstType(t); CxtPopCtx;
+        end;
+        if t >= 0 then
+        begin
+          f := CxtAddrOfHook(CtANode[a], t);
+          if (f >= 0) and (f <> CtADecl[a]) then
+          begin
+            CtNDecl[cn] := f;
+            if CtANode[a] <> cn then CtNDecl[CtANode[a]] := f;
+            a := CtArg(2, t, CtANode[a], f, CtAVal[a]);
+          end;
+        end;
       end;
     end;
     { an alias template's specialization is the type it names:
@@ -5911,6 +5938,9 @@ begin
         Result := CtNode(cnkName, CtNTok[n]);
         CtNStr[Result] := CtDName[CtADecl[a]];
         CtNQual[Result] := CtDScope[CtADecl[a]];
+        { that one function, not its overload set looked up again (the
+          const overload of `&Module::functions` came first) }
+        CtNList[Result] := CtListFrom([CtADecl[a]], 1);
         { a variable, and a non-static member function (a pointer to
           member, `template <T *(T::*Next) () const>`): its address }
         { a reference parameter (`template <const Sem &S>`) names the
