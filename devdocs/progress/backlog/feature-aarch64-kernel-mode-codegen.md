@@ -148,3 +148,21 @@ TSTBR14, ABS16 and PREL64, with range and alignment checks. Row
 c_link_a64_asm: a .S with each of them linked with C and run under qemu
 (clang's object of the same .S gives the same output). Item 2 of the list
 above is done.
+
+## 2026-12-24 (pxx2): item 1 scoped (the 32-bit addresses)
+
+Three address forms in the aarch64 backend (elfwriter.inc's note at
+"WHAT THE BACKEND ACTUALLY EMITS"):
+
+- EmitGlobRef: `ldr wD, [pc+8]; b .+8; .word` (ABS32), 23 sites in
+  ir_codegen_aarch64.inc, through the shared EmitGlobRef of emit.inc.
+- DynCall: movz+movk (MOVW_UABS_G0_NC/G1_NC), the external calls.
+- EmitDataRef and ProcAddrFix: 8-byte literals (ABS64): already fine.
+
+Plan: one helper for the first, `adrp xD, X; add xD, xD, :lo12:X` (8
+bytes, no literal; ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC in an object, both
+fields patched by the executable writer), with a GlobFix flag beside
+GlobFixHiLo (riscv32's lui/addi pair is the same shape). The 23 sites
+call the helper instead of spelling the literal. DynCall gains movk G2/G3
+(or becomes adrp+add too). Then every aarch64 row and the dropbear and
+nilpy aarch64 runs, since it touches every global access.
