@@ -33742,6 +33742,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_tnstale26 | diff -u test/c_stale_nonconst_flag_dead_ternary_arm.expected -
 	./$(COMPILER) -idirafter test/c_idirafter_dir test/c_idirafter.c $(TESTTMP)/c_idaft26
 	$(TESTTMP)/c_idaft26 | diff -u test/c_idirafter.expected -
+	./$(COMPILER) test/c_integer_global_holding_an_address.c $(TESTTMP)/c_iga26
+	$(TESTTMP)/c_iga26 | diff -u test/c_integer_global_holding_an_address.expected -
+	./$(COMPILER) test/c_integer_array_holding_addresses.c $(TESTTMP)/c_iaa26
+	$(TESTTMP)/c_iaa26 | diff -u test/c_integer_array_holding_addresses.expected -
 	# --rename-globals: NetBSD's rumpns_ rename done by pxx on its own object
 	# (Nodisx builds rumpnic with no objcopy). The names, then a link with an
 	# unrenamed object that supplies them: a wrong symbol index is a wrong sum.

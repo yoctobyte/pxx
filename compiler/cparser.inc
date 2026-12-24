@@ -397,6 +397,7 @@ function CDeclSectionNameAt(typeIdx, curIdx: Integer): AnsiString; forward;
 function CDeclCtorKind(typeIdx: Integer): Integer; forward;
 function CDeclUsed(typeIdx: Integer): Boolean; forward;
 function CTokIsMsAbi(k: Integer): Boolean; forward;
+function CTokIs(k: Integer; const nm: AnsiString): Boolean; forward;
 function CDeclMsAbi(typeIdx: Integer): Boolean; forward;
 function CDeclConv386(typeIdx: Integer): Integer; forward;
 function CTokConv386(k: Integer): Integer; forward;
@@ -19263,6 +19264,60 @@ end;
 { Register a deferred scalar pointer-global init (expression starts at
   startTok) and skip the initializer tokens up to the delimiting comma /
   semicolon (nesting-aware, so `(a, b)` or `arr[f(1, 2)]` don't end it early). }
+function CBraceNamesAnAddress(k: Integer): Boolean;
+{ Is there an element in the braced list at token k whose value is an address:
+  `&object`, `&function`, or an array's or function's own name? }
+var d, si: Integer; nm: AnsiString; amp: Boolean;
+begin
+  Result := False;
+  d := 0;
+  while (k < TokCount) and (Tokens[k].Kind <> tkEOF) do
+  begin
+    if Tokens[k].Kind = tkBegin then Inc(d)
+    else if Tokens[k].Kind = tkEnd then
+    begin
+      Dec(d);
+      if d <= 0 then Exit;
+    end
+    else if (Tokens[k].Kind = tkIdent) and (k > 1) and (Tokens[k - 1].Kind <> tkDot) then
+    begin
+      nm := GetTokenStr(k);
+      amp := Tokens[k - 1].Kind = tkAmp;
+      si := FindSym(nm);
+      if si >= 0 then
+        Result := (Syms[si].Kind <> skConst) and
+                  (amp or (Syms[si].IsArray and (Tokens[k + 1].Kind <> tkLBrack))) and
+                  not ((Tokens[k - 1].Kind = tkLParen) and CTokIs(k - 2, 'sizeof'))
+      else
+        Result := (FindProc(nm) >= 0) and (Tokens[k + 1].Kind <> tkLParen);
+      if Result then Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+function CInitNamesFunctionValue(k: Integer): Boolean;
+{ Does the initialiser at token k use a function's NAME as a value, `(long)fn`,
+  and call none? }
+var d: Integer;
+begin
+  Result := False;
+  d := 0;
+  while (k < TokCount) and (Tokens[k].Kind <> tkEOF) do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(d)
+    else if (Tokens[k].Kind = tkSemicolon) or ((d <= 0) and (Tokens[k].Kind = tkComma)) then Exit
+    else if (Tokens[k].Kind = tkIdent) and (k + 1 < TokCount) and
+            (FindSym(GetTokenStr(k)) < 0) and (FindProc(GetTokenStr(k)) >= 0) then
+    begin
+      Result := Tokens[k + 1].Kind <> tkLParen;
+      if not Result then Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
 procedure CDeferScalarPtrInitSkip(symIdx, startTok: Integer);
 var d: Integer;
 begin
@@ -19308,7 +19363,8 @@ begin
     sTarget := AllocNode(AN_IDENT);
     ASTIVal[sTarget] := CScalInitSym[i];
     { a pointer, or (feature-c-int128-and-attribute-mode) an __int128 }
-    if TypeIsInt128(Syms[CScalInitSym[i]].TypeKind) or (Syms[CScalInitSym[i]].TypeKind = tyRecord) then
+    if TypeIsInt128(Syms[CScalInitSym[i]].TypeKind) or (Syms[CScalInitSym[i]].TypeKind = tyRecord) or
+       ((Syms[CScalInitSym[i]].TypeKind <> tyPointer) and TypeIsOrdinal(Syms[CScalInitSym[i]].TypeKind)) then
       ASTTk[sTarget] := Ord(Syms[CScalInitSym[i]].TypeKind)
     else
       ASTTk[sTarget] := Ord(tyPointer);
@@ -19762,7 +19818,8 @@ begin
 end;
 
 procedure ParseCGlobalVarDecl;
-var gRank: Integer;
+var savedAllowCall: Boolean;
+    gRank: Integer;
     baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
     recId, initSymIdx, procIdx, initOff, di, rangeHiG, gk, gBr: Integer; wasArr, gZeroLen: Boolean; initV: Int64;
     gSpelled: Integer;   { CTypeSpelledStars of the first declarator }
@@ -21023,12 +21080,17 @@ begin
       else if (not wasArr) and (idx >= 0) and (baseTk = tyRecord) and (CurTok.Kind <> tkBegin) and
               (recId >= REC_UCLASS_BASE) and CRecIsComplex(recId) then
         CDeferScalarPtrInitSkip(idx, initStartTok)
-      else if (CurTok.Kind = tkBegin) and wasArr and (idx >= 0) and CInitIsWide(baseTk) then
+      else if (CurTok.Kind = tkBegin) and wasArr and (idx >= 0) and
+              (CInitIsWide(baseTk) or
+               ((baseTk <> tyRecord) and (baseTk <> tyPointer) and TypeIsOrdinal(baseTk) and
+                CBraceNamesAnAddress(TokPos - 1))) then
       begin
         { ...and an ARRAY of them goes to the recursive initializer walker, as
           an array of structs does: each element replays as `a[i] = <expr>`.
           The ordinal array paths below fold every element to 64 bits, and
-          without this the initializer was skipped and the array left zero. }
+          without this the initializer was skipped and the array left zero.
+          Likewise a list with an ADDRESS in it, `unsigned long w[] =
+          { (unsigned long)&s.b, 7 }`, which folded to 1. }
         EnsureCAggInitCapacity(CAggInitCount);
         CAggInitSym[CAggInitCount] := idx;
         CAggInitTok[CAggInitCount] := TokPos - 1;
@@ -21349,7 +21411,25 @@ begin
           Move(dvv, initV, 8);         { IEEE-754 bits of the folded value }
         end
         else
+        begin
+          CConstExprSawNonConst := False;
+          clSavePos := TokPos;
+          savedAllowCall := CConstExprAllowCall;
+          CConstExprAllowCall := CInitNamesFunctionValue(TokPos - 1);
           initV := CEvalConstToInt(baseTk);
+          CConstExprAllowCall := savedAllowCall;
+          if CConstExprSawNonConst then
+          begin
+            { `long v = (long)&c;` -- an address in an integer: no value yet,
+              so store it at start-up, as for a pointer
+              bug-c-a-cast-address-initialiser-breaks-later-member-access }
+            TokPos := clSavePos - 1; Next;
+            CDeferScalarPtrInitSkip(idx, initStartTok);
+            gFirstDecl := False;
+            if CurTok.Kind = tkComma then begin Next; Continue; end;
+            Break;
+          end;
+        end;
         PendingInitSym[PendingInitCount]  := idx;
         PendingInitElem[PendingInitCount] := PI_ELEM_NONE;
         PendingInitFOff[PendingInitCount] := -1;
@@ -28686,6 +28766,9 @@ begin
         end;
       end;
     end
+    else if (CurTok.Kind = tkSemicolon) or (CurTok.Kind = tkEnd) or
+            ((parenDepth <= 0) and ((CurTok.Kind = tkRParen) or (CurTok.Kind = tkComma))) then
+      Exit                              { no member path: the operand ends here }
     else if CurTok.Kind = tkRParen then
     begin
       if parenDepth > 0 then Dec(parenDepth);
@@ -29849,7 +29932,25 @@ begin
     addrObj := (CurTok.Kind = tkIdent) and
                (((FindSym(CurTok.SVal) >= 0) and (Syms[FindSym(CurTok.SVal)].Kind <> skConst)) or
                 ((FindSym(CurTok.SVal) < 0) and (FindProc(CurTok.SVal) >= 0)));
-    Result := CEvalConstOffsetofAddress();
+    if addrObj then
+    begin
+      { just the designator: the offsetof walk has no type to stop at here, and
+        ran past the `;` to the next `.` or `->` of the file
+        bug-c-a-cast-address-initialiser-breaks-later-member-access }
+      Next;
+      while (CurTok.Kind = tkLBrack) or
+            ((CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkIdent)) do
+      begin
+        if CurTok.Kind = tkDot then begin Next; Next; end
+        else
+        begin
+          Next;
+          CEvalConstExpr;
+          Expect(tkRBrack, ']');
+        end;
+      end;
+    end
+    else Result := CEvalConstOffsetofAddress();
     if addrObj then
     begin
       CConstExprSawNonConst := True;

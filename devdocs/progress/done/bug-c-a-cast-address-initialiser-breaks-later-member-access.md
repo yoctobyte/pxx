@@ -3,10 +3,10 @@ title: "C: after `long v = (long)&c;` at file scope, every later member access i
 track: c
 prio: 55
 type: bug
-status: open
+status: done
 created: 2026-12-24
 found-by: pxx2 (feature-aarch64-kernel-mode-codegen, writing a test)
-owner:
+owner: dupwt
 ---
 
 # C: a cast address initialiser breaks every later `.` and `->`
@@ -37,3 +37,17 @@ global form.
 
 The program above compiles and returns 0 (gcc: same). Add a row with `s.a`,
 `p->a` and a local's member after such a global.
+
+## Fixed 2026-12-24 (dupwt)
+
+`(long)&c` went to the constant folder's offsetof walk, which looks for a type
+and a member path and ran past the `;` to the next `.` or `->` in the file. The
+folder now reads just the designator, and the walk stops at `;`, `}` and an
+unmatched `)` or `,`.
+
+That left a silent 1 in the integer. An integer global whose value is an
+address (also `(long)array` and `(long)function`, which gave 0) is now stored
+at start-up like a pointer's, and so is an integer array with such an element.
+
+Tests: test/c_integer_global_holding_an_address.c,
+test/c_integer_array_holding_addresses.c.
