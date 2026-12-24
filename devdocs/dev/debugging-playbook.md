@@ -39367,7 +39367,7 @@ the other direction.
 
 **Population, so the filter's emptiness is quotable and not an impression:** over
 the last **200** commits on `origin/master`, `git log --format='%an <%ae>'`
-answers `yoctobyte <rene.tegel@gmail.com>` for **200 of 200**, and
+answers `yoctobyte <yoctobyte@users.noreply.github.com>` for **200 of 200**, and
 `--author=yoctobyte` returns all 200. **A filter that filters nothing while
 looking like it filtered.** `--since` supplies the only real narrowing — and a
 time window over a fleet of agents is exactly the window the agents fill.

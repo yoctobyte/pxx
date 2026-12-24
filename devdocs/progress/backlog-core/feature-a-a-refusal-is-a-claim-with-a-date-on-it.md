@@ -4807,7 +4807,7 @@ lane working on a **ptrdiff** cell. Same prefix, adjacent topic, confident routi
 message sent naming that lane as the holder.
 
 It was not that lane. And the check that would have caught it does not exist:
-**every commit in this repo is authored `yoctobyte <rene.tegel@gmail.com>`,**
+**every commit in this repo is authored `yoctobyte <yoctobyte@users.noreply.github.com>`,**
 because every agent commits as the owner. Author is not a discriminator, `%an` is
 a constant, and the session-id trailer some lanes add is not universal — the very
 commit in question carries none.
