@@ -23,4 +23,4 @@ an attribute no class body has. Tests: `test_nilpy_class_decorators`,
 Not done: a class and its base that both have an `__init_subclass__` (refused).
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit db9b79b7f8.
