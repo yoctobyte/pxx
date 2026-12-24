@@ -1569,6 +1569,11 @@ begin
   while sc >= 0 do
   begin
     d := CtLookupHere(sc, name);
+    { a namespace's using-directives too: llvm DarwinAsmParser's `class
+      Error E = ...` under `using namespace llvm`, beside the base's
+      member function Error, declared a new class Error, and toString
+      (std::move (E)) had no constructor of llvm::Error }
+    if (d < 0) and (CtSKind[sc] = cskNamespace) then d := CpLookupUsing(sc, name, 0);
     while (d >= 0) and not ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum) or
                             (CtDKind[d] = cdkTemplate) or CpDeclIsType(d)) do
       d := CtDShadow[d];

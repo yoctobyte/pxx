@@ -1102,7 +1102,7 @@ begin
 end;
 
 function CxoListFitsCtor(n, c: Integer): Boolean;
-var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf, hasPack: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
+var d, k, cnt, np, i, pt, any, c0, e, l, j, sp: Integer; ok, pf, hasPack, cvar: Boolean; tmp: TCxoIcs; sWhy: AnsiString;
 begin
   Result := True;
   if (c < 0) or (CtDInner[c] < 0) then Exit;
@@ -1158,7 +1158,15 @@ begin
           it (llvm ArrayRef's `template <C> ArrayRef(const C &)` made
           xxHash64({p, n}) ambiguous with the StringRef overload) }
         if CtDType[k] < 0 then Exit;
-        if (CtTFlags[CtDType[k]] and ctfVariadic) <> 0 then Exit;
+        { a C-style `...` takes the extra elements, but the named
+          parameters still deduce and convert: pair's deprecated
+          `template <U1, enable_if_t<is_pointer<T2> ...>> pair (U1 &&,
+          __zero_as_null_pointer_constant, ...)` took any {a, b}, so a
+          pair<unsigned, Attribute> was made from {Index, AttributeSet}, and
+          llvm's AttributeList::get (C, {{Index, AttributeSet::get (C, B)}})
+          was ambiguous between its ArrayRef<pair<unsigned, Attribute>> and
+          ArrayRef<pair<unsigned, AttributeSet>> overloads (Attributes.cpp) }
+        cvar := (CtTFlags[CtDType[k]] and ctfVariadic) <> 0;
         np := CtListLen(CxoParams(k));
         { a parameter pack takes any count, but the elements must still
           deduce and convert: std::optional's
@@ -1169,7 +1177,7 @@ begin
         hasPack := False;
         for i := 0 to np - 1 do
           if CtTKind[CtUnqual(CtNonRef(CtListAt(CxoParams(k), i)))] = ctkPack then hasPack := True;
-        if hasPack or ((cnt <= np) and (cnt >= CxoRequired(k))) then begin
+        if hasPack or (((cnt <= np) or cvar) and (cnt >= CxoRequired(k))) then begin
           { the arity fits: so must deduction from the elements, the
             template's defaults included (std::string's
             basic_string (_InputIterator, _InputIterator) with its
@@ -1250,6 +1258,8 @@ begin
           if (i <> 0) or (CxoRequired(d) > 1) or (CtDTArgs[c0] < 0) or (CtListLen(CtDTArgs[c0]) <> 1) then Exit;
           e := CtAType[CtListAt(CtDTArgs[c0], 0)];
           ok := e >= 0;
+          if ok and (CtTKind[CtUnqual(e)] = ctkSpecial) and not CxtDependent(CtUnqual(e)) then
+            e := CxsResolveT(e);
           k := CtNKid[n];
           while ok and (k >= 0) do
           begin
@@ -1257,7 +1267,13 @@ begin
             begin
               CxoIcs(CxoElemType(k), CtNCat[k], k, e, True, tmp);
               if tmp.Kind = cxcNone then ok := False;
-            end;
+            end
+            { a nested braced element to a class E must fit E too, as
+              CxoListIcs0 checks it for an initializer_list parameter:
+              ArrayRef<pair<unsigned, Attribute>> took {{Index, set}} }
+            else if (CtNKind[k] = cnkInitList) and (CtTKind[CtUnqual(e)] = ctkClass) and
+                    (CtDName[CtTDecl[CtUnqual(e)]] <> 'initializer_list') and
+                    not CxoListIcs0(k, e, tmp) then ok := False;
             k := CtNNext[k];
           end;
           if ok or (e < 0) then Exit;
@@ -1275,6 +1291,16 @@ begin
         begin
           CxoIcs(CxoElemType(k), CtNCat[k], k, CtListAt(CxoParams(d), i), True, tmp);
           if tmp.Kind = cxcNone then ok := False;
+        end
+        { a nested braced element to a class parameter must fit it:
+          ArrayRef (const T &OneElt) with T = pair<unsigned, Attribute>
+          took {{Index, set}} }
+        else if CtNKind[k] = cnkInitList then
+        begin
+          pt := CtUnqual(CtNonRef(CtListAt(CxoParams(d), i)));
+          if (pt >= 0) and (CtTKind[pt] = ctkSpecial) and not CxtDependent(pt) then pt := CxsResolveT(pt);
+          if (pt >= 0) and (CtTKind[pt] = ctkClass) and (CtDName[CtTDecl[pt]] <> 'initializer_list') and
+             not CxoListIcs0(k, pt, tmp) then ok := False;
         end;
         Inc(i);
         k := CtNNext[k];

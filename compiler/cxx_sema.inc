@@ -1409,7 +1409,12 @@ begin
   Result := True;
   if (CtDScope[d] < 0) or (tok < 0) then Exit;
   sk := CtSKind[CtDScope[d]];
-  if (sk = cskBlock) and (CtDKind[d] <> cdkFunc) then Result := CtDTok[d] <= tok;
+  { a function body's own locals sit in its function scope, beside the
+    parameters (which come before any use): `int a = g (); int g = 3;`
+    called the local int, and llvm Archive.cpp's `isThin ()` before
+    `bool isThin = ...` was "the called expression is not a function" }
+  if ((sk = cskBlock) or (sk = cskFunc)) and (CtDKind[d] <> cdkFunc) and (CtDTok[d] >= 0) then
+    Result := CtDTok[d] <= tok;
 end;
 
 function CxsVisibleNs(d, tok: Integer): Boolean; forward;
@@ -7508,6 +7513,24 @@ begin
     CtDType[d] := t;
     CxsConvert(i, CtUnqual(t));
     Exit;
+  end;
+  { auto *&e = m[k], auto *const &p = q: a reference to auto under
+    pointers, auto matched against the initializer itself, not decayed.
+    It was left a reference to `auto *`, and llvm Metadata.cpp's
+    `auto *&Entry = Store[MD]; ... replaceAllUsesWith (Entry)` found no
+    replaceAllUsesWith (Value *) for it }
+  if (t >= 0) and CtIsRef(t) and CxsAutoUnderPtr(CtTSub[t]) and (i >= 0) and
+     (CtNKind[i] <> cnkInitList) then
+  begin
+    CxsExpr(i);
+    Result := i;
+    k := CxsAutoMatch(CtTSub[t], CtUnqual(CtNType[i]));
+    if k >= 0 then
+    begin
+      if CtTKind[t] = ctkLRef then CtDType[d] := CtTyLRef(k) else CtDType[d] := CtTyRRef(k);
+      CxsConvert(i, CtDType[d]);
+      Exit;
+    end;
   end;
   { auto: the initializer's type, decayed, cv dropped }
   if (t >= 0) and (CtTKind[CtNonRef(t)] = ctkAuto) and (i >= 0) then
