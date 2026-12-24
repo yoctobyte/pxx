@@ -1354,6 +1354,17 @@ begin
           if (pt >= 0) and (CtTKind[pt] = ctkSpecial) and not CxtDependent(pt) then pt := CxsResolveT(pt);
           if (pt >= 0) and (CtTKind[pt] = ctkClass) and (CtDName[CtTDecl[pt]] <> 'initializer_list') and
              not CxoListIcs0(k, pt, tmp) then ok := False;
+          { ...and a scalar or pointer parameter takes a list of at most one
+            element that converts: ArrayRef (const T *data, size_t length)
+            took {{9, a}, {FunctionIndex, b}} (llvm Intrinsics.cpp's
+            AttributeList::get (C, {{9, ...}, {...}}) was ambiguous) }
+          if (pt >= 0) and (CtTKind[pt] in [ctkPtr, ctkBuiltin, ctkEnum]) and (CtNKid[k] >= 0) then
+          begin
+            e := CtNKid[k];
+            if CtNNext[e] >= 0 then ok := False
+            else if (CtNKind[e] <> cnkInitList) and (CtNType[e] >= 0) and not CxoListIcs0(k, pt, tmp) then
+              ok := False;
+          end;
         end;
         Inc(i);
         k := CtNNext[k];
