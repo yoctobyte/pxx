@@ -103,7 +103,8 @@ const
     object)` and `B = object`. Its instances are TPyObject.
     bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
   PYBT_OBJECT    = 16;
-  PYBT_LAST      = 16;
+  PYBT_COMPLEX   = 17;
+  PYBT_LAST      = 17;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
   PYBT_ELLIPSIS  = 98;
@@ -1283,6 +1284,12 @@ type
     FRe: Double;
     FIm: Double;
     constructor Create;
+    function conjugate: TPyComplex;
+    function __abs__: Double;
+    function __complex__: TPyComplex;
+    function __neg__: TPyComplex;
+    function __pos__: TPyComplex;
+    function __bool__: Boolean;
   end;
 
 { Python's str() for an f-string hole. Overloaded so ARGUMENT TYPE picks the
@@ -2379,6 +2386,8 @@ function pyrange_repr(r: TPyRange): AnsiString;
 function complex(re, im: Double): TPyComplex;
 function complex(re: Double): TPyComplex; overload;
 function complex: TPyComplex; overload;
+function complex(const v: Variant): TPyComplex; overload;
+function complex(const re, im: Variant): TPyComplex; overload;
 { The internal spelling, for lowerings that must not depend on overload
   resolution (the `1j` literal expands to a call of THIS). }
 function pycomplex_make(re, im: Double): TPyComplex;
@@ -2398,13 +2407,15 @@ function pycomplex_div(a, b: TPyComplex): TPyComplex;
 function pycomplex_neg(a: TPyComplex): TPyComplex;
 { `v == 3j` with a v of any type }
 function pycomplex_eqv(const a: Variant; const b: Variant): Boolean;
+{ `z < w`: always CPython's TypeError }
+function pycomplex_order(const a, b: Variant; op: Integer): Boolean;
 function pycomplex_eq(a, b: TPyComplex): Boolean;
 function pycomplex_abs(a: TPyComplex): Double;
 { `(-8) ** (1/3)` — the case that used to raise ValueError. Principal branch,
   exp(w * ln z), which is what CPython computes. }
 function pycomplex_pow(a, b: TPyComplex): TPyComplex;
 { Coercion for the mixed forms (`z + 1`, `2 * z`): a real becomes re+0j. }
-function pycomplex_of_real(d: Double): TPyComplex;
+function pycomplex_of_real(const v: Variant): TPyComplex;
 function pycomplex_is(const v: Variant): Boolean;
 { `x ** y` on floats where y is not a known integer: the answer is a float for a
   non-negative base and a COMPLEX for a negative one, and which it is depends on
@@ -8121,6 +8132,19 @@ begin
 end;
 
 function PyVarTypeName(t: Int64): AnsiString; forward;
+
+function PyArithSym(const dunder: AnsiString): AnsiString;
+begin
+  if dunder = '__floordiv__' then Result := '//'
+  else if dunder = '__mod__' then Result := '%'
+  else if dunder = '__matmul__' then Result := '@'
+  else if dunder = '__lshift__' then Result := '<<'
+  else if dunder = '__rshift__' then Result := '>>'
+  else if dunder = '__and__' then Result := '&'
+  else if dunder = '__or__' then Result := '|'
+  else if dunder = '__xor__' then Result := '^'
+  else Result := dunder;
+end;
 function PyVarTypeNameOf(const v: Variant): AnsiString; forward;
 
 { The class's VMT, captured from the first instance made: the test below must
@@ -9183,6 +9207,7 @@ begin
       PYBT_SET: PyDirWords(d, SF_FSET + SF_SET);
       PYBT_FROZENSET: PyDirWords(d, SF_FSET);
       PYBT_TUPLE: PyDirWords(d, SF_TUP);
+      PYBT_COMPLEX: PyDirWords(d, SF_CPLX);
     end
   else PyDirWords(d, '__call__ __name__ __qualname__');
   Result := TPyList.Create;
@@ -10838,6 +10863,39 @@ begin
   Result := o;
 end;
 
+{ the complex number a slot holds, or nil }
+function PyVarComplex(p: PPyVarRec): TPyComplex;
+begin
+  Result := nil;
+  if (p^.VType = 7) and (p^.Payload <> 0) and
+     (TObject(Pointer(NativeInt(p^.Payload))) is TPyComplex) then
+    Result := TPyComplex(Pointer(NativeInt(p^.Payload)));
+end;
+
+{ arithmetic where one side is a complex number and the other any number }
+function PyComplexArith(const a, b: Variant; const dunder: AnsiString; var res: Variant): Boolean;
+var x, y, z: TPyComplex; r: PPyVarRec;
+begin
+  Result := False;
+  if not ((PyVarComplex(PPyVarRec(@a)) <> nil) or (PPyVarRec(@a)^.VType in [1, 2, 3, 4]) or
+          (PPyVarRec(@a)^.VType = 8193)) then Exit;
+  if not ((PyVarComplex(PPyVarRec(@b)) <> nil) or (PPyVarRec(@b)^.VType in [1, 2, 3, 4]) or
+          (PPyVarRec(@b)^.VType = 8193)) then Exit;
+  if (dunder <> '__add__') and (dunder <> '__sub__') and (dunder <> '__mul__') and
+     (dunder <> '__truediv__') and (dunder <> '__pow__') then
+    raise TypeError.Create('unsupported operand type(s) for ' + PyArithSym(dunder) + ': ''' +
+                           pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
+  x := pycomplex_of_real(a);
+  y := pycomplex_of_real(b);
+  if dunder = '__add__' then z := pycomplex_add(x, y)
+  else if dunder = '__sub__' then z := pycomplex_sub(x, y)
+  else if dunder = '__mul__' then z := pycomplex_mul(x, y)
+  else if dunder = '__truediv__' then z := pycomplex_div(x, y)
+  else z := pycomplex_pow(x, y);
+  res := z;
+  Result := True;
+end;
+
 { An instance of a user class over list, dict, bytes, ... }
 function PyVarSubObj(p: PPyVarRec): TObject;
 var o: TObject;
@@ -10905,6 +10963,8 @@ begin
   Result := False;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
+  if (((pa <> nil) and (pa is TPyComplex)) or ((pb <> nil) and (pb is TPyComplex))) and
+     PyComplexArith(a, b, dunder, res) then begin Result := True; Exit; end;
   if (pa = nil) and (pb = nil) then
   begin
     { a class over list, dict, ...: its own dunder, else what the base does }
@@ -10970,15 +11030,6 @@ end;
 function PyCharEqStr(p, q: PPyVarRec): Boolean;
 begin
   Result := pystr_of(PPyVariant(p)^) = pystr_of(PVariant(q)^);
-end;
-
-{ the complex number a slot holds, or nil }
-function PyVarComplex(p: PPyVarRec): TPyComplex;
-begin
-  Result := nil;
-  if (p^.VType = 7) and (p^.Payload <> 0) and
-     (TObject(Pointer(NativeInt(p^.Payload))) is TPyComplex) then
-    Result := TPyComplex(Pointer(NativeInt(p^.Payload)));
 end;
 
 function PyFloatToIntV(x: Double): Variant; forward;
@@ -16876,6 +16927,7 @@ end;
   dispatch already raises for a non-number. }
 function pyvar_neg_slow(const v: Variant): Variant;
 var p, r: PPyVarRec;
+    z: TPyComplex;
 begin
   p := PPyVarRec(@v);
   if p^.VType = 3 then
@@ -16891,6 +16943,11 @@ begin
     typed one does. bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
   else if (p^.VType = 7) and
           PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__neg__', Result) then
+  else if PyVarComplex(p) <> nil then
+  begin
+    z := pycomplex_neg(PyVarComplex(p));
+    Result := z;
+  end
   else
     { Pascal's own variant subtraction would raise EVariantError here; the
       program wrote Python and gets Python's error }
@@ -24705,9 +24762,166 @@ begin
   Result := pycomplex_make(0.0, 0.0);
 end;
 
-function pycomplex_of_real(d: Double): TPyComplex;
+function TPyComplex.conjugate: TPyComplex;
 begin
-  Result := pycomplex_make(d, 0.0);
+  Result := pycomplex_make(FRe, -FIm);
+end;
+
+function TPyComplex.__abs__: Double;
+begin
+  Result := pycomplex_abs(Self);
+end;
+
+function TPyComplex.__complex__: TPyComplex;
+begin
+  Result := pycomplex_make(FRe, FIm);
+end;
+
+function TPyComplex.__neg__: TPyComplex;
+begin
+  Result := pycomplex_neg(Self);
+end;
+
+function TPyComplex.__pos__: TPyComplex;
+begin
+  Result := pycomplex_make(FRe, FIm);
+end;
+
+function TPyComplex.__bool__: Boolean;
+begin
+  Result := (FRe <> 0.0) or (FIm <> 0.0);
+end;
+
+{ complex(text): `[real][+|-]imag j`, with blanks and one pair of parentheses
+  around it allowed }
+function PyComplexOfStr(const text: AnsiString): TPyComplex;
+var s, part: AnsiString; i, cut: Integer; re, im: Double;
+
+  procedure Bad;
+  begin
+    raise ValueError.Create('complex() arg is a malformed string');
+  end;
+
+  function Num(const t: AnsiString): Double;
+  var k: Integer;
+  begin
+    if t = '' then Bad;
+    for k := 1 to Length(t) do
+      if t[k] in [' ', #9, #10, #13] then Bad;
+    Result := 0.0;
+    try
+      Result := pyfloat_parse(t);
+    except
+      on e: ValueError do Bad;
+    end;
+  end;
+
+begin
+  s := pystr_strip(text);
+  if (Length(s) >= 2) and (s[1] = '(') and (s[Length(s)] = ')') then
+    s := pystr_strip(Copy(s, 2, Length(s) - 2));
+  if s = '' then Bad;
+  re := 0.0;
+  im := 0.0;
+  if not (s[Length(s)] in ['j', 'J']) then re := Num(s)
+  else
+  begin
+    s := Copy(s, 1, Length(s) - 1);
+    { the sign that starts the imaginary part, not one of an exponent }
+    cut := 0;
+    for i := 1 to Length(s) do
+      if (s[i] in ['+', '-']) and ((i = 1) or not (s[i - 1] in ['e', 'E'])) then cut := i;
+    if cut > 1 then re := Num(Copy(s, 1, cut - 1));
+    if cut >= 1 then part := Copy(s, cut, Length(s)) else part := s;
+    if (part = '') or (part = '+') then im := 1.0
+    else if part = '-' then im := -1.0
+    else im := Num(part);
+  end;
+  Result := pycomplex_make(re, im);
+end;
+
+function PyCxArgText(const which: AnsiString): AnsiString;
+begin
+  if which = '' then Result := 'complex() argument must be a string or a number, not '
+  else Result := 'complex() argument' + which + ' must be a real number, not ';
+end;
+
+function PyComplexArgOf(const v: Variant; const which: AnsiString; out re, im: Double): Boolean;
+{ the parts of a number; True when it is a complex one }
+var z: TPyComplex; o: TObject; m: Variant;
+begin
+  im := 0.0;
+  z := PyVarComplex(PPyVarRec(@v));
+  Result := z <> nil;
+  if Result then begin re := z.FRe; im := z.FIm; Exit; end;
+  case PPyVarRec(@v)^.VType of
+    1, 2, 3, 4, 8193: re := pyvar_to_float(v);
+    7:
+      begin
+        o := TObject(Pointer(PPyVarRec(@v)^.Payload));
+        if PyUserObjNoArgDunder(o, '__complex__', m) then
+        begin
+          z := PyVarComplex(PPyVarRec(@m));
+          if z = nil then
+            raise TypeError.Create('__complex__ returned non-complex (type ' + pytype_name_v(m) + ')');
+          re := z.FRe; im := z.FIm;
+          Result := True;
+        end
+        else if PyUserObjNoArgDunder(o, '__float__', m) or PyUserObjNoArgDunder(o, '__index__', m) then
+          re := pyvar_to_float(m)
+        else raise TypeError.Create(PyCxArgText(which) + pytype_name_v(v));
+      end;
+  else
+    raise TypeError.Create(PyCxArgText(which) + pytype_name_v(v));
+  end;
+end;
+
+function complex(const v: Variant): TPyComplex;
+var re, im: Double;
+begin
+  if pyvartag(v) in [5, 6] then begin Result := PyComplexOfStr(pystr_of(v)); Exit; end;
+  if (pyvartag(v) in [0, 1, 2, 3, 4]) or (pyvartag(v) = 7) or (pyvartag(v) = 8193) then
+  begin
+    if pyvartag(v) <> 0 then
+    begin
+      PyComplexArgOf(v, '', re, im);
+      Result := pycomplex_make(re, im);
+      Exit;
+    end;
+  end;
+  raise TypeError.Create('complex() argument must be a string or a number, not ' + pytype_name_v(v));
+end;
+
+function complex(const re, im: Variant): TPyComplex;
+var a, b, c, d: Double; rc, ic: Boolean;
+begin
+  rc := PyComplexArgOf(re, ' ''real''', a, b);
+  ic := PyComplexArgOf(im, ' ''imag''', c, d);
+  if ic then a := a - d;               { adding a zero would lose the sign of one }
+  if rc then c := b + c;
+  Result := pycomplex_make(a, c);
+end;
+
+function pycomplex_order(const a, b: Variant; op: Integer): Boolean;
+var sym: AnsiString;
+begin
+  Result := False;
+  case op of
+    0: sym := '<';
+    1: sym := '>';
+    2: sym := '<=';
+  else
+    sym := '>=';
+  end;
+  raise TypeError.Create('''' + sym + ''' not supported between instances of ''' +
+                         pytype_name_v(a) + ''' and ''' + pytype_name_v(b) + '''');
+end;
+
+function pycomplex_of_real(const v: Variant): TPyComplex;
+begin
+  Result := PyVarComplex(PPyVarRec(@v));
+  if Result <> nil then PXXObjRetain(Pointer(Result))
+  else Result := pycomplex_make(pyvar_to_float(v), 0.0);
 end;
 
 function pycomplex_is(const v: Variant): Boolean;
@@ -24770,13 +24984,23 @@ begin
 end;
 
 function pycomplex_div(a, b: TPyComplex): TPyComplex;
-var den: Double;
+{ scaled by the larger part of b, so that squaring it cannot overflow }
+var q, den: Double;
 begin
-  den := b.FRe * b.FRe + b.FIm * b.FIm;
-  if den = 0.0 then
-    raise ZeroDivisionError.Create('complex division by zero');
-  Result := pycomplex_make((a.FRe * b.FRe + a.FIm * b.FIm) / den,
-                           (a.FIm * b.FRe - a.FRe * b.FIm) / den);
+  if (b.FRe = 0.0) and (b.FIm = 0.0) then
+    raise ZeroDivisionError.Create('division by zero');
+  if Abs(b.FRe) >= Abs(b.FIm) then
+  begin
+    q := b.FIm / b.FRe;
+    den := b.FRe + b.FIm * q;
+    Result := pycomplex_make((a.FRe + a.FIm * q) / den, (a.FIm - a.FRe * q) / den);
+  end
+  else
+  begin
+    q := b.FRe / b.FIm;
+    den := b.FRe * q + b.FIm;
+    Result := pycomplex_make((a.FRe * q + a.FIm) / den, (a.FIm * q - a.FRe) / den);
+  end;
 end;
 
 function pycomplex_neg(a: TPyComplex): TPyComplex;
@@ -24827,7 +25051,7 @@ const PyTwoPi  = 6.283185307179586;
         residual that single-precision subtraction annihilates. }
       PyHalfPiHi = 1.5707963267948966;
       PyHalfPiLo = 6.123233995736766e-17;
-var t, term, sum, xx, sn, cs: Double; i, n, q: Integer; neg: Boolean;
+var t, term, sum, xx, sn, cs, tail: Double; i, q: Integer; neg: Boolean;
 begin
   { Reduce to [-pi, pi], then to a QUADRANT: the Taylor series is accurate to
     about a ulp on [-pi/4, pi/4] and drifts several ulp by pi/3, which is
@@ -24849,27 +25073,25 @@ begin
   neg := False;
   if t < 0.0 then begin t := -t; neg := True; end;   { sin is odd, cos is even }
   q := Trunc(t / PyHalfPi + 0.5);                     { nearest quadrant }
-  t := (t - q * PyHalfPiHi) - q * PyHalfPiLo;
+  xx := t - q * PyHalfPiHi;
+  t := xx - q * PyHalfPiLo;
+  tail := (xx - t) - q * PyHalfPiLo;    { what t could not hold }
   q := q and 3;
 
-  { one series each for sin and cos of the reduced angle }
+  { one series each for sin and cos of the reduced angle, the smallest terms
+    first, so that only the last addition rounds }
   xx := t * t;
-  sum := t; term := t; n := 1;
-  for i := 1 to 12 do
-  begin
-    term := -term * xx / ((n + 1) * (n + 2));
-    sum := sum + term;
-    n := n + 2;
-  end;
-  sn := sum;
-  sum := 1.0; term := 1.0; n := 0;
-  for i := 1 to 12 do
-  begin
-    term := -term * xx / ((n + 1) * (n + 2));
-    sum := sum + term;
-    n := n + 2;
-  end;
-  cs := sum;
+  sum := 0.0;
+  for i := 12 downto 1 do
+    sum := -xx / ((2 * i) * (2 * i + 1)) * (1.0 + sum);
+  sn := t + (t * sum + tail);
+  sum := 0.0;
+  for i := 12 downto 2 do
+    sum := -xx / ((2 * i - 1) * (2 * i)) * (1.0 + sum);
+  { cos = 1 - xx/2 - xx/2 * sum, keeping what 1 - xx/2 loses }
+  term := 0.5 * xx;
+  cs := 1.0 - term;
+  cs := cs + (((1.0 - cs) - term) - term * sum - t * tail);
 
   if wantSin then
   begin
@@ -24915,9 +25137,44 @@ begin
   Result := sum;
 end;
 
+procedure PyCxSquare(x: Double; out hi, lo: Double);
+{ x * x exactly, as the sum of two doubles (Dekker's product) }
+var c, h, l: Double;
+begin
+  hi := x * x;
+  c := 134217729.0 * x;
+  h := c - (c - x);
+  l := x - h;
+  lo := ((h * h - hi) + 2.0 * h * l) + l * l;
+end;
+
+function PyCxHypot(x, y: Double): Double;
+var t, s, e, r, rh, rl, xh, xl, yh, yl: Double; k: Integer;
+begin
+  x := Abs(x);
+  y := Abs(y);
+  if x < y then begin t := x; x := y; y := t; end;
+  if y = 0.0 then begin Result := x; Exit; end;
+  if (x <> x) or (y <> y) or (x > 1.7e308) then begin Result := x + y; Exit; end;
+  { scale by a power of two so that nothing overflows or vanishes }
+  k := 0;
+  while x >= 1.0e100 do begin x := x / 1.2676506002282294e30; y := y / 1.2676506002282294e30; Inc(k); end;
+  while x < 1.0e-100 do begin x := x * 1.2676506002282294e30; y := y * 1.2676506002282294e30; Dec(k); end;
+  PyCxSquare(x, xh, xl);
+  PyCxSquare(y, yh, yl);
+  s := xh + yh;
+  e := ((xh - s) + yh) + xl + yl;
+  r := PyCxSqrt(s);
+  PyCxSquare(r, rh, rl);
+  r := r + (((s - rh) - rl) + e) / (2.0 * r);    { the last bit }
+  while k > 0 do begin r := r * 1.2676506002282294e30; Dec(k); end;
+  while k < 0 do begin r := r / 1.2676506002282294e30; Inc(k); end;
+  Result := r;
+end;
+
 function pycomplex_abs(a: TPyComplex): Double;
 begin
-  Result := PyCxSqrt(a.FRe * a.FRe + a.FIm * a.FIm);
+  Result := PyCxHypot(a.FRe, a.FIm);
 end;
 
 { atan2's quadrant fix-up over the half-plane arctangent above. }
@@ -25032,7 +25289,13 @@ begin
   arg := PyComplexArg(a.FIm, a.FRe);
   xr := b.FRe * lnr - b.FIm * arg;
   xi := b.FRe * arg + b.FIm * lnr;
-  m := PyMathExp(xr);
+  if PyPowHook = nil then m := PyMathExp(xr)
+  else
+  begin
+    { a power is exacter than exp(w ln z) }
+    m := PyPowHook(pycomplex_abs(a), b.FRe);
+    if b.FIm <> 0.0 then m := m * PyMathExp(-arg * b.FIm);
+  end;
   Result := pycomplex_make(m * PyCxCosSin(xi, False), m * PyCxCosSin(xi, True));
 end;
 
@@ -32595,6 +32858,7 @@ begin
     PYBT_FUNCTION:  Result := 'function';
     PYBT_METHOD:    Result := 'method';
     PYBT_OBJECT:    Result := 'object';
+    PYBT_COMPLEX:   Result := 'complex';
   else
     Result := '?';
   end;
@@ -32635,7 +32899,7 @@ procedure pybtype_call1(const t: Variant; const a0: Variant; var res: Variant);
   (project_variant_fn_return_forward_nrvo_corruption). Measured, not assumed —
   as a function, `list("abc")` came back tagged int and printed empty while the
   scalar arms happened to survive. }
-var code: Int64; tmp: Variant; l: TPyList; dc: TPyDict; b: TPyBytes;
+var code: Int64; tmp: Variant; l: TPyList; dc: TPyDict; b: TPyBytes; z: TPyComplex;
 begin
   code := pybtype_code(t);
   case code of
@@ -32643,6 +32907,11 @@ begin
     PYBT_INT:       res := pyint_v(a0);
     PYBT_FLOAT:     res := pyfloat_any(a0);   { parses a str too, as float() does }
     PYBT_BOOL:      res := pyvar_of_bool(pyvar_to_bool(a0));
+    PYBT_COMPLEX:
+      begin
+        z := complex(a0);
+        PyObjAsVar(z, tmp); PXXObjRelease(Pointer(z)); res := tmp;
+      end;
     { through a LOCAL, never straight into Result: a Variant function result
       handed to a `var` parameter is the NRVO shape that corrupts
       (project_variant_fn_return_forward_nrvo_corruption — measured here as
@@ -32747,7 +33016,7 @@ begin
 end;
 
 procedure pybtype_call0(const t: Variant; var res: Variant);
-var tmp: Variant; e: TPyList; d: TPyDict; o: TPyObject;
+var tmp: Variant; e: TPyList; d: TPyDict; o: TPyObject; z: TPyComplex;
 begin
   { the empty value of the type — `list()`, `str()`, `int()`, spelled through a
     binding. Built by handing the conversion an empty value of its own shape,
@@ -32757,6 +33026,11 @@ begin
     PYBT_INT:   res := pyvar_of_int(0);
     PYBT_FLOAT: res := Double(0.0);
     PYBT_BOOL:  res := pyvar_of_bool(False);
+    PYBT_COMPLEX:
+      begin
+        z := pycomplex_make(0.0, 0.0);
+        PyObjAsVar(z, tmp); PXXObjRelease(Pointer(z)); res := tmp;
+      end;
     { PyObjAsVar takes its OWN reference, so the construction's is dropped
       once the box holds one -- without that every `f = list; f()` leaked the
       list, measured 2026-10-03 as 1.8 blocks per call through a

@@ -1,0 +1,59 @@
+from pathlib import Path
+class V:
+    def __init__(self, n):
+        self.n = n
+    def __truediv__(self, k):
+        return V(self.n // k)
+def a():
+    p = Path("a")
+    p /= "b"
+    return p
+def b(p):
+    p /= "c"
+    return p
+def c():
+    v = V(12)
+    v /= 5
+    return v.n
+def d(x: int):
+    x /= 2
+    return x
+def e(x):
+    x /= 2
+    return x
+print(a()); print(b(Path("q"))); print(c(), d(5), e(3), e(1j))
+def a():
+    z = 1j
+    z /= 4
+    return z
+def b():
+    z = 1j
+    z **= 2
+    return z
+def c():
+    z = 1j
+    z *= 2
+    return z
+def d():
+    z = 1j
+    z -= 2
+    return z
+print(a()); print(b()); print(c()); print(d())
+def f():
+    z = 1j
+    z += 1
+    return z
+def g():
+    z = 1j
+    z = z + 1
+    return z
+def h():
+    z = 1j
+    z -= 2
+    z *= 2
+    z /= 4
+    z **= 2
+    return z
+print(g())
+print(h())
+print(f())

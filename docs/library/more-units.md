@@ -42,7 +42,7 @@ Modules for Nil Python:
 - `linecache`, `filecmp`, `reprlib`: as in CPython; `linecache` reads the file it is given and does not search `sys.path`.
 - `tarfile`: reading, writing and extracting, plain and gzip, in the ustar, GNU and pax formats. `extractall` applies the `data` filter unless told otherwise, as Python 3.14 does. No bz2, xz or zstd.
 - `optparse`, `fileinput`, `mimetypes`, `pwd`, `grp`: as in CPython.
-- `ipaddress`, `quopri`: as in CPython.
+- `ipaddress`, `quopri`, `cmath`: as in CPython.
 - `cmd`: as in CPython, but help comes from `help_x` methods only: a function has no `__doc__` yet. There is no completion with the tab key.
 - `contextvars`: as in CPython within one thread; threads share one context.
 - `collections.abc`, `numbers`: the abstract classes, as bases and for `isinstance`. An abstract method that is missing is not refused when an object is made; `keys()`, `items()` and `values()` of a `Mapping` are lists.

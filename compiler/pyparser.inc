@@ -3959,6 +3959,7 @@ begin
         `tuple` is TPyList because that is how a tuple is represented. }
       if (nm = 'list') or (nm = 'tuple') then ci := FindUClass('TPyList')
       else if nm = 'dict' then ci := FindUClass('TPyDict')
+      else if (nm = 'complex') and (FindUClass(nm) < 0) then ci := FindUClass('TPyComplex')
       else if (nm = 'bytes') or (nm = 'bytearray') then ci := FindUClass('TPyBytes')
       else ci := FindUClass(CurTok.SVal);
       { …and when it is not a type NAME at all, it may still be a type VALUE:
@@ -6726,6 +6727,7 @@ begin
   { `B = object`, `(object,)`; an `object()` CALL has its own arm.
     bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
   else if nm = 'object' then Result := 16
+  else if nm = 'complex' then Result := 17
   else Result := 0;
 end;
 
@@ -31943,6 +31945,31 @@ begin
   else if op = tkSlash then pname := 'pycomplex_div'
   else if op = tkEq then pname := 'pycomplex_eq'
   else if op = tkNeq then pname := 'pycomplex_eq'
+  else if op in [tkLt, tkGt, tkLe, tkGe] then
+  begin
+    procIdx := FindProc('pycomplex_order');
+    if procIdx < 0 then Exit;
+    arg0 := AllocNode(AN_ARG); ASTLeft[arg0] := PyForceVariant(a);
+    arg1 := AllocNode(AN_ARG); ASTLeft[arg1] := PyForceVariant(b);
+    ASTRight[arg0] := arg1;
+    Result := AllocNode(AN_INT_LIT);
+    case op of
+      tkLt: ASTIVal[Result] := 0;
+      tkGt: ASTIVal[Result] := 1;
+      tkLe: ASTIVal[Result] := 2;
+    else
+      ASTIVal[Result] := 3;
+    end;
+    ASTTk[Result] := Ord(tyInteger);
+    ASTRight[arg1] := AllocNode(AN_ARG);
+    ASTLeft[ASTRight[arg1]] := Result;
+    ASTRight[ASTRight[arg1]] := -1;
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := procIdx;
+    ASTLeft[Result] := arg0;
+    ASTTk[Result] := Ord(tyBoolean);
+    Exit;
+  end
   else Exit;
   procIdx := FindProc(pname);
   if procIdx < 0 then Exit;
@@ -39408,6 +39435,31 @@ begin
   Result := PyMakeIdent(sym);
 end;
 
+function PyAugComplexValue(lhsNode: Integer; binTk: TTokenKind; rhsNode: Integer): Integer;
+{ The value of `z op= x` for a complex z, or -1 when z is not one. Complex is a
+  pylib class without in-place methods, and the numeric path below computed on
+  the object's address. }
+var pi, a0, a1: Integer;
+begin
+  Result := -1;
+  if not PyRecIsComplex(ResolveNodeRec(lhsNode)) then Exit;
+  if binTk = tkPowEq then
+  begin
+    pi := FindProc('pycomplex_pow');
+    if pi < 0 then Exit;
+    a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyComplexCoerce(lhsNode);
+    a1 := AllocNode(AN_ARG); ASTLeft[a1] := PyComplexCoerce(rhsNode);
+    ASTRight[a0] := a1; ASTRight[a1] := -1;
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := pi;
+    ASTLeft[Result] := a0;
+    ASTTk[Result] := Ord(tyClass);
+    Exit;
+  end;
+  Result := PyMakeComplexBinop(binTk, lhsNode, rhsNode);
+  if Result < 0 then Result := PyMakeUnsupportedOperand;
+end;
+
 function PyAugClassDunder(symIdx: Integer; binTk: TTokenKind; rhsNode: Integer): Integer;
 { `obj += x` where obj is a USER class instance: dispatch __iadd__, else fall
   back to __add__ and REBIND — Python's own rule. Returns the whole assignment
@@ -39423,6 +39475,16 @@ begin
   if Syms[symIdx].TypeKind <> tyClass then Exit;
   asgn := PyAugDictNode(PyMakeIdent(symIdx), binTk, rhsNode);
   if asgn >= 0 then begin PyAugClassDunder := asgn; Exit; end;
+  callNode := PyAugComplexValue(PyMakeIdent(symIdx), binTk, rhsNode);
+  if callNode >= 0 then
+  begin
+    if ASTKind[callNode] <> AN_CALL then begin PyAugClassDunder := callNode; Exit; end;
+    asgn := AllocNode(AN_ASSIGN);
+    ASTLeft[asgn] := PyMakeIdent(symIdx);
+    ASTRight[asgn] := callNode;
+    PyAugClassDunder := asgn;
+    Exit;
+  end;
   rec := Syms[symIdx].RecName;
   if rec < REC_UCLASS_BASE then Exit;
   if PyRecIsPylibOwnClass(rec) then Exit;   { TPyList `+=` is extend, handled above }
@@ -39478,6 +39540,15 @@ begin
   if IntToTypeKind(ASTTk[lhsNode]) <> tyClass then Exit;
   asgn := PyAugDictNode(lhsNode, binTk, rhsNode);
   if asgn >= 0 then begin PyAugClassDunderNode := asgn; Exit; end;
+  callNode := PyAugComplexValue(lhsNode, binTk, rhsNode);
+  if callNode >= 0 then
+  begin
+    asgn := AllocNode(AN_ASSIGN);
+    ASTLeft[asgn] := CloneAST(lhsNode);
+    ASTRight[asgn] := callNode;
+    PyAugClassDunderNode := asgn;
+    Exit;
+  end;
   rec := ResolveNodeRec(lhsNode);
   if rec < REC_UCLASS_BASE then Exit;
   if PyRecIsPylibOwnClass(rec) then Exit;   { pylib containers keep their own path }
@@ -50248,9 +50319,13 @@ begin
             Handled in the SAME ordered walk rather than a second loop, so a
             later plain `x = 5` still wins over an earlier `/=`.
             bug-n-inferred-return-type-of-true-division-is-int }
-            if Tokens[k + 1].Kind = tkTrueDivEq then
+            if (Tokens[k + 1].Kind = tkTrueDivEq) and (chainCur = tyClass) then
+              { `path /= "sub"`, a complex number: what its class answers }
+            else if Tokens[k + 1].Kind = tkTrueDivEq then
             begin
-              t2 := PyTrueDivResultTk(chainCur, tyInteger);
+              { a value nobody typed may be a path or a complex number }
+              if (chainCur = tyUnknown) or (chainCur = tyVariant) then t2 := tyVariant
+              else t2 := PyTrueDivResultTk(chainCur, tyInteger);
               cur := t2;
               chainCur := t2;
               chainRec := -1;

@@ -1,0 +1,26 @@
+z = 1+2j
+print(z*z, abs(z), z.real, z.imag, complex(1,2) == z, repr(-z), z.conjugate())
+print(z/(3-1j), z**2, z**0.5, z-1, 2*z, 1/z, z+1.5, z == 1, complex(3) == 3, bool(0j), hash(complex(3)) == hash(3))
+print(complex("1+2j"), complex("-j"), complex("3"), complex(1.5), complex(0, -0.0), 1e20j, 2.5j, -0j)
+print(isinstance(z, complex), type(z).__name__, str(z), f"{z}", "%s" % z, [z], {z: 1})
+def f(a, b):
+    return a * b + a, a.real, a.conjugate(), a == b, a != b, abs(a), -a, a ** 2, a - b, a / b
+print(f(1+1j, 2))
+print(f(2.0, 1j) )
+try:
+    z < 1
+except TypeError as e:
+    print(e)
+try:
+    complex("x")
+except ValueError as e:
+    print(e)
+try:
+    int(z)
+except TypeError as e:
+    print(e)
+try:
+    z / 0
+except ZeroDivisionError as e:
+    print(e)
+print(sum([1j, 2, 3.5]), round(abs(3+4j)), pow(1j, 2), (5).conjugate(), (2.5).conjugate(), z.__abs__())

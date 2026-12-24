@@ -1,0 +1,15 @@
+import cmath
+def s(z):
+    z = complex(z)
+    return "%.12g %.12g" % (z.real + 0.0, z.imag + 0.0)
+zs = [1+2j, -1.5+0.25j, 0.5-3j, 2, -2, 0.3j, 1e-3+1e-4j, 100-50j, -0.7-0.7j]
+for z in zs:
+    print(z, *[s(f(z)) for f in (cmath.sqrt, cmath.exp, cmath.log, cmath.log10, cmath.sin, cmath.cos, cmath.tan)])
+    print(z, *[s(f(z)) for f in (cmath.sinh, cmath.cosh, cmath.tanh, cmath.asin, cmath.acos, cmath.atan, cmath.asinh, cmath.acosh, cmath.atanh)])
+print(cmath.sqrt(-1), cmath.exp(0), cmath.phase(-1), cmath.polar(3+4j), s(cmath.rect(2, cmath.pi / 2)), cmath.sqrt(0), cmath.sqrt(4))
+print(s(cmath.log(8, 2)), cmath.isclose(1+1e-12j, 1), cmath.isnan(cmath.nanj), cmath.isinf(cmath.infj), cmath.isfinite(1j), cmath.tau)
+for f in (lambda: cmath.log(0), lambda: cmath.atanh(1), lambda: cmath.exp(1000), lambda: cmath.sqrt("x")):
+    try:
+        f()
+    except (ValueError, OverflowError, TypeError) as e:
+        print(type(e).__name__, e)

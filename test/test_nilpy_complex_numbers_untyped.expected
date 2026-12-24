@@ -1,0 +1,10 @@
+'<' not supported between instances of 'complex' and 'int' True False
+2j 0j [(1+0j), (2+0j), (3.5+0j)] True True <class 'complex'> False True
+(3-4j) 5.0 (1+0j) (1e+20+0j)
+complex() argument must be a string or a number, not list
+complex() argument must be a string or a number, not NoneType
+complex() argument must be a string or a number, not dict
+(3+4j) True True 2 True
+(3+4j) (3+4j) (3+4j) 1.0 3j
+unsupported operand type(s) for //: 'complex' and 'int' unsupported operand type(s) for //: 'int' and 'complex'
+(1.0000000000000002+1.7320508075688772j) (1.2246467991473532e-16+2j) (0.7692389013639721+0.6389612763136348j) -0.5j 0j

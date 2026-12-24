@@ -12836,7 +12836,7 @@ begin
       answered False -- two equal numbers by every Python rule, unequal here
       only because they were separate allocations. Either operand may be a
       real: `complex(2,0) == 2` is True in CPython. }
-    if PyExprMode and (op in [tkEq, tkNeq]) and
+    if PyExprMode and (op in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe]) and
        (PyNodeIsComplex(left) or PyNodeIsComplex(right)) then
     begin
       node := PyMakeComplexBinop(op, left, right);

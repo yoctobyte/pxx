@@ -6471,6 +6471,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b46_3 | diff -u test/test_nilpy_contextvars_and_quopri.expected -
 	./$(COMPILER) test/test_nilpy_cmd_module.npy $(TESTTMP)/test_nilpy_b46_4
 	$(TESTTMP)/test_nilpy_b46_4 | diff -u test/test_nilpy_cmd_module.expected -
+	./$(COMPILER) test/test_nilpy_complex_numbers.npy $(TESTTMP)/test_nilpy_b47_0
+	$(TESTTMP)/test_nilpy_b47_0 | diff -u test/test_nilpy_complex_numbers.expected -
+	./$(COMPILER) test/test_nilpy_complex_numbers_untyped.npy $(TESTTMP)/test_nilpy_b47_1
+	$(TESTTMP)/test_nilpy_b47_1 | diff -u test/test_nilpy_complex_numbers_untyped.expected -
+	./$(COMPILER) test/test_nilpy_cmath_module.npy $(TESTTMP)/test_nilpy_b47_2
+	$(TESTTMP)/test_nilpy_b47_2 | diff -u test/test_nilpy_cmath_module.expected -
+	./$(COMPILER) test/test_nilpy_augmented_division_of_an_object.npy $(TESTTMP)/test_nilpy_b47_3
+	$(TESTTMP)/test_nilpy_b47_3 | diff -u test/test_nilpy_augmented_division_of_an_object.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
