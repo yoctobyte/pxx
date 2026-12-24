@@ -1,6 +1,6 @@
 ---
 title: "C++17: nlohmann json's SIMD path reads gcc's intrinsics headers, not crtl's"
-status: open
+status: done
 area: cxx17-frontend
 created: 2026-12-23
 ---
@@ -26,3 +26,5 @@ __builtin_ia32_* that gcc's headers call. The first is smaller and also
 helps every other x86 SIMD user (feature-c-x86-simd-intrinsics-for-pixman).
 
 Until then json builds with -DJSON_NO_SIMD, its own portable path.
+
+Done 2026-12-24: crtl intrinsics headers ahead of gcc (cpreproc), __pxx_vector_size__ in C++, asm `::`. json SIMD output matches g++.

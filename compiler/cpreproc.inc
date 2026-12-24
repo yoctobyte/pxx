@@ -1511,6 +1511,7 @@ function CPExprOr: Int64; forward;
 function CPExprCond: Int64; forward;   { `?:` level, above Or — see its body }
 { The include search itself, shared with `#include` — see its body, far below,
   for why `__has_include` must not get a search of its own. }
+function CPCrtlHeaderAbs(const name: AnsiString): AnsiString; forward;
 function CPSearchInclude(const nm, baseDir: AnsiString;
                          depth: Integer; probe, angled: Boolean): Boolean; forward;
 
@@ -4183,6 +4184,14 @@ end;
   Existence is decided by LOADING, as it always was: there is no file-exists
   primitive here, LoadFile leaves the buffer empty on a miss, and reusing the
   real load is what makes the two answers identical by construction. }
+{ an x86 intrinsics header: <*intrin.h> at the top level }
+function CPIsX86IntrinHeader(const nm: AnsiString): Boolean;
+var n: Integer;
+begin
+  n := Length(nm);
+  Result := (n > 8) and (Pos('/', nm) = 0) and (Copy(nm, n - 7, 8) = 'intrin.h');
+end;
+
 function CPSearchInclude(const nm, baseDir: AnsiString;
                          depth: Integer; probe, angled: Boolean): Boolean;
 var k: Integer;
@@ -4267,6 +4276,19 @@ begin
       end;
       Inc(k);
     end;
+  end;
+  { 1c. An x86 intrinsics header crtl ships (<emmintrin.h>, <immintrin.h>,
+       ...) is crtl's, ahead of the -I roots: gcc's copies, on the C++ rows'
+       path as -I/usr/lib/gcc/x86_64-linux-gnu/15/include, are GNU vector
+       types and __builtin_ia32_* calls pxx does not have. nlohmann json's
+       SIMD path stopped in gcc's xmmintrin.h:1062, "expected `)`".
+       By absolute path, so -nostdinc does not hide it (as <stdarg.h>'s pull).
+       feature-cxx17-nlohmann-json-simd-path-uses-gcc-intrinsics-headers }
+  if angled and (CPIncNextFrom < 0) and (CPIncludeLength(depth) = 0) and
+     (TargetArch = TARGET_X86_64) and CPIsX86IntrinHeader(nm) then
+  begin
+    CPrepPath := CPCrtlHeaderAbs(nm);
+    if CPrepPath <> '' then CPLoadInclude(depth);
   end;
   { 2. User `-I` project/library roots, in order — these win over any system
        header so a project's own header (e.g. our zlib.h) is not shadowed. }

@@ -398,7 +398,12 @@ begin
         save := CpP;
         while save + 2 < grpEnd do
         begin
-          if ((CxTokS[save] = 'vector_size') or (CxTokS[save] = '__vector_size__')) and (CxTokS[save + 1] = '(') then
+          { ...and crtl's own spelling, which its intrinsics headers use (in C
+            it keeps gcc's headers' GNU vectors apart): read as plain long
+            long, __m128i was 8 bytes in C++ and every intrinsic lost its
+            upper half (nlohmann json's SIMD path printed 2.500000) }
+          if ((CxTokS[save] = 'vector_size') or (CxTokS[save] = '__vector_size__') or
+              (CxTokS[save] = '__pxx_vector_size__')) and (CxTokS[save + 1] = '(') then
           begin
             dep := CpP;
             CpP := save + 2;

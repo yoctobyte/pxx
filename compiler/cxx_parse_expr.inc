@@ -1655,7 +1655,7 @@ end;
 function CpParseStatement: Integer;
 var csp: TCpSpec; cnm: TCpName; csave, cty: Integer;
     n, saveScope, last, init: Integer; s: AnsiString; d: Integer;
-    asmGoto: Boolean; asmText: AnsiString; asmSec: Integer;
+    asmGoto, asmPend: Boolean; asmText: AnsiString; asmSec: Integer;
 begin
   CpSkipAttributes;
   s := CpTok;
@@ -1934,13 +1934,21 @@ begin
         CtNStr[n] := asmText;
         asmSec := 0;
         last := -1;
-        while CpIs(':') do
+        { C++ lexes `::` as one token: `"sfence" ::: "memory"` is an empty
+          section and then a third colon (crtl's <xmmintrin.h>, pulled for
+          nlohmann json's SIMD path: "expected `)` (at `::`)") }
+        asmPend := False;
+        while CpIs(':') or CpIs('::') or asmPend do
         begin
-          CpNext;
+          if asmPend then asmPend := False
+          else begin
+            asmPend := CpIs('::');
+            CpNext;
+          end;
           Inc(asmSec);
           if asmSec >= 4 then CpError('asm goto labels are not supported');
           asmText := '';
-          while not CpIs(':') and not CpIs(')') do
+          while not asmPend and not CpIs(':') and not CpIs('::') and not CpIs(')') do
           begin
             if asmSec = 3 then
             begin
