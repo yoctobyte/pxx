@@ -13618,6 +13618,45 @@ begin
                -1, 0, Ord(tyUnknown))] := 1;
 end;
 
+var IRAfterSkipPlus1: Integer;   { the construction IRAfterConstruct is lowering, +1 }
+
+function IRAfterConstructProc(node: Integer): Integer;
+{ What the construction `node` calls once its constructor returned, or -1: the
+  class's AfterConstruction, or for a class reference the lookup on the class
+  of the new object. }
+begin
+  Result := -1;
+  if isNilPy then Exit;
+  if ASTKind[node] = AN_METACLASS_NEW then
+  begin
+    if AfterConstrMet or FreeInstDispatch then
+    begin
+      Result := FindProc('PXXAfterConstruction');
+      if Result < 0 then Error('AfterConstruction: PXXAfterConstruction (builtinheap) not loaded');
+    end
+    else
+      MetaNewPlain := True;
+  end
+  else if AfterConstrMet and (ASTRight[node] >= REC_UCLASS_BASE) then
+    Result := ClassHookProc(ASTRight[node] - REC_UCLASS_BASE, False);
+end;
+
+function IRAfterConstruct(node, procIdx: Integer): Integer;
+{ inst := <the construction>; procIdx(inst); inst }
+var inst, save, v: Integer;
+begin
+  save := IRAfterSkipPlus1;
+  IRAfterSkipPlus1 := node + 1;
+  v := IRLowerAST(node);
+  IRAfterSkipPlus1 := save;
+  inst := AllocVar('', tyPointer);
+  IRAppend(IR_STORE_SYM, inst, v, -1, 0, Ord(tyPointer));
+  IRMarkStatementNode(IRAppendCall(procIdx,
+    IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, inst, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyClass)),
+    -1, Ord(tyUnknown)));
+  Result := IRAppend(IR_LOAD_SYM, inst, -1, -1, 0, ASTTk[node]);
+end;
+
 function IRLowerAST(node: Integer): Integer;
 var x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
@@ -13739,6 +13778,18 @@ begin
     Result := -1;
     Exit;
   end;
+  { a construction whose class has an AfterConstruction }
+  if (ASTKind[node] = AN_METACLASS_NEW) or
+     ((ASTKind[node] = AN_CALL) and (ASTIVal[node] = -Ord(tkGetMem))) then
+    if IRAfterSkipPlus1 <> node + 1 then
+    begin
+      procIdx := IRAfterConstructProc(node);
+      if procIdx >= 0 then
+      begin
+        Result := IRAfterConstruct(node, procIdx);
+        Exit;
+      end;
+    end;
   { A fresh-or-argument Pascal call (IRCallFreshOrArgSym): lower the call once,
     then PXXObjRetainIfSame(result, argument) so it is owned on both arms. The
     skip marker stops the re-entry for THIS node wrapping itself again; +1 so

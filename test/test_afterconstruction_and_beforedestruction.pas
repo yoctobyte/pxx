@@ -1,0 +1,54 @@
+{$mode objfpc}{$H+}
+uses SysUtils, Classes;
+type
+  TA = class n: string; constructor Create(const s: string); constructor Named(k: Integer); destructor Destroy; override;
+    procedure AfterConstruction; override; procedure BeforeDestruction; override; end;
+  TB = class(TA) procedure AfterConstruction; override; destructor Destroy; override; end;
+  TC = class(TB) constructor Create(const s: string); procedure BeforeDestruction; override; end;
+  TD = class(TC) end;
+  TOnly = class procedure BeforeDestruction; override; end;
+  TPlain = class constructor Create; destructor Destroy; override; end;
+  TV = class constructor Create; virtual; procedure AfterConstruction; override; end; TVC = class of TV;
+  TW = class(TV) constructor Create; override; procedure AfterConstruction; override; end;
+  TIt = class(TCollectionItem) procedure AfterConstruction; override; procedure BeforeDestruction; override; end;
+  II = interface procedure Go; end;
+  TI = class(TInterfacedObject, II) procedure Go; procedure AfterConstruction; override; procedure BeforeDestruction; override; end;
+  TJ = class(TInterfacedObject) destructor Destroy; override; end;
+constructor TA.Create(const s: string); begin n := s; Write('c', n, ' '); end;
+constructor TA.Named(k: Integer); begin Create('k' + IntToStr(k)); Write('named '); end;
+destructor TA.Destroy; begin Write('dA', n, ' '); inherited Destroy; end;
+procedure TA.AfterConstruction; begin inherited AfterConstruction; Write('aA', n, ' '); end;
+procedure TA.BeforeDestruction; begin Write('bA', n, ' '); inherited; end;
+procedure TB.AfterConstruction; begin inherited; Write('aB '); end;
+destructor TB.Destroy; begin Write('dB '); inherited; end;
+constructor TC.Create(const s: string); begin inherited Create(s + '!'); Write('cC '); end;
+procedure TC.BeforeDestruction; begin Write('bC '); inherited BeforeDestruction; end;
+procedure TOnly.BeforeDestruction; begin Write('only '); end;
+constructor TPlain.Create; begin Write('p '); end;
+destructor TPlain.Destroy; begin Write('dp '); inherited; end;
+constructor TV.Create; begin Write('v '); end;
+procedure TV.AfterConstruction; begin Write('aV ', ClassName, ' '); end;
+constructor TW.Create; begin inherited; Write('w '); end;
+procedure TW.AfterConstruction; begin inherited; Write('aW '); end;
+procedure TIt.AfterConstruction; begin inherited; Write('item ', Index, ' '); end;
+procedure TIt.BeforeDestruction; begin inherited; Write('gone '); end;
+procedure TI.Go; begin Write('go '); end;
+procedure TI.AfterConstruction; begin Write('aI '); inherited; end;
+procedure TI.BeforeDestruction; begin Write('bI '); inherited; end;
+destructor TJ.Destroy; begin Write('dJ '); inherited; end;
+var a: TA; o: TObject; c: TVC; v: TV; cl: TCollection; i: II; r: TA;
+function Mk: TA; begin Result := TB.Create('f'); end;
+begin
+  a := TA.Create('1'); a.Free; WriteLn;
+  a := TB.Create('2'); a.Destroy; WriteLn;
+  o := TC.Create('3'); o.Free; WriteLn;
+  o := TD.Create('4'); FreeAndNil(o); WriteLn(o = nil);
+  a := TA.Named(5); a.Free; WriteLn;
+  with TB.Create('6') do try Write(n, ' ') finally Free end; WriteLn;
+  o := TOnly.Create; o.Free; o := TPlain.Create; o.Free; WriteLn;
+  c := TV; v := c.Create; v.Free; c := TW; v := c.Create; v.Free; WriteLn;
+  cl := TCollection.Create(TIt); cl.Add; cl.Add; cl.Delete(0); Write('| '); cl.Free; WriteLn;
+  i := TI.Create; i.Go; i := nil; WriteLn;
+  o := TJ.Create; o.Free; WriteLn;
+  Mk.Free; WriteLn(TB.Create('7').n); r := TC.Create('8'); WriteLn; r.Free; WriteLn;
+end.

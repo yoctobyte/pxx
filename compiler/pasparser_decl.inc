@@ -9938,6 +9938,23 @@ begin
                 UMthVirSlot[mmi] := -1;
                 FreeInstOverrideMet;
               end
+              else if (slot < 0) and CaseEqual(mname, 'AfterConstruction') then
+              begin
+                { a construction through a class reference that is compiled
+                  already does not look for the hook: compile again }
+                UClsAfterMth[ci] := mmi;
+                UMthVirSlot[mmi] := -1;
+                AfterConstrMet := True;
+                if MetaNewPlain then FreeInstOverrideMet;
+              end
+              else if (slot < 0) and CaseEqual(mname, 'BeforeDestruction') then
+              begin
+                if RootVMTSlotCount <= ROOT_VMT_DESTROY then
+                  Error('cannot override BeforeDestruction: --compact-classes reserves no' +
+                        ' root VMT slots (it is implied by --platform=esp)');
+                UClsBeforeMth[ci] := mmi;
+                UMthVirSlot[mmi] := -1;
+              end
               else if (slot < 0) and (CaseEqual(mname, 'Destroy') or CaseEqual(mname, 'Create')) then
               begin
                 { FPC's TObject.Destroy (and TComponent-style virtual Create) are
@@ -10078,14 +10095,25 @@ begin
           moves: emitted highest slot first. Ext slot 0 is the slot count,
           ext slot 1 the effective FreeInstance. RTTI flatCount bit 25 says
           the block is there (rtti_emit). Every other class: no words. }
-        if ClassFreeInstMth(ci) >= 0 then
+        if ClassHasExt(ci) then
           for i := EXT_SLOT_COUNT - 1 downto 0 do
           begin
             DataEnsure(8);
             for slot := 0 to 7 do Data[DataLen + slot] := 0;
             if i = 0 then Data[DataLen] := EXT_SLOT_COUNT
-            else if (i = EXT_SLOT_FREEINSTANCE) and (UMthProc_[ClassFreeInstMth(ci)] >= 0) then
-              AddMethodFix(DataLen, UMthProc_[ClassFreeInstMth(ci)], MFK_VMT);
+            else
+            begin
+              slot := -1;
+              case i of
+                EXT_SLOT_FREEINSTANCE:
+                  if ClassFreeInstMth(ci) >= 0 then slot := UMthProc_[ClassFreeInstMth(ci)];
+                EXT_SLOT_AFTERCONSTR: slot := ClassHookProc(ci, False);
+                EXT_SLOT_BEFOREDESTR: slot := ClassHookProc(ci, True);
+                EXT_SLOT_DESTROY:
+                  if ClassHookProc(ci, True) >= 0 then slot := ResolveVMTSlotProc(ci, ROOT_VMT_DESTROY);
+              end;
+              if slot >= 0 then AddMethodFix(DataLen, slot, MFK_VMT);
+            end;
             Inc(DataLen, 8);
           end;
         for i := 0 to 15 do
@@ -10116,7 +10144,7 @@ begin
           slot := ResolveVMTSlotProc(ci, i);
           if slot >= 0 then
           begin
-            AddMethodFix(UClsVMTOffset[ci] + i * 8, slot, MFK_VMT);
+            AddMethodFix(UClsVMTOffset[ci] + i * 8, VmtSlotTarget(ci, i, slot), MFK_VMT);
           end;
         end;
 

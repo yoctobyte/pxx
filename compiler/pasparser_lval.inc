@@ -5491,7 +5491,8 @@ begin
     (args) are parsed and discarded (the root method ignores them). See
     bug-tobject-destroy-not-virtual-override. }
   if (FindUMeth(parentCi, name) < 0) and
-     (CaseEqual(name, 'Destroy') or CaseEqual(name, 'Create')) then
+     (CaseEqual(name, 'Destroy') or CaseEqual(name, 'Create') or
+      CaseEqual(name, 'AfterConstruction') or CaseEqual(name, 'BeforeDestruction')) then
   begin
     if CurTok.Kind = tkLParen then
     begin

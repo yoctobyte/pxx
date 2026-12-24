@@ -1076,7 +1076,7 @@ begin
   if ResolveVMTSlotProc(ci, slot) >= 0 then Exit;
   hp := FindProc(helper);
   if hp < 0 then Exit;
-  AddMethodFix(UClsVMTOffset[ci] + slot * 8, hp, MFK_VMT);
+  AddMethodFix(UClsVMTOffset[ci] + slot * 8, VmtSlotTarget(ci, slot, hp), MFK_VMT);
 end;
 
 procedure FillRootVMTSlotDefaults;

@@ -1,0 +1,14 @@
+c1 aA1 bA1 dA1 
+c2 aA2 aB bA2 dB dA2 
+c3! cC aA3! aB bC bA3! dB dA3! 
+c4! cC aA4! aB bC bA4! dB dA4! TRUE
+ck5 named aAk5 bAk5 dAk5 
+c6 aA6 aB 6 bA6 dB dA6 
+only p dp 
+v aV TV v w aV TW aW 
+item 0 item 1 gone | gone 
+aI go bI 
+dJ 
+cf aAf aB bAf dB dAf c7 aA7 aB 7
+c8! cC aA8! aB 
+bC bA8! dB dA8! 

@@ -1382,12 +1382,16 @@ begin
         (RTTI_CLS_SIZE). Interfaces have none. The HAS_DTOR bit in flatCount is
         set on EVERY class header, slot filled or not: it says the slot exists. }
       dtorPi := -1;
-      if not UClsIsInterface[ci] then dtorPi := RttiClassDestructor(ci);
+      if not UClsIsInterface[ci] then
+      begin
+        dtorPi := RttiClassDestructor(ci);
+        if ClassHookProc(ci, True) >= 0 then dtorPi := VmtSlotTarget(ci, ROOT_VMT_DESTROY, dtorPi);
+      end;
       if dtorPi >= 0 then AddMethodFix(hdr + 128, dtorPi, MFK_RTTIMETH);
       { bit 25: an extended class data block sits below the VMT (a
         FreeInstance override here or in an ancestor; pasparser_decl) }
       flatFlags := RTTI_FLAT_HAS_DTOR;
-      if (not UClsIsInterface[ci]) and (ClassFreeInstMth(ci) >= 0) then
+      if (not UClsIsInterface[ci]) and ClassHasExt(ci) then
         flatFlags := flatFlags or RTTI_FLAT_HAS_EXT;
       PatchDataU64(hdr + 112, flatFlags);
 

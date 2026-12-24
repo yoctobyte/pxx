@@ -2754,6 +2754,42 @@ begin
   if not FreeInstDispatch then FreeInstRestart := True;
 end;
 
+function FindProc(const name: AnsiString): Integer; forward;
+function ClassHookProc(ci: Integer; before: Boolean): Integer;
+{ the AfterConstruction (or BeforeDestruction) ci runs, its own override or the
+  nearest ancestor's; -1 = TObject's empty one }
+var m: Integer;
+begin
+  Result := -1;
+  while ci >= 0 do
+  begin
+    if before then m := UClsBeforeMth[ci] else m := UClsAfterMth[ci];
+    if m >= 0 then begin Result := UMthProc_[m]; Exit; end;
+    ci := UClsParent[ci];
+  end;
+end;
+
+function ClassHasExt(ci: Integer): Boolean;
+{ does ci carry the extended data block below its VMT }
+begin
+  Result := (ClassFreeInstMth(ci) >= 0) or (ClassHookProc(ci, False) >= 0) or (ClassHookProc(ci, True) >= 0);
+end;
+
+function VmtSlotTarget(ci, slot, procIdx: Integer): Integer;
+{ What VMT slot `slot` of ci holds for its method procIdx: that method, except
+  that Destroy of a class with a BeforeDestruction is PXXDestroyOuter, which
+  runs the hook and then the destructor. `inherited Destroy` is a direct call,
+  so only the outermost destructor passes through it. }
+begin
+  Result := procIdx;
+  if (slot = ROOT_VMT_DESTROY) and (RootVMTSlotCount > ROOT_VMT_DESTROY) then
+    if ClassHookProc(ci, True) >= 0 then
+    begin
+      Result := FindProc('PXXDestroyOuter');
+      if Result < 0 then Error('BeforeDestruction: PXXDestroyOuter (builtinheap) not loaded');
+    end;
+end;
+
 function DeclaringClassForSlot(ci, slot: Integer): Integer;
 { WHICH CLASS owns virtual slot `slot` for an instance of ci: ci itself when it
   declares its own row for the slot (an override), else the nearest ancestor
@@ -2916,6 +2952,8 @@ begin
   UClsOwnerProc[UClsCount] := CurProc;   { declaring ROUTINE -- see the declaration }
   UClsVirtCount[UClsCount] := 0;
   UClsFreeInstMth[UClsCount] := -1;
+  UClsAfterMth[UClsCount] := -1;
+  UClsBeforeMth[UClsCount] := -1;
   UClsVMTOffset[UClsCount] := -1;
   UClsIsRecord[UClsCount] := False;
   UClsSealed[UClsCount] := False;

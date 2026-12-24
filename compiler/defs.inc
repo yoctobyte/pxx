@@ -746,7 +746,10 @@ const
   { the ext block's slots, fixed once assigned; the block holds exactly
     EXT_SLOT_COUNT words (slot 0 is that count), sized on demand }
   EXT_SLOT_FREEINSTANCE = 1;
-  EXT_SLOT_COUNT        = 2;
+  EXT_SLOT_AFTERCONSTR  = 2;   { the effective AfterConstruction }
+  EXT_SLOT_BEFOREDESTR  = 3;   { the effective BeforeDestruction; then VMT slot }
+  EXT_SLOT_DESTROY      = 4;   { Destroy holds PXXDestroyOuter and this the destructor }
+  EXT_SLOT_COUNT        = 5;
   RTTI_FLAT_COUNT_MASK = $FFFFFF;
   RTTI_IF_ID_COM   = $1000000;
 
@@ -9163,6 +9166,13 @@ var
     FreeInstance), flagged by RTTI flatCount bit 25 (RTTI_FLAT_HAS_EXT).
     Owner's design, 2026-12-10; decide-a-tobject-freeinstance-needs-a-root-slot }
   UClsFreeInstMth : array[0..MAX_UCLASS-1] of Integer;
+  { the class's own override of TObject.AfterConstruction / BeforeDestruction (a
+    UMeth index), or -1: no VMT slots either, see EXT_SLOT_AFTERCONSTR. After is
+    called where the object is constructed (IRAfterConstruct) }
+  UClsAfterMth  : array[0..MAX_UCLASS-1] of Integer;
+  UClsBeforeMth : array[0..MAX_UCLASS-1] of Integer;
+  AfterConstrMet : Boolean;   { some class overrides AfterConstruction }
+  MetaNewPlain   : Boolean;   { a construction through a class reference was lowered before one did }
   UClsVMTOffset : array[0..MAX_UCLASS-1] of Integer;
   UClsPBase  : array[0..MAX_UCLASS-1] of Integer;
   UClsPCount : array[0..MAX_UCLASS-1] of Integer;

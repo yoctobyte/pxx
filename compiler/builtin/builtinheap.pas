@@ -593,9 +593,9 @@ type
     function QueryInterface(constref IID: TGuid; out Obj): HResult;
     function _AddRef: Integer;
     function _Release: Integer;
-    { Virtual so a descendant's `destructor Destroy; override;` runs when the
-      last interface reference drops (_Release dispatches Free -> Destroy). }
-    destructor Destroy; virtual;
+    { TObject's Destroy slot, so a descendant's destructor also runs when the
+      object is freed through a TObject reference; `virtual` made a new slot }
+    destructor Destroy; override;
   end;
 {$endif}
 function PXXStrUnique(strSlot: Pointer): Pointer;
@@ -814,6 +814,10 @@ procedure PXXClassFinalize(inst: Pointer);
 procedure PXXFreeInstanceDefault(inst: Pointer);
 procedure PXXFreeInstance(inst: Pointer);
 {$endif}
+{ TObject.AfterConstruction for an object made through a class reference, and
+  the VMT's Destroy of a class with a BeforeDestruction }
+procedure PXXAfterConstruction(inst: Pointer);
+procedure PXXDestroyOuter(inst: Pointer);
 { Run the record Initialize operators of a fresh instance's kind-8 fields
   (base class first), between the VMT stamp and the constructor body. feature-pascal-management-operators-on-a-class-field }
 procedure PXXClassInitialize(inst: Pointer);
@@ -5279,6 +5283,37 @@ begin
   PXXFreeInstanceDefault(inst);
 end;
 {$endif}
+
+type
+  TPXXHookProc = procedure(inst: Pointer);
+
+function PXXExtSlot(inst: Pointer; slot: Integer): Pointer;
+{ word `slot` of the extended class data (EXT_SLOT_* in defs.inc) of inst's
+  class, nil if it has none; see PXXFreeInstance }
+var vmt, rtti: Int64;
+begin
+  Result := nil;
+  vmt := Int64(PMachineWord(inst)^);
+  rtti := Int64(PMachineWord(vmt - 8)^);
+  if (rtti <> 0) and ((PMachineWord(rtti + 112)^ and $2000000) <> 0) then
+    Result := Pointer(PMachineWord(vmt - 24 - 8 * slot)^);
+end;
+
+procedure PXXAfterConstruction(inst: Pointer);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 2);
+  if p <> nil then TPXXHookProc(p)(inst);
+end;
+
+procedure PXXDestroyOuter(inst: Pointer);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 3);
+  if p <> nil then TPXXHookProc(p)(inst);
+  p := PXXExtSlot(inst, 4);
+  if p <> nil then TPXXHookProc(p)(inst);
+end;
 
 procedure PXXObjFree(p: Pointer);
 begin
