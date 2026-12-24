@@ -18,4 +18,4 @@ summary: "`x = Typed()` with a class that has `__get__`/`__set__`/`__set_name__`
 PENDING-COMMIT: PySubDescriptors makes it a hidden class attribute and a property that calls the methods; `__set_name__` runs behind the class. Test: `test_nilpy_descriptors`. Not done: reading the descriptor through the class (`A.x`), `__delete__`.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 00ed2dc8dd.

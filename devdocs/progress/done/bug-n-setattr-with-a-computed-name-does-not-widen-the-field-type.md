@@ -34,4 +34,4 @@ one still raises the TypeError, on purpose: one call in a library must not box
 the fields of every program. Test: `test_nilpy_setattr_computed_name_any_kind`.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 00ed2dc8dd.

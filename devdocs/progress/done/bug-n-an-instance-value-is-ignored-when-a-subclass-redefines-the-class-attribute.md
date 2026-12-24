@@ -35,4 +35,4 @@ because the variable `p` matched the class `P` without regard to case; and
 `test_nilpy_class_attribute_instance_value`.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 00ed2dc8dd.
