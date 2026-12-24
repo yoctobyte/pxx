@@ -5980,11 +5980,41 @@ end;
   bug-n-getattr-with-a-literal-method-name-on-a-builtin-container-or-str-is-refused }
 function PyStrMethodByName(const s, mname: AnsiString; args: TPyList;
                            var res: Variant): Boolean;
-var n: Integer; b2: TPyBytes;
+var n, i: Integer; b2: TPyBytes;
   function SArg(i: Integer): AnsiString; begin SArg := pystr_of(args.at(i)); end;
   function IArg(k: Integer): Int64; begin IArg := pyvar_to_int(args.at(k)); end;
   function NoneAt(k: Integer): Boolean;
   begin NoneAt := (args.count <= k) or (pyvartag(args.at(k)) = 0); end;
+  function Lo: Integer; begin if NoneAt(1) then Lo := 0 else Lo := Integer(IArg(1)); end;
+  function Hi: Integer;
+  begin
+    if NoneAt(2) then Hi := PY_SLICE_OMIT
+    else if IArg(2) > PY_SLICE_OMIT then Hi := PY_SLICE_OMIT
+    else Hi := Integer(IArg(2));
+  end;
+  { startswith / endswith: one str or a tuple of them, with bounds }
+  function AnyFix(front: Boolean): Boolean;
+  var t: AnsiString; k: Integer; l: TPyList; p: AnsiString;
+  begin
+    t := s;
+    if n >= 2 then t := pystr_slice(s, Lo, Hi);
+    AnyFix := False;
+    if pyvartag(args.at(0)) <> 7 then
+    begin
+      p := SArg(0);
+      if front then AnyFix := pystr_startswith(t, p) else AnyFix := pystr_endswith(t, p);
+      Exit;
+    end;
+    if not (TObject(pyvarobj(args.at(0))) is TPyList) then
+      raise TypeError.Create(mname + ' first arg must be str or a tuple of str, not ' + pytype_name_v(args.at(0)));
+    l := TPyList(pyvarobj(args.at(0)));
+    for k := 0 to l.count - 1 do
+    begin
+      p := pystr_of(l.at(k));
+      if front then begin if pystr_startswith(t, p) then AnyFix := True; end
+      else if pystr_endswith(t, p) then AnyFix := True;
+    end;
+  end;
 begin
   PyStrMethodByName := True;
   n := args.count;
@@ -6043,30 +6073,26 @@ begin
     if n >= 3 then res := MakeStr(pystr_replace_n(s, SArg(0), SArg(1), IArg(2)))
     else res := MakeStr(pystr_replace(s, SArg(0), SArg(1)));
   end
-  else if mname = 'startswith' then res := pyvar_of_bool(pystr_startswith(s, SArg(0)))
-  else if mname = 'endswith' then res := pyvar_of_bool(pystr_endswith(s, SArg(0)))
+  else if mname = 'startswith' then res := pyvar_of_bool(AnyFix(True))
+  else if mname = 'endswith' then res := pyvar_of_bool(AnyFix(False))
   else if mname = 'removeprefix' then res := MakeStr(pystr_removeprefix(s, SArg(0)))
   else if mname = 'removesuffix' then res := MakeStr(pystr_removesuffix(s, SArg(0)))
-  else if mname = 'find' then
+  else if (mname = 'find') or (mname = 'index') then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_find_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_find(s, SArg(0)));
+    if n >= 2 then i := pystr_find_range(s, SArg(0), Lo, Hi) else i := pystr_find(s, SArg(0));
+    if (i < 0) and (mname = 'index') then raise ValueError.Create('substring not found');
+    res := pyvar_of_int(i);
   end
-  else if mname = 'rfind' then
+  else if (mname = 'rfind') or (mname = 'rindex') then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_rfind_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_rfind(s, SArg(0)));
+    if n >= 2 then i := pystr_rfind_range(s, SArg(0), Lo, Hi) else i := pystr_rfind(s, SArg(0));
+    if (i < 0) and (mname = 'rindex') then raise ValueError.Create('substring not found');
+    res := pyvar_of_int(i);
   end
-  else if mname = 'index' then
-  begin
-    { a miss is a ValueError instead of -1 }
-    if n >= 2 then res := pyvar_of_int(pystr_index_from(s, SArg(0), IArg(1)))
-    else res := pyvar_of_int(pystr_index(s, SArg(0)));
-  end
-  else if mname = 'rindex' then res := pyvar_of_int(pystr_rindex(s, SArg(0)))
   else if mname = 'count' then
   begin
-    if n >= 2 then res := pyvar_of_int(pystr_count_from(s, SArg(0), IArg(1)))
+    if n >= 3 then res := pyvar_of_int(pystr_count_from(pystr_slice(s, 0, Hi), SArg(0), Lo))
+    else if n >= 2 then res := pyvar_of_int(pystr_count_from(s, SArg(0), Lo))
     else res := pyvar_of_int(pystr_count(s, SArg(0)));
   end
   else if mname = 'ljust' then
@@ -7784,7 +7810,8 @@ function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
   TPyDict and a pyeval closure are all VT_OBJECT, so a dynamically dispatched
   `.append` on a list resolves through exactly the same lookup as a user
   method -- pylib's containers ARE classes with RTTI. An int or a str receiver
-  is not an object and gets CPython's message naming its type. }
+  is not an object: a str goes to PyStrMethodByName, anything else gets
+  CPython's message naming its type. }
 var
   obj: Pointer;
   cls: PClassRTTI;
@@ -7826,6 +7853,19 @@ begin
     else
       Result := PyClassRefNewRaw(recv);
     Exit;
+  end;
+  { a str: its method by name. A user class with a method of the same name
+    brings the call here when a subclass overrides it with other parameters. }
+  if (PPyRec(@recv)^.VType in [5, 6]) and (kwspec = '') then
+  begin
+    posArgs := args;
+    if posArgs = nil then posArgs := TPyList.Create;
+    if PyStrMethodByName(pystr_of(recv), name, posArgs, Result) then
+    begin
+      if args = nil then posArgs.Free;
+      Exit;
+    end;
+    if args = nil then posArgs.Free;
   end;
   if obj = nil then
     raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +

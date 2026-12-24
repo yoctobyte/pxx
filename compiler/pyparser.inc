@@ -20913,6 +20913,37 @@ begin
     if UMthProc_[mmi - 1] >= 0 then Result := mmi - 1;
 end;
 
+{ May the instance hold a subclass whose own def replaces method mmi of class
+  ci? One of the classes known now, or, in an imported module, one that comes
+  later. nameTok is the method's name: `super().m` is the base's own. }
+function PyMethMayBeOverridden(ci, mmi, nameTok: Integer; const nm: AnsiString): Boolean;
+var d, k, depth: Integer;
+begin
+  Result := False;
+  if (ci < 0) or (mmi < 0) or UMthIsStatic[mmi] or (UMthVirSlot[mmi] < 0) then Exit;
+  if PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) then Exit;
+  k := nameTok - 2;
+  if (k > 1) and (Tokens[k].Kind = tkRParen) then
+  begin
+    depth := 0;
+    while k > 0 do
+    begin
+      if Tokens[k].Kind = tkRParen then Inc(depth)
+      else if Tokens[k].Kind = tkLParen then
+      begin
+        Dec(depth);
+        if depth = 0 then Break;
+      end;
+      Dec(k);
+    end;
+    if (Tokens[k - 1].Kind = tkIdent) and (GetTokenStr(k - 1) = 'super') then Exit;
+  end;
+  if CurrentUnitIdx >= 0 then begin Result := True; Exit; end;
+  for d := 0 to UClsCount - 1 do
+    if (d <> ci) and IsSubclassOf(d, ci) then
+      if FindUMeth(d, nm) <> mmi then begin Result := True; Exit; end;
+end;
+
 { `obj.method` used as a VALUE (no following call): capture it as a bound-method
   variant so the receiver is not dropped. pybound_new(@method, self) boxes
   {code, recv}; the receiver is passed by ADDRESS-as-value (an object reference is
@@ -22473,6 +22504,7 @@ begin
     into the one TPyList pyprint_value takes (PyBoundCallStar) }
   if (helperNm = 'pyprint_value') or (helperNm = 'pymax_value') or
      (helperNm = 'pymin_value') then ProcPyStarIdx[hpi] := 0;
+  if helperNm = 'pyprint_value' then ProcPyKwIdx[hpi] := 1;
   Result := True;
 end;
 
@@ -62794,7 +62826,7 @@ begin
         begin
           Next;                                  { consume the method name }
           { a list/dict/bytes method: the by-name builtin method, as above }
-          if PyIsPylibContainerCi(ci) then
+          if PyIsPylibContainerCi(ci) or PyMethMayBeOverridden(ci, mmi, TokPos - 2, fieldName) then
             node := PyMakeDynAttrGet(PyForceVariant(node), fieldName)
           else
           node := PyMakeBoundMethod(mpi, PyMethValueRecv(mmi, node));
@@ -66391,7 +66423,7 @@ begin
           { a list/dict/bytes method value is the runtime's by-name builtin
             method: the Pascal method's defaults (`sort(key: Pointer = nil)`)
             are out of a {code, self} pair's reach -- see pydynattr_get_v }
-          if PyIsPylibContainerCi(mci) then
+          if PyIsPylibContainerCi(mci) or PyMethMayBeOverridden(mci, mmi, TokPos - 2, fieldName) then
             node := PyMakeDynAttrGet(PyForceVariant(node), fieldName)
           else
           node := PyMakeBoundMethod(mpi, PyMethValueRecv(mmi, node));

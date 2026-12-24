@@ -459,7 +459,7 @@ begin
     EmitPySignatures gates its own emission on. Asking the same question twice
     is deliberate: ProcSigOff is not yet filled here, so the alternative is a
     flag that disagrees with the pointer. }
-  if (arity > 0) and (procIdx >= 0) and PyProcIsNilPyDef(procIdx) then
+  if (arity > 0) and (procIdx >= 0) and PyProcHasSig(procIdx) then
     flags := flags or RTTI_METH_FLAG_HASSIG;
   if (procIdx >= 0) and (ProcPyStarIdx[procIdx] >= 0) then
     flags := flags or ((ProcPyStarIdx[procIdx] + 1) shl RTTI_METH_STARIDX_SHIFT);
@@ -566,6 +566,28 @@ begin
   Result := False;
 end;
 
+{ Does proc pi get a signature record: a NilPy def, or, in a NilPy program, a
+  Pascal library class's method with a default value? A call that finds the
+  method at run time (`fp.read()` on an unknown fp that is an io.BytesIO) has
+  the defaults from nowhere else. pylib's own classes have their own by-name
+  route. }
+function PyProcHasSig(pi: Integer): Boolean;
+var c, k: Integer; dflt: Boolean;
+begin
+  Result := PyProcIsNilPyDef(pi);
+{$ifndef PXX_NO_NILPY}
+  if Result or not isNilPy then Exit;
+  dflt := False;
+  for k := 1 to Procs[pi].ParamCount - 1 do
+    if ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then dflt := True;
+  if not dflt then Exit;
+  for c := 0 to UClsCount - 1 do
+    if (UClsMCount[c] > 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + c) then
+      for k := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+        if UMthProc_[k] = pi then begin Result := True; Exit; end;
+{$endif}
+end;
+
 { Does the program read a function's name -- `.__name__` / `.__qualname__`
   anywhere in its Python token ranges (an imported mimic module counts: that is
   how argparse asks)? Gates PYSIG_STAR_HASFNAME. A bare `__name__` is the
@@ -650,7 +672,7 @@ begin
       same def one line below a `print` produced one. A def whose meaning
       depends on where it stands is a different question from whether it IS a
       def, and this pass is asking the second one. }
-    if not PyProcIsNilPyDef(pi) then Continue;
+    if not PyProcHasSig(pi) then Continue;
     { Is pi a METHOD (Params[0] = Self)? There is no per-proc flag: every other
       site is handed `firstParam` by a caller that knows from context, and this
       pass has no such caller. UMthProc_ is the post-parse source of truth, so

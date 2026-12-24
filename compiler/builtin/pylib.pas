@@ -1551,7 +1551,8 @@ function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
   argument of a call through the value arrives here as one tuple. Keywords
   (sep=, end=) through the value are refused by the bridge, which has no names
   for a Pascal routine -- loud, not approximated. }
-procedure pyprint_value(args: TPyList);
+{ print(..) through a value; kw: sep, end, file, flush }
+procedure pyprint_value(args: TPyList; kw: TPyDict);
 { `max` and `min` taken as a value }
 function pymax_value(args: TPyList): Variant;
 function pymin_value(args: TPyList): Variant;
@@ -33101,10 +33102,53 @@ begin
   if args.count = 1 then Result := min(args.at(0)) else Result := PyExtremeOfList(args, False);
 end;
 
-procedure pyprint_value(args: TPyList);
-var n: Integer;
+procedure pyprint_value(args: TPyList; kw: TPyDict);
+var n, i: Integer; sep, fin, t: AnsiString; k, v, f, r: Variant; l: TPyList; o: TObject;
 begin
-  n := pystdout_write(pyprint_star(args, False) + #10);
+  sep := ' ';
+  fin := #10;
+  f := pynone;
+  if kw <> nil then
+    for i := 0 to kw.FLen - 1 do
+    begin
+      k := PVariant(NativeInt(kw.FKeys) + i * 16)^;
+      v := PVariant(NativeInt(kw.FVals) + i * 16)^;
+      t := pystr_of(k);
+      if (t = 'sep') or (t = 'end') then
+      begin
+        if pyvartag(v) = 0 then Continue;
+        if not (pyvartag(v) in [5, 6]) then
+          raise TypeError.Create(t + ' must be None or a string, not ' + pytype_name_v(v));
+        if t = 'sep' then sep := pystr_of(v) else fin := pystr_of(v);
+      end
+      else if t = 'file' then f := v
+      else if t <> 'flush' then
+        raise TypeError.Create('print() got an unexpected keyword argument ''' + t + '''');
+    end;
+  if (sep = ' ') or (args.count < 2) then t := pyprint_star(args, False)
+  else
+  begin
+    t := pyvar_print_of(args.at(0));
+    for i := 1 to args.count - 1 do t := t + sep + pyvar_print_of(args.at(i));
+  end;
+  t := t + fin;
+  if pyvartag(f) = 0 then
+  begin
+    n := pystdout_write(t);
+    Exit;
+  end;
+  o := nil;
+  if pyvartag(f) = 7 then o := TObject(pyvarobj(f));
+  if o is TPyFile then TPyFile(o).write(t)
+  else
+  begin
+    if (o = nil) or not Assigned(PyMethCallHook) then
+      raise AttributeError.Create('''' + pytype_name_v(f) + ''' object has no attribute ''write''');
+    l := TPyList.Create;
+    l.append(t);
+    r := PyMethCallHook(Pointer(o), 'write', Pointer(l));
+    PXXObjRelease(Pointer(l));
+  end;
 end;
 
 function pylist_mark_tuple(l: TPyList): TPyList;
