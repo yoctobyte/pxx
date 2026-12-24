@@ -30,4 +30,4 @@ PySlotFnCall. The static call asks PyDynAttrEverAssigned.
 Test: test_nilpy_function_stored_on_a_class.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5cc4a16c22.

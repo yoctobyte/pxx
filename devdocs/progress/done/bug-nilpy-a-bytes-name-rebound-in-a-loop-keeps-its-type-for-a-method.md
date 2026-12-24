@@ -30,4 +30,4 @@ of one of its bindings, so a method that class has not is looked up at run time
 (PyRebindsName). Test: test_nilpy_lambda_default_named_as_the_loop.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5cc4a16c22.

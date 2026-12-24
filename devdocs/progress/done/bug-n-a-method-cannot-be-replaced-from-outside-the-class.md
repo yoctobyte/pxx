@@ -26,4 +26,4 @@ a store through a computed name (`setattr(o, name, f)`) or an attribute name
 some other class uses for plain data.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5cc4a16c22.

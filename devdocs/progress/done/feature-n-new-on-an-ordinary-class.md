@@ -35,4 +35,4 @@ Left: `super().__new__(cls)` where the base with a `__new__` is in another
 module, and a class over int or str.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 5cc4a16c22.
