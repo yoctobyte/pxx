@@ -60,3 +60,13 @@ compiling itself: 1.32 GB -> 424 MB peak, same time (83.9 s / 82.8 s at
 one load), output byte-identical. An 8-thread malloc/realloc/free stress
 (--threadsafe) and the C11 threads row pass. Still open: merging freed
 neighbours below 1 MiB, and the other architectures.
+
+## 2026-12-24 (pxx2): the cc1plus case was not the allocator
+
+The 10.9 GB (later 6.6 GB) cc1plus was one heap PER OBJECT: calls inside
+an object to the weak runtime copies were baked, so libiberty's xmalloc
+never got its frees back. Fixed in 70bf505515
+(bug-a-every-pxx-object-calls-its-own-heap). The reference cc1plus's malloc
+stream replayed against this heap (tools/heaptrace) peaks at 535 MB
+against glibc's 486 MB. What is still open here (merging freed neighbours
+below 1 MiB, other architectures) is a 10%-class gain, not a blocker.

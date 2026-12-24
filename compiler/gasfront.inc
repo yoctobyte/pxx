@@ -2176,8 +2176,28 @@ begin
     if GasCode32 then GasError('.code32 has no movabs');
     if GasSplitCount(ops) <> 2 then GasError('movabs takes $value, %reg');
     a0 := GasSplitItem(ops, 0); a1 := GasSplitItem(ops, 1);
+    { the moffs forms: a load from / a store to a 64-bit absolute address,
+      with the accumulator only -- A0/A1 (load) and A2/A3 (store), 66 for
+      %ax, REX.W for %rax. gcc's *movabs<mode>_1/_2 print them (gcc 4.8.5
+      building gcc 14's gimple-if-to-switch.cc) }
+    if (a0 <> '') and (a1 <> '') and (a0[1] <> '$') and (a0[1] <> '%') and
+       ((a1 = '%rax') or (a1 = '%eax') or (a1 = '%ax') or (a1 = '%al')) then
+    begin
+      if a1 = '%ax' then GasEmitByte($66) else if a1 = '%rax' then GasEmitByte($48);
+      if a1 = '%al' then GasEmitByte($A0) else GasEmitByte($A1);
+      GasEmitValue(a0, 8);
+      Exit;
+    end;
+    if (a1 <> '') and (a0 <> '') and (a1[1] <> '$') and (a1[1] <> '%') and
+       ((a0 = '%rax') or (a0 = '%eax') or (a0 = '%ax') or (a0 = '%al')) then
+    begin
+      if a0 = '%ax' then GasEmitByte($66) else if a0 = '%rax' then GasEmitByte($48);
+      if a0 = '%al' then GasEmitByte($A2) else GasEmitByte($A3);
+      GasEmitValue(a1, 8);
+      Exit;
+    end;
     if (a0 = '') or (a0[1] <> '$') or not GasRegNum64(a1, r) then
-      GasError('movabs: only the $imm64, %reg64 form is supported: ' + ops);
+      GasError('movabs: only $imm64, %reg64 and the accumulator moffs forms are supported: ' + ops);
     if r >= 8 then GasEmitByte($49) else GasEmitByte($48);
     GasEmitByte($B8 + (r and 7));
     GasEmitValue(Copy(a0, 2, Length(a0) - 1), 8);

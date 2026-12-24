@@ -20968,6 +20968,12 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_p.o $(TESTTMP)/gas_segovr_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_segovr_g.o $(TESTTMP)/gas_segovr_g.bin
 	cmp $(TESTTMP)/gas_segovr_p.bin $(TESTTMP)/gas_segovr_g.bin || { echo "gas_segovr: encodings differ from gcc"; exit 1; }
+	# movabs moffs (accumulator to/from a 64-bit absolute address), as gcc 4.8.5 prints it
+	./$(COMPILER) --emit-obj test/gas_movabs_moffs.s $(TESTTMP)/gas_movabs_p.o > /dev/null
+	gcc -c test/gas_movabs_moffs.s -o $(TESTTMP)/gas_movabs_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_p.o $(TESTTMP)/gas_movabs_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_g.o $(TESTTMP)/gas_movabs_g.bin
+	cmp $(TESTTMP)/gas_movabs_p.bin $(TESTTMP)/gas_movabs_g.bin || { echo "gas_movabs: encodings differ from gcc"; exit 1; }
 	./$(COMPILER) --emit-obj test/gas_short_forms_and_16bit_immediates.S $(TESTTMP)/gas_shortf_p.o > /dev/null
 	gcc -c test/gas_short_forms_and_16bit_immediates.S -o $(TESTTMP)/gas_shortf_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_shortf_p.o $(TESTTMP)/gas_shortf_p.bin

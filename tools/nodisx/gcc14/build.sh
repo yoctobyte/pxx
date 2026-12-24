@@ -17,6 +17,11 @@
 #   objects; no sanitizer/atomic/gomp/quadmath/ssp/vtv/itm: glibc/kernel
 #   interfaces of a full Linux libc).
 # - PXX and PXX_HOME exported: as.sh and ld.sh call pxx by those names.
+# - CXXFLAGS pins 4.8.5's GC (ggc-min-expand=100, ggc-min-heapsize=131072, the
+#   very values its heuristic computes on a big machine): with them its cc1plus
+#   compiles gcc 14's insn-recog.cc in 3.8 GB, without them in 19 GB, and two
+#   such jobs were OOM-killed at 32 GB. Why the computed defaults act
+#   differently is open: bug-c-gcc-4-8-5-gc-defaults-use-five-times-the-memory.
 # Ticket: devdocs/progress/backlog/feature-nodisx-gcc-14-built-by-gxx-4-8-5.md
 set -e
 U="usage: build.sh G47-WORK G48-WORK WORK [JOBS]"
@@ -61,7 +66,7 @@ cd build
   --enable-initfini-array --enable-clocale=generic --enable-threads=single \
   --disable-libstdcxx-pch --disable-libstdcxx-verbose > "$WORK/configure.log" 2>&1 \
   || { tail -30 "$WORK/configure.log"; exit 1; }
-make -j"$JOBS" MAKEINFO=true > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
+make -j"$JOBS" MAKEINFO=true CXXFLAGS="-g -O2 --param ggc-min-expand=100 --param ggc-min-heapsize=131072" > "$WORK/make.log" 2>&1 || { tail -40 "$WORK/make.log"; exit 1; }
 make MAKEINFO=true install > "$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
 "$WORK/prefix/bin/gcc" --version | head -1
 S=$HERE/../gcc47
