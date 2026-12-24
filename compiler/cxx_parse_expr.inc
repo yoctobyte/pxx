@@ -448,6 +448,38 @@ end;
 
 { ---------------------------------------------------------------- primary }
 
+{ does unqualified name s, found as d (a function), also name a function
+  template: an overload of d's, or one a using-directive of an enclosing
+  namespace brings in? Unqualified lookup takes both ([namespace.udir]/2):
+  llvm Core.cpp's own global `unwrap (LLVMBasicBlockRef *)` overloads,
+  with llvm's `template <T> T *unwrap (LLVMTypeRef)` under `using
+  namespace llvm`, made `unwrap<FunctionType> (Ty)` a comparison }
+function CpFuncNameHasTemplate(d: Integer; const s: AnsiString): Boolean;
+var k, sc, steps: Integer;
+begin
+  Result := False;
+  k := d; steps := 0;
+  while (k >= 0) and (steps < 10000) do
+  begin
+    if (CtDName[k] = s) and CpDeclIsTemplate(k) then begin Result := True; Exit; end;
+    k := CtDShadow[k]; Inc(steps);
+  end;
+  sc := CpScope;
+  while sc >= 0 do
+  begin
+    if CtSKind[sc] = cskNamespace then
+    begin
+      k := CpLookupUsing(sc, s, 0); steps := 0;
+      while (k >= 0) and (steps < 10000) do
+      begin
+        if (CtDName[k] = s) and CpDeclIsTemplate(k) then begin Result := True; Exit; end;
+        k := CtDShadow[k]; Inc(steps);
+      end;
+    end;
+    sc := CtSParent[sc];
+  end;
+end;
+
 { an id-expression: qualified names, template-ids, operator names, ~X }
 function CpParseIdExpr: Integer;
 var n, sc, dep, d: Integer; nm: TCpName; s: AnsiString;
@@ -509,6 +541,7 @@ begin
       template-id }
     if CpMemberCtx and (sc < 0) and (sc <> -2) then d := -1;
     if CpDeclIsTemplate(d) or
+       ((sc = -1) and not CpMemberCtx and (d >= 0) and (CtDKind[d] = cdkFunc) and CpFuncNameHasTemplate(d, s)) or
        { a function template's own name inside its body: its pattern sits in
          the template scope, whose template is made after the body
          (f<T>(n - 1); gcc machmode.h's dyn_cast <T> (m) in another dyn_cast) }
