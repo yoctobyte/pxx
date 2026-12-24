@@ -27,4 +27,4 @@ method is known to return the same class. Test:
 test_nilpy_a_module_variable_leaves_its_class_by_augmented_assignment.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 9fa5c942c7.

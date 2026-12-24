@@ -40,4 +40,4 @@ test_nilpy_a_generator_takes_any_arguments,
 test_nilpy_a_nested_def_with_star_args_captures.
 
 ## Log
-- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 9fa5c942c7.
