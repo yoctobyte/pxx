@@ -689,6 +689,47 @@ begin
   Result := True;
 end;
 
+{ is node n made of literals, names of value template parameters or of
+  non-template variables, and unary and binary operators on them only }
+function CxbValueOnly(n, depth: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  if (n < 0) or (depth > 32) then Exit;
+  case CtNKind[n] of
+    cnkIntLit, cnkBoolLit, cnkCharLit, cnkStrLit, cnkFloatLit: Result := True;
+    cnkName: begin
+      d := CtNDecl[n];
+      { a pattern's names are looked up where the signature is (as for
+        sizeof...) }
+      if (d < 0) and (CtNQual[n] = -1) and (CxbExprScope >= 0) then d := CtLookup(CxbExprScope, CtNStr[n]);
+      Result := (CtNTArgs[n] < 0) and (CtNQual[n] = -1) and (d >= 0) and
+                ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkEnumerator) or
+                 ((CtDKind[d] = cdkVar) and (CtDType[d] >= 0) and not CxtDependent(CtDType[d])));
+    end;
+    cnkUnary: Result := (CtNOp[n] <> '&') and (CtNOp[n] <> '*') and CxbValueOnly(CtNA[n], depth + 1);
+    cnkBinary: Result := CxbValueOnly(CtNA[n], depth + 1) and CxbValueOnly(CtNB[n], depth + 1);
+  end;
+end;
+
+function CxbValueOnlyCast(n: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if CtNIVal[n] = 5 then begin
+    if CtNA[n] >= 0 then begin Result := CxbValueOnly(CtNA[n], 0); Exit; end;
+    k := CtNKid[n];
+    if k < 0 then Exit;
+    if (CtNKind[k] = cnkInitList) then Exit;   { T{...}: g++ keeps tl }
+    while k >= 0 do begin
+      if not CxbValueOnly(k, 0) then Exit;
+      k := CtNNext[k];
+    end;
+    Result := True;
+  end else
+    Result := CxbValueOnly(CtNA[n], 0);
+end;
+
 function CxbType(t: Integer): Integer;
 var r, dn, l: Integer; sf: Boolean;
 begin
@@ -756,7 +797,15 @@ begin
         { decltype((e)): parenthesized, so never the Dt of an id-expression }
         r := CxaTyDecltype(CxbExpr(CtNB[CtTN[t]]));
         CxaTCode[r] := 'T';
-      end else
+      end
+      { a cast written with parentheses to a type that is not dependent,
+        its operands naming value parameters only: g++ writes the type
+        (`decltype (P ("ab", I))` is 1P, `decltype (int (I))` i). An
+        operand naming a type (sizeof (T)) or a braced T{...} keeps DT }
+      else if (CtNKind[CtTN[t]] = cnkCast) and (CtNIVal[CtTN[t]] in [1, 5]) and (CtNType[CtTN[t]] >= 0) and
+              not CxtDependent(CtNType[CtTN[t]]) and CxbValueOnlyCast(CtTN[t]) then
+        r := CxbType(CtNType[CtTN[t]])
+      else
         r := CxaTyDecltype(CxbExpr(CtTN[t]));
     ctkDependent: begin
       { typename Q::name: a member of a class name is a nested name; of a

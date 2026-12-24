@@ -41,3 +41,14 @@ Where the work is, not started:
 - The decltype case (`decltype(P("ab", I))` -> `1P`): g++ writes the type
   when the decltype operand is a functional cast to a non-dependent class;
   the bridge's decltype path would check that before writing DTcv...E.
+
+## Progress (claude-cxx, 2026-12-24 late)
+
+The decltype case is fixed: a cast written with parentheses (functional or
+static_cast) to a non-dependent type, its operands only literals, value
+parameters, enumerators and non-dependent variables under unary/binary
+operators, mangles as the type (CxbValueOnlyCast in cxx_abi_bridge.inc).
+Test a_decltype_of_a_cast_naming_value_parameters_mangles_as_its_type links
+against g++'s names. g++ keeps DT for a braced P{...} and for an operand
+naming a type (sizeof (T)); so does pxx. The call case (`L_Z1fPKclE` as the
+callee) is still open.
