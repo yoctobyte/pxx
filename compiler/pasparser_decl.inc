@@ -9865,7 +9865,7 @@ begin
             end
             else if isOverride then
             begin
-              slot := FindParentVirtualSlot(parentCi, mname);
+              slot := FindOverriddenSlot(parentCi, mname, mpi);
               { A root virtual has a slot number fixed at the ROOT, not one
                 allocated per hierarchy — that is the whole point of reserving
                 them, and it is what lets a static-TObject receiver dispatch.

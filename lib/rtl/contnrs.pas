@@ -22,9 +22,7 @@ interface
 uses classes;
 
 type
-  { FPC's list comparison callback: <0, 0, >0. Declared here because classes.TList does
-    not carry a Sort yet. }
-  TListSortCompare = function(Item1, Item2: Pointer): Integer;
+  TListSortCompare = classes.TListSortCompare;
 
   { ---- TFPObjectList: an object list that can own what it holds ---- }
   TFPObjectList = class(TObject)

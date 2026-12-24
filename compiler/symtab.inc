@@ -2592,6 +2592,49 @@ begin
   end;
 end;
 
+function FindOverriddenSlot(parentCi: Integer; const name: AnsiString; pi: Integer): Integer;
+{ The slot an `override` of routine pi takes over: with overloads in the parent
+  chain it is the virtual method whose PARAMETERS match, not the first one of the
+  name. The nearest class wins between equals; without a row of the same
+  parameter count the lookup by name decides.
+  bug-p-an-override-of-an-overloaded-method-takes-the-first-overloads-slot }
+var curr, i, base, cnt, p, k, a, b, score, best: Integer; lo: AnsiString;
+begin
+  Result := FindParentVirtualSlot(parentCi, name);
+  if (Result < 0) or (pi < 0) then Exit;
+  lo := ULower(name);
+  best := 0;
+  curr := parentCi;
+  while curr >= 0 do
+  begin
+    base := UClsMBase[curr]; cnt := UClsMCount[curr];
+    for i := 0 to cnt - 1 do
+      if (UMthVirSlot[base + i] >= 0) and (UMthProc_[base + i] >= 0) and
+         UMemberNameMatch(UMthNOff[base + i], UMthNLen[base + i], curr, name, lo) then
+      begin
+        p := UMthProc_[base + i];
+        if Procs[p].ParamCount = Procs[pi].ParamCount then
+        begin
+          score := 1;
+          for k := 1 to Procs[pi].ParamCount - 1 do
+          begin
+            a := pi * MAX_PROC_PARAMS + k; b := p * MAX_PROC_PARAMS + k;
+            if (Procs[p].Params[k].TypeKind = Procs[pi].Params[k].TypeKind) and
+               (Procs[p].Params[k].IsArray = Procs[pi].Params[k].IsArray) and
+               (ProcParamDynDepth[a] = ProcParamDynDepth[b]) then score := score + 8;
+            if ProcParamRecId[a] = ProcParamRecId[b] then score := score + 1;
+            if ProcParamSemId[a] = ProcParamSemId[b] then score := score + 1;
+            if Procs[p].Params[k].IsRef = Procs[pi].Params[k].IsRef then score := score + 1;
+            if ProcParamPtrElemTk[a] = ProcParamPtrElemTk[b] then score := score + 1;
+            if ProcParamPtrElemRec[a] = ProcParamPtrElemRec[b] then score := score + 1;
+          end;
+          if score > best then begin best := score; Result := UMthVirSlot[base + i]; end;
+        end;
+      end;
+    curr := UClsParent[curr];
+  end;
+end;
+
 function ResolveVMTSlotProc(ci, slot: Integer): Integer;
 { Effective proc occupying virtual slot `slot` for class ci: search ci's own
   methods first (an override wins), then walk ancestors. -1 if none. }

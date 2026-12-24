@@ -519,8 +519,6 @@ end;
   becoming a rule someone has to remember.
   bug-a-an-array-low-bound-is-answered-by-two-mechanisms-and-a-deref-uses-the-other }
 
-function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer; forward;
-
 function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
 { THE DESTINATION ARGUMENT OF AN INTRINSIC THAT WRITES THROUGH IT -- Str, Val,
   New, ReallocMem, Include/Exclude, LoadFile, SysWrite, ArgStr. CurTok is the
@@ -3130,6 +3128,17 @@ begin
             Exit;
           end;
         end;
+        { `Self.Create`, `Self.Other(x)` in a class method: the bare name binds the
+          same method, with the class this one was called on.
+          bug-p-self-dot-method-in-a-class-method-is-refused }
+        if (CurTok.Kind = tkIdent) and (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) and
+           (Syms[ASTIVal[node]].Kind = skParam) and CaseEqual(Syms[ASTIVal[node]].Name, 'Self') and
+           ((FindUMeth(CurMethClass - REC_UCLASS_BASE, fieldName) >= 0) or CaseEqual(fieldName, 'Create')) then
+        begin
+          ParseFactor;
+          Result := CurASTNode;
+          Exit;
+        end;
         Error('member access on a bare object reference; cast to a concrete class first');
       end;
 
@@ -5364,11 +5373,17 @@ var
   ci, parentCi, mmi, mpi, selfIdx, node, selfArg, lastArg, argSeq, argNo: Integer;
   name: AnsiString;
   bare: Boolean;   { `inherited;` with NO name -- see the argument forwarding below }
+  inClassMeth: Boolean;
   fwdJ, fwdSym: Integer;
 begin
-  if (CurSelfClass < REC_UCLASS_BASE) or (CurProc < 0) then
+  { in a CLASS method (CurSelfClass is an instance method's) Self is the class
+    reference. bug-p-inherited-in-a-class-method-is-refused }
+  inClassMeth := (CurSelfClass < REC_UCLASS_BASE) and (CurProc >= 0) and
+                 (CurMethClass >= REC_UCLASS_BASE) and (not ProcNoSelf[CurProc]);
+  if ((CurSelfClass < REC_UCLASS_BASE) and (not inClassMeth)) or (CurProc < 0) then
     Error('inherited call outside method');
-  ci := CurSelfClass - REC_UCLASS_BASE;
+  if inClassMeth then ci := CurMethClass - REC_UCLASS_BASE
+  else ci := CurSelfClass - REC_UCLASS_BASE;
   parentCi := UClsParent[ci];
 
   Next; { consume inherited }
@@ -5460,11 +5475,18 @@ begin
   node := AllocNode(AN_CALL); { Deliberately static: call the ancestor body. }
   ASTIVal[node] := mpi;
   ASTTk[node] := Ord(Procs[mpi].RetType);
+  if inClassMeth and (not UMthIsStatic[mmi]) then
+    Error('a class method cannot call the inherited instance method ' + name);
   selfIdx := Procs[CurProc].Params[0].SymIdx;
   selfArg := AllocNode(AN_ARG);
-  ASTLeft[selfArg] := AllocNode(AN_IDENT);
-  ASTIVal[ASTLeft[selfArg]] := selfIdx;
-  ASTTk[ASTLeft[selfArg]] := Ord(tyClass);
+  if UMthIsStatic[mmi] then
+    ASTLeft[selfArg] := GenMakeImplicitMetaclass   { a class method's Self is the class }
+  else
+  begin
+    ASTLeft[selfArg] := AllocNode(AN_IDENT);
+    ASTIVal[ASTLeft[selfArg]] := selfIdx;
+    ASTTk[ASTLeft[selfArg]] := Ord(tyClass);
+  end;
   ASTLeft[node] := selfArg;
   lastArg := selfArg;
   argNo := 1;

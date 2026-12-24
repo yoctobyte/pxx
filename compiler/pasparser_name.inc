@@ -1201,6 +1201,47 @@ begin
   ASTTk[Result] := Ord(tk);
 end;
 
+function ImplicitOpArgNode(cpi, slot, node: Integer): Integer; forward;
+
+function OpConvertOperands(op: Integer; var left, right: Integer): Boolean;
+{ `p + 5`, `5 + p`, `p = 5` with an operator over two records and an implicit
+  `operator :=` from the scalar: the scalar operand is converted first, as a call
+  argument is. It was handed over raw, as if it were the record.
+  bug-p-a-scalar-operand-of-a-record-operator-is-not-converted }
+var i, pi, slot, n, lTk, rTk, recId: Integer;
+begin
+  Result := False;
+  if CProgramMode or PyExprMode or (left < 0) or (right < 0) then Exit;
+  lTk := ASTTk[left]; rTk := ASTTk[right];
+  if (lTk = Ord(tyRecord)) = (rTk = Ord(tyRecord)) then Exit;
+  if TkIsRecordOrClass(lTk) and TkIsRecordOrClass(rTk) then Exit;
+  i := FindOpOverload2(op, lTk, OperandRecOfNode(left), rTk, OperandRecOfNode(right));
+  if lTk = Ord(tyRecord) then
+  begin
+    slot := 1; n := right; recId := OperandRecOfNode(left);
+    { an operator for exactly this pair needs nothing }
+    if (i >= 0) and (Procs[i].Params[1].TypeKind <> tyRecord) then Exit;
+  end
+  else
+  begin
+    slot := 0; n := left; recId := OperandRecOfNode(right);
+    if i >= 0 then Exit;
+  end;
+  for i := 0 to OvrlCount - 1 do
+    if OvrlOpKind[i] = op then
+    begin
+      pi := OvrlProcIdx[i];
+      if Procs[pi].ParamCount <> 2 then Continue;
+      if (Procs[pi].Params[1 - slot].TypeKind <> tyRecord) or
+         (ProcParamRecId[pi * MAX_PROC_PARAMS + 1 - slot] <> recId) then Continue;
+      if ParamImplicitOpForRec(pi, slot, IntToTypeKind(ASTTk[n]), REC_NONE) < 0 then Continue;
+      n := ImplicitOpArgNode(pi, slot, n);
+      if slot = 1 then right := n else left := n;
+      Result := True;
+      Exit;
+    end;
+end;
+
 function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
 { A scalar argument to a record parameter goes through the user implicit
   conversion operator that let the overload choice accept it (MatchProcCall's

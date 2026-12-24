@@ -405,6 +405,7 @@ begin
   code := LastIOResult;
   if code = 0 then Exit;
   LastIOResult := 0;
+  PXXIoErrorCode := code;
   if PXXIoErrorHook <> nil then PXXIoErrorHook();
   writeln('Runtime error ', code, ' (I/O error)');
   Halt(code);

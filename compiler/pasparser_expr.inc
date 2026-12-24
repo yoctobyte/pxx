@@ -2579,10 +2579,19 @@ begin
           `String(v)`), which the store into a string temp already emits —
           see VariantCastToTemp. Before this it was a hard error. }
         vcNode := VariantCastToTemp(CurASTNode, tyString);
+        if vcNode < 0 then
+        begin
+          { a record or class: its `operator Explicit`, else its `:=` to a string.
+            bug-p-a-string-cast-of-a-record-skips-its-explicit-operator }
+          if PasDefineExists('PXX_MANAGED_STRING') then
+            vcNode := TryExplicitOpCast(CurASTNode, tyAnsiString, 0)
+          else
+            vcNode := TryExplicitOpCast(CurASTNode, tyString, 0);
+        end;
         if vcNode >= 0 then
         begin
           CurASTNode := vcNode;
-          LastExprTk := tyString;
+          LastExprTk := IntToTypeKind(ASTTk[vcNode]);
         end
         else
         begin
@@ -5883,6 +5892,26 @@ begin
          (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
       begin
         smmiS := FindUMethOverloadAhead(CurMethClass - REC_UCLASS_BASE, name, CountCallArgsAhead);
+        if (CurSelfClass < REC_UCLASS_BASE) and (not UClsIsRecord[CurMethClass - REC_UCLASS_BASE]) and
+           (((smmiS >= 0) and UMthIsCtor[smmiS]) or ((smmiS < 0) and CaseEqual(name, 'Create'))) then
+        begin
+          { a constructor, bare in a CLASS method: a new instance of the class the
+            method was called on.
+            bug-p-self-dot-method-in-a-class-method-is-refused }
+          smSelfNode := GenMakeImplicitMetaclass;
+          if smSelfNode >= 0 then
+          begin
+            if smmiS >= 0 then EnforceMethVis(smmiS, name);
+            Next;
+            node := BuildMetaclassNew(smSelfNode, CurMethClass - REC_UCLASS_BASE, smmiS);
+            tk := tyClass; recName := CurMethClass;
+            ParseCastPostfixSuffix(node, tk, recName, -1, tk, recName, 0, Ord(tyUnknown), REC_NONE);
+            LastExprTk := tk;
+            LastTypeRecId := recName;
+            CurASTNode := node;
+            Exit;
+          end;
+        end;
         if (smmiS >= 0) and UMthIsStatic[smmiS] and (UMthProc_[smmiS] >= 0) then
         begin
           EnforceMethVis(smmiS, name);
@@ -8018,6 +8047,13 @@ begin
               is a wider blast radius wearing the same green.
               bug-p-a-string-alias-cast-over-a-pointer-slot-is-a-no-op-and-reads-the-pointer }
             strAliasOpTk := IntToTypeKind(ASTTk[CurASTNode]);
+            node := TryExplicitOpCast(CurASTNode, IntToTypeKind(AliasTk[aliasIdx]), 0);
+            if node >= 0 then
+            begin
+              CurASTNode := node;
+              LastExprTk := IntToTypeKind(ASTTk[node]);
+            end
+            else
             if strAliasOpTk <> tyPointer then
               LastExprTk := strAliasOpTk
             else
@@ -11511,6 +11547,10 @@ begin
         begin left := ixTry; ASTLeft[node] := left; end;
       end;
     end;
+    if OpConvertOperands(Ord(op), left, right) then
+    begin
+      ASTLeft[node] := left; ASTRight[node] := right;
+    end;
     opci := -1;
     { EITHER operand: `1.5 + cx` is as much an overloaded operator as `cx + 1.5`,
       and FPC accepts both. The lookup key stays the LEFT operand and the right
@@ -12027,6 +12067,10 @@ begin
     { {$Q+} region: + and - are overflow-checked (feature-pascal-overflow-checks-q-plus) }
     if ((op = tkPlus) or (op = tkMinus)) and TokQChecks[TokPos - 1] then
       ASTQChk[node] := True;
+    if OpConvertOperands(Ord(op), left, right) then
+    begin
+      ASTLeft[node] := left; ASTRight[node] := right;
+    end;
     opci := -1;
     { EITHER operand: `1.5 + cx` is as much an overloaded operator as `cx + 1.5`,
       and FPC accepts both. The lookup key stays the LEFT operand and the right
@@ -12604,6 +12648,7 @@ begin
       ordinals. Ahead of the enum diagnostics below, which ask
       `NodeSemIdOf(x) >= 0` and are therefore about the enum family only -- a
       sized boolean's identity is negative and cannot reach them. }
+    if OpConvertOperands(Ord(op), left, right) then ;
     SemBoolNormalisePair(left, right);
     { FPC-parity: an ENUM operand cannot compare against a pointer — there is
       no implicit conversion between them (toperatorerror). Detection is

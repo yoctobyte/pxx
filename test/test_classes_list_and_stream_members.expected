@@ -1,0 +1,21 @@
+7 4 1 8 5 2 9 6 3 
+1 2 3 4 5 6 7 8 9 
+9 3 4 5 6 2 7 8 1 
+7 9 3 4 5 6 2 8 1 
+715TRUE8
+7 9 4 6 2 8 1 
+50 7
+EListError
+26
+200 50000 4000000000 12345678901234 hey||
+EReadError
+26 27
+26 26
+26 200
+k=v,a,bb,ccc
+a,bb,ccc,k=v
+2-1
+TRUE4
+FALSE
+EInOutError 2
+EAbort Operation aborted

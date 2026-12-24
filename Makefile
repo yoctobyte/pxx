@@ -20376,6 +20376,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/anonclassof | diff -u test/test_class_of_without_a_named_type.expected -
 	./$(COMPILER) test/test_class_of_a_forward_class_in_a_field.pas $(TESTTMP)/anonclassof2 > /dev/null
 	$(TESTTMP)/anonclassof2 | diff -u test/test_class_of_a_forward_class_in_a_field.expected -
+	./$(COMPILER) test/test_class_method_self_constructor.pas $(TESTTMP)/clsselfctor > /dev/null
+	$(TESTTMP)/clsselfctor | diff -u test/test_class_method_self_constructor.expected -
+	./$(COMPILER) test/test_class_method_bare_constructor.pas $(TESTTMP)/clsbarector > /dev/null
+	$(TESTTMP)/clsbarector | diff -u test/test_class_method_bare_constructor.expected -
+	./$(COMPILER) test/test_override_of_an_overload_takes_its_own_slot.pas $(TESTTMP)/ovlslot > /dev/null
+	$(TESTTMP)/ovlslot | diff -u test/test_override_of_an_overload_takes_its_own_slot.expected -
+	./$(COMPILER) test/test_override_of_an_overload_two_levels.pas $(TESTTMP)/ovlslot2 > /dev/null
+	$(TESTTMP)/ovlslot2 | diff -u test/test_override_of_an_overload_two_levels.expected -
+	./$(COMPILER) test/test_inherited_in_a_class_method.pas $(TESTTMP)/clsinherited > /dev/null
+	$(TESTTMP)/clsinherited | diff -u test/test_inherited_in_a_class_method.expected -
+	./$(COMPILER) test/test_record_operator_converts_a_scalar_operand.pas $(TESTTMP)/opscalar > /dev/null
+	$(TESTTMP)/opscalar | diff -u test/test_record_operator_converts_a_scalar_operand.expected -
+	./$(COMPILER) test/test_classes_records_and_rtl_mix.pas $(TESTTMP)/clsrecmix > /dev/null
+	$(TESTTMP)/clsrecmix | diff -u test/test_classes_records_and_rtl_mix.expected -
+	./$(COMPILER) test/test_classes_list_and_stream_members.pas $(TESTTMP)/clsmembers > /dev/null
+	$(TESTTMP)/clsmembers | diff -u test/test_classes_list_and_stream_members.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

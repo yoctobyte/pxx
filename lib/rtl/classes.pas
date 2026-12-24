@@ -54,6 +54,9 @@ type
   EStreamError    = class(Exception) end;
   EComponentError = class(Exception) end;
   EFilerError     = class(EStreamError) end;
+  EReadError      = class(EFilerError) end;
+  EWriteError     = class(EFilerError) end;
+  EStringListError = class(Exception) end;
 
   { ---- IInterface: the root interface (FPC declares it in System) ----
     FPC hands every unit IInterface/IUnknown and HResult from System. pxx has no
@@ -236,7 +239,18 @@ type
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; virtual; abstract;
     procedure ReadBuffer(var Buffer; Count: Longint);
     procedure WriteBuffer(const Buffer; Count: Longint);
+    { Count = 0: the whole Source from its start, as in FPC }
     function CopyFrom(Source: TStream; Count: Int64): Int64;
+    function ReadByte: Byte;
+    function ReadWord: Word;
+    function ReadDWord: Cardinal;
+    function ReadQWord: QWord;
+    function ReadAnsiString: string;
+    procedure WriteByte(b: Byte);
+    procedure WriteWord(w: Word);
+    procedure WriteDWord(d: Cardinal);
+    procedure WriteQWord(q: QWord);
+    procedure WriteAnsiString(const S: string);
     property Position: Int64 read GetPosition write SetPosition;
     property Size: Int64 read GetSize write SetSize64;
   end;
@@ -257,6 +271,10 @@ type
     procedure Clear;
     procedure SetSize(NewSize: Int64);
     function Memory: Pointer;
+    procedure LoadFromStream(Stream: TStream);
+    procedure SaveToStream(Stream: TStream);
+    procedure LoadFromFile(const FileName: string);
+    procedure SaveToFile(const FileName: string);
   end;
 
 const
@@ -345,6 +363,9 @@ type
     pre-existing: here TFPList descends from TList, where FPC keeps them
     separate. The two enumerators are still declared separately, because the
     corpus names TFPListEnumerator as its own type. }
+  { <0, 0, >0 }
+  TListSortCompare = function(Item1, Item2: Pointer): Integer;
+
   TListEnumerator = class
   private
     FList: TList;
@@ -383,6 +404,16 @@ type
     procedure Insert(Index: Integer; Item: Pointer);
     function IndexOf(Item: Pointer): Integer;
     function Remove(Item: Pointer): Integer;
+    function First: Pointer;
+    function Last: Pointer;
+    procedure Exchange(Index1, Index2: Integer);
+    procedure Move(CurIndex, NewIndex: Integer);
+    function Extract(Item: Pointer): Pointer;
+    procedure Pack;
+    procedure Sort(Compare: TListSortCompare);
+    function GetCapacity: Integer;
+    procedure SetCapacity(NewCapacity: Integer);
+    property Capacity: Integer read GetCapacity write SetCapacity;
     { Count IS WRITABLE, as in FPC: `property Count: Integer read FCount write
       SetCount`. It was read-only here, so the FPC idiom for truncating a list
       back to a mark -- `for i:=Old to L.Count-1 do TFoo(L[i]).Release;
@@ -501,8 +532,18 @@ type
     procedure SetText(const Value: string);
     procedure LoadFromStream(Stream: TStream);
     procedure SaveToStream(Stream: TStream);
+    procedure LoadFromFile(const FileName: string);
+    procedure SaveToFile(const FileName: string);
     procedure Assign(Source: TStrings); virtual;
     procedure AddStrings(Source: TStrings);
+    procedure Append(const S: string);
+    function AddPair(const Name, Value: string): TStrings;
+    function Equals(Other: TStrings): Boolean;
+    function IndexOfObject(AObject: TObject): Integer;
+    procedure Exchange(Index1, Index2: Integer); virtual;
+    procedure Move(CurIndex, NewIndex: Integer); virtual;
+    procedure BeginUpdate;
+    procedure EndUpdate;
     { ---- the Name=Value surface ----
       A TStrings doubles as a string-keyed map in FPC and Delphi, and real
       source leans on it hard: Synapse's cookie jar is
@@ -563,6 +604,9 @@ type
       read GetValueFromIndex write SetValueFromIndex;
   end;
 
+  TStringList = class;
+  TStringListSortCompare = function(List: TStringList; Index1, Index2: Integer): Integer;
+
   { ---- TStringList: concrete string list with paired objects ---- }
   TStringItem = record
     FStr: string;
@@ -606,6 +650,8 @@ type
       use is what the sorted Add needs, so the two cannot drift apart. }
     function Find(const S: string; var Index: Integer): Boolean;
     procedure Sort;
+    procedure CustomSort(Compare: TStringListSortCompare);
+    procedure Exchange(Index1, Index2: Integer); override;
     property Sorted: Boolean read FSorted write SetSorted;
     property Duplicates: TDuplicates read FDuplicates write FDuplicates;
     property CaseSensitive: Boolean read FCaseSensitive write SetCaseSensitive;
@@ -645,18 +691,89 @@ end;
 
 procedure TStream.ReadBuffer(var Buffer; Count: Longint);
 begin
-  Read(Buffer, Count);
+  if Read(Buffer, Count) < Count then raise EReadError.Create('Stream read error');
 end;
 
 procedure TStream.WriteBuffer(const Buffer; Count: Longint);
 begin
-  Write(Buffer, Count);
+  if Write(Buffer, Count) < Count then raise EWriteError.Create('Stream write error');
+end;
+
+function TStream.ReadByte: Byte;
+var v: Byte;
+begin
+  ReadBuffer(v, 1);
+  Result := v;
+end;
+
+function TStream.ReadWord: Word;
+var v: Word;
+begin
+  ReadBuffer(v, 2);
+  Result := v;
+end;
+
+function TStream.ReadDWord: Cardinal;
+var v: Cardinal;
+begin
+  ReadBuffer(v, 4);
+  Result := v;
+end;
+
+function TStream.ReadQWord: QWord;
+var v: QWord;
+begin
+  ReadBuffer(v, 8);
+  Result := v;
+end;
+
+{ the length as 4 bytes, then the characters }
+function TStream.ReadAnsiString: string;
+var n: Longint;
+begin
+  ReadBuffer(n, 4);
+  if n < 0 then raise EReadError.Create('Stream read error');
+  SetLength(Result, n);
+  if n > 0 then ReadBuffer(Result[1], n);
+end;
+
+procedure TStream.WriteByte(b: Byte);
+begin
+  WriteBuffer(b, 1);
+end;
+
+procedure TStream.WriteWord(w: Word);
+begin
+  WriteBuffer(w, 2);
+end;
+
+procedure TStream.WriteDWord(d: Cardinal);
+begin
+  WriteBuffer(d, 4);
+end;
+
+procedure TStream.WriteQWord(q: QWord);
+begin
+  WriteBuffer(q, 8);
+end;
+
+procedure TStream.WriteAnsiString(const S: string);
+var n: Longint;
+begin
+  n := Length(S);
+  WriteBuffer(n, 4);
+  if n > 0 then WriteBuffer(S[1], n);
 end;
 
 function TStream.CopyFrom(Source: TStream; Count: Int64): Int64;
 var buf: array[0..4095] of Byte; chunk, got: Longint;
 begin
   Result := 0;
+  if Count = 0 then
+  begin
+    Source.Position := 0;
+    Count := Source.Size;
+  end;
   while Count > 0 do
   begin
     if Count > 4096 then chunk := 4096 else chunk := Longint(Count);
@@ -779,6 +896,42 @@ end;
 function TMemoryStream.Memory: Pointer;
 begin
   if Length(FData) > 0 then Result := @FData[0] else Result := nil;
+end;
+
+procedure TMemoryStream.LoadFromStream(Stream: TStream);
+var n: Int64;
+begin
+  Stream.Position := 0;
+  n := Stream.Size;
+  SetSize(n);
+  if n > 0 then Stream.ReadBuffer(FData[0], Longint(n));
+end;
+
+procedure TMemoryStream.SaveToStream(Stream: TStream);
+begin
+  if FSize > 0 then Stream.WriteBuffer(FData[0], Longint(FSize));
+end;
+
+procedure TMemoryStream.LoadFromFile(const FileName: string);
+var f: TFileStream;
+begin
+  f := TFileStream.Create(FileName, fmOpenRead);
+  try
+    LoadFromStream(f);
+  finally
+    f.Free;
+  end;
+end;
+
+procedure TMemoryStream.SaveToFile(const FileName: string);
+var f: TFileStream;
+begin
+  f := TFileStream.Create(FileName, fmCreate);
+  try
+    SaveToStream(f);
+  finally
+    f.Free;
+  end;
 end;
 
 constructor TFileStream.Create(const AFileName: string; Mode: Word);
@@ -1012,6 +1165,100 @@ function TList.Remove(Item: Pointer): Integer;
 begin
   Result := IndexOf(Item);
   if Result >= 0 then Self.Delete(Result);   { Self. — Delete is also a builtin }
+end;
+
+function TList.First: Pointer;
+begin
+  if FCount > 0 then Result := FItems[0] else Result := nil;
+end;
+
+function TList.Last: Pointer;
+begin
+  if FCount > 0 then Result := FItems[FCount - 1] else Result := nil;
+end;
+
+procedure TList.Exchange(Index1, Index2: Integer);
+var t: Pointer;
+begin
+  if (Index1 < 0) or (Index1 >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [Index1]);
+  if (Index2 < 0) or (Index2 >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [Index2]);
+  t := FItems[Index1];
+  FItems[Index1] := FItems[Index2];
+  FItems[Index2] := t;
+end;
+
+procedure TList.Move(CurIndex, NewIndex: Integer);
+var t: Pointer; i: Integer;
+begin
+  if (CurIndex < 0) or (CurIndex >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [CurIndex]);
+  if (NewIndex < 0) or (NewIndex >= FCount) then raise EListError.CreateFmt('List index (%d) out of bounds', [NewIndex]);
+  t := FItems[CurIndex];
+  if CurIndex < NewIndex then
+    for i := CurIndex to NewIndex - 1 do FItems[i] := FItems[i + 1]
+  else
+    for i := CurIndex downto NewIndex + 1 do FItems[i] := FItems[i - 1];
+  FItems[NewIndex] := t;
+end;
+
+function TList.Extract(Item: Pointer): Pointer;
+var i, k: Integer;
+begin
+  Result := nil;
+  i := IndexOf(Item);
+  if i < 0 then Exit;
+  Result := Item;
+  for k := i to FCount - 2 do FItems[k] := FItems[k + 1];
+  FCount := FCount - 1;
+  Notify(Item, lnExtracted);
+end;
+
+procedure TList.Pack;
+var i, k: Integer;
+begin
+  k := 0;
+  for i := 0 to FCount - 1 do
+    if FItems[i] <> nil then
+    begin
+      FItems[k] := FItems[i];
+      k := k + 1;
+    end;
+  FCount := k;
+end;
+
+procedure TList.Sort(Compare: TListSortCompare);
+
+  procedure Sift(root, n: Integer);
+  var c: Integer; t: Pointer;
+  begin
+    while root * 2 + 1 < n do
+    begin
+      c := root * 2 + 1;
+      if (c + 1 < n) and (Compare(FItems[c], FItems[c + 1]) < 0) then c := c + 1;
+      if Compare(FItems[root], FItems[c]) >= 0 then Exit;
+      t := FItems[root]; FItems[root] := FItems[c]; FItems[c] := t;
+      root := c;
+    end;
+  end;
+
+var i: Integer; t: Pointer;
+begin
+  for i := FCount div 2 - 1 downto 0 do Sift(i, FCount);
+  for i := FCount - 1 downto 1 do
+  begin
+    t := FItems[0]; FItems[0] := FItems[i]; FItems[i] := t;
+    Sift(0, i);
+  end;
+end;
+
+function TList.GetCapacity: Integer;
+begin
+  Result := Length(FItems);
+end;
+
+procedure TList.SetCapacity(NewCapacity: Integer);
+begin
+  if NewCapacity < FCount then raise EListError.CreateFmt('List capacity (%d) exceeded.', [NewCapacity]);
+  SetLength(FItems, NewCapacity);
 end;
 
 procedure TFPList.Assign(Obj: TFPList);
@@ -1500,6 +1747,84 @@ begin
     Stream.Write(PChar(buf)^, Length(buf));
 end;
 
+procedure TStrings.LoadFromFile(const FileName: string);
+var f: TFileStream;
+begin
+  f := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
+  try
+    LoadFromStream(f);
+  finally
+    f.Free;
+  end;
+end;
+
+procedure TStrings.SaveToFile(const FileName: string);
+var f: TFileStream;
+begin
+  f := TFileStream.Create(FileName, fmCreate);
+  try
+    SaveToStream(f);
+  finally
+    f.Free;
+  end;
+end;
+
+procedure TStrings.Append(const S: string);
+begin
+  Add(S);
+end;
+
+function TStrings.AddPair(const Name, Value: string): TStrings;
+begin
+  Add(Name + NameValueSeparator + Value);
+  Result := Self;
+end;
+
+function TStrings.Equals(Other: TStrings): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if (Other = nil) or (Count <> Other.Count) then Exit;
+  for i := 0 to Count - 1 do
+    if Get(i) <> Other[i] then Exit;
+  Result := True;
+end;
+
+function TStrings.IndexOfObject(AObject: TObject): Integer;
+var i: Integer;
+begin
+  for i := 0 to Count - 1 do
+    if GetObject(i) = AObject then begin Result := i; Exit; end;
+  Result := -1;
+end;
+
+procedure TStrings.Exchange(Index1, Index2: Integer);
+var s: string; o: TObject;
+begin
+  s := Get(Index1); o := GetObject(Index1);
+  Put(Index1, Get(Index2)); PutObject(Index1, GetObject(Index2));
+  Put(Index2, s); PutObject(Index2, o);
+end;
+
+procedure TStrings.Move(CurIndex, NewIndex: Integer);
+var s: string; o: TObject;
+begin
+  if CurIndex = NewIndex then Exit;
+  s := Get(CurIndex); o := GetObject(CurIndex);
+  Self.Delete(CurIndex);
+  Self.Insert(NewIndex, s);
+  PutObject(NewIndex, o);
+end;
+
+procedure TStrings.BeginUpdate;
+begin
+  { no change notification exists to hold back }
+end;
+
+procedure TStrings.EndUpdate;
+begin
+end;
+
 { ============================ TStringList ============================ }
 
 function TStringList.GetCount: Integer;
@@ -1662,6 +1987,43 @@ begin
     Exit;
   end;
   Result := inherited IndexOf(S);
+end;
+
+procedure TStringList.Exchange(Index1, Index2: Integer);
+var t: TStringItem;
+begin
+  if (Index1 < 0) or (Index1 >= FCount) then raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index1]);
+  if (Index2 < 0) or (Index2 >= FCount) then raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index2]);
+  t := FList[Index1];
+  FList[Index1] := FList[Index2];
+  FList[Index2] := t;
+end;
+
+{ Compare is given INDEXES into this list, so the items move by Exchange }
+procedure TStringList.CustomSort(Compare: TStringListSortCompare);
+
+  procedure Sift(root, n: Integer);
+  var c: Integer;
+  begin
+    while root * 2 + 1 < n do
+    begin
+      c := root * 2 + 1;
+      if (c + 1 < n) and (Compare(Self, c, c + 1) < 0) then c := c + 1;
+      if Compare(Self, root, c) >= 0 then Exit;
+      Exchange(root, c);
+      root := c;
+    end;
+  end;
+
+var i: Integer;
+begin
+  if FSorted then Exit;
+  for i := FCount div 2 - 1 downto 0 do Sift(i, FCount);
+  for i := FCount - 1 downto 1 do
+  begin
+    Exchange(0, i);
+    Sift(0, i);
+  end;
 end;
 
 procedure TStringList.Sort;

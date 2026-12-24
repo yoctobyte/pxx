@@ -331,7 +331,7 @@ type
     line and no thought. }
   EAbort            = class(Exception) end;
   EConvertError     = class(Exception) end;      { StrToInt/StrToFloat on malformed input }
-  EInOutError       = class(Exception) end;
+  EInOutError       = class(Exception) ErrorCode: LongInt; end;
   EAccessViolation  = class(Exception) end;
   EInvalidCast      = class(Exception) end;   { a failed `as` downcast }
   EIntError         = class(Exception) end;
@@ -572,6 +572,8 @@ const
   cast. Niling AFTER the free is the point of it: a destructor that re-enters and reads the
   variable sees nil, not a dangling pointer. }
 procedure FreeAndNil(var Obj);
+{ raises EAbort, the exception a program catches silently }
+procedure Abort;
 
 { FPC System.StrPas: a NUL-terminated PChar as a Pascal string ('' for nil). StrLen is its
   length. }
@@ -1497,6 +1499,11 @@ begin
 end;
 
 uses platform, platform_types, wideint, strings, decfloat;
+
+procedure Abort;
+begin
+  raise EAbort.Create('Operation aborted');
+end;
 
 procedure FreeAndNil(var Obj);
 var
@@ -5215,10 +5222,13 @@ begin
 end;
 
 procedure SysRaiseIoError;
+var e: EInOutError;
 begin
   { {$I+} Text-I/O failure upgraded to a catchable exception
     (feature-pascal-io-checks-i-plus). }
-  raise EInOutError.Create('I/O error');
+  e := EInOutError.Create('I/O error');
+  e.ErrorCode := PXXIoErrorCode;
+  raise e;
 end;
 
 procedure SysRaiseDivByZero;
