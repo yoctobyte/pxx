@@ -20,7 +20,7 @@ unit classes;
 
 interface
 
-uses sysutils, platform{$ifdef PXX_THREADSAFE}, palthreadobj{$endif};
+uses sysutils, platform{$ifdef PXX_THREADSAFE}, palthreadobj, palsync{$endif};
   { CompareStr for Sort; PAL file API for TFileStream. palthreadobj ONLY under
     PXX_THREADSAFE — see the TThread note below. }
 
@@ -57,6 +57,21 @@ type
   EReadError      = class(EFilerError) end;
   EWriteError     = class(EFilerError) end;
   EStringListError = class(Exception) end;
+  EFOpenError     = class(EStreamError) end;
+  EFCreateError   = class(EStreamError) end;
+  EBitsError      = class(Exception) end;
+  EInvalidOperation = class(Exception) end;
+  EClassNotFound  = class(EFilerError) end;
+
+  TNotifyEvent = procedure(Sender: TObject) of object;
+  THelpEvent = function(Command: Word; Data: LongInt; var CallHelp: Boolean): Boolean of object;
+  TGetStrProc = procedure(const S: string) of object;
+  TAlignment = (taLeftJustify, taRightJustify, taCenter);
+  TVerticalAlignment = (taAlignTop, taAlignBottom, taVerticalCenter);
+  TBiDiMode = (bdLeftToRight, bdRightToLeft, bdRightToLeftNoAlign, bdRightToLeftReadingOnly);
+  TShiftStateEnum = (ssShift, ssAlt, ssCtrl, ssLeft, ssRight, ssMiddle, ssDouble, ssMeta, ssSuper,
+                     ssHyper, ssAltGr, ssCaps, ssNum, ssScroll, ssTriple, ssQuad, ssExtra1, ssExtra2);
+  TShiftState = set of TShiftStateEnum;
 
   { ---- IInterface: the root interface (FPC declares it in System) ----
     FPC hands every unit IInterface/IUnknown and HResult from System. pxx has no
@@ -155,9 +170,24 @@ type
   TPersistent = class(TObject)
   protected
     procedure AssignTo(Dest: TPersistent); virtual;
+    function GetOwner: TPersistent; virtual;
   public
     procedure Assign(Source: TPersistent); virtual;
     function GetNamePath: string; virtual;
+  end;
+
+  TPersistentClass = class of TPersistent;
+
+  { counts references through its owner; without one it is never freed by them }
+  TInterfacedPersistent = class(TPersistent, IInterface)
+  private
+    FOwnerInterface: IInterface;
+    procedure FindOwner;
+  protected
+    function _AddRef: Integer; cdecl;
+    function _Release: Integer; cdecl;
+  public
+    function QueryInterface(constref IID: TGuid; out Obj): HResult; virtual; cdecl;
   end;
 
   { ---- TComponent: owner/child component model (FPC Classes surface) ----
@@ -166,6 +196,8 @@ type
     the separate classes_lite.TComponent for pxx's own PCL widget stack; this is
     the FPC-facing `uses Classes` surface. }
   TOperation = (opInsert, opRemove);
+  TComponentState = set of (csLoading, csReading, csWriting, csDestroying, csDesigning, csAncestor,
+    csUpdating, csFixups, csFreeNotification, csInline, csDesignInstance);
 
   TComponent = class;
   TComponentClass = class of TComponent;
@@ -196,8 +228,16 @@ type
     FComponentCount: Integer;
     FName: string;
     FTag: NativeInt;
+    FState: TComponentState;
+    FNotify: array of TComponent;   { told when this one is destroyed }
     function GetComponent(Index: Integer): TComponent;
+    function GetComponentIndex: Integer;
+    procedure SetComponentIndex(Value: Integer);
+    procedure DropNotify(c: TComponent);
   protected
+    function GetOwner: TPersistent; override;
+    procedure SetName(const NewName: string); virtual;
+    procedure ValidateRename(AComponent: TComponent; const CurName, NewName: string); virtual;
     procedure Notification(AComponent: TComponent; Operation: TOperation); virtual;
   public
     constructor Create(AOwner: TComponent); virtual;
@@ -205,10 +245,19 @@ type
     procedure InsertComponent(AComponent: TComponent);
     procedure RemoveComponent(AComponent: TComponent);
     function FindComponent(const AName: string): TComponent;
+    procedure DestroyComponents;
+    procedure Destroying;
+    procedure FreeNotification(AComponent: TComponent);
+    procedure RemoveFreeNotification(AComponent: TComponent);
+    function GetNamePath: string; override;
+    function GetParentComponent: TComponent; virtual;
+    function HasParent: Boolean; virtual;
+    property ComponentState: TComponentState read FState;
+    property ComponentIndex: Integer read GetComponentIndex write SetComponentIndex;
     property Owner: TComponent read FOwner;
     property Components[Index: Integer]: TComponent read GetComponent;
     property ComponentCount: Integer read FComponentCount;
-    property Name: string read FName write FName;
+    property Name: string read FName write SetName;
     property Tag: NativeInt read FTag write FTag;
     { `for C in AComponent` -- iterates the components this one OWNS. }
     function GetEnumerator: TComponentEnumerator;
@@ -257,7 +306,7 @@ type
 
   TMemoryStream = class(TStream)
   private
-    FData: array of Byte;
+    FData: TBytes;
     FSize: Int64;
     FPosition: Int64;
     procedure EnsureCapacity(needed: Int64);
@@ -317,21 +366,50 @@ type
     function ReadString(Count: Longint): string;
   end;
 
-  TFileStream = class(TStream)
+  TBytesStream = class(TMemoryStream)
+  private
+    function GetBytes: TBytes;
+  public
+    constructor Create(const ABytes: TBytes); virtual;
+    { may be longer than Size }
+    property Bytes: TBytes read GetBytes;
+  end;
+
+  { a stream over another one, which it can own }
+  TOwnerStream = class(TStream)
+  protected
+    FOwner: Boolean;
+    FSource: TStream;
+  public
+    constructor Create(ASource: TStream);
+    destructor Destroy; override;
+    property Source: TStream read FSource;
+    property SourceOwner: Boolean read FOwner write FOwner;
+  end;
+
+  { a stream over an open file; the caller closes it }
+  THandleStream = class(TStream)
   private
     FHandle: Integer;
-    FFileName: string;
   protected
     function GetSize: Int64; override;
     function GetPosition: Int64; override;
     procedure SetPosition(const Pos: Int64); override;
+    procedure SetSize64(const NewSize: Int64); override;
   public
-    constructor Create(const AFileName: string; Mode: Word);
-    destructor Destroy; override;
+    constructor Create(AHandle: Integer);
     function Read(var Buffer; Count: Longint): Longint; override;
     function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
     property Handle: Integer read FHandle;
+  end;
+
+  TFileStream = class(THandleStream)
+  private
+    FFileName: string;
+  public
+    constructor Create(const AFileName: string; Mode: Word);
+    destructor Destroy; override;
     property FileName: string read FFileName;
   end;
 
@@ -498,8 +576,26 @@ type
   end;
 
   { ---- TStrings: abstract string-list base ---- }
-  TStrings = class
+  TStringsFilterMethod = function(const s: string): Boolean of object;
+  TStringsMapMethod = function(const s: string): string of object;
+  TStringsReduceMethod = function(const s1, s2: string): string of object;
+  TStringsForEachMethod = procedure(const CurrentValue: string) of object;
+  TStringsForEachMethodEx = procedure(const CurrentValue: string; const index: Integer) of object;
+
+  TStrings = class(TPersistent)
+  private
+    FUpdateCount: Integer;
+    FNoLastBreak: Boolean;
+    FLineBreak: string;
+    function GetLineBreak: string;
+    function GetTrailingLineBreak: Boolean;
+    procedure SetTrailingLineBreak(Value: Boolean);
   protected
+    { BeginUpdate and EndUpdate call it at the outermost level }
+    procedure SetUpdateState(Updating: Boolean); virtual;
+    function GetCapacity: Integer; virtual;
+    procedure SetCapacity(NewCapacity: Integer); virtual;
+    property UpdateCount: Integer read FUpdateCount;
     function Get(Index: Integer): string; virtual; abstract;
     function GetCount: Integer; virtual; abstract;
     function GetObject(Index: Integer): TObject; virtual; abstract;
@@ -525,7 +621,7 @@ type
     procedure Clear; virtual; abstract;
     procedure Delete(Index: Integer); virtual; abstract;
     procedure Insert(Index: Integer; const S: string); virtual; abstract;
-    function IndexOf(const S: string): Integer; virtual;
+    function IndexOf(const S: string): Integer; overload; virtual;
     { `for S in AStrings` -- see TStringsEnumerator above. }
     function GetEnumerator: TStringsEnumerator;
     function GetText: string;
@@ -534,8 +630,39 @@ type
     procedure SaveToStream(Stream: TStream);
     procedure LoadFromFile(const FileName: string);
     procedure SaveToFile(const FileName: string);
-    procedure Assign(Source: TStrings); virtual;
-    procedure AddStrings(Source: TStrings);
+    procedure Assign(Source: TPersistent); override;
+    procedure AddStrings(Source: TStrings); overload; virtual;
+    procedure AddStrings(Source: TStrings; ClearFirst: Boolean); overload;
+    procedure AddStrings(const Source: array of string); overload; virtual;
+    procedure AddStrings(const Source: array of string; ClearFirst: Boolean); overload;
+    procedure SetStrings(Source: TStrings); overload; virtual;
+    procedure SetStrings(const Source: array of string); overload; virtual;
+    procedure AddText(const S: string); virtual;
+    procedure AddCommaText(const S: string);
+    procedure AddDelimitedText(const S: string; ADelimiter: Char; AStrictDelimiter: Boolean); overload;
+    procedure AddDelimitedText(const S: string); overload;
+    procedure InsertObject(Index: Integer; const S: string; AObject: TObject);
+    function ExtractName(const S: string): string;
+    procedure GetNameValue(Index: Integer; out AName, AValue: string);
+    function IndexOf(const S: string; aStart: Integer): Integer; overload; virtual;
+    function LastIndexOf(const S: string): Integer; overload;
+    function LastIndexOf(const S: string; aStart: Integer): Integer; overload; virtual;
+    function ToStringArray: TStringArray; overload;
+    function ToStringArray(aStart, aEnd: Integer): TStringArray; overload;
+    procedure Fill(const aValue: string; aStart, aEnd: Integer);
+    procedure Filter(aFilter: TStringsFilterMethod; aList: TStrings); overload;
+    function Filter(aFilter: TStringsFilterMethod): TStrings; overload;
+    procedure Map(aMap: TStringsMapMethod; aList: TStrings); overload;
+    function Map(aMap: TStringsMapMethod): TStrings; overload;
+    function Reduce(aReduceMethod: TStringsReduceMethod; const startingValue: string): string;
+    procedure ForEach(aCallback: TStringsForEachMethod); overload;
+    procedure ForEach(aCallback: TStringsForEachMethodEx); overload;
+    procedure Reverse(aList: TStrings); overload;
+    function Reverse: TStrings; overload;
+    procedure Slice(fromIndex: Integer; aList: TStrings); overload;
+    function Slice(fromIndex: Integer): TStrings; overload;
+    function Pop: string;
+    function Shift: string;
     procedure Append(const S: string);
     function AddPair(const Name, Value: string): TStrings;
     function Equals(Other: TStrings): Boolean;
@@ -576,7 +703,10 @@ type
     Delimiter: Char;
     QuoteChar: Char;
     StrictDelimiter: Boolean;
+    AlwaysQuote: Boolean;
     function BuildDelimited(delim, quote: Char; strict: Boolean): string;
+    procedure AddDelimited(const Value: string; delim, quote: Char; strict: Boolean);
+    function NewOfThisClass: TStrings;
     procedure ParseDelimited(const Value: string; delim, quote: Char; strict: Boolean);
     function GetDelimitedText: string;
     procedure SetDelimitedText(const Value: string);
@@ -590,6 +720,11 @@ type
     procedure SetValue(const Name, Value: string);
     function GetValueFromIndex(Index: Integer): string;
     procedure SetValueFromIndex(Index: Integer; const Value: string);
+    property Capacity: Integer read GetCapacity write SetCapacity;
+    property LineBreak: string read GetLineBreak write FLineBreak;
+    { Text without a line break after the last line }
+    property SkipLastLineBreak: Boolean read FNoLastBreak write FNoLastBreak;
+    property TrailingLineBreak: Boolean read GetTrailingLineBreak write SetTrailingLineBreak;
     property Count: Integer read GetCount;
     property Strings[Index: Integer]: string read Get write Put; default;
     property Objects[Index: Integer]: TObject read GetObject write PutObject;
@@ -624,6 +759,10 @@ type
     FSorted: Boolean;
     FDuplicates: TDuplicates;
     FCaseSensitive: Boolean;
+    FOwnsObjects: Boolean;
+    FOnChange: TNotifyEvent;
+    FOnChanging: TNotifyEvent;
+    procedure CheckIndex(Index: Integer);
     procedure SetSorted(Value: Boolean);
     procedure SetCaseSensitive(Value: Boolean);
     procedure InsertItem(Index: Integer; const S: string);
@@ -638,24 +777,268 @@ type
       Cherry and not the ASCII order. Overriding TStrings' virtual is what makes
       the INHERITED lookups (IndexOf, IndexOfName, Values) follow the flag too. }
     function CompareStrings(const S1, S2: string): Integer; override;
+    procedure Changed; virtual;
+    procedure Changing; virtual;
+    procedure SetUpdateState(Updating: Boolean); override;
+    function GetCapacity: Integer; override;
+    procedure SetCapacity(NewCapacity: Integer); override;
   public
     constructor Create;
+    destructor Destroy; override;
     procedure Clear; override;
     procedure Delete(Index: Integer); override;
     procedure Insert(Index: Integer; const S: string); override;
     function Add(const S: string): Integer; override;
-    function IndexOf(const S: string): Integer; override;
+    function IndexOf(const S: string): Integer; overload; override;
     { Binary search over a sorted list. Returns whether S is present; Index is
       where it is, or where it WOULD be inserted when it is not — that second
       use is what the sorted Add needs, so the two cannot drift apart. }
     function Find(const S: string; var Index: Integer): Boolean;
-    procedure Sort;
-    procedure CustomSort(Compare: TStringListSortCompare);
+    procedure Sort; virtual;
+    procedure CustomSort(Compare: TStringListSortCompare); virtual;
     procedure Exchange(Index1, Index2: Integer); override;
     property Sorted: Boolean read FSorted write SetSorted;
     property Duplicates: TDuplicates read FDuplicates write FDuplicates;
     property CaseSensitive: Boolean read FCaseSensitive write SetCaseSensitive;
+    { frees the objects of the lines it drops }
+    property OwnsObjects: Boolean read FOwnsObjects write FOwnsObjects;
+    property OnChange: TNotifyEvent read FOnChange write FOnChange;
+    property OnChanging: TNotifyEvent read FOnChanging write FOnChanging;
   end;
+
+  { ---- TBits: a growing row of bits ---- }
+  TBits = class(TObject)
+  private
+    FBits: array of LongWord;
+    FBSize: LongInt;
+    FFindIndex: LongInt;
+    FFindState: Boolean;
+    procedure SetBit(Bit: LongInt; Value: Boolean);
+    procedure SetSize(Value: LongInt);
+    procedure CheckBit(Bit: LongInt; InSize: Boolean);
+    function Scan(from, step: LongInt): LongInt;
+  public
+    constructor Create(TheSize: LongInt = 0); virtual;
+    function GetFSize: LongInt;
+    procedure SetOn(Bit: LongInt);
+    procedure Clear(Bit: LongInt);
+    procedure ClearAll;
+    procedure CopyBits(BitSet: TBits);
+    procedure AndBits(BitSet: TBits);
+    procedure OrBits(BitSet: TBits);
+    procedure XorBits(BitSet: TBits);
+    procedure NotBits(BitSet: TBits);
+    function Get(Bit: LongInt): Boolean;
+    procedure Grow(NBit: LongInt);
+    function Equals(BitSet: TBits): Boolean;
+    procedure SetIndex(Index: LongInt);
+    { -1 when there is none }
+    function FindFirstBit(State: Boolean): LongInt;
+    function FindNextBit: LongInt;
+    function FindPrevBit: LongInt;
+    { the first bit that is off }
+    function OpenBit: LongInt;
+    property Bits[Bit: LongInt]: Boolean read Get write SetBit; default;
+    property Size: LongInt read FBSize write SetSize;
+  end;
+
+  { ---- TThreadList: a TList behind a lock (a threaded build only locks) ---- }
+  TThreadList = class
+  private
+    FList: TList;
+    FDuplicates: TDuplicates;
+    {$ifdef PXX_THREADSAFE}FLock: TRTLCriticalSection;{$endif}
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Add(Item: Pointer);
+    procedure Clear;
+    function LockList: TList;
+    procedure Remove(Item: Pointer);
+    procedure UnlockList;
+    property Duplicates: TDuplicates read FDuplicates write FDuplicates;
+  end;
+
+  { ---- interface lists ---- }
+  IInterfaceList = interface ['{285DEA8A-B865-11D1-AAA7-00C04FB17A72}']
+    function Get(i: Integer): IInterface;
+    function GetCapacity: Integer;
+    function GetCount: Integer;
+    procedure Put(i: Integer; item: IInterface);
+    procedure SetCapacity(NewCapacity: Integer);
+    procedure SetCount(NewCount: Integer);
+    procedure Clear;
+    procedure Delete(index: Integer);
+    procedure Exchange(index1, index2: Integer);
+    function First: IInterface;
+    function IndexOf(const item: IInterface): Integer;
+    function Add(item: IInterface): Integer;
+    procedure Insert(i: Integer; item: IInterface);
+    function Last: IInterface;
+    function Remove(item: IInterface): Integer;
+    procedure Lock;
+    procedure Unlock;
+    property Capacity: Integer read GetCapacity write SetCapacity;
+    property Count: Integer read GetCount write SetCount;
+    property Items[index: Integer]: IInterface read Get write Put; default;
+  end;
+
+  TInterfaceList = class;
+  TInterfaceListEnumerator = class
+  private
+    FList: TInterfaceList;
+    FPosition: Integer;
+  public
+    constructor Create(AList: TInterfaceList);
+    function GetCurrent: IInterface;
+    function MoveNext: Boolean;
+    property Current: IInterface read GetCurrent;
+  end;
+
+  TInterfaceList = class(TInterfacedObject, IInterfaceList)
+  private
+    FItems: array of IInterface;
+    FCount: Integer;
+    {$ifdef PXX_THREADSAFE}FLock: TRTLCriticalSection;{$endif}
+    procedure CheckIndex(i, limit: Integer);
+  protected
+    function Get(i: Integer): IInterface;
+    function GetCapacity: Integer;
+    function GetCount: Integer;
+    procedure Put(i: Integer; item: IInterface);
+    procedure SetCapacity(NewCapacity: Integer);
+    procedure SetCount(NewCount: Integer);
+  public
+    constructor Create;
+    destructor Destroy; override;
+    procedure Clear;
+    procedure Delete(index: Integer);
+    procedure Exchange(index1, index2: Integer);
+    function First: IInterface;
+    function GetEnumerator: TInterfaceListEnumerator;
+    function IndexOf(const item: IInterface): Integer;
+    function Add(item: IInterface): Integer;
+    procedure Insert(i: Integer; item: IInterface);
+    function Last: IInterface;
+    function Remove(item: IInterface): Integer;
+    procedure Lock;
+    procedure Unlock;
+    property Capacity: Integer read GetCapacity write SetCapacity;
+    property Count: Integer read GetCount write SetCount;
+    property Items[index: Integer]: IInterface read Get write Put; default;
+  end;
+
+  { ---- TCollection: a list of items of one class, which it owns ---- }
+  TCollection = class;
+  TCollectionItem = class(TPersistent)
+  private
+    FCollection: TCollection;
+    FID: Integer;
+    FUpdateCount: Integer;
+    function GetIndex: Integer;
+  protected
+    procedure SetCollection(Value: TCollection); virtual;
+    procedure Changed(AllItems: Boolean);
+    function GetOwner: TPersistent; override;
+    function GetDisplayName: string; virtual;
+    procedure SetIndex(Value: Integer); virtual;
+    procedure SetDisplayName(const Value: string); virtual;
+    property UpdateCount: Integer read FUpdateCount;
+  public
+    constructor Create(ACollection: TCollection); virtual;
+    destructor Destroy; override;
+    function GetNamePath: string; override;
+    property Collection: TCollection read FCollection write SetCollection;
+    property ID: Integer read FID;
+    property Index: Integer read GetIndex write SetIndex;
+    property DisplayName: string read GetDisplayName write SetDisplayName;
+  end;
+  TCollectionItemClass = class of TCollectionItem;
+  TCollectionNotification = (cnAdded, cnExtracting, cnDeleting);
+  TCollectionSortCompare = function(Item1, Item2: TCollectionItem): Integer;
+
+  TCollectionEnumerator = class
+  private
+    FCollection: TCollection;
+    FPosition: Integer;
+  public
+    constructor Create(ACollection: TCollection);
+    function GetCurrent: TCollectionItem;
+    function MoveNext: Boolean;
+    property Current: TCollectionItem read GetCurrent;
+  end;
+
+  TCollection = class(TPersistent)
+  private
+    FItemClass: TCollectionItemClass;
+    FItems: TFPList;
+    FUpdateCount: Integer;
+    FNextID: Integer;
+    FPropName: string;
+    function GetCount: Integer;
+    procedure InsertItem(Item: TCollectionItem);
+    procedure RemoveItem(Item: TCollectionItem);
+  protected
+    procedure Changed;
+    function GetItem(Index: Integer): TCollectionItem;
+    procedure SetItem(Index: Integer; Value: TCollectionItem);
+    procedure SetItemName(Item: TCollectionItem); virtual;
+    { Item = nil: the whole collection changed }
+    procedure Update(Item: TCollectionItem); virtual;
+    procedure Notify(Item: TCollectionItem; Action: TCollectionNotification); virtual;
+    property PropName: string read FPropName write FPropName;
+    property UpdateCount: Integer read FUpdateCount;
+  public
+    constructor Create(AItemClass: TCollectionItemClass);
+    destructor Destroy; override;
+    function Owner: TPersistent;
+    function Add: TCollectionItem;
+    procedure Assign(Source: TPersistent); override;
+    procedure BeginUpdate; virtual;
+    procedure Clear;
+    procedure EndUpdate; virtual;
+    procedure Delete(Index: Integer);
+    function GetEnumerator: TCollectionEnumerator;
+    function GetNamePath: string; override;
+    function Insert(Index: Integer): TCollectionItem;
+    function FindItemID(ID: Integer): TCollectionItem;
+    procedure Exchange(const Index1, Index2: Integer);
+    procedure Move(const Index1, Index2: Integer);
+    procedure Sort(const Compare: TCollectionSortCompare);
+    property Count: Integer read GetCount;
+    property ItemClass: TCollectionItemClass read FItemClass;
+    property Items[Index: Integer]: TCollectionItem read GetItem write SetItem;
+  end;
+
+  TOwnedCollection = class(TCollection)
+  private
+    FOwner: TPersistent;
+  protected
+    function GetOwner: TPersistent; override;
+  public
+    constructor Create(AOwner: TPersistent; AItemClass: TCollectionItemClass);
+  end;
+
+  TIdentMapEntry = record
+    Value: Integer;
+    Name: string;
+  end;
+
+{ the class registry }
+procedure RegisterClass(AClass: TPersistentClass);
+procedure RegisterClasses(const AClasses: array of TPersistentClass);
+procedure RegisterClassAlias(AClass: TPersistentClass; const Alias: string);
+procedure UnRegisterClass(AClass: TPersistentClass);
+function GetClass(const AClassName: string): TPersistentClass;
+function FindClass(const AClassName: string): TPersistentClass;
+
+function IdentToInt(const Ident: string; out Int: LongInt; const Map: array of TIdentMapEntry): Boolean;
+function IntToIdent(Int: LongInt; var Ident: string; const Map: array of TIdentMapEntry): Boolean;
+function LineStart(Buffer, BufPos: PChar): PChar;
+procedure BinToHex(BinValue, HexValue: PChar; BinBufSize: Integer);
+{ the number of bytes it read }
+function HexToBin(HexValue, BinValue: PChar; BinBufSize: Integer): Integer;
+function ExtractStrings(Separators, WhiteSpace: TSysCharSet; Content: PChar; Strings: TStrings; AddEmptyStrings: Boolean = False): Integer;
 
 implementation
 
@@ -934,10 +1317,44 @@ begin
   end;
 end;
 
+constructor TBytesStream.Create(const ABytes: TBytes);
+begin
+  inherited Create;
+  FData := ABytes;
+  FSize := Length(ABytes);
+end;
+
+function TBytesStream.GetBytes: TBytes;
+begin
+  Result := FData;
+end;
+
+constructor TOwnerStream.Create(ASource: TStream);
+begin
+  inherited Create;
+  FSource := ASource;
+end;
+
+destructor TOwnerStream.Destroy;
+begin
+  if FOwner then FSource.Free;
+  inherited Destroy;
+end;
+
+constructor THandleStream.Create(AHandle: Integer);
+begin
+  inherited Create;
+  FHandle := AHandle;
+end;
+
+procedure THandleStream.SetSize64(const NewSize: Int64);
+begin
+  FileTruncate(FHandle, NewSize);
+end;
+
 constructor TFileStream.Create(const AFileName: string; Mode: Word);
 var flags: Integer;
 begin
-  inherited Create;
   FFileName := AFileName;
   if (Mode and fmCreate) = fmCreate then
     flags := PAL_OPEN_RDWR or PAL_OPEN_CREATE or PAL_OPEN_TRUNC
@@ -948,9 +1365,12 @@ begin
     else
       flags := PAL_OPEN_READ;
     end;
-  FHandle := PalOpen(PChar(AFileName), flags, 438);   { 0666 }
+  inherited Create(PalOpen(PChar(AFileName), flags, 438));   { 0666 }
   if FHandle < 0 then
-    raise Exception.Create('TFileStream: cannot open ' + AFileName);
+    if (Mode and fmCreate) = fmCreate then
+      raise EFCreateError.CreateFmt('Unable to create file "%s": %s', [AFileName, SysErrorMessage(-FHandle)])
+    else
+      raise EFOpenError.CreateFmt('Unable to open file "%s": %s', [AFileName, SysErrorMessage(-FHandle)]);
 end;
 
 destructor TFileStream.Destroy;
@@ -960,19 +1380,19 @@ begin
   inherited Destroy;
 end;
 
-function TFileStream.Read(var Buffer; Count: Longint): Longint;
+function THandleStream.Read(var Buffer; Count: Longint): Longint;
 begin
   Result := Longint(PalRead(FHandle, @Buffer, Count));
   if Result < 0 then Result := 0;
 end;
 
-function TFileStream.Write(const Buffer; Count: Longint): Longint;
+function THandleStream.Write(const Buffer; Count: Longint): Longint;
 begin
   Result := Longint(PalWrite(FHandle, @Buffer, Count));
   if Result < 0 then Result := 0;
 end;
 
-function TFileStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+function THandleStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
 var whence: Integer;
 begin
   case Origin of
@@ -984,7 +1404,7 @@ begin
   Result := PalSeek(FHandle, Offset, whence);
 end;
 
-function TFileStream.GetSize: Int64;
+function THandleStream.GetSize: Int64;
 var cur: Int64;
 begin
   cur := PalSeek(FHandle, 0, PAL_SEEK_CUR);
@@ -992,12 +1412,12 @@ begin
   PalSeek(FHandle, cur, PAL_SEEK_SET);
 end;
 
-function TFileStream.GetPosition: Int64;
+function THandleStream.GetPosition: Int64;
 begin
   Result := PalSeek(FHandle, 0, PAL_SEEK_CUR);
 end;
 
-procedure TFileStream.SetPosition(const Pos: Int64);
+procedure THandleStream.SetPosition(const Pos: Int64);
 begin
   PalSeek(FHandle, Pos, PAL_SEEK_SET);
 end;
@@ -1057,15 +1477,26 @@ begin
   Result := PPointerList(FItems);
 end;
 
+procedure ListIndexError(Index: Integer);
+begin
+  raise EListError.CreateFmt('List index (%d) out of bounds', [Index]);
+end;
+
 function TList.GetItem(Index: Integer): Pointer;
 begin
-  if (Index >= 0) and (Index < FCount) then Result := FItems[Index]
-  else Result := nil;
+  if (Index < 0) or (Index >= FCount) then ListIndexError(Index);
+  Result := FItems[Index];
 end;
 
 procedure TList.SetItem(Index: Integer; Item: Pointer);
+var old: Pointer;
 begin
-  if (Index >= 0) and (Index < FCount) then FItems[Index] := Item;
+  if (Index < 0) or (Index >= FCount) then ListIndexError(Index);
+  old := FItems[Index];
+  if old = Item then Exit;
+  FItems[Index] := Item;
+  if old <> nil then Notify(old, lnDeleted);
+  if Item <> nil then Notify(Item, lnAdded);
 end;
 
 procedure TList.Notify(Ptr: Pointer; Action: TListNotification);
@@ -1095,12 +1526,13 @@ begin
 end;
 
 procedure TList.Delete(Index: Integer);
-var i: Integer;
+var old: Pointer;
 begin
-  if (Index < 0) or (Index >= FCount) then Exit;
-  Notify(FItems[Index], lnDeleted);
-  for i := Index to FCount - 2 do FItems[i] := FItems[i + 1];
+  if (Index < 0) or (Index >= FCount) then ListIndexError(Index);
+  old := FItems[Index];
   FCount := FCount - 1;
+  System.Move(FItems[Index + 1], FItems[Index], (FCount - Index) * SizeOf(Pointer));
+  Notify(old, lnDeleted);
 end;
 
 procedure TList.SetCount(NewCount: Integer);
@@ -1140,7 +1572,7 @@ end;
 procedure TList.Insert(Index: Integer; Item: Pointer);
 var i: Integer;
 begin
-  if (Index < 0) or (Index > FCount) then Exit;
+  if (Index < 0) or (Index > FCount) then ListIndexError(Index);
   { grow by one WITHOUT going through Add (which would fire Notify(nil, lnAdded)) }
   if FCount >= Length(FItems) then
   begin
@@ -1274,7 +1706,12 @@ end;
 
 procedure TPersistent.AssignTo(Dest: TPersistent);
 begin
-  { base: nothing — a subclass overrides Assign or AssignTo }
+  raise EConvertError.CreateFmt('Cannot assign a %s to a %s.', [ClassName, Dest.ClassName]);
+end;
+
+function TPersistent.GetOwner: TPersistent;
+begin
+  Result := nil;
 end;
 
 procedure TPersistent.Assign(Source: TPersistent);
@@ -1283,8 +1720,11 @@ begin
 end;
 
 function TPersistent.GetNamePath: string;
+var o: TPersistent;
 begin
-  Result := '';
+  Result := ClassName;
+  o := GetOwner;
+  if (o <> nil) and (o.GetNamePath <> '') then Result := o.GetNamePath + '.' + Result;
 end;
 
 { ============================ TComponent ============================ }
@@ -1299,18 +1739,127 @@ begin
 end;
 
 destructor TComponent.Destroy;
-var c: TComponent;
+var i: Integer;
 begin
-  { free the components we own; each child's Destroy calls Owner.RemoveComponent,
-    draining FComponents from the tail. (Temp `c` because `arr[i].Free` does not
-    parse — a known pxx gap.) }
-  while FComponentCount > 0 do
-  begin
-    c := FComponents[FComponentCount - 1];
-    c.Free;
-  end;
+  Destroying;
+  for i := High(FNotify) downto 0 do
+    if i <= High(FNotify) then
+    begin
+      FNotify[i].DropNotify(Self);
+      FNotify[i].Notification(Self, opRemove);
+    end;
+  FNotify := nil;
+  DestroyComponents;
   if FOwner <> nil then FOwner.RemoveComponent(Self);
   inherited Destroy;
+end;
+
+procedure TComponent.DestroyComponents;
+var c: TComponent;
+begin
+  while FComponentCount > 0 do
+  begin
+    { out of the list first: a dying owner is not told }
+    c := FComponents[FComponentCount - 1];
+    Dec(FComponentCount);
+    c.FOwner := nil;
+    c.Free;
+  end;
+end;
+
+procedure TComponent.Destroying;
+var i: Integer;
+begin
+  if csDestroying in FState then Exit;
+  Include(FState, csDestroying);
+  for i := 0 to FComponentCount - 1 do FComponents[i].Destroying;
+end;
+
+procedure TComponent.DropNotify(c: TComponent);
+var i, n: Integer;
+begin
+  n := 0;
+  for i := 0 to High(FNotify) do
+    if FNotify[i] <> c then
+    begin
+      FNotify[n] := FNotify[i];
+      Inc(n);
+    end;
+  SetLength(FNotify, n);
+end;
+
+procedure TComponent.FreeNotification(AComponent: TComponent);
+var i: Integer;
+begin
+  { an owner hears of its components anyway }
+  if (AComponent = nil) or (AComponent = FOwner) then Exit;
+  for i := 0 to High(FNotify) do if FNotify[i] = AComponent then Exit;
+  SetLength(FNotify, Length(FNotify) + 1);
+  FNotify[High(FNotify)] := AComponent;
+  AComponent.FreeNotification(Self);
+end;
+
+procedure TComponent.RemoveFreeNotification(AComponent: TComponent);
+begin
+  if AComponent = nil then Exit;
+  DropNotify(AComponent);
+  AComponent.DropNotify(Self);
+end;
+
+function TComponent.GetOwner: TPersistent;
+begin
+  Result := FOwner;
+end;
+
+function TComponent.GetNamePath: string;
+begin
+  Result := FName;
+end;
+
+function TComponent.GetParentComponent: TComponent;
+begin
+  Result := nil;
+end;
+
+function TComponent.HasParent: Boolean;
+begin
+  Result := False;
+end;
+
+function TComponent.GetComponentIndex: Integer;
+begin
+  Result := -1;
+  if FOwner <> nil then
+    for Result := 0 to FOwner.FComponentCount - 1 do
+      if FOwner.FComponents[Result] = Self then Exit;
+end;
+
+procedure TComponent.SetComponentIndex(Value: Integer);
+var cur, i: Integer;
+begin
+  cur := GetComponentIndex;
+  if cur < 0 then Exit;
+  if Value < 0 then Value := 0;
+  if Value >= FOwner.FComponentCount then Value := FOwner.FComponentCount - 1;
+  for i := cur to Value - 1 do FOwner.FComponents[i] := FOwner.FComponents[i + 1];
+  for i := cur downto Value + 1 do FOwner.FComponents[i] := FOwner.FComponents[i - 1];
+  FOwner.FComponents[Value] := Self;
+end;
+
+procedure TComponent.SetName(const NewName: string);
+begin
+  if FName = NewName then Exit;
+  if (NewName <> '') and not IsValidIdent(NewName) then
+    raise EComponentError.CreateFmt('"%s" is not a valid component name', [NewName]);
+  if FOwner <> nil then FOwner.ValidateRename(Self, FName, NewName)
+  else ValidateRename(nil, FName, NewName);
+  FName := NewName;
+end;
+
+procedure TComponent.ValidateRename(AComponent: TComponent; const CurName, NewName: string);
+begin
+  if (AComponent <> nil) and not SameText(CurName, NewName) and (FindComponent(NewName) <> nil) then
+    raise EComponentError.CreateFmt('Duplicate name: A component named "%s" already exists', [NewName]);
 end;
 
 { ---- TComponentEnumerator ---- }
@@ -1347,13 +1896,22 @@ begin
 end;
 
 procedure TComponent.Notification(AComponent: TComponent; Operation: TOperation);
+var i: Integer;
 begin
-  { base: no-op; a subclass reacts to owned-component insert/remove }
+  if Operation = opRemove then RemoveFreeNotification(AComponent);
+  i := FComponentCount - 1;
+  while i >= 0 do
+  begin
+    FComponents[i].Notification(AComponent, Operation);
+    Dec(i);
+    if i >= FComponentCount then i := FComponentCount - 1;
+  end;
 end;
 
 procedure TComponent.InsertComponent(AComponent: TComponent);
 begin
   if AComponent = nil then Exit;
+  ValidateRename(AComponent, '', AComponent.FName);
   AComponent.FOwner := Self;
   if FComponentCount >= Length(FComponents) then
   begin
@@ -1421,7 +1979,7 @@ end;
   overrides this to follow CaseSensitive. }
 function TStrings.CompareStrings(const S1, S2: string): Integer;
 begin
-  Result := CompareText(S1, S2);
+  Result := AnsiCompareText(S1, S2);
 end;
 
 { The separator is the PLATFORM one (LineEnding: LF here, and a
@@ -1459,33 +2017,75 @@ begin
 end;
 
 function TStrings.GetText: string;
-var i: Integer; r: string;
+var i, n: Integer; at, total: SizeInt; brk, r: string;
+
+  procedure Put(const t: string);
+  begin
+    if Length(t) > 0 then System.Move(t[1], r[at], Length(t));
+    at := at + Length(t);
+  end;
+
 begin
+  brk := GetLineBreak;
+  n := GetCount;
+  total := 0;
+  for i := 0 to n - 1 do total := total + Length(Get(i)) + Length(brk);
+  if FNoLastBreak and (n > 0) then total := total - Length(brk);
   r := '';
-  for i := 0 to GetCount - 1 do r := r + Get(i) + LineEnding;
+  SetLength(r, total);
+  at := 1;
+  for i := 0 to n - 1 do
+  begin
+    Put(Get(i));
+    if (i < n - 1) or not FNoLastBreak then Put(brk);
+  end;
   Result := r;
 end;
 
 procedure TStrings.SetText(const Value: string);
-var i, n: Integer; line: string; c: Char;
 begin
-  Clear;
-  line := '';
-  n := Length(Value);
-  for i := 1 to n do
-  begin
-    c := Value[i];
-    if c = #10 then
-    begin
-      if (Length(line) > 0) and (line[Length(line)] = #13) then
-        line := Copy(line, 1, Length(line) - 1);
-      Add(line);
-      line := '';
-    end
-    else
-      line := line + c;
+  BeginUpdate;
+  try
+    Clear;
+    AddText(Value);
+  finally
+    EndUpdate;
   end;
-  if line <> '' then Add(line);
+end;
+
+{ a line ends at LF, CR or CR LF, or at LineBreak when that is set }
+procedure TStrings.AddText(const S: string);
+var i, start, n, w: Integer;
+begin
+  n := Length(S);
+  start := 1;
+  i := 1;
+  BeginUpdate;
+  try
+    while i <= n do
+    begin
+      w := 0;
+      if FLineBreak <> '' then
+      begin
+        if (S[i] = FLineBreak[1]) and (Copy(S, i, Length(FLineBreak)) = FLineBreak) then w := Length(FLineBreak);
+      end
+      else if S[i] = #10 then w := 1
+      else if S[i] = #13 then
+      begin
+        w := 1;
+        if (i < n) and (S[i + 1] = #10) then w := 2;
+      end;
+      if w = 0 then Inc(i)
+      else begin
+        Self.Add(Copy(S, start, i - start));
+        i := i + w;
+        start := i;
+      end;
+    end;
+    if start <= n then Self.Add(Copy(S, start, n - start + 1));
+  finally
+    EndUpdate;
+  end;
 end;
 
 constructor TStrings.Create;
@@ -1518,7 +2118,7 @@ begin
   begin
     if i > 0 then r := r + delim;
     item := Get(i);
-    needQuote := False;
+    needQuote := AlwaysQuote;
     for j := 1 to Length(item) do
     begin
       ch := item[j];
@@ -1545,14 +2145,33 @@ begin
   Result := r;
 end;
 
+type
+  TStringsClass = class of TStrings;
+
+function TStrings.NewOfThisClass: TStrings;
+begin
+  Result := TStringsClass(ClassType).Create;
+end;
+
 procedure TStrings.ParseDelimited(const Value: string; delim, quote: Char;
+                                  strict: Boolean);
+begin
+  BeginUpdate;
+  try
+    Clear;
+    AddDelimited(Value, delim, quote, strict);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TStrings.AddDelimited(const Value: string; delim, quote: Char;
                                   strict: Boolean);
 var
   i, n: Integer;
   item: string;
   ch: Char;
 begin
-  Clear;
   n := Length(Value);
   i := 1;
   { An empty (or, when non-strict, all-whitespace) input is a list of NO items,
@@ -1658,12 +2277,11 @@ begin
 end;
 
 function TStrings.GetValueFromIndex(Index: Integer): string;
-var s, n: string;
+var s: string;
 begin
+  { without a separator Pos gives 0: the whole line }
   s := Get(Index);
-  n := GetName(Index);
-  if n = '' then GetValueFromIndex := s
-  else GetValueFromIndex := Copy(s, Length(n) + 2, Length(s));
+  GetValueFromIndex := Copy(s, Pos(NameValueSeparator, s) + 1, Length(s));
 end;
 
 { Note the asymmetry with SetValue below, which is FPC's and not a slip:
@@ -1707,21 +2325,282 @@ begin
   else Put(i, Name + NameValueSeparator + Value);
 end;
 
-procedure TStrings.Assign(Source: TStrings);
-var i: Integer;
+procedure TStrings.Assign(Source: TPersistent);
+var src: TStrings;
 begin
-  Clear;
-  if Source = nil then Exit;
-  for i := 0 to Source.Count - 1 do
-    AddObject(Source.Strings[i], Source.Objects[i]);
+  if (Source <> nil) and not (Source is TStrings) then begin inherited Assign(Source); Exit; end;
+  BeginUpdate;
+  try
+    Clear;
+    if Source = nil then Exit;
+    src := TStrings(Source);
+    NameValueSeparator := src.NameValueSeparator;
+    Delimiter := src.Delimiter;
+    QuoteChar := src.QuoteChar;
+    StrictDelimiter := src.StrictDelimiter;
+    FLineBreak := src.FLineBreak;
+    AddStrings(src);
+  finally
+    EndUpdate;
+  end;
 end;
 
 procedure TStrings.AddStrings(Source: TStrings);
 var i: Integer;
 begin
   if Source = nil then Exit;
-  for i := 0 to Source.Count - 1 do
-    AddObject(Source.Strings[i], Source.Objects[i]);
+  BeginUpdate;
+  try
+    for i := 0 to Source.Count - 1 do
+      AddObject(Source.Strings[i], Source.Objects[i]);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TStrings.AddStrings(Source: TStrings; ClearFirst: Boolean);
+begin
+  BeginUpdate;
+  try
+    if ClearFirst then Clear;
+    AddStrings(Source);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TStrings.AddStrings(const Source: array of string);
+var i: Integer;
+begin
+  BeginUpdate;
+  try
+    for i := 0 to High(Source) do Self.Add(Source[i]);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TStrings.AddStrings(const Source: array of string; ClearFirst: Boolean);
+begin
+  BeginUpdate;
+  try
+    if ClearFirst then Clear;
+    AddStrings(Source);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TStrings.SetStrings(Source: TStrings);
+begin
+  AddStrings(Source, True);
+end;
+
+procedure TStrings.SetStrings(const Source: array of string);
+begin
+  AddStrings(Source, True);
+end;
+
+procedure TStrings.InsertObject(Index: Integer; const S: string; AObject: TObject);
+begin
+  Self.Insert(Index, S);
+  PutObject(Index, AObject);
+end;
+
+procedure TStrings.AddCommaText(const S: string);
+begin
+  AddDelimited(S, ',', '"', False);
+end;
+
+procedure TStrings.AddDelimitedText(const S: string; ADelimiter: Char; AStrictDelimiter: Boolean);
+begin
+  AddDelimited(S, ADelimiter, QuoteChar, AStrictDelimiter);
+end;
+
+procedure TStrings.AddDelimitedText(const S: string);
+begin
+  AddDelimited(S, Delimiter, QuoteChar, StrictDelimiter);
+end;
+
+function TStrings.ExtractName(const S: string): string;
+var p: Integer;
+begin
+  p := Pos(NameValueSeparator, S);
+  if p = 0 then Result := '' else Result := Copy(S, 1, p - 1);
+end;
+
+procedure TStrings.GetNameValue(Index: Integer; out AName, AValue: string);
+begin
+  AName := GetName(Index);
+  AValue := GetValueFromIndex(Index);
+end;
+
+function TStrings.IndexOf(const S: string; aStart: Integer): Integer;
+var i: Integer;
+begin
+  if aStart < 0 then
+  begin
+    aStart := GetCount + aStart;
+    if aStart < 0 then aStart := 0;
+  end;
+  for i := aStart to GetCount - 1 do
+    if CompareStrings(Get(i), S) = 0 then Exit(i);
+  Result := -1;
+end;
+
+function TStrings.LastIndexOf(const S: string; aStart: Integer): Integer;
+begin
+  if aStart < 0 then
+  begin
+    aStart := GetCount + aStart;
+    if aStart < 0 then aStart := 0;
+  end;
+  Result := aStart;
+  if Result >= GetCount - 1 then Result := GetCount - 1;
+  while (Result >= 0) and (CompareStrings(Get(Result), S) <> 0) do Dec(Result);
+end;
+
+function TStrings.LastIndexOf(const S: string): Integer;
+begin
+  Result := LastIndexOf(S, GetCount - 1);
+end;
+
+function TStrings.ToStringArray(aStart, aEnd: Integer): TStringArray;
+var i: Integer;
+begin
+  Result := nil;
+  if aStart > aEnd then Exit;
+  SetLength(Result, aEnd - aStart + 1);
+  for i := aStart to aEnd do Result[i - aStart] := Get(i);
+end;
+
+function TStrings.ToStringArray: TStringArray;
+begin
+  Result := ToStringArray(0, GetCount - 1);
+end;
+
+{ a negative end counts from the last line }
+procedure TStrings.Fill(const aValue: string; aStart, aEnd: Integer);
+var i: Integer;
+begin
+  if aEnd < 0 then aEnd := GetCount + aEnd;
+  if aEnd >= GetCount then aEnd := GetCount - 1;
+  for i := aStart to aEnd do Put(i, aValue);
+end;
+
+procedure TStrings.Filter(aFilter: TStringsFilterMethod; aList: TStrings);
+var i: Integer;
+begin
+  for i := 0 to GetCount - 1 do
+    if aFilter(Get(i)) then aList.Add(Get(i));
+end;
+
+{ a new list of the same class }
+function TStrings.Filter(aFilter: TStringsFilterMethod): TStrings;
+begin
+  Result := NewOfThisClass;
+  Filter(aFilter, Result);
+end;
+
+procedure TStrings.Map(aMap: TStringsMapMethod; aList: TStrings);
+var i: Integer;
+begin
+  for i := 0 to GetCount - 1 do aList.Add(aMap(Get(i)));
+end;
+
+function TStrings.Map(aMap: TStringsMapMethod): TStrings;
+begin
+  Result := NewOfThisClass;
+  Map(aMap, Result);
+end;
+
+function TStrings.Reduce(aReduceMethod: TStringsReduceMethod; const startingValue: string): string;
+var i: Integer;
+begin
+  Result := startingValue;
+  for i := 0 to GetCount - 1 do Result := aReduceMethod(Result, Get(i));
+end;
+
+procedure TStrings.ForEach(aCallback: TStringsForEachMethod);
+var i: Integer;
+begin
+  for i := 0 to GetCount - 1 do aCallback(Get(i));
+end;
+
+procedure TStrings.ForEach(aCallback: TStringsForEachMethodEx);
+var i: Integer;
+begin
+  for i := 0 to GetCount - 1 do aCallback(Get(i), i);
+end;
+
+procedure TStrings.Reverse(aList: TStrings);
+var i: Integer;
+begin
+  for i := GetCount - 1 downto 0 do aList.Add(Get(i));
+end;
+
+function TStrings.Reverse: TStrings;
+begin
+  Result := NewOfThisClass;
+  Reverse(Result);
+end;
+
+procedure TStrings.Slice(fromIndex: Integer; aList: TStrings);
+var i: Integer;
+begin
+  for i := fromIndex to GetCount - 1 do aList.Add(Get(i));
+end;
+
+function TStrings.Slice(fromIndex: Integer): TStrings;
+begin
+  Result := NewOfThisClass;
+  Slice(fromIndex, Result);
+end;
+
+function TStrings.Pop: string;
+var n: Integer;
+begin
+  Result := '';
+  n := GetCount;
+  if n = 0 then Exit;
+  Result := Get(n - 1);
+  Self.Delete(n - 1);
+end;
+
+function TStrings.Shift: string;
+begin
+  Result := '';
+  if GetCount = 0 then Exit;
+  Result := Get(0);
+  Self.Delete(0);
+end;
+
+function TStrings.GetLineBreak: string;
+begin
+  if FLineBreak = '' then Result := LineEnding else Result := FLineBreak;
+end;
+
+function TStrings.GetTrailingLineBreak: Boolean;
+begin
+  Result := not FNoLastBreak;
+end;
+
+procedure TStrings.SetTrailingLineBreak(Value: Boolean);
+begin
+  FNoLastBreak := not Value;
+end;
+
+procedure TStrings.SetUpdateState(Updating: Boolean);
+begin
+end;
+
+function TStrings.GetCapacity: Integer;
+begin
+  Result := GetCount;
+end;
+
+procedure TStrings.SetCapacity(NewCapacity: Integer);
+begin
 end;
 
 procedure TStrings.LoadFromStream(Stream: TStream);
@@ -1801,28 +2680,42 @@ end;
 procedure TStrings.Exchange(Index1, Index2: Integer);
 var s: string; o: TObject;
 begin
-  s := Get(Index1); o := GetObject(Index1);
-  Put(Index1, Get(Index2)); PutObject(Index1, GetObject(Index2));
-  Put(Index2, s); PutObject(Index2, o);
+  BeginUpdate;
+  try
+    s := Get(Index1); o := GetObject(Index1);
+    Put(Index1, Get(Index2)); PutObject(Index1, GetObject(Index2));
+    Put(Index2, s); PutObject(Index2, o);
+  finally
+    EndUpdate;
+  end;
 end;
 
 procedure TStrings.Move(CurIndex, NewIndex: Integer);
 var s: string; o: TObject;
 begin
   if CurIndex = NewIndex then Exit;
-  s := Get(CurIndex); o := GetObject(CurIndex);
-  Self.Delete(CurIndex);
-  Self.Insert(NewIndex, s);
-  PutObject(NewIndex, o);
+  BeginUpdate;
+  try
+    s := Get(CurIndex); o := GetObject(CurIndex);
+    PutObject(CurIndex, nil);   { an owning list must not free it }
+    Self.Delete(CurIndex);
+    Self.Insert(NewIndex, s);
+    PutObject(NewIndex, o);
+  finally
+    EndUpdate;
+  end;
 end;
 
 procedure TStrings.BeginUpdate;
 begin
-  { no change notification exists to hold back }
+  if FUpdateCount = 0 then SetUpdateState(True);
+  Inc(FUpdateCount);
 end;
 
 procedure TStrings.EndUpdate;
 begin
+  if FUpdateCount > 0 then Dec(FUpdateCount);
+  if FUpdateCount = 0 then SetUpdateState(False);
 end;
 
 { ============================ TStringList ============================ }
@@ -1832,40 +2725,104 @@ begin
   Result := FCount;
 end;
 
+procedure TStringList.CheckIndex(Index: Integer);
+begin
+  if (Index < 0) or (Index >= FCount) then
+    raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index]);
+end;
+
+procedure TStringList.Changed;
+begin
+  if (FUpdateCount = 0) and Assigned(FOnChange) then FOnChange(Self);
+end;
+
+procedure TStringList.Changing;
+begin
+  if (FUpdateCount = 0) and Assigned(FOnChanging) then FOnChanging(Self);
+end;
+
+procedure TStringList.SetUpdateState(Updating: Boolean);
+begin
+  if Updating then Changing else Changed;
+end;
+
+function TStringList.GetCapacity: Integer;
+begin
+  Result := Length(FList);
+end;
+
+procedure TStringList.SetCapacity(NewCapacity: Integer);
+begin
+  if NewCapacity < 0 then raise EStringListError.CreateFmt('List capacity (%d) exceeded.', [NewCapacity]);
+  if NewCapacity >= FCount then SetLength(FList, NewCapacity);
+end;
+
+destructor TStringList.Destroy;
+begin
+  FOnChange := nil;
+  FOnChanging := nil;
+  Clear;
+  inherited Destroy;
+end;
+
 function TStringList.Get(Index: Integer): string;
 begin
-  if (Index >= 0) and (Index < FCount) then Result := FList[Index].FStr
-  else Result := '';
+  CheckIndex(Index);
+  Result := FList[Index].FStr;
 end;
 
 function TStringList.GetObject(Index: Integer): TObject;
 begin
-  if (Index >= 0) and (Index < FCount) then Result := FList[Index].FObj
-  else Result := nil;
+  CheckIndex(Index);
+  Result := FList[Index].FObj;
 end;
 
 procedure TStringList.Put(Index: Integer; const S: string);
 begin
-  if (Index >= 0) and (Index < FCount) then FList[Index].FStr := S;
+  if FSorted then raise EStringListError.Create('Operation not allowed on sorted list');
+  CheckIndex(Index);
+  Changing;
+  FList[Index].FStr := S;
+  Changed;
 end;
 
 procedure TStringList.PutObject(Index: Integer; AObject: TObject);
 begin
-  if (Index >= 0) and (Index < FCount) then FList[Index].FObj := AObject;
+  CheckIndex(Index);
+  Changing;
+  FList[Index].FObj := AObject;
+  Changed;
 end;
 
 procedure TStringList.Clear;
+var i: Integer; o: TObject;
 begin
+  if FCount = 0 then begin SetLength(FList, 0); Exit; end;
+  Changing;
+  if FOwnsObjects then
+    for i := 0 to FCount - 1 do
+    begin
+      o := FList[i].FObj;
+      FList[i].FObj := nil;
+      o.Free;
+    end;
   SetLength(FList, 0);
   FCount := 0;
+  Changed;
 end;
 
 procedure TStringList.Delete(Index: Integer);
-var i: Integer;
+var i: Integer; o: TObject;
 begin
-  if (Index < 0) or (Index >= FCount) then Exit;
+  CheckIndex(Index);
+  Changing;
+  o := FList[Index].FObj;
   for i := Index to FCount - 2 do FList[i] := FList[i + 1];
   FCount := FCount - 1;
+  FList[FCount].FStr := '';
+  FList[FCount].FObj := nil;
+  if FOwnsObjects then o.Free;
+  Changed;
 end;
 
 procedure TStringList.Insert(Index: Integer; const S: string);
@@ -1874,7 +2831,7 @@ begin
     binary search depends on, so FPC refuses it outright rather than silently
     leaving the list unsorted-but-marked-sorted. Add is the sorted entry point. }
   if FSorted then
-    raise Exception.Create('TStringList: Insert not allowed on a sorted list');
+    raise EStringListError.Create('Operation not allowed on sorted list');
   InsertItem(Index, S);
 end;
 
@@ -1889,7 +2846,7 @@ end;
 function TStringList.CompareStrings(const S1, S2: string): Integer;
 begin
   if FCaseSensitive then Result := CompareStr(S1, S2)
-  else Result := CompareText(S1, S2);
+  else Result := AnsiCompareText(S1, S2);
 end;
 
 procedure TStringList.SetCaseSensitive(Value: Boolean);
@@ -1943,7 +2900,9 @@ end;
 procedure TStringList.InsertItem(Index: Integer; const S: string);
 var i: Integer;
 begin
-  if (Index < 0) or (Index > FCount) then Exit;
+  if (Index < 0) or (Index > FCount) then
+    raise EStringListError.CreateFmt('List index (%d) out of bounds', [Index]);
+  Changing;
   if FCount >= Length(FList) then
   begin
     if Length(FList) = 0 then SetLength(FList, 8)
@@ -1953,6 +2912,7 @@ begin
   FList[Index].FStr := S;
   FList[Index].FObj := nil;
   FCount := FCount + 1;
+  Changed;
 end;
 
 function TStringList.Add(const S: string): Integer;
@@ -1971,7 +2931,7 @@ begin
       adding — so AddObject on a duplicate retargets the object, as in FPC. }
     if FDuplicates = dupIgnore then begin Result := idx; Exit; end;
     if FDuplicates = dupError then
-      raise Exception.Create('TStringList: duplicate string ''' + S + '''');
+      raise EStringListError.Create('String list does not allow duplicates');
   end;
   InsertItem(idx, S);
   Result := idx;
@@ -2027,23 +2987,898 @@ begin
 end;
 
 procedure TStringList.Sort;
-var i, j: Integer; tmp: TStringItem;
+{ A merge sort: equal lines keep their order, and a long list does not take
+  quadratic time. Runs of up to 8 are sorted in place first. The entries move
+  as plain words: each is there once at the end, so no count changes. }
+type
+  TRaw = record s, o: Pointer; end;
+  PRaw = ^TRaw;
+var f: PRaw; tmp: array of TRaw; t: TRaw; i, j, lo, mid, hi, k, run: Integer;
 begin
-  { FPC does nothing here when the list is already Sorted — it is maintained
-    ordered on every Add, so re-sorting is at best wasted and at worst hides a
-    comparison change that should have gone through SetCaseSensitive. }
-  if FSorted then Exit;
-  { insertion sort, through CompareStrings so the ordering matches Find }
-  for i := 1 to FCount - 1 do
+  if FSorted or (FCount < 2) then Exit;
+  Changing;
+  f := PRaw(@FList[0]);
+  lo := 0;
+  while lo < FCount do
   begin
-    tmp := FList[i];
-    j := i - 1;
-    while (j >= 0) and (CompareStrings(FList[j].FStr, tmp.FStr) > 0) do
+    hi := lo + 7;
+    if hi >= FCount then hi := FCount - 1;
+    for i := lo + 1 to hi do
     begin
-      FList[j + 1] := FList[j];
-      j := j - 1;
+      j := i;
+      while (j > lo) and (CompareStrings(FList[j - 1].FStr, FList[j].FStr) > 0) do
+      begin
+        t := f[j]; f[j] := f[j - 1]; f[j - 1] := t;
+        Dec(j);
+      end;
     end;
-    FList[j + 1] := tmp;
+    lo := lo + 8;
+  end;
+  run := 8;
+  if FCount > run then SetLength(tmp, FCount);
+  while run < FCount do
+  begin
+    { merge from the list into tmp, and copy back what moved }
+    lo := 0;
+    while lo + run < FCount do
+    begin
+      mid := lo + run;
+      hi := mid + run;
+      if hi > FCount then hi := FCount;
+      if CompareStrings(FList[mid - 1].FStr, FList[mid].FStr) > 0 then
+      begin
+        i := lo; j := mid; k := lo;
+        while (i < mid) and (j < hi) do
+        begin
+          if CompareStrings(FList[i].FStr, FList[j].FStr) > 0 then
+          begin tmp[k] := f[j]; Inc(j); end
+          else
+          begin tmp[k] := f[i]; Inc(i); end;
+          Inc(k);
+        end;
+        { what is left on the right is in place already }
+        if i < mid then System.Move(f[i], f[k], (mid - i) * SizeOf(TRaw));
+        if k > lo then System.Move(tmp[lo], f[lo], (k - lo) * SizeOf(TRaw));
+      end;
+      lo := hi;
+    end;
+    run := run * 2;
+  end;
+  Changed;
+end;
+
+{ ---- TInterfacedPersistent ---- }
+
+function TInterfacedPersistent._AddRef: Integer; cdecl;
+begin
+  FindOwner;
+  if FOwnerInterface <> nil then Result := FOwnerInterface._AddRef else Result := -1;
+end;
+
+function TInterfacedPersistent._Release: Integer; cdecl;
+begin
+  if FOwnerInterface <> nil then Result := FOwnerInterface._Release else Result := -1;
+end;
+
+function TInterfacedPersistent.QueryInterface(constref IID: TGuid; out Obj): HResult; cdecl;
+begin
+  if GetInterface(IID, Obj) then Result := S_OK else Result := E_NOINTERFACE;
+end;
+
+procedure TInterfacedPersistent.FindOwner;
+var o: TPersistent;
+begin
+  if FOwnerInterface <> nil then Exit;
+  o := GetOwner;
+  if o <> nil then o.GetInterface(IInterface, FOwnerInterface);
+end;
+
+{ ---- TBits ---- }
+
+constructor TBits.Create(TheSize: LongInt = 0);
+begin
+  inherited Create;
+  FFindIndex := -1;
+  FFindState := True;
+  if TheSize > 0 then Grow(TheSize);
+end;
+
+procedure TBits.CheckBit(Bit: LongInt; InSize: Boolean);
+begin
+  if (Bit < 0) or (InSize and (Bit >= FBSize)) then
+    raise EBitsError.CreateFmt('Invalid bit index : %d', [Bit]);
+end;
+
+procedure TBits.Grow(NBit: LongInt);
+var n: Integer;
+begin
+  if NBit < 0 then raise EBitsError.CreateFmt('Invalid size for bit array : %d', [NBit]);
+  n := (NBit + 31) div 32;
+  if n > Length(FBits) then SetLength(FBits, n);
+  if NBit > FBSize then FBSize := NBit;
+end;
+
+procedure TBits.SetSize(Value: LongInt);
+var old, i: LongInt;
+begin
+  old := FBSize;
+  if Value < 0 then raise EBitsError.CreateFmt('Invalid size for bit array : %d', [Value]);
+  Grow(Value);
+  FBSize := Value;
+  { what a smaller size cuts off must read as off after growing again }
+  for i := Value to old - 1 do FBits[i shr 5] := FBits[i shr 5] and not (LongWord(1) shl (i and 31));
+end;
+
+function TBits.GetFSize: LongInt;
+begin
+  Result := Length(FBits);
+end;
+
+function TBits.Get(Bit: LongInt): Boolean;
+begin
+  CheckBit(Bit, True);
+  Result := (FBits[Bit shr 5] and (LongWord(1) shl (Bit and 31))) <> 0;
+end;
+
+procedure TBits.SetBit(Bit: LongInt; Value: Boolean);
+begin
+  if Value then SetOn(Bit) else Clear(Bit);
+end;
+
+procedure TBits.SetOn(Bit: LongInt);
+begin
+  CheckBit(Bit, False);
+  Grow(Bit + 1);
+  FBits[Bit shr 5] := FBits[Bit shr 5] or (LongWord(1) shl (Bit and 31));
+end;
+
+procedure TBits.Clear(Bit: LongInt);
+begin
+  CheckBit(Bit, False);
+  Grow(Bit + 1);
+  FBits[Bit shr 5] := FBits[Bit shr 5] and not (LongWord(1) shl (Bit and 31));
+end;
+
+procedure TBits.ClearAll;
+var i: Integer;
+begin
+  for i := 0 to High(FBits) do FBits[i] := 0;
+end;
+
+procedure TBits.CopyBits(BitSet: TBits);
+var i: Integer;
+begin
+  SetSize(BitSet.FBSize);
+  for i := 0 to High(FBits) do
+    if i <= High(BitSet.FBits) then FBits[i] := BitSet.FBits[i] else FBits[i] := 0;
+end;
+
+procedure TBits.AndBits(BitSet: TBits);
+var i: Integer;
+begin
+  for i := 0 to High(FBits) do
+    if i <= High(BitSet.FBits) then FBits[i] := FBits[i] and BitSet.FBits[i] else FBits[i] := 0;
+end;
+
+procedure TBits.OrBits(BitSet: TBits);
+var i: Integer;
+begin
+  Grow(BitSet.FBSize);
+  for i := 0 to High(BitSet.FBits) do FBits[i] := FBits[i] or BitSet.FBits[i];
+end;
+
+procedure TBits.XorBits(BitSet: TBits);
+var i: Integer;
+begin
+  Grow(BitSet.FBSize);
+  for i := 0 to High(BitSet.FBits) do FBits[i] := FBits[i] xor BitSet.FBits[i];
+end;
+
+{ switches off what is on in BitSet }
+procedure TBits.NotBits(BitSet: TBits);
+var i: Integer;
+begin
+  for i := 0 to High(FBits) do
+    if i <= High(BitSet.FBits) then FBits[i] := FBits[i] and not BitSet.FBits[i];
+end;
+
+function TBits.Equals(BitSet: TBits): Boolean;
+var i: Integer; a, b: LongWord;
+begin
+  for i := 0 to High(FBits) + Length(BitSet.FBits) do
+  begin
+    a := 0; b := 0;
+    if i <= High(FBits) then a := FBits[i];
+    if i <= High(BitSet.FBits) then b := BitSet.FBits[i];
+    if a <> b then Exit(False);
+  end;
+  Result := True;
+end;
+
+procedure TBits.SetIndex(Index: LongInt);
+begin
+  CheckBit(Index, True);
+  FFindIndex := Index;
+end;
+
+function TBits.Scan(from, step: LongInt): LongInt;
+begin
+  while (from >= 0) and (from < FBSize) do
+  begin
+    if Get(from) = FFindState then begin FFindIndex := from; Exit(from); end;
+    from := from + step;
+  end;
+  FFindIndex := -1;
+  Result := -1;
+end;
+
+function TBits.FindFirstBit(State: Boolean): LongInt;
+begin
+  FFindState := State;
+  FFindIndex := -1;
+  Result := Scan(0, 1);
+end;
+
+function TBits.FindNextBit: LongInt;
+begin
+  if FFindIndex < 0 then Exit(-1);
+  Result := Scan(FFindIndex + 1, 1);
+end;
+
+function TBits.FindPrevBit: LongInt;
+begin
+  if FFindIndex < 0 then Exit(-1);
+  Result := Scan(FFindIndex - 1, -1);
+end;
+
+function TBits.OpenBit: LongInt;
+var i: LongInt;
+begin
+  for i := 0 to FBSize - 1 do if not Get(i) then Exit(i);
+  Result := FBSize;
+end;
+
+{ ---- TThreadList ---- }
+
+constructor TThreadList.Create;
+begin
+  inherited Create;
+  FDuplicates := dupIgnore;
+  {$ifdef PXX_THREADSAFE}InitCriticalSection(FLock);{$endif}
+  FList := TList.Create;
+end;
+
+destructor TThreadList.Destroy;
+begin
+  LockList;
+  try
+    FList.Free;
+    inherited Destroy;
+  finally
+    UnlockList;
+  end;
+end;
+
+function TThreadList.LockList: TList;
+begin
+  {$ifdef PXX_THREADSAFE}EnterCriticalSection(FLock);{$endif}
+  Result := FList;
+end;
+
+procedure TThreadList.UnlockList;
+begin
+  {$ifdef PXX_THREADSAFE}LeaveCriticalSection(FLock);{$endif}
+end;
+
+procedure TThreadList.Add(Item: Pointer);
+begin
+  LockList;
+  try
+    if (FDuplicates = dupAccept) or (FList.IndexOf(Item) < 0) then FList.Add(Item)
+    else if FDuplicates = dupError then
+      raise EListError.Create('List does not allow duplicates ($0%x)');
+  finally
+    UnlockList;
+  end;
+end;
+
+procedure TThreadList.Clear;
+begin
+  LockList;
+  try
+    FList.Clear;
+  finally
+    UnlockList;
+  end;
+end;
+
+procedure TThreadList.Remove(Item: Pointer);
+begin
+  LockList;
+  try
+    FList.Remove(Item);
+  finally
+    UnlockList;
+  end;
+end;
+
+{ ---- TInterfaceList ---- }
+
+constructor TInterfaceListEnumerator.Create(AList: TInterfaceList);
+begin
+  inherited Create;
+  FList := AList;
+  FPosition := -1;
+end;
+
+function TInterfaceListEnumerator.GetCurrent: IInterface;
+begin
+  Result := FList[FPosition];
+end;
+
+function TInterfaceListEnumerator.MoveNext: Boolean;
+begin
+  Inc(FPosition);
+  Result := FPosition < FList.Count;
+end;
+
+constructor TInterfaceList.Create;
+begin
+  inherited Create;
+  {$ifdef PXX_THREADSAFE}InitCriticalSection(FLock);{$endif}
+end;
+
+destructor TInterfaceList.Destroy;
+begin
+  Clear;
+  {$ifdef PXX_THREADSAFE}DoneCriticalSection(FLock);{$endif}
+  inherited Destroy;
+end;
+
+procedure TInterfaceList.CheckIndex(i, limit: Integer);
+begin
+  if (i < 0) or (i >= limit) then ListIndexError(i);
+end;
+
+function TInterfaceList.Get(i: Integer): IInterface;
+begin
+  CheckIndex(i, FCount);
+  Result := FItems[i];
+end;
+
+procedure TInterfaceList.Put(i: Integer; item: IInterface);
+begin
+  CheckIndex(i, FCount);
+  FItems[i] := item;
+end;
+
+function TInterfaceList.GetCapacity: Integer;
+begin
+  Result := Length(FItems);
+end;
+
+function TInterfaceList.GetCount: Integer;
+begin
+  Result := FCount;
+end;
+
+procedure TInterfaceList.SetCapacity(NewCapacity: Integer);
+begin
+  if NewCapacity >= FCount then SetLength(FItems, NewCapacity);
+end;
+
+procedure TInterfaceList.SetCount(NewCount: Integer);
+var i: Integer;
+begin
+  if NewCount < 0 then ListIndexError(NewCount);
+  for i := NewCount to FCount - 1 do FItems[i] := nil;
+  if NewCount > Length(FItems) then SetLength(FItems, NewCount);
+  FCount := NewCount;
+end;
+
+procedure TInterfaceList.Clear;
+begin
+  FCount := 0;
+  SetLength(FItems, 0);
+end;
+
+procedure TInterfaceList.Delete(index: Integer);
+var i: Integer;
+begin
+  CheckIndex(index, FCount);
+  for i := index to FCount - 2 do FItems[i] := FItems[i + 1];
+  Dec(FCount);
+  FItems[FCount] := nil;
+end;
+
+procedure TInterfaceList.Exchange(index1, index2: Integer);
+var t: IInterface;
+begin
+  CheckIndex(index1, FCount);
+  CheckIndex(index2, FCount);
+  t := FItems[index1];
+  FItems[index1] := FItems[index2];
+  FItems[index2] := t;
+end;
+
+function TInterfaceList.First: IInterface;
+begin
+  Result := Get(0);
+end;
+
+function TInterfaceList.Last: IInterface;
+begin
+  Result := Get(FCount - 1);
+end;
+
+function TInterfaceList.GetEnumerator: TInterfaceListEnumerator;
+begin
+  Result := TInterfaceListEnumerator.Create(Self);
+end;
+
+function TInterfaceList.IndexOf(const item: IInterface): Integer;
+var i: Integer;
+begin
+  for i := 0 to FCount - 1 do if FItems[i] = item then Exit(i);
+  Result := -1;
+end;
+
+procedure TInterfaceList.Insert(i: Integer; item: IInterface);
+var k: Integer;
+begin
+  CheckIndex(i, FCount + 1);
+  if FCount >= Length(FItems) then SetLength(FItems, FCount * 2 + 4);
+  for k := FCount downto i + 1 do FItems[k] := FItems[k - 1];
+  FItems[i] := item;
+  Inc(FCount);
+end;
+
+function TInterfaceList.Add(item: IInterface): Integer;
+begin
+  Result := FCount;
+  Self.Insert(Result, item);
+end;
+
+function TInterfaceList.Remove(item: IInterface): Integer;
+begin
+  Result := IndexOf(item);
+  if Result >= 0 then Self.Delete(Result);
+end;
+
+procedure TInterfaceList.Lock;
+begin
+  {$ifdef PXX_THREADSAFE}EnterCriticalSection(FLock);{$endif}
+end;
+
+procedure TInterfaceList.Unlock;
+begin
+  {$ifdef PXX_THREADSAFE}LeaveCriticalSection(FLock);{$endif}
+end;
+
+{ ---- TCollectionItem ---- }
+
+constructor TCollectionItem.Create(ACollection: TCollection);
+begin
+  inherited Create;
+  SetCollection(ACollection);
+end;
+
+destructor TCollectionItem.Destroy;
+begin
+  SetCollection(nil);
+  inherited Destroy;
+end;
+
+function TCollectionItem.GetIndex: Integer;
+begin
+  if FCollection <> nil then Result := FCollection.FItems.IndexOf(Self) else Result := -1;
+end;
+
+procedure TCollectionItem.SetCollection(Value: TCollection);
+begin
+  if Value = FCollection then Exit;
+  if FCollection <> nil then FCollection.RemoveItem(Self);
+  if Value <> nil then Value.InsertItem(Self);
+end;
+
+procedure TCollectionItem.Changed(AllItems: Boolean);
+begin
+  if (FCollection <> nil) and (FCollection.FUpdateCount = 0) then
+    if AllItems then FCollection.Update(nil) else FCollection.Update(Self);
+end;
+
+function TCollectionItem.GetNamePath: string;
+begin
+  if FCollection <> nil then
+    Result := FCollection.GetNamePath + '[' + IntToStr(Index) + ']'
+  else
+    Result := ClassName;
+end;
+
+function TCollectionItem.GetOwner: TPersistent;
+begin
+  Result := FCollection;
+end;
+
+function TCollectionItem.GetDisplayName: string;
+begin
+  Result := ClassName;
+end;
+
+procedure TCollectionItem.SetDisplayName(const Value: string);
+begin
+  Changed(False);
+end;
+
+procedure TCollectionItem.SetIndex(Value: Integer);
+var cur: Integer;
+begin
+  cur := Index;
+  if (cur >= 0) and (cur <> Value) then
+  begin
+    FCollection.FItems.Move(cur, Value);
+    Changed(True);
+  end;
+end;
+
+{ ---- TCollection ---- }
+
+constructor TCollectionEnumerator.Create(ACollection: TCollection);
+begin
+  inherited Create;
+  FCollection := ACollection;
+  FPosition := -1;
+end;
+
+function TCollectionEnumerator.GetCurrent: TCollectionItem;
+begin
+  Result := FCollection.Items[FPosition];
+end;
+
+function TCollectionEnumerator.MoveNext: Boolean;
+begin
+  Inc(FPosition);
+  Result := FPosition < FCollection.Count;
+end;
+
+constructor TCollection.Create(AItemClass: TCollectionItemClass);
+begin
+  inherited Create;
+  FItemClass := AItemClass;
+  FItems := TFPList.Create;
+end;
+
+destructor TCollection.Destroy;
+begin
+  FUpdateCount := 1;   { no Update calls on the way down }
+  if FItems <> nil then Clear;
+  FItems.Free;
+  inherited Destroy;
+end;
+
+function TCollection.Owner: TPersistent;
+begin
+  Result := GetOwner;
+end;
+
+function TCollection.GetCount: Integer;
+begin
+  Result := FItems.Count;
+end;
+
+function TCollection.GetEnumerator: TCollectionEnumerator;
+begin
+  Result := TCollectionEnumerator.Create(Self);
+end;
+
+function TCollection.GetNamePath: string;
+var o: TPersistent;
+begin
+  o := GetOwner;
+  if (o <> nil) and (FPropName <> '') and (o.GetNamePath <> '') then Result := o.GetNamePath + '.' + FPropName
+  else Result := ClassName;
+end;
+
+procedure TCollection.Changed;
+begin
+  if FUpdateCount = 0 then Update(nil);
+end;
+
+procedure TCollection.Update(Item: TCollectionItem);
+begin
+end;
+
+procedure TCollection.SetItemName(Item: TCollectionItem);
+begin
+end;
+
+procedure TCollection.Notify(Item: TCollectionItem; Action: TCollectionNotification);
+begin
+end;
+
+function TCollection.GetItem(Index: Integer): TCollectionItem;
+begin
+  Result := TCollectionItem(FItems[Index]);
+end;
+
+procedure TCollection.SetItem(Index: Integer; Value: TCollectionItem);
+begin
+  TCollectionItem(FItems[Index]).Assign(Value);
+end;
+
+procedure TCollection.InsertItem(Item: TCollectionItem);
+begin
+  if not (Item is FItemClass) then Exit;
+  FItems.Add(Item);
+  Item.FCollection := Self;
+  Item.FID := FNextID;
+  Inc(FNextID);
+  SetItemName(Item);
+  Notify(Item, cnAdded);
+  Changed;
+end;
+
+procedure TCollection.RemoveItem(Item: TCollectionItem);
+var i: Integer;
+begin
+  Notify(Item, cnExtracting);
+  { mostly the last one }
+  i := FItems.Count - 1;
+  while (i >= 0) and (FItems[i] <> Pointer(Item)) do Dec(i);
+  if i >= 0 then FItems.Delete(i);
+  Item.FCollection := nil;
+  Changed;
+end;
+
+function TCollection.Add: TCollectionItem;
+begin
+  Result := FItemClass.Create(Self);
+end;
+
+function TCollection.Insert(Index: Integer): TCollectionItem;
+begin
+  Result := Add;
+  Result.Index := Index;
+end;
+
+procedure TCollection.Assign(Source: TPersistent);
+var i: Integer;
+begin
+  if not (Source is TCollection) then begin inherited Assign(Source); Exit; end;
+  BeginUpdate;
+  try
+    Clear;
+    for i := 0 to TCollection(Source).Count - 1 do Self.Add.Assign(TCollection(Source).Items[i]);
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TCollection.BeginUpdate;
+begin
+  Inc(FUpdateCount);
+end;
+
+procedure TCollection.EndUpdate;
+begin
+  if FUpdateCount > 0 then Dec(FUpdateCount);
+  Changed;
+end;
+
+procedure TCollection.Clear;
+begin
+  if FItems.Count = 0 then Exit;
+  BeginUpdate;
+  try
+    while FItems.Count > 0 do TCollectionItem(FItems.Last).Free;
+  finally
+    EndUpdate;
+  end;
+end;
+
+procedure TCollection.Delete(Index: Integer);
+var it: TCollectionItem;
+begin
+  it := TCollectionItem(FItems[Index]);
+  Notify(it, cnDeleting);
+  it.Free;
+end;
+
+function TCollection.FindItemID(ID: Integer): TCollectionItem;
+var i: Integer;
+begin
+  for i := 0 to FItems.Count - 1 do
+  begin
+    Result := TCollectionItem(FItems[i]);
+    if Result.FID = ID then Exit;
+  end;
+  Result := nil;
+end;
+
+procedure TCollection.Exchange(const Index1, Index2: Integer);
+begin
+  FItems.Exchange(Index1, Index2);
+end;
+
+procedure TCollection.Move(const Index1, Index2: Integer);
+begin
+  Items[Index1].Index := Index2;
+end;
+
+procedure TCollection.Sort(const Compare: TCollectionSortCompare);
+begin
+  BeginUpdate;
+  try
+    FItems.Sort(TListSortCompare(Compare));
+  finally
+    EndUpdate;
+  end;
+end;
+
+constructor TOwnedCollection.Create(AOwner: TPersistent; AItemClass: TCollectionItemClass);
+begin
+  FOwner := AOwner;
+  inherited Create(AItemClass);
+end;
+
+function TOwnedCollection.GetOwner: TPersistent;
+begin
+  Result := FOwner;
+end;
+
+{ ---- the class registry ---- }
+
+var
+  RegNames: array of string;
+  RegClasses: array of TPersistentClass;
+
+procedure RegisterClassAlias(AClass: TPersistentClass; const Alias: string);
+var i: Integer;
+begin
+  for i := 0 to High(RegNames) do
+    if SameText(RegNames[i], Alias) then
+      if RegClasses[i] = AClass then Exit;
+  SetLength(RegNames, Length(RegNames) + 1);
+  SetLength(RegClasses, Length(RegNames));
+  RegNames[High(RegNames)] := Alias;
+  RegClasses[High(RegNames)] := AClass;
+end;
+
+procedure RegisterClass(AClass: TPersistentClass);
+var old: TPersistentClass;
+begin
+  old := GetClass(AClass.ClassName);
+  if (old <> nil) and (old <> AClass) then
+    raise EFilerError.CreateFmt('A class named "%s" already exists', [AClass.ClassName]);
+  RegisterClassAlias(AClass, AClass.ClassName);
+end;
+
+procedure RegisterClasses(const AClasses: array of TPersistentClass);
+var i: Integer;
+begin
+  for i := 0 to High(AClasses) do RegisterClass(AClasses[i]);
+end;
+
+procedure UnRegisterClass(AClass: TPersistentClass);
+var i, n: Integer;
+begin
+  n := 0;
+  for i := 0 to High(RegNames) do
+    if RegClasses[i] <> AClass then
+    begin
+      RegNames[n] := RegNames[i];
+      RegClasses[n] := RegClasses[i];
+      Inc(n);
+    end;
+  SetLength(RegNames, n);
+  SetLength(RegClasses, n);
+end;
+
+function GetClass(const AClassName: string): TPersistentClass;
+var i: Integer;
+begin
+  for i := 0 to High(RegNames) do
+    if SameText(RegNames[i], AClassName) then Exit(RegClasses[i]);
+  Result := nil;
+end;
+
+function FindClass(const AClassName: string): TPersistentClass;
+begin
+  Result := GetClass(AClassName);
+  if Result = nil then raise EClassNotFound.CreateFmt('Class "%s" not found', [AClassName]);
+end;
+
+{ ---- small helpers ---- }
+
+function IdentToInt(const Ident: string; out Int: LongInt; const Map: array of TIdentMapEntry): Boolean;
+var i: Integer;
+begin
+  for i := 0 to High(Map) do
+    if SameText(Map[i].Name, Ident) then begin Int := Map[i].Value; Exit(True); end;
+  Result := False;
+end;
+
+function IntToIdent(Int: LongInt; var Ident: string; const Map: array of TIdentMapEntry): Boolean;
+var i: Integer;
+begin
+  for i := 0 to High(Map) do
+    if Map[i].Value = Int then begin Ident := Map[i].Name; Exit(True); end;
+  Result := False;
+end;
+
+function LineStart(Buffer, BufPos: PChar): PChar;
+begin
+  Result := BufPos;
+  while Result > Buffer do
+  begin
+    Dec(Result);
+    if Result^ = #10 then begin Inc(Result); Exit; end;
+  end;
+end;
+
+procedure BinToHex(BinValue, HexValue: PChar; BinBufSize: Integer);
+const Digits: array[0..15] of Char = '0123456789ABCDEF';
+var i: Integer;
+begin
+  for i := 0 to BinBufSize - 1 do
+  begin
+    HexValue[i * 2] := Digits[Ord(BinValue[i]) shr 4];
+    HexValue[i * 2 + 1] := Digits[Ord(BinValue[i]) and 15];
+  end;
+end;
+
+function HexToBin(HexValue, BinValue: PChar; BinBufSize: Integer): Integer;
+
+  function Nibble(c: Char): Integer;
+  begin
+    case c of
+      '0'..'9': Nibble := Ord(c) - 48;
+      'a'..'f': Nibble := Ord(c) - 87;
+      'A'..'F': Nibble := Ord(c) - 55;
+    else Nibble := -1;
+    end;
+  end;
+
+var h, l: Integer;
+begin
+  Result := 0;
+  while Result < BinBufSize do
+  begin
+    h := Nibble(HexValue[Result * 2]);
+    if h < 0 then Exit;
+    l := Nibble(HexValue[Result * 2 + 1]);
+    if l < 0 then Exit;
+    BinValue[Result] := Chr(h * 16 + l);
+    Inc(Result);
+  end;
+end;
+
+function ExtractStrings(Separators, WhiteSpace: TSysCharSet; Content: PChar; Strings: TStrings; AddEmptyStrings: Boolean = False): Integer;
+var p, start: PChar; quote: Char; item: string;
+begin
+  Result := 0;
+  p := Content;
+  if (p = nil) or (p^ = #0) then Exit;
+  while True do
+  begin
+    while (p^ <> #0) and (p^ in WhiteSpace) do Inc(p);
+    start := p;
+    quote := #0;
+    while (p^ <> #0) and ((quote <> #0) or not ((p^ in Separators) or (p^ = #10) or (p^ = #13))) do
+    begin
+      if quote <> #0 then begin if p^ = quote then quote := #0; end
+      else if (p^ = '"') or (p^ = #39) then quote := p^;
+      Inc(p);
+    end;
+    if (p > start) or AddEmptyStrings then
+    begin
+      SetString(item, start, p - start);
+      Inc(Result);
+      if Strings <> nil then Strings.Add(item);
+    end;
+    if p^ = #0 then Break;
+    Inc(p);
+    if p^ = #0 then Break;
   end;
 end;
 

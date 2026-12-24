@@ -10213,6 +10213,29 @@ begin
   Result := rvar;
 end;
 
+function NodeIsInterface(node: Integer): Boolean;
+{ True iff the node is an interface-typed value (a single instance pointer). }
+var rec: Integer;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  if IntToTypeKind(ASTTk[node]) <> tyRecord then Exit;
+  rec := ResolveNodeRec(node);
+  Result := (rec >= REC_UCLASS_BASE) and UClsIsInterface[rec - REC_UCLASS_BASE];
+end;
+
+function IRIntfInstanceWord(node: Integer): Integer;
+{ The instance pointer of an interface value — which, an interface value BEING a
+  single instance pointer (FPC's ABI), is just the value itself. Used for identity
+  comparison. A non-interface operand (a nil literal) lowers to its plain value, so
+  `iface = nil` compares against 0. }
+begin
+  if NodeIsInterface(node) then
+    Result := IRAppend(IR_LOAD_MEM, IRLowerAddress(node), -1, -1, 0, Ord(tyPointer))
+  else
+    Result := IRLowerAST(node);
+end;
+
 function IRMaterializeIntfCast(node: Integer; doTrap: Boolean): Integer;
 { Build the interface value for `obj as IFoo` (or an implicit class->interface
   coercion) into a hidden interface temp; return the temp's symbol.
@@ -10234,17 +10257,11 @@ begin
   ASTLiftedVar[node] := tmpSym;
 
   instSym := AllocVar('', tyPointer);
-  { The instance is a single pointer. A plain object/interface-var operand lowers
-    straight to that pointer, but an interface `as`-cast operand lowers to the
-    ADDRESS of its temp (see the AN_AS_CAST value path) — so a nested
-    `(x as IA) as IB` would store the temp's address as the "instance" and the
-    trap below would read the wrong word and Halt 1 on a valid cast. Deref it to
-    recover the instance value. See bug-pascal-nested-interface-as-cast. }
-  if (ASTKind[ASTLeft[node]] = AN_AS_CAST) and
-     UClsIsInterface[Integer(ASTIVal[ASTLeft[node]])] then
-    instVal := IRAppend(IR_LOAD_MEM, IRLowerAST(ASTLeft[node]), -1, -1, 0, Ord(tyPointer))
-  else
-    instVal := IRLowerAST(ASTLeft[node]);
+  { The instance is a single pointer. An interface operand that is no variable
+    (a nested cast, a call: `(List[0] as IFoo).Id`) lowers to the ADDRESS of its
+    temp, which was stored as the instance and crashed. See
+    bug-pascal-nested-interface-as-cast. }
+  instVal := IRIntfInstanceWord(ASTLeft[node]);
   IRAppend(IR_STORE_SYM, instSym, instVal, -1, 0, Ord(tyPointer));
 
   { RELEASE WHAT THE TEMP ALREADY HOLDS, BEFORE OVERWRITING IT. The temp is
@@ -10340,33 +10357,18 @@ begin
       IRAppend(IR_JUMP, endLbl, -1, -1, 0, 0);     { implements it -> no trap }
       IRAppend(IR_LABEL, -1, -1, -1, skipLbl, 0);
     end;
-  { non-nil instance whose class implements no matching interface: a bad cast. }
-  IRAppend(IR_TERMINATE, IRAppend(IR_CONST_INT, -1, -1, -1, 1, Ord(tyInteger)), -1, -1, AN_HALT, 0);
+  { non-nil instance whose class implements no matching interface: a bad cast,
+    reported like a failed class downcast (see AN_AS_CAST) }
+  c := FindProc('PXXInvalidCast');
+  if c >= 0 then
+  begin
+    lv := IRAppendCall(c, -1, -1, Ord(tyUnknown));
+    IRIVal[lv] := 1;
+  end
+  else
+    IRAppend(IR_TERMINATE, IRAppend(IR_CONST_INT, -1, -1, -1, 1, Ord(tyInteger)), -1, -1, AN_HALT, 0);
   IRAppend(IR_LABEL, -1, -1, -1, endLbl, 0);
   Result := tmpSym;
-end;
-
-function NodeIsInterface(node: Integer): Boolean;
-{ True iff the node is an interface-typed value (a single instance pointer). }
-var rec: Integer;
-begin
-  Result := False;
-  if node < 0 then Exit;
-  if IntToTypeKind(ASTTk[node]) <> tyRecord then Exit;
-  rec := ResolveNodeRec(node);
-  Result := (rec >= REC_UCLASS_BASE) and UClsIsInterface[rec - REC_UCLASS_BASE];
-end;
-
-function IRIntfInstanceWord(node: Integer): Integer;
-{ The instance pointer of an interface value — which, an interface value BEING a
-  single instance pointer (FPC's ABI), is just the value itself. Used for identity
-  comparison. A non-interface operand (a nil literal) lowers to its plain value, so
-  `iface = nil` compares against 0. }
-begin
-  if NodeIsInterface(node) then
-    Result := IRAppend(IR_LOAD_MEM, IRLowerAddress(node), -1, -1, 0, Ord(tyPointer))
-  else
-    Result := IRLowerAST(node);
 end;
 
 { Runtime mutation of one bit of a 32-byte set: set (isIncl) or clear bit `val`

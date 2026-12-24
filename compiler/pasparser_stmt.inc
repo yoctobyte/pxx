@@ -4245,6 +4245,42 @@ begin
         SL_OFF_SLOTS + 8 * SymGenSlot[Procs[procIdx].Params[i].SymIdx] + 1;
 end;
 
+function CallThenSelectorHere: Boolean;
+{ CurTok names a routine: does a `.`, `^` or `[` follow its call? }
+var i, depth: Integer;
+begin
+  i := TokPos;
+  if Tokens[i].Kind = tkLParen then
+  begin
+    depth := 0;
+    repeat
+      if Tokens[i].Kind = tkLParen then Inc(depth)
+      else if Tokens[i].Kind = tkRParen then Dec(depth);
+      Inc(i);
+    until (depth = 0) or (Tokens[i].Kind = tkEOF);
+  end;
+  Result := Tokens[i].Kind in [tkDot, tkCaret, tkLBrack];
+end;
+
+function ParseCallChainStatement: Integer;
+{ A statement that starts with a call and goes on with its result. The
+  expression parser reads the chain; a call of a procedure at its end is no
+  error in a statement (StmtCallDepth), and `:=` stores through it. }
+var target: Integer;
+begin
+  Inc(StmtCallDepth);
+  ParseExpr;
+  Dec(StmtCallDepth);
+  Result := CurASTNode;
+  if CurTok.Kind <> tkAssign then Exit;
+  target := Result;
+  Next;
+  ParseExpr;
+  Result := AllocNode(AN_ASSIGN);
+  ASTLeft[Result] := target;
+  ASTRight[Result] := CurASTNode;
+end;
+
 { `for c in <a string VALUE>` — materialise the string into a hidden local and
   run the ordinary iterable-VARIABLE loop over it, which is the one place a
   string's length and element load are lowered.
@@ -10249,43 +10285,9 @@ begin
             stores were silently DROPPED — the call was emitted and the rest of
             the statement skipped to the `;` with no diagnostic
             (bug-a-assignment-through-a-pointer-returned-by-a-function-call-is-dropped). }
-          frDot := Tokens[TokPos].Kind in [tkDot, tkCaret, tkLBrack];
-          if (not frDot) and (Tokens[TokPos].Kind = tkLParen) then
+          if CallThenSelectorHere then
           begin
-            { scan the matching ')' — a selector right after it makes this a
-              call-result selector statement }
-            i := TokPos; smMai := 0;
-            repeat
-              if Tokens[i].Kind = tkLParen then Inc(smMai)
-              else if Tokens[i].Kind = tkRParen then Dec(smMai);
-              Inc(i);
-            until (smMai = 0) or (Tokens[i].Kind = tkEOF);
-            frDot := Tokens[i].Kind in [tkDot, tkCaret, tkLBrack];
-          end;
-          if frDot then
-          begin
-            { A STATEMENT delegated to the expression parser, exactly like the
-              tkLParen branch — so the no-result-call check stands down for it.
-              `GetBox.Poke;` (test_stmt_call_result_selector_b318) is the shape,
-              and TRACK T caught it: gate.sh quick, gate.sh lib, 34 demos and
-              the whole fpc probe were green with this false positive in place.
-              Only the statement's own expression is wrapped; the RHS after a
-              trailing `:=` below is a genuine value context and stays checked. }
-            Inc(StmtCallDepth);
-            ParseExpr;
-            Dec(StmtCallDepth);
-            valNode := CurASTNode;
-            if CurTok.Kind = tkAssign then
-            begin
-              Next;
-              ParseExpr;
-              node := AllocNode(AN_ASSIGN);
-              ASTLeft[node] := valNode;
-              ASTRight[node] := CurASTNode;
-            end
-            else
-              node := valNode;
-            Result := node;
+            Result := ParseCallChainStatement;
             Exit;
           end;
         end;
@@ -10550,6 +10552,13 @@ begin
                (not UMethNameCanAbsorbVarRecTail(smci, name));
             if smArityBad then
               ErrorRecover('wrong number of parameters in call to ' + name);
+            { `Add.Assign(x);` and `Item(i).n := 5;`: the statement goes on
+              with the result, as after a free function above }
+            if (smmii >= 0) and (not smArityBad) and Procs[UMthProc_[smmii]].IsFunc and CallThenSelectorHere then
+            begin
+              Result := ParseCallChainStatement;
+              Exit;
+            end;
             if smmii >= 0 then
             begin
               EnforceMethVis(smmii, name);

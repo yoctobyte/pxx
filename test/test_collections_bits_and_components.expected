@@ -1,0 +1,44 @@
+n0 U n0 U n0 U n0 U n0 U 
+200 411 122 333 044 5TColTCol[1]TItTRUE
+U 
+0 1 2 3 4 n2 -1 n1 U n0 U U 5TRUETRUE
+n0 n0 n0 n0 n0 U 5TCol
+U n1 U n0 U 64
+-4 n1 -0 n1 -3 n1 -2 n1 U 
+-0 n1 -4 n1 -3 n1 -2 n1 -0 n1 -0 n1 
+41TRUEFALSE0 3940-1-1
+TRUE41
+5-1
+-1
+-10
+3113
+
+1
+1 
+:/0 p0:/0 :/0 q:/0 p0:/0 
+012p1TRUEFALSE
+1
+p1:q/1 q:q/1 p1:q/1 p0:q/1 
+0FALSE
+:/0 p0:/0 :/0 q:/0 p0:/0 
+TRUETRUETOwn
+0EBitsError Invalid bit index : 200
+1EComponentError Duplicate name: A component named "p1" already exists
+2EComponentError "9x" is not a valid component name
+3EClassNotFound Class "Nope" not found
+4EListError List index (9) out of bounds
+6EConvertError Cannot assign a TC to a TOwn.
+7EBitsError Invalid bit index : -2
+fine
+
+1
+2
+77
+alive
+ip 
+TRUE6TRUEfiveFALSE
+615A7E014aZ
+2
+3a,b,"""c,d"" e"
+4a,b,,"'c,d' e"
+FALSEFALSE2

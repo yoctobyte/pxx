@@ -20786,6 +20786,18 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/test_dce_keeps_methods_reached_by_data.pas $(TESTTMP)/dcekeep > /dev/null
 	$(TESTTMP)/dcekeep | diff -u test/test_dce_keeps_methods_reached_by_data.expected -
 	./$(COMPILER) --dce-why=MarkerNeverCalled test/test_dce_keeps_methods_reached_by_data.pas $(TESTTMP)/dcekeep2 2>&1 | grep -q "TNever.MarkerNeverCalled <- DROPPED"
+	./$(COMPILER) test/test_dateutils_iso8601_and_the_rest.pas $(TESTTMP)/durest > /dev/null
+	$(TESTTMP)/durest | diff -u test/test_dateutils_iso8601_and_the_rest.expected -
+	./$(COMPILER) test/test_string_lists_and_streams_in_full.pas $(TESTTMP)/clsstr > /dev/null
+	$(TESTTMP)/clsstr | diff -u test/test_string_lists_and_streams_in_full.expected -
+	./$(COMPILER) test/test_collections_bits_and_components.pas $(TESTTMP)/clscol > /dev/null
+	$(TESTTMP)/clscol | diff -u test/test_collections_bits_and_components.expected -
+	./$(COMPILER) test/test_a_statement_goes_on_after_a_method_call.pas $(TESTTMP)/stmchn > /dev/null
+	$(TESTTMP)/stmchn | diff -u test/test_a_statement_goes_on_after_a_method_call.expected -
+	./$(COMPILER) test/test_interface_cast_of_a_call_result.pas $(TESTTMP)/ifcall > /dev/null
+	$(TESTTMP)/ifcall | diff -u test/test_interface_cast_of_a_call_result.expected -
+	./$(COMPILER) test/test_compare_text_folds_like_fpc.pas $(TESTTMP)/cmpfold > /dev/null
+	$(TESTTMP)/cmpfold | diff -u test/test_compare_text_folds_like_fpc.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

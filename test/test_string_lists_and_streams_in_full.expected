@@ -1,0 +1,43 @@
+404
+101 4x,yy,zz,w
+101
+x,yy,zz,w,1,2,q,r,s,t,u,"v w",x,"y z"
+220-1
+14TRUE
+1
+TStringListobj,yy,zz,"v w","y z"
+t,u,"v w",x,"y z"
+<x>,<yy>,<zz>,<w>,<1>,<2>,<q>,<r>,<s>,<t>,<u>,"<v w>",<x>,"<y z>"
+"y z",x,"v w",u,t,s,r,q,2,1,w,zz,yy,x
+=xyyzzw12qrstuv wxy z
+x,yy,zz,w,1,2,q,r,s,t,u,v w,x,y z,0x,1yy,2zz,3w,41,52,6q,7r,8s,9t,10u,11v w,12x,13y z,
+y zx12
+yy,f,f,f,f,f,f,f,f,f,f,x
+[k|v][|e][|none]ab3none
+k=v|=e|none|
+k=v|=e|none
+2
+"a","b"
+FALSE
+100G,12U,15Z,18E,21J,22D,24O,25I,28N,2L,31S,34X,37C,3F,40H,41B,43M,44G,47L,50Q,53V,56A,59F,62K,63E,66J,69O,6K,72T,75Y,78D,81I,82C,84N,85H,88M,91R,94W,97B,9P
+10040
+0 EStringListError List index (99) out of bounds
+1 EStringListError List index (-1) out of bounds
+2 EStringListError List index (50) out of bounds
+3 EStringListError List index (70) out of bounds
+4 EStringListError Operation not allowed on sorted list
+5 EStringListError Operation not allowed on sorted list
+6 EStringListError String list does not allow duplicates
+TRUE
+fine
+8 EFOpenError Unable to open file "/nonexist/zz": No such file or directory
+9 EFCreateError Unable to create file "/nonexist/zz": No such file or directory
+10 EConvertError Cannot assign a TH to a TStringList.
+~2 o3,o4,o1,o5
+~3 ~4 ~1 ~5 
+~last 
+50101
+6!
+TRUEFALSE
+3abc-7
+5

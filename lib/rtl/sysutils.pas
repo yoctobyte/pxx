@@ -1131,6 +1131,9 @@ function AnsiSameStr(const s1, s2: AnsiString): Boolean;
   same as Pos, and the same trap StrUtils' AnsiContainsStr inherits. }
 function AnsiPos(const substr, s: AnsiString): Integer;
 
+{ In fpc's System unit; here because it needs the platform layer. }
+function GetProcessID: NativeUInt;
+
 { Strip leading / trailing chars <= ' '. }
 function TrimLeft(const s: AnsiString): AnsiString;
 function TrimRight(const s: AnsiString): AnsiString;
@@ -2118,6 +2121,11 @@ begin
 end;
 
 uses platform, platform_types, wideint, strings, decfloat;
+
+function GetProcessID: NativeUInt;
+begin
+  Result := NativeUInt(PalGetpid);
+end;
 
 procedure Abort;
 begin
@@ -3312,21 +3320,48 @@ begin
 end;
 
 function CompareStr(const s1, s2: AnsiString): Integer;
-var i, l1, l2, m, c1, c2: Integer;
+var p, q, e: PByte; l1, l2: SizeInt;
 begin
   l1 := Length(s1); l2 := Length(s2);
-  if l1 < l2 then m := l1 else m := l2;
-  for i := 1 to m do
+  p := PByte(PChar(s1)); q := PByte(PChar(s2));
+  e := p;
+  if l1 < l2 then Inc(e, l1) else Inc(e, l2);
+  while p < e do
   begin
-    c1 := Ord(s1[i]); c2 := Ord(s2[i]);
-    if c1 <> c2 then begin Result := c1 - c2; Exit; end;
+    if p^ <> q^ then begin Result := Integer(p^) - q^; Exit; end;
+    Inc(p); Inc(q);
   end;
-  Result := l1 - l2;
+  if l1 < l2 then Result := -1 else if l1 > l2 then Result := 1 else Result := 0;
 end;
 
+{ CompareStr on the case-folded strings, in place: a sort calls it all the
+  time. Letters from `first` to first + 25 move by `add`. }
+function FoldCompare(const s1, s2: AnsiString; first, add: Integer): Integer;
+var p, q, e: PByte; l1, l2: SizeInt; a, b: Integer;
+begin
+  l1 := Length(s1); l2 := Length(s2);
+  p := PByte(PChar(s1)); q := PByte(PChar(s2));
+  e := p;
+  if l1 < l2 then Inc(e, l1) else Inc(e, l2);
+  while p < e do
+  begin
+    a := p^; b := q^;
+    if a <> b then
+    begin
+      if (a >= first) and (a <= first + 25) then a := a + add;
+      if (b >= first) and (b <= first + 25) then b := b + add;
+      if a <> b then begin Result := a - b; Exit; end;
+    end;
+    Inc(p); Inc(q);
+  end;
+  if l1 < l2 then Result := -1 else if l1 > l2 then Result := 1 else Result := 0;
+end;
+
+{ fpc folds this one to upper case, and AnsiCompareText to lower: '_' sorts
+  after the letters here and before them there }
 function CompareText(const s1, s2: AnsiString): Integer;
 begin
-  Result := CompareStr(LowerCase(s1), LowerCase(s2));
+  Result := FoldCompare(s1, s2, 97, -32);
 end;
 
 function AnsiCompareStr(const s1, s2: AnsiString): Integer;
@@ -3336,7 +3371,7 @@ end;
 
 function AnsiCompareText(const s1, s2: AnsiString): Integer;
 begin
-  Result := CompareText(s1, s2);
+  Result := FoldCompare(s1, s2, 65, 32);
 end;
 
 function WideCompareStr(const s1, s2: AnsiString): Integer;
@@ -3346,7 +3381,7 @@ end;
 
 function WideCompareText(const s1, s2: AnsiString): Integer;
 begin
-  Result := CompareText(s1, s2);
+  Result := FoldCompare(s1, s2, 65, 32);
 end;
 
 function UnicodeCompareStr(const s1, s2: AnsiString): Integer;
@@ -3356,12 +3391,12 @@ end;
 
 function UnicodeCompareText(const s1, s2: AnsiString): Integer;
 begin
-  Result := CompareText(s1, s2);
+  Result := FoldCompare(s1, s2, 65, 32);
 end;
 
 function SameText(const s1, s2: AnsiString): Boolean;
 begin
-  Result := CompareText(s1, s2) = 0;
+  Result := (Length(s1) = Length(s2)) and (CompareText(s1, s2) = 0);
 end;
 
 function AnsiSameText(const s1, s2: AnsiString): Boolean;
