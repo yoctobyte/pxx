@@ -1310,6 +1310,33 @@ begin
   WriteLn('costs one capability, and the row says which.');
 end;
 
+{ An option nothing accepted. One we know by name has a bad VALUE, and saying
+  "unknown option" sent the reader hunting for a typo in the name. }
+procedure ReportBadOption(const option: AnsiString);
+var p: Integer; nm, vals: AnsiString;
+begin
+  p := 1;
+  while (p <= Length(option)) and (option[p] <> '=') do Inc(p);
+  vals := '';
+  if p <= Length(option) then
+  begin
+    nm := Copy(option, 1, p - 1);
+    if nm = '--target' then
+      vals := 'x86_64, i386, aarch64, arm32, riscv32, xtensa, wasm32, or an ESP chip such as esp32c3'
+    else if nm = '--os' then vals := 'linux, freebsd, dragonfly, netbsd, openbsd, minix, nt'
+    else if nm = '--platform' then vals := 'posix, esp, wasi'
+    else if nm = '--xtensa-abi' then vals := 'call0, windowed'
+    else if nm = '--xtensa-cpu' then vals := 'lx6'
+    else if nm = '--esp-profile' then vals := 'bare'
+    else if nm = '--gtk' then vals := '2, 3, 4';
+  end;
+  if vals = '' then
+    writeln(StdErr, 'unknown option: ', option)
+  else
+    writeln(StdErr, 'bad value for ', nm, ': "', Copy(option, p + 1, Length(option) - p),
+            '" (expected ', vals, ')');
+end;
+
 procedure PrintHelp;
 begin
   PrintVersionInfo;
@@ -3469,7 +3496,7 @@ begin
     end
     else if (Length(option) > 0) and (option[1] = '-') then
     begin
-      writeln(StdErr, 'unknown option: ', option);
+      ReportBadOption(option);
       Halt(1);
     end
     else
@@ -4404,6 +4431,16 @@ begin
   AddConst('MaxInt', tyInteger, 2147483647);
   AddConst('MaxLongInt', tyInteger, 2147483647);
   AddConst('MaxSmallInt', tyInteger, 32767);
+  { fpc's IInterface result codes, which a QueryInterface body returns without
+    any `uses` }
+  if IsPascalFrontend then
+  begin
+    AddConst('S_OK', tyInteger, 0);
+    AddConst('S_FALSE', tyInteger, 1);
+    AddConst('E_NOINTERFACE', tyInteger, -2147467262);
+    AddConst('E_UNEXPECTED', tyInteger, -2147418113);
+    AddConst('E_NOTIMPL', tyInteger, -2147467263);
+  end;
   SysConstSymTop := SymCount;
 
   { The main thread's TLS block, at code offset 0 = the ELF entry point, so it is

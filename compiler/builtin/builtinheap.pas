@@ -596,6 +596,7 @@ type
     { TObject's Destroy slot, so a descendant's destructor also runs when the
       object is freed through a TObject reference; `virtual` made a new slot }
     destructor Destroy; override;
+    property RefCount: Integer read FRefCount;
   end;
 {$endif}
 function PXXStrUnique(strSlot: Pointer): Pointer;
@@ -5576,7 +5577,13 @@ begin
         end;
         if same then
         begin
-          if objOut <> nil then PMachineWord(objOut)^ := NativeInt(inst);
+          if objOut <> nil then
+          begin
+            PMachineWord(objOut)^ := NativeInt(inst);
+            { the caller owns what it is handed }
+            if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_COM) <> 0 then
+              PXXIntfAddRefRaw(inst, NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_MASK);
+          end;
           Result := 1;
           Exit;
         end;

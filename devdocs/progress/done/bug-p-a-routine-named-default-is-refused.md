@@ -20,3 +20,5 @@ status: backlog
 fpc prints 4; pxx stops at line 2 with `expected name`. The declaration has to
 accept tkDefault as a name, and the tkDefault arms of the expression and
 statement parsers have to look for the program's routine first.
+
+**Status: fixed 2026-12-25 (dupwt).** `Default` can name a method or a routine; the intrinsic gives way to it.

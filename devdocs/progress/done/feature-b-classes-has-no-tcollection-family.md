@@ -45,3 +45,5 @@ today. `TOwnedCollection` adds an owner and is a two-line descendant.
 
 The enumerator half is trivial once the two classes exist — copy any of the four
 in `classes.pas`, which are deliberately uniform for that reason.
+
+**Status: fixed 2026-12-25 (dupwt).** Stale: TCollection, TCollectionItem and TOwnedCollection are in classes.pas and a probe matches fpc.

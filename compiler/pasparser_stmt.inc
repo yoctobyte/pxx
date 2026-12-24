@@ -8236,7 +8236,8 @@ begin
     (`Write := x`, handled in that arm) and every bare console `Writeln` are
     untouched -- `:=` `.` `[` `^` are disjoint from `(`.
     bug-p-read-write-exit-and-halt-cannot-be-declared-as-user-routines }
-  if IntrinsicNamesGlobalRoutineHere and not IntrinsicNamesSelfMethodHere then
+  if ((CurTok.Kind = tkDefault) and IntrinsicNamesSelfMethodHere) or
+     (IntrinsicNamesGlobalRoutineHere and not IntrinsicNamesSelfMethodHere) then
   begin
     CurTok.Kind := tkIdent;
     if (TokPos - 1) >= 0 then Tokens[TokPos - 1].Kind := tkIdent;
@@ -8536,6 +8537,15 @@ begin
         { ...and NOT for a whole fixed array, whose node carries the ELEMENT's
           type: `Finalize(arrOfStr)` became `arr := ''`, which finalized
           nothing, where fpc empties every element. The lowering walks it. }
+        { a dynamic array: `a := nil` releases it and empties the variable }
+        if miIsFin and (miCnt < 0) and (NodeDynDepth(miArg) > 0) then
+        begin
+          miEmpty := AllocNode(AN_INT_LIT);
+          ASTIVal[miEmpty] := 0;
+          ASTTk[miEmpty] := Ord(tyPointer);
+          Result := GenMakeAssign(miArg, miEmpty);
+          Exit;
+        end;
         if miIsFin and (miCnt < 0) and
            ((miArgTk = tyAnsiString) or (miArgTk = tyString)) and
            (not StaticArraySourceInfo(miArg, miSaCnt, miSaTk, miSaRec, miSaSz)) then

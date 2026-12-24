@@ -260,6 +260,9 @@ function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
   IID and Obj are passed as untyped pointers so the builtin unit does not need TGuid
   in scope; the parser hands over their addresses. }
 function __pxxGetInterface(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
+{ ...into a variable of a counted interface type: its old value is released,
+  after the lookup, which may be what keeps Instance alive. }
+function __pxxGetInterfaceVar(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
 
 { Bare `Abs(x)` / `Sqr(x)` lower to these (see ParseFactor) so the System
   intrinsics work with no `uses` and the argument is evaluated once (the naive
@@ -2973,10 +2976,8 @@ begin
     behaviour in the one place both spellings already funnel through -- and a
     STALE interface surviving a failed Supports is a use-after-free waiting to
     happen, not a cosmetic difference.
-    Written as a plain store, deliberately: the success path below stores the
-    instance pointer WITHOUT an AddRef, so the slot holds a borrowed reference
-    and releasing the old value here would over-release it. Making this path
-    refcount-correct is a separate question -- feature-a-getinterface-refcounting.
+    A plain store: Obj may be an untyped pointer holding anything. The old value
+    of an interface VARIABLE is released by __pxxGetInterfaceVar.
     bug-a-a-failed-supports-left-the-out-interface-set }
   if Obj <> nil then PPxxPtr_(Obj)^ := nil;
   if (Instance = nil) or (IID = nil) then Exit;
@@ -2997,6 +2998,13 @@ begin
               The IMT is recovered per call via __pxxIntfIMT. }
             outp := PPxxPtr_(Obj);
             outp^ := Instance;
+            { ...and it is a counted reference, as fpc's GetInterface hands out:
+              the variable is released at the end of its scope.
+              feature-a-getinterface-refcounting }
+{$ifndef PXX_ESP}
+            if (Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $1000000) <> 0 then
+              PXXIntfAddRefRaw(Instance, Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $FFFFFF);
+{$endif}
           end;
           Result := True;
           Exit;
@@ -3004,6 +3012,16 @@ begin
       end;
     rtti := PPxxPtr_(PtrUInt(rtti) + PXX_RTTI_PARENT)^;
   end;
+end;
+
+function __pxxGetInterfaceVar(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
+var old: Pointer;
+begin
+  old := PPxxPtr_(Obj)^;
+  Result := __pxxGetInterface(Instance, IID, Obj);
+{$ifndef PXX_ESP}
+  PXXIntfReleaseAny(old);
+{$endif}
 end;
 
 function StrLen(P: PAnsiChar): SizeInt;

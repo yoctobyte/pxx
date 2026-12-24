@@ -16644,8 +16644,9 @@ begin
         ErrorAtRecoverTok(ASTLine[node], ASTTok[node],
           'Initialize/Finalize(x, n): the element-count form is implemented for'
           + ' a RECORD element type only')
-      else if (miTk = tyAnsiString) or (miTk = tyString) then
-        { Initialize only — the parser desugars Finalize of a string into
+      else if (NodeDynDepth(miArg) > 0) or (miTk = tyAnsiString) or (miTk = tyString) then
+        { A dynamic array likewise: its Finalize is `a := nil`.
+          Initialize only — the parser desugars Finalize of a string into
           `x := ''` and never builds this node for it. A raw store, NOT an
           assignment: an assignment would RELEASE the old handle, and
           Initialize's whole premise is that the incoming bytes are not a
@@ -16679,16 +16680,6 @@ begin
           Result := IRAppend(IR_DEFAULT_MEM, IRVariantAddr(miArg), -1,
                              REC_NONE, TypeSlotSize(tyVariant), Ord(tyVariant));
       end
-      else if (ASTKind[miArg] = AN_IDENT) and Syms[ASTIVal[miArg]].IsArray and
-              (Syms[ASTIVal[miArg]].ArrLen = -1) then
-        { Deliberately an ERROR, not a no-op: a silent no-op on a managed type is
-          the exact defect this ticket was filed for. A bare dynamic array has a
-          one-line workaround (`a := nil`, which releases and nils exactly as
-          Finalize must) and a record CONTAINING one is fully handled above --
-          PXXRecordFinalize walks to PXXDynArrayRelease with the sub-descriptor
-          -- so the gap is narrow and is not on the ticket's motivating path.
-          feature-a-finalize-for-bare-dynarray-and-variant. }
-        Error('Initialize/Finalize on a bare dynamic array is not implemented yet; assign nil instead, or wrap it in a record (feature-a-finalize-for-bare-dynarray-and-variant)')
       else
         { Unmanaged type: legal and does nothing, as in FPC. }
         Result := IRAppend(IR_NOP, -1, -1, -1, 0, Ord(tyInteger));

@@ -62,3 +62,5 @@ Recommendation: option 2, with option 1 as the cheap interim if something starts
 crashing. Either way it wants a repro first — a `TInterfacedObject` whose sole
 reference comes from `Supports` and which is expected to survive to the end of
 the scope.
+
+**Status: fixed 2026-12-25 (dupwt).** A hit adds a reference when the interface is a COM one, in the compiler helper and in TInterfacedObject.QueryInterface. A variable of a COM interface type releases its old value after the lookup (__pxxGetInterfaceVar); an untyped or Pointer argument may hold anything and is overwritten.

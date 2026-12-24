@@ -6116,6 +6116,7 @@ begin
           ASTLeft[exprNode] := valNode;
           ASTRight[argSeq] := exprNode;
           ParseExpr;                           { arg 2 = @<the interface variable> }
+          ASTIVal[node] := GetInterfaceProcFor(CurASTNode);
           valNode := AllocNode(AN_ADDR);
           ASTLeft[valNode] := CurASTNode;
           ASTTk[valNode] := Ord(tyPointer);

@@ -20910,6 +20910,34 @@ test-core: $(COMPILER)
 	$(TESTTMP)/gunit1 | diff -u test/test_generic_and_its_uses_in_one_unit.expected -
 	./$(COMPILER) test/test_operator_enumerator_ranks_set_values.pas $(TESTTMP)/enumrank > /dev/null
 	$(TESTTMP)/enumrank | diff -u test/test_operator_enumerator_ranks_set_values.expected -
+	./$(COMPILER) test/test_getinterface_hands_out_a_counted_reference.pas $(TESTTMP)/gicount > /dev/null
+	$(TESTTMP)/gicount | diff -u test/test_getinterface_hands_out_a_counted_reference.expected -
+	./$(COMPILER) --target=i386 test/test_getinterface_hands_out_a_counted_reference.pas $(TESTTMP)/gicount_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/gicount_i386 | diff -u test/test_getinterface_hands_out_a_counted_reference.expected -
+	./$(COMPILER) --target=aarch64 test/test_getinterface_hands_out_a_counted_reference.pas $(TESTTMP)/gicount_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/gicount_aarch64 | diff -u test/test_getinterface_hands_out_a_counted_reference.expected -
+	./$(COMPILER) --target=arm32 test/test_getinterface_hands_out_a_counted_reference.pas $(TESTTMP)/gicount_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/gicount_arm32 | diff -u test/test_getinterface_hands_out_a_counted_reference.expected -
+	./$(COMPILER) --target=riscv32 test/test_getinterface_hands_out_a_counted_reference.pas $(TESTTMP)/gicount_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/gicount_riscv32 | diff -u test/test_getinterface_hands_out_a_counted_reference.expected -
+	./$(COMPILER) test/test_untyped_out_parameter_of_an_interface_method.pas $(TESTTMP)/iuntyped > /dev/null
+	$(TESTTMP)/iuntyped | diff -u test/test_untyped_out_parameter_of_an_interface_method.expected -
+	./$(COMPILER) test/test_com_result_codes_without_uses.pas $(TESTTMP)/comcodes > /dev/null
+	$(TESTTMP)/comcodes | diff -u test/test_com_result_codes_without_uses.expected -
+	./$(COMPILER) test/test_method_named_default.pas $(TESTTMP)/mdefault > /dev/null
+	$(TESTTMP)/mdefault | diff -u test/test_method_named_default.expected -
+	./$(COMPILER) test/test_function_named_default.pas $(TESTTMP)/fdefault > /dev/null
+	$(TESTTMP)/fdefault | diff -u test/test_function_named_default.expected -
+	./$(COMPILER) test/test_finalize_of_a_dynamic_array.pas $(TESTTMP)/findyn > /dev/null
+	$(TESTTMP)/findyn | diff -u test/test_finalize_of_a_dynamic_array.expected -
+	./$(COMPILER) --emit-obj test/obj_overlay_and_cleanup_frame.pas $(TESTTMP)/objovl64.o > /dev/null
+	gcc test/obj_overlay_and_cleanup_frame_host.c $(TESTTMP)/objovl64.o -o $(TESTTMP)/objovl64
+	test "$$($(TESTTMP)/objovl64)" = "10 1 0"
+	./$(COMPILER) --emit-obj --target=i386 test/obj_overlay_and_cleanup_frame.pas $(TESTTMP)/objovl32.o > /dev/null
+	@if printf '#include <stdio.h>\nint main(void){return 0;}\n' | gcc -m32 -xc - -o /dev/null 2>/dev/null; then \
+	  gcc -m32 test/obj_overlay_and_cleanup_frame_host.c $(TESTTMP)/objovl32.o -o $(TESTTMP)/objovl32 || exit 1; \
+	  test "$$($(TESTTMP)/objovl32)" = "10 1 0" || { echo "i386 object: overlay storage or cleanup frame is wrong"; exit 1; }; \
+	else echo "gcc -m32 not available; i386 overlay object check skipped"; fi
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

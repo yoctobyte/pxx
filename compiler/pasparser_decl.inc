@@ -8656,7 +8656,8 @@ begin
               end;
               mIsArr := False;
               mDyn := 0;
-              if CurTok.Kind <> tkColon then
+              mIsUntyped := CurTok.Kind <> tkColon;
+              if mIsUntyped then
               begin
                 { Untyped INTERFACE-method param (`out Obj`, no type) — the
                   class-method and standalone paths already allowed this; this one
@@ -8696,7 +8697,7 @@ begin
               if mSawConst and ((mTk = tyRecord) or (mTk = tyVariant)) and not mIsArr then
                 mIsByRef := True;
               for i := mStartIdx to mNParams-1 do
-              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPAliases[i] := mSig; mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
+              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPAliases[i] := mSig; mPUntyped[i] := mIsUntyped; mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
               if not Eat(tkSemicolon) then mDoneArgs := True;
             end;
             Expect(tkRParen, ')');
@@ -8806,6 +8807,8 @@ begin
           for i := 0 to mNParams-1 do
           begin
             if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
+            { `out Obj` takes any argument; without this it was a Pointer }
+            if i < MAX_PROC_PARAMS then ProcParamUntyped[mpi * MAX_PROC_PARAMS + i] := mPUntyped[i];
             Procs[mpi].Params[i].IsArray := mPArr[i]; Procs[mpi].Params[i].IsRef := mPByRef[i];
             { ...and ProcParamExplicitByRef: see the note in ParseRecordMethodDecl.
               THIS arm and the `virtual; abstract` one are two of the three

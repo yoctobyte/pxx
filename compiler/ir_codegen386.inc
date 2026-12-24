@@ -6673,8 +6673,22 @@ begin
   end;
 end;
 
+procedure EmitPicAnchorSlot386;
+{ This body's PC anchor, parked in a frame slot. }
+begin
+  EmitB($E8); EmitI32(0);        { call .L  (displacement 0 = the next insn) }
+  X386PicAnchor := CodeLen;      { .L is HERE: the address `call` pushed }
+  EmitAsm386('pop esi');
+  { Park it in the frame, and stop relying on esi immediately. Carved the
+    same way the alloca base is, so PatchProcPrologue sizes the frame. }
+  FrameSize := AlignTo(FrameSize + 4, 4);
+  X386PicSlot := -FrameSize;
+  EmitB($89); EmitFrameDisp386($B5, X386PicSlot);   { mov [ebp+slot], esi }
+end;
+
 procedure IREmitMachineCode386;
-var i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
+var parked: Boolean;
+    i, lblId, pos, targetOffset, f, si, classIdx, sz, procIdx: Integer;
     tk: TTypeKind;
     LabelFixupCount: Integer;
 begin
@@ -6716,21 +6730,14 @@ begin
     procedure -- a population with no frameless body in it, so the crash could
     not appear. The claim scoped to what was run, and the sentence did not.
     test-emit-obj is the row that has a main body. }
-  X386PicAnchor := -1;
-  X386PicSlot := 0;
+  { ...unless the body's exception cleanup frame, which reads BSS_EXC_TOP and so
+    needs the anchor first, has just parked it (EmitProcCleanupFrameEnterForTarget) }
+  parked := X386PicParked;
+  X386PicParked := False;
+  if not parked then begin X386PicAnchor := -1; X386PicSlot := 0; end;
   X386AddrImmPic := False;   { a flag left set by a refused rewrite must not cross into the next body }
   X386ImpPending := 0; X386ImpUsed := False;
-  if EmitObjMode and (CurProc >= 0) then
-  begin
-    EmitB($E8); EmitI32(0);        { call .L  (displacement 0 = the next insn) }
-    X386PicAnchor := CodeLen;      { .L is HERE: the address `call` pushed }
-    EmitAsm386('pop esi');
-    { Park it in the frame, and stop relying on esi immediately. Carved the
-      same way the alloca base is, so PatchProcPrologue sizes the frame. }
-    FrameSize := AlignTo(FrameSize + 4, 4);
-    X386PicSlot := -FrameSize;
-    EmitB($89); EmitFrameDisp386($B5, X386PicSlot);   { mov [ebp+slot], esi }
-  end;
+  if EmitObjMode and (CurProc >= 0) and not parked then EmitPicAnchorSlot386;
 
   { Carve this body's alloca base slot plus three scratch words, and record
     where the expression stack starts. Only when the body actually contains an

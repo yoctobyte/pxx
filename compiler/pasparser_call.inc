@@ -3347,6 +3347,20 @@ begin
   end;
 end;
 
+{ The lookup that fills `target`: a variable of a COM interface type releases
+  what it held, anything else (an untyped out parameter, a Pointer) may hold
+  garbage. feature-a-getinterface-refcounting }
+function GetInterfaceProcFor(target: Integer): Integer;
+var rec: Integer;
+begin
+  Result := FindProc('__pxxGetInterface');
+  rec := ResolveNodeRec(target);
+  if (rec >= REC_UCLASS_BASE) and (rec - REC_UCLASS_BASE < UClsCount) and
+     UClsIsInterface[rec - REC_UCLASS_BASE] and UClsIsComInterface[rec - REC_UCLASS_BASE] and
+     (FindProc('__pxxGetInterfaceVar') >= 0) then
+    Result := FindProc('__pxxGetInterfaceVar');
+end;
+
 function GenMakeGetInterfaceCall(objNode: Integer): Integer;
 { Rewrite `<obj>.GetInterface(IID, Obj)` (and the bare, implicit-Self form) to
   __pxxGetInterface(<obj>, @IID, @Obj). CurTok must be on the '('.
@@ -3390,6 +3404,7 @@ begin
   Expect(tkComma, ',');
 
   ParseExpr;                          { Obj }
+  ASTIVal[callNode] := GetInterfaceProcFor(CurASTNode);
   addr2 := AllocNode(AN_ADDR);
   ASTLeft[addr2] := CurASTNode;
   ASTTk[addr2] := Ord(tyPointer);
@@ -5129,6 +5144,14 @@ begin
     Result := FindUMeth(SelfMemberCi(CurTok.SVal), CurTok.SVal) >= 0;
     Exit;
   end;
+  { a method named Default, with or without arguments; `Default(T)` has no other
+    spelling, so the member wins whenever there is one }
+  if CurTok.Kind = tkDefault then
+  begin
+    Result := (CurProc >= 0) and (CurSelfClass >= REC_UCLASS_BASE) and
+              (FindUMeth(SelfMemberCi(CurTok.SVal), CurTok.SVal) >= 0);
+    Exit;
+  end;
   if not (CurTok.Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) then Exit;
   if (CurProc < 0) or (CurSelfClass < REC_UCLASS_BASE) then Exit;
   if Tokens[TokPos].Kind <> tkLParen then Exit;
@@ -5178,6 +5201,11 @@ end;
 function IntrinsicNamesGlobalRoutineHere: Boolean;
 begin
   Result := False;
+  if CurTok.Kind = tkDefault then
+  begin
+    Result := FindProc(CurTok.SVal) >= 0;
+    Exit;
+  end;
   if not (CurTok.Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) then Exit;
   if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkLParen) then Exit;
   if CallFirstArgIsIOHandle then Exit;

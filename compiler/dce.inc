@@ -1102,6 +1102,7 @@ end;
   whatever instructions carry it (checked for aarch64 and arm32 2026-12-24). }
 var
   DceWithholdClassSlots: Boolean;
+  DceCostPass: Boolean;   { the --dce-cost pass is marking, not the real one }
   { Data[] ranges of the class tables, ascending. Node < UClsCount is that
     class; DceNodeReg, DceNodeLoose and one node per TypeInfo header, from
     DceNodeTi on, follow. Hard: a range code can
@@ -1349,6 +1350,13 @@ begin
   DceNodeNew := True;
 end;
 
+function DceCostNames(p: Integer): Boolean;
+{ does --dce-cost=<substr> name this method? }
+begin
+  Result := (DceCostFilter <> '') and
+            (Pos(LowerCase(DceCostFilter), LowerCase(Procs[p].Name)) > 0);
+end;
+
 function DceClassRoots: Boolean;
 { One pass over the class references, run when the walk has stopped: the
   classes live code now names, and their method slots. True if it marked
@@ -1388,6 +1396,7 @@ begin
     if DceNodeLive[DceSlotNode[i]] then
     begin
       w := MethodFixups[i].ProcIdx;
+      if DceCostPass and DceCostNames(w) then Continue;
       if not DceLive[w] then begin DceMark(w); Result := True; end;
     end;
 end;
@@ -1522,6 +1531,7 @@ begin
     Inc(i);
   end;
   DceNodeNew := False;
+  DceCostPass := suppressVmt;
   if DceWithholdClassSlots then
     for i := 0 to DceNodeCount - 1 do DceNodeLive[i] := False;
   DceWorkCount := 0;
@@ -1545,9 +1555,7 @@ begin
     DceWhyNow := DCE_WHY_VMT;   {STAGE2}
     if DceWithholdClassSlots and (MethodFixups[i].Kind <> MFK_PYSIG) then
       { a root only once live code names the class: DceClassRoots }
-    else if suppressVmt and (DceCostFilter <> '') and
-       (Pos(LowerCase(DceCostFilter),
-            LowerCase(Procs[MethodFixups[i].ProcIdx].Name)) > 0) then
+    else if suppressVmt and DceCostNames(MethodFixups[i].ProcIdx) then
       { withheld for this measurement pass }
     else
       DceMark(MethodFixups[i].ProcIdx);
@@ -1996,6 +2004,12 @@ begin
 
   DceCutDeadKindArms;
 
+  { Both passes by the one rule: the measuring pass kept every class slot while
+    the real one keeps a live class's only, and the difference came out negative.
+    bug-a-dce-cost-reports-a-negative-cost-since-class-slots-are-withheld }
+  DceWithholdClassSlots := DceClassSlotsWithholdable;
+  if DceWithholdClassSlots then DceClassSetup;
+
   { --- roots and reachability, once or twice -------------------------------
     The suppressed pass FIRST and the real pass LAST, because the ranges phase
     below consumes DceLive and must see the real answer. }
@@ -2028,8 +2042,6 @@ begin
       Inc(slot);
     end;
   end;
-  DceWithholdClassSlots := DceClassSlotsWithholdable;
-  if DceWithholdClassSlots then DceClassSetup;
   DceMarkAll(False);
 
   { Marking is complete and DceLive is now authoritative -- set here rather

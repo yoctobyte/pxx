@@ -17612,6 +17612,7 @@ function EmitProcPrologue: Integer;
 var cvRegs, cvPop: Integer;
 begin
   X64EpiTailPos := -1;   { a new body: no epilogue tail to share yet }
+  X386PicSlot := 0;      { ...nor a parked PC anchor }
   X64ArgIntactAt := -1; X64ArgIntactCount := 0;
   { every procedure starts at the fixed bias; only its own body may move it }
   XtFpBias := XT_FP_BIAS;

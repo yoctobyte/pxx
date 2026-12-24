@@ -69,3 +69,5 @@ not what checks a diagnostic's text. Note also
 neighbour, face 231: `unknown option:` wording is asserted by
 `grep -q` in the Makefile at least once, so **grep for the current wording before
 changing it**.
+
+**Status: fixed 2026-12-25 (dupwt).** The message names the option and the values it takes.

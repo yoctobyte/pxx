@@ -60,3 +60,5 @@ exists. Neither is on the parent ticket's motivating path (a `GetMem`'d record).
 Track A: repro proving a bare dyn array's elements are released and a copy taken
 beforehand survives; `test_initialize_finalize` extended; self-host
 byte-identical.
+
+**Status: fixed 2026-12-25 (dupwt).** Finalize of any dynamic array lvalue releases it and leaves nil; Initialize sets nil.

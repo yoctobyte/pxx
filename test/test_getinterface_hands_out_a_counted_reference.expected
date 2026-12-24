@@ -1,0 +1,23 @@
+P 1 2
+P 1 2
+P 1 2
+n 3
+P 2 2
+gone 1
+gone 2
+miss TRUE
+end reuse
+0
+P 3 2
+0
+1
++TN.P
+-
++TN.P
+-
+end query
+gone 3
+P 4 1
+leaving
+gone 4
+after

@@ -6737,7 +6737,18 @@ begin
     if (not SymOffIsData(GlobFix[k].BSSoff)) and (GlobFix[k].BSSoff >= o) and
        (GlobFix[k].BSSoff < o + n) then Exit;
   for k := 0 to CDRCount - 1 do
-    if (CDRKind[k] = CDR_SYM) and (CDRTarget[k] = i) then Exit;
+    if (CDRKind[k] = CDR_SYM) and
+       ((CDRTarget[k] = i) or
+        ((Syms[CDRTarget[k]].Kind = skGlobal) and
+         (Syms[CDRTarget[k]].Offset >= o) and (Syms[CDRTarget[k]].Offset < o + n))) then Exit;
+  { AN OVERLAY OWNS NO STORAGE: `xm: TM absolute r.m` may have no reference of
+    its own while `r` is used through its base, so only the variable underneath
+    may give the bytes up -- and a reference made through an overlay lands in
+    that one's range above.
+    bug-a-an-i386-object-drops-the-storage-under-an-unused-absolute-variable }
+  for k := 0 to i - 1 do
+    if (Syms[k].Kind = skGlobal) and (Syms[k].Offset <= o) and (SymAllocSize[k] > 0) and
+       (not SymOffIsData(Syms[k].Offset)) and (Syms[k].Offset + SymAllocSize[k] > o) then Exit;
   Result := True;
 end;
 

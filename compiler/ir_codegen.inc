@@ -19676,6 +19676,16 @@ begin
 {$ifndef PXX_NO_I386}
   if TargetArch = TARGET_I386 then
   begin
+    { Before the body, so before its anchor: the slot still named the PREVIOUS
+      body's, and an object's first cleanup frame loaded through whatever the
+      stack held. Every routine with a temporary string crashed in a program
+      that uses exceptions.
+      bug-a-an-i386-object-crashes-in-a-routine-with-a-cleanup-frame }
+    if EmitObjMode and (CurProc >= 0) then
+    begin
+      EmitPicAnchorSlot386;
+      X386PicParked := True;
+    end;
     EmitB($83); EmitB($EC); EmitB(EXC_FRAME_SIZE_386);           { sub esp, 32 }
     EmitMovGlobAcc($A1, BSS_EXC_TOP);                        { mov eax, [EXC_TOP] }
     EmitB($89); EmitB($04); EmitB($24);                          { mov [esp], eax }

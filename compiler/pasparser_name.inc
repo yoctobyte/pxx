@@ -37,7 +37,7 @@ begin
     so the first arm already covers the FPC-custapp member-name case this list
     was widened for -- and covers it in every OTHER name position too, which a
     per-site token list could never do. }
-  IsMemberNameKind := (k = tkIdent) or (k = tkRead) or
+  IsMemberNameKind := (k = tkIdent) or (k = tkRead) or (k = tkDefault) or
     (k = tkwrite) or (k = tkReadln) or (k = tkwriteln);
 end;
 
