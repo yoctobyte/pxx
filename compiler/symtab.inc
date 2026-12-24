@@ -19977,6 +19977,45 @@ end;
   the variadic AL count. }
 var X386ExtCallViaEbx: Boolean;   { the i386 object-mode external call reaches its slot through ebx, not eax (regparm) }
 
+{ The disp32 of a `call/jmp [rip+slot]` of the external NAME, for the branch
+  thunks -mindirect-branch=thunk-extern calls; the program (a kernel) defines
+  them, no header has to declare them. }
+procedure EmitRetpolineSlot(const nm: AnsiString);
+var pi: Integer;
+    pn: array[0..MAX_PROC_PARAMS-1] of AnsiString;
+    pt: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+begin
+  pi := FindProc(nm);
+  if pi < 0 then
+  begin
+    pi := RegisterProc(nm, True, tyInteger, 0, pn, pt);
+    Procs[pi].BodyAddr := -1;
+    ProcExternal[pi] := True;
+    ProcCdecl[pi] := True;
+  end;
+  if DynCallCount >= MAX_CALLFIX then Error('external call fixup overflow');
+  DynCallPCRel[DynCallCount] := False;
+  DynCallPicDelta[DynCallCount] := 0;
+  DynCallCodePos[DynCallCount] := CodeLen;
+  DynCallExtIdx[DynCallCount] := RegisterExternal(pi);
+  Inc(DynCallCount);
+  EmitI32(0);
+end;
+
+{ x86-64: the call through a function pointer, its target in r11. gcc's
+  -mindirect-branch=thunk-extern (Spectre v2) calls the thunk that takes the
+  target from r11 instead. feature-c-retpoline-indirect-branch-thunks }
+procedure EmitIndirectCallR11;
+begin
+  if CRetpoline then
+  begin
+    EmitB($FF); EmitB($15);
+    EmitRetpolineSlot('__x86_indirect_thunk_r11');
+  end
+  else
+    EmitAsmX64(['call r11']);
+end;
+
 procedure EmitExternalIndirectCall(extIdx: Integer);
 var winFrame, i: Integer;
     winSse: Boolean;

@@ -3163,6 +3163,25 @@ begin
         memcpy, as under gcc.) }
       Inc(i);
     end
+    else if Copy(option, 1, 18) = '-mindirect-branch=' then
+    begin
+      { Spectre v2: the thunks are the program's own (thunk-extern), as Linux
+        and Rainyday build. pxx's indirect calls always have their target in a
+        register, and it makes no jump tables, so -mindirect-branch-register
+        and -fno-jump-tables ask nothing more.
+        feature-c-retpoline-indirect-branch-thunks }
+      if option = '-mindirect-branch=thunk-extern' then CRetpoline := True
+      else if option = '-mindirect-branch=keep' then CRetpoline := False
+      else
+      begin
+        writeln(StdErr, option, ': pxx has thunk-extern (the program defines __x86_indirect_thunk_<reg>) and keep');
+        Halt(1);
+      end;
+      Inc(i);
+    end
+    else if (option = '-mindirect-branch-register') or (option = '-mno-indirect-branch-register') or
+            (option = '-fno-jump-tables') or (option = '-mfunction-return=keep') then
+      Inc(i)
     else if option = '-mno-red-zone' then
     begin
       CGccNoRedZone := True;   { checked against --freestanding below }
@@ -4524,6 +4543,11 @@ begin
        (TargetArch <> TARGET_X86_64) then
     begin
       writeln(StdErr, '-mno-red-zone, -mgeneral-regs-only and -mcmodel= are x86-64 options (-mgeneral-regs-only: aarch64 too)');
+      Halt(1);
+    end;
+    if CRetpoline and ((TargetArch <> TARGET_X86_64) or (not EmitObjMode) or CGccCmodelLarge) then
+    begin
+      writeln(StdErr, '-mindirect-branch=thunk-extern is for x86-64 objects (-c or --emit-obj), not with -mcmodel=large');
       Halt(1);
     end;
     if CGccHardFloat and CGccGeneralRegs then

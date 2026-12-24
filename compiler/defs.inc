@@ -8176,6 +8176,8 @@ var
   C386RegStructRet   : Boolean;     { -freg-struct-return: a C struct of 1, 2, 4 or 8 bytes comes back in eax / edx:eax (i386) }
   CGccHardFloat      : Boolean;     { -msse/-msse2/-mhard-float: --freestanding code may use SSE float (Linux's CC_FLAGS_FPU) }
   CGccCmodelKernel   : Boolean;     { -mcmodel=kernel }
+  CRetpoline         : Boolean;     { -mindirect-branch=thunk-extern: an indirect call or jump goes through
+                                      __x86_indirect_thunk_<reg> (EmitIndirectCallR11) }
   CGccCmodelSet      : Boolean;     { any accepted -mcmodel= }
   CVisHiddenDefault  : Boolean;     { -fvisibility=hidden: a C definition without a visibility attribute is STV_HIDDEN. See ObjSymVisOther. }
   CPicMode           : Boolean;     { -fPIC/-fpic: an object for a shared library. Initial-exec TLS, the pxx runtime's copies HIDDEN, calls PLT32. See ObjSymVisOther. }

@@ -7979,11 +7979,14 @@ begin
       against grub_malloc stopped the x86_64-efi build ("relocation 0x4 is
       not module-local"). feature-nodisx-grub-built-by-pxx }
     if (TargetArch = TARGET_X86_64) and not CGccCmodelLarge and (DynCallCodePos[i] >= 2) and
-       (Code[DynCallCodePos[i] - 2] = $FF) and (Code[DynCallCodePos[i] - 1] = $15) and
+       (Code[DynCallCodePos[i] - 2] = $FF) and
+       ((Code[DynCallCodePos[i] - 1] = $15) or (Code[DynCallCodePos[i] - 1] = $25)) and
        (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) then
     begin
       Code[DynCallCodePos[i] - 2] := $67;
-      Code[DynCallCodePos[i] - 1] := $E8;
+      { a `jmp` ($25) is EmitRetpolineSlot's }
+      if Code[DynCallCodePos[i] - 1] = $25 then Code[DynCallCodePos[i] - 1] := $E9
+      else Code[DynCallCodePos[i] - 1] := $E8;
       ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 4, -4);
       Continue;
     end;

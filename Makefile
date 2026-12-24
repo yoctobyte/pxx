@@ -21076,6 +21076,13 @@ test-core: $(COMPILER)
 	# Calls through pointers whose result points at an array or a function; gcc's output.
 	./$(COMPILER) test/c_pointers_to_functions_with_array_or_function_results.c $(TESTTMP)/cfnres > /dev/null
 	$(TESTTMP)/cfnres | diff -u test/c_pointers_to_functions_with_array_or_function_results.expected -
+	# gcc's retpoline flags: no call or goto through a register is left in the file.
+	./$(COMPILER) -mindirect-branch=thunk-extern -mindirect-branch-register -c test/c_retpoline_indirect_branches.c -o $(TESTTMP)/cretpa.o > /dev/null
+	gcc -no-pie $(TESTTMP)/cretpa.o test/c_retpoline_thunks.S -o $(TESTTMP)/cretpa
+	$(TESTTMP)/cretpa | diff -u test/c_retpoline_indirect_branches.expected -
+	./$(COMPILER) -O2 -mindirect-branch=thunk-extern -mindirect-branch-register -c test/c_retpoline_indirect_branches.c -o $(TESTTMP)/cretpb.o > /dev/null
+	gcc -no-pie $(TESTTMP)/cretpb.o test/c_retpoline_thunks.S -o $(TESTTMP)/cretpb
+	$(TESTTMP)/cretpb | diff -u test/c_retpoline_indirect_branches.expected -
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000022"

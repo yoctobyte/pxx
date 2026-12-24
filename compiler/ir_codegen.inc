@@ -9018,7 +9018,7 @@ begin
   EmitAsmX64(['mov r8, rdx']);
   EmitAsmX64(['mov rdx, rsi']);
   EmitAsmX64(['mov rcx, rdi']);
-  EmitAsmX64(['call r11']);
+  EmitIndirectCallR11;
   EmitAsmX64(['add rsp, 48']);
 end;
 
@@ -10399,7 +10399,7 @@ begin
           if ProcMsAbi[cpi] and (TargetKernel <> KERNEL_WINDOWS) then
             EmitMsAbiCallR11(nSlots, slotIsSse, slotIsAgg, IRCallDest[node] >= 0)
           else
-          EmitAsmX64(['call r11']);
+          EmitIndirectCallR11;
           FloatPoolRestore;
           end;
           if depthKnown then
@@ -10483,7 +10483,7 @@ begin
               argNode := IRB[argNode];
             end;
             EmitAsmX64(['mov r11, qword [rsp+%]', nArgs * 8]); { mov r11, [rsp + nArgs*8] = callee }
-            EmitAsmX64(['call r11']);
+            EmitIndirectCallR11;
             EmitAsmX64(['add rsp, %', (nArgs + 1) * 8]); { add rsp: args + callee }
           end
           else
@@ -10529,7 +10529,7 @@ begin
             xmm8..13 callee-saved convention (a proc-typed value may hold an
             @extern) — save the pool around the call. No-op unless FxSaveOn. }
           FloatPoolSave;
-          EmitAsmX64(['call r11']);
+          EmitIndirectCallR11;
           FloatPoolRestore;
           end;
         end;
@@ -16775,7 +16775,16 @@ begin
             reachability walk in ir.inc load-bearing, since nothing here records
             where control went. }
           IREmitNode(IRA[i]);
-          EmitB($FF); EmitB($E0);
+          if CRetpoline then
+          begin
+            { jmp [rip+slot], which the object writer makes a direct jmp }
+            EmitB($FF); EmitB($25);
+            EmitRetpolineSlot('__x86_indirect_thunk_rax');
+          end
+          else
+          begin
+            EmitB($FF); EmitB($E0);
+          end;
         end;
 
       IR_JUMP:
