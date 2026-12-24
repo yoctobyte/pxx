@@ -1643,10 +1643,18 @@ begin
   end;
 end;
 
+function CxgWeakKey(cls: Integer): Integer; forward;
+
 function CxgStorage(d: Integer): AnsiString;
+var c: Integer;
 begin
+  c := -1;
+  if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfInline) <> 0) then c := CxsMemberScopeClass(d);
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
   else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
+  { the would-be key function defined inline out of class: weak, as its
+    vtable (CxgWeakKey) }
+  else if (c >= 0) and (CxgWeakKey(c) = d) then Result := '__attribute__((weak)) '
   else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) or CxsFriendDefinedInClass(d) or CxgInAnonNs(d) then Result := 'static '
   { a template instance (`finalize<hash_map<...> >`, wi::fits_to_tree_p<...>,
     an out-of-line member of a class template instance): every object that
@@ -4190,6 +4198,41 @@ begin
   end;
 end;
 
+{ cls's would-be key function when it is defined `inline` out of class
+  (`virtual void printLeft (const Node &);` in the class,
+  `inline void OutputBuffer::printLeft (...) {...}` later): a unit that
+  sees only the class takes it for the key function and names the vtable
+  and the function as another unit's, so the units that see the inline
+  definition must export them, weak (g++: comdat). Kept static,
+  llvm DemangleTests had undefined references to OutputBuffer's vtable,
+  printLeft and printRight. -1 when there is none or it does not apply }
+function CxgWeakKey(cls: Integer): Integer;
+var d, s: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (CtDInner[cls] < 0) or not CxbHasVptr(cls) then Exit;
+  if (CtDFlags[cls] and (cdfInstantiated or cdfExternInst or cdfExplicitInst)) <> 0 then Exit;
+  s := CtDScope[cls];
+  while s >= 0 do begin
+    if (CtSOwner[s] >= 0) and (CtDKind[CtSOwner[s]] = cdkNamespace) and
+       ((CtDFlags[CtSOwner[s]] and cdfAnonymous) <> 0) then Exit;
+    if (CtSKind[s] = cskFunc) or (CtSKind[s] = cskBlock) then Exit;
+    s := CtSParent[s];
+  end;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do
+  begin
+    if (CtDKind[d] = cdkFunc) and CxbIsVirtual(cls, d) and
+       ((CtDFlags[d] and (cdfPure or cdfDeleted or cdfDefaulted)) = 0) and
+       not CxgDefinedInClass(d) then
+    begin
+      if ((CtDFlags[d] and cdfInline) <> 0) and (CtDBody[d] >= 0) then Result := d;
+      Exit;
+    end;
+    d := CtDNextInScope[d];
+  end;
+end;
+
 function CxgVtHome(cls: Integer): Boolean;
 var d, s: Integer;
 begin
@@ -4233,6 +4276,14 @@ begin
   end;
 end;
 
+{ 'static ', '' or weak: the storage of cls's vtable, VTT and type_info }
+function CxgVtStorage(cls: Integer): AnsiString;
+begin
+  if CxgVtHome(cls) then Result := ''
+  else if CxgWeakKey(cls) >= 0 then Result := '__attribute__((weak)) '
+  else Result := 'static ';
+end;
+
 { the Itanium type_info object of class cls (after those of its bases) }
 function CxgTypeinfo(cls: Integer): AnsiString;
 var sym, nm, body, st: AnsiString; bl, i, n, b, bc: Integer; virt: Boolean; flags: Int64;
@@ -4251,7 +4302,7 @@ begin
   n := CtListLen(bl);
   for i := 0 to n - 1 do CxgTypeinfo(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])]);
   nm := '_ZTS' + Copy(sym, 5, MaxInt);
-  if CxgVtHome(cls) then st := '' else st := 'static ';
+  st := CxgVtStorage(cls);
   AppendString(CxgGlobals, st + 'char ' + nm + '[] = ' + CxgStrLit(Copy(sym, 5, MaxInt)) + ';' + #10);
   virt := False;
   for i := 0 to n - 1 do if CtBVirtual[CtListAt(bl, i)] then virt := True;
@@ -4519,7 +4570,7 @@ begin
       body := body + '(void *)' + e;
     end;
   end;
-  if CxgVtHome(cls) then e := '' else e := 'static ';
+  e := CxgVtStorage(cls);
   AppendString(CxgGlobals, e + 'void *' + Result + '[' + CtIntS(n) + '] = { ' + body + ' };' + #10);
 end;
 
@@ -4759,8 +4810,7 @@ begin
   end;
   { the vtable's home unit exports the VTT too: an inline constructor or
     destructor in another unit refers to it }
-  if CxgVtHome(cls) then body := 'void *' + Result + '[' + CtIntS(n) + '] = { ' + body
-  else body := 'static void *' + Result + '[' + CtIntS(n) + '] = { ' + body;
+  body := CxgVtStorage(cls) + 'void *' + Result + '[' + CtIntS(n) + '] = { ' + body;
   AppendString(CxgGlobals, body + ' };' + #10);
 end;
 
