@@ -1,0 +1,18 @@
+# os.path.exists(pathlib.Path(..)), an object with __fspath__
+import os, pathlib, tempfile
+d = pathlib.Path(tempfile.mkdtemp()); (d / "g").write_text("q"); (d / "s").mkdir()
+s = str(d)
+def f(p): return os.path.exists(p), os.path.isdir(p), os.path.isfile(p), os.path.basename(p) == d.name, len(os.listdir(p))
+print(f(d), f(s))
+print(os.path.exists(d), os.path.isdir(d / "g"), os.path.isfile(d / "g"), os.path.basename(d / "g"), sorted(os.listdir(d)))
+print(os.path.join(d, "x") == s + "/x", os.path.join(d, d / "g") == s + "/g", os.path.splitext(d / "a.txt")[1], os.path.dirname(d / "g") == s)
+print(os.path.abspath(d) == s, os.path.relpath(d / "g", d), os.path.split(d / "g")[1], os.stat(d / "g").st_size, os.path.getsize(d / "g"), os.path.isabs(d))
+print(sorted(x for _, a, b in os.walk(d) for x in a + b), os.path.normpath(d / "s" / ".." / "g") == s + "/g", os.path.realpath(d) == os.path.realpath(s), os.path.samefile(d, s))
+class P:
+    def __fspath__(self): return "/tmp"
+print(os.path.exists(P()), os.path.join(P(), "q"), f"{os.fspath(P())}")
+class N: pass
+for t in (lambda: os.path.basename(N()), lambda: os.path.join(N(), "a"), lambda: os.listdir(3.5)):
+    try: t(); print("no")
+    except TypeError as e: print("TE")
+

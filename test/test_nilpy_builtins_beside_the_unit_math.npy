@@ -1,0 +1,12 @@
+# divmod, sum and max with import math and from math import *
+import math
+print(divmod(7, 2), math.pi, math.floor(2.5))
+import math
+def f(a, b): return divmod(a, b)
+print(f(-7, 2), f(7.5, 2))
+q, r = divmod(17, 5); print(q, r, divmod(10**20, 7))
+import math
+print(sum([1, 2]), max(3, 4), divmod(7, 2))
+from math import *
+print(sum([1, 2]), max(1, 2), min([3, 4]), abs(-2), round(2.5), pow(2, 3), divmod(7, 2), floor(2.5), sum([1.5, 2]), sum(range(4)))
+

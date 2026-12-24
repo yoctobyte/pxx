@@ -1393,6 +1393,7 @@ function repr(o: TObject): AnsiString; overload;
 procedure pysub_take(l: TPyList; src: TPyList); overload;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
 function pyis_mix(const v: Variant; const nms: AnsiString): Boolean;
+function pyfspath_arg(const v: Variant): AnsiString;
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
@@ -35978,6 +35979,27 @@ begin
   if PyFindMethByName(c, '__pxx_is_float__') <> nil then Result := Pos(' float ', nms) > 0
   else if PyFindMethByName(c, '__pxx_is_int__') <> nil then Result := Pos(' int ', nms) > 0
   else if PyFindMethByName(c, '__pxx_is_str__') <> nil then Result := Pos(' str ', nms) > 0;
+end;
+
+function pyfspath_arg(const v: Variant): AnsiString;
+{ What a routine of os takes as a path: a str, bytes, or an object with
+  __fspath__ }
+var k: Integer; found: Boolean; o: Pointer; r: Variant;
+begin
+  k := pyvartag(v);
+  if (k = 5) or (k = 6) then begin Result := v; Exit; end;
+  if (k = 7) and (pyvarobj(v) <> nil) then
+  begin
+    o := pyvarobj(v);
+    if TObject(o) is TPyBytes then begin Result := TPyBytes(o).decode; Exit; end;
+    if PyFindMethByName(PClassRTTI(GetInstanceRTTI(o)), '__fspath__') <> nil then
+    begin
+      r := pybound_callv0(PyBindMethOf(o, '__fspath__', found));
+      Result := r;
+      Exit;
+    end;
+  end;
+  raise TypeError.Create('expected str, bytes or os.PathLike object, not ' + pytype_name_v(v));
 end;
 
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;

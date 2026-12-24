@@ -19024,6 +19024,20 @@ begin
     Result := PyClassErrCallNode('PyNoFloatError', ci);
 end;
 
+function PyStrParamArg(procIdx, i, n: Integer): Integer;
+{ An object where a routine of pylib takes a str, `os.path.exists(path)`: the
+  conversion of a dynamic value asks __fspath__, or raises. Its address was
+  read as a string. }
+begin
+  Result := n;
+  if (n < 0) or (i < 0) or (i >= Procs[procIdx].ParamCount) or Procs[procIdx].Params[i].IsRef then Exit;
+  if Procs[procIdx].Params[i].TypeKind <> tyAnsiString then Exit;
+  if (IntToTypeKind(ASTTk[n]) = tyVariant) or
+     (IntToTypeKind(ASTTk[n]) = tyClass) and not PyRecIsPylibOwnClass(ResolveNodeRec(n)) or
+     TypeIsFloat(IntToTypeKind(ASTTk[n])) then
+    Result := PyCallProc1('pyfspath_arg', PyForceVariant(n));
+end;
+
 function PyParseStdlibCall(const pname: AnsiString; nTok: Integer): Integer;
 var procIdx, callNode, argNode, lastArg, i, nArgs: Integer;
     kwIdx, kwHead: Integer; anyKw: Boolean; dotted: AnsiString;   { keyword arguments }
@@ -19116,7 +19130,8 @@ begin
       if kwIdx <> 0 then anyKw := True;
       PyParseBoolExpr;
       argNode := AllocNode(AN_ARG);
-      ASTLeft[argNode] := CurASTNode;
+      if kwIdx = 0 then ASTLeft[argNode] := PyStrParamArg(procIdx, nArgs, CurASTNode)
+      else ASTLeft[argNode] := CurASTNode;
       ASTIVal[argNode] := kwIdx;
       ASTRight[argNode] := -1;
       if lastArg < 0 then ASTLeft[callNode] := argNode

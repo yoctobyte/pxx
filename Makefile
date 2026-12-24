@@ -6319,6 +6319,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_programs_matrix_list_memo.npy $(TESTTMP)/test_nilpy_progs426
+	$(TESTTMP)/test_nilpy_progs426 | diff -u test/test_nilpy_programs_matrix_list_memo.expected -
+	./$(COMPILER) test/test_nilpy_a_path_object_for_os_functions.npy $(TESTTMP)/test_nilpy_fspatharg26
+	$(TESTTMP)/test_nilpy_fspatharg26 | diff -u test/test_nilpy_a_path_object_for_os_functions.expected -
+	./$(COMPILER) test/test_nilpy_builtins_beside_the_unit_math.npy $(TESTTMP)/test_nilpy_mathblt26
+	$(TESTTMP)/test_nilpy_mathblt26 | diff -u test/test_nilpy_builtins_beside_the_unit_math.expected -
 	./$(COMPILER) test/test_nilpy_programs_registry_dates_contexts.npy $(TESTTMP)/test_nilpy_progs326
 	$(TESTTMP)/test_nilpy_progs326 | diff -u test/test_nilpy_programs_registry_dates_contexts.expected -
 	./$(COMPILER) test/test_nilpy_isinstance_of_a_mixed_enum_member.npy $(TESTTMP)/test_nilpy_enumisinst26

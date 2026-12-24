@@ -1762,6 +1762,16 @@ begin
   if not DeclVisibleBareRoutine then Exit;
   if QualNameLookup or DeclVisibilityProbe then Exit;
   if not NilPyUserCode then Exit;
+  { The unit math has no name of a builtin to give, whether `import math` or
+    `from math import *` brought it: Python's math shares only pow with them.
+    Its Sum over an open array and its DivMod of four arguments took the
+    builtins' calls. }
+  if (declUnit >= 0) and (Pos(':' + name + ':', ':abs:all:any:ascii:bin:divmod:hash:hex:id:max:min:oct:round:sum:') > 0) and
+     (Strs[declUnit].Text = 'math') then
+  begin
+    DeclVisibleBareRoutine := False;
+    Exit;
+  end;
   { An imported .py MODULE's routine gets the same rule when it is looked up
     from ANOTHER unit: `import m` binds `m`, so a `def len` in m must not ambush
     the importer's bare `len`. It did -- main's len([1, 2]) resolved to m's def

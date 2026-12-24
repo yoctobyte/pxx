@@ -1,0 +1,64 @@
+# matrix, linked list, memo decorator, recursive generators
+class Matrix:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    @classmethod
+    def identity(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    @property
+    def shape(self): return len(self.rows), len(self.rows[0])
+    def __matmul__(self, o): return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __eq__(self, o): return self.rows == o.rows
+    def __getitem__(self, ij): i, j = ij; return self.rows[i][j]
+    def __setitem__(self, ij, v): i, j = ij; self.rows[i][j] = v
+    def __str__(self): return "\n".join(" ".join(f"{x:>4}" for x in r) for r in self.rows)
+    def __pow__(self, n):
+        r = Matrix.identity(self.shape[0]); b = self
+        while n:
+            if n & 1: r = r @ b
+            b = b @ b; n >>= 1
+        return r
+    @property
+    def T(self): return Matrix(zip(*self.rows))
+m = Matrix([[1, 1], [1, 0]]); print(m ** 10); print((m ** 90)[0, 1], m.shape, m.T == m, Matrix([[1, 2], [3, 4]]).T.rows)
+m[0, 0] += 5; print(m[0, 0], m[1, 0])
+class LinkedList:
+    class _N:
+        __slots__ = "v", "n"
+        def __init__(self, v, n=None): self.v = v; self.n = n
+    def __init__(self, it=()):
+        self.h = None; self._len = 0
+        for x in reversed(list(it)): self.push(x)
+    def push(self, v): self.h = self._N(v, self.h); self._len += 1
+    def pop(self):
+        if not self.h: raise IndexError("empty")
+        v, self.h = self.h.v, self.h.n; self._len -= 1; return v
+    def __len__(self): return self._len
+    def __iter__(self):
+        n = self.h
+        while n: yield n.v; n = n.n
+    def rev(self):
+        p, c = None, self.h
+        while c: c.n, p, c = p, c, c.n
+        self.h = p; return self
+l = LinkedList("abc"); l.push(0); print(list(l), len(l), l.pop(), list(l.rev()), "b" in l, bool(LinkedList()))
+try: LinkedList().pop()
+except IndexError as e: print(type(e), e)
+def memo(f):
+    c = {}
+    def w(*a):
+        if a not in c: c[a] = f(*a)
+        return c[a]
+    w.cache = c
+    return w
+@memo
+def lcs(a, b):
+    if not a or not b: return ""
+    if a[0] == b[0]: return a[0] + lcs(a[1:], b[1:])
+    return max(lcs(a[1:], b), lcs(a, b[1:]), key=len)
+print(lcs("AGGTAB", "GXTXAYB"), len(lcs.cache))
+def perms(xs):
+    if len(xs) < 2: yield xs; return
+    for i, x in enumerate(xs):
+        for p in perms(xs[:i] + xs[i + 1:]): yield [x] + p
+print(list(perms([1, 2, 3]))[:3], sum(1 for _ in perms(list("abcd"))))
+print({**{"a": 1}, "b": [*range(3)]}, *map(lambda t: t[0] * t[1], [(1, 2), (3, 4)]), sep=" / ")
+
