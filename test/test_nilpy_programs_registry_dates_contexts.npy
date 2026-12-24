@@ -1,0 +1,41 @@
+# abc, enum, contextlib and datetime together
+import sys, os, io, contextlib, time, datetime as dt, enum, abc, typing as t
+class Shape(abc.ABC):
+    reg: t.ClassVar[dict] = {}
+    def __init_subclass__(cls, **kw): super().__init_subclass__(**kw); Shape.reg[cls.__name__.lower()] = cls
+    @abc.abstractmethod
+    def area(self) -> float: ...
+    @classmethod
+    def make(cls, name, *a): return cls.reg[name](*a)
+class Sq(Shape):
+    def __init__(self, a): self.a = a
+    def area(self): return self.a ** 2
+class Ci(Shape):
+    def __init__(self, r): self.r = r
+    def area(self): return 3 * self.r ** 2
+print([Shape.make(n, 2).area() for n in ("sq", "ci")], sorted(Shape.reg))
+try: Shape()
+except TypeError as e: print(e)
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf): print("hid", end="")
+print(repr(buf.getvalue()))
+d = dt.date(2024, 2, 28) + dt.timedelta(days=2); print(d, d.isoformat(), d.weekday(), (d - dt.date(2024, 1, 1)).days, dt.datetime(2024, 1, 2, 3, 4).strftime("%Y/%m/%d %H:%M"))
+class Color(enum.IntEnum):
+    RED = 1; BLUE = 2
+print(Color.RED + 1, Color(2).name, [c for c in Color], Color["RED"] is Color.RED, isinstance(Color.RED, int))
+@contextlib.contextmanager
+def tag(n, log):
+    log.append("<" + n)
+    try: yield n.upper()
+    except ValueError as e: log.append(str(e))
+    finally: log.append(n + ">")
+log = []
+with tag("a", log) as x, tag("b", log) as y: log.append(x + y); raise ValueError("boo")
+print(log)
+def deep(n): return 0 if n == 0 else 1 + deep(n - 1)
+print(deep(900)); print(*(f"{i:>3}" for i in range(3)), sep="|", file=sys.stdout)
+def f(a, /, b, *, c=3, **k): return a, b, c, k
+print(f(1, b=2, d=4), f(1, 2, c=9))
+x = [[0] * 3 for _ in range(2)]; x[1][2] = 5; print(x, [*zip(*x)], [r[::-1] for r in x])
+print(os.path.join("a", "b.txt"), os.path.splitext("x.tar.gz"), "%s" % (1,), "é".encode(), b"\xc3\xa9".decode())
+

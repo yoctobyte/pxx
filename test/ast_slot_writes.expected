@@ -147,8 +147,8 @@ AN_ARG Left PyParamSlotDefaultNode(mpi, j, k)
 AN_ARG Left PyStarIterableNode(PyZipStarOperand(CurASTNode))
 AN_ARG Left RParseCallArg(procIdx, argSlot)
 AN_ARG Left Result
-AN_ARG Left ValMarshalVarArg(procIdx, 1, valNode, valTmpAssign)
-AN_ARG Left ValMarshalVarArg(procIdx, 2, stepsNode, valTmpIdent)
+AN_ARG Left ValMarshalVarArg(procIdx, 1 + Ord(ckEnum >= 0), valNode, valTmpAssign)
+AN_ARG Left ValMarshalVarArg(procIdx, 2 + Ord(ckEnum >= 0), stepsNode, valTmpIdent)
 AN_ARG Left ZParseExpr
 AN_ARG Left a
 AN_ARG Left a3

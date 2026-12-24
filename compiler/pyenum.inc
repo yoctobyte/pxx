@@ -510,7 +510,8 @@ begin
   while (Tokens[k].Kind <> tkRParen) and (k < TokCount) do
   begin
     if PyNcIs(k, 'str') and (k <> base) then mix := '_StrMix'
-    else if (PyNcIs(k, 'int') or PyNcIs(k, 'float')) and (k <> base) then mix := '_IntMix'
+    else if PyNcIs(k, 'float') and (k <> base) then mix := '_FloatMix'
+    else if PyNcIs(k, 'int') and (k <> base) then mix := '_IntMix'
     else if PyNcIs(k, 'bytes') then
       PyEnumError(k, 'only int, float and str can be mixed into an enumeration');
     if (mix <> '') and (k < base) and (Tokens[k + 1].Kind = tkComma) and
@@ -522,6 +523,7 @@ begin
     end;
     Inc(k);
   end;
+  if (mix <> '') or (bnm = 'IntEnum') or (bnm = 'StrEnum') or (bnm = 'IntFlag') then PyEnumMixed := True;
   if (mix <> '') and (parent < 0) and (bnm = 'Enum') then
   begin
     PyNcSetName(base, mix);
@@ -982,6 +984,59 @@ begin
   end;
 end;
 
+procedure PyEnumIsInst(lo: Integer);
+{ `isinstance(x, int)` where a member of an IntEnum may turn up: the run time
+  looks at the object. With other types in the tuple, x a name or a path, it is
+  `(isinstance(x, (int, C)) or pyis_mix(x, " int "))`. }
+var i, k, c, m, hi: Integer; nms, nm: AnsiString; path, only: Boolean; b: TPyTokBuf;
+begin
+  hi := PyLexedRangeEnd(lo);
+  for i := lo + 1 to hi - 1 do
+    if (Tokens[i].Kind = tkClass) and PyNcIs(i + 1, '_IntMix') then Exit;
+  for i := hi - 4 downto lo + 1 do
+    if PyNcIs(i, 'isinstance') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      c := PySubClose(i + 1);
+      m := PySubTop(i + 2, c, tkComma, '');
+      if m < 0 then Continue;
+      nms := ' ';
+      only := True;
+      for k := m + 1 to c - 1 do
+        if Tokens[k].Kind = tkIdent then
+        begin
+          nm := PyLexTokText(k);
+          if ((nm = 'int') or (nm = 'str') or (nm = 'float')) and (Tokens[k - 1].Kind <> tkDot) then nms := nms + nm + ' '
+          else only := False;
+        end;
+      if nms = ' ' then Continue;
+      PyTbInit(b);
+      if only then
+      begin
+        PyTbAdd(b, tkString, nms, Tokens[i].Line);
+        RemoveTokens(m + 1, c - m - 1);
+        PyTbInsert(m + 1, b);
+        PyNcSetName(i, 'pyis_mix');
+        Continue;
+      end;
+      path := True;
+      for k := i + 2 to m - 1 do
+        if not (Tokens[k].Kind in [tkIdent, tkDot]) then path := False;
+      if not path then Continue;
+      PyTbAdd(b, tkOr, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'pyis_mix', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      for k := i + 2 to m - 1 do PyTbTok(b, Tokens[k]);
+      PyTbAdd(b, tkComma, '', Tokens[i].Line);
+      PyTbAdd(b, tkString, nms, Tokens[i].Line);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbInsert(c + 1, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbInsert(i, b);
+    end;
+end;
+
 procedure PyEnumLower;
 { Nothing to do unless some module imports enum and the program has no enum.py
   of its own. }
@@ -1018,6 +1073,7 @@ begin
   while PyPyRangeAt(idx, lo, hi) do
   begin
     PyEnumUsesOf(lo);
+    if PyEnumMixed then PyEnumIsInst(lo);
     Inc(idx);
   end;
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);

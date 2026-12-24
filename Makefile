@@ -6319,6 +6319,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_programs_registry_dates_contexts.npy $(TESTTMP)/test_nilpy_progs326
+	$(TESTTMP)/test_nilpy_progs326 | diff -u test/test_nilpy_programs_registry_dates_contexts.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_of_a_mixed_enum_member.npy $(TESTTMP)/test_nilpy_enumisinst26
+	$(TESTTMP)/test_nilpy_enumisinst26 | diff -u test/test_nilpy_isinstance_of_a_mixed_enum_member.expected -
+	./$(COMPILER) test/test_nilpy_a_module_s_method_defined_again_and_stored.npy $(TESTTMP)/test_nilpy_optx226
+	$(TESTTMP)/test_nilpy_optx226 | diff -u test/test_nilpy_a_module_s_method_defined_again_and_stored.expected -
 	./$(COMPILER) test/test_nilpy_programs_tree_parser_events.npy $(TESTTMP)/test_nilpy_progs226
 	$(TESTTMP)/test_nilpy_progs226 | diff -u test/test_nilpy_programs_tree_parser_events.expected -
 	./$(COMPILER) test/test_nilpy_programs_graph_vector_stack.npy $(TESTTMP)/test_nilpy_progs126

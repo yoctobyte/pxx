@@ -7565,8 +7565,15 @@ begin
     begin
       nm := PyLexTokText(i);
       any := Copy(nm, 1, 2) = '__';
+      { ...or that a class of this file has over an imported base's }
       for k := lo to TokCount - 3 do
-        if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) then any := True;
+        if not any and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) and PySubInClassBody(k, lo) then
+        begin
+          c := Around(k);
+          foreign := False;
+          if c >= 0 then PySubChainDef(c, nm, lo, 0, foreign);
+          any := not foreign;
+        end;
       if any then Continue;
       if PyStoredNames = '' then PyStoredNames := ':';
       if Pos(':' + nm + ':', PyStoredNames) = 0 then PyStoredNames := PyStoredNames + nm + ':';

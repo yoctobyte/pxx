@@ -31640,6 +31640,17 @@ begin
     { `super().__getitem__(k)` in a class over dict: pylib's name for it }
     if (mmi < 0) and (PyPylibMethodAlias(ci, name) <> '') then
       mmi := FindUMeth(ci, PyPylibMethodAlias(ci, name));
+    { a method PySubReassigned made a function in an attribute, in the module
+      of the base }
+    if (mmi < 0) and (PyStoredNames <> '') then
+    begin
+      k := ci;
+      while (mmi < 0) and (k >= 0) do
+      begin
+        mmi := FindUMeth(ci, '_pxxm_' + PyRawName(UClsNOff[k], UClsNLen[k]) + '_' + name);
+        k := UClsParent[k];
+      end;
+    end;
     if mmi >= 0 then
     begin
       { keyword-name-aware overload re-target — `super().__init__(x, flag=1)`

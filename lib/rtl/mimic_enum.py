@@ -56,6 +56,9 @@ def _raw(x):
 class _IntMix(Enum):
     """`class C(int, Enum)`: a member is its number, spelled C.NAME."""
 
+    def __pxx_is_int__(self):
+        pass
+
     def __hash__(self):
         return hash(self._value_)
 
@@ -171,6 +174,11 @@ class _IntMix(Enum):
         return ~self._value_
 
 
+class _FloatMix(_IntMix):
+    def __pxx_is_float__(self):
+        pass
+
+
 class IntEnum(_IntMix):
     def __str__(self):
         return str(self._value_)
@@ -181,6 +189,9 @@ class IntEnum(_IntMix):
 
 class _StrMix(Enum):
     """`class C(str, Enum)`: a member is its text, spelled C.NAME by str()."""
+
+    def __pxx_is_str__(self):
+        pass
 
     def __hash__(self):
         return hash(self._value_)
@@ -341,6 +352,9 @@ class Flag(Enum):
 
 
 class IntFlag(Flag):
+    def __pxx_is_int__(self):
+        pass
+
     def _enum_other_(self, o):
         return _raw(o)
 

@@ -1,0 +1,5 @@
+True True True True False
+True True False
+(True, False, True) (False, True, False) (False, False, False) (True, False, True) (False, True, False)
+2 4 None 1 2 1 None None (False, False, True) None
+[True, True, False] True False True

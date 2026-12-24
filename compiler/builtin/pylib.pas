@@ -1392,6 +1392,7 @@ function repr(o: TObject): AnsiString; overload;
   kind, of a plain one: what super().__init__(..) does there (pysub.inc). }
 procedure pysub_take(l: TPyList; src: TPyList); overload;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
+function pyis_mix(const v: Variant; const nms: AnsiString): Boolean;
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
 procedure pysub_take(b: TPyBytes; src: TPyBytes); overload;
@@ -35961,6 +35962,22 @@ function PyDictKind(d: TPyDict; const nm: AnsiString): AnsiString;
 begin
   Result := PyQualTail(GetInstanceRTTI(Pointer(d))^.NamePtr^);
   if Result = 'TPyDict' then Result := nm;
+end;
+
+function pyis_mix(const v: Variant; const nms: AnsiString): Boolean;
+{ isinstance(v, T) for T among int, str and float, written ` int str `: a value
+  of the type, or a member of an enumeration it is mixed into }
+var c: PClassRTTI; k: Integer;
+begin
+  k := pyvartag(v);
+  Result := (Pos(' int ', nms) > 0) and ((k = 1) or (k = 2) or (k = 4)) or
+            (Pos(' str ', nms) > 0) and ((k = 5) or (k = 6)) or
+            (Pos(' float ', nms) > 0) and (k = 3);
+  if Result or (k <> 7) or (pyvarobj(v) = nil) then Exit;
+  c := PClassRTTI(GetInstanceRTTI(pyvarobj(v)));
+  if PyFindMethByName(c, '__pxx_is_float__') <> nil then Result := Pos(' float ', nms) > 0
+  else if PyFindMethByName(c, '__pxx_is_int__') <> nil then Result := Pos(' int ', nms) > 0
+  else if PyFindMethByName(c, '__pxx_is_str__') <> nil then Result := Pos(' str ', nms) > 0;
 end;
 
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;

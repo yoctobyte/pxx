@@ -1,0 +1,26 @@
+# isinstance(IntEnum member, int)
+import enum
+class C(enum.IntEnum):
+    R = 1
+class D(int, enum.Enum):
+    Q = 2
+class F(enum.IntFlag):
+    A = 1
+class T(str, enum.Enum):
+    S = "s"
+class P(enum.Enum):
+    Z = 1
+print(isinstance(C.R, int), isinstance(D.Q, int), isinstance(F.A, int), isinstance(T.S, str), isinstance(P.Z, int))
+x = C.R
+print(isinstance(x, int), isinstance(x, (str, int)), isinstance(x, str))
+def f(v): return isinstance(v, int), isinstance(v, str), isinstance(v, (int, float))
+print(f(C.R), f(T.S), f(P.Z), f(3), f("a"))
+class G(float, enum.Enum):
+    H = 1.5
+def g(v):
+    if isinstance(v, int) and not isinstance(v, bool): return v + 1
+    if isinstance(v, (str, list)): return len(v)
+    return None
+print(g(C.R), g(3), g(True), g(T.S), g("ab"), g([1]), g(P.Z), g(G.H), f(G.H), g(1.5))
+print([isinstance(q, int) for q in (C.R, 1, "s")], isinstance([C.R][0], int), isinstance(D.Q, C), isinstance(C.R, (C, str)))
+

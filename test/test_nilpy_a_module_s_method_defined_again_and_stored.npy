@@ -1,0 +1,15 @@
+# class Keep(Conf): def optionxform, beside c.optionxform = str
+import nilpy_optionx_mod
+from nilpy_optionx_mod import Conf
+class Keep(Conf):
+    def optionxform(self, s): return s
+class Up(nilpy_optionx_mod.Conf):
+    def optionxform(self, s): return super().optionxform(s).upper()
+q = Keep(); q.put("Ab", 1); print(q.d)
+q = Conf(); q.optionxform = str; q.put("Ab", 1); print(q.d)
+q = Up(); q.put("Ab", 1); print(q.d, q.optionxform("x"))
+q = Conf(); q.put("Ab", 1); print(q.d)
+k = Keep(); k.optionxform = lambda s: s * 2; k.put("Ab", 1); print(k.d)
+class Kid(Up): pass
+z = Kid(); z.put("cD", 1); print(z.d)
+
