@@ -698,6 +698,13 @@ begin
      ((CtDKind[CtNDecl[e]] = cdkVar) or (CtDKind[CtNDecl[e]] = cdkParam) or
       (CtDKind[CtNDecl[e]] = cdkField)) then
     Result := CtDType[CtNDecl[e]]
+  { a function named is its type, as a variable is ([dcl.type.decltype]
+    /1.3): it was an lvalue reference to it, and `decltype (cmp) *` a
+    pointer to a reference (llvm SplitModule.cpp's priority_queue<...,
+    decltype (compareClusters) *> took no comparator) }
+  else if isId and (CtNDecl[e] >= 0) and (CtDKind[CtNDecl[e]] = cdkFunc) and (CtNType[e] >= 0) and
+          (CtTKind[CtUnqual(CtNType[e])] = ctkFunc) then
+    Result := CtNType[e]
   else if CtNCat[e] = ccLvalue then Result := CtTyLRef(CtNType[e])
   else if CtNCat[e] = ccXvalue then Result := CtTyRRef(CtNType[e])
   else Result := CtNType[e];
