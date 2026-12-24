@@ -4039,7 +4039,7 @@ begin
 end;
 
 function CxeEval0(n: Integer; var v: Int64): Boolean;
-var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps: Integer; sg: Boolean; tys: array of Integer; fd, fb: Double;
+var op: AnsiString; a, sz, al: Int64; t, bits, k, tl, j, c, sv, r, ps, sib: Integer; sg: Boolean; tys: array of Integer; fd, fb: Double;
 begin
   Result := False;
   if n < 0 then begin Result := CxeFail('no expression'); Exit; end;
@@ -4454,6 +4454,23 @@ begin
           end;
           t := CtNonRef(r);
         end;
+      end;
+      { an operand sema never typed (a class template member's
+        initializer naming no parameter, `sizeof (f (0))` with f a
+        non-template static member): typed now as decltype would be, from
+        the template's scope. A default `Has = HI<R>::Value` named inside
+        a function template did not fold, and Has had no value }
+      if (t < 0) and (CtNA[n] >= 0) and (CxtCtxN > 0) then begin
+        ps := CxiBaseScope;
+        if CxiBaseScope < 0 then CxiBaseScope := CxtCtxScope;
+        sib := CxiInBody;
+        if sib > 0 then Inc(CxiInBodyHeld);
+        CxiInBody := 0;
+        r := CxtSubstType(CtTyDecltype(CtNA[n]));
+        CxiInBody := sib;
+        if sib > 0 then Dec(CxiInBodyHeld);
+        CxiBaseScope := ps;
+        if not CxtSubstFailed and (r >= 0) and not CxtDependent(r) then t := CtNonRef(r);
       end;
       t := CxtSubstType(t);   { sizeof(_Tp) in a pattern's initializer }
       if not CxeSizeAlign(t, sz, al) then begin Result := CxeFail('the size of an incomplete or unsized type'); Exit; end;
