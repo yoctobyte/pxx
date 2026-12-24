@@ -32414,8 +32414,9 @@ end;
 
 { The frame alignment above 16 the body starting at CurTok asks for: the
   largest aligned(N) in it, on a declaration, an aligned typedef or a struct
-  type it names; 0 when that is no more than 16. Too large an answer (a name
-  that is not a type here) only costs stack. }
+  type a local is declared with; 0 when that is no more than 16. Too large
+  an answer costs a realigned frame: up to N bytes of stack on every call,
+  which a kernel's small stacks cannot spare. }
 function CBodyFrameAlign: Integer;
 var k, depth, a, ti, rec: Integer; s: AnsiString;
 begin
@@ -32433,17 +32434,31 @@ begin
     end;
     a := 0;
     if (CAttrFlags[k] and 2) <> 0 then a := CAttrAlignOf(CAttrAlignValues[k]);
-    if Tokens[k].Kind = tkIdent then
+    { A type counts only where it DECLARES a local of that type: a typedef
+      name, or `struct`/`union` and a tag, followed straight by the
+      declarator's name. Not a pointer (`struct t *p` needs no alignment),
+      not a cast or sizeof, and not a variable that shares its tag's name:
+      Rainyday's `struct kpti_tables kpti_tables` (aligned 4096) gave every
+      function that touched the global a 4 KB realigned frame, and an AP on
+      its small boot stack ran off it in load_gdt (a triple fault, no IDT
+      yet). }
+    if (Tokens[k].Kind = tkIdent) and (k + 1 < TokCount) and
+       (Tokens[k + 1].Kind = tkIdent) then
     begin
       s := GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen);
       rec := -1;
-      ti := FindCTypedef(s);
+      ti := -1;
+      { `struct` is the tkRecord token; union and class are identifiers }
+      if (k > 0) and ((Tokens[k - 1].Kind = tkRecord) or CTokIs(k - 1, 'union')
+                      or CTokIs(k - 1, 'class')) then
+        rec := FindCTag(s)
+      else
+        ti := FindCTypedef(s);
       if ti >= 0 then
       begin
         if CTypedefAlign[ti] > a then a := CTypedefAlign[ti];
         if CTypedefTk[ti] = Ord(tyRecord) then rec := CTypedefRec[ti];
-      end
-      else rec := FindCTag(s);
+      end;
       if (rec >= REC_UCLASS_BASE) and (UClsAlign[rec - REC_UCLASS_BASE] > a) then
         a := UClsAlign[rec - REC_UCLASS_BASE];
     end;

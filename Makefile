@@ -24439,6 +24439,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_math_builtins_in_constants "$$($(TESTTMP)/c_math_builtins_in_constants)" "$$(cat test/c_math_builtins_in_constants.expected)"
 	$(COMPILER) test/c_over_aligned_locals_and_stack_parameters.c $(TESTTMP)/c_over_aligned_locals_and_stack_parameters > /dev/null
 	tools/expect_same.sh c_over_aligned_locals_and_stack_parameters "$$($(TESTTMP)/c_over_aligned_locals_and_stack_parameters)" "$$(cat test/c_over_aligned_locals_and_stack_parameters.expected)"
+	# a realigned frame only for a LOCAL of an over-aligned type, not for a
+	# global sharing its tag's name, a pointer, or sizeof (Rainyday's AP boot)
+	$(COMPILER) test/c_frame_align_only_for_locals.c $(TESTTMP)/c_frame_align_only_for_locals > /dev/null
+	tools/expect_same.sh c_frame_align_only_for_locals "$$($(TESTTMP)/c_frame_align_only_for_locals)" "$$(cat test/c_frame_align_only_for_locals.expected)"
 	$(COMPILER) test/c_conditional_of_int_and_unsigned.c $(TESTTMP)/c_conditional_of_int_and_unsigned > /dev/null
 	tools/expect_same.sh c_conditional_of_int_and_unsigned "$$($(TESTTMP)/c_conditional_of_int_and_unsigned)" "$$(cat test/c_conditional_of_int_and_unsigned.expected)"
 	$(COMPILER) test/c_types_of_expressions.c $(TESTTMP)/c_types_of_expressions > /dev/null
