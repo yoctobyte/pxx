@@ -1339,6 +1339,33 @@ begin
   cnt := 0;
   k := CtNKid[n];
   while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  { an array (or a reference to one): each element converts to the element
+    type, at most the bound of them ([dcl.init.aggr]). A constructor's
+    `const OptSpecifier (&Ids)[N]` given {a, b} had no viable candidate
+    (llvm Option's arg_iterator) }
+  if CtTKind[t] = ctkArray then
+  begin
+    if (CtTN[t] >= 0) and (cnt > CtTN[t]) then Exit;
+    e := CtTSub[t];
+    k := CtNKid[n];
+    while k >= 0 do
+    begin
+      if CtNKind[k] = cnkInitList then
+      begin
+        if not CxoListIcs0(k, e, tmp) then Exit;
+      end
+      else if CtNType[k] >= 0 then
+      begin
+        CxoIcs(CxoElemType(k), CtNCat[k], k, e, True, tmp);
+        if tmp.Kind = cxcNone then Exit;
+      end;
+      k := CtNNext[k];
+    end;
+    s.Kind := cxcStandard;
+    s.Rank := cxrExact;
+    Result := True;
+    Exit;
+  end;
   if cnt = 0 then begin s.Kind := cxcStandard; s.Rank := cxrExact; Result := True; Exit; end;
   k := CtNKid[n];
   if (cnt > 1) or (CtNKind[k] = cnkInitList) or (CtNType[k] < 0) then Exit;
@@ -1391,8 +1418,10 @@ begin
         CxoCandIcs[k].Kind := cxcStandard; CxoCandIcs[k].Rank := cxrExact;
         Continue;
       end;
-      if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then begin
-        { f({1, 2}) }
+      { f({1, 2}); also a list sema gave a type already when the parameter
+        is an array or a reference to one (S(1, {Id(3), Id(4)})) }
+      if (CtNKind[n] = cnkInitList) and ((CtNType[n] < 0) or
+         (CtTKind[CtUnqual(CtNonRef(pt))] = ctkArray)) then begin
         ok := CxoListIcs(n, CxoExistingTarget(pt), tmp); CxoCandIcs[k] := tmp;
         if not ok then Exit;
         Continue;
@@ -1715,6 +1744,13 @@ begin
         j := CxtDeduce(d, explicitTArgs, args);
       if j < 0 then Continue;
       d := CxtSpecialize(d, j);
+      { its type resolved, as CxsPrepCands does for the plain candidates: a
+        member template of a class template over EA<int> kept the
+        unresolved EA<int> in `const T (&)[N]`, which no argument of the
+        resolved EA<int>[2] matched (llvm ArrayRef(RootFlagNames),
+        DXContainer.cpp) }
+      if (CtDKind[d] = cdkFunc) and (CtDType[d] >= 0) and Assigned(CxtResolveHook) then
+        CtDType[d] := CxtResolveHook(CtDType[d]);
       decls[i] := d;
     end else if explicitTArgs >= 0 then Continue   { f<int>(x) names templates only }
     { an explicit specialization (template<> int S::g(int)) is reached

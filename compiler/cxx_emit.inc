@@ -2030,6 +2030,14 @@ begin
       Result := '(' + s + ', &' + tmp + ')';
       Exit;
     end;
+    { an array prvalue (a braced list bound to `const int (&)[2]`): C
+      cannot assign arrays, so the value is copied; `t = (int [2]){5, 6}`
+      kept only part of it }
+    if CtTKind[CtUnqual(CtNType[n])] = ctkArray then
+    begin
+      Result := '(__builtin_memcpy(&' + tmp + ', ' + CxgExpr(n) + ', sizeof (' + tmp + ')), &' + tmp + ')';
+      Exit;
+    end;
     Result := '(' + tmp + ' = ' + CxgExpr(n) + ', &' + tmp + ')';
     Exit;
   end;

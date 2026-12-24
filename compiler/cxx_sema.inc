@@ -3175,9 +3175,12 @@ end;
 procedure CxsConvertArg(n, pt, kind, udecl: Integer);
 var cls, args: Integer;
 begin
-  if (CtNKind[n] = cnkInitList) and (CtNType[n] < 0) then
+  if (CtNKind[n] = cnkInitList) and ((CtNType[n] < 0) or
+     ((pt >= 0) and (CtTKind[CtUnqual(CtNonRef(pt))] = ctkArray))) then
   begin
     { a braced list argument initializes the parameter (copy-list-init);
+      also one already typed when the parameter is an array or a
+      reference to one, as CxoRow took it;
       a template-id parameter type is its instance, as CxoRow saw it }
     pt := CxoExistingTarget(pt);
     CxsInitListTo(n, CtUnqual(CtNonRef(pt)));
