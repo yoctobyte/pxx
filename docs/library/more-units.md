@@ -42,6 +42,9 @@ Modules for Nil Python:
 - `linecache`, `filecmp`, `reprlib`: as in CPython; `linecache` reads the file it is given and does not search `sys.path`.
 - `tarfile`: reading, writing and extracting, plain and gzip, in the ustar, GNU and pax formats. `extractall` applies the `data` filter unless told otherwise, as Python 3.14 does. No bz2, xz or zstd.
 - `optparse`, `fileinput`, `mimetypes`, `pwd`, `grp`: as in CPython.
+- `ipaddress`, `quopri`: as in CPython.
+- `cmd`: as in CPython, but help comes from `help_x` methods only: a function has no `__doc__` yet. There is no completion with the tab key.
+- `contextvars`: as in CPython within one thread; threads share one context.
 - `collections.abc`, `numbers`: the abstract classes, as bases and for `isinstance`. An abstract method that is missing is not refused when an object is made; `keys()`, `items()` and `values()` of a `Mapping` are lists.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
@@ -649,10 +652,8 @@ Where it differs from CPython:
 
 ## `pathlib`: paths as objects
 
-The part of Python's `pathlib` that programs use most: `Path(...)`, joining
-with `/`, `name`, `stem`, `suffix`, `parent`, `exists()`, `is_file()`,
-`is_dir()`, `mkdir(parents=, exist_ok=)`, `open()`, `read_text()`,
-`write_text()`, `with_suffix()` and `with_name()`.
+All of Python's `pathlib` for POSIX paths: `Path`, `PurePath`, and their
+`PosixPath` and `PurePosixPath` names.
 
 ```python
 from pathlib import Path
@@ -678,13 +679,13 @@ CPython prints the same three lines.
 
 Limits:
 
-- There is no `glob`, `rglob`, `resolve`, `absolute`, `iterdir`, `PurePath` or
-  Windows path flavour, and no comparison or hashing of paths. A call to one of
-  them is a compile error, for example `Path has no method .glob()`.
-- On v451, `read_text()` drops the file's last newline: on the file above it
-  returns 17 characters, where CPython returns 18. `open(path).read()` returns
-  all 18. Fixed after v451 (f5e0947c56): `read_text()` returns what CPython
-  returns, including for a file with CRLF line ends.
+- There are no Windows paths.
+- Text is read and written as UTF-8 by `open()`; it takes `errors="replace"`
+  and ignores other values of `encoding`, `errors` and `newline`.
+  `read_text()` and `write_text()` follow `encoding` and `errors`.
+- `parents` is a tuple.
+- `glob` with `**` lists a directory's entries in the order the disk gives them,
+  which may differ from CPython's. Sort them if it matters.
 
 ## `urllib.parse`: splitting a URL
 
@@ -762,8 +763,10 @@ Limits:
 
 ## `tempfile`: temporary files and directories
 
-`NamedTemporaryFile(suffix=, prefix=, dir=, delete=False)`, `mkdtemp(suffix=,
-prefix=, dir=)` and `gettempdir()`.
+`TemporaryDirectory`, `NamedTemporaryFile`, `TemporaryFile`,
+`SpooledTemporaryFile`, `mkstemp`, `mkdtemp`, `mktemp`, `gettempdir` and
+`gettempprefix`, with CPython's parameters. What a program leaves open is removed
+when it ends.
 
 ```python
 import tempfile
@@ -783,22 +786,7 @@ True True 0
 
 CPython prints the same.
 
-Where it differs from CPython:
-
-- `NamedTemporaryFile` creates the file, empty, and closes it at once. What
-  you get back is its name (`f.name`), not an open file. Open it by name to
-  write to it.
-- On v451, `delete=True` is refused at run time: the program stops with
-  `Unhandled exception: Exception: tempfile.NamedTemporaryFile(delete=True) is
-  not supported ...`. That is CPython's default, so on v451 pass
-  `delete=False` and remove the file yourself. Fixed after v451 (922294133d):
-  `delete=True` deletes the file on `close()` or at the end of a `with` block.
-  A file that is never closed stays, where CPython deletes it when the program
-  ends.
-- On v451, `gettempdir()` always returns `/tmp`. CPython returns `$TMPDIR` when
-  it is set. Fixed after v451 (922294133d): `gettempdir()` follows `$TMPDIR`.
-- `mkstemp`, `TemporaryFile`, `TemporaryDirectory` and `SpooledTemporaryFile`
-  are not there.
+Text files are read and written as UTF-8 whatever `encoding` says.
 
 ## `re`: regular expressions for Nil Python
 

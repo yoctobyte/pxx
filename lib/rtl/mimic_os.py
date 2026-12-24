@@ -57,6 +57,16 @@ EX_NOPERM = 77
 EX_CONFIG = 78
 
 
+class PathLike:
+    """isinstance(x, os.PathLike): x has __fspath__ (pylib's PyAbcMember)."""
+
+    def __pxxabc__(self):
+        pass
+
+    def __fspath__(self):
+        raise NotImplementedError
+
+
 def fspath(path):
     if isinstance(path, (str, bytes)):
         return path

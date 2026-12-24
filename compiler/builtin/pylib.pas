@@ -31516,11 +31516,6 @@ begin
   if Result.FLen = 0 then raise ValueError.Create('empty separator');
 end;
 
-function PyByteIsSpace(v: Integer): Boolean;
-begin
-  Result := (v = 32) or ((v >= 9) and (v <= 13));
-end;
-
 function TPyBytes.split(const sep: Variant; maxsplit: Int64): TPyList;
 var sp: TPyBytes; i, st, hit: Integer;
 begin
@@ -32888,6 +32883,7 @@ begin
     Result := Has('__call__') or (user and (o is TPyBuiltinMethod))
   else if nm = 'Iterable' then
     Result := str or ((o <> nil) and not user) or Has('__iter__')
+  else if nm = 'PathLike' then Result := Has('__fspath__')
   else if nm = 'Iterator' then
     Result := itr or (Has('__next__') and Has('__iter__'))
   else if nm = 'Generator' then

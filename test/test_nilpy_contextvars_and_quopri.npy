@@ -1,0 +1,19 @@
+import contextvars, quopri
+v = contextvars.ContextVar("v", default=1); w = contextvars.ContextVar("w")
+print(v.get(), w.get(9), v.name)
+try:
+    w.get()
+except LookupError:
+    print("LookupError")
+t = v.set(5); print(v.get(), t.old_value is contextvars.Token.MISSING, t.var is v)
+def f(a):
+    v.set(a); return v.get()
+c = contextvars.copy_context(); print(c.run(f, 7), v.get(), c[v], v in c, len(c), [x.name for x in c])
+v.reset(t); print(v.get())
+try:
+    v.reset(t)
+except RuntimeError as e:
+    print("used")
+for s in (b"caf\xc3\xa9 = ok\n", b"trail \nx\t\n", b"a" * 80 + b"\nend", b"." + b"\n", b"under_score", b""):
+    e = quopri.encodestring(s); print(e, quopri.decodestring(e) == s, quopri.encodestring(s, True, True))
+print(quopri.decodestring(b"a=20b=\nc=zz =3D  \nq_r"), quopri.decodestring(b"a_b=41", header=True))

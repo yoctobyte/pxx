@@ -1,0 +1,50 @@
+'a/b.tar.gz' ('a', 'b.tar.gz') b.tar.gz b.tar .gz ['.tar', '.gz'] a  False
+'/' ('/',)    [] / / True
+'//x/y' ('//', 'x', 'y') y y  [] //x // True
+'/x/y/z' ('/', 'x', 'y', 'z') z z  [] /x/y / True
+'.' ()    [] .  False
+'.' ()    [] .  False
+'..' ('..',) .. ..  [] .  False
+'a/../b' ('a', '..', 'b') b b  [] a/..  False
+'.bashrc' ('.bashrc',) .bashrc .bashrc  [] .  False
+'a/.b.txt' ('a', '.b.txt') .b.txt .b .txt ['.txt'] a  False
+'x.' ('x.',) x. x . ['.'] .  False
+'a' ('a',) a a  [] .  False
+'a/b' ('a', 'b') b b  [] a  False
+/usr/lib/x.py PosixPath('/usr/lib/x.py') a/b /c/d q/r .
+['/usr/lib', '/usr', '/'] /usr/lib 3
+True True False True True 1
+[PosixPath('a'), PosixPath('a/c'), PosixPath('b')]
+/usr/lib/z /usr/lib/x.c /usr/lib/x /usr/lib/k.py /usr/lib/x.py/m/n lib/x.py True False
+../../b True True False True /usr/lib/x.py file:///usr/lib/x.py file:///a%20b /a b
+ValueError '/usr/lib/x.py' is not in the subpath of '/etc'
+ValueError Invalid suffix 'x'
+ValueError PosixPath('/') has an empty name
+ValueError relative paths can't be expressed as file URIs
+TypeError argument should be a str or an os.PathLike object where __fspath__ returns a str, not 'int'
+True True False False
+8 héllo
+x
+ b'h\xc3\xa9llo\nx\n' 9
+9
+True D/a.txt a.txt True
+['.hid.py', 'a.txt', 'ln', 's'] ['.hid.py'] ['.hid.py', 's/b.py', 's/t/c.py'] ['.', 's', 's/t'] ['s/t/c.py'] ['.', '.hid.py', 'a.txt', 'ln', 's', 's/b.py', 's/t', 's/t/c.py'] ['s/t'] ['a.txt'] ['.hid.py']
+['héllo\n', 'x\n', 'more\n']
+[('.', ['s'], ['.hid.py', 'a.txt', 'ln']), ('s', ['t'], ['b.py']), ('s/t', [], ['c.py'])]
+D/z.txt False True
+FileExistsError [Errno 17] File exists: 'D'
+FileNotFoundError [Errno 2] No such file or directory: 'D/a.txt'
+FileNotFoundError [Errno 2] No such file or directory: 'D/a.txt'
+FileNotFoundError [Errno 2] No such file or directory: 'D/q/r'
+OSError [Errno 39] Directory not empty: 'D'
+FileExistsError [Errno 17] File exists: 'D/z.txt'
+FileNotFoundError [Errno 2] No such file or directory: 'D/nope'
+0o600
+['.hid.py', 'ln', 's', 's/b.py', 's/cp.txt', 's/t', 's/t/c.py', 'z.txt']
+True True True /usr/lib/x.py /usr/lib/x.py/k print(1)
+
+True False True /usr/lib/x.py /usr/lib/x.py! /usr/lib/x.py
+A/B A
+['k/f', 'k/l', 'k/t'] True 0o640 6.0
+D/m False 1 /a%zzé file:///%C3%A9%25%3F
+OSError

@@ -1,0 +1,34 @@
+hi
+> 3
+> 3
+> 
+Documented commands (type help <topic>):
+========================================
+add  help
+
+Miscellaneous help topics:
+==========================
+topic
+
+Undocumented commands:
+======================
+nodoc  quit
+
+> Add numbers.
+> about topic
+> *** No help on zz
+> List available commands with "help" or detailed help with "help cmd".
+> *** No help on nodoc
+> *** Unknown syntax: bogus 1
+> *** Unknown syntax: !ls
+> bye
+
+('add', '4 5', 'add  4 5') ['add']
+7        w25w25      
+w2w2w2    w10w10w10     w18w18w18     w26w26w26   
+w3w3w3w3  w11w11w11w11  w19w19w19w19  w27w27w27w27
+w4        w12           w20           w28         
+w5w5      w13w13        w21w21        w29w29      
+w6w6w6    w14w14w14     w22w22w22   
+w7w7w7w7  w15w15w15w15  w23w23w23w23
+

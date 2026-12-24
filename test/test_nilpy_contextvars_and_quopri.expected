@@ -1,0 +1,13 @@
+1 9 v
+LookupError
+5 True True
+7 5 7 True 1 ['v']
+1
+used
+b'caf=C3=A9 =3D ok\n' True b'caf=C3=A9=20=3D=20ok\n'
+b'trail=20\nx=09\n' True b'trail=20\nx=09\n'
+b'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\naaaaa\nend' True b'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa=\naaaaa\nend'
+b'=2E\n' True b'=2E\n'
+b'under_score' True b'under=5Fscore'
+b'' True b''
+b'a bc=zz =  \nq_r' b'a bA'

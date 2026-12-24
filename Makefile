@@ -6461,6 +6461,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b45_9 | diff -u test/test_nilpy_int_and_float_of_bytes.expected -
 	./$(COMPILER) test/test_nilpy_bytes_split_partition_and_padding.npy $(TESTTMP)/test_nilpy_b45_10
 	$(TESTTMP)/test_nilpy_b45_10 | diff -u test/test_nilpy_bytes_split_partition_and_padding.expected -
+	./$(COMPILER) test/test_nilpy_pathlib_module.npy $(TESTTMP)/test_nilpy_b46_0
+	$(TESTTMP)/test_nilpy_b46_0 | diff -u test/test_nilpy_pathlib_module.expected -
+	./$(COMPILER) test/test_nilpy_tempfile_module.npy $(TESTTMP)/test_nilpy_b46_1
+	$(TESTTMP)/test_nilpy_b46_1 | diff -u test/test_nilpy_tempfile_module.expected -
+	./$(COMPILER) test/test_nilpy_ipaddress_module.npy $(TESTTMP)/test_nilpy_b46_2
+	$(TESTTMP)/test_nilpy_b46_2 | diff -u test/test_nilpy_ipaddress_module.expected -
+	./$(COMPILER) test/test_nilpy_contextvars_and_quopri.npy $(TESTTMP)/test_nilpy_b46_3
+	$(TESTTMP)/test_nilpy_b46_3 | diff -u test/test_nilpy_contextvars_and_quopri.expected -
+	./$(COMPILER) test/test_nilpy_cmd_module.npy $(TESTTMP)/test_nilpy_b46_4
+	$(TESTTMP)/test_nilpy_b46_4 | diff -u test/test_nilpy_cmd_module.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

@@ -1,0 +1,66 @@
+from pathlib import Path, PurePath, PurePosixPath, PosixPath
+import os, shutil, tempfile
+for s in ("a/b.tar.gz", "/", "//x/y", "///x//y/./z/", ".", "", "..", "a/../b", ".bashrc", "a/.b.txt", "x.", "./a", "a/b/"):
+    p = PurePath(s)
+    print(repr(str(p)), p.parts, p.name, p.stem, p.suffix, p.suffixes, str(p.parent), p.root, p.is_absolute())
+p = Path("/usr") / "lib" / "x.py"
+print(p, repr(p), "a" / Path("b"), Path("a", "b", "/c", "d"), Path(Path("q"), "r"), Path())
+print([str(x) for x in p.parents], p.parents[0], len(p.parents))
+print(p == Path("/usr/lib/x.py"), p != Path("q"), p == "/usr/lib/x.py", p < Path("/usr/lib/y"), hash(p) == hash(Path("/usr/lib/x.py")), {p: 1}[Path("/usr/lib/x.py")])
+print(sorted([Path("b"), Path("a/c"), Path("a")]))
+print(p.with_name("z"), p.with_suffix(".c"), p.with_suffix(""), p.with_stem("k"), p.joinpath("m", "n"), p.relative_to("/usr"), p.is_relative_to("/usr"), p.is_relative_to("/etc"))
+print(PurePath("/a/b").relative_to("/a/c/d", walk_up=True), p.match("*.py"), p.match("lib/*.py"), p.match("/usr/*.py"), p.full_match("/usr/**/*.py"), p.as_posix(), p.as_uri(), Path("/a b").as_uri(), Path.from_uri("file:///a%20b"))
+for f in (lambda: p.relative_to("/etc"), lambda: p.with_suffix("x"), lambda: Path("/").with_name("a"), lambda: Path("a").as_uri(), lambda: Path(3)):
+    try:
+        f()
+    except (ValueError, TypeError) as e:
+        print(type(e).__name__, e)
+d = Path(tempfile.mkdtemp())
+def short(x):
+    return str(x).replace(str(d.resolve()), "D").replace(str(d), "D")
+(d / "s" / "t").mkdir(parents=True)
+print(d.exists(), d.is_dir(), d.is_file(), (d / "no").exists())
+f = d / "a.txt"
+print(f.write_text("héllo\nx\n"), f.read_text(), f.read_bytes(), f.stat().st_size)
+print((d / "s" / "b.py").write_bytes(b"print(1)\n"))
+(d / "s" / "t" / "c.py").touch()
+(d / ".hid.py").touch()
+(d / "ln").symlink_to("a.txt")
+print((d / "ln").is_symlink(), short((d / "ln").resolve()), (d / "ln").readlink(), (d / "ln").samefile(f))
+def rel(it):
+    return sorted([str(x.relative_to(d)) for x in it])
+print(rel(d.iterdir()), rel(d.glob("*.py")), rel(d.rglob("*.py")), rel(d.glob("**/")), rel(d.glob("s/*/*.py")), rel(d.glob("**")), rel(d.rglob("t")), rel(d.glob("?.t[xy]t")), rel(d.glob("*.PY", case_sensitive=False)))
+with f.open("a") as h:
+    h.write("more\n")
+with f.open() as h:
+    print(h.readlines())
+print(sorted([(str(a.relative_to(d)), sorted(b), sorted(c)) for a, b, c in d.walk()]))
+g = f.rename(d / "z.txt")
+print(short(g), f.exists(), g.exists())
+for h in (lambda: d.mkdir(), lambda: f.unlink(), lambda: f.read_text(), lambda: (d / "q" / "r").mkdir(), lambda: d.rmdir(), lambda: g.touch(exist_ok=False), lambda: (d / "nope").resolve(strict=True)):
+    try:
+        h()
+    except OSError as e:
+        print(type(e).__name__, short(e))
+d.mkdir(exist_ok=True); f.unlink(missing_ok=True)
+g.chmod(0o600); print(oct(g.stat().st_mode & 0o777))
+g.copy(d / "cp.txt"); (d / "cp.txt").move_into(d / "s")
+print(rel(d.rglob("*")))
+print(Path.cwd() == Path(os.getcwd()), Path("x").absolute() == Path.cwd() / "x", Path.home() == Path("~").expanduser(), os.fspath(p), os.path.join(p, "k"), open(d / "s" / "b.py").read())
+print(isinstance(p, PurePath), isinstance(PurePath("a"), Path), isinstance(p, os.PathLike), f"{p}", str(p) + "!", "%s" % p)
+class Mine(Path):
+    def shout(self):
+        return str(self).upper()
+print((Mine("a") / "b").shout(), Mine("a/b").parent.shout())
+shutil.rmtree(d)
+d.mkdir()
+(d / "s" / "t").mkdir(parents=True); (d / "s" / "f").write_text("1"); (d / "s" / "l").symlink_to("f")
+(d / "s" / "f").chmod(0o640); os.utime(d / "s" / "f", (5, 6))
+k = (d / "s").copy(d / "k", follow_symlinks=False, preserve_metadata=True)
+print(rel(k.rglob("*")), (k / "l").is_symlink(), oct((k / "f").stat().st_mode & 0o777), (k / "f").stat().st_mtime)
+print(short(k.move(d / "m")), k.exists(), (d / "m" / "f").read_text(), Path.from_uri("file:///a%zz%C3%A9"), Path("/é%?").as_uri())
+try:
+    (d / "s" / "f").copy(d / "s" / "f")
+except OSError as e:
+    print(type(e).__name__)
+shutil.rmtree(d)

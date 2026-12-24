@@ -1,0 +1,39 @@
+import tempfile, os, stat
+with tempfile.TemporaryDirectory() as d:
+    print(os.path.isdir(d), oct(os.stat(d).st_mode & 0o777), os.path.dirname(d) == tempfile.gettempdir(), os.path.basename(d)[:3], len(os.path.basename(d)))
+    with open(os.path.join(d, "x"), "w") as f:
+        f.write("1")
+    os.mkdir(d + "/sub")
+print(os.path.exists(d))
+t = tempfile.TemporaryDirectory(prefix="pre", suffix="suf")
+n = t.name
+print(os.path.basename(n)[:3], n[-3:], repr(t) == "<TemporaryDirectory %r>" % n)
+t.cleanup(); t.cleanup()
+print(os.path.exists(n))
+with tempfile.NamedTemporaryFile("w+", suffix=".txt") as f:
+    f.write("abc\ndef\n"); f.flush()
+    f.seek(0)
+    print(f.read(), f.name[-4:], open(f.name).read() == "abc\ndef\n", oct(os.stat(f.name).st_mode & 0o777))
+    f.seek(0); print([l for l in f], f.tell(), f.closed)
+print(os.path.exists(f.name), f.closed)
+f = tempfile.NamedTemporaryFile(delete=False)
+print(f.write(b"xy")); f.close()
+print(os.path.exists(f.name)); os.unlink(f.name)
+f = tempfile.TemporaryFile()
+f.write(b"hello"); f.seek(1); print(f.read(2), f.read()); f.close()
+fd, p = tempfile.mkstemp(".a", "b", "/tmp")
+os.write(fd, b"q"); os.close(fd); print(os.path.basename(p)[0], p[-2:], os.stat(p).st_size); os.unlink(p)
+print(os.path.exists(tempfile.mktemp()), tempfile.gettempprefix(), tempfile.gettempdirb() == tempfile.gettempdir().encode())
+s = tempfile.SpooledTemporaryFile(max_size=5, mode="w+")
+s.write("abc"); s.seek(0); print(s.read()); s.write("defg"); s.seek(0); print(s.read(), s._rolled); s.close()
+with tempfile.NamedTemporaryFile(delete_on_close=False) as f:
+    f.write(b"z"); f.close(); print(open(f.name).read(), os.path.exists(f.name))
+print(os.path.exists(f.name))
+left = tempfile.TemporaryDirectory()
+try:
+    tempfile.mkdtemp(dir="/no/such")
+except FileNotFoundError as e:
+    print(str(e)[:45])
+q = tempfile.TemporaryDirectory()
+os.makedirs(q.name + "/a/b"); open(q.name + "/a/b/f", "w").close(); os.symlink("/usr", q.name + "/a/l"); os.chmod(q.name + "/a/b", 0o500)
+q.cleanup(); print(os.path.exists(q.name), os.path.exists("/usr"))

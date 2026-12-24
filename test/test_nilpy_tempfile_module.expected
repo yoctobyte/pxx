@@ -1,0 +1,20 @@
+True 0o700 True tmp 11
+False
+pre suf True
+False
+abc
+def
+ .txt True 0o600
+['abc\n', 'def\n'] 8 False
+False True
+2
+True
+b'el' b'lo'
+b .a 1
+False tmp True
+abc
+abcdefg True
+z True
+False
+[Errno 2] No such file or directory: '/no/suc
+False True
