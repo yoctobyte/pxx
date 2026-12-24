@@ -79,42 +79,103 @@ function JSONParse(const src: AnsiString): TJSONValue;
 
 { ---- Python's `json` module surface --------------------------------------
 
-  `import json` resolves to this unit, so `json.dumps(obj)` / `json.loads(s)` /
-  `json.dump(obj, f)` / `json.load(f)` are the calls an application writes. The
-  VALUES are Python's — a dict is a TPyDict, a list a TPyList, everything else a
-  tagged variant — so these convert between that world and the value tree above
-  rather than exposing TJSONValue to Python code.
+  `import json` resolves to this unit: dumps, dump, loads, load, JSONEncoder,
+  JSONDecoder and JSONDecodeError, with CPython's options, messages and error
+  positions. The VALUES are Python's (TPyDict, TPyList, tagged variants) and
+  are read and written directly, not through the value tree above.
 
-  Not modelled: the `default=` / `cls=` / `object_hook=` hooks, and CPython's
-  unquoted NaN/Infinity (which is not JSON; this raises instead). `indent` and
-  `sort_keys` ARE honoured, because a settings file written with them is meant
-  to be read by a human. `ensure_ascii` is accepted and has no effect: our
-  strings are byte strings, so there is no non-ASCII escaping step to suppress. }
+  A callback (`default=`, `object_hook=`, ...) goes through pylib's call hook,
+  so a program that has none does not pay for the callable dispatch.
+
+  An option left out is False, 0.5 or None here: none of these is a value
+  for any of them. }
 
 type
-  { CPython raises this from loads/load on malformed input, and applications
-    catch it BY NAME — `except (OSError, json.JSONDecodeError)` — or as the
-    ValueError it subclasses in CPython. Rooted on pylib's ValueError for that
-    reason: after `uses pylib, sysutils` a bare `Exception` here is the sysutils
-    one, which neither `except ValueError` nor a reader of CPython's hierarchy
-    expects. }
   JSONDecodeError = class(ValueError)
+  public
+    msg: AnsiString;       { the text without the position }
+    doc: AnsiString;
+    pos, lineno, colno: Int64;
+    constructor Create(const amsg, adoc: AnsiString; apos: Int64);
   end;
 
-function dumps(const obj: Variant; indent: Integer = -1;
-               ensure_ascii: Boolean = True; sort_keys: Boolean = False): AnsiString;
-function loads(const s: AnsiString): Variant; overload;
-{ CPython's loads takes bytes and bytearray as well as str (it decodes them as
-  UTF-8; our strings are byte strings, so that is a copy). An HTTP body is
-  bytes, so `json.loads(response.read())` is the common spelling. The Variant
-  arm is the same question asked at run time: an untyped argument holding bytes
-  used to reach the AnsiString arm as its repr `b'{...}'` and fail at offset 1. }
-function loads(const b: TPyBytes): Variant; overload;
-function loads(const v: Variant): Variant; overload;
-{ `f` is what pathlib's Path.open and the builtin open(path, mode) hand back. }
-procedure dump(const obj: Variant; f: TPyFile; ensure_ascii: Boolean = True;
-               indent: Integer = -1; sort_keys: Boolean = False);
-function load(f: TPyFile): Variant;
+  JSONEncoder = class
+  public
+    skipkeys, ensure_ascii, check_circular, allow_nan, sort_keys: Boolean;
+    indent: Variant;
+    item_separator, key_separator: AnsiString;
+  private
+    FDefault: Variant;
+    FBuf: AnsiString;
+    FLen: Integer;
+    FPad: AnsiString;        { one level of indentation }
+    FLines: Boolean;         { indent given: each item on its own line }
+    FOpen: TPyList;          { the containers being written, for the cycle check }
+    procedure Setup(const aindent, separators, adefault: Variant);
+    procedure Put(const s: AnsiString);
+    procedure PutStr(const s: AnsiString);
+    procedure NewLine(depth: Integer);
+    procedure Enter(const v: Variant);
+    procedure Leave;
+    function KeyText(const k: Variant; var ok: Boolean): AnsiString;
+    procedure Value(const v: Variant; depth: Integer);
+    procedure ListValue(l: TPyList; depth: Integer);
+    procedure DictValue(d: TPyDict; depth: Integer);
+  public
+    { Variants all: a class handed over as a value (`cls=`) is made that way }
+    constructor Create(const skipkeys: Variant = False; const ensure_ascii: Variant = True;
+                       const check_circular: Variant = True; const allow_nan: Variant = True;
+                       const sort_keys: Variant = False; const indent: Variant = 0.5;
+                       const separators: Variant = False; const &default: Variant = False);
+    { what to write in place of an object json does not know }
+    function &default(const o: Variant): Variant; virtual;
+    function encode(const o: Variant): AnsiString; virtual;
+    function iterencode(const o: Variant): TPyList;
+  end;
+
+  JSONDecoder = class
+  public
+    strict: Boolean;
+  private
+    FObjHook, FFloat, FInt, FConst, FPairs: Variant;
+    FSrc: AnsiString;
+    FAt, FEnd: Integer;      { 1-based byte cursor, and the length }
+    procedure Fail(const m: AnsiString; at: Integer);
+    procedure SkipWs;
+    function Text: AnsiString;
+    function Hex4(at: Integer): Integer;
+    procedure Value(var res: Variant);
+    procedure Number(var res: Variant);
+    procedure ObjectValue(var res: Variant);
+    procedure ArrayValue(var res: Variant);
+    function Lit(const w: AnsiString): Boolean;
+  public
+    constructor Create(const object_hook: Variant = False; const parse_float: Variant = False;
+                       const parse_int: Variant = False; const parse_constant: Variant = False;
+                       const strict: Variant = True; const object_pairs_hook: Variant = False);
+    function decode(const s: AnsiString): Variant; virtual;
+    function raw_decode(const s: AnsiString; idx: Integer = 0): TPyList;
+  end;
+
+function dumps(const obj: Variant; skipkeys: Boolean = False; ensure_ascii: Boolean = True;
+               check_circular: Boolean = True; allow_nan: Boolean = True;
+               const cls: Variant = False; const indent: Variant = False;
+               const separators: Variant = False; const &default: Variant = False;
+               sort_keys: Boolean = False): AnsiString;
+procedure dump(const obj: Variant; const fp: Variant; skipkeys: Boolean = False;
+               ensure_ascii: Boolean = True; check_circular: Boolean = True;
+               allow_nan: Boolean = True; const cls: Variant = False;
+               const indent: Variant = False; const separators: Variant = False;
+               const &default: Variant = False; sort_keys: Boolean = False);
+{ a str, or bytes and bytearray, which are decoded first }
+function loads(const s: Variant; const cls: Variant = False; const object_hook: Variant = False;
+               const parse_float: Variant = False; const parse_int: Variant = False;
+               const parse_constant: Variant = False;
+               const object_pairs_hook: Variant = False; strict: Boolean = True): Variant;
+function load(const fp: Variant; const cls: Variant = False; const object_hook: Variant = False;
+              const parse_float: Variant = False; const parse_int: Variant = False;
+              const parse_constant: Variant = False;
+              const object_pairs_hook: Variant = False; strict: Boolean = True): Variant;
 
 implementation
 
@@ -641,298 +702,805 @@ end;
 
 { ---- the Python surface ---------------------------------------------------- }
 
-function JsonPyNumStr(d: Double): AnsiString;
+function JsGiven(const v: Variant): Boolean;
 begin
-  { CPython writes float.__repr__ -- the SHORTEST string that reads back to
-    the same double. FloatToStr gave 15 significant digits, so a stored state
-    did not round-trip (TSP's universe blobs: 0.6101212000480055 came back
-    as 0.6101212000066). JSON spells the non-finite three its own way. }
-  if d <> d then JsonPyNumStr := 'NaN'
-  else if d > 1.7976931348623157e308 then JsonPyNumStr := 'Infinity'
-  else if d < -1.7976931348623157e308 then JsonPyNumStr := '-Infinity'
-  else JsonPyNumStr := pyrepr_of(d);
+  JsGiven := not (pyvartag(v) in [0, 3, 4]) and
+             not (pyvar_is_objtag(v) and (pyvarobj(v) = nil));
 end;
 
-{ The dumper APPENDS into one growing buffer. It used to return a string per
-  value and concatenate (`r := r + sep + ...`), which copies the whole prefix
-  on every element: quadratic, and TSP's add_sampled spent 16% of a run (and
-  gigabytes of transient strings) in PXXStrConcat dumping one long list. }
-procedure JsonPyPut(var buf: AnsiString; var n: Integer; const s: AnsiString);
+function JsHook(const v: Variant): Boolean;
+{ ...of an option that is no number either (a default read from a signature
+  record has False as 0) }
+begin
+  JsHook := JsGiven(v) and not (pyvartag(v) in [1, 2]);
+end;
+
+procedure JsPut(var res: Variant; o: Pointer);
+{ res takes over the one reference a fresh object has }
+begin
+  res := pynone;
+  PPyVarRec(@res)^.VType := 7;
+  PPyVarRec(@res)^.Payload := Int64(NativeInt(o));
+end;
+
+function JsCall(const cb, a: Variant): Variant;
+begin
+  JsCall := PyIterCallHook(pyvar_callable_ptr(cb, 'hook'), a);
+end;
+
+constructor JSONDecodeError.Create(const amsg, adoc: AnsiString; apos: Int64);
+var i, c, ln, col: Int64;
+begin
+  { positions count characters, and the text is UTF-8 }
+  ln := 1; col := 1; c := 0; i := 1;
+  while (i <= Length(adoc)) and (c < apos) do
+  begin
+    if adoc[i] = #10 then begin Inc(ln); col := 1; end else Inc(col);
+    Inc(i);
+    while (i <= Length(adoc)) and ((Ord(adoc[i]) and $C0) = $80) do Inc(i);
+    Inc(c);
+  end;
+  inherited Create(amsg + ': line ' + IntToStr(ln) + ' column ' + IntToStr(col) +
+                   ' (char ' + IntToStr(apos) + ')');
+  msg := amsg;
+  doc := adoc;
+  pos := apos;
+  lineno := ln;
+  colno := col;
+end;
+
+{ ---- writing ---- }
+
+constructor JSONEncoder.Create(const skipkeys: Variant; const ensure_ascii: Variant;
+                               const check_circular: Variant; const allow_nan: Variant;
+                               const sort_keys: Variant; const indent: Variant;
+                               const separators: Variant; const &default: Variant);
+begin
+  Self.skipkeys := pyvar_to_bool(skipkeys);
+  Self.ensure_ascii := pyvar_to_bool(ensure_ascii);
+  Self.check_circular := pyvar_to_bool(check_circular);
+  Self.allow_nan := pyvar_to_bool(allow_nan);
+  Self.sort_keys := pyvar_to_bool(sort_keys);
+  Setup(indent, separators, &default);
+end;
+
+procedure JSONEncoder.Setup(const aindent, separators, adefault: Variant);
+var l: TPyList;
+begin
+  if JsGiven(aindent) then Self.indent := aindent else Self.indent := pynone;
+  if JsHook(adefault) then FDefault := adefault else FDefault := pynone;
+  item_separator := ', ';
+  key_separator := ': ';
+  if JsHook(separators) then
+  begin
+    l := TPyList(pyvarobj(separators));
+    item_separator := pystr_of(l.at(0));
+    key_separator := pystr_of(l.at(1));
+  end
+  else if JsGiven(aindent) then item_separator := ',';
+end;
+
+procedure JSONEncoder.Put(const s: AnsiString);
 var k, cap: Integer;
 begin
   k := Length(s);
-  if k = 0 then exit;
-  cap := Length(buf);
-  if n + k > cap then
+  if k = 0 then Exit;
+  cap := Length(FBuf);
+  if FLen + k > cap then
   begin
     if cap < 64 then cap := 64;
-    while n + k > cap do cap := cap * 2;
-    SetLength(buf, cap);
+    while FLen + k > cap do cap := cap * 2;
+    SetLength(FBuf, cap);
   end;
-  Move(s[1], buf[n + 1], k);
-  n := n + k;
+  Move(s[1], FBuf[FLen + 1], k);
+  FLen := FLen + k;
 end;
 
-procedure JsonPyPutIndent(var buf: AnsiString; var n: Integer;
-                          indent, depth: Integer);
-begin
-  if indent > 0 then
+procedure JSONEncoder.PutStr(const s: AnsiString);
+var i, st, n, cp, b: Integer; q: AnsiString;
+
+  procedure U(c: Integer);
+  var h: AnsiString;
   begin
-    JsonPyPut(buf, n, #10);
-    if indent * depth > 0 then JsonPyPut(buf, n, StringOfChar(' ', indent * depth));
+    h := '0123456789abcdef';
+    Put('\u' + h[(c shr 12) + 1] + h[((c shr 8) and 15) + 1] +
+        h[((c shr 4) and 15) + 1] + h[(c and 15) + 1]);
   end;
+
+begin
+  Put('"');
+  n := Length(s);
+  i := 1;
+  st := 1;                         { what is plain goes out in runs }
+  while i <= n do
+  begin
+    b := Ord(s[i]);
+    if (b >= 32) and (b <> 34) and (b <> 92) and ((b < 127) or not ensure_ascii) then
+    begin
+      Inc(i);
+      Continue;
+    end;
+    if i > st then Put(Copy(s, st, i - st));
+    if b < 128 then
+    begin
+      q := '';
+      case b of
+        34: q := '\"';
+        92: q := '\\';
+        10: q := '\n';
+        13: q := '\r';
+        9: q := '\t';
+        12: q := '\f';
+        8: q := '\b';
+      end;
+      if q <> '' then Put(q) else U(b);
+      Inc(i);
+    end
+    else
+    begin
+      if (b >= $F0) and (i + 3 <= n) then
+      begin
+        cp := ((b and 7) shl 18) or ((Ord(s[i + 1]) and 63) shl 12) or
+              ((Ord(s[i + 2]) and 63) shl 6) or (Ord(s[i + 3]) and 63);
+        i := i + 4;
+        cp := cp - $10000;
+        U($D800 or (cp shr 10));
+        U($DC00 or (cp and $3FF));
+      end
+      else if (b >= $E0) and (i + 2 <= n) then
+      begin
+        U(((b and 15) shl 12) or ((Ord(s[i + 1]) and 63) shl 6) or (Ord(s[i + 2]) and 63));
+        i := i + 3;
+      end
+      else if (b >= $C0) and (i + 1 <= n) then
+      begin
+        U(((b and 31) shl 6) or (Ord(s[i + 1]) and 63));
+        i := i + 2;
+      end
+      else
+      begin
+        U(b);
+        Inc(i);
+      end;
+    end;
+    st := i;
+  end;
+  if n >= st then Put(Copy(s, st, n - st + 1));
+  Put('"');
 end;
 
-procedure JsonPyDumpInto(var buf: AnsiString; var n: Integer; const v: Variant;
-                         indent, depth: Integer; sortKeys: Boolean); forward;
-
-procedure JsonPyDumpList(var buf: AnsiString; var n: Integer; l: TPyList;
-                         indent, depth: Integer; sortKeys: Boolean);
+procedure JSONEncoder.NewLine(depth: Integer);
 var i: Integer;
 begin
-  if l.count = 0 then
-  begin
-    JsonPyPut(buf, n, '[]');
-    exit;
-  end;
-  JsonPyPut(buf, n, '[');
-  for i := 0 to l.count - 1 do
-  begin
-    { CPython's compact form is `, ` — the space only disappears when a
-      newline takes its place }
-    if i > 0 then
-      if indent > 0 then JsonPyPut(buf, n, ',') else JsonPyPut(buf, n, ', ');
-    JsonPyPutIndent(buf, n, indent, depth + 1);
-    JsonPyDumpInto(buf, n, l.at(i), indent, depth + 1, sortKeys);
-  end;
-  JsonPyPutIndent(buf, n, indent, depth);
-  JsonPyPut(buf, n, ']');
+  Put(#10);
+  for i := 1 to depth do Put(FPad);
 end;
 
-procedure JsonPyDumpDict(var buf: AnsiString; var n: Integer; d: TPyDict;
-                         indent, depth: Integer; sortKeys: Boolean);
-{ No dynamic arrays here on purpose. Holding the keys in an `array of
-  AnsiString` (or the values in an `array of Variant`) alongside the dict
-  corrupted the heap — a JSONParse later in the SAME program then died, with
-  nothing wrong at its own call site. Keys are read from the dict when needed
-  and the sort permutes a fixed Integer array. }
-const MAX_SORT_KEYS = 512;
-var i, j, cnt, t: Integer;
-    ks: TPyList;
-    order: array[0..MAX_SORT_KEYS - 1] of Integer;
-    doSort: Boolean;
+procedure JSONEncoder.Enter(const v: Variant);
+var i: Integer; x: Variant;
 begin
-  cnt := d.count;
-  if cnt = 0 then
+  if not check_circular then Exit;
+  for i := 0 to FOpen.count - 1 do
   begin
-    JsonPyPut(buf, n, '{}');
-    exit;
+    x := FOpen.at(i);
+    if PPyVarRec(@x)^.Payload = PPyVarRec(@v)^.Payload then
+      raise ValueError.Create('Circular reference detected');
   end;
-  ks := d.keylist;   { a fresh list, ours to release: it leaked two blocks per dumps() }
+  FOpen.append(v);
+end;
+
+procedure JSONEncoder.Leave;
+begin
+  if check_circular then FOpen.pop;
+end;
+
+function JsFloat(d: Double; allow: Boolean): AnsiString;
+var r: AnsiString;
+begin
+  { float.__repr__, the shortest text that reads back to the same double }
+  if d <> d then r := 'NaN'
+  else if d > 1.7976931348623157e308 then r := 'Infinity'
+  else if d < -1.7976931348623157e308 then r := '-Infinity'
+  else begin JsFloat := pyrepr_of(d); Exit; end;
+  if not allow then
+    raise ValueError.Create('Out of range float values are not JSON compliant: ' + pyrepr_of(d));
+  JsFloat := r;
+end;
+
+function JSONEncoder.KeyText(const k: Variant; var ok: Boolean): AnsiString;
+begin
+  ok := True;
+  case pyvartag(k) of
+    5, 6: KeyText := pystr_of(k);
+    0: KeyText := 'null';
+    4: if pyvar_to_bool(k) then KeyText := 'true' else KeyText := 'false';
+    3: KeyText := JsFloat(pyvar_to_float(k), allow_nan);
+  else
+    if pytype_name_v(k) = 'int' then begin KeyText := pystr_of(k); Exit; end;
+    ok := False;
+    KeyText := '';
+    if not skipkeys then
+      raise TypeError.Create('keys must be str, int, float, bool or None, not ' + pytype_name_v(k));
+  end;
+end;
+
+procedure JSONEncoder.ListValue(l: TPyList; depth: Integer);
+var i: Integer;
+begin
+  if l.count = 0 then begin Put('[]'); Exit; end;
+  Put('[');
+  i := 0;
+  while i < l.count do
+  begin
+    if i > 0 then Put(item_separator);
+    if FLines then NewLine(depth + 1);
+    Value(l.at(i), depth + 1);
+    Inc(i);
+  end;
+  if FLines then NewLine(depth);
+  Put(']');
+end;
+
+procedure JSONEncoder.DictValue(d: TPyDict; depth: Integer);
+var i: Integer; ks: TPyList; ok, first: Boolean; t: AnsiString;
+begin
+  if d.count = 0 then begin Put('{}'); Exit; end;
+  ks := d.keylist;                 { a fresh list, ours to release }
   try
-  doSort := sortKeys and (cnt <= MAX_SORT_KEYS);
-  if doSort then
-  begin
-    for i := 0 to cnt - 1 do order[i] := i;
-    for i := 0 to cnt - 2 do
-      for j := 0 to cnt - 2 - i do
-        if pystr_of(ks.at(order[j])) > pystr_of(ks.at(order[j + 1])) then
-        begin
-          t := order[j]; order[j] := order[j + 1]; order[j + 1] := t;
-        end;
-  end;
-  JsonPyPut(buf, n, '{');
-  for i := 0 to cnt - 1 do
-  begin
-    if doSort then j := order[i] else j := i;
-    if i > 0 then
-      if indent > 0 then JsonPyPut(buf, n, ',') else JsonPyPut(buf, n, ', ');
-    JsonPyPutIndent(buf, n, indent, depth + 1);
-    { a JSON object key is always a STRING. Python allows an int key and
-      str()s it on the way out, which is what pystr_of does. }
-    JsonPyPut(buf, n, EscapeStr(pystr_of(ks.at(j))));
-    JsonPyPut(buf, n, ': ');
-    JsonPyDumpInto(buf, n, d.fetch(ks.at(j)), indent, depth + 1, sortKeys);
-  end;
-  JsonPyPutIndent(buf, n, indent, depth);
-  JsonPyPut(buf, n, '}');
+    if sort_keys then ks.sort;
+    Put('{');
+    first := True;
+    for i := 0 to ks.count - 1 do
+    begin
+      t := KeyText(ks.at(i), ok);
+      if not ok then Continue;
+      if not first then Put(item_separator);
+      first := False;
+      if FLines then NewLine(depth + 1);
+      PutStr(t);
+      Put(key_separator);
+      Value(d.fetch(ks.at(i)), depth + 1);
+    end;
+    if FLines and not first then NewLine(depth);
+    Put('}');
   finally
     PXXObjRelease(Pointer(ks));
   end;
 end;
 
-procedure JsonPyDumpInto(var buf: AnsiString; var n: Integer; const v: Variant;
-                         indent, depth: Integer; sortKeys: Boolean);
+procedure JSONEncoder.Value(const v: Variant; depth: Integer);
 var o: TObject;
 begin
-  { The int family is more than one tag — VT_INT (1) and VT_INT64 (2) are the
-    same Python number, and a value's tag depends on where it came from. Getting
-    this wrong is not a wrong string but an exception, since the else-branch
-    below refuses what it does not recognise. }
   case pyvartag(v) of
-    0: JsonPyPut(buf, n, 'null');
-    4: if pyvar_to_bool(v) then JsonPyPut(buf, n, 'true')
-       else JsonPyPut(buf, n, 'false');
-    1, 2: JsonPyPut(buf, n, IntToStr(pyvar_to_int(v)));
-    3, 5: JsonPyPut(buf, n, JsonPyNumStr(pyvar_to_float(v)));
-    6: JsonPyPut(buf, n, EscapeStr(pystr_of(v)));
-    7:
-      begin
-        o := TObject(pyvarobj(v));
-        if o = nil then JsonPyPut(buf, n, 'null')
-        else if o is TPyList then
-          JsonPyDumpList(buf, n, TPyList(o), indent, depth, sortKeys)
-        else if o is TPyDict then
-          JsonPyDumpDict(buf, n, TPyDict(o), indent, depth, sortKeys)
-        else
-          raise EJSONError.Create('json: object of this type is not serializable');
-      end;
+    0: Put('null');
+    4: if pyvar_to_bool(v) then Put('true') else Put('false');
+    1, 2: Put(IntToStr(pyvar_to_int(v)));
+    3: Put(JsFloat(pyvar_to_float(v), allow_nan));
+    5, 6: PutStr(pystr_of(v));
   else
-    raise EJSONError.Create('json: value of this type is not serializable');
+    o := nil;
+    if pyvar_is_objtag(v) then
+    begin
+      o := TObject(pyvarobj(v));
+      if o = nil then begin Put('null'); Exit; end;
+    end
+    else if pytype_name_v(v) = 'int' then begin Put(pystr_of(v)); Exit; end;
+    Enter(v);
+    if (o is TPyList) and (TPyList(o).FKind in [PYSEQ_LIST, PYSEQ_TUPLE]) then
+      ListValue(TPyList(o), depth)
+    else if o is TPyDict then DictValue(TPyDict(o), depth)
+    else Value(&default(v), depth);
+    Leave;
   end;
 end;
 
-function dumps(const obj: Variant; indent: Integer;
-               ensure_ascii: Boolean; sort_keys: Boolean): AnsiString;
-var buf: AnsiString; n: Integer;
+function JSONEncoder.&default(const o: Variant): Variant;
 begin
-  buf := '';
-  n := 0;
-  JsonPyDumpInto(buf, n, obj, indent, 0, sort_keys);
-  SetLength(buf, n);
-  dumps := buf;
-end;
-
-{ The value tree -> the Python value world. }
-function JsonPyFromTree(v: TJSONValue): Variant;
-var i, n, code: Integer; l: TPyList; d: TPyDict; iv: Int64; r: PPyVarRec;
-    vv: Variant; ks: AnsiString; child: TJSONValue;
-begin
-  if v = nil then
-  begin
-    JsonPyFromTree := pynone;
-    exit;
-  end;
-  case v.Kind of
-    jkNull: JsonPyFromTree := pynone;
-    jkBool: JsonPyFromTree := v.AsBoolean;
-    jkInt:
-      begin
-        { the tree keeps the raw lexeme, so a fractional one is a FLOAT }
-        Val(v.FNum, iv, code);
-        if code = 0 then JsonPyFromTree := iv
-        else JsonPyFromTree := StrToFloat(v.FNum);
-      end;
-    jkString: JsonPyFromTree := v.AsString;
-    jkArray:
-      begin
-        l := TPyList.Create;
-        n := v.Count;
-        for i := 0 to n - 1 do l.append(JsonPyFromTree(v.GetItem(i)));
-        { The result TAKES OVER the new list's rc=1. `JsonPyFromTree := l`
-          retained it (rc=2 against the caller's one release), so every
-          loads() leaked every list and dict it built. }
-        r := @Result;
-        r^.VType := 7; r^.Payload := Int64(NativeInt(Pointer(l)));
-      end;
-    jkObject:
-      begin
-        d := TPyDict.Create;
-        n := v.Count;
-        for i := 0 to n - 1 do
-        begin
-          { through LOCALS: the key and the value are both boxed into variant
-            temps, and building one inside the argument list of a call that
-            builds the other read back the wrong one — `{"n": 1, "s": "x"}`
-            came back with b["s"] = "n". }
-          ks := v.FKeys[i];
-          child := v.FVals[i];
-          vv := JsonPyFromTree(child);
-          d.store(ks, vv);
-        end;
-        r := @Result;
-        r^.VType := 7; r^.Payload := Int64(NativeInt(Pointer(d)));
-      end;
+  if JsGiven(FDefault) then
+    Result := JsCall(FDefault, o)
   else
-    JsonPyFromTree := pynone;
-  end;
+    raise TypeError.Create('Object of type ' + pytype_name_v(o) + ' is not JSON serializable');
 end;
 
-function loads(const s: AnsiString): Variant;
-var tree: TJSONValue;
+function JSONEncoder.encode(const o: Variant): AnsiString;
+var i: Integer; keep: TPyList;
 begin
-  { JSONParse raises EJSONError; Python code catches json.JSONDecodeError, so
-    the failure is re-raised under the name the application knows.
-    This comment said so from 2026-07-28 and the code never did it: EJSONError
-    escaped `except json.JSONDecodeError` and the program died unhandled. The
-    message is still the parser's own, not CPython's
-    "Expecting value: line 1 column 1 (char 0)" wording. }
+  FBuf := '';
+  FLen := 0;
+  FPad := '';
+  FLines := JsGiven(indent);
+  if FLines then
+    if pyvartag(indent) in [5, 6] then FPad := pystr_of(indent)
+    else for i := 1 to pyvar_to_int(indent) do FPad := FPad + ' ';
+  keep := FOpen;                   { a default() may encode with this one too }
+  FOpen := TPyList.Create;
   try
-    tree := JSONParse(s);
-  except
-    on E: EJSONError do raise JSONDecodeError.Create(E.Message);
+    Value(o, 0);
+  finally
+    PXXObjRelease(Pointer(FOpen));
+    FOpen := keep;
   end;
-  loads := JsonPyFromTree(tree);
-  { The tree is freed. It used not to be ("its strings are what the converted
-    variants hold": `{"n": 1, "s": "x"}` once came back with b["s"] = "n"), and
-    that left every loads() leaking its whole tree -- a JSON client polling a
-    server ran an ESP32 out of heap. The strings are refcounted AnsiStrings, so
-    each variant holds its own reference; the b["s"] = "n" case was the
-    argument-list temp mix-up fixed with locals in JsonPyFromTree's object arm,
-    and test_nilpy_json_loads_frees_its_tree pins both. }
-  tree.FreeTree;
+  SetLength(FBuf, FLen);
+  Result := FBuf;
+  FBuf := '';
 end;
 
-function JsonBytesText(b: TPyBytes): AnsiString;
-var i: Integer;
+function JSONEncoder.iterencode(const o: Variant): TPyList;
 begin
-  SetLength(Result, b.count);
-  for i := 0 to b.count - 1 do
-    Result[i + 1] := Chr(b.at(i));
+  Result := TPyList.Create;
+  Result.append(encode(o));
 end;
 
-function loads(const b: TPyBytes): Variant;
+function dumps(const obj: Variant; skipkeys: Boolean; ensure_ascii: Boolean;
+               check_circular: Boolean; allow_nan: Boolean; const cls: Variant;
+               const indent: Variant; const separators: Variant;
+               const &default: Variant; sort_keys: Boolean): AnsiString;
+var e: JSONEncoder; made: Variant;
 begin
-  if b = nil then raise JSONDecodeError.Create('json.loads: None is not JSON');
-  loads := loads(JsonBytesText(b));
+  if JsHook(cls) then
+  begin
+    made := PyCall0Hook(cls);
+    e := JSONEncoder(pyvarobj(made));
+    e.skipkeys := skipkeys;
+    e.ensure_ascii := ensure_ascii;
+    e.check_circular := check_circular;
+    e.allow_nan := allow_nan;
+    e.sort_keys := sort_keys;
+    e.Setup(indent, separators, &default);
+    dumps := e.encode(obj);
+    Exit;
+  end;
+  e := JSONEncoder.Create(skipkeys, ensure_ascii, check_circular, allow_nan,
+                          sort_keys, indent, separators, &default);
+  try
+    dumps := e.encode(obj);
+  finally
+    PXXObjRelease(Pointer(e));
+  end;
 end;
 
-function loads(const v: Variant): Variant;
-var o: TObject;
+procedure dump(const obj: Variant; const fp: Variant; skipkeys: Boolean;
+               ensure_ascii: Boolean; check_circular: Boolean; allow_nan: Boolean;
+               const cls: Variant; const indent: Variant; const separators: Variant;
+               const &default: Variant; sort_keys: Boolean);
+var t: AnsiString; o: TObject; args: TPyList;
+begin
+  t := dumps(obj, skipkeys, ensure_ascii, check_circular, allow_nan, cls, indent,
+             separators, &default, sort_keys);
+  o := nil;
+  if pyvar_is_objtag(fp) then o := TObject(pyvarobj(fp));
+  if o = nil then
+    raise AttributeError.Create('''' + pytype_name_v(fp) + ''' object has no attribute ''write''');
+  if o is TPyFile then begin TPyFile(o).write(t); Exit; end;
+  args := TPyList.Create;
+  try
+    args.append(t);
+    PyMethCallHook(Pointer(o), 'write', Pointer(args));
+  finally
+    PXXObjRelease(Pointer(args));
+  end;
+end;
+
+{ ---- reading ---- }
+
+constructor JSONDecoder.Create(const object_hook: Variant; const parse_float: Variant;
+                               const parse_int: Variant; const parse_constant: Variant;
+                               const strict: Variant; const object_pairs_hook: Variant);
+begin
+  FObjHook := pynone; FFloat := pynone; FInt := pynone; FConst := pynone; FPairs := pynone;
+  if JsHook(object_hook) then FObjHook := object_hook;
+  if JsHook(parse_float) then FFloat := parse_float;
+  if JsHook(parse_int) then FInt := parse_int;
+  if JsHook(parse_constant) then FConst := parse_constant;
+  if JsHook(object_pairs_hook) then FPairs := object_pairs_hook;
+  Self.strict := pyvar_to_bool(strict);
+end;
+
+function JsCharsBefore(const s: AnsiString; at: Integer): Integer;
+var i, n: Integer;
+begin
+  n := 0;
+  for i := 1 to at - 1 do
+    if (i > Length(s)) or ((Ord(s[i]) and $C0) <> $80) then Inc(n);
+  JsCharsBefore := n;
+end;
+
+procedure JSONDecoder.Fail(const m: AnsiString; at: Integer);
+begin
+  raise JSONDecodeError.Create(m, FSrc, JsCharsBefore(FSrc, at));
+end;
+
+procedure JSONDecoder.SkipWs;
+begin
+  while (FAt <= FEnd) and (FSrc[FAt] in [' ', #9, #10, #13]) do Inc(FAt);
+end;
+
+function JSONDecoder.Hex4(at: Integer): Integer;
+var i, d, r: Integer; c: Char;
+begin
+  Hex4 := -1;
+  if at + 3 > FEnd then Exit;
+  r := 0;
+  for i := at to at + 3 do
+  begin
+    c := FSrc[i];
+    if (c >= '0') and (c <= '9') then d := Ord(c) - 48
+    else if (c >= 'a') and (c <= 'f') then d := Ord(c) - 87
+    else if (c >= 'A') and (c <= 'F') then d := Ord(c) - 55
+    else Exit;
+    r := r * 16 + d;
+  end;
+  Hex4 := r;
+end;
+
+function JsUtf8(cp: Integer): AnsiString;
+begin
+  if cp < $80 then JsUtf8 := Chr(cp)
+  else if cp < $800 then JsUtf8 := Chr($C0 or (cp shr 6)) + Chr($80 or (cp and 63))
+  else if cp < $10000 then
+    JsUtf8 := Chr($E0 or (cp shr 12)) + Chr($80 or ((cp shr 6) and 63)) + Chr($80 or (cp and 63))
+  else
+    JsUtf8 := Chr($F0 or (cp shr 18)) + Chr($80 or ((cp shr 12) and 63)) +
+              Chr($80 or ((cp shr 6) and 63)) + Chr($80 or (cp and 63));
+end;
+
+function JSONDecoder.Text: AnsiString;
+{ the string whose opening quote is at FAt }
+var start, st, cp, lo: Integer; c: Char; r: AnsiString;
+begin
+  start := FAt;
+  Inc(FAt);
+  r := '';
+  st := FAt;
+  while True do
+  begin
+    if FAt > FEnd then Fail('Unterminated string starting at', start);
+    c := FSrc[FAt];
+    if c = '"' then
+    begin
+      if r = '' then r := Copy(FSrc, st, FAt - st)
+      else r := r + Copy(FSrc, st, FAt - st);
+      Inc(FAt);
+      Text := r;
+      Exit;
+    end;
+    if (c < ' ') and strict then Fail('Invalid control character at', FAt);
+    if c <> '\' then begin Inc(FAt); Continue; end;
+    r := r + Copy(FSrc, st, FAt - st);
+    if FAt >= FEnd then Fail('Unterminated string starting at', start);
+    c := FSrc[FAt + 1];
+    case c of
+      '"', '\', '/': begin r := r + c; FAt := FAt + 2; end;
+      'b': begin r := r + #8; FAt := FAt + 2; end;
+      'f': begin r := r + #12; FAt := FAt + 2; end;
+      'n': begin r := r + #10; FAt := FAt + 2; end;
+      'r': begin r := r + #13; FAt := FAt + 2; end;
+      't': begin r := r + #9; FAt := FAt + 2; end;
+      'u':
+        begin
+          cp := Hex4(FAt + 2);
+          if cp < 0 then Fail('Invalid \uXXXX escape', FAt + 1);
+          FAt := FAt + 6;
+          if (cp >= $D800) and (cp <= $DBFF) and (FAt + 5 <= FEnd) and
+             (FSrc[FAt] = '\') and (FSrc[FAt + 1] = 'u') then
+          begin
+            lo := Hex4(FAt + 2);
+            if (lo >= $DC00) and (lo <= $DFFF) then
+            begin
+              cp := $10000 + ((cp - $D800) shl 10) + (lo - $DC00);
+              FAt := FAt + 6;
+            end;
+          end;
+          r := r + JsUtf8(cp);
+        end;
+    else
+      Fail('Invalid \escape', FAt);
+    end;
+    st := FAt;
+  end;
+end;
+
+function JSONDecoder.Lit(const w: AnsiString): Boolean;
+begin
+  Result := Copy(FSrc, FAt, Length(w)) = w;
+  if Result then FAt := FAt + Length(w);
+end;
+
+procedure JSONDecoder.Number(var res: Variant);
+var p, st, i: Integer; whole: Boolean; t: AnsiString; n: Int64;
+
+  function DigitAt(q: Integer): Boolean;
+  begin
+    DigitAt := (q <= FEnd) and (FSrc[q] >= '0') and (FSrc[q] <= '9');
+  end;
+
+begin
+  st := FAt;
+  p := FAt;
+  if FSrc[p] = '-' then Inc(p);
+  if not DigitAt(p) then Fail('Expecting value', st);
+  if FSrc[p] = '0' then Inc(p) else while DigitAt(p) do Inc(p);
+  whole := True;
+  if (p <= FEnd) and (FSrc[p] = '.') and DigitAt(p + 1) then
+  begin
+    whole := False;
+    Inc(p);
+    while DigitAt(p) do Inc(p);
+  end;
+  if (p <= FEnd) and (FSrc[p] in ['e', 'E']) and
+     (DigitAt(p + 1) or ((p < FEnd) and (FSrc[p + 1] in ['+', '-']) and DigitAt(p + 2))) then
+  begin
+    whole := False;
+    p := p + 2;
+    while DigitAt(p) do Inc(p);
+  end;
+  t := Copy(FSrc, st, p - st);
+  FAt := p;
+  if whole then
+  begin
+    if JsGiven(FInt) then begin res := JsCall(FInt, t); Exit; end;
+    if Length(t) > 18 then begin res := pyint_v(t); Exit; end;
+    n := 0;
+    for i := 1 to Length(t) do
+      if t[i] <> '-' then n := n * 10 + (Ord(t[i]) - 48);
+    if t[1] = '-' then n := -n;
+    res := n;
+  end
+  else if JsGiven(FFloat) then res := JsCall(FFloat, t)
+  else res := pyfloat_parse(t);
+end;
+
+procedure JSONDecoder.ArrayValue(var res: Variant);
+var l: TPyList; v: Variant; comma: Integer;
+begin
+  l := TPyList.Create;
+  try
+    Inc(FAt);
+    SkipWs;
+    if (FAt <= FEnd) and (FSrc[FAt] = ']') then Inc(FAt)
+    else
+      while True do
+      begin
+        Value(v);
+        l.append(v);
+        SkipWs;
+        if (FAt <= FEnd) and (FSrc[FAt] = ']') then begin Inc(FAt); Break; end;
+        if (FAt > FEnd) or (FSrc[FAt] <> ',') then Fail('Expecting '','' delimiter', FAt);
+        comma := FAt;
+        Inc(FAt);
+        SkipWs;
+        if (FAt <= FEnd) and (FSrc[FAt] = ']') then
+          Fail('Illegal trailing comma before end of array', comma);
+      end;
+  except
+    PXXObjRelease(Pointer(l));
+    raise;
+  end;
+  JsPut(res, Pointer(l));
+end;
+
+procedure JSONDecoder.ObjectValue(var res: Variant);
+var d: TPyDict; pairs, pair: TPyList; v, k, whole: Variant; comma: Integer; key: AnsiString;
+begin
+  { either the dict or the list of pairs is built, not both }
+  d := nil;
+  pairs := nil;
+  if JsGiven(FPairs) then
+  begin
+    pairs := TPyList.Create;
+    JsPut(whole, Pointer(pairs));
+  end
+  else
+  begin
+    d := TPyDict.Create;
+    JsPut(whole, Pointer(d));
+  end;
+  Inc(FAt);
+  SkipWs;
+  if (FAt <= FEnd) and (FSrc[FAt] = '}') then Inc(FAt)
+  else
+    while True do
+    begin
+      if (FAt > FEnd) or (FSrc[FAt] <> '"') then
+        Fail('Expecting property name enclosed in double quotes', FAt);
+      key := Text;
+      SkipWs;
+      if (FAt > FEnd) or (FSrc[FAt] <> ':') then Fail('Expecting '':'' delimiter', FAt);
+      Inc(FAt);
+      SkipWs;
+      Value(v);
+      k := key;
+      if d <> nil then d.store(k, v)
+      else
+      begin
+        pair := TPyList.Create;
+        pair.append(k);
+        pair.append(v);
+        pair.FKind := PYSEQ_TUPLE;
+        pairs.append(pair);
+        PXXObjRelease(Pointer(pair));
+      end;
+      SkipWs;
+      if (FAt <= FEnd) and (FSrc[FAt] = '}') then begin Inc(FAt); Break; end;
+      if (FAt > FEnd) or (FSrc[FAt] <> ',') then Fail('Expecting '','' delimiter', FAt);
+      comma := FAt;
+      Inc(FAt);
+      SkipWs;
+      if (FAt <= FEnd) and (FSrc[FAt] = '}') then
+        Fail('Illegal trailing comma before end of object', comma);
+    end;
+  if pairs <> nil then res := JsCall(FPairs, whole)
+  else if JsGiven(FObjHook) then res := JsCall(FObjHook, whole)
+  else res := whole;
+end;
+
+procedure JSONDecoder.Value(var res: Variant);
+var c: Char; name: AnsiString;
+begin
+  if FAt > FEnd then Fail('Expecting value', FAt);
+  c := FSrc[FAt];
+  name := '';
+  case c of
+    '"': res := Text;
+    '{': ObjectValue(res);
+    '[': ArrayValue(res);
+    'n': if Lit('null') then res := pynone else Fail('Expecting value', FAt);
+    't': if Lit('true') then res := True else Fail('Expecting value', FAt);
+    'f': if Lit('false') then res := False else Fail('Expecting value', FAt);
+    'N': if Lit('NaN') then name := 'NaN' else Fail('Expecting value', FAt);
+    'I': if Lit('Infinity') then name := 'Infinity' else Fail('Expecting value', FAt);
+    '-': if Lit('-Infinity') then name := '-Infinity' else Number(res);
+    '0'..'9': Number(res);
+  else
+    Fail('Expecting value', FAt);
+  end;
+  if name = '' then Exit;
+  if JsGiven(FConst) then res := JsCall(FConst, name)
+  else if name = 'NaN' then res := pyfloat_parse('nan')
+  else if name = 'Infinity' then res := pyfloat_parse('inf')
+  else res := pyfloat_parse('-inf');
+end;
+
+function JSONDecoder.decode(const s: AnsiString): Variant;
+begin
+  FSrc := s;
+  FEnd := Length(s);
+  FAt := 1;
+  SkipWs;
+  Value(Result);
+  SkipWs;
+  if FAt <= FEnd then Fail('Extra data', FAt);
+end;
+
+function JSONDecoder.raw_decode(const s: AnsiString; idx: Integer): TPyList;
+var v: Variant; i: Integer;
+begin
+  FSrc := s;
+  FEnd := Length(s);
+  FAt := 1;
+  for i := 1 to idx do
+  begin
+    Inc(FAt);
+    while (FAt <= FEnd) and ((Ord(s[FAt]) and $C0) = $80) do Inc(FAt);
+  end;
+  Value(v);
+  Result := TPyList.Create;
+  Result.append(v);
+  Result.append(Int64(JsCharsBefore(s, FAt)));
+  Result.FKind := PYSEQ_TUPLE;
+end;
+
+function JsBytesText(b: TPyBytes): AnsiString;
+{ UTF-8, or UTF-16 and UTF-32 as their zero bytes give them away }
+var n: Integer; e: AnsiString;
+
+  function Z(i: Integer): Boolean;
+  begin
+    Z := (i < n) and (b.at(i) = 0);
+  end;
+
+  function Is2(x, y: Integer): Boolean;
+  begin
+    Is2 := (n >= 2) and (b.at(0) = x) and (b.at(1) = y);
+  end;
+
+begin
+  n := b.count;
+  e := 'utf-8';
+  if Is2($FF, $FE) then
+  begin
+    if (n >= 4) and Z(2) and Z(3) then e := 'utf-32' else e := 'utf-16';
+  end
+  else if Is2($FE, $FF) then e := 'utf-16'
+  else if (n >= 4) and Z(0) and Z(1) and (b.at(2) = $FE) and (b.at(3) = $FF) then e := 'utf-32'
+  else if (n >= 3) and (b.at(0) = $EF) and (b.at(1) = $BB) and (b.at(2) = $BF) then
+  begin
+    e := b.decode('utf-8', 'surrogatepass');
+    JsBytesText := Copy(e, 4, Length(e) - 3);
+    Exit;
+  end
+  else if n >= 4 then
+  begin
+    if Z(0) then
+    begin
+      if Z(1) then e := 'utf-32-be' else e := 'utf-16-be';
+    end
+    else if Z(1) then
+    begin
+      if Z(2) or Z(3) then
+      begin
+        if Z(2) and Z(3) then e := 'utf-32-le' else e := 'utf-16-le';
+      end
+      else e := 'utf-16-le';
+    end;
+  end
+  else if n = 2 then
+  begin
+    if Z(0) then e := 'utf-16-be' else if Z(1) then e := 'utf-16-le';
+  end;
+  JsBytesText := b.decode(e, 'surrogatepass');
+end;
+
+function loads(const s: Variant; const cls: Variant; const object_hook: Variant;
+               const parse_float: Variant; const parse_int: Variant;
+               const parse_constant: Variant; const object_pairs_hook: Variant;
+               strict: Boolean): Variant;
+var t: AnsiString; d: JSONDecoder; made: Variant; o: TObject;
 begin
   o := nil;
-  if pyvar_is_objtag(v) then o := TObject(pyvarobj(v));
-  if (o <> nil) and (o is TPyBytes) then
-    loads := loads(JsonBytesText(TPyBytes(o)))
+  if pyvar_is_objtag(s) then o := TObject(pyvarobj(s));
+  if pyvartag(s) in [5, 6] then
+  begin
+    t := pystr_of(s);
+    if Copy(t, 1, 3) = #$EF#$BB#$BF then
+      raise JSONDecodeError.Create('Unexpected UTF-8 BOM (decode using utf-8-sig)', t, 0);
+  end
+  else if o is TPyBytes then t := JsBytesText(TPyBytes(o))
   else
-    loads := loads(pystr_of(v));
+    raise TypeError.Create('the JSON object must be str, bytes or bytearray, not ' + pytype_name_v(s));
+  if JsHook(cls) then
+  begin
+    made := PyCall0Hook(cls);
+    d := JSONDecoder(pyvarobj(made));
+    if JsHook(object_hook) then d.FObjHook := object_hook;
+    if JsHook(parse_float) then d.FFloat := parse_float;
+    if JsHook(parse_int) then d.FInt := parse_int;
+    if JsHook(parse_constant) then d.FConst := parse_constant;
+    if JsHook(object_pairs_hook) then d.FPairs := object_pairs_hook;
+    loads := d.decode(t);
+    Exit;
+  end;
+  d := JSONDecoder.Create(object_hook, parse_float, parse_int, parse_constant,
+                          strict, object_pairs_hook);
+  try
+    loads := d.decode(t);
+  finally
+    PXXObjRelease(Pointer(d));
+  end;
 end;
 
-procedure dump(const obj: Variant; f: TPyFile; ensure_ascii: Boolean;
-               indent: Integer; sort_keys: Boolean);
+function load(const fp: Variant; const cls: Variant; const object_hook: Variant;
+              const parse_float: Variant; const parse_int: Variant;
+              const parse_constant: Variant; const object_pairs_hook: Variant;
+              strict: Boolean): Variant;
+var o: TObject; args: TPyList; t: Variant;
 begin
-  if f = nil then raise EJSONError.Create('json.dump: no file');
-  f.write(pystr_encode(dumps(obj, indent, ensure_ascii, sort_keys)));
-end;
-
-function load(f: TPyFile): Variant;
-{ The whole stream as TEXT, whatever mode the file was opened in — which is
-  what CPython's json.load accepts (it decodes a bytes stream for you).
-
-  This used to chunk through `f.read(65536)` bound to a TPyBytes, which only
-  worked because that accessor answered bytes for a TEXT file too. It does not
-  any more: the readers follow the MODE now, so `read(n)` on the text-mode file
-  json.load is normally handed yields a str and the TPyBytes binding was left
-  holding the wrong shape — the JSON parser then failed at offset 1.
-  The zero-argument `f.read()` is the CPython spelling of "the whole stream"
-  and is what this now uses. Deliberately NOT the mode-blind `readall` helper
-  the accessors are built on: that method is new, and lib/rtl is compiled by
-  the PINNED compiler (Track B's stable-binary boundary), so a library written
-  against a method the pinned pylib does not have cannot build until a pin.
-  bug-nilpy-text-mode-read-n-returns-bytes-not-str }
-begin
-  if f = nil then raise EJSONError.Create('json.load: no file');
-  load := loads(f.read);
+  o := nil;
+  if pyvar_is_objtag(fp) then o := TObject(pyvarobj(fp));
+  if o = nil then
+    raise AttributeError.Create('''' + pytype_name_v(fp) + ''' object has no attribute ''read''');
+  if o is TPyFile then t := TPyFile(o).read
+  else
+  begin
+    args := TPyList.Create;
+    try
+      t := PyMethCallHook(Pointer(o), 'read', Pointer(args));
+    finally
+      PXXObjRelease(Pointer(args));
+    end;
+  end;
+  load := loads(t, cls, object_hook, parse_float, parse_int, parse_constant,
+                object_pairs_hook, strict);
 end;
 
 end.

@@ -12177,8 +12177,21 @@ begin
       CurASTNode := node;
       continue;
     end
+    else if PyExprMode and (op = tkPlus) and PyNodeIsPyList(left) and
+            (IntToTypeKind(ASTTk[right]) = tyClass) and
+            (PyReflectedDunder('__radd__', left, right) >= 0) then
+    begin
+      { `[1] + obj`, of a class with a __radd__ }
+      CurASTNode := PyReflectedDunder('__radd__', left, right);
+      continue;
+    end
+    { ...and `obj + [1]` of a class with an __add__ is the user-class arm's }
     else if PyExprMode and (op = tkPlus) and
-            (PyNodeIsPyList(left) or PyNodeIsPyList(right)) then
+            (PyNodeIsPyList(left) or
+             (PyNodeIsPyList(right) and
+              not ((IntToTypeKind(ASTTk[left]) = tyClass) and
+                   (ResolveNodeRec(left) >= REC_UCLASS_BASE) and
+                   (FindUMeth(ResolveNodeRec(left) - REC_UCLASS_BASE, '__add__') >= 0)))) then
     begin
       { `[1,2] + "x"` — one side is a list and the other is not: CPython
         raises TypeError at RUN time (`can only concatenate list (not "str")

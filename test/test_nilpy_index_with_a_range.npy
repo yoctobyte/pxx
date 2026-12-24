@@ -1,0 +1,26 @@
+# list, tuple and deque .index() with a range, and CPython 3.14's words
+from collections import deque
+
+
+def show(x, *a):
+    try:
+        print(x.index(*a), end=" ")
+    except ValueError as e:
+        print(e, end=" | ")
+
+
+a = [1, 2, 3, 1, 2.0, "x"]
+print(a.index(1), a.index(1, 1), a.index(2, 2, 5), a.index("x", -1), a.index(1, -100, -1))
+t = (5, 6, 5)
+print(t.index(5, 1), t.index(5, 0, 1), t.index(5))
+q = deque([0, 7, 8, 7])
+q.popleft()
+print(q.index(7), q.index(7, 1), q.index(8, 0, 2))
+for s in (a, t, q):
+    show(s, 99)
+    show(s, 7, 1)
+    show(s, 5, 0, 2)
+    show(s, 1, 9)
+    print()
+f = a.index
+print(f(2), [1, 2, 1].index(1, 1))

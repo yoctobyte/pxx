@@ -16835,12 +16835,25 @@ begin
   PyIndexNotIntRaise := PyIndexNotIntKind(PyIndexSeqKind(baseNode), idxNode);
 end;
 
+{ In the subscript methods of a class, whose key is a slice for `x[1:2]`: a name
+  as the key may hold one, though the program never calls slice() }
+function PyInSubscriptMeth: Boolean;
+var nm: AnsiString;
+begin
+  Result := False;
+  if CurProc < 0 then Exit;
+  nm := Procs[CurProc].Name;
+  if (Length(nm) < 11) or (Copy(nm, Length(nm) - 5, 6) <> 'item__') then Exit;
+  nm := LastDotName(nm);
+  Result := (nm = '__getitem__') or (nm = '__setitem__') or (nm = '__delitem__');
+end;
+
 { May this key of a builtin sequence be a slice object? }
 function PyKeyMaybeSlice(idxNode: Integer): Boolean;
 var tk: TTypeKind;
 begin
   Result := False;
-  if (idxNode < 0) or not PyUsesSliceObj then Exit;
+  if (idxNode < 0) or not (PyUsesSliceObj or PyInSubscriptMeth) then Exit;
   tk := IntToTypeKind(ASTTk[idxNode]);
   Result := (tk = tyVariant) or ((tk = tyClass) and PyRecIsCls(ResolveNodeRec(idxNode), 'slice'));
 end;
@@ -16851,7 +16864,10 @@ function PyBracketMaybeSlice(i: Integer): Boolean;
 var si: Integer;
 begin
   Result := False;
-  if not PyUsesSliceObj or PySliceBracketAt(i) then Exit;
+  if not PyUsesSliceObj then
+    if (i + 2 >= TokCount) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkRBrack) or
+       not PyInSubscriptMeth then Exit;
+  if PySliceBracketAt(i) then Exit;
   if (i + 2 < TokCount) and (Tokens[i + 2].Kind = tkRBrack) then
   begin
     if Tokens[i + 1].Kind <> tkIdent then Exit;
@@ -16879,7 +16895,6 @@ function PyReadMaybeSlice(n, i: Integer): Boolean;
 var d: Integer;
 begin
   Result := False;
-  if not PyUsesSliceObj then Exit;
   if not PyIsBuiltinSeq(n) then Exit;
   if not PyBracketMaybeSlice(i) then Exit;
   d := 0;
@@ -21945,7 +21960,13 @@ begin
   if ProcUnitIdx[pi] < 0 then Exit;          { the main program — a user def }
   un := Strs[ProcUnitIdx[pi]].Text;
   if (un = 'pylib') or (un = 'pyeval') then
-    Result := PyProcRequiredArity(pi)
+  begin
+    Result := PyProcRequiredArity(pi);
+    { a container's constructor, `OrderedDict([src])`: both forms through a value }
+    if (Result = 0) and (Procs[pi].ParamCount = 1) and
+       (Procs[pi].Params[0].TypeKind = tyVariant) and PyPascalDefaultIsBakeable(pi, 0) then
+      Result := 1;
+  end
   else if not PyProcIsNilPyDef(pi) then
   begin
     { THE KNOWN GAP ABOVE, closed by what the DECLARATION carries rather than
@@ -30473,8 +30494,8 @@ begin
       ASTLeft[selfArg] := PyMakeIdent(tmpSym);
       ASTRight[selfArg] := valArg;
       callNode := AllocNode(AN_CALL);
-      ASTIVal[callNode] := FindProc('pydict_merge');
-      if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pydict_merge) not loaded');
+      ASTIVal[callNode] := FindProc('pydict_merge_any');
+      if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pydict_merge_any) not loaded');
       ASTTk[callNode] := Ord(tyInteger);
       ASTLeft[callNode] := selfArg;
       PyHoistStmt(callNode);
@@ -30789,8 +30810,8 @@ begin
       ASTLeft[selfArg] := PyMakeIdent(tmpSym);
       ASTRight[selfArg] := valArg;
       callNode := AllocNode(AN_CALL);
-      ASTIVal[callNode] := FindProc('pydict_merge');
-      if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pydict_merge) not loaded');
+      ASTIVal[callNode] := FindProc('pydict_merge_any');
+      if ASTIVal[callNode] < 0 then Error('Nil Python: pylib (pydict_merge_any) not loaded');
       ASTTk[callNode] := Ord(tyInteger);
       ASTLeft[callNode] := selfArg;
       PyHoistStmt(callNode);
@@ -36039,6 +36060,18 @@ begin
   if enumMode then Expect(tkRParen, ')');
   if filtIdx >= 0 then Tokens[filtIdx].Kind := tkIf;   { un-hide the filter }
   contNode := CurASTNode;
+  if (itemsDot >= 0) and (IntToTypeKind(ASTTk[contNode]) = tyClass) then
+  begin
+    { a mapping of the program's own: its items() is a call like any other, and
+      the pairs it gives are unpacked }
+    ci := ResolveNodeRec(contNode);
+    if (ci >= REC_UCLASS_BASE) and not PyRecIsPylibOwnClass(ci) then
+      if FindUMeth(ci - REC_UCLASS_BASE, 'items') >= 0 then
+      begin
+        contNode := PyCallMeth1(ci - REC_UCLASS_BASE, 'items', contNode, -1);
+        itemsDot := -1;
+      end;
+  end;
   { enumerate() over a STRING used to be refused here, citing an
     inline-placeholder leak. Re-measured 2026-10-02: it compiles, prints what
     CPython prints, and is flat on the census, on x86-64, i386, arm32,
@@ -64881,7 +64914,7 @@ begin
       { `v[key]` / `v[key] = val` on a VARIANT base — dispatched to pyvar_getitem
         / pyvar_setitem at run time (dict by key, list by int). A variant that
         holds a container reaches here as an ordinary ident subscript. }
-      if PyUsesSliceObj and ((tk = tyClass) or PyIsStrBaseTk(tk)) then
+      if (tk = tyClass) or PyIsStrBaseTk(tk) then
         if PyIsBuiltinSeq(node) and PyBracketMaybeSlice(TokPos - 1) then
         begin
           node := PyForceVariant(node);

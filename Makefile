@@ -6403,6 +6403,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b43_1 | diff -u test/test_nilpy_linecache_filecmp_reprlib.expected -
 	./$(COMPILER) test/test_nilpy_methods_on_a_type_name.npy $(TESTTMP)/test_nilpy_b43_2
 	$(TESTTMP)/test_nilpy_b43_2 | diff -u test/test_nilpy_methods_on_a_type_name.expected -
+	./$(COMPILER) test/test_nilpy_json_options_hooks_and_errors.npy $(TESTTMP)/test_nilpy_b44_0
+	$(TESTTMP)/test_nilpy_b44_0 | diff -u test/test_nilpy_json_options_hooks_and_errors.expected -
+	./$(COMPILER) test/test_nilpy_collections_chainmap_and_user_classes.npy $(TESTTMP)/test_nilpy_b44_1
+	$(TESTTMP)/test_nilpy_b44_1 | diff -u test/test_nilpy_collections_chainmap_and_user_classes.expected -
+	./$(COMPILER) test/test_nilpy_index_with_a_range.npy $(TESTTMP)/test_nilpy_b44_2
+	$(TESTTMP)/test_nilpy_b44_2 | diff -u test/test_nilpy_index_with_a_range.expected -
+	./$(COMPILER) test/test_nilpy_a_value_compared_with_a_list_literal.npy $(TESTTMP)/test_nilpy_b44_3
+	$(TESTTMP)/test_nilpy_b44_3 | diff -u test/test_nilpy_a_value_compared_with_a_list_literal.expected -
+	./$(COMPILER) test/test_nilpy_a_list_beside_an_add_of_a_class.npy $(TESTTMP)/test_nilpy_b44_4
+	$(TESTTMP)/test_nilpy_b44_4 | diff -u test/test_nilpy_a_list_beside_an_add_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_a_mapping_class_in_a_loop_and_a_slice_key.npy $(TESTTMP)/test_nilpy_b44_5
+	$(TESTTMP)/test_nilpy_b44_5 | diff -u test/test_nilpy_a_mapping_class_in_a_loop_and_a_slice_key.expected -
+	./$(COMPILER) test/test_nilpy_dict_update_from_any_mapping_or_pairs.npy $(TESTTMP)/test_nilpy_b44_6
+	$(TESTTMP)/test_nilpy_b44_6 | diff -u test/test_nilpy_dict_update_from_any_mapping_or_pairs.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

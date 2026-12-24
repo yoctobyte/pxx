@@ -5164,11 +5164,105 @@ begin
   end;
 end;
 
+{ ChainMap, UserDict, UserList and UserString are Python classes in
+  lib/rtl/mimic__pxxcollections.py; the rest of `collections` is pylib's. An
+  import of one of the four, or a `collections.ChainMap`, is sent there. }
+function PySubCollName(k: Integer): Boolean;
+begin
+  Result := PyNcIs(k, 'ChainMap') or PyNcIs(k, 'UserDict') or PyNcIs(k, 'UserList') or PyNcIs(k, 'UserString');
+end;
+
+procedure PySubCollections(lo: Integer);
+var i, j, k, n: Integer; b: TPyTokBuf; mine, rest, one, al: AnsiString; hit: Boolean;
+begin
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'collections') and (Tokens[i + 2].Kind = tkUses) and
+       PyNcLineStart(i, lo) then
+    begin
+      mine := '';
+      rest := '';
+      j := i + 3;
+      while Tokens[j].Kind in [tkLParen, tkRParen, tkComma, tkIdent, tkNewline, tkIndent, tkDedent] do
+      begin
+        if Tokens[j].Kind = tkRParen then begin Inc(j); Break; end;
+        if (Tokens[j].Kind = tkNewline) and (Tokens[i + 3].Kind <> tkLParen) then Break;
+        if Tokens[j].Kind = tkIdent then
+        begin
+          one := PyLexTokText(j);
+          hit := PySubCollName(j);
+          if PyNcIs(j + 1, 'as') then
+          begin
+            one := one + ' as ' + PyLexTokText(j + 2);
+            j := j + 2;
+          end;
+          if hit then
+          begin
+            if mine <> '' then mine := mine + ', ';
+            mine := mine + one;
+          end
+          else
+          begin
+            if rest <> '' then rest := rest + ', ';
+            rest := rest + one;
+          end;
+        end;
+        Inc(j);
+      end;
+      if mine <> '' then
+      begin
+        mine := 'from _pxxcollections import ' + mine + #10;
+        if rest <> '' then mine := mine + 'from collections import ' + rest + #10;
+        PySubSnippet(mine, Tokens[i].Line, b);
+        if Tokens[j].Kind = tkNewline then Inc(j);
+        RemoveTokens(i, j - i);
+        PyTbInsert(i, b);
+        i := i + b.N;
+        Continue;
+      end;
+    end
+    else if (Tokens[i].Kind = tkUses) and PyNcLineStart(i, lo) then
+    begin
+      { `import collections [as c]`, alone or in a list }
+      j := i + 1;
+      al := '';
+      while not (Tokens[j].Kind in [tkNewline, tkEOF]) do
+      begin
+        if PyNcIs(j, 'collections') and (Tokens[j - 1].Kind <> tkDot) and (Tokens[j + 1].Kind <> tkDot) and
+           not PyNcIs(j - 1, 'as') then
+          if PyNcIs(j + 1, 'as') then al := PyLexTokText(j + 2) else al := 'collections';
+        Inc(j);
+      end;
+      if (al <> '') and (Tokens[j].Kind = tkNewline) then
+      begin
+        n := 0;
+        for k := j + 1 to TokCount - 3 do
+          if PyNcIs(k, al) and (Tokens[k + 1].Kind = tkDot) and PySubCollName(k + 2) and
+             (Tokens[k - 1].Kind <> tkDot) then
+          begin
+            PyNcSetName(k, '_pxxcollections');
+            Inc(n);
+          end;
+        if n > 0 then
+        begin
+          PySubSnippet('import _pxxcollections' + #10, Tokens[i].Line, b);
+          PyTbInsert(j + 1, b);
+          j := j + b.N;
+        end;
+      end;
+      i := j;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubOneLineSuites(lo);
+  PySubCollections(lo);
   PySubClassStmts(lo);
   PySubEllipsis(lo);
   PySubSuper(lo);

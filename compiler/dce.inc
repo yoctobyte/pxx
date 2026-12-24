@@ -1405,13 +1405,13 @@ begin
     owner := DceOwnerOf(ProcAddrFix[i].CodePos);
     DceProcAddrOwner[i] := owner;
     DceProcAddrLite[i] := -1;
-    if owner < 0 then
-    begin
+    { pyeval's hook installs are in its initialization section, which is a body
+      of its own and always a root }
+    if (owner < 0) or (Copy(Procs[owner].Name, 1, 7) = '__init_') then
       if DceCondIndex(ProcAddrFix[i].ProcIdx) >= 0 then
-        DceProcAddrLite[i] := -2   { decided by DceCondRoots at the fixpoint }
-      else
-        DceMark(ProcAddrFix[i].ProcIdx);
-    end;
+        DceProcAddrLite[i] := -2;   { decided by DceCondRoots at the fixpoint }
+    if (owner < 0) and (DceProcAddrLite[i] = -1) then
+      DceMark(ProcAddrFix[i].ProcIdx);
     Inc(i);
   end;
   { A function a C initialiser baked into .data points at (CStaticDataMode):
@@ -1622,7 +1622,8 @@ begin
     while i < ProcAddrFixCount do
     begin
       owner := DceProcAddrOwner[i];
-      if (owner >= 0) and DceLive[owner] and not DceLive[ProcAddrFix[i].ProcIdx] then
+      if (owner >= 0) and (DceProcAddrLite[i] = -1) and DceLive[owner] and
+         not DceLive[ProcAddrFix[i].ProcIdx] then
       begin
         DceViaNow := owner;
         DceMark(ProcAddrFix[i].ProcIdx);

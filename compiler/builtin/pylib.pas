@@ -312,7 +312,7 @@ type
       v, by PyVarEq — the same content rule count() and `in` already use. index
       RAISES ValueError when absent and remove REMOVES it; a find-style -1
       return would be a different function (feature-nilpy-container-method-gaps). }
-    function index(const v: Variant): Integer;
+    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 9223372036854775807): Integer;
     { returns None, like Python's — a PROCEDURE here meant `r = l.remove(x)`
       read a result that was never written and yielded garbage
       (bug-nilpy-inplace-mutators-do-not-return-none) }
@@ -1236,7 +1236,7 @@ type
     function rotate(n: Integer): Variant; overload;
     function remove(const v: Variant): Variant;
     function count(const v: Variant): Integer;
-    function index(const v: Variant): Integer;
+    function index(const v: Variant; start: Int64 = 0; stop: Int64 = 9223372036854775807): Integer;
     function reverse: Variant;
     function copy: TPyDeque;
     function __copy__: TPyDeque;   { hasattr answers for it, copy.copy calls it }
@@ -3342,8 +3342,8 @@ function defaultdict(const f: Variant; const src: Variant): TPyDict; overload;
 { `collections.OrderedDict([src])`, both spellings -- see TPyDict.FOrdered }
 function pyordereddict_new: TPyDict; overload;
 function pyordereddict_new(const src: Variant): TPyDict; overload;
-function OrderedDict: TPyDict; overload;
-function OrderedDict(const src: Variant): TPyDict; overload;
+{ one routine, so that the name as a value takes both forms }
+function OrderedDict(const src: Variant = 0): TPyDict;
 { `reversed(x)` — a CURSOR walking the source backwards, which is what CPython
   returns (`list_reverseiterator`). It used to be the reversed COPY, on the
   grounds that NilPy's `for` was a counted-loop desugar with no iterator
@@ -6733,6 +6733,8 @@ end;
 { `A.__bases__`, `A.__mro__`, `A.__base__`. The runtime record of a class with
   several bases does not say in what order they were written, so one of those
   anywhere on the chain is refused. }
+function pybtype_make(code: Int64): Variant; forward;
+
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 var l: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
 begin
@@ -6741,7 +6743,7 @@ begin
   p := PClassRTTI(Pointer(NativeInt(PPyVarRec(@c)^.Payload)));
   if name = '__mro__' then l.append(c);
   done := False;
-  obj := pybtype(PYBT_OBJECT);
+  obj := pybtype_make(PYBT_OBJECT);
   while not done do
   begin
     if PInt64(NativeInt(p) + 112)^ and $FFFFFF <> 0 then
@@ -7939,6 +7941,9 @@ end;
 
 { A METHOD of the object read as a VALUE, whatever static type the receiver
   had: the {code, receiver} pair. }
+function pybound_make_sig(code, recv: Pointer; isFunc: Boolean;
+                          starIdx: Int64; sig: Pointer): Variant; forward;
+
 function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
 var mi: PMethInfo; sigp, recv: Pointer;
 begin
@@ -7964,7 +7969,7 @@ begin
               2 * mi^.Arity * 8)^));
   recv := obj;
   if (mi^.Flags and 4) <> 0 then recv := Pointer(GetInstanceRTTI(obj));   { class-level }
-  Result := pybound_new_sig(mi^.Code, recv, mi^.RetKind <> 0,
+  Result := pybound_make_sig(mi^.Code, recv, mi^.RetKind <> 0,
               Integer((mi^.Flags shr 8) and 255) - 2, sigp);
   found := True;
 end;
@@ -7982,6 +7987,7 @@ begin
   mi := PyFindMethByName(cls, name);
   if (mi = nil) or ((mi^.Flags and 4) = 0) then Exit;
   Result := pynone;
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   PPyVarRec(@Result)^.VType := 11;
   PPyVarRec(@Result)^.Payload := Int64(NativeInt(cls));
 end;
@@ -7989,6 +7995,7 @@ end;
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
 var declFound: Boolean; gaRes: Variant; slotAddr: Pointer; slotKind: Int64;
 begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   { Reached with a receiver STATICALLY known to be a real class instance (or
     nil, a class-typed field/local defaulting to None) — never an int/str/etc
     scalar, so ClassName on a non-nil `obj` is always safe here. A miss is a
@@ -8091,9 +8098,10 @@ begin
 end;
 
 procedure PyBuiltinMethodNew(const recv: Variant; const name: AnsiString; var res: Variant);
+{ Not a witness itself (see PyEvalDispatchMark): pydynattr_look is its caller, and
+  the value goes no further than text unless pydynattr_get_v, a witness, asked. }
 var bm: TPyBuiltinMethod; tmp: Variant;
 begin
-  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   bm := TPyBuiltinMethod.Create;
   if PyBuiltinMethodVMT = nil then PyBuiltinMethodVMT := PPointer(bm)^;
   bm.FRecv := recv;
@@ -8103,7 +8111,11 @@ begin
   res := tmp;
 end;
 
-function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
+function pytype_look(const x: Variant): Variant; forward;
+
+{ An attribute whose value is only written out or tested, never called or handed
+  on: `"{0.name}".format(o)`. }
+function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
 begin
@@ -8167,7 +8179,7 @@ begin
     Result := PyCallableName(v);
     Exit;
   end;
-  if (tg <> 7) and (name = '__class__') then begin Result := pytype_of_v(v); Exit; end;
+  if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
   obj := pyvarobj(v);
   if pydynattr_has(obj, name) then
   begin
@@ -8232,7 +8244,7 @@ begin
       bug-n-self-class-cannot-be-called-as-a-constructor }
     if (name = '__class__') and (obj <> nil) then
     begin
-      Result := pytype_of_v(v);
+      Result := pytype_look(v);
       Exit;
     end;
     { a builtin CONTAINER's method (`l.sort`, `d.get`) is the by-name builtin
@@ -8287,6 +8299,12 @@ begin
   end;
   if (tg = 7) and (obj <> nil) then cn := pytype_name_v(v);
   raise AttributeError.Create('''' + cn + ''' object has no attribute ''' + name + '''');
+end;
+
+function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pydynattr_look(v, name);
 end;
 
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;
@@ -9613,19 +9631,34 @@ begin
   p[1] := p[1] - 1;
 end;
 
-function TPyList.index(const v: Variant): Integer;
-var i: Integer;
+{ index() of list, tuple and deque: the first of FItems[base .. base+n-1]
+  that equals v, between two bounds that count from the end when negative }
+function PySeqIndex(l: TPyList; base, n: Integer; const v: Variant; start, stop: Int64;
+                    const nm: AnsiString): Integer;
+var i: Int64;
 begin
-  for i := 0 to FLen - 1 do
-    if PyVarEq(PPyVarRec(NativeInt(FItems) + i * 16), PPyVarRec(@v)) then
+  if start < 0 then begin start := start + n; if start < 0 then start := 0; end;
+  if stop < 0 then stop := stop + n;
+  if stop > n then stop := n;
+  i := start;
+  while i < stop do
+  begin
+    if PyVarEq(PPyVarRec(NativeInt(l.FItems) + (base + i) * 16), PPyVarRec(@v)) then
     begin
       Result := i;
       Exit;
     end;
+    i := i + 1;
+  end;
   Result := -1;
-  { CPython's exact wording is `<value> is not in list` — the VALUE, not a
-    placeholder, and it differs from list.remove's message. }
-  raise ValueError.Create(pyrepr_of(v) + ' is not in list');
+  { CPython 3.14's words }
+  raise ValueError.Create(nm + '.index(x): x not in ' + nm);
+end;
+
+function TPyList.index(const v: Variant; start: Int64; stop: Int64): Integer;
+begin
+  if FKind = PYSEQ_TUPLE then Result := PySeqIndex(Self, 0, FLen, v, start, stop, 'tuple')
+  else Result := PySeqIndex(Self, 0, FLen, v, start, stop, 'list');
 end;
 
 function TPyList.remove(const v: Variant): Variant;
@@ -14163,8 +14196,9 @@ begin
   if o = nil then Exit;
   if o is TPyDict then pydict_merge(dst, TPyDict(o))
   else if o is TPyList then dst.update(TPyList(o))
+  else if PyUserObjHasDunder(o, 'keys') then dst.update(src)
   else
-    raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+    raise TypeError.Create('''' + pytype_name_v(src) + ''' object is not a mapping');
 end;
 
 { `d.update(a=1, b=2)` / `d.update(m, c=2)` with the keyword names already
@@ -14325,7 +14359,7 @@ begin
 end;
 
 function TPyDict.update(const v: Variant): Variant;
-var o: TObject;
+var o: TObject; seq, none: TPyList; ks, k: Variant; i: Integer;
 begin
   Result := pynone;
   if Self = nil then Exit;
@@ -14343,8 +14377,30 @@ begin
   if o = nil then Exit;
   if o is TPyDict then Result := Self.update(TPyDict(o))
   else if o is TPyList then Result := Self.update(TPyList(o))
+  else if PyUserObjHasDunder(o, 'keys') then
+  begin
+    { a mapping of the program's own: its keys(), then a subscript for each }
+    none := TPyList.Create;
+    ks := PyMethCallHook(Pointer(o), 'keys', Pointer(none));
+    PXXObjRelease(Pointer(none));
+    seq := pylist_v(ks);
+    for i := 0 to seq.count - 1 do
+    begin
+      k := seq.at(i);
+      if FCounterMode then store(k, pyvar_to_int(fetch(k)) + pyvar_to_int(pyvar_getitem(v, k)))
+      else store(k, pyvar_getitem(v, k));
+    end;
+    PXXObjRelease(Pointer(seq));
+  end
   else
-    raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+  begin
+    { pairs (or a Counter's elements) out of a zip, a generator, a deque, ... }
+    seq := pyseq_of_obj(o);
+    if seq = nil then
+      raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+    Result := Self.update(seq);
+    PXXObjRelease(Pointer(seq));
+  end;
 end;
 
 { Counter.update(str) counts CHARACTERS. A plain dict's update(str) is an error
@@ -14682,17 +14738,9 @@ begin
       Inc(Result);
 end;
 
-function TPyDeque.index(const v: Variant): Integer;
-var k: Integer;
+function TPyDeque.index(const v: Variant; start: Int64; stop: Int64): Integer;
 begin
-  for k := FHead to FBuf.FLen - 1 do
-    if PyVarEq(PPyVarRec(NativeInt(FBuf.FItems) + k * 16), PPyVarRec(@v)) then
-    begin
-      Result := k - FHead;
-      Exit;
-    end;
-  Result := -1;
-  raise ValueError.Create(pyrepr_of(v) + ' is not in deque');
+  Result := PySeqIndex(FBuf, FHead, FBuf.FLen - FHead, v, start, stop, 'deque');
 end;
 
 function TPyDeque.__contains__(const v: Variant): Boolean;
@@ -15187,14 +15235,10 @@ begin
   Result.update(src);
 end;
 
-function OrderedDict: TPyDict;
-begin
-  Result := pyordereddict_new;
-end;
-
 function OrderedDict(const src: Variant): TPyDict;
 begin
-  Result := pyordereddict_new(src);
+  if pyvartag(src) in [0, 1] then Result := pyordereddict_new()
+  else Result := pyordereddict_new(src);
 end;
 
 function defaultdict: TPyDict;
@@ -15314,11 +15358,21 @@ begin
 end;
 
 function pylist_eq_v(a: TPyList; const v: Variant): Boolean;
-var own: Boolean;
+var own: Boolean; av: Variant;
 begin
   { a list equals only another list; None, a number or a string never does }
   if pyvartag(v) <> 7 then pylist_eq_v := (a = nil) and (pyvartag(v) = 0)
-  else if not (TObject(pyvarobj(v)) is TPyList) then pylist_eq_v := False
+  else if not (TObject(pyvarobj(v)) is TPyList) then
+  begin
+    { an instance's own __eq__ may say yes }
+    own := False;
+    if (a <> nil) and (pyvarobj(v) <> nil) then
+    begin
+      PyObjAsVar(a, av);
+      if not PyUserObjEq(TObject(pyvarobj(v)), a, av, own) then own := False;
+    end;
+    pylist_eq_v := own;
+  end
   else
   begin
     if (a <> nil) and (PyIsSubObj(a) or PyIsSubObj(TObject(pyvarobj(v)))) then
@@ -21883,7 +21937,10 @@ begin
   if not pyvar_is_strtag(note) then
     raise TypeError.Create('add_note() argument must be str, not ' + pytype_name_v(note));
   if pydynattr_has(Pointer(Self), '__notes__') then
-    TPyList(pyvarobj(pydynattr_get(Pointer(Self), '__notes__'))).append(note)
+    { the store itself, not pydynattr_get: that one can make a method value, and
+      this method is live in every program, so all of them would keep the full
+      callable dispatch (PyEvalDispatchMark) }
+    TPyList(pyvarobj(PyDynAttrs(Pointer(Self)).fetch('__notes__'))).append(note)
   else
   begin
     l := TPyList.Create;
@@ -25635,15 +25692,15 @@ begin
   Result := pynone;
 end;
 
-function pybound_new_sig(code, recv: Pointer; isFunc: Boolean;
-                         starIdx: Int64; sig: Pointer): Variant;
+function pybound_make_sig(code, recv: Pointer; isFunc: Boolean;
+                          starIdx: Int64; sig: Pointer): Variant;
+{ Not a witness itself (see PyEvalDispatchMark): its callers are }
 var b: PPyBoundRec; r: PPyVarRec;
 begin
   { RAW refcounted block (no VMT): rc at [b-16], PXX_OBJ_MAGIC_RAW at [b-8].
     The pair OWNS +1 on its receiver; PyObjFinalize's raw arm drops it when
     the pair dies (feature-nilpy-object-reclamation slice 3). }
   PXXObjFinalizeHook := @PyObjFinalize;
-  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   b := PPyBoundRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
   b^.Code := code;
   b^.Recv := recv;
@@ -25657,6 +25714,13 @@ begin
   r^.Payload := Int64(NativeInt(b));
   { the Result slot takes the construction's own +1 (ownership transfer) —
     downstream copies retain/release it like any object payload }
+end;
+
+function pybound_new_sig(code, recv: Pointer; isFunc: Boolean;
+                         starIdx: Int64; sig: Pointer): Variant;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pybound_make_sig(code, recv, isFunc, starIdx, sig);
 end;
 
 function PyClsMethGet(cls: Pointer; const name: AnsiString;
@@ -25676,7 +25740,7 @@ begin
     begin
       mv := PyClsMethStore.fetch(k);
       b := PPyBoundRec(NativeInt(PPyVarRec(@mv)^.Payload));
-      Result := pybound_new_sig(b^.Code, cls, b^.IsFunc, b^.StarIdx, b^.Sig);
+      Result := pybound_make_sig(b^.Code, cls, b^.IsFunc, b^.StarIdx, b^.Sig);
       found := True;
       Exit;
     end;
@@ -27525,7 +27589,7 @@ begin
       while (j <= Length(fld)) and (fld[j] <> '.') and (fld[j] <> '[') do Inc(j);
       name := Copy(fld, i + 1, j - i - 1);
       if name = '' then raise ValueError.Create('Empty attribute in format string');
-      v := pydynattr_get_v(v, name);
+      v := pydynattr_look(v, name);
       i := j;
     end
     else if fld[i] = '[' then
@@ -29868,7 +29932,7 @@ begin
 end;
 
 function pydict_v(const v: Variant): TPyDict;
-var o: TObject;
+var o: TObject; none, l, p: TPyList; its, pr: Variant; i: Integer;
 begin
   if pyvartag(v) = 7 then
   begin
@@ -29884,6 +29948,28 @@ begin
         (bug-nilpy-pydict-v-borrowed-reference). }
       PXXObjRetain(Pointer(o));
       Result := TPyDict(o);
+      Exit;
+    end;
+    { a mapping of the program's own: what its items() gives. A dict cannot
+      stand for one that gives a key twice. }
+    if PyUserObjHasDunder(o, 'items') then
+    begin
+      none := TPyList.Create;
+      its := PyMethCallHook(Pointer(o), 'items', Pointer(none));
+      PXXObjRelease(Pointer(none));
+      l := pylist_v(its);
+      Result := TPyDict.Create;
+      for i := 0 to l.count - 1 do
+      begin
+        pr := l.at(i);
+        p := pylist_v(pr);
+        if p.count <> 2 then raise ValueError.Create('items() must give pairs');
+        Result.store(p.at(0), p.at(1));
+        PXXObjRelease(Pointer(p));
+      end;
+      if Result.count <> l.count then
+        raise TypeError.Create('items() of a ' + pytype_name_v(v) + ' gave a key twice');
+      PXXObjRelease(Pointer(l));
       Exit;
     end;
   end;
@@ -30081,6 +30167,13 @@ begin
       REJECTS the code: drain and reverse what came out. }
     if o is TPyRange then begin Result := reversed(TPyRange(o)); Exit; end;
     if o is TPyIter then begin Result := reversed(pyiter_drain(TPyIter(o))); Exit; end;
+    if o is TPyDeque then
+    begin
+      seq := TPyDeque(o).Window;
+      Result := reversed(seq);        { the cursor retains it; seq is fresh }
+      PXXObjRelease(Pointer(seq));
+      Exit;
+    end;
     { fresh keylist, retained by the reversed iterator: drop ours }
     if o is TPyDict then
     begin
@@ -30342,6 +30435,12 @@ begin
       on the commonest way to build a dict at all
       (bug-nilpy-dict-of-a-zip-or-any-cursor-is-empty). The pair walk itself is
       dict(TPyList), which is TPyDict.update. }
+    if PyUserObjHasDunder(o, 'keys') then
+    begin
+      Result := TPyDict.Create;
+      Result.update(v);
+      Exit;
+    end;
     seq := pyseq_of_obj(o);
     if seq <> nil then
     begin
@@ -31849,13 +31948,19 @@ end;
 { ---- A BUILTIN TYPE as a VALUE ------------------------------------------
   bug-n-a-type-name-is-not-a-first-class-value }
 
-function pybtype(code: Int64): Variant;
+function pybtype_make(code: Int64): Variant;
+{ Not a witness itself (see PyEvalDispatchMark): its callers are }
 var r: PPyVarRec;
 begin
-  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   r := PPyVarRec(@Result);
   r^.VType := 13;                     { VT_BTYPE_TAG }
   r^.Payload := code;
+end;
+
+function pybtype(code: Int64): Variant;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pybtype_make(code);
 end;
 
 function pybtype_is(const v: Variant): Boolean;
@@ -31945,7 +32050,7 @@ procedure pybtype_call1(const t: Variant; const a0: Variant; var res: Variant);
   (project_variant_fn_return_forward_nrvo_corruption). Measured, not assumed —
   as a function, `list("abc")` came back tagged int and printed empty while the
   scalar arms happened to survive. }
-var code: Int64; tmp: Variant; l: TPyList; d, dc: TPyDict; b: TPyBytes;
+var code: Int64; tmp: Variant; l: TPyList; dc: TPyDict; b: TPyBytes;
 begin
   code := pybtype_code(t);
   case code of
@@ -31960,9 +32065,8 @@ begin
     { Each of these answers a reference the caller OWNS, and PyObjAsVar takes
       its own, so the call's is dropped once the box holds one: `f = list;
       f("ab")` leaked the list per call (1.85 blocks, -dPXX_ALLOC_CENSUS,
-      2026-10-03), set() and dict() likewise. dict() COPIES, as CPython's
-      does: pydict_v hands back the argument's own dict, so `f = dict;
-      e = f(d)` used to alias d. }
+      2026-10-03), set() and dict() likewise. dict() is a new
+      dict, filled from a mapping or from pairs. }
     PYBT_LIST:
       begin
         l := pylist_v(a0);
@@ -31970,16 +32074,8 @@ begin
       end;
     PYBT_DICT:
       begin
-        d := pydict_v(a0);
-        dc := d.copy;
-        PXXObjRelease(Pointer(d));
-        dc.FCounterMode := False;
-        dc.FOrdered := False;
-        if dc.FHasFactory or dc.FIsVars then
-        begin
-          PyVarSlotClear(PPyVarRec(@dc.FDefFactory));
-          dc.FHasFactory := False; dc.FIsVars := False;
-        end;
+        dc := TPyDict.Create;
+        dc.update(a0);
         PyObjAsVar(dc, tmp); PXXObjRelease(Pointer(dc)); res := tmp;
       end;
     PYBT_SET:
@@ -32114,7 +32210,7 @@ begin
   end;
 end;
 
-function pytype_of_v(const x: Variant): Variant;
+function pytype_look(const x: Variant): Variant;
 { A FUNCTION, unlike pybtype_call0/1 beside it: this one is called straight from
   generated user code into an ordinary temp, which is the shape every other
   Variant-returning pylib entry (pyint_v, pyadd_v) already uses. The var-out
@@ -32124,20 +32220,25 @@ var code: Int64; o: Pointer;
 begin
   { a builtin value answers with its builtin type object }
   code := pybtype_of_value(x);
-  if code > 0 then begin Result := pybtype(code); Exit; end;
+  if (code > 0) or (pyvartag(x) <> 7) or (PPyVarRec(@x)^.Payload = 0) then
+  begin
+    if code <= 0 then code := PYBT_NONETYPE;   { None, and what has no type object }
+    PPyVarRec(@Result)^.VType := 13;
+    PPyVarRec(@Result)^.Payload := code;
+    Exit;
+  end;
   { a user INSTANCE answers with its class object — the same VT_CLASSREF a
     class name binds to, so `type(a) == A` and `isinstance(a, A)` agree by
     construction rather than by two tables saying the same thing. }
-  if (pyvartag(x) = 7) and (PPyVarRec(@x)^.Payload <> 0) then
-  begin
-    o := Pointer(NativeInt(PPyVarRec(@x)^.Payload));
-    PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
-    PPyVarRec(@Result)^.VType := 11;
-    PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(o)));
-    Exit;
-  end;
-  { None, and anything else with no type object of its own }
-  Result := pybtype(PYBT_NONETYPE);
+  o := Pointer(NativeInt(PPyVarRec(@x)^.Payload));
+  PPyVarRec(@Result)^.VType := 11;
+  PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(o)));
+end;
+
+function pytype_of_v(const x: Variant): Variant;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
+  Result := pytype_look(x);
 end;
 
 function pyisinstance_v(const x: Variant; const t: Variant): Boolean;

@@ -1,0 +1,30 @@
+class U:
+    def __init__(self):
+        self.data = [1]
+    def __add__(self, o):
+        return o
+u = U()
+print(u + [3])
+x = [4]
+print(u + x)
+print(u + 5, u + "s", u + (1, 2), u + {"a": 1})
+class R:
+    def __radd__(self, o):
+        return ("r", o)
+r = R()
+print([1] + r, 5 + r, [i for i in range(2)] + r)
+try:
+    print([1] + 5)
+except TypeError as e:
+    print("TypeError")
+class P:
+    pass
+try:
+    print(P() + [1])
+except TypeError as e:
+    print("TypeError")
+class SubL(list):
+    def __add__(self, o):
+        return "sub"
+print(SubL([1]) + [2], [2] + [3])
+

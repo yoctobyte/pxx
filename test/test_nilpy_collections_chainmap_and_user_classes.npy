@@ -1,0 +1,84 @@
+# collections.ChainMap, UserDict, UserList, UserString; reversed(deque);
+# dict and OrderedDict called through a value.
+import collections
+import collections as col
+from collections import (deque, ChainMap as Chain,
+                         OrderedDict, UserDict)
+from collections import UserList, UserString
+
+base = {"a": 1, "b": 2}
+top = {"b": 20, "c": 30}
+c = Chain(top, base)
+print(c, len(c), list(c), sorted(c.items()))
+print(c["a"], c["b"], c.get("zz"), c.get("zz", 5), "a" in c, "q" in c)
+c["d"] = 4
+print(top, base, list(c.keys()), list(c.values()))
+try:
+    del c["a"]
+except KeyError as e:
+    print("KeyError", e)
+try:
+    c["nope"]
+except KeyError as e:
+    print("KeyError", e)
+del c["d"]
+print(c.pop("c"), c.pop("c", None))
+child = c.new_child({"z": 9})
+print(child, child.parents, child.maps[0], bool(Chain()), Chain())
+print(dict(child) == {"a": 1, "b": 20, "z": 9}, child == {"a": 1, "b": 20, "z": 9})
+print(collections.ChainMap({"x": 1}, {"y": 2}), col.ChainMap({"x": 1}).copy())
+print(c.new_child(k=1)["k"], (c | {"m": 1})["m"], c.popitem())
+
+
+class Lower(UserDict):
+    def __setitem__(self, key, item):
+        super().__setitem__(key.lower(), item)
+
+    def __missing__(self, key):
+        return "no " + key
+
+
+d = Lower({"AB": 1}, Cd=2)
+d["EF"] = 3
+print(d, d.data, len(d), d["ab"], d["zz"], d.get("zz"), "cd" in d, sorted(d))
+d.update({"Gh": 4})
+print(d.pop("gh"), d.setdefault("IJ", 5), d == {"ab": 1, "cd": 2, "ef": 3, "ij": 5}, d.copy())
+for k, v in d.items():
+    print(k, v, end=";")
+print()
+
+
+class Stack(collections.UserList):
+    def push(self, x):
+        self.append(x)
+
+    def peek(self):
+        return self[-1]
+
+
+s = Stack([3, 1])
+s.push(2)
+print(s, s.peek(), len(s), s[0:2], type(s[0:2]).__name__, s == [3, 1, 2], 1 in s)
+s.sort()
+print(s, s + [9], s * 2, [i * 2 for i in s], s.index(2), s.pop(), s.data)
+s.extend(UserList([7, 8]))
+s += [6]
+s.reverse()
+print(s, sorted(s), sum(s), max(s))
+u = UserString("Hello")
+print(u, repr(u), u.upper(), u + " x", len(u), u[1], u == "Hello", "ell" in u, u.replace("l", "L"), u.split("e"))
+print(type(u.lower()).__name__, isinstance(d, collections.UserDict))
+
+q = deque([1, 2, 3])
+q.appendleft(0)
+print(list(reversed(q)), [x for x in reversed(q)], list(reversed(deque())))
+
+
+def make(f, x):
+    return f(x)
+
+
+print(make(OrderedDict, [("a", 1), ("b", 2)]), make(dict, [("a", 1)]), make(dict, {"q": 1}))
+m = collections.defaultdict(OrderedDict)
+m["x"]["y"] = 1
+print(m["x"], m["z"])

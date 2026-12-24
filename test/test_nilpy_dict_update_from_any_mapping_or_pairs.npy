@@ -1,0 +1,20 @@
+from collections import ChainMap
+c = ChainMap({"b": 1}, {"a": 2})
+print([k for k in c])
+d = {}
+d.update(c)
+print(d)
+print(c == {"a": 2, "b": 1})
+print(dict(c))
+from collections import Counter
+e = {}
+e.update(zip("ab", [1, 2]))
+e.update((k, k * 2) for k in "cd")
+def up(x, y):
+    x.update(y)
+    return x
+print(e, up({}, zip("xy", (1, 2))), up({"q": 1}, c), up(Counter(), (z for z in "aab")))
+print(dict(ChainMap({"m": 1})), up(Counter(), c))
+def both(q):
+    return dict(q), {**q}
+print(both(c), {**c, "z": 1})

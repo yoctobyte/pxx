@@ -1072,13 +1072,9 @@ print(d.popleft(), d.pop(), len(d))
 
 CPython prints the same.
 
-Where it differs from CPython, on v451:
-
-- Only `from collections import ...` works. `import collections` followed by
-  `collections.Counter(...)` does not compile.
-- `OrderedDict`, `defaultdict` and `namedtuple` are not there. A plain `dict`
-  keeps insertion order, as in CPython, and covers most uses of
-  `OrderedDict`.
+`OrderedDict`, `defaultdict`, `namedtuple`, `ChainMap`, `UserDict`, `UserList`
+and `UserString` are there too, with `from collections import ...` and as
+`collections.ChainMap`.
 
 ## `html`: escaping text for HTML
 

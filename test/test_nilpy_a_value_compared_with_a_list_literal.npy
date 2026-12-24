@@ -1,0 +1,27 @@
+class U:
+    def __init__(self, x):
+        self.data = list(x)
+    def __eq__(self, o):
+        return self.data == o
+class V(U):
+    pass
+def f(a):
+    return a == [1], [1] == a, a != [1]
+print(f(U([1])), f(V([1])), f([1]))
+x = V([1])
+if len("a") > 5:
+    x = U([2])
+print(x == [1], type(x).__name__)
+if len("a") > 5:
+    x = 5
+print(x == [1])
+class N:
+    pass
+class D:
+    def __init__(self):
+        self.data = {"a": 1}
+    def __eq__(self, o):
+        return self.data == o
+def g(a):
+    return a == {"a": 1}, {"a": 1} == a, a == "s", a == (1,), a == b"x", a == {1}
+print(f(N()), g(D()), g({"a": 1}), g(N()), f(None), f({1}), f("x"))

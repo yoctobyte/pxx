@@ -34,6 +34,13 @@ EXEMPT = {
     'pyvar_of_callable': 're-tags an object a witness made, or a bare code address (Lite calls those)',
     'PyCallKey1': 'is the full dispatch itself',
     'TPyDict.copy': 'copies a factory pydefaultdict_new (a witness) set',
+    'PyBuiltinMethodNew': 'called by pydynattr_look; pydynattr_get_v is the witness',
+    'pybound_make_sig': 'pybound_new_sig, pydynattr_get and pydynattr_get_v are the witnesses',
+    'pytype_look': 'pytype_of_v and pydynattr_get_v are the witnesses',
+    'pybtype_make': 'pybtype, pytype_of_v and pydynattr_get_v are the witnesses',
+    'pycls_bases': 'called by pydynattr_look; pydynattr_get_v is the witness',
+    'pynotimplemented': 'NotImplemented, which is not callable',
+    'pyellipsis': 'Ellipsis, which is not callable',
 }
 
 

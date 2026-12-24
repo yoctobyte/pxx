@@ -1,0 +1,112 @@
+# json as CPython has it: escapes, options, hooks, messages and positions.
+import json
+import io
+from collections import OrderedDict
+
+print(json.dumps("é ☃ 😀 \x01\x7f\"\\/\n"))
+print(json.dumps("é ☃ 😀", ensure_ascii=False))
+print(json.dumps({"é": 1, 2: 3, None: 4, True: 5, 1.5: 6}))
+print(json.dumps([1, 2, {"a": (1, 2), "b": []}], separators=(",", ":")))
+print(json.dumps([1, {"a": {}}], indent=0))
+print(json.dumps([1, {"a": [2]}], indent="\t"))
+print(json.dumps({"b": 1, "a": [1, 2]}, indent=2, sort_keys=True, separators=(",", " = ")))
+print(json.dumps(2**80), json.dumps(-5), json.dumps(1e22), json.dumps(float("inf")), json.dumps(0.1))
+print(json.dumps({(1, 2): 3, "k": 4}, skipkeys=True))
+
+
+def tell(f):
+    try:
+        print("no error", f())
+    except Exception as e:
+        print(type(e).__name__, e)
+
+
+tell(lambda: json.dumps({(1, 2): 3}))
+tell(lambda: json.dumps(float("nan"), allow_nan=False))
+tell(lambda: json.dumps({1, 2}))
+tell(lambda: json.dumps(b"x"))
+tell(lambda: json.dumps(3j))
+loop = []
+loop.append(loop)
+tell(lambda: json.dumps(loop))
+shared = [1]
+print(json.dumps([shared, shared]))
+
+
+class Point:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def enc(o):
+    if isinstance(o, Point):
+        return {"x": o.x, "y": o.y}
+    if isinstance(o, set):
+        return sorted(o)
+    raise TypeError("no way to write " + type(o).__name__)
+
+
+print(json.dumps([Point(1, 2), {3, 1}], default=enc))
+tell(lambda: json.dumps(3j, default=enc))
+print(json.dumps(Point(3, 4), default=lambda o: o.__dict__))
+print(json.dumps(Point(3, 4), default=str)[:3])
+
+
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Point):
+            return [o.x, o.y]
+        return super().default(o)
+
+
+print(json.dumps({"p": Point(5, 6)}, cls=Enc))
+print(Enc().encode([Point(7, 8)]))
+print(Enc(indent=1).encode([Point(7, 8)]))
+tell(lambda: json.dumps(3j, cls=Enc))
+print("".join(json.JSONEncoder(sort_keys=True).iterencode({"b": 1, "a": 2})))
+
+print(json.loads('"\\u00e9 \\ud83d\\ude00 \\n\\/ é"'))
+print(json.loads('[1, -2, 3.5, 1e3, 1E-2, 123456789012345678901234567890, true, null, {}]'))
+print(json.loads(b'{"a": [1, "\xc3\xa9"]}'), json.loads(bytearray(b"[1]")))
+print(json.loads("[1, 2]".encode("utf-16")), json.loads('"é"'.encode("utf-32-le")))
+print(json.loads('{"a": 1, "a": 2}'), json.loads(" [ ] "), json.loads("[NaN, Infinity, -Infinity]"))
+print(json.loads('{"a": {"b": 1}}', object_hook=lambda d: sorted(d.items())))
+print(json.loads('{"b": 1, "a": 2}', object_pairs_hook=lambda p: p))
+print(json.loads('{"b": 1, "a": 2}', object_pairs_hook=OrderedDict))
+print(json.loads("[1.10, 2]", parse_float=lambda s: "f" + s, parse_int=lambda s: "i" + s))
+print(json.loads("[NaN]", parse_constant=lambda s: "c" + s))
+print(json.loads('"a\tb"', strict=False))
+
+for bad in ["", "  ", "{", "[1,", "[1 2]", "[1,]", '{"a" 1}', '{"a": 1,}', "{a: 1}", '{"a": 1 "b"}',
+            '"abc', '"a\\x"', '"a\tb"', '"\\u12"', "nul", "[1]\n\n  x", '{"é": [1,\n "é" 3]}', "-", "01", "\ufeff[]"]:
+    try:
+        print(json.loads(bad))
+    except json.JSONDecodeError as e:
+        print(repr(bad), "->", e, "|", e.msg, e.pos, e.lineno, e.colno, e.doc == bad)
+tell(lambda: json.loads(None))
+tell(lambda: json.loads(5))
+
+f = io.StringIO()
+json.dump({"a": [1, "é"]}, f, indent=2)
+print(f.getvalue())
+f.seek(0)
+print(json.load(f))
+print(json.load(io.BytesIO(b"[1, 2]")))
+print(json.JSONDecoder().raw_decode("[1, 2] tail"), json.JSONDecoder().raw_decode('é {"a": 1} x', 2))
+print(json.JSONDecoder().decode("[3]"))
+
+
+class Sink:
+    def __init__(self):
+        self.parts = []
+
+    def write(self, s):
+        self.parts.append(s)
+
+
+sink = Sink()
+json.dump([1, 2], sink)
+print("".join(sink.parts))
+g = json.dumps
+print(g([1], indent=1))

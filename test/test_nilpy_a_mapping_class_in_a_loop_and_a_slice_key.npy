@@ -1,0 +1,42 @@
+class M:
+    def __init__(self):
+        self.data = {"ab": 1}
+    def __iter__(self):
+        return iter(self.data)
+    def __getitem__(self, k):
+        return self.data[k]
+    def items(self):
+        return [(k, self[k]) for k in self]
+class N(M):
+    pass
+d = N()
+for k, v in d.items():
+    print(k, v)
+for p in d.items():
+    print(p)
+print(d.items())
+class L:
+    def __init__(self, x=None):
+        self.data = list(x or [])
+    def __getitem__(self, i):
+        if isinstance(i, slice):
+            return self.__class__(self.data[i])
+        return self.data[i]
+    def __setitem__(self, i, v):
+        self.data[i] = v
+class S(L):
+    def peek(self):
+        return self[-1]
+s = S([1, 2, 3])
+print(s.peek(), s[0])
+print(s[0:2].data, type(s[0:2]).__name__)
+s[0] = 9
+s[1:2] = [7, 7]
+print(s.data)
+class L9:
+    def __init__(self):
+        self.data = [1, 2, 3]
+    def __getitem__(self, i):
+        return self.data[i]
+s = L9()
+print(s[0:2])

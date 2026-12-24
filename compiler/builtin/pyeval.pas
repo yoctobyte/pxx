@@ -7024,8 +7024,18 @@ end;
   dispatcher, a scalar one (str, int, float) through the evaluator's, which is
   the only by-name table for those. Shared by PyCallDunder (`f()` on a
   variant) and PyCallKey1 (map/filter/sorted handed `s.upper`). }
+{ the optional start and stop of index(x, start, stop) }
+procedure PyIndexBounds(args: TPyList; var start, stop: Int64);
+begin
+  start := 0;
+  stop := 9223372036854775807;
+  if args.count > 1 then start := pyvar_to_int(args.at(1));
+  if args.count > 2 then stop := pyvar_to_int(args.at(2));
+end;
+
 procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
 var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
+    i1, i2: Int64;
 begin
     kw := TPyList.Create;
     try
@@ -7062,7 +7072,19 @@ begin
           res := TPyList(pyvarobj(brecv)).pop(pyvar_to_int(args.at(0)))
         else if (nm = 'count') and (args.count = 1) then      { the first of its pair is the length }
           res := Int64(TPyList(pyvarobj(brecv)).count(args.at(0)))
+        else if (nm = 'index') and (args.count in [1..3]) then
+        begin
+          PyIndexBounds(args, i1, i2);
+          res := Int64(TPyList(pyvarobj(brecv)).index(args.at(0), i1, i2));
+        end
         else done := False;
+      end
+      else if (nm = 'index') and (args.count in [2, 3]) and (PPyRec(@brecv)^.VType = 7) and
+              (TObject(pyvarobj(brecv)) is TPyDeque) then
+      begin
+        done := True;
+        PyIndexBounds(args, i1, i2);
+        res := Int64(TPyDeque(pyvarobj(brecv)).index(args.at(0), i1, i2));
       end
       { these answer a machine integer, or are no method of the class at all }
       else if (PPyRec(@brecv)^.VType = 7) and (args.count = 1) and ((nm = 'count') or (nm = 'index')) then
