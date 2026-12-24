@@ -225,3 +225,14 @@ Not yet: the stack protector on aarch64 (Rainyday's CFLAGS ask for
 archtest's machines (UEFI, GICv3, SMP), and external calls between a
 kernel's own units still go through a GOT slot (x86-64 objects rewrite them
 to a direct call).
+
+## 2026-12-24 (pxx2): -fstack-protector-strong on aarch64
+
+The global guard (aarch64's default in gcc and clang, so no
+-mstack-protector-guard=global needed): the canary stored at body entry by
+adrp + add + ldr through x9/x10, checked before `mov sp, x29` on every
+return, __stack_chk_fail called on a mismatch. The strong rule is shared
+with x86-64 (the same five functions in c_stack_protector_strong_rule.c).
+Rows c_ssp26_a64, _a64_o3, _a64_rule. Rainyday's aarch64 kernel built
+with its own CFLAGS (canary.c and the EFI stub with -fno-stack-protector)
+boots as before.

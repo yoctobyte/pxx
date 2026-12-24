@@ -99,6 +99,7 @@ procedure EmitManagedRecordIntfWalk(recId: Integer; const helper: AnsiString); f
 procedure EmitAcquireHeapLock; forward;
 procedure EmitReleaseHeapLock; forward;
 {$ifndef PXX_NO_AARCH64}procedure EmitLoadVarA64(idx: Integer); forward;{$endif}
+{$ifndef PXX_NO_AARCH64}procedure EmitLoadGlobAddrA64(rd: Integer; offset: Integer); forward;{$endif}
 { Same loader, any destination register except x9 (its scratch). The
   no-destination form above is this with rd = 0. }
 {$ifndef PXX_NO_AARCH64}procedure EmitLoadVarA64Dest(idx: Integer; rd: Integer); forward;{$endif}
@@ -19541,6 +19542,27 @@ begin
       EmitLoadImmA64(9, FrResidentSaveOff[i]);
       EmitI32($8B0903A9);                        { add x9, x29, x9 }
       EmitI32($FD400120 or (8 + i));             { ldr d(8+i), [x9] }
+    end;
+    { -fstack-protector-strong, aarch64: the canary check on every return of a
+      protected C function, as x86-64's below. x9/x10 only: the result is in
+      x0/x1/q0 already. __stack_chk_fail does not return.
+      feature-c-stack-protector-strong-global-guard }
+    if CSspStrong and (CSspProc >= 0) and (CSspProc = CurProc) and (CSspSlot >= 0) then
+    begin
+      i := FindSym('__stack_chk_guard');
+      procIdx := FindProc('__stack_chk_fail');
+      if (i < 0) or (procIdx < 0) then
+        Error('-fstack-protector-strong: __stack_chk_guard/__stack_chk_fail are not declared');
+      EmitLoadImmA64(9, Syms[CSspSlot].Offset);
+      EmitI32($8B0903A9);                        { add x9, x29, x9 }
+      EmitI32($F9400129);                        { ldr x9, [x9] }
+      EmitLoadGlobAddrA64(10, Syms[i].Offset);
+      EmitI32($F940014A);                        { ldr x10, [x10] }
+      EmitI32($EB0A013F);                        { cmp x9, x10 }
+      sz := CodeLen;
+      EmitI32($54000000);                        { b.eq ok (patched below) }
+      EmitCallProc(procIdx);
+      Patch32(sz, $54000000 or ((((CodeLen - sz) div 4) and $7FFFF) shl 5));   { ok: }
     end;
     EmitI32($910003BF);  { mov sp, x29 }
     EmitI32($A8C17BFD);  { ldp x29, x30, [sp], #16 }

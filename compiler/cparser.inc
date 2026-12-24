@@ -28624,14 +28624,28 @@ begin
     sspGuard := FindSym('__stack_chk_guard');
     if (sspGuard < 0) or (Syms[sspGuard].Kind <> skGlobal) then
       Error('-fstack-protector-strong: __stack_chk_guard is not a global here');
-    if Syms[CSspSlot].Offset <> -8 then
-      Error('-fstack-protector-strong: the canary slot is not at rbp-8');
-    sspArgIntact := X64ArgIntactAt = CodeLen;
-    EmitAsmX64(['mov r11, [@glob]', Syms[sspGuard].Offset,
-                'mov [rbp+%], r11', Syms[CSspSlot].Offset]);
-    { r11 only: rdi..r9 still hold the params, so the residency init after
-      this can still copy them (X64ArgIntactAt) }
-    if sspArgIntact then X64ArgIntactAt := CodeLen;
+{$ifndef PXX_NO_AARCH64}
+    if TargetArch = TARGET_AARCH64 then
+    begin
+      { x9/x10: x0..x7 may still hold the parameters }
+      EmitLoadGlobAddrA64(9, Syms[sspGuard].Offset);
+      EmitI32($F9400129);                        { ldr x9, [x9] }
+      EmitLoadImmA64(10, Syms[CSspSlot].Offset);
+      EmitI32($8B0A03AA);                        { add x10, x29, x10 }
+      EmitI32($F9000149);                        { str x9, [x10] }
+    end
+    else
+{$endif}
+    begin
+      if Syms[CSspSlot].Offset <> -8 then
+        Error('-fstack-protector-strong: the canary slot is not at rbp-8');
+      sspArgIntact := X64ArgIntactAt = CodeLen;
+      EmitAsmX64(['mov r11, [@glob]', Syms[sspGuard].Offset,
+                  'mov [rbp+%], r11', Syms[CSspSlot].Offset]);
+      { r11 only: rdi..r9 still hold the params, so the residency init after
+        this can still copy them (X64ArgIntactAt) }
+      if sspArgIntact then X64ArgIntactAt := CodeLen;
+    end;
     CSspProc := procIdx;
   end;
   { pxx reads `volatile` and drops it, so the C store->reload pass cannot

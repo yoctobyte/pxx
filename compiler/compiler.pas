@@ -4539,6 +4539,9 @@ begin
     Halt(1);
 {$else}
     AddDefaultCIncludeDirs;   { pxx's crtl headers on the default <> path (unless -nostdinc) }
+    { aarch64's default guard IS the global one (gcc and clang:
+      -mstack-protector-guard=global unless sysreg is asked for) }
+    if CSspStrong and (TargetArch = TARGET_AARCH64) then CSspGuardGlobal := True;
     if CSspStrong and not CSspGuardGlobal then
     begin
       { gcc's default guard is the TLS slot fs:0x28; only the global one is
@@ -4546,9 +4549,9 @@ begin
       writeln(StdErr, '-fstack-protector-strong needs -mstack-protector-guard=global (the TLS guard is not implemented)');
       Halt(1);
     end;
-    if CSspStrong and (TargetArch <> TARGET_X86_64) then
+    if CSspStrong and (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_AARCH64) then
     begin
-      writeln(StdErr, '-fstack-protector-strong is implemented for x86-64 only');
+      writeln(StdErr, '-fstack-protector-strong is implemented for x86-64 and aarch64 only');
       Halt(1);
     end;
     { -mno-red-zone / -mgeneral-regs-only are TRUE of x86-64 --freestanding

@@ -5,7 +5,6 @@
   Registers used: x0 for expression results, x1..x7 for arguments/temporaries. }
 
 procedure IREmitNodeAarch64(node: Integer); forward;
-procedure EmitLoadGlobAddrA64(rd: Integer; offset: Integer); forward;
 
 procedure EmitLoadArgvPtrA64;
 { On entry x0 = argv index. Returns x0 = argv[index] C-string pointer. }
@@ -4311,13 +4310,23 @@ begin
           if ABIRetViaHiddenDestProc(procIdx) and
              (ABIA64RegRet(procIdx, a64RetFp, a64RetTk) > 0) then
           begin
+            { the d registers only when the result is in them: an ldp d
+              zeroes the top half of its v register, which a kernel's
+              integer-only code must not touch -- they are the interrupted
+              program's (Rainyday: v0..v3 lost on /proc reads) }
             EmitI32($A9BF07E0);                  { stp x0, x1, [sp, #-16]! }
-            EmitI32($6DBE07E0);                  { stp d0, d1, [sp, #-32]! }
-            EmitI32($6D010FE2);                  { stp d2, d3, [sp, #16] }
+            if a64RetFp then
+            begin
+              EmitI32($6DBE07E0);                { stp d0, d1, [sp, #-32]! }
+              EmitI32($6D010FE2);                { stp d2, d3, [sp, #16] }
+            end;
             IREmitNodeAarch64(IRC[node]);        { x0 = destination }
             EmitI32($AA0003E9);                  { mov x9, x0 }
-            EmitI32($6D410FE2);                  { ldp d2, d3, [sp, #16] }
-            EmitI32($6CC207E0);                  { ldp d0, d1, [sp], #32 }
+            if a64RetFp then
+            begin
+              EmitI32($6D410FE2);                { ldp d2, d3, [sp, #16] }
+              EmitI32($6CC207E0);                { ldp d0, d1, [sp], #32 }
+            end;
             EmitI32($A8C107E0);                  { ldp x0, x1, [sp], #16 }
             A64StoreRegRetToX9(procIdx);
           end
