@@ -91,6 +91,13 @@ def strip(line, depth):
     A {$...} directive is a comment to Pascal but not to the include scanner,
     so directives are returned intact at depth 0 and filtered by the caller.
     """
+    # most lines hold nothing to strip
+    if depth > 0:
+        if '{' not in line and '}' not in line:
+            return '', depth
+    elif ('{' not in line and "'" not in line and '//' not in line
+          and '(*' not in line):
+        return line, 0
     out, i, n = [], 0, len(line)
     while i < n:
         if depth > 0:
@@ -237,6 +244,70 @@ def duplicate_forwards(stream):
     return dups
 
 
+def signature(stream, pos):
+    """The parameter list at `pos` as [(modifier, name, type)], or None.
+
+    Only a complete `(...)` within six lines counts, and a default value is
+    dropped: the forward carries it and the body need not.
+    """
+    text = ''
+    for _path, _ln, code, cond in stream[pos:pos + 6]:
+        if cond:
+            return None
+        text += ' ' + code
+        if ')' in text:
+            break
+    m = re.match(r'\s*(?:function|procedure)\s+\w+\s*(?:\(([^()]*)\))?', text, re.I)
+    if not m or (m.group(1) is None and '(' in text.split(';')[0]):
+        return None
+    out = []
+    for group in (m.group(1) or '').split(';'):
+        g = re.match(r'\s*(?:(var|const|out)\s+)?([\w\s,]+?)\s*(?::\s*([^=]+?)\s*(?:=.*)?)?$',
+                     group, re.I)
+        if not g:
+            if group.strip():
+                return None
+            continue
+        for n in g.group(2).split(','):
+            out.append(((g.group(1) or '').lower(), n.strip().lower(),
+                        re.sub(r'\s+', '', g.group(3) or '').lower()))
+    return out
+
+
+def renamed_parameters(stream):
+    """A body whose parameter names differ from its forward's.
+
+    pxx takes either name list; FPC answers "Function header doesn't match the
+    previous declaration" and the seed build stops (2026-12-24: a forward said
+    `n`, the body `argNode`). Only names are compared, and only between a
+    forward and a body that agree on everything else, so an overload is never
+    reported.
+    """
+    fwd, out = {}, []
+    for pos, (path, ln, code, cond) in enumerate(stream):
+        m = DEF.match(code)
+        if cond or not m or code[:1].isspace():
+            continue
+        name, sig = m.group(1).lower(), signature(stream, pos)
+        if sig is None:
+            continue
+        head = ' '.join(c for _p, _l, c, _c in stream[pos:pos + 6])
+        if FWD.search(head.split('begin')[0]) and FWD.search(
+                re.split(r'\)\s*(?::\s*\w+)?\s*;', head, maxsplit=1)[-1][:40]
+                if '(' in code else code):
+            fwd.setdefault(name, []).append((sig, path, ln))
+            continue
+        cands = fwd.get(name, [])
+        if any(f[0] == sig for f in cands):
+            continue
+        shape = [(a, t) for a, _n, t in sig]
+        for f in cands:
+            if [(a, t) for a, _n, t in f[0]] == shape:
+                out.append((path, ln, m.group(1), f[1], f[2]))
+                break
+    return out
+
+
 def main(argv):
     entry = argv[1] if len(argv) > 1 else 'compiler/compiler.pas'
     root = os.path.dirname(os.path.realpath(entry))
@@ -244,6 +315,7 @@ def main(argv):
     expand(entry, root, set(), stream)
     bad, notes = analyse(stream)
     dups = duplicate_forwards(stream)
+    renamed = renamed_parameters(stream)
     for path, ln, name, dpath, dln in notes:
         print(f'note {path}:{ln}: uses {name} before this codebase declares it '
               f'at {dpath}:{dln} — FPC resolves it to its OWN system-unit '
@@ -256,6 +328,9 @@ def main(argv):
         print(f'FAIL {path}:{ln}: {name} is already forward-declared at '
               f'{fpath}:{fln} — FPC rejects the second '
               f'("already declared Public/Forward") and aborts the compile')
+    for path, ln, name, fpath, fln in renamed:
+        print(f'FAIL {path}:{ln}: {name} names its parameters differently '
+              f'from its forward at {fpath}:{fln}; FPC refuses that')
     if dups:
         print('     pxx tolerates a repeated forward and FPC does not, so this')
         print('     self-hosts clean and breaks the bootstrap seed. Delete the')
@@ -267,7 +342,7 @@ def main(argv):
         print('     Add a `forward;` — near the top of the same file, or in')
         print('     forwards.inc / the frontend`s own forwards file.')
         return 1
-    if dups:
+    if dups or renamed:
         return 1
     print(f'ok  no use-before-declaration in the FPC include stream '
           f'and no duplicate forward ({len(stream)} lines from {entry})')
