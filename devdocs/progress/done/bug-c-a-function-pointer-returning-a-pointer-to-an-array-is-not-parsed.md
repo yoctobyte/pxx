@@ -4,7 +4,7 @@ title: "A function pointer returning a pointer to an array is not parsed"
 track: C
 prio: 30
 type: bug
-status: open
+status: done
 created: 2026-12-11
 found-by: pxx2 (checking bug-c-a-deref-of-a-fn-pointer-taking-va-list-ptr-decays-as-an-array)
 owner: unassigned
@@ -46,3 +46,23 @@ Every spelling fails on its own path, so this is four fixes, not one:
 loses-the-row (the typedef itself was never registered). So are a file-
 scope `rowp (*grf) (int)` and a member `rowp (*f) (int)` through it. The
 inline `int (*(*rf) (int))[4]` spellings are still open.
+
+## Fixed 2026-12-24 (claude-dupwt)
+
+One mechanism instead of four: CReorderRetDeclarator turns `B (*(*name)(P))[N]`
+into `B (*)[N] (*name)(P)` in the token stream, and the declarator code reads
+the abstract result type and then a plain function pointer over it. A signature
+now records what its result points at (a row, or a function signature), so a
+call through the pointer is indexed and called correctly.
+
+Two silent faults came out with it:
+- the typedef spelling parsed but lost the row: `fp(0)[1][0]` read element 1
+  of the first row, `sizeof *fp(0)` was one element.
+- `double (*(*pp)(int, double))(double)` took the parameters of the RETURNED
+  function for both calls; `pp(3, 2.5)(4)` crashed. With a typedef for the
+  result the call was refused.
+
+`sizeof` of a call through a function pointer also works without parentheses,
+and `sizeof *v(3)` is 1 for a `void *` result.
+Test c_pointers_to_functions_with_array_or_function_results. Left:
+`sizeof m.f(1)` (a call through a member, no parentheses) is refused.

@@ -4753,7 +4753,7 @@ begin
     Exit;
   end;
   { `vec4 *f(void)`: the callee's row carries the result's pointee shape }
-  if (ASTKind[node] = AN_CALL) and CProgramMode then
+  if ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) and CProgramMode then
   begin
     si := Integer(ASTIVal[node]);
     if (si < 0) or (si >= ProcCount) or (ProcRetPtrElemArrLen[si] <= 0) then Exit;
@@ -4847,7 +4847,7 @@ begin
   if CProgramMode and (node >= 0) and
      ((ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DEREF) or
       (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_ADDR) or
-      (ASTKind[node] = AN_CALL)) and
+      (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) and
      CPtrToArrShape(node) then
   begin
     elemTk := CPAElemTk;

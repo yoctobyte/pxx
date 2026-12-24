@@ -21061,6 +21061,9 @@ test-core: $(COMPILER)
 	$(TESTTMP)/cinit3 | diff -u test/c_a_flexible_array_member_from_a_string.expected -
 	./$(COMPILER) test/c_int128_to_and_from_floats.c $(TESTTMP)/cinit4 > /dev/null
 	$(TESTTMP)/cinit4 | diff -u test/c_int128_to_and_from_floats.expected -
+	# Calls through pointers whose result points at an array or a function; gcc's output.
+	./$(COMPILER) test/c_pointers_to_functions_with_array_or_function_results.c $(TESTTMP)/cfnres > /dev/null
+	$(TESTTMP)/cfnres | diff -u test/c_pointers_to_functions_with_array_or_function_results.expected -
 	# A block-scope extern naming something no file-scope declaration gives.
 	./$(COMPILER) test/c_block_scope_extern_with_no_file_scope_declaration.c $(TESTTMP)/cbse > /dev/null
 	tools/expect_same.sh cbse "$$($(TESTTMP)/cbse)" "1700000022"

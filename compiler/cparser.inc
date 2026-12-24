@@ -6014,6 +6014,9 @@ begin
   begin
     if (Tokens[i].Kind = tkLBrack) or (Tokens[i].Kind = tkLParen) then
     begin
+      { `*fp(0)`, a call through a variable: not `*fp` }
+      if sawPrimary and (depth = 0) and (Tokens[i].Kind = tkLParen) and
+         (Tokens[i-1].Kind = tkIdent) and (CFindSymFromModule(GetTokenStr(i-1)) >= 0) then Exit;
       Inc(depth);
       sawPrimary := True;
     end
@@ -6657,8 +6660,14 @@ begin
   k := TokPos - 1;                        { CurTok }
   if CurTok.Kind = tkIdent then
   begin
-    if FindProc(CurTok.SVal) < 0 then Exit;
-    if CFindSymFromModule(CurTok.SVal) >= 0 then Exit;
+    depth := CFindSymFromModule(CurTok.SVal);
+    if depth >= 0 then
+    begin
+      { a function pointer, called: no arm below reads that }
+      Result := (SymProcSig[depth] >= 0) and (Tokens[k + 1].Kind = tkLParen);
+      Exit;
+    end
+    else if FindProc(CurTok.SVal) < 0 then Exit;
     Inc(k);
     if (k >= TokCount) or (Tokens[k].Kind <> tkLParen) then Exit;
   end
@@ -7345,6 +7354,9 @@ begin
       if CSizeofDecayedDeref(node, sz) then
         { `sizeof *(p)`: the array p points at }
       else if tk = tyRecord then sz := RecSize(ResolveNodeRec(node))
+      else if (ASTKind[node] = AN_DEREF) and (ASTLeft[node] >= 0) and
+              (CNodePtrDepth(ASTLeft[node]) <= 1) and
+              (CNodePointeeTk(ASTLeft[node]) = Ord(tyUnknown)) then sz := 1   { `*v` of a void * }
       else if (tk = tyUnknown) or (tk = tyInteger) then sz := 4
       else sz := TypeSlotSize(tk);
     end;
@@ -9252,7 +9264,7 @@ begin
         end;
         if (ndi >= ndimsF) and
            (((ASTKind[node] = AN_BINOP) and CNodeIsDecayedRow(node)) or
-            (ASTKind[node] = AN_CALL)) then
+            (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_CALL_IND)) then
         begin
           { the pointer is a ROW's address (`(*(&m[1]))[2][3]`), a computed
             value an AN_INDEX cannot take as its base: step it by the element
@@ -10447,6 +10459,71 @@ var
   CFnSigKeyN: Integer;
   CFnSigKeyOfProc: array of AnsiString;
   CFnSigNoIntern: Boolean;
+  { what the result points at, for CParseFnSigGroup's caller to hand over and
+    the routine to take (and clear) before it reads the parameters: a row
+    (`int (*)[3]`), or the signature of a function pointer }
+  CFnSigRetRowLen, CFnSigRetRowN, CFnSigRetSig: Integer;
+  CFnSigRetRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
+
+procedure CFnSigTakeRet;
+var k: Integer;
+begin
+  CFnSigRetSig := CTypeProcSig;
+  CFnSigRetRowLen := 0; CFnSigRetRowN := 0;
+  if (CTypePtrDepth <= 1) and (CTypePtrElemArrLen > 0) then
+  begin
+    CFnSigRetRowLen := CTypePtrElemArrLen;
+    CFnSigRetRowN := CTypePtrElemNDims;
+    for k := 0 to MAX_ARR_DIMS - 1 do CFnSigRetRowDim[k] := CTypePtrElemDim[k];
+  end;
+end;
+
+{ `B (*(*name)(P))[N]` or `B (*(*name)(P))(R)`: a pointer to a function whose
+  result is `B (*)[N]` / `B (*)(R)`. Reordered in place to
+  `B (*)[N] (*name)(P)` -- the same tokens -- so the declarator code reads the
+  result as an abstract type and then the plain `(*name)(P)` with that type
+  before it. CurTok is the first `(`. It used to be
+  read as one group, with R for the parameters of both calls.
+  bug-c-a-function-pointer-returning-a-pointer-to-an-array-is-not-parsed }
+function CGroupEnd(p: Integer): Integer;
+var d: Integer;
+begin
+  d := 0;
+  Result := p;
+  while Result < TokCount do
+  begin
+    if (Tokens[Result].Kind = tkLParen) or (Tokens[Result].Kind = tkLBrack) then Inc(d)
+    else if (Tokens[Result].Kind = tkRParen) or (Tokens[Result].Kind = tkRBrack) then
+    begin
+      Dec(d);
+      if d = 0 then Exit;
+    end;
+    Inc(Result);
+  end;
+  Result := -1;
+end;
+
+procedure CReorderRetDeclarator;
+var p, c, e, k, n: Integer; hold: array of TRawToken;
+begin
+  p := TokPos - 1;
+  if (CurTok.Kind <> tkLParen) or (Tokens[p+1].Kind <> tkStar) or
+     (Tokens[p+2].Kind <> tkLParen) or (Tokens[p+3].Kind <> tkStar) then Exit;
+  c := CGroupEnd(p);
+  if c < 0 then Exit;
+  e := CGroupEnd(p + 2);
+  if (e < 0) or (Tokens[e+1].Kind <> tkLParen) or (CGroupEnd(e + 1) <> c - 1) then Exit;
+  if (Tokens[c+1].Kind <> tkLParen) and (Tokens[c+1].Kind <> tkLBrack) then Exit;
+  e := CGroupEnd(c + 1);
+  if e < 0 then Exit;
+  while (Tokens[c+1].Kind = tkLBrack) and (Tokens[e+1].Kind = tkLBrack) do
+    e := CGroupEnd(e + 1);
+  n := 0;
+  SetLength(hold, e - p + 1);
+  for k := c to e do begin hold[n] := Tokens[k]; Inc(n); end;
+  for k := p + 2 to c - 1 do begin hold[n] := Tokens[k]; Inc(n); end;
+  for k := 0 to n - 1 do Tokens[p + 2 + k] := hold[k];
+end;
 
 function CParseFnSigGroup(fpRet: TTypeKind; fpRetElemTk, fpRetElemRec, fpRetRec: Integer): Integer;
 var
@@ -10457,9 +10534,18 @@ var
   fpMsAbi: Boolean;   { the declarator group before the parameters said ms_abi }
   fpConv: Integer;    { ...or regparm/cdecl/stdcall (ProcConv386 bits) }
   fpMk, fpMkDepth: Integer;
+  retRowLen, retRowN, retFnSig: Integer;
+  retRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
 begin
   fpNoIntern := CFnSigNoIntern;   { nested fn-pointer parameters parse with interning }
   CFnSigNoIntern := False;
+  retRowLen := 0; retRowN := 0; retFnSig := -1;
+  if fpRet = tyPointer then
+  begin
+    retRowLen := CFnSigRetRowLen; retRowN := CFnSigRetRowN; retFnSig := CFnSigRetSig;
+    for fpRi := 0 to MAX_ARR_DIMS - 1 do retRowDim[fpRi] := CFnSigRetRowDim[fpRi];
+  end;
+  CFnSigRetRowLen := 0; CFnSigRetRowN := 0; CFnSigRetSig := -1;
   { `ret (__attribute__((ms_abi)) *name)(params)`: CurTok is the parameter
     list's `(`, Tokens[TokPos-2] the `)` closing the declarator group; the
     lexer left the mark on a token inside it (the `*`). }
@@ -10557,6 +10643,13 @@ begin
   fpKey := AIntToStr(Ord(fpRet)) + ',' + AIntToStr(fpRetElemTk) + ',' + AIntToStr(fpRetElemRec) + ',' +
            AIntToStr(fpRetRec) + ',' + AIntToStr(Ord(fpMsAbi)) + ',' + AIntToStr(fpConv) + ',' +
            AIntToStr(Ord(CFnSigVariadic)) + ',' + AIntToStr(CFnSigNParams) + ':';
+  if retFnSig >= 0 then fpKey := fpKey + 'F' + AIntToStr(retFnSig) + ':';
+  if retRowLen > 0 then
+  begin
+    fpKey := fpKey + 'R' + AIntToStr(retRowLen);
+    for fpRi := 0 to retRowN - 1 do fpKey := fpKey + 'x' + AIntToStr(retRowDim[fpRi]);
+    fpKey := fpKey + ':';
+  end;
   for fpRi := 0 to CFnSigNParams - 1 do
     fpKey := fpKey + AIntToStr(Ord(CFnSigPTypes[fpRi])) + '/' + AIntToStr(CFnSigPRecIds[fpRi]) + ';';
   if not fpNoIntern then
@@ -10605,6 +10698,14 @@ begin
         Procs[fpSig].Params[fpRi].IsRef := not ABICRecordParamByValue(CFnSigPRecIds[fpRi]);
     end;
   ProcVariadic[fpSig] := CFnSigVariadic; { `...` in the fn-ptr signature }
+  if retFnSig >= 0 then ProcRetProcSig[fpSig] := retFnSig;
+  if retRowLen > 0 then
+  begin
+    ProcRetPtrElemArrLen[fpSig] := retRowLen;
+    ProcRetPtrElemNDims[fpSig] := retRowN;
+    for fpRi := 0 to MAX_ARR_DIMS - 1 do
+      ProcRetPtrElemDims[fpSig * MAX_ARR_DIMS + fpRi] := retRowDim[fpRi];
+  end;
   CTypeProcSig := fpSig;             { caller threads this onto the typedef/var/field/cast }
   { A struct-pointer return (`struct S *(*)()`) carries its pointed-at record on
     the signature so an indirect call's result resolves field access. }
@@ -10839,6 +10940,10 @@ var
   fnRetArrK: Integer;
   paArrLen: Integer;               { pointer-to-array declarator `elem (*name)[N]` row length }
   paTwo: Boolean;                  { ...spelled `elem (**name)[N]` }
+  retAt: Integer;
+  retAgain: Boolean;               { CReorderRetDeclarator put the result type first }
+  fpRetFnSig, fpRetRowLen, fpRetRowN: Integer;   { the result's own signature or row }
+  fpRetRowDim: array[0..MAX_ARR_DIMS - 1] of Integer;
   fpRetElemTk, fpRetElemRec: Integer;   { fn-ptr return's pointed-at kind/record (struct*-returning callbacks) }
   fpRetRec: Integer;                    { fn-ptr return's OWN record, for a by-value struct result }
   fpPTypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
@@ -11575,6 +11680,10 @@ begin
     CTypeIsVoid := False;
   end;
 
+  repeat
+  CReorderRetDeclarator;
+  retAgain := (CurTok.Kind = tkLParen) and (Tokens[TokPos].Kind = tkStar);
+  retAt := TokPos;
   { Pointer-to-array declarator `elem (*name)[N]` — name is a POINTER whose
     pointee is a fixed array-of-N of elem (00130's `char (*p)[4]`). Distinct from
     a fn-pointer `(*name)(...)` and an array-of-fn-pointer `(*name[N])(...)`:
@@ -11690,6 +11799,11 @@ begin
       call result then resolves `p()->field` (bug-c-function-returning-fnptr). }
     fpRetElemTk := CTypeElemTk;
     fpRetElemRec := CTypeElemRec;
+    fpRetFnSig := CTypeProcSig;
+    CFnSigTakeRet;
+    fpRetRowLen := CFnSigRetRowLen; fpRetRowN := CFnSigRetRowN;
+    for fpDi := 0 to MAX_ARR_DIMS - 1 do fpRetRowDim[fpDi] := CFnSigRetRowDim[fpDi];
+    CFnSigRetRowLen := 0; CFnSigRetSig := -1;
     { and the BY-VALUE record, for `struct S (*fty)()`. baseRec is a local and
       the param recursion cannot reset it, but it is captured here anyway so it
       sits with the two lines above that answer the same question about the
@@ -11855,6 +11969,9 @@ begin
       outputs land in the CFnSig* globals; the pointee-returns-a-fn-pointer arm
       below reads them to register its second signature. }
     CFnSigNoIntern := pointeeRetFn;   { ProcRetProcSig[fpSig] is written below }
+    CFnSigRetSig := fpRetFnSig;
+    CFnSigRetRowLen := fpRetRowLen; CFnSigRetRowN := fpRetRowN;
+    for fpDi := 0 to MAX_ARR_DIMS - 1 do CFnSigRetRowDim[fpDi] := fpRetRowDim[fpDi];
     fpSig := CParseFnSigGroup(fpRet, fpRetElemTk, fpRetElemRec, fpRetRec);
     CFnSigNoIntern := False;
     fpNParams := CFnSigNParams;
@@ -11998,6 +12115,23 @@ begin
       CTypePtrBaseRec := REC_NONE;
     end;
   end;
+  { An abstract `(*)[N]` / `(*)(R)` with `(*` right behind it is a reordered
+    declarator (a second reading of it included: the tokens stay reordered):
+    the result was read, `(*name)(params)` follows with it as the type. }
+  { (not when nothing was read: a `(*name[N])[M]` left to the caller) }
+  retAgain := retAgain and (TokPos <> retAt) and (CTypeFnPtrName = '') and (CurTok.Kind = tkLParen) and
+              (Tokens[TokPos].Kind = tkStar);
+  if retAgain then
+  begin
+    isVoid := False;
+    if CTypePtrElemArrLen = 0 then
+    begin
+      CTypeElemTk := Ord(tyUnknown); CTypeElemRec := REC_NONE;
+      CTypePtrDepth := 1;
+    end;
+    baseRec := REC_NONE;
+  end;
+  until not retAgain;
 end;
 
 procedure CNoteLocalThreadSym(sym: Integer);
