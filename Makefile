@@ -6754,6 +6754,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b60_6 | diff -u test/test_nilpy_struct_in_full.expected -
 	./$(COMPILER) test/test_nilpy_uuid_in_full.npy $(TESTTMP)/test_nilpy_b60_7
 	$(TESTTMP)/test_nilpy_b60_7 | diff -u test/test_nilpy_uuid_in_full.expected -
+	./$(COMPILER) test/test_nilpy_argparse_in_full.npy $(TESTTMP)/test_nilpy_b61_0
+	$(TESTTMP)/test_nilpy_b61_0 | diff -u test/test_nilpy_argparse_in_full.expected -
+	./$(COMPILER) test/test_nilpy_argparse_subcommands_and_help.npy $(TESTTMP)/test_nilpy_b61_1
+	$(TESTTMP)/test_nilpy_b61_1 | diff -u test/test_nilpy_argparse_subcommands_and_help.expected -
+	./$(COMPILER) test/test_nilpy_string_formatter_and_template.npy $(TESTTMP)/test_nilpy_b61_2
+	$(TESTTMP)/test_nilpy_b61_2 | diff -u test/test_nilpy_string_formatter_and_template.expected -
+	./$(COMPILER) test/test_nilpy_class_values_with_many_parameters.npy $(TESTTMP)/test_nilpy_b61_3
+	$(TESTTMP)/test_nilpy_b61_3 | diff -u test/test_nilpy_class_values_with_many_parameters.expected -
+	./$(COMPILER) test/test_nilpy_utf16_files_need_a_mark.npy $(TESTTMP)/test_nilpy_b61_4
+	$(TESTTMP)/test_nilpy_b61_4 | diff -u test/test_nilpy_utf16_files_need_a_mark.expected -
+	./$(COMPILER) test/test_nilpy_a_library_reads_an_overridden_class_attribute.npy $(TESTTMP)/test_nilpy_b61_5
+	$(TESTTMP)/test_nilpy_b61_5 | diff -u test/test_nilpy_a_library_reads_an_overridden_class_attribute.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
@@ -13072,6 +13084,9 @@ test-core: $(COMPILER)
 	$(TESTTMP)/nilpy_cvdisp26 | diff -u test/nilpy_callable_values_keep_the_full_dispatch.expected -
 	tools/expect_same.sh nilpy_nocv26_reaim_x64 "$$(./$(COMPILER) --dce-report test/nilpy_without_callable_values_drops_the_dispatch.npy $(TESTTMP)/nilpy_nocv26 2>&1 >/dev/null | grep -c 're-aimed @')" "2"
 	$(TESTTMP)/nilpy_nocv26 | diff -u test/nilpy_without_callable_values_drops_the_dispatch.expected -
+	# a def nothing uses goes, with all that only it calls; one used as a value stays
+	tools/expect_same.sh nilpy_unuseddef26_gone "$$(./$(COMPILER) --dce-why=unused_helper test/nilpy_an_unused_def_is_dropped.npy $(TESTTMP)/nilpy_unuseddef26 2>&1 | grep -c 'unused_helper <- DROPPED')" "1"
+	$(TESTTMP)/nilpy_unuseddef26 | diff -u test/nilpy_an_unused_def_is_dropped.expected -
 	# A literal handed to a const Variant parameter is one shared read-only
 	# constant (ir.inc, IRStaticVariantLit); mutating what a program got from it
 	# must not reach the next site. feature-nilpy-esp-code-size-blocks-dual-slot-ota
@@ -51821,7 +51836,7 @@ endif
 	# and both would have shipped wrong from the plausible reading:
 	# safe_substitute KEEPS THE BRACES on an unresolved braced placeholder, and
 	# an unterminated one is a ValueError EVEN WHEN its name is in the mapping.
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_string_template.npy $(TESTTMP)/lib_mimic_string_template
+	./$(COMPILER) -Fulib/rtl test/lib_mimic_string_template.npy $(TESTTMP)/lib_mimic_string_template
 	tools/expect_same.sh lib_mimic_string_template.1 "$$($(TESTTMP)/lib_mimic_string_template | grep -c '=ok')" "43"
 	tools/expect_same.sh lib_mimic_string_template.2 "$$($(TESTTMP)/lib_mimic_string_template | tail -1)" "MIMIC-STRING-TEMPLATE OK"
 	# urllib.parse -- THE GATE THE SHIM'S HEADER ALREADY CLAIMED. That header

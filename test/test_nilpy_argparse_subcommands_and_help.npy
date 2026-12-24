@@ -1,0 +1,43 @@
+import argparse, sys, os
+os.environ["COLUMNS"] = "80"
+from argparse import ArgumentParser, Namespace
+sys.stderr = sys.stdout
+def t(f):
+    try: print(f())
+    except SystemExit as e: print("exit", e.code)
+    except Exception as e: print(type(e).__name__, e)
+class MyParser(ArgumentParser):
+    def error(self, message): print("mine:", message); sys.exit(7)
+p = MyParser(prog="git")
+p.add_argument("--dir", default=".")
+s = p.add_subparsers(title="commands", description="what to do", dest="cmd", metavar="COMMAND", help="one of")
+a = s.add_parser("add", help="add files", aliases=["a", "ad"], description="Add.")
+a.add_argument("files", nargs="+"); a.set_defaults(func="do_add")
+b = s.add_parser("push", help="push it"); b.add_argument("--force", "-f", action="store_true"); b.add_argument("remote", nargs="?", default="origin")
+s.add_parser("hidden")
+p.print_help(); a.print_help(); print(type(a).__name__, a.prog)
+for l in ("add x y", "a x", "push -f", "--dir d push up", "", "zap", "add", "push --bad", "push a b"):
+    print("==", l); t(lambda: p.parse_args(l.split()))
+t(lambda: s.add_parser("add")); t(lambda: s.add_parser("z", aliases=["push"])); t(lambda: p.add_subparsers())
+p = ArgumentParser(prog="q"); p.add_argument("n"); s = p.add_subparsers(required=True); s.add_parser("x"); s.add_parser("y").add_argument("--k"); p.print_help(); t(lambda: p.parse_args(["1"])); t(lambda: p.parse_args(["1", "y", "--k", "2"])); t(lambda: p.parse_args(["1", "z"]))
+class F(argparse.ArgumentDefaultsHelpFormatter, argparse.RawDescriptionHelpFormatter): pass
+p = ArgumentParser(prog="r", formatter_class=F, description="  keep\n    this  shape\n"); p.add_argument("--aa", default=3, help="the a"); p.add_argument("--bb", help="no %(default)s twice"); p.add_argument("--cc", default=argparse.SUPPRESS, help="cc"); p.add_argument("--dd"); p.print_help()
+p = ArgumentParser(prog="r", formatter_class=lambda prog: argparse.RawTextHelpFormatter(prog, max_help_position=40, width=70)); p.add_argument("--a-rather-long-option", metavar="VALUE", help="line one\n  line two"); p.add_argument("-s", help="x"); p.print_help()
+p = ArgumentParser(prog="r", formatter_class=argparse.MetavarTypeHelpFormatter); p.add_argument("--n", type=int); p.add_argument("f", type=float); p.print_help()
+p = ArgumentParser(prog="r", usage="%(prog)s [options] thing", add_help=False); p.add_argument("--zz"); p.print_help(); p.print_usage(); t(lambda: p.parse_args(["--yy"]))
+p = ArgumentParser(prog="a-program-with-long-options")
+for n in ("alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta"): p.add_argument("--" + n, help="the " + n + " value which is explained in a rather long sentence, so that it wraps over the line and-goes-on-with-hyphens")
+p.add_argument("one"); p.add_argument("two", nargs="+"); p.add_argument("three", nargs="?", choices=["u", "v"]); p.print_help()
+n = Namespace(a=1, b="x"); n.c = [2]; print(n, n == Namespace(a=1, b="x", c=[2]), "a" in n, vars(n), n.b); setattr(n, "d-e", 1); print(n)
+class C: pass
+c = C(); p = ArgumentParser(prog="r"); p.add_argument("--v", type=int, default="7"); p.add_argument("--w", default=1.5); p.parse_args(["--w", "2"], c); print(c.v, c.w)
+t(lambda: p.parse_args(["--v", "-3"])); t(lambda: p.parse_args(["--w", "-1e5"])); t(lambda: p.parse_args(["--w", "-x"])); p.set_defaults(v=9, extra=1); print(p.parse_args([]), p.get_default("v"), p.get_default("extra"))
+def pos(s):
+    v = int(s)
+    if v < 0: raise argparse.ArgumentTypeError(f"{v} is negative")
+    return v
+p = ArgumentParser(prog="r"); p.add_argument("i", type=pos, nargs=2); p.add_argument("-o", nargs="?", const="C", default="D"); p.add_argument("-y", type=lambda s: s + "!", choices=["a!", "b!"]); t(lambda: p.parse_args(["1", "2", "-o"])); t(lambda: p.parse_args(["1"])); t(lambda: p.parse_args(["a", "1"])); t(lambda: p.parse_args(["1", "3", "-oZ", "-ya"])); t(lambda: p.parse_args(["1", "3", "-yq"]))
+p = ArgumentParser(prog="r", description="d"); p.add_argument("--old", deprecated=True); p.add_argument("-q", action="store_true"); p.add_argument("-r", action="store_true"); t(lambda: p.parse_args(["--old", "1", "-qr"])); t(lambda: p.parse_args(["-qx"])); t(lambda: p.parse_args(["-q=1"])); print(p.add_argument("-k", type=int, help="h")); print(p._get_optional_actions()[1].dest)
+p = ArgumentParser(prog="r", suggest_on_error=True); p.add_argument("--c", choices=["apple", "pear"]); t(lambda: p.parse_args(["--c", "aple"]))
+g = ArgumentParser(prog="r"); m = g.add_mutually_exclusive_group(required=True); m.add_argument("--a"); m.add_argument("b", nargs="?"); g.print_help(); t(lambda: g.parse_args([])); t(lambda: g.parse_args(["1"])); t(lambda: g.parse_args(["1", "--a", "2"]))
+print(argparse.FileType("r"), argparse.FileType("w", encoding="utf-8")); g = ArgumentParser(prog="r"); g.add_argument("f", type=argparse.FileType("r")); t(lambda: g.parse_args(["/nope/x"]))

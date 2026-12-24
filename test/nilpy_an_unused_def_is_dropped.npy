@@ -1,0 +1,10 @@
+# a def nothing uses is not in the binary, nor what only it calls; one used as
+# a value is, and is called with its defaults and keywords
+import string
+
+def unused_helper(a): return a.whatever(1)
+def kept_helper(a, b=2, *rest, k=3): return a, b, rest, k
+class Unused:
+    def quiet_method(self, o): return o.nothing(self)
+table = {"f": kept_helper}
+print(string.digits, table["f"](1), table["f"](1, 5, 6, k=7), table["f"].__name__)

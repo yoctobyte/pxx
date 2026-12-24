@@ -1,0 +1,166 @@
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+
+A tool. p does things.
+
+positional arguments:
+  files          the files (default: ['x'])
+
+options:
+  -h, --help     show this help message and exit
+  -u U           up (default: None)
+  -V, --version  show program's version number and exit
+  --two A B      two of them (default: None)
+  --on
+  --lvl LVL
+
+network:
+  all about the net
+
+  --host HOST    host name (default: localhost)
+  --port N       port, one of 80, 443 of type int in p (default: 80)
+
+Bye p
+== -u abc --two 1 2 f g
+Namespace(host='localhost', port=80, u=('ABC', '-u'), two=['1', '2'], files=['f', 'g'], on=False, off=False, lvl=None)
+== --port 443 --host=h
+Namespace(host='h', port=443, u=None, two=None, files=['x'], on=False, off=False, lvl=None)
+== --port 81
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument --port: invalid choice: '81' (choose from 80, 443)
+exit 2
+== --port x
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument --port: invalid int value: 'x'
+exit 2
+== --two 1
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument --two: expected 2 arguments
+exit 2
+== -V
+p 1.2
+exit 0
+== --on --lvl 3
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument --lvl: not allowed with argument --on
+exit 2
+== --lvl x
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument --lvl: invalid float value: 'x'
+exit 2
+== -u
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: argument -u: expected one argument
+exit 2
+== --unknown 3 4
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: unrecognized arguments: --unknown
+exit 2
+== --ho z
+Namespace(host='z', port=80, u=None, two=None, files=['x'], on=False, off=False, lvl=None)
+== --o
+usage: p [-h] [--host HOST] [--port N] [-u U] [-V] [--two A B] [--on |
+         --lvl LVL]
+         [files ...]
+p: error: ambiguous option: --o could match --on, --off
+exit 2
+== f -- -x --on
+Namespace(host='localhost', port=80, u=None, two=None, files=['f', '-x', '--on'], on=False, off=False, lvl=None)
+== --on --on
+Namespace(host='localhost', port=80, u=None, two=None, files=['x'], on=True, off=False, lvl=None)
+(Namespace(host='localhost', port=80, u=None, two=None, files=['1'], on=True, off=False, lvl=None), ['--foo', '-z'])
+-- parents
+usage: p [-h] [-v] [--x X] (-a | -b) [pos]
+
+positional arguments:
+  pos
+
+options:
+  -h, --help  show this help message and exit
+  -v
+  -a
+  -b
+
+extra:
+  desc
+
+  --x X
+Namespace(v=2, x=4, a=1, pos=None)
+usage: p [-h] [-v] [--x X] (-a | -b) [pos]
+p: error: argument -b: not allowed with argument -a
+exit 2
+usage: p [-h] [-v] [--x X] (-a | -b) [pos]
+p: error: one of the arguments -a -b is required
+exit 2
+-- conflicts
+ArgumentError argument -f: conflicting option string: -f
+ArgumentError argument --foo/-f: conflicting option strings: --foo, -f
+usage: p [-h] [-f FOO] [--foo FOO]
+
+options:
+  -h, --help  show this help message and exit
+  -f FOO      old
+  --foo FOO   new
+Namespace(foo='2')
+-- build errors
+ValueError unknown action 'nope'
+ValueError nargs for positionals must be != 0
+ValueError nargs for store actions must be != 0; if you have nothing to store, actions such as store true or store const may be more appropriate
+ValueError nargs must be '?' to supply const
+TypeError 'required' is an invalid argument for positionals
+TypeError dest supplied twice for positional argument, did you mean metavar?
+ValueError invalid option string 'y': must start with a character '-'
+TypeError dest= is required for options like '-'
+ValueError action 'store_true' is not valid for positional arguments
+ValueError invalid option name '--no-a' for BooleanOptionalAction
+TypeError 3 is not callable
+ValueError length of metavar tuple does not match nargs
+ValueError invalid conflict_resolution value: 'z'
+ValueError mutually exclusive arguments must be optional
+-- rest
+usage: p [-h] [--opt OPT] cmd ...
+Namespace(opt='1', cmd='run', args=['-x', '--opt', '2'])
+Namespace(opt=None, cmd='run', args=[])
+usage: p [-h] [--opt OPT] cmd ...
+p: error: the following arguments are required: cmd
+exit 2
+usage: p [+h] [+f FOO] [/d D]
+
+options:
+  +h, ++help     show this help message and exit
+  +f, ++foo FOO
+  /d D
+Namespace(foo='1')
+usage: p [+h] [+f FOO] [/d D]
+p: error: argument /d: invalid int value: 'z'
+exit 2
+Namespace(foo='3', d=3)
+usage: p [-h] [--long LONG]
+p: error: unrecognized arguments: --lon 1
+exit 2
+ArgumentError argument --n: invalid int value: 'a'
+ArgumentError unrecognized arguments: --m
+Namespace(n=5, q='rest')
+usage: p [-h] [--n N] q
+p: error: [Errno 2] No such file or directory: '/nope'
+exit 2
+Namespace(foo='bar', cmd='doit', rest=[1, 2, 3])
+(Namespace(foo='bar', cmd='doit', rest=[1, 2, 3]), ['--zz'])
+usage: p [-h] [--foo FOO] cmd [rest ...]
+p: error: unrecognized arguments: 2 3
+exit 2

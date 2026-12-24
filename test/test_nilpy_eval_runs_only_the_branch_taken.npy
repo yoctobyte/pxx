@@ -22,3 +22,13 @@ def r(e, a, b):
 M = -2**63
 for a, b in ((2**70, 3), (-2**70, 3), (2**70, -3), (-2**70, -3), (7, -2**70), (M, -1), (7, -1), (7, -2), (7.5, 2), (7.5, 0), (2**70, 2**69), (True, 2)):
     print(a, b, r("a // b", a, b), r("a % b", a, b), r("a / b", a, b))
+# a def's body is walked once when it is defined, without running it
+class VM:
+    def __init__(self): self.memory = bytearray(4); self.here = 0; self.st = [1, 300, 5]
+vm = VM()
+def pop(): return vm.st.pop()
+g = {"vm": vm, "pop": pop, "z": 1 << 70}
+exec("def f(a, b=3):\n    x = int(pop()) & 0xFF\n    if x < 0:\n        return ~int(pop()) | 1 ^ 2 << 3 >> pop()\n    vm.memory[vm.here] = x | b\n    vm.here += 1\n    return x ^ a, x << 2, z >> x, -pop() & 255, pop() ** 2 // 3 % 7\nr = f(3)", g)
+print(g["r"], vm.memory, vm.here, vm.st)
+try: exec("push(1)", {})
+except NameError as e: print(e)

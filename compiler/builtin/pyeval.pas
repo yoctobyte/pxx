@@ -452,6 +452,9 @@ implementation
 const
   { Ord(TTypeKind) codes (defs.inc); the enum itself is compiler-internal and not
     visible to a builtin unit, so the reflection blob's numeric kinds are used raw. }
+  TK_BOOL    = 2;
+  TK_CLASS   = 6;
+  TK_INT64   = 13;
   TK_DOUBLE  = 19;
   TK_VARIANT = 22;
   TK_ANSISTR = 23;   { Ord(tyAnsiString) — Exception.Create's one parameter }
@@ -547,6 +550,7 @@ type
   TVPr11 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k: Variant);
   TVPr12 = procedure(self: Pointer; const a, b, c, d, e, f, g, h, i, j, k, l: Variant);
   { ...then `*args` and `**kw` both; with one of them, TVPrS*: both are pointers }
+  TPyCtorPtrs = array[0..25] of Pointer;
   TVPrD0 = procedure(self: Pointer; l: TPyList; d: TPyDict);
   TVPrD1 = procedure(self: Pointer; const a: Variant; l: TPyList; d: TPyDict);
   TVPrD2 = procedure(self: Pointer; const a, b: Variant; l: TPyList; d: TPyDict);
@@ -554,7 +558,28 @@ type
   TVPrD4 = procedure(self: Pointer; const a, b, c, d: Variant; l: TPyList; d: TPyDict);
 
   { a constructor call through a class value: its arguments, then the ctor's }
-  TPyCtorArgv = array[0..11] of Variant;
+  TPyCtorArgv = array[0..23] of Variant;
+  TPyCtorP6 = procedure(p0, p1, p2, p3, p4, p5: Pointer);
+  TPyCtorP7 = procedure(p0, p1, p2, p3, p4, p5, p6: Pointer);
+  TPyCtorP8 = procedure(p0, p1, p2, p3, p4, p5, p6, p7: Pointer);
+  TPyCtorP9 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8: Pointer);
+  TPyCtorP10 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9: Pointer);
+  TPyCtorP11 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10: Pointer);
+  TPyCtorP12 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11: Pointer);
+  TPyCtorP13 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12: Pointer);
+  TPyCtorP14 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13: Pointer);
+  TPyCtorP15 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14: Pointer);
+  TPyCtorP16 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15: Pointer);
+  TPyCtorP17 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16: Pointer);
+  TPyCtorP18 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17: Pointer);
+  TPyCtorP19 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18: Pointer);
+  TPyCtorP20 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19: Pointer);
+  TPyCtorP21 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20: Pointer);
+  TPyCtorP22 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21: Pointer);
+  TPyCtorP23 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22: Pointer);
+  TPyCtorP24 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23: Pointer);
+  TPyCtorP25 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24: Pointer);
+  TPyCtorP26 = procedure(p0, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, p13, p14, p15, p16, p17, p18, p19, p20, p21, p22, p23, p24, p25: Pointer);
   { AnsiString-return (e.g. next_token_strict), N Variant args (0..2). }
   TSFn0 = function(self: Pointer): AnsiString;
   TSFn1 = function(self: Pointer; const a: Variant): AnsiString;
@@ -4772,6 +4797,110 @@ begin
   PyRttiIsExc := cls <> nil;
 end;
 
+{ A parameter typed by its default (`items=[]`, `sep=","`) takes an object of that
+  class, or a value of that type. An Int64 is one word on a 64-bit target only. }
+function PyCtorArgFits(kind: Int64; dp: Pointer; const v: Variant): Boolean;
+var d: PPyRec; o: Pointer; t: Int64;
+begin
+  t := PPyRec(@v)^.VType;
+  case kind of
+    TK_BOOL: Result := t = 4;
+    TK_INT64: Result := (SizeOf(Pointer) = 8) and ((t = 1) or (t = 2));
+    TK_ANSISTR: Result := (t = 5) or (t = 6);
+  else
+    Result := False;
+  end;
+  if kind <> TK_CLASS then Exit;
+  d := PPyRec(dp);
+  if (d = nil) or (d^.VType <> 7) or (d^.Payload = 0) or (PPyRec(@v)^.VType <> 7) then Exit;
+  o := Pointer(NativeInt(PPyRec(@v)^.Payload));
+  if o = nil then Exit;
+  Result := GetInstanceRTTI(o) = GetInstanceRTTI(Pointer(NativeInt(d^.Payload)));
+end;
+
+{ A constructor through its parameters' addresses: a `const v: Variant` travels as
+  the address of the variant on every target, the collectors are pointers. }
+procedure PyCtorCallP(code: Pointer; const p: TPyCtorPtrs; n: Integer);
+var
+  c6: TPyCtorP6;
+  c7: TPyCtorP7;
+  c8: TPyCtorP8;
+  c9: TPyCtorP9;
+  c10: TPyCtorP10;
+  c11: TPyCtorP11;
+  c12: TPyCtorP12;
+  c13: TPyCtorP13;
+  c14: TPyCtorP14;
+  c15: TPyCtorP15;
+  c16: TPyCtorP16;
+  c17: TPyCtorP17;
+  c18: TPyCtorP18;
+  c19: TPyCtorP19;
+  c20: TPyCtorP20;
+  c21: TPyCtorP21;
+  c22: TPyCtorP22;
+  c23: TPyCtorP23;
+  c24: TPyCtorP24;
+  c25: TPyCtorP25;
+  c26: TPyCtorP26;
+begin
+  case n of
+    6: begin c6 := TPyCtorP6(code); c6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    7: begin c7 := TPyCtorP7(code); c7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
+    8: begin c8 := TPyCtorP8(code); c8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
+    9: begin c9 := TPyCtorP9(code); c9(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7], p[8]); end;
+    10: begin c10 := TPyCtorP10(code); c10(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9]); end;
+    11: begin c11 := TPyCtorP11(code); c11(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10]); end;
+    12: begin c12 := TPyCtorP12(code); c12(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11]); end;
+    13: begin c13 := TPyCtorP13(code); c13(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12]); end;
+    14: begin c14 := TPyCtorP14(code); c14(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13]); end;
+    15: begin c15 := TPyCtorP15(code); c15(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14]); end;
+    16: begin c16 := TPyCtorP16(code); c16(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15]); end;
+    17: begin c17 := TPyCtorP17(code); c17(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16]); end;
+    18: begin c18 := TPyCtorP18(code); c18(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17]); end;
+    19: begin c19 := TPyCtorP19(code); c19(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18]); end;
+    20: begin c20 := TPyCtorP20(code); c20(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19]); end;
+    21: begin c21 := TPyCtorP21(code); c21(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20]); end;
+    22: begin c22 := TPyCtorP22(code); c22(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21]); end;
+    23: begin c23 := TPyCtorP23(code); c23(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22]); end;
+    24: begin c24 := TPyCtorP24(code); c24(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23]); end;
+    25: begin c25 := TPyCtorP25(code); c25(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23], p[24]); end;
+    26: begin c26 := TPyCtorP26(code); c26(p[0], p[1], p[2], p[3],
+        p[4], p[5], p[6], p[7], p[8], p[9], p[10], p[11], p[12], p[13],
+        p[14], p[15], p[16], p[17], p[18], p[19], p[20], p[21], p[22],
+        p[23], p[24], p[25]); end;
+  end;
+end;
+
 procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
                          var av: TPyCtorArgv; kwd: TPyDict; var res: Variant);
 { kwd: what a `**kw` constructor collects, or nil; released here.
@@ -4795,6 +4924,9 @@ procedure PyClassRefNewV(const cb: Variant; nargs: Integer;
   Result is a var-out parameter, not a function result: the same Variant-fn-
   return NRVO corruption PyClosureCall1 is written around. }
 var
+  byAddr: Boolean;
+  texts: array[0..23] of AnsiString;
+  ptrs: TPyCtorPtrs;
   cls: PClassRTTI;
   mi: PMethInfo;
   inst: Pointer;
@@ -4873,9 +5005,9 @@ begin
       Flags word (RTTI_METH_STARIDX_SHIFT) because nothing else in the reflected
       signature distinguishes it from an ordinary parameter. }
     starIdx := Integer((mi^.Flags shr 8) and 255) - 1;
-    if n > 12 then
+    if n > 24 then
       raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-        + 'class value supports at most 12 constructor parameters');
+        + 'class value supports at most 24 constructor parameters');
     kwIdx := PySigKwSlot(PyMethSig(mi, n)) + 1;
     nFixed := n;
     if kwIdx > 0 then Dec(nFixed);
@@ -4883,9 +5015,6 @@ begin
     if ((kwIdx > 0) and (kwIdx <> n)) or ((starIdx >= 0) and (starIdx <> nFixed + 1)) then
       raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
         + 'class value: a keyword-only constructor parameter is not supported');
-    if ((starIdx >= 0) or (kwIdx > 0)) and (nFixed > 4) then
-      raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-        + 'class value supports at most 4 parameters before *args or **kwargs');
     if nargs < nFixed then
     begin
       { omitted trailing arguments take the ctor's OWN defaults, from its
@@ -4915,9 +5044,13 @@ begin
       check below, because the check exists to catch exactly the case where the
       frontend DID forget. }
     strCtor := (n = 1) and (starIdx < 0) and (pk <> nil) and (pk[1] = TK_ANSISTR);
+    byAddr := False;
     if (pk <> nil) and (not strCtor) then
       for i := 1 to n do
-        if (pk[i] <> TK_VARIANT) and (i <> starIdx) and (i <> kwIdx) then
+        if (i <= nFixed) and
+           PyCtorArgFits(pk[i], pysig_default_slot(PyMethSig(mi, n), i - 1), av[i - 1]) then
+          byAddr := True
+        else if (pk[i] <> TK_VARIANT) and (i <> starIdx) and (i <> kwIdx) then
           raise TypeError.Create('cannot construct ' + cls^.NamePtr^
             + ' through a class VALUE: its constructor takes '
             + pystr_of(pk[i]) + ' at position ' + pystr_of(Int64(i))
@@ -4933,6 +5066,26 @@ begin
     begin
       sp1 := TSPr1(mi^.Code);
       sp1(inst, pystr_of(av[0]));
+    end
+    else if byAddr or (nFixed > 12) or ((nFixed > 4) and ((starIdx >= 0) or (kwIdx > 0))) then
+    begin
+      ptrs[0] := inst;
+      for i := 0 to nFixed - 1 do
+        case pk[i + 1] of
+          TK_CLASS, TK_BOOL, TK_INT64:
+            ptrs[i + 1] := Pointer(NativeInt(PPyRec(@av[i])^.Payload));
+          TK_ANSISTR:
+            begin
+              texts[i] := pystr_of(av[i]);
+              ptrs[i + 1] := Pointer(texts[i]);
+            end;
+        else
+          ptrs[i + 1] := @av[i];
+        end;
+      i := nFixed + 1;
+      if starIdx >= 0 then begin ptrs[i] := Pointer(star); Inc(i); end;
+      if kwIdx > 0 then begin ptrs[i] := Pointer(kwd); Inc(i); end;
+      PyCtorCallP(mi^.Code, ptrs, i);
     end
     else if (starIdx >= 0) and (kwIdx > 0) then
       case nFixed of
@@ -4982,7 +5135,7 @@ end;
 
 procedure PyClassRefNew(const cb: Variant; nargs: Integer;
                         const a0, a1, a2, a3: Variant; var res: Variant);
-var av: TPyCtorArgv;
+var  av: TPyCtorArgv;
 begin
   av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
   PyClassRefNewV(cb, nargs, av, nil, res);
@@ -5018,9 +5171,9 @@ begin
     Exit;
   end;
   n := Integer(mi^.Arity) - 1;
-  if n > 12 then
+  if n > 24 then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
-      + 'class value supports at most 12 constructor parameters');
+      + 'class value supports at most 24 constructor parameters');
   sig := PyMethSig(mi, n);
   if sig = nil then
     raise TypeError.Create('constructing ' + cls^.NamePtr^ + ' through a '
@@ -5033,7 +5186,7 @@ begin
   if (nPos > n) and (star = 0) then PyRaiseArity(nPos, n, n);
   kwd := nil;
   if kwIdx > 0 then kwd := TPyDict.Create;
-  for i := nPos to 11 do av[i] := pynone;
+  for i := nPos to 23 do av[i] := pynone;
   supplied := 0;
   for i := 0 to nPos - 1 do supplied := supplied or (Int64(1) shl i);
   for i := 0 to nkw - 1 do
@@ -5489,8 +5642,9 @@ begin
   ParseAdd(a);
   while IsOp('<<') or IsOp('>>') do
   begin
-    if IsOp('<<') then begin Advance; ParseAdd(b); PyIShl(a, b, t); a := t; end
-    else begin Advance; ParseAdd(b); PyIShr(a, b, t); a := t; end;
+    if IsOp('<<') then begin Advance; ParseAdd(b); if Executing then begin PyIShl(a, b, t); a := t; end; end
+    else begin Advance; ParseAdd(b); if Executing then begin PyIShr(a, b, t); a := t; end; end;
+    if not Executing then a := MakeNone;
   end;
   res := a;
 end;
@@ -5501,7 +5655,8 @@ begin
   ParseShift(a);
   while IsOp('&') do
   begin Advance; ParseShift(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitAnd(a, b, t); a := t; end else a := pybitand_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitAnd(a, b, t); a := t; end else a := pybitand_v(a, b); end;
   res := a;
 end;
 
@@ -5511,7 +5666,8 @@ begin
   ParseBitAnd(a);
   while IsOp('^') do
   begin Advance; ParseBitAnd(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitXor(a, b, t); a := t; end else a := pybitxor_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitXor(a, b, t); a := t; end else a := pybitxor_v(a, b); end;
   res := a;
 end;
 
@@ -5521,7 +5677,8 @@ begin
   ParseBitXor(a);
   while IsOp('|') do
   begin Advance; ParseBitXor(b);
-    if IsIntishV(a) and IsIntishV(b) then begin PyIBitOr(a, b, t); a := t; end else a := pybitor_v(a, b); end;
+    if not Executing then a := MakeNone
+    else if IsIntishV(a) and IsIntishV(b) then begin PyIBitOr(a, b, t); a := t; end else a := pybitor_v(a, b); end;
   res := a;
 end;
 
@@ -5996,6 +6153,18 @@ begin
              or (name = 'fpush') or (name = 'fpop');
 end;
 
+{ Is `name` a bound method of the globals? A plain def called `pop`, or no such
+  name at all, goes the way of any other call. }
+function PyEnvBoundMeth(const name: AnsiString): Boolean;
+var v: Variant;
+begin
+  Result := False;
+  if EnvG = nil then Exit;
+  if EnvG.indexof(name) < 0 then Exit;
+  v := EnvG.fetch(name);
+  if pycallback_is(v) then Result := pybound_recv(v) <> nil;
+end;
+
 procedure ParseCall(const callee: AnsiString; var res: Variant);
 var
   args: TPyList;
@@ -6040,7 +6209,7 @@ begin
   if FnFind(callee) >= 0 then
   begin CallUserFn(FnFind(callee), args, res); args.Free; Exit; end;
 
-  if IsHostName(callee) then
+  if IsHostName(callee) and PyEnvBoundMeth(callee) then
   begin
     { The receiver is not a separate "vm" global -- it is already IN the
       bound method `callee` itself resolves to (`env = {"push": b.push}`
@@ -6049,11 +6218,7 @@ begin
       any other caller's env (`{"draw": c.draw}`, no "vm" key at all)
       failed every host call with a message naming an identifier it never
       wrote (bug-pyeval-exec-requires-a-globals-key-named-vm). }
-    if (EnvG = nil) or (EnvG.indexof(callee) < 0) then
-      EvalError('host call ' + callee + ' but "' + callee + '" not in globals');
     vmv := EnvG.fetch(callee);
-    if not pycallback_is(vmv) then
-      EvalError('host call ' + callee + ' is not a bound method');
     vmobj := pybound_recv(vmv);
     { ParseCall's own loop above REFUSES any keyword it does not know, so a
       host call reached this way never carries an unbound keyword. }
@@ -7029,7 +7194,8 @@ begin
 end;
 
 procedure ExecStatement;
-var v: Variant; nm: AnsiString;
+var t: TPyList;
+   v: Variant; nm: AnsiString;
 begin
   StmtWasCompound := False;
   { compound statements (self-terminating at DEDENT). Set the flag AFTER the call
@@ -7047,7 +7213,23 @@ begin
     if (CurKind = PK_NL) or (CurKind = PK_EOF) or (CurKind = PK_DEDENT) or IsOp(';') then
       v := MakeNone
     else
+    begin
       ParseExpr(v);
+      if IsOp(',') then               { return a, b }
+      begin
+        t := TPyList.Create;
+        t.FKind := PYSEQ_TUPLE;
+        t.append(v);
+        while IsOp(',') do
+        begin
+          Advance;
+          if (CurKind = PK_NL) or (CurKind = PK_EOF) or (CurKind = PK_DEDENT) or IsOp(';') then Break;
+          ParseExpr(v);
+          t.append(v);
+        end;
+        v := PyBoxObjNew(Pointer(t));
+      end;
+    end;
     if Executing then begin ReturnValue := v; ReturnFlag := True; end;
     Exit;
   end;
@@ -7831,6 +8013,13 @@ function pyvar_callv_kw_star(const cb: Variant; args, kwNames, kwVals: TPyList):
 var n: Integer; a: TPyBfnArgv; i: Integer; o: Pointer; cv: TPyCtorArgv;
 begin
   n := args.count;
+  if (n > 8) and (n <= 24) and pyclassref_is(cb) then
+  begin
+    Result := pynone;
+    for i := 0 to n - 1 do cv[i] := args.at(i);
+    PyClassRefNewKwV(cb, n, cv, kwNames, kwVals, Result);
+    Exit;
+  end;
   if n > 8 then
   begin
     if pycallback_is(cb) then
@@ -7853,7 +8042,7 @@ begin
       Exit;
     end;
     if ((kwNames = nil) or (kwNames.count = 0)) and
-       ((o <> nil) or (pyclassref_is(cb) and (n <= 12))) then
+       (o <> nil) then
       if pyvar_wide_prelude(cb, n, args, Result) then Exit;
     raise TypeError.Create('a call through this kind of callable value '
             + 'takes at most 8 positional arguments, got '

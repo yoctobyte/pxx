@@ -26,3 +26,5 @@ SyntaxError SyntaxError True True TypeError: '<' not supported between instances
 7.5 0 ZeroDivisionError division by zero ZeroDivisionError division by zero ZeroDivisionError division by zero
 1180591620717411303424 590295810358705651712 2 0 2.0
 True 2 0 1 0.5
+(6, 20, 36893488147419103232, 212, 0) bytearray(b'\x07\x00\x00\x00') 1 []
+name 'push' is not defined

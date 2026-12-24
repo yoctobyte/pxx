@@ -19363,7 +19363,7 @@ end;
 function callable(const v: Variant): Boolean;
 var o: TObject; cls: PClassRTTI;
 begin
-  callable := PyVarIsCallable(v);
+  callable := PyVarIsCallable(v) or (pyvartag(v) = 11) or (pyvartag(v) = 13);   { a class; int, str, .. }
   if callable then Exit;
   { ...and an INSTANCE of a class that declares __call__, which Python calls
     callable too. PyVarIsCallable answers from the variant TAG alone, and such
@@ -19831,8 +19831,11 @@ var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
     else
       m := 'bytes in position ' + pystr_of(Int64(a)) + '-' + pystr_of(Int64(b - 1));
     me := Self;
-    PyUniErrRaise(UnicodeDecodeError.Create('''' + PyEncName(code) + ''' codec can''t decode ' + m + ': ' + reason),
-                  PyEncName(code), me, a, b, reason);
+    h := PyEncName(code);
+    if (code = PYENC_UTF16) or (code = PYENC_UTF32) then      { the order it went by }
+      if bswap then h := h + '-be' else h := h + '-le';
+    PyUniErrRaise(UnicodeDecodeError.Create('''' + h + ''' codec can''t decode ' + m + ': ' + reason),
+                  h, me, a, b, reason);
   end;
 
 begin
@@ -33754,8 +33757,19 @@ begin
       begin FEnc := PYENC_UTF16LE; Delete(all, 1, 2); end
       else if (FEnc = PYENC_UTF16) and (Copy(all, 1, 2) = #$FE#$FF) then
       begin FEnc := PYENC_UTF16BE; Delete(all, 1, 2); end
-      else if FEnc = PYENC_UTF16 then FEnc := PYENC_UTF16LE
-      else FEnc := PYENC_UTF32LE;
+      else
+      begin
+        { a file needs its mark, whatever errors= says; bytes.decode does not }
+        n := 2;
+        if FEnc = PYENC_UTF32 then n := 4;
+        b := PyBytesOfStr(all);
+        if last then enc := b.decode(PyEncName(FEnc), 'strict');   { what is no text at all is said first }
+        if Length(all) >= n then
+          PyUniErrRaise(UnicodeDecodeError.Create('''' + PyEncName(FEnc) + ''' codec can''t decode bytes in ' +
+                        'position 0-' + pystr_of(Int64(n - 1)) + ': Stream does not start with BOM'),
+                        PyEncName(FEnc), b, 0, n, 'Stream does not start with BOM');
+        if FEnc = PYENC_UTF16 then FEnc := PYENC_UTF16LE else FEnc := PYENC_UTF32LE;
+      end;
       n := Length(all);
     end;
     FFromStart := False;

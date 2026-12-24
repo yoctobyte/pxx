@@ -1,0 +1,50 @@
+import argparse, sys, os, tempfile
+os.environ["COLUMNS"] = "80"
+from argparse import ArgumentParser, Namespace, Action, SUPPRESS, REMAINDER
+sys.stderr = sys.stdout
+def t(f):
+    try: print(f())
+    except SystemExit as e: print("exit", e.code)
+    except Exception as e: print(type(e).__name__, e)
+def P(**k):
+    k.setdefault("prog", "p"); return ArgumentParser(**k)
+class Up(Action):
+    def __init__(self, option_strings, dest, nargs=None, **kwargs):
+        if nargs is not None: raise ValueError("nargs not allowed")
+        super().__init__(option_strings, dest, **kwargs)
+    def __call__(self, parser, namespace, values, option_string=None):
+        setattr(namespace, self.dest, (values.upper(), option_string))
+p = P(description="A tool. %(prog)s does things.", epilog="Bye %(prog)s", formatter_class=argparse.ArgumentDefaultsHelpFormatter)
+g = p.add_argument_group("network", "all about the net")
+g.add_argument("--host", default="localhost", help="host name")
+g.add_argument("--port", type=int, default=80, metavar="N", help="port, one of %(choices)s of type %(type)s in %(prog)s", choices=[80, 443])
+p.add_argument("-u", action=Up, help="up")
+p.add_argument("-V", "--version", action="version", version="%(prog)s 1.2")
+p.add_argument("--two", nargs=2, metavar=("A", "B"), help="two of them")
+p.add_argument("files", nargs="*", help="the files", default=["x"])
+m = p.add_mutually_exclusive_group()
+m.add_argument("--on", action="store_true"); m.add_argument("--off", action="store_true", help=argparse.SUPPRESS); m.add_argument("--lvl", type=float)
+p.print_help()
+for a in ("-u abc --two 1 2 f g", "--port 443 --host=h", "--port 81", "--port x", "--two 1", "-V", "--on --lvl 3", "--lvl x", "-u", "--unknown 3 4", "--ho z", "--o", "f -- -x --on", "--on --on"):
+    print("==", a); t(lambda: p.parse_args(a.split()))
+print(p.parse_known_args("--foo 1 --on -z".split()))
+print("-- parents")
+base = P(add_help=False); base.add_argument("-v", action="count", default=0); bg = base.add_argument_group("extra", "desc"); bg.add_argument("--x", type=int); bm = base.add_mutually_exclusive_group(required=True); bm.add_argument("-a", action="store_const", const=1); bm.add_argument("-b", action="store_const", const=2, dest="a")
+c = P(parents=[base]); c.add_argument("pos", nargs="?"); c.print_help(); t(lambda: c.parse_args(["-vv", "-a", "--x", "4"])); t(lambda: c.parse_args(["-a", "-b"])); t(lambda: c.parse_args([]))
+print("-- conflicts")
+d = P(); d.add_argument("-f", "--foo"); t(lambda: d.add_argument("-f")); t(lambda: d.add_argument("--foo", "-f"))
+d = P(conflict_handler="resolve"); d.add_argument("-f", "--foo", help="old"); d.add_argument("--foo", help="new"); d.print_help(); t(lambda: d.parse_args(["-f", "1", "--foo", "2"]))
+print("-- build errors")
+e = P()
+for a, k in ((("x",), dict(action="nope")), (("x",), dict(nargs=0)), (("-x",), dict(nargs=0)), (("-x",), dict(const=1)), (("x",), dict(required=True)), (("x",), dict(dest="y")), (("-x", "y"), {}), (("-",), {}), (("x",), dict(action="store_true")), (("--no-a",), dict(action=argparse.BooleanOptionalAction)), (("-x",), dict(type=3)), (("-x",), dict(nargs=2, metavar=("a",)))):
+    t(lambda: e.add_argument(*a, **k))
+t(lambda: P(conflict_handler="z")); t(lambda: e.add_mutually_exclusive_group().add_argument("-q", required=True))
+print("-- rest")
+r = P(); r.add_argument("--opt"); r.add_argument("cmd"); r.add_argument("args", nargs=REMAINDER); r.print_usage(); t(lambda: r.parse_args("--opt 1 run -x --opt 2".split())); t(lambda: r.parse_args(["run"])); t(lambda: r.parse_args([]))
+r = P(prefix_chars="+/", argument_default=SUPPRESS); r.add_argument("+f", "++foo"); r.add_argument("/d", type=int); r.print_help(); t(lambda: r.parse_args(["+f", "1"])); t(lambda: r.parse_args(["/d", "z"])); t(lambda: r.parse_args(["++fo=3", "/d3"]))
+r = P(allow_abbrev=False); r.add_argument("--long"); t(lambda: r.parse_args(["--lon", "1"]))
+r = P(exit_on_error=False); r.add_argument("--n", type=int); t(lambda: r.parse_args(["--n", "a"])); t(lambda: r.parse_args(["--m"]))
+tmp = os.path.join(tempfile.mkdtemp(), "args.txt")
+with open(tmp, "w") as fh: fh.write("--n\n5\nrest")
+r = P(fromfile_prefix_chars="@"); r.add_argument("--n", type=int); r.add_argument("q"); t(lambda: r.parse_args(["@" + tmp])); t(lambda: r.parse_args(["@/nope"]))
+r = P(); r.add_argument("--foo"); r.add_argument("cmd"); r.add_argument("rest", nargs="*", type=int); t(lambda: r.parse_intermixed_args("doit 1 --foo bar 2 3".split())); t(lambda: r.parse_known_intermixed_args("doit 1 --foo bar --zz 2 3".split())); t(lambda: r.parse_args("doit 1 --foo bar 2 3".split()))

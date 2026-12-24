@@ -1,0 +1,11 @@
+# the module is compiled before the class that overrides its attribute is seen
+import overridden_attr_mod
+from overridden_attr_mod import Marker
+class P(Marker): delim = "%"; other = "x"
+class Q(Marker):
+    delim = "%"
+class Unrelated:
+    delim = "u"
+print(P("a").plain(), P("a").through_any(), Q("a").plain(), Q("a").through_any(), Marker("").through_any(), P.delim, Q.delim, getattr(P("a"), "delim"))
+def f(o): return o.delim
+print(f(P("")), f(Q("")), f(Marker("")), f(Unrelated()), f(P))

@@ -1,0 +1,13 @@
+import os, tempfile
+def t(f):
+    try: print(repr(f()))
+    except Exception as e: print(type(e).__name__, e)
+p = os.path.join(tempfile.mkdtemp(), "u16.txt")
+for enc in ("utf-16", "utf-16-le", "utf-16-be", "utf-8-sig", "utf-32", "utf-32-le", "latin-1"):
+    with open(p, "w", encoding=enc) as f: f.write("aé\nz€" if enc != "latin-1" else "aé\n")
+    print(enc, open(p, "rb").read())
+    for d in ("utf-16", "utf-16-le", "utf-32", "utf-8", "utf-8-sig"):
+        t(lambda: open(p, encoding=d).read()); 
+    t(lambda: open(p, encoding=enc).readlines())
+b = "ab".encode("utf-16-le")
+t(lambda: b.decode("utf-16")); t(lambda: b[:3].decode("utf-16")); t(lambda: b[:3].decode("utf-16-le")); t(lambda: b"\x00\xd8a\x00".decode("utf-16-le")); t(lambda: b"\xff\xfe".decode("utf-16")); t(lambda: "\ud800".encode("utf-16")); t(lambda: b"\x00\xd8".decode("utf-16-le")); t(lambda: b"ab".decode("utf-32"))

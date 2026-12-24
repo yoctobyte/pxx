@@ -1,0 +1,27 @@
+from typing import Any
+class A:
+    def __init__(self, a, b=2, c=3, d=4, e=5, f=6, g=7, h=8, i=9, j=10, k=11, l=12, m=13, n=14, o="o"): self.t = (a, b, c, d, e, f, g, h, i, j, k, l, m, n, o)
+class B:
+    def __init__(self, a, b, c, d, e=5, f=6, *r, **k): self.t = (a, b, c, d, e, f, r, k)
+class C:
+    def __init__(self, a, b, c, d, e, f, g, **k): self.t = (a, g, k)
+for c in (A,):
+    q: Any = c; print(q(1).t, q(1, 0, o=3, k=[1]).t, q(*range(15)).t, q(1, 2, 3, 4, 5, 6, 7, 8, 9, 10).t)
+q = B if 1 else C; print(q(1, 2, 3, 4).t, q(1, 2, 3, 4, z=1, f=0).t, q(1, 2, 3, 4, 5, 6, 7, 8, y=1).t)
+q = C if 1 else B; print(q(1, 2, 3, 4, 5, 6, 7, x=1).t)
+def w(v): return callable(v)
+print(w(int), w(A), w(len), w(w), w(3), w(None), w("a"), w(A(1)), w([].append), w(lambda: 1), w(str), w(ValueError))
+class L:
+    def __init__(self, name, items=[], n=3, *rest): self.t = (name, items, n, rest)
+class M:
+    def __init__(self, items=[], d={}, a=1, b=2, c=3): self.t = (items, d, a, b, c)
+    def again(self): return type(self)([1], {"a": 2}, c=9)
+class N(M): pass
+def mk(c, *a, **k): return c(*a, **k)
+print(mk(L, "a").t, mk(L, "a", [1, 2], 4, 5).t, mk(L, name="q", items=(3,)).t)
+print(mk(M).t, mk(N, [1]).t, mk(N, d={"x": 1}).t, N().again().t, type(N().again()).__name__)
+class Again:
+    def __init__(self, name="n", items=[], n=3, on=True, *rest): self.t = (name, items, n, on, rest)
+    def more(self, s): return type(self)(s, [s], 5, False, 1, 2)
+x = Again()
+for i in range(3): x = x.more("abc" + str(i)); print(x.t)

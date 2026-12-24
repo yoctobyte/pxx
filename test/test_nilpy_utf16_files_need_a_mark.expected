@@ -1,0 +1,57 @@
+utf-16 b'\xff\xfea\x00\xe9\x00\n\x00z\x00\xac '
+'aé\nz€'
+'\ufeffaé\nz€'
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+['aé\n', 'z€']
+utf-16-le b'a\x00\xe9\x00\n\x00z\x00\xac '
+UnicodeDecodeError 'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM
+'aé\nz€'
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 2: invalid continuation byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 2: invalid continuation byte
+['aé\n', 'z€']
+utf-16-be b'\x00a\x00\xe9\x00\n\x00z \xac'
+UnicodeDecodeError 'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM
+'愀\ue900\u0a00稀갠'
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 3: invalid continuation byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 3: invalid continuation byte
+['aé\n', 'z€']
+utf-8-sig b'\xef\xbb\xbfa\xc3\xa9\nz\xe2\x82\xac'
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0xac in position 10: truncated data
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0xac in position 10: truncated data
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-3: code point not in range(0x110000)
+'\ufeffaé\nz€'
+'aé\nz€'
+['aé\n', 'z€']
+utf-32 b'\xff\xfe\x00\x00a\x00\x00\x00\xe9\x00\x00\x00\n\x00\x00\x00z\x00\x00\x00\xac \x00\x00'
+'\x00a\x00é\x00\n\x00z\x00€\x00'
+'\ufeff\x00a\x00é\x00\n\x00z\x00€\x00'
+'aé\nz€'
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+['aé\n', 'z€']
+utf-32-le b'a\x00\x00\x00\xe9\x00\x00\x00\n\x00\x00\x00z\x00\x00\x00\xac \x00\x00'
+UnicodeDecodeError 'utf-16' codec can't decode bytes in position 0-1: Stream does not start with BOM
+'a\x00é\x00\n\x00z\x00€\x00'
+UnicodeDecodeError 'utf-32' codec can't decode bytes in position 0-3: Stream does not start with BOM
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 4: invalid continuation byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 4: invalid continuation byte
+['aé\n', 'z€']
+latin-1 b'a\xe9\n'
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0x0a in position 2: truncated data
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0x0a in position 2: truncated data
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-2: truncated data
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 1: invalid continuation byte
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe9 in position 1: invalid continuation byte
+['aé\n']
+'ab'
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0x62 in position 2: truncated data
+UnicodeDecodeError 'utf-16-le' codec can't decode byte 0x62 in position 2: truncated data
+UnicodeDecodeError 'utf-16-le' codec can't decode bytes in position 0-1: illegal UTF-16 surrogate
+''
+UnicodeEncodeError 'utf-16' codec can't encode character '\ud800' in position 0: surrogates not allowed
+UnicodeDecodeError 'utf-16-le' codec can't decode bytes in position 0-1: unexpected end of data
+UnicodeDecodeError 'utf-32-le' codec can't decode bytes in position 0-1: truncated data

@@ -861,14 +861,6 @@ begin
   begin
     p := PySubCallAt(i, lo, 'Counter', 'collections');
     if p < 0 then p := PySubCallAt(i, lo, 'OrderedDict', 'collections');
-    { string.Template's `t.substitute(who=..)`: its keywords are a mapping }
-    if (p < 0) and (PyNcIs(i, 'substitute') or PyNcIs(i, 'safe_substitute')) and (Tokens[i - 1].Kind = tkDot) and
-       (PySubTopDef(lo, i) < 0) then
-    begin
-      p := i + 1;
-      if (Tokens[p].Kind = tkLParen) and (Tokens[p + 1].Kind = tkStar) and (Tokens[p + 2].Kind = tkStar) and
-         (PySubTop(p + 1, PySubClose(p), tkComma, '') < 0) then RemoveTokens(p + 1, 2);
-    end;
     if p > 0 then
       if (Tokens[p].Kind = tkLParen) and (Tokens[p + 1].Kind = tkIdent) and (Tokens[p + 2].Kind = tkAssign) then
       begin

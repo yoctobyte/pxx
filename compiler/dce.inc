@@ -1092,8 +1092,10 @@ end;
   the RTTI does. Only then are the method slots in its tables roots. TypeInfo's
   headers and the class registry are nodes too: naming one makes every class it
   lists live. What cannot be laid to one class -- a slot or a pointer elsewhere
-  in the RTTI -- counts as soon as any class is live. NilPy ProcSig slots
-  (MFK_PYSIG) are never withheld.
+  in the RTTI -- counts as soon as any class is live. A NilPy signature record
+  is a node of its own: it keeps its def once live code, or the method table of
+  a live class, names it. Until 2026-12-25 every def of every imported module
+  stayed, and with it all that they call.
   It was one question for the whole program until 2026-12-24, so a single
   Exception kept every method of every class of every unit used.
   feature-a-dce-drops-the-methods-of-a-class-nothing-names
@@ -1105,12 +1107,13 @@ var
   DceCostPass: Boolean;   { the --dce-cost pass is marking, not the real one }
   { Data[] ranges of the class tables, ascending. Node < UClsCount is that
     class; DceNodeReg, DceNodeLoose and one node per TypeInfo header, from
-    DceNodeTi on, follow. Hard: a range code can
+    DceNodeTi on, and one per NilPy signature record from DceNodeSig on, follow.
+    Hard: a range code can
     name (the property and method arrays are only reached through a header). }
   DceRgS, DceRgE, DceRgNode: array of Integer;
   DceRgHard: array of Boolean;
   DceRgCount: Integer;
-  DceNodeTi, DceNodeReg, DceNodeLoose, DceNodeCount: Integer;
+  DceNodeTi, DceNodeReg, DceNodeLoose, DceNodeSig, DceNodeCount: Integer;
   DceNodeLive: array of Boolean;
   { a class table named by code (owner = the body, or -1) }
   DceClsRefOwner, DceClsRefNode: array of Integer;
@@ -1265,6 +1268,7 @@ end;
 function DceNodeName(node: Integer): AnsiString;
 begin
   if node < UClsCount then Result := GetTokenStrFromRaw(UClsNOff[node], UClsNLen[node])
+  else if node >= DceNodeSig then Result := '(signature of ' + Procs[node - DceNodeSig].Name + ')'
   else if node >= DceNodeTi then Result := '(TypeInfo ' + AIntToStr(node - DceNodeTi) + ')'
   else if node = DceNodeReg then Result := '(registry)'
   else Result := '(shared RTTI)';
@@ -1280,7 +1284,8 @@ begin
   DceNodeReg := UClsCount;
   DceNodeLoose := UClsCount + 1;
   DceNodeTi := UClsCount + 2;
-  DceNodeCount := DceNodeTi + TypeInfoReqCount;
+  DceNodeSig := DceNodeTi + TypeInfoReqCount;
+  DceNodeCount := DceNodeSig + ProcCount;
   SetLength(DceNodeLive, DceNodeCount);
   last := RttiBodiesEnd;
   for k := UClsCount - 1 downto 0 do
@@ -1319,6 +1324,9 @@ begin
       end;
   if RTTIRegistryOff >= 0 then
     DceRangeAdd(RTTIRegistryOff, RTTIRegistryOff + 8 + 16 * RTTIRegistryCount, DceNodeReg, True);
+  for k := 0 to ProcCount - 1 do
+    if ProcSigOff[k] >= 0 then
+      DceRangeAdd(ProcSigOff[k], ProcSigOff[k] + PYSIG_SIZE, DceNodeSig + k, True);
   DceRangeSort;
   if PxxDbgEnabled('a.dceranges') then
     for i := 0 to DceRgCount - 1 do
@@ -1346,7 +1354,7 @@ procedure DceNodeMark(node: Integer);
 begin
   if DceNodeLive[node] then Exit;
   DceNodeLive[node] := True;
-  DceNodeLive[DceNodeLoose] := True;
+  if node < DceNodeSig then DceNodeLive[DceNodeLoose] := True;
   DceNodeNew := True;
 end;
 
@@ -1397,6 +1405,7 @@ begin
     begin
       w := MethodFixups[i].ProcIdx;
       if DceCostPass and DceCostNames(w) then Continue;
+      if DceSlotNode[i] >= DceNodeSig then DceWhyNow := DCE_WHY_PYSIG else DceWhyNow := DCE_WHY_VMT;
       if not DceLive[w] then begin DceMark(w); Result := True; end;
     end;
 end;
@@ -1553,7 +1562,7 @@ begin
       NOT what a subtree sum would say -- a body reachable both from a slot and
       from somewhere else is in the subtree and costs nothing. }
     DceWhyNow := DCE_WHY_VMT;   {STAGE2}
-    if DceWithholdClassSlots and (MethodFixups[i].Kind <> MFK_PYSIG) then
+    if DceWithholdClassSlots then
       { a root only once live code names the class: DceClassRoots }
     else if suppressVmt and DceCostNames(MethodFixups[i].ProcIdx) then
       { withheld for this measurement pass }

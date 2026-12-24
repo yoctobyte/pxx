@@ -9916,6 +9916,20 @@ begin
   end;
 end;
 
+function PyClsAttrDeclaredTwice(const nm: AnsiString): Boolean;
+{ Do two class bodies of the whole program declare an attribute nm? }
+var a, first: Integer;
+begin
+  Result := False;
+  PyClsAttrRedeclScan;
+  if PyRdOverflow then begin Result := True; Exit; end;
+  first := -1;
+  for a := 0 to PyRdAtCount - 1 do
+    if (Tokens[PyRdAtTok[a]].SLen = Length(nm)) and (GetTokenStr(PyRdAtTok[a]) = nm) then
+      if first < 0 then first := PyRdAtCls[a]
+      else if first <> PyRdAtCls[a] then begin Result := True; Exit; end;
+end;
+
 function PyClsAttrSharedSym(const fname: AnsiString; var needsOvr: Boolean): Integer;
 { The shared class-attribute slot named `fname`, for a receiver whose class is
   NOT known statically — a plain NilPy local, which the frontend types as a
@@ -9942,6 +9956,10 @@ begin
       else if Result <> ClassVarSym[i] then
       begin Result := -1; needsOvr := False; Exit; end;
     end;
+  { ...nor when a class of a module compiled later declares one: a library reading
+    `me.delimiter` off a program's subclass read the base's value }
+  if (Result >= 0) and PyClsAttrDeclaredTwice(fname) then
+  begin Result := -1; needsOvr := False; end;
 end;
 
 function PyTokIsFnValue(k: Integer): Boolean;
