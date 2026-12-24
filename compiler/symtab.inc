@@ -1762,15 +1762,20 @@ begin
   if not DeclVisibleBareRoutine then Exit;
   if QualNameLookup or DeclVisibilityProbe then Exit;
   if not NilPyUserCode then Exit;
-  { The unit math has no name of a builtin to give, whether `import math` or
-    `from math import *` brought it: Python's math shares only pow with them.
-    Its Sum over an open array and its DivMod of four arguments took the
-    builtins' calls. }
-  if (declUnit >= 0) and (Pos(':' + name + ':', ':abs:all:any:ascii:bin:divmod:hash:hex:id:max:min:oct:round:sum:') > 0) and
-     (Strs[declUnit].Text = 'math') then
+  { Of the unit math only what Python's math has too, whether `import math` or
+    `from math import *` brought it: its Sum, DivMod, Norm, Mean, Payment took
+    the calls of builtins and of other modules' functions. }
+  if (declUnit >= 0) and (Strs[declUnit].Text = 'math') then
   begin
-    DeclVisibleBareRoutine := False;
-    Exit;
+    if (Pos(':' + ULower(name) + ':', ':acos:acosh:asin:asinh:atan:atan2:atanh:cbrt:ceil:comb:copysign:cos:cosh:' +
+            'degrees:dist:erf:erfc:exp:exp2:expm1:fabs:factorial:floor:fma:fmod:frexp:fsum:gamma:gcd:hypot:' +
+            'isclose:isfinite:isinf:isnan:isqrt:lcm:ldexp:lgamma:log:log10:log1p:log2:modf:nextafter:perm:pow:' +
+            'prod:radians:remainder:sin:sinh:sqrt:sumprod:tan:tanh:trunc:ulp:pi:e:tau:inf:nan:') = 0) or
+       PyNameBoundElsewhere(name, declUnit) then
+    begin
+      DeclVisibleBareRoutine := False;
+      Exit;
+    end;
   end;
   { An imported .py MODULE's routine gets the same rule when it is looked up
     from ANOTHER unit: `import m` binds `m`, so a `def len` in m must not ambush

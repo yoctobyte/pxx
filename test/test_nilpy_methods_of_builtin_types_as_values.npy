@@ -1,0 +1,12 @@
+# map(str.strip, xs), reduce(set.union, ss), str.strip(x)
+from functools import reduce, partial
+import operator
+print(list(map(str.strip, [" a ", "b "])), list(map(str.split, ["a b", "c"])), sorted(["b", "A"], key=str.lower), list(filter(str.isdigit, ["1", "x"])))
+print(reduce(set.union, [{1}, {2}, {3}]) == {1, 2, 3}, reduce(set.intersection, [{1, 2}, {2, 3}]), list(map(str.startswith, ["ab", "b"], ["a", "a"])), list(map(str.join, ["-", "+"], [["a", "b"], ["c", "d"]])))
+f = str.replace; print(f("aXa", "X", "-"), [g(" q ") for g in (str.strip, str.lstrip, str.rstrip, str.upper)])
+l = []; add = list.append; add(l, 3); list.append(l, 4); print(l, list(map(list.pop, [[1, 2], [3]])), list(map(dict.get, [{"a": 1}], ["a"])))
+print(str.strip("  z "), str.join(",", ["a", "b"]), str.upper("q"), dict.get({"a": 1}, "b", 2), [*map(dict.items, [{"a": 1}])], list.index([1, 2], 2), str.split("a,b", ","))
+ops = {"strip": str.strip, "up": str.upper}; print(ops["strip"](" k "), ops["up"]("k"))
+def ap(f, *a): return f(*a)
+print(ap(str.strip, " m "), ap(str.replace, "abc", "b", "-"), ap(list.count, [1, 1], 1), callable(str.strip))
+

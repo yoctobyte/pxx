@@ -6210,25 +6210,36 @@ begin
     end;
 end;
 
-{ `x: int; y: float = 1.0` in a class body: a field to a line, as the passes
-  that read the fields expect }
+{ `a = 1; b = 2`: a statement to a line, as the passes that look for the
+  bindings of a name expect. A line that opens a suite keeps its own. }
 procedure PySubFieldLines(lo: Integer);
-var i, st, d: Integer;
-begin
-  st := lo;
-  d := 0;
-  for i := lo to TokCount - 3 do
+var i, d: Integer; suite: Boolean;
+
+  procedure Look(k: Integer);
   begin
-    if Tokens[i].Kind in [tkNewline, tkIndent, tkDedent] then begin st := i + 1; d := 0; end
+    suite := (Tokens[k].Kind in [tkIf, tkElse, tkFunction, tkClass, tkWhile, tkFor, tkTry, tkExcept, tkFinally, tkWith]) or
+             (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', ':for:with:while:elif:async:match:case:try:finally:') > 0);
+  end;
+
+begin
+  d := 0;
+  Look(lo);
+  i := lo;
+  while i < TokCount - 1 do
+  begin
+    if Tokens[i].Kind in [tkNewline, tkIndent, tkDedent] then
+    begin
+      d := 0;
+      Look(i + 1);
+    end
     else if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
     else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
-    else if (Tokens[i].Kind = tkSemicolon) and (d = 0) and (Tokens[st].Kind = tkIdent) and
-            (Tokens[st + 1].Kind in [tkColon, tkAssign]) and (Tokens[i + 1].Kind <> tkNewline) and
-            PySubInClassBody(st, lo) then
+    else if (Tokens[i].Kind = tkSemicolon) and (d = 0) and not suite then
     begin
+      if Tokens[i + 1].Kind = tkNewline then begin RemoveTokens(i, 1); Continue; end;
       Tokens[i].Kind := tkNewline;
-      st := i + 1;
     end;
+    Inc(i);
   end;
 end;
 
@@ -6292,6 +6303,87 @@ begin
       end;
     end;
     Inc(i);
+  end;
+end;
+
+{ How many arguments, the object included, a method of a builtin type gets when
+  it is passed on as a value; 0 for one the parser knows or nobody passes }
+function PySubTypeMethArgs(const t, m: AnsiString): Integer;
+var k: AnsiString;
+begin
+  k := ':' + m + ':';
+  Result := 0;
+  if t = 'str' then
+  begin
+    if Pos(k, ':strip:lstrip:rstrip:split:rsplit:splitlines:encode:') > 0 then Result := 1
+    else if Pos(k, ':join:startswith:endswith:count:find:rfind:index:partition:rpartition:removeprefix:removesuffix:zfill:ljust:rjust:center:') > 0 then Result := 2
+    else if m = 'replace' then Result := 3;
+  end
+  else if t = 'list' then
+  begin
+    if Pos(k, ':pop:copy:reverse:sort:clear:') > 0 then Result := 1
+    else if Pos(k, ':append:extend:remove:count:index:') > 0 then Result := 2
+    else if m = 'insert' then Result := 3;
+  end
+  else if t = 'dict' then
+  begin
+    if Pos(k, ':items:keys:values:copy:clear:popitem:') > 0 then Result := 1
+    else if Pos(k, ':get:pop:update:') > 0 then Result := 2;
+  end
+  else if (t = 'set') or (t = 'frozenset') then
+  begin
+    if Pos(k, ':copy:pop:clear:') > 0 then Result := 1
+    else if Pos(k, ':add:discard:remove:union:intersection:difference:symmetric_difference:issubset:issuperset:isdisjoint:update:') > 0 then Result := 2;
+  end;
+end;
+
+{ `map(str.strip, xs)`, `reduce(set.union, ss)`: the method as a lambda }
+procedure PySubTypeMethods(lo: Integer);
+var i, n, k, c, e: Integer; t, m, a, w: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 4 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkDot) or (Tokens[i + 2].Kind <> tkIdent) or
+       (Tokens[i + 3].Kind in [tkDot, tkAssign]) or (Tokens[i - 1].Kind = tkDot) then Continue;
+    t := PyLexTokText(i);
+    m := PyLexTokText(i + 2);
+    n := PySubTypeMethArgs(t, m);
+    if (n = 0) and (Pos(':' + t + '.' + m + ':', ':str.lower:str.upper:str.title:str.capitalize:str.isdigit:str.isalpha:') = 0) or
+       (PySubTopDef(lo, i) >= 0) then Continue;
+    if Tokens[i + 3].Kind = tkLParen then
+    begin
+      { `str.strip(x, y)` is `(x).strip(y)` }
+      c := PySubClose(i + 3);
+      e := PySubTop(i + 4, c, tkComma, '');
+      if e < 0 then e := c;
+      if (e = i + 4) or (Tokens[i + 4].Kind = tkStar) or PyNcIs(i + 4, 'lambda') or
+         (PySubTop(i + 4, e, tkIdent, 'for') > 0) then Continue;
+      PyTbInit(b);
+      if e > i + 5 then PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      for k := i + 4 to e - 1 do PyTbTok(b, Tokens[k]);
+      if e > i + 5 then PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbTok(b, Tokens[i + 1]);
+      PyTbTok(b, Tokens[i + 2]);
+      PyTbTok(b, Tokens[i + 3]);
+      if e < c then Inc(e);
+      RemoveTokens(i, e - i);
+      PyTbInsert(i, b);
+      Continue;
+    end;
+    if n = 0 then Continue;
+    a := '';
+    for k := 2 to n do
+    begin
+      if k > 2 then a := a + ', ';
+      Str(k, w);
+      a := a + '_pxxa' + w;
+    end;
+    w := '';
+    if a <> '' then w := ', ' + a;
+    PySubSnippet('(lambda _pxxs' + w + ': _pxxs.' + m + '(' + a + '))'#10, Tokens[i].Line, b);
+    while b.T[b.N - 1].Kind in [tkNewline, tkEOF] do Dec(b.N);
+    RemoveTokens(i, 3);
+    PyTbInsert(i, b);
   end;
 end;
 
@@ -6394,10 +6486,22 @@ var i, c, k, a, e, slot, n, j, line, col, cls: Integer; prop: AnsiString;
     from, till: array[0..3] of Integer; pre, d: TPyTokBuf;
 
   procedure Def(q: Integer; const deco, extra: AnsiString);
-  var h, g: Integer; lam, params: Boolean;
+  var h, g, own: Integer; lam, params: Boolean;
   begin
     lam := PyNcIs(from[q], 'lambda');
-    if lam then PySubSnippet('@' + deco + #10'def ' + prop + '(): return 1'#10, line, d)
+    own := 0;
+    if not lam and (till[q] = from[q] + 1) and (Tokens[from[q]].Kind = tkIdent) then
+    begin
+      for g := cls to i do
+        if (Tokens[g].Kind = tkFunction) and PyNcIs(g + 1, PyLexTokText(from[q])) and PySubInClassBody(g, lo) then own := 2;
+      if own > 0 then
+        for g := lo to TokCount - 2 do
+          if ((g < cls) or (g > i)) and (Tokens[g].Kind = tkFunction) and PyNcIs(g + 1, PyLexTokText(from[q])) then own := 1;
+    end;
+    if own = 2 then
+      PySubSnippet('@' + deco + #10'def ' + prop + '(self' + extra + '): return self.' + PyLexTokText(from[q]) + '(' +
+                   Copy(extra, 3, 99) + ')'#10, line, d)
+    else if lam then PySubSnippet('@' + deco + #10'def ' + prop + '(): return 1'#10, line, d)
     else PySubSnippet('@' + deco + #10'def ' + prop + '(self' + extra + '): return (1)(self' + extra + ')'#10, line, d);
     col := from[q] - 1;
     if lam then col := PySubTop(from[q] + 1, till[q], tkColon, '');
@@ -6407,15 +6511,13 @@ var i, c, k, a, e, slot, n, j, line, col, cls: Integer; prop: AnsiString;
       if d.T[h].Kind = tkEOF then Break;
       if d.T[h].Kind = tkInteger then
       begin
-        { a def of the class by its class }
-        if not lam and (till[q] = from[q] + 1) and (Tokens[from[q]].Kind = tkIdent) then
-          for g := cls to i do
-            if (Tokens[g].Kind = tkFunction) and PyNcIs(g + 1, PyLexTokText(from[q])) and PySubInClassBody(g, lo) then
-            begin
-              PyTbTok(pre, Tokens[cls + 1]);
-              PyTbAdd(pre, tkDot, '', line);
-              Break;
-            end;
+        { a def of the class: by its class when a subclass may have one of
+          that name, which the property is not to call }
+        if own = 1 then
+        begin
+          PyTbTok(pre, Tokens[cls + 1]);
+          PyTbAdd(pre, tkDot, '', line);
+        end;
         for g := col + 1 to till[q] - 1 do PyTbTok(pre, Tokens[g]);
         Continue;
       end;
@@ -8311,6 +8413,7 @@ begin
   PySubBusy := True;
   PySubOneLineSuites(lo);
   PySubFieldLines(lo);
+  PySubTypeMethods(lo);
   PySubClassVars(lo);
   PySubGlobalUnder(lo);
   PySubPropertyCalls(lo);

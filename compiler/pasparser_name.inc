@@ -436,7 +436,7 @@ begin
 
   { `from datetime import datetime`: the name is the class here, whatever the
     module is called }
-  if isNilPy then
+  if isNilPy and PyIsClassTypeExact(name) then
   begin
     u := PyFindUnitDotted(name);
     if (u >= 0) and (FindUClassInUnit(name, u) >= 0) and PyUnitImportedName(name, CurrentUnitIdx, u) then Exit;

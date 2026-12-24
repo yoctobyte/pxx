@@ -1,0 +1,71 @@
+# MutableMapping, Sequence, descriptors, cmp_to_key
+import re, sys, math, collections, itertools, functools, typing, abc, time, bisect
+from collections.abc import Mapping, MutableMapping, Sequence, Iterator, Iterable, Callable
+class LRU(MutableMapping):
+    def __init__(self, n, *a, **k): self.n = n; self.d = collections.OrderedDict(); self.update(*a, **k)
+    def __getitem__(self, k): self.d.move_to_end(k); return self.d[k]
+    def __setitem__(self, k, v):
+        self.d[k] = v; self.d.move_to_end(k)
+        if len(self.d) > self.n: self.d.popitem(last=False)
+    def __delitem__(self, k): del self.d[k]
+    def __iter__(self): return iter(self.d)
+    def __len__(self): return len(self.d)
+c = LRU(2, a=1); c["b"] = 2; c["a"]; c["c"] = 3; print(dict(c), "b" in c, c.get("b", 0), c.pop("a"), list(c.items()), c.setdefault("z", 9), len(c), isinstance(c, Mapping))
+class Deck(Sequence):
+    ranks = [str(n) for n in range(2, 4)] + list("JQ"); suits = "ab"
+    def __init__(self): self._c = [(r, s) for s in self.suits for r in self.ranks]
+    def __len__(self): return len(self._c)
+    def __getitem__(self, i): return self._c[i]
+d = Deck(); print(len(d), d[0], d[-1], ("Q", "a") in d, d.index(("J", "a")), [x[0] for x in reversed(d)][:3], d.count(("2", "a")), d[1:3])
+class Count(Iterator):
+    def __init__(self, n): self.n = n
+    def __next__(self):
+        if self.n <= 0: raise StopIteration
+        self.n -= 1; return self.n
+print(list(Count(3)), sum(Count(4)), max(Count(3)), [*zip(Count(2), "ab")])
+class Temp:
+    def __init__(self, c): self.c = c
+    @property
+    def f(self): return self.c * 9 / 5 + 32
+    @f.setter
+    def f(self, v): self.c = (v - 32) * 5 / 9
+    @staticmethod
+    def cmp(a, b): return (a.c > b.c) - (a.c < b.c)
+t = Temp(100); t.f = 212; print(t.c, t.f, [x.c for x in sorted([Temp(3), Temp(1)], key=functools.cmp_to_key(Temp.cmp))])
+class Typed:
+    def __init__(self, t): self.t = t
+    def __set_name__(self, o, n): self.n = "_" + n
+    def __get__(self, o, c=None): return self if o is None else getattr(o, self.n)
+    def __set__(self, o, v):
+        if not isinstance(v, self.t): raise TypeError(f"{self.n[1:]} must be {self.t.__name__}")
+        setattr(o, self.n, v)
+class Person:
+    name = Typed(str); age = Typed(int)
+    def __init__(self, name, age): self.name = name; self.age = age
+p = Person("a", 3); print(p.name, p.age)
+try: p.age = "x"
+except TypeError as e: print(e)
+def memo(f):
+    cache = {}
+    @functools.wraps(f)
+    def w(*a):
+        if a not in cache: cache[a] = f(*a)
+        return cache[a]
+    w.cache = cache; return w
+@memo
+def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+print(fib(50), len(fib.cache), fib.__name__)
+def solve(b):
+    for r, c in itertools.product(range(4), repeat=2):
+        if not b[r][c]:
+            for v in range(1, 5):
+                if all(b[r][i] != v and b[i][c] != v for i in range(4)) and all(b[r // 2 * 2 + i][c // 2 * 2 + j] != v for i in range(2) for j in range(2)):
+                    b[r][c] = v
+                    if solve(b): return True
+                    b[r][c] = 0
+            return False
+    return True
+b = [[1, 0, 0, 0], [0, 0, 3, 0], [0, 4, 0, 0], [0, 0, 0, 2]]; print(solve(b), b)
+text = "The rain in Spain"; print(re.findall(r"\b(\w)(\w*ain)\b", text), re.sub(r"(?i)the", lambda m: m.group().upper(), text), [m.span() for m in re.finditer("ai", text)], re.compile(r"(?P<y>\d+)-(?P<m>\d+)").match("2024-05").groupdict())
+print(math.isclose(.1 + .2, .3), math.gcd(12, 18), math.comb(5, 2), math.prod([1, 2, 3]), math.floor(-1.5), math.ceil(1.2), round(2.5), round(-1.255, 2), divmod(-7, 2), int("ff", 16), bin(5), float("inf") > 1, 0.1 + 0.2)
+

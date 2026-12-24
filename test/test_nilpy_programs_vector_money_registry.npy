@@ -1,0 +1,69 @@
+# operators, __getattr__, __missing__, generators with send and throw
+import sys, re, os, json, itertools, functools, operator, collections
+class Vector:
+    __slots__ = ("_c",)
+    def __init__(self, *c): self._c = tuple(float(x) for x in c)
+    def __iter__(self): return iter(self._c)
+    def __repr__(self): return f"{type(self).__name__}({', '.join(map(repr, self._c))})"
+    def __eq__(self, o): return isinstance(o, Vector) and self._c == o._c
+    def __hash__(self): return hash(self._c)
+    def __abs__(self): return sum(x * x for x in self) ** .5
+    def __bool__(self): return bool(abs(self))
+    def __add__(self, o): return Vector(*(a + b for a, b in itertools.zip_longest(self, o, fillvalue=0.0)))
+    def __radd__(self, o): return self if o == 0 else NotImplemented
+    def __mul__(self, k): return Vector(*(x * k for x in self)) if isinstance(k, (int, float)) else NotImplemented
+    __rmul__ = __mul__
+    def __neg__(self): return self * -1
+    def __sub__(self, o): return self + -o
+    def __getitem__(self, i): return Vector(*self._c[i]) if isinstance(i, slice) else self._c[i]
+    def __len__(self): return len(self._c)
+    def __getattr__(self, n):
+        try: return self._c["xyz".index(n)]
+        except (ValueError, IndexError): raise AttributeError(n) from None
+    def __format__(self, spec): return "<" + ", ".join(format(x, spec) for x in self) + ">"
+    def __matmul__(self, o): return sum(map(operator.mul, self, o))
+v, w = Vector(3, 4), Vector(1, 2, 3)
+print(v, abs(v), v + w, sum([v, v]), 2 * v, -v, w - v, w[1:], w[-1], len(w), v.x, w.z, f"{v:.1f}", v @ v, bool(Vector(0, 0)), {v: 1}[Vector(3, 4)], v == (3.0, 4.0))
+for n in ("q", "z"):
+    try: getattr(v, n)
+    except AttributeError as e: print("AE", e)
+try: v * "a"
+except TypeError as e: print(e)
+class Money:
+    rates = {"EUR": 1, "USD": 1.25}
+    def __init__(self, a, cur="EUR"): self.a, self.cur = a, cur
+    def to(self, cur): return Money(self.a / self.rates[self.cur] * self.rates[cur], cur)
+    def __lt__(self, o): return self.to("EUR").a < o.to("EUR").a
+    def __str__(self): return f"{self.a:,.2f} {self.cur}"
+    @classmethod
+    def parse(cls, s): m = re.fullmatch(r"([\d.,]+)\s*([A-Z]{3})", s); return cls(float(m[1].replace(",", "")), m[2]) if m else None
+print(*sorted(map(Money.parse, ["1,250.5 USD", "900 EUR", "5 USD"])), Money.parse("x"), sep=" | ")
+def pipeline(*fs): return lambda x: functools.reduce(lambda a, f: f(a), fs, x)
+print(pipeline(str.strip, str.title, lambda s: s.replace(" ", "_"))("  hello big world "))
+class Registry(dict):
+    def __missing__(self, k): v = self[k] = f"<{k}>"; return v
+    def register(self, name=None):
+        def deco(f): self[name or f.__name__] = f; return f
+        return deco
+reg = Registry()
+@reg.register()
+def foo(x): return x + 1
+@reg.register("baz")
+def bar(x): return x * 2
+print(reg["foo"](1), reg["baz"](4), reg["nope"], sorted(reg))
+def gen():
+    r = yield 1
+    while r is not None:
+        try: r = yield r * 2
+        except ValueError as e: r = yield f"caught {e}"
+    return "done"
+g = gen(); print(next(g), g.send(5), g.throw(ValueError("x")), end=" ")
+try: g.send(None)
+except StopIteration as e: print(e.value)
+def flat(x): return [z for y in x for z in (flat(y) if isinstance(y, (list, tuple)) else [y])]
+print(flat([1, [2, (3, [4])], []]), [*map(lambda t: t[0] * t[1], zip([1, 2], [3, 4]))], {**{"a": 1}, "b": 2} | {"c": 3})
+print("%-5s|%5.1f|%03d|%x|%%|%r" % ("ab", 2.25, 7, 255, "q"), "{:>8}{:^6}{!r}".format("r", "c", "s"), "a,b,,c".split(","), " x ".join("abc"), "abc"[::-1], "aXbX".rsplit("X", 1))
+a, *b, c = range(6); (d, e), f = (1, 2), 3; print(a, b, c, d, e, f)
+x = 5; x **= 2; x //= 3; x <<= 2; x ^= 1; print(x, ~x, -7 // 2, -7 % 3, 7 & 3 | 8, 1 if x else 2, not x, x != 3 != 4, 1 < 2 < 3)
+print(sorted("bca", reverse=True), sorted([(2, "b"), (1, "z"), (2, "a")], key=lambda t: (-t[0], t[1])), min("abc", key=ord), max([1, 5], default=0), any([]), all([]))
+

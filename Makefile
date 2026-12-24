@@ -6316,6 +6316,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_module_s_functions_beside_the_unit_math.npy $(TESTTMP)/test_nilpy_ownnorm26
+	$(TESTTMP)/test_nilpy_ownnorm26 | diff -u test/test_nilpy_a_module_s_functions_beside_the_unit_math.expected -
+	./$(COMPILER) test/test_nilpy_programs_mappings_descriptors_sudoku.npy $(TESTTMP)/test_nilpy_progs1126
+	$(TESTTMP)/test_nilpy_progs1126 | diff -u test/test_nilpy_programs_mappings_descriptors_sudoku.expected -
+	./$(COMPILER) test/test_nilpy_programs_vector_money_registry.npy $(TESTTMP)/test_nilpy_progs1026
+	$(TESTTMP)/test_nilpy_progs1026 | diff -u test/test_nilpy_programs_vector_money_registry.expected -
+	./$(COMPILER) test/test_nilpy_methods_of_builtin_types_as_values.npy $(TESTTMP)/test_nilpy_typemeth26
+	$(TESTTMP)/test_nilpy_typemeth26 | diff -u test/test_nilpy_methods_of_builtin_types_as_values.expected -
 	./$(COMPILER) test/test_nilpy_programs_tasks_plugins_config.npy $(TESTTMP)/test_nilpy_progs926
 	$(TESTTMP)/test_nilpy_progs926 | diff -u test/test_nilpy_programs_tasks_plugins_config.expected -
 	./$(COMPILER) test/test_nilpy_asdict_with_enums_and_objects.npy $(TESTTMP)/test_nilpy_asdenum26

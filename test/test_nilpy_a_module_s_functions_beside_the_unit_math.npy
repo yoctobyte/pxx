@@ -1,0 +1,8 @@
+# from m import norm, where m imports math
+from nilpy_own_norm_mod import norm, mean, variance, payment, sign, power, sqrt, use
+import nilpy_own_norm_mod, math
+from math import floor
+print(norm([1]), mean([1]), variance([1]), payment(1, 2, 3), sign(-2), power(2, 3), sqrt(4), use())
+def f(): return norm([1]), payment(1, 2, 3), sign(1), sqrt(4), math.sqrt(4), floor(2.5), nilpy_own_norm_mod.norm(1), math.pow(2, 3)
+print(f())
+
