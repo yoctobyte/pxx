@@ -10075,6 +10075,7 @@ begin
           IMTClass[IMTCount] := ci;
           IMTIntf[IMTCount] := tmpCi;
           IMTOff[IMTCount] := DataLen;
+          IMTMthBase[IMTCount] := IMTMthCount;
           Inc(IMTCount);
           for imSlot := 0 to UClsMCount[tmpCi] - 1 do
           begin
@@ -10156,10 +10157,10 @@ begin
                     + ' parameter(s) and the class method takes '
                     + AIntToStr(Procs[UMthProc_[mmi]].ParamCount - 1));
             imProc := UMthProc_[mmi];
-            AddMethodFix(DataLen, imProc, MFK_IMT);
-            for i := 0 to 7 do begin DataEnsure(1); Data[DataLen] := 0; Inc(DataLen); end;
+            AddIMTSlot(mmi, imProc);
           end;
         end;
+        InheritIMTs(ci);
       end
       else if (CurTok.Kind = tkPacked) or (CurTok.Kind = tkRecord) then
       begin

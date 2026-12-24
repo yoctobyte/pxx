@@ -5390,6 +5390,7 @@ var
   name: AnsiString;
   bare: Boolean;   { `inherited;` with NO name -- see the argument forwarding below }
   inClassMeth: Boolean;
+  brk: Integer;
   fwdJ, fwdSym: Integer;
 begin
   { in a CLASS method (CurSelfClass is an instance method's) Self is the class
@@ -5530,7 +5531,12 @@ begin
     Next;
     while CurTok.Kind <> tkRParen do
     begin
-      ParseExpr;
+      { `[..]` for an open array or `array of const`, as in every other call
+        bug-p-a-bracket-argument-of-an-inherited-call-is-parsed-as-a-set }
+      brk := -1;
+      if argNo < Procs[mpi].ParamCount then brk := TryParseBracketArgForSlot(mpi, argNo);
+      if brk >= 0 then CurASTNode := brk else ParseExpr;
+      if argNo < Procs[mpi].ParamCount then CoerceCharLitArg(mpi, argNo, CurASTNode);
       argSeq := AllocNode(AN_ARG);
       { argNo counts Self, so it is the parameter slot; `inherited v(-5)` to
         `v(const c: TCE)` handed the Int64 over raw as the record.

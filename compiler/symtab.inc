@@ -2402,6 +2402,60 @@ begin
   end;
 end;
 
+procedure AddIMTSlot(mmi, pi: Integer);
+{ one slot of the interface method table being built: UMeth row mmi, routine pi }
+var i: Integer;
+begin
+  AddMethodFix(DataLen, pi, MFK_IMT);
+  for i := 0 to 7 do begin DataEnsure(1); Data[DataLen] := 0; Inc(DataLen); end;
+  if IMTMthCount >= Length(IMTMth) then SetLength(IMTMth, IMTMthCount * 2 + 64);
+  IMTMth[IMTMthCount] := mmi;
+  Inc(IMTMthCount);
+end;
+
+procedure InheritIMTs(ci: Integer);
+{ An interface call takes the table of the nearest class that has one. A class
+  that overrides a virtual method behind an INHERITED interface gets a table of
+  its own, or the call would run the ancestor's method. By virtual slot, not by
+  name: a method that merely has the same name takes nothing over.
+  bug-p-an-interface-call-misses-a-descendants-override }
+var anc, i, k, n, m, v, pi, own: Integer; differs: Boolean;
+begin
+  anc := UClsParent[ci];
+  own := IMTCount;   { rows added below are ci's own }
+  while anc >= 0 do
+  begin
+    for i := 0 to own - 1 do
+      if (IMTClass[i] = anc) and (IMTClass[FindIMT(ci, IMTIntf[i])] <> ci) then
+      begin
+        n := UClsMCount[IMTIntf[i]];
+        differs := False;
+        for k := 0 to n - 1 do
+        begin
+          m := IMTMth[IMTMthBase[i] + k];
+          v := UMthVirSlot[m];
+          if (v >= 0) and (ResolveVMTSlotProc(ci, v) <> UMthProc_[m]) then differs := True;
+        end;
+        if not differs then Continue;
+        if IMTCount >= MAX_IMT then Error('too many interface method tables');
+        IMTClass[IMTCount] := ci;
+        IMTIntf[IMTCount] := IMTIntf[i];
+        IMTOff[IMTCount] := DataLen;
+        IMTMthBase[IMTCount] := IMTMthCount;
+        Inc(IMTCount);
+        for k := 0 to n - 1 do
+        begin
+          m := IMTMth[IMTMthBase[i] + k];
+          v := UMthVirSlot[m];
+          pi := UMthProc_[m];
+          if v >= 0 then pi := ResolveVMTSlotProc(ci, v);
+          AddIMTSlot(m, pi);
+        end;
+      end;
+    anc := UClsParent[anc];
+  end;
+end;
+
 function RecIsComInterface(recId: Integer): Boolean;
 { True iff this REC ID is a COM/ARC interface UCls (a reference-counted
   single-pointer interface value). Split out of SymIsComInterface because the

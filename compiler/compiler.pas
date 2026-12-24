@@ -4365,7 +4365,7 @@ begin
   UClsCount := 0; UFldCount := 0; UMthCount := 0; CurSelfClass := REC_NONE;
   RTTIResetClassOffsets;   { -1 until EmitRTTI writes them }
   UClsIndexInvalidate;   { the row's NAME changed / table reset: the name index must rebuild }
-  MethodFixCount := 0; UPropCount := 0; IMTCount := 0;
+  MethodFixCount := 0; UPropCount := 0; IMTCount := 0; IMTMthCount := 0;
   DataPtrFixCount := 0;
   { the two Data[] relocation tables grow on demand; drop the reserve so a
     second compile in one process starts from the base again }

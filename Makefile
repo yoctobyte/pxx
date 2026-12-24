@@ -20478,6 +20478,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/stmtcreate | diff -u test/test_statement_starts_with_implicit_create.expected -
 	./$(COMPILER) test/test_statement_starts_with_a_constructor.pas $(TESTTMP)/stmtctor > /dev/null
 	$(TESTTMP)/stmtctor | diff -u test/test_statement_starts_with_a_constructor.expected -
+	./$(COMPILER) test/test_interface_call_runs_the_override.pas $(TESTTMP)/intfoverride > /dev/null
+	$(TESTTMP)/intfoverride | diff -u test/test_interface_call_runs_the_override.expected -
+	./$(COMPILER) test/test_interface_over_an_abstract_method.pas $(TESTTMP)/intfabstract > /dev/null
+	$(TESTTMP)/intfabstract | diff -u test/test_interface_over_an_abstract_method.expected -
+	./$(COMPILER) test/test_formatdatetime_letters_and_inherited_brackets.pas $(TESTTMP)/fmtdtletters > /dev/null
+	$(TESTTMP)/fmtdtletters | diff -u test/test_formatdatetime_letters_and_inherited_brackets.expected -
+	./$(COMPILER) test/test_dateutils_against_fpc.pas $(TESTTMP)/dateutilsfpc > /dev/null
+	$(TESTTMP)/dateutilsfpc | diff -u test/test_dateutils_against_fpc.expected -
+	./$(COMPILER) test/test_pascal_rtl_mix_two.pas $(TESTTMP)/pasmix2 > /dev/null
+	$(TESTTMP)/pasmix2 | diff -u test/test_pascal_rtl_mix_two.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

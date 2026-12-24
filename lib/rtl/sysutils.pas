@@ -237,6 +237,13 @@ type
 const
   { Days from the TDateTime epoch (1899-12-30) to the Unix epoch (1970-01-01). }
   UnixDateDelta = 25569;
+  HoursPerDay = 24;
+  MinsPerHour = 60;
+  SecsPerMin  = 60;
+  MSecsPerSec = 1000;
+  MinsPerDay  = 1440;
+  SecsPerDay  = 86400;
+  MSecsPerDay = 86400000;
 
   { Days from 0001-01-01 to the TDateTime epoch (FPC SysUtils.DateDelta). }
   DateDelta = 693594;
@@ -5024,93 +5031,147 @@ begin
   Result := dv + tv;
 end;
 
-function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
+{ one format string of FormatDateTime; the letters that name another format (c, t,
+  tt, ddddd, dddddd, f) come back here once. inTime: `m` means minutes from the
+  start, not only after an `h`. }
+function FormatDateTimePart(const Fmt: string; DateTime: TDateTime; nesting: Integer; inTime: Boolean): string;
 var
-  y, mo, d, h, mi, sec, ms: Word;
-  i, n, runLen: Integer;
-  c, q, lo: Char;
+  y, mo, d, h, mi, sec, ms, h12: Word;
+  i, k, n, run: Integer;
+  c, q, lo, last: Char;
+  clock12: Boolean;
+
+  function Num(v, width: Integer): string;
+  begin
+    if width = 1 then Result := IntToStr(v) else Result := PadNum(v, width);
+  end;
+
 begin
+  Result := '';
+  if nesting > 1 then Exit;
   DecodeDate(DateTime, y, mo, d);
   DecodeTime(DateTime, h, mi, sec, ms);
-  Result := '';
-  i := 1;
   n := Length(Fmt);
+  { an am/pm mark anywhere outside quotes: a 12-hour clock }
+  clock12 := False;
+  i := 1;
   while i <= n do
   begin
     c := Fmt[i];
     if (c = '"') or (c = #39) then
     begin
-      { quoted literal: copied verbatim to the closing quote }
-      q := c;
       Inc(i);
-      while (i <= n) and (Fmt[i] <> q) do
+      while (i <= n) and (Fmt[i] <> c) do Inc(i);
+    end
+    else if (c = 'a') or (c = 'A') then
+      if SameText(Copy(Fmt, i, 3), 'a/p') or SameText(Copy(Fmt, i, 4), 'ampm') or
+         SameText(Copy(Fmt, i, 5), 'am/pm') then clock12 := True;
+    Inc(i);
+  end;
+  h12 := h;
+  if clock12 then
+  begin
+    h12 := h mod 12;
+    if h12 = 0 then h12 := 12;
+  end;
+  last := ' ';
+  i := 1;
+  while i <= n do
+  begin
+    c := Fmt[i];
+    lo := c;
+    if (lo >= 'A') and (lo <= 'Z') then lo := Chr(Ord(lo) + 32);
+    if (c = '"') or (c = #39) then
+    begin
+      { quoted literal: copied verbatim to the closing quote }
+      Inc(i);
+      while (i <= n) and (Fmt[i] <> c) do
       begin
         Result := Result + Fmt[i];
         Inc(i);
       end;
-      if i <= n then Inc(i);   { closing quote }
+      Inc(i);   { closing quote }
+    end
+    { '/' and ':' are the date and time SEPARATOR, whatever those are set to
+      ([[bug-b-formatdatetime-emits-slash-and-colon-literally]]) }
+    else if c = '/' then begin Result := Result + DateSeparator; Inc(i); end
+    else if c = ':' then begin Result := Result + TimeSeparator; Inc(i); end
+    else if lo = 'a' then
+    begin
+      if SameText(Copy(Fmt, i, 4), 'ampm') then
+      begin
+        if h < 12 then Result := Result + 'AM' else Result := Result + 'PM';
+        i := i + 4;
+      end
+      else if SameText(Copy(Fmt, i, 5), 'am/pm') then
+      begin
+        if h < 12 then Result := Result + Copy(Fmt, i, 2) else Result := Result + Copy(Fmt, i + 3, 2);
+        i := i + 5;
+      end
+      else if SameText(Copy(Fmt, i, 3), 'a/p') then
+      begin
+        if h < 12 then Result := Result + Copy(Fmt, i, 1) else Result := Result + Copy(Fmt, i + 2, 1);
+        i := i + 3;
+      end
+      else raise EConvertError.Create('Illegal character in format string');
+    end
+    else if lo in ['y', 'm', 'd', 'h', 'n', 's', 'z', 't', 'c', 'f'] then
+    begin
+      { token run: count same-letter repeats (case-insensitive) }
+      run := 0;
+      while i + run <= n do
+      begin
+        q := Fmt[i + run];
+        if (q >= 'A') and (q <= 'Z') then q := Chr(Ord(q) + 32);
+        if q <> lo then Break;
+        run := run + 1;
+      end;
+      k := run;
+      if k > 2 then k := 2;
+      case lo of
+        'y': if run >= 3 then Result := Result + PadNum(y, 4)
+             else Result := Result + PadNum(y mod 100, 2);
+        'm': if (last = 'h') or inTime then Result := Result + Num(mi, k)
+             else if run >= 4 then Result := Result + LongMonthNames[mo]
+             else if run = 3 then Result := Result + ShortMonthNames[mo]
+             else Result := Result + Num(mo, k);
+        'd': case run of
+               1, 2: Result := Result + Num(d, k);
+               3: Result := Result + ShortDayNames[DayOfWeek(DateTime)];
+               4: Result := Result + LongDayNames[DayOfWeek(DateTime)];
+               5: Result := Result + FormatDateTimePart(ShortDateFormat, DateTime, nesting + 1, False);
+             else Result := Result + FormatDateTimePart(LongDateFormat, DateTime, nesting + 1, False);
+             end;
+        'h': Result := Result + Num(h12, k);
+        'n': Result := Result + Num(mi, k);
+        's': Result := Result + Num(sec, k);
+        'z': if run >= 2 then Result := Result + PadNum(ms, 3)
+             else Result := Result + IntToStr(ms);
+        't': if run = 1 then Result := Result + FormatDateTimePart(ShortTimeFormat, DateTime, nesting + 1, True)
+             else Result := Result + FormatDateTimePart(LongTimeFormat, DateTime, nesting + 1, True);
+        'c', 'f':
+          begin
+            Result := Result + FormatDateTimePart(ShortDateFormat, DateTime, nesting + 1, False);
+            if (lo = 'f') or (h <> 0) or (mi <> 0) or (sec <> 0) then
+              Result := Result + ' ' + FormatDateTimePart(LongTimeFormat, DateTime, nesting + 1, True);
+          end;
+      end;
+      last := lo;
+      i := i + run;
     end
     else
     begin
-      lo := c;
-      if (lo >= 'A') and (lo <= 'Z') then lo := Chr(Ord(lo) + 32);
-      if (lo = 'y') or (lo = 'm') or (lo = 'd') or (lo = 'h') or
-         (lo = 'n') or (lo = 's') or (lo = 'z') then
-      begin
-        { token run: count same-letter repeats (case-insensitive) }
-        runLen := 0;
-        while i + runLen <= n do
-        begin
-          q := Fmt[i + runLen];
-          if (q >= 'A') and (q <= 'Z') then q := Chr(Ord(q) + 32);
-          if q <> lo then Break;
-          runLen := runLen + 1;
-        end;
-        case lo of
-          'y': if runLen >= 3 then Result := Result + PadNum(y, 4)
-               else Result := Result + PadNum(y mod 100, 2);
-          'm': if runLen >= 2 then Result := Result + PadNum(mo, 2)
-               else Result := Result + IntToStr(mo);
-          'd': if runLen >= 2 then Result := Result + PadNum(d, 2)
-               else Result := Result + IntToStr(d);
-          'h': if runLen >= 2 then Result := Result + PadNum(h, 2)
-               else Result := Result + IntToStr(h);
-          'n': if runLen >= 2 then Result := Result + PadNum(mi, 2)
-               else Result := Result + IntToStr(mi);
-          's': if runLen >= 2 then Result := Result + PadNum(sec, 2)
-               else Result := Result + IntToStr(sec);
-          'z': if runLen >= 3 then Result := Result + PadNum(ms, 3)
-               else Result := Result + IntToStr(ms);
-        end;
-        i := i + runLen;
-      end
-      else if c = '/' then
-      begin
-        { '/' is not a literal slash: Delphi and FPC define it as "the date
-          separator character", so it renders whatever DateSeparator holds.
-          Measured against FPC 3.2.2 — with DateSeparator '.',
-          FormatDateTime('dd/mm/yy') gives 14.08.26, where this returned
-          14/08/26 whatever the setting was. A caller that sets the separator
-          for a locale got its format string ignored.
-          ([[bug-b-formatdatetime-emits-slash-and-colon-literally]]) }
-        Result := Result + DateSeparator;
-        Inc(i);
-      end
-      else if c = ':' then
-      begin
-        { likewise TimeSeparator. This one LOOKED correct only because the
-          default happens to be ':' — with TimeSeparator '_', FPC gives
-          13_05_09 and this still gave 13:05:09. }
-        Result := Result + TimeSeparator;
-        Inc(i);
-      end
-      else
-      begin
-        Result := Result + c;
-        Inc(i);
-      end;
+      if c = ' ' then last := ' ';   { `hh mm`: the month }
+      Result := Result + c;
+      Inc(i);
     end;
   end;
+end;
+
+function FormatDateTime(const Fmt: string; DateTime: TDateTime): string;
+begin
+  if Fmt = '' then Result := FormatDateTimePart('c', DateTime, 0, False)
+  else Result := FormatDateTimePart(Fmt, DateTime, 0, False);
 end;
 
 procedure DecodeTime(aTime: TDateTime; out Hour, Min, Sec, MSec: Word);

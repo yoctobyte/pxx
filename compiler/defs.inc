@@ -611,7 +611,7 @@ const
   ROOT_VMT_SLOTS       = 4;
   MAX_UFIELD      = 262144; { field slots across all user classes/records }
   MAX_UMETH       = 8192;  { method slots across all user classes }
-  MAX_IMT         = 512;   { per-(class,interface) interface method tables }
+  MAX_IMT         = 4096;   { per-(class,interface) interface method tables }
   MAX_METHRESOL   = 256;   { `function IFoo.M = Impl;` method resolution clauses, program-wide }
   MAX_UPROP       = 4096;
   MAX_ENUMTYPE = 512;
@@ -9311,6 +9311,9 @@ var
   IMTClass : array[0..MAX_IMT-1] of Integer;  { implementing class ci }
   IMTIntf  : array[0..MAX_IMT-1] of Integer;  { interface ci }
   IMTOff   : array[0..MAX_IMT-1] of Integer;  { Data[] offset of the IMT }
+  IMTMthBase : array[0..MAX_IMT-1] of Integer;  { first of its slots' rows in IMTMth }
+  IMTMth   : array of Integer;  { per IMT slot: the class method (UMeth row) behind it }
+  IMTMthCount : Integer;
   IMTCount : Integer;
 
   { METHOD RESOLUTION CLAUSES: `function IFoo.SomeMethod = MyImpl;` in a class
