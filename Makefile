@@ -20578,6 +20578,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/gencoll3 | diff -u test/test_generics_collections_no_leak.expected -
 	./$(COMPILER) test/test_generics_collections_alone.pas $(TESTTMP)/gencoll4 > /dev/null
 	$(TESTTMP)/gencoll4 | diff -u test/test_generics_collections_alone.expected -
+	./$(COMPILER) test/test_system_handle_date_and_pointer_type_names.pas $(TESTTMP)/sysnames > /dev/null
+	$(TESTTMP)/sysnames | diff -u test/test_system_handle_date_and_pointer_type_names.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

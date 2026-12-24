@@ -2801,6 +2801,11 @@ begin
           (ASTKind[ASTLeft[node]] = AN_FIELD) then
     Result := RecFieldPtrElemStrTk(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
                                    GetASTIdentName(ASTLeft[node]))
+  { `PWStr(p)^` -- the pointer is a CAST: the alias row }
+  else if (ASTKind[node] = AN_DEREF) and (ASTLeft[node] >= 0) and
+          (ASTKind[ASTLeft[node]] = AN_PTR_CAST) and
+          (ASTIVal[ASTLeft[node]] >= 0) and (ASTIVal[ASTLeft[node]] < AliasCount) then
+    Result := AliasPtrStrElemTk[ASTIVal[ASTLeft[node]]]
   { `a[i]^` -- the pointer is an array ELEMENT. This one needs NO new carrier,
     and finding that out is the whole content of the arm: AllocArray already
     stamps SymPtrElemStrTk from LastTypePointerStrElemTk, because for

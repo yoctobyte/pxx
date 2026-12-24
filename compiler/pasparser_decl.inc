@@ -1378,6 +1378,9 @@ begin
         LastTypePointerElemTk := BuiltinPtrNameElemTk(lo);
         LastTypePointerElemRec := REC_NONE;
         if LastTypePointerElemTk = tyShortString then LastTypePointerStrCap := 255;
+        LastTypePointerStrElemTk := 0;
+        if BuiltinPtrNameIsWide(lo) then LastTypePointerStrElemTk := Ord(tyWideChar)
+        else if LastTypePointerElemTk = tyAnsiString then LastTypePointerStrElemTk := Ord(tyChar);
         { DEPTH and ULTIMATE BASE too, not just the immediate pointee. A builtin
           pointer NAME is a one-level typed pointer exactly like the `^Byte` a
           user writes, and the caret arm above builds `^PByte` by adding one to

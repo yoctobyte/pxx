@@ -8894,6 +8894,19 @@ end;
   returns the FIRST match, so a pre-registered builtin shadows the source's own declaration, and
   this compiler declares `PWord = ^NativeInt` (the machine word). The self-host byte-identical
   gate is what caught that. See bug-pascal-builtin-pointer-type-cast. }
+function BuiltinPtrNameIsWide(const nm: AnsiString): Boolean;
+{ the pointee's characters, for the tyAnsiString names of the table below }
+begin
+  Result := False;
+  if CaseEqual(nm, 'pwidestring') or CaseEqual(nm, 'punicodestring') then
+    Result := PasDefineExists('PXX_WIDE_PAYLOAD');   { as the WideString name itself }
+end;
+
+function BuiltinPtrNameIsWideStr(const nm: AnsiString): Boolean;
+begin
+  Result := CaseEqual(nm, 'pwidestring') or CaseEqual(nm, 'punicodestring');
+end;
+
 function BuiltinPtrNameElemTk(const nm: AnsiString): TTypeKind;
 begin
   if CaseEqual(nm, 'pinteger') or CaseEqual(nm, 'plongint') or CaseEqual(nm, 'pint32') then Result := tyInt32
@@ -8901,7 +8914,8 @@ begin
   else if CaseEqual(nm, 'psmallint') or CaseEqual(nm, 'pint16') then Result := tyInt16
   else if CaseEqual(nm, 'pbyte') or CaseEqual(nm, 'puint8') then Result := tyUInt8
   else if CaseEqual(nm, 'pword') or CaseEqual(nm, 'puint16') then Result := tyUInt16
-  else if CaseEqual(nm, 'pcardinal') or CaseEqual(nm, 'plongword') or CaseEqual(nm, 'pdword') or CaseEqual(nm, 'puint32') then Result := tyUInt32
+  else if CaseEqual(nm, 'pcardinal') or CaseEqual(nm, 'plongword') or CaseEqual(nm, 'pdword') or CaseEqual(nm, 'puint32') or
+          CaseEqual(nm, 'pucs4char') then Result := tyUInt32
   else if CaseEqual(nm, 'pint64') then Result := tyInt64
   else if CaseEqual(nm, 'pqword') or CaseEqual(nm, 'puint64') then Result := tyUInt64
   { `psizeint`/`psizeuint` are here because THIS TABLE WAS THE THIRD ONE TO BE
@@ -8921,10 +8935,11 @@ begin
   else if CaseEqual(nm, 'pnativeuint') or CaseEqual(nm, 'pptruint')
        or CaseEqual(nm, 'psizeuint') then Result := tyNativeUInt
   else if CaseEqual(nm, 'psingle') then Result := tySingle
-  else if CaseEqual(nm, 'pdouble') or CaseEqual(nm, 'pextended') then Result := tyDouble
+  else if CaseEqual(nm, 'pdouble') or CaseEqual(nm, 'pextended') or
+          CaseEqual(nm, 'pdatetime') or CaseEqual(nm, 'pdate') or CaseEqual(nm, 'pcurrency') then Result := tyDouble
   else if CaseEqual(nm, 'pboolean') then Result := tyBoolean
-  else if CaseEqual(nm, 'pvariant') then Result := tyVariant
-  else if CaseEqual(nm, 'ppointer') then Result := tyPointer
+  else if CaseEqual(nm, 'pvariant') or CaseEqual(nm, 'polevariant') then Result := tyVariant
+  else if CaseEqual(nm, 'ppointer') or CaseEqual(nm, 'pcodepointer') then Result := tyPointer
   { PShortString — FPC's typinfo/fpcunit method-name tables are built out of it
     (`TMethodNameRec.name : pshortstring`). tyChar for PAnsiChar/PChar is deliberately
     NOT here: PChar has its own dedicated handling (PChar<->string conversions, the
@@ -8937,7 +8952,9 @@ begin
     bug-p-a-pshortstring-deref-reads-chars-at-the-wrong-prefix-offset
     bug-p-pshortstring-still-has-the-old-length-prefix }
   else if CaseEqual(nm, 'pshortstring') then Result := tyShortString
-  else if CaseEqual(nm, 'pansistring') then Result := tyAnsiString
+  else if CaseEqual(nm, 'pansistring') or CaseEqual(nm, 'putf8string') or
+          CaseEqual(nm, 'prawbytestring') or CaseEqual(nm, 'pstring') or
+          BuiltinPtrNameIsWideStr(nm) then Result := tyAnsiString
   else Result := tyUnknown;
 end;
 
@@ -8991,7 +9008,8 @@ begin
     job, not this row's. }
   else if CaseEqual(nm, 'word') or CaseEqual(nm, 'uint16') or
           CaseEqual(nm, 'tsystemcodepage') then Result := tyUInt16
-  else if CaseEqual(nm, 'longint') or CaseEqual(nm, 'int32') then Result := tyInt32
+  else if CaseEqual(nm, 'longint') or CaseEqual(nm, 'int32') or
+          CaseEqual(nm, 'thandle') or CaseEqual(nm, 'hresult') then Result := tyInt32
   else if CaseEqual(nm, 'cardinal') or CaseEqual(nm, 'longword') or
           CaseEqual(nm, 'uint32') or CaseEqual(nm, 'dword') then Result := tyUInt32
   else if CaseEqual(nm, 'int64') then Result := tyInt64
@@ -8999,9 +9017,11 @@ begin
   { pointer-sized by DEFINITION: the cast site used to answer tyInt64/tyUInt64,
     which is wrong on i386, arm32, riscv32 and xtensa }
   else if CaseEqual(nm, 'nativeint') or CaseEqual(nm, 'ptrint') or
-          CaseEqual(nm, 'sizeint') then Result := tyNativeInt
+          CaseEqual(nm, 'sizeint') or CaseEqual(nm, 'valsint') or
+          CaseEqual(nm, 'alusint') then Result := tyNativeInt
   else if CaseEqual(nm, 'nativeuint') or CaseEqual(nm, 'ptruint') or
-          CaseEqual(nm, 'sizeuint') then Result := tyNativeUInt
+          CaseEqual(nm, 'sizeuint') or CaseEqual(nm, 'valuint') or
+          CaseEqual(nm, 'aluuint') or CaseEqual(nm, 'tthreadid') then Result := tyNativeUInt
   else if CaseEqual(nm, 'pointer') or CaseEqual(nm, 'codepointer') then Result := tyPointer
   { floats. `Real` is the target's native float depth: ESP and riscv32 have no
     hardware double. `Extended` aliases Double on every target
@@ -9010,6 +9030,7 @@ begin
   else if CaseEqual(nm, 'single') then Result := tySingle
   else if CaseEqual(nm, 'double') or CaseEqual(nm, 'extended') or
           CaseEqual(nm, 'valreal') or CaseEqual(nm, 'tdatetime') or
+          CaseEqual(nm, 'tdate') or CaseEqual(nm, 'ttime') or
           CaseEqual(nm, 'currency') then Result := tyDouble
   { FPC's sized booleans are C-ABI booleans — a fixed-width integer where
     nonzero means true. They must keep their WIDTH (LongBool 4, WordBool 2,
@@ -9438,6 +9459,7 @@ begin
   if elemTk = tyShortString then AliasPtrStrCap[Result] := 255;
   AliasPtrStrElemTk[Result] := 0;
   if elemTk = tyAnsiString then AliasPtrStrElemTk[Result] := Ord(tyChar);
+  if BuiltinPtrNameIsWide(nm) then AliasPtrStrElemTk[Result] := Ord(tyWideChar);
   AliasPtrDepth[Result] := 1;
   AliasPtrBaseTk[Result] := Ord(elemTk);
 end;
@@ -9449,14 +9471,16 @@ begin
   else if CaseEqual(nm, 'smallint') or CaseEqual(nm, 'int16') then Result := tyInt16
   else if CaseEqual(nm, 'word') or CaseEqual(nm, 'uint16') or
           CaseEqual(nm, 'tsystemcodepage') then Result := tyUInt16
-  else if CaseEqual(nm, 'longint') or CaseEqual(nm, 'int32') then Result := tyInt32
+  else if CaseEqual(nm, 'longint') or CaseEqual(nm, 'int32') or
+          CaseEqual(nm, 'thandle') or CaseEqual(nm, 'hresult') then Result := tyInt32
   else if CaseEqual(nm, 'integer') then Result := tyInteger
   else if CaseEqual(nm, 'cardinal') or CaseEqual(nm, 'longword') or CaseEqual(nm, 'uint32')
        or CaseEqual(nm, 'dword') then Result := tyUInt32
   else if CaseEqual(nm, 'int64') then Result := tyInt64
   else if CaseEqual(nm, 'qword') or CaseEqual(nm, 'uint64') then Result := tyUInt64
   else if CaseEqual(nm, 'nativeint') or CaseEqual(nm, 'ptrint')
-       or CaseEqual(nm, 'sizeint') then Result := tyNativeInt
+       or CaseEqual(nm, 'sizeint') or CaseEqual(nm, 'valsint') or CaseEqual(nm, 'alusint')
+       then Result := tyNativeInt
   { `sizeuint` was in BuiltinScalarTypeKind's nativeuint line and NOT in this
     one -- the exact drift BuiltinScalarTypeKind's own comment warns about
     ("sizeint/sizeuint were in one and not the other"), half repaired. SizeInt
@@ -9492,7 +9516,8 @@ begin
     `WriteLn(Low(ByteBool))` printing TRUE while `Ord(Low(ByteBool))` is 0.
     refactor-p-five-dispatch-sites-for-one-named-type-cast }
   else if CaseEqual(nm, 'nativeuint') or CaseEqual(nm, 'ptruint')
-       or CaseEqual(nm, 'sizeuint') then Result := tyNativeUInt
+       or CaseEqual(nm, 'sizeuint') or CaseEqual(nm, 'valuint') or CaseEqual(nm, 'aluuint')
+       or CaseEqual(nm, 'tthreadid') then Result := tyNativeUInt
   else if CaseEqual(nm, 'boolean') then Result := tyBoolean
   else if CaseEqual(nm, 'char') or CaseEqual(nm, 'ansichar') then Result := tyChar
   { WideChar — a UTF-16 code UNIT, 2 bytes. Its own kind (storage is tyUInt16's)
