@@ -1,0 +1,57 @@
+# The exception being handled is current again once a nested one is done with,
+# however its handler is left.
+import sys
+def quiet():
+    try:
+        raise KeyError("in quiet")
+    except KeyError:
+        pass
+def h():
+    try:
+        raise ValueError("v")
+    except ValueError as e:
+        quiet()
+        print(repr(sys.exc_info()[1]))
+        try:
+            raise TypeError("t") 
+        except TypeError as t:
+            print(repr(t.__context__))
+        print(repr(sys.exc_info()[1]))
+        raise
+try:
+    h()
+except Exception as x:
+    print(repr(x), repr(sys.exc_info()[1]))
+print(sys.exc_info()[1])
+def r():
+    try:
+        raise ValueError("r")
+    except ValueError as e:
+        return 1
+def b():
+    for i in range(2):
+        try:
+            raise ValueError("b")
+        except ValueError:
+            continue
+    try:
+        raise KeyError("o")
+    except KeyError as k:
+        r(); b2()
+        print(sys.exc_info()[1] is k)
+def b2():
+    while True:
+        try:
+            raise OSError("b2")
+        except OSError as o:
+            break
+r()
+print(sys.exc_info()[1])
+b()
+print(sys.exc_info()[1])
+try:
+    raise TypeError("out")
+except TypeError as t:
+    r()
+    print(sys.exc_info()[1] is t)
+print(sys.exc_info()[1])

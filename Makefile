@@ -6159,14 +6159,12 @@ test-nilpy: $(COMPILER)
 	# raise AttributeError, where it used to answer another class's slot.
 	./$(COMPILER) test/test_nilpy_an_attribute_on_a_dynamic_receiver.npy $(TESTTMP)/test_nilpy_dynrecv26
 	$(TESTTMP)/test_nilpy_dynrecv26 | diff -u test/test_nilpy_an_attribute_on_a_dynamic_receiver.expected -
-	# ...and the same receiver, a @property TWO UNRELATED classes declare. The
-	# READ has a correct answer at run time and it is CPython's own (PyPropertyGet
-	# finds the getter of the class the object actually is); the STORE does not,
-	# because pydynattr_set is store-only, so that half stays a loud refusal.
+	# ...and the same receiver, a @property TWO UNRELATED classes declare: read and
+	# stored through the accessor of the class the object actually is.
 	./$(COMPILER) test/test_nilpy_variant_property_read_ambiguous.npy $(TESTTMP)/test_nilpy_vpropread26
 	$(TESTTMP)/test_nilpy_vpropread26 | diff -u test/test_nilpy_variant_property_read_ambiguous.expected -
-	! ./$(COMPILER) test/test_nilpy_variant_property_store_ambiguous_fail.npy $(TESTTMP)/test_nilpy_vpropstore26 > $(TESTTMP)/test_nilpy_vpropstore.log 2>&1
-	grep -q "ambiguous (several unrelated classes declare that property)" $(TESTTMP)/test_nilpy_vpropstore.log
+	./$(COMPILER) test/test_nilpy_variant_property_store_ambiguous.npy $(TESTTMP)/test_nilpy_vpropstore26
+	$(TESTTMP)/test_nilpy_vpropstore26 | diff -u test/test_nilpy_variant_property_store_ambiguous.expected -
 	# a comprehension's loop variable must NOT be renamed inside THIS clause's
 	# OWN iterable -- Python evaluates the outermost iterable in the ENCLOSING
 	# scope. `[name for name in [name]]` gave undefined variable (__py_cvNN_0).
@@ -6329,6 +6327,25 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_property_another_class_has.npy $(TESTTMP)/test_nilpy_propother
+	$(TESTTMP)/test_nilpy_propother | diff -u test/test_nilpy_a_property_another_class_has.expected -
+	./$(COMPILER) test/test_nilpy_attributes_go_with_their_object.npy $(TESTTMP)/test_nilpy_attrgo
+	$(TESTTMP)/test_nilpy_attrgo | diff -u test/test_nilpy_attributes_go_with_their_object.expected -
+	# ...and from several threads: the table of them has a lock
+	./$(COMPILER) --threadsafe test/test_nilpy_attributes_from_several_threads.npy $(TESTTMP)/test_nilpy_dynthr26
+	$(TESTTMP)/test_nilpy_dynthr26 | diff -u test/test_nilpy_attributes_from_several_threads.expected -
+	./$(COMPILER) test/test_nilpy_the_outer_exception_is_current_again.npy $(TESTTMP)/test_nilpy_outerexc
+	$(TESTTMP)/test_nilpy_outerexc | diff -u test/test_nilpy_the_outer_exception_is_current_again.expected -
+	./$(COMPILER) test/test_nilpy_str_format_names_mappings_and_fields.npy $(TESTTMP)/test_nilpy_fmtfull
+	$(TESTTMP)/test_nilpy_fmtfull | diff -u test/test_nilpy_str_format_names_mappings_and_fields.expected -
+	./$(COMPILER) test/test_nilpy_positional_only_parameters.npy $(TESTTMP)/test_nilpy_posonly
+	$(TESTTMP)/test_nilpy_posonly | diff -u test/test_nilpy_positional_only_parameters.expected -
+	./$(COMPILER) test/test_nilpy_traceback_module.npy $(TESTTMP)/test_nilpy_tbmod
+	$(TESTTMP)/test_nilpy_tbmod | diff -u test/test_nilpy_traceback_module.expected -
+	./$(COMPILER) test/test_nilpy_logging_module.npy $(TESTTMP)/test_nilpy_logmod
+	$(TESTTMP)/test_nilpy_logmod | diff -u test/test_nilpy_logging_module.expected -
+	./$(COMPILER) test/test_nilpy_sys_exc_info_and_exception_attributes.npy $(TESTTMP)/test_nilpy_excinfo
+	$(TESTTMP)/test_nilpy_excinfo | diff -u test/test_nilpy_sys_exc_info_and_exception_attributes.expected -
 	./$(COMPILER) test/test_nilpy_io_buffers.npy $(TESTTMP)/test_nilpy_iobuffers
 	$(TESTTMP)/test_nilpy_iobuffers | diff -u test/test_nilpy_io_buffers.expected -
 	./$(COMPILER) test/test_nilpy_datetime_asks_the_other_operand.npy $(TESTTMP)/test_nilpy_dtother

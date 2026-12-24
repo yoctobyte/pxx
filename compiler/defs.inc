@@ -7552,6 +7552,10 @@ var
     bug-a-a-return-out-of-an-except-handler-leaves-the-exception-frame-on-the-chain }
   ExceptionCaughtObjTmp: array[0..MAX_LOOP_FIXUPS-1] of Integer;
   ExceptionCaughtClsTmp: array[0..MAX_LOOP_FIXUPS-1] of Integer;
+  { a NilPy handler body: the temps holding the exception that was being handled
+    when its try began (-1: none kept), current again once the handler is left }
+  ExceptionPrevObjTmp: array[0..MAX_LOOP_FIXUPS-1] of Integer;
+  ExceptionPrevClsTmp: array[0..MAX_LOOP_FIXUPS-1] of Integer;
   { A unique id per protected region, parallel to ExceptionFinallyBody, so a
     `goto` can ask whether it and its label are in the SAME region. Depth alone
     cannot: two sibling `try` bodies share one depth. 0 = outside every region;

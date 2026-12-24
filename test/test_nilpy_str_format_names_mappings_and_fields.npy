@@ -1,0 +1,70 @@
+# str.format in full: names, * and **, a format string that is not a literal,
+# more than eight arguments, {a.b[c]!r:{w}}, format_map, and CPython's errors.
+class P:
+    def __init__(self):
+        self.x = 3
+        self.d = {"k": [1, 2.5], 7: "seven"}
+
+class M(dict):
+    def __missing__(self, k):
+        return "<" + k + ">"
+
+class Own:
+    def format(self, rec, style=None):
+        return "own " + str(rec) + " " + str(style)
+
+def show(tag, v):
+    print(tag, end=" ")
+    return v
+
+p = P()
+d = {"a": 1, "b": "two"}
+fmt = "{a}-{b:>5}"
+print(fmt.format(**d))
+print(fmt.format(a=9, b="x"), fmt.format(b="y", a=[1]))
+print("{0} {a} {1}".format("p", "q", a=5))
+print("{} {} {n}".format(*[1, 2], n=3), "{}{}{}".format(0, *"ab"))
+print("{} {a}".format(*(7,), **{"a": 8}))
+print("{p.x:04d} {p.d[k][1]:.2f} {p.d[7]} {{}}".format(p=p))
+print("{0.x} {0.d[k]}".format(p), "{0[1]}{0[0]}".format("ab"))
+print("{a:{w}}|{a!r:<{w}}|{a!s:^{w}}|{a!a}".format(a="é", w=6))
+print("{} {} {} {} {} {} {} {} {} {}".format(1, 2, 3, 4, 5, 6, 7, 8, 9, 10))
+print(show("f", "{}{}{k}").format(show("1", 1), show("2", 2), k=show("k", 3)))
+print("{a} {b}".format_map(M(a=1)), fmt.format_map(d))
+print("{}".format(x for x in [1]) != "", "x".format(), "no {{braces}}".format(a=1))
+for v in ["s {k}", Own()]:
+    if isinstance(v, str):
+        print(v.format(k=1))
+    else:
+        print(v.format(1, style=2))
+t = {"fmt": "{k!r}"}
+print(t["fmt"].format(k="q"), [f.format(i=3) for f in ["{i}", "{i:3}"]])
+print(False and "{z}".format(z=show("never", 1)))
+
+def err(f, *a, **k):
+    try:
+        print(f.format(*a, **k))
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
+        print(type(e).__name__, e)
+
+err("{nope}", a=1)
+err("{nope}")
+err("{} {1}", 1, 2)
+err("{1} {}", 1, 2)
+err("{2}", 1)
+err("{")
+err("}")
+err("{a", a=1)
+err("{a!x}", a=1)
+err("{a.}", a=1)
+err("{a.zz}", a=p)
+err("{a[x}", a=1)
+err("{a[0]b}", a=[1])
+err("{:{:{}}}", 1, 2, 3)
+
+def leak(n):
+    c = 0
+    for i in range(n):
+        c += len("{a.x}{b!r}{0}".format([i], a=p, **{"b": "z"}))
+    return c
+print(leak(100))

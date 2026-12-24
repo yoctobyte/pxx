@@ -1,0 +1,38 @@
+# traceback without frames: the exception, its notes and what it came from.
+import io, sys, traceback
+class Mine(Exception):
+    pass
+def show(e):
+    print("".join(traceback.format_exception(e)), end="--\n")
+show(ValueError("bad"))
+show(Mine())
+show(KeyError("k"))
+print(traceback.format_exception_only(ValueError("x\ny")), traceback.format_exception_only(TypeError, TypeError("two")))
+e = RuntimeError("top")
+e.__cause__ = ValueError("root")
+show(e)
+print(traceback.format_exception(e, chain=False))
+n = ValueError("noted")
+n.add_note("one")
+n.add_note("two\nthree")
+show(n)
+print(traceback.format_exc())
+f = io.StringIO()
+traceback.print_exception(Mine("to a file"), file=f)
+print(repr(f.getvalue()))
+try:
+    int("x")
+except ValueError as e:
+    print(traceback.format_exc().splitlines()[-1])
+    f = io.StringIO()
+    traceback.print_exc(file=f)
+    print(f.getvalue().splitlines()[-1])
+    print(traceback.format_exception(*sys.exc_info())[-1])
+try:
+    try:
+        {}["a"]
+    except KeyError as k:
+        raise Mine("second") from None
+except Mine as m:
+    print(traceback.format_exc().splitlines()[-1], m.__suppress_context__)
+print(traceback.extract_tb(None), traceback.format_tb(None))

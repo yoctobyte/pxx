@@ -842,6 +842,36 @@ patterns, a function as `repl`, `finditer`, `expand`, `groupdict`, `span`,
 `msg`, `pos`, `lineno` and `colno`. `\N{...}`, `re.DEBUG` and matching by
 locale are not there, and `re.Match` and `re.Pattern` cannot be named.
 
+## `logging`, `traceback` and `types` for Nil Python
+
+After v451. `logging` has loggers in a tree, `StreamHandler`, `FileHandler`,
+`NullHandler` and your own handlers, formatters in the `%`, `{` and `$` styles,
+filters, `LoggerAdapter`, `basicConfig`, `disable` and the module-level
+functions. `logging.config` and `logging.handlers` are not there.
+
+```python
+import logging, sys
+
+logging.basicConfig(stream=sys.stdout, level=logging.INFO, format="%(levelname)s:%(name)s:%(message)s")
+log = logging.getLogger("app.db")
+log.info("opened %s in %d ms", "x.db", 12)
+log.debug("not shown")
+```
+
+```text
+INFO:app.db:opened x.db in 12 ms
+```
+
+CPython prints the same.
+
+A compiled program has no Python frames to look at. `%(filename)s`,
+`%(funcName)s` and `%(lineno)d` are what CPython writes when it cannot find the
+caller: `(unknown file)`, `(unknown function)` and 0. `traceback.format_exc()`,
+`print_exc()` and `logger.exception()` give the exception, its notes and the
+exceptions it came from, without the `Traceback` heading and the `File` lines.
+
+`types` has `SimpleNamespace` only.
+
 ## `random` for Nil Python
 
 `seed`, `random`, `randint`, `uniform`, `choice` and `shuffle`.

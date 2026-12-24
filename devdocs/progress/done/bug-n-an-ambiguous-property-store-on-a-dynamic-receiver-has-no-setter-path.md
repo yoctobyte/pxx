@@ -4,7 +4,7 @@ title: an ambiguous @property STORE on a dynamically-typed receiver is refused, 
 track: N
 type: bug
 prio: 30
-status: open
+status: done
 summary: >
   Two unrelated classes declare a @property of the same name and the receiver is
   a variant: the READ now dispatches at run time through PyPropertyGet, and the
@@ -67,3 +67,6 @@ its own gate, and the read half is what was blocking a real program.
 (the variant member loop) computes `propIsStore` from the lookahead token, which
 is the only reason the two halves can differ at all — the field name is
 deliberately not consumed before the call.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

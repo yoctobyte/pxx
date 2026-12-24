@@ -447,6 +447,8 @@ begin
   ExceptionFinallyBody[ExceptionCodegenDepth] := finallyBody;
   ExceptionCaughtObjTmp[ExceptionCodegenDepth] := caughtObjTmp;
   ExceptionCaughtClsTmp[ExceptionCodegenDepth] := caughtClsTmp;
+  ExceptionPrevObjTmp[ExceptionCodegenDepth] := -1;
+  ExceptionPrevClsTmp[ExceptionCodegenDepth] := -1;
   Inc(ExceptionRegionNext);
   ExceptionRegionId[ExceptionCodegenDepth] := ExceptionRegionNext;
   Inc(ExceptionCodegenDepth);
@@ -1616,8 +1618,11 @@ begin
     begin
       IREmitCaughtExcFree(ExceptionCaughtObjTmp[current - 1],
                           ExceptionCaughtClsTmp[current - 1], False);
-      IRAppend(IR_EXC_CLEAR, -1, -1, -1, 0, 0);
+      if ExceptionPrevObjTmp[current - 1] < 0 then
+        IRAppend(IR_EXC_CLEAR, -1, -1, -1, 0, 0);
     end;
+    if ExceptionPrevObjTmp[current - 1] >= 0 then
+      IRExcPark(ExceptionPrevObjTmp[current - 1], ExceptionPrevClsTmp[current - 1]);
     bodyNode := ExceptionFinallyBody[current - 1];
     if bodyNode <> -1 then
     begin
@@ -13343,6 +13348,7 @@ var x80m: Int64; x80e: Integer;
     raiseValueNode, raiseClass: Integer;
     excTargetCi, excBodyLabel, excDescCi: Integer;
     excObjSym, excMatched, excSkipLabel, excOwnTmp, excReleaseProc: Integer;
+    excPrevObj, excPrevCls: Integer;
     excUnwindLabel: Integer;   { the handler BODY's own unwind pad -- see IREmitCaughtExcFree }
     excClsTmp: Integer;
     pyOuterObj: Integer;     { IRPyHandlerObj around a handler body }
@@ -22374,6 +22380,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           handlerNode := ASTRight[handlerNode];
         end;
       end;
+      { Python has the exception being handled come back when a nested one is
+        done with: `except E: cleanup(); traceback.print_exc()`, whatever
+        cleanup catches. There is one slot, so a try keeps what is in it. Not
+        in a generator: it is resumed under other handlers than it began. }
+      excPrevObj := -1;
+      excPrevCls := -1;
+      if isNilPy then
+        if (CurProc < 0) or not (ProcIsGenerator[CurProc] or ProcIsStackless[CurProc]) then
+        begin
+          excPrevObj := AllocVar('', tyPointer);
+          IRAppend(IR_EXC_STORE, excPrevObj, -1, -1, 0, 0);
+          excPrevCls := AllocVar('', tyInteger);
+          IRAppend(IR_EXC_STORE, excPrevCls, -1, 6, 0, 0);
+        end;
       first := IRAppend(IR_EXC_ENTER, handlerLabel, -1, -1, ExceptionCodegenDepth, 0);
 
       IRPushExcRegion(-1, -1, -1);
@@ -22559,6 +22579,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             next unhandled raise longjmping into it.
             bug-a-a-return-out-of-an-except-handler-leaves-the-exception-frame-on-the-chain }
           IRPushExcRegion(-1, excOwnTmp, excClsTmp);
+          ExceptionPrevObjTmp[ExceptionCodegenDepth - 1] := excPrevObj;
+          ExceptionPrevClsTmp[ExceptionCodegenDepth - 1] := excPrevCls;
         end;
         last := IRDropManagedResult(ASTLeft[handlerNode], IRLowerAST(ASTLeft[handlerNode]));
         IRMarkStatementNode(last);
@@ -22572,7 +22594,8 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           last := IRAppend(IR_EXC_LEAVE, 1, -1, -1, 0, 0);
         end;
         IREmitCaughtExcFree(excOwnTmp, excClsTmp, False);
-        last := IRAppend(IR_EXC_CLEAR, -1, -1, -1, 0, 0);
+        if excPrevObj >= 0 then IRExcPark(excPrevObj, excPrevCls)
+        else last := IRAppend(IR_EXC_CLEAR, -1, -1, -1, 0, 0);
         last := IRAppend(IR_JUMP, endLabel, -1, -1, 0, 0);
         if (excOwnTmp >= 0) or (excBinderSym >= 0) then
         begin

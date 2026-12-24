@@ -1,0 +1,22 @@
+# The slash of `def f(a, /, b)` is a marker: in functions, methods and
+# constructors, with defaults, before *args and **kwargs, and at the end.
+def f(a=None, /, **kw):
+    return a, sorted(kw.items())
+def g(a, b=2, /, c=3, *, d=4):
+    return a, b, c, d
+def h(a, b=(1 / 2), /):
+    return a / b
+def k(a, /, *rest):
+    return a, len(rest)
+class C:
+    def __init__(self, m=None, /, **kw):
+        self.r = (m, sorted(kw.items()))
+    def add(self, x, /, y=1):
+        return x + y
+class E:
+    def __init__(self, m=None, /, x=1):
+        self.r = (m, x)
+print(f(b=1), f(1, b=2), g(1, d=4), g(1, 5, c=6))
+print(h(1), h(1, 4), k(1), k(1, 2, 3))
+print(E().r, E(2, x=3).r, E(5, 6).r)
+print(C(b=1).r, C(5).r, C().r, C(1).add(2), C(1).add(2, y=5))

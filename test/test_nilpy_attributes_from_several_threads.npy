@@ -1,0 +1,27 @@
+# Attributes set on objects from outside their class, by three threads at once.
+import threading
+
+
+class P:
+    pass
+
+
+bad = []
+
+
+def work(k):
+    for i in range(3000):
+        p = P()
+        name = "a%d" % (i % 7)
+        setattr(p, name, (k, i))
+        p.other = i
+        if getattr(p, name) != (k, i) or p.other != i or len(p.__dict__) != 2:
+            bad.append((k, i))
+
+
+ts = [threading.Thread(target=work, args=(k,)) for k in range(3)]
+for t in ts:
+    t.start()
+for t in ts:
+    t.join()
+print(len(bad), bad[:3])

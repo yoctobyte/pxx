@@ -586,6 +586,9 @@ type
       message on the read path — print(e) reads the `msg` FIELD directly (the
       frontend synthesises that access), so `msg` must stay the field and
       everything else a view on it. }
+    { PEP 678, kept in __notes__ }
+    function add_note(const note: Variant): Variant;
+    function with_traceback(const tb: Variant): BaseException;
     constructor CreateFmt(const m: AnsiString; const args: array of const);
     { Python's `e.args`. A PROPERTY rather than a field, and derived rather than
       stored, because a pxx Exception carries one Message string: `args` is
@@ -1540,6 +1543,15 @@ function pyformat_of(i: Int64; const spec: AnsiString): AnsiString;
   (`{name}`) and index fields (`{0}`) are NOT here: they fail loudly rather
   than being dropped, because a format spec decides what is PRINTED. }
 function pystr_format(const fmt: AnsiString; const a: Variant): AnsiString;
+{ .format() with names, `*` or `**`: each takes the call so far and one argument }
+function pyfmt_begin(const fmt: AnsiString): Variant;
+function pyfmt_beginv(const v: Variant): Variant;
+function pyfmt_pos(const c, v: Variant): Variant;
+function pyfmt_star(const c, v: Variant): Variant;
+function pyfmt_name(const c: Variant; const name: AnsiString; const v: Variant): Variant;
+function pyfmt_map(const c, m: Variant): Variant;
+function pyfmt_end(const c: Variant): AnsiString;
+function pystr_format_map(const fmt: AnsiString; const map: Variant): AnsiString;
 function pystr_format2(const fmt: AnsiString; const a: Variant; const b: Variant): AnsiString;
 function pystr_formatn(const fmt: AnsiString;
                        const a0, a1, a2, a3, a4, a5, a6, a7: Variant;
@@ -1909,6 +1921,8 @@ procedure pysys_exit(const code: Variant); overload;
   save/restore round-trip reads back what it wrote. A negative or zero value is
   ValueError, as CPython's is. }
 procedure pysys_setswitchinterval(v: Double);
+{ (type, value, traceback) of the exception being handled; there is never a traceback }
+function pysys_exc_info: Variant;
 function pysys_getswitchinterval: Double;
 { os.remove / os.rename: unlink / rename via syscall, returning 0 (Python returns
   None; the value is unused). os.stat: a stubbed TPyStat — see the class note. }
@@ -3510,6 +3524,8 @@ function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;
 procedure pynt_store(const name: AnsiString);
 procedure pyfrozen_store(const name: AnsiString);
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
+procedure pydynattr_del(obj: Pointer; const name: AnsiString);
+function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
@@ -6309,7 +6325,20 @@ const PY_DYNATTR_SEEN = 4096;
 {$endif}
 
 var
-  PyDynAttrStore: TPyDict;   { lazily created; keys are "addr:name" }
+  { The attributes objects were given beyond what their class declares: an open
+    addressing table from the object's address to a dict of its own, dropped
+    when the object is freed (PyObjFinalize). Until 2026-12-24 this was one
+    dict with "address:name" keys that nothing removed, so the next object at
+    the same address had the last one's attributes, and `o.__dict__` walked
+    those of every object there was. }
+  PyDynObjs: PPointer;       { PyDynCap pairs: object, its TPyDict }
+  PyDynCap, PyDynLen: Integer;
+  { which addresses may be in it, by hash: most objects are not, and freeing
+    one should cost a byte's look }
+  PyDynObjSeen: array[0..1023] of Byte;
+{$ifdef PXX_THREADSAFE}
+  PyDynLock: LongInt;
+{$endif}
   { A NEGATIVE FILTER in front of the store: one byte per hash of every NAME
     ever written to it. pydynattr_get_v asks the store FIRST on every read of
     an attribute it cannot resolve statically -- a declared field on a variant
@@ -6323,6 +6352,131 @@ var
 function PyDynAttrKey(obj: Pointer; const name: AnsiString): AnsiString;
 begin
   Result := pystr_of(Int64(NativeInt(obj))) + ':' + name;
+end;
+
+procedure PyDynEnter;
+begin
+{$ifdef PXX_THREADSAFE}
+  while __pxxatomic_xchg(@PyDynLock, 1) <> 0 do ;
+{$endif}
+end;
+
+procedure PyDynLeave;
+{$ifdef PXX_THREADSAFE}
+var was: LongInt;
+begin
+  was := __pxxatomic_xchg(@PyDynLock, 0);
+  if was = 0 then ;
+end;
+{$else}
+begin
+end;
+{$endif}
+
+function PyDynHash(obj: Pointer): Integer;
+var h: NativeUInt;
+begin
+  h := NativeUInt(obj) shr 3;
+  h := h xor (h shr 9) xor (h shr 17);
+  Result := Integer(h and $3FFFFFFF);
+end;
+
+{ the pair obj is at, or the empty one where it would go; PyDynCap > 0 }
+function PyDynSlot(obj: Pointer): PPointer;
+var i: Integer;
+begin
+  i := PyDynHash(obj) and (PyDynCap - 1);
+  while True do
+  begin
+    Result := PPointer(NativeInt(PyDynObjs) + i * 2 * SizeOf(Pointer));
+    if (Result^ = obj) or (Result^ = nil) then Exit;
+    i := (i + 1) and (PyDynCap - 1);
+  end;
+end;
+
+function PyDynValue(slot: PPointer): PPointer;
+begin
+  Result := PPointer(NativeInt(slot) + SizeOf(Pointer));
+end;
+
+{ the attributes of obj, nil when it has none }
+function PyDynAttrs(obj: Pointer): TPyDict;
+begin
+  Result := nil;
+  if (PyDynLen = 0) or (obj = nil) then Exit;
+  if PyDynObjSeen[PyDynHash(obj) and 1023] = 0 then Exit;
+  PyDynEnter;
+  Result := TPyDict(PyDynValue(PyDynSlot(obj))^);
+  PyDynLeave;
+end;
+
+function PyDynAttrsNew(obj: Pointer): TPyDict;
+var old, slot, at: PPointer; n, i: Integer; d: TPyDict;
+begin
+  Result := PyDynAttrs(obj);
+  if Result <> nil then Exit;
+  PXXObjFinalizeHook := @PyObjFinalize;
+  d := TPyDict.Create;
+  PyDynEnter;
+  if (PyDynLen + 1) * 2 > PyDynCap then
+  begin
+    old := PyDynObjs;
+    n := PyDynCap;
+    if n = 0 then PyDynCap := 16 else PyDynCap := n * 2;
+    PyDynObjs := PPointer(GetMem(PyDynCap * 2 * SizeOf(Pointer)));
+    FillChar(PyDynObjs^, PyDynCap * 2 * SizeOf(Pointer), 0);
+    for i := 0 to n - 1 do
+    begin
+      at := PPointer(NativeInt(old) + i * 2 * SizeOf(Pointer));
+      if at^ = nil then Continue;
+      slot := PyDynSlot(at^);
+      slot^ := at^;
+      PyDynValue(slot)^ := PyDynValue(at)^;
+    end;
+    if old <> nil then FreeMem(old);
+  end;
+  slot := PyDynSlot(obj);
+  slot^ := obj;
+  PyDynValue(slot)^ := Pointer(d);
+  Inc(PyDynLen);
+  PyDynObjSeen[PyDynHash(obj) and 1023] := 1;
+  PyDynLeave;
+  Result := d;
+end;
+
+{ obj is going: its attributes too. The entry goes first, because releasing
+  what they hold can free other objects that come here. }
+procedure PyDynAttrsDrop(obj: Pointer);
+var slot, nxt: PPointer; i, j, h: Integer; d: Pointer;
+begin
+  PyDynEnter;
+  if PyDynLen = 0 then begin PyDynLeave; Exit; end;
+  slot := PyDynSlot(obj);
+  if slot^ = nil then begin PyDynLeave; Exit; end;
+  d := PyDynValue(slot)^;
+  { close the gap: a later pair of the same run moves down when its own place
+    is not between the gap and it }
+  i := Integer((NativeInt(slot) - NativeInt(PyDynObjs)) div (2 * SizeOf(Pointer)));
+  j := i;
+  while True do
+  begin
+    j := (j + 1) and (PyDynCap - 1);
+    nxt := PPointer(NativeInt(PyDynObjs) + j * 2 * SizeOf(Pointer));
+    if nxt^ = nil then Break;
+    h := PyDynHash(nxt^) and (PyDynCap - 1);
+    if ((j - h) and (PyDynCap - 1)) >= ((j - i) and (PyDynCap - 1)) then
+    begin
+      slot^ := nxt^;
+      PyDynValue(slot)^ := PyDynValue(nxt)^;
+      slot := nxt;
+      i := j;
+    end;
+  end;
+  slot^ := nil;
+  PyDynValue(slot)^ := nil;
+  Dec(PyDynLen);
+  PyDynLeave;
+  PXXObjRelease(d);
 end;
 
 function PyPropertySet(obj: Pointer; const name: AnsiString;
@@ -6433,7 +6587,6 @@ begin
   if PyPropReadOnly(obj, name) then
     raise AttributeError.Create('property ''' + name + ''' of '''
       + PyObjTypeName(obj) + ''' object has no setter');
-  if PyDynAttrStore = nil then PyDynAttrStore := TPyDict.Create;
   { ...and a field the class DECLARES is written where every compiled read of it
     looks. `setattr(o, name, v)` with a computed name went to the side store
     alone: getattr answered v and `o.a` the old value. }
@@ -6441,7 +6594,7 @@ begin
   if name = '__dict__' then
     raise TypeError.Create('Nil Python: an object''s __dict__ cannot be replaced; use o.__dict__.update(d)');
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
-  PyDynAttrStore.store(PyDynAttrKey(obj, name), val);
+  PyDynAttrsNew(obj).store(name, val);
 end;
 
 { delattr with a computed name. }
@@ -6452,7 +6605,7 @@ begin
   if pyvartag(v) = 7 then o := pyvarobj(v);
   if (o <> nil) and pydynattr_has(o, name) then
   begin
-    PyDynAttrStore.remove(PyDynAttrKey(o, name));
+    PyDynAttrs(o).remove(name);
     Exit;
   end;
   if o <> nil then
@@ -6463,6 +6616,21 @@ begin
         ''' by a computed name is not supported, the class declares it; write `del o.' + name + '`');
   end;
   raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute ''' + name + '''');
+end;
+
+{ a store to a property only another class has, which this object cannot take }
+function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
+begin
+  Result := nil;
+  raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute ''' + name + '''');
+end;
+
+{ `del o.name` on an object whose class is known }
+procedure pydynattr_del(obj: Pointer; const name: AnsiString);
+var v: Variant;
+begin
+  if obj = nil then v := pynone else v := TObject(obj);
+  pydynattr_del_v(v, name);
 end;
 
 { `o.__dict__` and vars(o): what the classes declare, the base's first, then
@@ -6513,7 +6681,7 @@ end;
 
 function pyobj_vars(o: TObject): Variant;
 var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
-    c: PClassRTTI; flds: PFieldInfo; nm, pre, key: AnsiString; v, cv: Variant; found, isExc: Boolean;
+    c: PClassRTTI; flds: PFieldInfo; nm: AnsiString; dyn: TPyDict; v, cv: Variant; found, isExc: Boolean;
     slot: Pointer; kind: Int64;
 begin
   if (o = nil) or (PyBoxKind(o) <> 0) and not PyIsSubObj(o) then
@@ -6549,16 +6717,10 @@ begin
       d.store(nm, v);
     end;
   end;
-  if PyDynAttrStore <> nil then
-  begin
-    pre := PyDynAttrKey(Pointer(o), '');
-    for i := 0 to PyDynAttrStore.FLen - 1 do
-    begin
-      key := pystr_of(PVariant(NativeInt(PyDynAttrStore.FKeys) + i * 16)^);
-      if Copy(key, 1, Length(pre)) = pre then
-        d.store(Copy(key, Length(pre) + 1, Length(key)), PVariant(NativeInt(PyDynAttrStore.FVals) + i * 16)^);
-    end;
-  end;
+  dyn := PyDynAttrs(Pointer(o));
+  if dyn <> nil then
+    for i := 0 to dyn.FLen - 1 do
+      d.store(PVariant(NativeInt(dyn.FKeys) + i * 16)^, PVariant(NativeInt(dyn.FVals) + i * 16)^);
   d.FDefFactory := o;
   d.FIsVars := True;
   Result := d;
@@ -6566,14 +6728,15 @@ begin
 end;
 
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
+var d: TPyDict;
 begin
   if PyDynAttrNameSeen[PyDynAttrNameSlot(name)] = 0 then begin Result := False; Exit; end;
   { STORE ONLY, deliberately: pydynattr_get asks this to decide whether to
     FETCH from the store, so a wider answer here sends it to fetch a key that
     is not there. hasattr's wider question is pydynattr_hasattr below — the two
     look like one predicate and are not. }
-  Result := (PyDynAttrStore <> nil) and
-            (PyDynAttrStore.indexof(PyDynAttrKey(obj, name)) >= 0);
+  d := PyDynAttrs(obj);
+  Result := (d <> nil) and (d.indexof(name) >= 0);
 end;
 
 { hasattr(o, "name") for a statically CLASS-typed receiver: the dynamic store,
@@ -7723,7 +7886,7 @@ begin
     value before anything noticed
     (bug-nilpy-missing-attribute-yields-none-instead-of-attributeerror). }
   if pydynattr_has(obj, name) then
-    Result := PyDynAttrStore.fetch(PyDynAttrKey(obj, name))
+    Result := PyDynAttrs(obj).fetch(name)
   else if obj = nil then
     raise AttributeError.Create('''NoneType'' object has no attribute ''' + name + '''')
   else if PySurfaceObj(obj, name) >= 0 then
@@ -7771,9 +7934,15 @@ begin
     { ...and LAST, the class's own __getattr__, which is defined precisely to
       answer for names that are not there. CPython's order is instance dict,
       class, then this. bug-nilpy-getattr-dunder-not-supported }
-    if ((name = '__cause__') or (name = '__context__')) and (TObject(obj) is ExceptionBase) then
+    if ((name = '__cause__') or (name = '__context__') or (name = '__traceback__')) and
+       (TObject(obj) is ExceptionBase) then
     begin
       Result := pynone;
+      Exit;
+    end;
+    if (name = '__suppress_context__') and (TObject(obj) is ExceptionBase) then
+    begin
+      Result := pydynattr_has(obj, '__cause__');     { `raise e from x`, None too }
       Exit;
     end;
     if name = '__dict__' then
@@ -7888,7 +8057,7 @@ begin
   obj := pyvarobj(v);
   if pydynattr_has(obj, name) then
   begin
-    Result := PyDynAttrStore.fetch(PyDynAttrKey(obj, name));
+    Result := PyDynAttrs(obj).fetch(name);
     Exit;
   end;
   sf := PySurface(v, name);
@@ -7973,9 +8142,15 @@ begin
     { LAST, as above: the class's own __getattr__. Both getters need the arm —
       one concept, two receivers, and a fix on one of them only is the shape
       this repo keeps meeting. bug-nilpy-getattr-dunder-not-supported }
-    if ((name = '__cause__') or (name = '__context__')) and (TObject(obj) is ExceptionBase) then
+    if ((name = '__cause__') or (name = '__context__') or (name = '__traceback__')) and
+       (TObject(obj) is ExceptionBase) then
     begin
       Result := pynone;
+      Exit;
+    end;
+    if (name = '__suppress_context__') and (TObject(obj) is ExceptionBase) then
+    begin
+      Result := pydynattr_has(obj, '__cause__');     { `raise e from x`, None too }
       Exit;
     end;
     if name = '__dict__' then
@@ -14435,19 +14610,10 @@ begin
 end;
 
 function pyobj_dyn_names(const v: Variant): TPyList;
-var pre, k: AnsiString; ks: TPyList; i: Integer;
+var d: TPyDict;
 begin
-  Result := TPyList.Create;
-  if PyDynAttrStore = nil then Exit;
-  pre := PyDynAttrKey(pyvarobj(v), '');
-  ks := PyDynAttrStore.keylist;
-  for i := 0 to ks.count - 1 do
-  begin
-    k := pystr_of(ks.at(i));
-    if Copy(k, 1, Length(pre)) = pre then
-      Result.append(Copy(k, Length(pre) + 1, Length(k) - Length(pre)));
-  end;
-  PXXObjRelease(Pointer(ks));
+  d := PyDynAttrs(pyvarobj(v));
+  if d = nil then Result := TPyList.Create else Result := d.keylist;
 end;
 
 function pyobj_clone(const v: Variant): Variant;
@@ -20783,6 +20949,29 @@ begin
   if Length(msg) > 0 then Result.append(msg);
 end;
 
+function BaseException.add_note(const note: Variant): Variant;
+var l: TPyList;
+begin
+  if not pyvar_is_strtag(note) then
+    raise TypeError.Create('add_note() argument must be str, not ' + pytype_name_v(note));
+  if pydynattr_has(Pointer(Self), '__notes__') then
+    TPyList(pyvarobj(pydynattr_get(Pointer(Self), '__notes__'))).append(note)
+  else
+  begin
+    l := TPyList.Create;
+    l.append(note);
+    pydynattr_set(Pointer(Self), '__notes__', l);
+    PXXObjRelease(Pointer(l));
+  end;
+  Result := pynone;
+end;
+
+{ there is no traceback to change; the exception is what callers want back }
+function BaseException.with_traceback(const tb: Variant): BaseException;
+begin
+  Result := Self;
+end;
+
 constructor BaseException.Create(const m: Variant);
 var cargs: TPyList;
 begin
@@ -21566,6 +21755,28 @@ begin
   if v <= 0.0 then
     raise ValueError.Create('switch interval must be strictly positive');
   PySwitchInterval := v;
+end;
+
+function pysys_exc_info: Variant;
+var t: TPyList; o: TObject; v: Variant;
+begin
+  t := TPyList.Create;
+  t.FKind := PYSEQ_TUPLE;
+  o := TObject(__pxxExceptObject);
+  if o = nil then
+  begin
+    t.append(pynone);
+    t.append(pynone);
+  end
+  else
+  begin
+    v := o;
+    t.append(pytype_of_v(v));
+    t.append(v);
+  end;
+  t.append(pynone);
+  Result := t;
+  PXXObjRelease(Pointer(t));
 end;
 
 function pysys_getswitchinterval: Double;
@@ -24088,7 +24299,7 @@ begin
     PyFinKindCache[h] := rt or NativeUInt(Result);
 end;
 
-procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
+procedure PyObjFinalizeOwn(objp: Pointer; rawKind: NativeInt);
 var
   k: Integer;
   l: TPyList;
@@ -24260,6 +24471,14 @@ begin
     no-op for it. }
   if rawKind <> 3 then PXXClassRunDestructor(objp);
   PXXClassFinalize(objp);
+end;
+
+{ a __del__ in there still sees the attributes, so they go after it }
+procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
+begin
+  PyObjFinalizeOwn(objp, rawKind);
+  if PyDynLen <> 0 then
+    if PyDynObjSeen[PyDynHash(objp) and 1023] <> 0 then PyDynAttrsDrop(objp);
 end;
 
 {$ifdef PXX_CYCLE_GC}
@@ -25860,158 +26079,17 @@ begin
   if hasPrec then Result := PyStrHead(s, prec) else Result := s;
 end;
 
-{ Supported spec grammar, deliberately small and checked rather than guessed:
-    [ [fill] ('<' | '>' | '^') ] [ '0' ] [ width ] [ 'd' | 'x' | 'X' | 'o' | 'b' | 's' ]
-  Anything else halts with the spec quoted, because a format spec decides what
-  is PRINTED and silently ignoring one produces wrong output. }
-{ The placeholder walk. Two variants rather than an open array: an open array
-  of Variant is not marshalled correctly here and crashed on the second
-  argument. }
-{ A format SPEC's nested fields, `{:>{w}}` / `{:{}.{}f}`: each `{n}` / `{}` in
-  the spec is replaced by that argument's text before the spec is applied.
-  argi is the automatic counter, already past the outer field -- CPython
-  numbers the outer field first. }
-function PyFormatExpandSpec(const spec: AnsiString; args: TPyList;
-                            var argi: Integer): AnsiString;
-var j, ns, idx, k: Integer; nf: AnsiString;
+{ CPython's words for a format spec it cannot use: one letter too strange to be
+  a type (code), or a spec that does not parse (#0) }
+function PyBadSpec(const spec: AnsiString; code: Char; const typ: AnsiString): AnsiString;
 begin
-  Result := '';
-  j := 1;
-  while j <= Length(spec) do
-  begin
-    if spec[j] = Chr(123) then
-    begin
-      ns := j + 1;
-      while (j <= Length(spec)) and (spec[j] <> Chr(125)) do Inc(j);
-      nf := Copy(spec, ns, j - ns);
-      idx := -1;
-      if nf <> '' then
-      begin
-        idx := 0;
-        for k := 1 to Length(nf) do
-          if (nf[k] >= '0') and (nf[k] <= '9') then
-            idx := idx * 10 + (Ord(nf[k]) - Ord('0'))
-          else
-          begin idx := -1; Break; end;
-      end;
-      if idx < 0 then
-      begin
-        idx := argi;
-        Inc(argi);
-      end;
-      if (args = nil) or (idx >= args.count) then
-        raise Exception.Create('str.format: more placeholders than arguments');
-      Result := Result + pyvar_print_of(args.at(idx));
-      Inc(j);
-      Continue;
-    end;
-    Result := Result + spec[j];
-    Inc(j);
-  end;
+  if code <> #0 then
+    Result := 'Unknown format code ''' + code + ''' for object of type ''' + typ + ''''
+  else
+    Result := 'Invalid format specifier ''' + spec + ''' for object of type ''' + typ + '''';
 end;
 
-function PyFormatApply(const fmt: AnsiString; args: TPyList): AnsiString;
-var i, j, argi, useIdx, k, nArgs, depth: Integer; spec, fld, outS: AnsiString;
-    conv: Char;
-begin
-  outS := '';
-  nArgs := 0;
-  if args <> nil then nArgs := args.count;
-  argi := 0;
-  i := 1;
-  while i <= Length(fmt) do
-  begin
-    if (fmt[i] = '{') and (i < Length(fmt)) and (fmt[i + 1] = '{') then
-    begin outS := outS + '{'; Inc(i, 2); Continue; end;
-    if (fmt[i] = '}') and (i < Length(fmt)) and (fmt[i + 1] = '}') then
-    begin outS := outS + '}'; Inc(i, 2); Continue; end;
-    if fmt[i] = '{' then
-    begin
-      { A replacement field is `{[field][:spec]}`. The FIELD was previously
-        scanned past and thrown away, so `"{1}{0}".format(a, b)` substituted
-        left-to-right and printed the arguments in the WRONG ORDER, silently —
-        `{}` and `{0}{1}` agree with sequential substitution, which is why it
-        stayed invisible until an index actually reordered
-        (bug-nilpy-str-format-ignores-positional-indices). }
-      j := i + 1;
-      spec := '';
-      fld := '';
-      conv := ' ';
-      while (j <= Length(fmt)) and (fmt[j] <> '}') and (fmt[j] <> ':') do
-      begin fld := fld + fmt[j]; Inc(j); end;
-      { A `!r` / `!s` CONVERSION is part of the field text as scanned above, so
-        it used to end up in `fld`, make it non-numeric, and be silently
-        DROPPED: `"{!r}".format("s")` printed s where Python prints 's'. Split
-        it off before the field is interpreted — and note it also has to leave
-        `fld` empty rather than the literal '!r', or the automatic index would
-        be skipped. bug-nilpy-str-format-drops-the-r-conversion }
-      if (Length(fld) = 2) and (fld[1] = '!') and
-         ((fld[2] = 'r') or (fld[2] = 's')) then
-      begin
-        conv := fld[2];
-        fld := '';
-      end
-      else if (Length(fld) > 2) and (fld[Length(fld) - 1] = '!') and
-              ((fld[Length(fld)] = 'r') or (fld[Length(fld)] = 's')) then
-      begin
-        conv := fld[Length(fld)];
-        fld := Copy(fld, 1, Length(fld) - 2);
-      end;
-      if (j <= Length(fmt)) and (fmt[j] = ':') then
-      begin
-        Inc(j);
-        { brace-balanced: a spec may nest fields, `{:>{w}}` }
-        depth := 0;
-        while (j <= Length(fmt)) and ((fmt[j] <> '}') or (depth > 0)) do
-        begin
-          if fmt[j] = '{' then Inc(depth)
-          else if fmt[j] = '}' then Dec(depth);
-          spec := spec + fmt[j];
-          Inc(j);
-        end;
-      end;
-      { An all-digits field is an explicit index and does NOT advance the
-        automatic counter — Python numbers `{}` and `{N}` independently, which
-        is what makes `"{0}-{0}"` repeat one argument. A non-numeric field (a
-        NAMED one, `{name}`) needs kwargs, which this path does not carry, so
-        it keeps the previous sequential behaviour rather than erroring. }
-      useIdx := -1;
-      if fld <> '' then
-      begin
-        useIdx := 0;
-        for k := 1 to Length(fld) do
-          if (fld[k] >= '0') and (fld[k] <= '9') then
-            useIdx := useIdx * 10 + (Ord(fld[k]) - Ord('0'))
-          else
-          begin useIdx := -1; Break; end;
-      end;
-      if useIdx < 0 then
-      begin
-        useIdx := argi;
-        Inc(argi);
-      end;
-      if useIdx >= nArgs then
-        raise Exception.Create('str.format: more placeholders than arguments');
-      if Pos('{', spec) > 0 then spec := PyFormatExpandSpec(spec, args, argi);
-      { pyvar_print_of, NOT pystr_of: pystr_of answers '' for a CONTAINER
-        payload, so `"{}".format([1, 2])` produced an EMPTY string — silent, and
-        the value vanished rather than looking wrong. pyvar_print_of is the same
-        rendering print() uses, which is what str() means here. }
-      { a conversion WITH a spec, `{!r:>8}`: the spec applies to the repr, as
-        CPython does it -- the conversion arm used to drop the spec }
-      if (conv = 'r') and (spec <> '') then
-        outS := outS + pyformat_of(pyvar_repr(args.at(useIdx)), spec)
-      else if conv = 'r' then outS := outS + pyvar_repr(args.at(useIdx))
-      else if spec = '' then outS := outS + pyvar_print_of(args.at(useIdx))
-      else outS := outS + pyformat_of(args.at(useIdx), spec);
-      i := j + 1;
-      Continue;
-    end;
-    outS := outS + fmt[i];
-    Inc(i);
-  end;
-  PyFormatApply := outS;
-end;
+function PyFormatApply(const fmt: AnsiString; args: TPyList): AnsiString; forward;
 
 function pystr_format(const fmt: AnsiString; const a: Variant): AnsiString;
 var args: TPyList;
@@ -26091,6 +26169,275 @@ begin
     unreachable the moment it returns. Same shape as the `snap` release in
     pydict_update_from. }
   PXXObjRelease(Pointer(args));
+end;
+
+{ str.format with everything it can be given: positional arguments, names, and
+  fields that go on with attributes and items, `{a.b[c]!r:{w}}`. args is a list
+  (or None), kw any mapping (or None): format_map hands its own object over, so
+  a __missing__ or a class with __getitem__ is asked. }
+type
+  TPyFmtCtx = record
+    args, kw: Variant;
+    auto: Integer;                     { the next automatic index }
+    how: Integer;                      { 0 not yet known, 1 automatic, 2 by number }
+  end;
+
+function PyFmtAllDigits(const s: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := s <> '';
+  for k := 1 to Length(s) do
+    if (s[k] < '0') or (s[k] > '9') then Result := False;
+end;
+
+function PyFmtIndex(const s: AnsiString): Int64;
+var i: Integer;
+begin
+  Result := 0;
+  for i := 1 to Length(s) do
+  begin
+    if Result > 99999999999999999 then
+      raise ValueError.Create('Too many decimal digits in format string');
+    Result := Result * 10 + (Ord(s[i]) - Ord('0'));
+  end;
+end;
+
+function PyFmtFieldValue(const fld: AnsiString; var c: TPyFmtCtx): Variant;
+var i, j: Integer; idx: Int64; name: AnsiString; v, k: Variant;
+begin
+  i := 1;
+  while (i <= Length(fld)) and (fld[i] <> '.') and (fld[i] <> '[') do Inc(i);
+  name := Copy(fld, 1, i - 1);
+  if (name = '') or PyFmtAllDigits(name) then
+  begin
+    if name = '' then
+    begin
+      if c.how = 2 then
+        raise ValueError.Create('cannot switch from manual field specification to automatic field numbering');
+      c.how := 1;
+      idx := c.auto;
+      Inc(c.auto);
+    end
+    else
+    begin
+      if c.how = 1 then
+        raise ValueError.Create('cannot switch from automatic field numbering to manual field specification');
+      c.how := 2;
+      idx := PyFmtIndex(name);
+    end;
+    if pyvartag(c.args) <> 7 then
+      raise ValueError.Create('Format string contains positional fields');
+    if idx >= TPyList(pyvarobj(c.args)).count then
+      raise IndexError.Create('Replacement index ' + pystr_of(idx) +
+                              ' out of range for positional args tuple');
+    v := TPyList(pyvarobj(c.args)).at(idx);
+  end
+  else
+  begin
+    k := name;
+    if pyvartag(c.kw) <> 7 then PyKeyError(k);
+    v := pyvar_getitem(c.kw, k);
+  end;
+  while i <= Length(fld) do
+  begin
+    j := i + 1;
+    if fld[i] = '.' then
+    begin
+      while (j <= Length(fld)) and (fld[j] <> '.') and (fld[j] <> '[') do Inc(j);
+      name := Copy(fld, i + 1, j - i - 1);
+      if name = '' then raise ValueError.Create('Empty attribute in format string');
+      v := pydynattr_get_v(v, name);
+      i := j;
+    end
+    else if fld[i] = '[' then
+    begin
+      while (j <= Length(fld)) and (fld[j] <> ']') do Inc(j);
+      if j > Length(fld) then
+        raise ValueError.Create('expected ''}'' before end of string');
+      name := Copy(fld, i + 1, j - i - 1);
+      if name = '' then raise ValueError.Create('Empty attribute in format string');
+      if PyFmtAllDigits(name) then k := PyFmtIndex(name) else k := name;
+      v := pyvar_getitem(v, k);
+      i := j + 1;
+    end
+    else
+      raise ValueError.Create('Only ''.'' or ''['' may follow '']'' in format field specifier');
+  end;
+  Result := v;
+end;
+
+function PyFormatFields(const fmt: AnsiString; var c: TPyFmtCtx; depth: Integer): AnsiString;
+var i, j, nest, st: Integer; fld, spec: AnsiString; conv, ob, cb: Char;
+    v: Variant; sb: TPyStrBuf;
+begin
+  if depth < 0 then raise ValueError.Create('Max string recursion exceeded');
+  ob := Chr(123); cb := Chr(125);
+  PyBufInit(sb);
+  i := 1;
+  while i <= Length(fmt) do
+  begin
+    if (fmt[i] <> ob) and (fmt[i] <> cb) then
+    begin
+      st := i;
+      while (i <= Length(fmt)) and (fmt[i] <> ob) and (fmt[i] <> cb) do Inc(i);
+      PyBufAdd(sb, Copy(fmt, st, i - st));
+      Continue;
+    end;
+    if (i < Length(fmt)) and (fmt[i + 1] = fmt[i]) then
+    begin
+      PyBufAdd(sb, fmt[i]);
+      Inc(i, 2);
+      Continue;
+    end;
+    if fmt[i] = cb then
+      raise ValueError.Create('Single ''' + cb + ''' encountered in format string');
+    if i = Length(fmt) then
+      raise ValueError.Create('Single ''' + ob + ''' encountered in format string');
+    { the field's name; a bracketed key may hold any character }
+    Inc(i);
+    j := i;
+    while (j <= Length(fmt)) and (fmt[j] <> cb) and (fmt[j] <> '!') and (fmt[j] <> ':') do
+    begin
+      if fmt[j] = ob then
+        raise ValueError.Create('unexpected ''' + ob + ''' in field name');
+      if fmt[j] = '[' then
+        while (j < Length(fmt)) and (fmt[j] <> ']') do Inc(j);
+      Inc(j);
+    end;
+    fld := Copy(fmt, i, j - i);
+    if j > Length(fmt) then
+      raise ValueError.Create('expected ''' + cb + ''' before end of string');
+    conv := #0;
+    if fmt[j] = '!' then
+    begin
+      if j + 1 > Length(fmt) then
+        raise ValueError.Create('end of string while looking for conversion specifier');
+      conv := fmt[j + 1];
+      Inc(j, 2);
+      if j > Length(fmt) then
+        raise ValueError.Create('unmatched ''' + ob + ''' in format spec');
+      if (fmt[j] <> ':') and (fmt[j] <> cb) then
+        raise ValueError.Create('expected '':'' after conversion specifier');
+    end;
+    spec := '';
+    if fmt[j] = ':' then
+    begin
+      Inc(j);
+      st := j;
+      nest := 0;
+      while (j <= Length(fmt)) and ((fmt[j] <> cb) or (nest > 0)) do
+      begin
+        if fmt[j] = ob then Inc(nest)
+        else if fmt[j] = cb then Dec(nest);
+        Inc(j);
+      end;
+      if j > Length(fmt) then
+        raise ValueError.Create('expected ''' + cb + ''' before end of string');
+      spec := Copy(fmt, st, j - st);
+    end;
+    v := PyFmtFieldValue(fld, c);
+    if conv = 'r' then v := pyvar_repr(v)
+    else if conv = 's' then v := pyvar_print_of(v)
+    else if conv = 'a' then v := pyascii_v(v)
+    else if conv <> #0 then
+      raise ValueError.Create('Unknown conversion specifier ' + conv);
+    { the outer field is numbered before the ones in its spec }
+    if Pos(ob, spec) > 0 then spec := PyFormatFields(spec, c, depth - 1);
+    if spec = '' then PyBufAdd(sb, pyvar_print_of(v))
+    else PyBufAdd(sb, pyformat_of(v, spec));
+    i := j + 1;
+  end;
+  Result := PyBufStr(sb);
+end;
+
+function PyFormatApply(const fmt: AnsiString; args: TPyList): AnsiString;
+var c: TPyFmtCtx;
+begin
+  c.args := args;
+  c.kw := pynone;
+  c.auto := 0;
+  c.how := 0;
+  Result := PyFormatFields(fmt, c, 1);
+end;
+
+{ the call so far: [the string, the positional ones, the named ones] }
+function pyfmt_beginv(const v: Variant): Variant;
+var l, a: TPyList; d: TPyDict;
+begin
+  l := TPyList.Create;
+  l.append(v);
+  a := TPyList.Create;
+  l.append(a);
+  PXXObjRelease(Pointer(a));
+  d := TPyDict.Create;
+  l.append(d);
+  PXXObjRelease(Pointer(d));
+  Result := l;
+  PXXObjRelease(Pointer(l));
+end;
+
+function pyfmt_begin(const fmt: AnsiString): Variant;
+var v: Variant;
+begin
+  v := fmt;
+  Result := pyfmt_beginv(v);
+end;
+
+function pyfmt_pos(const c, v: Variant): Variant;
+begin
+  TPyList(pyvarobj(TPyList(pyvarobj(c)).at(1))).append(v);
+  Result := c;
+end;
+
+function pyfmt_star(const c, v: Variant): Variant;
+begin
+  TPyList(pyvarobj(TPyList(pyvarobj(c)).at(1))).extend(v);
+  Result := c;
+end;
+
+function pyfmt_name(const c: Variant; const name: AnsiString; const v: Variant): Variant;
+var d: TPyDict;
+begin
+  d := TPyDict(pyvarobj(TPyList(pyvarobj(c)).at(2)));
+  if d.indexof(name) >= 0 then
+    raise TypeError.Create('str.format() got multiple values for keyword argument ''' + name + '''');
+  d.store(name, v);
+  Result := c;
+end;
+
+function pyfmt_map(const c, m: Variant): Variant;
+var ks: TPyList; i: Integer; k: Variant;
+begin
+  ks := TPyList.Create;
+  ks.extend(m);
+  for i := 0 to ks.count - 1 do
+  begin
+    k := ks.at(i);
+    pyfmt_name(c, pystr_of(k), pyvar_getitem(m, k));
+  end;
+  PXXObjRelease(Pointer(ks));
+  Result := c;
+end;
+
+function pyfmt_end(const c: Variant): AnsiString;
+var f: TPyFmtCtx; l: TPyList;
+begin
+  l := TPyList(pyvarobj(c));
+  f.args := l.at(1);
+  f.kw := l.at(2);
+  f.auto := 0;
+  f.how := 0;
+  Result := PyFormatFields(pystr_of(l.at(0)), f, 1);
+end;
+
+function pystr_format_map(const fmt: AnsiString; const map: Variant): AnsiString;
+var c: TPyFmtCtx;
+begin
+  c.args := pynone;
+  c.kw := map;
+  c.auto := 0;
+  c.how := 0;
+  Result := PyFormatFields(fmt, c, 1);
 end;
 
 function pypercent_format(const fmt: AnsiString; const args: Variant): AnsiString;
@@ -26591,7 +26938,7 @@ begin
       try/except around a format could not run its handler and everything after
       the call was lost — the same "must be catchable" rule already applied to
       missing operators (bug-nilpy-thousands-separator-format-spec-unsupported). }
-    raise ValueError.Create('unsupported format spec "' + spec + '"');
+    raise ValueError.Create(PyBadSpec(spec, #0, 'int'));
   if bigDec <> '' then
   begin
     case kind of
@@ -26602,7 +26949,7 @@ begin
       'b': body := PyDecToRadix(bigDec, 1, False);
       'c': raise OverflowError.Create('%c arg not in range(0x110000)');
     else
-      raise ValueError.Create('unsupported format spec "' + spec + '"');
+      raise ValueError.Create(PyBadSpec(spec, kind, 'int'));
     end;
   end
   else
@@ -26621,7 +26968,7 @@ begin
         PyCpToUtf8(body, i);
       end;
   else
-    raise ValueError.Create('unsupported format spec "' + spec + '"');
+    raise ValueError.Create(PyBadSpec(spec, kind, 'int'));
   end;
   { Assemble as sign + prefix + zeros + digits, which is the order Python uses:
     `{42:#010x}` is 0x0000002a — the zero padding sits INSIDE the 0x, not before
@@ -26714,7 +27061,10 @@ begin
       were converted: a bad spec on a STRING still aborted the process, so a
       try/except around the format could not run and everything after it was
       lost (bug-nilpy-format-spec-string-precision-and-halt). }
-    raise ValueError.Create('unsupported format spec "' + spec + '" for a string');
+    begin
+      if p = Length(spec) then raise ValueError.Create(PyBadSpec(spec, spec[p], 'str'));
+      raise ValueError.Create(PyBadSpec(spec, #0, 'str'));
+    end;
   { a string left-aligns by default, unlike a number }
   if align = #0 then align := '<';
   Result := PyFmtPadEx('', PyFmtPrec(s, hasPrec, prec), width, fill, align);
@@ -26988,7 +27338,7 @@ begin
   if p <= Length(spec) then begin kind := spec[p]; Inc(p); hasKind := True; end;
   if p <= Length(spec) then
     { catchable, not Halt — see the integer overload }
-    raise ValueError.Create('unsupported format spec "' + spec + '"');
+    raise ValueError.Create(PyBadSpec(spec, #0, 'float'));
   { No explicit TYPE and no precision — `{:,}`, `{:10}` — is Python's GENERAL
     form, not fixed-point with 6 decimals: `"{:,}".format(1234.5)` is `1,234.5`,
     not `1,234.500000`. Only reachable once a spec exists but names no type,
@@ -27032,7 +27382,7 @@ begin
     else body := PyFloatStr(d)
   else if kind = 's' then body := PyFloatStr(d)
   else
-    raise ValueError.Create('unsupported format spec "' + spec + '"');
+    raise ValueError.Create(PyBadSpec(spec, kind, 'float'));
   lead := '';
   if (Length(body) > 0) and (body[1] = '-') then
   begin

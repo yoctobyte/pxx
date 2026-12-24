@@ -3710,6 +3710,43 @@ begin
     end;
 end;
 
+{ `def f(a, b=2, /, c=3, **kw)`: the slash is a marker, not a parameter (PEP
+  570), and every scan of a parameter list would have to step over it, so it
+  goes here. What is lost is what a bare `*` loses too, the refusal: a, b can
+  also be passed by name, and with a `**kw` such a name binds the parameter
+  where CPython puts it in kw. }
+procedure PySlashMarkers(lo: Integer);
+var i, k, depth: Integer;
+begin
+  i := lo;
+  while i + 2 < TokCount do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      depth := 0;
+      k := i + 2;
+      while k < TokCount do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
+        begin
+          Dec(depth);
+          if depth = 0 then Break;
+        end
+        else if (depth = 1) and (Tokens[k].Kind = tkSlash) and
+                (Tokens[k - 1].Kind = tkComma) and (k + 1 < TokCount) and
+                (Tokens[k + 1].Kind in [tkComma, tkRParen]) then
+        begin
+          RemoveTokens(k - 1, 2);      { the comma before it and the slash }
+          Break;
+        end;
+        Inc(k);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PyLexAll(SupportLineNumbers: Boolean);
 var
   P: Integer;
@@ -4515,6 +4552,7 @@ begin
 
   PyEmitToken(tkEOF, 0, SrcLine, '');
   PyNoteStreamsMove(streamBase);
+  PySlashMarkers(streamBase);
   PySubLower(streamBase);
   PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);

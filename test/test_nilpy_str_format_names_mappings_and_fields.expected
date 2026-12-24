@@ -1,0 +1,31 @@
+1-  two
+9-    x [1]-    y
+p 5 q
+1 2 3 0ab
+7 8
+0003 2.50 seven {}
+3 [1, 2.5] ba
+é     |'é'   |  é   |'\xe9'
+1 2 3 4 5 6 7 8 9 10
+f 1 2 k 123
+1 <b> 1-  two
+True x no {braces}
+s 1
+own 1 2
+'q' ['3', '  3']
+False
+KeyError 'nope'
+KeyError 'nope'
+ValueError cannot switch from automatic field numbering to manual field specification
+ValueError cannot switch from manual field specification to automatic field numbering
+IndexError Replacement index 2 out of range for positional args tuple
+ValueError Single '{' encountered in format string
+ValueError Single '}' encountered in format string
+ValueError expected '}' before end of string
+ValueError Unknown conversion specifier x
+ValueError Empty attribute in format string
+AttributeError 'P' object has no attribute 'zz'
+ValueError expected '}' before end of string
+ValueError Only '.' or '[' may follow ']' in format field specifier
+ValueError Max string recursion exceeded
+790

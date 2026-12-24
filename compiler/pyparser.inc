@@ -1714,6 +1714,9 @@ end;
 
 function PyStarOperandAsList(node, listCi: Integer): Integer; forward;
 function PyKwTakeCall(const fn: AnsiString; head: Integer; tk: TTypeKind): Integer; forward;
+function PyCallArgCountAt(parenTok: Integer): Integer; forward;
+function PyCallHasStarArgAt(parenTok: Integer): Boolean; forward;
+function PyCallHasKwArgAt(parenTok: Integer): Boolean; forward;
 { PyNewContainerTemp is forward-declared in pasparser_*.inc, which is included first
   and now calls it (the leading `**d` lowering). Re-forwarding it here is an FPC
   seed error -- "Function is already declared Public/Forward" -- since FPC is
@@ -6223,6 +6226,8 @@ begin
   else if CaseEqual(mname, 'format') then
     { one or two positional arguments — see the -6 case in PyParseStrMethod }
     begin pname := 'pystr_format'; retTk := tyAnsiString; wantArgs := -6; end
+  else if CaseEqual(mname, 'format_map') then
+    begin pname := 'pystr_format_map'; retTk := tyAnsiString; wantArgs := 1; end
   else if CaseEqual(mname, 'isspace') then
     begin pname := 'pystr_isspace'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'isascii') then
@@ -13500,120 +13505,91 @@ end;
 
   The `!r` / `:spec` tail is preserved untouched — only the NAME part in front
   of it is rewritten — and `{{` / `}}` escapes are stepped over. }
-{ One field NAME as PyFormatRenumber rewrites it: '' takes the next automatic
-  index, digits stay, a keyword name becomes the slot its value landed in. }
-function PyFormatRenumberName(const nm: AnsiString; var names: array of AnsiString;
-                              nNames, nPos: Integer; var autoIdx: Integer): AnsiString;
-var k: Integer; allDigits: Boolean;
+{ Does the argument list of a `.format(` hold more than a few plain values: a
+  name, a `*` or `**`, or more than eight? }
+function PyFormatArgsAreMany(parenTok: Integer): Boolean;
 begin
-  if nm = '' then
-  begin
-    Result := AIntToStr(autoIdx);
-    Inc(autoIdx);
-    Exit;
-  end;
-  allDigits := True;
-  for k := 1 to Length(nm) do
-    if (nm[k] < '0') or (nm[k] > '9') then allDigits := False;
-  if allDigits then begin Result := nm; Exit; end;
-  for k := 0 to nNames - 1 do
-    if names[k] = nm then
-    begin
-      Result := AIntToStr(nPos + k);
-      Exit;
-    end;
-  Error('Nil Python: .format() has no keyword argument named ' + nm);
+  Result := PyCallHasStarArgAt(parenTok) or PyCallHasKwArgAt(parenTok) or
+            (PyCallArgCountAt(parenTok) > 8);
 end;
 
-function PyFormatRenumber(const fmt: AnsiString; var names: array of AnsiString;
-                          nNames, nPos: Integer): AnsiString;
-var i, j, fieldStart, autoIdx, depth, ns: Integer;
-    nm, tail, ob, cb, outer, nested: AnsiString;
-begin
-  { The braces are Chr(123)/Chr(125), never quoted characters: THIS DIALECT
-    NESTS BRACE COMMENTS, so a quoted brace opens one and the file stops
-    parsing hundreds of lines later ("unexpected character"). PyParseSetComp
-    carries the same warning for the same reason. }
-  ob := Chr(123); cb := Chr(125);
-  Result := '';
-  autoIdx := 0;
-  i := 1;
-  while i <= Length(fmt) do
+{ `s.format(a, *b, k=v, **d)` as nested calls, each taking what the one inside
+  it returns and one argument more:
+    pyfmt_end(pyfmt_map(pyfmt_name(pyfmt_star(pyfmt_pos(pyfmt_begin(s), a), b), 'k', v), d))
+  so the string and the arguments are evaluated left to right, nothing is
+  hoisted out of the expression, and the names are looked up when it runs.
+  dyn: the receiver may be an object with a format method of its own, so
+  pyfmt_call ends it and gives a string or whatever that method returns. }
+function PyParseFormatCall(baseNode: Integer; dyn: Boolean): Integer;
+var acc, a2, nm, node, stars: Integer; fn: AnsiString; named: Boolean;
+
+  function Call(const pn: AnsiString; head: Integer; tk: TTypeKind): Integer;
+  var pi: Integer;
   begin
-    if (fmt[i] = ob) and (i < Length(fmt)) and (fmt[i + 1] = ob) then
-    begin
-      Result := Result + ob + ob;
-      Inc(i, 2);
-      Continue;
-    end;
-    if (fmt[i] = cb) and (i < Length(fmt)) and (fmt[i + 1] = cb) then
-    begin
-      Result := Result + cb + cb;
-      Inc(i, 2);
-      Continue;
-    end;
-    if fmt[i] <> ob then
-    begin
-      Result := Result + fmt[i];
-      Inc(i);
-      Continue;
-    end;
-    { a FIELD: name, then an optional !conv and :spec }
-    Inc(i);
-    fieldStart := i;
-    while (i <= Length(fmt)) and (fmt[i] <> cb) and (fmt[i] <> '!') and
-          (fmt[i] <> ':') do
-      Inc(i);
-    nm := Copy(fmt, fieldStart, i - fieldStart);
-    { the !conv:spec TAIL, brace-balanced: a spec may hold NESTED fields (a
-      width taken from an argument, say), and stopping at the first close
-      brace cut the spec in half and left a stray brace behind }
-    j := i;
-    depth := 0;
-    while (j <= Length(fmt)) and ((fmt[j] <> cb) or (depth > 0)) do
-    begin
-      if fmt[j] = ob then Inc(depth)
-      else if fmt[j] = cb then Dec(depth);
-      Inc(j);
-    end;
-    tail := Copy(fmt, i, j - i);
-    if j <= Length(fmt) then Inc(j);        { step over the close brace }
-    i := j;
-    { the OUTER field is numbered first, then the nested ones left to right --
-      CPython's order, so an automatic outer field and an automatic nested
-      width take indices 0 and 1 in that order }
-    outer := PyFormatRenumberName(nm, names, nNames, nPos, autoIdx);
-    nested := '';
-    j := 1;
-    while j <= Length(tail) do
-    begin
-      if tail[j] = ob then
-      begin
-        ns := j + 1;
-        while (j <= Length(tail)) and (tail[j] <> cb) do Inc(j);
-        nested := nested + ob +
-                  PyFormatRenumberName(Copy(tail, ns, j - ns), names, nNames,
-                                       nPos, autoIdx) + cb;
-        Inc(j);
-        Continue;
-      end;
-      nested := nested + tail[j];
-      Inc(j);
-    end;
-    Result := Result + ob + outer + nested + cb;
+    pi := FindProc(pn);
+    if pi < 0 then Error('Nil Python: pylib (' + pn + ') not loaded');
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := pi;
+    ASTTk[Result] := Ord(tk);
+    ASTLeft[Result] := head;
   end;
+
+  function Arg(e, rest: Integer): Integer;
+  begin
+    Result := AllocNode(AN_ARG);
+    ASTLeft[Result] := e;
+    ASTRight[Result] := rest;
+  end;
+
+begin
+  named := False;
+  if dyn then acc := Call('pyfmt_beginv', Arg(baseNode, -1), tyVariant)
+  else acc := Call('pyfmt_begin', Arg(baseNode, -1), tyVariant);
+  while CurTok.Kind <> tkRParen do
+  begin
+    stars := 0;
+    nm := -1;
+    while CurTok.Kind = tkStar do begin Inc(stars); Next; end;
+    if (stars = 0) and (CurTok.Kind = tkIdent) and (TokPos < TokCount) and
+       (Tokens[TokPos].Kind = tkAssign) then
+    begin
+      nm := AllocNode(AN_STR_LIT);
+      ASTSOffset[nm] := StoredName(CurTok.SVal);
+      ASTSLen[nm] := Length(CurTok.SVal);
+      ASTTk[nm] := Ord(tyString);
+      Next;
+      Next;
+      named := True;
+    end
+    else if (stars = 0) and named then
+      Error('positional argument follows keyword argument');
+    if stars = 2 then named := True;
+    if PyBareGenExprAhead then node := PyParseCompExprValue(False)
+    else
+    begin
+      PyParseBoolExpr;
+      node := CurASTNode;
+    end;
+    a2 := Arg(node, -1);
+    if nm >= 0 then begin fn := 'pyfmt_name'; a2 := Arg(nm, a2); end
+    else if stars = 1 then fn := 'pyfmt_star'
+    else if stars = 2 then fn := 'pyfmt_map'
+    else fn := 'pyfmt_pos';
+    acc := Call(fn, Arg(acc, a2), tyVariant);
+    if CurTok.Kind <> tkComma then Break;
+    Next;
+  end;
+  Expect(tkRParen, ')');
+  if dyn then Result := Call('pyfmt_call', Arg(acc, -1), tyVariant)
+  else Result := Call('pyfmt_end', Arg(acc, -1), tyAnsiString);
+  LastExprTk := IntToTypeKind(ASTTk[Result]);
 end;
 
 function PyParseStrMethod(baseNode: Integer; const mname: AnsiString): Integer;
 var pname: AnsiString;
     retTk: TTypeKind;
     procIdx, callNode, argNode, lastArg, i, k, wantArgs: Integer;
-    kwNames: array[0..15] of AnsiString;   { `.format(k=3)` field names, in order }
-    kwCount, nPos: Integer;
-    newFmt: AnsiString;
 begin
-  kwCount := 0;
-  nPos := 0;
   if not PyStrMethodInfo(mname, pname, retTk, wantArgs) then
     Error('Nil Python: unsupported str method .' + mname + '() (have: upper, '
       + 'lower, strip, lstrip, rstrip, startswith, endswith, find, isspace, '
@@ -13645,6 +13621,11 @@ begin
   lastArg := argNode;
 
   Expect(tkLParen, '(');
+  if (wantArgs = -6) and PyFormatArgsAreMany(TokPos - 2) then
+  begin
+    Result := PyParseFormatCall(baseNode, False);
+    Exit;
+  end;
   i := 0;
   if wantArgs = -4 then
   begin
@@ -13720,36 +13701,6 @@ begin
       Next;                              { the name }
       Next;                              { the '=' }
     end;
-    { `"{k}".format(k=3)` — a NAMED field. The name is recorded and the `k=`
-      consumed, so the VALUE lands in the positional slot the renumbering below
-      points the field at. Without this the bare `k` was parsed as an
-      expression and the error blamed the caller's own code
-      ("undefined variable (k)") for what is a field name.
-      bug-nilpy-str-format-refuses-keyword-fields }
-    if (wantArgs = -6) and (CurTok.Kind = tkIdent) and
-       (TokPos < TokCount) and (Tokens[TokPos].Kind = tkAssign) then
-    begin
-      if kwCount > High(kwNames) then
-        Error('Nil Python: .format() takes at most 16 keyword fields; '
-              + 'use an f-string');
-      kwNames[kwCount] := CurTok.SVal;
-      Inc(kwCount);
-      Next;                              { the name }
-      Next;                              { the '=' }
-    end
-    else if wantArgs = -6 then
-    begin
-      { `.format(**d)` — the keys are a RUN-TIME fact and the renumbering is a
-        compile-time rewrite, so it refuses rather than guessing. Same call the
-        arity ceiling makes. }
-      if CurTok.Kind = tkStar then
-        Error('Nil Python: .format(**mapping) is not supported; '
-              + 'use an f-string or name the fields');
-      if kwCount > 0 then
-        Error('Nil Python: a positional argument after a keyword field in '
-              + '.format() is not valid Python');
-      Inc(nPos);
-    end;
     { A bare generator expression as an argument — `"\n".join(x for x in it)`.
       Detected BEFORE the EXPR is parsed, because the EXPR references the loop
       variable, which is not in scope until the `for`. PyParseCompExprValue
@@ -13768,20 +13719,6 @@ begin
     else Break;
   end;
   Expect(tkRParen, ')');
-  { …and rewrite the LITERAL's named fields to the indices those values landed
-    at. In place on the receiver node, before the call is built, so every arity
-    rung below sees an ordinary positional format string. }
-  if kwCount > 0 then
-  begin
-    if ASTKind[baseNode] <> AN_STR_LIT then
-      Error('Nil Python: .format() with named fields needs a literal format '
-            + 'string (the field names are resolved at compile time); '
-            + 'use an f-string');
-    newFmt := PyFormatRenumber(PyRawName(ASTSOffset[baseNode], ASTSLen[baseNode]),
-                               kwNames, kwCount, nPos);
-    ASTSOffset[baseNode] := StoredName(newFmt);
-    ASTSLen[baseNode] := Length(newFmt);
-  end;
   Result := PyStrMethodFinish(mname, argNode, lastArg, i);
 end;
 
@@ -17861,6 +17798,7 @@ begin
     has it. See pysys_setswitchinterval's header in pylib.pas. }
   else if dotted = 'sys.setswitchinterval' then Result := 'pysys_setswitchinterval'
   else if dotted = 'sys.getswitchinterval' then Result := 'pysys_getswitchinterval'
+  else if dotted = 'sys.exc_info' then Result := 'pysys_exc_info'
   else if dotted = 'sys.stdin.read' then Result := 'pystdin_read'
   else if dotted = 'sys.stdin.readline' then Result := 'pystdin_readline'
   else if dotted = 'sys.stdin.isatty' then Result := 'pystdin_isatty'
@@ -19071,6 +19009,53 @@ begin
   ASTTk[Result] := UFldTk[fi];
 end;
 
+{ Is pname, in class c, one of the Pascal properties of the runtime's exception
+  root (Message, FMessage, HelpContext)? Python's exceptions have none of them.
+  The lookup ignores case, so `rec.message = "x"` on any object at all was a
+  write into an exception's msg field: memory of whatever that object was. }
+function PyIsPascalExcProp(c: Integer; const pname: AnsiString): Boolean;
+var root, p: Integer;
+begin
+  Result := False;
+  p := FindUProp(c, pname);
+  if p < 0 then Exit;
+  root := PyLibBaseExceptionCi;
+  if root < 0 then Exit;
+  if UClsParent[root] >= 0 then root := UClsParent[root];
+  Result := (p >= UClsPBase[root]) and (p < UClsPBase[root] + UClsPCount[root]);
+end;
+
+{ Can pylib's PyPropertySet make every store to this property? It goes by the
+  class the object has, so it needs no guess; it serves a Python setter whose
+  parameter is a variant, an int, a float, a str or a bool. }
+function PyPropStoresAtRunTime(const pname: AnsiString): Boolean;
+var c, m, pi: Integer;
+begin
+  Result := False;
+  for c := 0 to UClsCount - 1 do
+  begin
+    if UClsIsRecord[c] then Continue;
+    if FindUProp(c, pname) < 0 then Continue;
+    if PyIsPascalExcProp(c, pname) then Continue;
+    m := FindUMeth(c, '__prop_set_' + pname);
+    if m < 0 then
+    begin
+      { no setter: pylib says so -- of a Python getter; a Pascal property is not its }
+      if FindUMeth(c, '__prop_get_' + pname) < 0 then begin Result := False; Exit; end;
+      Result := True;
+      Continue;
+    end;
+    pi := UMthProc_[m];
+    if (Procs[pi].ParamCount <> 2) or (Procs[pi].RetType <> tyVariant) or
+       not (Procs[pi].Params[1].TypeKind in [tyVariant, tyInteger, tyInt64, tyDouble, tyAnsiString, tyBoolean]) then
+    begin
+      Result := False;
+      Exit;
+    end;
+    Result := True;
+  end;
+end;
+
 { `v.prop` where `v` is a VARIANT and `prop` is a PROPERTY (a Python @property
   with its @prop.setter) rather than a field: unbox the slot and hard-cast it to
   the class that declares the property, so the CLASS-TYPED member path — which
@@ -19097,7 +19082,7 @@ end;
 function PyMakeVariantPropRecv(baseNode: Integer; const pname: AnsiString;
                                var ci: Integer; forStore: Boolean;
                                var ambig: Boolean): Integer;
-var c, root, unboxArg, unboxCall: Integer;
+var c, root, unboxArg, unboxCall, noArg, noArg2, pairN: Integer;
 begin
   Result := -1;
   ci := -1;
@@ -19110,10 +19095,12 @@ begin
     claims the name. }
   for c := 0 to UClsCount - 1 do
     if (not UClsIsRecord[c]) and (FindUField(c, pname) >= 0) then Exit;
+  if forStore and PyPropStoresAtRunTime(pname) then Exit;
   for c := 0 to UClsCount - 1 do
   begin
     if UClsIsRecord[c] then Continue;
     if FindUProp(c, pname) < 0 then Continue;
+    if PyIsPascalExcProp(c, pname) then Continue;
     if root < 0 then root := c
     else if IsSubclassOf(root, c) then root := c        { c is the more basic }
     else if not IsSubclassOf(c, root) then
@@ -19156,11 +19143,51 @@ begin
   if ASTIVal[unboxCall] < 0 then Error('Nil Python: pylib (pyvarobj) not loaded');
   ASTTk[unboxCall] := Ord(tyPointer);
   ASTLeft[unboxCall] := unboxArg;
+  { ...once it is known to be one: any other object has no such property, and
+    the cast would read or write whatever it has at that place }
+  noArg2 := AllocNode(AN_ARG);
+  ASTLeft[noArg2] := AllocNode(AN_STR_LIT);
+  ASTSOffset[ASTLeft[noArg2]] := StoredName(pname);
+  ASTSLen[ASTLeft[noArg2]] := Length(pname);
+  ASTTk[ASTLeft[noArg2]] := Ord(tyString);
+  ASTRight[noArg2] := -1;
+  noArg := AllocNode(AN_ARG);
+  ASTLeft[noArg] := baseNode;
+  ASTRight[noArg] := noArg2;
+  pairN := AllocNode(AN_PAIR);
+  ASTLeft[pairN] := unboxCall;
+  ASTRight[pairN] := AllocNode(AN_CALL);
+  ASTIVal[ASTRight[pairN]] := FindProc('pyprop_none');
+  if ASTIVal[ASTRight[pairN]] < 0 then Error('Nil Python: pylib (pyprop_none) not loaded');
+  ASTTk[ASTRight[pairN]] := Ord(tyPointer);
+  ASTLeft[ASTRight[pairN]] := noArg;
+  unboxCall := AllocNode(AN_TERNARY);
+  ASTLeft[unboxCall] := PyMakeVariantIsTest(baseNode, root);
+  ASTRight[unboxCall] := pairN;
+  ASTTk[unboxCall] := Ord(tyPointer);
   Result := AllocNode(AN_CLASS_CAST);
   ASTLeft[Result] := unboxCall;
   ASTIVal[Result] := root;
   ASTTk[Result]   := Ord(tyClass);
   ci := root;
+end;
+
+{ `v.prop` READ where class ci has that property: its getter when the object is
+  one, else what the object's own class says. recv is PyMakeVariantPropRecv's
+  cast. -1: no plain getter (an indexed property), the caller goes on with recv. }
+function PyMakeVariantPropRead(baseNode, recv, ci: Integer; const pname: AnsiString): Integer;
+var rd, pairN: Integer;
+begin
+  Result := -1;
+  rd := PyMakePropRead(recv, pname);
+  if rd < 0 then Exit;
+  pairN := AllocNode(AN_PAIR);
+  ASTLeft[pairN] := PyForceVariant(rd);
+  ASTRight[pairN] := PyForceVariant(PyMakeDynAttrGet(baseNode, pname));
+  Result := AllocNode(AN_TERNARY);
+  ASTLeft[Result] := PyMakeVariantIsTest(baseNode, ci);
+  ASTRight[Result] := pairN;
+  ASTTk[Result] := Ord(tyVariant);
 end;
 
 { Force a node to Variant. A scalar goes through pyvar_id, whose parameter is a
@@ -25961,6 +25988,16 @@ begin
     ASTTk[unboxCall] := Ord(tyAnsiString);
     ASTLeft[unboxCall] := unboxArg;
     Result := PyParseStrMethod(unboxCall, mname);
+    Exit;
+  end;
+  { `v.format(k=1)` where a class here has a format method too: the arms below
+    are chosen by argument count, and names, `*` and `**` have none. The
+    arguments are collected once and the receiver is asked at run time. }
+  if CaseEqual(mname, 'format') and (CurTok.Kind = tkLParen) and
+     PyFormatArgsAreMany(TokPos - 1) then
+  begin
+    Next;
+    Result := PyParseFormatCall(baseNode, True);
     Exit;
   end;
   { A FLOAT method on a variant receiver, when no class declares the name —
@@ -41870,7 +41907,7 @@ end;
 
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
-    name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase: Integer; tk: TTypeKind;
+    name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase, delTwin: Integer; tk: TTypeKind;
     unpStar: Boolean;   { the unsupported-unpack diagnostic below }
     annSig: Integer;   { Callable signature of an annotated target, or -1 }
     cbSig, cbCode, cbThunk, cbNode: Integer;   { callable value into a procedural SLOT }
@@ -42500,6 +42537,23 @@ begin
     ci := FindUClass('TPyDict');
     symIdx := -1;
     if ci >= 0 then symIdx := FindUMeth(ci, 'fetch');
+    { `del o.name` where no statement stores that name: the read is the dynamic
+      one, and its twin deletes (AttributeError when it is not there) }
+    if ASTKind[delBase] = AN_CALL then
+    begin
+      if ASTIVal[delBase] = FindProc('pydynattr_get_v') then
+        delTwin := FindProc('pydynattr_del_v')
+      else if ASTIVal[delBase] = FindProc('pydynattr_get') then
+        delTwin := FindProc('pydynattr_del')
+      else delTwin := -1;
+      if delTwin >= 0 then
+      begin
+        ASTIVal[delBase] := delTwin;
+        ASTTk[delBase] := Ord(tyUnknown);
+        Result := delBase;
+        Exit;
+      end;
+    end;
     if (symIdx < 0) or (ASTKind[delBase] <> AN_CALL) or
        (ASTIVal[delBase] <> UMthProc_[symIdx]) then
       Error('Nil Python: del is supported on a dict subscript, a list index, '
@@ -64839,6 +64893,17 @@ begin
                         (PyAugBinTok(Tokens[TokPos].Kind) <> tkEOF));
         propRecvNode := PyMakeVariantPropRecv(node, fieldName, propRecvCi,
                                               propIsStore, propRecvAmbig);
+        indexNode := -1;
+        if (propRecvNode >= 0) and not propIsStore then
+          indexNode := PyMakeVariantPropRead(node, propRecvNode, propRecvCi, fieldName);
+        if indexNode >= 0 then
+        begin
+          Next;                        { the property's name }
+          node := indexNode;
+          tk := tyVariant;
+          recName := REC_NONE;
+          Continue;
+        end;
         if propRecvNode >= 0 then
         begin
           node := propRecvNode;

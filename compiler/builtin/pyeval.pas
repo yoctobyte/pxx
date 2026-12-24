@@ -435,6 +435,9 @@ function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
 { ...and the form for `o.m(a, *xs, k=v, **d)`: the keywords in a dict. }
 function pydyn_methd(const recv: Variant; const name: AnsiString;
                      args: TPyList; kw: TPyDict): Variant;
+{ .format() with names or stars on a receiver only known now: a string is
+  formatted, anything else has its own method called. }
+function pyfmt_call(const c: Variant): Variant;
 
 implementation
 
@@ -8042,6 +8045,15 @@ begin
     keys.Free;
   end;
   Result := PyDynMethL(recv, name, spec, args);
+end;
+
+function pyfmt_call(const c: Variant): Variant;
+var l: TPyList;
+begin
+  l := TPyList(pyvarobj(c));
+  if pyvar_is_strtag(l.at(0)) then Result := pyfmt_end(c)
+  else Result := pydyn_methd(l.at(0), 'format', TPyList(pyvarobj(l.at(1))),
+                             TPyDict(pyvarobj(l.at(2))));
 end;
 
 function pydyn_meth0(const recv: Variant; const name: AnsiString): Variant;

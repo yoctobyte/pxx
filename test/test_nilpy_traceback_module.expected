@@ -1,0 +1,28 @@
+ValueError: bad
+--
+Mine
+--
+KeyError: 'k'
+--
+['ValueError: x\ny\n'] ['TypeError: two\n']
+ValueError: root
+
+The above exception was the direct cause of the following exception:
+
+RuntimeError: top
+--
+['RuntimeError: top\n']
+ValueError: noted
+one
+two
+three
+--
+NoneType: None
+
+'Mine: to a file\n'
+ValueError: invalid literal for int() with base 10: 'x'
+ValueError: invalid literal for int() with base 10: 'x'
+ValueError: invalid literal for int() with base 10: 'x'
+
+Mine: second True
+[] []

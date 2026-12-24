@@ -1,0 +1,31 @@
+<Logger app (WARNING)> 0 30 True <RootLogger root (WARNING)>
+DEBUG   |app|x=5
+INFO    |app|two a b
+WARNING |app|7
+ERROR   |app|no args 100%
+ERROR   |app|failed
+Level 35|app|odd
+CRITICAL|app|done
+
+app 10 True
+app.db app True
+'INFO    |app.db.sql|from child\nERROR   |app.db.sql|shown\n'
+['1.2.3.4    INFO hello', '1.2.3.4 WARNING w'] <ListHandler (INFO)> True True
+INFO dollar $
+['bob extra 20 MainThread', 'ann adapted 3 30 MainThread']
+NOTICE 25 Level 33 20 INFO
+['n', 'on']
+INFO:root info
+INFO:goes up as well
+DEBUG:root:now
+WARNING:q:via root
+ValueError Unknown level: 'NOPE'
+ValueError Style must be one of: %,{,$
+ValueError Invalid format 'no field' for '%' style
+KeyError "Attempt to overwrite 'name' in LogRecord"
+NotImplementedError emit must be implemented by Handler subclasses
+ to file
+ 13 True
+<LogRecord: n, 20, /a/b.py, 12, "m %s"> m z b.py b 12 23
+L made
+True 30 50 %(levelname)s:%(name)s:%(message)s

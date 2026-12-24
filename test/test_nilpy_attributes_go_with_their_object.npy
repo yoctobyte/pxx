@@ -1,0 +1,65 @@
+# Attributes given to an object from outside went with it when it was freed? No:
+# the next object at the same address had them. And .message on any object at
+# all was a write into a field of the runtime exception class.
+class R:
+    def __init__(self, n):
+        self.n = n
+def mk(n, extra):
+    r = R(n)
+    if extra is not None:
+        for k in extra:
+            if k in r.__dict__:
+                print("stale", k, r.__dict__)
+            setattr(r, k, extra[k])
+    return r
+def use(n, extra):
+    r = mk(n, extra)
+    return r.n
+def direct(n):
+    r = R(n)
+    r.user = "x"
+    return r.n
+for i in range(4):
+    use(i, {"user": i})
+print("--")
+for i in range(3):
+    direct(i)
+q = R(9)
+print(q.__dict__, hasattr(q, "user"))
+class H:
+    def handle(self, r):
+        r.message = "m"
+        r.ip = 3
+def viah(n):
+    r = R(n)
+    H().handle(r)
+for i in range(3):
+    viah(i)
+q2 = R(10)
+print(q2.__dict__)
+def f(r):
+    r.message = "x"
+    return r.message
+def g(r):
+    r.msg = "y"
+    r.argsv = 3
+    r.HelpContext = 4
+    return r.msg, r.argsv, r.HelpContext
+r = R(1)
+r.a = 1
+print(f(r))
+print(r.message, r.a, r.__dict__)
+print(g(r), r.a)
+n = R(1)
+n.z = 1
+n.q = 5
+del n.q
+print(hasattr(n, "q"))
+n.r = 1
+n.t = [1, 2]
+del n.t[0]
+print(n.r, n.t)
+def f(v):
+    del v.r
+    return hasattr(v, "r")
+print(f(n))

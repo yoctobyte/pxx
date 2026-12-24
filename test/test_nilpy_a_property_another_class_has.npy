@@ -1,0 +1,64 @@
+# A property that only one class has, on an object of another: .up on a variant
+# was read and written at the place that class has it, whatever the object was.
+class B:
+    def __init__(self):
+        self._up = 5
+        self.pad = [1, 2]
+    @property
+    def up(self):
+        return self._up
+    @up.setter
+    def up(self, v):
+        self._up = v
+class A:
+    def __init__(self):
+        self.z = "zed"
+def put(o, v):
+    o.up = v
+    return o.up
+def get(o):
+    return o.up
+print(put(B(), 7))
+a = A()
+print(put(a, 9), a.z)
+try:
+    print(get(A()))
+except AttributeError as e:
+    print(e)
+class C2:
+    def __init__(self):
+        self.n = 0
+        self.lst = []
+    @property
+    def tags(self) -> list:
+        return self.lst
+    @tags.setter
+    def tags(self, v: list):
+        self.lst = v
+    @property
+    def cnt(self):
+        self.n += 1
+        return self.n
+made = 0
+def mk():
+    global made
+    made += 1
+    return [C2(), A()][0]
+def t(o):
+    o.tags = [1]
+    o.tags.append(2)
+    o.tags[0] = 9
+    return o.tags
+print(t(C2()), mk().cnt, made)
+def au(o):
+    o.up += 2
+    return o.up
+print(au(B()))
+c = C2()
+for q in [c]:
+    print(q.cnt, q.cnt, "x" if q.cnt > 2 else "y")
+try:
+    for q in [B(), C2()]:
+        q.cnt = 5
+except AttributeError as e:
+    print(e)

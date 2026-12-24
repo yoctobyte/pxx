@@ -1,0 +1,46 @@
+# sys.exc_info(), add_note, with_traceback, __suppress_context__, __context__;
+# and types.SimpleNamespace.
+import sys
+import types
+
+def quiet():
+    try:
+        raise KeyError("in quiet")
+    except KeyError:
+        pass
+
+def h():
+    try:
+        raise ValueError("v")
+    except ValueError as e:
+        t, v, tb = sys.exc_info()
+        quiet()
+        print(t is ValueError, t.__name__, v is e, sys.exc_info()[1] is e)
+
+print(sys.exc_info())
+for i in range(3):
+    h()
+print(sys.exc_info())
+try:
+    try:
+        {}["a"]
+    except KeyError as z:
+        z.add_note("n1")
+        z.add_note("n2")
+        raise ValueError("w") from z
+except ValueError as e:
+    print(e.__suppress_context__, repr(e.__cause__), e.__cause__.__notes__)
+try:
+    raise ValueError("plain").with_traceback(None)
+except ValueError as e:
+    print(e, e.__suppress_context__, e.__cause__, e.__context__)
+try:
+    ValueError("x").add_note(3)
+except TypeError as e:
+    print(e)
+
+n = types.SimpleNamespace(a=1, b="x")
+n.c = [3]
+print(n, n.a, n == types.SimpleNamespace(a=1, b="x", c=[3]), n == 3)
+del n.a
+print(n, types.SimpleNamespace())

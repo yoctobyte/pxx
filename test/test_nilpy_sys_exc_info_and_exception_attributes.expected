@@ -1,0 +1,10 @@
+(None, None, None)
+True ValueError True True
+True ValueError True True
+True ValueError True True
+(None, None, None)
+True KeyError('a') ['n1', 'n2']
+plain False None None
+add_note() argument must be str, not int
+namespace(a=1, b='x', c=[3]) 1 True False
+namespace(b='x', c=[3]) namespace()

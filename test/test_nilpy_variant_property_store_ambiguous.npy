@@ -1,0 +1,40 @@
+# The store half of test_nilpy_variant_property_read_ambiguous: two unrelated
+# classes declare .up and the receiver is a variant. The setter of the class the
+# object actually is runs (pylib's PyPropertySet). Until 2026-12-24 this was a
+# compile error, because a store that did not reach a setter was lost.
+
+
+class Sail:
+    def __init__(self):
+        self._up = False
+
+    @property
+    def up(self):
+        return self._up
+
+    @up.setter
+    def up(self, v):
+        self._up = v
+
+
+class Mast:
+    def __init__(self):
+        self._h = 0
+
+    @property
+    def up(self):
+        return self._h > 5
+
+    @up.setter
+    def up(self, v):
+        self._h = 9 if v else 0
+
+
+parts = [Sail(), Mast()]
+for p in parts:
+    p.up = True
+
+print([p.up for p in parts], parts[0]._up, parts[1]._h)
+for p in parts:
+    p.up = False
+print([p.up for p in parts], parts[0]._up, parts[1]._h)
