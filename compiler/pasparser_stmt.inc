@@ -1623,6 +1623,17 @@ begin
   if IntToTypeKind(ASTTk[contNode]) <> tySet then Exit;
   scProc := NodeCallProcIdx(contNode);
   if (scProc < 0) and (Syms[varIdx].TypeKind = tyAuto) then Exit;
+  if scProc < 0 then
+  begin
+    { an `operator enumerator` that yields exactly the loop variable's type
+      goes first, as in ParseForInVarAST }
+    scLoop := FindOpOverload(OPK_ENUMERATOR, Ord(tySet), REC_NONE);
+    if (scLoop >= 0) and EnumeratorOpBeatsBuiltin(varIdx, scLoop, Ord(tyUnknown)) then
+    begin
+      Result := BuildForInOpEnumeratorLoop(varIdx, scLoop, contNode);
+      Exit;
+    end;
+  end;
   scSym := AllocVar('', tySet);
   if scProc >= 0 then
   begin
