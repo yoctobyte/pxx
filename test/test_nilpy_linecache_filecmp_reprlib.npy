@@ -1,0 +1,72 @@
+# linecache, filecmp and reprlib.
+import filecmp
+import linecache
+import os
+import reprlib
+import shutil
+import tempfile
+from collections import deque
+d = tempfile.mkdtemp()
+os.chdir(d)
+def put(name, data):
+    with open(name, "wb") as f:
+        f.write(data)
+put("a.txt", b"one\ntwo\nthree")
+print([linecache.getline("a.txt", n) for n in range(5)], linecache.getlines("a.txt"))
+put("a.txt", b"changed\r\nx\xff")
+print(linecache.getline("a.txt", 1))
+linecache.checkcache("a.txt")
+print([linecache.getline("a.txt", 1)])
+put("a.txt", b"longer than it was\r\nand more\r\n")
+linecache.checkcache()
+print(linecache.getlines("a.txt"), linecache.getline("nofile", 3), linecache.getlines("<stdin>"))
+put("empty", b"")
+print(linecache.getlines("empty"))
+linecache.clearcache()
+os.makedirs("l/sub/deep")
+os.makedirs("r/sub/deep")
+os.mkdir("l/onlyl")
+os.mkdir("r/mixed")
+put("l/mixed", b"")
+for side in "lr":
+    put(side + "/same", b"same")
+    put(side + "/diff", b"diff" + side.encode())
+    put(side + "/size", b"x" * (5 + len(side) * ord(side)))
+    put(side + "/tags", b"ignored")
+    put(side + "/sub/x", b"x")
+    put(side + "/sub/deep/y", side.encode())
+    os.utime(side + "/diff", (1, 1))
+    os.utime(side + "/sub/deep/y", (1, 1))
+print(filecmp.cmp("l/same", "r/same"), filecmp.cmp("l/diff", "r/diff"), filecmp.cmp("l/diff", "r/diff", shallow=False), filecmp.cmp("l", "r"))
+print(filecmp.cmpfiles("l", "r", ["same", "size", "nope", "diff"], shallow=False))
+c = filecmp.dircmp("l", "r")
+print(c.left_list, c.right_list, c.common, c.left_only, c.right_only)
+print(c.common_dirs, c.common_files, c.common_funny, c.same_files, c.diff_files, c.funny_files, sorted(c.subdirs))
+c.report()
+c.report_partial_closure()
+filecmp.dircmp("l", "r", shallow=False).report_full_closure()
+os.chdir("/")
+shutil.rmtree(d)
+print(reprlib.repr("x" * 50), reprlib.repr([1] * 9), reprlib.repr((1,)), reprlib.repr({i: i for i in range(9)}), reprlib.repr(10 ** 60))
+print(reprlib.repr({3, 1, 2}), reprlib.repr(set()), reprlib.repr(frozenset([2, 1])), reprlib.repr(deque(range(9))), reprlib.repr(1.5))
+print(reprlib.repr([[[[[[[[1]]]]]]]]), reprlib.repr("it's" * 20))
+r = reprlib.Repr(maxlevel=3, indent=4)
+print(r.repr([1, [2, [3]], {"a": 1}, (1,), []]))
+r = reprlib.Repr(maxstring=8, maxlist=1, fillvalue="~")
+print(r.repr(["abcdefghijkl", 2]), reprlib.Repr(maxstring=3).repr("abcdefgh"))
+class Mine(reprlib.Repr):
+    def repr_Thing(self, x, level):
+        return "<thing at level %d>" % level
+class Thing:
+    pass
+print(Mine().repr([Thing(), (Thing(),)]))
+class Node:
+    def __init__(self):
+        self.kids = []
+    @reprlib.recursive_repr()
+    def __repr__(self):
+        return "Node(" + ", ".join([repr(k) for k in self.kids]) + ")"
+n = Node()
+n.kids.append(Node())
+n.kids.append(n)
+print(n)

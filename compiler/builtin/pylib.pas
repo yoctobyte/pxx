@@ -236,6 +236,9 @@ type
     { seconds as a float, and the exact nanoseconds, as CPython has both }
     st_mtime: Double;
     st_mtime_ns: Int64;
+    st_atime, st_ctime: Double;
+    st_atime_ns, st_ctime_ns: Int64;
+    st_dev: Int64;
     constructor Create;
   end;
 
@@ -1029,10 +1032,11 @@ type
       for the same reason, and accepts any iterable through pyseq_of_obj.
       (bug-nilpy-file-writelines-is-absent) }
     procedure writelines(const v: Variant);
-    procedure seek(pos: Int64); overload;
-    procedure seek(pos: Int64; whence: Int64); overload;
+    function seek(pos: Int64): Int64; overload;
+    function seek(pos: Int64; whence: Int64): Int64; overload;
     function tell: Int64;
-    procedure truncate(sz: Int64);
+    { left out (0.5, which no caller has) or None: where the file stands }
+    function truncate(const sz: Variant = 0.5): Int64;
     procedure flush;
     procedure close;
     function __enter__: TPyFile;
@@ -18900,6 +18904,7 @@ end;
 
 function PyEncName(code: Integer): AnsiString;
 begin
+  if code >= PYENC_CHARMAP then begin Result := 'charmap'; Exit; end;
   case code of
     PYENC_UTF8: Result := 'utf-8';
     PYENC_ASCII: Result := 'ascii';
@@ -19008,6 +19013,23 @@ begin
       cp := ByteAt(k);
       if (cp > $7F) and (code = PYENC_ASCII) then
         Bad(k, k + 1, 'ordinal not in range(128)')
+      else
+      begin
+        PyBufCp(sb, cp);
+        Inc(k);
+      end;
+    end;
+    Result := PyBufStr(sb);
+    Exit;
+  end;
+
+  if code >= PYENC_CHARMAP then
+  begin
+    while k < FLen do
+    begin
+      cp := ByteAt(k);
+      if cp > $7F then cp := PyCharmapChar(code, cp);
+      if (cp = 0) and (ByteAt(k) <> 0) then Bad(k, k + 1, 'character maps to <undefined>')
       else
       begin
         PyBufCp(sb, cp);
@@ -19419,6 +19441,7 @@ const
   PYENC_UTF32LE  = 6;
   PYENC_UTF32BE  = 7;
   PYENC_UTF16    = 8;   { BOM: emits one on encode, honours one on decode }
+  PYENC_CHARMAP  = 16;  { the first of the one-byte character sets below }
   PYENC_UTF32    = 9;
 
 { Normalise the way CPython does: case-insensitive, and '-'/'_'/' ' are all the
@@ -19436,6 +19459,200 @@ begin
   end;
 end;
 
+{$ifndef PXX_ESP_TARGET}
+{ The one-byte character sets: what bytes 128..255 stand for, 0 = nothing.
+  Below 128 all of them are ASCII. }
+const
+  PY_CHARMAPS = 16;
+  PyCharmap: array[0..2047] of Word = (
+    { cp437 }
+    $C7,$FC,$E9,$E2,$E4,$E0,$E5,$E7,$EA,$EB,$E8,$EF,$EE,$EC,$C4,$C5,
+    $C9,$E6,$C6,$F4,$F6,$F2,$FB,$F9,$FF,$D6,$DC,$A2,$A3,$A5,$20A7,$192,
+    $E1,$ED,$F3,$FA,$F1,$D1,$AA,$BA,$BF,$2310,$AC,$BD,$BC,$A1,$AB,$BB,
+    $2591,$2592,$2593,$2502,$2524,$2561,$2562,$2556,$2555,$2563,$2551,$2557,$255D,$255C,$255B,$2510,
+    $2514,$2534,$252C,$251C,$2500,$253C,$255E,$255F,$255A,$2554,$2569,$2566,$2560,$2550,$256C,$2567,
+    $2568,$2564,$2565,$2559,$2558,$2552,$2553,$256B,$256A,$2518,$250C,$2588,$2584,$258C,$2590,$2580,
+    $3B1,$DF,$393,$3C0,$3A3,$3C3,$B5,$3C4,$3A6,$398,$3A9,$3B4,$221E,$3C6,$3B5,$2229,
+    $2261,$B1,$2265,$2264,$2320,$2321,$F7,$2248,$B0,$2219,$B7,$221A,$207F,$B2,$25A0,$A0,
+    { cp850 }
+    $C7,$FC,$E9,$E2,$E4,$E0,$E5,$E7,$EA,$EB,$E8,$EF,$EE,$EC,$C4,$C5,
+    $C9,$E6,$C6,$F4,$F6,$F2,$FB,$F9,$FF,$D6,$DC,$F8,$A3,$D8,$D7,$192,
+    $E1,$ED,$F3,$FA,$F1,$D1,$AA,$BA,$BF,$AE,$AC,$BD,$BC,$A1,$AB,$BB,
+    $2591,$2592,$2593,$2502,$2524,$C1,$C2,$C0,$A9,$2563,$2551,$2557,$255D,$A2,$A5,$2510,
+    $2514,$2534,$252C,$251C,$2500,$253C,$E3,$C3,$255A,$2554,$2569,$2566,$2560,$2550,$256C,$A4,
+    $F0,$D0,$CA,$CB,$C8,$131,$CD,$CE,$CF,$2518,$250C,$2588,$2584,$A6,$CC,$2580,
+    $D3,$DF,$D4,$D2,$F5,$D5,$B5,$FE,$DE,$DA,$DB,$D9,$FD,$DD,$AF,$B4,
+    $AD,$B1,$2017,$BE,$B6,$A7,$F7,$B8,$B0,$A8,$B7,$B9,$B3,$B2,$25A0,$A0,
+    { cp852 }
+    $C7,$FC,$E9,$E2,$E4,$16F,$107,$E7,$142,$EB,$150,$151,$EE,$179,$C4,$106,
+    $C9,$139,$13A,$F4,$F6,$13D,$13E,$15A,$15B,$D6,$DC,$164,$165,$141,$D7,$10D,
+    $E1,$ED,$F3,$FA,$104,$105,$17D,$17E,$118,$119,$AC,$17A,$10C,$15F,$AB,$BB,
+    $2591,$2592,$2593,$2502,$2524,$C1,$C2,$11A,$15E,$2563,$2551,$2557,$255D,$17B,$17C,$2510,
+    $2514,$2534,$252C,$251C,$2500,$253C,$102,$103,$255A,$2554,$2569,$2566,$2560,$2550,$256C,$A4,
+    $111,$110,$10E,$CB,$10F,$147,$CD,$CE,$11B,$2518,$250C,$2588,$2584,$162,$16E,$2580,
+    $D3,$DF,$D4,$143,$144,$148,$160,$161,$154,$DA,$155,$170,$FD,$DD,$163,$B4,
+    $AD,$2DD,$2DB,$2C7,$2D8,$A7,$F7,$B8,$B0,$A8,$2D9,$171,$158,$159,$25A0,$A0,
+    { cp866 }
+    $410,$411,$412,$413,$414,$415,$416,$417,$418,$419,$41A,$41B,$41C,$41D,$41E,$41F,
+    $420,$421,$422,$423,$424,$425,$426,$427,$428,$429,$42A,$42B,$42C,$42D,$42E,$42F,
+    $430,$431,$432,$433,$434,$435,$436,$437,$438,$439,$43A,$43B,$43C,$43D,$43E,$43F,
+    $2591,$2592,$2593,$2502,$2524,$2561,$2562,$2556,$2555,$2563,$2551,$2557,$255D,$255C,$255B,$2510,
+    $2514,$2534,$252C,$251C,$2500,$253C,$255E,$255F,$255A,$2554,$2569,$2566,$2560,$2550,$256C,$2567,
+    $2568,$2564,$2565,$2559,$2558,$2552,$2553,$256B,$256A,$2518,$250C,$2588,$2584,$258C,$2590,$2580,
+    $440,$441,$442,$443,$444,$445,$446,$447,$448,$449,$44A,$44B,$44C,$44D,$44E,$44F,
+    $401,$451,$404,$454,$407,$457,$40E,$45E,$B0,$2219,$B7,$221A,$2116,$A4,$25A0,$A0,
+    { cp1250 }
+    $20AC,$0,$201A,$0,$201E,$2026,$2020,$2021,$0,$2030,$160,$2039,$15A,$164,$17D,$179,
+    $0,$2018,$2019,$201C,$201D,$2022,$2013,$2014,$0,$2122,$161,$203A,$15B,$165,$17E,$17A,
+    $A0,$2C7,$2D8,$141,$A4,$104,$A6,$A7,$A8,$A9,$15E,$AB,$AC,$AD,$AE,$17B,
+    $B0,$B1,$2DB,$142,$B4,$B5,$B6,$B7,$B8,$105,$15F,$BB,$13D,$2DD,$13E,$17C,
+    $154,$C1,$C2,$102,$C4,$139,$106,$C7,$10C,$C9,$118,$CB,$11A,$CD,$CE,$10E,
+    $110,$143,$147,$D3,$D4,$150,$D6,$D7,$158,$16E,$DA,$170,$DC,$DD,$162,$DF,
+    $155,$E1,$E2,$103,$E4,$13A,$107,$E7,$10D,$E9,$119,$EB,$11B,$ED,$EE,$10F,
+    $111,$144,$148,$F3,$F4,$151,$F6,$F7,$159,$16F,$FA,$171,$FC,$FD,$163,$2D9,
+    { cp1251 }
+    $402,$403,$201A,$453,$201E,$2026,$2020,$2021,$20AC,$2030,$409,$2039,$40A,$40C,$40B,$40F,
+    $452,$2018,$2019,$201C,$201D,$2022,$2013,$2014,$0,$2122,$459,$203A,$45A,$45C,$45B,$45F,
+    $A0,$40E,$45E,$408,$A4,$490,$A6,$A7,$401,$A9,$404,$AB,$AC,$AD,$AE,$407,
+    $B0,$B1,$406,$456,$491,$B5,$B6,$B7,$451,$2116,$454,$BB,$458,$405,$455,$457,
+    $410,$411,$412,$413,$414,$415,$416,$417,$418,$419,$41A,$41B,$41C,$41D,$41E,$41F,
+    $420,$421,$422,$423,$424,$425,$426,$427,$428,$429,$42A,$42B,$42C,$42D,$42E,$42F,
+    $430,$431,$432,$433,$434,$435,$436,$437,$438,$439,$43A,$43B,$43C,$43D,$43E,$43F,
+    $440,$441,$442,$443,$444,$445,$446,$447,$448,$449,$44A,$44B,$44C,$44D,$44E,$44F,
+    { cp1252 }
+    $20AC,$0,$201A,$192,$201E,$2026,$2020,$2021,$2C6,$2030,$160,$2039,$152,$0,$17D,$0,
+    $0,$2018,$2019,$201C,$201D,$2022,$2013,$2014,$2DC,$2122,$161,$203A,$153,$0,$17E,$178,
+    $A0,$A1,$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$AA,$AB,$AC,$AD,$AE,$AF,
+    $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$BA,$BB,$BC,$BD,$BE,$BF,
+    $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$CB,$CC,$CD,$CE,$CF,
+    $D0,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$DD,$DE,$DF,
+    $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF,
+    $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF,
+    { cp1253 }
+    $20AC,$0,$201A,$192,$201E,$2026,$2020,$2021,$0,$2030,$0,$2039,$0,$0,$0,$0,
+    $0,$2018,$2019,$201C,$201D,$2022,$2013,$2014,$0,$2122,$0,$203A,$0,$0,$0,$0,
+    $A0,$385,$386,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$0,$AB,$AC,$AD,$AE,$2015,
+    $B0,$B1,$B2,$B3,$384,$B5,$B6,$B7,$388,$389,$38A,$BB,$38C,$BD,$38E,$38F,
+    $390,$391,$392,$393,$394,$395,$396,$397,$398,$399,$39A,$39B,$39C,$39D,$39E,$39F,
+    $3A0,$3A1,$0,$3A3,$3A4,$3A5,$3A6,$3A7,$3A8,$3A9,$3AA,$3AB,$3AC,$3AD,$3AE,$3AF,
+    $3B0,$3B1,$3B2,$3B3,$3B4,$3B5,$3B6,$3B7,$3B8,$3B9,$3BA,$3BB,$3BC,$3BD,$3BE,$3BF,
+    $3C0,$3C1,$3C2,$3C3,$3C4,$3C5,$3C6,$3C7,$3C8,$3C9,$3CA,$3CB,$3CC,$3CD,$3CE,$0,
+    { cp1254 }
+    $20AC,$0,$201A,$192,$201E,$2026,$2020,$2021,$2C6,$2030,$160,$2039,$152,$0,$0,$0,
+    $0,$2018,$2019,$201C,$201D,$2022,$2013,$2014,$2DC,$2122,$161,$203A,$153,$0,$0,$178,
+    $A0,$A1,$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$AA,$AB,$AC,$AD,$AE,$AF,
+    $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$BA,$BB,$BC,$BD,$BE,$BF,
+    $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$CB,$CC,$CD,$CE,$CF,
+    $11E,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$130,$15E,$DF,
+    $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF,
+    $11F,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$131,$15F,$FF,
+    { iso8859-2 }
+    $80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,
+    $90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$9A,$9B,$9C,$9D,$9E,$9F,
+    $A0,$104,$2D8,$141,$A4,$13D,$15A,$A7,$A8,$160,$15E,$164,$179,$AD,$17D,$17B,
+    $B0,$105,$2DB,$142,$B4,$13E,$15B,$2C7,$B8,$161,$15F,$165,$17A,$2DD,$17E,$17C,
+    $154,$C1,$C2,$102,$C4,$139,$106,$C7,$10C,$C9,$118,$CB,$11A,$CD,$CE,$10E,
+    $110,$143,$147,$D3,$D4,$150,$D6,$D7,$158,$16E,$DA,$170,$DC,$DD,$162,$DF,
+    $155,$E1,$E2,$103,$E4,$13A,$107,$E7,$10D,$E9,$119,$EB,$11B,$ED,$EE,$10F,
+    $111,$144,$148,$F3,$F4,$151,$F6,$F7,$159,$16F,$FA,$171,$FC,$FD,$163,$2D9,
+    { iso8859-5 }
+    $80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,
+    $90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$9A,$9B,$9C,$9D,$9E,$9F,
+    $A0,$401,$402,$403,$404,$405,$406,$407,$408,$409,$40A,$40B,$40C,$AD,$40E,$40F,
+    $410,$411,$412,$413,$414,$415,$416,$417,$418,$419,$41A,$41B,$41C,$41D,$41E,$41F,
+    $420,$421,$422,$423,$424,$425,$426,$427,$428,$429,$42A,$42B,$42C,$42D,$42E,$42F,
+    $430,$431,$432,$433,$434,$435,$436,$437,$438,$439,$43A,$43B,$43C,$43D,$43E,$43F,
+    $440,$441,$442,$443,$444,$445,$446,$447,$448,$449,$44A,$44B,$44C,$44D,$44E,$44F,
+    $2116,$451,$452,$453,$454,$455,$456,$457,$458,$459,$45A,$45B,$45C,$A7,$45E,$45F,
+    { iso8859-7 }
+    $80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,
+    $90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$9A,$9B,$9C,$9D,$9E,$9F,
+    $A0,$2018,$2019,$A3,$20AC,$20AF,$A6,$A7,$A8,$A9,$37A,$AB,$AC,$AD,$0,$2015,
+    $B0,$B1,$B2,$B3,$384,$385,$386,$B7,$388,$389,$38A,$BB,$38C,$BD,$38E,$38F,
+    $390,$391,$392,$393,$394,$395,$396,$397,$398,$399,$39A,$39B,$39C,$39D,$39E,$39F,
+    $3A0,$3A1,$0,$3A3,$3A4,$3A5,$3A6,$3A7,$3A8,$3A9,$3AA,$3AB,$3AC,$3AD,$3AE,$3AF,
+    $3B0,$3B1,$3B2,$3B3,$3B4,$3B5,$3B6,$3B7,$3B8,$3B9,$3BA,$3BB,$3BC,$3BD,$3BE,$3BF,
+    $3C0,$3C1,$3C2,$3C3,$3C4,$3C5,$3C6,$3C7,$3C8,$3C9,$3CA,$3CB,$3CC,$3CD,$3CE,$0,
+    { iso8859-9 }
+    $80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,
+    $90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$9A,$9B,$9C,$9D,$9E,$9F,
+    $A0,$A1,$A2,$A3,$A4,$A5,$A6,$A7,$A8,$A9,$AA,$AB,$AC,$AD,$AE,$AF,
+    $B0,$B1,$B2,$B3,$B4,$B5,$B6,$B7,$B8,$B9,$BA,$BB,$BC,$BD,$BE,$BF,
+    $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$CB,$CC,$CD,$CE,$CF,
+    $11E,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$130,$15E,$DF,
+    $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF,
+    $11F,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$131,$15F,$FF,
+    { iso8859-15 }
+    $80,$81,$82,$83,$84,$85,$86,$87,$88,$89,$8A,$8B,$8C,$8D,$8E,$8F,
+    $90,$91,$92,$93,$94,$95,$96,$97,$98,$99,$9A,$9B,$9C,$9D,$9E,$9F,
+    $A0,$A1,$A2,$A3,$20AC,$A5,$160,$A7,$161,$A9,$AA,$AB,$AC,$AD,$AE,$AF,
+    $B0,$B1,$B2,$B3,$17D,$B5,$B6,$B7,$17E,$B9,$BA,$BB,$152,$153,$178,$BF,
+    $C0,$C1,$C2,$C3,$C4,$C5,$C6,$C7,$C8,$C9,$CA,$CB,$CC,$CD,$CE,$CF,
+    $D0,$D1,$D2,$D3,$D4,$D5,$D6,$D7,$D8,$D9,$DA,$DB,$DC,$DD,$DE,$DF,
+    $E0,$E1,$E2,$E3,$E4,$E5,$E6,$E7,$E8,$E9,$EA,$EB,$EC,$ED,$EE,$EF,
+    $F0,$F1,$F2,$F3,$F4,$F5,$F6,$F7,$F8,$F9,$FA,$FB,$FC,$FD,$FE,$FF,
+    { koi8-r }
+    $2500,$2502,$250C,$2510,$2514,$2518,$251C,$2524,$252C,$2534,$253C,$2580,$2584,$2588,$258C,$2590,
+    $2591,$2592,$2593,$2320,$25A0,$2219,$221A,$2248,$2264,$2265,$A0,$2321,$B0,$B2,$B7,$F7,
+    $2550,$2551,$2552,$451,$2553,$2554,$2555,$2556,$2557,$2558,$2559,$255A,$255B,$255C,$255D,$255E,
+    $255F,$2560,$2561,$401,$2562,$2563,$2564,$2565,$2566,$2567,$2568,$2569,$256A,$256B,$256C,$A9,
+    $44E,$430,$431,$446,$434,$435,$444,$433,$445,$438,$439,$43A,$43B,$43C,$43D,$43E,
+    $43F,$44F,$440,$441,$442,$443,$436,$432,$44C,$44B,$437,$448,$44D,$449,$447,$44A,
+    $42E,$410,$411,$426,$414,$415,$424,$413,$425,$418,$419,$41A,$41B,$41C,$41D,$41E,
+    $41F,$42F,$420,$421,$422,$423,$416,$412,$42C,$42B,$417,$428,$42D,$429,$427,$42A,
+    { mac-roman }
+    $C4,$C5,$C7,$C9,$D1,$D6,$DC,$E1,$E0,$E2,$E4,$E3,$E5,$E7,$E9,$E8,
+    $EA,$EB,$ED,$EC,$EE,$EF,$F1,$F3,$F2,$F4,$F6,$F5,$FA,$F9,$FB,$FC,
+    $2020,$B0,$A2,$A3,$A7,$2022,$B6,$DF,$AE,$A9,$2122,$B4,$A8,$2260,$C6,$D8,
+    $221E,$B1,$2264,$2265,$A5,$B5,$2202,$2211,$220F,$3C0,$222B,$AA,$BA,$3A9,$E6,$F8,
+    $BF,$A1,$AC,$221A,$192,$2248,$2206,$AB,$BB,$2026,$A0,$C0,$C3,$D5,$152,$153,
+    $2013,$2014,$201C,$201D,$2018,$2019,$F7,$25CA,$FF,$178,$2044,$20AC,$2039,$203A,$FB01,$FB02,
+    $2021,$B7,$201A,$201E,$2030,$C2,$CA,$C1,$CB,$C8,$CD,$CE,$CF,$CC,$D3,$D4,
+    $F8FF,$D2,$DA,$DB,$D9,$131,$2C6,$2DC,$AF,$2D8,$2D9,$2DA,$B8,$2DD,$2DB,$2C7);
+
+function PyCharmapCode(const n: AnsiString): Integer;
+begin
+  PyCharmapCode := PYENC_UNKNOWN;
+  if (n = 'cp437') or (n = '437') or (n = 'ibm437') then PyCharmapCode := PYENC_CHARMAP + 0 else
+  if (n = 'cp850') or (n = '850') or (n = 'ibm850') then PyCharmapCode := PYENC_CHARMAP + 1 else
+  if (n = 'cp852') or (n = '852') or (n = 'ibm852') then PyCharmapCode := PYENC_CHARMAP + 2 else
+  if (n = 'cp866') or (n = '866') or (n = 'ibm866') then PyCharmapCode := PYENC_CHARMAP + 3 else
+  if (n = 'cp1250') or (n = '1250') or (n = 'windows-1250') then PyCharmapCode := PYENC_CHARMAP + 4 else
+  if (n = 'cp1251') or (n = '1251') or (n = 'windows-1251') then PyCharmapCode := PYENC_CHARMAP + 5 else
+  if (n = 'cp1252') or (n = '1252') or (n = 'windows-1252') then PyCharmapCode := PYENC_CHARMAP + 6 else
+  if (n = 'cp1253') or (n = '1253') or (n = 'windows-1253') then PyCharmapCode := PYENC_CHARMAP + 7 else
+  if (n = 'cp1254') or (n = '1254') or (n = 'windows-1254') then PyCharmapCode := PYENC_CHARMAP + 8 else
+  if (n = 'iso8859-2') or (n = 'iso-8859-2') or (n = 'latin2') or (n = 'l2') then PyCharmapCode := PYENC_CHARMAP + 9 else
+  if (n = 'iso8859-5') or (n = 'iso-8859-5') or (n = 'cyrillic') then PyCharmapCode := PYENC_CHARMAP + 10 else
+  if (n = 'iso8859-7') or (n = 'iso-8859-7') or (n = 'greek') or (n = 'greek8') then PyCharmapCode := PYENC_CHARMAP + 11 else
+  if (n = 'iso8859-9') or (n = 'iso-8859-9') or (n = 'latin5') or (n = 'l5') then PyCharmapCode := PYENC_CHARMAP + 12 else
+  if (n = 'iso8859-15') or (n = 'iso-8859-15') or (n = 'latin9') or (n = 'l9') then PyCharmapCode := PYENC_CHARMAP + 13 else
+  if (n = 'koi8-r') or (n = 'cskoi8r') then PyCharmapCode := PYENC_CHARMAP + 14 else
+  if (n = 'mac-roman') or (n = 'macroman') or (n = 'macintosh') then PyCharmapCode := PYENC_CHARMAP + 15;
+end;
+{$endif}
+
+{ byte b (128..255) of the character set, 0 when it stands for nothing }
+function PyCharmapChar(code: Integer; b: Int64): Int64;
+begin
+{$ifndef PXX_ESP_TARGET}
+  PyCharmapChar := PyCharmap[(code - PYENC_CHARMAP) * 128 + Integer(b) - 128];
+{$else}
+  PyCharmapChar := 0;
+{$endif}
+end;
+
+{ the byte that stands for a character, -1 when none does }
+function PyCharmapByte(code: Integer; c: Int64): Int64;
+var b: Integer;
+begin
+  PyCharmapByte := c;
+  if c < 128 then Exit;
+  for b := 128 to 255 do
+    if PyCharmapChar(code, b) = c then begin PyCharmapByte := b; Exit; end;
+  PyCharmapByte := -1;
+end;
+
 function PyEncCode(const enc: AnsiString): Integer;
 var n: AnsiString;
 begin
@@ -19451,7 +19668,11 @@ begin
   else if (n = 'utf-32be') or (n = 'utf-32-be') or (n = 'utf32be') then PyEncCode := PYENC_UTF32BE
   else if (n = 'utf-16') or (n = 'utf16') or (n = 'u16') then PyEncCode := PYENC_UTF16
   else if (n = 'utf-32') or (n = 'utf32') or (n = 'u32') then PyEncCode := PYENC_UTF32
+{$ifndef PXX_ESP_TARGET}
+  else PyEncCode := PyCharmapCode(n);
+{$else}
   else PyEncCode := PYENC_UNKNOWN;
+{$endif}
 end;
 
 procedure PyEncRequire(const enc: AnsiString; code: Integer);
@@ -19570,7 +19791,8 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
 
   function Fits(c: Int64): Boolean;
   begin
-    if max > 0 then Fits := c <= max
+    if code >= PYENC_CHARMAP then Fits := PyCharmapByte(code, c) >= 0
+    else if max > 0 then Fits := c <= max
     else Fits := (c < $D800) or (c > $DFFF);
   end;
 
@@ -19590,6 +19812,11 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
     end;
 
   begin
+    if code >= PYENC_CHARMAP then
+    begin
+      PyBufChar(sb, Chr(PyCharmapByte(code, c) and $FF));
+      Exit;
+    end;
     case code of
       PYENC_UTF8: PyBufCp(sb, c);
       PYENC_ASCII, PYENC_LATIN1: PyBufChar(sb, Chr(c and $FF));
@@ -19642,7 +19869,8 @@ begin
   max := 0;
   why := 'surrogates not allowed';
   if code = PYENC_ASCII then begin max := $7F; why := 'ordinal not in range(128)'; end
-  else if code = PYENC_LATIN1 then begin max := $FF; why := 'ordinal not in range(256)'; end;
+  else if code = PYENC_LATIN1 then begin max := $FF; why := 'ordinal not in range(256)'; end
+  else if code >= PYENC_CHARMAP then why := 'character maps to <undefined>';
 
   PyBufInit(sb);
   PyBufRoom(sb, Length(s));
@@ -19659,7 +19887,7 @@ begin
     case eh of
       1: begin Put(Ord('?')); Continue; end;
       2: Continue;
-      3: if (cp >= $DC80) and (cp <= $DCFF) and ((max > 0) or (code = PYENC_UTF8)) then
+      3: if (cp >= $DC80) and (cp <= $DCFF) and ((max > 0) or (code = PYENC_UTF8) or (code >= PYENC_CHARMAP)) then
          begin
            PyBufChar(sb, Chr(cp and $FF));
            Continue;
@@ -22795,6 +23023,12 @@ begin
     pyos_mkdir_one(name, not exist_ok, mode);
 end;
 
+{ rounded as CPython rounds it: whole seconds plus 1e-9 times the rest }
+function PyStatSeconds(ns: Int64): Double;
+begin
+  PyStatSeconds := (ns div 1000000000) + 1e-9 * (ns mod 1000000000);
+end;
+
 function pyos_stat(const path: AnsiString): TPyStat;
 var cs: AnsiString; r: Int64; st: TPyPalStat;
 begin
@@ -22817,7 +23051,12 @@ begin
   Result.st_ino := st.ino;
   Result.st_nlink := st.nlink;
   Result.st_mtime_ns := st.mtimeNs;
-  Result.st_mtime := st.mtimeNs / 1000000000.0;
+  Result.st_mtime := PyStatSeconds(st.mtimeNs);
+  Result.st_atime_ns := st.atimeNs;
+  Result.st_atime := PyStatSeconds(st.atimeNs);
+  Result.st_ctime_ns := st.ctimeNs;
+  Result.st_ctime := PyStatSeconds(st.ctimeNs);
+  Result.st_dev := st.dev;
 end;
 
 function pystdin_readline: AnsiString;
@@ -31414,27 +31653,30 @@ begin
   PXXObjRelease(Pointer(seq));
 end;
 
-procedure TPyFile.seek(pos: Int64);
-var r: Int64;
+function TPyFile.seek(pos: Int64): Int64;
 begin
-  r := PyPalLseek(FFd, pos, 0);   { SEEK_SET }
+  Result := seek(pos, 0);         { SEEK_SET }
 end;
 
-procedure TPyFile.seek(pos: Int64; whence: Int64);
-var r: Int64;
+function TPyFile.seek(pos: Int64; whence: Int64): Int64;
 begin
-  r := PyPalLseek(FFd, pos, whence);
+  if closed then raise ValueError.Create('I/O operation on closed file.');
+  Result := PyPalLseek(FFd, pos, whence);
+  if Result < 0 then pyos_raise_oserror(Result);
 end;
 
 function TPyFile.tell: Int64;
 begin
-  Result := PyPalLseek(FFd, 0, 1);   { SEEK_CUR }
+  Result := seek(0, 1);           { SEEK_CUR }
 end;
 
-procedure TPyFile.truncate(sz: Int64);
+function TPyFile.truncate(const sz: Variant): Int64;
 var r: Int64;
 begin
-  r := PyPalFtruncate(FFd, sz);
+  if closed then raise ValueError.Create('I/O operation on closed file.');
+  if (pyvartag(sz) = 0) or (pyvartag(sz) = 3) then Result := tell else Result := pyint_v(sz);
+  r := PyPalFtruncate(FFd, Result);
+  if r < 0 then pyos_raise_oserror(r);
 end;
 
 procedure TPyFile.flush;

@@ -38,6 +38,8 @@ Modules for Nil Python:
 - [`tomllib`](#tomllib-for-nil-python): reading TOML.
 - [`unittest`](#unittest-for-nil-python): tests.
 - [`zlib`, `gzip`](#zlib-and-gzip-for-nil-python): compressing data, and gzip files.
+- [`shutil`, `zipfile`](#shutil-and-zipfile-for-nil-python): copying and removing trees, and ZIP archives.
+- `linecache`, `filecmp`, `reprlib`: as in CPython; `linecache` reads the file it is given and does not search `sys.path`.
 - `fnmatch`: shell patterns on names, as in CPython on POSIX (`str` only).
 - [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
@@ -931,6 +933,28 @@ print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 
 CPython prints the same. A distribution that goes through `log` or `exp`
 (`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
+
+## `shutil` and `zipfile` for Nil Python
+
+- `shutil`: `copy`, `copy2`, `copyfile`, `copyfileobj`, `copymode`, `copystat`,
+  `copytree`, `ignore_patterns`, `move`, `rmtree`, `chown`, `which`,
+  `get_terminal_size`. There is no `make_archive`, `unpack_archive` or
+  `disk_usage`.
+- `zipfile`: `ZipFile`, `ZipInfo`, `is_zipfile`, `BadZipFile`, for stored and
+  deflated members, ZIP64 included. The compressed bytes differ from CPython's.
+
+```python
+import zipfile
+
+with zipfile.ZipFile("notes.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("hello.txt", "Hello")
+with zipfile.ZipFile("notes.zip") as z:
+    print(z.namelist(), z.read("hello.txt"))
+```
+
+`str.encode` and `bytes.decode` know UTF-8, UTF-16, UTF-32, ASCII, Latin-1 and
+the common one-byte sets: `cp437`, `cp850`, `cp852`, `cp866`, `cp1250` to
+`cp1254`, `iso8859-2`, `-5`, `-7`, `-9`, `-15`, `koi8-r` and `mac_roman`.
 
 ## `zlib` and `gzip` for Nil Python
 

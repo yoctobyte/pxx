@@ -1,0 +1,42 @@
+# `return a is X` with a class at the end is a bool, not that class.
+def f(a):
+    return a is KeyError
+def g(a):
+    r = a is KeyError
+    return r
+def h(a):
+    return (a is KeyError)
+def i(a):
+    return a is int
+def j(a):
+    return a == KeyError
+def k(a):
+    return a is not KeyError
+def l(a):
+    return a in (1, 2)
+def m(a: type):
+    return a is KeyError
+print(f(1), g(1), h(1), i(1), j(1), k(1), l(1), m(KeyError))
+print(f(KeyError) is True, f(1) + 1)
+def f(a):
+    return a is KeyError
+def g(a):
+    return a is KeyError
+print(f(KeyError), g(int) , g(3))
+r = f(KeyError)
+print(r, [f(KeyError)], repr(f(int)), type(f(int)))
+class R:
+    def __enter__(self):
+        return "R"
+    def __exit__(self, a, b, c):
+        print("exit", a, b)
+        return a is KeyError
+class Q:
+    pass
+def mk(n):
+    if n:
+        return R()
+    return Q()
+with mk(1) as f:
+    raise KeyError("x")
+print("after")

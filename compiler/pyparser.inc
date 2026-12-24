@@ -7814,8 +7814,10 @@ begin
   begin
     if Tokens[k2].Kind in [tkBegin, tkLBrack, tkLParen] then Inc(depth)
     else if Tokens[k2].Kind in [tkEnd, tkRBrack, tkRParen] then Dec(depth)
-    else if (depth = 0) and (Tokens[k2].Kind in [tkEq, tkNeq, tkLt, tkLe,
-                                                 tkGt, tkGe, tkIn]) then
+    else if (depth = 0) and ((Tokens[k2].Kind in [tkEq, tkNeq, tkLt, tkLe,
+                                                  tkGt, tkGe, tkIn]) or
+                             ((k2 > startIdx) and (Tokens[k2].Kind = tkIdent) and
+                              (GetTokenStr(k2) = 'is'))) then
     begin
       Result := tyBoolean;
       Exit;
@@ -13291,7 +13293,39 @@ begin
     ASTLeft[CurASTNode] := tpBlobNode;
     ASTTk[CurASTNode] := Ord(tpTk);
     ASTRight[CurASTNode] := -1;
-    LastExprTk := tpTk;
+    { a str method or a subscript straight on the name: this arm is the whole
+      factor for the caller, which in an argument of another str method takes
+      no suffix }
+    while PyIsStrBaseTk(IntToTypeKind(ASTTk[CurASTNode])) and
+          ((CurTok.Kind = tkLBrack) or
+           ((CurTok.Kind = tkDot) and (TokPos + 1 < TokCount) and
+            (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkLParen))) do
+    begin
+      if CurTok.Kind = tkLBrack then
+      begin
+        tpBlobNode := CurASTNode;
+        Next;
+        tpObjNode := -1;
+        if CurTok.Kind <> tkColon then
+        begin
+          PyParseBoolExpr;
+          tpObjNode := CurASTNode;
+        end;
+        if CurTok.Kind = tkColon then
+          CurASTNode := PyParseSliceTail(tpBlobNode, tpObjNode)
+        else
+        begin
+          Expect(tkRBrack, ']');
+          CurASTNode := PyMakeStrIndex(tpBlobNode, tpObjNode);
+        end;
+        Continue;
+      end;
+      Next;
+      sdName := CurTok.SVal;
+      Next;
+      CurASTNode := PyParseStrMethod(CurASTNode, sdName);
+    end;
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
     Exit;
   end;
   { A `lambda` expression. Consumed and reduced to a placeholder None value:
@@ -22771,7 +22805,13 @@ begin
 end;
 
 var
-  PyComputedGetattrScanned: Boolean = False;
+  { The next source range to scan, for each of the two scans, and the number of
+    ranges there were last time. A module is loaded where its import stands, so
+    a class of an earlier module asks before the later ones are there: a scan
+    done once for all missed those, and a method they fetch with getattr kept
+    its native signature. }
+  PyComputedGetattrNext: Integer = 0;
+  PyComputedGetattrCount: Integer = -1;
   PyComputedGetattrSeen: Boolean = False;
   { The LITERAL half, collected in ONE pass for the reason the computed half was
     already memoised: `PyModuleGetattrsLiteral` is called PER NAME, from
@@ -22787,7 +22827,8 @@ var
     routine -- every one of these loops calls GetTokenStr on each token to compare
     it against 'getattr'/'hasattr'. Read a hot accessor as a question about its
     CALL COUNT. }
-  PyGetattrLitScanned: Boolean = False;
+  PyGetattrLitNext: Integer = 0;
+  PyGetattrLitRanges: Integer = -1;
   PyGetattrLitNames: array of AnsiString;
   PyGetattrLitCount: Integer = 0;
 
@@ -22811,13 +22852,12 @@ function PyModuleHasComputedGetattr: Boolean;
   feature-nilpy-getattr-with-a-computed-attribute-name }
 var j, depth, ri, rlo, rhi: Integer;
 begin
-  if PyComputedGetattrScanned then
+  if PyComputedGetattrSeen or (PyComputedGetattrCount = PasSrcRangeCount) then
   begin
     Result := PyComputedGetattrSeen;
     Exit;
   end;
-  PyComputedGetattrScanned := True;
-  PyComputedGetattrSeen := False;
+  PyComputedGetattrCount := PasSrcRangeCount;
   { EVERY Python source range, for the same reason PyMethodUsedAsValue needs it
     and measured the same way. This walked 1..MainProgramTokCount -- the MAIN
     FILE only -- so a computed `getattr` living in an IMPORTED MODULE answered
@@ -22835,7 +22875,7 @@ begin
     method that is already all-variant survives either way, which is why the
     earlier probes passed and hid this.
     bug-n-a-bare-read-of-a-method-as-a-value-yields-a-garbage-code-address }
-  ri := 0;
+  ri := PyComputedGetattrNext;
   while PyPyRangeAt(ri, rlo, rhi) do
   begin
     j := rlo;
@@ -22880,6 +22920,7 @@ begin
     end;
     Inc(ri);
   end;
+  PyComputedGetattrNext := ri;
   Result := PyComputedGetattrSeen;
 end;
 
@@ -22920,10 +22961,10 @@ begin
     getattr'd names does not depend on `nm`, so there was never a reason to
     re-derive it per question. Same token rule, same CaseEqual, same answers --
     the only difference is how many times the tokens are walked. }
-  if not PyGetattrLitScanned then
+  if PyGetattrLitRanges <> PasSrcRangeCount then
   begin
-    PyGetattrLitScanned := True;
-    ri := 0;
+    PyGetattrLitRanges := PasSrcRangeCount;
+    ri := PyGetattrLitNext;
     while PyPyRangeAt(ri, rlo, rhi) do
     begin
       j := rlo;
@@ -22960,6 +23001,7 @@ begin
       end;
       Inc(ri);
     end;
+    PyGetattrLitNext := ri;
   end;
   for i := 0 to PyGetattrLitCount - 1 do
     if CaseEqual(PyGetattrLitNames[i], nm) then
@@ -23077,6 +23119,37 @@ begin
     end;
     Inc(ri);
   end;
+end;
+
+var
+  PyNativeMethCi: array of Integer;       { methods registered with their own }
+  PyNativeMethName: array of AnsiString;  { signature, not the boxed one }
+  PyNativeMethCount: Integer = 0;
+
+procedure PyNoteNativeMeth(ci: Integer; const nm: AnsiString);
+begin
+  if PyNativeMethCount >= Length(PyNativeMethCi) then
+  begin
+    SetLength(PyNativeMethCi, 64 + PyNativeMethCount * 2);
+    SetLength(PyNativeMethName, 64 + PyNativeMethCount * 2);
+  end;
+  PyNativeMethCi[PyNativeMethCount] := ci;
+  PyNativeMethName[PyNativeMethCount] := nm;
+  Inc(PyNativeMethCount);
+end;
+
+{ Does a base of class ci have `nm` with its native signature? PyMethodUsedAsValue
+  can turn True after that base was registered (a later module reads the name),
+  and an override has to keep the convention its base is called by. }
+function PyBaseMethIsNative(ci: Integer; const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  if UClsParent[ci] >= 0 then
+    for i := 0 to PyNativeMethCount - 1 do
+      if (PyNativeMethCi[i] <> ci) and (PyNativeMethName[i] = nm) and
+         IsSubclassOf(ci, PyNativeMethCi[i]) then Exit;
+  Result := False;
 end;
 
 function PyDefinedTwice(const nm: AnsiString): Boolean;
@@ -33809,8 +33882,9 @@ begin
       if entNode >= 0 then
       begin
         symIdx := PyProgSym(varName);
+        if symIdx < 0 then symIdx := PyAllocWidenedModuleVar(varName);
         if symIdx < 0 then symIdx := AllocVar(varName, PyStorageTk(ASTTk[entNode]));
-        if IntToTypeKind(ASTTk[entNode]) = tyClass then
+        if (IntToTypeKind(ASTTk[entNode]) = tyClass) and (Syms[symIdx].TypeKind = tyClass) then
         begin
           Syms[symIdx].RecName := ResolveNodeRec(entNode);
           SymSyncTypeRef(symIdx);
@@ -33915,8 +33989,10 @@ begin
     varName := CurTok.SVal;
     Next;
     symIdx := PyProgSym(varName);
+    if PyTypingPass then PyNoteLocalType(varName, PyStorageTk(ASTTk[exprNode]), ResolveNodeRec(exprNode));
+    if symIdx < 0 then symIdx := PyAllocWidenedModuleVar(varName);
     if symIdx < 0 then symIdx := AllocVar(varName, PyStorageTk(ASTTk[exprNode]));
-    if IntToTypeKind(ASTTk[exprNode]) = tyClass then
+    if (IntToTypeKind(ASTTk[exprNode]) = tyClass) and (Syms[symIdx].TypeKind = tyClass) then
     begin
       Syms[symIdx].RecName := ResolveNodeRec(exprNode);
       SymSyncTypeRef(symIdx);
@@ -55749,7 +55825,8 @@ begin
          not ((Pos(':' + origName + ':', PyGenMethNames) > 0) and PyDefAtHasYield(methodStart)) and
          { one that collects is called through the bound value by the run-time
            dispatcher (PyDynMethL), whoever else has its name }
-         (PyMethodUsedAsValue(origName) or (mStarIdx >= 0) or (mKwIdx >= 0)) then
+         ((PyMethodUsedAsValue(origName) and not PyBaseMethIsNative(ci, origName)) or
+          (mStarIdx >= 0) or (mKwIdx >= 0)) then
       begin
         { PXXDBG=p.boxed:<name> (or :*) -- which methods took the boxed ABI.
           A boxed method is ~4x per call and nothing else says so; the
@@ -55766,7 +55843,8 @@ begin
         begin mRet := tyVariant; mRetRec := REC_NONE; end;
         for k := 1 to nparams - 1 do
           if (k <> mStarIdx) and (k <> mKwIdx) then ptypes[k] := tyVariant;
-      end;
+      end
+      else if (not fieldsOnly) and not isCtor then PyNoteNativeMeth(ci, origName);
       { The CONSTRUCTOR arm of the same normalisation. A class reached as a
         VALUE is constructed through pyeval's PyClassRefNew, which reflects
         `create` out of the RTTI method table and calls it with boxed args — so
@@ -58044,22 +58122,27 @@ begin
       if mmi >= 0 then mpi := UMthProc_[mmi];
       PyHdrName := mname;
       { parameter 0 is self, matching the index the member pre-pass records
-        under and the one pasparser_*.inc / ir.inc read back }
+        under and the one pasparser_*.inc / ir.inc read back; a static method
+        has a hidden receiver there, a generator method its own cursor }
       pIdx := 0;
+      if PyIsStaticMethodAt(j) then Inc(pIdx);
+      if (mpi >= 0) and (Procs[mpi].ParamCount > 0) and
+         (Procs[mpi].Params[0].Name = '__genself') then Inc(pIdx);
       pname := '';
       depth := 0;
       j := j + 2;
       while j < hi do
       begin
-        if Tokens[j].Kind = tkLParen then Inc(depth)
-        else if Tokens[j].Kind = tkRParen then
+        if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(depth)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack] then
         begin
           Dec(depth);
           if depth = 0 then begin Inc(j); Break; end;
         end
         else if (depth = 1) and (Tokens[j].Kind = tkComma) then
         begin
-          Inc(pIdx);
+          { a bare `*` is no parameter }
+          if Tokens[j - 1].Kind <> tkStar then Inc(pIdx);
           pname := '';
         end
         else if (depth = 1) and (Tokens[j].Kind = tkIdent) and (pname = '') and

@@ -1,0 +1,55 @@
+# A binary file opened for reading and writing: seek and truncate answer the
+# position, truncate cuts there, and an impossible one raises.
+import os
+import tempfile
+os.chdir(tempfile.mkdtemp())
+with open("ap.bin", "wb") as f:
+    f.write(b"0123456789")
+g = open("ap.bin", "r+b")
+g.seek(0, 2)
+print(g.tell())
+g.seek(4)
+print(g.read(3), g.tell())
+g.seek(8)
+g.write(b"ABCD")
+print(g.tell())
+g.seek(2)
+g.truncate()
+print(g.tell(), g.seek(0, 2))
+g.seek(0)
+print(g.read())
+g.close()
+with open("ap.bin", "w+b") as f:
+    f.write(b"hello")
+    f.seek(1)
+    print(f.read(2))
+    f.seek(-2, 2)
+    f.write(b"zz")
+    f.seek(0)
+    print(f.read())
+def cut(f, *a):
+    return f.truncate(*a)
+def cut0(f):
+    return f.truncate()
+with open("ap.bin", "w+b") as f:
+    f.write(b"hello world")
+    print(f.truncate(None), f.truncate(7), cut0(f), f.seek(0, 2), f.seek(3), cut0(f), f.seek(0, 2))
+with open("ap.bin", "rb") as f:
+    try:
+        f.truncate(1)
+    except OSError:
+        print("refused")
+for go in (lambda: f.seek(0), lambda: f.tell(), lambda: f.truncate(1)):
+    try:
+        go()
+    except ValueError as e:
+        print("closed")
+with open("ap.bin", "rb") as f:
+    try:
+        f.seek(-3)
+    except OSError as e:
+        print(e)
+d = os.getcwd()
+os.chdir("/")
+os.remove(d + "/ap.bin")
+os.rmdir(d)

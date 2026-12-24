@@ -1,0 +1,16 @@
+# A str method or a subscript straight on type(x).__name__, as an argument too.
+class Some_Thing:
+    pass
+x = Some_Thing()
+def show(s):
+    print(s)
+show(type(x).__name__.split("_"))
+print(type(x).__name__.upper(), type(x).__name__[0], len(type(x).__name__.lower()))
+y = "_".join(type(x).__name__.split("_"))
+z = type(x).__name__.upper()
+print(z, "S" in type(x).__name__, "-".join(type(x).__name__), "abc".find(type(x).__name__[0].lower()))
+print(y, type(3).__name__.upper() + "!", type(x).__name__ + "?")
+def f(a):
+    n = type(a).__name__.lower()
+    return n, type(a).__name__[1:3], type(a).__qualname__.upper()
+print(f(x), f(1), f("s"))

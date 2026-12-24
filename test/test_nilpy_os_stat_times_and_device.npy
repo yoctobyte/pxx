@@ -1,0 +1,7 @@
+# os.stat has access and change times and the device, as os.lstat does.
+import os
+p = "/etc/passwd"
+s = os.stat(p)
+l = os.lstat(p)
+print(s.st_dev == l.st_dev, s.st_ctime_ns == l.st_ctime_ns, s.st_ctime == l.st_ctime, s.st_mtime == l.st_mtime)
+print(s.st_atime_ns > 0, abs(s.st_atime - s.st_atime_ns / 1e9) < 1e-3, s.st_dev > 0)

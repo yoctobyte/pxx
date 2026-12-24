@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""lib/rtl/mimic_shutil.pas against CPython's real shutil.get_terminal_size.
+"""lib/rtl/mimic_shutil.py against CPython's real shutil.get_terminal_size.
 
 A DIFFERENTIAL: this file runs unmodified under CPython, where `import shutil`
 finds the stdlib module, and produces identical output both ways. Run it as

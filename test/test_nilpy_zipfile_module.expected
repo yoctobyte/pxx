@@ -1,0 +1,43 @@
+1000 1
+Can't read from the ZIP file while there is an open writing handle on it. Close the writing handle before trying to read.
+['src/', 'src/a.txt', 'deep/er/b.bin', 'made/é.txt', 'empty/', 'stream']
+True False False
+<zipfile.ZipFile filename='t.zip' mode='r'> b'the comment' None
+<ZipInfo filename='src/' filemode='drwxr-xr-x' external_attr=0x10>
+src/ (2023, 11, 14, 23, 13, 20) 0 0 00000000 40755 16 0 3 20 True b''
+src/a.txt (2023, 11, 14, 23, 13, 20) 8 3000 f26533cb 100644 0 0 3 20 False b''
+<ZipInfo filename='deep/er/b.bin' filemode='-rw-------' file_size=256>
+deep/er/b.bin (2023, 11, 14, 23, 13, 20) 0 256 29058c73 100600 0 0 3 20 False b''
+<ZipInfo filename='made/é.txt' filemode='?rw-------' file_size=3>
+made/é.txt (2020, 2, 3, 4, 5, 6) 0 3 e364865f 600 0 2048 3 20 False b'note'
+<ZipInfo filename='empty/' filemode='drwxrwxrwx' external_attr=0x10>
+empty/ (1980, 1, 1, 0, 0, 0) 0 0 00000000 40777 16 0 3 20 True b''
+stream (1980, 1, 1, 0, 0, 0) 8 1001 b2892091 600 0 0 3 20 False b''
+File Name                                             Modified             Size
+src/                                           2023-11-14 23:13:20            0
+src/a.txt                                      2023-11-14 23:13:20         3000
+deep/er/b.bin                                  2023-11-14 23:13:20          256
+made/é.txt                                     2020-02-03 04:05:06            3
+empty/                                         1980-01-01 00:00:00            0
+stream                                         1980-01-01 00:00:00         1001
+b't\xc3\xa9' True
+b'alpha\n' b'\x00\x01\x02\x03\x04' b'alpha\nal' 250 b'\xfa\xfb\xfc\xfd\xfe\xff' 2994 b'alpha\n' 3000 3 b'ha\na' src/a.txt rb
+499 <zipfile.ZipExtFile name='deep/er/b.bin'>
+['deep', 'empty', 'made', 'src', 'stream'] ['b.bin'] True
+one/made/é.txt
+"There is no item named 'nope' in the archive"
+write() requires mode 'w', 'x', or 'a'
+<zipfile.ZipFile [closed]>
+Attempt to use ZIP archive that was already closed
+7 b'added' None b'the comment'
+['m', '../../up.txt'] b'123' 16
+safe/up.txt
+[('s', 8, 72), ('t', 8, 3)] b'streamedstreamedstreamedstreamedstreamedstreamedstreamedstreamedstreamed' b'two'
+BadZipFile Bad CRC-32 for file 'm'
+m
+BadZipFile File is not a zip file
+BadZipFile File is not a zip file
+ValueError ZipFile requires mode 'r', 'w', 'x', or 'a'
+NotImplementedError That compression method is not supported
+ValueError ZIP does not support timestamps before 1980
+b'wide' 45 b''

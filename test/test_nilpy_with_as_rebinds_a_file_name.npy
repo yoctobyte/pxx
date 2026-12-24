@@ -1,0 +1,44 @@
+# One name for a file and then for another manager, in a function and outside.
+class R:
+    def __enter__(self):
+        return self
+    def __exit__(self, a, b, c):
+        pass
+    def write(self, x):
+        return len(x)
+class Z:
+    def open(self, m):
+        if m == "w":
+            return R()
+        return None
+def g():
+    with open("/dev/null", "w") as f:
+        f.write("alpha")
+    with Z().open("w") as f:
+        print(f.write("abc"))
+g()
+with open("/dev/null", "w") as f:
+    f.write("alpha")
+with Z().open("w") as f:
+    print(f.write("abc"))
+class R2:
+    def __enter__(self):
+        return self
+    def __exit__(self, a, b, c):
+        pass
+    def write(self, x):
+        return len(x)
+class Q(R2):
+    def write(self, x):
+        return -len(x)
+class T:
+    def __enter__(self):
+        return self
+    def __exit__(self, a, b, c):
+        pass
+    def write(self, x):
+        return "T" + x
+with Q() as f:
+    print(f.write("abc"))
+with T() as f:
+    print(f.write("abc"))

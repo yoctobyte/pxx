@@ -1,0 +1,102 @@
+# shutil: copying, moving and removing files and trees, which, the terminal size.
+import io
+import os
+import shutil
+import tempfile
+d = tempfile.mkdtemp()
+os.chdir(d)
+def put(name, text):
+    with open(name, "w") as f:
+        f.write(text)
+def tree(top):
+    out = []
+    for base, dirs, files in os.walk(top):
+        dirs.sort()
+        for n in sorted(files) + dirs:
+            p = os.path.join(base, n)
+            kind = "l" if os.path.islink(p) else "d" if os.path.isdir(p) else "f"
+            out.append(p + ":" + kind)
+    return out
+def fails(f, *a, **k):
+    try:
+        f(*a, **k)
+        print("no error")
+    except OSError as e:
+        print(type(e).__name__, e)
+a = io.BytesIO(b"x" * 1000)
+b = io.BytesIO()
+shutil.copyfileobj(a, b, 7)
+print(len(b.getvalue()))
+s = io.StringIO()
+shutil.copyfileobj(io.StringIO("text"), s)
+print(s.getvalue())
+os.makedirs("t/sub/deep")
+os.mkdir("t/empty")
+put("t/a.txt", "alpha")
+put("t/b.pyc", "junk")
+put("t/sub/c.txt", "gamma")
+put("t/sub/deep/run.sh", "#!/bin/sh\n")
+os.chmod("t/sub/deep/run.sh", 0o750)
+os.utime("t/a.txt", (1600000000, 1600000001))
+os.symlink("a.txt", "t/link")
+os.symlink("sub", "t/dirlink")
+print(shutil.copyfile("t/a.txt", "one"), open("one").read())
+print(shutil.copy("t/sub/deep/run.sh", "two"), oct(os.stat("two").st_mode & 0o777))
+os.mkdir("dir")
+print(shutil.copy2("t/a.txt", "dir"), int(os.stat("dir/a.txt").st_mtime))
+print(shutil.copytree("t", "u"), tree("u"))
+print(shutil.copytree("t", "v", symlinks=True, ignore=shutil.ignore_patterns("*.pyc", "deep")), tree("v"), os.readlink("v/link"))
+fails(shutil.copytree, "t", "v")
+print(shutil.copytree("t", "v", dirs_exist_ok=True, symlinks=False, ignore=lambda p, n: ["link", "dirlink"]), len(tree("v")))
+seen = []
+def cp(x, y):
+    seen.append(os.path.basename(x))
+    return shutil.copy2(x, y)
+shutil.copytree("t", "w", copy_function=cp)
+print(sorted(seen))
+os.symlink("nowhere", "t/dangling")
+try:
+    shutil.copytree("t", "x")
+except shutil.Error as e:
+    print(e.args[0])
+print(shutil.copytree("t", "y", ignore_dangling_symlinks=True), os.path.lexists("y/dangling"))
+fails(shutil.copyfile, "one", "one")
+fails(shutil.copyfile, "none", "z")
+fails(shutil.copyfile, "one", "dir")
+fails(shutil.copyfile, "one", "no/such/")
+os.mkfifo("pipe")
+fails(shutil.copyfile, "pipe", "z")
+print(shutil.move("one", "dir"), shutil.move("two", "three"), os.path.exists("one"), os.path.exists("two"))
+fails(shutil.move, "three", "dir/a.txt/q")
+put("a.txt", "again")
+fails(shutil.move, "a.txt", "dir")
+print(shutil.move("u", "dir"), sorted(os.listdir("dir")))
+os.mkdir("self")
+fails(shutil.move, "self", "self/in")
+fails(shutil.rmtree, "v/a.txt")
+fails(shutil.rmtree, "gone")
+try:
+    shutil.rmtree("t/dirlink")
+except OSError as e:
+    print(type(e).__name__)
+shutil.rmtree("gone", ignore_errors=True)
+def bad(f, p, e):
+    print("bad", f.__name__, p, type(e).__name__)
+shutil.rmtree("gone2", onexc=bad)
+shutil.rmtree("t")
+print(os.path.exists("t"), os.path.exists("dir/u/sub/c.txt"), sorted(os.listdir(".")))
+put("keep", "k")
+os.mkdir("r")
+os.symlink("../keep", "r/k")
+os.symlink("../dir", "r/d")
+shutil.rmtree("r")
+print(os.path.exists("keep"), len(os.listdir("dir")))
+print(shutil.which("sh", path="/bin"), shutil.which("nope-nope"), shutil.which("/bin/sh"), shutil.which("keep"), shutil.which("sh", path=""))
+os.environ["COLUMNS"] = "100"
+os.environ["LINES"] = "7"
+t = shutil.get_terminal_size()
+print(t.columns, t.lines, t[0], tuple(t))
+print(issubclass(shutil.SameFileError, shutil.Error), issubclass(shutil.Error, OSError))
+os.chdir("/")
+shutil.rmtree(d)
+print(os.path.exists(d))

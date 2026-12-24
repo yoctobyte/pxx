@@ -1,0 +1,33 @@
+# The one-byte character sets (DOS and Windows code pages, ISO 8859, KOI8-R,
+# Mac Roman): every byte both ways, the errors and the error handlers.
+def errs(f, *a):
+    try:
+        print(f(*a))
+    except UnicodeError as e:
+        print(type(e).__name__, e, "|", e.encoding, e.start, e.end, e.reason)
+names = ["cp437", "cp850", "cp852", "cp866", "cp1250", "cp1251", "cp1252", "cp1253", "cp1254",
+         "iso8859-2", "iso8859-5", "iso8859-7", "iso8859-9", "iso8859-15", "koi8-r", "mac_roman"]
+for n in names:
+    text = bytes(range(256)).decode(n, "ignore")
+    print(n, len(text), text[128:])
+    back = text.encode(n)
+    print(back == bytes(b for b in range(256) if bytes([b]).decode(n, "ignore")))
+for n in ("Windows-1252", "IBM437", "latin2", "ISO_8859-15", "1251", "KOI8_R", "macintosh"):
+    print(n, b"a\xe9".decode(n))
+def dec(b, n, h="strict"):
+    return b.decode(n, h)
+def enc(t, n, h="strict"):
+    return t.encode(n, h)
+errs(dec, b"ab\x81c", "cp1252")
+errs(dec, b"ab\x81c", "cp1252", "replace")
+errs(dec, b"ab\x81c", "cp1252", "backslashreplace")
+errs(enc, "a\u0416", "cp1252")
+errs(enc, "a\u0416\u0417b", "cp1252")
+for h in ("ignore", "replace", "backslashreplace", "xmlcharrefreplace"):
+    errs(enc, "a\u0416\u20acb", "cp1252", h)
+print(b"\x81z".decode("cp1252", "surrogateescape").encode("cp1252", "surrogateescape"))
+print("".encode("cp437"), b"".decode("cp437"), "\0".encode("cp437"))
+try:
+    b"x".decode("cp99999")
+except LookupError as e:
+    print(e)

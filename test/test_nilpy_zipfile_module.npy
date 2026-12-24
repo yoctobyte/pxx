@@ -1,0 +1,111 @@
+# zipfile: archives written, read, appended to, extracted, and broken ones.
+import io
+import os
+import tempfile
+import zipfile
+import time
+from zipfile import ZipFile, ZipInfo
+d = tempfile.mkdtemp()
+os.chdir(d)
+os.mkdir("src")
+with open("src/a.txt", "w") as f:
+    f.write("alpha\n" * 500)
+with open("src/b.bin", "wb") as f:
+    f.write(bytes(range(256)))
+os.chmod("src/a.txt", 0o644)
+os.chmod("src/b.bin", 0o600)
+os.chmod("src", 0o755)
+for n in ("src/a.txt", "src/b.bin", "src"):
+    os.utime(n, (1700000001, 1700000001))
+with ZipFile("t.zip", "w", zipfile.ZIP_DEFLATED) as z:
+    z.write("src")
+    z.write("src/a.txt")
+    z.write("src/b.bin", "deep/er/b.bin", zipfile.ZIP_STORED)
+    i = ZipInfo("made/é.txt", (2020, 2, 3, 4, 5, 6))
+    i.comment = b"note"
+    z.writestr(i, "té")
+    z.mkdir("empty")
+    with z.open("stream", "w") as f:
+        print(f.write(b"x" * 1000), f.write(b"y"))
+        try:
+            z.read("src/a.txt")
+        except ValueError as e:
+            print(e)
+    z.comment = b"the comment"
+    print(z.namelist())
+print(zipfile.is_zipfile("t.zip"), zipfile.is_zipfile("src/a.txt"), zipfile.is_zipfile("none"))
+z = ZipFile("t.zip")
+print(z, z.comment, z.testzip())
+for i in z.infolist():
+    if i.compress_type == 0:
+        print(i)
+    print(i.filename, i.date_time, i.compress_type, i.file_size, "%08x" % i.CRC, "%o" % (i.external_attr >> 16), i.external_attr & 255, i.flag_bits, i.create_system, i.extract_version, i.is_dir(), i.comment)
+z.printdir()
+print(z.read("made/é.txt"), z.read("src/a.txt") == b"alpha\n" * 500)
+with z.open("src/a.txt") as f, z.open("deep/er/b.bin") as g:
+    print(f.readline(), g.read(5), f.read(8), g.seek(250), g.read(), f.seek(-6, 2), f.read(), f.tell(), f.seek(3), f.read(4), f.name, f.mode)
+    print(sum(1 for _ in f), g)
+z.extractall("out")
+print(sorted(os.listdir("out")), sorted(os.listdir("out/deep/er")), open("out/deep/er/b.bin", "rb").read() == bytes(range(256)))
+print(z.extract("made/é.txt", "one"))
+for bad in ("nope",):
+    try:
+        z.getinfo(bad)
+    except KeyError as e:
+        print(e)
+try:
+    z.writestr("q", b"")
+except ValueError as e:
+    print(e)
+z.close()
+print(z)
+try:
+    z.read("src/a.txt")
+except ValueError as e:
+    print(e)
+with ZipFile("t.zip", "a") as z:
+    z.writestr("later", b"added")
+with ZipFile("t.zip") as z:
+    print(len(z.namelist()), z.read("later"), z.testzip(), z.comment)
+buf = io.BytesIO(b"front matter")
+buf.seek(0, 2)
+with ZipFile(buf, "w") as z:
+    z.writestr("m", b"123")
+    z.writestr("../../up.txt", b"up")
+raw = buf.getvalue()
+with ZipFile(io.BytesIO(b"more" + raw)) as z:
+    print(z.namelist(), z.read("m"), z.getinfo("m").header_offset)
+    print(os.path.relpath(z.extract("../../up.txt", os.path.join(d, "safe")), d))
+class Pipe:
+    def __init__(self):
+        self.data = b""
+    def write(self, b):
+        self.data += b
+        return len(b)
+    def flush(self):
+        pass
+p = Pipe()
+with ZipFile(p, "w", zipfile.ZIP_DEFLATED) as z:
+    z.writestr("s", b"streamed" * 9)
+    z.writestr("t", b"two")
+with ZipFile(io.BytesIO(p.data)) as z:
+    print([(i.filename, i.flag_bits, i.file_size) for i in z.infolist()], z.read("s"), z.read("t"))
+def fails(f):
+    try:
+        f()
+    except (zipfile.BadZipFile, ValueError, NotImplementedError, KeyError, RuntimeError) as e:
+        print(type(e).__name__, e)
+at = raw.index(b"123")
+fails(lambda: ZipFile(io.BytesIO(raw[:at] + b"124" + raw[at + 3:])).read("m"))
+print(ZipFile(io.BytesIO(raw[:at] + b"124" + raw[at + 3:])).testzip())
+fails(lambda: ZipFile(io.BytesIO(b"not a zip file at all, really")))
+fails(lambda: ZipFile(io.BytesIO(b"")))
+fails(lambda: ZipFile("t.zip", "q"))
+fails(lambda: ZipFile("t.zip", "r", 99))
+fails(lambda: ZipInfo("a", (1979, 1, 1, 0, 0, 0)))
+enc = bytes.fromhex("504b03040a0009000000000021000000000000000000000000000100000061")
+with ZipFile("big.zip", "w") as z:
+    with z.open("w64", "w", force_zip64=True) as f:
+        f.write(b"wide")
+with ZipFile("big.zip") as z:
+    print(z.read("w64"), z.getinfo("w64").extract_version, z.getinfo("w64").extra)

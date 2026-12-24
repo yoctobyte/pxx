@@ -63,9 +63,9 @@ class stat_result:
     def __init__(self, v):
         self.st_mode, self.st_ino, self.st_dev, self.st_nlink, self.st_uid, self.st_gid, \
             self.st_size, self.st_atime_ns, self.st_mtime_ns, self.st_ctime_ns = v
-        self.st_atime = self.st_atime_ns / 1000000000
-        self.st_mtime = self.st_mtime_ns / 1000000000
-        self.st_ctime = self.st_ctime_ns / 1000000000
+        self.st_atime = self.st_atime_ns // 1000000000 + 1e-9 * (self.st_atime_ns % 1000000000)
+        self.st_mtime = self.st_mtime_ns // 1000000000 + 1e-9 * (self.st_mtime_ns % 1000000000)
+        self.st_ctime = self.st_ctime_ns // 1000000000 + 1e-9 * (self.st_ctime_ns % 1000000000)
 
     def _ten(self):
         return (self.st_mode, self.st_ino, self.st_dev, self.st_nlink, self.st_uid, self.st_gid,
@@ -583,7 +583,7 @@ class _Popen:
     def __iter__(self):
         return iter(self.readlines())
 
-    def write(self, text):
+    def write(self, text: str):
         import os
         b = text.encode()
         done = 0

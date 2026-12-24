@@ -6383,6 +6383,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b41_1 | diff -u test/test_nilpy_unittest_messages.expected -
 	./$(COMPILER) test/test_nilpy_unittest_main.npy $(TESTTMP)/test_nilpy_b41_2
 	$(TESTTMP)/test_nilpy_b41_2 | diff -u test/test_nilpy_unittest_main.expected -
+	./$(COMPILER) test/test_nilpy_a_file_seeks_and_truncates.npy $(TESTTMP)/test_nilpy_b42_0
+	$(TESTTMP)/test_nilpy_b42_0 | diff -u test/test_nilpy_a_file_seeks_and_truncates.expected -
+	./$(COMPILER) test/test_nilpy_shutil_module.npy $(TESTTMP)/test_nilpy_b42_1
+	$(TESTTMP)/test_nilpy_b42_1 | diff -u test/test_nilpy_shutil_module.expected -
+	./$(COMPILER) test/test_nilpy_zipfile_module.npy $(TESTTMP)/test_nilpy_b42_2
+	$(TESTTMP)/test_nilpy_b42_2 | diff -u test/test_nilpy_zipfile_module.expected -
+	./$(COMPILER) test/test_nilpy_os_stat_times_and_device.npy $(TESTTMP)/test_nilpy_b42_3
+	$(TESTTMP)/test_nilpy_b42_3 | diff -u test/test_nilpy_os_stat_times_and_device.expected -
+	./$(COMPILER) test/test_nilpy_with_as_rebinds_a_file_name.npy $(TESTTMP)/test_nilpy_b42_4
+	$(TESTTMP)/test_nilpy_b42_4 | diff -u test/test_nilpy_with_as_rebinds_a_file_name.expected -
+	./$(COMPILER) test/test_nilpy_a_def_returning_an_is_test.npy $(TESTTMP)/test_nilpy_b42_5
+	$(TESTTMP)/test_nilpy_b42_5 | diff -u test/test_nilpy_a_def_returning_an_is_test.expected -
+	./$(COMPILER) test/test_nilpy_one_byte_character_sets.npy $(TESTTMP)/test_nilpy_b42_6
+	$(TESTTMP)/test_nilpy_b42_6 | diff -u test/test_nilpy_one_byte_character_sets.expected -
+	./$(COMPILER) test/test_nilpy_defaults_after_a_bare_star_in_a_method.npy $(TESTTMP)/test_nilpy_b43_0
+	$(TESTTMP)/test_nilpy_b43_0 | diff -u test/test_nilpy_defaults_after_a_bare_star_in_a_method.expected -
+	./$(COMPILER) test/test_nilpy_linecache_filecmp_reprlib.npy $(TESTTMP)/test_nilpy_b43_1
+	$(TESTTMP)/test_nilpy_b43_1 | diff -u test/test_nilpy_linecache_filecmp_reprlib.expected -
+	./$(COMPILER) test/test_nilpy_methods_on_a_type_name.npy $(TESTTMP)/test_nilpy_b43_2
+	$(TESTTMP)/test_nilpy_b43_2 | diff -u test/test_nilpy_methods_on_a_type_name.expected -
+	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
+	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
 	$(TESTTMP)/test_nilpy_b34_0 | diff -u test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_join_takes_any_iterable.npy $(TESTTMP)/test_nilpy_b34_1
@@ -50961,20 +50983,6 @@ endif
 	# pinned compiler reads it the same way.
 	tools/expect_same.sh lib_mimic_wave.1 "$$($(TESTTMP)/lib_mimic_wave | grep -c '=ok')" "63"
 	tools/expect_same.sh lib_mimic_wave.2 "$$($(TESTTMP)/lib_mimic_wave | tail -1)" "MIMIC-WAVE OK"
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
-	# shutil -- get_terminal_size only, and the one shim here backed by a real
-	# ioctl (ansiterm.TerminalSize, TIOCGWINSZ) rather than by a constant.
-	# Asserted as a whole-output diff against CPython rather than as expect_same
-	# rows, because every line of it is a differential: this .npy runs unchanged
-	# under python3 and the .expected IS python3's output.
-	#
-	# The fallback values are 133x47 and 31x9, never 80x24. 80x24 is CPython's
-	# own default fallback AND what TerminalSize leaves behind when the ioctl
-	# fails, so asserting 80 cannot separate a fallback that was honoured from
-	# one that was ignored from a query that silently failed -- three outcomes,
-	# one number. Verified under the PIN as well as at HEAD before landing, so
-	# this row is not inert waiting for a `make pin`.
-	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_time.npy $(TESTTMP)/lib_mimic_time
 	# time -- monotonic(), time() and sleep(), each over a REAL syscall
 	# (PalClockGetTime / PalNanosleep) rather than a constant, at nanosecond

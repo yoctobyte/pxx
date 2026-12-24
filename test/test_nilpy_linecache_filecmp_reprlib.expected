@@ -1,0 +1,61 @@
+['', 'one\n', 'two\n', 'three\n', ''] ['one\n', 'two\n', 'three\n']
+one
+
+['']
+['longer than it was\n', 'and more\n']  []
+['\n']
+True True False False
+(['same'], ['size', 'diff'], ['nope'])
+['diff', 'mixed', 'onlyl', 'same', 'size', 'sub'] ['diff', 'mixed', 'same', 'size', 'sub'] ['diff', 'mixed', 'same', 'size', 'sub'] ['onlyl'] []
+['sub'] ['diff', 'same', 'size'] ['mixed'] ['diff', 'same'] ['size'] [] ['sub']
+diff l r
+Only in l : ['onlyl']
+Identical files : ['diff', 'same']
+Differing files : ['size']
+Common subdirectories : ['sub']
+Common funny cases : ['mixed']
+diff l r
+Only in l : ['onlyl']
+Identical files : ['diff', 'same']
+Differing files : ['size']
+Common subdirectories : ['sub']
+Common funny cases : ['mixed']
+
+diff l/sub r/sub
+Identical files : ['x']
+Common subdirectories : ['deep']
+diff l r
+Only in l : ['onlyl']
+Identical files : ['same']
+Differing files : ['diff', 'size']
+Common subdirectories : ['sub']
+Common funny cases : ['mixed']
+
+diff l/sub r/sub
+Identical files : ['x']
+Common subdirectories : ['deep']
+
+diff l/sub/deep r/sub/deep
+Differing files : ['y']
+'xxxxxxxxxxxx...xxxxxxxxxxxxx' [1, 1, 1, 1, 1, 1, ...] (1,) {0: 0, 1: 1, 2: 2, 3: 3, ...} 100000000000000000...0000000000000000000
+{1, 2, 3} set() frozenset({1, 2}) deque([0, 1, 2, 3, 4, 5, ...]) 1.5
+[[[[[[[...]]]]]]] "it'sit'sit's...sit'sit'sit's"
+[
+    1,
+    [
+        2,
+        [
+            3,
+        ],
+    ],
+    {
+        'a': 1,
+    },
+    (
+        1,
+    ),
+    [],
+]
+['a~kl', ~] ...
+[<thing at level 5>, (<thing at level 4>,)]
+Node(Node(), ...)

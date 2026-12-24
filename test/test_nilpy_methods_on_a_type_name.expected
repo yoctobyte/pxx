@@ -1,0 +1,5 @@
+['Some', 'Thing']
+SOME_THING S 10
+SOME_THING True S-o-m-e-_-T-h-i-n-g -1
+Some_Thing INT! Some_Thing?
+('some_thing', 'om', 'SOME_THING') ('int', 'nt', 'INT') ('str', 'tr', 'STR')

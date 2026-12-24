@@ -1,0 +1,32 @@
+1000
+text
+one alpha
+two 0o750
+dir/a.txt 1600000001
+u ['u/a.txt:f', 'u/b.pyc:f', 'u/link:f', 'u/dirlink:d', 'u/empty:d', 'u/sub:d', 'u/dirlink/c.txt:f', 'u/dirlink/deep:d', 'u/dirlink/deep/run.sh:f', 'u/sub/c.txt:f', 'u/sub/deep:d', 'u/sub/deep/run.sh:f']
+v ['v/a.txt:f', 'v/link:l', 'v/dirlink:l', 'v/empty:d', 'v/sub:d', 'v/sub/c.txt:f'] a.txt
+FileExistsError [Errno 17] File exists: 'v'
+v 9
+['a.txt', 'b.pyc', 'c.txt', 'c.txt', 'link', 'run.sh', 'run.sh']
+[('t/dangling', 'x/dangling', "[Errno 2] No such file or directory: 't/dangling'")]
+y False
+SameFileError 'one' and 'one' are the same file
+FileNotFoundError [Errno 2] No such file or directory: 'none'
+IsADirectoryError [Errno 21] Is a directory: 'dir'
+FileNotFoundError [Errno 2] No such file or directory: 'no/such/'
+SpecialFileError `pipe` is a named pipe
+dir/one three False False
+NotADirectoryError [Errno 20] Not a directory: 'dir/a.txt/q'
+Error Destination path 'dir/a.txt' already exists
+dir/u ['a.txt', 'one', 'u']
+Error Cannot move a directory 'self' into itself 'self/in'.
+NotADirectoryError [Errno 20] Not a directory: 'v/a.txt'
+FileNotFoundError [Errno 2] No such file or directory: 'gone'
+OSError
+bad lstat gone2 FileNotFoundError
+False True ['a.txt', 'dir', 'pipe', 'self', 'three', 'v', 'w', 'x', 'y']
+True 3
+/bin/sh None /bin/sh None None
+100 7 100 (100, 7)
+True True
+False

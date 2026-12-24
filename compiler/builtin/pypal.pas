@@ -133,7 +133,7 @@ function PyPalStatModeSize(path: Pointer; var mode: Int64; var size: Int64): Int
   group, inode, link count and mtime in nanoseconds since the epoch. ESP's VFS
   has no owners; uid/gid/ino/nlink answer 0 there and mtime what IDF gives. }
 type TPyPalStat = record
-  mode, size, uid, gid, ino, nlink, mtimeNs: Int64;
+  mode, size, uid, gid, ino, nlink, mtimeNs, atimeNs, ctimeNs, dev: Int64;
 end;
 function PyPalStatFull(path: Pointer; var st: TPyPalStat): Int64;
 
@@ -1000,7 +1000,7 @@ begin
 end;
 
 function PyPalStatFull(path: Pointer; var st: TPyPalStat): Int64;
-var buf: array[0..143] of Byte; r: Int64;
+var buf: array[0..143] of Byte; r, mj, mn: Int64;
     sx: array[0..255] of Byte;
 {$ifdef PXX_ESP_IDF}
     p: AnsiString;
@@ -1008,6 +1008,7 @@ var buf: array[0..143] of Byte; r: Int64;
 begin
   st.mode := 0; st.size := 0; st.uid := 0; st.gid := 0;
   st.ino := 0; st.nlink := 0; st.mtimeNs := 0;
+  st.dev := 0; st.atimeNs := 0; st.ctimeNs := 0;
   FillChar(buf[0], SizeOf(buf), 0);
 {$ifdef PXX_ESP_IDF}
   p := EspPath(path);
@@ -1033,7 +1034,7 @@ begin
 {$else}
 {$ifdef CPUX86_64}
   { struct stat: ino 8, nlink 16 (u64), mode 24 / uid 28 / gid 32 (u32),
-    size 48, mtime 88 (sec) + 96 (nsec) }
+    size 48, atime 72, mtime 88, ctime 104, each seconds and then nanoseconds }
   r := PyPalStat(path, @buf[0]);
   if r < 0 then begin PyPalStatFull := r; Exit; end;
   st.ino := PInt64(@buf[8])^;
@@ -1043,6 +1044,9 @@ begin
   st.gid := PLongWord(@buf[32])^;
   st.size := PInt64(@buf[48])^;
   st.mtimeNs := PInt64(@buf[88])^ * 1000000000 + PInt64(@buf[96])^;
+  st.dev := PInt64(@buf[0])^;
+  st.atimeNs := PInt64(@buf[72])^ * 1000000000 + PInt64(@buf[80])^;
+  st.ctimeNs := PInt64(@buf[104])^ * 1000000000 + PInt64(@buf[112])^;
   PyPalStatFull := 0;
 {$else}
   { statx, because its struct is the SAME on every Linux architecture, where
@@ -1063,6 +1067,12 @@ begin
   st.ino := PInt64(@sx[32])^;
   st.size := PInt64(@sx[40])^;
   st.mtimeNs := PInt64(@sx[112])^ * 1000000000 + PLongWord(@sx[120])^;
+  st.atimeNs := PInt64(@sx[64])^ * 1000000000 + PLongWord(@sx[72])^;
+  st.ctimeNs := PInt64(@sx[96])^ * 1000000000 + PLongWord(@sx[104])^;
+  { the device number from its two halves, as the C library packs them }
+  mj := PLongWord(@sx[136])^;
+  mn := PLongWord(@sx[140])^;
+  st.dev := (mn and $FF) or ((mj and $FFF) shl 8) or ((mn shr 8) shl 20) or ((mj shr 12) shl 44);
   PyPalStatFull := 0;
 {$endif}
 {$endif}

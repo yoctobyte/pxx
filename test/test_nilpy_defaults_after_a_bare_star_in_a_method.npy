@@ -1,0 +1,42 @@
+# The defaults of keyword-only parameters in a method, and those after an
+# annotation with a comma in it, in static, class and generator methods too.
+from typing import Dict
+class Q:
+    def m(self, *, f="x", i=7, n=None):
+        return (f, i, n)
+class A:
+    def __init__(self, z=0, *, f="x", i=None, g="y", h=None):
+        self.t = (z, f, i, g, h)
+class V:
+    def m(self, *, f: str = "x", i: int = 7):
+        return f, i
+class D:
+    def m(self, d: Dict[str, int] = None, e="s", f=5, g=[]):
+        g.append(f)
+        return d, e, f, g
+class S:
+    @staticmethod
+    def s(a="x", b=7, c=[]):
+        c.append(b)
+        return a, b, c
+    @classmethod
+    def c(cls, a="x", *, b=7, c=[]):
+        c.append(b)
+        return a, b, c
+    def g(self, a="x", *, b=7, c=[]):
+        c.append(b)
+        yield a
+        yield b
+        yield c
+def d(*, a=1, f="x", i=None):
+    return (a, f, i)
+print(Q().m(), Q().m(i=2), Q().m(f=1), Q().m(n=3))
+print(A().t, A(i=3).t, A(1, f="q").t)
+print(V().m(), V().m(i=1), d())
+o = D()
+print(o.m())
+print(o.m({"a": 1}, f=6))
+print(S.s(), S.s(b=1))
+print(S.c(), S.c(b=1), S().c("z"))
+print(list(S().g()))
+print(list(S().g("q", b=2)))
