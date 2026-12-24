@@ -1,0 +1,51 @@
+# functools.cached_property and a property with a deleter
+import functools
+from functools import cached_property
+class Circle:
+    made = 0
+    def __init__(self, r): self.r = r
+    @cached_property
+    def area(self):
+        Circle.made += 1
+        return self.r * self.r * 3.5
+    @functools.cached_property
+    def names(self):
+        """doc"""
+        out = []
+        for i in range(self.r):
+            out.append("n%d" % i)
+        return out
+    @property
+    def twice(self): return self.area * 2
+class Sub(Circle):
+    @cached_property
+    def label(self): return "sub " + str(self.area)
+c = Circle(3); d = Sub(2)
+print(c.area, c.area, c.twice, Circle.made)
+c.names.append("x"); print(c.names, len(c.names))
+c.r = 10; print(c.area); del c.area; print(c.area, Circle.made)
+print(d.label, d.area, Circle.made)
+try:
+    e = Circle(1); del e.area
+except AttributeError as x: print("no", x)
+for q in [c, d]: print(q.area, q.names[0])
+del c.names
+print(len(c.names))
+class T:
+    def __init__(self): self._x = 1; self.log = []
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+    @x.deleter
+    def x(self): self.log.append("del"); self._x = 0
+t = T(); t.x = 4; print(t.x); del t.x; print(t.x, t.log)
+def clear(o): del o.x
+clear(t); print(t.log)
+class W:
+    @cached_property
+    def v(self): return 5
+w = W(); w.v = 9; print(w.v); del w.v; print(w.v)
+print(sorted(vars(w)), sorted(vars(t)))
+w2 = W(); print(vars(w2)); w2.v; print(vars(w2))
+

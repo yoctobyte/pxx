@@ -1,0 +1,14 @@
+8 p (2, 'q') (8, 'p')
+ok 3
+A.x wants int
+A.x wants int
+10.0 2.5
+n must be positive 4
+42 42
+wood 3 [('_kind', 'wood'), ('_quantity', 3)]
+ValueError Expected 'plastic' to be one of ['metal', 'wood']
+ValueError Expected -5 to be at least 0
+TypeError Expected 'V' to be an int or float
+metal 5
+3
+9 wood

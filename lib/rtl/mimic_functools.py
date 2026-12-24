@@ -121,6 +121,11 @@ def cache(func):
     return _LruCache(func, None)
 
 
+# a decorated method never gets here: the token pass makes a property of it
+def cached_property(func):
+    return func
+
+
 def lru_cache(maxsize: object = 128, typed=False):
     if callable(maxsize):
         return _LruCache(maxsize, 128)

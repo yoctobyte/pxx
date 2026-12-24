@@ -6319,6 +6319,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_property_stored_in_init_read_untyped.npy $(TESTTMP)/test_nilpy_propinit26
+	$(TESTTMP)/test_nilpy_propinit26 | diff -u test/test_nilpy_property_stored_in_init_read_untyped.expected -
+	./$(COMPILER) test/test_nilpy_cached_property_and_deleter.npy $(TESTTMP)/test_nilpy_cachedprop26
+	$(TESTTMP)/test_nilpy_cachedprop26 | diff -u test/test_nilpy_cached_property_and_deleter.expected -
+	./$(COMPILER) test/test_nilpy_descriptors.npy $(TESTTMP)/test_nilpy_descriptors26
+	$(TESTTMP)/test_nilpy_descriptors26 | diff -u test/test_nilpy_descriptors.expected -
 	./$(COMPILER) test/test_nilpy_chained_assignment_with_calls_in_the_targets.npy $(TESTTMP)/test_nilpy_chaincalls26
 	$(TESTTMP)/test_nilpy_chaincalls26 | diff -u test/test_nilpy_chained_assignment_with_calls_in_the_targets.expected -
 	./$(COMPILER) test/test_nilpy_setattr_computed_name_any_kind.npy $(TESTTMP)/test_nilpy_setattrkind26

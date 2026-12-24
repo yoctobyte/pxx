@@ -3324,6 +3324,199 @@ begin
   end;
 end;
 
+{ A descriptor: `x = D(..)` in a class body, D a class with `__get__` or
+  `__set__`, is the class attribute `_pxxdsc_x` and a property x that calls
+  them; `__set_name__` runs behind the class. One without a `__get__` is read
+  from the instance's own values, as in Python. }
+procedure PySubDescriptors(lo: Integer);
+const NL = #10; W: array[0..2] of AnsiString = ('__get__', '__set__', '__set_name__');
+var i, k, e, d, j, q, line: Integer; nm, cn, dn, t: AnsiString; b, tail, tail2: TPyTokBuf; has: array[0..2] of Boolean;
+begin
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      e := PyNcEnd(i);
+      k := PySubBody(i);
+      if (e > 0) and (k > 0) then
+      begin
+        cn := PyLexTokText(i + 1);
+        for q := 0 to 2 do
+        begin
+          has[q] := False;
+          if PyDescrNames[q] <> '' then
+            for j := i + 3 to k - 1 do
+              if (Tokens[j].Kind = tkIdent) and (Pos(':' + PyLexTokText(j) + ':', PyDescrNames[q]) > 0) then has[q] := True;
+        end;
+        d := 1;
+        j := k;
+        while j < e do
+        begin
+          if Tokens[j].Kind = tkIndent then Inc(d)
+          else if Tokens[j].Kind = tkDedent then Dec(d)
+          else if (d = 1) and (Tokens[j].Kind = tkFunction) then
+            for q := 0 to 2 do if PyNcIs(j + 1, W[q]) then has[q] := True;
+          Inc(j);
+        end;
+        for q := 0 to 2 do
+          if has[q] then
+          begin
+            if PyDescrNames[q] = '' then PyDescrNames[q] := ':';
+            PyDescrNames[q] := PyDescrNames[q] + cn + ':';
+          end;
+      end;
+    end;
+    Inc(i);
+  end;
+  if (PyDescrNames[0] = '') and (PyDescrNames[1] = '') then Exit;
+  for i := TokCount - 6 downto lo do
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      e := PyNcEnd(i);
+      k := PySubBody(i);
+      if (e < 0) or (k < 0) then Continue;
+      cn := PyLexTokText(i + 1);
+      PyTbInit(tail);
+      d := 1;
+      while (k < e - 3) and (d > 0) do
+      begin
+        if Tokens[k].Kind = tkIndent then Inc(d)
+        else if Tokens[k].Kind = tkDedent then Dec(d)
+        else if (d = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+        begin
+          j := k + 1;
+          if Tokens[j].Kind = tkColon then
+            while not (Tokens[j].Kind in [tkAssign, tkNewline, tkEOF]) do Inc(j);
+          if (Tokens[j].Kind = tkAssign) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkLParen) and
+             (Tokens[PySubClose(j + 2) + 1].Kind in [tkNewline, tkSemicolon]) then
+          begin
+            dn := ':' + PyLexTokText(j + 1) + ':';
+            for q := 0 to 2 do has[q] := Pos(dn, PyDescrNames[q]) > 0;
+            if has[0] or has[1] then
+            begin
+              nm := PyLexTokText(k);
+              line := Tokens[k].Line;
+              t := 'class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL;
+              if has[0] then t := t + '        return type(self)._pxxdsc_' + nm + '.__get__(self, type(self))' + NL
+              else t := t + '        return pydynattr_raw(self, "' + nm + '")' + NL;
+              if has[1] then
+                t := t + '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv):' + NL +
+                     '        type(self)._pxxdsc_' + nm + '.__set__(self, _pxxv)' + NL;
+              PySubSnippet(t, line, b);
+              q := 0;
+              while b.T[q].Kind <> tkIndent do Inc(q);
+              Inc(q);
+              for d := q to b.N - 1 do b.T[d - q] := b.T[d];
+              b.N := b.N - q;
+              while b.T[b.N - 1].Kind <> tkDedent do Dec(b.N);
+              Dec(b.N);
+              d := 1;
+              if has[2] then
+              begin
+                PySubSnippet(cn + '._pxxdsc_' + nm + '.__set_name__(' + cn + ', "' + nm + '")' + NL, line, tail2);
+                PyTbCat(tail, tail2);
+              end;
+              PyNcSetName(k, '_pxxdsc_' + nm);
+              if j > k + 1 then
+              begin
+                RemoveTokens(k + 1, j - k - 1);
+                e := e - (j - k - 1);
+                j := k + 1;
+              end;
+              j := PySubClose(j + 2) + 1;
+              { behind the whole line }
+              while Tokens[j].Kind <> tkNewline do Inc(j);
+              PyTbInsert(j + 1, b);
+              e := e + b.N;
+              k := j + b.N;
+            end;
+          end;
+        end;
+        Inc(k);
+      end;
+      if tail.N > 0 then PyTbInsert(PyNcEnd(i), tail);
+    end;
+end;
+
+{ `@x.deleter` makes the def an ordinary method `_pxxdel_x`, which `del o.x`
+  calls. A `functools.cached_property` is a property over the def renamed, which
+  runs it once and keeps the answer; `del o.x` forgets it. }
+procedure PySubAccessors(lo: Integer);
+const NL = #10;
+var i, d0, e, j, line: Integer; nm, w, t: AnsiString; b: TPyTokBuf; stored: Boolean;
+begin
+  for i := TokCount - 5 downto lo + 3 do
+  begin
+    if (Tokens[i].Kind <> tkFunction) or (Tokens[i + 1].Kind <> tkIdent) or (Tokens[i + 2].Kind <> tkLParen) then Continue;
+    if not PyNcLineStart(i, lo) then Continue;
+    d0 := PySubDecorated(i, lo);
+    if d0 = i then Continue;
+    e := d0;
+    while Tokens[e].Kind <> tkNewline do Inc(e);
+    if e + 1 <> i then Continue;
+    if (e <> d0 + 2) and ((e <> d0 + 4) or (Tokens[d0 + 2].Kind <> tkDot)) then Continue;
+    w := PyLexTokText(e - 1);
+    if (w <> 'cached_property') and (w <> 'deleter') then Continue;
+    if not PySubInClassBody(i, lo) then Continue;
+    nm := PyLexTokText(i + 1);
+    if (w = 'deleter') and ((e <> d0 + 4) or (PyLexTokText(d0 + 1) <> nm)) then Continue;
+    line := Tokens[i].Line;
+    if PyDeleterNames = '' then PyDeleterNames := ':';
+    if Pos(':' + nm + ':', PyDeleterNames) <= 0 then PyDeleterNames := PyDeleterNames + nm + ':';
+    if w = 'deleter' then
+    begin
+      PyNcSetName(i + 1, '_pxxdel_' + nm);
+      RemoveTokens(d0, i - d0);
+      Continue;
+    end;
+    stored := False;
+    for j := lo to TokCount - 3 do
+      if (Tokens[j].Kind = tkDot) and (Tokens[j + 2].Kind = tkAssign) and PyNcIs(j + 1, nm) then stored := True;
+    PyNcSetName(i + 1, '_pxxcpf_' + nm);
+    t := 'class X:' + NL + '    _pxxcs_' + nm + ' = False' + NL +
+         '    @property' + NL + '    def ' + nm + '(self):' + NL +
+         '        if not self._pxxcs_' + nm + ':' + NL +
+         '            self._pxxcp_' + nm + ' = self._pxxcpf_' + nm + '()' + NL +
+         '            self._pxxcs_' + nm + ' = True' + NL +
+         '        return self._pxxcp_' + nm + NL;
+    if stored then
+      t := t + '    @' + nm + '.setter' + NL + '    def ' + nm + '(self, _pxxv):' + NL +
+           '        self._pxxcp_' + nm + ' = _pxxv' + NL + '        self._pxxcs_' + nm + ' = True' + NL;
+    t := t + '    def _pxxdel_' + nm + '(self):' + NL + '        if not self._pxxcs_' + nm + ':' + NL +
+         '            raise AttributeError("''" + type(self).__name__ + "'' object has no attribute ''' + nm + '''")' + NL + '        self._pxxcs_' + nm + ' = False' + NL;
+    PySubSnippet(t, line, b);
+    { without the class line and its suite's brackets }
+    j := 0;
+    while b.T[j].Kind <> tkIndent do Inc(j);
+    Inc(j);
+    for e := j to b.N - 1 do b.T[e - j] := b.T[e];
+    b.N := b.N - j;
+    while b.T[b.N - 1].Kind <> tkDedent do Dec(b.N);
+    Dec(b.N);
+    RemoveTokens(d0, i - d0);
+    PyTbInsert(d0, b);
+  end;
+  if PyDeleterNames = '' then Exit;
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'del') and (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon]) then
+    begin
+      e := i + 1;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkComma, tkEOF, tkAssign]) do Inc(e);
+      if (Tokens[e].Kind in [tkNewline, tkSemicolon]) and (e > i + 3) and (Tokens[e - 2].Kind = tkDot) and
+         (Tokens[e - 1].Kind = tkIdent) and (Pos(':' + PyLexTokText(e - 1) + ':', PyDeleterNames) > 0) then
+      begin
+        line := Tokens[i].Line;
+        PyNcSetName(e - 1, '_pxxdel_' + PyLexTokText(e - 1));
+        PyTbInit(b);
+        PyTbAdd(b, tkLParen, '', line);
+        PyTbAdd(b, tkRParen, '', line);
+        PyTbInsert(e, b);
+        RemoveTokens(i, 1);
+      end;
+    end;
+end;
+
 { A method decorated by the program itself:
 
     class C:                          def __pxxdec900012_add(self, *a, **k):
@@ -4583,6 +4776,8 @@ begin
   PySubBuiltinNe(lo);
   PySubCallChain(lo);
   PySubModTargets(lo);
+  PySubDescriptors(lo);
+  PySubAccessors(lo);
   PySubDecos(lo);
   PySubNotImpl(lo);
   PySubCmpObj(lo);

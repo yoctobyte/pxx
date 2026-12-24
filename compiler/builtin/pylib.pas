@@ -3506,6 +3506,9 @@ procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Varian
 procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
 function pyhash_step(h: Int64; const v: Variant): Int64;
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
+{ the object's own value under a name, past a property of that name }
+function pydynattr_raw(obj: Pointer; const name: AnsiString): Variant;
+procedure pydynattr_set_raw(obj: Pointer; const name: AnsiString; const val: Variant);
 function pydynattr_has(obj: Pointer; const name: AnsiString): Boolean;
 { hasattr's wider question for a class-typed receiver — store, declared members,
   methods, then __getattr__. pydynattr_has above is the STORE only, because
@@ -6458,6 +6461,7 @@ function PyPropertySet(obj: Pointer; const name: AnsiString;
                        const val: Variant): Boolean; forward;
 
 function PyPropReadOnly(obj: Pointer; const name: AnsiString): Boolean; forward;
+function PyFindMethByNameScan(cls: PClassRTTI; const nm: AnsiString): PMethInfo; forward;
 
 function PyVarSetAugInPlace(const a, b: Variant; op: Integer; var res: Variant): Boolean; forward;
 
@@ -6572,6 +6576,24 @@ begin
   PyDynAttrsNew(obj).store(name, val);
 end;
 
+function pydynattr_raw(obj: Pointer; const name: AnsiString): Variant;
+begin
+  if not pydynattr_has(obj, name) then
+    raise AttributeError.Create('''' + PyObjTypeName(obj) + ''' object has no attribute ''' + name + '''');
+  Result := PyDynAttrs(obj).fetch(name);
+end;
+
+{ `o.__dict__[name] = v` }
+procedure pydynattr_set_raw(obj: Pointer; const name: AnsiString; const val: Variant);
+begin
+  if (obj <> nil) and (PyFindMethByNameScan(GetInstanceRTTI(obj), '__prop_get_' + name) <> nil) then
+  begin
+    PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;
+    PyDynAttrsNew(obj).store(name, val);
+  end
+  else pydynattr_set(obj, name, val);
+end;
+
 { delattr with a computed name. }
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 var o: Pointer; cls: PClassRTTI;
@@ -6679,6 +6701,15 @@ begin
       nm := flds[j].NamePtr^;
       if (nm = '') or not (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) or (Copy(nm, 1, 5) = '_pxx_') then Continue;
       if isExc and ((nm = 'msg') or (nm = 'argsv') or (nm = 'FMessage') or (nm = 'FHelpContext')) then Continue;
+      { a cached_property (PySubAccessors) is there once it ran }
+      if Copy(nm, 1, 7) = '_pxxcs_' then Continue;
+      if Copy(nm, 1, 7) = '_pxxcp_' then
+      begin
+        cv := PyDeclaredAttrGet(Pointer(o), '_pxxcs_' + Copy(nm, 8, Length(nm)), found);
+        if found and (PPyVarRec(@cv)^.Payload <> 0) then
+          d.store(Copy(nm, 8, Length(nm)), PyDeclaredAttrGet(Pointer(o), nm, found));
+        Continue;
+      end;
       v := PyDeclaredAttrGet(Pointer(o), nm, found);
       if not found then Continue;
       { a class attribute may live in a field too: it is the object's own once
@@ -7337,7 +7368,6 @@ begin
 end;
 
 function PyFindFieldCIScan(cls: PClassRTTI; const name: AnsiString): PFieldInfo; forward;
-function PyFindMethByNameScan(cls: PClassRTTI; const nm: AnsiString): PMethInfo; forward;
 
 function PyFindFieldCI(cls: PClassRTTI; const name: AnsiString): PFieldInfo;
 var idx: NativeInt; r: PPyAttrLkRec;
@@ -11836,7 +11866,7 @@ begin
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FVals) + i * 16);
   PyVarSlotSet(dst, src);
-  if FIsVars then pydynattr_set(pyvarobj(FDefFactory), pystr_of(k), v);
+  if FIsVars then pydynattr_set_raw(pyvarobj(FDefFactory), pystr_of(k), v);
 end;
 
 function TPyDict.setitem(const k: Variant; const v: Variant): TPyDict;

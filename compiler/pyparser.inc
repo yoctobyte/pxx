@@ -54416,6 +54416,28 @@ begin
   else Result := ' would be its own ancestor: its base chain leads back to it';
 end;
 
+{ Is nm a property of the class: with a `@nm.setter` in the body given, or one
+  that it or a Python base has already? }
+function PyStoreIsOfProperty(ci: Integer; const nm: AnsiString; bodyStart, bodyEnd: Integer): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := bodyStart to bodyEnd - 4 do
+    if (Tokens[k].Kind = tkAt) and (Tokens[k + 2].Kind = tkDot) and (Tokens[k + 1].Kind = tkIdent) and
+       (Tokens[k + 3].Kind = tkIdent) and (GetTokenStr(k + 1) = nm) and (GetTokenStr(k + 3) = 'setter') then Exit
+    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) and (Tokens[k + 2].Kind = tkIdent) and
+            (Tokens[k + 3].Kind = tkLParen) and (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) and
+            (GetTokenStr(k) = nm) and (GetTokenStr(k + 2) = 'property') then Exit;
+  while ci >= 0 do
+  begin
+    if UClsCaseSensFields[ci] then
+      for k := UClsPBase[ci] to UClsPBase[ci] + UClsPCount[ci] - 1 do
+        if UNameMatchCS(UPropNOff[k], UPropNLen[k], nm) then Exit;
+    ci := UClsParent[ci];
+  end;
+  Result := False;
+end;
+
 procedure PyRegisterClassMembers(ci, bodyStart, bodyEnd: Integer; isDC: Boolean;
                                  fieldsOnly: Boolean);
 var i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, align, sz, vmtN: Integer;
@@ -55679,6 +55701,9 @@ begin
             Dec(sdepth);
           end;
           fldAnn := PyFieldDeclAt(j);
+          { `self.x = v` runs a property's setter; a field x beside it was what
+            a receiver of no known type read }
+          if (fldAnn >= 0) and PyStoreIsOfProperty(ci, GetTokenStr(j + 2), bodyStart, bodyEnd) then fldAnn := -1;
           fldSig := -1;
           if fldAnn >= 0 then
           begin

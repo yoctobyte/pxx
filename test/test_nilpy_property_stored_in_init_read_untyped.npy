@@ -1,0 +1,51 @@
+# a property assigned in __init__ is no field, whoever reads it
+class A:
+    def __init__(self, x): self.x = x
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+a = A(3)
+print(vars(a))
+q = [a]
+print(q[0].x, getattr(a, "x"), getattr(q[0], "" + "x"))
+q[0].x = 5
+print(a.x, vars(a))
+
+class A:
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+    def __init__(self, x): self.x = x
+a = A(3)
+print(vars(a))
+q = [a]
+print(q[0].x, getattr(a, "x"), getattr(q[0], "" + "x"))
+q[0].x = 5
+print(a.x, vars(a))
+
+class A:
+    def __init__(self, x): self.x = x; self.n = 1
+    def getn(self): return self._n
+    def setn(self, v): self._n = v * 2
+    n = property(getn, setn)
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+class B(A):
+    def __init__(self): super().__init__(1); self.x = 8; self.y = 2
+class C(A):
+    @property
+    def x(self): return 100 + self._x
+    @x.setter
+    def x(self, v): self._x = v + 1
+for o in [A(3), B(), C(5)]:
+    print(o.x, o.n, sorted(vars(o).items()))
+    o.x = 20; o.n = 4
+    print(o.x, o.n, getattr(o, "x"))
+    setattr(o, "x", 1); print(o.x)
+def f(o): return o.x + o.n
+print(f(B()), f(C(1)))
+

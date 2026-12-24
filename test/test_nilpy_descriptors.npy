@@ -1,0 +1,76 @@
+# a class with __get__ and __set__ as a class attribute of another
+class Typed:
+    def __init__(self, kind=int): self.kind = kind
+    def __set_name__(self, owner, name): self.name = "_" + name; self.owner = owner.__name__
+    def __get__(self, inst, owner):
+        return getattr(inst, self.name)
+    def __set__(self, inst, v):
+        if not isinstance(v, self.kind): raise TypeError(self.owner + "." + self.name[1:] + " wants " + self.kind.__name__)
+        setattr(inst, self.name, v)
+class A:
+    x = Typed()
+    y: str = Typed(str)
+    def __init__(self, x, y): self.x = x; self.y = y
+    def both(self): return (self.x, self.y)
+a = A(1, "p"); b = A(2, "q")
+a.x = 7; a.x += 1
+print(a.x, a.y, b.both(), a.both())
+for v in (3, "s", None):
+    try:
+        a.x = v; print("ok", a.x)
+    except TypeError as e: print(e)
+class Positive:
+    def __set_name__(self, owner, name): self.name = name
+    def __set__(self, inst, v):
+        if v <= 0: raise ValueError(self.name + " must be positive")
+        inst.__dict__[self.name] = v
+class Item:
+    price = Positive()
+    n = Positive()
+    def __init__(self, p, n): self.price = p; self.n = n
+    def total(self): return self.price * self.n
+i = Item(2.5, 4); print(i.total(), i.price)
+try: i.n = -1
+except ValueError as e: print(e, i.n)
+class Lazy:
+    def __init__(self, f): self.f = f
+    def __get__(self, inst, owner=None): return self.f(inst)
+def dbl(o): return o.v * 2
+class B:
+    d = Lazy(dbl)
+    def __init__(self): self.v = 21
+class C(B): pass
+print(B().d, C().d)
+
+from abc import ABC, abstractmethod
+class Validator(ABC):
+    def __set_name__(self, owner, name): self.private_name = "_" + name
+    def __get__(self, obj, objtype=None): return getattr(obj, self.private_name)
+    def __set__(self, obj, value):
+        self.validate(value)
+        setattr(obj, self.private_name, value)
+    @abstractmethod
+    def validate(self, value): pass
+class OneOf(Validator):
+    def __init__(self, *options): self.options = set(options)
+    def validate(self, value):
+        if value not in self.options: raise ValueError(f"Expected {value!r} to be one of {sorted(self.options)!r}")
+class Number(Validator):
+    def __init__(self, minvalue=None, maxvalue=None): self.minvalue = minvalue; self.maxvalue = maxvalue
+    def validate(self, value):
+        if not isinstance(value, (int, float)): raise TypeError(f"Expected {value!r} to be an int or float")
+        if self.minvalue is not None and value < self.minvalue: raise ValueError(f"Expected {value!r} to be at least {self.minvalue!r}")
+class Component:
+    kind = OneOf("wood", "metal")
+    quantity = Number(minvalue=0)
+    def __init__(self, kind, quantity):
+        self.kind = kind
+        self.quantity = quantity
+c = Component("wood", 3)
+print(c.kind, c.quantity, sorted(vars(c).items()))
+for k, q in [("plastic", 1), ("metal", -5), ("metal", "V"), ("metal", 5)]:
+    try: d = Component(k, q); print(d.kind, d.quantity)
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+cs = [c]
+print(cs[0].quantity); cs[0].quantity = 9; print(c.quantity, getattr(c, "kin" + "d"))
+
