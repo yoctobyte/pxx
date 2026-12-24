@@ -1,0 +1,17 @@
+b'uno' 900 [b'a', b'b', b'c\xc3\xa9'] True False 3 5
+KeyError b'q'
+keys must be bytes or strings
+'a', (0, 3)
+'cé', (1536, 0)
+ 1536 dbm.dumb ['db.bak', 'db.dat', 'db.dir']
+The database is opened for reading only
+b'a' b'uno'
+b'c\xc3\xa9' b''
+DBM object has already been closed
+db file doesn't exist; use 'c' or 'n' flag to create a new db
+[1, {'k': (2, 3)}] ['x', 'y'] 2 True 1 True
+1.5 ['x', 'y']
+invalid operation on closed shelf
+[1, {'k': (2, 3)}, 9]
+[('y', 'text')]
+{b'a': b'\x80\x02K\x01.'}

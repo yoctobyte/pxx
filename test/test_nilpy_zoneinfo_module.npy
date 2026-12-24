@@ -1,0 +1,44 @@
+# zoneinfo: offsets, folds, names and errors, from the system's zone files
+from zoneinfo import ZoneInfo, available_timezones, ZoneInfoNotFoundError
+import zoneinfo
+from datetime import datetime, timedelta, timezone
+names = ["Europe/Amsterdam", "America/New_York", "Australia/Lord_Howe", "Asia/Kolkata", "Europe/Dublin", "America/Sao_Paulo", "Africa/Casablanca", "UTC", "Pacific/Apia"]
+for n in names:
+    z = ZoneInfo(n)
+    print(n, z, repr(z))
+    for y in (1890, 1937, 1945, 1975, 1996, 2011, 2026, 2037, 2050, 2101):
+        for m in (1, 3, 4, 6, 7, 10, 11, 12):
+            for fold in (0, 1):
+                d = datetime(y, m, 28, 2, 30, tzinfo=z, fold=fold)
+                print(y, m, d.isoformat(), d.tzname(), d.dst(), end="; ")
+        print()
+z = ZoneInfo("Europe/Amsterdam")
+u = datetime(2026, 10, 24, 23, 0, tzinfo=timezone.utc)
+for i in range(6):
+    l = (u + timedelta(minutes=30 * i)).astimezone(z)
+    print(l, l.fold, l.tzname(), l.astimezone(timezone.utc))
+u = datetime(2060, 10, 30, 23, 0, tzinfo=timezone.utc)
+for i in range(6):
+    l = (u + timedelta(minutes=30 * i)).astimezone(z)
+    print(l, l.fold, l.tzname())
+for m in range(1, 13):
+    for n in names:
+        l = datetime(2055, m, 15, 12, tzinfo=timezone.utc).astimezone(ZoneInfo(n)); print(l, l.tzname(), end=" ")
+    print()
+for bad in ("No/Where", "/etc/passwd", "../x"):
+    try: ZoneInfo(bad)
+    except (ZoneInfoNotFoundError, ValueError) as e: print(type(e).__name__, e)
+a = available_timezones()
+print("Europe/Paris" in a, len(a) > 300, "posixrules" in a)
+print(z.utcoffset(None), ZoneInfo("UTC").utcoffset(None))
+print(datetime(2026, 7, 1, tzinfo=z) - datetime(2026, 7, 1, tzinfo=ZoneInfo("Asia/Tokyo")))
+from zoneinfo import ZoneInfo
+import zoneinfo
+from datetime import datetime
+a = ZoneInfo("Europe/Amsterdam"); b = ZoneInfo("Europe/Amsterdam")
+print(a is b, ZoneInfo.no_cache("Europe/Amsterdam") is a)
+print(datetime(2026, 7, 1, tzinfo=a) - datetime(2026, 1, 1, tzinfo=b))
+with open("/usr/share/zoneinfo/Asia/Tokyo", "rb") as f: t = ZoneInfo.from_file(f, key="T")
+print(t, repr(t), t.utcoffset(datetime(2026, 1, 1)), isinstance(t, ZoneInfo))
+ZoneInfo.clear_cache(); print(ZoneInfo("Europe/Amsterdam") is a)
+print(zoneinfo.ZoneInfo("UTC").key, a.key)

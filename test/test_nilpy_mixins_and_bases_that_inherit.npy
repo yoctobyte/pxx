@@ -1,0 +1,60 @@
+# a mix-in before or after a base that inherits; classes of a module in both places
+import mixin_shapes
+class Top:
+    kind = "top"
+    def __init__(self, a): self.a = a
+    def f(self): return "Top.f"
+    def h(self): return "Top.h"
+class Real(Top):
+    def __init__(self, a):
+        super().__init__(a)
+        self.b = a + 1
+    def f(self): return "Real.f"
+class Mix:
+    def g(self): return "Mix.g", self.a
+    def h(self): return "Mix.h"
+class X(Mix, Real): pass
+class Other:
+    def __init__(self): self.o = 1
+    def deep(self): return "deep"
+class Mid(Other):
+    def mid(self): return "mid", self.deep()
+class Two(Real, Mid):
+    def __init__(self, a):
+        Real.__init__(self, a)
+        self.o = 9
+class One(Mid): pass
+class Sub(X):
+    def f(self): return "Sub." + super().f()
+x = X(1)
+print(x.a, x.b, x.f(), x.g(), x.h(), x.kind)
+print([isinstance(x, c) for c in (Top, Real, Mix, X, Mid)])
+t = Two(3)
+print(t.a, t.b, t.f(), t.mid(), t.deep(), t.h(), t.o, isinstance(t, Mid), isinstance(t, Other))
+print(One().mid(), One().o, Sub(2).f(), Sub(2).g())
+class T(mixin_shapes.B): pass
+class U(mixin_shapes.X): pass
+class V(mixin_shapes.A): pass
+with T(5) as v: print(v.a)
+with U(6) as v: print(v.a, v.g())
+with V(7) as v: print(v.a)
+def use(o): return o.f(), o.h()
+print([use(o) for o in (x, t, Sub(1), Real(1), Top(1))])
+class Y(mixin_shapes.B, mixin_shapes.M): pass
+class Z(mixin_shapes.M, mixin_shapes.B): pass
+def u(o): return o.g()
+print(u(Y(6)), u(Z(7)), u(mixin_shapes.M()), u(mixin_shapes.X(1)))
+class P:
+    def __init__(self): self.x = 1; self.y = 2
+class N:
+    def __init__(self): self.q = 9
+    def g(self): return self.q
+class PN(P, N):
+    def __init__(self):
+        P.__init__(self); N.__init__(self)
+def an(o: N): return o.q, o.g()
+def un(o): return o.q
+print(an(PN()), an(N()), un(PN()), un(N()))
+v = N()
+v = PN()
+print(v.q, v.g(), v.y)

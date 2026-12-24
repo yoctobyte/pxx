@@ -1,0 +1,13 @@
+# except mod.error, where the module says error = OSError
+import struct, dbm, socket, select
+def b(e): raise e
+for e in (OSError("o"), struct.error("s")):
+    try: b(e)
+    except dbm.error as x: print("dbm", x)
+    except struct.error as x: print("struct", x)
+    try: b(e)
+    except socket.error as x: print("socket", x)
+    except struct.error as x: print("struct", x)
+    try: b(e)
+    except struct.error as x: print("struct", x)
+    except select.error as x: print("select", x)

@@ -1,0 +1,28 @@
+# class attributes made of expressions, redeclared below, and read while __init__ runs
+import socket
+X = 1; Y = 2
+class A:
+    k = X
+    names = [X]
+    d = {"a": X}
+    t = X + 1
+    def __init__(self):
+        self.seen = self.k, self.names, self.d, self.t, getattr(self, "k")
+        self.go()
+    def go(self): print(type(self).__name__, self.k, self.names, self.d, self.t, self.seen)
+class B(A):
+    k = Y
+    names = [Y]
+    t = "s" + str(Y)
+class C(B):
+    d = {"c": 3}
+    k = socket.SOCK_DGRAM + 5
+    def __init__(self):
+        super().__init__()
+        self.k += 1
+        print(self.k, C.k, B.k, A.k)
+class D(A):
+    k = 4
+A(); B(); C(); D()
+C().names.append(9)
+print(B.names, A.names, B().names is B.names)

@@ -80,7 +80,7 @@ unit mimic_struct;
 
 interface
 
-uses pylib, sysutils, mimic_array;
+uses sysutils, pylib, mimic_array;     { Exception is pylib's: `raise e` takes no other }
 
 type
   { struct.error. CPython raises it for a bad format and for a length mismatch,

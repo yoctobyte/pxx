@@ -594,6 +594,7 @@ procedure UniqueString(var s: AnsiString);
   `__pxx` prefix is why exporting them from an ambient unit is safe -- it is
   not a spelling user code writes. }
 function __pxxInheritsFrom(Rtti, Other: Pointer): Boolean;
+function __pxxLaidOutAs(Rtti, Other: Pointer): Boolean;
 function __pxxClassParent(Rtti: Pointer): Pointer;
 function __pxxClassName(Rtti: Pointer): AnsiString;
 function __pxxUnitName(Rtti: Pointer): AnsiString;
@@ -2728,6 +2729,18 @@ begin
     end;
   end;
   Result := s;
+end;
+
+function __pxxLaidOutAs(Rtti, Other: Pointer): Boolean;
+{ The parent walk alone: is an instance of Rtti laid out as an Other? A base
+  flattened into a class answers isinstance, but its fields and method slots
+  are elsewhere there, so typed code for Other must not touch the instance. }
+var cur: Pointer;
+begin
+  cur := Rtti;
+  while (cur <> nil) and (cur <> Other) do
+    cur := PPxxPtr_(PtrUInt(cur) + PXX_RTTI_PARENT)^;
+  Result := (cur <> nil) and (Other <> nil);
 end;
 
 function __pxxInheritsFrom(Rtti, Other: Pointer): Boolean;

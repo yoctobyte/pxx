@@ -6720,6 +6720,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b57_0 | diff -u test/test_nilpy_an_exception_made_with_none_has_it_as_an_argument.expected -
 	./$(COMPILER) test/test_nilpy_big_int_masked_to_64_bits.npy $(TESTTMP)/test_nilpy_b58_0
 	$(TESTTMP)/test_nilpy_b58_0 | diff -u test/test_nilpy_big_int_masked_to_64_bits.expected -
+	./$(COMPILER) test/test_nilpy_an_exception_alias_of_a_module.npy $(TESTTMP)/test_nilpy_b59_0
+	$(TESTTMP)/test_nilpy_b59_0 | diff -u test/test_nilpy_an_exception_alias_of_a_module.expected -
+	./$(COMPILER) test/test_nilpy_a_redeclared_class_attribute_read_in_init.npy $(TESTTMP)/test_nilpy_b59_1
+	$(TESTTMP)/test_nilpy_b59_1 | diff -u test/test_nilpy_a_redeclared_class_attribute_read_in_init.expected -
+	./$(COMPILER) test/test_nilpy_ast_literal_eval_in_full.npy $(TESTTMP)/test_nilpy_b59_2
+	$(TESTTMP)/test_nilpy_b59_2 | diff -u test/test_nilpy_ast_literal_eval_in_full.expected -
+	./$(COMPILER) test/test_nilpy_big_ints_beside_objects.npy $(TESTTMP)/test_nilpy_b59_3
+	$(TESTTMP)/test_nilpy_b59_3 | diff -u test/test_nilpy_big_ints_beside_objects.expected -
+	./$(COMPILER) test/test_nilpy_dbm_and_shelve.npy $(TESTTMP)/test_nilpy_b59_4
+	$(TESTTMP)/test_nilpy_b59_4 | diff -u test/test_nilpy_dbm_and_shelve.expected -
+	./$(COMPILER) test/test_nilpy_defaults_of_same_named_defs_in_two_modules.npy $(TESTTMP)/test_nilpy_b59_5
+	$(TESTTMP)/test_nilpy_b59_5 | diff -u test/test_nilpy_defaults_of_same_named_defs_in_two_modules.expected -
+	./$(COMPILER) test/test_nilpy_mixins_and_bases_that_inherit.npy $(TESTTMP)/test_nilpy_b59_6
+	$(TESTTMP)/test_nilpy_b59_6 | diff -u test/test_nilpy_mixins_and_bases_that_inherit.expected -
+	./$(COMPILER) test/test_nilpy_none_in_arithmetic_raises.npy $(TESTTMP)/test_nilpy_b59_7
+	$(TESTTMP)/test_nilpy_b59_7 | diff -u test/test_nilpy_none_in_arithmetic_raises.expected -
+	./$(COMPILER) test/test_nilpy_socketserver_module.npy $(TESTTMP)/test_nilpy_b59_8
+	$(TESTTMP)/test_nilpy_b59_8 | diff -u test/test_nilpy_socketserver_module.expected -
+	./$(COMPILER) test/test_nilpy_zoneinfo_module.npy $(TESTTMP)/test_nilpy_b59_9
+	$(TESTTMP)/test_nilpy_b59_9 | diff -u test/test_nilpy_zoneinfo_module.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0

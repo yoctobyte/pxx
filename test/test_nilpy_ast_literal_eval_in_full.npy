@@ -1,0 +1,15 @@
+# ast.literal_eval: each literal, and what is refused
+import ast
+good = ["1", " -3", "+4", "1.5e3", ".5", "5.", "1_000", "0x_ff", "0xFFFFFFFFFFFFFFFFFFFFFFFF", "0o777", "0b1011", "123456789012345678901234567890", "-123456789012345678901234567890", "1+2j", "-1.5-2j", "3j", "- 5",
+ "'a\\x41\\u00e9\\n\\101'", '"it\'s"', "b'a\\xff\\0'", "r'\\d+'", "rb'\\x'", "'a' 'b' \"c\"", "'''x\ny'''", "u'x'", "'\\U0001F600'", "'h\u00e9'",
+ "(1, 2)", "(1,)", "(1)", "()", "1, 2", "1,", "[1, [2, (3, 4)], ]", "{1, 2, 2, 3}", "set()", "{}", "{'a': 1, 'b': {'c': (1, 2)}}", "[\n1,  # one\n2\n]", "True", "None", "...", "False,None", "[]", "0", "00", "{1: 2, 1: 3}", "1  # c", "\n1\n"]
+for g in good:
+    v = ast.literal_eval(g); print(repr(g), "->", type(v).__name__ if g != "..." else "", repr(v))
+bad = ["", "foo", "foo()", "1+1", "[1", "(1, 2", "{1: }", "'abc", "1 2", "[1 2]", "f'x'", "a.b", "1 if 2 else 3", "-'a'", "012", "1x", "b'\u00e9'", "'a' b'b'", "{1: 2, 3}", ")", "2j+1", "[x for x in y]", "1\n2", "'\\xg'", "--1", "not True"]
+for g in bad:
+    try: print(repr(g), "->", ast.literal_eval(g))
+    except (ValueError, SyntaxError) as e: print(repr(g), type(e).__name__)
+for x in [(1, "a", b"b", 2.5, None, {3: [4]}, {5}, True, 10**30, 1e300, -0.0)]:
+    print(ast.literal_eval(repr(x)) == x)
+try: ast.literal_eval("[[1], {[1]: 2}]")
+except TypeError as e: print("TypeError")

@@ -10136,10 +10136,13 @@ end;
 function IRLowerClassMatch(instExpr, targetCi: Integer; var instSym: Integer): Integer;
 var rvar, instVal, endLbl, skipLbl, c, li, znode, notnil, vmtSym, lv, va, eq: Integer;
     cmPi, cmBlob, cmArg1, cmArg2, cmCall: Integer;
+    wantLayout: Boolean;
 begin
   rvar := AllocVar('', tyBoolean);
   instSym := AllocVar('', tyPointer);
   vmtSym := AllocVar('', tyPointer);
+  wantLayout := IRMatchLayout;   { the operand may hold a test of its own }
+  IRMatchLayout := False;
   instVal := IRLowerAST(instExpr);
   IRAppend(IR_STORE_SYM, instSym, instVal, -1, 0, Ord(tyPointer));
   IRAppend(IR_STORE_SYM, rvar, IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyBoolean)), -1, 0, Ord(tyBoolean));
@@ -10161,6 +10164,9 @@ begin
   if (not UClsIsInterface[targetCi]) and (FindProc('__pxxInheritsFrom') >= 0) then
   begin
     cmPi := FindProc('__pxxInheritsFrom');
+    { a guard before typed access (PyMakeVariantIsTest) asks for the layout }
+    if wantLayout and (FindProc('__pxxLaidOutAs') >= 0) then
+      cmPi := FindProc('__pxxLaidOutAs');
     { vmt := [inst + 0]; a VMT-LESS instance (the implicit root TObject stores
       no table) keeps rvar false — the old enumeration never dereferenced
       either, it only COMPARED. Without this guard the blob load below reads
@@ -15970,6 +15976,7 @@ begin
 
     AN_IS_TEST:
     begin
+      IRMatchLayout := ASTSLen[node] = AST_IS_LAYOUT;
       varIdx := IRLowerClassMatch(ASTLeft[node], Integer(ASTIVal[node]), classIdx);
       Result := IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyBoolean));
     end;

@@ -1,0 +1,54 @@
+# socketserver: stream, datagram and forking servers
+import socketserver, socket, os
+class Echo(socketserver.StreamRequestHandler):
+    def handle(self):
+        for line in self.rfile:
+            self.wfile.write(line.upper())
+class Raw(socketserver.BaseRequestHandler):
+    def setup(self): print("setup", self.client_address[0], flush=True)
+    def handle(self): self.request.sendall(self.request.recv(100)[::-1])
+    def finish(self): print("finish", self.server is srv, flush=True)
+def client(addr, data):
+    pid = os.fork()
+    if pid == 0:
+        with socket.create_connection(addr) as c:
+            c.sendall(data); c.shutdown(socket.SHUT_WR)
+            got = b""
+            while True:
+                b = c.recv(100)
+                if not b: break
+                got += b
+            os.write(1, b"client " + got + b"\n")
+        os._exit(0)
+    return pid
+for H in (Echo, Raw):
+    with socketserver.TCPServer(("127.0.0.1", 0), H) as srv:
+        import sys
+        sys.stdout.flush()
+        p = client(srv.server_address, b"one\ntwo\n")
+        srv.handle_request()
+        os.waitpid(p, 0)
+class U(socketserver.DatagramRequestHandler):
+    def handle(self): self.wfile.write(b"<" + self.rfile.read() + b">")
+class T(socketserver.UDPServer):
+    timeout = 0.05
+    def handle_timeout(self): print("timeout")
+with T(("127.0.0.1", 0), U) as srv:
+    srv.handle_request()
+    c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); c.settimeout(5)
+    c.sendto(b"hi", srv.server_address); srv.handle_request(); print(c.recvfrom(100)[0]); c.close()
+class Pid(socketserver.StreamRequestHandler):
+    def handle(self): self.wfile.write(self.rfile.readline() + str(os.getpid() != main).encode())
+main = os.getpid()
+with socketserver.ForkingTCPServer(("127.0.0.1", 0), Pid) as srv:
+    sys.stdout.flush()
+    p = client(srv.server_address, b"fork\n"); srv.handle_request(); os.waitpid(p, 0)
+print("closed", srv.active_children)
+class Mine(socketserver.ForkingMixIn, socketserver.TCPServer):
+    allow_reuse_address = True
+with Mine(("127.0.0.1", 0), Pid) as srv:
+    srv.socket.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    srv.socket.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    sys.stdout.flush()
+    p = client(srv.server_address, b"mine\n"); srv.handle_request(); os.waitpid(p, 0)
+print("closed", srv.active_children)

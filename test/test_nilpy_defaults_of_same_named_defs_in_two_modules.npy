@@ -1,0 +1,9 @@
+# the default of a parameter, where two modules have a def and a class of one name
+import dflt_modq, dflt_mods
+print(dflt_mods.opn(1), dflt_modq.opn(1), dflt_mods.opn(1, "x"))
+from dflt_mods import opn as so
+print(so(1), dflt_modq.K().m(), dflt_mods.K().m())
+h = dflt_mods.opn
+print(h(1))
+k = dflt_mods.K
+print(k().m())

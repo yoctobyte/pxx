@@ -1,0 +1,77 @@
+'1' -> int 1
+' -3' -> int -3
+'+4' -> int 4
+'1.5e3' -> float 1500.0
+'.5' -> float 0.5
+'5.' -> float 5.0
+'1_000' -> int 1000
+'0x_ff' -> int 255
+'0xFFFFFFFFFFFFFFFFFFFFFFFF' -> int 79228162514264337593543950335
+'0o777' -> int 511
+'0b1011' -> int 11
+'123456789012345678901234567890' -> int 123456789012345678901234567890
+'-123456789012345678901234567890' -> int -123456789012345678901234567890
+'1+2j' -> complex (1+2j)
+'-1.5-2j' -> complex (-1.5-2j)
+'3j' -> complex 3j
+'- 5' -> int -5
+"'a\\x41\\u00e9\\n\\101'" -> str 'aAé\nA'
+'"it\'s"' -> str "it's"
+"b'a\\xff\\0'" -> bytes b'a\xff\x00'
+"r'\\d+'" -> str '\\d+'
+"rb'\\x'" -> bytes b'\\x'
+'\'a\' \'b\' "c"' -> str 'abc'
+"'''x\ny'''" -> str 'x\ny'
+"u'x'" -> str 'x'
+"'\\U0001F600'" -> str '😀'
+"'hé'" -> str 'hé'
+'(1, 2)' -> tuple (1, 2)
+'(1,)' -> tuple (1,)
+'(1)' -> int 1
+'()' -> tuple ()
+'1, 2' -> tuple (1, 2)
+'1,' -> tuple (1,)
+'[1, [2, (3, 4)], ]' -> list [1, [2, (3, 4)]]
+'{1, 2, 2, 3}' -> set {1, 2, 3}
+'set()' -> set set()
+'{}' -> dict {}
+"{'a': 1, 'b': {'c': (1, 2)}}" -> dict {'a': 1, 'b': {'c': (1, 2)}}
+'[\n1,  # one\n2\n]' -> list [1, 2]
+'True' -> bool True
+'None' -> NoneType None
+'...' ->  Ellipsis
+'False,None' -> tuple (False, None)
+'[]' -> list []
+'0' -> int 0
+'00' -> int 0
+'{1: 2, 1: 3}' -> dict {1: 3}
+'1  # c' -> int 1
+'\n1\n' -> int 1
+'' SyntaxError
+'foo' ValueError
+'foo()' ValueError
+'1+1' ValueError
+'[1' SyntaxError
+'(1, 2' SyntaxError
+'{1: }' SyntaxError
+"'abc" SyntaxError
+'1 2' SyntaxError
+'[1 2]' SyntaxError
+"f'x'" ValueError
+'a.b' ValueError
+'1 if 2 else 3' ValueError
+"-'a'" ValueError
+'012' SyntaxError
+'1x' SyntaxError
+"b'é'" SyntaxError
+"'a' b'b'" SyntaxError
+'{1: 2, 3}' SyntaxError
+')' SyntaxError
+'2j+1' ValueError
+'[x for x in y]' ValueError
+'1\n2' SyntaxError
+"'\\xg'" SyntaxError
+'--1' ValueError
+'not True' ValueError
+True
+TypeError

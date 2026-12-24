@@ -927,6 +927,17 @@ A function can be written but not read back, since a program keeps no names of
 functions. As in CPython, reading a pickle can run code of the program's
 classes: read only what you trust.
 
+## `zoneinfo` and `socketserver` for Nil Python
+
+`zoneinfo` reads the zone files under `/usr/share/zoneinfo` and the other places
+CPython looks. A system without them has no zones: the `tzdata` package is not
+consulted.
+
+`socketserver` has the TCP and UDP servers, the stream and datagram handlers and
+`ForkingMixIn`. The threading mix-ins and the servers on Unix sockets are not
+there. `shutdown` stops `serve_forever` at its next look, half a second at most,
+and does not wait for it.
+
 ## `random` for Nil Python
 
 The whole module: the functions, `Random` with a state of its own,

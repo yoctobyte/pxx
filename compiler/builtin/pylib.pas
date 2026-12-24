@@ -17122,6 +17122,26 @@ end;
   wrong value, silent precisely because declaring both dunders is the normal
   way to write the class.
   bug-n-augmented-assignment-to-an-unannotated-parameter-silently-loses-the-mutation }
+{ x + None, op as PXXPromoVarArithTry numbers them, 13 for / and 14 for **. An
+  object on the other side may have the method for it, and `str % None` is a
+  format. }
+procedure PyNoneArith(a, b: Pointer; op: Integer);
+const SYM: array[1..14] of AnsiString = ('+', '-', '*', '//', '%', '&', '|', '^', '<<', '>>', '//', '%', '/', '** or pow()');
+var va, vb: PPyVarRec; ta, tb: AnsiString;
+begin
+  va := PPyVarRec(a);
+  vb := PPyVarRec(b);
+  if (op < 1) or (op > 14) or (va^.VType = 7) or (vb^.VType = 7) then Exit;
+  if (op in [5, 12]) and (va^.VType in [5, 6]) then Exit;
+  ta := pytype_name_v(PPyVariant(a)^);
+  tb := pytype_name_v(PPyVariant(b)^);
+  if (op = 1) and (ta = 'str') then
+    raise TypeError.Create('can only concatenate str (not "' + tb + '") to str');
+  if (op = 3) and ((ta = 'str') or (tb = 'str')) then
+    raise TypeError.Create('can''t multiply sequence by non-int of type ''NoneType''');
+  raise TypeError.Create('unsupported operand type(s) for ' + SYM[op] + ': ''' + ta + ''' and ''' + tb + '''');
+end;
+
 function pyaugpow_v(const a: Variant; const b: Variant): Variant;
 begin
   if PyVarUserAug(a, b, '__ipow__', Result) then Exit;
@@ -17143,6 +17163,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__pow__', '__rpow__', Result) then Exit;
+  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 14);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   if (not PyVarIsFloat(pa)) and (not PyVarIsFloat(pb)) and
      (pyvar_to_int(b) >= 0) then
@@ -17347,6 +17368,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__floordiv__', '__rfloordiv__', Result) then Exit;
+  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 11);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   if PyVarIsFloat(pa) or PyVarIsFloat(pb) then
@@ -17415,6 +17437,7 @@ begin
     Exit;
   end;
   if PyVarUserArith(a, b, '__mod__', '__rmod__', Result) then Exit;
+  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 12);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   { A str LEFT operand makes `%` printf-style FORMATTING, not modulo — the
@@ -18233,6 +18256,8 @@ end;
 function pyneg_v(const a: Variant): Variant;
 var p, r: PPyVarRec;
 begin
+  if pyvartag(a) = 0 then
+    raise TypeError.Create('bad operand type for unary -: ''' + pytype_name_v(a) + '''');
   p := PPyVarRec(@a); r := PPyVarRec(@Result);
   if PyVarIsFloat(p) then
   begin
@@ -18533,6 +18558,7 @@ begin
   if ((PPyVarRec(@a)^.VType < 1) or (PPyVarRec(@a)^.VType > 4) or
       (PPyVarRec(@b)^.VType < 1) or (PPyVarRec(@b)^.VType > 4)) then
     if PyVarUserArith(a, b, '__truediv__', '__rtruediv__', Result) then Exit;
+  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 13);
   { pyvar_to_float RAISES TypeError for a str/list/dict/None tag, so the
     coercion is the type check — there is no arm that reads a handle as a
     number. Divisor first is deliberate only in that both must be numbers
@@ -36859,6 +36885,7 @@ begin
 end;
 
 initialization
+  PXXNoneArithHook := @PyNoneArith;
   { The instance finalizer, published for the WHOLE run rather than only while
     some container happens to have been built. Every other install site is a
     pylib/pyeval CONSTRUCTOR (pylist_new, pydict_new, pybound_new, ...), so a

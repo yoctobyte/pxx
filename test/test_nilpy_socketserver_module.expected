@@ -1,0 +1,16 @@
+client ONE
+TWO
+
+setup 127.0.0.1
+finish True
+client 
+owt
+eno
+timeout
+b'<hi>'
+client fork
+True
+closed set()
+client mine
+True
+closed set()

@@ -48,9 +48,15 @@ const
   SOCK_STREAM  = 1;
   SOCK_DGRAM   = 2;
   IPPROTO_TCP  = 6;
+  TCP_NODELAY = 1;
   IPPROTO_UDP  = 17;
   SOL_SOCKET   = 1;
   SO_REUSEADDR = 2;
+  SO_BROADCAST = 6;
+  SO_SNDBUF    = 7;
+  SO_RCVBUF    = 8;
+  SO_KEEPALIVE = 9;
+  SO_REUSEPORT = 15;
   SHUT_RD      = 0;
   SHUT_WR      = 1;
   SHUT_RDWR    = 2;
@@ -127,6 +133,13 @@ function getaddrinfo(const host: AnsiString; port: Integer; family: Integer = 0;
   reads it. An ESP has no uname, and MicroPython's socket has no gethostname,
   so it raises OSError there rather than inventing a name. }
 function gethostname: AnsiString;
+
+{ A connected TCP socket. Without a timeout it blocks, as does CPython's. }
+function create_connection(const address: TPyList; timeout: Variant = nil;
+  source_address: Variant = nil): socket;
+{ A listening one, address reusable, as CPython's. }
+function create_server(const address: TPyList; family: Integer = AF_INET;
+  backlog: Integer = 128): socket;
 
 { Raise what CPython raises for the -errno `rc` (below); exported for the ssl
   unit, whose socket errors must read exactly as a plain socket's do. }
@@ -581,7 +594,10 @@ begin
     if rc < 0 then Fail('setsockopt', rc);
   end
   else
-    raise OSError.Create('setsockopt: only (SOL_SOCKET, SO_REUSEADDR) is supported');
+  begin
+    rc := PalSetSockOpt(FHandle, level, optname, @value, 4);
+    if rc < 0 then Fail('setsockopt', rc);
+  end;
 end;
 
 procedure socket.setblocking(flag: Boolean);
@@ -668,6 +684,37 @@ begin
   l := TPyList.Create;
   l.append(TObject(pylist_mark_tuple(e)));
   getaddrinfo := l;
+end;
+
+function create_connection(const address: TPyList; timeout: Variant;
+  source_address: Variant): socket;
+var s: socket;
+begin
+  s := socket.Create(AF_INET, SOCK_STREAM, 0);
+  try
+    if pyvartag(timeout) <> 0 then s.settimeout(timeout);
+    if pyvartag(source_address) = 7 then s.bind(TPyList(pyvarobj(source_address)));
+    s.connect(address);
+  except
+    s.close;
+    raise;
+  end;
+  create_connection := s;
+end;
+
+function create_server(const address: TPyList; family: Integer; backlog: Integer): socket;
+var s: socket;
+begin
+  s := socket.Create(family, SOCK_STREAM, 0);
+  try
+    s.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1);
+    s.bind(address);
+    s.listen(backlog);
+  except
+    s.close;
+    raise;
+  end;
+  create_server := s;
 end;
 
 end.

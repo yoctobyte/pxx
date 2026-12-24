@@ -122,6 +122,9 @@ program reaches them with `import`. The ones below have entries of their own.
 | `resource` | Time and memory used, and limits. |
 | `webbrowser` | Showing a page in the user's browser. |
 | [`pickle`, `copyreg`](./more-units.md#pickle-for-nil-python) | Objects as bytes, in CPython's format. |
+| `shelve`, `dbm`, `dbm.dumb` | A dictionary kept in files. Files are of the `dbm.dumb` kind, which CPython reads too. |
+| [`zoneinfo`](./more-units.md#zoneinfo-and-socketserver-for-nil-python) | Time zones for `datetime`, from the system's zone files. |
+| [`socketserver`](./more-units.md#zoneinfo-and-socketserver-for-nil-python) | TCP and UDP servers with a handler class. |
 | [`signal`](./more-units.md#signal-for-nil-python) | Signal handlers, timers and masks; Ctrl-C as `KeyboardInterrupt`. |
 | `locale` | Number and money formats of the `C` and `en_US` locales; other locales can be selected and format as `C` does. |
 | [`plistlib`, `netrc`](./more-units.md#plistlib-and-netrc-two-file-formats) | Property lists; `.netrc` files. |

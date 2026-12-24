@@ -1,0 +1,14 @@
+1 2 Real.f ('Mix.g', 1) Mix.h top
+[True, True, True, True, False]
+3 4 Real.f ('mid', 'deep') deep Top.h 9 True True
+('mid', 'deep') 1 Sub.Real.f ('Mix.g', 2)
+5
+exit
+6 2
+exit
+7
+exit
+[('Real.f', 'Mix.h'), ('Real.f', 'Top.h'), ('Sub.Real.f', 'Mix.h'), ('Real.f', 'Top.h'), ('Top.f', 'Top.h')]
+2 2 2 2
+(9, 9) (9, 9) 9 9
+9 9 2

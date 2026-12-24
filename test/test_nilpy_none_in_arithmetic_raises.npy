@@ -1,0 +1,10 @@
+# None as an operand is a TypeError; so is any object
+def t(n, f):
+    try: print(n, f(), end="; ")
+    except TypeError as e: print(n, "TE", end="; ")
+    except ZeroDivisionError as e: print(n, "ZD", end="; ")
+for x in (5, 2.5, True, "s"):
+    o = None
+    t("+", lambda: x + o); t("r+", lambda: o + x); t("-", lambda: x - o); t("*", lambda: x * o); t("&", lambda: x & o); t("//", lambda: x // o)
+    t("/", lambda: x / o); t("**", lambda: x ** o); t("<<", lambda: x << o); t("neg", lambda: -o); t("r-", lambda: o - x); t("r*", lambda: o * x); t("r//", lambda: o // x); t("r/", lambda: o / x); t("r%", lambda: o % x); t("|", lambda: x | o); t("<", lambda: x < o); t("r<", lambda: o < x)
+    print()

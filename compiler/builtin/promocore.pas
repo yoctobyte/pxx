@@ -107,6 +107,13 @@ function  PXXPromoToDouble(a: Pointer): Double;
 
 procedure PXXPromoFromDouble(dst: Pointer; d: Double);
 
+type
+  TPXXNoneArith = procedure(a, b: Pointer; op: Integer);
+var
+  { NilPy's: arithmetic with None raises. Without it an empty Variant counts
+    as 0, as in Pascal. }
+  PXXNoneArithHook: TPXXNoneArith;
+
 implementation
 
 { ---- internal bignum core ----------------------------------------------
@@ -2130,6 +2137,15 @@ begin
   PromoCmpDbl := cdC;
 end;
 
+{ Something a big int does not combine with or compare to: an object, a class,
+  a function. PXXPromoFromVariant ends the program on those. }
+function VarIsNoNumber(v: Pointer): Boolean;
+var t: Int64;
+begin
+  t := VarTag(v);
+  VarIsNoNumber := (t >= 7) and (t <> VT_PROMO_INT64_TAG);
+end;
+
 function PXXPromoVarArithTry(dst, a, b: Pointer; op: Integer): Integer;
 var pa, pb, pr: array[0..1] of NativeInt;   { three promo slots }
     sp: PPromoStr; dsp: PPromoStr; tagW: PVarWord; t: AnsiString;
@@ -2199,7 +2215,13 @@ begin
     plain VT_INT64 operands must route through the promo runtime here. The
     other operators keep the promo-tag gate so ordinary variant semantics stay
     in the per-backend codegen. }
+  if ((VarTag(a) = VT_EMPTY_TAG) or (VarTag(b) = VT_EMPTY_TAG)) and
+     (PXXNoneArithHook <> nil) then
+    PXXNoneArithHook(a, b, op);
   if (op < 9) and not EitherPromoTagged(a, b) then Exit;
+  if VarIsNoNumber(a) or VarIsNoNumber(b) then Exit;
+  if EitherPromoTagged(a, b) and
+     ((VarTag(a) = VT_EMPTY_TAG) or (VarTag(b) = VT_EMPTY_TAG)) then Exit;
   if EitherPromoTagged(a, b) and (VarIsDbl(a) or VarIsDbl(b)) then
   begin
     { + - * as CPython does them: the int side becomes a float. Every other
@@ -2305,6 +2327,14 @@ begin
     Exit;
   end;
   if not EitherPromoTagged(a, b) then Exit;
+  if VarIsNoNumber(a) or VarIsNoNumber(b) then
+  begin
+    { an object may have an __eq__, and an order is the caller's to refuse }
+    if (VarTag(a) <> 7) and (VarTag(b) <> 7) then
+      if op = 1 then PXXPromoVarCmpTry := 1
+      else if op = 2 then PXXPromoVarCmpTry := 2;
+    Exit;
+  end;
   { FAST PATH: heap promos in variants are canonical positive decimals, so the
     DO/LOOP `u_old > u_new` compares run without unpacking a bignum. A heap
     promo (value > Int64 max by construction) beats any inline int. }

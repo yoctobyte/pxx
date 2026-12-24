@@ -1,0 +1,16 @@
+# a big int compared and combined with None, a list, a class, an object
+class C:
+    def __eq__(self, o): return "eq"
+    def __radd__(self, o): return "radd"
+    def __rmul__(self, o): return "rmul"
+    def __lt__(self, o): return "lt"
+    def __gt__(self, o): return "gt"
+def t(f):
+    try: return f()
+    except TypeError as e: return "TypeError"
+for v in (1 << 70, 5):
+    x = v; c = C()
+    for o in (None, [1], int, C, c, len, ..., (1,), {1: 2}):
+        print(t(lambda: x + o), t(lambda: o + x), t(lambda: x - o), t(lambda: x == o), t(lambda: o == x), t(lambda: x != o), t(lambda: x < o), t(lambda: x & o), t(lambda: x // o), x is o, end=" | ")
+    print()
+print((1 << 70) in [None, C, int, 1 << 70], {1 << 70: 1}.get(1 << 70), [3, 1 << 70, None].index(None), 2 ** 64 * "a" if False else "")

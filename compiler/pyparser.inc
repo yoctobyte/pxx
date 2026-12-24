@@ -2898,6 +2898,8 @@ begin
   end;
 end;
 
+function PyClsMixedInSomewhere(const nm: AnsiString): Boolean; forward;
+
 { PEP 604 unions: `int | None`, `str | None`, `A | B`.
 
   Python 3.10+ spells Optional[X] as `X | None`, and real code uses it far more
@@ -2940,6 +2942,13 @@ begin
       Inc(i)
     else
       Break;
+  end;
+  { an instance of X(B, M) is an M that is not laid out as one }
+  if (Result = tyClass) and (ci >= 0) and (UClsCaseSensFields[ci]) and
+     PyClsMixedInSomewhere(PyRawName(UClsNOff[ci], UClsNLen[ci])) then
+  begin
+    Result := tyVariant;
+    ci := -1;
   end;
   PyAnnLastCi := ci;
   PyAnnLastProcSig := sig;
@@ -9589,8 +9598,13 @@ begin
       if (ci >= 0) and (not PyIsClassTypeExact(GetTokenStr(i + 2))) then
         ci := -1;
       { …and the LHS must not already name a class, so this can only ever ADD
-        a name, never redirect one. }
-      if (ci >= 0) and (FindUClassNonRecord(nm) < 0) and
+        a name, never redirect one. A class of that name in a module this one
+        did not import it from is no such name: `error = OSError` went
+        unregistered in every program that had struct's `error` as well. }
+      if (ci >= 0) and
+         ((FindUClassNonRecord(nm) < 0) or
+          ((CurrentUnitIdx >= 0) and (PyUserClassBoundHere(nm) < 0) and
+           (FindUClassInUnit(nm, FindUnitOrAlias('pylib')) < 0))) and
          PyNameBoundExactlyOnce(nm) then
         RegisterUClassAlias(Tokens[i].SOffset, Tokens[i].SLen, ci);
     end;
@@ -11096,9 +11110,11 @@ function PyParamDefaultGlobalName(const pname: AnsiString): AnsiString;
   parsed, and PyEvalParamDefault below fills it in afterwards. Rebuilding the
   name in two places is how they would silently stop agreeing -- a declared but
   never-stored global reads as None, which is the exact bug the declare pass
-  exists to fix. }
+  exists to fix. The module is in it: two modules may each have a
+  `def open(f, flag=..)`, and sharing the global gave both the later default. }
 begin
   Result := '$pdef.';
+  if CurrentUnitIdx >= 0 then Result := Result + AIntToStr(CurrentUnitIdx) + '.';
   if PyDefaultClsName <> '' then Result := Result + PyDefaultClsName + '.';
   if PyNestPrefix <> '' then Result := Result + PyNestPrefix + '.';
   Result := Result + PyHdrName + '.' + pname;
@@ -19928,6 +19944,7 @@ begin
   isN := AllocNode(AN_IS_TEST);
   ASTLeft[isN] := unboxCall;
   ASTIVal[isN] := ci;
+  ASTSLen[isN] := AST_IS_LAYOUT;
   ASTTk[isN] := Ord(tyBoolean);
 
   tagArg := AllocNode(AN_ARG);
@@ -56325,6 +56342,9 @@ begin
       { same lowering choice as the literal branch above }
       PyClsAttrWriteScan(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i),
                          caClassW, caInstW);
+      if PyClsAttrRedeclaredInChain(PyRawName(UClsNOff[ci], UClsNLen[ci]),
+                                    GetTokenStr(i)) then
+        caClassW := True;
       if PyClassKinUsedAsValueEx(ci, True) then caClassW := True;
       if PyAttrHoldsFn(GetTokenStr(i)) then begin caClassW := True; caInstW := True; end;
       PyClsAttrEnsureGlobal(ci, Tokens[i].SOffset, Tokens[i].SLen, tk, k,
@@ -59073,13 +59093,109 @@ begin
   end;
 end;
 
+function PyClsHeaderHasBase(const nm: AnsiString): Boolean;
+{ Does a `class nm(Base...)` in the program name a base besides object? }
+var idx, lo, hi, i: Integer;
+begin
+  Result := False;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 4 do
+      if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and
+         (Tokens[i + 2].Kind = tkLParen) and (Tokens[i + 3].Kind = tkIdent) and
+         (Tokens[i + 1].SLen = Length(nm)) and (GetTokenStr(i + 1) = nm) and
+         (GetTokenStr(i + 3) <> 'object') then
+      begin
+        Result := True;
+        Exit;
+      end;
+    Inc(idx);
+  end;
+end;
+
+var
+  PyMixedInNames: AnsiString;   { ':M:N:', for PyMixedInUpTo tokens }
+  PyMixedInUpTo: Integer;
+
+function PyClsHeaderAt(i, hi: Integer): Boolean;
+begin
+  Result := (i + 4 < hi) and (Tokens[i].Kind = tkClass) and
+            (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen);
+end;
+
+{ Is class nm flattened into another class, anywhere in the program? Its name
+  is not a layout then: see PyParseClass's choice of the parent, which this
+  follows by name, since the classes are not all registered when it is asked. }
+function PyClsMixedInSomewhere(const nm: AnsiString): Boolean;
+var idx, lo, hi, i, j, depth, n, par, k, top, was: Integer;
+    bases: array[0..7] of AnsiString;
+
+  procedure Add(const b: AnsiString);
+  begin
+    if Pos(':' + b + ':', PyMixedInNames) = 0 then
+      PyMixedInNames := PyMixedInNames + b + ':';
+  end;
+
+begin
+  idx := 0; top := 0;
+  while PyPyRangeAt(idx, lo, hi) do begin top := top + hi - lo; Inc(idx); end;
+  if (PyMixedInNames = '') or (PyMixedInUpTo <> top) then
+  begin
+    PyMixedInUpTo := top;
+    PyMixedInNames := ':';
+    repeat
+      was := Length(PyMixedInNames);
+      idx := 0;
+      while PyPyRangeAt(idx, lo, hi) do
+      begin
+        for i := lo to hi - 5 do
+          if PyClsHeaderAt(i, hi) then
+          begin
+            n := 0; depth := 0; j := i + 2;
+            while j < hi do
+            begin
+              if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(depth)
+              else if Tokens[j].Kind in [tkRParen, tkRBrack] then
+              begin
+                Dec(depth);
+                if depth = 0 then Break;
+              end
+              else if (depth = 1) and (Tokens[j].Kind = tkIdent) and
+                      (Tokens[j + 1].Kind in [tkComma, tkRParen]) and (n <= 7) then
+              begin
+                bases[n] := GetTokenStr(j);
+                Inc(n);
+              end;
+              Inc(j);
+            end;
+            par := 0;
+            if (n > 1) and not PyClsHeaderHasBase(bases[0]) then
+              for k := n - 1 downto 1 do
+                if PyClsHeaderHasBase(bases[k]) then par := k;
+            if n > 1 then
+              for k := 0 to n - 1 do
+                if k <> par then Add(bases[k]);
+            { what a flattened base inherits is flattened with it }
+            if (n = 1) and (Pos(':' + GetTokenStr(i + 1) + ':', PyMixedInNames) > 0) then
+              Add(bases[0]);
+          end;
+        Inc(idx);
+      end;
+    until Length(PyMixedInNames) = was;
+  end;
+  Result := Pos(':' + nm + ':', PyMixedInNames) > 0;
+end;
+
 function PyClsStandsAlone(k: Integer): Boolean;
 { Is the class named at token k called anywhere in the program, `M(..)`, or the
-  only base of a class that says super()? }
-var idx, lo, hi, i, j, e: Integer; nm: AnsiString;
+  only base of a class that says super()? One that has a base itself always
+  does: it may be the parent wherever it is named (PyParseClass). }
+var idx, lo, hi, i, j, e, h: Integer; nm: AnsiString;
 begin
   Result := False;
   nm := GetTokenStr(k);
+  if PyClsHeaderHasBase(nm) then begin Result := True; Exit; end;
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -59092,11 +59208,15 @@ begin
         Exit;
       end
       else if (Tokens[i].Kind = tkRParen) and (Tokens[i + 1].Kind = tkColon) and
-              (i >= lo + 4) and (Tokens[i - 2].Kind = tkLParen) and
-              (Tokens[i - 4].Kind = tkClass) and (Tokens[i - 1].Kind = tkIdent) and
+              (i >= lo + 4) and (Tokens[i - 1].Kind = tkIdent) and
               (GetTokenStr(i - 1) = nm) then
       begin
-        e := PyNcEnd(i - 4);
+        { `class T(B):`, `class T(mod.B):` }
+        h := i - 2;
+        while (h >= lo + 4) and (Tokens[h].Kind = tkDot) do h := h - 2;
+        if (h < lo + 2) or (Tokens[h].Kind <> tkLParen) or
+           (Tokens[h - 2].Kind <> tkClass) then Continue;
+        e := PyNcEnd(h - 2);
         for j := i + 2 to e - 2 do
           if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkLParen) and
              (GetTokenStr(j) = 'super') then
@@ -59112,6 +59232,9 @@ end;
 procedure PyRegisterClassFieldsPrepass;
 var i, j, k, depth, baseCi: Integer;
 begin
+  { an imported module's last class may have left its flattened bases here, and
+    the first class registered below would take their methods for its own }
+  PyMixN := 0;
   { FIRST: which classes are named as a SECOND base anywhere? They are flattened
     into their host and not compiled standalone (see PyClsUsedAsMixin), and both
     this pass and PyParseClass have to know it before they register anything. }
@@ -59582,7 +59705,21 @@ begin
         bug-nilpy-multiple-inheritance-does-not-parse }
       if (realBases >= 1) and
          (not PyClsUsedAsMixin[baseCiList[0]] or PyClsMixinAlone[baseCiList[0]]) then
+      begin
         parentIx := 0;
+        { `class X(M, B)` where only B inherits something: B is the parent and
+          M goes in front of it. Flattening B would replay B's own body and
+          lose what it inherits. }
+        if (realBases > 1) and (UClsParent[baseCiList[0]] < 0) then
+        begin
+          k := 0;
+          while (k < realBases) and (UClsParent[baseCiList[k]] < 0) and
+                not PyMixBodyUsesSuper(baseCiList[k]) do Inc(k);
+          if (k < realBases) and (UClsParent[baseCiList[k]] >= 0) and
+             (not PyClsUsedAsMixin[baseCiList[k]] or PyClsMixinAlone[baseCiList[k]]) then
+            parentIx := k;
+        end;
+      end;
     { `from m import Base` then `class Base(Base):` -- the bare base name
       first resolved to the class being declared; the base is m's }
     if (parentIx >= 0) and (baseCiList[parentIx] = ci) and
@@ -59681,6 +59818,35 @@ begin
               'Python''s C3 order gives one, and the two copies'' state would ' +
               'then diverge. Refused rather than answered wrongly: give the ' +
               'bases disjoint ancestries, or compose');
+    end;
+    { What a flattened base inherits comes along: its ancestors are flattened
+      too, each right behind it, unless the real chain has them. }
+    mixK := 0;
+    while mixK < PyMixN do
+    begin
+      sharedCi := UClsParent[PyMixCi[mixK]];
+      if (sharedCi >= 0) and (PyClsBodyS[sharedCi] >= 0) and (PyClsBodyE[sharedCi] >= 0) and
+         not PyClsHasAncestor(UClsParent[ci], sharedCi) then
+      begin
+        if PyMixN > High(PyMixCi) then
+          Error('Nil Python: too many base classes');
+        if PyMixBodyUsesSuper(sharedCi) then
+          Error('Nil Python: base class ' +
+                PyRawName(UClsNOff[sharedCi], UClsNLen[sharedCi]) +
+                ' calls `super()` and is flattened into `class ' +
+                PyRawName(UClsNOff[ci], UClsNLen[ci]) +
+                '`. Name the intended class''s method explicitly, or ' +
+                'restructure to single inheritance');
+        for k := PyMixN - 1 downto mixK + 1 do
+        begin
+          PyMixCi[k + 1] := PyMixCi[k];
+          PyMixBeforeParent[k + 1] := PyMixBeforeParent[k];
+        end;
+        PyMixCi[mixK + 1] := sharedCi;
+        PyMixBeforeParent[mixK + 1] := PyMixBeforeParent[mixK];
+        Inc(PyMixN);
+      end;
+      Inc(mixK);
     end;
     Expect(tkRParen, ')');
   end;
@@ -59991,7 +60157,7 @@ begin
     Inc(mixK);
     PySkipNewlines;
   end;
-  if myMixN > 0 then begin PyMixReplay := False; TokPos := savedTokPos - 1; Next; end;
+  if myMixN > 0 then begin PyMixReplay := False; PyMixN := 0; TokPos := savedTokPos - 1; Next; end;
   if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
   { AFTER the body: the attribute slots' types are only final once every
@@ -66940,7 +67106,12 @@ begin
           second spelling and never had it, so argparse's `args.fn(args)` on a
           __getattr__ Namespace was refused at compile time with "Namespace has
           no method fn", while `g = args.fn; g(args)` worked. }
+        { ...and not before the class statement was read, when the module's
+          globals are collected: `with Y(6) as v:` asks for Y.__enter__ then,
+          and a Y(A, B) has only its fields yet. }
         if (CurTok.Kind = tkLParen) and (not PyDynAttrEverAssigned(fieldName)) and not PyRebindsName(node) and
+           not (PyLayoutDeferred[recName - REC_UCLASS_BASE] and
+                (PyClsBodyS[recName - REC_UCLASS_BASE] < 0)) and
            (FindUMeth(recName - REC_UCLASS_BASE, '__getattr__') < 0) then
         begin
           { ...unless a SUBCLASS declares it: late binding, see

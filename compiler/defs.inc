@@ -1002,6 +1002,8 @@ const
                            interface ARC assign arm as "not an interface" and
                            taking a raw record copy with no retain.
                            bug-p-a-variant-typecast-to-an-interface-segfaults }
+  AST_IS_LAYOUT    = 7001;    { ASTSLen of an AN_IS_TEST that guards typed access:
+                                flattened bases do not count }
   AN_IS_TEST       = 56; { `X is T`: Left = instance expr; ASTIVal = target class ci.
                            Boolean = X's VMT is T's or a descendant's (closed-world). }
   AN_AS_CAST       = 57; { `X as T`: Left = instance expr; ASTIVal = target class ci.
@@ -9157,6 +9159,7 @@ var
     One row per (class, flattened base), never a layout fact: IsClassDescOrSelf
     and the RTTI blob's +112/+120 words read it, so is/as/except agree with
     CPython's isinstance. Pascal never writes a row. }
+  IRMatchLayout: Boolean;   { IRLowerClassMatch's input, from AST_IS_LAYOUT }
   UClsFlatN : Integer;
   UClsFlatOwner : array[0..MAX_UCLS_FLAT-1] of Integer;
   UClsFlatBase  : array[0..MAX_UCLS_FLAT-1] of Integer;

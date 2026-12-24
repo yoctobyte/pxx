@@ -3971,7 +3971,7 @@ var i, j, k, e, d, z, own, line: Integer; plain, hasNew: Boolean; nm, base, w: A
   end;
 
 begin
-  if PyPlainNames = '' then begin PyPlainNames := ':object:'; PyNewNames := ':'; end;
+  if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:'; PyNewNames := ':'; end;
   i := lo;
   while i < TokCount - 5 do
   begin

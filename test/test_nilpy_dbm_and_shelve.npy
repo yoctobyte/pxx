@@ -1,0 +1,34 @@
+# dbm.dumb files and shelve over them
+import dbm.dumb, shelve, tempfile, os, dbm
+d = tempfile.mkdtemp(); n = os.path.join(d, "db")
+with dbm.dumb.open(n, "n") as b:
+    b["a"] = "one"; b[b"b"] = b"two" * 300; b["a"] = "uno"; b["c\u00e9"] = b""
+    print(b["a"], len(b["b"]), b.keys(), "a" in b, b"zz" in b, len(b), b.get("zz", 5))
+    del b["b"]
+    try: b["q"]
+    except KeyError as e: print("KeyError", e)
+    try: b[5] = 1
+    except TypeError as e: print(e)
+print(open(n + ".dir").read(), os.path.getsize(n + ".dat"), dbm.whichdb(n), sorted(os.listdir(d)))
+r = dbm.dumb.open(n, "r")
+try: r["x"] = "1"
+except OSError as e: print(e)
+for k in r: print(k, r[k])
+r.close()
+try: r["a"]
+except OSError as e: print(e)
+try: dbm.open(os.path.join(d, "none"))
+except dbm.error as e: print(e)
+s = shelve.Shelf(dbm.dumb.open(os.path.join(d, "sh"), "c"))
+s["x"] = [1, {"k": (2, 3)}]; s["y"] = "text"
+s["x"].append(9); print(s["x"], sorted(s), len(s), "x" in s, s.get("no", 1), dict(s) == {"x": [1, {"k": (2, 3)}], "y": "text"})
+s.update({"z": 1.5}); print(s.pop("z"), sorted(s.keys())); s.close()
+try: s["x"]
+except ValueError as e: print(e)
+w = shelve.Shelf(dbm.dumb.open(os.path.join(d, "sh"), "c"), writeback=True)
+w["x"].append(9); w.close()
+w = shelve.Shelf(dbm.dumb.open(os.path.join(d, "sh"))); print(w["x"]); del w["x"]; print(list(w.items())); w.close()
+m = {}
+with shelve.Shelf(m, protocol=2) as q: q["a"] = 1
+print(m)
+import shutil; shutil.rmtree(d)
