@@ -1862,7 +1862,7 @@ var
     an explicit instantiation definition of a function template, the scope
     and name looked up and the declared type to deduce from; sema makes and
     emits the specialization (CxsExplicitInstances) }
-  CpFnInst: array of record Scope: Integer; Name: AnsiString; Ty, Tok: Integer; end;
+  CpFnInst: array of record Scope: Integer; Name: AnsiString; Ty, Tok, Args: Integer; end;
   CpFnInstN: Integer = 0;
 
 { an explicit instantiation definition named class instance c already }
@@ -1949,6 +1949,7 @@ begin
           CpFnInst[CpFnInstN].Name := fnm.Ident;
           CpFnInst[CpFnInstN].Ty := fty;
           CpFnInst[CpFnInstN].Tok := k;
+          CpFnInst[CpFnInstN].Args := fnm.SpecArgs;
           Inc(CpFnInstN);
         end;
       end;

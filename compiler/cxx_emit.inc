@@ -1652,9 +1652,13 @@ begin
   if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfInline) <> 0) then c := CxsMemberScopeClass(d);
   if (CtDFlags[d] and cdfExternInst) <> 0 then Result := 'extern '   { an extern template's member }
   else if ((CtDFlags[d] and cdfExplicitInst) <> 0) and (CtDBody[d] >= 0) then Result := ''   { exported }
-  { the would-be key function defined inline out of class: weak, as its
-    vtable (CxgWeakKey) }
-  else if (c >= 0) and (CxgWeakKey(c) = d) then Result := '__attribute__((weak)) '
+  { a virtual declared in its class and defined inline out of it: weak, as
+    the vtable (CxgWeakKey) when it is the would-be key function. Any such
+    virtual: a unit that sees only the class still names it in a derived
+    class's vtable (llvm DemangleTests' OutputBuffer::printRight) }
+  else if (c >= 0) and ((CxgWeakKey(c) = d) or
+          (CxbIsVirtual(c, d) and (CtDBody[d] >= 0) and not CxgDefinedInClass(d) and
+           (CxgWeakKey(c) >= 0))) then Result := '__attribute__((weak)) '
   else if CxgIsLocalLinkage(d) or CxgDefinedInClass(d) or CxsFriendDefinedInClass(d) or CxgInAnonNs(d) then Result := 'static '
   { a template instance (`finalize<hash_map<...> >`, wi::fits_to_tree_p<...>,
     an out-of-line member of a class template instance): every object that

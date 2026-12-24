@@ -7800,7 +7800,7 @@ end;
       for (; __begin != __end; ++__begin) { decl = *__begin; body } }
   n becomes that compound }
 procedure CxsRangeFor(n: Integer);
-var sk: Boolean; a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls, ns, tm: Integer; suf: AnsiString;
+var sk: Boolean; sc, a, tok, rt, dr, db, de, s1, s2, s3, be, ee, f, c, body, lv, x, cls, ns, tm: Integer; suf: AnsiString;
 begin
   tok := CtNTok[n];
   a := CtNA[n];
@@ -7831,7 +7831,20 @@ begin
     end
     else tm := -1;
   end;
-  if tm < 0 then begin sk := CxsListKeep; CxsListKeep := True; CxsExpr(a); CxsListKeep := sk; end;
+  { the range is looked up outside the loop variable's scope
+    ([stmt.ranged]: `auto &&__range = range-init;` comes first):
+    `for (const Record *Records : Records.getAllDerivedDefinitions (...))`
+    in llvm DXILEmitter.cpp names the parameter, and took the loop
+    variable ("member access on a non-class") }
+  if tm < 0 then begin
+    sk := CxsListKeep; CxsListKeep := True;
+    sc := CxsScope;
+    if (CtNScope[n] >= 0) and (CxsScope = CtNScope[n]) and (CtSParent[CxsScope] >= 0) then
+      CxsScope := CtSParent[CxsScope];
+    CxsExpr(a);
+    CxsScope := sc;
+    CxsListKeep := sk;
+  end;
   Inc(CxsSynN);
   suf := CtIntS(CxsSynN);
   rt := CtNType[a];
@@ -8715,7 +8728,11 @@ begin
     begin
       tg := CxsTarget(CtListAt(l, j));
       if (CtDKind[tg] <> cdkTemplate) or (CtDPattern[tg] < 0) or (CtDKind[CtDPattern[tg]] <> cdkFunc) then Continue;
-      targs := CxtDeduceFromType(tg, -1, CxsResolveT(CpFnInst[i].Ty));
+      { the explicit arguments as written: `template int plain<S> (int);`
+        names T only there, and nothing was deduced, so nothing emitted
+        (llvm TableGen optimizeRules<GroupMatcher>: undefined in the
+        llvm-tblgen link) }
+      targs := CxtDeduceFromType(tg, CpFnInst[i].Args, CxsResolveT(CpFnInst[i].Ty));
       if targs < 0 then Continue;
       spec := CxtSpecialize(tg, targs);
       if spec < 0 then Continue;

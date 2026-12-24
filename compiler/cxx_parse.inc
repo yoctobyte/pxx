@@ -955,8 +955,32 @@ end;
   scope chain first, then in the scope chain where the declaration appears
   (CpAltScope) -- e.g. a friend's template parameter }
 function CpLookup(const name: AnsiString): Integer;
+var s, d: Integer;
 begin
   Result := CpLookupFrom(CpScope, name);
+  { a template parameter of the definition being written out of its class
+    hides a namespace member of that name ([temp.local]): llvm MCSchedule.h's
+    `template <typename MCSubtargetInfo, ...> int MCSchedModel::
+    computeInstrLatency (const MCSubtargetInfo &STI, ...)` took the class
+    llvm::MCSubtargetInfo, declared only ("has no member getCPU") }
+  if (Result >= 0) and (CpAltScope >= 0) and (CtDScope[Result] >= 0) and
+     (CtSKind[CtDScope[Result]] = cskNamespace) then
+  begin
+    s := CpAltScope;
+    while (s >= 0) and (CtSKind[s] <> cskNamespace) do
+    begin
+      if CtSKind[s] = cskTemplate then
+      begin
+        d := CtLookupHere(s, name);
+        if (d >= 0) and (CtDKind[d] in [cdkTTypeParm, cdkTValueParm, cdkTTmplParm]) then
+        begin
+          Result := d;
+          Exit;
+        end;
+      end;
+      s := CtSParent[s];
+    end;
+  end;
   if (Result < 0) and (CpAltScope >= 0) then Result := CpLookupFrom(CpAltScope, name);
 end;
 
