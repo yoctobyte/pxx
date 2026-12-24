@@ -1,0 +1,14 @@
+# An int past 64 bits is an int in a program with an IntEnum too.
+from enum import IntEnum
+class C(IntEnum):
+    A = 1
+from typing import Any
+def push(st: list, value: Any) -> None:
+    if isinstance(value, int) and not isinstance(value, bool):
+        value = value & 0xFFFFFFFFFFFFFFFF
+        if value >= 0x8000000000000000: value -= 0x10000000000000000
+    st.append(value)
+s = []
+def f(v: Any): push(s, v << 1); print(isinstance(v << 1, int), s[-1])
+f(1 << 62); f(-(1 << 63)); f(3)
+print(isinstance(C.A, int), isinstance(True, int), isinstance(1 << 90, (int, str)), isinstance(1.5, int))

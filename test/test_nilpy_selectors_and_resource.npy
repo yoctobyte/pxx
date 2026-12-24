@@ -1,0 +1,39 @@
+import os
+import selectors
+import socket
+import resource
+def t(f, *a):
+    try: print(repr(f(*a)))
+    except (ValueError, TypeError, OSError, KeyError, RuntimeError) as e: print(type(e).__name__, e)
+for cls in (selectors.DefaultSelector, selectors.PollSelector, selectors.SelectSelector, selectors.EpollSelector):
+    r, w = os.pipe()
+    with cls() as s:
+        k = s.register(r, selectors.EVENT_READ, "in"); print(k.data, k.events, k.fd == r, k.fileobj == r)
+        s.register(w, selectors.EVENT_WRITE | selectors.EVENT_READ, print)
+        print([(key.fd == w, ev) for key, ev in s.select(0)]); os.write(w, b"1")
+        print(sorted((key.fd == w, ev) for key, ev in s.select(1)))
+        k = s.modify(w, selectors.EVENT_READ, "changed"); print(k.data, s.get_key(w) == k, len(s.get_map()), w in s.get_map(), 999 in s.get_map())
+        print([(key.data, ev) for key, ev in s.select()]); print(s.unregister(r).data, s.select(0), s.select(-1))
+        t(s.register, w, 1); t(s.register, r, 0); t(s.register, r, 9); t(s.register, "x", 1); t(s.register, -5, 1); t(s.unregister, 999); t(s.modify, 999, 1); t(s.get_key, 999)
+        print([fo == w for fo in s.get_map()])
+    print(s.get_map()); t(s.get_key, w)
+    os.close(w); s2 = cls(); s2.register(r, 1); print(os.read(r, 5), [e for k, e in s2.select(1)]); s2.close(); os.close(r)
+srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(5); srv.setblocking(False)
+sel = selectors.DefaultSelector(); got = []
+def accept(sock, mask):
+    c, who = sock.accept(); c.setblocking(False); sel.register(c, selectors.EVENT_READ, read)
+def read(c, mask):
+    d = c.recv(100)
+    if d: c.sendall(d.upper())
+    else: got.append("closed"); sel.unregister(c); c.close()
+sel.register(srv, selectors.EVENT_READ, accept)
+cl = socket.socket(); cl.connect(srv.getsockname()); cl.sendall(b"hi"); n = 0
+while not got:
+    for key, mask in sel.select(1):
+        key.data(key.fileobj, mask)
+    n += 1
+    if n == 2: print(cl.recv(9)); cl.close()
+print(got)
+u = resource.getrusage(resource.RUSAGE_SELF); print(u.ru_utime >= 0, u.ru_maxrss > 100, len(u), type(u.ru_utime))
+soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE); resource.setrlimit(resource.RLIMIT_NOFILE, (100, hard)); print(resource.getrlimit(resource.RLIMIT_NOFILE) == (100, hard), resource.prlimit(0, 7) == (100, hard))
+t(resource.setrlimit, resource.RLIMIT_NOFILE, (hard + 1, hard)); t(resource.getrlimit, 99); t(resource.getrusage, 55); t(resource.setrlimit, 7, (1,)); print(resource.getpagesize(), resource.RLIM_INFINITY)

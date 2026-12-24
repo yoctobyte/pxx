@@ -1,0 +1,5 @@
+# mod.f(...) where mod has f from another module: f's parameter is a plain list
+# when every call gives it one, and the call through the module crashed.
+import reexp_star
+import reexp_named
+print(reexp_star.f(["b", "a"]), reexp_star.g(["b"]), reexp_named.f(["d", "c"]), reexp_named.g(x=["c"]))

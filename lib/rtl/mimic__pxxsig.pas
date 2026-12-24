@@ -27,6 +27,8 @@ function sg_pending: Int64;
 { [signo, code, errno, pid, uid, status, band]; empty after sec, sec < 0: no end }
 function sg_wait(bits: Int64; sec: Double): TPyList;
 function sg_wakeup(fd: Int64): Int64;
+{ a program that only wants KeyboardInterrupt }
+function sg_ctrl_c: Int64;
 
 implementation
 
@@ -54,6 +56,7 @@ var
   AnyNoted: Integer;
   Ran: Int64;
   WakeFd: Integer;
+  PlainInt: Boolean;
   Before: TPalDrainProc;
 
 { Two Ctrl-C with nothing run in between: the program is stuck where no safe
@@ -91,7 +94,12 @@ begin
         begin
           Noted[n] := 0;
           Inc(Ran);
-          if pyvartag(Fns[n]) = 0 then Continue;
+          if pyvartag(Fns[n]) = 0 then
+          begin
+            if (n <> 2) or not PlainInt then Continue;
+            for n := 3 to 64 do if Noted[n] <> 0 then AnyNoted := 1;
+            raise KeyboardInterrupt.Create('');
+          end;
           { the handler may raise: what else is noted waits for the next point }
           AnyNoted := 1;
           num := Int64(n);
@@ -130,6 +138,17 @@ begin
   act[0] := kind;
   Fail(PalRawSyscall(NR_action, sig, NativeInt(@act[0]), 0, 8, 0, 0));
   Fns[sig] := pynone;
+end;
+
+function sg_ctrl_c: Int64;
+begin
+  Result := sg_kind(2);
+  { a program started with `&` in a script ignores it, and goes on doing so }
+  if Result <> 1 then
+  begin
+    PlainInt := True;
+    sg_set(2, 2, pynone);
+  end;
 end;
 
 function sg_kind(sig: Int64): Int64;

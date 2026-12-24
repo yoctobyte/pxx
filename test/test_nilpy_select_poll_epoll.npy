@@ -1,0 +1,31 @@
+import os
+import select
+import signal
+import socket
+import time
+def t(f, *a):
+    try: print(repr(f(*a)))
+    except (ValueError, TypeError, OSError, KeyError) as e: print(type(e).__name__, e)
+r, w = os.pipe()
+print(select.select([r], [w], [], 0) == ([], [w], []))
+p = select.poll(); p.register(r, select.POLLIN); p.register(w)
+print(p.poll(0) == [(w, 4)]); p.unregister(w); print(p.poll(5)); os.write(w, b"x"); print(p.poll(None) == [(r, select.POLLIN)], select.select([r], [], [], 1)[0] == [r], select.select([r], [], [])[0] == [r])
+p.modify(r, select.POLLOUT); print(p.poll(0)); t(p.unregister, 77); t(p.modify, 77, 1); t(p.register, -1); t(p.register, "x"); t(p.poll, "x")
+with select.epoll() as e:
+    e.register(r, select.EPOLLIN | select.EPOLLET); print(e.poll(0.1) == [(r, 1)], e.poll(0.01), e.fileno() > 2)
+    e.modify(r, select.EPOLLIN); print(e.poll(1, 1) == [(r, 1)]); t(e.register, r); e.unregister(r); t(e.unregister, r); print(e.poll(0.01), e.closed)
+print(e.closed); t(e.poll); t(select.epoll, 0)
+srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+c = socket.socket(); c.connect(srv.getsockname()); e = select.epoll(); e.register(srv, select.EPOLLIN); print(e.poll(1) == [(srv.fileno(), 1)])
+s, who = srv.accept(); c.sendall(b"hello"); print(select.select([s, r], [s], [], 1) == ([s, r], [s], [])); print(s.recv(10))
+class Late(Exception): pass
+def late(a, b): raise Late()
+signal.signal(signal.SIGALRM, late)
+for f in (lambda: s.recv(5), lambda: srv.accept(), lambda: p.poll(), lambda: e.poll(), lambda: select.select([s], [], []), lambda: time.sleep(9)):
+    p = select.poll(); p.register(s, 1); signal.setitimer(signal.ITIMER_REAL, 0.03)
+    try: print(f())
+    except Late: print("late")
+s.settimeout(0.05)
+try: s.recv(1)
+except TimeoutError as x: print(x)
+print(select.EPOLLET, select.error is OSError)

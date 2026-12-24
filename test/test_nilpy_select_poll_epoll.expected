@@ -1,0 +1,29 @@
+True
+True
+[]
+True True True
+[]
+KeyError 77
+FileNotFoundError [Errno 2] No such file or directory
+ValueError file descriptor cannot be a negative integer (-1)
+TypeError argument must be an int, or have a fileno() method.
+TypeError timeout must be an integer or None
+True [] True
+True
+FileExistsError [Errno 17] File exists
+FileNotFoundError [Errno 2] No such file or directory
+[] False
+True
+ValueError I/O operation on closed epoll object
+ValueError negative sizehint
+True
+True
+b'hello'
+late
+late
+late
+late
+late
+late
+timed out
+2147483648 True

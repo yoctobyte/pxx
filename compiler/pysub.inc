@@ -7571,7 +7571,7 @@ end;
 var PySubSignals: Boolean = False;
 
 { In a program that imports `signal`, or has an `except KeyboardInterrupt` (which
-  then gets the import), every turn of a loop starts with `pysig_poll()`: where
+  then gets mimic__pxxsig alone), every turn of a loop starts with `pysig_poll()`: where
   the handlers of arrived signals run (mimic__pxxsig). }
 procedure PySubPolls(lo: Integer);
 var i, k, br: Integer; b: TPyTokBuf; has, wants, line: Boolean;
@@ -7602,7 +7602,7 @@ begin
       while not (Tokens[i].Kind in [tkNewline, tkEOF]) do Inc(i);
       while Tokens[i].Kind = tkNewline do Inc(i);
     end;
-    PySubSnippet('import signal as __pxx_signal' + #10, Tokens[i].Line, b);
+    PySubSnippet('import _pxxsig as __pxx_signal' + #10 + '__pxx_signal.sg_ctrl_c()' + #10, Tokens[i].Line, b);
     PyTbInsert(i, b);
   end;
   if has or wants then PySubSignals := True;

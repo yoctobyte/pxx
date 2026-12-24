@@ -1,0 +1,14 @@
+import os
+import posixpath
+import webbrowser
+print(posixpath.join("a", "b"), posixpath.normpath("a/../b//c"), posixpath.basename("/x/y.z"), posixpath.splitext("q.tar.gz"), posixpath.sep, posixpath.commonprefix(["abc", "abd"]), posixpath.isabs("/a"), posixpath.relpath("/a/b", "/a/c"), flush=True)
+os.environ["BROWSER"] = "echo page %s:true"
+print(webbrowser.open("http://x.org/a b", 2), flush=True); print(webbrowser.open_new_tab("http://y.org"), flush=True)
+b = webbrowser.get("printf <%s>"); print(b.name, b.args, b.open("http://z"), flush=True)
+try: webbrowser.get("no-such-thing")
+except webbrowser.Error as e: print(e)
+class Mine(webbrowser.BaseBrowser):
+    def open(self, url, new=0, autoraise=True):
+        print("mine", url, new); return True
+webbrowser.register("mine", Mine); print(webbrowser.get("mine").open_new("u"))
+webbrowser.register("mine2", None, Mine("m"), preferred=True); print(webbrowser.open("first"))

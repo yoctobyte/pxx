@@ -344,10 +344,30 @@ begin
 end;
 
 procedure socket.Wait(events: Integer);
-var rc: Integer;
+var rc: Integer; till, left: Int64;
 begin
+  { blocking: the call itself waits, but in a program with signal handlers it
+    would sleep through one }
+  if (FTimeoutMs < 0) and (PalPendingDrain <> nil) then
+  begin
+    repeat
+      PalDrainPending;
+      rc := PalPoll(FHandle, events, 200);
+    until (rc <> 0) and (rc <> -4);
+    Exit;
+  end;
   if FTimeoutMs <= 0 then Exit;
-  rc := PalPoll(FHandle, events, FTimeoutMs);
+  till := PalMonotonicMillis + FTimeoutMs;
+  left := FTimeoutMs;
+  repeat
+    rc := PalPoll(FHandle, events, left);
+    if rc = -4 then
+    begin
+      PalDrainPending;
+      left := till - PalMonotonicMillis;
+      if left < 0 then left := 0;
+    end;
+  until rc <> -4;
   if rc < 0 then Fail('poll', rc);
   if rc = 0 then raise TimeoutError.Create('timed out');
 end;

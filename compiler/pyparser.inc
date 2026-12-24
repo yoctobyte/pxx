@@ -253,6 +253,7 @@ var
   { ...and the proc the binding was made FROM (else -1): see
     PyImportAliasIsSameProc. }
   PyAliasNameSrc: array[0..4095] of Integer;
+  PyAliasNameKept: array[0..4095] of Integer;   { 1: never stored to again, 2: it is, 0: not asked yet (PyReexportedProc) }
   PyAliasNameCount: Integer;
   PyTypingChanged: Boolean;
   PyHiddenSeq: Integer;   { serial for hidden for-in loop temps }
@@ -1856,6 +1857,37 @@ begin
     if (PyAliasNameId[i] = ni) and (PyAliasNameUnit[i] = CurrentUnitIdx) then
     begin
       Result := PyAliasNameSrc[i] = pi;
+      Exit;
+    end;
+end;
+
+{ `mod.f(...)` where mod has f from `from other import f`: other's f, called
+  as itself. The module's variable f holds it too, but a call through a variable
+  passes boxed values, and f may have been compiled to take a plain list.
+  -1 if some statement stores to a name f again, in any module. }
+function PyReexportedProc(const nm: AnsiString; u: Integer): Integer;
+var i, ni, r, lo, hi, m: Integer;
+begin
+  Result := -1;
+  if (nm = '') or (PyAliasNameCount = 0) then Exit;
+  ni := InternStr(LowerCase(nm));
+  for i := 0 to PyAliasNameCount - 1 do
+    if (PyAliasNameId[i] = ni) and (PyAliasNameUnit[i] = u) and (PyAliasNameSrc[i] >= 0) then
+    begin
+      if PyAliasNameKept[i] = 0 then
+      begin
+        PyAliasNameKept[i] := 1;
+        r := 0;
+        while PyPyRangeAt(r, lo, hi) do
+        begin
+          for m := lo + 1 to hi - 2 do
+            if (Tokens[m].Kind = tkIdent) and (Tokens[m + 1].Kind = tkAssign) and
+               (Tokens[m - 1].Kind in [tkNewline, tkIndent, tkDedent, tkDot, tkSemicolon]) and TokenCaseEqual(m, nm) then
+              PyAliasNameKept[i] := 2;
+          Inc(r);
+        end;
+      end;
+      if PyAliasNameKept[i] = 1 then Result := PyAliasNameSrc[i];
       Exit;
     end;
 end;
@@ -18737,7 +18769,6 @@ begin
   else if dotted = 'sys.stderr.write' then Result := 'pystderr_write'
   else if dotted = 'sys.stderr.flush' then Result := 'pystderr_flush'
   else if dotted = 'sys.stderr.isatty' then Result := 'pystderr_isatty'
-  else if dotted = 'select.select' then Result := 'pyselect_select'
   { dict.fromkeys(iterable) — a CLASSMETHOD, so it reaches the same table: the
     base name is a type rather than a module, which changes nothing here.
     songformatter uses `list(dict.fromkeys(xs))`, the standard order-preserving
@@ -18958,7 +18989,7 @@ begin
     it costs the shim. (time.time went in and did nothing until `time` was
     added here.) }
   if (base <> 'os') and (base <> 'os.path') and (base <> 'sys') and
-     (base <> 'select') and (base <> 'dict') and (base <> 'math') and
+     (base <> 'dict') and (base <> 'math') and
      (base <> 'str') and (base <> 'time') and
      (base <> 'collections') and (base <> 'float') and (base <> 'bytes') then Exit;
   if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot) then Exit;
@@ -60147,7 +60178,6 @@ function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean;
   bug-n-from-sys-import-fails-while-import-sys-works }
 begin
   Result := CaseEqual(root, 'sys') or (CaseEqual(root, 'os') and not PyOsNeedsModule) or
-            CaseEqual(root, 'select') or
             CaseEqual(root, 'typing') or
             CaseEqual(root, 'dataclasses') or CaseEqual(root, '__future__');
   { `itertools` left this list on 2026-10-03: it is lib/rtl/mimic_itertools.py
@@ -61223,6 +61253,7 @@ begin
                   PyAliasNameUnit[PyAliasNameCount] := CurrentUnitIdx;
                   PyAliasNameGen[PyAliasNameCount] := -1;
                   PyAliasNameSrc[PyAliasNameCount] := aliasRealProc;
+                  PyAliasNameKept[PyAliasNameCount] := 0;
                   if (impAlias <> impReal) or aliasConst then PyAliasNameSrc[PyAliasNameCount] := -1;
                   if (aliasRealProc >= 0) and ProcIsGenerator[aliasRealProc] and
                      ProcIsStackless[aliasRealProc] then
@@ -73339,6 +73370,15 @@ begin
       begin
         idx := FindSymInUnit(name, qUnit);
         procIdx := FindProcInUnit(name, qUnit);
+        if (procIdx < 0) and (idx >= 0) and PyExprMode and (Tokens[TokPos].Kind = tkLParen) then
+        begin
+          procIdx := PyReexportedProc(name, qUnit);
+          if procIdx >= 0 then
+          begin
+            idx := -1;
+            qUnit := ProcUnitIdx[procIdx];   { where its overloads are }
+          end;
+        end;
       end
       else if qUnit = -2 then
       begin

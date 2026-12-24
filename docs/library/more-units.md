@@ -903,8 +903,8 @@ The module is Python's, on Linux: `signal`, `getsignal`, `alarm`, `setitimer`,
 
 A handler runs on the main thread at the next safe point: a turn of a `for` or
 `while` loop, or a call that waits (`time.sleep`, `input`, `signal.pause`,
-`os.kill` on the program itself). A long call into a library that does neither
-delays it, and so does a blocking read from a socket or a pipe.
+sockets, `select`, `os.kill` on the program itself). A long call into a library
+that does neither delays it, and so does a blocking read from a pipe.
 
 A program that imports `signal`, or has an `except KeyboardInterrupt`, gets
 Ctrl-C as `KeyboardInterrupt` at the same points. A second Ctrl-C before the

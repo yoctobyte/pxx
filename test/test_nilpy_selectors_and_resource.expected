@@ -1,0 +1,81 @@
+in 1 True True
+[(True, 2)]
+[(False, 1), (True, 2)]
+changed True 2 True False
+[('in', 1)]
+in [] []
+KeyError '4 (FD 4) is already registered'
+ValueError Invalid events: 0
+ValueError Invalid events: 9
+ValueError Invalid file object: 'x'
+ValueError Invalid file descriptor: -5
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+[True]
+None
+RuntimeError Selector is closed
+b'1' [1]
+in 1 True True
+[(True, 2)]
+[(False, 1), (True, 2)]
+changed True 2 True False
+[('in', 1)]
+in [] []
+KeyError '4 (FD 4) is already registered'
+ValueError Invalid events: 0
+ValueError Invalid events: 9
+ValueError Invalid file object: 'x'
+ValueError Invalid file descriptor: -5
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+[True]
+None
+RuntimeError Selector is closed
+b'1' [1]
+in 1 True True
+[(True, 2)]
+[(False, 1), (True, 2)]
+changed True 2 True False
+[('in', 1)]
+in [] []
+KeyError '4 (FD 4) is already registered'
+ValueError Invalid events: 0
+ValueError Invalid events: 9
+ValueError Invalid file object: 'x'
+ValueError Invalid file descriptor: -5
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+[True]
+None
+RuntimeError Selector is closed
+b'1' [1]
+in 1 True True
+[(True, 2)]
+[(False, 1), (True, 2)]
+changed True 2 True False
+[('in', 1)]
+in [] []
+KeyError '4 (FD 4) is already registered'
+ValueError Invalid events: 0
+ValueError Invalid events: 9
+ValueError Invalid file object: 'x'
+ValueError Invalid file descriptor: -5
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+KeyError '999 is not registered'
+[True]
+None
+RuntimeError Selector is closed
+b'1' [1]
+b'HI'
+['closed']
+True True 16 <class 'float'>
+True True
+ValueError current limit exceeds maximum limit
+ValueError invalid resource specified
+ValueError invalid who parameter
+ValueError expected a tuple of 2 integers
+4096 -1

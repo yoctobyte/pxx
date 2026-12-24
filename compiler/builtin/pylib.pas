@@ -27861,6 +27861,7 @@ begin
     end;
   repeat
     rc := PyPalPollMany(@fds[0], n, timeoutMs);
+    if (rc = -4) and Assigned(PySigHook) then PySigHook();
   until rc <> -4;                                  { EINTR }
   if rc < 0 then pyos_raise_for(-rc, '[Errno ' + StrInt(-rc, 0) + '] ' + pyos_errno_text(-rc));
   for i := 0 to n - 1 do
@@ -36014,6 +36015,8 @@ begin
   Result := (Pos(' int ', nms) > 0) and ((k = 1) or (k = 2) or (k = 4)) or
             (Pos(' str ', nms) > 0) and ((k = 5) or (k = 6)) or
             (Pos(' float ', nms) > 0) and (k = 3);
+  { an int past 64 bits has a tag of its own }
+  if not Result and (k <> 7) and (Pos(' int ', nms) > 0) then Result := pybtype_of_value(v) = PYBT_INT;
   if Result or (k <> 7) or (pyvarobj(v) = nil) then Exit;
   c := PClassRTTI(GetInstanceRTTI(pyvarobj(v)));
   if PyFindMethByName(c, '__pxx_is_float__') <> nil then Result := Pos(' float ', nms) > 0

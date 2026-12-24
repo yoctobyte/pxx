@@ -1,0 +1,11 @@
+a/b b/c y.z ('q.tar', '.gz') / ab True ../b
+page http://x.org/a b
+True
+page http://y.org
+True
+<http://z>printf ['<%s>'] True
+could not locate runnable browser
+mine u 1
+True
+mine first 0
+True

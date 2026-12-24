@@ -6630,6 +6630,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b53_2 | diff -u test/test_nilpy_argparse_namespace_is_its_values.expected -
 	./$(COMPILER) test/test_nilpy_ctrl_c_is_a_keyboard_interrupt.npy $(TESTTMP)/test_nilpy_b53_3
 	$(TESTTMP)/test_nilpy_b53_3 | diff -u test/test_nilpy_ctrl_c_is_a_keyboard_interrupt.expected -
+	./$(COMPILER) test/test_nilpy_select_poll_epoll.npy $(TESTTMP)/test_nilpy_b54_0
+	$(TESTTMP)/test_nilpy_b54_0 | diff -u test/test_nilpy_select_poll_epoll.expected -
+	./$(COMPILER) test/test_nilpy_selectors_and_resource.npy $(TESTTMP)/test_nilpy_b54_1
+	$(TESTTMP)/test_nilpy_b54_1 | diff -u test/test_nilpy_selectors_and_resource.expected -
+	./$(COMPILER) test/test_nilpy_webbrowser_and_posixpath.npy $(TESTTMP)/test_nilpy_b54_2
+	$(TESTTMP)/test_nilpy_b54_2 | diff -u test/test_nilpy_webbrowser_and_posixpath.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_reexported_function_takes_a_list.npy $(TESTTMP)/test_nilpy_b54_3
+	$(TESTTMP)/test_nilpy_b54_3 | diff -u test/test_nilpy_a_reexported_function_takes_a_list.expected -
+	./$(COMPILER) test/test_nilpy_a_big_int_beside_an_intenum.npy $(TESTTMP)/test_nilpy_b54_4
+	$(TESTTMP)/test_nilpy_b54_4 | diff -u test/test_nilpy_a_big_int_beside_an_intenum.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
