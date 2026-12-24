@@ -62,8 +62,80 @@ function StrBool(b: Boolean; width: Integer): AnsiString;
   Str, Write to a Text file and WriteStr all printed the ordinal.
   feature-b-writestr-and-readstr-are-missing-from-system }
 function StrEnum(v: Int64; width: Integer; const table: AnsiString): AnsiString;
+{ The opposite: the ordinal of the member NAMED `s`, in either case and after
+  leading spaces. Val's code on a miss is fpc's: one past the longest prefix
+  some member shares with it, and v is then 0. }
+procedure ValEnum(const s, table: AnsiString; var v: Int64; var code: Integer);
+{ Read(e): the first word of `s`; runtime error 106 when it names no member }
+function ReadEnumName(const s, table: AnsiString): Int64;
 
 implementation
+
+procedure ValEnum(const s, table: AnsiString; var v: Int64; var code: Integer);
+var i, n, b, k, best, sl: Integer; o: Int64; neg: Boolean; c, d: Char;
+begin
+  v := 0;
+  sl := Length(s);
+  b := 1;
+  while (b <= sl) and ((s[b] = ' ') or (s[b] = #9)) do Inc(b);
+  best := b;
+  i := 1;
+  n := Length(table);
+  while i <= n do
+  begin
+    neg := False;
+    if table[i] = '-' then begin neg := True; Inc(i); end;
+    o := 0;
+    while (i <= n) and (table[i] <> ':') do
+    begin
+      o := o * 10 + (Ord(table[i]) - Ord('0'));
+      Inc(i);
+    end;
+    Inc(i);
+    k := b;
+    while (k <= sl) and (i <= n) and (table[i] <> ';') do
+    begin
+      c := s[k];
+      d := table[i];
+      if (c >= 'a') and (c <= 'z') then c := Chr(Ord(c) - 32);
+      if (d >= 'a') and (d <= 'z') then d := Chr(Ord(d) - 32);
+      if c <> d then Break;
+      Inc(k);
+      Inc(i);
+    end;
+    if (k > sl) and (k > b) and (i <= n) and (table[i] = ';') then
+    begin
+      if neg then o := -o;
+      v := o;
+      code := 0;
+      Exit;
+    end;
+    if k > best then best := k;
+    while (i <= n) and (table[i] <> ';') do Inc(i);
+    Inc(i);
+  end;
+  code := best;
+end;
+
+function ReadEnumName(const s, table: AnsiString): Int64;
+var i, code: Integer; v: Int64; w: AnsiString;
+begin
+  i := 1;
+  while (i <= Length(s)) and (s[i] <= ' ') do Inc(i);
+  w := '';
+  while (i <= Length(s)) and (s[i] > ' ') do
+  begin
+    w := w + s[i];
+    Inc(i);
+  end;
+  ValEnum(w, table, v, code);
+  if code <> 0 then
+  begin
+    writeln('Runtime error 106');
+    Halt(106);
+  end;
+  ReadEnumName := v;
+end;
 
 function StrEnum(v: Int64; width: Integer; const table: AnsiString): AnsiString;
 var i, n, st, j: Integer; o: Int64; neg: Boolean; r: AnsiString;

@@ -14038,6 +14038,33 @@ begin
     Result := True;
     Exit;
   end;
+  { An array whose elements are numbers of another size, or integers for floats:
+    the callee would read the caller's memory in its own stride. No conversion
+    exists, and fpc refuses it.
+    bug-p-a-dynamic-array-argument-takes-the-first-open-array-overload }
+  if MatchArgArrayValid and IsPascalFrontend and (j < MAX_PROC_PARAMS) and
+     MatchArgArray[j] and Procs[i].Params[j].IsArray and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     (TypeIsMachineInt(aTk) or TypeIsFloat(aTk)) and
+     (TypeIsMachineInt(Procs[i].Params[j].TypeKind) or TypeIsFloat(Procs[i].Params[j].TypeKind)) and
+     ((TypeIsFloat(aTk) <> TypeIsFloat(Procs[i].Params[j].TypeKind)) or
+      (TypeStorageSize(aTk, -1) <> TypeStorageSize(Procs[i].Params[j].TypeKind, -1))) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  { ...and managed strings for short ones: a row of handles against a row of
+    characters. The symbol has the element's own kind; aTk says `string`. }
+  if MatchArgArrayValid and IsPascalFrontend and (j < MAX_PROC_PARAMS) and
+     MatchArgArray[j] and Procs[i].Params[j].IsArray and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     PasIsStrKind(MatchArgArrayElemTk[j]) and PasIsStrKind(Procs[i].Params[j].TypeKind) and
+     ((MatchArgArrayElemTk[j] = tyAnsiString) <>
+      (Procs[i].Params[j].TypeKind = tyAnsiString)) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if not MatchArgRecValid then Exit;
   if j >= MAX_PROC_PARAMS then Exit;
   { Records AND classes. Classes were excluded here, so an UNRELATED class bound
@@ -15087,6 +15114,12 @@ begin
       else PasConvLevel := 9;
     end
     else if MatchParamExact(i, j, aTk) then PasConvLevel := 0
+    { a dynamic array for an open one of the same element is not exact; one of
+      another element is not the same thing at all
+      bug-p-a-dynamic-array-argument-takes-the-first-open-array-overload }
+    else if MatchArgArrayValid and (MatchArgDynDepth[j] > 0) and
+            (p <> tyRecord) and (p <> tyVariant) and not SameExactTypeKind(p, aTk) then
+      PasConvLevel := 9
     else PasConvLevel := 3;
     Exit;
   end;

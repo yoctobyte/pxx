@@ -20678,6 +20678,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/forinexpr | diff -u test/test_for_in_set_expressions_and_string_elements.expected -
 	./$(COMPILER) test/test_short_strings_in_records_every_path.pas $(TESTTMP)/shstrrec > /dev/null
 	$(TESTTMP)/shstrrec | diff -u test/test_short_strings_in_records_every_path.expected -
+	./$(COMPILER) test/test_read_enum_by_name.pas $(TESTTMP)/enumread > /dev/null
+	$(TESTTMP)/enumread | diff -u test/test_read_enum_by_name.expected -
+	./$(COMPILER) test/test_random_without_argument.pas $(TESTTMP)/rndbare > /dev/null
+	$(TESTTMP)/rndbare | diff -u test/test_random_without_argument.expected -
+	./$(COMPILER) test/test_math_statistics_ranges_finance.pas $(TESTTMP)/mathrest > /dev/null
+	$(TESTTMP)/mathrest | diff -u test/test_math_statistics_ranges_finance.expected -
+	./$(COMPILER) test/test_math_functions_of_an_integer.pas $(TESTTMP)/mathint > /dev/null
+	$(TESTTMP)/mathint | diff -u test/test_math_functions_of_an_integer.expected -
+	./$(COMPILER) test/test_open_array_overload_by_element.pas $(TESTTMP)/oaelem > /dev/null
+	$(TESTTMP)/oaelem | diff -u test/test_open_array_overload_by_element.expected -
+	./$(COMPILER) test/test_open_array_overload_short_and_managed_strings.pas $(TESTTMP)/oastr > /dev/null
+	$(TESTTMP)/oastr | diff -u test/test_open_array_overload_short_and_managed_strings.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

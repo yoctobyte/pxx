@@ -5084,6 +5084,39 @@ end;
   no `Text` record exists (IsRecordType('text') = REC_NONE), so the compiler
   self-host output is byte-identical. }
 
+function EnumNameTableLit(eid: Integer): Integer;
+{ An enum's `ord:name;` table as a string literal: StrEnum's and ValEnum's. }
+var k, tblNode: Integer; tbl: AnsiString;
+begin
+  tbl := '';
+  for k := 0 to EnumTypeValCount[eid] - 1 do
+    tbl := tbl + AIntToStr(EnumValOrd[EnumTypeValBase[eid] + k]) + ':' +
+           GetTokenStrFromRaw(EnumValNOff[EnumTypeValBase[eid] + k],
+                              EnumValNLen[EnumTypeValBase[eid] + k]) + ';';
+  tblNode := AllocNode(AN_STR_LIT);
+  ASTSOffset[tblNode] := TokCharLen;
+  ASTSLen[tblNode] := Length(tbl);
+  ASTTk[tblNode] := Ord(tyAnsiString);
+  if TokCharLen + Length(tbl) > TOKCHAR_CAP then Error('token char pool overflow');
+  for k := 1 to Length(tbl) do
+  begin
+    TokChars[TokCharLen] := tbl[k];
+    Inc(TokCharLen);
+  end;
+  Result := tblNode;
+end;
+
+function EnumDestId(node: Integer): Integer;
+{ The enum type a value read into `node` is a member of, or -1. }
+begin
+  Result := -1;
+  if CProgramMode or PyExprMode or (IntToTypeKind(ASTTk[node]) = tyBoolean) then Exit;
+  if not TypeIsOrdinal(IntToTypeKind(ASTTk[node])) then Exit;
+  Result := NodeSemIdOf(node);
+  if (Result >= EnumTypeCount) or ((Result >= 0) and (EnumTypeValCount[Result] <= 0)) then
+    Result := -1;
+end;
+
 { Convert one write value into a string-valued node for TextWrite. Strings pass
   through; integers go via StrInt(x, width), floats via StrFloat(x, width, dec) —
   the same builtin formatters the console Str(...) lowering uses. widthNode /
@@ -5102,7 +5135,7 @@ end;
   TVarRec consumer — sysutils.Format's FmtArg*, lib/rtl/libwriteln.pas, and any
   vendored FPC code doing `case VType of` — reads it with no change. }
 function TextStrArg(exprNode, widthNode, decNode: Integer; const ctx: AnsiString): Integer;
-var tk: TTypeKind; pi, eid, k, tblNode: Integer; tbl: AnsiString;
+var tk: TTypeKind; pi, eid, tblNode: Integer;
 begin
   tk := IntToTypeKind(ASTTk[exprNode]);
   if widthNode < 0 then widthNode := GenMakeIntLit(0);
@@ -5170,21 +5203,7 @@ begin
       pool, as IRSyntheticConstStr does in ir.inc, tagged AnsiString so a
       large enum is not cut at a frozen string's 255.
       feature-b-writestr-and-readstr-are-missing-from-system }
-    tbl := '';
-    for k := 0 to EnumTypeValCount[eid] - 1 do
-      tbl := tbl + AIntToStr(EnumValOrd[EnumTypeValBase[eid] + k]) + ':' +
-             GetTokenStrFromRaw(EnumValNOff[EnumTypeValBase[eid] + k],
-                                EnumValNLen[EnumTypeValBase[eid] + k]) + ';';
-    tblNode := AllocNode(AN_STR_LIT);
-    ASTSOffset[tblNode] := TokCharLen;
-    ASTSLen[tblNode] := Length(tbl);
-    ASTTk[tblNode] := Ord(tyAnsiString);
-    if TokCharLen + Length(tbl) > TOKCHAR_CAP then Error('token char pool overflow');
-    for k := 1 to Length(tbl) do
-    begin
-      TokChars[TokCharLen] := tbl[k];
-      Inc(TokCharLen);
-    end;
+    tblNode := EnumNameTableLit(eid);
     pi := FindProc('StrEnum');
     if pi < 0 then Error(ctx + ': StrEnum not loaded');
     Result := GenMakeCall6(pi, Procs[pi].RetType, exprNode,
@@ -5319,7 +5338,25 @@ begin
   begin
     ParseExpr; destNode := CurASTNode;
     trTk := IntToTypeKind(ASTTk[destNode]);
-    if TypeIsFloat(trTk) or (TypeIsOrdinal(trTk) and (trTk <> tyChar)) then
+    if EnumDestId(destNode) >= 0 then
+    begin
+      { an enum is read by its member name }
+      procVal := FindProc('ReadEnumName');
+      if procVal < 0 then Error('read(Text): ReadEnumName not loaded');
+      trTmpSym := AllocVar('', tyAnsiString);
+      callNode := GenMakeCall6(procNumTok, tyUnknown, CloneAST(fileNode),
+                               GenMakeIdent(trTmpSym, tyAnsiString), -1, -1, -1, -1);
+      newSeq := GenMakeSeq(callNode, -1);
+      if headSeq = -1 then headSeq := newSeq else ASTRight[tailSeq] := newSeq;
+      tailSeq := newSeq;
+      trAsn := AllocNode(AN_ASSIGN);
+      ASTLeft[trAsn] := destNode;
+      ASTRight[trAsn] := GenMakeCall6(procVal, tyInt64, GenMakeIdent(trTmpSym, tyAnsiString),
+                                      EnumNameTableLit(EnumDestId(destNode)), -1, -1, -1, -1);
+      newSeq := GenMakeSeq(trAsn, -1);
+      ASTRight[tailSeq] := newSeq; tailSeq := newSeq;
+    end
+    else if TypeIsFloat(trTk) or (TypeIsOrdinal(trTk) and (trTk <> tyChar)) then
     begin
       { read(f, number): the RTL reads STRINGS — the dest slot used to be
         handed over AS an AnsiString handle, silently corrupting it (tint642's
@@ -5622,7 +5659,7 @@ function ParseReadArgsAST(isLn: Boolean): Integer;
   args are kept as an AN_ARG chain; IR lowering takes each one's address and
   parses a value from the line buffer by the target's type. }
 var node, argNode, lastArg, fileSym: Integer;
-    raDest, raTmpSym, raTmpIdent, raAsn, raSeq, raHead, raTail: Integer;
+    raDest, raEid, raTmpSym, raTmpIdent, raAsn, raSeq, raHead, raTail: Integer;
 begin
   node := AllocNode(AN_READLN);
   if not isLn then ASTKind[node] := AN_READ;
@@ -5690,7 +5727,17 @@ begin
         deleted here — that would be deleting code believed rather than measured
         to be dead, and this session did not measure the five non-x86 copies.
         bug-p-read-into-a-frozen-string-uses-the-wrong-prefix-width }
-      if TypeIsFrozenString(IntToTypeKind(ASTTk[raDest])) then
+      raEid := EnumDestId(raDest);
+      if (raEid >= 0) and (FindProc('ReadEnumName') < 0) then
+      begin
+        if not TargetIsEspClass then      { there the read is a no-op }
+          Error('reading an enum from the console here needs ReadLn(Input, ...)');
+        raEid := -1;
+      end;
+      if (raEid >= 0) and not (isLn and (CurTok.Kind = tkRParen)) then
+        Error('an enum is read from the console only as the last item of a ReadLn '
+              + '(or through ReadLn(Input, ...))');
+      if (raEid >= 0) or TypeIsFrozenString(IntToTypeKind(ASTTk[raDest])) then
       begin
         raTmpSym := AllocVar('', tyAnsiString);
         raTmpIdent := AllocNode(AN_IDENT);
@@ -5698,6 +5745,9 @@ begin
         raAsn := AllocNode(AN_ASSIGN);
         ASTLeft[raAsn] := raDest;
         ASTRight[raAsn] := raTmpIdent;
+        if raEid >= 0 then      { by its member name }
+          ASTRight[raAsn] := GenMakeCall6(FindProc('ReadEnumName'), tyInt64, raTmpIdent,
+                                          EnumNameTableLit(raEid), -1, -1, -1, -1);
         raSeq := GenMakeSeq(raAsn, -1);
         if raHead = -1 then raHead := raSeq else ASTRight[raTail] := raSeq;
         raTail := raSeq;
@@ -8032,7 +8082,7 @@ var
   lfTmp, lfCall, lfAsn: Integer;   { LoadFile into a non-identifier destination — see its parse arm }
   lfPathTmp, lfPathAsn: Integer;   { ...and FROM a non-identifier path, normalised the same way }
   decVal, decNode: Integer; strIsFloat: Boolean;
-  valTmpSym, valTmpAssign, valTmpIdent: Integer;
+  valTmpSym, valTmpAssign, valTmpIdent, ckEnum: Integer;
   frozenDest: Integer;   { Insert/Delete over a FROZEN string destination: the original lvalue, read-modify-written through a managed temp. -1 = the destination is already managed. See BuildFrozenStrVarArgRMW. }
   miArg, miEmpty, miCnt: Integer; miIsFin: Boolean; miArgTk: TTypeKind;   { Initialize/Finalize }
   miSaCnt, miSaRec, miSaSz: Integer; miSaTk: TTypeKind;   { ...its whole-fixed-array probe }
@@ -10012,6 +10062,9 @@ begin
             Val cannot know its caller's signedness (tint642 testqwordstr). }
           procIdx := FindProc('ValQWord')
         else procIdx := FindProc('Val');
+        ckEnum := EnumDestId(valNode);
+        if (ckEnum >= 0) and (FindProc('ValEnum') >= 0) then procIdx := FindProc('ValEnum')
+        else ckEnum := -1;
         if procIdx < 0 then Error('Val: builtin unit not loaded');
         { A 1-char source literal (e.g. `Val('5', ...)`) parses as a Char; the
           builtin's first param is a string, so promote it to a string literal —
@@ -10030,10 +10083,16 @@ begin
           NODE, not the root symbol: `Val(s, r.w, c)` names a record. }
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := exprNode;
         lastArg := AllocNode(AN_ARG);
-        ASTLeft[lastArg] := ValMarshalVarArg(procIdx, 1, valNode, valTmpAssign);
+        ASTLeft[lastArg] := ValMarshalVarArg(procIdx, 1 + Ord(ckEnum >= 0), valNode, valTmpAssign);
         ASTRight[argSeq] := lastArg;
+        if ckEnum >= 0 then
+        begin                    { ValEnum(s, names, v, code) }
+          ASTRight[argSeq] := AllocNode(AN_ARG);
+          ASTLeft[ASTRight[argSeq]] := EnumNameTableLit(ckEnum);
+          ASTRight[ASTRight[argSeq]] := lastArg;
+        end;
         opNode := AllocNode(AN_ARG);
-        ASTLeft[opNode] := ValMarshalVarArg(procIdx, 2, stepsNode, valTmpIdent);
+        ASTLeft[opNode] := ValMarshalVarArg(procIdx, 2 + Ord(ckEnum >= 0), stepsNode, valTmpIdent);
         ASTRight[lastArg] := opNode;
         node := AllocNode(AN_CALL);
         ASTIVal[node] := procIdx; ASTLeft[node] := argSeq; ASTTk[node] := Ord(Procs[procIdx].RetType);

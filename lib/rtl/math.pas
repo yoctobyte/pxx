@@ -32,7 +32,7 @@ function CompareValue(a, b: Double; delta: Double): Integer;
 
 { Floating-point math — pure Pascal, no libm (keeps the no-libc design), native
   x86-64; other-CPU asm optimizations come later. Extended is NOT supported here
-  (it is currently aliased to Double); only Single + Double overloads.
+  (it is currently aliased to Double).
 
   Conventions / known compiler quirks honoured below:
   - All numeric constants are float literals (`0.0`, `2.0`, `10.0`): a plain int
@@ -40,7 +40,10 @@ function CompareValue(a, b: Double; delta: Double): Integer;
   - Never read-modify a function Result inside a loop (it can miscompile to 0,
     feature-result-in-loop); accumulate in a local and assign Result at the end.
   - `Trunc`, `Round`, `Frac`, `Int` are compiler builtins (not redefined here).
-  - Single overloads are thin wrappers: widen to Double, compute, narrow back. }
+  - No Single overloads, as in FPC: they drew every INTEGER argument (an integer
+    prefers Single to Double), so Sqrt(i) and Ln(i) had seven digits. A Single
+    argument widens, and the result is a Double.
+    bug-b-math-functions-of-an-integer-have-single-precision }
 
 { ---- Double core ---- }
 function Pi: Double;
@@ -204,26 +207,7 @@ type
 procedure Frexp(const x: Double; var mantissa: Double; var exponent: Integer);
 function Ldexp(const x: Double; exponent: Integer): Double;
 
-{ ---- Single overloads (widen -> Double -> narrow) ---- }
 function Abs(x: Single): Single;
-function Sqrt(x: Single): Single;
-function Exp(x: Single): Single;
-function Ln(x: Single): Single;
-function Sin(x: Single): Single;
-function Cos(x: Single): Single;
-function Tan(x: Single): Single;
-function ArcSin(x: Single): Single;
-function ArcCos(x: Single): Single;
-function ArcTan(x: Single): Single;
-function Sinh(x: Single): Single;
-function Cosh(x: Single): Single;
-function Tanh(x: Single): Single;
-function Log10(x: Single): Single;
-function Log2(x: Single): Single;
-function Hypot(x, y: Single): Single;
-function Power(base, exponent: Single): Single;
-function Floor(x: Single): Integer;
-function Ceil(x: Single): Integer;
 
 { ---- float-exception mask (FPC's Math-unit surface) ----
 
@@ -262,6 +246,115 @@ type
 function GetExceptionMask: TFPUExceptionMask;
 function SetExceptionMask(const m: TFPUExceptionMask): TFPUExceptionMask;
 {$endif}
+
+{ ---- FPC's Math unit: ranges, comparison with a tolerance, statistics, angle
+  units and cash flow ----
+  feature-b-the-rest-of-fpcs-math-unit
+  Float is Double. Absent: the FPU rounding and precision mode calls, and
+  EInvalidArgument (this unit does not pull SysUtils). }
+type
+  TValueRelationship = -1..1;
+  TValueSign = -1..1;
+  TPaymentTime = (ptEndOfPeriod, ptStartOfPeriod);
+const
+  NegativeValue = -1;
+  ZeroValue     = 0;
+  PositiveValue = 1;
+  MinDouble = 2.2250738585072014e-308;
+  MaxDouble = 1.7976931348623157e+308;
+  MinSingle = 1.1754943508e-38;
+  MaxSingle = 3.4028234664e+38;
+  MinFloat  = MinDouble;
+  MaxFloat  = MaxDouble;
+
+function Infinity: Double;
+function NegInfinity: Double;
+function IsInfinite(const d: Double): Boolean;
+function Min(a, b: Int64): Int64;
+function Max(a, b: Int64): Int64;
+function InRange(const AValue, AMin, AMax: Integer): Boolean;
+function EnsureRange(const AValue, AMin, AMax: Integer): Integer;
+function InRange(const AValue, AMin, AMax: Int64): Boolean;
+function EnsureRange(const AValue, AMin, AMax: Int64): Int64;
+function InRange(const AValue, AMin, AMax: Double): Boolean;
+function EnsureRange(const AValue, AMin, AMax: Double): Double;
+function IfThen(val: Boolean; const iftrue: Integer; const iffalse: Integer = 0): Integer;
+function IfThen(val: Boolean; const iftrue: Int64; const iffalse: Int64 = 0): Int64;
+function IfThen(val: Boolean; const iftrue: Double; const iffalse: Double = 0.0): Double;
+function IsZero(const A: Double; Epsilon: Double): Boolean;
+function IsZero(const A: Double): Boolean;
+function SameValue(const A, B: Double; Epsilon: Double): Boolean;
+function SameValue(const A, B: Double): Boolean;
+function IsZero(const A: Single; Epsilon: Single): Boolean;
+function IsZero(const A: Single): Boolean;
+function SameValue(const A, B: Single; Epsilon: Single): Boolean;
+function SameValue(const A, B: Single): Boolean;
+function Sum(const data: array of Double): Double;
+function SumOfSquares(const data: array of Double): Double;
+procedure SumsAndSquares(const data: array of Double; var ASum, ASumOfSquares: Double);
+function Norm(const data: array of Double): Double;
+function Mean(const data: array of Double): Double;
+function TotalVariance(const data: array of Double): Double;
+function Variance(const data: array of Double): Double;
+function PopnVariance(const data: array of Double): Double;
+function StdDev(const data: array of Double): Double;
+function PopnStdDev(const data: array of Double): Double;
+procedure MeanAndStdDev(const data: array of Double; var AMean, AStdDev: Double);
+procedure MomentSkewKurtosis(const data: array of Double; out m1, m2, m3, m4, skew, kurtosis: Double);
+function Sum(const data: array of Single): Double;
+function SumOfSquares(const data: array of Single): Double;
+procedure SumsAndSquares(const data: array of Single; var ASum, ASumOfSquares: Double);
+function Norm(const data: array of Single): Double;
+function Mean(const data: array of Single): Double;
+function TotalVariance(const data: array of Single): Double;
+function Variance(const data: array of Single): Double;
+function PopnVariance(const data: array of Single): Double;
+function StdDev(const data: array of Single): Double;
+function PopnStdDev(const data: array of Single): Double;
+procedure MeanAndStdDev(const data: array of Single; var AMean, AStdDev: Double);
+procedure MomentSkewKurtosis(const data: array of Single; out m1, m2, m3, m4, skew, kurtosis: Double);
+function MinValue(const data: array of Double): Double;
+function MaxValue(const data: array of Double): Double;
+function MinValue(const data: array of Single): Single;
+function MaxValue(const data: array of Single): Single;
+function MinValue(const data: array of Integer): Integer;
+function MaxValue(const data: array of Integer): Integer;
+function MinIntValue(const data: array of Integer): Integer;
+function MaxIntValue(const data: array of Integer): Integer;
+function SumInt(const data: array of Integer): Int64;
+function SumInt(const data: array of Int64): Int64;
+function Mean(const data: array of Integer): Double;
+function RandomRange(const aFrom, aTo: Integer): Integer;
+function RandomRange(const aFrom, aTo: Int64): Int64;
+function RandomFrom(const AValues: array of Double): Double;
+function RandomFrom(const AValues: array of Integer): Integer;
+function RandomFrom(const AValues: array of Int64): Int64;
+function RandG(mean, stddev: Double): Double;
+procedure SinCos(theta: Double; out sinus, cosinus: Double);
+procedure SinCos(theta: Single; out sinus, cosinus: Single);
+function Cotan(x: Double): Double;
+function Secant(x: Double): Double;
+function Cosecant(x: Double): Double;
+function ArSinh(x: Double): Double;
+function ArCosh(x: Double): Double;
+function ArTanh(x: Double): Double;
+function LnXP1(x: Double): Double;
+function GradToRad(x: Double): Double;
+function RadToGrad(x: Double): Double;
+function GradToDeg(x: Double): Double;
+function DegToGrad(x: Double): Double;
+function CycleToRad(x: Double): Double;
+function RadToCycle(x: Double): Double;
+function DegNormalize(deg: Double): Double;
+procedure DivMod(Dividend: Integer; Divisor: Word; var AResult, Remainder: Word);
+procedure DivMod(Dividend: Integer; Divisor: Word; var AResult, Remainder: SmallInt);
+procedure DivMod(Dividend: Integer; Divisor: Integer; var AResult, Remainder: Integer);
+procedure DivMod(Dividend: LongWord; Divisor: LongWord; var AResult, Remainder: LongWord);
+function FutureValue(ARate: Double; NPeriods: Integer; APayment, APresentValue: Double; APaymentTime: TPaymentTime): Double;
+function PresentValue(ARate: Double; NPeriods: Integer; APayment, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+function Payment(ARate: Double; NPeriods: Integer; APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+function NumberOfPeriods(ARate, APayment, APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+function InterestRate(NPeriods: Integer; APayment, APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
 
 implementation
 
@@ -2962,134 +3055,6 @@ begin
   Result := Abs(d);
 end;
 
-function Sqrt(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Sqrt(d);
-end;
-
-function Exp(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Exp(d);
-end;
-
-function Ln(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Ln(d);
-end;
-
-function Sin(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Sin(d);
-end;
-
-function Cos(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Cos(d);
-end;
-
-function Tan(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Tan(d);
-end;
-
-function ArcSin(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := ArcSin(d);
-end;
-
-function ArcCos(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := ArcCos(d);
-end;
-
-function ArcTan(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := ArcTan(d);
-end;
-
-function Sinh(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Sinh(d);
-end;
-
-function Cosh(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Cosh(d);
-end;
-
-function Tanh(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Tanh(d);
-end;
-
-function Log10(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Log10(d);
-end;
-
-function Log2(x: Single): Single;
-var d: Double;
-begin
-  d := x;
-  Result := Log2(d);
-end;
-
-function Hypot(x, y: Single): Single;
-var dx, dy: Double;
-begin
-  dx := x;
-  dy := y;
-  Result := Hypot(dx, dy);
-end;
-
-function Power(base, exponent: Single): Single;
-var b, e: Double;
-begin
-  b := base;
-  e := exponent;
-  Result := Power(b, e);
-end;
-
-function Floor(x: Single): Integer;
-var d: Double;
-begin
-  d := x;
-  Result := Floor(d);
-end;
-
-function Ceil(x: Single): Integer;
-var d: Double;
-begin
-  d := x;
-  Result := Ceil(d);
-end;
-
 { ================= Integer helpers ================= }
 
 function Abs(x: Integer): Integer;
@@ -3544,6 +3509,675 @@ begin
     r := 1.144729885849400174143427351353058711647
          - DdNearest(DdLogD(Abs(DdSinPi(ax)))) - DdNearest(DdLogD(ax)) - r;
   Result := r;
+end;
+
+function Infinity: Double;
+begin
+  Infinity := Inf;
+end;
+
+function NegInfinity: Double;
+begin
+  NegInfinity := -Inf;
+end;
+
+function IsInfinite(const d: Double): Boolean;
+begin
+  IsInfinite := IsInf(d);
+end;
+
+function Min(a, b: Int64): Int64;
+begin
+  if a < b then Min := a else Min := b;
+end;
+
+function Max(a, b: Int64): Int64;
+begin
+  if a > b then Max := a else Max := b;
+end;
+
+function InRange(const AValue, AMin, AMax: Integer): Boolean;
+begin
+  InRange := (AValue >= AMin) and (AValue <= AMax);
+end;
+
+function EnsureRange(const AValue, AMin, AMax: Integer): Integer;
+var r: Integer;
+begin
+  r := AValue;
+  if r < AMin then r := AMin;
+  if r > AMax then r := AMax;
+  EnsureRange := r;
+end;
+
+function InRange(const AValue, AMin, AMax: Int64): Boolean;
+begin
+  InRange := (AValue >= AMin) and (AValue <= AMax);
+end;
+
+function EnsureRange(const AValue, AMin, AMax: Int64): Int64;
+var r: Int64;
+begin
+  r := AValue;
+  if r < AMin then r := AMin;
+  if r > AMax then r := AMax;
+  EnsureRange := r;
+end;
+
+function InRange(const AValue, AMin, AMax: Double): Boolean;
+begin
+  InRange := (AValue >= AMin) and (AValue <= AMax);
+end;
+
+function EnsureRange(const AValue, AMin, AMax: Double): Double;
+var r: Double;
+begin
+  r := AValue;
+  if r < AMin then r := AMin;
+  if r > AMax then r := AMax;
+  EnsureRange := r;
+end;
+
+function IfThen(val: Boolean; const iftrue: Integer; const iffalse: Integer = 0): Integer;
+begin
+  if val then IfThen := iftrue else IfThen := iffalse;
+end;
+
+function IfThen(val: Boolean; const iftrue: Int64; const iffalse: Int64 = 0): Int64;
+begin
+  if val then IfThen := iftrue else IfThen := iffalse;
+end;
+
+function IfThen(val: Boolean; const iftrue: Double; const iffalse: Double = 0.0): Double;
+begin
+  if val then IfThen := iftrue else IfThen := iffalse;
+end;
+
+function IsZero(const A: Double; Epsilon: Double): Boolean;
+begin
+  if Epsilon = 0.0 then Epsilon := 1E-12;
+  IsZero := (A <= Epsilon) and (A >= -Epsilon);
+end;
+
+function IsZero(const A: Double): Boolean;
+begin
+  IsZero := (A <= 1E-12) and (A >= -1E-12);
+end;
+
+function SameValue(const A, B: Double; Epsilon: Double): Boolean;
+var x, y, d: Double;
+begin
+  if Epsilon = 0.0 then
+  begin
+    { relative to the smaller magnitude, but never below the resolution }
+    x := A; if x < 0.0 then x := -x;
+    y := B; if y < 0.0 then y := -y;
+    if y < x then x := y;
+    if x < 1.0 then x := 1.0;
+    Epsilon := x * 1E-12;
+  end;
+  if A > B then d := A - B else d := B - A;
+  SameValue := d <= Epsilon;
+end;
+
+function SameValue(const A, B: Double): Boolean;
+begin
+  SameValue := SameValue(A, B, Double(0.0));
+end;
+
+function IsZero(const A: Single; Epsilon: Single): Boolean;
+begin
+  if Epsilon = 0.0 then Epsilon := 1E-4;
+  IsZero := (A <= Epsilon) and (A >= -Epsilon);
+end;
+
+function IsZero(const A: Single): Boolean;
+begin
+  IsZero := (A <= 1E-4) and (A >= -1E-4);
+end;
+
+function SameValue(const A, B: Single; Epsilon: Single): Boolean;
+var x, y, d: Single;
+begin
+  if Epsilon = 0.0 then
+  begin
+    { relative to the smaller magnitude, but never below the resolution }
+    x := A; if x < 0.0 then x := -x;
+    y := B; if y < 0.0 then y := -y;
+    if y < x then x := y;
+    if x < 1.0 then x := 1.0;
+    Epsilon := x * 1E-4;
+  end;
+  if A > B then d := A - B else d := B - A;
+  SameValue := d <= Epsilon;
+end;
+
+function SameValue(const A, B: Single): Boolean;
+begin
+  SameValue := SameValue(A, B, Single(0.0));
+end;
+
+function Sum(const data: array of Double): Double;
+var i: Integer; r: Double;
+begin
+  r := 0.0;
+  for i := 0 to High(data) do
+    r := r + data[i];
+  Sum := r;
+end;
+
+function SumOfSquares(const data: array of Double): Double;
+var i: Integer; r: Double;
+begin
+  r := 0.0;
+  for i := 0 to High(data) do
+    r := r + Double(data[i]) * data[i];
+  SumOfSquares := r;
+end;
+
+procedure SumsAndSquares(const data: array of Double; var ASum, ASumOfSquares: Double);
+begin
+  ASum := Sum(data);
+  ASumOfSquares := SumOfSquares(data);
+end;
+
+function Norm(const data: array of Double): Double;
+begin
+  Norm := Sqrt(SumOfSquares(data));
+end;
+
+function Mean(const data: array of Double): Double;
+begin
+  if Length(data) = 0 then Mean := 0.0
+  else Mean := Sum(data) / Length(data);
+end;
+
+function TotalVariance(const data: array of Double): Double;
+var i: Integer; mu, r, d: Double;
+begin
+  r := 0.0;
+  if Length(data) > 1 then
+  begin
+    mu := Mean(data);
+    for i := 0 to High(data) do
+    begin
+      d := data[i] - mu;
+      r := r + d * d;
+    end;
+  end;
+  TotalVariance := r;
+end;
+
+function Variance(const data: array of Double): Double;
+begin
+  if Length(data) < 2 then Variance := 0.0
+  else Variance := TotalVariance(data) / (Length(data) - 1);
+end;
+
+function PopnVariance(const data: array of Double): Double;
+begin
+  if Length(data) = 0 then PopnVariance := 0.0
+  else PopnVariance := TotalVariance(data) / Length(data);
+end;
+
+function StdDev(const data: array of Double): Double;
+begin
+  StdDev := Sqrt(Variance(data));
+end;
+
+function PopnStdDev(const data: array of Double): Double;
+begin
+  PopnStdDev := Sqrt(PopnVariance(data));
+end;
+
+procedure MeanAndStdDev(const data: array of Double; var AMean, AStdDev: Double);
+begin
+  AMean := Mean(data);
+  AStdDev := StdDev(data);
+end;
+
+procedure MomentSkewKurtosis(const data: array of Double; out m1, m2, m3, m4, skew, kurtosis: Double);
+var i, n: Integer; d, d2, s2, s3, s4, mu: Double;
+begin
+  n := Length(data);
+  mu := Mean(data);
+  s2 := 0.0; s3 := 0.0; s4 := 0.0;
+  for i := 0 to n - 1 do
+  begin
+    d := data[i] - mu;
+    d2 := d * d;
+    s2 := s2 + d2;
+    s3 := s3 + d2 * d;
+    s4 := s4 + d2 * d2;
+  end;
+  m1 := mu;
+  s2 := s2 / n; s3 := s3 / n; s4 := s4 / n;
+  m2 := s2; m3 := s3; m4 := s4;
+  skew := s3 / (Sqrt(s2) * s2);
+  kurtosis := s4 / (s2 * s2);
+end;
+
+function Sum(const data: array of Single): Double;
+var i: Integer; r: Double;
+begin
+  r := 0.0;
+  for i := 0 to High(data) do
+    r := r + data[i];
+  Sum := r;
+end;
+
+function SumOfSquares(const data: array of Single): Double;
+var i: Integer; r: Double;
+begin
+  r := 0.0;
+  for i := 0 to High(data) do
+    r := r + Double(data[i]) * data[i];
+  SumOfSquares := r;
+end;
+
+procedure SumsAndSquares(const data: array of Single; var ASum, ASumOfSquares: Double);
+begin
+  ASum := Sum(data);
+  ASumOfSquares := SumOfSquares(data);
+end;
+
+function Norm(const data: array of Single): Double;
+begin
+  Norm := Sqrt(SumOfSquares(data));
+end;
+
+function Mean(const data: array of Single): Double;
+begin
+  if Length(data) = 0 then Mean := 0.0
+  else Mean := Sum(data) / Length(data);
+end;
+
+function TotalVariance(const data: array of Single): Double;
+var i: Integer; mu, r, d: Double;
+begin
+  r := 0.0;
+  if Length(data) > 1 then
+  begin
+    mu := Mean(data);
+    for i := 0 to High(data) do
+    begin
+      d := data[i] - mu;
+      r := r + d * d;
+    end;
+  end;
+  TotalVariance := r;
+end;
+
+function Variance(const data: array of Single): Double;
+begin
+  if Length(data) < 2 then Variance := 0.0
+  else Variance := TotalVariance(data) / (Length(data) - 1);
+end;
+
+function PopnVariance(const data: array of Single): Double;
+begin
+  if Length(data) = 0 then PopnVariance := 0.0
+  else PopnVariance := TotalVariance(data) / Length(data);
+end;
+
+function StdDev(const data: array of Single): Double;
+begin
+  StdDev := Sqrt(Variance(data));
+end;
+
+function PopnStdDev(const data: array of Single): Double;
+begin
+  PopnStdDev := Sqrt(PopnVariance(data));
+end;
+
+procedure MeanAndStdDev(const data: array of Single; var AMean, AStdDev: Double);
+begin
+  AMean := Mean(data);
+  AStdDev := StdDev(data);
+end;
+
+procedure MomentSkewKurtosis(const data: array of Single; out m1, m2, m3, m4, skew, kurtosis: Double);
+var i, n: Integer; d, d2, s2, s3, s4, mu: Double;
+begin
+  n := Length(data);
+  mu := Mean(data);
+  s2 := 0.0; s3 := 0.0; s4 := 0.0;
+  for i := 0 to n - 1 do
+  begin
+    d := data[i] - mu;
+    d2 := d * d;
+    s2 := s2 + d2;
+    s3 := s3 + d2 * d;
+    s4 := s4 + d2 * d2;
+  end;
+  m1 := mu;
+  s2 := s2 / n; s3 := s3 / n; s4 := s4 / n;
+  m2 := s2; m3 := s3; m4 := s4;
+  skew := s3 / (Sqrt(s2) * s2);
+  kurtosis := s4 / (s2 * s2);
+end;
+
+function MinValue(const data: array of Double): Double;
+var i: Integer; r: Double;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] < r then r := data[i];
+  MinValue := r;
+end;
+
+function MaxValue(const data: array of Double): Double;
+var i: Integer; r: Double;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] > r then r := data[i];
+  MaxValue := r;
+end;
+
+function MinValue(const data: array of Single): Single;
+var i: Integer; r: Single;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] < r then r := data[i];
+  MinValue := r;
+end;
+
+function MaxValue(const data: array of Single): Single;
+var i: Integer; r: Single;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] > r then r := data[i];
+  MaxValue := r;
+end;
+
+function MinValue(const data: array of Integer): Integer;
+var i: Integer; r: Integer;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] < r then r := data[i];
+  MinValue := r;
+end;
+
+function MaxValue(const data: array of Integer): Integer;
+var i: Integer; r: Integer;
+begin
+  r := data[0];
+  for i := 1 to High(data) do
+    if data[i] > r then r := data[i];
+  MaxValue := r;
+end;
+
+function MinIntValue(const data: array of Integer): Integer;
+begin
+  MinIntValue := MinValue(data);
+end;
+
+function MaxIntValue(const data: array of Integer): Integer;
+begin
+  MaxIntValue := MaxValue(data);
+end;
+
+function SumInt(const data: array of Integer): Int64;
+var i: Integer; r: Int64;
+begin
+  r := 0;
+  for i := 0 to High(data) do
+    r := r + data[i];
+  SumInt := r;
+end;
+
+function SumInt(const data: array of Int64): Int64;
+var i: Integer; r: Int64;
+begin
+  r := 0;
+  for i := 0 to High(data) do
+    r := r + data[i];
+  SumInt := r;
+end;
+
+function Mean(const data: array of Integer): Double;
+begin
+  if Length(data) = 0 then Mean := 0.0
+  else Mean := SumInt(data) / Length(data);
+end;
+
+function RandomRange(const aFrom, aTo: Integer): Integer;
+var lo, n: Integer;
+begin
+  if aFrom < aTo then begin lo := aFrom; n := aTo - aFrom; end
+  else begin lo := aTo; n := aFrom - aTo; end;
+  RandomRange := lo + Random(n);
+end;
+
+function RandomRange(const aFrom, aTo: Int64): Int64;
+var lo, n: Int64;
+begin
+  if aFrom < aTo then begin lo := aFrom; n := aTo - aFrom; end
+  else begin lo := aTo; n := aFrom - aTo; end;
+  RandomRange := lo + Random(n);
+end;
+
+function RandomFrom(const AValues: array of Double): Double;
+begin
+  RandomFrom := AValues[Random(Length(AValues))];
+end;
+
+function RandomFrom(const AValues: array of Integer): Integer;
+begin
+  RandomFrom := AValues[Random(Length(AValues))];
+end;
+
+function RandomFrom(const AValues: array of Int64): Int64;
+begin
+  RandomFrom := AValues[Random(Length(AValues))];
+end;
+
+function RandG(mean, stddev: Double): Double;
+{ Marsaglia's polar method }
+var u, v, w: Double;
+begin
+  repeat
+    u := Random(Int64(1) shl 53) / 4503599627370496.0 - 1.0;
+    v := Random(Int64(1) shl 53) / 4503599627370496.0 - 1.0;
+    w := u * u + v * v;
+  until (w < 1.0) and (w > 0.0);
+  RandG := Sqrt(-2.0 * Ln(w) / w) * u * stddev + mean;
+end;
+
+procedure SinCos(theta: Double; out sinus, cosinus: Double);
+begin
+  sinus := Sin(theta);
+  cosinus := Cos(theta);
+end;
+
+procedure SinCos(theta: Single; out sinus, cosinus: Single);
+begin
+  sinus := Sin(theta);
+  cosinus := Cos(theta);
+end;
+
+function Cotan(x: Double): Double;
+begin
+  Cotan := Cos(x) / Sin(x);
+end;
+
+function Secant(x: Double): Double;
+begin
+  Secant := 1.0 / Cos(x);
+end;
+
+function Cosecant(x: Double): Double;
+begin
+  Cosecant := 1.0 / Sin(x);
+end;
+
+function ArSinh(x: Double): Double;
+begin
+  ArSinh := ArcSinh(x);
+end;
+
+function ArCosh(x: Double): Double;
+begin
+  ArCosh := ArcCosh(x);
+end;
+
+function ArTanh(x: Double): Double;
+begin
+  ArTanh := ArcTanh(x);
+end;
+
+function LnXP1(x: Double): Double;
+begin
+  LnXP1 := PyLog1p(x);
+end;
+
+function GradToRad(x: Double): Double;
+begin
+  GradToRad := x * Pi / 200.0;
+end;
+
+function RadToGrad(x: Double): Double;
+begin
+  RadToGrad := x * 200.0 / Pi;
+end;
+
+function GradToDeg(x: Double): Double;
+begin
+  GradToDeg := x * 0.9;
+end;
+
+function DegToGrad(x: Double): Double;
+begin
+  DegToGrad := x / 0.9;
+end;
+
+function CycleToRad(x: Double): Double;
+begin
+  CycleToRad := x * 2.0 * Pi;
+end;
+
+function RadToCycle(x: Double): Double;
+begin
+  RadToCycle := x / (2.0 * Pi);
+end;
+
+function DegNormalize(deg: Double): Double;
+var r: Double;
+begin
+  r := deg - Int(deg / 360.0) * 360.0;
+  if r < 0.0 then r := r + 360.0;
+  DegNormalize := r;
+end;
+
+procedure DivMod(Dividend: Integer; Divisor: Word; var AResult, Remainder: Word);
+var q: Int64;
+begin
+  q := Int64(Dividend) div Divisor;
+  AResult := q;
+  Remainder := Dividend - q * Divisor;
+end;
+
+procedure DivMod(Dividend: Integer; Divisor: Word; var AResult, Remainder: SmallInt);
+var q: Int64;
+begin
+  q := Int64(Dividend) div Divisor;
+  AResult := q;
+  Remainder := Dividend - q * Divisor;
+end;
+
+procedure DivMod(Dividend: Integer; Divisor: Integer; var AResult, Remainder: Integer);
+var q: Int64;
+begin
+  q := Int64(Dividend) div Divisor;
+  AResult := q;
+  Remainder := Dividend - q * Divisor;
+end;
+
+procedure DivMod(Dividend: LongWord; Divisor: LongWord; var AResult, Remainder: LongWord);
+var q: Int64;
+begin
+  q := Int64(Dividend) div Divisor;
+  AResult := q;
+  Remainder := Dividend - q * Divisor;
+end;
+
+{ (1 + r)^n, and the value after n periods of paying 1 each period }
+procedure CashFactors(ARate: Double; NPeriods: Integer; APaymentTime: TPaymentTime;
+                      var growth, annuity: Double);
+begin
+  growth := Power(1.0 + ARate, NPeriods);
+  annuity := (growth - 1.0) / ARate;
+  if APaymentTime = ptStartOfPeriod then annuity := annuity * (1.0 + ARate);
+end;
+
+function FutureValue(ARate: Double; NPeriods: Integer; APayment, APresentValue: Double; APaymentTime: TPaymentTime): Double;
+var g, a: Double;
+begin
+  if ARate = 0.0 then FutureValue := -APresentValue - APayment * NPeriods
+  else
+  begin
+    CashFactors(ARate, NPeriods, APaymentTime, g, a);
+    FutureValue := -(APresentValue * g + APayment * a);
+  end;
+end;
+
+function PresentValue(ARate: Double; NPeriods: Integer; APayment, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+var g, a: Double;
+begin
+  if ARate = 0.0 then PresentValue := -AFutureValue - APayment * NPeriods
+  else
+  begin
+    CashFactors(ARate, NPeriods, APaymentTime, g, a);
+    PresentValue := -(AFutureValue + APayment * a) / g;
+  end;
+end;
+
+function Payment(ARate: Double; NPeriods: Integer; APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+var g, a: Double;
+begin
+  if ARate = 0.0 then Payment := -(AFutureValue + APresentValue) / NPeriods
+  else
+  begin
+    CashFactors(ARate, NPeriods, APaymentTime, g, a);
+    Payment := -(AFutureValue + APresentValue * g) / a;
+  end;
+end;
+
+function NumberOfPeriods(ARate, APayment, APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+var p, x, y: Double;
+begin
+  if ARate = 0.0 then
+  begin
+    NumberOfPeriods := -(APresentValue + AFutureValue) / APayment;
+    Exit;
+  end;
+  p := APayment;
+  if APaymentTime = ptStartOfPeriod then p := p * (1.0 + ARate);
+  x := p - AFutureValue * ARate;
+  y := p + APresentValue * ARate;
+  { never reached: the balance moves away from the goal }
+  if (y = 0.0) or (x * y < 0.0) then NumberOfPeriods := Inf
+  else NumberOfPeriods := Ln(x / y) / Ln(1.0 + ARate);
+end;
+
+function InterestRate(NPeriods: Integer; APayment, APresentValue, AFutureValue: Double; APaymentTime: TPaymentTime): Double;
+{ no closed form: secant steps on FutureValue(rate) }
+var r, d, v0, v1: Double; n: Integer;
+begin
+  r := 0.05;
+  n := 0;
+  repeat
+    v0 := FutureValue(r, NPeriods, APayment, APresentValue, APaymentTime);
+    v1 := FutureValue(r + 0.001, NPeriods, APayment, APresentValue, APaymentTime);
+    d := (AFutureValue - v0) / (v1 - v0) * 0.001;
+    r := r + d;
+    Inc(n);
+  until (Abs(d) < 1E-9) or (n >= 20);
+  InterestRate := r;
 end;
 
 end.

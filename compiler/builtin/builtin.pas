@@ -345,6 +345,7 @@ var
   RandSeed: Cardinal;
 
 function Random(range: Int64): Int64;
+function Random: Double;     { 0 <= Random < 1, 53 random bits }
 procedure Randomize;
 
 { One reading of the wall/monotonic clock, mixed with the caller's stack
@@ -629,6 +630,11 @@ begin
   v := ((Int64(__pxxRandNext32) shl 32) or Int64(__pxxRandNext32)) and
        $7FFFFFFFFFFFFFFF;
   Result := v mod range;
+end;
+
+function Random: Double;
+begin
+  Random := Double(Random(Int64(1) shl 53)) / 9007199254740992.0;
 end;
 
 function PXXEntropy64: Int64;

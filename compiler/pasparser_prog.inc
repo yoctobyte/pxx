@@ -1314,6 +1314,7 @@ var jmpPatch, i, j, wdDepth: Integer; needsPromoInt: Boolean;
     needsSoftFloat, needsWasiFile: Boolean;
     needsEspAssert: Boolean;
     needsStrFmt: Boolean;
+    rdSeen, enSeen: Boolean;
     needsThreads: Boolean;
     usesTextfile: Boolean; tnm: AnsiString;
     savedUnitIdx, afterDeclTok: Integer;
@@ -1415,6 +1416,7 @@ begin
   needsWasiFile := False;
   needsEspAssert := False;
   needsStrFmt := False;
+  rdSeen := False; enSeen := False;
   needsThreads := False;
   needsPromoInt := False;
   needsWide := False;
@@ -2112,6 +2114,19 @@ begin
        TokenCaseEqual(i, 'str') and
        EspBareBoot and (not NoDefaultRtl) then
       needsStrFmt := True;
+    { `ReadLn(e)` on an enum reads its member name with strfmt's ReadEnumName.
+      The type is not known here, so: a read with an argument, in a program that
+      declares an enum (`= (name,`) or uses a unit that may. }
+    if (not TargetIsEspClass) and (not NoDefaultRtl) then
+    begin
+      if (Tokens[i].Kind = tkReadln) and (i + 1 < TokCount) and
+         (Tokens[i + 1].Kind = tkLParen) then rdSeen := True;
+      if (Tokens[i].Kind = tkUses) or
+         ((Tokens[i].Kind = tkEq) and (i + 3 < TokCount) and
+          (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
+          (Tokens[i + 3].Kind in [tkComma, tkRParen, tkEq, tkAssign])) then enSeen := True;
+      if rdSeen and enSeen then needsStrFmt := True;
+    end;
     { `x.Equals(...)` / `x.GetHashCode` / `x.ToString` pulls the builtin unit:
       the TObject root methods' default bodies (__pxxTObject*) live there, and
       EnsureTObjectRootMethods only registers the rows when it can see the procs.
@@ -2403,7 +2418,13 @@ begin
           without parentheses and the call-shaped rule cannot see it. Same
           exception randseed/randomize already are. }
         TokenCaseEqual(i, 'slinebreak') or
-        TokenCaseEqual(i, 'randseed') or TokenCaseEqual(i, 'randomize')) and
+        TokenCaseEqual(i, 'randseed') or TokenCaseEqual(i, 'randomize') or
+        { the bare 0..1 `Random`, as an operand: not a declaration of the name
+          or a store into it. A variable so named costs the unit, no more. }
+        (TokenCaseEqual(i, 'random') and (i > 0) and (i + 1 < TokCount) and
+         (Tokens[i - 1].Kind in [tkAssign, tkLParen, tkPlus, tkMinus, tkStar, tkSlash,
+                                 tkLt, tkGt, tkLe, tkGe, tkComma]) and
+         not (Tokens[i + 1].Kind in [tkColon, tkDot, tkLBrack]))) and
        (not TargetIsEspClass) then
       needsBuiltin := True;
     { Variant use needs VariantToStr (in builtin) for variant writes — on
