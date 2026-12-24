@@ -1,0 +1,17 @@
+def f(v):
+    return "-".join(v)
+def b(v):
+    return b"-".join(v)
+def r(a):
+    return (x for x in a)
+class It:
+    def __iter__(self):
+        return iter(["p", "q"])
+print(f(["a"]), f(("a", "b")), f("xy"), f({"a": 1, "b": 2}), f(c for c in "ab"), f({"q"}), f(map(str, [1, 2])), f(It()), f({"k": 1}.keys()), f([]), f(""))
+print("+".join(r(["a", "b"])))
+print(b([b"a", b"b"]), b(x for x in [b"c", b"d"]), b((b"e",)))
+for bad in (5, None, 1.5, [1], ["a", None]):
+    try:
+        print(f(bad))
+    except TypeError as e:
+        print("TypeError", e)

@@ -1,0 +1,11 @@
+128
+128
+128
+128 4 8 3
+('pow', 1, 2, None) ('rpow', 3, 2, None) ('pow', 1, 2, 3) ('pow', 1, 4, None) ('rpow', 2, 5, None)
+unsupported operand type(s) for ** or pow(): 'N' and 'int'
+tuple
+tuple
+[1, 10] 6 [5, 10]
+unsupported operand type(s) for ** or pow(): 'N', 'int', 'int'
+600

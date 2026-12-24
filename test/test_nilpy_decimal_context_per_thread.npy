@@ -1,0 +1,22 @@
+import threading
+from decimal import Decimal, getcontext
+
+out = {}
+
+
+def work(name, prec):
+    getcontext().prec = prec
+    s = ""
+    for i in range(50):
+        s = str(Decimal(1) / Decimal(7))
+    out[name] = s
+
+
+ts = [threading.Thread(target=work, args=("t%d" % p, p)) for p in (5, 12)]
+for t in ts:
+    t.start()
+for t in ts:
+    t.join()
+for k in sorted(out):
+    print(k, out[k])
+print(Decimal(1) / Decimal(7), getcontext().prec)

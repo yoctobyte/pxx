@@ -1,4 +1,5 @@
 import os, subprocess
+os.umask(0o002)
 f = open("/tmp/nilpy_clo.txt", "w")
 print(subprocess.run(["sh", "-c", "echo hi; echo err 1>&2"], stdout=f, stderr=subprocess.STDOUT).returncode)
 f.close()

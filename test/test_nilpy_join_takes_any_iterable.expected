@@ -1,0 +1,8 @@
+a a-b x-y a-b a-b q 1-2 p-q k  
+a+b
+b'a-b' b'c-d' b'e'
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError sequence item 0: expected str instance, int found
+TypeError sequence item 1: expected str instance, NoneType found

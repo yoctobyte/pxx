@@ -183,6 +183,9 @@ type
   { ...and a ZERO-argument call of a callable VALUE, pyeval's pyvar_callv0:
     a defaultdict's factory. }
   TPyCall0 = function(const cb: Variant): Variant;
+  { obj.name(args), the args a TPyList, with the method's defaults: pyeval's
+    reflected call }
+  TPyMethCall = function(obj: Pointer; const name: AnsiString; args: Pointer): Variant;
   { a lifted bound-fn's signature record; pyeval owns the object's layout }
   TPySigOfObj = function(p: Pointer): Pointer;
   { ...and its N-argument twin for `map(f, a, b, ...)`: the callable as a
@@ -696,7 +699,20 @@ type
   NameError         = class(Exception) end;
   UnboundLocalError = class(NameError) end;
   RecursionError    = class(RuntimeError) end;
-  UnicodeError      = class(ValueError) end;
+  UnicodeError      = class(ValueError)
+  public
+    { args is (encoding, object, start, end, reason) }
+    function __prop_get_encoding: Variant;
+    function __prop_get_object: Variant;
+    function __prop_get_start: Variant;
+    function __prop_get_end: Variant;
+    function __prop_get_reason: Variant;
+    property encoding: Variant read __prop_get_encoding;
+    property &object: Variant read __prop_get_object;
+    property start: Variant read __prop_get_start;
+    property &end: Variant read __prop_get_end;
+    property reason: Variant read __prop_get_reason;
+  end;
   UnicodeDecodeError = class(UnicodeError) end;
   UnicodeEncodeError = class(UnicodeError) end;
   MemoryError       = class(Exception) end;
@@ -904,6 +920,7 @@ type
       `reversed()` and `sorted()` return.
       bug-n-str-join-rejects-an-argument-shape-cpython-accepts }
     function join(parts: TPyIter): TPyBytes; overload;
+    function join(const parts: Variant): TPyBytes; overload;
     { .translate(table): table is 256 bytes mapping each byte value. A table of
       any other length is a ValueError in CPython. }
     function translate(table: TPyBytes): TPyBytes;
@@ -2104,6 +2121,7 @@ var
   PyIterCallHook: TPyIterCall;
   PyIterStarHook: TPyIterStarCall;
   PyCall0Hook: TPyCall0;
+  PyMethCallHook: TPyMethCall;
   PyGenThrown: BaseException;   { see pygen_take_thrown }
   { Written by every routine that makes a callable VALUE (see
     PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
@@ -2211,6 +2229,8 @@ function pyiter_drain(it: TPyIter): TPyList;
   characters, a dict its keys, a range and a user __iter__ their elements, and
   anything non-iterable raises — one normalisation, every star path.
   bug-nilpy-a-star-operand-in-a-variant-is-cast-not-converted }
+{ what str.join() was given, as a list }
+function pyjoin_arg(const v: Variant): TPyList;
 function pystar_as_list(const v: Variant): TPyList;
 { The iterable `max(*xs)` / `min(*xs)` actually compares. The frontend rewrites
   those two to the single-argument iterable form, which is right for two or
@@ -7930,9 +7950,8 @@ begin
       bug-n-self-class-cannot-be-called-as-a-constructor }
     if name = '__class__' then
     begin
-      PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
-      PPyVarRec(@Result)^.VType := 11;
-      PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(obj)));
+      PyObjAsVar(TObject(obj), gaRes);
+      Result := pytype_of_v(gaRes);
       Exit;
     end;
     { ...then a method, which only a subclass of the static type declares }
@@ -8061,6 +8080,7 @@ begin
     Result := PyCallableName(v);
     Exit;
   end;
+  if (tg <> 7) and (name = '__class__') then begin Result := pytype_of_v(v); Exit; end;
   obj := pyvarobj(v);
   if pydynattr_has(obj, name) then
   begin
@@ -8122,14 +8142,10 @@ begin
       compares, prints and CONSTRUCTS exactly like a class held in a variable.
       One concept, two getters — the pairing this file's own comments keep
       calling out. The blob is static data, so no retain.
-      A non-object tag (int/str/list) still raises: CPython answers a builtin
-      type object there and this frontend has no value for one.
       bug-n-self-class-cannot-be-called-as-a-constructor }
     if (name = '__class__') and (obj <> nil) then
     begin
-      PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
-      PPyVarRec(@Result)^.VType := 11;
-      PPyVarRec(@Result)^.Payload := Int64(NativeInt(GetInstanceRTTI(obj)));
+      Result := pytype_of_v(v);
       Exit;
     end;
     { a builtin CONTAINER's method (`l.sort`, `d.get`) is the by-name builtin
@@ -18377,9 +18393,79 @@ begin
   Result := decode(encoding, 'strict');
 end;
 
+function PyUniErrGet(e: UnicodeError; i: Integer; const nm: AnsiString): Variant;
+var t: TPyList;
+begin
+  t := e.args;
+  if (t = nil) or (t.count <> 5) then
+    raise AttributeError.Create('''' + PyObjTypeName(e) + ''' object has no attribute ''' + nm + '''');
+  Result := t.at(i);
+end;
+
+function UnicodeError.__prop_get_encoding: Variant;
+begin
+  Result := PyUniErrGet(Self, 0, 'encoding');
+end;
+
+function UnicodeError.__prop_get_object: Variant;
+begin
+  Result := PyUniErrGet(Self, 1, 'object');
+end;
+
+function UnicodeError.__prop_get_start: Variant;
+begin
+  Result := PyUniErrGet(Self, 2, 'start');
+end;
+
+function UnicodeError.__prop_get_end: Variant;
+begin
+  Result := PyUniErrGet(Self, 3, 'end');
+end;
+
+function UnicodeError.__prop_get_reason: Variant;
+begin
+  Result := PyUniErrGet(Self, 4, 'reason');
+end;
+
+procedure PyUniErrRaise(e: UnicodeError; const enc: AnsiString; const ob: Variant;
+                        st, en: Integer; const reason: AnsiString);
+var t: TPyList;
+begin
+  t := TPyList(e.argsv);
+  if t = nil then
+  begin
+    t := TPyList.Create;
+    t.FKind := PYSEQ_TUPLE;
+    e.argsv := t;
+  end
+  else
+    t.clear;
+  t.append(enc);
+  t.append(ob);
+  t.append(Int64(st));
+  t.append(Int64(en));
+  t.append(reason);
+  raise e;
+end;
+
+function PyEncName(code: Integer): AnsiString;
+begin
+  case code of
+    PYENC_UTF8: Result := 'utf-8';
+    PYENC_ASCII: Result := 'ascii';
+    PYENC_LATIN1: Result := 'latin-1';
+    PYENC_UTF16LE: Result := 'utf-16-le';
+    PYENC_UTF16BE: Result := 'utf-16-be';
+    PYENC_UTF32LE: Result := 'utf-32-le';
+    PYENC_UTF32BE: Result := 'utf-32-be';
+    PYENC_UTF16: Result := 'utf-16';
+  else Result := 'utf-32';
+  end;
+end;
+
 function TPyBytes.decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
-var code, eh, k, n, seqLen: Integer; p: PByte; cp, lead, trail, lo, hi: Int64;
-    bswap: Boolean;
+var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
+    bswap: Boolean; sb: TPyStrBuf; why: AnsiString;
 
   function ByteAt(idx: Integer): Int64;
   var q: PByte;
@@ -18388,106 +18474,157 @@ var code, eh, k, n, seqLen: Integer; p: PByte; cp, lead, trail, lo, hi: Int64;
     ByteAt := q^;
   end;
 
-  procedure BadInput(const what: AnsiString; at: Integer);
+  function Unit16(idx: Integer): Int64;
   begin
-    if eh = 0 then
-      raise UnicodeDecodeError.Create(
-        what + ' codec cannot decode byte at position ' + pystr_of(Int64(at)) +
-        ': invalid data');
+    if bswap then Unit16 := (ByteAt(idx) shl 8) or ByteAt(idx + 1)
+    else Unit16 := ByteAt(idx) or (ByteAt(idx + 1) shl 8);
+  end;
+
+  { bytes [a, b) are no text: what the handler makes of them; k moves on }
+  procedure Bad(a, b: Integer; const reason: AnsiString);
+  var q: Integer; m, h: AnsiString; me: Variant; u: Int64;
+  begin
+    k := b;
+    if eh = 99 then PyErrUnknown(errors);
+    if eh = 2 then Exit;
+    if eh = 1 then begin PyBufCp(sb, $FFFD); Exit; end;
+    if eh = 4 then
+    begin
+      for q := a to b - 1 do PyBufUniEscape(sb, Integer(ByteAt(q)));
+      Exit;
+    end;
+    if (eh = 3) and (ByteAt(a) >= 128) then
+    begin
+      q := a;
+      while (q < b) and (ByteAt(q) >= 128) do
+      begin
+        PyBufCp(sb, $DC00 + ByteAt(q));
+        Inc(q);
+      end;
+      k := q;
+      Exit;
+    end;
+    if eh = 5 then
+    begin
+      if (code = PYENC_UTF8) and (a + 2 < FLen) and (ByteAt(a) = $ED) and
+         (ByteAt(a + 1) >= $A0) and (ByteAt(a + 1) <= $BF) and
+         (ByteAt(a + 2) >= $80) and (ByteAt(a + 2) <= $BF) then
+      begin
+        PyBufCp(sb, $D000 or ((ByteAt(a + 1) and $3F) shl 6) or (ByteAt(a + 2) and $3F));
+        k := a + 3;
+        Exit;
+      end;
+      if ((code = PYENC_UTF16) or (code = PYENC_UTF16LE) or (code = PYENC_UTF16BE)) and
+         (a + 1 < FLen) then
+      begin
+        u := Unit16(a);
+        if (u >= $D800) and (u <= $DFFF) then
+        begin
+          PyBufCp(sb, u);
+          k := a + 2;
+          Exit;
+        end;
+      end;
+    end;
+    if eh = 6 then
+      raise TypeError.Create('don''t know how to handle UnicodeDecodeError in error callback');
+    if b = a + 1 then
+    begin
+      h := '0123456789abcdef';
+      m := 'byte 0x' + h[(ByteAt(a) shr 4) + 1] + h[(ByteAt(a) and 15) + 1] +
+           ' in position ' + pystr_of(Int64(a));
+    end
+    else
+      m := 'bytes in position ' + pystr_of(Int64(a)) + '-' + pystr_of(Int64(b - 1));
+    me := Self;
+    PyUniErrRaise(UnicodeDecodeError.Create('''' + PyEncName(code) + ''' codec can''t decode ' + m + ': ' + reason),
+                  PyEncName(code), me, a, b, reason);
   end;
 
 begin
   code := PyEncCode(encoding);
   PyEncRequire(encoding, code);
+  { no bytes is no text, whatever errors= says }
+  if FLen = 0 then begin Result := ''; Exit; end;
   eh := PyErrCode(errors);
-  Result := '';
+  PyBufInit(sb);
+  PyBufRoom(sb, FLen);
+  k := 0;
 
-  if code = PYENC_LATIN1 then
+  if (code = PYENC_LATIN1) or (code = PYENC_ASCII) then
   begin
-    { every byte is its own code point — the one encoding that cannot fail }
-    for k := 0 to FLen - 1 do PyCpToUtf8(Result, ByteAt(k));
-    Exit;
-  end;
-
-  if code = PYENC_ASCII then
-  begin
-    for k := 0 to FLen - 1 do
+    while k < FLen do
     begin
       cp := ByteAt(k);
-      if cp > $7F then
+      if (cp > $7F) and (code = PYENC_ASCII) then
+        Bad(k, k + 1, 'ordinal not in range(128)')
+      else
       begin
-        BadInput('ascii', k);
-        if eh = 2 then Continue;
-        cp := $FFFD;
+        PyBufCp(sb, cp);
+        Inc(k);
       end;
-      PyCpToUtf8(Result, cp);
     end;
+    Result := PyBufStr(sb);
     Exit;
   end;
 
   if code = PYENC_UTF8 then
   begin
-    { The internal form IS utf-8, so a VALID input is a byte-for-byte copy —
-      but it must be VALIDATED now, because strict decode is exactly what
-      encoding-sniffing code relies on to reject a wrong guess. Substituting
-      U+FFFD unconditionally, as this used to, made every guess look right. }
-    { CPython's rules exactly: the lead byte fixes the length AND the range
-      of the second byte (which is what rejects overlong forms, surrogates
-      and code points past U+10FFFF), and a broken sequence becomes ONE
-      U+FFFD for its longest valid prefix -- `b'\xe2\x82 '` is '\ufffd ',
-      not two of them. }
-    k := 0;
+    { The internal form is utf-8: what is valid is copied in runs. The lead
+      byte fixes the length and the range of the second byte (no overlong
+      form, no surrogate, nothing past U+10FFFF); a broken sequence is ONE
+      error, for its longest valid prefix. }
+    st := 0;
     while k < FLen do
     begin
       cp := ByteAt(k);
-      if cp < $80 then
-      begin
-        PyCpToUtf8(Result, cp);
-        Inc(k);
-        Continue;
-      end;
+      if cp < $80 then begin Inc(k); Continue; end;
       lo := $80; hi := $BF;
-      if (cp >= $C2) and (cp <= $DF) then begin seqLen := 1; cp := cp and $1F; end
+      if (cp >= $C2) and (cp <= $DF) then seqLen := 1
       else if (cp >= $E0) and (cp <= $EF) then
       begin
         seqLen := 2;
         if cp = $E0 then lo := $A0 else if cp = $ED then hi := $9F;
-        cp := cp and $0F;
       end
       else if (cp >= $F0) and (cp <= $F4) then
       begin
         seqLen := 3;
         if cp = $F0 then lo := $90 else if cp = $F4 then hi := $8F;
-        cp := cp and $07;
       end
       else seqLen := -1;
       n := 1;
-      if seqLen > 0 then
-        while n <= seqLen do
-        begin
-          if k + n >= FLen then Break;
-          if (n > 1) and ((ByteAt(k + n) < $80) or (ByteAt(k + n) > $BF)) then Break;
-          if (n = 1) and ((ByteAt(k + n) < lo) or (ByteAt(k + n) > hi)) then Break;
-          cp := (cp shl 6) or (ByteAt(k + n) and $3F);
-          Inc(n);
-        end;
-      if (seqLen < 0) or (n <= seqLen) then
+      why := 'invalid start byte';
+      while n <= seqLen do
       begin
-        BadInput('utf-8', k);
-        k := k + n;                      { the lead plus its valid prefix }
-        if eh = 2 then Continue;
-        PyCpToUtf8(Result, $FFFD);
-        Continue;
+        why := 'unexpected end of data';
+        if k + n >= FLen then Break;
+        why := 'invalid continuation byte';
+        if (ByteAt(k + n) < lo) or (ByteAt(k + n) > hi) then Break;
+        lo := $80; hi := $BF;
+        Inc(n);
       end;
-      PyCpToUtf8(Result, cp);
-      k := k + seqLen + 1;
+      if n = seqLen + 1 then begin k := k + n; Continue; end;
+      if k > st then
+      begin
+        PyBufRoom(sb, k - st);
+        Move(PByte(NativeInt(FData) + st)^, PByte(NativeInt(Pointer(sb.Buf)) + sb.Len)^, k - st);
+        sb.Len := sb.Len + (k - st);
+      end;
+      Bad(k, k + n, why);
+      st := k;
     end;
+    if k > st then
+    begin
+      PyBufRoom(sb, k - st);
+      Move(PByte(NativeInt(FData) + st)^, PByte(NativeInt(Pointer(sb.Buf)) + sb.Len)^, k - st);
+      sb.Len := sb.Len + (k - st);
+    end;
+    Result := PyBufStr(sb);
     Exit;
   end;
 
   if (code = PYENC_UTF16LE) or (code = PYENC_UTF16BE) or (code = PYENC_UTF16) then
   begin
-    k := 0;
     bswap := (code = PYENC_UTF16BE);
     if code = PYENC_UTF16 then
     begin
@@ -18496,27 +18633,36 @@ begin
       else if (FLen >= 2) and (ByteAt(0) = $FE) and (ByteAt(1) = $FF) then
       begin k := 2; bswap := True; end;
     end;
-    while k + 1 < FLen do
+    while k < FLen do
     begin
-      if bswap then lead := (ByteAt(k) shl 8) or ByteAt(k + 1)
-      else lead := ByteAt(k) or (ByteAt(k + 1) shl 8);
-      k := k + 2;
-      if (lead >= $D800) and (lead <= $DBFF) then
+      if k + 1 >= FLen then begin Bad(k, FLen, 'truncated data'); Continue; end;
+      cp := Unit16(k);
+      if (cp < $D800) or (cp > $DFFF) then
       begin
-        if k + 1 >= FLen then begin BadInput('utf-16', k); Break; end;
-        if bswap then trail := (ByteAt(k) shl 8) or ByteAt(k + 1)
-        else trail := ByteAt(k) or (ByteAt(k + 1) shl 8);
+        PyBufCp(sb, cp);
         k := k + 2;
-        lead := $10000 + ((lead - $D800) shl 10) + (trail - $DC00);
+      end
+      else if cp >= $DC00 then
+        Bad(k, k + 2, 'illegal encoding')
+      else if k + 3 >= FLen then
+        Bad(k, FLen, 'unexpected end of data')
+      else
+      begin
+        trail := Unit16(k + 2);
+        if (trail >= $DC00) and (trail <= $DFFF) then
+        begin
+          PyBufCp(sb, $10000 + ((cp - $D800) shl 10) + (trail - $DC00));
+          k := k + 4;
+        end
+        else
+          Bad(k, k + 2, 'illegal UTF-16 surrogate');
       end;
-      PyCpToUtf8(Result, lead);
     end;
-    if k < FLen then BadInput('utf-16', k);
+    Result := PyBufStr(sb);
     Exit;
   end;
 
   { utf-32 }
-  k := 0;
   bswap := (code = PYENC_UTF32BE);
   if code = PYENC_UTF32 then
   begin
@@ -18526,18 +18672,24 @@ begin
             (ByteAt(2) = $FE) and (ByteAt(3) = $FF) then
     begin k := 4; bswap := True; end;
   end;
-  while k + 3 < FLen do
+  while k < FLen do
   begin
-    if bswap then
-      cp := (ByteAt(k) shl 24) or (ByteAt(k + 1) shl 16) or
-            (ByteAt(k + 2) shl 8) or ByteAt(k + 3)
+    if k + 3 >= FLen then begin Bad(k, FLen, 'truncated data'); Continue; end;
+    if bswap then cp := (Unit16(k) shl 16) or Unit16(k + 2)
+    else cp := Unit16(k) or (Unit16(k + 2) shl 16);
+    if cp > $10FFFF then Bad(k, k + 4, 'code point not in range(0x110000)')
+    else if (cp >= $D800) and (cp <= $DFFF) then
+    begin
+      if eh = 5 then begin PyBufCp(sb, cp); k := k + 4; end
+      else Bad(k, k + 4, 'code point in surrogate code point range(0xd800, 0xe000)');
+    end
     else
-      cp := ByteAt(k) or (ByteAt(k + 1) shl 8) or
-            (ByteAt(k + 2) shl 16) or (ByteAt(k + 3) shl 24);
-    k := k + 4;
-    PyCpToUtf8(Result, cp);
+    begin
+      PyBufCp(sb, cp);
+      k := k + 4;
+    end;
   end;
-  if k < FLen then BadInput('utf-32', k);
+  Result := PyBufStr(sb);
 end;
 
 function pybytes_mark_bytearray(b: TPyBytes): TPyBytes;
@@ -18843,10 +18995,10 @@ begin
   else if (n = 'latin-1') or (n = 'latin1') or (n = 'iso-8859-1') or
           (n = 'iso8859-1') or (n = '8859') or (n = 'cp819') or
           (n = 'latin') or (n = 'l1') then PyEncCode := PYENC_LATIN1
-  else if (n = 'utf-16le') or (n = 'utf16le') then PyEncCode := PYENC_UTF16LE
-  else if (n = 'utf-16be') or (n = 'utf16be') then PyEncCode := PYENC_UTF16BE
-  else if (n = 'utf-32le') or (n = 'utf32le') then PyEncCode := PYENC_UTF32LE
-  else if (n = 'utf-32be') or (n = 'utf32be') then PyEncCode := PYENC_UTF32BE
+  else if (n = 'utf-16le') or (n = 'utf-16-le') or (n = 'utf16le') then PyEncCode := PYENC_UTF16LE
+  else if (n = 'utf-16be') or (n = 'utf-16-be') or (n = 'utf16be') then PyEncCode := PYENC_UTF16BE
+  else if (n = 'utf-32le') or (n = 'utf-32-le') or (n = 'utf32le') then PyEncCode := PYENC_UTF32LE
+  else if (n = 'utf-32be') or (n = 'utf-32-be') or (n = 'utf32be') then PyEncCode := PYENC_UTF32BE
   else if (n = 'utf-16') or (n = 'utf16') or (n = 'u16') then PyEncCode := PYENC_UTF16
   else if (n = 'utf-32') or (n = 'utf32') or (n = 'u32') then PyEncCode := PYENC_UTF32
   else PyEncCode := PYENC_UNKNOWN;
@@ -18858,8 +19010,13 @@ begin
     raise LookupError.Create('unknown encoding: ' + enc);
 end;
 
-{ errors=: 0 strict (raise), 1 replace, 2 ignore. Anything else is a
-  LookupError in CPython too. }
+{ errors=: 0 strict (raise), 1 replace, 2 ignore, 3 surrogateescape,
+  4 backslashreplace, 5 surrogatepass, 6 xmlcharrefreplace, 99 unknown. }
+procedure PyErrUnknown(const errors: AnsiString);
+begin
+  raise LookupError.Create('unknown error handler name ''' + errors + '''');
+end;
+
 function PyErrCode(const errors: AnsiString): Integer;
 var n: AnsiString;
 begin
@@ -18867,7 +19024,11 @@ begin
   if (n = '') or (n = 'strict') then PyErrCode := 0
   else if n = 'replace' then PyErrCode := 1
   else if n = 'ignore' then PyErrCode := 2
-  else raise LookupError.Create('unknown error handler name ' + errors);
+  else if n = 'surrogateescape' then PyErrCode := 3
+  else if n = 'backslashreplace' then PyErrCode := 4
+  else if n = 'surrogatepass' then PyErrCode := 5
+  else if n = 'xmlcharrefreplace' then PyErrCode := 6
+  else PyErrCode := 99;       { an error only once there is something to handle }
 end;
 
 { Append one code point to an internal (UTF-8) NilPy string. }
@@ -18923,17 +19084,28 @@ begin
   Inc(at);
 end;
 
-function pystr_encode(const s: AnsiString): TPyBytes;
-var k: Integer; p: PByte;
+{ Does s hold a lone surrogate, which utf-8 has no bytes for? }
+function PyHasSurrogate(const s: AnsiString): Boolean;
+var k: Integer;
 begin
-  { the no-argument form is utf-8, and the internal representation IS utf-8, so
-    this stays the byte-for-byte copy it always was }
+  Result := True;
+  for k := 1 to Length(s) - 2 do
+    if (s[k] = #$ED) and (s[k + 1] >= #$A0) and (s[k + 1] <= #$BF) and
+       (s[k + 2] >= #$80) and (s[k + 2] <= #$BF) then Exit;
+  Result := False;
+end;
+
+function PyBytesOfStr(const s: AnsiString): TPyBytes;
+begin
   Result := TPyBytes.Create(Length(s));
-  for k := 1 to Length(s) do
-  begin
-    p := PByte(NativeInt(Result.FData) + (k - 1));
-    p^ := Ord(s[k]);
-  end;
+  if Length(s) > 0 then Move(PByte(Pointer(s))^, Result.FData^, Length(s));
+end;
+
+function pystr_encode(const s: AnsiString): TPyBytes;
+begin
+  { the internal representation IS utf-8 }
+  if PyHasSurrogate(s) then Result := pystr_encode_enc_err(s, 'utf-8', 'strict')
+  else Result := PyBytesOfStr(s);
 end;
 
 function pystr_encode_enc(const s: AnsiString; const enc: AnsiString): TPyBytes;
@@ -18943,74 +19115,126 @@ end;
 
 function pystr_encode_enc_err(const s: AnsiString; const enc: AnsiString;
                               const errors: AnsiString): TPyBytes;
-var code, eh, i, at, wide: Integer; cp: Int64; outp: AnsiString; nb: Integer;
-begin
-  code := PyEncCode(enc);
-  PyEncRequire(enc, code);
-  eh := PyErrCode(errors);
-  if code = PYENC_UTF8 then begin Result := pystr_encode(s); Exit; end;
+var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
+    m, why: AnsiString;
 
-  { Walk code points once, building the target bytes in an AnsiString (the
-    length is not known up front for the variable-width targets), then copy in.
-    A BOM-bearing form emits its BOM first, as CPython's utf-16/utf-32 do. }
-  outp := '';
-  if code = PYENC_UTF16 then outp := outp + Chr($FF) + Chr($FE)
-  else if code = PYENC_UTF32 then
-    outp := outp + Chr($FF) + Chr($FE) + Chr(0) + Chr(0);
-  i := 1;
-  while i <= Length(s) do
+  function Fits(c: Int64): Boolean;
   begin
-    cp := PyUtf8CpAt(s, i);
-    if (code = PYENC_ASCII) and (cp > $7F) then
+    if max > 0 then Fits := c <= max
+    else Fits := (c < $D800) or (c > $DFFF);
+  end;
+
+  procedure Put(c: Int64);
+  var hiw: Int64;
+
+    procedure Put16(u: Int64);
     begin
-      if eh = 0 then
-        raise UnicodeEncodeError.Create(
-          'ascii codec cannot encode character ' + pystr_of(cp) +
-          ': ordinal not in range(128)');
-      if eh = 2 then Continue;
-      cp := Ord('?');
-    end
-    else if (code = PYENC_LATIN1) and (cp > $FF) then
-    begin
-      if eh = 0 then
-        raise UnicodeEncodeError.Create(
-          'latin-1 codec cannot encode character ' + pystr_of(cp) +
-          ': ordinal not in range(256)');
-      if eh = 2 then Continue;
-      cp := Ord('?');
-    end;
-    if (code = PYENC_ASCII) or (code = PYENC_LATIN1) then
-      outp := outp + Chr(cp and $FF)
-    else if (code = PYENC_UTF32LE) or (code = PYENC_UTF32) then
-      outp := outp + Chr(cp and $FF) + Chr((cp shr 8) and $FF) +
-                     Chr((cp shr 16) and $FF) + Chr((cp shr 24) and $FF)
-    else if code = PYENC_UTF32BE then
-      outp := outp + Chr((cp shr 24) and $FF) + Chr((cp shr 16) and $FF) +
-                     Chr((cp shr 8) and $FF) + Chr(cp and $FF)
-    else
-    begin
-      { utf-16: a code point above the BMP becomes a surrogate PAIR }
-      if cp > $FFFF then
-      begin
-        cp := cp - $10000;
-        wide := $D800 or Integer((cp shr 10) and $3FF);
-        if code = PYENC_UTF16BE then
-          outp := outp + Chr((wide shr 8) and $FF) + Chr(wide and $FF)
-        else
-          outp := outp + Chr(wide and $FF) + Chr((wide shr 8) and $FF);
-        cp := $DC00 or (cp and $3FF);
-      end;
       if code = PYENC_UTF16BE then
-        outp := outp + Chr((cp shr 8) and $FF) + Chr(cp and $FF)
+      begin
+        PyBufChar(sb, Chr((u shr 8) and $FF)); PyBufChar(sb, Chr(u and $FF));
+      end
       else
-        outp := outp + Chr(cp and $FF) + Chr((cp shr 8) and $FF);
+      begin
+        PyBufChar(sb, Chr(u and $FF)); PyBufChar(sb, Chr((u shr 8) and $FF));
+      end;
+    end;
+
+  begin
+    case code of
+      PYENC_UTF8: PyBufCp(sb, c);
+      PYENC_ASCII, PYENC_LATIN1: PyBufChar(sb, Chr(c and $FF));
+      PYENC_UTF32LE, PYENC_UTF32:
+        begin
+          PyBufChar(sb, Chr(c and $FF)); PyBufChar(sb, Chr((c shr 8) and $FF));
+          PyBufChar(sb, Chr((c shr 16) and $FF)); PyBufChar(sb, Chr((c shr 24) and $FF));
+        end;
+      PYENC_UTF32BE:
+        begin
+          PyBufChar(sb, Chr((c shr 24) and $FF)); PyBufChar(sb, Chr((c shr 16) and $FF));
+          PyBufChar(sb, Chr((c shr 8) and $FF)); PyBufChar(sb, Chr(c and $FF));
+        end;
+    else
+      { a code point above the BMP is a surrogate PAIR }
+      if c > $FFFF then
+      begin
+        hiw := c - $10000;
+        Put16($D800 or ((hiw shr 10) and $3FF));
+        Put16($DC00 or (hiw and $3FF));
+      end
+      else
+        Put16(c);
     end;
   end;
 
-  nb := Length(outp);
-  Result := TPyBytes.Create(nb);
-  at := 0;
-  for i := 1 to nb do PyBytesPut(Result, at, Ord(outp[i]));
+  procedure PutText(const t: AnsiString);
+  var q: Integer;
+  begin
+    for q := 1 to Length(t) do Put(Ord(t[q]));
+  end;
+
+  function Escaped(c: Int64): AnsiString;
+  var eb: TPyStrBuf;
+  begin
+    PyBufInit(eb);
+    PyBufUniEscape(eb, Integer(c));
+    Escaped := PyBufStr(eb);
+  end;
+
+begin
+  code := PyEncCode(enc);
+  PyEncRequire(enc, code);
+  if s <> '' then eh := PyErrCode(errors) else eh := 0;
+  if (code = PYENC_UTF8) and not PyHasSurrogate(s) then
+  begin
+    Result := PyBytesOfStr(s);
+    Exit;
+  end;
+  max := 0;
+  why := 'surrogates not allowed';
+  if code = PYENC_ASCII then begin max := $7F; why := 'ordinal not in range(128)'; end
+  else if code = PYENC_LATIN1 then begin max := $FF; why := 'ordinal not in range(256)'; end;
+
+  PyBufInit(sb);
+  PyBufRoom(sb, Length(s));
+  { a BOM-bearing form emits its BOM first }
+  if (code = PYENC_UTF16) or (code = PYENC_UTF32) then Put($FEFF);
+  i := 1;
+  ch := 0;                                            { the character i is at }
+  while i <= Length(s) do
+  begin
+    st := i;
+    cp := PyUtf8CpAt(s, i);
+    Inc(ch);
+    if Fits(cp) then begin Put(cp); Continue; end;
+    case eh of
+      1: begin Put(Ord('?')); Continue; end;
+      2: Continue;
+      3: if (cp >= $DC80) and (cp <= $DCFF) and ((max > 0) or (code = PYENC_UTF8)) then
+         begin
+           PyBufChar(sb, Chr(cp and $FF));
+           Continue;
+         end;
+      4: begin PutText(Escaped(cp)); Continue; end;
+      5: if max = 0 then begin Put(cp); Continue; end;
+      6: begin PutText('&#' + pystr_of(cp) + ';'); Continue; end;
+      99: PyErrUnknown(errors);
+    end;
+    { every character in a row that does not fit is one error }
+    chst := ch - 1;
+    i2 := i;
+    while i2 <= Length(s) do
+    begin
+      if Fits(PyUtf8CpAt(s, i2)) then Break;
+      Inc(ch);
+    end;
+    if ch = chst + 1 then
+      m := 'character ''' + Escaped(cp) + ''' in position ' + pystr_of(Int64(chst))
+    else
+      m := 'characters in position ' + pystr_of(Int64(chst)) + '-' + pystr_of(Int64(ch - 1));
+    PyUniErrRaise(UnicodeEncodeError.Create('''' + PyEncName(code) + ''' codec can''t encode ' + m + ': ' + why),
+                  PyEncName(code), s, chst, ch, why);
+  end;
+  Result := PyBytesOfStr(PyBufStr(sb));
 end;
 
 function pystr_slice(const s: AnsiString; lo, hi: Integer): AnsiString;
@@ -23244,6 +23468,15 @@ begin
   it := pyiter_v(v);
   pystar_as_list := pyiter_drain(it);
   PXXObjRelease(Pointer(it));
+end;
+
+function pyjoin_arg(const v: Variant): TPyList;
+begin
+  case pyvartag(v) of
+    5, 6, 7: pyjoin_arg := pystar_as_list(v);
+  else
+    raise TypeError.Create('can only join an iterable');
+  end;
 end;
 
 function pystar_iterable(l: TPyList): TPyList;
@@ -29080,7 +29313,20 @@ end;
 
 function pow(const a, b, m: Variant): Variant; overload;
 var x, y, r, g, ox, ny, q, t: Variant; w: Int64; neg: Boolean;
+    po: TObject; mi: PMethInfo;
 begin
+  po := PyVarUserObj(PPyVarRec(@a));
+  if po <> nil then
+  begin
+    mi := PyFindMethByName(GetInstanceRTTI(Pointer(po)), '__pow__');
+    if (mi <> nil) and (mi^.Arity > 2) and Assigned(PyMethCallHook) then
+    begin
+      Result := PyCallMethL(po, mi, b, @m);
+      if not pyvar_notimpl(Result) then Exit;
+    end;
+    raise TypeError.Create('unsupported operand type(s) for ** or pow(): ''' + pytype_name_v(a) +
+      ''', ''' + pytype_name_v(b) + ''', ''' + pytype_name_v(m) + '''');
+  end;
   if PyMathIntArg(m, w) and (w > -4611686018427387904) and (w < 4611686018427387904) and
      PyMathIntArg(a, w) and PyMathIntArg(b, w) then
   begin
@@ -30037,9 +30283,11 @@ begin
   total := 0;
   for i := 0 to parts.count - 1 do
   begin
-    o := TObject(pyvarobj(parts.at(i)));
+    o := nil;
+    if pyvartag(parts.at(i)) = 7 then o := TObject(pyvarobj(parts.at(i)));
     if not (o is TPyBytes) then
-      raise TypeError.Create('sequence item: expected a bytes-like object');
+      raise TypeError.Create('sequence item ' + pystr_of(Int64(i)) +
+        ': expected a bytes-like object, ' + pytype_name_v(parts.at(i)) + ' found');
     total := total + TPyBytes(o).FLen;
   end;
   total := total + FLen * (parts.count - 1);
@@ -30071,6 +30319,14 @@ begin
     "streaming" version would be a different algorithm with its own bugs for
     no benefit at these sizes. }
   Result := join(list(parts));
+end;
+
+function TPyBytes.join(const parts: Variant): TPyBytes; overload;
+var l: TPyList;
+begin
+  l := pyjoin_arg(parts);
+  Result := join(l);
+  PXXObjRelease(Pointer(l));
 end;
 
 function TPyBytes.translate(table: TPyBytes): TPyBytes;
@@ -31168,7 +31424,10 @@ begin
       class of the same name by what they derive from }
     par := '';
     if cls^.ParentRTTI <> nil then par := PClassRTTI(cls^.ParentRTTI)^.NamePtr^;
-    if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then nm := '__main__.' + nm;
+    if nm = 'TPyRange' then nm := 'range'
+    else if nm = 'TPyComplex' then nm := 'complex'
+    else if nm = 'TPyDeque' then nm := 'collections.deque'
+    else if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then nm := '__main__.' + nm;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
 end;
@@ -31718,6 +31977,17 @@ begin
   PyUserArithCall1 := PyUserArithCallMeth(selfObj, PyFindDunder(cls, dunder), otherV, res);
 end;
 
+{ obj.mi(a) or obj.mi(a, b^), the parameters left out at their defaults }
+function PyCallMethL(obj: TObject; mi: PMethInfo; const a: Variant; b: PVariant): Variant;
+var l: TPyList;
+begin
+  l := TPyList.Create;
+  l.append(a);
+  if b <> nil then l.append(b^);
+  Result := PyMethCallHook(Pointer(obj), mi^.NamePtr^, Pointer(l));
+  PXXObjRelease(Pointer(l));
+end;
+
 { The CALL half of PyUserArithCall1, for a caller that already holds the
   method: the old-style sequence cursor (PYITER_K_SEQOBJ) finds __getitem__
   once and calls it per element, where the name lookup had been 18% of
@@ -31739,6 +32009,16 @@ var pk: PInt64; rk: Int64;
 begin
   PyUserArithCallMeth := False;
   if mi = nil then Exit;
+  if mi^.Arity > 2 then
+  begin
+    { `def __pow__(self, other, modulo=None)`: called as f(x) would be, with the
+      defaults }
+    if not Assigned(PyMethCallHook) then Exit;
+    res := PyCallMethL(selfObj, mi, otherV, nil);
+    if pyvar_notimpl(res) then begin res := pynone; Exit; end;
+    PyUserArithCallMeth := True;
+    Exit;
+  end;
   if mi^.Arity <> 2 then Exit;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);

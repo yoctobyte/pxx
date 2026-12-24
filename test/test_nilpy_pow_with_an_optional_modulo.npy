@@ -1,0 +1,48 @@
+from decimal import *
+d = Decimal(2)
+print(d.__pow__(Decimal(7)))
+def f(a, b):
+    return a ** b
+try:
+    print(f(d, Decimal(7)))
+except TypeError as e:
+    print(e)
+try:
+    print(d ** Decimal(7))
+except TypeError as e:
+    print(e)
+try:
+    print(d ** 7, 2 ** d, pow(d, 3), pow(d, 3, 5))
+except TypeError as e:
+    print(e)
+class V:
+    def __init__(self, x):
+        self.x = x
+    def __pow__(self, o, m=None):
+        return ("pow", self.x, o, m)
+    def __rpow__(self, o, m=None):
+        return ("rpow", self.x, o, m)
+print(V(1) ** 2, 2 ** V(3), pow(V(1), 2, 3), f(V(1), 4), f(5, V(2)))
+class N:
+    def __pow__(self, o, m=None):
+        return NotImplemented
+    def __add__(self, o, scale=10):
+        return [o, scale]
+    def __radd__(self, o, scale=3):
+        return o * scale
+for a, b in ((N(), 2), (V(1), N()), (N(), V(4))):
+    try:
+        print(f(a, b).__class__.__name__)
+    except TypeError as e:
+        print(e)
+def add(a, b):
+    return a + b
+print(add(N(), 1), add(2, N()), N() + 5)
+try:
+    pow(N(), 2, 3)
+except TypeError as e:
+    print(e)
+n = 0
+for i in range(300):
+    n += len(add(N(), "x" * i))
+print(n)

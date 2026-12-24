@@ -942,6 +942,7 @@ function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
 function PyDefSiteMode(defTok: Integer; var clsName: AnsiString): Integer; forward;
 function PyLocalScalarType(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString): TTypeKind; forward;
 function PyLocalScalarTypeFrom(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString; base0: TTypeKind): TTypeKind; forward;
+function PyRangeHasBigIntOp(lo, hi: Integer): Boolean; forward;
 
 { Queue a setup statement to run before the current one — see PyHoistHead. }
 procedure PyHoistStmt(node: Integer);
@@ -14042,8 +14043,15 @@ begin
     devdocs/dev/normalise-dont-special-case.md is about. }
   if CaseEqual(pname, 'pystr_join') and (argCount = 1) and (ASTRight[argHead] >= 0) then
   begin
-    ASTLeft[ASTRight[argHead]] := PyDrainIfCursor(ASTLeft[ASTRight[argHead]]);
-    ASTLeft[ASTRight[argHead]] := PyIterArgAsList(ASTLeft[ASTRight[argHead]]);
+    { a value of unknown type is asked at run time: a generator or a dict in it
+      was read as a list }
+    if IntToTypeKind(ASTTk[ASTLeft[ASTRight[argHead]]]) = tyVariant then
+      ASTLeft[ASTRight[argHead]] := PyCallProc1('pyjoin_arg', ASTLeft[ASTRight[argHead]])
+    else
+    begin
+      ASTLeft[ASTRight[argHead]] := PyDrainIfCursor(ASTLeft[ASTRight[argHead]]);
+      ASTLeft[ASTRight[argHead]] := PyIterArgAsList(ASTLeft[ASTRight[argHead]]);
+    end;
   end;
   argNode := argHead;
   i := argCount;
@@ -51777,13 +51785,28 @@ begin
     Dec(PyPSDepth);
   end;
   if t2 = tyString then t2 := tyAnsiString;
-  if PyIsSiteIntTk(t2) then t2 := tyInt64;
+  { an int that may outgrow a machine word is no int claim, as at a site that
+    writes the expression itself: `u = 10 ** n; f(u)` handed f the low 64 bits }
+  if PyIsSiteIntTk(t2) then
+    if PyRangeHasBigIntOp(s, e) or PyRetMayOutgrow(bodyLo, bodyHi, s, e, 0) then t2 := tyVariant
+    else t2 := tyInt64;
   Result := t2;
 end;
 
 function PyLocalScalarType(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString): TTypeKind;
 begin
   Result := PyLocalScalarTypeFrom(defTok, bodyLo, bodyHi, nm, tyUnknown);
+end;
+
+{ Is nm read in [lo, hi)? `x = x + x` doubles. }
+function PyRangeReadsName(lo, hi: Integer; const nm: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := lo to hi - 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and
+       (GetTokenStr(k) = nm) then Exit;
+  Result := False;
 end;
 
 function PyLocalScalarTypeFrom(defTok, bodyLo, bodyHi: Integer; const nm: AnsiString;
@@ -51865,7 +51888,9 @@ begin
                 op := Tokens[s + 1].Kind;
                 t := PyLocalRhsType(defTok, bodyLo, bodyHi, s + 2, e, nm);
                 if not ((t = base) or ((base = tyDouble) and PyIsSiteIntTk(t))) then ok := False
-                else if (op = tkSlash) and (base <> tyDouble) then ok := False;
+                else if (op = tkSlash) and (base <> tyDouble) then ok := False
+                else if (op = tkStar) and PyIsSiteIntTk(base) then ok := False
+                else if PyIsSiteIntTk(base) and PyRangeReadsName(s + 2, e, nm) then ok := False;
               end;
             end
             else if pass = 0 then
@@ -51892,10 +51917,12 @@ begin
           begin
             t := PyLocalRhsType(defTok, bodyLo, bodyHi, k + 2, e, nm);
             if not ((t = base) or ((base = tyDouble) and PyIsSiteIntTk(t))) then ok := False
-            else if (Tokens[k + 1].Kind = tkTrueDivEq) and (base <> tyDouble) then ok := False;
+            else if (Tokens[k + 1].Kind = tkTrueDivEq) and (base <> tyDouble) then ok := False
+            else if (Tokens[k + 1].Kind = tkStarEq) and PyIsSiteIntTk(base) then ok := False
+            else if PyIsSiteIntTk(base) and PyRangeReadsName(k + 2, e, nm) then ok := False;
           end;
         end
-        else if Tokens[k + 1].Kind in [tkSlashEq, tkModEq, tkPowEq] then ok := False
+        else if Tokens[k + 1].Kind in [tkSlashEq, tkModEq, tkPowEq, tkShlEq] then ok := False
         else if (prevK in [tkComma, tkLParen]) or (Tokens[k + 1].Kind = tkComma) then
         begin
           { a tuple target binds when `=` or `in` follows at depth 0 }
@@ -53259,7 +53286,7 @@ begin
         WriteLn('PXXDBG n.psites   site@', k, ' arg ', argS, '..', argE, ' "',
                 GetTokenStr(argS), '" encl=', best, ' t=', Ord(t), ' cls=', siteCls,
                 ' selfci=', PyInferSelfCi);
-      { THE DEFAULT ANCHORS; A SITE CAN CONTRADICT IT BUT NOT WEAKEN IT. A
+      { A FLOAT DEFAULT ANCHORS; A SITE CAN CONTRADICT IT BUT NOT WEAKEN IT. A
         site the scanner cannot type at all (an argument that is another
         def's bare parameter, a subscript of a variant, the class's OWN field
         inside its own method -- `Vec3(self.x + o.x, ...)` in __add__, whose
@@ -53286,7 +53313,10 @@ begin
           "excel"`) is no scalar, and str() of it is no loud coercion }
         if (t = tyUnknown) and (argE = argS + 1) and (Tokens[argS].Kind = tkIdent) and
            PyNameIsAClass(GetTokenStr(argS)) then gaveUp := True;
-        if (dfltS < 0) or (agreed = tyUnknown) or (t <> tyUnknown) then gaveUp := True;
+        { Only a FLOAT default stands beside a site nobody can type. An int
+          claim cut 2.5 to 2 and a big int to its low 64 bits, and str() of a
+          list is its text, all without a word. }
+        if (dfltS < 0) or (agreed <> tyDouble) or (t <> tyUnknown) then gaveUp := True;
       end
       else if nSites = 0 then agreed := t
       else if agreed <> t then gaveUp := True;

@@ -1,0 +1,33 @@
+def t(f, *a):
+    try:
+        print(repr(f(*a)))
+    except (UnicodeError, LookupError, TypeError) as e:
+        print(type(e).__name__, e)
+HS = ("strict", "replace", "ignore", "surrogateescape", "backslashreplace", "surrogatepass", "xmlcharrefreplace", "nope")
+def dec(b, enc, h):
+    return b.decode(enc, h)
+def enc(s, e, h):
+    return s.encode(e, h)
+for h in HS:
+    print("--", h)
+    for b in (b"a\xffb", b"\xe2\x82", b"\xe2(\x80", b"\xf0\x9f\x98", b"\xed\xb2\x80z", b"ok \xc3\xa9", b"\xc0\xaf"):
+        t(dec, b, "utf-8", h)
+        t(dec, b, "ascii", h)
+    for b in (b"a\x00\x00", b"\x00\xd8a\x00", b"\x00\xdc", b"\x00\xd8", b"\x3d\xd8\x00\xde"):
+        t(dec, b, "utf-16-le", h)
+    t(dec, b"a\x00\x00\x00\xff\xff\xff\xff", "utf-32-le", h)
+    t(dec, b"\x00\xd8\x00\x00b", "utf-32-le", h)
+    for s in ("a\xe9\u20ac\U0001f600b", "plain", "x\udc80y"):
+        for e in ("ascii", "latin-1", "utf-8", "utf-16", "utf-16-be", "utf-32"):
+            t(enc, s, e, h)
+print("".encode("ascii", "nope"), b"".decode("ascii", "nope"))
+try:
+    b"ab\xff".decode()
+except UnicodeDecodeError as e:
+    print(e.encoding, e.object, e.start, e.end, e.reason, e.args, repr(e))
+try:
+    "ab\xe9\xe8".encode("ascii")
+except ValueError as e:
+    print(e.encoding, e.object, e.start, e.end, e.reason)
+raw = bytes(range(256))
+print(raw.decode("ascii", "surrogateescape").encode("ascii", "surrogateescape") == raw, raw.decode("utf-8", "surrogateescape").encode("utf-8", "surrogateescape") == raw, raw.decode("latin-1").encode("latin-1") == raw)

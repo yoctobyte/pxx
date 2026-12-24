@@ -1,0 +1,40 @@
+def half(n=3):
+    return n / 2
+def show(n=3):
+    return n
+def fl(x=1.0):
+    return x
+class P:
+    def __init__(self, n=0, s="", f=0.5):
+        self.n = n
+        self.s = s
+        self.f = f
+for v in [1, 2.5, 1 << 80]:
+    print(half(v), show(v))
+    p = P(v)
+    print(p.n)
+for v in ["s", 5, None, [1], b"q"]:
+    print(P(1, v).s)
+for v in ["s", None, [1]]:
+    try:
+        print(show(v), P(v).n)
+    except TypeError as e:
+        print("TypeError", e)
+class K:
+    def __init__(self, a="", n=3):
+        self.a = a
+    def size(self):
+        return len(self.a)
+def f(a, s=""):
+    return K(a).size()
+def g(a, s=""):
+    k = K(a)
+    return k.a
+def h(a=""):
+    return len(a)
+def i(x):
+    return h(x)
+print(f(["a", "b"]), g((1, 2)))
+z = [["q", "r"], "abc"]
+for q in z:
+    print(f(q), h(q), i(q), g(q))

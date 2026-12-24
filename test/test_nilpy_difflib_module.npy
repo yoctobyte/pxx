@@ -1,0 +1,28 @@
+import difflib
+a = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n".splitlines(True)
+b = "one\ntwo\ntree\nfour\nfive\nsix\nseven\neight\nnin\n\tten\neleven\n".splitlines(True)
+print("".join(difflib.unified_diff(a, b, "old", "new", "d1", "d2", n=1)))
+print("".join(difflib.context_diff(a, b, "old", "new")))
+d = list(difflib.ndiff(a, b))
+print("".join(d))
+print("".join(difflib.restore(d, 1)) == "".join(a), "".join(difflib.restore(d, 2)) == "".join(b))
+print(difflib.get_close_matches("appel", ["ape", "apple", "peach", "puppy"]))
+s = difflib.SequenceMatcher(None, "abxcd", "abcd")
+print(s.ratio(), s.quick_ratio(), s.real_quick_ratio(), s.get_opcodes())
+print(s.get_matching_blocks(), s.find_longest_match(0, 5, 0, 4))
+s = difflib.SequenceMatcher(lambda x: x == " ", " abcd", "abcd abcd")
+print(s.find_longest_match(0, 5, 0, 9), sorted(s.bjunk))
+for i, j, n in s.get_matching_blocks():
+    print(i, j, n)
+print(list(difflib.diff_bytes(difflib.unified_diff, [b"a\n"], [b"b\n"], b"x", b"y")))
+x = ["l%d\n" % (i % 7) for i in range(300)]
+y = x[:100] + ["new\n"] + x[120:]
+print(len(list(difflib.unified_diff(x, y))), round(difflib.SequenceMatcher(None, x, y).ratio(), 6))
+try:
+    list(difflib.unified_diff([1], ["a"]))
+except TypeError as e:
+    print(e)
+try:
+    difflib.get_close_matches("a", [], cutoff=2)
+except ValueError as e:
+    print(e)

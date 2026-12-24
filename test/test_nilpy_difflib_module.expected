@@ -1,0 +1,71 @@
+--- old	d1
++++ new	d2
+@@ -2,3 +2,3 @@
+ two
+-three
++tree
+ four
+@@ -8,3 +8,4 @@
+ eight
+-nine
+-ten
++nin
++	ten
++eleven
+
+*** old
+--- new
+***************
+*** 1,10 ****
+  one
+  two
+! three
+  four
+  five
+  six
+  seven
+  eight
+! nine
+! ten
+--- 1,11 ----
+  one
+  two
+! tree
+  four
+  five
+  six
+  seven
+  eight
+! nin
+! 	ten
+! eleven
+
+  one
+  two
+- three
+?  -
++ tree
+  four
+  five
+  six
+  seven
+  eight
+- nine
+?    -
++ nin
+- ten
++ 	ten
+? +
++ eleven
+
+True True
+['apple', 'ape']
+0.8888888888888888 0.8888888888888888 0.8888888888888888 [('equal', 0, 2, 0, 2), ('delete', 2, 3, 2, 2), ('equal', 3, 5, 2, 4)]
+[Match(a=0, b=0, size=2), Match(a=3, b=2, size=2), Match(a=5, b=4, size=0)] Match(a=0, b=0, size=2)
+Match(a=1, b=0, size=4) [' ']
+1 0 4
+5 9 0
+[b'--- x\n', b'+++ y\n', b'@@ -1 +1 @@\n', b'-a\n', b'+b\n']
+387 0.344234
+lines to compare must be str, not int (1)
+cutoff must be in [0.0, 1.0]: 2

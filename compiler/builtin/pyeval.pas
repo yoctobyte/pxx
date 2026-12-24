@@ -9095,6 +9095,12 @@ begin
   EvalPyExpr(src, g, l, Result);
 end;
 
+function PyMethCallL(obj: Pointer; const name: AnsiString; args: Pointer): Variant;
+begin
+  Result := pynone;
+  PyHostCall(obj, name, TPyList(args), TPyList(nil), Result);
+end;
+
 initialization
   { The ONE callable dispatcher, published to pylib for the whole run rather
     than only while a map/filter cursor is alive. pylib is the lower unit and
@@ -9106,5 +9112,6 @@ initialization
   PyIterCallHook := @PyCallKey1;
   { ...and the zero-argument call, for a defaultdict's factory }
   PyCall0Hook := @pyvar_callv0;
+  PyMethCallHook := @PyMethCallL;
 
 end.

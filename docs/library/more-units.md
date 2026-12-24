@@ -35,6 +35,7 @@ Modules for Nil Python:
 - [`tempfile`](#tempfile-temporary-files-and-directories): temporary files and directories.
 - [`re`](#re-regular-expressions-for-nil-python): regular expressions.
 - [`random`](#random-for-nil-python): random numbers.
+- [`decimal`, `difflib`](#decimal-and-difflib-for-nil-python): decimal arithmetic, comparing sequences and texts.
 - [`fractions`, `graphlib`, `platform`, terminals](#fractions-graphlib-platform-and-the-terminal-modules-for-nil-python): exact fractions, ordering a graph, the system, the terminal.
 - [`collections`](#collections-counter-and-deque): `Counter` and `deque`.
 - [`html`](#html-escaping-text-for-html): escaping text for HTML.
@@ -926,6 +927,23 @@ print(x, r.sample(range(100), 3), r.choices("abc", [1, 5, 2], k=4))
 
 CPython prints the same. A distribution that goes through `log` or `exp`
 (`gauss`, `expovariate`, `gammavariate` and so on) can differ in the last digit.
+
+## `decimal` and `difflib` for Nil Python
+
+- `decimal`: `Decimal` with every operator and method, `Context` with precision,
+  rounding, traps and flags, `localcontext()`. Each thread has its own context.
+- `difflib`: `SequenceMatcher`, `get_close_matches`, `unified_diff`,
+  `context_diff`, `ndiff`, `restore`, `diff_bytes`. There is no `HtmlDiff`.
+
+```python
+from decimal import Decimal, localcontext
+import difflib
+
+with localcontext() as c:
+    c.prec = 40
+    print(Decimal(2).sqrt())
+print(difflib.get_close_matches("appel", ["ape", "apple", "peach"]))
+```
 
 ## `fractions`, `graphlib`, `platform` and the terminal modules for Nil Python
 
