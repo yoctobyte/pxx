@@ -45,3 +45,15 @@ not the GC values. Not chased further; the recipe pins the params anyway.
 pxx's assembler encoded `movd %r64, %xmm` as the 32-bit move until
 deb45b1a60. The pxx-built 4.8.5 cc1plus has only one 32-bit gp<->xmm movd
 (objdump), so that bug does not explain this ticket.
+
+## 2026-12-24 (pxx2): the defaults ARE the pinned values
+
+`g++ -v` of the pxx-built 4.8.5 (g48r) on seven shows the driver passing
+`--param ggc-min-expand=100 --param ggc-min-heapsize=131072` to cc1plus on
+its own (physmem 24214329 pages, no rlimits). Pinning them in CXXFLAGS
+passes the same values again, so it cannot change the GC. The 19 GB against
+3.8 GB must come from something else that differed between those two runs:
+the file, -g, the jobs running beside it, or the build of g48r itself.
+Next: measure one insn-recog.cc compile twice, with and without the
+params, nothing else changed. If it is the same both times, close this
+ticket and drop the params from gcc14/build.sh.
