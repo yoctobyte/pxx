@@ -8191,6 +8191,15 @@ begin
       against the external, as x86-64 turns `call [slot]` into `call rel32`:
       a kernel's 8820 calls between its own units went through a memory load
       each. `@extern` (an ldr x0) keeps the slot. }
+    { already a bl (EmitExternalCallA64 in object mode) }
+    if (DynCallCodePos[i] + 4 <= CodeLen) and
+       (Code[DynCallCodePos[i]] = $00) and (Code[DynCallCodePos[i] + 1] = $00) and
+       (Code[DynCallCodePos[i] + 2] = $00) and (Code[DynCallCodePos[i] + 3] = $94) then
+    begin
+      if ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0 then
+        ObjRelPush(DynCallCodePos[i], ObjExtSym(extSym0, DynCallExtIdx[i]), 283, 0);
+      Continue;
+    end;
     if (DynCallCodePos[i] + 16 <= CodeLen) and
        (ObjExtSym(extSym0, DynCallExtIdx[i]) >= 0) and
        (Code[DynCallCodePos[i] + 8] = $10) and (Code[DynCallCodePos[i] + 9] = $02) and

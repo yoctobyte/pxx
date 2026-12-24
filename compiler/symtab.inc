@@ -19591,9 +19591,14 @@ begin
       procIdx := FindProc('__stack_chk_fail');
       if (i < 0) or (procIdx < 0) then
         Error('-fstack-protector-strong: __stack_chk_guard/__stack_chk_fail are not declared');
-      EmitLoadImmA64(9, Syms[CSspSlot].Offset);
-      EmitI32($8B0903A9);                        { add x9, x29, x9 }
-      EmitI32($F9400129);                        { ldr x9, [x9] }
+      if (Syms[CSspSlot].Offset >= -256) and (Syms[CSspSlot].Offset <= 255) then
+        EmitI32($F84003A9 or ((LongWord(Syms[CSspSlot].Offset) and $1FF) shl 12))   { ldur x9, [x29, #slot] }
+      else
+      begin
+        EmitLoadImmA64(9, Syms[CSspSlot].Offset);
+        EmitI32($8B0903A9);                      { add x9, x29, x9 }
+        EmitI32($F9400129);                      { ldr x9, [x9] }
+      end;
       EmitLoadGlobAddrA64(10, Syms[i].Offset);
       EmitI32($F940014A);                        { ldr x10, [x10] }
       EmitI32($EB0A013F);                        { cmp x9, x10 }
@@ -21282,6 +21287,14 @@ begin
   DynCallCodePos[DynCallCount] := CodeLen;
   DynCallExtIdx[DynCallCount] := extIdx;
   Inc(DynCallCount);
+  { An object calls an external by `bl sym` with CALL26 (ObjBuildTextRelocsA64);
+    the slot load below was rewritten to that plus three nops, 2217 nops in
+    one kernel unit. One word from the start. }
+  if EmitObjMode then
+  begin
+    EmitI32($94000000);   { bl sym (CALL26) }
+    Exit;
+  end;
   EmitI32($90000010);   { adrp x16, slot      (page patched) }
   EmitI32($91000210);   { add  x16, x16, #lo12(slot) (patched) }
   EmitI32($F9400210);   { ldr  x16, [x16]   (resolved fn ptr) }

@@ -28636,9 +28636,14 @@ begin
       { x9/x10: x0..x7 may still hold the parameters }
       EmitLoadGlobAddrA64(9, Syms[sspGuard].Offset);
       EmitI32($F9400129);                        { ldr x9, [x9] }
-      EmitLoadImmA64(10, Syms[CSspSlot].Offset);
-      EmitI32($8B0A03AA);                        { add x10, x29, x10 }
-      EmitI32($F9000149);                        { str x9, [x10] }
+      if (Syms[CSspSlot].Offset >= -256) and (Syms[CSspSlot].Offset <= 255) then
+        EmitI32($F80003A9 or ((LongWord(Syms[CSspSlot].Offset) and $1FF) shl 12))   { stur x9, [x29, #slot] }
+      else
+      begin
+        EmitLoadImmA64(10, Syms[CSspSlot].Offset);
+        EmitI32($8B0A03AA);                      { add x10, x29, x10 }
+        EmitI32($F9000149);                      { str x9, [x10] }
+      end;
     end
     else
 {$endif}

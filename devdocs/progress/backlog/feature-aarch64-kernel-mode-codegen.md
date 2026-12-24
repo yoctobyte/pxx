@@ -279,3 +279,9 @@ boots at -O3 (.text 4.0 MB). Row c_ssp26_a64_failcall.
 
 Still bigger than clang: operands are staged through the stack (push x0,
 evaluate, pop), and call arguments go through temps.
+- Later the same day: one-word `bl` for external calls in objects, cmp/cmn
+  and `and` immediates, plain integer arguments loaded into their register,
+  a pure-left symbol right without staging, lsl for array indexing, the
+  stack protector slot by ldur/stur. Kernel .text 3.0 MB; nft.o 181 KB.
+  Left: each call argument still goes through a 16-byte stack slot, and a
+  non-pure left operand is pushed around the right.

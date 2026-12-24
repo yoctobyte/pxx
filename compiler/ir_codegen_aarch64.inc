@@ -1843,6 +1843,32 @@ end;
   compare of unsigned operands; without it `(size_t)x <= 0xFFFF...F` used the
   signed `le` and read the RHS as -1 (bug-aarch64-unsigned-compare, the lua
   luaM_limitN limit=-1 wall). eq/ne are sign-agnostic. }
+{ Can evaluating this node write memory or run anything? An ALLOWLIST
+  (anything not named answers False, i.e. "not pure"): constants, symbol
+  loads, addresses, loads and integer arithmetic over them. Used to load a
+  symbol right operand after the left one below -O3: with a pure left
+  nothing in between can change it, so the order cannot show. A managed or
+  128-bit value is not pure here (refcounts; x0:x1 hold an __int128). }
+function A64PureNode(n, depth: Integer): Boolean;
+var tk: TTypeKind;
+begin
+  Result := False;
+  if (n < 0) or (n >= IRCount) or (depth > 8) then Exit;
+  tk := IntToTypeKind(IRTk[n]);
+  if (tk = tyAnsiString) or (tk = tyString) or TypeIsFrozenString(tk) or
+     (tk = tyVariant) or TypeIsInt128(tk) then Exit;
+  case IRKind[n] of
+    IR_CONST_INT, IR_LOAD_SYM, IR_LEA:
+      Result := True;
+    IR_LOAD_MEM, IR_NEG, IR_NOT:
+      Result := A64PureNode(IRA[n], depth + 1);
+    IR_FIELD:
+      Result := A64PureNode(IRA[n], depth + 1);
+    IR_INDEX, IR_BINOP:
+      Result := A64PureNode(IRA[n], depth + 1) and A64PureNode(IRB[n], depth + 1);
+  end;
+end;
+
 var
   { where the last compare's `cset x0, c` was emitted, for IR_JUMP_IF_FALSE }
   A64LastCsetPos: Integer;
@@ -2460,6 +2486,9 @@ var
   tk, lhsTk, rhsTk: TTypeKind;
   nArgTotal: Integer;   { -O3 W1 last-argument collapse (aarch64): args counted BEFORE the push loop }
   w1ExtLA64: Integer;   { -O3 W1 slice 10 (aarch64): 0 = left load emitted, else the resident reg the widen must read }
+  a64IdxK: Integer;     { IR_INDEX: log2 of a power-of-two element size }
+  a64AndK: Integer;     { `and` with a constant 2^k-1: k, its logical immediate; 0 = x1 holds the right }
+  a64CmpImm: Int64;     { a compare with a constant in -4095..4095: cmp/cmn #imm; -9999 = x1 holds the right }
   w1CmpLA64, w1CmpRA64: Integer;   { -O3 W1 slices 5+7 (aarch64): 0 = the normal x0/x1 contract, else x19..x24 read in place }
   sgn, isComp, savedLValueWrite: Boolean;
 begin
@@ -3433,13 +3462,32 @@ begin
           `x0 = left; x1 = #k` -- the general arm spent five instructions on
           it (push x0, the constant into x0, mov x1, pop x0), the commonest
           sequence in Rainyday's aarch64 kernel. }
+        a64AndK := 0;
+        a64CmpImm := -9999;
         if (IRKind[right] = IR_CONST_INT) then
         begin
           if (w1CmpLA64 = 0) and (w1ExtLA64 = 0) then
             IREmitNodeAarch64(left);            { x0 = left }
-          EmitLoadImmA64(1, IRIVal[right]);     { x1 = right, no stack round trip }
+          { `x & 0xFFFFFFFF` and the like: a low mask is a logical immediate,
+            so no x1 at all (and x0, x0, #2^k-1). }
+          if (op = Ord(tkAnd)) and (IRIVal[right] > 0) and
+             ((IRIVal[right] and (IRIVal[right] + 1)) = 0) then
+          begin
+            a64AndK := 0;
+            while (a64AndK < 63) and (((IRIVal[right] shr a64AndK) and 1) = 1) do Inc(a64AndK);
+          end
+          else if ((op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
+                   (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe))) and
+                  (IRIVal[right] >= -4095) and (IRIVal[right] <= 4095) then
+            a64CmpImm := IRIVal[right]          { cmp/cmn x0, #imm below: no x1 }
+          else
+            EmitLoadImmA64(1, IRIVal[right]);   { x1 = right, no stack round trip }
         end
-        else if (OptLevel >= 3) and (IRKind[right] = IR_LOAD_SYM) then
+        { A symbol right: at every level when the left is pure (A64PureNode),
+          since then nothing between the two loads can change it; -O3 takes
+          it always (the residency rules above). }
+        else if (IRKind[right] = IR_LOAD_SYM) and
+                ((OptLevel >= 3) or A64PureNode(left, 0)) then
         begin
           if (w1CmpLA64 = 0) and (w1ExtLA64 = 0) then
             IREmitNodeAarch64(left);               { x0 = left }
@@ -3560,6 +3608,8 @@ begin
           else EmitI32($9AC10C02);                          { sdiv x2, x0, x1 }
           EmitI32($9B018040);  { msub x0, x2, x1, x0 }
         end
+        else if (op = Ord(tkAnd)) and (a64AndK > 0) then
+          EmitI32($92400000 or (LongWord(a64AndK - 1) shl 10))   { and x0, x0, #2^k-1 }
         else if op = Ord(tkAnd) then EmitI32($8A010000)    { and x0, x0, x1 }
         else if op = Ord(tkOr) then EmitI32($AA010000)     { orr x0, x0, x1 }
         else if op = Ord(tkXor) then EmitI32($CA010000)    { eor x0, x0, x1 }
@@ -3614,7 +3664,12 @@ begin
         else if (op = Ord(tkEq)) or (op = Ord(tkNeq)) or (op = Ord(tkLt)) or
                 (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe)) then
         begin
-          EmitCmpRegsA64(w1CmpLA64, w1CmpRA64);   { cmp x0|xN, x1|xM }
+          if a64CmpImm >= 0 then
+            EmitI32($F100001F or (LongWord(a64CmpImm) shl 10) or (LongWord(w1CmpLA64) shl 5))    { cmp x0|xN, #imm }
+          else if a64CmpImm > -9999 then
+            EmitI32($B100001F or (LongWord(-a64CmpImm) shl 10) or (LongWord(w1CmpLA64) shl 5))   { cmn x0|xN, #-imm }
+          else
+            EmitCmpRegsA64(w1CmpLA64, w1CmpRA64);   { cmp x0|xN, x1|xM }
           { TypeCompareUnsigned, the SAME rule x86-64 and the fused-jump path
             use — not `unsigned(l) or unsigned(r)`, which this backend used to
             do. That version ignored integer promotion: an operand narrower than
@@ -4303,6 +4358,14 @@ begin
             ABIA64VecWalkN(argRegsA64, argSizeA64, argFpA64, i, a64Fp, lo, hi);
             if hi >= 0 then Continue;
             sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
+            { a plain integer argument straight into its register, not
+              through x9 (ldr x9; mov x[lo], x9) }
+            if (not ABIA64ParamIsInt128(procIdx, i)) and (not argAggA64[i]) and
+               (not a64Fp) and (not A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i])) then
+            begin
+              EmitI32($F94003E0 or ((sz div 8) shl 10) or lo);   { ldr x[lo], [sp, #sz] }
+              Continue;
+            end;
             A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i), sz);   { x9 = the argument (its temp's address for an __int128) }
             if argAggA64[i] then
             begin
@@ -4620,6 +4683,14 @@ begin
             ABIA64VecWalkN(argRegsA64, argSizeA64, argFpA64, i, a64Fp, lo, hi);
             if hi >= 0 then Continue;
             sz := cdeclBlkA64 + (nArgs - 1 - i) * 16;
+            { a plain integer argument straight into its register, not
+              through x9 (ldr x9; mov x[lo], x9) }
+            if (not ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node]))) and (not argAggA64[i]) and
+               (not a64Fp) and (not A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i])) then
+            begin
+              EmitI32($F94003E0 or ((sz div 8) shl 10) or lo);   { ldr x[lo], [sp, #sz] }
+              Continue;
+            end;
             A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node])), sz);   { x9 = the argument (its temp's address for an __int128) }
             if argAggA64[i] then
             begin
@@ -4885,15 +4956,27 @@ begin
         InLValueWrite := False;
         IREmitNodeAarch64(IRB[node]);            { index -> x0 }
         InLValueWrite := savedLValueWrite;
-        if IRC[node] <> 0 then
+        if (Integer(IRC[node]) > 0) and (Integer(IRC[node]) <= 4095) then
+          EmitI32($D1000000 or (LongWord(Integer(IRC[node])) shl 10))   { sub x0, x0, #lo }
+        else if (Integer(IRC[node]) < 0) and (Integer(IRC[node]) >= -4095) then
+          EmitI32($91000000 or (LongWord(-Integer(IRC[node])) shl 10))  { add x0, x0, #-lo }
+        else if IRC[node] <> 0 then
         begin
           EmitLoadImmA64(9, IRC[node]);          { x9 = lo }
           EmitI32($CB090000);                    { sub x0, x0, x9 }
         end;
         if Integer(IRIVal[node]) <> 1 then
         begin
-          EmitLoadImmA64(9, IRIVal[node]);       { x9 = elemSize }
-          EmitI32($9B097C00);                    { mul x0, x0, x9 }
+          { a power-of-two element size is a shift: lsl x0, x0, #k }
+          a64IdxK := 0;
+          while (a64IdxK < 31) and ((1 shl a64IdxK) < Integer(IRIVal[node])) do Inc(a64IdxK);
+          if (Integer(IRIVal[node]) > 1) and ((1 shl a64IdxK) = Integer(IRIVal[node])) then
+            EmitI32($D3400000 or (LongWord((64 - a64IdxK) and 63) shl 16) or (LongWord(63 - a64IdxK) shl 10))
+          else
+          begin
+            EmitLoadImmA64(9, IRIVal[node]);     { x9 = elemSize }
+            EmitI32($9B097C00);                  { mul x0, x0, x9 }
+          end;
         end;
         EmitI32($F84107E1);                      { ldr x1, [sp], #16 (base) }
         EmitI32($8B010000);                      { add x0, x0, x1 }
