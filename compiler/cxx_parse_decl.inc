@@ -1532,6 +1532,21 @@ begin
   CpLastDecl := d;
   if isDef then
   begin
+    { `template <> class Proxy<A, B>::Result`, defined: an explicit
+      specialization of a member class of an instance replaces the member
+      the instance cloned from the pattern ([temp.expl.spec]/1). It was a
+      "redefinition" (llvm LoopAnalysisManager.h:90, CGSCCPassManager.h:174,
+      `template <> class LoopAnalysisManagerFunctionProxy::Result`) }
+    if ((CtDFlags[d] and cdfDefined) <> 0) and (prim < 0) and ((CtDFlags[d] and cdfInstantiated) <> 0) and
+       (CtDPattern[d] >= 0) and (CtSKind[CpScope] = cskTemplate) and (CtSFirst[CpScope] < 0) and
+       (CtDScope[d] >= 0) and (CtSOwner[CtDScope[d]] >= 0) and
+       ((CtDFlags[CtSOwner[CtDScope[d]]] and cdfInstantiated) <> 0) then
+    begin
+      CtDInner[d] := CtScope(cskClass, CtDScope[d], d);
+      CtDFlags[d] := CtDFlags[d] and not (cdfDefined or cdfInstantiated);
+      CtDPattern[d] := -1;
+      CtDBases[d] := -1;
+    end;
     if ((CtDFlags[d] and cdfDefined) <> 0) and (prim < 0) then CpError('redefinition of `' + name + '`');
     { `template<class P> struct Outer::Inner { P f(); }`: the body sees
       Outer's members first, then the template's parameters }

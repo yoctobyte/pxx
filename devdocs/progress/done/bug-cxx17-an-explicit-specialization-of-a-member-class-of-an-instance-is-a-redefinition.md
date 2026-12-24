@@ -34,3 +34,14 @@ condition held. Next: print CtSOwner[sc] and its flags/CtDTArgs to see
 which scope `LProxy::` gives, then make the specialization the
 instance's member (an instance made through CpSpecScopeHook if needed),
 so that Proxy<LAM, Fn>::run's Result is the specialization.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+Two causes. Written out (`Proxy<LAM, Fn>::Result`), the qualifier named
+the instance, whose Result was its clone of the primary's: now replaced
+(fresh scope, not defined, no pattern) when an empty `template <>` defines
+it. Through the alias (`LProxy::Result`), the qualifier was the primary's
+own scope (CpInnerOf of a typedef of a template-id): in a declarator or
+under an empty `template <>`, CpParseQualifier now takes the instance's
+scope (CpSpecScopeHook). Test
+an_explicit_specialization_of_an_instances_member_class_replaces_it.

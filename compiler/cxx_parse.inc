@@ -1880,6 +1880,26 @@ begin
       Continue;
     end;
     sc := CpInnerOf(d);
+    { a declarator's (or an explicit specialization's) qualifier naming an
+      alias of a concrete template-id
+      (`template <> class LProxy::Result`, LProxy = Proxy<LAM, Fn>): the
+      instance, as Proxy<LAM, Fn>:: written out names it (CpSpecMemberScope).
+      It was the primary's own scope, whose Result was defined (llvm
+      LoopAnalysisManager.h:90) }
+    if (CpDeclQual or (CpScope >= 0) and (CtSKind[CpScope] = cskTemplate) and (CtSFirst[CpScope] < 0)) and
+       (d >= 0) and (CtDKind[d] = cdkTypedef) and (CtDType[d] >= 0) and
+       (CtTKind[CtUnqual(CtDType[d])] = ctkSpecial) and (CtTDecl[CtUnqual(CtDType[d])] >= 0) and
+       (CtDKind[CtTDecl[CtUnqual(CtDType[d])]] = cdkTemplate) and
+       not CpArgsDependent(CtTList[CtUnqual(CtDType[d])]) then
+    begin
+      if CpDeclQual then
+        sc := CpSpecMemberScope(CtTDecl[CtUnqual(CtDType[d])], CtTList[CtUnqual(CtDType[d])], sc)
+      else if Assigned(CpSpecScopeHook) then
+      begin
+        e := CpSpecScopeHook(CtTDecl[CtUnqual(CtDType[d])], CtTList[CtUnqual(CtDType[d])]);
+        if e >= 0 then sc := e;
+      end;
+    end;
     { a member typedef of a concrete specialization whose type names the
       template's parameters (`traits<true>::uk::value`, uk = bc<U>;
       libstdc++'s _Traits::__unique_keys::value): the instance's member,
