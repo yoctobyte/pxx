@@ -2858,7 +2858,15 @@ begin
             this param's own width. A float on the stack is bits in memory, so
             there is no bank distinction to make here -- only the store width. }
           EmitLoadImmA64(10, 16 + stackOff);
-          EmitI32($8B0A03AA);                     { add x10, x29, x10 }
+          if CFrameAlign > 0 then
+          begin
+            { under the alignment stub (CEmitFrameAlignStub) the caller's
+              words are above the stub's frame, whose x29 is at [x29] }
+            EmitI32($F94003B1);                   { ldr x17, [x29] }
+            EmitI32($8B0A022A);                   { add x10, x17, x10 }
+          end
+          else
+            EmitI32($8B0A03AA);                   { add x10, x29, x10 }
           { a long double on the stack is its 16 binary128 bytes: a copy too }
           if a64Agg or (a64Fp and (a64Size = 16)) then
           begin
@@ -2965,7 +2973,13 @@ begin
           block; after the prologue `stp x29,x30,[sp,#-16]!` the incoming block
           sits at [x29 + 16 + (i-8)*8]. Copy it into this param's local slot. }
         EmitLoadImmA64(9, 16 + (i - 8) * 8);
-        EmitI32($8B0903A8);              { add x8, x29, x9  -> &incoming arg }
+        if CFrameAlign > 0 then
+        begin
+          EmitI32($F94003B1);            { ldr x17, [x29]: the alignment stub's frame }
+          EmitI32($8B090228);            { add x8, x17, x9  -> &incoming arg }
+        end
+        else
+          EmitI32($8B0903A8);            { add x8, x29, x9  -> &incoming arg }
         EmitI32($F9400109);              { ldr x9, [x8]     -> arg value }
         EmitLoadImmA64(10, Syms[idx].Offset);
         EmitI32($8B0A03A8);              { add x8, x29, x10 -> &local slot }

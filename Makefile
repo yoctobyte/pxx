@@ -38445,6 +38445,19 @@ test-i386: $(COMPILER)
 	tools/expect_same.sh i386/test_procvar_calling_convention_match "$$(tools/run_target.sh i386 $(TESTTMP)/test_pvccok_i386)" "$$(cat test/test_procvar_calling_convention_match.expected)"
 
 test-aarch64: $(COMPILER)
+	# OVER-ALIGNED LOCALS ON aarch64: aligned(N > 16) gets the x86-64 entry
+	# stub (CEmitFrameAlignStub), and the stack parameters, the variadic tail
+	# and the return address are read through the stub's frame. Before, 18
+	# locals were misaligned in c_every... gcc on the host is the oracle.
+	# A STACK-PASSED FLOAT is a single in its slot's low 4 bytes: it read 0.
+	# feature-c-an-over-aligned-local-is-not-aligned
+	for t in c_aligned_local c_an_over_aligned_local_array_is_aligned c_every_over_aligned_local_is_aligned c_over_aligned_locals_and_stack_parameters c_a64_stack_float_argument; do \
+	  gcc -w -std=gnu99 -o $(TESTTMP)/$${t}_gcc test/$$t.c -lm || exit 1; \
+	  for O in -O0 -O3; do \
+	    ./$(COMPILER) --target=aarch64 $$O test/$$t.c $(TESTTMP)/$${t}_a64 > /dev/null || exit 1; \
+	    tools/expect_same.sh aarch64/$$t$$O "$$(tools/run_target.sh aarch64 $(TESTTMP)/$${t}_a64)" "$$($(TESTTMP)/$${t}_gcc)" || exit 1; \
+	  done; \
+	done
 	# DISPOSE FINALIZES THE MANAGED POINTEE. It was FreeMem alone, so a record's
 	# string, a ^string, ^dynarray, ^interface and ^Variant all leaked their
 	# value (pin v438: 56/56/64/16/56 B/iter, 160 for a nested record); fpc 0.

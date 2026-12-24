@@ -28086,7 +28086,13 @@ begin
       ABIA64NamedRegs(procIdx, ProcNamedGP[procIdx], ProcNamedFP[procIdx]);
       sz := 16 + ABIA64NamedStackBytes(procIdx);
       EmitLoadImmA64(10, sz);
-      EmitI32($8B0A03AA);                                { add x10, x29, x10 (overflow) }
+      if CFrameAlign > 0 then
+      begin
+        EmitI32($F94003B1);                              { ldr x17, [x29]: the stub's frame }
+        EmitI32($8B0A022A);                              { add x10, x17, x10 (overflow) }
+      end
+      else
+        EmitI32($8B0A03AA);                              { add x10, x29, x10 (overflow) }
       EmitLoadImmA64(9, Syms[vaOverflowSym].Offset);
       EmitI32($8B0903A9);                                { add x9, x29, x9 }
       EmitI32($F900012A);                                { str x10, [x9, #0] }
@@ -32544,7 +32550,7 @@ function CBodyFrameAlign: Integer;
 var k, depth, a, ti, rec: Integer; s: AnsiString;
 begin
   Result := 0;
-  if TargetArch <> TARGET_X86_64 then Exit;
+  if (TargetArch <> TARGET_X86_64) and (TargetArch <> TARGET_AARCH64) then Exit;
   k := TokPos - 1;
   depth := 0;
   while k < TokCount do
@@ -32602,7 +32608,33 @@ end;
   the return address) is read through the saved rbp: X64LoadStackParam, the
   variadic prologue, AN_PCADDR. feature-c-an-over-aligned-local-is-not-aligned }
 procedure CEmitFrameAlignStub(n: Integer);
+var k: Integer;
 begin
+  { aarch64, the same shape with x16/x17 (IP0/IP1, free at a call):
+      stp x29,x30,[sp,#-16]!; mov x29,sp; mov x16,sp; and x16,x16,#-N;
+      mov x17,#N-16; sub x16,x16,x17; mov sp,x16; bl body;
+      mov sp,x29; ldp x29,x30,[sp],#16; ret
+    The body's `stp x29,x30,[sp,#-16]!` takes the 16 left, so its x29 is a
+    multiple of N. x0..x8 and v0..v7 are untouched. The caller's stack words
+    are read through the x29 the body saved at [x29] (the aarch64 parameter
+    spills and va_start); get_pc_addr already loads through it. }
+  if TargetArch = TARGET_AARCH64 then
+  begin
+    k := 0;
+    while (1 shl k) < n do Inc(k);
+    EmitI32($A9BF7BFD);                                         { stp x29, x30, [sp, #-16]! }
+    EmitI32($910003FD);                                         { mov x29, sp }
+    EmitI32($910003F0);                                         { mov x16, sp }
+    EmitI32($92400210 or ((64 - k) shl 16) or ((63 - k) shl 10)); { and x16, x16, #-N }
+    EmitLoadImmA64(17, n - 16);                                 { x17 = N-16 }
+    EmitI32($CB110210);                                         { sub x16, x16, x17 }
+    EmitI32($9100021F);                                         { mov sp, x16 }
+    EmitI32($94000004);                                         { bl body (past the 3 below) }
+    EmitI32($910003BF);                                         { mov sp, x29 }
+    EmitI32($A8C17BFD);                                         { ldp x29, x30, [sp], #16 }
+    EmitI32($D65F03C0);                                         { ret }
+    Exit;
+  end;
   EmitB($55);
   EmitB($48); EmitB($89); EmitB($E5);
   EmitB($48); EmitB($81); EmitB($E4); EmitI32(-n);

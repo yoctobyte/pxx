@@ -91,3 +91,23 @@ now. Row: test/c_over_aligned_locals_and_stack_parameters.c, same as gcc at
 -O0 to -O3; the published compiler misaligned 17 of its locals.
 
 Still open: i386, where ebp is only 4- or 8-aligned. No program needs it yet.
+
+## Step 5 (pxx2, 2026-12-24): aarch64
+
+Measured first: on aarch64, c_every_over_aligned_local_is_aligned printed
+`misaligned 18`, and the array and stack-parameter tests differed from gcc.
+CBodyFrameAlign now also answers on aarch64, and CEmitFrameAlignStub has an
+aarch64 form (x16/x17 only: stp; mov x29,sp; and with -N; sub N-16; bl
+body; mov sp,x29; ldp; ret). The C parameter spill, the positional one and
+va_start read the caller's stack words through the stub's frame ([x29]);
+get_pc_addr already did. All four tests are the same as gcc at -O0 to -O3
+(rows in test-aarch64). Rainyday's aarch64 kernel still boots, directly and
+through UEFI.
+
+Found on the way, a separate bug: a declared float parameter past v7 went
+on the stack as the double bits, and AAPCS64 wants the single in the slot's
+low four bytes, so 9.5f arrived as 0 (pxx to pxx as well as to gcc). Both
+stack halves (direct and indirect calls) now narrow it
+(A64EmitSingleToStack). Row c_a64_stack_float_argument.
+
+Still open: i386.

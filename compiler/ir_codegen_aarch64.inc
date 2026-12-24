@@ -2206,6 +2206,19 @@ begin
 end;
 
 { x9's double widened to binary128 at [sp, #off] (off 16-aligned). }
+{ A declared float parameter past v7 goes on the stack as a SINGLE in the
+  slot's low four bytes (AAPCS64), as the register half narrows it with fcvt.
+  x9 holds it as double bits (the value model); str x9 put the double there,
+  and the callee, gcc's or pxx's own (`str w9` of the raw word), read the low
+  half of a double: 9.5f arrived as 0. v16 is a scratch, the argument
+  registers are loaded after this stack half. }
+procedure A64EmitSingleToStack(off: Integer);
+begin
+  EmitI32($9E670130);                               { fmov d16, x9 }
+  EmitI32($1E624210);                               { fcvt s16, d16 }
+  EmitI32($BD0003F0 or ((off div 4) shl 10));       { str s16, [sp, #off] }
+end;
+
 procedure A64EmitX9ToQStack(off: Integer);
 begin
   EmitI32($AA0903EC);                                  { mov x12, x9 }
@@ -4199,6 +4212,9 @@ begin
                 A64EmitAggToStack(argSizeA64[i], hi)
               else if A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
                 A64EmitX9ToQStack(hi)
+              else if a64Fp and (i < Procs[procIdx].ParamCount) and
+                      (Procs[procIdx].Params[i].TypeKind = tySingle) then
+                A64EmitSingleToStack(hi)
               else
                 EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
             end;
@@ -4512,8 +4528,10 @@ begin
               A64ArgTempToX9(ABIA64ParamIsInt128(procIdx, i - Integer(IRC[node])), sz);   { x9 = the argument (its temp's address for an __int128) }
               if argAggA64[i] then
                 A64EmitAggToStack(argSizeA64[i], hi)
-              else if A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
-                A64EmitX9ToQStack(hi)
+              else if a64Fp and (i - Integer(IRC[node]) >= 0) and
+                      (i - Integer(IRC[node]) < Procs[procIdx].ParamCount) and
+                      (Procs[procIdx].Params[i - Integer(IRC[node])].TypeKind = tySingle) then
+                A64EmitSingleToStack(hi)
               else
                 EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
             end;
