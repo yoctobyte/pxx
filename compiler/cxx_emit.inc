@@ -1877,7 +1877,18 @@ begin
       ctbULLong: Result := Result + 'ULL';
     end;
   if v < 0 then Result := '(' + Result + ')';
-  if v = Low(Int64) then Result := '(-9223372036854775807LL - 1)';
+  { 2^63: unsigned when its type is (`0x8000000000000000` is unsigned
+    long). The signed spelling made `double{0x8000000000000000}` negative
+    (llvm JSONTest.Integers) }
+  if v = Low(Int64) then
+  begin
+    if (t >= 0) and (CtTKind[t] = ctkBuiltin) and (CtTB[t] = ctbULong) then
+      Result := '9223372036854775808UL'
+    else if (t >= 0) and (CtTKind[t] = ctkBuiltin) and (CtTB[t] = ctbULLong) then
+      Result := '9223372036854775808ULL'
+    else
+      Result := '(-9223372036854775807LL - 1)';
+  end;
 end;
 
 { the address of lvalue node n (a prvalue gets a temporary) }
