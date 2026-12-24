@@ -4,7 +4,7 @@ title: "class T: self.a = a stays an int field when T is also constructed throug
 track: N
 type: bug
 prio: 30
-status: backlog
+status: done
 owner:
 created: 2026-12-24
 found-by: pxx-nilpy (runtime half)
@@ -34,3 +34,6 @@ Dropping `not fieldsOnly` there is not the fix as it stands:
 `PyClassUsedAsValueEx` counts an annotation (`x: T`) as a value use, so every
 annotated class would get Variant fields. The field pass needs a scan that
 leaves annotations out.
+
+## Log
+- 2026-12-24 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

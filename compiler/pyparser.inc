@@ -54081,6 +54081,138 @@ begin
     end;
 end;
 
+var
+  PyHeldNames: AnsiString;      { ':A:B:', the classes held as values }
+  PyHeldTokCount: Integer;      { TokCount when that was collected }
+
+procedure PyCollectHeldClasses;
+{ The classes some module holds as a VALUE, in one pass: a class name that is
+  not a call, not an attribute or its base, not an annotation, not a type test
+  or a comparison, and not in a class header, an import, an except or a raise.
+  Unlike PyClassUsedAsValue this must not be loose: a false positive costs the
+  class its typed fields. }
+var j, k, rIdx, lo, hi, depth: Integer;
+    nm, names: AnsiString;
+    atStart, skipStmt, inHdr, inAnn, grew: Boolean;
+begin
+  names := ':';
+  PyHeldNames := ':';
+  PyHeldTokCount := TokCount;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    for j := lo to hi - 2 do
+      if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) then
+        names := names + GetTokenStr(j + 1) + ':';
+  end;
+  if names = ':' then Exit;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    atStart := True; skipStmt := False; inHdr := False; inAnn := False; depth := 0;
+    for j := lo to hi - 2 do
+    begin
+      if Tokens[j].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon] then
+      begin
+        atStart := True; skipStmt := False; inHdr := False; inAnn := False; depth := 0;
+        continue;
+      end;
+      if atStart then
+      begin
+        atStart := False;
+        skipStmt := (Tokens[j].Kind = tkClass) or (Tokens[j].Kind = tkExcept) or
+                    (Tokens[j].Kind = tkUses) or (Tokens[j].Kind = tkRaise) or
+                    ((Tokens[j].Kind = tkIdent) and (GetTokenStr(j) = 'from'));
+        inHdr := Tokens[j].Kind = tkFunction;
+        { `x: T` and `self.x: T`, up to the `=` }
+        if Tokens[j].Kind = tkIdent then
+        begin
+          k := j + 1;
+          while (k + 1 < hi) and (Tokens[k].Kind = tkDot) do k := k + 2;
+          inAnn := Tokens[k].Kind = tkColon;
+        end;
+      end;
+      if inHdr then
+      begin
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+        else if (Tokens[j].Kind = tkColon) and (depth = 0) then inHdr := False;
+      end;
+      if inAnn and (Tokens[j].Kind = tkAssign) then inAnn := False;
+      if skipStmt or inAnn or (Tokens[j].Kind <> tkIdent) then continue;
+      if Tokens[j + 1].Kind in [tkLParen, tkDot, tkEq, tkNeq] then continue;
+      if j > lo then
+      begin
+        { in a header only a default is a value }
+        if inHdr and (Tokens[j - 1].Kind <> tkAssign) then continue;
+        if Tokens[j - 1].Kind in [tkFunction, tkEq, tkNeq] then continue;
+      end;
+      nm := GetTokenStr(j);
+      if Pos(':' + nm + ':', names) = 0 then continue;
+      if Pos(':' + nm + ':', PyHeldNames) > 0 then continue;
+      if (Tokens[j + 1].Kind = tkIdent) and (GetTokenStr(j + 1) = 'is') then continue;
+      { back over `mod.` }
+      k := j - 1;
+      if (k > lo) and (Tokens[k].Kind = tkDot) then
+      begin
+        if (Tokens[k - 1].Kind <> tkIdent) or
+           not PyNameIsImportedModule(GetTokenStr(k - 1), lo, hi) then continue;
+        k := k - 2;
+      end;
+      if (k > lo) and (Tokens[k].Kind = tkNot) then Dec(k);
+      if (k >= lo) and (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'is') then continue;
+      if PyInTypeTestCall(j) then continue;
+      { isinstance(x, (A, B)) }
+      k := j - 1;
+      while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot, tkComma]) do Dec(k);
+      if (k > lo) and (Tokens[k].Kind = tkLParen) and (Tokens[k - 1].Kind = tkComma) and
+         PyInTypeTestCall(k) then continue;
+      PyHeldNames := PyHeldNames + nm + ':';
+    end;
+  end;
+  if PyHeldNames = ':' then Exit;
+  { A held class may have its __init__ from a base, so its bases are held too.
+    From the headers: this is asked before the classes have their parents. }
+  repeat
+    grew := False;
+    rIdx := 0;
+    while PyPyRangeAt(rIdx, lo, hi) do
+    begin
+      Inc(rIdx);
+      for j := lo to hi - 3 do
+        if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and
+           (Tokens[j + 2].Kind = tkLParen) and
+           (Pos(':' + GetTokenStr(j + 1) + ':', PyHeldNames) > 0) then
+        begin
+          k := j + 3;
+          while (k < hi) and (Tokens[k].Kind <> tkRParen) and (Tokens[k].Kind <> tkNewline) do
+          begin
+            if Tokens[k].Kind = tkIdent then
+            begin
+              nm := GetTokenStr(k);
+              if (Pos(':' + nm + ':', names) > 0) and (Pos(':' + nm + ':', PyHeldNames) = 0) then
+              begin
+                PyHeldNames := PyHeldNames + nm + ':';
+                grew := True;
+              end;
+            end;
+            Inc(k);
+          end;
+        end;
+    end;
+  until not grew;
+end;
+
+function PyClassHeldAsValue(const nm: AnsiString): Boolean;
+{ Is the class, or a class below it, held as a value?  Whoever holds it can
+  construct it where no `Cls(` is written, so its call sites are not all known. }
+begin
+  if (PyHeldTokCount <> TokCount) or (PyHeldNames = '') then PyCollectHeldClasses;
+  Result := Pos(':' + nm + ':', PyHeldNames) > 0;
+end;
+
 function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
                               mode: Integer; const clsName: AnsiString): TTypeKind;
 { A BARE parameter of the def at defTok: what type do its CALL SITES pass?
@@ -54235,6 +54367,9 @@ begin
     Inc(i);
   end;
   if (pos < 0) or ((mode <> 2) and (pos = 0)) then Exit;
+  { `c = Cls; c("x")` is a construction no scan for `Cls(` sees.
+    bug-n-a-field-keeps-its-int-type-when-the-class-is-called-as-a-value }
+  if (mode = 0) and PyClassHeldAsValue(clsName) then Exit;
   { 2. every `Cls(` in the module that is a CALL: not `def Cls(`, not
        `class Cls(`, not `mod.Cls(` (a qualified name is another module's) }
   sHLo := PyInferHdrLo;  sHHi := PyInferHdrHi;

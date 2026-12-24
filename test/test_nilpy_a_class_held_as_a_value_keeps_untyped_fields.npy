@@ -1,0 +1,33 @@
+# a field set from a bare constructor parameter, when the class is also called through a variable
+class T:
+    def __init__(self, a):
+        self.a = a
+c = T
+print(T(1).a, c("text").a, c(2.5).a, c([1]).a)
+
+class B:
+    def __init__(self, v, w=3):
+        self.v = v
+        self.w = w
+class D(B): pass
+reg = {"d": D}
+print(B(1).v, reg["d"]("s").v, reg["d"]("s", None).w)
+
+class P:                      # only ever constructed by name
+    def __init__(self, x):
+        self.x = x
+def f(p: P) -> P:
+    q: P = P(p.x + 1)
+    return q
+print(f(P(4)).x, isinstance(P(1), P), isinstance(P(1), (T, P)), type(P(1)) is P, type(P(1)) == P)
+
+class E(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+def make(k, x): return k(x)
+print(make(E, "e").code, E(5).code, make(T, None).a)
+class M:
+    def __init__(self, n): self.n = n
+def dflt(k=M): return k("n").n
+print(M(7).n, dflt())

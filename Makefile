@@ -6662,6 +6662,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b55_9 | diff -u test/test_nilpy_repr_of_a_cycle.expected -
 	./$(COMPILER) test/test_nilpy_container_methods_by_name.npy $(TESTTMP)/test_nilpy_b55_10
 	$(TESTTMP)/test_nilpy_b55_10 | diff -u test/test_nilpy_container_methods_by_name.expected -
+	./$(COMPILER) test/test_nilpy_a_class_held_as_a_value_keeps_untyped_fields.npy $(TESTTMP)/test_nilpy_b56_0
+	$(TESTTMP)/test_nilpy_b56_0 | diff -u test/test_nilpy_a_class_held_as_a_value_keeps_untyped_fields.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
