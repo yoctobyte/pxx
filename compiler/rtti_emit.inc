@@ -1262,8 +1262,17 @@ var ci, i, j, k, base, cnt, hdr, strIdx, etid, dtorPi: Integer;
     propCount, methCount, fieldCount, ifaceCount, firstOff, entryOff: Integer;
     regEntries, entryPos, tobjCi: Integer;
     flatFlags: Int64;
+    pubOnly: Boolean;
     nm: AnsiString;
 begin
+  { Rows for methods and fields that are not published serve the by-name lookups
+    of typinfo, and pylib's, which uses it. Without that unit in a whole program
+    nobody reads them, and a method's row kept its body: 40 KB of code in a
+    program with one TStringList. MethodAddress and unit rtti only answer for
+    published ones. An object keeps them all, another object may ask. }
+  pubOnly := not EmitObjMode;
+  for i := 0 to ProcCount - 1 do
+    if pubOnly and CaseEqual(Procs[i].Name, 'GetMethInfoByName') then pubOnly := False;
   RTTIRegistryOff := -1;
   RTTIRegistryCount := 0;
   MethSigFixCount := 0;
@@ -1413,6 +1422,12 @@ begin
         trampoline gets each method's signature (feature-lib-pyexec host bridge). }
       base := UClsMBase[ci]; cnt := UClsMCount[ci];
       methCount := cnt;
+      if pubOnly then
+      begin
+        methCount := 0;
+        for i := 0 to cnt - 1 do
+          if UMthPub[base + i] = 1 then Inc(methCount);
+      end;
       firstOff := -1;
       if methCount > 0 then
       begin
@@ -1420,8 +1435,13 @@ begin
         DataPutZeros(methCount * RTTI_METH_SIZE);
         RttiRoMark(firstOff, DataLen);
         Inc(DataMapRttiArr, methCount * RTTI_METH_SIZE);   { a.datamap }
+        k := 0;
         for i := 0 to cnt - 1 do
-          EmitMethInfo(base + i, firstOff + i * RTTI_METH_SIZE);
+          if (not pubOnly) or (UMthPub[base + i] = 1) then
+          begin
+            EmitMethInfo(base + i, firstOff + k * RTTI_METH_SIZE);
+            Inc(k);
+          end;
       end;
       PatchDataU64(hdr + 48, methCount);
       if methCount > 0 then AddDataPtrFix(hdr + 56, firstOff);
@@ -1433,6 +1453,12 @@ begin
         published bit, so the streamer still filters to published fields. }
       base := UClsFBase[ci]; cnt := UClsFCount[ci];
       fieldCount := cnt;
+      if pubOnly then
+      begin
+        fieldCount := 0;
+        for i := 0 to cnt - 1 do
+          if UFldPub[base + i] = 1 then Inc(fieldCount);
+      end;
       firstOff := -1;
       if fieldCount > 0 then
       begin
@@ -1440,8 +1466,13 @@ begin
         DataPutZeros(fieldCount * RTTI_FIELD_SIZE);
         RttiRoMark(firstOff, DataLen);
         Inc(DataMapRttiArr, fieldCount * RTTI_FIELD_SIZE);   { a.datamap }
+        k := 0;
         for i := 0 to cnt - 1 do
-          EmitFieldInfo(base + i, firstOff + i * RTTI_FIELD_SIZE);
+          if (not pubOnly) or (UFldPub[base + i] = 1) then
+          begin
+            EmitFieldInfo(base + i, firstOff + k * RTTI_FIELD_SIZE);
+            Inc(k);
+          end;
       end;
       PatchDataU64(hdr + 64, fieldCount);
       if fieldCount > 0 then AddDataPtrFix(hdr + 72, firstOff);
