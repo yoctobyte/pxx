@@ -21126,6 +21126,8 @@ test-core: $(COMPILER)
 	./$(COMPILER) test/c_pointers_to_functions_with_array_or_function_results.c $(TESTTMP)/cfnres > /dev/null
 	$(TESTTMP)/cfnres | diff -u test/c_pointers_to_functions_with_array_or_function_results.expected -
 	# gcc's retpoline flags: no call or goto through a register is left in the file.
+	./$(COMPILER) test/c_comma_argument_evaluated_once.c $(TESTTMP)/ccommaonce > /dev/null
+	tools/expect_same.sh ccommaonce "$$($(TESTTMP)/ccommaonce)" "$$(cat test/c_comma_argument_evaluated_once.expected)"
 	./$(COMPILER) -mindirect-branch=thunk-extern -mindirect-branch-register -c test/c_retpoline_indirect_branches.c -o $(TESTTMP)/cretpa.o > /dev/null
 	gcc -no-pie $(TESTTMP)/cretpa.o test/c_retpoline_thunks.S -o $(TESTTMP)/cretpa
 	$(TESTTMP)/cretpa | diff -u test/c_retpoline_indirect_branches.expected -

@@ -14812,7 +14812,8 @@ begin
   pe := ProcParamPtrElemTk[k];
   if Procs[i].Params[j].IsArray then
   begin
-    if isNil then PasConvLevel := 2
+    { nil is a dynamic array's own empty value; an open array merely takes it }
+    if isNil then PasConvLevel := 2 + Ord(ProcParamDynDepth[k] <= 0)
     else if MatchArgArrayValid and MatchArgElemValid and
             (not MatchArgArray[j]) and (not MatchArgOpenCtor[j]) and (MatchArgDynDepth[j] = 0) and
             (aTk <> tyVariant) and (p <> tyRecord) and (p <> tyVariant) then

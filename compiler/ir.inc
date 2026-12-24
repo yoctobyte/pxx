@@ -9233,14 +9233,19 @@ begin
        not ((ASTKind[argAST] = AN_IDENT) and Syms[ASTIVal[argAST]].IsArray) then
     begin
       cmVal := IRLowerAST(argAST);
-      if IntToTypeKind(IRTk[cmVal]) = cmTk then
-      begin
-        cmTmp := AllocVar('', cmTk);
-        IRAppend(IR_STORE_SYM, cmTmp, cmVal, -1, 0, Ord(cmTk));
-        argAST := AllocNode(AN_IDENT);
-        ASTIVal[argAST] := cmTmp;
-        ASTTk[argAST] := Ord(cmTk);
-      end;
+      { Always from here on: the value is lowered, and lowering the argument
+        again below would run its calls a second time (`rd(&id(add(&g, (t = 3,
+        3)))->h)`, whose address is an integer kind in the IR and a pointer in
+        the AST). A value of the other class keeps the kind it has. }
+      if TypeIsFloat(cmTk) <> TypeIsFloat(IntToTypeKind(IRTk[cmVal])) then
+        if TypeIsOrdinal(IntToTypeKind(IRTk[cmVal])) or TypeIsFloat(IntToTypeKind(IRTk[cmVal])) or
+           (IntToTypeKind(IRTk[cmVal]) = tyPointer) then
+          cmTk := IntToTypeKind(IRTk[cmVal]);
+      cmTmp := AllocVar('', cmTk);
+      IRAppend(IR_STORE_SYM, cmTmp, cmVal, -1, 0, Ord(cmTk));
+      argAST := AllocNode(AN_IDENT);
+      ASTIVal[argAST] := cmTmp;
+      ASTTk[argAST] := Ord(cmTk);
     end;
   end;
 
