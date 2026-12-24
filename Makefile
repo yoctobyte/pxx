@@ -32472,6 +32472,9 @@ test-core: $(COMPILER)
 	# deleted the call and every "the arm is gone" row still passed.
 	# $(COMPILER), not $(PXX_STABLE): the pin has no such fold.
 	# feature-c-corpus-busybox-multi-applet
+	# an array of function pointers, typedef'd and spelled, as a parameter
+	./$(COMPILER) test/c_fnptr_array_parameter.c $(TESTTMP)/c_fnptrarr26
+	tools/expect_same.sh c_fnptrarr26 "$$($(TESTTMP)/c_fnptrarr26)" "$$(printf '32 32\n10 3 4 0 50')"
 	./$(COMPILER) test/c_and_zero_dead_arm.c $(TESTTMP)/c_andzero26
 	tools/expect_same.sh c_andzero26 "$$($(TESTTMP)/c_andzero26)" "$$(printf '1 11\n2 22\n3 0\n4 1\n5 55\n6 66\n7 ok')"
 	# The `#if' evaluator was purely signed Int64; C99 6.10.1 says intmax_t OR

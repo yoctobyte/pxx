@@ -27031,6 +27031,20 @@ begin
             else
               pptrarrlen[nparams] := CTypeTypedefArrLen;
           end;
+          { `fptr4 fp` over `typedef int (*fptr4[4])(int)`: an array of function
+            pointers as a parameter is a pointer to them, so the signature is the
+            ELEMENT's and `(*fp[i])(i)` / `fp[i](i)` call through the loaded
+            entry. The spelled `int (*fp[4])(int)` is the same parameter: its
+            dimensions are the declarator's (CTypeFnPtrNDims). Kept as the
+            parameter's own signature, b14073aacf's check refused the call
+            (c-testsuite 00209.c). }
+          if (((CTypeTypedefArrLen > 0) and (CTypeSpelledStars = 0)) or
+              ((CTypeFnPtrName <> '') and (CTypeFnPtrNDims > 0))) and
+             (pprocsig[nparams] >= 0) and (pptrelemsig[nparams] < 0) then
+          begin
+            pptrelemsig[nparams] := pprocsig[nparams];
+            pprocsig[nparams] := -1;
+          end;
           fnWrap := 0;
           if CTypeFnPtrName <> '' then
           begin
@@ -33446,6 +33460,7 @@ var tk: TTypeKind; nm, tagName: AnsiString;
     ftPNames: array[0..MAX_PROC_PARAMS-1] of AnsiString;
     ftPRecIds: array[0..MAX_PROC_PARAMS-1] of Integer;
     ftRi: Integer;
+    tdCi, tdDi: Integer;   { a typedef of an array of function pointers: its dims }
     ftRetElemTk, ftRetElemRec, ftRetRec: Integer;   { the result's record shape, before the params' parses overwrite it }
     tdFirstTok, ftNameTok, ftLParTok, ftRParTok: Integer;
     isEnumFn, tdEnumUnsigned, enumColon: Boolean;
@@ -33684,6 +33699,24 @@ begin
   if (CTypeFnPtrName <> '') and (CTypeProcSig >= 0) then
   begin
     AddCTypedefFnPtr(CTypeFnPtrName, CTypeProcSig);
+    { `typedef int (*fptr4[4])(int)`: an ARRAY of function pointers. Its
+      dimensions were read with the name (CTypeFnPtrDims) and dropped here, so
+      `fptr4` was one pointer: sizeof 8, and `t[i](x)` / a `fptr4 fp`
+      parameter had no element to call (c-testsuite 00209.c). Stored as the
+      array arm of this procedure stores `typedef T name[N]`; the signature
+      stays on the typedef, which the array users read as the element's. }
+    if CTypeFnPtrNDims > 0 then
+    begin
+      tdCi := FindCTypedef(CTypeFnPtrName);
+      if tdCi >= 0 then
+      begin
+        if CTypeFnPtrNDims > 8 then Error('too many dimensions in an array typedef');
+        for tdDi := 0 to CTypeFnPtrNDims - 1 do
+          CTypedefDims[tdCi * MAX_ARR_DIMS + tdDi] := CTypeFnPtrDims[tdDi];
+        CTypedefNDims[tdCi] := CTypeFnPtrNDims;
+        CTypedefArrLen[tdCi] := CTypeFnPtrDims[0];
+      end;
+    end;
     while (CurTok.Kind <> tkSemicolon) and (CurTok.Kind <> tkEOF) do Next;
     Eat(tkSemicolon);
     Exit;
