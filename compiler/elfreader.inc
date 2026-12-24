@@ -430,14 +430,22 @@ var
   ElfLnkDefSize  : array of Int64;
   ElfLnkRwFile   : Int64;             { file offset (and base-relative address) of the RW segment }
   ElfLnkRxEnd    : Int64;             { file offset (and base-relative address) where the RX segment ends }
+  ElfLnkEtext    : Int64;             { the address where .text ends and .rodata begins: _etext }
   ElfLnkEntryStub: Boolean;           { reserve and write the synthesised _start (stage 5) }
   ElfLnkStubAddr : Int64;
   ElfLnkMachine  : Integer;           { e_machine of the inputs and the output: 62 or 183 }
 
+{ the HEAD kind's output name: x86's multiboot header, aarch64's Image head }
+function ElfLnkHeadName: AnsiString;
+begin
+  if ElfLnkMachine = ELFLNK_EM_AARCH64 then ElfLnkHeadName := '.head.text'
+  else ElfLnkHeadName := '.multiboot';
+end;
+
 function ElfLnkKindName(k: Integer): AnsiString;
 begin
   case k of
-    ELFLNK_K_HEAD: ElfLnkKindName := '.multiboot';
+    ELFLNK_K_HEAD: ElfLnkKindName := ElfLnkHeadName;
     ELFLNK_K_TEXT: ElfLnkKindName := '.text';
     ELFLNK_K_RODATA: ElfLnkKindName := '.rodata';
     ELFLNK_K_NOTE: ElfLnkKindName := '.note';
@@ -625,6 +633,11 @@ begin
     `.text` in object order. }
   if (nm = '.text') or (Copy(nm, 1, 6) = '.text.') then
     begin k := ELFLNK_K_TEXT; wantTy := 1;  wantFl := 6; end
+  { a kernel's head (Rainyday aarch64: the Image and PE headers boot.S
+    begins with): the HEAD kind, as x86's .multiboot, so it is placed before
+    every .text whatever the object order -- but code: flags ax }
+  else if FreestandingMode and (ElfLnkMachine = ELFLNK_EM_AARCH64) and (nm = '.head.text') then
+    begin k := ELFLNK_K_HEAD; wantTy := 1;  wantFl := 6; end
   { `.data.<name>` / `.bss.<name>` are the same flag's data cuts }
   else if (nm = '.data') or (Copy(nm, 1, 6) = '.data.') then
     begin k := ELFLNK_K_DATA; wantTy := 1;  wantFl := 3; end
@@ -1177,6 +1190,30 @@ begin
       stack[sp] := s; Inc(sp);
     end;
   end;
+  { every symbol a --defsym names is a root: a kernel's UEFI entry (efi_entry)
+    is reached from nothing but its header's _pe_entry }
+  nm := ''; t := 0;
+  for i := 1 to Length(LinkDefsyms) do
+  begin
+    if LinkDefsyms[i] = '=' then t := 1
+    else if (t = 1) and ((LinkDefsyms[i] = '+') or (LinkDefsyms[i] = '-')
+                         or (LinkDefsyms[i] = ' ') or (LinkDefsyms[i] = #10)) then
+    begin
+      if (nm <> '') and not ((nm[1] >= '0') and (nm[1] <= '9')) then
+      begin
+        g := ElfLnkFind(nm);
+        if (g >= 0) and (ElfLnkDefObj[g] >= 0) and (ElfLnkDefSec[g] >= 0)
+           and not ElfLnkSecLive[ElfLnkDefSec[g]] then
+        begin
+          ElfLnkSecLive[ElfLnkDefSec[g]] := True;
+          stack[sp] := ElfLnkDefSec[g]; Inc(sp);
+        end;
+      end;
+      nm := '';
+      if LinkDefsyms[i] = #10 then t := 0;
+    end
+    else if t = 1 then nm := nm + LinkDefsyms[i];
+  end;
   { the synthesised _start also calls exit: a root like main }
   g := ElfLnkStubExitSym;
   if g >= 0 then
@@ -1273,6 +1310,11 @@ begin
     for i := 0 to ElfLnkSecCount - 1 do
       if ElfLnkSecLive[i] and (ElfLnkSecKindOf[i] = k) and (ElfLnkSecAlign[i] > maxAl) then
         maxAl := ElfLnkSecAlign[i];
+    { an aarch64 kernel maps .text executable and .rodata not, at page
+      granularity, from _etext (Rainyday's vm.c, W^X) }
+    if (k = ELFLNK_K_RODATA) and FreestandingMode and (ElfLnkMachine = ELFLNK_EM_AARCH64) then
+      addr := ElfLnkAlignUp(addr, ELFLNK_PAGE);
+    if k = ELFLNK_K_RODATA then ElfLnkEtext := addr;
     start := ElfLnkAlignUp(addr, maxAl);
     addr := start;
     if k = ELFLNK_K_NOTE then ElfLnkNoteAlign := maxAl;
@@ -2297,6 +2339,122 @@ end;
   base, where the ELF header is mapped), etext (end of the RX segment),
   _edata/edata (end of the RW segment's file bytes), __bss_start and _end/end.
   A kernel's multiboot header names three of them. Run after ElfLnkLayout. }
+{ An absolute linker-defined symbol, when an object refers to it and none
+  defines it. }
+procedure ElfLnkDefAbs(const nm: AnsiString; v: Int64);
+var g: Integer;
+begin
+  g := ElfLnkFind(nm);
+  if (g < 0) or (ElfLnkDefObj[g] >= 0) then Exit;
+  ElfLnkDefObj[g] := 0;
+  ElfLnkDefSec[g] := -1;
+  ElfLnkDefVal[g] := v;
+  ElfLnkDefIsWeak[g] := False;
+  ElfLnkDefInfo[g] := $10;
+  ElfLnkDefSize[g] := 0;
+end;
+
+{ a --defsym number: 0x.. hex or decimal }
+function ElfLnkParseNum(const nm, t: AnsiString): Int64;
+var q, d: Integer;
+    v: Int64;
+    hex: Boolean;
+begin
+  v := 0;
+  hex := (Length(t) > 2) and (t[1] = '0') and ((t[2] = 'x') or (t[2] = 'X'));
+  if hex then q := 3 else q := 1;
+  while q <= Length(t) do
+  begin
+    d := -1;
+    if (t[q] >= '0') and (t[q] <= '9') then d := Ord(t[q]) - 48
+    else if hex and (t[q] >= 'a') and (t[q] <= 'f') then d := Ord(t[q]) - 87
+    else if hex and (t[q] >= 'A') and (t[q] <= 'F') then d := Ord(t[q]) - 55;
+    if d < 0 then ErrorNoPos('--defsym ' + nm + ': not a number: "' + t + '"');
+    if hex then v := (v shl 4) or d else v := v * 10 + d;
+    Inc(q);
+  end;
+  ElfLnkParseNum := v;
+end;
+
+{ --defsym=NAME=EXPR, in command-line order (a later one may use an earlier
+  one). EXPR: terms joined by + and -, each a number (0x.. hex or decimal) or
+  a defined symbol's address. What a kernel's script computes -- Rainyday
+  aarch64's `_image_size = _end - _start` and its PE header offsets. }
+procedure ElfLnkDefsyms;
+var rest, line, nm, ex, t: AnsiString;
+    p, q, g: Integer;
+    v, tv: Int64;
+    sign: Integer;
+    c: Char;
+begin
+  rest := LinkDefsyms;
+  while rest <> '' do
+  begin
+    p := Pos(#10, rest);
+    line := Copy(rest, 1, p - 1);
+    rest := Copy(rest, p + 1, Length(rest) - p);
+    p := Pos('=', line);
+    if p < 2 then ErrorNoPos('--defsym: NAME=EXPR expected, not "' + line + '"');
+    nm := Copy(line, 1, p - 1);
+    ex := Copy(line, p + 1, Length(line) - p) + '+';
+    v := 0; sign := 1; t := '';
+    for q := 1 to Length(ex) do
+    begin
+      c := ex[q];
+      if c = ' ' then Continue;
+      if (c = '+') or (c = '-') then
+      begin
+        if t = '' then
+        begin
+          if q < Length(ex) then
+            ErrorNoPos('--defsym ' + nm + ': a term is missing in "' + line + '"');
+        end
+        else
+        begin
+          if (t[1] >= '0') and (t[1] <= '9') then
+            tv := ElfLnkParseNum(nm, t)
+          else
+          begin
+            g := ElfLnkFind(t);
+            if (g < 0) or (ElfLnkDefObj[g] < 0) then
+              ErrorNoPos('--defsym ' + nm + ': ' + t + ' is not defined');
+            if (ElfLnkDefSec[g] >= 0) and not ElfLnkSecLive[ElfLnkDefSec[g]] then
+              ErrorNoPos('--defsym ' + nm + ': ' + t + '''s section was dropped');
+            tv := ElfLnkGlobalAddr(g);
+          end;
+          if sign > 0 then v := v + tv else v := v - tv;
+        end;
+        if c = '+' then sign := 1 else sign := -1;
+        t := '';
+      end
+      else t := t + c;
+    end;
+    g := ElfLnkFind(nm);
+    if (g >= 0) and (ElfLnkDefObj[g] >= 0) and (ElfLnkDefSec[g] >= 0) then
+      ErrorNoPos('--defsym ' + nm + ': an object defines it already');
+    ElfLnkDefAbs(nm, v);
+  end;
+end;
+
+procedure ElfLnkInternDefsymNames;
+var k, i: Integer;
+    nm: AnsiString;
+begin
+  { the names a --defsym uses count as references, so _end, __bss_start and
+    the rest below are defined for it even when no object names them }
+  nm := ''; i := 0;
+  for k := 1 to Length(LinkDefsyms) do
+    if LinkDefsyms[k] = '=' then begin i := 1; nm := ''; end
+    else if (i = 1) and ((LinkDefsyms[k] = '+') or (LinkDefsyms[k] = '-')
+                         or (LinkDefsyms[k] = ' ') or (LinkDefsyms[k] = #10)) then
+    begin
+      if (nm <> '') and not ((nm[1] >= '0') and (nm[1] <= '9')) then ElfLnkIntern(nm);
+      nm := '';
+      if LinkDefsyms[k] = #10 then i := 0;
+    end
+    else if i = 1 then nm := nm + LinkDefsyms[k];
+end;
+
 procedure ElfLnkDefineLinkerSyms;
 var k, i, g: Integer;
     dataEnd, bssEnd, v: Int64;
@@ -2309,6 +2467,10 @@ begin
   bssEnd := dataEnd;
   if ElfLnkOutAddr[ELFLNK_K_BSS] + ElfLnkOutSize[ELFLNK_K_BSS] > bssEnd then
     bssEnd := ElfLnkOutAddr[ELFLNK_K_BSS] + ElfLnkOutSize[ELFLNK_K_BSS];
+  { the image ends on a page, as a kernel's script puts it (its size is
+    the UEFI SizeOfImage) }
+  if FreestandingMode and (ElfLnkMachine = ELFLNK_EM_AARCH64) then
+    bssEnd := ElfLnkAlignUp(bssEnd, ELFLNK_PAGE);
   { 7..10: THE TLS TEMPLATE for crtl's pthread_create, which gives each new
     thread its block from them. pxx's names, not ld's (ld has none: glibc
     reads PT_TLS through AT_PHDR), and only when there is a template -- crtl
@@ -2360,6 +2522,12 @@ begin
     ElfLnkDefInfo[g] := $10;
     ElfLnkDefSize[g] := 0;
   end;
+  if FreestandingMode then
+  begin
+    ElfLnkDefAbs('_etext', ElfLnkEtext);
+    ElfLnkDefAbs('__data_start', ImageBase + ElfLnkRwFile);
+  end;
+  ElfLnkDefsyms;
 end;
 
 function ElfLnkWriteExe(const outPath, entryName, tag: AnsiString): Boolean;
@@ -2726,7 +2894,7 @@ begin
   ElfLnkBStrZ('.data'); ElfLnkBStrZ('.bss'); ElfLnkBStrZ('.symtab');
   ElfLnkBStrZ('.strtab'); ElfLnkBStrZ('.shstrtab');
   { appended, so the eight names above keep their offsets }
-  if outIdx[ELFLNK_K_HEAD] > 0 then ElfLnkBStrZ('.multiboot');      { at SHSTR }
+  if outIdx[ELFLNK_K_HEAD] > 0 then ElfLnkBStrZ(ElfLnkHeadName);    { at SHSTR; both names 10 bytes }
   if outIdx[ELFLNK_K_RODATA] > 0 then ElfLnkBStrZ('.rodata');       { at SHSTR or SHSTR+11 }
   if outIdx[ELFLNK_K_NOTE] > 0 then ElfLnkBStrZ('.note');           { after those two }
   if outIdx[ELFLNK_K_TDATA] > 0 then ElfLnkBStrZ('.tdata');         { after those three }
@@ -2738,7 +2906,8 @@ begin
   begin
     if outIdx[k] = 0 then Continue;
     case k of
-      ELFLNK_K_HEAD: begin ElfLnkBPut(SHSTR, 4); ElfLnkBPut(1, 4); ElfLnkBPut(2, 8); end;
+      ELFLNK_K_HEAD: begin ElfLnkBPut(SHSTR, 4); ElfLnkBPut(1, 4);
+                       if ElfLnkMachine = ELFLNK_EM_AARCH64 then ElfLnkBPut(6, 8) else ElfLnkBPut(2, 8); end;
       ELFLNK_K_TEXT: begin ElfLnkBPut(1, 4);  ElfLnkBPut(1, 4);  ElfLnkBPut(6, 8); end;
       ELFLNK_K_RODATA:
         begin
@@ -3417,6 +3586,7 @@ begin
     ElfLnkEntryStub := True;
     g := ElfLnkFind('main');
   end;
+  ElfLnkInternDefsymNames;
   ElfLnkGcMark(g);
   ElfLnkLayout;
   ElfLnkDefineLinkerSyms;

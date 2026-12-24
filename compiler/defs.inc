@@ -7450,6 +7450,7 @@ var
   LinkMode : Boolean;
   LinkOutPath : AnsiString;   { --link -o <out>; '' means the LAST argument is the output }
   LinkEntryName : AnsiString; { --link -e <sym> / --entry=<sym>; '' = _start, else a synthesised one }
+  LinkDefsyms : AnsiString;   { --link --defsym=NAME=EXPR, one per line: EXPR is symbols and numbers joined by + and - }
   LinkGcSections : Boolean;   { --link drops unreachable sections; --no-gc-sections keeps them }
   LinkWrapSyms : AnsiString;  { --link --wrap=SYM, ld's: '|SYM|SYM2|'; ElfLnkWrapName }
   { True while the x86-64 encoder is writing into AsmBytes (inline asm) rather

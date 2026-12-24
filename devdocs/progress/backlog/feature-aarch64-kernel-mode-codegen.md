@@ -182,3 +182,46 @@ frank's unrelated Random row left out).
 
 Still 32-bit: inline asm's adrp/ldr = (a literal, casm_a64.inc) and
 DynCall's movz/movk (one pair per external call).
+
+## 2026-12-24 (pxx2): THE PXX-BUILT AARCH64 RAINYDAY KERNEL BOOTS
+
+All 135 units compiled by pxx (--emit-obj --freestanding, without
+-fstack-protector-strong), linked by `pxx --link`, boot on QEMU virt
+(cortex-a57) to the same "no initramfs" halt as the clang+lld kernel:
+banner, device tree, image at 0x40200000, 492 MiB free, command line.
+
+What it took, after the adrp + add globals:
+- external calls: the GOT slot by adrp + add too (EmitExternalCallA64 and
+  `@extern`), ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC in an object; no
+  movz/movk left. tools/reloc_resolve_check.py resolves 275/277 (its aarch64
+  run SKIPs on its layout question, before this change as well).
+- a .bss reference after a dropped hole (an extern array's slot) was not
+  remapped in the aarch64 object writer: vm.c's early_used pointed past
+  vm.o's .bss into timer.o's, early tables were handed out twice, and the
+  UART's iomap went to RAM after two lines. Found by linking mixed pxx and
+  clang objects with lld (one unit at a time, then a minimal failing set:
+  dtb, timer, vm) and a qemu gdb-stub watchpoint. Test row:
+  c_a64_bss_hole_addends + tools/check_bss_addends.sh.
+- `pxx --link --freestanding` on aarch64, with --image-base:
+  .head.text as the HEAD kind (first, whatever the object order; a GC
+  root), .rodata from a page (_etext) and _end on a page on aarch64,
+  _etext and __data_start defined, and --defsym=NAME=EXPR (symbols and
+  numbers with + and -; its names are GC roots and references) for the
+  image size and the PE header offsets. Row: a64_kernel_link_head.
+
+The link line Rainyday's arch.mk would use:
+
+    pxx --target=aarch64 --link --freestanding --image-base=0xFFFFFFFF7FFFF000 -e _start \
+      --defsym=_image_size=_end-_start --defsym=_pe_entry=efi_entry-_start \
+      --defsym=_pe_data=__data_start-_start --defsym=_pe_text_size=__data_start-_start-0x1000 \
+      --defsym=_pe_data_size=__bss_start-__data_start --defsym=_pe_data_all=_end-__data_start \
+      -o rainyday.elf $(OBJS)
+
+(the base is one page below KERNEL_VMA: pxx's image keeps its ELF headers in
+the first page, and objcopy -O binary starts at the first section.)
+
+Not yet: the stack protector on aarch64 (Rainyday's CFLAGS ask for
+-fstack-protector-strong; built without it here), an initramfs boot and
+archtest's machines (UEFI, GICv3, SMP), and external calls between a
+kernel's own units still go through a GOT slot (x86-64 objects rewrite them
+to a direct call).

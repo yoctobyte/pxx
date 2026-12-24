@@ -925,15 +925,33 @@ begin
   PatchDataI32(p + 4, Integer(DataVA(dataBase, DynamicRelaOff)));  { DT_REL }
 end;
 
+{ aarch64 `adrp xD; add xD, xD, #lo12` at pos (EmitLoadGlobAddrA64): the
+  4 KiB page distance from pc into the adrp, the low 12 bits into the add.
+  feature-aarch64-kernel-mode-codegen }
+procedure PatchA64AdrpAdd(pos: Integer; pc, addr: Int64);
+var d, w: Int64;
+begin
+  d := (addr and not Int64($FFF)) - (pc and not Int64($FFF));
+  if (d < -(Int64(1) shl 32)) or (d >= (Int64(1) shl 32)) then
+    ErrorNoPos('aarch64: a global is more than 4 GiB from the code that uses it (adrp)');
+  d := d div 4096;
+  w := $90000000 or (Code[pos] and $1F);
+  w := w or ((d and 3) shl 29) or (((d shr 2) and $7FFFF) shl 5);
+  Patch32(pos, w);
+  w := Int64(Code[pos + 4]) or (Int64(Code[pos + 5]) shl 8) or (Int64(Code[pos + 6]) shl 16) or (Int64(Code[pos + 7]) shl 24);
+  w := (w and $FFC003FF) or ((addr and $FFF) shl 10);
+  Patch32(pos + 4, w);
+end;
+
 { Point each external indirect call at its resolved GOT slot. x86-64 uses a
   `call qword [abs32]`, so the 32-bit operand is the slot VA. aarch64 builds the
-  slot VA into x16 via movz/movk (the slot VA is < 2^32 under ET_EXEC), so patch
-  both imm16 fields; the following ldr/blr are emitted at codegen time. }
+  slot's address into x16 with adrp + add (PatchA64AdrpAdd); the following
+  ldr/blr are emitted at codegen time. }
 procedure PatchDynCallSites(dataBase, codeVA: Int64);
 { codeVA is the virtual address of Code[0]. Only x86-64 needs it: its external
   call is `call qword ptr [rip+disp32]` through the GOT slot, so the field holds
-  a distance rather than the slot's address. Every other target still patches
-  the absolute VA. }
+  a distance rather than the slot's address; aarch64's adrp too. Every other
+  target still patches the absolute VA. }
 var i: Integer; slotVA: Int64;
 begin
   for i := 0 to DynCallCount-1 do
@@ -941,8 +959,7 @@ begin
     slotVA := DataVA(dataBase, ExternalGotOff[DynCallExtIdx[i]]);
     if TargetArch = TARGET_AARCH64 then
     begin
-      Patch32(DynCallCodePos[i],     $D2800010 or ((slotVA and $FFFF) shl 5));
-      Patch32(DynCallCodePos[i] + 4, $F2A00010 or (((slotVA shr 16) and $FFFF) shl 5));
+      PatchA64AdrpAdd(DynCallCodePos[i], codeVA + DynCallCodePos[i], slotVA);
     end
     else if TargetArch = TARGET_X86_64 then
       Patch32(DynCallCodePos[i], slotVA - (codeVA + DynCallCodePos[i] + 4))
@@ -2458,24 +2475,6 @@ begin
   if a >= lim then
     ErrorNoPos('internal: --os=openbsd: no syscall instruction in ' + procName);
   ObsdPinVA := ImageBase + codeOffset + a;
-end;
-
-{ aarch64 `adrp xD; add xD, xD, #lo12` at pos (EmitLoadGlobAddrA64): the
-  4 KiB page distance from pc into the adrp, the low 12 bits into the add.
-  feature-aarch64-kernel-mode-codegen }
-procedure PatchA64AdrpAdd(pos: Integer; pc, addr: Int64);
-var d, w: Int64;
-begin
-  d := (addr and not Int64($FFF)) - (pc and not Int64($FFF));
-  if (d < -(Int64(1) shl 32)) or (d >= (Int64(1) shl 32)) then
-    ErrorNoPos('aarch64: a global is more than 4 GiB from the code that uses it (adrp)');
-  d := d div 4096;
-  w := $90000000 or (Code[pos] and $1F);
-  w := w or ((d and 3) shl 29) or (((d shr 2) and $7FFFF) shl 5);
-  Patch32(pos, w);
-  w := Int64(Code[pos + 4]) or (Int64(Code[pos + 5]) shl 8) or (Int64(Code[pos + 6]) shl 16) or (Int64(Code[pos + 7]) shl 24);
-  w := (w and $FFC003FF) or ((addr and $FFF) shl 10);
-  Patch32(pos + 4, w);
 end;
 
 procedure ApplyImageFixups(codeVA, dataBase, bssBase, entry: Int64);
@@ -8135,7 +8134,11 @@ begin
     if GlobFixHiLo[i] then begin rty := 275; rty2 := 277; end else begin rty := 258; rty2 := -1; end;
     if dsym >= 0 then begin rsym := dsym; radd := 0; end
     else if SymOffIsData(GlobFix[i].BSSoff) then begin rsym := 2; radd := SymOffDataPart(GlobFix[i].BSSoff); end
-    else begin rsym := 3; radd := GlobFix[i].BSSoff; end;
+    { remapped past the dropped .bss holes (ObjBssPlanImportDrops), as the
+      x86-64 writer does: the raw offset of a variable after a hole points
+      past this object's shrunken .bss, into the NEXT object's (Rainyday
+      aarch64: vm.c's early_used landed in timer.c's data) }
+    else begin rsym := 3; radd := ObjBssRemap(GlobFix[i].BSSoff); end;
     ObjRelPush(GlobFix[i].CodePos, rsym, rty, radd);
     if rty2 > 0 then ObjRelPush(GlobFix[i].CodePos + 4, rsym, rty2, radd);
   end;
@@ -8174,9 +8177,10 @@ begin
     distinction is also exactly what the 4 GiB limit above turns on. }
   for i := 0 to DynCallCount-1 do
   begin
-    ObjRelPush(DynCallCodePos[i], 2, 264,
+    { adrp + add since 2026-12-24 (the movz/movk below reached 4 GiB only) }
+    ObjRelPush(DynCallCodePos[i], 2, 275,
                ExternalGotOff[DynCallExtIdx[i]]);
-    ObjRelPush(DynCallCodePos[i] + 4, 2, 266,
+    ObjRelPush(DynCallCodePos[i] + 4, 2, 277,
                ExternalGotOff[DynCallExtIdx[i]]);
   end;
   { @proc: an 8-byte literal, absolute against .text. The x86-64 sibling is

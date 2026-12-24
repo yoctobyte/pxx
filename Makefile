@@ -22692,6 +22692,16 @@ test-core: $(COMPILER)
 	# address initialisers in an aarch64 freestanding object: R_AARCH64_ABS64 in .data
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_freestanding_addr_init.c $(TESTTMP)/c_a64fs_addr.o > /dev/null
 	tools/expect_same.sh c_a64_freestanding_addr_init "$$(readelf -rW $(TESTTMP)/c_a64fs_addr.o | grep R_AARCH64_ABS64 | grep -cE ' (counter|table|twice|head) ')" "6"
+	# a dropped .bss hole (an extern array's slot) shrinks .bss; the aarch64
+	# code relocations must be remapped past it like x86-64's, or a later
+	# static points into the next object's .bss (Rainyday aarch64: early_used)
+	./$(COMPILER) --target=aarch64 --emit-obj --freestanding test/c_a64_bss_hole_addends.c $(TESTTMP)/c_a64_bsshole.o > /dev/null
+	tools/check_bss_addends.sh $(TESTTMP)/c_a64_bsshole.o
+	# an aarch64 kernel's link (Rainyday's kernel.ld): .head.text first though
+	# the object has it after .text, --defsym (its names GC roots), _end
+	./$(COMPILER) --target=aarch64 --emit-obj test/a64_kernel_link_head.S $(TESTTMP)/a64_klh.o > /dev/null
+	./$(COMPILER) --target=aarch64 --link --freestanding --image-base=0xFFFFFFFF7FFFF000 -e _start --defsym=_image_size=_end-_start --defsym=_pe_entry=efi_entry-_start -o $(TESTTMP)/a64_klh $(TESTTMP)/a64_klh.o
+	tools/expect_same.sh a64_kernel_link_head "$$(llvm-nm-21 $(TESTTMP)/a64_klh | grep -E ' (_start|later|efi_entry|_image_size|__data_start)$$' | LC_ALL=C sort -k3 | tr '\n' ' ')" "ffffffff80001000 A __data_start 0000000000001000 A _image_size ffffffff80000000 T _start ffffffff80000010 T efi_entry ffffffff8000000c T later "
 	# one heap across objects: a call to a weak runtime copy is a relocation, so
 	# a.o's malloc and b.o's free reach the same allocator (it was one per object)
 	./$(COMPILER) --emit-obj test/c_obj_one_heap_a.c $(TESTTMP)/c_ohA.o > /dev/null

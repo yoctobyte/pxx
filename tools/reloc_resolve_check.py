@@ -965,6 +965,21 @@ def _apply_one(e, r, secdata, base_of, sec_va, syms, unhandled, regions=None):
             imm = ((S + A) >> shift) & 0xffff
             struct.pack_into('<I', secdata, r['off'],
                              (insn & ~(0xffff << 5)) | (imm << 5))
+        elif r['type'] == 275:                   # ADR_PREL_PG_HI21 (adrp)
+            # pxx's globals and its external calls' GOT slots since
+            # 2026-12-24: the 4 KiB page distance, immlo at 30:29, immhi 23:5
+            d = ((S + A) & ~0xfff) - (P & ~0xfff)
+            if not -(2**32) <= d < 2**32:
+                unhandled['aarch64:ADRP-overflow'] = \
+                    unhandled.get('aarch64:ADRP-overflow', 0) + 1
+            d = (d >> 12) & 0x1fffff
+            insn = struct.unpack_from('<I', secdata, r['off'])[0]
+            struct.pack_into('<I', secdata, r['off'],
+                (insn & 0x9f00001f) | ((d & 3) << 29) | ((d >> 2) << 5))
+        elif r['type'] == 277:                   # ADD_ABS_LO12_NC (its add)
+            insn = struct.unpack_from('<I', secdata, r['off'])[0]
+            struct.pack_into('<I', secdata, r['off'],
+                (insn & ~(0xfff << 10)) | (((S + A) & 0xfff) << 10))
         elif r['type'] == 283:                   # R_AARCH64_CALL26
             struct.pack_into('<I', secdata, r['off'],
                 (struct.unpack_from('<I', secdata, r['off'])[0] & ~0x03ffffff)
@@ -1874,23 +1889,13 @@ def main():
             else:
                 print(f'   movw field oracle: clang DISAGREES -- {detail}')
                 return 1
-            if not any(263 <= t <= 269 for t in cen):
-                # The arm this probe cannot reach gets its OWN probe rather
-                # than a caveat. A source that reaches it exists and is
-                # checked here; saying "not covered" and stopping would leave
-                # the newest part of the writer resting on an assertion.
-                mp = os.path.join(os.path.dirname(os.path.dirname(
-                        os.path.abspath(__file__))), 'test',
-                        'reloc_movw_probe.c')
-                if os.path.exists(mp):
-                    print('   the movz/movk arm is unreached by this probe; '
-                          'running test/reloc_movw_probe.c for it')
-                    if movw_value_check(pxx, pxxflag, mp, work, tname):
-                        return 1
-                else:
-                    print('   NOTE: this probe applied NO movz/movk '
-                          'relocation, so the run above says nothing about '
-                          'that arm; the clang row is the only evidence here')
+            if not any(t in (275, 277) for t in cen):
+                # since 2026-12-24 an external call reaches its GOT slot by
+                # adrp + add, as globals do, so the external-call arm IS the
+                # 275/277 pair resolved above; a probe without it says nothing
+                print('   adrp/add arm: BROKEN -- this probe produced no '
+                      'ADR_PREL_PG_HI21/ADD_ABS_LO12_NC pair')
+                return 1
         print(f'reloc-resolve[{tname}]: AGREE with pxx\'s own executable on {len(tb)} '
               f'bytes of .text, {len(e.relocs("text"))} .text relocations; 4 of 4 '
               f'controls reddened it, and every section base has an independent '

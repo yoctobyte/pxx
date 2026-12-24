@@ -1791,6 +1791,7 @@ begin
   LinkMode := False;
   LinkOutPath := '';
   LinkEntryName := '';
+  LinkDefsyms := '';
   ImageBase := LOAD_ADDR;
   ElfCodeVA := -1;
   PxxDbgIrDumps := 0;
@@ -2460,6 +2461,18 @@ begin
     begin
       { the entry symbol, as ld's -e: a kernel enters at its own start32 }
       LinkEntryName := ParamStr(i + 1);
+      Inc(i, 2);
+    end
+    else if LinkMode and (Copy(option, 1, 9) = '--defsym=') then
+    begin
+      { ld's --defsym, for the values a linker script would compute: a
+        kernel's image size and its UEFI header's offsets (Rainyday aarch64) }
+      LinkDefsyms := LinkDefsyms + Copy(option, 10, Length(option) - 9) + #10;
+      Inc(i);
+    end
+    else if LinkMode and (option = '--defsym') and (i < ParamCount) then
+    begin
+      LinkDefsyms := LinkDefsyms + ParamStr(i + 1) + #10;
       Inc(i, 2);
     end
     else if LinkMode and (Copy(option, 1, 8) = '--entry=') then
@@ -3869,7 +3882,8 @@ begin
     Halt(0);
   end;
 
-  if ((ImageBase <> LOAD_ADDR) or LdsoRunnable) and (TargetArch <> TARGET_X86_64) then
+  if ((ImageBase <> LOAD_ADDR) or LdsoRunnable) and (TargetArch <> TARGET_X86_64)
+     and not ((TargetArch = TARGET_AARCH64) and LinkMode and FreestandingMode and not LdsoRunnable) then
     ErrorNoPos('--image-base / --ldso-runnable / --gibix: x86-64 static images only');
 
   { --link <obj>... <out>: stage 5, the user-facing mode. Here, after the
@@ -3889,8 +3903,6 @@ begin
       ErrorNoPos('--link: x86-64 and aarch64 only -- it links the objects '
                  + 'writeELFRelX64General writes, and the ' + TargetArchName(TargetArch)
                  + ' object writer is a different format');
-    if (TargetArch = TARGET_AARCH64) and FreestandingMode then
-      ErrorNoPos('--link --freestanding: x86-64 only');
     if LinkOutPath <> '' then
     begin
       if ParamCount < i then

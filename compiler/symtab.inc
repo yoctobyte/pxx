@@ -21122,8 +21122,8 @@ begin
     DynCallCodePos[DynCallCount] := CodeLen;   { movz/movk pair patched with slot VA }
     DynCallExtIdx[DynCallCount] := extIdx;
     Inc(DynCallCount);
-    EmitI32($D2800010);   { movz x16, #0        (lo16 patched) }
-    EmitI32($F2A00010);   { movk x16, #0, lsl 16 (hi16 patched) }
+    EmitI32($90000010);   { adrp x16, slot      (page patched) }
+    EmitI32($91000210);   { add  x16, x16, #lo12(slot) (patched) }
     EmitI32($F9400200);   { ldr  x0, [x16]      (resolved fn ptr) }
   end
   else if TargetArch = TARGET_ARM32 then
@@ -21211,9 +21211,10 @@ begin
     Error('@ on external routine not supported on this target');
 end;
 
-{ aarch64 external call through the GOT slot. The slot's absolute VA (< 2^32
-  under ET_EXEC) is built into x16 with movz/movk — both imm16 fields are patched
-  by the writeELF DynCall pass (PatchDynCallSites) — then the resolved pointer is
+{ aarch64 external call through the GOT slot. The slot's address is built into
+  x16 with adrp + add (PC-relative, so a slot above 4 GiB is reached) -- both
+  fields patched by PatchDynCallSites, or ADR_PREL_PG_HI21 + ADD_ABS_LO12_NC in
+  an object -- then the resolved pointer is
   loaded and called. Caller marshals args into x0..x7 (AAPCS) first. }
 procedure EmitExternalCallA64(extIdx: Integer);
 begin
@@ -21221,8 +21222,8 @@ begin
   DynCallCodePos[DynCallCount] := CodeLen;
   DynCallExtIdx[DynCallCount] := extIdx;
   Inc(DynCallCount);
-  EmitI32($D2800010);   { movz x16, #0      (lo16 patched) }
-  EmitI32($F2A00010);   { movk x16, #0, lsl 16  (hi16 patched) }
+  EmitI32($90000010);   { adrp x16, slot      (page patched) }
+  EmitI32($91000210);   { add  x16, x16, #lo12(slot) (patched) }
   EmitI32($F9400210);   { ldr  x16, [x16]   (resolved fn ptr) }
   EmitI32($D63F0200);   { blr  x16 }
 end;
