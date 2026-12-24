@@ -1814,6 +1814,20 @@ begin
   Result := c;
 end;
 
+{$ifndef PXX_ESP}
+{ A large request rounded up to one of eight sizes per power of two. Kept
+  exact, a block that grows step by step (`t := s + x; s := t`) never fits the
+  one freed before it: 20000 steps to 380 KB took 3.7 GB, and take a few MB so.
+  At most an eighth is lost, on requests of 0.5 KB to 1 MB; ESP keeps them exact. }
+function HeapRoundLarge(sz: NativeInt): NativeInt;
+var step: NativeInt;
+begin
+  step := HEAP_BIN_MAX div 8;
+  while sz > step * 16 do step := step * 2;
+  Result := (sz + step - 1) and (not (step - 1));
+end;
+{$endif}
+
 function PXXAlloc(size: NativeInt; align: Integer): Pointer;
 var
   cur, prev, base, need, arena, i, oldPtr, oldEnd: Int64;
@@ -1830,6 +1844,9 @@ begin
 {$endif}
   if size <= 0 then size := 8;
   size := (size + 7) and (not NativeInt(7));   { round up to 8 -- see the note at PXXAlloc }
+{$ifndef PXX_ESP}
+  if (size > HEAP_BIN_MAX) and (size < HEAP_DIRECT_MIN) then size := HeapRoundLarge(size);
+{$endif}
   HeapLiveBytes := HeapLiveBytes + size;
   if HeapLiveBytes > HeapPeakBytes then HeapPeakBytes := HeapLiveBytes;
 {$ifdef PXX_ALLOC_CENSUS}

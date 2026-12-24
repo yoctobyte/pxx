@@ -70,3 +70,18 @@ never got its frees back. Fixed in 70bf505515
 stream replayed against this heap (tools/heaptrace) peaks at 535 MB
 against glibc's 486 MB. What is still open here (merging freed neighbours
 below 1 MiB, other architectures) is a 10%-class gain, not a blocker.
+
+## 2026-12-24 (dupwt): sizes above 512 bytes are rounded, a growing block reuses its predecessors
+
+Requests of 0.5 KB to 1 MB kept their exact size, so a block that grows step by
+step never fitted one freed before it. PXXAlloc rounds them up to one of eight
+sizes per power of two (HeapRoundLarge; not on ESP, where RAM is counted).
+
+| | before | after | fpc / gcc |
+|---|---|---|---|
+| `t := s + x; s := t`, 20000 steps to 380 KB | 3.7 GB, 10.7 s | 8.7 MB, 3.2 s | 1.5 MB, 2.7 s |
+| C realloc growth plus random malloc/free of 0.5-20 KB | 1.66 GB, 4.4 s | 34 MB, 0.5 s | 24 MB, 0.1 s |
+| the compiler compiling itself | 522 MB | 530 MB | |
+
+Test: test_heap_reuses_blocks_that_grow. What is left, merging freed
+neighbours below 1 MB, has no program that needs it.

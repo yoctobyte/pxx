@@ -20342,6 +20342,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/strapporder | diff -u test/test_string_append_order.expected -
 	./$(COMPILER) test/test_address_of_a_var_parameter.pas $(TESTTMP)/addrvarparam > /dev/null
 	$(TESTTMP)/addrvarparam | diff -u test/test_address_of_a_var_parameter.expected -
+	./$(COMPILER) test/test_heap_reuses_blocks_that_grow.pas $(TESTTMP)/heapgrowreuse > /dev/null
+	$(TESTTMP)/heapgrowreuse | diff -u test/test_heap_reuses_blocks_that_grow.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
