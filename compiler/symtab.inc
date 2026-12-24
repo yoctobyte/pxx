@@ -678,6 +678,7 @@ function TypeIsAnyString(tk: TTypeKind): Boolean; forward;
   fails -- which is the entire reason gate.sh's forward-decl canary exists, and
   it is what caught this. }
 function AliasIdentityMismatch(a, b: Integer): Boolean; forward;
+function ResolveVMTSlotProc(ci, slot: Integer): Integer; forward;
 { The length-prefix WIDTH the two frozen kinds disagree about; see its body. }
 function FrozenStrPrefixSize(tk: TTypeKind): Integer; forward;
 function FrozenStrAlign(tk: TTypeKind): Integer; forward;

@@ -767,7 +767,6 @@ var
   { 4th of the family: installed by sysutils to convert a {$I+} Text-I/O
     failure into a raised EInOutError (feature-pascal-io-checks-i-plus). }
   PXXIoErrorHook: TPXXDivZeroProc;
-  PXXIoErrorCode: Integer;   { what the hook raises for: EInOutError.ErrorCode }
 
 var
   { 5th of the family: installed by sysutils' initialization to turn a nil

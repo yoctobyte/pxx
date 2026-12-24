@@ -99,6 +99,11 @@ const
 
   PAL_ERR_UNSUPPORTED = -38; { Linux ENOSYS, used as the portable "not here" }
 
+var
+  { Set by textfile's PXXIoCheck, read by sysutils' hook: EInOutError.ErrorCode.
+    Here and not in builtinheap, which a pinned compiler brings its own copy of. }
+  PXXIoErrorCode: Integer;
+
 function PalPlatform: Integer;
 function PalHasFiles: Boolean;
 function PalHasSockets: Boolean;
