@@ -5965,7 +5965,7 @@ begin
     method", and a record's class method without `static` keeps the dummy Self
     both sides already agree on.
     bug-p-a-static-class-functions-address-carries-a-hidden-self }
-  rmNoSelf := StaticDirectiveAheadInMethodHeader(False);
+  rmNoSelf := rmClassCtorDtor or StaticDirectiveAheadInMethodHeader(False);
 
   { Self at param 0: the record, by reference. For a TYPE HELPER, Self is a
     reference to the TARGET type instead (s.ToLower reads Self as the string). }
@@ -9635,7 +9635,7 @@ begin
               already makes a method static". It does not: an ordinary `class
               function` HAS a hidden Self (the metaclass) and depends on it.
               bug-p-a-static-class-functions-address-carries-a-hidden-self }
-            mNoSelf := StaticDirectiveAheadInMethodHeader(True);
+            mNoSelf := isClassCtorDtor or StaticDirectiveAheadInMethodHeader(True);
 
             { The DECL side's twin of the impl-side Self injection: every method carries a
               Self at index 0, and a CLASS method's Self is the metaclass -- a class

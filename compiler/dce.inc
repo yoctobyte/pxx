@@ -1098,8 +1098,8 @@ end;
   Exception kept every method of every class of every unit used.
   feature-a-dce-drops-the-methods-of-a-class-nothing-names
 
-  Not on aarch64 and arm32, whose tables have not been checked to be the
-  complete list of ways code reaches data; there the slots stay roots. }
+  Every ELF target: code gets a data address only through Fixups and GlobFix,
+  whatever instructions carry it (checked for aarch64 and arm32 2026-12-24). }
 var
   DceWithholdClassSlots: Boolean;
   { Data[] ranges of the class tables, ascending. Node < UClsCount is that
@@ -1205,7 +1205,8 @@ begin
     compaction below, so a withheld slot stays 0 there as it does here.
     feature-i386-objects-drop-unreferenced-class-slots }
   Result := (TargetArch = TARGET_RISCV32) or (TargetArch = TARGET_XTENSA) or
-            (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64);
+            (TargetArch = TARGET_I386) or (TargetArch = TARGET_X86_64) or
+            (TargetArch = TARGET_AARCH64) or (TargetArch = TARGET_ARM32);
 end;
 
 procedure DceClsRefAdd(owner, node: Integer);
@@ -1290,7 +1291,9 @@ begin
     begin
       n := UClsVirtCount[k];
       if n < 1 then n := 1;
-      DceRangeAdd(UClsVMTOffset[k] - 16, UClsVMTOffset[k] + 8 * n, k, True);   { layout/RTTI backlinks + slots }
+      i := 16;                                                          { layout/RTTI backlinks }
+      if ClassHasExt(k) then i := i + 8 * EXT_SLOT_COUNT;
+      DceRangeAdd(UClsVMTOffset[k] - i, UClsVMTOffset[k] + 8 * n, k, True);
     end;
     if UClsRTTIOff[k] >= 0 then
     begin

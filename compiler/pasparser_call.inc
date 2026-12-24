@@ -3257,7 +3257,18 @@ function GenMakeImplicitMetaclass: Integer;
 var selfIdx, selfNode: Integer;
 begin
   Result := -1;
-  if (CurProc < 0) or (Procs[CurProc].ParamCount <= 0) then Exit;
+  if CurProc < 0 then Exit;
+  if ProcNoSelf[CurProc] and (CurMethClass >= REC_UCLASS_BASE) then
+  begin
+    { a `static` method or a class constructor: no Self, so the class itself, as
+      in fpc. Its first parameter used to be taken for Self. }
+    if UClsIsRecord[CurMethClass - REC_UCLASS_BASE] then Exit;
+    Result := AllocNode(AN_CLASSREF);
+    ASTIVal[Result] := CurMethClass - REC_UCLASS_BASE;
+    ASTTk[Result] := Ord(tyPointer);
+    Exit;
+  end;
+  if Procs[CurProc].ParamCount <= 0 then Exit;
   selfIdx := Procs[CurProc].Params[0].SymIdx;
   if selfIdx < 0 then Exit;
   selfNode := AllocNode(AN_IDENT);
