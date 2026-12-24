@@ -335,19 +335,23 @@ end;
 { The row of crtl header `path`, -1 for any other file or when add is off and
   no pull has met it. }
 function CPHdrRow(const path: AnsiString; add: Boolean): Integer;
-var i: Integer;
+var i: Integer; key: AnsiString;
 begin
   Result := -1;
-  if CPFindSub(path, 'crtl/include/') <= 0 then Exit;
+  { by the name under crtl/include/: -Ilib/crtl/include and the compiler's own
+    absolute path are the same header }
+  i := CPFindSub(path, 'crtl/include/');
+  if i <= 0 then Exit;
+  key := Copy(path, i, Length(path) - i + 1);
   for i := 0 to CPHdrCount - 1 do
-    if CPHdrName[i] = path then begin Result := i; Exit; end;
+    if CPHdrName[i] = key then begin Result := i; Exit; end;
   if not add then Exit;
   if CPHdrCount >= Length(CPHdrName) then
   begin
     SetLength(CPHdrName, 2 * CPHdrCount + 64);
     SetLength(CPHdrShown, 2 * CPHdrCount + 64);
   end;
-  CPHdrName[CPHdrCount] := path;
+  CPHdrName[CPHdrCount] := key;
   CPHdrShown[CPHdrCount] := False;
   Result := CPHdrCount;
   Inc(CPHdrCount);
@@ -368,20 +372,40 @@ begin
   Inc(CPLinkCount);
 end;
 
+function CPFindMacroPool(off, len: Integer): Integer; forward;
 { The program includes a crtl header that a pull has read already. Its guard
   skips the body, so what it defines, and what the headers it includes
   define, becomes visible here instead. }
 procedure CPRevealHeader(hdr: Integer);
 var i: Integer;
+
+  { A definition behind #ifndef gives way to one the program made itself:
+    `#define NULL 0L`, then <string.h> and <stdio.h>. }
+  procedure Show(mi: Integer);
+  begin
+    if CPMGuarded[mi] and (CPFindMacroPool(CPMNameOff[mi], CPMNameLen[mi]) >= 0) then Exit;
+    CPMHidden[mi] := False;
+  end;
+
 begin
   if (hdr < 0) or CPHdrShown[hdr] then Exit;
   CPHdrShown[hdr] := True;
   for i := CPMUserBase to CPMCount - 1 do
-    if CPMHidden[i] and (CPMOwner[i] = hdr) then CPMHidden[i] := False;
+    if CPMHidden[i] and (CPMOwner[i] = hdr) then Show(i);
   for i := 0 to CPLinkCount - 1 do
     if CPLinkHdr[i] = hdr then
-      if CPLinkKind[i] = 1 then CPMHidden[CPLinkTo[i]] := False
+      if CPLinkKind[i] = 1 then Show(CPLinkTo[i])
       else CPRevealHeader(CPLinkTo[i]);
+end;
+
+{ The program includes the library SOURCE (`#include "stdio.c"`), which does
+  not include its own header: it is one text with the program, so nothing is
+  hidden from here on. }
+procedure CPShowAllMacros;
+var i: Integer;
+begin
+  CPNoHide := True;
+  for i := CPMUserBase to CPMCount - 1 do CPMHidden[i] := False;
 end;
 
 { a macro row was just defined: whose is it? }
@@ -390,9 +414,15 @@ begin
   { defined again, by a second header: it is still the first one's too
     (SEEK_CUR is in <stdio.h> and in <unistd.h>) }
   if (CPPullDepth > 0) and CPMHidden[mi] then CPAddLink(CPMOwner[mi], 1, mi);
-  CPMHidden[mi] := CPPullDepth > 0;
+  CPMHidden[mi] := (CPPullDepth > 0) and not CPNoHide;
   CPMOwner[mi] := -1;
-  if CPPullDepth > 0 then CPMOwner[mi] := CPHdrRow(CPCurPath, True);
+  CPMGuarded[mi] := False;
+  if CPPullDepth > 0 then
+  begin
+    CPMOwner[mi] := CPHdrRow(CPCurPath, True);
+    CPMGuarded[mi] := (CPLastUndef <> '') and
+      CPPoolEquals(CPMNameOff[mi], CPMNameLen[mi], CPLastUndef, 1, Length(CPLastUndef));
+  end;
 end;
 
 function CPFindMacro(const src: AnsiString; a, b: Integer): Integer;
@@ -467,6 +497,7 @@ begin
     Result := mi >= 0;
     if (CPPullDepth > 0) and Result and CPMHidden[mi] then
       CPAddLink(CPHdrRow(CPCurPath, True), 1, mi);
+    if (CPPullDepth > 0) and not Result then CPLastUndef := Copy(src, a, b - a + 1);
   end;
 end;
 
@@ -1263,6 +1294,7 @@ begin
   CPMFromCrtl[ni]   := CPMFromCrtl[mi];
   CPMHidden[ni]     := CPMHidden[mi];
   CPMOwner[ni]      := CPMOwner[mi];
+  CPMGuarded[ni]    := CPMGuarded[mi];
   CPHashAddMacro(ni);
   CPMValueOff[ni]   := CPMValueOff[mi];
   CPMValueLen[ni]   := CPMValueLen[mi];
@@ -4456,6 +4488,8 @@ begin
       Error('C include file not found: "' + incName + '"');
     end;
     if DebugTrace then writeln('C preprocessor: include ', CPrepPath);
+    if (CPPullDepth = 0) and not CPNoHide and (CPFindSub(CPrepPath, 'crtl/src/') > 0) then
+      CPShowAllMacros;
     if CPPullDepth > 0 then CPAddLink(CPHdrRow(CPCurPath, True), 0, CPHdrRow(CPrepPath, True))
     else if CPHdrCount > 0 then CPRevealHeader(CPHdrRow(CPrepPath, False));
     if (CPOnceCount > 0) and CPOnceSeen(CPrepPath) then Exit;   { #pragma once }
@@ -5270,7 +5304,7 @@ begin
   CPrepCharLen := 0;
   CPMCount := 0;
   CPMUserBase := 0; CPMHideLo := -1; CPMHideHi := -1;
-  CPPullDepth := 0; CPHdrCount := 0; CPLinkCount := 0;
+  CPPullDepth := 0; CPHdrCount := 0; CPLinkCount := 0; CPLastUndef := ''; CPNoHide := False;
   for i := 0 to CPREP_MACRO_HASH_SIZE - 1 do CPMHashHead[i] := -1;
   CPPCount := 0;
   CPCondCount := 0;

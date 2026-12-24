@@ -21636,6 +21636,18 @@ test-core: $(COMPILER)
 	gcc -m32 -w -O2 -o $(TESTTMP)/c_i386pc26_gcc test/c_inline_asm_i386_grub_pc.c
 	tools/expect_same.sh c_i386pc26 "$$($(TESTTMP)/c_i386pc26)" "$$($(TESTTMP)/c_i386pc26_gcc)"
 	tools/expect_same.sh c_i386pc26_o2 "$$($(TESTTMP)/c_i386pc26_o2)" "$$($(TESTTMP)/c_i386pc26_gcc)"
+	./$(COMPILER) test/c_old_style_member_designators.c $(TESTTMP)/oldesig > /dev/null
+	$(TESTTMP)/oldesig | diff -u test/c_old_style_member_designators.expected -
+	./$(COMPILER) test/c_sizeof_inline_type_in_static_init.c $(TESTTMP)/szinl > /dev/null
+	$(TESTTMP)/szinl | diff -u test/c_sizeof_inline_type_in_static_init.expected -
+	./$(COMPILER) test/c_file_scope_init_declared_names.c $(TESTTMP)/initnames > /dev/null
+	$(TESTTMP)/initnames | diff -u test/c_file_scope_init_declared_names.expected -
+	! ./$(COMPILER) test/c_unknown_names_in_static_init_refused.c $(TESTTMP)/initunk > $(TESTTMP)/initunk.log 2>&1
+	grep -q "'NONE1'" $(TESTTMP)/initunk.log
+	grep -q "'NONE2'" $(TESTTMP)/initunk.log
+	grep -q "'NONE3'" $(TESTTMP)/initunk.log
+	grep -q "'none4'" $(TESTTMP)/initunk.log
+	grep -q "'none5'" $(TESTTMP)/initunk.log
 	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
 	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"

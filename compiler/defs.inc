@@ -8047,6 +8047,9 @@ var
     bug-crtl-an-impl-pull-leaks-its-headers-macros-into-the-program }
   CPMHidden     : array[0..MAX_CPREP_MACROS-1] of Boolean;
   CPMOwner      : array[0..MAX_CPREP_MACROS-1] of Integer;
+  CPMGuarded    : array[0..MAX_CPREP_MACROS-1] of Boolean;  { the definition follows a failed test of its own name (#ifndef X / #define X) }
+  CPNoHide      : Boolean;      { the program included a crtl source itself }
+  CPLastUndef   : AnsiString;   { the last name a pull tested and found undefined }
   CPPullDepth   : Integer;
   CPHdrCount    : Integer;
   CPHdrName     : array of AnsiString;   { crtl headers read or named during a pull }

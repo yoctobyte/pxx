@@ -17620,6 +17620,30 @@ begin
   end;
 end;
 
+{ The brace at k opens the body of a type spelled in place, `sizeof(struct {
+  int q, r; })`: the index of its closing brace, else -1. }
+function CTypeBodyEndAt(k: Integer): Integer;
+var t, d: Integer;
+begin
+  Result := -1;
+  t := k - 1;
+  if (t > 1) and (Tokens[t].Kind = tkIdent) and not CTokIs(t, 'union') and not CTokIs(t, 'enum') then
+    Dec(t);   { its tag }
+  if (t < 0) or ((Tokens[t].Kind <> tkRecord) and not CTokIs(t, 'union') and not CTokIs(t, 'enum')) then
+    Exit;
+  d := 0;
+  while k < TokCount do
+  begin
+    if Tokens[k].Kind = tkBegin then Inc(d)
+    else if Tokens[k].Kind = tkEnd then
+    begin
+      Dec(d);
+      if d = 0 then begin Result := k; Exit; end;
+    end;
+    Inc(k);
+  end;
+end;
+
 function CBraceFlatIntInitCountAt(openIdx: Integer; allowFloat: Boolean): Integer;
 var j, depth, ei, maxSeen, dIdx, subDepth: Integer; sawValue: Boolean;
 begin
@@ -17644,6 +17668,8 @@ begin
           j := CBracedScalarEndAt(j);
           sawValue := True;
         end
+        else if (depth = 1) and sawValue and (CTypeBodyEndAt(j) > j) then
+          j := CTypeBodyEndAt(j)
         else begin Result := -1; Exit; end;
       tkRBrack:
         { closes a SUBSCRIPT opened mid-element (below); a designator's `]` is
@@ -18779,6 +18805,7 @@ begin
   begin
     Next;                                   { '.' }
     sfi := FindUField(recId - REC_UCLASS_BASE, CurTok.SVal);
+    if (sfi < 0) and emit then CRecMemberCheck(recId, CurTok.SVal, TokPos - 1);
     Next;                                   { sub-field name }
     if (sfi >= 0) and (CurTok.Kind = tkAssign) then
     begin
@@ -18944,13 +18971,16 @@ begin
     named := False;
     if CurTok.Kind = tkEnd then Break;
     if (not braced) and (CurTok.Kind = tkSemicolon) then Break;
-    if braced and (CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkIdent) then
+    if braced and (((CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkIdent)) or
+                   ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkColon))) then
     begin
-      { `.name =` field designator repositions the cursor (C 6.7.8). A
+      { gcc's older `name: value` is `.name = value`.
+        `.name =` field designator repositions the cursor (C 6.7.8). A
         continuation `.sub` / `[i]` is a NESTED designator into this field. }
-      Next;
+      if CurTok.Kind = tkDot then Next;
       di := FindUField(ci, CurTok.SVal);
-      if di >= 0 then begin fldI := di - base; named := True; end;
+      if di >= 0 then begin fldI := di - base; named := True; end
+      else if emit then CRecMemberCheck(ci + REC_UCLASS_BASE, CurTok.SVal, TokPos - 1);
       { back to a member, or to another member of a union already set }
       if (fldI <= top) or ((fldI < n) and (UFldOff_[base + fldI] < topEnd)) then CInitRevisit := True;
       if fldI > top then top := fldI;
@@ -18979,7 +19009,7 @@ begin
         if CurTok.Kind = tkComma then begin Next; Continue; end
         else Break;
       end;
-      if CurTok.Kind = tkAssign then Next;
+      if (CurTok.Kind = tkAssign) or (CurTok.Kind = tkColon) then Next;
     end;
     if fldI >= n then
     begin
@@ -19817,7 +19847,7 @@ begin
   end;
 end;
 
-procedure ParseCGlobalVarDecl;
+procedure ParseCGlobalVarDeclBody;
 var savedAllowCall: Boolean;
     gRank: Integer;
     baseTk: TTypeKind; name: AnsiString; depth, idx, recBase, fldI, fOff, fTk, fSz: Integer;
@@ -21326,6 +21356,18 @@ begin
           `a parser that exists twice is one that gets fixed on one arm`. So
           this is a duplicate DELETED, not a guard added.
           bug-c-an-unclosed-initializer-list-reports-the-next-error-instead-of-itself }
+        if wasArr and (idx >= 0) and TypeIsOrdinal(baseTk) then
+        begin
+          { a list the flat scan above does not know: the general walker
+            replays it instead of leaving the table 0 }
+          EnsureCAggInitCapacity(CAggInitCount);
+          CAggInitSym[CAggInitCount] := idx;
+          CAggInitTok[CAggInitCount] := TokPos - 1;
+          CAggInitRec[CAggInitCount] := REC_NONE;
+          CAggInitLen[CAggInitCount] := arrLen;
+          CAggInitIsArr[CAggInitCount] := True;
+          Inc(CAggInitCount);
+        end;
         SkipBraceBlock;
       end
       else if (not wasArr) and (idx >= 0) and (baseTk <> tyRecord) and
@@ -21663,6 +21705,49 @@ begin
     Break;
   end;
   Eat(tkSemicolon);
+end;
+
+{ The initialisers of the declaration in tokens [a, b): a name standing as a
+  whole element or operand end (`= N;`, `(long)&N,`, `.p = Y,`) must be
+  declared by now. The recorders above store a null slot for what they do not
+  model, so `long g = (long)&N;` compiled to 0 without a word. The replaced
+  token keeps the replay at main from reporting it again. }
+procedure CCheckInitNames(a, b: Integer);
+var k: Integer; nm: AnsiString; seenEq: Boolean;
+begin
+  seenEq := False;
+  k := a;
+  while k < b do
+  begin
+    if Tokens[k].Kind = tkAssign then seenEq := True
+    else if (Tokens[k].Kind = tkBegin) and seenEq and
+            not (Tokens[k - 1].Kind in [tkAssign, tkComma, tkBegin, tkRParen]) then
+      Exit   { a statement expression, or a type with a body: names of its own }
+    else if (Tokens[k].Kind = tkIdent) and seenEq and (k + 1 < b) and
+            (Tokens[k + 1].Kind in [tkComma, tkEnd, tkSemicolon]) and
+            (Tokens[k - 1].Kind in [tkAssign, tkComma, tkBegin, tkRParen, tkAmp]) then
+    begin
+      nm := GetTokenStr(k);
+      if ((Length(nm) < 2) or (nm[1] <> '_') or (nm[2] <> '_')) and
+         (nm <> 'NULL') and (FindSym(nm) < 0) and (FindProc(nm) < 0) then
+      begin
+        ErrorPrintAt(Tokens[k].Line, 'undeclared identifier ''' + nm + ''' used as value', False);
+        CountRecoveredError;
+        Tokens[k].Kind := tkInteger;
+        Tokens[k].IVal := 0;
+      end;
+    end;
+    Inc(k);
+  end;
+end;
+
+procedure ParseCGlobalVarDecl;
+var startTok, errs: Integer;
+begin
+  startTok := TokPos - 1;
+  errs := ErrCount;
+  ParseCGlobalVarDeclBody;
+  if (ErrCount = errs) and (startTok >= 0) then CCheckInitNames(startTok, TokPos - 1);
 end;
 
 { Classify the top-level item starting at the current token as a function
@@ -30275,7 +30360,12 @@ begin
         wasCall := True;
       end
       else if (Length(CurTok.SVal) < 2) or (CurTok.SVal[1] <> '_') or (CurTok.SVal[2] <> '_') then
+      begin
         ErrorRecover('undeclared identifier ''' + CurTok.SVal + ''' used as value');
+        { an initialiser is read again when it is replayed: say it once }
+        Tokens[TokPos - 1].Kind := tkInteger;
+        Tokens[TokPos - 1].IVal := 0;
+      end;
       CConstExprSawNonConst := True;
     end;
     Next;
