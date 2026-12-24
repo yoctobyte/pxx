@@ -6319,6 +6319,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_builtins_as_values.npy $(TESTTMP)/test_nilpy_bltval26
+	$(TESTTMP)/test_nilpy_bltval26 | diff -u test/test_nilpy_builtins_as_values.expected -
+	./$(COMPILER) test/test_nilpy_max_with_key_and_star_annotations.npy $(TESTTMP)/test_nilpy_maxkey26
+	$(TESTTMP)/test_nilpy_maxkey26 | diff -u test/test_nilpy_max_with_key_and_star_annotations.expected -
+	./$(COMPILER) test/test_nilpy_lambda_default_named_as_the_loop.npy $(TESTTMP)/test_nilpy_lamloop26
+	$(TESTTMP)/test_nilpy_lamloop26 | diff -u test/test_nilpy_lambda_default_named_as_the_loop.expected -
+	./$(COMPILER) test/test_nilpy_lambda_before_a_semicolon.npy $(TESTTMP)/test_nilpy_lamsemi26
+	$(TESTTMP)/test_nilpy_lamsemi26 | diff -u test/test_nilpy_lambda_before_a_semicolon.expected -
+	./$(COMPILER) test/test_nilpy_method_replaced_from_outside.npy $(TESTTMP)/test_nilpy_methrepl26
+	$(TESTTMP)/test_nilpy_methrepl26 | diff -u test/test_nilpy_method_replaced_from_outside.expected -
+	./$(COMPILER) test/test_nilpy_function_stored_on_a_class.npy $(TESTTMP)/test_nilpy_fnoncls26
+	$(TESTTMP)/test_nilpy_fnoncls26 | diff -u test/test_nilpy_function_stored_on_a_class.expected -
+	./$(COMPILER) test/test_nilpy_small_class_gaps.npy $(TESTTMP)/test_nilpy_smallcls26
+	$(TESTTMP)/test_nilpy_smallcls26 | diff -u test/test_nilpy_small_class_gaps.expected -
+	./$(COMPILER) test/test_nilpy_zip_strict.npy $(TESTTMP)/test_nilpy_zipstrict26
+	$(TESTTMP)/test_nilpy_zipstrict26 | diff -u test/test_nilpy_zip_strict.expected -
+	./$(COMPILER) test/test_nilpy_wide_closure_calls.npy $(TESTTMP)/test_nilpy_wideclos26
+	$(TESTTMP)/test_nilpy_wideclos26 | diff -u test/test_nilpy_wide_closure_calls.expected -
+	./$(COMPILER) test/test_nilpy_star_into_static_methods.npy $(TESTTMP)/test_nilpy_starstat26
+	$(TESTTMP)/test_nilpy_starstat26 | diff -u test/test_nilpy_star_into_static_methods.expected -
+	./$(COMPILER) test/test_nilpy_dunder_new_defined.npy $(TESTTMP)/test_nilpy_dnewdef26
+	$(TESTTMP)/test_nilpy_dnewdef26 | diff -u test/test_nilpy_dunder_new_defined.expected -
 	./$(COMPILER) test/test_nilpy_init_subclass_imported.npy $(TESTTMP)/test_nilpy_isubimp126
 	$(TESTTMP)/test_nilpy_isubimp126 | diff -u test/test_nilpy_init_subclass_imported.expected -
 	./$(COMPILER) test/test_nilpy_override_default_any_receiver.npy $(TESTTMP)/test_nilpy_ovrdef126

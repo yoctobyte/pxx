@@ -1,0 +1,39 @@
+# a lambda in a comprehension whose default has the loop variable's name; a name bound to two classes
+def m(fs): return [f(10) for f in fs]
+print(m([lambda x, i=i: x + i for i in range(3)]))
+a = [lambda x, i=i: x + i for i in range(3)]
+print(m(a))
+fs = []
+for i in range(3): fs.append(lambda x, i=i: x + i)
+print(m(fs))
+print(m([lambda x, k=i: x + k for i in range(3)]))
+print(m([(lambda x, i=i: x + i) for i in [0, 1, 2]]))
+print(m([lambda x: x + i for i in range(3)]))
+d = {n: (lambda x, n=n: x * n) for n in [1, 2]}
+print(d[1](5), d[2](5))
+def f():
+    return [lambda x, i=i: x + i for i in range(3)]
+print(m(f()))
+def g():
+    r = [lambda x, i=i, j=2: x + i * j for i in range(3)]
+    return m(r)
+print(g())
+print([(lambda i: i * 2)(i) for i in range(3)], [[(lambda j, i=i: i + j)(1) for j in range(2)] for i in range(2)])
+print([f() for f in [lambda i=i: i for i in range(3)]])
+
+class Box:
+    def __init__(self, v): self.v = v
+    def dup(self): return Box(self.v + 1)
+d = b"abc"
+print(len(d))
+for w in (15, 31):
+    d = Box(w)
+    e = d.dup()
+    print(e.v, d.v)
+def f():
+    q = [1]
+    for i in range(2):
+        q = Box(i)
+        print(q.dup().v)
+f()
+

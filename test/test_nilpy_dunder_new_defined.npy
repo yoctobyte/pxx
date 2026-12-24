@@ -1,0 +1,80 @@
+# __new__ of an ordinary class
+class S:
+    _i = None
+    def __new__(cls, *a):
+        if cls._i is None:
+            cls._i = super().__new__(cls)
+        return cls._i
+    def __init__(self, v=0): self.v = v
+a = S(1); b = S(2)
+print(a is b, a.v)
+class P:
+    def __new__(cls, x):
+        o = object.__new__(cls)
+        o.x = x
+        return o
+print(P(3).x)
+
+class Point:
+    def __new__(cls, x, y=0):
+        print("new", cls.__name__, x, y)
+        o = super(Point, cls).__new__(cls)
+        o.tag = "t"
+        return o
+    def __init__(self, x, y=0):
+        self.x = x; self.y = y
+    def total(self): return self.x + self.y
+class Sub(Point):
+    def total(self): return -super().total()
+class Sub2(Point):
+    def __new__(cls, *args, **kw):
+        o = super().__new__(cls, *args, **kw)
+        o.extra = len(args)
+        return o
+p = Point(1, y=2); print(p.total(), p.tag)
+print(Sub(3).total(), type(Sub(3)).__name__)
+q = Sub2(4, 5); print(q.extra, q.x, isinstance(q, Point))
+class Cache:
+    pool = {}
+    def __new__(cls, key):
+        if key in cls.pool: return cls.pool[key]
+        o = object.__new__(cls); cls.pool[key] = o; o.n = 0
+        return o
+a = Cache("a"); a.n += 1; b = Cache("a"); print(b.n, a is b, len(Cache.pool), Cache("z") is a)
+class Shape:
+    def __new__(cls, kind=None):
+        if cls is Shape and kind == "sq": return super().__new__(Square)
+        return super().__new__(cls)
+    def name(self): return "shape"
+class Square(Shape):
+    def __init__(self, kind=None): self.k = kind
+    def name(self): return "square"
+print(Shape().name(), Shape("sq").name(), Shape("sq").k, Square("w").k)
+class Odd:
+    def __new__(cls): return 42
+print(Odd() + 1)
+for c in [Point, Odd]:
+    print(type(c(*([1] if c is Point else []))).__name__)
+class Single:
+    __inst = None
+    def __new__(cls, *a, **k):
+        if Single.__inst is None: Single.__inst = super().__new__(cls)
+        return Single.__inst
+print(Single() is Single())
+class A:
+    def __init__(self): self.v = 1
+x = A.__new__(A); x.v = 5; print(x.v, isinstance(x, A))
+def make(n): return [Point(i) for i in range(n)]
+print(sum(p.x for p in make(3)))
+
+class P:
+    def __new__(cls, x):
+        o = super().__new__(cls)
+        return o
+    def __init__(self, x): self.x = x
+class S(P):
+    def __new__(cls, *a):
+        o = super().__new__(cls, *a)
+        return o
+print(S(4).x)
+

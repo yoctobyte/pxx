@@ -1,0 +1,35 @@
+# max(a, b, key=f), *args with an annotation, a class using most of its dunders
+print(max("apple", "fig", key=len))
+print(max("apple", "fig", "kiwi", key=lambda s: s[-1]), min(3, -5, 1, key=abs), max(1, 2.5), max([1], [2], key=sum))
+xs = ["aa", "b"]
+print(max(*xs, key=len), min(*xs, "ccc", key=len))
+
+def ann(a: int, b: "str" = "x", *c: float, **d: dict[str, int]) -> dict: return {"a": a, "b": b, "c": c, "d": d}
+print(ann(1), ann(1, "q", 2.0, z=[1]))
+class A:
+    def f(self, *xs: "int | None", key: str = "k", **kw: object) -> int: return len(xs), key, kw
+print(A().f(1, 2, key="z", q=1))
+
+class Temp:
+    def __init__(self, c): self.c = c
+    @property
+    def f(self): return self.c * 9 / 5 + 32
+    @f.setter
+    def f(self, v): self.c = (v - 32) * 5 / 9
+    @f.deleter
+    def f(self): self.c = 0
+    @staticmethod
+    def of(s): return Temp(float(s))
+    def __eq__(self, o): return isinstance(o, Temp) and self.c == o.c
+    def __lt__(self, o): return self.c < o.c
+    def __hash__(self): return hash(self.c)
+    def __repr__(self): return f"Temp({self.c!r})"
+    def __add__(self, o): return Temp(self.c + (o.c if isinstance(o, Temp) else o))
+    __radd__ = __add__
+    def __neg__(self): return Temp(-self.c)
+    def __iadd__(self, n): self.c += n; return self
+t = Temp(100)
+print(t.f); t.f = 32; print(t, -t, t + 1, 1 + t, sum([Temp(1), Temp(2)]))
+t += 5; print(t, Temp.of("3") == Temp(3.0), sorted([Temp(3), Temp(1)]), min(Temp(3), Temp(1)), len({Temp(1), Temp(1)}))
+del t.f; print(t, Temp(1) != Temp(2), t == 3)
+

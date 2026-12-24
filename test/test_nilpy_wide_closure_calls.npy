@@ -1,0 +1,28 @@
+# nine and more arguments to a closure, starred and written out
+def o(z):
+    def fn(a0, a1, a2, a3, a4, a5, a6, a7, a8):
+        return (z, a0, a1, a2, a3, a4, a5, a6, a7, a8)
+    return fn
+for z in (77, "s", 1.5, [1]):
+    print(o(z)(*[1, 2, 3, 4, 5, 6, 7, 8, 9]), o(z)(1, 2, 3, 4, 5, 6, 7, 8, "n"))
+g = o(3); print(g(9, 8, 7, 6, 5, 4, 3, 2, 1))
+def r(z):
+    def f(a, *r): return z, a, r
+    def h(*r): return z, r
+    def d(a, b, c, d, e, f, g, h, i=9, j="j"): return z, a, h, i, j
+    def w(a, b, c, d, e, f, g, h, i, j, k, l): return z, a, l
+    return f, h, d, w
+f, h, d, w = r("Z")
+print(f(1, 2, 3, 4, 5, 6, 7, 8, 9, 10), h(1, 2, 3, 4, 5, 6, 7, 8, 9))
+print(d(1, 2, 3, 4, 5, 6, 7, 8), d(1, 2, 3, 4, 5, 6, 7, 8, 0), d(1, 2, 3, 4, 5, 6, 7, 8, 0, j=5))
+print(w(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12), w(*range(12)), w(1, 2, 3, 4, 5, 6, 7, 8, 9, k=1, l=2, j=3))
+def pl(a, b, c, d, e, f, g, h, i=1, j=2): return a, i, j
+def ps(a, *r): return a, len(r)
+for q in (pl, ps): print(q(1, 2, 3, 4, 5, 6, 7, 8), q(1, 2, 3, 4, 5, 6, 7, 8, 9), q(1, 2, 3, 4, 5, 6, 7, 8, 9, 10))
+for q, n in ((g, 8), (g, 10), (w, 11), (w, 13), (pl, 11), (pl, 7), (pl, 13)):
+    try: q(*range(n)); print("no error")
+    except TypeError: print("TypeError", n)
+for q in (g, w, pl):
+    try: q(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13); print("no error")
+    except TypeError: print("TypeError")
+

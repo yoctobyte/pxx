@@ -518,6 +518,8 @@ procedure PXXClassRunDestructor(inst: Pointer);
   normally answer this question).
   feature-nilpy-callable-value-unified-dispatch }
 function PXXObjIsBoundPair(p: Pointer): Boolean;
+{ ...and one of the closure objects pyeval makes }
+function PXXObjIsClosure(p: Pointer): Boolean;
 function PXXObjIsInstance(p: Pointer): Boolean;
 { COM/ARC interface ARC helpers dispatch through the IMT via an indirect call,
   which the ESP (xtensa/riscv32) backends cannot lower yet; ESP has no COM
@@ -4665,6 +4667,11 @@ begin
                      (Int64(p) >= HeapLow + 24) and (Int64(p) < HeapHigh);
 end;
 
+function PXXObjIsClosure(p: Pointer): Boolean;
+begin
+  PXXObjIsClosure := (p <> nil) and PXXObjPlausible(p) and
+                     (PMachineWord(Int64(p) - 8)^ = PXX_OBJ_MAGIC_RAW2);
+end;
 function PXXObjIsBoundPair(p: Pointer): Boolean;
 begin
   PXXObjIsBoundPair := (p <> nil) and PXXObjPlausible(p) and

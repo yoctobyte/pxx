@@ -499,7 +499,7 @@ begin
   k := Length(Result);
   while (k > 0) and (Result[k] <> '.') do Dec(k);
   if k > 0 then Result := Copy(Result, k + 1, Length(Result) - k);
-  if Copy(Result, 1, 6) = '$pylam' then
+  if (Copy(Result, 1, 6) = '$pylam') or (Copy(Result, 1, 8) = '_pxxkwl_') then
   begin
     Result := '<lambda>';
     Exit;

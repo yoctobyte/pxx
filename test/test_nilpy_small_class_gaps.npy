@@ -1,0 +1,38 @@
+# super().__repr__() and other of object's own, names of methods, a class attribute's update(k=v)
+class C:
+    d = {"a": 1}
+    s = {1}
+C.d.update({"b": 2})
+x = C.d
+x.update(c=3)
+C().d.update(z=3)
+print(C.d)
+
+class C:
+    def go(self): return 1
+    @staticmethod
+    def st(): return 2
+print(C().go.__name__)
+g = C().go
+print(g.__name__)
+print(C.go.__name__)
+
+class A: pass
+print(A.__module__, A().__module__)
+
+class A:
+    def __init__(self): self.x = 1
+    def __repr__(self): return "A" + super().__repr__()[:1]
+    def __eq__(self, o): return super().__eq__(o) is True or self.x == o.x
+    def __str__(self): return super().__str__()[0]
+print(repr(A()), str(A()), A() == A())
+
+class A:
+    def __hash__(self): return super().__hash__()
+    def __ne__(self, o): return super().__ne__(o)
+    def __eq__(self, o): return super().__eq__(o)
+a = A(); b = A()
+print(a == a, a == b, a != a, a != b, len({a, b, a}))
+import sys
+print(A.__hash__.__name__, A.__module__, a.__module__)
+

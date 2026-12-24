@@ -1,0 +1,75 @@
+# a function assigned to a class from outside, or in its body, is a method of its instances
+class C:
+    def __init__(self, n): self.n = n
+def go(self, k=2): return self.n * k
+C.go = go
+print(C(3).go(), C(3).go(5), C(3).go(k=4))
+
+class C2:
+    def __init__(self, n): self.n = n
+class D(C2): pass
+def go2(self, *a, k=2): return self.n * k, a
+C2.go2 = go2
+C2.la = lambda self: self.n + 100
+def run(o): return o.go2(1, k=3), o.la()
+print(run(C2(1)), run(D(2)))
+xs = [C2(5)]
+print(xs[0].go2(), xs[0].la())
+m = xs[0].go2
+print(m(7), C2.go2(xs[0], 8))
+class E: pass
+def deco(c):
+    c.describe = lambda self: "I am " + type(self).__name__
+    return c
+@deco
+class F: pass
+print(F().describe())
+
+class C:
+    def __init__(self, n): self.n = n
+    def old(self): return "old"
+def anyargs(*a, **k): return len(a), sorted(k)
+C.many = anyargs
+def new(self): return "new " + str(self.n)
+c = C(4)
+print(c.many(1, 2, z=3), new(c))
+def mk(z):
+    def inner(self, q=1): return self.n + z + q
+    return inner
+C.cl = mk(100)
+print(c.cl(), c.cl(5), c.cl(q=7))
+C.val = 12
+print(c.val, type(c.cl).__name__, type(C.many).__name__)
+c.own = lambda x: x * 2
+print(c.own(4))
+class T:
+    helper = anyargs
+    k = len
+print(T().helper(1), T().k([1, 2]))
+def count(self):
+    i = 0
+    while i < self.n:
+        yield i
+        i += 1
+C.count = count
+print(list(c.count()))
+try: c.cl(1, 2, 3)
+except TypeError as e: print("TE")
+
+def go3(self, x=0): return type(self).__name__, x
+class C3:
+    on = None
+C3.on = go3
+class D3:
+    on = go3
+class E3:
+    on = None
+    def fire(self): return self.on(3)
+    def rd(self): f = self.on; return f(4)
+E3.on = go3
+print(D3().on(1))
+print(E3().fire())
+print(E3().rd())
+print(E3().on(5))
+print(C3().on(2))
+

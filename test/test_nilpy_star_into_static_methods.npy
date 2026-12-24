@@ -1,0 +1,59 @@
+# a starred call of a static or class method, through the class or a value
+class P:
+    @staticmethod
+    def mk(c, n): return c.__name__, n
+class Q:
+    @staticmethod
+    def mk(c, n): return c.__name__, n + 1
+    @classmethod
+    def cm(cls, n): return cls.__name__, n
+def f(c): return c.mk(c, 1)
+print(f(P), f(Q))
+def g(c, *a, **k): return c.mk(c, *a, **k)
+print(g(P, 3), g(Q, n=4))
+h = [P, Q][1]
+print(h.mk(P, 1), h.cm(5))
+r = P.mk
+print(r(Q, 3))
+try: h.nope()
+except AttributeError as e: print(e)
+
+class P:
+    @staticmethod
+    def mk(c, *n): return c, n
+    @staticmethod
+    def fx(c, d): return c, d
+    @classmethod
+    def cm(cls, *a, **k): return cls.__name__, a, k
+a = [1, 2]
+print(P.mk(5, 6, 7))
+print(P.mk(*a))
+print(P.mk(5, *a))
+print(P.fx(*a), P.cm(*a), P.cm(1, *a, z=2), P.cm(**{"q": 1}))
+
+class P:
+    @staticmethod
+    def mk(cls, x):
+        print("P.mk", x)
+        return x
+class S(P):
+    @staticmethod
+    def mk(cls, *a):
+        print("S.mk", a)
+        return P.mk(cls, a[0])
+def go(c, *a, **k): return c.mk(c, *a, **k)
+print(S.mk(S, 1))
+print(go(P, 2))
+print(go(S, 3))
+
+class A:
+    def __init__(self, n=1): self.n = n
+class B:
+    def __init__(self, a, b): self.n = a + b
+def re(o, *a): o.__init__(*a); return o.n
+print(re(A()), re(A(), 5), re(B(1, 2), 3, 4))
+x = A(9)
+x.__init__(3); print(x.n)
+for o in [A(), B(0, 0)]:
+    o.__init__(*([7] if type(o) is A else [7, 8])); print(o.n)
+

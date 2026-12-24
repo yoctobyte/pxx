@@ -1,0 +1,99 @@
+# a method replaced on an instance, on its class or in the constructor
+class C:
+    def m(self): return 1
+c = C()
+c.m = lambda: 5
+print(c.m())
+def go(o): return o.m()
+print(go(c), go(C()))
+
+class C:
+    def __init__(self, cb=None):
+        if cb: self.on = cb
+    def on(self, x): return "default", x
+    def fire(self): return self.on(3)
+print(C().fire(), C(lambda x: ("cb", x)).fire())
+
+class C:
+    def m(self): return 1
+    def twice(self): return self.m() * 2
+class D(C):
+    pass
+c = C(); d = D()
+c.m = lambda: 5
+print(c.m(), c.twice(), d.m(), C().m())
+f = c.m
+print(f())
+def go(o): return o.m()
+print(go(c), go(d))
+print([x.m() for x in [c, d]])
+del c.m
+print(c.m(), c.twice())
+
+class C:
+    def __init__(self): self.n = 7
+    def m(self): return 1
+    def twice(self): return self.m() * 2
+class D(C):
+    pass
+class E(C):
+    def m(self): return 30
+old = C.m
+def new(self): return self.n + 10 * old(self)
+C.m = new
+print(C().m(), C().twice(), D().m(), E().m(), E().twice())
+C.m = old
+print(C().m(), D().twice())
+
+class Base:
+    """doc"""
+    def __init__(self, hook=None):
+        self.log = []
+        if hook is not None:
+            self.hook = hook
+    def hook(self, *a, **k):
+        self.log.append(("base", a, sorted(k)))
+        return len(self.log)
+    def run(self):
+        return self.hook(1, 2, z=3), self.hook()
+class Kid(Base):
+    def hook(self, *a, **k):
+        return "kid", super().hook(*a, **k)
+print(Base().run(), Kid().run())
+print(Base(lambda *a, **k: ("L", a, k)).run())
+b = Base()
+orig = b.hook
+def wrap(*a, **k):
+    return "wrapped", orig(*a, **k)
+b.hook = wrap
+print(b.run(), b.log)
+class Net:
+    def get(self, u): return "real " + u
+    def both(self): return [self.get(u) for u in ["a", "b"]]
+def test():
+    n = Net()
+    saved = Net.get
+    Net.get = lambda self, u: "fake " + u
+    try:
+        r = n.both()
+    finally:
+        Net.get = saved
+    return r, n.both()
+print(test())
+class T:
+    def on_a(self): return "a"
+    def on_b(self): return "b"
+t = T()
+setattr(t, "on_a", lambda: "A")
+print(t.on_a(), t.on_b(), getattr(t, "on_a")(), hasattr(t, "on_a"))
+class G:
+    n = 2
+    def items(self):
+        for i in range(self.n):
+            yield i
+g = G()
+print(list(g.items()))
+g.items = lambda: iter([9])
+print(list(g.items()), sorted(G().items()))
+print(Net.get.__name__)
+

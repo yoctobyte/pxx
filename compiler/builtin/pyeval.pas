@@ -439,6 +439,10 @@ function pydyn_methd(const recv: Variant; const name: AnsiString;
   formatted, anything else has its own method called. }
 function pyfmt_call(const c: Variant): Variant;
 
+{ `__new__` of an ordinary class (compiler/pysub.inc, PySubNew) }
+function pynew_raw(const cls: Variant): Variant;
+function pynew_init(const o, cls: Variant): Boolean;
+
 implementation
 
 const
@@ -3501,6 +3505,7 @@ var o: PClosureObj;
 begin
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   { The interpreter becomes reachable HERE and nowhere else. NOT in
     pyboundfn_new beside the other two: a bound compiled fn is machine code
     and needs no evaluator, and installing it there would root the tree for
@@ -3709,6 +3714,7 @@ begin
     a lifted bound-fn without ever building an interpreted closure. }
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   PyBoundFnSigHook := @PyBoundFnSigOf;   { f.__name__ on a lifted bound-fn }
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   o := PBoundFnObj(PXXObjAllocRaw2(SizeOf(TBoundFnObj)));
@@ -3952,6 +3958,7 @@ begin
     without ever making a closure (a nested def called in place) }
   PXXObjFinalizeHook := @PyObjFinalize;
   PyClosureFinalizeHook := @PyEvalClosureFree;
+  PyCallListHook := @pyvar_callv_kw_star;
   c := PPyOwnedCell(PXXObjAllocRaw2(SizeOf(TPyOwnedCell)));
   c^.Payload[0] := 0;
   c^.Payload[1] := 0;
@@ -4609,6 +4616,44 @@ begin
   Result := PyBoxObjNew(inst);
 end;
 
+function pynew_raw(const cls: Variant): Variant;
+begin
+  Result := PyClassRefNewRaw(cls);
+end;
+
+{ does what `__new__` of cls answered get an __init__? }
+function pynew_init(const o, cls: Variant): Boolean;
+var c: PClassRTTI; p: Pointer;
+begin
+  pynew_init := False;
+  if (PPyRec(@o)^.VType <> 7) or (PPyRec(@o)^.Payload = 0) then Exit;
+  c := GetInstanceRTTI(Pointer(NativeInt(PPyRec(@o)^.Payload)));
+  p := Pointer(NativeInt(PPyRec(@cls)^.Payload));
+  if PyFindMethCI(c, '__init__') = nil then Exit;
+  while (c <> nil) and (Pointer(c) <> p) do c := PClassRTTI(c^.ParentRTTI);
+  pynew_init := c <> nil;
+end;
+
+type TPxxMake = function(hid: Pointer; const cls: Variant; a: TPyList; k: TPyDict): Variant;
+
+function PyClassMake(mi: PMethInfo; const cb: Variant; kwNames, kwVals: TPyList;
+                     nPos: Integer; const av: TPyCtorArgv; kwAll: TPyDict): Variant;
+{ construct through _pxx_make, the static method compiler/pysub.inc's PySubNew writes }
+var a: TPyList; k: TPyDict; i: Integer; f: TPxxMake;
+begin
+  a := TPyList.Create;
+  a.FKind := PYSEQ_TUPLE;
+  for i := 0 to nPos - 1 do a.append(av[i]);
+  k := TPyDict.Create;
+  if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do k.store(kwNames.at(i), kwVals.at(i));
+  if kwAll <> nil then k.update(kwAll);
+  f := TPxxMake(mi^.Code);
+  Result := f(Pointer(NativeInt(PPyRec(@cb)^.Payload)), cb, a, k);
+  PXXObjRelease(Pointer(a));
+  PXXObjRelease(Pointer(k));
+end;
+
 { The PYSIG record of a reflected method -- names, ReqN/TotN, defaults -- or
   nil when it has none. It rides as ONE EXTRA WORD after the `arity` kinds and
   `arity` names (RTTI_METH_FLAG_HASSIG); `n` is the user arity, Self excluded. }
@@ -4662,6 +4707,13 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  mi := PyFindMethCI(cls, '_pxx_make');
+  if mi <> nil then
+  begin
+    res := PyClassMake(mi, cb, nil, nil, nargs, av, kwd);
+    if kwd <> nil then PXXObjRelease(Pointer(kwd));
+    Exit;
+  end;
   n := 0;
   starIdx := -1;
   kwIdx := 0;
@@ -4804,6 +4856,12 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  mi := PyFindMethCI(cls, '_pxx_make');
+  if mi <> nil then
+  begin
+    res := PyClassMake(mi, cb, kwNames, kwVals, nPos, av, nil);
+    Exit;
+  end;
   mi := PyFindMethCI(cls, '__init__');
   nkw := 0;
   if kwNames <> nil then nkw := kwNames.count;
@@ -7861,6 +7919,8 @@ var
   i, cut, nargs, first, nPos: Integer;
   rest: AnsiString;
   i1, i2: Int64;
+  isCls, found: Boolean;
+  fake: Pointer;
 begin
   Result := pynone;
   nargs := 0;
@@ -7916,7 +7976,7 @@ begin
     end;
     if args = nil then posArgs.Free;
   end;
-  if obj = nil then
+  if (obj = nil) and (PPyRec(@recv)^.VType <> 11) then
     raise AttributeError.Create('''' + PyVarTypeNameOf(recv) +
       ''' object has no attribute ''' + name + '''');
 
@@ -7955,17 +8015,30 @@ begin
         end;
       end;
     end;
-  cls := GetInstanceRTTI(obj);
   mi := nil;
+  isCls := obj = nil;
+  if isCls then
+  begin
+    { a class: its static and class methods, looked up as an instance's are,
+      through a word that names its VMT }
+    cls := PClassRTTI(Pointer(NativeInt(PPyRec(@recv)^.Payload)));
+    fake := cls^.VMTPtr;
+    obj := @fake;
+  end
+  else cls := GetInstanceRTTI(obj);
   if cls <> nil then mi := PyFindMethCI(cls, name);
+  if isCls and (mi <> nil) and ((mi^.Flags and 4) = 0) then mi := nil;
   { A method that COLLECTS (`*args`, `**kwargs`): PyHostCall fills slots one for
     one and would hand the first surplus argument over as the tuple. The bound
     value knows how to pack, so the call goes through that. }
-  if (mi <> nil) and
+  if isCls and (mi = nil) or
+     (mi <> nil) and
      (((mi^.Flags shr 8) and 255 <> 0) or
       (PySigKwSlot(PyMethSig(mi, Integer(mi^.Arity) - 1)) >= 0)) then
   begin
-    cb := pydynattr_get_v(recv, name);
+    found := False;
+    if isCls and (mi <> nil) then cb := PyBindMethOf(obj, name, found);
+    if not found then cb := pydynattr_get_v(recv, name);
     posArgs := TPyList.Create;
     kn := TPyList.Create;
     kv := TPyList.Create;

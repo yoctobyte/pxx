@@ -1,0 +1,15 @@
+# a lambda with a statement behind it on the line
+class C: pass
+def g(x): return x
+d = C()
+f = g
+for i in range(3):
+    f = g; d.on2 = lambda q: [f(q)]; e = d.on2(1)
+print(e)
+
+def g(x): return x
+f = g; h = lambda q: [f(q)]; e = h(1)
+print(e)
+h = lambda *a, **k: 0
+print(h.__name__)
+

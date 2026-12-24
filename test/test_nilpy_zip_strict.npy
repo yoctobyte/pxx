@@ -1,0 +1,10 @@
+# zip(strict=True)
+def go(xs, ys):
+    for a, b in zip(xs, ys, strict=True): print(a, b)
+go([1], [2])
+try: go([1, 2], [3])
+except ValueError as e: print(e)
+try: go([1], [3, 4])
+except ValueError as e: print(e)
+print(list(zip([1], [2], strict=True)))
+

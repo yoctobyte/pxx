@@ -1,0 +1,9 @@
+apple
+kiwi 1 2.5 [2]
+aa b
+{'a': 1, 'b': 'x', 'c': (), 'd': {}} {'a': 1, 'b': 'q', 'c': (2.0,), 'd': {'z': [1]}}
+(2, 'z', {'q': 1})
+212.0
+Temp(0.0) Temp(-0.0) Temp(1.0) Temp(1.0) Temp(3)
+Temp(5.0) True [Temp(1), Temp(3)] Temp(1) 1
+Temp(0) True False

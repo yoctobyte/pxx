@@ -9258,6 +9258,19 @@ begin
   Result := n = 1;
 end;
 
+function PyRebindsName(node: Integer): Boolean;
+{ Is the node a variable that is bound more than once? }
+var i, n: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (ASTKind[node] <> AN_IDENT) or (ASTIVal[node] < 0) or not NilPyUserCode then Exit;
+  nm := Syms[ASTIVal[node]].Name;
+  n := 0;
+  for i := PyScanLo to MainProgramTokCount - 1 do
+    if PyTokIsBindOf(i, nm) then Inc(n);
+  Result := n > 1;
+end;
+
 { A module-level `B = A` binds a SECOND NAME to a class, and CPython lets that
   name stand everywhere the class name can — including as a BASE:
   `B = A` then `class P(B)`.
@@ -9719,6 +9732,47 @@ begin
     end;
 end;
 
+function PyTokIsFnValue(k: Integer): Boolean;
+{ Is the value at token k a lambda, or the whole of it the name of a def (bare,
+  or a class's: `C.run`)? }
+var j, e: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if Tokens[k].Kind <> tkIdent then Exit;
+  if TokenCaseEqual(k, 'lambda') then begin Result := True; Exit; end;
+  e := k;
+  if (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) then e := k + 2;
+  if not (Tokens[e + 1].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent]) then Exit;
+  nm := GetTokenStr(e);
+  for j := 0 to MainProgramTokCount - 2 do
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) and (GetTokenStr(j + 1) = nm) then
+    begin Result := True; Exit; end;
+end;
+
+function PyAttrHoldsFn(const nm: AnsiString): Boolean;
+{ Is a function assigned to an attribute nm of a class: `nm = go` in its body,
+  or `C.nm = go`? Then a read through an instance has to bind it. }
+var i, k: Integer; atLine: Boolean;
+begin
+  Result := Pos(':' + nm + ':', PyReNames) > 0;    { PySubReassigned's }
+  if Result then Exit;
+  for i := 1 to MainProgramTokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) and
+       PyTokIsFnValue(i + 2) then
+    begin
+      k := i;
+      if Tokens[i - 1].Kind = tkDot then
+      begin
+        if (i < 2) or (Tokens[i - 2].Kind <> tkIdent) or (FindUClass(GetTokenStr(i - 2)) < 0) then Continue;
+        Result := True;
+        Exit;
+      end;
+      { a line of a class body: the nearest line of less indent is `class` }
+      atLine := Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent];
+      if atLine and PySubInClassBody(k, 0) then begin Result := True; Exit; end;
+    end;
+end;
+
 function PyClsAttrOvrGet(baseNode: Integer; const fname: AnsiString;
                          gsym: Integer): Integer;
 { `inst.attr` for a class attribute with per-instance overrides — Python's
@@ -9763,7 +9817,7 @@ begin
   n := 0;
   for a0 := 0 to ClassVarCount - 1 do
     if GetTokenStrFromRaw(ClassVarNOff[a0], ClassVarNLen[a0]) = fname then Inc(n);
-  if (n > 1) or PyClsAttrNamedTwice(fname) then boxCall := PyMakeClsAttrInstGet(baseNode, fname);
+  if (n > 1) or PyClsAttrNamedTwice(fname) or PyAttrHoldsFn(fname) then boxCall := PyMakeClsAttrInstGet(baseNode, fname);
   if boxCall < 0 then
   begin
     slotN := AllocNode(AN_IDENT);
@@ -12001,6 +12055,15 @@ begin
   noParens := PyCtorNoParens;
   PyCtorNoParens := False;   { one construction only — never inherited inwards }
   Next;
+  if (not noParens) and (PyNewNames <> ':') and (FindUMeth(ci, '_pxx_make') >= 0) then
+  begin
+    { it has a __new__ (PySubNew) }
+    node := AllocNode(AN_CLASSREF);
+    ASTIVal[node] := ci;
+    ASTTk[node] := Ord(tyPointer);
+    Result := PyMakeDynCall(PyCallProc1('PyBoxClassRef', node));
+    Exit;
+  end;
   if not noParens then Expect(tkLParen, '(');
   node := AllocNode(AN_CALL);
   ASTIVal[node] := -Ord(tkGetMem);
@@ -13213,8 +13276,8 @@ end;
   finished", which is exactly what True means to the caller.
   refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops }
 function PyParseFactorPrefix: Boolean;
-var tpObjNode, tpBlobNode, tpCallNode: Integer;
-    sdName: AnsiString;
+var tpObjNode, tpBlobNode, tpCallNode, sdArg: Integer;
+    sdName: AnsiString; sdOwn: Boolean;
     tpTk: TTypeKind;
 begin
   Result := True;
@@ -13351,7 +13414,29 @@ begin
     else if (CurSelfClass < REC_UCLASS_BASE) or (UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
             (FindUMeth(UClsParent[CurSelfClass - REC_UCLASS_BASE], '__prop_get_' + sdName) < 0) then
       Expect(tkLParen, '(');
-    CurASTNode := PyMakeSuperCall(sdName);
+    { object's own }
+    sdOwn := (CurSelfClass >= REC_UCLASS_BASE) and (PyProgSym('self') >= 0) and
+             ((UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0) or
+              (FindUMeth(UClsParent[CurSelfClass - REC_UCLASS_BASE], sdName) < 0));
+    if sdOwn and
+       ((sdName = '__repr__') or (sdName = '__str__') or (sdName = '__hash__')) and (CurTok.Kind = tkRParen) then
+    begin
+      Next;
+      CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
+                                PyForceVariant(PyMakeIdent(PyProgSym('self'))));
+    end
+    else if sdOwn and ((sdName = '__eq__') or (sdName = '__ne__')) then
+    begin
+      PyParseBoolExpr;
+      sdArg := AllocNode(AN_ARG);
+      ASTLeft[sdArg] := PyForceVariant(CurASTNode);
+      ASTRight[sdArg] := -1;
+      Expect(tkRParen, ')');
+      CurASTNode := PyCallProc1('pysuper_' + Copy(sdName, 3, Length(sdName) - 4),
+                                PyForceVariant(PyMakeIdent(PyProgSym('self'))));
+      ASTRight[ASTLeft[CurASTNode]] := sdArg;
+    end
+    else CurASTNode := PyMakeSuperCall(sdName);
     if CurASTNode < 0 then
       Error('Nil Python: super().' + sdName + ' — no such method on the parent class');
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
@@ -15677,12 +15762,13 @@ begin
     bound, so `def b():` capturing an enclosing local read its captures out of
     the dead parent frame and printed an address
     (bug-nilpy-escaping-closure-captures-unbound-unless-arity-is-one).
-    Past eight, there is still no way to pass the arguments — WARN rather than
+    Past eight the arguments go by the layout word (pyboundfn_setstar), and
+    past its sixteen there is still no way to pass them — WARN rather than
     silently produce that wrong value. }
-  if (nOwn > 8) or ((nP > 16) and ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0))) then
+  if nP > 16 then
   begin
     PyWarnUnbindableClosure(procIdx, 'it takes ' + PyIntLiteralText(nOwn) +
-                            ' arguments and the call bridge marshals at most 8');
+                            ' arguments and the call bridge marshals at most 16');
     Exit;
   end;
   { The ceiling is the bound-fn object's slot array (PY_MAX_CAPS of them), not
@@ -15786,7 +15872,7 @@ begin
     defaults note below records. }
   starPi := FindProc('pyboundfn_setstar');
   if (starPi >= 0) and (procIdx >= 0) and (procIdx < ProcCount) and
-     ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0)) then
+     ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0) or (nP > 8)) then
   begin
     argA := AllocNode(AN_ARG);
     ASTLeft[argA] := node;
@@ -20605,6 +20691,18 @@ begin
   end;
   while CurTok.Kind <> tkRParen do
   begin
+    { a ninth argument: the dispatchers with a slot for each end at eight }
+    if isNilPy and (starSym < 0) and (kwNamesSym < 0) and (n >= 8) then
+    begin
+      starSym := PyNewContainerTemp('TPyList', 'dynargs');
+      starN := argsHead;
+      while starN >= 0 do
+      begin
+        PyContainerCall1(starSym, 'TPyList', 'append', ASTLeft[starN], -1);
+        starN := ASTRight[starN];
+      end;
+      argsHead := -1; lastArg := -1;
+    end;
     { `fn(*xs)` through a callable VALUE. There is no signature here to expand
       into or pack for, so EVERY positional argument goes into one list and the
       arity is decided when the call runs (PyStarDynCall). The first star is
@@ -23051,7 +23149,7 @@ begin
   Result := False;
   if nm = '' then Exit;
   { a generator method's twin (PySubGenMethods) stands in for it as a value }
-  if Copy(nm, 1, 9) = '__pxxgen_' then
+  if (Copy(nm, 1, 9) = '__pxxgen_') or (nm = '_pxx_new') or (nm = '_pxx_make') then
   begin
     Result := True;
     Exit;
@@ -25516,6 +25614,33 @@ begin
     Result := not PyParamDefaultsSame(p1, p2, k);
 end;
 
+function PyStaticFamilyVaries(mmi, own: Integer): Boolean;
+{ The same question as PyOverridesVary's for a static or class method, which has
+  no place in the VMT: does a class below own redefine it with other parameters? }
+var c, d, j, pi, qi: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (mmi < 0) or not UMthIsStatic[mmi] or not UClsCaseSensFields[own] then Exit;
+  pi := UMthProc_[mmi];
+  if pi < 0 then Exit;
+  nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+  for c := 0 to UClsCount - 1 do
+  begin
+    if c = own then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if PyRawName(UMthNOff[j], UMthNLen[j]) = nm then
+      begin
+        qi := UMthProc_[j];
+        if (qi >= 0) and ((Procs[qi].ParamCount <> Procs[pi].ParamCount) or
+           (ProcPyStarIdx[qi] <> ProcPyStarIdx[pi]) or (ProcPyKwIdx[qi] <> ProcPyKwIdx[pi])) then
+        begin Result := True; Exit; end;
+      end;
+  end;
+end;
+
 function PyFamilyDefaultsDiffer(mmi, own: Integer): Boolean;
 { `o.go()` with nobody knowing o's class: does an override below class own have
   another default than method mmi? The default is the running function's. }
@@ -25668,9 +25793,22 @@ begin
         Exit;
       end;
     end;
+    { a class attribute that holds a function }
+    if isNilPy and PyAttrHoldsFn(mname) and (PyClsAttrOvrSlot(ci, mname) >= 0) then
+    begin
+      Result := PyMakeDynCall(PyClsAttrOvrGet(baseNode, mname, PyClsAttrOvrSlot(ci, mname)));
+      Exit;
+    end;
     { only a SUBCLASS has it: the static class is a bound, not the object's own
       (`Q().me().st(1)` where the inherited `me` returns self) }
     if isNilPy and PySubclassHasMethod(ci, mname) then
+    begin
+      Result := PyMakeDynMethCall(baseNode, mname);
+      Exit;
+    end;
+    { a name bound more than once has the class of one of its bindings }
+    { ...or `C.go = go` somewhere }
+    if isNilPy and (PyRebindsName(baseNode) or PyDynAttrEverAssigned(mname)) then
     begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
@@ -26484,6 +26622,12 @@ begin
     clsOwnRecv := (clsOwnMmi >= 0) and UMthIsStatic[clsOwnMmi] and
                   (UMthProc_[clsOwnMmi] >= 0);
   end;
+  { every class has a constructor }
+  if (CurTok.Kind = tkLParen) and (mname = '__init__') then
+  begin
+    Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
+    Exit;
+  end;
   { a family whose overrides take other parameters: one arm's signature does not
     serve the rest }
   if (CurTok.Kind = tkLParen) and not clsOwnRecv then
@@ -26493,7 +26637,8 @@ begin
       for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
         if UMthHidesInherited[k] and
            UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then mmi := k;
-      if PyOverridesVary(mmi, TokPos - 1) or PyFamilyDefaultsDiffer(mmi, i) then
+      if PyOverridesVary(mmi, TokPos - 1) or PyFamilyDefaultsDiffer(mmi, i) or
+         PyStaticFamilyVaries(mmi, i) then
       begin
         Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
         Exit;
@@ -34080,11 +34225,41 @@ procedure PyRenameIdentRange(lo, hi: Integer; const oldName, newName: AnsiString
   interned via PyStoredName (memoised: every renamed token in this range
   shares the one copy) rather than writing through a field that does not
   exist on the raw token record. }
-var k, newOff: Integer;
+var k, newOff, d, lamHead, lamEnd, colon: Integer; takes: Boolean;
 begin
   if (lo < 0) or (hi < 0) then Exit;
   newOff := -1;
+  lamHead := -1; lamEnd := -1; colon := -1; d := 0;
   for k := lo to hi - 1 do
+  begin
+    { a lambda with a parameter of the name: its body means that one, and only
+      the defaults in its header are evaluated here -- `lambda x, i=i: x + i` }
+    if (k > lamEnd) and (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'lambda') then
+    begin
+      lamEnd := PyLambdaSpan(k, oldName, takes) - 1;
+      if takes then
+      begin
+        lamHead := k;
+        colon := k + 1;
+        d := 0;
+        while (colon < hi) and not ((Tokens[colon].Kind = tkColon) and (d = 0)) do
+        begin
+          if Tokens[colon].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[colon].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          Inc(colon);
+        end;
+        d := 0;
+      end
+      else lamEnd := k;
+      Continue;
+    end;
+    if (lamHead >= 0) and (k <= lamEnd) then
+    begin
+      if k >= colon then Continue;
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+      if (d = 0) and ((k = lamHead + 1) or (Tokens[k - 1].Kind in [tkComma, tkStar])) then Continue;
+    end;
     if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Length(oldName)) and
        (GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen) = oldName) then
     begin
@@ -34117,6 +34292,7 @@ begin
       Tokens[k].SOffset := newOff;
       Tokens[k].SLen := Length(newName);
     end;
+  end;
 end;
 
 { A comprehension's loop-variable hidden name must be STABLE across repeated
@@ -55069,6 +55245,7 @@ begin
         the attribute may be declared on an ancestor of the class that is held.
         bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
       if PyClassKinUsedAsValueEx(ci, True) then caClassW := True;
+      if PyAttrHoldsFn(GetTokenStr(i)) then begin caClassW := True; caInstW := True; end;
       if caClassW then
         tk := PyClsAttrSlotType(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i), tk,
                                 PyClsAttrAnnIs(i, tk))
@@ -55260,6 +55437,7 @@ begin
       PyClsAttrWriteScan(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i),
                          caClassW, caInstW);
       if PyClassKinUsedAsValueEx(ci, True) then caClassW := True;
+      if PyAttrHoldsFn(GetTokenStr(i)) then begin caClassW := True; caInstW := True; end;
       PyClsAttrEnsureGlobal(ci, Tokens[i].SOffset, Tokens[i].SLen, tk, k,
                             caClassW and caInstW);
       if (not caClassW) and (FindUField(ci, GetTokenStr(i)) < 0) then
@@ -64615,7 +64793,30 @@ begin
               Exit;
             end;
 
+            if PyDynAttrEverAssigned(fieldName) then
+            begin
+              node := AllocNode(AN_CLASSREF);
+              ASTIVal[node] := ci;
+              ASTTk[node] := Ord(tyPointer);
+              Result := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), fieldName);
+              tk := tyVariant;
+              Exit;
+            end;
             Error('class method not found: ' + fieldName);
+          end;
+          { `C.make(*xs)` against declared parameters: how many xs has is known at
+            run time only }
+          if (mmi >= 0) and UMthIsStatic[mmi] and (CurTok.Kind = tkLParen) and UClsCaseSensFields[ci] and
+             (ProcPyStarIdx[UMthProc_[mmi]] < 0) and PyCallHasStarArgAt(TokPos - 1) then
+          begin
+            node := AllocNode(AN_CLASSREF);
+            ASTIVal[node] := ci;
+            ASTTk[node] := Ord(tyPointer);
+            node := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), fieldName);
+            tk := IntToTypeKind(ASTTk[node]);
+            recName := REC_NONE;
+            Result := node;
+            Exit;
           end;
           EnforceMethVis(mmi, fieldName);
           mpi := UMthProc_[mmi];
@@ -65808,7 +66009,7 @@ begin
           second spelling and never had it, so argparse's `args.fn(args)` on a
           __getattr__ Namespace was refused at compile time with "Namespace has
           no method fn", while `g = args.fn; g(args)` worked. }
-        if (CurTok.Kind = tkLParen) and (not PyDynAttrEverAssigned(fieldName)) and
+        if (CurTok.Kind = tkLParen) and (not PyDynAttrEverAssigned(fieldName)) and not PyRebindsName(node) and
            (FindUMeth(recName - REC_UCLASS_BASE, '__getattr__') < 0) then
         begin
           { ...unless a SUBCLASS declares it: late binding, see
@@ -70490,12 +70691,16 @@ begin
                 + 'module-level def has no receiver to bind. Write the method '
                 + 'in the class and decorate it with @classmethod, which is '
                 + 'supported. (staticmethod(f) IS supported.)');
+        argSeq := 0;
+        if (TokPos >= 3) and (Tokens[TokPos - 2].Kind = tkAssign) and (Tokens[TokPos - 3].Kind = tkIdent) and
+           PyAttrHoldsFn(GetTokenStr(TokPos - 3)) then argSeq := 1;
         Next; Expect(tkLParen, '(');
         { The argument reaches PyMakeFuncValue through the ordinary argument
           position, so a bare def NAME becomes a function VALUE here exactly as
           it does in `cb = handler`. }
         ParseExpr;
         Expect(tkRParen, ')');
+        if argSeq = 1 then CurASTNode := PyCallProc1('pystatic_fn', PyForceVariant(CurASTNode));
         LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         Exit;
       end
@@ -74653,6 +74858,18 @@ begin
             if CurTok.Kind <> tkLParen then
             begin
               CurASTNode := PyMakeBoundMethod(mpi, PyClassPtrNode(ci));
+              LastExprTk := tyVariant;
+              Exit;
+            end;
+            { `C.make(*xs)` against declared parameters: how many xs has is known
+              at run time only }
+            if UClsCaseSensFields[ci] and (ProcPyStarIdx[mpi] < 0) and PyCallHasStarArgAt(TokPos - 1) then
+            begin
+              mselfArg := AllocNode(AN_CLASSREF);
+              ASTIVal[mselfArg] := ci;
+              ASTTk[mselfArg] := Ord(tyPointer);
+              CurASTNode := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', mselfArg),
+                                              PyRawName(UMthNOff[mmi], UMthNLen[mmi]));
               LastExprTk := tyVariant;
               Exit;
             end;

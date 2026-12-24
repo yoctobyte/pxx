@@ -1087,6 +1087,7 @@ AN_DEREF Left p
 AN_DEREF Left ptrNode
 AN_DEREF Left scNode
 AN_DEREF Left slotAddr
+AN_DEREF Left valNode
 AN_DYN_COPY Left ASTLeft[argsHead]
 AN_DYN_COPY Left exprNode
 AN_DYN_COPY Left node

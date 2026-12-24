@@ -5972,6 +5972,7 @@ var
   PySetattrNames: AnsiString;  { `:A:B:`, the classes with a __setattr__, own or inherited (PySubSetattr) }
   PyDeleterNames: AnsiString; { `:x:y:`, the properties with a deleter, a method _pxxdel_x (PySubAccessors) }
   PyDescrNames: array[0..2] of AnsiString; { `:A:B:`, the classes with a __get__, __set__, __set_name__, own or inherited (PySubDescriptors) }
+  PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
   PyOpenFieldNames: AnsiString; { `:A:B:`, the classes whose fields a computed setattr may write (PySubOpenFields) }
   PyNtNames: AnsiString;  { ':P:Q:', the namedtuples the token pass wrote }

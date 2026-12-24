@@ -2158,11 +2158,16 @@ function pyvar_box(const v: Variant): Variant;   { box a value into a variant }
   stores these in its exec env; the pyeval interpreter reaches the receiver
   through env["vm"] rather than invoking them, so a stored bound method must
   merely not crash. }
+type
+  TPyCallListFn = function(const cb: Variant; args, kwNames, kwVals: TPyList): Variant;
+
 var
   { sys.getswitchinterval()'s answer. CPython's default until sys.setswitchinterval
     moves it; see that procedure for why the call is remembered and not refused. }
   PySwitchInterval: Double = 0.005;
   PyClosureFinalizeHook: TPyClosureFinalize;
+  { pyvar_callv_kw_star, set where a closure is made }
+  PyCallListHook: TPyCallListFn;
   { map/filter cursors must CALL the callable they stored, and the callable
     dispatch (PyCallKey1, which knows all four representations a NilPy callable
     has) lives in pyeval — which USES this unit, so it cannot be called from
@@ -2277,6 +2282,14 @@ function pyiter_next_or(it: TPyIter; const dflt: Variant): Variant;
 { Consume the REST of a cursor into a list — what list()/sorted()/sum()/`in`
   and a tuple-unpack target do with one. Leaves the cursor exhausted, which is
   the CPython-visible half of single consumption. }
+{ zip(.., strict=E): FStep = 1 marks the cursor }
+function pyzip_strict(it: TPyIter; const strict: Variant): TPyIter;
+{ super().__repr__() and the others where no class above defines them }
+function pysuper_repr(const o: Variant): AnsiString;
+function pysuper_str(const o: Variant): AnsiString;
+function pysuper_hash(const o: Variant): Int64;
+function pysuper_eq(const o, x: Variant): Variant;
+function pysuper_ne(const o, x: Variant): Variant;
 function pyiter_drain(it: TPyIter): TPyList;
 { A star OPERAND as a real list. `f(*xs)` where xs is a VARIANT — an
   unannotated parameter, a dict entry, a container element — cannot be decided
@@ -2418,6 +2431,8 @@ function pyiter_no_len(it: TPyIter): Int64;
   `TypeError: object of type 'map' has no len()` and going lazy is what makes
   that answer available (the umbrella's one behaviour removal). }
 
+function pystatic_fn(const v: Variant): Variant;
+function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
 function pybound_new(code, recv: Pointer; isFunc: Boolean): Variant;
 { The same pair for a callee that COLLECTS its surplus arguments — `def h(*a)`
   taken as a value. starIdx is the USER-space parameter index of the `*args`
@@ -7863,6 +7878,10 @@ begin
   Result := PyBoxByKind(a, k, found);
 end;
 
+{ A function a class attribute holds, read through an instance, is a method of
+  it (`C.go = go`); anything else is itself. }
+function PyBindSlotFn(obj: Pointer; const v: Variant): Variant; forward;
+
 function pyclsattr_inst_get(obj: Pointer; const name: AnsiString): Variant;
 { A class ATTRIBUTE read through an INSTANCE, resolved on the receiver's RUNTIME
   class. The compile-time route resolves it on the class that declares the
@@ -7890,6 +7909,7 @@ begin
   if not found then
     raise AttributeError.Create('class attribute ''' + name +
       ''' has a type this read cannot box');
+  Result := PyBindSlotFn(obj, Result);
 end;
 
 function PyQualTail(const s: AnsiString): AnsiString;
@@ -8020,6 +8040,7 @@ begin
     { ...then the fields the class DECLARES. A dynamic attribute shadows one of
       the same name, which is the CPython order (instance __dict__ first).
       bug-nilpy-a-bare-attribute-on-a-call-result-is-refused }
+    if (name = '__module__') and (obj <> nil) then begin Result := '__main__'; Exit; end;
     Result := PyDeclaredAttrGet(obj, name, declFound);
     if declFound then Exit;
     { ...then a @property, CALLED, since it has no storage of its own }
@@ -8034,7 +8055,7 @@ begin
     if slotAddr <> nil then
     begin
       Result := PyBoxByKind(slotAddr, slotKind, declFound);
-      if declFound then Exit;
+      if declFound then begin Result := PyBindSlotFn(obj, Result); Exit; end;
     end;
     { `obj.__class__` — the runtime twin of PyMakeClassRefOf, kept on BOTH
       getters so the two agree. The compile-time route claims this name for a
@@ -8149,6 +8170,7 @@ begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
       Exit;
     end;
+    if name = '__module__' then begin Result := '__main__'; Exit; end;
     if (name = '__bases__') or (name = '__mro__') or (name = '__base__') then
     begin
       Result := pycls_bases(v, name);
@@ -8180,6 +8202,7 @@ begin
     Exit;
   end;
   if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
+  if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := '__main__'; Exit; end;
   obj := pyvarobj(v);
   if pydynattr_has(obj, name) then
   begin
@@ -8220,7 +8243,7 @@ begin
       if slotAddr <> nil then
       begin
         Result := PyBoxByKind(slotAddr, slotKind, declFound);
-        if declFound then Exit;
+        if declFound then begin Result := PyBindSlotFn(obj, Result); Exit; end;
       end;
     end;
     { ...and a METHOD read as a VALUE — `f = obj.scale`, `map(obj.scale, xs)`
@@ -23810,6 +23833,76 @@ end;
   ELEMENT. Measured 2026-10-02 under callgrind: list(range(32)) cost ~118k
   instructions, 2.97M variant clears over 64k steps, against CPython's under
   a microsecond. }
+function PyZipStream(it: TPyIter; k: Integer): TPyIter;
+begin
+  PyZipStream := nil;
+  if it.FKind = PYITER_K_ZIPN then
+  begin
+    if (it.FSrc <> nil) and (k < it.FSrc.FLen) then PyZipStream := TPyIter(pyvarobj(it.FSrc.at(k)));
+  end
+  else
+    case k of
+      0: PyZipStream := it.FUp;
+      1: PyZipStream := it.FUp2;
+      2: PyZipStream := it.FUp3;
+      3: PyZipStream := it.FUp4;
+    end;
+end;
+
+{ a strict zip whose stream k ended first: is that at the end of them all? }
+procedure PyZipUneven(it: TPyIter; k: Integer);
+var i: Integer; c: TPyIter; how, ref: AnsiString;
+begin
+  how := 'shorter';
+  i := k;
+  if k = 0 then
+  begin
+    how := 'longer';
+    i := 1;
+    c := PyZipStream(it, 1);
+    while (c <> nil) and not pyiter_has(c) do
+    begin
+      Inc(i);
+      c := PyZipStream(it, i);
+    end;
+    if c = nil then Exit;
+  end;
+  if i = 1 then ref := ' than argument 1' else ref := ' than arguments 1-' + pystr_of(Int64(i));
+  raise ValueError.Create('zip() argument ' + pystr_of(Int64(i + 1)) + ' is ' + how + ref);
+end;
+
+function pysuper_repr(const o: Variant): AnsiString;
+begin
+  Result := '<__main__.' + TObject(pyvarobj(o)).ClassName + ' object at ' + hex(Int64(NativeUInt(pyvarobj(o)))) + '>';
+end;
+
+function pysuper_str(const o: Variant): AnsiString;
+begin
+  Result := pyvar_repr(o);
+end;
+
+function pysuper_hash(const o: Variant): Int64;
+begin
+  Result := pyid_v(o) div 16;
+end;
+
+{ object answers NotImplemented for two others, which ends as `is` }
+function pysuper_eq(const o, x: Variant): Variant;
+begin
+  Result := (pyvartag(o) = pyvartag(x)) and (pyvarobj(o) = pyvarobj(x));
+end;
+
+function pysuper_ne(const o, x: Variant): Variant;
+begin
+  Result := not ((pyvartag(o) = pyvartag(x)) and (pyvarobj(o) = pyvarobj(x)));
+end;
+
+function pyzip_strict(it: TPyIter; const strict: Variant): TPyIter;
+begin
+  if pyvar_to_bool(strict) then it.FStep := 1;
+  Result := it;
+end;
+
 function pyiter_has_slow(it: TPyIter): Boolean;
 var genCur: Pointer;   { PYITER_K_SLGEN }
     l: TPyList; pair: TPyList; ev, mv: Variant; pv: Variant; kept: Boolean;
@@ -24078,7 +24171,7 @@ begin
     while zi < zn do
     begin
       zc := TPyIter(pyvarobj(it.FSrc.at(zi)));
-      if not pyiter_has(zc) then begin it.FEnd := True; Exit; end;
+      if not pyiter_has(zc) then begin it.FEnd := True; if it.FStep = 1 then PyZipUneven(it, zi); Exit; end;
       if pair = nil then
       begin
         pair := TPyList.Create;
@@ -24109,9 +24202,9 @@ begin
   begin
     { the LEFT element is consumed before the right is even asked for, which is
       CPython's order and is observable when the two sides have side effects }
-    if not pyiter_has(it.FUp) then begin it.FEnd := True; Exit; end;
+    if not pyiter_has(it.FUp) then begin it.FEnd := True; if it.FStep = 1 then PyZipUneven(it, 0); Exit; end;
     ev := pyiter_take(it.FUp);
-    if not pyiter_has(it.FUp2) then begin it.FEnd := True; Exit; end;
+    if not pyiter_has(it.FUp2) then begin it.FEnd := True; if it.FStep = 1 then PyZipUneven(it, 1); Exit; end;
     pair := TPyList.Create;
     pair.FKind := PYSEQ_TUPLE;
     pair.append(ev);
@@ -24121,11 +24214,11 @@ begin
       already consumed the ones to its left. }
     if it.FUp3 <> nil then
     begin
-      if not pyiter_has(it.FUp3) then begin it.FEnd := True; Exit; end;
+      if not pyiter_has(it.FUp3) then begin it.FEnd := True; if it.FStep = 1 then PyZipUneven(it, 2); Exit; end;
       pair.append(pyiter_take(it.FUp3));
       if it.FUp4 <> nil then
       begin
-        if not pyiter_has(it.FUp4) then begin it.FEnd := True; Exit; end;
+        if not pyiter_has(it.FUp4) then begin it.FEnd := True; if it.FStep = 1 then PyZipUneven(it, 3); Exit; end;
         pair.append(pyiter_take(it.FUp4));
       end;
     end;
@@ -25746,6 +25839,134 @@ begin
     end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
+end;
+
+{ The signature of a function whose first parameter is given: one parameter
+  less, its default and name skipped. One per function, for good. }
+var PySelfSigs: TPyDict;
+function PySigLessSelf(sig: Pointer): Pointer;
+var o, r: PPySigRec; k, v: Variant;
+begin
+  Result := nil;
+  if sig = nil then Exit;
+  k := Int64(NativeInt(sig));
+  if PySelfSigs = nil then PySelfSigs := TPyDict.Create;
+  if PySelfSigs.indexof(k) >= 0 then begin v := PySelfSigs.fetch(k); Result := Pointer(NativeInt(PPyVarRec(@v)^.Payload)); Exit; end;
+  o := PPySigRec(sig);
+  GetMem(r, SizeOf(TPySigRec));
+  r^ := o^;
+  if r^.ReqN > 0 then r^.ReqN := r^.ReqN - 1;
+  if r^.TotN > 0 then
+  begin
+    r^.TotN := r^.TotN - 1;
+    if r^.Dflts <> nil then r^.Dflts := Pointer(NativeInt(r^.Dflts) + 16);
+    if r^.Names <> nil then r^.Names := Pointer(NativeInt(r^.Names) + 8);
+  end;
+  { the positions plus one, 0 = none }
+  if (r^.Star and $FF) > 1 then r^.Star := r^.Star - 1;
+  if ((r^.Star shr 16) and $FF) > 1 then r^.Star := r^.Star - $10000;
+  Result := r;
+  v := Int64(NativeInt(r));
+  PySelfSigs.store(k, v);
+end;
+
+{ `C.go = lambda self, x: ..` called through an instance: blk holds the
+  closure and self, as a bound pair does its code and receiver. }
+function PySlotFnCall(blk: Pointer; star: TPyList; kwd: TPyDict): Variant;
+var l, kn, kv: TPyList; f: Variant; o: Variant; i: Integer;
+begin
+  l := TPyList.Create;
+  kn := nil; kv := nil;
+  if PPyBoundRec(blk)^.Recv <> nil then     { nil: pystatic_fn's }
+  begin
+    PyObjAsVar(TObject(PPyBoundRec(blk)^.Recv), o);
+    l.append(o);
+  end;
+  for i := 0 to star.count - 1 do l.append(star.at(i));
+  if kwd.count > 0 then
+  begin
+    kn := kwd.keylist;
+    kv := TPyList.Create;
+    for i := 0 to kn.count - 1 do kv.append(kwd.fetch(kn.at(i)));
+  end;
+  f := pynone;
+  PXXObjRetain(PPyBoundRec(blk)^.Code);
+  PPyVarRec(@f)^.VType := PPyBoundRec(blk)^.StarIdx;
+  PPyVarRec(@f)^.Payload := Int64(NativeInt(PPyBoundRec(blk)^.Code));
+  try
+    if PPyVarRec(@f)^.VType = 8 then
+      Result := pybound_pair_call_list(PPyBoundRec(blk)^.Code, l, kn, kv)
+    else
+      Result := PyCallListHook(f, l, kn, kv);
+  finally
+    l.Free;
+    if kn <> nil then kn.Free;
+    if kv <> nil then kv.Free;
+  end;
+end;
+
+var PySlotFnSig: TPySigRec;    { (*args, **kw) }
+
+function PyBindSlotFn(obj: Pointer; const v: Variant): Variant;
+{ A def takes its first parameter as the address of a Variant, and a bound pair
+  hands its receiver over as a pointer: so the receiver is a block that holds
+  self as a Variant. The block's finalizer drops two pointers, which on a
+  64-bit target are that Variant's tag (no address, ignored) and self; on a
+  32-bit one self stays retained. }
+var b: PPyBoundRec; r: PPyVarRec; code, sig: Pointer; star: Integer; isf: Boolean;
+begin
+  Result := v;
+  star := -1;
+  case PPyVarRec(@v)^.VType of
+    8:
+      begin
+        b := PPyBoundRec(NativeInt(PPyVarRec(@v)^.Payload));
+        if (b^.Recv <> nil) or PXXObjIsInstance(b^.Code) then Exit;
+        code := b^.Code; sig := b^.Sig; star := b^.StarIdx; isf := b^.IsFunc;
+      end;
+    7, 10, 12: if (PyCallListHook = nil) or not PXXObjIsClosure(Pointer(NativeInt(PPyVarRec(@v)^.Payload))) then Exit;
+  else
+    Exit;
+  end;
+  if (PPyVarRec(@v)^.VType <> 8) or (star = 0) then
+  begin
+    { a closure, or a def whose *args take self too }
+    b := PPyBoundRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
+    b^.Code := Pointer(NativeInt(PPyVarRec(@v)^.Payload));
+    b^.Recv := obj;
+    b^.StarIdx := Integer(PPyVarRec(@v)^.VType);
+    PXXObjRetain(b^.Code);
+    PXXObjRetain(obj);
+    PySlotFnSig.Star := 1 + (2 shl 16);
+    Result := pybound_new_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
+    PXXObjRelease(b);
+    Exit;
+  end;
+  r := PPyVarRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
+  r^.VType := 7;
+  r^.Payload := Int64(NativeInt(obj));
+  PXXObjRetain(obj);
+  if star > 0 then Dec(star);
+  Result := pybound_new_sig(code, r, isf, star, PySigLessSelf(sig));
+  PXXObjRelease(r);
+end;
+
+function pystatic_fn(const v: Variant): Variant;
+{ `m = staticmethod(f)` in a class whose other m's bind: a value that already
+  has its receiver, which is none, so PyBindSlotFn leaves it alone. }
+var b: PPyBoundRec;
+begin
+  Result := v;
+  if not (PPyVarRec(@v)^.VType in [7, 8, 10, 12]) then Exit;
+  if (PPyVarRec(@v)^.VType <> 8) and ((PyCallListHook = nil) or not PXXObjIsClosure(Pointer(NativeInt(PPyVarRec(@v)^.Payload)))) then Exit;
+  b := PPyBoundRec(PXXObjAllocRaw(SizeOf(TPyBoundRec)));
+  b^.Code := Pointer(NativeInt(PPyVarRec(@v)^.Payload));
+  b^.Recv := nil;
+  b^.StarIdx := Integer(PPyVarRec(@v)^.VType);
+  PXXObjRetain(b^.Code);
+  PySlotFnSig.Star := 1 + (2 shl 16);
+  Result := pybound_new_sig(@PySlotFnCall, b, True, 0, @PySlotFnSig);
+  PXXObjRelease(b);
 end;
 
 function pybound_code(const v: Variant): Pointer;

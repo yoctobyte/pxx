@@ -7671,6 +7671,22 @@ begin
   SymSyncTypeRef(SymCount);
   SymAbsAliased[SymCount] := False;   { recycled slot: an earlier scope's `absolute` must not leak in }
   DbgReportSymPtr(SymCount, name);
+  { slots are recycled (SymRollbackTo): what an earlier routine left here
+    would be read as this symbol's }
+  SymAllocSize[SymCount] := 0;
+  SymCConstObj[SymCount] := False;
+  SymCInitByCode[SymCount] := False;
+  SymCLongRank[SymCount] := 0;
+  SymCModule[SymCount] := -1;
+  SymCStaticLink[SymCount] := False;
+  SymCVis[SymCount] := 0;
+  SymHeldBox[SymCount] := 0;
+  SymIsCtorResultTemp[SymCount] := False;
+  SymIsHiddenArgTemp[SymCount] := False;
+  SymNestedWrites[SymCount] := False;
+  SymObjDataScope[SymCount] := False;
+  SymObjRuntimeCopy[SymCount] := False;
+  SymStaticLocal[SymCount] := False;
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
 end;
 
@@ -8564,6 +8580,13 @@ begin
   SymPtrElemDynDepth[SymCount] := 0;
   SymDynElemRowLen[SymCount] := 0; SymDynElemRowLo[SymCount] := 0; SymDynElemRowAi[SymCount] := 0; SymFixedArrParam[SymCount] := False;
   DbgReportSymPtr(SymCount, name);
+  { slots are recycled (SymRollbackTo): what an earlier routine left here
+    would be read as this symbol's }
+  SymHeldBox[SymCount] := 0;
+  SymIsCtorResultTemp[SymCount] := False;
+  SymIsHiddenArgTemp[SymCount] := False;
+  SymNestedWrites[SymCount] := False;
+  SymStaticLocal[SymCount] := AllocStaticLocal;
   Result := SymCount; SymHashInsert(Result); Inc(SymCount); StampDeclSeq(Result);
 end;
 
