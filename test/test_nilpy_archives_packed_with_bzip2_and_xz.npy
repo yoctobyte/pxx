@@ -1,0 +1,32 @@
+# bzip2 and LZMA in zip and tar archives.
+import tarfile, zipfile, io, os, random, tempfile
+from typing import Any
+R = random.Random(5)
+text = b"".join([R.choice([b"alpha ", b"beta ", b"gamma\n", b"delta delta "]) for i in range(30000)])
+noise = R.randbytes(70000)
+d = tempfile.mkdtemp()
+for kind in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
+    p = os.path.join(d, "a%d.zip" % kind)
+    with zipfile.ZipFile(p, "w", kind) as z:
+        z.writestr("text.txt", text); z.writestr("noise.bin", noise); z.writestr("empty", b"")
+    with zipfile.ZipFile(p) as z:
+        print(kind, z.testzip(), z.read("text.txt") == text, z.read("noise.bin") == noise, z.read("empty"))
+        i = z.getinfo("text.txt"); print(i.create_version, i.extract_version, i.flag_bits, i.compress_size < 60000 or kind == 0, i.file_size)
+        with z.open("text.txt") as f: print(f.readline(), f.read(5), f.seek(100000), f.read(20) == text[100000:100020])
+def names(t: Any): return [(m.name, m.size) for m in t.getmembers()]
+src = os.path.join(d, "text.txt")
+with open(src, "wb") as f: f.write(text)
+for kind in ("", "gz", "bz2", "xz"):
+    p = os.path.join(d, "a.tar." + kind)
+    with tarfile.open(p, "w:" + kind) as t: t.add(src, "in/text.txt")
+    for m in ("r", "r:*", "r:" + kind):
+        with tarfile.open(p, m) as t: print(kind, m, names(t), t.extractfile("in/text.txt").read() == text)
+for m in ("r:bz2", "r:xz", "r:gz"):
+    try: tarfile.open(fileobj=io.BytesIO(b"nonsense" * 200), mode=m)
+    except tarfile.ReadError as e: print(m, e)
+    try: tarfile.open("/nonexist", mode=m)
+    except FileNotFoundError as e: print(m, e)
+with tarfile.open(os.path.join(d, "l.tar.xz"), "w:xz", preset=1) as t: t.add(src, "x")
+with tarfile.open(os.path.join(d, "l.tar.bz2"), "w:bz2", compresslevel=1) as t: t.add(src, "x")
+for n in os.listdir(d): os.remove(os.path.join(d, n))
+os.rmdir(d)

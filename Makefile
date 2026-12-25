@@ -7201,6 +7201,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n71b_0 | diff -u test/test_nilpy_del_of_a_property_through_any_name.expected -
 	./$(COMPILER) test/test_nilpy_star_arguments_through_a_field.npy $(TESTTMP)/test_nilpy_n71c_0
 	$(TESTTMP)/test_nilpy_n71c_0 | diff -u test/test_nilpy_star_arguments_through_a_field.expected -
+	./$(COMPILER) test/test_nilpy_keyword_only_parameters_through_values.npy $(TESTTMP)/test_nilpy_n72_0
+	$(TESTTMP)/test_nilpy_n72_0 | diff -u test/test_nilpy_keyword_only_parameters_through_values.expected -
+	./$(COMPILER) test/test_nilpy_a_def_named_like_a_class_in_another_case.npy $(TESTTMP)/test_nilpy_n72_1
+	$(TESTTMP)/test_nilpy_n72_1 | diff -u test/test_nilpy_a_def_named_like_a_class_in_another_case.expected -
+	./$(COMPILER) test/test_nilpy_with_over_an_untyped_value.npy $(TESTTMP)/test_nilpy_n72_2
+	$(TESTTMP)/test_nilpy_n72_2 | diff -u test/test_nilpy_with_over_an_untyped_value.expected -
+	./$(COMPILER) test/test_nilpy_a_collecting_method_and_a_field_of_one_name.npy $(TESTTMP)/test_nilpy_n72_3
+	$(TESTTMP)/test_nilpy_n72_3 | diff -u test/test_nilpy_a_collecting_method_and_a_field_of_one_name.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_collecting_method_in_another_module.npy $(TESTTMP)/test_nilpy_n72_4
+	$(TESTTMP)/test_nilpy_n72_4 | diff -u test/test_nilpy_a_collecting_method_in_another_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_def_of_one_name_in_two_modules.npy $(TESTTMP)/test_nilpy_n72_5
+	$(TESTTMP)/test_nilpy_n72_5 | diff -u test/test_nilpy_a_def_of_one_name_in_two_modules.expected -
+	./$(COMPILER) test/test_nilpy_results_of_methods_called_by_name.npy $(TESTTMP)/test_nilpy_n72_6
+	$(TESTTMP)/test_nilpy_n72_6 | diff -u test/test_nilpy_results_of_methods_called_by_name.expected -
+	./$(COMPILER) test/test_nilpy_random_bytes.npy $(TESTTMP)/test_nilpy_n72_7
+	$(TESTTMP)/test_nilpy_n72_7 | diff -u test/test_nilpy_random_bytes.expected -
+	./$(COMPILER) test/test_nilpy_bz2_module.npy $(TESTTMP)/test_nilpy_n72_8
+	$(TESTTMP)/test_nilpy_n72_8 | diff -u test/test_nilpy_bz2_module.expected -
+	./$(COMPILER) test/test_nilpy_lzma_module.npy $(TESTTMP)/test_nilpy_n72_9
+	$(TESTTMP)/test_nilpy_n72_9 | diff -u test/test_nilpy_lzma_module.expected -
+	./$(COMPILER) test/test_nilpy_archives_packed_with_bzip2_and_xz.npy $(TESTTMP)/test_nilpy_n72_10
+	$(TESTTMP)/test_nilpy_n72_10 | diff -u test/test_nilpy_archives_packed_with_bzip2_and_xz.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

@@ -863,7 +863,8 @@ begin
     if nUser < 0 then nUser := 0;
     reqN := 0;
     for k := firstUser to lastDecl - 1 do
-      if not ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then Inc(reqN);
+      if not ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] and
+         ((ProcPyKwOnly[pi] < 0) or (k < ProcPyKwOnly[pi])) then Inc(reqN);
 
     while (DataLen mod 8) <> 0 do DataPutB(0);
     ProcSigOff[pi] := DataLen;
@@ -877,6 +878,8 @@ begin
     PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_TOTN, nUser);
     starWord := kwWord;
     if ProcPyStarIdx[pi] >= 0 then starWord := starWord or (ProcPyStarIdx[pi] + 1);
+    if (ProcPyKwOnly[pi] >= firstUser) and (ProcPyKwOnly[pi] < lastDecl) then
+      starWord := starWord or (Int64(ProcPyKwOnly[pi] - firstUser + 1) shl PYSIG_STAR_KOSHIFT);
     if starWord <> 0 then
       PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_STAR, starWord);
     if nUser > 0 then

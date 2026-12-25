@@ -1,0 +1,60 @@
+in
+5
+out None None
+after
+in
+5
+out ValueError no
+after
+B
+B 3 None
+after
+B
+B 3 <class 'ValueError'>
+ValueError
+1
+C
+after
+1
+C
+ValueError
+in
+5
+out None None
+after
+in
+5
+out ValueError no
+after
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+TypeError
+in
+out None None
+in
+out None None
+in
+out None None
+B 3 None
+B 3 None
+B 3 None
+r r
+3
+end 3
+after
+StringIO
+after
+4
+after
+NoneType
+after
+'E2' object does not support the context manager protocol (missed __exit__ method)
+'F2' object does not support the context manager protocol (missed __exit__ method)
+'G2' object does not support the context manager protocol (missed __enter__ method)
+'int' object does not support the context manager protocol (missed __exit__ method)
+'str' object does not support the context manager protocol (missed __exit__ method)
+'NoneType' object does not support the context manager protocol (missed __exit__ method)
+'list' object does not support the context manager protocol (missed __exit__ method)

@@ -6,6 +6,7 @@ import os
 import struct
 import time
 import zlib
+from _pxxzfile import TextFile
 
 FTEXT, FHCRC, FEXTRA, FNAME, FCOMMENT = 1, 2, 4, 8, 16
 READ = "rb"
@@ -422,139 +423,6 @@ class GzipFile(io.BufferedIOBase):
         self.close()
 
 
-class _TextFile(io.TextIOBase):
-    """Text over a GzipFile, for the modes with a "t"."""
-
-    def __init__(self, raw, encoding, errors, newline):
-        if newline not in (None, "", "\n", "\r", "\r\n"):
-            raise ValueError("illegal newline value: %s" % (newline,))
-        self.buffer = raw
-        self.encoding = encoding or "UTF-8"
-        self.errors = errors or "strict"
-        self.newline = newline
-        self.wide = self.encoding.lower().replace("_", "-").startswith(("utf-16", "utf-32", "utf16", "utf32"))
-        self.first = True
-        self.ahead = ""
-
-    @property
-    def name(self):
-        return self.buffer.name
-
-    def readable(self):
-        return self.buffer.readable()
-
-    def writable(self):
-        return self.buffer.writable()
-
-    def _more(self):
-        """Another line, or the whole rest, behind what is ahead."""
-        if self.wide:
-            data = self.buffer.read()
-        else:
-            data = self.buffer.readline()
-        if not data:
-            return False
-        text = data.decode(self.encoding, self.errors)
-        if self.newline is None and "\r" in text:
-            text = text.replace("\r\n", "\n").replace("\r", "\n")
-        self.ahead += text
-        return True
-
-    def read(self, size=-1) -> str:
-        if size is None or size < 0:
-            while self._more():
-                pass
-            text = self.ahead
-            self.ahead = ""
-            return text
-        while len(self.ahead) < size and self._more():
-            pass
-        text = self.ahead[:size]
-        self.ahead = self.ahead[size:]
-        return text
-
-    def _end(self):
-        """Where the first line that is ahead ends, or -1."""
-        if self.newline == "":
-            cr = self.ahead.find("\r")
-            lf = self.ahead.find("\n")
-            if cr >= 0 and (lf < 0 or cr < lf):
-                if self.ahead[cr + 1:cr + 2] == "\n":
-                    return cr + 2
-                return cr + 1
-            return lf + 1 or -1
-        mark = self.newline or "\n"
-        at = self.ahead.find(mark)
-        if at < 0:
-            return -1
-        return at + len(mark)
-
-    def readline(self, size=-1) -> str:
-        end = self._end()
-        while end < 0:
-            if not self._more():
-                end = len(self.ahead)
-                break
-            end = self._end()
-        if size is not None and 0 <= size < end:
-            end = size
-        line = self.ahead[:end]
-        self.ahead = self.ahead[end:]
-        return line
-
-    def readlines(self, hint=-1):
-        lines = []
-        total = 0
-        while True:
-            line = self.readline()
-            if not line:
-                return lines
-            lines.append(line)
-            total += len(line)
-            if hint is not None and 0 < hint <= total:
-                return lines
-
-    def __iter__(self):
-        return self
-
-    def __next__(self) -> str:
-        line = self.readline()
-        if not line:
-            raise StopIteration
-        return line
-
-    def write(self, text):
-        if not isinstance(text, str):
-            raise TypeError("write() argument must be str, not " + type(text).__name__)
-        n = len(text)
-        if self.newline in ("\r", "\r\n"):
-            text = text.replace("\n", self.newline)
-        data = text.encode(self.encoding, self.errors)
-        if self.wide and not self.first and self.encoding.lower().replace("_", "-") in ("utf-16", "utf-32", "utf16", "utf32"):
-            # the byte order mark belongs at the start only
-            data = data[2 if "16" in self.encoding else 4:]
-        self.first = False
-        self.buffer.write(data)
-        return n
-
-    def writelines(self, lines):
-        for line in lines:
-            self.write(line)
-
-    def flush(self):
-        self.buffer.flush()
-
-    def close(self):
-        self.buffer.close()
-        self.closed = True
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, kind, value, trace):
-        self.close()
-
-
 def open(filename, mode="rb", compresslevel=9, encoding=None, errors=None, newline=None):
     """Open a gzip file; text with a "t" in the mode, else bytes."""
     if "t" in mode:
@@ -575,7 +443,7 @@ def open(filename, mode="rb", compresslevel=9, encoding=None, errors=None, newli
     else:
         raise TypeError("filename must be a str or bytes object, or a file")
     if "t" in mode:
-        return _TextFile(raw, encoding, errors, newline)
+        return TextFile(raw, encoding, errors, newline)
     return raw
 
 

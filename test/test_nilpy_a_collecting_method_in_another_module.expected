@@ -1,0 +1,15 @@
+('quiet', (3,), {})
+('quiet', (3,), {'b': 4})
+('quiet', (1, 2), {})
+('duck', 3, 1)
+('duck', 3, 4)
+('duck', 1, 2)
+('fld', (3,), {})
+('fld', (3,), {'b': 4})
+('fld', (1, 2), {})
+'No' object has no attribute 'run'
+'No' object has no attribute 'run'
+'No' object has no attribute 'run'
+'int' object has no attribute 'run'
+'int' object has no attribute 'run'
+'int' object has no attribute 'run'

@@ -1,0 +1,11 @@
+# ..and the class of the caller is not seen where the call stands.
+import collecting_method
+class Duck:
+    def run(self, a, b=1): return ("duck", a, b)
+class Fld:
+    def __init__(self, f): self.run = f
+class No: pass
+for o in (collecting_method.Quiet(), Duck(), Fld(lambda *a, **k: ("fld", a, k)), No(), 5):
+    for f in (collecting_method.use, collecting_method.use2, lambda o: collecting_method.use3(o, (1, 2))):
+        try: print(f(o))
+        except AttributeError as e: print(e)

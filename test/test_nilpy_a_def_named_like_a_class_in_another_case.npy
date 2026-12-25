@@ -1,0 +1,5 @@
+# A def beside a class of the same letters in another case keeps its own name.
+def h(a): return a
+class H:
+    pass
+print(h.__name__, h(1), H.__name__)

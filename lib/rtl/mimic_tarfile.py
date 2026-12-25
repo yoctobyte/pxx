@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""Tar archives: ustar, GNU long names and pax headers; plain or gzip."""
+"""Tar archives: ustar, GNU long names and pax headers; plain, gzip, bzip2 or xz."""
 import io
 import os
 import shutil
@@ -892,14 +892,22 @@ class TarFile:
         return False
 
 
-def _open_gzip(name: Any, mode, fileobj: Any, level, options: Any):
+def _open_packed(kind, name: Any, mode, fileobj: Any, level: Any, preset: Any, options: Any):
+    import bz2
     import gzip
+    import lzma
+    f: Any = None
     try:
-        f = gzip.GzipFile(name, mode + "b", level, fileobj)
+        if kind == "gz":
+            f = gzip.GzipFile(name, mode + "b", level, fileobj)
+        elif kind == "bz2":
+            f = bz2.BZ2File(fileobj or name, mode, compresslevel=level)
+        else:
+            f = lzma.LZMAFile(fileobj or name, mode, preset=preset)
         t = TarFile(name, mode, f, **options)
-    except (OSError, EOFError) as e:
-        if mode == "r":
-            raise ReadError("not a gzip file")
+    except (OSError, EOFError, lzma.LZMAError) as e:
+        if mode == "r" and not isinstance(e, FileNotFoundError):
+            raise ReadError({"gz": "not a gzip file", "bz2": "not a bzip2 file", "xz": "not an lzma file"}[kind])
         raise
     t._own = True
     return t
@@ -909,7 +917,7 @@ def open(name: Any = None, mode="r", fileobj: Any = None, bufsize=10240, **kwarg
     if not name and not fileobj:
         raise ValueError("nothing to open")
     level = kwargs.pop("compresslevel", 9)
-    kwargs.pop("preset", None)
+    preset = kwargs.pop("preset", None)
     kwargs.pop("tarinfo", None)
     mode = mode.replace("|", ":")
     kind = "tar" if ":" in mode else "*"
@@ -919,27 +927,32 @@ def open(name: Any = None, mode="r", fileobj: Any = None, bufsize=10240, **kwarg
         kind = kind or "tar"
     if mode in ("a", "w", "x") and kind == "*":
         kind = "tar"
-    if kind in ("bz2", "xz", "zst"):
-        raise CompressionError({"bz2": "bz2", "xz": "lzma", "zst": "compression.zstd"}[kind] +
-                               " module is not available")
-    if kind not in ("tar", "gz", "*"):
+    if kind == "zst":
+        raise CompressionError("compression.zstd module is not available")
+    if kind not in ("tar", "gz", "bz2", "xz", "*"):
         raise CompressionError("unknown compression type %r" % (kind,))
     if kind == "*":
         if fileobj is None:
             with io.open(name, "rb") as f:
-                head = f.read(2)
+                head = f.read(6)
         else:
             at = fileobj.tell()
-            head = fileobj.read(2)
+            head = fileobj.read(6)
             fileobj.seek(at)
-        kind = "gz" if head == b"\x1f\x8b" else "tar"
+        kind = "tar"
+        if head[:2] == b"\x1f\x8b":
+            kind = "gz"
+        elif head[:3] == b"BZh":
+            kind = "bz2"
+        elif head == b"\xfd7zXZ\0" or head[:4] == b"\x5d\0\0\x80":
+            kind = "xz"
         if kind == "tar":
             try:
                 return TarFile(name, mode, fileobj, **kwargs)
             except ReadError as e:
                 raise ReadError("file could not be opened successfully:\n- method tar: " + str(e))
-    if kind == "gz":
-        return _open_gzip(name, mode, fileobj, level, kwargs)
+    if kind != "tar":
+        return _open_packed(kind, name, mode, fileobj, level, preset, kwargs)
     return TarFile(name, mode, fileobj, **kwargs)
 
 

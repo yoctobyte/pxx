@@ -434,6 +434,7 @@ function pydyn_methkw4(const recv: Variant; const name, kwspec: AnsiString;
 procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
 { `sys.stdout = v` (fd 1) and `sys.stderr = v` (fd 2) }
 procedure pysys_assign(fd: Int64; const v: Variant);
+function pywith_enter(const cm: Variant): Variant;   { `with cm:`, cm of no known type }
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;
                      args: TPyList): Variant;
 { ...and the form for `o.m(a, *xs, k=v, **d)`: the keywords in a dict. }
@@ -591,6 +592,17 @@ type
     Variant and void ones went to 5, so an ordinary three-parameter method was
     refused by ARITY — `pyeval: int-return arity 3 unsupported for put` — with
     all-positional arguments. bug-pyeval-three-param-host-method-unsupported }
+  { the same with the arguments' addresses, which is what `const Variant` hands over }
+  TAIFn0 = function(self: Pointer): Int64;
+  TAIFn1 = function(self, a: Pointer): Int64;
+  TAIFn2 = function(self, a, b: Pointer): Int64;
+  TAIFn3 = function(self, a, b, c: Pointer): Int64;
+  TAIFn4 = function(self, a, b, c, d: Pointer): Int64;
+  TASFn0 = function(self: Pointer): AnsiString;
+  TASFn1 = function(self, a: Pointer): AnsiString;
+  TASFn2 = function(self, a, b: Pointer): AnsiString;
+  TASFn3 = function(self, a, b, c: Pointer): AnsiString;
+  TASFn4 = function(self, a, b, c, d: Pointer): AnsiString;
   TIFn0 = function(self: Pointer): Int64;
   TIFn1 = function(self: Pointer; const a: Variant): Int64;
   TIFn2 = function(self: Pointer; const a, b: Variant): Int64;
@@ -4316,7 +4328,9 @@ begin
   for i := 0 to 31 do p[i] := 0;
   got := 0;
   lim := np;
-  if si >= 0 then lim := si else if ks >= 0 then lim := ks;
+  if si >= 0 then lim := si
+  else if PySigKwOnlyAt(o^.Sig) >= 0 then lim := PySigKwOnlyAt(o^.Sig)
+  else if ks >= 0 then lim := ks;
   if (nPos > lim) and (si < 0) then
     raise TypeError.Create('takes ' + pystr_of(Int64(lim))
       + ' positional argument(s) but ' + pystr_of(Int64(nPos)) + ' were given');
@@ -7863,7 +7877,7 @@ begin
     end;
     if Result then Exit;
   end;
-  if (((mi^.Flags shr 8) and 255) > 0) or (PySigKwSlot(sig) >= 0) then
+  if (((mi^.Flags shr 8) and 255) > 0) or (PySigKwSlot(sig) >= 0) or (PySigKwOnlyAt(sig) >= 0) then
   begin
     { the signature goes along: without it a `**kwargs` beside the star was not
       filled and the body read whatever the slot held }
@@ -9118,6 +9132,9 @@ var obj: Pointer; cls: PClassRTTI; mi: PMethInfo; pk: PInt64; rk: Int64;
     vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4;
     vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4;
     df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4;
+    if0: TAIFn0; if1: TAIFn1; if2: TAIFn2; if3: TAIFn3; if4: TAIFn4;
+    sf0: TASFn0; sf1: TASFn1; sf2: TASFn2; sf3: TASFn3; sf4: TASFn4;
+    ret: Int64; str_: AnsiString;
 begin
   Result := False;
   if PPyRec(@recv)^.VType <> 7 then Exit;
@@ -9152,6 +9169,43 @@ begin
   if (mi^.Flags and 4) <> 0 then obj := Pointer(cls);
   rk := mi^.RetKind;
   code := mi^.Code;
+  if (rk = 6) or (rk = 13) or (rk = 1) or (rk = 2) or (rk = 3) then
+  begin
+    { an object, a number, a truth value: in a register. Boxed as PyHostCall
+      does it, an object of a NilPy def arriving with its reference. }
+    ret := 0;
+    case n of
+      0: begin if0 := TAIFn0(code); ret := if0(obj); end;
+      1: begin if1 := TAIFn1(code); ret := if1(obj, ap[0]); end;
+      2: begin if2 := TAIFn2(code); ret := if2(obj, ap[0], ap[1]); end;
+      3: begin if3 := TAIFn3(code); ret := if3(obj, ap[0], ap[1], ap[2]); end;
+      4: begin if4 := TAIFn4(code); ret := if4(obj, ap[0], ap[1], ap[2], ap[3]); end;
+    end;
+    ret := PyNarrowRet(ret, rk);
+    if rk = 6 then
+    begin
+      res := MakeNone;
+      PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := ret;
+      if (mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0 then PXXObjRetain(Pointer(NativeInt(ret)));
+    end
+    else if rk = 2 then res := pyvar_of_bool(ret <> 0)
+    else res := pyvar_of_int(ret);
+    Result := True;
+    Exit;
+  end;
+  if rk = TK_ANSISTR then
+  begin
+    case n of
+      0: begin sf0 := TASFn0(code); str_ := sf0(obj); end;
+      1: begin sf1 := TASFn1(code); str_ := sf1(obj, ap[0]); end;
+      2: begin sf2 := TASFn2(code); str_ := sf2(obj, ap[0], ap[1]); end;
+      3: begin sf3 := TASFn3(code); str_ := sf3(obj, ap[0], ap[1], ap[2]); end;
+      4: begin sf4 := TASFn4(code); str_ := sf4(obj, ap[0], ap[1], ap[2], ap[3]); end;
+    end;
+    res := MakeStr(str_);
+    Result := True;
+    Exit;
+  end;
   { All passed: the caller's own Variants, by address, as a static call
     passes them. Only a call that left defaults out goes through ap[], whose
     dereference the managed-arg lowering copies. }
@@ -9242,6 +9296,21 @@ begin
   if nargs > 3 then args.append(a3);
   Result := PyDynMethL(recv, name, kwspec, args);
   args.Free;
+end;
+
+{ `with cm:`. Something that is no context manager says so before any of it runs. }
+function pywith_enter(const cm: Variant): Variant;
+var cls: PClassRTTI; why: AnsiString;
+begin
+  cls := nil;
+  if (pyvartag(cm) = 7) and (pyvarobj(cm) <> nil) then cls := GetInstanceRTTI(pyvarobj(cm));
+  why := ' (missed __exit__ method)';
+  if (cls <> nil) and (PyFindMethCI(cls, '__exit__') <> nil) then
+    if PyFindMethCI(cls, '__enter__') <> nil then why := '' else why := ' (missed __enter__ method)';
+  if (why <> '') and ((cls = nil) or not (pydynattr_has(pyvarobj(cm), '__enter__') and
+                                          pydynattr_has(pyvarobj(cm), '__exit__'))) then
+    raise TypeError.Create('''' + pytype_name_v(cm) + ''' object does not support the context manager protocol' + why);
+  Result := PyDynMethN(cm, '__enter__', '', 0, cm, cm, cm, cm);
 end;
 
 function pydyn_methl(const recv: Variant; const name, kwspec: AnsiString;

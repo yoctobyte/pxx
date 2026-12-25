@@ -1,0 +1,9 @@
+# Random.randbytes and getrandbits: the numbers of CPython.
+import random, hashlib
+R = random.Random(3)
+for n in (0, 1, 2, 3, 4, 5, 7, 8, 9, 100): print(R.randbytes(n).hex())
+for k in (0, 1, 62, 63, 64, 65, 95, 96, 97, 200, 1000): print(R.getrandbits(k))
+print(hashlib.md5(R.randbytes(300001)).hexdigest(), R.random(), len(random.SystemRandom().randbytes(5)))
+class Z(random.Random):
+    def getrandbits(self, k): return 1
+print(Z().randbytes(3))

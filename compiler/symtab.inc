@@ -16728,7 +16728,7 @@ begin
   SetLength(ProcRetPtrElemDims, n * MAX_ARR_DIMS);
   SetLength(ProcRetDynDepth, n);
   SetLength(CProcHasLocalDef, n);  SetLength(ProcRetPtrElemRec, n);  SetLength(PyCapCount, n);
-  SetLength(PyDefTokOf, n);  SetLength(ProcPyStarIdx, n);  SetLength(ProcPyStarPascal, n);  SetLength(ProcPyKwIdx, n);
+  SetLength(PyDefTokOf, n);  SetLength(ProcPyStarIdx, n);  SetLength(ProcPyStarPascal, n);  SetLength(ProcPyKwIdx, n);  SetLength(ProcPyKwOnly, n);
   SetLength(ProcSigOff, n);  SetLength(ProcSigDfltOff, n);  SetLength(ObjProcStrOff, n);
   SetLength(ObjProcSymIdx, n);  SetLength(ObjProcIramOff, n);
   SetLength(InlineLocalTk, n*MAX_INLINE_LOCALS);
@@ -16854,6 +16854,7 @@ begin
   ProcPyStarPascal[ProcCount]  := PasHdrPyStar;
   PasHdrPyStar                 := False;
   ProcPyKwIdx[ProcCount]       := -1;
+  ProcPyKwOnly[ProcCount]      := -1;
   for i := 0 to MAX_PROC_PARAMS - 1 do
   begin
     ProcParamPtrDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;

@@ -1,0 +1,65 @@
+fd377a585a000004e6d6b446 b'YZ' 0
+True False b'' 16
+b'' True True
+10 False False b''
+490 True False b'xyz'
+EOFError Already at end of stream
+LZMAError Input format not supported by decoder
+LZMAError Compressed data ended before the end-of-stream marker was reached
+LZMAError Compressed data ended before the end-of-stream marker was reached
+b'hellohellohellohellohellohellohellohellohellohellohellohellohellohellohellohellohellohel
+b'llo'
+TypeError a bytes-like object is required, not 'str'
+LZMAError Corrupt input data
+LZMAError Invalid or unsupported options
+ValueError Cannot specify both preset and filter chain
+ValueError Must specify filters for FORMAT_RAW
+ValueError Must specify filters for FORMAT_RAW
+ValueError Cannot specify filters except with FORMAT_RAW
+ValueError Integrity checks are only supported by FORMAT_XZ
+ValueError Invalid container format: 0
+ValueError Invalid container format: 42
+ValueError Invalid container format: 42
+TypeError filename must be a str, bytes, file or PathLike object
+ValueError Invalid mode: 'rq'
+ValueError Argument 'encoding' not supported in binary mode
+ValueError Invalid mode: 'rt'
+FileNotFoundError [Errno 2] No such file or directory: '/nonexist'
+ValueError Cannot specify an integrity check when opening a file for reading
+ValueError Cannot specify a preset compression level when opening a file for reading
+LZMAError Input format not supported by decoder
+LZMAError Memory usage limit exceeded
+LZMAError Internal error
+ValueError Filter specifier must have an "id" entry
+ValueError Invalid filter specifier for LZMA filter
+[True, True, False, True, True]
+ValueError Repeated call to flush()
+ValueError Compressor has been flushed
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True True
+True True
+True True
+True 5000
+False
+één
+twee
+drie
+vier
+[b'\xc3\xa9\xc3\xa9n\n', b'twee\n', b'drie\n', b'vier']
+True rb 16 b'vier' 0 [b'\xc3\xa9\xc3\xa9n\n', b'twee\n', b'drie\n', b'vier'] b'' b''
+20
+EOFError Compressed file ended before the end-of-stream marker was reached
+3 3 False True False
+UnsupportedOperation File not open for reading
+UnsupportedOperation Seeking is only supported on files open for reading
+TypeError memoryview: a bytes-like object is required, not 'str'
+ValueError I/O operation on closed file
+['CHECK_CRC32', 'CHECK_CRC64', 'CHECK_ID_MAX', 'CHECK_NONE', 'CHECK_SHA256', 'CHECK_UNKNOWN', 'FILTER_ARM', 'FILTER_ARMTHUMB', 'FILTER_DELTA', 'FILTER_IA64', 'FILTER_LZMA1', 'FILTER_LZMA2', 'FILTER_POWERPC', 'FILTER_SPARC', 'FILTER_X86', 'FORMAT_ALONE', 'FORMAT_AUTO', 'FORMAT_RAW', 'FORMAT_XZ', 'LZMACompressor', 'LZMADecompressor', 'LZMAError', 'LZMAFile', 'MF_BT2', 'MF_BT3', 'MF_BT4', 'MF_HC3', 'MF_HC4', 'MODE_FAST', 'MODE_NORMAL', 'PRESET_DEFAULT', 'PRESET_EXTREME', 'compress', 'decompress', 'is_check_supported', 'open']
+0 1 2 3 0 1 4 10 15 16 6 2147483648 4611686018427387905 33 3 4 20 3 1 2

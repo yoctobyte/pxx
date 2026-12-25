@@ -381,6 +381,7 @@ var
   PyHdrDefSLen: array[0..MAX_PROC_PARAMS - 1] of Integer;
   { parameter index of `*args` / `**kwargs` in the header just parsed, or -1 }
   PyHdrStarIdx: Integer;
+  PyHdrKwOnly: Integer;    { the first parameter behind a bare `*`, or -1 }
   { Set by PyApplyGeneratorABI, read by PyMarkGeneratorProc: the header arrays
     no longer hold them once the ABI is rewritten (the declared result becomes
     the step function's Boolean has-next, and the declared params shift to 1..n). }
@@ -11619,11 +11620,12 @@ end;
 { `from M import name`, or `from M import *`, in this module, where M has a def
   of that name: a def of the same name in another module that happens to be
   loaded, declUnit, is not what the name means here. }
-function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean;
-var i, ni, pi: Integer;
+function PyNameBoundSrc(const name: AnsiString; declUnit: Integer): Integer;
+{ the module it does come from, -1 when declUnit's is the one }
+var i, ni: Integer;
 begin
-  Result := True;
-  if name = '' then begin Result := False; Exit; end;
+  Result := -1;
+  if name = '' then Exit;
   if PyImpNameCount > 0 then
   begin
     ni := InternStr(LowerCase(name));
@@ -11631,13 +11633,17 @@ begin
       if (PyImpName[i] = ni) and (PyImpNameUnit[i] = CurrentUnitIdx) and
          (PyImpNameSrc[i] >= 0) and (PyImpNameSrc[i] <> declUnit) and
          (Strs[PyImpNameReal[i]].Text = name) and
-         (FindProcInUnit(name, PyImpNameSrc[i]) >= 0) then Exit;
+         (FindProcInUnit(name, PyImpNameSrc[i]) >= 0) then begin Result := PyImpNameSrc[i]; Exit; end;
   end;
   for i := 0 to PyStarOfCount - 1 do
       if (PyStarOfUnit[i] = CurrentUnitIdx) and (PyStarOfSrc[i] <> declUnit) and
          PyStarExports(name, PyStarOfSrc[i]) and
-         (FindProcInUnit(name, PyStarOfSrc[i]) >= 0) then Exit;
-  Result := False;
+         (FindProcInUnit(name, PyStarOfSrc[i]) >= 0) then begin Result := PyStarOfSrc[i]; Exit; end;
+end;
+
+function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean;
+begin
+  Result := PyNameBoundSrc(name, declUnit) >= 0;
 end;
 
 procedure PyTopNameAdd(const nm: AnsiString; isAll: Boolean);
@@ -16491,7 +16497,7 @@ begin
     defaults note below records. }
   starPi := FindProc('pyboundfn_setstar');
   if (starPi >= 0) and (procIdx >= 0) and (procIdx < ProcCount) and
-     ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0) or (nP > 8)) then
+     ((ProcPyStarIdx[procIdx] >= 0) or (ProcPyKwIdx[procIdx] >= 0) or (ProcPyKwOnly[procIdx] >= 0) or (nP > 8)) then
   begin
     argA := AllocNode(AN_ARG);
     ASTLeft[argA] := node;
@@ -24900,10 +24906,12 @@ begin
         lacks — a far narrower key than the name alone — and because NilPy's
         unit scope is flat by design, so a visible same-named routine is a
         candidate for that call anyway. Same-unit still wins when it exists, so
-        no Pascal overload set changes its answer. }
-      if found < 0 then
+        no Pascal overload set changes its answer.
+        NOT from or to a def: `tarfile.open(p, format=f)` is that open and no
+        other module's, whatever its parameters are called. }
+      if (found < 0) and (unitIdx >= 0) and not UnitIsPyModule(unitIdx) then
         for cand := 0 to ProcCount - 1 do
-          if (cand <> Result) and
+          if (cand <> Result) and (ProcUnitIdx[cand] >= 0) and not UnitIsPyModule(ProcUnitIdx[cand]) and
              CaseEqual(Procs[cand].Name, Procs[Result].Name) and
              PyProcParamNamedFrom(cand, pname, firstParam) then
           begin
@@ -27361,6 +27369,32 @@ end;
 { May `o.nm(...)` be a call through an instance ATTRIBUTE rather than a method:
   some user class has a field of that name, or a __getattr__? Then an arm
   resolved to another class's METHOD needs the run-time fallback. }
+{ Does the call whose bracket is at token `at` hand over a `**mapping` behind n
+  arguments or more? }
+function PyCallMapsPast(at, n: Integer): Boolean;
+var i, depth, seen: Integer;
+begin
+  PyCallMapsPast := False;
+  depth := 0;
+  seen := 0;
+  i := at + 1;
+  while (i + 1 < TokCount) and (Tokens[i].Kind <> tkEOF) do
+  begin
+    case Tokens[i].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack, tkEnd: begin Dec(depth); if depth < 0 then Exit; end;
+      tkComma: if depth = 0 then Inc(seen);
+      tkStar:
+        if (depth = 0) and (Tokens[i - 1].Kind in [tkLParen, tkComma]) and (Tokens[i + 1].Kind = tkStar) then
+        begin
+          PyCallMapsPast := seen >= n;
+          Exit;
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyNameMayBeInstanceCallable(const nm: AnsiString): Boolean;
 var c: Integer;
 begin
@@ -27874,8 +27908,20 @@ begin
     Result := PyParseVariantMethod(baseNode, mname + '_');
     Exit;
   end;
-  if (CurTok.Kind = tkLParen) and PyBuiltinMethOverridden(mname) then
+  { ..and the two of a `with`, whose way out stands in the program four times
+    over: an arm for each class that has them made 20 to 100 KB of every one }
+  if (CurTok.Kind = tkLParen) and
+     (PyBuiltinMethOverridden(mname) or (mname = '__enter__') or (mname = '__exit__')) then
   begin
+    { the entry of a `with` asks for both first }
+    if (mname = '__enter__') and (ASTKind[baseNode] = AN_IDENT) and (ASTIVal[baseNode] >= 0) and
+       (Copy(Syms[ASTIVal[baseNode]].Name, 1, 7) = '__pxxcm') and (Tokens[TokPos].Kind = tkRParen) then
+    begin
+      Next;
+      Expect(tkRParen, ')');
+      Result := PyCallProc1('pywith_enter', PyForceVariant(baseNode));
+      Exit;
+    end;
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
   end;
@@ -28199,6 +28245,28 @@ begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
     end;
+  end;
+
+  { One candidate that collects, and the receiver may be of a class not seen: in a
+    module its importer's classes are not here yet, and `o.run(3)` may call what
+    another class holds in a field. The guarded arm further down does not take
+    a collector's packed arguments, so its body ran on that object. }
+  if (nDual = 0) and (hitPi >= 0) and (CurTok.Kind = tkLParen) and
+     ((ProcPyStarIdx[hitPi] >= 0) or (ProcPyKwIdx[hitPi] >= 0)) and
+     (not PyRecIsPylibOwnClass(REC_UCLASS_BASE + hitCi)) and
+     ((CurrentUnitIdx >= 0) or PyNameMayBeInstanceCallable(mname)) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
+  end;
+
+  { `o.pack(data, **options)` where the pick's pack takes data alone: options may
+    be empty, or o of another class, a module even. }
+  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and (ProcPyKwIdx[hitPi] < 0) and
+     PyCallMapsPast(TokPos - 1, Procs[hitPi].ParamCount - 1) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
   end;
 
   { ...and the pick has a REQUIRED parameter this call neither reaches by position
@@ -49036,6 +49104,7 @@ begin
   PyHdrNParams := 0;
   PyHdrStarIdx := -1;
   PyHdrKwIdx := -1;
+  PyHdrKwOnly := -1;
   while CurTok.Kind <> tkRParen do
   begin
     { the literal 32 was MAX_PROC_PARAMS spelled out; the method path now
@@ -49054,6 +49123,7 @@ begin
     begin
       Next;              { the '*' }
       Next;              { the ',' }
+      PyHdrKwOnly := PyHdrNParams;
       Continue;
     end;
     { `*args` / `**kwargs` — the COLLECTION side (feature-nilpy-star-args-kwargs
@@ -49443,6 +49513,7 @@ begin
     so overload matching reads the class from ProcParamRecId. }
   ProcPyStarIdx[procIdx] := PyHdrStarIdx;
   ProcPyKwIdx[procIdx] := PyHdrKwIdx;
+  ProcPyKwOnly[procIdx] := PyHdrKwOnly;
   if (PyHdrStarIdx >= 0) and (PyHdrStarIdx < MAX_PROC_PARAMS) then
     ProcParamRecId[procIdx * MAX_PROC_PARAMS + PyHdrStarIdx] :=
       REC_UCLASS_BASE + PyHdrPCis[PyHdrStarIdx];
@@ -49667,6 +49738,7 @@ begin
   end;
   if PyHdrKwIdx >= 0 then Inc(PyHdrKwIdx);
   if PyHdrStarIdx >= 0 then Inc(PyHdrStarIdx);
+  if PyHdrKwOnly >= 0 then Inc(PyHdrKwOnly);
   PyHdrPNames[0]     := '__genself';
   PyHdrPTypes[0]     := tyPointer;
   PyHdrPCis[0]       := -1;
@@ -57681,7 +57753,7 @@ var mPcis: array[0..31] of Integer;
     propGi, propSi: Integer;   { PyClsPropertyCallAt outs, unused here }
     caVal: Integer;   { class-attribute initialiser token, past any annotation }
     caClassW, caInstW: Boolean;   { how this attribute is written module-wide }
-    mStarIdx, mKwIdx, starCi: Integer;   { `*args` / `**kwargs` parameter slots }
+    mStarIdx, mKwIdx, mKwOnly, starCi: Integer;   { `*args` / `**kwargs` parameter slots }
     isGenM: Boolean;   { this method's body contains a yield — see PyDefAtHasYield }
     { MAX_PROC_PARAMS, not 16, and it must stay equal to the bound in
       PyParseMethod -- the two build the same parameter list and the file's own
@@ -58370,7 +58442,7 @@ begin
       end;
       for k := 0 to MAX_PROC_PARAMS - 1 do begin pdefHas[k] := False; pdefIsBool[k] := False; end;
       j := i + 3;
-      mStarIdx := -1; mKwIdx := -1;
+      mStarIdx := -1; mKwIdx := -1; mKwOnly := -1;
       while Tokens[j].Kind <> tkRParen do
       begin
         { UNCONDITIONAL, and it was not. The only bound on this loop used to be
@@ -58392,6 +58464,7 @@ begin
           if Tokens[j].Kind = tkComma then
           begin
             Inc(j);
+            mKwOnly := nparams;
             Continue;
           end;
           if Tokens[j].Kind = tkStar then
@@ -58767,6 +58840,7 @@ begin
         end;
         if mStarIdx >= 0 then Inc(mStarIdx);
         if mKwIdx >= 0 then Inc(mKwIdx);
+        if mKwOnly >= 0 then Inc(mKwOnly);
         pnames[0] := '__genself';  ptypes[0] := tyPointer;
         pdefHas[0] := False;  pdefIsStr[0] := False;  pdefIsNone[0] := False;
         pdefIsFloat[0] := False;  pdefIsBool[0] := False;
@@ -58801,6 +58875,7 @@ begin
           does at the end of PyParseDefHeader }
         ProcPyStarIdx[procIdx] := mStarIdx;
         ProcPyKwIdx[procIdx] := mKwIdx;
+        ProcPyKwOnly[procIdx] := mKwOnly;
         if (mStarIdx >= 0) and (mStarIdx < MAX_PROC_PARAMS) then
         begin
           starCi := FindUClass('TPyList');
@@ -72205,7 +72280,7 @@ begin
          (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
          (GetTokenStr(TokPos + 1) = '__name__') and
          ((PyProgSym(name) < 0) or PyNestedDefOutranksSym(name)) and
-         (FindUClass(name) < 0) and
+         ((FindUClass(name) < 0) or not PyIsClassTypeExact(name)) and
          (FindProcExactCase(PyQualifyNested(name)) >= 0) then
       begin
         Next; Next; Next;            { name . __name__ }
@@ -78201,6 +78276,13 @@ begin
           (bug-nilpy-keyword-arg-vs-overload-set): FindProc/FindProcInUnit above
           hands back whichever overload was declared first; a sibling in the
           same unit may be the one that actually declares the keyword used. }
+        { ...of the module this one imported the name from: `from
+          concurrent.futures import wait` beside an os.wait }
+        if isNilPy and (qUnit < 0) and (ProcUnitIdx[procIdx] >= 0) and (PyKwNamesTokPos >= 0) then
+        begin
+          i := PyNameBoundSrc(name, ProcUnitIdx[procIdx]);
+          if i >= 0 then procIdx := FindProcInUnit(name, i);
+        end;
         procIdx := PyPromoteProcOverloadByKwAt(procIdx, 0, PyKwNamesTokPos);
         Expect(tkLParen, '(');
         { ...and the same re-target for a STAR element — an RTL shim that

@@ -1,0 +1,36 @@
+# bz2: the module, byte for byte what CPython writes.
+import bz2, io, os, random
+from typing import Any
+d: Any = bz2.BZ2Decompressor(); c: Any = bz2.compress(b"hello"*100)
+print(c.hex(), d.needs_input,d.eof,repr(d.unused_data)); print(d.decompress(c[:20]),d.needs_input); print(len(d.decompress(c[20:]+b"xyz",10)),d.needs_input,d.eof,d.unused_data); print(len(d.decompress(b"")),d.eof,d.needs_input,d.unused_data)
+fs: Any = (lambda:d.decompress(b"a"), lambda:bz2.decompress(b"nonsense"),lambda:bz2.decompress(c[:-3]),lambda:bz2.BZ2Compressor(0),lambda:bz2.compress(b"",10),lambda:bz2.decompress(c+b"trail"),lambda:bz2.decompress(b""), lambda: bz2.compress("a"), lambda: bz2.BZ2File(3.5), lambda: bz2.open("x","rq"), lambda: bz2.open("x","rb",encoding="a"), lambda: bz2.BZ2File("x","rt"),lambda: bz2.BZ2File("/nonexist"),lambda: bz2.BZ2File("/tmp/q.bz2","w",compresslevel=11))
+def run(fs: Any):
+    for f in fs:
+        try: print(repr(f())[:60])
+        except Exception as e: print(type(e).__name__, e)
+run(fs)
+co: Any = bz2.BZ2Compressor(); print(co.flush().hex())
+run((co.flush, lambda:co.compress(b"")))
+f: Any = bz2.BZ2File(io.BytesIO(bz2.compress(b"abc\ndef\n")))
+print(f.mode, f.readable(), f.writable(), f.seekable(), f.closed, f.tell(), f.readline(), f.tell(), f.seek(1), f.read(), f.read())
+run((lambda: f.write(b"a"), lambda:(f.close(), f.read()), lambda: f.readable(), lambda: f.tell()))
+w: Any = bz2.BZ2File(io.BytesIO(),"w"); print(w.mode, w.write(b"abc"), w.tell(), w.readable(), w.seekable(), w.writable())
+run((w.read, lambda:w.seek(0), lambda: w.write("a"), w.readline, w.peek))
+R = random.Random(3); p = "/tmp/_pxx_bz_%d.bz2" % os.getpid()
+big = b"".join([bytes([R.randrange(4) + 97]) * R.choice([1, 1, 2, 5, 300]) for i in range(20000)]) + R.randbytes(150000)
+for lv in (1, 5, 9):
+    z = bz2.compress(big, lv); print(lv, len(z), z[-10:].hex(), bz2.decompress(z) == big)
+z = bz2.compress(big, 1); u: Any = bz2.BZ2Decompressor(); got = []; k = 0
+while not u.eof:
+    if u.needs_input: got.append(u.decompress(z[k:k + 777], 5000)); k += 777
+    else: got.append(u.decompress(b"", 5000))
+print(b"".join(got) == big, max([len(x) for x in got]))
+with bz2.open(p, "wt", encoding="utf-8") as f: f.write("één\ntwee\n"); print(f.closed)
+with bz2.open(p, "at") as f: print(f.writelines(["drie\n", "vier"]))
+with bz2.open(p, "rt") as f: print(f.read())
+with bz2.open(p) as f: print([l for l in f])
+with bz2.BZ2File(p) as f: print(f.name == p, f.seek(-4, 2), f.read(), f.seek(0), f.readlines(), f.peek(), f.read1())
+with open(p, "ab") as g: g.write(b"garbage at the end")
+with bz2.open(p) as f: print(len(f.read()))
+os.remove(p); bad = bytearray(z); bad[5000] ^= 4
+run((lambda: bz2.decompress(bytes(bad)),))

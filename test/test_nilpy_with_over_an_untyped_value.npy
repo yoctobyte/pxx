@@ -1,0 +1,45 @@
+# `with x` where the class of x is not known: entry, exit, and what is no manager.
+from typing import Any
+class A:
+    def __enter__(self): print("in"); return 5
+    def __exit__(self, t, e, tb): print("out", t and t.__name__, e); return True
+class B:
+    def __enter__(self): return self
+    def __exit__(self, *a): print("B", len(a), a[0])
+class C:
+    def __enter__(self): return 1
+    def __exit__(self, t: Any, e: Any, tb: Any): print("C"); return None
+class D(A): pass
+class E: pass
+class F:
+    def __enter__(self): return 1
+def use(x: Any, boom=False):
+    try:
+        with x as f:
+            print(f if isinstance(f, int) else type(f).__name__)
+            if boom: raise ValueError("no")
+        print("after")
+    except (AttributeError, TypeError, ValueError) as e: print(type(e).__name__)
+for x in (A(), B(), C(), D(), E(), F(), 5):
+    use(x); use(x, True)
+def early(x):
+    for i in range(3):
+        with x:
+            if i == 0: continue
+            if i == 1: break
+    with x: return "r"
+print(early(A()), early(B()))
+import contextlib, io, tempfile
+@contextlib.contextmanager
+def cm(n): yield n; print("end", n)
+use(cm(3)); use(io.StringIO("a")); use(contextlib.nullcontext(4)); use(contextlib.suppress(ValueError), True)
+class E2: pass
+class F2:
+    def __enter__(self): print("never"); return 1
+class G2:
+    def __exit__(self, *a): pass
+def enter(x: Any):
+    try:
+        with x: print("in")
+    except TypeError as e: print(e)
+for x in (E2(), F2(), G2(), 5, "s", None, [1]): enter(x)

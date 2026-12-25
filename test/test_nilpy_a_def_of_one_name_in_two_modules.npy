@@ -1,0 +1,6 @@
+# Two modules with a def of one name: a keyword does not lead from one to the other.
+import same_name_a
+print(same_name_a.fetch("x", "w", format=3))
+print(same_name_a.fetch("x", "b"))
+print(same_name_a.fetch("x", "w", check=3))
+print(same_name_a.fetch("x", zz=3))

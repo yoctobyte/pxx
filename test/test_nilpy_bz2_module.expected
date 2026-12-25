@@ -1,0 +1,46 @@
+425a6839314159265359fc52ae4e00006381000244a00030cd340a50611711691708bc5dc914e14243f14ab938 True False b''
+b'' True
+10 False False b''
+490 True False b'xyz'
+EOFError End of stream already reached
+OSError Invalid data stream
+ValueError Compressed data ended before the end-of-stream marker was reached
+ValueError compresslevel must be between 1 and 9
+ValueError compresslevel must be between 1 and 9
+b'hellohellohellohellohellohellohellohellohellohellohellohel
+b''
+TypeError a bytes-like object is required, not 'str'
+TypeError filename must be a str, bytes, file or PathLike object
+ValueError Invalid mode: 'rq'
+ValueError Argument 'encoding' not supported in binary mode
+ValueError Invalid mode: 'rt'
+FileNotFoundError [Errno 2] No such file or directory: '/nonexist'
+ValueError compresslevel must be between 1 and 9
+425a683917724538509000000000
+ValueError Repeated call to flush()
+ValueError Compressor has been flushed
+rb True False True False 0 b'abc\n' 4 1 b'bc\ndef\n' b''
+UnsupportedOperation File not open for writing
+ValueError I/O operation on closed file
+ValueError I/O operation on closed file
+ValueError I/O operation on closed file
+wb 3 3 False False True
+UnsupportedOperation File not open for reading
+UnsupportedOperation Seeking is only supported on files open for reading
+TypeError memoryview: a bytes-like object is required, not 'str'
+UnsupportedOperation File not open for reading
+UnsupportedOperation File not open for reading
+1 163222 b9229c28480edad38c80 True
+5 163553 bb9229c284859ab9d810 True
+9 163553 bb9229c284859ab9d810 True
+True 5000
+False
+None
+één
+twee
+drie
+vier
+[b'\xc3\xa9\xc3\xa9n\n', b'twee\n', b'drie\n', b'vier']
+True 16 b'vier' 0 [b'\xc3\xa9\xc3\xa9n\n', b'twee\n', b'drie\n', b'vier'] b'' b''
+20
+OSError Invalid data stream

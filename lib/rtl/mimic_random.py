@@ -57,13 +57,21 @@ class Random:
             raise ValueError("number of bits must be non-negative")
         if k <= 62:
             return self._mt.bits(k)
-        n = 0
-        at = 0
-        while k > 0:
-            n |= self._mt.bits(32 if k >= 32 else k) << at
-            at += 32
+        return int.from_bytes(self._words(k), "little")
+
+    def _words(self, k):
+        """k random bits, the lowest byte first."""
+        n = (k + 7) // 8
+        data = bytearray(n)
+        for at in range(0, n, 4):
+            w = self._mt.bits(32 if k >= 32 else k)
+            i = at
+            while w:
+                data[i] = w & 255
+                w >>= 8
+                i += 1
             k -= 32
-        return n
+        return data
 
     def _below(self, n):
         if n < 4611686018427387904:
@@ -75,6 +83,8 @@ class Random:
         return r
 
     def randbytes(self, n):
+        if type(self) is Random:
+            return bytes(self._words(n * 8))
         return self.getrandbits(n * 8).to_bytes(n, "little")
 
     def randrange(self, start, stop=None, step=1):
@@ -350,6 +360,9 @@ class SystemRandom(Random):
             raise ValueError("number of bits must be non-negative")
         n = (k + 7) // 8
         return int.from_bytes(_pxxmt.system_bytes(n), "big") >> (n * 8 - k)
+
+    def randbytes(self, n):
+        return bytes(_pxxmt.system_bytes(n))
 
     def random(self):
         return self.getrandbits(53) / 9007199254740992.0

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: 0BSD
 # zipfile: reading and writing ZIP archives.
 # Written from the documented behaviour of Python's zipfile and from the ZIP
-# format's description (APPNOTE). Stored and deflated members, ZIP64, and
-# reading members with the old password scheme.
-# Not here: zipfile.Path, PyZipFile, bzip2, LZMA and Zstandard members.
+# format's description (APPNOTE). Stored, deflated, bzip2 and LZMA members,
+# ZIP64, and reading members with the old password scheme.
+# Not here: zipfile.Path, PyZipFile and Zstandard members.
+import bz2
 import io
+import lzma
 import os
 import shutil
 import stat
@@ -41,11 +43,55 @@ BadZipfile = BadZipFile
 
 
 def _check_compression(kind):
-    if kind in (ZIP_STORED, ZIP_DEFLATED):
+    if kind in (ZIP_STORED, ZIP_DEFLATED, ZIP_BZIP2, ZIP_LZMA):
         return
-    if kind in (ZIP_BZIP2, ZIP_LZMA):
-        raise RuntimeError("Compression requires the (missing) " + ("bz2" if kind == ZIP_BZIP2 else "lzma") + " module")
     raise NotImplementedError("That compression method is not supported")
+
+
+class _LzmaPacker:
+    """LZMA as in a member: how it was packed goes before the data."""
+
+    def __init__(self):
+        self.coder = lzma.LZMACompressor(lzma.FORMAT_RAW, filters=[{"id": lzma.FILTER_LZMA1}])
+        self.head = struct.pack("<BBHBL", 9, 4, 5, 93, 1 << 23)
+
+    def compress(self, data) -> bytes:
+        out = self.head + self.coder.compress(data)
+        self.head = b""
+        return out
+
+    def flush(self) -> bytes:
+        return self.head + self.coder.flush()
+
+
+class _Unpacker:
+    """A bzip2 or LZMA member, asked the way zlib's object is."""
+
+    def __init__(self, kind):
+        self.coder: Any = None
+        self.head = b""
+        if kind == ZIP_BZIP2:
+            self.coder = bz2.BZ2Decompressor()
+        self.eof = False
+        self.unconsumed_tail = b""
+
+    def decompress(self, data, limit) -> bytes:
+        if self.coder is None:
+            data = self.head + data
+            n = 4
+            if len(data) >= 4:
+                n += struct.unpack("<H", data[2:4])[0]
+            if len(data) < max(n, 9):
+                self.head = data
+                return b""
+            mode = data[4]
+            size = max(struct.unpack("<L", data[5:9])[0], 4096)
+            self.coder = lzma.LZMADecompressor(lzma.FORMAT_RAW, filters=[
+                {"id": lzma.FILTER_LZMA1, "dict_size": size, "lc": mode % 9, "lp": mode // 9 % 5, "pb": mode // 45}])
+            data = data[n:]
+        out = self.coder.decompress(data, limit)
+        self.eof = self.coder.eof
+        return out
 
 
 class ZipInfo:
@@ -124,6 +170,9 @@ class ZipInfo:
             packed = _MAX32
             self.extract_version = max(45, self.extract_version)
             self.create_version = max(45, self.create_version)
+        least = {ZIP_BZIP2: 46, ZIP_LZMA: 63}.get(self.compress_type, 0)
+        self.extract_version = max(least, self.extract_version)
+        self.create_version = max(least, self.create_version)
         name, flags = self._name()
         head = struct.pack("<4sBBHHHHLLLHH", b"PK\3\4", self.extract_version, self.reserved, flags,
                            self.compress_type, clock, day, crc, packed, size, len(name), len(extra))
@@ -253,6 +302,8 @@ class ZipExtFile(io.BufferedIOBase):
         self.lock = None
         if self.info.compress_type == ZIP_DEFLATED:
             self.packer = zlib.decompressobj(-15)
+        elif self.info.compress_type in (ZIP_BZIP2, ZIP_LZMA):
+            self.packer = _Unpacker(self.info.compress_type)
         if self.pwd is not None:
             self.lock = _Decrypter(self.pwd)
             head = self.lock.decrypt(self.raw(12))
@@ -460,6 +511,10 @@ class _Writer(io.BufferedIOBase):
             if info.compress_level is not None:
                 level = info.compress_level
             self.packer = zlib.compressobj(level, zlib.DEFLATED, -15)
+        elif info.compress_type == ZIP_BZIP2:
+            self.packer = bz2.BZ2Compressor(9 if info.compress_level is None else info.compress_level)
+        elif info.compress_type == ZIP_LZMA:
+            self.packer = _LzmaPacker()
 
     def writable(self):
         return True
@@ -843,9 +898,7 @@ class ZipFile:
                 raise TypeError("pwd: expected bytes, got %s" % type(key).__name__)
             if not key:
                 raise RuntimeError("File %r is encrypted, password required for extraction" % info.orig_filename)
-        if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
-            if info.compress_type in (ZIP_BZIP2, ZIP_LZMA):
-                _check_compression(info.compress_type)
+        if info.compress_type not in (ZIP_STORED, ZIP_DEFLATED, ZIP_BZIP2, ZIP_LZMA):
             raise NotImplementedError("compression type %d (%s)" % (info.compress_type, _NAMES.get(info.compress_type, "unknown")))
         f = ZipExtFile(self, info, info.header_offset + 30 + nlen + xlen, key)
         self._readers += 1
@@ -860,6 +913,8 @@ class ZipFile:
         info.compress_size = 0
         info.CRC = 0
         info.flag_bits = 0
+        if info.compress_type == ZIP_LZMA:
+            info.flag_bits = 2          # its end is marked in the data
         if not self._seekable:
             info.flag_bits |= 8
         if not info.external_attr:

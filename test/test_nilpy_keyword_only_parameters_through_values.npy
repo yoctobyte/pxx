@@ -1,0 +1,37 @@
+# Parameters behind a star: named in a call through a value too, and in its errors.
+def h(a, *, q=1): return a, q
+def p(a, b=2, *, q): return a, b, q
+class Holder:
+    def m(self, a, *, q=1): return a, q
+    def __call__(self, a, *, q=1): return a, q
+    def __init__(self, z=0, *, w=1): self.w = (z, w)
+fs = [h, Holder().m, Holder()]
+for f in fs:
+    print(f(1), f(1, q=5))
+    try: print(f(1, 2))
+    except TypeError as e: print(str(e).replace("Holder.", ""))
+g = [p][0]
+print(g(1, q=3), g(1, 2, q=3))
+for a in ((1, 2, 3), (1,)):
+    try: print(g(*a))
+    except TypeError as e: print(str(e).replace("Holder.", ""))
+c = [Holder][0]; print(c(1, w=2).w)
+print(h.__name__, p.__defaults__, p.__kwdefaults__, p.__code__.co_argcount, p.__code__.co_kwonlyargcount)
+class K:
+    def go(self, a, b=3, *, c, d=5): return a, b, c, d
+    @classmethod
+    def cm(cls, x, *, y=2): return x, y
+    @staticmethod
+    def sm(x, *, y): return x, y
+def outer(n):
+    def inner(a, b=1, *, c, d=n): return a, b, c, d, n
+    return inner
+k = K(); fs = [k.go, K.cm, K.sm, outer(9), getattr(k, "go")]
+print(fs[0](1, c=2), fs[0](1, 2, c=3, d=4), fs[1](1), fs[1](1, y=5), fs[2](1, y=7), fs[3](1, c=2), fs[4](1, c=8))
+import functools
+print(functools.partial(k.go, 1, c=3)(2), list(map(functools.partial(h, q=3), [1, 2])))
+print(K.go(k, 1, c=2), [K.go][0](k, 1, c=2), sorted([3, 1], key=lambda v, *, s=-1: v * s))
+for i in range(4):
+    for kw in ({}, {"c": 1}, {"z": 1}):
+        try: print(i, kw, fs[0](*range(i), **kw))
+        except TypeError as e: print(i, "TypeError")

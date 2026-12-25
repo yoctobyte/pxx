@@ -1,0 +1,62 @@
+# lzma: .xz, .lzma and raw data both ways, files, and the errors.
+import lzma, io, os, random
+from typing import Any
+def run(fs: Any):
+    for f in fs:
+        try: print(repr(f())[:90])
+        except Exception as e: print(type(e).__name__, e)
+x: Any = lzma
+c: Any = x.compress(b"hello" * 100)
+print(c[:12].hex(), c[-2:], len(c) % 4)
+d: Any = x.LZMADecompressor()
+print(d.needs_input, d.eof, d.unused_data, d.check)
+print(d.decompress(c[:20]), d.needs_input, d.check == x.CHECK_CRC64)
+print(len(d.decompress(c[20:] + b"xyz", 10)), d.needs_input, d.eof, d.unused_data)
+print(len(d.decompress(b"")), d.eof, d.needs_input, d.unused_data)
+bad: Any = bytearray(c); bad[-30] ^= 1
+run((lambda: d.decompress(b"a"), lambda: x.decompress(b"nonsense"), lambda: x.decompress(c[:-3]), lambda: x.decompress(b""),
+     lambda: x.decompress(c + b"trail"), lambda: x.decompress(c + c)[-3:], lambda: x.compress("a"), lambda: x.decompress(bytes(bad)),
+     lambda: x.LZMACompressor(preset=77), lambda: x.LZMACompressor(preset=1, filters=[{"id": x.FILTER_LZMA2}]),
+     lambda: x.LZMACompressor(x.FORMAT_RAW), lambda: x.LZMADecompressor(x.FORMAT_RAW), lambda: x.LZMADecompressor(x.FORMAT_XZ, filters=[{"id": 3}]),
+     lambda: x.LZMACompressor(x.FORMAT_ALONE, check=x.CHECK_CRC32), lambda: x.LZMACompressor(x.FORMAT_AUTO), lambda: x.LZMACompressor(42), lambda: x.LZMADecompressor(42),
+     lambda: x.LZMAFile(3.5), lambda: x.open("x", "rq"), lambda: x.open("x", "rb", encoding="a"), lambda: x.LZMAFile("x", "rt"),
+     lambda: x.LZMAFile("/nonexist"), lambda: x.LZMAFile("x", "r", check=1), lambda: x.LZMAFile("x", "r", preset=1),
+     lambda: x.decompress(c, x.FORMAT_ALONE), lambda: x.decompress(c, memlimit=1000), lambda: x.LZMACompressor(filters=[]),
+     lambda: x.LZMACompressor(filters=[{"dict_size": 5}]), lambda: x.LZMACompressor(filters=[{"id": x.FILTER_LZMA2, "foo": 5}]),
+     lambda: [x.is_check_supported(k) for k in (0, 1, 2, 4, 10)]))
+co: Any = x.LZMACompressor(); co.compress(b"a"); co.flush()
+run((co.flush, lambda: co.compress(b"")))
+R = random.Random(3)
+big = b"".join([bytes([R.randrange(4) + 97]) * R.choice([1, 1, 2, 5, 300]) for i in range(20000)]) + R.randbytes(150000)
+f1: Any = [{"id": x.FILTER_LZMA1, "dict_size": 1 << 16, "lc": 2, "lp": 1, "pb": 0}]
+f2: Any = [{"id": x.FILTER_LZMA2, "preset": 4 | x.PRESET_EXTREME, "dict_size": 1 << 20}]
+for kw in ({}, {"preset": 0}, {"preset": 9 | x.PRESET_EXTREME}, {"format": x.FORMAT_ALONE}, {"format": x.FORMAT_XZ, "check": x.CHECK_SHA256},
+           {"check": x.CHECK_NONE}, {"check": x.CHECK_CRC32}, {"filters": f2}, {"format": x.FORMAT_ALONE, "filters": f1}):
+    z = x.compress(big, **kw)
+    print(len(z) < 175000, x.decompress(z) == big, x.decompress(z, x.FORMAT_ALONE if kw.get("format") == x.FORMAT_ALONE else x.FORMAT_XZ) == big)
+for ff in (f1, f2):
+    z = x.compress(big, format=x.FORMAT_RAW, filters=ff)
+    print(len(z) < 175000, x.decompress(z, x.FORMAT_RAW, None, ff) == big)
+z = x.compress(big, preset=1); u: Any = x.LZMADecompressor(); got = []; k = 0
+while not u.eof:
+    if u.needs_input: got.append(u.decompress(z[k:k + 777], 5000)); k += 777
+    else: got.append(u.decompress(b"", 5000))
+print(b"".join(got) == big, max([len(y) for y in got]))
+p = "/tmp/_pxx_xz_%d.xz" % os.getpid()
+with lzma.open(p, "wt", encoding="utf-8") as f: f.write("één\ntwee\n"); print(f.closed)
+with lzma.open(p, "at") as f: f.writelines(["drie\n", "vier"])
+with lzma.open(p, "rt") as f: print(f.read())
+with lzma.open(p) as f: print([l for l in f])
+with lzma.LZMAFile(p) as f: print(f.name == p, f.mode, f.seek(-4, 2), f.read(), f.seek(0), f.readlines(), f.peek(), f.read1())
+with open(p, "ab") as g: g.write(b"garbage at the end")
+with lzma.open(p) as f: print(len(f.read()))
+with open(p, "wb") as g: g.write(c[:-20])
+try:
+    with lzma.open(p) as f: print(len(f.read()))
+except EOFError as e: print("EOFError", e)
+os.remove(p)
+f: Any = lzma.LZMAFile(io.BytesIO(), "w")
+print(f.write(b"abc"), f.tell(), f.readable(), f.writable(), f.seekable())
+run((f.read, lambda: f.seek(0), lambda: f.write("a"), lambda: (f.close(), f.write(b"a"))))
+print(sorted([n for n in lzma.__all__]) if hasattr(lzma, "__all__") else "")
+print(x.FORMAT_AUTO, x.FORMAT_XZ, x.FORMAT_ALONE, x.FORMAT_RAW, x.CHECK_NONE, x.CHECK_CRC32, x.CHECK_CRC64, x.CHECK_SHA256, x.CHECK_ID_MAX, x.CHECK_UNKNOWN, x.PRESET_DEFAULT, x.PRESET_EXTREME, x.FILTER_LZMA1, x.FILTER_LZMA2, x.FILTER_DELTA, x.FILTER_X86, x.MF_BT4, x.MF_HC3, x.MODE_FAST, x.MODE_NORMAL)

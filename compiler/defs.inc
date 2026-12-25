@@ -2298,6 +2298,9 @@ const
     no name or default slot; the dynamic bridge builds the dict it receives.
     feature-n-a-kwargs-collecting-callee-through-a-callable-value }
   PYSIG_STAR_KWSHIFT = 16;
+  { ...and bits 24..31: the first parameter behind a bare `*`, PLUS ONE. ReqN
+    counts the parameters in front of it alone. }
+  PYSIG_STAR_KOSHIFT = 24;
 
   { ResolveDataRefSentinel's answers (emit.inc). It is the ONE decoder for the
     families below -- compiler.pas's fixup loop and wasm32's late-cell pass both
@@ -6597,6 +6600,8 @@ var
   PasHdrPyStar : Boolean;
   ProcPyStarIdx : array of Integer;
   ProcPyKwIdx   : array of Integer;
+  { the index of the first parameter behind a bare `*`, or -1 }
+  ProcPyKwOnly  : array of Integer;
   { Data[] offset of proc pi's SIGNATURE record (PYSIG_SIZE bytes), -1 = none.
     Emitted by EmitPySignatures for every NilPy `def`, so a callable VALUE can
     carry ONE pointer and still answer "how many parameters, which are required,

@@ -1,0 +1,30 @@
+0 None True True b''
+20 20 0 True 217286
+b'gamma\n' b'gamma' 100000 True
+8 None True True b''
+20 20 0 True 217286
+b'gamma\n' b'gamma' 100000 True
+12 None True True b''
+46 46 0 True 217286
+b'gamma\n' b'gamma' 100000 True
+14 None True True b''
+63 63 2 True 217286
+b'gamma\n' b'gamma' 100000 True
+ r [('in/text.txt', 217286)] True
+ r:* [('in/text.txt', 217286)] True
+ r: [('in/text.txt', 217286)] True
+gz r [('in/text.txt', 217286)] True
+gz r:* [('in/text.txt', 217286)] True
+gz r:gz [('in/text.txt', 217286)] True
+bz2 r [('in/text.txt', 217286)] True
+bz2 r:* [('in/text.txt', 217286)] True
+bz2 r:bz2 [('in/text.txt', 217286)] True
+xz r [('in/text.txt', 217286)] True
+xz r:* [('in/text.txt', 217286)] True
+xz r:xz [('in/text.txt', 217286)] True
+r:bz2 not a bzip2 file
+r:bz2 [Errno 2] No such file or directory: '/nonexist'
+r:xz not an lzma file
+r:xz [Errno 2] No such file or directory: '/nonexist'
+r:gz not a gzip file
+r:gz [Errno 2] No such file or directory: '/nonexist'

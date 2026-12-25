@@ -1,0 +1,23 @@
+# One class has a method run(self, *a), another a function in a field run.
+from typing import Any
+class Box:
+    def __init__(self, f: Any):
+        self.run = f
+        self.n = 1
+class Other:
+    def run(self, *a, **k): return ("other", a, sorted(k.items()))
+def add(a, b=10, *c, **k): return (a, b, c, sorted(k.items()))
+def go(o: Any, args: Any, kw: Any):
+    print(o.run(*args))
+    print(o.run(1, *args))
+    print(o.run(*args, 7))
+    print(o.run(*args, **kw))
+    print(o.run(*args, z=3))
+    print(o.run(*[1, 2], *args, q=5, **kw))
+    print(o.run(1, 2, x=1), o.run(3))
+    print(o.run((1 * 2), [3 * 4][0]))
+for o in (Box(add), Other(), Box(lambda *a, **k: (a, k))):
+    go(o, (4, 5), {"y": 2})
+    go(o, [], {})  if not (isinstance(o, Box) and o.run is add) else None
+xs: Any = [Box(add), Other()]
+for i in (0, 1): print(xs[i].run(*"ab"))

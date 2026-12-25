@@ -4097,6 +4097,7 @@ function PyClsAttrSlotOf(cls: Pointer; const name: AnsiString;
                          var kind: Int64): Pointer;
 
 function PyNarrowRet(v: Int64; rk: Integer): Int64;
+function PySigKwOnlyAt(sig: Pointer): Integer;     { the first parameter behind a bare star, or -1 }
 function pybound_direct(code, recv: Pointer; isFn: Boolean; si: Integer; sig: Pointer; nPos: Integer;
                         const a0, a1, a2: Variant; var res: Variant): Boolean;
 procedure PyBoundFuncNew(const f, obj: Variant; var res: Variant);
@@ -29164,6 +29165,7 @@ begin
   { the positions plus one, 0 = none }
   if (r^.Star and $FF) > 1 then r^.Star := r^.Star - 1;
   if ((r^.Star shr 16) and $FF) > 1 then r^.Star := r^.Star - $10000;
+  if ((r^.Star shr 24) and $FF) > 1 then r^.Star := r^.Star - $1000000;
   Result := r;
   v := Int64(NativeInt(r));
   PySelfSigs.store(k, v);
@@ -29720,9 +29722,11 @@ procedure PySigSurplus(sg: Pointer; given, recvN: Integer);
 var sr: PPySigRec; hi: Integer; m: AnsiString;
 begin
   sr := PPySigRec(sg);
-  hi := Integer(sr^.TotN) + recvN;
+  hi := Integer(sr^.TotN);
+  if ((sr^.Star shr 24) and $FF) <> 0 then hi := Integer((sr^.Star shr 24) and $FF) - 1;
+  hi := hi + recvN;
   m := PySigWho(sg) + 'takes ';
-  if sr^.ReqN < sr^.TotN then m := m + 'from ' + pystr_of(Int64(sr^.ReqN + recvN)) + ' to ';
+  if sr^.ReqN + recvN < hi then m := m + 'from ' + pystr_of(Int64(sr^.ReqN + recvN)) + ' to ';
   m := m + pystr_of(Int64(hi)) + ' positional argument';
   if hi <> 1 then m := m + 's';
   m := m + ' but ' + pystr_of(Int64(given + recvN));
@@ -29732,12 +29736,23 @@ end;
 
 { bit i of `lacking`: parameter i was not given }
 procedure PySigMissing(sg: Pointer; lacking: Int64);
-var sr: PPySigRec; i, n, left: Integer; m: AnsiString;
+var sr: PPySigRec; i, n, left, ko: Integer; m: AnsiString; front: Int64;
 begin
   sr := PPySigRec(sg);
+  { those behind a star are told of when nothing else lacks }
+  ko := Integer((sr^.Star shr 24) and $FF) - 1;
+  if ko < 0 then ko := Integer(sr^.Star and $FF) - 1;
+  if (ko >= 0) and (ko < 16) then
+  begin
+    front := lacking and ((Int64(1) shl ko) - 1);
+    if front <> 0 then begin lacking := front; ko := -1; end;
+  end
+  else
+    ko := -1;
   n := 0;
   for i := 0 to 15 do if (lacking shr i) and 1 = 1 then Inc(n);
-  m := PySigWho(sg) + 'missing ' + pystr_of(Int64(n)) + ' required positional argument';
+  m := PySigWho(sg) + 'missing ' + pystr_of(Int64(n)) + ' required ';
+  if ko >= 0 then m := m + 'keyword-only argument' else m := m + 'positional argument';
   if n > 1 then m := m + 's';
   if sr^.Names <> nil then
   begin
@@ -29779,7 +29794,7 @@ function PyBoundCallStarSig(b: PPyBoundRec; nPos: Integer;
   required parameter so the call was refused, since dispatching without it
   would hand the body garbage where its dict belongs.
   feature-n-a-kwargs-collecting-callee-through-a-callable-value }
-var sr: PPySigRec; si, ks, n, totN, i, j, hit, m: Integer;
+var sr: PPySigRec; si, ks, ko, n, totN, i, j, hit, m: Integer;
     slots: array[0..15] of Variant; bnd: array[0..15] of Boolean;
     ptr: array[0..16] of Pointer;
     star: TPyList; kwd: TPyDict; kn: AnsiString; dp, code: Pointer; lack: Int64;
@@ -29812,7 +29827,9 @@ begin
   for i := 0 to 15 do bnd[i] := False;
   { positional arguments fill the fixed slots; past them they go to the star
     tuple, or are one too many when there is no star }
-  if (si < 0) and (nPos > totN) then PySigSurplus(b^.Sig, nPos, Ord(b^.Recv <> nil));
+  ko := Integer((sr^.Star shr 24) and $FF) - 1;
+  if (si < 0) and ((nPos > totN) or (ko >= 0) and (nPos > ko)) then
+    PySigSurplus(b^.Sig, nPos, Ord(b^.Recv <> nil));
   for i := 0 to nPos - 1 do
     if (si < 0) or (i < si) then
     begin
@@ -29968,7 +29985,7 @@ begin
   { a collecting callee with a signature: slots and positions disagree past
     the star, so it is staged on its own -- see PyBoundCallStarSig }
   if (b^.Sig <> nil) and
-     ((b^.StarIdx >= 0) or (((PPySigRec(b^.Sig)^.Star shr 16) and $FF) <> 0) or
+     ((b^.StarIdx >= 0) or ((PPySigRec(b^.Sig)^.Star shr 16) <> 0) or      { **kw, a bare star }
       (PPySigRec(b^.Sig)^.TotN > MAXSLOT + 1)) then
   begin
     Result := PyBoundCallStarSig(b, nPos, av, nil, kwNames, kwVals);
@@ -30142,6 +30159,12 @@ begin
   end;
 end;
 
+function PySigKwOnlyAt(sig: Pointer): Integer;
+begin
+  Result := -1;
+  if sig <> nil then Result := Integer((PPySigRec(sig)^.Star shr 24) and $FF) - 1;
+end;
+
 function PyBoundDirectRun(code, recv: Pointer; isFn: Boolean; fixed, nPos: Integer; st, kw: Boolean;
                           const a0, a1, a2: Variant): Variant;
 var v0, v1, v2: Variant; p: array[0..5] of Pointer; m: Integer; star: TPyList; kwd: TPyDict;
@@ -30201,6 +30224,7 @@ var ks, fixed, totN: Integer; tmp: Variant;
 begin
   Result := False;
   if (sig = nil) or (code = nil) or (nPos > 3) then Exit;
+  if (PPySigRec(sig)^.Star shr 24) <> 0 then Exit;     { parameters behind a bare star }
   ks := Integer((PPySigRec(sig)^.Star shr 16) and $FF) - 1;
   totN := Integer(PPySigRec(sig)^.TotN);
   if si >= 0 then
