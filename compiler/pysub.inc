@@ -711,10 +711,18 @@ begin
 end;
 
 
+function PySubClassNamed(lo: Integer; const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := lo to TokCount - 2 do
+    if (Tokens[i].Kind = tkClass) and PyNcIs(i + 1, nm) then begin Result := True; Exit; end;
+end;
+
 { `class LRU(OrderedDict[K, V], Generic[K, V])` says no more to the program than
   `class LRU(OrderedDict)`: what is between the brackets goes, and a Generic
   that is not alone. }
-procedure PySubBaseArgs(i: Integer);
+procedure PySubBaseArgs(lo, i: Integer);
 var p, c, q, r: Integer; nm: AnsiString;
 begin
   p := i + 3;
@@ -726,6 +734,19 @@ begin
     if (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkLBrack) then
     begin
       nm := PyLexTokText(q);
+      { typing's own spelling: `class Env(Dict[str, Any])` }
+      if ((nm = 'Dict') or (nm = 'List') or (nm = 'Set') or (nm = 'Tuple') or (nm = 'FrozenSet')) and
+         ((q = p + 2) and PyNcIs(p, 'typing') or (q = p) and not PySubClassNamed(lo, nm)) then
+      begin
+        nm := LowerCase(nm);
+        PyNcSetName(q, nm);
+        if q > p then
+        begin
+          RemoveTokens(p, q - p);
+          c := PySubClose(i + 2);
+          q := p;
+        end;
+      end;
       r := PySubClose(q + 1);
       if (nm = 'Generic') and (p > i + 3) and (r < c) then
       begin
@@ -781,7 +802,7 @@ begin
   begin
     if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (Tokens[i + 2].Kind = tkLParen) then
     begin
-      PySubBaseArgs(i);
+      PySubBaseArgs(lo, i);
       j := PySubBody(i);
       p := i + 3;
       sole := Tokens[i + 4].Kind = tkRParen;

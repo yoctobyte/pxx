@@ -6372,6 +6372,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_event_ledger.npy $(TESTTMP)/test_nilpy_b76_2026
+	$(TESTTMP)/test_nilpy_b76_2026 | diff -u test/test_nilpy_program_event_ledger.expected -
+	./$(COMPILER) test/test_nilpy_program_expression_parser.npy $(TESTTMP)/test_nilpy_b76_1926
+	$(TESTTMP)/test_nilpy_b76_1926 | diff -u test/test_nilpy_program_expression_parser.expected -
+	./$(COMPILER) test/test_nilpy_an_override_takes_the_class_of_a_parameter.npy $(TESTTMP)/test_nilpy_b76_1826
+	$(TESTTMP)/test_nilpy_b76_1826 | diff -u test/test_nilpy_an_override_takes_the_class_of_a_parameter.expected -
+	./$(COMPILER) test/test_nilpy_a_method_named_like_a_string_method.npy $(TESTTMP)/test_nilpy_b76_1726
+	$(TESTTMP)/test_nilpy_b76_1726 | diff -u test/test_nilpy_a_method_named_like_a_string_method.expected -
+	./$(COMPILER) test/test_nilpy_a_generic_class_of_two_parameters.npy $(TESTTMP)/test_nilpy_b76_1626
+	$(TESTTMP)/test_nilpy_b76_1626 | diff -u test/test_nilpy_a_generic_class_of_two_parameters.expected -
+	./$(COMPILER) test/test_nilpy_a_class_over_typings_dict_and_list.npy $(TESTTMP)/test_nilpy_b76_1526
+	$(TESTTMP)/test_nilpy_b76_1526 | diff -u test/test_nilpy_a_class_over_typings_dict_and_list.expected -
 	./$(COMPILER) test/test_nilpy_a_small_inventory_program.npy $(TESTTMP)/test_nilpy_b76_1426
 	$(TESTTMP)/test_nilpy_b76_1426 | diff -u test/test_nilpy_a_small_inventory_program.expected -
 	./$(COMPILER) test/test_nilpy_a_dataclass_compared_with_other_types.npy $(TESTTMP)/test_nilpy_b76_1326

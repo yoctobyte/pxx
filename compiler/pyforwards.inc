@@ -528,3 +528,4 @@ function PyUnderscoredConst(const nm: AnsiString): Boolean; forward;
 function PyClassHidesUnit(const nm: AnsiString): Boolean; forward;
 procedure PyAliasStrConst(const cname, alias: AnsiString); forward;
 function PyParseTry: Integer; forward;
+function PyNonlocalCellTk(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): TTypeKind; forward;

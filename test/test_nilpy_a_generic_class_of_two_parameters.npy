@@ -1,0 +1,20 @@
+# Generic[K, V] is one base
+from typing import Generic, TypeVar
+K = TypeVar("K"); T = TypeVar("T")
+class Repo(Generic[K, T]):
+    def __init__(self, key): self.d = [key]
+    def add(self, *items):
+        self.d += items
+        return self
+r = Repo(3).add(*[1, 2])
+print(r.d)
+from typing import Generic, TypeVar
+K = TypeVar("K"); V = TypeVar("V")
+class Pair(Generic[K, V]):
+    def __init__(self, k: K, v: V) -> None: self.k = k; self.v = v
+    def swap(self) -> "Pair[V, K]": return Pair(self.v, self.k)
+class Named(Pair[str, V], Generic[V]):
+    def show(self): return f"{self.k}={self.v}"
+p: Pair[int, str] = Pair[int, str](1, "a")
+print(p.swap().k, Named("n", 2).show(), Named[int]("m", 3).v, isinstance(p, Pair))
+

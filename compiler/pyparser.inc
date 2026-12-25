@@ -12223,11 +12223,15 @@ end;
 { The dataclass whose generated __init__ constructs a ci: ci itself, or, with no
   __init__ of its own (`class N(M): pass`), the one it inherits it from. -1: none. }
 function PyDcCtorClass(ci: Integer): Integer;
+var k: Integer;
 begin
   Result := -1;
   while ci >= 0 do
   begin
     if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then begin Result := ci; Exit; end;
+    { its rows are there before its class statement was compiled }
+    for k := 0 to PyDcCount - 1 do
+      if PyDcCi[k] = ci then begin Result := ci; Exit; end;
     if PyDcOwnsMeth(ci, '__init__') then Exit;
     ci := UClsParent[ci];
   end;
@@ -12364,11 +12368,15 @@ case PyDcKind[i] of
       k := FindSym(PyDcDefaultGlobalName(ci,
              PyRawName(UFldNOff[UClsFBase[ci] + fidx],
                        UFldNLen[UClsFBase[ci] + fidx])));
-      if k < 0 then
+      if (k < 0) and (ci < PY_MAX_DC_FIELDS) and not PyDcClassIsDc[ci] then
+        { the pass that types the globals, before any class statement: only the
+          type of the call is taken from this node }
+        valNode := PyMakeNone
+      else if k < 0 then
         Error('Nil Python: dataclass expression default was not evaluated at the '
               + 'class statement — internal (feature-nilpy-dataclass-expression-'
-              + 'field-default)');
-      valNode := PyMakeIdent(k);
+              + 'field-default)')
+      else valNode := PyMakeIdent(k);
     end;
     else { PYDC_BOOL }
     begin
@@ -52469,7 +52477,8 @@ begin
           if (PyDefInAClass(GetTokenStr(j + 3)) or PyCompiledMethDiffers(GetTokenStr(j + 3), smRetTk)) and
              (PyRetNameType(bodyScanStart, j, GetTokenStr(j + 1)) <> tyAnsiString) then
             if not PyHeaderHasParam(methodStart, bodyScanStart, GetTokenStr(j + 1)) or
-               (PyHeaderParamType(methodStart, bodyScanStart, GetTokenStr(j + 1)) = tyUnknown) then
+               not (PyHeaderParamType(methodStart, bodyScanStart, GetTokenStr(j + 1)) in
+                    [tyString, tyAnsiString]) then
               cur := tyVariant;
           PyInferLastCi := -1;
         end
@@ -57602,9 +57611,45 @@ begin
   Result := False;
 end;
 
+{ The class of a method's class-typed parameter, by (proc, slot): what an
+  unannotated override takes from the method it overrides. }
+var
+  PyMpProc, PyMpSlot, PyMpCi: array of Integer;
+  PyMpCount: Integer;
+
+procedure PyNoteMethParamCi(procIdx, slot, ci: Integer);
+begin
+  if PyMpCount >= Length(PyMpProc) then
+  begin
+    SetLength(PyMpProc, PyMpCount * 2 + 64);
+    SetLength(PyMpSlot, PyMpCount * 2 + 64);
+    SetLength(PyMpCi, PyMpCount * 2 + 64);
+  end;
+  PyMpProc[PyMpCount] := procIdx;
+  PyMpSlot[PyMpCount] := slot;
+  PyMpCi[PyMpCount] := ci;
+  Inc(PyMpCount);
+end;
+
+function PyBaseMethParamCi(ci: Integer; const name: AnsiString; slot: Integer): Integer;
+var m, k: Integer;
+begin
+  Result := -1;
+  if UClsParent[ci] < 0 then Exit;
+  m := FindUMeth(UClsParent[ci], name);
+  if m < 0 then Exit;
+  for k := PyMpCount - 1 downto 0 do
+    if (PyMpProc[k] = UMthProc_[m]) and (PyMpSlot[k] = slot) then
+    begin
+      Result := PyMpCi[k];
+      Exit;
+    end;
+end;
+
 procedure PyRegisterClassMembers(ci, bodyStart, bodyEnd: Integer; isDC: Boolean;
                                  fieldsOnly: Boolean);
-var i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, align, sz, vmtN: Integer;
+var mPcis: array[0..31] of Integer;
+    i, j, k, depth, methodStart, nparams, procIdx, mmi, inhMmi, slot, curOff, align, sz, vmtN: Integer;
     fi, baseOff, fj: Integer; wtk: TTypeKind; fldWidened: Boolean;
     ovMmi, ovPi: Integer;   { the inherited method an override must match }
     fldAnn, rhsAt, k2, fldSig, sdepth: Integer;
@@ -58287,6 +58332,7 @@ begin
       if mixHidden then name := PyMixHiddenName(PyMixCurBase, origName);
       isCtor := name = '__init__';
       nparams := 0;
+      for k := 0 to High(mPcis) do mPcis[k] := -1;
       { @staticmethod: a HIDDEN receiver at slot 0. Python's static method
         declares no receiver, but UMthIsStatic is Pascal's `class procedure`
         flag, and every call path that consults it passes the CLASS as
@@ -58386,6 +58432,7 @@ begin
             reported the failure with no line of its own. }
           PyAnnParamScope := True;
           ptypes[nparams] := PyAnnTypeAt(j);
+          if nparams <= High(mPcis) then mPcis[nparams] := PyAnnLastCi;
           PyAnnParamScope := False;
           if ptypes[nparams] = tyUnknown then
           begin
@@ -58716,6 +58763,13 @@ begin
       begin
         procIdx := RegisterProc(fullName, not isCtor, mRet, nparams, pnames, ptypes);
         PyNoteHdr(procIdx, methodStart);
+        if not isGenM then
+          for k := 1 to nparams - 1 do
+            if (k <= High(mPcis)) and (ptypes[k] = tyClass) then
+            begin
+              if mPcis[k] < 0 then mPcis[k] := PyBaseMethParamCi(ci, name, k);
+              if mPcis[k] >= 0 then PyNoteMethParamCi(procIdx, k, mPcis[k]);
+            end;
         { the variant-parameter ABI, fixed here rather than when the body is
           parsed -- see PyMarkVariantParamsByRef. A method CALLED from a method
           declared above it in the same class body is lowered before this one's
@@ -59505,8 +59559,14 @@ begin
     Procs[procIdx].Params[i].IsRef := ptypes[i] = tyVariant;
     if i < MAX_PROC_PARAMS then
       ProcParamIsConst[procIdx * MAX_PROC_PARAMS + i] := ptypes[i] = tyVariant;
+    { the class with the type: an override took it from the base method }
+    if (ptypes[i] = tyClass) and (i > 0) and (pcis[i] < 0) then
+      pcis[i] := PyBaseMethParamCi(ci, name, i);
     if (ptypes[i] = tyClass) and (pcis[i] >= 0) then
+    begin
       Syms[idx].RecName := REC_UCLASS_BASE + pcis[i];
+      if i > 0 then PyNoteMethParamCi(procIdx, i, pcis[i]);
+    end;
     if psigs[i] >= 0 then SymProcSig[idx] := psigs[i];   { Callable parameter }
     SymSyncTypeRef(idx);
   end;
@@ -60395,11 +60455,11 @@ begin
   begin
     { by the object: a subclass may inherit this one }
     argN := AllocNode(AN_ARG);
-    ASTLeft[argN] := PyForceVariant(PyMakeIdent(Procs[procIdx].Params[0].SymIdx));
+    ASTLeft[argN] := PyMakeObjPtr(PyMakeIdent(Procs[procIdx].Params[0].SymIdx));
     ASTRight[argN] := -1;
     acc := AllocNode(AN_CALL);
-    ASTIVal[acc] := FindProc('pytype_name_v');
-    if ASTIVal[acc] < 0 then Error('Nil Python: pylib (pytype_name_v) not loaded');
+    ASTIVal[acc] := FindProc('pydc_who');
+    if ASTIVal[acc] < 0 then Error('Nil Python: pylib (pydc_who) not loaded');
     ASTTk[acc] := Ord(tyAnsiString);
     ASTLeft[acc] := argN;
     acc := PyExcFoldCat(acc, PyExcFoldLit('('));
@@ -60677,8 +60737,8 @@ begin
           j := i + 2; depth := 0;
           while j < MainProgramTokCount do
           begin
-            if Tokens[j].Kind = tkLParen then Inc(depth)
-            else if Tokens[j].Kind = tkRParen then
+            if Tokens[j].Kind in [tkLParen, tkLBrack] then   { `Generic[K, T]` is one base } Inc(depth)
+            else if Tokens[j].Kind in [tkRParen, tkRBrack] then
             begin
               Dec(depth);
               if depth = 0 then Break;

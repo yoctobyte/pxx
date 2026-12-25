@@ -1,0 +1,135 @@
+# a realistic program
+from __future__ import annotations
+import re
+from abc import ABC, abstractmethod
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
+
+class TokenError(Exception):
+    def __init__(self, msg: str, pos: int) -> None:
+        super().__init__(f"{msg} at {pos}")
+        self.pos = pos
+
+@dataclass(frozen=True)
+class Token:
+    kind: str
+    text: str
+    pos: int = 0
+
+class Lexer:
+    SPEC: List[Tuple[str, str]] = [
+        ("NUM", r"\d+(\.\d+)?"), ("NAME", r"[A-Za-z_]\w*"),
+        ("OP", r"\*\*|[-+*/()=,<>]"), ("WS", r"\s+"),
+    ]
+    _re = re.compile("|".join(f"(?P<{n}>{p})" for n, p in SPEC))
+    def __init__(self, src: str) -> None:
+        self.src = src
+    def __iter__(self) -> Iterator[Token]:
+        pos = 0
+        while pos < len(self.src):
+            m = self._re.match(self.src, pos)
+            if not m:
+                raise TokenError(f"bad char {self.src[pos]!r}", pos)
+            if m.lastgroup != "WS":
+                yield Token(m.lastgroup, m.group(), pos)
+            pos = m.end()
+        yield Token("END", "", pos)
+
+class Node(ABC):
+    @abstractmethod
+    def eval(self, env: Env) -> Any: ...
+    def __repr__(self) -> str:
+        args = ", ".join(f"{k}={v!r}" for k, v in vars(self).items())
+        return f"{type(self).__name__}({args})"
+
+class Env(Dict[str, Any]):
+    def __init__(self, parent: Optional[Env] = None, **kw: Any) -> None:
+        super().__init__(kw)
+        self.parent = parent
+    def find(self, name: str) -> Any:
+        e: Optional[Env] = self
+        while e is not None:
+            if name in e: return e[name]
+            e = e.parent
+        raise NameError(name)
+
+class Num(Node):
+    def __init__(self, v): self.v = v
+    def eval(self, env): return self.v
+class Var(Node):
+    def __init__(self, n): self.n = n
+    def eval(self, env): return env.find(self.n)
+class Bin(Node):
+    OPS: Dict[str, Callable[[Any, Any], Any]] = {
+        "+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b,
+        "/": lambda a, b: a / b, "**": pow, "<": lambda a, b: a < b, ">": lambda a, b: a > b}
+    def __init__(self, op, l, r): self.op, self.l, self.r = op, l, r
+    def eval(self, env): return self.OPS[self.op](self.l.eval(env), self.r.eval(env))
+class Call(Node):
+    def __init__(self, f, args): self.f = f; self.args = args
+    def eval(self, env): return env.find(self.f)(*[a.eval(env) for a in self.args])
+class Assign(Node):
+    def __init__(self, n, e): self.n, self.e = n, e
+    def eval(self, env):
+        env[self.n] = v = self.e.eval(env)
+        return v
+
+class Parser:
+    PREC = {"<": 1, ">": 1, "+": 2, "-": 2, "*": 3, "/": 3, "**": 4}
+    def __init__(self, src: Union[str, List[Token]]) -> None:
+        self.toks = deque(Lexer(src) if isinstance(src, str) else src)
+    @property
+    def cur(self) -> Token: return self.toks[0]
+    def take(self, *texts: str) -> Optional[Token]:
+        if texts and self.cur.text not in texts: return None
+        return self.toks.popleft()
+    def parse(self) -> Node:
+        if self.cur.kind == "NAME" and len(self.toks) > 1 and self.toks[1].text == "=":
+            n = self.take().text; self.take("=")
+            return Assign(n, self.parse())
+        e = self.expr(0)
+        if self.cur.kind != "END": raise TokenError(f"unexpected {self.cur.text!r}", self.cur.pos)
+        return e
+    def expr(self, lvl: int) -> Node:
+        l = self.atom()
+        while (p := self.PREC.get(self.cur.text, -1)) > lvl:
+            op = self.take().text
+            l = Bin(op, l, self.expr(p - (op == "**")))
+        return l
+    def atom(self) -> Node:
+        t = self.take()
+        if t.kind == "NUM": return Num(float(t.text) if "." in t.text else int(t.text))
+        if t.kind == "NAME":
+            if self.take("("):
+                args = []
+                while not self.take(")"):
+                    args.append(self.expr(0)); self.take(",")
+                return Call(t.text, args)
+            return Var(t.text)
+        if t.text == "(":
+            e = self.expr(0)
+            if not self.take(")"): raise TokenError("expected )", self.cur.pos)
+            return e
+        if t.text == "-": return Bin("-", Num(0), self.expr(3))
+        raise TokenError(f"unexpected {t.text or t.kind!r}", t.pos)
+
+glob = Env(max=max, abs=abs, pi=3.14159)
+loc = Env(glob, x=10)
+stats: Dict[str, List[str]] = defaultdict(list)
+for src in ["1 + 2 * 3", "2 ** 3 ** 2", "y = (x - 4) / 4", "max(x, y, 11) * pi", "-x + 1", "abs(-3) < 4",
+            "z + 1", "1 $ 2", "(1", "1 2", "", "1 / (x - 10)", "k = m = 7", "10 - 3 - 2"]:
+    try:
+        tree = Parser(src).parse()
+        v = tree.eval(loc)
+        print(f"{src:<22}= {v!r:<10} {tree}")
+        stats[type(v).__name__].append(src)
+    except TokenError as e:
+        print(f"{src:<22}! {e} ({e.pos})"); stats["err"].append(src)
+    except (NameError, ZeroDivisionError) as e:
+        print(f"{src:<22}! {type(e).__name__}: {e}"); stats["err"].append(src)
+print({k: len(v) for k, v in sorted(stats.items())}, sorted(loc), dict(loc))
+print([t.kind for t in Lexer("a+1")], Token("a", "b"), Token("a", "b") in {Token("a", "b")})
+try: Node()
+except TypeError as e: print(e)
+

@@ -1,0 +1,124 @@
+# a realistic program
+"""Inventory + event sourcing."""
+from __future__ import annotations
+import csv, io, sys, uuid, hashlib, base64, struct, math, operator as op
+from abc import ABC, abstractmethod
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, asdict, astuple, replace
+from decimal import Decimal, ROUND_HALF_UP
+from enum import Enum, IntEnum, Flag, auto
+from fractions import Fraction
+from functools import partial, reduce, singledispatch, cached_property, wraps
+from itertools import accumulate, chain, combinations, islice, product, zip_longest, takewhile, pairwise
+from typing import ClassVar, Generic, Iterable, NamedTuple, Protocol, TypeVar, overload
+
+T = TypeVar("T"); K = TypeVar("K")
+
+class Kind(str, Enum):
+    IN = "in"; OUT = "out"
+class Perm(Flag):
+    R = auto(); W = auto(); X = auto()
+    RW = R | W
+
+@dataclass(order=True)
+class Money:
+    amount: Decimal
+    cur: str = field(default="EUR", compare=False)
+    ZERO: ClassVar[int] = 0
+    def __post_init__(self):
+        self.amount = Decimal(self.amount).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    def __add__(self, o: Money) -> Money:
+        if not isinstance(o, Money): return NotImplemented
+        return replace(self, amount=self.amount + o.amount)
+    __radd__ = lambda self, o: self if o == 0 else NotImplemented
+    def __mul__(self, k): return replace(self, amount=self.amount * k)
+    __rmul__ = __mul__
+    def __str__(self): return f"{self.amount} {self.cur}"
+
+class Event(NamedTuple):
+    sku: str
+    kind: Kind
+    qty: int
+    price: Money = Money("0")
+    @property
+    def signed(self) -> int: return self.qty if self.kind is Kind.IN else -self.qty
+
+class Store(Protocol):
+    def append(self, e: Event) -> None: ...
+    def __iter__(self): ...
+
+class MemStore:
+    def __init__(self, evs: Iterable[Event] = ()): self._e = [*evs]
+    def append(self, e): self._e.append(e)
+    def __iter__(self): yield from self._e
+    def __len__(self): return len(self._e)
+    def __getitem__(self, i): return self._e[i] if isinstance(i, int) else MemStore(self._e[i])
+
+class Repo(Generic[K, T]):
+    def __init__(self, key): self._d: dict[K, T] = {}; self._key = key
+    def add(self, *items: T) -> Repo[K, T]:
+        for it in items: self._d[self._key(it)] = it
+        return self
+    def __contains__(self, k): return k in self._d
+    def __getattr__(self, n):
+        if n.startswith("by_"): return partial(self._find, n[3:])
+        raise AttributeError(n)
+    def _find(self, f, v): return [x for x in self._d.values() if getattr(x, f) == v]
+
+def audited(fn=None, *, tag="audit"):
+    if fn is None: return partial(audited, tag=tag)
+    @wraps(fn)
+    def inner(self, *a, **k):
+        r = fn(self, *a, **k); self.trail.append((tag, fn.__name__, len(a), sorted(k))); return r
+    return inner
+
+class Ledger:
+    def __init__(self, store: Store): self.store = store; self.trail = []
+    @audited
+    def receive(self, sku, qty, price="0"): self.store.append(Event(sku, Kind.IN, qty, Money(price)))
+    @audited(tag="ship")
+    def ship(self, sku, qty):
+        if (have := self.stock[sku]) < qty: raise ValueError(f"{sku}: only {have} of {qty}")
+        self.store.append(Event(sku, Kind.OUT, qty))
+    @property
+    def stock(self) -> Counter:
+        c = Counter()
+        for e in self.store: c[e.sku] += e.signed
+        return c
+    @cached_property
+    def value(self): return sum(e.price * e.qty for e in self.store if e.kind is Kind.IN)
+
+led = Ledger(MemStore())
+led.receive("bolt", 100, "0.125"); led.receive("nut", 50, price="0.045"); led.ship("bolt", 30)
+try: led.ship("nut", 51)
+except ValueError as e: print("refused:", e)
+print(led.stock, led.value, led.trail)
+print([*map(str, led.store[:2]._e[0])], led.store[0].signed, led.store[-1]._asdict())
+print(Money("3") > Money("2.999"), max(Money("1"), Money("4")), astuple(Money("1.5")), Money("1") + Money("2") == Money("3", "USD"))
+r = Repo(op.attrgetter("sku")).add(*led.store)
+print("nut" in r, len(r.by_kind(Kind.IN)), r.by_qty(30)[0].kind.value, Kind("in").name, f"{Kind.IN.value:>5}")
+print(Perm.RW, Perm.R in Perm.RW, Perm.X & Perm.RW, bool(Perm.X & Perm.RW), ~Perm.R & Perm.RW, Perm(5))
+@singledispatch
+def show(x): return f"?{x}"
+@show.register
+def _(x: int): return f"i{x}"
+@show.register(list)
+def _(x): return "[" + ",".join(map(show, x)) + "]"
+print(show([1, "a", [2, 3.5]]))
+buf = io.StringIO(); w = csv.DictWriter(buf, ["sku", "qty"], lineterminator="\n"); w.writeheader()
+w.writerows({"sku": k, "qty": v} for k, v in led.stock.items()); print(buf.getvalue().splitlines(), list(csv.reader(['a,"b,c",d']))[0])
+print(hashlib.sha1(b"x").hexdigest()[:8], base64.b64encode(struct.pack(">HhI", 1, -2, 3)), struct.unpack("<3b", b"\x01\xff\x03"))
+print(list(accumulate([1, 2, 3], op.mul)), list(islice(chain.from_iterable([[1], [2, 3]]), 2)), list(pairwise("abc")), [*zip_longest([1], [2, 3], fillvalue=0)], sum(1 for _ in product("ab", repeat=3)))
+print(Fraction(3, 6) + Fraction("1/3"), math.isclose(0.1 + 0.2, 0.3), divmod(-7, 2), round(2.5), round(-1.255, 2), 7 // -2, -7 % 3, 1e100, 1 / 3)
+class Matrix:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    def __matmul__(self, o): return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __eq__(self, o): return self.rows == o.rows
+    def __repr__(self): return "\n".join(" ".join(f"{x:3}" for x in r) for r in self.rows)
+    @classmethod
+    def eye(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+m = Matrix([[1, 2], [3, 4]])
+print(reduce(op.matmul, [m] * 3, Matrix.eye(2)), m @ Matrix.eye(2) == m, sep="\n")
+print(*(f"{a}{b}" for a, b in combinations("abc", 2)), sep="|", end="!\n", file=sys.stdout)
+print(asdict(Money("2")), "%-6s|%05.1f|%x" % ("ab", 3.14159, 255), "{0[a]} {1.sku}".format({"a": 1}, led.store[0]))
+

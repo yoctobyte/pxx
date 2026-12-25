@@ -1,0 +1,17 @@
+1 + 2 * 3             = 7          Bin(op='+', l=Num(v=1), r=Bin(op='*', l=Num(v=2), r=Num(v=3)))
+2 ** 3 ** 2           = 512        Bin(op='**', l=Num(v=2), r=Bin(op='**', l=Num(v=3), r=Num(v=2)))
+y = (x - 4) / 4       = 1.5        Assign(n='y', e=Bin(op='/', l=Bin(op='-', l=Var(n='x'), r=Num(v=4)), r=Num(v=4)))
+max(x, y, 11) * pi    = 34.55749   Bin(op='*', l=Call(f='max', args=[Var(n='x'), Var(n='y'), Num(v=11)]), r=Var(n='pi'))
+-x + 1                = -9         Bin(op='+', l=Bin(op='-', l=Num(v=0), r=Var(n='x')), r=Num(v=1))
+abs(-3) < 4           = True       Bin(op='<', l=Call(f='abs', args=[Bin(op='-', l=Num(v=0), r=Num(v=3))]), r=Num(v=4))
+z + 1                 ! NameError: z
+1 $ 2                 ! bad char '$' at 2 (2)
+(1                    ! expected ) at 2 (2)
+1 2                   ! unexpected '2' at 2 (2)
+                      ! unexpected 'END' at 0 (0)
+1 / (x - 10)          ! ZeroDivisionError: division by zero
+k = m = 7             = 7          Assign(n='k', e=Assign(n='m', e=Num(v=7)))
+10 - 3 - 2            = 5          Bin(op='-', l=Bin(op='-', l=Num(v=10), r=Num(v=3)), r=Num(v=2))
+{'bool': 1, 'err': 6, 'float': 2, 'int': 5} ['k', 'm', 'x', 'y'] {'x': 10, 'y': 1.5, 'm': 7, 'k': 7}
+['NAME', 'OP', 'NUM', 'END'] Token(kind='a', text='b', pos=0) True
+Can't instantiate abstract class Node without an implementation for abstract method 'eval'

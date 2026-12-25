@@ -1,0 +1,21 @@
+# class Env(Dict[str, Any])
+from __future__ import annotations
+from typing import Dict, Any, Optional
+class Env(Dict[str, Any]):
+    def __init__(self, parent: Optional[Env] = None, **kw: Any) -> None:
+        super().__init__(kw)
+        self.parent = parent
+e = Env(max=max, a=1)
+print(e["a"], Env(e, x=2)["x"], e["max"](1, 2))
+
+import typing
+from typing import List, Set
+class AA(typing.Dict[str, int]):
+    def total(self): return sum(self.values())
+class B(List[int]):
+    def __init__(self, *a): super().__init__(a)
+    def top(self): return max(self)
+class C(Set[str]): pass
+a = AA(x=1, y=2); b = B(3, 9, 2); c = C(["q"]); c.add("r")
+print(a.total(), a, b.top(), b, len(b), sorted(c), isinstance(a, dict), isinstance(b, list))
+

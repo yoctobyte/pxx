@@ -1,0 +1,26 @@
+# eval(self, env) over eval(self, env: Env)
+class Node:
+    def eval(self, env: "Env"): ...
+class Env(dict):
+    def __init__(self, **kw):
+        super().__init__(kw)
+    def find(self, name): return self[name]
+class Var(Node):
+    def eval(self, env): return env.find("x")
+def g(env): return env.find("x")
+loc = Env(x=10)
+print(g(loc))
+v = Var()
+print(v.eval(loc))
+class V2(Var):
+    def eval(self, env): return env.find("x") + len(env) + env["x"]
+print(V2().eval(loc), [n.eval(loc) for n in (v, V2())])
+class P:
+    def go(self, o: "Q", k: int = 1): return o.m(k)
+class Q:
+    z = 5
+    def m(self, k): return k + self.z
+class R(P):
+    def go(self, o, k=2): return (o.m(k), o.z)
+print(P().go(Q()), R().go(Q()))
+

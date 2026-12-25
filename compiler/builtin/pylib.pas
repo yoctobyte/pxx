@@ -3847,6 +3847,7 @@ procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
 procedure pydynattr_del(obj: Pointer; const name: AnsiString);
 function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
+function pydc_who(o: Pointer): AnsiString;   { a dataclass's __repr__: the qualified name of its class }
 function pydc_same(a, b: Pointer): Boolean;   { a dataclass's __eq__: are both of one class? }
 function pysetattr_x(const v, name, val: Variant): Variant;
 procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
@@ -7065,6 +7066,14 @@ begin
     if PyUserSet2Call(TObject(pyvarobj(v)), '__setattr__', k, val) then Exit;
   end;
   pyfrozen_set_v(v, name, val);
+end;
+
+function pydc_who(o: Pointer): AnsiString;
+var i: Integer;
+begin
+  Result := PClassRTTI(GetInstanceRTTI(o))^.NamePtr^;
+  i := Pos('__pxxc', Result);     { an earlier class of the same name }
+  if i > 1 then Result := Copy(Result, 1, i - 1);
 end;
 
 function pydc_same(a, b: Pointer): Boolean;

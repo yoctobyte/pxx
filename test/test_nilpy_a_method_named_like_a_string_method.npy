@@ -1,0 +1,8 @@
+# Env.find is not str.find
+class Env(dict):
+    def __init__(self, a=1):
+        super().__init__()
+    def find(self, name: str): return name + '!'
+def f(env: Env): return env.find("x")
+print(f(Env()))
+
