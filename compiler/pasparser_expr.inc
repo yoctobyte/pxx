@@ -11705,6 +11705,7 @@ begin
     left := CurASTNode;
     ParsePowTerm;
     right := CurASTNode;
+    if DelphiMode then begin left := ProcValueCalled(left); right := ProcValueCalled(right); end;
     { `and` between two truth values is LOGICAL, and a sized boolean reaching
       it as a bare integer makes it bitwise -- see SemBoolNormalisePair. }
     if op = tkAnd then SemBoolNormalisePair(left, right);
@@ -12171,6 +12172,7 @@ begin
     left := CurASTNode;
     ParseTerm;
     right := CurASTNode;
+    if DelphiMode then begin left := ProcValueCalled(left); right := ProcValueCalled(right); end;
     { the `or` half of the same rule -- see ParseTerm's `and` note.
 
       NOT `xor`, and that is MEASURED rather than an oversight. fpc 3.2.2 makes
@@ -12883,6 +12885,12 @@ begin
     left := CurASTNode;
     if PyExprMode then PyParseCmpRight else ParseSimpleExpr;
     right := CurASTNode;
+    if DelphiMode then
+    begin
+      { against nil, a pointer or another such value: compared as it stands }
+      if not (IntToTypeKind(ASTTk[right]) in [tyPointer, tyRecord, tyUnknown]) then left := ProcValueCalled(left);
+      if not (IntToTypeKind(ASTTk[left]) in [tyPointer, tyRecord, tyUnknown]) then right := ProcValueCalled(right);
+    end;
     { a fresh object compared is released: see PyBindOwnedOperandInline }
     if PyExprMode and NilPyUserCode then
     begin

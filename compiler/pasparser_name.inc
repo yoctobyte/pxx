@@ -1264,6 +1264,7 @@ function ImplicitOpArgNode(cpi, slot, node: Integer): Integer;
   feature-p-an-implicit-conversion-operator-applies-to-a-call-argument }
 var opPi, opArg, opCall, aRec: Integer; aTk: TTypeKind;
 begin
+  if DelphiMode and not ParamWantsProcValue(cpi, slot) then node := ProcValueCalled(node);
   { a WideChar to a string[N] one }
   if IsPascalFrontend and (node >= 0) and (IntToTypeKind(ASTTk[node]) = tyWideChar) and
      (cpi >= 0) and (cpi < ProcCount) and (slot >= 0) and (slot < Procs[cpi].ParamCount) and

@@ -6041,7 +6041,7 @@ begin
       end;
     end;
     repeat
-      ParseExpr; exprNode := CurASTNode;
+      ParseExpr; exprNode := ProcValueCalled(CurASTNode);
       { a sized boolean prints TRUE/FALSE, not its ordinal -- normalised here
         rather than taught to the renderer, see SemBoolAsBoolean }
       exprNode := SemBoolAsBoolean(exprNode);

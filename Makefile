@@ -21475,6 +21475,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_class_that_starts_with_a_method_among_generics26 | diff test/test_a_class_that_starts_with_a_method_among_generics.expected -
 	./$(COMPILER) test/test_for_in_over_an_array_types_create.pas $(TESTTMP)/test_for_in_over_an_array_types_create26 > /dev/null
 	$(TESTTMP)/test_for_in_over_an_array_types_create26 | diff test/test_for_in_over_an_array_types_create.expected -
+	./$(COMPILER) test/test_a_procedural_value_in_a_value_position_is_called.pas $(TESTTMP)/test_a_procedural_value_in_a_value_position_is_called26 > /dev/null
+	$(TESTTMP)/test_a_procedural_value_in_a_value_position_is_called26 | diff test/test_a_procedural_value_in_a_value_position_is_called.expected -
+	./$(COMPILER) test/test_procedural_values_stay_values_where_one_is_wanted.pas $(TESTTMP)/test_procedural_values_stay_values_where_one_is_wanted26 > /dev/null
+	$(TESTTMP)/test_procedural_values_stay_values_where_one_is_wanted26 | diff test/test_procedural_values_stay_values_where_one_is_wanted.expected -
+	./$(COMPILER) test/test_a_nested_alias_of_a_generic_in_a_generic_class.pas $(TESTTMP)/test_a_nested_alias_of_a_generic_in_a_generic_class26 > /dev/null
+	$(TESTTMP)/test_a_nested_alias_of_a_generic_in_a_generic_class26 | diff test/test_a_nested_alias_of_a_generic_in_a_generic_class.expected -
+	./$(COMPILER) test/test_a_parameter_named_like_the_type_parameter.pas $(TESTTMP)/test_a_parameter_named_like_the_type_parameter26 > /dev/null
+	$(TESTTMP)/test_a_parameter_named_like_the_type_parameter26 | diff test/test_a_parameter_named_like_the_type_parameter.expected -
+	./$(COMPILER) test/test_is_and_supports_over_an_interface_expression.pas $(TESTTMP)/test_is_and_supports_over_an_interface_expression26 > /dev/null
+	$(TESTTMP)/test_is_and_supports_over_an_interface_expression26 | diff test/test_is_and_supports_over_an_interface_expression.expected -
+	./$(COMPILER) test/test_delphi_generics_and_interfaces_every_day.pas $(TESTTMP)/test_delphi_generics_and_interfaces_every_day26 > /dev/null
+	$(TESTTMP)/test_delphi_generics_and_interfaces_every_day26 | diff test/test_delphi_generics_and_interfaces_every_day.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

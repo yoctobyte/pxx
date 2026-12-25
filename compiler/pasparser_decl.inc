@@ -8765,6 +8765,38 @@ begin
   UClsParent[ci] := p;
 end;
 
+function InstanceIsTheUnits(const nm: AnsiString; ci: Integer): Boolean;
+{ nm is a minted instance name (`TFn$Integer`) met in class ci's body, and none
+  of its arguments is a type of a class. }
+var i, a, k: Integer; part: AnsiString;
+begin
+  Result := False;
+  if (ci < 0) or (Pos('$', nm) <= 1) then Exit;
+  part := '';
+  for i := Pos('$', nm) + 1 to Length(nm) + 1 do
+    if (i > Length(nm)) or (nm[i] = '$') then
+    begin
+      if part <> '' then
+      begin
+        a := FindTypeAlias(part);
+        if (a >= 0) and (AliasOwnerCi[a] >= 0) then Exit;
+        a := FindArrayType(part);
+        if (a >= 0) and (ArrTypeOwnerCi[a] >= 0) then Exit;
+        a := ci;
+        while a >= 0 do
+        begin
+          if FindNestedType(a, part) >= 0 then Exit;
+          k := 0;
+          while (k < NestedTypeCount) and (NestedTypeCi[k] <> a) do Inc(k);
+          if k < NestedTypeCount then a := NestedTypeOwner[k] else a := -1;
+        end;
+      end;
+      part := '';
+    end
+    else AppendChar(part, nm[i]);
+  Result := True;
+end;
+
 procedure ParseTypeSection;
 { Handles enum types, record/class type declarations }
 var
@@ -8911,9 +8943,11 @@ var
   mDefaultIsStr, mDefaultIsFloat: Boolean;
   mDefaultSOff, mDefaultSLen: Integer;
   hlpTgtNm: AnsiString;   { a `helper for` target's NAME, captured before ParseTypeKind consumes it }
+  secBodyCi: Integer;     { the class whose body this section is in, -1 outside one }
 begin
   Next;
   stopTypes := False;
+  secBodyCi := ParsingClassBodyCi;
   { A plain entry must look like `Name = ...` — an ident NOT followed by `=`
     (e.g. `protected` resuming members after a NESTED class-body type section)
     ends the section instead of desyncing on Expect('='). generic/operator
@@ -8929,6 +8963,11 @@ begin
          ((not CaseEqual(CurTok.SVal, 'operator')) and
           (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLt))) do
   begin
+    { an instance minted for a nested type's right-hand side is the unit's: the
+      method bodies of its template stand there
+      bug-p-a-nested-alias-of-a-generic-hides-the-instances-it-needs }
+    if InstanceIsTheUnits(CurTok.SVal, secBodyCi) then ParsingClassBodyCi := -1
+    else ParsingClassBodyCi := secBodyCi;
     { `TFoo<T> = class` — Delphi-style generic template. Accepted in every
       mode (not just {$mode delphi}): at type-declaration position the
       `ident <` shape is unambiguous — except `operator < (...)` overload
@@ -11455,6 +11494,7 @@ begin
       Eat(tkSemicolon);
     end;
   end;
+  ParsingClassBodyCi := secBodyCi;
   { Materialise deferred class-specialization methods after the section. The
     loop exited with the terminating token already loaded into CurTok (TokPos
     points past it); un-read it so the streamed methods are inserted before it,

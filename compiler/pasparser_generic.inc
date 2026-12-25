@@ -658,8 +658,42 @@ end;
   broken outright — sees the narrower rule. A shadowed parameter used in a type
   position this rule does not list (a bare `T(x)` cast) stays unsubstituted;
   that is the residual, and it needs scope rather than adjacency. }
+function SpecInTypeArgs(base, i: Integer): Boolean;
+{ Is token i one of the arguments in `TDictionary<K, V>`? Walks back over names,
+  dots, commas and closed argument lists to the `<`, which must follow the name
+  of a generic: `a < k` is a comparison.
+  bug-p-a-parameter-named-like-a-type-parameter-hides-it-in-a-type-argument-list }
+var j, t, depth: Integer; nm: AnsiString;
+begin
+  Result := False;
+  depth := 0;
+  j := i - 1;
+  while j > 0 do
+  begin
+    case TemplateTokens[base + j].Kind of
+      tkIdent, tkComma, tkDot: ;
+      tkGt: Inc(depth);
+      tkLt:
+        if depth > 0 then Dec(depth)
+        else
+        begin
+          if TemplateTokens[base + j - 1].Kind <> tkIdent then Exit;
+          nm := GetTokenStrFromRaw(TemplateTokens[base + j - 1].SOffset,
+                                   TemplateTokens[base + j - 1].SLen);
+          for t := 0 to TemplateCount - 1 do
+            if CaseEqual(Templates[t].Name, nm) then Result := True;
+          Exit;
+        end;
+    else
+      Exit;
+    end;
+    Dec(j);
+  end;
+end;
+
 { An unambiguous TYPE position for a SHADOWED type parameter: directly after
-  `:` (`t: T`, `function F: T`) or after `of` (`array of T`, `set of T`). Kept
+  `:` (`t: T`, `function F: T`), after `of` (`array of T`, `set of T`) or in the
+  argument list of a generic (`TList<T>`). Kept
   deliberately narrow — it only ever narrows behaviour for a parameter the
   template shadows, and a false negative there costs an unsubstituted token in a
   program that did not compile at all before. }
@@ -668,7 +702,8 @@ begin
   SpecTypePosition := False;
   if i <= 0 then Exit;
   SpecTypePosition := (TemplateTokens[base + i - 1].Kind = tkColon) or
-                      (TemplateTokens[base + i - 1].Kind = tkOf);
+                      (TemplateTokens[base + i - 1].Kind = tkOf) or
+                      SpecInTypeArgs(base, i);
 end;
 
 function SpecSubNamePosition(base, i, count: Integer): Boolean;

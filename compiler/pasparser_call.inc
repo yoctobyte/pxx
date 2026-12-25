@@ -1854,6 +1854,43 @@ begin
   if (Result < 0) or (Result >= ProcCount) then Result := -1;
 end;
 
+function ParamWantsProcValue(pi, slot: Integer): Boolean;
+{ may this parameter be meant to receive the procedural value itself? }
+var k: Integer;
+begin
+  Result := True;
+  if (pi < 0) or (slot < 0) or (slot >= Procs[pi].ParamCount) or (slot >= MAX_PROC_PARAMS) then Exit;
+  k := pi * MAX_PROC_PARAMS + slot;
+  if (ProcParamProcSig[k] >= 0) or ProcParamUntyped[k] or Procs[pi].Params[slot].IsRef or
+     Procs[pi].Params[slot].IsArray then Exit;
+  Result := Procs[pi].Params[slot].TypeKind in [tyUnknown, tyPointer, tyVariant];
+  if Procs[pi].Params[slot].TypeKind = tyRecord then Result := ProcParamRecId[k] = MethodPtrRecId;
+end;
+
+function ProcValueCalled(node: Integer): Integer;
+{ Mode delphi: a procedural value named where its result is wanted -- an operand,
+  a Write argument, an argument for a parameter that is not procedural -- is
+  called. The node of the call, or node itself when it is not such a value (or
+  needs arguments, or gives no result).
+  bug-p-a-procedural-value-in-a-value-position-is-not-called-in-mode-delphi }
+var sig: Integer;
+begin
+  Result := node;
+  if (not DelphiMode) or (node < 0) then Exit;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if not (IntToTypeKind(ASTTk[node]) in [tyPointer, tyRecord]) then Exit;
+  if IsNodeArray(node) then Exit;
+  sig := PasNodeProcSig(node);
+  if sig < 0 then Exit;
+  if (Procs[sig].ParamCount <> 0) or (not Procs[sig].IsFunc) then Exit;
+  Result := AllocNode(AN_CALL_IND);
+  ASTIVal[Result] := sig;
+  ASTLeft[Result] := -1;
+  ASTRight[Result] := node;
+  ASTSLen[Result] := Ord(IntToTypeKind(ASTTk[node]) = tyRecord);   { Self goes in from Data }
+  ASTTk[Result] := Ord(Procs[sig].RetType);
+end;
+
 { The same question as MethodResultSatisfiesTarget, asked about a FREE ROUTINE
   and against a procedural-valued TARGET SYMBOL: is `x := F` the CALL of F or
   the ADDRESS of F?
@@ -4701,6 +4738,14 @@ begin
         `(x, y: Integer)` overload above the tuple one. }
       i := TryDelphiBareProcArg;
       if i >= 0 then CurASTNode := i else ParseArgExpr;
+      if DelphiMode and (ProcValueCalled(CurASTNode) <> CurASTNode) then
+      begin
+        { a procedural value no candidate takes as such: its result }
+        ok := False;
+        for c := 0 to nCand - 1 do
+          if ParamWantsProcValue(UMthProc_[cand[c]], UMthFirstParam(cand[c]) + nArgs) then ok := True;
+        if not ok then CurASTNode := ProcValueCalled(CurASTNode);
+      end;
       argTk[nArgs] := ArgKindOf(CurASTNode);
       { the literal `nil`, for the single-candidate gate below. Read off the
         node here rather than through MatchArgNil[], which is the FREE path's

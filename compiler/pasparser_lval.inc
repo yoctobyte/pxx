@@ -9121,6 +9121,47 @@ var i, currArg, node, round: Integer; anySet, quiet0, more: Boolean; ek: TTypeKi
     retry, first: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
 begin
   Result := MatchCallDelphiProcAddrInner(name, qUnit, nArgs, argsHead, argTypes);
+  if (Result < 0) and DelphiMode and (nArgs > 0) and (nArgs <= MAX_PROC_PARAMS) then
+  begin
+    { mode delphi: the results of procedural values in place of the values }
+    anySet := False;
+    currArg := argsHead;
+    for i := 0 to nArgs - 1 do
+    begin
+      retry[i] := argTypes[i];
+      first[i] := tyUnknown;
+      node := ProcValueCalled(ASTLeft[currArg]);
+      if node <> ASTLeft[currArg] then
+      begin
+        retry[i] := IntToTypeKind(ASTTk[node]);
+        first[i] := tyPointer;
+        anySet := True;
+      end;
+      currArg := ASTRight[currArg];
+    end;
+    if anySet then
+    begin
+      quiet0 := MatchQuiet;
+      MatchQuiet := True;
+      currArg := argsHead;
+      for i := 0 to nArgs - 1 do
+      begin
+        if first[i] = tyPointer then ASTLeft[currArg] := ProcValueCalled(ASTLeft[currArg]);
+        currArg := ASTRight[currArg];
+      end;
+      Result := MatchCallDelphiProcAddrInner(name, qUnit, nArgs, argsHead, retry);
+      MatchQuiet := quiet0;
+      if Result < 0 then
+      begin
+        currArg := argsHead;
+        for i := 0 to nArgs - 1 do
+        begin
+          if first[i] = tyPointer then ASTLeft[currArg] := ASTRight[ASTLeft[currArg]];
+          currArg := ASTRight[currArg];
+        end;
+      end;
+    end;
+  end;
 
   if (Result < 0) and (nArgs > 0) and (nArgs <= MAX_PROC_PARAMS) then
   begin

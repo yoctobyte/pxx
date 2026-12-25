@@ -6975,25 +6975,23 @@ end;
   ITSELF?". Callers that cannot tell must pass True: suppressing is always safe,
   auto-calling when the sink wanted the pointer is a silent wrong value.
   bug-pascal-procvar-value-context-outside-assignment }
+function IsIntfExprNode(n: Integer): Boolean;
+{ An interface that comes out of an expression -- a call, `x as IFoo` -- and so
+  lowers to the address of the temp that holds it, unlike a variable.
+  bug-p-is-and-supports-over-an-interface-expression }
+var r: Integer;
+begin
+  Result := False;
+  if CProgramMode or (n < 0) or (IntToTypeKind(ASTTk[n]) <> tyRecord) then Exit;
+  if not (ASTKind[n] in [AN_AS_CAST, AN_CALL, AN_CALL_IND, AN_VIRTUAL_CALL, AN_INTF_CALL]) then Exit;
+  r := ResolveNodeRec(n) - REC_UCLASS_BASE;
+  if (r >= 0) and (r < UClsCount) then Result := UClsIsInterface[r];
+end;
+
 function IRProcVarAutoCall(n: Integer; sinkIsProcVar: Boolean): Integer;
-var sym, sig, callNode: Integer;
 begin
   Result := n;
-  if sinkIsProcVar or (not DelphiMode) then Exit;
-  if (n < 0) or (ASTKind[n] <> AN_IDENT) then Exit;   { `@fp` is AN_ADDR, `fp()` already AN_CALL_IND }
-  sym := Integer(ASTIVal[n]);
-  if (sym < 0) or (sym >= SymCount) then Exit;
-  sig := SymProcSig[sym];
-  if (sig < 0) or (sig >= ProcCount) then Exit;
-  { A bare name supplies no arguments, so a signature WITH parameters can never
-    be an auto-call; and a procedure has no value to yield. }
-  if (Procs[sig].ParamCount <> 0) or (not Procs[sig].IsFunc) then Exit;
-  callNode := AllocNode(AN_CALL_IND);
-  ASTIVal[callNode] := sig;
-  ASTLeft[callNode] := -1;                { no arguments }
-  ASTRight[callNode] := n;                { callee = the procvar value }
-  ASTTk[callNode] := Ord(Procs[sig].RetType);
-  Result := callNode;
+  if not sinkIsProcVar then Result := ProcValueCalled(n);
 end;
 
 procedure IRCoerceCharArgToString(cpi, pathIdx, item: Integer);
@@ -8536,6 +8534,15 @@ begin
     ErrorAtRecoverTok(ASTLine[argAST], ASTTok[argAST],
       ProcAddrConventionMessage(ProcParamProcSig[cpi * MAX_PROC_PARAMS + pathIdx], argAST));
   argAST := IRProcVarAutoCall(argAST, pvSinkIsProcVar);
+  { `Supports(x as IBar, IFoo, v)`: the instance, not the address of the cast's temp }
+  if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     (not Procs[cpi].Params[pathIdx].IsRef) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and
+     (ASTKind[argAST] = AN_AS_CAST) and IsIntfExprNode(argAST) then
+  begin
+    Result := IRAppend(IR_LOAD_MEM, IRLowerAST(argAST), -1, -1, 0, Ord(tyPointer));
+    Exit;
+  end;
 
   { A WideChar VALUE passed to a string parameter converts to its UTF-8
     encoding (fpjson's `UTF8Encode(WideChar(U1))`). Without this the 16-bit
@@ -10327,6 +10334,9 @@ begin
   wantLayout := IRMatchLayout;   { the operand may hold a test of its own }
   IRMatchLayout := False;
   instVal := IRLowerAST(instExpr);
+  { an interface out of a call or a cast is the ADDRESS of its temp }
+  if IsIntfExprNode(instExpr) then
+    instVal := IRAppend(IR_LOAD_MEM, instVal, -1, -1, 0, Ord(tyPointer));
   IRAppend(IR_STORE_SYM, instSym, instVal, -1, 0, Ord(tyPointer));
   IRAppend(IR_STORE_SYM, rvar, IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyBoolean)), -1, 0, Ord(tyBoolean));
   endLbl := IRNewLabel;
@@ -18750,14 +18760,14 @@ begin
         this is DELPHI-mode only: FPC and OBJFPC mode pass the address here, and
         that difference is measured, not assumed.
         bug-pascal-procvar-in-value-context-takes-address-instead-of-calling }
-      { The LHS is the SINK. Only an identifier we can positively read tells us
-        whether it is proc-typed; anything else (field, index, deref) is treated
-        as a procvar sink, i.e. left alone, rather than guessed at. }
+      { The LHS is the SINK: its signature says whether it is proc-typed. A field
+        or element of a kind that can hold a procedural value without one is
+        left alone rather than guessed at. }
       ASTRight[node] := IRProcVarAutoCall(ASTRight[node],
-                          (ASTKind[ASTLeft[node]] <> AN_IDENT) or
-                          (Integer(ASTIVal[ASTLeft[node]]) < 0) or
-                          (Integer(ASTIVal[ASTLeft[node]]) >= SymCount) or
-                          (SymProcSig[Integer(ASTIVal[ASTLeft[node]])] >= 0));
+                          (PasNodeProcSig(ASTLeft[node]) >= 0) or
+                          ((ASTKind[ASTLeft[node]] <> AN_IDENT) and
+                           (IntToTypeKind(ASTTk[ASTLeft[node]]) in
+                            [tyUnknown, tyPointer, tyRecord, tyVariant])));
 
       { FPC-parity: two enum TYPES are distinct types with no implicit conversion, so
         `aColor := banana` is an error, not a reinterpretation of the ordinal. It used to
