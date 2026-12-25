@@ -230,14 +230,13 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (39)
+## backlog-nilpy (38)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | addendum-2026-09-16-value-parity-and-the-first-fully-restatable-toolchain | A | 50 | addendum | Addendum, 2026-09-16 — value parity on 7bf3860e0, and a toolchain that can be restated | — |
 | addendum-the-property-warning-fires-on-the-safe-pair-and-is-silent-on-the-lethal-one | A | 50 | addendum | Addendum: the property warning fires on the SAFE pair and is silent on the lethal one | — |
 | bug-n-a-set-method-s-result-thrown-away-leaks | N | 10 | bug | The result of union, intersection, difference and symmetric_difference is not released when nothing takes it. | — |
-| bug-n-a-unit-alias-bound-in-both-arms-of-a-runtime-try-answers-the-handler-s-module | N | 35 | bug | `try: ... except E: from pkg import a as impl / else: from pkg import b as impl` -- a unit alias is a COMPILE-TIME first-wins table and the branch is a RUNTIME one, so `impl` answers the handler's module whichever arm actually runs. Silent wrong value, exit 0. Measured 2026-09-11, identical on `785b25831252` and `8b0839edde8f`, so it is untouched by the guarded-import arm work and is NOT the guarded case, which is fixed. No fix proposed: the two representations disagree about when the choice is made. | — |
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-an-arity-error-through-a-function-value-has-no-function-name | N | 10 | bug | `f5(*[1, 2, 3, 4, 5, 6])` through a value says `takes 5 positional arguments but 6 were given`; CPython puts `f5() ` in front. The name is in the signature record only when the program reads some `__name__` (PyProgramReadsFuncName). Emitting it always costs data for every def. | — |
@@ -445,7 +444,7 @@ _none_
 | task-b-five-system-names-still-in-sysutils-are-waiting-on-a-pin-not-on-a-decision | B | 30 | task | ELEVEN names, not five, and the number changed because the SIX THAT MOVED CAME BACK as a deliberate duplicate on 2026-09-11. LowerCase, StrLen, StrPas, SysBackTraceStr and StringOfChar are still declared only in lib/rtl/sysutils.pas; AllocMem, DynArraySize, SetString, sLineBreak, UTF8Decode and UTF8Encode are now declared in BOTH sysutils.pas and compiler/builtin/builtin.pas. Nothing here is undecided: lib/rtl and every external corpus build with $(PXX_STABLE) against a FROZEN copy of compiler/builtin, so a name that lives only in builtin/ is invisible to them. Measured three times -- `undefined variable (LowerCase)` from inside sysutils.pas, `undefined variable (StringOfChar)` at lib_strpchar.pas:49, and on seven `undefined variable (SetString)` in external/synapse/synautil.pas plus `undefined variable (UTF8Encode)` in testjsondata.pp, which took out four tstate rows for two days. THE TRIGGER IS A PIN whose stable_linux_amd64/default/builtin/builtin.pas carries these names; grep it there, that is the whole test. Then move the five and DELETE the six duplicates from sysutils.pas. Do NOT start before that pin exists. `Error` is a twelfth name and is NOT part of this row: it is compiler-internal here and needs sysutils' exception hierarchy first. | — |
 | task-b-four-fpc-build-artefacts-are-committed-under-lib-asmcore | B | 20 | task | `lib/asmcore/asmcore_base.{o,ppu}` and `lib/asmcore/asmcore_x64.{o,ppu}` are TRACKED IN GIT -- four FPC build artefacts committed at 3d3ed9ab3, in a directory `compiler/compiler.pas` uses and `make bootstrap` compiles with fpc. They are INERT TODAY and that is measured, not assumed: fpc records the source timestamp inside a ppu and rebuilds on any mismatch in either direction, so any checkout makes the .pas disagree with the recorded time and the unit is recompiled. What they are is two committed .ppu in a source tree that nobody knows are there, in the one directory where an fpc-side compile happens. The live version of the hazard is an OPTION change, which the source-time check cannot see: a ppu built with -dFOO is silently reused by a compile without it. Remove them and add the extensions to .gitignore; verify with `make bootstrap` plus the FPC seed canary, which is the consumer that would notice. | — |
 
-## backlog-cfront (30)
+## backlog-cfront (29)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -459,7 +458,6 @@ _none_
 | bug-cxx17-llvm-gvnhoist-df-iterator-operator-eq-not-viable | C | 40 | bug | llvm GVNHoist.cpp: no viable operator== inside df_iterator::operator== (DepthFirstIterator.h:170) | — |
 | bug-cxx17-llvm-optional-payload-no-constructor-takes-2-arguments | C | 40 | bug | llvm AliasSetTracker.cpp, LICM.cpp: optional:720 no constructor of _Optional_payload takes 2 arguments (MemoryLocation into optional<MemoryLocation>) | — |
 | bug-cxx17-llvm-smallvector-storage-n-not-declared-again | A | 50 | bug | bug: "`N` was not declared" at SmallVector.h:1112 again (Evaluator.cpp, GlobalOpt.cpp) | — |
-| bug-cxx17-only-the-first-friend-template-of-a-name-is-a-candidate | C | 40 | bug | two friend function templates of one name defined in a class template: ADL offers only the first declared | — |
 | feature-c-an-over-aligned-local-is-not-aligned | C | 15 | feature | A local declared `int l __attribute__((aligned(32)))`, or with an aligned typedef (`al_t l;`, aligned 16), is placed at its plain type's alignment: `&l % 32` is nonzero under pxx, 0 under gcc. Globals and struct members honour both. Up to 16 needs only slot alignment within the 16-aligned frame; above 16 needs gcc-style frame realignment (and rbp addressing that survives it). Matters for SIMD/FXSAVE buffers and DMA descriptors on the stack. | — |
 | feature-c-csmith-differential-fuzzing | C | 40 | feature | C differential fuzzing (csmith vs gcc) — campaign, PAUSED with the harness live | — |
 | feature-c-emit-obj-objects-can-go-into-a-shared-library | C | 50 | feature | pxx --emit-obj objects cannot be linked into a shared library | — |
@@ -895,9 +893,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5860)
+## done (5871)
 
-5860 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+5871 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1169,7 +1167,6 @@ _none_
 - [p 40] [C] bug-c-thread-local-storage-still-shares-one-copy-off-x86-64-and-a-warning-is-all-that-stands-there
 - [p 40] [C] bug-cxx17-llvm-gvnhoist-df-iterator-operator-eq-not-viable
 - [p 40] [C] bug-cxx17-llvm-optional-payload-no-constructor-takes-2-arguments
-- [p 40] [C] bug-cxx17-only-the-first-friend-template-of-a-name-is-a-candidate
 - [p 40] [N] bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers
 - [p 40] [N] bug-n-two-node-consumers-know-an-call-but-not-its-virtual-sibling
 - [p 40] [P] bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused
@@ -1216,7 +1213,6 @@ _none_
 - [p 40] [A] task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale
 - [p 35] [A] bug-a-the-cross-self-host-proof-runs-a-different-configuration-than-the-native-one
 - [p 35] [A+S] bug-a-xtensa-cpu-lx6-is-a-no-op-and-its-premise-is-wrong
-- [p 35] [N] bug-n-a-unit-alias-bound-in-both-arms-of-a-runtime-try-answers-the-handler-s-module
 - [p 35] [N] bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def
 - [p 35] [T] bug-t-publishing-a-claim-requires-moving-the-tree-so-a-session-that-is-measuring-cannot-claim-anything
 - [p 35] [T] bug-t-stale-park-is-dominated-by-wall-ladder-tickets-that-can-never-stop-firing

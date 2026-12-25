@@ -64658,7 +64658,9 @@ begin
     beside the `Power` intercept that wants it. `Power` is still reachable:
     FindProcArityDouble scans the proc table, not the visible scope. }
   { n.eager: compile every runtime body, to compare with }
-  LazyBodies := not EmitSharedMode and not PxxDbgEnabled('n.eager');
+  LazyBodies := not EmitSharedMode and not PxxDbgEnabled('n.eager') and
+    { its backend records no call and no address of a routine }
+    (TargetArch <> TARGET_WASM32);
   ParseUsesUnitAmbient('pylib');
   ParseUsesUnitAmbient('pyeval');
   LazyBodies := False;
