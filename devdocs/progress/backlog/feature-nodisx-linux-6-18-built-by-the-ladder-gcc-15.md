@@ -96,3 +96,9 @@ ar, HOSTCC=host gcc for now.
 - The links are reached: pxx --link refuses realmode.elf (`.header`, a
   linker script) and vdso64.so.dbg (`.note.Linux`). Next: linker scripts
   in pxx's ld, then -r partial links and vmlinux.
+- `.type NAME STT_FUNC` (linkage.h's spelling) was ignored, so entry_64's
+  functions were NOTYPE and objtool refused them; fixed, with emms
+  (fpu/core.o). tools/nodisx/ld does `ld -r` now (vmlinux.o's form): on
+  kernel/, mm/, fs/, init/ built-in.a its output has the same symbols,
+  relocation count and section bytes as GNU ld -r
+  (feature-nodisx-a-kernel-linker-for-the-ladder).

@@ -71,3 +71,4 @@ sel:	.word	0
 	ljmpl	*sel(%rip)
 	lcalll	*(%rdi)
 	ljmp	*8(%r9)
+	emms

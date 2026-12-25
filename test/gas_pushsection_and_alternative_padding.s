@@ -49,3 +49,18 @@ f:
 764:
 	.popsection
 	ret
+	# .type as Linux's linkage.h writes it, and .size through an equate
+	.type	g1 STT_FUNC
+g1:	ret
+	.set	.L__sym_size_g1, . - g1
+	.size	g1, .L__sym_size_g1
+	.type	g2, @function
+g2:	nop
+	ret
+	.size	g2, . - g2
+	.type	g3 STT_NOTYPE
+g3:	ret
+	.type	o1, %object
+	.data
+o1:	.quad	1
+	.size	o1, 8

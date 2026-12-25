@@ -2192,6 +2192,7 @@ begin
   { Linux 6.18's x86 headers: port string I/O (outsb/insb...), AMD's
     monitorx/mwaitx, and a segment prefix alone on its line (nospec-branch.h
     `ds` before an indirect call). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  else if mn = 'emms' then b := #$0F#$77   { Linux's fpu/core.c, after MMX }
   else if mn = 'endbr64' then b := #$F3#$0F#$1E#$FA else if mn = 'endbr32' then b := #$F3#$0F#$1E#$FB
   else if mn = 'outsb' then b := #$6E else if mn = 'outsl' then b := #$6F
   else if mn = 'insb' then b := #$6C else if mn = 'insl' then b := #$6D
@@ -3176,10 +3177,23 @@ begin
   end;
   if dir = '.type' then
   begin
-    k := GasSym(GasSplitItem(rest, 0));
-    t := GasLower(GasSplitItem(rest, 1));
-    if (t = '@function') or (t = '%function') or (t = 'function') then GasSymType[k] := 2
-    else if (t = '@object') or (t = '%object') or (t = 'object') then GasSymType[k] := 1;
+    { `.type NAME, @function`, and as Linux's linkage.h writes it, `.type
+      NAME STT_FUNC` (a blank, and the ELF name): gas takes both }
+    a := GasTrim(rest);
+    i := 1;
+    while (i <= Length(a)) and (a[i] <> ',') and (a[i] <> ' ') and (a[i] <> #9) do Inc(i);
+    k := GasSym(Copy(a, 1, i - 1));
+    while (i <= Length(a)) and ((a[i] = ',') or (a[i] = ' ') or (a[i] = #9)) do Inc(i);
+    t := GasLower(GasTrim(Copy(a, i, Length(a) - i + 1)));
+    if (t <> '') and ((t[1] = '@') or (t[1] = '%') or (t[1] = '"')) then t := Copy(t, 2, Length(t) - 1);
+    if (t <> '') and (t[Length(t)] = '"') then t := Copy(t, 1, Length(t) - 1);
+    if (t = 'function') or (t = 'stt_func') then GasSymType[k] := 2
+    else if (t = 'object') or (t = 'stt_object') then GasSymType[k] := 1
+    else if (t = 'notype') or (t = 'stt_notype') then GasSymType[k] := 0
+    else if (t = 'tls_object') or (t = 'stt_tls') then GasSymType[k] := 6
+    else if (t = 'gnu_indirect_function') or (t = 'stt_gnu_ifunc') then GasSymType[k] := 10
+    else if (t = 'common') or (t = 'stt_common') then GasSymType[k] := 5
+    else GasError('.type ' + t + ' is not supported');
     Exit;
   end;
   if (dir = '.set') or (dir = '.equ') or (dir = '.equiv') then

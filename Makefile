@@ -22633,6 +22633,8 @@ test-core: $(COMPILER)
 	  objcopy -O binary -j $$s $(TESTTMP)/gas_pushsec_g.o $(TESTTMP)/gas_pushsec_g.bin; \
 	  cmp $(TESTTMP)/gas_pushsec_p.bin $(TESTTMP)/gas_pushsec_g.bin || { echo "gas_pushsec: $$s differs from gcc"; exit 1; }; \
 	done
+	@# the symbols too: value, size, type, binding and name (.type NAME STT_FUNC, .size through an equate); gas's FILE symbol aside
+	tools/expect_same.sh gas_pushsec_syms "$$(readelf -sW $(TESTTMP)/gas_pushsec_p.o | awk 'NR>3 && $$4!="SECTION" && $$4!="FILE" {print $$2,$$3,$$4,$$5,$$8}' | sort)" "$$(readelf -sW $(TESTTMP)/gas_pushsec_g.o | awk 'NR>3 && $$4!="SECTION" && $$4!="FILE" {print $$2,$$3,$$4,$$5,$$8}' | sort)"
 	# .irp, .irpc and a .rept in a .rept
 	./$(COMPILER) --emit-obj test/gas_irp_irpc_and_nested_rept.s $(TESTTMP)/gas_irp_p.o > /dev/null
 	gcc -c test/gas_irp_irpc_and_nested_rept.s -o $(TESTTMP)/gas_irp_g.o
@@ -25878,6 +25880,17 @@ test-core: $(COMPILER)
 	cd $(TESTTMP) && ./pxxar cDPrST lar_thin/in.a lar_thin/lar_b.o && ./pxxar cDPrST lar_thin2.a lar_thin/in.a lar_a_member_with_a_long_name.o && ./pxxar mPiT lar_thin/lar_b.o lar_thin2.a lar_a_member_with_a_long_name.o
 	tools/expect_same.sh pxx_ar_thin "$$(cd $(TESTTMP) && ./pxxar t lar_thin2.a | tr '\n' ' ')" "lar_a_member_with_a_long_name.o lar_thin/lar_b.o "
 	@if command -v ar > /dev/null; then tools/expect_same.sh pxx_ar_thin_gnu "$$(cd $(TESTTMP) && ar t lar_thin2.a | tr '\n' ' ')" "lar_a_member_with_a_long_name.o lar_thin/lar_b.o "; fi
+	# tools/nodisx/ld, built by pxx: ld -r as Linux links vmlinux.o (a thin archive in a thin archive, whole; a normal one in a group, pulled), then gcc links the result and it runs
+	$(COMPILER) tools/nodisx/ld/ld.c $(TESTTMP)/pxxld > /dev/null
+	mkdir -p $(TESTTMP)/nld/sub
+	gcc -O1 -fcommon -c test/nodisx_ld/a.c -o $(TESTTMP)/nld/a.o
+	gcc -O1 -fcommon -c test/nodisx_ld/b.c -o $(TESTTMP)/nld/sub/b.o
+	gcc -O1 -c test/nodisx_ld/c.c -o $(TESTTMP)/nld/sub/c.o
+	rm -f $(TESTTMP)/nld/libx.a $(TESTTMP)/nld/sub/built-in.a $(TESTTMP)/nld/top.a
+	cd $(TESTTMP)/nld && ../pxxar rc libx.a sub/c.o && ../pxxar cDPrST sub/built-in.a sub/b.o && ../pxxar cDPrST top.a a.o sub/built-in.a
+	cd $(TESTTMP)/nld && ../pxxld -m elf_x86_64 -r -o vml.o --whole-archive top.a --no-whole-archive --start-group libx.a --end-group
+	gcc -o $(TESTTMP)/nld/vml $(TESTTMP)/nld/vml.o
+	tools/expect_same.sh pxx_ld_r "$$($(TESTTMP)/nld/vml) $$(nm $(TESTTMP)/nld/vml.o | grep -c ' T ')" "hello 22 7 42 6"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
