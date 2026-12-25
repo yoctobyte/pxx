@@ -587,6 +587,9 @@ type
 
   TStrings = class(TPersistent)
   private
+    FEncoding, FDefaultEncoding: TEncoding;
+    FWriteBOM: Boolean;
+    function GetDefaultEncoding: TEncoding;
     FUpdateCount: Integer;
     FNoLastBreak: Boolean;
     FLineBreak: string;
@@ -629,10 +632,18 @@ type
     function GetEnumerator: TStringsEnumerator;
     function GetText: string;
     procedure SetText(const Value: string);
-    procedure LoadFromStream(Stream: TStream);
-    procedure SaveToStream(Stream: TStream);
-    procedure LoadFromFile(const FileName: string);
-    procedure SaveToFile(const FileName: string);
+    procedure LoadFromStream(Stream: TStream); overload;
+    procedure LoadFromStream(Stream: TStream; AEncoding: TEncoding); overload;
+    procedure SaveToStream(Stream: TStream); overload;
+    procedure SaveToStream(Stream: TStream; AEncoding: TEncoding); overload;
+    procedure LoadFromFile(const FileName: string); overload;
+    procedure LoadFromFile(const FileName: string; AEncoding: TEncoding); overload;
+    procedure SaveToFile(const FileName: string); overload;
+    procedure SaveToFile(const FileName: string; AEncoding: TEncoding); overload;
+    { the encoding of the last load, nil before one; used by a save without one }
+    property Encoding: TEncoding read FEncoding;
+    property DefaultEncoding: TEncoding read GetDefaultEncoding write FDefaultEncoding;
+    property WriteBOM: Boolean read FWriteBOM write FWriteBOM;
     procedure Assign(Source: TPersistent); override;
     procedure AddStrings(Source: TStrings); overload; virtual;
     procedure AddStrings(Source: TStrings; ClearFirst: Boolean); overload;
@@ -2709,46 +2720,81 @@ procedure TStrings.SetCapacity(NewCapacity: Integer);
 begin
 end;
 
-procedure TStrings.LoadFromStream(Stream: TStream);
-var
-  buf: AnsiString;
-  n: Integer;
+function TStrings.GetDefaultEncoding: TEncoding;
 begin
-  { read the stream's remaining bytes from Position and parse as lines }
+  Result := FDefaultEncoding;
+  if Result = nil then Result := TEncoding.ANSI;
+end;
+
+procedure TStrings.LoadFromStream(Stream: TStream);
+begin
+  LoadFromStream(Stream, nil);
+end;
+
+procedure TStrings.LoadFromStream(Stream: TStream; AEncoding: TEncoding);
+{ the bytes from Position to the end; a byte order mark names the encoding when
+  none is given, and is not part of the first line }
+var
+  buf: TBytes;
+  n, bom: Integer;
+begin
   n := Stream.Size - Stream.Position;
   if n < 0 then n := 0;
   SetLength(buf, n);
   if n > 0 then
-    Stream.Read(PChar(buf)^, n);
-  SetText(buf);
+    Stream.Read(buf[0], n);
+  bom := TEncoding.GetBufferEncoding(buf, AEncoding, DefaultEncoding);
+  FWriteBOM := bom > 0;
+  FEncoding := AEncoding;
+  SetText(AEncoding.GetString(buf, bom, n - bom));
 end;
 
 procedure TStrings.SaveToStream(Stream: TStream);
-var
-  buf: AnsiString;
 begin
-  buf := GetText;
-  if Length(buf) > 0 then
-    Stream.Write(PChar(buf)^, Length(buf));
+  SaveToStream(Stream, FEncoding);
+end;
+
+procedure TStrings.SaveToStream(Stream: TStream; AEncoding: TEncoding);
+var
+  b: TBytes;
+begin
+  if AEncoding = nil then AEncoding := DefaultEncoding;
+  if FWriteBOM then
+  begin
+    b := AEncoding.GetPreamble;
+    if Length(b) > 0 then Stream.Write(b[0], Length(b));
+  end;
+  b := AEncoding.GetBytes(GetText);
+  if Length(b) > 0 then Stream.Write(b[0], Length(b));
 end;
 
 procedure TStrings.LoadFromFile(const FileName: string);
+begin
+  LoadFromFile(FileName, nil);
+end;
+
+procedure TStrings.LoadFromFile(const FileName: string; AEncoding: TEncoding);
 var f: TFileStream;
 begin
   f := TFileStream.Create(FileName, fmOpenRead or fmShareDenyWrite);
   try
-    LoadFromStream(f);
+    LoadFromStream(f, AEncoding);
   finally
     f.Free;
   end;
 end;
 
 procedure TStrings.SaveToFile(const FileName: string);
+begin
+  SaveToFile(FileName, FEncoding);
+end;
+
+procedure TStrings.SaveToFile(const FileName: string; AEncoding: TEncoding);
 var f: TFileStream;
 begin
   f := TFileStream.Create(FileName, fmCreate);
   try
-    SaveToStream(f);
+    SaveToStream(f, AEncoding);
   finally
     f.Free;
   end;

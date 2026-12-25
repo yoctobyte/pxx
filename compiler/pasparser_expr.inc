@@ -6049,6 +6049,7 @@ begin
             node := GenMakeStaticMethodCall(UMthProc_[smmiS], smSelfNode);
             LastExprTk := Procs[UMthProc_[smmiS]].RetType;
             CurASTNode := node;
+            CurASTNode := CallResultSuffixed(node, UMthProc_[smmiS]);
             Exit;
           end;
         end;
@@ -8127,6 +8128,17 @@ begin
           else
             ParseExpr;
           Expect(tkRParen, ')');
+          { `TArr(F)`, F a function that gives a dynamic array: the result itself,
+            it has no storage to reinterpret.
+            bug-p-a-dynamic-array-cast-of-a-function-result-is-unsupported }
+          if arrCast and (ASTKind[CurASTNode] in [AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and
+             ArrTypeIsDyn[FindArrayType(name)] and (NodeDynDepth(CurASTNode) > 0) then
+          begin
+            LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+            if (CurTok.Kind = tkLBrack) and (ASTIVal[CurASTNode] >= 0) then
+              ApplyCallResultPtrSuffix(CurASTNode, Integer(ASTIVal[CurASTNode]));
+            Exit;
+          end;
           { The array cast reinterprets STORAGE, so the pointer it stands for is
             the operand's address. Everything downstream then sees exactly the
             node `PArr(@aa)` builds. }

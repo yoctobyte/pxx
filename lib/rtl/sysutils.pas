@@ -1697,6 +1697,57 @@ function BytesOf(const s: AnsiString): TBytes; overload;
 function BytesOf(c: Char): TBytes; overload;
 function StringOf(const b: TBytes): AnsiString;
 
+type
+  { Between bytes in an encoding and a string, which is UTF-8 here; so a
+    `UnicodeString` of fpc's interface is `string`. UTF7 is not there, and the
+    ANSI, Default and System encodings take the bytes as they are. }
+  TEncoding = class
+  private
+    FCodePage: Cardinal;
+    FName: string;
+    FSingleByte: Boolean;
+    class function GetASCII: TEncoding; static;
+    class function GetBigEndianUnicode: TEncoding; static;
+    class function GetDefault: TEncoding; static;
+    class function GetUnicode: TEncoding; static;
+    class function GetUTF8: TEncoding; static;
+  public
+    constructor Create(ACodePage: Cardinal; const AName: string; ASingleByte: Boolean);
+    function Clone: TEncoding; virtual;
+    function GetBytes(const S: string): TBytes; overload;
+    function GetAnsiBytes(const S: string): TBytes; overload;
+    function GetByteCount(const S: string): Integer; overload;
+    function GetString(const Bytes: TBytes): string; overload;
+    function GetString(const Bytes: TBytes; ByteIndex, ByteCount: Integer): string; overload;
+    function GetAnsiString(const Bytes: TBytes): string; overload;
+    function GetAnsiString(const Bytes: TBytes; ByteIndex, ByteCount: Integer): string; overload;
+    function GetCharCount(const Bytes: TBytes): Integer; overload;
+    function GetMaxByteCount(CharCount: Integer): Integer; virtual;
+    function GetMaxCharCount(ByteCount: Integer): Integer; virtual;
+    function GetPreamble: TBytes; virtual;
+    class function Convert(Source, Destination: TEncoding; const Bytes: TBytes): TBytes; overload;
+    class function IsStandardEncoding(AEncoding: TEncoding): Boolean; static;
+    class function GetBufferEncoding(const Buffer: TBytes; var AEncoding: TEncoding; ADefaultEncoding: TEncoding): Integer; overload; static;
+    class function GetBufferEncoding(const Buffer: TBytes; var AEncoding: TEncoding): Integer; overload; static;
+    class function GetEncoding(CodePage: Integer): TEncoding; overload; static;
+    property CodePage: Cardinal read FCodePage;
+    property EncodingName: string read FName;
+    property IsSingleByte: Boolean read FSingleByte;
+    class property ANSI: TEncoding read GetDefault;
+    class property ASCII: TEncoding read GetASCII;
+    class property BigEndianUnicode: TEncoding read GetBigEndianUnicode;
+    {$ifdef PXX_ENUM_TRUE_FALSE}   { the pinned compiler refuses the name }
+    class property Default: TEncoding read GetDefault;
+    {$endif}
+    class property SystemEncoding: TEncoding read GetDefault;
+    class property Unicode: TEncoding read GetUnicode;
+    class property UTF8: TEncoding read GetUTF8;
+  end;
+
+  EEncodingError = class(Exception)
+  end;
+
+
 function GUIDToString(const g: TGUID): AnsiString;
 function StringToGUID(const s: AnsiString): TGUID;
 function TryStringToGUID(const s: AnsiString; out g: TGUID): Boolean;
@@ -8894,6 +8945,317 @@ begin
   CheckRange(Start, Count);
   Result := Copy(FData, Start + 1, Count);
 end;
+
+{ ---- TEncoding ---- }
+
+var
+  StdEncodings: array[0..4] of TEncoding;   { made on first use }
+
+constructor TEncoding.Create(ACodePage: Cardinal; const AName: string; ASingleByte: Boolean);
+begin
+  FCodePage := ACodePage;
+  FName := AName;
+  FSingleByte := ASingleByte;
+end;
+
+function TEncoding.Clone: TEncoding;
+begin
+  Result := TEncoding.Create(FCodePage, FName, FSingleByte);
+end;
+
+function StdEncoding(i: Integer): TEncoding;
+begin
+  if StdEncodings[i] = nil then
+    case i of
+      0: StdEncodings[0] := TEncoding.Create(0, '', False);
+      1: StdEncodings[1] := TEncoding.Create(20127, 'us-ascii', True);
+      2: StdEncodings[2] := TEncoding.Create(1200, 'utf-16', False);
+      3: StdEncodings[3] := TEncoding.Create(1201, 'utf-16BE', False);
+      4: StdEncodings[4] := TEncoding.Create(65001, 'utf-8', False);
+    end;
+  Result := StdEncodings[i];
+end;
+
+class function TEncoding.GetDefault: TEncoding;
+begin
+  Result := StdEncoding(0);
+end;
+
+class function TEncoding.GetASCII: TEncoding;
+begin
+  Result := StdEncoding(1);
+end;
+
+class function TEncoding.GetUnicode: TEncoding;
+begin
+  Result := StdEncoding(2);
+end;
+
+class function TEncoding.GetBigEndianUnicode: TEncoding;
+begin
+  Result := StdEncoding(3);
+end;
+
+class function TEncoding.GetUTF8: TEncoding;
+begin
+  Result := StdEncoding(4);
+end;
+
+class function TEncoding.IsStandardEncoding(AEncoding: TEncoding): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if AEncoding = nil then Exit;
+  for i := 0 to 4 do
+    if StdEncodings[i] = AEncoding then Result := True;
+end;
+
+class function TEncoding.GetEncoding(CodePage: Integer): TEncoding;
+begin
+  case CodePage of
+    20127: Result := StdEncoding(1);
+    1200: Result := StdEncoding(2);
+    1201: Result := StdEncoding(3);
+    65001: Result := StdEncoding(4);
+    0: Result := StdEncoding(0);
+  else
+    raise EEncodingError.Create('Encoding code page ' + IntToStr(CodePage) + ' is not supported');
+  end;
+  Result := Result.Clone;
+end;
+
+function EncNextCode(const s: string; var i: Integer): LongWord;
+{ the code point at s[i], i moved behind it; a byte that starts none is U+FFFD }
+var b, n: Integer;
+begin
+  b := Ord(s[i]);
+  Inc(i);
+  if b < $80 then begin Result := b; Exit; end;
+  if (b >= $C2) and (b < $E0) then begin n := 1; Result := b and $1F; end
+  else if (b >= $E0) and (b < $F0) then begin n := 2; Result := b and $0F; end
+  else if (b >= $F0) and (b < $F5) then begin n := 3; Result := b and $07; end
+  else begin Result := $FFFD; Exit; end;
+  while n > 0 do
+  begin
+    if (i > Length(s)) or ((Ord(s[i]) and $C0) <> $80) then begin Result := $FFFD; Exit; end;
+    Result := (Result shl 6) or LongWord(Ord(s[i]) and $3F);
+    Inc(i);
+    Dec(n);
+  end;
+end;
+
+procedure EncPutUTF8(var s: string; c: LongWord);
+begin
+  if c < $80 then s := s + Chr(c)
+  else if c < $800 then s := s + Chr($C0 or (c shr 6)) + Chr($80 or (c and $3F))
+  else if c < $10000 then
+    s := s + Chr($E0 or (c shr 12)) + Chr($80 or ((c shr 6) and $3F)) + Chr($80 or (c and $3F))
+  else
+    s := s + Chr($F0 or (c shr 18)) + Chr($80 or ((c shr 12) and $3F)) +
+         Chr($80 or ((c shr 6) and $3F)) + Chr($80 or (c and $3F));
+end;
+
+procedure EncPutUnit(var b: TBytes; var n: Integer; u: LongWord; big: Boolean);
+begin
+  if big then begin b[n] := (u shr 8) and $FF; b[n + 1] := u and $FF; end
+  else begin b[n] := u and $FF; b[n + 1] := (u shr 8) and $FF; end;
+  Inc(n, 2);
+end;
+
+function TEncoding.GetBytes(const S: string): TBytes;
+var i, n: Integer; c: LongWord;
+begin
+  n := 0;
+  i := 1;
+  if (FCodePage = 1200) or (FCodePage = 1201) then
+  begin
+    SetLength(Result, 2 * Length(S));
+    while i <= Length(S) do
+    begin
+      c := EncNextCode(S, i);
+      if c >= $10000 then
+      begin
+        EncPutUnit(Result, n, $D800 or ((c - $10000) shr 10), FCodePage = 1201);
+        c := $DC00 or ((c - $10000) and $3FF);
+      end;
+      EncPutUnit(Result, n, c, FCodePage = 1201);
+    end;
+    SetLength(Result, n);
+  end
+  else if FCodePage = 20127 then
+  begin
+    SetLength(Result, Length(S));
+    while i <= Length(S) do
+    begin
+      c := EncNextCode(S, i);
+      if c > 127 then c := Ord('?');
+      Result[n] := c;
+      Inc(n);
+    end;
+    SetLength(Result, n);
+  end
+  else
+  begin
+    SetLength(Result, Length(S));
+    for i := 1 to Length(S) do Result[i - 1] := Ord(S[i]);
+  end;
+end;
+
+function TEncoding.GetAnsiBytes(const S: string): TBytes;
+begin
+  Result := GetBytes(S);
+end;
+
+function TEncoding.GetByteCount(const S: string): Integer;
+begin
+  Result := Length(GetBytes(S));
+end;
+
+function TEncoding.GetString(const Bytes: TBytes): string;
+begin
+  Result := GetString(Bytes, 0, Length(Bytes));
+end;
+
+function TEncoding.GetString(const Bytes: TBytes; ByteIndex, ByteCount: Integer): string;
+var i, last: Integer; c, d: LongWord;
+
+  function UnitAt(k: Integer): LongWord;
+  begin
+    if FCodePage = 1201 then Result := (LongWord(Bytes[k]) shl 8) or Bytes[k + 1]
+    else Result := (LongWord(Bytes[k + 1]) shl 8) or Bytes[k];
+  end;
+
+begin
+  Result := '';
+  if ByteCount <= 0 then Exit;
+  if (ByteIndex < 0) or (ByteIndex + ByteCount > Length(Bytes)) then
+    raise EEncodingError.Create('Invalid byte index or count');
+  last := ByteIndex + ByteCount - 1;
+  if (FCodePage = 1200) or (FCodePage = 1201) then
+  begin
+    i := ByteIndex;
+    while i < last do
+    begin
+      c := UnitAt(i);
+      Inc(i, 2);
+      if (c >= $D800) and (c < $DC00) and (i < last) then
+      begin
+        d := UnitAt(i);
+        if (d >= $DC00) and (d < $E000) then
+        begin
+          c := $10000 + ((c - $D800) shl 10) + (d - $DC00);
+          Inc(i, 2);
+        end;
+      end;
+      EncPutUTF8(Result, c);
+    end;
+    Exit;
+  end;
+  SetLength(Result, ByteCount);
+  for i := ByteIndex to last do
+    if (FCodePage = 20127) and (Bytes[i] > 127) then Result[i - ByteIndex + 1] := '?'
+    else Result[i - ByteIndex + 1] := Chr(Bytes[i]);
+end;
+
+function TEncoding.GetAnsiString(const Bytes: TBytes): string;
+begin
+  Result := GetString(Bytes);
+end;
+
+function TEncoding.GetAnsiString(const Bytes: TBytes; ByteIndex, ByteCount: Integer): string;
+begin
+  Result := GetString(Bytes, ByteIndex, ByteCount);
+end;
+
+function TEncoding.GetCharCount(const Bytes: TBytes): Integer;
+{ in UTF-16 units, as fpc counts them }
+var s: string; i: Integer;
+begin
+  s := GetString(Bytes);
+  Result := 0;
+  i := 1;
+  while i <= Length(s) do
+    if EncNextCode(s, i) >= $10000 then Inc(Result, 2) else Inc(Result);
+end;
+
+function TEncoding.GetMaxByteCount(CharCount: Integer): Integer;
+begin
+  if FSingleByte then Result := CharCount
+  else if (FCodePage = 1200) or (FCodePage = 1201) then Result := CharCount * 2
+  else Result := CharCount * 3;
+end;
+
+function TEncoding.GetMaxCharCount(ByteCount: Integer): Integer;
+begin
+  if (FCodePage = 1200) or (FCodePage = 1201) then Result := ByteCount div 2
+  else Result := ByteCount;
+end;
+
+function TEncoding.GetPreamble: TBytes;
+begin
+  Result := nil;
+  if FCodePage = 65001 then
+  begin
+    SetLength(Result, 3);
+    Result[0] := $EF; Result[1] := $BB; Result[2] := $BF;
+  end
+  else if (FCodePage = 1200) or (FCodePage = 1201) then
+  begin
+    SetLength(Result, 2);
+    Result[0] := $FF; Result[1] := $FE;
+    if FCodePage = 1201 then begin Result[0] := $FE; Result[1] := $FF; end;
+  end;
+end;
+
+class function TEncoding.Convert(Source, Destination: TEncoding; const Bytes: TBytes): TBytes;
+begin
+  if Source = Destination then Result := Copy(Bytes, 0, Length(Bytes))
+  else Result := Destination.GetBytes(Source.GetString(Bytes));
+end;
+
+function BomLength(const Buffer: TBytes; var AEncoding: TEncoding; ADefaultEncoding: TEncoding): Integer;
+{ the length of the byte order mark; the encoding it names goes in AEncoding,
+  unless one was given }
+var i, k: Integer; p: TBytes; ok: Boolean;
+begin
+  Result := 0;
+  if AEncoding <> nil then
+  begin
+    p := AEncoding.GetPreamble;
+    ok := (Length(p) > 0) and (Length(Buffer) >= Length(p));
+    if ok then
+      for k := 0 to Length(p) - 1 do
+        if p[k] <> Buffer[k] then ok := False;
+    if ok then Result := Length(p);
+    Exit;
+  end;
+  for i := 2 to 4 do
+  begin
+    p := StdEncoding(i).GetPreamble;
+    ok := Length(Buffer) >= Length(p);
+    if ok then
+      for k := 0 to Length(p) - 1 do
+        if p[k] <> Buffer[k] then ok := False;
+    if ok then
+    begin
+      AEncoding := StdEncoding(i);
+      Result := Length(p);
+      Exit;
+    end;
+  end;
+  AEncoding := ADefaultEncoding;
+end;
+
+class function TEncoding.GetBufferEncoding(const Buffer: TBytes; var AEncoding: TEncoding; ADefaultEncoding: TEncoding): Integer;
+begin
+  Result := BomLength(Buffer, AEncoding, ADefaultEncoding);
+end;
+
+class function TEncoding.GetBufferEncoding(const Buffer: TBytes; var AEncoding: TEncoding): Integer;
+begin
+  Result := BomLength(Buffer, AEncoding, StdEncoding(0));
+end;
+
 
 initialization
   BackTraceStrFunc := @SysBackTraceStr;

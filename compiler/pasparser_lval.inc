@@ -710,6 +710,26 @@ begin
   Result := ParseLValueAST(symOut, destTokIdx);
 end;
 
+function CallResultSuffixed(node, pi: Integer): Integer;
+{ node, a finished call of pi, with the `.member`, `[i]` or `^` that follows it;
+  LastExprTk is the kind of the whole.
+  bug-p-a-member-of-a-static-call-in-a-class-method-is-not-parsed }
+var tk: TTypeKind;
+begin
+  Result := node;
+  if not (CurTok.Kind in [tkDot, tkLBrack, tkCaret]) then Exit;
+  if (CurTok.Kind <> tkCaret) and (Procs[pi].RetType in [tyClass, tyRecord]) then
+  begin
+    tk := Procs[pi].RetType;
+    Result := ParseClassRecordSelectors(node, ProcRetRecId[pi], tk);
+    LastExprTk := tk;
+    Exit;
+  end;
+  ApplyCallResultPtrSuffix(node, pi);
+  Result := CurASTNode;
+  LastExprTk := IntToTypeKind(ASTTk[Result]);
+end;
+
 { The rec id of a helper of a with operand (`recId`) that declares `name`, or
   -1: a class helper through ClassHelperRecFor (which answers recId itself when
   no helper claims the name), a record helper -- plain or advanced record --
@@ -734,6 +754,133 @@ begin
   if (h < 0) or (UClsHelperRec[h] <> recId) then Exit;
   if (FindUMeth(h, name) >= 0) or (FindUProp(h, name) >= 0) then
     WithHelperRecFor := REC_UCLASS_BASE + h;
+end;
+
+function ParseClassPropAccess(ci, cpPri: Integer; const fieldName: AnsiString; qualNameTok: Integer): Integer;
+{ `TFoo.Prop`, or a bare `Prop` in a class method of TFoo: class property cpPri
+  read or assigned, the token behind its name current. }
+var cpIsAssign: Boolean; cpName: AnsiString;
+    i, cpMmi, cpMpi, cpArgs, fldIdx, mselfArg, margIdx, mlastArg, mcallNode, margSeq: Integer;
+begin
+  cpIsAssign := PropAccessIsWrite(TokPos - 1);
+  cpName := '';
+  if cpIsAssign then
+  begin
+    if UPropWriteMLen[cpPri] <= 0 then Error('class property is read-only: ' + fieldName);
+    for i := 0 to UPropWriteMLen[cpPri] - 1 do
+      AppendChar(cpName, TokChars[UPropWriteMOff[cpPri] + i]);
+  end
+  else
+  begin
+    if UPropReadMLen[cpPri] <= 0 then Error('class property is write-only: ' + fieldName);
+    for i := 0 to UPropReadMLen[cpPri] - 1 do
+      AppendChar(cpName, TokChars[UPropReadMOff[cpPri] + i]);
+  end;
+  cpMmi := FindPropMeth(ci, cpPri, cpName, cpIsAssign);
+
+  { A CLASS VAR is a legal accessor, and it was the only kind this
+    path could not reach. `class property V: T read FV write FV`
+    over `class var FV: T` is what fpc calls a static class
+    property; the declaration parsers put any accessor that is not
+    an instance FIELD into the method slot, so the name arrives here
+    and FindUMeth answered -1 with `accessor not found` -- a
+    diagnostic naming the lookup that failed rather than the one
+    that was missing.
+
+    Re-enter on the backing global exactly as the class-VAR arm
+    below does, rather than growing a third accessor kind through
+    the four UProp slots and every consumer of them. That also
+    means read and write both work from one line: the re-entered
+    path is an lvalue, and it parses the suffixes, so
+    `TC.V[0]` on a class-var ARRAY behaves like `TC.FV[0]` already
+    does. bug-p-a-class-property-cannot-be-backed-by-a-class-var }
+  if cpMmi < 0 then
+  begin
+    fldIdx := FindClassVar(ci, cpName);
+    if fldIdx >= 0 then
+    begin
+      Result := ParseLValueAST(fldIdx, qualNameTok);
+      Exit;
+    end;
+  end;
+
+  if cpMmi < 0 then Error('class property accessor not found: ' + cpName);
+  cpMpi := UMthProc_[cpMmi];
+
+  mselfArg := AllocNode(AN_CLASSREF);
+  ASTIVal[mselfArg] := ci;
+  ASTTk[mselfArg] := Ord(tyPointer);
+
+  { The accessor's REAL arguments, in its declared order and before
+    the value. Two kinds and they are exclusive: a declared
+    subscript (`class property A[i: LongInt]`) is parsed from the
+    token stream, and an `index N` modifier is a constant. This arm
+    used neither -- it CALLED PropIndexConstArg and then dropped the
+    chain it built, and had no subscript arm at all -- so `TC.A[2]`
+    left the `[` for a caller with no use for it (`expected ')'
+    before '['`) and `class property P0: LongInt index 0` called a
+    one-parameter getter with none. Both spellings work through
+    every other receiver; this is the one-concept-two-paths shape
+    that pasparser_call.inc's four accessor helpers exist to stop,
+    and the eleventh site was not using them.
+    bug-p-a-class-property-cannot-be-indexed }
+  margIdx := -1; mlastArg := -1;
+  if UPropIsIndexed[cpPri] then ParsePropIndexArgs(margIdx, mlastArg)
+  else PropIndexConstArg(cpPri, margIdx, mlastArg);
+
+  if cpIsAssign then
+  begin
+    Expect(tkAssign, ':=');
+    ParseSetterValue(cpMpi);
+    cpArgs := AccessorArgChain(margIdx, mlastArg, CurASTNode);
+  end
+  else
+    cpArgs := margIdx;
+
+  if (not cpIsAssign) and (cpArgs < 0) then
+  begin
+    { No arguments at all: the plain `TJSONData.CompressedJSON`
+      read, left on the static-call path VERBATIM. That path also
+      parses a trailing `(...)`, which is behaviour this fix has no
+      measurement about and therefore does not move. }
+    GenVirtSlot := UMthVirSlot[cpMmi];
+    mcallNode := GenMakeStaticMethodCall(cpMpi, mselfArg);
+  end
+  else
+  begin
+    { MakeAccessorCall is the INSTANCE dispatcher and cannot serve
+      here: a class method's virtual dispatch reads the VMT out of
+      the metaclass blob (AN_CLASS_VIRTUAL_CALL), not out of
+      [Self+0]. This is GenMakeStaticMethodCall's own head, with the
+      argument chain supplied rather than parsed from `(...)`. }
+    mcallNode := AllocNode(AN_CALL);
+    ASTIVal[mcallNode] := cpMpi;
+    ASTTk[mcallNode] := Ord(Procs[cpMpi].RetType);
+    if UMthVirSlot[cpMmi] >= 0 then
+    begin
+      ASTKind[mcallNode] := AN_CLASS_VIRTUAL_CALL;
+      ASTSOffset[mcallNode] := UMthVirSlot[cpMmi];
+    end;
+    { A `static` accessor has NO Self (GenMakeStaticMethodCall's own
+      rule): heading the chain with the metaclass handed
+      `class procedure SetLevel(v: Integer); static` two arguments.
+      x86-64 ignored the extra register; i386/aarch64/arm32 refused
+      ("call argument count mismatch") and riscv32 stored the CLASS
+      POINTER as v, silently.
+      bug-p-a-static-class-property-setter-is-passed-the-metaclass }
+    if ProcNoSelf[cpMpi] then
+      ASTLeft[mcallNode] := cpArgs
+    else
+    begin
+      margSeq := AllocNode(AN_ARG);
+      ASTLeft[margSeq] := mselfArg;
+      ASTRight[margSeq] := cpArgs;
+      ASTLeft[mcallNode] := margSeq;
+    end;
+  end;
+
+  if not cpIsAssign then mcallNode := CallResultSuffixed(mcallNode, cpMpi);
+  Result := mcallNode;
 end;
 
 function ParseLValueAST(idx: Integer; identTokIdx: Integer): Integer;
@@ -1291,6 +1438,13 @@ begin
               AppendChar(methName, TokChars[propFOff + i]);
             cvIdx := FindClassVar(CurMethClass - REC_UCLASS_BASE, methName);
           end;
+          { a method accessor, where there is no Self to reach it by
+            bug-p-a-bare-class-property-is-undefined-in-a-class-method }
+          if (cvIdx < 0) and (propFLen > 0) and UPropIsClass[pri] and (CurSelfClass < REC_UCLASS_BASE) then
+          begin
+            Result := ParseClassPropAccess(CurMethClass - REC_UCLASS_BASE, pri, fieldName, prevTok);
+            Exit;
+          end;
         end;
       end;
 
@@ -1815,135 +1969,7 @@ begin
             cpPri := FindUProp(ci, fieldName);
             if cpPri >= 0 then
             begin
-              cpIsAssign := PropAccessIsWrite(TokPos - 1);
-              cpName := '';
-              if cpIsAssign then
-              begin
-                if UPropWriteMLen[cpPri] <= 0 then Error('class property is read-only: ' + fieldName);
-                for i := 0 to UPropWriteMLen[cpPri] - 1 do
-                  AppendChar(cpName, TokChars[UPropWriteMOff[cpPri] + i]);
-              end
-              else
-              begin
-                if UPropReadMLen[cpPri] <= 0 then Error('class property is write-only: ' + fieldName);
-                for i := 0 to UPropReadMLen[cpPri] - 1 do
-                  AppendChar(cpName, TokChars[UPropReadMOff[cpPri] + i]);
-              end;
-              cpMmi := FindPropMeth(ci, cpPri, cpName, cpIsAssign);
-
-              { A CLASS VAR is a legal accessor, and it was the only kind this
-                path could not reach. `class property V: T read FV write FV`
-                over `class var FV: T` is what fpc calls a static class
-                property; the declaration parsers put any accessor that is not
-                an instance FIELD into the method slot, so the name arrives here
-                and FindUMeth answered -1 with `accessor not found` -- a
-                diagnostic naming the lookup that failed rather than the one
-                that was missing.
-
-                Re-enter on the backing global exactly as the class-VAR arm
-                below does, rather than growing a third accessor kind through
-                the four UProp slots and every consumer of them. That also
-                means read and write both work from one line: the re-entered
-                path is an lvalue, and it parses the suffixes, so
-                `TC.V[0]` on a class-var ARRAY behaves like `TC.FV[0]` already
-                does. bug-p-a-class-property-cannot-be-backed-by-a-class-var }
-              if cpMmi < 0 then
-              begin
-                fldIdx := FindClassVar(ci, cpName);
-                if fldIdx >= 0 then
-                begin
-                  Result := ParseLValueAST(fldIdx, qualNameTok);
-                  Exit;
-                end;
-              end;
-
-              if cpMmi < 0 then Error('class property accessor not found: ' + cpName);
-              cpMpi := UMthProc_[cpMmi];
-
-              mselfArg := AllocNode(AN_CLASSREF);
-              ASTIVal[mselfArg] := ci;
-              ASTTk[mselfArg] := Ord(tyPointer);
-
-              { The accessor's REAL arguments, in its declared order and before
-                the value. Two kinds and they are exclusive: a declared
-                subscript (`class property A[i: LongInt]`) is parsed from the
-                token stream, and an `index N` modifier is a constant. This arm
-                used neither -- it CALLED PropIndexConstArg and then dropped the
-                chain it built, and had no subscript arm at all -- so `TC.A[2]`
-                left the `[` for a caller with no use for it (`expected ')'
-                before '['`) and `class property P0: LongInt index 0` called a
-                one-parameter getter with none. Both spellings work through
-                every other receiver; this is the one-concept-two-paths shape
-                that pasparser_call.inc's four accessor helpers exist to stop,
-                and the eleventh site was not using them.
-                bug-p-a-class-property-cannot-be-indexed }
-              margIdx := -1; mlastArg := -1;
-              if UPropIsIndexed[cpPri] then ParsePropIndexArgs(margIdx, mlastArg)
-              else PropIndexConstArg(cpPri, margIdx, mlastArg);
-
-              if cpIsAssign then
-              begin
-                Expect(tkAssign, ':=');
-                ParseSetterValue(cpMpi);
-                cpArgs := AccessorArgChain(margIdx, mlastArg, CurASTNode);
-              end
-              else
-                cpArgs := margIdx;
-
-              if (not cpIsAssign) and (cpArgs < 0) then
-              begin
-                { No arguments at all: the plain `TJSONData.CompressedJSON`
-                  read, left on the static-call path VERBATIM. That path also
-                  parses a trailing `(...)`, which is behaviour this fix has no
-                  measurement about and therefore does not move. }
-                GenVirtSlot := UMthVirSlot[cpMmi];
-                mcallNode := GenMakeStaticMethodCall(cpMpi, mselfArg);
-              end
-              else
-              begin
-                { MakeAccessorCall is the INSTANCE dispatcher and cannot serve
-                  here: a class method's virtual dispatch reads the VMT out of
-                  the metaclass blob (AN_CLASS_VIRTUAL_CALL), not out of
-                  [Self+0]. This is GenMakeStaticMethodCall's own head, with the
-                  argument chain supplied rather than parsed from `(...)`. }
-                mcallNode := AllocNode(AN_CALL);
-                ASTIVal[mcallNode] := cpMpi;
-                ASTTk[mcallNode] := Ord(Procs[cpMpi].RetType);
-                if UMthVirSlot[cpMmi] >= 0 then
-                begin
-                  ASTKind[mcallNode] := AN_CLASS_VIRTUAL_CALL;
-                  ASTSOffset[mcallNode] := UMthVirSlot[cpMmi];
-                end;
-                { A `static` accessor has NO Self (GenMakeStaticMethodCall's own
-                  rule): heading the chain with the metaclass handed
-                  `class procedure SetLevel(v: Integer); static` two arguments.
-                  x86-64 ignored the extra register; i386/aarch64/arm32 refused
-                  ("call argument count mismatch") and riscv32 stored the CLASS
-                  POINTER as v, silently.
-                  bug-p-a-static-class-property-setter-is-passed-the-metaclass }
-                if ProcNoSelf[cpMpi] then
-                  ASTLeft[mcallNode] := cpArgs
-                else
-                begin
-                  margSeq := AllocNode(AN_ARG);
-                  ASTLeft[margSeq] := mselfArg;
-                  ASTRight[margSeq] := cpArgs;
-                  ASTLeft[mcallNode] := margSeq;
-                end;
-              end;
-
-              if cpIsAssign then
-              begin
-                tk := tyInteger;
-                recName := REC_NONE;
-              end
-              else
-              begin
-                tk := Procs[cpMpi].RetType;
-                recName := ProcRetRecId[cpMpi];
-                if (tk <> tyClass) and (tk <> tyRecord) then recName := REC_NONE;
-              end;
-              Result := mcallNode;
+              Result := ParseClassPropAccess(ci, cpPri, fieldName, qualNameTok);
               Exit;
             end;
           end;

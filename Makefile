@@ -21493,6 +21493,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_default_is_a_name26 | diff test/test_default_is_a_name.expected -
 	./$(COMPILER) test/test_case_labels_are_constant_expressions.pas $(TESTTMP)/test_case_labels_are_constant_expressions26 > /dev/null
 	$(TESTTMP)/test_case_labels_are_constant_expressions26 | diff test/test_case_labels_are_constant_expressions.expected -
+	./$(COMPILER) test/lib_tencoding.pas $(TESTTMP)/lib_tencoding26 > /dev/null
+	$(TESTTMP)/lib_tencoding26 | diff test/lib_tencoding.expected -
+	./$(COMPILER) test/lib_tstrings_encodings.pas $(TESTTMP)/lib_tstrings_encodings26 > /dev/null
+	$(TESTTMP)/lib_tstrings_encodings26 | diff test/lib_tstrings_encodings.expected -
+	./$(COMPILER) test/test_class_properties_with_a_suffix.pas $(TESTTMP)/test_class_properties_with_a_suffix26 > /dev/null
+	$(TESTTMP)/test_class_properties_with_a_suffix26 | diff test/test_class_properties_with_a_suffix.expected -
+	./$(COMPILER) test/test_a_member_of_a_static_call.pas $(TESTTMP)/test_a_member_of_a_static_call26 > /dev/null
+	$(TESTTMP)/test_a_member_of_a_static_call26 | diff test/test_a_member_of_a_static_call.expected -
+	./$(COMPILER) test/test_a_dynamic_array_cast_of_a_function_result.pas $(TESTTMP)/test_a_dynamic_array_cast_of_a_function_result26 > /dev/null
+	$(TESTTMP)/test_a_dynamic_array_cast_of_a_function_result26 | diff test/test_a_dynamic_array_cast_of_a_function_result.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

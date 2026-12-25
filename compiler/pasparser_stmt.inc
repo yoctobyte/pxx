@@ -10448,6 +10448,11 @@ begin
         smmiS := FindUMethOverloadAhead(BareClassMethCi(name), name, CountCallArgsAhead);
         if (smmiS >= 0) and UMthIsStatic[smmiS] and (UMthProc_[smmiS] >= 0) then
         begin
+          if Procs[UMthProc_[smmiS]].IsFunc and CallThenSelectorHere then
+          begin
+            Result := ParseCallChainStatement;
+            Exit;
+          end;
           EnforceMethVis(smmiS, name);
           smSelfNode := GenMakeImplicitMetaclass;
           if (smSelfNode >= 0) or ProcNoSelf[UMthProc_[smmiS]] then   { a `static` one needs none }
