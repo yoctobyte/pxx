@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-optional-payload-no-constructor-takes-2-arguments
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "llvm AliasSetTracker.cpp, LICM.cpp: optional:720 no constructor of _Optional_payload takes 2 arguments (MemoryLocation into optional<MemoryLocation>)"
@@ -118,3 +118,11 @@ were never resolved later. A narrower fix must not leave the CRTP base's
 template-id lazy (only the return type, or only class templates other
 than the class's own bases). The row of 728 tests did not catch it; check
 ConstantFolding.cpp and CodeGen/Analysis.cpp before landing the next try.
+
+## Relanded (claude-cxx, 2026-12-25)
+
+Relanded with the template-id skipped only when it has no instance yet
+(CxtFindInstance < 0): TypeSize's operator ScalarTy names its CRTP base
+FixedOrScalableQuantity<TypeSize, uint64_t>, already instantiated, and is
+resolved again. ConstantFolding.cpp, CodeGen/Analysis.cpp, Loads.cpp,
+SROA.cpp, LICM.cpp and AliasSetTracker.cpp compile.

@@ -500,9 +500,32 @@ var
 
 { CxsResolveT is declared forward in cxx_overload.inc }
 
+{ CxsPrepClass's class while it resolves its member functions' signatures
+  under a template instantiation (CxtCloningN > 0), else -1. A
+  declaration needs no complete type: optional<M> named by M's member
+  getOrNone was instantiated while is_trivially_destructible<M> (whose
+  instantiation prepared M) was still being cloned, its _Optional_payload
+  default read that trait unfinished and kept one argument, memoized
+  (llvm LICM.cpp, AliasSetTracker.cpp) }
+var CxsSigPrepCls: Integer = -1;
+
+{ does argument list l name class cls as a plain type argument? }
+function CxsArgsNameClass(l, cls: Integer): Boolean;
+var i, a, t: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if (CtAKind[a] <> 1) or (CtAType[a] < 0) then Continue;
+    t := CtUnqual(CtAType[a]);
+    if (CtTKind[t] = ctkClass) and (CtTDecl[t] = cls) then begin Result := True; Exit; end;
+  end;
+end;
+
 { resolve the types of class cls's fields, bases and member functions }
 procedure CxsPrepClass(cls: Integer);
-var d, bl, i, save: Integer; sc: Boolean;
+var d, bl, i, save, sp: Integer; sc: Boolean;
 begin
   if cls < 0 then Exit;
   if cls >= Length(CxsPrepped) then
@@ -554,12 +577,15 @@ begin
     else if CtDKind[d] = cdkFunc then begin
       { a member function's signature: CxtSigCtx (valarray's _Expr) }
       sc := CxtSigCtx; CxtSigCtx := True;
+      sp := CxsSigPrepCls;
+      if CxtCloningN > 0 then CxsSigPrepCls := cls else CxsSigPrepCls := -1;
       if CxtPrepN >= Length(CxtPrepTmpl) then SetLength(CxtPrepTmpl, CxtPrepN + 16);
       CxtPrepTmpl[CxtPrepN] := -1;
       if ((CtDFlags[cls] and cdfInstantiated) <> 0) and (CtDPattern[cls] >= 0) then CxtPrepTmpl[CxtPrepN] := CtDPattern[cls];
       Inc(CxtPrepN);
       CtDType[d] := CxsResolveT(CtDType[d]);
       Dec(CxtPrepN);
+      CxsSigPrepCls := sp;
       CxtSigCtx := sc;
     end;
     d := CtDNextInScope[d];
@@ -1182,6 +1208,13 @@ begin
         CxtSubstFailed := af;
         if r <> t then r := CxsResolveT(r);
       end
+      { a member signature of the class being prepared under a template
+        instantiation, naming that class: left a template-id (CxsSigPrepCls)
+        unless it has an instance already: TypeSize's operator ScalarTy
+        names its CRTP base FixedOrScalableQuantity<TypeSize, uint64_t> }
+      else if (CxsSigPrepCls >= 0) and (CtTList[t] >= 0) and CxsArgsNameClass(CtTList[t], CxsSigPrepCls) and
+              (CxtFindInstance(CtTDecl[t], CtTList[t]) < 0) then
+        noMemo := True
       else if (CtTList[t] >= 0) and not CxtArgsDependent(CtTList[t]) then
       begin
         CxtWhy := '';
