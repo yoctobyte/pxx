@@ -1822,6 +1822,7 @@ begin
   VisCacheEdges := -1;
   WarnIgnoredDirectives := False;
   UsesEdgeCount := 0;
+  for i := 0 to 1023 do UsesEdgeHead[i] := -1;
   DumpRTTI := False;
   TargetArch := NativeArch;   { native mode: this compiler's own CPU unless --target= }
   XtensaABI := XTENSA_ABI_CALL0;

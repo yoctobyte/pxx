@@ -1290,6 +1290,8 @@ begin
   UsesEdgeFrom[UsesEdgeCount] := fromUnit;
   UsesEdgeTo[UsesEdgeCount] := toUnit;
   UsesEdgeIface[UsesEdgeCount] := iface;
+  UsesEdgePrev[UsesEdgeCount] := UsesEdgeHead[fromUnit and 1023];
+  UsesEdgeHead[fromUnit and 1023] := UsesEdgeCount;
   Inc(UsesEdgeCount);
 end;
 
@@ -1852,9 +1854,14 @@ begin
   { The scope's OWN declaration outranks everything it imported — that half of
     the rule already worked and must survive the ranking. }
   if declUnit = curUnit then begin UsesRankOf := 2147483647; Exit; end;
-  for i := 0 to UsesEdgeCount - 1 do
+  { newest first: the first hit is the last edge }
+  i := UsesEdgeHead[curUnit and 1023];
+  while i >= 0 do
+  begin
     if (UsesEdgeFrom[i] = curUnit) and (UsesEdgeTo[i] = declUnit) then
-      UsesRankOf := i;
+    begin UsesRankOf := i; Exit; end;
+    i := UsesEdgePrev[i];
+  end;
 end;
 
 function ClassRowVisibleHere(ci: Integer; const lo: AnsiString): Boolean;

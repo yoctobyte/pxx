@@ -5126,6 +5126,9 @@ var
   UsesEdgeTo    : array[0..MAX_USES_EDGES-1] of Integer;
   UsesEdgeIface : array[0..MAX_USES_EDGES-1] of Boolean;
   UsesEdgeCount : Integer;
+  { the edges by their From unit, newest first (UsesRankOf) }
+  UsesEdgePrev  : array[0..MAX_USES_EDGES-1] of Integer;
+  UsesEdgeHead  : array[0..1023] of Integer;
 
   { Grown by FixupEnsure (util.inc) together with FixupPCRel and FixupPicDelta.
     ALL THREE MOVE AS ONE -- they are parallel BY INDEX, which is the same rule

@@ -3931,6 +3931,11 @@ begin
       left := FalseLit;
       Break;
     end;
+    { `collections.deque` is deque }
+    if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'collections') and (TokPos + 1 < TokCount) and
+       (Tokens[TokPos].Kind = tkDot) and
+       (Pos(':' + GetTokenStr(TokPos + 1) + ':', ':Counter:OrderedDict:defaultdict:deque:') > 0) then
+    begin Next; Next; end;
     { A second argument that is not an identifier at all — `isinstance(x, type(y))`,
       `isinstance(x, types[0])`. CPython evaluates the expression, so hand it to
       the same runtime test a type held in a NAME already uses rather than
@@ -4004,6 +4009,24 @@ begin
       bug-nilpy-bytearray-and-bytes-are-the-same-type }
     else if nm = 'bytes' then term := BytesKindEq(0)
     else if nm = 'bytearray' then term := BytesKindEq(1)
+    { the types known by the name type() gives them }
+    else if (Pos(':' + CurTok.SVal + ':', ':Counter:OrderedDict:defaultdict:deque:range:slice:memoryview:map:zip:filter:enumerate:reversed:') > 0) and
+            (FindSym(CurTok.SVal) < 0) and (FindProc('pyisinst_named') >= 0) and not PyNameIsAClass(CurTok.SVal) then
+    begin
+      rtArg := AllocNode(AN_ARG);
+      ASTLeft[rtArg] := PyForceVariant(xNode);
+      rtArg2 := AllocNode(AN_ARG);
+      callN := AllocNode(AN_STR_LIT);
+      ASTSOffset[callN] := StoredName(CurTok.SVal);
+      ASTSLen[callN] := Length(CurTok.SVal);
+      ASTTk[callN] := Ord(tyString);
+      ASTLeft[rtArg2] := callN;
+      ASTRight[rtArg] := rtArg2;
+      term := AllocNode(AN_CALL);
+      ASTIVal[term] := FindProc('pyisinst_named');
+      ASTTk[term] := Ord(tyBoolean);
+      ASTLeft[term] := rtArg;
+    end
     { `isinstance(X, type)` — "is X a class?". Unlike every arm above it, that
       is not a question about the value's scalar tag or a pylib class's kind,
       so it goes to the same runtime test a type held in a NAME already uses,
@@ -54490,22 +54513,89 @@ begin
   Result := Pos(':' + nm + ':', PyHeldNames) > 0;
 end;
 
+var
+  PyAliasTokCount: Integer;              { PyNameIsAliased's answers so far, }
+  PyAliasYes, PyAliasNo: AnsiString;     { for this many tokens }
+
 function PyNameIsAliased(const nm: AnsiString): Boolean;
 { Does a line of Python bind nm: `nm = ..`, `import x as nm`? }
 var rIdx, lo, hi, i: Integer;
 begin
-  Result := False;
+  { asked of the same few bases for every class }
+  if PyAliasTokCount <> TokCount then
+  begin
+    PyAliasTokCount := TokCount;
+    PyAliasYes := ':'; PyAliasNo := ':';
+  end;
+  Result := Pos(':' + nm + ':', PyAliasYes) > 0;
+  if Result or (Pos(':' + nm + ':', PyAliasNo) > 0) then Exit;
   rIdx := 0;
   while PyPyRangeAt(rIdx, lo, hi) do
   begin
     Inc(rIdx);
     for i := lo to hi - 2 do
-      if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) and
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = Length(nm)) and (GetTokenStr(i) = nm) and
          ((Tokens[i + 1].Kind = tkAssign) or ((i > lo) and PyNcIs(i - 1, 'as'))) then
       begin
         Result := True;
+        PyAliasYes := PyAliasYes + nm + ':';
         Exit;
       end;
+  end;
+  PyAliasNo := PyAliasNo + nm + ':';
+end;
+
+var
+  { every `name(` of the Python sources, chained by name: the question below is
+    asked for each parameter, and walking all tokens for it was most of the
+    compile time of a program with twenty library modules }
+  PySiteTokCount: Integer;                  { TokCount when it was made }
+  PySiteN: Integer;
+  PySiteTok, PySiteNext, PySiteRng: array of Integer;
+  PySiteHead, PySiteTail: array[0..4095] of Integer;
+
+function PySiteHash(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := Length(nm);
+  for i := 1 to Length(nm) do Result := (Result * 31 + Ord(nm[i])) and 4095;
+end;
+
+procedure PyIndexSites;
+var rIdx, lo, hi, k, h, pass: Integer;
+begin
+  PySiteTokCount := TokCount;
+  for h := 0 to 4095 do begin PySiteHead[h] := -1; PySiteTail[h] := -1; end;
+  for pass := 0 to 1 do
+  begin
+    PySiteN := 0;
+    rIdx := 0;
+    while PyPyRangeAt(rIdx, lo, hi) do
+    begin
+      if lo < 1 then lo := 1;
+      for k := lo to hi - 2 do
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen) then
+        begin
+          if pass = 1 then
+          begin
+            PySiteTok[PySiteN] := k;
+            PySiteRng[PySiteN] := rIdx;
+            PySiteNext[PySiteN] := -1;
+            h := PySiteHash(GetTokenStr(k));
+            if PySiteTail[h] >= 0 then PySiteNext[PySiteTail[h]] := PySiteN
+            else PySiteHead[h] := PySiteN;
+            PySiteTail[h] := PySiteN;
+          end;
+          Inc(PySiteN);
+        end;
+      Inc(rIdx);
+    end;
+    if pass = 0 then
+    begin
+      SetLength(PySiteTok, PySiteN + 1);
+      SetLength(PySiteNext, PySiteN + 1);
+      SetLength(PySiteRng, PySiteN + 1);
+    end;
   end;
 end;
 
@@ -54646,8 +54736,9 @@ var i, k, e, parAt, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Intege
     hdrN, hdrPosN, nPos, nKw, selfOff, rIdx, j2: Integer;
     hdrStar, hdrKw, hdrOverflow, ours, known, dbg: Boolean;
     siteEncl, ownCls, recvCls, agreedCls, siteCls, clsNote: AnsiString;
-    nmTok, heirs, unboundCls: AnsiString;
+    nmTok, siteKey, heirs, unboundCls: AnsiString;
     shift: Integer;               { 1: the site passes self itself }
+    site, nmAt: Integer;          { a site of PyIndexSites'; the next of heirs }
     viaSuper, anchored: Boolean;
     dfltNone: Boolean; psCi, savedSelfCi, psCls: Integer;
 begin
@@ -54811,15 +54902,19 @@ begin
   heirs := '';
   if mode = 0 then heirs := PyCtorHeirs(clsName);
   dbg := PxxDbgEnabled('n.psites');
-  rIdx := 0;
-  while (not gaveUp) and PyPyRangeAt(rIdx, scanLo, scanHi) do
+  if PySiteTokCount <> TokCount then PyIndexSites;
+  { the names to look for: the def's or class's, `__init__` and the heirs' }
+  nmAt := 0;
+  nmTok := siteName;
+  while (not gaveUp) and (nmTok <> '') do
   begin
-  Inc(rIdx);
-  k := scanLo;
-  if k < 1 then k := 1;
-  while (k + 1 < scanHi) and not gaveUp do
+  siteKey := nmTok;
+  site := PySiteHead[PySiteHash(siteKey)];
+  while (site >= 0) and not gaveUp do
   begin
-    isSite := (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen);
+    k := PySiteTok[site];
+    isSite := GetTokenStr(k) = siteKey;
+    if isSite then PyPyRangeAt(PySiteRng[site], scanLo, scanHi);
     shift := 0; unboundCls := ''; viaSuper := False;
     if isSite then
     begin
@@ -55150,10 +55245,20 @@ begin
       Inc(nSites);
       if (unboundCls = '') and (not viaSuper) and (nmTok = siteName) then anchored := True;
       end;
-      { k stays at this site's name: a call nested in its arguments, `Node(
-        Node(1, None), 2)`, is a site too }
     end;
-    Inc(k);
+    site := PySiteNext[site];
+  end;
+  nmTok := '';
+  if mode = 0 then
+  begin
+    if nmAt = 0 then begin nmTok := '__init__'; nmAt := 2; end
+    else if nmAt < Length(heirs) then
+    begin
+      k := nmAt;
+      while heirs[k] <> ':' do Inc(k);
+      nmTok := Copy(heirs, nmAt, k - nmAt);
+      nmAt := k + 1;
+    end;
   end;
   end;
   if (not gaveUp) and anchored and (nSites > 0) then
@@ -66270,7 +66375,7 @@ begin
               `TMid.InheritsFrom(TBase)`, `TFoo.ClassName`. The class as a value IS
               its RTTI blob pointer (AN_CLASSREF), which is exactly the blob these
               operations walk. }
-            if IsClassRefOpName(fieldName) then
+            if IsClassRefOpName(fieldName) or CaseEqual(fieldName, '__module__') then
             begin
               mcallNode := AllocNode(AN_CLASSREF);
               ASTIVal[mcallNode] := ci;
