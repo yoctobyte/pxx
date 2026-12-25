@@ -1,8 +1,10 @@
 { SPDX-License-Identifier: Zlib }
-unit mimic_threading;
+unit mimic__pxxthread;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
-{ Python's `threading` module — Thread, Event and Lock, bound onto the RTL's own
-  clone-based thread PAL.
+{ What Python's `threading` module stands on: threads, locks and events, bound
+  onto the RTL's own clone-based thread PAL. mimic_threading.py is the module a
+  program imports; it adds names, the list of running threads, Condition,
+  Barrier, Timer and local.
 
   `import threading` RESOLVES here through the NilPy import resolver's `mimic_`
   fallback, so no file in the tree carries the stdlib's name and `--no-shims`
@@ -48,16 +50,7 @@ unit mimic_threading;
   losing whatever it was doing, with no diagnostic. That is the worst shape a
   divergence can take, so non-daemon threads are registered here and joined in
   `finalization`. Untested against a corpus, because no corpus writes one; the
-  test in test/test_nilpy_the_threading_module.npy is the only coverage.
-
-  ## What is NOT here
-
-  No `Semaphore`, `Barrier`, `local`, `current_thread`,
-  `active_count`, `Timer`, or `Thread` subclassing with an `Execute`/`run`
-  override. None is used by the corpus this was measured against, and each
-  would be a claim with no test behind it. `Lock` IS here despite not being
-  used, because `mimic_queue` needs one internally and a Python program that
-  reaches a Queue across threads will reach for a Lock in the next line. }
+  test in test/test_nilpy_the_threading_module.npy is the only coverage. }
 
 interface
 
@@ -95,7 +88,8 @@ type
     { timeout < 0 (the default) waits forever. Returns the flag AS OF the
       return, which is what CPython documents: True means signalled, False
       means the timeout ran out. }
-    function wait(timeout: Double = PY_NO_TIMEOUT): Boolean;
+    function wait(const timeout: Variant = nil): Boolean;
+    function __repr__: AnsiString;
   end;
 
   { threading.Lock — a plain futex mutex. `acquire`/`release`, and the two
@@ -105,11 +99,12 @@ type
   public
     FM: TMutex;
     constructor Create;
-    function acquire(blocking: Boolean = True): Boolean;
+    function acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
     procedure release;
     function locked: Boolean;
     function __enter__: Boolean;
     procedure __exit__(const a, b, c: Variant);
+    function __repr__: AnsiString;
   end;
 
   { threading.RLock: the thread that holds it may take it again, and gives it
@@ -127,6 +122,12 @@ type
     function locked: Boolean;
     function __enter__: Boolean;
     procedure __exit__(const a, b, c: Variant);
+    { what Condition.wait needs: give the lock up whatever its count, and take
+      it back with that count }
+    function _is_owned: Boolean;
+    function _release_save: Int64;
+    procedure _acquire_restore(n: Int64);
+    function __repr__: AnsiString;
   end;
 
   { threading.Semaphore: acquire takes one of `value` and waits for a release
@@ -142,6 +143,7 @@ type
     procedure release(n: Integer = 1);
     function __enter__: Boolean;
     procedure __exit__(const a, b, c: Variant);
+    function __repr__: AnsiString;
   end;
 
   { ...and one that refuses a release too many. }
@@ -150,41 +152,12 @@ type
     constructor Create(value: Integer = 1);
   end;
 
-  { threading.Condition() -- its own lock (CPython's default is an RLock; this
-    one is a plain mutex, so a thread that re-enters `with cv:` deadlocks
-    where CPython would not). Covers what That Space Program's voice.py uses:
-    `with cv:`, `wait()`, `notify()`. wait() may wake spuriously, as CPython
-    documents, so callers loop on their predicate -- voice.py does. }
-  Condition = class
+  { The thread itself. The class threading.Thread derives from it: `start` runs
+    the function given to set_boot with the object, on the new thread. }
+  NativeThread = class
   public
-    FM: TMutex;
-    FC: TCondVar;
-    constructor Create;
-    function acquire(blocking: Boolean = True): Boolean;
-    procedure release;
-    function __enter__: Boolean;
-    procedure __exit__(const a, b, c: Variant);
-    { timeout < 0 (the default) waits until notified. False = timed out. }
-    function wait(timeout: Double = PY_NO_TIMEOUT): Boolean;
-    procedure notify(n: Integer = 1);
-    procedure notify_all;
-  end;
-
-  { threading.Thread(target=, args=, daemon=, name=).
-
-    ONE constructor with defaults, never overloads: a keyword argument does not
-    bind on an OVERLOADED Pascal constructor, and every corpus site is
-    all-keyword. The parameter NAMES are the Python kwarg names because a
-    keyword binds by the Pascal parameter's name — mimic_queue records the same
-    constraint, having been refused for calling its parameter `n`. }
-  Thread = class
-  public
-    { Public because CPython exposes them as attributes and real code reads
-      `t.name` and `t.daemon`. }
-    name: AnsiString;
-    daemon: Boolean;
-    FTarget: Variant;
-    FArgs: Variant;
+    FDaemon: Boolean;
+    FTid: Int64;          { the kernel's id of the running thread }
     { The handle is on the HEAP and not inline: the kernel futex-writes TidWord
       at thread exit (CLONE_CHILD_CLEARTID), so its address must outlive the
       thread even if the instance does not. palthread.pas states this contract
@@ -209,19 +182,32 @@ type
       that. An earlier cut released on "no join in progress" instead, and a
       join arriving after the body returned then came back before the kernel
       had finished the thread. That was 1 run in 10 at load 23, and the
-      fixture caught it. The one case still leaking a handle: a Thread held,
-      never joined, then dropped (its destructor never runs). }
-    constructor Create(target: Variant = 0; args: Variant = 0;
-                       daemon: Boolean = False; name: AnsiString = '');
-    procedure start;
+      fixture caught it. A Thread held,
+      never joined, then dropped gives its handle back through _native_drop,
+      called by threading.Thread's __del__. }
+    procedure _native_start(daemon: Boolean);
+    function _native_id: Int64;
+    procedure _native_drop;
     { timeout < 0 (the default) waits forever, which is CPython's `join()`.
       A join that TIMES OUT is not an error in Python — it returns and the
       caller is expected to ask `is_alive()`. The corpus joins with
       `timeout=2.0` at shutdown and never asks, which is the whole point of
       giving up. }
-    function join(timeout: Double = PY_NO_TIMEOUT): Variant;
-    function is_alive: Boolean;
+    procedure _native_join(timeout: Double);
+    function _native_alive: Boolean;
   end;
+
+  { threading.local derives from it: a number of its own for every object,
+    given on first use, so a subclass need not call an __init__. }
+  LocalBase = class
+  public
+    FNumber: Int64;
+    function _local_number: Int64;
+  end;
+
+{ The function every thread runs, with its object. }
+procedure set_boot(const f: Variant);
+function get_ident: Int64;
 
 implementation
 
@@ -235,7 +221,7 @@ const
   turn `daemon=True` into a join at exit, i.e. into `daemon=False`. }
 
 var
-  gLive: array[0..63] of Thread;
+  gLive: array[0..63] of NativeThread;
   gLiveCount: Integer;
   gFinalCount: Integer;   { finalization's own cursor -- see the note there }
   gLiveLock: TMutex;
@@ -248,7 +234,7 @@ begin
   gLiveInit := True;
 end;
 
-procedure LiveAdd(t: Thread);
+procedure LiveAdd(t: NativeThread);
 begin
   LiveEnsureInit;
   MutexLock(gLiveLock);
@@ -291,7 +277,7 @@ end;
 { Swap-with-last rather than a shift: the registry is a SET with no meaningful
   order -- finalization joins all of it -- so an O(1) removal is correct and an
   O(n) memmove would only be slower. }
-procedure LiveRemove(t: Thread);
+procedure LiveRemove(t: NativeThread);
 var i: Integer;
 begin
   if not gLiveInit then Exit;
@@ -311,20 +297,41 @@ begin
   MutexUnlock(gLiveLock);
 end;
 
+var
+  gBoot: Variant;
+  gLocals: Int64;
+
+{ the caller holds threading's lock }
+function LocalBase._local_number: Int64;
+begin
+  if FNumber = 0 then
+  begin
+    Inc(gLocals);
+    FNumber := gLocals;
+  end;
+  _local_number := FNumber;
+end;
+
+procedure set_boot(const f: Variant);
+begin
+  gBoot := f;
+end;
+
+function get_ident: Int64;
+begin
+  get_ident := PalThreadSelf;
+end;
+
 { ---- the launcher ----------------------------------------------------------
 
-  Runs ON the spawned thread. `arg` is the Thread instance, exactly as
-  palthreadobj's ThreadObjLauncher takes its TThread — the same cast, for the
-  same reason: PalThreadCreate's entry takes one opaque Pointer.
-
-  Everything this touches allocates (a Variant call frame, whatever the Python
-  body does), which is why --threadsafe is not optional. }
+  Runs ON the spawned thread. `arg` is the NativeThread instance. Everything
+  this touches allocates, which is why --threadsafe is not optional. }
 { The body is over. See FHandlePtr's note for the rule. The refcount is read
   straight from the object header (PXXHdrRC, builtinheap): 1 means the only
   reference left is ThreadLauncher's own, taken in Thread.start, so no joiner
   exists or can appear. Anything else keeps the handle for the joiner. A plain
   read is enough: a stale 2 only leaks one handle, and 1 can only fall. }
-procedure ThreadBodyDone(t: Thread);
+procedure ThreadBodyDone(t: NativeThread);
 type PRC = ^NativeInt;
 begin
   if PRC(PXXHdrRC(Pointer(t)))^ <> 1 then Exit;
@@ -335,96 +342,49 @@ end;
 
 procedure ThreadLauncher(arg: Pointer);
 var
-  t: Thread;
-  n: Int64;
-  ignored: Variant;
+  t: NativeThread;
+  me, ignored: Variant;
 begin
-  t := Thread(arg);
-  { The DEC is paired with an INC in Thread.start rather than one here, and the
-    asymmetry is deliberate: the parent must be able to see the count go up
-    BEFORE it does anything that might block on this thread, and a child that
-    has not been scheduled yet has incremented nothing. Counting from the
-    parent closes that window; counting from here would leave it open exactly
-    when it matters. See pythreadlive.pas.
-    AMENDED 2026-09-15: still the right asymmetry, and it was reasoning only
-    about what the PARENT can see. The Dec below runs on the child, so the
-    parent's Inc has to happen before PalThreadCreate or this decrement can
-    land first and come off another thread's count -- see Thread.start. }
-  if not pycallback_is(t.FTarget) then
-  begin
-    ThreadBodyDone(t);
-    PyThreadLiveDec;
-    { Thread.start's retain, given back. Last use of `t` on this path. }
-    PXXObjRelease(Pointer(t));
-    Exit;
-  end;
-  n := 0;
-  { The guard is POSITIVE -- "is this an object?" -- and not the negative
-    "is this the Integer default?", which is what it said first and which was
-    wrong for a reason worth keeping: a Variant parameter declared `= 0` does
-    NOT arrive as an int-tagged 0 when the caller omits it. Measured
-    2026-09-10: `pylen_v` on it raised `TypeError: expected a str, list, dict
-    or bytes, got NoneType`, so the default fill produces a NONE. Asking what a
-    sequence IS survives that; asking what the default is does not, and the
-    failure landed on the CHILD thread, several frames from the declaration
-    that caused it. A tuple, a list and a string are all tag 7. }
-  if pyvar_is_objtag(t.FArgs) then n := pylen_v(t.FArgs);
+  t := NativeThread(arg);
+  t.FTid := PalThreadSelf;
+  me := pynone;
+  PXXObjRetain(arg);
+  PPyVarRec(@me)^.VType := 7;
+  PPyVarRec(@me)^.Payload := Int64(arg);
   try
-    if n = 0 then
-      ignored := pybound_callv0(t.FTarget)
-    else if n = 1 then
-      ignored := pybound_callv1(t.FTarget, pyvar_getitem(t.FArgs, 0))
-    else if n = 2 then
-      ignored := pybound_callv2(t.FTarget,
-                                pyvar_getitem(t.FArgs, 0),
-                                pyvar_getitem(t.FArgs, 1))
-    else if n = 3 then
-      ignored := pybound_callv3(t.FTarget,
-                                pyvar_getitem(t.FArgs, 0),
-                                pyvar_getitem(t.FArgs, 1),
-                                pyvar_getitem(t.FArgs, 2))
-    else
-      { Four or more is a refusal and not a truncation. pybound_callv tops out at
-        three, and calling with the wrong arity would either crash or silently
-        drop arguments -- both worse than a message naming the limit. }
-      WriteLn(StdErr, 'threading: Thread(args=...) supports at most 3 arguments');
+    ignored := pybound_callv1(gBoot, me);
   except
     { sys.exit ends the thread it runs in, silently, as in CPython }
     on SystemExit do ignored := pynone;
   end;
+  me := pynone;
   ThreadBodyDone(t);
+  { The DEC is paired with an INC in _native_start: the parent counts up before
+    the thread exists, the thread counts down. See pythreadlive.pas. }
   PyThreadLiveDec;
-  { THE RETAIN TAKEN IN Thread.start, GIVEN BACK. This must be the LAST use of
-    `t` in this procedure: at rc=0 it frees the block, so anything touching a
-    field afterwards is reading freed memory. }
+  { The retain taken in _native_start, given back: the LAST use of `t` here. }
   PXXObjRelease(Pointer(t));
 end;
 
-{ ---- Thread ---------------------------------------------------------------- }
+{ ---- the thread ------------------------------------------------------------- }
 
-constructor Thread.Create(target: Variant = 0; args: Variant = 0;
-                          daemon: Boolean = False; name: AnsiString = '');
+{ Nobody holds the object any more and nobody joined it. }
+procedure NativeThread._native_drop;
 begin
-  { The parameters shadow the fields of the same name, so Self is not optional
-    here. Named for the Python kwargs regardless, because that is what binds. }
-  Self.FTarget := target;
-  Self.FArgs := args;
-  Self.daemon := daemon;
-  Self.name := name;
-  FStarted := False;
-  FJoined := False;
+  if FHandlePtr = nil then Exit;
+  PalThreadRelease(FHandlePtr);
   FHandlePtr := nil;
+  LiveRemove(Self);
 end;
 
-procedure Thread.start;
+function NativeThread._native_id: Int64;
 begin
-  { CPython raises RuntimeError on a second start. Raising here keeps the
-    mistake visible rather than spawning a second body over one handle, which
-    would leak the first thread's stack and make the join ambiguous. }
-  if FStarted then
-    raise Exception.Create('threading: start() called twice on one Thread');
-  if not pycallback_is(FTarget) then
-    raise Exception.Create('threading: Thread(target=...) is not callable');
+  _native_id := FTid;
+end;
+
+procedure NativeThread._native_start(daemon: Boolean);
+begin
+  FDaemon := daemon;
   GetMem(FHandlePtr, SizeOf(TThreadHandle));
   { THE INC GOES BEFORE THE CREATE, AND IT USED TO GO AFTER IT. That ordering
     is the bigger half of the intermittent `queue.Queue.get() would block
@@ -449,7 +409,7 @@ begin
   PyThreadLiveInc;
   { THE RUNNING THREAD OWNS A REFERENCE TO THE OBJECT IT DEREFERENCES, and
     until 2026-09-16 nothing did. ThreadLauncher receives `Self` as a RAW
-    pointer and reads FTarget/FArgs off it for the whole of the body, while the
+    pointer and uses it for the whole of the body, while the
     only thing keeping the object alive was whatever the Python side happened
     to still hold. `threading.Thread(target=f).start()` without binding the
     result is ordinary CPython -- there the bootstrap and threading._active
@@ -469,8 +429,7 @@ begin
     owning reference. Both paths need this, so the retain is here and not
     inside the `if not daemon` below.
 
-    Given back in ThreadLauncher on every exit path, including the
-    not-callable one. }
+    Given back in ThreadLauncher. }
   PXXObjRetain(Pointer(Self));
   { Registered and marked started BEFORE the create: a short body can finish,
     and ThreadBodyDone take it out of the registry, before PalThreadCreate
@@ -486,24 +445,24 @@ begin
     PyThreadLiveDec;
     FreeMem(FHandlePtr);
     FHandlePtr := nil;
-    raise Exception.Create('threading: could not start a new thread');
+    raise RuntimeError.Create('can''t start new thread');
   end;
 end;
 
-function Thread.is_alive: Boolean;
+function NativeThread._native_alive: Boolean;
 begin
-  is_alive := False;
+  _native_alive := False;
   if (not FStarted) or FJoined or (FHandlePtr = nil) then Exit;
   { TidWord is the kernel's own liveness bit: set at clone time
     (CLONE_PARENT_SETTID), cleared as the thread's last act
     (CLONE_CHILD_CLEARTID). Reading it is the cheapest true answer there is,
     and it needs no bookkeeping of ours to stay correct. A caller asking holds
     a reference, so the body never gives this handle away under it. }
-  is_alive := FHandlePtr^.TidWord <> 0;
+  _native_alive := FHandlePtr^.TidWord <> 0;
 end;
 
 { Join completed: the handle is this joiner's to free. }
-procedure ThreadJoinDone(t: Thread);
+procedure ThreadJoinDone(t: NativeThread);
 begin
   PalThreadJoin(t.FHandlePtr^);
   FreeMem(t.FHandlePtr);
@@ -512,14 +471,11 @@ begin
   LiveRemove(t);
 end;
 
-function Thread.join(timeout: Double = PY_NO_TIMEOUT): Variant;
+procedure NativeThread._native_join(timeout: Double);
 var
   t: Integer;
   left, slice: Int64;
 begin
-  { CPython's join returns None, always -- including on a timeout. The caller
-    that cares asks is_alive(). }
-  join := pynone;
   if (not FStarted) or FJoined or (FHandlePtr = nil) then Exit;
   if timeout < 0.0 then
   begin
@@ -577,7 +533,15 @@ begin
   is_set := FEv.State <> 0;
 end;
 
-function Event.wait(timeout: Double = PY_NO_TIMEOUT): Boolean;
+function Event.__repr__: AnsiString;
+var r: AnsiString;
+begin
+  if FEv.State <> 0 then r := 'set' else r := 'unset';
+  r := '<threading.Event at 0x' + LowerCase(IntToHex(Int64(Pointer(Self)), 1)) + ': ' + r + '>';
+  __repr__ := r;
+end;
+
+function Event.wait(const timeout: Variant = nil): Boolean;
 var
   left, slice: Int64;
 begin
@@ -586,13 +550,13 @@ begin
     wait := True;
     Exit;
   end;
-  if timeout < 0.0 then
+  if pyvartag(timeout) = 0 then
   begin
     EventWait(FEv);
     wait := True;
     Exit;
   end;
-  left := Round(timeout * NS_PER_S);
+  left := Round(pyvar_to_float(timeout) * NS_PER_S);
   while (left > 0) and (FEv.State = 0) do
   begin
     slice := left;
@@ -605,63 +569,6 @@ begin
     event that is now set would make the corpus's `if stop.wait(period): break`
     miss its own shutdown. }
   wait := FEv.State <> 0;
-end;
-
-{ ---- Condition ------------------------------------------------------------- }
-
-constructor Condition.Create;
-begin
-  MutexInit(FM);
-  CondInit(FC);
-end;
-
-function Condition.acquire(blocking: Boolean = True): Boolean;
-begin
-  if blocking then
-  begin
-    MutexLock(FM);
-    acquire := True;
-  end
-  else
-    acquire := MutexTryLock(FM);
-end;
-
-procedure Condition.release;
-begin
-  MutexUnlock(FM);
-end;
-
-function Condition.__enter__: Boolean;
-begin
-  MutexLock(FM);
-  __enter__ := True;
-end;
-
-procedure Condition.__exit__(const a, b, c: Variant);
-begin
-  MutexUnlock(FM);
-end;
-
-function Condition.wait(timeout: Double = PY_NO_TIMEOUT): Boolean;
-begin
-  if timeout < 0.0 then
-  begin
-    CondWait(FC, FM);
-    wait := True;
-  end
-  else
-    wait := CondWaitTimeout(FC, FM, Round(timeout * NS_PER_S));
-end;
-
-procedure Condition.notify(n: Integer = 1);
-var i: Integer;
-begin
-  for i := 1 to n do CondSignal(FC);
-end;
-
-procedure Condition.notify_all;
-begin
-  CondBroadcast(FC);
 end;
 
 { ---- RLock, Semaphore ------------------------------------------------------- }
@@ -738,6 +645,39 @@ begin
   MutexUnlock(FM);
 end;
 
+function RLock._is_owned: Boolean;
+begin
+  MutexLock(FM);
+  _is_owned := (FCount > 0) and (FOwner = PalThreadSelf);
+  MutexUnlock(FM);
+end;
+
+function RLock._release_save: Int64;
+begin
+  MutexLock(FM);
+  _release_save := FCount;
+  FCount := 0;
+  CondSignal(FC);
+  MutexUnlock(FM);
+end;
+
+procedure RLock._acquire_restore(n: Int64);
+begin
+  acquire;
+  FCount := n;
+end;
+
+function RLock.__repr__: AnsiString;
+var o: Int64; r: AnsiString;
+begin
+  o := 0;
+  if FCount > 0 then o := FOwner;
+  if FCount > 0 then r := 'locked' else r := 'unlocked';
+  r := '<' + r + ' _thread.RLock object owner=' + IntToStr(o) + ' count=' + IntToStr(FCount) +
+              ' at 0x' + LowerCase(IntToHex(Int64(Pointer(Self)), 1)) + '>';
+  __repr__ := r;
+end;
+
 function RLock.__enter__: Boolean;
 begin
   __enter__ := acquire;
@@ -789,6 +729,16 @@ begin
   if over then raise ValueError.Create('Semaphore released too many times');
 end;
 
+function Semaphore.__repr__: AnsiString;
+var r: AnsiString;
+begin
+  if FLimit >= 0 then r := '<threading.BoundedSemaphore at 0x' else r := '<threading.Semaphore at 0x';
+  r := r + LowerCase(IntToHex(Int64(Pointer(Self)), 1)) + ': value=' + IntToStr(FValue);
+  if FLimit >= 0 then r := r + '/' + IntToStr(FLimit);
+  r := r + '>';
+  __repr__ := r;
+end;
+
 function Semaphore.__enter__: Boolean;
 begin
   __enter__ := acquire;
@@ -812,15 +762,21 @@ begin
   MutexInit(FM);
 end;
 
-function Lock.acquire(blocking: Boolean = True): Boolean;
+{ The word is palsync's: 0 free, 1 held, 2 held with somebody waiting. }
+function Lock.acquire(blocking: Boolean = True; timeout: Double = PY_NO_TIMEOUT): Boolean;
+var until_, left: Int64;
 begin
-  if blocking then
+  until_ := DeadlineOf(blocking, timeout);
+  acquire := True;
+  if MutexTryLock(FM) then Exit;
+  if not blocking then begin acquire := False; Exit; end;
+  if until_ < 0 then begin MutexLock(FM); Exit; end;
+  while Integer(__pxxatomic_xchg(@FM.State, 2)) <> 0 do
   begin
-    MutexLock(FM);
-    acquire := True;
-  end
-  else
-    acquire := MutexTryLock(FM);
+    left := until_ - PalMonotonicMillis;
+    if left <= 0 then begin acquire := False; Exit; end;
+    PalFutexWaitTimeout(@FM.State, 2, left * 1000000);
+  end;
 end;
 
 function Lock.__enter__: Boolean;
@@ -831,27 +787,28 @@ end;
 
 procedure Lock.__exit__(const a, b, c: Variant);
 begin
-  MutexUnlock(FM);
+  release;
 end;
 
 procedure Lock.release;
+var was: Integer;
 begin
-  MutexUnlock(FM);
+  was := Integer(__pxxatomic_xchg(@FM.State, 0));
+  if was = 2 then PalFutexWake(@FM.State, 1);
+  if was = 0 then raise RuntimeError.Create('release unlocked lock');
+end;
+
+function Lock.__repr__: AnsiString;
+var r: AnsiString;
+begin
+  if locked then r := 'locked' else r := 'unlocked';
+  r := '<' + r + ' _thread.lock object at 0x' + LowerCase(IntToHex(Int64(Pointer(Self)), 1)) + '>';
+  __repr__ := r;
 end;
 
 function Lock.locked: Boolean;
 begin
-  { TryLock is the only honest probe of a futex mutex from outside: reading the
-    word would race. Taking it and putting it straight back reports the state
-    at the instant it was asked, which is all `locked()` ever promises in
-    CPython either. }
-  if MutexTryLock(FM) then
-  begin
-    MutexUnlock(FM);
-    locked := False;
-  end
-  else
-    locked := True;
+  locked := FM.State <> 0;
 end;
 
 finalization
@@ -870,6 +827,6 @@ finalization
   while gFinalCount > 0 do
   begin
     gFinalCount := gFinalCount - 1;
-    if gLive[gFinalCount] <> nil then gLive[gFinalCount].join;
+    if gLive[gFinalCount] <> nil then gLive[gFinalCount]._native_join(-1.0);
   end;
 end.

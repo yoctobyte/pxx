@@ -1,0 +1,16 @@
+# ntpath: Windows paths, on any system.
+import ntpath as n
+import os
+for p in ['c:/a/b','C:\\','//srv/share/x','\\\\?\\UNC\\srv\\sh\\x','\\\\.\\dev\\x','c:rel','/abs','\\\\srv','','a/b\\c.t.x','\\\\?\\c:\\x','c:\\a\\..\\..\\b\\.','..\\..\\x','.','c:','.bashrc','a\\..b','con','com1.txt','x ','a*b','c:\\nul\\x','a.','//s/h/','/../a','c:..\\x','a//b//','..x.y','a.b\\c']:
+    print(repr(p),n.splitroot(p),n.splitdrive(p),n.split(p),n.splitext(p),repr(n.normpath(p)),n.isabs(p),repr(n.normcase(p)),n.isreserved(p),n.basename(p),n.dirname(p))
+for a in [('c:/a','b'),('c:/a','/b'),('c:a','d:b'),('c:a','C:b'),('c:','x'),('a/','b','c\\','d'),('//s/h','x'),('a',''),('c:\\a','c:\\b'),('','x'),('/a','c:b'),('c:/x','//s/h/y'),('a','','b')]: print(a,repr(n.join(*a)))
+print(n.relpath("c:\\a\\b\\c", "C:\\a\\d"), n.relpath("c:\\a", "c:\\a"), n.relpath("c:/x/y", "c:/"))
+def t(f, *a):
+    try: print(f(*a))
+    except Exception as e: print(type(e).__name__, e)
+t(n.relpath, "c:\\a", "d:\\b"); t(n.relpath, "")
+for p in [["c:\\a\\b", "C:/A/c"], ["a\\b", "a\\b\\c"], ["c:\\a", "c:a"], ["c:\\a", "d:\\a"], ["\\a", "a"], [], ["a", "b"], ["c:\\", "c:\\x"]]: t(n.commonpath, p)
+os.environ["AB"] = "v1"; os.environ["USERPROFILE"] = "c:\\u\\me"; os.environ["USERNAME"] = "me"
+for p in ["$AB\\x", "${AB}y", "%AB%z", "%NO%", "$NO", "'$AB'$AB", "%%AB%%", "$$AB", "%AB", "${AB", "a'b$AB", "$", "$-", "$AB-c"]: print(p, n.expandvars(p))
+for p in ["~", "~\\x", "~me/x", "~bob\\x", "a~"]: print(p, n.expanduser(p))
+print(n.sep, n.altsep, n.pathsep, n.devnull, n.defpath, n.ismount("c:\\"), n.ismount("c:\\a"), n.ismount("\\\\s\\h"), n.exists("/tmp"))

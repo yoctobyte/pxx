@@ -1,0 +1,57 @@
+# concurrent.futures: a pool of threads, futures, wait and as_completed.
+import concurrent.futures as cf
+import threading, time
+def sq(x): return x * x
+def bad(x): raise ValueError("no " + str(x))
+with cf.ThreadPoolExecutor(max_workers=3) as ex:
+    fs = [ex.submit(sq, i) for i in range(5)]
+    print([f.result() for f in fs])
+    print(list(ex.map(sq, [1, 2, 3])), list(ex.map(pow, [2, 3], [3, 2])))
+    f = ex.submit(bad, 3)
+    print(type(f.exception()).__name__, f.exception(), f.done(), f.running(), f.cancelled())
+    try: f.result()
+    except ValueError as e: print("raised", e)
+    f = ex.submit(sq, x=4)
+    f.add_done_callback(lambda f: print("cb", f.result()))
+    cf.wait([f])
+try: ex.submit(sq, 1)
+except RuntimeError as e: print(e)
+from concurrent.futures import ThreadPoolExecutor, as_completed, wait, Future, FIRST_COMPLETED, FIRST_EXCEPTION
+f = Future(); print(f.cancel(), f.cancelled(), repr(f)[-17:])
+try: f.result()
+except cf.CancelledError as e: print("cancelled", repr(e))
+f = Future(); print(f.set_running_or_notify_cancel(), f.running(), f.cancel()); f.set_result(3); print(f.result(), repr(f)[-28:])
+try: f.set_result(4)
+except cf.InvalidStateError as e: print(str(e)[:9], str(e)[-28:])
+print(wait([f]).not_done, wait([f]).done == {f}, list(as_completed([f])) == [f])
+f = Future()
+try: f.result(0.01)
+except cf.TimeoutError as e: print(repr(e), cf.TimeoutError is TimeoutError)
+try: list(as_completed([f], 0.01))
+except TimeoutError as e: print(e)
+print(len(wait([f], 0.01).not_done))
+for n in (0, -1):
+    try: ThreadPoolExecutor(n)
+    except ValueError as e: print(e)
+def slow(t):
+    time.sleep(t)
+    return t
+with ThreadPoolExecutor(4) as ex:
+    print([f.result() for f in as_completed([ex.submit(slow, t) for t in (0.3, 0.05, 0.6)])])
+    d, n = wait([ex.submit(slow, 0.05), ex.submit(slow, 0.5)], return_when=FIRST_COMPLETED); print(len(d), len(n))
+    d, n = wait([ex.submit(bad, 1), ex.submit(slow, 0.5)], return_when=FIRST_EXCEPTION); print(len(d), len(n))
+    try: list(ex.map(slow, [0.5], timeout=0.05))
+    except TimeoutError as e: print("map", repr(e))
+ex = ThreadPoolExecutor(1, thread_name_prefix="w", initializer=print, initargs=("init", 1))
+print(ex.submit(lambda: threading.current_thread().name).result())
+a = ex.submit(slow, 0.2); b = ex.submit(slow, 0.1); time.sleep(0.05)
+ex.shutdown(cancel_futures=True); print(a.result(), b.cancelled())
+total = 0
+lock = threading.Lock()
+def add(n):
+    global total
+    for i in range(n):
+        with lock: total += 1
+with ThreadPoolExecutor() as ex:
+    for i in range(20): ex.submit(add, 200)
+print(total)

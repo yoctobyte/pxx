@@ -4365,7 +4365,7 @@ test-nilpy: $(COMPILER)
 	# they are the common case and answer exactly as CPython does.
 	./$(COMPILER) test/test_nilpy_the_queue_module.npy $(TESTTMP)/test_nilpy_queue26
 	$(TESTTMP)/test_nilpy_queue26 | diff -u test/test_nilpy_the_queue_module.expected -
-	# threading: `import threading` -> lib/rtl/mimic_threading.pas, over the
+	# threading: `import threading` -> lib/rtl/mimic_threading.py, over the
 	# RTL's own clone-based PAL (palthread/palfutex/palsync). --threadsafe is
 	# NOT optional and not a speed dial: __pxxclone refuses to compile without
 	# it, because the heap, ARC and console-I/O runtime are not thread-safe and
@@ -6882,6 +6882,31 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b62c_1 | diff -u test/test_nilpy_the_code_module.expected -
 	./$(COMPILER) test/test_nilpy_syntax_error_msg_of_a_dynamic_value.npy $(TESTTMP)/test_nilpy_b62c_2
 	$(TESTTMP)/test_nilpy_b62c_2 | diff -u test/test_nilpy_syntax_error_msg_of_a_dynamic_value.expected -
+	./$(COMPILER) test/test_nilpy_a_base_constructor_through_its_module.npy $(TESTTMP)/test_nilpy_b63_0
+	$(TESTTMP)/test_nilpy_b63_0 | diff -u test/test_nilpy_a_base_constructor_through_its_module.expected -
+	./$(COMPILER) test/test_nilpy_a_class_with_several_bases_as_a_value.npy $(TESTTMP)/test_nilpy_b63_1
+	$(TESTTMP)/test_nilpy_b63_1 | diff -u test/test_nilpy_a_class_with_several_bases_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_a_parameter_seen_through_every_call_form.npy $(TESTTMP)/test_nilpy_b63_2
+	$(TESTTMP)/test_nilpy_b63_2 | diff -u test/test_nilpy_a_parameter_seen_through_every_call_form.expected -
+	./$(COMPILER) test/test_nilpy_codecs_in_full.npy $(TESTTMP)/test_nilpy_b63_3
+	$(TESTTMP)/test_nilpy_b63_3 | diff -u test/test_nilpy_codecs_in_full.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_concurrent_futures.npy $(TESTTMP)/test_nilpy_b63_4
+	$(TESTTMP)/test_nilpy_b63_4 | diff -u test/test_nilpy_concurrent_futures.expected -
+	./$(COMPILER) test/test_nilpy_queue_in_full.npy $(TESTTMP)/test_nilpy_b63_5
+	$(TESTTMP)/test_nilpy_b63_5 | diff -u test/test_nilpy_queue_in_full.expected -
+	./$(COMPILER) test/test_nilpy_the_ntpath_module.npy $(TESTTMP)/test_nilpy_b63_6
+	$(TESTTMP)/test_nilpy_b63_6 | diff -u test/test_nilpy_the_ntpath_module.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_threading_in_full.npy $(TESTTMP)/test_nilpy_b63_7
+	$(TESTTMP)/test_nilpy_b63_7 | diff -u test/test_nilpy_threading_in_full.expected -
+	./$(COMPILER) test/test_nilpy_tokenize_and_token.npy $(TESTTMP)/test_nilpy_b63_8
+	$(TESTTMP)/test_nilpy_b63_8 | diff -u test/test_nilpy_tokenize_and_token.expected -
+	# codecs is Python source now and needs a compiler newer than the pin: these
+	# two stood under lib-test.
+	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs
+	$(TESTTMP)/lib_codecs | diff -u test/lib_codecs.expected -
+	./$(COMPILER) test/lib_mimic_codecs.npy $(TESTTMP)/lib_mimic_codecs
+	tools/expect_same.sh lib_mimic_codecs.1 "$$($(TESTTMP)/lib_mimic_codecs | grep -c '=ok')" "83"
+	tools/expect_same.sh lib_mimic_codecs.2 "$$($(TESTTMP)/lib_mimic_codecs | tail -1)" "MIMIC-CODECS OK"
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
@@ -50851,19 +50876,6 @@ lib-test: pxx-stable-check
 	else \
 	  echo "  tk-nilpy: SKIP (no xvfb-run or no libtk8.6)"; echo tk-nilpy >> $(TESTTMP)/lib-test.skipped; \
 	fi
-	# mimic_codecs — `import codecs` resolves to lib/rtl/mimic_codecs. Same
-	# CPython-as-oracle deal as nilsh: the SAME source must print the same
-	# session under python3, which is the only way to know a charmap codec is
-	# right rather than merely self-consistent. (feature-b-mimic-codecs-for-nilpy)
-	$(PXX_STABLE) test/lib_codecs.npy $(TESTTMP)/lib_codecs
-	tools/expect_same.sh lib_codecs "$$($(TESTTMP)/lib_codecs | tail -n 1)" "codecs ok"
-	@if command -v python3 >/dev/null 2>&1; then \
-	  python3 test/lib_codecs.npy > $(TESTTMP)/lib_codecs_cpy.txt 2>&1; \
-	  $(TESTTMP)/lib_codecs > $(TESTTMP)/lib_codecs_pxx.txt 2>&1; \
-	  diff $(TESTTMP)/lib_codecs_cpy.txt $(TESTTMP)/lib_codecs_pxx.txt >/dev/null \
-	    && echo "  lib-test: mimic_codecs matches CPython" \
-	    || { echo "FAIL: mimic_codecs diverges from CPython"; diff $(TESTTMP)/lib_codecs_cpy.txt $(TESTTMP)/lib_codecs_pxx.txt | head -10; exit 1; }; \
-	else echo "  lib-test: python3 absent, skipping the codecs oracle diff"; fi
 	# mimic_urllib_request / mimic_urllib_error — `from urllib.request import
 	# urlopen` resolves to lib/rtl/mimic_urllib_request.pas, a Python face on
 	# lib/rtl/http.pas. Same CPython-as-oracle deal as mimic_codecs above, with
@@ -51877,7 +51889,7 @@ endif
 	# built a list and returned tuple(l), which copies and strands it. Values
 	# were right throughout, so only the census can fail this (recipe and
 	# controls in the fixture's header).
-	$(PXX_STABLE) -Fulib/rtl -dPXX_ALLOC_CENSUS test/lib_mimic_result_tuple_leak.npy $(TESTTMP)/lib_mimic_result_tuple_leak
+	./$(COMPILER) -Fulib/rtl -dPXX_ALLOC_CENSUS test/lib_mimic_result_tuple_leak.npy $(TESTTMP)/lib_mimic_result_tuple_leak
 	tools/assert_no_leak.sh lib_mimic_result_tuple_leak 300 timeout 20 $(TESTTMP)/lib_mimic_result_tuple_leak
 	# hashlib.sha1 -- the RTL had no SHA-1; TSP keys its speech cache on one. A
 	# DIFFERENTIAL over the FIPS 180-4 vectors, the 55/56/63/64/65-byte padding
@@ -52023,9 +52035,6 @@ endif
 	# reject": CPython emits one U+FFFD for a truncated-but-consistent sequence
 	# and one PER BYTE for a run of nonsense, so a decoder with the right verdict
 	# and the wrong count passes a naive test and corrupts every replace decode.
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_codecs.npy $(TESTTMP)/lib_mimic_codecs
-	tools/expect_same.sh lib_mimic_codecs.1 "$$($(TESTTMP)/lib_mimic_codecs | grep -c '=ok')" "83"
-	tools/expect_same.sh lib_mimic_codecs.2 "$$($(TESTTMP)/lib_mimic_codecs | tail -1)" "MIMIC-CODECS OK"
 	# urllib.error -- phase 1 of feature-b-sweep-mimic-shims-against-cpython.
 	# 192 lines whose only coverage was INDIRECT, through the urllib_request
 	# suite: that pins the paths request happens to take and nothing else, and

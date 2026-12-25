@@ -1,0 +1,31 @@
+None
+None
+Full ''
+Full ''
+Full ''
+2 True False 2 2
+1
+2
+Empty ''
+Empty ''
+None
+None
+ValueError 'task_done() called too many times'
+ValueError "'timeout' must be a non-negative number"
+ValueError "'timeout' must be a non-negative number"
+[2, 1, 0] True
+[0, 1, 1, 2, 3, 4, 5, 7, 9] True
+(1, 'a') (1, 'z') (2, 'b')
+TypeError "'<' not supported between instances of 'str' and 'int'"
+2
+2 a b True
+Empty ''
+Empty ''
+ShutDown ''
+1
+2
+ShutDown ''
+True
+ShutDown ''
+0
+empty ()

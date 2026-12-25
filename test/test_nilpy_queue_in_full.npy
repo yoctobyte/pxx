@@ -1,0 +1,22 @@
+# queue: LIFO, priority and simple queues, task_done, shutdown, bare Empty and Full.
+import queue
+def t(f, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, repr(str(e)))
+q = queue.Queue(2); t(q.put, 1); t(q.put, 2); t(q.put, 3, False); t(q.put_nowait, 3); t(q.put, 3, timeout=0.01)
+print(q.qsize(), q.full(), q.empty(), q.maxsize, q.unfinished_tasks)
+t(q.get); t(q.get, True, None); t(q.get_nowait); t(q.get, block=False); t(q.task_done); t(q.task_done); t(q.task_done); q.join()
+t(q.put, 1, True, -1); t(q.get, timeout=-1)
+q = queue.LifoQueue()
+for i in range(3): q.put(i)
+print([q.get() for i in range(3)], isinstance(q, queue.Queue))
+q = queue.PriorityQueue()
+for i in [5, 1, 4, 1, 9, 2, (3) , 0, 7]: q.put(i)
+print([q.get() for i in range(9)], q.empty())
+q.put((2, "b")); q.put((1, "z")); q.put((1, "a")); print(q.get(), q.get(), q.get())
+q.put(1); t(q.put, "x"); print(q.qsize())
+q = queue.SimpleQueue(); q.put("a"); q.put("b", False); print(q.qsize(), q.get(), q.get_nowait(), q.empty()); t(q.get_nowait); t(q.get, False)
+q = queue.Queue(); q.put(1); q.put(2); q.shutdown(); t(q.put, 3); t(q.get); t(q.get); t(q.get); print(q.is_shutdown)
+q = queue.Queue(); q.put(1); q.shutdown(immediate=True); t(q.get); print(q.unfinished_tasks)
+try: queue.Queue().get_nowait()
+except queue.Empty as e: print("empty", e.args)

@@ -300,9 +300,9 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
 
 - **Build for Linux (probed on x86-64; not checked on the ESP32 here):** `argparse`, `array`, `binascii`, `bisect`,
   `calendar`, `code`, `codecs`, `codeop`, `collections.abc`, `colorsys`, `copy`, `framebuf`,
-  `gc`, `hashlib`, `heapq`, `micropython`, `mmap`, `queue`, `shutil`, `six`,
+  `gc`, `hashlib`, `heapq`, `micropython`, `mmap`, `ntpath`, `queue`, `shutil`, `six`,
   `six.moves`, `socket`, `sqlite3`, `string`, `struct`, `time`,
-  `tkinter.font`, `urequests`, `urllib.error`, `urllib.parse`,
+  `tkinter.font`, `token`, `tokenize`, `urequests`, `urllib.error`, `urllib.parse`,
   `urllib.request`, `utime`, `uuid`, `warnings`, `wave`, `weakref`,
   `xml.dom`, `xml.dom.minidom`, `xml.etree.ElementTree`, `xml.sax.saxutils`,
   `xml.sax.xmlreader`, and `reportlab.lib.colors`, `reportlab.lib.pagesizes`,
@@ -310,8 +310,9 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
   `reportlab.pdfbase.pdfmetrics` and `reportlab.pdfgen`.
 - **For the ESP32 only (refused on Linux, build for the ESP32-C3):** `esp32`, `machine`, `network`, `ssl` and `_onewire`.
   See [MicroPython code on PXX](../library/micropython.md).
-- **With `--threadsafe`:** `threading`. Without the flag the import is refused
-  and the message says why.
+- **With `--threadsafe`:** `threading` and `concurrent.futures`. Without the flag
+  the import is refused and the message says why. Threads run at the same time, so
+  a `ProcessPoolExecutor` is a pool of threads too and shares the program's memory.
 
 Some of these have entries with an example and their limits in
 [More units](../library/more-units.md).

@@ -1,0 +1,56 @@
+MainThread True 1 1
+Thread-1 (f) False None False <Thread(Thread-1 (f), initial)>
+f (1, 2, 3, 4) {'z': 1} Thread-1 (f)
+<Thread(Thread-1 (f), stopped  False <class 'int'>
+Thread-2
+<Thread(Thread-3 (g), initial daemon)>
+<Thread(Thread-3 (g), started daemon  True 2 True
+twice RuntimeError threads can only be started once
+daemon RuntimeError cannot set daemon status of active thread
+True
+False 1
+self RuntimeError cannot join current thread
+group AssertionError group argument must be None for now
+nostart RuntimeError cannot join thread before it is started
+lock RuntimeError release unlocked lock
+rlock RuntimeError cannot release un-acquired lock
+cw RuntimeError cannot wait on un-acquired lock
+cn RuntimeError cannot notify on un-acquired lock
+sem ValueError semaphore initial value must be >= 0
+bsem ValueError Semaphore released too many times
+nb ValueError can't specify a timeout for a non-blocking call
+neg ValueError timeout value must be a non-negative number
+bar ValueError parties must be >= 1
+[(0, True, 'w0'), (2, True, 'w1'), (4, True, 'w2'), (6, True, 'w3'), 15] True
+True True False False False False
+False
+True
+nested
+False
+2
+1
+False
+5 False
+[((1,), {'b': 2})]
+[((1,), {'b': 2})] 5
+[0, 0, 1, 1, 2, 2] ['act', 'act'] 3 0 False
+bt BrokenBarrierError 
+bb BrokenBarrierError 
+False
+[0, 1, 2]
+False 0 7
+True False True
+hook ValueError boo B
+hook SystemExit 3 Thread-16 (ex)
+False False
+True True
+False
+<unlocked _thread.lock object at ADDR>
+<unlocked _thread.RLock object owner=0 count=0 at ADDR>
+<threading.Event at ADDR: unset>
+<threading.Semaphore at ADDR: value=2>
+<threading.BoundedSemaphore at ADDR: value=2/2>
+<Condition(<unlocked _thread.RLock object owner=0 count=0 at ADDR>, 0)>
+<threading.Barrier at ADDR: waiters=0/2>
+9223372036.0 True 0 <class 'RuntimeError'> True Thread
+joined at exit

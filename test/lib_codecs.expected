@@ -1,0 +1,12 @@
+decode consumed 7
+encode consumed 7
+roundtrip True
+bytes [65, 66, 0, 127, 128, 192, 255]
+replace 2
+ignore  2
+strict decode: UnicodeDecodeError
+lookup utf8   utf-8
+lookup latin1 iso8859-1
+lookup ascii  ascii
+lookup unknown: LookupError
+codecs ok

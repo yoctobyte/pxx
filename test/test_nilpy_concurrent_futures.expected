@@ -1,0 +1,25 @@
+[0, 1, 4, 9, 16]
+[1, 4, 9] [8, 9]
+ValueError no 3 True False False
+raised no 3
+cb 16
+cannot schedule new futures after shutdown
+True True  state=cancelled>
+cancelled CancelledError()
+True True False
+3 state=finished returned int>
+FINISHED: state=finished returned int>
+set() True True
+TimeoutError() True
+1 (of 1) futures unfinished
+1
+max_workers must be greater than 0
+max_workers must be greater than 0
+[0.05, 0.3, 0.6]
+1 1
+1 1
+map TimeoutError()
+init 1
+w_0
+0.2 True
+4000

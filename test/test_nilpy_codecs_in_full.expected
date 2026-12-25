@@ -1,0 +1,108 @@
+cp1252 (b'\xe9\x80', 2) ('€', 1) <codecs.CodecInfo object for encoding cp125
+b'\x82'
+'é'
+b'\xc3\xa9'
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xff in position 0: invalid start byte
+'�'
+b'a&#233;'
+b'a\\xe9'
+LookupError unknown encoding: nope
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 1: ordinal not in range(128)
+b'6162'
+b'ab'
+b'YWI=\n'
+b'ab'
+'Uryyb'
+'Hello'
+b'a\\n\\xe9\\u20ac'
+'A\n€'
+b'a\n\xe9\\u20ac'
+'a€bé'
+b'\xef\xbb\xbf\xc3\xa9'
+'a'
+b'bcher-kva'
+b'xn--bcher-kva.de'
+b'\xef\xbb\xbf' b'\xff\xfe' b'\xff\xfe' b'\x00\x00\xfe\xff' b'\xff\xfe'
+'' '€' 'a' (b'', 0)
+UnicodeDecodeError 'utf-8' codec can't decode byte 0xe2 in position 0: unexpected end of data
+'' 'ab'
+b'\xff\xfea\x00' b'b\x00'
+['€'] [b'a', b'\xe9']
+b'\xe9\x80'
+'aé\n' 'b\n'
+['aé\n', 'b\n']
+b'\xff\xfeh\x00\xe9\x00\n\x00'
+'hé\n'
+['hé\n']
+b'a<233>b'
+b'a<233>b'
+LookupError unknown error handler name 'nix'
+True
+(b'a\nA', 7)
+(b"a\\n\\'", 3)
+('', 0)
+(b'\xc3\xa9', 1)
+(b'a', 1)
+('é', 1)
+'ab\n' 'cd'
+b'\xc3\xa9'
+(b'a', 1) ('a', 1)
+a?!b?! ?!
+unknown error handler name 'nohandler'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 1: why
+('\udcff', 2)
+('', 2)
+('', 2)
+('?', 2)
+('�', 2)
+('&#233;', 2)
+TypeError don't know how to handle UnicodeDecodeError in error callback
+('\\xe9', 2)
+('\\xff', 2)
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 1: why
+UnicodeDecodeError 'ascii' codec can't decode byte 0xff in position 1: why
+TypeError don't know how to handle ValueError in error callback
+find x_mine
+b'a\x81'
+'a\uf781'
+UnicodeDecodeError 'charmap' codec can't decode byte 0xff in position 1: character maps to <undefined>
+'a�'
+UnicodeEncodeError 'charmap' codec can't encode character '\xe9' in position 1: character maps to <undefined>
+b'a??'
+b'a&#233;'
+b'q\x90' b'q\x90'
+['q\uf790\n', 'z']
+[b'a', b'\x82']
+LookupError x-mine
+Uryyb
+utf-8 ['a', '', 'Ж', '', '', '', '😀', '\n', '', 'я'] '' (b'', 0)
+['a', 'Ж', '😀\nя']
+utf-16 ['', '', '', 'a', '', 'Ж', '', '', '', '😀', '', '\n', '', 'я'] '' (b'', 0)
+['a', 'Ж', '😀\nя']
+utf-32 ['', '', '', '', '', '', '', 'a', '', '', '', 'Ж', '', '', '', '😀', '', '', '', '\n', '', '', '', 'я'] '' (b'', 0)
+['a', 'Ж', '😀\nя']
+utf-8-sig ['', '', '', 'a', '', 'Ж', '', '', '', '😀', '\n', '', 'я'] '' (b'', 0)
+['a', 'Ж', '😀\nя']
+utf-16-be ['', 'a', '', 'Ж', '', '', '', '😀', '', '\n', '', 'я'] '' (b'', 0)
+['a', 'Ж', '😀\nя']
+cp1251 ['a', 'Ж'] '' (b'', 0)
+['a', 'Ж', '']
+ascii ['a'] '' (b'', 0)
+['a', '', '']
+(b'x', 1) ('y', 1) 4
+b'bcher-kva' True b'xn--bcher-kva.Com'
+b'tda' True b'xn--tda.Com'
+b'ab-c-0ra' True b'xn--ab-c-0ra.Com'
+b'fiq228c' True b'xn--fiq228c.Com'
+b'abc-' True b'abc.Com'
+b'e1afmkfd' True b'xn--e1afmkfd.Com'
+'bücher.de'
+ValueError invalid \x escape at position 6
+ValueError Trailing \ in string
+('a', 4)
+(b'a\x00', 1)
+{2: None, 5: 4}
+'x' codec can't encode characters in position 0-1: r ('x', 'ab', 0, 2, 'r') r 0
+'x' codec can't encode character '\u20ac' in position 1: r ('x', 'a€', 1, 2, 'r') r 1
+'x' codec can't encode character '\U0001f600' in position 0: r ('x', '😀', 0, 1, 'r') r 0
+'utf-8' codec can't decode bytes in position 0-1: r ('utf-8', b'ab', 0, 2, 'r') r 0

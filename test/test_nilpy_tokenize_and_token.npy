@@ -1,0 +1,24 @@
+# tokenize and token: the tokens of a source, and back.
+import tokenize, io, token
+def g(s): return [(t.type, t.string, t.start, t.end) for t in tokenize.generate_tokens(io.StringIO(s).readline)]
+src='def f(a, b=1):\n    """d"""\n    # c\n    x = a +\\\n  b\n\n    if x: y = f"a{x!r:>{b}}b"\nz = (1,\n 2)\n@d\nclass C: pass\n'
+for t in tokenize.generate_tokens(io.StringIO(src).readline): print(tuple(t))
+for s in ['(1','"""a','  x\n y\n','$\n','x\n','','a\n  b\n c','"a','0777','1_0 0x1F 1e5j 1.','a;b','rb"x" u\'y\'','x  # e','\n\n# only','é=1','a\\\nb',
+ 'f"a{{b}}"','f"{x=}"','f"""a\n{x}\nb"""','rf"\\{x}"','f"{x:%H}"','f"\\n{x}"','f"{x','f"a','x = (\n\n# c\n1)\n','if a:\n\tb\n','a !b','1if x else 2','1_','0x','1abc','f"{ {1:2}[1] }"','f"{x!r}"',')','(]','a\r\nb\r\n','1..real','\\x','if a:\n  b\n# c\n  # d\nc','t"a{x}"','\x0ca','f"a{{"','f"{x:{{}}}"','f"{x:a{{b}"',
+ 'f"{x:}"','f"{x:{w}}"','"""a\nb"""\nx','f""','x = """a\n','a<<=b->c...d:=e!=f','f"{a:{b}c{d}}"','f"{f"{x}"}"','if a:\n if b:\n  c\nd','x\n\n','a\\\n  b\nc']:
+    try: print(repr(s), g(s))
+    except Exception as e: print(repr(s), type(e).__name__, e.args)
+print(tokenize.untokenize(tokenize.generate_tokens(io.StringIO('def f( a ):\n    return  a+1 # c\nx = f"a{b!r:>{c}}"\n').readline)))
+print(tokenize.untokenize([(1,'def'),(1,'f'),(55,'('),(55,')'),(55,':'),(4,'\n'),(5,'  '),(1,'return'),(3,'"a"'),(3,'"b"'),(4,'\n'),(6,''),(1,'x'),(0,'')]))
+print(tokenize.untokenize(tokenize.tokenize(io.BytesIO(b'x = 1\n').readline)))
+for b in [b'x', b'\xef\xbb\xbfx', b'# -*- coding: latin-1 -*-\nx', b'\n# coding=utf8\n', b'#!x\n#vim: set fileencoding=cp1252 :\n', b'# coding: nope\n', b'\xff\n', b'x\n# coding: latin-1\n', b'']:
+    try: print(b, tokenize.detect_encoding(io.BytesIO(b).readline))
+    except Exception as e: print(b, type(e).__name__, e)
+t = next(iter(tokenize.generate_tokens(io.StringIO('(\n)').readline)))
+print(t, t.exact_type, t.type)
+t = tokenize.TokenInfo(3, 'a', (1, 0), (1, 1), 'a')
+print(t.exact_type, t.string, t == (3, 'a', (1, 0), (1, 1), 'a'), tokenize.tok_name[t.type], token.ISEOF(0))
+print(len(token.tok_name), len(token.EXACT_TOKEN_TYPES), token.COLONEQUAL, token.N_TOKENS)
+S = (3, '"a"')
+F = [(59, 'f"'), (61, '"')]
+for x in ([S] + F, F + [S], F + F, F + [S, S], [S] + F + [S], [(1, 'f'), S, S, S, (55, '+'), S, (4, '\n')]): print(repr(tokenize.untokenize(x)))

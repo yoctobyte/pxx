@@ -1,0 +1,75 @@
+# codecs: lookup, error handlers of one's own, incremental and stream classes, rot13.
+import codecs, io
+def t(f, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+ci = codecs.lookup("cp1252")
+print(ci.name, ci.encode("é€"), ci.decode(b"\x80"), repr(ci)[:43])
+t(codecs.encode, "é", "cp437"); t(codecs.decode, b"\x82", "cp437"); t(codecs.encode, "é"); t(codecs.decode, b"\xff"); t(codecs.decode, b"\xff", "utf-8", "replace")
+t(codecs.encode, "aé", "ascii", "xmlcharrefreplace"); t(codecs.encode, "aé", "ascii", "backslashreplace"); t(codecs.encode, "x", "nope"); t(codecs.encode, "aé", "ascii")
+t(codecs.encode, b"ab", "hex"); t(codecs.decode, b"6162", "hex"); t(codecs.encode, b"ab", "base64"); t(codecs.decode, b"YWI=\n", "base64"); t(codecs.encode, "Hello", "rot13"); t(codecs.decode, "Uryyb", "rot_13")
+t(codecs.encode, "a\né€", "unicode_escape"); t(codecs.decode, b"\\x41\\n\\u20ac", "unicode_escape"); t(codecs.encode, "a\né€", "raw_unicode_escape"); t(codecs.decode, b"a\\u20acb\xe9", "raw_unicode_escape")
+t(codecs.encode, "é", "utf-8-sig"); t(codecs.decode, b"\xef\xbb\xbfa", "utf-8-sig"); t(codecs.encode, "bücher", "punycode"); t(codecs.encode, "bücher.de", "idna")
+print(codecs.BOM_UTF8, codecs.BOM_UTF16_LE, codecs.BOM, codecs.BOM_UTF32_BE, codecs.BOM_UTF16)
+d = codecs.getincrementaldecoder("utf-8")()
+print(repr(d.decode(b"\xe2\x82")), repr(d.decode(b"\xac")), repr(d.decode(b"a", True)), d.getstate())
+d.decode(b"\xe2"); t(d.decode, b"", True)
+d = codecs.getincrementaldecoder("utf-16")("replace"); print(repr(d.decode(b"\xff\xfea")), repr(d.decode(b"\0b\0")))
+e = codecs.getincrementalencoder("utf-16")(); print(e.encode("a"), e.encode("b"))
+print(list(codecs.iterdecode([b"\xe2", b"\x82\xac"], "utf-8")), list(codecs.iterencode(["a", "é"], "latin-1")))
+w = codecs.getwriter("cp1252")(io.BytesIO()); w.write("é€"); print(w.stream.getvalue())
+r = codecs.getreader("utf-8")(io.BytesIO("aé\nb\n".encode())); print(repr(r.readline()), repr(r.read()))
+r = codecs.getreader("utf-8")(io.BytesIO("aé\nb\n".encode())); print(list(r))
+import tempfile, os
+p = os.path.join(tempfile.mkdtemp(), "x")
+with codecs.open(p, "w", "utf-16") as f: f.write("hé\n")
+print(open(p, "rb").read())
+with codecs.open(p, "r", "utf-16") as f: print(repr(f.read()))
+with codecs.open(p, encoding="utf-16") as f: print([l for l in f])
+codecs.register_error("mine", lambda e: ("<%d>" % ord(e.object[e.start]), e.end))
+t(codecs.encode, "aéb", "ascii", "mine"); print("aéb".encode("ascii", "mine")); t(codecs.lookup_error, "nix"); print(codecs.lookup_error("mine") is not None)
+t(codecs.escape_decode, b"a\\n\\x41"); t(codecs.escape_encode, b"a\n'"); t(codecs.utf_8_decode, b"\xe2\x82", "strict", False); t(codecs.utf_8_encode, "é"); t(codecs.ascii_encode, "a"); t(codecs.latin_1_decode, b"\xe9")
+s = codecs.StreamReaderWriter(io.BytesIO(b"ab\ncd"), codecs.getreader("ascii"), codecs.getwriter("ascii")); print(repr(s.readline()), repr(s.read()))
+r = codecs.EncodedFile(io.BytesIO("é".encode("latin-1")), "utf-8", "latin-1"); print(r.read())
+print(codecs.getencoder("ascii")("a"), codecs.getdecoder("ascii")(b"a"))
+
+codecs.register_error("dm", lambda e: ("?!", e.end))
+print(b"a\xffb\xe2\x82".decode("utf-8", "dm"), codecs.decode(b"\xff", "ascii", "dm"))
+try: "é".encode("ascii", "nohandler")
+except LookupError as e: print(e)
+for n in ["surrogateescape", "ignore", "replace", "xmlcharrefreplace", "backslashreplace", "strict"]:
+    t(codecs.lookup_error(n), UnicodeEncodeError("ascii", "aéb", 1, 2, "why"))
+    t(codecs.lookup_error(n), UnicodeDecodeError("ascii", b"a\xffb", 1, 2, "why"))
+t(codecs.lookup_error("ignore"), ValueError("x"))
+class Cd(codecs.Codec):
+    def encode(self, input, errors="strict"): return codecs.charmap_encode(input, errors, EM)
+    def decode(self, input, errors="strict"): return codecs.charmap_decode(input, errors, DT)
+DT = "".join(chr(i) for i in range(128)) + "".join(chr(0xf780 + i) for i in range(127)) + "\ufffe"
+EM = codecs.charmap_build(DT)
+class IE(codecs.IncrementalEncoder):
+    def encode(self, input, final=False): return codecs.charmap_encode(input, self.errors, EM)[0]
+class SW(Cd, codecs.StreamWriter): pass
+class SR(Cd, codecs.StreamReader): pass
+def find(name):
+    print("find", name)
+    if name == "x_mine": return codecs.CodecInfo(name="x-mine", encode=Cd().encode, decode=Cd().decode, incrementalencoder=IE, streamwriter=SW, streamreader=SR)
+codecs.register(find)
+t(codecs.encode, "a\uf781", "X-Mine"); t(codecs.decode, b"a\x81", "x_mine"); t(codecs.decode, b"a\xff", "x_mine"); t(codecs.decode, b"a\xff", "x_mine", "replace"); t(codecs.encode, "aé", "x-mine")
+t(codecs.encode, "aéü", "x-mine", "replace"); t(codecs.encode, "aé", "x-mine", "xmlcharrefreplace")
+w = codecs.getwriter("x-mine")(io.BytesIO()); w.write("q\uf790"); print(w.stream.getvalue(), w.getvalue())
+print(codecs.getreader("x-mine")(io.BytesIO(b"q\x90\nz")).readlines())
+print(list(codecs.iterencode(["a", "\uf782"], "x-mine")))
+t(codecs.getincrementaldecoder, "x-mine"); print(codecs.getincrementalencoder("rot13")().encode("Hello"))
+for enc in ["utf-8", "utf-16", "utf-32", "utf-8-sig", "utf-16-be", "cp1251", "ascii"]:
+    try: b = "aЖ😀\nя"[:2 if enc == "cp1251" else 1 if enc == "ascii" else 5].encode(enc)
+    except UnicodeError as e: print(e); continue
+    d = codecs.getincrementaldecoder(enc)()
+    print(enc, [d.decode(b[i:i+1]) for i in range(len(b))], repr(d.decode(b"", True)), d.getstate())
+    r = codecs.getreader(enc)(io.BytesIO(b)); print([r.read(1), r.read(2, 1), r.read()])
+a, b, c, d = codecs.lookup("ascii"); print(a("x"), b(b"y"), len(codecs.lookup("ascii")))
+for u in ["bücher", "ü", "aüb-c", "中文", "abc", "пример"]:
+    x = u.encode("ascii", "ignore") if 0 else codecs.encode(u, "punycode"); print(x, codecs.decode(x, "punycode") == u, codecs.encode(u + ".Com", "idna"))
+t(codecs.decode, b"xn--bcher-kva.de", "idna"); t(codecs.escape_decode, b"\\q\\101\\x4"); t(codecs.escape_decode, b"a\\"); t(codecs.utf_16_decode, b"\xff\xfea\0b"); t(codecs.utf_16_encode, "a", "strict", -1); t(codecs.make_encoding_map, {1: 2, 3: 2, 4: 5})
+for a in [("x", "ab", 0, 2, "r"), ("x", "a€", 1, 2, "r"), ("x", "😀", 0, 1, "r"), ("utf-8", b"ab", 0, 2, "r")]:
+    e = (UnicodeDecodeError if a[0] == "utf-8" else UnicodeEncodeError)(*a) if 0 else (UnicodeDecodeError(a[0], a[1], a[2], a[3], a[4]) if a[0] == "utf-8" else UnicodeEncodeError(a[0], a[1], a[2], a[3], a[4]))
+    print(e, e.args, e.reason, e.start)

@@ -1,0 +1,95 @@
+# threading: subclasses with run, names, Timer, Barrier, local, Condition over a lock, excepthook.
+import threading as T, time, sys
+import threading
+from threading import Thread, current_thread
+def t(label, f):
+    try: print(label, f())
+    except BaseException as e: print(label, type(e).__name__, e)
+def cut(x):
+    s = repr(x)
+    while s and s[-1] in "0123456789)>": s = s[:-1]
+    return s
+print(T.current_thread().name, T.main_thread() is T.current_thread(), T.active_count(), len(T.enumerate()))
+def f(*a, **k): print("f", a, k, T.current_thread().name)
+x = T.Thread(target=f, args=(1, 2, 3, 4), kwargs={"z": 1})
+print(x.name, x.daemon, x.ident, x.is_alive(), repr(x)); x.start(); x.join(); print(cut(x), x.is_alive(), type(x.ident))
+x = T.Thread(); print(x.name); x.start(); x.join()
+def g(): time.sleep(.1)
+x = T.Thread(target=g, daemon=True); print(repr(x)); x.start(); print(cut(x), x.is_alive(), T.active_count(), x in T.enumerate())
+t("twice", x.start)
+def sd(v): x.daemon = v
+t("daemon", lambda: sd(False)); x.join(0.01); print(x.is_alive()); x.join(); print(x.is_alive(), T.active_count())
+t("self", lambda: T.current_thread().join())
+t("group", lambda: T.Thread(1)); t("nostart", lambda: T.Thread(target=f).join())
+t("lock", lambda: T.Lock().release()); t("rlock", lambda: T.RLock().release())
+t("cw", lambda: T.Condition().wait()); t("cn", lambda: T.Condition().notify())
+t("sem", lambda: T.Semaphore(-1)); t("bsem", lambda: T.BoundedSemaphore(1).release())
+t("nb", lambda: T.Lock().acquire(False, 1)); t("neg", lambda: T.Lock().acquire(True, -2)); t("bar", lambda: T.Barrier(0))
+class W(Thread):
+    def __init__(self, n):
+        super().__init__(name="w%d" % n)
+        self.n = n
+        self.out = None
+    def run(self):
+        self.out = self.n * 2, current_thread() is self, self.name
+class W2(threading.Thread):
+    def __init__(self, n):
+        threading.Thread.__init__(self)
+        self.n = n; self.daemon = True
+    def run(self): self.out = self.n * 3
+ws = [W(i) for i in range(4)] + [W2(5)]
+for w in ws: w.start()
+for w in ws: w.join()
+print([w.out for w in ws], ws[-1].daemon)
+l = T.Lock()
+print(l.acquire(), l.locked(), l.acquire(False), l.acquire(blocking=False), l.acquire(timeout=0.02), l.acquire(True, 0.01)); l.release(); print(l.locked())
+with l: print(l.locked())
+r = T.RLock()
+with r:
+    with r: print("nested")
+lo = T.local(); lo.a = 1
+def h():
+    print(hasattr(lo, "a")); lo.a = 2; print(lo.a)
+x = Thread(target=h); x.start(); x.join(); print(lo.a); del lo.a; print(hasattr(lo, "a"))
+class L(T.local): pass
+q = L(); q.z = 5; print(q.z, hasattr(lo, "z"))
+got = []
+tm = T.Timer(0.02, lambda *a, **k: got.append((a, k)), [1], {"b": 2}); tm.start(); tm.join(); print(got)
+tm = T.Timer(5, got.append, [3]); tm.start(); tm.cancel(); tm.join(); print(got, tm.interval)
+b = T.Barrier(3, action=lambda: got.append("act")); res = []
+def bw(): res.append(b.wait())
+for rnd in range(2):
+    ts = [Thread(target=bw) for i in range(3)]
+    for x in ts: x.start()
+    for x in ts: x.join()
+print(sorted(res), got[-2:], b.parties, b.n_waiting, b.broken)
+t("bt", lambda: T.Barrier(2).wait(0.01)); b.abort(); t("bb", lambda: b.wait()); b.reset(); print(b.broken)
+cv = T.Condition(); items = []; seen = []
+def cons():
+    with cv:
+        while len(seen) < 3:
+            cv.wait_for(lambda: items); seen.append(items.pop(0)); cv.notify_all()
+x = Thread(target=cons); x.start()
+for i in range(3):
+    with cv: items.append(i); cv.notify()
+x.join(); print(seen)
+with cv: print(cv.wait(0.01), cv.wait_for(lambda: 0, 0.01), cv.wait_for(lambda: 7))
+cl = T.Lock(); c2 = T.Condition(cl)
+with c2: print(cl.locked(), c2.wait(0.01), cl.locked())
+def bad(): raise ValueError("boo")
+def hook(a): print("hook", a.exc_type.__name__, a.exc_value, a.thread.name)
+T.excepthook = hook
+x = Thread(target=bad, name="B"); x.start(); x.join()
+def ex(): sys.exit(3)
+x = Thread(target=ex); x.start(); x.join()
+e = T.Event(); print(e.is_set(), e.wait(0.01)); e.set(); print(e.wait(), e.wait(None)); e.clear(); print(e.is_set())
+for o in (T.Lock(), T.RLock(), e, T.Semaphore(2), T.BoundedSemaphore(2), T.Condition(), T.Barrier(2)):
+    s = repr(o)
+    while "0x" in s:
+        k = s.index("0x"); m = k + 2
+        while s[m] in "0123456789abcdef": m += 1
+        s = s[:k] + "ADDR" + s[m:]
+    print(s)
+print(T.TIMEOUT_MAX, T.get_ident() == T.current_thread().ident, T.stack_size(), T.ThreadError, isinstance(x, Thread), type(x).__name__)
+def late(): time.sleep(0.05); print("joined at exit")
+Thread(target=late).start()

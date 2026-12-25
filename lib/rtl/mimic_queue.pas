@@ -77,12 +77,7 @@ unit mimic_queue;
 
 interface
 
-uses pylib, sysutils, palsync, pythreadlive;
-
-const
-  { See the note on put/get: a parameter default must be a constant expression
-    and a bare negative float literal is not accepted as one in this dialect. }
-  PY_QUEUE_NO_TIMEOUT = -1.0;
+uses sysutils, platform, palsync, pythreadlive, pylib;
 
 type
   { queue.Empty and queue.Full. Distinct classes because real code catches them
@@ -91,6 +86,7 @@ type
     turn a normal empty poll into a caught-everything handler. }
   Empty = class(Exception);
   Full = class(Exception);
+  ShutDown = class(Exception);
 
   { The class is `Queue`, spelled as CPython spells it. No reserved-word
     collision here, unlike mimic_array's `array_` -- `queue` is not a Pascal
@@ -98,6 +94,10 @@ type
   Queue = class
   public
     FBuf: TPyDeque;
+    FHeap: TPyList;            { a PriorityQueue's items; FBuf the others' }
+    FKind: Integer;            { 0 first in first out, 1 last in first out, 2 smallest first }
+    unfinished_tasks: Int64;
+    is_shutdown: Boolean;
     { The mutex and the two condition variables live IN the object, so their
       addresses are stable for its life -- palsync asks exactly that. Two
       condvars and not one: a `get` waiter and a `put` waiter are waiting for
@@ -106,6 +106,7 @@ type
     FLock: TMutex;
     FNotEmpty: TCondVar;
     FNotFull: TCondVar;
+    FAllDone: TCondVar;
     { 0 means unbounded, which is CPython's own encoding: Queue(maxsize=0) and
       Queue() are the same queue. Named `maxsize` and public because CPython
       exposes it as an attribute and code reads it. }
@@ -126,6 +127,7 @@ type
       second chance for the wait and the check to disagree, and the copy that
       goes wrong is the one inside the loop, where it reads as a lost wakeup
       rather than as a typo. }
+    function Count_locked: Integer;
     function IsEmpty_locked: Boolean;
     function IsFull_locked: Boolean;
     function WaitOn(var c: TCondVar; const what: AnsiString;
@@ -133,17 +135,14 @@ type
     function qsize: Integer;
     function empty: Boolean;
     function full: Boolean;
-    { `block` and `timeout` are CPython's own signature and cost nothing here:
-      put_nowait/get_nowait are literally these with block=False, which is how
-      CPython defines them too. timeout < 0 means "no timeout", spelled as a
-      named constant because a Pascal parameter default must be a constant
-      expression and a bare -1.0 is not accepted as one. }
-    function put(const v: Variant; block: Boolean = True;
-                 timeout: Double = PY_QUEUE_NO_TIMEOUT): Variant;
-    function put_nowait(const v: Variant): Variant;
-    function get(block: Boolean = True;
-                 timeout: Double = PY_QUEUE_NO_TIMEOUT): Variant;
+    function put(const item: Variant; const block: Variant = True;
+                 const timeout: Variant = nil): Variant;
+    function put_nowait(const item: Variant): Variant;
+    function get(const block: Variant = True; const timeout: Variant = nil): Variant;
     function get_nowait: Variant;
+    procedure task_done;
+    procedure join;
+    procedure shutdown(const immediate: Variant = False);
     { `len(q)` is NOT a Python Queue operation -- CPython's Queue defines no
       __len__ and `len(q)` raises TypeError. It is here anyway because without
       it a `while q:` on this class is decided by the overload matcher reading a
@@ -152,6 +151,22 @@ type
       wrong answer is worse than an accepted extra. Accepting what CPython
       rejects is the upward-compatible direction. }
     function __len__: Integer;
+  end;
+
+  LifoQueue = class(Queue)
+  public
+    constructor Create(maxsize: Integer = 0);
+  end;
+
+  PriorityQueue = class(Queue)
+  public
+    constructor Create(maxsize: Integer = 0);
+  end;
+
+  { unbounded, and nothing beside put and get }
+  SimpleQueue = class(Queue)
+  public
+    constructor Create;
   end;
 
 implementation
@@ -165,6 +180,7 @@ begin
   MutexInit(FLock);
   CondInit(FNotEmpty);
   CondInit(FNotFull);
+  CondInit(FAllDone);
   { CPython treats any maxsize <= 0 as unbounded, not just 0. }
   if maxsize < 0 then Self.maxsize := 0 else Self.maxsize := maxsize;
 end;
@@ -177,27 +193,50 @@ end;
   disagree, and the one that goes wrong is the one inside the loop, where it
   reads as a lost wakeup rather than as a typo. }
 
+constructor LifoQueue.Create(maxsize: Integer);
+begin
+  inherited Create(maxsize);
+  FKind := 1;
+end;
+
+constructor PriorityQueue.Create(maxsize: Integer);
+begin
+  inherited Create(maxsize);
+  FKind := 2;
+  FHeap := TPyList.Create;
+end;
+
+constructor SimpleQueue.Create;
+begin
+  inherited Create(0);
+end;
+
+function Queue.Count_locked: Integer;
+begin
+  if FKind = 2 then Count_locked := FHeap.count else Count_locked := FBuf.__len__;
+end;
+
 function Queue.IsEmpty_locked: Boolean;
 begin
-  IsEmpty_locked := FBuf.__len__ = 0;
+  IsEmpty_locked := Count_locked = 0;
 end;
 
 function Queue.IsFull_locked: Boolean;
 begin
-  IsFull_locked := (maxsize > 0) and (FBuf.__len__ >= maxsize);
+  IsFull_locked := (maxsize > 0) and (Count_locked >= maxsize);
 end;
 
 function Queue.qsize: Integer;
 begin
   MutexLock(FLock);
-  qsize := FBuf.__len__;
+  qsize := Count_locked;
   MutexUnlock(FLock);
 end;
 
 function Queue.__len__: Integer;
 begin
   MutexLock(FLock);
-  __len__ := FBuf.__len__;
+  __len__ := Count_locked;
   MutexUnlock(FLock);
 end;
 
@@ -240,7 +279,7 @@ end;
 function Queue.WaitOn(var c: TCondVar; const what: AnsiString;
                       var leftNs: Int64; bounded: Boolean): Boolean;
 var
-  slice: Int64;
+  slice, t0: Int64;
 begin
   WaitOn := True;
   { THE DEADLOCK TEST, and it is asked HERE rather than once before the loop:
@@ -253,7 +292,7 @@ begin
     this queue -- including a handler that catches the very exception being
     raised -- then blocks forever on a mutex nobody will release. That is a
     deadlock introduced by the code whose job is to diagnose one. }
-  if not PyThreadLiveAny then
+  if (not bounded) and not PyThreadLiveAny then
   begin
     MutexUnlock(FLock);
     DeadWait(what);
@@ -264,96 +303,211 @@ begin
     Exit;
   end;
   slice := leftNs;
-  { Cap one sleep so the deadlock test above is re-asked at a bounded rate even
-    inside a long timeout -- a thread that dies one second into a ten-second
-    wait should not cost the other nine. }
   if slice > 50 * 1000 * 1000 then slice := 50 * 1000 * 1000;
+  t0 := PalMonotonicMillis;
   CondWaitTimeout(c, FLock, slice);
-  leftNs := leftNs - slice;
+  leftNs := leftNs - (PalMonotonicMillis - t0) * 1000000;
   WaitOn := leftNs > 0;
 end;
 
-function Queue.put(const v: Variant; block: Boolean = True;
-                   timeout: Double = PY_QUEUE_NO_TIMEOUT): Variant;
+{ An exception raised by its class alone: no args. }
+function Bare(e: ExceptionBase): ExceptionBase;
+begin
+  e.argsv := pylist_mark_tuple(TPyList.Create);
+  Bare := e;
+end;
+
+{ A binary heap in a list, smallest first. }
+procedure heappush(h: TPyList; const item: Variant);
+var i, up: Integer; w: Variant;
+begin
+  i := h.count;
+  h.append(item);
+  try
+    while i > 0 do
+    begin
+      up := (i - 1) div 2;
+      w := h.at(up);
+      if not pyvar_lt(item, w) then Break;
+      h.put(i, w);
+      i := up;
+    end;
+  finally
+    h.put(i, item);
+  end;
+end;
+
+function heappop(h: TPyList): Variant;
+var i, k, n: Integer; r, last, a, b: Variant;
+begin
+  n := h.count - 1;
+  last := h.pop;
+  r := last;
+  if n > 0 then
+  begin
+    r := h.at(0);
+    i := 0;
+    while True do
+    begin
+      k := 2 * i + 1;
+      if k >= n then Break;
+      a := h.at(k);
+      if k + 1 < n then
+      begin
+        b := h.at(k + 1);
+        if pyvar_lt(b, a) then begin Inc(k); a := b; end;
+      end;
+      if not pyvar_lt(a, last) then Break;
+      h.put(i, a);
+      i := k;
+    end;
+    h.put(i, last);
+  end;
+  heappop := r;
+end;
+
+{ timeout=None waits without end; a negative one is an error }
+function Limit(const block, timeout: Variant; var leftNs: Int64): Boolean;
+begin
+  leftNs := 0;
+  Limit := pyvar_to_bool(block) and (pyvartag(timeout) <> 0);
+  if not Limit then Exit;
+  if pyvar_to_float(timeout) < 0 then
+    raise ValueError.Create('''timeout'' must be a non-negative number');
+  leftNs := Round(pyvar_to_float(timeout) * NS_PER_S);
+end;
+
+function Queue.put(const item: Variant; const block: Variant = True;
+                   const timeout: Variant = nil): Variant;
 var
   leftNs: Int64;
-  bounded, more: Boolean;
+  bounded, more, waits: Boolean;
 begin
+  put := pynone;
+  waits := pyvar_to_bool(block);
+  bounded := Limit(block, timeout, leftNs);
   MutexLock(FLock);
-  bounded := block and (timeout >= 0.0);
-  leftNs := 0;
-  if bounded then leftNs := Round(timeout * NS_PER_S);
   more := True;
-  while IsFull_locked and more do
+  while IsFull_locked and more and not is_shutdown do
   begin
-    if not block then
+    if not waits then
     begin
       MutexUnlock(FLock);
-      raise Full.Create('put_nowait on a full queue (maxsize '
-                        + IntToStr(maxsize) + ')');
+      raise Bare(Full.Create(''));
     end;
     more := WaitOn(FNotFull, 'put', leftNs, bounded);
+  end;
+  if is_shutdown then
+  begin
+    MutexUnlock(FLock);
+    raise Bare(ShutDown.Create(''));
   end;
   if IsFull_locked then
   begin
     MutexUnlock(FLock);
-    raise Full.Create('put timed out on a full queue (maxsize '
-                      + IntToStr(maxsize) + ')');
+    raise Bare(Full.Create(''));
   end;
-  put := FBuf.append(v);
-  { Signal INSIDE the lock. Signalling outside is the classic optimisation and
-    it is wrong here for a reason that only bites under contention: between the
-    unlock and the signal another thread can take the lock, find the queue
-    non-empty, and drain it -- and then the signal wakes a waiter for an item
-    that is already gone, which its predicate loop handles, but the waiter that
-    was going to be woken NEXT never is. palsync's condvar bumps a sequence
-    counter, so signalling under the lock has no lost-wakeup cost. }
+  if FKind = 2 then
+  begin
+    { two items that do not compare raise; the queue must not stay locked }
+    try
+      heappush(FHeap, item);
+    except
+      MutexUnlock(FLock);
+      raise;
+    end;
+  end
+  else
+    FBuf.append(item);
+  Inc(unfinished_tasks);
+  { Signal INSIDE the lock: palsync's condvar bumps a sequence counter, so there
+    is no lost wakeup, and outside it another thread could drain the queue first. }
   CondSignal(FNotEmpty);
   MutexUnlock(FLock);
 end;
 
-function Queue.put_nowait(const v: Variant): Variant;
+function Queue.put_nowait(const item: Variant): Variant;
 begin
-  put_nowait := put(v, False);
+  put_nowait := put(item, False);
 end;
 
-function Queue.get(block: Boolean = True;
-                   timeout: Double = PY_QUEUE_NO_TIMEOUT): Variant;
+function Queue.get(const block: Variant = True; const timeout: Variant = nil): Variant;
 var
   leftNs: Int64;
-  bounded, more: Boolean;
+  bounded, more, waits: Boolean;
+  r: Variant;
 begin
+  waits := pyvar_to_bool(block);
+  bounded := Limit(block, timeout, leftNs);
   MutexLock(FLock);
-  bounded := block and (timeout >= 0.0);
-  leftNs := 0;
-  if bounded then leftNs := Round(timeout * NS_PER_S);
   more := True;
-  while IsEmpty_locked and more do
+  while IsEmpty_locked and more and not is_shutdown do
   begin
-    if not block then
+    if not waits then
     begin
       MutexUnlock(FLock);
-      { CPython raises queue.Empty with no message here, and the message is the
-        whole reason this is not a bare Exception: `except queue.Empty` in the
-        render loop must catch THIS and not, say, a KeyError from the work the
-        handler was about to do. }
-      raise Empty.Create('get_nowait on an empty queue');
+      raise Bare(Empty.Create(''));
     end;
     more := WaitOn(FNotEmpty, 'get', leftNs, bounded);
   end;
   if IsEmpty_locked then
   begin
     MutexUnlock(FLock);
-    raise Empty.Create('get timed out on an empty queue');
+    if is_shutdown then raise Bare(ShutDown.Create(''));
+    raise Bare(Empty.Create(''));
   end;
-  get := FBuf.popleft;
+  if FKind = 2 then r := heappop(FHeap)
+  else if FKind = 1 then r := FBuf.pop
+  else r := FBuf.popleft;
   CondSignal(FNotFull);
   MutexUnlock(FLock);
+  get := r;
 end;
 
 function Queue.get_nowait: Variant;
 begin
   get_nowait := get(False);
+end;
+
+procedure Queue.task_done;
+begin
+  MutexLock(FLock);
+  if unfinished_tasks <= 0 then
+  begin
+    MutexUnlock(FLock);
+    raise ValueError.Create('task_done() called too many times');
+  end;
+  Dec(unfinished_tasks);
+  if unfinished_tasks = 0 then CondBroadcast(FAllDone);
+  MutexUnlock(FLock);
+end;
+
+procedure Queue.join;
+var leftNs: Int64;
+begin
+  leftNs := 0;
+  MutexLock(FLock);
+  while unfinished_tasks > 0 do
+    WaitOn(FAllDone, 'join', leftNs, False);
+  MutexUnlock(FLock);
+end;
+
+procedure Queue.shutdown(const immediate: Variant = False);
+begin
+  MutexLock(FLock);
+  is_shutdown := True;
+  if pyvar_to_bool(immediate) then
+  begin
+    while not IsEmpty_locked do
+    begin
+      if FKind = 2 then heappop(FHeap) else FBuf.popleft;
+      if unfinished_tasks > 0 then Dec(unfinished_tasks);
+    end;
+    CondBroadcast(FAllDone);
+  end;
+  CondBroadcast(FNotEmpty);
+  CondBroadcast(FNotFull);
+  MutexUnlock(FLock);
 end;
 
 end.
