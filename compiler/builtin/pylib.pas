@@ -4083,6 +4083,7 @@ procedure PyBoundFuncNew(const f, obj: Variant; var res: Variant);
 
 { An RTTI NamePtr compared in place, without copying the name (see the body). }
 function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
+function PyMethIsHost(mi: PMethInfo): Boolean;
 function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
 
