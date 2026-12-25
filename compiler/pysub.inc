@@ -2181,6 +2181,37 @@ begin
       end;
 end;
 
+{ In a module that stores to some `X.__name__`, that of a class C is
+  pycls_rename(C, v) to store and pycls_name(C) to read; elsewhere it is a
+  literal. }
+procedure PySubClassNames(lo: Integer);
+var i, e: Integer; b: TPyTokBuf; hit, st: Boolean;
+begin
+  hit := False;
+  for i := lo to TokCount - 4 do
+    if PyNcIs(i, '__name__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) then hit := True;
+  if not hit then Exit;
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i + 2, '__name__') and (Tokens[i + 1].Kind = tkDot) and (Tokens[i].Kind = tkIdent) and
+       (Tokens[i - 1].Kind <> tkDot) and PySubIsClass(lo, i) then
+    begin
+      e := i + 3;
+      st := (Tokens[e].Kind = tkAssign) and PyNcLineStart(i, lo);
+      if st then
+        while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(e);
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbInsert(e, b);
+      if st then Tokens[i + 3].Kind := tkComma;
+      RemoveTokens(i + 1, 2);
+      PyTbInit(b);
+      if st then PyTbAdd(b, tkIdent, 'pycls_rename', Tokens[i].Line)
+      else PyTbAdd(b, tkIdent, 'pycls_name', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbInsert(i, b);
+    end;
+end;
+
 { `vars(o)` is `(o).__dict__`. }
 procedure PySubVars(lo: Integer);
 var i, c: Integer; b: TPyTokBuf;
@@ -7456,6 +7487,159 @@ begin
     end;
 end;
 
+var PyStarCompN: Integer;           { the names PySubStarComp made }
+
+{ `for a, *b in xs` of a comprehension, target at j, `in` at z, is
+  `for t in xs for a, b in [pyunpack_star(t, 1, 0)]`; a bracket with a star in
+  the target likewise is a name that a clause of its own takes apart. }
+procedure PySubStarComp(j, z: Integer);
+var parts: array of TPyTokBuf; names: array of AnsiString;
+    b, o, whole: TPyTokBuf; e, d, k, q, n, line, before, after: Integer; first, star, sole, one1: Boolean; nm: AnsiString;
+
+  procedure Push(const c: TPyTokBuf);
+  begin
+    SetLength(parts, n + 1);
+    SetLength(names, n + 1);
+    parts[n] := c;
+    Inc(PyStarCompN);
+    names[n] := '_pxxsc_' + AIntToStr(PyStarCompN);
+    Inc(n);
+  end;
+
+begin
+  line := Tokens[j].Line;
+  d := 0;
+  e := z + 1;
+  while Tokens[e].Kind <> tkEOF do
+  begin
+    if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and ((Tokens[e].Kind in [tkIf, tkComma]) or PySubIsFor(e) or PyNcIs(e, 'async')) then Break;
+    if d < 0 then Break;
+    Inc(e);
+  end;
+  n := 0;
+  PyTbInit(b);
+  for k := j to z - 1 do PyTbTok(b, Tokens[k]);
+  Push(b);
+  PyTbInit(whole);
+  q := 0;
+  while q < n do
+  begin
+    b := parts[q];
+    { brackets round the whole list }
+    if (b.T[0].Kind = tkLParen) and (b.T[b.N - 1].Kind = tkRParen) then
+    begin
+      d := 0;
+      k := 0;
+      repeat
+        if b.T[k].Kind = tkLParen then Inc(d) else if b.T[k].Kind = tkRParen then Dec(d);
+        Inc(k);
+      until d = 0;
+      if k = b.N then
+      begin
+        PyTbInit(o);
+        for k := 1 to b.N - 2 do PyTbTok(o, b.T[k]);
+        b := o;
+      end;
+    end;
+    PyTbInit(o);
+    first := True;
+    star := False;
+    before := 0;
+    after := 0;
+    k := 0;
+    while k < b.N do
+    begin
+      if first then
+        if b.T[k].Kind = tkStar then
+        begin
+          star := True;
+          Inc(k);
+          first := False;
+          Continue;
+        end
+        else if star then Inc(after)
+        else Inc(before);
+      first := False;
+      if b.T[k].Kind = tkComma then first := True;
+      if b.T[k].Kind = tkLParen then
+      begin
+        PyTbInit(whole);
+        d := 0;
+        repeat
+          if b.T[k].Kind = tkLParen then Inc(d) else if b.T[k].Kind = tkRParen then Dec(d);
+          PyTbTok(whole, b.T[k]);
+          Inc(k);
+        until d = 0;
+        nm := '';
+        for d := 1 to whole.N - 1 do
+          if (whole.T[d].Kind = tkStar) or (whole.T[d].Kind = tkRParen) and (whole.T[d - 1].Kind = tkComma) then nm := 's';
+        if nm <> '' then
+        begin
+          Push(whole);
+          PyTbAdd(o, tkIdent, names[n - 1], line);
+        end
+        else PyTbCat(o, whole);
+        Continue;
+      end;
+      PyTbTok(o, b.T[k]);
+      Inc(k);
+    end;
+    if first and star then Dec(o.N);                  { `*x,` }
+    one1 := first and (before = 1) and not star;      { `x,` }
+    if one1 then Dec(o.N);
+    if (q = 0) and not star and not one1 then
+    begin
+      { the clause as it stands, with names for its brackets }
+      RemoveTokens(j, z - j);
+      PyTbInsert(j, o);
+      e := e + o.N - (z - j);
+    end
+    else
+    begin
+      if q = 0 then
+      begin
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, names[0], line);
+        RemoveTokens(j, z - j);
+        PyTbInsert(j, b);
+        e := e + 1 - (z - j);
+      end;
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'for', line);
+      PyTbCat(b, o);
+      { `*w,` alone: w is the one element of what pyunpack_star gives }
+      sole := one1 or star and (before + after = 0);
+      PyTbAdd(b, tkIn, 'in', line);
+      if not sole then PyTbAdd(b, tkLBrack, '', line);
+      if star then
+      begin
+        PyTbAdd(b, tkIdent, 'pyunpack_star', line);
+        PyTbAdd(b, tkLParen, '', line);
+        PyTbAdd(b, tkIdent, names[q], line);
+        PyTbAdd(b, tkComma, '', line);
+        PyTbInt(b, before, line);
+        PyTbAdd(b, tkComma, '', line);
+        PyTbInt(b, after, line);
+        PyTbAdd(b, tkRParen, '', line);
+      end
+      else if one1 then
+      begin
+        PyTbAdd(b, tkIdent, 'pyunpack_one', line);
+        PyTbAdd(b, tkLParen, '', line);
+        PyTbAdd(b, tkIdent, names[q], line);
+        PyTbAdd(b, tkRParen, '', line);
+      end
+      else PyTbAdd(b, tkIdent, names[q], line);
+      if not sole then PyTbAdd(b, tkRBrack, '', line);
+      PyTbInsert(e, b);
+      e := e + b.N;
+    end;
+    Inc(q);
+  end;
+end;
+
 { `[a, b] = v` and `for [a, b] in v` are `(a, b)`, and the values of
   `a, *b = 1, 2, 3` are one tuple. }
 procedure PySubListTargets(lo: Integer);
@@ -7464,7 +7648,7 @@ begin
   i := lo;
   while i < TokCount - 3 do
   begin
-    isFor := PyNcIs(i, 'for') and (Tokens[i + 1].Kind in [tkLBrack, tkIdent, tkLParen]);
+    isFor := PyNcIs(i, 'for') and (Tokens[i + 1].Kind in [tkLBrack, tkIdent, tkLParen, tkStar]);
     if not isFor and not ((Tokens[i].Kind in [tkIdent, tkLParen, tkLBrack, tkStar]) and PyNcLineStart(i, lo)) then
     begin
       Inc(i);
@@ -7517,13 +7701,34 @@ begin
       end;
       Inc(k);
     end;
+    if isFor and not PyNcLineStart(i, lo) then
+    begin
+      for k := j to z - 1 do
+        if (Tokens[k].Kind = tkStar) or (Tokens[k].Kind = tkComma) and (Tokens[k + 1].Kind in [tkRParen, tkIn]) then
+        begin
+          PySubStarComp(j, z);
+          Break;
+        end;
+      i := j;
+      Continue;
+    end;
+    if isFor and (star and (Tokens[j].Kind <> tkLParen) or star and (PySubClose(j) < z - 1) or (Tokens[z - 1].Kind = tkComma)) then
+    begin
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[j].Line);
+      PyTbInsert(z, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[j].Line);
+      PyTbInsert(j, b);
+      z := z + 2;
+    end;
     { `(fn, *params), body = v`: the bracket with a star takes its value whole
       and is a statement of its own behind this one, first in a for's body }
     k := j;
     while k < z do
     begin
       if (Tokens[k].Kind = tkLParen) and ((k = j) or (Tokens[k - 1].Kind = tkComma)) and
-         ((k > j) or (PySubClose(k) < z - 1)) then
+         ((k > j) or isFor or (PySubClose(k) < z - 1)) then
       begin
         d := PySubClose(k);
         PyTbInit(b);
@@ -7531,6 +7736,7 @@ begin
         comma := False;
         for q := k + 1 to d - 1 do
           if (Tokens[q].Kind = tkStar) and (Tokens[q - 1].Kind in [tkComma, tkLParen]) then comma := True;
+        if isFor and (Tokens[d - 1].Kind = tkComma) then comma := True;
         { the end of the statement, or the start of the suite }
         at := z + 1;
         dd := 0;
@@ -9138,6 +9344,7 @@ begin
   PySubGenWide(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
+  PySubClassNames(lo);
   PySubMaketrans(lo);
   PySubDelHook(lo);
   PySubDelattr(lo);

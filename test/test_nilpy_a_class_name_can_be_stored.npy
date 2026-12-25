@@ -1,0 +1,34 @@
+# C.__name__ = v, and what reads the name afterwards
+"""A class's __name__ can be stored to."""
+class C:
+    x = 1
+class D(C): pass
+print(C.__name__, D.__name__)
+C.__name__ = "Dd"
+print(C.__name__, C, type(C()).__name__, C().__class__.__name__, D.__name__, C.__qualname__)
+def deco(cls):
+    cls.__name__ = "W" + cls.__name__
+    return cls
+@deco
+class E:
+    def who(self): return type(self).__name__, self.__class__.__name__, E.__name__
+print(E.__name__, E().who(), [k.__name__ for k in (C, D, E)])
+try:
+    C().nope
+except AttributeError as e:
+    print(e)
+try:
+    C.nope
+except AttributeError as e:
+    print(e)
+try:
+    C.__name__ = 5
+except TypeError as e:
+    print(e)
+C.__name__ = "C" + str(1); print(C.__name__)
+def w(f):
+    def g(): return f()
+    g.__name__ = f.__name__ + "!"
+    return g
+print(w(lambda: 1).__name__, w(deco).__name__)
+

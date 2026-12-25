@@ -1,0 +1,8 @@
+C D
+Dd <class '__main__.C'> Dd Dd D C
+WE ('WE', 'WE', 'WE') ['Dd', 'D', 'WE']
+'Dd' object has no attribute 'nope'
+type object 'Dd' has no attribute 'nope'
+can only assign string to Dd.__name__, not 'int'
+C1
+<lambda>! deco!

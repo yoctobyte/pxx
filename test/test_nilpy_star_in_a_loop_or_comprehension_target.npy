@@ -1,0 +1,36 @@
+# 'for a, *b in xs' as a statement and in a comprehension, and 'for x, in xs'
+"""A star in the target of a comprehension."""
+xs = ["xy", "zab"]
+print([a for a, *b in xs], {a: b for a, *b in xs}, [(a, b, c) for a, *b, c in xs])
+print(sum(len(b) for a, *b in xs), [b for i, (a, *b) in enumerate(xs)])
+print([(a, c) for (a, *b), c in [((1, 2), 3)]], list(x for *x, y in xs), [x for *x, y in xs if y != "b"])
+def f(q):
+    return [r for _, *r in q for _ in range(2)]
+print(f(xs), [w for *w, in [(1, 2), "ab"]], [w for (*w,) in [(1, 2)]])
+print([(a, b, c, d) for (a, *b), [c, (d, *_)] in [((1, 2, 3), (4, "xy"))]])
+print({k: sum(v) for k, *v in [("a", 1, 2), ("b", 3.5), ("c",)]}, {n for n, *_ in ["ab", "ac"]})
+def gen(rows):
+    lim = 1
+    return (h for h, *t in rows if len(t) > lim)
+print(list(gen([[1, 2], [3, 4, 5]])))
+try:
+    print([a for a, *b, c in ["ab", "c"]])
+except ValueError as e:
+    print(e)
+for a, *b in xs: print(a, b)
+print([[y for y, *z in x] for x in (["ab", "cd"], ["e"])])
+
+for *x, y in ["abc", "de"]: print(x, y)
+for *w, in ["ab"]: print(w)
+for (a, *b) in ["pqr"]:
+    print(a, b)
+def f():
+    for i, *x in [(1, 2, 3)]:
+        if x: continue
+    else: print("e", i, x)
+f()
+for k, (m, *n) in {"a": "xyz"}.items(): print(k, m, n)
+for x, in [(1,), "a"]: print(x)
+print([y for y, in ["a", (2,)]], [y for (y,) in ["a", (2,)]], [(i, y) for i, (y,) in enumerate(["a", (2,)])])
+for i, (z,) in enumerate("ab"): print(i, z)
+

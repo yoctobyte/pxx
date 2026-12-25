@@ -4,7 +4,7 @@ title: "In an imported module, def f(d: dict): d.keys() runs dict's keys on the 
 track: N
 type: bug
 prio: 20
-status: backlog
+status: done
 owner:
 created: 2026-12-23
 found-by: pxx nilpy
@@ -27,3 +27,12 @@ rest to the run-time dispatcher (compiler/pyparser.inc PyHoldsBuiltinNode).
 Doing it for annotated ones costs a test on every dict and list call of a
 module; or decide it once for the program, with a pre-scan of the main file
 for classes that extend a container.
+
+## Fixed
+
+commit PENDING-COMMIT. The importer is lexed before its modules are parsed, so
+`PyOverridesAhead` (pyparser.inc) reads the overrides from its tokens; a module of
+a program without one keeps the direct calls.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -1455,6 +1455,8 @@ function pyunpack_check(have, need: Integer): Integer;
   values raises ValueError in CPython rather than dropping the third, and with
   one value raises ValueError rather than IndexError. }
 function pyunpack_list(const v: Variant; need: Integer): TPyList;
+function pyunpack_one(const v: Variant): TPyList;
+function pyunpack_star(const v: Variant; before, after: Integer): TPyList;
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;
 function pylist_mark_tuple(l: TPyList): TPyList;
 function pylist_mark_set(l: TPyList): TPyList;
@@ -2876,6 +2878,8 @@ function pyeqv_v(const a: Variant; const b: Variant): Variant;
 function pynev_v(const a: Variant; const b: Variant): Variant;
 function pyeq_v(const a: Variant; const b: Variant): Boolean;
 { the text int(v, base) reads: a str's, or that of bytes }
+procedure pycls_rename(const c: Variant; const nm: Variant);
+function pycls_name(const c: Variant): Variant;
 function pyint_text(const v: Variant): AnsiString;
 function pyint_v(const v: Variant): Variant;      { int(v) as a variant }
 { `isinstance(x, t)` with t a VALUE — a class object or a tuple of them —
@@ -8233,6 +8237,42 @@ begin
   if i > 0 then Result := Copy(s, i + 1, Length(s) - i);
 end;
 
+var
+  PyRenCls: array of Pointer;       { the classes whose __name__ was stored to }
+  PyRenName: array of AnsiString;
+
+function PyClsNameOf(cls: PClassRTTI): AnsiString;
+{ A class's __name__: the last part of its qualified name, or what was stored. }
+var i: Integer;
+begin
+  for i := 0 to Length(PyRenCls) - 1 do
+    if PyRenCls[i] = Pointer(cls) then begin Result := PyRenName[i]; Exit; end;
+  Result := PyQualTail(cls^.NamePtr^);
+end;
+
+procedure pycls_rename(const c: Variant; const nm: Variant);
+{ `C.__name__ = nm` }
+var i, n: Integer; cls: Pointer;
+begin
+  if pyvartag(c) <> 11 then begin pydynattr_set_v(c, '__name__', nm); Exit; end;
+  if not (pyvartag(nm) in [5, 6]) then
+    raise TypeError.Create('can only assign string to ' + PyClsRefName(c) + '.__name__, not ''' + pytype_name_v(nm) + '''');
+  cls := pyvarobj(c);
+  n := Length(PyRenCls);
+  for i := 0 to n - 1 do
+    if PyRenCls[i] = cls then begin PyRenName[i] := pystr_of(nm); Exit; end;
+  SetLength(PyRenCls, n + 1);
+  SetLength(PyRenName, n + 1);
+  PyRenCls[n] := cls;
+  PyRenName[n] := pystr_of(nm);
+end;
+
+function pycls_name(const c: Variant): Variant;
+{ `C.__name__` in a program that stores to one }
+begin
+  Result := pydynattr_get_v(c, '__name__');
+end;
+
 function PyClsRefName(const v: Variant): AnsiString;
 { The class's own name out of the blob a VT_CLASSREF points at — for the
   AttributeError message, which names the TYPE and not an instance. PyClassRefStr
@@ -8241,7 +8281,7 @@ function PyClsRefName(const v: Variant): AnsiString;
 var cls: PClassRTTI;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
-  if cls = nil then Result := 'type' else Result := PyQualTail(cls^.NamePtr^);
+  if cls = nil then Result := 'type' else Result := PyClsNameOf(cls);
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -9007,6 +9047,7 @@ procedure pydynattr_set_v(const v: Variant; const name: AnsiString;
 begin
   if pyvartag(v) = 11 then
   begin
+    if name = '__name__' then begin pycls_rename(v, val); Exit; end;
     if PyClsAttrRefSet(v, name, val) then Exit;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
@@ -9062,7 +9103,7 @@ begin
   o := TObject(obj);
   if o is TPyVersionInfo then Result := 'version_info'
   else if ((o is TPyList) or (o is TPyDict) or (o is TPyBytes)) and PyIsSubObj(o) then
-    Result := PyQualTail(TObject(obj).ClassName)
+    Result := PyClsNameOf(PClassRTTI(GetInstanceRTTI(obj)))
   else if o is TPyList then
   begin
     Result := PySeqKindName(TPyList(o).FKind);
@@ -9102,7 +9143,7 @@ begin
       above do. Written as `o.ClassName` on an already-TObject local it compiled
       into a DYNAMIC ATTRIBUTE fetch instead of the RTTI call, and a user class
       then died with "'Dog' object has no attribute 'ClassName'". }
-    Result := PyQualTail(TObject(obj).ClassName);
+    Result := PyClsNameOf(PClassRTTI(GetInstanceRTTI(obj)));
 end;
 
 { hasattr's last word: `prior` is what the class-identity predicates answered,
@@ -37194,6 +37235,37 @@ begin
     raise ValueError.Create('too many values to unpack (expected ' + pystr_of(Int64(need)) + ')');
   end;
   pyunpack_list := l;
+end;
+
+function pyunpack_one(const v: Variant): TPyList;
+{ `x, = v` in a comprehension }
+begin
+  Result := pyunpack_list(v, 1);
+  if Result.count = 1 then Exit;
+  if Result.count > 1 then raise ValueError.Create('too many values to unpack (expected 1, got ' + pystr_of(Int64(Result.count)) + ')');
+  raise ValueError.Create('not enough values to unpack (expected 1, got 0)');
+end;
+
+function pyunpack_star(const v: Variant; before, after: Integer): TPyList;
+{ The values of `a, *b, c` in a comprehension: before, the list, after. }
+var l, m: TPyList; i: Integer; mv: Variant;
+begin
+  l := pyunpack_list(v, -1);
+  if l.count < before + after then
+  begin
+    i := l.count;
+    PXXObjRelease(Pointer(l));
+    pyunpack_check(i, before + after);
+  end;
+  Result := TPyList.Create;
+  for i := 0 to before - 1 do Result.append(l.at(i));
+  m := TPyList.Create;
+  for i := before to l.count - after - 1 do m.append(l.at(i));
+  PyObjAsVar(m, mv);
+  PXXObjRelease(Pointer(m));
+  Result.append(mv);
+  for i := l.count - after to l.count - 1 do Result.append(l.at(i));
+  PXXObjRelease(Pointer(l));
 end;
 
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;

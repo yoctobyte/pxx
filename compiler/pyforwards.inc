@@ -114,6 +114,7 @@ function PyZeroArgScalarCtor(const nm: AnsiString): Boolean; forward; { Nil Pyth
 function PyReboundParamSlotType(bodyStart: Integer; const nm: AnsiString; declTk: TTypeKind): TTypeKind; forward; { Nil Python: the private-slot type a rebound parameter needs, or tyUnknown (pyparser.inc) }
 function PyNodeListCi(n: Integer): Integer; forward; { Nil Python: TPyList class index of a node, else -1 (pyparser.inc) }
 function PyUnitAliasRootName(const nm: AnsiString): AnsiString; forward;  { the module an import alias names (pasparser_name) }
+function PySubIsClass(lo, n: Integer): Boolean; forward;
 function PyCallHasStarArgAt(parenTok: Integer): Boolean; forward; { ArgListHasStarUnpack (pasparser_call.inc) asks }
 function PyMakeDynAttrGet(baseNode: Integer; const fname: AnsiString): Integer; forward; { Nil Python obj.name dynamic read (pyparser.inc) }
 function PyMakeScalarAttrMissingCall(tk: Integer; const attr: AnsiString): Integer; forward; { Nil Python <scalar>.name -> AttributeError raise (pyparser.inc) }

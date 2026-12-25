@@ -6352,6 +6352,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_calls_an_importers_override.npy $(TESTTMP)/test_nilpy_b64_326
+	$(TESTTMP)/test_nilpy_b64_326 | diff -u test/test_nilpy_a_module_calls_an_importers_override.expected -
+	./$(COMPILER) test/test_nilpy_star_in_a_loop_or_comprehension_target.npy $(TESTTMP)/test_nilpy_b64_226
+	$(TESTTMP)/test_nilpy_b64_226 | diff -u test/test_nilpy_star_in_a_loop_or_comprehension_target.expected -
+	./$(COMPILER) test/test_nilpy_a_class_name_can_be_stored.npy $(TESTTMP)/test_nilpy_b64_126
+	$(TESTTMP)/test_nilpy_b64_126 | diff -u test/test_nilpy_a_class_name_can_be_stored.expected -
 	./$(COMPILER) test/test_nilpy_program_text_tools.npy $(TESTTMP)/test_nilpy_b63_726
 	$(TESTTMP)/test_nilpy_b63_726 | diff -u test/test_nilpy_program_text_tools.expected -
 	./$(COMPILER) test/test_nilpy_program_bank_ledger.npy $(TESTTMP)/test_nilpy_b63_626

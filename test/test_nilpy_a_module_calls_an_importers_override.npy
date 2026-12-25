@@ -1,0 +1,12 @@
+# def f(d: dict) of an imported module runs the method the importer's class has
+from takes_a_dict import kt, add, plain
+class MD(dict):
+    def keys(self): return ["k"]
+class Sub(MD):
+    def get(self, k, d=None): return "got " + k
+class L(list):
+    def append(self, v):
+        super().append(v * 2)
+print(kt(MD()), kt(Sub(a=1)), kt({"a": 5}))
+print(add(L([1]), 4), add([1], 4))
+print(plain({"z": 0}, [1]), plain(MD(q=2), L()))

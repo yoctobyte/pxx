@@ -26108,6 +26108,48 @@ begin
   end;
 end;
 
+var
+  PyOvrNames: AnsiString;     { ':'name':'.. of the methods, see PyOverridesAhead }
+  PyOvrRanges: Integer;       { how many source files that was read from }
+
+{ The importer of a module is parsed after it, but is lexed before: the methods
+  of its classes over list, dict and the other containers, from the tokens. }
+function PyOverridesAhead(const mname: AnsiString): Boolean;
+var r, n, lo, hi, i, k, e, d: Integer; own: AnsiString; hit: Boolean;
+begin
+  n := 0;
+  while PyPyRangeAt(n, lo, hi) do Inc(n);
+  if n <> PyOvrRanges then
+  begin
+    PyOvrRanges := n;
+    PyOvrNames := ':';
+    own := ':dict:list:set:deque:OrderedDict:defaultdict:Counter:';
+    for r := 0 to n - 1 do
+      if PyPyRangeAt(r, lo, hi) then
+        for i := lo to hi - 6 do
+          if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+          begin
+            hit := False;
+            k := i + 3;
+            while (k < hi) and (Tokens[k].Kind <> tkRParen) do
+            begin
+              if (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', own) > 0) then hit := True;
+              Inc(k);
+            end;
+            if not hit then Continue;
+            own := own + PyLexTokText(i + 1) + ':';
+            e := PyNcEnd(i);
+            d := 0;
+            for k := k to e - 2 do
+              if Tokens[k].Kind = tkIndent then Inc(d)
+              else if Tokens[k].Kind = tkDedent then Dec(d)
+              else if (d = 1) and (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) then
+                PyOvrNames := PyOvrNames + PyLexTokText(k + 1) + ':';
+          end;
+  end;
+  Result := Pos(':' + mname + ':', PyOvrNames) > 0;
+end;
+
 { Does a class of the program that extends a builtin container (or another of
   the runtime's classes) define mname itself? The runtime's own methods are not
   virtual and some go by another name (keys is keylist), so only a lookup in the
@@ -26131,6 +26173,7 @@ begin
           Exit;
         end;
     end;
+  if (CurrentUnitIdx >= 0) and UnitIsPyModule(CurrentUnitIdx) then Result := PyOverridesAhead(mname);
 end;
 
 { Python's name of a TPyDict method. }
