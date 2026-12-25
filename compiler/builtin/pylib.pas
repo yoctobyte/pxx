@@ -3826,6 +3826,11 @@ procedure pyfrozen_store(const name: AnsiString);
 function pymeth_of(const cls: Variant; const name: AnsiString): Variant;
 procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
+function pyhas_try(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a property: its getter may say no }
+function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
+function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;   { the mark pyhasattr.inc keeps; True without one, and no __getattr__ is asked }
 function pyhas_all(const v: Variant; const names: AnsiString): Boolean;   { isinstance(v, P) of a protocol: names, a space behind each }
 function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
@@ -7268,7 +7273,7 @@ begin
         Continue;
       end;
       v := PyDeclaredAttrGet(Pointer(o), nm, found);
-      if not found then Continue;
+      if not found or not pyhas_flag(o, '_pxx_has_' + nm) then Continue;
       { a class attribute may live in a field too: it is the object's own once
         it differs from the class's }
       slot := PyClsAttrSlotOf(Pointer(GetInstanceRTTI(Pointer(o))), nm, kind);
@@ -8243,6 +8248,10 @@ begin
     raise TypeError.Create('setattr: attribute ''' + name + ''' of ''' + PyObjTypeName(obj) +
       ''' is compiled with a type that cannot hold a value of type ''' + pytype_name_v(val) + '''');
   Result := True;
+  { the mark of pyhasattr.inc }
+  if Copy(name, 1, 9) = '_pxx_has_' then Exit;
+  fi := PyFindFieldCI(cls, '_pxx_has_' + name);
+  if fi <> nil then PyStoreByKind(Pointer(NativeInt(obj) + NativeInt(fi^.Offset)), fi^.TypeKind, True);
 end;
 
 function PyDeclaredAttrGet(obj: Pointer; const name: AnsiString;
@@ -9557,7 +9566,12 @@ begin
     predicate a computed name reaches (PyMakeDynAttrByExpr), which is why the
     literal form saw the property and `hasattr(w, nm)` did not.
     bug-nilpy-a-computed-attribute-name-cannot-see-a-property }
-  dummy := PyPropertyGet(obj, name, declFound);
+  { ...and one whose getter raises AttributeError is not there }
+  try
+    dummy := PyPropertyGet(obj, name, declFound);
+  except
+    on E: AttributeError do Exit;
+  end;
   if declFound then begin Result := True; Exit; end;
   Result := PyFindMethByName(GetInstanceRTTI(obj), name) <> nil;
   if Result then Exit;
@@ -9565,6 +9579,43 @@ begin
     contract is to answer what pydynattr_get_v resolves.
     bug-nilpy-getattr-dunder-not-supported }
   Result := PyUserObjGetattrTry(TObject(obj), name, dummy);
+end;
+
+function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;
+var obj: Pointer; found: Boolean; f: Variant;
+begin
+  Result := True;
+  if pyvartag(v) <> 7 then Exit;
+  obj := pyvarobj(v);
+  if obj = nil then Exit;
+  f := PyDeclaredAttrGet(obj, name, found);
+  if found then Result := PPyVarRec(@f)^.Payload <> 0;
+end;
+
+function pyhas_try(const v: Variant; const name: AnsiString): Boolean;
+begin
+  Result := pydynattr_has_any_v(v, name);
+end;
+
+function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+begin
+  try
+    Result := pydynattr_get_v(v, name);
+  except
+    on E: AttributeError do Result := d;
+  end;
+end;
+
+function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;
+begin
+  Result := pydynattr_has_any_v(v, name);
+  if Result then Result := pyhas_flag(v, '_pxx_has_' + name);
+end;
+
+function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+begin
+  if pyhas_marked(v, name) then Result := pydynattr_get_v(v, name)
+  else Result := d;
 end;
 
 function pyhas_all(const v: Variant; const names: AnsiString): Boolean;
@@ -16174,7 +16225,7 @@ end;
 { ---- collections.Counter ------------------------------------------------- }
 
 function TPyDict.update(l: TPyList): Variant;
-var i: Integer; k, pair: Variant; pl: TPyList; o: TObject;
+var i, n: Integer; k, pair: Variant; pl: TPyList; o: TObject; own: Boolean;
 begin
   Result := pynone;   { Python's in-place mutators return None }
   if l = nil then exit;
@@ -16198,12 +16249,23 @@ begin
     begin
       { a plain dict updates from (key, value) pairs }
       pair := l.at(i);
-      o := TObject(pyvarobj(pair));
-      if o is TPyList then
+      pl := nil;
+      if pyvartag(pair) = 7 then
       begin
-        pl := TPyList(o);
-        if pl.count >= 2 then store(pl.at(0), pl.at(1));
+        o := TObject(pyvarobj(pair));
+        if o is TPyList then pl := TPyList(o);
       end;
+      own := pl = nil;   { any other iterable: its values, in a list of ours }
+      if own then
+      begin
+        if not (pyvartag(pair) in [5, 6, 7]) then raise TypeError.Create('object is not iterable');
+        pl := pylist_v(pair);
+      end;
+      n := pl.count;
+      if n = 2 then store(pl.at(0), pl.at(1));
+      if own then PXXObjRelease(Pointer(pl));
+      if n <> 2 then
+        raise ValueError.Create('dictionary update sequence element #' + pystr_of(i) + ' has length ' + pystr_of(n) + '; 2 is required');
     end;
   end;
 end;
@@ -18881,6 +18943,23 @@ end;
   parity sweep 2026-09-16; `copysign`, `1/x` and `atan2` all read that sign). A
   double's sign bit is flipped; every other tag keeps the subtraction, whose
   dispatch already raises for a non-number. }
+function PyCounterUnary(const v: Variant; op: Integer; var res: Variant): Boolean;
+{ `+c`, `-c` of a Counter: an empty one plus or minus c }
+var o: TObject; e, c: TPyDict;
+begin
+  Result := False;
+  o := TObject(Pointer(PPyVarRec(@v)^.Payload));
+  if not (o is TPyDict) then Exit;
+  if not TPyDict(o).FCounterMode then Exit;
+  e := TPyDict.Create;
+  e.FCounterMode := True;
+  c := PyCounterOp(e, TPyDict(o), op, '');
+  res := c;
+  PXXObjRelease(Pointer(c));
+  PXXObjRelease(Pointer(e));
+  Result := True;
+end;
+
 function pyvar_neg_slow(const v: Variant): Variant;
 var p, r: PPyVarRec;
     z: TPyComplex;
@@ -18899,6 +18978,7 @@ begin
     typed one does. bug-n-unary-dunders-do-not-dispatch-on-a-variant-operand }
   else if (p^.VType = 7) and
           PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__neg__', Result) then
+  else if (p^.VType = 7) and PyCounterUnary(v, 3, Result) then
   else if PyVarComplex(p) <> nil then
   begin
     z := pycomplex_neg(PyVarComplex(p));
@@ -18927,6 +19007,7 @@ begin
     Result := 0 + v
   else if (p^.VType = 7) and
           PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__pos__', Result) then
+  else if (p^.VType = 7) and PyCounterUnary(v, 2, Result) then
   else
   begin
     if p^.VType = 7 then
@@ -25889,8 +25970,15 @@ begin
 end;
 
 function TPyIter.throw(const e: Variant): Variant;
-var o: TObject; takes: Boolean;
+var o: TObject; takes: Boolean; made: Variant;
 begin
+  if (pyvartag(e) = 11) and (PyCall0Hook <> nil) then
+  begin
+    { a class: an instance of it }
+    made := PyCall0Hook(e);
+    Result := throw(made);
+    Exit;
+  end;
   o := nil;
   if (pyvartag(e) >= VT_OBJ_FIRST) and (pyvartag(e) <= VT_OBJ_LAST) then o := TObject(pyvarobj(e));
   if not (o is BaseException) then
@@ -34069,8 +34157,9 @@ begin
       Exit;
     end;
   end;
-  if pyvartag(v) in [5, 6] then Result := dict(pylist_v(v))
-  else raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
+  seq := pylist_v(v);   { a str, or the TypeError }
+  Result := dict(seq);
+  PXXObjRelease(Pointer(seq));
 end;
 
 { dict(<cursor>) with a STATIC cursor type — the same rule one level up, so the

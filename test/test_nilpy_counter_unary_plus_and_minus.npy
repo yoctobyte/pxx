@@ -1,0 +1,22 @@
+# +c and -c of a Counter
+from collections import Counter
+
+
+def both(c):
+    return +c, -c
+
+
+c = Counter("abca")
+c.subtract("bbz")
+print(c, +c, -c)
+print(both(c), both(Counter()))
+d = [c]
+print(-d[0], sorted(c.items()))
+for i in range(3):
+    c = +c
+print(c)
+try:
+    print(+{})
+except TypeError as e:
+    print(e)
+

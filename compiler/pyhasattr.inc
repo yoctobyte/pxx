@@ -16,8 +16,11 @@
 
   A name is left alone when a class binds it in its body (it is there without a
   store), and when not every store to it can be followed: one through a call, a
-  `for` or `with` target, or a setattr. Nor is anything done in a program with
-  a __dict__, __setattr__ or __getattr__ of its own or a computed setattr. }
+  `for` or `with` target, or a setattr of that very name; one
+  with a computed name keeps the mark at run time (PyDeclaredAttrSet), as
+  pylib does for __dict__. In a program with a __setattr__ or __getattr__ only
+  the names that every use spells `self.n`, in classes that have nothing to do
+  with those. }
 
 const
   PYHA_FLAG = '_pxx_has_';
@@ -278,9 +281,73 @@ begin
   Result := True;
 end;
 
+{ hasattr(o, "p") and getattr(o, "p", d) of a name that is a @property
+  somewhere run the getter; an AttributeError it raises is the answer. }
+procedure PyHasProps;
+var idx, lo, hi, i, k, d, e, q, n: Integer; props: array of Integer;
+begin
+  n := 0;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 5 do
+      if (Tokens[i].Kind = tkAt) and PyNcIs(i + 1, 'property') and (Tokens[i + 2].Kind = tkNewline) then
+      begin
+        k := i + 3;
+        while (Tokens[k].Kind = tkAt) do
+        begin
+          while not (Tokens[k].Kind in [tkNewline, tkEOF]) do Inc(k);
+          Inc(k);
+        end;
+        if Tokens[k].Kind <> tkFunction then Continue;
+        SetLength(props, n + 1);
+        props[n] := k + 1;
+        Inc(n);
+      end;
+    Inc(idx);
+  end;
+  if n = 0 then Exit;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo + 1 to hi - 5 do
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) and (Tokens[i + 1].Kind = tkLParen) and
+         (PyNcIs(i, 'hasattr') or PyNcIs(i, 'getattr')) and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+      begin
+        e := PyHaClose(i + 2);
+        d := 0;
+        k := i + 2;
+        while (k < e) and not ((d = 0) and (Tokens[k].Kind = tkComma)) do
+        begin
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          Inc(k);
+        end;
+        if (k >= e) or (Tokens[k + 1].Kind <> tkString) then Continue;
+        { of a class it is the property itself }
+        if (k = i + 3) and (Tokens[i + 2].Kind = tkIdent) then
+        begin
+          d := lo;
+          while (d < hi) and not ((Tokens[d].Kind = tkClass) and PyOwnSame(d + 1, i + 2)) do Inc(d);
+          if d < hi then Continue;
+        end;
+        for q := 0 to n - 1 do
+          if PyOwnSame(props[q], k + 1) then
+          begin
+            if PyNcIs(i, 'hasattr') and (k + 2 = e) then PyNcSetName(i, 'pyhas_try')
+            else if PyNcIs(i, 'getattr') and (Tokens[k + 2].Kind = tkComma) then PyNcSetName(i, 'pyget_try');
+            Break;
+          end;
+      end;
+    Inc(idx);
+  end;
+end;
+
 procedure PyHasLower;
 var
   names, reads: array of Integer;       { a store of each name; the reads in a try }
+  hooks: array of Integer;              { the classes with a __getattr__ and such: tokens, then classes; -1 any }
+  nHooks: Integer;
   dels: array of Boolean;               { names[] is deleted somewhere }
   nNames, nReads, i, j, k, q, e, idx, lo, hi, at, mainEnd, c, first, last: Integer;
   recv, nm: AnsiString; isGet, always: Boolean; b, v: TPyTokBuf;
@@ -292,6 +359,38 @@ var
     Result := -1;
     for q := 0 to PyAttrStoreCount - 1 do
       if PyOwnSame(PyAttrStoreTok[q], k) then begin Result := PyAttrStoreTok[q]; Exit; end;
+  end;
+
+  { `setattr(o, "n", v)` as a statement: a store like o.n = v }
+  function PlainSetattr(i: Integer): Boolean;
+  begin
+    Result := (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
+              (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkComma) and
+              (Tokens[i + 4].Kind = tkString) and (Tokens[i + 5].Kind = tkComma) and
+              (Tokens[PyHaClose(i + 2) + 1].Kind in [tkNewline, tkSemicolon]);
+  end;
+
+  { Is every use but in a hasattr of the name at k `self.n` in a class without a hook: one that
+    has none, nor a base or a subclass that has }
+  function Apart(k: Integer): Boolean;
+  var x, i, lo, hi, c, h: Integer; always: Boolean;
+  begin
+    Result := False;
+    x := 0;
+    while PyPyRangeAt(x, lo, hi) do
+    begin
+      for i := lo to hi - 2 do
+        if (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
+        begin
+          if Tokens[i - 1].Kind <> tkDot then Exit;
+          if not PyHaIsSelf(i, c, always) then Exit;
+          for h := 0 to nHooks - 1 do
+            if (hooks[h] < 0) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
+               PyOwnIsBelow(hooks[h], c, 0) then Exit;
+        end;
+      Inc(x);
+    end;
+    Result := True;
   end;
 
   function Listed(k: Integer): Boolean;
@@ -310,6 +409,26 @@ var
       if PyOwnSame(names[q], k) then begin Result := dels[q]; Exit; end;
   end;
 
+  { `hasattr(f(x), "n")`: the receiver is to be evaluated once, so pylib looks }
+  procedure AskOther(i: Integer);
+  var e, k, d: Integer;
+  begin
+    if (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i - 1].Kind in [tkDot, tkFunction]) then Exit;
+    e := PyHaClose(i + 2);
+    d := 0;
+    for k := i + 2 to e - 2 do
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+      else if (d = 0) and (Tokens[k].Kind = tkComma) then
+      begin
+        if Tokens[k + 1].Kind <> tkString then Exit;
+        if not Listed(k + 1) then Exit;
+        if PyNcIs(i, 'hasattr') and (k + 2 = e) then PyNcSetName(i, 'pyhas_marked')
+        else if PyNcIs(i, 'getattr') and (Tokens[k + 2].Kind = tkComma) then PyNcSetName(i, 'pyget_marked');
+        Exit;
+      end;
+  end;
+
   procedure Ask(k: Integer; deleted: Boolean);
   var s: Integer;
   begin
@@ -317,6 +436,8 @@ var
     s := StoreOf(k);
     if s < 0 then Exit;
     if not PyHaNeeds(s, deleted) then Exit;
+    if nHooks > 0 then
+      if not Apart(s) then Exit;
     if nNames > High(names) then
     begin
       SetLength(names, nNames * 2 + 16);
@@ -378,10 +499,12 @@ var
   end;
 
 begin
+  PyHasProps;
   PyIndexAttrStores;
   if PyAttrStoreCount = 0 then Exit;
   nNames := 0;
   nReads := 0;
+  nHooks := 0;
   PyHaN := 0;
   { does anything ask? }
   idx := 0;
@@ -392,23 +515,26 @@ begin
       if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) then
       begin
         if PyHaAsk(i, at, recv, isGet) then Inc(q)
-        else if PyAttrStoreSetattr and PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) then
-        begin
-          { which names it sets has to be plain, and those are left alone }
-          k := PyHaClose(i + 2);
-          j := i + 2;
-          while (j < k) and not ((Tokens[j].Kind = tkComma) and
-                (Tokens[j + 1].Kind = tkString) and (Tokens[j + 2].Kind = tkComma)) do Inc(j);
-          if j >= k then Exit;
-        end;
       end
-      else if PyNcIs(i, '__dict__') or PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then Exit
+      else if PyNcIs(i, '__setattr__') or PyNcIs(i, '__getattr__') then
+      begin
+        SetLength(hooks, nHooks + 1);
+        hooks[nHooks] := i;
+        Inc(nHooks);
+      end
       else if PyHaDel(i, at) or
               ((PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon)) then Inc(q);
     Inc(idx);
   end;
   if q = 0 then Exit;
   PyOwnScan;
+  for i := 0 to nHooks - 1 do
+  begin
+    j := hooks[i];
+    c := PyHaClassOf(j);
+    if (Tokens[j - 1].Kind <> tkFunction) and not PyHaIsSelf(j, c, always) then c := -1;
+    hooks[i] := c;
+  end;
   idx := 0;
   while PyPyRangeAt(idx, lo, hi) do
   begin
@@ -435,7 +561,8 @@ begin
       for i := lo to hi - 4 do
         if PyNcIs(i, 'setattr') then
           for j := i + 2 to PyHaClose(i + 2) do
-            if Tokens[j].Kind = tkString then
+            if (Tokens[j].Kind = tkString) and (Tokens[j - 1].Kind = tkComma) and (Tokens[j + 1].Kind = tkComma) and
+               not PlainSetattr(i) then
               for q := nNames - 1 downto 0 do
                 if PyOwnSame(names[q], j) then
                 begin
@@ -480,12 +607,17 @@ begin
       if PyHaAsk(i, at, recv, isGet) then
         if Listed(at) and not PyHaImported(i + 2) then
         begin
-          nm := 'getattr(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '", True)';
+          { past the hook of an object that has one }
+          if nHooks > 0 then nm := 'pyhas_flag(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '")'
+          else nm := 'getattr(' + recv + ', "' + PYHA_FLAG + GetTokenStr(at) + '", True)';
           e := PyHaClose(i + 2);
           PyHaEdit(i, 2, '(x)', 0, -1);
           if isGet then PyHaEdit(e + 1, 3, '(x if ' + nm + ' else (__v__))', at + 2, e - 1)
           else PyHaEdit(e + 1, 3, '(x and ' + nm + ')', 0, -1);
-        end;
+        end
+        else
+      else if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 7) and (PyNcIs(i, 'hasattr') or PyNcIs(i, 'getattr')) then
+        AskOther(i);
     Inc(idx);
   end;
   for i := 0 to PyAttrStoreCount - 1 do
@@ -494,6 +626,18 @@ begin
     if Listed(j) and (Tokens[j + 1].Kind in [tkAssign, tkComma, tkRParen, tkColon]) then
       if PyOwnStatement(j, e) then
         PyHaEdit(e, 0, PyHaRecv(j) + '.' + PYHA_FLAG + PyLexTokText(j) + ' = True', 0, -1);
+  end;
+  if PyAttrStoreSetattr then
+  begin
+    idx := 0;
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      for i := lo + 1 to hi - 6 do
+        if PyNcIs(i, 'setattr') and PlainSetattr(i) then
+          if Listed(i + 4) then
+            PyHaEdit(PyHaClose(i + 2) + 1, 0, PyLexTokText(i + 2) + '.' + PYHA_FLAG + PyLexTokText(i + 4) + ' = True', 0, -1);
+      Inc(idx);
+    end;
   end;
   mainEnd := PyLexedRangeEnd(0);
   for i := PyHaN - 1 downto 0 do

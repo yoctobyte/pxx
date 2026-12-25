@@ -1,0 +1,5 @@
+Counter({'a': 2, 'c': 1, 'b': -1, 'z': -1}) Counter({'a': 2, 'c': 1}) Counter({'b': 1, 'z': 1})
+(Counter({'a': 2, 'c': 1}), Counter({'b': 1, 'z': 1})) (Counter(), Counter())
+Counter({'b': 1, 'z': 1}) [('a', 2), ('b', -1), ('c', 1), ('z', -1)]
+Counter({'a': 2, 'c': 1})
+bad operand type for unary +: 'dict'
