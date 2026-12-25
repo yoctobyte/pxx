@@ -1,0 +1,134 @@
+-- TA 100
+A.HA 0
+1
+-- TA 101
+A.HB 1
+1
+-- TA 7
+2
+-- TA 3
+3
+-- TA 5
+4
+-- TA 1879048193
+5
+-- TB 100
+B.HA
+A.HA 0
+1
+-- TB 101
+B.Other
+A.HB 1
+B.def 101
+1
+-- TB 7
+B.New
+B.def 7
+2
+-- TB 3
+B.def 3
+3
+-- TB 5
+B.def 5
+4
+-- TB 1879048193
+B.def 1879048193
+5
+B.def 1879048193
+-- TC 100
+B.HA
+A.HA 0
+1
+-- TC 101
+B.Other
+A.HB 1
+C.def 1
+B.def 101
+1
+-- TC 7
+B.New
+C.def 2
+B.def 7
+2
+-- TC 3
+C.def 3
+B.def 3
+3
+-- TC 5
+C.def 4
+B.def 5
+4
+-- TC 1879048193
+C.HB
+C.def 5
+B.def 1879048193
+5
+C.def 5
+B.def 1879048193
+B.New
+C.def 50
+B.def 7
+B.New
+C.def 50
+B.def 7
+C.def 50
+B.def 7
+-- TD 100
+D.disp
+0
+-- TD 101
+D.disp
+1
+-- TD 7
+D.disp
+2
+-- TD 3
+D.disp
+D.X
+3
+-- TD 5
+D.disp
+4
+-- TD 1879048193
+D.disp
+5
+-- TE 100
+E.disp
+D.disp
+0
+-- TE 101
+E.disp
+D.disp
+1
+-- TE 7
+E.disp
+D.disp
+2
+-- TE 3
+E.disp
+D.disp
+D.X
+3
+-- TE 5
+E.disp
+D.disp
+4
+-- TE 1879048193
+E.disp
+D.disp
+5
+-- TP 100
+0
+-- TP 101
+1
+-- TP 7
+2
+-- TP 3
+3
+-- TP 5
+4
+-- TP 1879048193
+5
+E.disp
+D.disp
+D.X

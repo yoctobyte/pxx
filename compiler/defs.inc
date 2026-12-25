@@ -749,7 +749,10 @@ const
   EXT_SLOT_AFTERCONSTR  = 2;   { the effective AfterConstruction }
   EXT_SLOT_BEFOREDESTR  = 3;   { the effective BeforeDestruction; then VMT slot }
   EXT_SLOT_DESTROY      = 4;   { Destroy holds PXXDestroyOuter and this the destructor }
-  EXT_SLOT_COUNT        = 5;
+  EXT_SLOT_DEFHANDLER   = 5;   { the effective override of DefaultHandler }
+  EXT_SLOT_DISPATCH     = 6;   { ...and of Dispatch }
+  EXT_SLOT_COUNT        = 7;   { then one (id, code) pair per message method, a
+                                 descendant's first; slot 0 counts them in }
   RTTI_FLAT_COUNT_MASK = $FFFFFF;
   RTTI_IF_ID_COM   = $1000000;
 
@@ -9192,6 +9195,11 @@ var
     called where the object is constructed (IRAfterConstruct) }
   UClsAfterMth  : array[0..MAX_UCLASS-1] of Integer;
   UClsBeforeMth : array[0..MAX_UCLASS-1] of Integer;
+  UClsDefHMth   : array[0..MAX_UCLASS-1] of Integer;   { ...of DefaultHandler and Dispatch: }
+  UClsDispMth   : array[0..MAX_UCLASS-1] of Integer;   { virtual from this class on }
+  MsgMethCount  : Integer;    { methods declared `message N`, by class }
+  MsgMethCls, MsgMethIdx: array of Integer;
+  MsgMethId     : array of Int64;
   AfterConstrMet : Boolean;   { some class overrides AfterConstruction }
   MetaNewPlain   : Boolean;   { a construction through a class reference was lowered before one did }
   UClsVMTOffset : array[0..MAX_UCLASS-1] of Integer;

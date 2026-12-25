@@ -10384,6 +10384,15 @@ begin
             Exit;
           end;
         end;
+        if (smmiS < 0) and IsMsgOpName(name) and (CurSelfClass >= REC_UCLASS_BASE) and
+           (not UClsIsRecord[CurSelfClass - REC_UCLASS_BASE]) and
+           (FindUMeth(SelfMemberCi(name), name) < 0) and (Tokens[TokPos].Kind = tkLParen) then
+        begin
+          Next;
+          Result := GenMakeClassRefOp(GenMakeImplicitMetaclass, name, LastExprTk);
+          CurASTNode := Result;
+          Exit;
+        end;
       end;
 
         { A SELECTOR after a function call used as a statement:

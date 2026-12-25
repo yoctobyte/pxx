@@ -8594,6 +8594,7 @@ var
   savedPCB: Integer;   { nested-type scoping — see AddClassLikeType }
   baseQualCi: Integer;   { `class(TOuter.TInner)` — see the ancestor list }
   gmKw: Integer;       { first token of a generic METHOD header — see ExpandGenericMethod }
+  msgC, msgK: Integer;   { walk of the message methods, see ClassMsgNext }
   mrIntfCi, mrMOff, mrMLen, mrIOff, mrILen, mrK: Integer;  { method resolution clause — see MethResolCls }
   mrResolved: Integer;
   mname, propName, readName, writeName: AnsiString;
@@ -10244,6 +10245,23 @@ begin
               Next;
               Eat(tkSemicolon);
             end;
+            if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'message') and
+               (not (Tokens[TokPos].Kind in [tkColon, tkComma])) then   { a FIELD may be called message }
+            begin
+              Next;
+              if CurTok.Kind = tkString then Error('message with a string (DispatchStr) is not supported, only a number');
+              if MsgMethCount >= Length(MsgMethCls) then
+              begin
+                SetLength(MsgMethCls, MsgMethCount * 2 + 16);
+                SetLength(MsgMethIdx, MsgMethCount * 2 + 16);
+                SetLength(MsgMethId, MsgMethCount * 2 + 16);
+              end;
+              MsgMethCls[MsgMethCount] := ci;
+              MsgMethIdx[MsgMethCount] := UMthCount;   { the row AddUMeth makes next }
+              MsgMethId[MsgMethCount] := ConstEval;
+              Inc(MsgMethCount);
+              Eat(tkSemicolon);
+            end;
 
             AddUMeth(ci, mnOff, mnLen, mpi);
             mmi := UMthCount - 1;
@@ -10336,6 +10354,15 @@ begin
                         ' root VMT slots (it is implied by --platform=esp)');
                 UClsBeforeMth[ci] := mmi;
                 UMthVirSlot[mmi] := -1;
+              end
+              else if (slot < 0) and (CaseEqual(mname, 'DefaultHandler') or CaseEqual(mname, 'Dispatch')) then
+              begin
+                { TObject's two message hooks: a slot of this hierarchy's own for
+                  typed receivers, an ext slot for PXXDispatch }
+                if CaseEqual(mname, 'Dispatch') then UClsDispMth[ci] := mmi else UClsDefHMth[ci] := mmi;
+                slot := UClsVirtCount[ci];
+                UClsVirtCount[ci] := UClsVirtCount[ci] + 1;
+                UMthVirSlot[mmi] := slot;
               end
               else if (slot < 0) and (CaseEqual(mname, 'Destroy') or CaseEqual(mname, 'Create')) then
               begin
@@ -10478,12 +10505,31 @@ begin
           moves: emitted highest slot first. Ext slot 0 is the slot count,
           ext slot 1 the effective FreeInstance. RTTI flatCount bit 25 says
           the block is there (rtti_emit). Every other class: no words. }
-        if ClassHasExt(ci) then
-          for i := EXT_SLOT_COUNT - 1 downto 0 do
+        if ClassExtWords(ci) > 0 then
+          for i := ClassExtWords(ci) - 1 downto 0 do
           begin
             DataEnsure(8);
             for slot := 0 to 7 do Data[DataLen + slot] := 0;
-            if i = 0 then Data[DataLen] := EXT_SLOT_COUNT
+            if i = 0 then
+            begin
+              Data[DataLen] := ClassExtWords(ci) and 255;
+              Data[DataLen + 1] := (ClassExtWords(ci) shr 8) and 255;
+            end
+            else if i >= EXT_SLOT_COUNT then
+            begin
+              { a message method: its number in the even step, its code after it }
+              msgC := ci; msgK := -1;
+              for slot := 0 to (i - EXT_SLOT_COUNT) div 2 do ClassMsgNext(ci, msgC, msgK);
+              if Odd(i - EXT_SLOT_COUNT) then
+              begin
+                slot := -1;
+                if UMthVirSlot[MsgMethIdx[msgK]] >= 0 then slot := ResolveVMTSlotProc(ci, UMthVirSlot[MsgMethIdx[msgK]]);
+                if slot < 0 then slot := UMthProc_[MsgMethIdx[msgK]];
+                AddMethodFix(DataLen, slot, MFK_VMT);
+              end
+              else
+                for slot := 0 to 3 do Data[DataLen + slot] := (MsgMethId[msgK] shr (8 * slot)) and 255;
+            end
             else
             begin
               slot := -1;
@@ -10492,6 +10538,8 @@ begin
                   if ClassFreeInstMth(ci) >= 0 then slot := UMthProc_[ClassFreeInstMth(ci)];
                 EXT_SLOT_AFTERCONSTR: slot := ClassHookProc(ci, False);
                 EXT_SLOT_BEFOREDESTR: slot := ClassHookProc(ci, True);
+                EXT_SLOT_DEFHANDLER: slot := ClassMsgHook(ci, False);
+                EXT_SLOT_DISPATCH: slot := ClassMsgHook(ci, True);
                 EXT_SLOT_DESTROY:
                   if ClassHookProc(ci, True) >= 0 then slot := ResolveVMTSlotProc(ci, ROOT_VMT_DESTROY);
               end;

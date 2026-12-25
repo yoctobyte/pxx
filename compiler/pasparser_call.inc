@@ -2707,6 +2707,30 @@ begin
     MapNilPyClassRefOpName := nm;
 end;
 
+function IsMsgOpName(const nm: AnsiString): Boolean;
+begin
+  IsMsgOpName := IsPascalFrontend and (CaseEqual(nm, 'Dispatch') or CaseEqual(nm, 'DefaultHandler'));
+end;
+
+function MsgOpCall(pi, inst: Integer): Integer;
+{ pi(inst, m) with the `(m)` still to be parsed }
+var a1, a2: Integer;
+begin
+  Expect(tkLParen, '(');
+  ParseExpr;
+  a2 := AllocNode(AN_ARG);
+  ASTLeft[a2] := CurASTNode;
+  Expect(tkRParen, ')');
+  a1 := AllocNode(AN_ARG);
+  ASTLeft[a1] := inst;
+  ASTRight[a1] := a2;
+  a2 := AllocNode(AN_CALL);
+  ASTIVal[a2] := pi;
+  ASTTk[a2] := Ord(Procs[pi].RetType);
+  ASTLeft[a2] := a1;
+  MsgOpCall := a2;
+end;
+
 { The class-reference operations FPC puts on TObject in System, so they are reached
   with no `uses`:
 
@@ -2725,6 +2749,16 @@ function GenMakeClassRefOp(blobNode: Integer; const opRaw: AnsiString; var outTk
 var pi, callNode, argSeq, argSeq2: Integer; op: AnsiString;
 begin
   Result := -1;
+  { x.Dispatch(m), x.DefaultHandler(m): on the instance the blob is of }
+  if IsMsgOpName(opRaw) then
+  begin
+    if ASTKind[blobNode] <> AN_RTTIOF then Exit;
+    if CaseEqual(opRaw, 'Dispatch') then pi := FindProc('PXXDispatch') else pi := FindProc('PXXDefaultHandler');
+    if pi < 0 then Exit;
+    Result := MsgOpCall(pi, ASTLeft[blobNode]);
+    outTk := tyInteger;
+    Exit;
+  end;
   { NilPy's `__name__` is ClassName — mapped here as well as in the predicate,
     so the two always agree about which names this handles. }
   op := MapNilPyClassRefOpName(opRaw);
@@ -2857,7 +2891,7 @@ begin
   IsClassRefOpName := CaseEqual(m, 'ClassName') or CaseEqual(m, 'ClassType') or
                       CaseEqual(m, 'InheritsFrom') or CaseEqual(m, 'ClassParent') or
                       CaseEqual(m, 'InstanceSize') or CaseEqual(m, 'ClassNameIs') or
-                      CaseEqual(m, 'UnitName') or CaseEqual(m, 'ClassInfo');
+                      CaseEqual(m, 'UnitName') or CaseEqual(m, 'ClassInfo') or IsMsgOpName(nm);
 end;
 
 { The class RTTI blob of an INSTANCE expression. An IR node, not a builtin call:

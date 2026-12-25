@@ -823,6 +823,10 @@ procedure PXXFreeInstance(inst: Pointer);
 {$endif}
 { TObject.AfterConstruction for an object made through a class reference, and
   the VMT's Destroy of a class with a BeforeDestruction }
+procedure PXXDispatch(inst: Pointer; var msg);
+procedure PXXDispatchDefault(inst: Pointer; var msg);
+procedure PXXDefaultHandler(inst: Pointer; var msg);
+procedure PXXNoHandler(inst: Pointer; var msg);
 procedure PXXAfterConstruction(inst: Pointer);
 procedure PXXDestroyOuter(inst: Pointer);
 { Run the record Initialize operators of a fresh instance's kind-8 fields
@@ -5327,6 +5331,52 @@ var p: Pointer;
 begin
   p := PXXExtSlot(inst, 2);
   if p <> nil then TPXXHookProc(p)(inst);
+end;
+
+type
+  TPXXMsgProc = procedure(inst, msg: Pointer);
+
+{ TObject.DefaultHandler: a class's override, else nothing }
+procedure PXXDefaultHandler(inst: Pointer; var msg);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 5);
+  if p <> nil then TPXXMsgProc(p)(inst, @msg);
+end;
+
+{ TObject.Dispatch: the message starts with its number. The class's
+  (number, code) pairs follow the fixed slots of its extended data, a
+  descendant's before its ancestors', so the first match is the one. }
+procedure PXXDispatchDefault(inst: Pointer; var msg);
+var n, i: Integer; id: LongWord; p: Pointer;
+begin
+  n := Integer(PtrInt(PXXExtSlot(inst, 0)));
+  id := PLongWord(@msg)^;
+  i := 7;
+  while i < n do
+  begin
+    if LongWord(PtrInt(PXXExtSlot(inst, i))) = id then
+    begin
+      p := PXXExtSlot(inst, i + 1);
+      TPXXMsgProc(p)(inst, @msg);
+      Exit;
+    end;
+    i := i + 2;
+  end;
+  PXXDefaultHandler(inst, msg);
+end;
+
+{ `inherited DefaultHandler(m)` at the root }
+procedure PXXNoHandler(inst: Pointer; var msg);
+begin
+end;
+
+procedure PXXDispatch(inst: Pointer; var msg);
+var p: Pointer;
+begin
+  p := PXXExtSlot(inst, 6);
+  if p <> nil then TPXXMsgProc(p)(inst, @msg)
+  else PXXDispatchDefault(inst, msg);
 end;
 
 procedure PXXDestroyOuter(inst: Pointer);

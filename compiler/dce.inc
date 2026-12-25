@@ -1305,7 +1305,7 @@ begin
       n := UClsVirtCount[k];
       if n < 1 then n := 1;
       i := 16;                                                          { layout/RTTI backlinks }
-      if ClassHasExt(k) then i := i + 8 * EXT_SLOT_COUNT;
+      i := i + 8 * ClassExtWords(k);
       DceRangeAdd(UClsVMTOffset[k] - i, UClsVMTOffset[k] + 8 * n, k, True);
     end;
     if UClsRTTIOff[k] >= 0 then

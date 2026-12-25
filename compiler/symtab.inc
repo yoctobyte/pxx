@@ -2793,10 +2793,59 @@ begin
   end;
 end;
 
+function ClassMsgHook(ci: Integer; disp: Boolean): Integer;
+{ the DefaultHandler (or Dispatch) override ci runs, -1 = TObject's }
+var c, m: Integer;
+begin
+  Result := -1;
+  c := ci;
+  while c >= 0 do
+  begin
+    if disp then m := UClsDispMth[c] else m := UClsDefHMth[c];
+    if m >= 0 then
+    begin
+      Result := ResolveVMTSlotProc(ci, UMthVirSlot[m]);
+      if Result < 0 then Result := UMthProc_[m];
+      Exit;
+    end;
+    c := UClsParent[c];
+  end;
+end;
+
+function ClassMsgNext(ci: Integer; var c, k: Integer): Boolean;
+{ step (c, k) to the next message method ci answers, its own before an
+  ancestor's; start with c = ci, k = -1 }
+begin
+  while c >= 0 do
+  begin
+    Inc(k);
+    while k < MsgMethCount do
+    begin
+      if MsgMethCls[k] = c then begin ClassMsgNext := True; Exit; end;
+      Inc(k);
+    end;
+    c := UClsParent[c]; k := -1;
+  end;
+  ClassMsgNext := False;
+end;
+
+function ClassExtWords(ci: Integer): Integer;
+{ how many words the extended data block below ci's VMT has, 0 = no block }
+var c, k, n: Integer;
+begin
+  n := 0; c := ci; k := -1;
+  if MsgMethCount > 0 then while ClassMsgNext(ci, c, k) do Inc(n);
+  if (n > 0) or (ClassFreeInstMth(ci) >= 0) or (ClassHookProc(ci, False) >= 0) or (ClassHookProc(ci, True) >= 0) or
+     (ClassMsgHook(ci, False) >= 0) or (ClassMsgHook(ci, True) >= 0) then
+    ClassExtWords := EXT_SLOT_COUNT + 2 * n
+  else
+    ClassExtWords := 0;
+end;
+
 function ClassHasExt(ci: Integer): Boolean;
 { does ci carry the extended data block below its VMT }
 begin
-  Result := (ClassFreeInstMth(ci) >= 0) or (ClassHookProc(ci, False) >= 0) or (ClassHookProc(ci, True) >= 0);
+  Result := ClassExtWords(ci) > 0;
 end;
 
 function VmtSlotTarget(ci, slot, procIdx: Integer): Integer;
@@ -2978,6 +3027,8 @@ begin
   UClsVirtCount[UClsCount] := 0;
   UClsFreeInstMth[UClsCount] := -1;
   UClsAfterMth[UClsCount] := -1;
+  UClsDefHMth[UClsCount] := -1;
+  UClsDispMth[UClsCount] := -1;
   UClsBeforeMth[UClsCount] := -1;
   UClsVMTOffset[UClsCount] := -1;
   UClsIsRecord[UClsCount] := False;

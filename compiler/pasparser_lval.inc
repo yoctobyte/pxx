@@ -5598,6 +5598,32 @@ begin
   EmitB($50);
 end;
 
+function GenMakeSelfIdent: Integer;
+begin
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := Procs[CurProc].Params[0].SymIdx;
+  ASTTk[Result] := Ord(tyClass);
+end;
+
+function InheritedMsgMeth(const nm: AnsiString): Integer;
+{ for a bare `inherited` in a message method: the nearest ancestor's method for
+  the same number; -2 = there is none; -1 = this is no message method, or an
+  ancestor has a method of the name }
+var k, id, c, m: Integer;
+begin
+  Result := -1;
+  if CurMethClass < REC_UCLASS_BASE then Exit;
+  c := CurMethClass - REC_UCLASS_BASE;
+  id := -1;
+  for k := 0 to MsgMethCount - 1 do
+    if (MsgMethCls[k] = c) and (UMthProc_[MsgMethIdx[k]] = CurProc) then id := k;
+  if id < 0 then Exit;
+  Result := -2;
+  c := UClsParent[c]; k := -1;
+  while (c >= 0) and ClassMsgNext(c, c, k) do
+    if MsgMethId[k] = MsgMethId[id] then begin Result := MsgMethIdx[k]; Exit; end;
+end;
+
 function ParseInheritedCallAST: Integer;
 var
   ci, parentCi, mmi, mpi, selfIdx, node, selfArg, lastArg, argSeq, argNo: Integer;
@@ -5692,6 +5718,40 @@ begin
     ASTTk[ASTLeft[selfArg]] := Ord(tyClass);
     ASTLeft[node] := selfArg;
     Result := node;
+    Exit;
+  end;
+
+  { `inherited;` in a message method: the ancestor's method for the same
+    message, whatever its name, else DefaultHandler. And the two hooks of
+    TObject itself, by name. }
+  mmi := -1;
+  if bare then mmi := InheritedMsgMeth(name);
+  if (mmi >= 0) or (IsMsgOpName(name) and (FindUMeth(parentCi, name) < 0)) or (bare and (mmi = -2)) then
+  begin
+    if mmi >= 0 then mpi := UMthProc_[mmi]
+    else if CaseEqual(name, 'Dispatch') then mpi := FindProc('PXXDispatchDefault')
+    else mpi := FindProc('PXXDefaultHandler');
+    if (mmi = -1) and CaseEqual(name, 'DefaultHandler') then mpi := FindProc('PXXNoHandler');
+    if mpi < 0 then Error('inherited message call: builtinheap is not loaded');
+    if (not bare) and (CurTok.Kind <> tkLParen) then Error('expected (');
+    selfArg := GenMakeSelfIdent;
+    if bare then
+    begin
+      lastArg := AllocNode(AN_ARG);
+      ASTLeft[lastArg] := AllocNode(AN_IDENT);
+      fwdSym := Procs[CurProc].Params[1].SymIdx;
+      ASTIVal[ASTLeft[lastArg]] := fwdSym;
+      ASTTk[ASTLeft[lastArg]] := Ord(Syms[fwdSym].TypeKind);
+      node := AllocNode(AN_CALL);
+      ASTIVal[node] := mpi;
+      ASTTk[node] := Ord(Procs[mpi].RetType);
+      ASTLeft[node] := AllocNode(AN_ARG);
+      ASTLeft[ASTLeft[node]] := selfArg;
+      ASTRight[ASTLeft[node]] := lastArg;
+      Result := node;
+    end
+    else
+      Result := MsgOpCall(mpi, selfArg);
     Exit;
   end;
 
