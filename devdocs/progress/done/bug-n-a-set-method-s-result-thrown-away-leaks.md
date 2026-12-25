@@ -4,7 +4,7 @@ title: s.union(x) as a statement of its own leaks the new set
 track: N
 type: bug
 prio: 10
-status: backlog
+status: done
 owner:
 created: 2026-12-24
 found-by: pxx nilpy
@@ -21,3 +21,6 @@ summary: The result of union, intersection, difference and symmetric_difference 
 `t = s.union({3})`, `len(s.union({3}))` and a loop over it are fine, and so are
 `s.copy()` and `s | {3}` as statements. Only code that does nothing useful
 leaks, hence the priority.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

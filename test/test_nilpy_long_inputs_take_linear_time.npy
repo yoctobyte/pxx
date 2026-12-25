@@ -1,0 +1,21 @@
+# each of these once copied everything for every step: minutes at these sizes
+import base64, binascii, fractions
+b = b"abc" * 300000
+h = binascii.hexlify(b)
+e = base64.b64encode(b)
+print(len(h), h[-6:], len(e), e[-8:], base64.b64decode(e) == b, binascii.unhexlify(h) == b)
+u = "aé" * 200000
+print(sum(1 for i in range(0, len(u), 7) if u[i] == "é"), u.find("x"), u[399999], len(u))
+d = {i: i for i in range(200000)}
+for k in list(d):
+    if k % 3:
+        del d[k]
+print(len(d), next(iter(d)), len(dict(d)))
+s = fractions.Fraction(0)
+for i in range(1, 400):
+    s += fractions.Fraction(1, i)
+print(len(str(s.numerator)), str(s)[:20])
+f0, f1 = 0, 1
+for i in range(20000):
+    f0, f1 = f1, f0 + f1
+print(len(str(f0)), str(f0)[:12], str(f0)[-12:])

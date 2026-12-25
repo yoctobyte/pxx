@@ -1,0 +1,265 @@
+# a module name whose first binding is an unpack, a chain or a loop, and which
+# other statements bind as well, holds whatever it is given
+a_1, b_1 = 1, 2
+a_1 = "s"
+print(a_1, b_1)
+a_2, b_2 = 1, 2
+a_2 = 1.5
+b_2 = a_2 * 2
+print(a_2, b_2)
+a_3, b_3 = 1, 2
+for i_3 in range(3):
+    a_3 = a_3 / 2
+    b_3 = str(b_3)
+print(a_3, b_3)
+a_4, b_4 = "x", 2.5
+a_4 = 5
+b_4 = "k"
+print(a_4, b_4)
+x_5 = y_5 = 1
+x_5, y_5 = 4000000000, y_5 + 5000000000
+print(x_5, y_5)
+x_6 = y_6 = 1
+for i_6 in range(80):
+    x_6 *= 2
+    y_6 = y_6 * 3
+print(x_6, y_6)
+x_7 = y_7 = 1
+x_7 = "a"
+y_7 = 2.5
+print(x_7, y_7)
+a_8, b_8 = [1], {}
+a_8 = 5
+b_8 = None
+print(a_8, b_8)
+a_9, b_9 = 0, 1
+def f_9():
+    global a_9, b_9
+    a_9, b_9 = b_9, a_9 + b_9
+for i_9 in range(100): f_9()
+print(a_9, b_9)
+a_10, b_10 = 0, 1
+def f_10():
+    global a_10, b_10
+    a_10, b_10 = "s", 2.5
+f_10()
+print(a_10, b_10)
+a_11 = b_11 = 0
+def f_11():
+    global a_11, b_11
+    a_11, b_11 = "s", 2.5
+f_11()
+print(a_11, b_11)
+a_12 = 0
+b_12 = 1
+def f_12():
+    global a_12, b_12
+    a_12, b_12 = b_12, a_12 + b_12
+for i_12 in range(100): f_12()
+print(a_12, b_12)
+a_13, b_13 = 1, None
+b_13 = 5
+a_13 = None
+print(a_13, b_13)
+def g(): return 1, 2
+a_14, b_14 = g()
+for i_14 in range(99):
+    a_14, b_14 = b_14, a_14 + b_14
+print(a_14, b_14)
+x_15 = y_15 = 3000000000 * 4
+print(x_15, y_15)
+a_16, b_16 = 2000000000 + 2000000000, 7
+print(a_16, b_16)
+p_17 = q_17 = []
+p_17.append(3)
+q_17 = "z"
+print(p_17, q_17)
+a_18, b_18 = 1, 2
+for a_18 in "xy": pass
+for k_18, b_18 in [(1, "u")]: pass
+print(a_18, b_18)
+a_19, b_19 = 1, 2
+def f_19():
+    a_19 = 5
+    b_19 = "s"
+    return a_19, b_19
+print(f_19(), a_19, b_19)
+if True:
+    a_20, b_20 = 1, 2
+else:
+    a_20, b_20 = "x", None
+a_20 += 0.5
+print(a_20, b_20)
+a_21 = 0
+def f_21():
+    global a_21
+    for a_21 in range(3): pass
+    c_21 = a_21 = "tail"
+f_21()
+print(a_21)
+class C_22:
+    def __init__(s, v): s.v = v
+    def g(s): return s.v
+a_22, b_22 = C_22(1), C_22(2)
+a_22, b_22 = b_22, a_22
+print(a_22.g(), b_22.v)
+a_22.v += 5
+a_22 = None
+print(a_22, b_22.g())
+try:
+    a_23, b_23 = 1, 2
+    raise ValueError("q")
+except ValueError as a_23:
+    print(a_23, b_23)
+r_24, w = 5, open("/dev/null")
+w.close()
+w = 3
+print(r_24, w)
+lo_25, hi_25 = 0, 10
+while lo_25 < hi_25:
+    mid_25 = (lo_25 + hi_25) // 2
+    if mid_25 < 7: lo_25 = mid_25 + 1
+    else: hi_25 = mid_25
+print(lo_25, hi_25, [1,2,3,4,5,6,7,8,9][lo_25], "ab" * lo_25)
+for t_26 in range(3): pass
+for i_26 in range(2):
+    t_26 = 10 ** 27 + i_26
+print(t_26)
+for t_27 in range(3): pass
+t_27 = 10 ** 27
+print(t_27)
+t_28 = 0
+for i_28 in range(2):
+    t_28 = 10 ** 27 + i_28
+print(t_28)
+t_29 = 0
+t_29 = 10 ** 27 + 1
+print(t_29)
+t_30 = 0
+for i_30 in range(2):
+    t_30 = 10 ** 27
+print(t_30)
+t_31 = 0
+for i_31 in range(2):
+    t_31 = 3 * 10 ** 27
+print(t_31)
+t_32 = 0
+for i_32 in range(2):
+    t_32 = 2 ** -1
+print(t_32)
+t_33 = 0
+for i_33 in range(2):
+    t_33 = i_33 ** 2 + 0.5
+print(t_33)
+t_34 = 0
+for i_34 in range(2):
+    t_34 = 7 // 2 + 1
+    u_34 = -i_34
+print(t_34, u_34)
+t_35 = 0
+for i_35 in range(2):
+    t_35 = 1 << 70
+print(t_35)
+t_36 = 0
+for i_36 in range(2):
+    t_36 = (1 << 70) + i_36
+print(t_36)
+t_37 = 0
+for i_37 in range(2):
+    t_37 = ~(1 << 70)
+print(t_37)
+t_38 = 0
+for i_38 in range(2):
+    t_38 = -t_38 + 9000000000000000000 * 3
+print(t_38)
+t_39 = 0
+for i_39 in range(3):
+    t_39 = 123456789012345678901234567890
+print(t_39)
+t_40 = 0
+for i_40 in range(3):
+    t_40 = [1, 2][0] * 10 ** 30
+print(t_40)
+t_41 = 0
+x_41 = 10 ** 27
+for i_41 in range(3):
+    t_41 = x_41
+print(t_41)
+t_42 = 0
+x_42 = 10 ** 27
+for i_42 in range(3):
+    t_42 = x_42 + 1
+print(t_42)
+t_43 = 0
+def f_43(): return 10 ** 27
+for i_43 in range(3):
+    t_43 = f_43()
+print(t_43)
+t_44 = 0
+def f_44():
+    t_44 = 0
+    for i_44 in range(3): t_44 = 10 ** 27 + i_44
+    return t_44
+print(f_44())
+t_45 = 0
+for i_45 in range(3):
+    t_45 = abs(-10 ** 27)
+print(t_45)
+t_46 = 0
+for i_46 in range(3):
+    t_46 = int("1" * 30)
+print(t_46)
+t_47 = 0
+for i_47 in range(3):
+    t_47 = max(10 ** 27, 5)
+print(t_47)
+for i_48, x_48 in enumerate("ab", 3000000000): pass
+print(i_48, x_48)
+for i_49, x_49 in enumerate("ab"): pass
+for k_49 in range(3):
+    i_49 = i_49 * 5000000000
+print(i_49, x_49)
+for c_50 in "ab": pass
+c_50 = 10 ** 30
+print(c_50)
+n_51 = 1
+for i_51 in range(30):
+    n_51 = n_51 ** 1 * 7
+print(n_51)
+f0, f1 = 0, 1
+for i in range(90):
+    f0, f1 = f1, f0 + f1
+print(f0, f1)
+a, b = 0, 1
+for i in range(200):
+    a, b = b, a + b
+print(a, b)
+def fib(n):
+    a, b = 0, 1
+    for _ in range(n):
+        a, b = b, a + b
+    return a
+print(fib(90), fib(200))
+c = 1
+for i in range(100):
+    c = c * 2
+d, e = 1, 1
+for i in range(100):
+    d *= 3
+    e, d = d, e + d
+print(c, d, e)
+(g, h), k = (1, 2), 3
+for i in range(80):
+    g, h, k = h * 3, g + k, k * 2
+print(g, h, k)
+*m, n = 1, 2, 3
+n = n * 3000000000
+print(m, n)
+x = y = 1
+x, y = 4000000000, y + 5000000000
+print(x, y)
+class A:
+    p, q = 1, 2
+A.p, A.q = 5000000000, 7
+A.q += 6000000000
+print(A.p, A.q)

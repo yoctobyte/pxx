@@ -1,0 +1,84 @@
+# dict iterators, copies and merges; keywords for the collections classes
+import re
+from collections import OrderedDict, defaultdict, Counter
+def any_(x): return x
+d = {i: str(i) for i in range(5)}
+it = iter(d); print(type(it).__name__, next(it), next(it), list(it), next(it, "end"))
+del d[0]; del d[2]
+print(next(iter(d)), next(iter(any_(d))), [k for k in any_(d)], list(iter(d)), sorted(iter(d)))
+def grow(d):
+    for k in d: d[k * 100 + 7] = 1
+def shrink(d):
+    for k in d: del d[k]
+def pops(d):
+    for k in list(d): d.pop(k)
+    return d
+def swap(d):
+    n = 0
+    for k in d: d[k] = n; n += 1
+    return d
+for f in (grow, shrink, pops, swap):
+    for mk in (lambda: {1: 1, 2: 2, 3: 3}, lambda: OrderedDict([(1, 1), (2, 2)]), lambda: Counter([1, 2])):
+        try: print(f.__name__, f(mk()))
+        except RuntimeError as e: print(f.__name__, type(e).__name__, "chang" in str(e) or "mutat" in str(e))
+it = iter({}); print(next(it, None), next(it, None))
+e = {1: 1}; it = iter(e); e[2] = 2
+for i in range(2):
+    try: next(it)
+    except RuntimeError as x: print(x)
+a, *b = {"x": 1, "y": 2, "z": 3}; print(a, b, max({3: 1, 9: 2}), "".join({"p": 1, "q": 2}), dict(zip({"a": 1}, {"b": 2})), {**{"a": 1}})
+def gen(d): yield from d
+print(list(gen({1: 2, 3: 4})), list(map(str, {1: 2})), [*{1: 2, 5: 6}], tuple(any_({8: 1})), set(any_({8: 1})), sum(any_({8: 1, 9: 2})))
+for s in ("ab cd " * 40, "aé c€ " * 40, "é" * 300 + " x y"):
+    p = re.compile(r"\s*(\w+)"); i = 0; r = []
+    while m := p.match(s, i): i = m.end(); r.append((m.start(1), m.span(), m.group(1)))
+    print(r[-3:], len(r), p.search(s, 100), p.search(s, 10, 200).span(), [m.start() for m in re.finditer("[ax]", s)][-3:], p.match(s, 999), p.search(s, -5))
+l = []
+for i in range(3000): l.insert(i * 7919 % (i + 1), str(i))
+import hashlib; print(hashlib.md5(",".join(l).encode()).hexdigest())
+import random, copy
+from collections import OrderedDict, defaultdict, Counter
+random.seed(4)
+class K:
+    def __init__(self, v): self.v = v
+    def __hash__(self): return self.v % 3
+    def __eq__(self, o): return isinstance(o, K) and self.v == o.v
+    def __repr__(self): return f"K{self.v}"
+pool = [0, 1, True, 2.5, "a", "bé", (1, 2), None, b"x", 2 ** 70, K(1), K(4), -3, "zz", frozenset([1])]
+def rnd():
+    d = {}
+    for i in range(random.randrange(30)):
+        d[random.choice(pool) if random.random() < .6 else i] = [i]
+        if random.random() < .3: d.pop(random.choice(list(d)))
+    return d
+for i in range(600):
+    a, b = rnd(), rnd(); m = {}
+    for x in (a, b):
+        for k in x: m[k] = x[k]
+    c = a.copy(); c.update(b); e = dict(a); e |= b
+    for t in (a | b, {**a, **b}, c, e, dict(list(a.items()) + list(b.items()))):
+        assert t == m and list(t) == list(m) and list(t.values()) == list(m.values())
+        for k in list(t):
+            t["n"] = 1; del t[k]; assert k not in t; t[k] = 5; assert t[k] == 5
+    assert len(a) == len(list(a)); assert list(a.copy()) == list(a)
+    z = dict(a); z.clear(); z.update(a); assert z == a; z["new"] = 1; assert "new" not in a
+print("ok")
+dd = defaultdict(list, {1: [2]}); e = dd.copy(); e[5].append(1); print(e, dd, dict(e), dd | {3: 4}, type(dd | {}).__name__)
+o = OrderedDict(b=1, a=2); print(o.copy(), OrderedDict(o), Counter("aab").copy(), Counter({"a": 1}) | Counter("aab"), dict(Counter("ab")))
+c = Counter("ab"); c.update({"a": 5}); print(c); c.update(c); print(c)
+d = {1: 2}; d.update(d); print(d, d | d, {**d, 1: 3}); v = d.keys(); d.clear(); d.update({7: 8}); print(v, copy.copy(d), copy.deepcopy(d))
+def f(**k): k["q"] = 1; return k
+print(f(**d) if 0 else f(**{"a": 1}), d)
+for l in ([3, 2, 1, 0, -1, -2, -3, -4], [1, 1, 2, 2, 3, 3, 4, 4], [4, 4, 3, 3, 2, 2, 1, 1], list("hgfedcba"), list("aabbccdd"), ["abcdefgh2", "abcdefgh1"] * 4, [(1, 2), (1, 1)] * 4, [(i, 0) for i in range(9)], [9.5, 8.0, 7, 1, 0, -1, -2, -3, -8], [0.0, -0.0] * 5):
+    print(sorted(l), sorted(l, reverse=True), sorted(l, key=lambda x: 0) == l)
+    r = [(x, i) for i, x in enumerate(l)]; r.sort(key=lambda t: t[0], reverse=True); print(r)
+    r.sort(key=lambda t: t[0]); print(r)
+D = defaultdict(int, a=1); O = OrderedDict(b=2)
+for x in (D | {}, {} | D, O | {1: 1}, {1: 1} | O, O | D, D | O, {} | {}): print(type(x).__name__, x)
+r = D | {}; r["zz"] += 1; print(r["zz"], "zz" in D)
+import collections
+from collections import defaultdict, OrderedDict, Counter
+kw = {"p": 1}
+print(defaultdict(int, a=1), defaultdict(list, {1: 2}, b=(1, 2), c=3), collections.defaultdict(lambda: 5, [(1, 2)], x=1)[9], defaultdict(None, z=0), defaultdict(int, **kw), defaultdict(int, kw, q=1))
+print(OrderedDict(a=1, b=2), OrderedDict([(1, 2)], a=1), OrderedDict({3: 4}, **kw), OrderedDict(**kw), Counter(a=2, b=1), Counter(**kw), collections.OrderedDict(z=1))
+print(defaultdict(int), defaultdict(int, {1: 1}), OrderedDict(kw), Counter("aab"), defaultdict(), defaultdict(lambda x=1: x)["k"])

@@ -199,6 +199,10 @@ begin
     if Result > Length(s) then Result := Length(s);
     Exit;
   end;
+  {$if declared(PyStrByteOfChar)}
+  Result := PyStrByteOfChar(s, c) - 1;
+  Exit;
+  {$endif}
   while (Result < Length(s)) and (c > 0) do
   begin
     Inc(Result);
@@ -212,6 +216,14 @@ function CharsIn(const s: AnsiString; from, till: Integer): Integer;
 var k: Integer;
 begin
   Result := 0;
+  {$if declared(PyStrByteOfChar)}
+  if till - from > 64 then
+  begin
+    Result := PyStrCharOfByte(s, till + 1);
+    if from > 0 then Result := Result - PyStrCharOfByte(s, from + 1);
+    Exit;
+  end;
+  {$endif}
   for k := from + 1 to till do
     if (Ord(s[k]) and $C0) <> $80 then Inc(Result);
 end;

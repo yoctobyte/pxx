@@ -7036,6 +7036,27 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n68_1 | diff -u test/test_nilpy_entries_leave_a_dict_or_a_set_in_any_order.expected -
 	./$(COMPILER) test/test_nilpy_zip_of_one_or_none.npy $(TESTTMP)/test_nilpy_n68_2
 	$(TESTTMP)/test_nilpy_n68_2 | diff -u test/test_nilpy_zip_of_one_or_none.expected -
+	./$(COMPILER) test/test_nilpy_module_names_bound_by_an_unpack_or_a_chain.npy $(TESTTMP)/test_nilpy_n69_0
+	$(TESTTMP)/test_nilpy_n69_0 | diff -u test/test_nilpy_module_names_bound_by_an_unpack_or_a_chain.expected -
+	./$(COMPILER) test/test_nilpy_big_integers_of_any_size.npy $(TESTTMP)/test_nilpy_n69_1
+	$(TESTTMP)/test_nilpy_n69_1 | diff -u test/test_nilpy_big_integers_of_any_size.expected -
+	./$(COMPILER) test/test_nilpy_characters_of_long_non_ascii_text.npy $(TESTTMP)/test_nilpy_n69_2
+	$(TESTTMP)/test_nilpy_n69_2 | diff -u test/test_nilpy_characters_of_long_non_ascii_text.expected -
+	./$(COMPILER) test/test_nilpy_dict_iterators_copies_and_merges.npy $(TESTTMP)/test_nilpy_n69_3
+	$(TESTTMP)/test_nilpy_n69_3 | diff -u test/test_nilpy_dict_iterators_copies_and_merges.expected -
+	./$(COMPILER) test/test_nilpy_every_method_of_the_containers.npy $(TESTTMP)/test_nilpy_n69_4
+	$(TESTTMP)/test_nilpy_n69_4 | diff -u test/test_nilpy_every_method_of_the_containers.expected -
+	./$(COMPILER) test/test_nilpy_every_method_of_numbers_and_bytes.npy $(TESTTMP)/test_nilpy_n69_5
+	$(TESTTMP)/test_nilpy_n69_5 | diff -u test/test_nilpy_every_method_of_numbers_and_bytes.expected -
+	./$(COMPILER) test/test_nilpy_long_inputs_take_linear_time.npy $(TESTTMP)/test_nilpy_n69_6
+	$(TESTTMP)/test_nilpy_n69_6 | diff -u test/test_nilpy_long_inputs_take_linear_time.expected -
+	./$(COMPILER) test/test_nilpy_a_set_made_and_thrown_away_is_freed.npy $(TESTTMP)/test_nilpy_n69b_0
+	$(TESTTMP)/test_nilpy_n69b_0 | diff -u test/test_nilpy_a_set_made_and_thrown_away_is_freed.expected -
+	./$(COMPILER) test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_0
+	$(TESTTMP)/test_nilpy_n69c_0 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
+	# a 32-bit word is where the two forms of one integer meet
+	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
+	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

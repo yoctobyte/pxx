@@ -2084,7 +2084,12 @@ begin
           VT_PYCLOSURE: pa[mc] := PPyRec(@a0)^.Payload;
           7:            pa[mc] := PPyRec(@a0)^.Payload;
           0:            pa[mc] := 0;
-        else            pa[mc] := pyvar_to_int(a0);
+        else
+          { a number or a str read as an object's address was a crash }
+          if (pk[i] = 6) and (PPyRec(@a0)^.VType in [1, 2, 3, 4, 5, 6]) then
+            raise TypeError.Create(PyHostClsName(cls) + '.' + name + '(): argument ' + pystr_of(Int64(i)) +
+                                   ' must not be ''' + pytype_name_v(a0) + '''');
+          pa[mc] := pyvar_to_int(a0);
         end;
       end
       else
@@ -6575,8 +6580,21 @@ begin
     else if n >= 1 then b2 := pystr_encode_enc(s, SArg(0)) else b2 := pystr_encode(s);
     res := PyBoxObjNew(Pointer(b2));   { fresh: the slot takes its +1 }
   end
+  else if mname = 'translate' then
+  begin
+    if (n < 1) or (pyvartag(args.at(0)) <> 7) or not (TObject(pyvarobj(args.at(0))) is TPyDict) then
+      raise TypeError.Create('str.translate() takes a dict here');
+    res := MakeStr(pystr_translate(s, TPyDict(pyvarobj(args.at(0)))));
+  end
+  else if mname = 'maketrans' then
+  begin
+    if n = 1 then res := PyBoxObjNew(Pointer(pymaketrans_d(args.at(0))))
+    else if n = 2 then res := PyBoxObjNew(Pointer(pystr_maketrans(SArg(0), SArg(1))))
+    else res := PyBoxObjNew(Pointer(pystr_maketrans(SArg(0), SArg(1), SArg(2))));
+  end
+  else if mname = 'format_map' then res := MakeStr(pystr_format_map(s, args.at(0)))
   else
-    PyStrMethodByName := False;
+    PyStrMethodByName := PyDunderByName(MakeStr(s), mname, args, res);
 end;
 
 { The arguments of a str method that was called with keywords, in the order of
@@ -6661,7 +6679,7 @@ begin
       else if mname = 'as_integer_ratio' then
         res := PyBoxObjNew(Pointer(pyint_as_integer_ratio(pyvar_to_int(recv))))
       else
-        EvalError('int method not supported: ' + mname);
+        if not PyDunderByName(recv, mname, args, res) then EvalError('int method not supported: ' + mname);
       Exit;
     end;
 
@@ -6674,7 +6692,8 @@ begin
       else if mname = 'as_integer_ratio' then
         res := PyBoxObjNew(Pointer(pyfloat_as_integer_ratio(pyvar_to_float(recv))))
       else
-        EvalError('float method not supported: ' + mname);
+        if (mname = 'fromhex') and (args.count = 1) then res := MakeFloat(pyfloat_fromhex(pystr_of(args.at(0))))
+        else if not PyDunderByName(recv, mname, args, res) then EvalError('float method not supported: ' + mname);
       Exit;
     end;
 
@@ -8730,6 +8749,8 @@ begin
     end;
     if args = nil then posArgs.Free;
   end;
+  if (kwspec = '') and (PPyRec(@recv)^.VType in [1, 2, 3, 4]) or (PPyRec(@recv)^.VType = 8193) then
+    if PyDunderByName(recv, name, args, Result) then Exit;
   { `f.reset()`, a function's attribute }
   isFn := False;
   if PPyRec(@recv)^.VType in [8, 9, 10, 12] then isFn := pydynattr_has_v(recv, name);
@@ -8797,7 +8818,13 @@ begin
     fake := cls^.VMTPtr;
     obj := @fake;
   end
-  else cls := GetInstanceRTTI(obj);
+  else
+  begin
+    cls := GetInstanceRTTI(obj);
+    if (kwspec = '') and (Copy(name, 1, 2) = '__') then
+      if PyFindMethCI(cls, name) = nil then
+        if PyDunderByName(recv, name, args, Result) then Exit;
+  end;
   if cls <> nil then mi := PyFindMethCI(cls, name);
   if isCls and (mi <> nil) and ((mi^.Flags and 4) = 0) then mi := nil;
   { A method that COLLECTS (`*args`, `**kwargs`): PyHostCall fills slots one for

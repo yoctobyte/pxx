@@ -1,0 +1,1458 @@
+# every method called on a value of unknown type (d) and through a name bound to
+# the method (m)
+def same(x): return [x, None][0]
+def t344():
+    x = same([3,1,2,1])
+    try:
+        r = x.append(5)
+        print('list.append(5)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.append(5)d', type(e).__name__, e)
+t344()
+def t345():
+    x = same([3,1,2,1])
+    try:
+        f = x.append
+        r = f(5)
+        print('list.append(5)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.append(5)m', type(e).__name__, e)
+t345()
+def t346():
+    x = same([3,1,2,1])
+    try:
+        r = x.extend((7,8))
+        print('list.extend((7,8))d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.extend((7,8))d', type(e).__name__, e)
+t346()
+def t347():
+    x = same([3,1,2,1])
+    try:
+        f = x.extend
+        r = f((7,8))
+        print('list.extend((7,8))m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.extend((7,8))m', type(e).__name__, e)
+t347()
+def t348():
+    x = same([3,1,2,1])
+    try:
+        r = x.extend('ab')
+        print("list.extend('ab')d", sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print("list.extend('ab')d", type(e).__name__, e)
+t348()
+def t349():
+    x = same([3,1,2,1])
+    try:
+        f = x.extend
+        r = f('ab')
+        print("list.extend('ab')m", sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print("list.extend('ab')m", type(e).__name__, e)
+t349()
+def t350():
+    x = same([3,1,2,1])
+    try:
+        r = x.extend({1:2})
+        print('list.extend({1:2})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.extend({1:2})d', type(e).__name__, e)
+t350()
+def t351():
+    x = same([3,1,2,1])
+    try:
+        f = x.extend
+        r = f({1:2})
+        print('list.extend({1:2})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.extend({1:2})m', type(e).__name__, e)
+t351()
+def t352():
+    x = same([3,1,2,1])
+    try:
+        r = x.insert(1, 7)
+        print('list.insert(1, 7)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.insert(1, 7)d', type(e).__name__, e)
+t352()
+def t353():
+    x = same([3,1,2,1])
+    try:
+        f = x.insert
+        r = f(1, 7)
+        print('list.insert(1, 7)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.insert(1, 7)m', type(e).__name__, e)
+t353()
+def t354():
+    x = same([3,1,2,1])
+    try:
+        r = x.insert(-1,9)
+        print('list.insert(-1,9)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.insert(-1,9)d', type(e).__name__, e)
+t354()
+def t355():
+    x = same([3,1,2,1])
+    try:
+        f = x.insert
+        r = f(-1,9)
+        print('list.insert(-1,9)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.insert(-1,9)m', type(e).__name__, e)
+t355()
+def t356():
+    x = same([3,1,2,1])
+    try:
+        r = x.pop()
+        print('list.pop()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop()d', type(e).__name__, e)
+t356()
+def t357():
+    x = same([3,1,2,1])
+    try:
+        f = x.pop
+        r = f()
+        print('list.pop()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop()m', type(e).__name__, e)
+t357()
+def t358():
+    x = same([3,1,2,1])
+    try:
+        r = x.pop(0)
+        print('list.pop(0)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop(0)d', type(e).__name__, e)
+t358()
+def t359():
+    x = same([3,1,2,1])
+    try:
+        f = x.pop
+        r = f(0)
+        print('list.pop(0)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop(0)m', type(e).__name__, e)
+t359()
+def t360():
+    x = same([3,1,2,1])
+    try:
+        r = x.pop(-2)
+        print('list.pop(-2)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop(-2)d', type(e).__name__, e)
+t360()
+def t361():
+    x = same([3,1,2,1])
+    try:
+        f = x.pop
+        r = f(-2)
+        print('list.pop(-2)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.pop(-2)m', type(e).__name__, e)
+t361()
+def t362():
+    x = same([3,1,2,1])
+    try:
+        r = x.remove(1)
+        print('list.remove(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.remove(1)d', type(e).__name__, e)
+t362()
+def t363():
+    x = same([3,1,2,1])
+    try:
+        f = x.remove
+        r = f(1)
+        print('list.remove(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.remove(1)m', type(e).__name__, e)
+t363()
+def t364():
+    x = same([3,1,2,1])
+    try:
+        r = x.reverse()
+        print('list.reverse()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.reverse()d', type(e).__name__, e)
+t364()
+def t365():
+    x = same([3,1,2,1])
+    try:
+        f = x.reverse
+        r = f()
+        print('list.reverse()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.reverse()m', type(e).__name__, e)
+t365()
+def t366():
+    x = same([3,1,2,1])
+    try:
+        r = x.clear()
+        print('list.clear()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.clear()d', type(e).__name__, e)
+t366()
+def t367():
+    x = same([3,1,2,1])
+    try:
+        f = x.clear
+        r = f()
+        print('list.clear()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.clear()m', type(e).__name__, e)
+t367()
+def t368():
+    x = same([3,1,2,1])
+    try:
+        r = x.copy()
+        print('list.copy()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.copy()d', type(e).__name__, e)
+t368()
+def t369():
+    x = same([3,1,2,1])
+    try:
+        f = x.copy
+        r = f()
+        print('list.copy()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.copy()m', type(e).__name__, e)
+t369()
+def t370():
+    x = same([3,1,2,1])
+    try:
+        r = x.sort()
+        print('list.sort()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort()d', type(e).__name__, e)
+t370()
+def t371():
+    x = same([3,1,2,1])
+    try:
+        f = x.sort
+        r = f()
+        print('list.sort()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort()m', type(e).__name__, e)
+t371()
+def t372():
+    x = same([3,1,2,1])
+    try:
+        r = x.sort(reverse=True)
+        print('list.sort(reverse=True)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(reverse=True)d', type(e).__name__, e)
+t372()
+def t373():
+    x = same([3,1,2,1])
+    try:
+        f = x.sort
+        r = f(reverse=True)
+        print('list.sort(reverse=True)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(reverse=True)m', type(e).__name__, e)
+t373()
+def t374():
+    x = same([3,1,2,1])
+    try:
+        r = x.sort(key=lambda x: -x)
+        print('list.sort(key=lambda x: -x)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(key=lambda x: -x)d', type(e).__name__, e)
+t374()
+def t375():
+    x = same([3,1,2,1])
+    try:
+        f = x.sort
+        r = f(key=lambda x: -x)
+        print('list.sort(key=lambda x: -x)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(key=lambda x: -x)m', type(e).__name__, e)
+t375()
+def t376():
+    x = same([3,1,2,1])
+    try:
+        r = x.sort(key=lambda x: -x, reverse=True)
+        print('list.sort(key=lambda x: -x, reverse=True)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(key=lambda x: -x, reverse=True)d', type(e).__name__, e)
+t376()
+def t377():
+    x = same([3,1,2,1])
+    try:
+        f = x.sort
+        r = f(key=lambda x: -x, reverse=True)
+        print('list.sort(key=lambda x: -x, reverse=True)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.sort(key=lambda x: -x, reverse=True)m', type(e).__name__, e)
+t377()
+def t378():
+    x = same([3,1,2,1])
+    try:
+        r = x.count(1)
+        print('list.count(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.count(1)d', type(e).__name__, e)
+t378()
+def t379():
+    x = same([3,1,2,1])
+    try:
+        f = x.count
+        r = f(1)
+        print('list.count(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.count(1)m', type(e).__name__, e)
+t379()
+def t380():
+    x = same([3,1,2,1])
+    try:
+        r = x.index(1)
+        print('list.index(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1)d', type(e).__name__, e)
+t380()
+def t381():
+    x = same([3,1,2,1])
+    try:
+        f = x.index
+        r = f(1)
+        print('list.index(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1)m', type(e).__name__, e)
+t381()
+def t382():
+    x = same([3,1,2,1])
+    try:
+        r = x.index(1,2)
+        print('list.index(1,2)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1,2)d', type(e).__name__, e)
+t382()
+def t383():
+    x = same([3,1,2,1])
+    try:
+        f = x.index
+        r = f(1,2)
+        print('list.index(1,2)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1,2)m', type(e).__name__, e)
+t383()
+def t384():
+    x = same([3,1,2,1])
+    try:
+        r = x.index(1,0,9)
+        print('list.index(1,0,9)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1,0,9)d', type(e).__name__, e)
+t384()
+def t385():
+    x = same([3,1,2,1])
+    try:
+        f = x.index
+        r = f(1,0,9)
+        print('list.index(1,0,9)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.index(1,0,9)m', type(e).__name__, e)
+t385()
+def t386():
+    x = same([3,1,2,1])
+    try:
+        r = x.__len__()
+        print('list.__len__()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__len__()d', type(e).__name__, e)
+t386()
+def t387():
+    x = same([3,1,2,1])
+    try:
+        f = x.__len__
+        r = f()
+        print('list.__len__()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__len__()m', type(e).__name__, e)
+t387()
+def t388():
+    x = same([3,1,2,1])
+    try:
+        r = x.__contains__(1)
+        print('list.__contains__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__contains__(1)d', type(e).__name__, e)
+t388()
+def t389():
+    x = same([3,1,2,1])
+    try:
+        f = x.__contains__
+        r = f(1)
+        print('list.__contains__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__contains__(1)m', type(e).__name__, e)
+t389()
+def t390():
+    x = same([3,1,2,1])
+    try:
+        r = x.__getitem__(1)
+        print('list.__getitem__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__getitem__(1)d', type(e).__name__, e)
+t390()
+def t391():
+    x = same([3,1,2,1])
+    try:
+        f = x.__getitem__
+        r = f(1)
+        print('list.__getitem__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__getitem__(1)m', type(e).__name__, e)
+t391()
+def t392():
+    x = same([3,1,2,1])
+    try:
+        r = x.__setitem__(1,5)
+        print('list.__setitem__(1,5)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__setitem__(1,5)d', type(e).__name__, e)
+t392()
+def t393():
+    x = same([3,1,2,1])
+    try:
+        f = x.__setitem__
+        r = f(1,5)
+        print('list.__setitem__(1,5)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__setitem__(1,5)m', type(e).__name__, e)
+t393()
+def t394():
+    x = same([3,1,2,1])
+    try:
+        r = x.__delitem__(0)
+        print('list.__delitem__(0)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__delitem__(0)d', type(e).__name__, e)
+t394()
+def t395():
+    x = same([3,1,2,1])
+    try:
+        f = x.__delitem__
+        r = f(0)
+        print('list.__delitem__(0)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__delitem__(0)m', type(e).__name__, e)
+t395()
+def t396():
+    x = same([3,1,2,1])
+    try:
+        r = x.__add__([1])
+        print('list.__add__([1])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__add__([1])d', type(e).__name__, e)
+t396()
+def t397():
+    x = same([3,1,2,1])
+    try:
+        f = x.__add__
+        r = f([1])
+        print('list.__add__([1])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__add__([1])m', type(e).__name__, e)
+t397()
+def t398():
+    x = same([3,1,2,1])
+    try:
+        r = x.__iadd__([1])
+        print('list.__iadd__([1])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__iadd__([1])d', type(e).__name__, e)
+t398()
+def t399():
+    x = same([3,1,2,1])
+    try:
+        f = x.__iadd__
+        r = f([1])
+        print('list.__iadd__([1])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__iadd__([1])m', type(e).__name__, e)
+t399()
+def t400():
+    x = same([3,1,2,1])
+    try:
+        r = x.__mul__(2)
+        print('list.__mul__(2)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__mul__(2)d', type(e).__name__, e)
+t400()
+def t401():
+    x = same([3,1,2,1])
+    try:
+        f = x.__mul__
+        r = f(2)
+        print('list.__mul__(2)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__mul__(2)m', type(e).__name__, e)
+t401()
+def t402():
+    x = same([3,1,2,1])
+    try:
+        r = x.__eq__([3,1,2,1])
+        print('list.__eq__([3,1,2,1])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__eq__([3,1,2,1])d', type(e).__name__, e)
+t402()
+def t403():
+    x = same([3,1,2,1])
+    try:
+        f = x.__eq__
+        r = f([3,1,2,1])
+        print('list.__eq__([3,1,2,1])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('list.__eq__([3,1,2,1])m', type(e).__name__, e)
+t403()
+def t404():
+    x = same((3,1,2,1))
+    try:
+        r = x.count(1)
+        print('tuple.count(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.count(1)d', type(e).__name__, e)
+t404()
+def t405():
+    x = same((3,1,2,1))
+    try:
+        f = x.count
+        r = f(1)
+        print('tuple.count(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.count(1)m', type(e).__name__, e)
+t405()
+def t406():
+    x = same((3,1,2,1))
+    try:
+        r = x.index(1)
+        print('tuple.index(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.index(1)d', type(e).__name__, e)
+t406()
+def t407():
+    x = same((3,1,2,1))
+    try:
+        f = x.index
+        r = f(1)
+        print('tuple.index(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.index(1)m', type(e).__name__, e)
+t407()
+def t408():
+    x = same((3,1,2,1))
+    try:
+        r = x.index(1,2)
+        print('tuple.index(1,2)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.index(1,2)d', type(e).__name__, e)
+t408()
+def t409():
+    x = same((3,1,2,1))
+    try:
+        f = x.index
+        r = f(1,2)
+        print('tuple.index(1,2)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.index(1,2)m', type(e).__name__, e)
+t409()
+def t410():
+    x = same((3,1,2,1))
+    try:
+        r = x.__len__()
+        print('tuple.__len__()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__len__()d', type(e).__name__, e)
+t410()
+def t411():
+    x = same((3,1,2,1))
+    try:
+        f = x.__len__
+        r = f()
+        print('tuple.__len__()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__len__()m', type(e).__name__, e)
+t411()
+def t412():
+    x = same((3,1,2,1))
+    try:
+        r = x.__contains__(1)
+        print('tuple.__contains__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__contains__(1)d', type(e).__name__, e)
+t412()
+def t413():
+    x = same((3,1,2,1))
+    try:
+        f = x.__contains__
+        r = f(1)
+        print('tuple.__contains__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__contains__(1)m', type(e).__name__, e)
+t413()
+def t414():
+    x = same((3,1,2,1))
+    try:
+        r = x.__getitem__(1)
+        print('tuple.__getitem__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__getitem__(1)d', type(e).__name__, e)
+t414()
+def t415():
+    x = same((3,1,2,1))
+    try:
+        f = x.__getitem__
+        r = f(1)
+        print('tuple.__getitem__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__getitem__(1)m', type(e).__name__, e)
+t415()
+def t416():
+    x = same((3,1,2,1))
+    try:
+        r = x.__add__((1,))
+        print('tuple.__add__((1,))d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__add__((1,))d', type(e).__name__, e)
+t416()
+def t417():
+    x = same((3,1,2,1))
+    try:
+        f = x.__add__
+        r = f((1,))
+        print('tuple.__add__((1,))m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__add__((1,))m', type(e).__name__, e)
+t417()
+def t418():
+    x = same((3,1,2,1))
+    try:
+        r = x.__mul__(2)
+        print('tuple.__mul__(2)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__mul__(2)d', type(e).__name__, e)
+t418()
+def t419():
+    x = same((3,1,2,1))
+    try:
+        f = x.__mul__
+        r = f(2)
+        print('tuple.__mul__(2)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__mul__(2)m', type(e).__name__, e)
+t419()
+def t420():
+    x = same((3,1,2,1))
+    try:
+        r = x.__hash__()
+        print('tuple.__hash__()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__hash__()d', type(e).__name__, e)
+t420()
+def t421():
+    x = same((3,1,2,1))
+    try:
+        f = x.__hash__
+        r = f()
+        print('tuple.__hash__()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('tuple.__hash__()m', type(e).__name__, e)
+t421()
+def t422():
+    x = same({1:'a','k':2})
+    try:
+        r = x.get(1)
+        print('dict.get(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(1)d', type(e).__name__, e)
+t422()
+def t423():
+    x = same({1:'a','k':2})
+    try:
+        f = x.get
+        r = f(1)
+        print('dict.get(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(1)m', type(e).__name__, e)
+t423()
+def t424():
+    x = same({1:'a','k':2})
+    try:
+        r = x.get(5)
+        print('dict.get(5)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(5)d', type(e).__name__, e)
+t424()
+def t425():
+    x = same({1:'a','k':2})
+    try:
+        f = x.get
+        r = f(5)
+        print('dict.get(5)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(5)m', type(e).__name__, e)
+t425()
+def t426():
+    x = same({1:'a','k':2})
+    try:
+        r = x.get(5,6)
+        print('dict.get(5,6)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(5,6)d', type(e).__name__, e)
+t426()
+def t427():
+    x = same({1:'a','k':2})
+    try:
+        f = x.get
+        r = f(5,6)
+        print('dict.get(5,6)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.get(5,6)m', type(e).__name__, e)
+t427()
+def t428():
+    x = same({1:'a','k':2})
+    try:
+        r = x.pop(1)
+        print('dict.pop(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.pop(1)d', type(e).__name__, e)
+t428()
+def t429():
+    x = same({1:'a','k':2})
+    try:
+        f = x.pop
+        r = f(1)
+        print('dict.pop(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.pop(1)m', type(e).__name__, e)
+t429()
+def t430():
+    x = same({1:'a','k':2})
+    try:
+        r = x.pop(9,0)
+        print('dict.pop(9,0)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.pop(9,0)d', type(e).__name__, e)
+t430()
+def t431():
+    x = same({1:'a','k':2})
+    try:
+        f = x.pop
+        r = f(9,0)
+        print('dict.pop(9,0)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.pop(9,0)m', type(e).__name__, e)
+t431()
+def t432():
+    x = same({1:'a','k':2})
+    try:
+        r = x.popitem()
+        print('dict.popitem()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.popitem()d', type(e).__name__, e)
+t432()
+def t433():
+    x = same({1:'a','k':2})
+    try:
+        f = x.popitem
+        r = f()
+        print('dict.popitem()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.popitem()m', type(e).__name__, e)
+t433()
+def t434():
+    x = same({1:'a','k':2})
+    try:
+        r = x.setdefault(1)
+        print('dict.setdefault(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(1)d', type(e).__name__, e)
+t434()
+def t435():
+    x = same({1:'a','k':2})
+    try:
+        f = x.setdefault
+        r = f(1)
+        print('dict.setdefault(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(1)m', type(e).__name__, e)
+t435()
+def t436():
+    x = same({1:'a','k':2})
+    try:
+        r = x.setdefault(8)
+        print('dict.setdefault(8)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(8)d', type(e).__name__, e)
+t436()
+def t437():
+    x = same({1:'a','k':2})
+    try:
+        f = x.setdefault
+        r = f(8)
+        print('dict.setdefault(8)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(8)m', type(e).__name__, e)
+t437()
+def t438():
+    x = same({1:'a','k':2})
+    try:
+        r = x.setdefault(8,9)
+        print('dict.setdefault(8,9)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(8,9)d', type(e).__name__, e)
+t438()
+def t439():
+    x = same({1:'a','k':2})
+    try:
+        f = x.setdefault
+        r = f(8,9)
+        print('dict.setdefault(8,9)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.setdefault(8,9)m', type(e).__name__, e)
+t439()
+def t440():
+    x = same({1:'a','k':2})
+    try:
+        r = x.update({3:4})
+        print('dict.update({3:4})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update({3:4})d', type(e).__name__, e)
+t440()
+def t441():
+    x = same({1:'a','k':2})
+    try:
+        f = x.update
+        r = f({3:4})
+        print('dict.update({3:4})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update({3:4})m', type(e).__name__, e)
+t441()
+def t442():
+    x = same({1:'a','k':2})
+    try:
+        r = x.update([(3,4)])
+        print('dict.update([(3,4)])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update([(3,4)])d', type(e).__name__, e)
+t442()
+def t443():
+    x = same({1:'a','k':2})
+    try:
+        f = x.update
+        r = f([(3,4)])
+        print('dict.update([(3,4)])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update([(3,4)])m', type(e).__name__, e)
+t443()
+def t444():
+    x = same({1:'a','k':2})
+    try:
+        r = x.update(a=1)
+        print('dict.update(a=1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update(a=1)d', type(e).__name__, e)
+t444()
+def t445():
+    x = same({1:'a','k':2})
+    try:
+        f = x.update
+        r = f(a=1)
+        print('dict.update(a=1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update(a=1)m', type(e).__name__, e)
+t445()
+def t446():
+    x = same({1:'a','k':2})
+    try:
+        r = x.update({3:4},a=1)
+        print('dict.update({3:4},a=1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update({3:4},a=1)d', type(e).__name__, e)
+t446()
+def t447():
+    x = same({1:'a','k':2})
+    try:
+        f = x.update
+        r = f({3:4},a=1)
+        print('dict.update({3:4},a=1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.update({3:4},a=1)m', type(e).__name__, e)
+t447()
+def t448():
+    x = same({1:'a','k':2})
+    try:
+        r = x.keys()
+        print('dict.keys()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.keys()d', type(e).__name__, e)
+t448()
+def t449():
+    x = same({1:'a','k':2})
+    try:
+        f = x.keys
+        r = f()
+        print('dict.keys()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.keys()m', type(e).__name__, e)
+t449()
+def t450():
+    x = same({1:'a','k':2})
+    try:
+        r = x.values()
+        print('dict.values()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.values()d', type(e).__name__, e)
+t450()
+def t451():
+    x = same({1:'a','k':2})
+    try:
+        f = x.values
+        r = f()
+        print('dict.values()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.values()m', type(e).__name__, e)
+t451()
+def t452():
+    x = same({1:'a','k':2})
+    try:
+        r = x.items()
+        print('dict.items()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.items()d', type(e).__name__, e)
+t452()
+def t453():
+    x = same({1:'a','k':2})
+    try:
+        f = x.items
+        r = f()
+        print('dict.items()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.items()m', type(e).__name__, e)
+t453()
+def t454():
+    x = same({1:'a','k':2})
+    try:
+        r = x.clear()
+        print('dict.clear()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.clear()d', type(e).__name__, e)
+t454()
+def t455():
+    x = same({1:'a','k':2})
+    try:
+        f = x.clear
+        r = f()
+        print('dict.clear()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.clear()m', type(e).__name__, e)
+t455()
+def t456():
+    x = same({1:'a','k':2})
+    try:
+        r = x.copy()
+        print('dict.copy()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.copy()d', type(e).__name__, e)
+t456()
+def t457():
+    x = same({1:'a','k':2})
+    try:
+        f = x.copy
+        r = f()
+        print('dict.copy()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.copy()m', type(e).__name__, e)
+t457()
+def t458():
+    x = same({1:'a','k':2})
+    try:
+        r = x.fromkeys([1,2])
+        print('dict.fromkeys([1,2])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.fromkeys([1,2])d', type(e).__name__, e)
+t458()
+def t459():
+    x = same({1:'a','k':2})
+    try:
+        f = x.fromkeys
+        r = f([1,2])
+        print('dict.fromkeys([1,2])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.fromkeys([1,2])m', type(e).__name__, e)
+t459()
+def t460():
+    x = same({1:'a','k':2})
+    try:
+        r = x.fromkeys([1,2],0)
+        print('dict.fromkeys([1,2],0)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.fromkeys([1,2],0)d', type(e).__name__, e)
+t460()
+def t461():
+    x = same({1:'a','k':2})
+    try:
+        f = x.fromkeys
+        r = f([1,2],0)
+        print('dict.fromkeys([1,2],0)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.fromkeys([1,2],0)m', type(e).__name__, e)
+t461()
+def t462():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__len__()
+        print('dict.__len__()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__len__()d', type(e).__name__, e)
+t462()
+def t463():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__len__
+        r = f()
+        print('dict.__len__()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__len__()m', type(e).__name__, e)
+t463()
+def t464():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__contains__(1)
+        print('dict.__contains__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__contains__(1)d', type(e).__name__, e)
+t464()
+def t465():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__contains__
+        r = f(1)
+        print('dict.__contains__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__contains__(1)m', type(e).__name__, e)
+t465()
+def t466():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__getitem__(1)
+        print('dict.__getitem__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__getitem__(1)d', type(e).__name__, e)
+t466()
+def t467():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__getitem__
+        r = f(1)
+        print('dict.__getitem__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__getitem__(1)m', type(e).__name__, e)
+t467()
+def t468():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__setitem__(1,5)
+        print('dict.__setitem__(1,5)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__setitem__(1,5)d', type(e).__name__, e)
+t468()
+def t469():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__setitem__
+        r = f(1,5)
+        print('dict.__setitem__(1,5)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__setitem__(1,5)m', type(e).__name__, e)
+t469()
+def t470():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__delitem__(1)
+        print('dict.__delitem__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__delitem__(1)d', type(e).__name__, e)
+t470()
+def t471():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__delitem__
+        r = f(1)
+        print('dict.__delitem__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__delitem__(1)m', type(e).__name__, e)
+t471()
+def t472():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__eq__({})
+        print('dict.__eq__({})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__eq__({})d', type(e).__name__, e)
+t472()
+def t473():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__eq__
+        r = f({})
+        print('dict.__eq__({})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__eq__({})m', type(e).__name__, e)
+t473()
+def t474():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__or__({1:3})
+        print('dict.__or__({1:3})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__or__({1:3})d', type(e).__name__, e)
+t474()
+def t475():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__or__
+        r = f({1:3})
+        print('dict.__or__({1:3})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__or__({1:3})m', type(e).__name__, e)
+t475()
+def t476():
+    x = same({1:'a','k':2})
+    try:
+        r = x.__ior__({1:3})
+        print('dict.__ior__({1:3})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__ior__({1:3})d', type(e).__name__, e)
+t476()
+def t477():
+    x = same({1:'a','k':2})
+    try:
+        f = x.__ior__
+        r = f({1:3})
+        print('dict.__ior__({1:3})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('dict.__ior__({1:3})m', type(e).__name__, e)
+t477()
+def t480():
+    x = same({1,2,3})
+    try:
+        r = x.add(5)
+        print('set.add(5)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.add(5)d', type(e).__name__, e)
+t480()
+def t481():
+    x = same({1,2,3})
+    try:
+        f = x.add
+        r = f(5)
+        print('set.add(5)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.add(5)m', type(e).__name__, e)
+t481()
+def t482():
+    x = same({1,2,3})
+    try:
+        r = x.remove(1)
+        print('set.remove(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.remove(1)d', type(e).__name__, e)
+t482()
+def t483():
+    x = same({1,2,3})
+    try:
+        f = x.remove
+        r = f(1)
+        print('set.remove(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.remove(1)m', type(e).__name__, e)
+t483()
+def t484():
+    x = same({1,2,3})
+    try:
+        r = x.discard(1)
+        print('set.discard(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.discard(1)d', type(e).__name__, e)
+t484()
+def t485():
+    x = same({1,2,3})
+    try:
+        f = x.discard
+        r = f(1)
+        print('set.discard(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.discard(1)m', type(e).__name__, e)
+t485()
+def t486():
+    x = same({1,2,3})
+    try:
+        r = x.discard(9)
+        print('set.discard(9)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.discard(9)d', type(e).__name__, e)
+t486()
+def t487():
+    x = same({1,2,3})
+    try:
+        f = x.discard
+        r = f(9)
+        print('set.discard(9)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.discard(9)m', type(e).__name__, e)
+t487()
+def t490():
+    x = same({1,2,3})
+    try:
+        r = x.clear()
+        print('set.clear()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.clear()d', type(e).__name__, e)
+t490()
+def t491():
+    x = same({1,2,3})
+    try:
+        f = x.clear
+        r = f()
+        print('set.clear()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.clear()m', type(e).__name__, e)
+t491()
+def t492():
+    x = same({1,2,3})
+    try:
+        r = x.copy()
+        print('set.copy()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.copy()d', type(e).__name__, e)
+t492()
+def t493():
+    x = same({1,2,3})
+    try:
+        f = x.copy
+        r = f()
+        print('set.copy()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.copy()m', type(e).__name__, e)
+t493()
+def t494():
+    x = same({1,2,3})
+    try:
+        r = x.union({5})
+        print('set.union({5})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union({5})d', type(e).__name__, e)
+t494()
+def t495():
+    x = same({1,2,3})
+    try:
+        f = x.union
+        r = f({5})
+        print('set.union({5})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union({5})m', type(e).__name__, e)
+t495()
+def t496():
+    x = same({1,2,3})
+    try:
+        r = x.union([5],[6])
+        print('set.union([5],[6])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union([5],[6])d', type(e).__name__, e)
+t496()
+def t497():
+    x = same({1,2,3})
+    try:
+        f = x.union
+        r = f([5],[6])
+        print('set.union([5],[6])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union([5],[6])m', type(e).__name__, e)
+t497()
+def t498():
+    x = same({1,2,3})
+    try:
+        r = x.union()
+        print('set.union()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union()d', type(e).__name__, e)
+t498()
+def t499():
+    x = same({1,2,3})
+    try:
+        f = x.union
+        r = f()
+        print('set.union()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.union()m', type(e).__name__, e)
+t499()
+def t500():
+    x = same({1,2,3})
+    try:
+        r = x.intersection({1})
+        print('set.intersection({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection({1})d', type(e).__name__, e)
+t500()
+def t501():
+    x = same({1,2,3})
+    try:
+        f = x.intersection
+        r = f({1})
+        print('set.intersection({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection({1})m', type(e).__name__, e)
+t501()
+def t502():
+    x = same({1,2,3})
+    try:
+        r = x.intersection([1],[1,2])
+        print('set.intersection([1],[1,2])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection([1],[1,2])d', type(e).__name__, e)
+t502()
+def t503():
+    x = same({1,2,3})
+    try:
+        f = x.intersection
+        r = f([1],[1,2])
+        print('set.intersection([1],[1,2])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection([1],[1,2])m', type(e).__name__, e)
+t503()
+def t504():
+    x = same({1,2,3})
+    try:
+        r = x.difference({1})
+        print('set.difference({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference({1})d', type(e).__name__, e)
+t504()
+def t505():
+    x = same({1,2,3})
+    try:
+        f = x.difference
+        r = f({1})
+        print('set.difference({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference({1})m', type(e).__name__, e)
+t505()
+def t506():
+    x = same({1,2,3})
+    try:
+        r = x.difference([1],[2])
+        print('set.difference([1],[2])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference([1],[2])d', type(e).__name__, e)
+t506()
+def t507():
+    x = same({1,2,3})
+    try:
+        f = x.difference
+        r = f([1],[2])
+        print('set.difference([1],[2])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference([1],[2])m', type(e).__name__, e)
+t507()
+def t508():
+    x = same({1,2,3})
+    try:
+        r = x.symmetric_difference([1,9])
+        print('set.symmetric_difference([1,9])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.symmetric_difference([1,9])d', type(e).__name__, e)
+t508()
+def t509():
+    x = same({1,2,3})
+    try:
+        f = x.symmetric_difference
+        r = f([1,9])
+        print('set.symmetric_difference([1,9])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.symmetric_difference([1,9])m', type(e).__name__, e)
+t509()
+def t510():
+    x = same({1,2,3})
+    try:
+        r = x.update({5})
+        print('set.update({5})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.update({5})d', type(e).__name__, e)
+t510()
+def t511():
+    x = same({1,2,3})
+    try:
+        f = x.update
+        r = f({5})
+        print('set.update({5})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.update({5})m', type(e).__name__, e)
+t511()
+def t512():
+    x = same({1,2,3})
+    try:
+        r = x.update([5],[6])
+        print('set.update([5],[6])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.update([5],[6])d', type(e).__name__, e)
+t512()
+def t513():
+    x = same({1,2,3})
+    try:
+        f = x.update
+        r = f([5],[6])
+        print('set.update([5],[6])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.update([5],[6])m', type(e).__name__, e)
+t513()
+def t514():
+    x = same({1,2,3})
+    try:
+        r = x.intersection_update({1})
+        print('set.intersection_update({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection_update({1})d', type(e).__name__, e)
+t514()
+def t515():
+    x = same({1,2,3})
+    try:
+        f = x.intersection_update
+        r = f({1})
+        print('set.intersection_update({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.intersection_update({1})m', type(e).__name__, e)
+t515()
+def t516():
+    x = same({1,2,3})
+    try:
+        r = x.difference_update({1})
+        print('set.difference_update({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference_update({1})d', type(e).__name__, e)
+t516()
+def t517():
+    x = same({1,2,3})
+    try:
+        f = x.difference_update
+        r = f({1})
+        print('set.difference_update({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.difference_update({1})m', type(e).__name__, e)
+t517()
+def t518():
+    x = same({1,2,3})
+    try:
+        r = x.symmetric_difference_update({1,9})
+        print('set.symmetric_difference_update({1,9})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.symmetric_difference_update({1,9})d', type(e).__name__, e)
+t518()
+def t519():
+    x = same({1,2,3})
+    try:
+        f = x.symmetric_difference_update
+        r = f({1,9})
+        print('set.symmetric_difference_update({1,9})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.symmetric_difference_update({1,9})m', type(e).__name__, e)
+t519()
+def t520():
+    x = same({1,2,3})
+    try:
+        r = x.issubset({1,2,3,4})
+        print('set.issubset({1,2,3,4})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.issubset({1,2,3,4})d', type(e).__name__, e)
+t520()
+def t521():
+    x = same({1,2,3})
+    try:
+        f = x.issubset
+        r = f({1,2,3,4})
+        print('set.issubset({1,2,3,4})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.issubset({1,2,3,4})m', type(e).__name__, e)
+t521()
+def t522():
+    x = same({1,2,3})
+    try:
+        r = x.issuperset([1])
+        print('set.issuperset([1])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.issuperset([1])d', type(e).__name__, e)
+t522()
+def t523():
+    x = same({1,2,3})
+    try:
+        f = x.issuperset
+        r = f([1])
+        print('set.issuperset([1])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.issuperset([1])m', type(e).__name__, e)
+t523()
+def t524():
+    x = same({1,2,3})
+    try:
+        r = x.isdisjoint([9])
+        print('set.isdisjoint([9])d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.isdisjoint([9])d', type(e).__name__, e)
+t524()
+def t525():
+    x = same({1,2,3})
+    try:
+        f = x.isdisjoint
+        r = f([9])
+        print('set.isdisjoint([9])m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.isdisjoint([9])m', type(e).__name__, e)
+t525()
+def t526():
+    x = same({1,2,3})
+    try:
+        r = x.__len__()
+        print('set.__len__()d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__len__()d', type(e).__name__, e)
+t526()
+def t527():
+    x = same({1,2,3})
+    try:
+        f = x.__len__
+        r = f()
+        print('set.__len__()m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__len__()m', type(e).__name__, e)
+t527()
+def t528():
+    x = same({1,2,3})
+    try:
+        r = x.__contains__(1)
+        print('set.__contains__(1)d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__contains__(1)d', type(e).__name__, e)
+t528()
+def t529():
+    x = same({1,2,3})
+    try:
+        f = x.__contains__
+        r = f(1)
+        print('set.__contains__(1)m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__contains__(1)m', type(e).__name__, e)
+t529()
+def t530():
+    x = same({1,2,3})
+    try:
+        r = x.__and__({1})
+        print('set.__and__({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__and__({1})d', type(e).__name__, e)
+t530()
+def t531():
+    x = same({1,2,3})
+    try:
+        f = x.__and__
+        r = f({1})
+        print('set.__and__({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__and__({1})m', type(e).__name__, e)
+t531()
+def t532():
+    x = same({1,2,3})
+    try:
+        r = x.__or__({9})
+        print('set.__or__({9})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__or__({9})d', type(e).__name__, e)
+t532()
+def t533():
+    x = same({1,2,3})
+    try:
+        f = x.__or__
+        r = f({9})
+        print('set.__or__({9})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__or__({9})m', type(e).__name__, e)
+t533()
+def t534():
+    x = same({1,2,3})
+    try:
+        r = x.__sub__({1})
+        print('set.__sub__({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__sub__({1})d', type(e).__name__, e)
+t534()
+def t535():
+    x = same({1,2,3})
+    try:
+        f = x.__sub__
+        r = f({1})
+        print('set.__sub__({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__sub__({1})m', type(e).__name__, e)
+t535()
+def t536():
+    x = same({1,2,3})
+    try:
+        r = x.__xor__({1})
+        print('set.__xor__({1})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__xor__({1})d', type(e).__name__, e)
+t536()
+def t537():
+    x = same({1,2,3})
+    try:
+        f = x.__xor__
+        r = f({1})
+        print('set.__xor__({1})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__xor__({1})m', type(e).__name__, e)
+t537()
+def t538():
+    x = same({1,2,3})
+    try:
+        r = x.__le__({1,2,3})
+        print('set.__le__({1,2,3})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__le__({1,2,3})d', type(e).__name__, e)
+t538()
+def t539():
+    x = same({1,2,3})
+    try:
+        f = x.__le__
+        r = f({1,2,3})
+        print('set.__le__({1,2,3})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__le__({1,2,3})m', type(e).__name__, e)
+t539()
+def t540():
+    x = same({1,2,3})
+    try:
+        r = x.__ior__({9})
+        print('set.__ior__({9})d', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__ior__({9})d', type(e).__name__, e)
+t540()
+def t541():
+    x = same({1,2,3})
+    try:
+        f = x.__ior__
+        r = f({9})
+        print('set.__ior__({9})m', sorted(r) if isinstance(r, set) else list(r) if 'dict_reversekey' in repr(type(r)) else r, sorted(x) if isinstance(x, set) else x)
+    except Exception as e: print('set.__ior__({9})m', type(e).__name__, e)
+t541()

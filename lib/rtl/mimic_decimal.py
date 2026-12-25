@@ -131,10 +131,7 @@ class DecimalTuple:
 
 def _ndigits(n):
     """How many digits n >= 0 has; 1 for 0."""
-    if n < 10 ** 18:
-        return len(str(n))
-    k = (n.bit_length() * 30103) // 100000
-    return k + 1 if n >= 10 ** k else k
+    return len(str(n))          # a big int is kept as its digits
 
 
 def _round_div(sign, n, k, rounding):

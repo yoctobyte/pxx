@@ -1,0 +1,15 @@
+# where a machine word has 32 bits these are either one word pair or digits
+def f(a):
+    c = int(str(a))
+    d = a + 0
+    print(c == a, a == c, c != a, c == 1500000000000000001, c - a, d == a, c == d)
+    print(a in [c], c in [a], {a: 1}.get(c), {c: 1}.get(a), hash(a) == hash(c), c <= a, c >= a, c < a, c > a)
+    print(a < 2, 2 < a, a > -a, -a == int(str(-a)), {a, c}, (a, 1) == (c, 1), max(a, c + 1) == c + 1)
+f(int("1500000000000000001"))
+f(1500000000000000001)
+f(1 << 40)
+f(2147483648)
+f(2147483647)
+f(9223372036854775807)
+f(9223372036854775808)
+f(-3000000000)

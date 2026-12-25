@@ -1,0 +1,24 @@
+True True False True 0 True True
+True True 1 1 True True True False False
+False True True True {1500000000000000001} True True
+True True False True 0 True True
+True True 1 1 True True True False False
+False True True True {1500000000000000001} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+False True True True {1099511627776} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+False True True True {2147483648} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+False True True True {2147483647} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+False True True True {9223372036854775807} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+False True True True {9223372036854775808} True True
+True True False False 0 True True
+True True 1 1 True True True False False
+True False False True {-3000000000} True True

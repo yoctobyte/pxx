@@ -1,0 +1,15 @@
+a = {1, 5}
+def work(a):
+    s = {1, 5}
+    s.union({3}); s.intersection({1}); s.difference({5}); s.symmetric_difference({9}); s.copy(); s | {4}
+    [3, 1].copy(); "a b".split(); sorted([2, 1]); d = {1: 2}; d.copy(); d.items(); list(d)
+def rss(): return int(open("/proc/self/statm").read().split()[1])
+work(1); r = rss()
+for i in range(20000): work([i])
+print(rss() - r < 60, rss() - r if rss() - r > 60 else "")
+x = {1}
+def upd():
+    x.difference_update({9}); x.update({2}); x.union({3}, {4}); x.symmetric_difference_update({1})
+    return x
+for i in range(5000): upd()
+print(sorted(x))

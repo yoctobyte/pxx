@@ -100,6 +100,9 @@ procedure PXXPromoToVariant(dstVar, src: Pointer);
 procedure PXXPromoFromVariant(dst, srcVar: Pointer);
 function  PXXPromoVarArithTry(dst, a, b: Pointer; op: Integer): Integer;
 function  PXXPromoVarCmpTry(a, b: Pointer; op: Integer): Integer;
+procedure PXXPromoVarGcd(dst, a, b: Pointer);
+{ dst := the big int that the canonical decimal text s spells, one no machine word holds }
+procedure PXXPromoVarFromDecimal(dst: Pointer; const s: AnsiString);
 function  PXXPromoFitsInt64(a: Pointer): Boolean;
 function  PXXPromoToInt64(a: Pointer): Int64;
 function  PXXPromoToInt64Wrap(a: Pointer): Int64;
@@ -155,7 +158,7 @@ var n: Integer;
 begin
   n := Length(a.limbs);
   while (n > 0) and (a.limbs[n - 1] = 0) do Dec(n);
-  SetLength(a.limbs, n);
+  if n <> Length(a.limbs) then SetLength(a.limbs, n);
   if n = 0 then a.neg := False;
 end;
 
@@ -249,59 +252,77 @@ end;
 { |a| + |b| }
 function BAddMag(const a, b: TBig): TBig;
 var r: TBig;
-    i, n: Integer;
-    carry, av, bv, sv: Int64;
+    i, na, nb: Integer;
+    carry, sv: Int64;
+    pa, pb, pr: PVarWord;
 begin
-  n := Length(a.limbs);
-  if Length(b.limbs) > n then n := Length(b.limbs);
-  SetLength(r.limbs, n + 1);
+  if Length(a.limbs) < Length(b.limbs) then begin BAddMag := BAddMag(b, a); Exit; end;
+  na := Length(a.limbs);
+  nb := Length(b.limbs);
+  r.neg := False;
+  if na = 0 then begin SetLength(r.limbs, 0); BAddMag := r; Exit; end;
+  SetLength(r.limbs, na + 1);
+  pa := @a.limbs[0];
+  if nb > 0 then pb := @b.limbs[0] else pb := nil;
+  pr := @r.limbs[0];
   carry := 0;
-  for i := 0 to n do
+  for i := 0 to na - 1 do
   begin
-    av := 0; bv := 0;
-    if i < Length(a.limbs) then av := a.limbs[i];
-    if i < Length(b.limbs) then bv := b.limbs[i];
-    sv := av + bv + carry;
+    sv := pa^ + carry;
+    pa := PVarWord(NativeInt(pa) + 8);
+    if i < nb then
+    begin
+      sv := sv + pb^;
+      pb := PVarWord(NativeInt(pb) + 8);
+    end;
+    carry := 0;
     if sv >= BIG_BASE then
     begin
-      r.limbs[i] := sv - BIG_BASE;
+      sv := sv - BIG_BASE;
       carry := 1;
-    end
-    else
-    begin
-      r.limbs[i] := sv;
-      carry := 0;
     end;
+    pr^ := sv;
+    pr := PVarWord(NativeInt(pr) + 8);
   end;
-  r.neg := False;
-  BNorm(r);
+  pr^ := carry;
+  if carry = 0 then BNorm(r);
   BAddMag := r;
 end;
 
 { |a| - |b|, requires |a| >= |b| }
 function BSubMag(const a, b: TBig): TBig;
 var r: TBig;
-    i: Integer;
-    borrow, av, bv, sv: Int64;
+    i, na, nb: Integer;
+    borrow, sv: Int64;
+    pa, pb, pr: PVarWord;
 begin
-  SetLength(r.limbs, Length(a.limbs));
+  na := Length(a.limbs);
+  nb := Length(b.limbs);
+  r.neg := False;
+  SetLength(r.limbs, na);
+  if na = 0 then begin BSubMag := r; Exit; end;
+  pa := @a.limbs[0];
+  if nb > 0 then pb := @b.limbs[0] else pb := nil;
+  pr := @r.limbs[0];
   borrow := 0;
-  for i := 0 to Length(a.limbs) - 1 do
+  for i := 0 to na - 1 do
   begin
-    av := a.limbs[i];
-    bv := 0;
-    if i < Length(b.limbs) then bv := b.limbs[i];
-    sv := av - bv - borrow;
+    sv := pa^ - borrow;
+    pa := PVarWord(NativeInt(pa) + 8);
+    if i < nb then
+    begin
+      sv := sv - pb^;
+      pb := PVarWord(NativeInt(pb) + 8);
+    end;
+    borrow := 0;
     if sv < 0 then
     begin
       sv := sv + BIG_BASE;
       borrow := 1;
-    end
-    else
-      borrow := 0;
-    r.limbs[i] := sv;
+    end;
+    pr^ := sv;
+    pr := PVarWord(NativeInt(pr) + 8);
   end;
-  r.neg := False;
   BNorm(r);
   BSubMag := r;
 end;
@@ -353,10 +374,82 @@ begin
   BSubSigned := BAddSigned(a, BNeg(b));
 end;
 
+{ r[0..na+nb-1] := a * b, column by column. A limb product is below 1e18, so
+  a column is summed in an Int64 that hands on 8e18 whenever it gets there:
+  one division per column in place of two per product. }
+procedure BMulSchool(r, a, b: PVarWord; na, nb: Integer);
+const LIM = Int64(8000000000000000000);        { 8 * BIG_BASE * BIG_BASE }
+var k, i, n: Integer;
+    acc, c1, c2, q, hi: Int64;
+    pa, pb: PVarWord;
+begin
+  c1 := 0;                      { what goes to this column }
+  c2 := 0;                      { and to the one after it }
+  for k := 0 to na + nb - 2 do
+  begin
+    acc := c1;
+    hi := 0;
+    i := k - nb + 1;
+    if i < 0 then i := 0;
+    n := k;
+    if n > na - 1 then n := na - 1;
+    pa := PVarWord(NativeInt(a) + i * 8);
+    pb := PVarWord(NativeInt(b) + (k - i) * 8);
+    for i := i to n do
+    begin
+      acc := acc + pa^ * pb^;
+      if acc >= LIM then
+      begin
+        acc := acc - LIM;
+        hi := hi + 8;
+      end;
+      pa := PVarWord(NativeInt(pa) + 8);
+      pb := PVarWord(NativeInt(pb) - 8);
+    end;
+    q := acc div BIG_BASE;
+    PVarWord(NativeInt(r) + k * 8)^ := acc - q * BIG_BASE;
+    c1 := c2 + q;
+    c2 := hi;
+  end;
+  PVarWord(NativeInt(r) + (na + nb - 1) * 8)^ := c1;
+end;
+
+{ limbs from..from+n-1 of |a| }
+function BPart(const a: TBig; from, n: Integer): TBig;
+var r: TBig; i: Integer;
+begin
+  if from + n > Length(a.limbs) then n := Length(a.limbs) - from;
+  if n < 0 then n := 0;
+  SetLength(r.limbs, n);
+  for i := 0 to n - 1 do r.limbs[i] := a.limbs[from + i];
+  r.neg := False;
+  BNorm(r);
+  BPart := r;
+end;
+
+{ a := a + |x| * BIG_BASE^at; the sum fits a's limbs }
+procedure BAddAt(var a: TBig; const x: TBig; at: Integer);
+var i, n: Integer; carry, sv: Int64;
+begin
+  n := Length(x.limbs);
+  carry := 0;
+  i := 0;
+  while (i < n) or (carry <> 0) do
+  begin
+    sv := a.limbs[at + i] + carry;
+    if i < n then sv := sv + x.limbs[i];
+    carry := 0;
+    if sv >= BIG_BASE then begin sv := sv - BIG_BASE; carry := 1; end;
+    a.limbs[at + i] := sv;
+    Inc(i);
+  end;
+end;
+
+const BIG_KARATSUBA = 40;       { limbs; below it the plain product is faster }
+
 function BMul(const a, b: TBig): TBig;
-var r: TBig;
-    i, j, na, nb: Integer;
-    carry, cur: Int64;
+var r, a0, a1, b0, b1, z0, z1, z2: TBig;
+    i, m, na, nb: Integer;
 begin
   na := Length(a.limbs);
   nb := Length(b.limbs);
@@ -368,25 +461,45 @@ begin
     Exit;
   end;
   SetLength(r.limbs, na + nb);
-  for i := 0 to na + nb - 1 do r.limbs[i] := 0;
-  for i := 0 to na - 1 do
+  if (na < BIG_KARATSUBA) or (nb < BIG_KARATSUBA) then
+    BMulSchool(@r.limbs[0], @a.limbs[0], @b.limbs[0], na, nb)
+  else
   begin
-    carry := 0;
-    for j := 0 to nb - 1 do
+    for i := 0 to na + nb - 1 do r.limbs[i] := 0;
+    if (na >= 2 * nb) or (nb >= 2 * na) then
     begin
-      { each limb < 1e9, so the product < 1e18 and the running sum stays
-        inside Int64 with room for the carry }
-      cur := r.limbs[i + j] + a.limbs[i] * b.limbs[j] + carry;
-      r.limbs[i + j] := cur mod BIG_BASE;
-      carry := cur div BIG_BASE;
-    end;
-    j := nb;
-    while carry > 0 do
+      { very unequal: the long one in pieces as long as the short one }
+      i := 0;
+      if na > nb then
+        while i < na do
+        begin
+          z0 := BMul(BPart(a, i, nb), b);
+          BAddAt(r, z0, i);
+          i := i + nb;
+        end
+      else
+        while i < nb do
+        begin
+          z0 := BMul(BPart(b, i, na), a);
+          BAddAt(r, z0, i);
+          i := i + na;
+        end;
+    end
+    else
     begin
-      cur := r.limbs[i + j] + carry;
-      r.limbs[i + j] := cur mod BIG_BASE;
-      carry := cur div BIG_BASE;
-      Inc(j);
+      { Karatsuba: three half-size products for four }
+      m := na;
+      if nb > m then m := nb;
+      m := (m + 1) div 2;
+      a0 := BPart(a, 0, m); a1 := BPart(a, m, na);
+      b0 := BPart(b, 0, m); b1 := BPart(b, m, nb);
+      z0 := BMul(a0, b0);
+      z2 := BMul(a1, b1);
+      z1 := BMul(BAddMag(a0, a1), BAddMag(b0, b1));
+      z1 := BSubMag(BSubMag(z1, z0), z2);
+      BAddAt(r, z0, 0);
+      BAddAt(r, z2, 2 * m);
+      BAddAt(r, z1, m);
     end;
   end;
   r.neg := a.neg <> b.neg;
@@ -397,67 +510,131 @@ end;
 { |a| * m, m a small non-negative Int64 below BIG_BASE }
 function BMulSmall(const a: TBig; m: Int64): TBig;
 var r: TBig;
-    i: Integer;
-    carry, cur: Int64;
+    i, na: Integer;
+    carry, cur, q: Int64;
+    pa, pr: PVarWord;
 begin
-  if (m = 0) or BIsZero(a) then
+  na := Length(a.limbs);
+  r.neg := False;
+  if (m = 0) or (na = 0) then
   begin
     SetLength(r.limbs, 0);
-    r.neg := False;
     BMulSmall := r;
     Exit;
   end;
-  SetLength(r.limbs, Length(a.limbs) + 2);
-  for i := 0 to Length(r.limbs) - 1 do r.limbs[i] := 0;
+  SetLength(r.limbs, na + 2);
+  pa := @a.limbs[0];
+  pr := @r.limbs[0];
   carry := 0;
-  for i := 0 to Length(a.limbs) - 1 do
+  for i := 0 to na - 1 do
   begin
-    cur := a.limbs[i] * m + carry;
-    r.limbs[i] := cur mod BIG_BASE;
-    carry := cur div BIG_BASE;
+    cur := pa^ * m + carry;
+    q := cur div BIG_BASE;
+    pr^ := cur - q * BIG_BASE;
+    carry := q;
+    pa := PVarWord(NativeInt(pa) + 8);
+    pr := PVarWord(NativeInt(pr) + 8);
   end;
-  i := Length(a.limbs);
-  while carry > 0 do
-  begin
-    r.limbs[i] := carry mod BIG_BASE;
-    carry := carry div BIG_BASE;
-    Inc(i);
-  end;
-  r.neg := False;
+  r.limbs[na] := carry mod BIG_BASE;
+  r.limbs[na + 1] := carry div BIG_BASE;
   BNorm(r);
   BMulSmall := r;
 end;
 
-{ Shift the magnitude up by one base-1e9 limb and add `d` as the new low limb. }
-function BShiftAdd(const a: TBig; d: Int64): TBig;
-var r: TBig;
-    i: Integer;
+{ |a| div d in one pass, d at most 2^33 (rem * BIG_BASE + limb stays in an
+  Int64); remOut gets the remainder }
+function BDivSmall(const a: TBig; d: Int64; var remOut: Int64): TBig;
+var r: TBig; i: Integer; cur, rem, q: Int64;
 begin
-  if BIsZero(a) and (d = 0) then
+  SetLength(r.limbs, Length(a.limbs));
+  rem := 0;
+  for i := Length(a.limbs) - 1 downto 0 do
   begin
-    SetLength(r.limbs, 0);
-    r.neg := False;
-    BShiftAdd := r;
-    Exit;
+    cur := rem * BIG_BASE + a.limbs[i];
+    q := cur div d;
+    r.limbs[i] := q;
+    rem := cur - q * d;
   end;
-  SetLength(r.limbs, Length(a.limbs) + 1);
-  r.limbs[0] := d;
-  for i := 0 to Length(a.limbs) - 1 do
-    r.limbs[i + 1] := a.limbs[i];
   r.neg := False;
   BNorm(r);
-  BShiftAdd := r;
+  remOut := rem;
+  BDivSmall := r;
 end;
 
-{ Schoolbook long division in base 1e9. Each quotient digit is found by binary
-  search over 0..BIG_BASE-1 using BMulSmall+BCmpMag — about 30 magnitude
-  compares per digit, which is ample for the correctness tier.
+{ u[0..n] := u - v * qh over n limbs of v; True when it went below zero }
+function BSubMul(u, v: PVarWord; n: Integer; qh: Int64): Boolean;
+var i: Integer; carry, cur, q, sv: Int64;
+begin
+  carry := 0;
+  for i := 0 to n - 1 do
+  begin
+    cur := qh * v^ + carry;
+    q := cur div BIG_BASE;
+    sv := u^ - (cur - q * BIG_BASE);
+    if sv < 0 then begin sv := sv + BIG_BASE; q := q + 1; end;
+    u^ := sv;
+    carry := q;
+    u := PVarWord(NativeInt(u) + 8);
+    v := PVarWord(NativeInt(v) + 8);
+  end;
+  u^ := u^ - carry;
+  BSubMul := u^ < 0;
+end;
+
+{ q[0..na-n] := u div v and u[0..n-1] := u mod v, for u of na + 1 limbs and v of
+  n >= 2, both scaled as BDivMod says }
+procedure BDivLimbs(q, u, v: PVarWord; na, n: Integer);
+var i, j: Integer;
+    qh, rh, num, vt, vs, carry: Int64;
+    uj, p, pv: PVarWord;
+begin
+  vt := PVarWord(NativeInt(v) + (n - 1) * 8)^;
+  vs := PVarWord(NativeInt(v) + (n - 2) * 8)^;
+  for j := na - n downto 0 do
+  begin
+    uj := PVarWord(NativeInt(u) + j * 8);
+    p := PVarWord(NativeInt(uj) + n * 8);
+    num := p^ * BIG_BASE + PVarWord(NativeInt(p) - 8)^;
+    qh := num div vt;
+    if qh >= BIG_BASE then qh := BIG_BASE - 1;
+    rh := num - qh * vt;
+    while (rh < BIG_BASE) and (qh * vs > rh * BIG_BASE + PVarWord(NativeInt(p) - 16)^) do
+    begin
+      qh := qh - 1;
+      rh := rh + vt;
+    end;
+    if qh > 0 then
+      if BSubMul(uj, v, n, qh) then
+      begin
+        { one too high: add the divisor back }
+        qh := qh - 1;
+        carry := 0;
+        p := uj;
+        pv := v;
+        for i := 0 to n - 1 do
+        begin
+          num := p^ + pv^ + carry;
+          carry := 0;
+          if num >= BIG_BASE then begin num := num - BIG_BASE; carry := 1; end;
+          p^ := num;
+          p := PVarWord(NativeInt(p) + 8);
+          pv := PVarWord(NativeInt(pv) + 8);
+        end;
+        p^ := p^ + carry;
+      end;
+    PVarWord(NativeInt(q) + j * 8)^ := qh;
+  end;
+end;
+
+{ Long division in base 1e9, Knuth's algorithm D: with the divisor scaled so
+  that its top limb is at least BIG_BASE div 2, the two top limbs of the rest
+  give a quotient limb that is at most one too high after the test against the
+  divisor's second limb.
   Truncates toward zero, sign(r) = sign(a), matching Pascal div/mod. }
 procedure BDivMod(const a, b: TBig; var q, r: TBig);
-var cur, trial: TBig;
-    qd: array of Int64;
-    i: Integer;
-    lo, hi, mid: Int64;
+var u, v: TBig;
+    i, n: Integer;
+    f, num, carry, small: Int64;
 begin
   SetLength(q.limbs, 0); q.neg := False;
   SetLength(r.limbs, 0); r.neg := False;
@@ -475,285 +652,398 @@ begin
     BNorm(r);
     Exit;
   end;
-  SetLength(qd, Length(a.limbs));
-  SetLength(cur.limbs, 0); cur.neg := False;
-  i := Length(a.limbs) - 1;
-  while i >= 0 do
+  n := Length(b.limbs);
+  if n = 1 then
   begin
-    cur := BShiftAdd(cur, a.limbs[i]);
-    lo := 0;
-    hi := BIG_BASE - 1;
-    while lo < hi do
+    q := BDivSmall(a, b.limbs[0], small);
+    r := BFromInt(small);
+  end
+  else
+  begin
+    f := BIG_BASE div (b.limbs[n - 1] + 1);
+    v := BMulSmall(b, f);
+    { the scaled dividend, with one limb more }
+    SetLength(u.limbs, Length(a.limbs) + 1);
+    u.neg := False;
+    carry := 0;
+    for i := 0 to Length(a.limbs) - 1 do
     begin
-      mid := (lo + hi + 1) div 2;
-      trial := BMulSmall(b, mid);
-      if BCmpMag(trial, cur) <= 0 then lo := mid else hi := mid - 1;
+      num := a.limbs[i] * f + carry;
+      carry := num div BIG_BASE;
+      u.limbs[i] := num - carry * BIG_BASE;
     end;
-    qd[i] := lo;
-    if lo > 0 then
-      cur := BSubMag(cur, BMulSmall(b, lo));
-    Dec(i);
+    u.limbs[Length(a.limbs)] := carry;
+    SetLength(q.limbs, Length(a.limbs) - n + 1);
+    BDivLimbs(@q.limbs[0], @u.limbs[0], @v.limbs[0], Length(a.limbs), n);
+    BNorm(u);
+    r := BDivSmall(u, f, small);
   end;
-  SetLength(q.limbs, Length(qd));
-  for i := 0 to Length(qd) - 1 do q.limbs[i] := qd[i];
   q.neg := a.neg <> b.neg;
   BNorm(q);
-  r := cur;
   r.neg := a.neg;
   BNorm(r);
 end;
 
+{ v, below 1e9, as nine digits at p }
+procedure PutLimb(p: NativeInt; v: Int64);
+{$if defined(CPUX86_64) or defined(CPUAARCH64)}
+var q, x: Int64;
+begin
+  { eight at once: fours, then pairs, then single digits, a byte each }
+  q := v div 100000000;
+  PByte(p)^ := Byte(48 + q);
+  v := v - q * 100000000;
+  q := v div 10000;
+  x := ((v - q * 10000) shl 32) or q;
+  q := ((x * 10486) shr 20) and $7F0000007F;
+  x := ((x - q * 100) shl 16) or q;
+  q := ((x * 103) shr 10) and $F000F000F000F;
+  PVarWord(p + 1)^ := (((x - q * 10) shl 8) or q) + $3030303030303030;
+end;
+{$else}
+var q: Int64; k: Integer;
+begin
+  for k := 8 downto 0 do
+  begin
+    q := v div 10;
+    PByte(p + k)^ := Byte(48 + Integer(v - q * 10));
+    v := q;
+  end;
+end;
+{$endif}
+
+{ the n digits at p }
+function GetDigits(p: NativeInt; n: Integer): Int64;
+var v: Int64;
+begin
+  v := 0;
+  {$if defined(CPUX86_64) or defined(CPUAARCH64)}
+  if n >= 8 then
+  begin
+    { eight at once: neighbours are joined to pairs, then fours, then all }
+    v := PVarWord(p)^ - $3030303030303030;
+    v := (v * 10 + (v shr 8)) and $00FF00FF00FF00FF;
+    v := (v * 100 + (v shr 16)) and $0000FFFF0000FFFF;
+    v := (v * 10000 + (v shr 32)) and $FFFFFFFF;
+    p := p + 8;
+    n := n - 8;
+  end;
+  {$endif}
+  while n > 0 do
+  begin
+    v := v * 10 + (PByte(p)^ - 48);
+    Inc(p);
+    Dec(n);
+  end;
+  GetDigits := v;
+end;
+
 function BToStr(const a: TBig): AnsiString;
 var s, part: AnsiString;
-    i, k: Integer;
-    v: Int64;
+    p: NativeInt;
+    i, n, at: Integer;
 begin
-  if BIsZero(a) then
+  n := Length(a.limbs);
+  if n = 0 then
   begin
     BToStr := '0';
     Exit;
   end;
-  s := '';
-  i := Length(a.limbs) - 1;
   { top limb without padding, the rest zero-padded to 9 digits }
-  Str(a.limbs[i], part);
-  s := part;
-  Dec(i);
-  while i >= 0 do
+  Str(a.limbs[n - 1], part);
+  if a.neg then part := '-' + part;
+  at := Length(part);
+  SetLength(s, at + 9 * (n - 1));
+  for i := 1 to at do s[i] := part[i];
+  p := NativeInt(Pointer(s)) + at - 1;         { p + 1 is the next character }
+  for i := n - 2 downto 0 do
   begin
-    v := a.limbs[i];
-    Str(v, part);
-    for k := Length(part) to 8 do s := s + '0';
-    s := s + part;
-    Dec(i);
+    PutLimb(p + 1, a.limbs[i]);
+    p := p + 9;
   end;
-  if a.neg then s := '-' + s;
   BToStr := s;
+end;
+
+{ the integer written in decimal at the start of s }
+function BFromStr(const s: AnsiString): TBig;
+var r: TBig; i, first, last, k, n: Integer; p: NativeInt; w: PVarWord;
+begin
+  r.neg := False;
+  first := 1;
+  if (Length(s) >= 1) and ((s[1] = '-') or (s[1] = '+')) then
+  begin
+    r.neg := s[1] = '-';
+    first := 2;
+  end;
+  { explicit range rather than `in ['0'..'9']`: set membership is a standard
+    builtin the riscv32 bare-metal path cannot lower, and this unit has to
+    build on every target }
+  last := first;
+  n := Length(s);
+  p := NativeInt(Pointer(s)) - 1;               { p + i is s[i] }
+  while (last <= n) and (PByte(p + last)^ >= 48) and (PByte(p + last)^ <= 57) do Inc(last);
+  Dec(last);
+  n := (last - first + 9) div 9;
+  SetLength(r.limbs, n);
+  if n > 0 then w := @r.limbs[0];
+  for i := 0 to n - 1 do
+  begin
+    k := last - 8;
+    if k < first then k := first;
+    w^ := GetDigits(p + k, last - k + 1);
+    w := PVarWord(NativeInt(w) + 8);
+    last := last - 9;
+  end;
+  BNorm(r);
+  BFromStr := r;
 end;
 
 { ---- bitwise (Python two's-complement semantics) -----------------------
 
   Bignums here are sign-magnitude base-1e9, which has no bit view, so a bitwise
-  op converts BOTH operands to a fixed-width two's-complement BYTE array, applies
-  the op byte-wise, and reads the result back as a signed two's-complement value.
-  Python's ints are infinite-width two's complement; a width one byte wider than
-  the larger operand's magnitude reproduces the sign-extension exactly (the extra
-  byte carries the sign bit so `-1 & big` keeps big's high bits). }
+  op converts BOTH operands to two's-complement 32-bit words, applies the op a
+  word at a time, and reads the result back as a signed value. Python's ints are
+  infinite-width two's complement; one word more than the larger operand's
+  magnitude reproduces the sign extension exactly (that word carries the sign,
+  so `-1 & big` keeps big's high bits). }
 
-{ Bitwise works over fixed byte buffers rather than dynamic arrays: pxx's
-  dynamic-array-return codegen has a history of miscompiles, and the operands
-  here are bounded (uforth's widest is a 128-bit composite), so a fixed cap is
-  both safe and simpler. }
-const PROMO_BITBYTES = 512;   { supports up to a ~4096-bit value }
-type TBitBuf = array[0..PROMO_BITBYTES - 1] of Byte;
+type TBitWords = array of Int64;       { each below 2^32, least significant first }
 
-{ magnitude of `a` as little-endian base-256 bytes; returns the byte count }
-function BMagToBuf(const a: TBig; var buf: TBitBuf): Integer;
-var cur, q: TBig; rem: Int64; n, i: Integer;
+{ The magnitude of a in base 2^32, in w; the number of words. Dividing by 2^32
+  is a shift and a mask per limb. }
+procedure BMagToWords(const a: TBig; var w: TBitWords; var count: Integer);
+var cur: TBig; p: PVarWord; rem, v: Int64; n, i, m: Integer;
 begin
-  if BIsZero(a) then begin BMagToBuf := 0; Exit; end;
-  cur := a; cur.neg := False;
-  n := 0;
-  while not BIsZero(cur) do
+  n := Length(a.limbs);
+  { a limb is just under 30 bits }
+  SetLength(w, n + 1);
+  cur.neg := False;
+  SetLength(cur.limbs, n);
+  for i := 0 to n - 1 do cur.limbs[i] := a.limbs[i];
+  m := 0;
+  while n > 0 do
   begin
-    SetLength(q.limbs, Length(cur.limbs)); q.neg := False;
     rem := 0;
-    for i := Length(cur.limbs) - 1 downto 0 do
+    p := @cur.limbs[n - 1];
+    for i := n - 1 downto 0 do
     begin
-      rem := rem * BIG_BASE + cur.limbs[i];
-      q.limbs[i] := rem div 256;
-      rem := rem mod 256;
+      v := rem * BIG_BASE + p^;
+      p^ := v shr 32;
+      rem := v and $FFFFFFFF;
+      p := PVarWord(NativeInt(p) - 8);
     end;
-    BNorm(q);
-    if n < PROMO_BITBYTES then buf[n] := Byte(rem);
-    Inc(n);
-    cur := q;
+    w[m] := rem;
+    Inc(m);
+    while (n > 0) and (cur.limbs[n - 1] = 0) do Dec(n);
   end;
-  BMagToBuf := n;
+  count := m;
 end;
 
-{ signed two's-complement of `a` into `w` bytes of `buf` (w >= mag length + 1) }
+{ the number with the n words of w as its magnitude }
+function BFromWords(const w: TBitWords; n: Integer): TBig;
+var r: TBig; p: PVarWord; k, i, m: Integer; carry, v: Int64;
+begin
+  r.neg := False;
+  SetLength(r.limbs, n + n div 14 + 2);        { 32 bits are 9.64 digits }
+  m := 0;
+  for k := n - 1 downto 0 do
+  begin
+    carry := w[k];
+    p := @r.limbs[0];
+    for i := 0 to m - 1 do
+    begin
+      v := (p^ shl 32) + carry;
+      carry := v div BIG_BASE;
+      p^ := v - carry * BIG_BASE;
+      p := PVarWord(NativeInt(p) + 8);
+    end;
+    while carry > 0 do
+    begin
+      r.limbs[m] := carry mod BIG_BASE;
+      carry := carry div BIG_BASE;
+      Inc(m);
+    end;
+  end;
+  SetLength(r.limbs, m);
+  BNorm(r);
+  BFromWords := r;
+end;
+
 { The MAGNITUDE of `a` in base 2, 8 or 16, digits only — no sign, no prefix.
-
-  Those are the three bases Python's bin/oct/hex use, and all three are POWERS
-  OF TWO, so this reads bit groups straight out of the byte buffer BMagToBuf
-  already produces (base 256, little-endian) instead of dividing the bignum once
-  per digit. Exact by construction: 8 is a multiple of neither 3 nor... it is a
-  multiple of 1 and 4 but not 3, so an octal digit can straddle a byte boundary —
-  which is why this walks a BIT index rather than assuming digits nest inside
-  bytes.
-
-  `bpd` is bits per digit: 1, 3 or 4. Zero renders as '0'.
-
-  Built into a SetLength'd buffer and filled from the end, never by prepending
-  in a loop — `s := c + s` is quadratic here, the same trap
-  project_pxx_string_concat_in_loop_is_quadratic records. }
+  Those are all powers of two, so the digits are read out of the words, by bit
+  index: an octal digit can straddle two words. `bpd` is bits per digit: 1, 3
+  or 4. Zero renders as '0'. }
 function BMagToBase(const a: TBig; bpd: Integer): AnsiString;
 const BDIG = '0123456789abcdef';
-var buf: TBitBuf; n, totalBits, nd, i, k, bit, v, lead: Integer; s: AnsiString;
+var w: TBitWords; n, nd, i, bit, at: Integer; v, top: Int64; s: AnsiString;
 begin
-  n := BMagToBuf(a, buf);
+  BMagToWords(a, w, n);
   if n = 0 then begin BMagToBase := '0'; Exit; end;
-  totalBits := n * 8;
-  nd := (totalBits + bpd - 1) div bpd;
+  bit := (n - 1) * 32;
+  top := w[n - 1];
+  while top > 0 do begin Inc(bit); top := top shr 1; end;
+  nd := (bit + bpd - 1) div bpd;
   SetLength(s, nd);
   for i := 0 to nd - 1 do
   begin
-    v := 0;
-    for k := 0 to bpd - 1 do
-    begin
-      bit := i * bpd + k;
-      if bit < totalBits then
-        if ((buf[bit div 8] shr (bit mod 8)) and 1) = 1 then v := v or (1 shl k);
-    end;
+    bit := i * bpd;
+    at := bit shr 5;
+    v := w[at];
+    if at + 1 < n then v := v or ((w[at + 1] and 7) shl 32);
+    v := (v shr (bit and 31)) and ((1 shl bpd) - 1);
     { digit i counts from the LEAST significant end, so it lands at the END }
-    s[nd - i] := BDIG[v + 1];
+    s[nd - i] := BDIG[Integer(v) + 1];
   end;
-  lead := 1;
-  while (lead < nd) and (s[lead] = '0') do Inc(lead);
-  BMagToBase := Copy(s, lead, nd - lead + 1);
+  BMagToBase := s;
 end;
 
-procedure BTwosToBuf(const a: TBig; w: Integer; var buf: TBitBuf);
-var mag: TBitBuf; mn, i, carry, v: Integer;
+{ x := -x over n words }
+procedure BNegWords(var w: TBitWords; n: Integer);
+var i: Integer; v, carry: Int64;
 begin
-  mn := BMagToBuf(a, mag);
-  for i := 0 to w - 1 do
-    if i < mn then buf[i] := mag[i] else buf[i] := 0;
-  if a.neg then
+  carry := 1;
+  for i := 0 to n - 1 do
   begin
-    carry := 1;
-    for i := 0 to w - 1 do
-    begin
-      v := (buf[i] xor $FF) + carry;
-      buf[i] := Byte(v and $FF);
-      carry := v shr 8;
-    end;
+    v := (w[i] xor $FFFFFFFF) + carry;
+    w[i] := v and $FFFFFFFF;
+    carry := v shr 32;
   end;
 end;
 
-{ read `w` little-endian two's-complement bytes of `buf` as a signed TBig }
-function BFromBuf(const buf: TBitBuf; w: Integer): TBig;
-var mag: TBitBuf; i, carry, v, k: Integer; neg: Boolean; r: TBig;
+{ a op s for a machine word s, without going through words: only the low 64
+  bits of a matter, and a limb-wise sum gives those, wrapping. op as below. }
+function BBitwise64(const a: TBig; s: Int64; op: Integer): TBig;
+var lw, t: Int64; i: Integer; r: TBig;
 begin
-  neg := (w > 0) and ((buf[w - 1] and $80) <> 0);
-  if neg then
-  begin
-    carry := 1;
-    for i := 0 to w - 1 do
-    begin
-      v := (buf[i] xor $FF) + carry;
-      mag[i] := Byte(v and $FF);
-      carry := v shr 8;
-    end;
-  end
+  lw := 0;
+  for i := Length(a.limbs) - 1 downto 0 do lw := lw * BIG_BASE + a.limbs[i];
+  if a.neg then lw := -lw;
+  t := not s;
+  if s >= 0 then
+    case op of
+      0: r := BFromInt(lw and s);
+      1: r := BAddSigned(a, BFromInt(s and not lw));
+      else r := BAddSigned(a, BFromInt((s and not lw) - (s and lw)));
+    end
   else
-    for i := 0 to w - 1 do mag[i] := buf[i];
-  SetLength(r.limbs, 0); r.neg := False;
-  for k := w - 1 downto 0 do
-    r := BAddMag(BMulSmall(r, 256), BFromInt(mag[k]));
-  r.neg := neg and not BIsZero(r);
-  BNorm(r);
-  BFromBuf := r;
+    { s = -t - 1, t >= 0 }
+    case op of
+      0: r := BSubSigned(a, BFromInt(lw and t));
+      1: r := BFromInt(lw or s);
+      else
+        begin
+          r := BAddSigned(a, BFromInt((t and not lw) - (t and lw)));
+          r := BNeg(BAddSigned(r, BFromInt(1)));
+        end;
+    end;
+  BBitwise64 := r;
 end;
 
 { op: 0=AND 1=OR 2=XOR (Python two's-complement) }
 function BBitwise(const a, b: TBig; op: Integer): TBig;
-var wa, wb, w, i: Integer; ta, tb, tmp: TBitBuf;
+var wa, wb, w, i: Integer; ta, tb: TBitWords; r: TBig; neg: Boolean;
 begin
-  wa := BMagToBuf(a, tmp); wb := BMagToBuf(b, tmp);
-  w := wa; if wb > w then w := wb; Inc(w);   { +1 sign byte }
-  if w > PROMO_BITBYTES then w := PROMO_BITBYTES;
-  BTwosToBuf(a, w, ta); BTwosToBuf(b, w, tb);
+  BMagToWords(a, ta, wa); BMagToWords(b, tb, wb);
+  w := wa; if wb > w then w := wb; Inc(w);   { +1 for the sign }
+  SetLength(ta, w); SetLength(tb, w);
+  for i := wa to w - 1 do ta[i] := 0;
+  for i := wb to w - 1 do tb[i] := 0;
+  if a.neg then BNegWords(ta, w);
+  if b.neg then BNegWords(tb, w);
   for i := 0 to w - 1 do
     case op of
       0: ta[i] := ta[i] and tb[i];
       1: ta[i] := ta[i] or tb[i];
       else ta[i] := ta[i] xor tb[i];
     end;
-  BBitwise := BFromBuf(ta, w);
+  neg := ta[w - 1] >= $80000000;
+  if neg then BNegWords(ta, w);
+  while (w > 0) and (ta[w - 1] = 0) do Dec(w);
+  r := BFromWords(ta, w);
+  r.neg := neg and not BIsZero(r);
+  BBitwise := r;
+end;
+
+{ 2^k. Squaring for a large k: its cost is that of the last product. }
+function BPow2(k: Int64): TBig;
+var r: TBig;
+begin
+  if k < 1024 then
+  begin
+    r := BFromInt(1);
+    while k >= BIG_SHIFT_CHUNK do
+    begin
+      r := BMulSmall(r, Int64(1) shl BIG_SHIFT_CHUNK);
+      k := k - BIG_SHIFT_CHUNK;
+    end;
+    if k > 0 then r := BMulSmall(r, Int64(1) shl k);
+  end
+  else
+  begin
+    r := BPow2(k shr 1);
+    r := BMul(r, r);
+    if (k and 1) = 1 then r := BMulSmall(r, 2);
+  end;
+  BPow2 := r;
 end;
 
 { a * 2^k (magnitude doubling preserves the sign, matching Python `<<`) }
 function BShl(const a: TBig; k: Int64): TBig;
 var r: TBig; wasNeg: Boolean;
 begin
-  if k <= 0 then begin BShl := a; Exit; end;
+  if (k <= 0) or BIsZero(a) then begin BShl := a; Exit; end;
   wasNeg := a.neg;
-  r := a; r.neg := False;
-  { was `for i := 1 to k do r := BMulSmall(r, 2)` -- one full bignum multiply
-    PER BIT, each allocating a fresh limb array. The cost scaled with the SHIFT
-    COUNT, so a fixture shifting by 1 could not see it.
-    bug-a-python-shift-is-o-k-bignum-multiplies-one-per-bit-shifted }
-  while k >= BIG_SHIFT_CHUNK do
+  if k >= 1024 then r := BMul(a, BPow2(k))
+  else
   begin
-    r := BMulSmall(r, Int64(1) shl BIG_SHIFT_CHUNK);
-    k := k - BIG_SHIFT_CHUNK;
+    r := a;
+    while k >= BIG_SHIFT_CHUNK do
+    begin
+      r := BMulSmall(r, Int64(1) shl BIG_SHIFT_CHUNK);
+      k := k - BIG_SHIFT_CHUNK;
+    end;
+    if k > 0 then r := BMulSmall(r, Int64(1) shl k);
   end;
-  if k > 0 then r := BMulSmall(r, Int64(1) shl k);
-  r.neg := wasNeg and not BIsZero(r);
+  r.neg := wasNeg;
   BShl := r;
 end;
 
-{ a div d for a SMALL divisor, ONE PASS, no binary search -- the counterpart
-  of BMulSmall. remOut gets the remainder.
-
-  d MUST BE <= 2^BIG_SHIFT_CHUNK. rem < d, and the inner term is
-  rem*BIG_BASE + limb, so d = 2^33 gives 8.59e9 * 1e9 = 8.59e18 < 2^63 with
-  room for the limb. The same bound as BMulSmall's, for the same reason.
-
-  WHY THIS EXISTS: BDivMod BINARY-SEARCHES each quotient digit over
-  [0, BIG_BASE), which is ~30 BMulSmall calls PER LIMB, each allocating. That
-  is the right algorithm for a general divisor and it is enormously wrong for
-  a power of two. Measured 2026-09-21: `x >> 1` cost ~28,000 ns through
-  BDivMod, against ~2,500 ns for a small multiply. }
-function BDivSmall(const a: TBig; d: Int64; var remOut: Int64): TBig;
-var r: TBig; i: Integer; cur, rem: Int64;
-begin
-  SetLength(r.limbs, Length(a.limbs));
-  rem := 0;
-  for i := Length(a.limbs) - 1 downto 0 do
-  begin
-    cur := rem * BIG_BASE + a.limbs[i];
-    r.limbs[i] := cur div d;
-    rem := cur mod d;
-  end;
-  r.neg := False;
-  BNorm(r);
-  remOut := rem;
-  BDivSmall := r;
-end;
-
-{ floor(a / 2^k) — Python arithmetic shift right }
+{ floor(a / 2^k) — Python arithmetic shift right. In place, in steps of
+  BIG_SHIFT_CHUNK bits, each of them a shift and a mask per limb. }
 function BShr(const a: TBig; k: Int64): TBig;
-var q: TBig; rem: Int64; anyRem: Boolean;
+var q: TBig; p: PVarWord; rem, v, mask: Int64; anyRem: Boolean; i, n, step: Integer;
 begin
   if k <= 0 then begin BShr := a; Exit; end;
-  q := a; q.neg := False;
+  n := Length(a.limbs);
+  SetLength(q.limbs, n);
+  for i := 0 to n - 1 do q.limbs[i] := a.limbs[i];
   anyRem := False;
-  { was: build 2^k with k multiplies, then a full BDivMod. Both halves were
-    wrong -- the loop scaled with the shift count and the divide binary-searched
-    every quotient digit.
-    bug-a-python-shift-is-o-k-bignum-multiplies-one-per-bit-shifted }
-  while k >= BIG_SHIFT_CHUNK do
+  while (k > 0) and (n > 0) do
   begin
-    q := BDivSmall(q, Int64(1) shl BIG_SHIFT_CHUNK, rem);
+    step := BIG_SHIFT_CHUNK;
+    if k < step then step := k;
+    k := k - step;
+    mask := (Int64(1) shl step) - 1;
+    rem := 0;
+    p := @q.limbs[n - 1];
+    for i := n - 1 downto 0 do
+    begin
+      v := rem * BIG_BASE + p^;
+      p^ := v shr step;
+      rem := v and mask;
+      p := PVarWord(NativeInt(p) - 8);
+    end;
     if rem <> 0 then anyRem := True;
-    k := k - BIG_SHIFT_CHUNK;
+    while (n > 0) and (q.limbs[n - 1] = 0) do Dec(n);
   end;
-  if k > 0 then
-  begin
-    q := BDivSmall(q, Int64(1) shl k, rem);
-    if rem <> 0 then anyRem := True;
-  end;
+  q.neg := False;
+  BNorm(q);
   { Python `>>` FLOORS and this truncates toward zero, so a negative dividend
-    with ANY nonzero remainder -- in any chunk -- is one more in magnitude. }
+    with ANY nonzero remainder -- in any step -- is one more in magnitude. }
   if a.neg and anyRem then q := BAddMag(q, BFromInt(1));
   q.neg := a.neg and not BIsZero(q);
   BShr := q;
 end;
-
-
 
 { ---- slot accessors ---------------------------------------------------- }
 
@@ -988,11 +1278,24 @@ end;
   fit — infinite recursion, stack overflow, segfault. It could not happen on
   x86-64, where NativeInt is already 8 bytes, which is why it only ever showed
   up on i386. }
+function BToI64(const r: TBig; var v: Int64): Boolean; forward;
+
 function BToNative(const r: TBig; var v: Int64): Boolean;
+var acc: Int64;
+begin
+  BToNative := False;
+  if not BToI64(r, acc) then Exit;
+  if SizeOf(NativeInt) < 8 then
+    if (acc > 2147483647) or (acc < -2147483648) then Exit;
+  v := acc;
+  BToNative := True;
+end;
+
+function BToI64(const r: TBig; var v: Int64): Boolean;
 var i: Integer;
     acc: Int64;
 begin
-  BToNative := False;
+  BToI64 := False;
   if Length(r.limbs) > 3 then Exit;         { >= 1e27, far past any native word }
   acc := 0;
   if r.neg then
@@ -1014,10 +1317,8 @@ begin
       if acc > (High(Int64) - r.limbs[i]) div BIG_BASE then Exit;
       acc := acc * BIG_BASE + r.limbs[i];
     end;
-  if SizeOf(NativeInt) < 8 then
-    if (acc > 2147483647) or (acc < -2147483648) then Exit;
   v := acc;
-  BToNative := True;
+  BToI64 := True;
 end;
 
 procedure StoreBig(dst: Pointer; const r: TBig);
@@ -1069,6 +1370,7 @@ function PromoFromStrCached(dst: Pointer; const s: AnsiString): Boolean;
 var w: PPromoWord; sp: PPromoStr; c: Integer;
 begin
   PromoFromStrCached := False;
+  if Length(s) > 40 then Exit;
   c := PromoFromStrSlot(s);
   if (FromStrCache[c].Key = '') or (s <> FromStrCache[c].Key) then Exit;
   if FromStrCache[c].Tag = PROMO_TAG_INLINE then
@@ -1100,33 +1402,11 @@ begin
 end;
 
 procedure PXXPromoFromStr(dst: Pointer; const s: AnsiString);
-var r, ten: TBig;
-    i: Integer;
-    neg: Boolean;
 begin
   if PromoFromStrCached(dst, s) then Exit;
-  SetLength(r.limbs, 0);
-  r.neg := False;
-  ten := BFromInt(10);
-  neg := False;
-  i := 1;
-  if (Length(s) >= 1) and ((s[1] = '-') or (s[1] = '+')) then
-  begin
-    neg := s[1] = '-';
-    i := 2;
-  end;
-  while i <= Length(s) do
-  begin
-    { explicit range rather than `in ['0'..'9']`: set membership is a standard
-      builtin the riscv32 bare-metal path cannot lower, and this unit has to
-      build on every target }
-    if (s[i] < '0') or (s[i] > '9') then Break;
-    r := BAddSigned(BMul(r, ten), BFromInt(Ord(s[i]) - 48));
-    Inc(i);
-  end;
-  if neg and not BIsZero(r) then r.neg := True;
-  StoreBig(dst, r);
-  PromoFromStrRemember(dst, s);
+  StoreBig(dst, BFromStr(s));
+  { only a constant that comes back: a long one is a result }
+  if Length(s) <= 40 then PromoFromStrRemember(dst, s);
 end;
 
 procedure PXXPromoCopy(dst, src: Pointer);
@@ -2018,19 +2298,34 @@ end;
 
 { compare two canonical positive decimals: length, then lexicographic }
 function DecCmpPos(const x, y: AnsiString): Integer;
-var i: Integer;
+var i: Integer; p, q: NativeInt;
 begin
   if Length(x) <> Length(y) then
   begin
     if Length(x) < Length(y) then DecCmpPos := -1 else DecCmpPos := 1;
     Exit;
   end;
-  for i := 1 to Length(x) do
-    if x[i] <> y[i] then
+  p := NativeInt(Pointer(x));
+  q := NativeInt(Pointer(y));
+  i := Length(x);
+  if p = q then i := 0;
+  while (i >= 8) and (PVarWord(p)^ = PVarWord(q)^) do
+  begin
+    p := p + 8;
+    q := q + 8;
+    i := i - 8;
+  end;
+  while i > 0 do
+  begin
+    if PByte(p)^ <> PByte(q)^ then
     begin
-      if x[i] < y[i] then DecCmpPos := -1 else DecCmpPos := 1;
+      if PByte(p)^ < PByte(q)^ then DecCmpPos := -1 else DecCmpPos := 1;
       Exit;
     end;
+    Inc(p);
+    Inc(q);
+    Dec(i);
+  end;
   DecCmpPos := 0;
 end;
 
@@ -2146,6 +2441,480 @@ begin
   VarIsNoNumber := (t >= 7) and (t <> VT_PROMO_INT64_TAG);
 end;
 
+{ the integer in an int-tagged or big-int-tagged variant }
+function VarBig(v: Pointer): TBig;
+begin
+  if VarTag(v) = VT_PROMO_INT64_TAG then
+    VarBig := BFromStr(PPromoStr(VarPayloadAddr(v))^)
+  else
+    VarBig := BFromInt(PVarWord(VarPayloadAddr(v))^);
+end;
+
+procedure VarStoreBig(dst: Pointer; const r: TBig);
+var v: Int64; txt: AnsiString;
+begin
+  if BToI64(r, v) then
+  begin
+    ClearVariantSlot(dst);
+    PVarWord(dst)^ := VT_INT64_TAG;
+    PVarWord(VarPayloadAddr(dst))^ := v;
+    Exit;
+  end;
+  txt := BToStr(r);
+  ClearVariantSlot(dst);
+  PVarWord(dst)^ := VT_PROMO_INT64_TAG;
+  PPromoStr(VarPayloadAddr(dst))^ := txt;
+end;
+
+{ ---- numbers of up to 90 digits, on the stack }
+const
+  SMALL_LIMBS = 10;
+type
+  TSmallBig = record
+    n: Integer;                                 { limbs; 0 = zero }
+    neg: Boolean;
+    d: array[0..2 * SMALL_LIMBS + 1] of Int64;
+  end;
+  PSmallBig = ^TSmallBig;
+
+{ x := the integer in v, unless it is too long }
+function SmallFrom(v: Pointer; x: PSmallBig): Boolean;
+var t, q: Int64; p, base: NativeInt; len, k: Integer;
+begin
+  SmallFrom := True;
+  x^.n := 0;
+  if VarTag(v) = VT_PROMO_INT64_TAG then
+  begin
+    p := NativeInt(PVarWord(VarPayloadAddr(v))^);
+    len := Length(PPromoStr(VarPayloadAddr(v))^);
+    base := p;
+    x^.neg := PByte(p)^ = 45;
+    if x^.neg then begin Inc(base); Dec(len); end;
+    if len > 9 * SMALL_LIMBS then begin SmallFrom := False; Exit; end;
+    while len > 0 do
+    begin
+      k := 9;
+      if len < 9 then k := len;
+      len := len - k;
+      x^.d[x^.n] := GetDigits(base + len, k);
+      x^.n := x^.n + 1;
+    end;
+    Exit;
+  end;
+  { from the negative side, which has Low(Int64) }
+  t := PVarWord(VarPayloadAddr(v))^;
+  x^.neg := t < 0;
+  if t > 0 then t := -t;
+  while t <> 0 do
+  begin
+    q := t div BIG_BASE;
+    x^.d[x^.n] := q * BIG_BASE - t;
+    x^.n := x^.n + 1;
+    t := q;
+  end;
+end;
+
+procedure SmallTrim(x: PSmallBig);
+var n: Integer;
+begin
+  n := x^.n;
+  while (n > 0) and (x^.d[n - 1] = 0) do Dec(n);
+  x^.n := n;
+  if n = 0 then x^.neg := False;
+end;
+
+{ the text of a number that no machine word holds }
+function SmallText(x: PSmallBig): AnsiString;
+var s: AnsiString; t: Int64; lead, i: Integer; p: NativeInt;
+begin
+  t := x^.d[x^.n - 1];
+  lead := 0;
+  while t > 0 do begin Inc(lead); t := t div 10; end;
+  if x^.neg then Inc(lead);
+  SetLength(s, lead + 9 * (x^.n - 1));
+  p := NativeInt(Pointer(s));
+  t := x^.d[x^.n - 1];
+  for i := lead - 1 downto 0 do
+    if t > 0 then
+    begin
+      PByte(p + i)^ := Byte(48 + t mod 10);
+      t := t div 10;
+    end
+    else
+      PByte(p + i)^ := 45;
+  p := p + lead;
+  for i := x^.n - 2 downto 0 do
+  begin
+    PutLimb(p, x^.d[i]);
+    p := p + 9;
+  end;
+  SmallText := s;
+end;
+
+procedure SmallStoreText(dst: Pointer; x: PSmallBig);
+var txt: AnsiString;
+begin
+  txt := SmallText(x);
+  ClearVariantSlot(dst);
+  PVarWord(dst)^ := VT_PROMO_INT64_TAG;
+  PPromoStr(VarPayloadAddr(dst))^ := txt;
+end;
+
+procedure SmallStore(dst: Pointer; x: PSmallBig);
+var acc: Int64; fits: Boolean;
+begin
+  SmallTrim(x);
+  { below zero, as BToI64 }
+  fits := x^.n <= 3;
+  acc := 0;
+  if x^.n = 3 then
+    fits := (x^.d[2] < 9) or ((x^.d[2] = 9) and
+            ((x^.d[1] < 223372036) or ((x^.d[1] = 223372036) and
+             (x^.d[0] <= 854775807 + Ord(x^.neg)))));
+  if not fits then
+  begin
+    SmallStoreText(dst, x);
+    Exit;
+  end;
+  if x^.n > 2 then acc := -x^.d[2];
+  if x^.n > 1 then acc := acc * BIG_BASE - x^.d[1];
+  if x^.n > 0 then acc := acc * BIG_BASE - x^.d[0];
+  if not x^.neg then acc := -acc;
+  ClearVariantSlot(dst);
+  PVarWord(dst)^ := VT_INT64_TAG;
+  PVarWord(VarPayloadAddr(dst))^ := acc;
+end;
+
+{ |x| against |y| }
+function SmallCmpMag(x, y: PSmallBig): Integer;
+var i: Integer;
+begin
+  SmallCmpMag := 0;
+  if x^.n <> y^.n then
+  begin
+    if x^.n < y^.n then SmallCmpMag := -1 else SmallCmpMag := 1;
+    Exit;
+  end;
+  for i := x^.n - 1 downto 0 do
+    if x^.d[i] <> y^.d[i] then
+    begin
+      if x^.d[i] < y^.d[i] then SmallCmpMag := -1 else SmallCmpMag := 1;
+      Exit;
+    end;
+end;
+
+{ r := x + y, y with the sign yneg; r may be x or y }
+procedure SmallAdd(r, x, y: PSmallBig; yneg: Boolean);
+var i, n: Integer; carry, v: Int64; t: PSmallBig; neg: Boolean;
+begin
+  neg := x^.neg;
+  if x^.neg = yneg then
+  begin
+    n := x^.n;
+    if y^.n > n then n := y^.n;
+    carry := 0;
+    for i := 0 to n - 1 do
+    begin
+      v := carry;
+      if i < x^.n then v := v + x^.d[i];
+      if i < y^.n then v := v + y^.d[i];
+      carry := 0;
+      if v >= BIG_BASE then begin v := v - BIG_BASE; carry := 1; end;
+      r^.d[i] := v;
+    end;
+    r^.d[n] := carry;
+    r^.n := n + 1;
+  end
+  else
+  begin
+    if SmallCmpMag(x, y) < 0 then
+    begin
+      t := x; x := y; y := t;
+      neg := yneg;
+    end;
+    n := x^.n;
+    carry := 0;
+    for i := 0 to n - 1 do
+    begin
+      v := x^.d[i] - carry;
+      if i < y^.n then v := v - y^.d[i];
+      carry := 0;
+      if v < 0 then begin v := v + BIG_BASE; carry := 1; end;
+      r^.d[i] := v;
+    end;
+    r^.n := n;
+  end;
+  r^.neg := neg;
+  SmallTrim(r);
+end;
+
+{ q := x div y and x := x mod y, towards zero; y <> 0 is changed }
+procedure SmallDivMod(q, x, y: PSmallBig);
+var i, n, na: Integer; f, v, t, carry: Int64;
+
+  function DivBy(z: PSmallBig; by: Int64): Int64;
+  var k: Integer; rem, c, w: Int64;
+  begin
+    rem := 0;
+    for k := z^.n - 1 downto 0 do
+    begin
+      c := rem * BIG_BASE + z^.d[k];
+      w := c div by;
+      z^.d[k] := w;
+      rem := c - w * by;
+    end;
+    DivBy := rem;
+  end;
+
+begin
+  q^.n := 0;
+  q^.neg := x^.neg <> y^.neg;
+  if SmallCmpMag(x, y) < 0 then Exit;
+  n := y^.n;
+  na := x^.n;
+  if n = 1 then
+  begin
+    for i := 0 to na - 1 do q^.d[i] := x^.d[i];
+    q^.n := na;
+    x^.d[0] := DivBy(q, y^.d[0]);
+    x^.n := 1;
+  end
+  else
+  begin
+    f := BIG_BASE div (y^.d[n - 1] + 1);
+    carry := 0;
+    for i := 0 to n - 1 do
+    begin
+      v := y^.d[i] * f + carry;
+      carry := v div BIG_BASE;
+      y^.d[i] := v - carry * BIG_BASE;
+    end;
+    carry := 0;
+    for i := 0 to na - 1 do
+    begin
+      v := x^.d[i] * f + carry;
+      carry := v div BIG_BASE;
+      x^.d[i] := v - carry * BIG_BASE;
+    end;
+    x^.d[na] := carry;
+    BDivLimbs(@q^.d[0], @x^.d[0], @y^.d[0], na, n);
+    q^.n := na - n + 1;
+    x^.n := n;
+    t := DivBy(x, f);
+    { and the divisor back, for a floor }
+    t := DivBy(y, f);
+  end;
+  SmallTrim(q);
+  SmallTrim(x);
+end;
+
+{ VarBigOp for + - * and the divisions on numbers of up to 90 digits }
+function VarSmallOp(dst, a, b: Pointer; op: Integer): Boolean;
+var x, y, r: TSmallBig; one: Boolean;
+begin
+  VarSmallOp := False;
+  if not SmallFrom(a, @x) then Exit;
+  if not SmallFrom(b, @y) then Exit;
+  case op of
+    1: SmallAdd(@r, @x, @y, y.neg);
+    2: SmallAdd(@r, @x, @y, not y.neg);
+    3:
+      begin
+        r.n := 0;
+        r.neg := x.neg <> y.neg;
+        if (x.n > 0) and (y.n > 0) then
+        begin
+          BMulSchool(@r.d[0], @x.d[0], @y.d[0], x.n, y.n);
+          r.n := x.n + y.n;
+        end;
+      end;
+  else
+    begin
+      if y.n = 0 then Exit;
+      SmallDivMod(@r, @x, @y);
+      { Python's floor }
+      one := (op >= 11) and (x.n > 0) and (x.neg <> y.neg);
+      if (op = 4) or (op = 11) then
+      begin
+        if one then
+        begin
+          y.n := 1; y.d[0] := 1;
+          r.neg := True;
+          SmallAdd(@r, @r, @y, True);
+        end;
+      end
+      else
+      begin
+        if one then SmallAdd(@r, @x, @y, y.neg)
+        else r := x;
+      end;
+    end;
+  end;
+  SmallStore(dst, @r);
+  VarSmallOp := True;
+end;
+
+{ dst := a op b on the numbers themselves, for two integers of which one is
+  big; False for an operator that is not here }
+function VarBigOp(dst, a, b: Pointer; op: Integer): Boolean;
+var x, y, q, r: TBig;
+begin
+  VarBigOp := False;
+  if (op < 1) or (op > 12) then Exit;
+  if (op = 9) or (op = 10) then
+  begin
+    if VarTag(b) = VT_PROMO_INT64_TAG then Exit;
+    if op = 9 then VarStoreBig(dst, BShl(VarBig(a), PVarWord(VarPayloadAddr(b))^))
+    else VarStoreBig(dst, BShr(VarBig(a), PVarWord(VarPayloadAddr(b))^));
+    VarBigOp := True;
+    Exit;
+  end;
+  x := VarBig(a);
+  if (op >= 6) and (op <= 8) and VarIsInlineInt(b) then
+  begin
+    VarStoreBig(dst, BBitwise64(x, PVarWord(VarPayloadAddr(b))^, op - 6));
+    VarBigOp := True;
+    Exit;
+  end;
+  y := VarBig(b);
+  if (op >= 6) and (op <= 8) and VarIsInlineInt(a) then
+  begin
+    VarStoreBig(dst, BBitwise64(y, PVarWord(VarPayloadAddr(a))^, op - 6));
+    VarBigOp := True;
+    Exit;
+  end;
+  case op of
+    1: r := BAddSigned(x, y);
+    2: r := BSubSigned(x, y);
+    3: r := BMul(x, y);
+    6, 7, 8: r := BBitwise(x, y, op - 6);
+  else
+    begin
+      BDivMod(x, y, q, r);
+      if (op >= 11) and not BIsZero(r) and (x.neg <> y.neg) then
+        { Python's floor }
+        if op = 11 then q := BSubSigned(q, BFromInt(1))
+        else r := BAddSigned(r, y);
+      if (op = 4) or (op = 11) then r := q;
+    end;
+  end;
+  VarStoreBig(dst, r);
+  VarBigOp := True;
+end;
+
+{ ca * |x| + cb * |y|, which is known not to be negative }
+function BLinear(const x, y: TBig; ca, cb: Int64): TBig;
+var r: TBig; i, n: Integer; carry, v, q: Int64;
+begin
+  n := Length(x.limbs);
+  if Length(y.limbs) > n then n := Length(y.limbs);
+  SetLength(r.limbs, n);
+  r.neg := False;
+  carry := 0;
+  for i := 0 to n - 1 do
+  begin
+    v := carry;
+    if i < Length(x.limbs) then v := v + ca * x.limbs[i];
+    if i < Length(y.limbs) then v := v + cb * y.limbs[i];
+    q := v div BIG_BASE;
+    v := v - q * BIG_BASE;
+    if v < 0 then begin v := v + BIG_BASE; q := q - 1; end;
+    r.limbs[i] := v;
+    carry := q;
+  end;
+  BNorm(r);
+  BLinear := r;
+end;
+
+{ The greatest common divisor, by Lehmer's method: the quotients of Euclid's
+  algorithm are found on the two top limbs for as long as those settle them,
+  and the numbers themselves take all those steps in one pass. }
+function BGcd(const a, b: TBig): TBig;
+var x, y, q, t: TBig;
+    n: Integer;
+    xt, yt, ca, cb, cc, cd, qt, w, w2: Int64;
+begin
+  x := a; x.neg := False;
+  y := b; y.neg := False;
+  if BCmpMag(x, y) < 0 then begin t := x; x := y; y := t; end;
+  while Length(y.limbs) > 2 do
+  begin
+    n := Length(x.limbs);
+    ca := 1; cb := 0; cc := 0; cd := 1;
+    if Length(y.limbs) = n then
+    begin
+      xt := x.limbs[n - 1] * BIG_BASE + x.limbs[n - 2];
+      yt := y.limbs[n - 1] * BIG_BASE + y.limbs[n - 2];
+    end
+    else if Length(y.limbs) = n - 1 then
+    begin
+      xt := x.limbs[n - 1] * BIG_BASE + x.limbs[n - 2];
+      yt := y.limbs[n - 2];
+    end
+    else
+    begin
+      xt := 0;
+      yt := 0;
+    end;
+    while (yt + cc > 0) and (yt + cd > 0) do
+    begin
+      qt := (xt + ca) div (yt + cc);
+      if qt <> (xt + cb) div (yt + cd) then Break;
+      if qt >= BIG_BASE then Break;
+      w := ca - qt * cc;
+      w2 := cb - qt * cd;
+      if (w >= BIG_BASE) or (w <= -BIG_BASE) or (w2 >= BIG_BASE) or (w2 <= -BIG_BASE) then Break;
+      ca := cc; cc := w;
+      cb := cd; cd := w2;
+      w := xt - qt * yt;
+      xt := yt;
+      yt := w;
+    end;
+    if cb = 0 then
+    begin
+      BDivMod(x, y, q, t);
+      x := y;
+      y := t;
+    end
+    else
+    begin
+      t := BLinear(x, y, ca, cb);
+      y := BLinear(x, y, cc, cd);
+      x := t;
+    end;
+  end;
+  if not BIsZero(y) then
+  begin
+    if Length(x.limbs) > 2 then
+    begin
+      BDivMod(x, y, q, t);
+      x := y;
+      y := t;
+    end;
+    { both below 1e18 }
+    xt := x.limbs[0];
+    if Length(x.limbs) > 1 then xt := xt + x.limbs[1] * BIG_BASE;
+    yt := 0;
+    if Length(y.limbs) > 0 then yt := y.limbs[0];
+    if Length(y.limbs) > 1 then yt := yt + y.limbs[1] * BIG_BASE;
+    while yt <> 0 do begin w := xt mod yt; xt := yt; yt := w; end;
+    x := BFromInt(xt);
+  end;
+  BGcd := x;
+end;
+
+procedure PXXPromoVarFromDecimal(dst: Pointer; const s: AnsiString);
+begin
+  ClearVariantSlot(dst);
+  PVarWord(dst)^ := VT_PROMO_INT64_TAG;
+  PPromoStr(VarPayloadAddr(dst))^ := s;
+end;
+
+procedure PXXPromoVarGcd(dst, a, b: Pointer);
+begin
+  VarStoreBig(dst, BGcd(VarBig(a), VarBig(b)));
+end;
+
 function PXXPromoVarArithTry(dst, a, b: Pointer; op: Integer): Integer;
 var pa, pb, pr: array[0..1] of NativeInt;   { three promo slots }
     sp: PPromoStr; dsp: PPromoStr; tagW: PVarWord; t: AnsiString;
@@ -2239,6 +3008,15 @@ begin
     PXXPromoVarArithTry := 1;
     Exit;
   end;
+  if EitherPromoTagged(a, b) and
+     (VarIsInlineInt(a) or (VarTag(a) = VT_PROMO_INT64_TAG)) and
+     (VarIsInlineInt(b) or (VarTag(b) = VT_PROMO_INT64_TAG)) then
+    if ((op <= 5) or (op = 11) or (op = 12)) and VarSmallOp(dst, a, b, op) or
+       VarBigOp(dst, a, b, op) then
+    begin
+      PXXPromoVarArithTry := 1;
+      Exit;
+    end;
   PXXPromoInit(@pa); PXXPromoInit(@pb); PXXPromoInit(@pr);
   PXXPromoFromVariant(@pa, a);
   PXXPromoFromVariant(@pb, b);
@@ -2340,9 +3118,10 @@ begin
     promo (value > Int64 max by construction) beats any inline int. }
   if VarPromoIsPosDec(a) and VarPromoIsPosDec(b) then
     c := DecCmpPos(PPromoStr(VarPayloadAddr(a))^, PPromoStr(VarPayloadAddr(b))^)
-  else if VarPromoIsPosDec(a) and VarIsInlineInt(b) then
+  { ...where a slot holds 64 bits: on a 32-bit target 2**40 is a heap promo too }
+  else if (SizeOf(NativeInt) = 8) and VarPromoIsPosDec(a) and VarIsInlineInt(b) then
     c := 1
-  else if VarIsInlineInt(a) and VarPromoIsPosDec(b) then
+  else if (SizeOf(NativeInt) = 8) and VarIsInlineInt(a) and VarPromoIsPosDec(b) then
     c := -1
   else if VarIsInlineInt(a) and VarIsInlineInt(b) then
   begin

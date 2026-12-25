@@ -1050,23 +1050,46 @@ begin
     end;
 end;
 
+{ Counter(a=1) is Counter(dict(a=1)), OrderedDict(m, a=1) is
+  OrderedDict(dict(m, a=1)), defaultdict(f, m, a=1) is defaultdict(f, dict(m, a=1)) }
 procedure PySubKwItems(lo: Integer);
-var i, k, p, e: Integer; b: TPyTokBuf;
+var i, k, p, e, d, at, kw: Integer; b: TPyTokBuf;
 begin
   i := TokCount - 5;
   while i > lo do
   begin
     p := PySubCallAt(i, lo, 'Counter', 'collections');
     if p < 0 then p := PySubCallAt(i, lo, 'OrderedDict', 'collections');
+    if p < 0 then p := PySubCallAt(i, lo, 'defaultdict', 'collections');
     if p > 0 then
-      if (Tokens[p].Kind = tkLParen) and (Tokens[p + 1].Kind = tkIdent) and (Tokens[p + 2].Kind = tkAssign) then
+      if Tokens[p].Kind = tkLParen then
       begin
         e := PySubClose(p);
-        PyTbInit(b);
-        PyTbAdd(b, tkIdent, 'dict', Tokens[p].Line);
-        for k := p to e do PyTbTok(b, Tokens[k]);
-        RemoveTokens(p + 1, e - p - 1);
-        PyTbInsert(p + 1, b);
+        at := p + 1;
+        kw := -1;
+        d := 0;
+        for k := p + 1 to e - 1 do
+        begin
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          if (d = 0) and (kw < 0) then
+          begin
+            if (Tokens[k].Kind = tkComma) and (at = p + 1) and PyNcIs(p - 1, 'defaultdict') then at := k + 1;
+            if (k = p + 1) or (Tokens[k - 1].Kind = tkComma) then
+              if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) or
+                 (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then kw := k;
+          end;
+        end;
+        if (kw >= 0) and not (PyNcIs(p - 1, 'Counter') and (kw > at)) and
+           not (PyNcIs(p - 1, 'defaultdict') and (at = p + 1)) then
+        begin
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, 'dict', Tokens[p].Line);
+          PyTbAdd(b, tkLParen, '', Tokens[p].Line);
+          for k := at to e do PyTbTok(b, Tokens[k]);
+          RemoveTokens(at, e - at);
+          PyTbInsert(at, b);
+        end;
       end;
     Dec(i);
   end;

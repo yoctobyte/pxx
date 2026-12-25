@@ -1,0 +1,27 @@
+# characters of long non-ASCII strings, and inserting into lists
+import random
+random.seed(8)
+base = "aé€😀b c\n"
+def ref(s): return [c for c in s]
+for t in range(300):
+    s = "".join(random.choice(base) for i in range(random.choice([5, 60, 63, 64, 65, 127, 128, 129, 200, 700])))
+    r = ref(s); n = len(r)
+    assert len(s) == n
+    q = "".join(random.choice(base) for i in range(150)); rq = ref(q)
+    for j in range(40):
+        i = random.randrange(-n, n); assert s[i] == r[i]
+        a = random.randrange(-n - 3, n + 3); b = random.randrange(-n - 3, n + 3)
+        assert s[a:b] == "".join(r[a:b]) and s[a:] == "".join(r[a:])
+        assert q[j] == rq[j]
+        c = random.choice(base); f = s.find(c, i % n)
+        assert f == next((z for z in range(i % n, n) if r[z] == c), -1)
+        assert s.rfind(c) == max((z for z in range(n) if r[z] == c), default=-1)
+    s2 = s; s += "é"; assert len(s) == n + 1 and s[-1] == "é" and len(s2) == n and s2 == "".join(r)
+    try: s2[n]; print("no")
+    except IndexError: pass
+print("ok")
+u = "é" * 200
+for i in range(5): u += "x"; assert len(u) == 201 + i and u[200 + i] == "x"
+l = []
+for i in range(50): l.insert(i // 2, i); l.insert(-1, i); l.insert(99, i)
+print(l)

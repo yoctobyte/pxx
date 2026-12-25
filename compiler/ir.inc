@@ -12028,10 +12028,16 @@ begin
   if n = 1 then rest := op[0]
   else
   begin
-    { a character pair has no string to start from }
-    if (IntToTypeKind(ASTTk[op[n - 1]]) = tyChar) and (IntToTypeKind(ASTTk[op[n - 2]]) = tyChar) then Exit;
     rest := op[n - 1];
-    for i := n - 2 downto 0 do
+    i := n - 2;
+    { a character pair has no string to start from: an empty one }
+    if (IntToTypeKind(ASTTk[op[n - 1]]) = tyChar) and (IntToTypeKind(ASTTk[op[n - 2]]) = tyChar) then
+    begin
+      rest := AllocNode(AN_STR_LIT);
+      ASTSOffset[rest] := 0; ASTSLen[rest] := 0; ASTTk[rest] := Ord(tyString);
+      i := n - 1;
+    end;
+    for i := i downto 0 do
     begin
       r := AllocNode(AN_BINOP);
       ASTIVal[r] := Ord(tkPlus); ASTTk[r] := Ord(tyAnsiString);

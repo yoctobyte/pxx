@@ -1,0 +1,101 @@
+# arithmetic, bit operations, conversions and gcd on integers of any size
+seed = 12345
+
+def rnd(n):
+    global seed
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return (seed >> 8) % n
+
+def big(limbs):
+    parts = []
+    for i in range(limbs):
+        k = rnd(6)
+        if k == 0:
+            parts.append("000000000")
+        elif k == 1:
+            parts.append("999999999")
+        elif k == 2:
+            parts.append("000000001")
+        elif k == 3:
+            parts.append("500000000")
+        else:
+            parts.append("%05d%04d" % (rnd(100000), rnd(10000)))
+    v = int("".join(parts))
+    if rnd(3) == 0:
+        v = -v
+    return v
+
+def show(tag, v):
+    s = str(v)
+    h = 0
+    for i in range(0, len(s), 9):
+        h = (h * 1000003 + hash(s[i:i+9] == "") + int("0" + s[i:i+9].replace("-", ""))) % 1000000007
+    return tag + str(len(s)) + ":" + str(h) + ("-" if v < 0 else "+")
+
+for t in range(500):
+    if t % 25 == 0:
+        a = big(rnd(200) + 1)
+        b = big(rnd(200) + 1)
+    else:
+        a = big(rnd(12) + 1)
+        b = big(rnd(8) + 1)
+    k = rnd(200) if t % 9 else rnd(3000)
+    out = [show("*", a * b), show("+", a + b), show("-", a - b), show("&", a & b), show("|", a | b), show("^", a ^ b),
+           show("<", a << k), show(">", a >> k), show("s", a * a)]
+    if b != 0:
+        q = a // b
+        r = a % b
+        out.append(show("/", q))
+        out.append(show("%", r))
+        if q * b + r != a:
+            print("BAD", a, b)
+    x = hex(a)
+    y = oct(b)
+    out.append(str(len(x)) + x[-6:] + y[-5:] + bin(b)[-7:])
+    if int(x, 16) != a or int(y, 8) != b or int(str(a)) != a:
+        print("BAD2", a, b)
+    print(t, *out)
+from math import gcd, lcm
+for t in range(200):
+    g = big(rnd(9) + 1)
+    a = big(rnd(30) + 1) * g
+    b = big(rnd(30) + 1) * g
+    if t % 7 == 0:
+        a, b = b * 3 + 1, b
+    if t % 11 == 0:
+        b = rnd(1000)
+    d = gcd(a, b)
+    print(t, show("g", d), show("l", lcm(a, b)))
+f0, f1 = 0, 1
+for i in range(3000):
+    f0, f1 = f1, f0 + f1
+print(gcd(f0, f1), gcd(f1 * f0, f0 * 77) // f0, gcd(2**63, 2**64), gcd(-2**63, 0), gcd(0, 0), gcd(2**100, 6))
+def h(n):
+    s = str(n)
+    r = 0
+    for c in s:
+        r = (r * 31 + ord(c)) % 1000000007
+    return r, len(s)
+a = 3 ** 4000
+b = 7 ** 3000
+print(h(a & b), h(a | b), h(a ^ b), h(-a & b), h(~a), h(-a ^ -b))
+print(len(hex(a)), hex(a)[:20], hex(a)[-20:], len(bin(b)), oct(b)[-30:])
+print(a.bit_length(), h(int(hex(a), 16)), int(hex(b), 16) == b)
+print((1 << 5000) & 1, (1 << 5000) | 1 == (1 << 5000) + 1)
+print(h((1 << 9000) >> 100), h(-(1 << 9000) - 1 >> 100), h(a.to_bytes(1000, "big")[5]), int.from_bytes(a.to_bytes(1000, "little"), "little") == a)
+bad = 0
+for i in range(0, 10000):
+    v = i * 100000 + 9999 - i
+    t = 10 ** 27 + v
+    if str(t)[-9:] != "%09d" % v:
+        bad += 1
+    if int(str(t)) - 10 ** 27 != v:
+        bad += 1
+print(bad, 10 ** 27 + 99999999, 10 ** 36 + 100000000, 2 ** 200, -3 ** 77)
+print(10**18, 10**19, 10**40, type(10**30), 10**19 // 10, [10 ** k for k in (17,18,19,20)], (-10)**21, 10**0)
+k = 25
+d = {10 ** k: 1}
+print(d[10 ** 25], 10 ** k == 10 ** 25, 10 ** k - 1, hash(10 ** k) == hash(10 ** 25))
+print(hash((3,1,2,1)), hash(()), hash((1,)), hash((1.5,(2,3),None,-1)), hash((2**70,True)))
+d={(i,j):i*j for i in range(300) for j in range(300)}
+print(len(d), d[(7,8)], sum(d.values()), (299,299) in d, (300,1) in d)

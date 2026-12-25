@@ -174,6 +174,7 @@ const
   { iter(f, sentinel): f() until it answers the sentinel; FSrc = [f, sentinel] }
   PYITER_K_FILE   = 14;   { a file, by line }
   PYITER_K_CALL   = 13;
+  PYITER_K_DICT   = 15;   { a dict's keys: FObj the dict, FPos the slot, FStart its length then }
 
 type
   TPyVarRec = record
@@ -480,7 +481,10 @@ type
       default and return THAT — the returned slot is the one now in the dict,
       which is what makes `d.setdefault(k, ...)[k2] = v` mutate the dict rather
       than a throwaway copy. }
-    function setdefault(const k: Variant; const d: Variant): Variant;
+    function setdefault(const k: Variant; const d: Variant): Variant; overload;
+    function setdefault(const k: Variant): Variant; overload;
+    function fromkeys(const src: Variant): TPyDict; overload;
+    function fromkeys(const src, v: Variant): TPyDict; overload;
     { dict.clear() — Python's, and what a tkinter application calls on a
       widget's `children` after destroying them. }
     procedure clear;
@@ -896,6 +900,8 @@ type
     constructor Create(n: Integer); overload;
     function count: Integer; overload;
     function count(const v: Variant): Integer; overload;   { Python's: of a byte or a run of them }
+    function count(const v, start: Variant): Integer; overload;
+    function count(const v, start, stop: Variant): Integer; overload;
     { see TPyList.at — bytearrays have no Python .get either }
     function at(i: Integer): Integer;
     procedure put(i: Integer; v: Integer);
@@ -915,7 +921,7 @@ type
       avoided. }
     procedure append(v: Integer);
     { bytes.hex() — the lowercase two-digit-per-byte form, '' for empty. }
-    function hex: AnsiString;
+    function hex: AnsiString; overload;
     { bytes.find(sub[, start]) — index of the sub-bytes at/after start (0), or -1. }
     function find(sub: TPyBytes): Integer; overload;
     function find(sub: TPyBytes; const start: Variant): Integer; overload;
@@ -989,10 +995,10 @@ type
     function rsplit(const sep: Variant = 0; maxsplit: Int64 = -1): TPyList; overload;
     function splitlines: TPyList; overload;
     function splitlines(keepends: Boolean): TPyList; overload;
-    function partition(sep: TPyBytes): TPyList;
-    function rpartition(sep: TPyBytes): TPyList;
-    function removeprefix(prefix: TPyBytes): TPyBytes;
-    function removesuffix(suffix: TPyBytes): TPyBytes;
+    function partition(sep: TPyBytes): TPyList; overload;
+    function rpartition(sep: TPyBytes): TPyList; overload;
+    function removeprefix(prefix: TPyBytes): TPyBytes; overload;
+    function removesuffix(suffix: TPyBytes): TPyBytes; overload;
     function ljust(width: Int64): TPyBytes; overload;
     function ljust(width: Int64; fillbyte: TPyBytes): TPyBytes; overload;
     function rjust(width: Int64): TPyBytes; overload;
@@ -1016,7 +1022,56 @@ type
     function join(const parts: Variant): TPyBytes; overload;
     { .translate(table): table is 256 bytes mapping each byte value. A table of
       any other length is a ValueError in CPython. }
-    function translate(table: TPyBytes): TPyBytes;
+    function translate(table: TPyBytes): TPyBytes; overload;
+    function translate(const table, delete: Variant): TPyBytes; overload;
+    function maketrans(const frm, &to: Variant): TPyBytes;
+    function hex(const sep: Variant): AnsiString; overload;
+    function hex(const sep: Variant; bytes_per_sep: Int64): AnsiString; overload;
+    function expandtabs(tabsize: Int64 = 8): TPyBytes;
+    function istitle: Boolean;
+    { bytearray's }
+    function insert(i: Int64; const v: Variant): Variant;
+    function pop: Variant; overload;
+    function pop(i: Int64): Variant; overload;
+    function remove(const v: Variant): Variant;
+    function reverse: Variant;
+    function clear: Variant;
+    function copy: TPyBytes;
+    function resize(size: Int64): Variant;
+    { The same methods for arguments of any type: a number to look for, a tuple
+      of prefixes, and an error for what does not fit. A call by name takes
+      these (PyMethTakesAny). }
+    function find(const sub: Variant): Integer; overload;
+    function find(const sub, start: Variant): Integer; overload;
+    function find(const sub, start, stop: Variant): Integer; overload;
+    function rfind(const sub: Variant): Integer; overload;
+    function rfind(const sub, start: Variant): Integer; overload;
+    function rfind(const sub, start, stop: Variant): Integer; overload;
+    function index(const sub: Variant): Integer; overload;
+    function index(const sub, start: Variant): Integer; overload;
+    function index(const sub, start, stop: Variant): Integer; overload;
+    function rindex(const sub: Variant): Integer; overload;
+    function rindex(const sub, start: Variant): Integer; overload;
+    function rindex(const sub, start, stop: Variant): Integer; overload;
+    function startswith(const fix: Variant): Boolean; overload;
+    function startswith(const fix, start: Variant): Boolean; overload;
+    function startswith(const fix, start, stop: Variant): Boolean; overload;
+    function endswith(const fix: Variant): Boolean; overload;
+    function endswith(const fix, start: Variant): Boolean; overload;
+    function endswith(const fix, start, stop: Variant): Boolean; overload;
+    function strip(const chars: Variant): TPyBytes; overload;
+    function lstrip(const chars: Variant): TPyBytes; overload;
+    function rstrip(const chars: Variant): TPyBytes; overload;
+    function replace(const old_, new_: Variant): TPyBytes; overload;
+    function replace(const old_, new_: Variant; count: Int64): TPyBytes; overload;
+    function partition(const sep: Variant): TPyList; overload;
+    function rpartition(const sep: Variant): TPyList; overload;
+    function removeprefix(const prefix: Variant): TPyBytes; overload;
+    function removesuffix(const suffix: Variant): TPyBytes; overload;
+    function ljust(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+    function rjust(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+    function center(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+    procedure extend(const src: Variant); overload;
     function isdigit: Boolean;
     function isalpha: Boolean;
     function isalnum: Boolean;
@@ -3732,6 +3787,8 @@ function callable(const v: Variant): Boolean;
   by an integer key. }
 { slice(a, b, c), for obj[a:b:c] on a user class }
 function pyslice_obj(const a, b, c: Variant): Variant;
+function PyDunderOf(const v: Variant; const name: AnsiString): Boolean;
+function PyDunderByName(const v: Variant; const name: AnsiString; args: TPyList; var res: Variant): Boolean;
 function pyvar_getitem(const v: Variant; const key: Variant): Variant;
 { str()/print() of a user class instance; 'None' for a nil handle. }
 function pyobj_str_of(o: TObject): AnsiString;
@@ -3868,6 +3925,8 @@ function pystr_find_from(const s: AnsiString; const sub: AnsiString; start: Inte
   the EMPTY string, unlike isspace/isdigit/isalpha which answer False, because
   "all characters are ascii" is vacuously true where "is a digit" is not.
   feature-nilpy-str-surface-gaps-2026-08-09 }
+function PyStrByteOfChar(const s: AnsiString; ci: Integer): Integer;
+function PyStrCharOfByte(const s: AnsiString; bi: Integer): Integer;
 function pystr_isascii(const s: AnsiString): Boolean;
 function pystr_isprintable(const s: AnsiString): Boolean;
 { str.maketrans(frm, to) — CPython's table is a DICT keyed by the ORDINAL of
@@ -4628,10 +4687,103 @@ end;
   answer — so the flag is deliberately a separate change.
   feature-nilpy-text-string-kind }
 
+{ Where the characters of the last few long non-ASCII strings are: the byte of
+  every 64th one. s[i], a slice, find and len each walked the text from its
+  start, so a loop over a text of 60000 bytes with one accented letter took 7
+  seconds. The string is held, so its address stays its own and it is copied
+  before a change. }
+{$ifndef PXX_PLATFORM_ESP}
+const
+  PYUIX_MIN = 128;                       { bytes: a shorter one is walked }
+var
+  PyUixStr: array[0..1] of AnsiString;
+  PyUixAt: array[0..1] of array of Integer;
+  PyUixLen: array[0..1] of Integer;      { characters }
+  PyUixLast: Integer;
+  {$ifdef PXX_THREADSAFE}
+  PyUixLock: LongInt;
+  {$endif}
+
+procedure PyUixBuild(const s: AnsiString; e: Integer);
+var i, c: Integer;
+begin
+  PyUixStr[e] := s;
+  SetLength(PyUixAt[e], Length(s) div 64 + 2);
+  c := 0;
+  for i := 1 to Length(s) do
+    if (Ord(s[i]) and $C0) <> $80 then
+    begin
+      if (c and 63) = 0 then PyUixAt[e][c shr 6] := i;
+      Inc(c);
+    end;
+  PyUixLen[e] := c;
+end;
+
+{ what 0: how many characters; 1: the byte of character x; 2: the character that
+  byte x is in. False: count them yourself. }
+function PyUixAsk(const s: AnsiString; what, x: Integer; out res: Integer): Boolean;
+var e, i, lo, hi, m, n: Integer;
+begin
+  Result := False;
+  n := Length(s);
+  if n < PYUIX_MIN then Exit;
+  {$ifdef PXX_THREADSAFE}
+  if InterLockedExchange(PyUixLock, 1) <> 0 then Exit;
+  {$endif}
+  e := PyUixLast;
+  if Pointer(PyUixStr[e]) <> Pointer(s) then
+  begin
+    e := 1 - e;
+    if Pointer(PyUixStr[e]) <> Pointer(s) then PyUixBuild(s, e);
+    PyUixLast := e;
+  end;
+  Result := True;
+  if what = 0 then res := PyUixLen[e]
+  else if what = 1 then
+  begin
+    if x >= PyUixLen[e] then res := n + 1
+    else
+    begin
+      i := PyUixAt[e][x shr 6];
+      m := x and 63;
+      while m > 0 do
+      begin
+        Inc(i);
+        while (Ord(s[i]) and $C0) = $80 do Inc(i);
+        Dec(m);
+      end;
+      res := i;
+    end;
+  end
+  else if PyUixLen[e] = 0 then res := 0
+  else
+  begin
+    { the last mark at or before x, then the characters that begin after it }
+    lo := 0;
+    hi := (PyUixLen[e] - 1) shr 6;
+    while lo < hi do
+    begin
+      m := (lo + hi + 1) shr 1;
+      if PyUixAt[e][m] <= x then lo := m else hi := m - 1;
+    end;
+    m := lo shl 6;
+    for i := PyUixAt[e][lo] to x - 1 do
+      if (Ord(s[i]) and $C0) <> $80 then Inc(m);
+    res := m;
+  end;
+  {$ifdef PXX_THREADSAFE}
+  InterLockedExchange(PyUixLock, 0);
+  {$endif}
+end;
+{$endif}
+
 function PyStrCharLen(const s: AnsiString): Integer;
 var i, n: Integer;
 begin
   if pystr_isascii(s) then begin PyStrCharLen := Length(s); Exit; end;
+  {$ifndef PXX_PLATFORM_ESP}
+  if PyUixAsk(s, 0, 0, n) then begin PyStrCharLen := n; Exit; end;
+  {$endif}
   n := 0;
   for i := 1 to Length(s) do
     if (Ord(s[i]) and $C0) <> $80 then Inc(n);
@@ -4651,6 +4803,9 @@ begin
     if ci > n then PyStrByteOfChar := n + 1 else PyStrByteOfChar := ci + 1;
     Exit;
   end;
+  {$ifndef PXX_PLATFORM_ESP}
+  if PyUixAsk(s, 1, ci, c) then begin PyStrByteOfChar := c; Exit; end;
+  {$endif}
   c := 0;
   for i := 1 to n do
     if (Ord(s[i]) and $C0) <> $80 then
@@ -4666,6 +4821,10 @@ function PyStrCharOfByte(const s: AnsiString; bi: Integer): Integer;
 var i, c: Integer;
 begin
   if pystr_isascii(s) then begin PyStrCharOfByte := bi - 1; Exit; end;
+  {$ifndef PXX_PLATFORM_ESP}
+  if (bi >= 1) and (bi <= Length(s) + 1) then
+    if PyUixAsk(s, 2, bi, c) then begin PyStrCharOfByte := c; Exit; end;
+  {$endif}
   c := 0;
   for i := 1 to bi - 1 do
     if (Ord(s[i]) and $C0) <> $80 then Inc(c);
@@ -9312,9 +9471,8 @@ begin
   else
     cn := PyVarTypeNameOf(v);
   { ...a METHOD of a builtin str / number / container, read as a value:
-    `f = s.upper`, `getattr(d, "keys")`. Dunders stay refused -- they are
-    the operators, not something a program takes the value of here. }
-  if (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) then
+    `f = s.upper`, `getattr(d, "keys")`, `s.__contains__`. }
+  if (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) or PyDunderOf(v, name) then
   begin
     PyBuiltinMethodNew(v, name, Result);
     Exit;
@@ -10481,17 +10639,12 @@ begin
   Result := it;
 end;
 
+function PyIterOfDict(d: TPyDict): TPyIter; forward;
+
 function iter(d: TPyDict): TPyIter; overload;
-var ks: TPyList;
 begin
-  { pyiter_of_list RETAINS its list, and both lists here are freshly
-    constructed (keylist builds one), so the iterator must end up the only
-    owner: build, hand over, drop ours. Without the release `iter(d)` leaked
-    the key snapshot once per call. }
-  if d = nil then ks := TPyList.Create
-  else ks := d.keylist;
-  Result := pyiter_of_list(ks);
-  PXXObjRelease(Pointer(ks));
+  if d = nil then Result := PyIterAdoptList(TPyList.Create)
+  else Result := PyIterOfDict(d);
 end;
 
 function iter(b: TPyBytes): TPyIter; overload;
@@ -11388,9 +11541,27 @@ begin
   FLen := FLen - 1;
 end;
 
+{ The n bytes at p go 16 up. A block move to a higher overlapping address runs
+  byte by byte on x86-64; by way of a buffer both halves are fast ones. }
+procedure PyItemsUp(p: NativeInt; n: Integer);
+{$ifndef PXX_PLATFORM_ESP}
+var k: Integer; buf: array[0..255] of Int64;
+{$endif}
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  while n > 2048 do
+  begin
+    k := n - 2048;
+    Move(PByte(p + k)^, buf, 2048);
+    Move(buf, PByte(p + k + 16)^, 2048);
+    n := k;
+  end;
+  {$endif}
+  if n > 0 then Move(PByte(p)^, PByte(p + 16)^, n);
+end;
+
 function TPyList.insert(i: Integer; const v: Variant): Variant;
 var
-  k: Integer;
   src, dst: PPyVarRec;
 begin
   Result := pynone;   { Python's in-place mutators return None }
@@ -11400,13 +11571,7 @@ begin
   if i > FLen then i := FLen;
   if FIdx <> nil then PyListIdxDrop(Self);
   PyListGrow(Self, FLen + 1);
-  for k := FLen - 1 downto i do
-  begin
-    src := PPyVarRec(NativeInt(FItems) + k * 16);
-    dst := PPyVarRec(NativeInt(FItems) + (k + 1) * 16);
-    dst^.VType := src^.VType;
-    dst^.Payload := src^.Payload;
-  end;
+  PyItemsUp(NativeInt(FItems) + i * 16, (FLen - i) * 16);
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FItems) + i * 16);
   { the shift loop above left a DUPLICATE of the old slot i one place up, so
@@ -11553,7 +11718,7 @@ end;
 function PySortOrderFast(keys: TPyList; reverse: Boolean; idx: Pointer; n: Integer): Boolean;
 var items, p: PPyVarRec; buf, src, dst, sw, a, b, aEnd, bEnd, d: PPySortCell;
     i, c, kind, width, lo, mid, hi: Integer; v: Int64;
-    sa, sb: PPySortStr; takeB, seqs: Boolean;
+    sa, sb: PPySortStr; takeB, seqs, up, down: Boolean;
 begin
   Result := False;
   { two cells a key: not on a small heap, and no gain on a short list }
@@ -11568,6 +11733,7 @@ begin
   if kind = 0 then Exit;
   GetMem(buf, 2 * n * SizeOf(TPySortCell));
   src := buf;
+  up := True; down := True;
   for i := 0 to n - 1 do
   begin
     p := @items[i];
@@ -11580,8 +11746,24 @@ begin
     { `not` turns the order round and leaves equal keys equal, so reverse is
       stable too }
     if reverse then v := not v;
+    if i > 0 then
+    begin
+      if v <= src[i - 1].K then
+        if (v < src[i - 1].K) or seqs or (kind = 3) then up := False;
+      if v >= src[i - 1].K then down := False;
+    end;
     src[i].K := v;
     src[i].I := i;
+  end;
+  { in order already, or in the opposite order }
+  if up or down then
+  begin
+    for i := 0 to n - 1 do
+      if up then PInteger(NativeInt(idx) + i * 4)^ := i
+      else PInteger(NativeInt(idx) + i * 4)^ := n - 1 - i;
+    FreeMem(buf);
+    Result := True;
+    Exit;
   end;
   dst := @buf[n];
   width := 1;
@@ -12312,8 +12494,9 @@ begin
     Result := pycomplex_eq(cp, cq);
     Exit;
   end;
-  { a big int against a float: exactly }
-  if ((p^.VType = 8193) and (q^.VType = 3)) or ((p^.VType = 3) and (q^.VType = 8193)) then
+  { a big int against a float: exactly. Against an int too: where a word has 32
+    bits, 2**40 is either }
+  if ((p^.VType = 8193) and (q^.VType in [1, 2, 3, 4])) or ((p^.VType in [1, 2, 3, 4]) and (q^.VType = 8193)) then
   begin
     Result := PXXPromoVarCmpTry(p, q, 1) = 2;
     Exit;
@@ -12935,8 +13118,14 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
+procedure PyDictSameKind(d, like: TPyDict);
+begin
+  d.FHasFactory := like.FHasFactory;
+  if like.FHasFactory then d.FDefFactory := like.FDefFactory;
+  d.FOrdered := like.FOrdered;
+end;
+
 function pydict_or(a: TPyDict; b: TPyDict): TPyDict;
-var i: Integer; keys: TPyList;
 begin
   if (a <> nil) and (b <> nil) and a.FCounterMode and b.FCounterMode then
   begin
@@ -12944,20 +13133,11 @@ begin
     Exit;
   end;
   Result := TPyDict.Create;
-  if a <> nil then
-  begin
-    keys := a.keylist;
-    for i := 0 to keys.count - 1 do
-      Result.store(keys.at(i), a.fetch(keys.at(i)));
-    PXXObjRelease(Pointer(keys));   { keylist constructs a fresh list }
-  end;
-  if b <> nil then
-  begin
-    keys := b.keylist;
-    for i := 0 to keys.count - 1 do
-      Result.store(keys.at(i), b.fetch(keys.at(i)));
-    PXXObjRelease(Pointer(keys));
-  end;
+  { a defaultdict or an OrderedDict stays one, the left one first }
+  if (b <> nil) and not b.FCounterMode then PyDictSameKind(Result, b);
+  if (a <> nil) and (a.FHasFactory or a.FOrdered) then PyDictSameKind(Result, a);
+  PyDictAddAll(Result, a);
+  PyDictAddAll(Result, b);
 end;
 
 { `v in container` where the container is a VARIANT (its type is only known at
@@ -13072,6 +13252,56 @@ begin
   kargs.append(k);
   e.argsv := kargs;
   raise e;
+end;
+
+procedure PyDictAddOne(dst: TPyDict; k, v: Variant);
+begin
+  dst.store(k, v);
+end;
+
+{ Every entry of src into dst. Into an empty dict it is a copy of the storage,
+  the index included: nothing is hashed or compared. }
+procedure PyDictAddAll(dst, src: TPyDict);
+var i, cap: Integer;
+begin
+  if (dst = nil) or (src = nil) or (dst = src) or (src.FLen = 0) then Exit;
+  if (dst.FLen = 0) and (src.FTop = src.FLen) and (dst.FIsVars = False) and
+     (PPyVarRec(@dst.FViews)^.VType = 0) then
+  begin
+    cap := src.FCap;
+    if dst.FKeys <> nil then FreeMem(dst.FKeys);
+    if dst.FVals <> nil then FreeMem(dst.FVals);
+    if dst.FHash <> nil then FreeMem(dst.FHash);
+    GetMem(dst.FKeys, cap * 16);
+    GetMem(dst.FVals, cap * 16);
+    GetMem(dst.FHash, src.FHashCap * 4);
+    Move(PByte(src.FHash)^, PByte(dst.FHash)^, src.FHashCap * 4);
+    for i := 0 to src.FTop - 1 do
+    begin
+      PyVarSlotInit(PPyVarRec(NativeInt(dst.FKeys) + i * 16), PPyVarRec(NativeInt(src.FKeys) + i * 16));
+      PyVarSlotInit(PPyVarRec(NativeInt(dst.FVals) + i * 16), PPyVarRec(NativeInt(src.FVals) + i * 16));
+    end;
+    if cap > src.FTop then
+    begin
+      FillChar(PByte(NativeInt(dst.FKeys) + src.FTop * 16)^, (cap - src.FTop) * 16, 0);
+      FillChar(PByte(NativeInt(dst.FVals) + src.FTop * 16)^, (cap - src.FTop) * 16, 0);
+    end;
+    dst.FCap := cap;
+    dst.FHashCap := src.FHashCap;
+    dst.FFill := src.FFill;
+    dst.FHead := 0;
+    dst.FTop := src.FTop;
+    dst.FLen := src.FLen;
+    Exit;
+  end;
+  { a key's own __eq__ may change src meanwhile: its bounds are read each time }
+  i := 0;
+  while i < src.FTop do
+  begin
+    if PPyVarRec(NativeInt(src.FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      PyDictAddOne(dst, PVariant(NativeInt(src.FKeys) + i * 16)^, PVariant(NativeInt(src.FVals) + i * 16)^);
+    Inc(i);
+  end;
 end;
 
 constructor TPyDict.Create;
@@ -13275,8 +13505,8 @@ begin
   else if (p^.VType = 7) and (p^.Payload <> 0) and
           (TObject(Pointer(NativeInt(p^.Payload))) is TPyList) then
   begin
-    { sequence hash over the elements, seeded by the length — the same shape
-      CPython uses for tuples, and consistent with PyVarEq's element-wise
+    { sequence hash over the elements: the numbers CPython has for a tuple (its
+      published xxHash variant) on a 64-bit machine, and consistent with PyVarEq's element-wise
       compare. Recurses, so a nested tuple key hashes by its contents too. }
     ol := TObject(Pointer(NativeInt(p^.Payload)));
     h := NativeUInt(TPyList(ol).FLen) * NativeUInt($9E3779B97F4A7C15);
@@ -13285,6 +13515,17 @@ begin
     if TPyList(ol).FKind = PYSEQ_FROZENSET then
       for k := 0 to Integer(TPyList(ol).FLen) - 1 do
         h := h + PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16))
+    else if SizeOf(NativeUInt) = 8 then
+    begin
+      h := NativeUInt(2870177450012600261);
+      for k := 0 to Integer(TPyList(ol).FLen) - 1 do
+      begin
+        h := h + PyVarHashRaw(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)) * NativeUInt($C2B2AE3D27D4EB4F);
+        h := ((h shl 31) or (h shr 33)) * NativeUInt($9E3779B185EBCA87);
+      end;
+      h := h + (NativeUInt(TPyList(ol).FLen) xor (NativeUInt(2870177450012600261) xor NativeUInt(3527539)));
+      if h = not NativeUInt(0) then h := 1546275796;
+    end
     else
       for k := 0 to Integer(TPyList(ol).FLen) - 1 do
         h := (h xor PyVarHashKey(PPyVarRec(NativeInt(TPyList(ol).FItems) + k * 16)))
@@ -13998,8 +14239,22 @@ begin
   Result := copy;
 end;
 
+function TPyDict.setdefault(const k: Variant): Variant; overload;
+begin
+  Result := setdefault(k, pynone);
+end;
+
+function TPyDict.fromkeys(const src: Variant): TPyDict; overload;
+begin
+  Result := pydict_fromkeys(src);
+end;
+
+function TPyDict.fromkeys(const src, v: Variant): TPyDict; overload;
+begin
+  Result := pydict_fromkeys(src, v);
+end;
+
 function TPyDict.copy: TPyDict;
-var ks, vs: TPyList; i: Integer;
 begin
   Result := TPyDict.Create;
   Result.FCounterMode := FCounterMode;
@@ -14010,15 +14265,7 @@ begin
     Result.FDefFactory := FDefFactory;
   end;
   Result.FOrdered := FOrdered;
-  ks := keylist;
-  vs := vallist;
-  for i := 0 to ks.count - 1 do Result.store(ks.at(i), vs.at(i));
-  { store() copies each element out, so both snapshots are pure temporaries.
-    Measured 2026-09-14: 1168 bytes per call on a 32-entry dict -- the SAME
-    number dict(d) leaked before 88a55bb9f fixed it, because d.copy() is a
-    DIFFERENT function reaching the same operation. }
-  PXXObjRelease(Pointer(ks));
-  PXXObjRelease(Pointer(vs));
+  PyDictAddAll(Result, Self);
 end;
 
 function TPyDict.popitem: TPyList;
@@ -15112,15 +15359,10 @@ begin
     Result := x;
     Exit;
   end;
-  u := pyabs_v(a);
-  v := pyabs_v(b);
-  while VarIsPromo(v) or (pyvar_to_int(v) <> 0) do
-  begin
-    w := pyfloormod_v(u, v);
-    u := v;
-    v := w;
-  end;
-  Result := u;
+  u := a;
+  v := b;
+  PXXPromoVarGcd(@w, @u, @v);
+  Result := w;
 end;
 
 function pymath_gcd(const a, b, c, d, e, f: Variant): Variant;
@@ -15746,17 +15988,8 @@ begin
 end;
 
 procedure pydict_merge(dst: TPyDict; src: TPyDict);
-var kl, vl: TPyList; i: Integer;
 begin
-  if (dst = nil) or (src = nil) then Exit;
-  kl := src.keylist;
-  vl := src.vallist;
-  for i := 0 to kl.count - 1 do dst.store(kl.at(i), vl.at(i));
-  { keylist/vallist CONSTRUCT their lists (see dict()); releasing them is the
-    caller's job. Unreleased, every `f(**d)` forward leaked both -- this is
-    the merge the forwarder's hoisted kwargs copy goes through. }
-  PXXObjRelease(Pointer(kl));
-  PXXObjRelease(Pointer(vl));
+  PyDictAddAll(dst, src);
 end;
 
 procedure pydict_merge_any(dst: TPyDict; const src: Variant);
@@ -16001,6 +16234,7 @@ var ks, vs: TPyList; i: Integer; k: Variant;
 begin
   Result := pynone;   { Python's in-place mutators return None }
   if d = nil then exit;
+  if not FCounterMode then begin PyDictAddAll(Self, d); Exit; end;
   ks := d.keylist;
   vs := d.vallist;
   for i := 0 to ks.count - 1 do
@@ -16916,24 +17150,36 @@ begin
       PyListPushPair(Result, PPyVarRec(NativeInt(FKeys) + i * 16), PPyVarRec(NativeInt(FVals) + i * 16));
 end;
 
-function TPyDict.keylist: TPyList;
-var i: Integer;
+{ the keys, or the values, as a new list }
+function PyDictSlots(d: TPyDict; items: Pointer): TPyList;
+var i, n: Integer; k, src: NativeInt;
 begin
   Result := TPyList.Create;
-  pylist_reserve(Result, FLen);
-  for i := 0 to FTop - 1 do
-    if PPyVarRec(NativeInt(FKeys) + i * 16)^.VType <> PYDICT_HOLE then
-      Result.append(PVariant(NativeInt(FKeys) + i * 16)^);
+  pylist_reserve(Result, d.FLen);
+  n := 0;
+  k := NativeInt(d.FKeys);
+  src := NativeInt(items);
+  for i := 0 to d.FTop - 1 do
+  begin
+    if PPyVarRec(k)^.VType <> PYDICT_HOLE then
+    begin
+      PyVarSlotInit(PPyVarRec(NativeInt(Result.FItems) + n * 16), PPyVarRec(src));
+      Inc(n);
+    end;
+    k := k + 16;
+    src := src + 16;
+  end;
+  Result.FLen := n;
+end;
+
+function TPyDict.keylist: TPyList;
+begin
+  Result := PyDictSlots(Self, FKeys);
 end;
 
 function TPyDict.vallist: TPyList;
-var i: Integer;
 begin
-  Result := TPyList.Create;
-  pylist_reserve(Result, FLen);
-  for i := 0 to FTop - 1 do
-    if PPyVarRec(NativeInt(FKeys) + i * 16)^.VType <> PYDICT_HOLE then
-      Result.append(PVariant(NativeInt(FVals) + i * 16)^);
+  Result := PyDictSlots(Self, FVals);
 end;
 
 function TPyDict.keyview: TPyList;
@@ -18222,6 +18468,17 @@ begin
   Result := pypow_v(a, b);
 end;
 
+{ 10 ** n for n > 18: a big int is its decimal text }
+procedure PyPow10(res: PPyVarRec; n: Int64);
+var t: AnsiString;
+begin
+  if n > 1000000000 then raise MemoryError.Create('');
+  SetLength(t, n + 1);
+  FillChar(PByte(Pointer(t))^, n + 1, 48);
+  t[1] := '1';
+  PXXPromoVarFromDecimal(res, t);
+end;
+
 function pypow_v(const a: Variant; const b: Variant): Variant;
 var pa, pb, r: PPyVarRec;
     n: Int64; ir, ibase: Int64;
@@ -18256,6 +18513,11 @@ begin
       Exit;
     end;
     ibase := pyvar_to_int(a);
+    if (ibase = 10) and (n > 18) then
+    begin
+      PyPow10(@Result, n);
+      Exit;
+    end;
     ir := 1;
     ovf := False;
     while n > 0 do
@@ -20696,6 +20958,16 @@ end;
   The RTL was the thing relying on the laxity, so the RTL is what changes. The
   old comment is honest evidence that the looseness was DESIGNED FOR; it is not
   evidence that it was sound, and those two come apart exactly here. }
+function PyByteOf(const v: Variant): Byte;
+var n: Int64;
+begin
+  if not (pyvartag(v) in [1, 2, 4]) then
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object cannot be interpreted as an integer');
+  n := pyvar_to_int(v);
+  if (n < 0) or (n > 255) then raise ValueError.Create('byte must be in range(0, 256)');
+  Result := n;
+end;
+
 procedure TPyBytes.extend(src: TPyList);
 var k, base: Integer; dp: PByte;
 begin
@@ -20705,7 +20977,7 @@ begin
   for k := 0 to src.count - 1 do
   begin
     dp := PByte(NativeInt(FData) + base + k);
-    dp^ := Byte(pyvar_to_int(src.at(k)) and $FF);
+    dp^ := PyByteOf(src.at(k));
   end;
 end;
 
@@ -25802,6 +26074,35 @@ begin
   PXXObjRetain(Pointer(l));
 end;
 
+function PyIterOfDict(d: TPyDict): TPyIter;
+begin
+  Result := TPyIter.Create;
+  Result.FKind := PYITER_K_DICT;
+  Result.FObj := d;
+  Result.FStart := d.FLen;
+  PXXObjRetain(Pointer(d));
+end;
+
+function PyIterDictStep(it: TPyIter): Boolean;
+var d: TPyDict; k: Integer;
+begin
+  Result := False;
+  d := TPyDict(it.FObj);
+  if d.FLen <> it.FStart then
+  begin
+    it.FStart := -1;      { and so it says every time }
+    raise RuntimeError.Create('dictionary changed size during iteration');
+  end;
+  k := it.FPos;
+  if k < d.FHead then k := d.FHead;
+  while (k < d.FTop) and (PPyVarRec(NativeInt(d.FKeys) + k * 16)^.VType = PYDICT_HOLE) do Inc(k);
+  it.FPos := k + 1;
+  if k >= d.FTop then begin it.FEnd := True; Exit; end;
+  PyVarSlotSet(PPyVarRec(it.FBox.FItems), PPyVarRec(NativeInt(d.FKeys) + k * 16));
+  it.FHas := True;
+  Result := True;
+end;
+
 function PyIterAdoptList(l: TPyList): TPyIter;
 begin
   Result := pyiter_of_list(l);
@@ -25871,15 +26172,7 @@ begin
       if PyUserObjHasDunder(o, '__iter__') then begin Result := pyiter_of_userobj(o); Exit; end;
     if o is TPyList then begin Result := pyiter_of_list(TPyList(o)); Exit; end;
     { a dict iterates its KEYS, as `for k in d` and `list(d)` both do }
-    { keylist is fresh and pyiter_of_list retains: hand it over, drop ours
-      (see iter(d: TPyDict)) }
-    if o is TPyDict then
-    begin
-      dks := TPyDict(o).keylist;
-      Result := pyiter_of_list(dks);
-      PXXObjRelease(Pointer(dks));
-      Exit;
-    end;
+    if o is TPyDict then begin Result := PyIterOfDict(TPyDict(o)); Exit; end;
     if o is TPyBytes then begin Result := PyIterAdoptList(list(TPyBytes(o))); Exit; end;
     if o is TPyFile then begin Result := pyiter_of_file(TPyFile(o)); Exit; end;
     { a RANGE hands back a FRESH cursor every time — that is what re-iterable
@@ -26558,6 +26851,7 @@ begin
     Exit;
   end;
   if it.FKind = PYITER_K_FILE then begin Result := PyIterFileStep(it); Exit; end;
+  if it.FKind = PYITER_K_DICT then begin Result := PyIterDictStep(it); Exit; end;
   if it.FKind = PYITER_K_RANGE then
   begin
     if it.FPos <= 0 then begin it.FEnd := True; Exit; end;
@@ -27632,6 +27926,7 @@ begin
   else if it.FKind = PYITER_K_FILTER then Result := 'filter'
   else if it.FKind = PYITER_K_ENUM then Result := 'enumerate'
   else if (it.FKind = PYITER_K_ZIP) or (it.FKind = PYITER_K_ZIPN) then Result := 'zip'
+  else if it.FKind = PYITER_K_DICT then Result := 'dict_keyiterator'
   else if it.FKind = PYITER_K_RANGE then Result := 'range_iterator';
 end;
 
@@ -30141,6 +30436,21 @@ begin
   Result := PyBytesFindIn(Self, sub, start, stop, False);
 end;
 
+function TPyBytes.count(const v, start: Variant): Integer; overload;
+begin
+  Result := count(v, start, pynone);
+end;
+
+function TPyBytes.count(const v, start, stop: Variant): Integer; overload;
+var part: TPyBytes; lo, hi: Integer;
+begin
+  Result := 0;
+  if not PyBytesWindow(Self, start, stop, lo, hi) then Exit;
+  part := pybytes_slice(Self, lo, hi);
+  Result := part.count(v);
+  PXXObjRelease(Pointer(part));
+end;
+
 function TPyBytes.rfind(sub: TPyBytes; const start: Variant): Integer; overload;
 begin
   Result := PyBytesFindIn(Self, sub, start, pynone, True);
@@ -30270,7 +30580,7 @@ begin
     text with an accent, and a program that only asked len(s) got a plausible
     number silently too large.
     bug-nilpy-len-of-a-str-parameter-counts-bytes-not-characters }
-  if (t = 5) or (t = 6) then begin Result := 777; Exit; end;
+  if (t = 5) or (t = 6) then begin Result := PyStrCharLen(pystr_of(v)); Exit; end;
   if t = 7 then
   begin
     o := TObject(pyvarobj(v));
@@ -33594,25 +33904,9 @@ begin
 end;
 
 function dict(d: TPyDict): TPyDict; overload;
-var r: TPyDict; ks, vs: TPyList; i: Integer;
 begin
-  r := TPyDict.Create;
-  if d <> nil then
-  begin
-    ks := d.keylist;
-    vs := d.vallist;
-    for i := 0 to ks.count - 1 do r.store(ks.at(i), vs.at(i));
-    { Release the key/value snapshots. keylist and vallist each CONSTRUCT a
-      fresh TPyList; they are read here and dropped, and a Pascal local does
-      not participate in refcounting, so nothing else ever releases them.
-      Measured 2026-09-14 on a 32-entry dict: ~584 bytes leaked per list, per
-      call. Safe because neither list ESCAPES -- the values are copied out
-      through .at(), which retains any object it hands on, so the wrapper is
-      the only thing being freed. }
-    PXXObjRelease(Pointer(ks));
-    PXXObjRelease(Pointer(vs));
-  end;
-  Result := r;
+  Result := TPyDict.Create;
+  PyDictAddAll(Result, d);
 end;
 
 { dict(v) where v is a VARIANT holding a dict — `dict(vm.attr)` once the field
@@ -34881,6 +35175,643 @@ begin
   tb := PByte(table.FData);
   for i := 0 to FLen - 1 do
     PByte(NativeInt(dst) + i)^ := PByte(NativeInt(tb) + PByte(NativeInt(src) + i)^)^;
+end;
+
+function PyHoldsBytes(const v: Variant): Boolean;
+begin
+  Result := (pyvartag(v) = 7) and (TObject(pyvarobj(v)) is TPyBytes);
+end;
+
+{ only a bytearray changes }
+procedure PyBytesOnlyArray(b: TPyBytes; const name: AnsiString);
+begin
+  if not b.FIsByteArray then
+    raise AttributeError.Create('''bytes'' object has no attribute ''' + name + '''');
+end;
+
+{ n bytes from position i go away }
+procedure PyBytesCut(b: TPyBytes; i, n: Integer);
+begin
+  if i + n < b.FLen then
+    Move(PByte(NativeInt(b.FData) + i + n)^, PByte(NativeInt(b.FData) + i)^, b.FLen - i - n);
+  b.FLen := b.FLen - n;
+  if b.FData <> nil then PByte(NativeInt(b.FData) + b.FLen)^ := 0;
+end;
+
+function TPyBytes.insert(i: Int64; const v: Variant): Variant;
+var k, n: Integer; b: Byte;
+begin
+  PyBytesOnlyArray(Self, 'insert');
+  Result := pynone;
+  b := PyByteOf(v);
+  n := FLen;
+  if i < 0 then i := i + n;
+  if i < 0 then i := 0;
+  if i > n then i := n;
+  PyBytesEnsure(Self, n + 1);
+  for k := n downto i + 1 do
+    PByte(NativeInt(FData) + k)^ := PByte(NativeInt(FData) + k - 1)^;
+  PByte(NativeInt(FData) + i)^ := b;
+end;
+
+function TPyBytes.pop(i: Int64): Variant; overload;
+begin
+  PyBytesOnlyArray(Self, 'pop');
+  if FLen = 0 then raise IndexError.Create('pop from empty bytearray');
+  if i < 0 then i := i + FLen;
+  if (i < 0) or (i >= FLen) then raise IndexError.Create('pop index out of range');
+  Result := Int64(PByte(NativeInt(FData) + i)^);
+  PyBytesCut(Self, i, 1);
+end;
+
+function TPyBytes.pop: Variant; overload;
+begin
+  Result := pop(-1);
+end;
+
+function TPyBytes.remove(const v: Variant): Variant;
+var i: Integer; b: Byte;
+begin
+  PyBytesOnlyArray(Self, 'remove');
+  Result := pynone;
+  b := PyByteOf(v);
+  for i := 0 to FLen - 1 do
+    if PByte(NativeInt(FData) + i)^ = b then begin PyBytesCut(Self, i, 1); Exit; end;
+  raise ValueError.Create('value not found in bytearray');
+end;
+
+function TPyBytes.reverse: Variant;
+var i, j: Integer; b: Byte;
+begin
+  PyBytesOnlyArray(Self, 'reverse');
+  Result := pynone;
+  i := 0; j := FLen - 1;
+  while i < j do
+  begin
+    b := PByte(NativeInt(FData) + i)^;
+    PByte(NativeInt(FData) + i)^ := PByte(NativeInt(FData) + j)^;
+    PByte(NativeInt(FData) + j)^ := b;
+    Inc(i); Dec(j);
+  end;
+end;
+
+function TPyBytes.clear: Variant;
+begin
+  PyBytesOnlyArray(Self, 'clear');
+  Result := pynone;
+  if FLen > 0 then PyBytesCut(Self, 0, FLen);
+end;
+
+function TPyBytes.copy: TPyBytes;
+begin
+  PyBytesOnlyArray(Self, 'copy');
+  Result := PyBytesSlice(Self, 0, FLen);
+end;
+
+function TPyBytes.resize(size: Int64): Variant;
+var n: Integer;
+begin
+  PyBytesOnlyArray(Self, 'resize');
+  Result := pynone;
+  if size < 0 then raise ValueError.Create('bytearray.resize(): new size must be >= 0, got ' + pystr_of(size));
+  n := FLen;
+  if size <= n then PyBytesCut(Self, size, n - size)
+  else
+  begin
+    PyBytesEnsure(Self, size);
+    FillChar(PByte(NativeInt(FData) + n)^, size - n, 0);
+  end;
+end;
+
+function TPyBytes.hex(const sep: Variant): AnsiString; overload;
+begin
+  Result := hex(sep, 1);
+end;
+
+function TPyBytes.hex(const sep: Variant; bytes_per_sep: Int64): AnsiString; overload;
+var h, c, res: AnsiString; i, n, step: Integer;
+begin
+  h := hex();
+  if PyHoldsBytes(sep) then c := TPyBytes(pyvarobj(sep)).decode('latin-1') else c := PyVarText(PPyVarRec(@sep));
+  if Length(c) <> 1 then raise ValueError.Create('sep must be length 1.');
+  if Ord(c[1]) > 127 then raise ValueError.Create('sep must be ASCII.');
+  step := bytes_per_sep;
+  if step = 0 then begin Result := h; Exit; end;
+  n := FLen;
+  res := '';
+  { counted from the right, or from the left when negative }
+  for i := 0 to n - 1 do
+  begin
+    if i > 0 then
+      if (step > 0) and ((n - i) mod step = 0) or (step < 0) and (i mod (-step) = 0) then res := res + c;
+    res := res + h[2 * i + 1] + h[2 * i + 2];
+  end;
+  Result := res;
+end;
+
+function TPyBytes.expandtabs(tabsize: Int64): TPyBytes;
+var i, k, n, col, w, pass: Integer; b: Byte;
+begin
+  Result := nil;
+  { once to count, once to write }
+  for pass := 1 to 2 do
+  begin
+    n := 0;
+    col := 0;
+    for i := 0 to FLen - 1 do
+    begin
+      b := PByte(NativeInt(FData) + i)^;
+      if b = 9 then
+      begin
+        w := 0;
+        if tabsize > 0 then w := tabsize - col mod tabsize;
+        if pass = 2 then for k := 0 to w - 1 do PByte(NativeInt(Result.FData) + n + k)^ := 32;
+        n := n + w;
+        col := col + w;
+      end
+      else
+      begin
+        if pass = 2 then PByte(NativeInt(Result.FData) + n)^ := b;
+        Inc(n);
+        Inc(col);
+        if (b = 10) or (b = 13) then col := 0;
+      end;
+    end;
+    if pass = 1 then Result := PyBytesLike(Self, n);
+  end;
+end;
+
+function TPyBytes.istitle: Boolean;
+var i: Integer; b: Byte; before, any: Boolean;
+begin
+  Result := False;
+  before := False;
+  any := False;
+  for i := 0 to FLen - 1 do
+  begin
+    b := PByte(NativeInt(FData) + i)^;
+    if (b >= 65) and (b <= 90) then
+    begin
+      if before then Exit;
+      before := True;
+      any := True;
+    end
+    else if (b >= 97) and (b <= 122) then
+    begin
+      if not before then Exit;
+    end
+    else before := False;
+  end;
+  Result := any;
+end;
+
+{ v as a bytes object, or an error }
+function PyBytesNeed(const v: Variant): TPyBytes;
+begin
+  if not PyHoldsBytes(v) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
+  Result := TPyBytes(pyvarobj(v));
+end;
+
+{ what find() looks for: bytes, or a number that stands for one byte. Those 256
+  are made once each and stay. }
+var PyByteOne: array[0..255] of TPyBytes;
+
+function PyBytesNeedle(const v: Variant): TPyBytes;
+var n: Int64;
+begin
+  if PyHoldsBytes(v) then begin Result := TPyBytes(pyvarobj(v)); Exit; end;
+  if not (pyvartag(v) in [1, 2, 4]) then
+    raise TypeError.Create('argument should be integer or bytes-like object, not ''' + pytype_name_v(v) + '''');
+  n := pyvar_to_int(v);
+  if (n < 0) or (n > 255) then raise ValueError.Create('byte must be in range(0, 256)');
+  if PyByteOne[n] = nil then
+  begin
+    PyByteOne[n] := TPyBytes.Create(1);
+    PByte(PyByteOne[n].FData)^ := n;
+  end;
+  Result := PyByteOne[n];
+end;
+
+{ the tuple of startswith((a, b)), nil when v is one bytes object }
+function PyBytesFixes(const v: Variant; const who: AnsiString): TPyList;
+begin
+  Result := nil;
+  if PyHoldsBytes(v) then Exit;
+  if pyvartag(v) = 7 then
+    if TObject(pyvarobj(v)) is TPyList then
+      if TPyList(pyvarobj(v)).FKind = PYSEQ_TUPLE then begin Result := TPyList(pyvarobj(v)); Exit; end;
+  raise TypeError.Create(who + ' first arg must be bytes or a tuple of bytes, not ' + pytype_name_v(v));
+end;
+
+function TPyBytes.find(const sub: Variant): Integer; overload;
+begin
+  Result := find(PyBytesNeedle(sub));
+end;
+
+function TPyBytes.find(const sub, start: Variant): Integer; overload;
+begin
+  Result := find(PyBytesNeedle(sub), start);
+end;
+
+function TPyBytes.find(const sub, start, stop: Variant): Integer; overload;
+begin
+  Result := find(PyBytesNeedle(sub), start, stop);
+end;
+
+function TPyBytes.rfind(const sub: Variant): Integer; overload;
+begin
+  Result := rfind(PyBytesNeedle(sub));
+end;
+
+function TPyBytes.rfind(const sub, start: Variant): Integer; overload;
+begin
+  Result := rfind(PyBytesNeedle(sub), start);
+end;
+
+function TPyBytes.rfind(const sub, start, stop: Variant): Integer; overload;
+begin
+  Result := rfind(PyBytesNeedle(sub), start, stop);
+end;
+
+function TPyBytes.index(const sub: Variant): Integer; overload;
+begin
+  Result := index(PyBytesNeedle(sub));
+end;
+
+function TPyBytes.index(const sub, start: Variant): Integer; overload;
+begin
+  Result := index(PyBytesNeedle(sub), start);
+end;
+
+function TPyBytes.index(const sub, start, stop: Variant): Integer; overload;
+begin
+  Result := index(PyBytesNeedle(sub), start, stop);
+end;
+
+function TPyBytes.rindex(const sub: Variant): Integer; overload;
+begin
+  Result := rindex(PyBytesNeedle(sub));
+end;
+
+function TPyBytes.rindex(const sub, start: Variant): Integer; overload;
+begin
+  Result := rindex(PyBytesNeedle(sub), start);
+end;
+
+function TPyBytes.rindex(const sub, start, stop: Variant): Integer; overload;
+begin
+  Result := rindex(PyBytesNeedle(sub), start, stop);
+end;
+
+function TPyBytes.startswith(const fix: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'startswith');
+  if l = nil then begin Result := startswith(TPyBytes(pyvarobj(fix))); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := startswith(PyBytesNeed(l.at(i)));
+end;
+
+function TPyBytes.startswith(const fix, start: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'startswith');
+  if l = nil then begin Result := startswith(TPyBytes(pyvarobj(fix)), start); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := startswith(PyBytesNeed(l.at(i)), start);
+end;
+
+function TPyBytes.startswith(const fix, start, stop: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'startswith');
+  if l = nil then begin Result := startswith(TPyBytes(pyvarobj(fix)), start, stop); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := startswith(PyBytesNeed(l.at(i)), start, stop);
+end;
+
+function TPyBytes.endswith(const fix: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'endswith');
+  if l = nil then begin Result := endswith(TPyBytes(pyvarobj(fix))); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := endswith(PyBytesNeed(l.at(i)));
+end;
+
+function TPyBytes.endswith(const fix, start: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'endswith');
+  if l = nil then begin Result := endswith(TPyBytes(pyvarobj(fix)), start); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := endswith(PyBytesNeed(l.at(i)), start);
+end;
+
+function TPyBytes.endswith(const fix, start, stop: Variant): Boolean; overload;
+var i: Integer; l: TPyList;
+begin
+  l := PyBytesFixes(fix, 'endswith');
+  if l = nil then begin Result := endswith(TPyBytes(pyvarobj(fix)), start, stop); Exit; end;
+  Result := False;
+  for i := 0 to l.count - 1 do
+    if not Result then Result := endswith(PyBytesNeed(l.at(i)), start, stop);
+end;
+
+function TPyBytes.strip(const chars: Variant): TPyBytes; overload;
+begin
+  if pyvartag(chars) = 0 then Result := strip() else Result := strip(PyBytesNeed(chars));
+end;
+
+function TPyBytes.lstrip(const chars: Variant): TPyBytes; overload;
+begin
+  if pyvartag(chars) = 0 then Result := lstrip() else Result := lstrip(PyBytesNeed(chars));
+end;
+
+function TPyBytes.rstrip(const chars: Variant): TPyBytes; overload;
+begin
+  if pyvartag(chars) = 0 then Result := rstrip() else Result := rstrip(PyBytesNeed(chars));
+end;
+
+function TPyBytes.replace(const old_, new_: Variant): TPyBytes; overload;
+begin
+  Result := replace(PyBytesNeed(old_), PyBytesNeed(new_));
+end;
+
+function TPyBytes.replace(const old_, new_: Variant; count: Int64): TPyBytes; overload;
+begin
+  Result := replace(PyBytesNeed(old_), PyBytesNeed(new_), count);
+end;
+
+function TPyBytes.partition(const sep: Variant): TPyList; overload;
+begin
+  Result := partition(PyBytesNeed(sep));
+end;
+
+function TPyBytes.rpartition(const sep: Variant): TPyList; overload;
+begin
+  Result := rpartition(PyBytesNeed(sep));
+end;
+
+function TPyBytes.removeprefix(const prefix: Variant): TPyBytes; overload;
+begin
+  Result := removeprefix(PyBytesNeed(prefix));
+end;
+
+function TPyBytes.removesuffix(const suffix: Variant): TPyBytes; overload;
+begin
+  Result := removesuffix(PyBytesNeed(suffix));
+end;
+
+function TPyBytes.ljust(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+begin
+  if not PyHoldsBytes(fillbyte) then
+    raise TypeError.Create('ljust() argument 2 must be a byte string of length 1, not ' + pytype_name_v(fillbyte));
+  Result := ljust(width, TPyBytes(pyvarobj(fillbyte)));
+end;
+
+function TPyBytes.rjust(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+begin
+  if not PyHoldsBytes(fillbyte) then
+    raise TypeError.Create('rjust() argument 2 must be a byte string of length 1, not ' + pytype_name_v(fillbyte));
+  Result := rjust(width, TPyBytes(pyvarobj(fillbyte)));
+end;
+
+function TPyBytes.center(width: Int64; const fillbyte: Variant): TPyBytes; overload;
+begin
+  if not PyHoldsBytes(fillbyte) then
+    raise TypeError.Create('center() argument 2 must be a byte string of length 1, not ' + pytype_name_v(fillbyte));
+  Result := center(width, TPyBytes(pyvarobj(fillbyte)));
+end;
+
+procedure TPyBytes.extend(const src: Variant); overload;
+var b: TPyBytes;
+begin
+  if PyHoldsBytes(src) then begin extend(TPyBytes(pyvarobj(src))); Exit; end;
+  if not pyseq_hasattr_v(src, '__iter__', False) and not pyvar_is_objtag(src) then
+    raise TypeError.Create('can''t extend bytearray with ' + pytype_name_v(src));
+  if pyvartag(src) in [5, 6] then
+    raise TypeError.Create('expected iterable of integers; got: ''str''');
+  b := bytes(src);
+  extend(b);
+  PXXObjRelease(Pointer(b));
+end;
+
+{ the bytes of `delete` go first, then the table's work, which may be None }
+function TPyBytes.translate(const table, delete: Variant): TPyBytes; overload;
+var t, cut: TPyBytes; gone: array[0..255] of Boolean; i, n: Integer; b: Byte;
+begin
+  t := nil;
+  if pyvartag(table) <> 0 then
+  begin
+    if not PyHoldsBytes(table) then
+      raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(table) + '''');
+    t := TPyBytes(pyvarobj(table));
+  end;
+  if not PyHoldsBytes(delete) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(delete) + '''');
+  for i := 0 to 255 do gone[i] := False;
+  cut := TPyBytes(pyvarobj(delete));
+  for i := 0 to cut.FLen - 1 do gone[cut.at(i)] := True;
+  cut := PyBytesLike(Self, FLen);
+  n := 0;
+  for i := 0 to FLen - 1 do
+  begin
+    b := PByte(NativeInt(FData) + i)^;
+    if not gone[b] then
+    begin
+      PByte(NativeInt(cut.FData) + n)^ := b;
+      Inc(n);
+    end;
+  end;
+  cut.FLen := n;
+  Result := cut.translate(t);
+  PXXObjRelease(Pointer(cut));
+end;
+
+function TPyBytes.maketrans(const frm, &to: Variant): TPyBytes;
+var a, b: TPyBytes; i: Integer;
+begin
+  if not PyHoldsBytes(frm) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(frm) + '''');
+  if not PyHoldsBytes(&to) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(&to) + '''');
+  a := TPyBytes(pyvarobj(frm));
+  b := TPyBytes(pyvarobj(&to));
+  if a.FLen <> b.FLen then
+    raise ValueError.Create('maketrans arguments must have same length');
+  Result := TPyBytes.Create(256);
+  for i := 0 to 255 do PByte(NativeInt(Result.FData) + i)^ := i;
+  for i := 0 to a.FLen - 1 do PByte(NativeInt(Result.FData) + a.at(i))^ := b.at(i);
+end;
+
+{ a new object into v, which takes the maker's reference }
+procedure PyObjAsVarOwned(o: TObject; var v: Variant);
+begin
+  PyObjAsVar(o, v);
+  PXXObjRelease(Pointer(o));
+end;
+
+function PyCmpByName(const a, b: Variant; const op: AnsiString): Boolean;
+var x, y: TPyList;
+begin
+  if (pyvartag(a) = 7) and (pyvartag(b) = 7) then
+    if (TObject(pyvarobj(a)) is TPyList) and (TObject(pyvarobj(b)) is TPyList) then
+    begin
+      x := TPyList(pyvarobj(a));
+      y := TPyList(pyvarobj(b));
+      if (x.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and (y.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) then
+      begin
+        if op[1] = 'l' then Result := x.issubset(y) else Result := y.issubset(x);
+        if op[2] = 't' then Result := Result and (x.FLen <> y.FLen);
+        Exit;
+      end;
+    end;
+  if op[1] = 'l' then Result := pyvar_lt(a, b) else Result := pyvar_gt(a, b);
+  if (op[2] = 'e') and not Result then Result := PyVarEq(PPyVarRec(@a), PPyVarRec(@b));
+end;
+
+{ Does a value of a builtin type have this operator method, for PyDunderByName? }
+function PyDunderOf(const v: Variant; const name: AnsiString): Boolean;
+const
+  CMP = ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ ';
+  ALL = ' __hash__ __str__ __repr__ __format__ ';
+  SEQ = ' __len__ __contains__ __getitem__ __iter__ ';
+  NUM = ' __add__ __sub__ __mul__ __truediv__ __floordiv__ __mod__ __divmod__ __pow__ __radd__ __rsub__ ' +
+        '__rmul__ __rtruediv__ __rfloordiv__ __rmod__ __rpow__ __neg__ __pos__ __abs__ __bool__ __int__ __float__ ';
+  BIT = ' __and__ __or__ __xor__ __lshift__ __rshift__ __rand__ __ror__ __rxor__ __invert__ __index__ ';
+var has: AnsiString; tag: Int64; o: TObject;
+begin
+  Result := False;
+  if Copy(name, 1, 2) <> '__' then Exit;
+  tag := pyvartag(v);
+  has := '';
+  if (tag = 5) or (tag = 6) then has := CMP + ALL + SEQ + ' __add__ __mul__ __rmul__ __mod__ '
+  else if tag = 3 then has := CMP + ALL + NUM
+  else if (tag = 1) or (tag = 2) or (tag = 4) or (tag = 8193) then has := CMP + ALL + NUM + BIT
+  else if tag = 7 then
+  begin
+    o := TObject(pyvarobj(v));
+    if o = nil then Exit;
+    if o is TPyList then
+    begin
+      has := ' __eq__ __ne__ __repr__ __str__ __format__ __len__ __contains__ __iter__ ';
+      if TPyList(o).FKind = PYSEQ_LIST then
+        has := has + CMP + SEQ + ' __add__ __mul__ __rmul__ __iadd__ __imul__ __setitem__ __delitem__ __reversed__ '
+      else if TPyList(o).FKind = PYSEQ_TUPLE then
+        has := has + CMP + SEQ + ' __add__ __mul__ __rmul__ __hash__ '
+      else has := has + CMP + ' __and__ __or__ __xor__ __sub__ ';
+      if TPyList(o).FKind = PYSEQ_SET then has := has + ' __iand__ __ior__ __ixor__ __isub__ ';
+      if TPyList(o).FKind = PYSEQ_FROZENSET then has := has + ' __hash__ ';
+    end
+    else if o is TPyDict then
+      has := ' __eq__ __ne__ __repr__ __str__ __format__ __or__ __ior__ __setitem__ __delitem__ __reversed__ ' + SEQ
+    else if o is TPyBytes then
+    begin
+      has := CMP + SEQ + ' __repr__ __str__ __format__ __add__ __mul__ __rmul__ ';
+      if TPyBytes(o).FIsByteArray then has := has + ' __setitem__ __delitem__ __iadd__ '
+      else has := has + ' __hash__ ';
+    end;
+  end;
+  Result := Pos(' ' + name + ' ', has) > 0;
+end;
+
+{ An operator asked for by its method, `x.__add__(y)`, on a value of a builtin
+  type. False when the type has no such method. }
+function PyDunderByName(const v: Variant; const name: AnsiString; args: TPyList; var res: Variant): Boolean;
+var nm: AnsiString; tag: Int64; o: TObject; a, b, sw: Variant; n, want: Integer; l: TPyList;
+begin
+  Result := PyDunderOf(v, name);
+  if not Result then Exit;
+  tag := pyvartag(v);
+  o := nil;
+  if tag = 7 then o := TObject(pyvarobj(v));
+  nm := Copy(name, 3, Length(name) - 4);
+  n := 0;
+  if args <> nil then n := args.count;
+  want := 1;
+  if Pos(' ' + nm + ' ', ' hash str repr len iter reversed neg pos abs bool int float invert index ') > 0 then want := 0
+  else if nm = 'setitem' then want := 2;
+  if n <> want then
+    raise TypeError.Create('expected ' + pystr_of(Int64(want)) + ' argument' + Copy('s', 1, Ord(want <> 1)) + ', got ' + pystr_of(Int64(n)));
+  a := v;
+  if n > 0 then b := args.at(0);
+  if (nm[1] = 'r') and (Pos(' ' + nm + ' ', ' radd rsub rmul rtruediv rfloordiv rmod rpow rand ror rxor ') > 0) then
+  begin
+    sw := a; a := b; b := sw;
+    nm := Copy(nm, 2, Length(nm));
+  end;
+  res := pynone;
+  if nm = 'eq' then res := pyvar_of_bool(PyVarEq(PPyVarRec(@a), PPyVarRec(@b)))
+  else if nm = 'ne' then res := pyvar_of_bool(not PyVarEq(PPyVarRec(@a), PPyVarRec(@b)))
+  else if (nm = 'lt') or (nm = 'le') or (nm = 'gt') or (nm = 'ge') then
+    res := pyvar_of_bool(PyCmpByName(a, b, nm))
+  else if nm = 'hash' then res := pyhash_v(a)
+  else if nm = 'str' then res := pystr_of(a)
+  else if nm = 'repr' then res := pyrepr_of(a)
+  else if nm = 'format' then res := pyformat_v(a, pystr_of(b))
+  else if nm = 'len' then res := Int64(len(a))
+  else if nm = 'contains' then res := pyvar_of_bool(pyvar_contains(a, b))
+  else if nm = 'getitem' then res := pyvar_getitem(a, b)
+  else if nm = 'setitem' then pyvar_setitem(a, b, args.at(1))
+  else if nm = 'delitem' then pyvar_delitem(a, b)
+  else if nm = 'iter' then PyObjAsVarOwned(pyiter_v(a), res)
+  else if nm = 'reversed' then
+  begin
+    if o is TPyDict then l := TPyDict(o).keylist else l := list(TPyList(o));
+    PyObjAsVarOwned(pyiter_rev_list(l), res);
+    PXXObjRelease(Pointer(l));
+  end
+  else if nm = 'iadd' then
+  begin
+    if o is TPyList then TPyList(o).extend(b) else TPyBytes(o).extend(b);
+    res := a;
+  end
+  else if nm = 'imul' then
+  begin
+    sw := pymul_v(a, b);
+    TPyList(o).clear;
+    TPyList(o).extend(sw);
+    res := a;
+  end
+  else if (nm = 'ior') and (o is TPyDict) then begin TPyDict(o).update(b); res := a; end
+  else if (nm = 'ior') or (nm = 'iand') or (nm = 'ixor') or (nm = 'isub') then
+  begin
+    if nm = 'ior' then sw := pybitor_v(a, b)
+    else if nm = 'iand' then sw := pybitand_v(a, b)
+    else if nm = 'ixor' then sw := pybitxor_v(a, b)
+    else sw := pysub_v(a, b);
+    TPyList(o).clear;
+    for n := 0 to TPyList(pyvarobj(sw)).count - 1 do TPyList(o).add(TPyList(pyvarobj(sw)).at(n));
+    res := a;
+  end
+  else if nm = 'add' then res := pyadd_v(a, b)
+  else if nm = 'sub' then res := pysub_v(a, b)
+  else if nm = 'mul' then res := pymul_v(a, b)
+  else if nm = 'truediv' then res := pytruediv_v(a, b)
+  else if nm = 'floordiv' then res := pyfloordiv_v(a, b)
+  else if nm = 'mod' then res := pymod_v(a, b)
+  else if nm = 'pow' then res := pypow_v(a, b)
+  else if nm = 'divmod' then PyObjAsVarOwned(pydivmod_v(a, b), res)
+  else if nm = 'and' then res := pybitand_v(a, b)
+  else if nm = 'or' then res := pybitor_v(a, b)
+  else if nm = 'xor' then res := pybitxor_v(a, b)
+  else if nm = 'lshift' then res := pyshl_v(a, b)
+  else if nm = 'rshift' then res := pyshr_v(a, b)
+  else if nm = 'neg' then res := pyneg_v(a)
+  else if nm = 'invert' then res := pyinvert_v(a)
+  else if nm = 'abs' then res := pyabs_v(a)
+  else if nm = 'bool' then res := pyvar_of_bool(pyvar_to_bool(a))
+  else if nm = 'float' then res := pyvar_to_float(a)
+  else if nm = 'int' then res := pyint_v(a)
+  else if tag = 4 then res := pyvar_to_int(a)     { pos, index of a bool }
+  else res := a;
 end;
 
 { The is* predicates are all FALSE on an empty bytes in CPython — "at least one

@@ -1,0 +1,216 @@
+bytes.translate(bytes(range(256)))d b'a b,c' b'a b,c'
+bytes.translate(bytes(range(256)))m b'a b,c' b'a b,c'
+bytes.translate(None, b'a')d b' b,c' b'a b,c'
+bytes.translate(None, b'a')m b' b,c' b'a b,c'
+bytes.translate(bytes(range(256)), b'b')d b'a ,c' b'a b,c'
+bytes.translate(bytes(range(256)), b'b')m b'a ,c' b'a b,c'
+bytes.maketrans(b'a',b'b')d b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`bbcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'a b,c'
+bytes.maketrans(b'a',b'b')m b'\x00\x01\x02\x03\x04\x05\x06\x07\x08\t\n\x0b\x0c\r\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f !"#$%&\'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`bbcdefghijklmnopqrstuvwxyz{|}~\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f\xa0\xa1\xa2\xa3\xa4\xa5\xa6\xa7\xa8\xa9\xaa\xab\xac\xad\xae\xaf\xb0\xb1\xb2\xb3\xb4\xb5\xb6\xb7\xb8\xb9\xba\xbb\xbc\xbd\xbe\xbf\xc0\xc1\xc2\xc3\xc4\xc5\xc6\xc7\xc8\xc9\xca\xcb\xcc\xcd\xce\xcf\xd0\xd1\xd2\xd3\xd4\xd5\xd6\xd7\xd8\xd9\xda\xdb\xdc\xdd\xde\xdf\xe0\xe1\xe2\xe3\xe4\xe5\xe6\xe7\xe8\xe9\xea\xeb\xec\xed\xee\xef\xf0\xf1\xf2\xf3\xf4\xf5\xf6\xf7\xf8\xf9\xfa\xfb\xfc\xfd\xfe\xff' b'a b,c'
+bytes.decode()d a b,c b'a b,c'
+bytes.decode()m a b,c b'a b,c'
+bytes.decode('ascii')d a b,c b'a b,c'
+bytes.decode('ascii')m a b,c b'a b,c'
+bytes.decode('utf-8','replace')d a b,c b'a b,c'
+bytes.decode('utf-8','replace')m a b,c b'a b,c'
+bytes.split()d [b'a', b'b,c'] b'a b,c'
+bytes.split()m [b'a', b'b,c'] b'a b,c'
+bytes.split(b',')d [b'a b', b'c'] b'a b,c'
+bytes.split(b',')m [b'a b', b'c'] b'a b,c'
+bytes.split(None, 1)d [b'a', b'b,c'] b'a b,c'
+bytes.split(None, 1)m [b'a', b'b,c'] b'a b,c'
+bytes.rsplit(b' ', 1)d [b'a', b'b,c'] b'a b,c'
+bytes.rsplit(b' ', 1)m [b'a', b'b,c'] b'a b,c'
+bytes.splitlines()d [b'a b,c'] b'a b,c'
+bytes.splitlines()m [b'a b,c'] b'a b,c'
+bytes.join([b'x',b'y'])d b'xa b,cy' b'a b,c'
+bytes.join([b'x',b'y'])m b'xa b,cy' b'a b,c'
+bytes.replace(b'a',b'q')d b'q b,c' b'a b,c'
+bytes.replace(b'a',b'q')m b'q b,c' b'a b,c'
+bytes.replace(b'a',b'q',1)d b'q b,c' b'a b,c'
+bytes.replace(b'a',b'q',1)m b'q b,c' b'a b,c'
+bytes.count(b'a')d 1 b'a b,c'
+bytes.count(b'a')m 1 b'a b,c'
+bytes.count(97)d 1 b'a b,c'
+bytes.count(97)m 1 b'a b,c'
+bytes.count(b'a',0,3)d 1 b'a b,c'
+bytes.count(b'a',0,3)m 1 b'a b,c'
+bytes.find(b'b')d 2 b'a b,c'
+bytes.find(b'b')m 2 b'a b,c'
+bytes.find(98)d 2 b'a b,c'
+bytes.find(98)m 2 b'a b,c'
+bytes.find(b'b',1,2)d -1 b'a b,c'
+bytes.find(b'b',1,2)m -1 b'a b,c'
+bytes.rfind(b'b')d 2 b'a b,c'
+bytes.rfind(b'b')m 2 b'a b,c'
+bytes.index(b'b')d 2 b'a b,c'
+bytes.index(b'b')m 2 b'a b,c'
+bytes.index(98)d 2 b'a b,c'
+bytes.index(98)m 2 b'a b,c'
+bytes.rindex(b'b')d 2 b'a b,c'
+bytes.rindex(b'b')m 2 b'a b,c'
+bytes.startswith(b'a')d True b'a b,c'
+bytes.startswith(b'a')m True b'a b,c'
+bytes.startswith((b'x',b'a'))d True b'a b,c'
+bytes.startswith((b'x',b'a'))m True b'a b,c'
+bytes.startswith(b'b',2)d True b'a b,c'
+bytes.startswith(b'b',2)m True b'a b,c'
+bytes.endswith(b'c')d True b'a b,c'
+bytes.endswith(b'c')m True b'a b,c'
+bytes.endswith((b'x',b'c'))d True b'a b,c'
+bytes.endswith((b'x',b'c'))m True b'a b,c'
+bytes.strip()d b'a b,c' b'a b,c'
+bytes.strip()m b'a b,c' b'a b,c'
+bytes.strip(b'a')d b' b,c' b'a b,c'
+bytes.strip(b'a')m b' b,c' b'a b,c'
+bytes.lstrip(b'a')d b' b,c' b'a b,c'
+bytes.lstrip(b'a')m b' b,c' b'a b,c'
+bytes.rstrip(b'c')d b'a b,' b'a b,c'
+bytes.rstrip(b'c')m b'a b,' b'a b,c'
+bytes.partition(b',')d (b'a b', b',', b'c') b'a b,c'
+bytes.partition(b',')m (b'a b', b',', b'c') b'a b,c'
+bytes.rpartition(b' ')d (b'a', b' ', b'b,c') b'a b,c'
+bytes.rpartition(b' ')m (b'a', b' ', b'b,c') b'a b,c'
+bytes.center(20)d b'       a b,c        ' b'a b,c'
+bytes.center(20)m b'       a b,c        ' b'a b,c'
+bytes.center(20,b'*')d b'*******a b,c********' b'a b,c'
+bytes.center(20,b'*')m b'*******a b,c********' b'a b,c'
+bytes.ljust(20)d b'a b,c               ' b'a b,c'
+bytes.ljust(20)m b'a b,c               ' b'a b,c'
+bytes.rjust(20,b'*')d b'***************a b,c' b'a b,c'
+bytes.rjust(20,b'*')m b'***************a b,c' b'a b,c'
+bytes.zfill(12)d b'0000000a b,c' b'a b,c'
+bytes.zfill(12)m b'0000000a b,c' b'a b,c'
+bytes.expandtabs()d b'a b,c' b'a b,c'
+bytes.expandtabs()m b'a b,c' b'a b,c'
+bytes.swapcase()d b'A B,C' b'a b,c'
+bytes.swapcase()m b'A B,C' b'a b,c'
+bytes.title()d b'A B,C' b'a b,c'
+bytes.title()m b'A B,C' b'a b,c'
+bytes.capitalize()d b'A b,c' b'a b,c'
+bytes.capitalize()m b'A b,c' b'a b,c'
+bytes.upper()d b'A B,C' b'a b,c'
+bytes.upper()m b'A B,C' b'a b,c'
+bytes.lower()d b'a b,c' b'a b,c'
+bytes.lower()m b'a b,c' b'a b,c'
+bytes.isalpha()d False b'a b,c'
+bytes.isalpha()m False b'a b,c'
+bytes.isalnum()d False b'a b,c'
+bytes.isalnum()m False b'a b,c'
+bytes.isdigit()d False b'a b,c'
+bytes.isdigit()m False b'a b,c'
+bytes.isspace()d False b'a b,c'
+bytes.isspace()m False b'a b,c'
+bytes.istitle()d False b'a b,c'
+bytes.istitle()m False b'a b,c'
+bytes.isupper()d False b'a b,c'
+bytes.isupper()m False b'a b,c'
+bytes.islower()d True b'a b,c'
+bytes.islower()m True b'a b,c'
+bytes.isascii()d True b'a b,c'
+bytes.isascii()m True b'a b,c'
+bytes.removeprefix(b'a ')d b'b,c' b'a b,c'
+bytes.removeprefix(b'a ')m b'b,c' b'a b,c'
+bytes.removesuffix(b'c')d b'a b,' b'a b,c'
+bytes.removesuffix(b'c')m b'a b,' b'a b,c'
+bytes.hex()d 6120622c63 b'a b,c'
+bytes.hex()m 6120622c63 b'a b,c'
+bytes.hex(':')d 61:20:62:2c:63 b'a b,c'
+bytes.hex(':')m 61:20:62:2c:63 b'a b,c'
+bytes.hex(':',2)d 61:2062:2c63 b'a b,c'
+bytes.hex(':',2)m 61:2062:2c63 b'a b,c'
+bytes.__len__()d 5 b'a b,c'
+bytes.__len__()m 5 b'a b,c'
+bytes.__contains__(97)d True b'a b,c'
+bytes.__contains__(97)m True b'a b,c'
+bytes.__getitem__(1)d 32 b'a b,c'
+bytes.__getitem__(1)m 32 b'a b,c'
+bytes.__eq__(b'a')d False b'a b,c'
+bytes.__eq__(b'a')m False b'a b,c'
+bytes.__add__(b'z')d b'a b,cz' b'a b,c'
+bytes.__add__(b'z')m b'a b,cz' b'a b,c'
+bytearray.append(5)d None bytearray(b'a b,c\x05')
+bytearray.append(5)m None bytearray(b'a b,c\x05')
+bytearray.extend(b'xy')d None bytearray(b'a b,cxy')
+bytearray.extend(b'xy')m None bytearray(b'a b,cxy')
+bytearray.extend([1,2])d None bytearray(b'a b,c\x01\x02')
+bytearray.extend([1,2])m None bytearray(b'a b,c\x01\x02')
+bytearray.insert(1, 7)d None bytearray(b'a\x07 b,c')
+bytearray.insert(1, 7)m None bytearray(b'a\x07 b,c')
+bytearray.pop()d 99 bytearray(b'a b,')
+bytearray.pop()m 99 bytearray(b'a b,')
+bytearray.pop(0)d 97 bytearray(b' b,c')
+bytearray.pop(0)m 97 bytearray(b' b,c')
+bytearray.remove(97)d None bytearray(b' b,c')
+bytearray.remove(97)m None bytearray(b' b,c')
+bytearray.reverse()d None bytearray(b'c,b a')
+bytearray.reverse()m None bytearray(b'c,b a')
+bytearray.clear()d None bytearray(b'')
+bytearray.clear()m None bytearray(b'')
+bytearray.copy()d bytearray(b'a b,c') bytearray(b'a b,c')
+bytearray.copy()m bytearray(b'a b,c') bytearray(b'a b,c')
+bytearray.hex()d 6120622c63 bytearray(b'a b,c')
+bytearray.hex()m 6120622c63 bytearray(b'a b,c')
+bytearray.decode()d a b,c bytearray(b'a b,c')
+bytearray.decode()m a b,c bytearray(b'a b,c')
+bytearray.find(b'b')d 2 bytearray(b'a b,c')
+bytearray.find(b'b')m 2 bytearray(b'a b,c')
+bytearray.split()d [bytearray(b'a'), bytearray(b'b,c')] bytearray(b'a b,c')
+bytearray.split()m [bytearray(b'a'), bytearray(b'b,c')] bytearray(b'a b,c')
+bytearray.upper()d bytearray(b'A B,C') bytearray(b'a b,c')
+bytearray.upper()m bytearray(b'A B,C') bytearray(b'a b,c')
+bytearray.startswith(b'a')d True bytearray(b'a b,c')
+bytearray.startswith(b'a')m True bytearray(b'a b,c')
+bytearray.strip(b'a')d bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.strip(b'a')m bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.replace(b'a',b'qq')d bytearray(b'qq b,c') bytearray(b'a b,c')
+bytearray.replace(b'a',b'qq')m bytearray(b'qq b,c') bytearray(b'a b,c')
+bytearray.join([b'x',b'y'])d bytearray(b'xa b,cy') bytearray(b'a b,c')
+bytearray.join([b'x',b'y'])m bytearray(b'xa b,cy') bytearray(b'a b,c')
+bytearray.translate(None, b'a')d bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.translate(None, b'a')m bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.count(97)d 1 bytearray(b'a b,c')
+bytearray.count(97)m 1 bytearray(b'a b,c')
+bytearray.index(98)d 2 bytearray(b'a b,c')
+bytearray.index(98)m 2 bytearray(b'a b,c')
+bytearray.rfind(b'c')d 4 bytearray(b'a b,c')
+bytearray.rfind(b'c')m 4 bytearray(b'a b,c')
+bytearray.ljust(9)d bytearray(b'a b,c    ') bytearray(b'a b,c')
+bytearray.ljust(9)m bytearray(b'a b,c    ') bytearray(b'a b,c')
+bytearray.partition(b',')d (bytearray(b'a b'), bytearray(b','), bytearray(b'c')) bytearray(b'a b,c')
+bytearray.partition(b',')m (bytearray(b'a b'), bytearray(b','), bytearray(b'c')) bytearray(b'a b,c')
+bytearray.removeprefix(b'a')d bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.removeprefix(b'a')m bytearray(b' b,c') bytearray(b'a b,c')
+bytearray.resize(2)d None bytearray(b'a ')
+bytearray.resize(2)m None bytearray(b'a ')
+int.bit_length()d 4 10
+int.bit_length()m 4 10
+int.bit_count()d 2 10
+int.bit_count()m 2 10
+int.to_bytes(2,'big')d b'\x00\n' 10
+int.to_bytes(2,'big')m b'\x00\n' 10
+int.to_bytes(2)d b'\x00\n' 10
+int.to_bytes(2)m b'\x00\n' 10
+int.to_bytes(2,'little')d b'\n\x00' 10
+int.to_bytes(2,'little')m b'\n\x00' 10
+int.to_bytes(2,'big',signed=True)d b'\x00\n' 10
+int.to_bytes(2,'big',signed=True)m b'\x00\n' 10
+int.as_integer_ratio()d (10, 1) 10
+int.as_integer_ratio()m (10, 1) 10
+int.conjugate()d 10 10
+int.conjugate()m 10 10
+int.is_integer()d True 10
+int.is_integer()m True 10
+int.__add__(1)d 11 10
+int.__add__(1)m 11 10
+int.__index__()d 10 10
+int.__index__()m 10 10
+float.is_integer()d False 2.5
+float.is_integer()m False 2.5
+float.as_integer_ratio()d (5, 2) 2.5
+float.as_integer_ratio()m (5, 2) 2.5
+float.hex()d 0x1.4000000000000p+1 2.5
+float.hex()m 0x1.4000000000000p+1 2.5
+float.conjugate()d 2.5 2.5
+float.conjugate()m 2.5 2.5
+float.__add__(1)d 3.5 2.5
+float.__add__(1)m 3.5 2.5

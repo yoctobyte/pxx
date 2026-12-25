@@ -6502,7 +6502,8 @@ begin
   Result := -1;
   if CurProc >= 0 then Exit;
   ci := PyFindModuleConstraint(name);
-  if (ci >= 0) and (PyModuleLocals[ci].TypeKind = tyVariant) then
+  if (ci >= 0) and ((PyModuleLocals[ci].TypeKind = tyVariant) or
+                    TypeIsPromoInt(PyModuleLocals[ci].TypeKind)) then
     Result := AllocVar(name, tyVariant);
 end;
 
@@ -28284,6 +28285,14 @@ begin
     Result := PyMakeDynMethCall(baseNode, mname);
     Exit;
   end;
+  { an operator's method, which numbers and str have too (PyDunderByName) }
+  if (hitPi >= 0) and (CurTok.Kind = tkLParen) and
+     (Pos(' ' + mname + ' ', ' __eq__ __ne__ __lt__ __le__ __gt__ __ge__ __hash__ __repr__ __str__ __format__ ' +
+          '__contains__ __getitem__ __setitem__ __delitem__ __iter__ __reversed__ __add__ __mul__ __iadd__ maketrans ') > 0) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
+  end;
   if (hitPi >= 0) and (hitCi >= 0) and (CurTok.Kind = tkLParen) and
      ProcIsGenerator[hitPi] and ProcIsStackless[hitPi] then
     Error('Nil Python: .' + mname + '() is a generator method, and calling one '
@@ -32225,6 +32234,12 @@ begin
   Result := -1;
 end;
 
+function PyNameEndsIn(const nm, tail: AnsiString): Boolean;
+begin
+  Result := (Length(nm) >= Length(tail)) and
+            (Copy(nm, Length(nm) - Length(tail) + 1, Length(tail)) = tail);
+end;
+
 { Is a class-typed result of a call to proc p OWNED by the caller? See the
   note in PyBindDiscardedValue. }
 function PyDiscardedCallIsOwned(p: Integer): Boolean;
@@ -32240,7 +32255,10 @@ begin
     in every overload, also where the body hands it on from another routine }
   if ((Strs[ProcUnitIdx[p]].Text = 'pylib') or (Strs[ProcUnitIdx[p]].Text = 'pyeval')) and
      ((Procs[p].Name = 'list') or (Procs[p].Name = 'tuple') or (Procs[p].Name = 'dict') or
-      (Procs[p].Name = 'sorted') or (Procs[p].Name = 'pyset_of') or (Procs[p].Name = 'pyfrozenset_of')) then Exit;
+      (Procs[p].Name = 'sorted') or (Procs[p].Name = 'pyset_of') or (Procs[p].Name = 'pyfrozenset_of') or
+      { and a set's methods that make a set }
+      PyNameEndsIn(Procs[p].Name, 'union') or PyNameEndsIn(Procs[p].Name, 'intersection') or
+      PyNameEndsIn(Procs[p].Name, 'difference')) then Exit;
   for j := 0 to Procs[p].ParamCount - 1 do
     if Procs[p].Params[j].TypeKind = tyClass then
     begin
@@ -37524,7 +37542,7 @@ begin
     symIdx := PyAssignTargetSym(name);
     if symIdx < 0 then
     begin
-      if enumMode then tk := tyInteger
+      if enumMode then tk := tyInt64
       else if isStr then tk := tyAnsiString
       else tk := tyVariant;
       { A MODULE-level for-target created here for the first time must consult
@@ -42529,6 +42547,109 @@ begin
   ASTRight[PyMakeAttrStore] := valNode;
 end;
 
+{ Does another statement of this module than the one tokens lo..hi are in bind
+  the module name nm? An assignment of any form, `for`, `as`, a walrus, a def
+  or a class; in a def only when it says `global nm`. Read off the tokens. }
+function PyModuleNameBoundElsewhere(const nm: AnsiString; lo, hi: Integer): Boolean;
+var i, j, st, d, b, defAt, globAt, lastEq: Integer;
+    pendDef, hit, isFor: Boolean;
+begin
+  Result := False;
+  d := 0;
+  defAt := -1;       { the depth of the outermost def or class body we are in }
+  globAt := -1;      { and the depth of the body that says `global nm` }
+  pendDef := False;
+  i := PyScanLo;
+  while i < MainProgramTokCount do
+  begin
+    if Tokens[i].Kind = tkIndent then
+    begin
+      Inc(d);
+      if pendDef and (defAt < 0) then defAt := d;
+      pendDef := False;
+    end
+    else if Tokens[i].Kind = tkDedent then
+    begin
+      Dec(d);
+      if d < defAt then defAt := -1;
+      if d < globAt then globAt := -1;
+    end
+    else if not (Tokens[i].Kind in [tkNewline, tkSemicolon, tkEOF]) then
+    begin
+      { the statement st..j-1; lastEq: its last `=` outside brackets }
+      st := i;
+      j := i;
+      b := 0;
+      lastEq := -1;
+      hit := False;
+      while (j < MainProgramTokCount) and
+            not (Tokens[j].Kind in [tkNewline, tkSemicolon, tkEOF, tkIndent, tkDedent]) do
+      begin
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(b)
+        else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(b)
+        else if (Tokens[j].Kind = tkAssign) and (b = 0) then lastEq := j
+        else if (Tokens[j].Kind = tkIdent) and (GetTokenStr(j) = nm) then hit := True;
+        Inc(j);
+      end;
+      pendDef := (Tokens[st].Kind = tkFunction) or (Tokens[st].Kind = tkClass) or
+                 ((Tokens[st].Kind = tkIdent) and (st + 1 < j) and (Tokens[st + 1].Kind = tkFunction));
+      if hit and (defAt >= 0) and (Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'global') then
+        globAt := d
+      else if hit and ((st < lo) or (st > hi)) and ((defAt < 0) or (globAt >= 0)) then
+      begin
+        isFor := (Tokens[st].Kind = tkFor) or
+                 ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for'));
+        b := 0;
+        for i := st to j - 1 do
+        begin
+          if Tokens[i].Kind = tkLBrack then Inc(b)
+          else if Tokens[i].Kind = tkRBrack then Dec(b)
+          else if isFor and (Tokens[i].Kind = tkIn) then isFor := False
+          else if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then
+          begin
+            if ((i = st) or (Tokens[i - 1].Kind <> tkDot)) and (b = 0) and
+               (isFor or (i < lastEq)) and
+               not ((i + 1 < j) and (Tokens[i + 1].Kind in [tkDot, tkLBrack, tkLParen])) then
+            begin Result := True; Exit; end;
+            if (i > st) and ((Tokens[i - 1].Kind in [tkFunction, tkClass]) or
+                             ((Tokens[i - 1].Kind = tkIdent) and TokenCaseEqual(i - 1, 'as'))) then
+            begin Result := True; Exit; end;
+            if (i + 2 < j) and (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkAssign) then
+            begin Result := True; Exit; end;
+            if (i = st) and (i + 1 < j) and
+               ((Tokens[i + 1].Kind = tkPowEq) or (PyAugBinTok(Tokens[i + 1].Kind) <> tkEOF)) then
+            begin Result := True; Exit; end;
+          end;
+        end;
+      end;
+      i := j;
+      Continue;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ The type of the cell for the name nm, bound for the first time by an unpack
+  or a chain to a value of type tk; the cursor is behind that statement.
+  Those two create the name from that one value. A name something else binds as
+  well can hold anything: `a, b = 0, 1` and later `a, b = b, a + b` is a
+  Fibonacci loop that outgrows a machine word, and `a = 1.5` put the float's
+  bits in the int's cell. An int is a 64-bit cell, as PyNoteLocalType says. }
+function PyNewCellTk(const nm: AnsiString; tk: TTypeKind): TTypeKind;
+var ci, lo: Integer;
+begin
+  Result := tk;
+  if Result = tyInteger then Result := tyInt64
+  else if Result = tyString then Result := tyAnsiString;
+  if (CurProc >= 0) or PyTypingPass or (Result = tyVariant) then Exit;
+  ci := PyFindModuleConstraint(nm);
+  if (ci >= 0) and PyModuleLocals[ci].Pinned then Exit;
+  lo := TokPos - 2;
+  while (lo > PyScanLo) and
+        not (Tokens[lo].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) do Dec(lo);
+  if PyModuleNameBoundElsewhere(nm, lo, TokPos - 1) then Result := tyVariant;
+end;
+
 function PyUnpackTargetStore(const nm, fld: AnsiString; valNode: Integer;
                             newTk: TTypeKind; newRec: Integer): Integer;
 var symIdx, lhs: Integer;
@@ -42544,7 +42665,7 @@ begin
       and a str local rebound by `s, n = 3, 4` stored 3 into a string slot and
       segfaulted on the next refcount. }
     if PyTypingPass then PyNoteLocalType(nm, newTk, newRec);
-    if symIdx < 0 then symIdx := AllocVar(nm, newTk);
+    if symIdx < 0 then symIdx := AllocVar(nm, PyNewCellTk(nm, newTk));
     { Carry the CLASS IDENTITY, not just the type kind. `a, b = C(3), C(3)`
       typed each target tyClass but left RecName unset, so the target was a
       class-shaped value with no class — and everything that resolves against
@@ -42559,6 +42680,7 @@ begin
       name that genuinely holds two classes over its life is the widening case
       the module/local tables own. }
     if (newTk = tyClass) and (newRec >= REC_UCLASS_BASE) and
+       (Syms[symIdx].TypeKind <> tyVariant) and
        (Syms[symIdx].RecName < REC_UCLASS_BASE) then
     begin
       Syms[symIdx].RecName := newRec;
@@ -42988,8 +43110,9 @@ begin
   for i := 0 to nValues - 1 do
   begin
     tk := ASTTk[vals[i]];
-    if IntToTypeKind(tk) = tyString then tk := Ord(tyAnsiString);
-    tmps[i] := AllocVar(PyHiddenName('unp'), IntToTypeKind(tk)); PyNoteDelTemp(tmps[i]);
+    if IntToTypeKind(tk) = tyString then tk := Ord(tyAnsiString)
+    else if IntToTypeKind(tk) = tyInteger then tk := Ord(tyInt64);
+    tmps[i] := AllocVar(PyHiddenName('unp'), IntToTypeKind(tk));
     PyNoteDelTemp(tmps[i]);
     if IntToTypeKind(tk) = tyClass then
       Syms[tmps[i]].RecName := ResolveNodeRec(vals[i]);
@@ -43784,8 +43907,9 @@ begin
       symIdx := PyAssignTargetSym(names[i]);
       if symIdx < 0 then
       begin
-        symIdx := AllocVar(names[i], Syms[chainTmp].TypeKind);
-        Syms[symIdx].RecName := Syms[chainTmp].RecName;
+        symIdx := AllocVar(names[i], PyNewCellTk(names[i], Syms[chainTmp].TypeKind));
+        if Syms[symIdx].TypeKind = Syms[chainTmp].TypeKind then
+          Syms[symIdx].RecName := Syms[chainTmp].RecName;
         SymSyncTypeRef(symIdx);
       end;
       if PyTypingPass then
@@ -46439,6 +46563,30 @@ begin
   if (op <> tyUnknown) and (op <> tk) then PyNoteLocalType(nm, op, REC_NONE);
 end;
 
+{ Is the name at token j a target of `a, b = ...`, of a chain `a = b = ...` or
+  of a `for`? }
+function PyBindsInGroup(j: Integer): Boolean;
+var st, e, c, k: Integer;
+begin
+  Result := False;
+  st := j;
+  while (st > PyScanLo) and
+        not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(st);
+  if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for')) then
+  begin
+    if PyForTargetRun(st + 1, c, e) then Result := j < e;
+  end
+  else if PyTupleTargetRun(st, e) then Result := j < e
+  else if (j > st) and (Tokens[j - 1].Kind = tkAssign) and (Tokens[j + 1].Kind = tkAssign) then
+  begin
+    c := 0;
+    for k := st to j do
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(c)
+      else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(c);
+    Result := c = 0;
+  end;
+end;
+
 { The module names that a def declares `global`, and what the def stores in
   them. }
 procedure PyNoteGlobalStores;
@@ -46470,7 +46618,11 @@ begin
                     ((Tokens[j + 1].Kind in [tkAssign, tkPowEq]) or
                      (PyAugBinTok(Tokens[j + 1].Kind) <> tkEOF)) and
                     PyTokenIsName(j, nm) then
-              PyNoteNumericStore(j, MainProgramTokCount);
+              PyNoteNumericStore(j, MainProgramTokCount)
+            else if (Tokens[j].Kind = tkIdent) and PyTokenIsName(j, nm) and
+                    ((PyFindConstraint(nm) >= 0) or (PyProgSym(nm) >= 0)) and
+                    PyBindsInGroup(j) then
+              PyNoteLocalType(nm, tyVariant, REC_NONE);
             Inc(j);
           end;
         end;
@@ -47008,7 +47160,11 @@ begin
           blkTk := tyAnsiString
         else if (blkJ < MainProgramTokCount) and (Tokens[blkJ].Kind = tkInteger) and
                 PyBlkRhsEndsAt(blkJ) then
-          blkTk := tyInt64
+        begin
+          blkTk := tyInt64;
+          { a literal wider than that keeps its digits }
+          if Tokens[blkJ].SLen > 0 then blkTk := tyPromoInt64;
+        end
         { a FLOAT literal, which this list simply did not have — the sibling
           scanner PyFieldTypeFromBlock reads one. Its absence meant `z = 3.5`
           inside a block put the name in the table not at all, so a name whose
@@ -47030,8 +47186,17 @@ begin
         else if (blkJ < MainProgramTokCount) and PyBlkIntArith(blkJ) then
           { an accumulator: `n = n * 2`, `total = total + i`. Arbitrary
             precision, like every other NilPy int arithmetic — see
-            PyBlkIntArith. }
-          blkTk := tyPromoInt64
+            PyBlkIntArith. A power can be a float: 2 ** -1. }
+        begin
+          blkTk := tyPromoInt64;
+          si := blkJ;
+          while (si + 1 < MainProgramTokCount) and
+                not (Tokens[si].Kind in [tkNewline, tkDedent, tkSemicolon]) do
+          begin
+            if (Tokens[si].Kind = tkStar) and (Tokens[si + 1].Kind = tkStar) then blkTk := tyVariant;
+            Inc(si);
+          end;
+        end
         else if (blkJ < MainProgramTokCount) and (Tokens[blkJ].Kind = tkIdent) and
                 (blkJ + 1 < MainProgramTokCount) and
                 (Tokens[blkJ + 1].Kind in [tkNewline, tkDedent]) then

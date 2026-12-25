@@ -1,0 +1,194 @@
+list.append(5)d None [3, 1, 2, 1, 5]
+list.append(5)m None [3, 1, 2, 1, 5]
+list.extend((7,8))d None [3, 1, 2, 1, 7, 8]
+list.extend((7,8))m None [3, 1, 2, 1, 7, 8]
+list.extend('ab')d None [3, 1, 2, 1, 'a', 'b']
+list.extend('ab')m None [3, 1, 2, 1, 'a', 'b']
+list.extend({1:2})d None [3, 1, 2, 1, 1]
+list.extend({1:2})m None [3, 1, 2, 1, 1]
+list.insert(1, 7)d None [3, 7, 1, 2, 1]
+list.insert(1, 7)m None [3, 7, 1, 2, 1]
+list.insert(-1,9)d None [3, 1, 2, 9, 1]
+list.insert(-1,9)m None [3, 1, 2, 9, 1]
+list.pop()d 1 [3, 1, 2]
+list.pop()m 1 [3, 1, 2]
+list.pop(0)d 3 [1, 2, 1]
+list.pop(0)m 3 [1, 2, 1]
+list.pop(-2)d 2 [3, 1, 1]
+list.pop(-2)m 2 [3, 1, 1]
+list.remove(1)d None [3, 2, 1]
+list.remove(1)m None [3, 2, 1]
+list.reverse()d None [1, 2, 1, 3]
+list.reverse()m None [1, 2, 1, 3]
+list.clear()d None []
+list.clear()m None []
+list.copy()d [3, 1, 2, 1] [3, 1, 2, 1]
+list.copy()m [3, 1, 2, 1] [3, 1, 2, 1]
+list.sort()d None [1, 1, 2, 3]
+list.sort()m None [1, 1, 2, 3]
+list.sort(reverse=True)d None [3, 2, 1, 1]
+list.sort(reverse=True)m None [3, 2, 1, 1]
+list.sort(key=lambda x: -x)d None [3, 2, 1, 1]
+list.sort(key=lambda x: -x)m None [3, 2, 1, 1]
+list.sort(key=lambda x: -x, reverse=True)d None [1, 1, 2, 3]
+list.sort(key=lambda x: -x, reverse=True)m None [1, 1, 2, 3]
+list.count(1)d 2 [3, 1, 2, 1]
+list.count(1)m 2 [3, 1, 2, 1]
+list.index(1)d 1 [3, 1, 2, 1]
+list.index(1)m 1 [3, 1, 2, 1]
+list.index(1,2)d 3 [3, 1, 2, 1]
+list.index(1,2)m 3 [3, 1, 2, 1]
+list.index(1,0,9)d 1 [3, 1, 2, 1]
+list.index(1,0,9)m 1 [3, 1, 2, 1]
+list.__len__()d 4 [3, 1, 2, 1]
+list.__len__()m 4 [3, 1, 2, 1]
+list.__contains__(1)d True [3, 1, 2, 1]
+list.__contains__(1)m True [3, 1, 2, 1]
+list.__getitem__(1)d 1 [3, 1, 2, 1]
+list.__getitem__(1)m 1 [3, 1, 2, 1]
+list.__setitem__(1,5)d None [3, 5, 2, 1]
+list.__setitem__(1,5)m None [3, 5, 2, 1]
+list.__delitem__(0)d None [1, 2, 1]
+list.__delitem__(0)m None [1, 2, 1]
+list.__add__([1])d [3, 1, 2, 1, 1] [3, 1, 2, 1]
+list.__add__([1])m [3, 1, 2, 1, 1] [3, 1, 2, 1]
+list.__iadd__([1])d [3, 1, 2, 1, 1] [3, 1, 2, 1, 1]
+list.__iadd__([1])m [3, 1, 2, 1, 1] [3, 1, 2, 1, 1]
+list.__mul__(2)d [3, 1, 2, 1, 3, 1, 2, 1] [3, 1, 2, 1]
+list.__mul__(2)m [3, 1, 2, 1, 3, 1, 2, 1] [3, 1, 2, 1]
+list.__eq__([3,1,2,1])d True [3, 1, 2, 1]
+list.__eq__([3,1,2,1])m True [3, 1, 2, 1]
+tuple.count(1)d 2 (3, 1, 2, 1)
+tuple.count(1)m 2 (3, 1, 2, 1)
+tuple.index(1)d 1 (3, 1, 2, 1)
+tuple.index(1)m 1 (3, 1, 2, 1)
+tuple.index(1,2)d 3 (3, 1, 2, 1)
+tuple.index(1,2)m 3 (3, 1, 2, 1)
+tuple.__len__()d 4 (3, 1, 2, 1)
+tuple.__len__()m 4 (3, 1, 2, 1)
+tuple.__contains__(1)d True (3, 1, 2, 1)
+tuple.__contains__(1)m True (3, 1, 2, 1)
+tuple.__getitem__(1)d 1 (3, 1, 2, 1)
+tuple.__getitem__(1)m 1 (3, 1, 2, 1)
+tuple.__add__((1,))d (3, 1, 2, 1, 1) (3, 1, 2, 1)
+tuple.__add__((1,))m (3, 1, 2, 1, 1) (3, 1, 2, 1)
+tuple.__mul__(2)d (3, 1, 2, 1, 3, 1, 2, 1) (3, 1, 2, 1)
+tuple.__mul__(2)m (3, 1, 2, 1, 3, 1, 2, 1) (3, 1, 2, 1)
+tuple.__hash__()d -1745916125778472043 (3, 1, 2, 1)
+tuple.__hash__()m -1745916125778472043 (3, 1, 2, 1)
+dict.get(1)d a {1: 'a', 'k': 2}
+dict.get(1)m a {1: 'a', 'k': 2}
+dict.get(5)d None {1: 'a', 'k': 2}
+dict.get(5)m None {1: 'a', 'k': 2}
+dict.get(5,6)d 6 {1: 'a', 'k': 2}
+dict.get(5,6)m 6 {1: 'a', 'k': 2}
+dict.pop(1)d a {'k': 2}
+dict.pop(1)m a {'k': 2}
+dict.pop(9,0)d 0 {1: 'a', 'k': 2}
+dict.pop(9,0)m 0 {1: 'a', 'k': 2}
+dict.popitem()d ('k', 2) {1: 'a'}
+dict.popitem()m ('k', 2) {1: 'a'}
+dict.setdefault(1)d a {1: 'a', 'k': 2}
+dict.setdefault(1)m a {1: 'a', 'k': 2}
+dict.setdefault(8)d None {1: 'a', 'k': 2, 8: None}
+dict.setdefault(8)m None {1: 'a', 'k': 2, 8: None}
+dict.setdefault(8,9)d 9 {1: 'a', 'k': 2, 8: 9}
+dict.setdefault(8,9)m 9 {1: 'a', 'k': 2, 8: 9}
+dict.update({3:4})d None {1: 'a', 'k': 2, 3: 4}
+dict.update({3:4})m None {1: 'a', 'k': 2, 3: 4}
+dict.update([(3,4)])d None {1: 'a', 'k': 2, 3: 4}
+dict.update([(3,4)])m None {1: 'a', 'k': 2, 3: 4}
+dict.update(a=1)d None {1: 'a', 'k': 2, 'a': 1}
+dict.update(a=1)m None {1: 'a', 'k': 2, 'a': 1}
+dict.update({3:4},a=1)d None {1: 'a', 'k': 2, 3: 4, 'a': 1}
+dict.update({3:4},a=1)m None {1: 'a', 'k': 2, 3: 4, 'a': 1}
+dict.keys()d dict_keys([1, 'k']) {1: 'a', 'k': 2}
+dict.keys()m dict_keys([1, 'k']) {1: 'a', 'k': 2}
+dict.values()d dict_values(['a', 2]) {1: 'a', 'k': 2}
+dict.values()m dict_values(['a', 2]) {1: 'a', 'k': 2}
+dict.items()d dict_items([(1, 'a'), ('k', 2)]) {1: 'a', 'k': 2}
+dict.items()m dict_items([(1, 'a'), ('k', 2)]) {1: 'a', 'k': 2}
+dict.clear()d None {}
+dict.clear()m None {}
+dict.copy()d {1: 'a', 'k': 2} {1: 'a', 'k': 2}
+dict.copy()m {1: 'a', 'k': 2} {1: 'a', 'k': 2}
+dict.fromkeys([1,2])d {1: None, 2: None} {1: 'a', 'k': 2}
+dict.fromkeys([1,2])m {1: None, 2: None} {1: 'a', 'k': 2}
+dict.fromkeys([1,2],0)d {1: 0, 2: 0} {1: 'a', 'k': 2}
+dict.fromkeys([1,2],0)m {1: 0, 2: 0} {1: 'a', 'k': 2}
+dict.__len__()d 2 {1: 'a', 'k': 2}
+dict.__len__()m 2 {1: 'a', 'k': 2}
+dict.__contains__(1)d True {1: 'a', 'k': 2}
+dict.__contains__(1)m True {1: 'a', 'k': 2}
+dict.__getitem__(1)d a {1: 'a', 'k': 2}
+dict.__getitem__(1)m a {1: 'a', 'k': 2}
+dict.__setitem__(1,5)d None {1: 5, 'k': 2}
+dict.__setitem__(1,5)m None {1: 5, 'k': 2}
+dict.__delitem__(1)d None {'k': 2}
+dict.__delitem__(1)m None {'k': 2}
+dict.__eq__({})d False {1: 'a', 'k': 2}
+dict.__eq__({})m False {1: 'a', 'k': 2}
+dict.__or__({1:3})d {1: 3, 'k': 2} {1: 'a', 'k': 2}
+dict.__or__({1:3})m {1: 3, 'k': 2} {1: 'a', 'k': 2}
+dict.__ior__({1:3})d {1: 3, 'k': 2} {1: 3, 'k': 2}
+dict.__ior__({1:3})m {1: 3, 'k': 2} {1: 3, 'k': 2}
+set.add(5)d None [1, 2, 3, 5]
+set.add(5)m None [1, 2, 3, 5]
+set.remove(1)d None [2, 3]
+set.remove(1)m None [2, 3]
+set.discard(1)d None [2, 3]
+set.discard(1)m None [2, 3]
+set.discard(9)d None [1, 2, 3]
+set.discard(9)m None [1, 2, 3]
+set.clear()d None []
+set.clear()m None []
+set.copy()d [1, 2, 3] [1, 2, 3]
+set.copy()m [1, 2, 3] [1, 2, 3]
+set.union({5})d [1, 2, 3, 5] [1, 2, 3]
+set.union({5})m [1, 2, 3, 5] [1, 2, 3]
+set.union([5],[6])d [1, 2, 3, 5, 6] [1, 2, 3]
+set.union([5],[6])m [1, 2, 3, 5, 6] [1, 2, 3]
+set.union()d [1, 2, 3] [1, 2, 3]
+set.union()m [1, 2, 3] [1, 2, 3]
+set.intersection({1})d [1] [1, 2, 3]
+set.intersection({1})m [1] [1, 2, 3]
+set.intersection([1],[1,2])d [1] [1, 2, 3]
+set.intersection([1],[1,2])m [1] [1, 2, 3]
+set.difference({1})d [2, 3] [1, 2, 3]
+set.difference({1})m [2, 3] [1, 2, 3]
+set.difference([1],[2])d [3] [1, 2, 3]
+set.difference([1],[2])m [3] [1, 2, 3]
+set.symmetric_difference([1,9])d [2, 3, 9] [1, 2, 3]
+set.symmetric_difference([1,9])m [2, 3, 9] [1, 2, 3]
+set.update({5})d None [1, 2, 3, 5]
+set.update({5})m None [1, 2, 3, 5]
+set.update([5],[6])d None [1, 2, 3, 5, 6]
+set.update([5],[6])m None [1, 2, 3, 5, 6]
+set.intersection_update({1})d None [1]
+set.intersection_update({1})m None [1]
+set.difference_update({1})d None [2, 3]
+set.difference_update({1})m None [2, 3]
+set.symmetric_difference_update({1,9})d None [2, 3, 9]
+set.symmetric_difference_update({1,9})m None [2, 3, 9]
+set.issubset({1,2,3,4})d True [1, 2, 3]
+set.issubset({1,2,3,4})m True [1, 2, 3]
+set.issuperset([1])d True [1, 2, 3]
+set.issuperset([1])m True [1, 2, 3]
+set.isdisjoint([9])d True [1, 2, 3]
+set.isdisjoint([9])m True [1, 2, 3]
+set.__len__()d 3 [1, 2, 3]
+set.__len__()m 3 [1, 2, 3]
+set.__contains__(1)d True [1, 2, 3]
+set.__contains__(1)m True [1, 2, 3]
+set.__and__({1})d [1] [1, 2, 3]
+set.__and__({1})m [1] [1, 2, 3]
+set.__or__({9})d [1, 2, 3, 9] [1, 2, 3]
+set.__or__({9})m [1, 2, 3, 9] [1, 2, 3]
+set.__sub__({1})d [2, 3] [1, 2, 3]
+set.__sub__({1})m [2, 3] [1, 2, 3]
+set.__xor__({1})d [2, 3] [1, 2, 3]
+set.__xor__({1})m [2, 3] [1, 2, 3]
+set.__le__({1,2,3})d True [1, 2, 3]
+set.__le__({1,2,3})m True [1, 2, 3]
+set.__ior__({9})d [1, 2, 3, 9] [1, 2, 3, 9]
+set.__ior__({9})m [1, 2, 3, 9] [1, 2, 3, 9]
