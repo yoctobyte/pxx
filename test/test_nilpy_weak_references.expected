@@ -1,0 +1,37 @@
+root True None
+del root
+True kid
+True True True True 2 True
+hello n
+del n
+gone True
+None None None
+cannot create weak reference to 'list' object
+cannot create weak reference to 'dict' object
+cannot create weak reference to 'tuple' object
+cannot create weak reference to 'int' object
+cannot create weak reference to 'str' object
+cannot create weak reference to 'NoneType' object
+True True True
+del b
+1 True False None a a
+del a
+0 []
+11 2
+['x', 'y'] True
+del y
+1 [('x', 11)]
+del tmp
+1 True ['x']
+['o1', 'o2']
+del o1
+['o2'] 1
+True
+del o2
+clean 1 2
+False None
+('never',) False
+end
+clean exit 0
+del kid
+del x

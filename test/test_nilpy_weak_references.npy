@@ -1,0 +1,110 @@
+# weakref: references, containers, finalize
+import weakref
+from weakref import WeakValueDictionary
+
+
+class Node:
+    def __init__(self, v, parent=None):
+        self.v = v
+        self.kids = []
+        self.parent = weakref.ref(parent) if parent is not None else None
+
+    def add(self, v):
+        n = Node(v, self)
+        self.kids.append(n)
+        return n
+
+    def __del__(self):
+        print("del", self.v)
+
+    def hello(self):
+        return "hello " + self.v
+
+
+def tree():
+    root = Node("root")
+    kid = root.add("kid")
+    print(kid.parent().v, kid.parent() is root, root.parent)
+    return kid
+
+
+k = tree()
+print(k.parent() is None, k.v)
+
+
+def gone(r):
+    print("gone", r() is None)
+
+
+n = Node("n")
+r = weakref.ref(n, gone)
+r2 = weakref.ref(n)
+print(r() is n, r2() is n, r2 == weakref.ref(n), hash(r2) == hash(n), weakref.getweakrefcount(n), callable(r))
+m = weakref.WeakMethod(n.hello)
+print(m()())
+n = None
+print(r(), r2(), m())
+
+for bad in ([1], {}, (1, 2), 5, "s", None):
+    try:
+        weakref.ref(bad)
+    except TypeError as e:
+        print(e)
+print(weakref.ref({1, 2}) is not None, weakref.ref(gone)() is gone, weakref.ref(Node)() is Node)
+
+cache = WeakValueDictionary()
+a = Node("a")
+cache["a"] = a
+cache["b"] = Node("b")
+print(len(cache), "a" in cache, "b" in cache, cache.get("b"), cache["a"].v, list(cache.items())[0][0])
+a = None
+print(len(cache), list(cache))
+
+kd = weakref.WeakKeyDictionary()
+x, y = Node("x"), Node("y")
+kd[x] = 1
+kd[y] = 2
+kd[x] += 10
+print(kd[x], len(kd))
+print(sorted(z.v for z in kd), y in kd)
+del y
+print(len(kd), [(z.v, w) for z, w in kd.items()])
+
+ws = weakref.WeakSet([x])
+ws.add(Node("tmp"))
+print(len(ws), x in ws, [z.v for z in ws])
+
+
+class Subject:
+    def __init__(self):
+        self.obs = []
+
+    def on(self, o):
+        self.obs.append(weakref.ref(o, self.obs.remove))
+
+    def fire(self):
+        return [o().v for o in self.obs]
+
+
+s = Subject()
+o1, o2 = Node("o1"), Node("o2")
+s.on(o1)
+s.on(o2)
+print(s.fire())
+del o1
+print(s.fire(), len(s.obs))
+
+
+def clean(a, b=0):
+    print("clean", a, b)
+
+
+f = weakref.finalize(o2, clean, 1, b=2)
+print(f.alive)
+del o2
+print(f.alive, f())
+g = weakref.finalize(x, clean, "exit")
+h = weakref.finalize(x, clean, "never")
+print(h.detach()[2], h.alive)
+print("end")
+

@@ -3662,6 +3662,10 @@ function PyFmtExp(v: Double; prec: Integer; upper: Boolean): AnsiString; forward
 function PyFmtG(v: Double; prec: Integer; upper: Boolean): AnsiString; forward;
 
 function pyvartag(const v: Variant): Int64;
+{ weak references: lib/rtl/mimic_weakref.py }
+function pyweak_new(const obj, owner: Variant; call: Boolean): Variant;
+function pyweak_get(const cell: Variant): Variant;
+function pyweak_count(const obj: Variant): Int64;
 function pyvarobj(const v: Variant): Pointer;
 { pyvarobj plus a RETAIN. Use where the unboxed pointer is STORED into a
   class-typed slot (a field, a class-typed local, a ctor argument that lands in
@@ -28235,6 +28239,144 @@ begin
   Result := rc^ > 0;
 end;
 
+{ WEAK REFERENCES. A cell holds the address of its target and no reference to
+  it. The cells hang in PyWeakHead by the target's hash, and PyObjFinalize empties
+  those of an object that goes, after its __del__ and before its fields. The
+  object of weakref.py that owns the cell then has its _pxxdead called. }
+type
+  TPyWeakCell = class
+  public
+    FTarget, FOwner, FNext: Pointer;   { FOwner owns this cell: no reference }
+    FCall: Boolean;
+    FKeep: Variant;                    { a target that never goes: a function }
+  end;
+
+var
+  PyWeakHead: array[0..1023] of Pointer;
+  PyWeakLen: Integer;
+
+procedure PyWeakUnlink(c: TPyWeakCell);
+var h: Integer; p: TPyWeakCell;
+begin
+  h := PyDynHash(c.FTarget) and 1023;
+  if PyWeakHead[h] = Pointer(c) then PyWeakHead[h] := c.FNext
+  else
+  begin
+    p := TPyWeakCell(PyWeakHead[h]);
+    while (p <> nil) and (p.FNext <> Pointer(c)) do p := TPyWeakCell(p.FNext);
+    if p = nil then Exit;
+    p.FNext := c.FNext;
+  end;
+  c.FNext := nil;
+  Dec(PyWeakLen);
+end;
+
+procedure PyWeakGone(objp: Pointer);
+var
+  c, nxt: TPyWeakCell; owners: TPyList; v, res: Variant; i: Integer;
+  exObj, exCls: Pointer;
+begin
+  if TObject(objp) is TPyWeakCell then
+  begin
+    if TPyWeakCell(objp).FTarget <> nil then PyWeakUnlink(TPyWeakCell(objp));
+    TPyWeakCell(objp).FTarget := nil;
+    Exit;
+  end;
+  owners := nil;
+  c := TPyWeakCell(PyWeakHead[PyDynHash(objp) and 1023]);
+  while c <> nil do
+  begin
+    nxt := TPyWeakCell(c.FNext);
+    if c.FTarget = objp then
+    begin
+      PyWeakUnlink(c);
+      c.FTarget := nil;
+      if c.FCall then
+      begin
+        if owners = nil then owners := TPyList.Create;
+        PXXObjRetain(c.FOwner);
+        PPyVarRec(@v)^.VType := 7;
+        PPyVarRec(@v)^.Payload := Int64(c.FOwner);
+        owners.append(v);
+        v := pynone;
+      end;
+    end;
+    c := nxt;
+  end;
+  if owners = nil then Exit;
+  exObj := __pxxExceptObject;
+  exCls := __pxxExceptClass;
+  for i := owners.count - 1 downto 0 do
+    try
+      v := owners.at(i);
+      PyUserObjNoArgDunder(TObject(pyvarobj(v)), '_pxxdead', res);
+      v := pynone;
+    except
+      on e: Exception do
+        writeln(StdErr, 'Exception ignored in a weakref callback'#10, PyQualTail(GetInstanceRTTI(Pointer(e))^.NamePtr^), ': ', e.Message);
+    end;
+  exObj := __pxxExceptPark(exObj, exCls);
+  PXXObjRelease(Pointer(owners));
+end;
+
+function pyweak_new(const obj, owner: Variant; call: Boolean): Variant;
+var c: TPyWeakCell; nm: AnsiString; h: Integer;
+begin
+  nm := pytype_name_v(obj);
+  c := TPyWeakCell.Create;
+  PPyVarRec(@Result)^.VType := 7;
+  PPyVarRec(@Result)^.Payload := Int64(Pointer(c));
+  if pyvartag(obj) = 7 then
+  begin
+    if Pos(':' + nm + ':', ':list:dict:tuple:bytes:bytearray:') > 0 then
+      raise TypeError.Create('cannot create weak reference to ''' + nm + ''' object');
+    PXXObjFinalizeHook := @PyObjFinalize;
+    c.FTarget := pyvarobj(obj);
+    c.FOwner := pyvarobj(owner);
+    c.FCall := call;
+    h := PyDynHash(c.FTarget) and 1023;
+    c.FNext := PyWeakHead[h];
+    PyWeakHead[h] := Pointer(c);
+    Inc(PyWeakLen);
+  end
+  else if pyvartag(obj) >= 10 then c.FKeep := obj
+  else if (pyvartag(obj) = 8) and (PPyBoundRec(pyvarobj(obj))^.Recv = nil) then c.FKeep := obj
+  else if pyvartag(obj) <> 8 then      { a bound method goes at once }
+    raise TypeError.Create('cannot create weak reference to ''' + nm + ''' object');
+end;
+
+function pyweak_get(const cell: Variant): Variant;
+var c: TPyWeakCell;
+begin
+  c := TPyWeakCell(pyvarobj(cell));
+  if c.FTarget = nil then
+  begin
+    Result := c.FKeep;
+    Exit;
+  end;
+  PXXObjRetain(c.FTarget);
+  PPyVarRec(@Result)^.VType := 7;
+  PPyVarRec(@Result)^.Payload := Int64(c.FTarget);
+end;
+
+function pyweak_count(const obj: Variant): Int64;
+var c: TPyWeakCell; p: Pointer; plain: Integer;
+begin
+  Result := 0;
+  plain := 0;
+  if (PyWeakLen = 0) or (pyvartag(obj) <> 7) then Exit;
+  p := pyvarobj(obj);
+  c := TPyWeakCell(PyWeakHead[PyDynHash(p) and 1023]);
+  while c <> nil do
+  begin
+    { those without a callback are one object in CPython }
+    if c.FTarget = p then
+      if c.FCall then Inc(Result) else plain := 1;
+    c := TPyWeakCell(c.FNext);
+  end;
+  Result := Result + plain;
+end;
+
 { a __del__ in there still sees the attributes, so they go after it }
 procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
 begin
@@ -28244,6 +28386,8 @@ begin
       PXXObjRevived := True;
       Exit;
     end;
+  if PyWeakLen <> 0 then
+    if (rawKind = 0) or (rawKind = 3) then PyWeakGone(objp);
   PyObjFinalizeOwn(objp, rawKind);
   if PyDynLen <> 0 then
     if PyDynObjSeen[PyDynHash(objp) and 1023] <> 0 then PyDynAttrsDrop(objp);

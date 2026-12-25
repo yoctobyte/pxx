@@ -1,0 +1,60 @@
+# objects a statement held go at its end; += on a class with typed __getitem__
+class N:
+    def __init__(self, v):
+        self.v = v
+
+    def __del__(self):
+        print("del", self.v)
+
+
+def drop(what):
+    print("--", what)
+
+
+y = N(1)
+k = [y]
+print(sorted(z.v for z in k), [(i, z.v) for i, z in enumerate(k)], ",".join(str(z.v) for z in k))
+print([a.v for a, b in zip(k, k)], dict(a=y)["a"].v, {z.v: 1 for z in k})
+k = None
+drop("y")
+del y
+x, y = N(2), N(3)
+x = y = None
+drop("chain")
+x = y = N(4)
+x = None
+y = None
+drop("chain 2")
+
+
+def opt(o, cb=None):
+    return cb
+
+
+x = N(5)
+opt(x)
+x = None
+drop("default")
+
+
+class D:
+    def __getitem__(self, k):
+        return 1
+
+    def __setitem__(self, k, v):
+        print(k, v)
+
+
+class F(D):
+    def __getitem__(self, k):
+        return 1.5
+
+
+d = D()
+d[3] += 10
+d["a"] -= 2
+d[3, 4] <<= 2
+f = F()
+f[0] /= 2
+f[0] **= 2
+

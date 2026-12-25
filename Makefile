@@ -6352,6 +6352,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_new_in_an_abstract_class.npy $(TESTTMP)/test_nilpy_b71_326
+	$(TESTTMP)/test_nilpy_b71_326 | diff -u test/test_nilpy_new_in_an_abstract_class.expected -
+	./$(COMPILER) test/test_nilpy_temporaries_go_with_their_statement.npy $(TESTTMP)/test_nilpy_b71_226
+	$(TESTTMP)/test_nilpy_b71_226 | diff -u test/test_nilpy_temporaries_go_with_their_statement.expected -
+	./$(COMPILER) test/test_nilpy_weak_references.npy $(TESTTMP)/test_nilpy_b71_126
+	$(TESTTMP)/test_nilpy_b71_126 | diff -u test/test_nilpy_weak_references.expected -
 	./$(COMPILER) test/test_nilpy_a_type_as_an_argument_of_a_static_method.npy $(TESTTMP)/test_nilpy_b70_226
 	$(TESTTMP)/test_nilpy_b70_226 | diff -u test/test_nilpy_a_type_as_an_argument_of_a_static_method.expected -
 	./$(COMPILER) test/test_nilpy_os_and_sys_as_values.npy $(TESTTMP)/test_nilpy_b70_126

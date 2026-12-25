@@ -548,7 +548,6 @@ AN_ASSIGN Right PyMakeIdent(Procs[procIdx].Params[i].SymIdx)
 AN_ASSIGN Right PyMakeIdent(PyStarKwRemainder(procIdx, 0, kwIdx, dictSym))
 AN_ASSIGN Right PyMakeIdent(attrGSym)
 AN_ASSIGN Right PyMakeIdent(buildSym)
-AN_ASSIGN Right PyMakeIdent(chainTmp)
 AN_ASSIGN Right PyMakeIdent(cmpTmp)
 AN_ASSIGN Right PyMakeIdent(cntSym)
 AN_ASSIGN Right PyMakeIdent(gsym)
@@ -561,6 +560,7 @@ AN_ASSIGN Right PyStarOperandAsList(CurASTNode, listCi)
 AN_ASSIGN Right PyStoreRhsToClassSlot(extraSyms[xi], node)
 AN_ASSIGN Right PyStoreRhsToClassSlot(sym2, elemNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(sym2, node)
+AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, PyMakeIdent(chainTmp))
 AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, callNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, elemNode)
 AN_ASSIGN Right PyStoreRhsToClassSlot(symIdx, node)
@@ -1298,6 +1298,7 @@ AN_PAIR Left GenSlCloseAndFree(i, gpiN)
 AN_PAIR Left PyCompInner(PyParseFor())
 AN_PAIR Left PyForceVariant(PyMakeDynAttrGet(baseNode, fname))
 AN_PAIR Left PyForceVariant(rd)
+AN_PAIR Left PyForceVariant(slotN)
 AN_PAIR Left PyMakeDynAttrGet(atRecv, atName)
 AN_PAIR Left PyMakeIdent(bSym)
 AN_PAIR Left PyMakeIdent(caN)
@@ -1370,6 +1371,7 @@ AN_PAIR Right CurASTNode
 AN_PAIR Right DefaultArgValueNode(mpi, rbK)
 AN_PAIR Right DefaultArgValueNode(procIdx, k)
 AN_PAIR Right ParseSetElementAST
+AN_PAIR Right PyForceVariant(PyMakeDynAttrGet(baseNode, fname))
 AN_PAIR Right PyForceVariant(PyMakeDynAttrGet(baseNode, pname))
 AN_PAIR Right PyForceVariant(atDflt)
 AN_PAIR Right PyMakeIdent(accSym)
@@ -1450,6 +1452,7 @@ AN_SEQ Left asn
 AN_SEQ Left assignNode
 AN_SEQ Left blk
 AN_SEQ Left call
+AN_SEQ Left callN
 AN_SEQ Left callNode
 AN_SEQ Left clAsn
 AN_SEQ Left cp

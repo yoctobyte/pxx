@@ -214,6 +214,7 @@ var
     and PyReleaseTempsSince nils the temps made since, after the statement. }
   PyStmtTempSym: array of Integer;
   PyStmtTempProc: array of Integer;
+  PyMadeByNew: Integer;   { the class of a construction that goes through its __new__ }
   PyStmtTempCount: Integer;
   { `from mod import NAME as ALIAS` — the alias's binding, queued rather than
     built where the import is parsed. The LEADING import run happens before the
@@ -1543,6 +1544,7 @@ begin
   if (tk = tyString) or (tk = tyAnsiString) then tk := tyAnsiString
   else if (tk <> tyVariant) and (tk <> tyClass) and not PyOrdScalarTk(Ord(tk)) then Exit;
   sym := AllocVar(PyHiddenName('ord'), tk);
+  if tk = tyVariant then PyNoteDelTemp(sym);
   SymIsHiddenArgTemp[sym] := True;     { born after the prologue's zero-init }
   if tk = tyClass then
   begin
@@ -1704,7 +1706,8 @@ function PyFlushHoistFor(seq, stmt, startTok: Integer): Integer;
 { PyFlushHoist for the statement just parsed, which began at startTok. }
 var h, n, i: Integer; keep: Boolean;
 begin
-  if PyHasDel then seq := PySeqAppend(seq, PyStmtMark(PY_MARK_START));
+  { TokCount: a part of a statement, which has its mark and one end }
+  if PyHasDel and (startTok < TokCount) then seq := PySeqAppend(seq, PyStmtMark(PY_MARK_START));
   h := PyHoistHead;
   n := 0;
   while h >= 0 do begin Inc(n); h := ASTRight[h]; end;
@@ -4778,7 +4781,7 @@ begin
   if ASTKind[second] in [AN_STR_LIT, AN_INT_LIT] then Exit;
   tk := PyStorageTk(ASTTk[first]);
   if tk = tyString then tk := tyAnsiString;
-  sym := AllocVar(PyHiddenName('first'), tk);
+  sym := AllocVar(PyHiddenName('first'), tk); PyNoteDelTemp(sym);
   SymIsHiddenArgTemp[sym] := True;     { born after the prologue's zero-init }
   Syms[sym].RecName := ResolveNodeRec(first);
   SymSyncTypeRef(sym);
@@ -5887,8 +5890,8 @@ begin
     if anyPromo then rt := tyPromoInt64 else rt := tyInt64;
   end
   else Exit;
-  accSym := AllocVar(PyHiddenName('mma'), rt);
-  bSym := AllocVar(PyHiddenName('mmb'), rt);
+  accSym := AllocVar(PyHiddenName('mma'), rt); PyNoteDelTemp(accSym);
+  bSym := AllocVar(PyHiddenName('mmb'), rt); PyNoteDelTemp(bSym);
   { (acc := a0, (b := a1, (acc := b > acc ? b : acc, ... acc))) built from the
     tail inward }
   res := PyMakeIdent(accSym);
@@ -5944,7 +5947,7 @@ begin
   aUse := a;
   if PyBoolOpNeedsBind(a) and PyBoolOpBindableTk(ta) then
   begin
-    aSym := AllocVar(PyHiddenName('boolop'), ta);
+    aSym := AllocVar(PyHiddenName('boolop'), ta); PyNoteDelTemp(aSym);
     PyNoteDelTemp(aSym);
     Syms[aSym].RecName := ResolveNodeRec(a);
     SymSyncTypeRef(aSym);
@@ -11768,13 +11771,16 @@ end;
 function PyDropGlobals(seq: Integer): Integer;
 { The end of a program with a __del__: the module's names go, in the order the
   source mentions them, as they do when CPython exits. }
-var i, k, d, n, z, asgn: Integer; had: array of Boolean;
+var i, k, d, n, z, asgn: Integer; hdr: Boolean; had: array of Boolean;
 begin
   Result := seq;
-  if FindProc('pyatexit_run') >= 0 then
+  hdr := False;
+  i := FindProc('pyatexit_run');
+  if (i < 0) and (FindCompiledUnit('atexit') >= 0) then i := FindProcInUnit('pyatexit_run', FindCompiledUnit('atexit'));
+  if i >= 0 then
   begin
     z := AllocNode(AN_CALL);
-    ASTIVal[z] := FindProc('pyatexit_run');
+    ASTIVal[z] := i;
     ASTTk[z] := Ord(tyUnknown);
     ASTLeft[z] := -1;
     Result := PySeqAppend(Result, z);
@@ -11787,7 +11793,10 @@ begin
   begin
     if Tokens[k].Kind = tkIndent then Inc(d)
     else if Tokens[k].Kind = tkDedent then Dec(d);
+    if Tokens[k].Kind = tkFunction then hdr := True
+    else if Tokens[k].Kind = tkNewline then hdr := False;
     if Tokens[k].Kind <> tkIdent then Continue;
+    if hdr and (Tokens[k - 1].Kind <> tkFunction) then Continue;   { a parameter }
     if k > 0 then
       if (Tokens[k - 1].Kind = tkDot) or (d > 0) and not PyNcLineStart(k, 0) then Continue;
     i := PyProgSym(PyLexTokText(k));
@@ -12481,6 +12490,7 @@ begin
     ASTIVal[node] := ci;
     ASTTk[node] := Ord(tyPointer);
     Result := PyMakeDynCall(PyCallProc1('PyBoxClassRef', node));
+    PyMadeByNew := ci;
     Exit;
   end;
   if not noParens then Expect(tkLParen, '(');
@@ -13373,13 +13383,19 @@ begin
             ' without an implementation for abstract' + e + names;
 end;
 
+
 function PyClassCreate: Integer;
 var ci, lit, a, c: Integer; msg: AnsiString;
 begin
+  PyMadeByNew := -1;
   Result := PyClassCreateAny;
   if (PyAbstractMeths = '') or (Result < 0) then Exit;
-  if IntToTypeKind(ASTTk[Result]) <> tyClass then Exit;
-  ci := ResolveNodeRec(Result) - REC_UCLASS_BASE;
+  if PyMadeByNew >= 0 then ci := PyMadeByNew
+  else
+  begin
+    if IntToTypeKind(ASTTk[Result]) <> tyClass then Exit;
+    ci := ResolveNodeRec(Result) - REC_UCLASS_BASE;
+  end;
   if ci < 0 then Exit;
   msg := PyAbstractLeft(ci);
   if msg = '' then Exit;
@@ -13393,7 +13409,7 @@ begin
   ASTIVal[c] := FindProc('PyCallTypeError');
   ASTLeft[c] := a; ASTTk[c] := Ord(tyInt64);
   a := AllocNode(AN_COMMA);
-  ASTLeft[a] := c; ASTRight[a] := Result; ASTTk[a] := Ord(tyClass);
+  ASTLeft[a] := c; ASTRight[a] := Result; ASTTk[a] := ASTTk[Result];
   Result := a;
   CurASTNode := a;
 end;
@@ -17186,7 +17202,7 @@ begin
     of silently dropping the outer store, which is what returning the void
     call node itself did
     (bug-nilpy-chained-subscript-assignment-writes-only-the-last-target). }
-  tmpSym := AllocVar(PyHiddenName('setval'), tyVariant);
+  tmpSym := AllocVar(PyHiddenName('setval'), tyVariant); PyNoteDelTemp(tmpSym);
   PyNoteDelTemp(tmpSym);
   PyNoteDelTemp(tmpSym);
   tmpAssign := AllocNode(AN_ASSIGN);
@@ -25185,7 +25201,7 @@ begin
   PyKwTakeArg(last, v, tyBoolean);
   if hasD then v := PyStarSlotDefault(PyParamSlotDefaultNode(mpi, dcCi, slot)) else v := PyMakeNone;
   PyKwTakeArg(last, v, tyUnknown);
-  sym := AllocVar(PyHiddenName('kwslot'), tyVariant);
+  sym := AllocVar(PyHiddenName('kwslot'), tyVariant); PyNoteDelTemp(sym);
   asgn := AllocNode(AN_ASSIGN);
   ASTLeft[asgn] := PyMakeIdent(sym);
   ASTRight[asgn] := PyKwTakeCall('pykw_take', head, tyVariant);
@@ -25576,7 +25592,7 @@ begin
   end
   else
   begin
-    listSym := AllocVar(PyHiddenName('starl'), tyClass);
+    listSym := AllocVar(PyHiddenName('starl'), tyClass); PyNoteDelTemp(listSym);
     Syms[listSym].RecName := REC_UCLASS_BASE + listCi;
     SymSyncTypeRef(listSym);
     asgn := AllocNode(AN_ASSIGN);
@@ -25653,7 +25669,7 @@ begin
 
   for k := 0 to wanted - 1 do
   begin
-    slotSym := AllocVar(PyHiddenName('stara'), tyVariant);
+    slotSym := AllocVar(PyHiddenName('stara'), tyVariant); PyNoteDelTemp(slotSym);
     { An OPTIONAL slot starts at its declared default; the read from the list
       below then overwrites it only when the list reaches this far. }
     if k >= lo then
@@ -27450,7 +27466,7 @@ begin
      ((not PyStrMethodLosesToClass(mname)) or
       PyStrKwCallOnlyStrTakes(mname, PyKwNamesTokPos)) then
   begin
-    smTmpSym := AllocVar(PyHiddenName('sm'), tyVariant);
+    smTmpSym := AllocVar(PyHiddenName('sm'), tyVariant); PyNoteDelTemp(smTmpSym);
     smAsgn := AllocNode(AN_ASSIGN);
     ASTLeft[smAsgn] := PyMakeIdent(smTmpSym);
     ASTRight[smAsgn] := baseNode;
@@ -27523,7 +27539,7 @@ begin
   if PyIsFloatMethodName(LowerCase(mname)) and
      not PyAnyClassDeclaresMeth(mname) then
   begin
-    smTmpSym := AllocVar(PyHiddenName('fl'), tyVariant);
+    smTmpSym := AllocVar(PyHiddenName('fl'), tyVariant); PyNoteDelTemp(smTmpSym);
     smAsgn := AllocNode(AN_ASSIGN);
     ASTLeft[smAsgn] := PyMakeIdent(smTmpSym);
     ASTRight[smAsgn] := baseNode;
@@ -29869,7 +29885,7 @@ begin
   argNode := AllocNode(AN_ARG);
   ASTLeft[argNode] := sizeNode;
   ASTLeft[node] := argNode;
-  tmpSym := AllocVar(PyHiddenName('tup'), tyClass);
+  tmpSym := AllocVar(PyHiddenName('tup'), tyClass); PyNoteDelTemp(tmpSym);
   Syms[tmpSym].RecName := recId;
   SymSyncTypeRef(tmpSym);
   asgn := AllocNode(AN_ASSIGN);
@@ -30430,7 +30446,7 @@ begin
   listNode := PyStarOperandAsList(listNode, listCi);
   { bind both containers to temps: each arm reads the list again, and the
     expression must not be rebuilt per arm }
-  listSym := AllocVar(PyHiddenName('fwd'), tyClass);
+  listSym := AllocVar(PyHiddenName('fwd'), tyClass); PyNoteDelTemp(listSym);
   Syms[listSym].RecName := REC_UCLASS_BASE + listCi;
   SymSyncTypeRef(listSym);
   asgn := AllocNode(AN_ASSIGN);
@@ -30440,7 +30456,7 @@ begin
   dictSym := -1;
   if (dictNode >= 0) and (dictCi >= 0) then
   begin
-    dictSym := AllocVar(PyHiddenName('fwdkw'), tyClass);
+    dictSym := AllocVar(PyHiddenName('fwdkw'), tyClass); PyNoteDelTemp(dictSym);
     Syms[dictSym].RecName := REC_UCLASS_BASE + dictCi;
     SymSyncTypeRef(dictSym);
     asgn := AllocNode(AN_ASSIGN);
@@ -30591,7 +30607,7 @@ begin
     Error('Nil Python: cannot forward *args into a callee with more than 16 parameters');
   for k := 0 to total - 1 do
   begin
-    slotSyms[k] := AllocVar(PyHiddenName('fwda'), tyVariant);
+    slotSyms[k] := AllocVar(PyHiddenName('fwda'), tyVariant); PyNoteDelTemp(slotSyms[k]);
     elemNode := AllocNode(AN_ARG);
     ASTLeft[elemNode] := PyMakeIdent(listSym);
     { with kwargs, a slot past the positional run is fetched by the parameter's
@@ -30681,7 +30697,7 @@ begin
     mutates it must not reach the caller's mapping. }
   if kwIdx >= 0 then
   begin
-    slotSyms[kwIdx] := AllocVar(PyHiddenName('fwda'), tyVariant);
+    slotSyms[kwIdx] := AllocVar(PyHiddenName('fwda'), tyVariant); PyNoteDelTemp(slotSyms[kwIdx]);
     asgn := AllocNode(AN_ASSIGN);
     ASTLeft[asgn] := PyMakeIdent(slotSyms[kwIdx]);
     ASTRight[asgn] := PyMakeIdent(PyStarKwRemainder(procIdx, 0, kwIdx, dictSym));
@@ -31041,7 +31057,7 @@ begin
         if rbListCi < 0 then Error('Nil Python: pylib (TPyList) not loaded');
         { ONCE into a temp: the operand is an expression, and `g(*f())` must
           call f once however many slots it feeds. }
-        rbSym := AllocVar(PyHiddenName('starp'), tyClass);
+        rbSym := AllocVar(PyHiddenName('starp'), tyClass); PyNoteDelTemp(rbSym);
         Syms[rbSym].RecName := REC_UCLASS_BASE + rbListCi;
         SymSyncTypeRef(rbSym);
         rbAsgn := AllocNode(AN_ASSIGN);
@@ -31782,7 +31798,7 @@ begin
   argNode := AllocNode(AN_ARG);
   ASTLeft[argNode] := sizeNode;
   ASTLeft[node] := argNode;
-  tmpSym := AllocVar(PyHiddenName('kwd'), tyClass);
+  tmpSym := AllocVar(PyHiddenName('kwd'), tyClass); PyNoteDelTemp(tmpSym);
   Syms[tmpSym].RecName := recId;
   SymSyncTypeRef(tmpSym);
   asgn := AllocNode(AN_ASSIGN);
@@ -33320,7 +33336,7 @@ begin
       Next;
       Expect(tkAssign, '=');
       PyParseBoolExpr;
-      i := AllocVar(PyHiddenName('pkw'), tyVariant);
+      i := AllocVar(PyHiddenName('pkw'), tyVariant); PyNoteDelTemp(i);
       SymIsHiddenArgTemp[i] := True;
       head := AllocNode(AN_ASSIGN);
       ASTLeft[head] := PyMakeIdent(i);
@@ -33511,7 +33527,7 @@ begin
         temp only has to HOLD the value, and managed is a pointer.
         (bug-nilpy-print-string-literal-reserves-8mb-of-bss) }
       if pargTk = tyString then pargTk := tyAnsiString;
-      pargTmp := AllocVar(PyHiddenName('parg'), pargTk);
+      pargTmp := AllocVar(PyHiddenName('parg'), pargTk); PyNoteDelTemp(pargTmp);
       { THIS TEMP IS BORN AFTER THE PARSER'S PROLOGUE ZERO-INIT PASS HAS RUN,
         which is the exact condition SymIsHiddenArgTemp exists to name, so it
         must carry the flag or it is zeroed by NOTHING and its first store
@@ -37403,7 +37419,7 @@ begin
         index; a single name iterates its KEYS, as Python does. }
       if name2 <> '' then
       begin
-        vSym := AllocVar(PyHiddenName('v'), tyClass);
+        vSym := AllocVar(PyHiddenName('v'), tyClass); PyNoteDelTemp(vSym);
         Syms[vSym].RecName := REC_UCLASS_BASE + listCi;
         SymSyncTypeRef(vSym);
         vListNode := PyCallMeth1(dictCi, 'vallist', contNode, -1);
@@ -37475,6 +37491,7 @@ begin
   { hidden locals first, so the loop variable keeps the name the user wrote }
   if isStr then cSym := AllocVar(PyHiddenName('c'), tyAnsiString)
   else cSym := AllocVar(PyHiddenName('c'), tyClass);
+  PyNoteDelTemp(cSym);
   if not isStr then
   begin
     Syms[cSym].RecName := REC_UCLASS_BASE + ci;
@@ -37497,7 +37514,10 @@ begin
       PyCompCells := PyPromoteCellSym(symIdx, PyCompCells);
     end
     else
+    begin
       symIdx := AllocVar(hName, tk);
+      PyNoteDelTemp(symIdx);         { its last item goes with the comprehension }
+    end;
   end
   else
   begin
@@ -37535,7 +37555,8 @@ begin
     begin
       extraSyms[xi] := AllocVar(hExtraNames[xi], tyVariant);
       if PyCompNameInLambda(PyForExtraName[xi], hExtraNames[xi]) then
-        PyCompCells := PyPromoteCellSym(extraSyms[xi], PyCompCells);
+        PyCompCells := PyPromoteCellSym(extraSyms[xi], PyCompCells)
+      else PyNoteDelTemp(extraSyms[xi]);
     end
     else
     begin
@@ -37551,7 +37572,8 @@ begin
       if isStr and not PyCompNameInLambda(name2, hName2) then sym2 := AllocVar(hName2, tyAnsiString)
       else sym2 := AllocVar(hName2, tyVariant);
       if PyCompNameInLambda(name2, hName2) then
-        PyCompCells := PyPromoteCellSym(sym2, PyCompCells);
+        PyCompCells := PyPromoteCellSym(sym2, PyCompCells)
+      else PyNoteDelTemp(sym2);
     end
     else
     begin
@@ -37713,6 +37735,7 @@ begin
       TPyList.at and leaked an AN_INLINE_PARAM placeholder into lowering
       (IR_UNSUPPORTED). One read, two indexes. }
     pairSym := AllocVar(PyHiddenName('pair'), tyVariant);
+    PyNoteDelTemp(pairSym);
     elemNode2 := AllocNode(AN_ASSIGN);
     ASTLeft[elemNode2] := PyMakeIdent(pairSym);
     ASTRight[elemNode2] := elemNode;
@@ -38292,7 +38315,7 @@ function PyParseDictCompExprValue: Integer;
 var tmpSym, exprStart, seq: Integer; savedDict: Boolean;
 begin
   savedDict := PyCompIsDict;
-  tmpSym := AllocVar(PyHiddenName('gd'), tyClass);
+  tmpSym := AllocVar(PyHiddenName('gd'), tyClass); PyNoteDelTemp(tmpSym);
   Syms[tmpSym].RecName := REC_UCLASS_BASE + FindUClass('TPyDict');
   SymSyncTypeRef(tmpSym);
   Next;                                { consume the opening brace; CurTok = KEY }
@@ -38380,8 +38403,8 @@ begin
   Expect(tkColon, ':');
 
   { hidden container / length / index locals }
-  caSym := AllocVar(PyHiddenName('za'), tyClass); Syms[caSym].RecName := REC_UCLASS_BASE + listCi; SymSyncTypeRef(caSym);
-  cbSym := AllocVar(PyHiddenName('zb'), tyClass); Syms[cbSym].RecName := REC_UCLASS_BASE + listCi; SymSyncTypeRef(cbSym);
+  caSym := AllocVar(PyHiddenName('za'), tyClass); PyNoteDelTemp(caSym); Syms[caSym].RecName := REC_UCLASS_BASE + listCi; SymSyncTypeRef(caSym);
+  cbSym := AllocVar(PyHiddenName('zb'), tyClass); PyNoteDelTemp(cbSym); Syms[cbSym].RecName := REC_UCLASS_BASE + listCi; SymSyncTypeRef(cbSym);
   caN := AllocVar(PyHiddenName('zna'), tyInteger);
   cbN := AllocVar(PyHiddenName('znb'), tyInteger);
   nSym := AllocVar(PyHiddenName('zn'), tyInteger);
@@ -40218,7 +40241,10 @@ begin
     if binTk = tkStar then Result := PyAugMulNode(elem, rhs)
     else if binTk = tkAt then Result := PyBitVariantCall('pyaugmatmul_v', elem, rhs);
     if Result >= 0 then Exit;
-  end;
+  end
+  { `d[3] += 10` where d's __getitem__ answers an int: the sum is a variant, and
+    so its operands are }
+  else elem := PyForceVariant(elem);
   Result := AllocNode(AN_BINOP);
   ASTIVal[Result] := Ord(binTk);
   ASTLeft[Result] := elem;
@@ -42963,7 +42989,7 @@ begin
   begin
     tk := ASTTk[vals[i]];
     if IntToTypeKind(tk) = tyString then tk := Ord(tyAnsiString);
-    tmps[i] := AllocVar(PyHiddenName('unp'), IntToTypeKind(tk));
+    tmps[i] := AllocVar(PyHiddenName('unp'), IntToTypeKind(tk)); PyNoteDelTemp(tmps[i]);
     PyNoteDelTemp(tmps[i]);
     if IntToTypeKind(tk) = tyClass then
       Syms[tmps[i]].RecName := ResolveNodeRec(vals[i]);
@@ -43722,7 +43748,7 @@ begin
   PyParseBoolExpr;
   { `a = b = 1, 2`: the shared value is a tuple, as for a single target }
   if CurTok.Kind = tkComma then CurASTNode := PyMakeTupleFrom(CurASTNode);
-  chainTmp := AllocVar(PyHiddenName('chain'), PyStorageTk(ASTTk[CurASTNode]));
+  chainTmp := AllocVar(PyHiddenName('chain'), PyStorageTk(ASTTk[CurASTNode])); PyNoteDelTemp(chainTmp);
   Syms[chainTmp].RecName := ResolveNodeRec(CurASTNode);
   SymSyncTypeRef(chainTmp);
   node := AllocNode(AN_ASSIGN);
@@ -43767,7 +43793,7 @@ begin
                         ResolveNodeRec(PyMakeIdent(chainTmp)));
       node := AllocNode(AN_ASSIGN);
       ASTLeft[node] := PyMakeIdent(symIdx);
-      ASTRight[node] := PyMakeIdent(chainTmp);
+      ASTRight[node] := PyStoreRhsToClassSlot(symIdx, PyMakeIdent(chainTmp));
     end;
     seq := PySeqAppend(seq, node);
   end;

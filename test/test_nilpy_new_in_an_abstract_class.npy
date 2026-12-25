@@ -1,0 +1,29 @@
+# __new__ in a class of abc.ABC
+import abc
+
+
+class Shape(abc.ABC):
+    made = 0
+
+    def __new__(cls, *a):
+        Shape.made += 1
+        return super().__new__(cls)
+
+    @abc.abstractmethod
+    def area(self): ...
+
+
+class Sq(Shape):
+    def __init__(self, s):
+        self.s = s
+
+    def area(self):
+        return self.s ** 2
+
+
+print(Sq(3).area(), Sq(4).area(), Shape.made)
+try:
+    Shape()
+except TypeError as e:
+    print(e)
+

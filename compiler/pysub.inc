@@ -4432,6 +4432,7 @@ begin
         while k < z do
         begin
           if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) then k := k + 2
+          else if PyNcIs(k, 'abc') and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, 'ABC') then k := k + 2
           else if Tokens[k].Kind = tkIdent then
           begin
             w := ':' + PyLexTokText(k) + ':';
@@ -7978,6 +7979,9 @@ end;
 procedure PySubDels(lo: Integer);
 var i, o: Integer; b: TPyTokBuf;
 begin
+  { a weak reference shows as well when an object goes }
+  for i := lo + 1 to TokCount - 3 do
+    if PyNcIs(i, 'weakref') and ((Tokens[i - 1].Kind in [tkUses, tkComma]) or PyNcIs(i - 1, 'from')) then PyHasDel := True;
   for i := lo + 1 to TokCount - 3 do
     if PyNcIs(i, '__del__') and (Tokens[i - 1].Kind = tkFunction) then
     begin
@@ -10009,8 +10013,8 @@ var
     for x := lo + 1 to TokCount - 2 do
       if PyNcIs(x, nm) then
       begin
-        { bound to something else as well }
         if many then Break;
+        { bound to something else as well }
         if (Tokens[x + 1].Kind = tkAssign) and PyNcLineStart(x, lo) or (Tokens[x - 1].Kind in [tkFunction, tkClass]) or
            PySubIsFor(x - 1) and PyNcLineStart(x - 1, lo) then
         begin
@@ -10021,9 +10025,24 @@ var
           end
           else if not PySubInClassBody(x, lo) then Exit;
         end;
-        if not any then any := Used(x);
+        if Used(x) then
+        begin
+          any := True;
+          { `from glob import glob` too: a module is not called }
+          if Tokens[x + 1].Kind = tkLParen then Exit;
+        end;
       end;
     if not any then Exit;
+    { a name of the package's own __init__ }
+    if isFrom then
+    begin
+      q := Length(sub);
+      while (q > 0) and (sub[q] <> '/') do Dec(q);
+      names := '__init__';
+      if q > 1 then names := Copy(sub, 1, q - 1);
+      if PySubFindModule(names, level) then
+        if Pos(':' + Copy(sub, q + 1, Length(sub)) + ':', PySubModuleNames(vars)) > 0 then Exit;
+    end;
     if not PySubFindModule(sub, level) then Exit;
     if many then key := '+' + key;
     said := said + key;
