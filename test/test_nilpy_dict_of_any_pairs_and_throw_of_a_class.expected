@@ -1,0 +1,12 @@
+{1: 2, 3: 4} {1: 2, 3: 4}
+{1: 2, 'a': 'b'} {1: 2, 'x': 'y', 3: 4} {5: 6}
+object is not iterable
+dictionary update sequence element #0 has length 3; 2 is required
+{} {} {'a': 1, 'b': 2} {'a': 1} {1: 2, 'c': 3} {'a': 1, 'b': 2} {'a': '1', 'b': '2'}
+TypeError 'int' object is not iterable
+TypeError 'NoneType' object is not iterable
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+TypeError object is not iterable
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+ValueError dictionary update sequence element #0 has length 3; 2 is required
+1 1

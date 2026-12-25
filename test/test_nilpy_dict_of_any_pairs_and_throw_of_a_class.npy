@@ -1,0 +1,26 @@
+# dict() of any pairs; throw(Class)
+class V:
+    def __init__(self, x, y): self.x, self.y = x, y
+    def __iter__(self): yield self.x; yield self.y
+    def __len__(self): return 2
+print(dict([V(1, 2), V(3, 4)]), dict(V((1, 2), [3, 4])))
+class V2:
+    def __init__(self, x, y): self.x, self.y = x, y
+    def __iter__(self): yield self.x; yield self.y
+d = {}
+d.update([V2(1, 2), "ab"])
+print(d, dict([(1, 2), "xy", [3, 4]]), dict(iter([(5, 6)])))
+try: dict([V2(1, 2), 3])
+except TypeError as e: print(e)
+try: dict(["abc"])
+except ValueError as e: print(e)
+print(dict(""), dict([]), dict([("a", 1)], b=2), dict(a=1), dict({1: 2}, c=3), dict(zip("ab", [1, 2])), dict(x.split("=") for x in ["a=1", "b=2"]))
+for bad in (5, None, "ab", [1], [(1,)], [(1, 2, 3)]):
+    try: print(dict(bad))
+    except (TypeError, ValueError) as e: print(type(e).__name__, e)
+def co():
+    while True:
+        try: x = yield 1
+        except ValueError: continue
+c = co(); next(c); print(c.throw(ValueError("x")), c.throw(ValueError))
+

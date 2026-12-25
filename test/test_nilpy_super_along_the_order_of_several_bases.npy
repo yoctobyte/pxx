@@ -1,0 +1,157 @@
+# several bases: super(), a shared base, isinstance
+# mi1
+class A0:
+    def who(self): return "A0"
+class B0(A0):
+    def who(self): return "B0" + super().who()
+class C0(A0):
+    def who(self): return "C0" + super().who()
+class E0(B0, C0):
+    def who(self): return "E0" + super().who()
+print(E0().who())
+# mi3
+class A1:
+    def who(self): return "A1"
+class B1(A1):
+    def who(self): return "B1" + super().who()
+class C1(A1):
+    def who(self): return "C1" + super().who()
+class E1(B1, C1):
+    def who(self): return "E1" + super().who()
+print(E1().who(), [k.__name__ for k in E1.__mro__])
+# mi5
+class Base2:
+    def __init__(self, a): self.a = a
+    def save(self): return "base"
+class Log2:
+    def save(self): return "log+" + super().save()
+class Tm2:
+    def __init__(self, *a, **k): super().__init__(*a, **k); self.t = 1
+    def save(self): return "tm+" + super().save()
+class X2(Log2, Tm2, Base2): pass
+x = X2(3)
+print(x.save(), x.a, x.t)
+# mi6
+class Shape3:
+    def __init__(self, **k): self.k = k
+class Col3(Shape3):
+    def __init__(self, c, **k): super().__init__(**k); self.c = c
+class Pos3(Shape3):
+    def __init__(self, x, **k): super().__init__(**k); self.x = x
+class P3(Col3, Pos3):
+    def __init__(self, **k): super().__init__(**k)
+p = P3(c=1, x=2, z=3)
+print(p.c, p.x, p.k)
+# mi7
+class A4:
+    def who(self): return "A4"
+    def z(self): return "Az"
+class B4(A4):
+    def z(self): return "Bz"
+class C4(A4):
+    def who(self): return "C4"
+class D4(B4, C4): pass
+d = D4()
+print(d.who(), d.z(), isinstance(d, B4), isinstance(d, C4), isinstance(d, A4), issubclass(D4, C4), D4.__name__, type(d).__name__)
+def f(b: B4): return b.z()
+def g(c: C4) -> str: return c.who()
+print(f(d), g(d), f(B4()), g(C4()), [k.__name__ for k in D4.__mro__])
+# mi8
+class A5:
+    def __init__(self): self.log = ["A5"]
+class B5(A5):
+    def __init__(self):
+        super().__init__(); self.log.append("B5"); self.b = 1
+class C5(A5):
+    n = 0
+    def __init__(self):
+        super(C5, self).__init__(); self.log.append("C5"); C5.n += 1; self.c = 2
+class D5(B5, C5):
+    def __init__(self):
+        super().__init__(); self.log.append("D5")
+class E5(D5):
+    def __init__(self):
+        super().__init__(); self.log.append("E5")
+e = E5()
+print(e.log, C5.n, e.b + e.c, isinstance(e, C5), isinstance(e, B5)); D5(); C5()
+print(C5.n, B5().log)
+l = [B5(), C5(), D5(), e]
+print([x.log[-1] for x in l], [isinstance(x, C5) for x in l])
+# mi9
+from abc import ABC, abstractmethod
+class I6(ABC):
+    @abstractmethod
+    def go(self): ...
+    def run(self): return self.go()
+class M6(I6):
+    def go(self): return "M6" + str(super().go())
+class L6(I6):
+    def go(self): return "L6"
+class X6(M6, L6): pass
+print(X6().run())
+# mi12
+class A7:
+    def __init__(self, a): self.a = a
+    def f(self): return "A7.f%d" % self.a
+class B7(A7):
+    def __init__(self, a):
+        A7.__init__(self, a); self.b = 2
+    def f(self): return "B7" + A7.f(self)
+class C7(A7):
+    def __init__(self, a):
+        super().__init__(a); self.c = 3
+    def f(self): return "C7" + super().f()
+class D7(B7, C7):
+    def __init__(self):
+        B7.__init__(self, 1); C7.__init__(self, 4)
+    def f(self): return B7.f(self) + C7.f(self)
+d = D7()
+print(d.f(), d.a, d.b, d.c)
+print(B7.f(d), C7.f(d), A7.f(d), B7(5).f(), C7(6).f())
+g = B7.f
+print(g(d), g(B7(7)))
+class E7(D7):
+    def f(self): return "E7" + C7.f(self)
+print(E7().f())
+class Err1(Exception):
+    def __init__(self, m, code=1):
+        super().__init__(m)
+        self.code = code
+
+
+class Mix:
+    def __str__(self):
+        return "mix:" + super().__str__()
+
+
+class Err2(Mix, Err1):
+    pass
+
+
+try:
+    raise Err2("boom", 5)
+except Err1 as e:
+    print(e, e.code, isinstance(e, Mix))
+class Ax:
+    pass
+
+
+class Xx(Ax):
+    def x(self) -> str:
+        return "x"
+
+
+class Cx(Xx):
+    pass
+
+
+class Px(Ax):
+    pass
+
+
+class Dx(Px, Cx):
+    pass
+
+
+print(Dx().x())
+

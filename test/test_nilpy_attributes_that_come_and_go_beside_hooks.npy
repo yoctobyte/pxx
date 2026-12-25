@@ -1,0 +1,93 @@
+# hasattr, del and getattr beside __getattr__, setattr and __dict__
+# da6
+class T0:
+    def __getattr__(self, n): raise AttributeError(n)
+class A0:
+    def st(self): self._p = 1
+    def cl(self): del self._p
+a = A0()
+a.st()
+a.cl()
+print(hasattr(a, "_p"))
+# da7
+class T1:
+    def __init__(self): self.d = {"q": 1}
+    def __getattr__(self, n):
+        if n in self.__dict__["d"]: return n
+        raise AttributeError(n)
+class U1(T1):
+    def go(self): self.w = 2
+class A1:
+    def __init__(self, v): self.w2 = v
+    def cl(self): del self.w2
+    def get(self): return self.w2
+    def has(self): return self.w2 if self.w2 else "f"
+t = U1(); t.go(); print(t.q, t.w)
+a = A1(3)
+print(a.get()); a.cl()
+try: a.get()
+except AttributeError as e: print(e)
+try: a.cl()
+except AttributeError as e: print(e)
+b = A1(4); print(b.has(), b.get())
+# sa1
+class A2:
+    def __init__(self, **kw):
+        for k, v in kw.items(): setattr(self, k, v)
+    def size(self):
+        if not hasattr(self, "_size"): self._size = 7
+        return self._size
+    def cl(self): del self._size
+a = A2(_size=3, z=1); b = A2()
+print(a.size(), b.size(), hasattr(A2(), "_size"), getattr(A2(), "_size", "d"))
+a.cl()
+print(hasattr(a, "_size"), a.size())
+n = "_si"
+c = A2(); setattr(c, n + "ze", None); print(hasattr(c, "_size"), c.size())
+d = A2(); setattr(d, "_size", 9); print(d.size())
+# sa3
+class A3:
+    def __init__(self): self.a = 1
+    def st(self): self.b = 2
+    def cl(self): del self.b
+x = A3(); print(vars(x), x.__dict__); x.st(); print(vars(x), sorted(x.__dict__.items())); x.cl(); print(x.__dict__, hasattr(x, "b"))
+x.__dict__["b"] = 5; print(hasattr(x, "b"), x.b)
+x.__dict__.update(b=6, q=1); print(x.b, x.q)
+y = A3(); y.__dict__.update(x.__dict__); print(y.b, hasattr(y, "b"))
+# hp4
+class A4:
+    @property
+    def p(self): raise AttributeError("no")
+    @property
+    def q(self): return 1
+    @property
+    def z(self): raise ValueError("zz")
+a = A4()
+l = [a]
+print(getattr(l[0], 'p', 'd'), getattr(l[0], 'q', 'd'))
+# hp5
+class A5:
+    @property
+    def p(self): raise AttributeError("no")
+    @property
+    def q(self): return 1
+    @property
+    def z(self): raise ValueError("zz")
+a = A5()
+l = [a]
+n = 'p'
+print(hasattr(a, n), getattr(a, n, 'd'), hasattr(a, 'q'), getattr(a, 'q', 5))
+# hp6
+class A6:
+    @property
+    def p(self): raise AttributeError("no")
+    @property
+    def q(self): return 1
+    @property
+    def z(self): raise ValueError("zz")
+a = A6()
+l = [a]
+for f in (lambda: hasattr(a, 'z'), lambda: getattr(a, 'z', 1), lambda: hasattr(l[0], 'z')):
+    try: print(f())
+    except ValueError as e: print(e)
+

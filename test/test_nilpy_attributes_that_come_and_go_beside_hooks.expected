@@ -1,0 +1,21 @@
+False
+q 2
+3
+'A1' object has no attribute 'w2'
+'A1' object has no attribute 'w2'
+4 4
+3 7 False d
+False 7
+True None
+9
+{'a': 1} {'a': 1}
+{'a': 1, 'b': 2} [('a', 1), ('b', 2)]
+{'a': 1} False
+True 5
+6 1
+6 True
+d 1
+False d True 1
+zz
+zz
+zz

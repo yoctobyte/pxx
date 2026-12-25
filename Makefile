@@ -2640,9 +2640,6 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_subfull26 | diff -u test/test_nilpy_subscript_index_is_a_full_expression.expected -
 	./$(COMPILER) test/test_nilpy_diamond_whose_ancestry_is_on_the_parent_chain.npy $(TESTTMP)/test_nilpy_dia_on26
 	$(TESTTMP)/test_nilpy_dia_on26 | diff -u test/test_nilpy_diamond_whose_ancestry_is_on_the_parent_chain.expected -
-	# a diamond whose flattened base has an ancestor OFF the parent chain stays REFUSED
-	! ./$(COMPILER) test/test_nilpy_diamond_off_the_parent_chain_fail.npy $(TESTTMP)/test_nilpy_dia_off26 > $(TESTTMP)/test_nilpy_dia_off.log 2>&1
-	grep -q 'is a DIAMOND' $(TESTTMP)/test_nilpy_dia_off.log
 	./$(COMPILER) test/test_nilpy_a_subclass_of_a_multiply_inheriting_class_is_laid_out_after_it.npy $(TESTTMP)/test_nilpy_misub26
 	$(TESTTMP)/test_nilpy_misub26 | diff -u test/test_nilpy_a_subclass_of_a_multiply_inheriting_class_is_laid_out_after_it.expected -
 	./$(COMPILER) test/test_nilpy_a_comprehension_that_opens_an_assignment_keeps_what_follows_it.npy $(TESTTMP)/test_nilpy_compop26
@@ -6375,6 +6372,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_dict_of_any_pairs_and_throw_of_a_class.npy $(TESTTMP)/test_nilpy_b73_326
+	$(TESTTMP)/test_nilpy_b73_326 | diff -u test/test_nilpy_dict_of_any_pairs_and_throw_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_attributes_that_come_and_go_beside_hooks.npy $(TESTTMP)/test_nilpy_b73_226
+	$(TESTTMP)/test_nilpy_b73_226 | diff -u test/test_nilpy_attributes_that_come_and_go_beside_hooks.expected -
+	./$(COMPILER) test/test_nilpy_super_along_the_order_of_several_bases.npy $(TESTTMP)/test_nilpy_b74_126
+	$(TESTTMP)/test_nilpy_b74_126 | diff -u test/test_nilpy_super_along_the_order_of_several_bases.expected -
 	./$(COMPILER) test/test_nilpy_counter_unary_plus_and_minus.npy $(TESTTMP)/test_nilpy_b73_126
 	$(TESTTMP)/test_nilpy_b73_126 | diff -u test/test_nilpy_counter_unary_plus_and_minus.expected -
 	./$(COMPILER) test/test_nilpy_an_annotated_name_bound_again.npy $(TESTTMP)/test_nilpy_b72_326

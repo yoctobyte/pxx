@@ -1,0 +1,16 @@
+E0B0C0A0
+E1B1C1A1 ['E1', 'B1', 'C1', 'A1', 'object']
+log+tm+base 3 1
+1 2 {'z': 3}
+C4 Bz True True True True D4 D4
+Bz C4 Bz C4 ['D4', 'B4', 'C4', 'A4', 'object']
+['A5', 'C5', 'B5', 'D5', 'E5'] 1 3 True True
+3 ['A5', 'B5']
+['B5', 'C5', 'D5', 'E5'] [False, True, True, True]
+M6L6
+B7A7.f4C7A7.f4 4 2 3
+B7A7.f4 C7A7.f4 A7.f4 B7A7.f5 C7A7.f6
+B7A7.f4 B7A7.f7
+E7C7A7.f4
+mix:boom 5 True
+x

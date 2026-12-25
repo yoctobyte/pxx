@@ -10650,7 +10650,7 @@ begin
       w := PyLexTokText(i + 1);
       SetLength(nm, n + 1); SetLength(mro, n + 1); SetLength(ext, n + 1);
       SetLength(tok, n + 1); SetLength(bad, n + 1); SetLength(sup, n + 1);
-      fail := Known(w) >= 0;
+      fail := False;   { a name bound again: the last one so far counts (Known) }
       ext[n] := '';
       { the bases }
       bn := 0;

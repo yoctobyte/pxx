@@ -19,7 +19,7 @@
   `for` or `with` target, or a setattr of that very name; one
   with a computed name keeps the mark at run time (PyDeclaredAttrSet), as
   pylib does for __dict__. In a program with a __setattr__ or __getattr__ only
-  the names that every use spells `self.n`, in classes that have nothing to do
+  the names that every store spells `self.n`, in classes that have nothing to do
   with those. }
 
 const
@@ -370,7 +370,7 @@ var
               (Tokens[PyHaClose(i + 2) + 1].Kind in [tkNewline, tkSemicolon]);
   end;
 
-  { Is every use but in a hasattr of the name at k `self.n` in a class without a hook: one that
+  { Is every store and del of the name at k one of `self.n` in a class without a hook: one that
     has none, nor a base or a subclass that has }
   function Apart(k: Integer): Boolean;
   var x, i, lo, hi, c, h: Integer; always: Boolean;
@@ -382,7 +382,8 @@ var
       for i := lo to hi - 2 do
         if (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
         begin
-          if Tokens[i - 1].Kind <> tkDot then Exit;
+          if Tokens[i - 1].Kind <> tkDot then Continue;   { `A(n=3)` }
+          if not PyAttrStoredAt(i) and not (PyHaDel(PyHaStart(i), h) and (h = i)) then Continue;
           if not PyHaIsSelf(i, c, always) then Exit;
           for h := 0 to nHooks - 1 do
             if (hooks[h] < 0) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
@@ -487,8 +488,10 @@ var
     q := j - 2;
     while Tokens[q - 1].Kind = tkDot do q := q - 2;
     if PyHaImported(q) or (PyOwnClassAt(q, PyOwnModOf(q)) >= 0) then Exit;
-    ask := '(' + recv + ', "' + PyLexTokText(j) + '", getattr(' + recv + ', "' + PYHA_FLAG +
-           PyLexTokText(j) + '", True)';
+    { past the hook of an object that has one }
+    if nHooks > 0 then ask := '", pyhas_flag(' + recv + ', "' + PYHA_FLAG + PyLexTokText(j) + '")'
+    else ask := '", getattr(' + recv + ', "' + PYHA_FLAG + PyLexTokText(j) + '", True)';
+    ask := '(' + recv + ', "' + PyLexTokText(j) + ask;
     k := PyHaStart(j);
     if PyHaPlain(k, j) then PyHaEdit(k, 1, 'pyattr_check' + ask + ')', 0, -1)
     else

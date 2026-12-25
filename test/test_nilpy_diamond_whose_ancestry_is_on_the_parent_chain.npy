@@ -1,8 +1,8 @@
 # Multiple inheritance by flattening, where two bases share an ancestor.
 # Admitted when every ancestor of the flattened base is already on the real
 # parent chain: flattening replays only the base's own body, so the shared
-# ancestor is reached once, as C3 has it. Refused otherwise
-# (test_nilpy_diamond_off_the_parent_chain_fail.npy).
+# ancestor is reached once, as C3 has it. Any other diamond is
+# laid out along that order (PySubMro).
 # is/as/except see a flattened base (the RTTI blob's flattened-base words,
 # followed by __pxxInheritsFrom). Without that, `except EphemerisError` would
 # silently miss an EphemerisMissing.
