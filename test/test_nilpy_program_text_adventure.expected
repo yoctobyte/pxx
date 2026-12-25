@@ -1,0 +1,26 @@
+> look          hall; you see lamp, old coat and key; exits north
+> go n          cave: too dark
+> go e          ! vault is locked
+> go            ! go what?
+> dance         don't know 'dance'
+> go south      hall; you see lamp, old coat and key; exits north
+> take lamp     taken: lamp
+> take old coat taken: old coat
+> take key      taken: key
+> take key      ! no key here
+> go north      cave; you see gem; exits east/south
+> go east       vault; you see crown; exits west
+> take crown    taken: crown
+> i             lamp, old coat, key, crown
+> undo          undone
+> i             lamp, old coat, key, crown
+> undo          undone
+> look          vault; exits west
+>               don't know ''
+10 ['cave', 'hall', 'vault'] 3 Trait.NONE None Dir.WEST
+Trait.WET [<Trait.DARK: 1>, <Trait.LOCKED: 2>, <Trait.WET: 4>] ('take', 'get') take
+{"at": "vault", "bag": ["lamp", "old coat", "key", "crown"], "turns": 10, "seen": ["cave", "hall", "vault"]}
+[(0, 1, 2), (1, 2, 3), (2, 3, 4), (3, 4, 5)] [3, 5, 7]
+ADEBFC
+Khoor, Zruog Hello, World
+[3, 2, 4, 6, 1] ['a', 'e', 'f'] 2

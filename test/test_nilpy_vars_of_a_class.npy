@@ -1,0 +1,60 @@
+# vars(cls), getattr(cls, name) of a plain method, stores through cls
+class Field:
+    def __init__(self, kind, default=None):
+        self.kind = kind
+        self.default = default
+
+class Model:
+    fields = {}
+    def __init_subclass__(cls, **kw):
+        cls.fields = {k: v for k, v in vars(cls).items() if isinstance(v, Field)}
+        cls.actions = [k for k, v in cls.__dict__.items() if callable(v) and not k.startswith("_")]
+    def describe(self):
+        return ", ".join(f"{n}:{f.kind.__name__}" for n, f in self.fields.items())
+
+class User(Model):
+    name = Field(str, "x")
+    age = Field(int, 3)
+    limit = 9
+    def greet(self, other, mark="!"):
+        return f"{self.name.default} greets {other}{mark}"
+    def bye(self): return "bye"
+
+class Admin(User):
+    level = Field(float)
+    def greet(self, other, mark="?"): return "admin " + other + mark
+
+print(list(User.fields), User.actions, list(Admin.fields), Admin.actions)
+print(User().describe(), Admin().describe())
+for cls in (User, Admin):
+    g = getattr(cls, "greet")
+    print(g(cls(), "bob"), g(cls(), "al", "."), g(cls(), "cy", mark="#"), callable(g), g.__name__)
+    print(cls.greet(Admin(), "z"), getattr(cls, "nope", None), hasattr(cls, "bye"), hasattr(cls, "nope"))
+name = "greet"
+print(getattr(User, name)(Admin(), "x"), getattr(User, name) is getattr(User, name), getattr(User, name) == getattr(Admin, name))
+own = [k for k in vars(Admin) if not k.startswith("__")]
+print(sorted(own), "greet" in vars(User), "describe" in vars(User), "limit" in User.__dict__)
+table = {k: v for k, v in vars(User).items() if callable(v) and not k.startswith("_")}
+u = User()
+print(sorted(table), table["bye"](u), list(map(table["bye"], [u, u])))
+class Num:
+    def add(self, a: int, b: int = 2) -> int: return a + b
+    def many(self, *a, **k): return a, k
+    @staticmethod
+    def st(x): return x * 2
+    @classmethod
+    def make(cls): return cls.__name__
+for c in [Num]:
+    n = c()
+    print(getattr(c, "add")(n, 1, b=7), getattr(c, "many")(n, 1, 2, z=3), c.st(4), c.make(), vars(c)["add"](n, 3))
+    try:
+        getattr(c, "add")()
+    except TypeError as e:
+        print("TypeError")
+def tests(c): return sorted(k for k, v in vars(c).items() if k.startswith("test") and callable(v))
+class T:
+    def test_a(self): return "ran a"
+    def test_b(self): return "ran b"
+    def helper(self): return 0
+print([getattr(T(), n)() for n in tests(T)], [vars(T)[n](T()) for n in tests(T)])
+

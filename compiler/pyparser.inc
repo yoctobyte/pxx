@@ -41135,8 +41135,14 @@ begin
   begin
     if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then
     begin
-      { `nm = ...` -- an assignment, hence a binding. }
-      if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) then Exit;
+      { `nm = ...` -- an assignment, hence a binding. Not `o.nm = ..`, nor the
+        name in `f(nm=v)` or `lambda nm=v: ..`. }
+      if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) and
+         ((i = bodyStart) or
+          (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkAssign])) then Exit;
+      { `nm: int = ...` }
+      if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkColon) and
+         ((i = bodyStart) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then Exit;
       { `for nm in ...`, `nm, other = ...`, `for nm, other in ...` }
       if PyInUnpackTarget(i, bodyStart, bodyEnd) or ((i > bodyStart) and PyTokIsFor(i - 1)) then
       begin
@@ -56333,6 +56339,21 @@ begin
         j := FindUClass(GetTokenStr(caVal));
         if j >= 0 then begin tk := tyClass; k := REC_UCLASS_BASE + j; end;
       end;
+      { `fields = Base.fields`, as PyOwnAttr writes it: the base's slot, which
+        this pass has made by now, and its type. A method above the class (the
+        base's own, that names the subclass) stored a variant in it otherwise. }
+      if (Tokens[caVal].Kind = tkIdent) and (Tokens[caVal + 1].Kind = tkDot) and
+         (Tokens[caVal + 2].Kind = tkIdent) and (Tokens[caVal + 3].Kind = tkNewline) then
+      begin
+        j := FindUClass(GetTokenStr(caVal));
+        if j >= 0 then j := FindClassVar(j, GetTokenStr(caVal + 2));
+        if j >= 0 then
+          if (Syms[j].TypeKind = tyClass) and (Syms[j].RecName >= REC_UCLASS_BASE) then
+          begin
+            tk := tyClass;
+            k := Syms[j].RecName;
+          end;
+      end;
       { ...and for every OTHER expression initialiser, ask the inference the
         rest of the file already trusts. This type has to be settled HERE and
         not at the initialiser, because a method declared ABOVE this line is
@@ -56385,6 +56406,7 @@ begin
               is the whole reason this cannot be a first-token test —
               `(1, 2)` is a TPyList and `(1 + 2)` is an integer. }
             if Tokens[caVal].Kind = tkBegin then rhsName := 'TPyList';
+            if (Tokens[caVal].Kind = tkBegin) and (Tokens[caVal + 1].Kind = tkEnd) then rhsName := 'TPyDict';
             fj := 0; k2 := caVal + 1;
             while (k2 < bodyEnd) and (Tokens[k2].Kind <> tkNewline) do
             begin

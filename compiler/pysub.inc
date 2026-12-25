@@ -3181,6 +3181,32 @@ begin
   end;
 end;
 
+{ `return self._cmp(">", o)`: does a def of that name return `Cond(..)`? }
+function PySubMakesObj(const nm: AnsiString; lo: Integer): Boolean;
+var i, e: Integer; w: AnsiString;
+begin
+  Result := False;
+  for i := lo to TokCount - 3 do
+    if (Tokens[i].Kind = tkFunction) and PyNcIs(i + 1, nm) then
+    begin
+      e := PyNcEnd(i);
+      if e < 0 then
+      begin
+        e := i;
+        while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+      end;
+      while e > i do
+      begin
+        if (Tokens[e].Kind = tkExit) and (Tokens[e + 1].Kind = tkIdent) and (Tokens[e + 2].Kind = tkLParen) then
+        begin
+          w := PyLexTokText(e + 1);
+          if (w <> '') and (w[1] >= 'A') and (w[1] <= 'Z') then begin Result := True; Exit; end;
+        end;
+        Dec(e);
+      end;
+    end;
+end;
+
 { Does a comparison dunder in this module return an object -- a constructor
   call, a string, a number, a list? Then `x < y` on operands of unknown type is
   worth what the method returns (PyCmpObjSeen); otherwise it is a bool. Only
@@ -3212,7 +3238,9 @@ begin
             begin
               w := PyLexTokText(i + 1);
               if (w <> '') and (w[1] >= 'A') and (w[1] <= 'Z') then PyCmpObjSeen := True;
-            end;
+            end
+            else if PyNcIs(i + 1, 'self') and (Tokens[i + 2].Kind = tkDot) and (Tokens[i + 4].Kind = tkLParen) then
+              if PySubMakesObj(PyLexTokText(i + 3), lo) then PyCmpObjSeen := True;
           Inc(i);
         end;
       end;
@@ -4324,6 +4352,43 @@ begin
   end;
 end;
 
+{ `U.x` of a class with the descriptor x (its own or a base's) asks it with no
+  object: `U._pxxdsc_x.__get__(None, U)`. }
+var PyDescrAttrs: AnsiString;       { :Class.attr=: with a __get__, :Class.attr-: without }
+procedure PySubDescrOfClass(lo: Integer);
+var i, c, n, kind: Integer; cn, nm, w: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 3 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkDot) or (Tokens[i + 2].Kind <> tkIdent) or
+       (Tokens[i - 1].Kind = tkDot) or (Tokens[i + 3].Kind = tkAssign) then Continue;
+    nm := PyLexTokText(i + 2);
+    if Pos('.' + nm, PyDescrAttrs) = 0 then Continue;
+    w := PyLexTokText(i);
+    cn := w;
+    kind := 0;
+    for n := 1 to 20 do
+    begin
+      if Pos(':' + cn + '.' + nm + '=:', PyDescrAttrs) > 0 then kind := 1
+      else if Pos(':' + cn + '.' + nm + '-:', PyDescrAttrs) > 0 then kind := 2;
+      if kind > 0 then Break;
+      c := lo;
+      while (c < TokCount - 4) and not ((Tokens[c].Kind = tkClass) and PyNcIs(c + 1, cn)) do Inc(c);
+      if (c >= TokCount - 4) or (Tokens[c + 2].Kind <> tkLParen) or (Tokens[c + 3].Kind <> tkIdent) then Break;
+      cn := PyLexTokText(c + 3);
+    end;
+    if kind = 0 then Continue;
+    PyNcSetName(i + 2, '_pxxdsc_' + nm);
+    if kind = 1 then
+    begin
+      PySubSnippet('x.__get__(None, ' + w + ')' + #10, Tokens[i].Line, b);
+      for c := 1 to b.N - 1 do b.T[c - 1] := b.T[c];
+      Dec(b.N, 2);
+      PyTbInsert(i + 3, b);
+    end;
+  end;
+end;
+
 { A descriptor: `x = D(..)` in a class body, D a class with `__get__` or
   `__set__`, is the class attribute `_pxxdsc_x` and a property x that calls
   them; `__set_name__` runs behind the class. One without a `__get__` is read
@@ -4404,6 +4469,8 @@ begin
             begin
               nm := PyLexTokText(k);
               line := Tokens[k].Line;
+              if has[0] then PyDescrAttrs := PyDescrAttrs + ':' + cn + '.' + nm + '=:'
+              else PyDescrAttrs := PyDescrAttrs + ':' + cn + '.' + nm + '-:';
               t := 'class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL;
               { without a __set__ the instance's own value comes first }
               if has[0] and not has[1] then
@@ -4450,6 +4517,7 @@ begin
       end;
       if tail.N > 0 then PyTbInsert(PyNcEnd(i), tail);
     end;
+  if PyDescrAttrs <> '' then PySubDescrOfClass(lo);
 end;
 
 { `@x.deleter` makes the def an ordinary method `_pxxdel_x`, which `del o.x`
@@ -8655,7 +8723,9 @@ begin
       if (k <> i) and PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
         if ((Tokens[k + 1].Kind = tkAssign) and not (Tokens[k - 1].Kind in [tkColon, tkPipe])) or
            (Tokens[k - 1].Kind in [tkFunction, tkClass, tkUses]) or PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'for') or PyNcIs(k - 1, 'global') or PyNcIs(k - 1, 'del') or
-           ((Tokens[k + 1].Kind = tkColon) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkNewline, tkIndent, tkDedent])) then
+           ((Tokens[k + 1].Kind = tkColon) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkNewline, tkIndent, tkDedent])) or
+           { `g = float; g.__name__`: a value }
+           (Tokens[k + 1].Kind = tkDot) then
           ok := False;
       Inc(k);
     end;
@@ -8849,6 +8919,43 @@ begin
   end;
 end;
 
+{ `TABLE: Dict[str, int] = {}` below a def that reads it: the parser meets the
+  name in the def first, and knows an unannotated one by then. }
+procedure PySubLateAnns(lo: Integer);
+var i, k, e, d: Integer; nm: AnsiString; hit: Boolean;
+begin
+  i := lo + 1;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and PyNcLineStart(i, lo) and
+       (Tokens[i + 2].Kind <> tkNewline) and (PySubOuter(i, lo) < 0) then
+    begin
+      { the `=` behind the annotation }
+      e := i + 2;
+      d := 0;
+      while not ((d = 0) and (Tokens[e].Kind in [tkAssign, tkNewline])) and (Tokens[e].Kind <> tkEOF) do
+      begin
+        if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+        Inc(e);
+      end;
+      if Tokens[e].Kind = tkAssign then
+      begin
+        nm := PyLexTokText(i);
+        hit := False;
+        k := lo + 1;
+        while (k < i) and not hit do
+        begin
+          if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then hit := PySubDefOf(k, lo) >= 0;
+          Inc(k);
+        end;
+        if hit then RemoveTokens(i + 1, e - i - 1);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubModAlias(lo);
@@ -8857,6 +8964,7 @@ begin
   PySubTypeVars(lo);
   PySubAnnWrappers(lo);
   PySubIsUnions(lo);
+  PySubLateAnns(lo);
   PySubTypedDicts(lo);
   if PySubBusy then Exit;
   PySubBusy := True;

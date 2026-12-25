@@ -487,6 +487,7 @@ AN_ASSIGN Left icLhs
 AN_ASSIGN Left identN
 AN_ASSIGN Left identNode
 AN_ASSIGN Left idn
+AN_ASSIGN Left idx
 AN_ASSIGN Left inode
 AN_ASSIGN Left l
 AN_ASSIGN Left left
@@ -1212,6 +1213,7 @@ AN_INDEX Left fieldNode
 AN_INDEX Left identNode
 AN_INDEX Left idn
 AN_INDEX Left node
+AN_INDEX Left rowNode
 AN_INDEX Left target
 AN_INDEX Left tmpN
 AN_INDEX Left vrIdent

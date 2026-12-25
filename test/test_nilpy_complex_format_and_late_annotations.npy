@@ -1,0 +1,29 @@
+# format() of a complex; TABLE: Dict = {} below its readers
+from typing import Dict, List
+z = complex(3, -4)
+w = complex(0, 2.5)
+for s in ("", ".1f", ".3e", "g", "+.2f", ">14.1f", "*^20.2f", "<12", "12", ".3", "+", ".2", ",.1f", " .1f"):
+    print(repr(format(z, s)), repr(format(w, s)), repr(format(1234.5 + 0.125j, s)))
+print(f"{z:.1f}|{z}|{z!r:>10}|{z:20}|")
+for bad in ("=10", "010", "d"):
+    try:
+        print(format(z, bad))
+    except ValueError as e:
+        print("ValueError")
+
+def reg(n):
+    def deco(f):
+        TABLE[n] = f
+        ORDER.append(n)
+        return f
+    return deco
+def names(): return sorted(TABLE), ORDER, LIMIT
+TABLE: Dict[str, object] = {}
+ORDER: List[str] = []
+LIMIT: int = 4
+@reg("b")
+def b(): return "bb"
+@reg("a")
+def a(): return "aa"
+print(names(), TABLE["a"](), [TABLE[n]() for n in ORDER])
+

@@ -1,0 +1,17 @@
+# e and g formats from the exact decimal expansion
+import random
+vals = [1234.5, 1235.5, 0.5, 2.5, 12345678.5, 1e22, 1.5e-5, 0.00012345, 9.995, 99999.5, 999999.5, 9999995.0, 5e-324,
+        1.7976931348623157e308, 123456789012345678.0, 0.0, -0.0, -1234.5, 0.0001, 0.00001, 0.000099999995, 1e15, 1e16, 1e17, 100000.0, 1e6]
+for v in vals:
+    print(['%.*e' % (p, v) for p in (0, 1, 2, 3, 6, 17, 20)], f'{v:g} {v:.3g} {v:.10g} {v:.20g} {v:e} {v:G} {v:.0g}', '%g %G' % (v, v))
+rnd = random.Random(3)
+import random
+rnd = random.Random(3)
+h = 0
+for i in range(400):
+    v = float(f"{rnd.randint(1, 10**17)}e{rnd.randint(-40, 10)}")
+    s = f"{v:.{i % 19}e}|{v:.{i % 17}g}|{v:g}"
+    for ch in s:
+        h = (h * 31 + ord(ch)) % 1000000007
+print(h)
+

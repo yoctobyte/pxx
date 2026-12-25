@@ -1,0 +1,5 @@
+['a', 'b'] ['a', 'b', 'c'] [('a', 'a', 5), ('b', 'b', 'unset')] [('a', 'a', 'unset'), ('b', 'b', 'unset'), ('c', 'c', 'unset')]
+1 a 3 F True
+U. W. U() W()
+a U. 2 True False True
+a W. 2 True True True

@@ -1,0 +1,88 @@
+# Numeric and text routines in many styles
+"""Small numeric and text routines written in many styles."""
+import math, cmath, statistics, decimal, fractions, time, sys, os, io, csv, struct, hashlib, base64, bisect, heapq
+from itertools import accumulate, chain, combinations, permutations, product, starmap, tee, zip_longest, count, cycle, repeat, compress, dropwhile, takewhile, pairwise, batched
+from collections import Counter, namedtuple
+from contextlib import redirect_stdout, closing
+
+def primes():
+    comp = {}
+    for n in count(2):
+        p = comp.pop(n, None)
+        if p is None:
+            yield n
+            comp[n * n] = n
+        else:
+            m = n + p
+            while m in comp: m += p
+            comp[m] = p
+print(list(takewhile(lambda p: p < 40, primes())))
+
+def newton(f, df, x, *, eps=1e-12, limit=50):
+    for i in range(limit):
+        step = f(x) / df(x)
+        x -= step
+        if abs(step) < eps: return x, i
+    else:
+        raise ArithmeticError("no convergence")
+r, n = newton(lambda x: x ** 3 - 2, lambda x: 3 * x * x, 1.0)
+print(round(r, 10), n)
+
+def perms(s): return [s] if len(s) < 2 else [c + rest for i, c in enumerate(s) for rest in perms(s[:i] + s[i + 1:])]
+print(perms("abc"), len(set(map("".join, permutations("aabb")))))
+
+def edit(a, b):
+    prev = range(len(b) + 1)
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[-1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+print(edit("kitten", "sitting"), edit("", "abc"))
+
+def life(cells):
+    nb = Counter((x + dx, y + dy) for x, y in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1) if dx or dy)
+    return {c for c, k in nb.items() if k == 3 or (k == 2 and c in cells)}
+glider = {(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)}
+g = glider
+for _ in range(4): g = life(g)
+print(sorted(g), g == {(x + 1, y + 1) for x, y in glider})
+
+def solve(board):
+    try: r, c = next((r, c) for r in range(4) for c in range(4) if not board[r][c])
+    except StopIteration: return board
+    used = {*board[r], *(row[c] for row in board), *(board[y][x] for y in range(r // 2 * 2, r // 2 * 2 + 2) for x in range(c // 2 * 2, c // 2 * 2 + 2))}
+    for v in {1, 2, 3, 4} - used:
+        nxt = [row[:] for row in board]
+        nxt[r][c] = v
+        if (got := solve(nxt)) is not None: return got
+    return None
+print(*solve([[1, 0, 0, 0], [0, 0, 3, 0], [0, 4, 0, 0], [0, 0, 0, 2]]) or ["none"], sep="\n")
+
+data = [2.5, 3.5, 1.0, 9.25, 4.0]
+print(statistics.mean(data), statistics.median(data), round(statistics.stdev(data), 6), statistics.mode("aabbb"))
+print(list(accumulate(data, max)), [*accumulate(range(1, 6), lambda a, b: a * b)], math.prod([1.5, 2]), math.isclose(0.1 + 0.2, 0.3))
+print(decimal.Decimal("1.10") + decimal.Decimal("2.2"), fractions.Fraction(3, 12) + 1, fractions.Fraction("0.125"))
+print(list(pairwise("abcd")), [*batched(range(7), 3)], list(starmap(pow, [(2, 3), (3, 2)])), list(compress("abcdef", [1, 0, 1, 0, 1])))
+print([*zip_longest([1, 2, 3], "ab", fillvalue="-")], ["".join(p) for p in product("ab", repeat=2)], sum(1 for _ in combinations(range(6), 3)))
+buf = io.StringIO()
+with redirect_stdout(buf):
+    print("captured", 1, 2, sep="|", end="")
+w = csv.writer(buf, lineterminator="\n")
+w.writerow(["", 'say "hi"', "a,b", 3.5, None])
+print(repr(buf.getvalue()))
+print([row for row in csv.DictReader(io.StringIO("a,b\n1,\"x,y\"\n2,z\n"))])
+print(struct.pack("<IhB", 7, -2, 255).hex(), struct.unpack(">2H", b"\x00\x01\x02\x03"), struct.calcsize("<dI"))
+print(hashlib.sha256(b"abc").hexdigest()[:16], base64.b64encode(b"hello\xff").decode(), base64.b64decode("aGk="))
+z = complex(3, -4)
+print(abs(z), z.conjugate(), z * 1j, z == 3 - 4j, (1 + 2j) ** 2, cmath.sqrt(-1), f"{z:.1f}")
+print(f"{1234567.891:,.2f} {0.000123:e} {255:#x} {255:08b} {-5:+d} {'x':^5}| {True:d} {1e10:g} {12345:_} {0.5:.0%}")
+print("{0[1]} {1.real} {name!r:>6} {:>{w}}".format([1, 2], 3, name="n", w=4) if False else "{:>{w}}|{x[k]}".format(3, w=4, x={"k": 5}))
+print(int("ff", 16), int("0b101", 0), round(2.5), round(-1.55, 1), 7 // -2, -7 % 3, divmod(-7, 2), 2 ** -1, 10 ** 20, (-8) ** (1 / 3))
+a, *mid, b = range(6); (c, d), e = (1, 2), 3
+print(a, mid, b, c, d, e, [x for x in range(20) if x % 3 == 0 if x % 2], {**{"a": 1}, "b": 2} | {"c": 3})
+print(sorted(["b10", "a2", "a10"], key=lambda s: (s[0], int(s[1:]))), max("apple", "fig", key=len), min([], default="none"))
+print("Hello World".swapcase(), "a-b_c".replace("-", "_").split("_"), "  x ".strip(), "abc"[::-1], "x".join("123"), "tEST".capitalize(), "one two".title())
+print("%5.2f|%-5s|%05d|%x|%s|%r|%%" % (3.14159, "ab", 42, 255, None, "q"), "a\tb".expandtabs(4), "ß".upper(), "é".encode(), "x\n".rstrip("\n"))
+

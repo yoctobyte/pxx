@@ -1,0 +1,32 @@
+# U.x asks the descriptor with no object
+class F:
+    def __init__(self, k):
+        self.k = k
+        self.name = '?'
+    def __set_name__(self, owner, name): self.name = name
+    def __get__(self, obj, owner=None):
+        if obj is None: return self
+        return obj.__dict__.get(self.name, "unset")
+    def __set__(self, obj, v): obj.__dict__[self.name] = v
+class Ro:
+    def __get__(self, obj, owner):
+        return owner.__name__ + ("." if obj is None else "()")
+class M:
+    fields = {}
+    def __init_subclass__(cls, **kw):
+        cls.fields = {**cls.fields, **{k: v for k, v in vars(cls).items() if isinstance(v, F)}}
+    def show(self): return [(n, f.name, getattr(self, n)) for n, f in self.fields.items()]
+class U(M):
+    a = F(1)
+    b = F(2)
+    who = Ro()
+class W(U):
+    c = F(3)
+u = U()
+u.a = 5
+print(list(U.fields), list(W.fields), u.show(), W().show())
+print(U.a.k, W.a.name, W.c.k, type(U.b).__name__, U.a is U.fields["a"])
+print(U.who, W.who, u.who, W().who)
+for c in (U, W):
+    print(c.a.name, c.who, getattr(c, "b").k, hasattr(c, "a"), hasattr(c, "c"), isinstance(vars(U)["b"], F))
+

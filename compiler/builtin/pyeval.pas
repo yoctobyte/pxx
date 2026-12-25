@@ -7634,6 +7634,17 @@ procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
 var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
     i1, i2: Int64;
 begin
+    if TPyBuiltinMethod(inst).FMeth <> nil then
+    begin
+      kw := TPyList.Create;
+      try
+        brecv := pyunbound_bind(inst, args, kw);
+        res := pyvar_callv_kw_star(brecv, kw, TPyList(nil), TPyList(nil));
+      finally
+        kw.Free;
+      end;
+      Exit;
+    end;
     kw := TPyList.Create;
     try
       { an object receiver (list, dict, ...) has the compiled by-name dispatcher;
@@ -7899,7 +7910,7 @@ function PyCallDunderL(const cb: Variant; args, kwNames, kwVals: TPyList;
                        var res: Variant): Boolean;
 { PyCallDunder for any number of arguments, and keywords: the instance's own
   `__call__` as a bound value. }
-var inst: Pointer; m: Variant;
+var inst: Pointer; m: Variant; rest: TPyList;
 begin
   Result := False;
   if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
@@ -7908,7 +7919,20 @@ begin
   if TObject(inst) is TPyBuiltinMethod then
   begin
     if (kwNames <> nil) and (kwNames.count > 0) then
-      PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, kwNames, kwVals, res)
+    begin
+      if TPyBuiltinMethod(inst).FMeth = nil then
+        PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, kwNames, kwVals, res)
+      else
+      begin
+        rest := TPyList.Create;
+        try
+          m := pyunbound_bind(inst, args, rest);
+          res := pyvar_callv_kw_star(m, rest, kwNames, kwVals);
+        finally
+          rest.Free;
+        end;
+      end;
+    end
     else
       PyBuiltinMethodCallL(inst, args, res);
     Result := True;

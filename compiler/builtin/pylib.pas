@@ -1282,6 +1282,7 @@ type
   public
     FRecv: Variant;
     FName: AnsiString;
+    FMeth: Pointer;     { a PMethInfo: a user class's method read off the class, self its first argument }
   end;
 
   TPyDeque = class
@@ -3714,6 +3715,7 @@ function PyUserObjGetattr(o: TObject; const name: AnsiString;
   is what a PRESENCE question (hasattr, getattr-with-a-default) needs. }
 function PyUserObjGetattrTry(o: TObject; const name: AnsiString;
                              var res: Variant): Boolean;
+function pyunbound_bind(m: Pointer; args: TPyList; rest: TPyList): Variant;
 function pybuiltinmeth_is(p: Pointer): Boolean;   { a TPyBuiltinMethod, safely on a pointer that may be a code address }
 function pydynattr_has_any_v(const v: Variant; const name: AnsiString): Boolean;   { hasattr for a COMPUTED name: the dynamic store PLUS declared fields and methods, matching what pydynattr_get_v resolves }
 procedure pynt_store(const name: AnsiString);
@@ -7865,7 +7867,7 @@ function PyStoreByKind(a: Pointer; k: Int64; const v: Variant): Boolean;
 { ASSIGNED out of the variant into a typed local, never cast — `Int64(v)` is a
   hard cast of the variant RECORD and stores its tag word, which wrote 1 where
   the program said 9. Same trap as PyClsAttrSlotOf's fetch. }
-var iv: Int64; dv: Double; bv: Boolean; cv: Char;
+var iv: Int64; dv: Double; bv: Boolean; cv: Char; old: Pointer;
 begin
   Result := True;
   if k = 23 then PPyAnsiString(a)^ := pystr_of(v)
@@ -7882,7 +7884,13 @@ begin
   else if k = 8 then begin iv := v; PPyU1(a)^ := iv; end
   else if (k = 15) or (k = 16) then begin iv := v; PPyFN(a)^ := iv; end
   else if k = 22 then PPyFV(a)^ := v
-  else if k = 6 then PPyFP(a)^ := pyvarobj(v)
+  else if k = 6 then
+  begin
+    old := PPyFP(a)^;
+    if pyvartag(v) = 0 then PPyFP(a)^ := nil else PPyFP(a)^ := pyvarobj(v);
+    if PPyFP(a)^ <> nil then PXXObjRetain(PPyFP(a)^);
+    if old <> nil then PXXObjRelease(old);
+  end
   else Result := False;
 end;
 
@@ -8195,6 +8203,7 @@ function pybound_make_sig(code, recv: Pointer; isFunc: Boolean;
                           starIdx: Int64; sig: Pointer): Variant; forward;
 
 function PyBindHostMeth(obj: Pointer; mi: PMethInfo): Variant; forward;
+procedure PyBuiltinMethodNew(const recv: Variant; const name: AnsiString; var res: Variant); forward;
 
 { Is mi a method with a Pascal signature, one that a call with Variants only
   cannot enter? A def takes Variants and returns one. }
@@ -8211,18 +8220,12 @@ begin
   end;
 end;
 
-function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
-var mi: PMethInfo; sigp, recv: Pointer;
+function PyBindMethInfo(obj: Pointer; mi: PMethInfo): Variant;
+var sigp, recv: Pointer;
 begin
-  found := False;
-  Result := pynone;
-  if obj = nil then Exit;
-  mi := PyFindMethByName(GetInstanceRTTI(obj), name);
-  if (mi = nil) or (mi^.Code = nil) then Exit;
   if Assigned(PyMethCallKwHook) and PyMethIsHost(mi) then
   begin
     Result := PyBindHostMeth(obj, mi);
-    found := True;
     Exit;
   end;
   { the star index rides the meth Flags word in SIGNATURE space (Self at
@@ -8244,7 +8247,102 @@ begin
   if (mi^.Flags and 4) <> 0 then recv := Pointer(GetInstanceRTTI(obj));   { class-level }
   Result := pybound_make_sig(mi^.Code, recv, mi^.RetKind <> 0,
               Integer((mi^.Flags shr 8) and 255) - 2, sigp);
+end;
+
+function PyBindMethOf(obj: Pointer; const name: AnsiString; var found: Boolean): Variant;
+var mi: PMethInfo;
+begin
+  found := False;
+  Result := pynone;
+  if obj = nil then Exit;
+  mi := PyFindMethByName(GetInstanceRTTI(obj), name);
+  if (mi = nil) or (mi^.Code = nil) then Exit;
+  Result := PyBindMethInfo(obj, mi);
   found := True;
+end;
+
+{ `getattr(C, "m")` for a plain method: one value per method, for good. }
+var PyUnboundMeths: TPyDict;
+function PyUnboundMeth(const cls: Variant; mi: PMethInfo): Variant;
+var k: Variant; bm: TPyBuiltinMethod;
+begin
+  PyEvalDispatchWitness := @PyEvalDispatchMark;
+  k := Int64(NativeInt(mi));
+  if PyUnboundMeths = nil then PyUnboundMeths := TPyDict.Create;
+  if PyUnboundMeths.indexof(k) < 0 then
+  begin
+    PyBuiltinMethodNew(cls, mi^.NamePtr^, Result);
+    bm := TPyBuiltinMethod(pyvarobj(Result));
+    bm.FMeth := mi;
+    PyUnboundMeths.store(k, Result);
+  end;
+  Result := PyUnboundMeths.fetch(k);
+end;
+
+{ The call: self is the first argument. }
+function pyunbound_bind(m: Pointer; args: TPyList; rest: TPyList): Variant;
+var bm: TPyBuiltinMethod; i: Integer; me: Variant;
+begin
+  bm := TPyBuiltinMethod(m);
+  if args.count = 0 then
+    raise TypeError.Create(PyClsRefName(bm.FRecv) + '.' + bm.FName +
+      '() missing 1 required positional argument: ''self''');
+  me := args.at(0);
+  if pyvartag(me) <> 7 then
+    raise TypeError.Create('descriptor ''' + bm.FName + ''' requires a ''' + PyClsRefName(bm.FRecv) + ''' object');
+  for i := 1 to args.count - 1 do rest.append(args.at(i));
+  Result := PyBindMethInfo(pyvarobj(me), PMethInfo(bm.FMeth));
+end;
+
+{ Is `nm` a name of the program's own, not one of pylib's class machinery? }
+function PyMethUserName(const nm: AnsiString): Boolean;
+begin
+  Result := (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) and (Copy(nm, 1, 4) <> '_pxx') and
+    (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') and (nm <> 'SetArgs') and (nm <> 'SetArgsV');
+end;
+
+{ `vars(cls)`: what the class itself defines, its attributes first and then its
+  methods, each in the order of the class body. A copy, as CPython's is
+  read-only. }
+function PyClsVars(const cls: Variant): TPyDict;
+var c: PClassRTTI; i: Integer; meths: PMethInfo; pre, k: AnsiString; v, own: Variant; found: Boolean;
+begin
+  Result := TPyDict.Create;
+  Result.store('__module__', '__main__');
+  c := PClassRTTI(pyvarobj(cls));
+  if PyClsAttrAddrStore <> nil then
+  begin
+    pre := PyDynAttrKey(Pointer(c), '');
+    for i := 0 to PyClsAttrAddrStore.FLen - 1 do
+    begin
+      k := PVariant(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^;
+      if Copy(k, 1, Length(pre)) <> pre then Continue;
+      k := Copy(k, Length(pre) + 1, Length(k));
+      if Copy(k, 1, 8) = '_pxxdsc_' then
+      begin
+        v := PyClsAttrRefGet(cls, k, found);     { a descriptor, itself }
+        if found then Result.store(Copy(k, 9, Length(k)), v);
+        Continue;
+      end;
+      if not PyMethUserName(k) then Continue;
+      v := PyClsAttrRefGet(cls, k, found);
+      if not found then Continue;
+      { given to this class by the compiler, and still its base's value }
+      if PyClsAttrAddrStore.indexof(pre + '_pxx_own_' + k) >= 0 then
+      begin
+        own := PyClsAttrRefGet(cls, '_pxx_own_' + k, found);
+        if pyvar_to_int(own) = 0 then Continue;
+      end;
+      Result.store(k, v);
+    end;
+  end;
+  meths := c^.MethsPtr;
+  for i := 0 to Integer(c^.MethCount) - 1 do
+  begin
+    k := meths[i].NamePtr^;
+    if PyMethUserName(k) and (Result.indexof(k) < 0) then
+      Result.store(k, pydynattr_look(cls, k));
+  end;
 end;
 
 { The receiver of a dynamic `v.name(...)` where some class has `name` as a
@@ -8516,7 +8614,7 @@ begin
 end;
 
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
-var obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
+var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
 begin
   { Reached with a receiver that is a VARIANT — a for-loop element, `d.get(k)`,
@@ -8537,6 +8635,22 @@ begin
     if declFound then Exit;
     Result := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, declFound);
     if declFound then Exit;
+    if (name = '__dict__') and (pyvarobj(v) <> nil) then begin Result := PyClsVars(v); Exit; end;
+    if PyMethUserName(name) and (pyvarobj(v) <> nil) then
+    begin
+      gaRes := PyClsAttrRefGet(v, '_pxxdsc_' + name, declFound);
+      if declFound and (pyvartag(gaRes) = 7) then
+      begin
+        { a descriptor: what it answers for no object }
+        mi := PyFindMethByName(GetInstanceRTTI(pyvarobj(gaRes)), '__get__');
+        if mi = nil then begin Result := gaRes; Exit; end;
+        gaRes := PyBindMethInfo(pyvarobj(gaRes), mi);
+        Result := pybound_callv2(gaRes, pynone, v);
+        Exit;
+      end;
+      mi := PyFindMethByName(PClassRTTI(pyvarobj(v)), name);
+      if (mi <> nil) and (mi^.Code <> nil) then begin Result := PyUnboundMeth(v, mi); Exit; end;
+    end;
     { `cls.__name__` where cls is a class held in a VARIABLE. The compile-time
       route answers the static spelling (`MyErr.__name__`), and a class object
       reaching this one knows its name just as well — the AttributeError below
@@ -8588,6 +8702,13 @@ begin
   if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
   if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := '__main__'; Exit; end;
   obj := pyvarobj(v);
+  if (tg = 7) and pybuiltinmeth_is(obj) and ((name = '__name__') or (name = '__qualname__')) then
+  begin
+    Result := TPyBuiltinMethod(obj).FName;
+    if (name = '__qualname__') and (TPyBuiltinMethod(obj).FMeth <> nil) then
+      Result := PyClsRefName(TPyBuiltinMethod(obj).FRecv) + '.' + TPyBuiltinMethod(obj).FName;
+    Exit;
+  end;
   if pydynattr_has(obj, name) then
   begin
     Result := PyDynAttrs(obj).fetch(name);
@@ -8783,7 +8904,9 @@ begin
     if not Result then
     begin
       mv := PyClsMethGet(Pointer(NativeInt(PPyVarRec(@v)^.Payload)), name, mf);
-      Result := mf;
+      Result := mf or (PyMethUserName(name) and (pyvarobj(v) <> nil) and
+                       ((PyClsAttrSlotOf(pyvarobj(v), '_pxxdsc_' + name, k) <> nil) or
+                        (PyFindMethByName(PClassRTTI(pyvarobj(v)), name) <> nil)));
     end;
   end
   else if pyvartag(v) = 13 then
@@ -8898,7 +9021,10 @@ begin
   else if o is TPyImplementation then Result := 'SimpleNamespace'
   else if o is TPyStat then Result := 'stat_result'
   else if o is TPyObject then Result := 'object'
-  else if o is TPyBuiltinMethod then Result := 'builtin_function_or_method'
+  else if o is TPyBuiltinMethod then
+  begin
+    if TPyBuiltinMethod(o).FMeth <> nil then Result := 'function' else Result := 'builtin_function_or_method';
+  end
   else
     { spelled `TObject(obj).ClassName`, exactly as the two AttributeError sites
       above do. Written as `o.ClassName` on an already-TObject local it compiled
@@ -9438,9 +9564,7 @@ end;
 
 procedure PyDirName(d: TPyDict; const nm: AnsiString);
 begin
-  if (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_', #128..#255]) and (Copy(nm, 1, 4) <> '_pxx') and
-     (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') and (nm <> 'SetArgs') and (nm <> 'SetArgsV') then
-    d.store(nm, True);
+  if PyMethUserName(nm) then d.store(nm, True);
 end;
 
 { The names the classes from c up define, down to pylib's own. Create,
@@ -30462,37 +30586,40 @@ begin
   if neg then Result := '-' + Result;
 end;
 
-{ `%e`/`%E`: mantissa normalised to [1,10) via the SAME loop FloatToExpStr
-  uses, but the digit rule is PyFmtFixed's (exactly `prec` fractional digits,
-  half-up rounding) rather than FloatToExpStr's own trimmed natural form --
-  `"%.2e" % 1234.5` must print `1.23e+03`, not whatever digit count
-  FloatToStr's trim-trailing-zeros rule happens to leave.
-  bug-nilpy-percent-e-and-g-silently-render-as-fixed-point. }
+{ The first `sig` decimal digits of v > 0, rounded half-even on the exact
+  value, and the power of ten the first one stands for. }
+procedure PyFmtDigits(v: Double; sig: Integer; var ds: AnsiString; var e: Integer);
+begin
+  PyExDecDigits(v, ds, e);
+  PyExDecRound(ds, e, sig);
+  while Length(ds) < sig do ds := ds + '0';
+end;
+
+{ `%e`/`%E`: one digit, `prec` more and the exponent, from the exact decimal
+  expansion as PyFmtFixed does it. Dividing by ten until the value was below
+  ten made ties and errors: `"%.3e" % 1234.5` is 1.234e+03, and 5e-324 lost
+  every digit after some three hundred steps. }
 function PyFmtExp(v: Double; prec: Integer; upper: Boolean): AnsiString;
-var neg: Boolean; e: Integer; ms, es: AnsiString;
+var neg: Boolean; e: Integer; ds, es: AnsiString;
 begin
   if v <> v then begin if upper then Result := 'NAN' else Result := 'nan'; Exit; end;
   if v > 1.7976931348623157e308 then begin if upper then Result := 'INF' else Result := 'inf'; Exit; end;
   if v < -1.7976931348623157e308 then begin if upper then Result := '-INF' else Result := '-inf'; Exit; end;
-  neg := v < 0.0;
+  neg := PyExDecDoubleToBits(v) < 0;
   if neg then v := -v;
+  if prec < 0 then prec := 0;
   e := 0;
-  if v <> 0.0 then
+  if v = 0.0 then
   begin
-    while v >= 10.0 do begin v := v / 10.0; e := e + 1; end;
-    while v < 1.0 do begin v := v * 10.0; e := e - 1; end;
-  end;
-  ms := PyFmtFixed(v, prec);
-  { rounding to `prec` digits may have carried the mantissa up to 10.xxx --
-    e.g. 9.9999996 at prec=6 rounds to "10.000000" }
-  if (Length(ms) >= 2) and (ms[1] = '1') and (ms[2] = '0') then
-  begin
-    e := e + 1;
-    ms := PyFmtFixed(v / 10.0, prec);
-  end;
+    ds := '0';
+    while Length(ds) < prec + 1 do ds := ds + '0';
+  end
+  else PyFmtDigits(v, prec + 1, ds, e);
   if e >= 0 then es := PyFmtBase(e, 10, False) else es := PyFmtBase(-e, 10, False);
   while Length(es) < 2 do es := '0' + es;
-  if upper then Result := ms + 'E' else Result := ms + 'e';
+  Result := ds[1];
+  if prec > 0 then Result := Result + '.' + Copy(ds, 2, prec);
+  if upper then Result := Result + 'E' else Result := Result + 'e';
   if e >= 0 then Result := Result + '+' + es else Result := Result + '-' + es;
   if neg then Result := '-' + Result;
 end;
@@ -30527,7 +30654,7 @@ end;
   way. `prec` is SIGNIFICANT digits (Python defaults it to 6, and 0/absent
   means 1), unlike `%e`/`%f` where it counts digits after the point. }
 function PyFmtG(v: Double; prec: Integer; upper: Boolean): AnsiString;
-var e: Integer; av: Double; useExp: Boolean;
+var e: Integer; av: Double; useExp: Boolean; ds: AnsiString;
 begin
   if prec <= 0 then prec := 1;
   if v <> v then begin if upper then Result := 'NAN' else Result := 'nan'; Exit; end;
@@ -30536,11 +30663,8 @@ begin
   av := v;
   if av < 0.0 then av := -av;
   e := 0;
-  if av <> 0.0 then
-  begin
-    while av >= 10.0 do begin av := av / 10.0; e := e + 1; end;
-    while av < 1.0 do begin av := av * 10.0; e := e - 1; end;
-  end;
+  { the exponent the ROUNDED value has: 999999.5 is 1e+06 }
+  if av <> 0.0 then PyFmtDigits(av, prec, ds, e);
   useExp := (e < -4) or (e >= prec);
   if useExp then
     Result := PyStripTrailingZerosExp(PyFmtExp(v, prec - 1, upper))
@@ -30665,6 +30789,74 @@ begin
   Result := PyFmtPadEx(lead, body, width, fill, align);
 end;
 
+{ `f"{z:>12.1f}"`: both parts take the sign, precision and type, the whole of
+  it the width. Without a type the text is str's, brackets and all. }
+function PyFormatComplex(z: TPyComplex; const spec: AnsiString): AnsiString;
+var i, w: Integer; fill, al, sgn, rest, re, im, body: AnsiString; typed: Boolean;
+begin
+  if spec = '' then begin Result := pycomplex_repr(z); Exit; end;
+  i := 1;
+  fill := ' ';
+  al := '>';
+  if (Length(spec) >= 2) and (spec[2] in ['<', '>', '^', '=']) then
+  begin
+    fill := spec[1];
+    al := spec[2];
+    i := 3;
+  end
+  else if spec[1] in ['<', '>', '^', '='] then
+  begin
+    al := spec[1];
+    i := 2;
+  end;
+  if al = '=' then
+    raise ValueError.Create('''='' alignment flag is not allowed in complex format specifier');
+  sgn := '';
+  if (i <= Length(spec)) and (spec[i] in ['+', '-', ' ']) then begin sgn := spec[i]; Inc(i); end;
+  if (i <= Length(spec)) and (spec[i] = '0') then
+    raise ValueError.Create('Zero padding is not allowed in complex format specifier');
+  w := 0;
+  while (i <= Length(spec)) and (spec[i] in ['0'..'9']) do
+  begin
+    w := w * 10 + Ord(spec[i]) - Ord('0');
+    Inc(i);
+  end;
+  rest := Copy(spec, i, Length(spec));
+  typed := (rest <> '') and (rest[Length(rest)] in ['e', 'E', 'f', 'F', 'g', 'G', 'n']);
+  if (rest <> '') and not typed and not (rest[Length(rest)] in ['0'..'9', ',', '_']) then
+    raise ValueError.Create('Unknown format code ''' + rest[Length(rest)] + ''' for object of type ''complex''');
+  if rest = '' then
+  begin
+    re := pystr_of(z.FRe);
+    if Copy(re, Length(re) - 1, 2) = '.0' then re := Copy(re, 1, Length(re) - 2);
+    if (sgn <> '') and (sgn <> '-') and (re[1] <> '-') then re := sgn + re;
+    im := pystr_of(z.FIm);
+    if Copy(im, Length(im) - 1, 2) = '.0' then im := Copy(im, 1, Length(im) - 2);
+    if im[1] <> '-' then im := '+' + im;
+  end
+  else
+  begin
+    if not typed then rest := rest + 'g';
+    re := pyformat_of(z.FRe, sgn + rest);
+    im := pyformat_of(z.FIm, '+' + rest);
+  end;
+  body := re + im + 'j';
+  if not typed then
+    if (z.FRe = 0) and (Copy(pystr_of(z.FRe), 1, 1) <> '-') then
+    begin
+      body := im + 'j';
+      if (im[1] = '+') and (sgn <> '+') then body := Copy(body, 2, Length(body));
+      if (sgn = ' ') and (im[1] = '+') then body := ' ' + body;
+    end
+    else body := '(' + body + ')';
+  i := w - Length(body);
+  if i > 0 then
+    if al = '<' then body := body + StringOfChar(fill[1], i)
+    else if al = '>' then body := StringOfChar(fill[1], i) + body
+    else body := StringOfChar(fill[1], i div 2) + body + StringOfChar(fill[1], i - i div 2);
+  Result := body;
+end;
+
 function pyformat_of(const v: Variant; const spec: AnsiString): AnsiString; overload;
 var tag: Int64;
     o: TObject; sv, r: Variant;
@@ -30717,6 +30909,11 @@ begin
        PyUserObjNoArgDunder(o, '__index__', r) then
     begin
       Result := pyformat_of(r, spec);
+      Exit;
+    end;
+    if o is TPyComplex then
+    begin
+      Result := PyFormatComplex(TPyComplex(o), spec);
       Exit;
     end;
     raise TypeError.Create('unsupported format string passed to object.__format__');
@@ -36403,6 +36600,13 @@ begin
       outS := TObject(o).ClassName + '()'
     else
       outS := TObject(o).ClassName + '(' + pyrepr_of(ExceptionBase(o).Message) + ')';
+    PyUserObjStr := True;
+    Exit;
+  end;
+  if (mi = nil) and (o is TPyBuiltinMethod) and (TPyBuiltinMethod(o).FMeth <> nil) then
+  begin
+    outS := '<function ' + PyClsRefName(TPyBuiltinMethod(o).FRecv) + '.' + TPyBuiltinMethod(o).FName +
+            ' at ' + hex(Int64(NativeUInt(Pointer(o)))) + '>';
     PyUserObjStr := True;
     Exit;
   end;

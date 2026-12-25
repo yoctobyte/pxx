@@ -1,0 +1,12 @@
+['name', 'age'] ['greet', 'bye'] ['level'] ['greet']
+name:str, age:int level:float
+x greets bob! x greets al. x greets cy# True greet
+x greets z! None True False
+admin bob? admin al. admin cy# True greet
+admin z? None True False
+x greets x! True False
+['actions', 'fields', 'greet', 'level'] True False True
+['bye', 'greet'] bye ['bye', 'bye']
+8 ((1, 2), {'z': 3}) 8 Num 5
+TypeError
+['ran a', 'ran b'] ['ran a', 'ran b']

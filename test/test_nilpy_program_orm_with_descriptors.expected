@@ -1,0 +1,8 @@
+invalid name: required | name
+invalid age: bad int 'old' | age
+invalid age: rejected -1 | age
+type unknown zip
+User[age ge 22] ['cyd', 'ann', 'bob'] User(name='cyd', age=45, born=None) 3
+((name ~ ^[ab] or name eq 'cyd') and not age lt 30) ['ann', 'cyd']
+[Admin(name='root', age=9, born=None, level=5)] dict_keys(['name', 'age', 'born', 'level']) None
+True Field

@@ -6352,6 +6352,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_orm_with_descriptors.npy $(TESTTMP)/test_nilpy_progorm26
+	$(TESTTMP)/test_nilpy_progorm26 | diff -u test/test_nilpy_program_orm_with_descriptors.expected -
+	./$(COMPILER) test/test_nilpy_descriptors_read_off_the_class.npy $(TESTTMP)/test_nilpy_dscrcls26
+	$(TESTTMP)/test_nilpy_dscrcls26 | diff -u test/test_nilpy_descriptors_read_off_the_class.expected -
+	./$(COMPILER) test/test_nilpy_vars_of_a_class.npy $(TESTTMP)/test_nilpy_clsvars26
+	$(TESTTMP)/test_nilpy_clsvars26 | diff -u test/test_nilpy_vars_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_program_many_small_routines.npy $(TESTTMP)/test_nilpy_progroutines26
+	$(TESTTMP)/test_nilpy_progroutines26 | diff -u test/test_nilpy_program_many_small_routines.expected -
+	./$(COMPILER) test/test_nilpy_program_text_adventure.npy $(TESTTMP)/test_nilpy_progadventure26
+	$(TESTTMP)/test_nilpy_progadventure26 | diff -u test/test_nilpy_program_text_adventure.expected -
+	./$(COMPILER) test/test_nilpy_percent_e_and_g_round_exactly.npy $(TESTTMP)/test_nilpy_fmteg26
+	$(TESTTMP)/test_nilpy_fmteg26 | diff -u test/test_nilpy_percent_e_and_g_round_exactly.expected -
+	./$(COMPILER) test/test_nilpy_complex_format_and_late_annotations.npy $(TESTTMP)/test_nilpy_cplxfmt26
+	$(TESTTMP)/test_nilpy_cplxfmt26 | diff -u test/test_nilpy_complex_format_and_late_annotations.expected -
+	./$(COMPILER) test/test_nilpy_captured_name_that_is_also_an_attribute.npy $(TESTTMP)/test_nilpy_capattr26
+	$(TESTTMP)/test_nilpy_capattr26 | diff -u test/test_nilpy_captured_name_that_is_also_an_attribute.expected -
 	./$(COMPILER) test/test_nilpy_type_aliases_of_another_module.npy $(TESTTMP)/test_nilpy_typealiasmod26
 	$(TESTTMP)/test_nilpy_typealiasmod26 | diff -u test/test_nilpy_type_aliases_of_another_module.expected -
 	./$(COMPILER) test/test_nilpy_program_caches_and_tables.npy $(TESTTMP)/test_nilpy_progcaches26

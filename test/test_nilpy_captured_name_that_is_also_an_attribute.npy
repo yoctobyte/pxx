@@ -1,0 +1,42 @@
+# o.names = names keeps the captured names
+class A:
+    pass
+def command(names, tag=None):
+    def deco(o):
+        o.names = names
+        o.tag = tag
+        return names
+    return deco
+a = A()
+print(command(3)(a), a.names, a.tag)
+def outer(key, size, sep):
+    def make():
+        return dict(key=key, size=size)
+    def srt(xs):
+        return sorted(xs, key=key)
+    def lam():
+        return (lambda size=size: size + 1)()
+    def show():
+        print(1, 2, sep=sep)
+    def ann():
+        sep: str = "local"
+        return sep
+    def chain():
+        x = size = 9
+        return x + size
+    show()
+    return make()["size"], srt([3, -4, 1]), lam(), ann(), chain(), size, sep
+print(outer(abs, 7, "+"))
+def fields(x, y):
+    def init(self):
+        self.x = x
+        self.y = self.x + y
+    return init
+fields(1, 2)(a)
+print(a.x, a.y)
+def fa(names):
+    def inner(): return names[0]
+    inner.names = names
+    return inner
+print(fa(["q", "r"]).names, fa(["q", "r"])())
+

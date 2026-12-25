@@ -1,0 +1,175 @@
+# Decorator table, flags, deepcopy undo, windowed iterators
+"""Text adventure: parser, world model, save and undo, plus some iterators."""
+import copy
+import itertools
+import json
+import random
+import string
+from collections import deque, OrderedDict
+from dataclasses import dataclass, field, asdict, replace
+from enum import Enum, IntEnum, Flag, auto
+from functools import cached_property, wraps, reduce
+from typing import Dict, List, Optional, Set, Tuple
+
+class Dir(Enum):
+    NORTH = (0, 1)
+    SOUTH = (0, -1)
+    EAST = (1, 0)
+    WEST = (-1, 0)
+    @property
+    def opposite(self) -> "Dir":
+        x, y = self.value
+        return Dir((-x, -y))
+    @classmethod
+    def parse(cls, s: str) -> Optional["Dir"]:
+        for d in cls:
+            if d.name.lower().startswith(s.lower()):
+                return d
+        return None
+
+class Trait(Flag):
+    NONE = 0
+    DARK = auto()
+    LOCKED = auto()
+    WET = auto()
+
+@dataclass
+class Room:
+    name: str
+    exits: Dict[Dir, str] = field(default_factory=dict)
+    items: List[str] = field(default_factory=list)
+    traits: Trait = Trait.NONE
+    def describe(self) -> str:
+        if Trait.DARK in self.traits:
+            return f"{self.name}: too dark"
+        parts = [self.name]
+        if self.items:
+            parts.append("you see " + " and ".join([", ".join(self.items[:-1])] * (len(self.items) > 1) + self.items[-1:]))
+        if self.exits:
+            parts.append("exits " + "/".join(sorted(d.name.lower() for d in self.exits)))
+        return "; ".join(parts)
+
+@dataclass
+class State:
+    at: str
+    bag: List[str] = field(default_factory=list)
+    turns: int = 0
+    seen: Set[str] = field(default_factory=set)
+
+class GameError(Exception):
+    """Something the player did wrong."""
+
+def command(*names, args=0):
+    def deco(fn):
+        @wraps(fn)
+        def inner(self, *a):
+            if len(a) < args:
+                raise GameError(f"{names[0]} what?")
+            return fn(self, *a)
+        inner.names = names
+        COMMANDS.update(dict.fromkeys(names, inner))
+        return inner
+    return deco
+COMMANDS: Dict[str, object] = {}
+
+class Game:
+    def __init__(self, rooms: List[Room], start: str):
+        self.rooms = {r.name: r for r in rooms}
+        self.state = State(start)
+        self.undo_stack = deque(maxlen=5)
+    def link(self, a: str, d: Dir, b: str) -> "Game":
+        self.rooms[a].exits[d] = b
+        self.rooms[b].exits[d.opposite] = a
+        return self
+    @property
+    def here(self) -> Room:
+        return self.rooms[self.state.at]
+    @cached_property
+    def size(self) -> int:
+        return len(self.rooms)
+    @command("go", "walk", args=1)
+    def go(self, d):
+        way = Dir.parse(d)
+        if way is None or way not in self.here.exits:
+            raise GameError(f"no way {d}")
+        target = self.rooms[self.here.exits[way]]
+        if target.traits & Trait.LOCKED:
+            if "key" not in self.state.bag:
+                raise GameError(f"{target.name} is locked")
+            target.traits &= ~Trait.LOCKED
+        self.state.at = target.name
+        self.state.seen.add(target.name)
+        return self.here.describe()
+    @command("take", "get", args=1)
+    def take(self, *what):
+        thing = " ".join(what)
+        try:
+            self.here.items.remove(thing)
+        except ValueError:
+            raise GameError(f"no {thing} here")
+        self.state.bag.append(thing)
+        if thing == "lamp":
+            for r in self.rooms.values():
+                r.traits &= ~Trait.DARK
+        return f"taken: {thing}"
+    @command("look", "l")
+    def look(self):
+        return self.here.describe()
+    @command("bag", "i")
+    def bag(self):
+        return ", ".join(self.state.bag) or "nothing"
+    @command("undo")
+    def undo(self):
+        if not self.undo_stack:
+            raise GameError("nothing to undo")
+        self.rooms, self.state = self.undo_stack.pop()
+        return "undone"
+    def do(self, line: str) -> str:
+        verb, *rest = line.lower().split() or [""]
+        fn = COMMANDS.get(verb)
+        if fn is None:
+            return f"don't know {verb!r}"
+        snap = copy.deepcopy((self.rooms, self.state))
+        try:
+            out = fn(self, *rest)
+        except GameError as e:
+            return f"! {e}"
+        if verb != "undo":
+            self.undo_stack.append(snap)
+            self.state.turns += 1
+        return out
+
+g = Game([Room("hall", items=["lamp", "old coat", "key"]), Room("cave", traits=Trait.DARK | Trait.WET, items=["gem"]),
+          Room("vault", traits=Trait.LOCKED, items=["crown"])], "hall")
+g.link("hall", Dir.NORTH, "cave").link("cave", Dir.EAST, "vault")
+script = "look; go n; go e; go; dance; go south; take lamp; take old coat; take key; take key; go north; go east; take crown; i; undo; i; undo; look; "
+for line in script.split(";"):
+    print(f"> {line.strip():<14}{g.do(line)}")
+print(g.state.turns, sorted(g.state.seen), g.size, g.here.traits, Dir.parse("q"), Dir.EAST.opposite)
+print(g.rooms["cave"].traits, list(Trait), COMMANDS["get"].names, COMMANDS["get"].__name__)
+print(json.dumps(asdict(replace(g.state, seen=sorted(g.state.seen)))))
+
+def windowed(it, n):
+    it = iter(it)
+    win = deque(itertools.islice(it, n), n)
+    if len(win) == n:
+        yield tuple(win)
+    for x in it:
+        win.append(x)
+        yield tuple(win)
+print(list(windowed(range(6), 3)), [sum(w) for w in windowed([1, 2, 3, 4], 2)])
+def roundrobin(*its):
+    q = deque(map(iter, its))
+    while q:
+        try:
+            while True:
+                yield next(q[0])
+                q.rotate(-1)
+        except StopIteration:
+            q.popleft()
+print("".join(roundrobin("ABC", "D", "EF")))
+caesar = lambda s, k: s.translate(str.maketrans(string.ascii_letters, "".join(a[k:] + a[:k] for a in (string.ascii_lowercase, string.ascii_uppercase))))
+print(caesar("Hello, World", 3), caesar(caesar("Hello, World", 3), -3 % 26))
+rnd = random.Random(7)
+print([rnd.randint(1, 6) for _ in range(5)], rnd.sample("abcdef", 3), rnd.choice([1, 2, 3]))
+
