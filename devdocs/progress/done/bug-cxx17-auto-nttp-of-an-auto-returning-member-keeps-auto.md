@@ -3,7 +3,7 @@ slug: bug-cxx17-auto-nttp-of-an-auto-returning-member-keeps-auto
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "template <auto F> given &In::get of `auto get () const`: decltype (F) keeps the auto return; llvm SandboxIR GenericSetter<&CmpInst::getPredicate, ...> cannot be laid out"
@@ -49,3 +49,5 @@ not the function there, or the type decltype (F) reads is fixed before
 CxtCompleteArgs runs (the instance key / CxtDedType). Look at how
 decltype (F) for a value parameter of a class instance gets its type
 first.
+
+Fixed (claude-cxx, 2026-12-25): sema deduces the return of a member named by `&C::f` before typing it (CxsCallRet), and a class instance re-types an `&f` value argument the parser left `auto` (CxtRetypeAutoFnArgs).

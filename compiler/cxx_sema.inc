@@ -5100,6 +5100,10 @@ begin
     if (d >= 0) and CxsIsNonStaticMember(d) and not ((CtDFlags[d] and cdfCtor) <> 0) then
     begin
       CtNDecl[n] := d;
+      { `&In::get` of `auto get () const`: its return deduced first, as a
+        call's is; typed `auto`, a `template <auto F>` given it kept the
+        auto return in decltype (F) (llvm SandboxIR GenericSetter) }
+      if CtDKind[d] = cdkFunc then CxsCallRet(d);
       CtNType[n] := CtTyMemPtr(CxsResolveT(CtDType[d]), CtTyClass(CxsMemberScopeClass(d)));
       CtNCat[n] := ccPrvalue;
       Exit;

@@ -4994,6 +4994,39 @@ begin
   Result := a;
 end;
 
+{ a value argument that points to a function whose return is still
+  `auto`: the parser typed `&In::get` before sema deduced `auto get ()
+  const`, and `template <auto F>`'s decltype (F) kept the auto return
+  (llvm SandboxIR GenericSetter<&CmpInst::getPredicate, ...> could not
+  be laid out). Its type again, as decltype gives it now }
+procedure CxtRetypeAutoFnArgs(targs: Integer);
+var i, a, t, f: Integer;
+begin
+  if (targs < 0) or not Assigned(CxtDecltypeOf) then Exit;
+  for i := 0 to CtListLen(targs) - 1 do begin
+    a := CtListAt(targs, i);
+    if (CtAKind[a] <> 2) or (CtANode[a] < 0) or (CtAType[a] < 0) then Continue;
+    t := CtUnqual(CtAType[a]);
+    { only `&f` of a function: a plain `auto` here is also an argument the
+      parser could not type at all }
+    if (CtNKind[CtANode[a]] <> cnkUnary) or (CtNOp[CtANode[a]] <> '&') then Continue;
+    if CtTKind[t] <> ctkAuto then begin
+      if (CtTKind[t] <> ctkPtr) and (CtTKind[t] <> ctkMemPtr) then Continue;
+      f := CtTSub[t];
+      if (f < 0) or (CtTKind[CtUnqual(f)] <> ctkFunc) then Continue;
+      f := CtUnqual(f);
+      if (CtTSub[f] < 0) or (CtTKind[CtUnqual(CtTSub[f])] <> ctkAuto) then Continue;
+    end;
+    t := CxtDecltypeOf(CtANode[a], CtNScope[CtANode[a]]);
+    if t < 0 then Continue;
+    t := CtUnqual(CtNonRef(t));
+    if ((CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkMemPtr)) and (CtTSub[t] >= 0) and
+       (CtTKind[CtUnqual(CtTSub[t])] = ctkFunc) and (CtTSub[CtUnqual(CtTSub[t])] >= 0) and
+       (CtTKind[CtUnqual(CtTSub[CtUnqual(CtTSub[t])])] <> ctkAuto) then
+      CtAType[a] := t;
+  end;
+end;
+
 { class instances made with such an argument outside any probe; looked at
   again when everything is analysed (CxsCheckUnfolded) }
 var
@@ -5018,6 +5051,7 @@ var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed,
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
+  CxtRetypeAutoFnArgs(targs);
   { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
     for it) are one instance }
   key := 'class:' + CxtArgsKeyS(CxtFoldedArgs(targs));   { flat, values folded (`true` is 1) }
