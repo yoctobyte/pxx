@@ -6371,6 +6371,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
 <<<<<<< HEAD
+<<<<<<< HEAD
 	./$(COMPILER) test/test_nilpy_program_compiler_and_vm.npy $(TESTTMP)/test_nilpy_b79_1_26
 	$(TESTTMP)/test_nilpy_b79_1_26 | diff -u test/test_nilpy_program_compiler_and_vm.expected -
 	./$(COMPILER) test/test_nilpy_program_money_shapes_files.npy $(TESTTMP)/test_nilpy_b79_2_26
@@ -6416,6 +6417,14 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_dataclass_initvar.npy $(TESTTMP)/test_nilpy_b78_15_26
 	$(TESTTMP)/test_nilpy_b78_15_26 | diff -u test/test_nilpy_dataclass_initvar.expected -
 =======
+=======
+	./$(COMPILER) test/test_nilpy_program_text_and_numbers.npy $(TESTTMP)/test_nilpy_b81_3_26
+	$(TESTTMP)/test_nilpy_b81_3_26 | diff -u test/test_nilpy_program_text_and_numbers.expected -
+	./$(COMPILER) test/test_nilpy_decimal_sign_operators.npy $(TESTTMP)/test_nilpy_b81_2_26
+	$(TESTTMP)/test_nilpy_b81_2_26 | diff -u test/test_nilpy_decimal_sign_operators.expected -
+	./$(COMPILER) test/test_nilpy_unary_dunder_with_more_parameters.npy $(TESTTMP)/test_nilpy_b81_1_26
+	$(TESTTMP)/test_nilpy_b81_1_26 | diff -u test/test_nilpy_unary_dunder_with_more_parameters.expected -
+>>>>>>> 910da6d1b1 (nilpy: batch 82: Base.m(self, *args, **kw), partialmethod, keywords to a class with several bases)
 	./$(COMPILER) test/test_nilpy_walrus_truth_once.npy $(TESTTMP)/test_nilpy_b8126
 	$(TESTTMP)/test_nilpy_b8126 | diff -u test/test_nilpy_walrus_truth_once.expected -
 	./$(COMPILER) test/test_nilpy_generator_closure_as_a_value.npy $(TESTTMP)/test_nilpy_b8126

@@ -1,0 +1,26 @@
+# -Decimal, +Decimal, abs
+from decimal import Decimal as D
+import decimal
+a = D("2.5")
+print(-a, abs(-a), +a, -D("0"))
+import decimal
+D = decimal.Decimal
+print(-D("0"), -D("1.5"))
+from decimal import Decimal as D
+a = D("2.5")
+print(-a)
+from decimal import Decimal as D
+a = D("2.5")
+print(abs(-a))
+from decimal import Decimal as D
+a = D("2.5")
+print(+a)
+from decimal import Decimal
+print(-Decimal("0"))
+from decimal import Decimal
+print(-Decimal("1"))
+from decimal import Decimal
+print(str(Decimal("1")), Decimal("1"))
+from decimal import Decimal
+print(abs(Decimal("-1")))
+

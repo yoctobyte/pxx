@@ -1,0 +1,14 @@
+D(-3,1,None) D(3,1,None) D(9,1,None) 3 True y
+(D(-3,1,None), 3, D(3,1,None)) D(3,1,None)
+-3
+3
+3 4
+3
+3
+3 -4
+(4, -5)
+(D(1,1,None), 2)
+[D]
+D D D
+D3
+D ['D']

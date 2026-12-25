@@ -1,0 +1,64 @@
+# __neg__(self, ctx=None), __repr__(self, a=1): called with the object alone
+class D_0:
+    def __init__(self, v): self.v = v
+    def __neg__(self, ctx=None): return D_0(-self.v if ctx is None else ctx)
+    def __abs__(self, ctx=None): return D_0(abs(self.v))
+    def __repr__(self, a=1, b=None): return f"D({self.v},{a},{b})"
+    def __len__(self, k=3): return k
+    def __bool__(self, k=True): return k
+a = D_0(3)
+print(-a, abs(-a), a.__neg__(9), len(a), bool(a), "y" if a else "n")
+def f(x): return -x, len(x), abs(x)
+print(f(a), -f(a)[0])
+class D_1:
+    def __init__(self, v): self.v = v
+    def __neg__(self, ctx=None): return D_1(-self.v)
+def f(x): return -x
+print(f(D_1(3)).v)
+class D_2:
+    def __init__(self, v): self.v = v
+    def __abs__(self, ctx=None): return D_2(abs(self.v))
+def f(x): return abs(x)
+print(f(D_2(3)).v)
+class D_3:
+    def __init__(self, v): self.v = v
+    def __abs__(self): return D_3(abs(self.v))
+def f(x): return abs(x)
+print(f(D_3(-3)).v, abs(D_3(-4)).v)
+class D_4:
+    def __len__(self, k=3): return k
+def f(x): return len(x)
+print(f(D_4()))
+class D_5:
+    def __init__(self, v): self.v = v
+    def __abs__(self, ctx=None): return D_5(abs(self.v))
+print(abs(D_5(-3)).v)
+class D_6:
+    def __init__(self, v): self.v = v
+    def __pos__(self, ctx=None): return D_6(abs(self.v))
+    def __invert__(self, ctx=None): return D_6(~self.v)
+print((+D_6(-3)).v, (~D_6(3)).v)
+def f(x): return (+x).v, (~x).v
+print(f(D_6(4)))
+class D_7:
+    def __init__(self, v): self.v = v
+    def __repr__(self, a=1, b=None): return f"D({self.v},{a},{b})"
+print((D_7(1), 2))
+class D_8:
+    def __init__(self, v): self.v = v
+    def __repr__(self, a=1): return "D"
+print([D_8(1)])
+class D_9:
+    def __repr__(self, a=1): return "D"
+def f(x): return repr(x), str(x), f"{x}"
+print(*f(D_9()))
+class D_10:
+    def __init__(self, v): self.v = v
+    def __neg__(self, ctx=None): return D_10(-self.v)
+    def __repr__(self): return "D" + str(self.v)
+def f(x): return -x, 1
+print(-f(D_10(3))[0])
+class D_11:
+    def __str__(self, a=1): return "D"
+print(D_11(), [str(D_11())])
+

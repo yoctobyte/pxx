@@ -12891,6 +12891,15 @@ begin
           if ParamNamed(kwCtorPi, kwPk, kwName) then
             kwFld := kwPk - 1;
       end;
+      { The typing pass reads the module before a class with several bases has
+        its methods: any keyword is taken there, the real pass checks it. }
+      if (kwCtorMi < 0) and PyTypingPass and (PyDcCtorClass(ci) < 0) and not UClsIsRecord[ci] then
+      begin
+        Next; Next;
+        PyParseBoolExpr;
+        if not Eat(tkComma) then Break;
+        Continue;
+      end;
       { …and a ctor taking `**kwargs` accepts a name that is NOT one of its
         parameters — that is what the dict is for. Checked BEFORE the field
         fallback, which is the third shape this ticket is about: `def
@@ -32696,6 +32705,81 @@ begin
           'super(' + ownCls + ', self) and super() are');
 end;
 
+{ The arguments after the receiver of a call that names the body to run,
+  `super().m(..)` or `Base.m(self, ..)`: CurTok is the first of them. `node` is
+  the call, with the receiver in it as its one argument. Takes the ')'. }
+procedure PyParseDirectMethArgs(mpi, node, selfArg, ci, mmi: Integer; const name: AnsiString);
+var lastArg, argNode, kwIdx, j, k: Integer;
+begin
+  lastArg := selfArg;
+  k := 1;
+  { a base method that collects: the ordinary method call's packing }
+  if (ProcPyStarIdx[mpi] >= 0) or (ProcPyKwIdx[mpi] >= 0) then
+  begin
+    PyParseStarMethodArgs(mpi, node, lastArg, k);
+    Expect(tkRParen, ')');
+    Exit;
+  end;
+  while CurTok.Kind <> tkRParen do
+  begin
+    { `super().__init__(parent, height=h, **kwargs)` -- a subclass handing
+      its extra options on to the base -- and `super().m(*args, **kw)`,
+      the plain delegation. This loop used to reach PyParseBoolExpr on the
+      '*' and answer "expected expression". }
+    PyStarTailAlways := True;
+    j := selfArg;
+    if PyTakeKwTailWithMapping(mpi, k, j, lastArg) then
+    begin
+      Expect(tkRParen, ')');
+      Exit;
+    end;
+    PyStarTailAlways := False;
+    kwIdx := PyKwArgIndex(mpi, 1);
+    PyParseBoolExpr;
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := CurASTNode;
+    ASTIVal[argNode] := kwIdx;
+    ASTRight[argNode] := -1;
+    ASTRight[lastArg] := argNode;
+    lastArg := argNode;
+    Inc(k);
+    if CurTok.Kind = tkComma then Next else Break;
+  end;
+  Expect(tkRParen, ')');
+  j := 0;
+  PyBindKwArgs(mpi, selfArg, lastArg, j);
+  if j > 0 then k := j
+  else if k > 1 then
+  begin
+    { a compiled base's overloads: the one that takes these arguments, in
+      the class the lookup found, never one further up }
+    ci := PyUMethOwner(ci, mmi);
+    j := PyPickOverloadByArgTypes(ci, PyMethodName(name), k - 1, selfArg, mmi);
+    if (j >= 0) and (PyUMethOwner(ci, j) = ci) then
+    begin
+      mpi := UMthProc_[j];
+      ASTIVal[node] := mpi;
+      ASTTk[node] := Ord(Procs[mpi].RetType);
+    end;
+  end;
+  { the base's remaining defaulted parameters }
+  j := PyDcCiOfCtor(mpi);      { a dataclass's generated ctor: its fields' }
+  while (k < Procs[mpi].ParamCount) and (k < MAX_PROC_PARAMS) and
+        PyParamSlotHasDefault(mpi, j, k) do
+  begin
+    argNode := AllocNode(AN_ARG);
+    ASTLeft[argNode] := PyParamSlotDefaultNode(mpi, j, k);
+    ASTRight[argNode] := -1;
+    ASTRight[lastArg] := argNode;
+    lastArg := argNode;
+    Inc(k);
+  end;
+  if (j >= 0) and (k < Procs[mpi].ParamCount) then
+    Error('Nil Python: super().__init__() of a dataclass is missing its argument '''
+          + Procs[mpi].Params[k].Name + '''');
+  ASTLeft[node] := selfArg;
+end;
+
 function PyMakeSuperCall(const name: AnsiString): Integer;
 { `super().<name>(args)` — Pascal's `inherited <name>(args)`. CurTok is the '('
   that opens the argument list; the caller has consumed `super ( ) . name`.
@@ -32704,7 +32788,7 @@ function PyMakeSuperCall(const name: AnsiString): Integer;
   `return "B" + super().who()` died with "undefined variable (super)" — the two
   spellings Python offers for reaching an overridden method, and one of them
   parsed (bug-nilpy-super-and-unbound-parent-method-calls). }
-var symIdx, ci, mmi, mpi, selfArg, lastArg, argNode, node, kwIdx, j, k: Integer;
+var symIdx, ci, mmi, mpi, selfArg, node, k: Integer;
 begin
   { A REAL inherited call — Pascal's `inherited M(args)`. `super().__init__(p)`
     is how a class that extends a library widget gets built (songformatter's
@@ -32760,78 +32844,12 @@ begin
       selfArg := AllocNode(AN_ARG);
       ASTLeft[selfArg] := PyMakeIdent(symIdx);
       ASTRight[selfArg] := -1;
-      lastArg := selfArg;
-      k := 1;
       node := AllocNode(AN_CALL);
       ASTIVal[node] := mpi;
       ASTTk[node] := Ord(Procs[mpi].RetType);
       ASTLeft[node] := selfArg;
       Result := node;
-      { a base method that collects: the ordinary method call's packing }
-      if (ProcPyStarIdx[mpi] >= 0) or (ProcPyKwIdx[mpi] >= 0) then
-      begin
-        PyParseStarMethodArgs(mpi, node, lastArg, k);
-        Expect(tkRParen, ')');
-        Exit;
-      end;
-      while CurTok.Kind <> tkRParen do
-      begin
-        { `super().__init__(parent, height=h, **kwargs)` -- a subclass handing
-          its extra options on to the base -- and `super().m(*args, **kw)`,
-          the plain delegation. This loop used to reach PyParseBoolExpr on the
-          '*' and answer "expected expression". }
-        PyStarTailAlways := True;
-        j := selfArg;
-        if PyTakeKwTailWithMapping(mpi, k, j, lastArg) then
-        begin
-          Expect(tkRParen, ')');
-          Exit;
-        end;
-        PyStarTailAlways := False;
-        kwIdx := PyKwArgIndex(mpi, 1);
-        PyParseBoolExpr;
-        argNode := AllocNode(AN_ARG);
-        ASTLeft[argNode] := CurASTNode;
-        ASTIVal[argNode] := kwIdx;
-        ASTRight[argNode] := -1;
-        ASTRight[lastArg] := argNode;
-        lastArg := argNode;
-        Inc(k);
-        if CurTok.Kind = tkComma then Next else Break;
-      end;
-      Expect(tkRParen, ')');
-      j := 0;
-      PyBindKwArgs(mpi, selfArg, lastArg, j);
-      if j > 0 then k := j
-      else if k > 1 then
-      begin
-        { a compiled base's overloads: the one that takes these arguments, in
-          the class the lookup found, never one further up }
-        ci := PyUMethOwner(ci, mmi);
-        j := PyPickOverloadByArgTypes(ci, PyMethodName(name), k - 1, selfArg, mmi);
-        if (j >= 0) and (PyUMethOwner(ci, j) = ci) then
-        begin
-          mpi := UMthProc_[j];
-          ASTIVal[node] := mpi;
-          ASTTk[node] := Ord(Procs[mpi].RetType);
-        end;
-      end;
-      { the base's remaining defaulted parameters }
-      j := PyDcCiOfCtor(mpi);      { a dataclass's generated ctor: its fields' }
-      while (k < Procs[mpi].ParamCount) and (k < MAX_PROC_PARAMS) and
-            PyParamSlotHasDefault(mpi, j, k) do
-      begin
-        argNode := AllocNode(AN_ARG);
-        ASTLeft[argNode] := PyParamSlotDefaultNode(mpi, j, k);
-        ASTRight[argNode] := -1;
-        ASTRight[lastArg] := argNode;
-        lastArg := argNode;
-        Inc(k);
-      end;
-      if (j >= 0) and (k < Procs[mpi].ParamCount) then
-        Error('Nil Python: super().__init__() of a dataclass is missing its argument '''
-              + Procs[mpi].Params[k].Name + '''');
-      ASTLeft[node] := selfArg;
+      PyParseDirectMethArgs(mpi, node, selfArg, ci, mmi, name);
       Exit;
     end;
   end;
@@ -36266,7 +36284,7 @@ end;
 
 function PyCallMeth1(ci: Integer; const mname: AnsiString;
                      selfNode, argNode: Integer): Integer;
-var mmi, mpi, selfArg, valArg, hoistTail: Integer;
+var mmi, mpi, selfArg, valArg, hoistTail, nextArg: Integer;
     ownRecv: Boolean;
 begin
   Result := -1;
@@ -36299,7 +36317,12 @@ begin
     valArg := AllocNode(AN_ARG);
     ASTLeft[valArg] := argNode;
     ASTRight[selfArg] := valArg;
-  end;
+  end
+  else valArg := selfArg;
+  { `def __neg__(self, context=None)` }
+  nextArg := 1 + Ord(argNode >= 0);
+  if PyProcIsNilPyDef(mpi) and (Procs[mpi].ParamCount > nextArg) then
+    PyFillDefaultsUpTo(mpi, Procs[mpi].ParamCount, nextArg, selfArg, valArg, -1);
   Result := PyAllocMethCallNode(ci, mmi, mpi);
   ASTLeft[Result] := selfArg;
   if ownRecv then Result := PyFoldHoistSince(hoistTail, Result);
@@ -42504,7 +42527,9 @@ begin
       if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkColon) and
          ((i = bodyStart) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then Exit;
       { `for nm in ...`, `nm, other = ...`, `for nm, other in ...` }
-      if PyInUnpackTarget(i, bodyStart, bodyEnd) or ((i > bodyStart) and PyTokIsFor(i - 1)) then
+      { ... but `nm[k], x = ..` stores into what nm is }
+      if not (Tokens[i + 1].Kind in [tkLBrack, tkDot]) and not PySubInSubscript(i, bodyStart) and
+         (PyInUnpackTarget(i, bodyStart, bodyEnd) or ((i > bodyStart) and PyTokIsFor(i - 1))) then
       begin
         if i = bodyStart then Exit;
         f := i - 1;
@@ -67602,6 +67627,7 @@ var
   keyNode: Integer;   { __getitem__/__setitem__ subscript key }
   keyTup: Boolean;
   mixMmi: Integer;
+  pyStarred: Boolean;
   pyInitCall: Boolean;   { NilPy `Base.__init__(self, ...)` — run the ctor BODY on self, never construct }
   setTmpSym, setTmpAssign, setInnerComma: Integer;   { chained subscript-assign value }
   binNode: Integer; augTk2: TTokenKind;   { `v[k] op= x` on a variant base }
@@ -68605,6 +68631,43 @@ begin
             the override" (bug-nilpy-super-and-unbound-parent-method-calls). }
           if (not UMthIsStatic[mmi]) and (CurTok.Kind = tkLParen) then
           begin
+            pyStarred := UClsCaseSensFields[ci] and PyCallHasStarArgAt(TokPos - 1);
+            if pyStarred and (Tokens[TokPos].Kind <> tkStar) then
+            begin
+              { the overload that collects, as super() picks it }
+              mmi := PyPromoteOverloadByStar(ci, mmi, PyMethodName(fieldName));
+              mpi := UMthProc_[PyGenTwinMeth(mmi)];
+              Next;
+              PyParseBoolExpr;
+              mexprNode := AllocNode(AN_ARG);
+              ASTLeft[mexprNode] := CurASTNode;
+              ASTRight[mexprNode] := -1;
+              if CurTok.Kind = tkComma then Next;
+              mcallNode := AllocNode(AN_CALL);
+              ASTIVal[mcallNode] := mpi;
+              ASTTk[mcallNode] := Ord(Procs[mpi].RetType);
+              ASTLeft[mcallNode] := mexprNode;
+              PyParseDirectMethArgs(mpi, mcallNode, mexprNode, ci, mmi, fieldName);
+              mpi := ASTIVal[mcallNode];
+              tk := Procs[mpi].RetType;
+              recName := REC_NONE;
+              if (tk = tyClass) and (ProcRetRecId[mpi] >= REC_UCLASS_BASE) then recName := ProcRetRecId[mpi];
+              LastExprTk := tk;
+              Result := mcallNode;
+              Exit;
+            end;
+            if pyStarred and not UMthIsCtor[mmi] then
+            begin
+              { `A.m(*args)`: the receiver is in there }
+              node := AllocNode(AN_CLASSREF);
+              ASTIVal[node] := ci;
+              ASTTk[node] := Ord(tyPointer);
+              node := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), fieldName);
+              tk := IntToTypeKind(ASTTk[node]);
+              recName := REC_NONE;
+              Result := node;
+              Exit;
+            end;
             mpi := UMthProc_[PyGenTwinMeth(mmi)];   { a generator's value }
             Next;
             margSeq := -1; mlastArg := -1;
@@ -70740,6 +70803,14 @@ begin
             allows it, and Self is the instance's RUNTIME class -- not the static type
             of the variable -- so it comes from __pxxRttiOf(obj), not a fixed
             AN_CLASSREF. }
+          if (ProcPyStarIdx[mpi] < 0) and (CurTok.Kind = tkLParen) and PyCallHasStarArgAt(TokPos - 1) then
+          begin
+            { `self.make(*xs)`: how many there are is known at run time only }
+            node := PyMakeDynMethCall(node, PyRawName(UMthNOff[mmi], UMthNLen[mmi]));
+            tk := IntToTypeKind(ASTTk[node]);
+            recName := REC_NONE;
+            Continue;
+          end;
           mselfArg := GenMakeRttiOfCall(node);
           GenVirtSlot := UMthVirSlot[mmi];
           mcallNode := GenMakeStaticMethodCall(mpi, mselfArg);

@@ -31219,7 +31219,7 @@ function bytes(const v: Variant): TPyBytes; overload;
 { See the declaration for why this exists. Dispatches on the RUNTIME tag,
   because a Variant is the one argument whose Python type is not knowable when
   the overload is chosen. }
-var p: PPyVarRec; o: TObject; ul: TPyList;
+var p: PPyVarRec; o: TObject; ul: TPyList; r: Variant;
 begin
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -31239,6 +31239,13 @@ begin
     if o is TPyBytes then
     begin
       Result := bytes(TPyBytes(o));
+      Exit;
+    end;
+    if PyUserObjNoArgDunder(o, '__bytes__', r) then
+    begin
+      if not (TObject(pyvarobj(r)) is TPyBytes) then
+        raise TypeError.Create('__bytes__ returned non-bytes (type ' + pytype_name_v(r) + ')');
+      Result := bytes(TPyBytes(pyvarobj(r)));
       Exit;
     end;
     { A range or an iterator is an iterable of ints, which CPython takes:
@@ -39151,6 +39158,12 @@ var fv: TNoArgV; fo: TNoArgO; fi: TNoArgI; fs: TNoArgS; fb: TNoArgB; fd: TNoArgD
 begin
   PyUserObjNoArgMeth := False;
   if mi = nil then Exit;
+  if mi^.Arity > 1 then
+  begin
+    { `def __neg__(self, context=None)`: PySubDunderTwins wrote one without }
+    PyUserObjNoArgMeth := PyUserObjNoArgMeth(o, PyFindDunder(GetInstanceRTTI(Pointer(o)), '_pxxn' + mi^.NamePtr^), res);
+    Exit;
+  end;
   if mi^.Arity <> 1 then Exit;             { `self` only }
   if mi^.RetKind = 22 then
   begin
@@ -39765,6 +39778,9 @@ begin
     callers below pass wantRepr = True. }
   if not wantRepr then mi := PyFindDunder(cls, '__str__');
   if mi = nil then mi := PyFindDunder(cls, '__repr__');
+  { `def __repr__(self, width=0)`: PySubDunderTwins wrote one without }
+  if mi <> nil then
+    if mi^.Arity > 1 then mi := PyFindDunder(cls, '_pxxn' + mi^.NamePtr^);
   if sub and (mi = nil) then Exit;   { ..so has a class over one, but for its own __repr__ }
   { An EXCEPTION with no __repr__ of its own: CPython prints `ValueError('v')`,
     not an address. That is what appears in a log or a `%r`, and an address there

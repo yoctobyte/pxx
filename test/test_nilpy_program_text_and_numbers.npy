@@ -1,0 +1,74 @@
+# a program: huffman, markdown, diff, fractions, decimal, urls, itertools
+"""Text tools: diff, markdown, expression simplifier with fractions, huffman, big ints, bit tricks, matrix, calendar, roman."""
+import re, sys, math, heapq, itertools as it, functools as ft, operator as op, collections as co, string, textwrap, difflib, calendar, datetime as dt, decimal, fractions, base64, zlib, hashlib, html, urllib.parse as up, unicodedata, secrets, bisect, copy, pprint, types, numbers
+from collections.abc import Mapping, MutableMapping, Sequence, Iterable, Callable, Hashable, Sized
+
+def roman(n, _t=((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I"))):
+    out = ""
+    for v, s in _t: q, n = divmod(n, v); out += s * q
+    return out
+print([roman(x) for x in (1994, 2024, 49)], sum({"I": 1, "V": 5, "X": 10}[c] for c in "XVI"))
+
+class Huff:
+    __slots__ = "w", "sym", "l", "r"
+    def __init__(self, w, sym=None, l=None, r=None): self.w, self.sym, self.l, self.r = w, sym, l, r
+    def __lt__(self, o): return (self.w, self.sym or "~") < (o.w, o.sym or "~")
+    def walk(self, pre=""):
+        if self.sym is not None: yield self.sym, pre or "0"; return
+        yield from self.l.walk(pre + "0"); yield from self.r.walk(pre + "1")
+def huff(s):
+    h = [Huff(c, ch) for ch, c in co.Counter(s).items()]; heapq.heapify(h)
+    while len(h) > 1: a, b = heapq.heappop(h), heapq.heappop(h); heapq.heappush(h, Huff(a.w + b.w, None, a, b))
+    return dict(h[0].walk())
+codes = huff("abracadabra"); enc = "".join(map(codes.__getitem__, "abracadabra")); rev = {v: k for k, v in codes.items()}
+def dec(bits):
+    cur = ""
+    for b in bits:
+        cur += b
+        if cur in rev: yield rev[cur]; cur = ""
+print(len(enc), "".join(dec(enc)), sorted(map(len, codes.values())))
+
+def md(src):
+    rules = [(r"\*\*(.+?)\*\*", r"<b>\1</b>"), (r"`([^`]+)`", lambda m: f"<code>{html.escape(m[1])}</code>"), (r"\[([^\]]+)\]\((?P<u>[^)]+)\)", r'<a href="\g<u>">\1</a>')]
+    para, out, inlist = [], [], False
+    def flush():
+        nonlocal para
+        if para: out.append("<p>" + " ".join(para) + "</p>"); para = []
+    for line in src.splitlines() + [""]:
+        for pat, rep in rules: line = re.sub(pat, rep, line)
+        if m := re.match(r"(#{1,3})\s+(.*)", line): flush(); n = len(m[1]); out.append(f"<h{n}>{m[2]}</h{n}>")
+        elif line.startswith("- "):
+            flush()
+            if not inlist: out.append("<ul>"); inlist = True
+            out.append(f"  <li>{line[2:]}</li>")
+        else:
+            if inlist: out.append("</ul>"); inlist = False
+            if line.strip(): para.append(line.strip())
+            else: flush()
+    return "\n".join(out)
+print(md("# Hi **you**\ntext `a<b` and\nmore [x](http://e.org)\n\n- one\n- two\nend"))
+print("\n".join(difflib.unified_diff("a b c d".split(), "a x c d e".split(), "old", "new", lineterm="", n=1)), difflib.SequenceMatcher(None, "kitten", "sitting").ratio(), difflib.get_close_matches("aple", ["apple", "ape", "maple", "xyz"]))
+
+class CI(MutableMapping):
+    def __init__(self, *a, **k): self._d = {}; self.update(*a, **k)
+    def __getitem__(self, k): return self._d[k.lower()][1]
+    def __setitem__(self, k, v): self._d[k.lower()] = k, v
+    def __delitem__(self, k): del self._d[k.lower()]
+    def __iter__(self): return (k for k, _ in self._d.values())
+    def __len__(self): return len(self._d)
+    def __repr__(self): return f"{type(self).__name__}({dict(self.items())!r})"
+h = CI({"Host": "a"}, Accept="*"); h["HOST"] = "b"; print(h, h.get("nope", 1), "accept" in h, h.pop("ACCEPT"), len(h), isinstance(h, Mapping), dict(h), h == {"HOST": "b"}, h.setdefault("X", []), list(h))
+try: h["q"]
+except KeyError as e: print("KeyError", e)
+F = fractions.Fraction; D = decimal.Decimal
+print(sum((F(1, n) for n in range(1, 8)), F()), F("0.125") ** 2, F(7, 3).limit_denominator(2), round(F(7, 3), 1), float(F(1, 3)), F(3.5), divmod(F(7, 2), 1), math.gcd(84, 36), math.lcm(4, 6), math.isqrt(10 ** 20), math.comb(50, 25), math.perm(5, 2), math.prod(range(1, 11)))
+with decimal.localcontext() as ctx: ctx.prec = 30; print(D(2).sqrt(), D(1) / 7, D("1.10") + D("2.2"), D("1E+3").normalize(), D("3.14159").quantize(D(".01")), D("NaN").is_nan())
+x = 3 ** 200; print(x % 10 ** 12, x.bit_length(), hex(x)[:12], int("zz", 36), (-7) // 2, -7 % 3, pow(3, -1, 11), pow(2, 1000, 97), ~5, 5 ^ 3, 1 << 70 >> 68, int.from_bytes(b"\x01\x02", "little"), (1000).to_bytes(3, "big"), bin(37).count("1"), f"{x:.3e}", f"{255:#x} {255:08b} {-255:+,d} {1234567:_}")
+u = up.urlsplit("https://u:p@ex.org:8080/a/b.html;x?q=1&q=2&z=%20a#frag"); print(u.hostname, u.port, u.path, up.parse_qs(u.query), up.urlencode({"a": "b c", "d": [1, 2]}, doseq=True), up.urljoin("http://a/b/c", "../d?x"), up.quote("a/b ü"), up.unquote("%C3%BC+"))
+print(base64.b64encode(b"hello\xff").decode(), base64.urlsafe_b64decode("-_8="), zlib.crc32(b"abc"), zlib.decompress(zlib.compress(b"x" * 50)) == b"x" * 50, hashlib.md5(b"a").hexdigest()[:8], html.unescape("&lt;&eacute;&#39;"), unicodedata.normalize("NFD", "é").encode())
+print(calendar.month(2024, 2).splitlines()[2:4], calendar.isleap(1900), calendar.monthrange(2023, 2), dt.date(2024, 12, 30).isocalendar()[:2], [d.strftime("%j") for d in (dt.date(2024, 3, 1), dt.date(2023, 3, 1))], (dt.datetime(2024, 1, 1, tzinfo=dt.timezone.utc) + dt.timedelta(hours=1.5)).isoformat(), dt.datetime.strptime("03 Feb 2021 04:05", "%d %b %Y %H:%M"))
+pprint.pprint({"k" * 10: list(range(12)), "nested": {"a": ("x" * 30, "y" * 30), "b": None}, "s": {3, 1, 2}}, width=60); print(pprint.pformat([1, 2]))
+grid = [[int(c) for c in r] for r in "123 456 789".split()]; print([*zip(*grid[::-1])], [sum(grid[i][i] for i in range(3)), sum(map(op.itemgetter(1), grid))], list(it.accumulate(range(1, 6), op.mul)), [*it.groupby("aabbbc", key=str.upper)][0][0], ["".join(p) for p in it.permutations("abc", 2)][:4], [k + str(len(list(g))) for k, g in it.groupby("aabbbc")], list(it.zip_longest("ab", "c", fillvalue="-")), [*it.chain.from_iterable(it.repeat(x, x) for x in range(3))], list(it.compress("abcd", [1, 0, 1])), list(it.starmap(pow, [(2, 3), (3, 2)])), list(it.takewhile(lambda v: v < 3, it.count())), list(it.pairwise("abc")), list(it.combinations_with_replacement("ab", 2)))
+ns = types.SimpleNamespace(a=1, b=[2]); ns.c = ns.a + 1; ns2 = copy.deepcopy(ns); ns2.b.append(3); print(ns, ns2 == ns, vars(ns2)["b"], isinstance(3, numbers.Number), isinstance((), Sequence), isinstance([], Hashable), callable(roman))
+print("%-5s|%05.1f|%x|%%|%r|%s" % ("ab", 3.14159, 255, "q", None), "{0!r:>5}{1:{w}.{p}f}{a[k]}{b.real}".format("x", 2.71828, w=7, p=2, a={"k": 1}, b=3), "a,b,,c".split(","), "  x ".strip() + "|", "abc".center(9, "*"), "Hello World".swapcase(), "a-b_c".translate(str.maketrans("-_", "  ", "a")), "x=1;y=2".partition(";"), "ab\tc".expandtabs(4), "one two".title(), "a1b2".isalnum(), "abcabc".rfind("b"), "é".encode("latin-1"), "abc" < "abd", "z" * 0 == "", "a\nb\r\nc".splitlines(True), "%s" % (1,), "{:>+8.2f}".format(3.14159), "\x41\u00e9")
+
