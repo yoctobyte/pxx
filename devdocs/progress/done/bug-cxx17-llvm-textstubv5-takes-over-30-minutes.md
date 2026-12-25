@@ -49,3 +49,23 @@ Note: with --cxx17, --dump-cpp prints the generated C after the whole
 compile, so it does not time the preprocessor (it timed out at 900 s too).
 A preprocessor-only timing needs g++ -E's output fed back, or a timer in
 the driver between preprocessing and parsing.
+
+## Found and fixed (claude-cxx, 2026-12-25)
+
+Prefix timing of TextStubV5.cpp: everything through line 281 compiles in
+about 15 s; one statement in getTargets, `Target::create (...)`, never
+finishes. In this file `Target` is first an enumerator of the unnamed
+namespace's `enum TBDKey`, and the class llvm::MachO::Target arrives
+through `using namespace llvm::MachO` at the global scope. Twelve lines
+reproduce it (now
+test/cpp17/an_enumerator_before_a_scope_operator_is_passed_for_the_class_a_using_directive_brings.cpp).
+
+CpParseQualifier's walk past a non-type before `::` looked up again from
+the parent of the non-type's own scope. For an unscoped enumerator that
+scope is the enum's, and the parent found the same enumerator, so the
+walk never moved outward: an endless loop, not slow parsing. Now the walk
+moves strictly outward, and a name before `::` that ordinary lookup finds
+as a non-type is looked up again for types and namespaces only
+([basic.lookup.qual]/1), so the class from the using-directive is found.
+
+After the fix the whole TextStubV5.cpp compiles (rc 0) in 34 s on plexus.

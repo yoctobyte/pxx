@@ -989,6 +989,22 @@ end;
 
 function CpLookupUsing(scope: Integer; const name: AnsiString; depth: Integer): Integer; forward;
 
+var
+  { set while a name before `::` is looked up: only namespaces, types and
+    templates count ([basic.lookup.qual]/1), a non-type found is passed by
+    (its scope's chain goes on) }
+  CpWantTypeOrNs: Boolean = False;
+
+{ d, or under CpWantTypeOrNs the type or namespace it hides (-1: none) }
+function CpTypeOrNsOnly(d: Integer): Integer;
+begin
+  Result := d;
+  if not CpWantTypeOrNs or (d < 0) then Exit;
+  while (Result >= 0) and not (CpDeclIsType(Result) or CpDeclIsTemplate(Result) or
+        (CtDKind[Result] = cdkNamespace) or (CtDKind[Result] = cdkNsAlias)) do
+    Result := CtDShadow[Result];
+end;
+
 { a scope's second lookup chain (CpAltOf): searched after its own chain
   fails -- the lexical scope of a qualified out-of-line definition }
 procedure CpSetAlt(sc, alt: Integer);
@@ -1022,7 +1038,7 @@ begin
       namespace detail;` before arg_pack (), a member alias of the class
       and a class template of detail }
     if (viaDir >= 0) and (CtSKind[s] = cskNamespace) then begin Result := viaDir; Dec(CpAltDepth); Exit; end;
-    d := CpLookupBases(s, name, 0);
+    d := CpTypeOrNsOnly(CpLookupBases(s, name, 0));
     if (d < 0) and (CtSKind[s] <> cskNamespace) then
     begin
       if viaDir < 0 then viaDir := CpLookupUsing(s, name, 0);
@@ -1104,7 +1120,7 @@ begin
       if CpUsingSeen[inner] <> CpUsingSerial then
       begin
         CpUsingSeen[inner] := CpUsingSerial;
-        d := CtLookupHere(inner, name);
+        d := CpTypeOrNsOnly(CtLookupHere(inner, name));
         if d < 0 then d := CpLookupUsing(inner, name, depth + 1);
         if d >= 0 then begin Result := d; Exit; end;
       end;
@@ -1678,8 +1694,22 @@ var CpQualScope: Integer = -1;
 
 function CpLooksLikeTArgs: Boolean; forward;
 
+{ is scope a, or does it enclose, scope b? }
+function CpScopeEncloses(a, b: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  k := 0;
+  while (b >= 0) and (k < 4096) do
+  begin
+    if b = a then begin Result := True; Exit; end;
+    b := CtSParent[b];
+    Inc(k);
+  end;
+end;
+
 function CpParseQualifier(var depTy: Integer): Integer;
-var d, e, sc, args, save, k, via: Integer; name: AnsiString;
+var d, e, sc, args, save, k, via, ws: Integer; name: AnsiString;
 begin
   Result := -1;
   depTy := -1;
@@ -1783,6 +1813,20 @@ begin
       while (e >= 0) and not (CpDeclIsType(e) or (CtDKind[e] = cdkNamespace)) do e := CtDShadow[e];
       if e >= 0 then d := e;
     end;
+    { ...unqualified: the type or namespace ordinary lookup passes by, a
+      using-directive's beside a non-type one finds (`Target::create`
+      with an enumerator Target from an unnamed namespace and the class
+      from `using namespace llvm::MachO`, both at the global scope) }
+    if (Result < 0) and (d >= 0) and (CpPeek(1) = '::') and
+       ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
+        (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator)) then
+    begin
+      CpWantTypeOrNs := True;
+      e := CpLookup(name);
+      CpWantTypeOrNs := False;
+      if e >= 0 then d := e;
+    end;
+    ws := -1;
     while (Result < 0) and (d >= 0) and (CpPeek(1) = '::') and (CtDScope[d] >= 0) and
           ((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkParam) or (CtDKind[d] = cdkField) or
            (CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkEnumerator) or
@@ -1797,8 +1841,17 @@ begin
       e := CtDShadow[d];
       while (e >= 0) and not (CpDeclIsType(e) or (CtDKind[e] = cdkNamespace)) do e := CtDShadow[e];
       if e >= 0 then begin d := e; Break; end;
-      if CtSParent[CtDScope[d]] < 0 then begin d := -1; Break; end;
-      d := CpLookupFrom(CtSParent[CtDScope[d]], name);
+      { outward from the scope searched, never back into it: an unscoped
+        enumerator is in its enum's scope, and the lookup from that scope's
+        parent found the same enumerator again. `enum Key
+        { Target }` then `Target::create (s)` with a class Target from a
+        using-directive looped for ever (llvm TextStubV5.cpp's getTargets,
+        over 30 minutes and killed) }
+      if ws < 0 then ws := CtDScope[d];
+      if CtSParent[ws] < 0 then begin d := -1; Break; end;
+      ws := CtSParent[ws];
+      d := CpLookupFrom(ws, name);
+      if (d >= 0) and (CtDScope[d] >= 0) and CpScopeEncloses(CtDScope[d], ws) then ws := CtDScope[d];
     end;
     if CpPeek(1) = '<' then
     begin
