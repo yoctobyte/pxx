@@ -1013,6 +1013,7 @@ const
                                 flattened bases do not count }
   AN_IS_TEST       = 56; { `X is T`: Left = instance expr; ASTIVal = target class ci.
                            Boolean = X's VMT is T's or a descendant's (closed-world). }
+  AS_CAST_IMPLICIT = 1;  { ASTSLen of an AN_AS_CAST that an argument conversion made }
   AN_AS_CAST       = 57; { `X as T`: Left = instance expr; ASTIVal = target class ci.
                            Checked downcast — yields X typed as T, traps on mismatch. }
   AN_INTF_CALL     = 58; { CORBA interface method call `iface.M(args)`. Left = arg

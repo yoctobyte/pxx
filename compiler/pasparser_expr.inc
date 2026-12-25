@@ -1860,7 +1860,14 @@ begin
                       (Syms[ASTIVal[ASTLeft[node]]].ElemType = tyPointer) and
                       (SymPtrDepth[ASTIVal[ASTLeft[node]]] = 1) and
                       (Syms[ASTIVal[ASTLeft[node]]].PtrElemTk <> tyUnknown) then
-                ASTTk[indexNode] := Ord(Syms[ASTIVal[ASTLeft[node]]].PtrElemTk);
+                ASTTk[indexNode] := Ord(Syms[ASTIVal[ASTLeft[node]]].PtrElemTk)
+              else if (ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0) and
+                      (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) then
+              begin
+                { `(Obj.Method)^[i]` }
+                ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
+                ASTTk[indexNode] := StrValTk(tk);
+              end;
             end;
             node := indexNode;
           end;

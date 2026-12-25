@@ -20,7 +20,7 @@ unit classes;
 
 interface
 
-uses sysutils, platform{$ifdef PXX_THREADSAFE}, palthreadobj, palsync{$endif};
+uses sysutils, types, platform{$ifdef PXX_THREADSAFE}, palthreadobj, palsync{$endif};
   { CompareStr for Sort; PAL file API for TFileStream. palthreadobj ONLY under
     PXX_THREADSAFE — see the TThread note below. }
 
@@ -752,7 +752,14 @@ type
 
   { FPC's TStringList duplicate policy, meaningful only while Sorted:
     dupIgnore drops a repeat, dupError raises, dupAccept keeps both. }
-  TDuplicates = (dupIgnore, dupAccept, dupError);
+  TDuplicates = Types.TDuplicates;
+
+const
+  dupIgnore = Types.dupIgnore;
+  dupAccept = Types.dupAccept;
+  dupError  = Types.dupError;
+
+type
 
   TStringList = class(TStrings)
   private

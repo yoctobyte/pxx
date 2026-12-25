@@ -6807,7 +6807,21 @@ begin
         the Char at 2 and printed one byte of the handle.
         bug-p-an-element-of-a-string-array-field-of-an-indexed-call-result-is-a-char }
       else if ((tk = tyString) or (tk = tyAnsiString)) and (not IsNodeArray(node)) and
-              (NodeDynDepth(node) = 0) then tk := tyChar;
+              (NodeDynDepth(node) = 0) then tk := tyChar
+      { `Obj.Prop[i]`, `Obj.Prop^[i]`, a getter that returns a pointer (to a
+        pointer): what the pointer points at, as `^` would give
+        bug-p-a-subscript-of-a-dereferenced-pointer-to-pointer-cast }
+      else if (tk = tyPointer) and (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) and
+              (((ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0)) or
+               ((not PyExprMode) and
+                ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
+                 (ASTKind[node] = AN_INTF_CALL)) and
+                (ASTIVal[node] >= 0) and (Procs[ASTIVal[node]].RetType = tyPointer) and
+                (ProcRetPtrElemTk[ASTIVal[node]] <> Ord(tyUnknown)))) then
+      begin
+        ResolveDerefShape(node, tk, recId, dpsCap, dpsTk, dpsRec);
+        if (tk <> tyClass) and (tk <> tyRecord) then recId := REC_NONE;
+      end;
       ASTTk[sub] := Ord(tk);
       node := RowElemNode(sub, tk, recId);
     end;
@@ -10892,6 +10906,17 @@ begin
           bug-a-p-caret-index-is-only-correct-when-the-pointer-is-a-plain-identifier }
         tk := IntToTypeKind(dpeTk);
         recName := dpeRec;
+      end
+      else if (aliasIdx >= 0) and (tk = tyPointer) and
+              (ASTKind[ASTLeft[indexNode]] = AN_DEREF) and
+              (ASTSOffset[ASTLeft[indexNode]] = 1) then
+      begin
+        { `PPRec(p)^[i]`: the deref before it left one level, whose base it
+          recorded; the seed below still says what the cast points at.
+          bug-p-a-subscript-of-a-dereferenced-pointer-to-pointer-cast }
+        tk := IntToTypeKind(ASTSLen[ASTLeft[indexNode]]);
+        recName := ASTIVal[ASTLeft[indexNode]];
+        if (tk <> tyRecord) and (tk <> tyClass) then recName := REC_NONE;
       end
       else if tk = tyPointer then
       begin

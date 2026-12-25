@@ -1,0 +1,43 @@
+7 1 8 2 9 3 10 4 11 5 12 6 12
+1 10 11 12 2 3 4 5 6 7 8 9 12
+10 new 12 11 1 4 5 6 7 8 9 11
+11-1109
+F 12 two 1 4 5 6 7 8 L 10
+F 12 two 1 4 5 6 7 8 L F 12 two 1 4 5 6 7 8 L 20
+F 12 two 3
+F 12 two   5
+F 12 two 3
+two||F
+F 12 1 4 5 6 7 8 L F 10
+654321
+~6 ~4 34
+~3 ~5 ~9 
+~8 ~2 ~1 
+~1 
+23
+i1 cl
+i2 i3 
+bB aA cC adup 2-12
+aabc
+2B24
+5TRUE2FALSE4
+4TRUECFALSE0
+CC
+EListErrorDuplicates not allowed in this list ($00)
+6=2 5=4 3=1 2=3 1=5 
+77s1
+0 EListError List index (99) 
+1 EListError List index (-1) 
+2 EListError List index (50) 
+3 EListError Map key (address
+4 EListError Operation not al
+5 EListError Cannot use find 
+6 EListError Operation not al
+7 EListError List index (77) 
+8 EListError List capacity (1
+9 EListError List index (9) o
+~5 6
+~6 
+44
+
+20

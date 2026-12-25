@@ -21296,6 +21296,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_suffix_on_a_static_methods_result26 | diff test/test_suffix_on_a_static_methods_result.expected -
 	./$(COMPILER) test/test_suffix_on_a_records_static_result.pas $(TESTTMP)/test_suffix_on_a_records_static_result26 > /dev/null
 	$(TESTTMP)/test_suffix_on_a_records_static_result26 | diff test/test_suffix_on_a_records_static_result.expected -
+	./$(COMPILER) test/test_fgl_containers.pas $(TESTTMP)/test_fgl_containers26 > /dev/null
+	$(TESTTMP)/test_fgl_containers26 | diff test/test_fgl_containers.expected -
+	./$(COMPILER) test/test_an_object_lent_as_an_interface.pas $(TESTTMP)/test_an_object_lent_as_an_interface26 > /dev/null
+	$(TESTTMP)/test_an_object_lent_as_an_interface26 | diff test/test_an_object_lent_as_an_interface.expected -
+	./$(COMPILER) test/test_objects_constructed_in_an_interface_argument.pas $(TESTTMP)/test_objects_constructed_in_an_interface_argument26 > /dev/null
+	$(TESTTMP)/test_objects_constructed_in_an_interface_argument26 | diff test/test_objects_constructed_in_an_interface_argument.expected -
+	./$(COMPILER) test/test_subscript_of_a_pointer_to_pointer.pas $(TESTTMP)/test_subscript_of_a_pointer_to_pointer26 > /dev/null
+	$(TESTTMP)/test_subscript_of_a_pointer_to_pointer26 | diff test/test_subscript_of_a_pointer_to_pointer.expected -
+	./$(COMPILER) test/test_subscript_of_a_property_that_is_a_pointer_to_pointer.pas $(TESTTMP)/test_subscript_of_a_property_that_is_a_pointer_to_pointer26 > /dev/null
+	$(TESTTMP)/test_subscript_of_a_property_that_is_a_pointer_to_pointer26 | diff test/test_subscript_of_a_property_that_is_a_pointer_to_pointer.expected -
+	./$(COMPILER) test/test_nested_pointer_types_of_two_generic_instances.pas $(TESTTMP)/test_nested_pointer_types_of_two_generic_instances26 > /dev/null
+	$(TESTTMP)/test_nested_pointer_types_of_two_generic_instances26 | diff test/test_nested_pointer_types_of_two_generic_instances.expected -
+	./$(COMPILER) test/test_classes_and_types_share_tduplicates.pas $(TESTTMP)/test_classes_and_types_share_tduplicates26 > /dev/null
+	$(TESTTMP)/test_classes_and_types_share_tduplicates26 | diff test/test_classes_and_types_share_tduplicates.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

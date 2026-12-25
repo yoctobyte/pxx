@@ -5087,7 +5087,7 @@ begin
       bug-c-a-subscript-of-a-dereferenced-pointer-member-steps-bytes }
     dfN := ASTLeft[node]; dfK := 0;
     while (dfN >= 0) and (ASTKind[dfN] = AN_DEREF) do begin Inc(dfK); dfN := ASTLeft[dfN]; end;
-    if CProgramMode and (dfN >= 0) and ((dfK > 0) or (ASTKind[dfN] = AN_FIELD)) then
+    if (dfN >= 0) and ((dfK > 0) or (ASTKind[dfN] = AN_FIELD)) then
     begin
       dfDepth := 0; dfBaseTk := 0; dfBaseRec := REC_NONE;
       if (ASTKind[dfN] = AN_IDENT) and (Syms[ASTIVal[dfN]].TypeKind = tyPointer) then
@@ -5134,8 +5134,9 @@ begin
       three ints, and every growing std::vector wrote its new element past
       the new buffer.
       bug-c-pointer-difference-of-dereferenced-calls-is-in-bytes }
-    else if CProgramMode and (ASTLeft[node] >= 0) and
-            ((ASTKind[ASTLeft[node]] = AN_CALL) or (ASTKind[ASTLeft[node]] = AN_CALL_IND)) and
+    else if (ASTLeft[node] >= 0) and
+            ((ASTKind[ASTLeft[node]] = AN_CALL) or (ASTKind[ASTLeft[node]] = AN_CALL_IND) or
+             (ASTKind[ASTLeft[node]] = AN_VIRTUAL_CALL) or (ASTKind[ASTLeft[node]] = AN_INTF_CALL)) and
             (ASTIVal[ASTLeft[node]] >= 0) and
             (ProcRetPtrDepth[ASTIVal[ASTLeft[node]]] >= 2) then
     begin
@@ -5153,7 +5154,7 @@ begin
       Itanium vtable call `((what_fn)(*(void ***)obj)[2])(obj)` jumped to a
       pointer assembled from two neighbouring slots.
       bug-c-a-subscript-of-a-dereferenced-pointer-cast-steps-bytes }
-    else if CProgramMode and (ASTLeft[node] >= 0) and
+    else if (ASTLeft[node] >= 0) and
             (ASTKind[ASTLeft[node]] = AN_PTR_CAST) and
             (ASTIVal[ASTLeft[node]] >= 0) and (ASTIVal[ASTLeft[node]] < AliasCount) and
             (AliasPtrDepth[ASTIVal[ASTLeft[node]]] >= 2) then
@@ -9238,6 +9239,14 @@ begin
       coerceCast := AllocNode(AN_AS_CAST);
       ASTLeft[coerceCast] := argAST;
       ASTIVal[coerceCast] := coerceIntfCi;
+      ASTSLen[coerceCast] := AS_CAST_IMPLICIT;
+      ASTTk[coerceCast] := Ord(tyRecord);
+      { a const parameter gets the converted value itself, no counted copy }
+      if isRefArg or ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx] then
+      begin
+        Result := IRLowerAST(coerceCast);
+        Exit;
+      end;
       ASTTk[coerceCast] := Ord(tyRecord);
       Result := IRLowerCallArg(cpi, pathIdx, coerceCast, isRefArg);
       Exit;
@@ -10453,10 +10462,24 @@ function IRMaterializeIntfCast(node: Integer; doTrap: Boolean): Integer;
   than once, so this must build it once. }
 var intfCi, tmpSym, instSym, instVal, endLbl, c, skipLbl: Integer;
     li, vmtSym, lv, va, eq: Integer;
+    counted: Boolean;
 begin
   if ASTLiftedVar[node] >= 0 then begin Result := ASTLiftedVar[node]; Exit; end;
   intfCi := Integer(ASTIVal[node]);
-  tmpSym := AllocRecVar('', REC_UCLASS_BASE + intfCi);   { size = TARGET_PTR_SIZE }
+  { An object given to an interface parameter is lent, not counted, as in fpc:
+    `P(Obj); Obj.Free` is right for a `const` parameter, and a value parameter
+    counts its own copy. Counted here, the release came after the Free. An
+    object constructed in the argument has no other owner, so that one is
+    counted and let go at the end of the statement.
+    bug-a-an-object-passed-as-an-interface-is-released-after-its-free }
+  counted := (ASTSLen[node] <> AS_CAST_IMPLICIT) or IntfIsDelegated(intfCi) or
+             ((ASTLeft[node] >= 0) and
+              ((ASTKind[ASTLeft[node]] = AN_METACLASS_NEW) or
+               ((ASTKind[ASTLeft[node]] = AN_CALL) and (ASTIVal[ASTLeft[node]] < 0))));
+  if counted then
+    tmpSym := AllocRecVar('', REC_UCLASS_BASE + intfCi)   { size = TARGET_PTR_SIZE }
+  else
+    tmpSym := AllocVar('', tyPointer);   { no scope exit releases it }
   ASTLiftedVar[node] := tmpSym;
 
   instSym := AllocVar('', tyPointer);
@@ -10489,7 +10512,7 @@ begin
     PXXIntfRelease is nil-safe. Non-COM interfaces never retained here, so they
     must not release either: this is inside the same condition as the AddRef.
     bug-a-an-interface-as-cast-retains-on-every-execution-and-releases-once-per-scope }
-  if (intfCi >= 0) and (intfCi < UClsCount) and UClsIsComInterface[intfCi] and
+  if counted and (intfCi >= 0) and (intfCi < UClsCount) and UClsIsComInterface[intfCi] and
      ((Syms[tmpSym].Kind = skLocal) or (Syms[tmpSym].Kind = skGlobal)) then
   begin
     li := IRAppend(IR_ARG, IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
@@ -10527,7 +10550,7 @@ begin
     main-body temp is skGlobal (no scope-exit) so it is recorded here and released
     at program exit (bug-pascal-mainbody-ascast-temp-finalization-timing) — matching
     FPC's end-of-main lifetime. }
-  if (intfCi >= 0) and (intfCi < UClsCount) and UClsIsComInterface[intfCi] and
+  if counted and (intfCi >= 0) and (intfCi < UClsCount) and UClsIsComInterface[intfCi] and
      ((Syms[tmpSym].Kind = skLocal) or (Syms[tmpSym].Kind = skGlobal)) then
   begin
     if not IntfIsDelegated(intfCi) then
@@ -10544,6 +10567,14 @@ begin
         Error('too many main-body interface as-cast temps');
       MainBodyIntfTempSym[MainBodyIntfTempCount] := tmpSym;
       Inc(MainBodyIntfTempCount);
+    end;
+    if ASTSLen[node] = AS_CAST_IMPLICIT then
+    begin
+      if PostCallIntfCount > High(PostCallIntfSym) then
+        Error('too many pending interface argument temps');
+      PostCallIntfSym[PostCallIntfCount] := tmpSym;
+      PostCallIntfRec[PostCallIntfCount] := REC_NONE;
+      Inc(PostCallIntfCount);
     end;
   end;
 

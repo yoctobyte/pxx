@@ -24254,6 +24254,7 @@ var
   targetName: AnsiString;
   pass, bBase, bBaseTk, bDepth, bElemAlias, bElemTk, bElemRec: Integer;
   changed: Boolean;
+  keepBody: Integer;
 begin
   { ONE FORWARD PASS CANNOT REPAIR A ROW THAT DEPENDS ON A LATER ROW, and the
     pointer-to-pointer arm below is exactly such a row. `PPRec = ^PRec` written
@@ -24273,6 +24274,7 @@ begin
     pointer-to-pointer arm leaves AliasElemRec at REC_NONE deliberately, so it
     re-enters on every pass and an arm-fired flag would never converge.
     bug-p-a-class-method-through-a-class-ref-field-is-parsed-as-a-field-read }
+  keepBody := ParsingClassBodyCi;
   pass := 0;
   changed := True;
   while changed and (pass <= AliasCount + 1) do
@@ -24289,6 +24291,10 @@ begin
           AliasElemRec at REC_NONE, so the row re-enters on every pass and an
           unconditional flag would burn the full pass bound on EVERY compile,
           making the cycle guard load-bearing instead of a safety net. }
+        { the pointee's name means what it meant in the class body that wrote it:
+          in two instances of a generic `PP = ^PT` both took the first PT
+          bug-p-a-pointer-to-a-nested-pointer-type-takes-another-instances }
+        ParsingClassBodyCi := AliasOwnerCi[i];
         bDepth := AliasPtrDepth[i];
         bBaseTk := AliasPtrBaseTk[i];
         bBase := AliasPtrBaseRec[i];
@@ -24484,6 +24490,7 @@ begin
       end;
     end;
   end;
+  ParsingClassBodyCi := keepBody;
 
   { Now the record FIELDS declared through one of those aliases. A field's pointee
     was copied out of the alias at AddUField time, which for the classic self-
