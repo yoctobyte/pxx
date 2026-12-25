@@ -419,6 +419,7 @@ end;
 procedure IRReset;
 begin
   IRCount := 0;
+  PyMarkTop := 0;   { a routine that ends in a return leaves its marks }
   IRLabelCount := 0;
   IRLoopStackDepth := 0;
   { the sequence-spine stack is scratch WITHIN one lowering; reset it with the
@@ -14168,6 +14169,21 @@ begin
       IRPyStmtMark(ASTIVal[node]);
       Result := -1;
       Exit;
+    end
+    { a return, break or raise in the body skips its own end mark: the level is
+      put back, or the marks run full and nothing is released any more }
+    else if ASTKind[node] in [AN_IF, AN_WHILE, AN_FOR, AN_REPEAT, AN_CASE, AN_SWITCH,
+                              AN_TRY_EXCEPT, AN_TRY_FINALLY] then
+    begin
+      if PyMarkNode <> node then
+      begin
+        mcSelfArg := PyMarkTop;
+        PyMarkNode := node;
+        Result := IRLowerAST(node);
+        PyMarkTop := mcSelfArg;
+        Exit;
+      end;
+      PyMarkNode := -1;
     end;
   if node = -1 then
   begin

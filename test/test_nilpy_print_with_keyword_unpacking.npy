@@ -1,0 +1,18 @@
+# print(*a, file=f, **k)
+import sys
+def log(*a, **k):
+    p = print
+    p(*a, **k)
+    p(*a, file=sys.stdout, **k)
+log(1, 2, sep="-", end="!\n")
+import io
+def lg(*a, **k): print(*a, file=out, **k)
+out = io.StringIO()
+lg(1, "b", None, sep="/"); lg(); lg(2, end="")
+print(repr(out.getvalue()))
+print("x", **{"end": "?\n"}); print(**{}); print(*[1, 2], 3, **dict(sep=":"))
+try: print(1, sep="", **{"sep": "x"})
+except TypeError as e: print("dup")
+try: print(1, **{"foo": 1})
+except TypeError as e: print(e)
+

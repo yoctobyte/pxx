@@ -14,112 +14,171 @@ module -- calling code names them bare, and overwhelmingly SUBCLASSES them
 (bug-n-the-builtin-warning-exception-hierarchy-is-missing). This module only
 provides the reporting surface.
 
-SCOPE IS MEASURED. Across html5lib, tinycss2 and webencodings, non-test code
-imports `warnings` in exactly three files and calls exactly one thing:
-`warnings.warn(msg, Category)`, 16 times. `simplefilter`, `catch_warnings` and
-`resetwarnings` appear only in those projects' own test suites -- they are
-provided here anyway because they are a few lines each and a library that calls
-one of them should not die on an AttributeError, but nothing in the measured
-corpus exercises them.
+Filters, `catch_warnings(record=True)`, "error" and "once" work as in CPython.
+What differs: there is no frame to ask for a file and a line, so a report is
+`<Category>: <message>`, a filter on a module or a line does not match by it,
+and a warning repeated is reported once per text rather than once per place.
+CPython's own default filters (DeprecationWarning only from __main__) need the
+calling module too, so every category reports.
 """
 
+import re
 import sys
 
-# Which (category, message) pairs have already been reported. See warn().
-_seen = {}
+_ACTIONS = ("error", "ignore", "always", "all", "default", "module", "once")
+
+filters = []        # (action, message regex or None, category, module, lineno)
+defaultaction = "default"
+onceregistry = {}
+_seen = {}          # what "default", "module" and "once" have reported
+_state = [None]     # the list a recording catch_warnings collects in
 
 
-def warn(message, category=UserWarning, stacklevel=1, source=None):
-    """`warnings.warn(message, category)` -- report once, to stderr.
+class WarningMessage:
+    """What `catch_warnings(record=True)` hands out."""
 
-    TWO DELIBERATE DIVERGENCES FROM CPython, both forced and both visible:
+    def __init__(self, message, category, filename, lineno, file=None,
+                 line=None, source=None):
+        self.message = message
+        self.category = category
+        self.filename = filename
+        self.lineno = lineno
+        self.file = file
+        self.line = line
+        self.source = source
+        self._category_name = category.__name__ if category else None
 
-    1. NO SOURCE LOCATION. CPython prints
-       `<file>:<line>: <Category>: <message>` followed by the offending source
-       line, because it walks the call stack. There is no frame introspection
-       here, so this prints `<Category>: <message>` and stops. The message and
-       the category -- the two things the caller chose -- are exact.
+    def __str__(self):
+        return ("{message : %r, category : %r, filename : %r, lineno : %s, "
+                "line : %r}" % (self.message, self._category_name,
+                                self.filename, self.lineno, self.line))
 
-    2. DEDUPED BY (category, message), NOT BY LOCATION. CPython's default
-       filter reports a given warning once per call site: measured, a warn() in
-       a three-iteration loop prints once. Without a location the closest
-       analogue is the text itself, which matches CPython for the common case
-       (the same message repeated) and differs when one message is warned from
-       two different places -- CPython prints twice, this prints once. Printing
-       every time was the alternative and it is further from CPython, not
-       closer: it turns a loop into a flood.
 
-    `category=UserWarning` is CPython's own signature, and it briefly was NOT
-    what stood here: a type as a default parameter value used to segfault the
-    moment the default was taken -- silently, exit 139, no diagnostic -- so this
-    took `category=None` and substituted in the body. Fixed by 31172d1cc, which
-    reached Track B's ground with pin v347 (f5da30bc9); re-measured against that
-    pin before the workaround came out. Kept in the history because the shape is
-    worth recognising: the crash was in the CALLER's argument passing, so the
-    signature that looked wrong was the correct one all along.
-    """
-    name = category.__name__
-    key = name + ":" + str(message)
-    if key in _seen:
+def formatwarning(message, category, filename, lineno, line=None):
+    text = "%s:%s: %s: %s\n" % (filename, lineno, category.__name__, message)
+    if line:
+        text += "  %s\n" % line.strip()
+    return text
+
+
+def showwarning(message, category, filename, lineno, file=None, line=None):
+    out = sys.stderr if file is None else file
+    out.write(formatwarning(message, category, filename, lineno, line))
+
+
+def _action_for(text, category):
+    for item in filters:
+        if (item[1] is None or item[1].match(text)) and issubclass(category, item[2]):
+            return item[0]
+    return defaultaction
+
+
+def _report(message, category, filename, lineno, source):
+    text = str(message)
+    action = _action_for(text, category)
+    if action == "ignore":
         return
-    _seen[key] = True
-    print(name + ": " + str(message), file=sys.stderr)
+    if action == "error":
+        raise message
+    if action != "always" and action != "all":
+        key = category.__name__ + ":" + text
+        if key in _seen:
+            return
+        _seen[key] = True
+    if _state[0] is not None:
+        _state[0].append(WarningMessage(message, category, filename, lineno,
+                                        None, None, source))
+    elif lineno:
+        showwarning(message, category, filename, lineno)
+    else:
+        print(category.__name__ + ": " + text, file=sys.stderr)
 
 
-def simplefilter(action, category=None, lineno=0, append=False):
-    """Accepted and ignored -- there is no filter machinery to configure.
+def warn(message, category=None, stacklevel=1, source=None):
+    if isinstance(message, Warning):
+        category = type(message)
+    else:
+        if category is None:
+            category = UserWarning
+        if not (isinstance(category, type) and issubclass(category, Warning)):
+            raise TypeError("category must be a Warning subclass, not '%s'"
+                            % type(category).__name__)
+        message = category(message)
+    _report(message, category, "<unknown>", 0, source)
 
-    A no-op rather than a refusal on purpose: every real use is a library or a
-    test asking for MORE warnings ("always", "error") or fewer ("ignore"), and
-    dying on the request would break code whose actual work is unrelated. What
-    it costs is that `simplefilter("error")` does not turn warnings into
-    exceptions -- nothing in the measured corpus asks for that.
-    """
-    return None
+
+def warn_explicit(message, category, filename, lineno, module=None,
+                  registry=None, module_globals=None, source=None):
+    if isinstance(message, Warning):
+        category = type(message)
+    else:
+        message = category(message)
+    _report(message, category, filename, lineno, source)
 
 
-def filterwarnings(action, message="", category=None, module="", lineno=0,
+def _add(item, append):
+    if append:
+        if item not in filters:
+            filters.append(item)
+    else:
+        if item in filters:
+            filters.remove(item)
+        filters.insert(0, item)
+    _seen.clear()
+
+
+def simplefilter(action, category=Warning, lineno=0, append=False):
+    if action not in _ACTIONS:
+        raise ValueError("invalid action: %r" % (action,))
+    _add((action, None, category, None, lineno), append)
+
+
+def filterwarnings(action, message="", category=Warning, module="", lineno=0,
                    append=False):
-    """Same as simplefilter: accepted, ignored."""
-    return None
+    if action not in _ACTIONS:
+        raise ValueError("invalid action: %r" % (action,))
+    rx = re.compile(message, re.I) if message else None
+    _add((action, rx, category, None, lineno), append)
 
 
 def resetwarnings():
-    """Drop the once-per-message registry, so previously reported warnings
-    report again. That is the part of CPython's resetwarnings() this module can
-    honour -- there are no filters to clear."""
+    filters.clear()
     _seen.clear()
 
 
 class catch_warnings:
-    """`with warnings.catch_warnings():` -- restores the report registry on exit.
+    """`with catch_warnings(record=True) as w:` -- the filters and what was
+    reported come back at the end; w is the list of WarningMessage."""
 
-    CPython saves and restores the filter list and each module's
-    `__warningregistry__`. There are no filters here, so what is saved and
-    restored is the once-per-message registry: warnings reported inside the
-    block do not suppress the same message after it. That is the behaviour a
-    caller is actually relying on when it wraps something in this.
-
-    `record=True` (returning a list of captured warnings) is NOT supported and
-    says so, rather than handing back an empty list that would read as "no
-    warnings were raised" -- a silent wrong answer in exactly the place someone
-    is asserting on it.
-    """
-
-    def __init__(self, record=False, module=None, action=None, category=None,
+    def __init__(self, record=False, module=None, action=None, category=Warning,
                  lineno=0, append=False):
-        if record:
-            raise NotImplementedError(
-                "warnings.catch_warnings(record=True) is not supported: this "
-                "shim reports to stderr and does not capture warning objects")
-        self._saved = None
+        self._record = record
+        self._action = action
+        self._category = category
+        self._append = append
+        self._entered = False
 
     def __enter__(self):
+        if self._entered:
+            raise RuntimeError("Cannot enter %r twice" % self)
+        self._entered = True
+        self._filters = list(filters)
         self._saved = dict(_seen)
-        return self
+        self._sink = _state[0]
+        log = None
+        if self._record:
+            log = []
+            _state[0] = log
+        _seen.clear()
+        if self._action is not None:
+            simplefilter(self._action, self._category, 0, self._append)
+        return log
 
     def __exit__(self, exc_type, exc_value, tb):
+        if not self._entered:
+            raise RuntimeError("Cannot exit %r without entering first" % self)
+        filters[:] = self._filters
+        _state[0] = self._sink
         _seen.clear()
         for k in self._saved:
             _seen[k] = True
-        return False

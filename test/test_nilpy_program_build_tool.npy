@@ -1,0 +1,134 @@
+# a realistic program
+"""A small build tool: graph, plugins, config, reporting."""
+import argparse, collections, configparser, contextlib, fnmatch, functools, glob, io, itertools, json, os, re, shlex, shutil, string, sys, tempfile, textwrap, traceback, types, typing, warnings, weakref
+from collections.abc import Mapping, Sequence, Callable, Iterator, MutableMapping
+from pathlib import Path, PurePosixPath
+
+class CycleError(ValueError):
+    """Raised for a -> b -> a."""
+    def __init__(self, path):
+        self.path = tuple(path)
+        super().__init__(" -> ".join(self.path))
+
+class CaseDict(MutableMapping):
+    def __init__(self, *a, **k): self._d = {}; self.update(*a, **k)
+    def __getitem__(self, k): return self._d[k.lower()][1]
+    def __setitem__(self, k, v): self._d[k.lower()] = (k, v)
+    def __delitem__(self, k): del self._d[k.lower()]
+    def __iter__(self): return (k for k, _ in self._d.values())
+    def __len__(self): return len(self._d)
+    def __repr__(self): return f"{type(self).__name__}({dict(self.items())})"
+
+
+class Rule:
+    registry = {}
+    suffix = None
+    def __init_subclass__(cls, /, suffix=None, **kw):
+        super().__init_subclass__(**kw)
+        cls.suffix = suffix
+        if suffix: Rule.registry[suffix] = cls
+    def __init__(self, target, deps=(), **opts):
+        self.target, self.deps, self.opts = target, list(deps), CaseDict(opts)
+        self.runs = 0
+    def __call__(self, ctx):
+        self.runs += 1
+        out = self.build(ctx)
+        ctx.log(f"{self.__class__.__name__:<8} {self.target}")
+        return out
+    def build(self, ctx): raise NotImplementedError(f"{type(self).__name__}.build")
+    def __hash__(self): return hash(self.target)
+    def __eq__(self, o): return isinstance(o, Rule) and o.target == self.target
+
+class Upper(Rule, suffix=".up"):
+    def build(self, ctx): return "".join(ctx.read(d) for d in self.deps).upper()
+class Join(Rule, suffix=".join"):
+    def build(self, ctx): return self.opts.get("SEP", ",").join(ctx.read(d).strip() for d in self.deps)
+class Bad(Rule, suffix=".bad"): ...
+
+class Ctx:
+    def __init__(self, root: Path, out=None):
+        self.root = root; self.out = out or io.StringIO(); self._cache = {}
+    def log(self, *a, **k): print(*a, file=self.out, **k)
+    def read(self, name): return self._cache.get(name) or (self.root / name).read_text()
+    def write(self, name, text): (self.root / name).write_text(text); self._cache[name] = text
+
+class Graph:
+    def __init__(self, rules): self.rules = {r.target: r for r in rules}
+    def order(self, goal):
+        state, out = {}, []
+        def visit(n, path):
+            match state.get(n):
+                case "done": return
+                case "open": raise CycleError([*path[path.index(n):], n])
+            if n not in self.rules: return
+            state[n] = "open"
+            for d in self.rules[n].deps: visit(d, [*path, n])
+            state[n] = "done"; out.append(n)
+        visit(goal, [])
+        return out
+    def run(self, goal, ctx, *, keep_going=False):
+        errs = []
+        for n in self.order(goal):
+            try: ctx.write(n, self.rules[n](ctx))
+            except Exception as e:
+                if not keep_going: raise RuntimeError(f"{n} failed") from e
+                errs.append((n, e))
+        return errs
+
+def parse(text):
+    rules = []
+    for no, line in enumerate(text.splitlines(), 1):
+        line = line.partition("#")[0].rstrip()
+        if not line: continue
+        m = re.fullmatch(r"(?P<t>[\w.]+)\s*:\s*(?P<d>[^|]*)(?:\|\s*(?P<o>.*))?", line)
+        if m is None: raise SyntaxError(f"line {no}: {line!r}")
+        t, d, o = m.group("t", "d", "o")
+        opts = dict(kv.split("=", 1) for kv in shlex.split(o or ""))
+        rules.append(Rule.registry[os.path.splitext(t)[1]](t, d.split(), **opts))
+    return rules
+
+SRC = """\
+# demo
+all.join: a.up b.up c.txt | sep=' + '
+a.up: a.txt
+b.up: b.txt a.up   # twice
+"""
+with tempfile.TemporaryDirectory() as td:
+    root = Path(td)
+    for n, t in zip("abc", ("one\n", "two\n", "three\n")): (root / f"{n}.txt").write_text(t)
+    ctx = Ctx(root); g = Graph(parse(SRC))
+    print(g.order("all.join"), g.run("all.join", ctx))
+    print(ctx.out.getvalue(), end=""); print(repr((root / "all.join").read_text()))
+    print(sorted(fnmatch.filter(os.listdir(td), "*.up")), sorted(p.name for p in root.glob("?.txt")))
+    try: Graph(parse("x.up: y.up\ny.up: z.up\nz.up: x.up")).run("x.up", ctx)
+    except CycleError as e: print(type(e).__name__, e, e.path, CycleError.__doc__)
+    g2 = Graph(parse("q.bad: a.txt"))
+    try: g2.run("q.bad", ctx)
+    except RuntimeError as e: print(e, "<-", repr(e.__cause__))
+    print([(n, str(e)) for n, e in g2.run("q.bad", ctx, keep_going=True)], g2.rules["q.bad"].runs)
+    try: parse("oops")
+    except SyntaxError as e: print("syntax:", e)
+c = CaseDict(Sep=1, Foo="x"); c["SEP"] = 2; del c["foo"]
+print(c, "sEp" in c, c.get("no", 0), len(c), c == {"SEP": 2}, isinstance(c, Mapping), c.setdefault("k", []), c.pop("K"))
+cfg = configparser.ConfigParser(); cfg.read_string("[build]\njobs = 4\nverbose = yes\n[paths]\nroot = /tmp\nout = %(root)s/out\n")
+print(cfg.getint("build", "jobs"), cfg["build"].getboolean("verbose"), cfg["paths"]["out"], cfg.sections(), cfg.get("x", "y", fallback="none"))
+ap = argparse.ArgumentParser(prog="mk", description="demo"); ap.add_argument("goal", nargs="?", default="all"); ap.add_argument("-j", "--jobs", type=int, default=1, help="n"); ap.add_argument("-k", action="store_true"); ap.add_argument("-D", action="append", default=[])
+ns = ap.parse_args(["-j3", "-D", "a=1", "-Db", "tgt"]); print(ns, vars(ns)["D"]); print(ap.format_usage(), end="")
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always"); warnings.warn("old", DeprecationWarning); print(len(w), w[0].category.__name__, w[0].message)
+@contextlib.contextmanager
+def swallow(*excs):
+    log = []
+    try: yield log
+    except excs as e: log.append(f"{type(e).__name__}:{e}")
+    finally: log.append("end")
+with swallow(KeyError, IndexError) as lg: [][3]
+print(lg); r = Upper("k.up"); wr = weakref.ref(r); print(wr() is r, {r: 1}[Join("k.up")]); del r; print(wr() is None)
+print(PurePosixPath("/a/b/../c.tar.gz").suffixes, PurePosixPath("a") / "b", PurePosixPath("/x/y").parts, textwrap.dedent("  a\n    b\n"), end="|\n")
+def f(a, /, b, *c, d=4, **e): return a, b, c, d, e
+print(f(1, 2, 3, d=5, z=6), f(*"ab", **{"d": 0}), f.__name__, types.SimpleNamespace(x=1), string.capwords("hello big world"))
+try:
+    try: 1 / 0
+    except ZeroDivisionError as e: raise KeyError("k") from e
+except KeyError as e: print([type(x).__name__ for x in (e, e.__cause__, e.__context__)], "ZeroDivisionError" in traceback.format_exc())
+

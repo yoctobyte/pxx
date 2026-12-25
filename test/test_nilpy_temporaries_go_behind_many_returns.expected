@@ -1,0 +1,10 @@
+49 89401
+del 0
+True
+del 1
+True
+del 2
+True
+-1
+del 9
+True

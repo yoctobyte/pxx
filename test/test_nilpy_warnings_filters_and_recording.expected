@@ -1,0 +1,10 @@
+4 [('old() is deprecated', 'DeprecationWarning'), ('old() is deprecated', 'DeprecationWarning'), ('plain', 'UserWarning'), ("('mine', 3)", 'My')] True ('mine', 3)
+raised old() is deprecated
+1
+RuntimeWarning('x')
+1 same
+ValueError invalid action: 'nope'
+TypeError category must be a Warning subclass, not 'int'
+f.py:3: My: m
+  x = 1
+(1, 1)

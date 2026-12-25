@@ -33497,7 +33497,11 @@ begin
         end;
         if Result then Exit;
       end
-      else if star then begin Result := True; Exit; end
+      else if star or (Tokens[i].Kind = tkStar) and (Tokens[i + 1].Kind = tkStar) then
+      begin
+        Result := True;
+        Exit;
+      end
       else if Tokens[i].Kind = tkStar then star := True;
     end;
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
@@ -33516,10 +33520,11 @@ end;
 { ...and that call: the arguments in a list, the keywords in slots, all
   evaluated in the order written. CurTok is past the '('. }
 function PyParsePrintCall: Integer;
-var lst, head, last, i: Integer; kw: AnsiString; slot: array[0..2] of Integer;
+var lst, head, last, i, kws: Integer; kw: AnsiString; slot: array[0..2] of Integer;
 begin
   lst := PyNewContainerTemp('TPyList', 'pargs');
   for i := 0 to 2 do slot[i] := -1;
+  kws := -1;
   while CurTok.Kind <> tkRParen do
   begin
     kw := PyPrintKwargAt;
@@ -33541,6 +33546,14 @@ begin
     else if CurTok.Kind = tkStar then
     begin
       Next;
+      if CurTok.Kind = tkStar then
+      begin
+        Next;
+        PyParseBoolExpr;
+        if kws < 0 then kws := PyNewContainerTemp('TPyList', 'pkws');
+        PyContainerCall1(kws, 'TPyList', 'append', CurASTNode, -1);
+        if CurTok.Kind = tkComma then begin Next; Continue; end else Break;
+      end;
       PyParseBoolExpr;
       PyContainerCall1(lst, 'TPyList', 'extend',
                        PyStarOperandAsList(CurASTNode, FindUClass('TPyList')), -1);
@@ -33558,6 +33571,12 @@ begin
   for i := 0 to 2 do
     if slot[i] >= 0 then PyKwTakeArg(last, PyMakeIdent(slot[i]), tyUnknown)
     else PyKwTakeArg(last, PyMakeNone, tyUnknown);
+  if kws >= 0 then
+  begin
+    PyKwTakeArg(last, PyMakeIdent(kws), tyUnknown);
+    Result := PyKwTakeCall('pyprint_to_kw', head, tyUnknown);
+  end
+  else
   Result := PyKwTakeCall('pyprint_to', head, tyUnknown);
 end;
 

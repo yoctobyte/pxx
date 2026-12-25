@@ -1,0 +1,23 @@
+['a.up', 'b.up', 'all.join'] []
+Upper    a.up
+Upper    b.up
+Join     all.join
+'ONE + TWO\nONE + three'
+['a.up', 'b.up'] ['a.txt', 'b.txt', 'c.txt']
+CycleError x.up -> y.up -> z.up -> x.up ('x.up', 'y.up', 'z.up', 'x.up') Raised for a -> b -> a.
+q.bad failed <- NotImplementedError('Bad.build')
+[('q.bad', 'Bad.build')] 2
+syntax: line 1: 'oops'
+CaseDict({'SEP': 2}) True 0 1 True True [] []
+4 True /tmp/out ['build', 'paths'] none
+Namespace(goal='tgt', jobs=3, k=False, D=['a=1', 'b']) ['a=1', 'b']
+usage: mk [-h] [-j JOBS] [-k] [-D D] [goal]
+1 DeprecationWarning old
+['IndexError:list index out of range', 'end']
+True 1
+True
+['.tar', '.gz'] a/b ('/', 'x', 'y') a
+  b
+|
+(1, 2, (3,), 5, {'z': 6}) ('a', 'b', (), 0, {}) f namespace(x=1) Hello Big World
+['KeyError', 'ZeroDivisionError', 'ZeroDivisionError'] True

@@ -389,20 +389,19 @@ class Mapping:
         """The value for `key`, or `default` -- never a KeyError. This is the
         method that makes a Mapping usable without a try/except, and it is the
         one html5lib's BoundMethodDispatcher overrides."""
-        if key in self:
+        try:
             return self[key]
-        return default
+        except KeyError:
+            return default
 
     def __contains__(self, key):
-        # CPython tries `self[key]` and catches KeyError. Scanning the keys
-        # instead is O(n) where upstream is O(1) for a dict-backed subclass, but
-        # it asks the subclass only for what a Mapping is required to provide,
-        # and it cannot be fooled by a subclass whose __getitem__ raises
-        # something other than KeyError.
-        for k in self:
-            if k == key:
-                return True
-        return False
+        # `self[key]`, not a scan of the keys: a mapping whose __getitem__
+        # folds the case, or makes up a value, answers for keys it never lists.
+        try:
+            self[key]
+        except KeyError:
+            return False
+        return True
 
     def keys(self):
         """CPython returns a KeysView -- a live, set-like object. This returns a
@@ -458,13 +457,14 @@ class MutableMapping(Mapping):
         default given" from "default is None" -- `pop(k)` on a missing key
         raises, `pop(k, None)` returns None -- so the two cannot be collapsed
         into `default=None`."""
-        if key in self:
+        try:
             value = self[key]
-            self.__delitem__(key)
-            return value
-        if len(args) > 0:
-            return args[0]
-        raise KeyError(key)
+        except KeyError:
+            if len(args) > 0:
+                return args[0]
+            raise
+        self.__delitem__(key)
+        return value
 
     def popitem(self):
         """Remove and return SOME (key, value) pair. Upstream makes no ordering
@@ -501,7 +501,8 @@ class MutableMapping(Mapping):
             self[k] = kwargs[k]
 
     def setdefault(self, key, default=None):
-        if key in self:
+        try:
             return self[key]
-        self[key] = default
+        except KeyError:
+            self[key] = default
         return default

@@ -1,0 +1,33 @@
+# catch_warnings(record=True), error, once
+import warnings
+class My(UserWarning): pass
+def old():
+    warnings.warn("old() is deprecated", DeprecationWarning, stacklevel=2)
+    return 1
+with warnings.catch_warnings(record=True) as w:
+    warnings.simplefilter("always")
+    old(); old(); warnings.warn("plain"); warnings.warn(My("mine", 3))
+    print(len(w), [(str(x.message), x.category.__name__) for x in w], issubclass(w[-1].category, UserWarning), w[3].message.args)
+with warnings.catch_warnings():
+    warnings.simplefilter("error")
+    try: old()
+    except DeprecationWarning as e: print("raised", e)
+    warnings.filterwarnings("ignore", message="old.*dep", category=DeprecationWarning)
+    print(old())
+    try: warnings.warn("x", RuntimeWarning)
+    except RuntimeWarning as e: print(repr(e))
+with warnings.catch_warnings(record=True, action="once") as w:
+    for _ in range(3): warnings.warn("same")
+    print(len(w), w[0].message)
+for bad in (lambda: warnings.simplefilter("nope"), lambda: warnings.warn("a", 3)):
+    try: bad()
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+print(warnings.formatwarning("m", My, "f.py", 3, "x = 1"), end="")
+def check(f, cat):
+    with warnings.catch_warnings(record=True) as rec:
+        warnings.simplefilter("always")
+        r = f()
+    assert rec and rec[0].category is cat
+    return r, len(rec)
+print(check(old, DeprecationWarning))
+

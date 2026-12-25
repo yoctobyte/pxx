@@ -6052,6 +6052,7 @@ var
   PyHasDel: Boolean = False;
   PyMarkSym: array[0..255] of Integer;
   PyMarkTop: Integer = 0;
+  PyMarkNode: Integer = -1;   { the compound statement IRLowerAST has just wrapped }
   PyFnAttrNames: AnsiString;   { `:calls:reset:`, stored on a def (PySubFnAttrs) }
   PyEnumMixed: Boolean;      { an enumeration with int, str or float mixed in }
   PyStoredNames: AnsiString; { `:x:y:`, stored over in a class body or an object where no def of the file has the name (PySubReassigned) }

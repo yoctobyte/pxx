@@ -1,0 +1,8 @@
+1-2!
+1-2!
+'1/b/None\n\n2'
+x?
+
+1:2:3
+dup
+print() got an unexpected keyword argument 'foo'

@@ -6372,6 +6372,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_build_tool.npy $(TESTTMP)/test_nilpy_b77_626
+	$(TESTTMP)/test_nilpy_b77_626 | diff -u test/test_nilpy_program_build_tool.expected -
+	./$(COMPILER) test/test_nilpy_temporaries_go_behind_many_returns.npy $(TESTTMP)/test_nilpy_b77_526
+	$(TESTTMP)/test_nilpy_b77_526 | diff -u test/test_nilpy_temporaries_go_behind_many_returns.expected -
+	./$(COMPILER) test/test_nilpy_warnings_filters_and_recording.npy $(TESTTMP)/test_nilpy_b77_426
+	$(TESTTMP)/test_nilpy_b77_426 | diff -u test/test_nilpy_warnings_filters_and_recording.expected -
+	./$(COMPILER) test/test_nilpy_percent_format_signs.npy $(TESTTMP)/test_nilpy_b77_326
+	$(TESTTMP)/test_nilpy_b77_326 | diff -u test/test_nilpy_percent_format_signs.expected -
+	./$(COMPILER) test/test_nilpy_print_with_keyword_unpacking.npy $(TESTTMP)/test_nilpy_b77_226
+	$(TESTTMP)/test_nilpy_b77_226 | diff -u test/test_nilpy_print_with_keyword_unpacking.expected -
+	./$(COMPILER) test/test_nilpy_a_mapping_that_folds_its_keys.npy $(TESTTMP)/test_nilpy_b77_126
+	$(TESTTMP)/test_nilpy_b77_126 | diff -u test/test_nilpy_a_mapping_that_folds_its_keys.expected -
 	./$(COMPILER) test/test_nilpy_program_event_ledger.npy $(TESTTMP)/test_nilpy_b76_2026
 	$(TESTTMP)/test_nilpy_b76_2026 | diff -u test/test_nilpy_program_event_ledger.expected -
 	./$(COMPILER) test/test_nilpy_program_expression_parser.npy $(TESTTMP)/test_nilpy_b76_1926
@@ -52185,7 +52197,7 @@ endif
 	# cannot. The `warn("no category given")` line is the regression guard
 	# for a registered workaround -- the natural `category=UserWarning`
 	# default segfaults when taken (see track-b-workarounds.md).
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_warnings.npy $(TESTTMP)/lib_mimic_warnings
+	./$(COMPILER) -Fulib/rtl test/lib_mimic_warnings.npy $(TESTTMP)/lib_mimic_warnings
 	tools/expect_same.sh lib_mimic_warnings.1 "$$($(TESTTMP)/lib_mimic_warnings 2>/dev/null | grep -c '=ok')" "9"
 	tools/expect_same.sh lib_mimic_warnings.2 "$$($(TESTTMP)/lib_mimic_warnings 2>/dev/null | tail -1)" "MIMIC-WARNINGS OK"
 	# The five corpus module shims (feature-b-module-shims-for-the-html5lib-corpus).

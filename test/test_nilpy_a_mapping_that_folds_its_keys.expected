@@ -1,0 +1,6 @@
+CaseDict({'SEP': 2}) True False 0 2 2 1 True
+True [] [] None [('SEP', 2)] ('SEP', 2) False
+own CaseDict({'x': 1, 'y': 2}) 3
++
+; ,
+KeyError('none')

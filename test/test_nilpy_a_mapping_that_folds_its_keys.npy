@@ -1,0 +1,25 @@
+# Mapping.get and in ask __getitem__
+from collections.abc import MutableMapping, Mapping
+class CaseDict(MutableMapping):
+    def __init__(self, *a, **k): self._d = {}; self.update(*a, **k)
+    def __getitem__(self, k): return self._d[k.lower()][1]
+    def __setitem__(self, k, v): self._d[k.lower()] = (k, v)
+    def __delitem__(self, k): del self._d[k.lower()]
+    def __iter__(self): return (k for k, _ in self._d.values())
+    def __len__(self): return len(self._d)
+    def __repr__(self): return f"{type(self).__name__}({dict(self.items())})"
+c = CaseDict(Sep=1, Foo="x"); c["SEP"] = 2; del c["foo"]
+print(c, "sEp" in c, "zz" in c, c.get("no", 0), c.get("sep"), c.get("sEP", 9), len(c), c == {"SEP": 2})
+print(isinstance(c, Mapping), c.setdefault("k", []), c.pop("K"), c.pop("K", None), list(c.items()), c.popitem(), bool(c))
+class E(CaseDict):
+    def get(self, k, d=None): return "own"
+print(E(a=1).get("A"), CaseDict({"x": 1}, y=2), CaseDict([("q", 3)]).get("Q"))
+o = CaseDict(sep="+")
+print(o.get("SEP", ","))
+class R:
+    def __init__(self, **opts): self.opts = CaseDict(opts)
+    def go(self): return self.opts.get("SEP", ",")
+print(R(sep=";").go(), R().go())
+try: c.pop("none")
+except KeyError as e: print(repr(e))
+

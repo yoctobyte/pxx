@@ -1755,6 +1755,8 @@ function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
   (sep=, end=) through the value are refused by the bridge, which has no names
   for a Pascal routine -- loud, not approximated. }
 { print(..) through a value; kw: sep, end, file, flush }
+{ `print(*a, file=f, **k)` }
+procedure pyprint_to_kw(args: TPyList; const sep, fin, f: Variant; maps: TPyList);
 procedure pyprint_value(args: TPyList; kw: TPyDict);
 { `max` and `min` taken as a value }
 function pymax_value(args: TPyList): Variant;
@@ -31849,27 +31851,10 @@ begin
       'x': spec := spec + 'x';
       'X': spec := spec + 'X';
       'o': spec := spec + 'o';
-      'f', 'F':
+      'f', 'F', 'e', 'E', 'g', 'G':
         begin
           if not hasPrec then prec := 6;
           spec := spec + '.' + pystr_of(Int64(prec)) + conv;
-        end;
-      'e', 'E', 'g', 'G':
-        begin
-          { `e`/`g` have no equivalent in the {}-spec grammar `spec` targets
-            (an f-string `{x:e}` correctly refuses at compile time rather than
-            silently rendering fixed-point), so build the text directly here
-            and apply the same width/pad step `%s` uses just below, instead of
-            routing through pyformat_of's fixed-point-only case
-            (bug-nilpy-percent-e-and-g-silently-render-as-fixed-point). }
-          if not hasPrec then prec := 6;
-          if (conv = 'e') or (conv = 'E') then
-            outS := outS + PyFmtPad(PyFmtExp(pyvar_to_float(cur), prec, conv = 'E'),
-                                    width, zero, leftAlign)
-          else
-            outS := outS + PyFmtPad(PyFmtG(pyvar_to_float(cur), prec, conv = 'G'),
-                                    width, zero, leftAlign);
-          Continue;
         end;
       's':
         begin
@@ -31918,6 +31903,9 @@ begin
     end;
     if (conv in ['d', 'i', 'u']) and (pyvartag(cur) = 3) then cur := pyint_v(cur)
     else if (conv in ['x', 'X', 'o', 'c']) and (pyvartag(cur) = 3) then
+      if conv = 'c' then
+        raise TypeError.Create('%c requires an int or a unicode character, not float')
+      else
       raise TypeError.Create('%' + conv + ' format: an integer is required, not float');
     if (pyvartag(cur) = 5) or (pyvartag(cur) = 6) then
       raise TypeError.Create('%' + conv + ' format: a real number is required, not str');
@@ -39372,6 +39360,26 @@ begin
       PXXObjRelease(Pointer(l));
     end;
   end;
+end;
+
+procedure pyprint_to_kw(args: TPyList; const sep, fin, f: Variant; maps: TPyList);
+var kw: TPyDict; i: Integer;
+
+  procedure Put(const nm: AnsiString; const v: Variant);
+  begin
+    if pyvartag(v) = 0 then Exit;
+    if kw.indexof(nm) >= 0 then
+      raise TypeError.Create('print() got multiple values for keyword argument ''' + nm + '''');
+    kw.store(nm, v);
+  end;
+
+begin
+  kw := TPyDict.create;
+  for i := 0 to maps.count - 1 do kw.update(maps.at(i));
+  Put('sep', sep);
+  Put('end', fin);
+  Put('file', f);
+  pyprint_value(args, kw);
 end;
 
 function pylist_mark_tuple(l: TPyList): TPyList;
