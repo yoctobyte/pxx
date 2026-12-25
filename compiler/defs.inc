@@ -9538,6 +9538,8 @@ var
   UPropEnumId : array[0..MAX_UPROP-1] of Integer;  { enum type index if prop is enum-typed, else -1 }
   UPropSetEnumId : array[0..MAX_UPROP-1] of Integer;  { element enum type index if prop is set-typed, else -1 }
   UPropIsIndexed : array[0..MAX_UPROP-1] of Boolean;  { array property: `property Items[i: TIdx]: T` — getter/setter take the index as an extra arg }
+  UPropIsClass  : array[0..MAX_UPROP-1] of Boolean;  { `class property` }
+  UPropVis      : array[0..MAX_UPROP-1] of Integer;  { VIS_* of the section it stands in }
   UPropHasIndex : array[0..MAX_UPROP-1] of Boolean;  { `property P: T index N read GetO write SetO` — a COMPILE-TIME constant passed to the accessor as its first argument, so several properties can share one getter/setter (fcl-json's scanner: `Strict: Boolean index joStrict read GetO write SetO`). Distinct from UPropIsIndexed, whose index is a runtime SUBSCRIPT. }
   UPropIndexVal : array[0..MAX_UPROP-1] of Int64;    { that constant }
   UPropIsDefault : array[0..MAX_UPROP-1] of Boolean;  { `default;` indexed property: `obj[i]` lowers through it }
@@ -9598,6 +9600,7 @@ var
     to the slot only when that instance has no override of its own. A parallel
     array rather than a field, so nothing outside the NilPy paths sees it and a
     Pascal `class var` (always False) keeps its single-slot lowering. }
+  ClassVarVis     : array[0..MAX_TYPEALIAS-1] of Integer;  { VIS_* }
   ClassVarPyOvr   : array[0..MAX_TYPEALIAS-1] of Boolean;
   ClassVarCount   : Integer;
   { The SEMANTIC IDENTITY of the type ParseTypeKind just resolved, or SEM_NONE.

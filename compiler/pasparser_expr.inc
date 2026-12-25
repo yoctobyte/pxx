@@ -1943,12 +1943,14 @@ begin
                   end
                   else
                   begin
-                    margIdx := FindSym(CurTok.SVal); Next;
+                    margIdx := NamedSym(CurTok.SVal); Next;
                     mexprNode := ParseLValueAST(margIdx, TokPos - 2);
                   end;
                 end
                 else begin ParseArgExpr; mexprNode := CurASTNode; end;
                 SetLitCheckArg(mexprNode, mpi, mai);
+                mexprNode := ImplicitOpArgNode(mpi, mai, mexprNode);
+                CoerceCharLitArg(mpi, mai, mexprNode);
                 margSeq := AllocNode(AN_ARG); ASTLeft[margSeq] := mexprNode;
                 if mlastArg = -1 then ASTLeft[mcallNode] := margSeq
                 else ASTRight[mlastArg] := margSeq;
@@ -2025,11 +2027,13 @@ begin
                   end
                   else
                   begin
-                    margIdx := FindSym(CurTok.SVal); Next;
+                    margIdx := NamedSym(CurTok.SVal); Next;
                     mexprNode := ParseLValueAST(margIdx, TokPos - 2);
                   end;
                 end
                 else begin ParseArgExpr; mexprNode := CurASTNode; end;
+                mexprNode := ImplicitOpArgNode(mpi, slotIdx, mexprNode);
+                CoerceCharLitArg(mpi, slotIdx, mexprNode);
                 margSeq := AllocNode(AN_ARG); ASTLeft[margSeq] := mexprNode;
                 ASTIVal[margSeq] := kwIdx;
                 ASTRight[mlastArg] := margSeq; mlastArg := margSeq;

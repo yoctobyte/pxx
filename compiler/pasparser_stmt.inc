@@ -4635,7 +4635,7 @@ begin
         otherwise match FindSym and then choke on the trailing `.`. }
       if (TokPos < TokCount) and (Tokens[TokPos].Kind in [tkDot, tkLBrack]) then
       begin
-        srcIdx := FindSym(CurTok.SVal);
+        srcIdx := NamedSym(CurTok.SVal);
         { …unless the name is a PROC rather than a variable: `for i in MakeMat[1]`.
           ParseLValueAST is handed idx = -1 and answers 'undefined variable', which
           is a lookup failure and not a statement about the container. ParseExpr
@@ -4729,7 +4729,7 @@ begin
         grabbed here as the variable `o` -- which then failed with "variable is not a string or
         array" instead of reaching the container-expression path below. `do` immediately after
         the name is what says the container really is just this variable. }
-      fsym := FindSym(CurTok.SVal);
+      fsym := NamedSym(CurTok.SVal);
       if (fsym >= 0) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDo) then
       begin
         Next;
@@ -11308,7 +11308,7 @@ begin
                   not followed by `(`; an explicit `@F` (tkAt) takes the normal
                   ParseExpr path. }
                 argIdx := -1;
-                if (CurTok.Kind = tkIdent) then argIdx := FindSym(CurTok.SVal);
+                if (CurTok.Kind = tkIdent) then argIdx := NamedSym(CurTok.SVal);
                 { Delphi @-optional METHOD pointer: `p := obj.M` (no `@`) == `@obj.M`,
                   where p is a method-pointer lvalue (`procedure(...) of object`, a
                   16-byte {Code,Data} record, so TypeKind = tyRecord). The LHS is

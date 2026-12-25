@@ -55,22 +55,31 @@ end;
   private/protected are UNIT-scoped (whole declaring unit sees them); the strict
   variants are TYPE-scoped (declaring class + — for strict protected — its
   descendants). A missing/unknown declCi fails OPEN (no rejection). }
+function MemberVisHere(declCi, vis: Integer): Boolean;
+{ may the code being compiled name a member of class declCi with this section's
+  visibility }
+var accCi: Integer; sameUnit, inHier: Boolean;
+begin
+  MemberVisHere := True;
+  if (declCi < 0) or (declCi >= UClsCount) or (vis = VIS_PUBLIC) then Exit;
+  accCi := -1;
+  if CurSelfClass >= REC_UCLASS_BASE then accCi := CurSelfClass - REC_UCLASS_BASE
+  else if CurMethClass >= REC_UCLASS_BASE then accCi := CurMethClass - REC_UCLASS_BASE;
+  sameUnit := (CurrentUnitIdx = UClsUnitIdx[declCi]);
+  inHier := (accCi = declCi) or ((accCi >= 0) and IsSubclassOf(accCi, declCi));
+  case vis of
+    VIS_PRIVATE: MemberVisHere := sameUnit or (accCi = declCi);
+    VIS_PROTECTED: MemberVisHere := sameUnit or inHier;
+    VIS_STRICT_PRIVATE: MemberVisHere := accCi = declCi;
+    VIS_STRICT_PROTECTED: MemberVisHere := inHier;
+  end;
+end;
+
 procedure EnforceMemberVis(declCi, vis: Integer; const memberName: AnsiString);
-var accUnit, accCi: Integer; sameUnit, inHier, ok: Boolean; vn: AnsiString;
+var vn: AnsiString;
 begin
   if not StrictVisibility then Exit;
-  if (declCi < 0) or (declCi >= UClsCount) then Exit;
-  if vis = VIS_PUBLIC then Exit;
-  accUnit := CurrentUnitIdx;
-  if CurSelfClass >= REC_UCLASS_BASE then accCi := CurSelfClass - REC_UCLASS_BASE else accCi := -1;
-  sameUnit := (accUnit = UClsUnitIdx[declCi]);
-  inHier := (accCi = declCi) or ((accCi >= 0) and IsSubclassOf(accCi, declCi));
-  ok := False;
-  if vis = VIS_PRIVATE then ok := sameUnit
-  else if vis = VIS_PROTECTED then ok := sameUnit or inHier
-  else if vis = VIS_STRICT_PRIVATE then ok := (accCi = declCi)
-  else if vis = VIS_STRICT_PROTECTED then ok := inHier;
-  if ok then Exit;
+  if MemberVisHere(declCi, vis) then Exit;
   if vis = VIS_PRIVATE then vn := 'private'
   else if vis = VIS_PROTECTED then vn := 'protected'
   else if vis = VIS_STRICT_PRIVATE then vn := 'strict private'
@@ -122,6 +131,30 @@ begin
   end;
 end;
 
+function ClassVarVisibleHere(ci: Integer; const name: AnsiString): Boolean;
+{ does `name` reach a class var of ci (or an ancestor) from this code }
+var i, sym: Integer;
+begin
+  ClassVarVisibleHere := False;
+  sym := FindClassVar(ci, name);
+  if sym < 0 then Exit;
+  for i := 0 to ClassVarCount - 1 do
+    if ClassVarSym[i] = sym then
+    begin
+      ClassVarVisibleHere := MemberVisHere(ClassVarCi[i], ClassVarVis[i]);
+      Exit;
+    end;
+end;
+
+function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer; forward;
+
+function NamedSym(const name: AnsiString): Integer;
+{ FindSym for a name the PROGRAM wrote: -1 where a member of the enclosing class
+  hides the symbol. bug-p-a-global-hides-a-property-method-or-class-var }
+begin
+  NamedSym := OwnFieldBeatsSym(FindSym(name), name);
+end;
+
 function FindVarSym(const name: AnsiString): Integer;
 { FindSym, plus the bare `class var` a method body may name without a qualifier.
 
@@ -141,7 +174,7 @@ function FindVarSym(const name: AnsiString): Integer;
   grow a second class-var branch beside one
   (devdocs/dev/normalise-dont-special-case.md). }
 begin
-  Result := FindSym(name);
+  Result := NamedSym(name);
   if (Result < 0) and (CurMethClass >= REC_UCLASS_BASE) and (CurProc >= 0) then
     Result := FindClassVar(CurMethClass - REC_UCLASS_BASE, name);
 end;

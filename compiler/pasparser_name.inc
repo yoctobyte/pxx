@@ -1298,7 +1298,7 @@ begin
   ASTLeft[opArg] := node;
   opCall := AllocNode(AN_CALL);
   ASTIVal[opCall] := opPi;
-  ASTTk[opCall] := Ord(tyRecord);
+  ASTTk[opCall] := Ord(Procs[opPi].RetType);
   ASTLeft[opCall] := opArg;
   Result := opCall;
 end;

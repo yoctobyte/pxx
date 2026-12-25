@@ -2906,6 +2906,7 @@ begin
     UPropSetEnumId[dst] := UPropSetEnumId[src];
     UPropIsIndexed[dst] := UPropIsIndexed[src];
     UPropHasIndex[dst] := UPropHasIndex[src];
+    UPropVis[dst] := UPropVis[src];  UPropIsClass[dst] := UPropIsClass[src];
     UPropIndexVal[dst] := UPropIndexVal[src];
     UPropIsDefault[dst] := UPropIsDefault[src];
   end;
@@ -11645,10 +11646,18 @@ begin
   if (i < 0) or (i >= ProcCount) then Exit;
   if (j < 0) or (j >= Procs[i].ParamCount) or (j >= MAX_PROC_PARAMS) then Exit;
   if Procs[i].Params[j].IsArray then Exit;
-  if Procs[i].Params[j].TypeKind <> tyRecord then Exit;
   if ProcParamExplicitByRef[i * MAX_PROC_PARAMS + j] and
      (not ProcParamIsConst[i * MAX_PROC_PARAMS + j]) then Exit;
   if aTk = tyUnknown then Exit;
+  { a record to a number or a string: `P(w)` with `operator :=(w: TW): Integer` }
+  if Procs[i].Params[j].TypeKind <> tyRecord then
+  begin
+    if IsPascalFrontend and (aTk = tyRecord) and (aRec >= REC_UCLASS_BASE) and
+       (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+       (not (Procs[i].Params[j].TypeKind in [tyVariant, tyPointer, tyClass, tyUnknown])) then
+      ParamImplicitOpForRec := FindOpConvToDest(Ord(tyRecord), aRec, Ord(Procs[i].Params[j].TypeKind), REC_NONE, 0);
+    Exit;
+  end;
   pr := ProcParamRecId[i * MAX_PROC_PARAMS + j];
   if pr < REC_UCLASS_BASE then Exit;
   if (aTk = tyRecord) or (aTk = tyClass) then

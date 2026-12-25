@@ -3102,6 +3102,8 @@ begin
       argSeq := TryDelphiBareProcArg;
       if argSeq >= 0 then CurASTNode := argSeq else ParseExpr;
     end;
+    CurASTNode := ImplicitOpArgNode(mpi, mai, CurASTNode);
+    CoerceCharLitArg(mpi, mai, CurASTNode);
     argSeq := AllocNode(AN_ARG);
     ASTLeft[argSeq] := CurASTNode;
     AppendArg(argSeq);
@@ -3230,7 +3232,7 @@ begin
         end
         else
         begin
-          argIdx := FindSym(CurTok.SVal); Next;
+          argIdx := NamedSym(CurTok.SVal); Next;
           exprNode := ParseLValueAST(argIdx, TokPos - 2);
         end;
       end
@@ -3239,6 +3241,8 @@ begin
         ParseExpr; exprNode := CurASTNode;
       end;
       SetLitCheckArg(exprNode, mpi, ai);
+      exprNode := ImplicitOpArgNode(mpi, ai, exprNode);
+      CoerceCharLitArg(mpi, ai, exprNode);
       argSeq := AllocNode(AN_ARG);
       ASTLeft[argSeq] := exprNode;
       ASTIVal[argSeq] := mkw;
@@ -5750,8 +5754,8 @@ begin
   Result := (pi >= 0) and (slot >= 0) and (slot < MAX_PROC_PARAMS) and
             (slot < Procs[pi].ParamCount) and
             (ProcParamIsConst[pi * MAX_PROC_PARAMS + slot] or
-             (Procs[pi].Params[slot].IsRef and
-              (not Procs[pi].Params[slot].IsArray) and
+             { ...and an array written without `var` }
+             ((Procs[pi].Params[slot].IsRef or Procs[pi].Params[slot].IsArray) and
               (not ProcParamUntyped[pi * MAX_PROC_PARAMS + slot]) and
               (not ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + slot])));
 end;
@@ -5840,7 +5844,7 @@ begin
       take the address of constant expressions". A wrong diagnostic beats a
       silent accept.
       bug-p-a-parameterless-function-is-undefined-as-a-method-call-argument }
-    if FindSym(CurTok.SVal) < 0 then
+    if NamedSym(CurTok.SVal) < 0 then
     begin
       bd := FindProc(CurTok.SVal);
       if (bd >= 0) and Procs[bd].IsFunc and
@@ -5929,7 +5933,7 @@ begin
       end;
     end;
   end;
-  Result := (FindSym(CurTok.SVal) < 0) and (TokPos < TokCount) and
+  Result := (NamedSym(CurTok.SVal) < 0) and (TokPos < TokCount) and
             (Tokens[TokPos].Kind = tkLParen);
 end;
 
@@ -5945,7 +5949,8 @@ begin
 end;
 
 function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer;
-{ FPC scope order inside a method body: the enclosing class's OWN field beats
+{ FPC scope order inside a method body: a MEMBER of the enclosing class --
+  field, method, property, class var -- that is visible here beats
   any unit-level name of the same spelling (const, var, typed const); only a
   genuine local or parameter shadows the field. A name that bound to a unit
   symbol is demoted to "unbound" here, which is what lets the implicit-Self
@@ -5956,14 +5961,16 @@ function OwnFieldBeatsSym(idx: Integer; const nm: AnsiString): Integer;
   the field while `s[1]` still read the const, which is worse than a uniform
   error. Same rule the bare class-CONST path already implements.
   bug-unit-const-shadows-a-field. }
+var m, ci: Integer;
 begin
   Result := idx;
   if idx < 0 then Exit;
   if Syms[idx].Kind in [skLocal, skParam] then Exit;
   { needs a real Self to hang the field off: an instance/advanced-record method,
     never a class procedure (no Self) or a plain routine. }
-  if (CurProc < 0) or (CurSelfClass < REC_UCLASS_BASE) then Exit;
-  if Procs[CurProc].ParamCount <= 0 then Exit;
+  if (CurProc < 0) or ((CurSelfClass < REC_UCLASS_BASE) and (CurMethClass < REC_UCLASS_BASE)) then Exit;
+  { ...nor the routine's own typed constant }
+  if (Procs[CurProc].ScopeBase > 0) and (idx >= Procs[CurProc].ScopeBase) then Exit;
   { PYTHON INVERTS THIS RULE, so NilPy user code must not take it. There is no
     implicit Self in Python -- a member is spelled `self.x`, always -- so a BARE
     name in a method body has no business reaching a field at all, and demoting
@@ -5996,5 +6003,29 @@ begin
     wrong answer, which it is not.
     bug-n-the-class-body-scope-is-wired-into-the-wrong-one-of-two-doors }
   if NilPyUserCode then Exit;
-  if FindUField(CurSelfClass - REC_UCLASS_BASE, nm) >= 0 then Result := -1;
+  if (CurSelfClass >= REC_UCLASS_BASE) and (Procs[CurProc].ParamCount > 0) then
+  begin
+    m := FindUField(CurSelfClass - REC_UCLASS_BASE, nm);
+    if (m >= 0) and MemberVisHere(FieldDeclClass(m), UFldVis[m]) then begin Result := -1; Exit; end;
+    ci := SelfMemberCi(nm);
+    m := FindUMeth(ci, nm);
+    if (m >= 0) and MemberVisHere(MethDeclClass(m), UMthVis[m]) then begin Result := -1; Exit; end;
+    m := FindUProp(ci, nm);
+    if m >= 0 then
+    begin
+      while (ci >= 0) and ((m < UClsPBase[ci]) or (m >= UClsPBase[ci] + UClsPCount[ci])) do ci := UClsParent[ci];
+      if MemberVisHere(ci, UPropVis[m]) then begin Result := -1; Exit; end;
+    end;
+  end;
+  { a class routine reaches class members only }
+  if CurMethClass >= REC_UCLASS_BASE then
+  begin
+    ci := CurMethClass - REC_UCLASS_BASE;
+    if ClassVarVisibleHere(ci, nm) then begin Result := -1; Exit; end;
+    if CurSelfClass >= REC_UCLASS_BASE then Exit;
+    m := FindUMeth(ci, nm);
+    if (m >= 0) and UMthIsStatic[m] and MemberVisHere(MethDeclClass(m), UMthVis[m]) then begin Result := -1; Exit; end;
+    m := FindUProp(ci, nm);
+    if (m >= 0) and UPropIsClass[m] then Result := -1;
+  end;
 end;

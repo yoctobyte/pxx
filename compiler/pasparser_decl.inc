@@ -8520,7 +8520,7 @@ var
   curPublishedExplicit: Boolean;  { the section was an EXPLICIT `published` marker (not the implicit default) — the class-property publish check keys on it }
   sawClassKw: Boolean;           { this member began with the `class` keyword — see the opener }
   sawClassProp: Boolean;          { this member began with `class property` — both the publish and the `stored` refusal key on it }
-  curVis: Integer;   { current member visibility (VIS_*) for the class body section; stamped onto each field/method (enforced only under StrictVisibility) }
+  curVis, cvFrom: Integer;   { current member visibility (VIS_*) for the class body section; stamped onto each field/method (enforced only under StrictVisibility) }
   curStrictVis: Boolean;  { the pending section was introduced by `strict` }
   etid, propEnumId, propSetEnumId: Integer;
   tDupKind: AnsiString;   { see the type-name read below }
@@ -9616,7 +9616,9 @@ begin
           if sawClassKw and ((CurTok.Kind = tkVar) or
              ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'threadvar'))) then
           begin
+            cvFrom := ClassVarCount;
             ParseClassVarSection(ci);
+            while cvFrom < ClassVarCount do begin ClassVarVis[cvFrom] := curVis; Inc(cvFrom); end;
             continue;
           end;
 
@@ -10297,6 +10299,7 @@ begin
           else if CurTok.Kind = tkProperty then
           begin
             ParsePropertyDecl(ci, curPublished, sawClassProp);
+            if UPropCount > 0 then begin UPropVis[UPropCount - 1] := curVis; UPropIsClass[UPropCount - 1] := sawClassProp; end;
             mEnumRole := EatEnumeratorMemberDirective;
             if mEnumRole = 1 then
               Error('enumerator MoveNext: expected on a method, not a property')
@@ -11949,7 +11952,7 @@ begin
       end
       else
       begin
-        sidx := FindSym(nm);
+        sidx := NamedSym(nm);   { a member hides a global here as well }
         if (sidx < 0) and (Pos('$up', nm) > 0) then sidx := FindSym(NestUpBase(nm));
         { ...skGlobal within the routine's scope is its typed constant }
         if (sidx >= 0) and ((Syms[sidx].Kind = skLocal) or (Syms[sidx].Kind = skParam) or

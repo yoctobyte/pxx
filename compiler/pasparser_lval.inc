@@ -109,7 +109,7 @@ begin
   end;
   if depth <> 0 then Exit;            { unbalanced -- not ours to decide }
   if i >= TokCount then Exit;
-  Result := (Tokens[i].Kind = tkComma) or (Tokens[i].Kind = tkRParen);
+  Result := (Tokens[i].Kind = tkComma) or (Tokens[i].Kind = tkRParen) or (Tokens[i].Kind in [tkSemicolon, tkEnd, tkElse, tkUntil]);
 end;
 
 function TryParseBracketArgForSlot(procIdx, slotIdx: Integer): Integer;
@@ -169,6 +169,22 @@ begin
   end;
 end;
 
+procedure ParseSetterValue(mpi: Integer);
+{ The value of `o.P := v` for a setter METHOD, left in CurASTNode: the last
+  argument of a call and converted like one -- a list for an array parameter, an
+  implicit operator, a PChar for a string.
+  bug-p-a-property-setter-skips-the-argument-conversions }
+var slot, n: Integer;
+begin
+  if (not IsPascalFrontend) or (mpi < 0) or (mpi >= ProcCount) then begin ParseExpr; Exit; end;
+  slot := Procs[mpi].ParamCount - 1;
+  n := TryParseBracketArgForSlot(mpi, slot);
+  if n < 0 then begin ParseExpr; n := CurASTNode; end;
+  n := ImplicitOpArgNode(mpi, slot, n);
+  CoerceCharLitArg(mpi, slot, n);
+  CurASTNode := n;
+end;
+
 function BuildIndirectCallAST(calleeNode, sigPi: Integer; isMethodPtr: Boolean): Integer;
 var argsHead, lastArg, argSeq, nArgs, callIndNode, argNode: Integer;
 begin
@@ -181,6 +197,7 @@ begin
       file's suffix handoff makes forty lines down. nArgs is the slot. }
     argNode := TryParseBracketArgForSlot(sigPi, nArgs);
     if argNode >= 0 then CurASTNode := argNode else ParseExpr;
+    CurASTNode := ImplicitOpArgNode(sigPi, nArgs, CurASTNode);
     argSeq := AllocNode(AN_ARG);
     ASTLeft[argSeq] := CurASTNode;
     if argsHead = -1 then argsHead := argSeq
@@ -1012,7 +1029,7 @@ begin
                 if UPropIsIndexed[pri] then ParsePropIndexArgs(margIdx, mlastArg)
                 else PropIndexConstArg(pri, margIdx, mlastArg);
                 Expect(tkAssign, ':=');
-                ParseExpr;
+                ParseSetterValue(mpi);
                 { A complete call STATEMENT, the same shape the unqualified
                   setter arm below returns: the caller does not go on to expect
                   a `:=` it has already consumed. }
@@ -1419,7 +1436,7 @@ begin
         if isAssign then
         begin
           Expect(tkAssign, ':=');
-          ParseExpr;
+          ParseSetterValue(mpi);
           margSeq := AllocNode(AN_ARG);
           ASTLeft[margSeq] := CurASTNode;  { self, index..., value }
           ASTRight[mlastArg] := margSeq;
@@ -1473,11 +1490,12 @@ begin
           if mmi < 0 then Error('setter method not found: ' + methName);
           mpi := UMthProc_[mmi];
           Expect(tkAssign, ':=');
-          ParseExpr;
-          { Setter args: the value; MakeAccessorCall places Self. }
-          margSeq := AllocNode(AN_ARG);
-          ASTLeft[margSeq] := CurASTNode;   { value }
-          mcallNode := MakeAccessorCall(selfClassCi, mmi, mpi, selfNode, margSeq);
+          ParseSetterValue(mpi);
+          { Setter args: [index const], value; MakeAccessorCall places Self. }
+          margIdx := -1; mlastArg := -1;
+          PropIndexConstArg(pri, margIdx, mlastArg);
+          mcallNode := MakeAccessorCall(selfClassCi, mmi, mpi, selfNode,
+                         AccessorArgChain(margIdx, mlastArg, CurASTNode));
           Result := mcallNode;
           Exit;
         end
@@ -1548,9 +1566,12 @@ begin
           fails the same way for the same reason. }
         if mmi < 0 then Error('property getter method not found: ' + methName);
         mpi := UMthProc_[mmi];
-        mcallNode := MakeAccessorCall(selfClassCi, mmi, mpi, selfNode, -1);
+        margIdx := -1; mlastArg := -1;
+        PropIndexConstArg(pri, margIdx, mlastArg);
+        mcallNode := MakeAccessorCall(selfClassCi, mmi, mpi, selfNode, margIdx);
         tk := Procs[mpi].RetType;
         recName := REC_NONE;
+        if (tk = tyClass) or (tk = tyRecord) then recName := ProcRetRecId[mpi];
         node := mcallNode;
       end
       else
@@ -1837,7 +1858,7 @@ begin
               if cpIsAssign then
               begin
                 Expect(tkAssign, ':=');
-                ParseExpr;
+                ParseSetterValue(cpMpi);
                 cpArgs := AccessorArgChain(margIdx, mlastArg, CurASTNode);
               end
               else
@@ -2218,7 +2239,7 @@ begin
               Next;                                 { consume the `+=` token }
             end
             else Expect(tkAssign, ':=');
-            ParseExpr;
+            ParseSetterValue(mpi);
             if augPow or (augBin <> tkEOF) then
               CurASTNode := PyAugValue(augRead, CurASTNode, augBin, augPow);
             { Setter args: index..., value; MakeAccessorCall places Self. }
@@ -3448,7 +3469,7 @@ begin
             if UPropIsIndexed[pri] then ParsePropIndexArgs(margIdx, mlastArg)
             else PropIndexConstArg(pri, margIdx, mlastArg);
             Expect(tkAssign, ':=');
-            ParseExpr;
+            ParseSetterValue(mpi);
 
             { Setter args: [index...], value; MakeAccessorCall places Self. }
             mcallNode := MakeAccessorCall(mci, mmi, mpi, node,
@@ -3752,7 +3773,7 @@ begin
                   mexprNode := PyMakeFuncValue;
                   if mexprNode < 0 then
                   begin
-                    margIdx := FindSym(CurTok.SVal); Next;
+                    margIdx := NamedSym(CurTok.SVal); Next;
                     mexprNode := ParseLValueAST(margIdx, TokPos - 2);
                   end;
                 end;
@@ -3954,7 +3975,7 @@ begin
                   mexprNode := PyMakeFuncValue;
                   if mexprNode < 0 then
                   begin
-                    margIdx := FindSym(CurTok.SVal); Next;
+                    margIdx := NamedSym(CurTok.SVal); Next;
                     mexprNode := ParseLValueAST(margIdx, TokPos - 2);
                   end;
                 end;
@@ -4385,7 +4406,7 @@ begin
           mexprNode := PyMakeFuncValue;
           if mexprNode < 0 then
           begin
-            margIdx := FindSym(CurTok.SVal); Next;
+            margIdx := NamedSym(CurTok.SVal); Next;
             mexprNode := ParseLValueAST(margIdx, TokPos - 2);
           end;
         end;
@@ -6113,7 +6134,7 @@ begin
             if UPropIsIndexed[pri] then ParsePropIndexArgs(margIdx, lastA)
             else PropIndexConstArg(pri, margIdx, lastA);
             Expect(tkAssign, ':=');
-            ParseExpr;
+            ParseSetterValue(mpi);
             { Setter args: [index...], value; MakeAccessorCall places Self. }
             callN := MakeAccessorCall(ci, mmi, mpi, node,
                        AccessorArgChain(margIdx, lastA, CurASTNode));
@@ -6296,7 +6317,7 @@ begin
               end
               else
               begin
-                aIdx := FindSym(CurTok.SVal); Next;
+                aIdx := NamedSym(CurTok.SVal); Next;
                 aNode := ParseLValueAST(aIdx, TokPos - 2);
               end;
             end
@@ -6590,7 +6611,7 @@ begin
         dfIdxHead := -1; dfIdxTail := -1;
         ParsePropIndexArgs(dfIdxHead, dfIdxTail);   { consumes [ .. ] }
         Expect(tkAssign, ':=');
-        ParseExpr;
+        ParseSetterValue(dfMpi);
         { Setter args: [index...], value; MakeAccessorCall places Self, and it
           is the same builder the named arm uses — a virtual setter dispatches
           through its slot rather than being called directly. }

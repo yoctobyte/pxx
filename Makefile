@@ -21170,6 +21170,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_interface_and_abstract_methods_take_method_pointers26 | diff test/test_interface_and_abstract_methods_take_method_pointers.expected -
 	./$(COMPILER) test/test_a_nested_routine_takes_a_method_pointer_by_value.pas $(TESTTMP)/test_a_nested_routine_takes_a_method_pointer_by_value26 > /dev/null
 	$(TESTTMP)/test_a_nested_routine_takes_a_method_pointer_by_value26 | diff test/test_a_nested_routine_takes_a_method_pointer_by_value.expected -
+	./$(COMPILER) test/test_a_member_hides_a_global_of_the_same_name.pas $(TESTTMP)/test_a_member_hides_a_global_of_the_same_name26 > /dev/null
+	$(TESTTMP)/test_a_member_hides_a_global_of_the_same_name26 | diff test/test_a_member_hides_a_global_of_the_same_name.expected -
+	./$(COMPILER) test/test_a_member_hides_a_global_by_visibility.pas $(TESTTMP)/test_a_member_hides_a_global_by_visibility26 > /dev/null
+	$(TESTTMP)/test_a_member_hides_a_global_by_visibility26 | diff test/test_a_member_hides_a_global_by_visibility.expected -
+	./$(COMPILER) test/test_property_setters_convert_like_arguments.pas $(TESTTMP)/test_property_setters_convert_like_arguments26 > /dev/null
+	$(TESTTMP)/test_property_setters_convert_like_arguments26 | diff test/test_property_setters_convert_like_arguments.expected -
+	./$(COMPILER) test/test_arguments_convert_records_by_operator.pas $(TESTTMP)/test_arguments_convert_records_by_operator26 > /dev/null
+	$(TESTTMP)/test_arguments_convert_records_by_operator26 | diff test/test_arguments_convert_records_by_operator.expected -
+	./$(COMPILER) test/test_expressions_as_by_value_record_and_array_arguments.pas $(TESTTMP)/test_expressions_as_by_value_record_and_array_arguments26 > /dev/null
+	$(TESTTMP)/test_expressions_as_by_value_record_and_array_arguments26 | diff test/test_expressions_as_by_value_record_and_array_arguments.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
