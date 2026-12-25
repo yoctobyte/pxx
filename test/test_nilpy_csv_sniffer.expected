@@ -1,0 +1,50 @@
+'a,b,c\n1,2,3\n4,5,6\n' ',' '"' False False 0 '\r\n'
+[['a', 'b', 'c'], ['1', '2', '3'], ['4', '5', '6']]
+'a,b,c\n1,2,3\n4,5,6\n' True
+'name;age\nbob;3\nann;4' ';' '"' False False 0 '\r\n'
+[['name', 'age'], ['bob', '3'], ['ann', '44']]
+'name;age\nbob;3\nann;44\n' True
+'x\ty\n1\t2\n' '\t' '"' False False 0 '\r\n'
+[['x', 'y'], ['1', '2']]
+'x\ty\n1\t2\n' True
+"'a','b'\n'1','2'\n" ',' "'" False False 0 '\r\n'
+[['a', 'b'], ['1', '2']]
+"'a','b'\n'1','2'\n" True
+'"n, x"; "y"\n"1"; "2"' ';' '"' True False 0 '\r\n'
+[['n, x', 'y'], ['1', '2']]
+'"n, x"; "y"\n"1"; "2"\n' True
+'a b c\nd e f\n' ' ' '"' False False 0 '\r\n'
+[['a', 'b', 'c'], ['d', 'e', 'f']]
+'a b c\nd e f\n' False
+'a|b\n1|2\n3|4\n' '|' '"' False False 0 '\r\n'
+[['a', 'b'], ['1', '2'], ['3', '4']]
+'a|b\n1|2\n3|4\n' True
+'"he said ""hi""",2\n"' ',' '"' False True 0 '\r\n'
+[['he said "hi"', '2'], ['x', '3']]
+'"he said ""hi""",2\n"x",3\n' False
+'a, b, c\n1, 2, 3\n' ',' '"' True False 0 '\r\n'
+[['a', 'b', 'c'], ['1', '2', '3']]
+'a, b, c\n1, 2, 3\n' True
+'2024-01-02,3.5,x y\n2' ',' '"' False False 0 '\r\n'
+[['2024-01-02', '3.5', 'x y'], ['2024-02-03', '4.25', 'z w']]
+'2024-01-02,3.5,x y\n2024-02-03,4.25,z w\n' False
+'k:v\nq:w\n' ':' '"' False False 0 '\r\n'
+[['k', 'v'], ['q', 'w']]
+'k:v\nq:w\n' False
+'Name,Score,City\nAnna' ',' '"' False False 0 '\r\n'
+[['Name', 'Score', 'City'], ['Anna', '12', 'Rome'], ['Bo', '3', 'Oslo'], ['Cee', '44', 'Paris']]
+'Name,Score,City\nAnna,12,Rome\nBo,3,Oslo\nCee,44,Paris\n' True
+'1,2\n3,4\n' ',' '"' False False 0 '\r\n'
+[['1', '2'], ['3', '4']]
+'1,2\n3,4\n' False
+'abc\n' 'c' '"' False False 0 '\r\n'
+[['ab', '']]
+'abc\n' True
+Error Could not determine delimiter
+'id,name\n1,ab\n2,cd\n3,' ',' '"' False False 0 '\r\n'
+[['id', 'name'], ['1', 'ab'], ['2', 'cd'], ['3', 'ef']]
+'id,name\n1,ab\n2,cd\n3,ef\n' True
+'aa,bb\nab,cd\nef,gh\n' ',' '"' False False 0 '\r\n'
+[['aa', 'bb'], ['ab', 'cd'], ['ef', 'gh']]
+'aa,bb\nab,cd\nef,gh\n' False
+; , [',', '\t', ';', ' ', ':']

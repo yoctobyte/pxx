@@ -19,8 +19,6 @@ PROVIDED
 DELIBERATELY ABSENT
   total_ordering -- a CLASS decorator, which the compiler does itself, as it
   gives a bare `@f.register` the type of the annotation (PySubDispatch).
-  lru_cache(typed=True) is accepted and ignored. A cache key is the POSITIONAL
-  argument tuple: a cached function called with keywords is not supported.
 
 WHAT IT RESTS ON (2026-10-03): `obj(...)` taking the method argument list
 (`__call__(self, *args)`), a callable instance in a key= slot, `*args` and
@@ -46,16 +44,72 @@ def reduce(function, iterable, *initial):
     return value
 
 
+class _PlaceholderType:
+    """Stands for a positional argument that a partial leaves open."""
+
+    def __repr__(self):
+        return "Placeholder"
+
+
+Placeholder = _PlaceholderType()
+
+
 class partial:
-    def __init__(self, func, *args, **keywords):
+    def __init__(self, func: Any, /, *args, **keywords):
+        if not callable(func):
+            raise TypeError("the first argument must be callable")
+        if len(args) > 0 and args[-1] is Placeholder:
+            raise TypeError("trailing Placeholders are not allowed")
+        if isinstance(func, partial):
+            merged = dict(func.keywords)
+            merged.update(keywords)
+            args = func._place(args)
+            keywords = merged
+            func = func.func
         self.func = func
         self.args: tuple = args
         self.keywords: dict = keywords
+        self._open = 0
+        for a in args:
+            if a is Placeholder:
+                self._open += 1
 
-    def __call__(self, *args, **keywords):
+    def _place(self, more):
+        """self.args with the open places taken by more, and the rest behind."""
+        if self._open == 0:
+            return self.args + more
+        out = list(self.args)
+        k = 0
+        for i in range(len(out)):
+            if out[i] is Placeholder and k < len(more):
+                out[i] = more[k]
+                k += 1
+        return tuple(out) + more[k:]
+
+    def __call__(self, /, *args, **keywords):
+        if self._open > 0:
+            if len(args) < self._open:
+                raise TypeError("missing positional arguments in 'partial' call; "
+                                "expected at least " + str(self._open)
+                                + ", got " + str(len(args)))
+            args = self._place(args)
+        else:
+            args = self.args + args
+        if len(self.keywords) == 0:
+            if len(keywords) == 0:
+                return self.func(*args)
+            return self.func(*args, **keywords)
         kw = dict(self.keywords)
         kw.update(keywords)
-        return self.func(*self.args, *args, **kw)
+        return self.func(*args, **kw)
+
+    def __repr__(self):
+        parts = [repr(self.func)]
+        for a in self.args:
+            parts.append(repr(a))
+        for k in self.keywords:
+            parts.append(k + "=" + repr(self.keywords[k]))
+        return "functools.partial(" + ", ".join(parts) + ")"
 
 
 def update_wrapper(wrapper, wrapped, *rest, **kw):
@@ -80,17 +134,40 @@ class _CacheInfo:
                 + ", maxsize=" + str(self.maxsize) + ", currsize="
                 + str(self.currsize) + ")")
 
+    def __iter__(self):
+        return iter((self.hits, self.misses, self.maxsize, self.currsize))
+
+    def __getitem__(self, i: Any):
+        return (self.hits, self.misses, self.maxsize, self.currsize)[i]
+
+    def __len__(self):
+        return 4
+
+    def __eq__(self, other: Any):
+        return tuple(self) == tuple(other)
+
+    def _asdict(self):
+        return {"hits": self.hits, "misses": self.misses,
+                "maxsize": self.maxsize, "currsize": self.currsize}
+
+
+_KW = object()               # between the positional part of a key and the keywords
+
 
 class _LruCache:
-    def __init__(self, func, maxsize):
+    def __init__(self, func: Any, maxsize: Any, typed=False):
         self.func = func
+        self.__wrapped__ = func
         self.maxsize = maxsize
+        self.typed = typed
         self.cache = {}
         self.hits = 0
         self.misses = 0
 
-    def __call__(self, *args):
-        key = args
+    def __call__(self, /, *args, **kw):
+        key: Any = args
+        if len(kw) > 0 or self.typed:
+            key = self._key(args, kw)
         if key in self.cache:
             self.hits += 1
             value = self.cache[key]
@@ -99,7 +176,10 @@ class _LruCache:
                 self.cache[key] = value
             return value
         self.misses += 1
-        value = self.func(*args)
+        if len(kw) > 0:
+            value = self.func(*args, **kw)
+        else:
+            value = self.func(*args)
         if self.maxsize is not None and self.maxsize <= 0:
             return value
         self.cache[key] = value
@@ -107,8 +187,25 @@ class _LruCache:
             del self.cache[next(iter(self.cache))]
         return value
 
+    def _key(self, args, kw):
+        key = list(args)
+        if len(kw) > 0:
+            key.append(_KW)
+            for k in kw:
+                key.append(k)
+                key.append(kw[k])
+        if self.typed:
+            for a in args:
+                key.append(type(a))
+            for k in kw:
+                key.append(type(kw[k]))
+        return tuple(key)
+
     def cache_info(self):
         return _CacheInfo(self.hits, self.misses, self.maxsize, len(self.cache))
+
+    def cache_parameters(self):
+        return {"maxsize": self.maxsize, "typed": self.typed}
 
     def cache_clear(self):
         self.cache = {}
@@ -117,7 +214,7 @@ class _LruCache:
 
 
 def cache(func):
-    return _LruCache(func, None)
+    return pyfn_wraps(_LruCache(func, None), func)
 
 
 # a decorated method never gets here: the token pass makes a property of it
@@ -127,10 +224,13 @@ def cached_property(func):
 
 def lru_cache(maxsize: object = 128, typed=False):
     if callable(maxsize):
-        return _LruCache(maxsize, 128)
+        return pyfn_wraps(_LruCache(maxsize, 128, typed), maxsize)
 
     def deco(func):
-        return _LruCache(func, maxsize)
+        size: Any = maxsize
+        if size is not None and size < 0:
+            size = 0
+        return pyfn_wraps(_LruCache(func, size, typed), func)
     return deco
 
 
@@ -235,3 +335,22 @@ class _Dispatch:
 
 def singledispatch(func: Any) -> Any:
     return _Dispatch(func)
+
+
+class singledispatchmethod:
+    """A method that picks its body by the type of its first argument."""
+
+    def __init__(self, func: Any):
+        self.dispatcher = _Dispatch(func)
+        self.func = func
+
+    def register(self, cls: Any, method: Any = None) -> Any:
+        return self.dispatcher.register(cls, method)
+
+    def __call__(self, obj: Any, /, *args, **kw):
+        if not args:
+            raise TypeError("singledispatchmethod requires at least 1 positional argument")
+        f = self.dispatcher.dispatch(type(args[0]))
+        if kw:
+            return f(obj, *args, **kw)
+        return f(obj, *args)

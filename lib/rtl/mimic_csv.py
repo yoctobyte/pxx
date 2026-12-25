@@ -7,9 +7,10 @@ Written from the documented behaviour; test/test_nilpy_csv.npy compares it with
 CPython.
 
 A reader takes any iterable of lines (an open file, a list, a StringIO) and
-asks for the next line only when a row needs it. NOT HERE: `Sniffer`, and
+asks for the next line only when a row needs it. NOT HERE:
 `field_size_limit` is remembered but not enforced.
 """
+from typing import Any
 
 QUOTE_MINIMAL = 0
 QUOTE_ALL = 1
@@ -363,3 +364,194 @@ class DictWriter:
     def writerows(self, rowdicts):
         for r in rowdicts:
             self.writerow(r)
+
+
+class Sniffer:
+    """Guesses the format of a text: which delimiter, which quote."""
+
+    def __init__(self):
+        # when several would do
+        self.preferred = [",", "\t", ";", " ", ":"]
+
+    def sniff(self, sample, delimiters: Any = None) -> Any:
+        found: Any = self._by_quotes(sample, delimiters)
+        if found is None:
+            found = self._by_counts(sample, delimiters)
+        delim, skip, quote, doubled = found
+        if not delim:
+            raise Error("Could not determine delimiter")
+        d = Dialect()
+        d.delimiter = delim
+        d.skipinitialspace = skip
+        d.quotechar = quote if quote else '"'
+        d.doublequote = doubled
+        d.lineterminator = "\r\n"
+        d.quoting = QUOTE_MINIMAL
+        return d
+
+    def _by_quotes(self, sample, delimiters: Any) -> Any:
+        """Quoted fields show it: the character next to them is the delimiter."""
+        quotes = {}
+        delims = {}
+        spaces = 0
+        doubled = False
+        n = len(sample)
+        i = 0
+        while i < n:
+            q = sample[i]
+            if q != '"' and q != "'":
+                i += 1
+                continue
+            # a field begins here: at the start of a line or behind a delimiter
+            j = i
+            space = False
+            if j > 0 and sample[j - 1] == " " and j > 1 and not _wordish(sample[j - 2]) and sample[j - 2] not in "\"'":
+                space = True
+                j -= 1
+            before = "\n" if j == 0 else sample[j - 1]
+            if before != "\n" and (_wordish(before) or before in "\"'"):
+                i += 1
+                continue
+            # its end: a quote with a delimiter or the end of the line behind it
+            k = i + 1
+            two = False
+            end = -1
+            while k < n:
+                if sample[k] == q:
+                    if k + 1 < n and sample[k + 1] == q:
+                        two = True
+                        k += 2
+                        continue
+                    after = "\n" if k + 1 >= n else sample[k + 1]
+                    if after in "\r\n" or not _wordish(after):
+                        end = k
+                    break
+                k += 1
+            if end < 0:
+                i += 1
+                continue
+            after = "\n" if end + 1 >= n else sample[end + 1]
+            if after == "\r":
+                after = "\n"
+            if before != "\n" and after != "\n" and before != after:
+                i = end + 1
+                continue
+            quotes[q] = quotes.get(q, 0) + 1
+            doubled = doubled or two
+            c = before if before != "\n" else after
+            if c != "\n" and (delimiters is None or c in delimiters):
+                delims[c] = delims.get(c, 0) + 1
+                if before == "\n":
+                    space = end + 2 < n and sample[end + 2] == " "
+                if space:
+                    spaces += 1
+            i = end + 1
+        if not quotes:
+            return None
+        quote = max(quotes, key=quotes.get)
+        if not delims:
+            return ("", False, quote, doubled)
+        delim = max(delims, key=delims.get)
+        return (delim, delims[delim] == spaces, quote, doubled)
+
+    def _by_counts(self, sample, delimiters: Any) -> Any:
+        """The character that stands equally often on (nearly) every line."""
+        lines = [x for x in sample.split("\n") if x]
+        if not lines:
+            return ("", False, "", False)
+        counts = {}               # character -> how often on each line so far
+        seen = 0
+        cands: Any = {}
+        at = 0
+        while at < len(lines):
+            for line in lines[at:at + 10]:
+                here = {}
+                for c in line:
+                    if ord(c) < 127:
+                        here[c] = here.get(c, 0) + 1
+                for c in here:
+                    if c not in counts:
+                        counts[c] = {}
+                for c in counts:
+                    k = here.get(c, 0)
+                    counts[c][k] = counts[c].get(k, 0) + 1
+                seen += 1
+            at += 10
+            # a character first met on a later line was on none before it
+            modes = {}
+            for c in counts:
+                per: Any = dict(counts[c])
+                met = sum(per.values())
+                if met < seen:
+                    per[0] = per.get(0, 0) + seen - met
+                best = max(per, key=per.get)
+                modes[c] = (best, per[best] - (seen - per[best]))
+            cands = {}
+            level = 100
+            while level >= 90 and not cands:
+                for c in modes:
+                    often, sure = modes[c]
+                    if (often > 0 and sure > 0 and sure * 100 >= level * seen
+                            and (delimiters is None or c in delimiters)):
+                        cands[c] = (often, sure)
+                level -= 1
+            if len(cands) == 1:
+                for c in cands:
+                    return (c, self._spaced(lines[0], c), "", False)
+        if not cands:
+            return ("", False, "", False)
+        for c in self.preferred:
+            if c in cands:
+                return (c, self._spaced(lines[0], c), "", False)
+        top: Any = max([(cands[c], c) for c in cands])
+        return (top[1], self._spaced(lines[0], top[1]), "", False)
+
+    def _spaced(self, line, delim):
+        return line.count(delim) == line.count(delim + " ")
+
+    def has_header(self, sample):
+        """Does the first row differ from the kind of the columns below it?"""
+        rows = reader(sample.splitlines(True), self.sniff(sample))
+        header: Any = next(rows)
+        kinds = {}                # column -> "number" or a length
+        gone = {}
+        checked = 0
+        for row in rows:
+            if checked > 20:
+                break
+            checked += 1
+            if len(row) != len(header):
+                continue
+            for i in range(len(header)):
+                if i in gone:
+                    continue
+                kind: Any = "number" if _is_number(row[i]) else len(row[i])
+                if i not in kinds:
+                    kinds[i] = kind
+                elif kinds[i] != kind:
+                    del kinds[i]
+                    gone[i] = True
+        votes = 0
+        for i in range(len(header)):
+            if i in gone:
+                continue
+            if i not in kinds:        # no row to compare with
+                votes += 1
+                continue
+            if kinds[i] == "number":
+                votes += -1 if _is_number(header[i]) else 1
+            else:
+                votes += 1 if len(header[i]) != kinds[i] else -1
+        return votes > 0
+
+
+def _wordish(c):
+    return c.isalnum() or c == "_"
+
+
+def _is_number(s):
+    try:
+        complex(s)
+        return True
+    except ValueError:
+        return False

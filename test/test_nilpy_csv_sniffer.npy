@@ -1,0 +1,10 @@
+import csv, io
+sn = csv.Sniffer()
+S = ["a,b,c\n1,2,3\n4,5,6\n", "name;age\nbob;3\nann;44\n", "x\ty\n1\t2\n", "'a','b'\n'1','2'\n", '"n, x"; "y"\n"1"; "2"\n', "a b c\nd e f\n", "a|b\n1|2\n3|4\n",
+     '"he said ""hi""",2\n"x",3\n', "a, b, c\n1, 2, 3\n", "2024-01-02,3.5,x y\n2024-02-03,4.25,z w\n", "k:v\nq:w\n", "Name,Score,City\nAnna,12,Rome\nBo,3,Oslo\nCee,44,Paris\n", "1,2\n3,4\n", "abc\n", "", "id,name\n1,ab\n2,cd\n3,ef\n", "aa,bb\nab,cd\nef,gh\n"]
+for s in S:
+    try:
+        d = sn.sniff(s); print(repr(s[:20]), repr(d.delimiter), repr(d.quotechar), d.skipinitialspace, d.doublequote, d.quoting, repr(d.lineterminator)); print(list(csv.reader(io.StringIO(s), d)))
+        print(repr(s), sn.has_header(s))
+    except csv.Error as e: print("Error", e)
+print(sn.sniff("a,b;c\n1,2;3\n", ";").delimiter, sn.sniff("a,b;c\n1,2;3\n", delimiters=",;").delimiter, sn.preferred)

@@ -1,0 +1,28 @@
+import types
+from types import SimpleNamespace, MethodType, FunctionType, MappingProxyType
+def f(self, x, y=2): return (self.k, x, y)
+def g(): yield 1
+class A:
+    k = 5
+    def m(self): return 1
+    def __repr__(self): return "<A>"
+a = A(); b = MethodType(f, a)
+print(b(3), b(3, y=4), b(1, 2), type(b).__name__, b.__self__ is a, b.__func__ is f, b.__name__, b)
+a.g = types.MethodType(f, a); print(a.g(4), callable(b), isinstance(b, MethodType), isinstance(b, FunctionType))
+print(isinstance(f, types.FunctionType), isinstance(a.m, types.FunctionType), isinstance(a.m, MethodType), isinstance(lambda: 1, types.LambdaType), isinstance(3, FunctionType))
+print(isinstance(g(), types.GeneratorType), isinstance([1], types.GeneratorType), isinstance([].append, types.BuiltinMethodType), isinstance(None, types.NoneType))
+print(MethodType(lambda s, *r, **k: (s, r, k), 7)(1, 2, z=3), list(map(MethodType(lambda s, v: s * v, 3), [1, 2])))
+for bad in (lambda: MethodType(f, None), lambda: MethodType(3, a)):
+    try: bad()
+    except TypeError as e: print(e)
+d = {"a": 1}; p = MappingProxyType(d); d["b"] = 2
+print(p["b"], len(p), list(p), p, repr(p), "a" in p, p.get("z", 9), p == {"a": 1, "b": 2}, p | {"c": 3}, dict(p), sorted(p.items()))
+try: p["x"] = 1
+except TypeError as e: print(e)
+m = types.ModuleType("conf", "docs"); m.port = 80; print(m.__name__, m.port, m.__doc__, m)
+n = SimpleNamespace(a=1, b="x"); n.c = 3; print(n, n == SimpleNamespace(a=1, b="x", c=3)); print(SimpleNamespace({"q": 1}, r=2))
+print(isinstance(3, types.CodeType), types.FunctionType is type(f), types.NoneType is type(None))
+class T:
+    def __init__(self): self.handlers = {"x": MethodType(f, self)}
+    k = "tk"
+print(T().handlers["x"]("p"))

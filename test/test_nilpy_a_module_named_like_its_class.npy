@@ -1,0 +1,10 @@
+import named_like_its_class
+print(named_like_its_class.two(), named_like_its_class.getn(), named_like_its_class.d())
+named_like_its_class.setn(5); print(named_like_its_class.getn(), named_like_its_class.area(1), named_like_its_class.s.n, named_like_its_class.Sub(4).n)
+g = named_like_its_class.Named_Like_Its_Class.getn; h = named_like_its_class.area; print(g(named_like_its_class.s), h(2), list(map(named_like_its_class.Named_Like_Its_Class.getn, [named_like_its_class.s])))
+del named_like_its_class.s.gone; print(named_like_its_class.s.gone, getattr(named_like_its_class, "area")(4), hasattr(named_like_its_class, "Named_Like_Its_Class"), hasattr(named_like_its_class, "nope"))
+class H:
+    def __init__(self): self.s = named_like_its_class.Named_Like_Its_Class(2); self.t = self
+    def f(self): del self.s.gone; return self.s.gone
+h = H(); print(h.f()); del h.s.gone; h.t.s.k = 5; print(h.s.k); del h.t.s.k; print(hasattr(h.s, "k"))
+x = named_like_its_class.s; del x.gone; print(x.gone)

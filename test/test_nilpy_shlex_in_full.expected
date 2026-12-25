@@ -1,0 +1,653 @@
+{} 'a b c' [('a', 1), ('b', 1), ('c', 1)]
+{} "x = 'it s' # note\ny=2" [('x', 1), ('=', 1), ("'it s'", 1), ('y', 2), ('=', 2), ('2', 2)]
+{} 'say "hi \\"you\\"" now' [('say', 1), ('"hi \\"', 1), ('you', 1), ('\\', 1), ('""', 1), ('now', 1)]
+{} 'a#b c' [('a', 2)]
+{} 'f(a,b);g|h&&i>o' [('f', 1), ('(', 1), ('a', 1), (',', 1), ('b', 1), (')', 1), (';', 1), ('g', 1), ('|', 1), ('h', 1), ('&', 1), ('&', 1), ('i', 1), ('>', 1), ('o', 1)]
+{} 'a\\ b c' [('a', 1), ('\\', 1), ('b', 1), ('c', 1)]
+{} "''" [("''", 1)]
+{} "'' x" [("''", 1), ('x', 1)]
+{} '"a"b "c"' [('"a"', 1), ('b', 1), ('"c"', 1)]
+{} 'a"b c" d' [('a"b', 1), ('c"', 1), ('d', 1)]
+{} 'ünï côde' [('ü', 1), ('n', 1), ('ï', 1), ('c', 1), ('ô', 1), ('de', 1)]
+{} 'a-b/c.d *.py ~/x' [('a', 1), ('-', 1), ('b', 1), ('/', 1), ('c', 1), ('.', 1), ('d', 1), ('*', 1), ('.', 1), ('py', 1), ('~', 1), ('/', 1), ('x', 1)]
+{} 'one\n\n two\n' [('one', 2), ('two', 4)]
+{} '' []
+{} '  ' []
+{} 'a;b' [('a', 1), (';', 1), ('b', 1)]
+{} '#only' []
+{} 'é=ß' [('é', 1), ('=', 1), ('ß', 1)]
+{} "x''y" [("x''y", 1)]
+{'posix': True} 'a b c' [('a', 1), ('b', 1), ('c', 1)]
+{'posix': True} "x = 'it s' # note\ny=2" [('x', 1), ('=', 1), ('it s', 1), ('y', 2), ('=', 2), ('2', 2)]
+{'posix': True} 'say "hi \\"you\\"" now' [('say', 1), ('hi "you"', 1), ('now', 1)]
+{'posix': True} 'a#b c' [('a', 2)]
+{'posix': True} 'f(a,b);g|h&&i>o' [('f', 1), ('(', 1), ('a', 1), (',', 1), ('b', 1), (')', 1), (';', 1), ('g', 1), ('|', 1), ('h', 1), ('&', 1), ('&', 1), ('i', 1), ('>', 1), ('o', 1)]
+{'posix': True} 'a\\ b c' [('a b', 1), ('c', 1)]
+{'posix': True} "''" [('', 1)]
+{'posix': True} "'' x" [('', 1), ('x', 1)]
+{'posix': True} '"a"b "c"' [('ab', 1), ('c', 1)]
+{'posix': True} 'a"b c" d' [('ab c', 1), ('d', 1)]
+{'posix': True} 'ünï côde' [('ünï', 1), ('côde', 1)]
+{'posix': True} 'a-b/c.d *.py ~/x' [('a', 1), ('-', 1), ('b', 1), ('/', 1), ('c', 1), ('.', 1), ('d', 1), ('*', 1), ('.', 1), ('py', 1), ('~', 1), ('/', 1), ('x', 1)]
+{'posix': True} 'one\n\n two\n' [('one', 2), ('two', 4)]
+{'posix': True} '' []
+{'posix': True} '  ' []
+{'posix': True} 'a;b' [('a', 1), (';', 1), ('b', 1)]
+{'posix': True} '#only' []
+{'posix': True} 'é=ß' [('é', 1), ('=', 1), ('ß', 1)]
+{'posix': True} "x''y" [('xy', 1)]
+{'posix': True, 'punctuation_chars': True} 'a b c' [('a', 1), ('b', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': True} "x = 'it s' # note\ny=2" [('x', 1), ('=', 1), ('it s', 1), ('y=2', 2)]
+{'posix': True, 'punctuation_chars': True} 'say "hi \\"you\\"" now' [('say', 1), ('hi "you"', 1), ('now', 1)]
+{'posix': True, 'punctuation_chars': True} 'a#b c' [('a', 2)]
+{'posix': True, 'punctuation_chars': True} 'f(a,b);g|h&&i>o' [('f', 1), ('(', 1), ('a', 1), (',', 1), ('b', 1), (');', 1), ('g', 1), ('|', 1), ('h', 1), ('&&', 1), ('i', 1), ('>', 1), ('o', 1)]
+{'posix': True, 'punctuation_chars': True} 'a\\ b c' [('a b', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': True} "''" [('', 1)]
+{'posix': True, 'punctuation_chars': True} "'' x" [('', 1), ('x', 1)]
+{'posix': True, 'punctuation_chars': True} '"a"b "c"' [('ab', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': True} 'a"b c" d' [('ab c', 1), ('d', 1)]
+{'posix': True, 'punctuation_chars': True} 'ünï côde' [('ünï', 1), ('côde', 1)]
+{'posix': True, 'punctuation_chars': True} 'a-b/c.d *.py ~/x' [('a-b/c.d', 1), ('*.py', 1), ('~/x', 1)]
+{'posix': True, 'punctuation_chars': True} 'one\n\n two\n' [('one', 2), ('two', 4)]
+{'posix': True, 'punctuation_chars': True} '' []
+{'posix': True, 'punctuation_chars': True} '  ' []
+{'posix': True, 'punctuation_chars': True} 'a;b' [('a', 1), (';', 1), ('b', 1)]
+{'posix': True, 'punctuation_chars': True} '#only' []
+{'posix': True, 'punctuation_chars': True} 'é=ß' [('é=ß', 1)]
+{'posix': True, 'punctuation_chars': True} "x''y" [('xy', 1)]
+{'punctuation_chars': True} 'a b c' [('a', 1), ('b', 1), ('c', 1)]
+{'punctuation_chars': True} "x = 'it s' # note\ny=2" [('x', 1), ('=', 1), ("'it s'", 1), ('y=2', 2)]
+{'punctuation_chars': True} 'say "hi \\"you\\"" now' [('say', 1), ('"hi \\"', 1), ('you', 1), ('\\', 1), ('""', 1), ('now', 1)]
+{'punctuation_chars': True} 'a#b c' [('a', 2)]
+{'punctuation_chars': True} 'f(a,b);g|h&&i>o' [('f', 1), ('(', 1), ('a', 1), (',', 1), ('b', 1), (');', 1), ('g', 1), ('|', 1), ('h', 1), ('&&', 1), ('i', 1), ('>', 1), ('o', 1)]
+{'punctuation_chars': True} 'a\\ b c' [('a', 1), ('\\', 1), ('b', 1), ('c', 1)]
+{'punctuation_chars': True} "''" [("''", 1)]
+{'punctuation_chars': True} "'' x" [("''", 1), ('x', 1)]
+{'punctuation_chars': True} '"a"b "c"' [('"a"', 1), ('b', 1), ('"c"', 1)]
+{'punctuation_chars': True} 'a"b c" d' [('a"b', 1), ('c"', 1), ('d', 1)]
+{'punctuation_chars': True} 'ünï côde' [('ü', 1), ('n', 1), ('ï', 1), ('c', 1), ('ô', 1), ('de', 1)]
+{'punctuation_chars': True} 'a-b/c.d *.py ~/x' [('a-b/c.d', 1), ('*.py', 1), ('~/x', 1)]
+{'punctuation_chars': True} 'one\n\n two\n' [('one', 2), ('two', 4)]
+{'punctuation_chars': True} '' []
+{'punctuation_chars': True} '  ' []
+{'punctuation_chars': True} 'a;b' [('a', 1), (';', 1), ('b', 1)]
+{'punctuation_chars': True} '#only' []
+{'punctuation_chars': True} 'é=ß' [('é', 1), ('=', 1), ('ß', 1)]
+{'punctuation_chars': True} "x''y" [("x''y", 1)]
+{'posix': True, 'punctuation_chars': '='} 'a b c' [('a', 1), ('b', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': '='} "x = 'it s' # note\ny=2" [('x', 1), ('=', 1), ('it s', 1), ('y', 2), ('=', 2), ('2', 2)]
+{'posix': True, 'punctuation_chars': '='} 'say "hi \\"you\\"" now' [('say', 1), ('hi "you"', 1), ('now', 1)]
+{'posix': True, 'punctuation_chars': '='} 'a#b c' [('a', 2)]
+{'posix': True, 'punctuation_chars': '='} 'f(a,b);g|h&&i>o' [('f', 1), ('(', 1), ('a', 1), (',', 1), ('b', 1), (')', 1), (';', 1), ('g', 1), ('|', 1), ('h', 1), ('&', 1), ('&', 1), ('i', 1), ('>', 1), ('o', 1)]
+{'posix': True, 'punctuation_chars': '='} 'a\\ b c' [('a b', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': '='} "''" [('', 1)]
+{'posix': True, 'punctuation_chars': '='} "'' x" [('', 1), ('x', 1)]
+{'posix': True, 'punctuation_chars': '='} '"a"b "c"' [('ab', 1), ('c', 1)]
+{'posix': True, 'punctuation_chars': '='} 'a"b c" d' [('ab c', 1), ('d', 1)]
+{'posix': True, 'punctuation_chars': '='} 'ünï côde' [('ünï', 1), ('côde', 1)]
+{'posix': True, 'punctuation_chars': '='} 'a-b/c.d *.py ~/x' [('a-b/c.d', 1), ('*.py', 1), ('~/x', 1)]
+{'posix': True, 'punctuation_chars': '='} 'one\n\n two\n' [('one', 2), ('two', 4)]
+{'posix': True, 'punctuation_chars': '='} '' []
+{'posix': True, 'punctuation_chars': '='} '  ' []
+{'posix': True, 'punctuation_chars': '='} 'a;b' [('a', 1), (';', 1), ('b', 1)]
+{'posix': True, 'punctuation_chars': '='} '#only' []
+{'posix': True, 'punctuation_chars': '='} 'é=ß' [('é', 1), ('=', 1), ('ß', 1)]
+{'posix': True, 'punctuation_chars': '='} "x''y" [('xy', 1)]
+'a b c' True True ['a', 'b', 'c']
+'a b c' True False ['a', 'b', 'c']
+'a b c' False True ['a', 'b', 'c']
+'a b c' False False ['a', 'b', 'c']
+"x = 'it s' # note\ny=2" True True ['x', '=', 'it s', 'y=2']
+"x = 'it s' # note\ny=2" True False ['x', '=', 'it s', '#', 'note', 'y=2']
+"x = 'it s' # note\ny=2" False True ['x', '=', "'it s'", 'y=2']
+"x = 'it s' # note\ny=2" False False ['x', '=', "'it s'", '#', 'note', 'y=2']
+'say "hi \\"you\\"" now' True True ['say', 'hi "you"', 'now']
+'say "hi \\"you\\"" now' True False ['say', 'hi "you"', 'now']
+'say "hi \\"you\\"" now' False True ['say', '"hi \\"', 'you\\""', 'now']
+'say "hi \\"you\\"" now' False False ['say', '"hi \\"', 'you\\""', 'now']
+'a#b c' True True ['a']
+'a#b c' True False ['a#b', 'c']
+'a#b c' False True ['a']
+'a#b c' False False ['a#b', 'c']
+'f(a,b);g|h&&i>o' True True ['f(a,b);g|h&&i>o']
+'f(a,b);g|h&&i>o' True False ['f(a,b);g|h&&i>o']
+'f(a,b);g|h&&i>o' False True ['f(a,b);g|h&&i>o']
+'f(a,b);g|h&&i>o' False False ['f(a,b);g|h&&i>o']
+'a\\ b c' True True ['a b', 'c']
+'a\\ b c' True False ['a b', 'c']
+'a\\ b c' False True ['a\\', 'b', 'c']
+'a\\ b c' False False ['a\\', 'b', 'c']
+"''" True True ['']
+"''" True False ['']
+"''" False True ["''"]
+"''" False False ["''"]
+"'' x" True True ['', 'x']
+"'' x" True False ['', 'x']
+"'' x" False True ["''", 'x']
+"'' x" False False ["''", 'x']
+'"a"b "c"' True True ['ab', 'c']
+'"a"b "c"' True False ['ab', 'c']
+'"a"b "c"' False True ['"a"', 'b', '"c"']
+'"a"b "c"' False False ['"a"', 'b', '"c"']
+'a"b c" d' True True ['ab c', 'd']
+'a"b c" d' True False ['ab c', 'd']
+'a"b c" d' False True ['a"b', 'c"', 'd']
+'a"b c" d' False False ['a"b', 'c"', 'd']
+'ünï côde' True True ['ünï', 'côde']
+'ünï côde' True False ['ünï', 'côde']
+'ünï côde' False True ['ünï', 'côde']
+'ünï côde' False False ['ünï', 'côde']
+'a-b/c.d *.py ~/x' True True ['a-b/c.d', '*.py', '~/x']
+'a-b/c.d *.py ~/x' True False ['a-b/c.d', '*.py', '~/x']
+'a-b/c.d *.py ~/x' False True ['a-b/c.d', '*.py', '~/x']
+'a-b/c.d *.py ~/x' False False ['a-b/c.d', '*.py', '~/x']
+'one\n\n two\n' True True ['one', 'two']
+'one\n\n two\n' True False ['one', 'two']
+'one\n\n two\n' False True ['one', 'two']
+'one\n\n two\n' False False ['one', 'two']
+'' True True []
+'' True False []
+'' False True []
+'' False False []
+'  ' True True []
+'  ' True False []
+'  ' False True []
+'  ' False False []
+'a;b' True True ['a;b']
+'a;b' True False ['a;b']
+'a;b' False True ['a;b']
+'a;b' False False ['a;b']
+'#only' True True []
+'#only' True False ['#only']
+'#only' False True []
+'#only' False False ['#only']
+'é=ß' True True ['é=ß']
+'é=ß' True False ['é=ß']
+'é=ß' False True ['é=ß']
+'é=ß' False False ['é=ß']
+"x''y" True True ['xy']
+"x''y" True False ['xy']
+"x''y" False True ["x''y"]
+"x''y" False False ["x''y"]
+['zz', 'a', 'b', 'c'] "f.cfg", line 1:  '' "q", line 7: 
+['k:', 'v', '#', 'c', 'q'] None None
+0 '"\\\n|a;\'\na ' 0 False No closing quotation 3
+0 '"\\\n|a;\'\na ' 0 True No closing quotation 3
+0 '"\\\n|a;\'\na ' 1 False No closing quotation 3
+0 '"\\\n|a;\'\na ' 1 True No closing quotation 3
+0 '"\\\n|a;\'\na ' 2 False No closing quotation 3
+0 '"\\\n|a;\'\na ' 2 True No closing quotation 3
+0 '"\\\n|a;\'\na ' 1 False No closing quotation 3
+0 '"\\\n|a;\'\na ' 1 True No closing quotation 3
+No closing quotation
+No closing quotation
+No closing quotation
+No closing quotation
+1 '\\;' 0 False ['\\', ';'] 1
+1 '\\;' 0 True ['\\;'] 1
+1 '\\;' 1 False [';'] 1
+1 '\\;' 1 True [';'] 1
+1 '\\;' 2 False [';'] 1
+1 '\\;' 2 True [';'] 1
+1 '\\;' 1 False ['\\', ';'] 1
+1 '\\;' 1 True ['\\', ';'] 1
+[';']
+[';']
+['\\;']
+['\\;']
+2 '#|b(' 0 False [] 2
+2 '#|b(' 0 True [] 2
+2 '#|b(' 1 False [] 2
+2 '#|b(' 1 True [] 2
+2 '#|b(' 2 False [] 2
+2 '#|b(' 2 True [] 2
+2 '#|b(' 1 False [] 2
+2 '#|b(' 1 True [] 2
+[]
+['#|b(']
+[]
+['#|b(']
+3 'a\'#"' 0 False ["a'"] 2
+3 'a\'#"' 0 True ["a'"] 2
+3 'a\'#"' 1 False No closing quotation 1
+3 'a\'#"' 1 True No closing quotation 1
+3 'a\'#"' 2 False No closing quotation 1
+3 'a\'#"' 2 True No closing quotation 1
+3 'a\'#"' 1 False ["a'"] 2
+3 'a\'#"' 1 True ["a'"] 2
+No closing quotation
+No closing quotation
+["a'"]
+['a\'#"']
+4 '# b' 0 False [] 2
+4 '# b' 0 True [] 2
+4 '# b' 1 False [] 2
+4 '# b' 1 True [] 2
+4 '# b' 2 False [] 2
+4 '# b' 2 True [] 2
+4 '# b' 1 False [] 2
+4 '# b' 1 True [] 2
+[]
+['#', 'b']
+[]
+['#', 'b']
+5 '((;' 0 False ['(', '(', ';'] 1
+5 '((;' 0 True ['((;'] 1
+5 '((;' 1 False ['(', '(', ';'] 1
+5 '((;' 1 True ['((;'] 1
+5 '((;' 2 False ['((;'] 1
+5 '((;' 2 True ['((;'] 1
+5 '((;' 1 False ['(', '(', ';'] 1
+5 '((;' 1 True ['((', ';'] 1
+['((;']
+['((;']
+['((;']
+['((;']
+6 ' aa' 0 False ['aa'] 1
+6 ' aa' 0 True ['aa'] 1
+6 ' aa' 1 False ['aa'] 1
+6 ' aa' 1 True ['aa'] 1
+6 ' aa' 2 False ['aa'] 1
+6 ' aa' 2 True ['aa'] 1
+6 ' aa' 1 False ['aa'] 1
+6 ' aa' 1 True ['aa'] 1
+['aa']
+['aa']
+['aa']
+['aa']
+7 '\'  "' 0 False No closing quotation 1
+7 '\'  "' 0 True No closing quotation 1
+7 '\'  "' 1 False No closing quotation 1
+7 '\'  "' 1 True No closing quotation 1
+7 '\'  "' 2 False No closing quotation 1
+7 '\'  "' 2 True No closing quotation 1
+7 '\'  "' 1 False No closing quotation 1
+7 '\'  "' 1 True No closing quotation 1
+No closing quotation
+No closing quotation
+No closing quotation
+No closing quotation
+8 "'|\n\n' " 0 False ["'|\n\n'"] 3
+8 "'|\n\n' " 0 True ["'|\n\n'"] 3
+8 "'|\n\n' " 1 False ['|\n\n'] 3
+8 "'|\n\n' " 1 True ['|\n\n'] 3
+8 "'|\n\n' " 2 False ['|\n\n'] 3
+8 "'|\n\n' " 2 True ['|\n\n'] 3
+8 "'|\n\n' " 1 False ["'|\n\n'"] 3
+8 "'|\n\n' " 1 True ["'|\n\n'"] 3
+['|\n\n']
+['|\n\n']
+["'|\n\n'"]
+["'|\n\n'"]
+9 '\'#"a\\#  "b\\"' 0 False No closing quotation 1
+9 '\'#"a\\#  "b\\"' 0 True No closing quotation 1
+9 '\'#"a\\#  "b\\"' 1 False No closing quotation 1
+9 '\'#"a\\#  "b\\"' 1 True No closing quotation 1
+9 '\'#"a\\#  "b\\"' 2 False No closing quotation 1
+9 '\'#"a\\#  "b\\"' 2 True No closing quotation 1
+9 '\'#"a\\#  "b\\"' 1 False No closing quotation 1
+9 '\'#"a\\#  "b\\"' 1 True No closing quotation 1
+No closing quotation
+No closing quotation
+No closing quotation
+No closing quotation
+10 '(a(\n\\b"\\";' 0 False No closing quotation 2
+10 '(a(\n\\b"\\";' 0 True ['(a(', '\\b"\\";'] 2
+10 '(a(\n\\b"\\";' 1 False No closing quotation 2
+10 '(a(\n\\b"\\";' 1 True No closing quotation 2
+10 '(a(\n\\b"\\";' 2 False No closing quotation 2
+10 '(a(\n\\b"\\";' 2 True No closing quotation 2
+10 '(a(\n\\b"\\";' 1 False No closing quotation 2
+10 '(a(\n\\b"\\";' 1 True ['(a(', '\\b"\\"', ';'] 2
+No closing quotation
+No closing quotation
+['(a(', '\\b"\\";']
+['(a(', '\\b"\\";']
+11 '\\ ;; a"a\\#a|' 0 False ['\\', ';', ';', 'a"a', '\\'] 2
+11 '\\ ;; a"a\\#a|' 0 True ['\\', ';;', 'a"a\\'] 2
+11 '\\ ;; a"a\\#a|' 1 False No closing quotation 1
+11 '\\ ;; a"a\\#a|' 1 True No closing quotation 1
+11 '\\ ;; a"a\\#a|' 2 False No closing quotation 1
+11 '\\ ;; a"a\\#a|' 2 True No closing quotation 1
+11 '\\ ;; a"a\\#a|' 1 False ['\\', ';;', 'a"a', '\\'] 2
+11 '\\ ;; a"a\\#a|' 1 True ['\\', ';;', 'a"a\\'] 2
+No closing quotation
+No closing quotation
+['\\', ';;', 'a"a\\']
+['\\', ';;', 'a"a\\#a|']
+12 '\\#(a;a ' 0 False ['\\'] 2
+12 '\\#(a;a ' 0 True ['\\'] 2
+12 '\\#(a;a ' 1 False ['#', '(', 'a', ';', 'a'] 1
+12 '\\#(a;a ' 1 True ['#(a;a'] 1
+12 '\\#(a;a ' 2 False ['#', '(', 'a', ';', 'a'] 1
+12 '\\#(a;a ' 2 True ['#', '(', 'a', ';', 'a'] 1
+12 '\\#(a;a ' 1 False ['\\'] 2
+12 '\\#(a;a ' 1 True ['\\'] 2
+['#(a;a']
+['#(a;a']
+['\\']
+['\\#(a;a']
+13 '\'b\';\\|\\|";' 0 False No closing quotation 1
+13 '\'b\';\\|\\|";' 0 True ["'b'", ';\\|\\|";'] 1
+13 '\'b\';\\|\\|";' 1 False No closing quotation 1
+13 '\'b\';\\|\\|";' 1 True No closing quotation 1
+13 '\'b\';\\|\\|";' 2 False No closing quotation 1
+13 '\'b\';\\|\\|";' 2 True No closing quotation 1
+13 '\'b\';\\|\\|";' 1 False No closing quotation 1
+13 '\'b\';\\|\\|";' 1 True No closing quotation 1
+No closing quotation
+No closing quotation
+["'b'", ';\\|\\|";']
+["'b'", ';\\|\\|";']
+14 '(\\' 0 False ['(', '\\'] 1
+14 '(\\' 0 True ['(\\'] 1
+14 '(\\' 1 False No escaped character 1
+14 '(\\' 1 True No escaped character 1
+14 '(\\' 2 False No escaped character 1
+14 '(\\' 2 True No escaped character 1
+14 '(\\' 1 False ['(', '\\'] 1
+14 '(\\' 1 True ['(\\'] 1
+No escaped character
+No escaped character
+['(\\']
+['(\\']
+15 "a#b'\\" 0 False ['a'] 2
+15 "a#b'\\" 0 True ['a'] 2
+15 "a#b'\\" 1 False ['a'] 2
+15 "a#b'\\" 1 True ['a'] 2
+15 "a#b'\\" 2 False ['a'] 2
+15 "a#b'\\" 2 True ['a'] 2
+15 "a#b'\\" 1 False ['a'] 2
+15 "a#b'\\" 1 True ['a'] 2
+['a']
+No closing quotation
+['a']
+["a#b'\\"]
+16 '(\\ \\"|b"\n' 0 False ['(', '\\', '\\', '"|b"'] 2
+16 '(\\ \\"|b"\n' 0 True ['(\\', '\\"|b"'] 2
+16 '(\\ \\"|b"\n' 1 False No closing quotation 2
+16 '(\\ \\"|b"\n' 1 True No closing quotation 2
+16 '(\\ \\"|b"\n' 2 False No closing quotation 2
+16 '(\\ \\"|b"\n' 2 True No closing quotation 2
+16 '(\\ \\"|b"\n' 1 False ['(', '\\', '\\', '"|b"'] 2
+16 '(\\ \\"|b"\n' 1 True ['(\\', '\\"', '|', 'b"'] 2
+No closing quotation
+No closing quotation
+['(\\', '\\"|b"']
+['(\\', '\\"|b"']
+17 '" b\n "' 0 False ['" b\n "'] 2
+17 '" b\n "' 0 True ['" b\n "'] 2
+17 '" b\n "' 1 False [' b\n '] 2
+17 '" b\n "' 1 True [' b\n '] 2
+17 '" b\n "' 2 False [' b\n '] 2
+17 '" b\n "' 2 True [' b\n '] 2
+17 '" b\n "' 1 False ['" b\n "'] 2
+17 '" b\n "' 1 True ['" b\n "'] 2
+[' b\n ']
+[' b\n ']
+['" b\n "']
+['" b\n "']
+18 " ab(|#a'" 0 False ['ab', '(', '|'] 2
+18 " ab(|#a'" 0 True ['ab(|'] 2
+18 " ab(|#a'" 1 False ['ab', '(', '|'] 2
+18 " ab(|#a'" 1 True ['ab(|'] 2
+18 " ab(|#a'" 2 False ['ab', '(|'] 2
+18 " ab(|#a'" 2 True ['ab', '(|'] 2
+18 " ab(|#a'" 1 False ['ab', '(', '|'] 2
+18 " ab(|#a'" 1 True ['ab(', '|'] 2
+['ab(|']
+No closing quotation
+['ab(|']
+["ab(|#a'"]
+19 '(\\";\n# a\na;\\' 0 False No closing quotation 3
+19 '(\\";\n# a\na;\\' 0 True ['(\\";', 'a;\\'] 3
+19 '(\\";\n# a\na;\\' 1 False No escaped character 3
+19 '(\\";\n# a\na;\\' 1 True No escaped character 3
+19 '(\\";\n# a\na;\\' 2 False No escaped character 3
+19 '(\\";\n# a\na;\\' 2 True No escaped character 3
+19 '(\\";\n# a\na;\\' 1 False No closing quotation 3
+19 '(\\";\n# a\na;\\' 1 True ['(\\"', ';', 'a', ';', '\\'] 3
+No escaped character
+No escaped character
+['(\\";', 'a;\\']
+['(\\";', '#', 'a', 'a;\\']
+20 ' ( \n' 0 False ['('] 2
+20 ' ( \n' 0 True ['('] 2
+20 ' ( \n' 1 False ['('] 2
+20 ' ( \n' 1 True ['('] 2
+20 ' ( \n' 2 False ['('] 2
+20 ' ( \n' 2 True ['('] 2
+20 ' ( \n' 1 False ['('] 2
+20 ' ( \n' 1 True ['('] 2
+['(']
+['(']
+['(']
+['(']
+21 'b #\\ a#' 0 False ['b'] 2
+21 'b #\\ a#' 0 True ['b'] 2
+21 'b #\\ a#' 1 False ['b'] 2
+21 'b #\\ a#' 1 True ['b'] 2
+21 'b #\\ a#' 2 False ['b'] 2
+21 'b #\\ a#' 2 True ['b'] 2
+21 'b #\\ a#' 1 False ['b'] 2
+21 'b #\\ a#' 1 True ['b'] 2
+['b']
+['b', '# a#']
+['b']
+['b', '#\\', 'a#']
+22 ' ;( |' 0 False [';', '(', '|'] 1
+22 ' ;( |' 0 True [';(', '|'] 1
+22 ' ;( |' 1 False [';', '(', '|'] 1
+22 ' ;( |' 1 True [';(', '|'] 1
+22 ' ;( |' 2 False [';(', '|'] 1
+22 ' ;( |' 2 True [';(', '|'] 1
+22 ' ;( |' 1 False [';', '(', '|'] 1
+22 ' ;( |' 1 True [';', '(', '|'] 1
+[';(', '|']
+[';(', '|']
+[';(', '|']
+[';(', '|']
+23 ';\\;"";# ' 0 False [';', '\\', ';', '""', ';'] 2
+23 ';\\;"";# ' 0 True [';\\;"";'] 2
+23 ';\\;"";# ' 1 False [';', ';', ';'] 2
+23 ';\\;"";# ' 1 True [';;;'] 2
+23 ';\\;"";# ' 2 False [';', ';', ';'] 2
+23 ';\\;"";# ' 2 True [';', ';', ';'] 2
+23 ';\\;"";# ' 1 False [';', '\\', ';', '""', ';'] 2
+23 ';\\;"";# ' 1 True [';', '\\', ';', '""', ';'] 2
+[';;;']
+[';;;#']
+[';\\;"";']
+[';\\;"";#']
+24 '#|' 0 False [] 2
+24 '#|' 0 True [] 2
+24 '#|' 1 False [] 2
+24 '#|' 1 True [] 2
+24 '#|' 2 False [] 2
+24 '#|' 2 True [] 2
+24 '#|' 1 False [] 2
+24 '#|' 1 True [] 2
+[]
+['#|']
+[]
+['#|']
+25 '\n;\\' 0 False [';', '\\'] 2
+25 '\n;\\' 0 True [';\\'] 2
+25 '\n;\\' 1 False No escaped character 2
+25 '\n;\\' 1 True No escaped character 2
+25 '\n;\\' 2 False No escaped character 2
+25 '\n;\\' 2 True No escaped character 2
+25 '\n;\\' 1 False [';', '\\'] 2
+25 '\n;\\' 1 True [';', '\\'] 2
+No escaped character
+No escaped character
+[';\\']
+[';\\']
+26 'b;"' 0 False No closing quotation 1
+26 'b;"' 0 True ['b;"'] 1
+26 'b;"' 1 False No closing quotation 1
+26 'b;"' 1 True No closing quotation 1
+26 'b;"' 2 False No closing quotation 1
+26 'b;"' 2 True No closing quotation 1
+26 'b;"' 1 False No closing quotation 1
+26 'b;"' 1 True No closing quotation 1
+No closing quotation
+No closing quotation
+['b;"']
+['b;"']
+27 '||\\b\\(\na"' 0 False ['|', '|', '\\', 'b', '\\', '(', 'a"'] 2
+27 '||\\b\\(\na"' 0 True ['||\\b\\(', 'a"'] 2
+27 '||\\b\\(\na"' 1 False No closing quotation 2
+27 '||\\b\\(\na"' 1 True No closing quotation 2
+27 '||\\b\\(\na"' 2 False No closing quotation 2
+27 '||\\b\\(\na"' 2 True No closing quotation 2
+27 '||\\b\\(\na"' 1 False ['||', '\\', 'b', '\\', '(', 'a"'] 2
+27 '||\\b\\(\na"' 1 True ['||', '\\b\\(', 'a"'] 2
+No closing quotation
+No closing quotation
+['||\\b\\(', 'a"']
+['||\\b\\(', 'a"']
+28 '|\n";""' 0 False No closing quotation 2
+28 '|\n";""' 0 True No closing quotation 2
+28 '|\n";""' 1 False No closing quotation 2
+28 '|\n";""' 1 True No closing quotation 2
+28 '|\n";""' 2 False No closing quotation 2
+28 '|\n";""' 2 True No closing quotation 2
+28 '|\n";""' 1 False No closing quotation 2
+28 '|\n";""' 1 True No closing quotation 2
+No closing quotation
+No closing quotation
+No closing quotation
+No closing quotation
+29 '\n (a;|' 0 False ['(', 'a', ';', '|'] 2
+29 '\n (a;|' 0 True ['(a;|'] 2
+29 '\n (a;|' 1 False ['(', 'a', ';', '|'] 2
+29 '\n (a;|' 1 True ['(a;|'] 2
+29 '\n (a;|' 2 False ['(', 'a', ';|'] 2
+29 '\n (a;|' 2 True ['(', 'a', ';|'] 2
+29 '\n (a;|' 1 False ['(', 'a', ';|'] 2
+29 '\n (a;|' 1 True ['(a', ';|'] 2
+['(a;|']
+['(a;|']
+['(a;|']
+['(a;|']
+30 '\\\n";"' 0 False ['\\', '";"'] 2
+30 '\\\n";"' 0 True ['\\', '";"'] 2
+30 '\\\n";"' 1 False ['\n;'] 2
+30 '\\\n";"' 1 True ['\n;'] 2
+30 '\\\n";"' 2 False ['\n;'] 2
+30 '\\\n";"' 2 True ['\n;'] 2
+30 '\\\n";"' 1 False ['\\', '";"'] 2
+30 '\\\n";"' 1 True ['\\', '";"'] 2
+['\n;']
+['\n;']
+['\\', '";"']
+['\\', '";"']
+31 '\n\n\\\\"\n\\#\\' 0 False No closing quotation 4
+31 '\n\n\\\\"\n\\#\\' 0 True ['\\\\"', '\\'] 5
+31 '\n\n\\\\"\n\\#\\' 1 False No escaped character 4
+31 '\n\n\\\\"\n\\#\\' 1 True No escaped character 4
+31 '\n\n\\\\"\n\\#\\' 2 False No escaped character 4
+31 '\n\n\\\\"\n\\#\\' 2 True No escaped character 4
+31 '\n\n\\\\"\n\\#\\' 1 False No closing quotation 4
+31 '\n\n\\\\"\n\\#\\' 1 True ['\\\\"', '\\'] 5
+No escaped character
+No escaped character
+['\\\\"', '\\']
+['\\\\"', '\\#\\']
+32 ';\\\\' 0 False [';', '\\', '\\'] 1
+32 ';\\\\' 0 True [';\\\\'] 1
+32 ';\\\\' 1 False [';', '\\'] 1
+32 ';\\\\' 1 True [';\\'] 1
+32 ';\\\\' 2 False [';', '\\'] 1
+32 ';\\\\' 2 True [';', '\\'] 1
+32 ';\\\\' 1 False [';', '\\', '\\'] 1
+32 ';\\\\' 1 True [';', '\\\\'] 1
+[';\\']
+[';\\']
+[';\\\\']
+[';\\\\']
+33 ' | \'\\;"b\n' 0 False No closing quotation 2
+33 ' | \'\\;"b\n' 0 True No closing quotation 2
+33 ' | \'\\;"b\n' 1 False No closing quotation 2
+33 ' | \'\\;"b\n' 1 True No closing quotation 2
+33 ' | \'\\;"b\n' 2 False No closing quotation 2
+33 ' | \'\\;"b\n' 2 True No closing quotation 2
+33 ' | \'\\;"b\n' 1 False No closing quotation 2
+33 ' | \'\\;"b\n' 1 True No closing quotation 2
+No closing quotation
+No closing quotation
+No closing quotation
+No closing quotation
+34 '# ((|\n#"(|\n"' 0 False No closing quotation 3
+34 '# ((|\n#"(|\n"' 0 True No closing quotation 3
+34 '# ((|\n#"(|\n"' 1 False No closing quotation 3
+34 '# ((|\n#"(|\n"' 1 True No closing quotation 3
+34 '# ((|\n#"(|\n"' 2 False No closing quotation 3
+34 '# ((|\n#"(|\n"' 2 True No closing quotation 3
+34 '# ((|\n#"(|\n"' 1 False No closing quotation 3
+34 '# ((|\n#"(|\n"' 1 True No closing quotation 3
+No closing quotation
+['#', '((|', '#(|\n']
+No closing quotation
+No closing quotation
+35 "a' (;(\n '\n \n" 0 False No closing quotation 4
+35 "a' (;(\n '\n \n" 0 True No closing quotation 4
+35 "a' (;(\n '\n \n" 1 False ['a (;(\n '] 4
+35 "a' (;(\n '\n \n" 1 True ['a (;(\n '] 4
+35 "a' (;(\n '\n \n" 2 False ['a (;(\n '] 4
+35 "a' (;(\n '\n \n" 2 True ['a (;(\n '] 4
+35 "a' (;(\n '\n \n" 1 False No closing quotation 4
+35 "a' (;(\n '\n \n" 1 True No closing quotation 4
+['a (;(\n ']
+['a (;(\n ']
+No closing quotation
+No closing quotation
+36 "a;' a b\\ ;'|" 0 False ['a', ';', "' a b\\ ;'", '|'] 1
+36 "a;' a b\\ ;'|" 0 True ["a;'", 'a', 'b\\', ";'|"] 1
+36 "a;' a b\\ ;'|" 1 False ['a', ';', ' a b\\ ;', '|'] 1
+36 "a;' a b\\ ;'|" 1 True ['a; a b\\ ;|'] 1
+36 "a;' a b\\ ;'|" 2 False ['a', ';', ' a b\\ ;', '|'] 1
+36 "a;' a b\\ ;'|" 2 True ['a', ';', ' a b\\ ;', '|'] 1
+36 "a;' a b\\ ;'|" 1 False ['a', ';', "' a b\\ ;'", '|'] 1
+36 "a;' a b\\ ;'|" 1 True ['a', ';', "' a b\\ ;'", '|'] 1
+['a; a b\\ ;|']
+['a; a b\\ ;|']
+["a;'", 'a', 'b\\', ";'|"]
+["a;'", 'a', 'b\\', ";'|"]
+37 '#' 0 False [] 2
+37 '#' 0 True [] 2
+37 '#' 1 False [] 2
+37 '#' 1 True [] 2
+37 '#' 2 False [] 2
+37 '#' 2 True [] 2
+37 '#' 1 False [] 2
+37 '#' 1 True [] 2
+[]
+['#']
+[]
+['#']
+38 "\\#\n(b(''" 0 False ['\\', '(', 'b', '(', "''"] 2
+38 "\\#\n(b(''" 0 True ["\\(b(''"] 2
+38 "\\#\n(b(''" 1 False ['#', '(', 'b', '(', ''] 2
+38 "\\#\n(b(''" 1 True ['#', '(b('] 2
+38 "\\#\n(b(''" 2 False ['#', '(', 'b', '(', ''] 2
+38 "\\#\n(b(''" 2 True ['#', '(', 'b', '(', ''] 2
+38 "\\#\n(b(''" 1 False ['\\', '(', 'b', '(', "''"] 2
+38 "\\#\n(b(''" 1 True ["\\(b(''"] 2
+['#', '(b(']
+['#', '(b(']
+["\\(b(''"]
+['\\#', "(b(''"]
+39 '\\a\\#"#b|\\a|(' 0 False ['\\', 'a', '\\'] 2
+39 '\\a\\#"#b|\\a|(' 0 True ['\\a\\'] 2
+39 '\\a\\#"#b|\\a|(' 1 False No closing quotation 1
+39 '\\a\\#"#b|\\a|(' 1 True No closing quotation 1
+39 '\\a\\#"#b|\\a|(' 2 False No closing quotation 1
+39 '\\a\\#"#b|\\a|(' 2 True No closing quotation 1
+39 '\\a\\#"#b|\\a|(' 1 False ['\\', 'a', '\\'] 2
+39 '\\a\\#"#b|\\a|(' 1 True ['\\a\\'] 2
+No closing quotation
+No closing quotation
+['\\a\\']
+['\\a\\#"#b|\\a|(']

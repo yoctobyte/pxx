@@ -7675,6 +7675,11 @@ procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
 var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
     i1, i2: Int64;
 begin
+    if pyvartag(TPyBuiltinMethod(inst).FFunc) <> 0 then
+    begin
+      PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, nil, nil, res);
+      Exit;
+    end;
     if TPyBuiltinMethod(inst).FMeth <> nil then
     begin
       kw := TPyList.Create;
@@ -7847,6 +7852,17 @@ begin
     ABI, PyMethodUsedAsValue). The star index is in SIGNATURE space in the
     Flags word, +1 so that 0 means none; the pair wants the callee's own. }
   sig := PyMethSig(mi, Integer(mi^.Arity) - 1);
+  if (sig <> nil) and not PyMethIsHost(mi) then
+  begin
+    PXXObjRetain(inst);
+    try
+      Result := pybound_direct(mi^.Code, inst, mi^.RetKind <> 0,
+                               Integer((mi^.Flags shr 8) and 255) - 2, sig, n, a0, a1, a2, res);
+    finally
+      PXXObjRelease(inst);
+    end;
+    if Result then Exit;
+  end;
   if (((mi^.Flags shr 8) and 255) > 0) or (PySigKwSlot(sig) >= 0) then
   begin
     { the signature goes along: without it a `**kwargs` beside the star was not
@@ -7899,8 +7915,25 @@ procedure PyBuiltinMethodKw(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList;
                             var res: Variant);
 { `f = s.split; f(",", maxsplit=1)`: the call by name, which knows the keywords
   of the runtime's own methods. }
-var l: TPyList; spec: AnsiString; i: Integer; c: Variant; rev: Boolean;
+var l, none: TPyList; spec: AnsiString; i: Integer; c: Variant; rev: Boolean;
 begin
+  if pyvartag(m.FFunc) <> 0 then
+  begin
+    l := TPyList.Create;
+    l.append(m.FRecv);
+    if args <> nil then
+      for i := 0 to args.count - 1 do l.append(args.at(i));
+    if kwNames <> nil then c := pyvar_callv_kw_star(m.FFunc, l, kwNames, kwVals)
+    else
+    begin
+      none := TPyList.Create;
+      c := pyvar_callv_kw_star(m.FFunc, l, none, none);
+      PXXObjRelease(Pointer(none));
+    end;
+    PXXObjRelease(Pointer(l));
+    res := c;
+    Exit;
+  end;
   if pyvartag(m.FRecv) = 13 then
   begin
     PyTypeMethodL(m, args, kwNames, kwVals, res);
@@ -7997,8 +8030,8 @@ begin
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 0, pynone, pynone, pynone, pynone, Result); Exit; end;
   { the zero-argument form of the same thing — `list()` through a binding }
   if pybtype_is(cb) then begin pybtype_call0(cb, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 0, pynone, pynone, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 0, pynone, pynone, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
   if PyBoundFnArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
@@ -8162,6 +8195,11 @@ begin
     if pyvartag(a0) <> 6 then
       raise TypeError.Create('int() can''t convert non-string with explicit base');
     res := pyint_parse_v(pystr_of(a0), Integer(pyvar_to_int(base)));
+    Exit;
+  end;
+  if (code = PYBT_METHOD) and (nk = 0) and (n = 2) then
+  begin
+    PyBoundFuncNew(a0, a1, res);
     Exit;
   end;
   if (code = PYBT_COMPLEX) and (nk = 0) and (n = 2) and (pyvartag(a0) <> 7) and (pyvartag(a1) <> 7) then
@@ -8374,8 +8412,8 @@ begin
     `text_type(x)`. Beside the class arm because it is the same concept: a type
     held as a value, called. bug-n-a-type-name-is-not-a-first-class-value }
   if pybtype_is(cb) then begin pybtype_call1(cb, a0, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 1, a0, pynone, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 1, a0, pynone, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
   if PyBoundFnArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
@@ -8406,8 +8444,8 @@ begin
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 2, a0, a1, pynone, pynone, Result); Exit; end;
   if pybtype_is(cb) then begin PyBTypeCallArgs(cb, 2, a0, a1, nil, nil, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 2, a0, a1, pynone, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 2, a0, a1, pynone, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
   if PyBoundFnArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
@@ -8492,8 +8530,8 @@ begin
     indistinguishable from the code address a plain def rides as, and this
     site would have jumped into the RTTI blob). }
   if pyclassref_is(cb) then begin PyClassRefNew(cb, 3, a0, a1, a2, pynone, Result); Exit; end;
+  if (PPyRec(@cb)^.VType = VT_NC_OBJECT) and PyCallDunder(cb, 3, a0, a1, a2, Result) then Exit;
   PyNotCallable(cb);
-  if PyCallDunder(cb, 3, a0, a1, a2, Result) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);
   if PyBoundFnArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);

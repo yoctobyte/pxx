@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: 0BSD
-"""lib/rtl/mimic_time.pas's calendar half and mimic_calendar.pas, against CPython.
+"""lib/rtl/mimic_time.pas's calendar half and mimic_calendar.py, against CPython.
 
 A DIFFERENTIAL: this file runs unmodified under CPython and prints identical
 output both ways (`python3 test/lib_mimic_time_calendar.npy`). The expected file

@@ -1,0 +1,44 @@
+from typing import Any
+class A:
+    def __call__(self): return "A0"
+class B:
+    def __call__(self, x: int, y: float = 2.5): return (x, y)
+class C:
+    def __call__(self, x, *r, **k): return (x, r, k)
+class D:
+    def __call__(self, *r, z=4): return (r, z)
+class E:
+    def __call__(self, **k): return k
+class F:
+    def __call__(self, a, b, c, d): return a + b + c + d
+class G:
+    def __call__(self, s: str): self.s = s
+class H:
+    def __call__(self, a, *, q=1): return a, q
+fs: Any = {"a": A(), "b": B(), "c": C(), "d": D(), "e": E(), "f": F(), "g": G(), "h": H()}
+def show(f, *a):
+    try: print(f(*a))
+    except TypeError as e: print("TypeError")
+def one(k, x): return fs[k](x)
+print(fs["a"](), one("b", 1), fs["b"](1, 2.0), one("c", "x"), fs["c"](1, 2), fs["c"](1, 2, 3), fs["c"](1, 2, 3, 4), fs["c"](1, z=3))
+print(one("d", 1), fs["d"](), fs["d"](1, 2, z=0), fs["e"](), fs["e"](q=1), fs["f"](1, 2, 3, 4), one("g", "s"), fs["g"].s, one("h", 3), fs["h"](3, q=9))
+for k in "abcefg": show(fs[k], 1, 2)
+for k in "abcfgh": show(fs[k])
+def g0(): return 0
+def g1(a, *r): return a, r
+def g2(a, b=3, *r): return a, b, r
+def g3(*r, **k): return r, k
+def g4(a, **k): return a, k
+def g5(a: int, b: str): return b * a
+def g6(x): global cur; cur = None; return x
+gs: Any = [g0, g1, g2, g3, g4, g5, g6, lambda x, y: x - y, len, max]
+print(gs[0](), gs[1](1), gs[1](1, 2, 3), gs[2](1), gs[2](1, 2), gs[2](1, 2, 3), gs[3](), gs[3](1, 2), gs[4](1), gs[4](1, k=2), gs[5](2, "ab"), gs[7](5, 3), gs[8]([1, 2]), gs[9](3, 4))
+cur = [1, 2, 3]
+print(gs[6](cur))
+class M:
+    def __init__(self): self.v = 5; self.cb = self.once
+    def once(self, x): self.cb = None; return self.v + x
+    def boom(self, x): raise ValueError(x)
+m: Any = M(); print(m.cb(2), m.cb)
+try: gs2: Any = m.boom; gs2("bad")
+except ValueError as e: print("VE", e)

@@ -1,0 +1,24 @@
+from typing import Any
+class A:
+    def __init__(self): self._x = 1
+    @property
+    def x(self): return self._x
+    @x.deleter
+    def x(self): self._x = 0
+class B:
+    def __init__(self): self.a = A()
+class P:
+    @property
+    def x(self): return 1
+def g(q):
+    del q.a.x; return q.a._x
+print(g(B()))
+h: Any = 3; h = B(); del h.a.x; print(h.a.x)
+h2 = 3; print(h2); h2 = B(); del h2.a.x; print(h2.a.x)
+def k(l):
+    del l[0].x; return l[0]._x
+print(k([A()]))
+def f(q):
+    try: del q.x
+    except AttributeError as e: print(e)
+f(P()); f(B()); f(A())

@@ -1,0 +1,14 @@
+(5, 3, 2) (5, 3, 4) (5, 1, 2) method True True f <bound method f of <A>>
+(5, 4, 2) True True False
+True False True True False
+True False True True
+(7, (1, 2), {'z': 3}) [3, 6]
+instance must not be None
+first argument must be callable
+2 2 ['a', 'b'] {'a': 1, 'b': 2} mappingproxy({'a': 1, 'b': 2}) True 9 True {'a': 1, 'b': 2, 'c': 3} {'a': 1, 'b': 2} [('a', 1), ('b', 2)]
+'mappingproxy' object does not support item assignment
+conf 80 docs <module 'conf'>
+namespace(a=1, b='x', c=3) True
+namespace(q=1, r=2)
+False True True
+('tk', 'p', 2)

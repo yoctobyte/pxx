@@ -1356,6 +1356,7 @@ type
     FRecv: Variant;
     FName: AnsiString;
     FMeth: Pointer;     { a PMethInfo: a user class's method read off the class, self its first argument }
+    FFunc: Variant;     { types.MethodType(f, obj): f, whose first argument FRecv is }
   end;
 
   TPyDeque = class
@@ -4076,6 +4077,9 @@ function PyClsAttrSlotOf(cls: Pointer; const name: AnsiString;
                          var kind: Int64): Pointer;
 
 function PyNarrowRet(v: Int64; rk: Integer): Int64;
+function pybound_direct(code, recv: Pointer; isFn: Boolean; si: Integer; sig: Pointer; nPos: Integer;
+                        const a0, a1, a2: Variant; var res: Variant): Boolean;
+procedure PyBoundFuncNew(const f, obj: Variant; var res: Variant);
 
 { An RTTI NamePtr compared in place, without copying the name (see the body). }
 function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
@@ -7100,7 +7104,7 @@ end;
 
 { `object.__delattr__(o, name)` }
 procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
-var o: Pointer; cls: PClassRTTI;
+var o: Pointer; cls: PClassRTTI; args: TPyList; r: Variant;
 begin
   o := nil;
   if pyvartag(v) = 7 then o := pyvarobj(v)
@@ -7120,6 +7124,15 @@ begin
   if o <> nil then
   begin
     cls := GetInstanceRTTI(o);
+    if (cls <> nil) and Assigned(PyMethCallHook) and (PyFindMethByNameScan(cls, '_pxxdel_' + name) <> nil) then
+    begin
+      args := TPyList.Create;
+      r := PyMethCallHook(o, '_pxxdel_' + name, Pointer(args));
+      PXXObjRelease(Pointer(args));
+      Exit;
+    end;
+    if (cls <> nil) and (PyFindMethByNameScan(cls, '__prop_get_' + name) <> nil) then
+      raise AttributeError.Create('property ''' + name + ''' of ''' + pytype_name_v(v) + ''' object has no deleter');
     if (cls <> nil) and (PyFindFieldCI(cls, name) <> nil) then
       raise TypeError.Create('Nil Python: delattr of ''' + name +
         ''' by a computed name is not supported, the class declares it; write `del o.' + name + '`');
@@ -8854,6 +8867,15 @@ begin
   res := tmp;
 end;
 
+{ types.MethodType(f, obj) }
+procedure PyBoundFuncNew(const f, obj: Variant; var res: Variant);
+begin
+  if pyvartag(obj) = 0 then raise TypeError.Create('instance must not be None');
+  if not callable(f) then raise TypeError.Create('first argument must be callable');
+  PyBuiltinMethodNew(obj, '', res);
+  TPyBuiltinMethod(pyvarobj(res)).FFunc := f;
+end;
+
 function pytype_look(const x: Variant): Variant; forward;
 
 function PyCallableName(const v: Variant): AnsiString; forward;
@@ -9223,43 +9245,41 @@ end;
 
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 { functools.update_wrapper: w with the name, the docstring and the attributes of
-  f. The names are there when the program reads them. }
+  f. The names are there when the program reads them. w may be an instance that
+  is called, a cache for one; so may f. }
 const N: array[0..3] of AnsiString = ('__module__', '__name__', '__qualname__', '__doc__');
-var i: Integer; key: Pointer; d: TPyDict; ks: TPyList; nm: AnsiString; v: Variant; found: Boolean;
+var i: Integer; key, fkey: Pointer; d: TPyDict; ks: TPyList; v: Variant; found: Boolean;
+
+  procedure Put(const nm: AnsiString; const x: Variant);
+  begin
+    PyDynAttrNameSeen[PyDynAttrNameSlot(nm)] := 1;
+    if key <> nil then PyDynAttrsNew(key).store(nm, x)
+    else pydynattr_set_v(w, nm, x);
+  end;
+
 begin
   Result := w;
   key := PyFnKey(w);
-  if key = nil then
-  begin
-    if pyvartag(w) = 7 then pydynattr_set_v(w, '__wrapped__', f);
-    Exit;
-  end;
-  if PyFnKey(f) <> nil then
-  begin
+  if (key = nil) and (pyvartag(w) <> 7) then Exit;
+  fkey := PyFnKey(f);
+  if fkey <> nil then
     for i := 0 to 3 do
     begin
       v := PyFnAttrGet(f, N[i], found);
-      if found then
-      begin
-        PyDynAttrNameSeen[PyDynAttrNameSlot(N[i])] := 1;
-        PyDynAttrsNew(key).store(N[i], v);
-      end;
-    end;
-    d := PyDynAttrs(PyFnKey(f));
-    if (d <> nil) and (d <> PyDynAttrs(key)) then
+      if found then Put(N[i], v);
+    end
+  else if pyvartag(f) = 7 then fkey := pyvarobj(f);
+  if fkey <> nil then
+  begin
+    d := PyDynAttrs(fkey);
+    if (d <> nil) and ((key = nil) or (d <> PyDynAttrs(key))) then
     begin
       ks := d.keylist;
-      for i := 0 to ks.count - 1 do
-      begin
-        nm := pystr_of(ks.at(i));
-        PyDynAttrNameSeen[PyDynAttrNameSlot(nm)] := 1;
-        PyDynAttrsNew(key).store(nm, d.fetch(nm));
-      end;
+      for i := 0 to ks.count - 1 do Put(pystr_of(ks.at(i)), d.fetch(ks.at(i)));
       PXXObjRelease(Pointer(ks));
     end;
   end;
-  PyDynAttrNameSeen[PyDynAttrNameSlot('__wrapped__')] := 1;
-  PyDynAttrsNew(key).store('__wrapped__', f);
+  Put('__wrapped__', f);
 end;
 
 { An attribute whose value is only written out or tested, never called or handed
@@ -9355,6 +9375,13 @@ begin
   if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
   if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := PyClsModule(PyObjRtti(TObject(pyvarobj(v)))); Exit; end;
   obj := pyvarobj(v);
+  if (tg = 7) and pybuiltinmeth_is(obj) and (pyvartag(TPyBuiltinMethod(obj).FFunc) <> 0) then
+  begin
+    if name = '__self__' then Result := TPyBuiltinMethod(obj).FRecv
+    else if name = '__func__' then Result := TPyBuiltinMethod(obj).FFunc
+    else Result := pydynattr_get_v(TPyBuiltinMethod(obj).FFunc, name);
+    Exit;
+  end;
   if (tg = 7) and pybuiltinmeth_is(obj) and ((name = '__name__') or (name = '__qualname__')) then
   begin
     Result := TPyBuiltinMethod(obj).FName;
@@ -9676,7 +9703,8 @@ begin
   else if o is TPyObject then Result := 'object'
   else if o is TPyBuiltinMethod then
   begin
-    if TPyBuiltinMethod(o).FMeth <> nil then Result := 'function' else Result := 'builtin_function_or_method';
+    if pyvartag(TPyBuiltinMethod(o).FFunc) <> 0 then Result := 'method'
+    else if TPyBuiltinMethod(o).FMeth <> nil then Result := 'function' else Result := 'builtin_function_or_method';
   end
   else
     { spelled `TObject(obj).ClassName`, exactly as the two AttributeError sites
@@ -29801,6 +29829,87 @@ begin
   end;
 end;
 
+function PyBoundDirectRun(code, recv: Pointer; isFn: Boolean; fixed, nPos: Integer; st, kw: Boolean;
+                          const a0, a1, a2: Variant): Variant;
+var v0, v1, v2: Variant; p: array[0..5] of Pointer; m: Integer; star: TPyList; kwd: TPyDict;
+    q1: TPyCbQ1; q2: TPyCbQ2; q3: TPyCbQ3; q4: TPyCbQ4; q5: TPyCbQ5; q6: TPyCbQ6;
+    r1: TPyCbQP1; r2: TPyCbQP2; r3: TPyCbQP3; r4: TPyCbQP4; r5: TPyCbQP5; r6: TPyCbQP6; q0: TPyCbF0; r0: TPyCbFP0;
+begin
+  Result := pynone;
+  m := 0;
+  if recv <> nil then begin p[0] := recv; m := 1; end;
+  { copies: the body may free what the argument was read from }
+  if fixed > 0 then begin v0 := a0; p[m] := @v0; Inc(m); end;
+  if fixed > 1 then begin v1 := a1; p[m] := @v1; Inc(m); end;
+  if fixed > 2 then begin v2 := a2; p[m] := @v2; Inc(m); end;
+  star := nil;
+  kwd := nil;
+  if st then
+  begin
+    star := TPyList.Create;
+    if (fixed < 1) and (nPos > 0) then star.append(a0);
+    if (fixed < 2) and (nPos > 1) then star.append(a1);
+    if (fixed < 3) and (nPos > 2) then star.append(a2);
+    pylist_mark_tuple(star);
+    p[m] := Pointer(star);
+    Inc(m);
+  end;
+  if kw then begin kwd := TPyDict.Create; p[m] := Pointer(kwd); Inc(m); end;
+  if isFn then
+    case m of
+      0: begin q0 := TPyCbF0(code); Result := q0(); end;
+      1: begin q1 := TPyCbQ1(code); Result := q1(p[0]); end;
+      2: begin q2 := TPyCbQ2(code); Result := q2(p[0], p[1]); end;
+      3: begin q3 := TPyCbQ3(code); Result := q3(p[0], p[1], p[2]); end;
+      4: begin q4 := TPyCbQ4(code); Result := q4(p[0], p[1], p[2], p[3]); end;
+      5: begin q5 := TPyCbQ5(code); Result := q5(p[0], p[1], p[2], p[3], p[4]); end;
+      6: begin q6 := TPyCbQ6(code); Result := q6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    end
+  else
+    case m of
+      0: begin r0 := TPyCbFP0(code); r0(); end;
+      1: begin r1 := TPyCbQP1(code); r1(p[0]); end;
+      2: begin r2 := TPyCbQP2(code); r2(p[0], p[1]); end;
+      3: begin r3 := TPyCbQP3(code); r3(p[0], p[1], p[2]); end;
+      4: begin r4 := TPyCbQP4(code); r4(p[0], p[1], p[2], p[3]); end;
+      5: begin r5 := TPyCbQP5(code); r5(p[0], p[1], p[2], p[3], p[4]); end;
+      6: begin r6 := TPyCbQP6(code); r6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
+    end;
+  if st then PXXObjRelease(Pointer(star));
+  if kw then PXXObjRelease(Pointer(kwd));
+end;
+
+function pybound_direct(code, recv: Pointer; isFn: Boolean; si: Integer; sig: Pointer; nPos: Integer;
+                        const a0, a1, a2: Variant; var res: Variant): Boolean;
+{ The usual call: at most three arguments, no keywords, every parameter given,
+  the collectors last. False when it is another one: nothing was done then. The
+  general bridge below clears and frees some thirty variants for each call. }
+var ks, fixed, totN: Integer; tmp: Variant;
+begin
+  Result := False;
+  if (sig = nil) or (code = nil) or (nPos > 3) then Exit;
+  ks := Integer((PPySigRec(sig)^.Star shr 16) and $FF) - 1;
+  totN := Integer(PPySigRec(sig)^.TotN);
+  if si >= 0 then
+  begin
+    fixed := si;
+    if (nPos < fixed) or (totN > si) or ((ks >= 0) and (ks <> si + 1)) then Exit;
+  end
+  else if ks >= 0 then
+  begin
+    fixed := ks;
+    if (nPos <> fixed) or (totN > ks) then Exit;
+  end
+  else
+  begin
+    fixed := totN;
+    if nPos <> fixed then Exit;
+  end;
+  tmp := PyBoundDirectRun(code, recv, isFn, fixed, nPos, si >= 0, ks >= 0, a0, a1, a2);
+  res := tmp;
+  Result := True;
+end;
+
 { The pair's half of the ownership rule stated at pyboundfn_callvn_mask in
   pyeval.pas -- the {code, recv} pair (tag 8) is the other road a callable
   value travels, and a body that reassigns the attribute it came from frees it
@@ -29811,8 +29920,11 @@ function pybound_pair_call_kw(pair: Pointer; nPos: Integer;
 begin
   PXXObjRetain(pair);
   try
-    Result := PyBoundPairCallKwBody(pair, nPos, a0, a1, a2, a3, a4, a5, a6, a7,
-                                    kwNames, kwVals);
+    if (pair = nil) or (nPos > 3) or ((kwNames <> nil) and (kwNames.count > 0)) or
+       not pybound_direct(PPyBoundRec(pair)^.Code, PPyBoundRec(pair)^.Recv, PPyBoundRec(pair)^.IsFunc,
+                          PPyBoundRec(pair)^.StarIdx, PPyBoundRec(pair)^.Sig, nPos, a0, a1, a2, Result) then
+      Result := PyBoundPairCallKwBody(pair, nPos, a0, a1, a2, a3, a4, a5, a6, a7,
+                                      kwNames, kwVals);
   finally
     PXXObjRelease(pair);
   end;
@@ -38646,6 +38758,13 @@ begin
       outS := TObject(o).ClassName + '()'
     else
       outS := TObject(o).ClassName + '(' + pyrepr_of(ExceptionBase(o).Message) + ')';
+    PyUserObjStr := True;
+    Exit;
+  end;
+  if (mi = nil) and (o is TPyBuiltinMethod) and (pyvartag(TPyBuiltinMethod(o).FFunc) <> 0) then
+  begin
+    outS := '<bound method ' + pystr_of(pydynattr_get_v(TPyBuiltinMethod(o).FFunc, '__qualname__')) + ' of ' +
+            pyrepr_of(TPyBuiltinMethod(o).FRecv) + '>';
     PyUserObjStr := True;
     Exit;
   end;

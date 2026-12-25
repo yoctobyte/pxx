@@ -1,0 +1,53 @@
+import functools
+from functools import lru_cache, partial, singledispatch, wraps, cache, cached_property, total_ordering, reduce
+n = []
+@lru_cache(maxsize=2)
+def f(a, b=2, *, c=3):
+    n.append(a); return (a, b, c)
+print(f(1), f(1, b=2), f(1, c=4), f(1), f.cache_info(), len(n)); f.cache_clear(); print(f.cache_info(), f.__name__, f.__wrapped__(9), f.cache_parameters())
+@cache
+def fib(k): return k if k < 2 else fib(k - 1) + fib(k - 2)
+print(fib(80), fib.cache_info())
+class A:
+    def __init__(self): self.c = 0
+    @cached_property
+    def v(self): self.c += 1; return self.c
+    @lru_cache(None)
+    def m(self, x): self.c += 1; return x * self.c
+    @functools.singledispatchmethod
+    def go(self, x): return "any", x
+    @go.register
+    def _(self, x: int): return "int", x
+    @go.register(str)
+    def _s(self, x): return "str", x
+    @functools.singledispatchmethod
+    @classmethod
+    def mk(cls, x): return cls.__name__, x
+    @mk.register(int)
+    @classmethod
+    def _i(cls, x): return cls.__name__, "int", x
+a = A(); print(a.v, a.v, a.m(3), a.m(3), a.go(1), a.go("s"), a.go(2.5), A.mk(1), A.mk("x")); del a.v; print(a.v)
+p = partial(int, base=2); print(p("101"), p.func is int, p.args, p.keywords)
+q = partial(f, 1, c=7); print(q(5), partial(q, 6)(), repr(partial(max, 1))[:25])
+def deco(g):
+    @wraps(g)
+    def w(*a, **k):
+        "w doc"
+        return g(*a, **k)
+    return w
+@deco
+def named(x):
+    "named doc"
+    return x
+print(named.__name__, named.__doc__, named(3), named.__wrapped__(4))
+print(functools.WRAPPER_ASSIGNMENTS, functools.WRAPPER_UPDATES)
+P = functools.Placeholder; print(partial(lambda a, b, c: (a, b, c), P, 2)(1, 3), P)
+print(reduce(lambda a, b: a + b, [1, 2, 3], 10), reduce(max, [3, 9, 2]))
+try: reduce(max, [])
+except TypeError as e: print(e)
+@lru_cache
+def z(*a, **k): return len(a) + len(k)
+print(z(1, 2, x=3), z(1, 2, x=3), z.cache_info())
+@lru_cache(typed=True)
+def ty(x): return type(x).__name__
+print(ty(1), ty(1.0), ty(True), ty.cache_info().currsize)

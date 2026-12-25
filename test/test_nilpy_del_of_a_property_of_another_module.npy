@@ -1,0 +1,8 @@
+import del_property_elsewhere as modg
+from del_property_elsewhere import A
+a = A(); del a.x; print(a.x)
+b = modg.A(); del b.x; print(b.x)
+class C(A): pass
+c = C(); del c.x; print(c.x)
+def f(q): del q.x; return q.x
+print(f(A()))

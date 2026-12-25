@@ -1,0 +1,28 @@
+hélloł nope OPEN open %d one
+['0 none', '1 one', '2 few', '11 few', '21 one'] ['z', 'x', 'y'] q r
+{'project-id-version': 'x', 'content-type': 'text/plain; charset=UTF-8', 'plural-forms': 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);'} UTF-8
+hélloł nope OPEN open %d one
+['0 none', '1 one', '2 few', '11 few', '21 one'] ['z', 'x', 'y'] q r
+{'project-id-version': 'x', 'content-type': 'text/plain; charset=UTF-8', 'plural-forms': 'nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);'} UTF-8
+a a b {} None
+hélloł
+error
+OSError 0 Bad magic number
+OSError 0 File is corrupt
+n != 1 [1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2 [2, 0, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1]
+!n [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+n>1 [0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+(n/2)*3-1 [-1, -1, 2, 2, 5, 5, 8, 8, 11, 11, 14, 14, 17, 17, 20, 20, 23, 23, 26, 26, 29, 29, 32, 32, 35]
+n + ValueError
+n $ 2 ValueError
+x ValueError
+(n ValueError
+2 n ValueError
+n<=3 == 1 [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+Plural value must be an integer, got str
+messages zz /tmp/x /tmp/x foo foo
+2 No translation file found for domain nodomain
+m
+still a 3

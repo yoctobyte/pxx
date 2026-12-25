@@ -1,0 +1,25 @@
+import calendar, time, datetime
+from calendar import monthrange, MONDAY, TextCalendar, HTMLCalendar
+print(monthrange(2024, 2), calendar.monthrange(2023, 2)[1], monthrange(1900, 2)[1], monthrange(12000, 2)[1])
+print(calendar.isleap(2000), calendar.isleap(1900), calendar.leapdays(1900, 2024), calendar.weekday(2024, 2, 29))
+print(MONDAY, repr(MONDAY), calendar.JANUARY == 1, list(calendar.month_name), calendar.day_abbr[:2], len(calendar.day_name))
+for f in (lambda: monthrange(2024, 13), lambda: calendar.setfirstweekday(9), lambda: calendar.month(2024, 0)):
+    try: print(f())
+    except ValueError as e: print(type(e).__name__, e, e.args)
+print(calendar.month(2024, 2)); print(calendar.month(2024, 2, 3, 2)); print(calendar.calendar(2024)); print(calendar.calendar(2023, 3, 1, 4, 4))
+print(repr(calendar.weekheader(3)), repr(calendar.weekheader(12)), repr(calendar.weekheader(5)))
+for l in calendar.monthcalendar(2024, 9): print(l)
+calendar.setfirstweekday(calendar.SUNDAY); print(calendar.firstweekday()); calendar.prmonth(2024, 9); calendar.prcal(2025); calendar.setfirstweekday(0)
+k = calendar.Calendar(6)
+print(list(k.iterweekdays()), k.monthdayscalendar(2024, 2)[0], k.monthdays2calendar(2024, 2)[0])
+print(k.monthdatescalendar(2024, 1)[0][:2], list(k.itermonthdays3(2024, 12))[-4:], list(k.itermonthdays4(2024, 1))[:2])
+print(len(k.yeardatescalendar(2024)), k.yeardayscalendar(2024, 5)[2][1][0], k.yeardays2calendar(2024)[0][0][0][:2])
+print(HTMLCalendar(6).formatmonth(2024, 2)); print(HTMLCalendar().formatyear(2024, 4)); print(HTMLCalendar().formatyearpage(2024)[:600])
+t = TextCalendar(6); print(repr(t.formatweek(t.monthdays2calendar(2024, 2)[0], 4)), repr(t.formatmonthname(2024, 2, 30, False)), t.getfirstweekday(), t.firstweekday)
+class Mine(HTMLCalendar):
+    cssclass_month = "m2"
+    def formatday(self, day, weekday): return "<td>%s</td>" % (day or "-")
+print(Mine().formatmonth(2024, 2, withyear=False))
+print(calendar.timegm((2024, 1, 1, 0, 0, 0)), calendar.timegm(time.gmtime(1234567890)), calendar.timegm(datetime.datetime(2020, 2, 29, 12, 30, 5).timetuple()), calendar.timegm(time.strptime("2001-02-03", "%Y-%m-%d")))
+import sys
+calendar.TextCalendar().prmonth(2024, 5); calendar.TextCalendar().pryear(2024)

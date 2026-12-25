@@ -154,7 +154,7 @@ function ticks_diff(ticks1, ticks2: Int64): Int64;
 function ticks_add(ticks, delta: Int64): Int64;
 
 { Pascal surface: days from 1970-01-01 to a proleptic Gregorian date, and
-  back. Shared with mimic_calendar's timegm, so there is one calendar here. }
+  back. For Pascal programs. }
 function DaysFromCivil(y, m, d: Int64): Int64;
 procedure CivilFromDays(z: Int64; out y, m, d: Int64);
 

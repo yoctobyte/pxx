@@ -1,0 +1,33 @@
+import shlex, random
+from typing import Any
+T = ["a b c", "x = 'it s' # note\ny=2", 'say "hi \\"you\\"" now', "a#b c", "f(a,b);g|h&&i>o", "a\\ b c", "''", "'' x", '"a"b "c"', 'a"b c" d', "ünï côde", "a-b/c.d *.py ~/x", "one\n\n two\n", "", "  ", "a;b", "#only", "é=ß", "x''y"]
+def run(**k):
+    for t in T:
+        out = []
+        try:
+            l = shlex.shlex(t, **k)
+            for w in l: out.append((w, l.lineno))
+        except ValueError as e: out.append(str(e))
+        print(k, repr(t), out)
+run(); run(posix=True); run(posix=True, punctuation_chars=True); run(punctuation_chars=True); run(posix=True, punctuation_chars="=")
+for t in T:
+    for p in (True, False):
+        for c in (True, False):
+            try: print(repr(t), p, c, shlex.split(t, comments=c, posix=p))
+            except ValueError as e: print(repr(t), p, c, "VE", e)
+l = shlex.shlex("a b, c", infile="f.cfg"); l.whitespace += ","; l.push_token("zz"); print(list(l), l.error_leader(), repr(l.get_token()), l.error_leader("q", 7))
+l = shlex.shlex("k: v # c\nq", posix=True); l.wordchars += ":"; l.commenters = ";"; print(list(l), l.eof, l.state)
+R = random.Random(5); bad = 0
+for i in range(40):
+    t = "".join([R.choice("ab '\"\\#;|(\n") for _ in range(R.randint(1, 12))])
+    for k in ({}, {"posix": True}, {"posix": True, "punctuation_chars": True}, {"punctuation_chars": ";|"}):
+        for ws in (False, True):
+            try:
+                l = shlex.shlex(t, **k); l.whitespace_split = ws; r: Any = list(l)
+            except ValueError as e: r = str(e)
+            print(i, repr(t), len(k), ws, r, l.lineno)
+    for p in (True, False):
+        for c in (True, False):
+            try: r = shlex.split(t, c, p)
+            except ValueError as e: r = str(e)
+            print(r)

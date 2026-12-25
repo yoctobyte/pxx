@@ -4989,24 +4989,6 @@ begin
     RemoveTokens(d0, i - d0);
     PyTbInsert(d0, b);
   end;
-  if PyDeleterNames = '' then Exit;
-  for i := TokCount - 5 downto lo + 1 do
-    if PyNcIs(i, 'del') and (Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon]) then
-    begin
-      e := i + 1;
-      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkComma, tkEOF, tkAssign]) do Inc(e);
-      if (Tokens[e].Kind in [tkNewline, tkSemicolon]) and (e > i + 3) and (Tokens[e - 2].Kind = tkDot) and
-         (Tokens[e - 1].Kind = tkIdent) and (Pos(':' + PyLexTokText(e - 1) + ':', PyDeleterNames) > 0) then
-      begin
-        line := Tokens[i].Line;
-        PyNcSetName(e - 1, '_pxxdel_' + PyLexTokText(e - 1));
-        PyTbInit(b);
-        PyTbAdd(b, tkLParen, '', line);
-        PyTbAdd(b, tkRParen, '', line);
-        PyTbInsert(e, b);
-        RemoveTokens(i, 1);
-      end;
-    end;
 end;
 
 { A method decorated by the program itself:
@@ -5034,6 +5016,7 @@ var i, c, cc, d, d0, ge, k, e, p, nUser, line, kind: Integer;
     isStatic, isClass, isProp, isSet, isAbs, isDun, ok, hasDoc, asks: Boolean;
     dunPars, dunArgs: TPyTokBuf;
     preCls, preN: Integer;   { the class last worked on, and what stands before it }
+    nOpen: Integer;          { brackets the decorators opened }
 
   procedure Id_(var t: TPyTokBuf; const s: AnsiString);
   begin
@@ -5088,6 +5071,45 @@ var i, c, cc, d, d0, ge, k, e, p, nUser, line, kind: Integer;
   procedure Tail_(var t: TPyTokBuf);
   begin
     Op_(t, tkNewline); Op_(t, tkDedent);
+  end;
+
+  { The decorator at tokens a..z-1, and its open bracket. `@go.register(int)`,
+    go a decorated method above in this class, asks what that decorator made.
+    A bare `@go.register` takes the annotation of the def's first argument. }
+  procedure Deco_(a, z: Integer);
+  var q, g, t0, t1: Integer; own, text: AnsiString;
+  begin
+    own := '';
+    if (Tokens[a].Kind = tkIdent) and (Tokens[a + 1].Kind = tkDot) then
+      for q := c to d0 - 1 do
+        if (Tokens[q].Kind = tkFunction) and PyNcIs(q + 1, PyLexTokText(a)) and (PySubDecorated(q, lo) <> q) and
+           PySubInClassBody(q, lo) then
+        begin
+          Str(Tokens[q].Line, text);
+          own := '_pxxdeco_' + text + '_' + PyLexTokText(a);
+        end;
+    if (own <> '') and PyNcIs(a + 2, 'register') and (a + 3 = z) and (Tokens[i + 4].Kind = tkComma) and
+       (Tokens[i + 6].Kind = tkColon) then
+    begin
+      t0 := i + 7;
+      t1 := PySubExprEnd(t0);
+      while t0 < t1 do
+      begin
+        q := t0;
+        while (q < t1) and (Tokens[q].Kind <> tkPipe) do Inc(q);
+        Id_(pre, own); Op_(pre, tkDot); Id_(pre, 'register'); Op_(pre, tkLParen);
+        g := t0;
+        while (g < q) and (Tokens[g].Kind <> tkLBrack) do begin PyTbTok(pre, Tokens[g]); Inc(g); end;
+        Op_(pre, tkRParen); Op_(pre, tkLParen);
+        Inc(nOpen);
+        t0 := q + 1;
+      end;
+      Exit;
+    end;
+    for q := a to z - 1 do
+      if (q = a) and (own <> '') then Id_(pre, own) else PyTbTok(pre, Tokens[q]);
+    Op_(pre, tkLParen);
+    Inc(nOpen);
   end;
 
 begin
@@ -5232,13 +5254,10 @@ begin
     end;
     Id_(pre, '_pxxdeco_' + id);
     Op_(pre, tkAssign);
-    for d := 0 to nUser - 1 do
-    begin
-      for k := userAt[d] + 1 to userEnd[d] - 1 do PyTbTok(pre, Tokens[k]);
-      Op_(pre, tkLParen);
-    end;
+    nOpen := 0;
+    for d := 0 to nUser - 1 do Deco_(userAt[d] + 1, userEnd[d]);
     Id_(pre, '__pxxdec9000' + id);
-    for d := 0 to nUser - 1 do Op_(pre, tkRParen);
+    for d := 1 to nOpen do Op_(pre, tkRParen);
     Op_(pre, tkNewline);
     { in the class }
     if not isStatic then
@@ -7162,9 +7181,14 @@ var i, c, k, a, e, slot, n, j, line, col, cls: Integer; prop: AnsiString;
         for g := lo to TokCount - 2 do
           if ((g < cls) or (g > i)) and (Tokens[g].Kind = tkFunction) and PyNcIs(g + 1, PyLexTokText(from[q])) then own := 1;
     end;
+    { a def of the class: by its class when there is another of that name, which
+      a subclass may have and the property is not to call }
     if own = 2 then
       PySubSnippet('@' + deco + #10'def ' + prop + '(self' + extra + '): return self.' + PyLexTokText(from[q]) + '(' +
                    Copy(extra, 3, 99) + ')'#10, line, d)
+    else if own = 1 then
+      PySubSnippet('@' + deco + #10'def ' + prop + '(self' + extra + '): return ' + PyLexTokText(cls + 1) + '.' +
+                   PyLexTokText(from[q]) + '(self' + extra + ')'#10, line, d)
     else if lam then PySubSnippet('@' + deco + #10'def ' + prop + '(): return 1'#10, line, d)
     else PySubSnippet('@' + deco + #10'def ' + prop + '(self' + extra + '): return (1)(self' + extra + ')'#10, line, d);
     col := from[q] - 1;
@@ -7175,13 +7199,6 @@ var i, c, k, a, e, slot, n, j, line, col, cls: Integer; prop: AnsiString;
       if d.T[h].Kind = tkEOF then Break;
       if d.T[h].Kind = tkInteger then
       begin
-        { a def of the class: by its class when a subclass may have one of
-          that name, which the property is not to call }
-        if own = 1 then
-        begin
-          PyTbTok(pre, Tokens[cls + 1]);
-          PyTbAdd(pre, tkDot, '', line);
-        end;
         for g := col + 1 to till[q] - 1 do PyTbTok(pre, Tokens[g]);
         Continue;
       end;
@@ -7440,6 +7457,23 @@ begin
         else PyTbTok(w, b.T[k]);
       RemoveTokens(a, z + 1 - a);
       PyTbInsert(a, w);
+    end;
+end;
+
+{ `gettext.install("app")`, which puts _ among the builtins, is
+  `_ = gettext.install("app")`: here the name is this module's. }
+procedure PySubGettextInstall(lo: Integer);
+var i, line: Integer; b: TPyTokBuf;
+begin
+  for i := TokCount - 5 downto lo do
+    if PyNcIs(i, 'gettext') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'install') and
+       (Tokens[i + 3].Kind = tkLParen) and PyNcLineStart(i, lo) then
+    begin
+      line := Tokens[i].Line;
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, '_', line);
+      PyTbAdd(b, tkAssign, '', line);
+      PyTbInsert(i, b);
     end;
 end;
 
@@ -10351,6 +10385,7 @@ begin
   PySubTotalOrder(lo);
   PySubExceptValues(lo);
   PySubDispatch(lo);
+  PySubGettextInstall(lo);
   PySubChainFrom(lo);
   PySubDataFields(lo);
   PySubMaxKey(lo);

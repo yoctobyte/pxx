@@ -44151,7 +44151,8 @@ var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     cmpTmp, cmpSeq, cmpAsgn: Integer;   { comprehension into a non-list target }
     cmpExisted: Boolean;
     asrtCond, asrtMsg, asrtProc, asrtA0, asrtA1: Integer;   { assert statement }
-    delCi, delRecv, delKey: Integer;   { `del c[k]` on a user class }
+    delCi, delRecv, delKey, delStart: Integer;   { `del c[k]` on a user class }
+    ck: TTokenKind;
     ptCond, ptElse: Integer;   { `print(x) if c else None` as a statement }
     delSavedInDel: Boolean;
     setOp: AnsiString;                 { the in-place set op for |= &= ^= -= }
@@ -44588,9 +44589,27 @@ begin
       __delitem__ needs the plain AN_INDEX this rewrite reads back. }
     delSavedInDel := PyInDelTarget;
     PyInDelTarget := True;
+    delStart := TokPos;
     PyParseBoolExpr;
     PyInDelTarget := delSavedInDel;
     delBase := CurASTNode;
+    { `del o.x`, x a property: its deleter, which a class of another module has
+      too, or CPython's AttributeError }
+    if ((ASTKind[delBase] = AN_CALL) or (ASTKind[delBase] = AN_VIRTUAL_CALL)) and (ASTLeft[delBase] >= 0) and
+       (ASTRight[ASTLeft[delBase]] < 0) and (Tokens[TokPos - 2].Kind = tkIdent) and (Tokens[TokPos - 3].Kind = tkDot) then
+    begin
+      delRecv := ASTLeft[ASTLeft[delBase]];
+      j := ResolveNodeRec(delRecv);
+      if (j >= REC_UCLASS_BASE) and UClsCaseSensFields[j - REC_UCLASS_BASE] and
+         (FindUProp(j - REC_UCLASS_BASE, GetTokenStr(TokPos - 2)) >= 0) then
+      begin
+        Result := PyMakeDynAttrGet(delRecv, GetTokenStr(TokPos - 2));
+        if ASTIVal[Result] = FindProc('pydynattr_get') then ASTIVal[Result] := FindProc('pydynattr_del')
+        else ASTIVal[Result] := FindProc('pydynattr_del_v');
+        ASTTk[Result] := Ord(tyUnknown);
+        Exit;
+      end;
+    end;
     { the reads whose deleting twin takes the same arguments }
     if (ASTKind[delBase] = AN_CALL) and (ASTIVal[delBase] >= 0) then
     begin
@@ -44843,6 +44862,25 @@ begin
       ASTIVal[delBase] := FindProc('pyvar_delitem');
       ASTTk[delBase] := Ord(tyVariant);
       Result := delBase;
+      Exit;
+    end;
+    if ((symIdx < 0) or (ASTKind[delBase] <> AN_CALL) or (ASTIVal[delBase] <> UMthProc_[symIdx])) and
+       (Tokens[TokPos - 2].Kind = tkIdent) and (Tokens[TokPos - 3].Kind = tkDot) and (TokPos - 3 >= delStart) then
+    begin
+      { `del e.x`, e of no known class and x a property somewhere: the read is
+        a choice between the classes. e alone, then, and the run time decides }
+      j := TokPos;
+      ck := Tokens[j - 3].Kind;
+      Tokens[j - 3].Kind := tkNewline;
+      TokPos := delStart - 1; Next;
+      PyParseBoolExpr;
+      delRecv := CurASTNode;
+      Tokens[j - 3].Kind := ck;
+      Result := PyMakeDynAttrGet(delRecv, GetTokenStr(j - 2));
+      TokPos := j - 1; Next;
+      if ASTIVal[Result] = FindProc('pydynattr_get') then ASTIVal[Result] := FindProc('pydynattr_del')
+      else ASTIVal[Result] := FindProc('pydynattr_del_v');
+      ASTTk[Result] := Ord(tyUnknown);
       Exit;
     end;
     if (symIdx < 0) or (ASTKind[delBase] <> AN_CALL) or
@@ -56405,6 +56443,11 @@ begin
         the ctor, where a field is normally introduced, still insists
         on something it can type. }
       tk := tyVariant
+    else if (Tokens[rhsAt].Kind = tkIdent) and (Tokens[rhsAt + 1].Kind = tkDot) and
+            (Tokens[rhsAt + 2].Kind = tkIdent) then
+      { `self.out = sys.stdout`, an attribute of a module or an object: a name
+        that does not exist is reported where the statement is compiled }
+      tk := tyVariant
     else
       ErrorAt(Tokens[j].Line,
               'Nil Python: cannot infer the type of field self.'
@@ -67308,6 +67351,16 @@ begin
             Result := mcallNode;
             Exit;
           end;
+          { `f = mod.Class.method`, a value }
+          if (not UMthIsStatic[mmi]) and UClsCaseSensFields[ci] then
+          begin
+            node := AllocNode(AN_CLASSREF);
+            ASTIVal[node] := ci;
+            ASTTk[node] := Ord(tyPointer);
+            Result := PyMakeDynAttrGet(PyCallProc1('PyBoxClassRef', node), fieldName);
+            tk := tyVariant; recName := REC_NONE;
+            Exit;
+          end;
           if not UMthIsStatic[mmi] then
             Error('cannot call non-static method on class type directly');
 
@@ -69849,6 +69902,19 @@ end;
 
 { A constant in capitals that its unit had to declare with a trailing
   underscore (tkinter's END_, X_, CHAR_), and nothing has the plain name. }
+{ Is nm a class here, though a module's name is the same but for case? By
+  ConsumeUnitQualifier's rules: `Shape.area` in shape.py }
+function PyClassHidesUnit(const nm: AnsiString): Boolean;
+var u: Integer;
+begin
+  Result := False;
+  if not PyIsClassTypeExact(nm) then Exit;
+  Result := NameHasUpper(nm) or ((CurrentUnitIdx >= 0) and (FindUClassInUnit(nm, CurrentUnitIdx) >= 0));
+  if Result then Exit;
+  u := PyFindUnitDotted(nm);
+  Result := (u >= 0) and (FindUClassInUnit(nm, u) >= 0) and PyUnitImportedName(nm, CurrentUnitIdx, u);
+end;
+
 function PyUnderscoredConst(const nm: AnsiString): Boolean;
 var i: Integer;
 begin
@@ -71685,7 +71751,7 @@ begin
       if isNilPy and (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
          (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos + 1].Kind = tkIdent) and
          ((TokPos + 2 >= TokCount) or (Tokens[TokPos + 2].Kind <> tkLParen)) and
-         (FindSym(name) < 0) then
+         (FindSym(name) < 0) and not PyClassHidesUnit(name) then
       begin
         qvUnit := PyFindUnitDotted(name);
         qvMemb := GetTokenStr(TokPos + 1);
@@ -72541,6 +72607,7 @@ begin
            (TokPos + 2 < TokCount) and (Tokens[TokPos].Kind = tkComma) and
            (Tokens[TokPos + 1].Kind = tkString) and
            (Tokens[TokPos + 2].Kind = tkRParen) and
+           not PyClassHidesUnit(CurTok.SVal) and
            (PyModuleHasAttr(CurTok.SVal, GetTokenStr(TokPos + 1)) >= 0) then
         begin
           node := AllocNode(AN_BOOL_LIT);
@@ -72560,7 +72627,7 @@ begin
            (FindSym(CurTok.SVal) < 0) then
         begin
           gaRecv := CurTok.SVal;
-          gaUnit := FindUnitOrAlias(LowerCase(gaRecv));
+          if not PyClassHidesUnit(gaRecv) then gaUnit := FindUnitOrAlias(LowerCase(gaRecv));
           if gaUnit >= 0 then
           begin
             gaMemb := GetTokenStr(TokPos + 1);

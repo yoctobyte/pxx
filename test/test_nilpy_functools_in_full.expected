@@ -1,0 +1,14 @@
+(1, 2, 3) (1, 2, 3) (1, 2, 4) (1, 2, 3) CacheInfo(hits=0, misses=4, maxsize=2, currsize=2) 4
+CacheInfo(hits=0, misses=0, maxsize=2, currsize=0) f (9, 2, 3) {'maxsize': 2, 'typed': False}
+23416728348467685 CacheInfo(hits=78, misses=81, maxsize=None, currsize=81)
+1 1 6 6 ('int', 1) ('str', 's') ('any', 2.5) ('A', 'int', 1) ('A', 'x')
+3
+5 True () {'base': 2}
+(1, 5, 7) (1, 6, 7) functools.partial(<built-
+named named doc 3 4
+('__module__', '__name__', '__qualname__', '__doc__', '__annotate__', '__type_params__') ('__dict__',)
+(1, 2, 3) Placeholder
+16 9
+reduce() of empty iterable with no initial value
+3 3 CacheInfo(hits=1, misses=1, maxsize=128, currsize=1)
+int float bool 3

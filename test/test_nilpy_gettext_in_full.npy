@@ -1,0 +1,39 @@
+import gettext, io, os, struct
+from typing import Any
+def mo(pairs, order="<"):
+    pairs = sorted(pairs)
+    ids = b""; texts = b""; ti = []; tt = []
+    base = 28 + 16 * len(pairs)
+    for a, b in pairs:
+        ti.append((len(a), len(ids))); ids += a + b"\0"
+    for a, b in pairs:
+        tt.append((len(b), len(texts))); texts += b + b"\0"
+    out = struct.pack(order + "7I", 0x950412de, 0, len(pairs), 28, 28 + 8 * len(pairs), 0, 0)
+    for l, o in ti: out += struct.pack(order + "II", l, base + o)
+    for l, o in tt: out += struct.pack(order + "II", l, base + len(ids) + o)
+    return out + ids + texts
+H = "Project-Id-Version: x\nContent-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n != 0 ? 1 : 2);\n"
+P = [(b"", H.encode()), (b"hello", "h\u00e9llo\u0142".encode()), (b"menu\x04open", b"OPEN"), (b"%d file\0%d files", b"%d one\0%d few\0%d none"), (b"c\x04a\0b", b"x\0y\0z")]
+for order in "<>":
+    t: Any = gettext.GNUTranslations(io.BytesIO(mo(P, order)))
+    print(t.gettext("hello"), t.gettext("nope"), t.pgettext("menu", "open"), t.pgettext("x", "open"), t.gettext("%d file"))
+    print([t.ngettext("%d file", "%d files", n) % n for n in (0, 1, 2, 11, 21)], [t.npgettext("c", "a", "b", n) for n in (0, 1, 5)], t.ngettext("q", "r", 1), t.ngettext("q", "r", 3))
+    print(t.info(), t.charset())
+f = gettext.NullTranslations(); print(f.gettext("a"), f.ngettext("a", "b", 1), f.ngettext("a", "b", 2), f.info(), f.charset()); f.add_fallback(t); print(f.gettext("hello"))
+for bad in (b"", b"abcdefgh" * 4, mo(P)[:-9]):
+    try: gettext.GNUTranslations(io.BytesIO(bad))
+    except OSError as e: print("OSError", e.errno, e.strerror)
+    except Exception as e: print(type(e).__name__)
+for ex in ("n != 1", "0", "n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2", "!n", "n>1", "(n/2)*3-1", "n +", "n $ 2", "x", "(n", "2 n", "n<=3 == 1"):
+    try:
+        g: Any = gettext.c2py(ex); print(ex, [int(g(i)) for i in range(25)])
+    except ValueError as e: print(ex, "ValueError")
+try: gettext.c2py("n")("a")
+except TypeError as e: print(e)
+print(gettext.textdomain(), gettext.gettext("zz"), gettext.bindtextdomain("foo", "/tmp/x"), gettext.bindtextdomain("foo"), gettext.textdomain("foo"), gettext.textdomain())
+try: gettext.translation("nodomain")
+except FileNotFoundError as e: print(e.errno, e.strerror, e.filename)
+print(gettext.translation("nodomain", fallback=True).gettext("m"))
+gettext.install("app")
+def f(x): return _("a %s") % x
+print(_("still"), f(3))

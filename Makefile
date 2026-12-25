@@ -7088,6 +7088,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n70_1 | diff -u test/test_nilpy_loop_over_a_conditional_list.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_pascal_routine_takes_kw.npy $(TESTTMP)/test_nilpy_n70_2
 	$(TESTTMP)/test_nilpy_n70_2 | diff -u test/test_nilpy_pascal_routine_takes_kw.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_named_like_its_class.npy $(TESTTMP)/test_nilpy_n71_0
+	$(TESTTMP)/test_nilpy_n71_0 | diff -u test/test_nilpy_a_module_named_like_its_class.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_del_of_a_property_of_another_module.npy $(TESTTMP)/test_nilpy_n71_1
+	$(TESTTMP)/test_nilpy_n71_1 | diff -u test/test_nilpy_del_of_a_property_of_another_module.expected -
+	./$(COMPILER) test/test_nilpy_calendar_in_full.npy $(TESTTMP)/test_nilpy_n71_2
+	$(TESTTMP)/test_nilpy_n71_2 | diff -u test/test_nilpy_calendar_in_full.expected -
+	./$(COMPILER) test/test_nilpy_types_in_full.npy $(TESTTMP)/test_nilpy_n71_3
+	$(TESTTMP)/test_nilpy_n71_3 | diff -u test/test_nilpy_types_in_full.expected -
+	./$(COMPILER) test/test_nilpy_functools_in_full.npy $(TESTTMP)/test_nilpy_n71_4
+	$(TESTTMP)/test_nilpy_n71_4 | diff -u test/test_nilpy_functools_in_full.expected -
+	./$(COMPILER) test/test_nilpy_shlex_in_full.npy $(TESTTMP)/test_nilpy_n71_5
+	$(TESTTMP)/test_nilpy_n71_5 | diff -u test/test_nilpy_shlex_in_full.expected -
+	./$(COMPILER) test/test_nilpy_csv_sniffer.npy $(TESTTMP)/test_nilpy_n71_6
+	$(TESTTMP)/test_nilpy_n71_6 | diff -u test/test_nilpy_csv_sniffer.expected -
+	./$(COMPILER) test/test_nilpy_gettext_in_full.npy $(TESTTMP)/test_nilpy_n71_7
+	$(TESTTMP)/test_nilpy_n71_7 | diff -u test/test_nilpy_gettext_in_full.expected -
+	./$(COMPILER) test/test_nilpy_calling_an_object_held_in_a_variable.npy $(TESTTMP)/test_nilpy_n71_8
+	$(TESTTMP)/test_nilpy_n71_8 | diff -u test/test_nilpy_calling_an_object_held_in_a_variable.expected -
+	./$(COMPILER) test/test_nilpy_a_field_set_from_a_module_attribute.npy $(TESTTMP)/test_nilpy_n71_9
+	$(TESTTMP)/test_nilpy_n71_9 | diff -u test/test_nilpy_a_field_set_from_a_module_attribute.expected -
+	./$(COMPILER) test/test_nilpy_del_of_a_property_through_any_name.npy $(TESTTMP)/test_nilpy_n71b_0
+	$(TESTTMP)/test_nilpy_n71b_0 | diff -u test/test_nilpy_del_of_a_property_through_any_name.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
@@ -52146,7 +52168,7 @@ endif
 	# The gmtime rows print all nine fields across the epoch, a fractional
 	# negative time (floor, not truncate), 29 February and the 1900/2000/2100
 	# leap rules; breaking the weekday offset by one turns 18 rows red.
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_time_calendar.npy $(TESTTMP)/lib_mimic_time_calendar
+	./$(COMPILER) -Fulib/rtl test/lib_mimic_time_calendar.npy $(TESTTMP)/lib_mimic_time_calendar
 	$(TESTTMP)/lib_mimic_time_calendar | diff -u test/lib_mimic_time_calendar.expected -
 	$(PXX_STABLE) -Fulib/rtl test/test_interrupt_events_drain_outside_isr.pas $(TESTTMP)/test_interrupt_pump
 	# The PUMP half of interrupt events reaching application code OUTSIDE

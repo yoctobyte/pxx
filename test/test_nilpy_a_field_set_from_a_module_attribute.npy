@@ -1,0 +1,14 @@
+import sys
+from typing import Any
+class A:
+    def __init__(self, x: Any = None):
+        if x is not None:
+            self.i: Any = x
+        else:
+            self.i = sys.stdin
+print(A(3).i, A().i is sys.stdin)
+class B:
+    def __init__(self):
+        self.o = sys.stdout
+    def w(self): self.o.write("hi\n")
+B().w()
