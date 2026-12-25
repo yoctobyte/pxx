@@ -917,9 +917,20 @@ begin
              pydynattr_has_any_v(v, '__pxx_is_float__'));
 end;
 
+{ The value of a mixed enum's member. pydynattr_look is newer than the runtime
+  of the pinned compiler, which builds this unit too. }
+function JsMember(const v: Variant): Variant;
+begin
+{$if declared(pydynattr_look)}
+  JsMember := pydynattr_look(v, 'value');
+{$else}
+  JsMember := pydynattr_get_v(v, 'value');
+{$endif}
+end;
+
 function JSONEncoder.KeyText(const k: Variant; var ok: Boolean): AnsiString;
 begin
-  if JsMixed(k) then begin KeyText := KeyText(pydynattr_look(k, 'value'), ok); Exit; end;
+  if JsMixed(k) then begin KeyText := KeyText(JsMember(k), ok); Exit; end;
   ok := True;
   case pyvartag(k) of
     5, 6: KeyText := pystr_of(k);
@@ -982,7 +993,7 @@ end;
 procedure JSONEncoder.Value(const v: Variant; depth: Integer);
 var o: TObject;
 begin
-  if JsMixed(v) then begin Value(pydynattr_look(v, 'value'), depth); Exit; end;
+  if JsMixed(v) then begin Value(JsMember(v), depth); Exit; end;
   case pyvartag(v) of
     0: Put('null');
     4: if pyvar_to_bool(v) then Put('true') else Put('false');
