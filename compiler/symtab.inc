@@ -13693,6 +13693,49 @@ begin
             (MatchArgFlat[j] = UFldArrLen[fi] * MatchArgSpan[j]);
 end;
 
+function ParamTakesOneValue(i, j: Integer; aTk: TTypeKind): Boolean;
+{ Parameter j of routine i is an open array of the type aTk, so a single value
+  of that type is an array of one, as in fpc.
+  bug-p-a-single-value-for-an-open-array-crashes }
+var k: Integer; pTk: TTypeKind;
+begin
+  ParamTakesOneValue := False;
+  k := i * MAX_PROC_PARAMS + j;
+  if not Procs[i].Params[j].IsArray or ProcParamFixedArr[k] or ProcParamUntyped[k] or
+     (ProcParamDynDepth[k] <> 0) or (ProcParamElemRowLen[k] <> 0) or
+     (ProcParamElemDynDepth[k] <> 0) then Exit;
+  pTk := Procs[i].Params[j].TypeKind;
+  ParamTakesOneValue := SameExactTypeKind(pTk, aTk) or
+    ((pTk = tyAnsiString) and (aTk in [tyString, tyAnsiString])) or
+    ((pTk = tyAnsiString) and (aTk in [tyChar, tyShortString, tyFixedString]) and
+     not Procs[i].Params[j].IsRef);
+end;
+
+function MatchArgOneOk(i, j: Integer; elTk, aTk: TTypeKind): Boolean;
+{ ...unless another overload takes the value as it is }
+var k: Integer;
+begin
+  MatchArgOneOk := False;
+  if not ParamTakesOneValue(i, j, elTk) then Exit;
+  k := ProcChainHead(Procs[i].Name);
+  while k >= 0 do
+  begin
+    if (k <> i) and (j < Procs[k].ParamCount) and not Procs[k].Params[j].IsArray then
+      if TypesCompatible(Procs[k].Params[j].TypeKind, aTk) then Exit;
+    k := ProcHashNext[k];
+  end;
+  MatchArgOneOk := True;
+end;
+
+function MatchArgCharsOk(i, j: Integer; aTk: TTypeKind): Boolean;
+{ `P('ab')` for an `array of Char` passes the characters }
+begin
+  MatchArgCharsOk := False;
+  if (j < 0) or (j >= MAX_PROC_PARAMS) or not MatchArgArrayValid then Exit;
+  if not MatchArgCharLit[j] or (j >= Procs[i].ParamCount) or Procs[i].Params[j].IsRef then Exit;
+  MatchArgCharsOk := (Procs[i].Params[j].TypeKind = tyChar) and MatchArgOneOk(i, j, tyChar, aTk);
+end;
+
 function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 { "Does argument j work for parameter j of candidate i?" — the ONE place the
   compatible phases of overload matching ask that. It exists because the answer
@@ -13703,7 +13746,7 @@ function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
   differently from the others. normalise-dont-special-case.md. }
 var si, pe: Integer;
 begin
-  if MatchArgRowsOk(i, j) then begin Result := True; Exit; end;
+  if MatchArgRowsOk(i, j) or MatchArgCharsOk(i, j, aTk) then begin Result := True; Exit; end;
   Result := TypesCompatible(Procs[i].Params[j].TypeKind, aTk) or MatchArgNilOk(i, j) or
             MatchArgProcAddrOk(i, j);
   { ...then NARROW the blanket `tyPointer <- tyClass` rule TypesCompatible grants,
@@ -14560,6 +14603,8 @@ begin
      Procs[i].Params[j].IsArray and
      (Procs[i].Params[j].TypeKind <> tyRecord) and
      (Procs[i].Params[j].TypeKind <> tyVariant) and
+     not (MatchArgOneVal[j] and MatchArgOneOk(i, j, aTk, aTk)) and
+     not MatchArgCharsOk(i, j, aTk) and
      not ProcParamUntyped[i * MAX_PROC_PARAMS + j] then
   begin
     Result := True;
@@ -14620,6 +14665,7 @@ begin
   end;
   if not MatchArgRecValid then Exit;
   if j >= MAX_PROC_PARAMS then Exit;
+  if MatchArgCharsOk(i, j, aTk) then Exit;
   if MatchArgRowsOk(i, j) then Exit;   { `array of <row of records>` }
   { Records AND classes. Classes were excluded here, so an UNRELATED class bound
     happily to any class-typed parameter — resolution took the first arity match
@@ -15482,6 +15528,9 @@ begin
   if Result and MatchArgArrayValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
      Procs[i].Params[j].IsArray and MatchArgOneRec[j] and
      (Procs[i].Params[j].TypeKind = tyRecord) then
+    Result := False;
+  if Result and MatchArgArrayValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     Procs[i].Params[j].IsArray and MatchArgOneVal[j] then
     Result := False;
   { ...and the MIRROR, which the arm above does not imply and which a control
     caught. An anonymous element list prefers the OPEN-array parameter. Without

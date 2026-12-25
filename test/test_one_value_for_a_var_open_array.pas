@@ -1,0 +1,3 @@
+{ var a: array of Integer or string: the caller sees the write. }
+{$mode objfpc}{$H+}{$modeswitch advancedrecords}{$modeswitch typehelpers}
+procedure P(const a: array of Char); begin WriteLn(Length(a), a[0]); end; procedure V(var a: array of Integer); begin a[0] := a[0] + 9; WriteLn(Length(a), High(a)); end; procedure W(var a: array of string); begin a[0] := a[0] + 'x'; end; var i: Integer; b: array[0..2] of Integer; s: string; g: string[5]; c: array[0..1] of Char; pc: PChar; begin i := 1; V(i); WriteLn(i); b[1] := 3; V(b[1]); WriteLn(b[1]); V(b); s := 'q'; W(s); WriteLn(s); P('ab'); P(#65); c := 'xy'; P(c); P(s[1]); end.

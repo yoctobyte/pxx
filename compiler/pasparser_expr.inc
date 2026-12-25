@@ -1371,7 +1371,10 @@ begin
       Next;
       if CurTok.Kind <> tkIdent then Error('expected identifier after @');
       name := CurTok.SVal;
-      idx := FindSym(name);
+      { the class's own field before a unit's variable: `@Output[i]`
+        bug-p-the-address-of-a-field-named-like-a-global-is-the-globals }
+      if PyExprMode then idx := FindSym(name)
+      else idx := OwnFieldBeatsSym(FindSym(name), name);
       { @obj.method yields a TMethod (Code+Data): obj is a class instance var,
         method one of its methods. Code = method proc address,
         Data = the instance pointer. Only valid as the RHS of an assignment to
@@ -6570,6 +6573,9 @@ begin
           Next;
           { See Length below: ParseLValueAST handles implicit-Self + undefined. }
           valNode := ParseLValueAST(idx, TokPos - 2);
+          { a class's constant or variable by its bare name is a symbol after all
+            bug-p-high-of-an-array-constant-of-a-class-is-garbage }
+          if (idx < 0) and (ASTKind[valNode] = AN_IDENT) then idx := ASTIVal[valNode];
         end;
         end;
         Expect(tkRParen, ')');
@@ -6817,6 +6823,7 @@ begin
         begin
           Next;
           valNode := ParseLValueAST(idx, TokPos - 2);   { consume the array variable }
+          if (idx < 0) and (ASTKind[valNode] = AN_IDENT) then idx := ASTIVal[valNode];
         end;
         end;
         Expect(tkRParen, ')');
@@ -7165,7 +7172,11 @@ begin
             (The wrap materialises a temporary to measure it; a strlen intrinsic
             would avoid that, at the cost of a second mechanism for one concept.)
             refactor-centralize-managed-string-pchar-conversion }
-          if (not CProgramMode) and IsNodePChar(valNode) then
+          if (NodeDynDepth(valNode) > 0) or
+             ((ASTKind[valNode] in [AN_IDENT, AN_FIELD, AN_DEREF]) and IsNodeArray(valNode)) then
+            { an `array of PChar` carries its element's kind and has a length of its own
+              bug-p-length-of-a-dynamic-array-of-pchar-is-the-first-strings }
+          else if (not CProgramMode) and IsNodePChar(valNode) then
             valNode := WrapPCharToString(valNode)
           { …and the WIDE half of the same sentence. IsNodePChar is False for a
             PWideChar deliberately -- every one of its callers reaches for a

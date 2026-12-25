@@ -4760,8 +4760,10 @@ begin
     if (NodeDynDepth(forcNode) > 0) or
        DerefPtrArrayInfo(forcNode, forcElemCount, forcLowBound, forcFlatCount) or
        NodeIsFixedArrayCallResult(forcNode) or
-       { an array field a `with` found }
-       ((ASTKind[forcNode] = AN_FIELD) and IsNodeArray(forcNode)) then
+       { an array field a `with` found, a class's array constant
+         bug-p-for-in-over-an-array-constant-of-a-class-is-refused }
+       (((ASTKind[forcNode] = AN_FIELD) or (ASTKind[forcNode] = AN_IDENT)) and
+        IsNodeArray(forcNode)) then
     begin
       Result := ParseForInNodeAST(varIdx, forcNode);
       Exit;

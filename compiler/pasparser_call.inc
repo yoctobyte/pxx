@@ -3971,6 +3971,38 @@ begin
   end;
 end;
 
+function NodeIsOneValue(node: Integer): Boolean;
+{ certainly one number, character, string or object, not an array of them }
+var tk: TTypeKind;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  tk := IntToTypeKind(ASTTk[node]);
+  if not (TypeIsOrdinal(tk) or TypeIsFloat(tk) or (tk = tyClass) or (tk = tyPointer) or
+     (tk in [tyString, tyAnsiString, tyShortString, tyFixedString])) then Exit;
+  if ASTKind[node] in [AN_INT_LIT, AN_FLOAT_LIT, AN_BOOL_LIT, AN_STR_LIT, AN_NEG, AN_NOT] then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if ASTKind[node] = AN_BINOP then
+  begin
+    Result := NodeDynDepth(node) = 0;
+    Exit;
+  end;
+  if ASTKind[node] = AN_CALL then
+  begin
+    if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
+    Result := not ProcRetIsDynArray[ASTIVal[node]] and (ProcRetFixedArrBytes[ASTIVal[node]] = 0);
+    Exit;
+  end;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if (ASTKind[node] = AN_IDENT) and ((ASTIVal[node] < 0) or Syms[ASTIVal[node]].IsArray) then Exit;
+  if (ASTKind[node] = AN_INDEX) and (ASTNDRowSubs[node] > 0) then Exit;
+  if (NodeDynDepth(node) > 0) or IsNodeArray(node) and (ASTKind[node] <> AN_INDEX) then Exit;
+  Result := not ASTNodeIsWholeArray(node);
+end;
+
 function NodeIsOneRecord(node: Integer): Boolean;
 { certainly one record, not an array of them }
 begin
@@ -4164,6 +4196,9 @@ begin
     (assignment, Insert, the concatenation gate) never produce a node that
     reaches a parameter door. }
   MatchArgOneRec[i] := (argTk = tyRecord) and NodeIsOneRecord(node);
+  MatchArgCharLit[i] := IsPascalFrontend and (ASTKind[node] = AN_STR_LIT) and
+    (argTk in [tyString, tyAnsiString, tyShortString, tyFixedString]);
+  MatchArgOneVal[i] := IsPascalFrontend and (argTk <> tyRecord) and NodeIsOneValue(node);
   MatchArgFlat[i] := 0;
   mElem := node;
   if (ASTKind[node] = AN_SLICE) and (ASTLeft[node] >= 0) then mElem := ASTLeft[ASTLeft[node]];
@@ -4846,6 +4881,22 @@ begin
         bug-p-a-pchar-and-a-pwidechar-parameter-are-one-overload }
       if (rank = 0) and OverloadArgElemMismatch(pi, pj, argNode[j], argTk[j]) then
         rank := 2;
+      { `'ab'` is the characters of an `array of Char`, never an array of strings }
+      if (argNode[j] >= 0) and Procs[pi].Params[pj].IsArray and IsPascalFrontend and
+         (ASTKind[argNode[j]] = AN_STR_LIT) and
+         (argTk[j] in [tyString, tyAnsiString, tyShortString, tyFixedString]) then
+      begin
+        if ParamStoredKind(pi, pj) = tyChar then
+        begin
+          if usePas then
+          begin
+            if ok then ok := RankMethodArg(pi, pj, argNode[j], tyChar, True);
+          end
+          else score := score + 1;
+          continue;
+        end;
+        if ParamStoredKind(pi, pj) = tyAnsiString then rank := 3;
+      end;
       if usePas then
       begin
         if ok then ok := RankMethodArg(pi, pj, argNode[j], argTk[j], rank < 3);
@@ -5178,7 +5229,7 @@ begin
   if (ti < 0) or (ti >= TokCount) then Exit;
   if Tokens[ti].Kind <> tkIdent then Exit;
   if not ((ti + 1 < TokCount) and (Tokens[ti + 1].Kind in [tkComma, tkRParen])) then Exit;
-  vidx := FindSym(GetTokenStr(ti));
+  vidx := OwnFieldBeatsSym(FindSym(GetTokenStr(ti)), GetTokenStr(ti));   { a field `ErrOutput` is not the file }
   if (vidx >= 0) and (SymOwnRecOf(vidx) = recId) then
     Result := vidx;
 end;

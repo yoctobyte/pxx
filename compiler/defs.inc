@@ -4027,6 +4027,7 @@ var
     ExpandGenericMethod for why over-approximating here is the right direction.
     feature-p-generic-routines-in-a-class-body-and-in-delphi-spelling }
   GMSpecMeth : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;
+  GMSpecCls  : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;   { the class whose method it is }
   GMSpecNArg : array[0..MAX_GENERIC_METHOD_SPECS-1] of Integer;
   GMSpecSfx  : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;   { `_A_B`, what the name gains }
   GMSpecArg  : array[0..MAX_GENERIC_METHOD_SPECS*MAX_TEMPLATE_PARAMS-1] of AnsiString;
@@ -4745,6 +4746,9 @@ var
   { a record value that is not an array: a perfect fit for a record parameter,
     a one-element array for an open array of that record }
   MatchArgOneRec : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  { ...and any other single value, for an open array of its type }
+  MatchArgOneVal : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  MatchArgCharLit : array[0..MAX_PROC_PARAMS-1] of Boolean;   { `'ab'`, for an `array of Char` }
   MatchArgFlatTk : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   { For an anonymous element list (`[...]`), whether its ELEMENTS are dynamic
     arrays: +1 certainly (the first element is a dyn-array value), -1 certainly

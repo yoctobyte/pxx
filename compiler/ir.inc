@@ -7520,6 +7520,18 @@ begin
         Result := elemSz > 0;
         Exit;
       end;
+  { ...and so is one number, character or string for a `var` array of them }
+  if (cpi >= 0) and IsPascalFrontend and Procs[cpi].Params[pathIdx].IsRef and
+     (ASTKind[argAST] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
+    if NodeIsOneValue(argAST) then
+      if ParamTakesOneValue(cpi, pathIdx, IntToTypeKind(ASTTk[argAST])) and
+         not TypeIsFrozenString(IntToTypeKind(ASTTk[argAST])) then
+      begin
+        cnt := 1; elemTk := IntToTypeKind(ASTTk[argAST]); elemRec := REC_NONE;
+        elemSz := TypeStorageSize(elemTk, REC_NONE);
+        Result := elemSz > 0;
+        Exit;
+      end;
   row := ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx];
   if row <= 0 then Exit;
   base := argAST;
@@ -8182,6 +8194,48 @@ var argTk: TTypeKind;
 begin
   behind := IRArgsBehindP1 - 1;
   IRArgsBehindP1 := 0;
+  { one value for an open array, ahead of every conversion to the element type }
+  if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
+  begin
+    if IsPascalFrontend and (ASTKind[argAST] = AN_STR_LIT) and
+       (IntToTypeKind(ASTTk[argAST]) <> tyChar) and
+       (Procs[cpi].Params[pathIdx].TypeKind = tyChar) then
+      if ParamTakesOneValue(cpi, pathIdx, tyChar) then
+      begin
+        { `P('ab')`: `P(['a', 'b'])` }
+        caIdent := AllocNode(AN_ARRAY_CTOR);
+        caArg2 := -1;
+        for caCount := 0 to ASTSLen[argAST] - 1 do
+        begin
+          caCountLit := AllocNode(AN_INT_LIT);
+          ASTIVal[caCountLit] := Ord(TokChars[ASTSOffset[argAST] + caCount]);
+          ASTTk[caCountLit] := Ord(tyChar);
+          caArg1 := AllocNode(AN_ARG);
+          ASTLeft[caArg1] := caCountLit;
+          if caArg2 < 0 then ASTLeft[caIdent] := caArg1 else ASTRight[caArg2] := caArg1;
+          caArg2 := caArg1;
+        end;
+        ASTIVal[caIdent] := Ord(tyChar);
+        ASTTk[caIdent] := Ord(tyChar);
+        Result := IRLowerAST(caIdent);
+        Exit;
+      end;
+    if IsPascalFrontend then
+      if NodeIsOneValue(argAST) then
+        if ParamTakesOneValue(cpi, pathIdx, IntToTypeKind(ASTTk[argAST])) then
+        begin
+          { `P('.')` for an `array of Char`: `P(['.'])` }
+          caArg1 := AllocNode(AN_ARG);
+          ASTLeft[caArg1] := argAST;
+          caIdent := AllocNode(AN_ARRAY_CTOR);
+          ASTLeft[caIdent] := caArg1;
+          ASTIVal[caIdent] := Ord(Procs[cpi].Params[pathIdx].TypeKind);
+          ASTTk[caIdent] := Ord(Procs[cpi].Params[pathIdx].TypeKind);
+          Result := IRLowerAST(caIdent);
+          Exit;
+        end;
+  end;
   if isRefArg then CheckVarArgWidth(cpi, pathIdx, argAST);
   if isRefArg then IRStrUniqueForByRefElem(cpi, pathIdx, argAST);
   { --os=nt: a program's own routine passed straight to a DLL routine is a
@@ -9411,6 +9465,20 @@ begin
      not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and
      (PendOAWBCount <= 63) then
   begin
+    { the address of a string variable is its characters': `(@s)^` is the slot }
+    if IsPascalFrontend and (ASTKind[argAST] = AN_IDENT) and
+       (IntToTypeKind(ASTTk[argAST]) in [tyAnsiString, tyClass, tyPointer]) then
+      if NodeIsOneValue(argAST) then
+        if ParamTakesOneValue(cpi, pathIdx, IntToTypeKind(ASTTk[argAST])) then
+        begin
+          caIdent := AllocNode(AN_ADDR);
+          ASTLeft[caIdent] := argAST;
+          ASTTk[caIdent] := Ord(tyPointer);
+          caArg1 := AllocNode(AN_DEREF);
+          ASTLeft[caArg1] := caIdent;
+          ASTTk[caArg1] := ASTTk[argAST];
+          argAST := caArg1;
+        end;
     { Determine the static-array source (a whole 1-D static array: a simple var,
       a record/class field, or a partial N-D subscript naming a row). Dynamic
       arrays and open-array params already carry a length header and are left

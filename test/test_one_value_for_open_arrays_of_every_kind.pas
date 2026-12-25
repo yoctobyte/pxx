@@ -1,0 +1,3 @@
+{ Enums, classes, booleans, pointers. }
+{$mode objfpc}{$H+}{$modeswitch advancedrecords}{$modeswitch typehelpers}
+type TE = (x, y); TC = class n: Integer; end; procedure P(const a: array of TE); begin WriteLn(Length(a), Ord(a[0])); end; procedure Q(const a: array of TC); begin WriteLn(Length(a), a[0].n); end; procedure R(const a: array of Pointer); begin WriteLn(Length(a), a[0] = nil); end; procedure S(const a: array of Boolean); begin WriteLn(Length(a), a[0]); end; var c: TC; z: TE; f: Boolean; q1: Pointer; begin c := TC.Create; c.n := 4; z := y; f := True; P(z); P(y); Q(c); S(f); S(True); q1 := nil; R(q1); end.

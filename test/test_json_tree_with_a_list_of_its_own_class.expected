@@ -1,0 +1,6 @@
+{"a":[1,2.5,-300],"b":{"c":"x	yA","d":null},"e":true,"f":false,"g":[],"h":{}}
+EJson eof at 4 4
+EJson expected : at 6 6
+EJson trailing at 5 5
+EJson bad char ? at 1 1
+deep20TRUE

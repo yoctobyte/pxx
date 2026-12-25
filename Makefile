@@ -21642,6 +21642,38 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_for_in_over_bare_fields_of_records_and_classes26 | diff test/test_for_in_over_bare_fields_of_records_and_classes.expected -
 	./$(COMPILER) test/test_record_methods_on_call_and_property_results.pas $(TESTTMP)/test_record_methods_on_call_and_property_results26 > /dev/null
 	$(TESTTMP)/test_record_methods_on_call_and_property_results26 | diff test/test_record_methods_on_call_and_property_results.expected -
+	./$(COMPILER) test/test_string_helper_on_a_parameter_of_a_class_function.pas $(TESTTMP)/test_string_helper_on_a_parameter_of_a_class_function26 > /dev/null
+	$(TESTTMP)/test_string_helper_on_a_parameter_of_a_class_function26 | diff test/test_string_helper_on_a_parameter_of_a_class_function.expected -
+	./$(COMPILER) test/test_integer_helper_on_a_parameter_of_a_class_function.pas $(TESTTMP)/test_integer_helper_on_a_parameter_of_a_class_function26 > /dev/null
+	$(TESTTMP)/test_integer_helper_on_a_parameter_of_a_class_function26 | diff test/test_integer_helper_on_a_parameter_of_a_class_function.expected -
+	./$(COMPILER) test/test_helpers_on_two_parameters_of_a_class_function.pas $(TESTTMP)/test_helpers_on_two_parameters_of_a_class_function26 > /dev/null
+	$(TESTTMP)/test_helpers_on_two_parameters_of_a_class_function26 | diff test/test_helpers_on_two_parameters_of_a_class_function.expected -
+	./$(COMPILER) test/test_json_tree_with_a_list_of_its_own_class.pas $(TESTTMP)/test_json_tree_with_a_list_of_its_own_class26 > /dev/null
+	$(TESTTMP)/test_json_tree_with_a_list_of_its_own_class26 | diff test/test_json_tree_with_a_list_of_its_own_class.expected -
+	./$(COMPILER) test/test_a_class_holding_generics_of_itself.pas $(TESTTMP)/test_a_class_holding_generics_of_itself26 > /dev/null
+	$(TESTTMP)/test_a_class_holding_generics_of_itself26 | diff test/test_a_class_holding_generics_of_itself.expected -
+	./$(COMPILER) test/test_a_generic_method_calling_another_one.pas $(TESTTMP)/test_a_generic_method_calling_another_one26 > /dev/null
+	$(TESTTMP)/test_a_generic_method_calling_another_one26 | diff test/test_a_generic_method_calling_another_one.expected -
+	./$(COMPILER) test/test_a_generic_method_returning_a_dictionary.pas $(TESTTMP)/test_a_generic_method_returning_a_dictionary26 > /dev/null
+	$(TESTTMP)/test_a_generic_method_returning_a_dictionary26 | diff test/test_a_generic_method_returning_a_dictionary.expected -
+	./$(COMPILER) test/test_for_in_and_high_over_class_constants.pas $(TESTTMP)/test_for_in_and_high_over_class_constants26 > /dev/null
+	$(TESTTMP)/test_for_in_and_high_over_class_constants26 | diff test/test_for_in_and_high_over_class_constants.expected -
+	./$(COMPILER) test/test_fields_named_like_the_standard_files.pas $(TESTTMP)/test_fields_named_like_the_standard_files26 > /dev/null
+	$(TESTTMP)/test_fields_named_like_the_standard_files26 | diff test/test_fields_named_like_the_standard_files.expected -
+	./$(COMPILER) test/test_one_char_for_an_open_array_of_a_method.pas $(TESTTMP)/test_one_char_for_an_open_array_of_a_method26 > /dev/null
+	$(TESTTMP)/test_one_char_for_an_open_array_of_a_method26 | diff test/test_one_char_for_an_open_array_of_a_method.expected -
+	./$(COMPILER) test/test_one_string_for_an_open_array.pas $(TESTTMP)/test_one_string_for_an_open_array26 > /dev/null
+	$(TESTTMP)/test_one_string_for_an_open_array26 | diff test/test_one_string_for_an_open_array.expected -
+	./$(COMPILER) test/test_a_char_or_a_literal_picks_the_char_array.pas $(TESTTMP)/test_a_char_or_a_literal_picks_the_char_array26 > /dev/null
+	$(TESTTMP)/test_a_char_or_a_literal_picks_the_char_array26 | diff test/test_a_char_or_a_literal_picks_the_char_array.expected -
+	./$(COMPILER) test/test_one_value_for_open_arrays_of_every_kind.pas $(TESTTMP)/test_one_value_for_open_arrays_of_every_kind26 > /dev/null
+	$(TESTTMP)/test_one_value_for_open_arrays_of_every_kind26 | diff test/test_one_value_for_open_arrays_of_every_kind.expected -
+	./$(COMPILER) test/test_one_value_for_a_var_open_array.pas $(TESTTMP)/test_one_value_for_a_var_open_array26 > /dev/null
+	$(TESTTMP)/test_one_value_for_a_var_open_array26 | diff test/test_one_value_for_a_var_open_array.expected -
+	./$(COMPILER) test/test_one_value_overloads_prefer_the_scalar.pas $(TESTTMP)/test_one_value_overloads_prefer_the_scalar26 > /dev/null
+	$(TESTTMP)/test_one_value_overloads_prefer_the_scalar26 | diff test/test_one_value_overloads_prefer_the_scalar.expected -
+	./$(COMPILER) test/test_length_of_arrays_of_pchar.pas $(TESTTMP)/test_length_of_arrays_of_pchar26 > /dev/null
+	$(TESTTMP)/test_length_of_arrays_of_pchar26 | diff test/test_length_of_arrays_of_pchar.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

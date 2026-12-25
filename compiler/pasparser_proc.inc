@@ -3745,6 +3745,13 @@ begin
       IsArray split defs.inc:2502 already documents. }
     if (ptypes[i] = tyAnsiString) and (not parr[i]) and (pDynDepth[i] = 0) then
       Syms[idx].ElemType := IntToTypeKind(ptypesStrElemTk[i]);
+    { the symbol is made after the result's type was read, and took its record:
+      `path.Length` in a function returning a class looked for a member of that
+      class  bug-p-a-parameter-of-a-function-returning-a-class-has-no-helper-methods }
+    if not parr[i] and (TypeIsOrdinal(ptypes[i]) or TypeIsFloat(ptypes[i]) or
+       (ptypes[i] in [tyString, tyAnsiString, tyShortString, tyFixedString])) and
+       (ptypes[i] <> tyPointer) then
+      Syms[idx].RecName := REC_NONE;
     SymFixedArrParam[idx] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
     if (pFixedLen[i] > 0) and (pDynDepth[i] = 0) then
     begin
