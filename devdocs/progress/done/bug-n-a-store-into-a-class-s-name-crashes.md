@@ -33,4 +33,4 @@ every reader of a class name asks; in a module that stores to some
 The repr keeps the qualified name, as in CPython.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f6e4b9f6d3.

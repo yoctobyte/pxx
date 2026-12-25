@@ -29,4 +29,4 @@ commit PENDING-COMMIT. `PySubStarComp` (pysub.inc) writes the clauses, `pyunpack
 too and work now.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f6e4b9f6d3.
