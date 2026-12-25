@@ -89,4 +89,4 @@ The restored assertions in `test_nilpy_subclass_unit_base.npy` are the repro.
 both import handlers have it. test_nilpy_from_a_quoted_file.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f202838b8e.

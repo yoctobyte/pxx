@@ -66,4 +66,4 @@ result of an overridden method keeps its identity, and a chain over one calls it
 once per link. test_nilpy_virtual_calls_keep_the_enum_and_run_once keeps it so.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit f202838b8e.
