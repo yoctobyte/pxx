@@ -2087,6 +2087,16 @@ begin
      (CtSKind[CtDScope[ent]] = cskClass) and (CtSOwner[CtDScope[ent]] >= 0) and
      ((CtDFlags[CtSOwner[CtDScope[ent]]] and cdfInstantiated) <> 0) and (CtDBody[ent] >= 0) then
     CtDFlags[ent] := CtDFlags[ent] or cdfExplicitInst;
+  { declared only (`template <> uint64_t CallStack<MDNode,
+    MDNode::op_iterator>::back () const;`, defined in another unit): the
+    instance's member is that specialization, not the primary's member
+    instantiated. Its pattern kept, a use instantiated the generic body
+    (`N->StackIdIndices`, which MDNode has not: llvm MemoryProfileInfo.h) }
+  if (CtListLen(params) = 0) and (CtDKind[ent] = cdkFunc) and (CtDScope[ent] >= 0) and
+     (CtSKind[CtDScope[ent]] = cskClass) and (CtSOwner[CtDScope[ent]] >= 0) and
+     ((CtDFlags[CtSOwner[CtDScope[ent]]] and cdfInstantiated) <> 0) and (CtDBody[ent] < 0) and
+     (CtDPattern[ent] >= 0) and (CpLastSpecOf < 0) then
+    CtDPattern[ent] := -1;
   if (CpLastSpecOf < 0) and (CtDPattern[ent] >= 0) and (CtDKind[ent] <> cdkTemplate) then
   begin
     { a function or variable template specialization (declarator `f<int>`) }
