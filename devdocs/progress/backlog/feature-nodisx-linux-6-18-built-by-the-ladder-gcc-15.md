@@ -68,3 +68,15 @@ ar, HOSTCC=host gcc for now.
   first error, so the counts shift: next .purgem (26), .octa (3), movnti,
   `ds` before an instruction on the same line, `0x...U` numbers, an
   operand `(%rax) %edx`, %xmm/%ymm in an expression.
+- Third batch: .purgem, .octa (128-bit hex), movnti, a segment prefix
+  before an instruction (`ds call *%rax`), endbr64/endbr32; .size now
+  written as st_size (objtool found every call "intra-function" with size
+  0 functions: 260 warnings, each fatal); tools/nodisx/ar thin archives
+  (`ar cDPrST`, nested thin archives flattened, `ar mPiT`), checked
+  against GNU ar's listing and index and a GNU ld link. Now 13 objects
+  fail, each on one assembler gap: `0x...U` numbers (2), %xmm/%ymm in an
+  expression (3), `(%rax) %edx` and `  %rdi` operand forms, `0
+  unwind_hint=1` (keyword argument after a positional one, blank-
+  separated), ljmpl in 64-bit (reboot.c), pushq in .rodata (realmode
+  trampoline), vmovq, emms, `(% rip)` with a blank. Not reached yet: the
+  vmlinux link (pxx's ld and the kernel's linker script).

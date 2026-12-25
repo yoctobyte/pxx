@@ -25858,6 +25858,12 @@ test-core: $(COMPILER)
 	cd $(TESTTMP) && ./pxxar rc lar_pxxar.a lar_a_member_with_a_long_name.o lar_b.o lar_unused.o && cp lar_pxxar.a lar_pxxar2.a && ./pxxar s lar_pxxar2.a && cmp lar_pxxar.a lar_pxxar2.a
 	$(COMPILER) --link -o $(TESTTMP)/lar4 $(TESTTMP)/lar_main.o $(TESTTMP)/lar_pxxar.a > /dev/null
 	tools/expect_same.sh pxx_ar "$$(cd $(TESTTMP) && ./pxxar t lar_pxxar.a | tr '\n' ' ')$$($(TESTTMP)/lar4)" "lar_a_member_with_a_long_name.o lar_b.o lar_unused.o 41"
+	# thin archives as Linux 6.18 builds them: a built-in.a in a subdirectory, flattened into a thin archive above it, a member moved before another (cDPrST, mPiT)
+	rm -f $(TESTTMP)/lar_thin/in.a $(TESTTMP)/lar_thin2.a
+	mkdir -p $(TESTTMP)/lar_thin && cp $(TESTTMP)/lar_b.o $(TESTTMP)/lar_thin/
+	cd $(TESTTMP) && ./pxxar cDPrST lar_thin/in.a lar_thin/lar_b.o && ./pxxar cDPrST lar_thin2.a lar_thin/in.a lar_a_member_with_a_long_name.o && ./pxxar mPiT lar_thin/lar_b.o lar_thin2.a lar_a_member_with_a_long_name.o
+	tools/expect_same.sh pxx_ar_thin "$$(cd $(TESTTMP) && ./pxxar t lar_thin2.a | tr '\n' ' ')" "lar_a_member_with_a_long_name.o lar_thin/lar_b.o "
+	@if command -v ar > /dev/null; then tools/expect_same.sh pxx_ar_thin_gnu "$$(cd $(TESTTMP) && ar t lar_thin2.a | tr '\n' ' ')" "lar_a_member_with_a_long_name.o lar_thin/lar_b.o "; fi
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null

@@ -47,3 +47,22 @@ f:
 	ret
 	.data
 sel:	.word	0
+	.text
+	movnti	%eax, (%rdi)
+	movnti	%rax, 8(%rsi)
+	movnti	%r9, (%r10)
+	ds call	*%rax
+	ds jmp	*%rcx
+	# .purgem: a macro defined again after it is purged
+	.macro once v
+	.byte \v
+	.endm
+	once 1
+	.purgem once
+	.macro once v
+	.byte \v + 1
+	.endm
+	once 1
+	.octa	0x0f0e0d0c0b0a09080706050403020100
+	.octa	1, -1
+	.octa	0x1234

@@ -143,6 +143,9 @@ var
     alignment, st_size = its size) unless `.local` named it first, which makes
     it a local object in .bss. feature-gas-x87-for-gcc-4-7-4 }
   GasSymComSize, GasSymComAlign: array of Int64;
+  { `.size NAME, EXPR`: the st_size written (Linux's objtool finds a
+    function's end by it). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  GasSymSz: array of Int64;
   GasSymLocalDecl: array of Boolean;
   GasSymNext: array of Integer;
   GasSymOut: array of Integer;
@@ -644,6 +647,7 @@ begin
     SetLength(GasSymUsed, cap);
     SetLength(GasSymType, cap);
     SetLength(GasSymComSize, cap);
+    SetLength(GasSymSz, cap);
     SetLength(GasSymComAlign, cap);
     SetLength(GasSymLocalDecl, cap);
     SetLength(GasSymFrag, cap);
@@ -651,7 +655,7 @@ begin
     SetLength(GasSymOut, cap);
   end;
   GasSymEqP[k] := -1; GasSymEqM[k] := -1;
-  GasSymComSize[k] := 0; GasSymComAlign[k] := 0; GasSymLocalDecl[k] := False;
+  GasSymComSize[k] := 0; GasSymComAlign[k] := 0; GasSymSz[k] := 0; GasSymLocalDecl[k] := False;
   GasSymFrag[k] := -1;
   GasSymName[k] := nm;
   GasSymSec[k] := -1;
@@ -2157,6 +2161,7 @@ begin
   { Linux 6.18's x86 headers: port string I/O (outsb/insb...), AMD's
     monitorx/mwaitx, and a segment prefix alone on its line (nospec-branch.h
     `ds` before an indirect call). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  else if mn = 'endbr64' then b := #$F3#$0F#$1E#$FA else if mn = 'endbr32' then b := #$F3#$0F#$1E#$FB
   else if mn = 'outsb' then b := #$6E else if mn = 'outsl' then b := #$6F
   else if mn = 'insb' then b := #$6C else if mn = 'insl' then b := #$6D
   else if mn = 'monitor' then b := #$0F#$01#$C8 else if mn = 'mwait' then b := #$0F#$01#$C9
@@ -2212,9 +2217,17 @@ begin
     GasError('an instruction (' + mn + ') in ' + GasSecName[GasCur] + ', which is not code');
   { prefixes written as their own word }
   if (mn = 'lock') or (mn = 'rep') or (mn = 'repe') or (mn = 'repz') or
-     (mn = 'repne') or (mn = 'repnz') then
+     (mn = 'repne') or (mn = 'repnz') or
+     { a segment override as a word: `ds call *%rax` (nospec-branch.h) }
+     (mn = 'cs') or (mn = 'ds') or (mn = 'es') or (mn = 'ss') or (mn = 'fs') or (mn = 'gs') then
   begin
-    if mn = 'lock' then GasEmitByte($F0)
+    if mn = 'cs' then GasEmitByte($2E)
+    else if mn = 'ds' then GasEmitByte($3E)
+    else if mn = 'es' then GasEmitByte($26)
+    else if mn = 'ss' then GasEmitByte($36)
+    else if mn = 'fs' then GasEmitByte($64)
+    else if mn = 'gs' then GasEmitByte($65)
+    else if mn = 'lock' then GasEmitByte($F0)
     else if (mn = 'repne') or (mn = 'repnz') then GasEmitByte($F2)
     else GasEmitByte($F3);
     if ops <> '' then GasLineStmt(ops);   { the prefixed instruction }
@@ -3015,7 +3028,7 @@ begin
   if dir = '.code16' then begin GasCode32 := True; GasCode16 := True; Exit; end;
   if (dir = '.intel_syntax') then GasError('.intel_syntax is not supported; this frontend reads AT&T');
   if (dir = '.att_syntax') or (dir = '.file') or (dir = '.ident') or (dir = '.loc') or
-     (dir = '.hidden') or (dir = '.protected') or (dir = '.internal') or (dir = '.size') or
+     (dir = '.hidden') or (dir = '.protected') or (dir = '.internal') or
      (dir = '.extern') or GasStartsWith(dir, '.cfi_') then Exit;
   if (dir = '.globl') or (dir = '.global') or (dir = '.weak') or (dir = '.local') then
   begin
@@ -3027,6 +3040,16 @@ begin
       else if dir = '.local' then begin GasSymGlobal[k] := False; GasSymLocalDecl[k] := True; end
       else GasSymGlobal[k] := True;
     end;
+    Exit;
+  end;
+  if dir = '.size' then
+  begin
+    if GasSplitCount(rest) < 2 then GasError('.size needs a symbol and a size');
+    k := GasSym(GasTrim(GasSplitItem(rest, 0)));
+    GasEval(GasSplitItem(rest, 1), v, n, i);
+    if (n >= 0) and (i >= 0) then GasProvFold(v, n, i);
+    { a size the labels do not give yet (a forward one) is left 0 }
+    if (n < 0) and (i < 0) then GasSymSz[k] := v;
     Exit;
   end;
   if dir = '.type' then
@@ -3291,6 +3314,41 @@ begin
     GasCollect := 2;
     GasCollectNest := 0;
     GasCollectBody := '';
+    Exit;
+  end;
+  { .purgem NAME: the macro is forgotten, so it may be defined again
+    (Linux's asm headers define a macro per use site and purge it) }
+  if dir = '.purgem' then
+  begin
+    k := GasFindMacro(GasTrim(rest));
+    if k < 0 then GasError('.purgem of ' + GasTrim(rest) + ', which is not a macro');
+    GasMacName[k] := ' purged';
+    Exit;
+  end;
+  { .octa: 16 bytes each, little-endian. A hex literal may be all 128 bits
+    (Linux's crypto constants); anything else is a 64-bit value, extended
+    by its sign. }
+  if dir = '.octa' then
+  begin
+    n := GasSplitCount(rest);
+    for i := 0 to n - 1 do
+    begin
+      a := GasLower(GasTrim(GasSplitItem(rest, i)));
+      if (Length(a) > 18) and (Copy(a, 1, 2) = '0x') then
+      begin
+        a := Copy(a, 3, Length(a) - 2);
+        if Length(a) > 32 then GasError('.octa value wider than 128 bits: ' + rest);
+        while Length(a) < 32 do a := '0' + a;
+        for k := 16 downto 1 do
+          GasEmitByte(GasEvalConst('0x' + Copy(a, 2 * k - 1, 2)));
+      end
+      else
+      begin
+        v := GasEvalConst(a);
+        GasEmitLE(v, 8);
+        if v < 0 then GasEmitLE(-1, 8) else GasEmitLE(0, 8);
+      end;
+    end;
     Exit;
   end;
   if (dir = '.endm') or (dir = '.endr') then GasError(dir + ' without a matching block');
@@ -4124,7 +4182,7 @@ begin
   for i := 0 to GasSymCount - 1 do
     if (GasSymOut[i] >= 0) and (GasSymOut[i] < firstGlobal) then
     begin
-      GasPutSym(symtabNames[i], GasSymType[i], GasSymSec[i] + 1, GasSymVal[i]);  { STB_LOCAL }
+      GasPutSymSz(symtabNames[i], GasSymType[i], GasSymSec[i] + 1, GasSymVal[i], GasSymSz[i]);  { STB_LOCAL }
     end;
   for i := 0 to GasSymCount - 1 do
     if GasSymOut[i] >= firstGlobal then
@@ -4132,7 +4190,7 @@ begin
       if GasSymWeak[i] then bind := 2 else bind := 1;
       typ := GasSymType[i];
       if GasSymSec[i] >= 0 then
-        GasPutSym(symtabNames[i], (bind shl 4) or typ, GasSymSec[i] + 1, GasSymVal[i])
+        GasPutSymSz(symtabNames[i], (bind shl 4) or typ, GasSymSec[i] + 1, GasSymVal[i], GasSymSz[i])
       else if GasSymComSize[i] > 0 then
         GasPutSymSz(symtabNames[i], (bind shl 4) or typ, $FFF2, GasSymComAlign[i], GasSymComSize[i])
       else

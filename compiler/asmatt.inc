@@ -1317,6 +1317,7 @@ begin
          or CaseEqual(b,'wrfsbase') or CaseEqual(b,'wrgsbase')
          or CaseEqual(b,'verw') or CaseEqual(b,'verr')
          or CaseEqual(b,'lsl') or CaseEqual(b,'lar')
+         or CaseEqual(b,'movnti')
          or CaseEqual(b,'rdrand') or CaseEqual(b,'rdseed')
          { set<cc> r/m8 (`rdrand %0; setc %1`); the shared encoder has it. }
          or (AsmStartsWith(b, 'set') and (Length(b) > 3) and (AsmCC(AsmTail(b, 3)) >= 0))

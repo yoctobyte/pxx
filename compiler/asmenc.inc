@@ -1237,6 +1237,17 @@ begin
     AsmModRM(AsmOpReg[0] and 7, 1);
     Exit;
   end;
+  { movnti r32/r64 -> m: 0F C3 /r, the non-temporal store (Linux's
+    __copy_user_nocache) }
+  if CaseEqual(mn,'movnti') and (nops = 2) then
+  begin
+    if (AsmOpKind[1] <> AOP_REG) or (AsmOpSize[1] < 4) or (AsmOpKind[0] = AOP_REG) then
+      Error('asm: movnti stores a 32- or 64-bit register to memory');
+    AsmPrefixAndREX(AsmOpSize[1], AsmOpReg[1] and 7, AsmOpReg[1] shr 3, 0);
+    AsmB($0F); AsmB($C3);
+    AsmModRM(AsmOpReg[1] and 7, 0);
+    Exit;
+  end;
   if CaseEqual(mn,'ltr') and (nops = 1) then
   begin
     if AsmOpKind[0] = AOP_REG then
