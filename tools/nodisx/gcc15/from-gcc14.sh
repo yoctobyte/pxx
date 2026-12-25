@@ -66,7 +66,10 @@ if [ -n "$LOWMEM_TIME" ]; then
   done
   WRAP="$WORK/wrap:"
 fi
-export PATH="$WRAP$G47/pxxbin:$G14/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
+# HOSTPATH: the tools after the compilers (sh, make, sed, awk, tar, ...);
+# default the host's. A Rainyday userland's bin directories test the rung
+# with what Nodisx has on site (feature-nodisx-gcc-ladder-on-rainyday-userland).
+export PATH="$WRAP$G47/pxxbin:$G14/prefix/bin:${HOSTPATH:-/usr/bin:/bin}" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
 mkdir -p build prefix
 cd build
 [ -f Makefile ] || CC=gcc CXX=g++ ../src/gcc-15.2.0/configure --prefix="$WORK/prefix" \

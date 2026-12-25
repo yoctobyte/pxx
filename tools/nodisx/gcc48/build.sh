@@ -75,7 +75,10 @@ fi
 chmod +x "$WORK/wrap/g++"
 # the 4.7 compilers first, then pxx's as/ld/ar; nothing of the host's
 # toolchain is needed past this point
-export PATH="$WORK/wrap:$G47/pxxbin:$G47/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
+# HOSTPATH: the tools after the compilers (sh, make, sed, awk, tar, ...);
+# default the host's. A Rainyday userland's bin directories test the rung
+# with what Nodisx has on site (feature-nodisx-gcc-ladder-on-rainyday-userland).
+export PATH="$WORK/wrap:$G47/pxxbin:$G47/prefix/bin:${HOSTPATH:-/usr/bin:/bin}" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
 mkdir -p build prefix
 cd build
 [ -f Makefile ] || CC=gcc CXX=g++ ../src/gcc-4.8.5/configure --prefix="$WORK/prefix" \
