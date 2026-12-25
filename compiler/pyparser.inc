@@ -1741,6 +1741,34 @@ end;
 function PyStarOperandAsList(node, listCi: Integer): Integer; forward;
 function PyKwTakeCall(const fn: AnsiString; head: Integer; tk: TTypeKind): Integer; forward;
 function PyCallArgCountAt(parenTok: Integer): Integer; forward;
+
+function PyLambdaColon(i: Integer): Integer;
+{ The colon of the lambda at token i: the commas before it part its parameters,
+  not the arguments of a call around it. i itself when that is no lambda. }
+var d, w: Integer;
+begin
+  Result := i;
+  if (Tokens[i].Kind <> tkIdent) or (Tokens[i].SLen <> 6) then Exit;
+  if GetTokenStr(i) <> 'lambda' then Exit;
+  d := 0;
+  w := 0;
+  Inc(i);
+  while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkEOF]) do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if d = 0 then
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 6) and (GetTokenStr(i) = 'lambda') then Inc(w)
+      else if Tokens[i].Kind = tkColon then
+      begin
+        if w = 0 then begin Result := i; Exit; end;
+        Dec(w);
+      end;
+    if d < 0 then Exit;
+    Inc(i);
+  end;
+end;
+
 function PyCallHasKwArgAt(parenTok: Integer): Boolean; forward;
 { PyNewContainerTemp is forward-declared in pasparser_*.inc, which is included first
   and now calls it (the leading `**d` lowering). Re-forwarding it here is an FPC
@@ -6452,6 +6480,25 @@ end;
 { `name = <comprehension building class cls>` where the name has a slot already:
   tells the type pass, and what is read from the name from here on is a `cls`,
   as after any other assignment. }
+{ What a trial parse made of a parameter's class: undone behind it, or the next
+  parse starts with `it` a dict in `def c(it: list): it = {x: 1 for x in it}`. }
+const PY_REBIND_MAX = 256;
+var PyRebindSym, PyRebindRec: array[0..PY_REBIND_MAX - 1] of Integer;
+    PyRebindCount: Integer;
+
+procedure PyUndoRebinds(mark, syms0: Integer);   { syms0: the trial's own names start there }
+begin
+  while PyRebindCount > mark do
+  begin
+    Dec(PyRebindCount);
+    if PyRebindSym[PyRebindCount] < syms0 then
+    begin
+      Syms[PyRebindSym[PyRebindCount]].RecName := PyRebindRec[PyRebindCount];
+      SymSyncTypeRef(PyRebindSym[PyRebindCount]);
+    end;
+  end;
+end;
+
 procedure PyNoteCompRebind(const name: AnsiString; symIdx: Integer; const cls: AnsiString);
 var rec: Integer;
 begin
@@ -6460,6 +6507,12 @@ begin
      ((Syms[symIdx].TypeKind = tyClass) and (Syms[symIdx].RecName = rec)) then Exit;
   if PyTypingPass and (PyFindConstraint(name) >= 0) then PyNoteLocalType(name, tyClass, rec);
   if Syms[symIdx].TypeKind <> tyClass then Exit;
+  if PyTypingPass and (PyRebindCount < PY_REBIND_MAX) then
+  begin
+    PyRebindSym[PyRebindCount] := symIdx;
+    PyRebindRec[PyRebindCount] := Syms[symIdx].RecName;
+    Inc(PyRebindCount);
+  end;
   Syms[symIdx].RecName := rec;
   SymSyncTypeRef(symIdx);
 end;
@@ -11465,6 +11518,7 @@ begin
     depth := 0;
     while j < TokCount do
     begin
+      j := PyLambdaColon(j);
       case Tokens[j].Kind of
         tkLParen, tkLBrack, tkBegin: Inc(depth);
         tkRParen:
@@ -11497,8 +11551,13 @@ begin
   depth := 0;
   while CurTok.Kind <> tkEOF do
   begin
-    if CurTok.Kind in [tkLParen, tkLBrack] then Inc(depth)
-    else if CurTok.Kind in [tkRBrack] then Dec(depth)
+    if PyIsIdent('lambda') and (PyLambdaColon(TokPos - 1) >= TokPos) then
+    begin
+      TokPos := PyLambdaColon(TokPos - 1);
+      Next;
+    end;
+    if CurTok.Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if CurTok.Kind in [tkRBrack, tkEnd] then Dec(depth)
     else if CurTok.Kind = tkRParen then
     begin
       if depth = 0 then Exit;        { the closing ) of the parameter list }
@@ -24279,8 +24338,9 @@ begin
   k := parenTok + 1; depth := 1;
   while (k < TokCount) and (depth > 0) do
   begin
-    if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(depth)
-    else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(depth)
+    k := PyLambdaColon(k);
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
     else if (depth = 1) and (Tokens[k].Kind = tkComma) then Inc(Result);
     Inc(k);
   end;
@@ -24297,8 +24357,9 @@ begin
   k := parenTok + 1; depth := 1;
   while (k < TokCount) and (depth > 0) do
   begin
-    if Tokens[k].Kind in [tkLParen, tkLBrack] then Inc(depth)
-    else if Tokens[k].Kind in [tkRParen, tkRBrack] then Dec(depth)
+    k := PyLambdaColon(k);
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
     else if (depth = 1) and (Tokens[k].Kind = tkIdent) and (k + 1 < TokCount) and
             (Tokens[k + 1].Kind = tkAssign) and
             (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
@@ -25484,6 +25545,7 @@ begin
   while i < TokCount do
   begin
     if Tokens[i].Kind = tkEOF then Exit;
+    i := PyLambdaColon(i);
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
     else if Tokens[i].Kind in [tkRBrack, tkEnd] then Dec(depth)
     else if Tokens[i].Kind = tkRParen then
@@ -25524,6 +25586,7 @@ begin
   i := TokPos;
   while i < TokCount do
   begin
+    i := PyLambdaColon(i);
     if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
     else if Tokens[i].Kind in [tkRBrack, tkEnd] then Dec(depth)
     else if Tokens[i].Kind = tkRParen then
@@ -34109,8 +34172,35 @@ end;
   the branch the program does not take, at that module's own line number, with
   nothing naming the try that caused it. `PXXDBG=n.impguard` prints the verdict
   and, on a refusal, the clause that refused. }
+var PyImpTrySimple: Boolean;   { one `except ImportError`, and no finally }
+    PyImpMissed: AnsiString;   { the module the last import run missed, `mod:name` for a name of it }
+
+function PyExceptTakesImport(i: Integer; var plain: Boolean): Boolean;
+{ Does the clause at the `except` token i catch an ImportError? plain: that alone. }
+var n: AnsiString; at: Integer;
+begin
+  at := i + 1;
+  Result := Tokens[at].Kind = tkColon;
+  plain := False;
+  Inc(i);
+  while (i < TokCount) and not (Tokens[i].Kind in [tkColon, tkNewline]) do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      n := GetTokenStr(i);
+      if n = 'as' then Exit;
+      if (n = 'ImportError') or (n = 'ModuleNotFoundError') or (n = 'Exception') or (n = 'BaseException') then
+      begin
+        Result := True;
+        plain := (i = at) and ((n = 'ImportError') or (n = 'ModuleNotFoundError'));
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyIsFallbackImportTry: Boolean;
-var i, blockAt: Integer;
+var i, blockAt: Integer; plain, any: Boolean;
     why: AnsiString;
 begin
   PyIsFallbackImportTry := False;
@@ -34144,11 +34234,29 @@ begin
           while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
           if (i + 1 >= TokCount) or (Tokens[i].Kind <> tkExcept) then
             why := 'no `except` follows the try block'
-          else if (Tokens[i + 1].Kind <> tkIdent) or
-             not TokenCaseEqual(i + 1, 'ImportError') then
-            why := 'the handler is not `except ImportError`'
           else
-            PyIsFallbackImportTry := True;
+          begin
+            any := PyExceptTakesImport(i, plain);
+            PyImpTrySimple := plain;
+            { the clauses behind it }
+            while (i < TokCount) and (Tokens[i].Kind = tkExcept) do
+            begin
+              while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkEOF]) do Inc(i);
+              if Tokens[i - 1].Kind = tkColon then
+              begin
+                while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
+                if not PySkipToMatchingDedent(i) then Break;
+              end;
+              while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
+              if (i < TokCount) and (Tokens[i].Kind in [tkExcept, tkFinally]) then
+              begin
+                PyImpTrySimple := False;
+                if not any and (Tokens[i].Kind = tkExcept) then any := PyExceptTakesImport(i, plain);
+              end;
+            end;
+            if any then PyIsFallbackImportTry := True
+            else why := 'no handler takes an ImportError';
+          end;
         end;
       end;
     end;
@@ -34292,9 +34400,29 @@ function PyParseFallbackImportTry: Integer;
   in the block runs at all), and a module that resolved before the failing one
   stays loaded — an unused unit in the binary, since the handler rebinds whatever
   it needs. feature-nilpy-fallback-import. }
-var body, savedHoist, savedAliases, elseBody, tail: Integer;
-    handlerExits: Boolean;
+var body, savedHoist, savedAliases, elseBody, tryTok: Integer;
+    lit, hidLo, hidHi, hidSym, bindAsgn: Integer;
+    bindE, hidName: AnsiString;
+    handlerExits, simple, plain, reraise: Boolean;
+
+  procedure Behind;
+  { what runs after the part that ran }
+  begin
+    if body < 0 then body := elseBody
+    else if elseBody >= 0 then body := PySeqAppend(PySeqAppend(-1, body), elseBody);
+  end;
+
+  procedure SkipClause;
+  begin
+    while not (CurTok.Kind in [tkNewline, tkEOF]) do Next;
+    PySkipNewlines;
+    if CurTok.Kind = tkIndent then PySkipIndentedBlock;
+    PySkipNewlines;
+  end;
+
 begin
+  simple := PyImpTrySimple;
+  tryTok := TokPos - 1;
   savedHoist := PyHoistHead;
   savedAliases := UnitAliasCount;
   Next;                                { `try` }
@@ -34304,6 +34432,7 @@ begin
   Expect(tkIndent, 'indent');
   SoftUnitResolve := True;
   SoftUnitMissed := False;
+  PyImpMissed := '';
   PyParseImportRun;
   SoftUnitResolve := False;
   if SoftUnitMissed then
@@ -34341,12 +34470,42 @@ begin
     PySkipRestOfBlock;
     Expect(tkDedent, 'dedent');
     PySkipNewlines;
-    Expect(tkExcept, 'except');
-    Next;                              { ImportError }
-    if PyIsIdent('as') then begin Next; Next; end;
+    while (CurTok.Kind = tkExcept) and not PyExceptTakesImport(TokPos - 1, plain) do SkipClause;
+    if CurTok.Kind <> tkExcept then Expect(tkExcept, 'except');
+    bindE := '';
+    while not (CurTok.Kind in [tkColon, tkNewline, tkEOF]) do
+    begin
+      if PyIsIdent('as') and (Tokens[TokPos].Kind = tkIdent) then bindE := GetTokenStr(TokPos);
+      Next;
+    end;
+    bindAsgn := -1;
+    if bindE <> '' then
+    begin
+      { hidden, for the suite alone, as PyParseTry has it }
+      hidLo := TokPos - 1;
+      while (hidLo < TokCount) and (Tokens[hidLo].Kind in [tkColon, tkNewline]) do Inc(hidLo);
+      hidHi := hidLo;
+      if (hidLo < TokCount) and (Tokens[hidLo].Kind <> tkIndent) then
+        while not (Tokens[hidHi].Kind in [tkNewline, tkEOF]) do Inc(hidHi)
+      else if not PySkipToMatchingDedent(hidHi) then hidHi := -1;
+      if hidHi > hidLo then
+      begin
+        hidName := '__py_exc' + PyIntLiteralText(hidLo);
+        PyRenameIdentRange(hidLo, hidHi, bindE, hidName);
+        lit := AllocNode(AN_STR_LIT);
+        ASTSOffset[lit] := StoredName(PyImpMissed);
+        ASTSLen[lit] := Length(PyImpMissed);
+        ASTTk[lit] := Ord(tyString);
+        lit := PyCallProc1('pyimport_miss', lit);
+        hidSym := AllocVar(hidName, tyClass);
+        Syms[hidSym].RecName := ResolveNodeRec(lit);
+        SymSyncTypeRef(hidSym);
+        bindAsgn := AllocNode(AN_ASSIGN);
+        ASTLeft[bindAsgn] := PyMakeIdent(hidSym);
+        ASTRight[bindAsgn] := lit;
+      end;
+    end;
     Expect(tkColon, ':');
-    Expect(tkNewline, 'newline');
-    PySkipNewlines;
     { ASKED BEFORE THE HANDLER IS PARSED, because parsing the tail is what makes
       it unskippable — and the tail is the whole point. `from . import _pxx;
       return _pxx` in the handler means the statements AFTER the try/except run
@@ -34365,10 +34524,50 @@ begin
         except ImportError: from . import _pxx; return _pxx, "pxx"
         from . import _ctypes_backend        <- reached only if ctypes existed
       bug-n-an-import-on-a-path-made-dead-by-a-failed-guarded-import-is-still-resolved }
-    handlerExits := (CurTok.Kind = tkIndent) and PyBlockEndsInExit(TokPos - 1);
-    Expect(tkIndent, 'indent');
-    body := PyParseBlock;
-    Expect(tkDedent, 'dedent');
+    { a bare `raise` needs the error raised }
+    reraise := False;
+    hidLo := TokPos - 1;
+    if Tokens[hidLo].Kind <> tkNewline then reraise := (CurTok.Kind = tkRaise) and (Tokens[TokPos].Kind = tkNewline)
+    else
+    begin
+      while (hidLo < TokCount) and (Tokens[hidLo].Kind = tkNewline) do Inc(hidLo);
+      hidHi := hidLo;
+      if PySkipToMatchingDedent(hidHi) then
+        for hidLo := hidLo to hidHi - 2 do
+          if (Tokens[hidLo].Kind = tkRaise) and (Tokens[hidLo + 1].Kind in [tkNewline, tkSemicolon]) then reraise := True;
+    end;
+    Inc(ExceptionHandlerParseDepth);
+    if CurTok.Kind = tkNewline then
+    begin
+      PySkipNewlines;
+      handlerExits := (CurTok.Kind = tkIndent) and PyBlockEndsInExit(TokPos - 1);
+      Expect(tkIndent, 'indent');
+      body := PyParseBlock;
+      Expect(tkDedent, 'dedent');
+    end
+    else
+    begin
+      handlerExits := CurTok.Kind in [tkExit, tkRaise];
+      body := PyParseSuite;
+    end;
+    Dec(ExceptionHandlerParseDepth);
+    if bindAsgn >= 0 then
+    begin
+      elseBody := body;
+      body := bindAsgn;
+      Behind;
+    end;
+    if reraise then
+    begin
+      hidLo := AllocNode(AN_EXC_HANDLER);
+      ASTIVal[hidLo] := -1;
+      ASTSOffset[hidLo] := -1;
+      ASTLeft[hidLo] := body;
+      ASTRight[hidLo] := -1;
+      body := AllocNode(AN_TRY_EXCEPT);
+      ASTLeft[body] := PySeqAppend(-1, PyMakeImportMissingCall(PyImpMissed));
+      ASTRight[body] := hidLo;
+    end;
     { AN `else:` DOES NOT RUN WHEN THE HANDLER DID, so it is skipped rather than
       compiled — and it is skipped rather than merely left alone, because an
       unconsumed `else` arrives at the caller as a statement and dies there as
@@ -34379,15 +34578,32 @@ begin
       imports, and this block is on the branch the program does not take.
       bug-n-try-except-else-does-not-parse-when-the-try-body-is-an-import }
     PySkipNewlines;
+    while CurTok.Kind = tkExcept do SkipClause;
     if CurTok.Kind = tkElse then
     begin
-      Next; Expect(tkColon, ':'); Expect(tkNewline, 'newline');
-      PySkipNewlines;
-      PySkipIndentedBlock;
+      Next; Expect(tkColon, ':');
+      PySkipSuite;
+      if not simple then PySkipNewlines;
+    end;
+    if not simple and (CurTok.Kind = tkFinally) then
+    begin
+      Next; Expect(tkColon, ':');
+      elseBody := PyParseSuite;
+      Behind;
     end;
     { The tail is dead. Consume it WITHOUT parsing — parsing is what resolves an
       import, so skipping is the fix and not merely an optimisation. }
     if handlerExits then PySkipRestOfBlock;
+  end
+  else if not simple then
+  begin
+    { the imports are there: a try like any other, for what else it catches }
+    PyHoistHead := savedHoist;
+    UnitAliasRollback(savedAliases);
+    TokPos := tryTok;
+    Next;
+    PyParseFallbackImportTry := PyParseTry;
+    Exit;
   end
   else
   begin
@@ -34398,9 +34614,7 @@ begin
     Next;                              { ImportError }
     if PyIsIdent('as') then begin Next; Next; end;
     Expect(tkColon, ':');
-    Expect(tkNewline, 'newline');
-    PySkipNewlines;
-    PySkipIndentedBlock;               { the handler cannot be reached }
+    PySkipSuite;               { the handler cannot be reached }
     { …AND THE `else:` IS EXACTLY THE BRANCH THAT DOES RUN. try/except/else is
       not decoration here: the `else` is what keeps the second import OUT of the
       try's exception coverage, so an ImportError raised by the module the try
@@ -34412,22 +34626,9 @@ begin
     PySkipNewlines;
     if CurTok.Kind = tkElse then
     begin
-      Next; Expect(tkColon, ':'); Expect(tkNewline, 'newline');
-      PySkipNewlines;
-      Expect(tkIndent, 'indent');
-      elseBody := PyParseBlock;
-      Expect(tkDedent, 'dedent');
-      if (elseBody >= 0) and (ASTLeft[elseBody] >= 0) then
-      begin
-        if (body < 0) or (ASTLeft[body] < 0) then
-          body := elseBody
-        else
-        begin
-          tail := ASTLeft[body];
-          while ASTRight[tail] >= 0 do tail := ASTRight[tail];
-          ASTRight[tail] := ASTLeft[elseBody];
-        end;
-      end;
+      Next; Expect(tkColon, ':');
+      elseBody := PyParseSuite;
+      Behind;
     end;
   end;
   { This statement consumed its own indented block(s) — and the DEDENT that
@@ -46081,7 +46282,9 @@ begin
       end;
     TokPos := bodyStart;
     Next;
+    i := PyRebindCount;
     PyParseBlock;
+    PyUndoRebinds(i, savedSC);
     { harvest every symbol the body declared, widening against the table }
     for i := savedSC to SymCount - 1 do
     begin
@@ -55874,7 +56077,7 @@ begin
           while (d < e - 1) and (Tokens[d].Kind <> tkComma) do
             if Tokens[d].Kind in [tkLParen, tkLBrack, tkBegin] then
               d := PyEndOfGroup(d, e - 1)
-            else Inc(d);
+            else d := PyLambdaColon(d) + 1;
           if isKw then
           begin
             if (not found) and (GetTokenStr(i) = pname) then
@@ -60105,6 +60308,8 @@ begin
   Next;
 end;
 
+procedure PyEvalMethodDefaults(ci, lo, hi: Integer; declareOnly: Boolean); forward;
+
 procedure PyClassHeaderSweep(phase: Integer);
 { One walk over every `class` header in the token stream. Run TWICE, and the
   two runs are not the same job:
@@ -60126,7 +60331,8 @@ procedure PyClassHeaderSweep(phase: Integer);
   PyFJParent are assignments of the same value, and PyMembersHoisted is set in
   phase 1 only.
   bug-n-a-field-declared-in-an-ancestor-is-not-widened-by-a-descendants-rebind }
-var i, j, k, ci, bs, be, depth, baseCi: Integer;
+var mixN: Integer;
+    i, j, k, ci, bs, be, depth, baseCi: Integer;
     isDC, hoist, multiBase, erasedBase: Boolean;
 begin
   i := PyScanLo;
@@ -60394,6 +60600,11 @@ begin
           begin
             PyRegisterClassMembers(ci, bs, be, isDC, not hoist);
             if hoist then PyMembersHoisted[ci] := True;
+            { a def above the class constructs it with these defaults, too }
+            mixN := PyClsEvalMixN;
+            PyClsEvalMixN := 0;
+            PyEvalMethodDefaults(ci, bs, be, True);
+            PyClsEvalMixN := mixN;
           end;
         end;
       end;
@@ -62049,7 +62260,7 @@ begin
 end;
 
 procedure PyParseImportUnitAs(const name, lang: AnsiString);
-var savedCUC: Integer; dotted: AnsiString;
+var savedCUC: Integer; dotted, asked: AnsiString;
 begin
   { AN IMPORT STANDING AFTER A FAILED ONE IN THE SAME GUARDED ARM IS NOT
     REACHED, AND RESOLVING IT COMPILES A MODULE CPYTHON NEVER IMPORTS. The arm
@@ -62116,6 +62327,7 @@ begin
     writes nothing, and correctly leaves the flag clear. }
   if lang = 'py' then PyImportPackageParents(name);
   PyImportLang := lang;
+  asked := PyDottedImport;
   savedCUC := CompiledUnitCount;
   SoftUnitMissed := False;
   ParseUsesUnit(name);
@@ -62124,6 +62336,14 @@ begin
   LastTypeRecId := REC_NONE;
   if (CompiledUnitCount > savedCUC) and SoftUnitMissed then
     SoftUnitMissed := False;
+  if SoftUnitMissed and (PyImpMissed = '') then
+  begin
+    if asked <> '' then PyImpMissed := asked else PyImpMissed := name;
+    { `import a.b` without an a misses a }
+    if Pos('.', PyImpMissed) > 0 then
+      if FindUnitOrAlias(Copy(PyImpMissed, 1, Pos('.', PyImpMissed) - 1)) < 0 then
+        PyImpMissed := Copy(PyImpMissed, 1, Pos('.', PyImpMissed) - 1);
+  end;
   { `import os` has os.path too, as in CPython }
   if (name = 'os') and (lang = 'py') and not SoftUnitMissed then
   begin
@@ -62653,6 +62873,7 @@ begin
             if (pmK >= TokCount) or (Tokens[pmK].Kind <> tkIdent) then Break;
             if not PyUnitServesName(impName, GetTokenStr(pmK), pmU) then
             begin
+              if PyImpMissed = '' then PyImpMissed := impDotted + ':' + GetTokenStr(pmK);
               SoftUnitMissed := True;
               Break;
             end;

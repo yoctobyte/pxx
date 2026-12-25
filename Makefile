@@ -6372,6 +6372,32 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_set_method_s_result_dropped_does_not_leak.npy $(TESTTMP)/test_nilpy_b75_1326
+	tools/assert_no_leak.sh nilpy_set_method_dropped 600 $(TESTTMP)/test_nilpy_b75_1326 1000
+	./$(COMPILER) test/test_nilpy_constructor_defaults_above_the_class.npy $(TESTTMP)/test_nilpy_b75_1226
+	$(TESTTMP)/test_nilpy_b75_1226 | diff -u test/test_nilpy_constructor_defaults_above_the_class.expected -
+	./$(COMPILER) test/test_nilpy_parameters_typed_by_what_they_get.npy $(TESTTMP)/test_nilpy_b75_1126
+	$(TESTTMP)/test_nilpy_b75_1126 | diff -u test/test_nilpy_parameters_typed_by_what_they_get.expected -
+	./$(COMPILER) test/test_nilpy_a_guarded_import_with_every_clause.npy $(TESTTMP)/test_nilpy_b75_1026
+	$(TESTTMP)/test_nilpy_b75_1026 | diff -u test/test_nilpy_a_guarded_import_with_every_clause.expected -
+	./$(COMPILER) test/test_nilpy_a_guarded_import_under_any_handler.npy $(TESTTMP)/test_nilpy_b75_926
+	$(TESTTMP)/test_nilpy_b75_926 | diff -u test/test_nilpy_a_guarded_import_under_any_handler.expected -
+	./$(COMPILER) test/test_nilpy_nameerror_decides_at_run_time.npy $(TESTTMP)/test_nilpy_b75_826
+	$(TESTTMP)/test_nilpy_b75_826 | diff -u test/test_nilpy_nameerror_decides_at_run_time.expected -
+	./$(COMPILER) test/test_nilpy_a_module_name_behind_del.npy $(TESTTMP)/test_nilpy_b75_726
+	$(TESTTMP)/test_nilpy_b75_726 | diff -u test/test_nilpy_a_module_name_behind_del.expected -
+	./$(COMPILER) test/test_nilpy_a_global_not_bound_yet_or_deleted.npy $(TESTTMP)/test_nilpy_b75_626
+	$(TESTTMP)/test_nilpy_b75_626 | diff -u test/test_nilpy_a_global_not_bound_yet_or_deleted.expected -
+	./$(COMPILER) test/test_nilpy_a_name_that_is_not_there_raises_nameerror.npy $(TESTTMP)/test_nilpy_b75_526
+	$(TESTTMP)/test_nilpy_b75_526 | diff -u test/test_nilpy_a_name_that_is_not_there_raises_nameerror.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_local_named_after_its_def.npy $(TESTTMP)/test_nilpy_b75_426
+	$(TESTTMP)/test_nilpy_b75_426 | diff -u test/test_nilpy_a_local_named_after_its_def.expected -
+	./$(COMPILER) test/test_nilpy_virtual_calls_keep_the_enum_and_run_once.npy $(TESTTMP)/test_nilpy_b75_326
+	$(TESTTMP)/test_nilpy_b75_326 | diff -u test/test_nilpy_virtual_calls_keep_the_enum_and_run_once.expected -
+	./$(COMPILER) test/test_nilpy_a_function_s_name_in_its_text_and_errors.npy $(TESTTMP)/test_nilpy_b75_226
+	$(TESTTMP)/test_nilpy_b75_226 | diff -u test/test_nilpy_a_function_s_name_in_its_text_and_errors.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_from_a_quoted_file.npy $(TESTTMP)/test_nilpy_b75_126
+	$(TESTTMP)/test_nilpy_b75_126 | diff -u test/test_nilpy_from_a_quoted_file.expected -
 	./$(COMPILER) test/test_nilpy_dict_of_any_pairs_and_throw_of_a_class.npy $(TESTTMP)/test_nilpy_b73_326
 	$(TESTTMP)/test_nilpy_b73_326 | diff -u test/test_nilpy_dict_of_any_pairs_and_throw_of_a_class.expected -
 	./$(COMPILER) test/test_nilpy_attributes_that_come_and_go_beside_hooks.npy $(TESTTMP)/test_nilpy_b73_226
@@ -52375,18 +52401,10 @@ endif
 	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_xml_dom.npy $(TESTTMP)/lib_mimic_xml_dom
 	tools/expect_same.sh lib_mimic_xml_dom.1 "$$($(TESTTMP)/lib_mimic_xml_dom | grep -c '=ok')" "20"
 	tools/expect_same.sh lib_mimic_xml_dom.2 "$$($(TESTTMP)/lib_mimic_xml_dom | tail -1)" "MIMIC-XML-DOM OK"
-	# weakref.proxy, and nothing else (feature-b-a-real-minidom-is-an-
-	# implementation-not-a-shim, piece 1). The runtime is refcounted with no weak
-	# references, so `proxy` returns the target itself: identical OUTPUT, and a
-	# strong reference where CPython has a weak one, which leaks one TreeBuilder
-	# per parse in html5lib's dom treebuilder. `ref` and the weak containers are
-	# deliberately ABSENT rather than strong -- `if r() is None:` would take the
-	# wrong branch forever, which is the mimic_xml_dom `0 == 0` failure again.
-	# This differential asserts only what both interpreters AGREE on (forwarding
-	# of reads, writes and calls); the three divergences are in the shim's header
-	# and are deliberately unasserted, so this file still passes unchanged if
-	# proxy ever becomes a real weak reference.
-	$(PXX_STABLE) -Fulib/rtl test/lib_mimic_weakref.npy $(TESTTMP)/lib_mimic_weakref
+	# weakref.proxy: forwarding of reads, writes and calls, where both
+	# interpreters agree. Compiled by the compiler under test, not the pin: the
+	# weak cells (pyweak_new) are in the runtime of this tree.
+	./$(COMPILER) -Fulib/rtl test/lib_mimic_weakref.npy $(TESTTMP)/lib_mimic_weakref
 	tools/expect_same.sh lib_mimic_weakref.1 "$$($(TESTTMP)/lib_mimic_weakref | grep -c '=ok')" "11"
 	tools/expect_same.sh lib_mimic_weakref.2 "$$($(TESTTMP)/lib_mimic_weakref | tail -1)" "MIMIC-WEAKREF OK"
 	# string.Template -- the $$-placeholder class (feature-lib-mimic-string-

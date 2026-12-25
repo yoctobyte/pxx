@@ -4,7 +4,7 @@ prio: 45
 type: feature
 blocked-by: []
 summary: "`from 'basehook.pas' import ConfigBase` and `from 'basehook.pas' as bh import X, Y` are refused with \"expected a module name after from\", while `import 'basehook.pas' as bh` works. Both from-arms test tkIdent and never consider tkString. The semantics already exist — from-import discards its name list and importing a unit opens its namespace flat — so this is a parser change with no new resolution path."
-status: backlog
+status: done
 owner: unassigned
 ---
 
@@ -81,3 +81,12 @@ File it separately if the unit turns out to win.
 Track N's: `make test-nilpy` is NOT the dev loop — `make compiler/pascal26` +
 self-host fixedpoint + `tools/gate.sh quick`, then push and let Track T sweep.
 The restored assertions in `test_nilpy_subclass_unit_base.npy` are the repro.
+
+## Fixed
+
+2026-12-25, commit PENDING-COMMIT. A token pass (PySubFromFile) writes it as the
+`import '..' as ..` that worked; `A as C` is written A. Not two parser arms, so
+both import handlers have it. test_nilpy_from_a_quoted_file.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

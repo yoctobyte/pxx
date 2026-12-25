@@ -527,3 +527,4 @@ function PyNoSubscriptTk(tk: TTypeKind): Boolean; forward;
 function PyUnderscoredConst(const nm: AnsiString): Boolean; forward;
 function PyClassHidesUnit(const nm: AnsiString): Boolean; forward;
 procedure PyAliasStrConst(const cname, alias: AnsiString); forward;
+function PyParseTry: Integer; forward;

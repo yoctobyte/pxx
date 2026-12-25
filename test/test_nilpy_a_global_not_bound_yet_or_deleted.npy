@@ -1,0 +1,19 @@
+# a global before its first value and behind del
+def g():
+    global cnt
+    try: cnt += 1
+    except NameError: cnt = 1
+    return cnt
+print(g(), g())
+def h():
+    return late
+try: h()
+except NameError as e: print(e)
+late = 3
+print(h())
+del late
+try: h()
+except NameError as e: print(e)
+try: print(late)
+except NameError as e: print(e)
+

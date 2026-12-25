@@ -1,0 +1,15 @@
+# del x, then x
+x = 1
+del x
+try: print(x)
+except NameError as e: print(e)
+x = "again"
+print(x)
+for i in range(3): pass
+del i
+try: print(i)
+except NameError as e: print(e)
+if len(x) > 100: opt = 1
+try: print(opt)
+except NameError as e: print(e)
+

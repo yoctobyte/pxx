@@ -1,0 +1,80 @@
+# names bound in a def, a loop or a handler
+def f(n):
+    try:
+        for i in range(n): y = i
+        return y
+    except NameError as e: return type(e).__name__
+print(f(2))
+def get():
+    global _conn
+    try: return _conn
+    except NameError:
+        _conn = {"n": 1}
+        return _conn
+get()["n"] += 1
+print(get(), f"{_conn} {_conn['n']}")
+_conn["z"] = 2
+_conn.update(q=1)
+print(sorted(_conn), len(_conn), [k for k in _conn], (lambda _conn: _conn)(5))
+class A:
+    v = 3
+    def m(self): return _conn["n"]
+print(A().m())
+try:
+    print(A.v2)
+except AttributeError as e: print(e)
+try:
+    q = [nope for _ in range(1)]
+except NameError as e: print(e)
+try:
+    print("before"); print(1 if True else nope2); print(nope3)
+except NameError as e: print(e, repr(e))
+for k in range(2):
+    try: tot += k
+    except NameError: tot = 10
+print(tot)
+try:
+    w = 5
+    print(w)
+    del w
+    print(w)
+except NameError as e: print(e)
+
+while True:
+    try: seen += 1
+    except NameError: seen = 1
+    if seen > 2: break
+print(seen)
+import sys
+if sys.version_info[0] >= 3:
+    unicode = str
+    long = int
+try:
+    unicode
+except NameError:
+    unicode = None
+print(unicode, long(3), isinstance("a", unicode))
+try:
+    import nosuchmodule_x
+    val = nosuchmodule_x.f()
+except (ImportError, NameError): val = 0
+print(val)
+def dbg(name):
+    try: v = eval(name)
+    except NameError as e: v = str(e)
+    return v
+print(dbg("1+1"))
+class C:
+    try: profile
+    except NameError:
+        def profile(f): return f
+    @profile
+    def m(self): return 1
+print(C().m())
+try: profile
+except NameError:
+    def profile(f): return f
+@profile
+def zz(): return 2
+print(zz())
+

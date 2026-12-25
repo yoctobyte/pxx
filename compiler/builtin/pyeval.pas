@@ -4340,7 +4340,7 @@ begin
         if (hit < 0) or (hit >= np) or (hit = si) or (hit = ks) then
         begin
           if kwd = nil then
-            raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+            PySigNoKw(o^.Sig, kn);
           kwd.store(kwNames.at(i), kwVals.at(i));
         end
         else if (got shr hit) and 1 = 1 then
@@ -8132,7 +8132,7 @@ begin
     begin
       { no parameter claims it: the collector's, when there is one }
       if ks < 0 then
-        raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+        PySigNoKw(o^.Sig, kn);
       if kwd = nil then kwd := TPyDict.Create;
       kwd.store(kwNames.at(i), kwVals.at(i));
       Continue;

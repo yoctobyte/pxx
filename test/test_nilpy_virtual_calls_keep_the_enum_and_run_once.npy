@@ -1,0 +1,26 @@
+# an overridden method: its enum result, one call per link
+from enum import Enum
+class C(Enum):
+    R = 1
+    G = 2
+n = 0
+class A:
+    def __init__(self): self.a = [self]; self.b = {"k": [1, 2]}
+    def kind(self) -> C: return C.R
+    def make(self):
+        global n
+        n += 1
+        return self
+class B(A):
+    def kind(self) -> C: return C.G
+    def make(self):
+        global n
+        n += 10
+        return self
+for o in (A(), B()):
+    print(o.kind() == C.G, o.kind(), o.kind().name, o.make().a[0].b["k"][1], n)
+def f(o: A):
+    print(o.kind() == C.G, o.kind(), o.kind().name, o.make().a[0].b["k"][1], n)
+    if o.make().make().a[0].make().b["k"]: print(n)
+f(A()); f(B())
+

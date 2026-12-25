@@ -1,0 +1,6 @@
+f() missing 1 required positional argument: 'b'
+f() takes 2 positional arguments but 3 were given
+f() missing 2 required positional arguments: 'a' and 'b'
+f() got an unexpected keyword argument 'c'
+f() missing 1 required positional argument: 'b'
+<function f <function f [<function f <bound method K.m of <K>> [<bound method K.m of <K>>] <bound method K.m of <K>> <function K.m <function <lambda> True

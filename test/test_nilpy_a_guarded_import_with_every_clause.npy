@@ -1,0 +1,66 @@
+# optional imports: else, finally, several clauses, raise
+def f():
+    try:
+        import json
+        return json.loads("{")
+    except (ImportError, ValueError) as e: return type(e).__name__
+print(f())
+try:
+    import json as j
+    raise AttributeError("q")
+except ImportError: print("I")
+except AttributeError: print("A")
+else: print("E")
+finally: print("F")
+try: import nosuch_q
+except OSError: print("O")
+except ModuleNotFoundError: print("M")
+except Exception: print("X")
+else: print("E")
+finally: print("F")
+def g():
+    try:
+        from nosuch_q import a, b
+        x = a(1)
+    except Exception:
+        return 0
+    else: return 1
+print(g())
+try:
+    import tomllib
+except ModuleNotFoundError:
+    tomllib = None
+print(tomllib is not None)
+
+import sys
+def need():
+    try:
+        import numpy_x.linalg as la
+        return la
+    except ImportError as e:
+        raise RuntimeError("needs numpy: %s" % e) from e
+try: need()
+except RuntimeError as r: print(r, type(r.__cause__).__name__)
+try: from json import loads, nosuch
+except ImportError as e: print(e.name, str(e)[:33])
+e = 5
+try:
+    import nosuch_mod
+except Exception as e:
+    msg = str(e)
+    print(msg, isinstance(e, ImportError), [str(x) for x in e.args], (lambda: e.name)())
+print(msg)
+def main():
+    try:
+        import nosuch_mod
+    except ImportError:
+        raise
+try: main()
+except ImportError as q: print("again", q)
+try:
+    import yaml_x as yaml
+    HAVE = True
+except ImportError as exc:
+    HAVE, err = False, exc
+print(HAVE, err)
+

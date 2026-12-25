@@ -1,0 +1,43 @@
+# a parameter rebound by a comprehension; commas of a lambda and of braces in a call
+def c(it: list):
+    it = {x: 1 for x in it}
+    return it
+def d(it: list):
+    it = {x for x in it}
+    return it
+def e(it: dict):
+    it = [x for x in it]
+    it.append(9)
+    return it
+def f(it: dict):
+    n = len(it.keys())
+    it = [v for k, v in it.items()]
+    it = {v: str(v) for v in it}
+    return n, it, it.get(1)
+def g(it: list, flag: bool):
+    if flag: it = {x: 1 for x in it}
+    return len(it)
+print(c([5]), d([5]), e({1: 2}), f({"a": 1}), g([1, 1], True), g([1, 1], False))
+
+def r2(f, xs, *initial):
+    v = initial[0]
+    for x in xs: v = f(v, x)
+    return v
+print(r2(lambda d, w: {**d, w: 1}, ["a"], {}), r2(lambda *a, k=(1, 2): a[0], ["a"], {}))
+class K:
+    def m(self, f=lambda a, b: a + b, x=3): return f(x, 1)
+    def n(self, d, k=5): return len(d), k
+    def o(self, *a, sep=","): return len(a), sep
+k = K()
+print(k.m(), k.m(lambda a, b: a * b, 7), k.n({1: 2, 3: 4}), k.n({1, 2, 3}, 6), k.n(d={1: 2, 3: 4}))
+a = [1]
+print(k.o(*a, lambda p, q: p, {1: 2, 3: 4}), k.o(*a, sep=lambda p, q=1: p)[0])
+def g(a, b=2, c=3): return (len(a), b, c)
+print(g({1: 2, 3: 4}), g({1: 2, 3: 4}, c=9))
+
+import functools as ft
+f = ft.reduce(lambda d, w: {**d, w: d.get(w, 0) + 1}, ["a", "b", "a"], {})
+print(f, len(f))
+print(list(f.items()))
+print(f.keys())
+

@@ -9,11 +9,7 @@
 # basehook is a PASCAL unit, so it is named with its extension: a bare NilPy
 # import resolves to Python (.py/.npy) only
 # (decide-nilpy-imports-that-collide-with-a-pascal-rtl-unit, user 2026-08-19).
-# This file used to spell the second bullet `from basehook import ConfigBase`.
-# There is no quoted form of THAT statement -- `from 'basehook.pas' import X` is
-# refused with "expected a module name after from" -- so the from-import of a
-# Pascal unit is a spelling NilPy no longer has, and what survives here is the
-# unqualified resolution it was standing in for.
+# The from-import of such a unit is test_nilpy_from_a_quoted_file.npy.
 import 'basehook.pas' as basehook
 
 class KeepCase(basehook.ConfigBase):

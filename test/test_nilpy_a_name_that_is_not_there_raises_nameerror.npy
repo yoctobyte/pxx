@@ -1,0 +1,18 @@
+# try: name / except NameError: a name nothing binds
+try:
+    unicode
+except NameError:
+    unicode = str
+print(unicode("a"))
+try: cache
+except NameError: cache = {}
+cache["a"] = 1
+print(cache)
+try: raw = raw_input
+except NameError: raw = input
+print(callable(raw))
+def f():
+    try: return undefinedthing
+    except NameError as e: return str(e)
+print(f())
+

@@ -4,6 +4,7 @@ prio: 40
 type: bug
 blocked-by: []
 summary: "Found by inspection, NOT reproduced: NodeEnumIdOf's call arm and PyEvalOnce's chained-receiver test both match AN_CALL without AN_VIRTUAL_CALL, so a VIRTUAL method call loses its enum result identity and a chained call receiver is re-evaluated per link. Both predate the dunder-dispatch fix that surfaced them."
+status: done
 ---
 
 # Two node consumers know `AN_CALL` but not its virtual sibling
@@ -57,3 +58,12 @@ possible answer here; a grep finding is a hypothesis, not a bug.
 Whatever the repros show. If it is a bug: both sites accept both kinds, plus a
 `test-core` row per site pairing the non-virtual arm with the virtual one,
 `.expected` from CPython.
+
+## Closed
+
+2026-12-25, commit PENDING-COMMIT: both repros written, neither fails: an enum
+result of an overridden method keeps its identity, and a chain over one calls it
+once per link. test_nilpy_virtual_calls_keep_the_enum_and_run_once keeps it so.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -795,7 +795,10 @@ type
   BlockingIOError   = class(OSError) end;
   ChildProcessError = class(OSError) end;
   ProcessLookupError = class(OSError) end;
-  ImportError       = class(Exception) end;
+  ImportError       = class(Exception)
+  public
+    name, path: Variant;
+  end;
   ModuleNotFoundError = class(ImportError) end;
   { SyntaxError(text, (filename, lineno, offset, line[, end_lineno, end_offset]));
     `msg` is the bare text, str() adds where }
@@ -1569,6 +1572,11 @@ function PyVarIsCallableRec(p: PPyVarRec): Boolean;
 
 function PyClsModule(rtti: Pointer): AnsiString;   { a class's __module__ }
 function PyCallableName(const v: Variant): AnsiString;   { a function value's __name__, '' if unknown }
+function pyimport_miss(const what: AnsiString): ImportError;       { the error of an import that is not there }
+function pyname_missing(const nm: AnsiString): Variant;           { read of a name nothing binds: NameError }
+function pyname_unbound: Variant;                                 { the mark a name without a value holds }
+function pyname_ck(const v: Variant; const nm: AnsiString): Variant;   { v, unless it is that mark }
+procedure PySigNoKw(sg: Pointer; const kn: AnsiString);   { the TypeError of a keyword no parameter takes }
 function PyCallableStr(const v: Variant): AnsiString;
 function PyClassRefStr(const v: Variant): AnsiString;
 { `==`/`!=` TRY for two variant slots by address, in PXXPromoVarCmpTry's
@@ -7306,7 +7314,7 @@ begin
       if pyvartag(cv) in [5, 6] then
       begin
         nm := pystr_of(cv);
-        if Copy(nm, 1, 7) = '_pxxcs_' then Continue;
+        if (Copy(nm, 1, 7) = '_pxxcs_') or (Copy(nm, 1, 9) = '_pxx_has_') or not pyhas_flag(o, '_pxx_has_' + nm) then Continue;
         if Copy(nm, 1, 7) = '_pxxcp_' then
         begin
           nm := Copy(nm, 8, Length(nm));
@@ -9597,10 +9605,16 @@ function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;
 var obj: Pointer; found: Boolean; f: Variant;
 begin
   Result := True;
-  if pyvartag(v) <> 7 then Exit;
-  obj := pyvarobj(v);
+  if pyvartag(v) <> 7 then obj := PyFnKey(v)
+  else obj := pyvarobj(v);
   if obj = nil then Exit;
-  f := PyDeclaredAttrGet(obj, name, found);
+  found := False;
+  if pyvartag(v) = 7 then f := PyDeclaredAttrGet(obj, name, found);
+  if not found and pydynattr_has(obj, name) then
+  begin
+    f := PyDynAttrs(obj).fetch(name);
+    found := True;
+  end;
   if found then Result := PPyVarRec(@f)^.Payload <> 0;
 end;
 
@@ -29524,6 +29538,56 @@ begin
     Result := '';
 end;
 
+function pyimport_miss(const what: AnsiString): ImportError;
+var p: Integer; m: AnsiString;
+begin
+  p := Pos(':', what);
+  if p > 0 then
+  begin
+    m := Copy(what, 1, p - 1);
+    Result := ImportError.Create('cannot import name ''' + Copy(what, p + 1, Length(what)) + ''' from ''' + m + '''');
+  end
+  else
+  begin
+    m := what;
+    Result := ModuleNotFoundError.Create('No module named ''' + m + '''');
+  end;
+  Result.name := m;
+end;
+
+type TPyNoValue = class
+  end;
+var PyNoValueObj: TPyNoValue;
+
+function pyname_missing(const nm: AnsiString): Variant;
+begin
+  Result := pynone;
+  raise NameError.Create('name ''' + nm + ''' is not defined');
+end;
+
+function pyname_unbound: Variant;
+begin
+  if PyNoValueObj = nil then PyNoValueObj := TPyNoValue.Create;
+  Result := PyNoValueObj;
+end;
+
+function pyname_ck(const v: Variant; const nm: AnsiString): Variant;
+begin
+  if (pyvartag(v) = 7) and (PyNoValueObj <> nil) and
+     (PPyVarRec(@v)^.Payload = Int64(NativeInt(Pointer(PyNoValueObj)))) then
+    raise NameError.Create('name ''' + nm + ''' is not defined');
+  Result := v;
+end;
+
+procedure PySigNoKw(sg: Pointer; const kn: AnsiString);
+var who: AnsiString;
+begin
+  who := '';
+  if sg <> nil then who := PySigWho(sg);
+  if who <> '' then who := who + 'got an ';
+  raise TypeError.Create(who + 'unexpected keyword argument ''' + kn + '''');
+end;
+
 procedure PySigSurplus(sg: Pointer; given, recvN: Integer);
 var sr: PPySigRec; hi: Integer; m: AnsiString;
 begin
@@ -29652,7 +29716,7 @@ begin
       if (hit < 0) or (hit = si) or (hit >= totN) then
       begin
         if kwd = nil then
-          raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+          PySigNoKw(b^.Sig, kn);
         kwd.store(kwNames.at(j), kwVals.at(j));
         Continue;
       end;
@@ -29818,7 +29882,7 @@ begin
           third. }
         hit := PySigFindParam(sg, kn);
         if hit < 0 then
-          raise TypeError.Create('unexpected keyword argument ''' + kn + '''');
+          PySigNoKw(sg, kn);
         if bound[hit] then
           raise TypeError.Create('got multiple values for argument ''' + kn + '''');
         av[hit] := kwVals.at(j);
@@ -37141,7 +37205,18 @@ begin
   end;
   if hx = '' then hx := '0';
   if isBound then
-    Result := '<bound method at 0x' + hx + '>'
+  begin
+    hx := '<bound method at 0x' + hx + '>';
+    Result := PyCallableName(v);
+    if Result = '' then Result := hx
+    else
+    begin
+      { a receiver that is no object of the program: a class method's class }
+      if not PXXObjIsInstance(recv) or (PyBoxKind(TObject(recv)) <> 0) then begin Result := hx; Exit; end;
+      if Pos('.', Result) = 0 then Result := PyObjTypeName(recv) + '.' + Result;
+      Result := '<bound method ' + Result + ' of ' + pyvar_repr(TObject(recv)) + '>';
+    end;
+  end
   else if PyCallableName(v) <> '' then
   begin
     Result := PyCallableName(v);

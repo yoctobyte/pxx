@@ -348,6 +348,7 @@ var
   names, reads: array of Integer;       { a store of each name; the reads in a try }
   hooks: array of Integer;              { the classes with a __getattr__ and such: tokens, then classes; -1 any }
   nHooks: Integer;
+  asDict: Boolean;                      { some object is read as a dict: __dict__, vars() }
   dels: array of Boolean;               { names[] is deleted somewhere }
   nNames, nReads, i, j, k, q, e, idx, lo, hi, at, mainEnd, c, first, last: Integer;
   recv, nm: AnsiString; isGet, always: Boolean; b, v: TPyTokBuf;
@@ -386,7 +387,7 @@ var
           if not PyAttrStoredAt(i) and not (PyHaDel(PyHaStart(i), h) and (h = i)) then Continue;
           if not PyHaIsSelf(i, c, always) then Exit;
           for h := 0 to nHooks - 1 do
-            if (hooks[h] < 0) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
+            if (hooks[h] = -1) or (hooks[h] = c) or PyOwnIsBelow(c, hooks[h], 0) or
                PyOwnIsBelow(hooks[h], c, 0) then Exit;
         end;
       Inc(x);
@@ -430,10 +431,40 @@ var
       end;
   end;
 
+  { Is the name at k deleted from an object that is read as a dict, where the order
+    shows, or kept on a def? del itself does those. }
+  function Elsewhere(k: Integer): Boolean;
+  var x, y, i, j, lo, hi, l2, h2, at, c: Integer; always: Boolean;
+  begin
+    Result := False;
+    x := 0;
+    while PyPyRangeAt(x, lo, hi) do
+    begin
+      for i := lo to hi - 2 do
+        if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and PyOwnSame(i, k) and
+           (Tokens[i + 1].Kind in [tkNewline, tkSemicolon]) then
+          if PyHaDel(PyHaStart(i), at) and (at = i) then
+          begin
+            Result := asDict and not PyHaIsSelf(i, c, always);
+            y := 0;
+            if (Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 3].Kind <> tkDot) then
+              while not Result and PyPyRangeAt(y, l2, h2) do
+              begin
+                for j := l2 to h2 - 2 do
+                  if (Tokens[j].Kind = tkFunction) and PyOwnSame(j + 1, i - 2) then Result := True;
+                Inc(y);
+              end;
+            if Result then Exit;
+          end;
+      Inc(x);
+    end;
+  end;
+
   procedure Ask(k: Integer; deleted: Boolean);
   var s: Integer;
   begin
     if Listed(k) then Exit;
+    if Elsewhere(k) then Exit;
     s := StoreOf(k);
     if s < 0 then Exit;
     if not PyHaNeeds(s, deleted) then Exit;
@@ -508,6 +539,7 @@ begin
   nNames := 0;
   nReads := 0;
   nHooks := 0;
+  asDict := False;
   PyHaN := 0;
   { does anything ask? }
   idx := 0;
@@ -525,6 +557,14 @@ begin
         hooks[nHooks] := i;
         Inc(nHooks);
       end
+      else if PyNcIs(i, 'parse_args') or PyNcIs(i, 'parse_known_args') or PyNcIs(i, 'Namespace') then
+      begin
+        { an object of argparse has hooks, and is of no class here }
+        SetLength(hooks, nHooks + 1);
+        hooks[nHooks] := -2;
+        Inc(nHooks);
+      end
+      else if PyNcIs(i, '__dict__') or (PyNcIs(i, 'vars') and (Tokens[i + 1].Kind = tkLParen)) then asDict := True
       else if PyHaDel(i, at) or
               ((PyNcIs(i, 'try') or (Tokens[i].Kind = tkTry)) and (Tokens[i + 1].Kind = tkColon)) then Inc(q);
     Inc(idx);
@@ -534,6 +574,7 @@ begin
   for i := 0 to nHooks - 1 do
   begin
     j := hooks[i];
+    if j < 0 then Continue;
     c := PyHaClassOf(j);
     if (Tokens[j - 1].Kind <> tkFunction) and not PyHaIsSelf(j, c, always) then c := -1;
     hooks[i] := c;
@@ -677,5 +718,5 @@ begin
   end;
   Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
   if PxxDbgEnabled('n.hasattr') then
-    for i := 0 to nNames - 1 do WriteLn('PXXDBG n.hasattr ', i, ' edits=', PyHaN);
+    for i := 0 to nNames - 1 do WriteLn('PXXDBG n.hasattr ', PyLexTokText(names[i]), ' hooks=', nHooks, ' edits=', PyHaN);
 end;

@@ -1,0 +1,10 @@
+# s.union(x) as a statement or a condition: the new set goes.
+def work(a):
+    s = {1, 5}
+    s.union({3}); s.intersection({1}); s.difference([1]); s.symmetric_difference({7}); s.union([1], [2])
+    if s.union({3}) and len(s.difference({1})) == 1: a.append(sorted(s.union(a).intersection({0, 1, 9})))
+    t = s.union({3}).union({4}); u = frozenset(s).union({1}); u.union(t)
+    return len(t) + len(u)
+n = 0
+for i in range(3000): n += work([i])
+print(n)

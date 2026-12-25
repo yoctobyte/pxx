@@ -1,0 +1,10 @@
+# `from "x.pas" [as m] import names`: NilPy only, so no CPython to compare with.
+from 'strutils.pas' import ReverseString as rev, PosEx
+from 'basehook.pas' as bh import (ConfigBase,
+    ConfigBase as Base)
+class P(Base): pass
+class Q(ConfigBase):
+    def optionxform(self, s: str) -> str: return s
+def f(x): return rev(x) + "!"
+print(rev("abc"), f("xy"), PosEx("b", "abcb", 3))
+print(P().normalize("X"), Q().normalize("X"), bh.ConfigBase().normalize("Y"))

@@ -5718,7 +5718,9 @@ begin
     if d = 1 then d := 0;
     if (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
     begin Inc(i); Continue; end;
-    if (d > 0) or (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) then begin Inc(i); Continue; end;
+    { in a def only the clauses of a try: the import walk looks for their blocks }
+    if (d > 0) and not (Tokens[i].Kind in [tkTry, tkExcept, tkElse, tkFinally]) or
+       (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) then begin Inc(i); Continue; end;
     hdr := (Tokens[i].Kind in [tkIf, tkElse, tkWhile, tkTry, tkExcept, tkFinally, tkFor]) or
            PyNcIs(i, 'for') or PyNcIs(i, 'elif') or PyNcIs(i, 'with');
     if not (hdr or (Tokens[i].Kind in [tkFunction, tkClass])) then begin Inc(i); Continue; end;
@@ -5742,6 +5744,7 @@ begin
     if (c >= TokCount - 1) or (Tokens[c].Kind <> tkColon) then begin Inc(i); Continue; end;
     if Tokens[c + 1].Kind = tkNewline then
     begin
+      if d > 0 then begin i := c + 1; Continue; end;
       cls := Tokens[i].Kind = tkClass;
       i := c + 1;
       while (i < TokCount - 1) and (Tokens[i].Kind = tkNewline) do Inc(i);
@@ -10817,8 +10820,330 @@ begin
   end;
 end;
 
+const PY_KNOWN_NAMES =
+    ':ArithmeticError:AssertionError:AttributeError:BaseException:BaseExceptionGroup:BlockingIOError:BrokenPip' +
+    'eError:BufferError:BytesWarning:ChildProcessError:ConnectionAbortedError:ConnectionError:ConnectionRefuse' +
+    'dError:ConnectionResetError:DeprecationWarning:EOFError:Ellipsis:EncodingWarning:EnvironmentError:Excepti' +
+    'on:ExceptionGroup:False:FileExistsError:FileNotFoundError:FloatingPointError:FutureWarning:GeneratorExit:' +
+    'IOError:ImportError:ImportWarning:IndentationError:IndexError:InterruptedError:IsADirectoryError:KeyError' +
+    ':KeyboardInterrupt:LookupError:MemoryError:ModuleNotFoundError:NameError:None:NotADirectoryError:NotImple' +
+    'mented:NotImplementedError:OSError:OverflowError:PendingDeprecationWarning:PermissionError:ProcessLookupE' +
+    'rror:PythonFinalizationError:RecursionError:ReferenceError:ResourceWarning:RuntimeError:RuntimeWarning:St' +
+    'opAsyncIteration:StopIteration:SyntaxError:SyntaxWarning:SystemError:SystemExit:TabError:TimeoutError:Tru' +
+    'e:TypeError:UnboundLocalError:UnicodeDecodeError:UnicodeEncodeError:UnicodeError:UnicodeTranslateError:Un' +
+    'icodeWarning:UserWarning:ValueError:Warning:ZeroDivisionError:abs:aiter:all:anext:any:ascii:bin:bool:brea' +
+    'kpoint:bytearray:bytes:callable:chr:classmethod:compile:complex:copyright:credits:delattr:dict:dir:divmod' +
+    ':enumerate:eval:exec:exit:filter:float:format:frozenset:getattr:globals:hasattr:hash:help:hex:id:input:in' +
+    't:isinstance:issubclass:iter:len:license:list:locals:map:max:memoryview:min:next:object:oct:open:ord:pow:' +
+    'print:property:quit:range:repr:reversed:round:set:setattr:slice:sorted:staticmethod:str:sum:super:tuple:t' +
+    'ype:vars:zip:__name__:__file__:__doc__:__builtins__:__debug__:__spec__:__package__:__loader__:__import__:' +
+    '__build_class__:and:as:assert:async:await:break:class:continue:def:del:elif:else:except:finally:for:from:' +
+    'global:if:import:in:is:lambda:nonlocal:not:or:pass:raise:return:try:while:with:yield:_:case:match:type:se' +
+    'lf:';
+
+procedure PySubUnbound(lo: Integer);
+{ `try: unicode` / `except NameError: unicode = str`, and what a `del x` left:
+  a module that names NameError can ask whether a name is bound. A read of one
+  that cannot be is the raise itself. One that may be starts as a mark and has
+  its reads checked (pylib, pyname_ck). }
+var i, j, k, h, d, first, line: Integer; risky, nm: AnsiString; b: TPyTokBuf; star: Boolean;
+
+  function LineAt(k: Integer): Integer;
+  begin
+    while (k > lo) and not PyNcLineStart(k, lo) do Dec(k);
+    Result := k;
+  end;
+
+  function Use(k: Integer): Integer;
+  { of the name at k: 0 read, 1 bound, 2 neither, 3 bound as a def, a class or an import }
+  var at, stop, eq: Integer;
+  begin
+    Result := 2;
+    if (k > lo) and (Tokens[k - 1].Kind = tkDot) then Exit;
+    at := LineAt(k);
+    if (Tokens[at].Kind = tkUses) or PyNcIs(at, 'from') then begin Result := 3; Exit; end;
+    if (k > lo) and (Tokens[k - 1].Kind in [tkFunction, tkClass]) then begin Result := 3; Exit; end;
+    if PyNcIs(at, 'global') or PyNcIs(at, 'nonlocal') or PyNcIs(at, 'del') then Exit;
+    if (k > lo) and PyNcIs(k - 1, 'as') then begin Result := 1; Exit; end;
+    if Tokens[k + 1].Kind = tkAssign then
+    begin
+      if PyAssignsHere(k) then Result := 1;
+      Exit;
+    end;
+    if (Tokens[k + 1].Kind = tkColon) and (Tokens[k + 2].Kind = tkAssign) then begin Result := 1; Exit; end;
+    stop := PySubLineEnd(k);
+    if (k = at) and (Tokens[k + 1].Kind = tkColon) then begin Result := 1; Exit; end;
+    if PySubIsFor(at) and (PySubTop(at, stop, tkIn, '') > k) then begin Result := 1; Exit; end;
+    if Tokens[k + 1].Kind in [tkComma, tkRParen, tkRBrack] then
+    begin
+      eq := PySubTop(at, stop, tkAssign, '');
+      if (eq > k) and not (Tokens[at].Kind in [tkFunction, tkClass]) then begin Result := 1; Exit; end;
+    end;
+    Result := 0;
+  end;
+
+  function Local(k: Integer; const nm: AnsiString): Boolean;
+  { does a def, a lambda or a comprehension around k bind nm for itself }
+  var g: Integer;
+  begin
+    g := PySubDefOf(k, lo);
+    if (g >= 0) and PySubSaysGlobal(g, nm, lo) then begin Result := False; Exit; end;
+    Result := PySubBoundIn(k, lo, nm);
+    { ..which does not look at a def that opens the module }
+    if not Result and (Tokens[lo].Kind = tkFunction) and (k > lo) and (k < PyNcEnd(lo)) then
+      Result := PySubDefOwn(lo, PyNcEnd(lo), nm);
+  end;
+
+  function BoundBefore(const nm: AnsiString; stop: Integer): Integer;
+  { is nm bound at module level by a token before stop: 0 no, 1 as a variable, 2 for good }
+  var k, u, g: Integer;
+  begin
+    Result := 0;
+    for k := lo to stop - 1 do
+      if (Tokens[k].Kind = tkIdent) and PyNcIs(k, nm) then
+      begin
+        u := Use(k);
+        g := PySubOuter(k, lo);
+        if (u = 1) and (g >= 0) and Local(k, nm) then u := 0;
+        if (u = 3) and (g >= 0) and (PySubDefOf(k, lo) >= 0) and (PySubDefOf(k, lo) <> k - 1) then u := 0;
+        if u = 3 then begin Result := 2; Exit; end;
+        if u = 1 then Result := 1;
+      end;
+  end;
+
+  function InLoop(k: Integer): Boolean;
+  begin
+    Result := False;
+    k := PySubOuter(k, lo);
+    while (k >= 0) and not Result do
+    begin
+      Result := (Tokens[k].Kind = tkWhile) or PySubIsFor(k);
+      k := PySubOuter(k, lo);
+    end;
+  end;
+
+  procedure Missing(k: Integer);
+  { the read at k raises }
+  var at, q, d, line: Integer; nm: AnsiString; whole: Boolean;
+  begin
+    nm := PyLexTokText(k);
+    line := Tokens[k].Line;
+    at := LineAt(k);
+    whole := (k = at) or ((Tokens[k - 1].Kind = tkAssign) and (PySubTop(at, PySubLineEnd(k), tkAssign, '') = k - 1) and
+                          (Tokens[at].Kind = tkIdent) and (k - 1 = at + 1));
+    { the first thing the line does, in the suite of the try itself }
+    if whole and (at > lo + 2) and (Tokens[at - 1].Kind in [tkIndent, tkNewline]) and (PySubOuter(at, lo) = h) then
+    begin
+      { nothing behind it in the suite runs }
+      q := at;
+      d := 0;
+      while (Tokens[q].Kind <> tkEOF) do
+      begin
+        if Tokens[q].Kind = tkIndent then Inc(d)
+        else if Tokens[q].Kind = tkDedent then
+        begin
+          if d = 0 then Break;
+          Dec(d);
+        end;
+        Inc(q);
+      end;
+      RemoveTokens(at, q - at);
+      PySubSnippet('raise NameError("name ' + #39 + nm + #39 + ' is not defined")' + #10, line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+      PyTbInsert(at, b);
+      Exit;
+    end;
+    PySubSnippet('pyname_missing("' + nm + '")' + #10, line, b);
+    while (b.N > 0) and (b.T[b.N - 1].Kind in [tkEOF, tkNewline]) do Dec(b.N);
+    RemoveTokens(k, 1);
+    PyTbInsert(k, b);
+  end;
+
+begin
+  i := lo;
+  while (i < TokCount - 2) and not PyNcIs(i, 'NameError') do Inc(i);
+  if i >= TokCount - 2 then Exit;
+  star := False;
+  for i := lo + 1 to TokCount - 2 do
+    if (Tokens[i].Kind = tkStar) and (Tokens[i - 1].Kind = tkUses) then star := True;
+  risky := ':';
+  i := lo + 3;
+  while i < TokCount - 3 do
+  begin
+    if (Tokens[i].Kind = tkExcept) and PyNcLineStart(i, lo) then
+    begin
+      j := i;
+      while not (Tokens[j].Kind in [tkNewline, tkEOF]) and not PyNcIs(j, 'NameError') do Inc(j);
+      if PyNcIs(j, 'NameError') then
+      begin
+        { the try it belongs to }
+        h := i;
+        repeat
+          k := h - 1;
+          d := 0;
+          h := -1;
+          while k > lo do
+          begin
+            if Tokens[k].Kind = tkDedent then Inc(d)
+            else if Tokens[k].Kind = tkIndent then
+            begin
+              Dec(d);
+              if d = 0 then begin h := LineAt(k - 2); Break; end;
+            end;
+            Dec(k);
+          end;
+        until (h < 0) or (Tokens[h].Kind <> tkExcept);
+        if h >= 0 then
+        begin
+          k := h + 2;
+          d := TokCount;
+          while k < i + (TokCount - d) do
+          begin
+            if (Tokens[k].Kind = tkIdent) and (Use(k) = 0) then
+            begin
+              nm := PyLexTokText(k);
+              if (Pos(':' + nm + ':', PY_KNOWN_NAMES) = 0) and (Copy(nm, 1, 4) <> '_pxx') and
+                 not ((Copy(nm, 1, 2) = 'py') and (Pos('_', nm) > 0)) and not Local(k, nm) then
+              begin
+                if (PySubDefOf(k, lo) >= 0) or InLoop(k) then j := BoundBefore(nm, TokCount - 1)
+                else j := BoundBefore(nm, k);
+                if (j = 0) and not star then Missing(k)
+                else if (j = 1) and (BoundBefore(nm, TokCount - 1) = 1) and (Pos(':' + nm + ':', risky) = 0) then
+                  risky := risky + nm + ':';
+              end;
+            end;
+            Inc(k);
+          end;
+          i := i + (TokCount - d);
+        end;
+      end;
+    end
+    else if PyNcIs(i, 'del') and PyNcLineStart(i, lo) and (PySubDefOf(i, lo) < 0) then
+    begin
+      j := i + 1;
+      while (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkNewline]) do
+      begin
+        nm := PyLexTokText(j);
+        if (Pos(':' + nm + ':', risky) = 0) and (BoundBefore(nm, TokCount - 1) = 1) then risky := risky + nm + ':';
+        Inc(j);
+        if Tokens[j].Kind = tkComma then Inc(j);
+      end;
+    end;
+    Inc(i);
+  end;
+  if risky = ':' then Exit;
+  k := TokCount - 2;
+  while k >= lo do
+  begin
+    line := Tokens[k].Line;
+    if PyNcIs(k, 'del') and PyNcLineStart(k, lo) and (PySubDefOf(k, lo) < 0) and (Tokens[k + 1].Kind = tkIdent) and
+       (Tokens[k + 2].Kind = tkNewline) and (Pos(':' + PyLexTokText(k + 1) + ':', risky) > 0) then
+    begin
+      PySubSnippet(PyLexTokText(k + 1) + ' = pyname_unbound()' + #10, line, b);
+      while (b.N > 0) and (b.T[b.N - 1].Kind in [tkEOF, tkNewline]) do Dec(b.N);
+      RemoveTokens(k, 2);
+      PyTbInsert(k, b);
+    end
+    else if Tokens[k].Kind = tkIdent then
+    begin
+      nm := PyLexTokText(k);
+      if (Pos(':' + nm + ':', risky) > 0) and (Use(k) = 0) and not Local(k, nm) then
+      begin
+        if PyNcLineStart(k, lo) and (Tokens[k + 1].Kind <> tkNewline) then
+        begin
+          PySubSnippet('pyname_ck(' + nm + ', "' + nm + '")' + #10, line, b);
+          while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+          PyTbInsert(k, b);
+        end
+        else
+        begin
+          PySubSnippet('pyname_ck(' + nm + ', "' + nm + '")' + #10, line, b);
+          while (b.N > 0) and (b.T[b.N - 1].Kind in [tkEOF, tkNewline]) do Dec(b.N);
+          RemoveTokens(k, 1);
+          PyTbInsert(k, b);
+        end;
+      end;
+    end;
+    Dec(k);
+  end;
+  { each starts unbound, behind the docstring and the __future__ lines }
+  first := lo;
+  while (first < TokCount - 3) and
+        ((Tokens[first].Kind in [tkNewline, tkString]) or
+         (PyNcIs(first, 'from') and PyNcIs(first + 1, '__future__'))) do
+    if Tokens[first].Kind = tkNewline then Inc(first) else first := PySubLineEnd(first);
+  while Length(risky) > 1 do
+  begin
+    Delete(risky, 1, 1);
+    nm := Copy(risky, 1, Pos(':', risky) - 1);
+    Delete(risky, 1, Length(nm));
+    PySubSnippet(nm + ' = pyname_unbound()' + #10, Tokens[first].Line, b);
+    while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+    PyTbInsert(first, b);
+  end;
+end;
+
+procedure PySubFromFile(lo: Integer);
+{ `from 'x.pas' [as m] import A, B as C`, which CPython has not: the unit is
+  imported as m, its names are in reach without one, and C is written A. }
+var i, j, k, q, serial: Integer; b: TPyTokBuf; al, real: AnsiString; paren: Boolean;
+begin
+  i := lo;
+  serial := 0;
+  while i < TokCount - 3 do
+  begin
+    if PyNcIs(i, 'from') and (Tokens[i + 1].Kind = tkString) and PyNcLineStart(i, lo) then
+    begin
+      j := i + 2;
+      al := '_pxxfile' + AIntToStr(serial);
+      Inc(serial);
+      if PyNcIs(j, 'as') and (Tokens[j + 1].Kind = tkIdent) then
+      begin
+        al := GetTokenStr(j + 1);
+        j := j + 2;
+      end;
+      if Tokens[j].Kind = tkUses then
+      begin
+        Inc(j);
+        paren := Tokens[j].Kind = tkLParen;
+        if paren then Inc(j);
+        if Tokens[j].Kind = tkStar then Inc(j);
+        while j < TokCount do
+        begin
+          while paren and (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) do Inc(j);
+          if Tokens[j].Kind <> tkIdent then Break;
+          if PyNcIs(j + 1, 'as') and (Tokens[j + 2].Kind = tkIdent) then
+          begin
+            real := GetTokenStr(j);
+            for q := j + 3 to TokCount - 1 do
+              if (Tokens[q].Kind = tkIdent) and (Tokens[q - 1].Kind <> tkDot) and
+                 PyOwnSame(q, j + 2) then
+                PyNcSetName(q, real);
+            j := j + 2;
+          end;
+          Inc(j);
+          while paren and (Tokens[j].Kind in [tkNewline, tkIndent, tkDedent]) do Inc(j);
+          if Tokens[j].Kind <> tkComma then Break;
+          Inc(j);
+        end;
+        if paren and (Tokens[j].Kind = tkRParen) then Inc(j);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'as', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, al, Tokens[i].Line);
+        k := i + 2;
+        RemoveTokens(k, j - k);
+        PyTbInsert(k, b);
+        PyNcSetName(i, 'import');
+        Tokens[i].Kind := tkUses;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  PySubFromFile(lo);
   PySubModAlias(lo);
   PySubTypingNames(lo);
   PySubTypeAliases(lo);
@@ -10832,6 +11157,7 @@ begin
   PySubBusy := True;
   PySubModValues(lo);
   PySubOneLineSuites(lo);
+  PySubUnbound(lo);
   PySubFieldLines(lo);
   PySubTypeMethods(lo);
   PySubClassVars(lo);

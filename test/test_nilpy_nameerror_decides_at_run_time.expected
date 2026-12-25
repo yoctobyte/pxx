@@ -1,0 +1,18 @@
+1
+{'n': 2} {'n': 2} 2
+['n', 'q', 'z'] 3 ['n', 'z', 'q'] 5
+2
+type object 'A' has no attribute 'v2'
+name 'nope' is not defined
+before
+1
+name 'nope3' is not defined NameError("name 'nope3' is not defined")
+11
+5
+name 'w' is not defined
+3
+<class 'str'> 3 True
+0
+2
+1
+2

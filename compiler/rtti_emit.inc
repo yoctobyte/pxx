@@ -629,7 +629,10 @@ end;
 {$else}
 var rIdx, lo, hi, j: Integer;
 begin
-  Result := False;
+  { `f() missing 1 required ..` and `<function f at ..>` need it as well: the
+    small targets do without }
+  Result := TargetArch in [TARGET_X86_64, TARGET_AARCH64];
+  if Result then Exit;
   rIdx := 0;
   while PyPyRangeAt(rIdx, lo, hi) do
   begin

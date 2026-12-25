@@ -4,7 +4,7 @@ track: N
 type: bug
 blocked-by: []
 summary: "A NilPy local whose name equals its enclosing def's name aliases the function result instead of being an ordinary local: `def mode(label): tonic, mode = label.split(' '); return tonic, mode` returns ('C', None) where CPython returns ('C', 'minor'). Silent wrong value, no diagnostic."
-status: unfinished
+status: done
 owner: frankwasm
 ---
 
@@ -161,3 +161,13 @@ because the branch is shared by every frontend that reads a bare own name.
 | `tonic, mode = label.split(" "); return tonic, mode` | `('C', None)` | `('C', 'minor')` |
 | `for mode in [...]: ...; return mode` | `None` | `'c'` |
 | `def mode(...): return mode(...)` recursion | correct | must stay correct |
+
+## Fixed
+
+2026-12-25: measured again, no change needed any more. `mode`, `label`, a loop
+variable, an augmented name, a list and two methods, in an imported module and
+in the program, all match CPython. test_nilpy_a_local_named_after_its_def
+keeps it so (commit PENDING-COMMIT).
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

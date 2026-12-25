@@ -1,0 +1,25 @@
+# optional imports: except (A, B), Exception, bare, as e
+try:
+    import nosuchmodule_x
+except (ImportError, OSError):
+    nosuchmodule_x = None
+print(nosuchmodule_x)
+try:
+    import nosuchmodule_y
+except Exception:
+    nosuchmodule_y = None
+print(nosuchmodule_y)
+try:
+    import nosuchmodule_z
+except:
+    nosuchmodule_z = None
+print(nosuchmodule_z)
+
+try:
+    import json, nosuchmodule_x
+except ImportError as e:
+    print("no", type(e).__name__, e)
+try:
+    import nosuchmodule_x
+except (ImportError, OSError) as err: print(err.name)
+

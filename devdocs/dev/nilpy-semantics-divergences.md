@@ -976,3 +976,9 @@ wrote; see
 Consequence for testing: a differential fixture may carry the LITERAL rows
 against CPython, because those agree. A row spelling `bytes("abc")` directly
 cannot be checked against the oracle — CPython raises.
+
+## `from 'x.pas' import A` opens the whole unit
+
+CPython has no quoted module name at all. NilPy takes
+`from 'x.pas' [as m] import A, B as C` as `import 'x.pas' as m`, so the unit's
+other names are in reach too, not only `A` and `B`.

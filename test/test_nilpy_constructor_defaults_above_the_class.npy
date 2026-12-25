@@ -1,0 +1,22 @@
+# defaults that are no literals, for a call above the class
+D = 7
+def q(): return A(1)
+def r(): return f(1)
+def s(): return B(k=2).get(), A.mk().c, A(1).m()
+class A:
+    L = 3 * 2
+    def __init__(self, m, c=(), d={}, e=1 + 2, g=L, h=D): self.c = (c, d, e, g, h)
+    @classmethod
+    def mk(cls, m=[1]): m.append(2); return cls(m)
+    def m(self, z=(1, 2)): return z
+class B(A):
+    def __init__(self, k, x=[], y=None, z="s"): super().__init__(k); self.k = (k, x, y, z)
+    def get(self, d=D + 1): return self.k, d, self.c
+def f(m, c=(), d={}, e=1 + 2): return c, d, e
+print(q().c, r()); print(s()); print(s()[1])
+def outer():
+    class N:
+        def __init__(self, a=[1, 2]): self.a = a
+    return N().a
+print(outer())
+

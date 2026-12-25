@@ -1,0 +1,16 @@
+# the name in an arity error and in repr
+# The function's name in an arity error and in the text of a function value.
+def f(a, b): pass
+g = f
+for c in (lambda: g(1), lambda: g(1, 2, 3), lambda: g(), lambda: g(1, c=2), lambda: [f][0](1)):
+    try: c()
+    except TypeError as e: print(e)
+class K:
+    def __repr__(self): return "<K>"
+    def m(self): pass
+    @classmethod
+    def c(cls): pass
+k = K()
+def cut(v): return str(v).split(" at ")[0]
+print(cut(f), cut(g), cut([f]), k.m, [k.m], f"{k.m}", cut(K.m), cut(lambda: 1), "bound" in str(k.c))
+

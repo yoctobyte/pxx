@@ -1,0 +1,9 @@
+# a local with the name of its own def
+from defname import mode, label, cnt, name, K
+print(mode("C minor"), label("x"), cnt([1, 2]), name(1), K().tot(3), K().words())
+def own(a):
+    own = a + 1
+    def g(): return own
+    return own, g()
+print(own(1), own(2.5))
+
