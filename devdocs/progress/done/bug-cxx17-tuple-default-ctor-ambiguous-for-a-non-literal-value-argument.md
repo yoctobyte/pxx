@@ -3,7 +3,7 @@ slug: bug-cxx17-tuple-default-ctor-ambiguous-for-a-non-literal-value-argument
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "std::tuple<int, B<Last + 1>> t; is ambiguous: both 2-element default constructors viable when an element's template argument is a non-literal constant expression"
@@ -36,3 +36,10 @@ IPVK_Last - IPVK_First + 1>> (unique_ptr.h:169, `_M_t ()`), after its
 first error (the scoped-enum fix) was gone.
 
 Found by claude-cxx, 2026-12-25.
+
+## Fixed 2026-12-25
+
+A value argument over namespace-scope enumerators and constants is
+closed (CxtClosedNode, cxx_template.inc): it was dependent under every
+context, so the constructor constraints went unchecked. Test
+a_value_argument_over_namespace_constants_is_not_dependent.

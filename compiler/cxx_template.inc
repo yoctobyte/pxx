@@ -748,6 +748,8 @@ end;
   template argument in it: (256), (2048 * 64) after the preprocessor (gcc
   tree.h's extended_tree<WIDEST_INT_MAX_PRECISION>). It folds anywhere, so
   a template argument written as one is not value-dependent }
+function CxtNamespaceConstNode(e: Integer): Boolean; forward;
+
 function CxtClosedNode(e, depth: Integer): Boolean;
 var k: Integer;
 begin
@@ -771,6 +773,19 @@ begin
   { sizeof... (T) names its pack in CtNStr alone: closed it folded with no
     context (base integral_constant<size_t, sizeof... (T)> of
     std::tuple_size<tuple<T...>>, whose value was then never defined) }
+  { an enumerator or constant no template encloses is closed inside an
+    expression too, as it is alone: `Last - First + 1` and
+    `static_cast<size_t> (InlineCostFeatureIndex::NumberOfFeatures)` as
+    std::array's bound counted as dependent under every context, and the
+    constraints on tuple's and optional's constructors were never
+    checked: two viable, ambiguous (llvm InstrProf.cpp, MLInlineAdvisor) }
+  if (CtNKind[e] = cnkName) and (CtNTArgs[e] < 0) and CxtNamespaceConstNode(e) then begin Result := True; Exit; end;
+  { an arithmetic of closed operands, typed by sema already (`Last + 1`) }
+  if ((CtNKind[e] = cnkBinary) or (CtNKind[e] = cnkUnary)) and (CtNDecl[e] < 0) and (CtNTArgs[e] < 0) and
+     (CtNType2[e] < 0) and ((CtNType[e] < 0) or (CtTKind[CtUnqual(CtNType[e])] in [ctkBuiltin, ctkEnum])) then begin
+    Result := CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1);
+    Exit;
+  end;
   if (CtNKind[e] = cnkName) or (CtNKind[e] = cnkSizeofPack) or (CtNType[e] >= 0) or (CtNType2[e] >= 0) or
      (CtNTArgs[e] >= 0) or (CtNDecl[e] >= 0) then Exit;
   if not (CxtClosedNode(CtNA[e], depth + 1) and CxtClosedNode(CtNB[e], depth + 1) and
@@ -796,6 +811,14 @@ begin
   Result := False;
   if (e < 0) or (CtNKind[e] <> cnkName) then Exit;
   d := CtNDecl[e];
+  { a name sema has not met (an argument inside a template-id): looked up
+    from where it was written }
+  if (d < 0) and (CtNTArgs[e] < 0) then begin
+    if CtNQual[e] >= 0 then d := CpLookupIn(CtNQual[e], CtNStr[e])
+    else if (CtNQual[e] = -1) and (CtNScope[e] >= 0) then d := CpLookupFrom(CtNScope[e], CtNStr[e]);
+    k := 0;
+    while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) and (k < 8) do begin d := CtDTarget[d]; Inc(k); end;
+  end;
   if (d < 0) or not ((CtDKind[d] = cdkEnumerator) or (CtDKind[d] = cdkVar)) then Exit;
   Result := (CtDScope[d] >= 0) and ((CtSKind[CtDScope[d]] = cskNamespace) or
             ((CtSKind[CtDScope[d]] = cskEnum) and (CtSParent[CtDScope[d]] >= 0) and
