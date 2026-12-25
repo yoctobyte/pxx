@@ -3283,7 +3283,7 @@ begin
     { 1-char }
     case c of
       '+', '-', '*', '/', '%', '&', '|', '^', '~',
-      '<', '>', '=', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}':
+      '<', '>', '=', '(', ')', '[', ']', ',', ':', '.', ';', '{', '}', '@':
         begin
           AddTok(PK_OP, Copy(Src, Pos, 1), 0, 0);
           Pos := Pos + 1;
@@ -5641,7 +5641,7 @@ procedure ParseMul(var res: Variant);
 var a, b, t: Variant;
 begin
   ParseUnary(a);
-  while IsOp('*') or IsOp('/') or IsOp('//') or IsOp('%') do
+  while IsOp('*') or IsOp('/') or IsOp('//') or IsOp('%') or IsOp('@') do
   begin
     if IsOp('*') then
     begin Advance; ParseUnary(b);
@@ -5665,6 +5665,10 @@ begin
     begin Advance; ParseUnary(b);
       if not Executing then a := MakeNone
       else if IsIntishV(a) and IsIntishV(b) then begin PyIMod(a, b, t); a := t; end else a := pymod_v(a, b); end
+    else if IsOp('@') then
+    begin Advance; ParseUnary(b);
+      if not Executing then a := MakeNone
+      else begin t := pymatmul_v(a, b); a := t; end; end
     else begin Advance; ParseUnary(b);
       if not Executing then a := MakeNone
       else begin t := pytruediv_v(a, b); a := t; end; end;

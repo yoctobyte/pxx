@@ -10669,6 +10669,8 @@ begin
   if pyvartag(v) <> 7 then
     PyVarItemError(v, 2);
   o := TObject(pyvarobj(v));
+  if PyIsSubObj(o) then
+    if PyUserArithCall1(o, nilo, key, '__delitem__', uv) then Exit;
   if PySliceKey(v, key, slo, shi, sst) and (o is TPyList) then
   begin
     if sst = 1 then pylist_del_slice(TPyList(o), slo, shi)

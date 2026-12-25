@@ -1,0 +1,128 @@
+# mod.f(x).name = v, o.m()[i].k += v, del of a dict subclass
+class N_0:
+    def __init__(self): self.end = 0; self.kid = None; self.log = []
+    def me(self): self.log.append(1); return self
+    def go(self):
+        self.me().end = 5; self.me().end += 2
+        self.me().me().kid = self.me().end
+def f(): return 1
+n = N_0()
+try: n.go()
+except AttributeError as e: print("AE", e)
+print(n.end, n.kid, len(n.log))
+n.me().end -= 1; n.me().new = lambda: 3; n.me().t = 1, 2
+print(n.end, n.new(), n.t, len(n.log))
+class P_0(N_0):
+    @property
+    def v(self): return self.end
+    @v.setter
+    def v(self, x): print("set", x); self.end = x
+p = P_0(); p.me().v = 9; p.me().v *= 2; print(p.end, len(p.log))
+import functools
+class T_1:
+    def __init__(self): self.end = False
+t = T_1()
+functools.reduce(lambda n, c: n, "ab", t).end = 5
+print(t.end)
+import functools
+class T_2:
+    def __init__(self): self.end = False
+t = T_2()
+def k_2(n, c): return n
+functools.reduce(k_2, "ab", t).end = 5
+print(t.end)
+import functools as ft
+class T_3:
+    def __init__(self): self.end = False
+t = T_3()
+def k_3(n, c): return n
+def go():
+    x = ft.reduce(k_3, "ab", t)
+    print(x is t)
+    ft.reduce(k_3, "ab", t).end = 5
+go()
+print(t.end)
+import collections, functools
+class T_4:
+    def __init__(self): self.kids = collections.defaultdict(T_4); self.end = False
+t = T_4(); t.kids["a"].end = True; print(len(t.kids), t.kids["a"].end)
+import collections, functools
+class T_5:
+    def __init__(self): self.kids = collections.defaultdict(T_5); self.end = False
+    def add(self, w): functools.reduce(lambda n, c: n.kids[c], w, self).end = True; return self
+t = T_5(); t.add("ab"); print(len(t.kids), t.kids["a"].end, t.kids["a"].kids["b"].end)
+class T_6:
+    def __init__(self): self.kids = {}; self.end = 0
+    def __iter__(self): yield from self._walk("")
+    def _walk(self, pre):
+        if self.end: yield pre
+        for c in sorted(self.kids): yield from self.kids[c]._walk(pre + c)
+t = T_6(); t.kids["a"] = T_6(); t.kids["a"].end = 1; print(list(t))
+import collections
+class T_7:
+    def __init__(self): self.kids = collections.defaultdict(T_7); self.end = False
+    def has(self, w):
+        n = self
+        for c in w:
+            if c not in n.kids: return False
+            n = n.kids[c]
+        return n.end
+t = T_7(); t.kids["a"].kids["b"].end = True; print(t.has("ab"), t.has("a"), t.has("x"))
+import collections
+class L_8(collections.OrderedDict):
+    def __init__(self, cap): super().__init__(); self.cap = cap
+    def drop(self): old = next(iter(self)); del self[old]
+    def __setitem__(self, k, v): super().__setitem__(k, v)
+l = L_8(1); l["a"] = 1; l["b"] = 2; l.drop(); print(list(l.items())); del l["b"]; print(len(l))
+class L_9(dict):
+    def drop(self, k): del self[k]
+l = L_9(); l["a"] = 1; l["b"] = 2; l.drop("a"); print(l)
+import collections, functools
+class T_10:
+    def __init__(self): self.kids = collections.defaultdict(T_10); self.end = False
+t = T_10(); r = functools.reduce(lambda n, c: n.kids[c], "ab", t); r.end = True; print(len(t.kids), len(t.kids["a"].kids), t.kids["a"].kids["b"] is r)
+import collections, functools
+class T_11:
+    def __init__(self): self.kids = collections.defaultdict(T_11); self.end = False
+t = T_11(); r = functools.reduce(lambda n, c: n.kids[c], "ab", t); r.end = True; print(t.kids["a"].kids["b"].end)
+import collections, functools
+class T_12:
+    def __init__(self): self.end = False
+t = T_12()
+def f(): return t
+f().end = True; print(t.end)
+functools.reduce(lambda n, c: n, "ab", t).end = 5; print(t.end)
+import collections
+class L_13(collections.OrderedDict):
+    def __getitem__(self, k): v = super().__getitem__(k); return v
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        if len(self) > 1: old = next(iter(self)); del self[old]
+l = L_13(); l["a"] = 1; l["b"] = 2; print(list(l.items()))
+class L_14(dict):
+    def __getitem__(self, k): v = super().__getitem__(k); return v
+    def drop(self, k): del self[k]
+l = L_14(); l["a"] = 1; l["b"] = 2; l.drop("a"); print(l)
+class L_15(dict):
+    def __setitem__(self, k, v): super().__setitem__(k, v)
+    def drop(self, k): del self[k]
+l = L_15(); l["a"] = 1; l["b"] = 2; l.drop("a"); print(l)
+import copy
+class T_16:
+    def __init__(self): self.end = False
+t = [T_16()]
+copy.copy(t)[0].end = 5
+print(t[0].end)
+def k_16(a): return a
+k_16(t)[0].end = 6
+print(t[0].end)
+def j_16(a): return a[0]
+j_16(t).end = 7
+print(t[0].end)
+j_16(t).end += 7
+print(t[0].end)
+class D_16(dict):
+    def __delitem__(self, k_16): print("del", k_16); super().__delitem__(k_16)
+def z_16(d, k_16): del d[k_16]
+d = D_16(a=1, b=2); del d["a"]; z_16(d, "b"); print(d)
+

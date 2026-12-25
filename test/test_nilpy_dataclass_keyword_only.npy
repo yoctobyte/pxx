@@ -1,0 +1,30 @@
+# keyword-only fields of dataclasses, with bases
+from dataclasses import dataclass, field, fields, asdict, astuple, replace, KW_ONLY
+@dataclass(frozen=True)
+class Node_0:
+    line: int = field(default=0, compare=False, kw_only=True)
+@dataclass(frozen=True)
+class Num_0(Node_0): v: int
+@dataclass(frozen=True)
+class Bin_0(Num_0):
+    op: str
+    _: KW_ONLY
+    tag: str = "t"
+    n: float
+print(Num_0(3), Num_0(3, line=2), Num_0(3, line=2) == Num_0(3), hash(Num_0(3)) == hash(Num_0(3, line=1)))
+b = Bin_0(1, "+", n=2.5); print(b, [f.name for f in fields(b)], asdict(b), astuple(b), replace(b, line=4, op="-"))
+def mk_0(cls, *a, **k): return cls(*a, **k)
+print(mk_0(Num_0, 5, line=6), mk_0(Bin_0, 1, "x", n=1.0, tag="q"))
+match b:
+    case Bin_0(v, o): print(v, o)
+from dataclasses import dataclass, field
+@dataclass(kw_only=True)
+class Conf_1:
+    host: str
+    port: int = 80
+    tags: list = field(default_factory=list)
+    first: int = field(default=1, kw_only=False)
+print(Conf_1(host="h"), Conf_1(7, port=1, host="x"))
+class K_1(Conf_1): pass
+print(K_1(3, host="z").first)
+

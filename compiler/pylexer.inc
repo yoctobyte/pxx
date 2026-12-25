@@ -2057,6 +2057,7 @@ end;
      statement; when several arms define it, each has its hidden name and
      `A = A__pxxc<n>` stays in the arm.
      bug-n-a-class-statement-under-a-module-level-if-or-try-is-refused }
+var PyDcKwOnly: AnsiString = '';      { `:Cls.fld:` the keyword-only fields of dataclasses }
 var PyDcTextOrder: AnsiString = '';   { `:Cls=a,b,` the fields of a dataclass as written, where that is not the order they have }
 const PY_CLS_ALT = '__pxxc';
       PY_IV_PRE = '_pxx_iv_';   { an InitVar of a dataclass, as a field (PySubDataFields) }
@@ -3106,7 +3107,7 @@ end;
   class is not in this file or declares neither. }
 function PyMatchArgs(const cls: AnsiString; lo, depth: Integer;
                      var names: array of AnsiString; var n: Integer): Boolean;
-var i, j, e, d, k, deco: Integer; auto: Boolean; nm: AnsiString;
+var i, j, e, d, k, deco: Integer; auto, kwAll, kwOnly: Boolean; nm: AnsiString;
 begin
   Result := False;
   if depth > 16 then Exit;
@@ -3117,13 +3118,16 @@ begin
       if e < 0 then Exit;
       { the decorator lines above }
       auto := False;
+      kwAll := False;
       deco := i - 1;
       while (deco > lo) and not (Tokens[deco].Kind in [tkIndent, tkDedent]) do
       begin
         k := deco;
         while (k > lo) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(k);
         if Tokens[k].Kind <> tkAt then Break;
-        for j := k to deco do if PyNcIs(j, 'dataclass') then auto := True;
+        for j := k to deco do
+          if PyNcIs(j, 'dataclass') then auto := True
+          else if PyNcIs(j, 'kw_only') and (Tokens[j + 2].Kind = tkTrue) then kwAll := True;
         deco := k - 1;
       end;
       j := i + 2;
@@ -3166,6 +3170,16 @@ begin
           begin
             Result := True;
             nm := PyLexTokText(j);
+            { a keyword-only field has no position }
+            kwOnly := kwAll or (Pos(':' + cls + '.' + nm + ':', PyDcKwOnly) > 0);
+            k := j + 2;
+            while not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+            begin
+              if PyNcIs(k, 'KW_ONLY') then begin kwAll := True; kwOnly := True; end
+              else if PyNcIs(k, 'kw_only') and (Tokens[k + 1].Kind = tkAssign) then kwOnly := Tokens[k + 2].Kind = tkTrue;
+              Inc(k);
+            end;
+            if kwOnly then begin Inc(j); Continue; end;
             k := 0;
             while (k < n) and (names[k] <> nm) do Inc(k);
             if (k = n) and (n <= High(names)) then

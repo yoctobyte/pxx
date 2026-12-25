@@ -12264,12 +12264,37 @@ end;
 
 { flat field number -> (owning class, its number among that class's own
   dataclass fields); False past the end }
+{ A keyword-only field (kw_only=True, `_: KW_ONLY`): behind all the others. }
+function PyDcFieldKwOnly(k: Integer; c: Integer): Boolean;
+begin
+  Result := (PyDcKwOnly <> '') and
+    (Pos(':' + PyRawName(UClsNOff[c], UClsNLen[c]) + '.' + PyRawName(UFldNOff[k], UFldNLen[k]) + ':', PyDcKwOnly) > 0);
+end;
+
 function PyDcFlatField(ci, flat: Integer; var oc, oi: Integer): Boolean;
-var chain: array[0..63] of Integer; n, i: Integer;
+var chain: array[0..63] of Integer; n, i, f, pass: Integer;
 begin
   Result := False;
   if flat < 0 then Exit;
   n := PyDcFlatChain(ci, chain);
+  if PyDcKwOnly <> '' then
+  begin
+    for pass := 0 to 1 do
+      for i := 0 to n - 1 do
+        for f := 0 to PyDcOwnCount(chain[i]) - 1 do
+          if PyDcFieldKwOnly(PyDcOwnUFld(chain[i], f), chain[i]) = (pass = 1) then
+          begin
+            if flat = 0 then
+            begin
+              oc := chain[i];
+              oi := f;
+              Result := True;
+              Exit;
+            end;
+            Dec(flat);
+          end;
+    Exit;
+  end;
   for i := 0 to n - 1 do
   begin
     if flat < PyDcOwnCount(chain[i]) then
@@ -12298,23 +12323,14 @@ end;
 
 { field name -> flat field number, or -1 }
 function PyDcFlatIndexOf(ci: Integer; const nm: AnsiString): Integer;
-var chain: array[0..63] of Integer; n, i, f, k, base: Integer;
+var f, oc, oi: Integer;
 begin
   Result := -1;
-  n := PyDcFlatChain(ci, chain);
-  base := 0;
-  for i := 0 to n - 1 do
+  f := 0;
+  while PyDcFlatField(ci, f, oc, oi) do
   begin
-    for f := 0 to PyDcOwnCount(chain[i]) - 1 do
-    begin
-      k := PyDcOwnUFld(chain[i], f);
-      if PyDcParamName(k) = nm then
-      begin
-        Result := base + f;
-        Exit;
-      end;
-    end;
-    base := base + PyDcOwnCount(chain[i]);
+    if PyDcParamName(PyDcOwnUFld(oc, oi)) = nm then begin Result := f; Exit; end;
+    Inc(f);
   end;
 end;
 
@@ -12936,6 +12952,10 @@ begin
         Error('Nil Python: positional argument after keyword argument in ' + name + '()');
       kwFld := kwPos;
       Inc(kwPos);
+      if (PyDcKwOnly <> '') and (PyDcCtorClass(ci) >= 0) and PyDcFlatField(PyDcCtorClass(ci), kwFld, kwCtorMi, kwCtorPi) then
+        if PyDcFieldKwOnly(PyDcOwnUFld(kwCtorMi, kwCtorPi), kwCtorMi) then
+          Error('Nil Python: ' + name + '() takes ' + AIntToStr(kwFld + 1) + ' positional arguments, self included; ''' +
+                PyDcParamName(PyDcOwnUFld(kwCtorMi, kwCtorPi)) + ''' is keyword-only');
     end;
     if (kwFld < 0) or (kwFld >= PY_MAX_DC_KW) then
       Error('Nil Python: too many arguments to ' + name + '()');
@@ -18009,6 +18029,13 @@ begin
         ASTTk[stepNode] := Ord(tyInt64);
       end;
     end;
+  end;
+  if (pname = '') and (IntToTypeKind(ASTTk[baseNode]) = tyClass) then
+  begin
+    { an object of a class with its own __getitem__ }
+    baseNode := PyForceVariant(baseNode);
+    pname := 'pyvar_slice';
+    retTk := tyVariant;
   end;
   if pname = '' then Error('Nil Python: this value cannot be sliced');
   pname := pname + suffix;
@@ -44738,7 +44765,7 @@ begin
   Result := -1;
   st := TokPos - 1;
   if (CurTok.Kind <> tkIdent) or (TokPos >= TokCount) or
-     (Tokens[TokPos].Kind <> tkLParen) then Exit;
+     not (Tokens[TokPos].Kind in [tkLParen, tkDot]) then Exit;
   depth := 0;
   k := st + 1;
   while k < TokCount do
@@ -44761,6 +44788,14 @@ begin
   dotAt := k - 2;
   if (Tokens[k - 1].Kind <> tkIdent) or (Tokens[dotAt].Kind <> tkDot) or
      not (Tokens[dotAt - 1].Kind in [tkRParen, tkRBrack, tkIdent]) then Exit;
+  { `mod.f(x).k = v`, `o.m().k += v`; not `super().k = v` }
+  if Tokens[st + 1].Kind = tkDot then
+  begin
+    if not (Tokens[dotAt - 1].Kind in [tkRParen, tkRBrack]) then Exit;
+    k := st + 3;
+    while (k < dotAt) and (Tokens[k].Kind in [tkDot, tkIdent]) do Inc(k);
+    if Tokens[k].Kind <> tkLParen then Exit;
+  end;
   vNm := '';
   endAt := -1;
   if not isAug then
@@ -45461,6 +45496,11 @@ begin
           { it must really be THAT class's __getitem__ call, not any call whose
             first argument happens to be an instance }
           if (k >= 0) and (ASTIVal[delBase] = UMthProc_[k]) then
+            delCi := j - REC_UCLASS_BASE
+          { a subclass of dict or list that has only the __delitem__ }
+          else if (FindUMeth(j - REC_UCLASS_BASE, '__delitem__') >= 0) and
+                  ((ASTIVal[delBase] = UMthProc_[FindUMeth(FindUClass('TPyDict'), 'fetch')]) or
+                   (ASTIVal[delBase] = UMthProc_[FindUMeth(FindUClass('TPyList'), 'at')])) then
             delCi := j - REC_UCLASS_BASE;
         end;
       end;
@@ -45485,6 +45525,19 @@ begin
         Result := PyCallMeth1(delCi, '__delitem__', delRecv, delKey);
         if Result < 0 then
           Error('Nil Python: __delitem__ could not be called');
+        Exit;
+      end;
+      if PyRecIsCls(REC_UCLASS_BASE + delCi, 'TPyDict') or PyRecIsCls(REC_UCLASS_BASE + delCi, 'TPyList') then
+      begin
+        { a subclass of dict or list with a __getitem__ of its own }
+        symIdx := FindProc('pyvar_delitem');
+        ASTLeft[ASTLeft[delBase]] := PyForceVariant(delRecv);
+        ASTLeft[ASTRight[ASTLeft[delBase]]] := PyForceVariant(delKey);
+        ASTKind[delBase] := AN_CALL;
+        ASTIVal[delBase] := symIdx;
+        ASTTk[delBase] := Ord(Procs[symIdx].RetType);
+        ASTRight[delBase] := ProcRetRecId[symIdx];
+        Result := delBase;
         Exit;
       end;
       Result := PyClassErrCallNode('PyNoDelitemError', delCi);

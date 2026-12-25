@@ -1,0 +1,131 @@
+# a program: descriptors, operators, json, logging, files, dates
+"""A text adventure-ish simulation: descriptors, ABCs, operator overloading, iterators, context managers, json, dates, logging."""
+import abc, bisect, collections, contextlib, copy, datetime as dt, enum, fnmatch, functools, hashlib, io, itertools, json, logging, math, os, pathlib, random, re, sys, tempfile, time, typing as t, uuid, warnings
+from fractions import Fraction
+from decimal import Decimal, ROUND_HALF_UP
+
+class Validated(abc.ABC):
+    def __set_name__(self, owner, name): self.name = name; self.slot = "_" + name
+    def __get__(self, obj, owner=None): return self if obj is None else getattr(obj, self.slot, None)
+    def __set__(self, obj, value): setattr(obj, self.slot, self.check(value))
+    @abc.abstractmethod
+    def check(self, value): ...
+class Positive(Validated):
+    def __init__(self, kind=int): self.kind = kind
+    def check(self, value):
+        if not isinstance(value, self.kind): raise TypeError(f"{self.name} wants {self.kind.__name__}, not {type(value).__name__}")
+        if value <= 0: raise ValueError(f"{self.name} must be positive")
+        return value
+class Choice(Validated):
+    def __init__(self, *opts): self.opts = opts
+    def check(self, v):
+        if v not in self.opts: raise ValueError(f"{self.name}: {v!r} not in {self.opts}")
+        return v
+class Item:
+    weight = Positive((int, float)[0]); kind = Choice("tool", "food"); _ids = itertools.count(1)
+    def __init__(self, weight, kind="tool"): self.id = next(self._ids); self.weight, self.kind = weight, kind
+    def __repr__(self): return f"{type(self).__name__}#{self.id}({self.weight}, {self.kind!r})"
+    def __lt__(self, o): return NotImplemented if not isinstance(o, Item) else (self.weight, self.id) < (o.weight, o.id)
+    def __eq__(self, o): return isinstance(o, Item) and self.weight == o.weight
+    def __hash__(self): return hash(self.weight)
+for a in [(3,), (0,), ("x",), (1, "gold")]:
+    try: print(Item(*a))
+    except (TypeError, ValueError) as e: print(type(e).__name__, e)
+bag = sorted([Item(5), Item(2, "food"), Item(5, "food")]); print(bag, bag[1] == bag[2], len(set(bag)), max(bag), Item.weight.name)
+try: Item(1) < 3
+except TypeError as e: print(e)
+
+@functools.total_ordering
+class Money:
+    __slots__ = ("cents", "cur")
+    def __init__(self, amount, cur="EUR"): self.cents = int((Decimal(str(amount)) * 100).quantize(Decimal(1), ROUND_HALF_UP)); self.cur = cur
+    @classmethod
+    def of(cls, cents, cur): m = cls(0, cur); m.cents = cents; return m
+    def _co(self, o):
+        if not isinstance(o, Money): return False
+        if o.cur != self.cur: raise ValueError(f"{self.cur} vs {o.cur}")
+        return True
+    def __add__(self, o): return Money.of(self.cents + o.cents, self.cur) if self._co(o) else NotImplemented
+    def __radd__(self, o): return self if o == 0 else NotImplemented
+    def __mul__(self, k): return Money.of(round(self.cents * k), self.cur)
+    __rmul__ = __mul__
+    def __truediv__(self, o): return Fraction(self.cents, o.cents) if isinstance(o, Money) else self * (1 / o)
+    def __eq__(self, o): return self._co(o) and self.cents == o.cents
+    def __lt__(self, o): return self.cents < o.cents if self._co(o) else NotImplemented
+    def __bool__(self): return self.cents != 0
+    def __format__(self, spec): return f"{self.cents / 100:{spec or ',.2f'}} {self.cur}"
+    def __str__(self): return format(self)
+    def split(self, n): q, r = divmod(self.cents, n); return [Money.of(q + (i < r), self.cur) for i in range(n)]
+a, b = Money("10.005"), Money(2.5); print(a, sum([a, b, b]), 3 * b, a / b, f"{a * 100:>12,.1f}", a > b, bool(Money(0)), [str(x) for x in Money(10).split(3)], max(a, b))
+for f in (lambda: a + 1, lambda: a < Money(1, "USD")):
+    try: f()
+    except (TypeError, ValueError) as e: print(type(e).__name__, e)
+
+class Shape(abc.ABC):
+    registry: dict = {}
+    def __init_subclass__(cls, /, tag=None, **kw): super().__init_subclass__(**kw); cls.tag = tag or cls.__name__.lower(); Shape.registry[cls.tag] = cls
+    @property
+    @abc.abstractmethod
+    def area(self) -> float: ...
+    @classmethod
+    def from_dict(cls, d): d = dict(d); return cls.registry[d.pop("type")](**d)
+    def to_dict(self): return {"type": self.tag, **{k: v for k, v in vars(self).items() if not k.startswith("_")}}
+class Circle(Shape):
+    def __init__(self, r): self.r = r
+    @functools.cached_property
+    def _pi(self): return math.pi
+    @property
+    def area(self): return round(self._pi * self.r ** 2, 3)
+class Rect(Shape, tag="box"):
+    def __init__(self, w, h=None): self.w, self.h = w, h if h is not None else w
+    @property
+    def area(self): return self.w * self.h
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, Shape): return o.to_dict()
+        if isinstance(o, (set, frozenset)): return sorted(o)
+        if isinstance(o, dt.date): return o.isoformat()
+        return super().default(o)
+s = json.dumps({"shapes": [Circle(2), Rect(3, 4), Rect(5)], "s": {3, 1}, "d": dt.date(2024, 2, 29)}, cls=Enc, sort_keys=True); print(s)
+back = json.loads(s, object_hook=lambda d: Shape.from_dict(d) if "type" in d else d); print([x.area for x in back["shapes"]], back["d"], sorted(Shape.registry))
+try: Shape()
+except TypeError as e: print(e)
+try: json.dumps({"x": object}, cls=Enc)
+except TypeError as e: print(e)
+
+class Matrix:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    @classmethod
+    def eye(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    def __matmul__(self, o): return Matrix([[sum(a * b for a, b in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __pow__(self, n): return functools.reduce(lambda acc, bit: (acc @ acc) @ self if bit == "1" else acc @ acc, bin(n)[2:], Matrix.eye(len(self.rows)))
+    def __getitem__(self, ix):
+        if isinstance(ix, tuple): r, c = ix; return self.rows[r][c]
+        return self.rows[ix]
+    def __setitem__(self, ix, v): self.rows[ix[0]][ix[1]] = v
+    def __iter__(self): return itertools.chain.from_iterable(self.rows)
+    def __neg__(self): return Matrix([-x for x in r] for r in self.rows)
+    def __contains__(self, x): return any(x in r for r in self.rows)
+    def __repr__(self): return "Matrix(" + "; ".join(" ".join(map(str, r)) for r in self.rows) + ")"
+F = Matrix([[1, 1], [1, 0]]) ** 90; print(F[0, 1], F[1], -Matrix.eye(2), 1 in Matrix.eye(2), list(Matrix([[1, 2], [3, 4]])))
+
+log = logging.getLogger("app.core"); buf = io.StringIO(); h = logging.StreamHandler(buf); h.setFormatter(logging.Formatter("%(levelname)-7s|%(name)s|%(message)s")); log.addHandler(h); log.setLevel(logging.INFO); log.propagate = False
+log.debug("no"); log.info("x=%d %s", 3, [1]); log.warning("%(a)s", {"a": 1})
+try: 1 / 0
+except ZeroDivisionError: log.exception("boom")
+print(buf.getvalue().splitlines()[:3], log.isEnabledFor(10))
+
+@contextlib.contextmanager
+def workdir():
+    with tempfile.TemporaryDirectory() as d:
+        p = pathlib.Path(d); (p / "sub" / "deep").mkdir(parents=True); (p / "a.txt").write_text("one\ntwo\n"); (p / "sub" / "b.py").write_text("x = 1\n"); (p / "sub" / "deep" / "c.txt").write_bytes(b"\x00\xff")
+        try: yield p
+        finally: print("cleanup")
+with workdir() as p:
+    print(sorted(q.relative_to(p).as_posix() for q in p.rglob("*")), [q.name for q in p.glob("*.txt")], (p / "a.txt").stat().st_size, (p / "sub/b.py").suffix, (p / "a.txt").with_suffix(".md").name)
+    for root, dirs, files in sorted(os.walk(p)): print(os.path.relpath(root, p), sorted(dirs), files)
+    with open(p / "a.txt", "a+") as fh: fh.write("three"); fh.seek(0); print([l.rstrip() for l in fh], fh.tell())
+    print(hashlib.sha256((p / "sub/deep/c.txt").read_bytes()).hexdigest()[:12], (p / "nope").exists())
+print(p.exists())
+d0 = dt.datetime(2024, 1, 31, 23, 59, 30); print(d0 + dt.timedelta(days=30, seconds=45), (dt.date(2024, 12, 25) - d0.date()).days, d0.strftime("%a %d %b %Y %H:%M"), d0.isoweekday(), dt.datetime.fromisoformat("2024-03-10T01:02:03") > d0, dt.timedelta(hours=49, minutes=3))
+

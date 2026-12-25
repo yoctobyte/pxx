@@ -8681,7 +8681,7 @@ end;
   compare=False and init=False change what the methods show, so a class with one
   of them (or a base that has) gets its __repr__, __eq__, __hash__ and order
   written out. An init=False field moves behind the others, with a default.
-  kw_only asks for nothing here: a call that names them works. }
+  A keyword-only field is noted in PyDcKwOnly: the constructor has it last. }
 procedure PySubDataFields(lo: Integer);
 const NL = #10; MAXC = 400;
 var c, d0, i, k, z, e, a, line, nc, q, j, last, anE: Integer;
@@ -8689,7 +8689,7 @@ var c, d0, i, k, z, e, a, line, nc, q, j, last, anE: Integer;
     reprs, cmps, lists: array[0..MAXC-1] of AnsiString;
     marks: array[0..MAXC-1] of Boolean;
     rs, cs, nm, w, t, tup, un, alls: AnsiString;
-    marked, call, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther, isIv: Boolean;
+    marked, call, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther, isIv, kwAll, kwOnly, kwSeen: Boolean;
     b, moved, dv, pre: TPyTokBuf;
 
   { the names of `:a:b:` as `self.a, self.b, ` }
@@ -8767,8 +8767,9 @@ begin
     while (k < c) and not PyNcIs(k, 'dataclass') do Inc(k);
     if k >= c then begin Inc(c); Continue; end;
     line := Tokens[c].Line;
-    Option('kw_only', False, True);
+    kwAll := Option('kw_only', False, True);
     marked := False;
+    kwSeen := False;
     alls := '';
     rs := ':';
     cs := ':';
@@ -8783,6 +8784,7 @@ begin
               cs := cmps[q];
               alls := lists[q];
               marked := marks[q];
+              kwSeen := Pos(':' + cls[q] + '.', PyDcKwOnly) > 0;
               Break;
             end;
     PyTbInit(moved);
@@ -8837,6 +8839,7 @@ begin
         if PyNcIs(k, 'ClassVar') then seenOther := True;
         if PyNcIs(k, 'KW_ONLY') then
         begin
+          kwAll := True;
           RemoveTokens(i, last + 1 - i);
           seenOther := True;
           last := i - 1;
@@ -8847,6 +8850,7 @@ begin
       noRepr := isIv;
       noCmp := isIv;
       noInit := False;
+      kwOnly := kwAll;
       if (Tokens[anE].Kind = tkAssign) and PyNcIs(anE + 1, 'lambda') then
       begin
         { a function as the default: made once, ahead of the class }
@@ -8960,8 +8964,10 @@ begin
             begin
               if w = 'repr' then noRepr := True
               else if w = 'compare' then noCmp := True
-              else if w = 'init' then noInit := True;
-            end;
+              else if w = 'init' then noInit := True
+              else if w = 'kw_only' then kwOnly := False;
+            end
+            else if w = 'kw_only' then kwOnly := True;
             k := e + 1;
           end;
           if noInit and not hasField then
@@ -8991,7 +8997,13 @@ begin
           end;
         end;
       end;
-      if noRepr or noCmp or noInit then marked := True;
+      if kwOnly then
+      begin
+        if PyDcKwOnly = '' then PyDcKwOnly := ':';
+        PyDcKwOnly := PyDcKwOnly + PyLexTokText(c + 1) + '.' + nm + ':';
+        kwSeen := True;
+      end;
+      if noRepr or noCmp or noInit or kwOnly then marked := True;
       if not isIv and (Pos(',' + nm + ',', ',' + alls) <= 0) then alls := alls + nm + ',';
       if not noRepr and (Pos(':' + nm + ':', rs) <= 0) then rs := rs + nm + ':';
       if not noCmp and (Pos(':' + nm + ':', cs) <= 0) then cs := cs + nm + ':';
@@ -9036,6 +9048,9 @@ begin
           Inc(i);
         end;
       PyTbInsert(i, moved);
+    end;
+    if (moved.N > 0) or kwSeen then
+    begin
       { fields() has the order of the text }
       PyDcTextOrder := PyDcTextOrder + ':' + PyLexTokText(c + 1) + '=' + alls;
     end;

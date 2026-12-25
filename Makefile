@@ -6372,6 +6372,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_compiler_and_vm.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_compiler_and_vm.expected -
+	./$(COMPILER) test/test_nilpy_program_money_shapes_files.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_money_shapes_files.expected -
+	./$(COMPILER) test/test_nilpy_store_through_a_call.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_store_through_a_call.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_keyword_only.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_dataclass_keyword_only.expected -
 	./$(COMPILER) test/test_nilpy_enum_class_as_text_and_mro.npy $(TESTTMP)/test_nilpy_b7826
 	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_enum_class_as_text_and_mro.expected -
 	./$(COMPILER) test/test_nilpy_generator_class_and_static_methods.npy $(TESTTMP)/test_nilpy_b7926

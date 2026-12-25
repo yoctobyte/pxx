@@ -1,0 +1,174 @@
+# a program: tokenizer, frozen dataclass tree, visitors, a VM, containers
+"""Bits of a compiler: tokenizer by generator send, visitor by __getattr__, SSA-ish dicts, bytecode VM, trie, LRU, union-find, sudoku, life."""
+import sys, re, enum, itertools, functools, collections, string, operator, struct, array, copy, types, inspect, traceback, bisect, heapq, random, math, textwrap, typing
+from collections import ChainMap, Counter, UserDict, UserList, deque
+from dataclasses import dataclass, field, replace, astuple, asdict
+from typing import NamedTuple, Optional, Union, Any, Generator
+
+class Op(enum.IntEnum):
+    PUSH = enum.auto(); ADD = enum.auto(); MUL = enum.auto(); SUB = enum.auto(); JZ = enum.auto(); JMP = enum.auto(); LOAD = enum.auto(); STORE = enum.auto(); PRINT = enum.auto(); LT = enum.auto(); CALL = enum.auto(); RET = enum.auto(); HALT = enum.auto()
+class Ins(NamedTuple):
+    op: Op
+    arg: Union[int, str, None] = None
+    def __str__(self): return self.op.name if self.arg is None else f"{self.op.name} {self.arg}"
+@dataclass(frozen=True)
+class Node:
+    line: int = field(default=0, compare=False, kw_only=True)
+@dataclass(frozen=True)
+class Num(Node): v: int
+@dataclass(frozen=True)
+class Name(Node): id: str
+@dataclass(frozen=True)
+class Bin(Node): op: str; l: Node; r: Node
+@dataclass(frozen=True)
+class Assign(Node): t: str; e: Node
+@dataclass(frozen=True)
+class While(Node): c: Node; body: tuple
+@dataclass(frozen=True)
+class Print(Node): e: Node
+class SyntaxErr(Exception): pass
+def tokens(src):
+    for ln, line in enumerate(src.splitlines(), 1):
+        for m in re.finditer(r"(\d+)|(\w+)|([-+*<=(){};])|(\S)", line):
+            n, w, o, bad = m.groups()
+            if bad: raise SyntaxErr(f"line {ln}: {bad!r}")
+            yield ("num", int(n), ln) if n else ("id", w, ln) if w else ("op", o, ln)
+    while True: yield ("eof", "", -1)
+class Parse:
+    PREC = {"<": 1, "+": 2, "-": 2, "*": 3}
+    def __init__(self, src): self.it = tokens(src); self.advance()
+    def advance(self): old = getattr(self, "t", None); self.t = next(self.it); return old
+    def expect(self, v):
+        if self.t[1] != v: raise SyntaxErr(f"line {self.t[2]}: expected {v!r}, got {self.t[1]!r}")
+        return self.advance()
+    def block(self, end=""):
+        out = []
+        while self.t[1] != end: out.append(self.stmt())
+        self.advance(); return tuple(out)
+    def stmt(self):
+        kind, v, ln = self.advance()
+        if v == "while": c = self.expr(); self.expect("{"); return While(c, self.block("}"), line=ln)
+        if v == "print": e = self.expr(); self.expect(";"); return Print(e, line=ln)
+        if kind != "id": raise SyntaxErr(f"line {ln}: statement?")
+        self.expect("="); e = self.expr(); self.expect(";"); return Assign(v, e, line=ln)
+    def expr(self, p=0):
+        left = self.atom()
+        while (q := self.PREC.get(self.t[1], -1)) > p: o = self.advance()[1]; left = Bin(o, left, self.expr(q))
+        return left
+    def atom(self):
+        k, v, ln = self.advance()
+        if k == "num": return Num(v, line=ln)
+        if k == "id": return Name(v, line=ln)
+        if v == "(": e = self.expr(); self.expect(")"); return e
+        raise SyntaxErr(f"line {ln}: unexpected {v!r}")
+class Visitor:
+    def visit(self, n, *a): return getattr(self, "visit_" + type(n).__name__, self.generic)(n, *a)
+    def generic(self, n, *a): raise NotImplementedError(type(n).__name__)
+class Fold(Visitor):
+    def generic(self, n): return n
+    def visit_Bin(self, n):
+        l, r = self.visit(n.l), self.visit(n.r)
+        match n.op, l, r:
+            case "+" | "*" | "-", Num(a), Num(b): return Num({"+": operator.add, "*": operator.mul, "-": operator.sub}[n.op](a, b))
+            case ("*", x, Num(1)) | ("*", Num(1), x) | ("+", x, Num(0)): return x
+        return replace(n, l=l, r=r)
+    def visit_Assign(self, n): return replace(n, e=self.visit(n.e))
+    def visit_Print(self, n): return Print(self.visit(n.e))
+    def visit_While(self, n): return While(self.visit(n.c), tuple(map(self.visit, n.body)))
+class Gen(Visitor):
+    BIN = {"+": Op.ADD, "-": Op.SUB, "*": Op.MUL, "<": Op.LT}
+    def __init__(self): self.code: list[Ins] = []
+    def emit(self, op, arg=None): self.code.append(Ins(op, arg)); return len(self.code) - 1
+    def patch(self, at): self.code[at] = self.code[at]._replace(arg=len(self.code))
+    def visit_Num(self, n): self.emit(Op.PUSH, n.v)
+    def visit_Name(self, n): self.emit(Op.LOAD, n.id)
+    def visit_Bin(self, n): self.visit(n.l); self.visit(n.r); self.emit(self.BIN[n.op])
+    def visit_Assign(self, n): self.visit(n.e); self.emit(Op.STORE, n.t)
+    def visit_Print(self, n): self.visit(n.e); self.emit(Op.PRINT)
+    def visit_While(self, n):
+        top = len(self.code); self.visit(n.c); j = self.emit(Op.JZ)
+        for s in n.body: self.visit(s)
+        self.emit(Op.JMP, top); self.patch(j)
+def run(code, limit=10_000):
+    st, env, pc, out = [], {}, 0, []
+    ops = {Op.ADD: operator.add, Op.SUB: operator.sub, Op.MUL: operator.mul, Op.LT: lambda a, b: int(a < b)}
+    for step in range(limit):
+        if pc >= len(code): return out, step, env
+        op, arg = code[pc]; pc += 1
+        if op in ops: b, a = st.pop(), st.pop(); st.append(ops[op](a, b))
+        elif op is Op.PUSH: st.append(arg)
+        elif op == Op.LOAD:
+            try: st.append(env[arg])
+            except KeyError as e: raise NameError(f"{e.args[0]} at pc {pc - 1}") from e
+        elif op == Op.STORE: env[arg] = st.pop()
+        elif op == Op.PRINT: out.append(st.pop())
+        elif op == Op.JZ: pc = arg if not st.pop() else pc
+        elif op == Op.JMP: pc = arg
+    raise TimeoutError("limit")
+def compile_(src): g = Gen(); [g.visit(Fold().visit(s)) for s in Parse(src).block()]; return g.code
+src = "i = 0; a = 0; b = 1 * 1;\nwhile i < 2 * 5 { print a; t = a + b; a = b; b = t + 0; i = i + 1; }\nprint (3 - 1 - 1) * 7;"
+code = compile_(src); print(len(code), "; ".join(map(str, code[:9]))); print(*run(code))
+for bad in ["x = ;", "x = 1", "print y;", "$", "while 1 < 2 { x = 1; }", "3 = 4;"]:
+    try: print(run(compile_(bad), 100))
+    except (SyntaxErr, NameError, TimeoutError) as e: print(type(e).__name__, e, type(e.__cause__).__name__)
+print(Parse("z = q * (2 + 3);").stmt(), Num(1, line=3) == Num(1), hash(Num(2)) == hash(Num(2, line=9)))
+try: Num(1).v = 3
+except Exception as e: print(type(e).__name__, e)
+
+class Trie:
+    def __init__(self): self.kids = collections.defaultdict(Trie); self.end = False
+    def add(self, w): functools.reduce(lambda n, c: n.kids[c], w, self).end = True; return self
+    def __iter__(self): yield from self._walk("")
+    def _walk(self, pre):
+        if self.end: yield pre
+        for c in sorted(self.kids): yield from self.kids[c]._walk(pre + c)
+    def __contains__(self, w):
+        n = self
+        for c in w:
+            if c not in n.kids: return False
+            n = n.kids[c]
+        return n.end
+tr = Trie()
+for w in "to tea ten i in inn".split(): tr.add(w)
+print(list(tr), "tea" in tr, "te" in tr, len(tr.kids))
+class LRU(collections.OrderedDict):
+    def __init__(self, cap): super().__init__(); self.cap = cap
+    def __getitem__(self, k): v = super().__getitem__(k); self.move_to_end(k); return v
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v); self.move_to_end(k)
+        if len(self) > self.cap: old = next(iter(self)); del self[old]
+l = LRU(2); l["a"] = 1; l["b"] = 2; l["a"]; l["c"] = 3; print(list(l.items()), "b" in l, l.cap)
+class Lower(UserDict):
+    def __setitem__(self, k, v): super().__setitem__(k.lower(), v)
+    def __missing__(self, k): return f"<{k}>"
+lo = Lower(A=1); lo["Bc"] = 2; lo.update({"D": 3}); print(dict(lo), lo["zz"], len(lo), lo.data == {"a": 1, "bc": 2, "d": 3})
+class Stack(UserList):
+    def push(self, x): self.append(x); return self
+st = Stack([1]).push(2).push(3); print(st, st[-1], st[:2], len(st), sum(st), type(st[:1]).__name__)
+def solve(g):
+    try: r, c = next((r, c) for r in range(4) for c in range(4) if not g[r][c])
+    except StopIteration: return g
+    used = {*g[r], *(row[c] for row in g), *(g[i][j] for i in range(r // 2 * 2, r // 2 * 2 + 2) for j in range(c // 2 * 2, c // 2 * 2 + 2))}
+    for v in {1, 2, 3, 4} - used:
+        g[r][c] = v
+        if s := solve(g): return s
+    g[r][c] = 0; return None
+print(solve([[1, 0, 0, 4], [0, 4, 1, 0], [2, 0, 4, 0], [0, 3, 0, 1]]))
+def life(cells, n):
+    for _ in range(n):
+        near = Counter((x + dx, y + dy) for x, y in cells for dx, dy in itertools.product((-1, 0, 1), repeat=2) if dx or dy)
+        cells = {c for c, k in near.items() if k == 3 or k == 2 and c in cells}
+    return cells
+print(sorted(life({(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)}, 4)))
+def averager() -> Generator[float, float, str]:
+    tot = n = 0; avg = None
+    try:
+        while True: x = yield avg; tot += x; n += 1; avg = tot / n
+    except GeneratorExit: print("closed", n); raise
+    finally: print("fin")
+g = averager(); next(g); print(g.send(10), g.send(5)); g.close()
+print(struct.pack("<HBxi", 513, 7, -2).hex(), struct.unpack(">2h", b"\x00\x01\xff\xfe"), struct.calcsize("<QH"), array.array("i", [1, 2, 3])[1:].tolist())
+def show(a, b=2, *args, k: int = 3, **kw) -> str: "Doc."
+print(inspect.signature(show), show.__doc__, show.__defaults__, show.__kwdefaults__, inspect.isfunction(show), list(inspect.signature(show).parameters))
+cfg = ChainMap({"a": 1}, {"a": 2, "b": 3}); print(cfg["a"], cfg["b"], sorted(cfg), cfg.new_child({"b": 9})["b"], cfg.maps[1])
+

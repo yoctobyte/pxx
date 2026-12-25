@@ -1,0 +1,30 @@
+7 7 5
+6 3 (1, 2) 8
+set 9
+set 18
+18 2
+5
+5
+True
+5
+1 True
+1 False True
+['a']
+True False False
+[('b', 2)]
+0
+{'b': 2}
+1 1 True
+True
+True
+5
+[('b', 2)]
+{'b': 2}
+{'b': 2}
+5
+6
+7
+14
+del a
+del b
+{}
