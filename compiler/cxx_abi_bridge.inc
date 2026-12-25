@@ -1850,6 +1850,8 @@ begin
           failure for good, and the node's `_M_storage[sizeof(_Tp)]` never
           folded (cmake cmCPackIFWPackage.cxx) }
         if CtTKind[CtUnqual(CtDType[m])] = ctkSpecial then CxbSawCloning := True;
+        if CxbErr = '' then CxbErr := 'its member `' + CtDName[m] + '` of type ' + CtTypeStr(CtDType[m]) + ' has no size'
+        else CxbErr := CxbErr + ' (`' + CtDName[m] + '` of ' + CtDName[d] + ')';
         Result := -2; Exit; end;
       fc := -1;
       if (not CtIsRef(CtDType[m])) and (CxbClassOf(CtDType[m]) >= 0) then begin
