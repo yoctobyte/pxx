@@ -56,7 +56,9 @@ var fci: Integer;
 begin
   FieldIsComInterface := False;
   if UFldTk[fi] <> Ord(tyRecord) then Exit;
-  if UFldIsArray[fi] then Exit;
+  { a FIXED array of them is one member with a count; a dynamic one is kind 2.
+    bug-a-a-record-with-an-array-of-interfaces-leaks-them-and-a-copy-shares-them }
+  if FieldIsDynHandleSlots(fi) then Exit;
   if UFldRec_[fi] < REC_UCLASS_BASE then Exit;
   fci := UFldRec_[fi] - REC_UCLASS_BASE;
   if (fci >= 0) and (fci < UClsCount) and UClsIsInterface[fci] and UClsIsComInterface[fci] then

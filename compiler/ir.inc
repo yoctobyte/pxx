@@ -6288,7 +6288,8 @@ end;
   dyn-array element of that depth — so `array of array of T` builds a temp one
   level deeper whose slots hold handles rather than base scalars. }
 procedure RetagSetLitAsArrayCtor(node: Integer; elemTk: TTypeKind; depth, strCap: Integer);
-{ strCap: N when the base element is `string[N]`, else 0. It rides in ASTSLen,
+{ strCap: N when the base element is `string[N]`, its record id when it is a
+  record (NodeDynCtorShape), else 0. It rides in ASTSLen,
   which is the row's low bound only for a constructor of fixed rows. }
 var item: Integer;
 begin
@@ -6310,10 +6311,67 @@ begin
   ASTKind[node]    := AN_ARRAY_CTOR;
   ASTIVal[node]    := Ord(elemTk);
   ASTTk[node]      := Ord(elemTk);
-  if TypeIsFrozenString(elemTk) then ASTSLen[node] := strCap
+  if TypeIsFrozenString(elemTk) or (elemTk = tyRecord) then ASTSLen[node] := strCap
   else ASTSLen[node] := 0;
   if depth >= 2 then ASTSOffset[node] := -(depth - 1)
   else ASTSOffset[node] := 0;
+end;
+
+procedure IRStoreRowList(rowNode, listNode: Integer; elemTk: TTypeKind);
+{ `row := (e0, e1, ...)` for a fixed array inside a dynamic one: one store per
+  element. A nested list is one more dimension, or a dynamic array when that is
+  what the row holds. }
+var lo, len, n, d, dyn: Integer;
+
+  procedure Fill(list: Integer);
+  var item, val, idx, lit, asg: Integer;
+  begin
+    item := ASTLeft[list];
+    while item <> -1 do
+    begin
+      val := ASTLeft[item];
+      if (ASTKind[val] = AN_SET_LIT) and (dyn = 0) and (elemTk <> tySet) then
+        Fill(val)
+      else
+      begin
+        if n >= len then Error('too many array initializer elements');
+        lit := AllocNode(AN_INT_LIT);
+        ASTIVal[lit] := lo + n; ASTTk[lit] := Ord(tyInteger);
+        idx := AllocNode(AN_INDEX);
+        ASTLeft[idx] := rowNode; ASTRight[idx] := lit;
+        ASTTk[idx] := Ord(elemTk);
+        if (dyn > 0) and (ASTKind[val] = AN_SET_LIT) and SetLitElemsArePlain(val) then
+          RetagSetLitAsArrayCtor(val, NodeDynBaseTk(idx), NodeDynDepth(idx),
+                                 NodeDynCtorShape(idx));
+        asg := AllocNode(AN_ASSIGN);
+        ASTLeft[asg] := idx; ASTRight[asg] := val;
+        ASTTk[asg] := ASTTk[idx];
+        IRMarkStatementNode(IRLowerAST(asg));
+        Inc(n);
+      end;
+      item := ASTRight[item];
+    end;
+  end;
+
+begin
+  dyn := 0;
+  if NodeArrShape(rowNode) then
+  begin
+    { the flat subscript of a multi-dimensional array counts from 0 }
+    if NDInfoNDims >= 2 then lo := 0 else lo := NDInfoLo[0];
+    len := 1;
+    for d := 0 to NDInfoNDims - 1 do len := len * NDInfoSpan[d];
+    if ASTKind[rowNode] = AN_FIELD then
+      dyn := RecFieldElemDynDepth(ResolveNodeRec(ASTLeft[rowNode]), GetASTIdentName(rowNode));
+  end
+  else
+  begin
+    lo := NodeDynElemRowLo(ASTLeft[rowNode]);
+    len := NodeDynElemRowLen(ASTLeft[rowNode]);
+  end;
+  n := 0;
+  Fill(listNode);
+  if n < len then Error('too few array initializer elements');
 end;
 
 { `d := s` where d is a DYNAMIC array and s a FIXED-length array VARIABLE. The
@@ -13780,7 +13838,8 @@ var x80m: Int64; x80e: Integer;
     vrCount, vrTmp, vrIdent, vrCountLit, vrArg1, vrArg2, vrSlCall: Integer;
     vrIdxLit, vrIndex, vrTag, elemAddr, vrSavedRecId, vrBoxSym: Integer;
     vrElemDepth: Integer;
-    vrElemTk, vrBoxTk, arrLitTk: TTypeKind;
+    vrElemTk, vrBoxTk, arrLitTk, elemRowTk: TTypeKind;
+    elemRowRec: Integer;
     setAllConst: Boolean; setSym: Integer;
     dcSrcSym, dcElemRec, dcElemSz, dcIdxAst, dcCntAst, dcSrcTmp, dcIdxTmp: Integer;
     dcRetData, dcSrcAst, dcDepth: Integer;
@@ -13996,7 +14055,12 @@ begin
       end;
       if TypeIsFrozenString(vrElemTk) and (ASTSOffset[node] <= 0) and (ASTSLen[node] > 0) then
         LastTypeStrCap := ASTSLen[node];   { `string[N]` elements: the capacity }
+      if (vrElemTk = tyRecord) and (ASTSOffset[node] <= 0) and (ASTSLen[node] <> 0) then
+        LastTypeRecId := ASTSLen[node];    { the element record }
       vrTmp := AllocDynArray('', vrElemTk, 1 + vrElemDepth);
+      { rows: the destination's row type, for its other dimensions }
+      if ASTLiftedVar[node] >= 0 then
+        SymDynElemRowAi[vrTmp] := SymDynElemRowAi[ASTLiftedVar[node]];
       { Managed local synthesised after the prologue zero-init pass — flag it for
         the codegen prologue nil-init (mirrors AN_VARREC_ARRAY).
 
@@ -14059,6 +14123,20 @@ begin
            (ASTKind[ASTLeft[item]] = AN_SET_LIT) and
            SetLitElemsArePlain(ASTLeft[item]) then
           RetagSetLitAsArrayCtor(ASTLeft[item], vrElemTk, vrElemDepth, ASTSLen[node]);
+        if (vrElemDepth = 0) and (ASTLeft[item] >= 0) and
+           ((ASTSOffset[node] > 0) or RecIsRowWrap(NodeDynBaseRec(vrIdent))) then
+        begin
+          { the element is a fixed ROW: its own list, or an array value }
+          elemRowTk := vrElemTk; elemRowRec := REC_NONE;
+          vrIndex := RowElemNode(vrIndex, elemRowTk, elemRowRec);
+          if ASTKind[ASTLeft[item]] = AN_SET_LIT then
+          begin
+            IRStoreRowList(vrIndex, ASTLeft[item], elemRowTk);
+            Inc(i);
+            item := ASTRight[item];
+            continue;
+          end;
+        end;
         elemAddr := AllocNode(AN_ASSIGN);
         ASTLeft[elemAddr] := vrIndex;
         ASTRight[elemAddr] := ASTLeft[item];
@@ -18251,23 +18329,19 @@ begin
            (NodeDynDepth(ASTLeft[node]) >= 1) and
            SetLitElemsArePlain(ASTRight[node]) then
         begin
-          { …except when the element is a fixed ROW. The ctor lowering builds a
-            temp whose slots are scalars or handles and row-COPIES from an
-            existing array; a literal is neither, so retagging here produced a
-            dyn-of-dyn temp stored into a row-strided array and printed two
-            addresses. fpc REFUSES this shape outright ("Incompatible types...
-            expected {Dynamic} Array Of Array[0..2] Of LongInt"), so a
-            diagnostic is both the honest answer and the same answer; the
-            alternative on offer was silent garbage, which is what both the
-            pre-retag and post-retag paths gave. }
-          if NodeDynElemRowLen(ASTLeft[node]) > 0 then
-            Error('an element list cannot initialise a dynamic array of fixed rows');
           { a short string element's own kind, not the node's general tyString }
           arrLitTk := IntToTypeKind(ASTTk[ASTLeft[node]]);
           if TypeIsFrozenString(arrLitTk) then arrLitTk := NodeDynBaseTk(ASTLeft[node]);
           RetagSetLitAsArrayCtor(ASTRight[node], arrLitTk,
                                  NodeDynDepth(ASTLeft[node]),
-                                 NodeDynBaseStrCap(ASTLeft[node]));
+                                 NodeDynCtorShape(ASTLeft[node]));
+          if NodeDynElemRowLen(ASTLeft[node]) > 0 then
+          begin
+            { rows: the temp gets the same stride, and IRStoreRowList fills each }
+            ASTSOffset[ASTRight[node]] := NodeDynElemRowLen(ASTLeft[node]);
+            ASTSLen[ASTRight[node]] := NodeDynElemRowLo(ASTLeft[node]);
+            ASTLiftedVar[ASTRight[node]] := ASTIVal[ASTLeft[node]];
+          end;
         end;
       end;
 

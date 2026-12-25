@@ -2967,6 +2967,7 @@ begin
   UClsBeforeMth[UClsCount] := -1;
   UClsVMTOffset[UClsCount] := -1;
   UClsIsRecord[UClsCount] := False;
+  UClsIsRowWrap[UClsCount] := False;
   UClsSealed[UClsCount] := False;
   UClsAbstractCls[UClsCount] := False;
   UClsIsInterface[UClsCount] := False;
@@ -4783,6 +4784,13 @@ begin
   end;
 end;
 
+function RecIsRowWrap(recId: Integer): Boolean;
+{ the hidden record around a row of a dynamic array (RowWrapRec) }
+begin
+  Result := (recId >= REC_UCLASS_BASE) and (recId - REC_UCLASS_BASE < UClsCount) and
+            UClsIsRowWrap[recId - REC_UCLASS_BASE];
+end;
+
 function RecordHasManagedFields(recId: Integer): Boolean;
 { Does this record hold fields an ARC copy / finalization walk must touch? COM
   interface fields NOW COUNT (2026-08-21, decide-interface-members-in-aggregates-
@@ -4812,7 +4820,8 @@ begin
   cnt := UClsFCount[ci];
   for i := 0 to cnt - 1 do
   begin
-    if RecIsComInterface(UFldRec_[base + i]) and not UFldIsArray[base + i] then
+    if RecIsComInterface(UFldRec_[base + i]) and
+       not (UFldIsArray[base + i] and ((UFldArrLen[base + i] = -1) or (UFldElemDynDepth[base + i] > 0))) then
       begin Result := True; Exit; end;
     if (UFldTk[base + i] = Ord(tyRecord)) and (UFldRec_[base + i] <> recId) and
        RecordHasComIntfFieldsDepth(UFldRec_[base + i], depth + 1) then
@@ -8331,6 +8340,7 @@ end;
 procedure StorePointeeToArrType(row: Integer);
 begin
   ArrTypeElemProcSig[row]  := LastTypeProcSig;
+  ArrTypeRowWrap[row] := 0; ArrTypeElemWrap[row] := 0;
   ArrTypePtrElemRec[row]   := LastTypePointerElemRec;
   ArrTypePtrElemTk[row]    := Ord(LastTypePointerElemTk);
   ArrTypePtrElemStrTk[row] := LastTypePointerStrElemTk;

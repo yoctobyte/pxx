@@ -1747,7 +1747,8 @@ function BuildForInArrayLoop(varIdx, ckind, csym, cselfSym, cfOff, cfLen, ctempl
   staticLen, elemTk, bodyNode: Integer; idxScale, staticLo: Integer): Integer;
 var
   idxSym, loNode, hiNode, condNode, elemAccess, idxNode: Integer;
-  assignX, incNode, whileNode, innerSeq, initI: Integer;
+  assignX, incNode, whileNode, innerSeq, initI, rowRec: Integer;
+  rowTk: TTypeKind;
 begin
   idxSym := AllocVar('', tyInteger);
   if isString then loNode := GenMakeIntLit(1)
@@ -1853,6 +1854,8 @@ begin
     and is really a missing stamp.
     bug-p-for-in-over-an-array-of-char-rows-yields-one-character }
   if idxScale > 1 then ASTNDRowSubs[elemAccess] := 1;
+  rowTk := tyUnknown; rowRec := REC_NONE;
+  elemAccess := RowElemNode(elemAccess, rowTk, rowRec);
   assignX := GenMakeAssign(GenMakeIdent(varIdx, Syms[varIdx].TypeKind), elemAccess);
 
   incNode := GenMakeAssign(GenMakeIdent(idxSym, tyInteger),
@@ -2101,7 +2104,7 @@ end;
   through an unqualified field. }
 function ParseForInFieldAST(varIdx, selfSym, fldIdx, fOff, fLen: Integer): Integer;
 var
-  bodyNode, elemTk, staticLen: Integer;
+  bodyNode, elemTk, staticLen, staticLo: Integer;
   contTk: TTypeKind;
   isString, isStaticArr, isArr: Boolean;
 begin
@@ -2110,6 +2113,9 @@ begin
   staticLen := UFldArrLen[fldIdx];
   isStaticArr := isArr and (staticLen >= 0);
   isString := (not isArr) and TypeIsAnyString(contTk);   { see ParseForInVarAST's note }
+  staticLo := 0;
+  if isStaticArr and (UFldArrNDims[fldIdx] <= 1) then
+    staticLo := UFldArrDimLo[fldIdx * MAX_ARR_DIMS];
 
   if isString then elemTk := Ord(tyChar)
   else if isArr then elemTk := UFldTk[fldIdx]
@@ -2132,7 +2138,7 @@ begin
   bodyNode := ParseStatementAST;
 
   Result := BuildForInArrayLoop(varIdx, 1, -1, selfSym, fOff, fLen, -1, contTk,
-    isString, isStaticArr, isArr, staticLen, elemTk, bodyNode, 1, 0);
+    isString, isStaticArr, isArr, staticLen, elemTk, bodyNode, 1, staticLo);
 end;
 
 { for x in <qualified member-access lvalue> — e.g. `for it in Player.Inventory`,
@@ -2269,6 +2275,8 @@ begin
     if isArr then elemTk := Ord(Syms[ASTIVal[contNode]].ElemType)
     else elemTk := Ord(contTk);
     staticLen := Syms[ASTIVal[contNode]].ArrLen;
+    if isArr and (staticLen >= 0) and (SymArrNDims[ASTIVal[contNode]] <= 1) then
+      fnStaticLo := Syms[ASTIVal[contNode]].ConstVal;
     setEnumId := SymSetEnumId[ASTIVal[contNode]];
     setElemTk := SymSetElemTk[ASTIVal[contNode]];
   end
@@ -2283,6 +2291,11 @@ begin
     if fldIdx >= 0 then
     begin
       staticLen := UFldArrLen[fldIdx];
+      { the loop counts over the field's own bounds: from 0 it left out the
+        last element and read one before the first.
+        bug-p-for-in-over-an-array-field-ignores-its-low-bound }
+      if isArr and (staticLen >= 0) and (UFldArrNDims[fldIdx] <= 1) then
+        fnStaticLo := RecFieldArrLo(recId, fname);
       setEnumId := UFldSetEnumId[fldIdx];
       setElemTk := UFldSetElemTk[fldIdx];
     end;
@@ -2322,6 +2335,17 @@ begin
     elemTk := fnElemTk;
     staticLen := fnFlatCount;
     fnStaticLo := fnLowBound;
+    isArr := True;
+  end
+  else if (ASTKind[contNode] = AN_INDEX) and (NodeDynDepth(contNode) = 0) and
+          (NodeDynElemRowLen(ASTLeft[contNode]) > 0) and
+          (SymDynElemRowAi[ASTIVal[ASTLeft[contNode]]] = 0) then
+  begin
+    { `for x in d[i]`, d a dynamic array of fixed rows }
+    contTk := NodeDynBaseTk(ASTLeft[contNode]);
+    elemTk := Ord(contTk);
+    staticLen := NodeDynElemRowLen(ASTLeft[contNode]);
+    fnStaticLo := NodeDynElemRowLo(ASTLeft[contNode]);
     isArr := True;
   end
   else
@@ -4749,7 +4773,9 @@ begin
       bug-p-for-in-over-a-dereferenced-pointer-to-array-is-refused }
     if (NodeDynDepth(forcNode) > 0) or
        DerefPtrArrayInfo(forcNode, forcElemCount, forcLowBound, forcFlatCount) or
-       NodeIsFixedArrayCallResult(forcNode) then
+       NodeIsFixedArrayCallResult(forcNode) or
+       { an array field a `with` found }
+       ((ASTKind[forcNode] = AN_FIELD) and IsNodeArray(forcNode)) then
     begin
       Result := ParseForInNodeAST(varIdx, forcNode);
       Exit;
@@ -9421,9 +9447,10 @@ begin
             outer block, not a handle, and the ctor has nothing to build (the
             same limit tarray15 records). }
           if (ASTKind[exprNode] = AN_SET_LIT) and (NodeDynDepth(exprNode) = 0) and
-             SetLitElemsArePlain(exprNode) and (NodeDynElemRowLen(valNode) = 0) then
+             SetLitElemsArePlain(exprNode) and (NodeDynElemRowLen(valNode) = 0) and
+             not RecIsRowWrap(NodeDynBaseRec(valNode)) then
             RetagSetLitAsArrayCtor(exprNode, NodeDynBaseTk(valNode),
-                                   NodeDynDepth(valNode), NodeDynBaseStrCap(valNode));
+                                   NodeDynDepth(valNode), NodeDynCtorShape(valNode));
           { A FIXED-length source array is materialised into the same element
             list, so it reaches the splice through the AN_ARRAY_CTOR arm below
             rather than being mistaken for a single ELEMENT. Untreated it was:
@@ -9448,6 +9475,7 @@ begin
              (SymArrNDims[ASTIVal[exprNode]] <= 1) and
              (SymElemDynDepth[ASTIVal[exprNode]] = 0) and
              (NodeDynElemRowLen(valNode) = 0) and
+             not RecIsRowWrap(NodeDynBaseRec(valNode)) and
              (NodeDynDepth(valNode) = 1) then
             exprNode := FixedArrayAsArrayCtor(exprNode, 0, 0);
           insSrcSym := -1;
@@ -10417,7 +10445,7 @@ begin
           for i := 0 to nArgs - 1 do
           begin
             exprNode := ASTLeft[currArg];
-            argTypes[i] := IntToTypeKind(ASTTk[exprNode]);
+            argTypes[i] := ArgKindOf(exprNode);
             { `@obj.Method` fills a method-pointer (`of object`, tyRecord) param —
               see the twin site above (bug-pascal-methodref-arg-to-named-of-object-
               param-no-match). }

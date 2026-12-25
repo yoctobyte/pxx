@@ -69,3 +69,9 @@ A dynamic array of rows as a record field, or as the element of a fixed array,
 is refused in the inline spelling too (`x: array of array[1..5] of T` in a
 record); it compiled and overlapped before. Rows of several dimensions work for
 variables, parameters and results.
+
+**Status: fixed 2026-12-25 (dupwt).** A dynamic array of rows below the top level (an element, a field, a deeper level, or rows of
+managed elements) holds hidden one-field records (`$row`, RowWrapRec), so stride, copies, release and SetLength are those of records;
+a subscript selects the field (RowElemNode). A depth-1 variable, parameter or result with plain elements keeps the row columns: the
+bytes are the same, and ArgKindOf lets one bind to the other. Element lists fill rows (IRStoreRowList), and `TDyn.Create(r1, r2)`
+takes them. Still refused: an open array PARAMETER of managed rows. tarray15's `{$J-}` fault on write is a separate decision.

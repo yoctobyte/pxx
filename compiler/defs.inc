@@ -9185,6 +9185,7 @@ var
   UClsPBase  : array[0..MAX_UCLASS-1] of Integer;
   UClsPCount : array[0..MAX_UCLASS-1] of Integer;
   UClsIsRecord : array[0..MAX_UCLASS-1] of Boolean;
+  UClsIsRowWrap : array[0..MAX_UCLASS-1] of Boolean;   { a hidden record around ONE fixed array, the element of a dynamic array: RowWrapRec }
   { Was a BRACED BODY ever seen for this record? NOT the same question as
     `UClsFCount > 0', and the difference is the whole reason this exists: the C
     frontend deliberately drops the layout of a body it cannot lay out
@@ -9797,6 +9798,9 @@ var
   ArrTypeElemDynDepth: array[0..MAX_TYPEALIAS-1] of Integer; { FIXED alias whose element is a named DYNAMIC array (`TFD = array[0..1] of TRow`): the element's dyn depth; 0 = element not dynamic. Each slot is pointer-sized. Threaded to SymElemDynDepth via VDElemDynDepth when a var is declared with the alias. }
   ArrTypeStrElemTk: array[0..MAX_TYPEALIAS-1] of Integer; { `array[..] of WideString`: the ELEMENT string's width as a TTypeKind ordinal, 0 = unset (read as tyChar). ArrTypeElemStrCap's twin one type over — a USE of the array type is far from where the string type was parsed, so LastTypeStrElemTk is stale by then. feature-unicodestring-model }
   ArrTypeElemStrCap: array[0..MAX_TYPEALIAS-1] of Integer; { frozen-string element (`array[..] of string[N]`): N. Nothing else carries it — a USE of the alias is far from where `string[N]` was parsed, so LastTypeStrCap is whatever the last unrelated declaration left behind. bug-a-nd-array-function-result-indexes-the-wrong-slot }
+  ArrTypeRowWrap : array[0..MAX_TYPEALIAS-1] of Integer;   { a FIXED array type used as the element of a dynamic one: rec id of the hidden record that holds it (RowWrapRec), 0 = none yet }
+  ArrTypeElemWrap : array[0..MAX_TYPEALIAS-1] of Integer;  { a dyn alias with ArrTypeElemRowLen > 0: the same record for its row, used where the alias is an element or a field }
+  LastRowAi : Integer;   { the ArrType row EatRowElement last consumed }
   ArrTypeCount  : Integer;
 
   { Untyped string constants `const Name = 'literal'`. Stored as the literal's

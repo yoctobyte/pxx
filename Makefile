@@ -5021,8 +5021,44 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/dynrowoa26 | diff -u test/test_row_of_a_dynamic_array_of_rows_as_an_open_array.expected -
 	./$(COMPILER) test/test_named_dynamic_array_of_rows_param_and_result.pas $(TESTTMP)/ndrow26 > /dev/null
 	$(TESTTMP)/ndrow26 | diff -u test/test_named_dynamic_array_of_rows_param_and_result.expected -
-	! ./$(COMPILER) test/test_dynamic_array_of_rows_as_an_element_refused.pas $(TESTTMP)/ndrowrf26 > $(TESTTMP)/ndrowrf26.log 2>&1 || exit 1
-	tools/expect_same.sh ndrow_refused "$$(grep -c 'dynamic array of fixed-size rows' $(TESTTMP)/ndrowrf26.log)" "1"
+	./$(COMPILER) test/test_dynamic_array_of_rows_as_an_element.pas $(TESTTMP)/ndrowel > /dev/null
+	$(TESTTMP)/ndrowel | diff -u test/test_dynamic_array_of_rows_as_an_element.expected -
+	./$(COMPILER) --target=i386 test/test_dynamic_array_of_rows_as_an_element.pas $(TESTTMP)/ndrowel_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/ndrowel_i386 | diff -u test/test_dynamic_array_of_rows_as_an_element.expected -
+	./$(COMPILER) --target=aarch64 test/test_dynamic_array_of_rows_as_an_element.pas $(TESTTMP)/ndrowel_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/ndrowel_aarch64 | diff -u test/test_dynamic_array_of_rows_as_an_element.expected -
+	./$(COMPILER) --target=arm32 test/test_dynamic_array_of_rows_as_an_element.pas $(TESTTMP)/ndrowel_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/ndrowel_arm32 | diff -u test/test_dynamic_array_of_rows_as_an_element.expected -
+	./$(COMPILER) --target=riscv32 test/test_dynamic_array_of_rows_as_an_element.pas $(TESTTMP)/ndrowel_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/ndrowel_riscv32 | diff -u test/test_dynamic_array_of_rows_as_an_element.expected -
+	./$(COMPILER) test/test_dynamic_array_of_rows_in_generics_and_deeper.pas $(TESTTMP)/ndrowgen > /dev/null
+	$(TESTTMP)/ndrowgen | diff -u test/test_dynamic_array_of_rows_in_generics_and_deeper.expected -
+	./$(COMPILER) test/test_dynamic_array_of_rows_from_functions_and_properties.pas $(TESTTMP)/ndrowfn > /dev/null
+	$(TESTTMP)/ndrowfn | diff -u test/test_dynamic_array_of_rows_from_functions_and_properties.expected -
+	./$(COMPILER) test/test_dynamic_array_of_rows_from_lists_and_constructors.pas $(TESTTMP)/ndrowls > /dev/null
+	$(TESTTMP)/ndrowls | diff -u test/test_dynamic_array_of_rows_from_lists_and_constructors.expected -
+	./$(COMPILER) test/test_dynamic_array_of_rows_insert_delete_copy.pas $(TESTTMP)/ndrowins > /dev/null
+	$(TESTTMP)/ndrowins | diff -u test/test_dynamic_array_of_rows_insert_delete_copy.expected -
+	./$(COMPILER) test/test_dynamic_array_of_interface_rows_is_released.pas $(TESTTMP)/ndrowif > /dev/null
+	$(TESTTMP)/ndrowif | diff -u test/test_dynamic_array_of_interface_rows_is_released.expected -
+	./$(COMPILER) test/test_record_with_an_array_of_interfaces.pas $(TESTTMP)/recaintf > /dev/null
+	$(TESTTMP)/recaintf | diff -u test/test_record_with_an_array_of_interfaces.expected -
+	./$(COMPILER) --target=i386 test/test_record_with_an_array_of_interfaces.pas $(TESTTMP)/recaintf_i386 > /dev/null
+	tools/run_target.sh i386 $(TESTTMP)/recaintf_i386 | diff -u test/test_record_with_an_array_of_interfaces.expected -
+	./$(COMPILER) --target=aarch64 test/test_record_with_an_array_of_interfaces.pas $(TESTTMP)/recaintf_aarch64 > /dev/null
+	tools/run_target.sh aarch64 $(TESTTMP)/recaintf_aarch64 | diff -u test/test_record_with_an_array_of_interfaces.expected -
+	./$(COMPILER) --target=arm32 test/test_record_with_an_array_of_interfaces.pas $(TESTTMP)/recaintf_arm32 > /dev/null
+	tools/run_target.sh arm32 $(TESTTMP)/recaintf_arm32 | diff -u test/test_record_with_an_array_of_interfaces.expected -
+	./$(COMPILER) --target=riscv32 test/test_record_with_an_array_of_interfaces.pas $(TESTTMP)/recaintf_riscv32 > /dev/null
+	tools/run_target.sh riscv32 $(TESTTMP)/recaintf_riscv32 | diff -u test/test_record_with_an_array_of_interfaces.expected -
+	./$(COMPILER) test/test_dynamic_array_field_in_a_record_constant.pas $(TESTTMP)/recdynini > /dev/null
+	$(TESTTMP)/recdynini | diff -u test/test_dynamic_array_field_in_a_record_constant.expected -
+	./$(COMPILER) test/test_for_in_over_an_array_field_with_a_low_bound.pas $(TESTTMP)/forinfld > /dev/null
+	$(TESTTMP)/forinfld | diff -u test/test_for_in_over_an_array_field_with_a_low_bound.expected -
+	./$(COMPILER) test/test_for_in_over_a_row_of_a_dynamic_array.pas $(TESTTMP)/forinrow > /dev/null
+	$(TESTTMP)/forinrow | diff -u test/test_for_in_over_a_row_of_a_dynamic_array.expected -
+	./$(COMPILER) test/test_string_array_field_of_an_indexed_call_result.pas $(TESTTMP)/callstrfld > /dev/null
+	$(TESTTMP)/callstrfld | diff -u test/test_string_array_field_of_an_indexed_call_result.expected -
 	./$(COMPILER) --target=wasm32 test/a_raise_inside_a_variant_operator_in_a_write_is_caught.pas $(TESTTMP)/vrw26.wasm > /dev/null
 	tools/run_target.sh wasm32 $(TESTTMP)/vrw26.wasm | diff -u test/a_raise_inside_a_variant_operator_in_a_write_is_caught.expected -
 	# PWideChar -> UnicodeString length, AnsiString(w) narrowing. fpc 3.2.2.

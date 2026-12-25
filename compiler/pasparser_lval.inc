@@ -450,6 +450,67 @@ begin
              CaseEqual(name, LastDotName(Procs[CurProc].Name)));
 end;
 
+function RowWrapIsPlain(rec: Integer): Boolean;
+{ Is `rec` the hidden record of a row that a variable, parameter or result of
+  the same type describes by ArrTypeElemRowLen instead -- the same bytes under
+  another element kind? }
+var fi: Integer;
+begin
+  Result := False;
+  if (rec < REC_UCLASS_BASE) or (rec - REC_UCLASS_BASE >= UClsCount) then Exit;
+  if not UClsIsRowWrap[rec - REC_UCLASS_BASE] then Exit;
+  fi := UClsFBase[rec - REC_UCLASS_BASE];
+  Result := (UFldElemDynDepth[fi] = 0) and not RowNeedsWrap(IntToTypeKind(UFldTk[fi]), UFldRec_[fi]);
+end;
+
+function ArgKindOf(node: Integer): TTypeKind;
+{ An argument's kind for overload matching: an array has its element's. }
+var rec: Integer;
+begin
+  Result := IntToTypeKind(ASTTk[node]);
+  if (Result <> tyRecord) or not (ASTKind[node] in [AN_INDEX, AN_FIELD, AN_DEREF]) then Exit;
+  if NodeDynDepth(node) <> 1 then Exit;
+  rec := ResolveNodeRec(node);
+  if RowWrapIsPlain(rec) then Result := IntToTypeKind(UFldTk[UClsFBase[rec - REC_UCLASS_BASE]]);
+end;
+
+function ArrTypeCtorTk(ai: Integer): TTypeKind;
+{ What `TDyn(...)`/`TDyn.Create(...)` builds a list of: the element's kind, the
+  hidden record for a dynamic array of fixed rows. }
+begin
+  if ArrTypeElemRowLen[ai] > 0 then Result := tyRecord
+  else Result := IntToTypeKind(ArrTypeElemTk[ai]);
+end;
+
+function ArrTypeCtorShape(ai: Integer): Integer;
+{ ... and the shape beside it: NodeDynCtorShape for a named array type }
+begin
+  if ArrTypeElemRowLen[ai] > 0 then Result := ArrTypeElemWrap[ai]
+  else if IntToTypeKind(ArrTypeElemTk[ai]) = tyRecord then Result := ArrTypeElemRec[ai]
+  else Result := ArrTypeElemStrCap[ai];
+end;
+
+function RowElemNode(node: Integer; var tk: TTypeKind; var rec: Integer): Integer;
+{ A subscript just built. If it yields the hidden record of a dynamic array of
+  fixed arrays (RowWrapRec), select the row inside it: `d[i]` is the array. }
+var ci, fi: Integer;
+begin
+  Result := node;
+  if (ASTKind[node] <> AN_INDEX) or (IntToTypeKind(ASTTk[node]) <> tyRecord) then Exit;
+  if NodeDynDepth(node) > 0 then Exit;
+  ci := ResolveNodeRec(node) - REC_UCLASS_BASE;
+  if (ci < 0) or (ci >= UClsCount) then Exit;
+  if not UClsIsRowWrap[ci] then Exit;
+  fi := UClsFBase[ci];
+  Result := AllocNode(AN_FIELD);
+  ASTLeft[Result] := node;
+  ASTSOffset[Result] := UFldNOff[fi];
+  ASTSLen[Result] := UFldNLen[fi];
+  tk := IntToTypeKind(UFldTk[fi]);
+  rec := UFldRec_[fi];
+  ASTTk[Result] := UFldTk[fi];
+end;
+
 { The fixed N-D subscript TAIL, in both spellings: `[i, j]` and `[i][j]`.
 
   Call it with `indexNode` = the AN_INDEX node being built, `base` = the node
@@ -2435,7 +2496,7 @@ begin
           else recName := ResolveNodeRec(node);
         end;
         ASTTk[indexNode] := StrValTk(tk);
-        node := indexNode;
+        node := RowElemNode(indexNode, tk, recName);
         ndFlat := -1;
         while (ndFlat < 0) and Eat(tkComma) do
         begin
@@ -2454,7 +2515,7 @@ begin
             else recName := ResolveNodeRec(node);
           end;
           ASTTk[indexNode] := StrValTk(tk);
-          node := indexNode;
+          node := RowElemNode(indexNode, tk, recName);
         end;
         if ndFlat < 0 then Expect(tkRBrack, ']');
         alreadyResolved := True;
@@ -2743,7 +2804,7 @@ begin
         normalised subscript. }
       if not alreadyResolved then
       ASTTk[indexNode] := StrValTk(tk);
-      node := indexNode;
+      node := RowElemNode(indexNode, tk, recName);
 
       { Indirect call through a proc-typed array element: `arr[i](args)`. The
         element value is the proc pointer (tyPointer) or a {Code,Data} method
@@ -6584,9 +6645,13 @@ begin
         bug-a-p-caret-index-is-only-correct-when-the-pointer-is-a-plain-identifier }
       if DerefPtrArrayElem(node, dpsTk, dpsRec, dpsCap) then
         tk := IntToTypeKind(dpsTk)
-      else if (tk = tyString) or (tk = tyAnsiString) then tk := tyChar;
+      { ...and an ARRAY of strings gives a string: `F()[1].names[2]` was typed as
+        the Char at 2 and printed one byte of the handle.
+        bug-p-an-element-of-a-string-array-field-of-an-indexed-call-result-is-a-char }
+      else if ((tk = tyString) or (tk = tyAnsiString)) and (not IsNodeArray(node)) and
+              (NodeDynDepth(node) = 0) then tk := tyChar;
       ASTTk[sub] := Ord(tk);
-      node := sub;
+      node := RowElemNode(sub, tk, recId);
     end;
   end;
   outTk := tk;
@@ -6725,7 +6790,9 @@ begin
     Next;                                   { the '[' }
     ParseExpr;
     ASTRight[sub] := CurASTNode;
-    Expect(tkRBrack, ']');
+    { `F[i, j]` is `F[i][j]`: the comma stands for the next bracket }
+    if CurTok.Kind = tkComma then CurTok.Kind := tkLBrack
+    else Expect(tkRBrack, ']');
     ASTTk[sub] := StrValTk(tk);
     { `MakeMat[1][0]` — an `array of array of T` result. A dyn array of dyn
       arrays is indexed one bracket per LEVEL (there is no `[i,j]` spelling for
@@ -6747,7 +6814,8 @@ begin
       Next;                                 { the next '[' }
       ParseExpr;
       ASTRight[sub] := CurASTNode;
-      Expect(tkRBrack, ']');
+      if CurTok.Kind = tkComma then CurTok.Kind := tkLBrack
+      else Expect(tkRBrack, ']');
       ASTTk[sub] := StrValTk(tk);
     end;
     { A `[` still pending over a value that is no longer an array means the
@@ -6758,10 +6826,12 @@ begin
       a loud error is what this construct had before, and trading it for a
       crash is the trade this ticket exists to refuse.
       bug-p-a-nested-dynamic-array-result-crashes-however-it-is-reached }
-    if (CurTok.Kind = tkLBrack) and (tk <> tyRecord) and (tk <> tyClass) then
+    sub := RowElemNode(sub, tk, tailRec);
+    if (CurTok.Kind = tkLBrack) and (tk <> tyRecord) and (tk <> tyClass) and
+       (ASTKind[sub] <> AN_FIELD) then
       Error('cannot index that deep into an array-returning function result — '
             + 'assign it to a variable first');
-    if ((tk = tyRecord) or (tk = tyClass)) and (CurTok.Kind in [tkDot, tkLBrack]) then
+    if ((tk = tyRecord) or (tk = tyClass) or (ASTKind[sub] = AN_FIELD)) and (CurTok.Kind in [tkDot, tkLBrack]) then
     begin
       sub := ParseClassRecordSelectors(sub, tailRec, tk);
     end;
@@ -7018,7 +7088,15 @@ begin
       if nIdx = REC_NONE then nIdx := ProcRetRecId[procIdx];
       tk := ProcRetElemTk[procIdx];
       LastTypeRecId := ProcRetElemRec[procIdx];
-      node := IndexDynArrayValue(node, Ord(tk), ProcRetElemRec[procIdx],
+      elemRec := ProcRetElemRec[procIdx];
+      if (ProcRetArrAi[procIdx] >= 0) and (ArrTypeElemRowLen[ProcRetArrAi[procIdx]] > 0) then
+      begin
+        { `function F: TDR` -- the temp holds the rows in their record form }
+        tk := tyRecord;
+        elemRec := ArrTypeElemWrap[ProcRetArrAi[procIdx]];
+        nIdx := elemRec;
+      end;
+      node := IndexDynArrayValue(node, Ord(tk), elemRec,
                                  ProcRetDynDepth[procIdx], nIdx, tk);
       if ProcRetArrAi[procIdx] >= 0 then
         CallProcValueSuffix(node, tk, ArrTypeElemProcSig[ProcRetArrAi[procIdx]]);
@@ -7965,6 +8043,13 @@ begin
       bug-p-a-char-array-row-of-a-2d-array-is-not-a-string
       bug-p-new-of-a-pointer-to-an-array-type-allocates-the-element-size }
     if ASTLeft[node] < 0 then Exit;
+    { `d[i]`, d a dynamic array of `array[lo..hi] of Char` }
+    if (NodeDynElemRowLen(ASTLeft[node]) > 0) and (NodeDynDepth(node) = 0) and
+       (SymDynElemRowAi[ASTIVal[ASTLeft[node]]] = 0) then
+    begin
+      if NodeDynBaseTk(ASTLeft[node]) = tyChar then Result := NodeDynElemRowLen(ASTLeft[node]);
+      Exit;
+    end;
     if not NDRowSourceInfo(node, rowCnt, rowTk, rowRec) then Exit;
     if ASTNDRowSubs[node] <> NDInfoNDims - 1 then Exit;
     if rowTk <> tyChar then Exit;
@@ -7999,6 +8084,8 @@ begin
     if rec <> REC_NONE then
       Result := RecFieldArrLo(rec, GetASTIdentName(node));
   end
+  else if (ASTKind[node] = AN_INDEX) and (NodeDynElemRowLen(ASTLeft[node]) > 0) then
+    Result := NodeDynElemRowLo(ASTLeft[node])
   else if ASTKind[node] = AN_DEREF then
   begin
     if DerefPtrArrayInfo(node, ec, lo, flat) then Result := lo;
@@ -10648,7 +10735,7 @@ begin
         recName := REC_NONE;
       end;
       ASTTk[indexNode] := StrValTk(tk);
-      node := indexNode;
+      node := RowElemNode(indexNode, tk, recName);
     end
     else { tkDot }
     begin

@@ -6247,11 +6247,15 @@ begin
     typeRef := PInt32(memberPtr + 12)^;
     memberAddr := Pointer(Int64(recAddr) + offset);
     if kind = 4 then
-{$ifndef PXX_ESP}
-      PXXIntfAddRef(memberAddr, typeRef)
-{$else}
-      memberAddr := memberAddr   { ESP: no COM interfaces; see the decl guard }
-{$endif}
+    begin
+      { a fixed array of them is one member with its length in arrayCount }
+      j := 0;
+      while j < arrayCount do
+      begin
+        PXXIntfAddRef(Pointer(Int64(memberAddr) + j * SizeOf(Pointer)), typeRef);
+        j := j + 1;
+      end;
+    end
     else if kind = 3 then
     begin
       subDesc := Pointer(memberPtr + 12 + typeRef);
@@ -6299,11 +6303,15 @@ begin
     typeRef := PInt32(memberPtr + 12)^;
     memberAddr := Pointer(Int64(recAddr) + offset);
     if kind = 4 then
-{$ifndef PXX_ESP}
-      PXXIntfRelease(memberAddr, typeRef)
-{$else}
-      memberAddr := memberAddr   { ESP: no COM interfaces; see the decl guard }
-{$endif}
+    begin
+      { a fixed array of them is one member with its length in arrayCount }
+      j := 0;
+      while j < arrayCount do
+      begin
+        PXXIntfRelease(Pointer(Int64(memberAddr) + j * SizeOf(Pointer)), typeRef);
+        j := j + 1;
+      end;
+    end
     else if kind = 3 then
     begin
       subDesc := Pointer(memberPtr + 12 + typeRef);
@@ -6560,7 +6568,7 @@ procedure PXXClassFinalize(inst: Pointer);
     double-released. }
 var
   vmt, desc: Pointer;
-  memberCount, i, offset, kind, typeRef: Integer;
+  memberCount, i, j, offset, kind, typeRef: Integer;
   memberPtr: Int64;
 begin
   if inst = nil then Exit;
@@ -6579,10 +6587,14 @@ begin
     begin
       offset := PInt32(memberPtr)^;
       typeRef := PInt32(memberPtr + 12)^;
+      { a fixed array of them: one member, its length beside the kind }
+      for j := 0 to PInt32(memberPtr + 8)^ - 1 do
+      begin
 {$ifndef PXX_ESP}
-      PXXIntfRelease(Pointer(Int64(inst) + offset), typeRef);
+        PXXIntfRelease(Pointer(Int64(inst) + offset + j * SizeOf(Pointer)), typeRef);
 {$endif}
-      PMachineWord(Pointer(Int64(inst) + offset))^ := 0;
+        PMachineWord(Pointer(Int64(inst) + offset + j * SizeOf(Pointer)))^ := 0;
+      end;
     end;
     memberPtr := memberPtr + 16;
     i := i + 1;

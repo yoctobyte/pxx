@@ -707,10 +707,10 @@ begin
     fpc-testsuite tarray17 }
   if (ASTKind[left] = AN_SET_LIT) and (NodeDynDepth(right) >= 1) and
      SetLitElemsArePlain(left) then
-    RetagSetLitAsArrayCtor(left, NodeDynBaseTk(right), NodeDynDepth(right), NodeDynBaseStrCap(right));
+    RetagSetLitAsArrayCtor(left, NodeDynBaseTk(right), NodeDynDepth(right), NodeDynCtorShape(right));
   if (ASTKind[right] = AN_SET_LIT) and (NodeDynDepth(left) >= 1) and
      SetLitElemsArePlain(right) then
-    RetagSetLitAsArrayCtor(right, NodeDynBaseTk(left), NodeDynDepth(left), NodeDynBaseStrCap(left));
+    RetagSetLitAsArrayCtor(right, NodeDynBaseTk(left), NodeDynDepth(left), NodeDynCtorShape(left));
   if (NodeDynDepth(left) < 1) or (NodeDynDepth(right) < 1) then
     Error('array concatenation: both operands must be dynamic arrays');
   if NodeDynDepth(left) <> NodeDynDepth(right) then
@@ -7968,8 +7968,8 @@ begin
           if not SetLitElemsArePlain(CurASTNode) then
             Error('a range cannot be an element of ' + name);
           RetagSetLitAsArrayCtor(CurASTNode,
-                                 IntToTypeKind(ArrTypeElemTk[dynCtorAi]),
-                                 ArrTypeDynDepth[dynCtorAi], ArrTypeElemStrCap[dynCtorAi]);
+                                 ArrTypeCtorTk(dynCtorAi),
+                                 ArrTypeDynDepth[dynCtorAi], ArrTypeCtorShape(dynCtorAi));
           ASTCtorDynDepth[CurASTNode] := ArrTypeDynDepth[dynCtorAi];
         end;
         Exit;
@@ -9060,13 +9060,10 @@ begin
         Next;   { the array type name }
         Next;   { '.' }
         Next;   { 'Create' }
-        if ArrTypeElemRowLen[dynCtorAi] > 0 then
-          Error('a dynamic array of fixed rows cannot be built by ' + name +
-                '.Create -- assign the rows after SetLength');
         CurASTNode := ParseDynArrayInitElemsAST(0);
         RetagSetLitAsArrayCtor(CurASTNode,
-                               IntToTypeKind(ArrTypeElemTk[dynCtorAi]),
-                               ArrTypeDynDepth[dynCtorAi], ArrTypeElemStrCap[dynCtorAi]);
+                               ArrTypeCtorTk(dynCtorAi),
+                               ArrTypeDynDepth[dynCtorAi], ArrTypeCtorShape(dynCtorAi));
         { The NAMED type is the whole difference between this node and the
           `[1, 2, 3]` spelling, and the retag above does not carry it: for
           depth 1 it encodes ASTSOffset as 0, which is exactly what an
@@ -9758,7 +9755,7 @@ begin
         for i := 0 to nArgs - 1 do
         begin
           exprNode := ASTLeft[currArg];
-          argTypes[i] := IntToTypeKind(ASTTk[exprNode]);
+          argTypes[i] := ArgKindOf(exprNode);
           { `@obj.Method` (AN_METHODREF) surfaces as tyPointer in a value context,
             but as a call argument it fills a method-pointer (`of object`, tyRecord)
             parameter — the IR lowering materialises its {Code,Data} pair for a

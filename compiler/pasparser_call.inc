@@ -4148,7 +4148,7 @@ begin
   begin
     node := ASTLeft[argSeq];
     if node >= 0 then
-      FillMatchArgChannelsAt(j, node, IntToTypeKind(ASTTk[node]));
+      FillMatchArgChannelsAt(j, node, ArgKindOf(node));
     argSeq := ASTRight[argSeq];
     Inc(j);
   end;
@@ -4166,7 +4166,7 @@ begin
     node := ASTLeft[argSeq];
     if (node >= 0) and (j < Procs[cand].ParamCount) then
     begin
-      aTk := IntToTypeKind(ASTTk[node]);
+      aTk := ArgKindOf(node);
       if (aTk <> tyUnknown) and
          (not Procs[cand].Params[j].IsArray) and
          (not ProcParamUntyped[cand * MAX_PROC_PARAMS + j]) and
@@ -4604,7 +4604,7 @@ begin
         `(x, y: Integer)` overload above the tuple one. }
       i := TryDelphiBareProcArg;
       if i >= 0 then CurASTNode := i else ParseArgExpr;
-      argTk[nArgs] := IntToTypeKind(ASTTk[CurASTNode]);
+      argTk[nArgs] := ArgKindOf(CurASTNode);
       { the literal `nil`, for the single-candidate gate below. Read off the
         node here rather than through MatchArgNil[], which is the FREE path's
         side channel (pasparser_lval.inc:5704) and is not populated on this
@@ -5356,7 +5356,7 @@ begin
   argSeq := argsHead;
   while (argSeq <> -1) and (nArgs < MAX_PROC_PARAMS) do
   begin
-    argTk[nArgs] := IntToTypeKind(ASTTk[ASTLeft[argSeq]]);
+    argTk[nArgs] := ArgKindOf(ASTLeft[argSeq]);
     { a method reference fills a method-pointer parameter, as in FindUMethOverloadAhead }
     if ASTKind[ASTLeft[argSeq]] = AN_METHODREF then argTk[nArgs] := tyRecord;
     { the NODE too, not only its kind: the element-aware tie-break below asks

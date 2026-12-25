@@ -794,9 +794,20 @@ begin
   else if (ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DYN_COPY) or
           (ASTKind[node] = AN_DYN_INSERT) then
     Result := NodeDynBaseRec(ASTLeft[node])
+  else if (ASTKind[node] = AN_ARRAY_CTOR) and (ASTSOffset[node] <= 0) and
+          (IntToTypeKind(ASTIVal[node]) = tyRecord) and (ASTSLen[node] <> 0) then
+    Result := ASTSLen[node]   { an element list: RetagSetLitAsArrayCtor }
   else if ASTKind[node] = AN_COMMA then
     { the comma's value is its RIGHT operand — see NodeDynDepth's arm }
     Result := NodeDynBaseRec(ASTRight[node]);
+end;
+
+function NodeDynCtorShape(node: Integer): Integer;
+{ What RetagSetLitAsArrayCtor needs beside the element kind: the base element's
+  record, or its `string[N]` capacity. }
+begin
+  if NodeDynBaseTk(node) = tyRecord then Result := NodeDynBaseRec(node)
+  else Result := NodeDynBaseStrCap(node);
 end;
 
 function NodeDynBaseSym(node: Integer): Integer;
@@ -829,7 +840,11 @@ begin
   if node < 0 then Exit;
   if ASTKind[node] = AN_IDENT then Result := True
   else if (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_DEREF) then
-    Result := DynTargetIsRereadable(ASTLeft[node]);
+    Result := DynTargetIsRereadable(ASTLeft[node])
+  else if ASTKind[node] = AN_INDEX then
+    { `a[i]`, i a constant or a plain variable: evaluating it twice is safe }
+    Result := DynTargetIsRereadable(ASTLeft[node]) and (ASTRight[node] >= 0) and
+              ((ASTKind[ASTRight[node]] = AN_INT_LIT) or (ASTKind[ASTRight[node]] = AN_IDENT));
 end;
 
 { An integer literal too wide for Int64, carrying its digit text.
