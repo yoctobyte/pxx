@@ -1,0 +1,37 @@
+# A class with several bases handed on as a value keeps constructor and defaults.
+import io
+N = 5
+class A:
+    LIM = 3
+    def __init__(self, s, e="x", f=[4], g=N * 2, h=LIM, i=None, j=1.5):
+        self.s = s
+        self.t = (e, f, g, h, i, j)
+    def m(self, a="dflt", *b, k="kw"): return (a, b, k)
+class M:
+    def m2(self, z=[1]):
+        return z
+    def over(self, q="M"): return q
+class P:
+    def over(self, q="P"): return q
+    def pm(self, w=(1, 2)): return w
+class C(M, A): pass
+class D(P, M, A):
+    def m(self, a="D"): return a
+class E(D): pass
+def make(c, *a, **k): return c(*a, **k)
+for c in [A, C, D, E]:
+    o = make(c, 1)
+    print(c.__name__, o.s, o.t, o.m())
+    o = make(c, 1, "y", g=0)
+    print(o.t, o.m("z"))
+for c in [M, C, D]:
+    if c is M:
+        o = c()
+    else:
+        o = make(c, 0)
+    print(o.m2(), o.m2(), o.over(), getattr(o, "over")())
+print(C(1).t, D(2).pm(), E(3).over(), make(D, 1).pm(), C(4).m(k=1), getattr(C(4), "m")(k=2))
+def reg(**k): return k
+r = reg(w=C, v=A)
+print(r["w"](5).t, r["v"](6).s, isinstance(r["w"](1), A), isinstance(r["w"](1), M))
+print([k(9).s for k in (A, C)], {"a": A}["a"](8).t)

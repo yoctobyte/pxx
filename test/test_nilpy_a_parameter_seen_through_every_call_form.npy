@@ -1,0 +1,50 @@
+# A parameter's type is read from every form of call: through the class, super(), an heir without a constructor.
+class A1:
+    def __init__(self, k): self.k = k
+class B1(A1): pass
+print(A1(3).k, B1(1.5).k)
+class A2:
+    def __init__(self, k): self.k = k
+class B2(A2):
+    def __init__(self): super().__init__(1.5)
+print(A2(3).k, B2().k)
+class A3:
+    @classmethod
+    def c(cls, k): return k
+    @staticmethod
+    def s(a, k): return a, k
+print(A3().c(3), A3.c(1.5), A3().s(1, 2), A3.s(1.5, 2.5))
+class A4:
+    def __init__(self, k): self.k = k
+class B4(A4):
+    def __init__(self): A4.__init__(self, 1.5)
+print(A4(3).k, B4().k)
+class Shape:
+    def __init__(self, x, y=0.0, *, tag="t"):
+        self.x = x; self.y = y; self.tag = tag
+    def area(self, k): return self.x * k
+class Sq(Shape): pass
+class Cu(Sq):
+    def __init__(self, x, z):
+        super().__init__(x, tag="cu"); self.z = z
+    def area(self, k): return Sq.area(self, k) * self.z
+class Alias: pass
+Base = Shape
+class ViaAlias(Base): pass
+class Other:
+    def __init__(self, x): self.x = x
+    def area(self, k): return k
+    @classmethod
+    def make(cls, x): return cls(x)
+print(Shape(2).area(3), Sq(2.5).area(2), Cu(1.5, 2).area(4), ViaAlias("ab").area(2), Other([1]).x, Other.make(None).x)
+print(Shape(10**30).x, Sq(True).x, Cu(1, 1.5).z, Shape.area(Sq(3), 1.5))
+big = [Sq(i) for i in range(3)]; print([b.x for b in big])
+class A6:
+    def __init__(self, k): self.k = k
+class B6(A6):
+    def __init__(self, k): A6.__init__(self, k == 1)
+class C6(A6):
+    def __init__(self): A6.__init__(self, "x")
+class D6(A6):
+    def __init__(self): super().__init__(1.5)
+print(A6(3).k, B6(1).k, C6().k, D6().k)

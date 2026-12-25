@@ -1,0 +1,19 @@
+# module.Class.__init__(self, ...) runs on self, with full expressions as arguments.
+import textwrap, argparse, queue
+class A(textwrap.TextWrapper):
+    def __init__(self): textwrap.TextWrapper.__init__(self)
+class B(textwrap.TextWrapper):
+    def __init__(self): textwrap.TextWrapper.__init__(self, 30)
+class C(textwrap.TextWrapper):
+    def __init__(self): textwrap.TextWrapper.__init__(self, width=20)
+    def wrap(self, t): return textwrap.TextWrapper.wrap(self, t)
+print(A().width, B().width, C().width, C().wrap("a b"))
+class A:
+    def __init__(self, n, m=0): self.n = n; self.m = m
+    def f(self, k): return k
+class B(A):
+    def __init__(self, n=None):
+        A.__init__(self, n or 5, not n and 3)
+    def f(self, k): return A.f(self, k and 1 or 2) + super().f(k or 7)
+    def g(self, k): return A.f(self, k if k else 9), A.f(self, k in (1, 2)), A.f(self, k == 1), A.f(self, k := 4), k
+b = B(); print(b.n, b.m, b.f(0), b.g(1), b.g(0)); print(B(3).n, B(3).m)

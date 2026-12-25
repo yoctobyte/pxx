@@ -1840,6 +1840,10 @@ function len(b: TPyBytes): Integer; overload;
   errors= is 'strict' (raise), 'replace' or 'ignore'.
   bug-n-str-encode-and-bytes-decode-ignore-the-encoding }
 function pystr_encode(const s: AnsiString): TPyBytes;
+var
+  { codecs.register_error: called as (text, encoding, errors) for a name that is
+    not built in; None until the first is registered }
+  PyCodecEncHook, PyCodecDecHook: Variant;
 { an instance of a class derived from a built-in container }
 function PyIsSubObj(o: TObject): Boolean;
 function pystr_encode_enc(const s: AnsiString; const enc: AnsiString): TPyBytes;
@@ -20025,6 +20029,7 @@ end;
 function TPyBytes.decode(const encoding: AnsiString; const errors: AnsiString): AnsiString; overload;
 var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
     bswap: Boolean; sb: TPyStrBuf; why, text: AnsiString;
+    hooked: Variant;
 
   function ByteAt(idx: Integer): Int64;
   var q: PByte;
@@ -20104,6 +20109,12 @@ var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
   end;
 
 begin
+  if (pyvartag(PyCodecDecHook) <> 0) and (PyErrCode(errors) = 99) then
+  begin
+    hooked := pybound_callv3(PyCodecDecHook, Self, encoding, errors);
+    decode := pystr_of(hooked);
+    Exit;
+  end;
   code := PyEncCode(encoding);
   if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(encoding) then
   begin
@@ -21058,6 +21069,7 @@ function pystr_encode_enc_err(const s: AnsiString; const enc: AnsiString;
                               const errors: AnsiString): TPyBytes;
 var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
     m, why: AnsiString;
+    hooked: Variant;
 
   function Fits(c: Int64): Boolean;
   begin
@@ -21128,6 +21140,13 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
   end;
 
 begin
+  if (pyvartag(PyCodecEncHook) <> 0) and (PyErrCode(errors) = 99) then
+  begin
+    hooked := pybound_callv3(PyCodecEncHook, s, enc, errors);
+    Result := TPyBytes(pyvarobj(hooked));
+    PXXObjRetain(Pointer(Result));
+    Exit;
+  end;
   code := PyEncCode(enc);
   if (code = PYENC_UNKNOWN) and PyIsUtf8Sig(enc) then
   begin
@@ -23178,6 +23197,54 @@ begin
   PySyntaxErrorText(e);
 end;
 
+function HexDigitChar(v: Int64): AnsiString; forward;
+
+{ UnicodeEncodeError(encoding, text, start, end, reason) and its twin: what
+  str() answers. }
+procedure PyUniErrorArgs(e: ExceptionBase; t: TPyList);
+var st, en, c, n: Int64; enc: Boolean; w: AnsiString;
+
+  function Pad(v: Int64; width: Integer): AnsiString;
+  var h: AnsiString;
+  begin
+    h := '';
+    while (v > 0) or (Length(h) < width) do
+    begin
+      h := HexDigitChar(v and 15) + h;
+      v := v shr 4;
+    end;
+    Pad := h;
+  end;
+
+begin
+  enc := e is UnicodeEncodeError;
+  st := pyvar_to_int(t.at(2));
+  en := pyvar_to_int(t.at(3));
+  if enc then n := pystr_len(pystr_of(t.at(1)))
+  else if pyvartag(t.at(1)) = 7 then n := len(TPyBytes(pyvarobj(t.at(1)))) else n := 0;
+  if (en - st = 1) and (st >= 0) and (st < n) then
+  begin
+    if enc then
+    begin
+      c := pyord_s(pystr_charat(pystr_of(t.at(1)), Integer(st)));
+      if c < 256 then w := '\x' + Pad(c, 2)
+      else if c < 65536 then w := '\u' + Pad(c, 4)
+      else w := '\U' + Pad(c, 8);
+      w := 'character ''' + w + '''';
+    end
+    else
+      w := 'byte 0x' + Pad(TPyBytes(pyvarobj(t.at(1))).at(st), 2);
+    w := w + ' in position ' + pystr_of(st);
+  end
+  else
+  begin
+    if enc then w := 'characters' else w := 'bytes';
+    w := w + ' in position ' + pystr_of(st) + '-' + pystr_of(en - 1);
+  end;
+  if enc then w := 'encode ' + w else w := 'decode ' + w;
+  e.msg := '''' + pystr_of(t.at(0)) + ''' codec can''t ' + w + ': ' + pystr_of(t.at(4));
+end;
+
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
 begin
   { argsv is the untyped root slot (see exceptions.pas): pylib is the only code
@@ -23199,6 +23266,8 @@ begin
     the tuple repr every other multi-argument exception prints. }
   if (e is OSError) and (t <> nil) and (t.count >= 2) and (t.count <= 5) then
     PyOsErrorArgs(OSError(e), t);
+  if (t <> nil) and (t.count = 5) and ((e is UnicodeEncodeError) or (e is UnicodeDecodeError)) then
+    PyUniErrorArgs(ExceptionBase(e), t);
   if (e is SyntaxError) and (t <> nil) and (t.count = 2) then
     PySyntaxErrorArgs(SyntaxError(e), t);
 end;

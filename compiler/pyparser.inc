@@ -362,6 +362,8 @@ var
     ci = -1 when there is nothing to do. }
   PyClsEvalCi: Integer;
   PyClsEvalLo: Integer;
+  PyClsEvalMixN: Integer;       { and the bases flattened into it }
+  PyClsEvalMix: array[0..5] of Integer;
   PyClsEvalHi: Integer;
   { Def-time parameter-default initialisers awaiting the enclosing statement
     stream. A queue of its OWN, not PyHoistHead: PyParseDef deliberately
@@ -9987,6 +9989,10 @@ begin
     begin Result := True; Exit; end;
 end;
 
+var
+  PyFnHeldNames: AnsiString;    { `nm = <a name or a lambda>` of the main file, as ':a:b:', }
+  PyFnHeldTok: Integer;         { for this many tokens of it }
+
 function PyAttrHoldsFn(const nm: AnsiString): Boolean;
 { Is a function assigned to an attribute nm of a class: `nm = go` in its body,
   or `C.nm = go`? Then a read through an instance has to bind it. }
@@ -9994,6 +10000,19 @@ var i, k: Integer; atLine: Boolean;
 begin
   Result := Pos(':' + nm + ':', PyReNames) > 0;    { PySubReassigned's }
   if Result then Exit;
+  { asked for every attribute of every class: the names once, first }
+  if PyFnHeldTok <> MainProgramTokCount then
+  begin
+    PyFnHeldTok := MainProgramTokCount;
+    PyFnHeldNames := ':';
+    for i := 1 to MainProgramTokCount - 3 do
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
+         (Tokens[i + 2].Kind = tkIdent) and
+         (TokenCaseEqual(i + 2, 'lambda') or
+          (Tokens[i + 3].Kind in [tkNewline, tkSemicolon, tkEOF, tkDedent, tkDot])) then
+        PyFnHeldNames := PyFnHeldNames + GetTokenStr(i) + ':';
+  end;
+  if Pos(':' + nm + ':', PyFnHeldNames) = 0 then Exit;
   for i := 1 to MainProgramTokCount - 3 do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) and
        PyTokIsFnValue(i + 2) then
@@ -54429,12 +54448,100 @@ begin
   Result := Pos(':' + nm + ':', PyHeldNames) > 0;
 end;
 
+function PyNameIsAliased(const nm: AnsiString): Boolean;
+{ Does a line of Python bind nm: `nm = ..`, `import x as nm`? }
+var rIdx, lo, hi, i: Integer;
+begin
+  Result := False;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    for i := lo to hi - 2 do
+      if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) and
+         ((Tokens[i + 1].Kind = tkAssign) or ((i > lo) and PyNcIs(i - 1, 'as'))) then
+      begin
+        Result := True;
+        Exit;
+      end;
+  end;
+end;
+
+function PyClassDerives(const a, b: AnsiString; depth: Integer): Boolean;
+{ Does class `a` have class `b` above it, by the headers in the token stream? A
+  base bound through an alias (`Base = A`) answers True, a Pascal or builtin
+  class False: those have no Python class above them. }
+var d, n: Integer; base: AnsiString;
+begin
+  Result := False;
+  if depth > 32 then Exit;
+  d := PyClassDeclTok(a);
+  if d < 0 then Exit;
+  n := 0;
+  base := PyClassNthBase(d, n);
+  while (base <> '') and not Result do
+  begin
+    if base = b then Result := True
+    else if base = 'object' then Result := False
+    else if PyClassDeclTok(base) < 0 then
+      Result := PyNameIsAliased(base)
+    else Result := PyClassDerives(base, b, depth + 1);
+    Inc(n);
+    base := PyClassNthBase(d, n);
+  end;
+end;
+
+var
+  PyHeirsOf: AnsiString;        { PyCtorHeirs' last question, }
+  PyHeirsTokCount: Integer;     { TokCount when it was asked, }
+  PyHeirsNames: AnsiString;     { and the answer }
+
+function PyCtorHeirs(const cls: AnsiString): AnsiString;
+{ The classes constructed by cls's own __init__ although `cls(` is not written:
+  those below it that declare none. As ':B:C:', or '' for none. }
+var rIdx, lo, hi, j, k, e: Integer; nm, encl: AnsiString; own: Boolean;
+begin
+  if (PyHeirsOf <> cls) or (PyHeirsTokCount <> TokCount) then
+  begin
+    PyHeirsOf := cls;
+    PyHeirsTokCount := TokCount;
+    PyHeirsNames := '';
+    rIdx := 0;
+    while PyPyRangeAt(rIdx, lo, hi) do
+    begin
+      Inc(rIdx);
+      for j := lo to hi - 3 do
+        if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and
+           (Tokens[j + 2].Kind = tkLParen) then
+        begin
+          nm := GetTokenStr(j + 1);
+          if (nm <> cls) and PyClassDerives(nm, cls, 0) then
+          begin
+            own := False;
+            e := PySkipNestedSuite(j);
+            for k := j + 2 to e - 2 do
+              if (Tokens[k].Kind = tkFunction) and (GetTokenStr(k + 1) = '__init__') and
+                 (PyDefSiteMode(k, encl) = 0) and (encl = nm) then own := True;
+            if not own then
+            begin
+              if PyHeirsNames = '' then PyHeirsNames := ':';
+              PyHeirsNames := PyHeirsNames + nm + ':';
+            end;
+          end;
+        end;
+    end;
+  end;
+  Result := PyHeirsNames;
+end;
+
 function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
                               mode: Integer; const clsName: AnsiString): TTypeKind;
 { A BARE parameter of the def at defTok: what type do its CALL SITES pass?
-  mode 0 = a constructor (`__init__`): the sites are `Cls(`; mode 1 = a method:
-  the sites are `.name(` (an unbound `Cls.name(` is skipped -- its argument
-  positions are shifted); mode 2 = a module-level function: the sites are
+  mode 0 = a constructor (`__init__`): the sites are `Cls(`, `Heir(` of a class
+  below it without one (PyCtorHeirs), `Cls.__init__(self, ..)` and
+  `super().__init__(..)`; mode 1 = a method:
+  the sites are `.name(`, an unbound `Cls.name(self, ..)` with its argument
+  positions shifted by one; mode 2 = a module-level function: the sites are
   bare `name(`. Every def of that name shares the `.name(` sites, which is
   what a polymorphic call is: `c.accumulate(state, env, acc)` types the
   parameter for every contributor's accumulate at once, and a same-named
@@ -54484,7 +54591,7 @@ function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
   keyword-only parameter, a site whose argument the scanner cannot type, or
   disagreement. PXXDBG=n.psites prints the decision per parameter and per site.
   feature-n-type-a-bare-constructor-parameter-from-its-call-sites }
-var i, k, e, pos, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Integer;
+var i, k, e, parAt, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Integer;
     methodStart, hdrStop, m: Integer;
     siteName: AnsiString; t, agreed: TTypeKind;
     found, isKw, gaveUp, seenStar, isSite: Boolean;
@@ -54497,6 +54604,9 @@ var i, k, e, pos, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Integer;
     hdrN, hdrPosN, nPos, nKw, selfOff, rIdx, j2: Integer;
     hdrStar, hdrKw, hdrOverflow, ours, known, dbg: Boolean;
     siteEncl, ownCls, recvCls, agreedCls, siteCls, clsNote: AnsiString;
+    nmTok, heirs, unboundCls: AnsiString;
+    shift: Integer;               { 1: the site passes self itself }
+    viaSuper, anchored: Boolean;
     dfltNone: Boolean; psCi, savedSelfCi, psCls: Integer;
 begin
   Result := tyUnknown;
@@ -54516,7 +54626,7 @@ begin
   hdrStop := TokCount;
   if mode = 0 then siteName := clsName else siteName := GetTokenStr(defTok + 1);
   { 1. the parameter's POSITION (self counts as 0) and its default, if any }
-  pos := -1; dfltS := -1; dfltE := -1; cur := -1; seenStar := False;
+  parAt := -1; dfltS := -1; dfltE := -1; cur := -1; seenStar := False;
   hdrN := 0; hdrPosN := 0; hdrStar := False; hdrKw := False; hdrOverflow := False;
   i := methodStart;
   while (i < hdrStop) and (Tokens[i].Kind <> tkLParen) do Inc(i);
@@ -54549,7 +54659,7 @@ begin
         if GetTokenStr(i) = pname then
         begin
           if seenStar then Exit;      { keyword-only: no positional index }
-          pos := cur;
+          parAt := cur;
           if Tokens[k].Kind = tkAssign then
           begin
             dfltS := k + 1; dfltE := dfltS;
@@ -54582,7 +54692,11 @@ begin
     end;
     Inc(i);
   end;
-  if (pos < 0) or ((mode <> 2) and (pos = 0)) then Exit;
+  if (parAt < 0) or ((mode <> 2) and (parAt = 0)) then Exit;
+  { a staticmethod has no self to count from }
+  if (mode = 1) and PyIsStaticMethodAt(defTok) then Exit;
+  { `a[k]` and `a + b` are calls no scan sees }
+  if (mode = 1) and (Copy(siteName, 1, 2) = '__') then Exit;
   { `c = Cls; c("x")` is a construction no scan for `Cls(` sees.
     bug-n-a-field-keeps-its-int-type-when-the-class-is-called-as-a-value }
   if (mode = 0) and PyClassHeldAsValue(clsName) then Exit;
@@ -54648,6 +54762,12 @@ begin
   else if (mode = 1) and (PyDefSiteMode(defTok, siteEncl) = 1) then
     ownCls := siteEncl;
   if mode = 2 then selfOff := 0 else selfOff := 1;
+  { what an heir's construction, `Cls.m(self, ..)` or super() passes can
+    contradict an answer, not be the only ground for one: a library's base class
+    took the type of the program's one subclass, for its other subclasses too }
+  anchored := dfltS >= 0;
+  heirs := '';
+  if mode = 0 then heirs := PyCtorHeirs(clsName);
   dbg := PxxDbgEnabled('n.psites');
   rIdx := 0;
   while (not gaveUp) and PyPyRangeAt(rIdx, scanLo, scanHi) do
@@ -54657,19 +54777,40 @@ begin
   if k < 1 then k := 1;
   while (k + 1 < scanHi) and not gaveUp do
   begin
-    isSite := (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen) and
-              (GetTokenStr(k) = siteName);
+    isSite := (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen);
+    shift := 0; unboundCls := ''; viaSuper := False;
     if isSite then
     begin
-      if mode = 1 then
-        { a METHOD site is `.name(`, and not `Cls.name(` (unbound: the
-          arguments are shifted by one) -- the class by the token stream,
-          CASE-SENSITIVELY (PyClassDeclTok): FindUClass answered `V` for
+      nmTok := GetTokenStr(k);
+      isSite := (nmTok = siteName) or
+                ((heirs <> '') and (Pos(':' + nmTok + ':', heirs) > 0)) or
+                ((mode = 0) and (nmTok = '__init__') and (Tokens[k - 1].Kind = tkDot));
+    end;
+    if isSite then
+    begin
+      if (mode = 1) or ((mode = 0) and (nmTok = '__init__')) then
+      begin
+        { a METHOD site is `.name(`; after a class's name it is unbound and
+          passes self first (a classmethod's does not) -- the class by the token
+          stream, CASE-SENSITIVELY (PyClassDeclTok): FindUClass answered `V` for
           the local `v` in `v.dot(self)` and the site was silently skipped
           (probe, 2026-09-16), the case-insensitive-lookup family again }
-        isSite := (Tokens[k - 1].Kind = tkDot) and
-                  not ((k >= 2) and (Tokens[k - 2].Kind = tkIdent) and
-                       (PyClassDeclTok(GetTokenStr(k - 2)) >= 0))
+        isSite := Tokens[k - 1].Kind = tkDot;
+        if isSite and (k >= 2) and (Tokens[k - 2].Kind = tkIdent) and
+           (PyClassDeclTok(GetTokenStr(k - 2)) >= 0) then
+        begin
+          unboundCls := GetTokenStr(k - 2);
+          if not PyIsClassMethodAt(defTok) then shift := 1;
+        end
+        else if isSite and (mode = 0) and (k >= 4) and (Tokens[k - 2].Kind = tkRParen) then
+        begin
+          { `super().__init__(` and `super(Cls, self).__init__(` }
+          d := k - 3;
+          while (d > scanLo) and (Tokens[d].Kind in [tkIdent, tkComma]) do Dec(d);
+          viaSuper := (Tokens[d].Kind = tkLParen) and (d > scanLo) and
+                      (Tokens[d - 1].Kind = tkIdent) and (GetTokenStr(d - 1) = 'super');
+        end;
+      end
       else
         { a construction or a function call, bare or MODULE-QUALIFIED:
           `shapes.Box(2)` in another module is a site of this Box now that
@@ -54687,7 +54828,7 @@ begin
                   not ((k >= 2) and (Tokens[k - 1].Kind = tkDot) and
                        (Tokens[k - 2].Kind = tkIdent) and
                        (PyStdlibCallProc(PyUnitAliasRootName(GetTokenStr(k - 2)) +
-                                         '.' + siteName) <> '') and
+                                         '.' + nmTok) <> '') and
                        PyNameIsImportedModule(GetTokenStr(k - 2), scanLo, scanHi));
     end;
     if isSite then
@@ -54729,7 +54870,12 @@ begin
         PyInferBodyLo := -1; PyInferBodyHi := -1;
       end;
       ours := True;
-      if (mode = 1) and (ownCls <> '') then
+      if unboundCls <> '' then
+        ours := (ownCls = '') or PyClassNamesRelated(unboundCls, ownCls)
+      else if viaSuper then
+        ours := (best < 0) or (PyDefSiteMode(best, siteEncl) = 2) or
+                PyClassDerives(siteEncl, ownCls, 0)
+      else if (mode = 1) and (ownCls <> '') then
       begin
         recvCls := PyStaticReceiverClass(k - 1, best, PyInferBodyLo, PyInferBodyHi,
                                          scanLo, scanHi);
@@ -54743,8 +54889,8 @@ begin
       end;
       { split the arguments at depth 0: find ours, count the positionals,
         collect the keywords }
-      found := False; argIdx := 0; i := k + 2; argS := -1; argE := -1;
-      nPos := 0; nKw := 0;
+      found := False; argIdx := -shift; i := k + 2; argS := -1; argE := -1;
+      nPos := -shift; nKw := 0;
       while ours and (i < e - 1) and not gaveUp do
       begin
         if Tokens[i].Kind in [tkStar, tkPow] then
@@ -54790,7 +54936,7 @@ begin
           end
           else
           begin
-            if (not found) and (argIdx = pos - selfOff) then
+            if (not found) and (argIdx = parAt - selfOff) then
             begin
               found := True; argS := j2; argE := d;
             end;
@@ -54960,6 +55106,7 @@ begin
       else if nSites = 0 then agreed := t
       else if agreed <> t then gaveUp := True;
       Inc(nSites);
+      if (unboundCls = '') and (not viaSuper) and (nmTok = siteName) then anchored := True;
       end;
       { k stays at this site's name: a call nested in its arguments, `Node(
         Node(1, None), 2)`, is a site too }
@@ -54967,7 +55114,7 @@ begin
     Inc(k);
   end;
   end;
-  if (not gaveUp) and (nSites > 0) then
+  if (not gaveUp) and anchored and (nSites > 0) then
   begin
     { the sites agree; now the body must not rebind the parameter to
       something else (PyLocalScalarTypeFrom), read under this def's ranges }
@@ -59361,8 +59508,53 @@ begin
   Result := Pos(':' + nm + ':', PyMixedInNames) > 0;
 end;
 
+function PyClsNamedAsValue(i, lo: Integer): Boolean;
+{ Is the class name at token i a value there: assigned, returned, an argument or
+  an item? Not in a class header, isinstance(), an import, an annotation or a
+  subscript. }
+var j, d: Integer;
+begin
+  Result := False;
+  if not (Tokens[i + 1].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline]) then Exit;
+  if (Tokens[i - 1].Kind = tkAssign) or PyNcIs(i - 1, 'return') then
+  begin
+    { `x = M`, `return M` and `f(key=M)` }
+    Result := True;
+    Exit;
+  end;
+  if not (Tokens[i - 1].Kind in [tkLParen, tkComma, tkLBrack, tkColon]) then Exit;
+  d := 0;
+  j := i - 1;
+  while j > lo do
+  begin
+    if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      if d = 0 then Break;
+      Dec(d);
+    end
+    else if (Tokens[j].Kind = tkNewline) and (d = 0) then Exit;
+    Dec(j);
+  end;
+  if j <= lo then Exit;
+  if Tokens[j].Kind = tkBegin then begin Result := True; Exit; end;
+  { a parameter's annotation, `def f(a: M)` }
+  if Tokens[i - 1].Kind = tkColon then Exit;
+  if Tokens[j].Kind = tkLBrack then
+  begin
+    Result := not (Tokens[j - 1].Kind in [tkIdent, tkRParen, tkRBrack]);
+    Exit;
+  end;
+  if Tokens[j - 1].Kind <> tkIdent then Exit;           { `except (A, M):`, an import }
+  if PyNcIs(j - 1, 'isinstance') or PyNcIs(j - 1, 'issubclass') or PyNcIs(j - 1, 'super') or
+     PyNcIs(j - 1, 'import') or PyNcIs(j - 1, 'except') or
+     (Tokens[j - 2].Kind in [tkClass, tkFunction]) then Exit;
+  Result := True;
+end;
+
 function PyClsStandsAlone(k: Integer): Boolean;
-{ Is the class named at token k called anywhere in the program, `M(..)`, or the
+{ Is the class named at token k called anywhere in the program, `M(..)`, or
+  handed on as a value, or the
   only base of a class that says super()? One that has a base itself always
   does: it may be the parent wherever it is named (PyParseClass). }
 var idx, lo, hi, i, j, e, h: Integer; nm: AnsiString;
@@ -59377,6 +59569,12 @@ begin
       if (Tokens[i + 1].Kind = tkLParen) and (Tokens[i].Kind = tkIdent) and
          (Tokens[i].SLen = Length(nm)) and not (Tokens[i - 1].Kind in [tkClass, tkFunction]) and
          (GetTokenStr(i) = nm) then
+      begin
+        Result := True;
+        Exit;
+      end
+      else if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = Length(nm)) and
+              (GetTokenStr(i) = nm) and PyClsNamedAsValue(i, lo) then
       begin
         Result := True;
         Exit;
@@ -59507,7 +59705,8 @@ var j, depth, pIdx, mmi, mpi, savedTok, dStart, dSym: Integer;
     savedEval: Boolean;
     savedCurProc: Integer;
     gname: AnsiString;
-    savedHdr, savedCls, mname, pname: AnsiString;
+    savedHdr, savedCls, mname, pname, seen: AnsiString;
+    span: Integer;                 { -1 the class's own body, then its flattened bases }
 begin
   if (ci < 0) or (lo < 0) or (hi <= lo) then Exit;
   savedEval := PyDefaultEvalMode;
@@ -59517,6 +59716,14 @@ begin
   savedTok := TokPos;
   PyDefaultClsName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
   PyDefaultClsCi := ci;
+  seen := ':';
+  for span := -1 to PyClsEvalMixN - 1 do
+  begin
+  if span >= 0 then
+  begin
+    lo := PyClsBodyS[PyClsEvalMix[span]];
+    hi := PyClsBodyE[PyClsEvalMix[span]];
+  end;
   j := lo;
   while j < hi do
   begin
@@ -59530,6 +59737,10 @@ begin
       mmi := FindUMeth(ci, mname);
       mpi := -1;
       if mmi >= 0 then mpi := UMthProc_[mmi];
+      { of a flattened base only what this class took from it }
+      if (span >= 0) and ((mmi < UClsMBase[ci]) or (mmi >= UClsMBase[ci] + UClsMCount[ci]) or
+                          (Pos(':' + mname + ':', seen) > 0)) then mpi := -1;
+      seen := seen + mname + ':';
       PyHdrName := mname;
       { parameter 0 is self, matching the index the member pre-pass records
         under and the one pasparser_*.inc / ir.inc read back; a static method
@@ -59627,6 +59838,7 @@ begin
       Continue;
     end;
     Inc(j);
+  end;
   end;
   TokPos := savedTok;
   PyDefaultClsName := savedCls;
@@ -60122,6 +60334,8 @@ begin
   { hand the span to the statement loop, which evaluates this class's METHOD
     parameter defaults once we return — see PyEvalMethodDefaults }
   PyClsEvalCi := ci; PyClsEvalLo := bodyStart; PyClsEvalHi := bodyEnd;
+  PyClsEvalMixN := myMixN;
+  for k := 0 to myMixN - 1 do PyClsEvalMix[k] := myMixCi[k];
   { The member pre-pass may have already done the FULL registration (methods
     + fields + PyDc* defaults) so the module-collect trial parse could resolve
     method calls; re-running it would duplicate the append-only defaults and
@@ -66136,7 +66350,7 @@ begin
                 argument.
                 bug-nilpy-an-unbound-method-call-takes-no-keyword-arguments }
               mkwIdx := PyKwArgIndex(mpi, 1);
-              ParseExpr;
+              if PyExprMode then PyParseBoolExpr else ParseExpr;    { `a or b`, `x if c else y` }
               mexprNode := AllocNode(AN_ARG);
               ASTLeft[mexprNode] := CurASTNode;
               ASTIVal[mexprNode] := mkwIdx;
@@ -76091,7 +76305,10 @@ begin
           ' mem=', GetTokenStr(TokPos+1), ' qunit=', qUnit, ' flat=', FindUClass(name),
           ' -> ci=', ci);
         mmi := FindUMeth(ci, GetTokenStr(TokPos+1));
+        { `mod.Base.__init__(self, n)` runs the body on self and constructs
+          nothing: the class-member arm further on has it }
         if (mmi >= 0) and (qUnit >= 0) and UMthIsCtor[mmi] and
+           (GetTokenStr(TokPos+1) <> '__init__') and
            (not UMthIsStatic[mmi]) then
         begin
           { A QUALIFIED, NAMED constructor: `sysutils.Exception.CreateFmt(..)`.
