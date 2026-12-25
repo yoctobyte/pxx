@@ -599,7 +599,7 @@ end;
 procedure CompilePendingGlobalInits;
 { Emit the recorded constant global-var initializers as assignments, at the
   current code position (just before `main begin`). }
-var i, identNode, valNode, idxLit, target, assignNode, lenVal, innerAddr: Integer;
+var i, valNode, idxLit, target, assignNode, lenVal, innerAddr: Integer;
     initTk, pk, i2: Integer;
 begin
   { Each entry once; a C `__thread` ARRAY's entries twice -- the second time
@@ -659,8 +659,8 @@ begin
         ASTSLen[innerAddr] := 1;
         valNode := innerAddr;
       end;
-      { re-point: assignment target is the pointer sym, value is the address }
-      target := identNode;
+      { the target is the pointer sym itself (InitTarget adds no index for
+        PI_ELEM_ADDRG), the value is the address }
     end
     else if PendingInitFOff[i] = -4 then
     begin
