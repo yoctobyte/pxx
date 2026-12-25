@@ -755,6 +755,9 @@ const
                                  descendant's first; slot 0 counts them in }
   RTTI_FLAT_COUNT_MASK = $FFFFFF;
   RTTI_IF_ID_COM   = $1000000;
+  RTTI_IF_ID_DELEG = $2000000;   { `property P: I ... implements I`: the class only hands
+                                   the interface out, slot 0 of the "IMT" is the routine
+                                   (inst; out I) that does }
 
   RTTI_IFACE_SIZE  = 32;  { {GUID:16, IMT pointer:8, interface id:8 (see RTTI_IF_ID_COM)} — the per-class
                             interface table. Every implemented interface gets an entry
@@ -9197,6 +9200,16 @@ var
   UClsBeforeMth : array[0..MAX_UCLASS-1] of Integer;
   UClsDefHMth   : array[0..MAX_UCLASS-1] of Integer;   { ...of DefaultHandler and Dispatch: }
   UClsDispMth   : array[0..MAX_UCLASS-1] of Integer;   { virtual from this class on }
+  { `property G: I read FG implements I`, one row each: the class, the
+    interface, the names of its two getters. DelegToks = the getters' bodies,
+    waiting for the end of the type section.
+    feature-p-a-property-may-implement-an-interface }
+  DelegCount    : Integer;
+  DelegCls, DelegIntf: array of Integer;
+  DelegFn, DelegPr: array of AnsiString;
+  DelegToks     : array of TRawToken;
+  DelegTokCount : Integer;
+  IMTDeleg      : array[0..MAX_IMT-1] of Integer;   { by IMT row: its DelegCls row + 1, 0 = the class implements it }
   MsgMethCount  : Integer;    { methods declared `message N`, by class }
   MsgMethCls, MsgMethIdx: array of Integer;
   MsgMethId     : array of Int64;

@@ -2975,6 +2975,8 @@ begin
     end;
 end;
 
+type TPxxIntfGetter_ = procedure(inst, slot: Pointer);
+
 function __pxxGetInterface(Instance: Pointer; IID: Pointer; Obj: Pointer): Boolean;
 var
   rtti, ifaces, e: Pointer;
@@ -3005,7 +3007,10 @@ begin
         e := Pointer(PtrUInt(ifaces) + PtrUInt(i * PXX_RTTI_IFSIZE));
         if __pxxGuidEq(e, IID) then
         begin
-          if Obj <> nil then
+          if (Obj <> nil) and ((Integer(PPxxInt_(PtrUInt(e) + PXX_RTTI_IF_ID)^) and $2000000) <> 0) then
+            { a property implements it: slot 0 hands it out (RTTI_IF_ID_DELEG) }
+            TPxxIntfGetter_(PPxxPtr_(PPxxPtr_(PtrUInt(e) + PXX_RTTI_IF_IMT)^)^)(Instance, Obj)
+          else if Obj <> nil then
           begin
             { a pxx interface value is ONE pointer: the instance (FPC's ABI).
               The IMT is recovered per call via __pxxIntfIMT. }

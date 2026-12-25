@@ -8424,6 +8424,98 @@ begin
   end;
 end;
 
+procedure DelegateInterface(ci, intf: Integer; const prop: AnsiString);
+{ `property P: I read FP implements I;`: a function and a procedure that hand
+  Self.P out as I. Declared by tokens spliced in front of the current one; the
+  bodies wait in DelegToks. An object of the class converted to I IS Self.P
+  then, as in fpc: the object itself is not counted.
+  feature-p-a-property-may-implement-an-interface }
+var toks: array of TRawToken; n, ln, i: Integer; fn, pr: AnsiString;
+
+  procedure Tok(k: TTokenKind; const txt: AnsiString);
+  begin
+    if n >= Length(toks) then SetLength(toks, n * 2 + 64);
+    toks[n].Kind := k; toks[n].IVal := 0; toks[n].Line := ln; toks[n].SOffset := 0; toks[n].SLen := Length(txt);
+    if txt <> '' then toks[n].SOffset := NestStrOff(txt);
+    Inc(n);
+  end;
+
+  procedure Qual(c: Integer);
+  { a class row's name, dots as tokens }
+  var i: Integer; nm, part: AnsiString;
+  begin
+    nm := GetTokenStrFromRaw(UClsNOff[c], UClsNLen[c]);
+    part := '';
+    for i := 1 to Length(nm) do
+      if nm[i] = '.' then begin Tok(tkIdent, part); Tok(tkDot, '.'); part := ''; end
+      else AppendChar(part, nm[i]);
+    Tok(tkIdent, part);
+  end;
+
+  procedure Headers(bodies: Boolean);
+  begin
+    Tok(tkFunction, 'function');
+    if bodies then begin Qual(ci); Tok(tkDot, '.'); end;
+    Tok(tkIdent, fn); Tok(tkColon, ':'); Qual(intf); Tok(tkSemicolon, ';');
+    if bodies then
+    begin
+      Tok(tkBegin, 'begin'); Tok(tkIdent, 'Result'); Tok(tkAssign, ':='); Tok(tkIdent, 'Self'); Tok(tkDot, '.');
+      Tok(tkIdent, prop); Tok(tkSemicolon, ';'); Tok(tkEnd, 'end'); Tok(tkSemicolon, ';');
+    end;
+    Tok(tkProcedure, 'procedure');
+    if bodies then begin Qual(ci); Tok(tkDot, '.'); end;
+    Tok(tkIdent, pr); Tok(tkLParen, '('); Tok(tkVar, 'var'); Tok(tkIdent, '$r'); Tok(tkColon, ':'); Qual(intf);
+    Tok(tkRParen, ')'); Tok(tkSemicolon, ';');
+    if bodies then
+    begin
+      Tok(tkBegin, 'begin'); Tok(tkIdent, '$r'); Tok(tkAssign, ':='); Tok(tkIdent, 'Self'); Tok(tkDot, '.');
+      Tok(tkIdent, prop); Tok(tkSemicolon, ';'); Tok(tkEnd, 'end'); Tok(tkSemicolon, ';');
+    end;
+  end;
+
+begin
+  ln := CurTok.Line;
+  fn := '$dlf_' + prop + '_' + AIntToStr(intf);
+  pr := '$dlp_' + prop + '_' + AIntToStr(intf);
+  if DelegCount >= Length(DelegCls) then
+  begin
+    SetLength(DelegCls, DelegCount * 2 + 8);
+    SetLength(DelegIntf, DelegCount * 2 + 8);
+    SetLength(DelegFn, DelegCount * 2 + 8);
+    SetLength(DelegPr, DelegCount * 2 + 8);
+  end;
+  DelegCls[DelegCount] := ci; DelegIntf[DelegCount] := intf;
+  DelegFn[DelegCount] := fn; DelegPr[DelegCount] := pr;
+  Inc(DelegCount);
+  n := 0;
+  Headers(False);
+  InsertTokens(TokPos - 1, toks, n);
+  Dec(TokPos);
+  Next;
+  n := 0;
+  Headers(True);
+  if DelegTokCount + n > Length(DelegToks) then SetLength(DelegToks, (DelegTokCount + n) * 2);
+  for i := 0 to n - 1 do DelegToks[DelegTokCount + i] := toks[i];
+  Inc(DelegTokCount, n);
+end;
+
+function DelegRowFor(ci, intf: Integer): Integer;
+{ the `implements` of class ci that covers intf: for the interface itself, else
+  for a descendant of it; -1 = none }
+var i, c: Integer;
+begin
+  for i := 0 to DelegCount - 1 do
+    if (DelegCls[i] = ci) and (DelegIntf[i] = intf) then begin DelegRowFor := i; Exit; end;
+  for i := 0 to DelegCount - 1 do
+    if DelegCls[i] = ci then
+    begin
+      c := DelegIntf[i];
+      while (c >= 0) and (c <> intf) do c := UClsParent[c];
+      if c = intf then begin DelegRowFor := i; Exit; end;
+    end;
+  DelegRowFor := -1;
+end;
+
 procedure ParsePropertyDecl(ci: Integer; curPublished: Integer; isClassProp: Boolean);
 var
   propName, readName, writeName: AnsiString;
@@ -8432,6 +8524,7 @@ var
   propTk: TTypeKind;
   propRec, propEnumId, propSetEnumId, propIndexVal, propBase, i: Integer;
   propIsIndexed, propIsDefault, propHasIndex, propRedecl: Boolean;
+  implIntf: array[0..15] of Integer; implCnt: Integer;   { `implements I1, I2` }
 begin
   Next;
   if not IsMemberNameTok then Error('expected property name');
@@ -8550,6 +8643,18 @@ begin
     end;
   end;
 
+  implCnt := 0;
+  if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'implements') then
+    repeat
+      Next;
+      if implCnt > High(implIntf) then Error('implements: too many interfaces');
+      implIntf[implCnt] := FindUClass(CurTok.SVal);
+      if implIntf[implCnt] >= 0 then
+        if not UClsIsInterface[implIntf[implCnt]] then implIntf[implCnt] := -1;
+      if implIntf[implCnt] < 0 then Error('implements: not an interface: ' + CurTok.SVal);
+      Inc(implCnt);
+      Next;
+    until CurTok.Kind <> tkComma;
   ParsePropertyTailDirectives(propIsDefault, isClassProp);
   i := AddUProperty(ci, pnOff, pnLen, Ord(propTk), propRec);
   UPropReadFOff[i] := rFOff; UPropReadFLen[i] := rFLen;
@@ -8563,6 +8668,7 @@ begin
   UPropIsDefault[i] := propIsDefault;
   UPropHasIndex[i] := propHasIndex;
   UPropIndexVal[i] := propIndexVal;
+  for i := 0 to implCnt - 1 do DelegateInterface(ci, implIntf[i], propName);
   end;   { close the non-redeclaration branch }
 end;
 
@@ -10592,8 +10698,15 @@ begin
           IMTOff[IMTCount] := DataLen;
           IMTMthBase[IMTCount] := IMTMthCount;
           Inc(IMTCount);
+          IMTDeleg[IMTCount - 1] := DelegRowFor(ci, tmpCi) + 1;
           for imSlot := 0 to UClsMCount[tmpCi] - 1 do
           begin
+            if IMTDeleg[IMTCount - 1] > 0 then
+            begin
+              mmi := FindUMeth(ci, DelegPr[IMTDeleg[IMTCount - 1] - 1]);
+              AddIMTSlot(mmi, UMthProc_[mmi]);
+              Continue;
+            end;
             imName := '';
             for i := 0 to UMthNLen[UClsMBase[tmpCi] + imSlot] - 1 do
               AppendChar(imName, TokChars[UMthNOff[UClsMBase[tmpCi] + imSlot] + i]);
@@ -11266,6 +11379,17 @@ begin
     Dec(TokPos);
     FlushPendingClassSpecializations;
     Next;
+  end;
+  if (DelegTokCount > 0) and (TypeSectionDepth = 0) then
+  begin
+    { the getters of `implements`, where a specialization's methods go }
+    Dec(TokPos);   { the token that ended the section may be `implementation` }
+    i := TokPos;
+    if InInterface then i := UnitImplAnchor;
+    if i < 0 then Error('implements: the unit has no implementation section');
+    InsertTokens(i, DelegToks, DelegTokCount);
+    Next;
+    DelegTokCount := 0;
   end;
   { Deferred generic-constraint checks, at the one point where every type in the
     section exists. UNCONDITIONAL on purpose: the neighbour above is guarded by

@@ -2442,6 +2442,30 @@ begin
   end;
 end;
 
+function FindUMeth(ci: Integer; const name: AnsiString): Integer; forward;
+function DelegGetter(rec, intfRec: Integer): Integer;
+{ the function that hands out interface intfRec for an instance of class rec
+  whose property implements it, -1 = the class implements it itself }
+var i: Integer;
+begin
+  DelegGetter := -1;
+  if (DelegCount = 0) or (rec < REC_UCLASS_BASE) or (intfRec < REC_UCLASS_BASE) then Exit;
+  if UClsIsInterface[rec - REC_UCLASS_BASE] or UClsIsRecord[rec - REC_UCLASS_BASE] then Exit;
+  i := FindIMT(rec - REC_UCLASS_BASE, intfRec - REC_UCLASS_BASE);
+  if i < 0 then Exit;
+  if IMTDeleg[i] > 0 then DelegGetter := UMthProc_[FindUMeth(DelegCls[IMTDeleg[i] - 1], DelegFn[IMTDeleg[i] - 1])];
+end;
+
+function IntfIsDelegated(intfCi: Integer): Boolean;
+{ does any class hand interface intfCi out by a property }
+var i: Integer;
+begin
+  IntfIsDelegated := False;
+  if DelegCount = 0 then Exit;
+  for i := 0 to IMTCount - 1 do
+    if (IMTIntf[i] = intfCi) and (IMTDeleg[i] > 0) then IntfIsDelegated := True;
+end;
+
 procedure AddIMTSlot(mmi, pi: Integer);
 { one slot of the interface method table being built: UMeth row mmi, routine pi }
 var i: Integer;

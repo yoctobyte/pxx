@@ -10493,6 +10493,18 @@ begin
     IRIVal[va] := 1;
   end;
 
+  { a class that hands the interface out by a property: the runtime asks }
+  if IntfIsDelegated(intfCi) then
+  begin
+    li := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, instSym, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
+    lv := IRAppend(IR_ARG, IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
+    va := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, intfCi, Ord(tyNativeInt)), -1, -1, 0, Ord(tyNativeInt));
+    IRB[li] := lv; IRB[lv] := va;
+    if FindProc('PXXIntfCast') < 0 then Error('implements: PXXIntfCast (builtinheap) not loaded');
+    va := IRAppendCall(FindProc('PXXIntfCast'), li, -1, Ord(tyUnknown));
+    IRIVal[va] := 1;
+  end
+  else
   { the value IS the instance }
   IRAppend(IR_STORE_MEM, IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(tyPointer)),
            IRAppend(IR_LOAD_SYM, instSym, -1, -1, 0, Ord(tyPointer)), -1, 0, Ord(tyPointer));
@@ -10512,11 +10524,14 @@ begin
   if (intfCi >= 0) and (intfCi < UClsCount) and UClsIsComInterface[intfCi] and
      ((Syms[tmpSym].Kind = skLocal) or (Syms[tmpSym].Kind = skGlobal)) then
   begin
+    if not IntfIsDelegated(intfCi) then
+    begin
     li := IRAppend(IR_ARG, IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(tyPointer)), -1, -1, 0, Ord(tyPointer));
     lv := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, intfCi, Ord(tyNativeInt)), -1, -1, 0, Ord(tyNativeInt));
     IRB[li] := lv;
     va := IRAppendCall(FindProc('PXXIntfAddRef'), li, -1, Ord(tyNativeInt));
     IRIVal[va] := 1;
+    end;
     if Syms[tmpSym].Kind = skGlobal then
     begin
       if MainBodyIntfTempCount > High(MainBodyIntfTempSym) then
@@ -19623,6 +19638,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
            (IntToTypeKind(ASTTk[ASTRight[node]]) = tyClass) then
         begin
           classIdx := ResolveNodeRec(ASTRight[node]);
+          { a property of the class implements it: the value is that property's }
+          procIdx := DelegGetter(classIdx, varIdx);
+          if procIdx >= 0 then
+          begin
+            argNode := AllocNode(AN_ARG);
+            ASTLeft[argNode] := ASTRight[node];
+            value := AllocNode(AN_CALL);
+            ASTIVal[value] := procIdx;
+            ASTTk[value] := Ord(Procs[procIdx].RetType);
+            ASTLeft[value] := argNode;
+            ASTRight[node] := value;
+            Result := IRLowerAST(node);
+            Exit;
+          end;
           { A cast TO an interface type — `IFoo(p)`, `IFoo(List[i])` — is a hard
             REINTERPRET, not a class->interface coercion: FPC spells the recovery
             of an interface from a pointer-shaped container exactly this way, and

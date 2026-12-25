@@ -21224,6 +21224,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_helper_members_in_the_classes_own_methods26 | diff test/test_helper_members_in_the_classes_own_methods.expected -
 	./$(COMPILER) test/test_message_methods_and_dispatch.pas $(TESTTMP)/test_message_methods_and_dispatch26 > /dev/null
 	$(TESTTMP)/test_message_methods_and_dispatch26 | diff test/test_message_methods_and_dispatch.expected -
+	./$(COMPILER) test/test_a_property_implements_an_interface.pas $(TESTTMP)/test_a_property_implements_an_interface26 > /dev/null
+	$(TESTTMP)/test_a_property_implements_an_interface26 | diff test/test_a_property_implements_an_interface.expected -
+	./$(COMPILER) test/test_a_property_implements_an_interface_conversions.pas $(TESTTMP)/test_a_property_implements_an_interface_conversions26 > /dev/null
+	$(TESTTMP)/test_a_property_implements_an_interface_conversions26 | diff test/test_a_property_implements_an_interface_conversions.expected -
+	./$(COMPILER) test/test_interfaces_messages_and_class_references_together.pas $(TESTTMP)/test_interfaces_messages_and_class_references_together26 > /dev/null
+	$(TESTTMP)/test_interfaces_messages_and_class_references_together26 | diff test/test_interfaces_messages_and_class_references_together.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

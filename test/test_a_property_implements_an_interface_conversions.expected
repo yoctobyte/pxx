@@ -1,0 +1,40 @@
+tag Ac3
+log Al a
+log Al arg
+log Al carg
+log Al ret
+tag Ac
+log Al as
+log Al has
+log Al sup
+tag Ac
+TRUETRUE
+log Al gi
+log Al arr
+log Al rec
+TRUE
+leaving
+host down
+free Ac
+free Al
+--
+tag Bc3
+log Bl a
+log Bl arg
+log Bl carg
+log Bl ret
+tag Bc
+log Bl as
+log Bl has
+log Bl sup
+tag Bc
+TRUETRUE
+log Bl gi
+log Bl arr
+log Bl rec
+TRUE
+leaving
+host down
+free Bc
+free Bl
+end

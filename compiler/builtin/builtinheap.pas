@@ -5475,6 +5475,11 @@ const
     helpers silently became no-ops -- measured, not anticipated. }
   PXXH_IF_ID_MASK   = $FFFFFF;
   PXXH_IF_ID_COM    = $1000000;
+  { a property implements it: slot 0 is the routine that hands the interface out }
+  PXXH_IF_ID_DELEG  = $2000000;
+
+type
+  TPXXIntfGetter = procedure(inst, slot: Pointer);
 
 function PXXIntfIMTOf(inst: Pointer; ifaceId: NativeInt): Pointer;
 var rtti, ifaces, e, vmt: Pointer; cnt, i: NativeInt;
@@ -5535,7 +5540,7 @@ begin
       for i := 0 to cnt - 1 do
       begin
         e := Pointer(Int64(ifaces) + i * PXXH_RTTI_IFSIZE);
-        if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_COM) <> 0 then
+        if (NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and (PXXH_IF_ID_COM or PXXH_IF_ID_DELEG)) = PXXH_IF_ID_COM then
         begin
           Result := Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^);
           Exit;
@@ -5614,6 +5619,39 @@ begin
   PMachineWord(dest)^ := PMachineWord(src)^;
 end;
 
+procedure PXXIntfCast(inst, slot: Pointer; ifaceId: NativeInt);
+{ slot := inst as interface ifaceId, counted; for an interface that some class
+  hands out by a property (RTTI_IF_ID_DELEG) }
+var rtti, ifaces, e: Pointer; cnt, i, id: NativeInt;
+begin
+  PMachineWord(slot)^ := 0;
+  if inst = nil then Exit;
+  rtti := Pointer(PMachineWord(Pointer(Int64(PMachineWord(inst)^) - 8))^);
+  while rtti <> nil do
+  begin
+    cnt := NativeInt(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_IFCOUNT))^);
+    ifaces := Pointer(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_IFACES))^);
+    if ifaces <> nil then
+      for i := 0 to cnt - 1 do
+      begin
+        e := Pointer(Int64(ifaces) + i * PXXH_RTTI_IFSIZE);
+        id := NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^);
+        if (id and PXXH_IF_ID_MASK) = ifaceId then
+        begin
+          if (id and PXXH_IF_ID_DELEG) <> 0 then
+            TPXXIntfGetter(Pointer(PMachineWord(Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^))^))(inst, slot)
+          else
+          begin
+            PMachineWord(slot)^ := NativeInt(inst);
+            if (id and PXXH_IF_ID_COM) <> 0 then PXXIntfAddRefRaw(inst, ifaceId);
+          end;
+          Exit;
+        end;
+      end;
+    rtti := Pointer(PMachineWord(Pointer(Int64(rtti) + PXXH_RTTI_PARENT))^);
+  end;
+end;
+
 { GUID-keyed interface lookup for TInterfacedObject.QueryInterface — the same
   RTTI-blob walk as PXXIntfIMTOf, but matched on the 16-byte GUID at entry
   offset 0 instead of the interface id (a duplicate of builtin's
@@ -5649,7 +5687,12 @@ begin
         end;
         if same then
         begin
-          if objOut <> nil then
+          if (objOut <> nil) and ((NativeInt(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_ID))^) and PXXH_IF_ID_DELEG) <> 0) then
+          begin
+            PMachineWord(objOut)^ := 0;
+            TPXXIntfGetter(Pointer(PMachineWord(Pointer(PMachineWord(Pointer(Int64(e) + PXXH_RTTI_IF_IMT))^))^))(inst, objOut);
+          end
+          else if objOut <> nil then
           begin
             PMachineWord(objOut)^ := NativeInt(inst);
             { the caller owns what it is handed }

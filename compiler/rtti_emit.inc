@@ -1549,9 +1549,11 @@ begin
               class, because that is the property that decides whether slot 2
               is _Release or a user method. }
             if UClsIsComInterface[IMTIntf[i]] then
-              PatchDataU64(entryOff + 24, Int64(IMTIntf[i]) or RTTI_IF_ID_COM)
+              cnt := IMTIntf[i] or RTTI_IF_ID_COM
             else
-              PatchDataU64(entryOff + 24, IMTIntf[i]);
+              cnt := IMTIntf[i];
+            if IMTDeleg[i] > 0 then cnt := cnt or RTTI_IF_ID_DELEG;
+            PatchDataU64(entryOff + 24, cnt);
             Inc(k);
           end;
       end;
