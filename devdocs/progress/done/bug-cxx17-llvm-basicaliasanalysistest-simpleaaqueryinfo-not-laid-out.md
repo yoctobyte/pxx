@@ -28,3 +28,15 @@ a_base_with_a_default_member_initializer_lends_its_tail_padding): pxx
 treated a class with a default member initializer as a POD for layout and
 did not reuse its tail padding, so the model's std::optional<TA> was 360
 bytes where g++ has 352. The unit still fails the same way after that fix.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+The first layout of the chain ran inside the instantiation of gtest's
+SuiteApiResolver<BasicAATest> (its `sizeof (T) != 0`), where the buffer
+bound did not fold yet; CxbClass memoized the failure for every class up
+the chain, and the later layout, outside any instantiation, got the
+memoized -2 with no message ("the class cannot be laid out"). A failure
+seen while CxtCloningN > 0 is no longer memoized. Test
+a_class_first_laid_out_inside_an_instantiation_is_laid_out_again_outside;
+the unit compiles (rc 0). Why the bound does not fold inside the
+instantiation is not known.

@@ -1812,7 +1812,12 @@ begin
   saw := CxbSawCloning;
   CxbSawCloning := False;
   Result := CxbClass0(d);
-  if (Result = -2) and CxbSawCloning then CxbMemoPut(CxbClsMemo, d, -1);
+  { ...nor a failure inside an instantiation: a bound there (llvm
+    AlignedCharArrayUnion's std::max ({sizeof (T), sizeof (Ts)...}) while
+    gtest's SuiteApiResolver<BasicAATest> took sizeof (T)) may not fold
+    yet, and the failure memoized for SimpleAAQueryInfo and every class
+    holding it made the layout fail later, outside, where it folds }
+  if (Result = -2) and (CxbSawCloning or (CxtCloningN > 0)) then CxbMemoPut(CxbClsMemo, d, -1);
   CxbSawCloning := CxbSawCloning or saw;
 end;
 

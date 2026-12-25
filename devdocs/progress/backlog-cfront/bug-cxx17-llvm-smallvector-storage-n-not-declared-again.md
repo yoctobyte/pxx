@@ -82,3 +82,26 @@ PointerLikeTypeTraits<MutableAggregate *>; PointerIntPair<MutableAggregate *,
 1>. So it is PointerUnion's own class (PointerUnionMembers, CRTP over
 PointerUnion<PTs...>), not the traits. Repro files:
 /tmp/claude-1000/s/156743642198/scratchpad/svred (run2.sh, min1.h; scratch).
+
+Lead (not verified): SmallVector.h:1112 is SmallVectorStorage's `char
+InlineElts[N * sizeof (T)]`. With T = MutableValue still incomplete the
+bound is left unfolded (CxbSizeAlign's ctkArray branch folds such bounds
+later), and that later fold, outside the instantiation, finds the name N
+unbound. The memo fix for BasicAATest (c0aee3b34f's successor) does not
+change it.
+
+Traced (temporary PXXDBG lines, not committed): the error is not the
+late fold. It comes from CxsName with CxtCtxN = 3, CxtCtxBase = 2,
+CxtCloningN = 2, set by CxeEval's cnkNoexcept branch
+(cxx_constexpr.inc, "the copy's names are not the outer template's
+parameters any more": CxiOperandIsolated, then CxtCtxBase := CxtCtxN).
+Under that noexcept's analysis SmallVectorStorage<MutableValue, N> is
+cloned and its bound is analysed by name in CxsScope 16282, which does
+not see the template's N. Next: print which noexcept operand (likely a
+move constructor's noexcept over MutableValue or PointerUnion) and the
+scope the bound is analysed in; the clone should analyse its members in
+its own scope.
+
+More: the noexcept copy is at /usr/include/c++/15/type_traits:3250; the
+classes being cloned at the error are PointerUnion and a tuple; CxsScope is
+a class scope (kind 2) owned by SmallVectorStorage (SmallVector.h:1111).
