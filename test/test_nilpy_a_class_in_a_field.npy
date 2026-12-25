@@ -1,0 +1,50 @@
+class P:
+    def __init__(self, a=1):
+        self.t = a
+class C:
+    def __init__(self):
+        self.Q = P
+        self.n = 1
+c = C()
+print(c.Q)
+print(c.Q().t)
+class D:
+    kind = P
+    def __init__(self, box):
+        self.conv = int
+        self.p = P
+        box2 = box
+        self.box = box2
+    def go(self):
+        return self.p(a=5).t, self.conv("7"), self.kind().t
+    def swap(self):
+        self.p = lambda a: D(a)
+class Box:
+    def __init__(self):
+        self.v = 3
+def f(box):
+    d = D(box)
+    d.swap()
+    return d.p(a=1).box
+print(D(Box()).go(), f(2), D(Box()).box.v, isinstance(Box(), c.Q))
+class Pt:
+    def __init__(self, group=None, target=None):
+        self.t = target
+class Ct:
+    def __init__(self):
+        self.Pt = Pt
+        self.Q = Pt
+        self.n = 1
+        x = Pt
+        self.R = x
+ct = Ct()
+def tr(f):
+    try:
+        print(f())
+    except Exception as e:
+        print("E", str(e)[:50])
+print(ct.Pt, ct.Q, ct.R)
+tr(lambda: {"Pt": Pt}["Pt"](target=5).t)
+tr(lambda: ct.R(target=3).t)
+tr(lambda: ct.Q(target=3).t)
+tr(lambda: ct.Pt(3, 4).t)

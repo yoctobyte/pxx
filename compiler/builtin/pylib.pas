@@ -19415,7 +19415,7 @@ begin
     Result := (ca = cb) and (ra = rb);
     Exit;
   end;
-  Result := pycmp_v(a, b) = 0;
+  Result := PyVarEq(pa, pb);         { an order is not needed: bytes, dicts, 3 against "3" }
 end;
 
 function pystr_repeat_v(const v: Variant; n: Int64): AnsiString;
@@ -19921,6 +19921,7 @@ procedure PyBytesNoResize(b: TPyBytes);
 begin
   if b.FViewOf <> nil then
     raise ValueError.Create('memoryview assignment: lvalue and rvalue have different structures');
+  if b.FMapLen > 0 then raise IndexError.Create('mmap slice assignment is wrong size');
 end;
 
 { A view of `n` bytes at `data`, inside `root` (never itself a view). }

@@ -1,0 +1,164 @@
+class N:
+    def get(self, i: int) -> int:
+        return i
+class Q:
+    def get(self, block=True, timeout=None):
+        return ("Q", block, timeout)
+class R:
+    def get(self, timeout=None):
+        return ("R", timeout)
+def mk(w):
+    return [Q(), R(), N()][w]
+print(mk(0).get(timeout=5))
+r = mk(1)
+print(r.get(timeout=5))
+print(r.get(), mk(0).get(), mk(2).get(i=4))
+try:
+    print(mk(2).get(timeout=5))
+except TypeError as e:
+    print("TypeError")
+class C0:
+    def __enter__(self):
+        return 0
+    def __exit__(self, a, b, c):
+        print('out', 0)
+    def m(self, a, k=0):
+        return a + k
+class C1:
+    def __enter__(self):
+        return 1
+    def __exit__(self, a, b, c):
+        print('out', 1)
+    def m(self, a, k=1):
+        return a + k
+class C2:
+    def __enter__(self):
+        return 2
+    def __exit__(self, a, b, c):
+        print('out', 2)
+    def m(self, a, k=2):
+        return a + k
+class C3:
+    def __enter__(self):
+        return 3
+    def __exit__(self, a, b, c):
+        print('out', 3)
+    def m(self, a, k=3):
+        return a + k
+class C4:
+    def __enter__(self):
+        return 4
+    def __exit__(self, a, b, c):
+        print('out', 4)
+    def m(self, a, k=4):
+        return a + k
+class C5:
+    def __enter__(self):
+        return 5
+    def __exit__(self, a, b, c):
+        print('out', 5)
+    def m(self, a, k=5):
+        return a + k
+class C6:
+    def __enter__(self):
+        return 6
+    def __exit__(self, a, b, c):
+        print('out', 6)
+    def m(self, a, k=6):
+        return a + k
+class C7:
+    def __enter__(self):
+        return 7
+    def __exit__(self, a, b, c):
+        print('out', 7)
+    def m(self, a, k=7):
+        return a + k
+class C8:
+    def __enter__(self):
+        return 8
+    def __exit__(self, a, b, c):
+        print('out', 8)
+    def m(self, a, k=8):
+        return a + k
+class C9:
+    def __enter__(self):
+        return 9
+    def __exit__(self, a, b, c):
+        print('out', 9)
+    def m(self, a, k=9):
+        return a + k
+class C10:
+    def __enter__(self):
+        return 10
+    def __exit__(self, a, b, c):
+        print('out', 10)
+    def m(self, a, k=10):
+        return a + k
+class C11:
+    def __enter__(self):
+        return 11
+    def __exit__(self, a, b, c):
+        print('out', 11)
+    def m(self, a, k=11):
+        return a + k
+class C12:
+    def __enter__(self):
+        return 12
+    def __exit__(self, a, b, c):
+        print('out', 12)
+    def m(self, a, k=12):
+        return a + k
+class C13:
+    def __enter__(self):
+        return 13
+    def __exit__(self, a, b, c):
+        print('out', 13)
+    def m(self, a, k=13):
+        return a + k
+class C14:
+    def __enter__(self):
+        return 14
+    def __exit__(self, a, b, c):
+        print('out', 14)
+    def m(self, a, k=14):
+        return a + k
+class C15:
+    def __enter__(self):
+        return 15
+    def __exit__(self, a, b, c):
+        print('out', 15)
+    def m(self, a, k=15):
+        return a + k
+class C16:
+    def __enter__(self):
+        return 16
+    def __exit__(self, a, b, c):
+        print('out', 16)
+    def m(self, a, k=16):
+        return a + k
+class C17:
+    def __enter__(self):
+        return 17
+    def __exit__(self, a, b, c):
+        print('out', 17)
+    def m(self, a, k=17):
+        return a + k
+class C18:
+    def __enter__(self):
+        return 18
+    def __exit__(self, a, b, c):
+        print('out', 18)
+    def m(self, a, k=18):
+        return a + k
+class C19:
+    def __enter__(self):
+        return 19
+    def __exit__(self, a, b, c):
+        print('out', 19)
+    def m(self, a, k=19):
+        return a + k
+def f(c):
+    with c as x:
+        print(x, c.m(1), c.m(1, k=2))
+for c in [C0(), C7(), C17(), C19()]:
+    f(c)

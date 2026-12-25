@@ -1,0 +1,20 @@
+import os
+class A1:
+    def __init__(self):
+        self.s = os.stat("/dev/null").st_size
+        self.t = os.stat("/dev/null").st_size + 1
+print(A1().s, A1().t)
+class R:
+    def __init__(self):
+        self.k = 7
+        self.t = "ab"
+def f(x) -> R:
+    return R()
+class A:
+    def __init__(self):
+        self.s = f(1).k
+        self.t = f(1).t.upper()
+        v = f(2).k
+        self.v = v
+a = A()
+print(a.s, a.t, a.v)

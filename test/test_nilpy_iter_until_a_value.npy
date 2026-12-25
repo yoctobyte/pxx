@@ -1,0 +1,12 @@
+import io
+m = io.BytesIO(b"abcde")
+for x in iter(lambda: m.read(2), b""):
+    print(x)
+for x in iter(iter([1, 2, 0]).__next__, 0):
+    print(x)
+vals = iter([1, "x", None, 2.0, (1, 2), {"a": 1}, b"q", "end", 5])
+print(list(iter(lambda: next(vals), "end")))
+vals = iter([[1], (1, 2), {"a": 1}, 7])
+print(list(iter(lambda: next(vals), {"a": 1})))
+print(b"b" in iter([b"a", b"b"]), {"a": 1} in iter([1, {"a": 1}]), "3" in iter([3]), 1.0 in iter([1]))
+print(eval("a == b", {"a": b"x", "b": b"x"}), eval("{'k': [1]} == {'k': [1]}"), eval("b'a' != b'b'"))

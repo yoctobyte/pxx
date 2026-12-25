@@ -1,0 +1,9 @@
+b'ab'
+b'cd'
+b'e'
+1
+2
+[1, 'x', None, 2.0, (1, 2), {'a': 1}, b'q']
+[[1], (1, 2)]
+True True False True
+True True True

@@ -7810,6 +7810,15 @@ begin
   PyInferLastCi := ci;
 end;
 
+{ `a.b.f(`: the paren of a call through a dotted name that starts at s, or -1 }
+function PyDottedCallParen(s, e: Integer): Integer;
+begin
+  Result := -1;
+  if (s + 3 >= e) or (Tokens[s].Kind <> tkIdent) or (Tokens[s + 1].Kind <> tkDot) then Exit;
+  while (s + 2 < e) and (Tokens[s + 1].Kind = tkDot) and (Tokens[s + 2].Kind = tkIdent) do s := s + 2;
+  if (s + 1 < e) and (Tokens[s + 1].Kind = tkLParen) then Result := s + 1;
+end;
+
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind;
 var ownPi: Integer;
 var i, ci, si, procIdx, depth, smArgs, fci, fi, k2, rcvCi: Integer; tk: TTypeKind;
@@ -8382,10 +8391,14 @@ begin
       ((Tokens[startIdx].Kind = tkIdent) and (startIdx + 1 < endIdx) and
        (Tokens[startIdx + 1].Kind = tkLParen) and
        (FindUClass(GetTokenStr(startIdx)) < 0) and
-       not PyIsBuiltinConvName(GetTokenStr(startIdx)))) then
+       not PyIsBuiltinConvName(GetTokenStr(startIdx))) or
+      { ...and `mod.f(1).k`: the field it was stored in took f's class }
+      (PyDottedCallParen(startIdx, endIdx) >= 0)) then
   begin
     if Tokens[startIdx].Kind = tkLParen then
       ctorEnd := PyEndOfGroup(startIdx, endIdx)
+    else if Tokens[startIdx + 1].Kind = tkDot then
+      ctorEnd := PyEndOfGroup(PyDottedCallParen(startIdx, endIdx), endIdx)
     else
       ctorEnd := PyEndOfGroup(startIdx + 1, endIdx);
     if (ctorEnd + 1 < endIdx) and (Tokens[ctorEnd].Kind = tkDot) and
@@ -27220,7 +27233,8 @@ var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     wrPosN, wrKwN, wk, wrArgExpr: Integer;
     wrPosExpr, wrKwExpr: array[0..15] of Integer;
     wrKwName: array[0..15] of AnsiString;
-    wrOk, wrHit: Boolean;
+    wrOk, wrHit, kwLoose, manyCi: Boolean;
+    kwSpecText: AnsiString;
     smTmpSym, smAsgn, smGuardArg, smGuardCall, smNotNode, smNameArg,
     smArg1, smArg2, smRaiseCall, smIfNode, smPairNode: Integer;
     vtTmpSym, vtAsgn, vtGuardArg, vtGuardCall, vtNotNode, vtNameArg,
@@ -27555,6 +27569,7 @@ begin
   { candidate scan — one entry per class whose method set answers to mname }
   hitCi := -1; hitMmi := -1; hitPi := -1;
   nDual := 0;
+  manyCi := False;
   for ci := 0 to UClsCount - 1 do
   begin
     if UClsIsRecord[ci] then Continue;
@@ -27609,14 +27624,14 @@ begin
           only. feature-nilpy-runtime-method-dispatch-on-variant }
         if ci = FindUClass('TPyBytes') then
         begin
-          if nDual <= High(dualCis) then
+          if nDual > High(dualCis) then manyCi := True else
           begin
             dualCis[nDual] := ci; dualMmis[nDual] := mmi; Inc(nDual);
           end;
         end
         else
         begin
-          if nDual <= High(dualCis) then
+          if nDual > High(dualCis) then manyCi := True else
           begin
             dualCis[nDual] := hitCi; dualMmis[nDual] := hitMmi; Inc(nDual);
           end;
@@ -27631,7 +27646,7 @@ begin
           VM.pop, while `pending.pop()` on a variant LIST must reach
           TPyList.pop (the static pick alone called VM.pop on a list and
           jumped through garbage — uforth END-STRUCTURE). }
-        if nDual <= High(dualCis) then
+        if nDual > High(dualCis) then manyCi := True else
         begin
           dualCis[nDual] := hitCi; dualMmis[nDual] := hitMmi; Inc(nDual);
         end;
@@ -27640,7 +27655,7 @@ begin
       else if PyIsPylibContainerCi(ci) and not PyIsPylibContainerCi(hitCi) then
       begin
         { keep the user-class candidate; remember the container for the branch }
-        if nDual <= High(dualCis) then
+        if nDual > High(dualCis) then manyCi := True else
         begin
           dualCis[nDual] := ci; dualMmis[nDual] := mmi; Inc(nDual);
         end;
@@ -27649,7 +27664,7 @@ begin
       begin
         { TWO containers declare it (list.pop and dict.pop): keep the current
           hit, branch on the other at runtime too }
-        if nDual <= High(dualCis) then
+        if nDual > High(dualCis) then manyCi := True else
         begin
           dualCis[nDual] := ci; dualMmis[nDual] := mmi; Inc(nDual);
         end;
@@ -27664,16 +27679,18 @@ begin
           only on calls that are genuinely ambiguous.
           (feature-nilpy-runtime-method-dispatch-on-variant. songformatter's
           key_analysis.py has three unrelated dataclasses declaring to_text().) }
-        if nDual <= High(dualCis) then
+        if nDual > High(dualCis) then manyCi := True else
         begin
           dualCis[nDual] := ci; dualMmis[nDual] := mmi; Inc(nDual);
         end
-        else
-          Error('Nil Python: .' + mname + '() on a dynamically-typed value has '
-            + 'too many candidate classes to dispatch at runtime — assign to an '
-            + 'annotated local first');
       end;
     end;
+  end;
+  { more classes than there are arms for: the receiver's own class says at run time }
+  if manyCi and (CurTok.Kind = tkLParen) then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
   end;
   { `o.flow()`, a method of one class and a property of another, whose value
     is what is called: a fixed slot ran whatever the other class has there }
@@ -28837,6 +28854,76 @@ begin
     reached a body written for something else -- SIGSEGV. The closed-world
     pick is only safe where the whole world is visible, which is the main
     program. bug-n-keys-through-an-untyped-receiver-is-not-dispatched-cross-module }
+  { keywords, and a class here has the method without them: no arm of its own
+    below, and the pick's body is not for its instances }
+  kwLoose := False;
+  if (hitCi >= 0) and (hitMmi >= 0) and (not clsOnly) and anyKw and wrOk and (wrKwN > 0) and
+     (wrPosN + wrKwN <= 4) and (FindProc('pydyn_methkw' + PyIntLiteralText(wrPosN + wrKwN)) >= 0) then
+  begin
+    kwLoose := PyAnyMethRefusesArity(mname, i);
+    for di := 0 to nDual - 1 do
+      if dualMmis[di] >= 0 then
+        for wk := 0 to wrKwN - 1 do
+          if not PyProcParamNamedFrom(UMthProc_[dualMmis[di]], wrKwName[wk], wrPosN + 1) then kwLoose := True;
+  end;
+  if kwLoose then
+  begin
+    dynFbProc := FindProc('pydyn_methkw' + PyIntLiteralText(wrPosN + wrKwN));
+    dynFbArg := AllocNode(AN_ARG);
+    ASTLeft[dynFbArg] := baseNode;
+    dynFbLast := dynFbArg;
+    kwSpecText := '';
+    for k := 1 to wrPosN + wrKwN - 1 do
+    begin
+      if k > wrPosN then kwSpecText := kwSpecText + wrKwName[k - wrPosN - 1];
+      kwSpecText := kwSpecText + '|';
+    end;
+    kwSpecText := kwSpecText + wrKwName[wrKwN - 1];
+    for k := -2 to wrPosN + wrKwN - 1 do
+    begin
+      argNode := AllocNode(AN_ARG);
+      if k < 0 then
+      begin
+        dynFbName := AllocNode(AN_STR_LIT);
+        if k = -2 then
+        begin
+          ASTSOffset[dynFbName] := StoredName(mname);
+          ASTSLen[dynFbName] := Length(mname);
+        end
+        else
+        begin
+          ASTSOffset[dynFbName] := StoredName(kwSpecText);
+          ASTSLen[dynFbName] := Length(kwSpecText);
+        end;
+        ASTTk[dynFbName] := Ord(tyString);
+        ASTLeft[argNode] := dynFbName;
+      end
+      else if k < wrPosN then ASTLeft[argNode] := wrPosExpr[k]
+      else ASTLeft[argNode] := wrKwExpr[k - wrPosN];
+      ASTRight[argNode] := -1;
+      ASTRight[dynFbLast] := argNode;
+      dynFbLast := argNode;
+    end;
+    dynFbCall := AllocNode(AN_CALL);
+    ASTIVal[dynFbCall] := dynFbProc;
+    ASTTk[dynFbCall] := Ord(tyVariant);
+    ASTLeft[dynFbCall] := dynFbArg;
+    if PyIsPylibContainerCi(hitCi) and (CurrentUnitIdx >= 0) then
+      dynFbCond := PyHoldsBuiltinNode(baseNode, hitCi, True)
+    else
+      dynFbCond := PyMakeVariantIsTest(baseNode, hitCi);
+    dynFbPair := AllocNode(AN_PAIR);
+    if not Procs[mpi].IsFunc then ASTLeft[dynFbPair] := PyThenNone(callNode)
+    else ASTLeft[dynFbPair] := callNode;
+    ASTRight[dynFbPair] := dynFbCall;
+    dynFbTern := AllocNode(AN_TERNARY);
+    ASTLeft[dynFbTern] := dynFbCond;
+    ASTRight[dynFbTern] := dynFbPair;
+    ASTTk[dynFbTern] := Ord(tyVariant);
+    LastExprTk := tyVariant;
+    Result := dynFbTern;
+    dynFbBuilt := True;
+  end;
   if (hitCi >= 0) and (hitMmi >= 0) and (not clsOnly) and (not anyKw)
      and (ProcPyStarIdx[mpi] < 0) and (ProcPyKwIdx[mpi] < 0)
      and (i >= 0) and (i <= 4) and (i <= High(argExprs) + 1)
@@ -28931,7 +29018,7 @@ begin
       mmi := FindUMethArity(dualCis[di], PyMethNameFor(dualCis[di], mname), i);
       if mmi < 0 then mmi := dualMmis[di];
       if mmi < 0 then Continue;
-      if dynFbBuilt and PyMethRefusesArity(dualCis[di], mname, i) then Continue;
+      if dynFbBuilt and not kwLoose and PyMethRefusesArity(dualCis[di], mname, i) then Continue;
       { ...and by argument TYPE among the same-arity overloads, as the static
         arm above now does. This is the arm a DICT reached: `xs[0].update(d)`
         dispatched correctly to the TPyDict candidate and then called its
@@ -28956,7 +29043,12 @@ begin
         Inc(dualArgs);
         Inc(k);
       end;
-      if dualArgs + 1 <> Procs[dualPi].ParamCount then Continue;
+      { `i` counts what the static pick was filled up to; an arm that binds the
+        written keywords itself (below) asks nothing of that number: `r.get(
+        timeout=5)` lost the arm of get(self, timeout) to a get(self, block,
+        timeout), whose body then ran on it }
+      if (dualArgs + 1 <> Procs[dualPi].ParamCount) and
+         not (anyKw and wrOk and (wrKwN > 0)) then Continue;
       unboxArg := AllocNode(AN_ARG);
       ASTLeft[unboxArg] := baseNode;
       unboxCall := AllocNode(AN_CALL);
@@ -55455,6 +55547,13 @@ begin
     begin
       tk := PyTypeFromTokenIndex(rhsAt);
       fldRec := PyRecFromTokenIndex(rhsAt);
+      { that reader answers for an annotation. As a value `Handler` or `int` is
+        the class itself, `self.handler = Handler`, and no instance of it }
+      if (Tokens[rhsAt].Kind = tkIdent) and (tk <> tyUnknown) then
+      begin
+        tk := tyVariant;
+        fldRec := REC_NONE;
+      end;
     end;
     if tk = tyUnknown then
     begin
@@ -65747,8 +65846,10 @@ begin
   begin
     if idx < 0 then
     begin
+      { not in Python, where a member is always spelled self.x: `self.Item = Item`
+        names the class, and read the field it was storing }
       fldIdx := -1;
-      if (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0) and (Procs[CurProc].ParamCount > 0) then
+      if not NilPyUserCode and (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0) and (Procs[CurProc].ParamCount > 0) then
       begin
         selfClassCi := CurSelfClass - REC_UCLASS_BASE;
         fldIdx := FindUField(selfClassCi, fieldName);
@@ -65786,7 +65887,7 @@ begin
         storage is one shared global. An instance field of the same name wins,
         matching FPC. }
       cvIdx := -1;
-      if (fldIdx < 0) and (CurMethClass >= REC_UCLASS_BASE) and (CurProc >= 0) then
+      if not NilPyUserCode and (fldIdx < 0) and (CurMethClass >= REC_UCLASS_BASE) and (CurProc >= 0) then
         cvIdx := FindClassVar(CurMethClass - REC_UCLASS_BASE, fieldName);
       if cvIdx >= 0 then
       begin
@@ -65853,7 +65954,7 @@ begin
         recName := ProcRetRecId[fldSigPi];
       end;
     end
-    else if (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0)
+    else if not NilPyUserCode and (CurSelfClass >= REC_UCLASS_BASE) and (CurProc >= 0)
             and (Procs[CurProc].ParamCount > 0)
             and (FindUProp(CurSelfClass - REC_UCLASS_BASE, fieldName) >= 0) then
     begin

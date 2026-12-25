@@ -6271,6 +6271,7 @@ var i, k, z, q, a: Integer; w, t, pre: AnsiString; ok, names: Boolean; b: TPyTok
       26: Result := 'from_bytes|, byteorder="big", signed=False|(#, byteorder, signed=signed)';
       27: Result := 'maketrans|, *b|(#) if not b else ' + pre + 'maketrans(#, b[0]) if len(b) == 1 else ' + pre + 'maketrans(#, b[0], b[1])';
       28: Result := 'open|, mode="r", encoding=None, errors=None, newline=None|(#, mode, encoding=encoding, errors=errors, newline=newline)';
+      29: Result := 'exit|=None|(#)';
     else
       if n = 11 then p := 'max' else p := 'min';
       Result := '(lambda *_pxxbi_' + p + ', key=None: ' + p + '(#[0] if len(#) == 1 else #, key=key) if key is not None else ' +
@@ -6331,7 +6332,7 @@ begin
     begin
       w := PyLexTokText(i - 2) + '.' + PyLexTokText(i);
       if (w = 'dict.fromkeys') or (w = 'float.fromhex') or (w = 'bytes.fromhex') or (w = 'bytearray.fromhex') or
-         (w = 'int.from_bytes') or (w = 'str.maketrans') then
+         (w = 'int.from_bytes') or (w = 'str.maketrans') or (w = 'sys.exit') then
       begin a := i - 2; pre := PyLexTokText(a) + '.'; end;
     end;
     if (Tokens[i].Kind = tkIdent) and
@@ -6345,7 +6346,7 @@ begin
       begin
         w := PyLexTokText(i);
         if w = 'fromkeys' then q := 24 else if w = 'fromhex' then q := 25
-        else if w = 'from_bytes' then q := 26 else q := 27;
+        else if w = 'from_bytes' then q := 26 else if w = 'exit' then q := 29 else q := 27;
         w := PyLexTokText(a);       { the name that must be the built-in }
       end
       else if PyNcIs(i, 'open') then begin q := 28; w := 'open'; end
@@ -6839,6 +6840,78 @@ begin
       Inc(q);
       if Tokens[q].Kind = tkComma then Inc(q);
     end;
+  end;
+end;
+
+{ `global x` in a def, x read in another one, and no line of the module itself
+  binds it: `x = None; del x` before the module's first def gives the reader a
+  variable to name. }
+procedure PySubGlobalOnly(lo: Integer);
+var i, k, q, g, at, first: Integer; nm, seen: AnsiString; b: TPyTokBuf; asked, own: Boolean;
+
+  function Binds(g: Integer; const nm: AnsiString): Boolean;
+  var k: Integer;
+  begin
+    Result := False;
+    for k := g to PyNcEnd(g) - 2 do
+      if PyNcIs(k, nm) and ((Tokens[k + 1].Kind = tkAssign) or (Tokens[k - 1].Kind in [tkFor, tkFunction, tkClass, tkUses]) or
+                            PyNcIs(k - 1, 'as')) then begin Result := True; Exit; end;
+  end;
+
+begin
+  first := lo;
+  while (first < TokCount - 2) and
+        not (PyNcLineStart(first, lo) and (PySubOuter(first, lo) < 0) and
+             ((Tokens[first].Kind in [tkFunction, tkClass, tkAt]) or PyNcIs(first, 'async'))) do Inc(first);
+  if first >= TokCount - 2 then Exit;
+  seen := ':';
+  i := TokCount - 3;
+  while i > first do
+  begin
+    if PyNcIs(i, 'global') and PyNcLineStart(i, lo) and (PySubDefOf(i, lo) >= 0) then
+    begin
+      q := i + 1;
+      while Tokens[q].Kind = tkIdent do
+      begin
+        nm := PyLexTokText(q);
+        if Pos(':' + nm + ':', seen) = 0 then
+        begin
+          seen := seen + nm + ':';
+          asked := False;
+          own := False;
+          for k := lo to TokCount - 2 do
+            if (Tokens[k].Kind = tkIdent) and PyNcIs(k, nm) and ((k = lo) or (Tokens[k - 1].Kind <> tkDot)) then
+            begin
+              g := PySubDefOf(k, lo);
+              if g < 0 then
+              begin
+                { any line of the module that could bind it }
+                at := k;
+                while (at > lo) and not PyNcLineStart(at, lo) do Dec(at);
+                if ((k = at) and not (Tokens[k + 1].Kind in [tkNewline, tkLParen, tkDot, tkLBrack])) or
+                   (Tokens[at].Kind in [tkUses, tkFor]) or PyNcIs(at, 'from') or PyNcIs(at, 'with') or
+                   PyNcIs(at, 'except') or PyNcIs(at, 'async') or PyNcIs(at, 'type') or
+                   (Tokens[k - 1].Kind in [tkFunction, tkClass]) or
+                   (PySubTop(k, PySubLineEnd(k), tkAssign, '') > 0) then own := True;
+              end
+              else if (Tokens[k - 1].Kind in [tkFunction, tkClass]) and (PySubOuter(k, lo) < 0) then own := True
+              else if not PySubHasParam(g, nm) and not PySubSaysGlobal(g, nm, lo) and not Binds(g, nm) then asked := True;
+            end;
+          if asked and not own then
+          begin
+            PySubSnippet(nm + ' = None' + #10 + 'del ' + nm + #10, Tokens[first].Line, b);
+            while (b.N > 0) and (b.T[b.N - 1].Kind = tkEOF) do Dec(b.N);
+            PyTbInsert(first, b);
+            Inc(i, b.N);
+            Inc(q, b.N);
+            first := first + b.N;
+          end;
+        end;
+        Inc(q);
+        if Tokens[q].Kind = tkComma then Inc(q);
+      end;
+    end;
+    Dec(i);
   end;
 end;
 
@@ -9494,6 +9567,7 @@ begin
   PySubTypeMethods(lo);
   PySubClassVars(lo);
   PySubGlobalUnder(lo);
+  PySubGlobalOnly(lo);
   PySubPropertyCalls(lo);
   PySubWalrusFirst(lo);
   PySubBareGen(lo);

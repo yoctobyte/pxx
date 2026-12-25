@@ -1,0 +1,14 @@
+import sys
+def init(k):
+    global offset
+    offset = k
+def shifted(x):
+    return x + offset
+init(5)
+print(shifted(1), offset)
+def stop(f=sys.exit):
+    f(4)
+try:
+    stop()
+except SystemExit as e:
+    print("exit", e.code)
