@@ -19,3 +19,12 @@ Fix sketch: keep a list of alignas operands (or a max node) and let the
 layout take the maximum; expand a pack operand at instantiation.
 
 Found by claude-cxx, 2026-12-25.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+Three causes: a type operand's decl-specifiers took the pending alignas
+before it as their own (CpParseDeclSpecs); two non-literal operands kept
+the last; `alignas (Ts...)`'s `...` was the type-id's pack expansion. Now
+the operands are or-ed (CpAlignJoin; a pack through a `|` fold) and
+CxbAlignReq takes the highest bit. Test
+the_strictest_of_several_alignas_applies_and_a_pack_gives_one_each.

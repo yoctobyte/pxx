@@ -1555,7 +1555,13 @@ begin
   Result := 0;
   if (d < 0) or (CtDAlignReq[d] < 0) then Exit;
   e := CtDAlignReq[d];
-  if CtNKind[e] = cnkIntLit then begin Result := CtNIVal[e]; Exit; end;
+  if CtNKind[e] = cnkIntLit then
+  begin
+    Result := CtNIVal[e];
+    { several alignas, or-ed (CpAlignJoin) and folded: the strictest }
+    while (Result and (Result - 1)) <> 0 do Result := Result and (Result - 1);
+    Exit;
+  end;
   sc := CxeScope;
   if CtDScope[d] >= 0 then CxeScope := CtDScope[d];
   if CxeEval(e, v) and (v > 0) and (v <= 1 shl 28) then Result := v
@@ -1566,6 +1572,8 @@ begin
     v := CxtAlignEval(e, CtDScope[d]);
     if (v > 0) and (v <= 1 shl 28) then Result := v;
   end;
+  { several alignas, or-ed (CpAlignJoin): the strictest }
+  while (Result and (Result - 1)) <> 0 do Result := Result and (Result - 1);
   CxeScope := sc;
 end;
 

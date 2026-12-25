@@ -332,8 +332,25 @@ begin
   end;
 end;
 
+{ two alignas operands as one: the larger of two literals, else both or-ed
+  (alignments are powers of two; CxbAlignReq takes the highest bit) }
+function CpAlignJoin(a, b: Integer): Integer;
+begin
+  if a < 0 then begin Result := b; Exit; end;
+  if b < 0 then begin Result := a; Exit; end;
+  if (CtNKind[a] = cnkIntLit) and (CtNKind[b] = cnkIntLit) then
+  begin
+    if CtNIVal[b] > CtNIVal[a] then Result := b else Result := a;
+    Exit;
+  end;
+  Result := CtNode(cnkBinary, CtNTok[b]);
+  CtNOp[Result] := '|';
+  CtNA[Result] := a;
+  CtNB[Result] := b;
+end;
+
 function CpSkipAttributes: AnsiString;
-var save, grpEnd, dep, dep2: Integer;
+var save, grpEnd, dep, dep2, keep: Integer;
 begin
   Result := '';
   while True do
@@ -356,11 +373,40 @@ begin
       { kept: the layout raises the alignment of what it appertains to }
       CpNext;
       CpNext;
+      { a type operand's specifiers would take an alignas before it as
+        their own (CpParseDeclSpecs): `alignas (16) alignas (double)` kept 8 }
+      keep := CpLastAlign;
+      CpLastAlign := -1;
       grpEnd := CpParseAlignOperand;
-      if (grpEnd >= 0) and ((CpLastAlign < 0) or (CtNKind[CpLastAlign] <> cnkIntLit) or
-         (CtNKind[grpEnd] <> cnkIntLit) or (CtNIVal[grpEnd] > CtNIVal[CpLastAlign])) then
-        CpLastAlign := grpEnd;
+      CpLastAlign := keep;
+      { the strictest of them all applies ([dcl.align]/5), and `alignas
+        (Ts...)` gives one per element: alignments are powers of two, so
+        they are or-ed together (a fold over a pack) and the layout takes
+        the highest bit (CxbAlignReq). The last one alone was kept, and
+        `alignas (T) alignas (Ts...)` lost the alignment }
+      { `Ts...` as a type-id is already a pack expansion of the type }
+      if (grpEnd >= 0) and (CtNKind[grpEnd] = cnkAlignof) and (CtNType2[grpEnd] >= 0) and
+         (CtTKind[CtNType2[grpEnd]] = ctkPack) then
+      begin
+        CtNType2[grpEnd] := CtTSub[CtNType2[grpEnd]];
+        dep := CtNode(cnkFold, CpP);
+        CtNOp[dep] := '|';
+        CtNA[dep] := grpEnd;
+        CtNB[dep] := -1;
+        CtNIVal[dep] := 0;
+        grpEnd := dep;
+      end
+      else if (grpEnd >= 0) and CpIs('...') then
+      begin
+        dep := CtNode(cnkFold, CpP);
+        CtNOp[dep] := '|';
+        CtNA[dep] := grpEnd;
+        CtNB[dep] := -1;
+        CtNIVal[dep] := 0;
+        grpEnd := dep;
+      end;
       CpAccept('...');
+      CpLastAlign := CpAlignJoin(CpLastAlign, grpEnd);
       CpExpect(')');
     end
     else if CpIs('__attribute__') or CpIs('__attribute') or CpIs('__declspec') or CpIs('alignas') or
@@ -2778,13 +2824,13 @@ begin
   end;
   { [[no_unique_address]] skipped by the member parser before the specifiers }
   if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
-  if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
+  if CpLastAlign >= 0 then begin sp.Align := CpAlignJoin(sp.Align, CpLastAlign); CpLastAlign := -1; end;
   if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
   while True do
   begin
     tags := CpSkipAttributes;
     if CpLastNoUnique then begin sp.Store := sp.Store or cpsNoUnique; CpLastNoUnique := False; end;
-    if CpLastAlign >= 0 then begin sp.Align := CpLastAlign; CpLastAlign := -1; end;
+    if CpLastAlign >= 0 then begin sp.Align := CpAlignJoin(sp.Align, CpLastAlign); CpLastAlign := -1; end;
     if CpLastWeak then begin sp.Store := sp.Store or cpsWeak; CpLastWeak := False; end;
     if CpLastMode <> '' then begin sp.Mode := CpLastMode; CpLastMode := ''; end;
     if CpLastVec <> 0 then begin sp.Vec := CpLastVec; CpLastVec := 0; end;
