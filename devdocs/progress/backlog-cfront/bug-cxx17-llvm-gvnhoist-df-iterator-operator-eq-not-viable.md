@@ -56,3 +56,25 @@ that result is kept. A hand model of that order (a partial specialization
 over an incomplete BB, a class template over CalcBase<BB, P>, the
 specialization after) passes; next: cut IteratedDominanceFrontier.h and
 CFGDiff.h down on copies.
+
+## Header reduction (2026-12-25 night)
+
+hdrred.py on shadow copies (scratchpad gvred/: GIDF.red.h, IDF.red.h,
+a.cpp, run.sh) keeps the failure with 7 chunks each:
+GenericIteratedDominanceFrontier.h down to the primary
+`template <class NodeTy, bool IsPostDom> struct ChildrenGetterTy { using
+NodeRef = typename GraphTraits<NodeTy *>::NodeRef; ... range get (const
+NodeRef &N); };` and IDFCalculatorBase (its ChildrenGetterTy member and
+members); IteratedDominanceFrontier.h down to IDFCalculator<IsPostDom>
+and the out-of-class `ChildrenGetterTy<BasicBlock,
+IsPostDom>::get (const NodeRef &N)` definition. The partial
+specialization ChildrenGetterTy<BasicBlock, IsPostDom> was dropped by the
+reducer and the failure stayed, which points at the out-of-class member
+definition (or IDFCalculator's `typename IDFCalculatorBase::ChildrenGetterTy`)
+making the PRIMARY's members for <BasicBlock, IsPostDom>: its NodeRef asks
+GraphTraits<BasicBlock *> before CFG.h's specialization, and that
+instance (NodeRef = BasicBlock *::UnknownGraphTypeError) is memoized for
+the later df_iterator. A hand model with the partial specialization in
+place (gt2.cpp shape) passes, so check which of the two names reaches the
+primary in the real header with the specialization present: a debug print
+in CxtInstantiateClass for GraphTraits with a BasicBlock * argument.
