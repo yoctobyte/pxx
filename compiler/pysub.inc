@@ -9805,6 +9805,19 @@ begin
   Result := False;
   PyMvText := '';
   PyMvPas := False;
+  if level = 0 then
+  begin
+    if path = 'sys' then
+      PyMvText := ':argv:stdout:stderr:stdin:version:platform:exit:maxsize:byteorder:path:version_info:getrecursionlimit:' +
+                  'setrecursionlimit:executable:modules:implementation:exc_info:intern:flags:float_info:hexversion:maxunicode:'
+    else if path = 'os' then
+      PyMvText := ':getcwd:getpid:environ:sep:listdir:mkdir:makedirs:remove:unlink:rename:rmdir:stat:getenv:walk:urandom:name:' +
+                  'linesep:scandir:chdir:cpu_count:pathsep:devnull:replace:kill:F_OK:umask:chmod:fspath:get_terminal_size:path:'
+    else if path = 'os/path' then
+      PyMvText := ':join:exists:basename:dirname:isfile:isdir:abspath:splitext:split:getsize:normpath:relpath:expanduser:realpath:sep:isabs:islink:';
+    Result := PyMvText <> '';
+    if Result then Exit;
+  end;
   if level > 0 then PyTryPackageSource(PyRelativeDir(CurUnitDir, level), path, True, where, PyMvText)
   else
   begin
@@ -9916,7 +9929,7 @@ procedure PySubModValues(lo: Integer);
 var
   i, j, k, d, at, line, level, stop, count, spot, moved: Integer;
   nm, m, sub, how, names, vars, w, t, sets, said, full: AnsiString;
-  isFrom, any, computed, ok: Boolean;
+  isFrom, any, computed, ok, again: Boolean;
   b: TPyTokBuf;
 
   { Is token k in the def d, or in one inside it? }
@@ -9987,7 +10000,6 @@ var
   procedure One(imp, a, z: Integer);
   var x, q, at: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
   begin
-    if (nm = 'sys') or (nm = 'os') then Exit;
     d := PySubDefOf(imp, lo);
     key := ':' + nm + '@:';
     if d >= 0 then key := ':' + nm + '@' + AIntToStr(Tokens[d].Line) + ':';
@@ -10003,8 +10015,11 @@ var
            PySubIsFor(x - 1) and PyNcLineStart(x - 1, lo) then
         begin
           q := PySubDefOf(x, lo);
-          if (q = d) or (q < 0) then Exit;
-          if not PySubBoundIn(x, q, nm) then Exit;
+          if (q >= 0) and (q <> d) then
+          begin
+            if not PySubBoundIn(x, q, nm) then Exit;
+          end
+          else if not PySubInClassBody(x, lo) then Exit;
         end;
         if not any then any := Used(x);
       end;
@@ -10024,7 +10039,13 @@ var
       id := Copy(id, 1, Pos('|', id) - 1);
     end
     else said := said + key + id + '|';
-    names := PySubModuleNames(vars);
+    if PyMvText[1] = ':' then
+    begin
+      names := PyMvText;       { a module of the compiler: its names }
+      vars := ':';
+      PyMvPas := True;
+    end
+    else names := PySubModuleNames(vars);
     computed := False;
     dict := False;
     for x := lo + 1 to TokCount - 3 do
@@ -10058,7 +10079,12 @@ var
                (not PyNcIs(x - 2, nm) or (Tokens[x].Kind = tkString)) and not PyNcIs(x - 2, 'self') and (Pos('"' + w + '"', sets) = 0) then
               sets := sets + '        if n == "' + w + '":' + #10 + '            _pxxmi_' + id + '.' + w + ' = v' + #10 + '            return' + #10;
           end;
-      if ok then t := t + '        if n == "' + w + '": return _pxxmi_' + id + '.' + w + #10;
+      if ok and (w = 'path') and (m = 'os') then
+      begin
+        again := True;           { to come past the import in it }
+        t := t + '        if n == "path":' + #10 + '            import os.path as _pxxmi_osp' + #10 + '            return _pxxmi_osp' + #10;
+      end
+      else if ok then t := t + '        if n == "' + w + '": return _pxxmi_' + id + '.' + w + #10;
       if ok and dict then
       begin
         if entries <> '' then entries := entries + ', ';
@@ -10176,6 +10202,7 @@ begin
       vars := sub;                 { the package, of a `from` }
       stop := i;
       spot := -1;
+      again := False;
       k := j;
       while Tokens[k].Kind in [tkIdent, tkDot, tkComma] do Inc(k);
       { every name of the line, last first: what is put in stands behind it }
@@ -10231,6 +10258,7 @@ begin
         j := at - 1;
         if Tokens[j].Kind = tkComma then Dec(j) else Break;
       end;
+      if again then i := spot;
     end;
     Inc(i);
   end;

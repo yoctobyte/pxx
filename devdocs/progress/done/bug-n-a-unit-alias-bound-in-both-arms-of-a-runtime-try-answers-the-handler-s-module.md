@@ -110,7 +110,7 @@ commit PENDING-COMMIT. A name that two imports of one scope bind to different
 modules is a variable that holds a module object (PySubModValues), so each arm,
 and each of two imports in a row, gives its own module. An imported module is a
 value everywhere now: `for m in (a, b)`, `run(json)`, `self.lib = math`,
-`vars(m)`, `dir(m)`, `m.__name__`. Left: `os` and `sys` as values, and
+`vars(m)`, `dir(m)`, `m.__name__`; `os` and `sys` too. Left:
 `types.ModuleType`.
 
 ## Log

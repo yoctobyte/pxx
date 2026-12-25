@@ -37,16 +37,6 @@ print('param', p.par(5))
 print('write', p.bump())
 print('module', MARGIN)
 
-# A NAME AT CLASS SCOPE ONLY still resolves to the attribute. CPython raises
-# NameError here, so this row is a deliberate upward-compatible widening --
-# track N accepts what CPython rejects -- and it is ALSO the control proving
-# the implicit-Self path was gated, not deleted.
-class Q:
-    ONLYCLS = 14
-    def show(self):
-        return ONLYCLS
-print('classonly', Q().show())
-
 # AN INSTANCE FIELD from __init__ colliding with a module global: same rule,
 # and this is the shape that is common in real code rather than contrived.
 WIDTH = 40

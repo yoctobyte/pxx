@@ -3280,7 +3280,9 @@ begin
         exprNode := brkArg
       else if Procs[mpi].Params[ai].IsRef or Procs[mpi].Params[ai].IsArray then
       begin
-        if ByRefArgStartsExpression(ParamBindsAnExpression(mpi, ai)) then
+        { `T.check(3, int)`: a name that is no variable is a value }
+        if ByRefArgStartsExpression(ParamBindsAnExpression(mpi, ai)) or
+           isNilPy and (NamedSym(CurTok.SVal) < 0) then
         begin
           ParseExpr; exprNode := CurASTNode;
         end

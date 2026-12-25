@@ -1,0 +1,33 @@
+# a type name as an argument of a static or class method
+import math, json
+from enum import Enum
+def top(x): return x + 1
+class K:
+    a = 5
+    def __init__(self): self.v = 3
+class T:
+    @staticmethod
+    def ap(f, x): return f(x)
+    @staticmethod
+    def two(a, b=None, *r): return a, b, r
+    @classmethod
+    def mk(cls, k): return k()
+print(T.ap(top, 1), T.ap(len, "abc"), T.ap(math.sqrt, 4), T.ap(K, 1) if 0 else 0, T.mk(K).v, T.mk(list), T.two(True, None), T.two(int, K.a, math.pi, -1), T.ap(lambda q: q * 2, 4), T.ap(str.upper, "x"), T.ap(json.dumps, [1]))
+
+
+def check(v, t):
+    return isinstance(v, t)
+
+
+class Own:
+    @staticmethod
+    def check(v, t):
+        return isinstance(v, t)
+
+    def go(self):
+        return self.check(3, int), self.check(3, str), self.check(self, Own)
+
+
+# a parameter t beside a class T
+print(check(3, int), Own.check("a", str), Own().go(), check(T(), T), check(3, T))
+

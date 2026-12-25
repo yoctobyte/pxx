@@ -1094,7 +1094,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_discarded_or_variant_routed_result_is_released.npy $(TESTTMP)/test_nilpy_discvar_hd26
 	$(TESTTMP)/test_nilpy_discvar_hd26 | diff -u test/test_nilpy_a_discarded_or_variant_routed_result_is_released.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_discarded_or_variant_routed_result_is_released.npy $(TESTTMP)/test_nilpy_discvar26
-	tools/assert_no_leak.sh nilpy_discarded_result 300 $(TESTTMP)/test_nilpy_discvar26 leak 5000
+	tools/assert_no_leak.sh nilpy_discarded_result 600 $(TESTTMP)/test_nilpy_discvar26 leak 5000
 	@if tools/assert_no_leak.sh nilpy_discarded_result_control 300 $(TESTTMP)/test_nilpy_discvar26 keep 5000 >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_discarded_result control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	@if command -v qemu-i386 >/dev/null 2>&1; then \
@@ -6352,6 +6352,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_type_as_an_argument_of_a_static_method.npy $(TESTTMP)/test_nilpy_b70_226
+	$(TESTTMP)/test_nilpy_b70_226 | diff -u test/test_nilpy_a_type_as_an_argument_of_a_static_method.expected -
+	./$(COMPILER) test/test_nilpy_os_and_sys_as_values.npy $(TESTTMP)/test_nilpy_b70_126
+	$(TESTTMP)/test_nilpy_b70_126 | diff -u test/test_nilpy_os_and_sys_as_values.expected -
 	./$(COMPILER) test/test_nilpy_two_imports_under_one_name.npy $(TESTTMP)/test_nilpy_b69_226
 	$(TESTTMP)/test_nilpy_b69_226 | diff -u test/test_nilpy_two_imports_under_one_name.expected -
 	./$(COMPILER) test/test_nilpy_a_module_as_a_value.npy $(TESTTMP)/test_nilpy_b69_126

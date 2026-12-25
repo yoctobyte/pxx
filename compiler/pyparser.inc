@@ -4111,6 +4111,9 @@ begin
       else if nm = 'dict' then ci := FindUClass('TPyDict')
       else if (nm = 'complex') and (FindUClass(nm) < 0) then ci := FindUClass('TPyComplex')
       else if (nm = 'bytes') or (nm = 'bytearray') then ci := FindUClass('TPyBytes')
+      { `isinstance(v, t)` beside a class T: names have a case, FindUClass has none }
+      else if (FindSym(CurTok.SVal) >= 0) and not PyNameIsAClass(CurTok.SVal) and (FindUClass(CurTok.SVal) >= 0) and
+              (GetTokenStrFromRaw(UClsNOff[FindUClass(CurTok.SVal)], UClsNLen[FindUClass(CurTok.SVal)]) <> CurTok.SVal) then ci := -1
       else ci := FindUClass(CurTok.SVal);
       { …and when it is not a type NAME at all, it may still be a type VALUE:
         `A = B` binds a class object, `string_types = (str,)` a tuple of them,

@@ -1,0 +1,13 @@
+# os, sys and os.path passed around as values
+import os, sys, os.path as osp
+def g(o): return o.path.join("a", "b"), o.path.exists("/"), o.path.basename("x/y")
+print(g(os))
+def w(s, p=osp): print("x", file=s.stdout); return p.splitext("a.b"), s.maxsize
+print(w(sys))
+print([m.__name__ for m in (os, sys)])
+class FS:
+    os = os
+    def __init__(self, osmod=os): self._os = osmod
+    def ls(self): return self._os.listdir("/") != [], self.os.getpid() > 0, self._os.environ.get("HOME") is not None
+print(FS().ls())
+
