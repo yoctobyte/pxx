@@ -8243,6 +8243,14 @@ begin
     here rather than at that site because the arm that CONSUMES it sits in the
     generic call path, which every call reaches. }
   assertPosNode := -1;
+  { `System.WriteLn(x)`: these four are keywords to the lexer, which the
+    qualifier strip of ordinary names (EatSystemQualifier) does not take }
+  if (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
+     (Tokens[TokPos + 1].Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) and
+     CaseEqual(CurTok.SVal, 'System') and (FindUnitOrAlias('system') < 0) and (FindSym('System') < 0) then
+  begin
+    Next; Next;
+  end;
   { `parallel for` soft keyword: `parallel` lexes as a plain ident, so it is a
     parallel-for only when followed by `for`, or by a policy clause `(...)` whose
     matching `)` is itself followed by `for` (`parallel(P) for`). Everywhere else
@@ -10360,7 +10368,7 @@ begin
       if (procIdx < 0) and (si < 0) and (qUnit < 0) and
          (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
       begin
-        smmiS := FindUMethOverloadAhead(CurMethClass - REC_UCLASS_BASE, name, CountCallArgsAhead);
+        smmiS := FindUMethOverloadAhead(BareClassMethCi(name), name, CountCallArgsAhead);
         if (smmiS >= 0) and UMthIsStatic[smmiS] and (UMthProc_[smmiS] >= 0) then
         begin
           EnforceMethVis(smmiS, name);
@@ -10622,7 +10630,7 @@ begin
             (bug-compiler-hang-on-nested-if-in-begin). }
           if (CurSelfClass >= REC_UCLASS_BASE) and (si < 0) then
           begin
-            smci := CurSelfClass - REC_UCLASS_BASE;
+            smci := SelfMemberCi(name);
             smmii := FindUMethOverloadAhead(smci, name, CountCallArgsAhead);
             { ARITY, WHICH THIS DOOR DID NOT ASK -- the fourth spelling of the
               same call, and the only one that accepted any argument count.

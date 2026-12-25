@@ -5855,7 +5855,9 @@ var
   pTk: TTypeKind;
   pRec: Integer;
   rPropIsIndexed, rPropIsDefault: Boolean;
+    pathDone: Boolean; accNm: AnsiString;   { an accessor path: ParseAccessorPath }
 begin
+  pathDone := False;
   Next;  { consume `property` }
   if not IsMemberNameTok then Error('expected record property name');
   pnOff := Tokens[TokPos-1].SOffset;
@@ -5895,6 +5897,12 @@ begin
       begin
         rFOff := Tokens[TokPos-1].SOffset;
         rFLen := Tokens[TokPos-1].SLen;
+        if Tokens[TokPos].Kind in [tkDot, tkLBrack] then
+        begin
+          accNm := CurTok.SVal; Next;
+          ParseAccessorPath(ci, accNm, rFOff, rFLen);
+          pathDone := True;
+        end;
       end
       else if (FindUMeth(ci, CurTok.SVal) >= 0) or
               (FindClassVar(ci, CurTok.SVal) >= 0) then
@@ -5905,7 +5913,7 @@ begin
       else
         Error('record property accessor is neither a field, a method nor a ' +
               'class var: ' + CurTok.SVal);
-      Next;
+      if pathDone then pathDone := False else Next;
     end
     else
     begin
@@ -5915,6 +5923,12 @@ begin
       begin
         wFOff := Tokens[TokPos-1].SOffset;
         wFLen := Tokens[TokPos-1].SLen;
+        if Tokens[TokPos].Kind in [tkDot, tkLBrack] then
+        begin
+          accNm := CurTok.SVal; Next;
+          ParseAccessorPath(ci, accNm, wFOff, wFLen);
+          pathDone := True;
+        end;
       end
       else if (FindUMeth(ci, CurTok.SVal) >= 0) or
               (FindClassVar(ci, CurTok.SVal) >= 0) then
@@ -5925,7 +5939,7 @@ begin
       else
         Error('record property accessor is neither a field, a method nor a ' +
               'class var: ' + CurTok.SVal);
-      Next;
+      if pathDone then pathDone := False else Next;
     end;
   end;
   Eat(tkSemicolon);
@@ -8341,6 +8355,75 @@ begin
   end;
 end;
 
+procedure ParseAccessorPath(ci: Integer; const first: AnsiString; var nOff, nLen: Integer);
+{ `read FPos.X`, `write FList[1]`: an accessor that is a field IN the field
+  `first`, whose name was just consumed. The whole path becomes a row of its own
+  -- its text the name, the inner field's type, the summed offset -- in a hidden
+  record beside the class (UClsAccPaths), so every reader of the accessor finds
+  it by name like any field, and nothing that walks the class's fields counts
+  the storage twice. feature-p-a-property-accessor-may-be-a-path }
+var src, off, rec, es, acc, row, own: Integer; k, lo: Int64; txt, last: AnsiString; elem: Boolean;
+begin
+  src := FindUField(ci, first);
+  off := UFldOff_[src];
+  txt := first; last := first; own := REC_UCLASS_BASE + ci;
+  elem := False;
+  while (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) do
+  begin
+    if CurTok.Kind = tkDot then
+    begin
+      Next;
+      rec := UFldRec_[src];
+      if (IntToTypeKind(UFldTk[src]) <> tyRecord) or (UFldIsArray[src] and (not elem)) or (rec < REC_UCLASS_BASE) then
+        Error('a property accessor path goes through records and fixed arrays: ' + txt);
+      if CurTok.Kind <> tkIdent then Error('expected a field name after ' + txt);
+      own := rec; last := CurTok.SVal;
+      txt := txt + '.' + CurTok.SVal;
+      src := FindUField(rec - REC_UCLASS_BASE, CurTok.SVal);
+      if src < 0 then Error('property accessor: unknown field ' + txt);
+      off := off + UFldOff_[src];
+      elem := False;
+      Next;
+    end
+    else
+    begin
+      if elem or (not UFldIsArray[src]) or (UFldDynDepth[src] <> 0) or (UFldElemDynDepth[src] <> 0) or
+         (UFldArrLen[src] <= 0) or (UFldArrNDims[src] > 1) then
+        Error('a property accessor path indexes a one-dimensional fixed array: ' + txt);
+      Next;
+      k := ConstEval;
+      Expect(tkRBrack, ']');
+      lo := UFldArrDimLo[src * MAX_ARR_DIMS];
+      if (k < lo) or (k >= lo + UFldArrLen[src]) then Error('property accessor: index out of range in ' + txt);
+      es := RecFieldByteSize(own, last) div UFldArrLen[src];
+      off := off + Integer(k - lo) * es;
+      txt := txt + '[' + AIntToStr(k) + ']';
+      elem := True;
+    end;
+  end;
+  nOff := NestStrOff(txt);
+  nLen := Length(txt);
+  if FindUField(ci, txt) >= 0 then Exit;   { the `read` half made it }
+  if UClsAccPaths[ci] = 0 then
+  begin
+    acc := AddUClass(0, 0);
+    UClsIsRecord[acc] := True;
+    UClsAccPaths[ci] := acc;
+  end;
+  acc := UClsAccPaths[ci];
+  AddUField(acc, nOff, nLen, off, UFldTk[src], UFldRec_[src]);
+  row := UFldCount - 1;
+  CopyUField(row, src);
+  UFldNOff[row] := nOff; UFldNLen[row] := nLen; UFldOff_[row] := off;
+  if elem then
+  begin
+    UFldIsArray[row] := False;
+    UFldArrLen[row] := 1;
+    UFldArrNDims[row] := 0;
+    UFldProcSig[row] := UFldElemProcSig[row];
+  end;
+end;
+
 procedure ParsePropertyDecl(ci: Integer; curPublished: Integer; isClassProp: Boolean);
 var
   propName, readName, writeName: AnsiString;
@@ -8439,6 +8522,7 @@ begin
     Next;
     if FindUField(ci, readName) >= 0 then
     begin
+      if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, readName, rnOff, rnLen);
       rFOff := rnOff; rFLen := rnLen;
     end
     else
@@ -8457,6 +8541,7 @@ begin
     Next;
     if FindUField(ci, writeName) >= 0 then
     begin
+      if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, writeName, wnOff, wnLen);
       wFOff := wnOff; wFLen := wnLen;
     end
     else
@@ -9176,20 +9261,20 @@ begin
           is exactly the subset ParseRecordFields already accepts here. }
         Next;                       { class }
         Next;                       { helper }
+        mmi := -1;
         if Eat(tkLParen) then
         begin
-          { `class helper(TAncestorHelper) for T` — helper inheritance. The
-            ancestor is accepted and dropped: with one helper active per type
-            at a point in the source, an inherited helper method only matters
-            once two helpers are in scope, which is the case this does not
-            claim to cover. }
+          { `class helper(TAncestorHelper) for T`: the ancestor's members are
+            this helper's too, and `inherited` reaches them }
           if CurTok.Kind <> tkIdent then Error('expected ancestor helper name');
+          mmi := FindUClass(CurTok.SVal);
+          if (mmi >= 0) and (UClsHelperTk[mmi] < 0) then Error('class helper: the ancestor must be a helper');
           Next;
           Expect(tkRParen, ')');
         end;
         Expect(tkFor, 'for');
         ci := AddClassLikeType(FindUClass(tname), tnOff, tnLen, tname);
-        UClsParent[ci] := -1;
+        UClsParent[ci] := mmi;
         UClsIsRecord[ci] := True;
         fTk := ParseTypeKind;
         if fTk <> tyClass then

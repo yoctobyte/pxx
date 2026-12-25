@@ -5857,7 +5857,8 @@ begin
         `TFoo.Max` is handled separately in ParseLValueAST.
         bug-pascal-class-const-visibility. }
       if (qUnit < 0) and (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) and
-         (not ((idx >= 0) and (Syms[idx].Kind in [skLocal, skParam]))) then
+         (not ((idx >= 0) and ((Syms[idx].Kind in [skLocal, skParam]) or   { ...or the routine's own constant }
+                               ((Procs[CurProc].ScopeBase > 0) and (idx >= Procs[CurProc].ScopeBase))))) then
       begin
         ccReg := FindClassConst(CurMethClass - REC_UCLASS_BASE, name);
         if ccReg >= 0 then
@@ -5957,7 +5958,7 @@ begin
       if (procIdx < 0) and (idx < 0) and (qUnit = -1) and
          (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) then
       begin
-        smmiS := FindUMethOverloadAhead(CurMethClass - REC_UCLASS_BASE, name, CountCallArgsAhead);
+        smmiS := FindUMethOverloadAhead(BareClassMethCi(name), name, CountCallArgsAhead);
         if (CurSelfClass < REC_UCLASS_BASE) and (not UClsIsRecord[CurMethClass - REC_UCLASS_BASE]) and
            (((smmiS >= 0) and UMthIsCtor[smmiS]) or ((smmiS < 0) and CaseEqual(name, 'Create'))) then
         begin

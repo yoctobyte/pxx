@@ -9198,6 +9198,7 @@ var
   UClsPBase  : array[0..MAX_UCLASS-1] of Integer;
   UClsPCount : array[0..MAX_UCLASS-1] of Integer;
   UClsIsRecord : array[0..MAX_UCLASS-1] of Boolean;
+  UClsAccPaths  : array[0..MAX_UCLASS-1] of Integer;   { the hidden record of property accessor paths; 0 = none (ParseAccessorPath) }
   UClsIsRowWrap : array[0..MAX_UCLASS-1] of Boolean;   { a hidden record around ONE fixed array, the element of a dynamic array: RowWrapRec }
   { Was a BRACED BODY ever seen for this record? NOT the same question as
     `UClsFCount > 0', and the difference is the whole reason this exists: the C

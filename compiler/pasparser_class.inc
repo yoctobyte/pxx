@@ -112,6 +112,19 @@ begin
   EnforceMemberVis(MethDeclClass(mIdx), UMthVis[mIdx], methName);
 end;
 
+function NextInClassChain(var ci: Integer; cur: Integer): Integer;
+{ Up the parents; a class or record HELPER goes on in the type it extends, whose
+  constants and class vars its methods name without a qualifier. ci, the start
+  of the walk, is spent by that hop. }
+begin
+  Result := UClsParent[cur];
+  if (Result >= 0) or (ci < 0) then Exit;
+  if ((UClsHelperTk[ci] = Ord(tyClass)) or (UClsHelperTk[ci] = Ord(tyRecord))) and
+     (UClsHelperRec[ci] >= REC_UCLASS_BASE) then
+    Result := UClsHelperRec[ci] - REC_UCLASS_BASE;
+  ci := -1;
+end;
+
 function FindClassVar(ci: Integer; const name: AnsiString): Integer;
 { Class-variable lookup by (class ci, name), walking up the parent chain so a
   subclass sees an inherited `class var`. Returns the backing global var sym idx,
@@ -127,7 +140,7 @@ begin
       if (ClassVarCi[i] = cur) and
          UMemberNameMatch(ClassVarNOff[i], ClassVarNLen[i], cur, name, lo) then
       begin Result := ClassVarSym[i]; Exit; end;
-    cur := UClsParent[cur];
+    cur := NextInClassChain(ci, cur);
   end;
 end;
 
@@ -557,7 +570,7 @@ begin
     for i := ClassConstCount - 1 downto 0 do
       if (ClassConstCi[i] = cur) and CaseEqual(ClassConstName[i], nm) then
         begin Result := i; Exit; end;
-    cur := UClsParent[cur];
+    cur := NextInClassChain(ci, cur);
   end;
 end;
 

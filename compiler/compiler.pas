@@ -104,6 +104,7 @@ function ParamOpenArrayRec(procIdx, argNo: Integer): Integer; forward;   { real 
 function NodeArrElemDynDepth(node: Integer): Integer; forward;   { ditto }
 function NodeIsOneRecord(node: Integer): Boolean; forward;   { real body in pasparser_call.inc }
 function ParamGoesByAddress(tk: TTypeKind; rec: Integer; isArr: Boolean): Boolean; forward;   { real body in pasparser_proc.inc }
+procedure ParseAccessorPath(ci: Integer; const first: AnsiString; var nOff, nLen: Integer); forward;   { real body in pasparser_decl.inc }
 function RowNeedsWrap(tk: TTypeKind; rec: Integer): Boolean; forward;   { real body in pasparser_decl.inc }
 function ArgKindOf(node: Integer): TTypeKind; forward;   { real body in pasparser_lval.inc }
 function NodeDynElemRowLen(node: Integer): Integer; forward;

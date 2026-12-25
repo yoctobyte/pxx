@@ -2582,6 +2582,12 @@ begin
       if hit then begin Result := base + i; Exit; end;
       Inc(i);
     end;
+    if UClsAccPaths[curr] > 0 then
+    begin
+      base := UClsFBase[UClsAccPaths[curr]];
+      for i := 0 to UClsFCount[UClsAccPaths[curr]] - 1 do
+        if UNameMatch(UFldNOff[base + i], UFldNLen[base + i], lo) then begin Result := base + i; Exit; end;
+    end;
     curr := UClsParent[curr];
   end;
 end;
@@ -2976,6 +2982,7 @@ begin
   UClsVMTOffset[UClsCount] := -1;
   UClsIsRecord[UClsCount] := False;
   UClsIsRowWrap[UClsCount] := False;
+  UClsAccPaths[UClsCount] := 0;
   UClsSealed[UClsCount] := False;
   UClsAbstractCls[UClsCount] := False;
   UClsIsInterface[UClsCount] := False;
@@ -3245,7 +3252,13 @@ function SelfMemberCi(const memberName: AnsiString): Integer;
 var hci: Integer;
 begin
   Result := -1;
-  if CurSelfClass >= REC_UCLASS_BASE then Result := CurSelfClass - REC_UCLASS_BASE;
+  { ...and in the class's own method a helper of the class, or of an ancestor,
+    answers as it does for `Self.M` }
+  if CurSelfClass >= REC_UCLASS_BASE then
+    if (CurMethClass = CurSelfClass) and (not UClsIsRecord[CurSelfClass - REC_UCLASS_BASE]) then   { fpc: a record's own method does not see its helper }
+      Result := ClassHelperRecFor(CurSelfClass, memberName) - REC_UCLASS_BASE
+    else
+      Result := CurSelfClass - REC_UCLASS_BASE;
   if (CurMethClass >= REC_UCLASS_BASE) and (CurMethClass <> CurSelfClass) then
   begin
     hci := CurMethClass - REC_UCLASS_BASE;
@@ -3254,6 +3267,15 @@ begin
        ((FindUMeth(hci, memberName) >= 0) or (FindUProp(hci, memberName) >= 0)) then
       Result := hci;
   end;
+end;
+
+function BareClassMethCi(const nm: AnsiString): Integer;
+{ the class row a bare name that may be a CLASS method is looked up in: a
+  helper of the class answers first, in a class method (no CurSelfClass) too }
+begin
+  if CurSelfClass >= REC_UCLASS_BASE then Result := SelfMemberCi(nm)
+  else if UClsIsRecord[CurMethClass - REC_UCLASS_BASE] then Result := CurMethClass - REC_UCLASS_BASE
+  else Result := ClassHelperRecFor(CurMethClass, nm) - REC_UCLASS_BASE;
 end;
 
 function EnsureMethodPtrRec: Integer;
@@ -3314,6 +3336,55 @@ begin
   UFldCapacity := n;
 end;
 
+procedure CopyUField(dst, src: Integer);
+var fi: Integer;
+begin
+  UFldNOff[dst] := UFldNOff[src];  UFldNLen[dst] := UFldNLen[src];
+  UFldOff_[dst] := UFldOff_[src];  UFldTk[dst] := UFldTk[src];
+  UFldRec_[dst] := UFldRec_[src];  UFldProcSig[dst] := UFldProcSig[src];
+  UFldElemProcSig[dst] := UFldElemProcSig[src];
+  UFldAnonRec[dst] := UFldAnonRec[src];
+  UFldDcExtra[dst] := UFldDcExtra[src];
+  UFldPtrElemTk[dst] := UFldPtrElemTk[src];
+  UFldPtrPointeeConst[dst] := UFldPtrPointeeConst[src];
+  { INHERITANCE copies the pointee width too. Without this line a descendant
+    class's inherited `p: ^WideString` field read narrow while the base's
+    read wide -- the same row, two answers, depending on which class you
+    asked. feature-unicodestring-model }
+  UFldPtrElemStrTk[dst] := UFldPtrElemStrTk[src];
+  UFldPtrElemRec[dst] := UFldPtrElemRec[src];
+  UFldPtrElemArrLen[dst] := UFldPtrElemArrLen[src];
+  UFldPtrElemNDims[dst] := UFldPtrElemNDims[src];
+  UFldPtrDepth[dst] := UFldPtrDepth[src];
+  UFldPtrBaseTk[dst] := UFldPtrBaseTk[src];
+  UFldPtrBaseRec[dst] := UFldPtrBaseRec[src];
+  UFldPtrAlias[dst] := UFldPtrAlias[src];
+  UFldPtrElemArrAi[dst] := UFldPtrElemArrAi[src];
+  UFldSetEnumId[dst] := UFldSetEnumId[src];
+  UFldSemId[dst] := UFldSemId[src];
+  UFldSetElemTk[dst] := UFldSetElemTk[src];
+  UFldStrElemTk[dst] := UFldStrElemTk[src];
+  UFldIsArray[dst] := UFldIsArray[src];  UFldArrLen[dst] := UFldArrLen[src];
+  UFldDynDepth[dst] := UFldDynDepth[src];
+  UFldElemDynDepth[dst] := UFldElemDynDepth[src];
+  UFldArrNDims[dst] := UFldArrNDims[src];
+  UFldBitWidth[dst] := UFldBitWidth[src];
+  UFldBitShift[dst] := UFldBitShift[src];
+  UFldBitBytes[dst] := UFldBitBytes[src];
+  UFldPub[dst] := UFldPub[src];
+  UFldVis[dst] := UFldVis[src];
+  UFldStrCap[dst] := UFldStrCap[src];
+  UFldIsSub[dst] := UFldIsSub[src];
+  UFldSubLo[dst] := UFldSubLo[src];
+  UFldSubHi[dst] := UFldSubHi[src];
+  for fi := 0 to MAX_ARR_DIMS - 1 do
+  begin
+    UFldArrDimLo[dst * MAX_ARR_DIMS + fi]   := UFldArrDimLo[src * MAX_ARR_DIMS + fi];
+    UFldArrDimSpan[dst * MAX_ARR_DIMS + fi] := UFldArrDimSpan[src * MAX_ARR_DIMS + fi];
+    UFldPtrElemDimSpan[dst * MAX_ARR_DIMS + fi] := UFldPtrElemDimSpan[src * MAX_ARR_DIMS + fi];
+  end;
+end;
+
 procedure AddUField(ci, noff, nlen, byteOff, tk, recId: Integer);
 var fi, k, src, dst: Integer;
 begin
@@ -3345,50 +3416,7 @@ begin
     for k := 0 to UClsFCount[ci] - 1 do
     begin
       src := UClsFBase[ci] + k;
-      UFldNOff[dst+k] := UFldNOff[src];  UFldNLen[dst+k] := UFldNLen[src];
-      UFldOff_[dst+k] := UFldOff_[src];  UFldTk[dst+k] := UFldTk[src];
-      UFldRec_[dst+k] := UFldRec_[src];  UFldProcSig[dst+k] := UFldProcSig[src];
-      UFldElemProcSig[dst+k] := UFldElemProcSig[src];
-      UFldAnonRec[dst+k] := UFldAnonRec[src];
-      UFldDcExtra[dst+k] := UFldDcExtra[src];
-      UFldPtrElemTk[dst+k] := UFldPtrElemTk[src];
-      UFldPtrPointeeConst[dst+k] := UFldPtrPointeeConst[src];
-      { INHERITANCE copies the pointee width too. Without this line a descendant
-        class's inherited `p: ^WideString` field read narrow while the base's
-        read wide -- the same row, two answers, depending on which class you
-        asked. feature-unicodestring-model }
-      UFldPtrElemStrTk[dst+k] := UFldPtrElemStrTk[src];
-      UFldPtrElemRec[dst+k] := UFldPtrElemRec[src];
-      UFldPtrElemArrLen[dst+k] := UFldPtrElemArrLen[src];
-      UFldPtrElemNDims[dst+k] := UFldPtrElemNDims[src];
-      UFldPtrDepth[dst+k] := UFldPtrDepth[src];
-      UFldPtrBaseTk[dst+k] := UFldPtrBaseTk[src];
-      UFldPtrBaseRec[dst+k] := UFldPtrBaseRec[src];
-      UFldPtrAlias[dst+k] := UFldPtrAlias[src];
-      UFldPtrElemArrAi[dst+k] := UFldPtrElemArrAi[src];
-      UFldSetEnumId[dst+k] := UFldSetEnumId[src];
-      UFldSemId[dst+k] := UFldSemId[src];
-      UFldSetElemTk[dst+k] := UFldSetElemTk[src];
-      UFldStrElemTk[dst+k] := UFldStrElemTk[src];
-      UFldIsArray[dst+k] := UFldIsArray[src];  UFldArrLen[dst+k] := UFldArrLen[src];
-      UFldDynDepth[dst+k] := UFldDynDepth[src];
-      UFldElemDynDepth[dst+k] := UFldElemDynDepth[src];
-      UFldArrNDims[dst+k] := UFldArrNDims[src];
-      UFldBitWidth[dst+k] := UFldBitWidth[src];
-      UFldBitShift[dst+k] := UFldBitShift[src];
-      UFldBitBytes[dst+k] := UFldBitBytes[src];
-      UFldPub[dst+k] := UFldPub[src];
-      UFldVis[dst+k] := UFldVis[src];
-      UFldStrCap[dst+k] := UFldStrCap[src];
-      UFldIsSub[dst+k] := UFldIsSub[src];
-      UFldSubLo[dst+k] := UFldSubLo[src];
-      UFldSubHi[dst+k] := UFldSubHi[src];
-      for fi := 0 to MAX_ARR_DIMS - 1 do
-      begin
-        UFldArrDimLo[(dst+k) * MAX_ARR_DIMS + fi]   := UFldArrDimLo[src * MAX_ARR_DIMS + fi];
-        UFldArrDimSpan[(dst+k) * MAX_ARR_DIMS + fi] := UFldArrDimSpan[src * MAX_ARR_DIMS + fi];
-        UFldPtrElemDimSpan[(dst+k) * MAX_ARR_DIMS + fi] := UFldPtrElemDimSpan[src * MAX_ARR_DIMS + fi];
-      end;
+      CopyUField(dst + k, src);
     end;
     UClsFBase[ci] := dst;
     UFldCount := UFldCount + UClsFCount[ci];

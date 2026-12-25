@@ -21218,6 +21218,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_property_accessor_path_in_records_and_subclasses26 | diff test/test_a_property_accessor_path_in_records_and_subclasses.expected -
 	./$(COMPILER) test/test_system_qualified_write_and_read.pas $(TESTTMP)/test_system_qualified_write_and_read26 > /dev/null
 	$(TESTTMP)/test_system_qualified_write_and_read26 | diff test/test_system_qualified_write_and_read.expected -
+	./$(COMPILER) test/test_helper_class_methods_called_bare.pas $(TESTTMP)/test_helper_class_methods_called_bare26 > /dev/null
+	$(TESTTMP)/test_helper_class_methods_called_bare26 | diff test/test_helper_class_methods_called_bare.expected -
 	./$(COMPILER) test/test_helper_members_in_the_classes_own_methods.pas $(TESTTMP)/test_helper_members_in_the_classes_own_methods26 > /dev/null
 	$(TESTTMP)/test_helper_members_in_the_classes_own_methods26 | diff test/test_helper_members_in_the_classes_own_methods.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26

@@ -920,6 +920,26 @@ begin
             Exit;
           end;
 
+          { ...or a class CONSTANT; a typed one is storage like a class var }
+          ccReg := FindClassConst(selfClassCi, fieldName);
+          if ccReg >= 0 then
+          begin
+            ccKey := ClassConstMangle(ClassConstCi[ccReg], fieldName);
+            ccNode := EmitClassConstNode(ccKey, tk);
+            if ccNode >= 0 then
+            begin
+              LastExprTk := tk;
+              Result := ccNode;
+              Exit;
+            end;
+            cvIdx := FindSym(ccKey);
+            if (cvIdx >= 0) and (cvIdx <> idx) then
+            begin
+              Result := ParseLValueAST(cvIdx, identTokIdx);
+              Exit;
+            end;
+          end;
+
           pri := FindUProp(selfClassCi, fieldName);
           if pri >= 0 then
           begin
@@ -5606,6 +5626,19 @@ begin
   end
   else
     name := LastDotName(Procs[CurProc].Name);
+
+  { in a helper: its ancestor helper's method, else the extended type's own }
+  if CurMethClass >= REC_UCLASS_BASE then
+  begin
+    ci := CurMethClass - REC_UCLASS_BASE;
+    if ((UClsHelperTk[ci] = Ord(tyClass)) or (UClsHelperTk[ci] = Ord(tyRecord))) and
+       (UClsHelperRec[ci] >= REC_UCLASS_BASE) then
+    begin
+      parentCi := UClsParent[ci];
+      if (parentCi < 0) or (FindUMeth(parentCi, name) < 0) then
+        parentCi := UClsHelperRec[ci] - REC_UCLASS_BASE;
+    end;
+  end;
 
   { inherited Destroy / inherited Create with no ancestor implementation is the
     implicit-root call — FPC's TObject.Destroy/Create are empty — so emit a
