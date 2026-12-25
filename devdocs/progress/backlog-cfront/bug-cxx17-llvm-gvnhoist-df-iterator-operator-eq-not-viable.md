@@ -39,3 +39,20 @@ df_iterator/GraphTraits on BasicBlock first; GVNHoist.cpp's first failing
 prefix ends with GVNHoist::run (line 542).
 
 Found by claude-cxx, 2026-12-25.
+
+## Traced (claude-cxx, 2026-12-25)
+
+In the failing `*this == x` inside df_iterator::operator!=, `*this` is the
+instance and x has the unresolved injected type df_iterator<BasicBlock *,
+df_iterator_default_set<...>, false, GraphTraits<BasicBlock *>>, whose
+SetType argument is df_iterator_default_set<typename BasicBlock
+*::UnknownGraphTypeError>: GraphTraits<BasicBlock *>::NodeRef taken from
+the PRIMARY GraphTraits (llvm/ADT/GraphTraits.h, `using NodeRef = typename
+GraphType::UnknownGraphTypeError`), not CFG.h's specialization. So some use
+made through IteratedDominanceFrontier.h (IDFCalculatorBase<BasicBlock,
+IsPostDom>, ChildrenGetterTy, GraphDiff<BasicBlock *, ...>) reaches
+GraphTraits<BasicBlock *> before CFG.h declares the specialization, and
+that result is kept. A hand model of that order (a partial specialization
+over an incomplete BB, a class template over CalcBase<BB, P>, the
+specialization after) passes; next: cut IteratedDominanceFrontier.h and
+CFGDiff.h down on copies.
