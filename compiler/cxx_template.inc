@@ -481,6 +481,29 @@ end;
 { member `name` of class cls, found in cls or (depth first) its bases; -1 }
 procedure CxtResolveInstanceBases(cls: Integer); forward;
 
+{ the class of base entry b of a class. A base written with a member of
+  a class template instance that was not instantiated yet (llvm's
+  GraphTraits<DomTreeNode *> : DomTreeGraphTraitsBase<DomTreeNode,
+  DomTreeNode::const_iterator>) kept `typename NB<int>::const_iterator`, a
+  dependent type, so the base was no class and po_iterator's default
+  SmallPtrSet<typename GraphTraits<GraphT>::NodeRef, 8> failed: the
+  instance lost that argument and its operator== took no po_iterator.
+  Substituted again it is concrete, and kept }
+function CxtBaseClassOf(b: Integer): Integer;
+var t: Integer; failed: Boolean; why: AnsiString;
+begin
+  Result := CxtClassOf(CtBType[b]);
+  if (Result >= 0) or (CtBType[b] < 0) or (CtTKind[CtUnqual(CtBType[b])] <> ctkSpecial) then Exit;
+  failed := CxtSubstFailed; why := CxtWhy;
+  t := CxtSubstType(CtBType[b]);
+  if not CxtSubstFailed and (t >= 0) and not CtIsDependent(t) then
+  begin
+    Result := CxtClassOf(t);
+    if Result >= 0 then CtBType[b] := t;
+  end;
+  CxtSubstFailed := failed; CxtWhy := why;
+end;
+
 function CxtMemberDecl(cls: Integer; const name: AnsiString): Integer;
 var i, b: Integer;
 begin
@@ -490,7 +513,7 @@ begin
   if Result >= 0 then Exit;
   CxtResolveInstanceBases(cls);
   for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
-    b := CxtClassOf(CtBType[CtListAt(CtDBases[cls], i)]);
+    b := CxtBaseClassOf(CtListAt(CtDBases[cls], i));
     if b >= 0 then Result := CxtMemberDecl(b, name);
     if Result >= 0 then Exit;
   end;
@@ -509,7 +532,7 @@ begin
   CxtResolveInstanceBases(cls);
   first := -1;
   for i := 0 to CtListLen(CtDBases[cls]) - 1 do begin
-    b := CxtClassOf(CtBType[CtListAt(CtDBases[cls], i)]);
+    b := CxtBaseClassOf(CtListAt(CtDBases[cls], i));
     if b < 0 then Continue;
     if CxtMemberAmbiguous(b, name) then begin Result := True; Exit; end;
     d := CxtMemberDecl(b, name);

@@ -1,0 +1,41 @@
+---
+slug: bug-cxx17-llvm-gvnhoist-df-iterator-operator-eq-not-viable
+track: C
+prio: 40
+type: bug
+status: backlog
+created: 2026-12-25
+owner: unassigned
+summary: "llvm GVNHoist.cpp: no viable operator== inside df_iterator::operator== (DepthFirstIterator.h:170)"
+---
+
+# GVNHoist.cpp: df_iterator's VisitStack == x.VisitStack has no viable operator==
+
+After the po_iterator fix (a base naming a member of an uninstantiated
+instance), lib/Transforms/Scalar/GVNHoist.cpp (and probably NewGVN.cpp,
+MemorySSA.cpp, MachineRegionInfo.cpp from the same old cluster) fails at
+llvm/ADT/DepthFirstIterator.h:170, `return VisitStack == x.VisitStack;`
+(SmallVector<std::pair<NodeRef, std::optional<ChildItTy>>, 8>).
+
+Each depth_first use of GVNHoist alone compiles: over
+PostDominatorTree::getNode (nullptr), over &F.getEntryBlock () (const
+BasicBlock *), idf_begin/idf_end over BasicBlock *, and depth_first of a
+DominatorTree * or DomTreeNode *. So it depends on what the unit
+instantiated before.
+
+Reduced (prefix bisection, then the include list): with the llvm flags,
+
+    #include "llvm/Analysis/IteratedDominanceFrontier.h"
+    #include "llvm/IR/CFG.h"
+    #include "llvm/IR/Function.h"
+    #include "llvm/ADT/DepthFirstIterator.h"
+    using namespace llvm;
+    int g(Function &F) { int n = 0; for (const BasicBlock *BB : depth_first(&F.getEntryBlock())) n += BB != nullptr; return n; }
+
+fails at DepthFirstIterator.h:170, and passes without the first include.
+That header (with GenericIteratedDominanceFrontier.h) specializes
+ChildrenGetterTy<BasicBlock, IsPostDom> and uses
+df_iterator/GraphTraits on BasicBlock first; GVNHoist.cpp's first failing
+prefix ends with GVNHoist::run (line 542).
+
+Found by claude-cxx, 2026-12-25.
