@@ -175,3 +175,31 @@ the next layer adds a base sized by its argument:
 with the repro's PVS / W / X over std::pair<VAC, VS> (scratchpad
 att2/m1.cpp): "cannot lay out class VC, which has bases". VC's base is
 built while sizeof (pair) does not fold, and is not built again.
+
+## The next layer, diagnosed (claude-cxx, 2026-12-25 late)
+
+With the model att2/m1.cpp (VC<T> : VB<SzT<T>>, SzT = conditional_t<sizeof
+(T) < 4, ...>, over std::pair<VAC, VS>), debug prints in CxsPrepClass
+show: VC's base resolves to a class VB<...> whose argument is still the
+alias specialization conditional_t<...> (ctkSpecial, CxtAliasOf >= 0).
+VB was instantiated keyed by an alias that did not fold, because sizeof
+(std::pair<VAC, VS>) was asked while that pair was itself being
+instantiated (VC is prepared from inside pair's noexcept evaluation).
+CxsPrepClass runs once per class (CxsPrepped), so VC's base is never
+built again, and its layout fails ("cannot lay out class VC, which has
+bases"). In llvm: SmallVectorTemplateCommon's base
+SmallVectorBase<SmallVectorSizeType<T>>, hence Attributor's lay-out
+error, Evaluator's "no viable mallocForGrow" (this->mallocForGrow
+through the wrong base instance) and probably GlobalOpt's crash.
+
+Two directions, neither tried:
+1. In CxsResolveT's ctkSpecial branch, do not instantiate a class
+   template while one of its type arguments is an alias specialization
+   that does not fold (leave the template-id, unmemoized), and let
+   CxsPrepClass / the layout resolve a still-special base again later
+   (CxsPrepped stops a second prep today).
+2. Let sizeof of a class still being instantiated succeed once all its
+   fields are cloned (pair's first and second come before its
+   constructors and their noexcept), so the alias folds in time.
+Either is a core change: needs the row, the llvm canaries
+(ConstantFolding, CodeGen/Analysis, Loads, SROA) and the harnesses.
