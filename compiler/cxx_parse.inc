@@ -1650,7 +1650,7 @@ end;
   template d: that base's type, which the base's injected class name
   denotes when d is named without arguments ([temp.local]/1); -1 }
 function CpInjectedBaseOf(cls, d, depth: Integer): Integer;
-var i, t: Integer;
+var i, t, sc: Integer;
 begin
   Result := -1;
   if (cls < 0) or (depth > 16) or (CtDBases[cls] < 0) then Exit;
@@ -1662,6 +1662,17 @@ begin
     if (t >= 0) and ((CtTKind[t] = ctkClass) or (CtTKind[t] = ctkSpecial)) and (CtTDecl[t] >= 0) and
        ((CtDKind[CtTDecl[t]] = cdkClass) or (CtDKind[CtTDecl[t]] = cdkUnion)) then
       Result := CpInjectedBaseOf(CtTDecl[t], d, depth + 1);
+    { through a base that is a specialization (`MapVector::operator[]` in
+      a class derived from SmallMapVector<K, V, 4>, itself derived from
+      MapVector<K, V>, llvm ScheduleDAGInstrs.cpp): its instance's bases }
+    if (Result < 0) and (t >= 0) and (CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) and
+       (CtTDecl[t] >= 0) and (CtDKind[CtTDecl[t]] = cdkTemplate) and
+       Assigned(CpSpecScopeHook) and not CpArgsDependent(CtTList[t]) then
+    begin
+      sc := CpSpecScopeHook(CtTDecl[t], CtTList[t]);
+      if (sc >= 0) and (CtSKind[sc] = cskClass) and (CtSOwner[sc] >= 0) and (CtSOwner[sc] <> cls) then
+        Result := CpInjectedBaseOf(CtSOwner[sc], d, depth + 1);
+    end;
     if Result >= 0 then Exit;
   end;
 end;
