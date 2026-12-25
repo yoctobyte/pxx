@@ -4802,6 +4802,14 @@ var sym: Integer;
 begin
   Result := n;
   asgn := -1;
+  { `while chunk := tuple(..)`: bound by the program itself }
+  if (n >= 0) and (ASTKind[n] = AN_COMMA) and (ASTLeft[n] >= 0) and (ASTRight[n] >= 0) then
+    if (ASTKind[ASTLeft[n]] = AN_ASSIGN) and (ASTKind[ASTRight[n]] = AN_IDENT) then
+    begin
+      asgn := ASTLeft[n];
+      Result := ASTRight[n];
+      Exit;
+    end;
   if not PyCallYieldsOwnedObj(n) then Exit;
   sym := AllocVar(PyHiddenName('opnd'), tyClass);
   PyNoteDelTemp(sym);

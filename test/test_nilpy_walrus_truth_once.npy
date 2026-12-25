@@ -1,0 +1,59 @@
+# if c := list(..): the call runs once
+def go(it):
+    it = iter(it)
+    while c := next(it, None): yield c
+print(list(go([1, 2, 3, 4])))
+import itertools
+def go(it):
+    it = iter(it)
+    while c := tuple(itertools.islice(it, 2)): yield c
+print(list(go([1, 2, 3, 4])))
+import itertools
+def go(it):
+    it = iter(it)
+    while True:
+        c = tuple(itertools.islice(it, 2))
+        if not c: break
+        yield c
+print(list(go([1, 2, 3, 4])))
+import itertools
+def go(it):
+    while c := tuple(itertools.islice(it, 2)): yield c
+print(list(go(iter([1, 2, 3, 4]))))
+def f(x): print("f", x); return tuple(x)
+def go(it):
+    n = 0
+    while c := tuple(f([1, 2]) if n < 2 else ()):
+        n += 1
+        yield c
+print(list(go(1)))
+def f(x): print("f", x); return tuple(x)
+def go():
+    n = 0
+    while c := tuple(f([1, 2]) if n < 2 else ()):
+        n += 1
+        print(c)
+go()
+def f(x): print("f", x); return list(x)
+def go():
+    n = 0
+    while c := list(f([1, 2]) if n < 2 else ()):
+        n += 1
+        yield c
+print(*go())
+def f(x): print("f", x); return list(x)
+def go():
+    if c := tuple(f([1, 2])): yield c
+print(*go())
+def f(x): print("f", x); return list(x)
+def d(x): print("d", x); return dict.fromkeys(x)
+if not (c := list(f([1]))): print("no")
+print(c)
+while not (c := list(f([]))): print("empty"); break
+e = (g := d("ab")) and len(g); print(e)
+e = (g := d("")) or 5; print(e, bool(h := d("x")), h)
+print("y" if (k := f([0])) else "n", k, [z for z in range(2) if (w := f([z]))], w)
+assert (k := f([2])), "m"
+print(any(v for q in ([], [1]) if (v := f(q))), not (v := d("")), v)
+if (m := f([])) or (m := f([3])): print(m)
+

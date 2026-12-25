@@ -4103,7 +4103,7 @@ begin
 end;
 
 { The step routine of a generator takes SL_MAX_PARAMS values and no star. One
-  that needs more, its captures counted, gets them in a tuple:
+  that needs more, or that is a value with captures (`return go`), its captures counted, gets them in a tuple:
 
     def g(a, *b):                  def _pxxgw_1(_pxxa):
         yield a, b, c      ->          (a, b, c) = _pxxa
@@ -4198,6 +4198,17 @@ begin
         vals[nv] := w;
         Inc(nv);
       end;
+    { one that reads names of the def around it, and is handed on: its step
+      routine is no value }
+    if (nv > np) and not meth and not star then
+    begin
+      f := PySubOuter(g, lo);
+      if PySubDecorated(g, lo) <> g then star := True
+      else if f >= 0 then
+        for k := PySubBody(f) to PyNcEnd(f) - 1 do
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind <> tkLParen) and
+             not (Tokens[k - 1].Kind in [tkDot, tkFunction]) and PyNcIs(k, PyLexTokText(g + 1)) then star := True;
+    end;
     if (nv >= MAXV) or not (star or (nv > SL_MAX_PARAMS)) then Continue;
     Inc(n);
     line := Tokens[g].Line;

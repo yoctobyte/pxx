@@ -1,0 +1,131 @@
+# a def that yields and reads names of the def around it, returned
+import functools
+def pipe_0(*st): return lambda src: functools.reduce(lambda acc, s: s(acc), st, src)
+print(pipe_0(lambda x: x + 1, lambda x: x * 2)(3))
+import functools
+def pipe_1(*st): return lambda src: functools.reduce(lambda acc, s: s(acc), st, src)
+print(list(pipe_1(lambda xs: [x * x for x in xs])(range(4))))
+import functools
+def pipe_2(*st): return lambda src: functools.reduce(lambda acc, s: s(acc), st, src)
+print(list(pipe_2(lambda xs: (x * x for x in xs))(range(4))))
+f = lambda xs: (x * x for x in xs)
+print(list(f(range(4))))
+f = lambda xs: filter(lambda v: v % 3, xs)
+print(list(f(range(4))))
+g = lambda xs: map(lambda v: v % 3, xs)
+print(list(g(x for x in range(4))))
+import itertools
+def batched_5(n):
+    def go(it):
+        it = iter(it)
+        while chunk := tuple(itertools.islice(it, n)): yield chunk
+    return go
+print(list(batched_5(3)(range(10))))
+print(list(batched_5(3)(x for x in range(10))))
+print(list(batched_5(3)(filter(lambda v: v % 3, range(10)))))
+import functools
+def pipe_6(*st): return lambda src: functools.reduce(lambda acc, s: s(acc), st, src)
+def g(n):
+    def go(it): yield from it
+    return go
+print(list(pipe_6(g(2))(range(4))))
+import functools
+def pipe_7(*st): return lambda src: functools.reduce(lambda acc, s: s(acc), st, src)
+print(list(pipe_7(lambda xs: (x * x for x in xs), lambda xs: filter(lambda v: v % 3, xs))(range(4))))
+def b(n):
+    def go(it):
+        it = iter(it)
+        while (c := next(it, None)) is not None: yield c + n
+    return go
+print(list(b(3)(range(4))))
+def b(n):
+    def go(it):
+        it = iter(it)
+        yield n
+        yield next(it)
+    return go
+print(list(b(3)(range(4))))
+def b(n):
+    def go(it):
+        it = 5
+        yield n
+        yield it
+    return go
+print(list(b(3)(range(4))))
+def b(n):
+    def go(it):
+        k = iter(it)
+        yield n
+        yield next(k)
+    return go
+print(list(b(3)(range(4))))
+def go(it):
+    it = iter(it)
+    yield next(it)
+print(list(go(range(4))))
+def b(n):
+    def go(it):
+        c = tuple(it)
+        yield c
+        yield n
+    return go
+print(list(b(3)(range(4))))
+import itertools
+def b(n):
+    def go(it):
+        c = tuple(itertools.islice(it, n))
+        yield c
+    return go
+print(list(b(3)(range(4))))
+def b(n):
+    def go(it):
+        while c := it: yield c; it = 0
+        yield n
+    return go
+print(list(b(3)(4)))
+def b(n):
+    def go(*a):
+        yield n
+    return go
+print(list(b(3)(1)))
+def b(n):
+    def go(*a, **k):
+        yield n
+    return go
+print(list(b(3)(1)))
+def b(n):
+    def go(*a, **k):
+        yield n
+        yield 3
+    return go
+g = b(3)
+print(list(g(1)))
+def b(n):
+    def go():
+        yield n
+    f = go
+    return list(f())
+print(b(3))
+def b(n):
+    def go():
+        yield 3
+    return go
+print(list(b(3)()))
+def b(n):
+    def go():
+        yield len(n)
+    return go
+print(list(b("abc")()))
+import functools
+def deco_22(fn):
+    @functools.wraps(fn)
+    def inner(*a, **k):
+        yield "in"
+        yield from fn(*a, **k)
+    return inner
+@deco_22
+def two_22(x):
+    yield x
+    yield x * 2
+print(list(two_22(4)), two_22.__name__)
+
