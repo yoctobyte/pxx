@@ -1867,6 +1867,14 @@ begin
     as the bound one: two retains and one release on the receiver's hidden
     Variant temp, not on the result.
     bug-n-a-method-result-that-rides-the-variant-carrier-leaks-a-reference-per-call }
+  if ASTNodeIsCall(astNode) and (Integer(ASTIVal[astNode]) >= 0) and
+     (Integer(ASTIVal[astNode]) < ProcCount) and
+     (ProcRetFixedArrBytes[Integer(ASTIVal[astNode])] > 0) then
+  begin
+    { a whole array; its element kind alone said "one string" and crashed }
+    if IRArrayResultToTemp(astNode, irNode, dmStore) >= 0 then IRDropManagedResult := dmStore;
+    Exit;
+  end;
   if dmRet = tyAnsiString then
   begin
     dmTmp := AllocVar('', tyAnsiString);
@@ -6317,6 +6325,35 @@ begin
   else ASTSOffset[node] := 0;
 end;
 
+function HandleArrayElem(node: Integer; var rec: Integer): Boolean;
+{ Is `node` a whole FIXED array of dynamic arrays? `rec` is then its element as
+  a record (HandleElemRec). }
+var fi, br, cap: Integer; fname: AnsiString;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  { a row of one }
+  if (ASTKind[node] = AN_INDEX) and (ASTNDRowSubs[node] > 0) then node := ASTLeft[node];
+  if (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) then
+  begin
+    br := SymHandleElemRec(ASTIVal[node]);
+    if br <> REC_NONE then begin rec := br; Result := True; end;
+  end
+  else if ASTKind[node] = AN_FIELD then
+  begin
+    br := ResolveNodeRec(ASTLeft[node]);
+    if br < REC_UCLASS_BASE then Exit;
+    fname := GetASTIdentName(node);
+    fi := FindUField(br - REC_UCLASS_BASE, fname);
+    if fi < 0 then Exit;
+    if (UFldArrLen[fi] < 0) or (UFldElemDynDepth[fi] <= 0) then Exit;
+    cap := 0;
+    if TypeIsFrozenString(IntToTypeKind(UFldTk[fi])) then cap := UFldStrCap[fi];
+    rec := HandleElemRec(IntToTypeKind(UFldTk[fi]), UFldRec_[fi], UFldElemDynDepth[fi], cap);
+    Result := True;
+  end;
+end;
+
 procedure IRStoreRowList(rowNode, listNode: Integer; elemTk: TTypeKind);
 { `row := (e0, e1, ...)` for a fixed array inside a dynamic one: one store per
   element. A nested list is one more dimension, or a dynamic array when that is
@@ -7407,9 +7444,8 @@ begin
     open-array temp -- the callee saw a nil handle for m[1] and Length(m[1])
     was 0 where fpc said 1.
     bug-p-open-array-of-a-named-dynamic-array-reads-garbage }
-  if (ASTKind[argAST] = AN_IDENT) and (Integer(ASTIVal[argAST]) >= 0) and
-     (SymElemDynDepth[ASTIVal[argAST]] > 0) then
-    elemSz := TARGET_PTR_SIZE;
+  if HandleArrayElem(argAST, elemRec) then
+  begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; end;
   { cnt = 0 is left ALIVE deliberately: a zero-length static array was accepted
     by the two blocks this replaced (their test was `ArrLen >= 0`), and turning
     it into "not an array source" here would silently re-route it to the scalar
@@ -7462,9 +7498,24 @@ begin
     Result := True;
     Exit;
   end;
+  if (ASTKind[n] = AN_INDEX) and (ASTNDRowSubs[n] > 0) then
+  begin
+    { a sub-array of two or more dimensions: `c[1]` of a 3-D array }
+    if not NDRowSourceInfo(n, cnt, elemTk, elemRec) then Exit;
+    if HandleArrayElem(n, elemRec) then
+    begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; end
+    else if (ASTKind[ASTLeft[n]] = AN_IDENT) or (ASTKind[ASTLeft[n]] = AN_FIELD) then
+      elemSz := ArrayElemByteSize(ASTLeft[n])
+    else if TypeIsFrozenString(elemTk) then Exit
+    else elemSz := TypeStorageSize(elemTk, elemRec);
+    Result := (cnt > 0) and (elemSz > 0);
+    Exit;
+  end;
   if not NodeArrShape(n) then Exit;
   cnt := 1;
   for d := 0 to NDInfoNDims - 1 do cnt := cnt * NDInfoSpan[d];
+  if HandleArrayElem(n, elemRec) then
+  begin elemTk := tyRecord; elemSz := TARGET_PTR_SIZE; Result := cnt > 0; Exit; end;
   elemTk := IntToTypeKind(NDInfoElemTk);
   elemRec := NDInfoElemRec;
   if elemTk = tyUnknown then Exit;
@@ -9140,6 +9191,12 @@ begin
     helper — kept in a helper historically to dodge a codegen landmine where the
     nested indexing expressions below lost sign-extension inside this large hot
     function; re-testing whether the sign-extension fixes this cycle cured it.) }
+  if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
+  begin
+    caCount := IRArrayResultToTemp(argAST, -1, caElemSz);
+    if caCount >= 0 then argAST := caCount;
+  end;
   { `var a: T5` and `const a: T5` need no length header: they get the array
     itself, so both sides see each other's writes during the call.
     bug-a-a-var-parameter-of-a-fixed-array-type-is-a-copy-during-the-call }
@@ -12303,6 +12360,80 @@ end;
   baseKind: as ManagedElemKind answers it — 1 = AnsiString elements, 3 = record
   elements (walked via elemRec's layout descriptor), 4 = COM interface elements.
   Returns the IR_COPY_REC node (the statement's value). }
+function IRMoveArrayResult(dstAST, callIR, count, elemSize, baseKind, elemRec: Integer): Integer;
+{ `a := MkArr(..)` with managed elements: the result's references move into `a`,
+  whose own must go first -- after the call, which may still read them. }
+var srcTmp, dstTmp, f, l, p, c: Integer;
+begin
+  srcTmp := AllocVar('', tyPointer);
+  IRAppend(IR_STORE_SYM, srcTmp, callIR, -1, 0, Ord(tyPointer));
+  dstTmp := AllocVar('', tyPointer);
+  IRAppend(IR_STORE_SYM, dstTmp, IRLowerDestAddress(dstAST), -1, 0, Ord(tyPointer));
+  p := FindProc('PXXArrayReleaseImmediate');
+  if p < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
+  f := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, dstTmp, -1, -1, 0, Ord(tyPointer)),
+         -1, -1, 0, Ord(tyPointer));
+  l := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, count, Ord(tyInteger)),
+         -1, -1, 0, Ord(tyInteger));
+  IRB[f] := l;
+  c := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, baseKind, Ord(tyInteger)),
+         -1, -1, 0, Ord(tyInteger));
+  IRB[l] := c;
+  if baseKind = 3 then
+    IRB[c] := IRAppend(IR_ARG,
+                IRAppend(IR_CONST_DATA, -1, -1, -1,
+                  -(RECORD_RTTI_DATAREF_BASE + (elemRec - REC_UCLASS_BASE)), Ord(tyPointer)),
+                -1, -1, 0, Ord(tyPointer))
+  else
+    IRB[c] := IRAppend(IR_ARG,
+                IRAppend(IR_CONST_INT, -1, -1, -1, elemSize * Ord(baseKind in [5, 6]) +
+                  (elemRec - REC_UCLASS_BASE) * Ord(baseKind = 4), Ord(tyPointer)),
+                -1, -1, 0, Ord(tyPointer));
+  c := IRAppendCall(p, f, -1, Ord(tyNativeInt));
+  IRIVal[c] := 1;
+  Result := IRAppend(IR_COPY_REC,
+    IRAppend(IR_LOAD_SYM, dstTmp, -1, -1, 0, Ord(tyPointer)),
+    IRAppend(IR_LOAD_SYM, srcTmp, -1, -1, 0, Ord(tyPointer)),
+    -1, count * elemSize, Ord(tyRecord));
+end;
+
+function IRManagedArrayFromCall(dstAST, callAST, count, elemSize, baseKind, elemRec: Integer): Integer;
+begin
+  Result := IRMoveArrayResult(dstAST, IRLowerAST(callAST), count, elemSize, baseKind, elemRec);
+end;
+
+function IRArrayResultToTemp(callAST, callIR: Integer; var storeOut: Integer): Integer;
+{ The fixed array a call returned, moved into a temp that owns its references:
+  scope exit releases them, the next trip of a loop releases the previous ones.
+  callIR < 0: lower the call here. The temp's AN_IDENT, or -1 when the elements
+  own nothing. bug-a-a-local-fixed-array-of-dynamic-arrays-is-never-released }
+var p, ai, sym, rec, svRec, svCap: Integer; tk: TTypeKind;
+begin
+  Result := -1; storeOut := -1;
+  if CProgramMode or not ASTNodeIsCall(callAST) then Exit;
+  p := ASTIVal[callAST];
+  if (p < 0) or (p >= ProcCount) then Exit;
+  ai := ProcRetArrAi[p];
+  if (ai < 0) or (ProcRetFixedArrBytes[p] <= 0) then Exit;
+  if ArrTypeIsDyn[ai] then Exit;
+  tk := IntToTypeKind(ArrTypeElemTk[ai]);
+  if (ArrTypeElemDynDepth[ai] = 0) and (ManagedElemKind(Ord(tk), ArrTypeElemRec[ai]) = 0) then Exit;
+  svRec := LastTypeRecId; svCap := LastTypeStrCap;
+  LastTypeRecId := ArrTypeElemRec[ai];
+  LastTypeStrCap := ArrTypeElemStrCap[ai];
+  LastTypeElemDynDepth := ArrTypeElemDynDepth[ai];
+  sym := AllocArray('', tk, ArrTypeLo[ai], ArrTypeHi[ai]);
+  LastTypeElemDynDepth := 0;
+  LastTypeRecId := svRec; LastTypeStrCap := svCap;
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := sym; ASTTk[Result] := Ord(tk);
+  rec := ArrTypeElemRec[ai];
+  if ArrTypeElemDynDepth[ai] > 0 then begin tk := tyRecord; rec := SymHandleElemRec(sym); end;
+  if callIR < 0 then callIR := IRLowerAST(callAST);
+  storeOut := IRMoveArrayResult(Result, callIR, Syms[sym].ArrLen,
+                ProcRetFixedArrBytes[p] div Syms[sym].ArrLen, ManagedElemKind(Ord(tk), rec), rec);
+end;
+
 function IRManagedArrayCopy(dstAST, srcAST, count, elemSize, baseKind, elemRec: Integer): Integer;
 var maSrcTmp, maDstTmp, maFirst, maLast, maArg, maProc, maCall, kindRef: Integer;
 
@@ -14146,6 +14277,11 @@ begin
         item := ASTRight[item];
       end;
 
+      { In a routine-local initialiser the temp must be empty after the store:
+        the body is compiled next, and its start sets every unnamed temp to nil
+        -- the list leaked on each call.
+        bug-a-a-local-fixed-array-of-dynamic-arrays-is-never-released }
+      if RcSuppressAssign then DynResultTempSym := vrTmp;
       Result := IRAppend(IR_LEA, vrTmp, -1, -1, 0, Ord(tyPointer));
     end;
 
@@ -19577,7 +19713,11 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         right := IRLowerAST(ASTRight[node]);
         Result := IRAppend(IR_SET_COPY, leftAddr, right, -1, 0, Ord(tySet));
       end
-      else if (ASTKind[ASTLeft[node]] = AN_DEREF) and rhsIsLValue and not CProgramMode and
+      else if ((ASTKind[ASTLeft[node]] = AN_DEREF) or
+               { ...and `m[0] := m[1]`, a row of a multi-dimensional array: the same.
+                 bug-p-a-row-assignment-in-a-multi-dimensional-array-copies-one-element }
+               ((ASTKind[ASTLeft[node]] = AN_INDEX) and (ASTNDRowSubs[ASTLeft[node]] > 0))) and
+              rhsIsLValue and not CProgramMode and
               (NodeDynDepth(ASTLeft[node]) = 0) and
               FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize) then
       begin
@@ -19596,6 +19736,14 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           Result := IRAppend(IR_COPY_REC, leftAddr, right, -1, faCnt * elemSize, Ord(tyRecord));
         end;
       end
+      else if (not CProgramMode) and ASTNodeIsCall(ASTRight[node]) and
+              (ASTIVal[ASTRight[node]] >= 0) and (ASTIVal[ASTRight[node]] < ProcCount) and
+              (ProcRetFixedArrBytes[ASTIVal[ASTRight[node]]] > 0) and
+              FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize) and
+              (faCnt * elemSize = ProcRetFixedArrBytes[ASTIVal[ASTRight[node]]]) and
+              (ManagedElemKind(Ord(faElTk), faElRec) <> 0) then
+        Result := IRManagedArrayFromCall(ASTLeft[node], ASTRight[node], faCnt, elemSize,
+                                         ManagedElemKind(Ord(faElTk), faElRec), faElRec)
       else if (ASTKind[ASTLeft[node]] in [AN_DEREF, AN_FIELD, AN_INDEX]) and not CProgramMode and
               ASTNodeIsCall(ASTRight[node]) and
               (ASTIVal[ASTRight[node]] >= 0) and (ASTIVal[ASTRight[node]] < ProcCount) and
@@ -19671,6 +19819,12 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                            ProcRetFixedArrBytes[ASTIVal[ASTRight[node]]],
                            Ord(tyRecord));
       end
+      else if rhsIsLValue and not CProgramMode and HandleArrayElem(ASTLeft[node], faElRec) and
+              FixedArrayNodeInfo(ASTLeft[node], faCnt, faElTk, faElRec, elemSize) then
+        { `b := a`, both a fixed array of dynamic arrays: it moved one element's
+          width and counted nothing }
+        Result := IRManagedArrayCopy(ASTLeft[node], ASTRight[node], faCnt, elemSize,
+                                     ManagedElemKind(Ord(faElTk), faElRec), faElRec)
       else if (ASTKind[ASTLeft[node]] = AN_IDENT) and
               (ASTIVal[ASTLeft[node]] >= 0) and
               Syms[ASTIVal[ASTLeft[node]]].IsArray and
@@ -21365,6 +21519,9 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
              below are lvalues too and would be redundant here -- they are left
              to do their existing job for the parameter case. }
            ((cpi < 0) and (-cpi = Ord(tkLength)) and (pathIdx = 0) and
+            { not `Length(F(i)[1])` of a dynamic array of strings: `value` is
+              the address of its own temp by now }
+            (NodeDynDepth(ASTLeft[item]) = 0) and
             (IntToTypeKind(ASTTk[ASTLeft[item]]) = tyAnsiString))) and
           (ASTKind[ASTLeft[item]] <> AN_IDENT) and
           (ASTKind[ASTLeft[item]] <> AN_FIELD) and

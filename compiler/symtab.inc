@@ -18081,7 +18081,7 @@ begin
     Result := True
   else if Syms[i].TypeKind = tyVariant then
     Result := True
-  else if Syms[i].IsArray and (Syms[i].ArrLen = -1) then
+  else if Syms[i].IsArray and ((Syms[i].ArrLen = -1) or (SymElemDynDepth[i] > 0)) then
     Result := True
   else if SymIsComInterface(i) then
     Result := True
@@ -18388,10 +18388,59 @@ end;
   GetOrAllocSymRTTI is deliberately left to the emitter: it ALLOCATES, and a
   classifier that a caller may consult without emitting must not have side
   effects. }
+function HandleElemRec(tk: TTypeKind; rec, depth, strCap: Integer): Integer;
+{ The element of a FIXED array of dynamic arrays (`array[0..1] of TDyn`), as a
+  record: one field, the handle. The copy, retain and release of a run of
+  managed records then serve such an array too, with this record's descriptor.
+  bug-a-a-local-fixed-array-of-dynamic-arrays-is-never-released }
+var ci, fi: Integer;
+begin
+  if rec < 0 then rec := REC_NONE;
+  for ci := 0 to UClsCount - 1 do
+    if UClsIsRowWrap[ci] and (UClsFCount[ci] = 1) then
+    begin
+      fi := UClsFBase[ci];
+      if (UFldArrLen[fi] = -1) and (UFldTk[fi] = Ord(tk)) and (UFldRec_[fi] = rec) and
+         (UFldDynDepth[fi] = depth) and (UFldStrCap[fi] = strCap) then
+      begin Result := REC_UCLASS_BASE + ci; Exit; end;
+    end;
+  ci := AddUClass(TokCharsAppend('$row'), 4);
+  UClsIsRecord[ci] := True;
+  UClsIsRowWrap[ci] := True;
+  UClsSize_[ci] := TARGET_PTR_SIZE;
+  UClsAlign[ci] := TARGET_PTR_SIZE;
+  AddUField(ci, UClsNOff[ci], 4, 0, Ord(tk), rec);
+  fi := UFldCount - 1;
+  UFldIsArray[fi] := True;
+  UFldArrLen[fi] := -1;
+  UFldDynDepth[fi] := depth;
+  UFldStrCap[fi] := strCap;
+  Result := REC_UCLASS_BASE + ci;
+end;
+
+function SymHandleElemRec(i: Integer): Integer;
+{ HandleElemRec of a symbol that is such an array, else REC_NONE }
+var cap: Integer;
+begin
+  Result := REC_NONE;
+  if not Syms[i].IsArray or (Syms[i].ArrLen < 0) or (SymElemDynDepth[i] <= 0) then Exit;
+  cap := 0;
+  if TypeIsFrozenString(Syms[i].ElemType) then cap := SymStrCap[i];
+  Result := HandleElemRec(Syms[i].ElemType, Syms[i].ElemRecName, SymElemDynDepth[i], cap);
+end;
+
 function ScopeExitReleaseAction(i: Integer; var a1, a2, a3: Integer): Integer;
 var mek: Integer;
 begin
   a1 := 0; a2 := 0; a3 := 0;
+  if Syms[i].IsArray and (Syms[i].ArrLen >= 0) and (SymElemDynDepth[i] > 0) then
+  begin
+    a1 := Syms[i].ArrLen;
+    a2 := ManagedElemKind(Ord(tyRecord), SymHandleElemRec(i));
+    a3 := SymHandleElemRec(i) - REC_UCLASS_BASE;
+    ScopeExitReleaseAction := SXR_ARRIMM;
+    Exit;
+  end;
   if SymIsComInterface(i) then
   begin
     a1 := SymTR[i].RecId - REC_UCLASS_BASE;
@@ -18503,12 +18552,12 @@ begin
         procIdx := FindProc('PXXArrayReleaseImmediate');
         if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
         x64_lea_reg_mem(8, rRDI, rRBP, Syms[i].Offset, True);   { rdi = &arr }
-        x64_mov_reg_imm(8, rRSI, Syms[i].ArrLen);               { rsi = count }
-        mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+        x64_mov_reg_imm(8, rRSI, a1);               { rsi = count }
+        mek := a2;
         x64_mov_reg_imm(8, rRDX, mek);                          { baseKind }
         if mek = 3 then
           EmitAsmX64(['mov rcx, @data',
-            -(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE))])
+            -(RECORD_RTTI_DATAREF_BASE + a3)])
         else
           { kinds 1, 4, 5 and 6: the fourth argument is an immediate, not an
             address — 0 for a string element, the interface id for kind 4, and
@@ -18520,7 +18569,7 @@ begin
             `array[0..7] of Variant` given 8 heap-tier payloads per call over
             2000 calls reports live=4, flat; a restriction to 1 and 4 would
             have leaked 8 per call. }
-          x64_mov_reg_imm(8, rRCX, ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+          x64_mov_reg_imm(8, rRCX, a3);
         EmitCallProc(procIdx);
       end
       else if act = SXR_STR then

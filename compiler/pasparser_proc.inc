@@ -3991,7 +3991,9 @@ begin
         LastTypeStrCap := ArrTypeElemStrCap[retArrAi];
         if ArrTypeStrElemTk[retArrAi] <> 0 then
           LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[retArrAi]);
+      LastTypeElemDynDepth := ArrTypeElemDynDepth[retArrAi];   { elements are dynamic arrays }
       idx := AllocArray('Result', retType, ArrTypeLo[retArrAi], ArrTypeHi[retArrAi]);
+      LastTypeElemDynDepth := 0;
       SymElemProcSig[idx] := ArrTypeElemProcSig[retArrAi];
       Syms[idx].Kind := skLocal;
       if ArrTypeNDims[retArrAi] >= 2 then
@@ -4010,7 +4012,9 @@ begin
         only for scalars: `array[0..2] of string[8]` copied 3*8 of a 3*(2+8)
         slot run and came back blank, and a record element copied one pointer's
         worth. Same elemSize rule as the whole-static-array copy in ir.inc. }
-      if retType = tyRecord then
+      if SymElemDynDepth[idx] > 0 then
+        sz := TARGET_PTR_SIZE
+      else if retType = tyRecord then
         sz := RecSize(Syms[idx].ElemRecName)
       else if TypeIsFrozenString(retType) then
         sz := FrozenStrSlotSize(retType, SymStrCap[idx])

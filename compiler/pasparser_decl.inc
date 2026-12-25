@@ -2391,6 +2391,7 @@ begin
           VDArrLo := 0; VDArrHi := flatLen - 1;
           VDElemTk := IntToTypeKind(ArrTypeElemTk[ai]);
           VDElemEnumId := ArrTypeElemEnumId[ai];
+          VDElemDynDepth := ArrTypeElemDynDepth[ai];
           LastTypeRecId := ArrTypeElemRec[ai];
           LoadPointeeFromArrType(ai);
           VDTk := VDElemTk;
@@ -6813,8 +6814,9 @@ begin
           fSem := LastTypeSemId;
         end;
       end
-      else if (fElemAi >= 0) and (not ArrTypeIsDyn[fElemAi]) and (ArrTypeElemDynDepth[fElemAi] = 0) then
+      else if (fElemAi >= 0) and (not ArrTypeIsDyn[fElemAi]) then
       begin
+        fElemDyn := ArrTypeElemDynDepth[fElemAi];
         ArrTypeDimList(fElemAi);
         for tdi := 0 to ArrDimListCnt - 1 do
         begin
@@ -7661,6 +7663,8 @@ begin
         decl stores 0..prod(spans)-1), so this byte count covers both. }
       retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) *
                           TypeSlotSize(IntToTypeKind(ArrTypeElemTk[paramAi]));
+      if ArrTypeElemDynDepth[paramAi] > 0 then
+        retFixedArrBytes := (ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1) * TARGET_PTR_SIZE;
     end;
     if (retArrAi >= 0) and (not retIsDynArr) then
     begin
@@ -10753,6 +10757,7 @@ begin
             end;
             aElemTk := IntToTypeKind(ArrTypeElemTk[fAi]);
             aElemEnumId := ArrTypeElemEnumId[fAi];
+            aElemDynDepth := ArrTypeElemDynDepth[fAi];
             LastTypeRecId := ArrTypeElemRec[fAi];
             LoadPointeeFromArrType(fAi);
             Next;   { consume the named array type }

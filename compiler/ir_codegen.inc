@@ -18559,18 +18559,18 @@ begin
             if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
             EmitB($8D); EmitB($85); EmitI32(Syms[i].Offset);   { lea eax, [ebp+off] }
             EmitB($50);                                        { push arg0 = &arr }
-            EmitB($68); EmitI32(Syms[i].ArrLen);               { push arg1 = count }
-            mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+            EmitB($68); EmitI32(a1);               { push arg1 = count }
+            mek := a2;
             EmitB($68); EmitI32(mek);                          { push arg2 = baseKind }
             if mek = 3 then
             begin
-              EmitPushDataAddr(-(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE)));
+              EmitPushDataAddr(-(RECORD_RTTI_DATAREF_BASE + a3));
             end
             else
             begin  { kinds 1/4/5/6: immediate — 0, the interface id, or the
                      element stride. Said "kinds 1/4" until 2026-09-01; the
                      sibling of this arm in symtab.inc carries the measurement. }
-              EmitB($68); EmitI32(ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+              EmitB($68); EmitI32(a3);
             end;
             EmitCallProc(procIdx);
             EmitB($81); EmitB($C4); EmitI32(16);               { add esp, 16 }
@@ -18772,14 +18772,14 @@ begin
           if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
           EmitLoadImmArm32(0, Syms[i].Offset);
           EmitI32($E08B0000);                          { add r0, fp, r0 = &arr }
-          EmitLoadImmArm32(1, Syms[i].ArrLen);         { r1 = count }
-          mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+          EmitLoadImmArm32(1, a1);         { r1 = count }
+          mek := a2;
           EmitLoadImmArm32(2, mek);                    { r2 = baseKind }
           if mek = 3 then
             EmitLoadDataRefArm32(3,
-              -(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE)))
+              -(RECORD_RTTI_DATAREF_BASE + a3))
           else  { kinds 1/4: immediate — 0, or the interface id }
-            EmitLoadImmArm32(3, ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+            EmitLoadImmArm32(3, a3);
           EmitCallProc(procIdx);
         end
         else if SymReleasedAtScopeExit(i) and (i <> retSymIdx) and
@@ -18991,14 +18991,14 @@ begin
             bug-a-local-static-array-of-string-never-released-at-scope-exit }
           EmitLoadImmA64(9, Syms[i].Offset);
           EmitI32($8B0903A0);                      { add x0, x29, x9 = &arr }
-          EmitLoadImmA64(1, Syms[i].ArrLen);       { x1 = count }
-          mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+          EmitLoadImmA64(1, a1);       { x1 = count }
+          mek := a2;
           EmitLoadImmA64(2, mek);                  { x2 = baseKind }
           if mek = 3 then
             EmitLoadDataRefA64(3,
-              -(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE)))
+              -(RECORD_RTTI_DATAREF_BASE + a3))
           else  { kinds 1/4: immediate — 0, or the interface id }
-            EmitLoadImmA64(3, ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+            EmitLoadImmA64(3, a3);
           procIdx := FindProc('PXXArrayReleaseImmediate');
           if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
           EmitCallProc(procIdx);
@@ -19190,15 +19190,15 @@ begin
           procIdx := FindProc('PXXArrayReleaseImmediate');
           if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
           EmitSlotAddrXtensa(XtensaArgRegN(0), i);       { arg0 = &arr }
-          EmitLoadConstXtensa(XtensaArgRegN(1), Syms[i].ArrLen);
-          mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+          EmitLoadConstXtensa(XtensaArgRegN(1), a1);
+          mek := a2;
           EmitLoadConstXtensa(XtensaArgRegN(2), mek);
           if mek = 3 then
             EmitLoadDataRefXtensa(XtensaArgRegN(3),
-              -(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE)))
+              -(RECORD_RTTI_DATAREF_BASE + a3))
           else  { kinds 1/4: immediate — 0, or the interface id }
             EmitLoadConstXtensa(XtensaArgRegN(3),
-              ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+              a3);
           EmitCallProc(procIdx);
         end
         else if SymReleasedAtScopeExit(i) and (i <> retSymIdx) and
@@ -19387,14 +19387,14 @@ begin
           procIdx := FindProc('PXXArrayReleaseImmediate');
           if procIdx < 0 then Error('compiler error: PXXArrayReleaseImmediate not found');
           EmitSlotAddrRISCV32(reg_a0, i);        { a0 = &arr }
-          EmitLoadImmRISCV32(reg_a1, Syms[i].ArrLen);
-          mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+          EmitLoadImmRISCV32(reg_a1, a1);
+          mek := a2;
           EmitLoadImmRISCV32(reg_a2, mek);
           if mek = 3 then
             EmitLoadDataRefRISCV32(reg_a3,
-              -(RECORD_RTTI_DATAREF_BASE + (SymTR[i].ElemRec - REC_UCLASS_BASE)))
+              -(RECORD_RTTI_DATAREF_BASE + a3))
           else  { kinds 1/4: immediate — 0, or the interface id }
-            EmitLoadImmRISCV32(reg_a3, ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+            EmitLoadImmRISCV32(reg_a3, a3);
           EmitCallProc(procIdx);
         end
         else if SymReleasedAtScopeExit(i) and (i <> retSymIdx) and

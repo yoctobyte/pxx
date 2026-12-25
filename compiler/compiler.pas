@@ -97,6 +97,8 @@ function NodeProcSlotSig(node: Integer): Integer; forward;   { real body in ir.i
 function PyProcIsNilPyDef(pi: Integer): Boolean; forward;   { real body in rtti_emit.inc, which is included AFTER pyparser.inc; the callable-value wrapper (PyCallableValueArity, PyCopyPascalDefaultsToWrapper, the box's signature pick) asks it. Moved here from rtti_emit.inc's own forward, since FPC refuses a second one }
 function PyProcHasSig(pi: Integer): Boolean; forward;
 function FrozenStrElemCapOf(base: Integer): Integer; forward;   { real body in ir.inc; SetLength's frozen-string clamp (pasparser_stmt.inc, FrozenSetLenCap) asks it for an array element's N }
+function IRArrayResultToTemp(callAST, callIR: Integer; var storeOut: Integer): Integer; forward;   { real body in ir.inc }
+function TokCharsAppend(const s: AnsiString): Integer; forward;   { real body in pasparser_class.inc }
 function RowNeedsWrap(tk: TTypeKind; rec: Integer): Boolean; forward;   { real body in pasparser_decl.inc }
 function ArgKindOf(node: Integer): TTypeKind; forward;   { real body in pasparser_lval.inc }
 function NodeDynElemRowLen(node: Integer): Integer; forward;

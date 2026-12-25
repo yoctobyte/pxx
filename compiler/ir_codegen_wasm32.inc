@@ -7506,15 +7506,15 @@ begin
           hpK := WasmWriteHelper('PXXArrayReleaseImmediate');
           if hpK >= 0 then
           begin
-            mek := ManagedElemKind(Ord(Syms[i].TypeKind), SymTR[i].ElemRec);
+            mek := a2;
             WasmSlotAddr(i);                                  { &arr }
-            WasmWriteConstArg(hpK, 1, Syms[i].ArrLen);
+            WasmWriteConstArg(hpK, 1, a1);
             WasmWriteConstArg(hpK, 2, mek);
             if mek = 3 then
-              WasmRecDescAddr(SymTR[i].ElemRec)               { record elements }
+              WasmRecDescAddr(a3 + REC_UCLASS_BASE)               { record elements }
             else
               WasmWriteConstArg(hpK, 3,
-                ManagedElemRef(Ord(Syms[i].TypeKind), SymTR[i].ElemRec));
+                a3);
             WasmCall(WasmSlotForProc(hpK), 'PXXArrayReleaseImmediate');
           end;
         end

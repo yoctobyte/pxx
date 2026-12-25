@@ -21023,6 +21023,10 @@ test-core: $(COMPILER)
 	  gcc -m32 test/obj_overlay_and_cleanup_frame_host.c $(TESTTMP)/objovl32.o -o $(TESTTMP)/objovl32 || exit 1; \
 	  test "$$($(TESTTMP)/objovl32)" = "10 1 0" || { echo "i386 object: overlay storage or cleanup frame is wrong"; exit 1; }; \
 	else echo "gcc -m32 not available; i386 overlay object check skipped"; fi
+	./$(COMPILER) test/test_whole_arrays_of_dynamic_arrays.pas $(TESTTMP)/test_whole_arrays_of_dynamic_arrays26 > /dev/null
+	$(TESTTMP)/test_whole_arrays_of_dynamic_arrays26 | diff test/test_whole_arrays_of_dynamic_arrays.expected -
+	./$(COMPILER) test/test_a_row_assignment_copies_the_whole_row.pas $(TESTTMP)/test_a_row_assignment_copies_the_whole_row26 > /dev/null
+	$(TESTTMP)/test_a_row_assignment_copies_the_whole_row26 | diff test/test_a_row_assignment_copies_the_whole_row.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

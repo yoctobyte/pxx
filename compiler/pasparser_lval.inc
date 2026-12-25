@@ -547,6 +547,22 @@ end;
   already -- nobody was asking it.
 
   bug-a-a-comma-indexed-multi-dim-subscript-is-not-parsed-through-a-cast-or-call-result }
+function NodeArrElemDynDepth(node: Integer): Integer;
+{ the dynamic-array depth of a fixed array's elements, 0 when they are not }
+var fi, br: Integer; fname: AnsiString;
+begin
+  Result := 0;
+  if node < 0 then Exit;
+  if (ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) then
+    Result := SymElemDynDepth[ASTIVal[node]]
+  else if ASTKind[node] = AN_FIELD then
+  begin
+    br := ResolveNodeRec(ASTLeft[node]);
+    fname := GetASTIdentName(node);
+    if br >= REC_UCLASS_BASE then Result := RecFieldElemDynDepth(br, fname);
+  end;
+end;
+
 function ParseNDSubscriptTail(indexNode: Integer; base: Integer; var isNDOut: Boolean): Integer;
 var nIdx, d, ndims: Integer;
     idxSave: array[0..MAX_ARR_DIMS-1] of Integer;
@@ -560,12 +576,18 @@ begin
   if CurTok.Kind = tkComma then
   begin
     idxSave[0] := CurASTNode; nIdx := 1;
-    while Eat(tkComma) do
+    while (nIdx < ndims) and Eat(tkComma) do
     begin
-      if nIdx >= ndims then Error('too many subscripts for array');
       ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
     end;
-    Expect(tkRBrack, ']');
+    if (CurTok.Kind = tkComma) and (NodeArrElemDynDepth(base) > 0) then
+      { `b[1, 1, 0]` with elements that are dynamic arrays: the rest indexes
+        the element, as `b[1, 1][0]` does }
+      CurTok.Kind := tkLBrack
+    else if CurTok.Kind = tkComma then
+      Error('too many subscripts for array')
+    else
+      Expect(tkRBrack, ']');
     while (CurTok.Kind = tkLBrack) and (nIdx < ndims) do      { z[1, 3][6] }
     begin
       repeat
@@ -6745,6 +6767,38 @@ begin
   { an INSTANCE method: found, but not callable this way -- -1, caller diagnoses }
 end;
 
+function ValueElemSubscripts(sub: Integer; var tk: TTypeKind): Integer;
+{ The `[j]..` after an element of a materialised array: one per dynamic level,
+  then a character of a managed string element. }
+var tmpN: Integer;
+begin
+  while (CurTok.Kind = tkLBrack) and (NodeDynDepth(sub) > 0) do
+  begin
+    tmpN := sub;
+    sub := AllocNode(AN_INDEX);
+    ASTLeft[sub] := tmpN;
+    Next;                                 { the next '[' }
+    ParseExpr;
+    ASTRight[sub] := CurASTNode;
+    if CurTok.Kind = tkComma then CurTok.Kind := tkLBrack
+    else Expect(tkRBrack, ']');
+    ASTTk[sub] := StrValTk(tk);
+  end;
+  if (CurTok.Kind = tkLBrack) and (tk = tyAnsiString) and (NodeDynDepth(sub) = 0) then
+  begin
+    tmpN := sub;
+    sub := AllocNode(AN_INDEX);
+    ASTLeft[sub] := tmpN;
+    Next;
+    ParseExpr;
+    ASTRight[sub] := CurASTNode;
+    Expect(tkRBrack, ']');
+    tk := tyChar;
+    ASTTk[sub] := Ord(tyChar);
+  end;
+  Result := sub;
+end;
+
 function IndexDynArrayValue(node, elemTk, elemRec, dynDepth, tailRec: Integer;
                             var outTk: TTypeKind): Integer;
 { `<dynamic-array-valued expression>[i]` — and any further suffix. AN_INDEX
@@ -6806,18 +6860,7 @@ begin
       counting down a depth taken from the proc row: the two can disagree
       (a result declared through a named `array of T` alias), and the node is
       the one that has to be right. }
-    while (CurTok.Kind = tkLBrack) and (NodeDynDepth(sub) > 0) do
-    begin
-      tmpN := sub;
-      sub := AllocNode(AN_INDEX);
-      ASTLeft[sub] := tmpN;
-      Next;                                 { the next '[' }
-      ParseExpr;
-      ASTRight[sub] := CurASTNode;
-      if CurTok.Kind = tkComma then CurTok.Kind := tkLBrack
-      else Expect(tkRBrack, ']');
-      ASTTk[sub] := StrValTk(tk);
-    end;
+    sub := ValueElemSubscripts(sub, tk);
     { A `[` still pending over a value that is no longer an array means the
       temp ran out of levels before the source did — `MakeMat[1][0]` where
       the proc row records depth 1 for an `array of array of T` result. The
@@ -7121,7 +7164,9 @@ begin
       LastTypeStrCap := ArrTypeElemStrCap[arrAi];
       if ArrTypeStrElemTk[arrAi] <> 0 then
         LastTypeStrElemTk := IntToTypeKind(ArrTypeStrElemTk[arrAi]);
+    LastTypeElemDynDepth := ArrTypeElemDynDepth[arrAi];
     tmpSym := AllocArray('', tk, ArrTypeLo[arrAi], ArrTypeHi[arrAi]);
+    LastTypeElemDynDepth := 0;
     SymElemProcSig[tmpSym] := ArrTypeElemProcSig[arrAi];
     if ArrTypeNDims[arrAi] >= 2 then
     begin
@@ -7183,7 +7228,8 @@ begin
     else
     begin
       ASTRight[sub] := CurASTNode;
-      Expect(tkRBrack, ']');
+      if (CurTok.Kind = tkComma) and (ArrTypeElemDynDepth[arrAi] > 0) then CurTok.Kind := tkLBrack
+      else Expect(tkRBrack, ']');
     end;
     { StrValTk, not Ord: a frozen string's STORAGE kind is tyFixedString and its
       VALUE kind is tyString -- the layouts are identical and only the slot size
@@ -7192,6 +7238,7 @@ begin
       printed 3, its length word, where FPC prints `mid`: a SILENT wrong value,
       strictly worse than the refusal this arm replaced. }
     ASTTk[sub] := StrValTk(tk);
+    sub := ValueElemSubscripts(sub, tk);
     { A RECORD/CLASS element continues into the ordinary selector walk --
       `MkR[1].a`, `MkR2[i,j].a.b`. On `sub` and not on the AN_COMMA below,
       because a field selector needs an ADDRESSABLE base and `tmp[i]` is one
