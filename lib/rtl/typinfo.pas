@@ -1099,8 +1099,15 @@ begin
 end;
 
 { Map an enum member name to its ordinal via the enum RTTI. -1 if not found. }
+function IsBooleanInfo(p: Pointer): Boolean;
+{ Boolean has no names of its own in its type information }
+begin
+  IsBooleanInfo := (p <> nil) and (PTypeInfo(p)^.Kind = tkBool);
+end;
+
 function GetEnumNameCount(TypeInfo: PEnumRTTI): Integer;
 begin
+  if IsBooleanInfo(TypeInfo) then begin GetEnumNameCount := 2; Exit; end;
   TypeInfo := EnumBlobOf(TypeInfo);
   if TypeInfo = nil then
     GetEnumNameCount := 0
@@ -1114,6 +1121,11 @@ var
   sp: PString;
 begin
   GetEnumName := '';
+  if IsBooleanInfo(TypeInfo) then
+  begin
+    if Value = 0 then GetEnumName := 'False' else GetEnumName := 'True';
+    Exit;
+  end;
   TypeInfo := EnumBlobOf(TypeInfo);
   if TypeInfo = nil then Exit;
   if (Value < 0) or (Value >= Integer(TypeInfo^.Count)) then Exit;
@@ -1131,6 +1143,12 @@ var
   i: Integer;
 begin
   GetEnumValue := -1;
+  if IsBooleanInfo(et) then
+  begin
+    if TiCompareText(name, 'False') = 0 then GetEnumValue := 0
+    else if TiCompareText(name, 'True') = 0 then GetEnumValue := 1;
+    Exit;
+  end;
   et := EnumBlobOf(et);
   if et = nil then Exit;
   arr := PEnumValArr(et^.ValuesPtr);

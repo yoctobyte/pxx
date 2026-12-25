@@ -2265,6 +2265,9 @@ begin
         if IsPascalFrontend and TypeIsMachineInt(tk) and (not isArr) and
            SemKindMatches(tk, LastTypeSemId) and (SemEnumOf(LastTypeSemId) >= 0) then
           ptypesAlias[i] := ALIAS_ENUM - SemEnumOf(LastTypeSemId);
+        if IsPascalFrontend and ((tk = tyRecord) or (tk = tyPointer)) and (not isArr) and
+           (LastTypeProcSig >= 0) then
+          ptypesAlias[i] := ALIAS_PROC - LastTypeProcSig;
         { LastTypeSetEnumId is only meaningful when the type just parsed WAS a
           set — it is not cleared for other kinds. }
         if tk = tySet then ptypesSetEnum[i] := LastTypeSetEnumId
@@ -9286,6 +9289,19 @@ begin
   ASTLeft[pairN] := seqN; ASTRight[pairN] := -1;
   ifN := AllocNode(AN_IF);
   ASTLeft[ifN] := condN; ASTRight[ifN] := pairN;
+  { the ExitProc chain first, and outside the guard: a Halt in one of them
+    comes back here and goes on with the next }
+  j := FindProc('__pxxRunExitProcs');
+  if j >= 0 then
+  begin
+    callN := AllocNode(AN_CALL);
+    ASTIVal[callN] := j;
+    seqN := AllocNode(AN_SEQ);
+    ASTLeft[seqN] := callN;
+    ASTRight[seqN] := AllocNode(AN_SEQ);
+    ASTLeft[ASTRight[seqN]] := ifN;
+    ifN := seqN;
+  end;
   CompileAST(ifN);
   ASTNodeCount := ASTArenaFloor;
 

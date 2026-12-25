@@ -2354,13 +2354,21 @@ begin
           { ...and StringOfChar, declared in builtin with its sysutils copy
             KEPT for the pinned lib/rtl build (see its declaration). }
           TokenCaseEqual(i, 'stringofchar') or
+          TokenCaseEqual(i, 'rolbyte') or TokenCaseEqual(i, 'rorbyte') or
+          TokenCaseEqual(i, 'rolword') or TokenCaseEqual(i, 'rorword') or
+          TokenCaseEqual(i, 'popcnt') or TokenCaseEqual(i, 'indexchar') or
+          TokenCaseEqual(i, 'getmemory') or TokenCaseEqual(i, 'freememory') or
+          TokenCaseEqual(i, 'strpas') or TokenCaseEqual(i, 'space') or
           TokenCaseEqual(i, 'lo') or TokenCaseEqual(i, 'hi') or
           TokenCaseEqual(i, 'swap'))) or
         { sLineBreak is the one BARE name of that group: FPC declares it as a
           const and our spelling is a paramless function, so it is written
           without parentheses and the call-shaped rule cannot see it. Same
           exception randseed/randomize already are. }
-        TokenCaseEqual(i, 'slinebreak') or
+        TokenCaseEqual(i, 'slinebreak') or TokenCaseEqual(i, 'exitproc') or
+        TokenCaseEqual(i, 'directoryseparator') or TokenCaseEqual(i, 'pathseparator') or
+        TokenCaseEqual(i, 'stdinputhandle') or TokenCaseEqual(i, 'stdoutputhandle') or
+        TokenCaseEqual(i, 'stderrorhandle') or TokenCaseEqual(i, 'unusedhandle') or
         TokenCaseEqual(i, 'randseed') or TokenCaseEqual(i, 'randomize') or
         { the bare 0..1 `Random`, as an operand: not a declaration of the name
           or a store into it. A variable so named costs the unit, no more. }

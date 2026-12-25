@@ -545,6 +545,25 @@ begin
   SymScopeHops := MaxInt;
 end;
 
+function SymHidesConst(idx, ownerProc, unitIdx: Integer): Boolean;
+{ Symbol idx against a string or set constant of the same name (its owner
+  routine and unit): is the symbol the nearer one? Of two globals the unit
+  being compiled wins, then the unit named later.
+  bug-p-a-string-constant-loses-to-a-used-units-constant-of-another-kind }
+var h, c: Integer;
+begin
+  h := SymScopeHops(idx);
+  c := ScopeHopsToProc(ownerProc);
+  if (h = c) and (idx < SysConstSymTop) then
+    SymHidesConst := False   { System's own constant: the farthest of all }
+  else if (h <> c) or (h <> MaxInt) or (SymUnitIdx[idx] = unitIdx) then
+    SymHidesConst := h <= c
+  else if (unitIdx = CurrentUnitIdx) or (SymUnitIdx[idx] = CurrentUnitIdx) then
+    SymHidesConst := SymUnitIdx[idx] = CurrentUnitIdx
+  else
+    SymHidesConst := SymUnitIdx[idx] > unitIdx;
+end;
+
 function FindTypeAlias(const name: AnsiString): Integer;
 var i, bestRank, r, hop, bestHop, near: Integer; lo, name2: AnsiString; owned, bestOwned: Boolean;
 begin
@@ -677,6 +696,7 @@ function TypeIsAnyString(tk: TTypeKind): Boolean; forward;
   order, so without this the tree self-hosts cleanly and the FPC SEED BUILD
   fails -- which is the entire reason gate.sh's forward-decl canary exists, and
   it is what caught this. }
+function RecIdsDistinctNamed(a, b: Integer): Boolean; forward;
 function AliasIdentityMismatch(a, b: Integer): Boolean; forward;
 function ResolveVMTSlotProc(ci, slot: Integer): Integer; forward;
 function IsNodeArray(node: Integer): Boolean; forward;
@@ -7136,6 +7156,17 @@ begin
   Result := -1;
 end;
 
+function NearStrConst(const name: AnsiString): Integer;
+{ FindStrConst, unless a symbol of the name is nearer }
+var s: Integer;
+begin
+  Result := FindStrConst(name);
+  if Result < 0 then Exit;
+  s := FindSym(name);
+  if (s >= 0) and SymHidesConst(s, StrConstOwner[Result], StrConstUnitIdx[Result]) then
+    Result := -1;
+end;
+
 function FindCompiledUnit(const name: AnsiString): Integer;
 var i, j, unitIdx: Integer; lo: AnsiString;
 begin
@@ -12717,7 +12748,38 @@ end;
 
 const
   ALIAS_ENUM = -10;         { ...of one of enumeration e: ALIAS_ENUM - e }
+  ALIAS_PROC = -1000000000; { ...of a procedural type of signature row s: ALIAS_PROC - s }
   ALIAS_UNTYPED_PTR = -2;   { ProcParamAliasIdx of a parameter written `Pointer` }
+
+function ProcShapeDiffers(a, aSkip, b, bSkip: Integer): Boolean;
+{ Are routine rows a and b, less their first parameters, different procedural
+  types? Records and classes by identity, everything else by kind. }
+var i, n: Integer;
+begin
+  Result := False;
+  if (a < 0) or (a >= ProcCount) or (b < 0) or (b >= ProcCount) or (a = b) then Exit;
+  n := Procs[a].ParamCount - aSkip;
+  Result := True;
+  if n <> Procs[b].ParamCount - bSkip then Exit;
+  if Procs[a].IsFunc <> Procs[b].IsFunc then Exit;
+  if Procs[a].IsFunc and (Procs[a].RetType <> Procs[b].RetType) then Exit;
+  for i := 0 to n - 1 do
+  begin
+    if (i + aSkip >= MAX_PROC_PARAMS) or (i + bSkip >= MAX_PROC_PARAMS) then Break;
+    if Procs[a].Params[i + aSkip].TypeKind <> Procs[b].Params[i + bSkip].TypeKind then Exit;
+    if Procs[a].Params[i + aSkip].IsArray <> Procs[b].Params[i + bSkip].IsArray then Exit;
+    if RecIdsDistinctNamed(ProcParamRecId[a * MAX_PROC_PARAMS + i + aSkip],
+                           ProcParamRecId[b * MAX_PROC_PARAMS + i + bSkip]) then Exit;
+  end;
+  Result := False;
+end;
+
+function AliasProcMismatch(a, b: Integer): Boolean;
+{ two identity columns that both name a procedural type, and not the same one }
+begin
+  AliasProcMismatch := (a <= ALIAS_PROC) and (b <= ALIAS_PROC) and
+                       ProcShapeDiffers(ALIAS_PROC - a, 0, ALIAS_PROC - b, 0);
+end;
 
 function ParamSigAlias(tk: TTypeKind; isArr: Boolean): Integer;
 { What a parameter's type is besides its kind, for a method DECLARATION, in the
@@ -12729,6 +12791,8 @@ begin
   if isArr or (not IsPascalFrontend) then Exit;
   if (LastTypeAlias >= 0) and (LastTypeAlias < AliasCount) and AliasIsDistinct[LastTypeAlias] then
     ParamSigAlias := LastTypeAlias
+  else if ((tk = tyRecord) or (tk = tyPointer)) and (LastTypeProcSig >= 0) then
+    ParamSigAlias := ALIAS_PROC - LastTypeProcSig
   else if TypeIsMachineInt(tk) then
   begin
     if SemKindMatches(tk, LastTypeSemId) and (SemEnumOf(LastTypeSemId) >= 0) then
@@ -12744,7 +12808,7 @@ procedure SetParamSigAlias(pi, j, sig: Integer);
 begin
   if (j < 0) or (j >= MAX_PROC_PARAMS) then Exit;
   ProcParamAliasIdx[pi * MAX_PROC_PARAMS + j] := sig;
-  if sig <= ALIAS_ENUM then ProcParamSemId[pi * MAX_PROC_PARAMS + j] := ALIAS_ENUM - sig;
+  if (sig <= ALIAS_ENUM) and (sig > ALIAS_PROC) then ProcParamSemId[pi * MAX_PROC_PARAMS + j] := ALIAS_ENUM - sig;
 end;
 
 function ParamPtrElemOf(tk: TTypeKind): Integer;
@@ -12973,7 +13037,13 @@ begin
             bug-p-a-distinct-type-declaration-is-parsed-but-is-not-distinct }
           { an enumeration, by the same column (ALIAS_ENUM - its id) }
           if (j < MAX_PROC_PARAMS) and (paliases[j] <> ProcParamAliasIdx[i * MAX_PROC_PARAMS + j]) and
-             ((paliases[j] <= ALIAS_ENUM) or (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] <= ALIAS_ENUM)) then
+             ((paliases[j] <= ALIAS_ENUM) or (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] <= ALIAS_ENUM)) and
+             (paliases[j] > ALIAS_PROC) and (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] > ALIAS_PROC) then
+            match := False;
+          { a procedural type: `P(x: TProcA)` and `P(x: TFuncB)` were one row
+            bug-p-overloads-that-differ-in-a-procedural-type-are-one-routine }
+          if (j < MAX_PROC_PARAMS) and
+             AliasProcMismatch(paliases[j], ProcParamAliasIdx[i * MAX_PROC_PARAMS + j]) then
             match := False;
           if (j < MAX_PROC_PARAMS) and
              AliasIdentityMismatch(paliases[j],
@@ -14119,6 +14189,7 @@ begin
   ParamIdentityDiffers :=
     (SemEnumOf(ProcParamSemId[x]) <> SemEnumOf(ProcParamSemId[y])) or
     AliasIdentityMismatch(ProcParamAliasIdx[x], ProcParamAliasIdx[y]) or
+    AliasProcMismatch(ProcParamAliasIdx[x], ProcParamAliasIdx[y]) or
     (StrElemIsWide(ProcParamStrElemTk[x]) <> StrElemIsWide(ProcParamStrElemTk[y])) or
     (ProcParamDynDepth[x] <> ProcParamDynDepth[y]) or
     ((Procs[a].Params[k].TypeKind = tyPointer) and (pa <> pb) and
@@ -14298,10 +14369,40 @@ begin
             'must be a variable of exactly the parameter''s type';
 end;
 
+function ProcHasNamesake(i: Integer): Boolean;
+var k: Integer;
+begin
+  ProcHasNamesake := False;
+  k := ProcChainHead(Procs[i].Name);
+  while k >= 0 do
+  begin
+    if (k <> i) and CaseEqual(Procs[k].Name, Procs[i].Name) then
+    begin ProcHasNamesake := True; Exit; end;
+    k := ProcHashNext[k];
+  end;
+end;
+
+function MatchArgSigMismatch(i, j: Integer): Boolean;
+{ Argument j is a routine or a procedural value of another signature than the
+  parameter, and there is another routine to choose. }
+begin
+  MatchArgSigMismatch := MatchArgAliasValid and (j < MAX_PROC_PARAMS) and
+     (MatchArgSig[j] >= 0) and
+     (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] <= ALIAS_PROC) and
+     ProcShapeDiffers(MatchArgSig[j], MatchArgSigSkip[j],
+                      ALIAS_PROC - ProcParamAliasIdx[i * MAX_PROC_PARAMS + j], 0) and
+     ProcHasNamesake(i);
+end;
+
 function MatchArgRecMismatch(i, j: Integer; aTk: TTypeKind): Boolean;
 var pr, ar, curr: Integer;
 begin
   Result := False;
+  if MatchArgSigMismatch(i, j) then
+  begin
+    Result := True;
+    Exit;
+  end;
   { A `var`/`out` SCALAR parameter of another WIDTH cannot bind: the callee
     writes its declared width through the caller's address. As a mere
     "compatible" row it was viable, and whenever some OTHER argument converted,

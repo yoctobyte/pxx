@@ -21310,6 +21310,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_nested_pointer_types_of_two_generic_instances26 | diff test/test_nested_pointer_types_of_two_generic_instances.expected -
 	./$(COMPILER) test/test_classes_and_types_share_tduplicates.pas $(TESTTMP)/test_classes_and_types_share_tduplicates26 > /dev/null
 	$(TESTTMP)/test_classes_and_types_share_tduplicates26 | diff test/test_classes_and_types_share_tduplicates.expected -
+	./$(COMPILER) test/test_overloads_that_differ_in_a_procedural_type.pas $(TESTTMP)/test_overloads_that_differ_in_a_procedural_type26 > /dev/null
+	$(TESTTMP)/test_overloads_that_differ_in_a_procedural_type26 | diff test/test_overloads_that_differ_in_a_procedural_type.expected -
+	./$(COMPILER) test/test_system_rotates_popcnt_and_exitproc.pas $(TESTTMP)/test_system_rotates_popcnt_and_exitproc26 > /dev/null
+	$(TESTTMP)/test_system_rotates_popcnt_and_exitproc26 | diff test/test_system_rotates_popcnt_and_exitproc.expected -
+	./$(COMPILER) test/test_generics_array_helper.pas $(TESTTMP)/test_generics_array_helper26 > /dev/null
+	$(TESTTMP)/test_generics_array_helper26 | diff test/test_generics_array_helper.expected -
+	./$(COMPILER) test/test_the_names_of_boolean_in_typinfo.pas $(TESTTMP)/test_the_names_of_boolean_in_typinfo26 > /dev/null
+	$(TESTTMP)/test_the_names_of_boolean_in_typinfo26 | diff test/test_the_names_of_boolean_in_typinfo.expected -
+	./$(COMPILER) test/test_a_string_constant_hides_a_used_units_constant.pas $(TESTTMP)/test_a_string_constant_hides_a_used_units_constant26 > /dev/null
+	$(TESTTMP)/test_a_string_constant_hides_a_used_units_constant26 | diff test/test_a_string_constant_hides_a_used_units_constant.expected -
+	./$(COMPILER) test/test_a_named_constant_as_a_string_parameters_default.pas $(TESTTMP)/test_a_named_constant_as_a_string_parameters_default26 > /dev/null
+	$(TESTTMP)/test_a_named_constant_as_a_string_parameters_default26 | diff test/test_a_named_constant_as_a_string_parameters_default.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

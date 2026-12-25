@@ -1,7 +1,7 @@
 { SPDX-License-Identifier: Zlib }
 unit Generics.Collections;
 { TList<T>, TObjectList<T>, TQueue<T>, TStack<T>, TDictionary<K,V>,
-  TObjectDictionary<K,V>, THashSet<T>, TPair<K,V> and what they share. Own
+  TObjectDictionary<K,V>, THashSet<T>, TPair<K,V>, TArrayHelper<T> and what they share. Own
   code; names, exceptions and results are those of FPC's rtl-generics, checked
   against it. Not here: the sorted and tree collections, TThreadList, and the
   Ptr enumerators.
@@ -16,6 +16,41 @@ interface
 uses SysUtils, Generics.Defaults;
 
 type
+  { CandidateIndex: where the search ended, -1 in an empty array }
+  TBinarySearchResult = record
+    FoundIndex, CandidateIndex: SizeInt;
+    CompareResult: SizeInt;
+  end;
+
+  { sorting and searching arrays: TArrayHelper<Integer>.Sort(a) }
+  TCustomArrayHelper<T> = class
+  protected
+    class procedure QuickSort(var AValues: array of T; ALeft, ARight: SizeInt;
+      const AComparer: IComparer<T>);
+  public
+    class procedure Sort(var AValues: array of T); overload;
+    class procedure Sort(var AValues: array of T; const AComparer: IComparer<T>); overload;
+    class procedure Sort(var AValues: array of T; const AComparer: IComparer<T>;
+      AIndex, ACount: SizeInt); overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out ASearchResult: TBinarySearchResult; const AComparer: IComparer<T>;
+      AIndex, ACount: SizeInt): Boolean; overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out ASearchResult: TBinarySearchResult; const AComparer: IComparer<T>): Boolean; overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out ASearchResult: TBinarySearchResult): Boolean; overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out AFoundIndex: SizeInt; const AComparer: IComparer<T>;
+      AIndex, ACount: SizeInt): Boolean; overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out AFoundIndex: SizeInt; const AComparer: IComparer<T>): Boolean; overload;
+    class function BinarySearch(constref AValues: array of T; constref AItem: T;
+      out AFoundIndex: SizeInt): Boolean; overload;
+  end;
+
+  TArrayHelper<T> = class(TCustomArrayHelper<T>)
+  end;
+
   TCollectionNotification = (cnAdded, cnRemoved, cnExtracted);
   TCollectionNotifyEvent<T> = procedure(ASender: TObject; constref AItem: T;
     AAction: TCollectionNotification) of object;
@@ -765,6 +800,124 @@ begin
     Inc(a);
     Dec(b);
   end;
+end;
+
+{ TCustomArrayHelper<T> }
+
+class procedure TCustomArrayHelper<T>.QuickSort(var AValues: array of T;
+  ALeft, ARight: SizeInt; const AComparer: IComparer<T>);
+var
+  i, j: SizeInt;
+  pivot, v: T;
+begin
+  while ALeft < ARight do
+  begin
+    i := ALeft;
+    j := ARight;
+    pivot := AValues[ALeft + (ARight - ALeft) div 2];
+    repeat
+      while AComparer.Compare(pivot, AValues[i]) > 0 do Inc(i);
+      while AComparer.Compare(pivot, AValues[j]) < 0 do Dec(j);
+      if i <= j then
+      begin
+        if i <> j then
+        begin
+          v := AValues[i];
+          AValues[i] := AValues[j];
+          AValues[j] := v;
+        end;
+        Inc(i);
+        Dec(j);
+      end;
+    until i > j;
+    if j - ALeft < ARight - i then
+    begin
+      QuickSort(AValues, ALeft, j, AComparer);
+      ALeft := i;
+    end
+    else
+    begin
+      QuickSort(AValues, i, ARight, AComparer);
+      ARight := j;
+    end;
+  end;
+end;
+
+class procedure TCustomArrayHelper<T>.Sort(var AValues: array of T);
+begin
+  QuickSort(AValues, 0, High(AValues), TComparer<T>.Default);
+end;
+
+class procedure TCustomArrayHelper<T>.Sort(var AValues: array of T; const AComparer: IComparer<T>);
+begin
+  QuickSort(AValues, 0, High(AValues), AComparer);
+end;
+
+class procedure TCustomArrayHelper<T>.Sort(var AValues: array of T; const AComparer: IComparer<T>;
+  AIndex, ACount: SizeInt);
+begin
+  QuickSort(AValues, AIndex, AIndex + ACount - 1, AComparer);
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out ASearchResult: TBinarySearchResult; const AComparer: IComparer<T>;
+  AIndex, ACount: SizeInt): Boolean;
+var
+  lo, hi, m: SizeInt;
+begin
+  ASearchResult.FoundIndex := -1;
+  ASearchResult.CandidateIndex := -1;
+  ASearchResult.CompareResult := 0;
+  Result := False;
+  lo := AIndex;
+  hi := AIndex + ACount - 1;
+  while lo <= hi do
+  begin
+    m := lo + (hi - lo) div 2;
+    ASearchResult.CandidateIndex := m;
+    ASearchResult.CompareResult := AComparer.Compare(AValues[m], AItem);
+    if ASearchResult.CompareResult = 0 then
+    begin
+      ASearchResult.FoundIndex := m;
+      Exit(True);
+    end;
+    if lo = hi then Exit;
+    if ASearchResult.CompareResult < 0 then lo := m + 1
+    else hi := m;   { m stays a candidate }
+  end;
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out ASearchResult: TBinarySearchResult; const AComparer: IComparer<T>): Boolean;
+begin
+  Result := BinarySearch(AValues, AItem, ASearchResult, AComparer, 0, Length(AValues));
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out ASearchResult: TBinarySearchResult): Boolean;
+begin
+  Result := BinarySearch(AValues, AItem, ASearchResult, TComparer<T>.Default, 0, Length(AValues));
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out AFoundIndex: SizeInt; const AComparer: IComparer<T>; AIndex, ACount: SizeInt): Boolean;
+var
+  r: TBinarySearchResult;
+begin
+  Result := BinarySearch(AValues, AItem, r, AComparer, AIndex, ACount);
+  AFoundIndex := r.FoundIndex;
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out AFoundIndex: SizeInt; const AComparer: IComparer<T>): Boolean;
+begin
+  Result := BinarySearch(AValues, AItem, AFoundIndex, AComparer, 0, Length(AValues));
+end;
+
+class function TCustomArrayHelper<T>.BinarySearch(constref AValues: array of T; constref AItem: T;
+  out AFoundIndex: SizeInt): Boolean;
+begin
+  Result := BinarySearch(AValues, AItem, AFoundIndex, TComparer<T>.Default, 0, Length(AValues));
 end;
 
 { positions in FItems; the longer part is left to the loop, so the depth stays

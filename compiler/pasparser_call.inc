@@ -4021,6 +4021,21 @@ begin
     refactor-p-the-overload-probe-still-cannot-answer-two-argument-shapes }
   MatchArgProcAddr[i] := (ASTKind[node] = AN_PROCADDR) or
                          (ASTKind[node] = AN_METHODREF);
+  MatchArgSig[i] := -1;
+  MatchArgSigSkip[i] := 0;
+  if IsPascalFrontend then
+  begin
+    if MatchArgProcAddr[i] then
+    begin
+      { which of its own overloads `@F` means is settled by the parameter }
+      if (ASTIVal[node] >= 0) and (ASTIVal[node] < ProcCount) and
+         not ProcHasNamesake(Integer(ASTIVal[node])) then
+        MatchArgSig[i] := Integer(ASTIVal[node]);
+      if ASTKind[node] = AN_METHODREF then MatchArgSigSkip[i] := 1;
+    end
+    else if (argTk = tyRecord) or (argTk = tyPointer) then
+      MatchArgSig[i] := PasNodeProcSig(node);
+  end;
 
   { ...and whether the argument is DEFINITELY a scalar value, which disqualifies
     an ARRAY parameter. argTk cannot answer that: a fixed-array parameter and a
@@ -4272,6 +4287,7 @@ begin
   MatchArgElemValid := True;
   { `accepted`: by the kinds. A nil and a PChar are not judged by those. }
   RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk) or PasBoolArgOk(pi, pj) or PasWideToStr(pi, pj, aTk);
+  if MatchArgSigMismatch(pi, pj) then RankMethodArg := False;
   RankAddArg(pi, pj, aTk);
   MatchArgRecValid := False;
   MatchArgAliasValid := False;

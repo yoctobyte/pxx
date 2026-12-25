@@ -4806,6 +4806,9 @@ var
     refactor-p-the-overload-probe-still-cannot-answer-two-argument-shapes }
   MatchArgProcAddr : array[0..MAX_PROC_PARAMS-1] of Boolean;
   MatchArgProcAddrValid : Boolean;
+  { the signature row of a procedural argument (a routine for `@F`), -1 unknown,
+    and how many of its parameters come first that a type does not name (Self) }
+  MatchArgSig, MatchArgSigSkip : array[0..MAX_PROC_PARAMS-1] of Integer;
   BuiltinUnitIdxCache : Integer;  { cached InternStr('builtin') idx; the builtin intrinsic unit is fallback-only in MatchProcCall (see BuiltinUnitIdx). }
   BuiltinUnitIdxSet   : Boolean;  { BSS -> False: the cache above is computed lazily once per process. }
   PasAsmModeNonIntel : Boolean;  { {$asmMode att|direct} is in force: tolerated until an actual asm block needs reading (feature-pascal-asmmode-directive-tolerance) }

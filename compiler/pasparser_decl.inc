@@ -2847,7 +2847,7 @@ begin
   end
   else if CurTok.Kind = tkIdent then
   begin
-    sci := FindStrConst(CurTok.SVal);
+    sci := NearStrConst(CurTok.SVal);
     if sci >= 0 then
     begin
       sOff := StrConstSOff[sci];
@@ -2914,7 +2914,7 @@ begin
   end
   else if CurTok.Kind = tkIdent then
   begin
-    sci := FindStrConst(CurTok.SVal);
+    sci := NearStrConst(CurTok.SVal);
     if sci >= 0 then
     begin
       for k := 0 to StrConstSLen[sci] - 1 do
@@ -4391,7 +4391,29 @@ begin
           + '(bug-a-managed-string-arg-temp-predicate-is-duplicated-seven-'
           + 'times-and-guarded-nowhere)');
 
-  if CurTok.Kind = tkString then
+  { `s: string = Name`, `= Name + 'x'`, `= 'a' + 'b'`: text put together from
+    constants. bug-p-a-named-constant-is-refused-as-a-string-parameters-default }
+  if (TypeKindIsStringy(paramTk) or InitValDestTakesStrLit(paramTk, paramPtrElemTk)) and
+     (((CurTok.Kind = tkString) and (Tokens[TokPos].Kind = tkPlus)) or
+      ((CurTok.Kind = tkIdent) and
+       ((NearStrConst(CurTok.SVal) >= 0) or (CharConstSymOf(CurTok.SVal) >= 0) or
+        CaseEqual(CurTok.SVal, 'LineEnding')))) then
+  begin
+    soff := TokCharLen;
+    repeat
+      if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'LineEnding') and
+         (NearStrConst(CurTok.SVal) < 0) then
+      begin
+        if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
+        TokChars[TokCharLen] := #10; Inc(TokCharLen); Inc(slen);
+        Next;
+      end
+      else if not AppendStrInitText(slen) then
+        Error('a string parameter''s default must be a string literal');
+    until not Eat(tkPlus);
+    isStr := True;
+  end
+  else if CurTok.Kind = tkString then
   begin
     soff := Tokens[TokPos-1].SOffset;
     slen := Tokens[TokPos-1].SLen;
@@ -5463,7 +5485,7 @@ begin
                  another. }
                (not ((Tokens[TokPos-1].SLen = 1) and
                      (Tokens[TokPos].Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe])))) or
-              ((CurTok.Kind = tkIdent) and (FindStrConst(CurTok.SVal) >= 0)) or
+              ((CurTok.Kind = tkIdent) and (NearStrConst(CurTok.SVal) >= 0)) or
               ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkPlus) and
                (CharConstSymOf(CurTok.SVal) >= 0)) then
       begin
@@ -5488,9 +5510,9 @@ begin
                 TokChars[TokCharLen] := CurTok.SVal[si]; Inc(TokCharLen); Inc(scLen);
               end;
             end
-            else if (CurTok.Kind = tkIdent) and (FindStrConst(CurTok.SVal) >= 0) then
+            else if (CurTok.Kind = tkIdent) and (NearStrConst(CurTok.SVal) >= 0) then
             begin
-              sci2 := FindStrConst(CurTok.SVal);
+              sci2 := NearStrConst(CurTok.SVal);
               for si := StrConstSOff[sci2] to StrConstSOff[sci2] + StrConstSLen[sci2] - 1 do
               begin
                 if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');

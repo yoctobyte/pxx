@@ -1258,7 +1258,7 @@ function IsLeapYear(Year: Word): Boolean;
   the ORIGINAL day against the FINAL month, so it never compounds. Adding two
   months to the 31st lands on the 31st, not on the 28th that adding one month at
   a time would give. The time-of-day fraction is preserved. }
-function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer): TDateTime;
+function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer = 1): TDateTime;
 
 { FPC-style date/time formatting, the subset real code uses (Synapse's RFC-822
   / ISO-8601 / message-id renderers are the driving consumers): tokens
@@ -1600,6 +1600,10 @@ const
   DriveSeparator = '';
   ExtensionSeparator = '.';
   PathSeparator = ':';
+  { Delphi's names for them }
+  PathDelim = DirectorySeparator;
+  DriveDelim = DriveSeparator;
+  PathSep = PathSeparator;
   LFNSupport = True;
   maxExitCode = 255;
   { 4096 on Linux specifically -- the BSDs are 1024 in the same file. The value
@@ -5001,7 +5005,7 @@ begin
   Result := ((Year mod 4 = 0) and (Year mod 100 <> 0)) or (Year mod 400 = 0);
 end;
 
-function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer): TDateTime;
+function IncMonth(const DateTime: TDateTime; NumberOfMonths: Integer = 1): TDateTime;
 var
   y, m, d: Word;
   total, ny, nm: Int64;

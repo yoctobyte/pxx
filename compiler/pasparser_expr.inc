@@ -7425,8 +7425,16 @@ begin
       begin
         Next; Expect(tkLParen, '(');
         ParseExpr; node := CurASTNode;
-        Expect(tkComma, ',');
-        ParseExpr; op := CurASTNode;
+        if CurTok.Kind = tkRParen then
+        begin
+          op := AllocNode(AN_INT_LIT);   { RolDWord(v): by one }
+          ASTIVal[op] := 1; ASTTk[op] := Ord(tyInteger);
+        end
+        else
+        begin
+          Expect(tkComma, ',');
+          ParseExpr; op := CurASTNode;
+        end;
         Expect(tkRParen, ')');
         helperPi := FindProc('__pxx' + name);
         if helperPi < 0 then Error(name + ': builtin helper unavailable (needs the builtin unit; not on ESP)');
@@ -9443,14 +9451,19 @@ begin
           guard below. bug-p-a-local-string-const-does-not-shadow-an-outer-var }
         sci := FindSetConstIn(name, qUnit);
         if (sci >= 0) and
-           (SymScopeHops(idx) <= ScopeHopsToProc(SetConstOwner[sci])) then
+           SymHidesConst(idx, SetConstOwner[sci], SetConstUnitIdx[sci]) then
           sci := -1;
       end;
       { ...and unless a STRING constant of the name is nearer still: `const X =
         'st'` in a routine inside the scope of a `const X = [5]` }
       if (sci >= 0) and (FindStrConstIn(name, qUnit) >= 0) and
-         (ScopeHopsToProc(StrConstOwner[FindStrConstIn(name, qUnit)]) <
-          ScopeHopsToProc(SetConstOwner[sci])) then
+         ((ScopeHopsToProc(StrConstOwner[FindStrConstIn(name, qUnit)]) <
+           ScopeHopsToProc(SetConstOwner[sci])) or
+          ((qUnit = -1) and
+           (ScopeHopsToProc(StrConstOwner[FindStrConstIn(name, qUnit)]) =
+            ScopeHopsToProc(SetConstOwner[sci])) and
+           (StrConstUnitIdx[FindStrConstIn(name, qUnit)] > SetConstUnitIdx[sci]) and
+           (SetConstUnitIdx[sci] <> CurrentUnitIdx))) then
         sci := -1;
       if sci >= 0 then
       begin
@@ -9510,7 +9523,7 @@ begin
       begin
         strSymIdx := FindSym(name);
         if (strSymIdx >= 0) and
-           (SymScopeHops(strSymIdx) <= ScopeHopsToProc(StrConstOwner[sci])) then
+           SymHidesConst(strSymIdx, StrConstOwner[sci], StrConstUnitIdx[sci]) then
           sci := -1;
       end;
       if (sci < 0) and CaseEqual(name, 'LineEnding') and

@@ -134,6 +134,7 @@ procedure Prefetch(const mem);
   widths.
   umbrella-pxx-compiles-fpc-itself }
 function IndexByte(const buf; len: SizeInt; b: Byte): SizeInt;
+function IndexChar(const buf; len: SizeInt; b: Char): SizeInt;
 function IndexWord(const buf; len: SizeInt; b: Word): SizeInt;
 function IndexDWord(const buf; len: SizeInt; b: DWord): SizeInt;
 function IndexQWord(const buf; len: SizeInt; b: QWord): SizeInt;
@@ -292,6 +293,31 @@ function __pxxSameNameCI(const a, b: AnsiString): Boolean;
 { FPC System bit rotates (RolDWord/RorDWord/RolQWord/RorQWord), reached through
   a parser soft-alias like UpCase/Pos so no real proc of those names exists to
   shadow a user's own. n is masked to the width like FPC/x86 do. }
+function RolByte(const v: Byte; const n: Byte = 1): Byte;
+function RorByte(const v: Byte; const n: Byte = 1): Byte;
+function RolWord(const v: Word; const n: Byte = 1): Word;
+function RorWord(const v: Word; const n: Byte = 1): Word;
+function PopCnt(const v: Byte): Byte; overload;
+function PopCnt(const v: Word): Word; overload;
+function PopCnt(const v: Cardinal): Cardinal; overload;
+function PopCnt(const v: QWord): QWord; overload;
+function GetMemory(size: PtrUInt): Pointer;
+procedure FreeMemory(p: Pointer);
+function StrPas(p: PChar): AnsiString;
+
+const
+  DirectorySeparator = '/';
+  PathSeparator = ':';
+  UnusedHandle = -1;
+  StdInputHandle = 0;
+  StdOutputHandle = 1;
+  StdErrorHandle = 2;
+
+{ The exit procedures of the program: run last first, each taken off before it
+  runs, ahead of every unit's finalization. The finalization runner calls
+  __pxxRunExitProcs, a Halt in one of them goes on with the rest. }
+procedure __pxxRunExitProcs;
+
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRorDWord(v: Cardinal; n: Integer): Cardinal;
 function __pxxRolQWord(v: QWord; n: Integer): QWord;
@@ -348,6 +374,7 @@ function __pxxCompareByte(const Buf1, Buf2; Len: Int64): Int64;
   names shadows, like the other System names in this unit. }
 var
   RandSeed: Cardinal;
+  ExitProc: CodePointer;   { see __pxxRunExitProcs }
 
 function Random(range: Int64): Int64;
 function Random: Double;     { 0 <= Random < 1, 53 random bits }
@@ -1050,6 +1077,78 @@ begin
   Result := Int64(__pxxSwapU64(QWord(v)));
 end;
 
+function RolByte(const v: Byte; const n: Byte): Byte;
+begin
+  Result := Byte((v shl (n and 7)) or (v shr (8 - (n and 7))));
+end;
+
+function RorByte(const v: Byte; const n: Byte): Byte;
+begin
+  Result := Byte((v shr (n and 7)) or (v shl (8 - (n and 7))));
+end;
+
+function RolWord(const v: Word; const n: Byte): Word;
+begin
+  Result := Word((v shl (n and 15)) or (v shr (16 - (n and 15))));
+end;
+
+function RorWord(const v: Word; const n: Byte): Word;
+begin
+  Result := Word((v shr (n and 15)) or (v shl (16 - (n and 15))));
+end;
+
+function PopCnt(const v: Cardinal): Cardinal;
+var x: Cardinal;
+begin
+  x := v - ((v shr 1) and $55555555);
+  x := (x and $33333333) + ((x shr 2) and $33333333);
+  x := (x + (x shr 4)) and $0F0F0F0F;
+  x := x + (x shr 8);
+  Result := (x + (x shr 16)) and 63;
+end;
+
+function PopCnt(const v: Byte): Byte;
+begin
+  Result := Byte(PopCnt(Cardinal(v)));
+end;
+
+function PopCnt(const v: Word): Word;
+begin
+  Result := Word(PopCnt(Cardinal(v)));
+end;
+
+function PopCnt(const v: QWord): QWord;
+begin
+  Result := PopCnt(Cardinal(v and $FFFFFFFF)) + PopCnt(Cardinal(v shr 32));
+end;
+
+function GetMemory(size: PtrUInt): Pointer;
+begin
+  GetMem(Result, size);
+end;
+
+procedure FreeMemory(p: Pointer);
+begin
+  FreeMem(p);
+end;
+
+function StrPas(p: PChar): AnsiString;
+begin
+  Result := AnsiString(p);
+end;
+
+procedure __pxxRunExitProcs;
+type TExitHook = procedure;
+var h: TExitHook;
+begin
+  while ExitProc <> nil do
+  begin
+    h := TExitHook(ExitProc);
+    ExitProc := nil;
+    h();
+  end;
+end;
+
 function __pxxRolDWord(v: Cardinal; n: Integer): Cardinal;
 begin
   n := n and 31;
@@ -1727,6 +1826,11 @@ begin
     if p[i] = b then begin IndexByte := i; Exit; end;
     i := i + 1;
   end;
+end;
+
+function IndexChar(const buf; len: SizeInt; b: Char): SizeInt;
+begin
+  IndexChar := IndexByte(buf, len, Byte(Ord(b)));
 end;
 
 function IndexWord(const buf; len: SizeInt; b: Word): SizeInt;
