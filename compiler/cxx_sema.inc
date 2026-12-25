@@ -2413,7 +2413,13 @@ begin
   begin
     { `decltype(f(0))::value`: the qualifier's type is known now }
     c := CxsResolveT(CtNType2[n]);
-    if (CtTKind[c] = ctkClass) and (CtDInner[CtTDecl[c]] >= 0) then
+    if c >= 0 then c := CtUnqual(c);
+    { ...or an enumeration's, found through a class template base:
+      `MachineDominatorTree::VerificationLevel::Basic`, the enum a member
+      of the base DominatorTreeBase<MachineBasicBlock, false> (llvm
+      MachineDominators.cpp, MachinePostDominators.cpp) }
+    if (c >= 0) and ((CtTKind[c] = ctkClass) or (CtTKind[c] = ctkEnum)) and
+       (CtTDecl[c] >= 0) and (CtDInner[CtTDecl[c]] >= 0) then
     begin
       q := CtDInner[CtTDecl[c]];
       CtNType2[n] := -1;
