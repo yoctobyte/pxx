@@ -435,7 +435,12 @@ begin
   { a program that touched os.environ hands on what it holds now }
   if (pyvartag(env) = 7) or (PyEnvironDict <> nil) then
   begin
-    if pyvartag(env) = 7 then ed := pydict_v(env) else ed := PyEnvironDict;
+    if pyvartag(env) = 7 then ed := pydict_v(env)
+    else
+    begin
+      ed := PyEnvironDict;
+      PXXObjRetain(Pointer(ed));            { os.environ itself, released below }
+    end;
     keys := ed.keylist;
     SetLength(envs, keys.count);
     SetLength(envPtrs, keys.count + 1);

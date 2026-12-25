@@ -1,6 +1,10 @@
 import os
 import posixpath
 import webbrowser
+# No real browser may open, however this fails: no display to open it on.
+# (The Makefile row hides the launchers as well.)
+for n in ("DISPLAY", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS"):
+    os.environ.pop(n, None)
 print(posixpath.join("a", "b"), posixpath.normpath("a/../b//c"), posixpath.basename("/x/y.z"), posixpath.splitext("q.tar.gz"), posixpath.sep, posixpath.commonprefix(["abc", "abd"]), posixpath.isabs("/a"), posixpath.relpath("/a/b", "/a/c"), flush=True)
 os.environ["BROWSER"] = "echo page %s:true"
 print(webbrowser.open("http://x.org/a b", 2), flush=True); print(webbrowser.open_new_tab("http://y.org"), flush=True)

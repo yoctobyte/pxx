@@ -1,0 +1,15 @@
+# the child gets os.environ as the program left it, and the program keeps it
+import os
+import subprocess
+os.environ["PXX_ENV_PROBE"] = "one"
+def child():
+    return subprocess.run(["sh", "-c", "echo $PXX_ENV_PROBE"], capture_output=True, text=True).stdout.strip()
+for i in range(5):
+    print(child(), subprocess.call(["true"]), os.environ["PXX_ENV_PROBE"])
+    keep = [str(j) * 4 for j in range(300)]     # what a freed table would be reused for
+    os.environ["PXX_ENV_PROBE"] = "n" + str(i)
+print(len(keep), os.environ.get("PXX_ENV_PROBE"), "PXX_ENV_PROBE" in os.environ, len(os.environ) > 1)
+mine = {"PXX_ENV_PROBE": "own", "PATH": os.environ["PATH"]}
+for i in range(3):
+    print(subprocess.run(["sh", "-c", "echo $PXX_ENV_PROBE"], capture_output=True, text=True, env=mine).stdout.strip(), len(mine))
+print(child())

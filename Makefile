@@ -6823,7 +6823,10 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_selectors_and_resource.npy $(TESTTMP)/test_nilpy_b54_1
 	$(TESTTMP)/test_nilpy_b54_1 | diff -u test/test_nilpy_selectors_and_resource.expected -
 	./$(COMPILER) test/test_nilpy_webbrowser_and_posixpath.npy $(TESTTMP)/test_nilpy_b54_2
-	$(TESTTMP)/test_nilpy_b54_2 | diff -u test/test_nilpy_webbrowser_and_posixpath.expected -
+	# the display and every launcher hidden, or a failure opens tabs on the desktop
+	mkdir -p $(TESTTMP)/nobrowser
+	ln -sf /usr/bin/echo /usr/bin/printf /usr/bin/true $(TESTTMP)/nobrowser/
+	env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS PATH=$(TESTTMP)/nobrowser $(TESTTMP)/test_nilpy_b54_2 | diff -u test/test_nilpy_webbrowser_and_posixpath.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_reexported_function_takes_a_list.npy $(TESTTMP)/test_nilpy_b54_3
 	$(TESTTMP)/test_nilpy_b54_3 | diff -u test/test_nilpy_a_reexported_function_takes_a_list.expected -
 	./$(COMPILER) test/test_nilpy_a_big_int_beside_an_intenum.npy $(TESTTMP)/test_nilpy_b54_4
@@ -7054,6 +7057,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n69b_0 | diff -u test/test_nilpy_a_set_made_and_thrown_away_is_freed.expected -
 	./$(COMPILER) test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_0
 	$(TESTTMP)/test_nilpy_n69c_0 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
+	./$(COMPILER) test/test_nilpy_os_environ_outlives_a_subprocess.npy $(TESTTMP)/test_nilpy_n69d_0
+	$(TESTTMP)/test_nilpy_n69d_0 | diff -u test/test_nilpy_os_environ_outlives_a_subprocess.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
