@@ -809,8 +809,10 @@ end;
   `decltype (f) *`: both were left dependent in plain code, so
   `callx<decltype (l) &> (l)` found no viable callx and
   `Z<decltype (f) *>::n` was "a dependent name outside a template") }
+var CxsResDepth: Integer = 0;
+
 function CxsResolvableArg(t: Integer): Boolean;
-var wrapped: Boolean;
+var wrapped: Boolean; i, p: Integer;
 begin
   wrapped := False;
   while (t >= 0) and ((CtTKind[t] = ctkPtr) or (CtTKind[t] = ctkLRef) or
@@ -841,6 +843,40 @@ begin
     instance and was false }
   if not Result and (t >= 0) and (CtTKind[t] = ctkMemPtr) then
     Result := (CtTSub[t] >= 0) and (CtTKind[CtTSub[t]] = ctkSpecial) or CxsResolvableArg(CtTSub[t]);
+  { a function type whose return or parameter types are: the written
+    filter_iterator<W, bool (*) (const std::pair<...> &)> kept the
+    template-id inside the parameter, the one deduced from &filterSet had
+    the instance, and the two filter_iterators were different types (llvm
+    StructurizeCFG.cpp's make_filter_range: no viable iterator_range) }
+  { ...also one level down, in a concrete template-id's type arguments:
+    iterator_range<filter_iterator<W, bool (*) (const NodeRef &)>> }
+  if not Result and (t >= 0) and (CtTKind[t] = ctkSpecial) and (CtTList[t] >= 0) and (CxsResDepth < 8) then
+  begin
+    Inc(CxsResDepth);
+    i := 0;
+    while not Result and (i < CtListLen(CtTList[t])) do
+    begin
+      p := CtListAt(CtTList[t], i);
+      Result := (CtAKind[p] = 1) and (CtAType[p] >= 0) and (CtTKind[CtUnqual(CtAType[p])] <> ctkSpecial) and
+                CxsResolvableArg(CtAType[p]);
+      Inc(i);
+    end;
+    Dec(CxsResDepth);
+  end;
+  if not Result and (t >= 0) and (CtTKind[t] = ctkFunc) then
+  begin
+    Result := (CtTSub[t] >= 0) and
+              (((CtTKind[CtUnqual(CtTSub[t])] = ctkSpecial) and (CtTList[CtUnqual(CtTSub[t])] >= 0)) or
+               CxsResolvableArg(CtTSub[t]));
+    i := 0;
+    while not Result and (i < CtListLen(CtTList[t])) do
+    begin
+      p := CtListAt(CtTList[t], i);
+      Result := (p >= 0) and
+                (((CtTKind[CtUnqual(p)] = ctkSpecial) and (CtTList[CtUnqual(p)] >= 0)) or CxsResolvableArg(p));
+      Inc(i);
+    end;
+  end;
 end;
 
 { value argument a, `Q::m` with Q a type that resolves to a class whose m
