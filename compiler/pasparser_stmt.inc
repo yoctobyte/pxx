@@ -4973,6 +4973,22 @@ function ParseCaseLabelValue(const what: AnsiString): Integer;
 var node, si, prevTok: Integer; neg, isChrFold: Boolean;
     clBytes: Integer; clSigned: Boolean;
 begin
+  { `True`, `-K`, `K + 1`, `(A or B)`: any constant expression
+    bug-p-a-case-label-takes-no-boolean-and-no-expression }
+  prevTok := TokPos;
+  if CurTok.Kind = tkMinus then Inc(prevTok);
+  if (CurTok.Kind in [tkTrue, tkFalse, tkLParen, tkNot, tkPlus]) or
+     ((CurTok.Kind = tkMinus) and (Tokens[TokPos].Kind <> tkInteger)) or
+     ((CurTok.Kind in [tkInteger, tkIdent, tkMinus]) and
+      (Tokens[prevTok].Kind in [tkPlus, tkMinus, tkStar, tkDiv, tkMod, tkShl, tkAnd, tkOr, tkXor])) then
+  begin
+    CEOrdTk := tyUnknown;
+    node := AllocNode(AN_INT_LIT);
+    ASTIVal[node] := ConstEval();
+    if (CEOrdTk = tyChar) or (CEOrdTk = tyBoolean) then ASTTk[node] := Ord(CEOrdTk);
+    Result := node;
+    Exit;
+  end;
   neg := False;
   if CurTok.Kind = tkMinus then
   begin

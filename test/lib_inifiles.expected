@@ -1,0 +1,27 @@
+Quoted value|31|255|7||1=2|'|dflt
+sections: <Main> < Two > <empty>
+keys: <name> <n> <> <n2> <e>
+values: <name=Quoted value> <n=0x1F> <loose line> <n2=$ff> <e=>
+all: <name="Quoted value"> <; note> <n=0x1F> <n2=$ff> <e=>
+raw: <name="Quoted value"> <; note=> <n=0x1F> <loose line> <n2=$ff> <e=>
+TRUEFALSEFALSETRUEFALSE
+file: <; head> <[Main]> <name=plain> <; note> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[empty]> <; only> <> <[New]> <b=1> <i=-5> <f=2.5> <q=5000000000>
+TRUETRUE2.505000000000
+file: <; head> <[Main]> <name=plain> <; note> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000>
+file: <; head> <[Main]> <name=plain> <; note> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000>
+file: <; head> <[Main]> <name=plain> <; note> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000> <late=x>
+mem: <name="Quoted value"> <; note=> <n=0x1F> <loose line> <n2=$ff> <e=> <[Main]> <name=plain> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000> <late=x>
+dates: <date=2024/02/09> <time=13:05:07> <dt=2024/02/09 13:05:07>
+2024-02-09 13:05:07 TRUE 5 13:05
+yesTRUEFALSETRUE
+FAFBFCFDFEFF
+66
+255
+Can only change StripComments or StripInvalid in constructor
+file: <; head> <[Main]> <name=plain> <; note> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000> <late=x>
+file: <[Main]> <name=plain> <n=0x1F> <=loose line> <n2=$ff> <e=> <> <[ Two ]> <x=1=2> <single='> <> <[New]> <b=1> <f=2.5> <q=5000000000> <late=x> <> <[d]> <date=2024/02/09> <time=13:05:07> <dt=2024/02/09 13:05:07> <bb=yes> <cc=OFF> <> <[bin]> <data=FAFBFCFDFEFF>
+0
+onetwo
+onetwoxno
+"q"TRUE
+[s]/k="q"/z=1/

@@ -129,6 +129,7 @@ function ParamIsVarRecArrayAt(procIdx, argNo: Integer): Boolean; forward;
 function ParamIsOpenArrayScalar(procIdx, argNo: Integer): Boolean; forward;
 function ProcValueCalled(node: Integer): Integer; forward;   { pasparser_call.inc }
 function ParamWantsProcValue(pi, slot: Integer): Boolean; forward;
+function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer; forward;
 { The bracket door itself, not just its two predicates. pasparser_call.inc is
   included BEFORE pasparser_lval.inc, so the call path that reaches it first

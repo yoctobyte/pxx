@@ -5274,6 +5274,7 @@ begin
 end;
 
 function IntrinsicNamesSelfMethodHere: Boolean;
+var w, r: Integer;
 begin
   Result := False;
   { ...and a type name with a token of its own: a method Byte or Double hides it.
@@ -5292,6 +5293,18 @@ begin
   begin
     Result := (CurProc >= 0) and (CurSelfClass >= REC_UCLASS_BASE) and
               (FindUMeth(SelfMemberCi(CurTok.SVal), CurTok.SVal) >= 0);
+    { a parameter, variable, field or property of that name, likewise
+      bug-p-a-parameter-named-default-is-not-an-argument }
+    if not Result and IsPascalFrontend and not NilPyUserCode then
+    begin
+      Result := (FindSym(CurTok.SVal) >= 0) or SelfMemberTakesName(CurTok.SVal, -1);
+      for w := 0 to WithStackDepth - 1 do
+      begin
+        r := ResolveNodeRec(WithStack[w]) - REC_UCLASS_BASE;
+        if (r >= 0) and (r < UClsCount) and
+           ((FindUField(r, CurTok.SVal) >= 0) or (FindUProp(r, CurTok.SVal) >= 0)) then Result := True;
+      end;
+    end;
     Exit;
   end;
   if not (CurTok.Kind in [tkRead, tkwrite, tkReadln, tkwriteln]) then Exit;

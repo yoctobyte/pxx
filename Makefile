@@ -21487,6 +21487,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_is_and_supports_over_an_interface_expression26 | diff test/test_is_and_supports_over_an_interface_expression.expected -
 	./$(COMPILER) test/test_delphi_generics_and_interfaces_every_day.pas $(TESTTMP)/test_delphi_generics_and_interfaces_every_day26 > /dev/null
 	$(TESTTMP)/test_delphi_generics_and_interfaces_every_day26 | diff test/test_delphi_generics_and_interfaces_every_day.expected -
+	./$(COMPILER) test/lib_inifiles.pas $(TESTTMP)/lib_inifiles26 > /dev/null
+	$(TESTTMP)/lib_inifiles26 | diff test/lib_inifiles.expected -
+	./$(COMPILER) test/test_default_is_a_name.pas $(TESTTMP)/test_default_is_a_name26 > /dev/null
+	$(TESTTMP)/test_default_is_a_name26 | diff test/test_default_is_a_name.expected -
+	./$(COMPILER) test/test_case_labels_are_constant_expressions.pas $(TESTTMP)/test_case_labels_are_constant_expressions26 > /dev/null
+	$(TESTTMP)/test_case_labels_are_constant_expressions26 | diff test/test_case_labels_are_constant_expressions.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

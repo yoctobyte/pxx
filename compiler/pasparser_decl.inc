@@ -12095,6 +12095,10 @@ begin
       that HAS a `Write` member (lib/rtl/configparser.pas is written that way)
       that probe answers yes and prefixes `Self.` -- turning a console write
       into a method call. So: own name, or nothing. }
+    { an outer variable or parameter named Default }
+    if (Tokens[i].Kind = tkDefault) and (Tokens[i + 1].Kind <> tkLParen) and
+       (FindSym(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen)) >= 0) then
+      Tokens[i].Kind := tkIdent;
     if IsMemberNameKind(Tokens[i].Kind) and (Tokens[i].Kind <> tkIdent) then
     begin
       if ((i = 0) or (Tokens[i-1].Kind <> tkDot)) and

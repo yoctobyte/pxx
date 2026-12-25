@@ -957,6 +957,9 @@ begin
   sect := tkSemicolon;
   for i := fromIdx to TokCount - 2 do
   begin
+    { `default` before one of these is a name, never the property modifier }
+    if (Tokens[i].Kind = tkDefault) and (Tokens[i + 1].Kind in [tkColon, tkComma, tkEq, tkAssign]) then
+      Tokens[i].Kind := tkIdent;
     if IsRedeclarableTypeKeywordKind(Tokens[i].Kind) then
     begin
       isName := False;
