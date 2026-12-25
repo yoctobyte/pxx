@@ -924,7 +924,7 @@ begin
 {$if declared(pydynattr_look)}
   JsMember := pydynattr_look(v, 'value');
 {$else}
-  JsMember := pydynattr_get_v(v, 'value');
+  JsMember := pydynattr_get(pyvarobj(v), 'value');
 {$endif}
 end;
 

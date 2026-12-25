@@ -1,0 +1,14 @@
+nilpy_libnames.one one ('f1', 1) 1
+nilpy_libnames.two two ('f2', 1, 2) 2
+True False
+([1, 2], '[\n 1\n]')
+('f2', 3, 2) two True one
+(12, True)
+AttributeError
+['K', 'WHO', 'f']
+WHO True
+f True
+zz False
+new new new
+True
+2 [1, 2] {'one': 3}

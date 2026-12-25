@@ -9791,6 +9791,451 @@ begin
   end;
 end;
 
+{ --- a module as a value ------------------------------------------------- }
+
+var
+  PyMvText: AnsiString;       { the source of the module that is looked at }
+  PyMvPas: Boolean;           { ...a Pascal unit of the library }
+
+{ The module `path` (its dots as slashes) of `level` leading dots: its source to
+  PyMvText. False: none found, or one that is built in. }
+function PySubFindModule(const path: AnsiString; level: Integer): Boolean;
+var cdir, bdir, rtldir, lcldir, asmdir, where: AnsiString; i: Integer;
+begin
+  Result := False;
+  PyMvText := '';
+  PyMvPas := False;
+  if level > 0 then PyTryPackageSource(PyRelativeDir(CurUnitDir, level), path, True, where, PyMvText)
+  else
+  begin
+    PyTryPackageSource(CurUnitDir, path, True, where, PyMvText);
+    for i := 0 to PasUnitDirCount - 1 do PyTryPackageSource(PasUnitDirs[i], path, True, where, PyMvText);
+    if (PyMvText = '') and (Pos('/', path) = 0) then
+    begin
+      ResolveToolchainDirs(cdir, bdir, rtldir, lcldir, asmdir);
+      PyTryPackageSource(rtldir, 'mimic_' + LowerCase(path), True, where, PyMvText);
+      if PyMvText = '' then
+      begin
+        ConcatThree(rtldir + 'mimic_', LowerCase(path), '.pas', where);
+        LoadFile(where, PyMvText);
+        if (PyMvText = '') and PyRtlUnitServesPython(LowerCase(path)) then
+        begin
+          ConcatThree(rtldir, LowerCase(path), '.pas', where);
+          LoadFile(where, PyMvText);
+        end;
+        PyMvPas := True;
+      end;
+    end;
+  end;
+  Result := PyMvText <> '';
+end;
+
+{ The names at the top of PyMvText, as ':a:b:'; vars: those that are assigned }
+function PySubModuleNames(var vars: AnsiString): AnsiString;
+var p, e, a, n: Integer; w: AnsiString; isVar, inConst: Boolean;
+
+  function Word_: AnsiString;
+  begin
+    a := p;
+    while (p <= n) and (PyMvText[p] in ['a'..'z', 'A'..'Z', '0'..'9', '_', #128..#255]) do Inc(p);
+    Result := Copy(PyMvText, a, p - a);
+  end;
+
+  procedure Blanks_;
+  begin
+    while (p <= n) and (PyMvText[p] in [' ', #9]) do Inc(p);
+  end;
+
+begin
+  Result := ':';
+  vars := ':';
+  inConst := False;
+  n := Length(PyMvText);
+  p := 1;
+  while p <= n do
+  begin
+    e := p;
+    while (e <= n) and (PyMvText[e] <> #10) do Inc(e);
+    if PyMvText[p] in ['a'..'z', 'A'..'Z', '_', #128..#255] then
+    begin
+      w := Word_;
+      isVar := False;
+      if PyMvPas then
+      begin
+        inConst := LowerCase(w) = 'const';
+        if LowerCase(w) = 'implementation' then Exit;
+        if (LowerCase(w) = 'function') or (LowerCase(w) = 'procedure') then begin Blanks_; w := Word_; end
+        else w := '';
+      end
+      else
+      begin
+        if w = 'async' then begin Blanks_; w := Word_; end;
+        if (w = 'def') or (w = 'class') then begin Blanks_; w := Word_; end
+        else
+        begin
+          Blanks_;
+          isVar := (p < n) and ((PyMvText[p] = '=') and (PyMvText[p + 1] <> '=') or (PyMvText[p] = ':') and (w <> 'try') and (w <> 'else') and (w <> 'finally') and (w <> 'except'));
+          if not isVar then w := '';
+        end;
+      end;
+    end
+    else
+    begin
+      w := '';
+      isVar := False;
+      if PyMvPas and inConst then
+      begin
+        Blanks_;
+        if (p <= n) and (PyMvText[p] in ['a'..'z', 'A'..'Z', '_']) then w := Word_;
+        Blanks_;
+        if (p > n) or not (PyMvText[p] in ['=', ':']) then w := '';
+      end;
+    end;
+    begin
+      if (w <> '') and (Pos(':' + w + ':', Result) = 0) then
+      begin
+        Result := Result + w + ':';
+        if isVar then vars := vars + w + ':';
+      end;
+    end;
+    p := e + 1;
+  end;
+end;
+
+{ `for m in (json, pickle)`, `backend = numpy`, `run(settings)`: the name of an
+  imported module where a value is wanted is an object with the module's names,
+  one for each module in a file:
+
+    import json as _pxxmi_json
+    class _pxxmc_json:
+        def __getattr__(self, n):
+            if n == "dumps": return _pxxmi_json.dumps
+            raise AttributeError(..)
+    _pxxmo_json = _pxxmc_json() }
+procedure PySubModValues(lo: Integer);
+var
+  i, j, k, d, at, line, level, stop, count, spot, moved: Integer;
+  nm, m, sub, how, names, vars, w, t, sets, said, full: AnsiString;
+  isFrom, any, computed, ok: Boolean;
+  b: TPyTokBuf;
+
+  { Is token k in the def d, or in one inside it? }
+  function Within(k: Integer): Boolean;
+  begin
+    Result := d < 0;
+    while not Result and (k > d) do
+    begin
+      k := PySubOuter(k, lo);
+      Result := k = d;
+    end;
+  end;
+
+  { Is token k the module `nm` as a value? }
+  function Used(k: Integer): Boolean;
+  var s: Integer;
+  begin
+    Result := False;
+    if not PyNcIs(k, nm) or not Within(k) or (Tokens[k + 1].Kind in [tkAssign, tkString]) then Exit;
+    if (Tokens[k + 1].Kind = tkDot) and not PyNcIs(k + 2, '__name__') and not PyNcIs(k + 2, '__dict__') then Exit;
+    if (Tokens[k - 1].Kind in [tkDot, tkUses, tkFunction, tkClass]) or PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'global') or
+       PyNcIs(k - 1, 'nonlocal') or PyNcIs(k - 1, 'import') or PyNcIs(k - 1, 'del') then Exit;
+    s := PyNcLineOf(k);
+    if (Tokens[s].Kind = tkUses) or PyNcIs(s, 'from') or PyNcIs(s, 'global') or ((s = k) and not (Tokens[k + 1].Kind in [tkNewline, tkDot])) then Exit;
+    { a comprehension or a lambda with a variable of the name }
+    while not (Tokens[s].Kind in [tkNewline, tkEOF]) do
+    begin
+      if PyNcIs(s, 'for') and PyNcIs(s + 1, nm) then Exit;
+      if PyNcIs(s, 'lambda') then
+        while not (Tokens[s].Kind in [tkColon, tkNewline, tkEOF]) do
+        begin
+          if PyNcIs(s, nm) and (Tokens[s - 1].Kind <> tkAssign) then Exit;
+          Inc(s);
+        end;
+      if not (Tokens[s].Kind in [tkNewline, tkEOF]) then Inc(s);
+    end;
+    { the compiler answers these itself }
+    if (Tokens[k - 1].Kind = tkLParen) and (Tokens[k + 1].Kind = tkComma) and (Tokens[k + 2].Kind = tkString) and
+       (PyNcIs(k - 2, 'getattr') or PyNcIs(k - 2, 'hasattr')) then Exit;
+    s := PySubDefOf(k, lo);
+    if (s >= 0) and (s <> d) then
+      if PySubBoundIn(k, s, nm) then Exit;
+    Result := True;
+  end;
+
+  { Does another import of the same scope, not in a `try`, give nm another module? }
+  function Rebound(imp, a, z: Integer): Boolean;
+  var x, y, o: Integer; how2: AnsiString;
+  begin
+    Result := False;
+    for x := lo + 1 to TokCount - 3 do
+      if PyNcIs(x, nm) and ((x < a) or (x > z)) and (PySubDefOf(x, lo) = d) then
+      begin
+        y := PyNcLineOf(x);
+        if (y = PyNcLineOf(imp)) or not ((Tokens[y].Kind = tkUses) or PyNcIs(y, 'from')) then Continue;
+        if not (PyNcIs(x - 1, 'as') or (Tokens[x - 1].Kind in [tkUses, tkComma, tkLParen])) or PyNcIs(x + 1, 'as') or (Tokens[x + 1].Kind = tkDot) then Continue;
+        how2 := '';
+        if PyNcIs(x - 1, 'as') then how2 := PyLexTokText(x - 2) else how2 := nm;
+        if how2 = PyLexTokText(z) then Continue;
+        if PyNcIs(z - 1, 'as') and (how2 = PyLexTokText(z - 2)) then Continue;
+        o := PySubOuter(y, lo);
+        if (o >= 0) and ((Tokens[o].Kind in [tkTry, tkExcept]) or PyNcIs(o, 'except') or PyNcIs(o, 'try')) then Continue;
+        Result := True;
+      end;
+  end;
+
+  { tokens a..z are the name in the import statement at imp }
+  procedure One(imp, a, z: Integer);
+  var x, q, at: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
+  begin
+    if (nm = 'sys') or (nm = 'os') then Exit;
+    d := PySubDefOf(imp, lo);
+    key := ':' + nm + '@:';
+    if d >= 0 then key := ':' + nm + '@' + AIntToStr(Tokens[d].Line) + ':';
+    many := (Pos('+' + key, said) > 0) or Rebound(imp, a, z);
+    if not many and (Pos(key, said) > 0) then Exit;
+    any := many;
+    for x := lo + 1 to TokCount - 2 do
+      if PyNcIs(x, nm) then
+      begin
+        { bound to something else as well }
+        if many then Break;
+        if (Tokens[x + 1].Kind = tkAssign) and PyNcLineStart(x, lo) or (Tokens[x - 1].Kind in [tkFunction, tkClass]) or
+           PySubIsFor(x - 1) and PyNcLineStart(x - 1, lo) then
+        begin
+          q := PySubDefOf(x, lo);
+          if (q = d) or (q < 0) then Exit;
+          if not PySubBoundIn(x, q, nm) then Exit;
+        end;
+        if not any then any := Used(x);
+      end;
+    if not any then Exit;
+    if not PySubFindModule(sub, level) then Exit;
+    if many then key := '+' + key;
+    said := said + key;
+    Inc(count);
+    id := nm + AIntToStr(count);
+    { one object for a module, whatever it is called }
+    key := '|' + m + '=';
+    x := Pos(key, said);
+    old := x > 0;
+    if old then
+    begin
+      id := Copy(said, x + Length(key), Length(said));
+      id := Copy(id, 1, Pos('|', id) - 1);
+    end
+    else said := said + key + id + '|';
+    names := PySubModuleNames(vars);
+    computed := False;
+    dict := False;
+    for x := lo + 1 to TokCount - 3 do
+    begin
+      if (PyNcIs(x, 'getattr') or PyNcIs(x, 'hasattr')) and (Tokens[x + 1].Kind = tkLParen) then computed := True;
+      if (PyNcIs(x, 'dir') or PyNcIs(x, 'vars')) and (Tokens[x + 1].Kind = tkLParen) or PyNcIs(x, '__dict__') then dict := True;
+    end;
+    dict := dict and not PyMvPas;
+    computed := computed or dict;
+    entries := '';
+    { the pairs `if n == "x": return M.x` }
+    t := '';
+    sets := '';
+    q := 2;
+    while q <= Length(names) do
+    begin
+      x := q;
+      while names[x] <> ':' do Inc(x);
+      w := Copy(names, q, x - q);
+      q := x + 1;
+      ok := (computed and not PyMvPas and (w[1] <> '_'));
+      for x := lo + 1 to TokCount - 2 do
+        if Tokens[x].SLen = Length(w) then
+          if ((Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind = tkDot) or (Tokens[x].Kind = tkString)) and
+             ((PyLexTokText(x) = w) or PyMvPas and (LowerCase(PyLexTokText(x)) = LowerCase(w))) then
+          begin
+            w := PyLexTokText(x);
+            ok := True;
+            if ((Tokens[x + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq]) and (Tokens[x].Kind = tkIdent) or
+                (Tokens[x].Kind = tkString) and PyNcIs(x - 4, 'setattr')) and (Pos(':' + w + ':', vars) > 0) and
+               (not PyNcIs(x - 2, nm) or (Tokens[x].Kind = tkString)) and not PyNcIs(x - 2, 'self') and (Pos('"' + w + '"', sets) = 0) then
+              sets := sets + '        if n == "' + w + '":' + #10 + '            _pxxmi_' + id + '.' + w + ' = v' + #10 + '            return' + #10;
+          end;
+      if ok then t := t + '        if n == "' + w + '": return _pxxmi_' + id + '.' + w + #10;
+      if ok and dict then
+      begin
+        if entries <> '' then entries := entries + ', ';
+        entries := entries + '"' + w + '": _pxxmi_' + id + '.' + w;
+      end;
+    end;
+    names := '';
+    if dict then
+    begin
+      names := '    def __dir__(self): return list(self._pxxmd())' + #10 +
+               '    def _pxxmd(self): return {"__name__": "' + m + '", ' + entries + '}' + #10;
+      entries := '        if n == "__dict__": return self._pxxmd()' + #10;
+    end;
+    t := how + ' as _pxxmi_' + id + #10 +
+         'class _pxxmc_' + id + ':' + #10 + names +
+         '    def __getattr__(self, n):' + #10 +
+         '        if n == "__name__": return "' + m + '"' + #10 + t + entries +
+         '        raise AttributeError("module ''' + m + ''' has no attribute ''" + n + "''")' + #10;
+    if sets <> '' then
+      t := t + '    def __setattr__(self, n, v):' + #10 + sets +
+           '        raise AttributeError("module ''' + m + ''' has no attribute ''" + n + "''")' + #10;
+    t := t + '    def __repr__(self): return "<module ''' + m + '''>"' + #10 +
+         '_pxxmo_' + id + ' = _pxxmc_' + id + '()' + #10;
+    if not many then
+      for x := lo + 1 to TokCount - 2 do
+        if PyNcIs(x, nm) then
+          if Used(x) then
+          begin
+            PyNcSetName(x, '_pxxmo_' + id);
+            { vars(m) is m.__dict__ }
+            if PyNcIs(x - 2, 'vars') and (Tokens[x - 1].Kind = tkLParen) and (Tokens[x + 1].Kind = tkRParen) then
+            begin
+              Tokens[x + 1].Kind := tkDot;
+              PyTbInit(b);
+              PyTbAdd(b, tkIdent, '_pxxmd', line);
+              PyTbAdd(b, tkLParen, '', line);
+              PyTbAdd(b, tkRParen, '', line);
+              PyTbInsert(x + 2, b);
+              RemoveTokens(x - 2, 2);
+            end
+            else if PyNcIs(x + 2, '__dict__') and (Tokens[x + 1].Kind = tkDot) then
+            begin
+              PyNcSetName(x + 2, '_pxxmd');
+              PyTbInit(b);
+              PyTbAdd(b, tkLParen, '', line);
+              PyTbAdd(b, tkRParen, '', line);
+              PyTbInsert(x + 3, b);
+            end;
+          end;
+    { in front of the statement at the top of the module that has the import,
+      and of what an earlier name of the line put there }
+    at := PyNcLineOf(imp);
+    if spot >= 0 then at := spot;
+    while PySubOuter(at, lo) >= 0 do at := PySubOuter(at, lo);
+    while (at > lo) and ((Tokens[at].Kind in [tkElse, tkExcept, tkFinally]) or PyNcIs(at, 'elif') or PyNcIs(at, 'except') or PyNcIs(at, 'finally')) do
+    begin
+      Dec(at);
+      while (at > lo) and not (PyNcLineStart(at, lo) and not (Tokens[at].Kind in [tkIndent, tkDedent, tkNewline]) and (PySubOuter(at, lo) < 0)) do Dec(at);
+    end;
+    while (at > lo + 1) and (Tokens[PyNcLineOf(at - 1)].Kind = tkAt) and (PyNcLineOf(at - 1) < at) do at := PyNcLineOf(at - 1);
+    { bound more than once: a variable. The line keeps its other names }
+    if many then
+    begin
+      alone := (Tokens[z + 1].Kind in [tkNewline, tkSemicolon]) and (a = imp + 1);
+      PyTbInit(b);
+      if alone or isFrom then
+      begin
+        x := z;
+        while not (Tokens[x + 1].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(x);
+        PyTbAdd(b, tkIdent, nm, line);
+        PyTbAdd(b, tkAssign, '', line);
+        PyTbAdd(b, tkIdent, '_pxxmo_' + id, line);
+        if alone or (Tokens[a - 1].Kind = tkUses) and (x = z) then
+        begin
+          RemoveTokens(imp, x - imp + 1);
+          PyTbInsert(imp, b);
+        end
+        else Exit;
+      end
+      else Exit;
+    end;
+    PySubSnippet(t, line, b);
+    if old then begin if many then moved := 1; Exit; end;
+    moved := TokCount;
+    PyTbInsert(at, b);
+    moved := TokCount - moved;
+    spot := at;
+  end;
+
+begin
+  said := '';
+  count := 0;
+  i := lo;
+  while i < TokCount - 2 do
+  begin
+    isFrom := PyNcIs(i, 'from');
+    if (isFrom or (Tokens[i].Kind = tkUses)) and ((i = lo) or PyNcLineStart(i, lo)) then
+    begin
+      line := Tokens[i].Line;
+      j := i + 1;
+      level := 0;
+      sub := '';
+      if isFrom then
+      begin
+        while Tokens[j].Kind = tkDot do begin Inc(level); Inc(j); end;
+        while (Tokens[j].Kind in [tkIdent, tkDot]) do
+        begin
+          if Tokens[j].Kind = tkDot then sub := sub + '/' else sub := sub + PyLexTokText(j);
+          Inc(j);
+        end;
+        if Tokens[j].Kind <> tkUses then begin Inc(i); Continue; end;
+        Inc(j);
+        if Tokens[j].Kind = tkLParen then Inc(j);
+      end;
+      vars := sub;                 { the package, of a `from` }
+      stop := i;
+      spot := -1;
+      k := j;
+      while Tokens[k].Kind in [tkIdent, tkDot, tkComma] do Inc(k);
+      { every name of the line, last first: what is put in stands behind it }
+      j := k - 1;
+      while (j > stop) and (Tokens[j].Kind in [tkIdent, tkDot, tkComma]) do
+      begin
+        at := j;
+        while Tokens[at - 1].Kind in [tkIdent, tkDot] do Dec(at);
+        { at..j is `a.b as c` }
+        if Tokens[at].Kind = tkIdent then
+        begin
+          sub := '';
+          m := '';
+          k := at;
+          while (k <= j) and not PyNcIs(k, 'as') do
+          begin
+            if Tokens[k].Kind = tkDot then begin sub := sub + '/'; m := m + '.'; end
+            else begin sub := sub + PyLexTokText(k); m := m + PyLexTokText(k); end;
+            Inc(k);
+          end;
+          nm := '';
+          if k < j then nm := PyLexTokText(j)
+          else if Pos('.', m) = 0 then nm := m;
+          how := 'import ' + m;
+          names := vars;
+          if isFrom then
+          begin
+            how := '';
+            for k := 1 to level do how := how + '.';
+            for k := 1 to Length(vars) do if vars[k] = '/' then how := how + '.' else how := how + vars[k];
+            how := 'from ' + how + ' import ' + m;
+            full := '';
+            if level > 0 then
+            begin
+              full := PyRelativeDir(CurUnitDir, level);
+              full := Copy(full, 1, Length(full) - 1);
+              k := Length(full);
+              while (k > 0) and (full[k] <> '/') do Dec(k);
+              full := Copy(full, k + 1, Length(full)) + '.';
+            end;
+            for k := 1 to Length(vars) do if vars[k] = '/' then full := full + '.' else full := full + vars[k];
+            if vars <> '' then begin full := full + '.'; sub := vars + '/' + sub; end;
+            m := full + m;
+          end;
+          moved := 0;
+          if nm <> '' then One(i, at, j);
+          Inc(i, moved);
+          Inc(at, moved);
+          Inc(stop, moved);
+          if (moved > 0) and not PyNcIs(i, 'from') and (Tokens[i].Kind <> tkUses) then Break;
+          vars := names;
+        end;
+        j := at - 1;
+        if Tokens[j].Kind = tkComma then Dec(j) else Break;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubModAlias(lo);
@@ -9803,6 +10248,7 @@ begin
   PySubTypedDicts(lo);
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubModValues(lo);
   PySubOneLineSuites(lo);
   PySubFieldLines(lo);
   PySubTypeMethods(lo);

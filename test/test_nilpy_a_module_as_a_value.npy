@@ -1,0 +1,66 @@
+# a module passed around as a value
+import json, math, time, random
+from nilpy_libnames import one, two
+import nilpy_libnames.one as again
+
+for m in (one, two):
+    print(m.__name__, m.WHO, m.f(1), m.K().v)
+print(again is one, one == two)
+
+
+def use(m, text):
+    return m.loads(text), m.dumps([1], indent=1)
+
+
+print(use(json, "[1, 2]"))
+
+
+def pick(n):
+    if n:
+        from nilpy_libnames import one
+        return one, "one"
+    from nilpy_libnames import two
+    return two, "two"
+
+
+m, name = pick(0)
+print(m.f(3), name, m is pick(0)[0], pick(1)[0].WHO)
+
+
+class Shape:
+    lib = math
+
+    def __init__(self, clock=time):
+        self.clock = clock
+
+    def area(self, r):
+        return self.lib.floor(self.lib.pi * r * r), self.clock.time() > 5
+
+
+print(Shape().area(2))
+try:
+    m.zz
+except AttributeError as e:
+    print("AttributeError")
+print([n for n in dir(one) if n[0] != "_"])
+for n in ("WHO", "f", "zz"):
+    print(n, getattr(one, n, None) is not None)
+
+
+def rename(m):
+    m.WHO = "new"
+
+
+rename(one)
+print(one.WHO, vars(one)["WHO"], one.__dict__["WHO"])
+r = random
+r.seed(1)
+print(0 <= r.random() < 1)
+
+
+def param(one):
+    return one + 1
+
+
+print(param(1), [one for one in (1, 2)], dict(one=3))
+

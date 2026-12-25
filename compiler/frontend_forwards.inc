@@ -30,6 +30,12 @@ function TokSliceStr(off, len: Integer): AnsiString; forward;
   CANARY and by nothing else: pxx prescans headers so the self-host build and
   --tier quick both passed, while FPC is single-pass and had not seen it. }
 function GetFilePath(const path: AnsiString): AnsiString; forward;
+procedure ResolveToolchainDirs(var cdir, bdir, rtldir, lcldir, asmdir: AnsiString); forward;
+function PyRtlUnitServesPython(const lo: AnsiString): Boolean; forward;
+function PyRelativeDir(const dir: AnsiString; level: Integer): AnsiString; forward;
+procedure PyTryPackageSource(const root, relPath: AnsiString;
+                             const wantModuleFile: Boolean;
+                             var path: AnsiString; var content: AnsiString); forward;
 function GetFileBaseName(const path: AnsiString): AnsiString; forward;
 { ONE lowering for `__file__`, forwarded because BOTH expression parsers reach
   it -- pyparser.inc and pasparser_expr.inc held byte-identical copies of this

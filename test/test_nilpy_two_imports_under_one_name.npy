@@ -1,0 +1,42 @@
+# two imports that bind one name
+import nilpy_libnames.one as m
+print(m.WHO)
+import nilpy_libnames.two as m
+print(m.WHO, m.f(1))
+
+
+def pick(n):
+    if n:
+        import nilpy_libnames.one as b
+    else:
+        import nilpy_libnames.two as b
+    return b
+
+
+print(pick(1).WHO, pick(0).WHO)
+try:
+    import nosuch as k
+except ImportError:
+    import nilpy_libnames.two as k
+
+
+def who(x):
+    return x.WHO
+
+
+print(who(k), k.f(1))
+try:
+    x = 1
+except ValueError:
+    import nilpy_libnames.one as impl
+else:
+    import nilpy_libnames.two as impl
+print(impl.f(1))
+
+
+def g():
+    return impl.f(3), impl.WHO
+
+
+print(g())
+

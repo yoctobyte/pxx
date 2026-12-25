@@ -2,6 +2,7 @@
 prio: 35
 track: N
 summary: "`try: ... except E: from pkg import a as impl / else: from pkg import b as impl` -- a unit alias is a COMPILE-TIME first-wins table and the branch is a RUNTIME one, so `impl` answers the handler's module whichever arm actually runs. Silent wrong value, exit 0. Measured 2026-09-11, identical on `785b25831252` and `8b0839edde8f`, so it is untouched by the guarded-import arm work and is NOT the guarded case, which is fixed. No fix proposed: the two representations disagree about when the choice is made."
+status: done
 ---
 
 # bug: a unit alias bound in both arms of a RUNTIME try answers the handler's module
@@ -102,3 +103,15 @@ def go(n):
     return impl.WHO
 print(go(1), go(0))      # CPython: two one; here: two two
 ```
+
+## Fixed 2026-12-25
+
+commit PENDING-COMMIT. A name that two imports of one scope bind to different
+modules is a variable that holds a module object (PySubModValues), so each arm,
+and each of two imports in a row, gives its own module. An imported module is a
+value everywhere now: `for m in (a, b)`, `run(json)`, `self.lib = math`,
+`vars(m)`, `dir(m)`, `m.__name__`. Left: `os` and `sys` as values, and
+`types.ModuleType`.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
