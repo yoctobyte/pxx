@@ -108,3 +108,5 @@ nine: a new record type in the compiler's own source risks the
 this mechanism, `e8bbdae43`). The `{$R}` face is the one with a corpus row; the
 other eight states are the same defect and have no test asserting them either
 way.
+
+**Status: fixed in b829cc7cc0, closed 2026-12-25 (dupwt).** Re-measured: a body under {$R-} used from {$R+} and the reverse both answer as fpc does.

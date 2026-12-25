@@ -102,3 +102,5 @@ quietly becomes an error and takes the documented override with it.
 Note the shape of a test here: the failing invocation must use two different
 platforms whose backends genuinely differ. A row pairing a platform with itself
 passes because the right answer and the wrong answer are the same.
+
+**Status: fixed 2026-12-25 (dupwt).** The compiler warns when a unit directory names another platform's PAL. The override itself is unchanged.

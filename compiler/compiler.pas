@@ -521,6 +521,19 @@ begin
   else if TargetPlatform = PLATFORM_WASI then pal := 'wasi/'
   else pal := 'posix/';
 
+  { An explicit -Fu for another platform's PAL wins, by design; say so, because
+    what follows is an unknown SYS_ constant deep inside the RTL.
+    bug-a-an-explicit-pal-dir-that-contradicts-the-target-platform-fails-deep-in-the-rtl-with-no-diagnostic }
+  for i := 0 to PasUnitDirCount - 1 do
+  begin
+    one := '';
+    if Pos('/rtl/platform/esp/', '/' + PasUnitDirs[i]) > 0 then one := 'esp/'
+    else if Pos('/rtl/platform/wasi/', '/' + PasUnitDirs[i]) > 0 then one := 'wasi/'
+    else if Pos('/rtl/platform/posix/', '/' + PasUnitDirs[i]) > 0 then one := 'posix/';
+    if (one <> '') and (one <> pal) then
+      writeln(StdErr, 'pascal26: warning: -Fu', PasUnitDirs[i], ' is not the platform directory of this target, which is lib/rtl/platform/', pal);
+  end;
+
   { Tier 2b: PXX_HOME's PAL dir, matching ResolveToolchainDirs' override. Same
     all-or-nothing rule — when PXX_HOME is set, the exe-dir guesses below are
     not appended as a silent second chance. }
