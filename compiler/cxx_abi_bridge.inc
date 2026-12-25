@@ -1734,7 +1734,8 @@ end;
 
 { [Itanium 1.1] POD for the purpose of layout: a POD in the C++98 sense --
   no base, no virtual function, no user-declared constructor, destructor or
-  copy assignment, no private or protected non-static data member, no
+  copy assignment, no default member initializer, no private or protected
+  non-static data member, no
   reference member, and every data member POD (arrays by their element). A
   POD base's tail padding is never reused (struct D : B { unsigned y : 4; }
   over a 4-byte B with a 3-bit field is 8 bytes, not 4). }
@@ -1757,6 +1758,12 @@ begin
       if (CtDAccess[m] = ctaPrivate) or (CtDAccess[m] = ctaProtected) then Exit;
       t := CtDType[m];
       if (t < 0) or CtIsRef(t) or not CxbPodType(t, depth + 1) then Exit;
+      { a default member initializer makes the default constructor
+        non-trivial: g++ reuses such a base's tail padding (struct A
+        { long l; int i = 0; }; struct B : A { int x; } is 16 bytes, and
+        llvm's SimpleAAQueryInfo over AAQueryInfo) }
+      if (CtDKind[m] = cdkField) and ((CtDBody[m] >= 0) or
+         ((CtDPattern[m] >= 0) and (CtDBody[CtDPattern[m]] >= 0))) then Exit;
     end;
     m := CtDNextInScope[m];
   end;
