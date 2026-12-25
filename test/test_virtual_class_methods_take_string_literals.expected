@@ -1,0 +1,58 @@
+m a 1
+m abc 3
+m var 3
+m vard 4
+m lvar 4
+dm a 1
+m a+ 2
+m lit 3
+dm abc 3
+m abc+ 4
+m lit 3
+dm vard 4
+m vard+ 5
+m lit 3
+c new 3
+dm i 1
+m i+ 2
+m lit 3
+dm inst 4
+m inst+ 5
+m lit 3
+v byval! 3
+dm x 1
+m x+ 2
+m lit 3
+dm xyz 3
+m xyz+ 4
+m lit 3
+dm  0
+m + 1
+m lit 3
+v q! 1
+v qrs! 2
+<bcd-z>
+p pch
+p var
+q varx
+w 4
+m x 1
+m xyz 3
+m  0
+v q! 1
+v qrs! 2
+a-bcd
+dm x 1
+m x+ 2
+m lit 3
+dm xyz 3
+m xyz+ 4
+m lit 3
+dm  0
+m + 1
+m lit 3
+v q! 1
+v qrs! 2
+<bcd-z>
+<22-z><kvar-z>1-var
+700000

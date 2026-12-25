@@ -21210,6 +21210,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_arguments_convert_records_by_operator26 | diff test/test_arguments_convert_records_by_operator.expected -
 	./$(COMPILER) test/test_expressions_as_by_value_record_and_array_arguments.pas $(TESTTMP)/test_expressions_as_by_value_record_and_array_arguments26 > /dev/null
 	$(TESTTMP)/test_expressions_as_by_value_record_and_array_arguments26 | diff test/test_expressions_as_by_value_record_and_array_arguments.expected -
+	./$(COMPILER) test/test_virtual_class_methods_take_string_literals.pas $(TESTTMP)/test_virtual_class_methods_take_string_literals26 > /dev/null
+	$(TESTTMP)/test_virtual_class_methods_take_string_literals26 | diff test/test_virtual_class_methods_take_string_literals.expected -
+	./$(COMPILER) test/test_a_property_accessor_may_be_a_path.pas $(TESTTMP)/test_a_property_accessor_may_be_a_path26 > /dev/null
+	$(TESTTMP)/test_a_property_accessor_may_be_a_path26 | diff test/test_a_property_accessor_may_be_a_path.expected -
+	./$(COMPILER) test/test_a_property_accessor_path_in_records_and_subclasses.pas $(TESTTMP)/test_a_property_accessor_path_in_records_and_subclasses26 > /dev/null
+	$(TESTTMP)/test_a_property_accessor_path_in_records_and_subclasses26 | diff test/test_a_property_accessor_path_in_records_and_subclasses.expected -
+	./$(COMPILER) test/test_system_qualified_write_and_read.pas $(TESTTMP)/test_system_qualified_write_and_read26 > /dev/null
+	$(TESTTMP)/test_system_qualified_write_and_read26 | diff test/test_system_qualified_write_and_read.expected -
+	./$(COMPILER) test/test_helper_members_in_the_classes_own_methods.pas $(TESTTMP)/test_helper_members_in_the_classes_own_methods26 > /dev/null
+	$(TESTTMP)/test_helper_members_in_the_classes_own_methods26 | diff test/test_helper_members_in_the_classes_own_methods.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

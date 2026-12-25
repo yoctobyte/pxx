@@ -13928,6 +13928,61 @@ begin
   Result := IRAppend(IR_LOAD_SYM, inst, -1, -1, 0, ASTTk[node]);
 end;
 
+function IRVirtualArgNode(cpi, pathIdx, item, value: Integer; isRefArg: Boolean): Integer;
+{ The IR_ARG of one lowered argument of a virtual call, an instance's or a
+  class method's: the class method's arm had no conversions at all, and a
+  string literal arrived as the address of its blob.
+  bug-p-a-virtual-class-method-gets-a-string-literal-unconverted }
+var right, hiddenArgSym: Integer;
+begin
+  { Same argument conversions as the direct AN_CALL path — the virtual
+    path skipped them all, so a frozen concat ('ping' + CRLF) handed to a
+    virtual method's AnsiString param arrived as a raw slot address
+    (garbage length; blcksock's SendString hang), and a string literal
+    to a Pointer param missed the +8 skip. }
+  if (not isRefArg) and (pathIdx > 0) and
+     TypeIsFrozenString(IntToTypeKind(IRTk[value])) and
+     (pathIdx < Procs[cpi].ParamCount) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) then
+  begin
+    right := IRAppend(IR_CONST_INT, -1, -1, -1,
+                      FrozenStrPrefixSize(IRStrTkOf(value)), Ord(tyInteger));
+    value := IRAppend(IR_BINOP, value, right, Ord(tkPlus), 0, Ord(tyPointer));
+    IRVirtualArgNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyPointer));
+  end
+  else if (not isRefArg) and (pathIdx > 0) and
+     (pathIdx < Procs[cpi].ParamCount) and
+     (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and
+     (IntToTypeKind(ASTTk[ASTLeft[item]]) = tyAnsiString) then
+    IRVirtualArgNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyPointer))
+  else if (not isRefArg) and (pathIdx > 0) and
+     ParamWantsManagedStrTemp(cpi, pathIdx) and
+     (ASTKind[ASTLeft[item]] <> AN_IDENT) and
+     (ASTKind[ASTLeft[item]] <> AN_FIELD) and
+     (ASTKind[ASTLeft[item]] <> AN_INDEX) and
+     { isNilPy: own a `p^` managed-string arg — see the identical clause
+       above (bug-a-nilpy-managed-deref-to-const-arg-leaks). }
+     ((ASTKind[ASTLeft[item]] <> AN_DEREF) or isNilPy) then
+  begin
+    { materialised managed-string arg: bind to a hidden owning local and
+      pass by borrow (ARC coercion + no per-call leak) — see AN_CALL }
+    hiddenArgSym := AllocVar('', tyAnsiString);
+    SymIsHiddenArgTemp[hiddenArgSym] := True;
+    { No per-store IR_DEFAULT_MEM: the slot is nil-init'd ONCE at body head
+      (SymIsHiddenArgTemp codegen pass / BSS), so STORE_SYM's release-of-old
+      frees the previous iteration's materialised handle on every loop reuse.
+      A per-store zero re-leaked it every trip
+      (bug-a-managed-string-arg-temp-leaks-on-loop-reuse — same fix as the
+      direct AN_CALL path, extended here to the CALL_IND / INTF_CALL /
+      VIRTUAL_CALL / METACLASS_NEW arg paths). }
+    IRAppend(IR_STORE_SYM, hiddenArgSym, value, -1, 0, Ord(tyAnsiString));
+    value := IRAppend(IR_LOAD_SYM, hiddenArgSym, -1, -1, 0, Ord(tyAnsiString));
+    IRVirtualArgNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyAnsiString));
+  end
+  else
+    IRVirtualArgNode := IRAppend(IR_ARG, value, -1, -1, 0, IRArgTk(value, ASTLeft[item]));
+end;
+
 function IRLowerAST(node: Integer): Integer;
 var x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
@@ -15969,7 +16024,7 @@ begin
         IRCoerceCharArgToString(cpi, pathIdx, item);
         isRefArg := (pathIdx < Procs[cpi].ParamCount) and Procs[cpi].Params[pathIdx].IsRef;
         value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
-        argNode := IRAppend(IR_ARG, value, -1, -1, 0, IRArgTk(value, ASTLeft[item]));
+        argNode := IRVirtualArgNode(cpi, pathIdx, item, value, isRefArg);
         if first < 0 then first := argNode else IRB[last] := argNode;
         last := argNode;
         if pathIdx = 0 then selfVal := value;   { the blob }
@@ -23757,52 +23812,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end
         else
           value := IRLowerCallArg(cpi, pathIdx, ASTLeft[item], isRefArg);
-        { Same argument conversions as the direct AN_CALL path — the virtual
-          path skipped them all, so a frozen concat ('ping' + CRLF) handed to a
-          virtual method's AnsiString param arrived as a raw slot address
-          (garbage length; blcksock's SendString hang), and a string literal
-          to a Pointer param missed the +8 skip. }
-        if (not isRefArg) and (pathIdx > 0) and
-           TypeIsFrozenString(IntToTypeKind(IRTk[value])) and
-           (pathIdx < Procs[cpi].ParamCount) and
-           (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) then
-        begin
-          right := IRAppend(IR_CONST_INT, -1, -1, -1,
-                            FrozenStrPrefixSize(IRStrTkOf(value)), Ord(tyInteger));
-          value := IRAppend(IR_BINOP, value, right, Ord(tkPlus), 0, Ord(tyPointer));
-          argNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyPointer));
-        end
-        else if (not isRefArg) and (pathIdx > 0) and
-           (pathIdx < Procs[cpi].ParamCount) and
-           (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and
-           (IntToTypeKind(ASTTk[ASTLeft[item]]) = tyAnsiString) then
-          argNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyPointer))
-        else if (not isRefArg) and (pathIdx > 0) and
-           ParamWantsManagedStrTemp(cpi, pathIdx) and
-           (ASTKind[ASTLeft[item]] <> AN_IDENT) and
-           (ASTKind[ASTLeft[item]] <> AN_FIELD) and
-           (ASTKind[ASTLeft[item]] <> AN_INDEX) and
-           { isNilPy: own a `p^` managed-string arg — see the identical clause
-             above (bug-a-nilpy-managed-deref-to-const-arg-leaks). }
-           ((ASTKind[ASTLeft[item]] <> AN_DEREF) or isNilPy) then
-        begin
-          { materialised managed-string arg: bind to a hidden owning local and
-            pass by borrow (ARC coercion + no per-call leak) — see AN_CALL }
-          hiddenArgSym := AllocVar('', tyAnsiString);
-          SymIsHiddenArgTemp[hiddenArgSym] := True;
-          { No per-store IR_DEFAULT_MEM: the slot is nil-init'd ONCE at body head
-            (SymIsHiddenArgTemp codegen pass / BSS), so STORE_SYM's release-of-old
-            frees the previous iteration's materialised handle on every loop reuse.
-            A per-store zero re-leaked it every trip
-            (bug-a-managed-string-arg-temp-leaks-on-loop-reuse — same fix as the
-            direct AN_CALL path, extended here to the CALL_IND / INTF_CALL /
-            VIRTUAL_CALL / METACLASS_NEW arg paths). }
-          IRAppend(IR_STORE_SYM, hiddenArgSym, value, -1, 0, Ord(tyAnsiString));
-          value := IRAppend(IR_LOAD_SYM, hiddenArgSym, -1, -1, 0, Ord(tyAnsiString));
-          argNode := IRAppend(IR_ARG, value, -1, -1, 0, Ord(tyAnsiString));
-        end
-        else
-          argNode := IRAppend(IR_ARG, value, -1, -1, 0, IRArgTk(value, ASTLeft[item]));
+        argNode := IRVirtualArgNode(cpi, pathIdx, item, value, isRefArg);
         if first < 0 then first := argNode
         else IRB[last] := argNode;
         last := argNode;
