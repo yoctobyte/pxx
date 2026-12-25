@@ -771,6 +771,21 @@ begin
   if (d < 0) and (CtNQual[n] = -1) then d := CpLookup(CtNStr[n]);
   while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) do d := CtDTarget[d];
   if d < 0 then Exit;
+  { a constexpr pointer to a function or a member function named bare:
+    the function its initializer names (llvm SandboxIR's `constexpr
+    BasicBlock *(PHINode::*GetIncomingBlockFn) (unsigned) const =
+    &PHINode::getIncomingBlock;` as GenericSetterWithIdx's argument, the
+    `&` of an overloaded name, which the evaluator refused) }
+  if not addr and (CtDKind[d] = cdkVar) and ((CtDFlags[d] and cdfConstexpr) <> 0) and
+     (CtDType[d] >= 0) and (CtDBody[d] >= 0) and (CtDBody[d] <> e) and
+     ((CtTKind[CtUnqual(CtDType[d])] = ctkMemPtr) or
+      ((CtTKind[CtUnqual(CtDType[d])] = ctkPtr) and (CtTSub[CtUnqual(CtDType[d])] >= 0) and
+       (CtTKind[CtTSub[CtUnqual(CtDType[d])]] = ctkFunc))) then
+  begin
+    Result := CxeArgEntity(CtDBody[d]);
+    if (Result >= 0) and (CtDKind[Result] = cdkFunc) then Exit;
+    Result := -1;
+  end;
   if (CtDKind[d] = cdkFunc) or (((CtDKind[d] = cdkVar) or (CtDKind[d] = cdkField)) and addr) then Result := d
   { a variable named bare that cannot be a value (a class object, which a
     C++17 non-type parameter of class type does not take, or a variable
