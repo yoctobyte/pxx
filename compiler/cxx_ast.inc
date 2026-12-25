@@ -253,6 +253,7 @@ var
   CtDSeq: array of Integer;               { closure class: lambda number within its context, counted
                                             per parameter signature (UlvE_, UlvE0_); unnamed class:
                                             the Ut_/Ut0_ number; -1 = not applicable }
+  CtClassSpecEpoch: Integer;    { class specializations chained so far (CpChainSpec) }
   CtDSpecFirst, CtDSpecNext: array of Integer; { template: its explicit/partial specializations
                                             (decls with CtDPattern = the template), chained }
   CtDLambdaCtx: array of Integer;         { closure class: the decl whose scope numbers it (the

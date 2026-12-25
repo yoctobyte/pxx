@@ -127,6 +127,7 @@ var
   { CxtSpecialize's memo }
   CxtSpecN: Integer = 0;
   CxtSpecTmpl, CxtSpecDecl: array of Integer;
+  CxtSpecEpoch: array of Integer;   { CtClassSpecEpoch when the entry was made }
   CxtSpecKey: array of AnsiString;
   { a class template's specialization keyed before the template was
     defined (by what it is written as, 'S...'): the instance key it will
@@ -2869,9 +2870,10 @@ var i: Integer;
 begin
   if CxtSpecN >= Length(CxtSpecTmpl) then begin
     SetLength(CxtSpecTmpl, CxtSpecN * 2 + 16); SetLength(CxtSpecDecl, CxtSpecN * 2 + 16);
-    SetLength(CxtSpecKey, CxtSpecN * 2 + 16);
+    SetLength(CxtSpecKey, CxtSpecN * 2 + 16); SetLength(CxtSpecEpoch, CxtSpecN * 2 + 16);
   end;
   CxtSpecTmpl[CxtSpecN] := tmpl; CxtSpecDecl[CxtSpecN] := d; CxtSpecKey[CxtSpecN] := key;
+  CxtSpecEpoch[CxtSpecN] := CtClassSpecEpoch;
   CxtSpecN := CxtSpecN + 1;
   if CxtSpecN * 2 > CxtSpecHashCap then
   begin
@@ -5036,6 +5038,19 @@ begin
   end
   else begin encP := -1; encA := -1; end;
   i := CxtSpecLookup(tmpl, key);
+  { an instance made from the primary before an explicit specialization
+    for its arguments was declared: the specialization from then on.
+    llvm GraphTraits<BasicBlock *>, made while IteratedDominanceFrontier.h
+    cloned ChildrenGetterTy<BasicBlock>, before CFG.h's specialization;
+    df_iterator found the primary's (NodeRef UnknownGraphTypeError) and
+    GVNHoist's depth_first had no viable `==` }
+  if (i >= 0) and (CxtSpecEpoch[i] <> CtClassSpecEpoch) then begin
+    CxtSpecEpoch[i] := CtClassSpecEpoch;
+    if (CtDPattern[CxtSpecDecl[i]] >= 0) and (CtDSpecFirst[tmpl] >= 0) then begin
+      spec := CxtChooseSpec(tmpl, targs, sargs);
+      if (spec >= 0) and (sargs < 0) and (spec <> CxtSpecDecl[i]) then CxtSpecDecl[i] := spec;
+    end;
+  end;
   if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
   { an instance whose arguments nest instances of its own template too
     deep is left incomplete: an expression template's member signatures

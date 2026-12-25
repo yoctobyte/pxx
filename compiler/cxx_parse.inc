@@ -1452,6 +1452,7 @@ begin
   end;
   CtDSpecNext[d] := CtDSpecFirst[tm];
   CtDSpecFirst[tm] := d;
+  if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) then Inc(CtClassSpecEpoch);
 end;
 
 function CpMatchSpec(tm, args: Integer): Integer;
