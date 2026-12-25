@@ -35,3 +35,14 @@ The repeated CpStartsType > CpParseQualifier stack points at a primary
 expression whose qualifier is reparsed many times, probably a backtracking
 loop (a statement tried as a declaration, then as an expression, at every
 nesting level).
+
+## 2026-12-25 (claude-cxx)
+
+Every 4096th CpParsePrimary call printed with its file and line: 16
+samples in 280 s, all still in headers (tr1/riemann_zeta.tcc,
+YAMLParser.h, Error.h, Triple.h, ...). So the parser is not spending the
+time in expression parsing of TextStubV5.cpp's own code. It is slow
+before reaching it, and CpParsePrimary is rare in the hot path. Other
+units with the same headers parse them in a minute or two, so look at
+what this unit includes that they do not (llvm/Support/JSON.h?), and
+time the preprocessing alone (--dump-cpp) first.
