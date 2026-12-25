@@ -600,9 +600,48 @@ begin
   else Result := CtTIntern(ctkAuto, 0, 0, -1, -1, -1, 0, 0, -1, 0, '');
 end;
 
+function CtArg(kind, ty, node, decl: Integer; val: Int64): Integer; forward;
+
+var
+  { per type: the one plain type argument entry naming it (-1 none yet) }
+  CtACanonOf: array of Integer;
+
+{ a template-id of tmpl with targs. Its plain type arguments are put in
+  one entry per type first, so two spellings of the same template-id
+  intern to one type: a template only declared is never resolved to a
+  class, and llvm Type.h's isSized (SmallPtrSetImpl<Type *> *) passing its
+  parameter to isSizedDerivedType (SmallPtrSetImpl<Type *> *) found no
+  conversion between the two (LowLevelTypeUtils.cpp, without
+  SmallPtrSet.h) }
 function CtTySpecial(tmpl, targs: Integer): Integer;
+var i, a, t, c, k, l: Integer;
 begin
-  Result := CtTIntern(ctkSpecial, 0, 0, -1, -1, targs, 0, 0, tmpl, 0, '');
+  l := targs;
+  for i := 0 to CtListLen(targs) - 1 do
+  begin
+    a := CtListAt(targs, i);
+    if (a < 0) or (CtAKind[a] <> 1) or (CtANode[a] >= 0) or (CtADecl[a] >= 0) or (CtAVal[a] <> 0) then Continue;
+    t := CtAType[a];
+    if t < 0 then Continue;
+    if t >= Length(CtACanonOf) then
+    begin
+      k := Length(CtACanonOf);
+      SetLength(CtACanonOf, t * 2 + 1024);
+      while k < Length(CtACanonOf) do begin CtACanonOf[k] := -1; Inc(k); end;
+    end;
+    c := CtACanonOf[t];
+    if c < 0 then begin CtACanonOf[t] := a; c := a; end;
+    if c <> a then
+    begin
+      if l = targs then
+      begin
+        l := CtList(CtListLen(targs));
+        for k := 0 to CtListLen(targs) - 1 do CtListSet(l, k, CtListAt(targs, k));
+      end;
+      CtListSet(l, i, c);
+    end;
+  end;
+  Result := CtTIntern(ctkSpecial, 0, 0, -1, -1, l, 0, 0, tmpl, 0, '');
 end;
 
 function CtTyTrait(const name: AnsiString; args: Integer): Integer;
