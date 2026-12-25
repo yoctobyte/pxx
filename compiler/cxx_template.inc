@@ -1475,6 +1475,23 @@ function CxiLocalClass(d: Integer): Integer; forward;
   std::valarray negated (nlohmann's unit tests) ran for half an hour and
   past 17 GB. Met that often it is a fatal error, as in g++ }
 var CxtSubstCapHits: Integer = 0;
+{ does argument list l name, as a plain type argument, a class instance
+  still being cloned (CxtCloningCls)? }
+function CxtArgsNameCloning(l: Integer): Boolean;
+var i, k, a, t: Integer;
+begin
+  Result := False;
+  for i := 0 to CtListLen(l) - 1 do
+  begin
+    a := CtListAt(l, i);
+    if (CtAKind[a] <> 1) or (CtAType[a] < 0) then Continue;
+    t := CtUnqual(CtAType[a]);
+    if CtTKind[t] <> ctkClass then Continue;
+    for k := 0 to CxtCloningN - 1 do
+      if CxtCloningCls[k] = CtTDecl[t] then begin Result := True; Exit; end;
+  end;
+end;
+
 function CxtSubstType(t: Integer): Integer;
 begin
   if CxtSubstDepth >= 600 then
@@ -1769,6 +1786,14 @@ begin
         if a >= 0 then i := a;
       end;
       if CxtArgsDependent(r) or CxtDependent(CtTySpecial(i, r)) then
+        Result := CtTyCv(CtTySpecial(i, r), CtTCv[t])
+      { a member function's signature naming the class being cloned
+        (`SmallVector<Interval, 2> operator- (...)` in Interval<T>): a
+        declaration needs no complete type, and the instance made now saw
+        an Interval<I> without its fields, so its sizeof-based members
+        (ValueParamT) never folded. Left a template-id; sema instantiates
+        it when the signature is resolved, the class laid out by then }
+      else if CxtSigCtx and (CxtCloningN > 0) and CxtArgsNameCloning(r) then
         Result := CtTyCv(CtTySpecial(i, r), CtTCv[t])
       else begin
         a := CxtInstantiateClass(i, r);
