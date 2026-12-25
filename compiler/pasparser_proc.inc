@@ -23,6 +23,50 @@ function ResolveHostSoname(const unversioned: AnsiString): AnsiString; forward;
 
 { ===== Procedure/function parser ===== }
 
+function InitTarget(symIdx, elemIdx, fOff, fLen, pStart, pCount, initTk: Integer): Integer;
+{ The lvalue a recorded initialiser stores into: the symbol, its element, a
+  field of that, and then the path's names and indexes. One builder for the
+  globals' and the routine-local list, so the two cannot drift.
+  bug-p-a-record-constant-refuses-an-array-field-in-a-nested-record-or-a-routine }
+
+  procedure Index(var node: Integer; ix: Integer);
+  var lit, sub: Integer;
+  begin
+    lit := AllocNode(AN_INT_LIT);
+    ASTIVal[lit] := ix;
+    ASTTk[lit] := Ord(tyInteger);
+    sub := AllocNode(AN_INDEX);
+    ASTLeft[sub] := node;
+    ASTRight[sub] := lit;
+    ASTTk[sub] := initTk;
+    node := sub;
+  end;
+
+  procedure Field(var node: Integer; spanOff, spanLen: Integer);
+  var sub: Integer;
+  begin
+    sub := AllocNode(AN_FIELD);
+    ASTLeft[sub] := node;
+    ASTSOffset[sub] := spanOff;
+    ASTSLen[sub] := spanLen;
+    ASTTk[sub] := initTk;
+    node := sub;
+  end;
+
+var k, node: Integer;
+begin
+  node := AllocNode(AN_IDENT);
+  ASTIVal[node] := symIdx;
+  ASTTk[node] := Ord(Syms[symIdx].TypeKind);
+  if (elemIdx <> PI_ELEM_NONE) and (elemIdx <> PI_ELEM_ADDRG) then Index(node, elemIdx);   { an index MAY be negative }
+  if fOff < 0 then begin InitTarget := node; Exit; end;   { and no path: the writers of a plain target leave it unset }
+  Field(node, fOff, fLen);
+  for k := pStart to pStart + pCount - 1 do
+    if PIPathLen[k] < 0 then Index(node, PIPathOff[k])
+    else Field(node, PIPathOff[k], PIPathLen[k]);
+  InitTarget := node;
+end;
+
 procedure CompilePendingLocalInits;
 { Emit the recorded routine-local typed-const initializers as assignments, at the
   current code position (the routine prologue, after managed-local zero-init and
@@ -43,42 +87,8 @@ begin
       CompilePendingGlobalInits for why a frozen string[N] element must be
       spelled tyString here. This is that bug's ROUTINE-LOCAL twin. }
     initTk := StrValTk(IntToTypeKind(LocalInitTk[i]));
-    identNode := AllocNode(AN_IDENT);
-    ASTIVal[identNode] := LocalInitSym[i];
-    ASTTk[identNode] := Ord(Syms[LocalInitSym[i]].TypeKind);
-
-    if LocalInitFOff[i] >= 0 then
-    begin
-      { Record typed-const field: `sym.field := value`, and then any DEEPER
-        spans — `sym.p.x`. One loop over the path, exactly as
-        CompilePendingGlobalInits does it; the two emitters must not drift. }
-      target := AllocNode(AN_FIELD);
-      ASTLeft[target] := identNode;
-      ASTSOffset[target] := LocalInitFOff[i];
-      ASTSLen[target] := LocalInitFLen[i];
-      ASTTk[target] := initTk;
-      for pk := 0 to LocalInitPCount[i] - 1 do
-      begin
-        valNode := AllocNode(AN_FIELD);
-        ASTLeft[valNode] := target;
-        ASTSOffset[valNode] := PIPathOff[LocalInitPStart[i] + pk];
-        ASTSLen[valNode] := PIPathLen[LocalInitPStart[i] + pk];
-        ASTTk[valNode] := initTk;
-        target := valNode;
-      end;
-    end
-    else if LocalInitElem[i] <> PI_ELEM_NONE then   { an index MAY be negative — see PI_ELEM_NONE }
-    begin
-      idxLit := AllocNode(AN_INT_LIT);
-      ASTIVal[idxLit] := LocalInitElem[i];
-      ASTTk[idxLit] := Ord(tyInteger);
-      target := AllocNode(AN_INDEX);
-      ASTLeft[target] := identNode;
-      ASTRight[target] := idxLit;
-      ASTTk[target] := initTk;
-    end
-    else
-      target := identNode;
+    target := InitTarget(LocalInitSym[i], LocalInitElem[i], LocalInitFOff[i],
+                         LocalInitFLen[i], LocalInitPStart[i], LocalInitPCount[i], initTk);
 
     if LocalInitKind[i] = 1 then
     begin

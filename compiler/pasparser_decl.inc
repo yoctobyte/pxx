@@ -2592,249 +2592,221 @@ end;
   other.
   bug-p-a-record-typed-var-initialiser-is-refused }
 
+procedure PIPathAdd(spanOff, spanLen: Integer);
+{ one more step of the target being parsed: a field name's span, or, with
+  spanLen = -1, the index spanOff }
+begin
+  EnsurePIPathCapacity(PIPathCount);
+  PIPathOff[PIPathCount] := spanOff;
+  PIPathLen[PIPathCount] := spanLen;
+  Inc(PIPathCount);
+end;
+
+function PIPathExtend(start, count, spanOff, spanLen: Integer): Integer;
+{ The path [start, count) and one step more, copied to the end of the pool: each
+  initialiser's steps stay contiguous and a sibling cannot see them move. }
+var k: Integer;
+begin
+  Result := PIPathCount;
+  for k := 0 to count - 1 do PIPathAdd(PIPathOff[start + k], PIPathLen[start + k]);
+  PIPathAdd(spanOff, spanLen);
+end;
+
 procedure ParseRecordInitFieldsInto(symIdx, recId, elemIdx: Integer; isLocal: Boolean;
-                                    baseFOff, baseFLen, basePStart, basePCount,
-                                    baseFIdx: Integer);
-{ baseFOff < 0 means "this record IS the symbol (or its element)", so the field
-  named here is the FIRST span and goes in FOff/FLen. Otherwise we are already
-  inside a nested aggregate: FOff/FLen stay the outer field's and this field's
-  span is appended to the path.
+                                    baseFOff, baseFLen, basePStart, basePCount: Integer); forward;
 
-  The recursion is the whole point. `(p: (x: 1; y: 2); tag: 'k')` used to reach
-  the inner `(` with a scalar reader and report *not a constant* pointing at the
-  identifier `x` — the parser said so itself, at the head of this routine:
-  "Nested record/array fields are not handled yet". The array half of that
-  sentence was implemented afterwards (TGuid's D4) and the record half was not,
-  which is exactly the shape where the second path stays broken.
+procedure AppendRecordInit(symIdx, elemIdx: Integer; isLocal: Boolean; fTk: TTypeKind;
+                           fOff, fLen, pStart, pCount, kind, aux: Integer; val: Int64);
+{ one value for the field target the path names }
+begin
+  if isLocal then
+  begin
+    if LocalInitCount >= MAX_LOCAL_INITS then Error('too many local initializers');
+    LocalInitSym[LocalInitCount]    := symIdx;
+    LocalInitElem[LocalInitCount]   := elemIdx;
+    LocalInitFOff[LocalInitCount]   := fOff;
+    LocalInitFLen[LocalInitCount]   := fLen;
+    LocalInitPStart[LocalInitCount] := pStart;
+    LocalInitPCount[LocalInitCount] := pCount;
+    LocalInitKind[LocalInitCount]   := kind;
+    LocalInitVal[LocalInitCount]    := val;
+    LocalInitValAux[LocalInitCount] := aux;
+    LocalInitTk[LocalInitCount]     := Ord(fTk);
+    Inc(LocalInitCount);
+    Exit;
+  end;
+  EnsurePendingInitCapacity(PendingInitCount);
+  PendingInitSym[PendingInitCount]    := symIdx;
+  PendingInitElem[PendingInitCount]   := elemIdx;
+  PendingInitFOff[PendingInitCount]   := fOff;
+  PendingInitFLen[PendingInitCount]   := fLen;
+  PendingInitPStart[PendingInitCount] := pStart;
+  PendingInitPCount[PendingInitCount] := pCount;
+  PendingInitKind[PendingInitCount]   := kind;
+  PendingInitVal[PendingInitCount]    := val;
+  PendingInitValAux[PendingInitCount] := aux;
+  PendingInitTk[PendingInitCount]     := Ord(fTk);
+  Inc(PendingInitCount);
+end;
 
-  baseFIdx is the index the emitter applies immediately after the FIRST span, so
-  an array-valued field must BE that first span. Nesting one deeper
-  (`(p: (D4: (1, 2)))`) would need the index in the middle of the path, and the
-  path carries spans only; that shape is refused by name rather than written to
-  the wrong slot. Nested RECORD fields have no such limit — they are path, all
-  the way down. }
+procedure ParseRecordInitLeaf(symIdx, elemIdx: Integer; isLocal: Boolean;
+                              fTk: TTypeKind; fPtrElemTk, dynNode,
+                              fOff, fLen, pStart, pCount: Integer);
+{ One value of a record constant. dynNode >= 0: the element list of a dynamic
+  array, parsed already (kind 10). }
+var kind, aux: Integer; val: Int64;
+begin
+  aux := 0;
+  if dynNode >= 0 then begin kind := 10; val := dynNode; end
+  else if not TryParseInitValForm(fTk, fPtrElemTk, kind, val, aux) then
+  begin
+    kind := 0; aux := 0;
+    val := ParseInitValTk(fTk);
+  end;
+  AppendRecordInit(symIdx, elemIdx, isLocal, fTk, fOff, fLen, pStart, pCount, kind, aux, val);
+end;
+
+procedure ParseRecordInitArrayInto(symIdx, recId, elemIdx: Integer; isLocal: Boolean;
+                                   const fName: AnsiString; dim, flat,
+                                   fOff, fLen, pStart, pCount: Integer);
+{ The element list of an array-valued field, one dimension at a time. An index
+  step holds the element's own index, from the field's LOW BOUND, for one
+  dimension, and the row-major position from 0 for more, which is what the
+  subscript of such a field is after `[i, j]` is folded. }
+var fi, nd, span, k, p, d, sOff, sLen: Integer; fTk: TTypeKind; ch: Int64;
+begin
+  fTk := RecFieldType(recId, fName);
+  nd := 1; span := RecFieldArrLen(recId, fName);
+  if (recId >= REC_UCLASS_BASE) and (BuiltinRecFieldCount(recId) = 0) then
+  begin
+    fi := FindUField(recId - REC_UCLASS_BASE, fName);
+    if (fi >= 0) and (UFldArrNDims[fi] >= 2) then
+    begin
+      nd := UFldArrNDims[fi];
+      span := UFldArrDimSpan[fi * MAX_ARR_DIMS + dim];
+    end;
+  end;
+  { `c: 'abc'` for an array of Char, short of its length or not }
+  if (fTk = tyChar) and (dim = nd - 1) and (CurTok.Kind <> tkLParen) then
+  begin
+    if not TakeStrInitSpan(sOff, sLen) then Error('expected a string or an element list for ' + fName);
+    if sLen > span then Error('string length is larger than array of char length');
+    for k := 0 to span - 1 do
+    begin
+      if k < sLen then ch := Ord(TokChars[sOff + k]) else ch := 0;
+      if nd >= 2 then d := flat + k else d := RecFieldArrLo(recId, fName) + k;
+      p := PIPathExtend(pStart, pCount, d, -1);
+      AppendRecordInit(symIdx, elemIdx, isLocal, tyChar, fOff, fLen, p, pCount + 1, 0, 0, ch);
+    end;
+    Exit;
+  end;
+  Expect(tkLParen, '(');
+  k := 0;
+  while CurTok.Kind <> tkRParen do
+  begin
+    if (span >= 0) and (k >= span) then Error('too many values for the array field ' + fName);
+    if dim < nd - 1 then
+      ParseRecordInitArrayInto(symIdx, recId, elemIdx, isLocal, fName, dim + 1,
+                               (flat + k) * UFldArrDimSpan[fi * MAX_ARR_DIMS + dim + 1],
+                               fOff, fLen, pStart, pCount)
+    else
+    begin
+      if nd >= 2 then d := flat + k else d := RecFieldArrLo(recId, fName) + k;
+      p := PIPathExtend(pStart, pCount, d, -1);
+      if (fTk = tyRecord) and (CurTok.Kind = tkLParen) then
+      begin
+        d := RecFieldRecId(recId, fName);
+        if d = REC_NONE then Error('unknown record type for field in record constant: ' + fName);
+        ParseRecordInitFieldsInto(symIdx, d, elemIdx, isLocal, fOff, fLen, p, pCount + 1);
+      end
+      else
+        ParseRecordInitLeaf(symIdx, elemIdx, isLocal, fTk, Ord(RecFieldPtrElemTk(recId, fName)), -1,
+                            fOff, fLen, p, pCount + 1);
+    end;
+    Inc(k);
+    if not Eat(tkComma) then Break;
+  end;
+  Expect(tkRParen, ')');
+end;
+
+procedure ParseRecordInitFieldsInto(symIdx, recId, elemIdx: Integer; isLocal: Boolean;
+                                    baseFOff, baseFLen, basePStart, basePCount: Integer);
+{ `(name: value; ...)`. baseFOff < 0 means "this record IS the symbol (or its
+  element)", so the field named here is the FIRST step and goes in FOff/FLen.
+  Otherwise this is inside a nested aggregate: FOff/FLen stay the outer field's
+  and the field is appended to the path, which holds names and indexes alike. }
 var
   fName: AnsiString;
-  fNameOff, fNameLen, rElem: Integer;
+  fNameOff, fNameLen, fRec, dynNode: Integer;
+  myFOff, myFLen, myPStart, myPCount: Integer;
   fTk: TTypeKind;
-  fvKind, fvAux: Integer;
-  fvVal: Int64;
-  myFOff, myFLen, myPStart, myPCount, pk: Integer;
-  fRec, fPtrElemTk: Integer;
   fIsArr: Boolean;
-  dynNode: Integer;
 begin
-        Expect(tkLParen, '(');
-        while CurTok.Kind <> tkRParen do
-        begin
-          if CurTok.Kind <> tkIdent then Error('expected field name in record constant');
-          fName := CurTok.SVal;
-          fNameOff := Tokens[TokPos-1].SOffset;
-          fNameLen := Tokens[TokPos-1].SLen;
-          Next;
-          Expect(tkColon, ':');
-          fTk := RecFieldType(recId, fName);
-          if fTk = tyUnknown then Error('unknown field in record constant: ' + fName);
-          fIsArr := RecFieldIsArray(recId, fName);
-          fPtrElemTk := Ord(RecFieldPtrElemTk(recId, fName));
+  Expect(tkLParen, '(');
+  while CurTok.Kind <> tkRParen do
+  begin
+    if CurTok.Kind <> tkIdent then Error('expected field name in record constant');
+    fName := CurTok.SVal;
+    fNameOff := Tokens[TokPos-1].SOffset;
+    fNameLen := Tokens[TokPos-1].SLen;
+    Next;
+    Expect(tkColon, ':');
+    fTk := RecFieldType(recId, fName);
+    if fTk = tyUnknown then Error('unknown field in record constant: ' + fName);
+    fIsArr := RecFieldIsArray(recId, fName);
 
-          { This field's target spans. At depth 0 it is simply FOff/FLen, which
-            is what every init this routine has ever written looked like; deeper
-            down, the inherited prefix is COPIED into the pool and this field's
-            span appended, so each init's spans stay contiguous and a sibling
-            cannot see them move. }
-          if baseFOff < 0 then
-          begin
-            myFOff := fNameOff; myFLen := fNameLen;
-            myPStart := 0; myPCount := 0;
-          end
-          else
-          begin
-            myFOff := baseFOff; myFLen := baseFLen;
-            myPStart := PIPathCount;
-            for pk := 0 to basePCount - 1 do
-            begin
-              EnsurePIPathCapacity(PIPathCount);
-              PIPathOff[PIPathCount] := PIPathOff[basePStart + pk];
-              PIPathLen[PIPathCount] := PIPathLen[basePStart + pk];
-              Inc(PIPathCount);
-            end;
-            EnsurePIPathCapacity(PIPathCount);
-            PIPathOff[PIPathCount] := fNameOff;
-            PIPathLen[PIPathCount] := fNameLen;
-            Inc(PIPathCount);
-            myPCount := basePCount + 1;
-          end;
+    if baseFOff < 0 then
+    begin
+      myFOff := fNameOff; myFLen := fNameLen;
+      myPStart := 0; myPCount := 0;
+    end
+    else
+    begin
+      myFOff := baseFOff; myFLen := baseFLen;
+      myPStart := PIPathExtend(basePStart, basePCount, fNameOff, fNameLen);
+      myPCount := basePCount + 1;
+    end;
 
-          { a dynamic array: its element list, as the declaration of a variable
-            takes one (kind 10); nil is what the field already holds }
-          dynNode := -1;
-          if fIsArr and (RecFieldDynDepth(recId, fName) > 0) then
-          begin
-            if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) then
-            begin
-              dynNode := ParseDynArrayInitElemsAST(0);
-              if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
-            end
-            else if CurTok.Kind = tkNil then
-            begin
-              Next;
-              if not Eat(tkSemicolon) then Eat(tkComma);
-              Continue;
-            end;
-          end;
+    { a dynamic array: its element list, as the declaration of a variable
+      takes one (kind 10); nil is what the field already holds }
+    dynNode := -1;
+    if fIsArr and (RecFieldDynDepth(recId, fName) > 0) then
+    begin
+      if (CurTok.Kind = tkLParen) or (CurTok.Kind = tkLBrack) then
+      begin
+        dynNode := ParseDynArrayInitElemsAST(0);
+        if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+      end
+      else if CurTok.Kind = tkNil then
+      begin
+        Next;
+        if not Eat(tkSemicolon) then Eat(tkComma);
+        Continue;
+      end;
+    end;
 
-          if (fTk = tyRecord) and (not fIsArr) and (CurTok.Kind = tkLParen) then
-          begin
-            { A RECORD-typed field written as an aggregate: `(p: (x: 1; y: 2))`.
-              Recurse — the field just became part of the path. }
-            fRec := RecFieldRecId(recId, fName);
-            if fRec = REC_NONE then Error('unknown record type for field in record constant: ' + fName);
-            ParseRecordInitFieldsInto(symIdx, fRec, elemIdx, isLocal,
-                                      myFOff, myFLen, myPStart, myPCount, baseFIdx);
-          end
-          else if fIsArr and (dynNode < 0) and (CurTok.Kind = tkLParen) then
-          begin
-            { Array-valued field: `D4: ($C0, 0, ..., $46)` (TGuid), and
-              `a: ((x:1;y:2), ...)` when the element is itself a record.
-              Each element is one init indexed through PendingInitFIdx.
-              Global-only for now. }
-            if isLocal then Error('array-valued field in a LOCAL record constant is not supported');
-            { The index lives in its own field, so it composes with an OUTER
-              element index the way `sym[e].f[k]` reads. It did not use to:
-              kind 7 spent ValAux on this index and PendingInitElem had to be
-              PI_ELEM_NONE, and the arm refused an array-of-record outright
-              rather than silently write element 0. That refusal is gone with
-              the reason for it. }
-            if baseFOff >= 0 then
-              Error('array-valued field nested inside a record constant is not supported: ' + fName);
-            fRec := RecFieldRecId(recId, fName);
-            Next;   { consume '(' }
-            { …from the field's own LOW BOUND, not from 0. The AN_INDEX the
-              emitter builds is an ordinary indexed access and subtracts the
-              bound like any other, so `a: array[1..3] of T` initialised from 0
-              wrote one element BEFORE the field — over the record's previous
-              field, silently, exactly as
-              bug-p-record-field-array-with-a-non-zero-low-bound-writes-out-of-bounds
-              describes for the read side. TGuid's `D4: array[0..7]` is the only
-              shape this arm had ever seen, and 0 is right for it. }
-            rElem := RecFieldArrLo(recId, fName);
-            while CurTok.Kind <> tkRParen do
-            begin
-              if (fTk = tyRecord) and (CurTok.Kind = tkLParen) then
-              begin
-                { array OF RECORD element with named fields —
-                  `a: ((x:1; y:2), (x:3; y:4))`. One more level down, with this
-                  element's index riding in baseFIdx: the emitter builds
-                  FIELD(a) then INDEX(k) then the path, which is `a[k].x`. }
-                if fRec = REC_NONE then Error('unknown record type for field in record constant: ' + fName);
-                ParseRecordInitFieldsInto(symIdx, fRec, elemIdx, isLocal,
-                                          myFOff, myFLen, myPStart, myPCount, rElem);
-              end
-              else
-              begin
-                EnsurePendingInitCapacity(PendingInitCount);
-                PendingInitSym[PendingInitCount]  := symIdx;
-                PendingInitElem[PendingInitCount] := elemIdx;
-                PendingInitFOff[PendingInitCount] := myFOff;
-                PendingInitFLen[PendingInitCount] := myFLen;
-                PendingInitPStart[PendingInitCount] := myPStart;
-                PendingInitPCount[PendingInitCount] := myPCount;
-                PendingInitFIdx[PendingInitCount] := rElem;   { this element }
-                if TryParseInitValForm(fTk, fPtrElemTk, fvKind, fvVal, fvAux) then
-                begin
-                  PendingInitKind[PendingInitCount]   := fvKind;
-                  PendingInitVal[PendingInitCount]    := fvVal;
-                  PendingInitValAux[PendingInitCount] := fvAux;
-                end
-                else
-                begin
-                  PendingInitKind[PendingInitCount] := 0;
-                  PendingInitVal[PendingInitCount]  := ParseInitValTk(fTk);
-                end;
-                PendingInitTk[PendingInitCount]   := Ord(fTk);
-                Inc(PendingInitCount);
-              end;
-              Inc(rElem);
-              if not Eat(tkComma) then Break;
-            end;
-            Expect(tkRParen, ')');
-          end
-          else if isLocal then
-          begin
-            if LocalInitCount >= MAX_LOCAL_INITS then Error('too many local initializers');
-            LocalInitSym[LocalInitCount]  := symIdx;
-            LocalInitElem[LocalInitCount] := elemIdx;
-            LocalInitFOff[LocalInitCount] := myFOff;
-            LocalInitFLen[LocalInitCount] := myFLen;
-            LocalInitPStart[LocalInitCount] := myPStart;
-            LocalInitPCount[LocalInitCount] := myPCount;
-            if dynNode >= 0 then
-            begin
-              LocalInitKind[LocalInitCount]   := 10;
-              LocalInitVal[LocalInitCount]    := dynNode;
-              LocalInitValAux[LocalInitCount] := 0;
-            end
-            else if TryParseInitValForm(fTk, fPtrElemTk, fvKind, fvVal, fvAux) then
-            begin
-              { A string field used to be refused here: FLen was the field NAME
-                span the FIELD target reads AND the string literal's length, so
-                a value could only have it by corrupting the target. It has its
-                own slot now (LocalInitValAux), and the refusal went with the
-                reason for it. }
-              LocalInitKind[LocalInitCount] := fvKind;
-              LocalInitVal[LocalInitCount]  := fvVal;
-              LocalInitValAux[LocalInitCount] := fvAux;
-            end
-            else
-            begin
-              LocalInitKind[LocalInitCount] := 0;
-              LocalInitVal[LocalInitCount]  := ParseInitValTk(fTk);
-            end;
-            LocalInitTk[LocalInitCount]   := Ord(fTk);
-            Inc(LocalInitCount);
-          end
-          else
-          begin
-            EnsurePendingInitCapacity(PendingInitCount);
-            PendingInitSym[PendingInitCount]  := symIdx;
-            PendingInitElem[PendingInitCount] := elemIdx;
-            PendingInitFOff[PendingInitCount] := myFOff;
-            PendingInitFLen[PendingInitCount] := myFLen;
-            PendingInitPStart[PendingInitCount] := myPStart;
-            PendingInitPCount[PendingInitCount] := myPCount;
-            PendingInitFIdx[PendingInitCount] := baseFIdx;   { inherited: `a[k].x` }
-            if dynNode >= 0 then
-            begin
-              PendingInitKind[PendingInitCount]   := 10;
-              PendingInitVal[PendingInitCount]    := dynNode;
-              PendingInitValAux[PendingInitCount] := 0;
-            end
-            else if TryParseInitValForm(fTk, fPtrElemTk, fvKind, fvVal, fvAux) then
-            begin
-              PendingInitKind[PendingInitCount]   := fvKind;
-              PendingInitVal[PendingInitCount]    := fvVal;
-              PendingInitValAux[PendingInitCount] := fvAux;
-            end
-            else
-            begin
-              PendingInitKind[PendingInitCount] := 0;
-              PendingInitVal[PendingInitCount]  := ParseInitValTk(fTk);
-            end;
-            PendingInitTk[PendingInitCount]   := Ord(fTk);
-            Inc(PendingInitCount);
-          end;
-          { FPC separates fields with `;`; tolerate a trailing `,` too. }
-          if not Eat(tkSemicolon) then Eat(tkComma);
-        end;
-        Expect(tkRParen, ')');
+    if (fTk = tyRecord) and (not fIsArr) and (CurTok.Kind = tkLParen) then
+    begin
+      fRec := RecFieldRecId(recId, fName);
+      if fRec = REC_NONE then Error('unknown record type for field in record constant: ' + fName);
+      ParseRecordInitFieldsInto(symIdx, fRec, elemIdx, isLocal, myFOff, myFLen, myPStart, myPCount);
+    end
+    else if fIsArr and (dynNode < 0) and ((CurTok.Kind = tkLParen) or (fTk = tyChar)) then
+      ParseRecordInitArrayInto(symIdx, recId, elemIdx, isLocal, fName, 0, 0, myFOff, myFLen, myPStart, myPCount)
+    else
+      ParseRecordInitLeaf(symIdx, elemIdx, isLocal, fTk, Ord(RecFieldPtrElemTk(recId, fName)), dynNode,
+                          myFOff, myFLen, myPStart, myPCount);
+    { FPC separates fields with `;`; tolerate a trailing `,` too. }
+    if not Eat(tkSemicolon) then Eat(tkComma);
+  end;
+  Expect(tkRParen, ')');
 end;
 
 procedure ParseRecordInitializerInto(symIdx, recId, elemIdx: Integer; isLocal: Boolean);
 { Entry point: the record IS the symbol (or the symbol's element elemIdx), so
   there is no inherited field path yet. }
 begin
-  ParseRecordInitFieldsInto(symIdx, recId, elemIdx, isLocal, -1, 0, 0, 0, PI_ELEM_NONE);
+  ParseRecordInitFieldsInto(symIdx, recId, elemIdx, isLocal, -1, 0, 0, 0);
 end;
 
 { A string INITIALISER's text span, from either spelling that can carry one.
@@ -3108,7 +3080,6 @@ begin
     PendingInitFLen[PendingInitCount]   := 0;
     PendingInitPStart[PendingInitCount] := 0;
     PendingInitPCount[PendingInitCount] := 0;
-    PendingInitFIdx[PendingInitCount]   := PI_ELEM_NONE;
     PendingInitKind[PendingInitCount]   := gKind;
     PendingInitVal[PendingInitCount]    := val;
     PendingInitValAux[PendingInitCount] := valAux;
@@ -3841,7 +3812,7 @@ begin
 	             (Tokens[TokPos + 1].Kind = tkColon) then
 	          begin
 	            if initElem > (arrHi - arrLo) then Error('too many array initializer elements');
-	            ParseRecordInitializerInto(idx, Syms[idx].ElemRecName, arrLo + initElem, False);
+	            ParseRecordInitializerInto(idx, Syms[idx].ElemRecName, arrLo + initElem, vIsLocal);
 	            Eat(tkComma);
 	            Inc(initElem);
 	          end
@@ -5375,7 +5346,6 @@ begin
             PendingInitFLen[PendingInitCount]   := 0;
             PendingInitPStart[PendingInitCount] := 0;
             PendingInitPCount[PendingInitCount] := 0;
-            PendingInitFIdx[PendingInitCount]   := PI_ELEM_NONE;
             PendingInitKind[PendingInitCount]   := fvKind;
             PendingInitVal[PendingInitCount]    := fvVal;
             PendingInitValAux[PendingInitCount] := fvAux;

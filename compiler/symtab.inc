@@ -8110,8 +8110,7 @@ function TryBakeConstRecordIntoData(symIdx, firstPI, bssBefore, bssAfterAlloc: I
   landing in a float field or a float in a non-float one (the store would
   CONVERT, raw bytes would not); a field that is an array, a bit-field, a
   subrange, a dynamic array or not TypedConstBakeable; an indexed field path
-  (FIdx -- no low bound is recorded for a field array, so the index base would
-  be a guess); a builtin record; any computed offset outside the symbol's own
+  (a path step that is an index); a builtin record; any computed offset outside the symbol's own
   extent; and object/shared output, for TryBakeConstArrayIntoData's reason. }
 var k, pk, idx, rec, curRec, fi, stride, size, elemBase, off, width, base, b, n: Integer;
     v: Int64; tk: TTypeKind; pos, wid: array of Integer;
@@ -8154,7 +8153,8 @@ begin
     if PendingInitSym[k] <> symIdx then Exit;
     if (PendingInitKind[k] <> 0) and (PendingInitKind[k] <> 3) then Exit;
     if PendingInitFOff[k] < 0 then Exit;
-    if PendingInitFIdx[k] <> PI_ELEM_NONE then Exit;
+    for pk := PendingInitPStart[k] to PendingInitPStart[k] + PendingInitPCount[k] - 1 do
+      if PIPathLen[pk] < 0 then Exit;   { an index }
   end;
 
   { Pass 2: resolve every target to (byte position, width). Nothing is written
@@ -9925,7 +9925,6 @@ procedure ClearPendingInitTarget(n: Integer);
   reused across compiles as well as within one. Called from
   EnsurePendingInitCapacity, which every writer already calls first. }
 begin
-  PendingInitFIdx[n]   := PI_ELEM_NONE;
   PendingInitPStart[n] := 0;
   PendingInitPCount[n] := 0;
 end;
@@ -9951,7 +9950,6 @@ begin
   SetLength(PendingInitTk, cap);
   SetLength(PendingInitFOff, cap);
   SetLength(PendingInitFLen, cap);
-  SetLength(PendingInitFIdx, cap);
   SetLength(PendingInitPStart, cap);
   SetLength(PendingInitPCount, cap);
   ClearPendingInitTarget(n);

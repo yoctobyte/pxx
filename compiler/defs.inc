@@ -8813,8 +8813,7 @@ var
   PendingInitFLen : array of Integer;
   { The target a pending init writes is a PATH, not a field: `C.p.x`, and
     `C.a[k].y`, are as ordinary in an FPC record constant as `C.f` is. FOff/FLen
-    above carry the FIRST field span and FIdx the index that follows it; every
-    deeper span lives in the PIPath* pool, which the emitter walks as a loop
+    above carry the FIRST field span; every deeper step lives in the PIPath* pool, which the emitter walks as a loop
     instead of building one AN_FIELD.
 
     Adding an F2Off/F2Len pair instead would have made one-level nesting work in
@@ -8822,12 +8821,7 @@ var
     the second path devdocs/dev/normalise-dont-special-case.md is about. A pool
     plus a start/count costs the same and has no depth in it at all.
 
-    FIdx also RETIRES init kind 7, which used to mean "array-valued record field
-    element" while sitting in the slot that says what the VALUE is: a kind-7 init
-    could therefore only ever hold a plain ordinal, because every other value form
-    needed that same slot. Target shape and value form are two facts and now have
-    two fields. bug-p-typed-constants-cannot-hold-a-pointer-a-nested-aggregate-or-storage }
-  PendingInitFIdx : array of Integer;  { index applied AFTER the FOff field, or PI_ELEM_NONE }
+    A step is a field name's span, or an index when its length is -1. }
   PendingInitPStart: array of Integer; { first PIPath* entry of this init's extra field spans }
   PendingInitPCount: array of Integer; { how many; 0 = the FOff field is the whole path }
   PendingInitCount: Integer;

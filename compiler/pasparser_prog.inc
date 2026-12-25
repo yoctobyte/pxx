@@ -624,67 +624,8 @@ begin
       string[N] read back as pointer garbage, with no diagnostic.
       bug-a-a-typed-const-array-of-string-n-is-never-initialised }
     initTk := StrValTk(IntToTypeKind(PendingInitTk[i]));
-    identNode := AllocNode(AN_IDENT);
-    ASTIVal[identNode] := PendingInitSym[i];
-    ASTTk[identNode] := Ord(Syms[PendingInitSym[i]].TypeKind);
-
-    target := identNode;
-
-    if (PendingInitElem[i] <> PI_ELEM_NONE) and (PendingInitElem[i] <> PI_ELEM_ADDRG) then   { an index MAY be negative }
-    begin
-      idxLit := AllocNode(AN_INT_LIT);
-      ASTIVal[idxLit] := PendingInitElem[i];
-      ASTTk[idxLit] := Ord(tyInteger);
-      target := AllocNode(AN_INDEX);
-      ASTLeft[target] := identNode;
-      ASTRight[target] := idxLit;
-      ASTTk[target] := initTk;
-    end;
-
-    if PendingInitFOff[i] >= 0 then
-    begin
-      { Record typed-const field: `sym.field := value`; when Elem is also set,
-        this becomes `sym[elem].field := value`. }
-      valNode := AllocNode(AN_FIELD);
-      ASTLeft[valNode] := target;
-      ASTSOffset[valNode] := PendingInitFOff[i];
-      ASTSLen[valNode] := PendingInitFLen[i];
-      target := valNode;
-      ASTTk[target] := initTk;
-    end;
-
-    if PendingInitFIdx[i] <> PI_ELEM_NONE then
-    begin
-      { Array-valued record-const field element: `sym.field[FIdx] := v`.
-        The FIELD target was just built above; index into it (TGuid's D4).
-
-        This used to key on init KIND 7, which meant such an element could only
-        ever be a plain ordinal — kind is what says AN_STR_LIT / AN_PROCADDR /
-        AN_CLASSREF, and it was spent saying "indexed". The index has its own
-        field now and the kind chain below is free to describe the value.
-        ValAux is likewise free again, which is what lets a string element
-        through: it carries the literal's LENGTH. }
-      idxLit := AllocNode(AN_INT_LIT);
-      ASTIVal[idxLit] := PendingInitFIdx[i];
-      ASTTk[idxLit] := Ord(tyInteger);
-      valNode := AllocNode(AN_INDEX);
-      ASTLeft[valNode] := target;
-      ASTRight[valNode] := idxLit;
-      ASTTk[valNode] := initTk;
-      target := valNode;
-    end;
-
-    { ...and then any DEEPER field spans: `C.p.x`, `C.a[k].y`. One loop, so the
-      depth is the data's rather than the emitter's — see PendingInitPStart. }
-    for pk := 0 to PendingInitPCount[i] - 1 do
-    begin
-      valNode := AllocNode(AN_FIELD);
-      ASTLeft[valNode] := target;
-      ASTSOffset[valNode] := PIPathOff[PendingInitPStart[i] + pk];
-      ASTSLen[valNode] := PIPathLen[PendingInitPStart[i] + pk];
-      ASTTk[valNode] := initTk;
-      target := valNode;
-    end;
+    target := InitTarget(PendingInitSym[i], PendingInitElem[i], PendingInitFOff[i],
+                         PendingInitFLen[i], PendingInitPStart[i], PendingInitPCount[i], initTk);
 
     if PendingInitElem[i] = PI_ELEM_ADDRG then
     begin

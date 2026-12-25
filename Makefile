@@ -21160,6 +21160,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_statement_calls_the_routine_a_call_returns26 | diff test/test_a_statement_calls_the_routine_a_call_returns.expected -
 	./$(COMPILER) test/test_an_expression_calls_the_routine_a_method_returns.pas $(TESTTMP)/test_an_expression_calls_the_routine_a_method_returns26 > /dev/null
 	$(TESTTMP)/test_an_expression_calls_the_routine_a_method_returns26 | diff test/test_an_expression_calls_the_routine_a_method_returns.expected -
+	./$(COMPILER) test/test_record_constants_with_arrays_at_any_depth.pas $(TESTTMP)/test_record_constants_with_arrays_at_any_depth26 > /dev/null
+	$(TESTTMP)/test_record_constants_with_arrays_at_any_depth26 | diff test/test_record_constants_with_arrays_at_any_depth.expected -
+	./$(COMPILER) test/test_routine_local_record_constants_with_array_fields.pas $(TESTTMP)/test_routine_local_record_constants_with_array_fields26 > /dev/null
+	$(TESTTMP)/test_routine_local_record_constants_with_array_fields26 | diff test/test_routine_local_record_constants_with_array_fields.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
