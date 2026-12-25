@@ -1711,7 +1711,16 @@ begin
         CtDTarget[dep] := e;
         CtDFlags[dep] := cdfImplicit;
       end;
-      if CpAccept('=') then CtDBody[e] := CpParseConstExpr;
+      if CpAccept('=') then
+      begin
+        { a scoped enum's initializer sees its enumerators, which hide the
+          enclosing scope's names (llvm InstrProf.h's `enum class HashT {
+          MD5, Last = MD5 }` beside the class llvm::MD5) }
+        sc := CpScope;
+        if scoped = 1 then CpScope := encl;
+        CtDBody[e] := CpParseConstExpr;
+        CpScope := sc;
+      end;
       if not CpAccept(',') then Break;
     end;
     CpExpect('}');
