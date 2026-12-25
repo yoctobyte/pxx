@@ -128,7 +128,7 @@ function VarType(const V: Variant): TVarType;
 function VarIsEmpty(const V: Variant): Boolean;
 function VarIsNull(const V: Variant): Boolean;
 
-{ True when V holds a number (integer kinds or a double). }
+{ True when V holds a number (integer kinds, a double or a boolean). }
 function VarIsNumeric(const V: Variant): Boolean;
 
 { True when V holds a string. }
@@ -182,6 +182,35 @@ function VarToStr(const V: Variant): AnsiString;
   3.2.2: `VarToStrDef(Null, 'D')` is 'D', and a value variant ignores the
   default entirely. }
 function VarToStrDef(const V: Variant; const ADefault: AnsiString): AnsiString;
+
+{ ---- the rest of fpc's Variants, for the kinds a pxx Variant can hold ----
+  Not here: variant arrays, custom variant types, by-reference variants and the
+  COM kinds. The questions about them answer False. }
+function VarTypeDeRef(const V: Variant): TVarType;
+function VarIsType(const V: Variant; aVarType: TVarType): Boolean; overload;
+function VarIsType(const V: Variant; const AVarTypes: array of TVarType): Boolean; overload;
+{ V converted to that type; EVariantTypeCastError for a kind pxx has none of }
+function VarAsType(const V: Variant; aVarType: TVarType): Variant;
+function VarIsByRef(const V: Variant): Boolean;
+function VarIsCustom(const V: Variant): Boolean;
+function VarIsArray(const V: Variant): Boolean;
+function VarIsError(const V: Variant): Boolean;
+function VarIsEmptyParam(const V: Variant): Boolean;
+function VarIsOrdinal(const V: Variant): Boolean;   { integers and booleans }
+function VarIsFloat(const V: Variant): Boolean;
+function VarIsBool(const V: Variant): Boolean;
+procedure VarCheckEmpty(const V: Variant);
+function VarToWideStr(const V: Variant): WideString;
+function VarToWideStrDef(const V: Variant; const ADefault: WideString): WideString;
+function VarToUnicodeStr(const V: Variant): UnicodeString;
+function VarToUnicodeStrDef(const V: Variant; const ADefault: UnicodeString): UnicodeString;
+{ a pxx Variant has no date kind: a date is its number }
+function VarToDateTime(const V: Variant): TDateTime;
+function VarFromDateTime(const DateTime: TDateTime): Variant;
+function VarInRange(const AValue, AMin, AMax: Variant): Boolean;
+function VarEnsureRange(const AValue, AMin, AMax: Variant): Variant;
+function VarSameValue(const A, B: Variant): Boolean;
+function VarTypeAsText(const AType: TVarType): string;
 
 implementation
 
@@ -270,7 +299,8 @@ function VarIsNumeric(const V: Variant): Boolean;
 var t: TVarType;
 begin
   t := RawTag(V);
-  Result := (t = VT_INT) or (t = VT_INT64) or (t = VT_QWORD) or (t = VT_DOUBLE);
+  { a boolean counts, as in fpc }
+  Result := (t = VT_INT) or (t = VT_INT64) or (t = VT_QWORD) or (t = VT_DOUBLE) or (t = VT_BOOL);
 end;
 
 function VarIsStr(const V: Variant): Boolean;
@@ -432,6 +462,186 @@ begin
   end
   else
     Result := CmpInt(la, lb);
+end;
+
+function VarTypeDeRef(const V: Variant): TVarType;
+begin
+  Result := VarType(V);
+end;
+
+function VarIsType(const V: Variant; aVarType: TVarType): Boolean;
+begin
+  Result := VarType(V) = aVarType;
+end;
+
+function VarIsType(const V: Variant; const AVarTypes: array of TVarType): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := 0 to High(AVarTypes) do
+    if VarType(V) = AVarTypes[i] then Exit;
+  Result := False;
+end;
+
+function VarAsType(const V: Variant; aVarType: TVarType): Variant;
+var i: Integer; q: Int64; u: QWord; d: Double; f: Single; b: Boolean;
+begin
+  if VarType(V) = aVarType then
+  begin
+    Result := V;
+    Exit;
+  end;
+  case aVarType of
+    varEmpty: Result := Unassigned;
+    varNull: Result := Null;
+    varSmallint, varInteger, varShortInt, varByte, varWord:
+      begin i := V; Result := i; end;
+    varLongWord, varInt64:
+      begin q := V; Result := q; end;
+    varQWord:
+      begin u := V; Result := u; end;
+    varSingle:
+      begin d := V; f := d; Result := f; end;
+    varDouble, varCurrency, varDate:
+      begin d := V; Result := d; end;
+    varBoolean:
+      begin b := V; Result := b; end;
+    varString, varUString, varOleStr:
+      Result := VarToStr(V);
+  else
+    raise EVariantError.Create('Cannot convert a variant of type (' + VarTypeAsText(VarType(V)) +
+                               ') into type (' + VarTypeAsText(aVarType) + ')');
+  end;
+end;
+
+function VarIsByRef(const V: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function VarIsCustom(const V: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function VarIsArray(const V: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function VarIsError(const V: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function VarIsEmptyParam(const V: Variant): Boolean;
+begin
+  Result := False;
+end;
+
+function VarIsOrdinal(const V: Variant): Boolean;
+var t: TVarType;
+begin
+  t := RawTag(V);
+  Result := (t = VT_INT) or (t = VT_INT64) or (t = VT_QWORD) or (t = VT_BOOL);
+end;
+
+function VarIsFloat(const V: Variant): Boolean;
+begin
+  Result := RawTag(V) = VT_DOUBLE;
+end;
+
+function VarIsBool(const V: Variant): Boolean;
+begin
+  Result := RawTag(V) = VT_BOOL;
+end;
+
+procedure VarCheckEmpty(const V: Variant);
+begin
+  if VarIsEmpty(V) then raise EVariantError.Create('Variant is empty');
+end;
+
+function VarToWideStr(const V: Variant): WideString;
+begin
+  Result := WideString(VarToStr(V));
+end;
+
+function VarToWideStrDef(const V: Variant; const ADefault: WideString): WideString;
+begin
+  if VarIsNull(V) then Result := ADefault else Result := WideString(VarToStr(V));
+end;
+
+function VarToUnicodeStr(const V: Variant): UnicodeString;
+begin
+  Result := UnicodeString(VarToStr(V));
+end;
+
+function VarToUnicodeStrDef(const V: Variant; const ADefault: UnicodeString): UnicodeString;
+begin
+  if VarIsNull(V) then Result := ADefault else Result := UnicodeString(VarToStr(V));
+end;
+
+function VarToDateTime(const V: Variant): TDateTime;
+begin
+  if VarIsStr(V) then Result := StrToDateTime(VarToStr(V)) else Result := V;
+end;
+
+function VarFromDateTime(const DateTime: TDateTime): Variant;
+var d: Double;
+begin
+  d := DateTime;
+  Result := d;
+end;
+
+function VarInRange(const AValue, AMin, AMax: Variant): Boolean;
+begin
+  Result := (VarCompareValue(AValue, AMin) in [vrEqual, vrGreaterThan]) and
+            (VarCompareValue(AValue, AMax) in [vrEqual, vrLessThan]);
+end;
+
+function VarEnsureRange(const AValue, AMin, AMax: Variant): Variant;
+begin
+  if VarCompareValue(AValue, AMin) = vrLessThan then Result := AMin
+  else if VarCompareValue(AValue, AMax) = vrGreaterThan then Result := AMax
+  else Result := AValue;
+end;
+
+function VarSameValue(const A, B: Variant): Boolean;
+begin
+  Result := VarCompareValue(A, B) = vrEqual;
+end;
+
+function VarTypeAsText(const AType: TVarType): string;
+begin
+  case AType and varTypeMask of
+    varEmpty: Result := 'Empty';
+    varNull: Result := 'Null';
+    varSmallint: Result := 'Smallint';
+    varInteger: Result := 'Integer';
+    varSingle: Result := 'Single';
+    varDouble: Result := 'Double';
+    varCurrency: Result := 'Currency';
+    varDate: Result := 'Date';
+    varOleStr: Result := 'OleStr';
+    varDispatch: Result := 'Dispatch';
+    varError: Result := 'Error';
+    varBoolean: Result := 'Boolean';
+    varVariant: Result := 'Variant';
+    varUnknown: Result := 'Unknown';
+    14: Result := 'Decimal';
+    15: Result := '???';
+    varShortInt: Result := 'ShortInt';
+    varByte: Result := 'Byte';
+    varWord: Result := 'Word';
+    varLongWord: Result := 'DWord';
+    varInt64: Result := 'Int64';
+    varQWord: Result := 'QWord';
+    varString: Result := 'String';
+  else
+    Result := '$' + IntToHex(AType and varTypeMask, 4);
+  end;
+  if (AType and varArray) <> 0 then Result := 'Array of ' + Result;
+  if (AType and varByRef) <> 0 then Result := 'Ref to ' + Result;
 end;
 
 initialization

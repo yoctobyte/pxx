@@ -1444,23 +1444,32 @@ var
   `IEqualityComparer$TKey`, and `unknown type: TKey` was raised inside the
   specialized body in generics.defaults.pas.
   bug-p-the-rtl-generics-corpus-stops-on-tkey-in-a-tlist-body }
+function ClassTokIsModifier(at: Integer): Boolean;
+{ `class function`, `class var`, `class of`: this `class` is no type of its own.
+  Behind a `=` it always is, whatever its first member is: `T = class procedure
+  P; end`.
+  bug-p-a-class-that-starts-with-a-method-loses-the-generic-uses-behind-it }
+begin
+  if at + 1 >= TokCount then Result := False
+  else if Tokens[at + 1].Kind = tkOf then Result := True
+  else if (at > 0) and (Tokens[at - 1].Kind = tkEq) then Result := False
+  else
+    Result := (Tokens[at + 1].Kind = tkFunction) or (Tokens[at + 1].Kind = tkProcedure) or
+              (Tokens[at + 1].Kind = tkVar) or (Tokens[at + 1].Kind = tkConst) or
+              (Tokens[at + 1].Kind = tkProperty) or
+              ((Tokens[at + 1].Kind = tkIdent) and
+               (TokenCaseEqual(at + 1, 'operator') or
+                TokenCaseEqual(at + 1, 'constructor') or
+                TokenCaseEqual(at + 1, 'destructor')));
+end;
+
 function ClassTokOpensBody(at: Integer; var bodilessEnd: Integer): Boolean;
 var k, pdepth: Integer;
 begin
   bodilessEnd := -1;
   ClassTokOpensBody := True;
   if at + 1 >= TokCount then Exit;
-  if (Tokens[at + 1].Kind = tkFunction) or (Tokens[at + 1].Kind = tkProcedure) or
-     (Tokens[at + 1].Kind = tkVar) or (Tokens[at + 1].Kind = tkConst) or
-     (Tokens[at + 1].Kind = tkProperty) or (Tokens[at + 1].Kind = tkOf) then
-  begin
-    ClassTokOpensBody := False;
-    Exit;
-  end;
-  if (Tokens[at + 1].Kind = tkIdent) and
-     (TokenCaseEqual(at + 1, 'operator') or
-      TokenCaseEqual(at + 1, 'constructor') or
-      TokenCaseEqual(at + 1, 'destructor')) then
+  if ClassTokIsModifier(at) then
   begin
     ClassTokOpensBody := False;
     Exit;
@@ -1711,10 +1720,80 @@ end;
 
 { Does Tokens[k] spell this identifier? `object`, `interface`, `implementation`
   and friends are tkIdent -- there is no token kind for them. }
+var
+  { where an identifier has a `<` or a `=` behind it, in stream order: the
+    generic sweeps below ask about nothing else, and they cross the whole stream
+    once per template per round. Of TokSpliceGen and TokCount.
+    perf-p-uses-generics-collections-takes-24-seconds-to-compile }
+  GenLtPos, GenEqPos: array of Integer;
+  GenLtN, GenEqN: Integer;
+  GenIdxGen: Integer = -1;
+  GenIdxToks: Integer = -1;
+
+procedure GenIndexSync;
+var i: Integer;
+begin
+  if (GenIdxGen = TokSpliceGen) and (GenIdxToks = TokCount) then Exit;
+  GenIdxGen := TokSpliceGen;
+  GenIdxToks := TokCount;
+  GenLtN := 0;
+  GenEqN := 0;
+  for i := 0 to TokCount - 2 do
+    if Tokens[i+1].Kind = tkLt then
+    begin
+      if GenLtN >= Length(GenLtPos) then SetLength(GenLtPos, GenLtN * 2 + 1024);
+      GenLtPos[GenLtN] := i;
+      Inc(GenLtN);
+    end
+    else if Tokens[i+1].Kind = tkEq then
+    begin
+      if GenEqN >= Length(GenEqPos) then SetLength(GenEqPos, GenEqN * 2 + 1024);
+      GenEqPos[GenEqN] := i;
+      Inc(GenEqN);
+    end;
+end;
+
+function NextLtAt(i: Integer): Integer;
+{ the first token from i on with a `<` behind it; TokCount when there is none }
+var lo, hi, m: Integer;
+begin
+  GenIndexSync;
+  lo := 0;
+  hi := GenLtN;
+  while lo < hi do
+  begin
+    m := (lo + hi) div 2;
+    if GenLtPos[m] < i then lo := m + 1 else hi := m;
+  end;
+  if lo < GenLtN then Result := GenLtPos[lo] else Result := TokCount;
+end;
+
+function NamedDeclBetween(a, b, u: Integer): Boolean;
+{ is there a `name =` in Tokens[a..b-1] with the name of token u }
+var lo, hi, m: Integer; nm: AnsiString;
+begin
+  Result := True;
+  GenIndexSync;
+  lo := 0;
+  hi := GenEqN;
+  while lo < hi do
+  begin
+    m := (lo + hi) div 2;
+    if GenEqPos[m] < a then lo := m + 1 else hi := m;
+  end;
+  nm := GetTokenStrFromRaw(Tokens[u].SOffset, Tokens[u].SLen);
+  while (lo < GenEqN) and (GenEqPos[lo] < b) do
+  begin
+    if (Tokens[GenEqPos[lo]].Kind = tkIdent) and TokenCaseEqual(GenEqPos[lo], nm) then Exit;
+    Inc(lo);
+  end;
+  Result := False;
+end;
+
 function DGenIdentIs(k: Integer; const s: AnsiString): Boolean;
 begin
-  DGenIdentIs := (Tokens[k].Kind = tkIdent) and
-                 CaseEqual(GetTokenStrFromRaw(Tokens[k].SOffset, Tokens[k].SLen), s);
+  { asked of every token of every unit, once per template: no string is built }
+  DGenIdentIs := (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, s);
 end;
 
 { `X = object ... end` / `X = packed object`: t opens a body. prev is the kind
@@ -1734,12 +1813,7 @@ function DGenClassOpensBody(k, limit: Integer): Boolean;
 var kk, pd: Integer;
 begin
   DGenClassOpensBody := False;
-  if (k + 1 < limit) and
-     ((Tokens[k+1].Kind = tkFunction) or (Tokens[k+1].Kind = tkProcedure) or
-      (Tokens[k+1].Kind = tkVar) or (Tokens[k+1].Kind = tkConst) or
-      (Tokens[k+1].Kind = tkOf) or
-      DGenIdentIs(k+1, 'operator') or DGenIdentIs(k+1, 'constructor') or
-      DGenIdentIs(k+1, 'destructor')) then Exit;
+  if (k + 1 < limit) and ClassTokIsModifier(k) then Exit;
   kk := k + 1;
   while (kk < limit) and (DGenIdentIs(kk, 'abstract') or DGenIdentIs(kk, 'sealed')) do Inc(kk);
   if (kk < limit) and (Tokens[kk].Kind = tkLParen) then
@@ -2435,7 +2509,9 @@ begin
   i := 1;
   while i + 1 < TokCount do
   begin
-    if DGenIdentIs(i, tname) and (Tokens[i+1].Kind = tkLt) then
+    i := NextLtAt(i);
+    if i + 1 >= TokCount then Break;
+    if (Tokens[i+1].Kind = tkLt) and DGenIdentIs(i, tname) then
     begin
       gEnd := DGenAngleGroupEnd(i + 1, TokCount);
       if gEnd > i + 1 then
@@ -2664,15 +2740,18 @@ begin
             ' np=', np);
   while i < TokCount - 1 do
   begin
+    { both patterns end in a `<`, one or two tokens on }
+    k := NextLtAt(i);
+    if k >= TokCount then Break;
+    if k - 1 > i then i := k - 1;
     { Pattern A (mode-Delphi only): bare `TFoo<Args>`. Pattern B (both modes):
       INLINE `specialize TFoo<Args>` in a non-binder position (^specialize
       pointer decls, `var x: specialize TFoo<T>`, typed consts — tgeneric33/
       87/88). The binder form `X = specialize TFoo<...>;` stays with the
       native ParseSpecialization path (previous token = '='). }
-    specB := (i + 2 < TokCount) and (Tokens[i].Kind = tkIdent) and
-             TokenCaseEqual(i, 'specialize') and
-             (Tokens[i+1].Kind = tkIdent) and TokenCaseEqual(i+1, tname) and
-             (Tokens[i+2].Kind = tkLt) and
+    specB := (i + 2 < TokCount) and (Tokens[i+2].Kind = tkLt) and
+             (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkIdent) and
+             TokenCaseEqual(i, 'specialize') and TokenCaseEqual(i+1, tname) and
              ((i = 0) or (Tokens[i-1].Kind <> tkEq));
     if specB or
        (delphiPattern and (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkLt) and
@@ -6084,6 +6163,7 @@ var
 begin
   LiftRoutineLocalTypeArg := False;
   if Tokens[u].Kind <> tkIdent then Exit;
+  if not NamedDeclBetween(fromTok, u, u) then Exit;
   nT := 0; nC := 0; nR := 0;
   src := PasSrcOfTok(u);
   inIntf := False;
@@ -6271,6 +6351,8 @@ begin
   i := fromTok;
   while i + 3 < TokCount do
   begin
+    i := NextLtAt(i);
+    if i + 3 >= TokCount then Break;
     if (Tokens[i].Kind = tkIdent) and (Tokens[i+1].Kind = tkLt) and TokenCaseEqual(i, fname) and
        (Tokens[i-1].Kind <> tkFunction) and (Tokens[i-1].Kind <> tkProcedure) and
        (PasSrcOfTok(i) = src) then

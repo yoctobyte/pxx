@@ -669,6 +669,19 @@ function GetMethodProp(instance: TObject; const name: string): TMethod; overload
 procedure SetMethodProp(instance: TObject; const name: string; const v: TMethod); overload;
 function IsStoredProp(instance: TObject; const name: string): Boolean; overload;
 
+{ A property's value as a Variant, and back. Enumerations and sets read as their
+  names unless PreferStrings is False; a string is accepted for both on writing.
+  A missing property reads as Unassigned and is not written (fpc raises
+  EPropertyError; see the note above). }
+function GetVariantProp(instance: TObject; p: PPropInfo): Variant; overload;
+function GetVariantProp(instance: TObject; const name: string): Variant; overload;
+procedure SetVariantProp(instance: TObject; p: PPropInfo; const v: Variant); overload;
+procedure SetVariantProp(instance: TObject; const name: string; const v: Variant); overload;
+function GetPropValue(instance: TObject; p: PPropInfo; PreferStrings: Boolean = True): Variant; overload;
+function GetPropValue(instance: TObject; const name: string; PreferStrings: Boolean = True): Variant; overload;
+procedure SetPropValue(instance: TObject; p: PPropInfo; const v: Variant); overload;
+procedure SetPropValue(instance: TObject; const name: string; const v: Variant); overload;
+
 implementation
 
 { CompareText inlined (was `uses sysutils`) so a program can use typinfo
@@ -1743,5 +1756,124 @@ begin
   IsStoredProp := IsStoredProp(Pointer(instance), GetPropInfo(instance, name));
 end;
 
+type
+  TVariantGetter = function: Variant of object;
+  TVariantSetter = procedure(const v: Variant) of object;
+  PVariantSlot = ^Variant;
+
+{ a compiler text tag: VT_CHAR or VT_STRING (see variants.pas) }
+function VariantHoldsText(const v: Variant): Boolean;
+var t: Int64;
+begin
+  t := PInt64(@v)^;
+  VariantHoldsText := (t = 5) or (t = 6);
+end;
+
+function GetVariantProp(instance: TObject; p: PPropInfo): Variant;
+var m: TMethod; g: TVariantGetter; none: Variant;
+begin
+  Result := none;
+  if p = nil then Exit;
+  if p^.GetKind = 0 then
+    Result := PVariantSlot(@PUInt8(Pointer(instance))[p^.GetRef])^
+  else
+  begin
+    m.Code := Pointer(p^.GetRef);
+    m.Data := Pointer(instance);
+    g := TVariantGetter(m);
+    Result := g();
+  end;
+end;
+
+function GetVariantProp(instance: TObject; const name: string): Variant;
+begin
+  Result := GetVariantProp(instance, GetPropInfo(instance, name));
+end;
+
+procedure SetVariantProp(instance: TObject; p: PPropInfo; const v: Variant);
+var m: TMethod; g: TVariantSetter;
+begin
+  if (p = nil) or (p^.SetRef = 0) and (p^.SetKind = 1) then Exit;
+  if p^.SetKind = 0 then
+    PVariantSlot(@PUInt8(Pointer(instance))[p^.SetRef])^ := v
+  else
+  begin
+    m.Code := Pointer(p^.SetRef);
+    m.Data := Pointer(instance);
+    g := TVariantSetter(m);
+    g(v);
+  end;
+end;
+
+procedure SetVariantProp(instance: TObject; const name: string; const v: Variant);
+begin
+  SetVariantProp(instance, GetPropInfo(instance, name), v);
+end;
+
+function GetPropValue(instance: TObject; p: PPropInfo; PreferStrings: Boolean = True): Variant;
+var none: Variant; k: TTypeKind;
+begin
+  Result := none;
+  if p = nil then Exit;
+  k := PropType(p);
+  if (k = tkEnumeration) and PreferStrings then Result := GetEnumProp(Pointer(instance), p)
+  else if (k = tkSet) and PreferStrings then Result := GetSetProp(Pointer(instance), p, False)
+  else if k = tkFloat then Result := GetFloatProp(Pointer(instance), p)
+  else if k in [tkSString, tkLString, tkAString, tkWString, tkUString] then
+    Result := GetStrProp(Pointer(instance), p)
+  else if k = tkVariant then Result := GetVariantProp(instance, p)
+  else if k = tkQWord then Result := QWord(GetInt64Prop(Pointer(instance), p))
+  else if k in [tkInteger, tkChar, tkWChar, tkClass, tkBool, tkInt64, tkEnumeration, tkSet] then
+    Result := GetOrdProp(Pointer(instance), p);
+end;
+
+function GetPropValue(instance: TObject; const name: string; PreferStrings: Boolean = True): Variant;
+begin
+  Result := GetPropValue(instance, GetPropInfo(instance, name), PreferStrings);
+end;
+
+procedure SetPropValue(instance: TObject; p: PPropInfo; const v: Variant);
+var k: TTypeKind; b: Boolean; q: Int64; u: QWord; d: Double; s: string;
+begin
+  if p = nil then Exit;
+  k := PropType(p);
+  if k = tkVariant then SetVariantProp(instance, p, v)
+  else if k in [tkSString, tkLString, tkAString, tkWString, tkUString] then
+  begin
+    s := v;
+    SetStrProp(Pointer(instance), p, s);
+  end
+  else if k = tkFloat then
+  begin
+    d := v;
+    SetFloatProp(Pointer(instance), p, d);
+  end
+  else if (k in [tkEnumeration, tkSet]) and VariantHoldsText(v) then
+  begin
+    s := v;
+    if k = tkSet then SetSetProp(Pointer(instance), p, s)
+    else SetEnumProp(Pointer(instance), p, s);
+  end
+  else if k = tkBool then
+  begin
+    b := v;
+    SetOrdProp(Pointer(instance), p, Ord(b));
+  end
+  else if k = tkQWord then
+  begin
+    u := v;
+    SetInt64Prop(Pointer(instance), p, Int64(u));
+  end
+  else if k in [tkInteger, tkChar, tkWChar, tkInt64, tkEnumeration, tkSet, tkClass] then
+  begin
+    q := v;
+    SetOrdProp(Pointer(instance), p, q);
+  end;
+end;
+
+procedure SetPropValue(instance: TObject; const name: string; const v: Variant);
+begin
+  SetPropValue(instance, GetPropInfo(instance, name), v);
+end;
 
 end.

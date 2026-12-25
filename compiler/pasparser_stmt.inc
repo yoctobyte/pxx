@@ -4642,7 +4642,9 @@ begin
           resolves the call and applies the `[` through the same suffix path the
           expression form uses. Mirrors the High/Low arms in pasparser_expr.inc.
           compat-pascal-index-a-function-call-result }
-        if (srcIdx < 0) and (FindProc(CurTok.SVal) >= 0) then
+        { ...or a dynamic array type: `for s in TArray<string>.Create('a', 'b')`
+          bug-p-for-in-over-an-array-types-create-is-undefined }
+        if (srcIdx < 0) and ((FindProc(CurTok.SVal) >= 0) or (FindArrayType(CurTok.SVal) >= 0)) then
         begin
           ParseExpr;
           Result := ParseForInNodeAST(varIdx, CurASTNode);

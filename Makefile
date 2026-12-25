@@ -21428,6 +21428,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_property_keeps_its_own_classs_field26 | diff test/test_a_property_keeps_its_own_classs_field.expected -
 	./$(COMPILER) test/test_a_published_property_with_an_overridden_getter.pas $(TESTTMP)/test_a_published_property_with_an_overridden_getter26 > /dev/null
 	$(TESTTMP)/test_a_published_property_with_an_overridden_getter26 | diff test/test_a_published_property_with_an_overridden_getter.expected -
+	./$(COMPILER) test/test_length_of_char_arrays_in_fields_and_rows.pas $(TESTTMP)/test_length_of_char_arrays_in_fields_and_rows26 > /dev/null
+	$(TESTTMP)/test_length_of_char_arrays_in_fields_and_rows26 | diff test/test_length_of_char_arrays_in_fields_and_rows.expected -
+	./$(COMPILER) test/test_a_bracket_argument_fits_any_element_type.pas $(TESTTMP)/test_a_bracket_argument_fits_any_element_type26 > /dev/null
+	$(TESTTMP)/test_a_bracket_argument_fits_any_element_type26 | diff test/test_a_bracket_argument_fits_any_element_type.expected -
+	./$(COMPILER) test/test_variants_type_tests_and_conversions.pas $(TESTTMP)/test_variants_type_tests_and_conversions26 > /dev/null
+	$(TESTTMP)/test_variants_type_tests_and_conversions26 | diff test/test_variants_type_tests_and_conversions.expected -
+	./$(COMPILER) test/test_getpropvalue_and_setpropvalue.pas $(TESTTMP)/test_getpropvalue_and_setpropvalue26 > /dev/null
+	$(TESTTMP)/test_getpropvalue_and_setpropvalue26 | diff test/test_getpropvalue_and_setpropvalue.expected -
+	./$(COMPILER) test/test_arrays_of_a_class_with_a_default_property.pas $(TESTTMP)/test_arrays_of_a_class_with_a_default_property26 > /dev/null
+	$(TESTTMP)/test_arrays_of_a_class_with_a_default_property26 | diff test/test_arrays_of_a_class_with_a_default_property.expected -
+	./$(COMPILER) test/test_generic_collections_every_day.pas $(TESTTMP)/test_generic_collections_every_day26 > /dev/null
+	$(TESTTMP)/test_generic_collections_every_day26 | diff test/test_generic_collections_every_day.expected -
+	./$(COMPILER) test/test_a_constructor_call_as_a_delphi_argument.pas $(TESTTMP)/test_a_constructor_call_as_a_delphi_argument26 > /dev/null
+	$(TESTTMP)/test_a_constructor_call_as_a_delphi_argument26 | diff test/test_a_constructor_call_as_a_delphi_argument.expected -
+	./$(COMPILER) test/test_a_class_that_starts_with_a_method_among_generics.pas $(TESTTMP)/test_a_class_that_starts_with_a_method_among_generics26 > /dev/null
+	$(TESTTMP)/test_a_class_that_starts_with_a_method_among_generics26 | diff test/test_a_class_that_starts_with_a_method_among_generics.expected -
+	./$(COMPILER) test/test_for_in_over_an_array_types_create.pas $(TESTTMP)/test_for_in_over_an_array_types_create26 > /dev/null
+	$(TESTTMP)/test_for_in_over_an_array_types_create26 | diff test/test_for_in_over_an_array_types_create.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -111,7 +111,7 @@ begin
 
   b := True; v := b;
   CheckI('VarType(Boolean)', VarType(v), varBoolean);              { = FPC 11 }
-  CheckB('  and not VarIsNumeric', VarIsNumeric(v), False);
+  CheckB('  and VarIsNumeric', VarIsNumeric(v), True);              { fpc counts a boolean }
 
   v := True;
   CheckI('VarType(True literal)', VarType(v), varBoolean);         { = FPC 11 }

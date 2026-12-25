@@ -2220,6 +2220,8 @@ begin
       begin
         mci := recName - REC_UCLASS_BASE;
         pri := FindDefaultProp(mci);
+        { an array of such a class is indexed first }
+        if (pri >= 0) and (IsNodeArray(node) or NodeFixedRowInfo(node, i, w)) then pri := -1;
         if pri >= 0 then
         begin
           { peek past the [...] group for a trailing := (assignment context) }
@@ -6720,7 +6722,10 @@ begin
       if ((tk = tyClass) or (tk = tyRecord)) and (recId >= REC_UCLASS_BASE) then
         dfCi := recId - REC_UCLASS_BASE;
       dfPri := -1;
-      if dfCi >= 0 then dfPri := FindDefaultProp(dfCi);
+      { an array of such a class is indexed first: tk is its element's
+        bug-p-an-array-field-of-a-class-with-a-default-property-calls-the-property }
+      if (dfCi >= 0) and (not IsNodeArray(node)) and (not NodeFixedRowInfo(node, frLen, frLo)) then
+        dfPri := FindDefaultProp(dfCi);
       { The class-with-no-default-property refusal, second spelling. `TC(t)[0]`
         reaches this walker instead of ParseLValueAST's suffix loop, and without
         this it fell past the array-returning-call arm below into the generic
@@ -7625,6 +7630,19 @@ end;
   as a call (call-first precedence) and only fall back to @F via
   MatchCallDelphiProcAddr. Returns an AN_PROCADDR node and consumes the name, or
   -1 with nothing consumed. }
+function ProcIsAConstructor(pi: Integer): Boolean;
+{ `Take(TFoo.Create)` makes an object, also in mode delphi }
+var m: Integer;
+begin
+  Result := False;
+  for m := 0 to UMthCount - 1 do
+    if (UMthProc_[m] = pi) and UMthIsCtor[m] then
+    begin
+      Result := True;
+      Exit;
+    end;
+end;
+
 function TryDelphiBareProcArg: Integer;
 var pi, node: Integer;
     rsym, rci, rmmi, mpi, opNode: Integer;
@@ -7642,7 +7660,7 @@ begin
     node := TryParseParenlessMethodRef;
     if node < 0 then Exit;
     mpi := Integer(ASTIVal[node]);
-    if Procs[mpi].IsFunc and
+    if ProcIsAConstructor(mpi) or Procs[mpi].IsFunc and
        ((Procs[mpi].ParamCount <= 1) or ProcParamHasDefault[mpi * MAX_PROC_PARAMS + 1]) then
     begin
       TokPos := rsym - 1;
@@ -8952,13 +8970,13 @@ function SetLitArgElemTk(node: Integer): TTypeKind;
   NOT A SECOND CLASSIFIER. It answers a narrower question than
   BracketArgElemClass (a kind, not a class) and is used for one thing: the type
   presented in the retry below. The scoring table stays the method path''s. }
-var item, el: Integer; tk, first: TTypeKind; allStr, mixed: Boolean;
+var item, el: Integer; tk, first: TTypeKind; allStr, allNum, anyFlt, mixed: Boolean;
 begin
   Result := tyUnknown;
   if (node < 0) or (ASTKind[node] <> AN_SET_LIT) then Exit;
   item := ASTLeft[node];
   if item = -1 then Exit;
-  first := tyUnknown; allStr := True; mixed := False;
+  first := tyUnknown; allStr := True; allNum := True; anyFlt := False; mixed := False;
   while item <> -1 do
   begin
     el := ASTLeft[item];
@@ -8969,10 +8987,16 @@ begin
     else if tk <> first then mixed := True;
     if not ((tk = tyChar) or (tk = tyString) or (tk = tyAnsiString) or
             (tk = tyShortString) or (tk = tyFixedString)) then allStr := False;
+    if (tk = tyDouble) or (tk = tySingle) then anyFlt := True
+    else if not TypeIsMachineInt(tk) then allNum := False;
     item := ASTRight[item];
   end;
   if not mixed then Result := first
-  else if allStr then Result := tyAnsiString;
+  else if allStr then Result := tyAnsiString
+  else if allNum and IsPascalFrontend then
+  begin
+    if anyFlt then Result := tyDouble else Result := tyInt64;
+  end;
 end;
 
 procedure RetagSetLitArgsForProc(procIdx, nArgs, argsHead: Integer);
@@ -9032,6 +9056,40 @@ begin
   end;
 end;
 
+function BracketElemAlternative(tk: TTypeKind; n: Integer): TTypeKind;
+{ The n-th (from 1) other array element kind that elements of kind tk convert
+  to, nearest first; tyUnknown after the last. }
+begin
+  Result := tyUnknown;
+  if TypeIsMachineInt(tk) then
+    case n of
+      1: Result := tyInteger;
+      2: Result := tyInt64;
+      3: Result := tyUInt32;
+      4: Result := tyUInt64;
+      5: Result := tyInt16;
+      6: Result := tyUInt16;
+      7: Result := tyInt8;
+      8: Result := tyUInt8;
+      9: Result := tyDouble;
+      10: Result := tySingle;
+      11: Result := tyVariant;
+    end
+  else if (tk = tyDouble) or (tk = tySingle) then
+    case n of
+      1: Result := tyDouble;
+      2: Result := tySingle;
+      3: Result := tyVariant;
+    end
+  else if (tk = tyChar) or PasIsStrKind(tk) then
+    case n of
+      1: Result := tyAnsiString;
+      2: Result := tyString;
+      3: Result := tyVariant;
+    end
+  else if (tk = tyBoolean) and (n = 1) then Result := tyVariant;
+end;
+
 function MatchCallDelphiProcAddr(const name: AnsiString; qUnit, nArgs, argsHead: Integer;
   const argTypes: array of TTypeKind): Integer;
 { ...AND THE ARM WHERE NO CANDIDATE IS EVER NAMED, which the retag alone cannot
@@ -9059,8 +9117,8 @@ function MatchCallDelphiProcAddr(const name: AnsiString; qUnit, nArgs, argsHead:
   since the literal''s own element kind is the thing being offered, not a
   second constraint on it.
   bug-p-an-array-constructor-in-argument-position-is-typed-as-a-set }
-var i, currArg, node: Integer; anySet, quiet0: Boolean; ek: TTypeKind;
-    retry: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+var i, currArg, node, round: Integer; anySet, quiet0, more: Boolean; ek: TTypeKind;
+    retry, first: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
 begin
   Result := MatchCallDelphiProcAddrInner(name, qUnit, nArgs, argsHead, argTypes);
 
@@ -9090,7 +9148,13 @@ begin
       currArg := ASTRight[currArg];
     end;
 
-    if anySet then
+    { The elements' own kind first, then every other element kind they convert
+      to: `[5, 3]` is an `array of Word` or `array of Double` list too.
+      bug-p-a-bracket-argument-only-matches-an-array-of-its-elements-own-type }
+    for i := 0 to nArgs - 1 do first[i] := retry[i];
+    round := 0;
+    more := anySet;
+    while more do
     begin
       currArg := argsHead;
       for i := 0 to nArgs - 1 do
@@ -9121,6 +9185,21 @@ begin
       MatchArgScalarValid := False;
       MatchArgArrayValid := False;
       MatchArgElemValid := False;
+      more := False;
+      if (Result < 0) and IsPascalFrontend then
+      begin
+        Inc(round);
+        for i := 0 to nArgs - 1 do
+          if first[i] <> argTypes[i] then
+          begin
+            ek := BracketElemAlternative(first[i], round);
+            if ek <> tyUnknown then
+            begin
+              retry[i] := ek;
+              more := True;
+            end;
+          end;
+      end;
     end;
   end;
 

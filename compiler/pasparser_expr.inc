@@ -7027,6 +7027,7 @@ begin
             lenFieldIdx := FindUField(lenFieldRec - REC_UCLASS_BASE, GetASTIdentName(valNode));
         end;
         if (IntToTypeKind(ASTTk[valNode]) = tyChar) and (ASTCharArrayCap(valNode) < 0) and
+           (not IsNodeArray(valNode)) and   { `g[0]`, `r.a`, `p^`: arrays of Char too }
            not ((ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] >= 0) and
                 (ASTIVal[valNode] < SymCount) and Syms[ASTIVal[valNode]].IsArray) then
         begin
