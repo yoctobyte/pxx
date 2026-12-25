@@ -1,0 +1,54 @@
+# a name or a lambda as a field's default
+from dataclasses import dataclass, field
+from typing import Callable
+@dataclass
+class A_0:
+    k: int
+    fn: Callable = lambda: 5
+    g: Callable[[int], int] = lambda x: x + 1
+    h: Callable = field(default=lambda a, b=2: a * b, repr=False)
+    l: list = field(default_factory=lambda: [1, 2])
+a = A_0(1); print(a.fn(), a.g(3), a.h(4), a.l, A_0(2, fn=lambda: 9).fn(), a.fn is A_0(3).fn)
+from dataclasses import dataclass, field
+@dataclass
+class A_1:
+    k: int
+    fn: object = lambda: 5
+print(A_1(1).fn())
+from dataclasses import dataclass, field
+@dataclass
+class A_2:
+    k: int
+    g: object = lambda x: x + 1
+print(A_2(1).g(2))
+from dataclasses import dataclass, field
+@dataclass
+class A_3:
+    h: object = field(default=lambda a, b=2: a * b, repr=False)
+print(A_3().h(2))
+from dataclasses import dataclass, field
+@dataclass
+class A_4:
+    l: list = field(default_factory=lambda: [1, 2])
+print(A_4())
+from dataclasses import dataclass, field
+def f_5(): return 3
+@dataclass
+class A_5:
+    k: int
+    g: object = f_5
+    h: object = field(default=f_5)
+print(A_5(1).g(), A_5(1).h())
+from dataclasses import dataclass, field
+from enum import Enum
+LIMIT = 10; NAME = "n"
+class K_6(Enum): A_6 = 1
+@dataclass
+class A_6:
+    k: int = LIMIT
+    n: str = NAME
+    m: int = -LIMIT
+    e: K_6 = K_6.A_6
+    c: type = K_6
+print(A_6(), A_6(3).k)
+

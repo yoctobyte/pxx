@@ -1,0 +1,149 @@
+# a program: signals, plugins, state machine, LZW, scheduler, visitors
+"""Event bus, plugins, state machine, LZ, priority scheduler, text wrap, generic visitor."""
+from __future__ import annotations
+import enum, functools, heapq, inspect, itertools, logging, re, sys, time, types, weakref
+from collections import defaultdict, deque, Counter
+from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass, field
+from typing import Any, Callable, ClassVar, Iterator, Literal, Optional
+
+class Signal:
+    def __init__(self, name): self.name = name; self._subs: list[tuple[int, Callable]] = []
+    def connect(self, fn=None, *, prio=0):
+        if fn is None: return functools.partial(self.connect, prio=prio)
+        self._subs.append((prio, fn)); self._subs.sort(key=lambda t: -t[0]); return fn
+    def __call__(self, *a, **k): return [r for _, f in self._subs if (r := f(*a, **k)) is not None]
+    def __get__(self, obj, owner):
+        if obj is None: return self
+        return obj.__dict__.setdefault(self.name, Signal(self.name))
+class Bus:
+    opened = Signal("opened"); closed = Signal("closed")
+b1, b2 = Bus(), Bus()
+@b1.opened.connect
+def on_open(x): return x * 2
+@b1.opened.connect(prio=5)
+def first(x): return f"first{x}"
+b2.opened.connect(lambda x: None)
+print(b1.opened(4), b2.opened(4), b1.closed(), b1.opened is b1.opened, Bus.opened.name)
+
+class Plugin:
+    registry: ClassVar[dict[str, type]] = {}
+    order = 0
+    def __init_subclass__(cls, /, key=None, **kw):
+        super().__init_subclass__(**kw); cls.key = key or cls.__name__.lower(); Plugin.registry[cls.key] = cls; Plugin.order += 1; cls.order = Plugin.order
+    def run(self, s: str) -> str: raise NotImplementedError(type(self).__name__)
+class Upper(Plugin):
+    def run(self, s): return s.upper()
+class Rev(Plugin, key="reverse"):
+    def run(self, s): return s[::-1]
+class Broken(Plugin): pass
+for k, c in Plugin.registry.items():
+    try: print(k, c.order, c().run("abc"))
+    except NotImplementedError as e: print(k, "missing", e)
+
+class State(enum.Enum):
+    IDLE = enum.auto(); RUN = enum.auto(); DONE = enum.auto()
+    @property
+    def final(self): return self is State.DONE
+class Machine:
+    table = {(State.IDLE, "start"): State.RUN, (State.RUN, "stop"): State.IDLE, (State.RUN, "finish"): State.DONE}
+    def __init__(self): self.state = State.IDLE; self.log = deque(maxlen=3); self.visits = Counter()
+    def fire(self, ev):
+        new = self.table.get((self.state, ev))
+        if new is None: raise ValueError(f"{ev!r} not allowed in {self.state.name}")
+        for hook in (f"exit_{self.state.name.lower()}", f"enter_{new.name.lower()}"):
+            getattr(self, hook, lambda: None)()
+        self.log.append((self.state.name, ev, new.name)); self.state = new; self.visits[new] += 1; return self
+    def enter_run(self): self.t = getattr(self, "t", 0) + 1
+    def exit_run(self): self.log.append("leaving")
+m = Machine().fire("start").fire("stop").fire("start")
+try: m.fire("start")
+except ValueError as e: print(e)
+m.fire("finish"); print(m.state, m.state.final, list(m.log), m.t, {k.name: v for k, v in m.visits.items()}, m.visits.most_common(1)[0][0])
+
+def lzw(data: bytes) -> list[int]:
+    d = {bytes([i]): i for i in range(256)}; w = b""; out = []
+    for c in data:
+        wc = w + bytes([c])
+        if wc in d: w = wc
+        else: out.append(d[w]); d[wc] = len(d); w = bytes([c])
+    return out + ([d[w]] if w else [])
+def unlzw(codes):
+    d = {i: bytes([i]) for i in range(256)}; it = iter(codes); w = res = d[next(it)]; res = bytearray(res)
+    for k in it:
+        e = d[k] if k in d else w + w[:1]
+        res += e; d[len(d)] = w + e[:1]; w = e
+    return bytes(res)
+src = b"TOBEORNOTTOBEORTOBEORNOT" * 3; z = lzw(src); print(len(src), len(z), z[:12], max(z), unlzw(z) == src)
+
+@dataclass(order=True)
+class Job:
+    due: float; name: str = field(compare=False); every: Optional[float] = field(default=None, compare=False)
+    fn: Callable[[], Any] = field(default=lambda: None, compare=False, repr=False)
+class Sched:
+    def __init__(self): self.now = 0.0; self.q: list[Job] = []; self.ran = []
+    def at(self, due, name, fn=None, every=None): heapq.heappush(self.q, Job(due, name, every, fn or (lambda: name))); return self
+    def run(self, until):
+        while self.q and self.q[0].due <= until:
+            j = heapq.heappop(self.q); self.now = j.due; self.ran.append((round(self.now, 2), j.fn()))
+            if j.every: self.at(j.due + j.every, j.name, j.fn, j.every)
+        self.now = until; return self.ran
+s = Sched().at(3, "c").at(1, "a", every=1.5).at(2, "b", fn=lambda: "B!"); print(s.run(5), s.q, s.now)
+
+class Node:
+    fields: tuple[str, ...] = ()
+    def __init__(self, *a): 
+        for n, v in zip(self.fields, a, strict=True): setattr(self, n, v)
+class Num(Node): fields = ("v",)
+class Bin(Node): fields = ("op", "l", "r")
+class Neg(Node): fields = ("x",)
+class Visitor:
+    def visit(self, n):
+        for c in type(n).__mro__:
+            if m := getattr(self, "visit_" + c.__name__, None): return m(n)
+        raise TypeError(f"no visitor for {type(n).__name__}")
+class Eval(Visitor):
+    def visit_Num(self, n): return n.v
+    def visit_Bin(self, n): l, r = map(self.visit, (n.l, n.r)); return {"+": l + r, "*": l * r, "-": l - r}[n.op]
+    def visit_Neg(self, n): return -self.visit(n.x)
+class Show(Visitor):
+    def visit_Num(self, n): return str(n.v)
+    def visit_Bin(self, n): return f"({self.visit(n.l)} {n.op} {self.visit(n.r)})"
+    def visit_Node(self, n): return f"<{type(n).__name__} {', '.join(f'{k}={self.visit(getattr(n, k))}' for k in n.fields)}>"
+t = Bin("+", Num(2), Bin("*", Neg(Num(3)), Num(1.5))); print(Show().visit(t), Eval().visit(t))
+try: Eval().visit(3)
+except TypeError as e: print(e)
+try: Bin("+", 1)
+except ValueError as e: print(e)
+
+trace = []
+@contextmanager
+def scope(name, swallow=False):
+    trace.append("+" + name)
+    try: yield name.upper()
+    except KeyError as e:
+        trace.append(f"!{name}:{e}")
+        if not swallow: raise
+    finally: trace.append("-" + name)
+with scope("a", swallow=True) as A, scope("b") as B:
+    trace.append(A + B); {}["k"]
+with ExitStack() as st:
+    st.enter_context(scope("s")); st.callback(trace.append, "cb"); st.push(lambda *e: trace.append(e[0]))
+print(trace)
+class Res:
+    live = weakref.WeakValueDictionary()
+    def __new__(cls, k):
+        if (r := cls.live.get(k)) is None: r = super().__new__(cls); r.k = k; r.n = 0; cls.live[k] = r
+        r.n += 1; return r
+r = Res("x"); print(Res("x") is r, r.n, len(Res.live)); del r; print(len(Res.live), "x" in Res.live)
+def outer():
+    x = 0; hist = []
+    def inc(by=1):
+        nonlocal x; x += by; hist.append(x); return x
+    def reset(): nonlocal x; x, old = 0, x; return old
+    return inc, reset, hist
+inc, reset, hist = outer(); inc(); inc(5); print(reset(), inc(2), hist, inc.__name__, inc.__defaults__)
+print([*map(lambda s: re.sub(r"(?<!^)(?=[A-Z])", "_", s).lower(), ["camelCaseName", "HTTPServer", "x"])], re.split(r"[;,]\s*", "a, b;c,d"), re.findall(r"(\w)(\d)", "a1 b2"), re.sub(r"(\d+)", lambda m: str(int(m[1]) * 2), "a12b3"))
+print("%s %r %5.2f %-5d| %03d %x %%" % ("s", "r", 3.14159, 42, 7, 255), f"{'x':>3}{1e10:g}{1234567.891:,.1f}{0.5:%}{5:+}{-5: }{255:#x}{3:03}", f"{3.0} {1e16} {1e-5} {123456789012345678} {2**0.5!r:.6}")
+x: Literal["a"] = "a"; print(x, sorted("bAc", key=str.lower), sorted([(2, "b"), (1, "z"), (2, "a")], key=lambda t: (-t[0], t[1])), [i for i in range(10) if i % 2 if i > 3], {**{"a": 1}, "b": 2} | {"a": 3})
+

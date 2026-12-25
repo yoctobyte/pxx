@@ -1,0 +1,206 @@
+# a program: a small SQL engine, templates, graphs, argparse, ini
+"""Mini SQL engine, template engine, INI/argparse, graph algorithms, bank of numeric checks."""
+import argparse, bisect, configparser, copy, functools, heapq, io, itertools, math, operator, random, re, shlex, statistics, string, sys, textwrap
+from collections import defaultdict, namedtuple, OrderedDict, deque
+from typing import Iterable, Mapping, Sequence
+
+class SQLError(Exception):
+    code = 1
+    def __init__(self, msg, *, near=None): super().__init__(msg); self.near = near
+    def __str__(self): return super().__str__() + (f" near {self.near!r}" if self.near else "")
+Tok = namedtuple("Tok", "kind val pos")
+class Lexer:
+    SPEC = [("str", r"'(?:[^']|'')*'"), ("num", r"\d+(?:\.\d+)?"), ("id", r"[A-Za-z_]\w*"), ("op", r"<=|>=|<>|[=<>(),*+\-/]"), ("ws", r"\s+"), ("bad", r".")]
+    RX = re.compile("|".join(f"(?P<{n}>{p})" for n, p in SPEC))
+    KW = frozenset("select from where and or not order by desc group limit as insert into values create table".split())
+    @classmethod
+    def lex(cls, s):
+        for m in cls.RX.finditer(s):
+            k, v = m.lastgroup, m.group()
+            if k == "ws": continue
+            if k == "bad": raise SQLError("bad character", near=v)
+            if k == "id" and v.lower() in cls.KW: k, v = "kw", v.lower()
+            elif k == "num": v = float(v) if "." in v else int(v)
+            elif k == "str": v = v[1:-1].replace("''", "'")
+            yield Tok(k, v, m.start())
+        yield Tok("eof", None, len(s))
+class Parser:
+    OPS = {"=": operator.eq, "<>": operator.ne, "<": operator.lt, ">": operator.gt, "<=": operator.le, ">=": operator.ge}
+    AGG = {"count": len, "sum": sum, "max": max, "min": min, "avg": statistics.mean}
+    def __init__(self, s): self.toks = list(Lexer.lex(s)); self.i = 0
+    @property
+    def cur(self): return self.toks[self.i]
+    def eat(self, kind, val=None, opt=False):
+        t = self.cur
+        if t.kind == kind and (val is None or t.val == val): self.i += 1; return t
+        if opt: return None
+        raise SQLError(f"expected {val or kind}", near=t.val)
+    def listof(self, fn):
+        out = [fn()]
+        while self.eat("op", ",", opt=True): out.append(fn())
+        return out
+    def statement(self):
+        t = self.eat("kw")
+        try: fn = getattr(self, "do_" + t.val)
+        except AttributeError: raise SQLError("unknown statement", near=t.val) from None
+        r = fn(); self.eat("eof"); return r
+    def do_create(self):
+        self.eat("kw", "table"); n = self.eat("id").val; self.eat("op", "("); cols = self.listof(lambda: self.eat("id").val); self.eat("op", ")")
+        return lambda db: db.tables.__setitem__(n, (cols, []))
+    def do_insert(self):
+        self.eat("kw", "into"); n = self.eat("id").val; self.eat("kw", "values"); rows = self.listof(self.row)
+        def run(db):
+            cols, data = db.table(n)
+            for r in rows:
+                if len(r) != len(cols): raise SQLError(f"{n} has {len(cols)} columns, got {len(r)}")
+                data.append(dict(zip(cols, r)))
+            return len(rows)
+        return run
+    def row(self): self.eat("op", "("); r = self.listof(lambda: self.expr()({})); self.eat("op", ")"); return r
+    def do_select(self):
+        cols = [("*", None)] if self.eat("op", "*", opt=True) else self.listof(self.col)
+        self.eat("kw", "from"); n = self.eat("id").val; where = group = order = limit = None; desc = False
+        if self.eat("kw", "where", opt=True): where = self.cond()
+        if self.eat("kw", "group", opt=True): self.eat("kw", "by"); group = self.eat("id").val
+        if self.eat("kw", "order", opt=True): self.eat("kw", "by"); order = self.eat("id").val; desc = bool(self.eat("kw", "desc", opt=True))
+        if self.eat("kw", "limit", opt=True): limit = self.eat("num").val
+        def run(db):
+            names, data = db.table(n); rows = [r for r in data if where is None or where(r)]
+            if group or any(getattr(f, "agg", False) for _, f in cols if f):
+                buckets = defaultdict(list)
+                for r in rows: buckets[r[group] if group else None].append(r)
+                out = [{nm: f(rs) if f.agg else f(rs[0]) for nm, f in cols} for rs in buckets.values()]
+            else: out = [dict(r) if cols[0][0] == "*" else {nm: f(r) for nm, f in cols} for r in rows]
+            if order: out.sort(key=lambda r: r[order], reverse=desc)
+            return out[:limit]
+        return run
+    def col(self):
+        start = self.cur
+        if start.kind == "id" and start.val.lower() in self.AGG and self.toks[self.i + 1].val == "(":
+            self.i += 2; agg = self.AGG[start.val.lower()]
+            if self.eat("op", "*", opt=True): f = lambda rs: agg(rs); name = "count"
+            else: c = self.eat("id").val; f = lambda rs: agg([r[c] for r in rs]); name = f"{start.val}_{c}"
+            self.eat("op", ")"); f.agg = True
+        else: e = self.expr(); f = lambda r: e(r); f.agg = False; name = str(start.val)
+        if self.eat("kw", "as", opt=True): name = self.eat("id").val
+        return name, f
+    def cond(self):
+        left = self.conj()
+        while self.eat("kw", "or", opt=True): left = (lambda a, b: lambda r: a(r) or b(r))(left, self.conj())
+        return left
+    def conj(self):
+        left = self.cmp()
+        while self.eat("kw", "and", opt=True): left = (lambda a, b: lambda r: a(r) and b(r))(left, self.cmp())
+        return left
+    def cmp(self):
+        if self.eat("kw", "not", opt=True): c = self.cmp(); return lambda r: not c(r)
+        a = self.expr(); o = self.eat("op")
+        if o.val not in self.OPS: raise SQLError("bad comparison", near=o.val)
+        b = self.expr(); fn = self.OPS[o.val]; return lambda r: fn(a(r), b(r))
+    def expr(self):
+        left = self.term()
+        while (t := self.eat("op", "+", opt=True) or self.eat("op", "-", opt=True)):
+            right = self.term(); fn = operator.add if t.val == "+" else operator.sub
+            left = functools.partial(lambda f, a, b, r: f(a(r), b(r)), fn, left, right)
+        return left
+    def term(self):
+        left = self.atom()
+        while t := (self.eat("op", "*", opt=True) or self.eat("op", "/", opt=True)):
+            left = functools.partial(lambda f, a, b, r: f(a(r), b(r)), operator.mul if t.val == "*" else operator.truediv, left, self.atom())
+        return left
+    def atom(self):
+        t = self.cur; self.i += 1
+        if t.kind in ("num", "str"): return lambda r: t.val
+        if t.kind == "id":
+            def get(r):
+                try: return r[t.val]
+                except KeyError: raise SQLError("no such column", near=t.val) from None
+            return get
+        if t.val == "-": a = self.atom(); return lambda r: -a(r)
+        raise SQLError("syntax error", near=t.val)
+class DB:
+    def __init__(self): self.tables = {}
+    def table(self, n):
+        if n not in self.tables: raise SQLError(f"no such table: {n}")
+        return self.tables[n]
+    def __call__(self, sql): return Parser(sql).statement()(self)
+db = DB(); db("create table emp (name, dept, pay)")
+print(db("insert into emp values ('ann', 'dev', 10.5), ('bob', 'ops', 7), ('cy''s', 'dev', 3 * 4 - 1), ('di', 'ops', -2)"))
+for q in ["select * from emp where pay > 5 and not dept = 'ops'", "select name, pay * 2 as dbl from emp where dept = 'ops' or name = 'ann' order by dbl desc limit 2",
+          "select dept, count(*), avg(pay) as mean, max(name) from emp group by dept order by mean", "select sum(pay) from emp", "select nope from emp", "select * from x", "drop emp", "select ; from", "select name from emp where pay ( 3"]:
+    try: print(db(q))
+    except SQLError as e: print("ERR", e, e.code)
+
+class Template:
+    CACHE = {}
+    def __new__(cls, src):
+        if src in cls.CACHE: return cls.CACHE[src]
+        t = cls.CACHE[src] = object.__new__(cls); return t
+    def __init__(self, src):
+        self.ast, _ = self.parse(iter(re.split(r"({[{%].*?[%}]})", src)))
+    def parse(self, it, end=()):
+        out = []
+        for p in it:
+            if p.startswith("{{"): e, *fs = map(str.strip, p[2:-2].split("|")); out.append(("var", e, fs))
+            elif p.startswith("{%"):
+                w = p[2:-2].split()
+                if w[0] in end: return out, w[0]
+                if w[0] == "for": body, _ = self.parse(it, ("endfor",)); out.append(("for", w[1], w[3], body))
+                elif w[0] == "if":
+                    body, stop = self.parse(it, ("else", "endif")); other = self.parse(it, ("endif",))[0] if stop == "else" else []
+                    out.append(("if", " ".join(w[1:]), body, other))
+                else: raise SyntaxError("unknown tag " + w[0])
+            elif p: out.append(("text", p))
+        return out, None
+    FILTERS = {"upper": str.upper, "len": len, "title": lambda s: s.title(), "join": ", ".join}
+    def look(self, path, ctx):
+        v = ctx
+        for k in path.split("."):
+            try: v = v[k]
+            except (KeyError, TypeError): v = getattr(v, k, "") if not k.isdigit() else v[int(k)]
+        return v() if callable(v) else v
+    def render(self, _ast=None, **ctx):
+        out = []
+        for node in self.ast if _ast is None else _ast:
+            match node:
+                case ("text", s): out.append(s)
+                case ("var", e, fs): out.append(str(functools.reduce(lambda v, f: self.FILTERS[f](v), fs, self.look(e, ctx))))
+                case ("for", v, seq, body):
+                    for i, x in enumerate(self.look(seq, ctx)): out.append(self.render(body, **{**ctx, v: x, "loop": {"index": i + 1}}))
+                case ("if", c, a, b): out.append(self.render(a if self.look(c, ctx) else b, **ctx))
+        return "".join(out)
+t = Template("Hi {{ user.name|upper }}!{% for x in items %} {{loop.index}}:{{ x.0 }}{% if x.1 %}*{% else %}-{% endif %}{% endfor %} {{ items|len }} {{tags|join|title}}")
+print(t.render(user={"name": "ann"}, items=[("a", 1), ("b", 0)], tags=["x", "yy"]), Template("x") is Template("x"), len(Template.CACHE))
+
+def dijkstra(g, s):
+    dist, prev, pq = {s: 0}, {}, [(0, s)]
+    while pq:
+        d, u = heapq.heappop(pq)
+        if d > dist.get(u, math.inf): continue
+        for v, w in g.get(u, {}).items():
+            if (nd := d + w) < dist.get(v, math.inf): dist[v], prev[v] = nd, u; heapq.heappush(pq, (nd, v))
+    return dist, prev
+def path(prev, t): 
+    out = [t]
+    while out[-1] in prev: out.append(prev[out[-1]])
+    return "->".join(reversed(out))
+g = {"a": {"b": 7, "c": 3.5}, "c": {"b": 1, "d": 8}, "b": {"d": 2}}; dist, prev = dijkstra(g, "a"); print(dist, path(prev, "d"))
+def topo(deps):
+    seen, out = {}, []
+    def visit(n, chain=()):
+        if seen.get(n) == 1: raise ValueError("cycle: " + " > ".join([*chain[chain.index(n):], n]))
+        if n in seen: return
+        seen[n] = 1
+        for m in sorted(deps.get(n, ())): visit(m, chain + (n,))
+        seen[n] = 2; out.append(n)
+    for n in sorted(deps): visit(n)
+    return out
+print(topo({"app": {"lib", "log"}, "lib": {"core"}, "log": {"core"}}))
+try: topo({"a": ["b"], "b": ["c"], "c": ["b"]})
+except ValueError as e: print(e)
+
+ap = argparse.ArgumentParser(prog="tool", description="d"); ap.add_argument("files", nargs="*"); ap.add_argument("-n", "--num", type=int, default=3, help="count"); ap.add_argument("-v", action="count", default=0); ap.add_argument("--mode", choices=["r", "w"], default="r"); ap.add_argument("--kv", action="append", type=lambda s: tuple(s.split("=", 1)))
+ns = ap.parse_args(shlex.split("a 'b c' -vv --num=5 --kv x=1 --kv y=2=3 --mode w")); print(ns.files, ns.num, ns.v, ns.kv, ns.mode, vars(ns)["num"])
+cp = configparser.ConfigParser(); cp.read_string("[DEFAULT]\nroot=/r\n[a]\npath=%(root)s/x\nn = 4\nflag = yes\n; c\n[b]\nlist =\n  1\n  2\n"); print(cp.sections(), cp["a"]["path"], cp.getint("a", "n") + 1, cp["a"].getboolean("flag"), cp.get("b", "list").split(), cp.get("a", "zz", fallback="none"), "root" in cp["b"])
+print(statistics.median([3, 1, 2, 10]), round(statistics.stdev([1, 2, 3, 4]), 4), statistics.mode("aab"), textwrap.dedent("  a\n    b\n").splitlines(), textwrap.shorten("the quick brown fox", 12, placeholder=".."), string.Template("$a ${b}c $$").substitute(a=1, b=2), f"{'ab':*^6}|{-7:=+5}|{3.14159:.3g}|{1e-7:.2e}|{12:>{4}}|{True:d}|{'%':>2}")
+

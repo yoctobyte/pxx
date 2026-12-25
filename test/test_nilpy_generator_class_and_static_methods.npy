@@ -1,0 +1,92 @@
+# class and static methods that yield
+class Lexer_0:
+    N = 2
+    @classmethod
+    def lex(cls, s):
+        for m in range(cls.N): yield s * m
+print(list(Lexer_0.lex("a")))
+class Lexer_1:
+    @classmethod
+    def lex(cls, s): yield s
+print(list(Lexer_1.lex("a")))
+class Lexer_2:
+    @staticmethod
+    def lex(s): yield s
+print(list(Lexer_2.lex("a")))
+class A_3:
+    N = 2
+    @classmethod
+    def go(cls, s):
+        yield s
+        yield s + "eof"
+class P_3:
+    def __init__(self, s): self.toks = list(A_3.go(s)); self.i = 0
+print(P_3("q").toks)
+class A_4:
+    RX = {}
+    KW = frozenset("a b".split())
+    @classmethod
+    def go(cls, s):
+        for m in cls.KW: yield s
+        yield s + "eof"
+class P_4:
+    def __init__(self, s): self.toks = list(A_4.go(s)); self.i = 0
+print(P_4("q").toks)
+class A_5:
+    SPEC = [("a", "b")]
+    RX = "|".join(f"({n}{p})" for n, p in SPEC)
+    @classmethod
+    def go(cls, s):
+        yield cls.RX + s
+class P_5:
+    def __init__(self, s): self.toks = list(A_5.go(s)); self.i = 0
+print(P_5("q").toks)
+class A_6:
+    @classmethod
+    def go(cls, s): yield s
+class B_6(A_6): pass
+for x in A_6.go(1): print(x)
+class A_7:
+    @staticmethod
+    def go(s): yield s
+for x in A_7.go(1): print(x)
+class A_8:
+    @staticmethod
+    def go(s): yield s
+g = A_8().go(1); print(next(g))
+class A_9:
+    @staticmethod
+    def go(): yield 1
+print(list(A_9.go()))
+class A_10:
+    def go(self, s): yield s
+print(list(A_10.go(A_10(), 2)))
+from typing import Iterator
+class Tree_11:
+    count = 3
+    def __init__(self, v, *kids): self.v = v; self.kids = kids
+    @staticmethod
+    def walk(t: "Tree_11", depth: int = 0, *, sep="-", **kw) -> Iterator[str]:
+        """doc"""
+        yield sep * depth + str(t.v)
+        for k in t.kids: yield from Tree_11.walk(k, depth + 1, sep=sep)
+    @classmethod
+    def many(cls, *vs, start=1):
+        def mk(v): return cls(v)
+        for i, v in enumerate(vs, start): yield mk(v * i).v
+        return cls.count
+class Sub_11(Tree_11):
+    count = 7
+def run_11(g):
+    r = yield from g
+    print("ret", r)
+print([*Tree_11.walk(Tree_11(1, Tree_11(2, Tree_11(3)), Tree_11(4)), sep="+")], list(run_11(Sub_11.many(1, 2, start=2))), list(run_11(Sub_11(0).many("a"))))
+f = Tree_11.walk; print(list(f(Tree_11("x"))))
+class Outer_11:
+    class In:
+        @staticmethod
+        def g(n): yield n; yield n + 1
+    @classmethod
+    def h(cls): yield from cls.In.g(4)
+print(list(Outer_11.h()), sum(Outer_11.In.g(1)))
+

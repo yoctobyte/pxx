@@ -5792,6 +5792,21 @@ end;
   start of a line, and took a name bound here for one that never changes. }
 procedure PySubOneLineSuites(lo: Integer);
 var i, c, e, br, d, w: Integer; b: TPyTokBuf; hdr, cls: Boolean;
+
+  { a `;` behind a lambda on this line: PySubLambdaSemis needs the block }
+  function LamSemi(k: Integer): Boolean;
+  var lam: Boolean;
+  begin
+    Result := False;
+    lam := False;
+    while (k < TokCount) and not (Tokens[k].Kind in [tkNewline, tkEOF]) do
+    begin
+      if PyNcIs(k, 'lambda') then lam := True
+      else if lam and (Tokens[k].Kind = tkSemicolon) then begin Result := True; Exit; end;
+      Inc(k);
+    end;
+  end;
+
 begin
   i := lo;
   d := 0;          { inside this many blocks of a def }
@@ -5804,7 +5819,7 @@ begin
     if (i > lo) and not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
     begin Inc(i); Continue; end;
     { in a def only the clauses of a try: the import walk looks for their blocks }
-    if (d > 0) and not (Tokens[i].Kind in [tkTry, tkExcept, tkElse, tkFinally]) or
+    if (d > 0) and not (Tokens[i].Kind in [tkTry, tkExcept, tkElse, tkFinally]) and not LamSemi(i) or
        (Tokens[i].Kind in [tkNewline, tkIndent, tkDedent]) then begin Inc(i); Continue; end;
     hdr := (Tokens[i].Kind in [tkIf, tkElse, tkWhile, tkTry, tkExcept, tkFinally, tkFor]) or
            PyNcIs(i, 'for') or PyNcIs(i, 'elif') or PyNcIs(i, 'with');
@@ -8832,6 +8847,20 @@ begin
       noRepr := isIv;
       noCmp := isIv;
       noInit := False;
+      if (Tokens[anE].Kind = tkAssign) and PyNcIs(anE + 1, 'lambda') then
+      begin
+        { a function as the default: made once, ahead of the class }
+        w := '_pxxdf_' + AIntToStr(line) + '_' + nm;
+        PyTbAdd(pre, tkIdent, w, line);
+        PyTbAdd(pre, tkAssign, '', line);
+        for q := anE + 1 to last - 1 do PyTbTok(pre, Tokens[q]);
+        PyTbAdd(pre, tkNewline, '', line);
+        RemoveTokens(anE + 1, last - anE - 1);
+        PyTbInit(dv);
+        PyTbAdd(dv, tkIdent, w, line);
+        PyTbInsert(anE + 1, dv);
+        last := anE + 2;
+      end;
       if Tokens[anE].Kind = tkAssign then
       begin
         a := anE + 1;
@@ -8856,7 +8885,17 @@ begin
             if w = 'default' then
             begin
               hasField := True;
-              for q := k + 2 to e - 1 do PyTbTok(dv, Tokens[q]);
+              if PyNcIs(k + 2, 'lambda') then
+              begin
+                w := '_pxxdf_' + AIntToStr(line) + '_' + nm;
+                PyTbAdd(pre, tkIdent, w, line);
+                PyTbAdd(pre, tkAssign, '', line);
+                for q := k + 2 to e - 1 do PyTbTok(pre, Tokens[q]);
+                PyTbAdd(pre, tkNewline, '', line);
+                PyTbAdd(dv, tkIdent, w, line);
+                w := '';
+              end
+              else for q := k + 2 to e - 1 do PyTbTok(dv, Tokens[q]);
             end
             else if w = 'default_factory' then
             begin
@@ -11495,6 +11534,99 @@ begin
   end;
 end;
 
+{ A class or static method that yields: the parser takes a receiver for every
+  generator of a class. The body goes ahead of the class, as a function,
+      @classmethod                       def _pxxg_7_lex(cls, s): yield ..
+      def lex(cls, s): yield ..          class ..  def lex(cls, s): return _pxxg_7_lex(cls, s) }
+procedure PySubStaticGens(lo: Integer);
+var c, d, i, k, z, h, e, dep, line: Integer; ok, yields: Boolean; g, b: TPyTokBuf; nm, w: AnsiString;
+begin
+  c := TokCount - 4;
+  while c > lo do
+  begin
+    Dec(c);
+    if (Tokens[c].Kind <> tkClass) or not PyNcLineStart(c, lo) or (PySubBody(c) < 0) then Continue;
+    d := PyNcEnd(c) - 1;
+    while d > PySubBody(c) do
+    begin
+      Dec(d);
+      if (Tokens[d].Kind <> tkFunction) or (Tokens[d + 2].Kind <> tkLParen) or not PyNcLineStart(d, lo) or
+         (PySubOuter(d, lo) < 0) or not PySubInClassBody(d, lo) then Continue;
+      i := PySubDecorated(d, lo);
+      if (i = d) or (Tokens[i + 2].Kind <> tkNewline) or (i + 3 <> d) or
+         not (PyNcIs(i + 1, 'classmethod') or PyNcIs(i + 1, 'staticmethod')) then Continue;
+      { of this class, not of one inside it }
+      k := d;
+      while (k > c) and not ((Tokens[k].Kind = tkClass) and PyNcLineStart(k, lo) and (PyNcEnd(k) > d)) do Dec(k);
+      if k <> c then Continue;
+      z := PySubClose(d + 2);
+      h := z;
+      while (h < TokCount) and (Tokens[h].Kind <> tkIndent) do Inc(h);
+      e := PyNcEnd(d) - 1;                      { its dedent }
+      if (e <= h) or (Tokens[e].Kind <> tkDedent) then Continue;
+      ok := True;
+      yields := False;
+      for k := h to e do
+        if PyNcIs(k, 'yield') and (Tokens[k - 1].Kind <> tkDot) and (PySubDefOf(k, lo) = d) then yields := True
+        else if PyNcIs(k, 'super') or PyNcIs(k, '__class__') then ok := False
+        else if Tokens[k].Kind = tkIdent then
+        begin
+          w := PyLexTokText(k);
+          if (Copy(w, 1, 2) = '__') and (Copy(w, Length(w) - 1, 2) <> '__') then ok := False;
+        end;
+      if not ok or not yields then Continue;
+      line := Tokens[d].Line;
+      nm := '_pxxg_' + AIntToStr(line) + '_' + PyLexTokText(d + 1);
+      PyTbInit(g);
+      PyTbInit(b);
+      PyTbAdd(b, tkIndent, '', line);
+      PyTbAdd(b, tkExit, 'return', line);
+      PyTbAdd(b, tkIdent, nm, line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbTok(g, Tokens[d]);
+      PyTbAdd(g, tkIdent, nm, line);
+      PyTbAdd(g, tkLParen, '', line);
+      dep := 0;
+      for k := d + 3 to z - 1 do
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(dep)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(dep)
+        else if (dep = 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkStar]) and
+                ((Tokens[k - 1].Kind <> tkStar) or (Tokens[k - 2].Kind in [tkLParen, tkComma, tkStar])) then
+        begin
+          PyTbTok(g, Tokens[k]);
+          PyTbAdd(g, tkComma, '', line);
+          PyTbTok(b, Tokens[k]);
+          PyTbAdd(b, tkComma, '', line);
+        end;
+      if b.N > 4 then begin Dec(b.N); Dec(g.N); end;
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkDedent, '', line);
+      PyTbAdd(g, tkRParen, '', line);
+      PyTbAdd(g, tkColon, '', line);
+      PyTbAdd(g, tkNewline, '', line);
+      for k := h to e do PyTbTok(g, Tokens[k]);
+      RemoveTokens(h, e + 1 - h);
+      PyTbInsert(h, b);
+      { `-> Iterator[int]` is what a generator says; the call may stay untyped }
+      for k := z + 1 to h - 1 do
+        if Tokens[k].Kind = tkColon then
+        begin
+          if k > z + 1 then RemoveTokens(z + 1, k - z - 1);
+          Break;
+        end;
+      { ahead of the outermost class it is in }
+      i := c;
+      for k := c - 1 downto lo do
+        if (Tokens[k].Kind = tkClass) and PyNcLineStart(k, lo) and (PyNcEnd(k) > c) and PySubInClassBody(i, lo) then i := k;
+      i := PySubDecorated(i, lo);
+      PyTbInsert(i, g);
+      c := c + g.N;
+      d := d + g.N;
+    end;
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
@@ -11512,6 +11644,7 @@ begin
   PySubModValues(lo);
   PySubOneLineSuites(lo);
   PySubSetattrLit(lo);
+  PySubStaticGens(lo);
   PySubUnbound(lo);
   PySubFieldLines(lo);
   PySubTypeMethods(lo);

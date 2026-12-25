@@ -6372,6 +6372,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_enum_class_as_text_and_mro.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_enum_class_as_text_and_mro.expected -
+	./$(COMPILER) test/test_nilpy_generator_class_and_static_methods.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_generator_class_and_static_methods.expected -
+	./$(COMPILER) test/test_nilpy_lambda_in_a_one_line_suite.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_lambda_in_a_one_line_suite.expected -
+	./$(COMPILER) test/test_nilpy_program_sql_and_templates.npy $(TESTTMP)/test_nilpy_b7926
+	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_sql_and_templates.expected -
+	./$(COMPILER) test/test_nilpy_program_bus_and_machine.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_bus_and_machine.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_default_by_name.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_default_by_name.expected -
 	./$(COMPILER) test/test_nilpy_except_class_handed_on_by_assignment.npy $(TESTTMP)/test_nilpy_b7826
 	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_except_class_handed_on_by_assignment.expected -
 	./$(COMPILER) test/test_nilpy_program_ledger_and_calculator.npy $(TESTTMP)/test_nilpy_b7826

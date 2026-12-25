@@ -1,0 +1,17 @@
+4
+[{'name': 'ann', 'dept': 'dev', 'pay': 10.5}, {'name': "cy's", 'dept': 'dev', 'pay': 11}]
+[{'name': 'ann', 'dbl': 21.0}, {'name': 'bob', 'dbl': 14}]
+[{'dept': 'ops', 'count': 2, 'mean': 2.5, 'max_name': 'di'}, {'dept': 'dev', 'count': 2, 'mean': 10.75, 'max_name': "cy's"}]
+[{'sum_pay': 26.5}]
+ERR no such column near 'nope' 1
+ERR no such table: x 1
+ERR expected kw near 'drop' 1
+ERR bad character near ';' 1
+ERR bad comparison near '(' 1
+Hi ANN! 1:a* 2:b- 2 X, Yy True 2
+{'a': 0, 'b': 4.5, 'c': 3.5, 'd': 6.5} a->c->b->d
+['core', 'lib', 'log', 'app']
+cycle: b > c > b
+['a', 'b c'] 5 2 [('x', '1'), ('y', '2=3')] w 5
+['a', 'b'] /r/x 5 True ['1', '2'] none True
+2.5 1.291 a ['a', '  b'] the quick.. 1 2c $ **ab**|-   7|3.14|1.00e-07|  12|1| %

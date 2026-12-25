@@ -1578,6 +1578,7 @@ function pyname_unbound: Variant;                                 { the mark a n
 function pyname_ck(const v: Variant; const nm: AnsiString): Variant;   { v, unless it is that mark }
 procedure PySigNoKw(sg: Pointer; const kn: AnsiString);   { the TypeError of a keyword no parameter takes }
 function PyCallableStr(const v: Variant): AnsiString;
+function PyBoxByKind(a: Pointer; k: Int64; var found: Boolean): Variant;
 function PyClassRefStr(const v: Variant): AnsiString;
 { `==`/`!=` TRY for two variant slots by address, in PXXPromoVarCmpTry's
   protocol (0 = not handled, 1 = False, 2 = True). Answers only when an OBJECT
@@ -7316,6 +7317,22 @@ begin
   PXXObjRelease(Pointer(l));
 end;
 
+{ the same of a builtin type: over object, bool over int }
+function pybtype_bases(const c: Variant; const name: AnsiString): Variant;
+var l: TPyList; code: Int64;
+begin
+  code := PPyVarRec(@c)^.Payload;
+  l := TPyList.Create;
+  l.FKind := PYSEQ_TUPLE;
+  if name = '__mro__' then l.append(c);
+  if code = PYBT_BOOL then l.append(pybtype_make(PYBT_INT));
+  if (code <> PYBT_OBJECT) and ((code <> PYBT_BOOL) or (name = '__mro__')) then l.append(pybtype_make(PYBT_OBJECT));
+  if name <> '__base__' then Result := l
+  else if l.count = 0 then Result := pynone
+  else Result := l.at(0);
+  PXXObjRelease(Pointer(l));
+end;
+
 function pyobj_vars(o: TObject): Variant;
 var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
     c: PClassRTTI; flds: PFieldInfo; nm: AnsiString; dyn: TPyDict; v, cv: Variant; found, isExc: Boolean;
@@ -9491,6 +9508,11 @@ begin
       Exit;
     end;
     if name = '__module__' then begin Result := 'builtins'; Exit; end;
+    if (name = '__mro__') or (name = '__bases__') or (name = '__base__') then
+    begin
+      Result := pybtype_bases(v, name);
+      Exit;
+    end;
     if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then
     begin
       PyBuiltinMethodNew(v, name, Result);      { PyTypeMethodL calls it }
@@ -38191,7 +38213,7 @@ const
 
 function PyClassRefStr(const v: Variant): AnsiString;
 var cls: PClassRTTI; nm, par: AnsiString;
-    own: Variant; found: Boolean;
+    own: Variant; found: Boolean; kind: Int64;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then nm := '?'
@@ -38211,6 +38233,19 @@ begin
       own := PyClsAttrRefGet(v, '__module__', found);
       if found then nm := pystr_of(own) + '.' + nm else nm := PyClsModule(cls) + '.' + nm;
     end;
+  end;
+  if (cls <> nil) and (PyClsAttrSlotOf(cls, '_enum_list_', kind) <> nil) then
+  begin
+    { an enum's metaclass writes its own: <enum 'Color'>, <flag 'Perm'> }
+    nm := PyQualTail(cls^.NamePtr^);
+    par := 'enum';
+    while cls <> nil do
+    begin
+      if cls^.NamePtr^ = 'Flag' then par := 'flag';
+      cls := PClassRTTI(cls^.ParentRTTI);
+    end;
+    Result := '<' + par + ' ' + Chr(39) + nm + Chr(39) + '>';
+    Exit;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
 end;

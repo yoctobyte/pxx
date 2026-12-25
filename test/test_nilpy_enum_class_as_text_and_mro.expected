@@ -1,0 +1,6 @@
+[<enum 'K_0'>] (<enum 'K_0'>,) {'a': <enum 'K_0'>} <enum 'K_0'> <enum 'K_0'> <enum 'K_0'>
+A_0(c=<enum 'K_0'>)
+<enum 'K_0'> [<enum 'K_0'>]
+['int', 'object'] ['bool', 'int', 'object'] ['str', 'object'] ['list', 'object'] ['Z_1', 'Exception', 'BaseException', 'object'] ['float', 'object'] ['dict', 'object']
+<enum 'K_2'>
+<flag 'F_2'> <enum 'K_2'> <enum 'K_2'>

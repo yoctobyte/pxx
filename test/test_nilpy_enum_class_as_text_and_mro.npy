@@ -1,0 +1,16 @@
+from enum import Enum
+from dataclasses import dataclass
+class K_0(Enum): A_0 = 1
+print([K_0], (K_0,), {"a": K_0}, repr(K_0), f"{K_0}", str(K_0))
+@dataclass
+class A_0: c: type = K_0
+print(A_0())
+def same_0(x): return x
+print(same_0(K_0), [same_0(K_0)])
+def t_1(n): return [c.__name__ for c in type(n).__mro__]
+class Z_1(Exception): pass
+print(t_1(3), t_1(True), t_1("s"), t_1([1]), t_1(Z_1()), t_1(2.5), t_1({}))
+from enum import Enum, IntFlag, Flag, StrEnum
+class K_2(Enum): A = 1
+class F_2(IntFlag): B = 1
+print(K_2); print(F_2, type(K_2.A), str(K_2))

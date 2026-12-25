@@ -1,0 +1,34 @@
+# a lambda, a ; and more in a one-line if of a def
+class P_0:
+    def col(self, q):
+        agg = len
+        if q: f = lambda rs: agg(rs); name = "count"
+        else: c = 5; f = lambda rs: agg(rs) + c; name = f"x_{c}"
+        return name, f([1, 2])
+print(P_0().col(1), P_0().col(0))
+class P_1:
+    def col(self, q):
+        agg = len
+        if q:
+            f = lambda rs: agg(rs); name = "count"
+        else:
+            f = lambda rs: agg(rs) + 1; name = "y"
+        return name, f([1, 2])
+print(P_1().col(1), P_1().col(0))
+def col_2(q):
+    agg = len
+    if q:
+        f = lambda rs: agg(rs); f.agg = True
+    else:
+        f = lambda rs: agg(rs) + 1
+        f.agg = False
+    return f.agg, f([1, 2])
+print(col_2(1), col_2(0))
+def col_3(q):
+    agg = len
+    if q:
+        f = lambda rs: agg(rs); name = "c"
+    else: c = 1; f = lambda rs: agg(rs) + 1; name = "d"
+    return name, f([1, 2])
+print(col_3(1), col_3(0))
+

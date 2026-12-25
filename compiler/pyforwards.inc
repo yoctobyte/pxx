@@ -531,3 +531,6 @@ procedure PyAliasStrConst(const cname, alias: AnsiString); forward;
 function PyParseTry: Integer; forward;
 function PyNonlocalCellTk(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): TTypeKind; forward;
 function PyLexedRangeEnd(startTok: Integer): Integer; forward;
+function PyClassKinUsedAsValue(ci: Integer): Boolean; forward;
+function PyOwnSame(a, b: Integer): Boolean; forward;
+function PySubLineEnd(i: Integer): Integer; forward;

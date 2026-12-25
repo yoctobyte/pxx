@@ -1,0 +1,18 @@
+['first4', 8] [] [] True opened
+upper 1 ABC
+reverse 2 cba
+broken missing Broken
+'start' not allowed in RUN
+State.DONE True [('IDLE', 'start', 'RUN'), 'leaving', ('RUN', 'finish', 'DONE')] 2 {'RUN': 2, 'IDLE': 1, 'DONE': 1} State.RUN
+72 30 [84, 79, 66, 69, 79, 82, 78, 79, 84, 256, 258, 260] 279 True
+[(1, 'a'), (2, 'B!'), (2.5, 'a'), (3, 'c'), (4.0, 'a')] [Job(due=5.5, name='a', every=1.5)] 5
+(2 + (<Neg x=3> * 1.5)) -2.5
+no visitor for int
+zip() argument 2 is shorter than argument 1
+['+a', '+b', 'AB', "!b:'k'", '-b', "!a:'k'", '-a', '+s', None, 'cb', '-s']
+True 2 1
+0 False
+6 2 [1, 6, 2] inc (1,)
+['camel_case_name', 'h_t_t_p_server', 'x'] ['a', 'b', 'c', 'd'] [('a', '1'), ('b', '2')] a24b6
+s 'r'  3.14 42   | 007 ff %   x1e+101,234,567.950.000000%+5-50xff003 3.0 1e+16 1e-05 123456789012345678 1.4142
+a ['A', 'b', 'c'] [(2, 'a'), (2, 'b'), (1, 'z')] [5, 7, 9] {'a': 3, 'b': 2}

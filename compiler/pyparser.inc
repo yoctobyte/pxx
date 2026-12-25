@@ -58619,9 +58619,9 @@ begin
         if (Tokens[j].Kind = tkIdent) and
            (TokenCaseEqual(j, 'field') or TokenCaseEqual(j, 'lambda')) then
           { a factory form — the arms below own it }
-        else if (k = j + 1) or
-                ((Tokens[j].Kind = tkMinus) and (k = j + 2)) then
-          { a single literal token, or a negated one }
+        else if (k = j + 1) and (Tokens[j].Kind <> tkIdent) or
+                ((Tokens[j].Kind = tkMinus) and (k = j + 2) and (Tokens[j + 1].Kind <> tkIdent)) then
+          { a single literal token, or a negated one; a NAME is an expression }
         else
           dcExprDef := True;
         if dcExprDef then
