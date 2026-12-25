@@ -6066,6 +6066,7 @@ var
   PyFnAttrNames: AnsiString;   { `:calls:reset:`, stored on a def (PySubFnAttrs) }
   PyEnumMixed: Boolean;      { an enumeration with int, str or float mixed in }
   PyStoredNames: AnsiString; { `:x:y:`, stored over in a class body or an object where no def of the file has the name (PySubReassigned) }
+  PyValueNames: AnsiString;   { `:T:U:`, the classes over str, int or float (PySubValues) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }
   PyInitSubNames: AnsiString; { `:A:B:`, the classes with an __init_subclass__, own or inherited (PySubInitSub) }
   PyOpenFieldNames: AnsiString; { `:A:B:`, the classes whose fields a computed setattr may write (PySubOpenFields) }

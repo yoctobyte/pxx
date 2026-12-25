@@ -148,6 +148,9 @@ function StrFloatSciW(v: Double; width: Integer; isSingle: Integer): AnsiString;
 procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
 procedure ValQWord(const s: AnsiString; var v: QWord; var code: Integer);
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);
+{ the text of an object that is a str (NilPy's `class T(str)`), or '' }
+type TVarObjText = function(o: Pointer): AnsiString;
+var VarObjText: TVarObjText = nil;
 function VariantToStr(const v: Variant): AnsiString;
 { The PASCAL spelling of an empty variant, selected by name at the lowering
   seam (IRLowerVariantAsScalar / the str() lowering) the way VariantToCharFPC
@@ -1359,6 +1362,8 @@ begin
     Result := PAnsiString(@p^.Payload)^
   else if p^.VType = 0 then
     Result := 'None'
+  else if (p^.VType = 7) and Assigned(VarObjText) then
+    Result := VarObjText(Pointer(NativeInt(p^.Payload)))
   else
     Result := '';
 end;

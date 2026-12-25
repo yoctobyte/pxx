@@ -1052,8 +1052,8 @@ end;
 procedure PyEnumLateUses(lo: Integer);
 { The same for a library module lexed at its import, after PyEnumLower. }
 begin
-  if PyEnumCount = 0 then Exit;
-  PyEnumUsesOf(lo);
+  if (PyEnumCount = 0) and not PyEnumMixed then Exit;
+  if PyEnumCount > 0 then PyEnumUsesOf(lo);
   if PyEnumMixed then PyEnumIsInst(lo);
 end;
 
@@ -1077,8 +1077,19 @@ begin
         found := True;
     Inc(idx);
   end;
-  if not found then Exit;
   mainEnd := PyLexedRangeEnd(0);
+  if not found then
+  begin
+    if not PyEnumMixed then Exit;
+    idx := 0;                          { a class over str, int or float (PySubValues) }
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      PyEnumIsInst(lo);
+      Inc(idx);
+    end;
+    Inc(MainProgramTokCount, PyLexedRangeEnd(0) - mainEnd);
+    Exit;
+  end;
   { a class may extend a memberless enumeration of a module lexed after its own }
   repeat
     found := False;

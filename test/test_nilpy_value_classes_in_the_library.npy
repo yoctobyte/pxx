@@ -1,0 +1,82 @@
+# instances of str, int and float subclasses in the standard library
+# subclasses in library use
+import argparse, csv, io, configparser, shlex, fnmatch, urllib.parse, html, hashlib, logging, functools, itertools, operator, heapq, bisect, uuid, ipaddress, statistics, zlib, binascii, socket, subprocess, pathlib, glob, sys, time, calendar, locale, string, difflib, enum, queue
+class T(str): pass
+class I(int): pass
+class F(float): pass
+def show(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+def wcsv():
+    o = io.StringIO(); w = csv.writer(o); w.writerow([T("a,b"), I(3), F(1.5)]); return repr(o.getvalue()), next(csv.reader([T("x,y")]))
+show("csv", wcsv)
+show("shlex", lambda: (shlex.split(T("a 'b c'")), shlex.quote(T("a b")), fnmatch.fnmatch(T("a.py"), T("*.py"))))
+show("url", lambda: (urllib.parse.quote(T("a b")), urllib.parse.urlencode({T("k"): I(1)}), urllib.parse.urlparse(T("http://h/p")).netloc, urllib.parse.urljoin(T("http://h/a"), T("b"))))
+show("html", lambda: (html.escape(T("<a>")), html.unescape(T("&lt;")), hashlib.md5(T("a").encode()).hexdigest()))
+show("func", lambda: (functools.reduce(operator.add, [I(1), I(2)]), list(itertools.chain(T("ab"), [T("c")])), list(itertools.repeat(T("x"), I(2))), list(itertools.islice("abcd", I(1), I(3)))))
+show("heap", lambda: (heapq.nsmallest(I(2), [T("c"), T("a"), "b"]), bisect.bisect([1, 3, 5], I(3)), statistics.mean([I(1), I(2)]), statistics.fmean([F(1), 2])))
+show("path", lambda: (pathlib.Path(T("/a")) / T("b"), pathlib.PurePath(T("a/b.c")).suffix, ipaddress.ip_address(T("1.2.3.4"))))
+show("time", lambda: (time.strftime(T("%Y"), time.gmtime(I(0))), calendar.monthrange(I(2024), I(2)), string.Template(T("$a")).substitute(a=T("z"))))
+def cfg():
+    c = configparser.ConfigParser(); c.read_string(T("[s]\na=1\n")); c[T("s")][T("b")] = T("2"); return dict(c["s"]), c.getint(T("s"), T("a"))
+show("cfg", cfg)
+show("sub", lambda: subprocess.run([T("echo"), T("hi")], capture_output=True, text=True).stdout)
+def arg():
+    p = argparse.ArgumentParser(prog=T("p")); p.add_argument(T("--n"), type=I, default=I(4)); p.add_argument("--s", type=T); a = p.parse_args([T("--n"), "7", "--s", "q"]); return a, type(a.n).__name__, type(a.s).__name__
+show("arg", arg)
+show("diff", lambda: (difflib.get_close_matches(T("appel"), [T("apple"), "ape"]), zlib.crc32(T("a").encode()), binascii.hexlify(b"a", T("-"))))
+show("uuid", lambda: uuid.UUID(T("12345678123456781234567812345678")))
+show("fmt", lambda: (format(I(5), T(">4")), format(T("a"), T("^5")), "%*d" % (I(5), I(3)), "{:{w}}".format(T("q"), w=I(3)), f"{T('a')!r}"))
+show("sys", lambda: (T("a b").partition(T(" ")), "a-b".split(T("-")), "aXb".replace("X", T("-")), "abc".find(T("b")), "x".join((T("a"), T("b"))), "abc".endswith(T("c")), "abc".strip(T("a"))))
+show("open", lambda: open(T("/dev/null"), T("r")).read() == "")
+show("strn", lambda: (T("a") + 1))
+show("key", lambda: ({"a": 1}[T("zz")]))
+show("eq", lambda: (T("a") == 1, I(1) == "1", I(1) == True, F(1) == I(1), T("a") in ["a"], [T("a")] == ["a"], (I(1), T("b")) < (1, "c"), {T("a"): 1} == {"a": 1}))
+logging.basicConfig(format="%(message)s", stream=sys.stdout); logging.warning(T("log %s"), T("x"))
+import json, os, pickle, copy, collections, dataclasses, typing, string, textwrap, base64, struct, math, random, datetime, decimal, fractions, tempfile
+class T(str):
+    def tag(self): return "<" + self + ">"
+class I(int): pass
+class F(float): pass
+t = T("abc"); i = I(5); f = F(1.5)
+def show(name, fn):
+    try: print(name, repr(fn()))
+    except Exception as e: print(name, type(e).__name__, e)
+show("json", lambda: json.dumps({t: [i, f, t], "k": {i: 1}}))
+show("jsonp", lambda: json.dumps([t], indent=1))
+show("dict", lambda: ({t: 1}["abc"], {"abc": 1}[t], {i: 2}[5], {5: 1}.get(i), {f: 3}[1.5]))
+show("set", lambda: (t in {"abc"}, "abc" in {t}, len({t, "abc"}), len({i, 5, 5.0})))
+show("list", lambda: (["abc"].index(t), [t].count("abc"), [1, 2, 3][I(1)], "xyz"[I(2)], (1, 2)[I(0)]))
+show("range", lambda: (list(range(I(3))), [0] * I(2), "a" * I(2), "abc"[:I(2)], b"abc"[I(1)]))
+show("fmt", lambda: ("%s %d %.1f %r" % (t, i, f, t), f"{t:>5}|{i:03}|{f:.2f}", "{0} {x}".format(t, x=i)))
+show("join", lambda: ("-".join([t, "x"]), T("-").join(["a", "b"]), "a" + t, t + "b"))
+show("math", lambda: (math.sqrt(F(4)), math.floor(f), math.gcd(I(4), 6), max(i, 3), min(f, 9), sum([i, f]), pow(i, 2)))
+show("struct", lambda: struct.pack("<id", i, f))
+show("text", lambda: (textwrap.wrap(t), t.encode(), base64.b64encode(t.encode()), string.capwords(t), T("a b").split()))
+show("bool", lambda: (bool(T("")), bool(I(0)), not F(0.0), t and 1, i or 2))
+show("cmp", lambda: (t == T("abc"), t != "abc", i == 5.0, i < 6, f >= F(1.5), t < "b", i is i))
+show("dec", lambda: (decimal.Decimal(i), decimal.Decimal(t if 0 else T("1.5")), fractions.Fraction(i, 3), datetime.timedelta(days=i), datetime.date(2020, I(1), 2)))
+show("int", lambda: (int(i), int(T("7")), float(i), complex(i), hex(i), bin(i), oct(i), chr(I(65)), ord(T("a")), round(f), i.bit_length()))
+show("copy", lambda: (copy.copy(t).tag(), copy.deepcopy([t])[0].tag(), type(copy.copy(i)).__name__))
+show("path", lambda: (os.path.join(T("/a"), t), os.path.basename(T("/a/b")), os.path.exists(T("/nope"))))
+show("cnt", lambda: (collections.Counter([t, "abc"]), collections.OrderedDict([(t, 1)])))
+show("type", lambda: (type(t).__name__, type(t) is T, type(t) is str, isinstance(t, (int, str)), issubclass(T, str), T.__mro__[1].__name__, T.__name__, T.__bases__[0].__name__))
+show("tr", lambda: (t.translate({97: "z"}), t.replace(T("b"), t), t.find(T("c")), T("a") in t, t.startswith((T("a"),)), t.strip(T("a"))))
+show("iter", lambda: ([x for x in t], list(t), tuple(t), set(t) == {"a", "b", "c"}, sorted(T("cab")), dict(zip(t, t)), list(enumerate(t))[0], reversed(t) is not None))
+show("unp", lambda: [*t])
+a, b, c = t
+print(a, b, c, i + 1, 1 + i, -i, i * f, i // 2, i % 3, 7 % i, i / 2, i & 4, i | 8, i ^ 1, i << 1, ~i, divmod(i, 2))
+x = i; x += 1; print(x, type(x).__name__)
+y = t; y += "d"; print(y, type(y).__name__)
+@dataclasses.dataclass
+class DC:
+    a: T
+    b: I = I(3)
+print(DC(t), DC(t) == DC("abc"))
+def g(s: str, n: int, q: float): return s.upper(), n + 1, q * 2
+print(g(t, i, f), t.tag())
+match t:
+    case "abc": print("matched")
+    case _: print("no")
+match i:
+    case int(): print("an int")

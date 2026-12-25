@@ -1,0 +1,18 @@
+ab q 1000 True True 1 1114111 True
+3000 41 28 64
+/x True 0 little utf-8
+True [] None False
+(ValueError("invalid literal for int() with base 10: 'x'"), 'ValueError') None
+28 41 44 56 64 64 48 33 24 16 36 28 216 60 224 
+intern() argument must be str, not int
+[('mine', (1,))]
+[1]
+False True True None 0
+True True True True
+1 184
+5 224
+6 352
+100 4688
+8 272
+True 9223372036854775807
+1 z

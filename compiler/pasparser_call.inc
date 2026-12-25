@@ -3323,7 +3323,9 @@ begin
         if ByRefArgStartsExpression(ParamBindsAnExpression(mpi, ai)) or
            isNilPy and (NamedSym(CurTok.SVal) < 0) then
         begin
-          ParseExpr; exprNode := CurASTNode;
+          { Python's operators: `C.st(1, v & 7)` }
+          if PyExprMode then ParseArgExpr else ParseExpr;
+          exprNode := CurASTNode;
         end
         else
         begin
@@ -3333,7 +3335,8 @@ begin
       end
       else
       begin
-        ParseExpr; exprNode := CurASTNode;
+        if PyExprMode then ParseArgExpr else ParseExpr;
+        exprNode := CurASTNode;
       end;
       SetLitCheckArg(exprNode, mpi, ai);
       exprNode := ImplicitOpArgNode(mpi, ai, exprNode);

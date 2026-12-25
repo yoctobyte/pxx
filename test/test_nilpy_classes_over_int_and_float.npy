@@ -1,0 +1,58 @@
+# class I(int), class F(float): arithmetic, text, use as an index
+class P(int):
+    def __repr__(self): return "P(%d)" % self
+class F(float):
+    def __repr__(self): return "F!"
+class G(float): pass
+class I(int):
+    def __str__(self): return "eye"
+class S(str):
+    def __str__(self): return "ess"
+    def __repr__(self): return "ESS"
+print(P(3), f"{P(3)}", f"{P(3):03d}", "%s" % P(3), str(P(3)), [P(3)], F(2), f"{F(2)}", f"{F(2):.1f}", G(2.5), [G(2.5)], I(3), f"{I(3)}", [I(3)], "%d" % I(3))
+s = S("abc")
+print(s, f"{s}", "%s" % s, [s], str(s), s + "x", "x" + s, ",".join([s]), len(s), "{}".format(s), "{:>5}".format(s), s.title())
+import math
+class T(str): pass
+class I(int): pass
+class U(T): pass
+t = T("a"); i = I(6); u = U("b")
+print(issubclass(T, str), issubclass(U, str), issubclass(I, int), issubclass(I, float), issubclass(T, (int, str)), issubclass(U, T), U.__mro__, T.__base__, U.__bases__)
+for ty in (str, int, float, T, I): print(ty, isinstance(t, ty), isinstance(i, ty), isinstance(u, ty), isinstance(1, ty))
+print(math.gcd(i, 9), math.factorial(I(4)), math.comb(I(5), 2), bytes([I(65)]), bytearray(b"a").count(I(97)), math.isqrt(I(9)))
+b = bytearray(b"abc"); b[0] = I(66); b.append(I(67)); print(b)
+class V(str):
+    def __init__(self, s, extra=3): self.extra = extra
+    def __new__(cls, s, extra=0): return str.__new__(cls, s + "!")
+v = V("q", extra=9); print(v, v.extra, v.__dict__, len(v))
+class N(int):
+    def __new__(cls, *a, **k):
+        o = int.__new__(cls, *a); o.k = k; return o
+n = N(4, z=1); print(n, n.k, n + n, N("12"), N(), N("ff", 16))
+class Status(int):
+    phrase = "none"
+    def __new__(cls, v, p):
+        s = int.__new__(cls, v); s.phrase = p; return s
+ok = Status(200, "OK"); print(ok, ok.phrase, ok == 200, {200: "x"}[ok], 100 < ok < 300, ok in (200, 201), "%d %s" % (ok, ok.phrase))
+
+import enum
+class C(str, enum.Enum):
+    A = "a"
+print(C.A == "a", isinstance(C.A, str), C.A.value, T(C.A.value))
+def mk(cls, x): return cls(x)
+print(mk(T, "z"), mk(I, "7") + 1, [mk(c, 1) for c in (str, int, float, T, I)])
+print(str.upper(t), str.join(",", [t, u]), list(map(str.upper, [t, u])), sorted([u, t], key=str.lower), str(t), type(str(t)) is str, type(t + "") is str)
+print(vars(t), hasattr(t, "upper"), getattr(t, "upper")(), t.__class__.__name__, t.__len__(), t.__contains__("a"), t.__add__("x"), t.__eq__("a"), i.__add__(1))
+t.note = 5; print(t.note, getattr(t, "nope", None))
+import pickle
+print(pickle.loads(pickle.dumps(t)) == "a", type(pickle.loads(pickle.dumps(i))).__name__)
+w = open("/dev/null", "w"); print(w.write(t)); w.close()
+print(t, i, sep=T("-"), end=T("|\n"))
+class I(int): pass
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+b = bytearray(b"abca")
+def s0(): b[0] = I(66); return b
+def s1(): b.append(I(67)); return b
+t(0, s0); t(1, s1); t(2, lambda: bytes([I(65)])); t(3, lambda: b.count(I(97))); t(4, lambda: b.find(I(97))); t(5, lambda: bytes(I(3))); t(6, lambda: bytearray((I(1), 2)))

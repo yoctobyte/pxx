@@ -1,0 +1,28 @@
+P(3) P(3) 003 P(3) P(3) [P(3)] F! F! 2.0 2.5 [2.5] eye eye [3] 3
+ess ess ess [ESS] ess abcx xabc abc 3 ess   abc Abc
+True True True False True True (<class '__main__.U'>, <class '__main__.T'>, <class 'str'>, <class 'object'>) <class 'str'> (<class '__main__.T'>,)
+<class 'str'> True False True False
+<class 'int'> False True False True
+<class 'float'> False False False False
+<class '__main__.T'> True False True False
+<class '__main__.I'> False True False False
+3 24 10 b'A' 1 3
+bytearray(b'BbcC')
+q! 9 {'extra': 9} 2
+4 {'z': 1} 8 12 0 255
+200 OK True x True True 200 OK
+True True a a
+z 8 ['1', 1, 1.0, '1', 1]
+A a,b ['A', 'B'] ['a', 'b'] a True True
+{} True A T 1 True ax True 7
+5 None
+True I
+1
+a-6|
+0 bytearray(b'Bbca')
+1 bytearray(b'BbcaC')
+2 b'A'
+3 1
+4 3
+5 b'\x00\x00\x00'
+6 bytearray(b'\x01\x02')

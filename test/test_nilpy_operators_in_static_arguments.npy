@@ -1,0 +1,17 @@
+# operators in the arguments of a static call; round(x, None)
+class A:
+    @staticmethod
+    def f(a, b): return b
+v = 13
+print(A.f(1, v & 7), A.f(1, v | 2), A.f(1, not v), A.f(1, v if v else 2), A.f(1, v > 2), A.f(1, v ^ 1), A.f(1, v << 1), A.f(1, lambda: 3)())
+class P:
+    def __new__(cls, v=0):
+        o = super().__new__(cls); o.v = v; return o
+class Q(P):
+    def __new__(cls, v): return super().__new__(cls, v & 7)
+print(Q(13).v)
+n = None
+x = 2.5
+print(round(x, n), round(2.5, None))
+def f(v, n=None): return round(v, n)
+print(f(2.7), f(2.75, 1), f(5), f(1234, -2))

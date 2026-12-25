@@ -7313,6 +7313,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n74_4 | diff -u test/test_nilpy_files_over_objects.expected -
 	./$(COMPILER) test/test_nilpy_a_class_value_with_typed_parameters.npy $(TESTTMP)/test_nilpy_n74_5
 	$(TESTTMP)/test_nilpy_n74_5 | diff -u test/test_nilpy_a_class_value_with_typed_parameters.expected -
+	./$(COMPILER) test/test_nilpy_a_class_over_str.npy $(TESTTMP)/test_nilpy_n75_0
+	$(TESTTMP)/test_nilpy_n75_0 | diff -u test/test_nilpy_a_class_over_str.expected -
+	./$(COMPILER) test/test_nilpy_classes_over_int_and_float.npy $(TESTTMP)/test_nilpy_n75_1
+	$(TESTTMP)/test_nilpy_n75_1 | diff -u test/test_nilpy_classes_over_int_and_float.expected -
+	./$(COMPILER) test/test_nilpy_value_classes_in_the_library.npy $(TESTTMP)/test_nilpy_n75_2
+	$(TESTTMP)/test_nilpy_n75_2 | diff -u test/test_nilpy_value_classes_in_the_library.expected -
+	./$(COMPILER) test/test_nilpy_operators_in_static_arguments.npy $(TESTTMP)/test_nilpy_n75_3
+	$(TESTTMP)/test_nilpy_n75_3 | diff -u test/test_nilpy_operators_in_static_arguments.expected -
+	./$(COMPILER) test/test_nilpy_sys_names_beyond_the_table.npy $(TESTTMP)/test_nilpy_n75_4
+	$(TESTTMP)/test_nilpy_n75_4 | diff -u test/test_nilpy_sys_names_beyond_the_table.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

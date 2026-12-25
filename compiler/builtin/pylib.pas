@@ -1643,6 +1643,11 @@ function pyvar_repr(const v: Variant): AnsiString;
   have avoided needing a pin: that copies the tag ENCODING out of pylib and into
   two lib/rtl units, and the second copy is the one that stays wrong when the
   encoding moves. The pin is the smaller cost. }
+function pyround_vn(const x, n: Variant): Variant;   { round(x, n) with an n that may be None }
+function pystr_recv(const v: Variant): AnsiString;   { the text a str method works on }
+procedure pyvalue_on;
+function pyvalue_self(const v: Variant): Variant;
+function pyvar_plain(const v: Variant): Variant;
 function pyvar_is_strtag(const v: Variant): Boolean;
 function pyvar_is_inttag(const v: Variant): Boolean;
 { True iff v holds a CLASS held as a value (VT_CLASSREF, tag 11) -- its payload
@@ -4178,6 +4183,8 @@ procedure pydel_on;
 
 implementation
 
+var PyValObjs: Boolean = False;    { the program has a class over str, int or float }
+
 { Python's whitespace set for the argument-less strip()/isspace():
   space, tab, newline, carriage return, vertical tab, form feed. }
 function PyIsSpaceCh(c: Char): Boolean;
@@ -6434,8 +6441,14 @@ begin
 end;
 
 function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
-var p: PPyVarRec; o: TObject; k: Integer; e: Variant;
+var plain: Variant;
+    p: PPyVarRec; o: TObject; k: Integer; e: Variant;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pystr_startswith_any(s, plain); Exit; end;
+  end;
   Result := False;
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -6467,8 +6480,14 @@ begin
 end;
 
 function pystr_endswith_any(const s: AnsiString; const v: Variant): Boolean;
-var p: PPyVarRec; o: TObject; k: Integer; e: Variant;
+var plain: Variant;
+    p: PPyVarRec; o: TObject; k: Integer; e: Variant;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pystr_endswith_any(s, plain); Exit; end;
+  end;
   Result := False;
   p := PPyVarRec(@v);
   if (p^.VType = 7) and (p^.Payload <> 0) then
@@ -6689,6 +6708,7 @@ function PyStrMixText(const v: Variant): Variant;
 var found: Boolean;
 begin
   Result := PyDeclaredAttrGet(pyvarobj(v), '_value_', found);
+  if not found then Result := pydynattr_look(v, '_value_');
 end;
 
 function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
@@ -7339,6 +7359,14 @@ begin
       l.append(obj);
       done := True;
     end
+    else if (nm = '_pxxstr') or (nm = '_pxxint') or (nm = '_pxxfloat') then
+    begin
+      if nm = '_pxxstr' then l.append(pybtype_make(PYBT_STR))
+      else if nm = '_pxxint' then l.append(pybtype_make(PYBT_INT))
+      else l.append(pybtype_make(PYBT_FLOAT));
+      if name = '__mro__' then l.append(obj);
+      done := True;
+    end
     else if Copy(nm, 1, 3) = 'TPy' then
     begin
       PXXObjRelease(Pointer(l));
@@ -7384,7 +7412,7 @@ end;
 
 function pyobj_vars(o: TObject): Variant;
 var d: TPyDict; chain: array[0..63] of PClassRTTI; n, i, j: Integer;
-    c: PClassRTTI; flds: PFieldInfo; nm: AnsiString; dyn: TPyDict; v, cv: Variant; found, isExc: Boolean;
+    c: PClassRTTI; flds: PFieldInfo; nm: AnsiString; dyn: TPyDict; v, cv: Variant; found, hide, isExc: Boolean;
     slot: Pointer; kind: Int64;
 begin
   if (o = nil) or (PyBoxKind(o) <> 0) and not PyIsSubObj(o) then
@@ -7398,10 +7426,12 @@ begin
   end;
   d := TPyDict.Create;
   isExc := o is ExceptionBase;
+  hide := False;
   n := 0;
   c := GetInstanceRTTI(Pointer(o));
   while (c <> nil) and (n <= High(chain)) and (Copy(c^.NamePtr^, 1, 3) <> 'TPy') do
   begin
+    if c^.NamePtr^ = '_pxxvalue' then hide := True;
     chain[n] := c;
     Inc(n);
     c := PClassRTTI(c^.ParentRTTI);
@@ -7416,6 +7446,7 @@ begin
       if isExc and ((nm = 'msg') and (chain[i]^.NamePtr^ = 'ExceptionBase') or (nm = 'argsv') or (nm = 'FMessage') or (nm = 'FHelpContext')) then Continue;
       { a cached_property (PySubAccessors) is there once it ran }
       if Copy(nm, 1, 7) = '_pxxcs_' then Continue;
+      if (nm = '_value_') and hide then Continue;
       if Copy(nm, 1, 7) = '_pxxcp_' then
       begin
         cv := PyDeclaredAttrGet(Pointer(o), '_pxxcs_' + Copy(nm, 8, Length(nm)), found);
@@ -7445,6 +7476,7 @@ begin
       if pyvartag(cv) in [5, 6] then
       begin
         nm := pystr_of(cv);
+        if (nm = '_value_') and hide then Continue;
         if (Copy(nm, 1, 7) = '_pxxcs_') or (Copy(nm, 1, 9) = '_pxx_has_') or not pyhas_flag(o, '_pxx_has_' + nm) then Continue;
         if Copy(nm, 1, 7) = '_pxxcp_' then
         begin
@@ -10027,9 +10059,54 @@ begin
     Result := PyHasAttrFinal(PySurface(v, name), name, prior);
 end;
 
+function PyValObjText(o: Pointer): AnsiString;
+var v: Variant; r: TPyVarRec;
+begin
+  r.VType := 7;
+  r.Payload := Int64(NativeInt(o));
+  if not PyIsStrMix(@r) then begin Result := ''; Exit; end;
+  v := PyStrMixText(PVariant(@r)^);
+  Result := v;
+end;
+
+procedure pyvalue_on;
+begin
+  PyValObjs := True;
+  VarObjText := @PyValObjText;
+end;
+
+function pystr_recv(const v: Variant): AnsiString;
+begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then Result := pystr_of(pyvar_plain(v))
+  else Result := pystr_of(v);
+end;
+
+function pyvalue_self(const v: Variant): Variant;
+begin
+  Result := v;
+end;
+
+{ v, or the plain value of an instance of a class over str, int or float }
+function pyvar_plain(const v: Variant): Variant;
+var c: Pointer;
+begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) and (PPyVarRec(@v)^.Payload <> 0) and
+     (PyBoxKind(TObject(pyvarobj(v))) = 0) then
+  begin
+    c := GetInstanceRTTI(pyvarobj(v));
+    if (PyFindMethByName(c, '__pxx_is_str__') <> nil) or (PyFindMethByName(c, '__pxx_is_int__') <> nil) or
+       (PyFindMethByName(c, '__pxx_is_float__') <> nil) then
+    begin
+      Result := PyStrMixText(v);
+      Exit;
+    end;
+  end;
+  Result := v;
+end;
+
 function pyvar_is_strtag(const v: Variant): Boolean;
 begin
-  Result := pyvartag(v) in [5, 6];
+  Result := (pyvartag(v) in [5, 6]) or PyValObjs and PyIsStrMix(@v);
 end;
 
 { True iff v holds a FLOAT (VT_DOUBLE, tag 3) — the twin of pyvar_is_strtag,
@@ -14921,7 +14998,14 @@ begin
 end;
 
 function PyVarLtFull(const a: Variant; const b: Variant): Boolean;
+var plain, plainb: Variant;
 begin
+  if PyValObjs and ((PPyVarRec(@a)^.VType = 7) or (PPyVarRec(@b)^.VType = 7)) then
+  begin
+    plain := pyvar_plain(a);
+    plainb := pyvar_plain(b);
+    if (pyvartag(plain) <> pyvartag(a)) or (pyvartag(plainb) <> pyvartag(b)) then begin Result := pyvar_lt(plain, plainb); Exit; end;
+  end;
   PyOrdCheck(a, b, '<');
   if PySubOrd(a, b, 0, Result) then Exit;
   if (PPyVarRec(@a)^.VType = 7) and (PPyVarRec(@b)^.VType = 7) and
@@ -14935,13 +15019,20 @@ begin
 end;
 
 function PyVarGtRest(const a: Variant; const b: Variant): Boolean;
-var pa, pb: PPyVarRec;
+var plain, plainb: Variant;
+    pa, pb: PPyVarRec;
     la, lb, k, n: Int64;
     ea, eb: Variant;
     oa, ob: TObject;
     pg: Integer;
     pg2: Boolean;
 begin
+  if PyValObjs and ((PPyVarRec(@a)^.VType = 7) or (PPyVarRec(@b)^.VType = 7)) then
+  begin
+    plain := pyvar_plain(a);
+    plainb := pyvar_plain(b);
+    if (pyvartag(plain) <> pyvartag(a)) or (pyvartag(plainb) <> pyvartag(b)) then begin Result := pyvar_gt(plain, plainb); Exit; end;
+  end;
   pa := PPyVarRec(@a); pb := PPyVarRec(@b);
   { None orders against nothing, and a str orders against no non-str. Before
     this the tag-0 payload fell through to pyvar_to_int and compared as 0, so
@@ -15701,6 +15792,11 @@ function PyMathIntArg(const v: Variant; var w: Int64): Boolean;
 begin
   Result := not VarIsPromo(v);
   if not Result then Exit;
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) and (pyvartag(pyvar_plain(v)) <> 7) then
+  begin
+    Result := PyMathIntArg(pyvar_plain(v), w);
+    Exit;
+  end;
   if not (pyvar_is_inttag(v) or (pytype_name_v(v) = 'bool')) then
     raise TypeError.Create(#39 + pytype_name_v(v) + #39 + ' object cannot be interpreted as an integer');
   w := pyvar_to_int(v);
@@ -18044,6 +18140,11 @@ var
   i: Integer;
   r: Int64;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) and (pyvartag(pyvar_plain(v)) <> 7) then
+  begin
+    Result := pyvar_to_int(pyvar_plain(v));
+    Exit;
+  end;
   p := PPyVarRec(@v);
   { 12 = VT_CALLABLE, a compiled routine's code address. Here for the
     machine-word readings the internals do — a callable variant read back into a
@@ -18128,6 +18229,11 @@ begin
     1, 2, 4: pyvar_as_int := PPyVarRec(@v)^.Payload;
     8193: pyvar_as_int := pyvar_to_int(v);
   else
+    if PyValObjs and (pyvartag(pyvar_plain(v)) in [1, 2, 4]) then
+    begin
+      pyvar_as_int := pyvar_to_int(pyvar_plain(v));
+      Exit;
+    end;
     raise TypeError.Create(#39 + pytype_name_v(v) + #39 + ' object cannot be interpreted as an integer');
   end;
 end;
@@ -18256,6 +18362,8 @@ begin
       (bug-nilpy-floordiv-mod-compare-and-float-narrow-a-variant-held-bignum). }
     Result := PyIntRatio(v, Int64(1), 'int too large to convert to float');
   end
+  else if PyValObjs and (p^.VType = 7) and (pyvartag(pyvar_plain(v)) in [1..4]) then
+    Result := pyvar_to_float(pyvar_plain(v))
   else
   begin
     PyToFloatTypeError(p^.VType);
@@ -18393,10 +18501,16 @@ begin
 end;
 
 function pyord_v(const v: Variant): Int64;
-var
+var plain: Variant;
+   
   p: PPyVarRec;
   t: AnsiString;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pyord_v(plain); Exit; end;
+  end;
   p := PPyVarRec(@v);
   if p^.VType = 5 then
     Result := p^.Payload and $FF
@@ -19350,8 +19464,14 @@ end;
 {$IMPLICITEXCEPTIONS ON}
 
 function pyint_text(const v: Variant): AnsiString;
-var b: TPyBytes;
+var plain: Variant;
+    b: TPyBytes;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pyint_text(plain); Exit; end;
+  end;
   if (pyvartag(v) = 7) and (TObject(pyvarobj(v)) is TPyBytes) then
   begin
     b := TPyBytes(pyvarobj(v));
@@ -19366,8 +19486,14 @@ end;
 
 function PyIntOfObject(const v: Variant): Variant;
 { int() of an object with neither __int__ nor __index__: bytes are parsed }
-var o: TObject; b: TPyBytes; s: AnsiString; t, r: Variant;
+var plain: Variant;
+    o: TObject; b: TPyBytes; s: AnsiString; t, r: Variant;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pyint_v(plain); Exit; end;
+  end;
   o := TObject(Pointer(PPyVarRec(@v)^.Payload));
   if not (o is TPyBytes) then
     raise TypeError.Create('int() argument must be a string, a bytes-like object or a real number, not '''
@@ -20066,9 +20192,16 @@ begin
 end;
 
 function pycmp_v(const a: Variant; const b: Variant): Int64;
-var pa, pb: PPyVarRec; sa, sb: AnsiString; fa, fb: Double; ia, ib: Int64;
+var plain, plainb: Variant;
+    pa, pb: PPyVarRec; sa, sb: AnsiString; fa, fb: Double; ia, ib: Int64;
     oa, ob: TObject; pc: Integer; cmpB: Boolean;
 begin
+  if PyValObjs and ((PPyVarRec(@a)^.VType = 7) or (PPyVarRec(@b)^.VType = 7)) then
+  begin
+    plain := pyvar_plain(a);
+    plainb := pyvar_plain(b);
+    if (pyvartag(plain) <> pyvartag(a)) or (pyvartag(plainb) <> pyvartag(b)) then begin Result := pycmp_v(plain, plainb); Exit; end;
+  end;
   pa := PPyVarRec(@a); pb := PPyVarRec(@b);
   if (pa^.VType = 7) and (pb^.VType = 7) then
   begin
@@ -21316,10 +21449,10 @@ begin
       Exit;
     end;
   end;
-  if not (PPyVarRec(@v)^.VType in [1, 2, 4]) then
+  if not (PPyVarRec(@v)^.VType in [1, 2, 4]) and not (pyvartag(pyvar_plain(v)) in [1, 2, 4]) then
     raise TypeError.Create('argument should be integer or bytes-like object, not '''
                            + pytype_name_v(v) + '''');
-  b := PPyVarRec(@v)^.Payload;
+  b := pyvar_to_int(v);
   if (b < 0) or (b > 255) then raise ValueError.Create('byte must be in range(0, 256)');
   p := PByte(FData);
   for i := 1 to FLen do
@@ -21454,8 +21587,8 @@ function PyByteOf(const v: Variant): Byte;
 var n: Int64;
 begin
   if not (pyvartag(v) in [1, 2, 4]) then
-    raise TypeError.Create('''' + pytype_name_v(v) + ''' object cannot be interpreted as an integer');
-  n := pyvar_to_int(v);
+    n := pyvar_as_int(v)
+  else n := pyvar_to_int(v);
   if (n < 0) or (n > 255) then raise ValueError.Create('byte must be in range(0, 256)');
   Result := n;
 end;
@@ -23922,6 +24055,13 @@ begin
   pyround1_v := pyvar_of_int(iv);
 end;
 
+function pyround_vn(const x, n: Variant): Variant;
+begin
+  if pyvartag(n) <> 0 then Result := pyround_v(x, pyvar_to_index(n))
+  else if pyvartag(x) = 3 then Result := pyround_f(pyvar_to_float(x))
+  else Result := pyround_v(x, 0);
+end;
+
 function pyround_int(x: Int64; n: Int64): Int64;
 { CPython's `round(int, ndigits)`: an int in, an int out, whatever ndigits is.
   A non-negative ndigits cannot change an integer, so it is the identity; a
@@ -24015,8 +24155,14 @@ begin
 end;
 
 function pyfloat_any_slow(const v: Variant): Double;
-var t: Int64; r: Variant; b: TPyBytes; s: AnsiString;
+var plain: Variant;
+    t: Int64; r: Variant; b: TPyBytes; s: AnsiString;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pyfloat_any_slow(plain); Exit; end;
+  end;
   t := pyvartag(v);
   if (t = 5) or (t = 6) then Result := pyfloat_parse(pystr_of(v))
   else if (t = 7) and
@@ -31085,6 +31231,11 @@ begin
       Result := pybytes_from_list(TPyList(o));
       Exit;
     end;
+    if PyValObjs and (pyvartag(pyvar_plain(v)) <> 7) then
+    begin
+      Result := bytes(pyvar_plain(v));
+      Exit;
+    end;
     if o is TPyBytes then
     begin
       Result := bytes(TPyBytes(o));
@@ -36148,7 +36299,7 @@ function PyBytesNeedle(const v: Variant): TPyBytes;
 var n: Int64;
 begin
   if PyHoldsBytes(v) then begin Result := TPyBytes(pyvarobj(v)); Exit; end;
-  if not (pyvartag(v) in [1, 2, 4]) then
+  if not (pyvartag(v) in [1, 2, 4]) and not (pyvartag(pyvar_plain(v)) in [1, 2, 4]) then
     raise TypeError.Create('argument should be integer or bytes-like object, not ''' + pytype_name_v(v) + '''');
   n := pyvar_to_int(v);
   if (n < 0) or (n > 255) then raise ValueError.Create('byte must be in range(0, 256)');
@@ -38395,6 +38546,13 @@ begin
     if (not Result) and (pybtype_code(t) = PYBT_INT) and
        (pybtype_of_value(x) = PYBT_BOOL) then
       Result := True;
+    { a class over str, int or float }
+    if (not Result) and (pyvartag(x) = 7) then
+      case pybtype_code(t) of
+        PYBT_STR: Result := pyis_mix(x, ' str ');
+        PYBT_INT: Result := pyis_mix(x, ' int ');
+        PYBT_FLOAT: Result := pyis_mix(x, ' float ');
+      end;
     Exit;
   end;
   if pyvartag(t) <> 11 then Exit;                 { VT_CLASSREF }
@@ -38460,6 +38618,9 @@ begin
       if pybtype_code(t) = PYBT_TUPLE then nm := '__pxx_is_tuple__'
       else if pybtype_code(t) = PYBT_SET then nm := '__pxx_is_set__'
       else if pybtype_code(t) = PYBT_FROZENSET then nm := '__pxx_is_frozenset__'
+      else if pybtype_code(t) = PYBT_STR then nm := '__pxx_is_str__'
+      else if pybtype_code(t) = PYBT_INT then nm := '__pxx_is_int__'
+      else if pybtype_code(t) = PYBT_FLOAT then nm := '__pxx_is_float__'
       else nm := '';
       if nm <> '' then
       begin
@@ -39901,7 +40062,7 @@ begin
       if (t = 'sep') or (t = 'end') then
       begin
         if pyvartag(v) = 0 then Continue;
-        if not (pyvartag(v) in [5, 6]) then
+        if not pyvar_is_strtag(v) then
           raise TypeError.Create(t + ' must be None or a string, not ' + pytype_name_v(v));
         if t = 'sep' then sep := pystr_of(v) else fin := pystr_of(v);
       end
@@ -40407,8 +40568,14 @@ end;
 function pyfspath_arg(const v: Variant): AnsiString;
 { What a routine of os takes as a path: a str, bytes, or an object with
   __fspath__ }
-var k: Integer; found: Boolean; o: Pointer; r: Variant;
+var plain: Variant;
+    k: Integer; found: Boolean; o: Pointer; r: Variant;
 begin
+  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
+  begin
+    plain := pyvar_plain(v);
+    if pyvartag(plain) <> 7 then begin Result := pyfspath_arg(plain); Exit; end;
+  end;
   k := pyvartag(v);
   if (k = 5) or (k = 6) then begin Result := v; Exit; end;
   if (k = 7) and (pyvarobj(v) <> nil) then

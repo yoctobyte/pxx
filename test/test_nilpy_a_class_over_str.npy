@@ -1,0 +1,76 @@
+# class T(str): constructors, own and inherited methods, conversions
+# a program's idea of a str subclass
+import copy, pickle, re
+from functools import lru_cache
+class Markup(str):
+    """html that is safe"""
+    __slots__ = ()
+    def __new__(cls, base="", encoding=None, errors="strict"):
+        if hasattr(base, "__html__"): base = base.__html__()
+        if encoding is None: return super().__new__(cls, base)
+        return super().__new__(cls, base, encoding, errors)
+    def __html__(self): return self
+    def __add__(self, other):
+        if isinstance(other, str) or hasattr(other, "__html__"):
+            return self.__class__(super().__add__(self.escape(other)))
+        return NotImplemented
+    def __radd__(self, other):
+        if isinstance(other, str) or hasattr(other, "__html__"): return self.escape(other).__add__(self)
+        return NotImplemented
+    def __mod__(self, arg): return self.__class__(super().__mod__(self.escape(arg)))
+    def __repr__(self): return f"{self.__class__.__name__}({super().__repr__()})"
+    def join(self, seq): return self.__class__(super().join(map(self.escape, seq)))
+    def upper(self): return self.__class__(super().upper())
+    @classmethod
+    def escape(cls, s):
+        if hasattr(s, "__html__"): return cls(s.__html__())
+        return cls(str(s).replace("&", "&amp;").replace("<", "&lt;"))
+m = Markup("<b>")
+print(repr(m + "<i>"), repr("<u>" + m), repr(Markup("%s") % ("a",)), repr(Markup("<i>%s</i>") % "<&>"))
+print(repr(Markup(", ").join(["<a>", m])), repr(m.upper()), m.lower(), type(m.lower()).__name__)
+print(m == "<b>", {m: 1}["<b>"], isinstance(m, str), isinstance(m, Markup), isinstance("x", Markup), len(m))
+print(repr(copy.copy(m)), repr(copy.deepcopy(m)))
+print(sorted([Markup("b"), Markup("a"), "c"]), max("a", Markup("z")))
+class Meters(float):
+    def __new__(cls, v, unit="m"):
+        o = float.__new__(cls, v); o.unit = unit; return o
+    def __str__(self): return f"{float(self):.1f}{self.unit}"
+    def __add__(self, o): return Meters(float(self) + float(o), self.unit)
+a = Meters(3.25); b = Meters("2", "km")
+print(a, b, a + b, a + 1, a * 2, 2 * a, a < b, max(a, b), sum([a, b]), round(a), abs(Meters(-1)), a.unit, repr(a), float(a).is_integer())
+class Perm(int):
+    def __new__(cls, v=0): return super().__new__(cls, v & 7)
+    def has(self, o): return self & o == o
+    def __or__(self, o): return Perm(super().__or__(o))
+    def __repr__(self): return "Perm(%d)" % self
+p = Perm(12) | 1
+print(p, repr(p), p.has(4), p.has(2), [10, 20, 30, 40, 50, 60][p], p == 5, hash(p) == hash(5), "%03d" % p, f"{p:b}", bin(p), p + 1, type(p + 1).__name__, isinstance(p, int), int(p), divmod(p, 2), 7 - p, -p, ~p, p ** 2, p / 2)
+class Key(str):
+    def __eq__(self, o): return self.lower() == o.lower()
+    def __hash__(self): return hash(self.lower())
+d = {Key("Content-Type"): 1}
+print(d[Key("content-type")], Key("A") == Key("a"), Key("x") != Key("y"), Key("a") in d)
+class Path2(str):
+    @property
+    def name(self): return self.rsplit("/", 1)[-1]
+    def child(self, x): return type(self)(self + "/" + x)
+q = Path2("/a/b")
+print(q.name, q.child("c"), q.child("c").name, q[1:], q.split("/"), "%s" % q, "{}".format(q), q.startswith("/a"), re.sub("/", ".", q), bool(Path2()), [c for c in q])
+def g(s: str, n: int = 2) -> str: return s * n
+print(g(q), g("x", Perm(3)), g(Path2("z"), n=Perm(2)))
+def h(x: Path2) -> str: return x.name
+print(h(q), [str(x) for x in (q, p)], ",".join([q, "z"]), "z,".join(q[:2]), "/a/b/c".replace(q, "Q"), "/a/b" == q, q == "/a/b", "a" in q)
+class S(str):
+    def __str__(self): return "ess"
+s = S("abc")
+print(s.title(), s.upper(), s.strip(), s.find("b"), s.replace("a", "z"), s.split("b"), s.startswith("a"), s.center(5), s.encode(), s.isalpha(), s.index("c"), s.count("a"), s.capitalize(), s.partition("b"), s[0], s * 2, "b" in s)
+def f(s: str): return s
+print(len(f(s)), f(s) + "q")
+class M(str):
+    def upper(self): return "own"
+    def join(self, s): return "J"
+    def strip(self): return "S"
+m = M("x")
+print(m.upper(), m.join(["a"]), m.strip())
+def f(q): return q.upper(), q.join(["a", "b"]), q.strip(), q.lower()
+print(f(m), f("x"), M("y").upper())

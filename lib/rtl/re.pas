@@ -152,7 +152,7 @@ var o: TObject; b: TPyBytes;
 begin
   Result := False;
   isBytes := False;
-  if (pyvartag(v) = 6) or (pyvartag(v) = 5) then
+  if (pyvartag(v) = 6) or (pyvartag(v) = 5) {$if declared(pyvalue_on)} or pyvar_is_strtag(v) {$endif} then
   begin
     s := AnsiString(v);
     Result := True;

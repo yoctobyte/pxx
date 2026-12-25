@@ -922,9 +922,9 @@ end;
 function JsMember(const v: Variant): Variant;
 begin
 {$if declared(pydynattr_look)}
-  JsMember := pydynattr_look(v, 'value');
+  JsMember := pydynattr_look(v, '_value_');
 {$else}
-  JsMember := pydynattr_get(pyvarobj(v), 'value');
+  JsMember := pydynattr_get(pyvarobj(v), '_value_');
 {$endif}
 end;
 

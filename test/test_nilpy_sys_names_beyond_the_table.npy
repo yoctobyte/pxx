@@ -1,0 +1,35 @@
+"""names of sys that come from a module"""
+from __future__ import annotations
+import os, sys
+import sys as system
+from sys import argv, intern, maxsize as big, getrecursionlimit as grl
+from sys import float_info
+from sys import (getsizeof,
+                 stderr)
+print(sys.intern("ab"), intern("q"), grl(), sys.float_info.max == float_info.max, big > 5, len(argv), system.maxunicode, stderr is sys.stderr)
+sys.setrecursionlimit(3000); print(sys.getrecursionlimit(), getsizeof(""), getsizeof(5), sys.getsizeof((1, 2)))
+sys.path.insert(0, "/x"); print(sys.path[0], "json" in sys.stdlib_module_names, sys.flags.optimize, sys.byteorder, sys.getdefaultencoding())
+sys.dont_write_bytecode = True; print(sys.dont_write_bytecode, sys.warnoptions, sys.gettrace(), sys.is_finalizing())
+def f():
+    import sys as s2
+    try: int("x")
+    except ValueError: return s2.exception(), s2.exc_info()[0].__name__
+print(f(), sys.exception())
+for a in (1, "", "abc", [], [1], {}, (), b"", 1.0, None, 2**64, True, set(), "€", {1: 2}): print(sys.getsizeof(a), end=" ")
+print()
+try: sys.intern(5)
+except TypeError as e: print(e)
+seen = []
+sys.addaudithook(lambda e, a: seen.append((e, a))); sys.audit("mine", 1); print([x for x in seen if x[0] == "mine"])
+sys.displayhook([1]); sys.displayhook(None)
+print(hasattr(sys, "getwindowsversion"), sys.version_info >= (3, 8), sys.orig_argv is not None, sys.set_int_max_str_digits(0), sys.get_int_max_str_digits())
+a = sys.stderr
+print(a is sys.stderr, sys.stderr is sys.stderr, a is stderr, sys.stdout is sys.__stdout__)
+for d in ({"a":1},{i:1 for i in range(5)},{i:1 for i in range(6)},{i:1 for i in range(100)},dict.fromkeys("abcdefgh")): print(len(d),sys.getsizeof(d))
+from sys import (maxsize, stderr,)
+print(stderr is sys.stderr, maxsize)
+from sys import (
+    argv,
+    intern,  # x
+)
+print(len(argv), intern("z"))

@@ -1,0 +1,15 @@
+Markup('<b>&lt;i>') Markup('&lt;u><b>') Markup("('a',)") Markup('<i>&lt;&amp;></i>')
+Markup('&lt;a>, <b>') Markup('<B>') <b> str
+True 1 True True False 3
+Markup('<b>') Markup('<b>')
+[Markup('a'), Markup('b'), 'c'] z
+3.2m 2.0km 5.2m 4.2m 6.5 6.5 False 3.2m 5.25 3 1.0 m 3.25 False
+Perm(5) Perm(5) True False 60 True True 005 101 0b101 6 int True 5 (2, 1) 2 -5 -6 25 2.5
+1 True True False
+b /a/b/c c a/b ['', 'a', 'b'] /a/b /a/b True .a.b False ['/', 'a', '/', 'b']
+/a/b/a/b xxx zz
+b ['/a/b', 'Perm(5)'] /a/b,z /z,a Q/c True True True
+Abc ABC abc 1 zbc ['a', 'c'] True  abc  b'abc' True 2 1 Abc ('a', 'b', 'c') a abcabc True
+3 abcq
+own J S
+('own', 'J', 'S', 'x') ('X', 'axb', 'x', 'x') own

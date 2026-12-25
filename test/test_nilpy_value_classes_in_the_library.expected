@@ -1,0 +1,50 @@
+csv ('\'"a,b",3,1.5\\r\\n\'', ['x', 'y'])
+shlex (['a', 'b c'], "'a b'", True)
+url ('a%20b', 'k=1', 'h', 'http://h/b')
+html ('&lt;a&gt;', '<', '0cc175b9c0f1b6a831c399e269772661')
+func (3, ['a', 'b', 'c'], ['x', 'x'], ['b', 'c'])
+heap (['a', 'b'], 2, 1.5, 1.5)
+path (PosixPath('/a/b'), '.c', IPv4Address('1.2.3.4'))
+time ('1970', (calendar.THURSDAY, 29), 'z')
+cfg ({'a': '1', 'b': '2'}, 1)
+sub hi
+
+arg (Namespace(n=7, s='q'), 'I', 'T')
+diff (['apple', 'ape'], 3904355907, b'61')
+uuid 12345678-1234-5678-1234-567812345678
+fmt ('   5', '  a  ', '    3', 'q  ', "'a'")
+sys (('a', ' ', 'b'), ['a', 'b'], 'a-b', 1, 'axb', True, 'bc')
+open True
+strn TypeError can only concatenate str (not "int") to str
+key KeyError 'zz'
+eq (False, False, True, True, True, True, True, True)
+log x
+json '{"abc": [5, 1.5, "abc"], "k": {"5": 1}}'
+jsonp '[\n "abc"\n]'
+dict (1, 1, 2, 1, 3)
+set (True, True, 1, 1)
+list (0, 1, 2, 'z', 1)
+range ([0, 1, 2], [0, 0], 'aa', 'ab', 98)
+fmt ("abc 5 1.5 'abc'", '  abc|005|1.50', 'abc 5')
+join ('abc-x', 'a-b', 'aabc', 'abcb')
+math (2.0, 1, 2, 5, 1.5, 6.5, 25)
+struct b'\x05\x00\x00\x00\x00\x00\x00\x00\x00\x00\xf8?'
+text (['abc'], b'abc', b'YWJj', 'Abc', ['a', 'b'])
+bool (False, False, True, 1, 5)
+cmp (True, False, True, True, True, True, True)
+dec (Decimal('5'), Decimal('1.5'), Fraction(5, 3), datetime.timedelta(days=5), datetime.date(2020, 1, 2))
+int (5, 7, 5.0, (5+0j), '0x5', '0b101', '0o5', 'A', 97, 2, 3)
+copy ('<abc>', '<abc>', 'I')
+path ('/a/abc', 'b', False)
+cnt (Counter({'abc': 2}), OrderedDict({'abc': 1}))
+type ('T', True, False, True, True, 'str', 'T', 'str')
+tr ('zbc', 'aabcc', 2, True, True, 'bc')
+iter (['a', 'b', 'c'], ['a', 'b', 'c'], ('a', 'b', 'c'), True, ['a', 'b', 'c'], {'a': 'a', 'b': 'b', 'c': 'c'}, (0, 'a'), True)
+unp ['a', 'b', 'c']
+a b c 6 6 -5 7.5 2 2 2 2.5 4 13 4 10 -6 (2, 1)
+6 int
+abcd str
+DC(a='abc', b=3) True
+('ABC', 6, 3.0) <abc>
+matched
+an int

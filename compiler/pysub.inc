@@ -4500,6 +4500,214 @@ begin
             PyNcIs(s, 'try') or PyNcIs(s, 'except') or PyNcIs(s, 'finally') or PyNcIs(s, 'with');
 end;
 
+{ Where a line can be put before all others of the module: behind the docstring
+  and `from __future__` }
+function PySubTopLine(lo: Integer): Integer;
+begin
+  Result := lo;
+  while (Result < TokCount) and
+        ((Tokens[Result].Kind in [tkNewline, tkString]) or PyNcIs(Result, 'from') and PyNcIs(Result + 1, '__future__')) do
+    if Tokens[Result].Kind in [tkNewline, tkString] then Inc(Result)
+    else while (Result < TokCount) and (Tokens[Result].Kind <> tkNewline) do Inc(Result);
+end;
+
+{ The names of sys that are in lib/rtl/mimic__pxxsys.py }
+function PySubSysName(k: Integer): Boolean;
+var w: AnsiString;
+begin
+  Result := False;
+  if Tokens[k].Kind <> tkIdent then Exit;
+  w := ':' + PyLexTokText(k) + ':';
+  Result := (Pos(w, ':intern:getrecursionlimit:setrecursionlimit:getsizeof:getdefaultencoding:getfilesystemencoding:' +
+                    'getfilesystemencodeerrors:maxunicode:float_info:int_info:hash_info:thread_info:flags:prefix:') > 0) or
+            (Pos(w, ':exec_prefix:base_prefix:base_exec_prefix:platlibdir:abiflags:api_version:float_repr_style:' +
+                    'dont_write_bytecode:pycache_prefix:warnoptions:meta_path:path_hooks:path_importer_cache:copyright:') > 0) or
+            (Pos(w, ':path:orig_argv:stdlib_module_names:builtin_module_names:getswitchinterval:setswitchinterval:' +
+                    'get_int_max_str_digits:set_int_max_str_digits:getrefcount:getallocatedblocks:getunicodeinternedsize:') > 0) or
+            (Pos(w, ':is_finalizing:displayhook:__displayhook__:settrace:setprofile:gettrace:getprofile:addaudithook:' +
+                    'audit:exception:') > 0);
+end;
+
+{ `sys.intern(s)`, `from sys import intern, argv`: what the runtime does not have
+  itself is taken from the module _pxxsys. }
+procedure PySubSys(lo: Integer);
+var i, k, e, n, m, at: Integer; names, t: AnsiString; used: Boolean; b: TPyTokBuf;
+begin
+  names := ':';
+  used := False;
+  i := lo;
+  while i < TokCount - 1 do
+  begin
+    if (i > lo + 1) and (Tokens[i].Kind = tkUses) and PyNcIs(i - 1, 'sys') and PyNcIs(i - 2, 'from') then
+    begin
+      if Tokens[i + 1].Kind = tkLParen then
+      begin
+        { without the parentheses, on one line }
+        e := PySubClose(i + 1);
+        RemoveTokens(e, 1);
+        for k := e - 1 downto i + 2 do
+          if (Tokens[k].Kind = tkNewline) or (Tokens[k].Kind = tkComma) and (k = e - 1) then
+          begin
+            RemoveTokens(k, 1);
+            Dec(e);
+          end;
+        RemoveTokens(i + 1, 1);
+      end;
+      e := i;
+      while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+      n := 0;
+      m := 0;
+      t := '';
+      for k := i + 1 to e - 1 do
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkUses, tkLParen, tkComma]) then
+        begin
+          Inc(m);
+          if PySubSysName(k) then
+          begin
+            Inc(n);
+            if t <> '' then t := t + ', ';
+            t := t + PyLexTokText(k);
+            if PyNcIs(k + 1, 'as') then t := t + ' as ' + PyLexTokText(k + 2);
+          end;
+        end;
+      if (n > 0) and (n = m) then PyNcSetName(i - 1, '_pxxsys')
+      else if n > 0 then
+      begin
+        for k := e - 1 downto i + 1 do
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkUses, tkLParen, tkComma]) and PySubSysName(k) then
+          begin
+            m := 1;
+            if PyNcIs(k + 1, 'as') then m := 3;
+            if Tokens[k + m].Kind = tkComma then RemoveTokens(k, m + 1)
+            else RemoveTokens(k - 1, m + 1);
+          end;
+        PySubSnippet('from _pxxsys import ' + t + #10, Tokens[i].Line, b);
+        PyTbInsert(i - 2, b);
+        i := i + b.N;
+      end;
+    end
+    else if (i > lo) and PyNcIs(i, 'sys') and (Tokens[i - 1].Kind in [tkUses, tkComma]) and
+            ((Tokens[i + 1].Kind in [tkNewline, tkComma, tkSemicolon]) or PyNcIs(i + 1, 'as')) then
+    begin
+      k := i;
+      while (k > lo) and not (Tokens[k].Kind in [tkUses, tkNewline]) do Dec(k);
+      if (Tokens[k].Kind = tkUses) and ((k < lo + 2) or not PyNcIs(k - 2, 'from')) then
+        if PyNcIs(i + 1, 'as') then names := names + PyLexTokText(i + 2) + ':'
+        else names := names + 'sys:';
+    end;
+    Inc(i);
+  end;
+  if names = ':' then Exit;
+  for i := lo to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and
+       ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) and PySubSysName(i + 2) and
+       (Pos(':' + PyLexTokText(i) + ':', names) > 0) then
+    begin
+      PyNcSetName(i, '_pxxsys');
+      used := True;
+    end;
+  if not used then Exit;
+  at := PySubTopLine(lo);
+  PySubSnippet('import _pxxsys' + #10, Tokens[at].Line, b);
+  PyTbInsert(at, b);
+end;
+
+{ Is one of the bases of the class at c an enumeration's? }
+function PySubEnumBase(c, lo, deep: Integer): Boolean;
+var k, z, j: Integer; w: AnsiString;
+begin
+  Result := False;
+  if (Tokens[c + 2].Kind <> tkLParen) or (deep > 8) then Exit;
+  z := PySubClose(c + 2);
+  for k := c + 3 to z - 1 do
+    if Tokens[k].Kind = tkIdent then
+    begin
+      w := PyLexTokText(k);
+      if (Length(w) >= 4) and ((Copy(w, Length(w) - 3, 4) = 'Enum') or (Copy(w, Length(w) - 3, 4) = 'Flag')) then Result := True
+      else
+        for j := lo to c - 1 do
+          if (Tokens[j].Kind = tkClass) and PyNcIs(j + 1, w) and PyNcLineStart(j, lo) and PySubEnumBase(j, lo, deep + 1) then
+            Result := True;
+      if Result then Exit;
+    end;
+end;
+
+{ `class T(str)`, int and float too: the base is a class of _pxxvalue. An
+  instance stays untyped, so that every place that takes the plain type takes it. }
+procedure PySubValues(lo: Integer);
+var i, k, z, e, at: Integer; w, mine, base, nm: AnsiString; b: TPyTokBuf;
+begin
+  if PyValueNames = '' then PyValueNames := ':';
+  mine := '';
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
+       PyNcLineStart(i, lo) then
+    begin
+      z := PySubClose(i + 2);
+      nm := PyLexTokText(i + 1);
+      base := '';
+      for k := i + 3 to z - 1 do
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+           (Tokens[k + 1].Kind in [tkRParen, tkComma]) then
+        begin
+          w := PyLexTokText(k);
+          if ((w = 'str') or (w = 'int') or (w = 'float')) and (base = '') and not PySubEnumBase(i, lo, 0) then
+          begin
+            base := w;
+            PyNcSetName(k, '_pxx' + w);
+            if Pos('_pxx' + w, mine) = 0 then
+              if mine = '' then mine := '_pxx' + w else mine := mine + ', _pxx' + w;
+          end
+          else if Pos(':' + w + ':', PyValueNames) > 0 then base := w;
+        end;
+      if base <> '' then
+      begin
+        PyValueNames := PyValueNames + nm + ':';
+        e := PyNcEnd(i);
+        for k := PySubBody(i) to e - 5 do
+        begin
+          { `str.upper(self)`, `str.__new__(cls, x)` }
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 3].Kind = tkLParen) and
+             (Tokens[k - 1].Kind <> tkDot) and (PyNcIs(k, 'str') or PyNcIs(k, 'int') or PyNcIs(k, 'float')) and
+             (PyNcIs(k + 4, 'self') or PyNcIs(k + 2, '__new__')) then
+          begin
+            w := PyLexTokText(k);
+            PyNcSetName(k, '_pxx' + w);
+            if Pos('_pxx' + w, mine) = 0 then
+              if mine = '' then mine := '_pxx' + w else mine := mine + ', _pxx' + w;
+          end;
+        end;
+        { `f(self)`: untyped, like an instance anywhere else }
+        k := e - 1;
+        while k > PySubBody(i) do
+        begin
+          if PyNcIs(k, 'self') and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+             (Tokens[k + 1].Kind in [tkRParen, tkComma]) and
+             not ((Tokens[k - 1].Kind = tkLParen) and
+                  ((Tokens[k - 3].Kind = tkFunction) or (Tokens[k - 3].Kind = tkDot) and
+                   (Copy(PyLexTokText(k - 4), 1, 4) = '_pxx') or
+                   (Tokens[k - 3].Kind = tkDot) and (Pos(':' + PyLexTokText(k - 4) + ':', PyValueNames) > 0))) then
+          begin
+            PySubSnippet('pyvalue_self(self)' + #10, Tokens[k].Line, b);
+            while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+            RemoveTokens(k, 1);
+            PyTbInsert(k, b);
+          end;
+          Dec(k);
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+  if mine = '' then Exit;
+  PyEnumMixed := True;                 { isinstance looks at the marks }
+  at := PySubTopLine(lo);
+  PySubSnippet('from _pxxvalue import ' + mine + #10, Tokens[at].Line, b);
+  PyTbInsert(at, b);
+end;
+
 { `__new__` of an ordinary class. It becomes the static method _pxx_new, and
   beside it goes _pxx_make, what a construction runs: _pxx_new and then the
   __init__ of what that answered. The parser constructs such a class through its
@@ -4522,7 +4730,7 @@ var i, j, k, e, d, z, own, line: Integer; plain, hasNew: Boolean; nm, base, w: A
   end;
 
 begin
-  if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:'; PyNewNames := ':'; end;
+  if PyPlainNames = '' then begin PyPlainNames := ':object:tzinfo:_pxxstr:_pxxint:_pxxfloat:_pxxvalue:'; PyNewNames := ':'; end;
   i := lo;
   while i < TokCount - 5 do
   begin
@@ -4545,6 +4753,8 @@ begin
           begin
             w := ':' + PyLexTokText(k) + ':';
             if (Tokens[k - 1].Kind = tkDot) or (Pos(w, PyPlainNames) = 0) and (w <> ':ABC:') then plain := False;
+            if ((w = ':_pxxstr:') or (w = ':_pxxint:') or (w = ':_pxxfloat:')) and (Pos(w, PyNewNames) = 0) then
+              PyNewNames := PyNewNames + Copy(w, 2, Length(w) - 1);
             if (base = '') and (Pos(w, PyNewNames) > 0) then begin base := PyLexTokText(k); hasNew := True; end;
           end
           else if Tokens[k].Kind <> tkComma then plain := False;
@@ -11660,6 +11870,7 @@ begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubModValues(lo);
+  PySubSys(lo);
   PySubOneLineSuites(lo);
   PySubSetattrLit(lo);
   PySubStaticGens(lo);
@@ -11707,6 +11918,7 @@ begin
   PySubPolls(lo);
   PySubMro(lo);
   PySubExcInit(lo);
+  PySubValues(lo);
   PySubNew(lo);
   PySubSuper(lo);
   PySubCmpMix(lo);

@@ -9384,7 +9384,7 @@ end;
 function PyPrintOpt(const v: Variant; const name, dflt: AnsiString): AnsiString;
 begin
   if pyvartag(v) = 0 then Result := dflt
-  else if pyvartag(v) in [5, 6] then Result := pystr_of(v)
+  else if pyvar_is_strtag(v) then Result := pystr_of(v)
   else raise TypeError.Create(name + ' must be None or a string, not ' + pytype_name_v(v));
 end;
 

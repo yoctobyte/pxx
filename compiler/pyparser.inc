@@ -2575,6 +2575,12 @@ begin
   if Tokens[i].Kind = tkString then
   begin
     { forward reference: "VM" }
+    if (PyValueNames <> '') and (Pos(':' + GetTokenStr(i) + ':', PyValueNames) > 0) then
+    begin
+      Result := tyVariant;
+      Inc(i);
+      Exit;
+    end;
     PyAnnLastCi := FindUClass(GetTokenStr(i));
     if PyAnnLastCi >= 0 then Result := tyClass;
     Inc(i);
@@ -2614,7 +2620,8 @@ begin
     if PyProgramMode then Result := tyAnsiString else Result := tyString;
     Inc(i); Exit;
   end;
-  if lo = 'any' then begin Result := tyVariant; Inc(i); Exit; end;
+  if (lo = 'any') or (PyValueNames <> '') and (Pos(':' + GetTokenStr(i) + ':', PyValueNames) > 0) then
+  begin Result := tyVariant; Inc(i); Exit; end;
   { `bytes` / `bytearray` annotate the pylib TPyBytes class — the same object
     bytearray(n) returns, so an annotated parameter and an inferred local agree. }
   if (lo = 'bytes') or (lo = 'bytearray') then
@@ -12717,6 +12724,7 @@ begin
     ASTTk[node] := Ord(tyPointer);
     Result := PyMakeDynCall(PyCallProc1('PyBoxClassRef', node));
     PyMadeByNew := ci;
+    LastExprTk := tyVariant;
     Exit;
   end;
   if not noParens then Expect(tkLParen, '(');
@@ -27936,6 +27944,17 @@ begin
     Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
     Exit;
   end;
+  { a class over str, int or float has its own `upper`: the text of the instance
+    would answer for it }
+  if (CurTok.Kind = tkLParen) and (PyValueNames <> '') and (PyValueNames <> ':') and not clsOwnRecv then
+    for i := 0 to UClsCount - 1 do
+      if (Pos(':' + PyRawName(UClsNOff[i], UClsNLen[i]) + ':', PyValueNames) > 0) then
+        for k := UClsMBase[i] to UClsMBase[i] + UClsMCount[i] - 1 do
+          if UMemberNameMatch(UMthNOff[k], UMthNLen[k], i, mname, ULower(mname)) then
+          begin
+            Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
+            Exit;
+          end;
   { a family whose overrides take other parameters: one arm's signature does not
     serve the rest }
   if (CurTok.Kind = tkLParen) and not clsOwnRecv then
@@ -28029,8 +28048,8 @@ begin
     ASTRight[smIfNode] := smPairNode;
     PyHoistStmt(smIfNode);
 
-    i := FindProc('pystr_of');
-    if i < 0 then Error('Nil Python: pylib (pystr_of) not loaded');
+    i := FindProc('pystr_recv');
+    if i < 0 then Error('Nil Python: pylib (pystr_recv) not loaded');
     unboxArg := AllocNode(AN_ARG);
     ASTLeft[unboxArg] := baseNode;
     unboxCall := AllocNode(AN_CALL);
@@ -29437,7 +29456,7 @@ begin
       ASTRight[smIfNode] := smPairNode;
       PyHoistStmt(smIfNode);
 
-      k := FindProc('pystr_of');
+      k := FindProc('pystr_recv');
       if k < 0 then Error('Nil Python: pylib (pystr_of) not loaded');
       unboxArg := AllocNode(AN_ARG);
       ASTLeft[unboxArg] := PyMakeIdent(vtTmpSym);
@@ -29908,7 +29927,7 @@ begin
   begin
     { receiver: pystr_of(recv) — the same rendering the str-first path uses, and
       it is only ever reached when the tag says the value IS a string. }
-    k := FindProc('pystr_of');
+    k := FindProc('pystr_recv');
     if k < 0 then Error('Nil Python: pylib (pystr_of) not loaded');
     unboxArg := AllocNode(AN_ARG);
     ASTLeft[unboxArg] := baseNode;
@@ -71535,7 +71554,7 @@ begin
      (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
   begin
     CurASTNode := PyClassCreateExpr;
-    LastExprTk := tyClass;
+    if PyMadeByNew < 0 then LastExprTk := tyClass;
     { `C(5)[2]` — a SUBSCRIPT applied straight to a construction. `C(5).m()`
       is picked up downstream, so only the bracket was missing, and it was
       missing as a PARSE ERROR ("unexpected token") on a shape CPython accepts.
@@ -71625,7 +71644,7 @@ begin
     end;
     CurASTNode := PyClassCreateExpr;
     PyCtorQualUnit := -1;
-    LastExprTk := tyClass;
+    if PyMadeByNew < 0 then LastExprTk := tyClass;
     { `io.StringIO(s).read()` leaked the instance per evaluation: the bare-name
       twin above hoists a construction consumed as a method receiver into an
       owning local, and this arm did not -- the same gap the bare arm closed in
@@ -75267,6 +75286,15 @@ begin
           rndArg := rndRawArg;               { the un-unboxed argument }
           ParseArgExpr;
           Expect(tkRParen, ')');
+          if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
+          begin
+            prevTok := -1;
+            argSeq := PyKwTakeArg(prevTok, PyForceVariant(rndRawArg), tyUnknown);
+            PyKwTakeArg(prevTok, CurASTNode, tyUnknown);
+            CurASTNode := PyKwTakeCall('pyround_vn', argSeq, tyVariant);
+            LastExprTk := tyVariant;
+            Exit;
+          end;
           { …and with a non-negative ndigits the rounding cannot change an
             integer at all, so the whole call is the identity. A NEGATIVE
             ndigits does round (`round(1234, -2)` is 1200, still an int) and a
