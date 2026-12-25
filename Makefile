@@ -4615,12 +4615,10 @@ test-nilpy: $(COMPILER)
 	printf 'def f(a, b):\n    return (a, b)\nclass K:\n    __slots__ = ("g",)\n    def __init__(self, v):\n        self.g = v\nks = [K(f)]\nd = {"b": 2, "a": 1}\nprint(ks[0].g(**d))\n' > $(TESTTMP)/kwfld_dstar.npy
 	./$(COMPILER) $(TESTTMP)/kwfld_dstar.npy $(TESTTMP)/kwfld_dstar26 > /dev/null
 	tools/expect_same.sh kwfld_dstar26 "$$($(TESTTMP)/kwfld_dstar26)" "(1, 2)"
-	# `*iterable` at that door is REFUSED rather than dropped: the positional
-	# half would need an expansion dispatcher through the field VALUE, which
-	# does not exist. Greps the PHRASE, never a line number.
+	# `*iterable` at that door: refused until the field was read as a value.
 	printf 'def f(a, b):\n    return (a, b)\nclass K:\n    __slots__ = ("g",)\n    def __init__(self, v):\n        self.g = v\nks = [K(f)]\nprint(ks[0].g(*[1, 2]))\n' > $(TESTTMP)/kwfld_star.npy
-	! ./$(COMPILER) $(TESTTMP)/kwfld_star.npy $(TESTTMP)/kwfld_star26 > $(TESTTMP)/kwfld_star.log 2>&1
-	grep -q 'expansion dispatcher through the field' $(TESTTMP)/kwfld_star.log
+	./$(COMPILER) $(TESTTMP)/kwfld_star.npy $(TESTTMP)/kwfld_star26 > /dev/null
+	tools/expect_same.sh kwfld_star26 "$$($(TESTTMP)/kwfld_star26)" "(1, 2)"
 	# sys.stdout / sys.stderr as CALLABLE streams. sys.stdin had three dotted-call
 	# table entries and these two had NONE, so `sys.stdin.read()` ran while
 	# `sys.stdout.isatty()` was a parse error -- one arm of a double case.
@@ -6372,50 +6370,50 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
-	./$(COMPILER) test/test_nilpy_program_compiler_and_vm.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_compiler_and_vm.expected -
-	./$(COMPILER) test/test_nilpy_program_money_shapes_files.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_money_shapes_files.expected -
-	./$(COMPILER) test/test_nilpy_store_through_a_call.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_store_through_a_call.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_keyword_only.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_dataclass_keyword_only.expected -
-	./$(COMPILER) test/test_nilpy_enum_class_as_text_and_mro.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_enum_class_as_text_and_mro.expected -
-	./$(COMPILER) test/test_nilpy_generator_class_and_static_methods.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_generator_class_and_static_methods.expected -
-	./$(COMPILER) test/test_nilpy_lambda_in_a_one_line_suite.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_lambda_in_a_one_line_suite.expected -
-	./$(COMPILER) test/test_nilpy_program_sql_and_templates.npy $(TESTTMP)/test_nilpy_b7926
-	$(TESTTMP)/test_nilpy_b7926 | diff -u test/test_nilpy_program_sql_and_templates.expected -
-	./$(COMPILER) test/test_nilpy_program_bus_and_machine.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_bus_and_machine.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_default_by_name.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_default_by_name.expected -
-	./$(COMPILER) test/test_nilpy_except_class_handed_on_by_assignment.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_except_class_handed_on_by_assignment.expected -
-	./$(COMPILER) test/test_nilpy_program_ledger_and_calculator.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_ledger_and_calculator.expected -
-	./$(COMPILER) test/test_nilpy_program_small_vm.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_small_vm.expected -
-	./$(COMPILER) test/test_nilpy_program_inventory.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_inventory.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_replace_runs_post_init.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_replace_runs_post_init.expected -
-	./$(COMPILER) test/test_nilpy_builtin_function_identity.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_builtin_function_identity.expected -
-	./$(COMPILER) test/test_nilpy_none_in_a_container_field.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_none_in_a_container_field.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_field_order_and_defaults.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_field_order_and_defaults.expected -
-	./$(COMPILER) test/test_nilpy_field_from_untyped_operand.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_field_from_untyped_operand.expected -
-	./$(COMPILER) test/test_nilpy_setattr_literal_types_the_field.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_setattr_literal_types_the_field.expected -
-	./$(COMPILER) test/test_nilpy_class_attribute_over_a_property.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_class_attribute_over_a_property.expected -
-	./$(COMPILER) test/test_nilpy_dataclass_initvar.npy $(TESTTMP)/test_nilpy_b7826
-	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_initvar.expected -
+	./$(COMPILER) test/test_nilpy_program_compiler_and_vm.npy $(TESTTMP)/test_nilpy_b79_1_26
+	$(TESTTMP)/test_nilpy_b79_1_26 | diff -u test/test_nilpy_program_compiler_and_vm.expected -
+	./$(COMPILER) test/test_nilpy_program_money_shapes_files.npy $(TESTTMP)/test_nilpy_b79_2_26
+	$(TESTTMP)/test_nilpy_b79_2_26 | diff -u test/test_nilpy_program_money_shapes_files.expected -
+	./$(COMPILER) test/test_nilpy_store_through_a_call.npy $(TESTTMP)/test_nilpy_b79_3_26
+	$(TESTTMP)/test_nilpy_b79_3_26 | diff -u test/test_nilpy_store_through_a_call.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_keyword_only.npy $(TESTTMP)/test_nilpy_b79_4_26
+	$(TESTTMP)/test_nilpy_b79_4_26 | diff -u test/test_nilpy_dataclass_keyword_only.expected -
+	./$(COMPILER) test/test_nilpy_enum_class_as_text_and_mro.npy $(TESTTMP)/test_nilpy_b78_1_26
+	$(TESTTMP)/test_nilpy_b78_1_26 | diff -u test/test_nilpy_enum_class_as_text_and_mro.expected -
+	./$(COMPILER) test/test_nilpy_generator_class_and_static_methods.npy $(TESTTMP)/test_nilpy_b79_5_26
+	$(TESTTMP)/test_nilpy_b79_5_26 | diff -u test/test_nilpy_generator_class_and_static_methods.expected -
+	./$(COMPILER) test/test_nilpy_lambda_in_a_one_line_suite.npy $(TESTTMP)/test_nilpy_b79_6_26
+	$(TESTTMP)/test_nilpy_b79_6_26 | diff -u test/test_nilpy_lambda_in_a_one_line_suite.expected -
+	./$(COMPILER) test/test_nilpy_program_sql_and_templates.npy $(TESTTMP)/test_nilpy_b79_7_26
+	$(TESTTMP)/test_nilpy_b79_7_26 | diff -u test/test_nilpy_program_sql_and_templates.expected -
+	./$(COMPILER) test/test_nilpy_program_bus_and_machine.npy $(TESTTMP)/test_nilpy_b78_2_26
+	$(TESTTMP)/test_nilpy_b78_2_26 | diff -u test/test_nilpy_program_bus_and_machine.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_default_by_name.npy $(TESTTMP)/test_nilpy_b78_3_26
+	$(TESTTMP)/test_nilpy_b78_3_26 | diff -u test/test_nilpy_dataclass_default_by_name.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_except_class_handed_on_by_assignment.npy $(TESTTMP)/test_nilpy_b78_4_26
+	$(TESTTMP)/test_nilpy_b78_4_26 | diff -u test/test_nilpy_except_class_handed_on_by_assignment.expected -
+	./$(COMPILER) test/test_nilpy_program_ledger_and_calculator.npy $(TESTTMP)/test_nilpy_b78_5_26
+	$(TESTTMP)/test_nilpy_b78_5_26 | diff -u test/test_nilpy_program_ledger_and_calculator.expected -
+	./$(COMPILER) test/test_nilpy_program_small_vm.npy $(TESTTMP)/test_nilpy_b78_6_26
+	$(TESTTMP)/test_nilpy_b78_6_26 | diff -u test/test_nilpy_program_small_vm.expected -
+	./$(COMPILER) test/test_nilpy_program_inventory.npy $(TESTTMP)/test_nilpy_b78_7_26
+	$(TESTTMP)/test_nilpy_b78_7_26 | diff -u test/test_nilpy_program_inventory.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_replace_runs_post_init.npy $(TESTTMP)/test_nilpy_b78_8_26
+	$(TESTTMP)/test_nilpy_b78_8_26 | diff -u test/test_nilpy_dataclass_replace_runs_post_init.expected -
+	./$(COMPILER) test/test_nilpy_builtin_function_identity.npy $(TESTTMP)/test_nilpy_b78_9_26
+	$(TESTTMP)/test_nilpy_b78_9_26 | diff -u test/test_nilpy_builtin_function_identity.expected -
+	./$(COMPILER) test/test_nilpy_none_in_a_container_field.npy $(TESTTMP)/test_nilpy_b78_10_26
+	$(TESTTMP)/test_nilpy_b78_10_26 | diff -u test/test_nilpy_none_in_a_container_field.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_field_order_and_defaults.npy $(TESTTMP)/test_nilpy_b78_11_26
+	$(TESTTMP)/test_nilpy_b78_11_26 | diff -u test/test_nilpy_dataclass_field_order_and_defaults.expected -
+	./$(COMPILER) test/test_nilpy_field_from_untyped_operand.npy $(TESTTMP)/test_nilpy_b78_12_26
+	$(TESTTMP)/test_nilpy_b78_12_26 | diff -u test/test_nilpy_field_from_untyped_operand.expected -
+	./$(COMPILER) test/test_nilpy_setattr_literal_types_the_field.npy $(TESTTMP)/test_nilpy_b78_13_26
+	$(TESTTMP)/test_nilpy_b78_13_26 | diff -u test/test_nilpy_setattr_literal_types_the_field.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_over_a_property.npy $(TESTTMP)/test_nilpy_b78_14_26
+	$(TESTTMP)/test_nilpy_b78_14_26 | diff -u test/test_nilpy_class_attribute_over_a_property.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_initvar.npy $(TESTTMP)/test_nilpy_b78_15_26
+	$(TESTTMP)/test_nilpy_b78_15_26 | diff -u test/test_nilpy_dataclass_initvar.expected -
 	./$(COMPILER) test/test_nilpy_program_build_tool.npy $(TESTTMP)/test_nilpy_b77_626
 	$(TESTTMP)/test_nilpy_b77_626 | diff -u test/test_nilpy_program_build_tool.expected -
 	./$(COMPILER) test/test_nilpy_temporaries_go_behind_many_returns.npy $(TESTTMP)/test_nilpy_b77_526

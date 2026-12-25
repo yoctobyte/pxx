@@ -541,7 +541,7 @@ AN_ASSIGN Right CPromoteCharTo(IntToTypeKind(ASTTk[left]), rhs)
 AN_ASSIGN Right CPromoteCharTo(declTk, initExpr)
 AN_ASSIGN Right CStrInitElem[ei]
 AN_ASSIGN Right CurASTNode
-AN_ASSIGN Right FieldValue(PyForceVariant(PyParamSlotDefaultNode(procIdx, ci, i)))
+AN_ASSIGN Right FieldValue(PyForceVariant(pairNode))
 AN_ASSIGN Right FieldValue(PyMakeIdent(Procs[procIdx].Params[i].SymIdx))
 AN_ASSIGN Right GParseExpr
 AN_ASSIGN Right PyCallMeth1(listCi, 'count', PyMakeIdent(caSym), -1)
@@ -961,6 +961,7 @@ AN_CALL Right ProcRetRecId[ppPi]
 AN_CALL Right ProcRetRecId[procIdx]
 AN_CALL Right ProcRetRecId[realProcIdx]
 AN_CALL Right ProcRetRecId[smNameTok]
+AN_CALL Right ProcRetRecId[symIdx]
 AN_CALL Right REC_UCLASS_BASE + FindUClass('TPyFile')
 AN_CALL Right REC_UCLASS_BASE + FindUClass('TPyList')
 AN_CALL Right REC_UCLASS_BASE + bCi
@@ -1424,6 +1425,7 @@ AN_PAIR Right stmtNode
 AN_PAIR Right tern
 AN_PAIR Right v
 AN_PAIR Right y
+AN_PAIR Right zeroNode
 AN_PARFOR Left callNode
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
@@ -1537,11 +1539,13 @@ AN_TERNARY Left left
 AN_TERNARY Left node
 AN_TERNARY Left rbCall
 AN_TERNARY Left rngDown
+AN_TERNARY Left truthNode
 AN_TERNARY Right argSeq2
 AN_TERNARY Right clsPairN
 AN_TERNARY Right dynFbPair
 AN_TERNARY Right flPair2
 AN_TERNARY Right flPairNode
+AN_TERNARY Right lenNode
 AN_TERNARY Right np
 AN_TERNARY Right p
 AN_TERNARY Right pair
