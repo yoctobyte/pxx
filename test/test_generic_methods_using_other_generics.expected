@@ -1,0 +1,5 @@
+fix alarm 2TRUE
+write,fix,rest,alarm,
+fixTRUEFALSE2
+4:alarm 2:fix 1:write 3:rest write
+no task 99

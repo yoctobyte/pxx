@@ -417,6 +417,23 @@ begin
   node := derefNode;
 end;
 
+function AutoDerefRec(node, derefNode: Integer): Integer;
+{ The record `p.field` means when p is one level from it, else REC_NONE;
+  derefNode is a deref of node. `list^[1].Name`, a pointer element behind a
+  pointer to an array, is known by its shape only.
+  bug-p-a-pointer-element-of-a-dereferenced-array-has-no-implicit-dereference }
+var dTk: TTypeKind; dRec, rem, bTk, bRec: Integer;
+begin
+  Result := ResolveNodeRec(derefNode);
+  if Result <> REC_NONE then Exit;
+  dTk := tyUnknown; dRec := REC_NONE; rem := 0; bTk := Ord(tyUnknown); bRec := REC_NONE;
+  ResolveDerefShape(node, dTk, dRec, rem, bTk, bRec);
+  if (rem = 0) and (dTk = tyRecord) then Result := dRec
+  else if ASTKind[node] = AN_INDEX then
+    if DerefPtrArrayElemPtr(ASTLeft[node], rem, bTk, bRec) then
+      if (rem = 1) and (bTk = Ord(tyRecord)) then Result := bRec;
+end;
+
 function OwnNameResultSym(const name: AnsiString): Integer;
 { The result variable a bare OWN NAME reads, or -1 when `name` is not the
   current function's own name. FPC's `FuncName` synonym for `Result`, e.g.
@@ -708,6 +725,17 @@ begin
   destTokIdx := TokPos - 1;
   Next;
   Result := ParseLValueAST(symOut, destTokIdx);
+end;
+
+function ClassMethodCallOn(recv, ci, mmi: Integer): Integer;
+{ `TX(o).ClassMethod(...)`: Self is the receiver's runtime class, or the
+  receiver itself for a record or a type helper.
+  bug-p-a-class-method-called-on-a-cast-gets-the-object-as-its-class }
+begin
+  if not (UClsIsRecord[ci] and (UClsHelperTk[ci] <> Ord(tyClass))) then
+    recv := GenMakeRttiOfCall(recv);
+  GenVirtSlot := UMthVirSlot[mmi];
+  ClassMethodCallOn := GenMakeStaticMethodCall(UMthProc_[mmi], recv);
 end;
 
 function CallResultSuffixed(node, pi: Integer): Integer;
@@ -1024,6 +1052,21 @@ begin
         are the dotted spelling's, not a copy of it.
         bug-p-with-rec-do-a-helper-member-is-undefined }
       whRec := WithHelperRecFor(recId, fieldName);
+      { a class method, whose Self is the operand's class, and ClassName & co:
+        the dotted spelling's walker again
+        bug-p-a-class-method-called-on-a-cast-gets-the-object-as-its-class }
+      if (whRec < 0) and (recId >= REC_UCLASS_BASE) then
+        if not (UClsIsInterface[recId - REC_UCLASS_BASE] or UClsIsRecord[recId - REC_UCLASS_BASE]) then
+          if (FindUField(recId - REC_UCLASS_BASE, fieldName) < 0) and
+             (FindUProp(recId - REC_UCLASS_BASE, fieldName) < 0) then
+          begin
+            mmi := FindUMeth(recId - REC_UCLASS_BASE, fieldName);
+            if mmi >= 0 then
+            begin
+              if UMthIsStatic[mmi] then whRec := recId;
+            end
+            else if IsClassRefOpName(fieldName) then whRec := recId;
+          end;
       if whRec >= 0 then
       begin
         TokPos := prevTok;
@@ -1883,6 +1926,18 @@ begin
             fieldName := GetTokenStr(TokPos - 1);
             qualNameTok := TokPos - 1;
             Next;
+          end;
+
+          { ...and as a value, `o.ClassType = TOuter.TInner`, its class reference }
+          if (CurTok.Kind <> tkLParen) and (FindNestedClassLikeCi(ci, fieldName) >= 0) then
+          begin
+            node := AllocNode(AN_CLASSREF);
+            ASTIVal[node] := FindNestedClassLikeCi(ci, fieldName);
+            ASTTk[node] := Ord(tyPointer);
+            tk := tyPointer;
+            recName := REC_NONE;
+            Result := node;
+            Exit;
           end;
 
           mmi := -1;
@@ -3269,7 +3324,7 @@ begin
       begin
         autoDeref := AllocNode(AN_DEREF);
         ASTLeft[autoDeref] := node;
-        peRec := ResolveNodeRec(autoDeref);
+        peRec := AutoDerefRec(node, autoDeref);
         { The third member kind, exactly as in the shared walker's copy: without
           it `p.PA` was refused `"PA": a pointer has no members` on the ONE
           opener that had this rule, identical on pin v404. }
@@ -6207,7 +6262,7 @@ begin
       begin
         sub := AllocNode(AN_DEREF);
         ASTLeft[sub] := node;
-        w := ResolveNodeRec(sub);
+        w := AutoDerefRec(node, sub);
         { ...AND A PROPERTY IS THE THIRD MEMBER KIND. This list is a guard built
           by enumeration, and an enumeration goes wrong by the item nobody
           listed: with field and method only, `PRec(q).PA` and `pp^.PA` printed
@@ -6457,6 +6512,16 @@ begin
           recId := ProcRetRecId[mpi];
           if (tk <> tyClass) and (tk <> tyRecord) then recId := REC_NONE;
           node := callN;
+          Continue;
+        end;
+        if UMthIsStatic[mmi] then
+        begin
+          Next;   { the method name }
+          node := ClassMethodCallOn(node, ci, mmi);
+          outTk := Procs[mpi].RetType;
+          tk := outTk;
+          recId := ProcRetRecId[mpi];
+          if (tk <> tyClass) and (tk <> tyRecord) then recId := REC_NONE;
           Continue;
         end;
         if UMthVirSlot[mmi] >= 0 then
@@ -10336,6 +10401,41 @@ begin
       kind of 0 (nothing recorded) falls through to False, keeping the old
       answer rather than inventing one. }
     Result := (SymSetElemTk[symIdx] <> 0) and OrdinalTypeBound(tkOut, wantHigh, v);
+    Exit;
+  end;
+  Result := OrdinalTypeBound(tkOut, wantHigh, v);
+end;
+
+function NodeOrdinalBound(node: Integer; wantHigh: Boolean; var v: Int64;
+                          var tkOut: TTypeKind; var eidOut: Integer): Boolean;
+{ Low/High of an ordinal that is not a plain variable -- a field, an element,
+  `p^`: its type's bounds, and nothing is evaluated.
+  bug-p-high-of-an-ordinal-field-is-minus-one }
+var sLo, sHi: Int64; lo, hi: Integer;
+begin
+  Result := False;
+  eidOut := -1;
+  tkOut := IntToTypeKind(ASTTk[node]);
+  if (not TypeIsOrdinal(tkOut)) or IsNodeArray(node) then Exit;
+  if not ((ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_INDEX) or
+          (ASTKind[node] = AN_DEREF) or (ASTKind[node] = AN_IDENT) or
+          (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL)) then Exit;
+  if (ASTKind[node] = AN_FIELD) and
+     RecFieldSubBounds(ResolveNodeRec(ASTLeft[node]),
+                       GetASTIdentName(node), sLo, sHi) then
+  begin
+    if wantHigh then v := sHi else v := sLo;
+    Result := True;
+    Exit;
+  end;
+  if tkOut <> tyBoolean then eidOut := NodeSemIdOf(node);
+  if (eidOut >= EnumTypeCount) or ((eidOut >= 0) and (EnumTypeValCount[eidOut] <= 0)) then
+    eidOut := -1;
+  if eidOut >= 0 then
+  begin
+    EnumTypeOrdRange(eidOut, lo, hi);
+    if wantHigh then v := hi else v := lo;
+    Result := True;
     Exit;
   end;
   Result := OrdinalTypeBound(tkOut, wantHigh, v);

@@ -21527,6 +21527,32 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_member_of_a_static_call26 | diff test/test_a_member_of_a_static_call.expected -
 	./$(COMPILER) test/test_a_dynamic_array_cast_of_a_function_result.pas $(TESTTMP)/test_a_dynamic_array_cast_of_a_function_result26 > /dev/null
 	$(TESTTMP)/test_a_dynamic_array_cast_of_a_function_result26 | diff test/test_a_dynamic_array_cast_of_a_function_result.expected -
+	./$(COMPILER) test/test_generic_methods_using_other_generics.pas $(TESTTMP)/test_generic_methods_using_other_generics26 > /dev/null
+	$(TESTTMP)/test_generic_methods_using_other_generics26 | diff test/test_generic_methods_using_other_generics.expected -
+	./$(COMPILER) test/test_a_generic_function_using_another_generic.pas $(TESTTMP)/test_a_generic_function_using_another_generic26 > /dev/null
+	$(TESTTMP)/test_a_generic_function_using_another_generic26 | diff test/test_a_generic_function_using_another_generic.expected -
+	./$(COMPILER) test/test_a_nested_class_as_a_class_value.pas $(TESTTMP)/test_a_nested_class_as_a_class_value26 > /dev/null
+	$(TESTTMP)/test_a_nested_class_as_a_class_value26 | diff test/test_a_nested_class_as_a_class_value.expected -
+	./$(COMPILER) test/test_val_into_any_real_destination.pas $(TESTTMP)/test_val_into_any_real_destination26 > /dev/null
+	$(TESTTMP)/test_val_into_any_real_destination26 | diff test/test_val_into_any_real_destination.expected -
+	./$(COMPILER) test/test_intrinsics_on_fields_and_pointers.pas $(TESTTMP)/test_intrinsics_on_fields_and_pointers26 > /dev/null
+	$(TESTTMP)/test_intrinsics_on_fields_and_pointers26 | diff test/test_intrinsics_on_fields_and_pointers.expected -
+	./$(COMPILER) test/test_high_and_low_of_ordinal_designators.pas $(TESTTMP)/test_high_and_low_of_ordinal_designators26 > /dev/null
+	$(TESTTMP)/test_high_and_low_of_ordinal_designators26 | diff test/test_high_and_low_of_ordinal_designators.expected -
+	./$(COMPILER) test/test_nil_default_for_every_reference_parameter.pas $(TESTTMP)/test_nil_default_for_every_reference_parameter26 > /dev/null
+	$(TESTTMP)/test_nil_default_for_every_reference_parameter26 | diff test/test_nil_default_for_every_reference_parameter.expected -
+	./$(COMPILER) test/test_nil_for_a_string_array_argument.pas $(TESTTMP)/test_nil_for_a_string_array_argument26 > /dev/null
+	$(TESTTMP)/test_nil_for_a_string_array_argument26 | diff test/test_nil_for_a_string_array_argument.expected -
+	./$(COMPILER) test/test_class_references_in_record_constants.pas $(TESTTMP)/test_class_references_in_record_constants26 > /dev/null
+	$(TESTTMP)/test_class_references_in_record_constants26 | diff test/test_class_references_in_record_constants.expected -
+	./$(COMPILER) test/test_class_methods_through_any_receiver.pas $(TESTTMP)/test_class_methods_through_any_receiver26 > /dev/null
+	$(TESTTMP)/test_class_methods_through_any_receiver26 | diff test/test_class_methods_through_any_receiver.expected -
+	./$(COMPILER) test/test_class_methods_and_classname_in_with.pas $(TESTTMP)/test_class_methods_and_classname_in_with26 > /dev/null
+	$(TESTTMP)/test_class_methods_and_classname_in_with26 | diff test/test_class_methods_and_classname_in_with.expected -
+	./$(COMPILER) test/test_for_in_over_bare_fields_of_records_and_classes.pas $(TESTTMP)/test_for_in_over_bare_fields_of_records_and_classes26 > /dev/null
+	$(TESTTMP)/test_for_in_over_bare_fields_of_records_and_classes26 | diff test/test_for_in_over_bare_fields_of_records_and_classes.expected -
+	./$(COMPILER) test/test_record_methods_on_call_and_property_results.pas $(TESTTMP)/test_record_methods_on_call_and_property_results26 > /dev/null
+	$(TESTTMP)/test_record_methods_on_call_and_property_results26 | diff test/test_record_methods_on_call_and_property_results.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -13595,7 +13595,14 @@ begin
     bug-p-an-open-array-and-a-named-dynamic-array-parameter-are-one-signature.
     The earlier reading of the same absence -- "nothing reaches here" -- was
     right about this line and wrong about why, which is the half a reader needs. }
-  if Procs[i].Params[j].IsArray then Exit;
+  { ...except one whose elements are strings: a string takes no pointer, so the
+    array does not get past TypesCompatible either
+    bug-p-a-string-array-parameter-cannot-default-to-nil }
+  if Procs[i].Params[j].IsArray then
+  begin
+    Result := ProcParamDynDepth[i * MAX_PROC_PARAMS + j] > 0;
+    Exit;
+  end;
   Result := ProcParamIsNilable(i, j);
 end;
 

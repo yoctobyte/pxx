@@ -3439,6 +3439,7 @@ const
   MAX_PENDING_PTRTARGETS  = 512;   { deferred `^T` pointee names; see PendPtr*. Overflow STOPS RECORDING rather than erroring -- a capacity limit must never manufacture a refusal, so a program past the cap degrades to the silent acceptance that was the behaviour everywhere before this list existed. }
   MAX_SPECIALIZATIONS = 256;
   MAX_GENERIC_FUNCS = 128;
+  MAX_GM_SPECS = 32;   { of one generic method }
   MAX_GENERIC_METHOD_SPECS = 256;   { see GMSpecMeth }
   { "not inside a specialization's method body". NOT -1: -1 is a real scope --
     the main program -- and is exactly the value this has to tell apart. }
@@ -4026,8 +4027,16 @@ var
     ExpandGenericMethod for why over-approximating here is the right direction.
     feature-p-generic-routines-in-a-class-body-and-in-delphi-spelling }
   GMSpecMeth : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;
-  GMSpecArg  : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;
-  GMSpecKind : array[0..MAX_GENERIC_METHOD_SPECS-1] of TTokenKind;
+  GMSpecNArg : array[0..MAX_GENERIC_METHOD_SPECS-1] of Integer;
+  GMSpecSfx  : array[0..MAX_GENERIC_METHOD_SPECS-1] of AnsiString;   { `_A_B`, what the name gains }
+  GMSpecArg  : array[0..MAX_GENERIC_METHOD_SPECS*MAX_TEMPLATE_PARAMS-1] of AnsiString;
+  GMSpecKind : array[0..MAX_GENERIC_METHOD_SPECS*MAX_TEMPLATE_PARAMS-1] of TTokenKind;
+  { the method being expanded: its parameters, and one row per specialization }
+  GMPar  : array[0..MAX_TEMPLATE_PARAMS-1] of AnsiString;
+  GMNPar : Integer;
+  GMArg  : array[0..MAX_GM_SPECS*MAX_TEMPLATE_PARAMS-1] of AnsiString;
+  GMKind : array[0..MAX_GM_SPECS*MAX_TEMPLATE_PARAMS-1] of TTokenKind;
+  GMSfx  : array[0..MAX_GM_SPECS-1] of AnsiString;
   GMSpecCount : Integer;
   GenericMethods     : array[0..MAX_GENERIC_METHODS-1] of TGenericMethod;
   { The SOURCE spelling offset of each buffered method's first token -- the

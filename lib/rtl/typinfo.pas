@@ -186,6 +186,13 @@ type
   { FPC's `TTypeKinds`, the set GetPropList filters on. }
   TTypeKinds = set of TTypeKind;
 
+const
+  tkAny = [Low(TTypeKind)..High(TTypeKind)];
+  tkMethods = [tkMethod];
+  tkProperties = tkAny - tkMethods - [tkUnknown];
+
+type
+
   { The uniform "PTypeInfo" header TypeInfo(T) now yields for anything OTHER
     than an enum type (compiler/rtti_emit.inc EmitTypeInfoHeaders) — scalars,
     strings, classes, records, and (the case this rung of the OOP corpus
@@ -334,6 +341,8 @@ type
                            ordinal's WIDTH and SIGN out of it (TypeKindSize /
                            TypeKindSigned), which is why it cannot be FPC's
                            coarser numbering: tkInteger spans 1, 2 and 4 bytes. }
+    function GetName: string;
+    property Name: string read GetName;
   end;
   PPropInfo = ^TPropInfo;
 
@@ -691,6 +700,11 @@ implementation
   against the wrong one — see feature-lib-pyexec / the same-named-class collision
   Track A ticket. typinfo needed sysutils for this ONE case-insensitive compare
   in GetEnumValue; nothing else. }
+function TPropInfo.GetName: string;
+begin
+  Result := NamePtr^;
+end;
+
 function TiCompareText(const a, b: string): Integer;
 var i, n: Integer; ca, cb: Char;
 begin

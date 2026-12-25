@@ -2124,51 +2124,6 @@ begin
       Integer(Syms[contSym].ConstVal));
 end;
 
-{ for x in <implicit-Self array/string field> — same desugar as
-  ParseForInVarAST, but the container is an AN_FIELD over Self rather than a
-  plain symbol. Reached when an unqualified for-in source resolves to a field of
-  the enclosing method's class (FindSym missed it). v1 covers dyn/static array
-  and string fields; set / GetEnumerator container forms are not yet reachable
-  through an unqualified field. }
-function ParseForInFieldAST(varIdx, selfSym, fldIdx, fOff, fLen: Integer): Integer;
-var
-  bodyNode, elemTk, staticLen, staticLo: Integer;
-  contTk: TTypeKind;
-  isString, isStaticArr, isArr: Boolean;
-begin
-  contTk := IntToTypeKind(UFldTk[fldIdx]);
-  isArr := UFldIsArray[fldIdx];
-  staticLen := UFldArrLen[fldIdx];
-  isStaticArr := isArr and (staticLen >= 0);
-  isString := (not isArr) and TypeIsAnyString(contTk);   { see ParseForInVarAST's note }
-  staticLo := 0;
-  if isStaticArr and (UFldArrNDims[fldIdx] <= 1) then
-    staticLo := UFldArrDimLo[fldIdx * MAX_ARR_DIMS];
-
-  if isString then elemTk := Ord(tyChar)
-  else if isArr then elemTk := UFldTk[fldIdx]
-  else begin Error('for-in: implicit-Self field is not a string or array'); elemTk := Ord(tyInteger); end;
-
-  { Inline `for var x in SelfArrayField`: backfill x's type before the body is
-    parsed (feature-inline-loop-var-rio). A record-element field array has no
-    element-record lookup wired here (unlike the plain-var path's
-    Syms[].ElemRecName) -- reject explicitly rather than silently leave the
-    loop var's RecName unset. }
-  if Syms[varIdx].TypeKind = tyAuto then
-  begin
-    if IntToTypeKind(elemTk) = tyRecord then
-      Error('for var .. in <implicit-Self record-array field>: inline loop variable not yet supported here — declare the variable explicitly (feature-inline-loop-var-rio)');
-    Syms[varIdx].TypeKind := IntToTypeKind(elemTk);
-    SymSyncTypeRef(varIdx);
-  end;
-
-  Expect(tkDo, 'do');
-  bodyNode := ParseStatementAST;
-
-  Result := BuildForInArrayLoop(varIdx, 1, -1, selfSym, fOff, fLen, -1, contTk,
-    isString, isStaticArr, isArr, staticLen, elemTk, bodyNode, 1, staticLo);
-end;
-
 { for x in <qualified member-access lvalue> — e.g. `for it in Player.Inventory`,
   where the source is an already-parsed lvalue node (AN_FIELD / AN_IDENT) rather
   than a bare name. Classifies the node's array/string metadata from the symbol
@@ -4750,11 +4705,10 @@ begin
         fldIdx := FindUField(selfClassCi, CurTok.SVal);
         if fldIdx >= 0 then
         begin
-          selfSym := Procs[CurProc].Params[0].SymIdx;
-          fldTokIdx := TokPos - 1;
+          { the same node `Self.Items` gives
+            bug-p-for-in-over-a-bare-array-field-in-a-record-method-reads-a-wrong-address }
           Next;
-          Result := ParseForInFieldAST(varIdx, selfSym, fldIdx,
-                      Tokens[fldTokIdx].SOffset, Tokens[fldTokIdx].SLen);
+          Result := ParseForInNodeAST(varIdx, ParseLValueAST(-1, TokPos - 2));
           Exit;
         end;
       end;
@@ -5543,11 +5497,13 @@ begin
       tailSeq := newSeq;
       trValTmp := -1;
       if TypeIsOrdinal(trTk) and (trTk <> tyUInt64) and (TypeSlotSize(trTk) < 8) then
-        trValTmp := AllocVar('', tyInt64);
+        trValTmp := AllocVar('', tyInt64)
+      else if trTk = tySingle then
+        trValTmp := AllocVar('', tyDouble);
       if trValTmp >= 0 then
         callNode := GenMakeCall6(procVal, Procs[procVal].RetType,
                                  GenMakeIdent(trTmpSym, tyAnsiString),
-                                 GenMakeIdent(trValTmp, tyInt64),
+                                 GenMakeIdent(trValTmp, Syms[trValTmp].TypeKind),
                                  GenMakeIdent(trCodeSym, tyInteger), -1, -1, -1)
       else
         callNode := GenMakeCall6(procVal, Procs[procVal].RetType,
@@ -5559,7 +5515,7 @@ begin
       if trValTmp >= 0 then
       begin
         trIdent := AllocNode(AN_IDENT);
-        ASTIVal[trIdent] := trValTmp; ASTTk[trIdent] := Ord(tyInt64);
+        ASTIVal[trIdent] := trValTmp; ASTTk[trIdent] := Ord(Syms[trValTmp].TypeKind);
         trAsn := AllocNode(AN_ASSIGN);
         ASTLeft[trAsn] := destNode; ASTRight[trAsn] := trIdent;
         newSeq := GenMakeSeq(trAsn, -1);
@@ -10302,8 +10258,10 @@ begin
         end;
         Expect(tkRParen, ')');
 
-        if (idx >= 0) and TypeIsFloat(Syms[idx].TypeKind) then procIdx := FindProc('ValFloat')
-        else if (idx >= 0) and (Syms[idx].TypeKind = tyUInt64) then
+        { the destination's own type, not its root variable's: `r.D`, `p^`, a field
+          of Self  bug-p-val-into-a-real-field-stores-an-integer }
+        if TypeIsFloat(IntToTypeKind(ASTTk[valNode])) then procIdx := FindProc('ValFloat')
+        else if IntToTypeKind(ASTTk[valNode]) = tyUInt64 then
           { QWord destination: the unsigned, RANGE-CHECKED variant — the Int64
             Val cannot know its caller's signedness (tint642 testqwordstr). }
           procIdx := FindProc('ValQWord')

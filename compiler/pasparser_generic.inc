@@ -6764,6 +6764,8 @@ end;
   A `while` over a count that the loop body can GROW, deliberately: parsing one
   concrete body can register another specialization -- a generic routine that
   calls a second one -- and a `for` snapshots the bound. }
+function EmitQueuedNestedSpecs(at: Integer; needsTypeKeyword: Boolean): Boolean; forward;
+
 procedure FlushPendingFuncSpecializations;
 var p, q: Integer;
 begin
@@ -6782,6 +6784,31 @@ begin
       TokPos-1 — so step back, splice in front of it, and the `Next` below reads
       the first spliced token. When ParseSubroutine finishes, CurTok is back on
       the token it was holding, which is what the caller expects. }
+    { `TList<T>` in the header or body is a type of its own, declared first
+      bug-p-a-generic-routine-cannot-name-another-generic-of-its-parameter }
+    NSpecCount := 0;
+    ScanRangeForNestedSpecs(GenericFuncs[PendFuncGfi[p]].TokStart,
+                            GenericFuncs[PendFuncGfi[p]].TokCount, PendFuncName[p]);
+    if NSpecCount > 0 then
+      if EmitQueuedNestedSpecs(TokPos - 1, True) then
+      begin
+        Dec(TokPos);
+        Next;
+        while (CurTok.Kind = tkType) or (CurTok.Kind = tkProcedure) or (CurTok.Kind = tkFunction) or
+              (CurTok.Kind = tkClass) or
+              ((CurTok.Kind = tkIdent) and
+               (CaseEqual(CurTok.SVal, 'constructor') or CaseEqual(CurTok.SVal, 'destructor'))) do
+          if CurTok.Kind = tkType then ParseTypeSection else ParseSubroutine;
+        { parsing them replaced the substitution set }
+        SpecializeTemplateName := GenericFuncs[PendFuncGfi[p]].Name;
+        SpecSubCount := PendFuncNSub[p];
+        for q := 0 to SpecSubCount - 1 do
+        begin
+          SpecSubNames[q]  := PendFuncSubNm[p * MAX_TEMPLATE_PARAMS + q];
+          SpecSubValues[q] := PendFuncSubVal[p * MAX_TEMPLATE_PARAMS + q];
+          SpecSubKinds[q]  := PendFuncSubKd[p * MAX_TEMPLATE_PARAMS + q];
+        end;
+      end;
     Dec(TokPos);
     NoteGFSpecBodyUnit(PendFuncName[p], GenericFuncUnitIdx[PendFuncGfi[p]]);
     SpecializeStream(GenericFuncs[PendFuncGfi[p]].TokStart,
@@ -6840,14 +6867,16 @@ function TokGenericParamGt(at: Integer): Integer;
   A CONSTRAINT (`<T: class>`) is inside the group and is skipped with it: pxx
   does not check constraints, and refusing to PARSE one would turn an unchecked
   rule into a syntax error, which is the worse of the two answers. }
-var j: Integer;
+var j: Integer; constr: Boolean;
 begin
   TokGenericParamGt := -1;
   j := at + 1;
+  constr := False;
   while j < TokCount do
   begin
     if Tokens[j].Kind = tkGt then begin TokGenericParamGt := j; Exit; end;
-    if (Tokens[j].Kind = tkSemicolon) or (Tokens[j].Kind = tkLParen) or
+    if Tokens[j].Kind = tkColon then constr := True;
+    if ((Tokens[j].Kind = tkSemicolon) and not constr) or (Tokens[j].Kind = tkLParen) or
        (Tokens[j].Kind = tkBegin) or (Tokens[j].Kind = tkEOF) then Exit;
     Inc(j);
   end;
@@ -6990,22 +7019,72 @@ begin
   if (GenericKwAt > 0) and IsGenericKwTok(GenericKwAt - 1) then Dec(GenericKwAt);
 end;
 
-procedure SetGenericRoutineSubs(const templateName, paramName, concreteName: AnsiString;
-                                concreteKind: TTokenKind);
-{ The one-parameter substitution set, loaded directly rather than through
-  SetSpecSubs -- which is keyed on a TEMPLATE ROW, and a generic ROUTINE has no
-  row: it is a token range, not a type. SpecSubShadowed is cleared explicitly
-  because it ACCUMULATES across the streams of one class template, so a finding
-  from the last class specialization would otherwise be read as this routine's. }
+procedure SetGenericRoutineSubs(const templateName: AnsiString; row: Integer);
+{ The substitution set of the generic method being expanded for its
+  specialization `row`, loaded directly rather than through SetSpecSubs -- which
+  is keyed on a TEMPLATE ROW, and a generic ROUTINE has no row: it is a token
+  range, not a type. SpecSubShadowed is cleared explicitly because it
+  ACCUMULATES across the streams of one class template, so a finding from the
+  last class specialization would otherwise be read as this routine's. }
 var k: Integer;
 begin
   SpecializeTemplateName := templateName;
-  SpecSubCount := 1;
-  SpecSubNames[0]  := paramName;
-  SpecSubValues[0] := concreteName;
-  SpecSubKinds[0]  := concreteKind;
+  SpecSubCount := GMNPar;
+  for k := 0 to GMNPar - 1 do
+  begin
+    SpecSubNames[k]  := GMPar[k];
+    SpecSubValues[k] := GMArg[row * MAX_TEMPLATE_PARAMS + k];
+    SpecSubKinds[k]  := GMKind[row * MAX_TEMPLATE_PARAMS + k];
+  end;
   for k := 0 to MAX_TEMPLATE_PARAMS - 1 do SpecSubShadowed[k] := False;
   SpecSubShadowValid := False;
+end;
+
+function GenParamCount(lt, gt: Integer; keep: Boolean): Integer;
+{ How many type parameters `<T: class; U, V>` between lt and gt declares; keep
+  stores the names in GMPar. }
+var i, n: Integer; wantName, constr: Boolean;
+begin
+  n := 0; wantName := True; constr := False;
+  for i := lt + 1 to gt - 1 do
+    if Tokens[i].Kind = tkColon then constr := True
+    else if Tokens[i].Kind = tkSemicolon then begin constr := False; wantName := True; end
+    else if Tokens[i].Kind = tkComma then wantName := not constr
+    else if wantName and (Tokens[i].Kind = tkIdent) and (not constr) then
+    begin
+      if keep then
+      begin
+        if n >= MAX_TEMPLATE_PARAMS then Error('too many generic type parameters');
+        GMPar[n] := GetTokenStr(i);
+      end;
+      Inc(n);
+      wantName := False;
+    end;
+  GenParamCount := n;
+end;
+
+function GenUseGroupEnd(lt: Integer; var n: Integer): Integer;
+{ `<A, B>` at a use: the index of its `>` and the number of arguments, or -1. }
+var j: Integer;
+begin
+  GenUseGroupEnd := -1;
+  n := 0;
+  j := lt + 1;
+  while (j + 1 < TokCount) and IsConcreteTypeArgKind(Tokens[j].Kind) do
+  begin
+    Inc(n);
+    if Tokens[j + 1].Kind = tkGt then begin GenUseGroupEnd := j + 1; Exit; end;
+    if Tokens[j + 1].Kind <> tkComma then Exit;
+    j := j + 2;
+  end;
+end;
+
+function GenUseSuffix(lt, n: Integer): AnsiString;
+var k: Integer; r: AnsiString;
+begin
+  r := '';
+  for k := 0 to n - 1 do r := r + '_' + GetTokenStr(lt + 1 + 2 * k);
+  GenUseSuffix := r;
 end;
 
 procedure ParseGenericFunctionDef;
@@ -7196,7 +7275,7 @@ begin
   SpecializeInlineGenericFuncUses(gfi);
 end;
 
-procedure ExpandGenericMethod(startIdx, ltIdx: Integer);
+procedure ExpandGenericMethodOf(const cls: AnsiString; startIdx, ltIdx: Integer; prereqsOnly: Boolean);
 { A generic METHOD, rewritten in the token stream into one ORDINARY method per
   concrete type argument the program actually uses -- before the class-body
   parser sees any of it.
@@ -7230,28 +7309,28 @@ procedure ExpandGenericMethod(startIdx, ltIdx: Integer);
   AdjustPass2Spans is a no-op outside the body pass. So that shape is left
   entirely alone and still reports the old parse error rather than being half
   rewritten. tgenfunc7 and tgenfunc9 are that shape and stay skipped.
-  feature-p-generic-routines-in-a-class-body-and-in-delphi-spelling }
-const MAX_GM_SPECS = 32;
-      MAX_GM_USES  = 128;
+  feature-p-generic-routines-in-a-class-body-and-in-delphi-spelling
+
+  prereqsOnly edits nothing: it queues, as nested specializations, every
+  `TList<T>` the signature or body of a specialization names, so that they are
+  declared ahead of the class.
+  bug-p-a-generic-routine-cannot-name-another-generic-of-its-parameter }
+const MAX_GM_USES  = 128;
 var
-  mname, cls, sn, tparam: AnsiString;
-  gtIdx, declEnd, i, j, k, n, u, nSpec, nUse, removeFrom: Integer;
+  mname, sn, sfx: AnsiString;
+  gtIdx, declEnd, i, j, k, n, u, q, gEnd, nSpec, nUse, removeFrom: Integer;
   implStart, implNameIdx, implGt, implEnd, implRemove: Integer;
   declTS, declTC, implTS, implTC: Integer;
-  specArg: array[0..MAX_GM_SPECS-1] of AnsiString;
-  specKind: array[0..MAX_GM_SPECS-1] of TTokenKind;
   useName: array[0..MAX_GM_USES-1] of Integer;
   useKw: array[0..MAX_GM_USES-1] of Boolean;
   useSpec: array[0..MAX_GM_USES-1] of Integer;
   seen, ok: Boolean;
 begin
-  if ParsingClassBodyCi < 0 then Error('a generic method outside a class body');
   mname := GetTokenStr(ltIdx - 1);
-  cls   := GetTokenStrFromRaw(UClsNOff[ParsingClassBodyCi], UClsNLen[ParsingClassBodyCi]);
   gtIdx := TokGenericParamGt(ltIdx);
   if gtIdx < 0 then Error('unterminated type parameter list on ' + mname);
   if Tokens[ltIdx + 1].Kind <> tkIdent then Error('expected generic type parameter');
-  tparam := GetTokenStr(ltIdx + 1);
+  GMNPar := GenParamCount(ltIdx, gtIdx, True);
   declEnd := TokHeaderSemi(gtIdx);
   if declEnd < 0 then Error('unterminated declaration of ' + mname);
 
@@ -7269,7 +7348,8 @@ begin
        (Tokens[i + 1].Kind = tkIdent) and TokenCaseEqual(i + 1, cls) and
        (Tokens[i + 2].Kind = tkDot) and
        (Tokens[i + 3].Kind = tkIdent) and TokenCaseEqual(i + 3, mname) and
-       (Tokens[i + 4].Kind = tkLt) then
+       (Tokens[i + 4].Kind = tkLt) and
+       (GenParamCount(i + 4, TokGenericParamGt(i + 4), False) = GMNPar) then
     begin
       implStart := i;
       if (i > 0) and (Tokens[i - 1].Kind = tkClass) then implStart := i - 1;
@@ -7277,6 +7357,7 @@ begin
     end;
     Inc(j);
   end;
+  if (implStart < 0) and prereqsOnly then Exit;
   if implStart < 0 then
     Error('no definition found for generic method ' + cls + '.' + mname);
   implGt := TokGenericParamGt(implNameIdx + 1);
@@ -7299,7 +7380,7 @@ begin
   begin
     if (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, mname) and
        (Tokens[i + 1].Kind = tkLt) and
-       IsConcreteTypeArgKind(Tokens[i + 2].Kind) and (Tokens[i + 3].Kind = tkGt) and
+       (GenUseGroupEnd(i + 1, n) >= 0) and (n = GMNPar) and
        not ((i >= 3) and (Tokens[i - 1].Kind = tkDot) and
             (Tokens[i - 2].Kind = tkIdent) and
             ((Tokens[i - 3].Kind = tkFunction) or (Tokens[i - 3].Kind = tkProcedure))) then
@@ -7311,18 +7392,23 @@ begin
       if ok then
       begin
         if nUse >= MAX_GM_USES then Error('too many uses of generic method ' + mname);
+        sfx := GenUseSuffix(i + 1, GMNPar);
         seen := False; k := 0;
         while k < nSpec do
         begin
-          if CaseEqual(specArg[k], GetTokenStr(i + 2)) then begin seen := True; Break; end;
+          if CaseEqual(GMSfx[k], sfx) then begin seen := True; Break; end;
           Inc(k);
         end;
         if not seen then
         begin
           if nSpec >= MAX_GM_SPECS then Error('too many specializations of ' + mname);
           k := nSpec;
-          specArg[k]  := GetTokenStr(i + 2);
-          specKind[k] := Tokens[i + 2].Kind;
+          GMSfx[k] := sfx;
+          for q := 0 to GMNPar - 1 do
+          begin
+            GMArg[k * MAX_TEMPLATE_PARAMS + q]  := GetTokenStr(i + 2 + 2 * q);
+            GMKind[k * MAX_TEMPLATE_PARAMS + q] := Tokens[i + 2 + 2 * q].Kind;
+          end;
           Inc(nSpec);
         end;
         useName[nUse] := i;
@@ -7353,16 +7439,20 @@ begin
     k := 0;
     while k < GMSpecCount do
     begin
-      if CaseEqual(GMSpecMeth[k], mname) and (nSpec < MAX_GM_SPECS) then
+      if CaseEqual(GMSpecMeth[k], mname) and (GMSpecNArg[k] = GMNPar) and (nSpec < MAX_GM_SPECS) then
       begin
-        specArg[nSpec]  := GMSpecArg[k];
-        specKind[nSpec] := GMSpecKind[k];
+        GMSfx[nSpec] := GMSpecSfx[k];
+        for q := 0 to GMNPar - 1 do
+        begin
+          GMArg[nSpec * MAX_TEMPLATE_PARAMS + q]  := GMSpecArg[k * MAX_TEMPLATE_PARAMS + q];
+          GMKind[nSpec * MAX_TEMPLATE_PARAMS + q] := GMSpecKind[k * MAX_TEMPLATE_PARAMS + q];
+        end;
         Inc(nSpec);
       end;
       Inc(k);
     end;
   end
-  else
+  else if not prereqsOnly then
   begin
     k := 0;
     while k < nSpec do
@@ -7370,13 +7460,19 @@ begin
       if GMSpecCount < MAX_GENERIC_METHOD_SPECS then
       begin
         GMSpecMeth[GMSpecCount] := mname;
-        GMSpecArg[GMSpecCount]  := specArg[k];
-        GMSpecKind[GMSpecCount] := specKind[k];
+        GMSpecNArg[GMSpecCount] := GMNPar;
+        GMSpecSfx[GMSpecCount]  := GMSfx[k];
+        for q := 0 to GMNPar - 1 do
+        begin
+          GMSpecArg[GMSpecCount * MAX_TEMPLATE_PARAMS + q]  := GMArg[k * MAX_TEMPLATE_PARAMS + q];
+          GMSpecKind[GMSpecCount * MAX_TEMPLATE_PARAMS + q] := GMKind[k * MAX_TEMPLATE_PARAMS + q];
+        end;
         Inc(GMSpecCount);
       end;
       Inc(k);
     end;
   end;
+  if (nSpec = 0) and prereqsOnly then Exit;
   if nSpec = 0 then
   begin
     { NOTHING ASKS FOR IT -- SO EMIT NOTHING, WHICH MEANS ERASING THE
@@ -7434,7 +7530,7 @@ begin
   u := 0;
   while u < nUse do
   begin
-    if (useName[u] > startIdx) and (useName[u] <= implEnd) then Exit;
+    if (useName[u] > startIdx) and (useName[u] <= implEnd) and not prereqsOnly then Exit;
     Inc(u);
   end;
 
@@ -7458,6 +7554,18 @@ begin
   for i := implGt + 1 to implEnd do CaptureTemplateTokenFrom(i);
   implTC := TemplateTokenCount - implTS;
 
+  if prereqsOnly then
+  begin
+    for k := 0 to nSpec - 1 do
+    begin
+      SetGenericRoutineSubs(mname, k);
+      ScanRangeForNestedSpecs(declTS, declTC, mname + GMSfx[k]);
+      ScanRangeForNestedSpecs(implTS, implTC, mname + GMSfx[k]);
+    end;
+    TemplateTokenCount := declTS;
+    Exit;
+  end;
+
   { Descending, so no edit invalidates an index a later edit still needs. }
   u := nUse - 1;
   while u >= 0 do
@@ -7469,7 +7577,7 @@ begin
       Dec(u);
       Continue;
     end;
-    sn := mname + '_' + specArg[useSpec[u]];
+    sn := mname + GMSfx[useSpec[u]];
     Tokens[useName[u]].Kind := tkIdent;
     Tokens[useName[u]].IVal := 0;
     Tokens[useName[u]].SOffset := TokCharsAppend(sn);
@@ -7481,7 +7589,7 @@ begin
       and which SpecializeToBuffer already clears for every token it rewrites. }
     TokSrcOff[useName[u]] := 0;
     TokSrcLen[useName[u]] := 0;
-    RemoveTokens(useName[u] + 1, 3);                   { `<` C `>` }
+    RemoveTokens(useName[u] + 1, 1 + 2 * GMNPar);      { `<` A, B `>` }
     if useKw[u] then RemoveTokens(useName[u] - 1, 1);  { the `specialize` keyword }
     Dec(u);
   end;
@@ -7491,8 +7599,8 @@ begin
   k := nSpec - 1;
   while k >= 0 do
   begin
-    SetGenericRoutineSubs(mname, tparam, specArg[k], specKind[k]);
-    n := SpecializeStreamAt(implTS, implTC, mname + '_' + specArg[k], implRemove);
+    SetGenericRoutineSubs(mname, k);
+    n := SpecializeStreamAt(implTS, implTC, mname + GMSfx[k], implRemove);
     if n < 0 then Error('generic method splice');
     Dec(k);
   end;
@@ -7502,8 +7610,8 @@ begin
   k := nSpec - 1;
   while k >= 0 do
   begin
-    SetGenericRoutineSubs(mname, tparam, specArg[k], specKind[k]);
-    n := SpecializeStreamAt(declTS, declTC, mname + '_' + specArg[k], removeFrom);
+    SetGenericRoutineSubs(mname, k);
+    n := SpecializeStreamAt(declTS, declTC, mname + GMSfx[k], removeFrom);
     if n < 0 then Error('generic method splice');
     Dec(k);
   end;
@@ -7511,6 +7619,60 @@ begin
   { Re-read the member from the first token just written. }
   TokPos := removeFrom;
   Next;
+end;
+
+procedure ExpandGenericMethod(startIdx, ltIdx: Integer);
+begin
+  if ParsingClassBodyCi < 0 then Error('a generic method outside a class body');
+  ExpandGenericMethodOf(GetTokenStrFromRaw(UClsNOff[ParsingClassBodyCi], UClsNLen[ParsingClassBodyCi]),
+                        startIdx, ltIdx, False);
+end;
+
+function EmitQueuedNestedSpecs(at: Integer; needsTypeKeyword: Boolean): Boolean;
+{ Declare the queued nested specializations at `at`, each once. }
+var k, nIns: Integer;
+begin
+  BeginPrereqs;
+  for k := 0 to NSpecCount - 1 do
+    if not LateSpecEmittedName(NSpecName[k]) then
+    begin
+      EmitSpecDecl(NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
+      if LateSpecEmittedCount < MAX_SPECIALIZATIONS then
+      begin
+        LateSpecEmitted[LateSpecEmittedCount] := NSpecName[k];
+        Inc(LateSpecEmittedCount);
+      end;
+    end;
+  NSpecCount := 0;
+  FlushPrereqs(at, needsTypeKeyword, nIns);
+  EmitQueuedNestedSpecs := nIns > 0;
+end;
+
+function DeclareGenMethodPrereqs(nameIdx: Integer): Boolean;
+{ nameIdx is the name of a `TFoo = class` in a type section. Declares ahead of it
+  the generic types its generic methods will need; True when it did, and the
+  section has to go on from nameIdx again. }
+var i, lt, dEnd: Integer;
+begin
+  DeclareGenMethodPrereqs := False;
+  dEnd := DGenDeclEnd(nameIdx);
+  NSpecCount := 0;
+  i := nameIdx + 3;
+  while i < dEnd do
+  begin
+    if ((Tokens[i].Kind = tkFunction) or (Tokens[i].Kind = tkProcedure)) and
+       (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLt) then
+    begin
+      lt := i + 2;
+      if Tokens[i - 1].Kind = tkClass then
+        ExpandGenericMethodOf(GetTokenStr(nameIdx), i - 1, lt, True)
+      else
+        ExpandGenericMethodOf(GetTokenStr(nameIdx), i, lt, True);
+      i := lt;
+    end;
+    Inc(i);
+  end;
+  if NSpecCount > 0 then DeclareGenMethodPrereqs := EmitQueuedNestedSpecs(nameIdx, False);
 end;
 
 procedure SpecializeImportedGenericMethodUses;
@@ -7556,7 +7718,7 @@ procedure SpecializeImportedGenericMethodUses;
   from the template for the same reason.
 
   Descending, so a removal cannot invalidate an index still to be visited. }
-var i, k: Integer;
+var i, k, n: Integer;
     nm, sn: AnsiString;
     kwAt: Boolean;
 begin
@@ -7566,8 +7728,7 @@ begin
   begin
     if (Tokens[i].Kind = tkIdent) and
        (Tokens[i + 1].Kind = tkLt) and
-       IsConcreteTypeArgKind(Tokens[i + 2].Kind) and
-       (Tokens[i + 3].Kind = tkGt) and
+       (GenUseGroupEnd(i + 1, n) >= 0) and
        not ((i >= 3) and (Tokens[i - 1].Kind = tkDot) and
             (Tokens[i - 2].Kind = tkIdent) and
             ((Tokens[i - 3].Kind = tkFunction) or
@@ -7581,13 +7742,14 @@ begin
       if (Tokens[i - 1].Kind = tkDot) or kwAt then
       begin
         nm := GetTokenStr(i);
+        sn := GenUseSuffix(i + 1, n);
         k := 0;
         while k < GMSpecCount do
         begin
           if CaseEqual(GMSpecMeth[k], nm) and
-             CaseEqual(GMSpecArg[k], GetTokenStr(i + 2)) then
+             (GMSpecNArg[k] = n) and CaseEqual(GMSpecSfx[k], sn) then
           begin
-            sn := nm + '_' + GMSpecArg[k];
+            sn := nm + GMSpecSfx[k];
             Tokens[i].Kind := tkIdent;
             Tokens[i].IVal := 0;
             Tokens[i].SOffset := TokCharsAppend(sn);
@@ -7596,7 +7758,7 @@ begin
               describes it -- same clearing the in-place rewrite does. }
             TokSrcOff[i] := 0;
             TokSrcLen[i] := 0;
-            RemoveTokens(i + 1, 3);                 { `<` C `>` }
+            RemoveTokens(i + 1, 1 + 2 * n);         { `<` A, B `>` }
             if kwAt then RemoveTokens(i - 1, 1);    { the `specialize` keyword }
             Break;
           end;

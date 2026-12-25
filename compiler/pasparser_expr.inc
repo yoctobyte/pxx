@@ -2021,6 +2021,11 @@ begin
             else CheckMethodCallArity(mpi);
             node := mcallNode;
           end
+          else if (mmi >= 0) and (mci >= 0) and UMthIsStatic[mmi] and (not isNilPy) then
+          begin
+            Next;   { the method name }
+            node := ClassMethodCallOn(node, mci, mmi);
+          end
           else if mmi >= 0 then
           begin
             { `(expr).M(args)` on a non-interface class/record value (e.g.
@@ -6677,8 +6682,9 @@ begin
           ASTIVal[CurASTNode] := ndrLo + ndrSpan - 1;
           ASTTk[CurASTNode] := Ord(tyInteger);
         end
-        else if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
-                TryOrdinalVarBound(idx, True, hlBoundV, hlBoundTk, hlBoundEid) then
+        else if ((idx >= 0) and (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
+                TryOrdinalVarBound(idx, True, hlBoundV, hlBoundTk, hlBoundEid)) or
+                NodeOrdinalBound(valNode, True, hlBoundV, hlBoundTk, hlBoundEid) then
         begin
           { High of an ordinal VARIABLE is its type's upper bound. Without this
             arm it fell into the Length-1 fallback below and answered -1 for
@@ -6892,14 +6898,14 @@ begin
         { a dynamic array inside something: `Low(v[2])` }
         else if (ASTKind[valNode] <> AN_IDENT) and (NodeDynDepth(valNode) > 0) then
           ASTIVal[CurASTNode] := 0
-        else if (idx >= 0) and Syms[idx].IsArray and ((Syms[idx].Kind <> skParam) or SymFixedArrParam[idx]) and
+        else if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) and Syms[idx].IsArray and ((Syms[idx].Kind <> skParam) or SymFixedArrParam[idx]) and
            (SymArrNDims[idx] <= 1) then
         begin
           ASTIVal[CurASTNode] := Syms[idx].ConstVal;
           StampArrIdxType(CurASTNode, SymArrIdxTk[idx], SymArrIdxEnumId[idx]);
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         end
-        else if (idx >= 0) and Syms[idx].IsArray and
+        else if (idx >= 0) and (ASTKind[valNode] = AN_IDENT) and Syms[idx].IsArray and
                 (SymArrNDims[idx] >= 2) then
         begin
           { Low of a whole multi-dim static array = the FIRST dimension's lower
@@ -6911,8 +6917,9 @@ begin
         else if DerefPtrArrayInfo(valNode, dpaCount, dpaLo, dpaFlat) then
           { `Low(p^)`: the pointee's declared lower bound. }
           ASTIVal[CurASTNode] := dpaLo
-        else if (ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
-                TryOrdinalVarBound(idx, False, hlBoundV, hlBoundTk, hlBoundEid) then
+        else if ((ASTKind[valNode] = AN_IDENT) and (ASTIVal[valNode] = idx) and
+                TryOrdinalVarBound(idx, False, hlBoundV, hlBoundTk, hlBoundEid)) or
+                NodeOrdinalBound(valNode, False, hlBoundV, hlBoundTk, hlBoundEid) then
         begin
           { Low of an ordinal VARIABLE is its type's lower bound; the `else 0`
             below answered 0 for Integer, SmallInt and every named subrange.

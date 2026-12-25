@@ -129,6 +129,7 @@ function ParamIsVarRecArrayAt(procIdx, argNo: Integer): Boolean; forward;
 function ParamIsOpenArrayScalar(procIdx, argNo: Integer): Boolean; forward;
 function ProcValueCalled(node: Integer): Integer; forward;   { pasparser_call.inc }
 function ParamWantsProcValue(pi, slot: Integer): Boolean; forward;
+function ClassMethodCallOn(recv, ci, mmi: Integer): Integer; forward;
 function CallResultSuffixed(node, pi: Integer): Integer; forward;   { pasparser_lval.inc }
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer; forward;

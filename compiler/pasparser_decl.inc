@@ -2660,6 +2660,15 @@ var kind, aux: Integer; val: Int64;
 begin
   aux := 0;
   if dynNode >= 0 then begin kind := 10; val := dynNode; end
+  else if (fTk = tyPointer) and (CurTok.Kind = tkIdent) and (FindSym(CurTok.SVal) < 0) and
+          (FindUClass(CurTok.SVal) >= 0) then
+  begin
+    { `Cls: TCircle`, a class reference
+      bug-p-a-class-reference-field-of-a-record-constant-is-refused }
+    if isLocal then kind := 5 else kind := 8;
+    val := FindUClass(CurTok.SVal);
+    Next;
+  end
   else if not TryParseInitValForm(fTk, fPtrElemTk, kind, val, aux) then
   begin
     kind := 0; aux := 0;
@@ -4412,6 +4421,14 @@ begin
         Error('a string parameter''s default must be a string literal');
     until not Eat(tkPlus);
     isStr := True;
+  end
+  else if (paramTk = tyAnsiString) and (CurTok.Kind = tkNil) then
+  begin
+    { a dynamic array of strings, whose kind here is its element's: no value is
+      nil for it and for a string alike
+      bug-p-a-string-array-parameter-cannot-default-to-nil }
+    Next;
+    Exit;
   end
   else if CurTok.Kind = tkString then
   begin
@@ -9024,6 +9041,14 @@ begin
           re-emitted, or it was an exact re-statement of a specialization that
           another deferral had already queued. }
         if ParseSpecialization(tname) then Continue;
+      { a generic method's own `TList<T>` is declared ahead of the class }
+      if (CurTok.Kind = tkClass) and (TokPos >= 3) and (Tokens[TokPos - 2].Kind = tkEq) then
+        if DeclareGenMethodPrereqs(TokPos - 3) then
+        begin
+          TokPos := TokPos - 3;
+          Next;
+          Continue;
+        end;
       { `T = type Base` -- the DISTINCT-TYPE declaration, the standard Pascal
         strong-typedef idiom. FPC's `type` keyword here says "layout-identical to
         Base, a DIFFERENT type for overload resolution, var-parameter matching
