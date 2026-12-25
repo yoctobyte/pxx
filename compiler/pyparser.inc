@@ -22144,10 +22144,31 @@ var argsHead, lastArg, argNode, n, i, nc: Integer;
     armN, condN, pairN, tern, unboxArg, unboxCall, dynArm: Integer;
     cands: array[0..MAX_FCALL_CANDS - 1] of Integer;
     sigs: array[0..MAX_FCALL_CANDS - 1] of Integer;
-    c, fi: Integer;
+    c, fi, depth: Integer;
     kwNamesSym, kwValsSym, kwLit, kwDictSym: Integer;
     kwName: AnsiString;
 begin
+  { `m.__wrapped__(*args)`: how many arguments there are shows at run time, and
+    the by-name dispatcher takes them as a list. It finds a field as well as a
+    method. Without this one class with a field of that name, in any module,
+    made every such call an error. }
+  i := TokPos;
+  depth := 0;
+  while (i < TokCount) and (Tokens[i].Kind <> tkEOF) do
+  begin
+    case Tokens[i].Kind of
+      tkLParen, tkLBrack, tkBegin: Inc(depth);
+      tkRParen, tkRBrack, tkEnd: begin Dec(depth); if depth < 0 then Break; end;
+      tkStar:
+        if (depth = 0) and (Tokens[i - 1].Kind in [tkLParen, tkComma]) and (Tokens[i + 1].Kind <> tkStar) then
+        begin
+          Result := PyMakeDynMethCall(baseNode, fname);
+          Exit;
+        end;
+    end;
+    Inc(i);
+  end;
+
   { every class that declares this name as a CALLABLE field — a recorded
     procedural signature, or a variant slot (a plain class's Callable field) }
   nc := 0;
@@ -22180,10 +22201,7 @@ begin
       it: the mapping merges into a hoisted TPyDict (pydict_merge_any takes any
       mapping, not only a literal) and its keylist/vallist EXTEND the two lists,
       so source order is preserved and pyvar_callv_kw sees CPython's later-wins.
-      `*iterable` here is REFUSED by name below rather than accepted: the
-      positional half would need an expansion dispatcher through a field value
-      that does not exist yet, and a silently dropped argument is the failure
-      this whole path exists to avoid. }
+      A call with `*iterable` left at the top of this routine. }
     if isNilPy and (CurTok.Kind = tkStar) and (TokPos < TokCount) and
        (Tokens[TokPos].Kind = tkStar) then
     begin
@@ -22204,12 +22222,6 @@ begin
       if CurTok.Kind = tkComma then Next else Break;
       Continue;
     end;
-    if isNilPy and (CurTok.Kind = tkStar) then
-      Error('Nil Python: `*iterable` at a callable field on a '
-            + 'dynamically-typed receiver is not supported — the positional '
-            + 'half would need an expansion dispatcher through the field '
-            + 'value, which does not exist, so the arguments would be '
-            + 'silently dropped. `**mapping` and `name=value` do work here');
     { `hs[0].build(laden=5, room=2)`. THE RECEIVER IS THE DISCRIMINATOR HERE,
       not the field: `h.build(laden=5)` on a statically-typed local binds the
       name at compile time through PyKwArgIndex/PyBindKwArgs and always worked,

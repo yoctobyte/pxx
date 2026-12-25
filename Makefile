@@ -7110,6 +7110,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n71_9 | diff -u test/test_nilpy_a_field_set_from_a_module_attribute.expected -
 	./$(COMPILER) test/test_nilpy_del_of_a_property_through_any_name.npy $(TESTTMP)/test_nilpy_n71b_0
 	$(TESTTMP)/test_nilpy_n71b_0 | diff -u test/test_nilpy_del_of_a_property_through_any_name.expected -
+	./$(COMPILER) test/test_nilpy_star_arguments_through_a_field.npy $(TESTTMP)/test_nilpy_n71c_0
+	$(TESTTMP)/test_nilpy_n71c_0 | diff -u test/test_nilpy_star_arguments_through_a_field.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

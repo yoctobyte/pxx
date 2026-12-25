@@ -1,0 +1,22 @@
+# `o.run(*args)` on an untyped o where a class holds its function in a field.
+from typing import Any
+class Box:
+    def __init__(self, f: Any):
+        self.run = f
+def add(a, b=10, *c, **k): return (a, b, c, sorted(k.items()))
+def go(o: Any, args: Any, kw: Any):
+    print(o.run(*args))
+    print(o.run(1, *args))
+    print(o.run(*args, 7))
+    print(o.run(*args, **kw))
+    print(o.run(*args, z=3))
+    print(o.run(*[1, 2], *args, q=5, **kw))
+    print(o.run(1, 2, x=1), o.run(3))
+    print(o.run((1 * 2), [3 * 4][0]))
+go(Box(add), (4, 5), {"y": 2})
+go(Box(lambda *a, **k: (a, k)), (4, 5), {"y": 2})
+go(Box(lambda *a, **k: (a, k)), [], {})
+def boom(o: Any, args: Any):
+    try: print(o.run(*args))
+    except TypeError: print("TypeError")
+boom(Box(5), (1,)); boom(Box(add), ())
