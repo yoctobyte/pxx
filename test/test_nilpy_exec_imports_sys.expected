@@ -1,0 +1,9 @@
+hi
+   5
+in g 3
+o
+True little <module 'sys' (built-in)>
+exit 4
+module 'sys' has no attribute 'nope'
+back
+'caught\n'

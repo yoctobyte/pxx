@@ -6818,6 +6818,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b62_6 | diff -u test/test_nilpy_a_callable_object_collects_keywords.expected -
 	./$(COMPILER) test/test_nilpy_syntax_error_and_invert_messages.npy $(TESTTMP)/test_nilpy_b62_7
 	$(TESTTMP)/test_nilpy_b62_7 | diff -u test/test_nilpy_syntax_error_and_invert_messages.expected -
+	./$(COMPILER) test/test_nilpy_exec_imports_sys.npy $(TESTTMP)/test_nilpy_b62c_0
+	$(TESTTMP)/test_nilpy_b62c_0 | diff -u test/test_nilpy_exec_imports_sys.expected -
 	./$(COMPILER) test/test_nilpy_the_codeop_module.npy $(TESTTMP)/test_nilpy_b62c_0
 	$(TESTTMP)/test_nilpy_b62c_0 | diff -u test/test_nilpy_the_codeop_module.expected -
 	./$(COMPILER) test/test_nilpy_the_code_module.npy $(TESTTMP)/test_nilpy_b62c_1

@@ -15,6 +15,7 @@ a class derived from a compiled class that is not an exception.
 
 from typing import Any
 
+import sys
 import _pxxattr
 
 NORMAL = 0
@@ -1313,6 +1314,57 @@ class XModule:
         return self.look(name)
 
 
+class XSys:
+    """`import sys` in exec'd code: what a program without it can use of sys."""
+
+    def __getattr__(self, name: str) -> Any:
+        if name == "stdout":
+            return sys.stdout
+        if name == "stderr":
+            return sys.stderr
+        if name == "stdin":
+            return sys.stdin
+        if name == "argv":
+            return sys.argv
+        if name == "path":
+            return sys.path
+        if name == "maxsize":
+            return sys.maxsize
+        if name == "maxunicode":
+            return 0x10ffff
+        if name == "byteorder":
+            return sys.byteorder
+        if name == "platform":
+            return sys.platform
+        if name == "version":
+            return sys.version
+        if name == "version_info":
+            return sys.version_info
+        if name == "exit":
+            return _exit
+        if name == "__name__":
+            return "sys"
+        raise AttributeError("module 'sys' has no attribute '" + name + "'")
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name == "stdout":
+            sys.stdout = value
+        elif name == "stderr":
+            sys.stderr = value
+        else:
+            raise AttributeError("sys." + name + " cannot be set inside exec()")
+
+    def __repr__(self) -> str:
+        return "<module 'sys' (built-in)>"
+
+
+def _exit(code: Any = None) -> Any:
+    raise SystemExit(code)
+
+
+SYS: Any = XSys()
+
+
 STDLIB = {"abc", "argparse", "array", "ast", "asyncio", "base64", "binascii", "bisect", "builtins",
           "calendar", "cmath", "codecs", "collections", "concurrent", "configparser", "contextlib",
           "copy", "csv", "ctypes", "dataclasses", "datetime", "decimal", "difflib", "dis", "email",
@@ -1341,6 +1393,8 @@ class XImport(XNode):
             m = fr.l[root]
         elif root in fr.g:
             m = fr.g[root]
+        elif root == "sys":
+            m = SYS
         elif root in STDLIB:
             m = XModule(root)
         else:

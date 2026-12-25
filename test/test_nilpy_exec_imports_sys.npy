@@ -1,0 +1,26 @@
+import sys as S
+g={}
+exec("import sys; sys.stdout.write(\"hi\\n\"); sys.stdout.flush()", g)
+def f(c, vm):
+    exec(c, {"vm": vm, "push": len})
+f("import sys; sys.stdout.write(str(5).rjust(4)+\"\\n\")", 1)
+import io
+f("""
+import sys
+def g(n):
+    import sys as s
+    from sys import stdout as o, maxsize
+    s.stdout.write("in g %d\\n" % n)
+    o.write("o\\n")
+    print(sys.maxsize == maxsize, sys.byteorder, sys, file=sys.stdout)
+g(3)
+try: sys.exit(4)
+except SystemExit as e: print("exit", e.code)
+try: sys.nope
+except AttributeError as e: print(e)
+sys.stderr.write("")
+sys.stdout.flush()
+""", 2)
+b = io.StringIO()
+f("import sys; old = sys.stdout; sys.stdout = vm; print('caught'); sys.stdout = old; print('back')", b)
+print(repr(b.getvalue()))
