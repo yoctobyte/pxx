@@ -1,0 +1,41 @@
+# namedtuple whose field names are computed, and one made inside an expression
+import csv
+import io
+import collections
+from collections import namedtuple, OrderedDict
+
+def rows(text):
+    rd = csv.reader(io.StringIO(text))
+    Row = namedtuple("Row", next(rd))
+    for r in rd: yield Row(*r)
+for r in rows("name,qty\nbolt,3\nnut,4\n"): print(r, r.name, int(r.qty) + 1)
+
+def make(name, *fields, **kw): return namedtuple(name, fields, **kw)
+P = make("P", "x", "y", defaults=[7])
+p = P(1)
+print(p, p == (1, 7), P(y=2, x=1), P._fields, P._field_defaults, P.__name__, P)
+for f in (lambda: P(), lambda: P(1, 2, 3), lambda: P(1, z=3), lambda: P(1, x=3), lambda: P._make([1]),
+          lambda: p._replace(q=1), lambda: p.nope, lambda: make("Q", "a", "a"), lambda: make("Q", "1a"),
+          lambda: make("Q", "class"), lambda: make("Q", "_a"), lambda: make("Q", "a", defaults=(1, 2)),
+          lambda: make("T", "a", "b", "c")(), lambda: make("T", "a", "b")()):
+    try: print("??", f())
+    except (TypeError, ValueError, AttributeError) as e: print(type(e).__name__, e)
+Q = collections.namedtuple("Q", "a b a def".split(), rename=True)
+print(Q(1, 2, 3, 4), Q._fields)
+def once(): return namedtuple("Once", "u v")(5, 6)
+o = once()
+u, v = o
+print(o, o.u + v, o._asdict(), o._replace(u=0), {o: 1}[5, 6], sorted([P(2, 1), P(1, 9)])[0].y)
+S = namedtuple("S", "k w")
+print(S(1, 2), isinstance(S(1, 2), S), isinstance(p, tuple), getattr(p, "x"), hasattr(p, "zz"), p[-1], p[:1], len(p))
+class Holder:
+    def __init__(self, cols): self.kind = namedtuple("Rec", cols)
+    def get(self, vals): return self.kind._make(vals)
+h = Holder(["id", "count", "index"])
+print(h.get([1, 2, 3]), h.get("abc").id, [q.id for q in map(h.kind._make, [(1, 2, 3), (4, 5, 6)])], h.kind(1, 2, index=3))
+print(max([p, P(3)], key=lambda q: q.x).x, f"{p.x:>3}|{p!r}", "%s %s" % p)
+c = namedtuple("C", ["count", "index", "n"])(7, 8, 9)
+print(c.count, c.index, c.n, c, c.count + 1)
+def total(rs): return sum(r.count for r in rs)
+print(total([c, c]), [r.index for r in [c]])
+

@@ -1,0 +1,18 @@
+# fn(x for x in xs) where fn is a value
+# fn(x for x in xs): a generator expression handed to a callable value
+class Total:
+    def __init__(self, fn): self.fn = fn
+    def go(self, rows): return self.fn(r + 1 for r in rows)
+def each(rows, aggs): return {n: fn(r[c] for r in rows) for n, (fn, c) in aggs.items()}
+print(each([{"a": 3, "b": 1}, {"a": 4, "b": 2}], {"top": (max, "a"), "all": (sum, "b"), "srt": (sorted, "a")}))
+print(Total(max).go([1, 2]), Total(lambda it: list(it)).go([1, 2]))
+fs = [sum, max]
+print(fs[0](r + 1 for r in [1, 2]), {"a": sorted}["a"]((-r for r in [1, 2]), reverse=True))
+def mk(): return lambda it: list(it)
+print(mk()(r for r in "xy" if r > "x"))
+class A:
+    def m(self, it): return sorted(it)
+m = A().m
+print(m(r for r in "zy"), getattr(A(), "m")(r for r in "ba"))
+print({(1, 2): 3}[1, 2], {(True, False): "a", (False, False): "b"}[1 > 2, 3 > 4])
+

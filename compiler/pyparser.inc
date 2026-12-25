@@ -21271,7 +21271,9 @@ begin
       if CurTok.Kind = tkComma then Next else Break;
       Continue;
     end;
-    PyParseBoolExpr;
+    { `fn(x for x in xs)`: before the element, which names the loop variable }
+    if PyBareGenExprAhead then CurASTNode := PyParseCompExprValue(False)
+    else PyParseBoolExpr;
     if starSym >= 0 then
     begin
       PyContainerCall1(starSym, 'TPyList', 'append', CurASTNode, -1);

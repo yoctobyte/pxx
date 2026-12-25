@@ -1,0 +1,24 @@
+Row(name='bolt', qty='3') bolt 4
+Row(name='nut', qty='4') nut 5
+P(x=1, y=7) True P(x=1, y=2) ('x', 'y') {'y': 7} P <class '__main__.P'>
+TypeError P.__new__() missing 1 required positional argument: 'x'
+TypeError P.__new__() takes from 2 to 3 positional arguments but 4 were given
+TypeError P.__new__() got an unexpected keyword argument 'z'
+TypeError P.__new__() got multiple values for argument 'x'
+TypeError Expected 2 arguments, got 1
+TypeError Got unexpected field names: ['q']
+AttributeError 'P' object has no attribute 'nope'
+ValueError Encountered duplicate field name: 'a'
+ValueError Type names and field names must be valid identifiers: '1a'
+ValueError Type names and field names cannot be a keyword: 'class'
+ValueError Field names cannot start with an underscore: '_a'
+TypeError Got more default values than field names
+TypeError T.__new__() missing 3 required positional arguments: 'a', 'b', and 'c'
+TypeError T.__new__() missing 2 required positional arguments: 'a' and 'b'
+Q(a=1, b=2, _2=3, _3=4) ('a', 'b', '_2', '_3')
+Once(u=5, v=6) 11 {'u': 5, 'v': 6} Once(u=0, v=6) 1 9
+S(k=1, w=2) True True 1 False 7 (1,) 2
+Rec(id=1, count=2, index=3) a [1, 4] Rec(id=1, count=2, index=3)
+3   1|P(x=1, y=7) 1 7
+7 8 9 C(count=7, index=8, n=9) 8
+14 [8]

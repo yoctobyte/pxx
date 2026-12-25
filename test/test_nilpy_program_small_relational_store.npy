@@ -1,0 +1,248 @@
+# a program: typed tables, indexes, a query builder, transactions, CSV
+"""A small relational store: typed columns, indexes, a query builder, transactions, CSV and a planner."""
+import csv
+import io
+import re
+from abc import ABC, abstractmethod
+from bisect import bisect_left, insort
+from collections import OrderedDict, defaultdict, namedtuple
+from dataclasses import dataclass, field, replace, astuple
+from datetime import date, timedelta
+from enum import Enum, auto
+from itertools import chain, groupby, islice, product
+from operator import attrgetter, itemgetter
+from typing import Any, Callable, ClassVar, Iterable, Iterator
+
+class Kind(Enum):
+    INT = auto()
+    TEXT = auto()
+    REAL = auto()
+    DAY = auto()
+    @property
+    def parse(self) -> Callable[[str], Any]:
+        return {Kind.INT: int, Kind.TEXT: str, Kind.REAL: float, Kind.DAY: date.fromisoformat}[self]
+    def check(self, v):
+        want = {Kind.INT: int, Kind.TEXT: str, Kind.REAL: (int, float), Kind.DAY: date}[self]
+        return v is None or (isinstance(v, want) and not isinstance(v, bool))
+
+@dataclass(frozen=True)
+class Column:
+    name: str
+    kind: Kind
+    null: bool = False
+    default: Any = None
+
+class DbError(Exception): ...
+class Violation(DbError):
+    def __init__(self, table, col, why):
+        super().__init__(f"{table}.{col}: {why}")
+        self.table, self.col, self.why = table, col, why
+
+class Expr(ABC):
+    @abstractmethod
+    def __call__(self, row): ...
+    def __and__(self, o): return Bin("and", self, o, lambda a, b: a and b)
+    def __or__(self, o): return Bin("or", self, o, lambda a, b: a or b)
+    def __invert__(self): return Not(self)
+
+class Col(Expr):
+    def __init__(self, name): self.name = name
+    def __call__(self, row): return row[self.name]
+    def __eq__(self, o): return Bin("=", self, lit(o), lambda a, b: a == b)
+    def __lt__(self, o): return Bin("<", self, lit(o), lambda a, b: a is not None and a < b)
+    def __ge__(self, o): return Bin(">=", self, lit(o), lambda a, b: a is not None and a >= b)
+    def __add__(self, o): return Bin("+", self, lit(o), lambda a, b: a + b)
+    def like(self, pat):
+        rx = re.compile(re.escape(pat).replace("%", ".*") + r"\Z", re.I)
+        return Bin("like", self, lit(pat), lambda a, b: bool(rx.match(a or "")))
+    def isin(self, *vals): return Bin("in", self, lit(vals), lambda a, b: a in b)
+    __hash__ = None
+    def __repr__(self): return self.name
+
+class Lit(Expr):
+    def __init__(self, v): self.v = v
+    def __call__(self, row): return self.v
+    def __repr__(self): return repr(self.v)
+def lit(v): return v if isinstance(v, Expr) else Lit(v)
+
+class Bin(Expr):
+    def __init__(self, op, l, r, fn): self.op, self.l, self.r, self.fn = op, l, r, fn
+    def __call__(self, row): return self.fn(self.l(row), self.r(row))
+    def __repr__(self): return f"({self.l} {self.op} {self.r})"
+class Not(Expr):
+    def __init__(self, e): self.e = e
+    def __call__(self, row): return not self.e(row)
+    def __repr__(self): return f"not {self.e}"
+
+class Index:
+    def __init__(self, col): self.col, self.keys = col, []
+    @staticmethod
+    def key(v): return "" if v is None else v
+    def add(self, v, rid): insort(self.keys, (self.key(v), rid))
+    def remove(self, v, rid):
+        i = bisect_left(self.keys, (self.key(v), rid))
+        assert self.keys[i] == (self.key(v), rid)
+        del self.keys[i]
+    def find(self, v) -> Iterator[int]:
+        i = bisect_left(self.keys, (self.key(v),))
+        while i < len(self.keys) and self.keys[i][0] == self.key(v):
+            yield self.keys[i][1]
+            i += 1
+
+@dataclass
+class Table:
+    name: str
+    cols: "OrderedDict[str, Column]"
+    rows: dict[int, dict[str, Any]] = field(default_factory=dict)
+    indexes: dict[str, Index] = field(default_factory=dict)
+    next_id: int = 1
+    log: list = field(default_factory=list, repr=False)
+    created: ClassVar[int] = 0
+
+    def __post_init__(self): Table.created += 1
+
+    def insert(self, **vals):
+        if extra := vals.keys() - self.cols.keys():
+            raise Violation(self.name, "/".join(sorted(extra)), "no such column")
+        row = {}
+        for c in self.cols.values():
+            v = vals.get(c.name, c.default() if callable(c.default) else c.default)
+            if v is None and not c.null: raise Violation(self.name, c.name, "is null")
+            if not c.kind.check(v): raise Violation(self.name, c.name, f"{v!r} is no {c.kind.name.lower()}")
+            row[c.name] = v
+        rid, self.next_id = self.next_id, self.next_id + 1
+        self.rows[rid] = row
+        for ix in self.indexes.values(): ix.add(row[ix.col], rid)
+        self.log.append(("ins", rid, None))
+        return rid
+
+    def update(self, where, **sets):
+        n = 0
+        for rid, row in list(self.rows.items()):
+            if where is not None and not where(row): continue
+            old = dict(row)
+            for k, v in sets.items(): row[k] = v(row) if callable(v) else v
+            for ix in self.indexes.values():
+                if old[ix.col] != row[ix.col]:
+                    ix.remove(old[ix.col], rid)
+                    ix.add(row[ix.col], rid)
+            self.log.append(("upd", rid, old))
+            n += 1
+        return n
+
+    def index(self, col):
+        ix = self.indexes[col] = Index(col)
+        for rid, row in self.rows.items(): ix.add(row[col], rid)
+
+    def undo(self, mark):
+        while len(self.log) > mark:
+            what, rid, old = self.log.pop()
+            cur = self.rows[rid]
+            for ix in self.indexes.values(): ix.remove(cur[ix.col], rid)
+            if what == "ins": del self.rows[rid]
+            else:
+                self.rows[rid] = old
+                for ix in self.indexes.values(): ix.add(old[ix.col], rid)
+
+class Query:
+    def __init__(self, table):
+        self.t, self._where, self._order, self._limit, self._cols = table, None, [], None, None
+        self.plan = "scan"
+    def where(self, e):
+        self._where = e if self._where is None else self._where & e
+        return self
+    def order(self, *keys):
+        self._order.extend(keys)
+        return self
+    def limit(self, n, *, skip=0):
+        self._limit = (skip, skip + n)
+        return self
+    def select(self, *cols, **named):
+        self._cols = {**{c: Col(c) for c in cols}, **named}
+        return self
+    def source(self):
+        w = self._where
+        while isinstance(w, Bin) and w.op == "and": w = w.l
+        if isinstance(w, Bin) and w.op == "=" and isinstance(w.l, Col) and w.l.name in self.t.indexes:
+            self.plan = f"index {w.l.name}"
+            return (self.t.rows[r] for r in self.t.indexes[w.l.name].find(w.r.v))
+        self.plan = "scan"
+        return iter(self.t.rows.values())
+    def __iter__(self):
+        rows = (r for r in self.source() if self._where is None or self._where(r))
+        for k in reversed(self._order):
+            desc = k.startswith("-")
+            rows = sorted(rows, key=itemgetter(k.lstrip("-")), reverse=desc)
+        if self._limit: rows = islice(rows, *self._limit)
+        if self._cols is None: yield from rows
+        else:
+            Row = namedtuple("Row", self._cols)
+            for r in rows: yield Row(*(f(r) for f in self._cols.values()))
+    def group(self, key, **aggs):
+        out = {}
+        for k, g in groupby(sorted(self, key=itemgetter(key)), key=itemgetter(key)):
+            g = list(g)
+            out[k] = {n: fn(r[c] for r in g) for n, (fn, c) in aggs.items()}
+        return out
+
+class Db:
+    def __init__(self): self.tables, self.depth = {}, []
+    def create(self, name, spec):
+        cols = OrderedDict()
+        for part in spec.split(","):
+            cname, kind, *opts = part.split()
+            cols[cname] = Column(cname, Kind[kind.upper()], null="null" in opts)
+        self.tables[name] = t = Table(name, cols)
+        return t
+    def __getattr__(self, name):
+        try: return self.tables[name]
+        except KeyError: raise AttributeError(name) from None
+    def __enter__(self):
+        self.depth.append({n: len(t.log) for n, t in self.tables.items()})
+        return self
+    def __exit__(self, et, e, tb):
+        marks = self.depth.pop()
+        if et is not None:
+            for n, m in marks.items(): self.tables[n].undo(m)
+        return et is not None and issubclass(et, DbError)
+
+db = Db()
+emp = db.create("emp", "name text, dept text null, pay real, since day")
+emp.cols["pay"] = replace(emp.cols["pay"], default=lambda: 1000)
+src = """name,dept,pay,since
+Ann,dev,3200.5,2019-03-01
+Bob,ops,2100,2020-11-15
+"Cy, Jr",dev,2800,2021-01-10
+Dee,,1500,2022-06-30
+Eve,ops,2100,2018-02-28
+"""
+for rec in csv.DictReader(io.StringIO(src)):
+    emp.insert(**{k: emp.cols[k].kind.parse(v) if v else None for k, v in rec.items()})
+emp.index("dept")
+C = Col
+print([r["name"] for r in Query(emp).where(C("dept") == "dev")])
+q = Query(emp).where(C("dept") == "ops").where(C("pay") >= 2000).order("name").select("name", yr=lambda r: r["since"].year, more=C("pay") + 1)
+for r in q: print(r, r.yr, astuple(emp.cols["pay"])[0])
+print(q.plan, q._where)
+print([r.name for r in Query(emp).order("-pay", "name").select("name").limit(3, skip=1)])
+print(Query(emp).where(~(C("dept") == None)).group("dept", n=(lambda g: sum(1 for _ in g), "pay"), top=(max, "pay"), first=(min, "since")))
+print([r["name"] for r in Query(emp).where(C("name").like("%e") | C("dept").isin(None, "x"))])
+with db:
+    emp.insert(name="Flo", since=date(2024, 2, 29))
+    print(emp.update(C("dept") == "ops", pay=lambda r: r["pay"] * 2, dept="sre"), len(emp.rows), emp.indexes["dept"].keys[-1])
+    emp.insert(name="Gus", since="yesterday")
+print(len(emp.rows), [r["pay"] for r in Query(emp).where(C("dept") == "ops")], emp.next_id)
+for bad in ({"name": 5}, {"nme": "x", "zz": 1}, {"since": date.today()}, {"name": True, "since": date(2020, 1, 1)}):
+    try: emp.insert(**bad)
+    except Violation as e: print(e, "|", e.col, e.why)
+try: db.nope
+except AttributeError as e: print("no table", e)
+emp.update(None, since=lambda r: r["since"] + timedelta(days=366))
+print(max(r["since"] for r in emp.rows.values()), Table.created)
+out = io.StringIO()
+w = csv.writer(out, lineterminator="\n")
+w.writerow(emp.cols)
+w.writerows(map(itemgetter(*emp.cols), Query(emp).order("since").limit(3)))
+print(out.getvalue())
+print(sorted(chain.from_iterable(product(k.name[:1], range(2)) for k in Kind)), attrgetter("name", "null")(emp.cols["dept"]))
+

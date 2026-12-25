@@ -467,3 +467,134 @@ class UserString(Sequence):
 
     def zfill(self, width: int):
         return self.__class__(self.data.zfill(width))
+
+
+# namedtuple() whose field names are not written out in the call. The usual
+# form is a class made at compile time (PySubNamedTuples in pysub.inc); here
+# the type is an object that is called, so it is no class for isinstance().
+_NT_KEYWORDS = ("False None True and as assert async await break class continue def del elif else except finally "
+                "for from global if import in is lambda nonlocal not or pass raise return try while with yield").split()
+
+
+class _NtRow(tuple):
+    def __new__(cls, vals: Any, kind: Any):
+        self = tuple.__new__(cls, vals)
+        self._pxxkind = kind
+        # a field of one of these names comes before the tuple's own method
+        for f in ("count", "index"):
+            if f in kind._pxxpos:
+                setattr(self, f, self[kind._pxxpos[f]])
+        return self
+
+    @property
+    def _fields(self):
+        return self._pxxkind._fields
+
+    @property
+    def _field_defaults(self):
+        return self._pxxkind._field_defaults
+
+    def __getattr__(self, name: str) -> Any:
+        k = self._pxxkind
+        if name in k._pxxpos:
+            return self[k._pxxpos[name]]
+        raise AttributeError("%r object has no attribute %r" % (k.__name__, name))
+
+    def _asdict(self):
+        return dict(zip(self._pxxkind._fields, self))
+
+    def _make(self, it: Any):
+        return self._pxxkind._make(it)
+
+    def _replace(self, **kw):
+        k = self._pxxkind
+        vals = [kw.pop(f, v) for f, v in zip(k._fields, self)]
+        if kw:
+            raise TypeError("Got unexpected field names: %r" % (list(kw),))
+        return _NtRow(vals, k)
+
+    def __repr__(self):
+        k = self._pxxkind
+        return k.__name__ + "(" + ", ".join([f + "=" + repr(v) for f, v in zip(k._fields, self)]) + ")"
+
+
+class _NtType:
+    def __init__(self, name: str, fields: Any, rename: Any, defaults: Any, module: Any):
+        if isinstance(fields, str):
+            fields = fields.replace(",", " ").split()
+        names = [str(f) for f in fields]
+        if rename:
+            seen = set()
+            for i, f in enumerate(names):
+                if not f.isidentifier() or f in _NT_KEYWORDS or f.startswith("_") or f in seen:
+                    names[i] = "_%d" % i
+                seen.add(f)
+        for f in [name] + names:
+            if not f.isidentifier():
+                raise ValueError("Type names and field names must be valid identifiers: %r" % f)
+            if f in _NT_KEYWORDS:
+                raise ValueError("Type names and field names cannot be a keyword: %r" % f)
+        have = set()
+        for f in names:
+            if f.startswith("_") and not rename:
+                raise ValueError("Field names cannot start with an underscore: %r" % f)
+            if f in have:
+                raise ValueError("Encountered duplicate field name: %r" % f)
+            have.add(f)
+        given = list(defaults) if defaults is not None else []
+        if len(given) > len(names):
+            raise TypeError("Got more default values than field names")
+        self.__name__ = name
+        self.__module__ = module or "__main__"
+        self._fields = tuple(names)
+        self._pxxpos = {f: i for i, f in enumerate(names)}
+        self._field_defaults = dict(zip(names[len(names) - len(given):], given))
+
+    def __call__(self, *args, **kw):
+        names = self._fields
+        if len(args) == len(names) and not kw:
+            return _NtRow(args, self)
+        who = self.__name__ + ".__new__() "
+        if len(args) > len(names):
+            most = str(len(names) + 1)
+            if self._field_defaults:
+                most = "from %d to %s" % (len(names) + 1 - len(self._field_defaults), most)
+            raise TypeError(who + "takes %s positional argument%s but %d were given"
+                            % (most, "s" if names else "", len(args) + 1))
+        vals = list(args)
+        for f in names[:len(args)]:
+            if f in kw:
+                raise TypeError(who + "got multiple values for argument %r" % f)
+        for f in kw:
+            if f not in self._pxxpos:
+                raise TypeError(who + "got an unexpected keyword argument %r" % f)
+        missing = []
+        for f in names[len(args):]:
+            if f in kw:
+                vals.append(kw[f])
+            elif f in self._field_defaults:
+                vals.append(self._field_defaults[f])
+            else:
+                missing.append(repr(f))
+        if missing:
+            shown = missing[0]
+            if len(missing) == 2:
+                shown = " and ".join(missing)
+            elif len(missing) > 2:
+                shown = ", ".join(missing[:-1]) + ", and " + missing[-1]
+            raise TypeError(who + "missing %d required positional argument%s: %s"
+                            % (len(missing), "s" if len(missing) > 1 else "", shown))
+        return _NtRow(vals, self)
+
+    def _make(self, it: Any):
+        vals = list(it)
+        if len(vals) != len(self._fields):
+            raise TypeError("Expected %d arguments, got %d" % (len(self._fields), len(vals)))
+        return _NtRow(vals, self)
+
+    def __repr__(self):
+        return "<class '" + self.__module__ + "." + self.__name__ + "'>"
+
+
+def _pxxnamedtuple(typename: Any, field_names: Any, *, rename: Any = False, defaults: Any = None, module: Any = None):
+    return _NtType(typename, field_names, rename, defaults, module)

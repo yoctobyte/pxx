@@ -282,6 +282,100 @@ begin
   end;
 end;
 
+{ `{(1, 2): 3}[1, 2]`: the key after a dict that is written out gets its
+  parentheses, which the parser reads there. }
+procedure PySubDisplayKeys(lo: Integer);
+var i, j, c: Integer; comma, plain: Boolean; b: TPyTokBuf;
+begin
+  for i := TokCount - 4 downto lo + 1 do
+    if (Tokens[i].Kind = tkLBrack) and (Tokens[i - 1].Kind = tkEnd) then
+    begin
+      c := PySubClose(i);
+      comma := False;
+      plain := True;
+      j := i + 1;
+      while j < c do
+      begin
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j)
+        else if Tokens[j].Kind = tkComma then comma := True
+        else if Tokens[j].Kind in [tkColon, tkStar] then plain := False;
+        Inc(j);
+      end;
+      if not (comma and plain) then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[c].Line);
+      PyTbInsert(c, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbInsert(i + 1, b);
+    end;
+end;
+
+{ Does the call whose '(' is at p write its type and field names out, as
+  PySubArgs needs them? }
+function PySubNamesWritten(p: Integer): Boolean;
+var i, k, e: Integer;
+begin
+  Result := False;
+  if (Tokens[p + 1].Kind <> tkString) or (Tokens[p + 2].Kind <> tkComma) then Exit;
+  i := p + 3;
+  if PyNcIs(i, 'field_names') and (Tokens[i + 1].Kind = tkAssign) then i := i + 2;
+  e := i;
+  if Tokens[i].Kind in [tkLParen, tkLBrack] then
+  begin
+    e := PySubClose(i);
+    for k := i + 1 to e - 1 do
+      if not (Tokens[k].Kind in [tkString, tkComma]) then Exit;
+  end
+  else if Tokens[i].Kind <> tkString then Exit;
+  if not (Tokens[e + 1].Kind in [tkComma, tkRParen]) then Exit;
+  for k := e + 1 to PySubClose(p) - 3 do
+    if PyNcIs(k, 'defaults') and (Tokens[k + 1].Kind = tkAssign) then
+      if not (Tokens[k + 2].Kind in [tkLParen, tkLBrack]) or
+         not (Tokens[PySubClose(k + 2) + 1].Kind in [tkComma, tkRParen]) then Exit;
+  Result := True;
+end;
+
+{ The namedtuple() calls that are left: `namedtuple("Row", header)`, or one that
+  is not the whole right side of an assignment. _pxxcollections makes a type of
+  them as the program runs. }
+procedure PySubLateTuples(lo: Integer);
+var i, p, n, at, j: Integer; b: TPyTokBuf;
+begin
+  n := 0;
+  i := lo + 1;
+  while i < TokCount - 3 do
+  begin
+    p := PySubCallAt(i, lo, 'namedtuple', 'collections');
+    if (p >= 0) and (Tokens[p].Kind = tkLParen) then
+    begin
+      if p = i + 3 then RemoveTokens(i, 2);
+      PyNcSetName(i, '_pxxnamedtuple');
+      Inc(n);
+    end;
+    Inc(i);
+  end;
+  if n = 0 then Exit;
+  at := -1;
+  i := lo;
+  while (i < TokCount - 2) and (at < 0) do
+  begin
+    if (PyNcIs(i, 'from') or (Tokens[i].Kind = tkUses)) and PyNcLineStart(i, lo) then
+    begin
+      j := i + 1;
+      while not (Tokens[j].Kind in [tkNewline, tkEOF]) do
+      begin
+        if PyNcIs(j, 'collections') then at := i;
+        Inc(j);
+      end;
+    end;
+    Inc(i);
+  end;
+  if at < 0 then Exit;
+  PySubSnippet('from _pxxcollections import _pxxnamedtuple' + #10, Tokens[at].Line, b);
+  PyTbInsert(at, b);
+end;
+
 procedure PySubNamedTuples(lo: Integer);
 var i, j, p, c, e, d: Integer; nm, shown: AnsiString; b: TPyTokBuf; typed: Boolean;
 begin
@@ -292,7 +386,8 @@ begin
     begin
       p := PySubCallAt(i + 2, lo, 'namedtuple', 'collections');
       typed := p < 0;
-      if typed then p := PySubCallAt(i + 2, lo, 'NamedTuple', 'typing');
+      if typed then p := PySubCallAt(i + 2, lo, 'NamedTuple', 'typing')
+      else if (Tokens[p].Kind = tkLParen) and not PySubNamesWritten(p) then p := -1;
       if (p >= 0) and (Tokens[p].Kind = tkLParen) then
       begin
         c := PySubClose(p);
@@ -9329,6 +9424,8 @@ begin
   PySubWith(lo);
   PySubMathValues(lo);
   PySubNamedTuples(lo);
+  PySubLateTuples(lo);
+  PySubDisplayKeys(lo);
   PySubLocalVals(lo);
   PySubCaptures(lo);
   PySubBuiltins(lo);
