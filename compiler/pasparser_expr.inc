@@ -5988,7 +5988,7 @@ begin
         begin
           EnforceMethVis(smmiS, name);
           smSelfNode := GenMakeImplicitMetaclass;
-          if smSelfNode >= 0 then
+          if (smSelfNode >= 0) or ProcNoSelf[UMthProc_[smmiS]] then   { a `static` one needs none }
           begin
             Next;                 { consume the method name }
             GenVirtSlot := UMthVirSlot[smmiS];
@@ -8967,7 +8967,18 @@ begin
         end;
 
         if (UClsHelperTk[rcCi] >= 0) or UMthIsStatic[rcMmi] then
-          LastExprTk := Procs[rcPi].RetType
+        begin
+          LastExprTk := Procs[rcPi].RetType;
+          { `TR.Mk(5).x`, `TR.Names[1]`.
+            bug-p-a-static-methods-result-takes-no-suffix }
+          if CurTok.Kind in [tkDot, tkLBrack, tkCaret] then
+          begin
+            LastTypeRecId := ProcRetRecId[rcPi];
+            CurASTNode := mcallNode;
+            ApplyCallResultPtrSuffix(mcallNode, rcPi);
+            Exit;
+          end;
+        end
         else
         begin
           LastTypeRecId := REC_UCLASS_BASE + rcCi;
@@ -9388,20 +9399,12 @@ begin
               (pasparser_lval.inc:2602) -- the result's record, never the
               receiver's.
               bug-p-a-call-chained-onto-a-class-method-result-is-dropped }
-            if CurTok.Kind = tkDot then
-            begin
-              tk := LastExprTk;
-              if (tk = tyClass) or (tk = tyRecord) then
-              begin
-                recName := ProcRetRecId[mpi];
-                if recName <> REC_NONE then
-                begin
-                  mcallNode := ParseClassRecordSelectors(mcallNode, recName, tk);
-                  LastExprTk := tk;
-                end;
-              end;
-            end;
             CurASTNode := mcallNode;
+            if CurTok.Kind in [tkDot, tkLBrack, tkCaret] then
+            begin
+              LastTypeRecId := ProcRetRecId[mpi];
+              ApplyCallResultPtrSuffix(mcallNode, mpi);
+            end;
             Exit;
           end;
         end;

@@ -2196,6 +2196,13 @@ begin
     captured the name everywhere, so the second unit's own methods bound to the
     first unit's class and could not see their own fields.
     bug-pascal-duplicate-class-name-silently-shadows. }
+  { a class declared in the body of the class whose method this is, first: two
+    classes of a unit may each have an XX }
+  if (MethImplOwnerCi >= 0) and (NestedTypeCount > 0) then
+  begin
+    Result := FindNestedType(MethImplOwnerCi, name);
+    if Result >= 0 then Exit;
+  end;
   if CurrentUnitIdx >= 0 then
   begin
     if useIdx then i := UClsBHead[hsh] else i := 0;
@@ -2236,12 +2243,15 @@ begin
     bug-p-a-class-body-alias-lost-to-a-later-unit-alias-of-the-same-name }
   for k := 0 to 1 do
     for i := UClsAliasCount - 1 downto 0 do
-      if (UClsAliasUnitIdx[i] = CurrentUnitIdx) and
+      { ...of any unit: the body of a unit's template is compiled in that
+        unit's scope, its class and the class's aliases are the program's.
+        bug-p-a-specialized-body-creates-another-classs-nested-type }
+      if ((UClsAliasUnitIdx[i] = CurrentUnitIdx) or ((k = 0) and (MethImplOwnerCi >= 0))) and
          ((k = 1) or (UClsAliasOwnerCi[i] >= 0)) and
          UNameMatch(UClsAliasNOff[i], UClsAliasNLen[i], lo) and
          ClassOwnerVisibleHere(UClsAliasOwnerCi[i]) and
          ScopeReachesProc(UClsAliasOwnerProc[i]) and
-         UClsAliasVisibleHere(i) then
+         ((UClsAliasUnitIdx[i] <> CurrentUnitIdx) or UClsAliasVisibleHere(i)) then
       begin
         Result := UClsAliasCi[i];
         Exit;

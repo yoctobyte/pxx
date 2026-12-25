@@ -1,0 +1,8 @@
+{ class operators of a generic record, Initialize and a plain record beside it. }
+{$mode objfpc}{$H+}{$modeswitch advancedrecords}
+type generic TStk<T> = record private FA: array of T; FN: Integer; public procedure Push(const v: T); function Pop: T; class operator Initialize(var a: TStk); property Count: Integer read FN; end;
+ TV = record x, y: Double; class operator +(const a, b: TV): TV; class operator *(const a: TV; k: Double): TV; class operator =(const a, b: TV): Boolean; class operator :=(k: Integer): TV; class operator Explicit(const a: TV): string; class function Zero: TV; static; function Len: Double; const K = 5; end;
+procedure TStk.Push(const v: T); begin if FN = Length(FA) then SetLength(FA, FN * 2 + 1); FA[FN] := v; Inc(FN); end; function TStk.Pop: T; begin Dec(FN); Result := FA[FN]; end; class operator TStk.Initialize(var a: TStk); begin a.FN := 0; end;
+class operator TV.+(const a, b: TV): TV; begin Result.x := a.x + b.x; Result.y := a.y + b.y; end; class operator TV.*(const a: TV; k: Double): TV; begin Result.x := a.x * k; Result.y := a.y * k; end; class operator TV.=(const a, b: TV): Boolean; begin Result := (a.x = b.x) and (a.y = b.y); end; class operator TV.:=(k: Integer): TV; begin Result.x := k; Result.y := k; end; class operator TV.Explicit(const a: TV): string; begin Str(a.x:0:1, Result); end; class function TV.Zero: TV; begin Result := 0; end; function TV.Len: Double; begin Result := Sqrt(x * x + y * y); end;
+var s: specialize TStk<string>; v, w: TV;
+begin s.Push('a'); s.Push('b'); s.Push('c'); WriteLn(s.Pop, s.Count, s.Pop); v := 3; w := v * 2 + v; WriteLn(w.x:0:1, w = v, string(w), TV.Zero.x:0:0, v.Len:0:3, TV.K); end.

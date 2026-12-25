@@ -5367,7 +5367,10 @@ begin
     end;
   if eqSi >= 0 then
   begin
-    eqCi := FindUClass(Specializations[eqSi].Name);
+    { a type of a class is found in that class: another may have its own XX }
+    eqCi := -1;
+    if SpecEnclCi[eqSi] >= 0 then eqCi := FindNestedType(SpecEnclCi[eqSi], Specializations[eqSi].Name);
+    if eqCi < 0 then eqCi := FindUClass(Specializations[eqSi].Name);
     { `>= 0` and not an assert: a row whose class is not declared here is one
       whose declaration was deferred or lives where this scope cannot reach it,
       and minting normally is the right answer for both. }
@@ -5502,6 +5505,7 @@ begin
   SpecDeclImpl[SpecializationCount] := DeclInImplNow;
   SpecTemplateIdx[SpecializationCount] := ti;
   SpecMethodsDone[SpecializationCount] := False;
+  SpecEnclCi[SpecializationCount] := ParsingClassBodyCi;
   Inc(SpecializationCount);
 
   { The template's method bodies may not have been walked yet -- see
@@ -5639,6 +5643,38 @@ begin
   GenericMethods[gm].TokCount := tc;
 end;
 
+function QualifySpecBody(at, si: Integer): Integer;
+{ The method body spliced at `at` belongs to specialization si. When that is a
+  type of a class (`type TSpec = specialize TEn<T>;` in one), its header is
+  `function TSpec.M` and names whichever class has a TSpec first: write
+  `TOuter.TSpec.M`. The tokens added; fgl's lists all have such a type.
+  bug-p-two-classes-with-a-nested-specialization-of-one-name-share-its-bodies }
+var k, c, n, i: Integer; toks: array[0..31] of TRawToken; nm, part: AnsiString;
+begin
+  QualifySpecBody := 0;
+  c := SpecEnclCi[si];
+  if c < 0 then Exit;
+  if FindNestedType(c, Specializations[si].Name) < 0 then Exit;
+  k := at;
+  while (k < at + 4) and not ((Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot)) do Inc(k);
+  if k >= at + 4 then Exit;
+  if not CaseEqual(GetTokenStr(k), Specializations[si].Name) then Exit;
+  nm := GetTokenStrFromRaw(UClsNOff[c], UClsNLen[c]) + '.';
+  part := '';
+  n := 0;
+  for i := 1 to Length(nm) do
+    if nm[i] <> '.' then AppendChar(part, nm[i])
+    else if n < 30 then
+    begin
+      toks[n] := Tokens[k]; toks[n].SOffset := NestStrOff(part); toks[n].SLen := Length(part);
+      toks[n + 1] := Tokens[k + 1];
+      n := n + 2;
+      part := '';
+    end;
+  InsertTokens(k, toks, n);
+  QualifySpecBody := n;
+end;
+
 procedure FlushPendingClassSpecializations;
 var p, gm, ti, si, anchor: Integer;
 begin
@@ -5696,9 +5732,13 @@ begin
             keep their order instead of each landing in front of the last. }
           anchor := anchor + SpecializeStreamAt(GenericMethods[gm].TokStart,
                       GenericMethods[gm].TokCount, Specializations[si].Name, anchor)
+                    + QualifySpecBody(anchor, si)
         else
+        begin
           SpecializeStream(GenericMethods[gm].TokStart, GenericMethods[gm].TokCount,
             Specializations[si].Name);
+          QualifySpecBody(TokPos, si);
+        end;
       end;
     { Materialised here, at the specialization site. BufferGenericMethod must
       not stream a second copy when the parser reaches the template body -- see
@@ -5838,6 +5878,7 @@ begin
       { ...and the hoist table with it -- see EmitLateNestedSpecDecls. }
       CollectHoistCandidates(ti, Specializations[si].Name);
       SpecializeStream(mStart, mCount, Specializations[si].Name);
+      QualifySpecBody(TokPos, si);
     end;
   end;
 

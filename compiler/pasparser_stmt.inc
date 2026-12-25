@@ -10373,7 +10373,7 @@ begin
         begin
           EnforceMethVis(smmiS, name);
           smSelfNode := GenMakeImplicitMetaclass;
-          if smSelfNode >= 0 then
+          if (smSelfNode >= 0) or ProcNoSelf[UMthProc_[smmiS]] then   { a `static` one needs none }
           begin
             Next;                 { consume the method name }
             GenVirtSlot := UMthVirSlot[smmiS];

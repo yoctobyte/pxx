@@ -4141,6 +4141,7 @@ var
   PendingSpecTi    : array[0..MAX_PENDING_SPECS-1] of Integer;
   PendingSpecIdx   : array[0..MAX_PENDING_SPECS-1] of Integer;
   PendingSpecCount : Integer;
+  SpecEnclCi       : array[0..MAX_SPECIALIZATIONS-1] of Integer;   { by specialization: the class body it was declared in, -1 = none }
   { GENERIC-ROUTINE specializations awaiting their body, the routine-side twin of
     PendingSpec* above -- and it exists for the same reason, one section further
     out. SpecializeInlineGenericFuncUses used to splice the concrete body at

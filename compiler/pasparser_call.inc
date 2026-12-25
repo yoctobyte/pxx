@@ -156,6 +156,19 @@ begin
     `operator + (a, b: TPt): TPt` was already supported and means exactly the same thing —
     this just lets FPC's spelling through to the same machinery. }
   isClassOp := (CurTok.Kind = tkClass);
+  if isClassOp then
+    if (TokPos + 2 < TokCount) and (Tokens[TokPos + 1].Kind = tkIdent) and (Tokens[TokPos + 2].Kind = tkDot) then
+    begin
+      { an operator of a generic record is kept like any body of a template:
+        each specialization gets its own.
+        bug-p-the-operators-of-a-generic-record-are-refused }
+      qualName := GetTokenStr(TokPos + 1);
+      if (FindUClass(qualName) < 0) and IsGenericTemplateName(qualName) then
+      begin
+        BufferGenericMethod(FindNameableTemplate(qualName, -1), TokPos - 1);
+        Exit;
+      end;
+    end;
   if isClassOp then Next;
   Next; { consume 'operator' }
   qualName := '';

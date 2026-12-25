@@ -21258,6 +21258,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_bitpacked_record_fields26 | diff test/test_bitpacked_record_fields.expected -
 	./$(COMPILER) test/test_bitpacked_record_layout.pas $(TESTTMP)/test_bitpacked_record_layout26 > /dev/null
 	$(TESTTMP)/test_bitpacked_record_layout26 | diff test/test_bitpacked_record_layout.expected -
+	./$(COMPILER) test/test_nested_specializations_of_one_name.pas $(TESTTMP)/test_nested_specializations_of_one_name26 > /dev/null
+	$(TESTTMP)/test_nested_specializations_of_one_name26 | diff test/test_nested_specializations_of_one_name.expected -
+	./$(COMPILER) test/test_nested_specializations_of_one_name_from_a_unit.pas $(TESTTMP)/test_nested_specializations_of_one_name_from_a_unit26 > /dev/null
+	$(TESTTMP)/test_nested_specializations_of_one_name_from_a_unit26 | diff test/test_nested_specializations_of_one_name_from_a_unit.expected -
+	./$(COMPILER) test/test_generic_record_operators.pas $(TESTTMP)/test_generic_record_operators26 > /dev/null
+	$(TESTTMP)/test_generic_record_operators26 | diff test/test_generic_record_operators.expected -
+	./$(COMPILER) test/test_generic_record_management_operators.pas $(TESTTMP)/test_generic_record_management_operators26 > /dev/null
+	$(TESTTMP)/test_generic_record_management_operators26 | diff test/test_generic_record_management_operators.expected -
+	./$(COMPILER) test/test_suffix_on_a_static_methods_result.pas $(TESTTMP)/test_suffix_on_a_static_methods_result26 > /dev/null
+	$(TESTTMP)/test_suffix_on_a_static_methods_result26 | diff test/test_suffix_on_a_static_methods_result.expected -
+	./$(COMPILER) test/test_suffix_on_a_records_static_result.pas $(TESTTMP)/test_suffix_on_a_records_static_result26 > /dev/null
+	$(TESTTMP)/test_suffix_on_a_records_static_result26 | diff test/test_suffix_on_a_records_static_result.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
