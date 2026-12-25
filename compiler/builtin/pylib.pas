@@ -1840,10 +1840,15 @@ function len(b: TPyBytes): Integer; overload;
   errors= is 'strict' (raise), 'replace' or 'ignore'.
   bug-n-str-encode-and-bytes-decode-ignore-the-encoding }
 function pystr_encode(const s: AnsiString): TPyBytes;
+type
+  TPyCodecCall = function(const f, a, b, c: Variant): Variant;
 var
   { codecs.register_error: called as (text, encoding, errors) for a name that is
     not built in; None until the first is registered }
   PyCodecEncHook, PyCodecDecHook: Variant;
+  { how to call it, set with it: a direct call here would keep the whole callable
+    dispatch in every program }
+  PyCodecCall: TPyCodecCall;
 { an instance of a class derived from a built-in container }
 function PyIsSubObj(o: TObject): Boolean;
 function pystr_encode_enc(const s: AnsiString; const enc: AnsiString): TPyBytes;
@@ -3708,6 +3713,7 @@ procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant
   the object's address and the attribute name, so no per-class field is needed.
   uforth uses this for lazy state (`if not hasattr(vm, '_trans_ptr'): vm._trans_ptr = ...`). }
 function pydynattr_get(obj: Pointer; const name: AnsiString): Variant;
+function pydynattr_look(const v: Variant; const name: AnsiString): Variant;   { the same, for a value only written out or tested }
 function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
 { `__getattr__` — the LAST step of CPython's attribute lookup, after the
   instance dict and the declared members have both missed. Declared here rather
@@ -8327,12 +8333,12 @@ begin
   found := True;
 end;
 
-{ `getattr(C, "m")` for a plain method: one value per method, for good. }
+{ `getattr(C, "m")` for a plain method: one value per method, for good. Not a
+  witness itself, as PyBuiltinMethodNew: str.format looks attributes up too. }
 var PyUnboundMeths: TPyDict;
 function PyUnboundMeth(const cls: Variant; mi: PMethInfo): Variant;
 var k: Variant; bm: TPyBuiltinMethod;
 begin
-  PyEvalDispatchWitness := @PyEvalDispatchMark;
   k := Int64(NativeInt(mi));
   if PyUnboundMeths = nil then PyUnboundMeths := TPyDict.Create;
   if PyUnboundMeths.indexof(k) < 0 then
@@ -8564,8 +8570,6 @@ end;
 
 function pytype_look(const x: Variant): Variant; forward;
 
-{ An attribute whose value is only written out or tested, never called or handed
-  on: `"{0.name}".format(o)`. }
 function PyCallableName(const v: Variant): AnsiString; forward;
 function PyCallableDoc(const v: Variant): Variant; forward;
 
@@ -8679,6 +8683,8 @@ begin
   PyDynAttrsNew(key).store('__wrapped__', f);
 end;
 
+{ An attribute whose value is only written out or tested, never called or handed
+  on: `"{0.name}".format(o)`. }
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
@@ -20111,7 +20117,7 @@ var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
 begin
   if (pyvartag(PyCodecDecHook) <> 0) and (PyErrCode(errors) = 99) then
   begin
-    hooked := pybound_callv3(PyCodecDecHook, Self, encoding, errors);
+    hooked := PyCodecCall(PyCodecDecHook, Self, encoding, errors);
     decode := pystr_of(hooked);
     Exit;
   end;
@@ -21142,7 +21148,7 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
 begin
   if (pyvartag(PyCodecEncHook) <> 0) and (PyErrCode(errors) = 99) then
   begin
-    hooked := pybound_callv3(PyCodecEncHook, s, enc, errors);
+    hooked := PyCodecCall(PyCodecEncHook, s, enc, errors);
     Result := TPyBytes(pyvarobj(hooked));
     PXXObjRetain(Pointer(Result));
     Exit;

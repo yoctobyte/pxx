@@ -12,9 +12,19 @@ procedure set_hooks(const enc, dec: Variant);
 
 implementation
 
+{$if declared(PyCodecEncHook)}
+function CallHook(const f, a, b, c: Variant): Variant;
+var r: Variant;
+begin
+  r := pybound_callv3(f, a, b, c);
+  Result := r;
+end;
+{$endif}
+
 procedure set_hooks(const enc, dec: Variant);
 begin
 {$if declared(PyCodecEncHook)}
+  PyCodecCall := @CallHook;
   PyCodecEncHook := enc;
   PyCodecDecHook := dec;
 {$endif}
