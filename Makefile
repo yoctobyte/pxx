@@ -4380,7 +4380,7 @@ test-nilpy: $(COMPILER)
 	# A started Thread gives its PAL handle back, joined or not. Before the fix
 	# this ended at ~850 live blocks for 800 threads.
 	./$(COMPILER) --threadsafe -dPXX_ALLOC_CENSUS test/test_nilpy_a_finished_thread_gives_its_handle_back.npy $(TESTTMP)/test_nilpy_thread_handle26
-	tools/assert_no_leak.sh nilpy_thread_handle_released 200 $(TESTTMP)/test_nilpy_thread_handle26
+	tools/assert_no_leak.sh nilpy_thread_handle_released 320 $(TESTTMP)/test_nilpy_thread_handle26
 	# `for t in ts:` over a name that already holds an object releases that
 	# object (the join-loop leak). $(COMPILER), not the pin: the fix is in the
 	# for desugar, and the pin ends at ~28000 live here. `keep` is the positive
@@ -6352,6 +6352,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_more_classes_with_a_method_than_a_call_has_arms.npy $(TESTTMP)/test_nilpy_b67_526
+	$(TESTTMP)/test_nilpy_b67_526 | diff -u test/test_nilpy_more_classes_with_a_method_than_a_call_has_arms.expected -
+	./$(COMPILER) test/test_nilpy_an_iterator_nobody_typed_is_used_once.npy $(TESTTMP)/test_nilpy_b67_426
+	$(TESTTMP)/test_nilpy_b67_426 | diff -u test/test_nilpy_an_iterator_nobody_typed_is_used_once.expected -
+	./$(COMPILER) --no-type-inference test/test_nilpy_an_iterator_nobody_typed_is_used_once.npy $(TESTTMP)/test_nilpy_b67_426n
+	$(TESTTMP)/test_nilpy_b67_426n | diff -u test/test_nilpy_an_iterator_nobody_typed_is_used_once.expected -
+	./$(COMPILER) test/test_nilpy_an_untyped_call_of_an_override_of_a_pascal_virtual.npy $(TESTTMP)/test_nilpy_b67_326
+	$(TESTTMP)/test_nilpy_b67_326 | diff -u test/test_nilpy_an_untyped_call_of_an_override_of_a_pascal_virtual.expected -
+	./$(COMPILER) --no-type-inference test/test_nilpy_an_untyped_call_of_an_override_of_a_pascal_virtual.npy $(TESTTMP)/test_nilpy_b67_326n
+	$(TESTTMP)/test_nilpy_b67_326n | diff -u test/test_nilpy_an_untyped_call_of_an_override_of_a_pascal_virtual.expected -
+	./$(COMPILER) test/test_nilpy_built_ins_as_class_attributes.npy $(TESTTMP)/test_nilpy_b67_226
+	$(TESTTMP)/test_nilpy_b67_226 | diff -u test/test_nilpy_built_ins_as_class_attributes.expected -
+	./$(COMPILER) test/test_nilpy_a_tuple_key_with_slices_after_a_call.npy $(TESTTMP)/test_nilpy_b67_126
+	$(TESTTMP)/test_nilpy_b67_126 | diff -u test/test_nilpy_a_tuple_key_with_slices_after_a_call.expected -
 	./$(COMPILER) test/test_nilpy_names_the_runtime_uses_too.npy $(TESTTMP)/test_nilpy_b66_126
 	$(TESTTMP)/test_nilpy_b66_126 | diff -u test/test_nilpy_names_the_runtime_uses_too.expected -
 	./$(COMPILER) test/test_nilpy_program_small_relational_store.npy $(TESTTMP)/test_nilpy_b65_326

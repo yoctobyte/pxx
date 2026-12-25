@@ -1,0 +1,13 @@
+# enumerate, zip and map take their own reference
+# an iterator of its own handed to enumerate, zip, map by a call whose type is not known
+class A:
+    def items(self, n): return iter([str(n), "z", "y"])
+o = {"a": A()}["a"]
+def e(q):
+    n = 0
+    for p in enumerate(q): n += 1
+    return n
+for r in range(3):
+    print([p for p in enumerate(o.items(r))], [p for p in zip(o.items(r), "ab")])
+    print(list(map(str, o.items(r))), e(o.items(r)), e("ab"), e({1: 2}))
+

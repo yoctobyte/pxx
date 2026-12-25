@@ -16899,7 +16899,7 @@ begin
   else if (tk = tyClass) and (ResolveNodeRec(node) >= REC_UCLASS_BASE) and
           (PyBuiltinIterBase(ResolveNodeRec(node) - REC_UCLASS_BASE) <> ResolveNodeRec(node) - REC_UCLASS_BASE) then
     { a class over list, dict or bytes }
-    Result := PyCallProc1('pyiter_v', PyForceVariant(node))
+    Result := PyCallProc1('pyiter_own_v', PyForceVariant(node))
   else if (tk = tyClass) and (ResolveNodeRec(node) >= REC_UCLASS_BASE) and
           (not PyRecIsPylibOwnClass(ResolveNodeRec(node))) and
           PyUClassIsIterable(ResolveNodeRec(node) - REC_UCLASS_BASE) then
@@ -16915,11 +16915,11 @@ begin
           not PyRecIsCls(ResolveNodeRec(node), 'TPyList') then
     { any other object is asked at run time: read as a list's header it
       crashed (`map(len, open(p))`) }
-    Result := PyCallProc1('pyiter_v', PyForceVariant(node))
+    Result := PyCallProc1('pyiter_own_v', PyForceVariant(node))
   else if tk = tyClass then
     Result := PyCallProc1('pyiter_of_list', node)
   else
-    Result := PyCallProc1('pyiter_v', node);
+    Result := PyCallProc1('pyiter_own_v', node);
 end;
 
 function PyMakeZip(aNode, bNode, cNode, dNode: Integer): Integer;
@@ -23766,9 +23766,21 @@ end;
   can turn True after that base was registered (a later module reads the name),
   and an override has to keep the convention its base is called by. }
 function PyBaseMethIsNative(ci: Integer; const nm: AnsiString): Boolean;
-var i: Integer;
+var i, m: Integer;
 begin
   Result := True;
+  { a virtual of a Pascal unit (io.pas's readable): its slot is called with the
+    declared types }
+  if UClsParent[ci] >= 0 then
+  begin
+    m := FindUMeth(UClsParent[ci], nm);
+    if m >= 0 then
+      if (UMthVirSlot[m] >= 0) and (UMthProc_[m] >= 0) then
+      begin
+        i := ProcUnitIdx[UMthProc_[m]];
+        if (i >= 0) and not UnitIsPyModule(i) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + UClsParent[ci]) then Exit;
+      end;
+  end;
   if UClsParent[ci] >= 0 then
     for i := 0 to PyNativeMethCount - 1 do
       if (PyNativeMethCi[i] <> ci) and (PyNativeMethName[i] = nm) and
@@ -26448,6 +26460,12 @@ begin
     if isNilPy and PyAttrHoldsFn(mname) and (PyClsAttrOvrSlot(ci, mname) >= 0) then
     begin
       Result := PyMakeDynCall(PyClsAttrOvrGet(baseNode, mname, PyClsAttrOvrSlot(ci, mname)));
+      Exit;
+    end;
+    { any other class attribute is read, and what came back is called }
+    if isNilPy and (FindClassVar(ci, mname) >= 0) then
+    begin
+      Result := PyMakeDynCall(PyMakeDynAttrGet(baseNode, mname));
       Exit;
     end;
     { only a SUBCLASS has it: the static class is a bound, not the object's own

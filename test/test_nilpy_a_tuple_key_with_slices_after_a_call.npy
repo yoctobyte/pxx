@@ -1,0 +1,28 @@
+# a tuple key with slices after a call, a subscript or a display
+# a tuple key with slices after a call, a subscript or a display; hasattr of dict views; del on a bytearray nobody typed
+class G:
+    def __getitem__(s, k): return k
+    def __setitem__(s, k, v): print("set", k, v)
+    def __delitem__(s, k): print("del", k)
+def mk(): return G()
+x = 7
+print(mk()[2:3, 4], mk()[1:2], [G()][0][1:2, x + 1], {"a": G()}["a"][:, 3])
+print(mk()[::2, ..., x:], mk()[(1, 2), 3], mk()[1,], mk()[*[1, 2], 3], mk()[..., x], mk()[...])
+mk()[1:2, 3] = 5
+del mk()[:, 0]
+mk()[f"{x:3}", {1: 2}[1]] = [1, 2][0]
+print([[1, 2], [3, 4]][1][0])
+def g(o):
+    for y in o: print(y()[0:1, 2])
+g([mk])
+d = {1: 2}
+for o in [d.items(), d.keys(), d.values(), d]:
+    print(type(o).__name__, [n for n in ("items", "append", "index", "isdisjoint", "mapping", "pop", "union", "__contains__", "__len__") if hasattr(o, n)],
+          hasattr(o, "items"), hasattr(o, "sort"))
+def rm(o):
+    del o[0]
+    return o
+for v in [bytearray(b"xyz"), [1, 2, 3], b"abc", bytearray()]:
+    try: print(rm(v))
+    except (TypeError, IndexError) as e: print(e)
+

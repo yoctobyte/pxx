@@ -282,31 +282,85 @@ begin
   end;
 end;
 
-{ `{(1, 2): 3}[1, 2]`: the key after a dict that is written out gets its
-  parentheses, which the parser reads there. }
+{ `{(1, 2): 3}[1, 2]` and `f()[1:2, 3]`: a tuple key after what is no name gets
+  its parentheses, and a slice in it is written as the call. }
 procedure PySubDisplayKeys(lo: Integer);
-var i, j, c: Integer; comma, plain: Boolean; b: TPyTokBuf;
+var i, j, c, k, from, parts: Integer; comma, plain, colon: Boolean; b: TPyTokBuf;
+
+  { the item from..j-1 of the key }
+  procedure Item;
+  var m, a: Integer;
+  begin
+    if colon then
+    begin
+      PyUsesSliceObj := True;
+      PyTbAdd(b, tkIdent, 'slice', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      a := from;
+      m := from;
+      parts := 0;
+      while m <= j do
+      begin
+        if (m < j) and (Tokens[m].Kind in [tkLParen, tkLBrack, tkBegin]) then m := PySubClose(m)
+        else if (m = j) or (Tokens[m].Kind = tkColon) then
+        begin
+          if parts > 0 then PyTbAdd(b, tkComma, '', Tokens[i].Line);
+          if m > a then PyTbPool(b, a, m)
+          else PyTbAdd(b, tkNil, 'None', Tokens[i].Line);
+          Inc(parts);
+          a := m + 1;
+        end;
+        Inc(m);
+      end;
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+    end
+    else if (j = from + 3) and (Tokens[from].Kind = tkDot) then 
+    begin
+      PyTbAdd(b, tkIdent, 'pyellipsis', Tokens[i].Line);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+    end
+    else PyTbPool(b, from, j);
+    colon := False;
+  end;
+
 begin
   for i := TokCount - 4 downto lo + 1 do
-    if (Tokens[i].Kind = tkLBrack) and (Tokens[i - 1].Kind = tkEnd) then
+    if (Tokens[i].Kind = tkLBrack) and (Tokens[i - 1].Kind in [tkEnd, tkRParen, tkRBrack]) then
     begin
       c := PySubClose(i);
       comma := False;
       plain := True;
-      j := i + 1;
+      k := i + 1;
+      while k < c do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k)
+        else if Tokens[k].Kind = tkComma then comma := True
+        else if PyNcIs(k, 'lambda') then plain := False;
+        Inc(k);
+      end;
+      if (c = i + 4) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 3].Kind = tkDot) then comma := True;
+      if not (comma and plain) then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      colon := False;
+      from := i + 1;
+      j := from;
       while j < c do
       begin
         if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j)
-        else if Tokens[j].Kind = tkComma then comma := True
-        else if Tokens[j].Kind in [tkColon, tkStar] then plain := False;
+        else if Tokens[j].Kind = tkColon then colon := True
+        else if Tokens[j].Kind = tkComma then
+        begin
+          Item;
+          PyTbAdd(b, tkComma, '', Tokens[i].Line);
+          from := j + 1;
+        end;
         Inc(j);
       end;
-      if not (comma and plain) then Continue;
-      PyTbInit(b);
+      if from < c then Item;
       PyTbAdd(b, tkRParen, '', Tokens[c].Line);
-      PyTbInsert(c, b);
-      PyTbInit(b);
-      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      RemoveTokens(i + 1, c - i - 1);
       PyTbInsert(i + 1, b);
     end;
 end;
@@ -1989,6 +2043,19 @@ begin
           PyTbAdd(b, tkDedent, '', Tokens[i].Line);
           RemoveTokens(i + 1, e - i - 1);
           PyNcSetName(i, nm);
+          { a name of a class body is no name to its statements here: in front of
+            the class }
+          while PySubInClassBody(st, lo) do
+          begin
+            st := PySubOuter(st, lo);
+            while (st - 2 > lo) and (Tokens[st - 1].Kind = tkNewline) do
+            begin
+              j := st - 2;
+              while (j > lo) and not PyNcLineStart(j, lo) do Dec(j);
+              if Tokens[j].Kind <> tkAt then Break;
+              st := j;
+            end;
+          end;
           PyTbInsert(st, b);
           i := i + b.N;
         end;
@@ -3225,6 +3292,118 @@ begin
           if PySubFuncAttr(k, lo, d) = 0 then Exit;
       end;
   Result := True;
+end;
+
+{ What follows `def NAME` for a built-in with a method's place in a class body
+  (PySubBuiltinAttrs), '' for another name }
+function PySubBuiltinDef(i: Integer): AnsiString;
+var w: AnsiString;
+begin
+  Result := '';
+  w := PyLexTokText(i);
+  if Pos(':' + w + ':', ':len:abs:ord:chr:hash:id:any:all:repr:ascii:bin:hex:oct:') > 0 then Result := '(a): return ' + w + '(a)'
+  else if w = 'sum' then Result := '(a, start=0): return sum(a, start)'
+  else if w = 'print' then Result := '(*a, sep=" ", end="\n"): print(*a, sep=sep, end=end)'
+  else if w = 'round' then Result := '(number, ndigits=None): return round(number) if ndigits is None else round(number, ndigits)'
+  else if w = 'sorted' then Result := '(a, key=None, reverse=False): return sorted(a, key=key, reverse=reverse)'
+  else if (w = 'max') or (w = 'min') then
+    Result := '(*a, key=None): return ' + w + '(a[0] if len(a) == 1 else a, key=key) if key is not None else ' + w + '(a[0] if len(a) == 1 else a)';
+end;
+
+{ The value at i of a class attribute is staticmethod(..) or a built-in: 1 a
+  built-in with its name at f, 2 a lambda at f. 0: another one. }
+function PySubStaticAttr(i: Integer; out f: Integer): Integer;
+var e: Integer;
+begin
+  Result := 0;
+  f := i;
+  e := i + 1;
+  if PyNcIs(i, 'staticmethod') and (Tokens[i + 1].Kind = tkLParen) then
+  begin
+    f := i + 2;
+    e := PySubClose(i + 1);
+    if Tokens[f].Kind = tkLParen then
+      if PySubClose(f) = e - 1 then
+      begin
+        Inc(f);
+        Dec(e);
+        if Tokens[e + 2].Kind <> tkNewline then Exit;
+        if PyNcIs(f, 'lambda') then Result := 2;
+        Exit;
+      end;
+    if Tokens[e + 1].Kind <> tkNewline then Exit;
+    if PyNcIs(f, 'lambda') then begin Result := 2; Exit; end;
+    if e <> f + 1 then Exit;
+  end
+  else if Tokens[e].Kind <> tkNewline then Exit;
+  if Tokens[f].Kind = tkIdent then
+    if PySubBuiltinDef(f) <> '' then Result := 1;
+end;
+
+{ `size = len` and `f = staticmethod(lambda a: a)` in a class body: no object
+  binds one, so it is written as the static method that it is. }
+procedure PySubBuiltinAttrs(lo: Integer);
+var i, j, k, f, how, line, br: Integer; w, nm: AnsiString; b: TPyTokBuf; ok: Boolean;
+begin
+  for i := TokCount - 4 downto lo + 4 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and (Tokens[i + 2].Kind = tkIdent) then
+    begin
+      how := PySubStaticAttr(i + 2, f);
+      if how = 0 then Continue;
+      if not PyNcLineStart(i, lo) or not PySubInClassBody(i, lo) then Continue;
+      { stored through an object or a class, or data in another class; the
+        built-in's name is the file's own }
+      nm := PyLexTokText(i);
+      w := PyLexTokText(f);
+      ok := True;
+      for k := lo + 1 to TokCount - 3 do
+        if ok and (Tokens[k].Kind = tkIdent) then
+          if (Tokens[k].SLen = Length(nm)) and (PyLexTokText(k) = nm) then
+          begin
+            if Tokens[k - 1].Kind = tkDot then ok := not (Tokens[k + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq])
+            else if (Tokens[k + 1].Kind in [tkAssign, tkColon]) and PyNcLineStart(k, lo) then
+              if PySubInClassBody(k, lo) then ok := (Tokens[k + 1].Kind = tkAssign) and (PySubStaticAttr(k + 2, j) > 0);
+          end
+          else if (how = 1) and (Tokens[k].SLen = Length(w)) then
+            if PyLexTokText(k) = w then
+              ok := not (((Tokens[k + 1].Kind = tkAssign) and PyNcLineStart(k, lo)) or (Tokens[k - 1].Kind in [tkFunction, tkUses, tkClass]) or
+                         PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'import'));
+      if not ok then Continue;
+      line := Tokens[i].Line;
+      if how = 1 then PySubSnippet('@staticmethod' + #10 + 'def ' + nm + PySubBuiltinDef(f) + #10, line, b)
+      else
+      begin
+        PySubSnippet('@staticmethod' + #10 + 'def ' + nm + #10, line, b);
+        while Tokens[f].Kind <> tkIdent do Inc(f);
+        while b.T[b.N - 1].Kind <> tkIdent do Dec(b.N);
+        PyTbAdd(b, tkLParen, '', line);
+        br := 0;
+        k := f + 1;
+        while (br > 0) or (Tokens[k].Kind <> tkColon) do
+        begin
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
+          PyTbTok(b, Tokens[k]);
+          Inc(k);
+        end;
+        PyTbAdd(b, tkRParen, '', line);
+        PyTbAdd(b, tkColon, '', line);
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbAdd(b, tkIndent, '', line);
+        PyTbAdd(b, tkExit, 'return', line);
+        j := i + 3;
+        j := PySubClose(j);
+        if Tokens[i + 4].Kind = tkLParen then Dec(j);
+        PyTbPool(b, k + 1, j);
+        PyTbAdd(b, tkNewline, '', line);
+        PyTbAdd(b, tkDedent, '', line);
+      end;
+      k := i;
+      while Tokens[k].Kind <> tkNewline do
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k) + 1 else Inc(k);
+      RemoveTokens(i, k - i + 1);
+      PyTbInsert(i, b);
+    end;
 end;
 
 { A function that a class body binds to a name is a method: written as the def
@@ -6390,6 +6569,9 @@ begin
         end;
       if not ok then Continue;
       t := Text_(q);
+      { an object of the class does not bind it }
+      if (Tokens[i - 1].Kind = tkAssign) and (Tokens[i + 1].Kind in [tkNewline, tkSemicolon]) and
+         PySubInClassBody(PyNcLineStartOf(i, lo), lo) then t := 'staticmethod(' + t + ')';
       PySubSnippet(t + #10, Tokens[i].Line, b);
       while not (b.T[b.N - 1].Kind = tkRParen) do Dec(b.N);
       RemoveTokens(a, i - a + 1);
@@ -9597,6 +9779,7 @@ begin
   PySubChainFrom(lo);
   PySubDataFields(lo);
   PySubMaxKey(lo);
+  PySubBuiltinAttrs(lo);
   PySubBuiltinValues(lo);
   PySubReverseArg(lo);
   PySubReassigned(lo);

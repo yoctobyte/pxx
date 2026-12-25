@@ -1,0 +1,37 @@
+# built-ins as class attributes
+# built-ins as class attributes: an object does not bind them
+import functools
+def deco(c): return c
+class T:
+    m = max
+    n = min
+    s = sorted
+    r = round
+    i = isinstance
+    kw = lambda self, *a, **k: (a, k)
+    def go(self): return self.m(3, 9), self.n([4, 2]), self.i(3, int)
+t = T()
+print(T.m([2, 1]), t.m(1, 5), t.n("ba"), t.s([2, 1]), t.r(2.567, 1), t.go())
+print(t.kw(1, a=2))
+@deco
+@deco
+class U:
+    class V:
+        b = max
+        @staticmethod
+        def f(): return U.V.b(1, 2, key=lambda x: -x)
+    c = min
+print(U.V.f(), U().c(3, 2), U.V().b([1, 8]))
+def mk():
+    class W:
+        q = max
+    return W()
+print(mk().q(4, 5))
+class P:
+    @functools.cached_property
+    def v(self): return 5
+p = P()
+print(p.__dict__)
+p.v
+print(p.__dict__)
+

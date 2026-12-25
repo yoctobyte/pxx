@@ -9343,7 +9343,7 @@ end;
   LazyDrain if the program turns out to need it? A method is not: its class's
   tables name it. Nor is what dce.inc looks up by its name. }
 function LazyPark(const uname: AnsiString; ii: Integer): Boolean;
-var p, n: Integer;
+var p, n, br: Integer; scalar: Boolean;
 begin
   Result := False;
   if not LazyBodies then Exit;
@@ -9352,6 +9352,26 @@ begin
   if not (CaseEqual(uname, 'pylib') or CaseEqual(uname, 'pyeval') or
           CaseEqual(uname, 'promocore') or CaseEqual(uname, 'pypal')) then Exit;
   if CaseEqual(Procs[p].Name, 'PyCallKey1Lite') or CaseEqual(Procs[p].Name, 'pyvar_callv0Lite') then Exit;
+  { What a CALL of it has to know is read off the body: whether the object it
+    returns is the caller's, and whether it keeps one it is handed
+    (ClassifyProcResultFresh, ClassifyParamStays). Without the first, `xs *= 2`
+    freed the list it had just answered. And a short one may be put in line
+    where it is called (TryRetainInlineBody). }
+  if Procs[p].IsFunc and (Procs[p].RetType = tyClass) then Exit;
+  scalar := Procs[p].IsFunc and (Procs[p].ParamCount <= 6) and InlineScalarTk(Procs[p].RetType);
+  for n := 0 to Procs[p].ParamCount - 1 do
+  begin
+    if (Procs[p].Params[n].TypeKind = tyClass) and not Procs[p].Params[n].IsRef then Exit;
+    if Procs[p].Params[n].IsRef or not InlineScalarTk(Procs[p].Params[n].TypeKind) then scalar := False;
+  end;
+  if scalar and (DeclItemEnd[ii] - DeclItemStart[ii] < 120) then Exit;
+  { a `const x: T = v` of its own is stored as the program starts, by code that
+    is compiled before the parked bodies are }
+  br := 0;
+  for n := DeclItemStart[ii] to DeclItemEnd[ii] - 1 do
+    if Tokens[n].Kind = tkLParen then Inc(br)
+    else if Tokens[n].Kind = tkRParen then Dec(br)
+    else if (br = 0) and (Tokens[n].Kind = tkConst) then Exit;
   if (LazyUnits = 0) or (LazyUnitIdx[LazyUnits - 1] <> CurrentUnitIdx) then
   begin
     if LazyUnits >= LAZY_UNIT_MAX - 1 then Exit;   { the last row is the drain's own }
@@ -9802,7 +9822,7 @@ procedure LazyDrain(firstProc, firstSym: Integer);
 var
   rowOf: array of Integer;
   pName, sName: array of AnsiString;
-  mark, full0, full1: Integer; held: Boolean;
+  mark, full0, full1, inits: Integer; held: Boolean;
   i, p, u, ii, calls, addrs, nProc, nSym, savedTokPos, savedUnitIdx, savedBase, savedP2Tok: Integer;
   savedKind: TTokenKind; savedSVal: AnsiString; savedIVal: Int64; savedLine: Integer;
   savedSrc, savedDir: AnsiString;
@@ -9845,6 +9865,7 @@ begin
   if full0 >= 0 then full0 := LazyProc[full0];
   if full1 >= 0 then full1 := LazyProc[full1];
   held := mark >= 0;
+  inits := PendingInitCount;
   calls := 0;
   addrs := 0;
   while True do
@@ -9893,6 +9914,8 @@ begin
     end;
     DeclItemCount := savedBase;
   end;
+  if PendingInitCount <> inits then
+    Error('internal: a runtime body compiled on demand has a value to store at the start of the program (see LazyPark)');
   { nothing makes one: the short forms take their place }
   if held then
     for i := 0 to ProcAddrFixCount - 1 do

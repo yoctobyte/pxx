@@ -18503,7 +18503,7 @@ begin
       { see DynResultTempSym: cleared here so only THIS assignment's own RHS can
         set it, then consumed right after the store below. }
       DynResultTempSym := -1;
-      if (PySetattrNames <> '') and (ASTKind[ASTLeft[node]] = AN_FIELD) then
+      if PyProgramMode and (PySetattrNames <> '') and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPySetattrStore(node);
         if cpi >= 0 then
@@ -18512,7 +18512,7 @@ begin
           Exit;
         end;
       end;
-      if PyAnyFrozen and (ASTKind[ASTLeft[node]] = AN_FIELD) then
+      if PyProgramMode and PyAnyFrozen and (ASTKind[ASTLeft[node]] = AN_FIELD) then
       begin
         cpi := IRPyFrozenStore(node);
         if cpi >= 0 then
@@ -22510,7 +22510,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         rhs; store and yield the stored value (so `a = b = c` chains via the
         Right being another AN_COMPOUND_ASSIGN). }
       left := ASTLeft[node];
-      if PyAnyFrozen and (left >= 0) and (ASTKind[left] = AN_FIELD) then
+      if PyProgramMode and PyAnyFrozen and (left >= 0) and (ASTKind[left] = AN_FIELD) then
       begin
         cpi := IRPyFrozenStore(node);
         if cpi >= 0 then

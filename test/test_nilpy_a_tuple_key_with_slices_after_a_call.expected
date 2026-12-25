@@ -1,0 +1,15 @@
+(slice(2, 3, None), 4) slice(1, 2, None) (slice(1, 2, None), 8) (slice(None, None, None), 3)
+(slice(None, None, 2), Ellipsis, slice(7, None, None)) ((1, 2), 3) (1,) (1, 2, 3) (Ellipsis, 7) Ellipsis
+set (slice(1, 2, None), 3) 5
+del (slice(None, None, None), 0)
+set ('  7', 2) 1
+3
+(slice(0, 1, None), 2)
+dict_items ['isdisjoint', 'mapping', '__contains__', '__len__'] False False
+dict_keys ['isdisjoint', 'mapping', '__contains__', '__len__'] False False
+dict_values ['mapping', '__len__'] False False
+dict ['items', 'pop', '__contains__', '__len__'] True False
+bytearray(b'yz')
+[2, 3]
+'bytes' object doesn't support item deletion
+bytearray index out of range

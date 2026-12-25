@@ -1,0 +1,18 @@
+# an override of a virtual of a Pascal unit, called on a receiver of unknown type
+import io, gzip
+class A(io.BufferedIOBase):
+    def __init__(self, m):
+        self.mode = m
+    def readable(self): return self.mode == "rb"
+    def fileno(self): return 7
+def f(x): return x.readable()
+a = A("wb")
+print(a.readable())
+print(f(a), a.fileno())
+m = a.readable
+print(m(), [A("rb").readable][0]())
+with gzip.open(io.BytesIO(), "wb") as g: print(g.readable(), g.writable())
+class B(A):
+    def readable(self): return not super().readable()
+print(f(B("wb")), B("rb").readable())
+

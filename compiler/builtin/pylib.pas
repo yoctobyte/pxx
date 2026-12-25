@@ -7084,7 +7084,22 @@ begin
   dyn := PyDynAttrs(Pointer(o));
   if dyn <> nil then
     for i := 0 to dyn.FLen - 1 do
-      d.store(PVariant(NativeInt(dyn.FKeys) + i * 16)^, PVariant(NativeInt(dyn.FVals) + i * 16)^);
+    begin
+      cv := PVariant(NativeInt(dyn.FKeys) + i * 16)^;
+      if pyvartag(cv) in [5, 6] then
+      begin
+        nm := pystr_of(cv);
+        if Copy(nm, 1, 7) = '_pxxcs_' then Continue;
+        if Copy(nm, 1, 7) = '_pxxcp_' then
+        begin
+          nm := Copy(nm, 8, Length(nm));
+          v := dyn.fetch('_pxxcs_' + nm);
+          if pyvar_to_bool(v) then d.store(nm, PVariant(NativeInt(dyn.FVals) + i * 16)^);
+          Continue;
+        end;
+      end;
+      d.store(cv, PVariant(NativeInt(dyn.FVals) + i * 16)^);
+    end;
   d.FDefFactory := o;
   d.FIsVars := True;
   Result := d;
@@ -7294,6 +7309,8 @@ const
   SF_FSET = ' __and__ __class_getitem__ __contains__ __iter__ __len__ __or__ __rand__ __ror__ '
     + '__rsub__ __rxor__ __sub__ __xor__ copy difference intersection isdisjoint issubset '
     + 'issuperset symmetric_difference union ';
+  SF_VIEW = ' __and__ __contains__ __iter__ __len__ __or__ __rand__ __reversed__ __ror__ __rsub__ '
+    + '__rxor__ __sub__ __xor__ isdisjoint mapping ';
   SF_SET = ' __iand__ __ior__ __isub__ __ixor__ add clear difference_update discard '
     + 'intersection_update pop remove symmetric_difference_update update ';
   SF_DICT = ' __class_getitem__ __contains__ __delitem__ __getitem__ __ior__ __iter__ __len__ '
@@ -7325,6 +7342,8 @@ begin
       PYSEQ_TUPLE: yes := Pos(key, SF_TUP) > 0;
       PYSEQ_SET: yes := (Pos(key, SF_FSET) > 0) or (Pos(key, SF_SET) > 0);
       PYSEQ_FROZENSET: yes := Pos(key, SF_FSET) > 0;
+      PYSEQ_KEYS, PYSEQ_ITEMS: yes := Pos(key, SF_VIEW) > 0;
+      PYSEQ_VALUES: yes := (nm = '__iter__') or (nm = '__len__') or (nm = '__reversed__') or (nm = 'mapping');
     else
       Exit;
     end
@@ -9930,6 +9949,11 @@ begin
   begin
     ki := PyListKeyInt(key);
     pylist_del_at(TPyList(o), ki);
+    Exit;
+  end;
+  if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
+  begin
+    pybytes_del_at(TPyBytes(o), PyListKeyInt(key));
     Exit;
   end;
   if PyUserArithCall1(o, nilo, key, '__delitem__', uv) then Exit;

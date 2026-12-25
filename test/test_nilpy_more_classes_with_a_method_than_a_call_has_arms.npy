@@ -1,0 +1,107 @@
+# more classes with a method of the name than a call site has arms
+class C0:
+    def __init__(self): self.v = 0
+    def go(self, a, b=1): return a * 0 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C1:
+    def __init__(self): self.v = 1
+    def go(self, a, b=1): return a * 1 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C2:
+    def __init__(self): self.v = 2
+    def go(self, a, b=1): return a * 2 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C3:
+    def __init__(self): self.v = 3
+    def go(self, a, b=1): return a * 3 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C4:
+    def __init__(self): self.v = 4
+    def go(self, a, b=1): return a * 4 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C5:
+    def __init__(self): self.v = 5
+    def go(self, a, b=1): return a * 5 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C6:
+    def __init__(self): self.v = 6
+    def go(self, a, b=1): return a * 6 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C7:
+    def __init__(self): self.v = 7
+    def go(self, a, b=1): return a * 7 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C8:
+    def __init__(self): self.v = 8
+    def go(self, a, b=1): return a * 8 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C9:
+    def __init__(self): self.v = 9
+    def go(self, a, b=1): return a * 9 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C10:
+    def __init__(self): self.v = 10
+    def go(self, a, b=1): return a * 10 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C11:
+    def __init__(self): self.v = 11
+    def go(self, a, b=1): return a * 11 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C12:
+    def __init__(self): self.v = 12
+    def go(self, a, b=1): return a * 12 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C13:
+    def __init__(self): self.v = 13
+    def go(self, a, b=1): return a * 13 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C14:
+    def __init__(self): self.v = 14
+    def go(self, a, b=1): return a * 14 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C15:
+    def __init__(self): self.v = 15
+    def go(self, a, b=1): return a * 15 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C16:
+    def __init__(self): self.v = 16
+    def go(self, a, b=1): return a * 16 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C17:
+    def __init__(self): self.v = 17
+    def go(self, a, b=1): return a * 17 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C18:
+    def __init__(self): self.v = 18
+    def go(self, a, b=1): return a * 18 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+class C19:
+    def __init__(self): self.v = 19
+    def go(self, a, b=1): return a * 19 + b
+    def __enter__(self): return self.v
+    def __exit__(self, *a): return False
+cs = [C0(), C1(), C2(), C3(), C4(), C5(), C6(), C7(), C8(), C9(), C10(), C11(), C12(), C13(), C14(), C15(), C16(), C17(), C18(), C19()]
+def f(c, a): return c.go(a), c.go(a, 2), c.go(b=3, a=a)
+print([f(c, 2) for c in cs])
+for c in [cs[3], cs[19]]:
+    with c as v: print(v)
+

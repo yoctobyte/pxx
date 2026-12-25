@@ -32,8 +32,12 @@ The dead-code pass itself was a quarter of the run and no longer is
 
 commit PENDING-COMMIT. LazyPark / LazyDrain (pasparser_proc.inc): the plain
 routines of pylib, pyeval, promocore and pypal are parked and compiled at the end
-of the program, when something compiled names them. `print(1)`: 6.15 s to 4.1 s of
-CPU. PXXDBG=n.eager compiles them all, n.lazy names those compiled. Methods are
+of the program, when something compiled names them. `print(1)`: 5.5 s to 4.5 s
+of CPU, a 40-line program 5.7 s to 3.6 s. Not parked: what a CALL has to know
+is read off the body, so a routine that takes or returns an object is compiled at
+once (parked, it saved another 1.2 s and `xs *= 2` freed the list), and so is a
+short scalar one that may be put in line. `tools/nilpy_lazy_same.py COMPILER
+FILE..` compares the code of every routine with that of PXXDBG=n.eager. PXXDBG=n.eager compiles them all, n.lazy names those compiled. Methods are
 still compiled always (about 200 dead bodies left).
 
 ## Log

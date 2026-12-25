@@ -2,7 +2,7 @@
 track: N
 prio: 45
 type: bug
-status: backlog
+status: done
 owner: ""
 ---
 
@@ -77,9 +77,22 @@ Each was wrong in plain programs with an operand or receiver nobody typed:
   (pylib pyiter_own).
 - `for pair in enumerate(xs)` with one target was refused.
 
-Still open: `ONLYCLS` read before its class exists (reported at compile time),
-the `__bool__`-less receiver of a_construction_or_result, a_field_takes_the_type,
-an_unannotated_override_of_a_pascal_virtual, pyeval_fatal_diagnostics (arity),
-str_method_vs_pascal_string_helper (`.Trim` is no Python method), and
-`{1, 2}[0]` in a place where the subscript is inlined answers an element
-instead of raising.
+## Fixed 2026-12-25
+
+commit PENDING-COMMIT. Wrong in plain programs too:
+
+- an override of a virtual of a Pascal unit (io's `readable`) returned a boxed
+  value into a slot that is called for a Boolean: `gzip.open(b, "wb").readable()`
+  was True on a receiver nobody typed.
+- enumerate, zip and map over an iterator that a call of unknown type returned
+  released it twice.
+- `k = len`, `m = max` and `f = staticmethod(..)` in a class body.
+- `f()[1:2, 3]`: a tuple key with slices after a call, a subscript or a display.
+- `del b[0]` on a bytearray nobody typed; hasattr of the dict views.
+
+Accepted: `ONLYCLS` read before its class exists is refused at compile time,
+an `h.wide(..)` with too many arguments has no run-time check, `.Trim` is no
+Python method.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
