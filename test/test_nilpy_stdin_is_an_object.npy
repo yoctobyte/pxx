@@ -1,0 +1,64 @@
+# sys.stdin as a value: looped over, handed on, its buffer, mixed with input()
+import csv, io, json, os, sys, tempfile
+from sys import stdin
+
+def feed(text):
+    # the descriptor under sys.stdin reads this text next
+    fd, path = tempfile.mkstemp()
+    os.write(fd, text.encode()); os.lseek(fd, 0, 0)
+    os.dup2(fd, 0); os.close(fd); os.unlink(path)
+
+def lines(f): return [l.rstrip("\n") for l in f]
+
+feed("one\ntwo\n")
+for line in sys.stdin: print(repr(line))
+feed("a b\nc\nd\n")
+print(input(), stdin.readline().strip(), lines(stdin))
+feed("x\ny\n")
+print(sys.stdin.read().splitlines())
+feed('{"a": [1, 2]}')
+print(json.load(sys.stdin))
+feed("p,q\n1,\"2,3\"\n")
+print(list(csv.reader(sys.stdin)))
+feed("first\nsecond\nthird\n")
+print([l for l in sys.stdin.readlines()])
+def total(src=sys.stdin): return sum(int(x) for l in src for x in l.split())
+feed("1 2 3\n4 5\n")
+print(total(), total(io.StringIO("7 8")))
+feed("raw \u00e9\nrest\n")
+print(sys.stdin.buffer.readline(), sys.stdin.buffer.read())
+print(sys.stdin.encoding, sys.stdin.mode, sys.stdin.name, sys.stdin.fileno(), sys.stdin.closed, sys.stdin.readable(), sys.stdin.writable())
+print(sys.stdin is sys.__stdin__, stdin is sys.stdin, isinstance(sys.stdin, io.TextIOWrapper), type(sys.stdin).__name__)
+print(hasattr(sys.stdin, "buffer"), hasattr(sys.stdin, "nope"), sys.stdin.isatty())
+feed("")
+print(repr(sys.stdin.read()), repr(sys.stdin.readline()), list(sys.stdin))
+try: input()
+except EOFError as e: print("EOF", e)
+sys.stdin = io.StringIO("moved\nmore\n")
+print(input(), sys.stdin.read().strip(), sys.stdin is sys.__stdin__)
+class Src:
+    def __init__(self, *l): self.l = list(l)
+    def readline(self): return self.l.pop(0) if self.l else ""
+sys.stdin = Src("from an object\n", "last")
+print(input(), input())
+try: input()
+except EOFError: print("EOF")
+sys.stdin = None
+try: input()
+except RuntimeError as e: print(e)
+sys.stdin = sys.__stdin__
+with sys.stdin as f: print(f is sys.__stdin__)
+print(sys.stdin.closed)
+try: input()
+except ValueError as e: print(e)
+old, sys.stdout = sys.stdout, io.StringIO()
+print("captured")
+got = sys.stdout.getvalue(); sys.stdout = old
+def f():
+    o, e = sys.stdout, sys.stderr
+    sys.stdout = sys.stderr = io.StringIO()
+    print("x"); print("y", file=sys.stderr)
+    r = sys.stdout.getvalue()
+    sys.stdout, sys.stderr = o, e
+    return r
+print(repr(got), repr(f()))

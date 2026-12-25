@@ -1112,6 +1112,32 @@ type
     FFromStart: Boolean;      { nothing was read since position 0 }
     FRaw: Boolean;            { buffering=0: one read is one system call }
     FNoRead, FNoWrite: Boolean;
+    { What lies under it, made when asked for: the bytes of a text file, the
+      unbuffered file of a binary one. It has the same descriptor, and closing
+      either closes both. FOver is the way back, not counted. }
+    FUnder: TPyFile;
+    FOver: Pointer;
+    { io.TextIOWrapper(b), io.BufferedReader(raw): over an object instead of a
+      descriptor. Every use of it goes through Sys. }
+    FSrc: Variant;
+    FHasSrc: Boolean;
+    FKeepFd: Boolean;         { closefd=False }
+    line_buffering: Boolean;
+    write_through: Boolean;
+    function UnderIt(const what: AnsiString; wantText: Boolean): TPyFile;
+    function __prop_get_buffer: Variant;
+    function __prop_get_raw: Variant;
+    property buffer: Variant read __prop_get_buffer;
+    property raw: Variant read __prop_get_raw;
+    function detach: Variant;
+    procedure reconfigure(const encoding: Variant = nil; const errors: Variant = nil;
+      const newline: Variant = 0.5; const line_buffering: Variant = nil; const write_through: Variant = nil);
+    procedure OnlyBuffered(const what: AnsiString);
+    function peek(size: Int64 = 0): Variant;
+    function read1(size: Int64 = -1): Variant;
+    function readinto1(b: TPyBytes): Int64;
+    function Get(p: Pointer; n: Int64): Int64;
+    function Sys(op: Integer; p: Pointer; n, w: Int64): Int64;
     function Fill: Boolean;
     procedure AddText(const raw: AnsiString; last: Boolean);
     function CharsEnd(n: Int64): Integer;
@@ -1143,7 +1169,8 @@ type
       our strings are byte strings, the same identity TPyFile.write relies on. }
     function read: Variant; overload;
     { the mode-blind slurp both readers are built on }
-    function readall: AnsiString;
+    function Slurp: AnsiString;
+    function readall: Variant;
     { CPython's readlines(): the rest of the file split into lines, each KEEPING
       its trailing newline, exactly as TPyList's version yielded them so that
       joining reproduces the file byte for byte. }
@@ -1499,6 +1526,7 @@ procedure pysub_take(l: TPyList; src: TPyList); overload;
 procedure pysub_take(d: TPyDict; src: TPyDict); overload;
 function pyis_mix(const v: Variant; const nms: AnsiString): Boolean;
 function pyset_all(l: TPyList; op: Integer): TPyList;
+function pyopen_arg(const v, closefd: Variant): AnsiString;
 function pyfspath_arg(const v: Variant): AnsiString;
 function pyis_coll(const v: Variant; const nm: AnsiString): Boolean;
 procedure pysub_take(q: TPyDeque; src: TPyDeque); overload;
@@ -2325,14 +2353,33 @@ function pystderr_write(const s: AnsiString): Integer;
   logging's `self.stream = _stream if stream is None else stream` all reach
   write/flush/close. One instance per stream for the life of the program;
   each call answers a +1 reference, as every object-returning routine here
-  does. sys.stdin stays its fd: select() and `for line in sys.stdin` read it
-  as one. bug-n-a-sys-stream-in-a-variable-has-no-methods-and-fails-at-run-time }
+  does. bug-n-a-sys-stream-in-a-variable-has-no-methods-and-fails-at-run-time }
 { Set by mimic__pxxsig: runs the handlers of the signals that arrived. The
   compiler calls pysig_poll in every turn of a loop of a program with signals. }
 type TPySigHook = procedure;
 var PySigHook: TPySigHook;
 procedure pysig_poll;
 function pysys_stream(fd: Int64): TPyFile;
+{ sys.stdin, and in a program that puts something else there, what is there now.
+  A program that has it as an object reads its lines ahead, and input() then
+  takes its line from there: through PyStdinLine, so that a program with
+  nothing but input() has no file object. }
+type TPyStdinLine = function: AnsiString;
+var PyStdinLine: TPyStdinLine;
+function pysys_stdin: TPyFile;
+function pysys_stdin_now: Variant;
+{ What a file does with its descriptor or, set by lib/rtl/io.pas, its object }
+const
+  PYFS_READ = 0;
+  PYFS_WRITE = 1;      { all of it }
+  PYFS_SEEK = 2;
+  PYFS_TTY = 3;
+  PYFS_TRUNC = 4;
+  PYFS_FLUSH = 5;
+  PYFS_CLOSE = 6;
+  PYFS_FD = 7;
+type TPyFileSys = function(f: TPyFile; op: Integer; p: Pointer; n, w: Int64): Int64;
+var PyFileSysHook: TPyFileSys;
 { `sys.stdout = None` / `sys.stderr = None`. CPython's print() then writes
   nothing. NilPy's print is an inline write(2) on the fd, so the fd itself is
   pointed at /dev/null: the same visible effect, while `sys.stdout` still reads
@@ -2343,8 +2390,8 @@ procedure pysys_stream_to_none(fd: Int64);
   (PyStreamsMove): the object there now, and `sys.stdout = v`. Writes to the
   object go through the hook, which pyeval sets: it has the call by name. }
 type TPyStreamWrite = procedure(const target: Variant; const s: AnsiString);
-var PySysMoved: array[1..2] of Boolean;
-    PySysObj: array[1..2] of Variant;
+var PySysMoved: array[0..2] of Boolean;
+    PySysObj: array[0..2] of Variant;
     PySysWriteHook: TPyStreamWrite;
 function pysys_current(fd: Int64): Variant;
 procedure pysys_put(fd: Int64; const v: Variant);
@@ -3116,6 +3163,8 @@ function pyfile_open_text(const path, mode: AnsiString;
 procedure pyfile_textmode(f: TPyFile; const encoding, errors, newline: Variant);
 function pyiter_of_file(f: TPyFile): TPyIter;
 { the class CPython's open() would have made }
+function PyFileOwnName(o: TObject): AnsiString;   { of a program's class of files, or '' }
+function PyFileOwnWrite(f: TPyFile): Boolean;     { has the program's class a write() of its own? }
 function PyFileTypeName(f: TPyFile): AnsiString;
 function PyFileRepr(f: TPyFile): AnsiString;
 function pyfile_open(const path, mode: AnsiString): TPyFile;
@@ -7587,6 +7636,11 @@ const
     + '__getstate__ __gt__ __hash__ __init__ __init_subclass__ __le__ __lt__ __ne__ '
     + '__new__ __reduce__ __reduce_ex__ __repr__ __setattr__ __sizeof__ __str__ '
     + '__subclasshook__ ';
+  SF_FILE = ' __del__ __dict__ __enter__ __exit__ __iter__ __module__ __next__ close closed fileno flush '
+    + 'isatty mode name read readable readline readlines seek seekable tell truncate writable write writelines ';
+  SF_FTXT = ' buffer detach encoding errors line_buffering newlines reconfigure write_through ';
+  SF_FBUF = ' detach raw read1 readinto readinto1 ';
+  SF_FRAW = ' closefd readall readinto ';
   SF_TEXT = ' __add__ __contains__ __getitem__ __iter__ __len__ __mod__ __mul__ '
     + '__rmod__ __rmul__ capitalize center count endswith expandtabs find index isalnum '
     + 'isalpha isascii isdigit islower isspace istitle isupper join ljust lower lstrip '
@@ -7722,7 +7776,7 @@ end;
   class -- a user's own, a file, an iterator. A class OVER a builtin one
   answers 0 for the Pascal method it inherits and Python's type has not. }
 function PySurfaceObj(obj: Pointer; const nm: AnsiString): Integer;
-var cls, b: Pointer; o: TObject; mi: PMethInfo;
+var cls, b: Pointer; o: TObject; mi: PMethInfo; key: AnsiString;
 begin
   Result := -1;
   if obj = nil then Exit;
@@ -7735,6 +7789,17 @@ begin
     Exit;
   end;
   o := TObject(obj);
+  if (cls = Pointer(TPyFile)) or (o is TPyFile) and (PyFileOwnName(o) = '') then
+  begin
+    Result := 1;
+    if Pos(' ' + nm + ' ', SF_FILE) > 0 then Exit;
+    if not TPyFile(o).FBinary then key := SF_FTXT
+    else if TPyFile(o).FRaw then key := SF_FRAW
+    else key := SF_FBUF;
+    if (Pos(' ' + nm + ' ', key) = 0) and (Pos(' ' + nm + ' ', SF_OBJ) = 0) and
+       not ((nm = 'peek') and TPyFile(o).FBinary and not TPyFile(o).FRaw and not TPyFile(o).FNoRead) then Result := 0;
+    Exit;
+  end;
   if PyBoxKind(o) = 0 then Exit;
   if o is TPyList then b := Pointer(TPyList)
   else if o is TPyDict then b := Pointer(TPyDict)
@@ -9654,6 +9719,9 @@ begin
     cn := PyVarTypeNameOf(v);
   { ...a METHOD of a builtin str / number / container, read as a value:
     `f = s.upper`, `getattr(d, "keys")`, `s.__contains__`. }
+  if (pyvartag(v) = 7) and (pyvarobj(v) <> nil) and (TObject(pyvarobj(v)) is TPyFile) and pyseq_hasattr_v(v, name, False) then
+    if name = 'buffer' then begin Result := TPyFile(pyvarobj(v)).buffer; Exit; end
+    else if name = 'raw' then begin Result := TPyFile(pyvarobj(v)).raw; Exit; end;
   if (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) or PyDunderOf(v, name) then
   begin
     PyBuiltinMethodNew(v, name, Result);
@@ -9914,7 +9982,7 @@ begin
     `type(reversed(xs)).__name__` is 'list_reverseiterator', so the NAME comes
     from the kind, not from ClassName (which would answer 'TPyIter'). }
   else if o is TPyIter then Result := pyiter_typename(TPyIter(o))
-  else if o is TPyFile then Result := PyFileTypeName(TPyFile(o))
+  else if (o is TPyFile) and (PyFileOwnName(o) = '') then Result := PyFileTypeName(TPyFile(o))
   else if o is TPyRange then Result := 'range'
   else if o is TPyComplex then Result := 'complex'
   else if o is TPyDeque then Result := 'deque'
@@ -13130,6 +13198,15 @@ begin
   if (PPyVarRec(a)^.VType = 4 { bool }) <> (PPyVarRec(b)^.VType = 4 { bool }) then
   begin
     if neg <> 0 then Result := 2 else Result := 1;
+    Exit;
+  end;
+  { on a 32-bit target an address over 2 GB was widened with its sign or
+    without, by who boxed it }
+  if (SizeOf(Pointer) = 4) and (PPyVarRec(a)^.VType = 7) and (PPyVarRec(b)^.VType = 7) then
+  begin
+    eq := pyvarobj(PVariant(a)^) = pyvarobj(PVariant(b)^);
+    if neg <> 0 then eq := not eq;
+    if eq then Result := 2 else Result := 1;
     Exit;
   end;
   ca := nil; ra := nil; cb := nil; rb := nil;
@@ -26078,6 +26155,7 @@ end;
 function pystdin_readline: AnsiString;
 var one: AnsiString;
 begin
+  if Assigned(PyStdinLine) then begin Result := PyStdinLine(); Exit; end;
   Result := '';
   while True do
   begin
@@ -26103,7 +26181,7 @@ begin
   Result := PyPalIsatty(2);
 end;
 
-var PySysStreamObj: array[1..2] of TPyFile;
+var PySysStreamObj: array[0..2] of TPyFile;
 
 function pysys_stream(fd: Int64): TPyFile;
 var f: TPyFile;
@@ -26126,6 +26204,51 @@ begin
   Result := f;
 end;
 
+function PyStdinObjLine: AnsiString;
+begin
+  PySysStreamObj[0].CheckOpen;
+  PySysStreamObj[0].NextLine(Result);
+end;
+
+function pysys_stdin: TPyFile;
+var f: TPyFile;
+begin
+  f := PySysStreamObj[0];
+  if f = nil then
+  begin
+    f := TPyFile.Create;
+    f.FFd := 0;
+    f.FNoWrite := True;
+    f.name := '<stdin>';
+    f.mode := 'r';
+    f.encoding := 'utf-8';
+    f.errors := 'strict';
+    PySysStreamObj[0] := f;
+    if not PySysMoved[0] then PyStdinLine := @PyStdinObjLine;
+  end;
+  PXXObjRetain(Pointer(f));
+  Result := f;
+end;
+
+function PyStdinMovedLine: AnsiString;
+var v: Variant; none: TPyList;
+begin
+  if pyvartag(PySysObj[0]) = 0 then raise RuntimeError.Create('lost sys.stdin');
+  none := TPyList.Create;
+  v := PyMethCallHook(pyvarobj(PySysObj[0]), 'readline', Pointer(none));
+  PXXObjRelease(Pointer(none));
+  Result := pystr_of(v);
+end;
+
+function pysys_stdin_now: Variant;
+var f: TPyFile;
+begin
+  if PySysMoved[0] then begin Result := PySysObj[0]; Exit; end;
+  f := pysys_stdin;
+  PyObjAsVar(f, Result);
+  PXXObjRelease(Pointer(f));
+end;
+
 function pysys_current(fd: Int64): Variant;
 var f: TPyFile;
 begin
@@ -26141,6 +26264,9 @@ begin
   PySysMoved[fd] := not ((pyvartag(v) = 7) and (PySysStreamObj[fd] <> nil) and
                          (pyvarobj(v) = Pointer(PySysStreamObj[fd])));
   if PySysMoved[fd] then PySysObj[fd] := v else PySysObj[fd] := pynone;
+  if fd = 0 then
+    if PySysMoved[0] then PyStdinLine := @PyStdinMovedLine
+    else PyStdinLine := @PyStdinObjLine;
 end;
 
 procedure pysys_stream_to_none(fd: Int64);
@@ -28279,6 +28405,32 @@ begin
   if o <> nil then PXXObjRelease(Pointer(o));
 end;
 
+const PYFILE_CLASSES = ' TPyFile TextIOWrapper BufferedReader BufferedWriter BufferedRandom FileIO ';
+
+function PyFileOwnName(o: TObject): AnsiString;
+begin
+  Result := '';
+  if PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyFile) then Exit;
+  Result := PyClsNameOf(PClassRTTI(GetInstanceRTTI(Pointer(o))));
+  if Pos(' ' + Result + ' ', PYFILE_CLASSES) > 0 then Result := '';
+end;
+
+function PyFileOwnWrite(f: TPyFile): Boolean;
+var c: PClassRTTI; m: PMethInfo; i: Integer;
+begin
+  Result := False;
+  if PyFileOwnName(f) = '' then Exit;
+  c := PClassRTTI(GetInstanceRTTI(Pointer(f)));
+  while (c <> nil) and (c^.ParentRTTI <> nil) and
+        (Pos(' ' + PyClsNameOf(c) + ' ', PYFILE_CLASSES) = 0) do
+  begin
+    m := c^.MethsPtr;
+    for i := 0 to Integer(c^.MethCount) - 1 do
+      if PyNameEqAt(m[i].NamePtr, 'write', False) then begin Result := True; Exit; end;
+    c := PClassRTTI(c^.ParentRTTI);
+  end;
+end;
+
 function PyFileTypeName(f: TPyFile): AnsiString;
 begin
   if not f.FBinary then Result := 'TextIOWrapper'
@@ -28290,9 +28442,14 @@ end;
 
 function PyFileRepr(f: TPyFile): AnsiString;
 begin
-  Result := '<_io.' + PyFileTypeName(f) + ' name=' + pyrepr_of(f.name);
-  if not f.FBinary then
-    Result := Result + ' mode=' + pyrepr_of(f.mode) + ' encoding=' + pyrepr_of(f.encoding);
+  Result := '<_io.' + PyFileTypeName(f);
+  if f.FRaw and f.closed then begin Result := Result + ' [closed]>'; Exit; end;
+  if pyvartag(f.name) <> 0 then Result := Result + ' name=' + pyrepr_of(f.name);
+  if (not f.FBinary) and (f.mode <> '') then Result := Result + ' mode=' + pyrepr_of(f.mode);
+  if not f.FBinary then Result := Result + ' encoding=' + pyrepr_of(f.encoding);
+  if f.FRaw then
+    if f.FKeepFd or (f.FFd <= 2) then Result := Result + ' mode=' + pyrepr_of(f.mode) + ' closefd=False'
+    else Result := Result + ' mode=' + pyrepr_of(f.mode) + ' closefd=True';
   Result := Result + '>';
 end;
 
@@ -28840,7 +28997,16 @@ begin
     bug-nilpy-with-open-never-closes-the-file }
   if fk = 5 then
   begin
-    if TPyFile(objp).FFd > 2 then PyPalClose(TPyFile(objp).FFd);
+    if TPyFile(objp).FUnder <> nil then
+    begin
+      { closed for who still holds what lies under it, too }
+      TPyFile(objp).FUnder.FOver := nil;
+      TPyFile(objp).FUnder.closed := True;
+      TPyFile(objp).FUnder.FFd := -1;
+      PXXObjRelease(Pointer(TPyFile(objp).FUnder));
+      TPyFile(objp).FUnder := nil;
+    end;
+    if (TPyFile(objp).FFd > 2) and not TPyFile(objp).FKeepFd then PyPalClose(TPyFile(objp).FFd);
     TPyFile(objp).FFd := -1;
     PXXClassFinalize(objp);
     Exit;
@@ -36495,6 +36661,7 @@ begin
   name := pynone;
   encoding := pynone;
   errors := pynone;
+  FSrc := pynone;
   FBinary := False;
 end;
 
@@ -36548,11 +36715,21 @@ begin
   else if wantCreate then flags := PYPAL_O_RDWR + PYPAL_O_CREAT + PYPAL_O_TRUNC
   else if wantRW then flags := PYPAL_O_RDWR
   else flags := PYPAL_O_RDONLY;
+  if Pos(#0, path) > 0 then
+  begin
+    if (path[1] <> #0) or (Length(path) < 3) or not (path[2] in ['f', 'k']) then
+      raise ValueError.Create('embedded null byte');
+    fd := pyint_v(Copy(path, 3, Length(path)));
+    if fd < 0 then raise ValueError.Create('negative file descriptor');
+    if PyPalLseek(fd, 0, 1) = -9 then pyos_raise_oserror(-9);
+  end
+  else fd := -1;
   z := path + #0;
 {$ifndef PXX_ESP_IDF}
   flags := flags or $80000;                       { O_CLOEXEC: a child does not inherit it }
 {$endif}
-  fd := PyPalOpen(PChar(z), flags, 438);          { 0666, less the umask }
+  if fd < 0 then fd := PyPalOpen(PChar(z), flags, 438)          { 0666, less the umask }
+  else flags := 1;
   if fd < 0 then
     { CPython open() raises a CATCHABLE OSError (uforth's OPEN-FILE wraps the
       call in try/except and turns it into a nonzero ior — the Forth-2012
@@ -36573,7 +36750,12 @@ begin
   { 'b' anywhere in the mode is CPython's own test for a binary stream }
   for i := 1 to Length(mode) do
     if mode[i] = 'b' then Result.FBinary := True;
-  Result.name := path;
+  if (path <> '') and (path[1] = #0) then
+  begin
+    Result.name := fd;
+    Result.FKeepFd := path[2] = 'k';
+  end
+  else Result.name := path;
   Result.mode := mode;
   if not Result.FBinary then
   begin
@@ -36652,6 +36834,8 @@ begin
     Result.FRaw := (pyvartag(buffering) <> 0) and (pyint_v(buffering) = 0);
     Exit;
   end;
+  if (pyvartag(buffering) = 1) or (pyvartag(buffering) = 2) then
+    Result.line_buffering := pyint_v(buffering) = 1;
   try
     pyfile_textmode(Result, encoding, errors, newline);
   except
@@ -36809,6 +36993,175 @@ begin
 end;
 
 { One more read. False at the end of the file. }
+{ One read of the descriptor. A read of standard input would go on after a
+  signal's handler; poll does not. }
+function TPyFile.Get(p: Pointer; n: Int64): Int64;
+begin
+  if Assigned(PySigHook) and (FFd = 0) then
+  begin
+    PySigHook();
+    while PyPalPoll(0, 1, 200) <= 0 do PySigHook();
+  end;
+  { bytes its buffer has read before }
+  if (FUnder <> nil) and (FUnder.FAt < Length(FUnder.FBuf)) then
+  begin
+    Result := Length(FUnder.FBuf) - FUnder.FAt;
+    if Result > n then Result := n;
+    Move(FUnder.FBuf[FUnder.FAt + 1], PByte(p)^, Result);
+    FUnder.FAt := FUnder.FAt + Integer(Result);
+    Exit;
+  end;
+  repeat
+    Result := Sys(PYFS_READ, p, n, 0);
+  until Result <> -4;                            { EINTR }
+end;
+
+function TPyFile.Sys(op: Integer; p: Pointer; n, w: Int64): Int64;
+begin
+  if FHasSrc then begin Result := PyFileSysHook(Self, op, p, n, w); Exit; end;
+  Result := 0;
+  case op of
+    PYFS_READ: Result := PyPalRead(FFd, p, n);
+    PYFS_WRITE: Result := PyPalWriteAll(FFd, p, n);
+    PYFS_SEEK: Result := PyPalLseek(FFd, n, w);
+    PYFS_TTY: Result := Ord(PyPalIsatty(FFd));
+    PYFS_TRUNC: Result := PyPalFtruncate(FFd, n);
+    PYFS_FD: Result := FFd;
+  end;
+end;
+
+function TPyFile.UnderIt(const what: AnsiString; wantText: Boolean): TPyFile;
+var f: TPyFile;
+begin
+  if (FBinary = wantText) or FRaw then
+    raise AttributeError.Create('''_io.' + PyFileTypeName(Self) + ''' object has no attribute ''' + what + '''');
+  f := FUnder;
+  if f = nil then
+  begin
+    f := TPyFile.Create;
+    f.FFd := FFd;
+    f.closed := closed;
+    f.name := name;
+    f.FNoRead := FNoRead;
+    f.FNoWrite := FNoWrite;
+    f.FBinary := True;
+    f.FRaw := FBinary;
+    f.mode := 'rb';
+    if FNoRead then f.mode := 'wb'
+    else if not FNoWrite then f.mode := 'rb+';
+    f.FOver := Pointer(Self);
+    FUnder := f;
+  end;
+  Result := f;
+end;
+
+function TPyFile.__prop_get_buffer: Variant;
+begin
+  if FHasSrc and not FBinary then begin Result := FSrc; Exit; end;
+  Result := UnderIt('buffer', True);
+end;
+
+function TPyFile.__prop_get_raw: Variant;
+begin
+  if FHasSrc and FBinary then begin Result := FSrc; Exit; end;
+  Result := UnderIt('raw', False);
+end;
+
+{ The bytes or the raw file on its own: this object is done }
+function TPyFile.detach: Variant;
+var f: TPyFile; n: Int64;
+begin
+  CheckOpen;
+  if FHasSrc then
+  begin
+    Result := FSrc;
+    FSrc := pynone;
+    FHasSrc := False;
+    closed := True;
+    Exit;
+  end;
+  if FBinary then f := UnderIt('detach', False) else f := UnderIt('detach', True);
+  if FFd > 2 then
+  begin
+    n := RawLeft;
+    if n > 0 then Sys(PYFS_SEEK, nil, -n, 1);
+  end;
+  FBuf := ''; FAt := 0; FTail := '';
+  Result := f;
+  f.FOver := nil;
+  FUnder := nil;
+  PXXObjRelease(Pointer(f));
+  if FFd > 2 then begin FFd := -1; closed := True; end;
+end;
+
+procedure TPyFile.reconfigure(const encoding: Variant; const errors: Variant;
+  const newline: Variant; const line_buffering: Variant; const write_through: Variant);
+var e, r, n: Variant;
+begin
+  if FBinary then
+    raise AttributeError.Create('''_io.' + PyFileTypeName(Self) + ''' object has no attribute ''reconfigure''');
+  CheckOpen;
+  if ((pyvartag(encoding) <> 0) or (pyvartag(errors) <> 0) or (pyvartag(newline) <> 3)) and
+     ((FBuf <> '') or (FTail <> '')) then
+    raise UnsupportedOperation.Create('It is not possible to set the encoding or newline of stream after the first read');
+  e := encoding;
+  r := errors;
+  if pyvartag(e) = 0 then e := Self.encoding
+  else if pyvartag(r) = 0 then r := 'strict';
+  if pyvartag(r) = 0 then r := Self.errors;
+  n := newline;
+  if pyvartag(n) = 3 then
+    case FNewline of
+      0: n := pynone;
+      1: n := '';
+      2: n := #10;
+      3: n := #13;
+    else n := #13#10;
+    end;
+  pyfile_textmode(Self, e, r, n);
+  if pyvartag(line_buffering) <> 0 then Self.line_buffering := pyvar_to_bool(line_buffering);
+  if pyvartag(write_through) <> 0 then Self.write_through := pyvar_to_bool(write_through);
+end;
+
+procedure TPyFile.OnlyBuffered(const what: AnsiString);
+begin
+  if FBinary and not FRaw and FNoRead and (what <> 'peek') then raise UnsupportedOperation.Create(what);
+  if FRaw or not FBinary or FNoRead then
+    raise AttributeError.Create('''_io.' + PyFileTypeName(Self) + ''' object has no attribute ''' + what + '''');
+  CheckRead;
+end;
+
+{ What the next read will find, without taking it: at most one read of the file }
+function TPyFile.peek(size: Int64): Variant;
+var b: TPyBytes;
+begin
+  OnlyBuffered('peek');
+  if FAt >= Length(FBuf) then Fill;
+  b := PyBytesOfStr(Copy(FBuf, FAt + 1, Length(FBuf) - FAt));
+  Result := b;
+  PXXObjRelease(Pointer(b));
+end;
+
+{ What is there, after at most one read of the file }
+function TPyFile.read1(size: Int64): Variant;
+var n: Integer;
+begin
+  OnlyBuffered('read1');
+  if (size <> 0) and (FAt >= Length(FBuf)) then Fill;
+  n := Length(FBuf) - FAt;
+  if (size >= 0) and (size < n) then n := Integer(size);
+  Result := TakeValue(n);
+end;
+
+function TPyFile.readinto1(b: TPyBytes): Int64;
+var v: Variant; r: TPyBytes;
+begin
+  v := read1(b.FLen);
+  r := TPyBytes(pyvarobj(v));
+  if r.FLen > 0 then Move(PByte(r.FData)^, PByte(b.FData)^, r.FLen);
+  Result := r.FLen;
+end;
+
 function TPyFile.Fill: Boolean;
 var chunk: AnsiString; got: Int64;
 begin
@@ -36818,9 +37171,7 @@ begin
     FAt := 0;
   end;
   SetLength(chunk, 8192);
-  repeat
-    got := PyPalRead(FFd, @chunk[1], 8192);
-  until got <> -4;                              { EINTR }
+  got := Get(@chunk[1], 8192);
   if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
   if got < 0 then got := 0;
   SetLength(chunk, Integer(got));
@@ -36980,7 +37331,7 @@ var n: Int64;
 begin
   n := RawLeft;
   FBuf := ''; FAt := 0; FTail := '';
-  if n > 0 then PyPalLseek(FFd, -n, 1);
+  if n > 0 then Sys(PYFS_SEEK, nil, -n, 1);
 end;
 
 function TPyFile.read(u: Int64): Variant;
@@ -37011,7 +37362,12 @@ begin
 end;
 
 { Read to EOF from the current position, as the bytes or the text of it }
-function TPyFile.readall: AnsiString;
+function TPyFile.readall: Variant;
+begin
+  Result := Self.read;
+end;
+
+function TPyFile.Slurp: AnsiString;
 var buf: array[0..8191] of Char; got: Int64; res: AnsiString;
     rlen, rcap, n: Integer;
 begin
@@ -37019,8 +37375,7 @@ begin
   res := ''; rlen := 0; rcap := 0;
   while True do
   begin
-    got := PyPalRead(FFd, @buf[0], 8192);
-    if got = -4 then Continue;
+    got := Get(@buf[0], 8192);
     if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
     if got <= 0 then Break;
     n := Integer(got);
@@ -37049,8 +37404,8 @@ end;
 function TPyFile.read: Variant;
 var b: TPyBytes;
 begin
-  if not FBinary then begin Result := Self.readall; Exit; end;
-  b := PyBytesOfStr(Self.readall);
+  if not FBinary then begin Result := Self.Slurp; Exit; end;
+  b := PyBytesOfStr(Self.Slurp);
   Result := b;
   PXXObjRelease(Pointer(b));
 end;
@@ -37165,13 +37520,13 @@ end;
 function TPyFile.seekable: Boolean;
 begin
   CheckOpen;
-  Result := PyPalLseek(FFd, 0, 1) >= 0;
+  Result := Sys(PYFS_SEEK, nil, 0, 1) >= 0;
 end;
 
 function TPyFile.isatty: Boolean;
 begin
   CheckOpen;
-  Result := PyPalIsatty(FFd);
+  Result := Sys(PYFS_TTY, nil, 0, 0) <> 0;
 end;
 
 { all of it: a pipe or a full disk takes a part }
@@ -37200,7 +37555,7 @@ begin
     raise TypeError.Create('write() argument must be str, not ' + pytype_name_v(b));
   if (FBuf <> '') or (FTail <> '') then DropAhead;
   if (b = nil) or (b.FLen = 0) then begin Result := 0; Exit; end;
-  Result := PyPalWriteAll(FFd, b.FData, b.FLen);
+  Result := Sys(PYFS_WRITE, b.FData, b.FLen, 0);
   { a failed write RAISES in CPython (`[Errno 28] No space left on device`);
     it used to come back here as a negative count nobody looked at }
   if Result < 0 then pyos_raise_oserror(Result);
@@ -37227,20 +37582,20 @@ begin
   if code = 0 then plain := True;
 {$endif}
   if plain then
-    r := PyPalWriteAll(FFd, @t[1], Length(t))
+    r := Sys(PYFS_WRITE, @t[1], Length(t), 0)
   else
   begin
     if code = 0 then enc := 'utf-8' else enc := pystr_of(encoding);
     { the byte order mark is only at the very beginning }
     if (code = PYENC_UTF16) or (code = PYENC_UTF32) or (code = PYENC_UTF8SIG) then
-      if PyPalLseek(FFd, 0, 1) <> 0 then
+      if Sys(PYFS_SEEK, nil, 0, 1) <> 0 then
       begin
         if code = PYENC_UTF16 then enc := 'utf-16-le'
         else if code = PYENC_UTF32 then enc := 'utf-32-le'
         else enc := 'utf-8';
       end;
     b := pystr_encode_enc_err(t, enc, pystr_of(errors));
-    r := PyPalWriteAll(FFd, b.FData, b.FLen);
+    r := Sys(PYFS_WRITE, b.FData, b.FLen, 0);
     PXXObjRelease(Pointer(b));
   end;
   if r < 0 then pyos_raise_oserror(r);
@@ -37266,7 +37621,7 @@ begin
 end;
 
 procedure TPyFile.writelines(const v: Variant);
-var seq: TPyList; i: Integer; o: Pointer;
+var seq, l: TPyList; i: Integer; o: Pointer; r: Variant;
 begin
   seq := nil;
   if pyvar_is_objtag(v) then
@@ -37277,6 +37632,15 @@ begin
   if seq = nil then
     raise TypeError.Create('writelines() argument must be an iterable of str');
   { pyseq_of_obj hands back a FRESH list on every arm (a copy for a list) }
+  if PyFileOwnWrite(Self) and Assigned(PyMethCallHook) then
+    for i := 0 to seq.count - 1 do
+    begin
+      l := TPyList.Create;
+      l.append(seq.at(i));
+      r := PyMethCallHook(Pointer(Self), 'write', Pointer(l));
+      PXXObjRelease(Pointer(l));
+    end
+  else
   for i := 0 to seq.count - 1 do
     Self.write(seq.at(i));
   PXXObjRelease(Pointer(seq));
@@ -37296,7 +37660,7 @@ begin
     if whence = 2 then raise UnsupportedOperation.Create('can''t do nonzero end-relative seeks');
   end;
   if whence = 1 then pos := pos - RawLeft;
-  Result := PyPalLseek(FFd, pos, whence);
+  Result := Sys(PYFS_SEEK, nil, pos, whence);
   if Result < 0 then pyos_raise_oserror(Result);
   FBuf := ''; FAt := 0; FTail := '';
   FFromStart := Result = 0;
@@ -37312,7 +37676,7 @@ end;
 function TPyFile.tell: Int64;
 begin
   if closed then raise ValueError.Create('I/O operation on closed file.');
-  Result := PyPalLseek(FFd, 0, 1);
+  Result := Sys(PYFS_SEEK, nil, 0, 1);
   if Result < 0 then pyos_raise_oserror(Result);
   Result := Result - RawLeft;
 end;
@@ -37322,13 +37686,14 @@ var r: Int64;
 begin
   if closed then raise ValueError.Create('I/O operation on closed file.');
   if (pyvartag(sz) = 0) or (pyvartag(sz) = 3) then Result := tell else Result := pyint_v(sz);
-  r := PyPalFtruncate(FFd, Result);
+  r := Sys(PYFS_TRUNC, nil, Result, 0);
   if r < 0 then pyos_raise_oserror(r);
 end;
 
 procedure TPyFile.flush;
 begin
   { raw fds are unbuffered — nothing to do }
+  if FHasSrc then begin CheckOpen; Sys(PYFS_FLUSH, nil, 0, 0); end;
 end;
 
 function TPyFile.__enter__: TPyFile;
@@ -37346,21 +37711,34 @@ var r: Int64;
 begin
   { closing twice is a no-op in CPython; a close that FAILS raises there (on
     ESP it is where a buffered write meets a full partition) }
+  if FHasSrc then
+  begin
+    if closed then Exit;
+    closed := True;
+    Sys(PYFS_CLOSE, nil, 0, 0);
+    Exit;
+  end;
   closed := True;
   if FFd < 0 then Exit;
-  r := PyPalClose(FFd);
+  r := FFd;
   FFd := -1;
+  if FUnder <> nil then begin FUnder.closed := True; FUnder.FFd := -1; if FUnder.FUnder <> nil then FUnder.FUnder.close; end;
+  if FOver <> nil then TPyFile(FOver).close;
+  if FKeepFd then Exit;
+  r := PyPalClose(r);
   if r < 0 then pyos_raise_oserror(r);
 end;
 
 procedure TPyFile.CheckOpen;
 begin
-  if closed then raise ValueError.Create('I/O operation on closed file.');
+  if closed then
+    if FRaw then raise ValueError.Create('I/O operation on closed file')
+    else raise ValueError.Create('I/O operation on closed file.');
 end;
 
 function TPyFile.fileno: Int64;
 begin
-  Result := FFd;
+  Result := Sys(PYFS_FD, nil, 0, 0);
 end;
 
 { repr() dispatching on the RUNTIME tag, so a container element nested inside a
@@ -37943,6 +38321,14 @@ begin
   else Result := False;
 end;
 
+function PyFileIsA(f: TPyFile; const nm: AnsiString): Boolean;
+begin
+  Result := (nm = 'IOBase') or (nm = PyFileTypeName(f)) or
+            (nm = 'TextIOBase') and not f.FBinary or
+            (nm = 'RawIOBase') and f.FRaw or
+            (nm = 'BufferedIOBase') and f.FBinary and not f.FRaw;
+end;
+
 function pyisinstance_v(const x: Variant; const t: Variant): Boolean;
 { `isinstance(x, t)` where t is a VALUE rather than a literal type name.
 
@@ -37966,6 +38352,7 @@ var
   i: Integer;
 begin
   pyisinstance_v := False;
+  xo := nil;
   { a TUPLE of types: True when ANY member matches, like CPython }
   if (pyvartag(t) = 7) and (PPyVarRec(@t)^.Payload <> 0) then
   begin
@@ -38019,6 +38406,13 @@ begin
     curr := GetInstanceRTTI(Pointer(xo));
     { a DESCENDANT's instance too, and through a second base }
     Result := (curr <> nil) and __pxxInheritsFrom(Pointer(curr), Pointer(want));
+  end;
+  { a class of io: open()'s file is one by what it does }
+  if (not Result) and (xo <> nil) and (xo is TPyFile) and (want^.MethCount > 0) and
+     PyNameEqAt(want^.MethsPtr^.NamePtr, '__pxxabc__', False) then
+  begin
+    Result := PyFileIsA(TPyFile(xo), want^.NamePtr^);
+    Exit;
   end;
   { an abstract class of the library marks itself with its first method }
   if (not Result) and (want^.MethCount > 0) and
@@ -38227,6 +38621,7 @@ begin
     par := '';
     if cls^.ParentRTTI <> nil then par := PClassRTTI(cls^.ParentRTTI)^.NamePtr^;
     if nm = 'TPyRange' then nm := 'range'
+    else if nm = 'TPyFile' then nm := '_io.TextIOWrapper'    { the class does not tell which }
     else if nm = 'TPyComplex' then nm := 'complex'
     else if nm = 'TPyDeque' then nm := 'collections.deque'
     else if nm = 'slice' then
@@ -39528,7 +39923,7 @@ begin
   end;
   o := nil;
   if pyvartag(f) = 7 then o := TObject(pyvarobj(f));
-  if o is TPyFile then TPyFile(o).write(t)
+  if (o is TPyFile) and not PyFileOwnWrite(TPyFile(o)) then TPyFile(o).write(t)
   else
   begin
     if (o = nil) or not Assigned(PyMethCallHook) then
@@ -39998,6 +40393,15 @@ begin
     Result := pyset_or(t, nil);
     PXXObjRelease(Pointer(t));
   end;
+end;
+
+function pyopen_arg(const v, closefd: Variant): AnsiString;
+{ What open() is given: a path, or a descriptor -- #0'f' or #0'k', the k when it
+  is not the file's to close, and the number }
+begin
+  if not (pyvartag(v) in [1, 2, 4]) then begin Result := pyfspath_arg(v); Exit; end;
+  if (pyvartag(closefd) <> 0) and not pyvar_to_bool(closefd) then Result := #0'k' else Result := #0'f';
+  Result := Result + pystr_of(pyint_v(v));
 end;
 
 function pyfspath_arg(const v: Variant): AnsiString;

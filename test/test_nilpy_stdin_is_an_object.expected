@@ -1,0 +1,22 @@
+'one\n'
+'two\n'
+a b c ['d']
+['x', 'y']
+{'a': [1, 2]}
+[['p', 'q'], ['1', '2,3']]
+['first\n', 'second\n', 'third\n']
+15 15
+b'raw \xc3\xa9\n' b'rest\n'
+utf-8 r <stdin> 0 False True False
+True True True TextIOWrapper
+True False False
+'' '' []
+EOF EOF when reading a line
+moved more False
+from an object last
+EOF
+lost sys.stdin
+True
+True
+I/O operation on closed file.
+'captured\n' 'x\ny\n'

@@ -1,0 +1,49 @@
+# buffer, raw, peek, read1, detach, reconfigure, and what a file does not have
+import io, os, tempfile
+p = os.path.join(tempfile.mkdtemp(), "a.txt")
+with open(p, "w") as f:
+    f.write("text "); f.flush(); f.buffer.write(b"bytes\n"); f.buffer.flush(); f.write("more\n")
+with open(p, "rb") as f:
+    print(f.peek(4)[:4], f.read1(4), f.read(3), f.readinto1(bytearray(2)), type(f.raw).__name__, f.raw.readable())
+with open(p) as f:
+    print(type(f.buffer).__name__, f.buffer.readline(), f.line_buffering, f.write_through)
+f = open(p, encoding="latin-1")
+b = f.detach(); print(type(b).__name__, b.read()); b.close()
+f = open(p, "w"); f.reconfigure(line_buffering=True, encoding="utf-16-le"); print(f.line_buffering, f.encoding)
+f.write("ab\n"); f.close()
+with open(p, "rb") as f: print(f.read())
+names = "buffer raw peek read1 readall detach reconfigure encoding mode name nope read closefd readinto".split()
+for mode, buf in (("r", -1), ("rb", -1), ("rb", 0), ("wb", -1), ("r+b", -1)):
+    f = open(p, mode, buf); print(mode, type(f).__name__, [n for n in names if hasattr(f, n)]); f.close()
+def t(g):
+    try: print(g())
+    except (AttributeError, io.UnsupportedOperation, ValueError) as e: print(type(e).__name__, e)
+t(lambda: open(p, "wb").read1(3))
+t(lambda: open(p, "r").write("x"))
+for v in (io.StringIO(), io.BytesIO(), open(p, "rb"), open(p, "rb", 0), open(p), 3, None):
+    print([c.__name__ for c in (io.IOBase, io.RawIOBase, io.BufferedIOBase, io.TextIOBase, io.TextIOWrapper, io.BufferedReader, io.FileIO, io.StringIO) if isinstance(v, c)])
+
+# a program's own raw and buffer, on untyped receivers
+class A:
+    def __init__(self): self._r = 1
+    @property
+    def raw(self): return self._r
+    @raw.setter
+    def raw(self, v): self._r = v + 1
+class B:
+    def __init__(self): self.raw = 5
+class C:
+    def __init__(self): self._b = 1
+    @property
+    def buffer(self): return self._b
+    @buffer.setter
+    def buffer(self, v): self._b = v * 2
+def st(o, v): o.raw = v
+def sb(o, v): o.buffer = v
+a = A(); b = B(); c = C()
+st(a, 5); st(b, 7); sb(c, 4)
+print(a.raw, b.raw, c.buffer)
+class H:
+    def __init__(self, o): self._o = o
+    def put(self, v): self._o.raw = v
+h = H(a); h.put(9); print(a.raw)

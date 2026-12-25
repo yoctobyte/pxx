@@ -1,0 +1,9 @@
+# the built-in input() is not fileinput.input of an imported module
+import fileinput, io, os, sys, tempfile
+sys.stdin = io.StringIO("line 1\nline 2\n")
+print(input())
+f = input
+print(f())
+p = os.path.join(tempfile.mkdtemp(), "t.txt")
+with open(p, "w") as g: g.write("a\nb\n")
+for l in fileinput.input(files=[p]): print(fileinput.lineno(), l.strip())

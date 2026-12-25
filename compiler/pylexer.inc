@@ -3706,7 +3706,7 @@ end;
   the files read after it; one read before the first that does writes to the
   descriptor. }
 procedure PyNoteStreamsMove(lo: Integer);
-var i: Integer; t: AnsiString;
+var i, k: Integer; t: AnsiString;
 begin
   if PyStreamsMove then Exit;
   for i := lo to TokCount - 1 do
@@ -3718,10 +3718,23 @@ begin
         { contextlib's own definition is not a use }
         if (i = lo) or (GetTokenStr(i - 1) <> 'class') then PyStreamsMove := True;
       end
-      else if ((t = 'stdout') or (t = 'stderr')) and (i > lo + 1) and (i + 2 < TokCount) and
+      else if ((t = 'stdout') or (t = 'stderr') or (t = 'stdin')) and (i > lo + 1) and (i + 2 < TokCount) and
               (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) and
-              (Tokens[i + 2].Kind <> tkNil) and (GetTokenStr(i - 2) = 'sys') then
-        PyStreamsMove := True;
+              ((Tokens[i + 2].Kind <> tkNil) or (t = 'stdin')) and (GetTokenStr(i - 2) = 'sys') then
+        PyStreamsMove := True
+      else if ((t = 'stdout') or (t = 'stderr') or (t = 'stdin')) and (i > lo + 1) and
+              (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkComma) and (GetTokenStr(i - 2) = 'sys') then
+      begin
+        { a target of `sys.stdout, keep = ...`: nothing open before it }
+        k := i - 2;
+        while (k > lo) and not PyNcLineStart(k, lo) and not (Tokens[k].Kind in [tkLParen, tkAssign]) do Dec(k);
+        if PyNcLineStart(k, lo) then
+        begin
+          k := i + 1;
+          while (k < TokCount - 1) and not (Tokens[k].Kind in [tkNewline, tkEOF, tkAssign, tkLParen]) do Inc(k);
+          PyStreamsMove := Tokens[k].Kind = tkAssign;
+        end;
+      end;
       if PyStreamsMove then Exit;
     end;
 end;

@@ -1,0 +1,21 @@
+b'text' b'text' b' by' 2 FileIO True
+BufferedReader b'text bytes\n' False False
+BufferedReader b'text bytes\nmore\n'
+True utf-16-le
+b'a\x00b\x00\n\x00'
+r TextIOWrapper ['buffer', 'detach', 'reconfigure', 'encoding', 'mode', 'name', 'read']
+rb BufferedReader ['raw', 'peek', 'read1', 'detach', 'mode', 'name', 'read', 'readinto']
+rb FileIO ['readall', 'mode', 'name', 'read', 'closefd', 'readinto']
+wb BufferedWriter ['raw', 'read1', 'detach', 'mode', 'name', 'read', 'readinto']
+r+b BufferedRandom ['raw', 'peek', 'read1', 'detach', 'mode', 'name', 'read', 'readinto']
+UnsupportedOperation read1
+UnsupportedOperation not writable
+['IOBase', 'TextIOBase', 'StringIO']
+['IOBase', 'BufferedIOBase']
+['IOBase', 'BufferedIOBase', 'BufferedReader']
+['IOBase', 'RawIOBase', 'FileIO']
+['IOBase', 'TextIOBase', 'TextIOWrapper']
+[]
+[]
+6 7 8
+10

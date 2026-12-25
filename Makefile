@@ -7301,6 +7301,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n73_16 | diff -u test/test_nilpy_repr_of_container_subclasses.expected -
 	./$(COMPILER) test/test_nilpy_a_mixin_calls_the_other_bases.npy $(TESTTMP)/test_nilpy_n73_17
 	$(TESTTMP)/test_nilpy_n73_17 | diff -u test/test_nilpy_a_mixin_calls_the_other_bases.expected -
+	./$(COMPILER) test/test_nilpy_stdin_is_an_object.npy $(TESTTMP)/test_nilpy_n74_0
+	$(TESTTMP)/test_nilpy_n74_0 | diff -u test/test_nilpy_stdin_is_an_object.expected -
+	./$(COMPILER) test/test_nilpy_input_beside_fileinput.npy $(TESTTMP)/test_nilpy_n74_1
+	$(TESTTMP)/test_nilpy_n74_1 | diff -u test/test_nilpy_input_beside_fileinput.expected -
+	./$(COMPILER) test/test_nilpy_open_a_descriptor.npy $(TESTTMP)/test_nilpy_n74_2
+	$(TESTTMP)/test_nilpy_n74_2 | diff -u test/test_nilpy_open_a_descriptor.expected -
+	./$(COMPILER) test/test_nilpy_layers_of_a_file.npy $(TESTTMP)/test_nilpy_n74_3
+	$(TESTTMP)/test_nilpy_n74_3 | diff -u test/test_nilpy_layers_of_a_file.expected -
+	./$(COMPILER) test/test_nilpy_files_over_objects.npy $(TESTTMP)/test_nilpy_n74_4
+	$(TESTTMP)/test_nilpy_n74_4 | diff -u test/test_nilpy_files_over_objects.expected -
+	./$(COMPILER) test/test_nilpy_a_class_value_with_typed_parameters.npy $(TESTTMP)/test_nilpy_n74_5
+	$(TESTTMP)/test_nilpy_n74_5 | diff -u test/test_nilpy_a_class_value_with_typed_parameters.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

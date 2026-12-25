@@ -6552,7 +6552,7 @@ procedure PySubBuiltinValues(lo: Integer);
 const NW = 20;
       { these are functions of the runtime, which know no name: only when it is asked }
       ONE = ':abs:all:any:ascii:bin:callable:chr:hash:hex:id:iter:len:oct:ord:repr:reversed:';
-var i, k, z, q, a: Integer; w, t, pre, shared: AnsiString; ok, names: Boolean; b: TPyTokBuf;
+var i, k, z, q, a: Integer; w, t, pre, shared: AnsiString; ok, names, star: Boolean; b: TPyTokBuf;
 
   { The first token of the line token k stands on. }
   function PyNcLineStartOf(k, lo: Integer): Integer;
@@ -6611,7 +6611,7 @@ var i, k, z, q, a: Integer; w, t, pre, shared: AnsiString; ok, names: Boolean; b
       25: Result := 'fromhex||(#)';
       26: Result := 'from_bytes|, byteorder="big", signed=False|(#, byteorder, signed=signed)';
       27: Result := 'maketrans|, *b|(#) if not b else ' + pre + 'maketrans(#, b[0]) if len(b) == 1 else ' + pre + 'maketrans(#, b[0], b[1])';
-      28: Result := 'open|, mode="r", encoding=None, errors=None, newline=None|(#, mode, encoding=encoding, errors=errors, newline=newline)';
+      28: Result := 'open|, mode="r", buffering=-1, encoding=None, errors=None, newline=None|(#, mode, buffering, encoding=encoding, errors=errors, newline=newline)';
       29: Result := 'exit|=None|(#)';
     else
       if n = 11 then p := 'max' else p := 'min';
@@ -6677,7 +6677,10 @@ begin
          (w = 'int.from_bytes') or (w = 'str.maketrans') or (w = 'sys.exit') then
       begin a := i - 2; pre := PyLexTokText(a) + '.'; end;
     end;
-    if (Tokens[i].Kind = tkIdent) and
+    { `open(*a, **k)`: the call is of the value, too }
+    star := (Tokens[i + 1].Kind = tkLParen) and (a = i) and (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'open') and
+            not (Tokens[i - 1].Kind in [tkDot, tkFunction]) and PyCallHasStarArgAt(i + 1);
+    if star or (Tokens[i].Kind = tkIdent) and
        (Tokens[i + 1].Kind in [tkRParen, tkRBrack, tkEnd, tkComma, tkNewline, tkSemicolon, tkEOF, tkIf, tkElse]) and
        (Tokens[a - 1].Kind in [tkAssign, tkLParen, tkLBrack, tkComma, tkColon, tkExit, tkElse]) then
     begin
@@ -6707,8 +6710,8 @@ begin
       k := PyNcLineStartOf(i, lo);
       if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
          PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then Continue;
-      if (Tokens[a - 1].Kind = tkColon) and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
-      if (q >= 8) and (q <> 10) and not (q in [11..15]) and (q < 20) then
+      if (Tokens[a - 1].Kind = tkColon) and not star and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
+      if not star and (q >= 8) and (q <> 10) and not (q in [11..15]) and (q < 20) then
       begin
         z := PySubOpenBefore(i, k);
         ok := (Tokens[a - 1].Kind in [tkAssign, tkElse]) or ((z > k) and (Tokens[z].Kind in [tkLBrack, tkBegin])) or

@@ -1,0 +1,16 @@
+True True
+closed with it 9
+first
+
+b'first' rb
+ValueError negative file descriptor
+OSError [Errno 9] Bad file descriptor
+latin-1 ['first', 'second']
+b'fir'
+first
+2
+13
+embedded null byte
+expected str, bytes or os.PathLike object, not NoneType
+True False True b'first' b'\nsecond\n'
+I/O operation on closed file

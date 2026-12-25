@@ -18801,7 +18801,7 @@ begin
     { The MODELLED members — the ones PyParseSysStream builds a real value for. }
     Result := (nm = 'argv') or (nm = 'platform') or (nm = 'executable') or
               (nm = 'stdout') or (nm = 'stderr') or (nm = 'stdin') or
-              (nm = '__stdout__') or (nm = '__stderr__') or
+              (nm = '__stdout__') or (nm = '__stderr__') or (nm = '__stdin__') or
               (nm = 'byteorder') or (nm = 'maxsize') or
               (nm = 'version_info') or (nm = 'version') or
               (nm = 'hexversion') or (nm = 'implementation');
@@ -18874,7 +18874,10 @@ begin
     applications guard an absent sys attribute with try/except AttributeError,
     and an arm that answers a value instead sends them down the wrong branch. }
   if (TokPos >= 1) and (PyStdAliasLookup(GetTokenStr(TokPos - 1), nm) <> '') and
-     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) then
+     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot) or
+      { `from sys import stdin`, then `stdin.readline()` }
+      (LowerCase(PyStdAliasLookup(GetTokenStr(TokPos - 1), nm)) = 'sys') and
+      PyIsStdlibMemberValue('sys', LowerCase(nm), False)) then
   begin
     base := LowerCase(PyStdAliasLookup(GetTokenStr(TokPos - 1), nm));
     nm := LowerCase(nm);         { the VALUE table is matched folded }
@@ -19099,7 +19102,36 @@ begin
   end;
   moved := PyStreamsMove and ((nm = 'stdout') or (nm = 'stderr'));
   if nm = '__stdout__' then nm := 'stdout' else if nm = '__stderr__' then nm := 'stderr';
-  if (nm <> 'stdout') and (nm <> 'stderr') and (nm <> 'stdin') then
+  if (nm = 'stdin') or (nm = '__stdin__') then
+  begin
+    { on an ESP a program polls standard input and reads what is there: no
+      reading ahead, and the number is what select has }
+    if TargetIsEspClass then
+    begin
+      Result := AllocNode(AN_INT_LIT);
+      ASTIVal[Result] := 0;
+      ASTTk[Result] := Ord(tyInteger);
+      ASTRight[Result] := -1;
+      LastExprTk := tyInteger;
+      Exit;
+    end;
+    if PyStreamsMove and (nm = 'stdin') then
+    begin
+      Result := PyKwTakeCall('pysys_stdin_now', -1, tyVariant);
+      LastExprTk := tyVariant;
+      Exit;
+    end;
+    procIdx := FindProc('pysys_stdin');
+    if procIdx < 0 then Error('Nil Python: pylib (pysys_stdin) not loaded');
+    Result := AllocNode(AN_CALL);
+    ASTIVal[Result] := procIdx;
+    ASTTk[Result] := Ord(tyClass);
+    ASTRight[Result] := ProcRetRecId[procIdx];
+    ASTLeft[Result] := -1;
+    LastExprTk := tyClass;
+    Exit;
+  end;
+  if (nm <> 'stdout') and (nm <> 'stderr') then
   begin
     { An attribute this sys does not have — raise, as CPython does, and with
       CPython's own AttributeError and CPython's own sentence. This used to go
@@ -19113,19 +19145,16 @@ begin
     Exit;
   end;
   Result := AllocNode(AN_INT_LIT);
-  { stdin=0, stdout=1, stderr=2 — the fd each stream stands for. }
+  { stdout=1, stderr=2 — the fd each stream stands for. }
   if nm = 'stderr' then ASTIVal[Result] := 2
-  else if nm = 'stdin' then ASTIVal[Result] := 0
   else ASTIVal[Result] := 1;
   ASTTk[Result] := Ord(tyInteger);
   ASTRight[Result] := -1;
   LastExprTk := tyInteger;
   { stdout / stderr are OBJECTS -- pysys_stream's TPyFile -- so a stream held
     in a variable, a field or a parameter has write/flush/close. The fd rides
-    as the call's argument, where PyParsePrintFile reads it back. stdin stays
-    the fd: select() and `for line in sys.stdin` consume it as one.
+    as the call's argument, where PyParsePrintFile reads it back.
     bug-n-a-sys-stream-in-a-variable-has-no-methods-and-fails-at-run-time }
-  if nm = 'stdin' then Exit;
   if moved then
   begin
     argNode := AllocNode(AN_ARG);
@@ -19218,9 +19247,9 @@ begin
   else if dotted = 'sys.setswitchinterval' then Result := 'pysys_setswitchinterval'
   else if dotted = 'sys.getswitchinterval' then Result := 'pysys_getswitchinterval'
   else if dotted = 'sys.exc_info' then Result := 'pysys_exc_info'
-  else if dotted = 'sys.stdin.read' then Result := 'pystdin_read'
-  else if dotted = 'sys.stdin.readline' then Result := 'pystdin_readline'
-  else if dotted = 'sys.stdin.isatty' then Result := 'pystdin_isatty'
+  else if TargetIsEspClass and (dotted = 'sys.stdin.read') then Result := 'pystdin_read'
+  else if TargetIsEspClass and (dotted = 'sys.stdin.readline') then Result := 'pystdin_readline'
+  else if TargetIsEspClass and (dotted = 'sys.stdin.isatty') then Result := 'pystdin_isatty'
   { sys.stdin had these three and sys.stdout/sys.stderr had NONE, which is why
     `sys.stdin.read()` compiled and `sys.stdout.isatty()` did not: a dotted name
     the table misses falls through to the VALUE door, which takes `sys.stdout`
@@ -32735,7 +32764,20 @@ begin
       Expect(tkRParen, ')');
       j := 0;
       PyBindKwArgs(mpi, selfArg, lastArg, j);
-      if j > 0 then k := j;
+      if j > 0 then k := j
+      else if k > 1 then
+      begin
+        { a compiled base's overloads: the one that takes these arguments, in
+          the class the lookup found, never one further up }
+        ci := PyUMethOwner(ci, mmi);
+        j := PyPickOverloadByArgTypes(ci, PyMethodName(name), k - 1, selfArg, mmi);
+        if (j >= 0) and (PyUMethOwner(ci, j) = ci) then
+        begin
+          mpi := UMthProc_[j];
+          ASTIVal[node] := mpi;
+          ASTTk[node] := Ord(Procs[mpi].RetType);
+        end;
+      end;
       { the base's remaining defaulted parameters }
       j := PyDcCiOfCtor(mpi);      { a dataclass's generated ctor: its fields' }
       while (k < Procs[mpi].ParamCount) and (k < MAX_PROC_PARAMS) and
@@ -37680,9 +37722,22 @@ end;
 
 { cls.attr = valNode as an assignment to that variable, or -1. }
 function PyClsVarStore(const cls, attr: AnsiString; valNode: Integer): Integer;
-var v: Integer;
+var v, last: Integer;
 begin
   Result := -1;
+  { `keep, sys.stdout = sys.stdout, f` }
+  if PyStreamsMove and ((attr = 'stdout') or (attr = 'stderr') or (attr = 'stdin')) and
+     (PyUnitAliasRootName(cls) = 'sys') then
+  begin
+    last := -1;
+    v := AllocNode(AN_INT_LIT);
+    if attr = 'stdin' then ASTIVal[v] := 0
+    else if attr = 'stdout' then ASTIVal[v] := 1 else ASTIVal[v] := 2;
+    v := PyKwTakeArg(last, v, tyInteger);
+    PyKwTakeArg(last, PyForceVariant(valNode), tyUnknown);
+    Result := PyKwTakeCall('pysys_assign', v, tyUnknown);
+    Exit;
+  end;
   v := PyClsVarOf(cls, attr);
   if v < 0 then Exit;
   PyCoerceAssignmentRHS(Syms[v].TypeKind, valNode);
@@ -38092,7 +38147,7 @@ begin
       isIter := True;
     end;
     { `for line in f:` over a FILE: a cursor that reads one line a step }
-    if (fileCi >= 0) and (ci = fileCi) then
+    if (fileCi >= 0) and ((ci = fileCi) or IsSubclassOf(ci, fileCi) and (FindUMeth(ci, '__iter__') < 0)) then
     begin
       contNode := PyCallProc1('pyiter_of_file', contNode);
       if contNode < 0 then Error('Nil Python: pylib (pyiter_of_file) not loaded');
@@ -45128,13 +45183,16 @@ begin
   if (CurTok.Kind = tkIdent) and (FindSym(CurTok.SVal) < 0) and
      (PyUnitAliasRootName(CurTok.SVal) = 'sys') and (TokPos + 3 < TokCount) and
      (Tokens[TokPos].Kind = tkDot) and
-     ((GetTokenStr(TokPos + 1) = 'stdout') or (GetTokenStr(TokPos + 1) = 'stderr')) and
+     ((GetTokenStr(TokPos + 1) = 'stdout') or (GetTokenStr(TokPos + 1) = 'stderr') or
+      (GetTokenStr(TokPos + 1) = 'stdin')) and
      (Tokens[TokPos + 2].Kind = tkAssign) and
-     (PyStreamsMove or (Tokens[TokPos + 3].Kind = tkNil)) then
+     (PyStreamsMove or (Tokens[TokPos + 3].Kind = tkNil)) and
+     not (PyStreamsMove and PyChainAssignAhead(asrtA1)) then
   begin
     Next;                                       { sys }
     Next;                                       { . }
-    if CurTok.SVal = 'stderr' then asrtA1 := 2 else asrtA1 := 1;
+    if CurTok.SVal = 'stderr' then asrtA1 := 2
+    else if CurTok.SVal = 'stdin' then asrtA1 := 0 else asrtA1 := 1;
     Next;                                       { stdout / stderr }
     Next;                                       { = }
     if PyStreamsMove then
@@ -58164,6 +58222,15 @@ begin
     end;
 end;
 
+{ the class, ci or one above it, that declares method row mmi }
+function PyUMethOwner(ci, mmi: Integer): Integer;
+begin
+  Result := ci;
+  while (Result >= 0) and ((mmi < UClsMBase[Result]) or (mmi >= UClsMBase[Result] + UClsMCount[Result])) do
+    Result := UClsParent[Result];
+  if Result < 0 then Result := ci;
+end;
+
 procedure PyRegisterClassMembers(ci, bodyStart, bodyEnd: Integer; isDC: Boolean;
                                  fieldsOnly: Boolean);
 var mPcis: array[0..31] of Integer;
@@ -59066,7 +59133,7 @@ begin
              { a runtime class's method without a slot is hidden, not overridden:
                retyping it would change every dict's copy() }
              ((UMthVirSlot[ovMmi] >= 0) or
-              not PyRecIsPylibOwnClass(REC_UCLASS_BASE + UClsParent[ci])) and
+              not PyRecIsPylibOwnClass(REC_UCLASS_BASE + PyUMethOwner(UClsParent[ci], ovMmi))) and
              (((mStarIdx = ProcPyStarIdx[ovPi]) and (mKwIdx = ProcPyKwIdx[ovPi])) or
               not UMthHidesInherited[ovMmi]) then
           begin
@@ -71388,7 +71455,7 @@ var modName: AnsiString;   { __name__ of an imported module }
     rndIntArg: Boolean;      { …and was it an INTEGER? then round is identity }
     rndArgTk, rndRawTk: TTypeKind;   { its type, to restore after the identity }
     fwdList, fwdDict: Integer;   { `f(*args, **kwargs)` forwarded into fixed parameters }
-    opnMode, opnPos: Integer; opnArg: array[0..3] of Integer; opnI: Integer; opnKw: AnsiString;   { open(): the mode, wherever it was written }
+    opnMode, opnPos: Integer; opnArg: array[0..4] of Integer; opnPath: Boolean; opnI: Integer; opnKw: AnsiString;   { open(): the mode, wherever it was written }
     altPi, wpj: Integer; paramsAllVariant: Boolean;   { callable-value wrapper selection }
     vcNode: Integer;   { a typecast of a VARIANT, rewritten as the conversion }
     tiName: AnsiString; tiTk: TTypeKind;   { widened TypeInfo(T): scalar/string/class/record }
@@ -74443,7 +74510,7 @@ begin
         LastExprTk := tyVariant;
         Exit;
       end
-      else if (name = 'input') and (FindSym(name) < 0) and
+      else if (name = 'input') and (not PyShadowedHere(name)) and
               (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         { input([prompt]) -> PyParseInputCall, the SHARED builder — this arm
@@ -74541,11 +74608,15 @@ begin
           (PyParseForIn) -- so the mode no longer picks a type.
           bug-nilpy-open-returns-two-different-classes-by-mode }
         Next; Expect(tkLParen, '(');
+        if (CurTok.Kind = tkIdent) and (CurTok.SVal = 'file') and (Tokens[TokPos].Kind = tkAssign) then
+        begin Next; Next; end;
         ParseExpr;
         atRecv := CurASTNode;
+        { a descriptor, a Path, bytes: told apart at run time }
+        opnPath := not (IntToTypeKind(ASTTk[atRecv]) in [tyString, tyAnsiString]);
         opnMode := -1;
         opnPos := 1;                     { the path was positional 0 }
-        for opnI := 0 to 3 do opnArg[opnI] := -1;
+        for opnI := 0 to 4 do opnArg[opnI] := -1;
         while CurTok.Kind = tkComma do
         begin
           Next;
@@ -74570,7 +74641,8 @@ begin
             else if opnKw = 'encoding' then opnI := 1
             else if opnKw = 'errors' then opnI := 2
             else if opnKw = 'newline' then opnI := 3
-            else if (opnKw = '') and (opnPos >= 2) and (opnPos <= 5) then
+            else if opnKw = 'closefd' then opnI := 4
+            else if (opnKw = '') and (opnPos >= 2) and (opnPos <= 6) then
               opnI := opnPos - 2;
             if (opnI >= 0) and (CurTok.Kind <> tkNil) then
             begin
@@ -74590,6 +74662,14 @@ begin
           if opnKw = '' then Inc(opnPos);
         end;
         Expect(tkRParen, ')');
+        if opnPath then
+        begin
+          if opnArg[4] < 0 then opnArg[4] := PyMakeNone;
+          node := -1;
+          atFld := PyKwTakeArg(node, PyForceVariant(atRecv), tyUnknown);
+          PyKwTakeArg(node, PyForceVariant(opnArg[4]), tyUnknown);
+          atRecv := PyKwTakeCall('pyopen_arg', atFld, tyAnsiString);
+        end;
         if (opnArg[0] >= 0) or (opnArg[1] >= 0) or (opnArg[2] >= 0) or (opnArg[3] >= 0) then
         begin
           if opnMode < 0 then

@@ -976,6 +976,9 @@ begin
           PatchDataU64(slot, VT_DOUBLE);
           PatchDataU64(slot + 8, ProcParamDefaultVal[pi * MAX_PROC_PARAMS + k]);
         end
+        else if (Procs[pi].Params[k].TypeKind = tyVariant) and (not PyProcIsNilPyDef(pi)) and
+                (ProcParamDefaultVal[pi * MAX_PROC_PARAMS + k] = 0) then
+          PatchDataU64(slot, VT_EMPTY)             { a Pascal `const v: Variant = nil` }
         else
         begin
           PatchDataU64(slot, VT_INT64);

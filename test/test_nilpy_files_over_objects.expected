@@ -1,0 +1,21 @@
+b'caf\xc3\xa9\r\nx\r\n' utf-8 True
+l1
+ l2 [' é\n', 'l3']
+['é\n']
+b'ab' b'abcdefg' b'ab\n' [b'1\n', b'2\n']
+b'ab' b'c' b'cdefg' b'hij' b'' True
+True False True True
+b'onetwo'
+UnsupportedOperation read
+UnsupportedOperation write
+True
+ValueError buffer size must be strictly positive
+AttributeError 'str' object has no attribute 'readable'
+6
+b'SMALL\nPRINTED 5\nX\n' Up True
+b'MOVED\n'
+StringIO abc
+StringIO 
+BytesIO b'abc'
+BufferedReader b'abc'
+TextIOWrapper abc

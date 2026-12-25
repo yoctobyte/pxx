@@ -12,8 +12,15 @@ unit io;
                            -> the file object the bare `open` builtin yields,
                               for a module that has rebound the bare name
 
-  NOT here: TextIOWrapper, BufferedReader and the encoding machinery; and what
-  open() yields is no IOBase.
+    io.TextIOWrapper(b), BufferedReader(raw), ...
+                           -> the same file object over an object b that has
+                              read() or write(), instead of over a descriptor.
+                              What is written goes there at once.
+    io.RawIOBase           -> read(), readline() and iteration for a class that
+                              says readinto(); of the other bases only the names
+
+  isinstance() of one of these classes goes by what a file does, not by its
+  Pascal class (the method __pxxabc__ marks them; PyFileIsA in pylib).
 
   A buffer is held as an AnsiString, which in this dialect is a length-carrying
   byte string, so a NUL is data like any other byte. StringIO counts characters
@@ -35,6 +42,7 @@ type
   { What the two buffers share: the contents and where in them we are, in bytes }
   IOBase = class
   public
+    function __pxxabc__: Integer;  { first: see above }
     FBuf: AnsiString;              { may have room to spare after FLen }
     FLen: Integer;
     FPos: Integer;                 { 0-based }
@@ -44,6 +52,7 @@ type
     function Take(n: Integer): AnsiString;
     function LineEnd(limit: Integer): Integer; virtual;
     { virtual: gzip and others override them }
+    procedure __exit__(const a, b, c: Variant);
     procedure close; virtual;
     procedure flush; virtual;
     function readable: Boolean; virtual;
@@ -52,9 +61,55 @@ type
     function isatty: Boolean; virtual;
     function fileno: Integer; virtual;
   end;
-  RawIOBase = class(IOBase);
-  BufferedIOBase = class(IOBase);
-  TextIOBase = class(IOBase);
+  RawIOBase = class(IOBase)
+  public
+    function __pxxabc__: Integer;
+    function read(const size: Variant = -1): Variant;
+    function readall: Variant;
+    function readline(const size: Variant = -1): Variant;
+    function readlines(const hint: Variant = -1): TPyList;
+    procedure writelines(const lines: Variant);
+    function tell: Variant;
+    function __iter__: Variant;
+    function __next__: Variant;
+    function __enter__: Variant;
+  end;
+  BufferedIOBase = class(IOBase)
+  public
+    function __pxxabc__: Integer;
+  end;
+  TextIOBase = class(IOBase)
+  public
+    function __pxxabc__: Integer;
+  end;
+
+  TextIOWrapper = class(TPyFile)
+  public
+    function __pxxabc__: Integer;
+    constructor Create(const buffer: Variant; const encoding: Variant = nil; const errors: Variant = nil;
+      const newline: Variant = nil; const line_buffering: Variant = False; const write_through: Variant = False);
+  end;
+  BufferedReader = class(TPyFile)
+  public
+    function __pxxabc__: Integer;
+    constructor Create(const raw: Variant; const buffer_size: Variant = 131072);
+  end;
+  BufferedWriter = class(TPyFile)
+  public
+    function __pxxabc__: Integer;
+    constructor Create(const raw: Variant; const buffer_size: Variant = 131072);
+  end;
+  BufferedRandom = class(TPyFile)
+  public
+    function __pxxabc__: Integer;
+    constructor Create(const raw: Variant; const buffer_size: Variant = 131072);
+  end;
+  FileIO = class(TPyFile)
+  public
+    function __pxxabc__: Integer;
+    constructor Create(const file_: Variant; const mode: Variant = nil; const closefd: Variant = True);
+    function __prop_get_closefd: Boolean;
+  end;
 
   BytesIO = class(BufferedIOBase)
   public
@@ -76,6 +131,9 @@ type
     function __next__: TPyBytes;
     function __enter__: BytesIO;
     procedure __exit__(const a, b, c: Variant);
+    function readable: Boolean; override;
+    function writable: Boolean; override;
+    function seekable: Boolean; override;
   end;
 
   StringIO = class(TextIOBase)
@@ -85,7 +143,8 @@ type
     function LineEnd(limit: Integer): Integer; override;
     function Chars(b: Integer): Integer;
     function Bytes(from, c: Integer): Integer;
-    constructor Create(const initial_value: Variant = ''; const newline: Variant = #10);
+    { 10 for a line feed: a default the class as a value can fill in too }
+    constructor Create(const initial_value: Variant = nil; const newline: Variant = 10);
     function write(const s: Variant): Integer;
     procedure writelines(const lines: Variant);
     function getvalue: AnsiString;
@@ -99,6 +158,9 @@ type
     function __next__: AnsiString;
     function __enter__: StringIO;
     procedure __exit__(const a, b, c: Variant);
+    function readable: Boolean; override;
+    function writable: Boolean; override;
+    function seekable: Boolean; override;
   end;
 
 { `io.open` — THE SAME OBJECT the bare `open` builtin already yields, reached
@@ -110,6 +172,9 @@ type
   the wrong cause, because the import bound fine.
 
   `None`, or left out, is the default of each argument. }
+function open_code(const path: AnsiString): TPyFile;
+function text_encoding(const encoding: Variant; stacklevel: Integer = 2): Variant;
+
 function open(const path: AnsiString; const mode: AnsiString = 'r';
               const buffering: Variant = 0;
               const encoding: Variant = 0;
@@ -197,19 +262,19 @@ end;
 function IOBase.readable: Boolean;
 begin
   Check;
-  Result := True;
+  Result := False;
 end;
 
 function IOBase.writable: Boolean;
 begin
   Check;
-  Result := True;
+  Result := False;
 end;
 
 function IOBase.seekable: Boolean;
 begin
   Check;
-  Result := True;
+  Result := False;
 end;
 
 function IOBase.isatty: Boolean;
@@ -221,6 +286,303 @@ end;
 function IOBase.fileno: Integer;
 begin
   raise UnsupportedOperation.Create('fileno');
+end;
+
+procedure IOBase.__exit__(const a, b, c: Variant);
+begin
+  close;
+end;
+
+function IOBase.__pxxabc__: Integer; begin Result := 0; end;
+function RawIOBase.__pxxabc__: Integer; begin Result := 0; end;
+function BufferedIOBase.__pxxabc__: Integer; begin Result := 0; end;
+function TextIOBase.__pxxabc__: Integer; begin Result := 0; end;
+function TextIOWrapper.__pxxabc__: Integer; begin Result := 0; end;
+function BufferedReader.__pxxabc__: Integer; begin Result := 0; end;
+function BufferedWriter.__pxxabc__: Integer; begin Result := 0; end;
+function BufferedRandom.__pxxabc__: Integer; begin Result := 0; end;
+function FileIO.__pxxabc__: Integer; begin Result := 0; end;
+
+{ ---- objects that are files ---------------------------------------------- }
+
+{ v.name(...) with no, one or two arguments }
+function Ask(const v: Variant; const name: AnsiString; n: Integer; const a, b: Variant): Variant;
+var args: TPyList;
+begin
+  if pyvartag(v) <> 7 then
+    raise AttributeError.Create('''' + pytype_name_v(v) + ''' object has no attribute ''' + name + '''');
+  args := TPyList.Create;
+  if n > 0 then args.append(a);
+  if n > 1 then args.append(b);
+  try
+    Result := PyMethCallHook(pyvarobj(v), name, Pointer(args));
+  finally
+    PXXObjRelease(Pointer(args));
+  end;
+end;
+
+function Has(const v: Variant; const name: AnsiString): Boolean;
+begin
+  Result := pyseq_hasattr_v(v, name, (pyvartag(v) = 7) and PyUserObjHasDunder(TObject(pyvarobj(v)), name));
+end;
+
+function BytesOf(const v: Variant): AnsiString; forward;
+
+{ PyFileSysHook: what a file over an object does with it }
+function OnObject(f: TPyFile; op: Integer; p: Pointer; n, w: Int64): Int64;
+var r: Variant; s: AnsiString; b: TPyBytes;
+begin
+  Result := 0;
+  case op of
+    PYFS_READ:
+      begin
+        if Has(f.FSrc, 'read1') then r := Ask(f.FSrc, 'read1', 1, n, 0)
+        else r := Ask(f.FSrc, 'read', 1, n, 0);
+        if pyvartag(r) = 0 then Exit;               { nothing there now }
+        if pyvartag(r) in [5, 6] then
+          raise TypeError.Create('underlying read1() should have returned a bytes-like object, not ''str''');
+        s := BytesOf(r);
+        Result := Length(s);
+        if Result > n then Result := n;
+        if Result > 0 then Move(s[1], PByte(p)^, Result);
+      end;
+    PYFS_WRITE:
+      begin
+        b := TPyBytes.Create(n);
+        if n > 0 then Move(PByte(p)^, PByte(b.FData)^, n);
+        r := b;
+        PXXObjRelease(Pointer(b));
+        Ask(f.FSrc, 'write', 1, r, 0);
+        Result := n;
+      end;
+    PYFS_SEEK:
+      if (n = 0) and (w = 1) then
+      begin
+        if Has(f.FSrc, 'seekable') and not pyvar_to_bool(Ask(f.FSrc, 'seekable', 0, 0, 0)) then Result := -29
+        else Result := pyint_v(Ask(f.FSrc, 'tell', 0, 0, 0));
+      end
+      else Result := pyint_v(Ask(f.FSrc, 'seek', 2, n, w));
+    PYFS_TTY: if Has(f.FSrc, 'isatty') then Result := Ord(pyvar_to_bool(Ask(f.FSrc, 'isatty', 0, 0, 0)));
+    PYFS_TRUNC: Result := pyint_v(Ask(f.FSrc, 'truncate', 1, n, 0));
+    PYFS_FLUSH: if Has(f.FSrc, 'flush') then Ask(f.FSrc, 'flush', 0, 0, 0);
+    PYFS_CLOSE: if Has(f.FSrc, 'close') then Ask(f.FSrc, 'close', 0, 0, 0);
+    PYFS_FD: Result := pyint_v(Ask(f.FSrc, 'fileno', 0, 0, 0));
+  end;
+end;
+
+procedure PutOver(f: TPyFile; const src: Variant);
+begin
+  if pyvartag(src) <> 7 then
+    raise AttributeError.Create('''' + pytype_name_v(src) + ''' object has no attribute ''readable''');
+  f.FFd := -1;
+  f.FFromStart := True;
+  f.FSrc := src;
+  f.FHasSrc := True;
+  f.name := pynone;
+  f.encoding := pynone;
+  f.errors := pynone;
+  if Has(src, 'name') then f.name := pydynattr_look(src, 'name');
+  if Has(src, 'readable') then f.FNoRead := not pyvar_to_bool(Ask(src, 'readable', 0, 0, 0));
+  if Has(src, 'writable') then f.FNoWrite := not pyvar_to_bool(Ask(src, 'writable', 0, 0, 0));
+  PyFileSysHook := @OnObject;
+end;
+
+constructor TextIOWrapper.Create(const buffer: Variant; const encoding: Variant; const errors: Variant;
+  const newline: Variant; const line_buffering: Variant; const write_through: Variant);
+var e: Variant;
+begin
+  PutOver(Self, buffer);
+  e := encoding;
+  if pyvar_is_strtag(e) and (AnsiString(e) = 'locale') then e := 'utf-8';
+  pyfile_textmode(Self, e, errors, newline);
+  Self.line_buffering := pyvar_to_bool(line_buffering);
+  Self.write_through := pyvar_to_bool(write_through);
+end;
+
+constructor BufferedReader.Create(const raw: Variant; const buffer_size: Variant);
+begin
+  if pyint_v(buffer_size) <= 0 then raise ValueError.Create('buffer size must be strictly positive');
+  PutOver(Self, raw);
+  if FNoRead then raise UnsupportedOperation.Create('File or stream is not readable.');
+  FBinary := True;
+  FNoWrite := True;
+  mode := 'rb';
+end;
+
+constructor BufferedWriter.Create(const raw: Variant; const buffer_size: Variant);
+begin
+  if pyint_v(buffer_size) <= 0 then raise ValueError.Create('buffer size must be strictly positive');
+  PutOver(Self, raw);
+  if FNoWrite then raise UnsupportedOperation.Create('File or stream is not writable.');
+  FBinary := True;
+  FNoRead := True;
+  mode := 'wb';
+end;
+
+constructor BufferedRandom.Create(const raw: Variant; const buffer_size: Variant);
+begin
+  if pyint_v(buffer_size) <= 0 then raise ValueError.Create('buffer size must be strictly positive');
+  PutOver(Self, raw);
+  FNoRead := False;
+  FNoWrite := False;
+  FBinary := True;
+  mode := 'rb+';
+end;
+
+function FileIO.__prop_get_closefd: Boolean;
+begin
+  Result := not FKeepFd;
+end;
+
+constructor FileIO.Create(const file_: Variant; const mode: Variant; const closefd: Variant);
+var f: TPyFile; m: AnsiString;
+begin
+  FFromStart := True;
+  encoding := pynone;
+  errors := pynone;
+  FSrc := pynone;
+  FBinary := True;
+  FRaw := True;
+  name := file_;
+  if pyvartag(mode) = 0 then m := 'r' else m := pystr_of(mode);
+  FKeepFd := not pyvar_to_bool(closefd);
+  if Pos('b', m) = 0 then m := m + 'b';
+  if pyvartag(file_) in [1, 2] then
+  begin
+    FFd := pyint_v(file_);
+    FNoRead := (Pos('r', m) = 0) and (Pos('+', m) = 0);
+    FNoWrite := (Pos('r', m) > 0) and (Pos('+', m) = 0);
+  end
+  else
+  begin
+    if FKeepFd then raise ValueError.Create('Cannot use closefd=False with file name');
+    f := pyfile_open(pyfspath_arg(file_), m);
+    FFd := f.FFd;
+    FNoRead := f.FNoRead;
+    FNoWrite := f.FNoWrite;
+    f.FFd := -1;
+    PXXObjRelease(Pointer(f));
+  end;
+  if FNoRead then Self.mode := 'wb' else if FNoWrite then Self.mode := 'rb' else Self.mode := 'rb+';
+end;
+
+{ ---- RawIOBase: everything from readinto() --------------------------------- }
+
+function Me(o: TObject): Variant;
+begin
+  Result := o;
+end;
+
+function RawIOBase.read(const size: Variant): Variant;
+var n, got: Int64; b: TPyBytes; v, r: Variant;
+begin
+  if pyvartag(size) = 0 then n := -1 else n := pyint_v(size);
+  if n < 0 then begin Result := Ask(Me(Self), 'readall', 0, 0, 0); Exit; end;
+  b := bytearray(n);
+  v := b;
+  PXXObjRelease(Pointer(b));
+  if not Has(Me(Self), 'readinto') then
+    raise AttributeError.Create('''' + pytype_name_v(Me(Self)) + ''' object has no attribute ''readinto''');
+  r := Ask(Me(Self), 'readinto', 1, v, 0);
+  if pyvartag(r) = 0 then begin Result := pynone; Exit; end;
+  got := pyint_v(r);
+  Result := bytes(Copy(BytesOf(v), 1, Integer(got)));
+end;
+
+function RawIOBase.readall: Variant;
+var all, s: AnsiString; r: Variant;
+begin
+  all := '';
+  while True do
+  begin
+    r := Ask(Me(Self), 'read', 1, Int64(DEFAULT_BUFFER_SIZE), 0);
+    if pyvartag(r) = 0 then
+    begin
+      if all = '' then begin Result := pynone; Exit; end;
+      Break;
+    end;
+    s := BytesOf(r);
+    if s = '' then Break;
+    all := all + s;
+  end;
+  Result := bytes(all);
+end;
+
+function RawIOBase.readline(const size: Variant): Variant;
+var line, c: AnsiString; n: Integer; r: Variant;
+begin
+  n := Limit(size);
+  line := '';
+  while (n < 0) or (Length(line) < n) do
+  begin
+    r := Ask(Me(Self), 'read', 1, Int64(1), 0);
+    if pyvartag(r) = 0 then Break;
+    c := BytesOf(r);
+    if c = '' then Break;
+    line := line + c;
+    if c = #10 then Break;
+  end;
+  Result := bytes(line);
+end;
+
+function RawIOBase.readlines(const hint: Variant): TPyList;
+var h, got: Integer; r: Variant; n: Integer;
+begin
+  h := Limit(hint);
+  got := 0;
+  Result := TPyList.Create;
+  while True do
+  begin
+    r := Ask(Me(Self), 'readline', 0, 0, 0);
+    n := pylen_v(r);
+    if n = 0 then Break;
+    Result.append(r);
+    got := got + n;
+    if (h > 0) and (got >= h) then Break;
+  end;
+end;
+
+procedure RawIOBase.writelines(const lines: Variant);
+var it: TPyIter;
+begin
+  Check;
+  it := pyiter_own_v(lines);
+  while pyiter_has(it) do Ask(Me(Self), 'write', 1, pyiter_take(it), 0);
+  PXXObjRelease(Pointer(it));
+end;
+
+function RawIOBase.tell: Variant;
+begin
+  if not Has(Me(Self), 'seek') then raise UnsupportedOperation.Create('seek');
+  Result := Ask(Me(Self), 'seek', 2, Int64(0), Int64(1));
+end;
+
+function RawIOBase.__iter__: Variant;
+begin
+  Check;
+  Result := Self;
+end;
+
+function RawIOBase.__next__: Variant;
+begin
+  Result := Ask(Me(Self), 'readline', 0, 0, 0);
+  if pylen_v(Result) = 0 then raise StopIteration.Create('');
+end;
+
+function RawIOBase.__enter__: Variant;
+begin
+  Check;
+  Result := Self;
+end;
+
+function open_code(const path: AnsiString): TPyFile;
+begin
+  Result := pyfile_open(path, 'rb');
+end;
+
+function text_encoding(const encoding: Variant; stacklevel: Integer): Variant;
+begin
+  if pyvartag(encoding) = 0 then Result := 'locale' else Result := encoding;
 end;
 
 { ---- BytesIO ------------------------------------------------------------- }
@@ -389,6 +751,24 @@ begin
   close;
 end;
 
+function BytesIO.readable: Boolean;
+begin
+  Check;
+  Result := True;
+end;
+
+function BytesIO.writable: Boolean;
+begin
+  Check;
+  Result := True;
+end;
+
+function BytesIO.seekable: Boolean;
+begin
+  Check;
+  Result := True;
+end;
+
 { ---- StringIO ------------------------------------------------------------ }
 
 function StringIO.LineEnd(limit: Integer): Integer;
@@ -454,6 +834,7 @@ begin
   closed := False;
   FNl := nlLF;
   if pyvartag(newline) = 0 then FNl := nlUniversal
+  else if (pyvartag(newline) in [1, 2]) and (pyint_v(newline) = 10) then FNl := nlLF
   else
   begin
     if (pyvartag(newline) <> 6) and (pyvartag(newline) <> 5) then
@@ -621,6 +1002,24 @@ end;
 procedure StringIO.__exit__(const a, b, c: Variant);
 begin
   close;
+end;
+
+function StringIO.readable: Boolean;
+begin
+  Check;
+  Result := True;
+end;
+
+function StringIO.writable: Boolean;
+begin
+  Check;
+  Result := True;
+end;
+
+function StringIO.seekable: Boolean;
+begin
+  Check;
+  Result := True;
 end;
 
 function open(const path: AnsiString; const mode: AnsiString;

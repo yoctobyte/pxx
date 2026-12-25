@@ -1,0 +1,36 @@
+# io.TextIOWrapper, BufferedReader and BufferedWriter over other objects, and a RawIOBase of the program's
+import io, sys
+from typing import Any
+def t(f: Any, *a):
+    try: print(f(*a))
+    except Exception as e: print(type(e).__name__, e)
+b = io.BytesIO(); w = io.TextIOWrapper(b, encoding="utf-8", newline="\r\n")
+w.write("caf\u00e9\nx\n"); w.flush(); print(b.getvalue(), w.encoding, w.buffer is b)
+r = io.TextIOWrapper(io.BytesIO("l1\r\nl2 \u00e9\nl3".encode()), encoding="utf-8")
+print(r.readline(), r.read(2), list(r))
+print([l for l in io.TextIOWrapper(io.BytesIO(b"\xe9\n"), "latin-1")])
+class R(io.RawIOBase):
+    def __init__(self, d): self.d = d; self.w = []
+    def readable(self): return True
+    def writable(self): return True
+    def readinto(self, b):
+        k = min(3, len(b), len(self.d)); b[:k] = self.d[:k]; self.d = self.d[k:]; return k
+    def write(self, b): self.w.append(bytes(b)); return len(b)
+print(R(b"abcdefg").read(2), R(b"abcdefg").readall(), R(b"ab\ncd\n").readline(), list(R(b"1\n2\n")))
+r = R(b"abcdefghij"); f = io.BufferedReader(r, 4)
+print(f.read(2), f.peek(1)[:1], f.read(5), f.read(), f.read(), f.raw is r)
+print(isinstance(f, io.BufferedIOBase), isinstance(f, io.RawIOBase), isinstance(r, io.RawIOBase), isinstance(r, io.IOBase))
+g = io.BufferedWriter(r); g.write(b"one"); g.write(b"two"); g.flush(); print(b"".join(r.w))
+t(g.read); t(f.write, b"x"); g.close(); print(r.closed)
+t(io.BufferedReader, io.BytesIO(), 0)
+t(io.BufferedReader, "text")
+class Up(io.TextIOWrapper):
+    def write(self, s): return super().write(s.upper())
+b = io.BytesIO(); u = Up(b, encoding="utf-8")
+print(u.write("small\n")); print("printed", 5, file=u); u.writelines(["x\n"]); u.flush()
+print(b.getvalue(), type(u).__name__, isinstance(u, io.TextIOWrapper))
+sys.stdout, keep = u, sys.stdout
+print("moved"); sys.stdout = keep; u.flush(); print(b.getvalue()[-6:])
+for c, a in ((io.StringIO, ("abc",)), (io.StringIO, ()), (io.BytesIO, (b"abc",)), (io.BufferedReader, (io.BytesIO(b"abc"), 5)), (io.TextIOWrapper, (io.BytesIO(b"abc"),))):
+    k: Any = c
+    print(k.__name__, k(*a).read())

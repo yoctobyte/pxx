@@ -1,0 +1,29 @@
+# open() of a descriptor, with unpacked arguments, as a value; closefd
+import io, os, pathlib, tempfile
+d = tempfile.mkdtemp()
+p = os.path.join(d, "a.txt")
+fd = os.open(p, os.O_RDWR | os.O_CREAT)
+f = open(fd, "w"); f.write("first\nsecond\n"); print(f.name == fd, f.fileno() == fd); f.close()
+try: os.fstat(fd)
+except OSError as e: print("closed with it", e.errno)
+fd = os.open(p, os.O_RDONLY)
+with open(fd, closefd=False) as f: print(f.readline())
+os.lseek(fd, 0, 0)
+with open(fd, "rb") as f: print(f.read(5), f.mode)
+for bad in (-1, 9999):
+    try: open(bad)
+    except (ValueError, OSError) as e: print(type(e).__name__, e)
+a = (p, "r"); k = {"encoding": "latin-1"}
+with open(*a, **k) as f: print(f.encoding, f.read().split())
+with open(file=p, mode="rb") as f: print(f.read()[:3])
+opener = open
+with opener(p) as f: print(f.readline().strip())
+with open(pathlib.Path(p)) as f: print(len(f.readlines()))
+with open(p.encode()) as f: print(len(f.read()))
+try: open("a\0b")
+except ValueError as e: print(e)
+try: open(None)
+except TypeError as e: print(e)
+f = io.FileIO(p); print(f.readable(), f.writable(), f.closefd, f.read(5), f.readall()); f.close()
+try: f.read(1)
+except ValueError as e: print(e)

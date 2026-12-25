@@ -1,0 +1,11 @@
+# building through a class held as a value, its parameters typed and few
+from typing import Any
+class W:
+    def __init__(self, a, n: int = 3, on: bool = True): self.a = a; self.n = n; self.on = on
+class V:
+    def __init__(self, s: str = "q", k: int = 2): self.s = s; self.k = k
+class U(V): pass
+def mk(c: Any, *a):
+    try: o = c(*a); print(type(o).__name__, sorted(o.__dict__.items()))
+    except TypeError as e: print(e)
+mk(W, 1); mk(W, 1, 2); mk(W, 1, 2, False); mk(V); mk(V, "z"); mk(V, "z", 9); mk(U, "u", 1); mk(U)

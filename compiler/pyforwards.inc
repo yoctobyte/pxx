@@ -534,3 +534,4 @@ function PyLexedRangeEnd(startTok: Integer): Integer; forward;
 function PyClassKinUsedAsValue(ci: Integer): Boolean; forward;
 function PyOwnSame(a, b: Integer): Boolean; forward;
 function PySubLineEnd(i: Integer): Integer; forward;
+function PyUMethOwner(ci, mmi: Integer): Integer; forward;

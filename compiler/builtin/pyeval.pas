@@ -561,6 +561,10 @@ type
 
   { a constructor call through a class value: its arguments, then the ctor's }
   TPyCtorArgv = array[0..23] of Variant;
+  TPyCtorP2 = procedure(p0, p1: Pointer);
+  TPyCtorP3 = procedure(p0, p1, p2: Pointer);
+  TPyCtorP4 = procedure(p0, p1, p2, p3: Pointer);
+  TPyCtorP5 = procedure(p0, p1, p2, p3, p4: Pointer);
   TPyCtorP6 = procedure(p0, p1, p2, p3, p4, p5: Pointer);
   TPyCtorP7 = procedure(p0, p1, p2, p3, p4, p5, p6: Pointer);
   TPyCtorP8 = procedure(p0, p1, p2, p3, p4, p5, p6, p7: Pointer);
@@ -4879,6 +4883,10 @@ end;
   the address of the variant on every target, the collectors are pointers. }
 procedure PyCtorCallP(code: Pointer; const p: TPyCtorPtrs; n: Integer);
 var
+  c2: TPyCtorP2;
+  c3: TPyCtorP3;
+  c4: TPyCtorP4;
+  c5: TPyCtorP5;
   c6: TPyCtorP6;
   c7: TPyCtorP7;
   c8: TPyCtorP8;
@@ -4902,6 +4910,10 @@ var
   c26: TPyCtorP26;
 begin
   case n of
+    2: begin c2 := TPyCtorP2(code); c2(p[0], p[1]); end;
+    3: begin c3 := TPyCtorP3(code); c3(p[0], p[1], p[2]); end;
+    4: begin c4 := TPyCtorP4(code); c4(p[0], p[1], p[2], p[3]); end;
+    5: begin c5 := TPyCtorP5(code); c5(p[0], p[1], p[2], p[3], p[4]); end;
     6: begin c6 := TPyCtorP6(code); c6(p[0], p[1], p[2], p[3], p[4], p[5]); end;
     7: begin c7 := TPyCtorP7(code); c7(p[0], p[1], p[2], p[3], p[4], p[5], p[6]); end;
     8: begin c8 := TPyCtorP8(code); c8(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]); end;
@@ -9347,7 +9359,8 @@ procedure PyStreamWrite(const target: Variant; const s: AnsiString);
 var a: TPyList; r, v: Variant; n: Int64;
 begin
   if pyvartag(target) = 0 then Exit;                 { None: nothing is written }
-  if (pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) then
+  if (pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) and
+     not PyFileOwnWrite(TPyFile(pyvarobj(target))) then
   begin
     n := TPyFile(pyvarobj(target)).write(s);
     Exit;
@@ -9406,7 +9419,8 @@ begin
     if pyvartag(target) = 0 then Exit;
   end;
   if (pyvartag(target) = 0) or
-     ((pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile)) then
+     ((pyvartag(target) = 7) and (TObject(pyvarobj(target)) is TPyFile) and
+      not PyFileOwnWrite(TPyFile(pyvarobj(target)))) then
   begin
     { a stream of ours: one write }
     if pyvartag(target) = 0 then n := pystdout_write(pyprint_text(args, se, en))
