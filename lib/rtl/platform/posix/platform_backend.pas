@@ -94,6 +94,8 @@ function PalBackendMmapAnonProt(len: Int64; prot: Integer): Pointer;
 function PalBackendMprotect(addr: Pointer; len: Int64; prot: Integer): Integer;
 function PalBackendMunmap(addr: Pointer; len: Int64): Integer;
 function PalBackendMmapFile(fd: Integer; len: Int64; prot: Integer): Pointer;
+function PalBackendMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+function PalBackendMsync(addr: Pointer; len: Int64): Integer;
 function PalBackendIgnoreSignal(sig: Integer): Integer;
 function PalBackendSetSignalFlags(sig, flagsOn, flagsOff: Integer): Integer;
 
@@ -1487,6 +1489,55 @@ begin
   r := __pxxrawsyscall(SYS_mmap, 0, len, prot, 2, fd, 0);
   if (r < 0) and (r > -4096) then Result := nil
   else Result := Pointer(r);
+end;
+
+{$ifdef CPU_XTENSA}
+const MAP_ANON_BIT = 2048;
+{$else}
+const MAP_ANON_BIT = 32;
+{$endif}
+
+function PalBackendMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+var r, kind: Int64;
+begin
+  if shared then kind := 1 else kind := 2;
+  if fd < 0 then
+    r := __pxxrawsyscall(SYS_mmap, 0, len + 1, prot, kind or MAP_ANON_BIT, -1, 0)
+  else
+  begin
+    { room for the byte behind it first, the file over that (MAP_FIXED) }
+    r := __pxxrawsyscall(SYS_mmap, 0, len + 1, 3, MAP_ANON_PRIV, -1, 0);
+    if not ((r < 0) and (r > -4096)) then
+    begin
+      { mmap2 counts pages }
+{$ifdef CPU_I386} offset := offset div 4096; {$endif}
+{$ifdef CPU_ARM32} offset := offset div 4096; {$endif}
+{$ifdef CPU_RISCV32} offset := offset div 4096; {$endif}
+{$ifdef CPU_XTENSA} offset := offset div 4096; {$endif}
+      offset := __pxxrawsyscall(SYS_mmap, r, len, prot, kind or 16, fd, offset);
+      if (offset < 0) and (offset > -4096) then
+      begin
+        PalBackendMunmap(Pointer(r), len + 1);
+        r := offset;
+      end;
+    end;
+  end;
+  if (r < 0) and (r > -4096) then Result := nil
+  else Result := Pointer(r);
+end;
+
+function PalBackendMsync(addr: Pointer; len: Int64): Integer;
+var nr: Integer;
+begin
+  nr := 26;                                { x86-64 }
+{$ifdef CPU_I386} nr := 144; {$endif}
+{$ifdef CPU_ARM32} nr := 144; {$endif}
+{$ifdef CPU_AARCH64} nr := 227; {$endif}
+{$ifdef CPU_RISCV32} nr := 227; {$endif}
+{$ifdef CPU_RISCV64} nr := 227; {$endif}
+{$ifdef CPU_XTENSA} nr := 0; {$endif}      { unknown: the pages are the file's own anyway }
+  if nr = 0 then Result := 0
+  else Result := Integer(__pxxrawsyscall(nr, Int64(addr), len, 4 { MS_SYNC }, 0, 0, 0));
 end;
 
 function PalBackendSocket(domain, kind, proto: Integer): Integer;

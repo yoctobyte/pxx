@@ -313,6 +313,11 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
 - **With `--threadsafe`:** `threading` and `concurrent.futures`. Without the flag
   the import is refused and the message says why. Threads run at the same time, so
   a `ProcessPoolExecutor` is a pool of threads too and shares the program's memory.
+- **Added after that pin, for Linux:** `multiprocessing` (with `pool`, `connection`,
+  `managers`, `shared_memory` and the other submodules) and `unicodedata`; `mmap` maps
+  files for writing. Every `multiprocessing` process is a `fork()` of the running
+  program, whichever start method is asked for, and `ThreadPool` uses processes too.
+  `unicodedata.name()` and `lookup()` know only the names that follow a rule.
 
 Some of these have entries with an example and their limits in
 [More units](../library/more-units.md).

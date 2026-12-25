@@ -1,0 +1,28 @@
+Creme Brulee Angstrom naive si Unicode
+0061 Ll L Na 0 0 '' None None None
+00c5 Lu L N 0 0 '0041 030A' None None None
+0031 Nd EN Na 0 0 '' 1 1 1.0
+00bd No ON A 0 0 '<fraction> 0031 2044 0032' None None 0.5
+00e9 Ll L A 0 0 '0065 0301' None None None
+0020 Zs WS Na 0 0 '' None None None
+000a Cc B N 0 0 '' None None None
+4e2d Lo L W 0 0 '' None None None
+ac00 Lo L W 0 0 '1100 1161' None None None
+0663 Nd AN N 0 0 '' 3 3 3.0
+2167 Nl L A 0 0 '<compat> 0056 0049 0049 0049' None None 8.0
+2075 No EN N 0 0 '<super> 0035' None 5 5.0
+2018 Pi ON A 0 0 '' None None None
+20ac Sc ET A 0 0 '' None None None
+0301 Mn NSM A 230 0 '' None None None
+NFC ["'\\xe9'", "'\\xe9'", "'\\ufb01'", "'\\uac01'", "'\\uac01'", "'\\u1ea1\\u0307'", "'\\u1ea1\\u0307'", "'\\xc5'"] True
+NFD ["'e\\u0301'", "'e\\u0301'", "'\\ufb01'", "'\\u1100\\u1161\\u11a8'", "'\\u1100\\u1161\\u11a8'", "'a\\u0323\\u0307'", "'a\\u0323\\u0307'", "'A\\u030a'"] False
+NFKC ["'\\xe9'", "'\\xe9'", "'fi'", "'\\uac01'", "'\\uac01'", "'\\u1ea1\\u0307'", "'\\u1ea1\\u0307'", "'\\xc5'"] True
+NFKD ["'e\\u0301'", "'e\\u0301'", "'fi'", "'\\u1100\\u1161\\u11a8'", "'\\u1100\\u1161\\u11a8'", "'a\\u0323\\u0307'", "'a\\u0323\\u0307'", "'A\\u030a'"] False
+TypeError category(): argument must be a unicode character, not a string of length 2
+ValueError not a decimal
+ValueError not a digit
+ValueError not a numeric character
+TypeError category(): argument must be a unicode character, not a string of length 0
+invalid normalization form
+HANGUL SYLLABLE GA CJK UNIFIED IDEOGRAPH-4E2D none 丁 True
+6 ['-', '_', '!']

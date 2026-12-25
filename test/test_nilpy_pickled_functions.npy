@@ -1,0 +1,22 @@
+import pickle, functools
+def f(x):
+    return x + 1
+class K:
+    def __init__(self, a):
+        self.a = a
+    def m(self, y):
+        return self.a + y
+class MyErr(Exception):
+    pass
+def t(o):
+    try:
+        return pickle.loads(pickle.dumps(o))
+    except Exception as e:
+        return type(e).__name__ + ": " + str(e)[:60]
+print(t(f)(2) if callable(t(f)) else t(f))
+g = t(functools.partial(f, 3))
+print(g() if callable(g) else g)
+b = t(K(5).m)
+print(b(1) if callable(b) else b)
+print(repr(t(ValueError("bad", 3))), repr(t(MyErr("x"))), t(K(7)).a, t(KeyError("k")).args)
+print(t(K) is K)

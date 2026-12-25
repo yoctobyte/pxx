@@ -1,0 +1,68 @@
+import mmap, os, struct, tempfile
+fn = os.path.join(tempfile.mkdtemp(), "f")
+with open(fn, "wb") as f:
+    f.write(b"hello world\nline two\n" + b"." * 5000)
+with open(fn, "r+b") as f:
+    m = mmap.mmap(f.fileno(), 0)
+    print(len(m), m[0:5], m[0], m.readline(), m.tell(), m.read(4), m.size())
+    m[0:5] = b"HELLO"
+    m[6] = ord("W")
+    m.seek(20)
+    print(m.write(b"abc"), m.tell(), m.find(b"HELLO"), m.find(b"HELLO", 0), m.find(b"l", 0, 4), m.rfind(b"line", 0))
+    m.write_byte(33)
+    m.move(100, 0, 11)
+    m.flush()
+    struct.pack_into("<I", m, 200, 0x01020304)
+    print(m[100:111], m[200:204], struct.unpack_from("<I", m, 200))
+    for bad in (lambda: m.seek(-1), lambda: m.seek(99999), lambda: m.move(5000, 0, 100), lambda: m.flush(0, 9999), lambda: m.madvise(0, 99999)):
+        try:
+            bad()
+        except ValueError as e:
+            print("ValueError", e)
+    try:
+        m[0:3] = b"toolong"
+    except IndexError as e:
+        print("IndexError", e)
+    m.resize(8192)
+    print(len(m), os.path.getsize(fn), m[8191], m[-1])
+    m[8191] = 65
+    m.close()
+    print(m.closed)
+    try:
+        m.read(1)
+    except ValueError as e:
+        print(e)
+print(open(fn, "rb").read()[:24], os.path.getsize(fn), open(fn, "rb").read()[-1:])
+with open(fn, "rb") as f:
+    with mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+        print(len(m), m[:5], m.read(3), m.read_byte(), repr(m))
+        for op in (lambda: m.write(b"x"), lambda: m.resize(5), lambda: m.write_byte(1)):
+            try:
+                op()
+            except TypeError as e:
+                print("TypeError", e)
+    with mmap.mmap(f.fileno(), 10, access=mmap.ACCESS_COPY) as m:
+        m[0:2] = b"??"
+        print(m[:10], open(fn, "rb").read(5))
+    with mmap.mmap(f.fileno(), 100, access=mmap.ACCESS_READ, offset=4096) as m:
+        print(len(m), m[:3])
+    for a in ((f.fileno(), 99999), (f.fileno(), -1)):
+        try:
+            mmap.mmap(a[0], a[1], access=mmap.ACCESS_READ)
+        except (ValueError, OverflowError) as e:
+            print(type(e).__name__, e)
+    try:
+        mmap.mmap(f.fileno(), 0)
+    except PermissionError as e:
+        print(e)
+m = mmap.mmap(-1, 4096)
+if os.fork() == 0:
+    m[0:4] = struct.pack("i", 77)
+    m[4095] = 9
+    os._exit(0)
+os.wait()
+print(struct.unpack("i", m[0:4]), m[4095], len(bytes(m)), mmap.PAGESIZE)
+m.seek(0)
+m.write(b"a\nb\nc")
+m.seek(0)
+print([x for x in iter(m.readline, b"")][:2], m.tell())

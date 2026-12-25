@@ -1,0 +1,23 @@
+import unicodedata
+import unicodedata as u
+def strip(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s) if not unicodedata.combining(c))
+print(strip("Crème Brûlée Ångström naïve ŝi"), unicodedata.normalize("NFKD", "Ünïcödé").encode("ascii", "ignore").decode())
+for ch in "aÅ1½é \n中가٣Ⅷ⁵‘€\u0301":
+    print("%04x" % ord(ch), u.category(ch), u.bidirectional(ch), u.east_asian_width(ch), u.combining(ch), u.mirrored(ch),
+          repr(u.decomposition(ch)), u.decimal(ch, None), u.digit(ch, None), u.numeric(ch, None))
+for form in ("NFC", "NFD", "NFKC", "NFKD"):
+    print(form, [ascii(u.normalize(form, s)) for s in ("e\u0301", "é", "ﬁ", "각", "\u1100\u1161\u11a8", "a\u0323\u0307", "a\u0307\u0323", "Å")],
+          u.is_normalized(form, "é"))
+for f, a in ((u.category, "ab"), (u.decimal, "x"), (u.digit, "x"), (u.numeric, "x"), (u.category, "")):
+    try:
+        print(f(a))
+    except (TypeError, ValueError) as e:
+        print(type(e).__name__, e)
+try:
+    u.normalize("NFX", "é")
+except ValueError as e:
+    print(e)
+print(u.name("가"), u.name("中"), u.name("\0", "none"), u.lookup("CJK UNIFIED IDEOGRAPH-4E01"), u.unidata_version >= "13")
+width = sum(2 if u.east_asian_width(c) in "WF" else 1 for c in "ab中文")
+print(width, [c for c in "a-b_c!" if u.category(c).startswith("P")])

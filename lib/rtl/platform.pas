@@ -234,6 +234,12 @@ function PalMunmap(addr: Pointer; len: Int64): Integer;
   where the target has none (esp, wasi) or the kernel refuses. A write lands in
   this process's copy and never reaches the file. }
 function PalMmapFile(fd: Integer; len: Int64; prot: Integer): Pointer;
+{ The same from `offset` on (whole pages), or of no file at all (fd < 0), with
+  one readable zero byte behind it whatever its length; `shared`: writes reach
+  the file and other processes. Unmap it with len + 1. }
+function PalMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+{ write a shared mapping out to its file: 0, or -errno }
+function PalMsync(addr: Pointer; len: Int64): Integer;
 
 function PalSocket(domain, kind, proto: Integer): Integer;
 function PalSetSocketReuseAddr(handle, enabled: Integer): Integer;
@@ -791,6 +797,16 @@ end;
 function PalMmapFile(fd: Integer; len: Int64; prot: Integer): Pointer;
 begin
   Result := PalBackendMmapFile(fd, len, prot);
+end;
+
+function PalMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+begin
+  Result := PalBackendMmapShared(fd, offset, len, prot, shared);
+end;
+
+function PalMsync(addr: Pointer; len: Int64): Integer;
+begin
+  Result := PalBackendMsync(addr, len);
 end;
 
 function PalSocket(domain, kind, proto: Integer): Integer;

@@ -6922,6 +6922,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n64_3 | diff -u test/test_nilpy_builtins_say_their_name.expected -
 	./$(COMPILER) test/test_nilpy_a_lambda_of_defaults_only.npy $(TESTTMP)/test_nilpy_n64_4
 	$(TESTTMP)/test_nilpy_n64_4 | diff -u test/test_nilpy_a_lambda_of_defaults_only.expected -
+	./$(COMPILER) test/test_nilpy_a_class_in_a_field.npy $(TESTTMP)/test_nilpy_n65_0
+	$(TESTTMP)/test_nilpy_n65_0 | diff -u test/test_nilpy_a_class_in_a_field.expected -
+	./$(COMPILER) test/test_nilpy_a_field_from_a_modules_call.npy $(TESTTMP)/test_nilpy_n65_1
+	$(TESTTMP)/test_nilpy_n65_1 | diff -u test/test_nilpy_a_field_from_a_modules_call.expected -
+	./$(COMPILER) test/test_nilpy_a_global_bound_in_a_function.npy $(TESTTMP)/test_nilpy_n65_2
+	$(TESTTMP)/test_nilpy_n65_2 | diff -u test/test_nilpy_a_global_bound_in_a_function.expected -
+	./$(COMPILER) test/test_nilpy_iter_until_a_value.npy $(TESTTMP)/test_nilpy_n65_3
+	$(TESTTMP)/test_nilpy_n65_3 | diff -u test/test_nilpy_iter_until_a_value.expected -
+	./$(COMPILER) test/test_nilpy_keywords_on_same_named_methods.npy $(TESTTMP)/test_nilpy_n65_4
+	$(TESTTMP)/test_nilpy_n65_4 | diff -u test/test_nilpy_keywords_on_same_named_methods.expected -
+	./$(COMPILER) test/test_nilpy_mmap_in_full.npy $(TESTTMP)/test_nilpy_n65_5
+	$(TESTTMP)/test_nilpy_n65_5 | diff -u test/test_nilpy_mmap_in_full.expected -
+	./$(COMPILER) test/test_nilpy_multiprocessing_in_full.npy $(TESTTMP)/test_nilpy_n65_6
+	$(TESTTMP)/test_nilpy_n65_6 | diff -u test/test_nilpy_multiprocessing_in_full.expected -
+	./$(COMPILER) test/test_nilpy_multiprocessing_managers.npy $(TESTTMP)/test_nilpy_n65_7
+	$(TESTTMP)/test_nilpy_n65_7 | diff -u test/test_nilpy_multiprocessing_managers.expected -
+	./$(COMPILER) test/test_nilpy_pickled_functions.npy $(TESTTMP)/test_nilpy_n65_8
+	$(TESTTMP)/test_nilpy_n65_8 | diff -u test/test_nilpy_pickled_functions.expected -
+	./$(COMPILER) test/test_nilpy_unicodedata_in_full.npy $(TESTTMP)/test_nilpy_n65_9
+	$(TESTTMP)/test_nilpy_n65_9 | diff -u test/test_nilpy_unicodedata_in_full.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

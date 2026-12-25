@@ -1,0 +1,24 @@
+5021 b'hello' 104 b'hello world\n' 12 b'line' 5021
+3 23 -1 0 -1 12
+b'HELLO World' b'\x04\x03\x02\x01' (16909060,)
+ValueError seek out of range
+ValueError seek out of range
+ValueError source, destination, or count out of range
+ValueError flush values out of range
+ValueError madvise start out of bounds
+IndexError mmap slice assignment is wrong size
+8192 8192 0 0
+True
+mmap closed or invalid
+b'HELLO World\nline twoabc!' 8192 b'A'
+8192 b'HELLO' b'HEL' 76 <mmap.mmap closed=False, access=ACCESS_READ, length=8192, pos=4, offset=0>
+TypeError mmap can't modify a readonly memory map.
+TypeError mmap can't resize a readonly or copy-on-write memory map.
+TypeError mmap can't modify a readonly memory map.
+b'??LLO Worl' b'HELLO'
+100 b'...'
+ValueError mmap length is greater than file size
+OverflowError memory mapped length must be positive
+[Errno 13] Permission denied
+(77,) 9 4096 4096
+[b'a\n', b'b\n'] 4096

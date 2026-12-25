@@ -1,0 +1,32 @@
+True w None None False
+waiting False True
+go True
+0
+[0, 10, 20, 30, 40, 50]
+task_done() called too many times
+[('met', 0), ('met', 1), ('met', 2)] 0 False
+in in
+woken woken
+empty
+full
+a True
+300000
+False True False
+semaphore or lock released too many times
+True True False False
+[101, 102, 103]
+[0, 3, 6, 9]
+True True [[105, 106]]
+KeyError 'oops' [KeyError('oops')] False
+timeout
+Pool not running
+0 3
+ValueError
+[5, 70, 80, 3, 4] 4 5
+b'abc' b'abc\x00o' 5
+3.0 [0, 0, 0] -56
+True b'raw' False True False
+connection is read-only
+EOF
+True MainProcess None
+process object is closed

@@ -1,0 +1,72 @@
+import multiprocessing as mp
+from multiprocessing import shared_memory
+from multiprocessing.pool import Pool, ThreadPool
+from multiprocessing.connection import wait
+def work(d, l, i):
+    d[i] = i * i
+    l.append(i)
+def bump(ns, lock):
+    for k in range(20):
+        with lock:
+            ns.n += 1
+def put(q, x):
+    q.put(x * 2)
+    return x
+def fill(name):
+    m = shared_memory.SharedMemory(name=name)
+    m.buf[0:4] = b"done"
+    m.close()
+def sq(x):
+    return x * x
+if __name__ == "__main__":
+    with mp.Manager() as m:
+        d = m.dict(a=1)
+        l = m.list([9])
+        ps = [mp.Process(target=work, args=(d, l, i)) for i in range(4)]
+        for p in ps: p.start()
+        for p in ps: p.join()
+        print(sorted(d.items(), key=str), sorted(l), len(d), len(l), "a" in d, d.get("zz", 5))
+        print(d["a"], d.pop("a"), sorted(dict(d)), l[0], l[-1] in range(5))
+        try:
+            d["nope"]
+        except KeyError as e:
+            print("KeyError", e)
+        l.sort(reverse=True)
+        print(l, list(l), l[1:3])
+        ns = m.Namespace()
+        ns.n = 0
+        lock = m.Lock()
+        ps = [mp.Process(target=bump, args=(ns, lock)) for i in range(3)]
+        for p in ps: p.start()
+        for p in ps: p.join()
+        print(ns.n, ns)
+        q = m.Queue()
+        with mp.Pool(2) as pool:
+            print(pool.starmap(put, [(q, 1), (q, 2)]))
+        print(sorted([q.get(), q.get()]), q.empty())
+        d["n"] = m.list([1])
+        d["n"].append(2)
+        print(d["n"][:])
+        v = m.Value("i", 3)
+        v.value += 1
+        print(v.value)
+        d.update({"x": 1}, y=2)
+        print(d["x"] + d["y"], len([k for k in d]))
+    s = shared_memory.SharedMemory(create=True, size=100)
+    p = mp.Process(target=fill, args=(s.name,)); p.start(); p.join()
+    print(bytes(s.buf[:4]), s.size >= 100)
+    s.close()
+    s.unlink()
+    try:
+        shared_memory.SharedMemory(name=s.name)
+    except FileNotFoundError as e:
+        print("gone", e.errno)
+    with ThreadPool(2) as tp:
+        print(tp.map(sq, [1, 2, 3]))
+    a, b = mp.Pipe()
+    c, d2 = mp.Pipe()
+    d2.send("x")
+    print(wait([a, c], timeout=1) == [c], c.recv())
+    ctx = mp.get_context("fork")
+    p = ctx.Process(target=print, args=("ctx",)); p.start(); p.join()
+    print(ctx.get_start_method())

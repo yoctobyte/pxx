@@ -91,6 +91,8 @@ function PalBackendMmapAnonProt(len: Int64; prot: Integer): Pointer;
 function PalBackendMprotect(addr: Pointer; len: Int64; prot: Integer): Integer;
 function PalBackendMunmap(addr: Pointer; len: Int64): Integer;
 function PalBackendMmapFile(fd: Integer; len: Int64; prot: Integer): Pointer;
+function PalBackendMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+function PalBackendMsync(addr: Pointer; len: Int64): Integer;
 
 function PalBackendSocket(domain, kind, proto: Integer): Integer;
 function PalBackendSetSocketReuseAddr(handle, enabled: Integer): Integer;
@@ -973,6 +975,16 @@ end;
 function PalBackendMmapFile(fd: Integer; len: Int64; prot: Integer): Pointer;
 begin
   Result := nil;
+end;
+
+function PalBackendMmapShared(fd: Integer; offset, len: Int64; prot: Integer; shared: Boolean): Pointer;
+begin
+  Result := nil;
+end;
+
+function PalBackendMsync(addr: Pointer; len: Int64): Integer;
+begin
+  Result := PAL_ERR_UNSUPPORTED;
 end;
 
 {$ifdef PXX_PAL_ESP_IDF_TARGET}

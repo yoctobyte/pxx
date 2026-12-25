@@ -1,0 +1,161 @@
+import multiprocessing as mp
+import queue, time, os, signal
+from multiprocessing import Process, Queue, Lock, Event, Condition, Barrier, Semaphore, JoinableQueue, TimeoutError
+def waiter(ev, q):
+    q.put("waiting")
+    ev.wait()
+    q.put("go")
+def consumer(jq, out):
+    while True:
+        x = jq.get()
+        if x is None:
+            jq.task_done()
+            break
+        out.put(x * 10)
+        jq.task_done()
+def meet(b, q, i):
+    k = b.wait()
+    q.put(("met", i))
+def cond_wait(c, q):
+    with c:
+        q.put("in")
+        c.wait()
+        q.put("woken")
+def init(k):
+    global offset
+    offset = k
+def shifted(x):
+    return x + offset
+def fail():
+    raise KeyError("oops")
+def slow(x):
+    time.sleep(x)
+    return x
+class Acc:
+    def __init__(self, k):
+        self.k = k
+    def mul(self, x):
+        return self.k * x
+def holds(l, q):
+    q.put(l.acquire(timeout=0.05))
+if __name__ == "__main__":
+    q = Queue()
+    ev = Event()
+    p = Process(target=waiter, args=(ev, q), name="w", daemon=True)
+    print(p.daemon, p.name, p.exitcode, p.pid, p.is_alive())
+    p.start()
+    print(q.get(), ev.is_set(), p.is_alive())
+    ev.set()
+    print(q.get(timeout=5), ev.is_set())
+    p.join(5)
+    print(p.exitcode)
+    jq = JoinableQueue(3)
+    p = Process(target=consumer, args=(jq, q))
+    p.start()
+    for i in range(6):
+        jq.put(i)
+    jq.put(None)
+    jq.join()
+    print([q.get() for i in range(6)])
+    p.join()
+    try:
+        jq.task_done()
+    except ValueError as e:
+        print(e)
+    b = Barrier(3)
+    ps = [Process(target=meet, args=(b, q, i)) for i in range(3)]
+    for p in ps: p.start()
+    for p in ps: p.join()
+    print(sorted(q.get() for i in range(3)), b.n_waiting, b.broken)
+    c = Condition()
+    ps = [Process(target=cond_wait, args=(c, q)) for i in range(2)]
+    for p in ps: p.start()
+    print(q.get(), q.get())
+    with c:
+        c.notify_all()
+    print(q.get(), q.get())
+    for p in ps: p.join()
+    try:
+        q.get(timeout=0.05)
+    except queue.Empty:
+        print("empty")
+    q2 = Queue(1)
+    q2.put("a")
+    try:
+        q2.put("b", timeout=0.05)
+    except queue.Full:
+        print("full")
+    print(q2.get(), q2.empty())
+    big = b"z" * 300000
+    q.put(big)
+    print(len(q.get()))
+    l = Lock()
+    with l:
+        p = Process(target=holds, args=(l, q)); p.start(); p.join()
+    print(q.get(), l.acquire(False), l.acquire(False))
+    l.release()
+    try:
+        l.release()
+    except ValueError as e:
+        print(e)
+    s = Semaphore(2)
+    print(s.acquire(), s.acquire(), s.acquire(False), s.acquire(True, 0.01))
+    with mp.Pool(2, initializer=init, initargs=(100,)) as pool:
+        print(pool.map(shifted, [1, 2, 3], chunksize=1))
+        print(pool.map(Acc(3).mul, range(4)))
+        got = []
+        r = pool.map_async(shifted, [5, 6], callback=got.append)
+        r.wait()
+        print(r.ready(), r.successful(), got)
+        errs = []
+        r = pool.apply_async(fail, error_callback=errs.append)
+        try:
+            r.get()
+        except KeyError as e:
+            print("KeyError", e, errs, r.successful())
+        r = pool.apply_async(slow, (3,))
+        try:
+            r.get(timeout=0.05)
+        except TimeoutError:
+            print("timeout")
+    try:
+        pool.map(shifted, [1])
+    except ValueError as e:
+        print(e)
+    with mp.Pool(1, maxtasksperchild=1) as pool:
+        print(len(set(pool.map(os.getppid, []))), len({pool.apply(os.getpid) for i in range(3)}))
+    try:
+        q.put(1); q.close(); q.put(2)
+    except ValueError as e:
+        print(type(e).__name__)
+    a = mp.Array("i", range(5))
+    a[1:3] = [70, 80]
+    with a.get_lock():
+        a[0] += 5
+    print(a[:], a[-1], len(a))
+    s = mp.Array("c", b"hello")
+    s.value = b"abc"
+    print(s.value, s.raw, len(s))
+    v = mp.Value("d", 1.5, lock=False)
+    v.value *= 2
+    print(v.value, mp.RawArray("H", 3)[:], mp.Value("b", 200).value)
+    r, w = mp.Pipe(duplex=False)
+    w.send_bytes(b"raw")
+    print(r.poll(), r.recv_bytes(), r.poll(0.01), r.readable, r.writable)
+    try:
+        r.send(1)
+    except OSError as e:
+        print(e)
+    w.close()
+    try:
+        r.recv()
+    except EOFError:
+        print("EOF")
+    p = Process(target=time.sleep, args=(30,))
+    p.start(); p.kill(); p.join()
+    print(p.exitcode == -signal.SIGKILL, mp.current_process().name, mp.parent_process())
+    p.close()
+    try:
+        p.is_alive()
+    except ValueError as e:
+        print(e)

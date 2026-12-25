@@ -125,6 +125,11 @@ _reconstructor = _Global("copyreg", "_reconstructor")
 _encode = _Global("_codecs", "encode")
 _object = _Global("builtins", "object")
 _globals: Any = {}
+# The functions this process has pickled, by name: a compiled program keeps no
+# table of its functions, so these (and a forked child's copy of them) are the
+# ones a pickle can name.
+_functions: Any = {}
+_news: Any = [0]          # how often that changed: a process forked before knows less
 
 
 def _named(module: Any, name: Any) -> Any:
@@ -566,7 +571,13 @@ class Pickler:
             name = getattr(obj, "__name__", "<lambda>")
             if "<" in name:
                 raise PicklingError("Can't pickle " + repr(obj) + ": it's not found as __main__." + name)
+            if kind == "function" and (name not in _functions or _functions[name] != obj):
+                _functions[name] = obj
+                _news[0] += 1
             self._save_global(_named("builtins" if kind != "function" else "__main__", name))
+            return
+        if kind == "method" and getattr(obj, "__self__", None) is not None:
+            self._save_call(_named("builtins", "getattr"), (obj.__self__, obj.__name__), obj)
             return
         if kind in ("generator", "module", "method", "TextIOWrapper", "BufferedReader", "BufferedWriter"):
             raise TypeError("cannot pickle '%s' object" % kind)
@@ -789,6 +800,10 @@ class Unpickler:
                 return _named("", name)
         if module + "." + name in _MAKERS:
             return _MAKERS[module + "." + name]
+        if module == "builtins" and name == "getattr":
+            return _named("", name)
+        if module == "__main__" and name in _functions:
+            return _functions[name]
         cls = _pxxpickle.pk_class(name)
         if cls is None and name in ("PosixPath", "PurePosixPath"):
             cls = _pxxpickle.pk_class(name.replace("Posix", ""))
@@ -1086,6 +1101,8 @@ def _call(f: Any, args: Any) -> Any:
     if isinstance(f, _Global):
         if f.name == "encode":
             return args[0].encode(args[1])
+        if f.name == "getattr":
+            return getattr(args[0], args[1])
         if f.name == "_reconstructor":
             if args[1] is tuple:
                 return args[0](*args[2])
