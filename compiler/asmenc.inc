@@ -1132,7 +1132,12 @@ begin
   else if CaseEqual(mn,'xsave') then ext := 4
   else if CaseEqual(mn,'xrstor') then ext := 5
   else if CaseEqual(mn,'xsaveopt') then ext := 6
-  else if CaseEqual(mn,'xsavec') then ext := 4 + 32;
+  else if CaseEqual(mn,'xsavec') then ext := 4 + 32
+  { the supervisor forms, 0F C7 /5 and /3 (Linux's xstate save/restore) }
+  else if CaseEqual(mn,'xsaves64') then ext := 5 + 16 + 32
+  else if CaseEqual(mn,'xrstors64') then ext := 3 + 16 + 32
+  else if CaseEqual(mn,'xsaves') then ext := 5 + 32
+  else if CaseEqual(mn,'xrstors') then ext := 3 + 32;
   if (ext >= 0) and (nops = 1) then
   begin
     if not ((AsmOpKind[0] = AOP_MEM) or (AsmOpKind[0] = AOP_MEMR) or
@@ -1177,6 +1182,59 @@ begin
       AsmB($0F); AsmB($00);
       AsmModRM(2, 0);
     end;
+    Exit;
+  end;
+  { rdfsbase /0, rdgsbase /1, wrfsbase /2, wrgsbase /3: F3 (REX.W) 0F AE,
+    a general register only. verw /5 and verr /4: 0F 00, r/m16 as ltr.
+    lsl and lar r, r/m: 0F 03 and 0F 02, no REX.W (gas writes none).
+    feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  ext := -1;
+  if CaseEqual(mn,'rdfsbase') then ext := 0
+  else if CaseEqual(mn,'rdgsbase') then ext := 1
+  else if CaseEqual(mn,'wrfsbase') then ext := 2
+  else if CaseEqual(mn,'wrgsbase') then ext := 3;
+  if (ext >= 0) and (nops = 1) then
+  begin
+    if (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] < 4) then
+      Error('asm: ' + mn + ' needs a 32- or 64-bit general register');
+    AsmB($F3);
+    AsmPrefixAndREX(AsmOpSize[0], ext, 0, 0);
+    AsmB($0F); AsmB($AE);
+    AsmModRM(ext, 0);
+    Exit;
+  end;
+  ext := -1;
+  if CaseEqual(mn,'verw') then ext := 5
+  else if CaseEqual(mn,'verr') then ext := 4;
+  if (ext >= 0) and (nops = 1) then
+  begin
+    if AsmOpKind[0] = AOP_REG then
+    begin
+      if AsmOpReg[0] >= 8 then AsmB($41);
+      AsmB($0F); AsmB($00);
+      AsmB($C0 or (ext shl 3) or (AsmOpReg[0] and 7));
+    end
+    else
+    begin
+      AsmPrefixAndREX(0, ext, 0, 0);
+      AsmB($0F); AsmB($00);
+      AsmModRM(ext, 0);
+    end;
+    Exit;
+  end;
+  if (CaseEqual(mn,'lsl') or CaseEqual(mn,'lar')) and (nops = 2) then
+  begin
+    if (AsmOpKind[0] <> AOP_REG) or (AsmOpSize[0] < 2) then
+      Error('asm: ' + mn + ' needs a general register destination');
+    { gas writes no REX.W even for a 64-bit destination: the limit and
+      the access rights are 32 bits, zero-extended }
+    sz := AsmOpSize[0];
+    if sz = 8 then sz := 4;
+    if AsmOpKind[1] = AOP_REG then AsmOpSize[1] := sz;
+    AsmPrefixAndREX(sz, AsmOpReg[0] and 7, AsmOpReg[0] shr 3, 1);
+    AsmB($0F);
+    if CaseEqual(mn,'lsl') then AsmB($03) else AsmB($02);
+    AsmModRM(AsmOpReg[0] and 7, 1);
     Exit;
   end;
   if CaseEqual(mn,'ltr') and (nops = 1) then

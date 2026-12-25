@@ -22579,6 +22579,18 @@ test-core: $(COMPILER)
 	  objcopy -O binary -j $$s $(TESTTMP)/gas_pushsec_g.o $(TESTTMP)/gas_pushsec_g.bin; \
 	  cmp $(TESTTMP)/gas_pushsec_p.bin $(TESTTMP)/gas_pushsec_g.bin || { echo "gas_pushsec: $$s differs from gcc"; exit 1; }; \
 	done
+	# .irp, .irpc and a .rept in a .rept
+	./$(COMPILER) --emit-obj test/gas_irp_irpc_and_nested_rept.s $(TESTTMP)/gas_irp_p.o > /dev/null
+	gcc -c test/gas_irp_irpc_and_nested_rept.s -o $(TESTTMP)/gas_irp_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_irp_p.o $(TESTTMP)/gas_irp_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_irp_g.o $(TESTTMP)/gas_irp_g.bin
+	cmp $(TESTTMP)/gas_irp_p.bin $(TESTTMP)/gas_irp_g.bin || { echo "gas_irp: .text differs from gcc"; exit 1; }
+	# the x86 system instructions Linux 6.18 emits through gcc
+	./$(COMPILER) --emit-obj test/gas_linux_system_instructions.s $(TESTTMP)/gas_linsys_p.o > /dev/null
+	gcc -c test/gas_linux_system_instructions.s -o $(TESTTMP)/gas_linsys_g.o
+	objcopy -O binary -j .text $(TESTTMP)/gas_linsys_p.o $(TESTTMP)/gas_linsys_p.bin
+	objcopy -O binary -j .text $(TESTTMP)/gas_linsys_g.o $(TESTTMP)/gas_linsys_g.bin
+	cmp $(TESTTMP)/gas_linsys_p.bin $(TESTTMP)/gas_linsys_g.bin || { echo "gas_linsys: .text differs from gcc"; exit 1; }
 	./$(COMPILER) --emit-obj test/gas_movd_r64.s $(TESTTMP)/gas_movd_p.o > /dev/null
 	gcc -c test/gas_movd_r64.s -o $(TESTTMP)/gas_movd_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_movd_p.o $(TESTTMP)/gas_movd_p.bin

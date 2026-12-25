@@ -174,6 +174,10 @@ var
   GasCollectBody: AnsiString;
   GasCollectIdx: Integer;          { the macro being defined }
   GasReptCount: Int64;
+  { .irp/.irpc (GasCollect 3): the body is kept as a one-parameter macro
+    (GasCollectIdx), run once per value }
+  GasIrpVals: array of AnsiString;
+  GasIrpN: Integer;
 
   GasLineNo: Integer;
   GasFile: AnsiString;
@@ -2149,12 +2153,26 @@ begin
   else if mn = 'movsb' then b := #$A4 else if mn = 'movsq' then b := #$48#$A5 else if mn = 'movsl' then b := #$A5
   else if mn = 'stosb' then b := #$AA else if mn = 'stosq' then b := #$48#$AB else if mn = 'stosl' then b := #$AB
   else if mn = 'lodsb' then b := #$AC else if mn = 'lodsq' then b := #$48#$AD
-  else if mn = 'cmpsb' then b := #$A6 else if mn = 'scasb' then b := #$AE;
+  else if mn = 'cmpsb' then b := #$A6 else if mn = 'scasb' then b := #$AE
+  { Linux 6.18's x86 headers: port string I/O (outsb/insb...), AMD's
+    monitorx/mwaitx, and a segment prefix alone on its line (nospec-branch.h
+    `ds` before an indirect call). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  else if mn = 'outsb' then b := #$6E else if mn = 'outsl' then b := #$6F
+  else if mn = 'insb' then b := #$6C else if mn = 'insl' then b := #$6D
+  else if mn = 'monitor' then b := #$0F#$01#$C8 else if mn = 'mwait' then b := #$0F#$01#$C9
+  else if mn = 'monitorx' then b := #$0F#$01#$FA else if mn = 'mwaitx' then b := #$0F#$01#$FB
+  else if mn = 'serialize' then b := #$0F#$01#$E8 else if mn = 'wbnoinvd' then b := #$F3#$0F#$09
+  else if mn = 'rdpkru' then b := #$0F#$01#$EE else if mn = 'wrpkru' then b := #$0F#$01#$EF
+  else if mn = 'vmcall' then b := #$0F#$01#$C1 else if mn = 'vmmcall' then b := #$0F#$01#$D9
+  else if mn = 'cs' then b := #$2E else if mn = 'ds' then b := #$3E
+  else if mn = 'es' then b := #$26 else if mn = 'ss' then b := #$36
+  else if mn = 'fs' then b := #$64 else if mn = 'gs' then b := #$65;
   { the 16-bit spellings: the default under .code16, 0x66 elsewhere }
   if b = '' then
   begin
     if mn = 'movsw' then b := #$A5 else if mn = 'stosw' then b := #$AB
     else if mn = 'lodsw' then b := #$AD else if mn = 'lodsl' then b := #$AD
+    else if mn = 'outsw' then b := #$6F else if mn = 'insw' then b := #$6D
     else if (mn = 'cbtw') or (mn = 'cbw') then b := #$98 else if (mn = 'cwtd') or (mn = 'cwd') then b := #$99
     else if mn = 'pushfw' then b := #$9C else if mn = 'popfw' then b := #$9D;
     if (b <> '') and (not GasCode16) and (mn <> 'lodsl') then b := #$66 + b;
@@ -2462,6 +2480,60 @@ begin
 end;
 
 { Arguments: comma-separated, or blank-separated when there is no comma. }
+{ `name:vararg`, the last parameter: it takes every argument from its own
+  on, as written (Linux's `.macro PUSH_REGS regs:vararg` / `.irp r, \regs`).
+  feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+function GasParamIsVararg(const params: AnsiString; k: Integer): Boolean;
+var i, n, st: Integer; s, item: AnsiString;
+begin
+  Result := False;
+  s := params;
+  for i := 1 to Length(s) do if (s[i] = ',') or (s[i] = #9) then s[i] := ' ';
+  n := 0; i := 1;
+  while i <= Length(s) do
+  begin
+    while (i <= Length(s)) and (s[i] = ' ') do Inc(i);
+    if i > Length(s) then Break;
+    st := i;
+    while (i <= Length(s)) and (s[i] <> ' ') do Inc(i);
+    item := Copy(s, st, i - st);
+    if n = k then
+    begin
+      st := Pos('=', item);
+      if st > 0 then item := Copy(item, 1, st - 1);
+      Result := GasLower(Copy(item, Pos(':', item) + 1, Length(item))) = 'vararg';
+      if Pos(':', item) = 0 then Result := False;
+      Exit;
+    end;
+    Inc(n);
+  end;
+end;
+
+{ the arguments from the k-th on, comma-separated or blank-separated as given }
+function GasArgRest(const args: AnsiString; k: Integer): AnsiString;
+var i, n: Integer;
+begin
+  Result := '';
+  if Pos(',', args) > 0 then
+  begin
+    n := GasSplitCount(args);
+    for i := k to n - 1 do
+    begin
+      if i > k then Result := Result + ', ';
+      Result := Result + GasTrim(GasSplitItem(args, i));
+    end;
+    Exit;
+  end;
+  n := 0; i := 1;
+  while (i <= Length(args)) and (n < k) do
+  begin
+    while (i <= Length(args)) and ((args[i] = ' ') or (args[i] = #9)) do Inc(i);
+    while (i <= Length(args)) and (args[i] <> ' ') and (args[i] <> #9) do Inc(i);
+    Inc(n);
+  end;
+  Result := GasTrim(Copy(args, i, Length(args) - i + 1));
+end;
+
 function GasArg(const args: AnsiString; k: Integer; var present: Boolean): AnsiString;
 var i, n, st: Integer; s: AnsiString;
 begin
@@ -2495,24 +2567,83 @@ begin
 end;
 
 procedure GasExpandMacro(mi: Integer; const args: AnsiString);
-var body, nm, val, d, line, outText: AnsiString; i, j, k, np, best, bestLen: Integer; present: Boolean;
-    names, vals: array of AnsiString;
+var body, nm, val, d, line, outText: AnsiString; i, j, k, np, best, bestLen, na, pi: Integer; present, anyKw: Boolean;
+    names, vals, defs, al: array of AnsiString; kwSet: array of Boolean;
 begin
   Inc(GasDepth);
   if GasDepth > 100 then GasError('macro expansion nested over 100 deep: ' + GasMacName[mi]);
   np := GasParamCount(GasMacParams[mi]);
   SetLength(names, np);
   SetLength(vals, np);
+  SetLength(defs, np);
+  SetLength(kwSet, np);
   for k := 0 to np - 1 do
   begin
     names[k] := GasParamName(GasMacParams[mi], k, d);
-    val := GasArg(args, k, present);
+    defs[k] := d;
+    vals[k] := '';
+    kwSet[k] := False;
+  end;
+  { the arguments, and which of them are `name=value` (keyword) ones: Linux's
+    `UNWIND_HINT type=UNWIND_HINT_TYPE_CALL`, `ANNOTATE type=...`.
+    feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  na := 0;
+  SetLength(al, 0);
+  while True do
+  begin
+    val := GasArg(args, na, present);
+    if not present then Break;
+    SetLength(al, na + 1);
+    al[na] := GasTrim(val);
+    Inc(na);
+  end;
+  anyKw := False;
+  for j := 0 to na - 1 do
+  begin
+    val := al[j];
+    i := 1;
+    while (i <= Length(val)) and GasIsIdChar(val[i]) do Inc(i);
+    k := i;
+    while (k <= Length(val)) and ((val[k] = ' ') or (val[k] = #9)) do Inc(k);
+    if (i > 1) and (k <= Length(val)) and (val[k] = '=') and ((k = Length(val)) or (val[k + 1] <> '=')) then
+    begin
+      nm := Copy(val, 1, i - 1);
+      for best := 0 to np - 1 do
+        if names[best] = nm then
+        begin
+          vals[best] := GasTrim(Copy(val, k + 1, Length(val) - k));
+          kwSet[best] := True;
+          al[j] := #0;   { taken }
+          anyKw := True;
+          Break;
+        end;
+    end;
+  end;
+  pi := 0;
+  for k := 0 to np - 1 do
+  begin
+    if kwSet[k] then
+    begin
+      val := vals[k];
+      present := True;
+    end
+    else if (k = np - 1) and (not anyKw) and GasParamIsVararg(GasMacParams[mi], k) then
+    begin
+      val := GasArgRest(args, k);
+      present := val <> '';
+    end
+    else
+    begin
+      while (pi < na) and (al[pi] = #0) do Inc(pi);
+      present := pi < na;
+      if present then begin val := al[pi]; Inc(pi); end else val := '';
+    end;
     { a quoted argument loses its quotes, as in gas: GRUB's machdep.S passes
       `"(\beg+1)"` so the space-free expression stays one argument.
       feature-gas-conditional-assembly }
     if (Length(val) >= 2) and (val[1] = '"') and (val[Length(val)] = '"') then
       val := Copy(val, 2, Length(val) - 2);
-    if (not present) or (val = '') then val := d;
+    if (not present) or (val = '') then val := defs[k];
     vals[k] := val;
   end;
   Inc(GasMacCounter);
@@ -3092,6 +3223,68 @@ begin
     GasCollectIdx := k;
     Exit;
   end;
+  { .irp SYM, V1, V2...: the body once per value, \SYM being it; .irpc SYM,
+    CHARS: once per character. Linux's entry code and its <asm/...> asm
+    headers. feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  if (dir = '.irp') or (dir = '.irpc') then
+  begin
+    a := GasTrim(rest);
+    i := 1;
+    while (i <= Length(a)) and (a[i] <> ',') and (a[i] <> ' ') and (a[i] <> #9) do Inc(i);
+    b := Copy(a, 1, i - 1);
+    if b = '' then GasError(dir + ' needs a symbol');
+    while (i <= Length(a)) and ((a[i] = ',') or (a[i] = ' ') or (a[i] = #9)) do Inc(i);
+    t := Copy(a, i, Length(a) - i + 1);
+    GasIrpN := 0;
+    SetLength(GasIrpVals, 0);
+    if dir = '.irpc' then
+    begin
+      t := GasTrim(t);
+      if (Length(t) >= 2) and (t[1] = '"') and (t[Length(t)] = '"') then t := Copy(t, 2, Length(t) - 2);
+      SetLength(GasIrpVals, Length(t));
+      for n := 1 to Length(t) do GasIrpVals[n - 1] := t[n];
+      GasIrpN := Length(t);
+    end
+    else
+    begin
+      { values: split at commas, or at blanks when there is no comma }
+      n := 1; k := 1;
+      if Pos(',', t) > 0 then flags := ',' else flags := ' ';
+      while k <= Length(t) + 1 do
+      begin
+        if (k > Length(t)) or (t[k] = flags[1]) or ((flags = ' ') and (t[k] = #9)) then
+        begin
+          typ := GasTrim(Copy(t, n, k - n));
+          if (typ <> '') or (flags = ',') then
+          begin
+            SetLength(GasIrpVals, GasIrpN + 1);
+            GasIrpVals[GasIrpN] := typ;
+            Inc(GasIrpN);
+          end;
+          n := k + 1;
+        end;
+        Inc(k);
+      end;
+    end;
+    { no values at all: the body once, with SYM empty, as gas does }
+    if (GasIrpN = 0) and (dir = '.irp') then
+    begin
+      SetLength(GasIrpVals, 1); GasIrpVals[0] := ''; GasIrpN := 1;
+    end;
+    k := GasMacCount;
+    Inc(GasMacCount);
+    SetLength(GasMacName, GasMacCount);
+    SetLength(GasMacParams, GasMacCount);
+    SetLength(GasMacBody, GasMacCount);
+    GasMacName[k] := ' irp';   { a name no statement can call }
+    GasMacParams[k] := b;
+    GasMacBody[k] := '';
+    GasCollect := 3;
+    GasCollectNest := 0;
+    GasCollectBody := '';
+    GasCollectIdx := k;
+    Exit;
+  end;
   if dir = '.rept' then
   begin
     GasReptCount := GasEvalConst(rest);
@@ -3106,6 +3299,24 @@ end;
 
 { ---- one statement ---- }
 
+{ `.ifc A,B`: A and B as strings, split at the first comma outside quotes,
+  blanks around each dropped, quotes taken off }
+function GasIfStrEq(const r: AnsiString): Boolean;
+var i: Integer; q: Boolean; a, b: AnsiString;
+begin
+  q := False; i := 1;
+  while (i <= Length(r)) and (q or (r[i] <> ',')) do
+  begin
+    if r[i] = '"' then q := not q;
+    Inc(i);
+  end;
+  a := GasTrim(Copy(r, 1, i - 1));
+  b := GasTrim(Copy(r, i + 1, Length(r) - i));
+  if (Length(a) >= 2) and (a[1] = '"') and (a[Length(a)] = '"') then a := Copy(a, 2, Length(a) - 2);
+  if (Length(b) >= 2) and (b[1] = '"') and (b[Length(b)] = '"') then b := Copy(b, 2, Length(b) - 2);
+  Result := a = b;
+end;
+
 function GasIfLine(const s: AnsiString): Boolean;
 var lw, w, rest: AnsiString; i, k: Integer; curOn, cond: Boolean;
 begin
@@ -3115,6 +3326,9 @@ begin
   while (i <= Length(lw)) and GasIsIdChar(lw[i]) do Inc(i);
   w := Copy(lw, 1, i - 1);
   if not ((w = '.if') or (w = '.ifeq') or (w = '.ifne') or (w = '.ifdef') or (w = '.ifndef') or
+          (w = '.ifc') or (w = '.ifnc') or (w = '.ifeqs') or (w = '.ifnes') or
+          (w = '.ifb') or (w = '.ifnb') or (w = '.ifge') or (w = '.ifgt') or
+          (w = '.ifle') or (w = '.iflt') or
           (w = '.else') or (w = '.elseif') or (w = '.endif')) then Exit;
   Result := True;
   rest := GasTrim(Copy(s, i, Length(s) - i + 1));
@@ -3156,6 +3370,21 @@ begin
       cond := (k >= 0) and (GasSymSec[k] <> -1);
       if w = '.ifndef' then cond := not cond;
     end
+    { .ifc A,B / .ifnc: the two strings, each quoted or not, compared
+      exactly (Linux's macros: `.ifc \reg,%rax`); .ifeqs/.ifnes the
+      quoted spelling. .ifb/.ifnb: the operand blank or not.
+      feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+    else if (w = '.ifc') or (w = '.ifnc') or (w = '.ifeqs') or (w = '.ifnes') then
+    begin
+      cond := GasIfStrEq(rest);
+      if (w = '.ifnc') or (w = '.ifnes') then cond := not cond;
+    end
+    else if w = '.ifb' then cond := rest = ''
+    else if w = '.ifnb' then cond := rest <> ''
+    else if w = '.ifge' then cond := GasEvalConst(rest) >= 0
+    else if w = '.ifgt' then cond := GasEvalConst(rest) > 0
+    else if w = '.ifle' then cond := GasEvalConst(rest) <= 0
+    else if w = '.iflt' then cond := GasEvalConst(rest) < 0
     else if w = '.ifeq' then cond := GasEvalConst(rest) = 0
     else cond := GasEvalConst(rest) <> 0;
   end;
@@ -3167,6 +3396,7 @@ end;
 
 procedure GasLineStmt(const stmtIn: AnsiString);
 var s, w, rest, d: AnsiString; i, st, k: Integer; c: Int64; p, m: Integer; lw: AnsiString;
+    vals: array of AnsiString;
 begin
   s := GasTrim(stmtIn);
   { collecting a .macro / .rept body: everything up to its end, raw }
@@ -3176,7 +3406,7 @@ begin
     i := 1;
     while (i <= Length(lw)) and GasIsIdChar(lw[i]) do Inc(i);
     w := Copy(lw, 1, i - 1);
-    if (w = '.macro') or (w = '.rept') or (w = '.irp') then Inc(GasCollectNest)
+    if (w = '.macro') or (w = '.rept') or (w = '.irp') or (w = '.irpc') then Inc(GasCollectNest)
     else if ((w = '.endm') or (w = '.endr')) and (GasCollectNest > 0) then Dec(GasCollectNest)
     else if (GasCollect = 1) and (w = '.endm') then
     begin
@@ -3184,11 +3414,24 @@ begin
       GasCollect := 0;
       Exit;
     end
+    else if (GasCollect = 3) and (w = '.endr') then
+    begin
+      GasCollect := 0;
+      k := GasCollectIdx;
+      GasMacBody[k] := GasCollectBody;
+      { the values first: a nested .irp in the body sets them again }
+      SetLength(vals, GasIrpN);
+      for i := 0 to GasIrpN - 1 do vals[i] := GasIrpVals[i];
+      for i := 0 to Length(vals) - 1 do GasExpandMacro(k, '"' + vals[i] + '"');
+      Exit;
+    end
     else if (GasCollect = 2) and (w = '.endr') then
     begin
       GasCollect := 0;
       d := GasCollectBody;
-      while GasReptCount > 0 do
+      { a local count: a .rept in the body sets GasReptCount again }
+      c := GasReptCount;
+      while c > 0 do
       begin
         st := 1;
         for i := 1 to Length(d) + 1 do
@@ -3197,7 +3440,7 @@ begin
             GasLineStmt(Copy(d, st, i - st));
             st := i + 1;
           end;
-        Dec(GasReptCount);
+        Dec(c);
       end;
       Exit;
     end;
@@ -3337,6 +3580,7 @@ begin
   GasLineStmt(cur);
   if GasCollect = 1 then GasError('.macro without .endm');
   if GasCollect = 2 then GasError('.rept without .endr');
+  if GasCollect = 3 then GasError('.irp without .endr');
 end;
 
 { ---- fixups -> patches and relocations ---- }

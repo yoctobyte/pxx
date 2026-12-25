@@ -633,7 +633,7 @@ begin
     repro g14c): carried as a control register numbered 16 + n, which the
     mov-to/from-cr encoder turns into 0F 21 / 0F 23. }
   if (num < 0) and (Length(nm) = 3) and (AsmRegLower(nm[1]) = 'd') and
-     (AsmRegLower(nm[2]) = 'r') and (nm[3] >= '0') and (nm[3] <= '7') then
+     ((AsmRegLower(nm[2]) = 'r') or (AsmRegLower(nm[2]) = 'b')) and (nm[3] >= '0') and (nm[3] <= '7') then
     num := 16 + Ord(nm[3]) - Ord('0');
   if num >= 0 then
   begin
@@ -1308,6 +1308,15 @@ begin
          or CaseEqual(b,'xsaveopt64') or CaseEqual(b,'xsavec64')
          or CaseEqual(b,'xsave') or CaseEqual(b,'xrstor')
          or CaseEqual(b,'xsaveopt') or CaseEqual(b,'xsavec')
+         { Linux 6.18: supervisor xsave, the fs/gs base instructions, verw
+           (the MDS buffer clear), lsl/lar (the vDSO's CPU number).
+           feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+         or CaseEqual(b,'xsaves') or CaseEqual(b,'xsaves64')
+         or CaseEqual(b,'xrstors') or CaseEqual(b,'xrstors64')
+         or CaseEqual(b,'rdfsbase') or CaseEqual(b,'rdgsbase')
+         or CaseEqual(b,'wrfsbase') or CaseEqual(b,'wrgsbase')
+         or CaseEqual(b,'verw') or CaseEqual(b,'verr')
+         or CaseEqual(b,'lsl') or CaseEqual(b,'lar')
          or CaseEqual(b,'rdrand') or CaseEqual(b,'rdseed')
          { set<cc> r/m8 (`rdrand %0; setc %1`); the shared encoder has it. }
          or (AsmStartsWith(b, 'set') and (Length(b) > 3) and (AsmCC(AsmTail(b, 3)) >= 0))

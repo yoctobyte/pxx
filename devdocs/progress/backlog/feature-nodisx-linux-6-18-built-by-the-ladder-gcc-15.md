@@ -59,3 +59,12 @@ ar, HOSTCC=host gcc for now.
   trailing text in an expression (10), .octa (2), %xmm/%ymm in an
   expression (3), a `0x...U` number (1), `ljmpl $sel,$off` in 64-bit (1),
   an instruction in .rodata (1). Not reached yet: the link.
+- Second batch: .irp/.irpc, `name:vararg` and `name=value` macro
+  arguments, .ifc/.ifnc/.ifeqs/.ifnes/.ifb/.ifnb/.ifge/.ifgt/.ifle/.iflt,
+  and xsaves/xrstors(64), rd/wr fs/gs base, verw/verr, lsl/lar, %dbN,
+  outs/ins, monitorx/mwaitx, serialize, wbnoinvd, rd/wrpkru, vmcall,
+  vmmcall, a lone segment prefix (tests gas_irp_irpc_and_nested_rept.s,
+  gas_linux_system_instructions.s against gcc). Each object shows only its
+  first error, so the counts shift: next .purgem (26), .octa (3), movnti,
+  `ds` before an instruction on the same line, `0x...U` numbers, an
+  operand `(%rax) %edx`, %xmm/%ymm in an expression.
