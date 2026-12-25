@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-optional-payload-no-constructor-takes-2-arguments
 track: C
 prio: 40
 type: bug
-status: done
+status: backlog
 created: 2026-12-25
 owner: unassigned
 summary: "llvm AliasSetTracker.cpp, LICM.cpp: optional:720 no constructor of _Optional_payload takes 2 arguments (MemoryLocation into optional<MemoryLocation>)"
@@ -106,12 +106,15 @@ a member function signature or behind a pointer until a use needs it
 do not memoize an instance whose defaults failed against an instance
 still being cloned.
 
-## Fixed (claude-cxx, 2026-12-25)
+## Reverted (claude-cxx, 2026-12-25)
 
-CxsPrepClass resolving a class's member signatures under a template
-instantiation (CxtCloningN > 0) no longer instantiates a template-id that
-names that class (CxsSigPrepCls); the signature keeps the template-id,
-unmemoized, until it is resolved outside. A sibling fix for class template
-instances (CxtArgsNameCloning in CxtSubstType, Interval.cpp) landed just
-before. LICM.cpp and AliasSetTracker.cpp compile. Test
-cpp17/a_trait_instantiation_preparing_a_class_does_not_instantiate_its_member_signatures.
+The CxsSigPrepCls fix (5f4ce89a14) was reverted: it broke llvm units that
+use TypeSize (ConstantFolding.cpp, CodeGen/Analysis.cpp, Loads.cpp, SROA.cpp,
+GlobalOpt.cpp: `typename FixedOrScalableQuantity<...>::ScalarTy` left
+unresolved, invalid operands to `<`). TypeSize derives from
+FixedOrScalableQuantity<TypeSize, uint64_t>: preparing TypeSize under an
+instantiation left the signatures naming that base unresolved, and they
+were never resolved later. A narrower fix must not leave the CRTP base's
+template-id lazy (only the return type, or only class templates other
+than the class's own bases). The row of 728 tests did not catch it; check
+ConstantFolding.cpp and CodeGen/Analysis.cpp before landing the next try.
