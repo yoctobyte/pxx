@@ -1,0 +1,21 @@
+[2, 4] [0.5, 1.0] ['M1', 'M2'] [False, True] ['r', 'r']
+[2, 4] [0.5, 1.0] ['M1', 'M2']
+2 0.5 M1 False
+(4, 1.0, 'M2', True)
+int() argument must be a string, a bytes-like object or a real number, not 'list'
+int() argument must be a string, a bytes-like object or a real number, not 'list'
+float() argument must be a string or a real number, not 'list'
+float() argument must be a string or a real number, not 'list'
+int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+float() argument must be a string or a real number, not 'NoneType'
+float() argument must be a string or a real number, not 'NoneType'
+int() argument must be a string, a bytes-like object or a real number, not 'type'
+int() argument must be a string, a bytes-like object or a real number, not 'type'
+float() argument must be a string or a real number, not 'type'
+float() argument must be a string or a real number, not 'type'
+invalid literal for int() with base 10: 'x'
+int() argument must be a string, a bytes-like object or a real number, not 'list'
+float() argument must be a string or a real number, not 'NoneType'
+[1, 5] [1, 5] [1, 5] 6 5 5 ['1', '5'] [1.0, 5.0] [True, True]
+5 5 5 (2, 1)

@@ -1,0 +1,26 @@
+# an enum class passed around and iterated
+from enum import Enum, StrEnum
+class C(StrEnum): R = "red"; G = "green"
+class E(Enum): A = 1; B = 2
+def f(x): return list(x), len(x), [*x], sorted(x), tuple(x), dict(enumerate(x))
+print(f(C))
+def g(x): return "-".join(x)
+print(g(C), g(list(C)))
+print("-".join(C))
+print("-".join(m.name for m in E), ",".join(E.__members__), list(zip(E, C)), list(reversed(E)), list(map(str, C)), set(C) == {"red", "green"}, max(C), E.A in E, list(enumerate(E)))
+def h(x, k):
+    n = 0
+    for m in x: n += 1
+    return n, k in x, len(x), set(x) == set(list(x)), [m.name for m in x], {m.value: m for m in x}, bool(x), x.__name__
+print(h(E, 1), h(E, E.B), h(E, 7), h(C, "red"))
+def c(x, v, n): return x(v), x[n], len(x.__members__), x[n].value
+print(c(E, 1, "B"))
+reg = {"e": E, "c": C}
+for k in reg: print(k, list(reg[k]), reg[k].__name__)
+try: list(int)
+except TypeError as e: print(e)
+class Plain: pass
+for f in (list, len, tuple, set, sorted):
+    try: print(f(Plain))
+    except TypeError as e: print(e)
+

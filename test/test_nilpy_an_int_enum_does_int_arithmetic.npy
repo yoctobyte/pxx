@@ -1,0 +1,36 @@
+# IntEnum and IntFlag members in arithmetic
+class M:
+    def __init__(self, v): self.v = v
+    def __int__(self): return self.v * 2
+    def __float__(self): return self.v / 2
+    def __str__(self): return f"M{self.v}"
+    def __index__(self): return self.v
+    def __bool__(self): return self.v > 1
+    def __repr__(self): return "r"
+l = [M(1), M(2)]
+print(list(map(int, l)), list(map(float, l)), list(map(str, l)), list(map(bool, l)), list(map(repr, l)))
+f = int; g = float; h = str
+print([f(x) for x in l], [g(x) for x in l], [h(x) for x in l])
+def ap(fn, x): return fn(x)
+print(ap(int, l[0]), ap(float, l[0]), ap(str, l[0]), ap(bool, l[0]))
+def an(x): return int(x), float(x), str(x), bool(x)
+print(an(l[1]))
+for bad in ([], None, object):
+    for c in (int, float):
+        try: print(c(bad))
+        except TypeError as e: print(e)
+        try: print(list(map(c, [bad])))
+        except TypeError as e: print(e)
+try: print(list(map(int, ["1", "x"])))
+except ValueError as e: print(e)
+try: print(list(map(int, [[]])))
+except TypeError as e: print(e)
+try: print(list(map(float, [None])))
+except TypeError as e: print(e)
+
+from enum import IntEnum
+class P(IntEnum): A = 1; B = 5
+print([*map(int, P)], list(map(int, P)), [int(x) for x in P], sum(P), max(P), sorted(P, reverse=True)[0], list(map(str, P)), list(map(float, P)), list(map(bool, P)))
+f = int
+print(f(P.B), abs(P.B), round(P.B), divmod(P.B, 2))
+

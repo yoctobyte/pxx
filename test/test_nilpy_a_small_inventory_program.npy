@@ -1,0 +1,162 @@
+# a realistic program
+"""An event-driven bank/inventory simulation: protocols, generics, state machines, serialisation."""
+from __future__ import annotations
+import csv, heapq, io, itertools, json, random, re, statistics, string, sys
+from abc import ABC, abstractmethod
+from collections import defaultdict, deque, OrderedDict
+from dataclasses import dataclass, field, replace, fields, is_dataclass, astuple
+from datetime import date, datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from enum import Enum, auto, Flag
+from fractions import Fraction
+from functools import partial, total_ordering, wraps, cache
+from operator import attrgetter, itemgetter, methodcaller
+from typing import Any, Callable, Generic, Iterable, Iterator, Optional, Protocol, TypeVar, runtime_checkable
+
+K = TypeVar("K"); V = TypeVar("V"); T = TypeVar("T")
+
+class Status(Enum):
+    NEW = auto(); PAID = auto(); SHIPPED = auto(); DONE = auto(); CANCELLED = "x"
+    @property
+    def final(self) -> bool: return self in (Status.DONE, Status.CANCELLED)
+    @classmethod
+    def parse(cls, s: str) -> "Status":
+        try: return cls[s.upper()]
+        except KeyError: raise ValueError(f"unknown status {s!r}; one of {', '.join(m.name.lower() for m in cls)}") from None
+
+class Perm(Flag):
+    READ = auto(); WRITE = auto(); ADMIN = READ | WRITE
+
+TRANSITIONS: dict[Status, set[Status]] = {
+    Status.NEW: {Status.PAID, Status.CANCELLED}, Status.PAID: {Status.SHIPPED, Status.CANCELLED}, Status.SHIPPED: {Status.DONE}}
+
+@runtime_checkable
+class Priced(Protocol):
+    def price(self) -> Decimal: ...
+
+@total_ordering
+@dataclass(frozen=True, eq=False)
+class Money:
+    amount: Decimal
+    cur: str = "EUR"
+    @classmethod
+    def of(cls, x, cur="EUR"): return cls(Decimal(str(x)).quantize(Decimal("0.01"), ROUND_HALF_UP), cur)
+    def _chk(self, o):
+        if not isinstance(o, Money): return NotImplemented
+        if o.cur != self.cur: raise ValueError(f"{self.cur} vs {o.cur}")
+        return o
+    def __add__(self, o):
+        if o == 0: return self
+        return NotImplemented if self._chk(o) is NotImplemented else Money(self.amount + o.amount, self.cur)
+    __radd__ = __add__
+    def __mul__(self, n): return Money.of(self.amount * Decimal(str(n)), self.cur)
+    __rmul__ = __mul__
+    def __eq__(self, o): return isinstance(o, Money) and (self.amount, self.cur) == (o.amount, o.cur)
+    def __lt__(self, o): self._chk(o); return self.amount < o.amount
+    def __hash__(self): return hash((self.amount, self.cur))
+    def __format__(self, spec): return f"{self.amount:{spec or ',.2f'}} {self.cur}"
+    def __str__(self): return format(self)
+    def __bool__(self): return bool(self.amount)
+
+class Event:
+    _seq = itertools.count(1)
+    __slots__ = ("at", "name", "data", "id")
+    def __init__(self, at: int, name: str, **data): self.at, self.name, self.data, self.id = at, name, data, next(Event._seq)
+    def __lt__(self, o): return (self.at, self.id) < (o.at, o.id)
+    def __repr__(self): return f"<{self.name}@{self.at} {self.data}>"
+
+class Bus:
+    def __init__(self): self._h: defaultdict[str, list[Callable]] = defaultdict(list); self.log = deque(maxlen=5); self._q: list[Event] = []; self.now = 0
+    def on(self, pat: str, *, prio: int = 0):
+        def deco(fn):
+            self._h[pat].append((prio, fn)); self._h[pat].sort(key=itemgetter(0), reverse=True); return fn
+        return deco
+    def post(self, name, delay=0, **data): heapq.heappush(self._q, ev := Event(self.now + delay, name, **data)); return ev
+    def run(self, until=None) -> int:
+        n = 0
+        while self._q and (until is None or self._q[0].at <= until):
+            ev = heapq.heappop(self._q); self.now = ev.at; self.log.append(ev); n += 1
+            for pat, hs in list(self._h.items()):
+                if re.fullmatch(pat.replace(".", r"\.").replace("*", ".*"), ev.name):
+                    for _, h in hs:
+                        if h(ev) is False: break
+        return n
+
+class LRU(OrderedDict[K, V], Generic[K, V]):
+    def __init__(self, cap: int, *a, **k): self.cap = cap; self.hits = self.miss = 0; super().__init__(*a, **k)
+    def get_or(self, k: K, make: Callable[[K], V]) -> V:
+        if k in self: self.hits += 1; self.move_to_end(k); return self[k]
+        self.miss += 1; self[k] = v = make(k)
+        if len(self) > self.cap: self.popitem(last=False)
+        return v
+
+@dataclass
+class Item:
+    sku: str; qty: int; unit: Money; tags: list[str] = field(default_factory=list)
+    def price(self) -> Money: return self.unit * self.qty
+
+@dataclass
+class Order:
+    id: int; who: str; items: list[Item] = field(default_factory=list); status: Status = Status.NEW
+    history: list[tuple[int, Status]] = field(default_factory=list, repr=False)
+    def price(self): return sum((i.price() for i in self.items), start=Money.of(0))
+    def move(self, to: Status, at: int):
+        if to not in TRANSITIONS.get(self.status, ()): raise RuntimeError(f"order {self.id}: {self.status.name} -> {to.name}")
+        self.history.append((at, self.status)); self.status = to; return self
+
+class Shop:
+    def __init__(self, stock: str):
+        rd = csv.DictReader(io.StringIO(stock), skipinitialspace=True)
+        self.stock = {r["sku"]: (int(r["qty"]), Money.of(r["price"])) for r in rd}
+        self.orders: dict[int, Order] = {}; self.bus = Bus(); self.ids = itertools.count(100, 5); self.out: list[str] = []
+        self.wire()
+    def wire(self):
+        bus = self.bus
+        @bus.on("order.new", prio=5)
+        def check(ev):
+            o = self.orders[ev.data["id"]]
+            for i in o.items:
+                have, _ = self.stock[i.sku]
+                if have < i.qty: self.out.append(f"short {i.sku}: {have}<{i.qty}"); o.move(Status.CANCELLED, ev.at); return False
+            for i in o.items: h, p = self.stock[i.sku]; self.stock[i.sku] = h - i.qty, p
+        @bus.on("order.new")
+        def pay(ev): self.orders[ev.data["id"]].move(Status.PAID, ev.at); bus.post("order.ship", 3, id=ev.data["id"])
+        @bus.on("order.ship")
+        def ship(ev): self.orders[ev.data["id"]].move(Status.SHIPPED, ev.at); bus.post("order.done", delay=2, **ev.data)
+        bus.on("order.done")(lambda ev: self.orders[ev.data["id"]].move(Status.DONE, ev.at))
+        bus.on("order.*", prio=-1)(lambda ev: self.out.append(f"{ev.at:>3} {ev.name}"))
+    def order(self, who, **skus):
+        o = Order(next(self.ids), who, [Item(s, q, self.stock[s][1], tags=[s[0]] * (q > 1)) for s, q in skus.items()])
+        self.orders[o.id] = o; self.bus.post("order.new", id=o.id); return o
+
+def enc(o):
+    if is_dataclass(o): return {f.name: getattr(o, f.name) for f in fields(o)}
+    if isinstance(o, Enum): return o.name
+    if isinstance(o, Decimal): return float(o)
+    raise TypeError(type(o).__name__)
+
+def group(xs: Iterable[T], key: Callable[[T], K]) -> dict[K, list[T]]:
+    return {k: list(g) for k, g in itertools.groupby(sorted(xs, key=key), key)}
+
+def main():
+    s = Shop("sku, qty, price\nbolt, 100, 0.125\nnut, 40, 0.05\ngear, 3, 1249.995\n")
+    a = s.order("ann", bolt=10, nut=5); b = s.order("bob", gear=4); c = s.order("cy", gear=2, bolt=1)
+    print(a, "|", a.price(), isinstance(a, Priced), isinstance(3, Priced))
+    print(s.bus.run(until=2), s.bus.now, s.out, [o.status.name for o in s.orders.values()])
+    print(s.bus.run(), s.bus.now, s.out[-4:], list(s.bus.log)[-1])
+    print({k: f"{q}@{p}" for k, (q, p) in s.stock.items()}, c.history, all(o.status.final for o in s.orders.values()))
+    for bad in (lambda: a.move(Status.NEW, 1), lambda: Status.parse("zip"), lambda: Money.of(1) + Money.of(1, "USD"), lambda: Money.of(1) + "x", lambda: setattr(a.items[0].unit, "cur", "Q")):
+        try: bad()
+        except Exception as e: print(type(e).__name__, "-", e)
+    print(json.dumps(c, default=enc, sort_keys=True))
+    print(f"{Money.of(1234567.891)} | {Money.of(2):08.1f} | {sum([Money.of(1), Money.of(2.5)])} | {max(o.price() for o in s.orders.values())} {bool(Money.of(0))}")
+    print({k.name: [o.who for o in v] for k, v in group(s.orders.values(), attrgetter("status.value.__class__.__name__") and (lambda o: o.status.name) and attrgetter("who")).items()} if 0 else {k: len(v) for k, v in group(s.orders.values(), lambda o: o.status.name).items()})
+    l: LRU[str, int] = LRU(2)
+    print([l.get_or(w, len) for w in "aa b aa ccc b aa".split()], l.hits, l.miss, list(l), Perm.ADMIN, Perm.READ in Perm.ADMIN, ~Perm.READ, Perm(0))
+    r = random.Random(42); xs = [r.randint(1, 6) for _ in range(20)]
+    print(xs[:8], statistics.mean(xs), round(statistics.pstdev(xs), 4), statistics.median(xs), Fraction(sum(xs), len(xs)))
+    d0 = date(2024, 2, 28)
+    print([(d0 + timedelta(days=i)).isoformat() for i in range(3)], (datetime(2024, 3, 1, 12) - datetime(2024, 2, 28)).total_seconds(), f"{d0:%a %d %b %Y}", d0.isocalendar()[1])
+    up = replace(a.items[0], qty=1, tags=["z"]); print(up, astuple(up)[:2], a.items[0].tags is not up.tags, up == replace(up), list(map(methodcaller("upper"), "ab")))
+if __name__ == "__main__": main()
+

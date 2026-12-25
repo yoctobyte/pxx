@@ -8729,6 +8729,56 @@ begin
   PXXObjRelease(Pointer(r));
 end;
 
+{ A method of an int or a float, called by name: a class of the program declares
+  one as well. kwspec as in PyDynMethKw: a word per argument, '|' between. }
+function PyNumMethodByName(const recv: Variant; const name: AnsiString; args: TPyList;
+                           const kwspec: AnsiString; var res: Variant): Boolean;
+var a, kw: TPyList; i, k, at, n: Integer; signedKw: Boolean; w, rest: AnsiString;
+begin
+  Result := False;
+  if PPyRec(@recv)^.VType = 3 then
+  begin
+    if (name <> 'is_integer') and (name <> 'conjugate') and (name <> 'hex') and
+       (name <> 'as_integer_ratio') then Exit;
+  end
+  else if (name <> 'to_bytes') and (name <> 'bit_length') and (name <> 'bit_count') and
+          (name <> 'is_integer') and (name <> 'conjugate') and (name <> 'as_integer_ratio') then Exit;
+  if (kwspec <> '') and ((name <> 'to_bytes') or (kwspec[1] = '>')) then Exit;
+  a := TPyList.Create;
+  kw := TPyList.Create;
+  try
+    signedKw := False;
+    n := 0;
+    if args <> nil then n := args.count;
+    if name = 'to_bytes' then
+    begin
+      a.append(1);
+      a.append('big');
+      rest := kwspec;
+      for i := 0 to n - 1 do
+      begin
+        k := Pos('|', rest);
+        if k > 0 then begin w := Copy(rest, 1, k - 1); rest := Copy(rest, k + 1, Length(rest)); end
+        else begin w := rest; rest := ''; end;
+        at := i;
+        if w = 'length' then at := 0
+        else if w = 'byteorder' then at := 1
+        else if w = 'signed' then at := 2
+        else if w <> '' then raise TypeError.Create('to_bytes() got an unexpected keyword argument ''' + w + '''');
+        if at < 2 then a.put(at, args.at(i))
+        else signedKw := pyvar_to_bool(args.at(i));
+      end;
+    end
+    else if n > 0 then
+      raise TypeError.Create(PyVarTypeNameOf(recv) + '.' + name + '() takes no arguments (' + pystr_of(Int64(n)) + ' given)');
+    PyEvalMethodOn(recv, name, a, kw, signedKw, res);
+    Result := True;
+  finally
+    a.Free;
+    kw.Free;
+  end;
+end;
+
 function PyDynMethL(const recv: Variant; const name, kwspec: AnsiString;
                     args: TPyList): Variant;
 { The worker behind pydyn_methl AND behind pydyn_meth0..4. See the interface
@@ -8810,6 +8860,8 @@ begin
     end;
     if args = nil then posArgs.Free;
   end;
+  if (PPyRec(@recv)^.VType in [1, 2, 3, 4]) or (PPyRec(@recv)^.VType = 8193) then
+    if PyNumMethodByName(recv, name, args, kwspec, Result) then Exit;
   if (kwspec = '') and (PPyRec(@recv)^.VType in [1, 2, 3, 4]) or (PPyRec(@recv)^.VType = 8193) then
     if PyDunderByName(recv, name, args, Result) then Exit;
   { `f.reset()`, a function's attribute }
@@ -9616,7 +9668,17 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := min(pystr_of(v), key); Exit; end;
-  raise ValueError.Create('min() iterable argument is empty');
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := min(seq, key);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function max(const v: Variant; key: Pointer): Variant; overload;
@@ -9637,7 +9699,17 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := max(pystr_of(v), key); Exit; end;
-  raise ValueError.Create('max() iterable argument is empty');
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := max(seq, key);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function min(f: TPyFile; key: Pointer): Variant; overload;
@@ -9726,6 +9798,16 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := sorted(pystr_of(v), key, reverse); Exit; end;
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    try
+      Result := sorted(seq, key, reverse);
+    finally
+      PXXObjRelease(Pointer(seq));
+    end;
+    Exit;
+  end;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 

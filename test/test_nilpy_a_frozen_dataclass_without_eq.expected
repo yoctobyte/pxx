@@ -1,0 +1,2 @@
+FrozenInstanceError cannot assign to field 'a'
+N2(a=1, b='xx')

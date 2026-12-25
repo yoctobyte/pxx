@@ -1,0 +1,17 @@
+# a ; at the end of a line
+def f(n):
+    o = []
+    while n: o.append(n); n -= 1; 
+    for i in range(2): o.append(i);
+    if o: o.append("x"); 
+    else: o.append("y");
+    try: o.append({}[n]); 
+    except KeyError: o.append("z"); 
+    with open("/dev/null") as q: o.append(q.read()); 
+    return o; 
+print(f(3)); 
+while False: pass; 
+def g(): return 1; 
+class C: x = 1; y = 2; 
+print(g(), C.y);
+

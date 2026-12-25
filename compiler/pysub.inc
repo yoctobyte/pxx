@@ -711,6 +711,51 @@ begin
 end;
 
 
+{ `class LRU(OrderedDict[K, V], Generic[K, V])` says no more to the program than
+  `class LRU(OrderedDict)`: what is between the brackets goes, and a Generic
+  that is not alone. }
+procedure PySubBaseArgs(i: Integer);
+var p, c, q, r: Integer; nm: AnsiString;
+begin
+  p := i + 3;
+  c := PySubClose(i + 2);
+  while p < c do
+  begin
+    q := p;
+    while (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkDot) do q := q + 2;
+    if (Tokens[q].Kind = tkIdent) and (Tokens[q + 1].Kind = tkLBrack) then
+    begin
+      nm := PyLexTokText(q);
+      r := PySubClose(q + 1);
+      if (nm = 'Generic') and (p > i + 3) and (r < c) then
+      begin
+        RemoveTokens(p - 1, r - p + 2);
+        c := PySubClose(i + 2);
+        Inc(p, -1);
+      end
+      else if (nm = 'Generic') and (p = i + 3) and (r < c) and (Tokens[r + 1].Kind = tkComma) then
+      begin
+        RemoveTokens(p, r - p + 2);
+        c := PySubClose(i + 2);
+        Continue;
+      end
+      else if PySubIsCollBase(nm) or (nm = 'list') or (nm = 'dict') or (nm = 'set') or (nm = 'tuple') or
+              (nm = 'frozenset') then
+      begin
+        RemoveTokens(q + 1, r - q);
+        c := PySubClose(i + 2);
+      end;
+    end;
+    { past this base }
+    while p < c do
+    begin
+      if Tokens[p].Kind in [tkLParen, tkLBrack, tkBegin] then p := PySubClose(p);
+      Inc(p);
+      if Tokens[p - 1].Kind = tkComma then Break;
+    end;
+  end;
+end;
+
 procedure PySubBuiltins(lo: Integer);
 var i, j, k, e, d, p, first, init, new, line: Integer; base: AnsiString; b: TPyTokBuf;
     sole, builtin, took, star: Boolean; text: AnsiString;
@@ -736,6 +781,7 @@ begin
   begin
     if (Tokens[i].Kind = tkClass) and PyNcLineStart(i, lo) and (Tokens[i + 2].Kind = tkLParen) then
     begin
+      PySubBaseArgs(i);
       j := PySubBody(i);
       p := i + 3;
       sole := Tokens[i + 4].Kind = tkRParen;

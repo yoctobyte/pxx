@@ -546,6 +546,7 @@ var
   PyFJCls  : array of Integer;      { class the entry belongs to }
   PyFJName : array of AnsiString;   { field name, Python-cased }
   PyFJTk   : array of Integer;      { Ord() of the join so far }
+  PyFJRec  : array of Integer;      { the class of a tyClass one, or REC_NONE }
   PyFJCount: Integer;
   PyFJCap  : Integer;
   { the FIRST base of each class, read straight from the header. Deliberately
@@ -6499,6 +6500,14 @@ begin
   end;
 end;
 
+procedure PyMarkRebind(symIdx: Integer);   { its class is about to change }
+begin
+  if not PyTypingPass or (PyRebindCount >= PY_REBIND_MAX) or (Syms[symIdx].TypeKind <> tyClass) then Exit;
+  PyRebindSym[PyRebindCount] := symIdx;
+  PyRebindRec[PyRebindCount] := Syms[symIdx].RecName;
+  Inc(PyRebindCount);
+end;
+
 procedure PyNoteCompRebind(const name: AnsiString; symIdx: Integer; const cls: AnsiString);
 var rec: Integer;
 begin
@@ -6507,12 +6516,7 @@ begin
      ((Syms[symIdx].TypeKind = tyClass) and (Syms[symIdx].RecName = rec)) then Exit;
   if PyTypingPass and (PyFindConstraint(name) >= 0) then PyNoteLocalType(name, tyClass, rec);
   if Syms[symIdx].TypeKind <> tyClass then Exit;
-  if PyTypingPass and (PyRebindCount < PY_REBIND_MAX) then
-  begin
-    PyRebindSym[PyRebindCount] := symIdx;
-    PyRebindRec[PyRebindCount] := Syms[symIdx].RecName;
-    Inc(PyRebindCount);
-  end;
+  PyMarkRebind(symIdx);
   Syms[symIdx].RecName := rec;
   SymSyncTypeRef(symIdx);
 end;
@@ -12216,6 +12220,19 @@ begin
   end;
 end;
 
+{ The dataclass whose generated __init__ constructs a ci: ci itself, or, with no
+  __init__ of its own (`class N(M): pass`), the one it inherits it from. -1: none. }
+function PyDcCtorClass(ci: Integer): Integer;
+begin
+  Result := -1;
+  while ci >= 0 do
+  begin
+    if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then begin Result := ci; Exit; end;
+    if PyDcOwnsMeth(ci, '__init__') then Exit;
+    ci := UClsParent[ci];
+  end;
+end;
+
 function PyDcFieldKind(ci: Integer; const nm: AnsiString): Integer;
 var i, fidx, base, oc, oi: Integer;
 begin
@@ -12443,7 +12460,7 @@ begin
 end;
 
 function PyClassCreateAny: Integer;
-var kwCap: Integer;
+var dcCi: Integer; kwCap: Integer;
     name: AnsiString; ci, recId, node, argNode, lastArg, sizeNode: Integer;
     rsvCtor: AnsiString;   { the underscored spelling, probed before it is adopted }
     wasQual: Boolean;      { the construction was module-qualified (PyCtorQualUnit) }
@@ -12759,8 +12776,8 @@ begin
       end;
       if kwFld < 0 then
       begin
-        if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then
-          kwFld := PyDcFlatIndexOf(ci, kwName)   { a base's field is a ctor parameter too }
+        if PyDcCtorClass(ci) >= 0 then
+          kwFld := PyDcFlatIndexOf(PyDcCtorClass(ci), kwName)   { a base's field is a ctor parameter too }
         else
         begin
           kwFld := FindUField(ci, kwName);
@@ -12826,7 +12843,7 @@ begin
           recycled neighbour's list) at the first read. Unbox HERE instead, with
           a retain, so the field owns what it holds.
           [[bug-nilpy-slice-of-variant-local-returned-is-unusable]] }
-        if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] and
+        if (PyDcCtorClass(ci) >= 0) and
            (kwI < PyDcFlatCount(ci)) and
            (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyVariant) and
            (UFldTk[PyDcFlatUFld(ci, kwI)] = Ord(tyClass)) and
@@ -12838,11 +12855,11 @@ begin
       begin
         kwDcBase := -1;
         for kwJ := 0 to PyDcCount - 1 do
-          if PyDcCi[kwJ] = ci then begin kwDcBase := kwJ; break; end;
+          if PyDcCi[kwJ] = PyDcCtorClass(ci) then begin kwDcBase := kwJ; break; end;
         if kwDcBase >= 0 then
         begin
           argNode := AllocNode(AN_ARG);
-          ASTLeft[argNode] := PyDcDefaultNode(ci, kwDcBase, kwI);
+          ASTLeft[argNode] := PyDcDefaultNode(PyDcCtorClass(ci), kwDcBase, kwI);
           ASTRight[argNode] := -1;
         end
         else
@@ -13131,18 +13148,19 @@ begin
       nArgs := 1;
     end;
   end;
-  if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then
+  dcCi := PyDcCtorClass(ci);
+  if dcCi >= 0 then
   begin
     { locate the class's first default-table entry }
     dcBase := -1; k := 0;
     for i := 0 to PyDcCount - 1 do
-      if PyDcCi[i] = ci then begin dcBase := i; break; end;
+      if PyDcCi[i] = dcCi then begin dcBase := i; break; end;
     { FLAT count: a dataclass base's fields are the ctor's first parameters
       (PyDcFlatField), and an inherited default comes from its own class's
       rows -- PyDcDefaultNode remaps; an own field with no row refuses there }
-      while nArgs < PyDcFlatCount(ci) do
+      while nArgs < PyDcFlatCount(dcCi) do
       begin
-        valNode := PyDcDefaultNode(ci, dcBase, nArgs);
+        valNode := PyDcDefaultNode(dcCi, dcBase, nArgs);
         argNode := AllocNode(AN_ARG);
         ASTLeft[argNode] := valNode;
         ASTRight[lastArg] := argNode;
@@ -16742,6 +16760,21 @@ begin
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := procIdx;
   ASTTk[Result] := Ord(tyUnknown);
+  ASTLeft[Result] := a0;
+end;
+
+{ setattr where its value is wanted: pylib's function answers None. }
+function PyMakeSetattrValue(recvNode, nameNode, valNode: Integer): Integer;
+var a0, a1, a2: Integer;
+begin
+  a0 := AllocNode(AN_ARG); ASTLeft[a0] := PyForceVariant(recvNode);
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := PyForceVariant(nameNode);
+  a2 := AllocNode(AN_ARG); ASTLeft[a2] := PyForceVariant(valNode);
+  ASTRight[a0] := a1; ASTRight[a1] := a2; ASTRight[a2] := -1;
+  Result := AllocNode(AN_CALL);
+  ASTIVal[Result] := FindProc('pysetattr_x');
+  if ASTIVal[Result] < 0 then Error('Nil Python: pylib (pysetattr_x) not loaded');
+  ASTTk[Result] := Ord(tyVariant);
   ASTLeft[Result] := a0;
 end;
 
@@ -25232,6 +25265,23 @@ begin
               ProcParamHasDefault[procIdx * MAX_PROC_PARAMS + slot];
 end;
 
+{ The default of a parameter of a dataclass's generated __init__; False: procIdx
+  is not one, or the field has none. }
+function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean;
+var c, j, dcBase: Integer;
+begin
+  Result := False;
+  if (PyDcCount = 0) or (procIdx < 0) or (slot < 1) or (slot >= Procs[procIdx].ParamCount) then Exit;
+  c := PyDcCiOfCtor(procIdx);
+  if c < 0 then Exit;
+  if PyDcFieldKind(c, Procs[procIdx].Params[slot].Name) = PYDC_NONE then Exit;
+  dcBase := -1;
+  for j := 0 to PyDcCount - 1 do
+    if PyDcCi[j] = c then begin dcBase := j; Break; end;
+  node := PyDcDefaultNode(c, dcBase, slot - 1);
+  Result := True;
+end;
+
 function PyParamSlotDefaultNode(procIdx, dcCi, slot: Integer): Integer;
 var j, dcBase: Integer;
 begin
@@ -27556,6 +27606,14 @@ begin
   if PyIsOptionalMissingNode(baseNode) then
   begin
     Result := PyMakeOptionalMissingCall(PyOptionalMissingName(baseNode) + '.' + mname);
+    Exit;
+  end;
+  { An INT method that a class of the program declares as well: at run time by
+    the value, which may be either. }
+  if PyIsIntMethodName(LowerCase(mname)) and (IntToTypeKind(ASTTk[baseNode]) = tyVariant) and
+     PyAnyClassDeclaresMeth(mname) then
+  begin
+    Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
     Exit;
   end;
   { A STR method on a variant receiver — `for s in ["ab"]: s.upper()`, where the
@@ -40148,7 +40206,28 @@ var box: Boolean;
     Result := FindUMeth(r - REC_UCLASS_BASE, m) >= 0;
   end;
 
+  { a dataclass's generated __eq__ takes an object: `p == 3` is asked on variants }
+  function DcScalar: Boolean;
+  var m: Integer;
+  begin
+    Result := False;
+    if (left < 0) or (right < 0) or ((mine <> '__eq__') and (mine <> '__ne__')) then Exit;
+    if (IntToTypeKind(ASTTk[left]) <> tyClass) or (ResolveNodeRec(left) < REC_UCLASS_BASE) or
+       PyRecIsPylibOwnClass(ResolveNodeRec(left)) then Exit;
+    if (IntToTypeKind(ASTTk[right]) in [tyClass, tyVariant]) then Exit;
+    m := FindUMeth(ResolveNodeRec(left) - REC_UCLASS_BASE, '__eq__');
+    if m < 0 then Exit;
+    m := UMthProc_[m];
+    Result := (Procs[m].ParamCount = 2) and (Procs[m].Params[1].TypeKind = tyClass);
+  end;
+
 begin
+  if DcScalar then
+  begin
+    left := PyForceVariant(left);
+    right := PyForceVariant(right);
+    Exit;
+  end;
   if PyNotImplNames = '' then Exit;
   box := Asks(left, mine) or Asks(right, theirs);
   if not box and (mine = '__ne__') then box := Asks(left, '__eq__') or Asks(right, '__eq__');
@@ -41313,6 +41392,30 @@ begin
   end;
 end;
 
+{ The type of a class-typed parameter's private slot: any value when the body
+  binds the name to a text or a number as well. }
+function PyClassSlotTk(bodyStart: Integer; const nm: AnsiString): TTypeKind;
+var i, depth: Integer;
+begin
+  Result := tyClass;
+  i := bodyStart;
+  depth := 1;
+  while (i + 3 < TokCount) and (depth > 0) do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(depth)
+    else if Tokens[i].Kind = tkDedent then Dec(depth)
+    else if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
+            (Tokens[i + 2].Kind in [tkString, tkInteger, tkFloat]) and
+            (Tokens[i + 3].Kind in [tkNewline, tkSemicolon]) and
+            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and (GetTokenStr(i) = nm) then
+    begin
+      Result := tyVariant;
+      Exit;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyReboundParamSlotType(bodyStart: Integer; const nm: AnsiString;
                                 declTk: TTypeKind): TTypeKind;
 { The type a REBOUND parameter's private slot must have, or tyUnknown when it
@@ -41356,6 +41459,30 @@ begin
   w := PyWidenBinding(declTk, PyLocals[ci].TypeKind);
   PyInferName := '';
   if w <> declTk then PyReboundParamSlotType := w;
+end;
+
+{ The private slot si of a class-typed parameter nm, once the first pass over the
+  body has seen what else is stored in it: a variant one instead when that is
+  something of another kind (`def f(p: list): p = {}`). True when it changed. }
+function PyWidenParamSlot(bodyStart, pSym: Integer; const nm: AnsiString; var si: Integer): Boolean;
+var ci, c, d: Integer; tk: TTypeKind;
+begin
+  Result := False;
+  if Syms[si].TypeKind <> tyClass then Exit;
+  ci := PyFindConstraint(nm);
+  if ci < 0 then Exit;
+  tk := PyLocals[ci].TypeKind;
+  c := Syms[pSym].RecName - REC_UCLASS_BASE;   { the slot's own may be what the pass made of it }
+  d := PyLocals[ci].RecCi;
+  if PyLocals[ci].Poly then
+  else if tk = tyClass then
+  begin
+    if (c < 0) or (d < 0) or (c = d) or IsSubclassOf(c, d) or IsSubclassOf(d, c) then Exit;
+  end
+  else if not (tk in [tyVariant, tyAnsiString, tyString, tyBoolean, tyInt64, tyInteger, tyDouble]) and not TypeIsPromoInt(tk) then Exit;
+  Syms[si].Name := '$typed.' + nm;
+  si := AllocVar(nm, PyNonlocalCellTk(bodyStart, nm, tyVariant));
+  Result := True;
 end;
 
 { Does a nested def in this body declare `nm` nonlocal? The same depth >= 2
@@ -46066,6 +46193,7 @@ begin
       if tk = tyString then tk := tyAnsiString;
       symIdx := AllocVar(name, tk);
     end;
+    PyMarkRebind(symIdx);
     if (ASTKind[rhsNode] = AN_CALL) and (ASTIVal[rhsNode] = -Ord(tkGetMem)) then
       Syms[symIdx].RecName := ASTRight[rhsNode]
     else if (ASTKind[rhsNode] = AN_CALL) and (ASTIVal[rhsNode] >= 0) and
@@ -50655,7 +50783,7 @@ begin
         slot is an ordinary owned local: seeded from the argument (+1),
         released at scope exit. }
       Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + PyHdrPNames[i];
-      pbLocal[i] := AllocVar(PyHdrPNames[i], PyNonlocalCellTk(bodyStart, PyHdrPNames[i], tyClass));
+      pbLocal[i] := AllocVar(PyHdrPNames[i], PyNonlocalCellTk(bodyStart, PyHdrPNames[i], PyClassSlotTk(bodyStart, PyHdrPNames[i])));
       if Syms[pbLocal[i]].TypeKind = tyClass then
       begin
         Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
@@ -50707,6 +50835,9 @@ begin
     cannot hold — see PyReboundParamSlotType. The pass is re-run when any slot
     is created so the trial sees the ordinary local the name has become. }
   pbRedo := False;
+  for i := 0 to nparams - 1 do
+    if (i < pbOwn) and (pbLocal[i] >= 0) then
+      if PyWidenParamSlot(bodyStart, Procs[procIdx].Params[i].SymIdx, PyHdrPNames[i], pbLocal[i]) then pbRedo := True;
   for i := 0 to nparams - 1 do
     if (i < pbOwn) and (i < MAX_PROC_PARAMS) and (pbLocal[i] < 0) and
        (Procs[procIdx].Params[i].SymIdx >= 0) then
@@ -53841,7 +53972,27 @@ begin
     end;
 end;
 
-procedure PyFJNote(ci: Integer; const nm: AnsiString; tk: TTypeKind);
+{ Join a store of type tk, of class rec, into entry k. A class kind joined with
+  itself stays that kind, so two containers of different classes are told apart
+  here: `self.a = a` of an `a: list`, then `self.a = {}`. }
+procedure PyFJJoinAt(k: Integer; tk: TTypeKind; rec: Integer);
+var a, b: Integer;
+begin
+  if (IntToTypeKind(PyFJTk[k]) = tyClass) and (tk = tyClass) and (rec >= REC_UCLASS_BASE) then
+  begin
+    if PyFJRec[k] < REC_UCLASS_BASE then PyFJRec[k] := rec
+    else if PyFJRec[k] <> rec then
+    begin
+      a := PyFJRec[k] - REC_UCLASS_BASE;
+      b := rec - REC_UCLASS_BASE;
+      if ((Copy(PyRawName(UClsNOff[a], UClsNLen[a]), 1, 3) = 'TPy') or (Copy(PyRawName(UClsNOff[b], UClsNLen[b]), 1, 3) = 'TPy')) and
+         not IsSubclassOf(a, b) and not IsSubclassOf(b, a) then tk := tyVariant;
+    end;
+  end;
+  PyFJTk[k] := Ord(PyWidenBinding(IntToTypeKind(PyFJTk[k]), tk));
+end;
+
+procedure PyFJNote(ci: Integer; const nm: AnsiString; tk: TTypeKind; rec: Integer);
 { Record that class `ci` assigns type `tk` to field `nm`, joining with whatever
   was recorded before. PyWidenBinding, not PyWiden — the same join the field
   scan and the locals scan already use, so int-then-float lands on a VARIANT
@@ -53859,7 +54010,7 @@ begin
       which pair disagreed. Qualified as a field so it cannot be mistaken for
       a local of the same spelling. }
     PyInferName := 'field ' + nm;
-    PyFJTk[k] := Ord(PyWidenBinding(IntToTypeKind(PyFJTk[k]), tk));
+    PyFJJoinAt(k, tk, rec);
     PyInferName := '';
     Exit;
   end;
@@ -53869,10 +54020,12 @@ begin
     SetLength(PyFJCls, PyFJCap);
     SetLength(PyFJName, PyFJCap);
     SetLength(PyFJTk, PyFJCap);
+    SetLength(PyFJRec, PyFJCap);
   end;
   PyFJCls[PyFJCount] := ci;
   PyFJName[PyFJCount] := nm;
   PyFJTk[PyFJCount] := Ord(tk);
+  PyFJRec[PyFJCount] := rec;
   Inc(PyFJCount);
 end;
 
@@ -53913,7 +54066,7 @@ begin
     begin
       ent := PyFJFind(a, PyFJName[k]);
       if ent >= 0 then
-        PyFJTk[ent] := Ord(PyWidenBinding(IntToTypeKind(PyFJTk[ent]), tk));
+        PyFJJoinAt(ent, tk, PyFJRec[k]);
       a := PyFJParent[a];
       Inc(guard);
     end;
@@ -56787,7 +56940,7 @@ begin
           PyInferFieldCi := ci;
           PyInferFieldDecl(j, fldAnn, methodStart, bodyStart, bodyEnd, isCtor,
                            tk, fldRec, fldSig);
-          PyFJNote(ci, GetTokenStr(j + 2), tk);
+          PyFJNote(ci, GetTokenStr(j + 2), tk, fldRec);
         end;
         Inc(j);
       end;
@@ -56801,10 +56954,10 @@ begin
       j := PyClsAttrEqIdx(i, bodyEnd) + 1;
       if (j > 0) and (j + 1 < bodyEnd) and (Tokens[j + 1].Kind in [tkNewline, tkDedent]) then
         case Tokens[j].Kind of
-          tkInteger: PyFJNote(ci, GetTokenStr(i), tyInt64);
-          tkFloat:   PyFJNote(ci, GetTokenStr(i), tyDouble);
-          tkString:  PyFJNote(ci, GetTokenStr(i), tyAnsiString);
-          tkTrue, tkFalse: PyFJNote(ci, GetTokenStr(i), tyBoolean);
+          tkInteger: PyFJNote(ci, GetTokenStr(i), tyInt64, REC_NONE);
+          tkFloat:   PyFJNote(ci, GetTokenStr(i), tyDouble, REC_NONE);
+          tkString:  PyFJNote(ci, GetTokenStr(i), tyAnsiString, REC_NONE);
+          tkTrue, tkFalse: PyFJNote(ci, GetTokenStr(i), tyBoolean, REC_NONE);
         end;
     end;
     Inc(i);
@@ -57001,7 +57154,7 @@ procedure PyFJJoinForeignStores;
   every `node.next = other` field a variant. Those stores keep the old
   behaviour, which is the recorded residual of
   bug-n-a-store-through-a-non-self-receiver-never-widens-the-field-so-a-float-lands-as-raw-bits }
-var k, e, depth, j, na, t, ti, ri, tLo, tHi, rLo, rHi, it, nT, nR, rci, ent, x: Integer;
+var rrec: Integer; k, e, depth, j, na, t, ti, ri, tLo, tHi, rLo, rHi, it, nT, nR, rci, ent, x: Integer;
     eqs: array[0..15] of Integer;
     tItem, rItem: array[0..31] of Integer;   { item start, item end pairs }
     nm: AnsiString;
@@ -57097,7 +57250,10 @@ begin
             if nT = 1 then begin ri := rLo; j := rHi; end
             else begin ri := rItem[ti * 2]; j := rItem[ti * 2 + 1]; end;
             if (nT = 1) and (nR > 1) then Continue;   { a tuple into one field }
+            PyInferLastCi := -1;
             rtk := PyFJForeignRhsTk(ri, j, k);
+            if (rtk = tyClass) and (PyInferLastCi >= 0) then rrec := REC_UCLASS_BASE + PyInferLastCi
+            else rrec := REC_NONE;
             if rtk = tyUnknown then
             begin
               { An rhs the tokens cannot type -- a parameter whose call sites
@@ -57140,7 +57296,7 @@ begin
             if scoped then
             begin
               PyInferName := 'field ' + nm;
-              PyFJTk[ent] := Ord(PyWidenBinding(IntToTypeKind(PyFJTk[ent]), rtk));
+              PyFJJoinAt(ent, rtk, rrec);
               PyInferName := '';
             end
             else if rci < 0 then
@@ -57148,7 +57304,7 @@ begin
                 if PyFJName[j] = nm then
                 begin
                   PyInferName := 'field ' + nm;
-                  PyFJTk[j] := Ord(PyWidenBinding(IntToTypeKind(PyFJTk[j]), rtk));
+                  PyFJJoinAt(j, rtk, rrec);
                   PyInferName := '';
                 end;
             { PXXDBG=n.fjforeign -- which join each non-self store took }
@@ -57310,11 +57466,11 @@ var k, ci, q, d, close, nItems, it, lo, hi, fi, f: Integer;
     begin
       e := PyFJFind(ci, nm);
       if (e < 0) or PyFJWidensOnUnknown(IntToTypeKind(PyFJTk[e])) then
-        PyFJNote(ci, nm, tyVariant);
+        PyFJNote(ci, nm, tyVariant, REC_NONE);
       Exit;
     end;
     if t = tyString then t := tyAnsiString;
-    PyFJNote(ci, nm, t);
+    PyFJNote(ci, nm, t, REC_NONE);
   end;
 
 begin
@@ -58958,9 +59114,12 @@ begin
       procIdx := RegisterProc(fullName, True, tyInt64, 1, pnames, ptypes);
       AddUMeth(ci, StoredName('__hash__'), Length('__hash__'), procIdx);
       PyDcHashProc[ci] := procIdx;
-      { the marker pyfrozen_set_v looks for }
-      if (PyDcOpt[ci] and PYDC_FROZEN) <> 0 then
-        AddUMeth(ci, StoredName('__pxxfrozen__'), Length('__pxxfrozen__'), procIdx);
+    end;
+    { the marker pyfrozen_set_v looks for; never called }
+    if (PyDcOpt[ci] and PYDC_FROZEN) <> 0 then
+    begin
+      k := FindUMeth(ci, '__init__');
+      if k >= 0 then AddUMeth(ci, StoredName('__pxxfrozen__'), Length('__pxxfrozen__'), UMthProc_[k]);
     end;
     { `@dataclass(order=True)` — the four comparison dunders, over the field
       tuple in declaration order, which is exactly what CPython generates. A
@@ -59393,7 +59552,7 @@ begin
     begin
       { a rebound CLASS parameter gets an owned private slot -- see PyParseDef }
       Syms[Procs[procIdx].Params[i].SymIdx].Name := '$byref.' + pnames[i];
-      pbLocal[i] := AllocVar(pnames[i], PyNonlocalCellTk(bodyStart, pnames[i], tyClass));
+      pbLocal[i] := AllocVar(pnames[i], PyNonlocalCellTk(bodyStart, pnames[i], PyClassSlotTk(bodyStart, pnames[i])));
       if Syms[pbLocal[i]].TypeKind = tyClass then
       begin
         Syms[pbLocal[i]].RecName := Syms[Procs[procIdx].Params[i].SymIdx].RecName;
@@ -59447,6 +59606,9 @@ begin
     cannot hold — see PyReboundParamSlotType. The pass is re-run when any slot
     is created so the trial sees the ordinary local the name has become. }
   pbRedo := False;
+  for i := 0 to nparams - 1 do
+    if pbLocal[i] >= 0 then
+      if PyWidenParamSlot(bodyStart, Procs[procIdx].Params[i].SymIdx, pnames[i], pbLocal[i]) then pbRedo := True;
   for i := 0 to nparams - 1 do
     if (i < MAX_PROC_PARAMS) and (pbLocal[i] < 0) and
        (Procs[procIdx].Params[i].SymIdx >= 0) then
@@ -59950,7 +60112,16 @@ begin
   SetProcBodyAddrHere(procIdx);
   patchPos := EmitProcPrologue; Procs[procIdx].FramePatch := patchPos;
   EmitParamSpillsForTarget(procIdx, 2);
-  acc := -1;
+  { only objects of one class are equal: `O(1) == M(1)` of `class O(M)` is not }
+  rhs := AllocNode(AN_ARG);
+  ASTLeft[rhs] := PyMakeObjPtr(PyMakeIdent(Procs[procIdx].Params[1].SymIdx)); ASTRight[rhs] := -1;
+  lhs := AllocNode(AN_ARG);
+  ASTLeft[lhs] := PyMakeObjPtr(PyMakeIdent(Procs[procIdx].Params[0].SymIdx)); ASTRight[lhs] := rhs;
+  acc := AllocNode(AN_CALL);
+  ASTIVal[acc] := FindProc('pydc_same');
+  if ASTIVal[acc] < 0 then Error('Nil Python: pylib (pydc_same) not loaded');
+  ASTTk[acc] := Ord(tyBoolean);
+  ASTLeft[acc] := lhs;
   for i := 0 to PyDcFlatCount(ci) - 1 do
   begin
     k := PyDcFlatUFld(ci, i);   { inherited dataclass fields first }
@@ -60221,7 +60392,18 @@ begin
     acc := PyExcFoldLit(sep);
   end
   else
-    acc := PyExcFoldLit(clsName + '(');
+  begin
+    { by the object: a subclass may inherit this one }
+    argN := AllocNode(AN_ARG);
+    ASTLeft[argN] := PyForceVariant(PyMakeIdent(Procs[procIdx].Params[0].SymIdx));
+    ASTRight[argN] := -1;
+    acc := AllocNode(AN_CALL);
+    ASTIVal[acc] := FindProc('pytype_name_v');
+    if ASTIVal[acc] < 0 then Error('Nil Python: pylib (pytype_name_v) not loaded');
+    ASTTk[acc] := Ord(tyAnsiString);
+    ASTLeft[acc] := argN;
+    acc := PyExcFoldCat(acc, PyExcFoldLit('('));
+  end;
   if not namesOnly then
   for i := 0 to PyDcFlatCount(ci) - 1 do
   begin
@@ -73319,6 +73501,24 @@ begin
           Error('Nil Python: getattr on an attribute this type does not declare needs a default');
         CurASTNode := atDflt;
         LastExprTk := IntToTypeKind(ASTTk[atDflt]);
+        Exit;
+      end
+      else if (name = 'setattr') and not PyShadowedHere('setattr') and
+              not (Tokens[TokPos - 2].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+      begin
+        { `lambda: setattr(o, "n", v)`: as a value, None }
+        Next; Expect(tkLParen, '(');
+        ParseExpr;
+        atRecv := CurASTNode;
+        Expect(tkComma, ',');
+        ParseExpr;
+        atFld := CurASTNode;
+        Expect(tkComma, ',');
+        ParseExpr;
+        atDflt := CurASTNode;
+        Expect(tkRParen, ')');
+        CurASTNode := PyMakeSetattrValue(atRecv, atFld, atDflt);
+        LastExprTk := tyVariant;
         Exit;
       end
       else if ((name = 'setattr') and (not PyShadowedHere('setattr'))) or PyAtObjectSetattr(name) then

@@ -1,0 +1,111 @@
+# annotated parameters rebound to another type
+def a(p: list):
+    print(p[0]); p = dict(); print(p)
+a([1])
+#--
+def a(p: list):
+    print(p[0]); p = {"a": 1}; print(p["a"])
+a([1])
+#--
+def a(p: list):
+    print(len(p)); p = {}; print(p, len(p))
+a([1])
+#--
+def a(p: list):
+    print(p[0]); p = {1, 2}; print(p)
+a([1])
+#--
+def a(p: dict):
+    print(p["a"]); p = []; print(p); p.append(1); print(p[0])
+a({"a": 1})
+#--
+def a(p: dict):
+    print(p["a"]); p = sorted(p); print(p, p[0])
+a({"a": 1})
+#--
+def a(p: dict):
+    for k in p: print(k)
+    p = list(p.items()); print(p, p[0])
+a({"a": 1})
+#--
+def a():
+    p = [1]; print(p[0]); p = {}; p["a"] = 1; print(p, p["a"])
+a()
+#--
+p = [1]; print(p[0]); p = {}; p["a"] = 1; print(p, p["a"])
+#--
+class C: pass
+def a(p: list):
+    print(p[0]); p = C(); p.x = 1; print(p.x)
+a([1])
+#--
+def a(p: list):
+    print(p[0]); p = "abc"; print(p[0], p.upper())
+a([1])
+#--
+def a(p: str):
+    print(p[0]); p = p.split(); print(p[0], len(p)); p = len(p); print(p + 1)
+a("ab c")
+#--
+def a(p: str = None):
+    if p is None: p = {}
+    print(p)
+a(); a("x")
+#--
+def a(p: list = None, q: dict = None):
+    p = p or {}; q = q or []
+    print(p, q, len(p), len(q))
+a(); a([1], {2: 3})
+#--
+def a(p: list):
+    q = p
+    p = {}
+    print(p, q, q[0])
+a([1])
+
+class N:
+    def __init__(self, v, nxt=None): self.v = v; self.nxt = nxt
+class M(N): pass
+def last(n: N):
+    while n.nxt: n = n.nxt
+    return n.v
+print(last(N(1, M(2, N(3)))))
+#--
+from typing import Optional, Union
+def a(p: Optional[list] = None, q: Union[str, list] = "x"):
+    if p is None: p = []
+    if isinstance(q, str): q = [q]
+    p.append(q); return p
+print(a(), a([1], [2]), a(q="z"))
+#--
+class K:
+    def m(self, p: list, q: dict):
+        def inner(): return p, q
+        r = inner()
+        p = {}; q = list(q.items())
+        p["k"] = q
+        return r, inner(), p, q[0]
+    def n(self, p: dict):
+        total = 0
+        for k, v in p.items(): total += v
+        p = total
+        return p + 1
+print(K().m([1], {"a": 2}), K().n({"x": 4}))
+#--
+def a(p: list):
+    x = []
+    for i in range(2):
+        x.append(p); p = {i: len(p)}
+    return x, p
+o = [1, 2, 3]; print(a(o), o)
+#--
+def a(p: list):
+    p = tuple(p); print(p, hash(p) == hash((1, 2))); p = p + (3,); print(p); p = list(p); p.append(4); return p
+print(a([1, 2]))
+#--
+def g(p: dict):
+    try: p = p["n"]
+    except KeyError: p = {}
+    return p
+print(g({}), g({"n": [1]}), g({"n": 5}))
+

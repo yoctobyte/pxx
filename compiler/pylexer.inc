@@ -4516,6 +4516,8 @@ begin
     { 4. End of physical line: emit tkNewline if logical line and paren depth is 0 }
     if IsLogicalLine and (parenDepth = 0) and (not contLine) then
     begin
+      { `x = 1;` at the end of a line says no more than `x = 1` }
+      if (TokCount > lineStartTok + 1) and (Tokens[TokCount - 1].Kind = tkSemicolon) then Dec(TokCount);
       { a USER decorator line is held back rather than emitted, and the def it
         decorates is bound by name -- PyDecBindDef }
       decKind := 0;

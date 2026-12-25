@@ -1,0 +1,71 @@
+abs(b) 5
+round(b) 5
+divmod(b, 2) (2, 1)
+pow(b, 2) 25
+hex(b) 0x5
+bin(b) 0b101
+chr(b + 60) A
+[0] * b [0, 0, 0, 0, 0]
+'ab' * b ababababab
+range(b) range(0, 5)
+list(range(P.A, b)) [1, 2, 3, 4]
+b.bit_length() 3
+-b -5
+~b -6
++b 5
+b << 1 10
+b & 1 1
+b ** 2 25
+b / 2 2.5
+b // 2 2
+b % 3 2
+b == 5 True
+b in (5, 6) True
+{5: 1}[b] 1
+[0, 1, 2, 3, 4, 9][b] 9
+f'{b:03d}' 005
+'%d' % b 5
+'%s' % b 5
+f'{b}' 5
+f'{b!r}' <P.B: 5>
+str(b) 5
+'{:>4}'.format(b)    5
+isinstance(b, int) True
+float(b) 5.0
+bool(b) True
+sum([b, b]) 10
+max(b, 3) 5
+round(b, -1) 0
+int(b) 5
+hash(b) == hash(5) True
+b.real 5
+b.numerator 5
+b.to_bytes(2, 'big') b'\x00\x05'
+C.R + 'x' redx
+C.R.upper() RED
+len(C.R) 3
+C.R == 'red' True
+f'{C.R:>5}'   red
+'-'.join(C) red-green
+C.R[0] r
+'e' in C.R True
+'%s' % C.R red
+sorted(C) [<C.G: 'green'>, <C.R: 'red'>]
+{'red': 1}[C.R] 1
+isinstance(C.R, str) True
+F.X | F.Y 5
+int(F.X | F.Y) 5
+F(5) 5
+F.X in F(5) True
+len(F(5)) 2
+list(F(5)) [<F.X: 1>, <F.Y: 4>]
+~F.X 6
+bool(F(0)) False
+3 4 2 71 3
+b'\x00\x05'
+True 6162 2.5 (1, 2) (4, 1)
+(b'\x05\x00', b'\xff\xfe', b'\x00\x05')
+('0x1.0000000000000p-1', False, (1, 2)) 1
+'str' object has no attribute 'bit_length'
+'NoneType' object has no attribute 'bit_length'
+'float' object has no attribute 'bit_length'

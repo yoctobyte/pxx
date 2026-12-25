@@ -12915,7 +12915,7 @@ begin
     begin
       left := PyBindOwnedOperandInline(left);
       right := PyBindOwnedOperandInline(right);
-      if PyNotImplNames <> '' then
+      if (PyNotImplNames <> '') or (op in [tkEq, tkNeq]) then
         case op of
           tkEq:  PyNotImplOperands('__eq__', '__eq__', left, right);
           tkNeq: PyNotImplOperands('__ne__', '__ne__', left, right);

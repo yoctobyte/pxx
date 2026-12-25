@@ -1,0 +1,24 @@
+# frozen=True, eq=False still refuses assignment
+from dataclasses import dataclass
+from functools import total_ordering
+@total_ordering
+@dataclass(frozen=True, eq=False)
+class A:
+    a: int
+    def __lt__(self, o): return self.a < o.a
+def t(f):
+    try: f(); print("no")
+    except Exception as e: print(type(e).__name__, e)
+x = A(1)
+t(lambda: setattr(x, "a", 2))
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class M2:
+    a: int
+    b: str = "x"
+    def __post_init__(self): object.__setattr__(self, "b", self.b * 2)
+class N2(M2): pass
+def f(o, z): return o
+g = lambda: f(N2(1), "a")
+print(g())
+

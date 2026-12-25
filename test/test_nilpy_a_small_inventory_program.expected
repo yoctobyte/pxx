@@ -1,0 +1,16 @@
+Order(id=100, who='ann', items=[Item(sku='bolt', qty=10, unit=Money(amount=Decimal('0.13'), cur='EUR'), tags=['b']), Item(sku='nut', qty=5, unit=Money(amount=Decimal('0.05'), cur='EUR'), tags=['n'])], status=<Status.NEW: 1>) | 1.55 EUR True False
+3 0 ['  0 order.new', 'short gear: 3<4', '  0 order.new', '  0 order.new'] ['PAID', 'CANCELLED', 'PAID']
+4 5 ['  3 order.ship', '  3 order.ship', '  5 order.done', '  5 order.done'] <order.done@5 {'id': 110}>
+{'bolt': '89@0.13 EUR', 'nut': '35@0.05 EUR', 'gear': '1@1,250.00 EUR'} [(0, <Status.NEW: 1>), (3, <Status.PAID: 2>), (5, <Status.SHIPPED: 3>)] True
+RuntimeError - order 100: DONE -> NEW
+ValueError - unknown status 'zip'; one of new, paid, shipped, done, cancelled
+ValueError - EUR vs USD
+TypeError - unsupported operand type(s) for +: 'Money' and 'str'
+FrozenInstanceError - cannot assign to field 'cur'
+{"history": [[0, "NEW"], [3, "PAID"], [5, "SHIPPED"]], "id": 110, "items": [{"qty": 2, "sku": "gear", "tags": ["g"], "unit": {"amount": 1250.0, "cur": "EUR"}}, {"qty": 1, "sku": "bolt", "tags": [], "unit": {"amount": 0.13, "cur": "EUR"}}], "status": "DONE", "who": "cy"}
+1,234,567.89 EUR | 000002.0 EUR | 3.50 EUR | 5,000.00 EUR False
+{'CANCELLED': 1, 'DONE': 2}
+[2, 1, 2, 3, 1, 2] 1 5 ['b', 'aa'] Perm.ADMIN True Perm.WRITE Perm(0)
+[6, 1, 1, 6, 3, 2, 2, 2] 3.1 2.0712 2.0 31/10
+['2024-02-28', '2024-02-29', '2024-03-01'] 216000.0 Wed 28 Feb 2024 9
+Item(sku='bolt', qty=1, unit=Money(amount=Decimal('0.13'), cur='EUR'), tags=['z']) ('bolt', 1) True True ['A', 'B']

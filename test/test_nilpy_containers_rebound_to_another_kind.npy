@@ -1,0 +1,58 @@
+# a parameter or field given another kind of container
+def f(p: list):
+    p = {x: 1 for x in p}
+    print(p)
+f([1, 2])
+#--
+def f1(p: list):
+    print(len(p), p[0])
+    p = {}
+    p["a"] = 1
+    print(p)
+f1([1, 2])
+#--
+def f2(p: set):
+    print(len(p), 1 in p)
+    p = {k: str(k) for k in sorted(p)}
+    print(p, len(p))
+f2({1, 2})
+#--
+g = [3, 4]
+print(len(g), g[0])
+g = {x: 1 for x in g}
+print(g)
+#--
+h = [3, 4]
+def th():
+    global h
+    print(h[0], len(h))
+    h = {x: x for x in h}
+    h[9] = 9
+th(); print(h)
+#--
+class C:
+    def __init__(self, a: list): self.a = a; self.b: list = [5]
+    def go(self):
+        print(self.a[0])
+        self.a = {x: 1 for x in self.a}
+        self.b = {x: 1 for x in self.b}
+        print(self.a, self.b, len(self.a))
+C([7, 8]).go()
+#--
+def f3(p: tuple):
+    p = {i: x for i, x in enumerate(p)}
+    print(p)
+f3((1, 2))
+#--
+def f4(p: dict):
+    p = [k for k in p]
+    p.append(1); print(p, p[0])
+f4({"a": 1})
+#--
+def f5():
+    q = [1, 2]
+    q = {x: 1 for x in q}
+    print(q)
+    q = "".join(map(str, q)); print(q.upper())
+f5()
+

@@ -251,3 +251,4 @@ function ASTStrElemTkOf(node: Integer): Integer; forward;
   global initialiser store, and cparser.inc's two replays do too. See
   CStaticDataMode in defs.inc. }
 function CTryBakeGlobalInit(asn: Integer): Boolean; forward;
+function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; forward;

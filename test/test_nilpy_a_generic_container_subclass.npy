@@ -1,0 +1,36 @@
+# class L(OrderedDict[K, V], Generic[K, V])
+from collections import OrderedDict
+class L(OrderedDict):
+    def __init__(self, cap): super().__init__(); self.cap = cap
+    def __getitem__(self, k): v = super().__getitem__(k); self.move_to_end(k); return v
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        if len(self) > self.cap: self.popitem(last=False)
+l = L(2); l["a"] = 1; l["b"] = 2; l["a"]; l["c"] = 3
+print(l, list(l), isinstance(l, dict), l == {"a": 1, "c": 3})
+
+from collections import OrderedDict, defaultdict, deque
+import collections
+from typing import Generic, TypeVar, Iterator
+K = TypeVar("K"); V = TypeVar("V"); T = TypeVar("T")
+class L(OrderedDict[K, V], Generic[K, V]):
+    def __init__(self, cap, *a, **k): self.cap = cap; super().__init__(*a, **k)
+    def last(self): return next(reversed(self))
+l: L[str, int] = L(2); l["a"] = 1; l["b"] = 2; print(l, l.last(), l.cap)
+m = L[str, int](3, {"q": 1}, z=2); print(m, m.cap)
+class D(dict[str, list[int]]):
+    def add(self, k, v): self.setdefault(k, []).append(v)
+d = D(); d.add("x", 1); print(d)
+class S(list[T], Generic[T]):
+    def top(self): return self[-1]
+print(S([1, 2]).top(), S[int]([3]).top())
+class Q(Generic[T], collections.deque[T]): pass
+q = Q([1, 2]); q.append(3); print(list(q))
+class M(collections.defaultdict[str, int]): pass
+x = M(int); x["a"] += 1; print(dict(x))
+class St(Generic[T]):
+    def __init__(self): self.i: list[T] = []
+    def push(self, x: T) -> "St[T]": self.i.append(x); return self
+    def __iter__(self) -> Iterator[T]: return iter(self.i)
+print(list(St[int]().push(1).push(2)))
+

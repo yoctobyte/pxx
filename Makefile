@@ -6372,6 +6372,34 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_small_inventory_program.npy $(TESTTMP)/test_nilpy_b76_1426
+	$(TESTTMP)/test_nilpy_b76_1426 | diff -u test/test_nilpy_a_small_inventory_program.expected -
+	./$(COMPILER) test/test_nilpy_a_dataclass_compared_with_other_types.npy $(TESTTMP)/test_nilpy_b76_1326
+	$(TESTTMP)/test_nilpy_b76_1326 | diff -u test/test_nilpy_a_dataclass_compared_with_other_types.expected -
+	./$(COMPILER) test/test_nilpy_a_frozen_dataclass_without_eq.npy $(TESTTMP)/test_nilpy_b76_1226
+	$(TESTTMP)/test_nilpy_b76_1226 | diff -u test/test_nilpy_a_frozen_dataclass_without_eq.expected -
+	./$(COMPILER) test/test_nilpy_a_plain_subclass_of_a_dataclass.npy $(TESTTMP)/test_nilpy_b76_1126
+	$(TESTTMP)/test_nilpy_b76_1126 | diff -u test/test_nilpy_a_plain_subclass_of_a_dataclass.expected -
+	./$(COMPILER) test/test_nilpy_setattr_as_a_value_on_frozen_dataclasses.npy $(TESTTMP)/test_nilpy_b76_1026
+	$(TESTTMP)/test_nilpy_b76_1026 | diff -u test/test_nilpy_setattr_as_a_value_on_frozen_dataclasses.expected -
+	./$(COMPILER) test/test_nilpy_a_generic_container_subclass.npy $(TESTTMP)/test_nilpy_b76_926
+	$(TESTTMP)/test_nilpy_b76_926 | diff -u test/test_nilpy_a_generic_container_subclass.expected -
+	./$(COMPILER) test/test_nilpy_fields_rebound_to_another_container.npy $(TESTTMP)/test_nilpy_b76_826
+	$(TESTTMP)/test_nilpy_b76_826 | diff -u test/test_nilpy_fields_rebound_to_another_container.expected -
+	./$(COMPILER) test/test_nilpy_annotated_parameters_rebound.npy $(TESTTMP)/test_nilpy_b76_726
+	$(TESTTMP)/test_nilpy_b76_726 | diff -u test/test_nilpy_annotated_parameters_rebound.expected -
+	./$(COMPILER) test/test_nilpy_containers_rebound_to_another_kind.npy $(TESTTMP)/test_nilpy_b76_626
+	$(TESTTMP)/test_nilpy_b76_626 | diff -u test/test_nilpy_containers_rebound_to_another_kind.expected -
+	./$(COMPILER) test/test_nilpy_an_enum_class_in_a_variable.npy $(TESTTMP)/test_nilpy_b76_526
+	$(TESTTMP)/test_nilpy_b76_526 | diff -u test/test_nilpy_an_enum_class_in_a_variable.expected -
+	./$(COMPILER) test/test_nilpy_int_methods_through_an_untyped_value.npy $(TESTTMP)/test_nilpy_b76_426
+	$(TESTTMP)/test_nilpy_b76_426 | diff -u test/test_nilpy_int_methods_through_an_untyped_value.expected -
+	./$(COMPILER) test/test_nilpy_an_int_enum_does_int_arithmetic.npy $(TESTTMP)/test_nilpy_b76_326
+	$(TESTTMP)/test_nilpy_b76_326 | diff -u test/test_nilpy_an_int_enum_does_int_arithmetic.expected -
+	./$(COMPILER) test/test_nilpy_format_codes_of_ints_and_floats.npy $(TESTTMP)/test_nilpy_b76_226
+	$(TESTTMP)/test_nilpy_b76_226 | diff -u test/test_nilpy_format_codes_of_ints_and_floats.expected -
+	./$(COMPILER) test/test_nilpy_an_empty_statement_after_a_trailing_semicolon.npy $(TESTTMP)/test_nilpy_b76_126
+	$(TESTTMP)/test_nilpy_b76_126 | diff -u test/test_nilpy_an_empty_statement_after_a_trailing_semicolon.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_set_method_s_result_dropped_does_not_leak.npy $(TESTTMP)/test_nilpy_b75_1326
 	tools/assert_no_leak.sh nilpy_set_method_dropped 600 $(TESTTMP)/test_nilpy_b75_1326 1000
 	./$(COMPILER) test/test_nilpy_constructor_defaults_above_the_class.npy $(TESTTMP)/test_nilpy_b75_1226

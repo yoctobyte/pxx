@@ -1470,6 +1470,8 @@ end;
 function DefaultArgValueNode(mpi, k: Integer): Integer;
 var exprNode: Integer;
 begin
+  { `super().__init__(a)` into a dataclass: its fields' defaults }
+  if PyDcParamDefault(mpi, k, exprNode) then begin Result := exprNode; Exit; end;
   if (k >= MAX_PROC_PARAMS) or (not ProcParamHasDefault[mpi * MAX_PROC_PARAMS + k]) then
     Error('not enough arguments to ' + Procs[mpi].Name +
           ' (parameter ' + Procs[mpi].Params[k].Name + ' has no default)');

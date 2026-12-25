@@ -1,0 +1,53 @@
+# fields given another container class
+class C:
+    def __init__(self, a: list): self.a = a
+    def go(self): self.a = {x: 1 for x in self.a}; print(self.a, len(self.a))
+C([7, 8]).go()
+#--
+class C:
+    def __init__(self, a: list): self.a = a
+    def go(self): self.a = {}; self.a["k"] = 1; print(self.a)
+C([7, 8]).go()
+#--
+class C:
+    def __init__(self): self.b: list = [5]
+    def go(self): self.b = {x: 1 for x in self.b}; print(self.b)
+C().go()
+#--
+class C:
+    def __init__(self): self.b = [5]
+    def go(self): self.b = {x: 1 for x in self.b}; print(self.b, 5 in self.b)
+c = C(); c.go(); c.b = "s"; print(c.b)
+#--
+class C:
+    b: list
+    def __init__(self): self.b = [5]
+    def go(self): self.b = dict.fromkeys(self.b); print(self.b)
+C().go()
+#--
+from dataclasses import dataclass, field
+@dataclass
+class C:
+    b: list = field(default_factory=list)
+    def go(self): self.b.append(2); self.b = {x: 1 for x in self.b}; print(self.b); return self
+c = C().go(); print(c); c.b = 4; print(c)
+#--
+class C:
+    def __init__(self, a: dict): self.a = a
+    def go(self): self.a = [k for k in self.a]; self.a.append(3); print(self.a); self.a = ", ".join(map(str, self.a)); print(self.a.upper())
+C({"x": 1}).go()
+#--
+class C:
+    def __init__(self, a: dict): self.a = a
+c = C({"x": 1}); c.a = [1]; print(c.a, c.a[0]); c.a = None; print(c.a)
+#--
+class C:
+    def __init__(self, a: dict): self.a = a
+def f(c: C): c.a = {k for k in c.a}; print(c.a, "x" in c.a)
+f(C({"x": 1}))
+#--
+class C:
+    def __init__(self, a: dict): self.a = sorted(a)
+    def go(self): self.a = {k: 1 for k in self.a}; print(self.a, "x" in self.a)
+C({"x": 1}).go()
+

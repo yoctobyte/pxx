@@ -1,0 +1,30 @@
+# a subclass without its own __init__ gets the field defaults
+from dataclasses import dataclass, field, fields, asdict, replace
+@dataclass
+class M:
+    a: int
+    b: str = "x"
+    c: list = field(default_factory=list)
+class N(M):
+    z = 1
+    def __init__(self, a): super().__init__(a, c=[a])
+class O(M): z = 1
+class P(O):
+    def q(self): return self.b + str(self.z)
+@dataclass
+class R(P): d: float = 1.5
+print(N(1), N(1).z, O(1), O(2, "y").z, P(3), P(b="q", a=4).q(), R(5), R(6, d=2), O(1) == O(1), O(1) == M(1), N(1) == N(1))
+print([f.name for f in fields(O(1))], asdict(P(1)), replace(P(1), a=7), O(a=1, c=[3]).c, O(1).c is O(1).c)
+kw = {"a": 9}; print(P(**kw), R(*[1, "w"]), O(*[8]))
+def mk(c, *a): return c(*a)
+print(mk(O, 1), mk(P, 1, "k"), mk(R, 1))
+
+from dataclasses import dataclass
+@dataclass
+class M:
+    a: int
+    b: str = "x"
+class N(M): pass
+g = lambda: N(1)
+print(g())
+

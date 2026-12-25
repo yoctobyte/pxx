@@ -3847,6 +3847,8 @@ procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
 procedure pydynattr_del(obj: Pointer; const name: AnsiString);
 function pyprop_none(const v: Variant; const name: AnsiString): Pointer;
 procedure pyfrozen_set_v(const v: Variant; const name: AnsiString; const val: Variant);
+function pydc_same(a, b: Pointer): Boolean;   { a dataclass's __eq__: are both of one class? }
+function pysetattr_x(const v, name, val: Variant): Variant;
 procedure pyuser_setattr(obj: Pointer; const name: AnsiString; const val: Variant);
 procedure pyuser_setattr_v(const v: Variant; const name: AnsiString; const val: Variant);
 function pyhash_step(h: Int64; const v: Variant): Int64;
@@ -4103,6 +4105,12 @@ function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
 
 procedure PyIterStop(it: TPyIter);
+
+{ The members of an enumeration that came as a value (`def f(e): list(e)`), a
+  fresh list; nil when v is no such class. }
+function PyEnumMembersOf(const v: Variant): TPyList;
+function PyEnumCountOf(const v: Variant): Integer;   { how many, or -1 }
+function PyEnumNamesOf(const v: Variant): Variant;   { its __members__, or None }
 
 var PyDelOn: Boolean;   { a class of the program has a __del__ }
 procedure pydel_on;
@@ -6610,6 +6618,18 @@ begin
   Result := Length(t);
 end;
 
+function PyIsStrMix(p: PPyVarRec): Boolean;   { an object that is a str: class C(str, Enum) }
+begin
+  Result := (p^.VType = 7) and (PyBoxKind(TObject(Pointer(p^.Payload))) = 0) and
+            (PyFindMethByName(GetInstanceRTTI(Pointer(p^.Payload)), '__pxx_is_str__') <> nil);
+end;
+
+function PyStrMixText(const v: Variant): Variant;
+var found: Boolean;
+begin
+  Result := PyDeclaredAttrGet(pyvarobj(v), '_value_', found);
+end;
+
 function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
 { Preallocate to the known final length (sum of item lengths + sep*(n-1))
   and write in place. The old `Result := Result + sep`/`+ item` reallocated
@@ -6617,7 +6637,7 @@ function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
   PXXStrConcat pattern pystr_upper/lower were fixed for
   (perf-nilpy-remaining-perbyte-string-builders). The items are read where
   they lie, not copied out first. }
-var i, n, k, m, totalLen, pos: Integer; p: PPyVarRec;
+var i, n, k, m, totalLen, pos: Integer; p: PPyVarRec; plain: TPyList;
 begin
   n := l.count;
   m := Length(sep);
@@ -6627,6 +6647,16 @@ begin
     p := PPyVarRec(NativeInt(l.FItems) + i * 16);
     if p^.VType = 6 then Inc(totalLen, Length(PPySortStr(@p^.Payload)^))
     else if p^.VType = 5 then Inc(totalLen, Length(VariantToStr(PVariant(p)^)))
+    else if PyIsStrMix(p) then
+    begin
+      { a member of a StrEnum: its text }
+      plain := list(l);
+      for k := i to n - 1 do
+        if PyIsStrMix(PPyVarRec(NativeInt(plain.FItems) + k * 16)) then plain.put(k, PyStrMixText(l.at(k)));
+      Result := pystr_join(sep, plain);
+      PXXObjRelease(Pointer(plain));
+      Exit;
+    end
     else
       raise TypeError.Create('sequence item ' + pystr_of(Int64(i)) +
                              ': expected str instance, ' + pytype_name_v(PVariant(p)^) + ' found');
@@ -7037,6 +7067,19 @@ begin
   pyfrozen_set_v(v, name, val);
 end;
 
+function pydc_same(a, b: Pointer): Boolean;
+begin
+  Result := (a <> nil) and (b <> nil) and (GetInstanceRTTI(a) = GetInstanceRTTI(b));
+end;
+
+function pysetattr_x(const v, name, val: Variant): Variant;
+begin
+  if not (pyvartag(name) in [5, 6]) then
+    raise TypeError.Create('attribute name must be string, not ''' + pytype_name_v(name) + '''');
+  pyuser_setattr_v(v, pystr_of(name), val);
+  Result := pynone;
+end;
+
 { one field's step of a dataclass's generated __hash__ }
 function pyhash_step(h: Int64; const v: Variant): Int64;
 begin
@@ -7114,7 +7157,10 @@ begin
       r := PyMethCallHook(pyvarobj(v), '__delattr__', Pointer(args));
       PXXObjRelease(Pointer(args));
       Exit;
-    end;
+    end
+    else if (PyFindDunder(GetInstanceRTTI(pyvarobj(v)), '__pxxfrozen__') <> nil) and
+            not (TObject(pyvarobj(v)) is TPyList) then
+      raise FrozenInstanceError.Create('cannot delete field ''' + name + '''');
   pydynattr_del_raw(v, name);
 end;
 
@@ -8377,6 +8423,36 @@ begin
   end;
 end;
 
+function PyEnumMembersOf(const v: Variant): TPyList;
+var slot: Pointer; kind: Int64; l: Variant; found: Boolean;
+begin
+  Result := nil;
+  if pyvartag(v) <> 11 then Exit;
+  slot := PyClsAttrSlotOf(Pointer(PPyVarRec(@v)^.Payload), '_enum_list_', kind);
+  if slot = nil then Exit;
+  l := PyBoxByKind(slot, kind, found);
+  if found and (pyvartag(l) = 7) then Result := list(TPyList(pyvarobj(l)));
+end;
+
+function PyEnumNamesOf(const v: Variant): Variant;
+var slot: Pointer; kind: Int64; found: Boolean;
+begin
+  Result := pynone;
+  if pyvartag(v) <> 11 then Exit;
+  slot := PyClsAttrSlotOf(Pointer(PPyVarRec(@v)^.Payload), '_enum_names_', kind);
+  if slot <> nil then Result := PyBoxByKind(slot, kind, found);
+end;
+
+function PyEnumCountOf(const v: Variant): Integer;
+var l: TPyList;
+begin
+  Result := -1;
+  l := PyEnumMembersOf(v);
+  if l = nil then Exit;
+  Result := l.count;
+  l.Free;
+end;
+
 var
   { "<blob>:<name>" -> the bound-method value of a @staticmethod/@classmethod
     the program reads as a value (pyparser's PyEmitClsMethBinds). }
@@ -9372,6 +9448,11 @@ begin
       Exit;
     end;
     if name = '__doc__' then begin Result := pynone; Exit; end;
+    if name = '__members__' then
+    begin
+      Result := PyEnumNamesOf(v);
+      if pyvartag(Result) = 7 then Exit;
+    end;
     if name = '__annotations__' then begin Result := PyClsAnnotations(v); Exit; end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
@@ -10163,7 +10244,15 @@ begin
     Exit;
   end;
   if tg <> 7 then
+  begin
+    uv := PyEnumNamesOf(v);
+    if pyvartag(uv) = 7 then             { Color["RED"], the class a value }
+    begin
+      res := TPyDict(pyvarobj(uv)).fetch(key);
+      Exit;
+    end;
     PyVarItemError(v, 0);
+  end;
   o := TObject(pyvarobj(v));
   bk := PyBoxKind(o);
   if bk in [1, 2, 5] then
@@ -13296,9 +13385,25 @@ begin
 end;
 
 function pyvar_contains(const c: Variant; const v: Variant): Boolean;
-var o: TObject; r: Variant; it: TPyIter;
+var o: TObject; r: Variant; it: TPyIter; l: TPyList; i: Integer; found: Boolean;
 begin
   Result := False;
+  if pyvartag(c) = 11 then
+  begin
+    l := PyEnumMembersOf(c);
+    if l <> nil then
+    begin
+      Result := pycontains(l, v);
+      if not Result then       { a value of the enumeration is in it as well }
+        for i := 0 to l.count - 1 do
+        begin
+          r := PyDeclaredAttrGet(pyvarobj(l.at(i)), '_value_', found);
+          if found and PyVarEq(@r, @v) then Result := True;
+        end;
+      l.Free;
+      Exit;
+    end;
+  end;
   if pyvartag(c) = 7 then
   begin
     o := TObject(pyvarobj(c));
@@ -13910,7 +14015,7 @@ end;
 function PyExtremeKeyed(const c, d, key: Variant; wantMax: Boolean): Variant;
 var l: TPyList; i, at: Integer; k, best: Variant; better: Boolean;
 begin
-  if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
+  if not (pyvartag(c) in [6, 7, 11]) then
     raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
   l := pylist_v(c);
   try
@@ -13944,7 +14049,7 @@ end;
 function pymax_default(const c: Variant; const d: Variant): Variant;
 var l: TPyList;
 begin
-  if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
+  if not (pyvartag(c) in [6, 7, 11]) then
     raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
   l := pylist_v(c);
   { pylist_v answers a fresh copy for every input (see max below) }
@@ -13959,7 +14064,7 @@ end;
 function pymin_default(const c: Variant; const d: Variant): Variant;
 var l: TPyList;
 begin
-  if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
+  if not (pyvartag(c) in [6, 7, 11]) then
     raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
   l := pylist_v(c);
   { pylist_v answers a fresh copy for every input (see max below) }
@@ -16038,7 +16143,7 @@ end;
 function max(const v: Variant): Variant; overload;
 var l: TPyList;
 begin
-  if (pyvartag(v) <> 6) and (pyvartag(v) <> 7) then
+  if not (pyvartag(v) in [6, 7, 11]) then
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   l := pylist_v(v);
   { The list pylist_v answers is a FRESH COPY for every input (see the note in
@@ -16060,7 +16165,7 @@ end;
 function min(const v: Variant): Variant; overload;
 var l: TPyList;
 begin
-  if (pyvartag(v) <> 6) and (pyvartag(v) <> 7) then
+  if not (pyvartag(v) in [6, 7, 11]) then
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   l := pylist_v(v);
   { a fresh copy -- released for the reason given in max above }
@@ -16186,6 +16291,13 @@ begin
   end;
   if pyvartag(v) <> 7 then
   begin
+    kl := PyEnumMembersOf(v);
+    if kl <> nil then
+    begin
+      for i := 0 to kl.count - 1 do r.add(kl.at(i));
+      PXXObjRelease(Pointer(kl));
+      Exit;
+    end;
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   end;
   o := TObject(pyvarobj(v));
@@ -16315,7 +16427,12 @@ begin
     Exit;
   end;
   if pyvartag(v) <> 7 then
-    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
+  begin
+    seq := pylist_v(v);           { an enumeration, or not iterable }
+    Result := Self.update(seq);
+    PXXObjRelease(Pointer(seq));
+    Exit;
+  end;
   o := TObject(pyvarobj(v));
   if o = nil then Exit;
   if o is TPyDict then Result := Self.update(TPyDict(o))
@@ -18211,6 +18328,8 @@ begin
   end
   else
   begin
+    Result := PyEnumCountOf(v);
+    if Result >= 0 then Exit;
     raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
     Result := 0;
   end;
@@ -19164,6 +19283,8 @@ begin
     raise TypeError.Create('int() argument must be a string, a bytes-like object or a real number, not ''NoneType''')
   else if p^.VType = 7 then
     Result := PyIntOfObject(v)
+  else if (p^.VType = 8) or (p^.VType >= 10) and (p^.VType <= 13) then   { a function, a class }
+    raise TypeError.Create('int() argument must be a string, a bytes-like object or a real number, not ''' + pytype_name_v(v) + '''')
   else
     Result := pyvar_of_int(pyvar_to_int(v));
 end;
@@ -23690,7 +23811,7 @@ begin
         raise ValueError.Create('could not convert string to float: ' + pyrepr_of(v));
     end;
   end
-  else if (t = 0) or (t = 7) then
+  else if (t = 0) or (t in [7, 8, 10..13]) then
     raise TypeError.Create('float() argument must be a string or a real number, not ''' + pytype_name_v(v) + '''')
   else Result := pyvar_to_float(v);
 end;
@@ -26359,6 +26480,8 @@ begin
     dks := pyseq_of_obj(o);
     if dks <> nil then begin Result := PyIterAdoptList(dks); Exit; end;
   end;
+  dks := PyEnumMembersOf(v);
+  if dks <> nil then begin Result := PyIterAdoptList(dks); Exit; end;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   Result := PyIterAdoptList(TPyList.Create);
 end;
@@ -26721,10 +26844,7 @@ begin
       { a CONVERSION map — see pyiter_map_conv. int()/float() PARSE a str, as
         CPython's do, which is the whole reason map(int, s.split(...)) works. }
       if it.FStart = 1 then
-      begin
-        if pyvartag(ev) = 6 then mv := pystr_to_int(pystr_of(ev))
-        else mv := pyvar_to_int(ev);
-      end
+        mv := pyint_v(ev)
       else if it.FStart = 4 then
       begin
         if PyIterStarHook = nil then
@@ -26733,10 +26853,7 @@ begin
       end
       else if it.FStart = 2 then mv := pystr_of(ev)
       else if it.FStart = 3 then
-      begin
-        if pyvartag(ev) = 6 then mv := pyfloat_parse(pystr_of(ev))
-        else mv := pyvar_to_float(ev);
-      end
+        mv := pyfloat_any(ev)
       else mv := ev;
     end
     else
@@ -27134,7 +27251,7 @@ end;
 function pyjoin_arg(const v: Variant): TPyList;
 begin
   case pyvartag(v) of
-    5, 6, 7: pyjoin_arg := pystar_as_list(v);
+    5, 6, 7, 11: pyjoin_arg := pystar_as_list(v);
   else
     raise TypeError.Create('can only join an iterable');
   end;
@@ -30894,6 +31011,8 @@ begin
       raise TypeError.Create('object of type ' + Chr(39) +
         pyiter_typename(TPyIter(o)) + Chr(39) + ' has no len()');
   end;
+  Result := PyEnumCountOf(v);
+  if Result >= 0 then Exit;
   raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
   Result := 0;
 end;
@@ -31928,7 +32047,7 @@ begin
 end;
 
 function PyFormatIntEx(i: Int64; const bigDec: AnsiString; const spec: AnsiString): AnsiString;
-var p, width, size, minLen: Integer; zero, grouped, alt, hasFill: Boolean;
+var f: Double; p, width, size, minLen: Integer; zero, grouped, alt, hasFill: Boolean;
     kind, align, signCh, groupCh: Char;
     body, altPre, lead, fill: AnsiString;
 begin
@@ -31988,10 +32107,13 @@ begin
     int is exactly representable, so hand it to the float formatter }
   if (p <= Length(spec)) and (spec[p] = '.') then
   begin
-    if bigDec <> '' then
-      raise ValueError.Create('float format spec "' + spec +
-                              '" on an arbitrary-precision int is not supported');
-    Result := pyformat_of(pyfloat_ofint(i), spec);
+    if bigDec = '' then Result := pyformat_of(pyfloat_ofint(i), spec)
+    else
+    begin
+      f := pyfloat_parse(bigDec);
+      if pyfloat_isinf(f) then raise OverflowError.Create('int too large to convert to float');
+      Result := pyformat_of(f, spec);
+    end;
     Exit;
   end;
   if p <= Length(spec) then
@@ -31999,12 +32121,16 @@ begin
     kind := spec[p];
     Inc(p);
   end;
-  if (kind = 'f') or (kind = 'F') or (kind = 'e') or (kind = 'E') then
+  if kind = 'n' then kind := 'd';
+  if kind in ['f', 'F', 'e', 'E', 'g', 'G', '%'] then
   begin
-    if bigDec <> '' then
-      raise ValueError.Create('float format spec "' + spec +
-                              '" on an arbitrary-precision int is not supported');
-    Result := pyformat_of(pyfloat_ofint(i), spec);
+    if bigDec = '' then Result := pyformat_of(pyfloat_ofint(i), spec)
+    else
+    begin
+      f := pyfloat_parse(bigDec);
+      if pyfloat_isinf(f) then raise OverflowError.Create('int too large to convert to float');
+      Result := pyformat_of(f, spec);
+    end;
     Exit;
   end;
   if p <= Length(spec) then
@@ -32016,7 +32142,7 @@ begin
   if bigDec <> '' then
   begin
     case kind of
-      'd', 's': body := bigDec;
+      'd': body := bigDec;
       'x': body := PyDecToRadix(bigDec, 4, False);
       'X': body := PyDecToRadix(bigDec, 4, True);
       'o': body := PyDecToRadix(bigDec, 3, False);
@@ -32033,7 +32159,6 @@ begin
     'X': body := PyFmtBase(i, 16, True);
     'o': body := PyFmtBase(i, 8, False);
     'b': body := PyFmtBase(i, 2, False);
-    's': body := PyFmtBase(i, 10, False);
     'c':                        { `{65:c}` is 'A' — the codepoint as a character }
       begin
         if (i < 0) or (i > $10FFFF) then
@@ -32422,7 +32547,7 @@ begin
     the 'g' arm below tells apart by hasKind/hasPrec. It used to leave the
     precision-only spec on the initial 'f', so `{123456.789:.3}` printed
     123456.789 where CPython prints 1.23e+05. }
-  if not hasKind then kind := 'g';
+  if not hasKind or (kind = 'n') then kind := 'g';
   if (d <> d) or pyfloat_isinf(d) then
   begin
     if d <> d then body := 'nan' else if d > 0.0 then body := 'inf' else body := '-inf';
@@ -32454,7 +32579,6 @@ begin
       and reaches here because the default kind was set to 'g' above. }
     if hasKind or hasPrec then body := PyFmtG(d, prec, kind = 'G')
     else body := PyFloatStr(d)
-  else if kind = 's' then body := PyFloatStr(d)
   else
     raise ValueError.Create(PyBadSpec(spec, kind, 'float'));
   lead := '';
@@ -33847,6 +33971,8 @@ begin
     Result := pyseq_of_obj(o);
     if Result <> nil then Exit;
   end;
+  Result := PyEnumMembersOf(v);
+  if Result <> nil then Exit;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   Result := TPyList.Create;
 end;
@@ -33954,6 +34080,12 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := tuple(pystr_of(v)); Exit; end;
+  Result := PyEnumMembersOf(v);
+  if Result <> nil then
+  begin
+    Result.FKind := PYSEQ_TUPLE;
+    Exit;
+  end;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
@@ -34003,6 +34135,13 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := reversed(pystr_of(v)); Exit; end;
+  seq := PyEnumMembersOf(v);
+  if seq <> nil then
+  begin
+    Result := reversed(seq);
+    PXXObjRelease(Pointer(seq));
+    Exit;
+  end;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not reversible');
 end;
 
@@ -34183,6 +34322,8 @@ begin
     if Result <> nil then Exit;
   end;
   if pyvartag(v) = 6 then begin Result := list(pystr_of(v)); Exit; end;
+  Result := PyEnumMembersOf(v);
+  if Result <> nil then Exit;
   raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   Result := nil;
 end;

@@ -1,0 +1,13 @@
+# int and float format codes, big ints included
+from typing import Any
+def s(v: Any): return f"{v:g}"
+def u(v): return f"{v:.2f}|{v:e}|{v:%}|{v:8.3g}|{v:<8.1f}|{v:+.0f}"
+print(s(3), s(2.5), u(3), u(True), f"{7:g}", f"{True:g}", format(3, "g"), "{:g}".format(5))
+for v in (3, 2.5, True, 10**20): print(f"{v:g}")
+print(f"{10**400 // 10**399:g}")
+b = 3 ** 80
+print(f"{b:g}|{b:.3e}|{b:%}|{-b:.2f}|{b:n}|{12:n}|{2.5:n}|{b:20.4g}|{7:,}")
+for v, k in ((3, "s"), (3, "q"), (10**400, "g"), (2.5, "d"), ("x", "g"), (True, "n"), (2.5, "s")):
+    try: print(format(v, k))
+    except (ValueError, OverflowError) as e: print(type(e).__name__, e)
+

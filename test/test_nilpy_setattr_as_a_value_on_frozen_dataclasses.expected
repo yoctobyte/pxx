@@ -1,0 +1,16 @@
+FrozenInstanceError cannot assign to field 'a' True
+FrozenInstanceError cannot assign to field 'a' True
+FrozenInstanceError cannot assign to field 'zz' True
+FrozenInstanceError cannot assign to field 'a' True
+FrozenInstanceError cannot delete field 'a' True
+FrozenInstanceError cannot delete field 'a' True
+M(a=1, b='xx') True
+P(a=5)
+M(a=9, b='xx')
+cannot assign to field 'a'
+set a
+set b
+[None, None] 1 1
+None 7 [None, None, None] 2
+P(a=1)
+P(a=8) P(a=9)

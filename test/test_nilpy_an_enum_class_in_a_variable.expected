@@ -1,0 +1,14 @@
+([<C.R: 'red'>, <C.G: 'green'>], 2, [<C.R: 'red'>, <C.G: 'green'>], [<C.G: 'green'>, <C.R: 'red'>], (<C.R: 'red'>, <C.G: 'green'>), {0: <C.R: 'red'>, 1: <C.G: 'green'>})
+red-green red-green
+red-green
+A-B A,B [(<E.A: 1>, <C.R: 'red'>), (<E.B: 2>, <C.G: 'green'>)] [<E.B: 2>, <E.A: 1>] ['red', 'green'] True red True [(0, <E.A: 1>), (1, <E.B: 2>)]
+(2, True, 2, True, ['A', 'B'], {1: <E.A: 1>, 2: <E.B: 2>}, True, 'E') (2, True, 2, True, ['A', 'B'], {1: <E.A: 1>, 2: <E.B: 2>}, True, 'E') (2, False, 2, True, ['A', 'B'], {1: <E.A: 1>, 2: <E.B: 2>}, True, 'E') (2, True, 2, True, ['R', 'G'], {'red': <C.R: 'red'>, 'green': <C.G: 'green'>}, True, 'C')
+(<E.A: 1>, <E.B: 2>, 2, 2)
+e [<E.A: 1>, <E.B: 2>] E
+c [<C.R: 'red'>, <C.G: 'green'>] C
+'type' object is not iterable
+'type' object is not iterable
+object of type 'type' has no len()
+'type' object is not iterable
+'type' object is not iterable
+'type' object is not iterable

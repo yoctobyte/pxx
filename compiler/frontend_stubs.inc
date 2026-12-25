@@ -1091,4 +1091,6 @@ procedure PyCheckDynArrBoundRead(const name: AnsiString);
 begin
   Error('internal: PyCheckDynArrBoundRead reached in a build without the NilPy frontend');
 end;
+
+function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; begin PyDcParamDefault := False; end;
 {$endif}

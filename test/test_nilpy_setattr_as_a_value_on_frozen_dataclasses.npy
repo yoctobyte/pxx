@@ -1,0 +1,34 @@
+# setattr used as a value; frozen dataclasses
+from dataclasses import dataclass, FrozenInstanceError
+@dataclass(frozen=True)
+class M:
+    a: int
+    b: str = "x"
+    def __post_init__(self): object.__setattr__(self, "b", self.b * 2)
+class N(M): pass
+@dataclass
+class P: a: int
+m = M(1)
+def st(o, n, v): setattr(o, n, v)
+def dl(o, n): delattr(o, n)
+for f in (lambda: setattr(m, "a", 2), lambda: st(m, "a", 3), lambda: st(m, "zz", 3), lambda: st(N(1), "a", 3), lambda: delattr(m, "a"), lambda: dl(m, "a")):
+    try: f(); print("no")
+    except FrozenInstanceError as e: print(type(e).__name__, e, isinstance(e, AttributeError))
+print(m, hash(m) == hash(M(1)))
+p = P(1); st(p, "a", 5); print(p)
+object.__setattr__(m, "a", 9); print(m)
+def d3(): setattr(m, "a", 1)
+for f in (d3,):
+    try: f(); print("no")
+    except FrozenInstanceError as e: print(e)
+class W:
+    def __setattr__(self, n, v): print("set", n); object.__setattr__(self, n, v)
+w = W(); r = [setattr(w, k, 1) for k in "ab"]; print(r, w.a, w.b)
+q = P(1); f = lambda v: setattr(q, "a", v); print(f(7), q.a, [setattr(q, "z", i) for i in range(3)], q.z)
+if setattr(q, "a", 1) is None: print(q)
+def y(o, c):
+    if c: setattr(o, "a", 8)
+    else: setattr(o, "a", 9)
+    return o
+print(y(P(0), 1), y(P(0), 0))
+

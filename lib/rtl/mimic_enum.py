@@ -179,6 +179,55 @@ class _IntMix(Enum):
     def __invert__(self):
         return ~self._value_
 
+    def __pos__(self):
+        return +self._value_
+
+    def __round__(self, n=None):
+        return round(self._value_, n)
+
+    def __trunc__(self):
+        return int(self._value_)
+
+    def __floor__(self):
+        return self._value_ // 1
+
+    def __ceil__(self):
+        return -(-self._value_ // 1)
+
+    def __divmod__(self, o):
+        return divmod(self._value_, _raw(o))
+
+    def __rdivmod__(self, o):
+        return divmod(o, self._value_)
+
+    @property
+    def real(self):
+        return self._value_
+
+    @property
+    def imag(self):
+        return 0
+
+    @property
+    def numerator(self):
+        return self._value_
+
+    @property
+    def denominator(self):
+        return 1
+
+    def bit_length(self):
+        return int(self._value_).bit_length()
+
+    def bit_count(self):
+        return int(self._value_).bit_count()
+
+    def conjugate(self):
+        return self._value_
+
+    def to_bytes(self, length=1, byteorder="big", signed=False):
+        return int(self._value_).to_bytes(length, byteorder, signed=signed)
+
 
 class _FloatMix(_IntMix):
     def __pxx_is_float__(self):
@@ -250,8 +299,71 @@ class _StrMix(Enum):
     def capitalize(self):
         return self._value_.capitalize()
 
-    def strip(self):
-        return self._value_.strip()
+    def strip(self, chars=None):
+        return self._value_.strip(chars)
+
+    def lstrip(self, chars=None):
+        return self._value_.lstrip(chars)
+
+    def rstrip(self, chars=None):
+        return self._value_.rstrip(chars)
+
+    def swapcase(self):
+        return self._value_.swapcase()
+
+    def casefold(self):
+        return self._value_.casefold()
+
+    def isdigit(self):
+        return self._value_.isdigit()
+
+    def isalpha(self):
+        return self._value_.isalpha()
+
+    def isidentifier(self):
+        return self._value_.isidentifier()
+
+    def isupper(self):
+        return self._value_.isupper()
+
+    def islower(self):
+        return self._value_.islower()
+
+    def removeprefix(self, p):
+        return self._value_.removeprefix(p)
+
+    def removesuffix(self, p):
+        return self._value_.removesuffix(p)
+
+    def partition(self, sep):
+        return self._value_.partition(sep)
+
+    def rpartition(self, sep):
+        return self._value_.rpartition(sep)
+
+    def center(self, w, fill=" "):
+        return self._value_.center(w, fill)
+
+    def ljust(self, w, fill=" "):
+        return self._value_.ljust(w, fill)
+
+    def rjust(self, w, fill=" "):
+        return self._value_.rjust(w, fill)
+
+    def zfill(self, w):
+        return self._value_.zfill(w)
+
+    def encode(self, encoding="utf-8", errors="strict"):
+        return self._value_.encode(encoding, errors)
+
+    def __iter__(self):
+        return iter(self._value_)
+
+    def __mul__(self, n):
+        return self._value_ * n
+
+    def __rmul__(self, n):
+        return self._value_ * n
 
     def startswith(self, s):
         return self._value_.startswith(s)
@@ -375,6 +487,80 @@ class IntFlag(Flag):
 
     def __index__(self):
         return self._value_
+
+    def __invert__(self):
+        # the bits below the highest one that has a name, named or not
+        top = 1
+        while top <= self._enum_mask_():
+            top = top * 2
+        return self._enum_make_((top - 1) & ~self._value_)
+
+    def __neg__(self):
+        return -self._value_
+
+    def __abs__(self):
+        return abs(self._value_)
+
+    def __mul__(self, o):
+        return self._value_ * _raw(o)
+
+    def __rmul__(self, o):
+        return o * self._value_
+
+    def __floordiv__(self, o):
+        return self._value_ // _raw(o)
+
+    def __mod__(self, o):
+        return self._value_ % _raw(o)
+
+    def __pos__(self):
+        return +self._value_
+
+    def __round__(self, n=None):
+        return round(self._value_, n)
+
+    def __trunc__(self):
+        return int(self._value_)
+
+    def __floor__(self):
+        return self._value_ // 1
+
+    def __ceil__(self):
+        return -(-self._value_ // 1)
+
+    def __divmod__(self, o):
+        return divmod(self._value_, _raw(o))
+
+    def __rdivmod__(self, o):
+        return divmod(o, self._value_)
+
+    @property
+    def real(self):
+        return self._value_
+
+    @property
+    def imag(self):
+        return 0
+
+    @property
+    def numerator(self):
+        return self._value_
+
+    @property
+    def denominator(self):
+        return 1
+
+    def bit_length(self):
+        return int(self._value_).bit_length()
+
+    def bit_count(self):
+        return int(self._value_).bit_count()
+
+    def conjugate(self):
+        return self._value_
+
+    def to_bytes(self, length=1, byteorder="big", signed=False):
+        return int(self._value_).to_bytes(length, byteorder, signed=signed)
 
     def __eq__(self, o):
         return self._value_ == _raw(o)
