@@ -78,3 +78,30 @@ struct-trait instantiation in g are needed; either alone compiles. Look at
 CxtCompleteArgs for _Optional_payload<M> and at what the incomplete-time
 attempt left memoized (an is_trivially_destructible<M> instance made while
 M was incomplete, completed by g).
+
+## Root cause (2026-12-25 night)
+
+Instantiation order, from a debug print in CxtInstantiateClass:
+is_trivially_destructible<M> is instantiated (from g); while it is being
+cloned (CxtCloningN = 1) its __is_destructible_impl / __has_trivial_destructor
+work prepares M's members, and the member declaration naming
+std::optional<M> (a return type, or a data member `std::optional<M> *q`)
+instantiates optional<M>. That asks _Optional_payload<M>'s defaults,
+is_trivially_destructible_v<M> = is_trivially_destructible<M>::value,
+and gets the instance still being cloned, which has no `value` yet
+("an unresolved name: value" in CxtCompleteArgs). The payload instance
+keeps one argument, optional<M> is memoized with it, and every later
+optional<M> is broken. g++ never instantiates optional<M> for a
+declaration's return type or a pointer member.
+
+pxx instantiates class templates named only through a pointer member too:
+`template <class T> struct W { static_assert (sizeof (T) == 1); };
+struct M { W<int> *p; };` fires the static_assert (a warning in pxx;
+g++ accepts silently). Making CxrTrivDtor skip pointer members is not
+enough (the function signature path remains).
+
+Fix directions: do not instantiate a class template for a type named in
+a member function signature or behind a pointer until a use needs it
+(the CxtSigCtx "left incomplete" path exists for self-nesting only), or
+do not memoize an instance whose defaults failed against an instance
+still being cloned.
