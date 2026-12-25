@@ -9379,7 +9379,7 @@ begin
   begin
     if name = '__self__' then Result := TPyBuiltinMethod(obj).FRecv
     else if name = '__func__' then Result := TPyBuiltinMethod(obj).FFunc
-    else Result := pydynattr_get_v(TPyBuiltinMethod(obj).FFunc, name);
+    else Result := pydynattr_look(TPyBuiltinMethod(obj).FFunc, name);
     Exit;
   end;
   if (tg = 7) and pybuiltinmeth_is(obj) and ((name = '__name__') or (name = '__qualname__')) then
@@ -38763,7 +38763,7 @@ begin
   end;
   if (mi = nil) and (o is TPyBuiltinMethod) and (pyvartag(TPyBuiltinMethod(o).FFunc) <> 0) then
   begin
-    outS := '<bound method ' + pystr_of(pydynattr_get_v(TPyBuiltinMethod(o).FFunc, '__qualname__')) + ' of ' +
+    outS := '<bound method ' + pystr_of(pydynattr_look(TPyBuiltinMethod(o).FFunc, '__qualname__')) + ' of ' +
             pyrepr_of(TPyBuiltinMethod(o).FRecv) + '>';
     PyUserObjStr := True;
     Exit;
