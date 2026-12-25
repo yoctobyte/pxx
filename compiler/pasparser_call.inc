@@ -3973,7 +3973,7 @@ end;
 
 function NodeIsOneValue(node: Integer): Boolean;
 { certainly one number, character, string or object, not an array of them }
-var tk: TTypeKind;
+var tk: TTypeKind; rl, rlo: Integer;
 begin
   Result := False;
   if node < 0 then Exit;
@@ -3998,7 +3998,11 @@ begin
   end;
   if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
   if (ASTKind[node] = AN_IDENT) and ((ASTIVal[node] < 0) or Syms[ASTIVal[node]].IsArray) then Exit;
-  if (ASTKind[node] = AN_INDEX) and (ASTNDRowSubs[node] > 0) then Exit;
+  { a row of a multi-dimensional array, unless every dimension is there }
+  if (ASTKind[node] = AN_INDEX) and (ASTNDRowSubs[node] > 0) and
+     not (NodeArrNDInfo(ASTLeft[node]) and (ASTNDRowSubs[node] >= NDInfoNDims)) then Exit;
+  { d[i] of a dynamic array of fixed rows is a row }
+  if NodeFixedRowInfo(node, rl, rlo) then Exit;
   if (NodeDynDepth(node) > 0) or IsNodeArray(node) and (ASTKind[node] <> AN_INDEX) then Exit;
   Result := not ASTNodeIsWholeArray(node);
 end;
