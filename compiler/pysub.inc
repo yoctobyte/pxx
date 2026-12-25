@@ -4347,7 +4347,7 @@ begin
         if far and (own >= 0) then inh := False;
         if inh and (own >= 0) then
           ErrorAt(line, 'Nil Python: class ' + nm + ' has an __init_subclass__ and so has its base; one of them only is supported');
-        if inh then
+        if inh and (Copy(nm, 1, 7) <> '_pxxmi_') then   { a copy of PySubMro is no class of the program }
         begin
           PyTbInit(b);
           PyTbAdd(b, tkIdent, nm, line);
@@ -10527,6 +10527,296 @@ begin
   end;
 end;
 
+{ --- several bases and super() -------------------------------------------
+
+  The object model has one parent. `class E(B, C)` whose classes call super(),
+  or that share a base, is written out along Python's order (C3): from the last
+  class of the order to the first, each class whose next one is not the parent
+  it was written with is copied, `class _pxxmi_B__of__E(C)`, and E gets the last of
+  those for its base. So every super() reaches the next class of the order, and
+  each class is there once. That an E is a B is a row in UClsFlatOwner
+  (PyParseClass knows the name of the copy), its __mro__ is pylib's. A copy has
+  the class attributes of its own that a flattened base has as well.
+
+  Left alone: classes that need none of this (their extra bases are flattened),
+  a class of another module anywhere but at the end of the order, one with a
+  decorator but @dataclass, and enums. }
+
+{ `:A:B:`: the first name of it, and the rest }
+function PyMroHead(const s: AnsiString): AnsiString;
+begin
+  Result := Copy(s, 2, Length(s) - 1);
+  Result := Copy(Result, 1, Pos(':', Result) - 1);
+end;
+
+function PyMroTail(const s: AnsiString): AnsiString;
+begin
+  Result := Copy(s, Length(PyMroHead(s)) + 2, Length(s));
+end;
+
+{ C3: the merge of the lists in seq[0..n-1]; '' when there is no order }
+function PyMroMerge(var seq: array of AnsiString; n: Integer): AnsiString;
+var i, j: Integer; h: AnsiString; found, left: Boolean;
+begin
+  Result := ':';
+  repeat
+    left := False;
+    found := False;
+    i := 0;
+    while (i < n) and not found do
+    begin
+      if Length(seq[i]) > 1 then
+      begin
+        left := True;
+        h := PyMroHead(seq[i]);
+        found := True;
+        for j := 0 to n - 1 do
+          if Length(seq[j]) > 1 then
+            if Pos(':' + h + ':', PyMroTail(seq[j])) > 0 then found := False;
+      end;
+      Inc(i);
+    end;
+    if found then
+    begin
+      Result := Result + h + ':';
+      for j := 0 to n - 1 do
+        if Length(seq[j]) > 1 then
+          if PyMroHead(seq[j]) = h then seq[j] := PyMroTail(seq[j]);
+    end
+    else if left then begin Result := ''; Exit; end;
+  until not left;
+end;
+
+procedure PySubMro(lo: Integer);
+const MAXB = 12;
+var
+  nm, mro, ext: array of AnsiString;      { ext: ':ABC:' and what else is no class of the order }
+  tok: array of Integer;
+  bad, sup: array of Boolean;
+  n, i, k, c, d, e, s, bn, line, at, abcs: Integer;
+  bnm: array[0..MAXB - 1] of AnsiString;
+  seq: array[0..MAXB] of AnsiString;
+  w, order, rest, cur, h, num: AnsiString;
+  fail, need, native: Boolean;
+  b, one: TPyTokBuf;
+
+  function Known(const w: AnsiString): Integer;
+  var q: Integer;
+  begin
+    Result := -1;
+    for q := n - 1 downto 0 do
+      if nm[q] = w then begin Result := q; Exit; end;
+  end;
+
+  { the class at `at`, over cur, under the name `as_` }
+  procedure CopyClass(q: Integer; const as_: AnsiString);
+  var x, e, st: Integer;
+  begin
+    st := PySubDecorated(tok[q], lo);
+    for x := st to tok[q] do PyTbTok(b, Tokens[x]);
+    line := Tokens[tok[q]].Line;
+    PyTbAdd(b, tkIdent, as_, line);
+    x := tok[q] + 2;
+    if Tokens[x].Kind = tkLParen then x := PySubClose(x) + 1;
+    if cur <> '' then
+    begin
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbAdd(b, tkIdent, cur, line);
+      PyTbAdd(b, tkRParen, '', line);
+    end;
+    e := PyNcEnd(tok[q]);
+    while x < e do
+    begin
+      if PyNcIs(x, nm[q]) and (Tokens[x - 1].Kind = tkLParen) and PyNcIs(x - 2, 'super') then
+        PyTbAdd(b, tkIdent, as_, Tokens[x].Line)
+      else PyTbTok(b, Tokens[x]);
+      Inc(x);
+    end;
+  end;
+
+begin
+  { is there a class of two bases at all? }
+  i := lo;
+  while (i < TokCount - 4) and not ((Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and
+        (Tokens[i + 2].Kind = tkLParen) and (PySubTop(i + 3, PySubClose(i + 2), tkComma, '') > 0)) do Inc(i);
+  if i >= TokCount - 4 then Exit;
+  n := 0;
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) and
+       (PySubOuter(i, lo) < 0) and (PyNcEnd(i) > 0) then
+    begin
+      w := PyLexTokText(i + 1);
+      SetLength(nm, n + 1); SetLength(mro, n + 1); SetLength(ext, n + 1);
+      SetLength(tok, n + 1); SetLength(bad, n + 1); SetLength(sup, n + 1);
+      fail := Known(w) >= 0;
+      ext[n] := '';
+      { the bases }
+      bn := 0;
+      abcs := 0;
+      at := -1;                 { the end of the last base }
+      if Tokens[i + 2].Kind = tkLParen then
+      begin
+        c := PySubClose(i + 2);
+        k := i + 3;
+        while k < c do
+        begin
+          if (Tokens[k].Kind <> tkIdent) then begin fail := True; Break; end;
+          if Tokens[k + 1].Kind = tkAssign then
+          begin
+            if PyNcIs(k, 'metaclass') and not (PyNcIs(k + 2, 'ABCMeta') or PyNcIs(k + 4, 'ABCMeta')) then fail := True;
+            Break;
+          end;
+          e := k;
+          while (Tokens[e + 1].Kind = tkDot) and (Tokens[e + 2].Kind = tkIdent) do Inc(e, 2);
+          h := PyLexTokText(e);
+          if Tokens[e + 1].Kind = tkLBrack then e := PySubClose(e + 1);
+          if not (Tokens[e + 1].Kind in [tkComma, tkRParen]) then begin fail := True; Break; end;
+          at := e;
+          if (h = 'ABC') or (h = 'Generic') or (h = 'Protocol') then
+          begin
+            if (h = 'ABC') and (e = k) then abcs := 1;
+          end
+          else if h = 'object' then
+          else
+          begin
+            if (e > k) and (Tokens[k + 1].Kind = tkDot) then
+            begin
+              { a class of another module: the tokens name it }
+              h := '.' + h;
+            end;
+            if bn >= MAXB then begin fail := True; Break; end;
+            bnm[bn] := h;
+            Inc(bn);
+          end;
+          k := e + 2;
+        end;
+      end;
+      { its order }
+      for k := 0 to bn - 1 do
+      begin
+        d := Known(bnm[k]);
+        if d >= 0 then
+        begin
+          seq[k] := mro[d];
+          if bad[d] then fail := True;
+          if ext[d] <> '' then abcs := 1;
+        end
+        else seq[k] := ':' + bnm[k] + ':';
+      end;
+      seq[bn] := ':';
+      for k := 0 to bn - 1 do seq[bn] := seq[bn] + bnm[k] + ':';
+      if fail then order := '' else order := PyMroMerge(seq, bn + 1);
+      if order = '' then begin fail := True; order := ':'; end;
+      nm[n] := w;
+      tok[n] := i;
+      mro[n] := ':' + w + order;
+      if abcs = 1 then ext[n] := ':ABC:';
+      bad[n] := fail;
+      { does it call super(), is it decorated }
+      sup[n] := False;
+      e := PyNcEnd(i);
+      for k := i + 2 to e - 1 do
+        if PyNcIs(k, 'super') and (Tokens[k + 1].Kind = tkLParen) then sup[n] := True;
+      s := PySubDecorated(i, lo);
+      if s < i then
+        if not PyNcIs(s + 1, 'dataclass') and not (PyNcIs(s + 1, 'dataclasses') and PyNcIs(s + 3, 'dataclass')) or
+           (PySubLineEnd(s) + 1 < i) then bad[n] := True;
+      Inc(n);
+
+      if not fail and (bn > 1) then
+      begin
+        { the order of the bases alone, from its end; does all of it stand on
+          the parent it has? }
+        need := False;
+        rest := order;
+        native := True;
+        while Length(rest) > 1 do
+        begin
+          h := PyMroHead(rest);
+          d := Known(h);
+          if d < 0 then
+          begin
+            { a dotted one has no single token to stand for it }
+            if (Length(PyMroTail(rest)) > 1) or (h[1] = '.') then fail := True;
+            if (Pos('Enum', h) > 0) or (Pos('Flag', h) > 0) then fail := True;
+          end
+          else if mro[d] <> rest then
+          begin
+            native := False;
+            if sup[d] then need := True;
+            if bad[d] then fail := True;
+          end;
+          rest := PyMroTail(rest);
+        end;
+        { a class two of the bases have }
+        rest := order;
+        while (Length(rest) > 1) and not need do
+        begin
+          h := PyMroHead(rest);
+          if Known(h) >= 0 then
+          begin
+            c := 0;
+            for k := 0 to bn - 1 do
+            begin
+              d := Known(bnm[k]);
+              if d >= 0 then
+                if Pos(':' + h + ':', mro[d]) > 0 then Inc(c);
+            end;
+            if c > 1 then need := True;
+          end;
+          rest := PyMroTail(rest);
+        end;
+        if need and not fail then
+        begin
+          PyTbInit(b);
+          cur := '';
+          if native then cur := bnm[0]
+          else
+          begin
+            { from the end: the longest tail that is some class's own order }
+            rest := order;
+            while (Length(rest) > 1) and (cur = '') do
+            begin
+              h := PyMroHead(rest);
+              d := Known(h);
+              if d < 0 then cur := h
+              else if mro[d] = rest then cur := h
+              else rest := PyMroTail(rest);
+            end;
+            if (cur = '') and (abcs = 1) then cur := 'ABC';
+            { what stands before it, last one first }
+            w := Copy(order, 1, Length(order) - Length(rest) + 1);
+            while Length(w) > 1 do
+            begin
+              e := Length(w) - 1;
+              while w[e] <> ':' do Dec(e);
+              h := Copy(w, e + 1, Length(w) - e - 1);
+              w := Copy(w, 1, e);
+              num := '_pxxmi_' + h + '__of__' + nm[n - 1];
+              CopyClass(Known(h), num);
+              cur := num;
+            end;
+          end;
+          if cur <> '' then
+          begin
+            line := Tokens[i].Line;
+            RemoveTokens(i + 3, at - i - 2);
+            PyTbInit(one);
+            PyTbAdd(one, tkIdent, cur, line);
+            PyTbInsert(i + 3, one);
+            PyTbInsert(PySubDecorated(i, lo), b);
+            i := i + b.N;
+            tok[n - 1] := i;
+          end;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubModAlias(lo);
@@ -10582,6 +10872,7 @@ begin
   PySubReverseArg(lo);
   PySubReassigned(lo);
   PySubPolls(lo);
+  PySubMro(lo);
   PySubExcInit(lo);
   PySubNew(lo);
   PySubSuper(lo);

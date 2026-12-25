@@ -13932,6 +13932,17 @@ begin
       ASTRight[ASTLeft[CurASTNode]] := sdArg;
     end
     else CurASTNode := PyMakeSuperCall(sdName);
+    { a mixin's `super().save()`: object has no such method. PySubMro gives the
+      call its class where the mixin is used }
+    if (CurASTNode < 0) and (CurSelfClass >= REC_UCLASS_BASE) then
+      if UClsParent[CurSelfClass - REC_UCLASS_BASE] < 0 then
+      begin
+        sdArg := AllocNode(AN_STR_LIT);
+        ASTSOffset[sdArg] := StoredName(sdName);
+        ASTSLen[sdArg] := Length(sdName);
+        ASTTk[sdArg] := Ord(tyString);
+        CurASTNode := PyCallProc1('pysuper_missing', sdArg);
+      end;
     if CurASTNode < 0 then
       Error('Nil Python: super().' + sdName + ' — no such method on the parent class');
     LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
@@ -53472,11 +53483,24 @@ end;
 { `B.name(self, ...)` where B is flattened into the class being compiled: the
   hidden method's row in that class, or -1. }
 function PyMixHiddenMeth(baseCi: Integer; const origName: AnsiString): Integer;
-var host, k: Integer;
+var host, k, g: Integer;
 begin
   Result := -1;
   if CurSelfClass < REC_UCLASS_BASE then Exit;
   host := CurSelfClass - REC_UCLASS_BASE;
+  { ...or into which PySubMro put a copy of B }
+  g := host;
+  while g >= 0 do
+  begin
+    if PyMroCopyOf(PyRawName(UClsNOff[g], UClsNLen[g])) <> '' then
+      for k := 0 to UClsFlatN - 1 do
+        if (UClsFlatOwner[k] = g) and (UClsFlatBase[k] = baseCi) then
+        begin
+          Result := FindUMeth(g, origName);
+          Exit;
+        end;
+    g := UClsParent[g];
+  end;
   for k := 0 to UClsFlatN - 1 do
     if (UClsFlatOwner[k] = host) and (UClsFlatBase[k] = baseCi) then
     begin
@@ -60409,6 +60433,30 @@ begin
             (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen);
 end;
 
+{ `_pxxmi_B__of__E`, the copy PySubMro made of B for E: B }
+function PyMroCopyOf(const nm: AnsiString): AnsiString;
+begin
+  Result := '';
+  if Copy(nm, 1, 7) <> '_pxxmi_' then Exit;
+  Result := Copy(nm, 8, Pos('__of__', nm) - 8);
+end;
+
+{ class ci, if it is such a copy, counts as the class it was made of }
+procedure PyMroCopyRow(ci: Integer);
+var nm: AnsiString; k, base: Integer;
+begin
+  nm := PyMroCopyOf(PyRawName(UClsNOff[ci], UClsNLen[ci]));
+  if nm = '' then Exit;
+  base := FindUClassNonRecord(nm);
+  if base < 0 then Exit;
+  for k := 0 to UClsFlatN - 1 do
+    if (UClsFlatOwner[k] = ci) and (UClsFlatBase[k] = base) then Exit;
+  if UClsFlatN > High(UClsFlatOwner) then Error('Nil Python: too many base classes in this program');
+  UClsFlatOwner[UClsFlatN] := ci;
+  UClsFlatBase[UClsFlatN] := base;
+  Inc(UClsFlatN);
+end;
+
 { Is class nm flattened into another class, anywhere in the program? Its name
   is not a layout then: see PyParseClass's choice of the parent, which this
   follows by name, since the classes are not all registered when it is asked. }
@@ -60461,6 +60509,8 @@ begin
             if n > 1 then
               for k := 0 to n - 1 do
                 if k <> par then Add(bases[k]);
+            { a copy PySubMro made }
+            if Copy(GetTokenStr(i + 1), 1, 7) = '_pxxmi_' then Add(PyMroCopyOf(GetTokenStr(i + 1)));
             { what a flattened base inherits is flattened with it }
             if (n = 1) and (Pos(':' + GetTokenStr(i + 1) + ':', PyMixedInNames) > 0) then
               Add(bases[0]);
@@ -61200,6 +61250,8 @@ begin
     end;
     Expect(tkRParen, ')');
   end;
+  { a copy PySubMro made of a class is that class to isinstance }
+  PyMroCopyRow(ci);
   Expect(tkColon, ':');
   { ONE-LINE class body — `class C: pass`, `class E(Exception): pass`. The
     idiomatic empty placeholder, and it is everywhere in stubs, exception

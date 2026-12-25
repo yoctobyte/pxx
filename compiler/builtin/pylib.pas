@@ -3828,6 +3828,7 @@ procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Vari
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
 function pyhas_try(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a property: its getter may say no }
 function pyget_try(const v: Variant; const name: AnsiString; const d: Variant): Variant;
+function pysuper_missing(const name: AnsiString): Variant;   { super().name() over object }
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;   { hasattr(v, name) of a name pyhasattr.inc marks }
 function pyget_marked(const v: Variant; const name: AnsiString; const d: Variant): Variant;
 function pyhas_flag(const v: Variant; const name: AnsiString): Boolean;   { the mark pyhasattr.inc keeps; True without one, and no __getattr__ is asked }
@@ -7203,6 +7204,7 @@ begin
   while not done do
   begin
     if PInt64(NativeInt(p) + 112)^ and $FFFFFF <> 0 then
+    if Copy(p^.NamePtr^, 1, 7) <> '_pxxmi_' then
     begin
       PXXObjRelease(Pointer(l));
       raise TypeError.Create('Nil Python: ' + name + ' of a class with several bases is not supported');
@@ -7223,6 +7225,16 @@ begin
     begin
       PPyVarRec(@r)^.VType := 11;
       PPyVarRec(@r)^.Payload := Int64(NativeInt(p));
+      { a copy of a class (PySubMro) names the class as its flattened base }
+      if Copy(nm, 1, 7) = '_pxxmi_' then
+      begin
+        if name <> '__mro__' then
+        begin
+          PXXObjRelease(Pointer(l));
+          raise TypeError.Create('Nil Python: ' + name + ' of a class with several bases is not supported');
+        end;
+        PPyVarRec(@r)^.Payload := PInt64(PInt64(NativeInt(p) + 120)^)^;
+      end;
       l.append(r);
     end;
     if name <> '__mro__' then done := True;
@@ -9604,6 +9616,11 @@ begin
   except
     on E: AttributeError do Result := d;
   end;
+end;
+
+function pysuper_missing(const name: AnsiString): Variant;
+begin
+  raise AttributeError.Create('''super'' object has no attribute ''' + name + '''');
 end;
 
 function pyhas_marked(const v: Variant; const name: AnsiString): Boolean;
