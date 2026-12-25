@@ -44,5 +44,8 @@ YAMLParser.h, Error.h, Triple.h, ...). So the parser is not spending the
 time in expression parsing of TextStubV5.cpp's own code. It is slow
 before reaching it, and CpParsePrimary is rare in the hot path. Other
 units with the same headers parse them in a minute or two, so look at
-what this unit includes that they do not (llvm/Support/JSON.h?), and
-time the preprocessing alone (--dump-cpp) first.
+what this unit includes that they do not (llvm/Support/JSON.h?).
+Note: with --cxx17, --dump-cpp prints the generated C after the whole
+compile, so it does not time the preprocessor (it timed out at 900 s too).
+A preprocessor-only timing needs g++ -E's output fed back, or a timer in
+the driver between preprocessing and parsing.
