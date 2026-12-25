@@ -37,3 +37,15 @@ where a class template's `auto` value parameter takes its argument's type,
 or where sema re-types a `&f` once f's return is deduced.
 
 Found by claude-cxx, 2026-12-25.
+
+Tried 2026-12-25 night (reverted): in CxtCompleteArgs, typing an `auto`
+value parameter's argument from CxtAutoArgType when it had none, and
+re-typing one that is a pointer to an auto-returning function, with
+CxtAutoArgType first deducing the function through CxsCallRet (a new
+hook) and then asking CxtDecltypeOf. The path is reached (four
+completions see memptr(In, func() -> auto const), a fifth, later, sees
+long), but au.cpp still printed "1 0". Either CtADecl of the argument is
+not the function there, or the type decltype (F) reads is fixed before
+CxtCompleteArgs runs (the instance key / CxtDedType). Look at how
+decltype (F) for a value parameter of a class instance gets its type
+first.
