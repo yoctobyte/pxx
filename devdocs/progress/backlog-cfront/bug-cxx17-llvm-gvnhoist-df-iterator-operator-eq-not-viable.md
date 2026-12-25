@@ -78,3 +78,18 @@ the later df_iterator. A hand model with the partial specialization in
 place (gt2.cpp shape) passes, so check which of the two names reaches the
 primary in the real header with the specialization present: a debug print
 in CxtInstantiateClass for GraphTraits with a BasicBlock * argument.
+
+Debug trace (dbgwt2, print in CxtInstantiateClass for GraphTraits /
+ChildrenGetterTy over BasicBlock): with the original headers,
+ChildrenGetterTy<BasicBlock> is instantiated at IteratedDominanceFrontier.h:66
+(the out-of-class get's return type `typename ChildrenGetterTy<BasicBlock,
+IsPostDom>::ChildrenTy`), and while it is cloned (cloning 1)
+GraphTraits<BasicBlock *> is instantiated five times, before CFG.h. The
+same trace appears for a hand model with the real names (trie/gt4.cpp)
+and the model passes, so the early instance alone is not the bug: what
+differs is that in llvm the early GraphTraits<BasicBlock *> instance (the
+primary, NodeRef = UnknownGraphTypeError) is kept and found again by
+df_iterator's injected type after CFG.h's explicit specialization. Next:
+print, at the df_iterator failure, which GraphTraits<BasicBlock *> decl
+the SetType argument came from, and whether the CFG.h specialization
+replaced the memo entry (CxtExplicitSpecOfType) for the instance key.
