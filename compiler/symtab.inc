@@ -22532,19 +22532,8 @@ begin
 end;
 
 function GetASTIdentName(node: Integer): AnsiString;
-var s: AnsiString; i, off, len, j: Integer;
 begin
-  s := '';
-  off := ASTSOffset[node];
-  len := ASTSLen[node];
-  i := 0;
-  while i < len do
-  begin
-    j := off + i;
-    AppendChar(s, TokChars[j]);
-    Inc(i);
-  end;
-  Result := s;
+  Result := GetTokenStrFromRaw(ASTSOffset[node], ASTSLen[node]);
 end;
 
 function ResolveNodeRec(node: Integer): Integer; forward;   { NodeMetaclassCi's FIELD arm needs it; real body just below }

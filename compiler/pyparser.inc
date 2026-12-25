@@ -9697,11 +9697,8 @@ begin
 end;
 
 function PyRawName(off, len: Integer): AnsiString;
-var i: Integer; s: AnsiString;
 begin
-  s := '';
-  for i := 0 to len - 1 do AppendChar(s, TokChars[off + i]);
-  Result := s;
+  Result := GetTokenStrFromRaw(off, len);
 end;
 
 { A class ATTRIBUTE constant (`name = "x"` at class level) — the entry index for

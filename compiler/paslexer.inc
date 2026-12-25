@@ -4894,12 +4894,10 @@ begin
   if c in ['a'..'z','A'..'Z','_'] then
   begin
     s := '';
+    fpos := SrcPos;
     while (SrcPos <= Length(Source)) and
-          (Source[SrcPos] in ['a'..'z','A'..'Z','0'..'9','_']) do
-    begin
-      AppendChar(s, Source[SrcPos]);
-      Inc(SrcPos);
-    end;
+          (Source[SrcPos] in ['a'..'z','A'..'Z','0'..'9','_']) do Inc(SrcPos);
+    AppendRange(s, Source, fpos, SrcPos - 1);
     if DebugTrace then writeln('Scanned token s: ', s, ' len: ', Length(s));
     CurTok.Kind := Keyword(s);
     { An asm block under a mode whose syntax we cannot read. Deferred to here

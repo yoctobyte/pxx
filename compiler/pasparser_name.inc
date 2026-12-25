@@ -533,9 +533,9 @@ begin
   p := 0;
   for i := 1 to Length(s) do
     if s[i] = '.' then p := i;
+  if p = 0 then begin Result := s; Exit; end;
   Result := '';
-  for i := p + 1 to Length(s) do
-    AppendChar(Result, s[i]);
+  AppendRange(Result, s, p + 1, Length(s));
 end;
 
 { Read a (possibly dotted) unit name in a `uses` clause: ident('.'ident)* joined
