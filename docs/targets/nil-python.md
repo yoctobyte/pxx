@@ -114,14 +114,18 @@ measured.
 - **`__file__` names the executable**, not a source file, and so does
   `sys.executable`. Keep data files next to the binary and find them with
   `os.path.dirname(os.path.abspath(__file__))`.
-- **`exec` and `eval` run a subset of Python** through a tree-walker, with an
-  explicit namespace: `exec(src, d, d)`, `eval(src, g, l)`. `exec(src)` with
-  no namespace is a compile error, because compiled locals have no run-time
-  name table to bind into. `eval(src)` with no namespace compiles, but sees
-  none of the program's names: with pin v447, `n = len(sys.argv)` then
-  `eval("n + 1")` stops with `pyeval: name not defined: n`, where CPython
-  prints 2. The subset has no `import`, no
-  `class`, and no nested `exec`.
+- **`exec`, `eval` and `compile` are an interpreter in the program**, with an
+  explicit namespace: `exec(src, d, d)`, `eval(src, g, l)`. It runs
+  functions, closures, generators, classes, exceptions, `with` and f-strings.
+  A program that uses it is about 2.5 MB larger, and code run this way is much
+  slower than compiled code. `exec(src)` with no namespace is a compile error,
+  because compiled locals have no run-time name table to bind into.
+  `eval(src)` with no namespace compiles, but sees none of the program's
+  names (`NameError`). Not supported in the executed source: `match`,
+  `async`, `except*`, `from x import *`, a `yield` inside a larger
+  expression, and a class derived from a compiled class that is not an
+  exception. An `import` there finds only what the namespace holds; importing
+  another standard module works, but using it raises `ImportError`.
 - **It accepts some things CPython rejects**, such as the quoted import below.
   Nil Python is compatible with CPython in one direction only.
 

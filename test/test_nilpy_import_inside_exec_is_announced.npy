@@ -1,5 +1,11 @@
+# A module that exec'd code imports: one the namespace does not hold can be imported,
+# and using it says what to do.
 d = {}
 exec("import sys\nk = 1", d, d)
 print(d["k"])
-exec("import math\nr = 1", d, d)
-print("not reached")
+exec("import math, os.path\nr = 1", d, d)
+print(d["r"])
+try:
+    exec("import no_such_module_x", d, d)
+except ImportError as e:
+    print(type(e).__name__, e)

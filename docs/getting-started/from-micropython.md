@@ -59,10 +59,9 @@ firmware image. There is no Python interpreter on the chip. So:
 - **Some mistakes are found at build time.** Calling a method no class has is
   a compile error, not an `AttributeError` at run time. Classes are fixed when
   the program is built: you cannot add or replace a method at run time.
-- **`exec` and `eval` run only a small subset of Python**, through a built-in
-  tree-walker, and only with an explicit namespace. The subset has no
-  `import`, no `class` and no nested `exec`. They are for evaluating
-  expressions and simple statements, not for loading new code onto the board.
+- **`exec` and `eval` need an explicit namespace**, and bring an interpreter
+  into the program that adds about 2.5 MB on x86-64: too much for most boards.
+  Code run this way cannot import modules the program has not passed in.
 
 ```python
 d = {"x": 2}

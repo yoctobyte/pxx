@@ -1,0 +1,190 @@
+# exec(), eval() and compile(): functions, closures, generators, classes,
+# exceptions, with, f-strings, and the errors of a source that does not parse.
+
+SRC = [
+'''
+a, b = 3, 4
+a, *r = [1, 2, 3]
+print(a, b, r)
+x = y = 5
+x += 2; y **= 2
+print(x, y, -2 ** 2, 7 // -2, 7 % -3, 1 < 2 < 3, not 1, 5 if x else 6)
+d = {"a": 1, **{"b": 2}}
+d["c"] = [1, 2]
+d["c"][0] += 10
+print(d, {1, 2} | {3}, (1,), (), [*range(3), 9])
+del d["a"], a
+print(d)
+try:
+    a
+except NameError as e:
+    print("NE", e)
+''',
+'''
+def f(a, b=2, *args, c, d=4, **kw):
+    "doc of f"
+    return a, b, args, c, d, kw
+print(f(1, c=3), f(1, 5, 6, 7, c=8, z=9), f.__name__, f.__doc__)
+for bad in ("f()", "f(1)", "f(1, a=2, c=1)", "g(1, 2)", "g()", "h(1)", "k(a=1)"):
+    def g(x): pass
+    def h(): pass
+    def k(a, /): pass
+    try:
+        eval(bad, globals_())
+    except TypeError as e:
+        print(bad, e)
+''',
+'''
+def outer():
+    n = 0
+    def inc():
+        nonlocal n
+        n += 1
+        return n
+    return inc
+i = outer(); i(); print(i(), outer.__qualname__, i.__qualname__)
+def gen(n):
+    try:
+        for k in range(n):
+            got = yield k
+            if got: print("got", got)
+        yield from "ab"
+    finally:
+        print("closed")
+    return 9
+print(list(gen(2)))
+g = gen(3); next(g); print(g.send("hi")); g.close()
+def deleg():
+    r = yield from gen(1)
+    print("r", r)
+print(list(deleg()))
+print(sum(x * x for x in range(4)), {k: v for k, v in zip("ab", (1, 2))}, {c for c in "a"})
+print([(i, j) for i in range(3) for j in range(i) if (i + j) % 2])
+print((lambda x, y=2: x * y)(4), sorted("bca", key=lambda c: -ord(c)))
+fs = [lambda q=q: q for q in range(3)]
+print([f() for f in fs])
+def w():
+    if (n := 10) > 5: return n
+print(w())
+''',
+'''
+class A:
+    kind = "a"
+    def __init__(self, v): self.v = v
+    def __repr__(self): return f"{type(self).__name__}({self.v!r})"
+    def __add__(self, o): return A(self.v + o.v)
+    def __eq__(self, o): return isinstance(o, A) and o.v == self.v
+    def __lt__(self, o): return self.v < o.v
+    def __len__(self): return 3
+    def __getitem__(self, i):
+        if i > 2: raise IndexError(i)
+        return i * self.v
+    def hello(self): return "hello " + self.kind
+    @property
+    def twice(self): return self.v * 2
+    @twice.setter
+    def twice(self, x): self.v = x // 2
+    @classmethod
+    def make(cls): return cls(7)
+    @staticmethod
+    def st(x): return x + 1
+class B(A):
+    kind = "b"
+    def __init__(self, v):
+        super().__init__(v + 1)
+        self.w = v
+    def hello(self): return super().hello() + "!"
+a = A(2); b = B(4)
+print(a, b, a + b, a == A(2), a < b, len(a), list(a), b.hello(), b.w)
+print(a.twice, B.make(), A.st(3), isinstance(b, A), issubclass(B, A), type(b) is B, B.__name__)
+a.twice = 20; print(a.v, sorted([A(3), A(1)]), 2 in a, max(A(1), A(5)))
+print(getattr(a, "nope", "dflt"), hasattr(a, "v"), str(a), f"{a!r:>8}|{3.14159:.2f}|{5:0{3}d}|{a.v=}")
+try: a.nope
+except AttributeError as e: print(e)
+try: a.zz()
+except AttributeError as e: print(e)
+try: A()
+except TypeError as e: print(e)
+class C: pass
+c = C(); c.x = 1; print(c.x, vars(c), C.__name__, c.__class__ is C)
+''',
+'''
+class E1(ValueError): pass
+class E2(E1):
+    def __init__(self, code):
+        super().__init__("code " + str(code))
+        self.code = code
+try:
+    raise E2(5)
+except E1 as e:
+    print("E1", e, e.code, type(e).__name__, isinstance(e, ValueError), e.args)
+try:
+    raise E1("a", 1)
+except ValueError as e:
+    print(repr(e))
+def t(x):
+    try:
+        return 1 // x
+    except ZeroDivisionError as e:
+        print(e); return "z"
+    else: print("else")
+    finally: print("fin", x)
+print(t(1), t(0))
+try:
+    try: raise KeyError("k")
+    except KeyError: raise
+except LookupError as e: print("again", repr(e))
+try: raise ValueError("v") from KeyError("c")
+except ValueError as e: print(repr(e.__cause__))
+for i in range(5):
+    try:
+        if i == 1: continue
+        if i == 3: break
+    finally: print("f", i)
+else: print("no")
+class M:
+    def __enter__(self): print("in"); return 5
+    def __exit__(self, t, v, tb): print("out", t and t.__name__, v); return True
+with M() as m, M(): print(m); raise RuntimeError("x")
+try: assert 1 == 2, "no"
+except AssertionError as e: print("AE", e)
+try: int("x")
+except (TypeError, ValueError) as e: print(e)
+def deco(p):
+    def wrap(f):
+        def inner(*a, **k): return p, f(*a, **k)
+        return inner
+    return wrap
+@deco("P")
+def dd(x): return x
+print(dd(3))
+print(*[1, 2], sep="-", end=".\\n"); print("a" "b", b"\\x01z", r"\\n", """t
+u""")
+n = 0
+while n < 3:
+    n += 1
+else: print("while else")
+print(0x1f, 0b11, 1_000, 1e3, 2j, ..., None is None, "a" not in "b", ~5, 1 << 70, 7 @ 1 if 0 else 3)
+x: int = 4
+y: int
+print(x, [1, 2, 3][::-1], "abc"[1:], [1, 2, 3][-1])
+''']
+for i, s in enumerate(SRC):
+    print("--", i)
+    g = {"__name__": "m"}
+    g["globals_"] = lambda: g
+    try:
+        exec(s, g)
+    except Exception as e:
+        print("EXC", type(e).__name__, e)
+for s in ["1 +", "x = = 3", "def f(:", "f(1", "'abc", "if 1:\nprint(1)", "3 = x", "return 1", "break", "a b", "  x = 1", "for x in", "x = 'a\nb'", "if x\n  pass", "f(a=1, 2)", "class A:\n  def f(self):\n    pass\n   x", "None = 1", "f() = 2", "1.2.3", "01", "x = $", "yield 1", "a, b += 1"]:
+    try:
+        exec(s, {})
+        print("ok?", repr(s))
+    except SyntaxError as e:
+        print(repr(s), type(e).__name__, e)
+print(eval(" 1 + 2 * 3 "), eval("a + b", {"a": 1}, {"b": 2}))
+c = compile("x + 1", "<s>", "eval"); print(eval(c, {"x": 4}))
+try: eval("open", {"__builtins__": {}})
+except NameError as e: print(e)
+l = {}; exec("z = q", {"q": 3}, l); print(l)

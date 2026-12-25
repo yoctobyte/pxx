@@ -778,7 +778,16 @@ type
   ProcessLookupError = class(OSError) end;
   ImportError       = class(Exception) end;
   ModuleNotFoundError = class(ImportError) end;
-  SyntaxError       = class(Exception) end;
+  { SyntaxError(text, (filename, lineno, offset, line[, end_lineno, end_offset]));
+    `msg` is the bare text, str() adds where }
+  SyntaxError       = class(Exception)
+  public
+    filename, lineno, offset, text, end_lineno, end_offset, print_file_and_line: Variant;
+    PyBare: Variant;
+    function __prop_get_msg: Variant;
+    procedure __prop_set_msg(const v: Variant);
+    property msg: Variant read __prop_get_msg write __prop_set_msg;
+  end;
   IndentationError  = class(SyntaxError) end;
   TabError          = class(IndentationError) end;
   ReferenceError    = class(Exception) end;
@@ -7278,6 +7287,35 @@ begin
   if yes or (Pos(key, SF_OBJ) > 0) then Result := 1 else Result := 0;
 end;
 
+function PyBTypeCode(const v: Variant): Int64;
+begin
+  Result := PPyVarRec(@v)^.Payload;
+end;
+
+{ Has a builtin type the method, for `getattr(str, "upper")`? Not the names in
+  double underscores: there is nothing behind those. }
+function PyTypeHasMeth(const t, nm: AnsiString): Boolean;
+var key, l: AnsiString;
+begin
+  Result := False;
+  if (nm = '') or (nm[1] = '_') then Exit;
+  key := ' ' + nm + ' ';
+  if t = 'str' then l := SF_TEXT + SF_STR
+  else if t = 'int' then l := SF_NUM + SF_INT
+  else if t = 'bool' then l := SF_NUM + SF_INT
+  else if t = 'float' then l := SF_NUM + SF_FLT
+  else if t = 'list' then l := SF_LIST
+  else if t = 'tuple' then l := SF_TUP
+  else if t = 'dict' then l := SF_DICT
+  else if t = 'set' then l := SF_FSET + SF_SET
+  else if t = 'frozenset' then l := SF_FSET
+  else if t = 'bytes' then l := SF_TEXT + SF_BYTES
+  else if t = 'bytearray' then l := SF_TEXT + SF_BARR
+  else Exit;
+  if (nm = 'real') or (nm = 'imag') or (nm = 'numerator') or (nm = 'denominator') then Exit;
+  Result := Pos(key, l) > 0;
+end;
+
 { The same for an object: -1 for anything but an instance of exactly such a
   class -- a user's own, a file, an iterator. A class OVER a builtin one
   answers 0 for the Pascal method it inherits and Python's type has not. }
@@ -8519,6 +8557,11 @@ begin
       Result := pybtype_name(PPyVarRec(@v)^.Payload);
       Exit;
     end;
+    if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then
+    begin
+      PyBuiltinMethodNew(v, name, Result);      { PyTypeMethodL calls it }
+      Exit;
+    end;
     raise AttributeError.Create('type object ''' + pybtype_name(PPyVarRec(@v)^.Payload)
       + ''' has no attribute ''' + name + '''');
   end;
@@ -8729,6 +8772,9 @@ begin
       Result := mf;
     end;
   end
+  else if pyvartag(v) = 13 then
+    Result := (name = '__name__') or (name = '__qualname__') or
+              PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name)
   else if PyFnKey(v) <> nil then mv := PyFnAttrGet(v, name, Result)
   else
   begin
@@ -18282,6 +18328,9 @@ begin
   if (p^.VType = 7) and
      PyUserObjNoArgDunder(TObject(Pointer(p^.Payload)), '__invert__', Result) then
     Exit;
+  if (p^.VType in [0, 3, 5, 6]) or
+     (p^.VType = 7) and not PyIsSubObj(TObject(Pointer(p^.Payload))) then
+    raise TypeError.Create('bad operand type for unary ~: ''' + pytype_name_v(v) + '''');
   Result := pybitxor_v(v, -1);
 end;
 
@@ -22867,6 +22916,42 @@ begin
   end;
 end;
 
+function SyntaxError.__prop_get_msg: Variant;
+begin
+  if pyvartag(PyBare) <> 0 then Result := PyBare
+  else Result := ExceptionBase(Self).msg;
+end;
+
+procedure SyntaxError.__prop_set_msg(const v: Variant);
+begin
+  PyBare := v;
+end;
+
+procedure PySyntaxErrorArgs(e: SyntaxError; t: TPyList);
+var w: TPyList; s, f: AnsiString; i: Integer;
+begin
+  if (pyvartag(t.at(1)) <> 7) or not (TObject(pyvarobj(t.at(1))) is TPyList) then Exit;
+  w := TPyList(pyvarobj(t.at(1)));
+  if w.count < 4 then
+    raise TypeError.Create('function takes at least 4 arguments (' + pystr_of(Int64(w.count)) + ' given)');
+  e.PyBare := t.at(0);
+  e.filename := w.at(0); e.lineno := w.at(1); e.offset := w.at(2); e.text := w.at(3);
+  if w.count >= 6 then begin e.end_lineno := w.at(4); e.end_offset := w.at(5); end;
+  s := pyexc_msgstr(t.at(0));
+  f := '';
+  if pyvartag(e.filename) <> 0 then
+  begin
+    f := pyexc_msgstr(e.filename);
+    for i := Length(f) downto 1 do
+      if f[i] = '/' then begin f := Copy(f, i + 1, Length(f)); Break; end;
+  end;
+  if (f <> '') and (pyvartag(e.lineno) <> 0) then
+    s := s + ' (' + f + ', line ' + pyexc_msgstr(e.lineno) + ')'
+  else if f <> '' then s := s + ' (' + f + ')'
+  else if pyvartag(e.lineno) <> 0 then s := s + ' (line ' + pyexc_msgstr(e.lineno) + ')';
+  ExceptionBase(e).msg := s;
+end;
+
 function pyexc_setargs(e: TObject; t: TPyList): TObject;
 begin
   { argsv is the untyped root slot (see exceptions.pas): pylib is the only code
@@ -22888,6 +22973,8 @@ begin
     the tuple repr every other multi-argument exception prints. }
   if (e is OSError) and (t <> nil) and (t.count >= 2) and (t.count <= 5) then
     PyOsErrorArgs(OSError(e), t);
+  if (e is SyntaxError) and (t <> nil) and (t.count = 2) then
+    PySyntaxErrorArgs(SyntaxError(e), t);
 end;
 
 { `super().__init__(*a, **k)` in an exception: k has to be empty }
@@ -35728,6 +35815,8 @@ begin
   PyUserSetitemCall := PyUserSet2Call(selfObj, '__setitem__', k, val);
 end;
 
+function PyCallMethL(obj: TObject; mi: PMethInfo; const a: Variant; b: PVariant): Variant; forward;
+
 function PyUserSet2Call(selfObj: TObject; const dunder: AnsiString; const k: Variant;
                         const val: Variant): Boolean;
 var cls: PClassRTTI; mi: PMethInfo; pk: PInt64; rk: Int64;
@@ -35746,7 +35835,15 @@ begin
   if mi^.Arity <> 3 then Exit;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);
-  if (pk[1] <> 22) or (pk[2] <> 22) then Exit;   { key and value must be Variants }
+  if (pk[1] <> 22) or (pk[2] <> 22) then
+  begin
+    { `def __setitem__(self, i: int, v: str)`: the reflected call puts each
+      value in the slot its annotation asks for }
+    if not Assigned(PyMethCallHook) then Exit;
+    dummy := PyCallMethL(selfObj, mi, k, @val);
+    PyUserSet2Call := True;
+    Exit;
+  end;
   rk := mi^.RetKind;
   { The result is DISCARDED — Python's __setitem__ answers nothing — but the
     return ABI still has to be the one the body was compiled with, so an
@@ -35872,7 +35969,17 @@ begin
     mode := 3;
   end
   else
+  begin
+    { `def __contains__(self, s: str)`, by the reflected call; a value of
+      another type leaves the turn to the reflected operator }
+    if (pk[1] = 23) or (pk[1] = 4) then begin if (ot <> 5) and (ot <> 6) then Exit; end
+    else if pk[1] = 2 then begin if ot <> 4 then Exit; end;
+    if not Assigned(PyMethCallHook) then Exit;
+    res := PyCallMethL(selfObj, mi, otherV, nil);
+    if pyvar_notimpl(res) then begin res := pynone; Exit; end;
+    PyUserArithCallMeth := True;
     Exit;
+  end;
   rk := mi^.RetKind;
   r := PPyVarRec(@res);
   if rk = 22 then
@@ -36253,6 +36360,10 @@ begin
   end;
   if (mi = nil) and (o is TPyBuiltinMethod) then
   begin
+    if pyvartag(TPyBuiltinMethod(o).FRecv) = 13 then
+      outS := '<method ''' + TPyBuiltinMethod(o).FName + ''' of ''' +
+              pybtype_name(PyBTypeCode(TPyBuiltinMethod(o).FRecv)) + ''' objects>'
+    else
     outS := '<built-in method ' + TPyBuiltinMethod(o).FName + ' of '
             + pytype_name_v(TPyBuiltinMethod(o).FRecv) + ' object at '
             + hex(Int64(NativeUInt(Pointer(o)))) + '>';

@@ -1,0 +1,14 @@
+# raise .. from .. in exec'd code, read there.
+g = {}
+exec("""
+try: raise ValueError("v") from KeyError("c")
+except ValueError as e: print(repr(e.__cause__), repr(e.__context__), e.__suppress_context__)
+try: raise ValueError("v")
+except ValueError as e: print(repr(e.__cause__))
+e = ValueError("q")
+print(repr(e.__cause__), e.args)
+try:
+    try: raise KeyError("a")
+    except KeyError: raise ValueError("b")
+except ValueError as e: print(repr(e.__context__))
+""", g)

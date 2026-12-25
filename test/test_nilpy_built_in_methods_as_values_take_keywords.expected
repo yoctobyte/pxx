@@ -1,0 +1,41 @@
+b'\xff\xfe'
+['a', 'b,c']
+[3, 2, 1]
+x1
+ab
+{'a': 1}
+TypeError bad operand type for unary ~: 'NoneType'
+b'\xfe\xff'
+OverflowError can't convert negative int to unsigned
+b'\x02'
+b'\x00\x00\x02'
+b'\x02\x01'
+b'\x01\x02'
+258
+513
+-254
+255
+None
+[3, 2, 1]
+None
+[1, 2, 3]
+None
+[3, 2, 1]
+upper AB
+join a-b
+maketrans {97: 98}
+fromkeys {'a': 1}
+fromkeys {'a': None, 'b': None}
+from_bytes 258
+fromhex b'\x01\x02'
+fromhex 8.0
+append None
+bit_length 4
+nope AttributeError type object 'str' has no attribute 'nope'
+fromhex bytearray(b'\x01')
+get 5
+to_bytes b'\x00\x05'
+pop 2
+union {1, 2}
+is_integer True
+format 3x

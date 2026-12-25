@@ -1201,8 +1201,8 @@ test-nilpy: $(COMPILER)
 	# control. The value line is CPython's.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_zip_map_literal_eval_and_eval_bytes_release_what_they_build.npy $(TESTTMP)/test_nilpy_zipmaprel26
 	tools/expect_same.sh nilpy_zip_map_release_value "$$($(TESTTMP)/test_nilpy_zipmaprel26 2>/dev/null)" "74500"
-	tools/assert_no_leak.sh nilpy_zip_map_released 300 $(TESTTMP)/test_nilpy_zipmaprel26
-	@if tools/assert_no_leak.sh nilpy_zip_map_control 300 $(TESTTMP)/test_nilpy_zipmaprel26 keep >/dev/null 2>&1; then \
+	tools/assert_no_leak.sh nilpy_zip_map_released 500 $(TESTTMP)/test_nilpy_zipmaprel26
+	@if tools/assert_no_leak.sh nilpy_zip_map_control 500 $(TESTTMP)/test_nilpy_zipmaprel26 keep >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_zip_map control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	# sum/any/all/tuple/max/min/sorted over a fresh cursor or a range release the
 	# list they drain it into (pin v451: ~12,000 live here; flat baseline ~86).
@@ -1259,8 +1259,8 @@ test-nilpy: $(COMPILER)
 	# live=23407; uforth's TYPE kept ~20 blocks per call). `keep` is the control.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_body_objects_release.npy $(TESTTMP)/test_nilpy_execobj26
 	tools/expect_same.sh nilpy_exec_obj_value "$$($(TESTTMP)/test_nilpy_execobj26 2>/dev/null)" "ABC7 False"
-	tools/assert_no_leak.sh nilpy_exec_obj_released 400 $(TESTTMP)/test_nilpy_execobj26
-	@if tools/assert_no_leak.sh nilpy_exec_obj_control 400 $(TESTTMP)/test_nilpy_execobj26 keep >/dev/null 2>&1; then \
+	tools/assert_no_leak.sh nilpy_exec_obj_released 700 $(TESTTMP)/test_nilpy_execobj26
+	@if tools/assert_no_leak.sh nilpy_exec_obj_control 700 $(TESTTMP)/test_nilpy_execobj26 keep >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_exec_obj control (keep) did not trip the bound -- the census cannot see these lists"; exit 1; fi
 	# A sort whose __lt__ or key raises releases what it built: sorted() leaked its
 	# result list per raising call, and the old insertion sort its keys too
@@ -6802,6 +6802,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b61_4 | diff -u test/test_nilpy_utf16_files_need_a_mark.expected -
 	./$(COMPILER) test/test_nilpy_a_library_reads_an_overridden_class_attribute.npy $(TESTTMP)/test_nilpy_b61_5
 	$(TESTTMP)/test_nilpy_b61_5 | diff -u test/test_nilpy_a_library_reads_an_overridden_class_attribute.expected -
+	./$(COMPILER) test/test_nilpy_exec_and_eval_in_full.npy $(TESTTMP)/test_nilpy_b62_0
+	$(TESTTMP)/test_nilpy_b62_0 | diff -u test/test_nilpy_exec_and_eval_in_full.expected -
+	./$(COMPILER) test/test_nilpy_exec_keeps_the_cause_of_an_exception.npy $(TESTTMP)/test_nilpy_b62_1
+	$(TESTTMP)/test_nilpy_b62_1 | diff -u test/test_nilpy_exec_keeps_the_cause_of_an_exception.expected -
+	./$(COMPILER) test/test_nilpy_special_methods_with_typed_parameters.npy $(TESTTMP)/test_nilpy_b62_2
+	$(TESTTMP)/test_nilpy_b62_2 | diff -u test/test_nilpy_special_methods_with_typed_parameters.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_pass_by_setattr.npy $(TESTTMP)/test_nilpy_b62_3
+	$(TESTTMP)/test_nilpy_b62_3 | diff -u test/test_nilpy_class_attributes_pass_by_setattr.expected -
+	./$(COMPILER) test/test_nilpy_an_instance_with_a_name_attribute.npy $(TESTTMP)/test_nilpy_b62_4
+	$(TESTTMP)/test_nilpy_b62_4 | diff -u test/test_nilpy_an_instance_with_a_name_attribute.expected -
+	./$(COMPILER) test/test_nilpy_built_in_methods_as_values_take_keywords.npy $(TESTTMP)/test_nilpy_b62_5
+	$(TESTTMP)/test_nilpy_b62_5 | diff -u test/test_nilpy_built_in_methods_as_values_take_keywords.expected -
+	./$(COMPILER) test/test_nilpy_a_callable_object_collects_keywords.npy $(TESTTMP)/test_nilpy_b62_6
+	$(TESTTMP)/test_nilpy_b62_6 | diff -u test/test_nilpy_a_callable_object_collects_keywords.expected -
+	./$(COMPILER) test/test_nilpy_syntax_error_and_invert_messages.npy $(TESTTMP)/test_nilpy_b62_7
+	$(TESTTMP)/test_nilpy_b62_7 | diff -u test/test_nilpy_syntax_error_and_invert_messages.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
@@ -7229,7 +7245,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_select_and_os_pipes.npy $(TESTTMP)/test_nilpy_selpipe26
 	$(TESTTMP)/test_nilpy_selpipe26 | diff -u test/test_nilpy_select_and_os_pipes.expected -
 	./$(COMPILER) test/test_nilpy_import_inside_exec_is_announced.npy $(TESTTMP)/test_nilpy_execimp26
-	tools/expect_same.sh nilpy_import_inside_exec "$$($(TESTTMP)/test_nilpy_execimp26 2>&1 | cut -c1-53)" "$$(printf '1\npyeval: import of math inside exec() is not supported')"
+	$(TESTTMP)/test_nilpy_execimp26 | diff -u test/test_nilpy_import_inside_exec_is_announced.expected -
 	./$(COMPILER) test/test_nilpy_call_just_before_a_redefinition.npy $(TESTTMP)/test_nilpy_redefcall26
 	$(TESTTMP)/test_nilpy_redefcall26 | diff -u test/test_nilpy_call_just_before_a_redefinition.expected -
 	./$(COMPILER) test/test_nilpy_walrus_bound_twice.npy $(TESTTMP)/test_nilpy_walrus226

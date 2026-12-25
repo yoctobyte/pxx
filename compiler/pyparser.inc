@@ -13177,6 +13177,7 @@ begin
           else ASTTk[attrFld] := Ord(tyVariant);
           attrAsgn := AllocNode(AN_ASSIGN);
           ASTLeft[attrAsgn] := attrFld;
+          ASTSLen[attrAsgn] := PY_ASSIGN_UNGUARDED;   { no __setattr__ sees it }
           ASTRight[attrAsgn] := PyClsAttrNode(i);
           PyHoistStmt(attrAsgn);
         end;
@@ -13196,6 +13197,7 @@ begin
         ASTTk[attrFld] := UFldTk[attrFi];
         attrAsgn := AllocNode(AN_ASSIGN);
         ASTLeft[attrAsgn] := attrFld;
+        ASTSLen[attrAsgn] := PY_ASSIGN_UNGUARDED;   { no __setattr__ sees it }
         ASTRight[attrAsgn] := PyMakeIdent(attrGSym);
         PyHoistStmt(attrAsgn);
       end;
@@ -13313,6 +13315,7 @@ begin
         else ASTTk[fldNode] := Ord(tyVariant);
         asgn := AllocNode(AN_ASSIGN);
         ASTLeft[asgn] := fldNode;
+        ASTSLen[asgn] := PY_ASSIGN_UNGUARDED;   { no __setattr__ sees it }
         ASTRight[asgn] := PyClsAttrNode(i);
         seq := PySeqAppend(seq, asgn);
       end;
@@ -13329,6 +13332,7 @@ begin
       ASTTk[fldNode] := UFldTk[fi];
       asgn := AllocNode(AN_ASSIGN);
       ASTLeft[asgn] := fldNode;
+      ASTSLen[asgn] := PY_ASSIGN_UNGUARDED;   { no __setattr__ sees it }
       ASTRight[asgn] := PyMakeIdent(gsym);
       seq := PySeqAppend(seq, asgn);
     end;
@@ -64121,6 +64125,7 @@ begin
         An INSTANCE reaches its blob through AN_RTTIOF; a class REFERENCE is the blob. A real
         member of that name on the class still wins. }
       if (ci >= 0) and (CurTok.Kind = tkIdent) and IsClassRefOpName(fieldName) and
+         (not CaseEqual(fieldName, '__name__')) and (not CaseEqual(fieldName, '__qualname__')) and   { an instance has none but its own }
          (FindUMeth(ci, fieldName) < 0) and (FindUField(ci, fieldName) < 0) and
          (not UClsIsRecord[ci]) then
       begin
@@ -67905,7 +67910,8 @@ begin
         in System. An instance reaches its blob through __pxxRttiOf. Only when the
         class has no member of that name, so a user's own still wins. }
       if (mmi < 0) and (mci >= 0) and (CurTok.Kind = tkIdent) and
-         IsClassRefOpName(fieldName) then
+         IsClassRefOpName(fieldName) and
+         (not CaseEqual(fieldName, '__name__')) and (not CaseEqual(fieldName, '__qualname__')) then
       begin
         mblobNode := GenMakeRttiOfCall(node);
         if mblobNode >= 0 then

@@ -1,0 +1,7 @@
+set me
+set n
+a 5 1 n 5
+set me
+a a None doc
+set a
+None

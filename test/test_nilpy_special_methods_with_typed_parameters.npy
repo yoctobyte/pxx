@@ -1,0 +1,84 @@
+# `def __setitem__(self, i: int, v: int)`, __contains__, __setattr__ and others with
+# annotated parameters, on an object whose class is only known at run time: the call
+# was dropped or refused.
+from typing import Any
+class T:
+    def __init__(self, n: int): self.n = n
+    def __getitem__(self, i: int) -> int: return self.n + i
+    def __setitem__(self, i: int, v: int): self.n = i * 100 + v
+    def __delitem__(self, i: int): self.n = -i
+    def __contains__(self, s: str) -> bool: return s == "yes"
+    def __add__(self, o: int) -> int: return self.n + o
+    def __radd__(self, o: int) -> int: return self.n + o + 1000
+    def __iadd__(self, o: int): self.n += o; return self
+    def __eq__(self, o: Any) -> bool: return True
+    def __lt__(self, o: int) -> bool: return self.n < o
+    def __call__(self, a: int, b: str = "q") -> str: return b * a
+    def __format__(self, s: str) -> str: return "<" + s + ">"
+    def __mul__(self, o: float) -> float: return o * 2.0
+    def __getattr__(self, name: str) -> str: return "ga " + name
+class U:
+    def __init__(self): object.__setattr__(self, "log", [])
+    def __setattr__(self, name: str, v: int): self.log.append(name + str(v))
+    def __delattr__(self, name: str): self.log.append("del " + name)
+class V:
+    def __add__(self, o: "V") -> str: return "VV"
+    def __eq__(self, o: "V") -> bool: return True
+    def __lt__(self, o: "V") -> bool: return True
+    def __getitem__(self, k: str) -> str: return k + "!"
+def get(x: Any) -> Any: return x
+t = get(T(5))
+print(t[2]); t[3] = 4; print(t.n); del t[7]; print(t.n)
+print("yes" in t, "no" in t, t + 1, 1 + t, t < 3, t(3), t(2, "z"), f"{t:abc}", t * 1.5, t.zz)
+t += 5; print(t.n)
+u = U(); u.a = 1; print(u.log); w = get(u); w.b = 2; setattr(w, "c", 3); del w.d; print(u.log)
+v = get(V()); print(v + v, v == V(), v < v, v["k"])
+print(sorted([V(), V()]) is not None, [T(1)] == [T(2)])
+class P:
+    def __init__(self):
+        object.__setattr__(self, "xd", {})
+    def put(self, k: str): self.xd[k] = 1
+    def put2(self, k: str):
+        d: Any = self.xd
+        d[k] = 2
+    def get(self) -> Any: return self.xd
+p = P(); p.put("a"); print(p.get()); p.put2("b"); print(p.get(), p.xd)
+class Q:
+    def __init__(self):
+        object.__setattr__(self, "xd", {})
+    def __setattr__(self, k: str, v: Any): self.xd[k] = v
+q = Q(); q.a = 1; print(q.xd)
+class R:
+    def __init__(self):
+        object.__setattr__(self, "xd", {})
+    def __setattr__(self, k: str, v: Any):
+        print("set", k)
+        d: Any = self.xd
+        d[k] = v
+q = R(); q.a = 1; print(q.xd)
+class O:
+    def __init__(self, c: Any):
+        object.__setattr__(self, "xc", c)
+        object.__setattr__(self, "xd", {})
+    def __getattr__(self, name: str) -> Any:
+        return self.look(name)
+    def names(self) -> Any:
+        return self.xd
+    def look(self, name: str) -> Any:
+        d: Any = self.xd
+        if name in d: return d[name]
+        raise AttributeError(name)
+    def __setattr__(self, name: str, v: Any):
+        self.xd[name] = v
+def get(o: Any, n: str) -> Any:
+    if isinstance(o, O):
+        return o.look(n)
+    return None
+o = O(1)
+o.v = 5
+print(o.xd, o.names(), o.xc)
+setattr(o, "w", 6)
+a: Any = o
+a.z = 7
+print(a.xd, a.names())
+print(o.v, get(o, "v"), a.w)

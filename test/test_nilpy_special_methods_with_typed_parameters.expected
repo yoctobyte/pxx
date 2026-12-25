@@ -1,0 +1,17 @@
+7
+304
+-7
+True False -6 994 True qqq zz <abc> 3.0 ga zz
+-2
+['a1']
+['a1', 'b2', 'c3', 'del d']
+VV True True k!
+True True
+{'a': 1}
+{'a': 1, 'b': 2} {'a': 1, 'b': 2}
+{'a': 1}
+set a
+{'a': 1}
+{'v': 5} {'v': 5} 1
+{'v': 5, 'w': 6, 'z': 7} {'v': 5, 'w': 6, 'z': 7}
+5 5 6

@@ -1,0 +1,44 @@
+# `f = s.split; f(",", maxsplit=1)`, `getattr(str, "upper")(s)`
+from typing import Any
+def get(x: Any) -> Any: return x
+f: Any = get(-2).to_bytes
+try: print(f(2, "big", signed=True))
+except Exception as e: print(type(e).__name__, e)
+f = get("a,b,c").split
+try: print(f(",", maxsplit=1))
+except Exception as e: print(type(e).__name__, e)
+f = get([3, 1, 2]).sort
+l: Any = [3, 1, 2]
+f = l.sort
+try:
+    f(reverse=True); print(l)
+except Exception as e: print(type(e).__name__, e)
+f = get("x{a}").format
+try: print(f(a=1))
+except Exception as e: print(type(e).__name__, e)
+f = get(b"ab").decode
+try: print(f(encoding="ascii"))
+except Exception as e: print(type(e).__name__, e)
+d: Any = {}
+f = d.update
+try:
+    f(a=1); print(d)
+except Exception as e: print(type(e).__name__, e)
+try: print(~get(None))
+except Exception as e: print(type(e).__name__, e)
+def get(x: Any) -> Any: return x
+f: Any = get(-2).to_bytes
+def t(f, *a, **k):
+    try: print(f(*a, **k))
+    except Exception as e: print(type(e).__name__, e)
+t(f, 2, "little", signed=True); t(f, 2, "little"); t(get(2).to_bytes); t(get(2).to_bytes, 3); t(get(258).to_bytes, length=2, byteorder="little"); t(get(258).to_bytes, 2, "big")
+g: Any = getattr(int, "from_bytes")
+t(g, b"\x01\x02"); t(g, b"\x01\x02", "little"); t(g, b"\xff\x02", "big", signed=True); t(g, b"\xff", byteorder="big")
+l: Any = [3, 1, 2]
+t(l.sort, key=lambda v: -v); print(l); t(l.sort); print(l); t(l.sort, reverse=True, key=None); print(l)
+def u(o: Any, n: str, *a):
+    try: print(n, getattr(o, n)(*a))
+    except Exception as e: print(n, type(e).__name__, e)
+u(str, "upper", "ab"); u(str, "join", "-", ["a", "b"]); u(str, "maketrans", "a", "b"); u(dict, "fromkeys", ["a"], 1); u(dict, "fromkeys", "ab")
+u(int, "from_bytes", b"\x01\x02", "big"); u(bytes, "fromhex", "0102"); u(float, "fromhex", "0x1p3"); u(list, "append", [1], 2); u(int, "bit_length", 8)
+u(str, "nope", 1); u(bytearray, "fromhex", "01"); u(dict, "get", {"a": 5}, "a"); u(int, "to_bytes", 5, 2, "big"); u(list, "pop", [1, 2]); u(set, "union", {1}, {2}); u(float, "is_integer", 2.0); u(str, "format", "{}x", 3)

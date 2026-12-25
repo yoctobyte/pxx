@@ -1,0 +1,93 @@
+-- 0
+1 4 [2, 3]
+7 25 -4 -4 -2 True False 5
+{'a': 1, 'b': 2, 'c': [11, 2]} {1, 2, 3} (1,) () [0, 1, 2, 9]
+{'b': 2, 'c': [11, 2]}
+NE name 'a' is not defined
+-- 1
+(1, 2, (), 3, 4, {}) (1, 5, (6, 7), 8, 4, {'z': 9}) f doc of f
+f() f() missing 1 required positional argument: 'a'
+f(1) f() missing 1 required keyword-only argument: 'c'
+f(1, a=2, c=1) f() got multiple values for argument 'a'
+g(1, 2) g() takes 1 positional argument but 2 were given
+g() g() missing 1 required positional argument: 'x'
+h(1) h() takes 0 positional arguments but 1 was given
+k(a=1) k() got some positional-only arguments passed as keyword arguments: 'a'
+-- 2
+2 outer outer.<locals>.inc
+closed
+[0, 1, 'a', 'b']
+got hi
+1
+closed
+closed
+r 9
+[0, 'a', 'b']
+14 {'a': 1, 'b': 2} {'a'}
+[(1, 0), (2, 1)]
+8 ['c', 'b', 'a']
+[0, 1, 2]
+10
+-- 3
+A(2) B(5) A(7) True True 3 [0, 2, 4] hello b! 4
+4 B(8) 4 True True True B
+10 [A(1), A(3)] False A(5)
+dflt True A(10)    A(10)|3.14|005|a.v=10
+'A' object has no attribute 'nope'
+'A' object has no attribute 'zz'
+A.__init__() missing 1 required positional argument: 'v'
+1 {'x': 1} C True
+-- 4
+E1 code 5 5 E2 True ('code 5',)
+E1('a', 1)
+fin 1
+division by zero
+fin 0
+1 z
+again KeyError('k')
+KeyError('c')
+f 0
+f 1
+f 2
+f 3
+in
+in
+5
+out RuntimeError x
+out None None
+AE no
+invalid literal for int() with base 10: 'x'
+('P', 3)
+1-2.
+ab b'\x01z' \n t
+u
+while else
+31 3 1000 1000.0 2j Ellipsis True True -6 1180591620717411303424 3
+4 [3, 2, 1] bc 3
+'1 +' SyntaxError invalid syntax (<string>, line 1)
+'x = = 3' SyntaxError invalid syntax (<string>, line 1)
+'def f(:' SyntaxError invalid syntax (<string>, line 1)
+'f(1' SyntaxError '(' was never closed (<string>, line 1)
+"'abc" SyntaxError unterminated string literal (detected at line 1) (<string>, line 1)
+'if 1:\nprint(1)' IndentationError expected an indented block after 'if' statement on line 1 (<string>, line 2)
+'3 = x' SyntaxError cannot assign to literal here. Maybe you meant '==' instead of '='? (<string>, line 1)
+'return 1' SyntaxError 'return' outside function (<string>, line 1)
+'break' SyntaxError 'break' outside loop (<string>, line 1)
+'a b' SyntaxError invalid syntax (<string>, line 1)
+'  x = 1' IndentationError unexpected indent (<string>, line 1)
+'for x in' SyntaxError invalid syntax (<string>, line 1)
+"x = 'a\nb'" SyntaxError unterminated string literal (detected at line 1) (<string>, line 1)
+'if x\n  pass' SyntaxError expected ':' (<string>, line 1)
+'f(a=1, 2)' SyntaxError positional argument follows keyword argument (<string>, line 1)
+'class A:\n  def f(self):\n    pass\n   x' IndentationError unindent does not match any outer indentation level (<string>, line 4)
+'None = 1' SyntaxError cannot assign to None (<string>, line 1)
+'f() = 2' SyntaxError cannot assign to function call here. Maybe you meant '==' instead of '='? (<string>, line 1)
+'1.2.3' SyntaxError invalid syntax (<string>, line 1)
+'01' SyntaxError leading zeros in decimal integer literals are not permitted; use an 0o prefix for octal integers (<string>, line 1)
+'x = $' SyntaxError invalid syntax (<string>, line 1)
+'yield 1' SyntaxError 'yield' outside function (<string>, line 1)
+'a, b += 1' SyntaxError 'tuple' is an illegal expression for augmented assignment (<string>, line 1)
+7 3
+5
+name 'open' is not defined
+{'z': 3}

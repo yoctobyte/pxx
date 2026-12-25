@@ -6412,7 +6412,7 @@ end;
   bug-n-getattr-with-a-literal-method-name-on-a-builtin-container-or-str-is-refused }
 function PyStrMethodByName(const s, mname: AnsiString; args: TPyList;
                            var res: Variant): Boolean;
-var n, i: Integer; b2: TPyBytes;
+var n, i: Integer; b2: TPyBytes; jl: TPyList;
   function SArg(i: Integer): AnsiString; begin SArg := pystr_of(args.at(i)); end;
   function IArg(k: Integer): Int64; begin IArg := pyvar_to_int(args.at(k)); end;
   function NoneAt(k: Integer): Boolean;
@@ -6476,7 +6476,12 @@ begin
     else res := MakeStr(pystr_rstrip_chars(s, SArg(0)));
   end
   else if mname = 'join' then
-    res := MakeStr(pystr_join(s, TPyList(pyvarobj(args.at(0)))))
+  begin
+    { any iterable; the list made for it goes, the argument's own stays }
+    jl := pylist_v(args.at(0));
+    res := MakeStr(pystr_join(s, jl));
+    if Pointer(jl) <> pyvarobj(args.at(0)) then PXXObjRelease(Pointer(jl));
+  end
   else if mname = 'split' then
   begin
     if NoneAt(0) then
@@ -7528,6 +7533,103 @@ begin
   if args.count > 2 then stop := pyvar_to_int(args.at(2));
 end;
 
+function PyIntBytesL(const recv: Variant; const name: AnsiString;
+                     args, kwNames, kwVals: TPyList): Variant;
+{ int.to_bytes(length=1, byteorder='big', *, signed=False) and
+  int.from_bytes(bytes, byteorder='big', *, signed=False), held as a value }
+var v: array[0..2] of Variant; has: array[0..2] of Boolean; i, k: Integer; nm: AnsiString; sg: Boolean;
+begin
+  for i := 0 to 2 do begin has[i] := False; v[i] := pynone; end;
+  if args.count > 2 then
+    raise TypeError.Create(name + '() takes at most 2 positional arguments (' + pystr_of(Int64(args.count)) + ' given)');
+  for i := 0 to args.count - 1 do begin v[i] := args.at(i); has[i] := True; end;
+  if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do
+    begin
+      nm := pystr_of(kwNames.at(i));
+      k := -1;
+      if (nm = 'length') and (name = 'to_bytes') or (nm = 'bytes') and (name = 'from_bytes') then k := 0
+      else if nm = 'byteorder' then k := 1
+      else if nm = 'signed' then k := 2;
+      if k < 0 then raise TypeError.Create(name + '() got an unexpected keyword argument ''' + nm + '''');
+      if has[k] then
+        raise TypeError.Create('argument for ' + name + '() given by name (''' + nm + ''') and position (' + pystr_of(Int64(k + 1)) + ')');
+      v[k] := kwVals.at(i);
+      has[k] := True;
+    end;
+  if not has[1] then v[1] := 'big';
+  sg := has[2] and pyvar_to_bool(v[2]);
+  if name = 'to_bytes' then
+  begin
+    if not has[0] then v[0] := 1;
+    Result := PyBoxObjNew(Pointer(pybytes_in_order(pyint_to_bytes_v(recv, pyvar_to_int(v[0]), sg), v[1])));
+  end
+  else
+  begin
+    if not has[0] then raise TypeError.Create('from_bytes() missing required argument ''bytes'' (pos 1)');
+    if (pyvartag(v[0]) <> 7) or not (TObject(pyvarobj(v[0])) is TPyBytes) then
+      raise TypeError.Create('cannot convert ''' + pytype_name_v(v[0]) + ''' object to bytes');
+    Result := pyint_from_bytes_v(pybytes_in_order(TPyBytes(pyvarobj(v[0])), v[1]), sg);
+  end;
+end;
+
+procedure PyBuiltinMethodKw(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList;
+                            var res: Variant); forward;
+procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant); forward;
+
+procedure PyTypeMethodL(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList; var res: Variant);
+{ `getattr(str, "upper")(s)`: a class method, or the method of the first argument }
+var t, an, nm: AnsiString; b: TPyBuiltinMethod; l: TPyList; i: Integer; r: Variant; by: TPyBytes;
+begin
+  r := m.FRecv;
+  t := pybtype_name(PPyRec(@r)^.Payload);
+  nm := m.FName;
+  if nm = 'from_bytes' then begin res := PyIntBytesL(m.FRecv, nm, args, kwNames, kwVals); Exit; end;
+  if (nm = 'fromhex') and (args.count = 1) then
+  begin
+    if t = 'float' then res := pyfloat_fromhex(pystr_of(args.at(0)))
+    else if t = 'bytes' then res := PyBoxObjNew(Pointer(pybytes_fromhex(pystr_of(args.at(0)))))
+    else 
+    begin
+      by := pybytes_fromhex(pystr_of(args.at(0)));
+      by.FIsByteArray := True;
+      res := PyBoxObjNew(Pointer(by));
+    end;
+    Exit;
+  end;
+  if (nm = 'fromkeys') and (args.count in [1, 2]) then
+  begin
+    if args.count = 1 then res := PyBoxObjNew(Pointer(pydict_fromkeys(args.at(0))))
+    else res := PyBoxObjNew(Pointer(pydict_fromkeys(args.at(0), args.at(1))));
+    Exit;
+  end;
+  if (nm = 'maketrans') and (args.count = 2) and pyvar_is_strtag(args.at(0)) and pyvar_is_strtag(args.at(1)) then
+  begin
+    res := PyBoxObjNew(Pointer(pystr_maketrans(pystr_of(args.at(0)), pystr_of(args.at(1)))));
+    Exit;
+  end;
+  if args.count = 0 then
+    raise TypeError.Create('unbound method ' + t + '.' + nm + '() needs an argument');
+  an := pytype_name_v(args.at(0));
+  if (an <> t) and not ((t = 'int') and (an = 'bool')) and
+     not ((pyvartag(args.at(0)) = 7) and PyIsSubObj(TObject(pyvarobj(args.at(0))))) then
+    raise TypeError.Create('descriptor ''' + nm + ''' for ''' + t + ''' objects doesn''t apply to a ''' + an + ''' object');
+  r := pydynattr_get_v(args.at(0), nm);
+  l := TPyList.Create;
+  for i := 1 to args.count - 1 do l.append(args.at(i));
+  try
+    if (pyvartag(r) = 7) and (TObject(pyvarobj(r)) is TPyBuiltinMethod) then
+    begin
+      b := TPyBuiltinMethod(pyvarobj(r));
+      if (kwNames <> nil) and (kwNames.count > 0) then PyBuiltinMethodKw(b, l, kwNames, kwVals, res)
+      else PyBuiltinMethodCallL(Pointer(b), l, res);
+    end
+    else res := pyvar_callv_kw_star(r, l, kwNames, kwVals);
+  finally
+    l.Free;
+  end;
+end;
+
 procedure PyBuiltinMethodCallL(inst: Pointer; args: TPyList; var res: Variant);
 var kw: TPyList; brecv: Variant; nm: AnsiString; done: Boolean; dct: TPyDict; rng: TPyRange;
     i1, i2: Int64;
@@ -7539,6 +7641,21 @@ begin
         for those }
       brecv := TPyBuiltinMethod(inst).FRecv;
       nm := TPyBuiltinMethod(inst).FName;
+      if pyvartag(brecv) = 13 then
+      begin
+        PyTypeMethodL(TPyBuiltinMethod(inst), args, nil, nil, res);
+        Exit;
+      end;
+      if (nm = 'format') and (pyvartag(brecv) in [5, 6]) then
+      begin
+        PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, nil, nil, res);
+        Exit;
+      end;
+      if nm = 'to_bytes' then
+      begin
+        res := PyIntBytesL(brecv, nm, args, nil, nil);
+        Exit;
+      end;
       done := False;
       { The RTTI lookup pydyn_methl does finds a method by NAME, so it cannot
         see dict's views (keylist/vallist/itemlist on the class) and takes the
@@ -7644,6 +7761,7 @@ function PyCallDunder(const cb: Variant; n: Integer;
   after PyFindMethCI has confirmed the method, which is what makes PyHostCall's
   missing-method Halt unreachable from here. }
 var inst: Pointer; args: TPyList; mi: PMethInfo; pair: Variant;
+    sig: Pointer;
 begin
   PyCallDunder := False;
   if PPyRec(@cb)^.VType <> VT_NC_OBJECT then Exit;
@@ -7676,10 +7794,13 @@ begin
     for the same reason: `__call__` is always normalised to the all-variant
     ABI, PyMethodUsedAsValue). The star index is in SIGNATURE space in the
     Flags word, +1 so that 0 means none; the pair wants the callee's own. }
-  if ((mi^.Flags shr 8) and 255) > 0 then
+  sig := PyMethSig(mi, Integer(mi^.Arity) - 1);
+  if (((mi^.Flags shr 8) and 255) > 0) or (PySigKwSlot(sig) >= 0) then
   begin
-    pair := pybound_new_star(mi^.Code, inst, mi^.RetKind <> 0,
-                             Integer((mi^.Flags shr 8) and 255) - 2);
+    { the signature goes along: without it a `**kwargs` beside the star was not
+      filled and the body read whatever the slot held }
+    pair := pybound_new_sig(mi^.Code, inst, mi^.RetKind <> 0,
+                            Integer((mi^.Flags shr 8) and 255) - 2, sig);
     case n of
       0: res := pybound_callv0(pair);
       1: res := pybound_callv1(pair, a0);
@@ -7699,6 +7820,81 @@ begin
   PyCallDunder := True;
 end;
 
+procedure PySortByKey(l: TPyList; const key: Variant; rev: Boolean);
+{ list.sort with the key a value: sorts (key, place, item), the place counting
+  down for reverse so that equal keys keep their order }
+var w, t: TPyList; i, n: Integer; d: Variant;
+begin
+  if pyvartag(key) = 0 then begin d := l.sort(nil, rev); Exit; end;
+  n := l.count;
+  w := TPyList.Create;
+  for i := 0 to n - 1 do
+  begin
+    t := TPyList.Create;
+    t.append(pyvar_callv1(key, l.at(i)));
+    if rev then t.append(Int64(n - i)) else t.append(Int64(i));
+    t.append(l.at(i));
+    w.append(PyBoxObjNew(Pointer(t)));
+  end;
+  if l.count <> n then raise ValueError.Create('list modified during sort');
+  d := w.sort(nil, rev);
+  for i := 0 to n - 1 do
+    l.put(i, TPyList(pyvarobj(w.at(i))).at(2));
+  PXXObjRelease(Pointer(w));
+end;
+
+procedure PyBuiltinMethodKw(m: TPyBuiltinMethod; args, kwNames, kwVals: TPyList;
+                            var res: Variant);
+{ `f = s.split; f(",", maxsplit=1)`: the call by name, which knows the keywords
+  of the runtime's own methods. }
+var l: TPyList; spec: AnsiString; i: Integer; c: Variant; rev: Boolean;
+begin
+  if pyvartag(m.FRecv) = 13 then
+  begin
+    PyTypeMethodL(m, args, kwNames, kwVals, res);
+    Exit;
+  end;
+  if (m.FName = 'format') and (pyvartag(m.FRecv) in [5, 6]) then
+  begin
+    c := pyfmt_beginv(m.FRecv);
+    for i := 0 to args.count - 1 do c := pyfmt_pos(c, args.at(i));
+    if kwNames <> nil then
+    for i := 0 to kwNames.count - 1 do
+      c := pyfmt_name(c, pystr_of(kwNames.at(i)), kwVals.at(i));
+    res := pyfmt_end(c);
+    Exit;
+  end;
+  if m.FName = 'to_bytes' then
+  begin
+    res := PyIntBytesL(m.FRecv, m.FName, args, kwNames, kwVals);
+    Exit;
+  end;
+  if (m.FName = 'sort') and (pyvartag(m.FRecv) = 7) and (TObject(pyvarobj(m.FRecv)) is TPyList) then
+  begin
+    c := pynone;
+    rev := False;
+    if args.count > 0 then raise TypeError.Create('sort() takes no positional arguments');
+    for i := 0 to kwNames.count - 1 do
+      if pystr_of(kwNames.at(i)) = 'key' then c := kwVals.at(i)
+      else if pystr_of(kwNames.at(i)) = 'reverse' then rev := pyvar_to_bool(kwVals.at(i))
+      else raise TypeError.Create('sort() got an unexpected keyword argument ''' + pystr_of(kwNames.at(i)) + '''');
+    PySortByKey(TPyList(pyvarobj(m.FRecv)), c, rev);
+    res := pynone;
+    Exit;
+  end;
+  l := TPyList.Create;
+  spec := '>';
+  for i := 0 to args.count - 1 do l.append(args.at(i));
+  for i := 0 to kwNames.count - 1 do
+  begin
+    if i > 0 then spec := spec + '|';
+    spec := spec + pystr_of(kwNames.at(i));
+    l.append(kwVals.at(i));
+  end;
+  res := pydyn_methl(m.FRecv, m.FName, spec, l);
+  l.Free;
+end;
+
 function PyCallDunderL(const cb: Variant; args, kwNames, kwVals: TPyList;
                        var res: Variant): Boolean;
 { PyCallDunder for any number of arguments, and keywords: the instance's own
@@ -7711,8 +7907,10 @@ begin
   if (inst = nil) or pyclosure_is(inst) or pyboundfn_is(inst) then Exit;
   if TObject(inst) is TPyBuiltinMethod then
   begin
-    if (kwNames <> nil) and (kwNames.count > 0) then Exit;
-    PyBuiltinMethodCallL(inst, args, res);
+    if (kwNames <> nil) and (kwNames.count > 0) then
+      PyBuiltinMethodKw(TPyBuiltinMethod(inst), args, kwNames, kwVals, res)
+    else
+      PyBuiltinMethodCallL(inst, args, res);
     Result := True;
     Exit;
   end;

@@ -1,0 +1,24 @@
+# `self.__name__ = name` and `self.__qualname__` are attributes like any other: the
+# store crashed and the read answered the class's name
+class Fun:
+    def __init__(self, name): self.__name__ = name
+print("a")
+f = Fun("abc")
+print("b")
+class Fun:
+    def __init__(self, name):
+        print("in")
+        self.__name__ = name
+        print("set")
+f = Fun("abc")
+print("b")
+class G:
+    def __init__(self): self.x = 1
+g = G(); g.__name__ = "q"; print(g.__name__)
+class Q:
+    def __init__(self, n):
+        self.__qualname__ = n
+        self.__name__ = n + "!"
+    def r(self): return self.__name__ + self.__qualname__
+q = Q("z")
+print(q.r(), q.__name__, q.__qualname__, Q.__name__, type(q).__name__)

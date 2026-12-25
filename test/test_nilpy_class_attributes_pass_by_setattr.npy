@@ -1,0 +1,28 @@
+# the class attributes of a class with a __setattr__ were stored through it, twice
+from typing import Any
+class X:
+    "doc"
+    kind = "a"
+    n = 1
+    def __init__(self, name: str):
+        self.me = name
+    def __setattr__(self, name: str, v: Any):
+        print("set", name)
+        object.__setattr__(self, name, v)
+    def m(self): return self.n
+x = X("n")
+x.n = 5
+print(x.kind, x.n, X.n, x.me, x.m())
+class Y:
+    kind = "a"
+    def __init__(self, name): self.me = name
+    def __setattr__(self, name, v):
+        print("set", name)
+        object.__setattr__(self, name, v)
+y = Y("n"); print(y.kind, Y.kind, y.__doc__, x.__doc__)
+class Z:
+    k = None
+    def __init__(self): self.a = 1
+    def __setattr__(self, name: str, v: Any):
+        print("set", name)
+z = Z(); print(z.k)

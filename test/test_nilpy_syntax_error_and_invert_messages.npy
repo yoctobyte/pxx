@@ -1,0 +1,20 @@
+# SyntaxError(text, (file, line, offset, source)), and ~ on what has none
+try: raise SyntaxError("bad", ("a/f.py", 3, 4, "x y"))
+except SyntaxError as e: print(e, e.msg, e.lineno, e.filename, e.offset, e.text, e.end_lineno, e.args, repr(e))
+try: raise SyntaxError("only")
+except SyntaxError as e: print(e, e.msg, e.lineno, e.args)
+try: raise IndentationError("b", (None, 3, 4, "x y"))
+except SyntaxError as e: print(e, e.msg, e.lineno)
+class My(SyntaxError): pass
+try: raise My("q")
+except SyntaxError as e:
+    e.lineno = 9
+    print(e.msg, e.lineno)
+def get(x: Any) -> Any: return x
+def neg(op: str, x: Any) -> Any:
+    if op == "-": return -x
+    return ~x
+for v in (None, "a", 1.5, [1], 7, 1 << 70):
+    for op in "-~":
+        try: print(neg(op, v))
+        except Exception as e: print(type(e).__name__, e)

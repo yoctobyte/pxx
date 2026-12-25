@@ -2131,6 +2131,42 @@ begin
   PyTbInsert(at, b);
 end;
 
+{ `exec(src, g)`, `eval(src)` and `compile(src, name, mode)` are the library's
+  interpreter, _pxxexec. An exec without a namespace is left to the parser, which
+  refuses it: the names of a compiled scope are not in any table. }
+procedure PySubExec(lo: Integer);
+const nm: array[0..2] of AnsiString = ('exec', 'eval', 'compile');
+var i, k, c, d, w, at: Integer; b: TPyTokBuf; hit, comma: Boolean;
+begin
+  if NoDefaultRtl then Exit;
+  hit := False;
+  for w := 0 to 2 do
+    for i := TokCount - 4 downto lo + 1 do
+      if PyNcIs(i, nm[w]) and (Tokens[i + 1].Kind = tkLParen) and
+         not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+      begin
+        if PyNcBinds(lo, TokCount - 1, -1, -1, nm[w]) then Break;
+        c := PySubClose(i + 1);
+        comma := False;
+        d := 0;
+        for k := i + 1 to c - 1 do
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+          else if (d = 1) and (Tokens[k].Kind = tkComma) then comma := True;
+        if (w = 0) and not comma then Continue;
+        PyNcSetName(i, 'run_' + nm[w]);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, '_pxxexec', Tokens[i].Line);
+        PyTbAdd(b, tkDot, '', Tokens[i].Line);
+        PyTbInsert(i, b);
+        hit := True;
+      end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet('import _pxxexec' + #10, Tokens[at].Line, b);
+  PyTbInsert(at, b);
+end;
+
 { `vars(o)` is `(o).__dict__`. }
 procedure PySubVars(lo: Integer);
 var i, c: Integer; b: TPyTokBuf;
@@ -8618,6 +8654,7 @@ begin
   PySubExcChain(lo);
   PySubTypeAttr(lo);
   PySubPow(lo);
+  PySubExec(lo);
   PySubGenMethods(lo);
   PySubBusy := False;
 end;

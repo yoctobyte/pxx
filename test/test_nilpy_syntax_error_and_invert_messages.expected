@@ -1,0 +1,16 @@
+bad (f.py, line 3) bad 3 a/f.py 4 x y None ('bad', ('a/f.py', 3, 4, 'x y')) SyntaxError('bad', ('a/f.py', 3, 4, 'x y'))
+only only None ('only',)
+b (line 3) b 3
+q 9
+TypeError bad operand type for unary -: 'NoneType'
+TypeError bad operand type for unary ~: 'NoneType'
+TypeError bad operand type for unary -: 'str'
+TypeError bad operand type for unary ~: 'str'
+-1.5
+TypeError bad operand type for unary ~: 'float'
+TypeError bad operand type for unary -: 'list'
+TypeError bad operand type for unary ~: 'list'
+-7
+-8
+-1180591620717411303424
+-1180591620717411303425

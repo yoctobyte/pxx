@@ -391,8 +391,9 @@ its recipe and the table are in `test/esp_board_list_sort_ceiling.npy`.
 
 ### exec and eval
 
-`exec` and `eval` run Nil Python source at run time, and accept less than the
-compiler does. These five rows are where that goes wrong.
+`exec`, `eval` and `compile` run Python source at run time through an
+interpreter that is linked into a program that uses them. See
+[Nil Python](../targets/nil-python.md) for what it leaves out.
 
 **Nil Python: a method reached from `exec` takes the type of its one compiled
 call, and a float passed to an integer parameter is silently truncated.** When
@@ -418,70 +419,6 @@ annotation such as `x: float` gives it a type by hand: it stops the
 truncation, but a string still raises `TypeError`. Re-measured on 2026-09-29
 with the compiler built at `f499d25ded` (`81c16b5e3461`) on x86-64 and aarch64:
 the same as v451, and the `object` annotation still works.
-
-**Nil Python: `exec` publishes a def only when it is named `__body__`.**
-After `exec("def f():\n    return 42\n", {}, ns)`, `ns` is empty, and
-`ns["f"]` raises `KeyError: 'f'`. The message names your key, so it reads as
-a wrong lookup, while the cause is that `exec` did not store the def. Only a
-def named `__body__` lands in `ns`; `helper`, `f` and `__b__` do not. A
-variable assigned at the top of the executed source is stored:
-`exec("def helper(x):\n    return x + 1\nresult = helper(41)\n", {}, ns)`
-gives `ns["result"] == 42`. **Workaround:** name the def `__body__`, or
-assign the value you need to a variable in the executed source. Measured on
-2026-09-29 on x86-64 with v450 (`c19cc2d531e4`) and the compiler built at
-`1763b6232b` (`70e57d59b777`), which behave the same.
-
-**Nil Python on i386, arm32 and riscv32: `exec` code calling a method with
-annotated parameters passes wrong values.** With `def greet(self, name: str,
-n: int, flag: bool)`, the call `p.greet('x', 3, True)` made from source run by
-`exec` prints `hi  12884901888 True` on i386 (an empty string, and 3 moved up
-32 bits) and `hi x 12884901888 False` on arm32 and riscv32, with no message;
-x86-64 and aarch64 print `hi x 3 True`, as CPython does. A parameter without
-an annotation is affected the same way once the compiler has given it a type
-from its compiled calls (see the row above on a method reached from `exec`):
-after `p.plain("y", 4, False)` in the program, the `exec` call prints `hi
-12884901888 True` on i386 and stops with SIGSEGV on arm32. Without any
-compiled call, or annotated as `object`, it gets the right values. Measured on
-2026-09-29 with v450 (`c19cc2d531e4`) and v451 (`d9b7226769cc`), which behave
-the same, under QEMU user mode. Wrong in v441 to v451. Fixed after v451
-(`191239f538`, in no pin yet): with the compiler built at `f499d25ded`
-(`81c16b5e3461`), on i386, arm32 and riscv32, such a call raises a
-`TypeError` that the caller can catch (`reflected call to greet is refused:
-parameter 1 ... is not 64-bit, so the arguments would be misaligned ...`)
-instead of passing wrong values, for the annotated method and for the
-unannotated one alike; x86-64 and aarch64 still print `hi x 3 True`.
-**Workaround:** on a 32-bit target, annotate the parameters of a method that
-`exec` code calls as `object` (`name: object, n: object, flag: object`);
-measured on i386, arm32 and riscv32 with v451, and with the compiler built at
-`f499d25ded`, where it gives the right values too.
-
-**Nil Python: the parameters of an `exec`'d `__body__` read `None`.** A
-`__body__` defined by `exec` and called from the program does not receive its
-arguments: every parameter reads `None`, with no message. After
-`exec("def __body__(s):\n    return s\n", {}, ns)`, `ns["__body__"]("ab")`
-returns `None` (CPython `'ab'`); with two parameters, `[a, b]` is
-`[None, None]` for `(1, "x")`; `n + 1` gives `1` for `41` (CPython `42`); and
-`int(s)` gives `0` for `"ab"` instead of raising `ValueError`. A def nested
-inside `__body__` and returned from it does receive its argument. Measured on
-2026-09-29 on x86-64 with v450 (`c19cc2d531e4`) and the compiler built at
-`1763b6232b` (`70e57d59b777`), which behave the same. **Workaround:** give
-`__body__` no parameters and return a nested def that takes them, or pass
-values in through a variable in the `exec` globals.
-
-**Nil Python: `raise` inside `exec`'d code stops the program, while a
-builtin's error there can be caught.** `raise ValueError('bad')` in source run
-by `exec` prints `pyeval: ValueError: bad` on standard output and exits with
-status 1; an `except ValueError` around the call never runs. That `raise` is
-not yet catchable there is by design for now: making it catchable is a later
-step, as the comment on the `raise` handler in `compiler/builtin/pyeval.pas`
-says. A `try` inside the executed source is not accepted either (`pyeval:
-unexpected token in expression: ":"`). An error that a builtin raises is an
-ordinary exception, and the caller's `except` catches it: `int('ab')` gives
-`ValueError` in a `__body__` and in a def nested in it, and `[1][5]` gives
-`IndexError` in a `__body__`. Measured on 2026-09-29 on x86-64 with v450 (`c19cc2d531e4`) and
-the compiler built at `1763b6232b` (`70e57d59b777`), which behave the same.
-**Workaround:** test the condition in the executed code with an `if` and
-return a value the caller checks (such as `-1`), instead of raising.
 
 ## Memory leaks
 

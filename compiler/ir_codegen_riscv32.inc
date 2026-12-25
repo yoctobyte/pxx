@@ -6704,10 +6704,25 @@ begin
   EmitRv32JumpToLabel(lblId, fixCount);
 end;
 
-procedure Rv32BranchIsland(var fixCount: Integer);
+function Rv32LongReturn(node: Integer): Boolean;
+{ A return out of the middle carries the whole epilogue: the release of a
+  hundred locals is over 4 KB in one statement, further than any branch pending
+  across it reaches. }
+var i, n: Integer;
+begin
+  Result := False;
+  if (IRKind[node] <> IR_TERMINATE) or (CurProc < 0) then Exit;
+  n := 0;
+  for i := Procs[CurProc].ScopeBase to SymCount - 1 do
+    if SymReleasedAtScopeExit(i) then Inc(n);
+  Result := n > 50;
+end;
+
+procedure Rv32BranchIsland(var fixCount: Integer; now: Boolean);
 { At a statement boundary: drop pending branches whose label is placed, and if
   the oldest still waiting is RV32_ISLAND_AGE bytes back, give every one older
-  than half that a veneer in an island the straight-line code jumps over. }
+  than half that a veneer in an island the straight-line code jumps over. now:
+  all of them, whatever their age (Rv32LongReturn). }
 var k, n, f, oldest, over, w, veneer, base: Integer;
 begin
   n := 0; oldest := CodeLen;
@@ -6721,19 +6736,19 @@ begin
     end;
   end;
   Rv32PendBrCount := n;
-  if (n = 0) or (CodeLen - oldest < RV32_ISLAND_AGE) then Exit;
+  if (n = 0) or (CodeLen - oldest < RV32_ISLAND_AGE) and not now then Exit;
   if (RvcHoldDepth > 0) or (CodeLen < RvcHoldUntil) then Exit;
   base := CodeLen;
   over := 4;
   for k := 0 to n - 1 do
-    if base - LabelFixupPos[Rv32PendBr[k]] >= RV32_ISLAND_AGE div 2 then
+    if now or (base - LabelFixupPos[Rv32PendBr[k]] >= RV32_ISLAND_AGE div 2) then
       over := over + Rv32JumpSlotBytes(LabelFixupTarget[Rv32PendBr[k]], CodeLen);
   EmitI32(EncodeRISCVJAL(reg_zero, over));
   n := 0;
   for k := 0 to Rv32PendBrCount - 1 do
   begin
     f := Rv32PendBr[k];
-    if base - LabelFixupPos[f] >= RV32_ISLAND_AGE div 2 then
+    if now or (base - LabelFixupPos[f] >= RV32_ISLAND_AGE div 2) then
     begin
       veneer := CodeLen;
       EmitRv32JumpToLabel(LabelFixupTarget[f], fixCount);
@@ -6884,7 +6899,7 @@ begin
   for i := 0 to IRCount - 1 do
   begin
     if Rv32PendBrCount > 0 then
-      Rv32BranchIsland(LabelFixupCount);
+      Rv32BranchIsland(LabelFixupCount, Rv32LongReturn(i));
     case IRKind[i] of
       IR_LABEL:
         begin
