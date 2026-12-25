@@ -7016,6 +7016,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n67_13 | diff -u test/test_nilpy_small_whole_powers.expected -
 	./$(COMPILER) test/test_nilpy_typed_operands_that_do_not_go_together.npy $(TESTTMP)/test_nilpy_n67_14
 	$(TESTTMP)/test_nilpy_n67_14 | diff -u test/test_nilpy_typed_operands_that_do_not_go_together.expected -
+	./$(COMPILER) test/test_nilpy_views_follow_their_dict.npy $(TESTTMP)/test_nilpy_n68_0
+	$(TESTTMP)/test_nilpy_n68_0 | diff -u test/test_nilpy_views_follow_their_dict.expected -
+	./$(COMPILER) test/test_nilpy_entries_leave_a_dict_or_a_set_in_any_order.npy $(TESTTMP)/test_nilpy_n68_1
+	$(TESTTMP)/test_nilpy_n68_1 | diff -u test/test_nilpy_entries_leave_a_dict_or_a_set_in_any_order.expected -
+	./$(COMPILER) test/test_nilpy_zip_of_one_or_none.npy $(TESTTMP)/test_nilpy_n68_2
+	$(TESTTMP)/test_nilpy_n68_2 | diff -u test/test_nilpy_zip_of_one_or_none.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

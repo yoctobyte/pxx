@@ -1,0 +1,44 @@
+import random
+from collections import OrderedDict, defaultdict, Counter
+d = {"a": 1, "b": 2}
+k, v, i = d.keys(), d.values(), d.items()
+class T:
+    def __init__(self): self.t = {}; self.names = self.t.keys(); self.all = self.t.items()
+    def add(self, n): self.t[n] = len(self.t); return self
+t = T(); t.add("x").add("y"); print(t.names, len(t.names), "y" in t.names, list(t.all), ("y", 1) in t.all)
+d["c"] = 3; print(k, v, i, len(k), "c" in k, 3 in v, ("c", 3) in i)
+d["a"] = 10; print(k, v, i)
+del d["b"]; print(k, v, i, list(k), sorted(v), [x for x in k], sorted({p for p in i}))
+d.update(z=1, y=2); print(k, v, sum(v), max(k))
+print(sorted(k & {"a", "z"}), sorted(k | {"q"}), k == {"a", "c", "z", "y"}, sorted(k - {"a"}), set(k) == k)
+d.pop("z"); d.popitem(); d.setdefault("n", []).append(5); print(i, v)
+c = d.copy(); c["zz"] = 1; print(k, len(c.keys()))
+d.clear(); print(k, v, i, len(i), bool(k)); d["new"] = 1; print(k, v, i)
+def f():
+    e = {1: 2}; return e.keys(), e.items()
+a, b = f(); print(a, b)
+dd = defaultdict(int); w = dd.items(); dd["q"] += 1; dd["q"] += 1; dd["r"]; print(w)
+cn = Counter(); cv = cn.values(); cn.update("hello"); print(cv, sum(cv))
+random.seed(4); m = {}; ks, vs, its = m.keys(), m.values(), m.items()
+for s in range(4000):
+    x = random.randrange(40)
+    if random.random() < 0.55: m[x] = s
+    else: m.pop(x, None)
+    if s % 7 == 0:
+        assert list(ks) == list(m) and list(vs) == [m[q] for q in m] and list(its) == [(q, m[q]) for q in m]
+        assert (x in ks) == (x in m)
+        for p, q in its: assert m[p] == q
+print(len(ks), ks == set(m))
+dq = {i: str(i) for i in range(50)}
+def one():
+    n = 0
+    for k in dq.keys(): n += k
+    for a, b in dq.items(): n += a
+    x = dq.values(); n += len(x)
+    e = {"a": [1, 2]}; y = e.items(); e["b"] = [3]; e["a"] = [4]; del e["a"]; n += len(y)
+    z = {}; z["self"] = z.keys(); z.clear()
+    return n
+def rss2(): return int(open("/proc/self/statm").read().split()[1])
+one(); r = rss2()
+for i in range(20000): one()
+print(rss2() - r < 60)

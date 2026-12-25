@@ -522,5 +522,4 @@ procedure PyNoteHdr(pi, defTok: Integer); forward;
 function PyHdrTokText(i: Integer): AnsiString; forward;
 function PyDefAtHasYield(defTok: Integer): Boolean; forward;
 function PyAssignsHere(i: Integer): Boolean; forward;
-function PyClassErrCallNode(const procName: AnsiString; ci: Integer): Integer; forward;
 function PyNoSubscriptTk(tk: TTypeKind): Boolean; forward;

@@ -1,0 +1,89 @@
+import random
+from collections import OrderedDict
+random.seed(3)
+class K:
+    def __init__(self, n): self.n = n
+    def __hash__(self): return self.n % 7
+    def __eq__(self, o): return isinstance(o, K) and self.n == o.n
+class Log:
+    def __init__(self, n, out): self.n = n; self.out = out
+    def __del__(self): self.out.append(self.n)
+def check(d, m):
+    # m: a list of [k, v] pairs, the slow way
+    assert len(d) == len(m), (len(d), len(m))
+    assert list(d) == [k for k, v in m]
+    assert list(d.values()) == [v for k, v in m]
+    assert list(d.items()) == [(k, v) for k, v in m]
+def fuzzd(steps, keys, mk, seed):
+    random.seed(seed)
+    d = OrderedDict(); m = []
+    for s in range(steps):
+        op = random.randrange(100)
+        k = mk(random.randrange(keys))
+        at = next((i for i, p in enumerate(m) if p[0] == k), -1)
+        assert (k in d) == (at >= 0)
+        if op < 45:
+            d[k] = s
+            if at < 0: m.append([k, s])
+            else: m[at][1] = s
+        elif op < 70:
+            r = d.pop(k, None)
+            if at >= 0: assert r == m.pop(at)[1]
+            else: assert r is None
+        elif op < 78 and m:
+            a, b = d.popitem(); assert [a, b] == m.pop()
+        elif op < 86 and m:
+            a, b = d.popitem(last=False); assert [a, b] == m.pop(0)
+        elif op < 90 and at >= 0:
+            d.move_to_end(k); m.append(m.pop(at))
+        elif op < 92 and at >= 0:
+            d.move_to_end(k, last=False); m.insert(0, m.pop(at))
+        elif op < 93 and s % 5 == 0:
+            d.clear(); m = []
+        elif op < 96:
+            e = d.copy(); assert e == d; check(e, m); d = e
+        else: assert d.get(k, -1) == (m[at][1] if at >= 0 else -1)
+        if s % 10 == 0: check(d, m)
+    check(d, m)
+    return len(d)
+print(fuzzd(6000, 12, int, 1), fuzzd(6000, 200, str, 2), fuzzd(3000, 30, K, 3), fuzzd(5000, 60, lambda n: (n, "x"), 4), fuzzd(4000, 25, lambda n: n / 2, 5))
+out = []
+d = {i: Log(i, out) for i in range(5)}
+del d[2]; d[1] = None; print(out)
+d.clear(); print(out, d, d == {})
+d = {}
+for i in range(20000): d[i] = i; d.pop(i - 3, None)
+print(d, len(d))
+q = {i: str(i) for i in range(10)}
+for k in list(q):
+    if k % 2: del q[k]
+print(q, q == {0: "0", 2: "2", 4: "4", 6: "6", 8: "8"}, sorted(q, reverse=True), max(q), {**q, 1: "a"}, q | {3: 3})
+q[1] = "back"; print(q, list(reversed(q)))
+class O: pass
+o = O(); o.a = 1; o.b = 2; o.c = 3; del o.b; print(vars(o), o.__dict__, [x for x in dir(o) if x[0] != "_"]); o.b = 4; print(vars(o))
+try: {}.popitem()
+except KeyError as e: print(e)
+import random
+def fuzz(steps, keys, mk, seed):
+    random.seed(seed); s = set(); m = {}
+    for i in range(steps):
+        op = random.randrange(100); k = mk(random.randrange(keys))
+        if op < 60 and len(m) < keys // 2 or op < 35: s.add(k); m[k] = 1
+        elif op < 65: s.discard(k); m.pop(k, None)
+        elif op < 80 and k in m: s.remove(k); del m[k]
+        elif op < 82 and m:
+            x = s.pop(); assert x in m; del m[x]
+        assert (k in s) == (k in m) and len(s) == len(m)
+        if i % 500 == 0: assert sorted(s) == sorted(m), i; assert s == set(m)
+    return len(s) > 256
+print(fuzz(8000, 1500, int, 1), fuzz(8000, 1200, str, 2), fuzz(5000, 900, lambda n: (n, "x"), 3), fuzz(3000, 40, int, 4))
+s = {1, 2, 3, 4}; s.remove(2); print(s); s.discard(9); print(s)
+try: s.remove(9)
+except KeyError as e: print("KeyError", e)
+
+import time
+t = time.time()
+d = {i: i for i in range(100000)}; s = set(range(100000))
+for i in range(0, 60000, 2): del d[i]; s.remove(i)
+while len(d) > 50000: d.popitem()
+print(len(d), len(s), time.time() - t < 10)

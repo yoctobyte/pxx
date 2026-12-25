@@ -7310,6 +7310,21 @@ begin
     if kw >= 0 then Dec(nArg);
     cls := meth and (i - 2 >= lo) and (PyNcIs(i - 2, 'set') or PyNcIs(i - 2, 'frozenset')) and
            ((i - 3 < lo) or (Tokens[i - 3].Kind <> tkDot));
+    if (nm = 'zip') and not star and (kw < 0) and (nArg = 1) then
+    begin
+      { `zip(a)` and `zip()`: zip(*[a]) }
+      line := Tokens[i].Line;
+      z := c;
+      if Tokens[z - 1].Kind = tkComma then begin RemoveTokens(z - 1, 1); Dec(z); end;
+      PyTbInit(b);
+      PyTbAdd(b, tkRBrack, '', line);
+      PyTbInsert(z, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkStar, '', line);
+      PyTbAdd(b, tkLBrack, '', line);
+      PyTbInsert(i + 2, b);
+      Continue;
+    end;
     if not star and not (cls and (nArg > 1)) and not (meth and ((nArg > 3) or (nArg > 1) and (Pos('update', nm) > 0))) then
       Continue;
     if meth then

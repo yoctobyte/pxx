@@ -61,6 +61,7 @@ const
   PYSEQ_SET   = 2;
   PYSEQ_FROZENSET = 3;   { a frozenset: the same value as a set, its own kind because repr, type() and isinstance all SHOW the difference }
   { d.keys(), d.values(), d.items(): the entries of the moment they were asked for }
+  PYDICT_HOLE = -1;   { the tag of a removed key, see TPyDict.FTop }
   PYSEQ_KEYS = 4;
   PYSEQ_VALUES = 5;
   PYSEQ_ITEMS = 6;
@@ -563,6 +564,20 @@ type
     function elements: TPyList;
     function total: Variant;
     function subtract(const v: Variant): Variant;
+    { A removed entry leaves a HOLE: its key's slot has the tag PYDICT_HOLE and
+      the rest stay where they are, so `del d[k]` costs the same in a dict of
+      any size (it moved every later entry and hashed all keys again: 17 ms in
+      one of 100000). FLen counts the live entries, FTop the slots in use; the
+      last of those is always live. The first live one is at FHead or later.
+      FFill: the slots of the index that are not empty, left ones included.
+      A walk over the slots goes to FTop and skips the holes. }
+    FTop: Integer;
+    FHead: Integer;
+    FFill: Integer;
+    { The keys(), values() and items() that somebody may still hold: a TPyList of
+      them, or nothing. Every change of the dict goes to them as well, and one
+      that only this list holds is dropped then. }
+    FViews: Variant;
     property Items[const k: Variant]: Variant read fetch write store; default;
   end;
 
@@ -7089,8 +7104,9 @@ begin
   end;
   dyn := PyDynAttrs(Pointer(o));
   if dyn <> nil then
-    for i := 0 to dyn.FLen - 1 do
+    for i := 0 to dyn.FTop - 1 do
     begin
+      if PPyVarRec(NativeInt(dyn.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
       cv := PVariant(NativeInt(dyn.FKeys) + i * 16)^;
       if pyvartag(cv) in [5, 6] then
       begin
@@ -8491,8 +8507,9 @@ begin
   if PyClsAttrAddrStore <> nil then
   begin
     pre := PyDynAttrKey(Pointer(c), '');
-    for i := 0 to PyClsAttrAddrStore.FLen - 1 do
+    for i := 0 to PyClsAttrAddrStore.FTop - 1 do
     begin
+      if PPyVarRec(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
       k := PVariant(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^;
       if Copy(k, 1, Length(pre)) <> pre then Continue;
       k := Copy(k, Length(pre) + 1, Length(k));
@@ -10069,8 +10086,9 @@ begin
     if PyClsAttrAddrStore <> nil then
     begin
       pre := PyDynAttrKey(Pointer(c), '');
-      for i := 0 to PyClsAttrAddrStore.FLen - 1 do
+      for i := 0 to PyClsAttrAddrStore.FTop - 1 do
       begin
+        if PPyVarRec(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
         k := PVariant(NativeInt(PyClsAttrAddrStore.FKeys) + i * 16)^;
         if Copy(k, 1, Length(pre)) = pre then PyDirName(d, Copy(k, Length(pre) + 1, Length(k)));
       end;
@@ -10116,8 +10134,9 @@ begin
       PyDirClass(d, GetInstanceRTTI(Pointer(o)));
       vv := pyobj_vars(o);
       vd := TPyDict(pyvarobj(vv));
-      for i := 0 to vd.FLen - 1 do
+      for i := 0 to vd.FTop - 1 do
       begin
+        if PPyVarRec(NativeInt(vd.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
         k := PVariant(NativeInt(vd.FKeys) + i * 16)^;
         PyDirName(d, k);
       end;
@@ -10167,8 +10186,9 @@ begin
     end
   else PyDirWords(d, '__call__ __name__ __qualname__');
   Result := TPyList.Create;
-  for i := 0 to d.FLen - 1 do
-    Result.append(PVariant(NativeInt(d.FKeys) + i * 16)^);
+  for i := 0 to d.FTop - 1 do
+    if PPyVarRec(NativeInt(d.FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      Result.append(PVariant(NativeInt(d.FKeys) + i * 16)^);
   PXXObjRelease(Pointer(d));
   Result.sort;
 end;
@@ -10702,6 +10722,49 @@ begin
   p[1] := p[1] - 1;
 end;
 
+procedure PySetDrop(l: TPyList; i: Integer);
+{ Take element i out of a set. In a large one the last element comes in its
+  place: moving the rest up and counting the whole index down took 3 ms in a set
+  of 100000. A small set keeps its order, which is what it prints in. }
+var p: PInteger; last, pos, at: Integer; e, m: PPyVarRec; old: TPyVarRec;
+
+  function PosOf(k: Integer): Integer;
+  begin
+    Result := Integer(PyVarHashKey(PPyVarRec(NativeInt(l.FItems) + k * 16)) and NativeUInt(p[0] - 1));
+    while (p[PYIDX_HDR + Result] <> k) and (p[PYIDX_HDR + Result] <> -1) do
+      Result := (Result + 1) and (p[0] - 1);
+    if p[PYIDX_HDR + Result] <> k then Result := -1;
+  end;
+
+begin
+  last := l.FLen - 1;
+  p := l.FIdx;
+  pos := -1;
+  at := -1;
+  if (last >= 256) and (i < last) and (p <> nil) then
+    if p[1] = l.FLen then
+    begin
+      pos := PosOf(i);
+      at := PosOf(last);
+    end;
+  if (pos < 0) or (at < 0) then
+  begin
+    l.pop_at(i);
+    Exit;
+  end;
+  p[PYIDX_HDR + pos] := -2;
+  p[PYIDX_HDR + at] := i;
+  p[1] := last;
+  e := PPyVarRec(NativeInt(l.FItems) + i * 16);
+  m := PPyVarRec(NativeInt(l.FItems) + last * 16);
+  old := e^;
+  e^ := m^;
+  m^.VType := 0;
+  m^.Payload := 0;
+  l.FLen := last;
+  PyVarSlotClear(@old);
+end;
+
 { index() of list, tuple and deque: the first of FItems[base .. base+n-1]
   that equals v, between two bounds that count from the end when negative }
 function PySeqIndex(l: TPyList; base, n: Integer; const v: Variant; start, stop: Int64;
@@ -10741,7 +10804,7 @@ begin
     i := PySetFindLax(Self, PPyVarRec(@v));
     if i >= 0 then
     begin
-      pop_at(i);
+      PySetDrop(Self, i);
       Exit;
     end;
     PyKeyError(v);
@@ -11907,7 +11970,8 @@ var i: Integer;
 begin
   if Self = nil then Exit;
   i := PySetFindLax(Self, PPyVarRec(@v));
-  if i >= 0 then pop_at(i);
+  if i >= 0 then
+    if (FKind = PYSEQ_SET) or (FKind = PYSEQ_FROZENSET) then PySetDrop(Self, i) else pop_at(i);
 end;
 
 { Python `in` over a list/set-as-list. Same-tag equality only: ints/bools/
@@ -13015,6 +13079,11 @@ begin
   FVals := nil;
   FHash := nil;
   FHashCap := 0;
+  FTop := 0;
+  FHead := 0;
+  FFill := 0;
+  PPyVarRec(@FViews)^.VType := 0;
+  PPyVarRec(@FViews)^.Payload := 0;
 end;
 
 function TPyDict.count: Integer;
@@ -13027,32 +13096,57 @@ begin
   Result := d.FLen;
 end;
 
+{ The number of references to a runtime object }
+function PXXObjRefs(p: Pointer): Int64;
+begin
+  Result := PNativeInt(Int64(NativeInt(p)) - PXX_HDR_SIZE + PXX_HDR_RC)^;
+end;
+
+procedure PyListPushVar(l: TPyList; v: PPyVarRec);
+begin
+  PyListGrow(l, l.FLen + 1);
+  PyVarSlotInit(PPyVarRec(NativeInt(l.FItems) + l.FLen * 16), v);
+  l.FLen := l.FLen + 1;
+end;
+
 procedure PyDictRehash(d: TPyDict; newHashCap: Integer); forward;
 
 procedure PyDictGrow(d: TPyDict; need: Integer);
+{ Room for need live entries and one slot more; the holes go. }
 var
-  newCap, k, hashCap: Integer;
+  newCap, k, n, hashCap: Integer;
   newKeys, newVals: Pointer;
   src, dst: PPyVarRec;
 begin
-  if need <= d.FCap then Exit;
-  newCap := d.FCap * 2;
+  newCap := d.FCap;
+  { a quarter free after the holes are gone: the same storage will do }
+  if need > newCap - newCap div 4 then newCap := newCap * 2;
   if newCap < 8 then newCap := 8;
   if newCap < need then newCap := need;
+  if (newCap = d.FCap) and (d.FTop = d.FLen) and (d.FTop < newCap) then
+  begin
+    PyDictRehash(d, d.FHashCap);     { only the index had filled up }
+    Exit;
+  end;
   GetMem(newKeys, newCap * 16);
   GetMem(newVals, newCap * 16);
-  for k := 0 to d.FLen - 1 do
+  n := 0;
+  for k := 0 to d.FTop - 1 do
   begin
     src := PPyVarRec(NativeInt(d.FKeys) + k * 16);
-    dst := PPyVarRec(NativeInt(newKeys) + k * 16);
-    dst^.VType := src^.VType;
-    dst^.Payload := src^.Payload;
-    src := PPyVarRec(NativeInt(d.FVals) + k * 16);
-    dst := PPyVarRec(NativeInt(newVals) + k * 16);
-    dst^.VType := src^.VType;
-    dst^.Payload := src^.Payload;
+    if src^.VType <> PYDICT_HOLE then
+    begin
+      dst := PPyVarRec(NativeInt(newKeys) + n * 16);
+      dst^.VType := src^.VType;
+      dst^.Payload := src^.Payload;
+      src := PPyVarRec(NativeInt(d.FVals) + k * 16);
+      dst := PPyVarRec(NativeInt(newVals) + n * 16);
+      dst^.VType := src^.VType;
+      dst^.Payload := src^.Payload;
+      n := n + 1;
+    end;
   end;
-  for k := d.FLen to newCap - 1 do
+  for k := n to newCap - 1 do
   begin
     dst := PPyVarRec(NativeInt(newKeys) + k * 16);
     dst^.VType := 0; dst^.Payload := 0;
@@ -13064,6 +13158,8 @@ begin
   d.FKeys := newKeys;
   d.FVals := newVals;
   d.FCap := newCap;
+  d.FTop := n;
+  d.FHead := 0;
   { Rebuild the hash index at ~2x capacity (load factor <= 0.5), power of two so
     indexof's `and (FHashCap-1)` masks correctly. Reinserts the FLen live keys. }
   hashCap := 16;
@@ -13125,6 +13221,7 @@ begin
     if PyFloatHash(PPyDouble(@p^.Payload)^, n) then h := NativeUInt(n)
     else h := NativeUInt(p^.Payload);
   end
+  else if p^.VType = 0 then h := NativeUInt(PY_HASH_NONE)
   else if p^.VType = 8193 then
     h := NativeUInt(PyBigHash(p))
   else if p^.VType = 6 then
@@ -13243,14 +13340,19 @@ begin
   while True do
   begin
     slotp := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4);
-    if slotp^ < 0 then begin slotp^ := keyIdx; Exit; end;
+    if slotp^ < 0 then
+    begin
+      if slotp^ = -1 then d.FFill := d.FFill + 1;   { -2: of an entry that is gone }
+      slotp^ := keyIdx;
+      Exit;
+    end;
     pos := (pos + 1) and mask;
   end;
 end;
 
 procedure PyDictRehash(d: TPyDict; newHashCap: Integer);
 { (Re)build the hash index at newHashCap (a power of two) from the current
-  FKeys/FLen. Called after a grow or a remove-shift changes the layout. }
+  FKeys/FTop. Called after a grow changes the layout. }
 var i: Integer;
 begin
   if d.FHash <> nil then FreeMem(d.FHash);
@@ -13258,8 +13360,9 @@ begin
   GetMem(d.FHash, newHashCap * 4);
   for i := 0 to newHashCap - 1 do
     PInteger(NativeInt(d.FHash) + i * 4)^ := -1;
-  for i := 0 to d.FLen - 1 do
-    PyDictHashPut(d, i);
+  d.FFill := 0;
+  for i := 0 to d.FTop - 1 do
+    if PPyVarRec(NativeInt(d.FKeys) + i * 16)^.VType <> PYDICT_HOLE then PyDictHashPut(d, i);
 end;
 
 function PromoBits(const v: Variant; var neg: Boolean): AnsiString;
@@ -13281,6 +13384,7 @@ end;
   equal. A factor of 2**k is a rotation of the 61 bits by k. }
 const
   PY_HASH_P = Int64($1FFFFFFFFFFFFFFF);
+  PY_HASH_NONE = Int64($FCA86420);       { hash(None), CPython's number }
 
 function PyIntHash(v: Int64): Int64;
 begin
@@ -13355,7 +13459,7 @@ begin
   case PPyVarRec(@v)^.VType of
     0:
       begin
-        pyhash_v := $FCA86420;
+        pyhash_v := PY_HASH_NONE;
         Exit;
       end;
     1, 2, 4:
@@ -13553,7 +13657,7 @@ begin
   begin
     { defensive linear fallback — store() always builds the index, so this only
       runs if a dict somehow held entries with no index }
-    for i := 0 to FLen - 1 do
+    for i := 0 to FTop - 1 do
       if PyVarEq(PPyVarRec(NativeInt(FKeys) + i * 16), q) then
       begin Result := i; Exit; end;
     Exit;
@@ -13563,9 +13667,12 @@ begin
   while True do
   begin
     idx := PInteger(NativeInt(FHash) + NativeInt(pos) * 4)^;
-    if idx < 0 then Exit;   { empty slot -> key absent }
-    if PyVarEq(PPyVarRec(NativeInt(FKeys) + idx * 16), q) then
-    begin Result := idx; Exit; end;
+    if idx >= 0 then
+    begin
+      if PyVarEq(PPyVarRec(NativeInt(FKeys) + idx * 16), q) then
+      begin Result := idx; Exit; end;
+    end
+    else if idx = -1 then Exit;   { empty slot -> key absent }
     pos := (pos + 1) and mask;
   end;
 end;
@@ -13630,16 +13737,105 @@ begin
   PyVarSlotInit(dst, src);
 end;
 
+procedure PyListPushPair(l: TPyList; k, v: PPyVarRec); forward;
+
+{ The views of d that somebody else holds too, the others dropped; nil: none }
+function PyDictViews(d: TPyDict): TPyList;
+var l: TPyList; i: Integer; p: Pointer;
+begin
+  l := TPyList(Pointer(NativeInt(PPyVarRec(@d.FViews)^.Payload)));
+  for i := l.FLen - 1 downto 0 do
+  begin
+    p := Pointer(NativeInt(PPyVarRec(NativeInt(l.FItems) + i * 16)^.Payload));
+    if PXXObjRefs(p) <= 1 then l.pop_at(i);
+  end;
+  Result := l;
+  if l.FLen = 0 then
+  begin
+    Result := nil;
+    PyVarSlotClear(PPyVarRec(@d.FViews));
+  end;
+end;
+
+procedure PyDictNoteView(d: TPyDict; view: TPyList);
+var l: TPyList; v: Variant;
+begin
+  l := nil;
+  if PPyVarRec(@d.FViews)^.VType <> 0 then l := PyDictViews(d);
+  if l = nil then
+  begin
+    l := TPyList.Create;
+    PPyVarRec(@d.FViews)^.VType := 7;
+    PPyVarRec(@d.FViews)^.Payload := Int64(NativeInt(Pointer(l)));
+  end;
+  PPyVarRec(@v)^.VType := 7;
+  PPyVarRec(@v)^.Payload := Int64(NativeInt(Pointer(view)));
+  l.append(v);
+  PPyVarRec(@v)^.VType := 0;
+  PPyVarRec(@v)^.Payload := 0;
+end;
+
+{ To the views of d: the entry at slot i is new (op 0), has another value (1) or
+  is about to go (2); op 3: all go. }
+procedure PyDictViewsTell(d: TPyDict; i, op: Integer);
+var vs, l, pair: TPyList; k, at: Integer; key, val: PPyVarRec;
+begin
+  vs := PyDictViews(d);
+  if vs = nil then Exit;
+  key := PPyVarRec(NativeInt(d.FKeys) + i * 16);
+  val := PPyVarRec(NativeInt(d.FVals) + i * 16);
+  at := 0;
+  if op in [1, 2] then
+    for k := 0 to i - 1 do
+      if PPyVarRec(NativeInt(d.FKeys) + k * 16)^.VType <> PYDICT_HOLE then at := at + 1;
+  for k := 0 to vs.FLen - 1 do
+  begin
+    l := TPyList(Pointer(NativeInt(PPyVarRec(NativeInt(vs.FItems) + k * 16)^.Payload)));
+    if op = 0 then
+    begin
+      if l.FKind = PYSEQ_ITEMS then PyListPushPair(l, key, val)
+      else if l.FKind = PYSEQ_KEYS then PyListPushVar(l, key)
+      else PyListPushVar(l, val);
+    end
+    else if op = 1 then
+    begin
+      if l.FKind = PYSEQ_VALUES then PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), val)
+      else if l.FKind = PYSEQ_ITEMS then
+      begin
+        { a tuple that was read keeps what it held }
+        pair := TPyList.Create;
+        PyListPushPair(pair, key, val);
+        if l.FIdx <> nil then PyListIdxDrop(l);
+        PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), PPyVarRec(pair.FItems));
+        PXXObjRelease(Pointer(pair));
+      end;
+    end
+    else if op = 2 then l.pop_at(at)
+    else
+    begin
+      if l.FIdx <> nil then PyListIdxDrop(l);
+      while l.FLen > 0 do
+      begin
+        l.FLen := l.FLen - 1;
+        PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + l.FLen * 16));
+      end;
+    end;
+  end;
+end;
+
 procedure TPyDict.store(const k: Variant; const v: Variant);
 var
+  fresh: Boolean;
   i: Integer;
   src, dst: PPyVarRec;
 begin
   i := indexof(k);
-  if i < 0 then
+  fresh := i < 0;
+  if fresh then
   begin
-    PyDictGrow(Self, FLen + 1);   { rebuilds the hash index if it grew }
-    i := FLen;
+    { rebuilds the hash index }
+    if (FTop >= FCap) or (FFill * 2 >= FHashCap) then PyDictGrow(Self, FLen + 1);
+    i := FTop;
     src := PPyVarRec(@k);
     dst := PPyVarRec(NativeInt(FKeys) + i * 16);
     PyVarSlotSet(dst, src);
@@ -13647,11 +13843,14 @@ begin
       slot is always free). FHashCap is 0 only for the never-grown empty dict,
       which cannot reach here — PyDictGrow(1) always allocates it. }
     PyDictHashPut(Self, i);
+    FTop := FTop + 1;
     FLen := FLen + 1;
   end;
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FVals) + i * 16);
   PyVarSlotSet(dst, src);
+  if PPyVarRec(@FViews)^.VType <> 0 then
+    if fresh then PyDictViewsTell(Self, i, 0) else PyDictViewsTell(Self, i, 1);
   if FIsVars then pydynattr_set_raw(pyvarobj(FDefFactory), pystr_of(k), v);
 end;
 
@@ -13705,45 +13904,67 @@ begin
   raise TypeError.Create('Nil Python: removing an entry of an object''s __dict__ is not supported; use `del o.name`');
 end;
 
+procedure PyDictDrop(d: TPyDict; i: Integer);
+{ Take the live entry at slot i out. }
+var mask, pos, nx: NativeUInt; ix: PInteger; key, val, p: PPyVarRec; oldK, oldV: TPyVarRec;
+begin
+  if PPyVarRec(@d.FViews)^.VType <> 0 then PyDictViewsTell(d, i, 2);
+  key := PPyVarRec(NativeInt(d.FKeys) + i * 16);
+  val := PPyVarRec(NativeInt(d.FVals) + i * 16);
+  if d.FHashCap > 0 then
+  begin
+    ix := PInteger(d.FHash);
+    mask := NativeUInt(d.FHashCap) - 1;
+    pos := PyVarHashKey(key) and mask;
+    while (ix[pos] <> i) and (ix[pos] <> -1) do pos := (pos + 1) and mask;
+    if ix[pos] = i then
+    begin
+      ix[pos] := -2;
+      { nothing behind it: neither this nor the left ones before it lead anywhere }
+      nx := (pos + 1) and mask;
+      if ix[nx] = -1 then
+        while ix[pos] = -2 do
+        begin
+          ix[pos] := -1;
+          d.FFill := d.FFill - 1;
+          pos := (pos - 1) and mask;
+        end;
+    end;
+  end;
+  { the entry is gone before what it held is released: that may run a __del__ }
+  oldK := key^;
+  oldV := val^;
+  key^.VType := PYDICT_HOLE;
+  key^.Payload := 0;
+  val^.VType := 0;
+  val^.Payload := 0;
+  d.FLen := d.FLen - 1;
+  if i = d.FTop - 1 then
+  begin
+    p := key;
+    while (d.FTop > 0) and (p^.VType = PYDICT_HOLE) do
+    begin
+      p^.VType := 0;
+      d.FTop := d.FTop - 1;
+      p := PPyVarRec(NativeInt(p) - 16);
+    end;
+    if d.FHead > d.FTop then d.FHead := d.FTop;
+  end
+  else if i <= d.FHead then
+    while PPyVarRec(NativeInt(d.FKeys) + d.FHead * 16)^.VType = PYDICT_HOLE do d.FHead := d.FHead + 1;
+  PyVarSlotClear(@oldK);
+  PyVarSlotClear(@oldV);
+end;
+
 function TPyDict.remove(const k: Variant): Variant;
 var
-  i, j: Integer;
-  src, dst: PPyVarRec;
+  i: Integer;
 begin
   Result := pynone;   { Python's in-place mutators return None }
   i := indexof(k);
   if i < 0 then PyKeyError(k);
   if FIsVars then PyVarsNoRemove;
-  { release the removed entry: the raw shift below overwrites its slots
-    without, so `del d[k]` and `d.pop(k)` leaked the key and value -- two
-    blocks per call for a list value, and the value was never freed }
-  PyVarSlotClear(PPyVarRec(NativeInt(FKeys) + i * 16));
-  PyVarSlotClear(PPyVarRec(NativeInt(FVals) + i * 16));
-  for j := i to FLen - 2 do
-  begin
-    src := PPyVarRec(NativeInt(FKeys) + (j + 1) * 16);
-    dst := PPyVarRec(NativeInt(FKeys) + j * 16);
-    dst^.VType := src^.VType;
-    dst^.Payload := src^.Payload;
-    src := PPyVarRec(NativeInt(FVals) + (j + 1) * 16);
-    dst := PPyVarRec(NativeInt(FVals) + j * 16);
-    dst^.VType := src^.VType;
-    dst^.Payload := src^.Payload;
-  end;
-  { the vacated top slot holds a raw copy of the entry that moved down; zero
-    it without a release, or the next store there (PyVarSlotSet) would
-    release a live entry }
-  if i < FLen - 1 then
-  begin
-    dst := PPyVarRec(NativeInt(FKeys) + (FLen - 1) * 16);
-    dst^.VType := 0; dst^.Payload := 0;
-    dst := PPyVarRec(NativeInt(FVals) + (FLen - 1) * 16);
-    dst^.VType := 0; dst^.Payload := 0;
-  end;
-  FLen := FLen - 1;
-  { the tail shift renumbered every entry after the hole, so the stored slot
-    indices are stale — rebuild the index from the new layout. }
-  if FHashCap > 0 then PyDictRehash(Self, FHashCap);
+  PyDictDrop(Self, i);
 end;
 
 procedure TPyDict.clear;
@@ -13756,12 +13977,15 @@ begin
     alone orphaned them (40 live per call of a function that filled a
     20-entry str->str dict and cleared it; PXX_ALLOC_CENSUS, 2026-09-27).
     TPyList.clear had the same shape. }
-  for k := 0 to Self.FLen - 1 do
+  if PPyVarRec(@Self.FViews)^.VType <> 0 then PyDictViewsTell(Self, 0, 3);
+  for k := 0 to Self.FTop - 1 do
   begin
     PyVarSlotClear(PPyVarRec(NativeInt(Self.FKeys) + k * 16));
     PyVarSlotClear(PPyVarRec(NativeInt(Self.FVals) + k * 16));
   end;
   Self.FLen := 0;
+  Self.FTop := 0;
+  Self.FHead := 0;
   PyDictRehash(Self, Self.FHashCap);
 end;
 
@@ -13794,27 +14018,14 @@ begin
 end;
 
 function TPyDict.popitem: TPyList;
-var ks, vs: TPyList; n: Integer; k: Variant;
 begin
-  ks := keylist;
-  if ks.count = 0 then
-  begin
-    { release BEFORE raising: the early exit leaks ks otherwise, and vs does
-      not exist yet on this path }
-    PXXObjRelease(Pointer(ks));
-    raise KeyError.Create('popitem(): dictionary is empty');
-  end;
-  vs := vallist;
-  n := ks.count - 1;                  { LIFO, matching CPython 3.7+ }
-  k := ks.at(n);
+  if FLen = 0 then raise KeyError.Create('popitem(): dictionary is empty');
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;            { popitem() yields a (key, value) TUPLE }
-  Result.append(k);
-  Result.append(vs.at(n));
-  remove(k);
-  { both snapshots are read-only temporaries here -- measured 656 bytes/call }
-  PXXObjRelease(Pointer(ks));
-  PXXObjRelease(Pointer(vs));
+  Result.append(PVariant(NativeInt(FKeys) + (FTop - 1) * 16)^);     { LIFO, matching CPython 3.7+ }
+  Result.append(PVariant(NativeInt(FVals) + (FTop - 1) * 16)^);
+  if FIsVars then PyVarsNoRemove;
+  PyDictDrop(Self, FTop - 1);
 end;
 
 { ONE path that builds the tuple, for either end: a body that returns only
@@ -13823,21 +14034,17 @@ end;
   for last=True made the result look borrowed -- two blocks per discarded
   call, measured 2026-10-03 on an LRU loop. }
 function TPyDict.popitem(last: Boolean): TPyList;
-var ks: TPyList; k: Variant;
+var i: Integer;
 begin
-  ks := keylist;
-  if ks.count = 0 then
-  begin
-    PXXObjRelease(Pointer(ks));
-    raise KeyError.Create('dictionary is empty');
-  end;
-  if last then k := ks.at(ks.count - 1) else k := ks.at(0);
-  PXXObjRelease(Pointer(ks));
+  if FLen = 0 then raise KeyError.Create('dictionary is empty');
+  if last then i := FTop - 1 else i := FHead;
+  while PPyVarRec(NativeInt(FKeys) + i * 16)^.VType = PYDICT_HOLE do Inc(i);
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
-  Result.append(k);
-  Result.append(fetch(k));
-  remove(k);
+  Result.append(PVariant(NativeInt(FKeys) + i * 16)^);
+  Result.append(PVariant(NativeInt(FVals) + i * 16)^);
+  if FIsVars then PyVarsNoRemove;
+  PyDictDrop(Self, i);
 end;
 
 function TPyDict.move_to_end(const k: Variant): Variant;
@@ -16678,87 +16885,72 @@ begin
   Result.update(src);
 end;
 
-function TPyDict.itemlist: TPyList;
-var r, pair, kl, vl: TPyList; i: Integer; pv: Variant;
+procedure PyListPushPair(l: TPyList; k, v: PPyVarRec);
+{ l.append((k, v)): the list takes the tuple's one reference over. }
+var pair: TPyList; dst: PPyVarRec;
 begin
-  r := TPyList.Create;
-  kl := keylist;
-  vl := vallist;
-  for i := 0 to kl.count - 1 do
-  begin
-    pair := TPyList.Create;
-    pair.FKind := PYSEQ_TUPLE;   { dict.items() yields (key, value) tuples }
-    pair.append(kl.at(i));
-    pair.append(vl.at(i));
-    PPyVarRec(@pv)^.VType := 7;
-    PPyVarRec(@pv)^.Payload := Int64(NativeInt(Pointer(pair)));
-    r.append(pv);
-    { pv is a RAW-written scratch box and must never own a reference: append ->
-      PyVarSlotSet already retains an object payload, so the result list takes
-      its own. Raw-clear it so no finalization of pv can release a pair the list
-      still holds, then drop the CONSTRUCTOR's rc=1 -- without that the pair
-      ends at rc>=2 against one real owner and can never reach zero.
-      Measured 2026-09-14: 200 bytes per entry, forever, CPython 0;
-      -dPXX_OBJTRACE showed rc climbing 1->2->3 and never returning. }
-    PPyVarRec(@pv)^.VType := 0;
-    PPyVarRec(@pv)^.Payload := 0;
-    PXXObjRelease(Pointer(pair));
-  end;
-  PXXObjRelease(Pointer(kl));
-  PXXObjRelease(Pointer(vl));
-  itemlist := r;
+  pair := TPyList.Create;
+  pair.FKind := PYSEQ_TUPLE;
+  pylist_reserve(pair, 2);
+  PyVarSlotInit(PPyVarRec(pair.FItems), k);
+  PyVarSlotInit(PPyVarRec(NativeInt(pair.FItems) + 16), v);
+  pair.FLen := 2;
+  PyListGrow(l, l.FLen + 1);
+  dst := PPyVarRec(NativeInt(l.FItems) + l.FLen * 16);
+  dst^.VType := 7;
+  dst^.Payload := Int64(NativeInt(Pointer(pair)));
+  l.FLen := l.FLen + 1;
+end;
+
+function TPyDict.itemlist: TPyList;
+var i: Integer;
+begin
+  Result := TPyList.Create;
+  pylist_reserve(Result, FLen);
+  for i := 0 to FTop - 1 do
+    if PPyVarRec(NativeInt(FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      PyListPushPair(Result, PPyVarRec(NativeInt(FKeys) + i * 16), PPyVarRec(NativeInt(FVals) + i * 16));
 end;
 
 function TPyDict.keylist: TPyList;
-var
-  i: Integer;
-  src, dst: PPyVarRec;
-  tmp: Variant;
+var i: Integer;
 begin
   Result := TPyList.Create;
-  for i := 0 to FLen - 1 do
-  begin
-    src := PPyVarRec(NativeInt(FKeys) + i * 16);
-    dst := PPyVarRec(@tmp);
-    PyVarSlotInit(dst, src);
-    Result.append(tmp);
-    PyVarSlotClear(dst);   { tmp is reused next pass -- drop this retain }
-  end;
+  pylist_reserve(Result, FLen);
+  for i := 0 to FTop - 1 do
+    if PPyVarRec(NativeInt(FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      Result.append(PVariant(NativeInt(FKeys) + i * 16)^);
 end;
 
 function TPyDict.vallist: TPyList;
-var
-  i: Integer;
-  src, dst: PPyVarRec;
-  tmp: Variant;
+var i: Integer;
 begin
   Result := TPyList.Create;
-  for i := 0 to FLen - 1 do
-  begin
-    src := PPyVarRec(NativeInt(FVals) + i * 16);
-    dst := PPyVarRec(@tmp);
-    PyVarSlotInit(dst, src);
-    Result.append(tmp);
-    PyVarSlotClear(dst);   { tmp is reused next pass -- drop this retain }
-  end;
+  pylist_reserve(Result, FLen);
+  for i := 0 to FTop - 1 do
+    if PPyVarRec(NativeInt(FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      Result.append(PVariant(NativeInt(FVals) + i * 16)^);
 end;
 
 function TPyDict.keyview: TPyList;
 begin
   Result := keylist;
   Result.FKind := PYSEQ_KEYS;
+  PyDictNoteView(Self, Result);
 end;
 
 function TPyDict.valview: TPyList;
 begin
   Result := vallist;
   Result.FKind := PYSEQ_VALUES;
+  PyDictNoteView(Self, Result);
 end;
 
 function TPyDict.itemview: TPyList;
 begin
   Result := itemlist;
   Result.FKind := PYSEQ_ITEMS;
+  PyDictNoteView(Self, Result);
 end;
 
 function pylist_eq_v(a: TPyList; const v: Variant): Boolean;
@@ -16874,7 +17066,7 @@ begin
   if d.FLen = 0 then Exit;
   if d.FHashCap = 0 then
   begin
-    for i := 0 to d.FLen - 1 do
+    for i := 0 to d.FTop - 1 do
       if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q) then
       begin Result := i; Exit; end;
     Exit;
@@ -16884,9 +17076,12 @@ begin
   while True do
   begin
     idx := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4)^;
-    if idx < 0 then Exit;              { empty slot -> key absent }
-    if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q) then
-    begin Result := idx; Exit; end;
+    if idx >= 0 then
+    begin
+      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q) then
+      begin Result := idx; Exit; end;
+    end
+    else if idx = -1 then Exit;        { empty slot -> key absent }
     pos := (pos + 1) and mask;
   end;
 end;
@@ -16901,8 +17096,9 @@ begin
   if a = b then begin Result := True; Exit; end;
   if (a = nil) or (b = nil) then Exit;
   if a.FLen <> b.FLen then Exit;
-  for i := 0 to a.FLen - 1 do
+  for i := 0 to a.FTop - 1 do
   begin
+    if PPyVarRec(NativeInt(a.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
     j := PyDictIndexOfPtr(b, PPyVarRec(NativeInt(a.FKeys) + i * 16));
     if j < 0 then Exit;
     if not PyVarEq(PPyVarRec(NativeInt(a.FVals) + i * 16),
@@ -27873,7 +28069,7 @@ begin
   if fk = 2 then
   begin
     d := TPyDict(objp);
-    for k := 0 to d.FLen - 1 do
+    for k := 0 to d.FTop - 1 do
     begin
       PyVarSlotClear(PPyVarRec(NativeInt(d.FKeys) + k * 16));
       PyVarSlotClear(PPyVarRec(NativeInt(d.FVals) + k * 16));
@@ -27888,6 +28084,8 @@ begin
     end;
     d.FKeys := nil; d.FVals := nil; d.FHash := nil;
     d.FLen := 0; d.FCap := 0; d.FHashCap := 0;
+    d.FTop := 0; d.FHead := 0; d.FFill := 0;
+    PyVarSlotClear(PPyVarRec(@d.FViews));
     Exit;
   end;
   if fk = 3 then
@@ -28088,12 +28286,13 @@ begin
   if o is TPyDict then
   begin
     d := TPyDict(objp);
-    for k := 0 to d.FLen - 1 do
+    for k := 0 to d.FTop - 1 do
     begin
       PXXGcVisitVar(Pointer(NativeInt(d.FKeys) + k * 16), mode);
       PXXGcVisitVar(Pointer(NativeInt(d.FVals) + k * 16), mode);
     end;
     if d.FHasFactory or d.FIsVars then PXXGcVisitVar(@d.FDefFactory, mode);
+    PXXGcVisitVar(@d.FViews, mode);
     Exit;
   end;
   if o is TPyBytes then
@@ -37584,8 +37783,9 @@ begin
   fin := #10;
   f := pynone;
   if kw <> nil then
-    for i := 0 to kw.FLen - 1 do
+    for i := 0 to kw.FTop - 1 do
     begin
+      if PPyVarRec(NativeInt(kw.FKeys) + i * 16)^.VType = PYDICT_HOLE then Continue;
       k := PVariant(NativeInt(kw.FKeys) + i * 16)^;
       v := PVariant(NativeInt(kw.FVals) + i * 16)^;
       t := pystr_of(k);

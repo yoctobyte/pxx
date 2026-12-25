@@ -1,0 +1,8 @@
+print(list(zip([1, 2])), list(zip()), list(zip("ab")), list(zip(range(3))))
+for x in zip([1, 2]): print(x)
+for (x,) in zip("ab"): print(x)
+def f(*a): return list(zip(*a))
+print(f([1, 2]), f(), f([1], [2]), dict(zip(["a"], [1])))
+
+print([y for y in zip({1: 2})], tuple(zip((i for i in range(2)))))
+z = zip([5]); print(next(z), type(z).__name__)

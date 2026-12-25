@@ -45,14 +45,17 @@ IDENT = re.compile(r'[A-Za-z_]\w*')
 # with pxx.
 #
 # Same MISS-not-false-alarm bias as the rest of this file, enforced twice:
-# anything under a {$ifdef} is skipped outright (this scanner does not evaluate
-# conditionals, so two forwards in mutually exclusive branches are not a
-# duplicate and reporting them would be a lie), and so is anything marked
+# lines are compared only when the conditions of one stand around both (this
+# scanner does not evaluate them, so two forwards in mutually exclusive branches
+# are not a duplicate and reporting them would be a lie), and skipped is a line
+# with a conditional of its own, and anything marked
 # `overload`, where a repeated NAME is the entire point.
 SIGN = re.compile(
     r'^\s*(?:function|procedure)\s+[A-Za-z_]\w*(.*?);\s*forward', re.I | re.S)
 COND_OPEN = re.compile(r'\{\$(ifdef|ifndef|ifopt|if)\b', re.I)
 COND_CLOSE = re.compile(r'\{\$(endif|ifend)\b', re.I)
+COND_MARK = re.compile(r'\{\$((?:ifdef|ifndef|ifopt|if|else|elseif|endif|ifend)\b[^}]*)\}',
+                       re.I)
 COND_ANY = re.compile(r'\{\$(ifdef|ifndef|ifopt|if|else|elseif|endif|ifend)\b',
                       re.I)
 
@@ -148,7 +151,7 @@ def expand(path, root, seen, out, cdepth=None):
     close on the same line and would otherwise read as unconditional.
     """
     if cdepth is None:
-        cdepth = [0]
+        cdepth = [0, []]
     real = os.path.realpath(path)
     if real in seen:
         return
@@ -171,7 +174,18 @@ def expand(path, root, seen, out, cdepth=None):
             for name in incs:
                 expand(os.path.join(root, name), root, seen, out, cdepth)
             continue
-        cond = cdepth[0] > 0 or bool(COND_ANY.search(code))
+        # '' outside every conditional, None on a line with a directive of its
+        # own, else the conditions around the line, outermost first
+        marks = COND_MARK.findall(code)
+        cond = None if marks else '|'.join(cdepth[1])
+        for mark in marks:
+            mark = re.sub(r'\s+', ' ', mark.strip().lower())
+            if mark.startswith('if') and mark != 'ifend':
+                cdepth[1].append(mark)
+            elif cdepth[1]:
+                was = cdepth[1].pop()
+                if mark.startswith('else'):
+                    cdepth[1].append(f'{mark} of {was}')
         cdepth[0] = max(0, cdepth[0]
                         + len(COND_OPEN.findall(code))
                         - len(COND_CLOSE.findall(code)))
@@ -227,7 +241,7 @@ def duplicate_forwards(stream):
     """
     first, dups = {}, []
     for path, ln, code, cond in stream:
-        if cond:
+        if cond is None:
             continue
         m = DEF.match(code)
         if not m or not FWD.search(code):
@@ -237,10 +251,14 @@ def duplicate_forwards(stream):
         sm = SIGN.match(code)
         key = (m.group(1).lower(),
                re.sub(r'\s+', '', sm.group(1)).lower() if sm else '')
-        if key in first:
-            dups.append((path, ln, m.group(1)) + first[key])
-        else:
-            first[key] = (path, ln)
+        # both lines are there together when one's conditions are the other's too
+        here = cond.split('|') if cond else []
+        for was, at in first.setdefault(key, []):
+            n = min(len(was), len(here))
+            if was[:n] == here[:n]:
+                dups.append((path, ln, m.group(1)) + at)
+                break
+        first[key].append((here, (path, ln)))
     return dups
 
 
@@ -252,7 +270,7 @@ def signature(stream, pos):
     """
     text = ''
     for _path, _ln, code, cond in stream[pos:pos + 6]:
-        if cond:
+        if cond != '':
             return None
         text += ' ' + code
         if ')' in text:
@@ -286,7 +304,7 @@ def renamed_parameters(stream):
     fwd, out = {}, []
     for pos, (path, ln, code, cond) in enumerate(stream):
         m = DEF.match(code)
-        if cond or not m or code[:1].isspace():
+        if cond != '' or not m or code[:1].isspace():
             continue
         name, sig = m.group(1).lower(), signature(stream, pos)
         if sig is None:
