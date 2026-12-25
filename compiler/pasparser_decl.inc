@@ -3290,6 +3290,7 @@ var names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTy
     fvKind, fvAux: Integer; fvVal: Int64;   { TryParseInitValForm's non-ordinal value form }
     dynRowsReal, drRows, drRowLen, drRowLo, drDepth, drK, drNode: Integer;   { see the dyn-of-rows arm }
 begin
+  grpHadInit := False;
   Next;
   dynRowsReal := -1;
   { Stop at section / declaration-introducer keywords: these are plain

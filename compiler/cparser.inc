@@ -10936,6 +10936,7 @@ var
   fpNParams, fpSig, fnRetNParams, pi: Integer;
   retSig: Integer;                 { returned-fnptr sig when the pointee returns a fn-pointer (00124) }
   pointeeRetFn: Boolean;           { declarator is `(* (*name)(...))(...)` — pointee returns a fn-pointer }
+  specTk: Integer;                 { CTypeSpecTk, kept across the parameters of a function pointer }
   fnRetArr: Boolean;               { `ret (*name(params))[N]..` -- a function returning a pointer to an array }
   fnRetPtr: Boolean;               { `ret (*name(params))` and nothing after -- a function returning ret * }
   fnRetArrK: Integer;
@@ -11474,6 +11475,7 @@ begin
   CTypePtrBaseRec := REC_NONE;
   CTypeBaseRec := baseRec;
   CTypeSpecTk := Ord(Result);
+  specTk := Ord(Result);
   if isTypedef and (Result = tyPointer) then
   begin
     CTypeElemTk := tdElemTk;
@@ -11775,7 +11777,7 @@ begin
       The trailing `(rP)` group is, per C declarator semantics, the RETURNED fn's
       signature — captured below as fpSig; we register it as retSig and thread it
       onto ProcRetProcSig[fpSig] so a chained call `(*(*p)(..))(..)` resolves. }
-    pointeeRetFn := (not fnRetArr) and (Tokens[TokPos+1].Kind = tkLParen) and
+    pointeeRetFn := (Tokens[TokPos+1].Kind = tkLParen) and
                     (Tokens[TokPos+2].Kind = tkStar);
     { `isVoid` describes the BASE type, and `void *` is not void. Line ~4850
       sets Result := tyInteger as a PLACEHOLDER whose own comment says "pointer
@@ -12029,6 +12031,10 @@ begin
     { an abstract `ret (*[N])(params)` has only its dimensions: a compound
       literal's array of function pointers (the cast reads CTypeFnPtrArrLen) }
     if (fpName = '') and (fpNDims > 0) then CTypeFnPtrArrLen := fpArrLen;
+    { the declarators after this one start from the specifiers' type, which the
+      parameters overwrote: `struct s (*sp)(int), w;` made w an int }
+    CTypeBaseRec := baseRec;
+    CTypeSpecTk := specTk;
     if fpName <> '' then
     begin
       CTypeFnPtrName := fpName;
@@ -12730,11 +12736,29 @@ begin
       Procs[-1] was read for it, out of bounds; whatever lay there became
       the sibling's type kind (NetBSD kern_module.c's alloc_required:
       "invalid type kind in IR node" once <stdio.h> was included) }
-    if procSig >= 0 then scalarTk := Procs[procSig].RetType
-    else scalarTk := IntToTypeKind(specTkOrd);
+    scalarTk := IntToTypeKind(specTkOrd);
+    { `int *(*fp)(int), w;`: w is an int, not what fp returns }
+    if procSig >= 0 then
+      if Procs[procSig].RetType <> tyPointer then scalarTk := Procs[procSig].RetType;
     scalarRec := CTypeBaseRec;
     hadStar := False;
     sibFnSig := -1;   { siblings of an inline fn-ptr take its RETURN type, not a callable }
+    { never set here before: `int (*fp)(int), ret, *pp;` read the stack, and
+      pp was an `int **` in some runs of the compiler and not in others.
+      bug-c-siblings-after-an-inline-function-pointer-read-an-unset-typedef-level }
+    sibTdLvl := 0; sibTdBaseTk := Ord(tyUnknown); sibTdBaseRec := REC_NONE;
+    { what a sibling without stars is: the specifiers' type, not the function
+      pointer, whose descriptor the third declarator on took }
+    elemTkOrd := Ord(tyUnknown); elemRec := scalarRec;
+    if (scalarTk = tyPointer) and (procSig >= 0) then
+    begin
+      { a pointer typedef, `IP (*f)(int), x;`: the signature kept its pointee }
+      elemTkOrd := ProcRetPtrElemTk[procSig]; elemRec := ProcRetPtrElemRec[procSig];
+      if elemTkOrd <> Ord(tyUnknown) then
+      begin sibTdLvl := 1; sibTdBaseTk := elemTkOrd; sibTdBaseRec := elemRec; end;
+    end;
+    baseTk := scalarTk; ptrDepth := 0; ptrBaseTk := Ord(tyUnknown); ptrBaseRec := REC_NONE;
+    procSig := -1; ptrElemSig := -1; declPtrElemSig := -1;
     Next;   { consume the ',' — the loop handles stars/name of each sibling }
     declPtr := 0;
     while CurTok.Kind = tkStar do begin Inc(declPtr); Next; while CurTok.Kind = tkConst do Next; end;
@@ -12756,7 +12780,7 @@ begin
     end
     else
     begin
-      declTk := scalarTk; declElemTk := Ord(tyUnknown); declElemRec := scalarRec;
+      declTk := scalarTk; declElemTk := elemTkOrd; declElemRec := elemRec;
       declPtrDepth := 0; declBaseTk := Ord(tyUnknown); declBaseRec := REC_NONE;
     end;
     declProcSig := -1;

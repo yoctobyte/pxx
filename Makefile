@@ -21789,6 +21789,8 @@ test-core: $(COMPILER)
 	grep -q "'NONE3'" $(TESTTMP)/initunk.log
 	grep -q "'none4'" $(TESTTMP)/initunk.log
 	grep -q "'none5'" $(TESTTMP)/initunk.log
+	./$(COMPILER) test/c_siblings_after_an_inline_function_pointer.c $(TESTTMP)/csibfp26 > /dev/null
+	$(TESTTMP)/csibfp26 | diff test/c_siblings_after_an_inline_function_pointer.expected -
 	./$(COMPILER) test/c_program_defined_null_before_crtl.c $(TESTTMP)/c_nullpre26 > /dev/null
 	gcc -w -o $(TESTTMP)/c_nullpre26_gcc test/c_program_defined_null_before_crtl.c
 	tools/expect_same.sh c_nullpre26 "$$($(TESTTMP)/c_nullpre26)" "$$($(TESTTMP)/c_nullpre26_gcc)"
