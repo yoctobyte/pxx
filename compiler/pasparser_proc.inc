@@ -2696,6 +2696,17 @@ begin
   begin
     { overloads: match by the impl's explicit param count, not first-name }
     mmi := FindUMethArity(methOwnerCi, methName, nparams);
+    { `Union(R)` beside `class function Union(const P: array of TPoint)`: the
+      word `class` says which. bug-p-a-static-and-an-instance-overload-share-a-body }
+    if (mmi >= 0) and (UMthIsStatic[mmi] <> isClassKeyword) then
+      for i := UClsMBase[methOwnerCi] to UClsMBase[methOwnerCi] + UClsMCount[methOwnerCi] - 1 do
+        if (UMthIsStatic[i] = isClassKeyword) and
+           CaseEqual(GetTokenStrFromRaw(UMthNOff[i], UMthNLen[i]), methName) and
+           ProcArityMatches(UMthProc_[i], nparams + Ord(not UMthNoSelf[i])) then
+        begin
+          mmi := i;
+          Break;
+        end;
     if mmi >= 0 then
     begin
       if UMthIsStatic[mmi] then
@@ -3114,6 +3125,7 @@ begin
     end;
     if (not PreScanPass) or (methOwnerCi < 0) then
     begin
+      if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
       procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
       if procIdx < 0 then
       begin
@@ -3276,6 +3288,7 @@ begin
   end;
 
   { Register or resolve }
+  if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
   procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
   if procIdx < 0 then
   begin
@@ -9584,6 +9597,11 @@ begin
             implementation -- same arm as `generic` below, reached without a
             keyword. feature-p-generic-routines-in-a-class-body-and-in-delphi-spelling }
           begin PreScanPass := False; ParseGenericFunctionDef; PreScanPass := True; end
+        else if (CurTok.Kind = tkClass) and (Tokens[TokPos].Kind = tkIdent) and
+                TokenCaseEqual(TokPos, 'operator') then
+          { `class operator TPt.+ (...)`: emits its body in place, as in a program.
+            bug-p-a-class-operators-body-is-refused-in-a-unit }
+          begin PreScanPass := False; ParseOperatorDef; PreScanPass := True; end
         else
         begin
           if DeclItemCount >= MAX_DECL_ITEMS then Error('too many implementation declarations');

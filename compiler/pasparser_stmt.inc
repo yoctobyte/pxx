@@ -1242,7 +1242,7 @@ begin
     begin
       mname := '';
       for i := 0 to UPropReadMLen[pri] - 1 do AppendChar(mname, TokChars[UPropReadMOff[pri] + i]);
-      mi := FindUMeth(enumIdx, mname);
+      mi := FindPropMeth(enumIdx, pri, mname, False);
       if mi >= 0 then EnumeratorCurrentTk := Procs[UMthProc_[mi]].RetType;
       Exit;
     end
@@ -1274,7 +1274,7 @@ begin
     if UPropReadMLen[pri] > 0 then
     begin
       for i := 0 to UPropReadMLen[pri] - 1 do AppendChar(mname, TokChars[UPropReadMOff[pri] + i]);
-      mi := FindUMeth(enumIdx, mname);
+      mi := FindPropMeth(enumIdx, pri, mname, False);
       if mi >= 0 then EnumeratorCurrentSem := ProcRetSemId[UMthProc_[mi]];
       Exit;
     end;
@@ -7888,6 +7888,11 @@ begin
     ASTLeft[valNode] := node;
   end;
   ASTTk[valNode] := Ord(castTk);
+  if CurTok.Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+  begin
+    FinishCastAsLValueStore := FinishCompoundAssign(valNode);
+    Exit;
+  end;
   Expect(tkAssign, ':=');
   ParseExpr;
   node := AllocNode(AN_ASSIGN);
@@ -8196,6 +8201,50 @@ begin
   end;
 end;
 
+function FinishCompoundAssign(valNode: Integer): Integer;
+{ `a OP= e`, CurTok on OP=. Numbers and pointers get AN_COMPOUND_ASSIGN. For
+  everything else -- strings, sets, records with operators, variants, dynamic
+  arrays -- the statement is `a := a OP e`, so each operator has one meaning:
+  e is read first, then `<a> OP <e>` is parsed with ParseFactor handing out the
+  two operands, and every rule of the ordinary operator applies.
+  A call in an index of a runs once (fpc runs it twice).
+  bug-p-compound-assignment-to-a-string-crashes }
+var ltk, rtk: TTypeKind; opTok, op: TTokenKind; rhs, pre: Integer;
+begin
+  opTok := CurTok.Kind;
+  if opTok = tkPlusEq then op := tkPlus
+  else if opTok = tkMinusEq then op := tkMinus
+  else if opTok = tkStarEq then op := tkStar
+  else op := tkSlash;
+  Next;
+  ParseExpr;
+  rhs := CurASTNode;
+  ltk := IntToTypeKind(ASTTk[valNode]);
+  rtk := IntToTypeKind(ASTTk[rhs]);
+  if ((TypeIsOrdinal(ltk) and not TypeIsFloat(rtk) and (opTok <> tkSlashEq)) or
+      TypeIsFloat(ltk) or (ltk = tyPointer)) and (NodeDynDepth(valNode) = 0) and
+     (TypeIsOrdinal(rtk) or TypeIsFloat(rtk) or (rtk = tyPointer)) then
+  begin
+    Result := AllocNode(AN_COMPOUND_ASSIGN);
+    ASTLeft[Result] := valNode;
+    ASTRight[Result] := rhs;
+    ASTIVal[Result] := Ord(op);
+    ASTTk[Result] := ASTTk[valNode];
+    Exit;
+  end;
+  pre := -1;
+  if not SpillRunningIndices(valNode, pre) then
+    Error('the target of a compound assignment has a call in it that would run twice; use a variable');
+  { what follows e is CurTok; the operator's Next reads it again }
+  CompSeedTok := TokPos - 1;
+  CompSeedOp := op;
+  CompSeed[0] := CloneAST(valNode);
+  CompSeed[1] := rhs;
+  ParseExpr;
+  Result := GenMakeAssign(valNode, CurASTNode);
+  if pre >= 0 then Result := GenMakeSeq(pre, GenMakeSeq(Result, -1));
+end;
+
 function ParseStatementAST: Integer;
 var
   smmiS, pvSig, pvTarget, smSelfNode, fanSym, mrefNode: Integer;
@@ -8208,7 +8257,6 @@ var
   nArgs, argsHead, currArg: Integer; argTypes: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   kwIdx, slotIdx: Integer;   { NilPy keyword argument: binding+1, and the param it fills }
   sBrkArg: Integer;   { the shared bracket door's result -- see the delegation below }
-  dcRead: Integer;    { `a += <dynarray>`: a FRESH AN_IDENT for the read half of the `a := a + e` rewrite, so the target is never an aliased subtree }
   isLn, slIsArrTarget, slIsDynArr, frDot: Boolean;
   slCastDrop: Boolean;   { SetLength(TS(s), n): a STRING-typed cast around the target, dropped rather than reinterpreted }
   slCastTk: TTypeKind;   { ...and the kind that decided it }
@@ -8722,7 +8770,18 @@ begin
       if (si >= 0) and (SymProcSig[si] >= 0) and (Tokens[TokPos].Kind = tkLParen) then
         node := ParseProcVarCallAST(si, SymProcSig[si])
       else if CaseEqual(name, 'inherited') then
-        node := ParseInheritedCallAST
+      begin
+        node := ParseInheritedCallAST;
+        if CurTok.Kind = tkAssign then
+        begin
+          Next;
+          valNode := node;
+          ParseExpr;
+          node := AllocNode(AN_ASSIGN);
+          ASTLeft[node]  := valNode;
+          ASTRight[node] := CurASTNode;
+        end;
+      end
       else if CaseEqual(name, 'yield') then
       begin
         { `yield E` — only inside a generator body; forbidden inside try/except/
@@ -10785,6 +10844,8 @@ begin
                 { TClass(x).Method(args); — a method-call statement, not an assign.
                   AN_INTF_CALL covers the interface form IFoo(List[i]).M(args). }
                 node := valNode
+              else if CurTok.Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+                node := FinishCompoundAssign(valNode)
               else
               begin
                 Expect(tkAssign, ':=');
@@ -10878,6 +10939,8 @@ begin
               ASTLeft[node]  := valNode;
               ASTRight[node] := CurASTNode;
             end
+            else if CurTok.Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+              node := FinishCompoundAssign(node)
             else if (not ASTNodeIsCall(node)) and
                     (ASTKind[node] <> AN_IF) and (ASTKind[node] <> AN_BLOCK) and
                     (ASTKind[node] <> AN_SEQ) then   { `PObj(p)^.Free` is an if }
@@ -11042,6 +11105,7 @@ begin
                     for i := 0 to UPropReadFLen[smpii] - 1 do
                       AppendChar(castFieldName, TokChars[UPropReadFOff[smpii] + i]);
                     smmii := FindUField(smci, castFieldName);
+                    if smmii <> FindUField(PropAccessorClass(smci, smpii), castFieldName) then smmii := -1;
                   end;
                 end
                 else
@@ -11166,55 +11230,8 @@ begin
                  (ASTKind[valNode] = AN_METACLASS_NEW) then
                 node := valNode
               else if CurTok.Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
-              begin
-                { Pascal compound assignment `a += e;` (and -= *= /=) — FPC's
-                  {$COPERATORS} extension, always-on here like the rest of the
-                  lax dialect (rtl-generics' hash mixers use it heavily). The
-                  expression parser already owns the node + IR lowering (the C
-                  frontend's path); this just accepts it in statement position. }
-                castPrevTok := Ord(CurTok.Kind); Next;
-                ParseExpr;
-                { `a += [5]` and `a += b` over a DYNAMIC ARRAY: rewritten to
-                  `a := a + <rhs>` rather than taught to AN_COMPOUND_ASSIGN's
-                  lowering, so concatenation keeps having exactly one
-                  implementation. Without this the compound spelling fell to the
-                  arithmetic lowering and added two handles -- tarray17 Halt(3),
-                  with the plain `a + [4]` two lines above it already correct,
-                  which is the two-spellings-one-construct shape again.
-
-                  RESTRICTED TO A PLAIN IDENTIFIER TARGET, and that is a real
-                  limit rather than caution: the rewrite mentions the target
-                  TWICE, so any target whose evaluation can have an effect --
-                  an indexed getter, a call, a property -- would run it twice.
-                  A fresh AN_IDENT is minted for the read rather than sharing or
-                  cloning the lvalue node, so there is no aliased subtree either.
-                  Anything else keeps the ordinary compound path and its ordinary
-                  refusal. fpc-testsuite tarray17 }
-                if (castPrevTok = Ord(tkPlusEq)) and (valNode >= 0) and
-                   (ASTKind[valNode] = AN_IDENT) and (NodeDynDepth(valNode) >= 1) and
-                   DynConcatOperandsEligible(valNode, CurASTNode) then
-                begin
-                  dcRead := AllocNode(AN_IDENT);
-                  ASTIVal[dcRead] := ASTIVal[valNode];
-                  ASTTk[dcRead]   := ASTTk[valNode];
-                  ASTSOffset[dcRead] := ASTSOffset[valNode];
-                  ASTSLen[dcRead]    := ASTSLen[valNode];
-                  node := AllocNode(AN_ASSIGN);
-                  ASTLeft[node]  := valNode;
-                  ASTRight[node] := MakeDynConcat(dcRead, CurASTNode);
-                  ASTTk[node]    := ASTTk[valNode];
-                end
-                else
-                begin
-                node := AllocNode(AN_COMPOUND_ASSIGN);
-                ASTLeft[node] := valNode; ASTRight[node] := CurASTNode;
-                if castPrevTok = Ord(tkPlusEq) then ASTIVal[node] := Ord(tkPlus)
-                else if castPrevTok = Ord(tkMinusEq) then ASTIVal[node] := Ord(tkMinus)
-                else if castPrevTok = Ord(tkStarEq) then ASTIVal[node] := Ord(tkStar)
-                else ASTIVal[node] := Ord(tkSlash);
-                ASTTk[node] := ASTTk[valNode];
-                end;
-              end
+                { FPC's {$COPERATORS}, always on here }
+                node := FinishCompoundAssign(valNode)
               { A PARAMETERLESS procedural value called with no argument list,
                 for ANY designator spelling: `h.nul;`, `h.p;`, `a[0];`, and the
                 chains that reach one. `m;` on a bare identifier has its own
@@ -11446,6 +11463,8 @@ begin
         ASTLeft[node] := valNode;
         ASTRight[node] := CurASTNode;
       end
+      else if CurTok.Kind in [tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq] then
+        node := FinishCompoundAssign(valNode)
       else
         node := valNode;
     end;

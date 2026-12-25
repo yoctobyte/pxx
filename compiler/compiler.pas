@@ -4415,6 +4415,7 @@ begin
   TokCount := 0; TokPos := 0; TokCharLen := 0;
   AtStopDotTok := -1;   { no selector-walk stop; only the `@a.b.Foo` arm sets one }
   SelMemberTok := -1;   { no dotless member entry; only the with-helper arm sets one }
+  InhSelfNode := -1; CompSeed[0] := -1; CompSeed[1] := -1; SigNoSelf := -1;
   MainProgramTokCount := TOK_UNBOUNDED;   { = not set yet; the frontends overwrite it }
   BLabelCount := 0;
   BFixupCount := 0;

@@ -2142,6 +2142,11 @@ begin
               grpAcc := '';
               for i := 0 to UPropReadFLen[pri] - 1 do
                 AppendChar(grpAcc, TokChars[UPropReadFOff[pri] + i]);
+              if ToPropOwner(mci, node, pri, grpAcc) then
+              begin
+                ASTLeft[fieldNode] := node;
+                baseRec := REC_UCLASS_BASE + mci;
+              end;
               ASTTk[fieldNode] := Ord(RecFieldType(baseRec, grpAcc));
               Next;
               node := fieldNode;
@@ -2151,7 +2156,7 @@ begin
               grpAcc := '';
               for i := 0 to UPropReadMLen[pri] - 1 do
                 AppendChar(grpAcc, TokChars[UPropReadMOff[pri] + i]);
-              mmi := FindUMeth(mci, grpAcc);
+              mmi := FindPropMeth(mci, pri, grpAcc, False);
               if mmi < 0 then Error('getter method not found: ' + grpAcc);
               mpi := UMthProc_[mmi];
               Next; { consume property name }
@@ -7940,6 +7945,32 @@ begin
         Expect(tkLParen, '(');
         ParseExpr;
         Expect(tkRParen, ')');
+        { an operator that makes this record, Explicit or :=, outranks the
+          reinterpretation. bug-p-a-cast-to-a-record-ignores-its-conversion-operator }
+        node := -1;
+        if (CurTok.Kind <> tkCaret) and (ASTTk[CurASTNode] <> Ord(tyPointer)) and
+           (ResolveNodeRec(CurASTNode) <> baseRec) then
+        begin
+          node := FindOpConvRanked(OPK_EXPLICIT, ASTTk[CurASTNode], OperandRecOfNode(CurASTNode),
+                                   Ord(tyRecord), baseRec, 0, OPCONV_RANK_MAX);
+          if node < 0 then
+            node := FindOpConvToDest(ASTTk[CurASTNode], OperandRecOfNode(CurASTNode), Ord(tyRecord), baseRec, 0);
+        end;
+        if node >= 0 then
+        begin
+          fieldNode := AllocNode(AN_ARG);
+          ASTLeft[fieldNode] := CurASTNode;
+          indexNode := AllocNode(AN_CALL);
+          ASTIVal[indexNode] := node;
+          ASTTk[indexNode] := Ord(tyRecord);
+          ASTLeft[indexNode] := fieldNode;
+          node := indexNode;
+          tk := tyRecord;
+          if CurTok.Kind = tkDot then node := ParseClassRecordSelectors(node, baseRec, tk);
+          CurASTNode := node;
+          LastExprTk := tk;
+          Exit;
+        end;
         node := AllocNode(AN_PTR_CAST);
         ASTLeft[node] := CurASTNode;
         { plain pointer reinterpret -- no char +8 adapter -- but the field is
@@ -10358,6 +10389,22 @@ procedure ParseFactorInner; forward;
 procedure ParseFactor;
 var pfSavedQTO: Integer;
 begin
+  if CompSeed[0] >= 0 then
+  begin                    { the target of `a += e`; its operator comes next }
+    CurASTNode := CompSeed[0];
+    CompSeed[0] := -1;
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+    TokPos := CompSeedTok;
+    CurTok.Kind := CompSeedOp;
+    Exit;
+  end;
+  if (CompSeed[1] >= 0) and (TokPos = CompSeedTok + 1) then
+  begin                    { ...and its e, already read }
+    CurASTNode := CompSeed[1];
+    CompSeed[1] := -1;
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+    Exit;
+  end;
   pfSavedQTO := QualTypeOwnerCi;
   ParseFactorInner;
   QualTypeOwnerCi := pfSavedQTO;

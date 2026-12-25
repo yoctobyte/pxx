@@ -446,6 +446,12 @@ type
   { <0, 0, >0 }
   TListSortCompare = function(Item1, Item2: Pointer): Integer;
 
+  { how TList.Assign puts two lists together }
+  TListAssignOp = (laCopy, laAnd, laOr, laXor, laSrcUnique, laDestUnique);
+
+  TListCallback = procedure(data, arg: Pointer) of object;
+  TListStaticCallback = procedure(data, arg: Pointer);
+
   TListEnumerator = class
   private
     FList: TList;
@@ -472,13 +478,16 @@ type
   private
     FItems: array of Pointer;
     FCount: Integer;
-    function GetItem(Index: Integer): Pointer;
-    procedure SetItem(Index: Integer; Item: Pointer);
     function GetList: PPointerList;
   protected
+    function Get(Index: Integer): Pointer;
+    procedure Put(Index: Integer; Item: Pointer);
     procedure Notify(Ptr: Pointer; Action: TListNotification); virtual;
   public
+    destructor Destroy; override;   { Clear: a descendant hears of every item }
     function Add(Item: Pointer): Integer;
+    procedure AddList(AList: TList);
+    function Expand: TList;
     procedure Clear;
     procedure Delete(Index: Integer);
     procedure Insert(Index: Integer; Item: Pointer);
@@ -504,7 +513,7 @@ type
       feature-b-tlist-count-is-writable }
     procedure SetCount(NewCount: Integer);
     property Count: Integer read FCount write SetCount;
-    property Items[Index: Integer]: Pointer read GetItem write SetItem; default;
+    property Items[Index: Integer]: Pointer read Get write Put; default;
     { The FPC idiom `L.List^[i]`. A dynamic array's handle IS the address of
       element 0 with an 8-byte stride, which is the layout PPointerList
       expects, so this is a cast and not a reshaping. nil on an empty list,
@@ -512,6 +521,10 @@ type
     property List: PPointerList read GetList;
     { `for P in AList` and tenumerators1's hand-driven form. }
     function GetEnumerator: TListEnumerator;
+    { This list (or ListA, with ListB given) combined with ListA (ListB):
+      laAnd the items in both, laOr in either, laXor in one only, laSrcUnique
+      those of the first only, laDestUnique those of the second only. }
+    procedure Assign(ListA: TList; AOperator: TListAssignOp = laCopy; ListB: TList = nil);
   end;
 
   { ---- TFPList: FPC's plain pointer list ----
@@ -529,20 +542,8 @@ type
       return a TListEnumerator and the assignment would be refused -- FPC keeps
       the two separate for the same reason. }
     function GetEnumerator: TFPListEnumerator;
-    { FPC's TFPList.Assign — replace this list's contents with another's.
-      Pointers only: the list does not own what it holds, so this copies the
-      pointer array and nothing else, which is what makes it different from
-      TPersistent.Assign a few classes down. fcl-passrc's pastree.pp:4940
-      (`NameParts.Assign(Parts)`) is the caller that wanted it.
-
-      TWO EARLY EXITS THAT FPC DOES NOT HAVE, both for arguments only a
-      mistake produces. FPC's body is `Clear` followed by a loop over
-      `Obj.Count`, so `L.Assign(L)` copies from the list it has just emptied
-      and leaves L empty, and `L.Assign(nil)` dereferences nil. Neither is a
-      behaviour anything can want; the no-op leaves the list intact in both
-      cases, which is the version that keeps a caller's bug from becoming
-      silent data loss or a crash inside the RTL. }
-    procedure Assign(Obj: TFPList);
+    procedure ForEachCall(proc2call: TListCallback; arg: Pointer); overload;
+    procedure ForEachCall(proc2call: TListStaticCallback; arg: Pointer); overload;
   end;
 
   TStrings = class;
@@ -1498,13 +1499,13 @@ begin
   Result := PPointerList(FItems);
 end;
 
-function TList.GetItem(Index: Integer): Pointer;
+function TList.Get(Index: Integer): Pointer;
 begin
   if (Index < 0) or (Index >= FCount) then ListIndexError(Index);
   Result := FItems[Index];
 end;
 
-procedure TList.SetItem(Index: Integer; Item: Pointer);
+procedure TList.Put(Index: Integer; Item: Pointer);
 var old: Pointer;
 begin
   if (Index < 0) or (Index >= FCount) then ListIndexError(Index);
@@ -1530,13 +1531,32 @@ begin
   FItems[FCount] := Item;
   Result := FCount;
   FCount := FCount + 1;
-  Notify(Item, lnAdded);
+  if Item <> nil then Notify(Item, lnAdded);
+end;
+
+destructor TList.Destroy;
+begin
+  Clear;
+  inherited Destroy;
+end;
+
+procedure TList.AddList(AList: TList);
+var i: Integer;
+begin
+  for i := 0 to AList.Count - 1 do Add(AList[i]);
+end;
+
+function TList.Expand: TList;
+begin
+  if FCount >= Length(FItems) then
+    if FCount = 0 then SetLength(FItems, 4) else SetLength(FItems, FCount * 2);
+  Result := Self;
 end;
 
 procedure TList.Clear;
-var i: Integer;
 begin
-  for i := 0 to FCount - 1 do Notify(FItems[i], lnDeleted);
+  { from the end, as fpc; a Notify may take items out itself }
+  while FCount > 0 do Self.Delete(FCount - 1);
   SetLength(FItems, 0);
   FCount := 0;
 end;
@@ -1548,7 +1568,7 @@ begin
   old := FItems[Index];
   FCount := FCount - 1;
   System.Move(FItems[Index + 1], FItems[Index], (FCount - Index) * SizeOf(Pointer));
-  Notify(old, lnDeleted);
+  if old <> nil then Notify(old, lnDeleted);
 end;
 
 procedure TList.SetCount(NewCount: Integer);
@@ -1598,7 +1618,7 @@ begin
   FCount := FCount + 1;
   for i := FCount - 1 downto Index + 1 do FItems[i] := FItems[i - 1];
   FItems[Index] := Item;
-  Notify(Item, lnAdded);
+  if Item <> nil then Notify(Item, lnAdded);
 end;
 
 function TList.IndexOf(Item: Pointer): Integer;
@@ -1657,7 +1677,7 @@ begin
   Result := Item;
   for k := i to FCount - 2 do FItems[k] := FItems[k + 1];
   FCount := FCount - 1;
-  Notify(Item, lnExtracted);
+  if Item <> nil then Notify(Item, lnExtracted);
 end;
 
 procedure TList.Pack;
@@ -1709,13 +1729,83 @@ begin
   SetLength(FItems, NewCapacity);
 end;
 
-procedure TFPList.Assign(Obj: TFPList);
+procedure TList.Assign(ListA: TList; AOperator: TListAssignOp; ListB: TList);
+
+  { keep the items of Self that are (or are not) in o }
+  procedure Keep(o: TList; inside: Boolean);
+  var i: Integer;
+  begin
+    for i := FCount - 1 downto 0 do
+      if (o.IndexOf(FItems[i]) >= 0) <> inside then Self.Delete(i);
+  end;
+
+  { add the items of a that are not in o }
+  procedure AddNew(a, o: TList);
+  var i: Integer;
+  begin
+    for i := 0 to a.Count - 1 do
+      if o.IndexOf(a[i]) < 0 then Add(a[i]);
+  end;
+
+var
+  old: TList;
+begin
+  { assigning nil or the list itself: left alone (fpc crashes, or empties it) }
+  if ListA = nil then Exit;
+  if (ListB = nil) and (AOperator = laCopy) then
+  begin
+    if ListA = Self then Exit;
+    Clear;
+    AddList(ListA);
+    Exit;
+  end;
+  if ListB <> nil then
+  begin
+    if AOperator = laCopy then
+    begin
+      Assign(ListB);
+      Exit;
+    end;
+    if (ListB = Self) or (ListA = Self) then
+    begin
+      old := TList.Create;
+      old.AddList(Self);
+      if ListA = Self then ListA := old;
+      if ListB = Self then ListB := old;
+      Assign(ListA, AOperator, ListB);
+      old.Free;
+      Exit;
+    end;
+    Assign(ListA);
+    ListA := ListB;
+  end;
+  case AOperator of
+    laAnd: Keep(ListA, True);
+    laOr: AddNew(ListA, Self);
+    laSrcUnique: Keep(ListA, False);
+    laXor, laDestUnique:
+      begin
+        old := TList.Create;
+        old.AddList(Self);
+        if AOperator = laXor then Keep(ListA, False) else Clear;
+        AddNew(ListA, old);
+        old.Free;
+      end;
+  end;
+end;
+
+procedure TFPList.ForEachCall(proc2call: TListCallback; arg: Pointer);
 var i: Integer;
 begin
-  if (Obj = nil) or (Obj = Self) then Exit;
-  Clear;
-  for i := 0 to Obj.Count - 1 do
-    Add(Obj[i]);
+  for i := 0 to FCount - 1 do
+    if FItems[i] <> nil then proc2call(FItems[i], arg);
+end;
+
+procedure TFPList.ForEachCall(proc2call: TListStaticCallback; arg: Pointer);
+var i: Integer;
+begin
+  for i := 0 to FCount - 1 do
+    if FItems[i] <> nil then proc2call(FItems[i], arg);
 end;
 
 { ============================ TPersistent ============================ }

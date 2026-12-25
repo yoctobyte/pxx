@@ -699,6 +699,7 @@ function TypeIsAnyString(tk: TTypeKind): Boolean; forward;
 function RecIdsDistinctNamed(a, b: Integer): Boolean; forward;
 function AliasIdentityMismatch(a, b: Integer): Boolean; forward;
 function ResolveVMTSlotProc(ci, slot: Integer): Integer; forward;
+function AllocNode(kind: Integer): Integer; forward;
 function IsNodeArray(node: Integer): Boolean; forward;
 { The length-prefix WIDTH the two frozen kinds disagree about; see its body. }
 function FrozenStrPrefixSize(tk: TTypeKind): Integer; forward;
@@ -11925,8 +11926,33 @@ end;
   left operand is a scalar: `operator + (a: Double; b: TCx)` registers under
   (tkPlus, tyDouble, REC_NONE), so `1.5 + <some other record>` would otherwise
   fall back into an operator written for a type it has nothing to do with. }
+function OpConvRank(fromTk, fromRec, toTk, toRec: Integer): Integer;
+{ An operator's operand of kind fromTk for a parameter of kind toTk: 0 the same,
+  1..4 a conversion, better first, -1 none. Scalars only; a record or a class
+  must be the same one. }
+var a, b: TTypeKind;
+begin
+  Result := -1;
+  a := IntToTypeKind(fromTk);
+  b := IntToTypeKind(toTk);
+  if TkIsRecordOrClass(fromTk) or TkIsRecordOrClass(toTk) then
+  begin
+    if (a = b) and (fromRec = toRec) then Result := 0;
+    Exit;
+  end;
+  if a = b then Result := 0
+  else if TypeIsMachineInt(a) and TypeIsMachineInt(b) then
+  begin
+    if TypeSlotSize(b) < TypeSlotSize(a) then Result := 2 else Result := 1;
+  end
+  else if TypeIsMachineInt(a) and TypeIsFloat(b) then Result := 3
+  else if TypeIsFloat(a) and TypeIsFloat(b) then Result := 1
+  else if (b = tyAnsiString) and (TypeIsFrozenString(a) or (a = tyChar)) then Result := 1
+  else if TypeIsFrozenString(b) and (TypeIsFrozenString(a) or (a = tyAnsiString) or (a = tyChar)) then Result := 2;
+end;
+
 function FindOpOverload2(opKind, typeKind, recId, rightTk, rightRec: Integer): Integer;
-var i, pi, firstHit: Integer; exact: Boolean;
+var i, pi, firstHit, best, bestRank, rl, rr: Integer; exact: Boolean;
 begin
   Result := -1;
   firstHit := -1;
@@ -11960,6 +11986,27 @@ begin
       end;
     end;
     Inc(i);
+  end;
+  { No exact row: a number or a string beside a record converts to what an
+    operator takes -- `v * 2` with `* (TVec; Single)` declared.
+    bug-p-an-operators-scalar-operand-is-not-converted }
+  if TkIsRecordOrClass(typeKind) <> TkIsRecordOrClass(rightTk) then
+  begin
+    best := -1;
+    bestRank := 100;
+    for i := 0 to OvrlCount - 1 do
+      if (OvrlOpKind[i] = opKind) and (Procs[OvrlProcIdx[i]].ParamCount = 2) then
+      begin
+        rl := OpConvRank(typeKind, recId, OvrlTypeKind[i], OvrlRecId[i]);
+        rr := OpConvRank(rightTk, rightRec, OvrlRightTk[i], OvrlRightRec[i]);
+        if (rl >= 0) and (rr >= 0) and (rl + rr < bestRank) then
+        begin
+          best := OvrlProcIdx[i];
+          bestRank := rl + rr;
+        end;
+      end;
+    Result := best;
+    if Result >= 0 then Exit;
   end;
   if TkIsRecordOrClass(typeKind) then Result := firstHit;
   if PxxDbgEnabled('a.opovl') then
@@ -12960,12 +13007,14 @@ end;
   ProcParamRecId keep matching as before. }
 
 function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
-var i, j: Integer; match: Boolean;
+var i, j, wantNoSelf: Integer; match: Boolean;
 begin
   { Hash-chain walk (FIFO = registration order) instead of the full Procs scan
     — this runs once per RegisterProc, so the linear version made registering
     N procs O(N^2) string compares: the 12000-proc token-growth test spent
     ~50% of an 80s compile here (bug-a-token-growth-test-is-slow-and-times-out). }
+  wantNoSelf := SigNoSelf;
+  SigNoSelf := -1;
   i := ProcChainHead(name);
   while i >= 0 do
   begin
@@ -12993,7 +13042,7 @@ begin
     begin
       if Procs[i].ParamCount = nParams then
       begin
-        match := True;
+        match := (wantNoSelf < 0) or (ProcNoSelf[i] = (wantNoSelf = 1));
         for j := 0 to nParams-1 do
         begin
           if (Procs[i].Params[j].TypeKind <> ptypes[j]) or
@@ -14085,6 +14134,83 @@ begin
       Result := True;
       Exit;
     end;
+end;
+
+function PropAccessorClass(ci, pri: Integer): Integer;
+{ The class whose declaration names property pri's accessors: a descendant's own
+  GetX or FX is another member. A bare `property X;` copied the ancestor's row.
+  bug-p-a-descendants-member-takes-over-an-inherited-propertys-accessor }
+var c, i: Integer;
+begin
+  c := ci;
+  while (c >= 0) and not ((pri >= UClsPBase[c]) and (pri < UClsPBase[c] + UClsPCount[c])) do
+    c := UClsParent[c];
+  if c < 0 then c := ci;
+  Result := c;
+  c := UClsParent[c];
+  while c >= 0 do
+  begin
+    for i := UClsPBase[c] to UClsPBase[c] + UClsPCount[c] - 1 do
+      if (UPropReadMOff[i] = UPropReadMOff[pri]) and (UPropReadFOff[i] = UPropReadFOff[pri]) and
+         (UPropWriteMOff[i] = UPropWriteMOff[pri]) and (UPropWriteFOff[i] = UPropWriteFOff[pri]) and
+         (UPropReadMLen[i] + UPropReadFLen[i] + UPropWriteMLen[i] + UPropWriteFLen[i] > 0) then
+        Result := c;
+    c := UClsParent[c];
+  end;
+end;
+
+function ToPropOwner(var ci, node: Integer; pri: Integer; const fld: AnsiString): Boolean;
+{ Property pri of class ci stores in field `fld`: when a descendant has a field
+  of that name too (the ancestor's is private to its unit), look at the
+  receiver as the declaring class. }
+var own, n: Integer;
+begin
+  Result := False;
+  if UClsIsRecord[ci] or UClsIsInterface[ci] then Exit;
+  own := PropAccessorClass(ci, pri);
+  if (own = ci) or (FindUField(ci, fld) = FindUField(own, fld)) then Exit;
+  n := AllocNode(AN_CLASS_CAST);
+  ASTLeft[n] := node;
+  ASTIVal[n] := own;
+  ASTTk[n] := Ord(tyClass);
+  node := n;
+  ci := own;
+  Result := True;
+end;
+
+function FindPropMeth(ci, pri: Integer; const name: AnsiString; setter: Boolean): Integer;
+{ The accessor of property pri: the method `name`, and of several with that name
+  the one whose parameters are the property's. The first declared was taken.
+  bug-p-a-property-with-an-overloaded-accessor-calls-the-first }
+var c, i, k, p, last: Integer; lo, nm: AnsiString;
+begin
+  c := PropAccessorClass(ci, pri);
+  Result := FindUMeth(c, name);
+  if Result < 0 then Exit;
+  nm := name;
+  lo := ULower(nm);
+  while c >= 0 do
+  begin
+    for i := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if UMemberNameMatch(UMthNOff[i], UMthNLen[i], c, name, lo) and (UMthProc_[i] >= 0) then
+      begin
+        p := UMthProc_[i];
+        last := Procs[p].ParamCount - 1;
+        k := last + Ord(UMthNoSelf[i]) - Ord(setter) - Ord(UPropHasIndex[pri]);   { index parameters }
+        if (UPropIsIndexed[pri] and (k > 0)) or ((not UPropIsIndexed[pri]) and (k = 0)) then
+        begin
+          if not setter then begin Result := i; Exit; end;
+          if (Ord(Procs[p].Params[last].TypeKind) = UPropTk[pri]) and
+             not (TkIsRecordOrClass(UPropTk[pri]) and
+                  RecIdsDistinctNamed(ProcParamRecId[p * MAX_PROC_PARAMS + last], UPropRec[pri])) then
+          begin
+            Result := i;
+            Exit;
+          end;
+        end;
+      end;
+    c := UClsParent[c];
+  end;
 end;
 
 function FindUMethArity(ci: Integer; const name: AnsiString; nExplicitArgs: Integer): Integer;

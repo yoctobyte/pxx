@@ -8749,6 +8749,22 @@ begin
   end;   { close the non-redeclaration branch }
 end;
 
+procedure ParseHelperAncestor(ci: Integer);
+{ `type helper(TBase) for T`: the members of another helper come along.
+  bug-p-a-type-helper-with-an-ancestor-is-refused }
+var p: Integer;
+begin
+  if CurTok.Kind <> tkLParen then Exit;
+  Next;
+  p := -1;
+  if CurTok.Kind = tkIdent then p := FindUClass(CurTok.SVal);
+  if p < 0 then Error('unknown ancestor helper');
+  if UClsHelperTk[p] < 0 then Error('the ancestor of a helper must be a helper');
+  Next;
+  Expect(tkRParen, ')');
+  UClsParent[ci] := p;
+end;
+
 procedure ParseTypeSection;
 { Handles enum types, record/class type declarations }
 var
@@ -10286,6 +10302,7 @@ begin
             for i := 0 to mNParams-1 do mPElemDyn[i] := 0;
             for i := mOpenStart to OpenElemTop - 1 do
               mPElemDyn[OpenElemParam[i] + mOpenShift] := OpenElemDyn[i];
+            SigNoSelf := Ord(mNoSelf);
             mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPArr, mPByRef, mPAliases, mPDynA, mPElemDyn);
             if mpi >= 0 then OpenElemTop := mOpenStart;
             if mpi < 0 then
@@ -10885,7 +10902,7 @@ begin
         UClsParent[ci] := -1;
         UClsIsRecord[ci] := True;
         if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'helper') and
-           (Tokens[TokPos].Kind = tkFor) then
+           (Tokens[TokPos].Kind in [tkFor, tkLParen]) then
         begin
           { `record helper for <type>` — a TYPE HELPER: methods dispatch on
             values of the TARGET type; Self (param 0) is the target BY
@@ -10893,6 +10910,7 @@ begin
             helper marker forks Self's type on both the decl and impl sides
             (they must agree — the b321 lesson). }
           Next;                       { helper }
+          ParseHelperAncestor(ci);
           Expect(tkFor, 'for');
           if CurTok.Kind = tkIdent then hlpTgtNm := CurTok.SVal else hlpTgtNm := '';
           fTk := ParseTypeKind;
@@ -10941,7 +10959,7 @@ begin
       end
       else if (CurTok.Kind = tkType) and (Tokens[TokPos].Kind = tkIdent) and
               CaseEqual(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen), 'helper') and
-              (TokPos + 1 < TokCount) and (Tokens[TokPos + 1].Kind = tkFor) then
+              (TokPos + 1 < TokCount) and (Tokens[TokPos + 1].Kind in [tkFor, tkLParen]) then
       begin
         { `type helper for <type>` — FPC's alternate spelling of `record helper
           for <type>`. Same machinery: a helper-marked class-like entry whose
@@ -10952,6 +10970,7 @@ begin
         UClsParent[ci] := -1;
         UClsIsRecord[ci] := True;
         Next;                       { helper }
+        ParseHelperAncestor(ci);
         Expect(tkFor, 'for');
         if CurTok.Kind = tkIdent then hlpTgtNm := CurTok.SVal else hlpTgtNm := '';
         fTk := ParseTypeKind;

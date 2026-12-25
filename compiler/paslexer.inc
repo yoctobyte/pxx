@@ -1026,6 +1026,9 @@ begin
   { a scoped enum may have members True and False: SysUtils' TUseBoolStrs }
   name := 'PXX_ENUM_TRUE_FALSE';
   PasDefine(name);
+  { `class operator TRec.+` bodies in a unit: Types }
+  name := 'PXX_UNIT_CLASS_OPERATOR';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';

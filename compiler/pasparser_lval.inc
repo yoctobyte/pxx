@@ -984,7 +984,9 @@ begin
               propFOff := UPropWriteFOff[pri];
               propFLen := UPropWriteFLen[pri];
             end
-            else if UPropReadFLen[pri] > 0 then
+            { a setter METHOD: below. bug-p-with-scoped-property-write-skips-the-setter }
+            else if (UPropReadFLen[pri] > 0) and
+                    not (PropAccessIsWrite(TokPos - 1) and (UPropWriteMLen[pri] > 0)) then
             begin
               propFOff := UPropReadFOff[pri];
               propFLen := UPropReadFLen[pri];
@@ -996,6 +998,7 @@ begin
               methName := '';
               for i := 0 to propFLen - 1 do
                 AppendChar(methName, TokChars[propFOff + i]);
+              ToPropOwner(selfClassCi, withNode, pri, methName);
               fldIdx := FindUField(selfClassCi, methName);
               if fldIdx >= 0 then
               begin
@@ -1041,7 +1044,7 @@ begin
               methName := '';
               for i := 0 to UPropWriteMLen[pri] - 1 do
                 AppendChar(methName, TokChars[UPropWriteMOff[pri] + i]);
-              mmi := FindUMeth(selfClassCi, methName);
+              mmi := FindPropMeth(selfClassCi, pri, methName, True);
               if mmi >= 0 then
               begin
                 mpi := UMthProc_[mmi];
@@ -1063,7 +1066,7 @@ begin
               methName := '';
               for i := 0 to UPropReadMLen[pri] - 1 do
                 AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
-              mmi := FindUMeth(selfClassCi, methName);
+              mmi := FindPropMeth(selfClassCi, pri, methName, False);
               if mmi >= 0 then
               begin
                 mpi := UMthProc_[mmi];
@@ -1404,6 +1407,7 @@ begin
         fieldName := '';
         for i := 0 to propFLen - 1 do
           AppendChar(fieldName, TokChars[propFOff + i]);
+        ToPropOwner(selfClassCi, selfNode, pri, fieldName);
         fldIdx := FindUField(selfClassCi, fieldName);
         if fldIdx < 0 then Error('property backing field not found: ' + fieldName);
         viaProp := True;
@@ -1437,7 +1441,7 @@ begin
           for i := 0 to UPropReadMLen[pri] - 1 do
             AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
         end;
-        mmi := FindUMeth(selfClassCi, methName);
+        mmi := FindPropMeth(selfClassCi, pri, methName, isAssign);
         if mmi < 0 then Error('property accessor method not found: ' + methName);
         mpi := UMthProc_[mmi];
         if UMthVirSlot[mmi] >= 0 then
@@ -1478,6 +1482,7 @@ begin
           fieldName := '';
           for i := 0 to UPropWriteFLen[pri] - 1 do
             AppendChar(fieldName, TokChars[UPropWriteFOff[pri] + i]);
+          ToPropOwner(selfClassCi, selfNode, pri, fieldName);
           fldIdx := FindUField(selfClassCi, fieldName);
           if fldIdx < 0 then Error('property backing field not found: ' + fieldName);
           fieldNode := AllocNode(AN_FIELD);
@@ -1496,7 +1501,7 @@ begin
           methName := '';
           for i := 0 to UPropWriteMLen[pri] - 1 do
             AppendChar(methName, TokChars[UPropWriteMOff[pri] + i]);
-          mmi := FindUMeth(selfClassCi, methName);
+          mmi := FindPropMeth(selfClassCi, pri, methName, True);
 
           { ...or a CLASS VAR. A property's accessor slot holds a NAME, and both
             declaration parsers put anything that is not an instance FIELD into
@@ -1528,6 +1533,7 @@ begin
         fieldName := '';
         for i := 0 to UPropReadFLen[pri] - 1 do
           AppendChar(fieldName, TokChars[UPropReadFOff[pri] + i]);
+        ToPropOwner(selfClassCi, selfNode, pri, fieldName);
         fldIdx := FindUField(selfClassCi, fieldName);
         if fldIdx < 0 then Error('property backing field not found: ' + fieldName);
         fieldNode := AllocNode(AN_FIELD);
@@ -1580,7 +1586,7 @@ begin
         methName := '';
         for i := 0 to UPropReadMLen[pri] - 1 do
           AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
-        mmi := FindUMeth(selfClassCi, methName);
+        mmi := FindPropMeth(selfClassCi, pri, methName, False);
 
         { class-var backing -- the read sibling of the setter arm above, and it
           fails the same way for the same reason. }
@@ -1823,7 +1829,7 @@ begin
                 for i := 0 to UPropReadMLen[cpPri] - 1 do
                   AppendChar(cpName, TokChars[UPropReadMOff[cpPri] + i]);
               end;
-              cpMmi := FindUMeth(ci, cpName);
+              cpMmi := FindPropMeth(ci, cpPri, cpName, cpIsAssign);
 
               { A CLASS VAR is a legal accessor, and it was the only kind this
                 path could not reach. `class property V: T read FV write FV`
@@ -2245,7 +2251,7 @@ begin
             if UPropWriteMLen[pri] <= 0 then Error('default property is read-only');
             methName := '';
             for i := 0 to UPropWriteMLen[pri] - 1 do AppendChar(methName, TokChars[UPropWriteMOff[pri] + i]);
-            mmi := FindUMeth(mci, methName);
+            mmi := FindPropMeth(mci, pri, methName, True);
             if mmi < 0 then Error('setter method not found: ' + methName);
             mpi := UMthProc_[mmi];
             augRead := -1;
@@ -2272,7 +2278,7 @@ begin
             if UPropReadMLen[pri] <= 0 then Error('default property is write-only');
             methName := '';
             for i := 0 to UPropReadMLen[pri] - 1 do AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
-            mmi := FindUMeth(mci, methName);
+            mmi := FindPropMeth(mci, pri, methName, False);
             if mmi < 0 then Error('getter method not found: ' + methName);
             mpi := UMthProc_[mmi];
             mcallNode := MakeAccessorCall(mci, mmi, mpi, node, margIdx);
@@ -3418,7 +3424,7 @@ begin
           methName := '';
           for i := 0 to UPropReadMLen[pri] - 1 do
             AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
-          mmi := FindUMeth(mci, methName);
+          mmi := FindPropMeth(mci, pri, methName, False);
           if mmi < 0 then Error('getter method not found: ' + methName);
           mpi := UMthProc_[mmi];
           augRead := MakeAccessorCall(mci, mmi, mpi, node, -1);
@@ -3436,7 +3442,7 @@ begin
           methName := '';
           for i := 0 to UPropWriteMLen[pri] - 1 do
             AppendChar(methName, TokChars[UPropWriteMOff[pri] + i]);
-          mmi := FindUMeth(mci, methName);
+          mmi := FindPropMeth(mci, pri, methName, True);
           if mmi < 0 then Error('setter method not found: ' + methName);
           mpi := UMthProc_[mmi];
           margSeq := AllocNode(AN_ARG);
@@ -3453,6 +3459,7 @@ begin
             fieldName := '';
             for i := 0 to UPropWriteFLen[pri] - 1 do
               AppendChar(fieldName, TokChars[UPropWriteFOff[pri] + i]);
+            if ToPropOwner(mci, node, pri, fieldName) then recName := REC_UCLASS_BASE + mci;
             propFOff := UPropWriteFOff[pri];
             propFLen := UPropWriteFLen[pri];
             viaProp := True;
@@ -3462,7 +3469,7 @@ begin
             methName := '';
             for i := 0 to UPropWriteMLen[pri] - 1 do
               AppendChar(methName, TokChars[UPropWriteMOff[pri] + i]);
-            mmi := FindUMeth(mci, methName);
+            mmi := FindPropMeth(mci, pri, methName, True);
 
             { class-var backing, reached through an INSTANCE qualifier: `a.V := 7`,
               `Self.V := 7`, and a record variable's `r.Val := 41` all land here.
@@ -3508,6 +3515,7 @@ begin
             fieldName := '';
             for i := 0 to UPropReadFLen[pri] - 1 do
               AppendChar(fieldName, TokChars[UPropReadFOff[pri] + i]);
+            if ToPropOwner(mci, node, pri, fieldName) then recName := REC_UCLASS_BASE + mci;
             propFOff := UPropReadFOff[pri];
             propFLen := UPropReadFLen[pri];
             viaProp := True;
@@ -3517,7 +3525,7 @@ begin
             methName := '';
             for i := 0 to UPropReadMLen[pri] - 1 do
               AppendChar(methName, TokChars[UPropReadMOff[pri] + i]);
-            mmi := FindUMeth(mci, methName);
+            mmi := FindPropMeth(mci, pri, methName, False);
 
             { class-var backing -- the read sibling of the instance-qualified
               setter arm above. }
@@ -5632,6 +5640,7 @@ var
   inClassMeth: Boolean;
   brk: Integer;
   fwdJ, fwdSym: Integer;
+  selTk: TTypeKind;
 begin
   { in a CLASS method (CurSelfClass is an instance method's) Self is the class
     reference. bug-p-inherited-in-a-class-method-is-refused }
@@ -5755,6 +5764,30 @@ begin
     Exit;
   end;
 
+  { `inherited Prop`, `inherited Prop[i]`, `inherited Field`: the walker takes
+    it from the name, on Self seen as the ancestor.
+    bug-p-an-inherited-property-or-field-is-refused }
+  if (not bare) and (not inClassMeth) and (parentCi >= 0) and
+     (FindUMeth(parentCi, name) < 0) and
+     ((FindUProp(parentCi, name) >= 0) or (FindUField(parentCi, name) >= 0)) then
+  begin
+    argNo := TokPos - 2;          { the name's own token }
+    TokPos := argNo;
+    Next;
+    SelMemberTok := argNo;
+    node := AllocNode(AN_CLASS_CAST);     { a field of this class may have the name too }
+    ASTLeft[node] := GenMakeSelfIdent;
+    ASTIVal[node] := parentCi;
+    ASTTk[node] := Ord(tyClass);
+    fwdJ := InhSelfNode;
+    InhSelfNode := node;
+    selTk := tyClass;
+    Result := ParseClassRecordSelectors(node, REC_UCLASS_BASE + parentCi, selTk);
+    InhSelfNode := fwdJ;
+    SelMemberTok := -1;
+    Exit;
+  end;
+
   if parentCi < 0 then Error('inherited call has no parent class');
   { overload-aware: `inherited Insert(i)` must pick the parent overload
     matching THIS call's arg count (CurTok = '(' or the follower) }
@@ -5874,6 +5907,13 @@ begin
     ASTTk[argSeq] := Ord(tyInt64);
     node := argSeq;
   end;
+  { `inherited GetNode(i).Name` }
+  if (CurTok.Kind = tkDot) and (ASTKind[node] = AN_CALL) and
+     (ProcRetRecId[mpi] >= REC_UCLASS_BASE) then
+  begin
+    selTk := IntToTypeKind(ASTTk[node]);
+    node := ParseClassRecordSelectors(node, ProcRetRecId[mpi], selTk);
+  end;
   Result := node;
 end;
 
@@ -5962,6 +6002,25 @@ begin
   ASTTk[comma] := Ord(callTk);
   tk := callTk;
   Result := comma;
+end;
+
+function TClassCastOp(var node: Integer; var outTk: TTypeKind): Boolean;
+{ `TClass(p).ClassName`: a class reference of no known class has the class
+  operations only. CurTok is on the name; nothing is consumed on False.
+  bug-p-a-tclass-cast-is-refused }
+var nm: AnsiString;
+begin
+  Result := False;
+  if (ASTKind[node] <> AN_PTR_CAST) or (ASTIVal[node] < 0) or (CurTok.Kind <> tkIdent) then Exit;
+  if (IntToTypeKind(AliasElemTk[Integer(ASTIVal[node])]) <> tyClass) or
+     (AliasElemRec[Integer(ASTIVal[node])] >= REC_UCLASS_BASE) then Exit;
+  nm := CurTok.SVal;
+  if not IsClassRefOpName(nm) then Exit;
+  Next;
+  node := GenMakeClassRefOp(node, nm, outTk);
+  if node < 0 then Error('unknown class-reference operation: ' + nm);
+  node := ParseClassRefOpTail(node, outTk);
+  Result := True;
 end;
 
 function ParseClassRecordSelectors(node, recId: Integer; var outTk: TTypeKind): Integer;
@@ -6062,6 +6121,7 @@ begin
         delegation is right; this is the arm it needed and did not have.
         regression-test-core-test-pascal-cast-chain-method-call }
       mcCi := NodeMetaclassCi(node);
+      if (mcCi < 0) and TClassCastOp(node, outTk) then Break;
       if mcCi >= 0 then
       begin
         sub := ParseMetaclassMemberTail(node, mcCi, tk, recId, mcFin);
@@ -6207,6 +6267,11 @@ begin
             accName := '';
             for i := 0 to UPropWriteFLen[pri] - 1 do
               AppendChar(accName, TokChars[UPropWriteFOff[pri] + i]);
+            if ToPropOwner(ci, node, pri, accName) then
+            begin
+              ASTLeft[sub] := node;
+              recId := REC_UCLASS_BASE + ci;
+            end;
             tk := RecFieldType(recId, accName);
             recId := RecFieldRecId(recId, accName);
             ASTTk[sub] := Ord(tk);
@@ -6219,7 +6284,7 @@ begin
             accName := '';
             for i := 0 to UPropWriteMLen[pri] - 1 do
               AppendChar(accName, TokChars[UPropWriteMOff[pri] + i]);
-            mmi := FindUMeth(ci, accName);
+            mmi := FindPropMeth(ci, pri, accName, True);
             if mmi < 0 then Error('setter method not found: ' + accName);
             mpi := UMthProc_[mmi];
             Next; { consume property name }
@@ -6249,6 +6314,11 @@ begin
             accName := '';
             for i := 0 to UPropReadFLen[pri] - 1 do
               AppendChar(accName, TokChars[UPropReadFOff[pri] + i]);
+            if ToPropOwner(ci, node, pri, accName) then
+            begin
+              ASTLeft[sub] := node;
+              recId := REC_UCLASS_BASE + ci;
+            end;
             tk := RecFieldType(recId, accName);
             recId := RecFieldRecId(recId, accName);
             ASTTk[sub] := Ord(tk);
@@ -6261,7 +6331,7 @@ begin
             accName := '';
             for i := 0 to UPropReadMLen[pri] - 1 do
               AppendChar(accName, TokChars[UPropReadMOff[pri] + i]);
-            mmi := FindUMeth(ci, accName);
+            mmi := FindPropMeth(ci, pri, accName, False);
             if mmi < 0 then Error('getter method not found: ' + accName);
             mpi := UMthProc_[mmi];
             Next; { consume property name }
@@ -6698,7 +6768,7 @@ begin
         dfName := '';
         for dfI := 0 to UPropWriteMLen[dfPri] - 1 do
           AppendChar(dfName, TokChars[UPropWriteMOff[dfPri] + dfI]);
-        dfMmi := FindUMeth(dfCi, dfName);
+        dfMmi := FindPropMeth(dfCi, dfPri, dfName, True);
         if dfMmi < 0 then Error('default property setter not found: ' + dfName);
         dfMpi := UMthProc_[dfMmi];
         dfIdxHead := -1; dfIdxTail := -1;
@@ -6720,7 +6790,7 @@ begin
         dfName := '';
         for dfI := 0 to UPropReadMLen[dfPri] - 1 do
           AppendChar(dfName, TokChars[UPropReadMOff[dfPri] + dfI]);
-        dfMmi := FindUMeth(dfCi, dfName);
+        dfMmi := FindPropMeth(dfCi, dfPri, dfName, False);
         if dfMmi < 0 then Error('default property getter not found: ' + dfName);
         dfMpi := UMthProc_[dfMmi];
 
@@ -7129,6 +7199,8 @@ begin
               + fieldName);
       Error('unknown member on a class reference: ' + fieldName);
     end;
+    if (not mcFin) and (CurTok.Kind = tkDot) and (recId >= REC_UCLASS_BASE) then
+      mcallNode := ParseClassRecordSelectors(mcallNode, recId, tk);
     CurASTNode := mcallNode;
     LastExprTk := tk;
     Exit;
@@ -9320,6 +9392,8 @@ begin
     bug-p-a-pshortstring-deref-reads-chars-at-the-wrong-prefix-offset
     bug-p-pshortstring-still-has-the-old-length-prefix }
   else if CaseEqual(nm, 'pshortstring') then Result := tyShortString
+  { not a pointer to write `^` after, but the same shape: TClass(p).ClassName }
+  else if CaseEqual(nm, 'tclass') then Result := tyClass
   else if CaseEqual(nm, 'pansistring') or CaseEqual(nm, 'putf8string') or
           CaseEqual(nm, 'prawbytestring') or CaseEqual(nm, 'pstring') or
           BuiltinPtrNameIsWideStr(nm) then Result := tyAnsiString
@@ -11051,9 +11125,15 @@ begin
           Error('unknown member on a class reference: ' + fieldName);
         node := fieldNode;
         if mcFin then Break;
+        if (CurTok.Kind = tkDot) and (recName >= REC_UCLASS_BASE) then
+        begin
+          node := ParseClassRecordSelectors(node, recName, tk);   { TKC(p).Create.Name }
+          Break;
+        end;
         Continue;
       end;
       Next;
+      if TClassCastOp(node, tk) then Break;
       if CurTok.Kind in [tkEOF, tkSemicolon, tkAssign, tkRBrack, tkRParen] then
         Error('expected field name after .');
       prevTok  := TokPos - 1;

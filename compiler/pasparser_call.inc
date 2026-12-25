@@ -1425,7 +1425,7 @@ begin
   end
   else
   begin
-    if UMthVirSlot[mmi] >= 0 then
+    if (UMthVirSlot[mmi] >= 0) and (recvNode <> InhSelfNode) then
     begin
       callN := AllocNode(AN_VIRTUAL_CALL);
       ASTRight[callN] := UMthVirSlot[mmi];
@@ -4290,6 +4290,14 @@ begin
   { `accepted`: by the kinds. A nil and a PChar are not judged by those. }
   RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk) or PasBoolArgOk(pi, pj) or PasWideToStr(pi, pj, aTk);
   if MatchArgSigMismatch(pi, pj) then RankMethodArg := False;
+  { two record types, and no operator between them: C(p: TPoint) and C(r: TRect)
+    both took the first. bug-p-method-overloads-by-record-type-run-the-first-body }
+  if (aTk = tyRecord) and (Procs[pi].Params[pj].TypeKind = tyRecord) and
+     MatchArgRecMismatch(pi, pj, aTk) then
+  begin
+    if ParamImplicitOpFor(pi, pj, aTk) < 0 then RankMethodArg := False
+    else Inc(RankKey[0]);                     { through an operator: the last choice }
+  end;
   RankAddArg(pi, pj, aTk);
   MatchArgRecValid := False;
   MatchArgAliasValid := False;

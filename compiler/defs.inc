@@ -8083,6 +8083,10 @@ var
     lose the check; that is the price of a one-flag guard, and the shape is rare.
     The second site was found by Track T, not by the local gate — see the
     comment at the check. }
+  CompSeed : array[0..1] of Integer; { `a += e` read as `a := a + e`: the operands ParseFactor hands out without reading a token; -1 = none. See FinishCompoundAssign. }
+  CompSeedOp : TTokenKind;
+  SigNoSelf : Integer;   { for the next FindProcOverloadRec: 1 a `static` method, 0 one with a Self, -1 not a method. An instance F(R) and a static F(R1, R2) have the same parameter kinds. }
+  CompSeedTok : Integer;             { the token after e }
   StmtCallDepth : Integer;
   CPMNameOff    : array[0..MAX_CPREP_MACROS-1] of Integer;
   CPMNameLen    : array[0..MAX_CPREP_MACROS-1] of Integer;
@@ -8748,6 +8752,9 @@ var
     the call's arguments runs over other tokens and can never match it. -1
     everywhere else. bug-p-with-rec-do-a-helper-member-is-undefined }
   SelMemberTok : Integer;
+  { The Self node of an `inherited Prop`: the accessor called on it is the
+    ancestor's own, not the virtual one (MakeAccessorCall). -1 elsewhere. }
+  InhSelfNode : Integer;
 
   BLabelLineNums : array[0..255] of Int64;
   BLabelCodePoss : array[0..255] of Integer;

@@ -21398,6 +21398,36 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_string_constant_hides_a_used_units_constant26 | diff test/test_a_string_constant_hides_a_used_units_constant.expected -
 	./$(COMPILER) test/test_a_named_constant_as_a_string_parameters_default.pas $(TESTTMP)/test_a_named_constant_as_a_string_parameters_default26 > /dev/null
 	$(TESTTMP)/test_a_named_constant_as_a_string_parameters_default26 | diff test/test_a_named_constant_as_a_string_parameters_default.expected -
+	./$(COMPILER) test/test_contnrs_lists_stacks_queues_and_hash_tables.pas $(TESTTMP)/test_contnrs_lists_stacks_queues_and_hash_tables26 > /dev/null
+	$(TESTTMP)/test_contnrs_lists_stacks_queues_and_hash_tables26 | diff test/test_contnrs_lists_stacks_queues_and_hash_tables.expected -
+	./$(COMPILER) test/test_contnrs_buckets_and_owned_objects.pas $(TESTTMP)/test_contnrs_buckets_and_owned_objects26 > /dev/null
+	$(TESTTMP)/test_contnrs_buckets_and_owned_objects26 | diff test/test_contnrs_buckets_and_owned_objects.expected -
+	./$(COMPILER) test/test_tlist_notify_assign_and_addlist.pas $(TESTTMP)/test_tlist_notify_assign_and_addlist26 > /dev/null
+	$(TESTTMP)/test_tlist_notify_assign_and_addlist26 | diff test/test_tlist_notify_assign_and_addlist.expected -
+	./$(COMPILER) test/test_inherited_properties_and_fields.pas $(TESTTMP)/test_inherited_properties_and_fields26 > /dev/null
+	$(TESTTMP)/test_inherited_properties_and_fields26 | diff test/test_inherited_properties_and_fields.expected -
+	./$(COMPILER) test/test_helpers_with_an_ancestor_and_containers.pas $(TESTTMP)/test_helpers_with_an_ancestor_and_containers26 > /dev/null
+	$(TESTTMP)/test_helpers_with_an_ancestor_and_containers26 | diff test/test_helpers_with_an_ancestor_and_containers.expected -
+	./$(COMPILER) test/test_a_cast_to_tclass.pas $(TESTTMP)/test_a_cast_to_tclass26 > /dev/null
+	$(TESTTMP)/test_a_cast_to_tclass26 | diff test/test_a_cast_to_tclass.expected -
+	./$(COMPILER) test/test_types_points_sizes_and_rectangles.pas $(TESTTMP)/test_types_points_sizes_and_rectangles26 > /dev/null
+	$(TESTTMP)/test_types_points_sizes_and_rectangles26 | diff test/test_types_points_sizes_and_rectangles.expected -
+	./$(COMPILER) test/test_compound_assignment_to_strings_sets_and_records.pas $(TESTTMP)/test_compound_assignment_to_strings_sets_and_records26 > /dev/null
+	$(TESTTMP)/test_compound_assignment_to_strings_sets_and_records26 | diff test/test_compound_assignment_to_strings_sets_and_records.expected -
+	./$(COMPILER) test/test_compound_assignment_through_casts_and_with.pas $(TESTTMP)/test_compound_assignment_through_casts_and_with26 > /dev/null
+	$(TESTTMP)/test_compound_assignment_through_casts_and_with26 | diff test/test_compound_assignment_through_casts_and_with.expected -
+	./$(COMPILER) test/test_method_overloads_by_record_type.pas $(TESTTMP)/test_method_overloads_by_record_type26 > /dev/null
+	$(TESTTMP)/test_method_overloads_by_record_type26 | diff test/test_method_overloads_by_record_type.expected -
+	./$(COMPILER) test/test_a_property_with_overloaded_accessors.pas $(TESTTMP)/test_a_property_with_overloaded_accessors26 > /dev/null
+	$(TESTTMP)/test_a_property_with_overloaded_accessors26 | diff test/test_a_property_with_overloaded_accessors.expected -
+	./$(COMPILER) test/test_a_cast_to_a_record_uses_its_operator.pas $(TESTTMP)/test_a_cast_to_a_record_uses_its_operator26 > /dev/null
+	$(TESTTMP)/test_a_cast_to_a_record_uses_its_operator26 | diff test/test_a_cast_to_a_record_uses_its_operator.expected -
+	./$(COMPILER) test/test_an_operators_scalar_operand_is_converted.pas $(TESTTMP)/test_an_operators_scalar_operand_is_converted26 > /dev/null
+	$(TESTTMP)/test_an_operators_scalar_operand_is_converted26 | diff test/test_an_operators_scalar_operand_is_converted.expected -
+	./$(COMPILER) test/test_a_property_keeps_its_own_classs_field.pas $(TESTTMP)/test_a_property_keeps_its_own_classs_field26 > /dev/null
+	$(TESTTMP)/test_a_property_keeps_its_own_classs_field26 | diff test/test_a_property_keeps_its_own_classs_field.expected -
+	./$(COMPILER) test/test_a_published_property_with_an_overridden_getter.pas $(TESTTMP)/test_a_published_property_with_an_overridden_getter26 > /dev/null
+	$(TESTTMP)/test_a_published_property_with_an_overridden_getter26 | diff test/test_a_published_property_with_an_overridden_getter.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

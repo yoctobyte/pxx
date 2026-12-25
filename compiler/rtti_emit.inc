@@ -344,18 +344,19 @@ begin
   if UPropReadFLen[pri] > 0 then
   begin
     nm := TokSliceStr(UPropReadFOff[pri], UPropReadFLen[pri]);
-    fIdx := FindUField(ci, nm);
+    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
     PatchDataU64(piPos + 24, 0);
     if fIdx >= 0 then PatchDataU64(piPos + 32, UFldOff_[fIdx]);
   end
   else if UPropReadMLen[pri] > 0 then
   begin
     nm := TokSliceStr(UPropReadMOff[pri], UPropReadMLen[pri]);
-    mIdx := FindUMeth(ci, nm);
+    mIdx := FindPropMeth(ci, pri, nm, False);
     PatchDataU64(piPos + 24, 1);
     if mIdx >= 0 then
     begin
       procIdx := UMthProc_[mIdx];
+      if UMthVirSlot[mIdx] >= 0 then procIdx := ResolveVMTSlotProc(ci, UMthVirSlot[mIdx]);
       if procIdx >= 0 then AddMethodFix(piPos + 32, procIdx, MFK_RTTIPROP);
     end;
   end;
@@ -364,18 +365,19 @@ begin
   if UPropWriteFLen[pri] > 0 then
   begin
     nm := TokSliceStr(UPropWriteFOff[pri], UPropWriteFLen[pri]);
-    fIdx := FindUField(ci, nm);
+    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
     PatchDataU64(piPos + 40, 0);
     if fIdx >= 0 then PatchDataU64(piPos + 48, UFldOff_[fIdx]);
   end
   else if UPropWriteMLen[pri] > 0 then
   begin
     nm := TokSliceStr(UPropWriteMOff[pri], UPropWriteMLen[pri]);
-    mIdx := FindUMeth(ci, nm);
+    mIdx := FindPropMeth(ci, pri, nm, True);
     PatchDataU64(piPos + 40, 1);
     if mIdx >= 0 then
     begin
       procIdx := UMthProc_[mIdx];
+      if UMthVirSlot[mIdx] >= 0 then procIdx := ResolveVMTSlotProc(ci, UMthVirSlot[mIdx]);
       if procIdx >= 0 then AddMethodFix(piPos + 48, procIdx, MFK_RTTIPROP);
     end;
   end;
@@ -2923,7 +2925,7 @@ begin
         write(' enum=', TokSliceStr(EnumTypeNOff[UPropEnumId[pri]], EnumTypeNLen[UPropEnumId[pri]]));
       if UPropReadFLen[pri] > 0 then
       begin
-        fIdx := FindUField(ci, TokSliceStr(UPropReadFOff[pri], UPropReadFLen[pri]));
+        fIdx := FindUField(PropAccessorClass(ci, pri), TokSliceStr(UPropReadFOff[pri], UPropReadFLen[pri]));
         if fIdx >= 0 then write(' getField@', UFldOff_[fIdx]);
       end
       else if UPropReadMLen[pri] > 0 then
@@ -2933,7 +2935,7 @@ begin
       end;
       if UPropWriteFLen[pri] > 0 then
       begin
-        fIdx := FindUField(ci, TokSliceStr(UPropWriteFOff[pri], UPropWriteFLen[pri]));
+        fIdx := FindUField(PropAccessorClass(ci, pri), TokSliceStr(UPropWriteFOff[pri], UPropWriteFLen[pri]));
         if fIdx >= 0 then write(' setField@', UFldOff_[fIdx]);
       end
       else if UPropWriteMLen[pri] > 0 then
