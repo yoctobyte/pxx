@@ -125,3 +125,25 @@ declaration), the name stays N and the later analysis from the clone's
 scope reports it undeclared. An exact-decl fallback in CxtBound alone did
 not help, so print, at CxtArrayBound for SmallVectorStorage, CxtCtxN,
 CxtCtxBase and whether the fresh node still holds the name.
+
+## A standalone repro (claude-cxx, 2026-12-25 night)
+
+Nine lines, no llvm (g++: "64 68"; pxx: "n1.cpp:3: `N` was not declared"):
+
+    #include <cstdio>
+    #include <utility>
+    template <class T, unsigned N> struct SV { alignas(T) char Inl[N * sizeof(T)]; };
+    template <class M> struct PVS { SV<M, 8> Set; };
+    using PS = PVS<std::pair<int, int>>;
+    template <class S, class B> struct W : B, S {};
+    struct A { int a; };
+    struct X : W<PS, A> { using Base = W<PS, A>; };
+    int main() { std::printf("%d %d\n", (int)sizeof(PS), (int)sizeof(X)); }
+
+Needed: the member alias naming the base (`using Base = W<PS, A>;`), the
+wrapper template W, and std::pair as the element (a plain two-field
+template Pr<int, int> passes, so it is pair's noexcept special members, as
+the trace above found). The same root fails Attributor.h's
+`sizeof (PotentialLLVMValuesState)` (bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id):
+with llvm's SmallVector the bound folds differently and the error is "cannot
+lay out SmallVectorTemplateCommon" instead.
