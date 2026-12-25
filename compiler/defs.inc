@@ -9232,6 +9232,13 @@ var
   DelegToks     : array of TRawToken;
   DelegTokCount : Integer;
   IMTDeleg      : array[0..MAX_IMT-1] of Integer;   { by IMT row: its DelegCls row + 1, 0 = the class implements it }
+  { mode Delphi: the headers of declared routines, for a body that leaves its
+    out (`function T.F; begin ... end;`). See NoteDeclHeader }
+  DeclHdrCount  : Integer;
+  DeclHdrName   : array of AnsiString;
+  DeclHdrUnit, DeclHdrStart, DeclHdrLen: array of Integer;
+  DeclHdrToks   : array of TRawToken;
+  DeclHdrTokCount: Integer;
   MsgMethCount  : Integer;    { methods declared `message N`, by class }
   MsgMethCls, MsgMethIdx: array of Integer;
   MsgMethId     : array of Int64;

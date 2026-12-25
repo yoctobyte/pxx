@@ -1572,6 +1572,19 @@ begin
   ASTRight[Result] := handler;
 end;
 
+function RoutineIsForwardAhead: Boolean;
+{ does `forward` end the header at the cursor }
+var i: Integer;
+begin
+  i := DeclHeaderEnd(TokPos - 1) + 1;
+  while (i + 1 < TokCount) and (Tokens[i].Kind in [tkIdent, tkOverload, tkForward]) and (Tokens[i + 1].Kind = tkSemicolon) do
+  begin
+    if Tokens[i].Kind = tkForward then begin RoutineIsForwardAhead := True; Exit; end;
+    i := i + 2;
+  end;
+  RoutineIsForwardAhead := False;
+end;
+
 procedure ParseSubroutine;
 var
   pzi      : Integer;  { pFixedLen/pFixedLo entry-zero loop }
@@ -1945,6 +1958,14 @@ begin
       end;
   end;
 
+  if DelphiMode then
+  begin
+    if (methOwnerCi < 0) and (InInterface or RoutineIsForwardAhead) then
+    begin
+      if not Pass2Active then NoteDeclHeader(name);
+    end
+    else FillDeclHeader(name);
+  end;
   nparams := 0; retType := tyInteger; retRecId := REC_NONE; retProcSig := -1;
   { A local array is stack garbage until written, and the Self/capture insertion
     paths below fill some slots without going through the typed-param branch. }

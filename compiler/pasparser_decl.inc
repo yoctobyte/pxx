@@ -6178,6 +6178,7 @@ begin
     method", and a record's class method without `static` keeps the dummy Self
     both sides already agree on.
     bug-p-a-static-class-functions-address-carries-a-hidden-self }
+  if DelphiMode then NoteDeclHeader(GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]) + '.' + mname);
   rmNoSelf := rmClassCtorDtor or StaticDirectiveAheadInMethodHeader(False);
 
   { Self at param 0: the record, by reference. For a TYPE HELPER, Self is a
@@ -9966,6 +9967,8 @@ begin
               continue;
             end;
 
+            if DelphiMode and (ci >= 0) then
+              NoteDeclHeader(GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]) + '.' + mname);
             mNParams := 0; mOpenStart := OpenElemTop;
             mRetType := tyInteger;
             if CurTok.Kind = tkLParen then

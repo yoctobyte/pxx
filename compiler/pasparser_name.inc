@@ -1317,3 +1317,78 @@ begin
     Inc(i);
   end;
 end;
+
+function DeclHeaderEnd(a: Integer): Integer;
+{ the `;` that ends the routine header whose tokens after the name start at a }
+var depth: Integer;
+begin
+  depth := 0;
+  while (a < TokCount) and ((depth > 0) or (Tokens[a].Kind <> tkSemicolon)) and (Tokens[a].Kind <> tkEOF) do
+  begin
+    if Tokens[a].Kind = tkLParen then Inc(depth)
+    else if Tokens[a].Kind = tkRParen then Dec(depth);
+    Inc(a);
+  end;
+  DeclHeaderEnd := a;
+end;
+
+procedure NoteDeclHeader(const nm: AnsiString);
+{ mode Delphi: keep the header of the routine nm being DECLARED, CurTok being
+  the first token behind its name; an empty one is kept as such.
+  feature-p-a-delphi-body-may-leave-its-header-out }
+var a, b: Integer;
+begin
+  if not DelphiMode then Exit;
+  a := TokPos - 1;
+  b := DeclHeaderEnd(a);
+  if DeclHdrCount >= Length(DeclHdrName) then
+  begin
+    SetLength(DeclHdrName, DeclHdrCount * 2 + 64);
+    SetLength(DeclHdrUnit, DeclHdrCount * 2 + 64);
+    SetLength(DeclHdrStart, DeclHdrCount * 2 + 64);
+    SetLength(DeclHdrLen, DeclHdrCount * 2 + 64);
+  end;
+  DeclHdrName[DeclHdrCount] := nm;
+  DeclHdrUnit[DeclHdrCount] := CurrentUnitIdx;
+  DeclHdrStart[DeclHdrCount] := DeclHdrTokCount;
+  DeclHdrLen[DeclHdrCount] := b - a;
+  Inc(DeclHdrCount);
+  if DeclHdrTokCount + b - a > Length(DeclHdrToks) then SetLength(DeclHdrToks, (DeclHdrTokCount + b - a) * 2 + 256);
+  while a < b do
+  begin
+    DeclHdrToks[DeclHdrTokCount] := Tokens[a];
+    Inc(DeclHdrTokCount);
+    Inc(a);
+  end;
+end;
+
+procedure FillDeclHeader(const nm: AnsiString);
+{ mode Delphi: the body of nm has no header (CurTok is the `;`): splice the
+  declared one in. Not for an overloaded name, whose bodies must say which. }
+var i, k, found: Integer; toks: array of TRawToken;
+begin
+  if (not DelphiMode) or (CurTok.Kind <> tkSemicolon) then Exit;
+  if Tokens[TokPos].Kind = tkOverload then Exit;
+  found := -1;
+  for i := DeclHdrCount - 1 downto 0 do
+    if (DeclHdrUnit[i] = CurrentUnitIdx) and CaseEqual(DeclHdrName[i], nm) then
+    begin
+      { twice the same declaration, by two passes over it, is one }
+      if found >= 0 then
+        if (DeclHdrLen[i] <> DeclHdrLen[found]) or (DeclHdrLen[i] = 0) or
+           (DeclHdrToks[DeclHdrStart[i]].SOffset <> DeclHdrToks[DeclHdrStart[found]].SOffset) or
+           (DeclHdrToks[DeclHdrStart[i] + DeclHdrLen[i] - 1].SOffset <> DeclHdrToks[DeclHdrStart[found] + DeclHdrLen[i] - 1].SOffset) then Exit;
+      found := i;
+    end;
+  if found < 0 then Exit;
+  if DeclHdrLen[found] = 0 then Exit;
+  SetLength(toks, DeclHdrLen[found]);
+  for k := 0 to DeclHdrLen[found] - 1 do
+  begin
+    toks[k] := DeclHdrToks[DeclHdrStart[found] + k];
+    toks[k].Line := CurTok.Line;
+  end;
+  InsertTokens(TokPos - 1, toks, DeclHdrLen[found]);
+  Dec(TokPos);
+  Next;
+end;
