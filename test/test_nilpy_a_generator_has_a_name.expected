@@ -1,0 +1,6 @@
+g g <generator object g True
+m __iter__ <genexpr>
+inner ['g', 'inner'] g
+late <generator object late
+'list_iterator' object has no attribute '__name__'
+g late x 3

@@ -1,0 +1,36 @@
+# a bracket with a star among the targets, 'a, = v', maketrans of a dict
+def g(): yield 7
+def h(x, y): return x
+a, = g()
+c = h(a, [])
+(b,) = g()
+d = h(b, [])
+[e] = g()
+f = h(e, 1)
+(i, j) = 3, 4
+k = h(j, 1)
+print(c, d, f, k)
+def u(args):
+    (a, *b), c = args
+    return a, b, c
+print(u([(1, 2, 9), 3]))
+for (x, *y), z in [((1, 2), 3), ("abc", 4)]:
+    print(x, y, z)
+(p, *q), [r, *s], *t = [(1, 2), "xyz", 5, 6]
+print(p, q, r, s, t)
+def w(xs):
+    for i, (a, [b, *c]) in enumerate(xs):
+        yield i, a, b, c
+print(*w([(1, "abc")]))
+import random
+out, n = {}, 5
+out.setdefault("a", 1)
+print(out, n)
+print("a-b,c".translate(str.maketrans("ab", "xy", "-é")), str.maketrans("a", "b", "c"))
+m = {"a": "zz", "b": None, 99: "q", "é": "e"}
+print("abcé".translate(str.maketrans(m)), "é".translate({ord("é"): "E"}))
+try:
+    str.maketrans({"ab": 1})
+except ValueError as e:
+    print(e)
+

@@ -3760,27 +3760,8 @@ end;
   lp is the index of the '('.
   regression-test-nilpy-test-nilpy-star-unpack-into-a-collecting-callee }
 function ArgListHasStarUnpack(lp: Integer): Boolean;
-var i, depth: Integer; atElemStart: Boolean; tk: TTokenKind;
 begin
-  Result := False;
-  if lp < 0 then Exit;
-  depth := 0; atElemStart := True; i := lp + 1;
-  while i < TokCount do
-  begin
-    tk := Tokens[i].Kind;
-    if tk = tkEOF then Exit;
-    if (tk = tkStar) and (depth = 0) and atElemStart then
-    begin Result := True; Exit; end;
-    if (tk = tkLParen) or (tk = tkLBrack) then Inc(depth)
-    else if (tk = tkRBrack) then Dec(depth)
-    else if tk = tkRParen then
-    begin
-      if depth = 0 then Exit;
-      Dec(depth);
-    end;
-    atElemStart := (tk = tkComma) and (depth = 0);
-    Inc(i);
-  end;
+  Result := isNilPy and PyCallHasStarArgAt(lp);
 end;
 
 function OverloadArgParamIdx(pi, base, j, kwTok: Integer): Integer;

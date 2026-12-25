@@ -1,0 +1,17 @@
+15511210043330985984000000
+12502500
+(1 4 12.25)
+3
+42
+3.0
+error: unbound "b"
+9
+error: unbound undefined
+error: want 1 args, got 2
+error: not a function: 1
+error: missing )
+(1 2 3)
+True True True Lambda
+('load', 0) ('push', 2) ('op', '<') ('jz', 6) ('load', 0) ('jmp', 15) ('load', 0) ('push', 1) ('op', '-') ('call', 1) ('load', 0) ('push', 2) ('op', '-') ('call', 1) ('op', '+')
+(610, 20713) (12.5, 6)
+cannot compile (foo 1 2)

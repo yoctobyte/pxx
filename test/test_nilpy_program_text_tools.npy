@@ -1,0 +1,135 @@
+# a template engine, INI text, LCS
+"""Text processing: a template engine, an INI reader, a diff, wrapping and tables."""
+import re
+import string
+import io
+import itertools as it
+import functools as ft
+import contextlib
+import heapq
+import random
+import sys
+
+class Template:
+    tok = re.compile(r"(\{\{.*?\}\}|\{%.*?%\})", re.S)
+    filters = {"upper": str.upper, "len": len, "title": str.title, "join": ", ".join, "rev": lambda s: s[::-1]}
+    def __init__(self, src):
+        self.parts = [p for p in self.tok.split(src) if p]
+        self.pos = 0
+        self.tree = self.block()
+    def block(self, *ends):
+        out = []
+        while self.pos < len(self.parts):
+            p = self.parts[self.pos]
+            self.pos += 1
+            if p.startswith("{{"):
+                expr, *fs = [x.strip() for x in p[2:-2].split("|")]
+                out.append(("var", expr, tuple(fs)))
+            elif p.startswith("{%"):
+                words = p[2:-2].split()
+                if words[0] in ends:
+                    return out, words[0]
+                if words[0] == "for":
+                    _, name, _, seq = words
+                    body, _ = self.block("endfor")
+                    out.append(("for", name, seq, body))
+                elif words[0] == "if":
+                    yes, end = self.block("else", "endif")
+                    no = self.block("endif")[0] if end == "else" else []
+                    out.append(("if", words[1:], yes, no))
+                else:
+                    raise SyntaxError(f"unknown tag {words[0]}")
+            else:
+                out.append(("text", p))
+        if ends:
+            raise SyntaxError("missing " + "/".join(ends))
+        return out, None
+    @staticmethod
+    def look(ctx, path):
+        if path[0] in "\"'": return path[1:-1]
+        if path.isdigit(): return int(path)
+        cur = ctx
+        for part in path.split("."):
+            if isinstance(cur, dict): cur = cur.get(part, "")
+            elif part.isdigit(): cur = cur[int(part)]
+            else: cur = getattr(cur, part, "")
+            if callable(cur): cur = cur()
+        return cur
+    def render(self, **ctx):
+        buf = io.StringIO()
+        self._run(self.tree[0], ctx, buf.write)
+        return buf.getvalue()
+    def _run(self, nodes, ctx, w):
+        for node in nodes:
+            kind, *rest = node
+            if kind == "text": w(rest[0])
+            elif kind == "var":
+                v = self.look(ctx, rest[0])
+                for f in rest[1]: v = self.filters[f](v)
+                w(str(v))
+            elif kind == "for":
+                name, seq, body = rest
+                items = self.look(ctx, seq)
+                for i, x in enumerate(items):
+                    self._run(body, {**ctx, name: x, "loop": {"i": i, "last": i == len(items) - 1}}, w)
+            else:
+                cond, yes, no = rest
+                neg = cond[0] == "not"
+                v = bool(self.look(ctx, cond[-1]))
+                self._run(yes if v != neg else no, ctx, w)
+
+class Item:
+    def __init__(self, name, qty): self.name, self.qty = name, qty
+    def total(self): return self.qty * 2
+
+t = Template("""Hi {{ who|title }}!
+{% for x in items %}{{ loop.i }}:{{ x.name|upper }}x{{ x.qty }}={{ x.total }}{% if not loop.last %}, {% else %}.{% endif %}{% endfor %}
+{% if tags %}[{{ tags|join }}] {{ tags|len }} {{ tags.0|rev }}{% else %}none{% endif %}""")
+print(t.render(who="ann lee", items=[Item("nut", 3), Item("bolt", 5)], tags=["ab", "cd"]))
+print(t.render(who="x", items=[]))
+for bad in ("{% for a in b %}x", "{% zap %}"):
+    try: Template(bad)
+    except SyntaxError as e: print(e.msg if hasattr(e, "msg") else e)
+
+def ini(text):
+    out, sec, key = {}, None, None
+    for raw in io.StringIO(text):
+        line = raw.rstrip("\n")
+        if m := re.fullmatch(r"\[(\w+)\]\s*", line): sec = out.setdefault(m[1], {})
+        elif re.match(r"\s*[;#]", line) or not line.strip(): continue
+        elif line[0].isspace() and key: sec[key] += " " + line.strip()
+        elif m := re.match(r"(?P<k>[\w.]+)\s*[=:]\s*(?P<v>.*)", line):
+            key = m["k"].lower()
+            sec[key] = m.group("v")
+        else: raise ValueError(f"bad line {line!r}")
+    def sub(m): return next((s[m[1]] for s in out.values() if m[1] in s), m[0])
+    return {s: {k: re.sub(r"\$\{([\w.]+)\}", sub, v) for k, v in d.items()} for s, d in out.items()}
+print(ini("[a]\nRoot = /x\nlong: one\n   two\n; c\n[b]\npath=${root}/y ${nope}\n"))
+
+def lcs(a, b):
+    tab = [[0] * (len(b) + 1) for _ in range(len(a) + 1)]
+    for i, j in it.product(range(len(a) - 1, -1, -1), range(len(b) - 1, -1, -1)):
+        tab[i][j] = tab[i + 1][j + 1] + 1 if a[i] == b[j] else max(tab[i + 1][j], tab[i][j + 1])
+    i = j = 0
+    while i < len(a) or j < len(b):
+        if i < len(a) and j < len(b) and a[i] == b[j]: yield " ", a[i]; i += 1; j += 1
+        elif j < len(b) and (i == len(a) or tab[i][j + 1] > tab[i + 1][j]): yield "+", b[j]; j += 1
+        else: yield "-", a[i]; i += 1
+print("".join(f"{s}{c}" for s, c in lcs("the cat", "thy coat")))
+print([(k, "".join(c for _, c in g)) for k, g in it.groupby(lcs("kitten", "sitting"), key=lambda p: p[0])])
+
+table = str.maketrans(string.ascii_lowercase, string.ascii_lowercase[13:] + string.ascii_lowercase[:13], string.punctuation)
+print("uryyb, jbeyq!".translate(table), "a-b_c d".translate({ord("-"): " ", ord("_"): None, "x": "y"} if False else {45: " ", 95: None}))
+with contextlib.redirect_stdout(io.StringIO()) as cap:
+    print("hidden", end="")
+    sys.stdout.write("!")
+print(repr(cap.getvalue()))
+words = "the quick brown fox jumps over the lazy dog the end".split()
+freq = ft.reduce(lambda d, w: {**d, w: d.get(w, 0) + 1}, words, {})
+print(heapq.nlargest(3, freq.items(), key=lambda p: (p[1], p[0])), heapq.nsmallest(2, words, key=len))
+print(*(f"{w:<{max(map(len, words))}}|{'#' * n}" for w, n in sorted(freq.items()) if n > 1), sep="\n")
+random.seed(5)
+print(sorted(random.sample(range(100), 5)) == sorted(set(random.Random(5).sample(range(100), 5))), "%-6s|%06.2f|%+d|%x|%%" % ("ab", 3.14159, 7, 255))
+print("{0:>5}{1!r:<6}{name[0]}{o.qty:03d}".format("a", "b", name=["z"], o=Item("q", 7)), "a,b;c".replace(";", ",").split(","), "x=1=2".rpartition("="))
+print(re.sub(r"(\w+) (\w+)", r"\2 \1", "hello world foo bar"), re.findall(r"(\d+)([a-z]?)", "12a 3 4b"), [m.span() for m in re.finditer("o", "foo boo")])
+

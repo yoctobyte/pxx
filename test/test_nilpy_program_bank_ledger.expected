@@ -1,0 +1,17 @@
+5 ValueError invalid literal for int() with base 10: 'z'
+6 ValueError no kind 'gift'; one of in, out, fee
+#1 ===========Current============
+27 Feb IN      1,200.50 salary
+28 Feb OUT       700.00 rent
+29 Feb FEE         2.51 card
+03 Mar OUT        45.10 food and drink
+                      452.89 EUR
+452.89 EUR 500.50 EUR 4 True False 2 2
+{'-': (1, Money(cents=-251, cur='EUR')), 'fixed': (1, Money(cents=-70000, cur='EUR')), 'home': (2, Money(cents=-74510, cur='EUR')), 'work': (1, Money(cents=120050, cur='EUR'))}
+300 152.89 EUR 300.00 EUR 5 1
+900 152.89 EUR 300.00 EUR 5 1
+Savings short by 0.01 | Savings 0.01 EUR
+['card', 'food and drink', 'to b'] salary ['food and drink', 'to b'] to b True False
+n3 n2.5 ?'s' ?[1] True
+TypeError EUR + USD
+    1,234,567.89 EUR|-0.05+++++|0.05 True 101 {'cents': 3, 'cur': 'EUR'}

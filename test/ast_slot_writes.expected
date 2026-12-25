@@ -332,6 +332,8 @@ AN_ARG Right -1
 AN_ARG Right ASTRight[chkArg]
 AN_ARG Right ASTRight[prev]
 AN_ARG Right AllocNode(AN_ARG)
+AN_ARG Right PyGenNameArg(genPi)
+AN_ARG Right PyGenNameArg(gpi)
 AN_ARG Right a
 AN_ARG Right a1
 AN_ARG Right a2

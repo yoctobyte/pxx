@@ -1735,7 +1735,6 @@ end;
 function PyStarOperandAsList(node, listCi: Integer): Integer; forward;
 function PyKwTakeCall(const fn: AnsiString; head: Integer; tk: TTypeKind): Integer; forward;
 function PyCallArgCountAt(parenTok: Integer): Integer; forward;
-function PyCallHasStarArgAt(parenTok: Integer): Boolean; forward;
 function PyCallHasKwArgAt(parenTok: Integer): Boolean; forward;
 { PyNewContainerTemp is forward-declared in pasparser_*.inc, which is included first
   and now calls it (the leading `**d` lowering). Re-forwarding it here is an FPC
@@ -24110,6 +24109,30 @@ begin
     end;
 end;
 
+{ The `:` that ends the parameters of the lambda at token k, or k. }
+function PyPastLambdaParams(k: Integer): Integer;
+var j, d: Integer;
+begin
+  Result := k;
+  d := 0;
+  j := k + 1;
+  while (j < TokCount) and not (Tokens[j].Kind in [tkNewline, tkEOF]) do
+  begin
+    if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      Dec(d);
+      if d < 0 then Exit;
+    end
+    else if (d = 0) and (Tokens[j].Kind = tkColon) then
+    begin
+      Result := j;
+      Exit;
+    end;
+    Inc(j);
+  end;
+end;
+
 { Does this call's argument list carry a `*seq` (or `**mapping`, which lexes as
   two tkStar) unpack at the top level?
 
@@ -24140,18 +24163,23 @@ begin
   k := parenTok + 1; depth := 1; atArgStart := True;
   while (k < TokCount) and (depth > 0) do
   begin
-    if Tokens[k].Kind in [tkLParen, tkLBrack] then
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
     begin
       Inc(depth);
       atArgStart := False;
     end
-    else if Tokens[k].Kind in [tkRParen, tkRBrack] then
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
     begin
       Dec(depth);
       atArgStart := False;
     end
     else if (depth = 1) and (Tokens[k].Kind = tkComma) then
       atArgStart := True
+    else if (depth = 1) and (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'lambda') then
+    begin
+      k := PyPastLambdaParams(k);
+      atArgStart := False;
+    end
     else
     begin
       if (depth = 1) and atArgStart and (Tokens[k].Kind = tkStar) then
@@ -24191,6 +24219,11 @@ begin
     end
     else if (depth = 1) and (Tokens[k].Kind = tkComma) then
       atArgStart := True
+    else if (depth = 1) and (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'lambda') then
+    begin
+      k := PyPastLambdaParams(k);
+      atArgStart := False;
+    end
     else
     begin
       if (depth = 1) and atArgStart and (Tokens[k].Kind = tkIdent) and
@@ -24265,32 +24298,8 @@ end;
   has a depth-1 star too and it is a multiplication. A star is an ELEMENT only
   where an element may begin — straight after the '(' or after a depth-1 comma. }
 function PyArgListHasStarElemAt(parenTok: Integer): Boolean;
-var k, depth: Integer; atElemStart: Boolean; tk: TTokenKind;
 begin
-  Result := False;
-  if (parenTok < 0) or (parenTok >= TokCount) or
-     (Tokens[parenTok].Kind <> tkLParen) then Exit;
-  depth := 1;
-  atElemStart := True;
-  k := parenTok + 1;
-  while k < TokCount do
-  begin
-    tk := Tokens[k].Kind;
-    if tk = tkEOF then Exit;
-    if (tk = tkStar) and (depth = 1) and atElemStart then
-    begin
-      Result := True;
-      Exit;
-    end;
-    if (tk = tkLParen) or (tk = tkLBrack) or (tk = tkBegin) then Inc(depth)
-    else if (tk = tkRParen) or (tk = tkRBrack) or (tk = tkEnd) then
-    begin
-      Dec(depth);
-      if depth = 0 then Exit;            { our own ')': the list ended }
-    end;
-    atElemStart := (tk = tkComma) and (depth = 1);
-    Inc(k);
-  end;
+  Result := PyCallHasStarArgAt(parenTok);
 end;
 
 { The METHOD arm of PyPromoteProcOverloadByStar: a star element in the argument
@@ -29947,6 +29956,7 @@ begin
       if depth = 0 then Exit;   { our own ')': the list ended, no star element }
       Dec(depth);
     end;
+    if (depth = 0) and (tk = tkIdent) and (GetTokenStr(i) = 'lambda') then i := PyPastLambdaParams(i);
     atElemStart := (tk = tkComma) and (depth = 0);
     Inc(i);
   end;
@@ -38382,9 +38392,19 @@ end;
   park the queue instead of using it.
 
   Enters with the cursor on the generator's NAME. }
-{ The value of a generator CALL with the cursor on its `(`. recvNode >= 0 is
-  a generator METHOD's receiver, seeded as declared parameter 1 (`self`), the
-  way the `for` desugar passes it as argument 0. }
+{ The last argument of pygen_iter_new: the name of generator gpi. }
+function PyGenNameArg(gpi: Integer): Integer;
+var l: Integer; nm: AnsiString;
+begin
+  nm := PySigDisplayName(Procs[gpi].Name);
+  if Copy(nm, 1, 9) = '__pxxgen_' then nm := Copy(nm, 10, Length(nm));
+  if Copy(nm, 1, 4) = '_pxx' then nm := '<genexpr>';
+  l := AllocNode(AN_STR_LIT);
+  ASTSOffset[l] := StoredName(nm); ASTSLen[l] := Length(nm);
+  ASTTk[l] := Ord(tyAnsiString);
+  Result := AllocNode(AN_ARG); ASTLeft[Result] := l; ASTRight[Result] := -1;
+end;
+
 { The cursor build itself, from argument nodes already in hand: PyGenArgBuf
   holds the declared arguments (defaults and a nested generator's captures
   included), after the receiver when recvNode >= 0. Shared by the call site
@@ -38424,7 +38444,7 @@ begin
   if (TargetArch = TARGET_X86_64) and (Procs[gpi].ParamCount > 6) and
      (FindProc('pygen_iter_new_wide') >= 0) then
     k := FindProc('pygen_iter_new_wide');
-  a1 := AllocNode(AN_ARG); ASTLeft[a1] := stepNode; ASTRight[a1] := -1;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := stepNode; ASTRight[a1] := PyGenNameArg(gpi);
   a0 := AllocNode(AN_ARG); ASTLeft[a0] := GenMakeIdent(gIdx, tyPointer); ASTRight[a0] := a1;
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := k;
@@ -41490,6 +41510,8 @@ begin
           if PyBodyBindsLocal(bodyStart, bodyEnd, cname) and
              not PyBodyDeclaresNonlocal(bodyStart, bodyEnd, cname) then
             Continue;
+          { a parameter of a lambda in there, or a comprehension's own name }
+          if (FindSym(cname) >= 0) and PySubBoundIn(i, bodyStart, cname) then Continue;
           csym := FindSym(cname);
           { assigned LATER in the enclosing body — materialise it now so it is
             captured like any other name }
@@ -45695,12 +45717,18 @@ begin
         if (k + 1 >= MainProgramTokCount) or (Tokens[k + 1].Kind <> tkIdent) then Exit;
       end
       else if Tokens[k].Kind = tkIdent then wantIdent := False
+      { `a, = v` and `(a,) = v` }
+      else if sawComma and (Tokens[k].Kind in [tkAssign, tkRParen]) then
+      begin
+        wantIdent := False;
+        Continue;
+      end
       else Exit;
     end
     else if (Tokens[k].Kind = tkRParen) and (depth > 0) then Dec(depth)
     else if Tokens[k].Kind = tkComma then
     begin
-      if depth = 0 then sawComma := True;
+      sawComma := True;
       wantIdent := True;
     end
     else if (Tokens[k].Kind = tkAssign) and (depth = 0) and sawComma then
@@ -58531,7 +58559,7 @@ begin
   stepNode := AllocNode(AN_PROCADDR);
   ASTIVal[stepNode] := genPi;
   ASTTk[stepNode] := Ord(tyPointer);
-  a1 := AllocNode(AN_ARG); ASTLeft[a1] := stepNode; ASTRight[a1] := -1;
+  a1 := AllocNode(AN_ARG); ASTLeft[a1] := stepNode; ASTRight[a1] := PyGenNameArg(genPi);
   a0 := AllocNode(AN_ARG); ASTLeft[a0] := GenMakeIdent(gIdx, tyPointer); ASTRight[a0] := a1;
   callNode := AllocNode(AN_CALL);
   ASTIVal[callNode] := iterPi;
@@ -60861,6 +60889,9 @@ begin
   savedCUC := CompiledUnitCount;
   SoftUnitMissed := False;
   ParseUsesUnit(name);
+  { AllocVar gives a symbol the class of the type read last, which is now one of
+    the unit's: `out, n = {}, 5` behind `import random` was an MTState }
+  LastTypeRecId := REC_NONE;
   if (CompiledUnitCount > savedCUC) and SoftUnitMissed then
     SoftUnitMissed := False;
   { `import os` has os.path too, as in CPython }
@@ -71099,9 +71130,9 @@ begin
         if CurTok.Kind = tkComma then
         begin
           intBaseArg := CurASTNode;
-          if IntToTypeKind(ASTTk[intBaseArg]) in [tyClass, tyVariant] then
+          if not (IntToTypeKind(ASTTk[intBaseArg]) in [tyString, tyAnsiString, tyChar]) then
           begin
-            { bytes, or a value only known at run time: its text }
+            { a number raises; bytes, or a value only known at run time: its text }
             argSeq := AllocNode(AN_ARG);
             ASTLeft[argSeq] := PyForceVariant(intBaseArg);
             ASTRight[argSeq] := -1;

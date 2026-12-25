@@ -1,0 +1,198 @@
+# a simulation of processes as generators
+"""Discrete event simulation of a shop, with generators as processes, statistics and reports."""
+import heapq
+import itertools
+import math
+import statistics
+from collections import deque, defaultdict, Counter
+from contextlib import suppress
+from functools import partial
+from typing import Generator, Optional, Callable, Any
+
+class Interrupt(Exception):
+    def __init__(self, cause=None):
+        super().__init__(cause)
+        self.cause = cause
+
+class Event:
+    __slots__ = ("env", "callbacks", "value", "ok", "_done", "over")
+    def __init__(self, env):
+        self.env, self.callbacks, self.value, self.ok, self._done, self.over = env, [], None, True, False, False
+    @property
+    def triggered(self): return self._done
+    def succeed(self, value=None, delay=0):
+        if self._done: raise RuntimeError(f"{self!r} already triggered")
+        self._done, self.value = True, value
+        self.env.schedule(self, delay)
+        return self
+    def fail(self, exc):
+        self._done, self.ok, self.value = True, False, exc
+        self.env.schedule(self, 0)
+        return self
+    def __or__(self, other): return AnyOf(self.env, [self, other])
+    def __and__(self, other): return AllOf(self.env, [self, other])
+    def __repr__(self): return f"<{type(self).__name__} {'done' if self._done else 'open'}>"
+
+class Timeout(Event):
+    def __init__(self, env, delay, value=None):
+        super().__init__(env)
+        if delay < 0: raise ValueError(f"negative delay {delay}")
+        self.succeed(value, delay)
+
+class AnyOf(Event):
+    need = 1
+    def __init__(self, env, events):
+        super().__init__(env)
+        self.events, self.got = events, {}
+        for i, e in enumerate(events):
+            if e.over: self._check(i, e)
+            else: e.callbacks.append(partial(self._check, i))
+    def _check(self, i, ev):
+        if self._done: return
+        self.got[i] = ev.value
+        if len(self.got) >= (self.need or len(self.events)):
+            self.succeed(dict(self.got))
+class AllOf(AnyOf):
+    need = 0
+
+class Process(Event):
+    def __init__(self, env, gen: Generator, name=""):
+        super().__init__(env)
+        self.gen, self.name, self.target = gen, name or gen.__name__, None
+        start = Event(env)
+        start.callbacks.append(self._resume)
+        start.succeed()
+    def interrupt(self, cause=None):
+        if self._done: raise RuntimeError(f"{self.name} is over")
+        ev = Event(self.env)
+        ev.callbacks.append(self._resume)
+        if self.target is not None and self._resume in self.target.callbacks:
+            self.target.callbacks.remove(self._resume)
+        ev.fail(Interrupt(cause))
+    def _resume(self, ev):
+        try:
+            if ev.ok: nxt = self.gen.send(ev.value)
+            else: nxt = self.gen.throw(ev.value)
+        except StopIteration as e:
+            self.succeed(e.value)
+            return
+        except ZeroDivisionError as e:
+            self.fail(e)
+            return
+        self.target = nxt
+        nxt.callbacks.append(self._resume)
+
+class Env:
+    def __init__(self):
+        self.now, self.queue, self.ids = 0.0, [], itertools.count()
+        self.trace: list[str] = []
+    def schedule(self, ev, delay): heapq.heappush(self.queue, (self.now + delay, next(self.ids), ev))
+    def timeout(self, d, v=None): return Timeout(self, d, v)
+    def process(self, g, name=""): return Process(self, g, name)
+    def log(self, *what): self.trace.append(f"{self.now:7.2f} " + " ".join(map(str, what)))
+    def run(self, until: Optional[float] = None):
+        while self.queue:
+            if until is not None and self.queue[0][0] > until:
+                self.now = until
+                return
+            self.now, _, ev = heapq.heappop(self.queue)
+            cbs, ev.callbacks = ev.callbacks, []
+            ev.over = True
+            for cb in cbs: cb(ev)
+            if not ev.ok and not cbs: raise ev.value
+
+class Resource:
+    def __init__(self, env, cap):
+        self.env, self.cap, self.users, self.waiting = env, cap, set(), deque()
+        self.busy = defaultdict(float)
+    def request(self):
+        ev = Event(self.env)
+        if len(self.users) < self.cap: self.users.add(id(ev)); ev.succeed(ev)
+        else: self.waiting.append(ev)
+        return ev
+    def release(self, tok):
+        with suppress(KeyError): self.users.remove(id(tok))
+        if self.waiting:
+            nxt = self.waiting.popleft()
+            self.users.add(id(nxt))
+            nxt.succeed(nxt)
+
+class Rand:
+    def __init__(self, seed): self.s = seed
+    def __call__(self):
+        self.s = (self.s * 1103515245 + 12345) & 0x7FFFFFFF
+        return self.s / 0x80000000
+    def expo(self, mean): return -mean * math.log(1 - self())
+
+def customer(env, n, tills, rnd, stats):
+    t0 = env.now
+    env.log("cust", n, "in")
+    tok = tills.request()
+    got = yield tok | env.timeout(6, "bored")
+    if 0 not in got:
+        with suppress(ValueError): tills.waiting.remove(tok)
+        env.log("cust", n, "left")
+        stats["left"].append(n)
+        return "left"
+    stats["wait"].append(env.now - t0)
+    try:
+        yield env.timeout(1 + rnd.expo(3))
+        env.log("cust", n, f"paid after {env.now - t0:.1f}")
+        stats["paid"].append(n)
+    finally:
+        tills.release(tok)
+    return "paid"
+
+def source(env, count, tills, rnd, stats):
+    procs = []
+    for n in range(1, count + 1):
+        yield env.timeout(rnd.expo(1.2))
+        procs.append(env.process(customer(env, n, tills, rnd, stats), f"c{n}"))
+    res = yield AllOf(env, procs)
+    env.log("all done", Counter(res.values()).most_common())
+    return len(res)
+
+def clerk(env, log):
+    n = 0
+    while True:
+        try:
+            yield env.timeout(10)
+            n += 1
+        except Interrupt as i:
+            env.log("clerk stops:", i.cause)
+            break
+    log.append(n)
+    yield env.timeout(0.5)
+    return n * 10
+
+def boss(env, victim, src):
+    n = yield src
+    env.log("boss saw", n)
+    victim.interrupt("closing")
+    r = yield victim
+    env.log("clerk made", r)
+    try:
+        yield env.process(broken(env))
+    except ZeroDivisionError as e:
+        env.log("caught", type(e).__name__)
+def broken(env):
+    yield env.timeout(1)
+    return 1 // int(env.now - env.now)
+
+env, rnd, stats = Env(), Rand(42), defaultdict(list)
+tills = Resource(env, 2)
+src = env.process(source(env, 14, tills, rnd, stats))
+log: list[int] = []
+ck = env.process(clerk(env, log))
+env.process(boss(env, ck, src))
+env.run(until=20)
+print(env.now, len(env.queue) > 0, src, ck.name, src.triggered)
+env.run()
+print("\n".join(env.trace))
+w = stats["wait"]
+print(f"{len(w)} waits, mean {statistics.mean(w):.3f}, median {statistics.median(w):.3f}, sd {statistics.pstdev(w):.3f}, max {max(w):.3f}")
+print(stats["paid"], stats["left"], log, src.value, src)
+for bad in (lambda: env.timeout(-1), lambda: src.succeed(), lambda: ck.interrupt()):
+    try: bad()
+    except (ValueError, RuntimeError) as e: print(type(e).__name__, e)
+

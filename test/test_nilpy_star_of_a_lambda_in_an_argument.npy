@@ -1,0 +1,28 @@
+# a lambda's own star inside an argument; int() of a number with a base
+"""`, *b` of a lambda is no star argument of the call round it."""
+x = {}
+x.update({"+": lambda a, *b: len(b) if b else 0})
+print(x["+"](1, 2, 3), x["+"](1))
+x.update(k=lambda a, *b, c=4: (a, b, c))
+print(x["k"](1, 2), x["k"](1, c=5))
+xs = []
+xs.append(lambda a, *b, **c: (a, b, c))
+print(xs[0](1, 2, z=3), xs[0](*[7, 8]))
+def call(f, *a): return f(*a)
+print(call(lambda a, *b: b, 1, 2), call(lambda a, *b: b, *"xyz"), call(lambda a, b=1: a + b, 5))
+class C:
+    def go(self, f, n): return f(n, n)
+c = C()
+print(c.go(lambda p, *q: (p, q), 3), [c.go({"f": lambda p, *q: q}["f"], 4)])
+for bad in (lambda: int(5, 2), lambda: int(7.5, 2), lambda: int(True, base=2)):
+    try:
+        bad()
+    except TypeError as e:
+        print(e)
+n = 7
+try:
+    int(n, 8)
+except TypeError as e:
+    print("n:", e)
+print(int("ff", 16), int(b"11", 2))
+

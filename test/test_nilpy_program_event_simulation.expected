@@ -1,0 +1,39 @@
+20 True <Process open> clerk False
+   1.05 cust 1 in
+   1.93 cust 2 in
+   3.73 cust 3 in
+   3.77 cust 4 in
+   3.93 cust 1 paid after 2.9
+   4.42 cust 5 in
+   4.58 cust 2 paid after 2.6
+   5.55 cust 6 in
+   5.80 cust 7 in
+   6.67 cust 8 in
+   7.66 cust 9 in
+   8.00 cust 10 in
+   9.34 cust 4 paid after 5.6
+   9.89 cust 3 paid after 6.2
+  10.69 cust 5 paid after 6.3
+  11.03 cust 11 in
+  11.27 cust 12 in
+  12.61 cust 13 in
+  12.67 cust 8 left
+  12.89 cust 7 paid after 7.1
+  14.00 cust 10 left
+  14.11 cust 6 paid after 8.6
+  14.31 cust 9 paid after 6.7
+  15.62 cust 14 in
+  16.70 cust 11 paid after 5.7
+  19.28 cust 13 paid after 6.7
+  20.38 cust 14 paid after 4.8
+  20.99 cust 12 paid after 9.7
+  20.99 all done [('paid', 12), ('left', 2)]
+  20.99 boss saw 14
+  20.99 clerk stops: closing
+  21.49 clerk made 20
+  22.49 caught ZeroDivisionError
+12 waits, mean 2.857, median 3.375, sd 1.960, max 5.231
+[1, 2, 4, 3, 5, 7, 6, 9, 11, 13, 14, 12] [8, 10] [2] 14 <Process done>
+ValueError negative delay -1
+RuntimeError <Process done> already triggered
+RuntimeError clerk is over

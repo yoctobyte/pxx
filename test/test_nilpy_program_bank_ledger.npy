@@ -1,0 +1,166 @@
+# a ledger
+"""Bank ledger: context managers, custom exceptions, Decimal, iterators, properties, sorting, string formatting."""
+from __future__ import annotations
+from bisect import bisect_left, insort
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from decimal import Decimal, ROUND_HALF_UP
+from enum import Enum, auto
+from functools import total_ordering, singledispatch, cached_property
+from typing import Iterable, Iterator, NamedTuple, Protocol
+
+class Kind(Enum):
+    IN = auto()
+    OUT = auto()
+    FEE = auto()
+    def sign(self) -> int:
+        return 1 if self is Kind.IN else -1
+    @classmethod
+    def parse(cls, s: str) -> Kind:
+        try:
+            return cls[s.strip().upper()]
+        except KeyError:
+            raise ValueError(f"no kind {s!r}; one of {', '.join(k.name.lower() for k in cls)}") from None
+
+class Money(NamedTuple):
+    cents: int
+    cur: str = "EUR"
+    @classmethod
+    def of(cls, text: str) -> Money:
+        amount, _, cur = text.partition(" ")
+        return cls(int((Decimal(amount) * 100).quantize(Decimal(1), rounding=ROUND_HALF_UP)), cur or "EUR")
+    def __add__(self, o):
+        if self.cur != o.cur:
+            raise TypeError(f"{self.cur} + {o.cur}")
+        return Money(self.cents + o.cents, self.cur)
+    def __mul__(self, k): return Money(self.cents * k, self.cur)
+    def __neg__(self): return self * -1
+    def __format__(self, spec):
+        s = f"{self.cents / 100:,.2f}"
+        return format(f"{s} {self.cur}" if "c" in spec else s, spec.replace("c", ""))
+    def __str__(self): return format(self, "c")
+
+@total_ordering
+@dataclass(eq=False)
+class Entry:
+    when: date
+    kind: Kind
+    amount: Money
+    memo: str = ""
+    tags: frozenset[str] = frozenset()
+    def _key(self): return (self.when, self.kind.value, self.amount.cents, self.memo)
+    def __eq__(self, o): return isinstance(o, Entry) and self._key() == o._key()
+    def __lt__(self, o): return self._key() < o._key()
+    def __hash__(self): return hash(self._key())
+    @property
+    def signed(self) -> Money: return self.amount * self.kind.sign()
+
+class Overdrawn(Exception):
+    def __init__(self, acct: Account, by: Money):
+        super().__init__(acct.name, by)
+        self.acct, self.by = acct, by
+    def __str__(self): return f"{self.acct.name} short by {self.by}"
+
+class Account:
+    count = 0
+    def __init__(self, name: str, limit: str = "0"):
+        self.name, self.limit = name, Money.of(limit)
+        self._log: list[Entry] = []
+        type(self).count += 1
+        self.id = self.count
+    def __iadd__(self, e: Entry) -> Account:
+        after = self.balance() + e.signed
+        if after.cents < -self.limit.cents:
+            raise Overdrawn(self, Money(-after.cents - self.limit.cents))
+        insort(self._log, e)
+        self.__dict__.pop("stats", None)
+        return self
+    def __iter__(self) -> Iterator[Entry]: return iter(self._log)
+    def __len__(self): return len(self._log)
+    def __contains__(self, memo: str): return any(memo in e.memo for e in self)
+    def __getitem__(self, k):
+        if isinstance(k, date):
+            i = bisect_left([e.when for e in self._log], k)
+            return self._log[i:]
+        if isinstance(k, slice):
+            return self._log[k]
+        return self._log[k]
+    def balance(self, until: date | None = None) -> Money:
+        return sum((e.signed for e in self if until is None or e.when <= until), Money(0))
+    @cached_property
+    def stats(self) -> dict[str, tuple[int, Money]]:
+        d: defaultdict[str, list[Entry]] = defaultdict(list)
+        for e in self:
+            for t in sorted(e.tags) or ["-"]:
+                d[t].append(e)
+        return {t: (len(es), sum((e.signed for e in es), Money(0))) for t, es in sorted(d.items())}
+
+class Transfer:
+    def __init__(self, *accts: Account): self.accts, self.saved = accts, []
+    def __enter__(self):
+        self.saved = [list(a) for a in self.accts]
+        return self
+    def __exit__(self, et, ev, tb):
+        if et is not None:
+            for a, log in zip(self.accts, self.saved):
+                a._log[:] = log
+        return et is not None and issubclass(et, Overdrawn)
+
+@singledispatch
+def show(x) -> str: return f"?{x!r}"
+@show.register
+def _(x: Entry) -> str: return f"{x.when:%d %b} {x.kind.name:<4}{x.amount:>12} {x.memo}"
+@show.register
+def _(x: Account) -> str: return "\n".join([f"#{x.id} {x.name:=^30}", *map(show, x), f"{'':20}{x.balance():>12c}"])
+@show.register(int)
+@show.register(float)
+def _(x) -> str: return f"n{x}"
+
+def parse(lines: Iterable[str]) -> Iterator[tuple[int, Entry | ValueError]]:
+    day = date(2024, 2, 27)
+    for n, line in enumerate(lines, 1):
+        line, _, tags = line.partition("#")
+        if not line.strip(): continue
+        try:
+            delta, kind, amt, *memo = line.split(maxsplit=3)
+            day += timedelta(days=int(delta))
+            yield n, Entry(day, Kind.parse(kind), Money.of(amt), (memo or ["-"])[0].strip(), frozenset(tags.split()))
+        except ValueError as e:
+            yield n, e
+
+a, b = Account("Current", "50"), Account("Savings")
+text = """0 in 1200.50 salary # work
+1 out 700 rent #home fixed
+1 fee 2.505 card
+
+z out 1 bad
+2 gift 5 what
+1 out 45.10 food and drink #home
+"""
+for n, e in parse(text.splitlines()):
+    if isinstance(e, Exception):
+        print(n, type(e).__name__, str(e)[:60])
+    else:
+        a += e
+print(show(a))
+print(a.balance(), a.balance(date(2024, 2, 28)), len(a), "food" in a, "fun" in a, a.count, b.id)
+print(a.stats)
+for amt in ("300", "900"):
+    with Transfer(a, b) as t:
+        m = Money.of(amt)
+        b += Entry(date(2024, 3, 9), Kind.IN, m, "from a")
+        a += Entry(date(2024, 3, 9), Kind.OUT, m, "to b")
+    print(amt, a.balance(), b.balance(), len(a), len(b))
+try:
+    b += Entry(date(2024, 1, 1), Kind.OUT, Money.of("300.01"), "early")
+except Overdrawn as e:
+    print(e, "|", e.acct.name, e.args[1])
+print([e.memo for e in a[date(2024, 2, 29)]], a[0].memo, [e.memo for e in a[-2:]], max(a).memo, min(a) < max(a), min(a) >= max(a))
+print(show(3), show(2.5), show("s"), show([1]), {Entry(date.today(), Kind.IN, Money(1))} == {Entry(date.today(), Kind.IN, Money(1))})
+try:
+    Money(1) + Money(2, "USD")
+except TypeError as e:
+    print("TypeError", e)
+print(f"{Money(123456789):>20c}|{Money(-5):+<10}|{Money(5)}", Money(1) < Money(2), Money.of("1.005").cents, Money(3)._asdict())
+

@@ -1,0 +1,210 @@
+# a Lisp with macros and a stack machine
+"""A Lisp with macros and closures, and a stack VM for it."""
+import operator as op
+import math
+import sys
+from functools import reduce
+
+class Sym:
+    table = {}
+    def __new__(cls, name):
+        if name not in cls.table:
+            cls.table[name] = object.__new__(cls)
+        return cls.table[name]
+    def __init__(self, name): self.name = name
+    def __repr__(self): return self.name
+
+class LispError(Exception): pass
+
+def read(src):
+    toks = src.replace("(", " ( ").replace(")", " ) ").replace("'", " ' ").split()
+    pos = 0
+    def atom(t):
+        for conv in (int, float):
+            try:
+                return conv(t)
+            except ValueError:
+                pass
+        return {"#t": True, "#f": False, "nil": None}.get(t, Sym(t))
+    def form():
+        nonlocal pos
+        if pos >= len(toks): raise LispError("unexpected end")
+        t = toks[pos]
+        pos += 1
+        if t == "(":
+            out = []
+            while pos < len(toks) and toks[pos] != ")":
+                out.append(form())
+            if pos >= len(toks): raise LispError("missing )")
+            pos += 1
+            return out
+        if t == ")": raise LispError("stray )")
+        if t == "'": return [Sym("quote"), form()]
+        return atom(t)
+    while pos < len(toks):
+        yield form()
+
+def show(x):
+    if isinstance(x, list): return "(" + " ".join(map(show, x)) + ")"
+    if x is True or x is False: return "#t" if x else "#f"
+    if x is None: return "nil"
+    return repr(x)
+
+class Env(dict):
+    def __init__(self, names=(), vals=(), outer=None):
+        super().__init__(zip(names, vals))
+        self.outer = outer
+    def find(self, k):
+        e = self
+        while e is not None:
+            if k in e: return e
+            e = e.outer
+        raise LispError(f"unbound {k}")
+
+class Lambda:
+    def __init__(self, params, body, env, macro=False):
+        self.params, self.body, self.env, self.macro = params, body, env, macro
+    def bind(self, args):
+        if len(self.params) >= 2 and self.params[-2] is Sym("."):
+            n = len(self.params) - 2
+            return Env([p.name for p in self.params[:n]] + [self.params[-1].name], [*args[:n], list(args[n:])], self.env)
+        if len(args) != len(self.params): raise LispError(f"want {len(self.params)} args, got {len(args)}")
+        return Env([p.name for p in self.params], args, self.env)
+    def __repr__(self): return "#<macro>" if self.macro else "#<lambda>"
+
+def ev(x, env):
+    while True:
+        if isinstance(x, Sym): return env.find(x.name)[x.name]
+        if not isinstance(x, list): return x
+        if not x: return []
+        head, *args = x
+        name = head.name if isinstance(head, Sym) else ""
+        if name == "quote": return args[0]
+        elif name == "if":
+            t, a, *b = args
+            x = a if ev(t, env) not in (False, None) else (b[0] if b else None)
+            continue
+        elif name in ("define", "set!"):
+            if isinstance(args[0], list):
+                (fn, *params), *body = args
+                env[fn.name] = Lambda(params, [Sym("begin"), *body], env)
+                return None
+            v = ev(args[1], env)
+            (env if name == "define" else env.find(args[0].name))[args[0].name] = v
+            return None
+        elif name == "defmacro":
+            (fn, *params), body = args
+            env[fn.name] = Lambda(params, body, env, True)
+            return None
+        elif name == "lambda": return Lambda(args[0], [Sym("begin"), *args[1:]], env)
+        elif name == "let":
+            env = Env([k.name for k, _ in args[0]], [ev(v, env) for _, v in args[0]], env)
+            x = [Sym("begin"), *args[1:]]
+            continue
+        elif name == "begin":
+            for a in args[:-1]: ev(a, env)
+            x = args[-1]
+            continue
+        f = ev(head, env)
+        if isinstance(f, Lambda):
+            if f.macro:
+                x = ev(f.body, f.bind(args))
+                continue
+            env, x = f.bind([ev(a, env) for a in args]), f.body
+            continue
+        if not callable(f): raise LispError(f"not a function: {show(f)}")
+        return f(*[ev(a, env) for a in args])
+
+base = Env()
+base.update({
+    "+": lambda *a: sum(a), "*": lambda *a: reduce(op.mul, a, 1), "-": lambda a, *b: a - sum(b) if b else -a,
+    "/": op.truediv, "=": op.eq, "<": op.lt, ">": op.gt, "mod": op.mod,
+    "list": lambda *a: list(a), "cons": lambda a, b: [a] + (b or []), "car": lambda a: a[0], "cdr": lambda a: a[1:],
+    "null?": lambda a: a in ([], None), "len": len, "append": lambda *a: reduce(op.add, a, []), "eq?": op.is_,
+    "sqrt": math.sqrt, "max": max, "abs": abs,
+})
+base["map"] = lambda f, xs: [call(f, x) for x in xs]
+base["apply"] = lambda f, xs: call(f, *xs)
+def call(f, *a): return ev(f.body, f.bind(a)) if isinstance(f, Lambda) else f(*a)
+
+def run(src, env=base):
+    out = None
+    for form in read(src):
+        out = ev(form, env)
+    return show(out)
+
+for src in """(define (fact n) (if (< n 2) 1 (* n (fact (- n 1))))) (fact 25)
+(define (loop i acc) (if (= i 0) acc (loop (- i 1) (+ acc i)))) (loop 5000 0)
+(map (lambda (x) (* x x)) '(1 2 3.5))
+(define (counter) (let ((n 0)) (lambda () (set! n (+ n 1)) n))) (define c (counter)) (c) (c) (c)
+(defmacro (unless c . body) (list 'if c 'nil (cons 'begin body))) (unless (> 1 2) (define z 7) (* z 6))
+(define (compose . fs) (if (null? fs) (lambda (x) x) (lambda (x) ((car fs) ((apply compose (cdr fs)) x))))) ((compose sqrt abs (lambda (x) (- x 1))) -8)
+(list 'a "b" nil #t 1.0 (eq? 'a 'a) fact unless)
+(apply max '(3 9 2))
+(undefined 1)
+(fact 1 2)
+(1 2)
+(+ 1 (car nil)
+(append '(1) '(2 3) '())""".splitlines():
+    try:
+        print(run(src))
+    except LispError as e:
+        print("error:", e)
+print(Sym("a") is Sym("a"), len(Sym.table) > 20, "fact" in base, type(base["fact"]).__name__)
+
+# the VM
+def compile_(x, out, names):
+    match x:
+        case int() | float(): out.append(("push", x))
+        case Sym(name=n) if n in names: out.append(("load", names.index(n)))
+        case [Sym(name="if"), c, a, b]:
+            compile_(c, out, names)
+            j = len(out); out.append(None)
+            compile_(a, out, names)
+            k = len(out); out.append(None)
+            out[j] = ("jz", len(out))
+            compile_(b, out, names)
+            out[k] = ("jmp", len(out))
+        case [Sym(name="self"), *args]:
+            for a in args: compile_(a, out, names)
+            out.append(("call", len(args)))
+        case [Sym(name=o), a, b] if o in "+-*<=":
+            compile_(a, out, names); compile_(b, out, names)
+            out.append(("op", o))
+        case _: raise LispError(f"cannot compile {show(x)}")
+    return out
+
+OPS = {"+": op.add, "-": op.sub, "*": op.mul, "<": op.lt, "=": op.eq}
+def vm(code, *args):
+    stack, frames, pc, loc = [], [], 0, args
+    steps = 0
+    while True:
+        steps += 1
+        if pc == len(code):
+            if not frames: return stack.pop(), steps
+            pc, loc = frames.pop()
+            continue
+        o, v = code[pc]
+        pc += 1
+        if o == "push": stack.append(v)
+        elif o == "load": stack.append(loc[v])
+        elif o == "op":
+            b, a = stack.pop(), stack.pop()
+            stack.append(OPS[v](a, b))
+        elif o == "jz": pc = pc if stack.pop() else v
+        elif o == "jmp": pc = v
+        elif o == "call":
+            new = tuple(stack[-v:])
+            del stack[-v:]
+            frames.append((pc, loc))
+            pc, loc = 0, new
+
+fib, = read("(if (< n 2) n (+ (self (- n 1)) (self (- n 2))))")
+code = compile_(fib, [], ["n"])
+print(*code, sep=" ")
+print(vm(code, 15), vm(compile_(next(read("(* (+ x 1) y)")), [], ["x", "y"]), 4, 2.5))
+try:
+    compile_(next(read("(foo 1 2)")), [], [])
+except LispError as e:
+    print(e)
+

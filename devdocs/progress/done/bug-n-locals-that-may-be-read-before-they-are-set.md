@@ -3,6 +3,7 @@ summary: "33 locals of the Nil Python front end that fpc's data flow analysis re
 type: bug
 prio: 45
 track: N
+status: done
 ---
 
 # Locals that may be read before they are set
@@ -47,3 +48,17 @@ pyparser.inc:66365: recName: Integer | if (tk = tyClass) and (recName >= REC_UCL
 pyparser.inc:65130: propFOff: Integer | AppendChar(methName, TokChars[propFOff + i]);
 pyparser.inc:76820: liftedVar: Integer | ASTLiftedVar[node] := liftedVar;
 ```
+
+## Closed 2026-12-25: none of the 33 is real
+
+Read one by one at the lines `tools/uninit_locals.py` gives today. Every read
+stands under the condition that set the variable (`closeCi >= 0` for `cmSym`,
+`isLiftedCall` for `liftedVar`, `myMixN > 0` for `savedTokPos`, the box's
+`ParamCount = 5` for `starArg` and `argD`), behind a nested procedure that sets
+it (`init`, `new`, `e`, `suite` in pysub.inc), behind an `out` parameter (`def`),
+or behind an `Error`, which does not return. `k2` in the field typer is reused
+for a class index, but only for a name that is no parameter, and the read asks
+for a parameter. No code changed.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

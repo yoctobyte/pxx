@@ -1,0 +1,18 @@
+Hi Ann Lee!
+0:NUTx3=6, 1:BOLTx5=10.
+[ab, cd] 2 ba
+Hi X!
+
+none
+missing endfor
+unknown tag zap
+{'a': {'root': '/x', 'long': 'one two'}, 'b': {'path': '/x/y ${nope}'}}
+ t h-e+y   c+o a t
+[('-', 'k'), ('+', 's'), (' ', 'itt'), ('-', 'e'), ('+', 'i'), (' ', 'n'), ('+', 'g')]
+hello world a bc d
+'hidden!'
+[('the', 3), ('quick', 1), ('over', 1)] ['the', 'fox']
+the  |###
+True ab    |003.14|+7|ff|%
+    a'b'   z007 ['a', 'b', 'c'] ('x=1', '=', '2')
+world hello bar foo [('12', 'a'), ('3', ''), ('4', 'b')] [(1, 2), (2, 3), (5, 6), (6, 7)]

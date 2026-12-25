@@ -1,0 +1,30 @@
+# a generator's __name__ and repr
+"""A generator knows its name, as an attribute and in its repr."""
+def g():
+    yield 1
+x = g()
+print(x.__name__, x.__qualname__, repr(x).split(" at")[0], hasattr(x, "__name__"))
+class C:
+    def m(self):
+        yield 2
+    def __iter__(self):
+        yield 3
+print(C().m().__name__, iter(C()).__name__, (i for i in "ab").__name__)
+def o():
+    def inner(): yield 1
+    return inner()
+print(o().__name__, [y.__name__ for y in (g(), o())], getattr(g(), "__name__"))
+def use():
+    return late(1).__name__, repr(late(2))[:22]
+def late(n):
+    yield n
+print(*use())
+try:
+    iter([1]).__name__
+except AttributeError as e:
+    print(e)
+class P:
+    def __init__(self, gen, name=""):
+        self.gen, self.name = gen, name or gen.__name__
+print(P(g()).name, P(late(3)).name, P(o(), "x").name, next(P(late(3)).gen))
+

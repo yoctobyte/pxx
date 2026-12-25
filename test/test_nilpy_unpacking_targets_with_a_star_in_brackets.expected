@@ -1,0 +1,10 @@
+7 7 7 4
+(1, [2, 9], 3)
+1 [2] 3
+a ['b', 'c'] 4
+1 [2] x ['y', 'z'] [5, 6]
+(0, 1, 'a', ['b', 'c'])
+{'a': 1} 5
+xy,c {97: 98, 99: None}
+zzqe E
+string keys in translatetable must be of length 1

@@ -6352,6 +6352,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_text_tools.npy $(TESTTMP)/test_nilpy_b63_726
+	$(TESTTMP)/test_nilpy_b63_726 | diff -u test/test_nilpy_program_text_tools.expected -
+	./$(COMPILER) test/test_nilpy_program_bank_ledger.npy $(TESTTMP)/test_nilpy_b63_626
+	$(TESTTMP)/test_nilpy_b63_626 | diff -u test/test_nilpy_program_bank_ledger.expected -
+	./$(COMPILER) test/test_nilpy_program_event_simulation.npy $(TESTTMP)/test_nilpy_b63_526
+	$(TESTTMP)/test_nilpy_b63_526 | diff -u test/test_nilpy_program_event_simulation.expected -
+	./$(COMPILER) test/test_nilpy_program_lisp_and_vm.npy $(TESTTMP)/test_nilpy_b63_426
+	$(TESTTMP)/test_nilpy_b63_426 | diff -u test/test_nilpy_program_lisp_and_vm.expected -
+	./$(COMPILER) test/test_nilpy_star_of_a_lambda_in_an_argument.npy $(TESTTMP)/test_nilpy_b63_326
+	$(TESTTMP)/test_nilpy_b63_326 | diff -u test/test_nilpy_star_of_a_lambda_in_an_argument.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_has_a_name.npy $(TESTTMP)/test_nilpy_b63_226
+	$(TESTTMP)/test_nilpy_b63_226 | diff -u test/test_nilpy_a_generator_has_a_name.expected -
+	./$(COMPILER) test/test_nilpy_unpacking_targets_with_a_star_in_brackets.npy $(TESTTMP)/test_nilpy_b63_126
+	$(TESTTMP)/test_nilpy_b63_126 | diff -u test/test_nilpy_unpacking_targets_with_a_star_in_brackets.expected -
 	./$(COMPILER) test/test_nilpy_program_spreadsheet.npy $(TESTTMP)/test_nilpy_progsheet26
 	$(TESTTMP)/test_nilpy_progsheet26 | diff -u test/test_nilpy_program_spreadsheet.expected -
 	./$(COMPILER) test/test_nilpy_program_plugin_host.npy $(TESTTMP)/test_nilpy_progplugin26
@@ -6808,9 +6822,9 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b59_3 | diff -u test/test_nilpy_big_ints_beside_objects.expected -
 	./$(COMPILER) test/test_nilpy_dbm_and_shelve.npy $(TESTTMP)/test_nilpy_b59_4
 	$(TESTTMP)/test_nilpy_b59_4 | diff -u test/test_nilpy_dbm_and_shelve.expected -
-	./$(COMPILER) test/test_nilpy_defaults_of_same_named_defs_in_two_modules.npy $(TESTTMP)/test_nilpy_b59_5
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_defaults_of_same_named_defs_in_two_modules.npy $(TESTTMP)/test_nilpy_b59_5
 	$(TESTTMP)/test_nilpy_b59_5 | diff -u test/test_nilpy_defaults_of_same_named_defs_in_two_modules.expected -
-	./$(COMPILER) test/test_nilpy_mixins_and_bases_that_inherit.npy $(TESTTMP)/test_nilpy_b59_6
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_mixins_and_bases_that_inherit.npy $(TESTTMP)/test_nilpy_b59_6
 	$(TESTTMP)/test_nilpy_b59_6 | diff -u test/test_nilpy_mixins_and_bases_that_inherit.expected -
 	./$(COMPILER) test/test_nilpy_none_in_arithmetic_raises.npy $(TESTTMP)/test_nilpy_b59_7
 	$(TESTTMP)/test_nilpy_b59_7 | diff -u test/test_nilpy_none_in_arithmetic_raises.expected -
@@ -6842,7 +6856,7 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b61_3 | diff -u test/test_nilpy_class_values_with_many_parameters.expected -
 	./$(COMPILER) test/test_nilpy_utf16_files_need_a_mark.npy $(TESTTMP)/test_nilpy_b61_4
 	$(TESTTMP)/test_nilpy_b61_4 | diff -u test/test_nilpy_utf16_files_need_a_mark.expected -
-	./$(COMPILER) test/test_nilpy_a_library_reads_an_overridden_class_attribute.npy $(TESTTMP)/test_nilpy_b61_5
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_library_reads_an_overridden_class_attribute.npy $(TESTTMP)/test_nilpy_b61_5
 	$(TESTTMP)/test_nilpy_b61_5 | diff -u test/test_nilpy_a_library_reads_an_overridden_class_attribute.expected -
 	./$(COMPILER) test/test_nilpy_exec_and_eval_in_full.npy $(TESTTMP)/test_nilpy_b62_0
 	$(TESTTMP)/test_nilpy_b62_0 | diff -u test/test_nilpy_exec_and_eval_in_full.expected -

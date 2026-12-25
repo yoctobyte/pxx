@@ -821,6 +821,11 @@ begin
   Error('internal: PyMethodName reached in a build without the NilPy frontend');
 end;
 
+function PyCallHasStarArgAt(parenTok: Integer): Boolean;
+begin
+  Error('internal: PyCallHasStarArgAt reached in a build without the NilPy frontend');
+end;
+
 function PyUserNameShadowsHere(const nm: AnsiString): Boolean;
 begin
   Error('internal: PyUserNameShadowsHere reached in a build without the NilPy frontend');

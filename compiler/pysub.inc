@@ -2167,6 +2167,20 @@ begin
   PyTbInsert(at, b);
 end;
 
+{ `str.maketrans(d)` of a dict, one argument, is pylib's pymaketrans_d. }
+procedure PySubMaketrans(lo: Integer);
+var i: Integer;
+begin
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'str') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'maketrans') and
+       (Tokens[i + 3].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+      if PySubTop(i + 4, PySubClose(i + 3), tkComma, '') < 0 then
+      begin
+        PyNcSetName(i, 'pymaketrans_d');
+        RemoveTokens(i + 1, 2);
+      end;
+end;
+
 { `vars(o)` is `(o).__dict__`. }
 procedure PySubVars(lo: Integer);
 var i, c: Integer; b: TPyTokBuf;
@@ -7443,7 +7457,7 @@ end;
 { `[a, b] = v` and `for [a, b] in v` are `(a, b)`, and the values of
   `a, *b = 1, 2, 3` are one tuple. }
 procedure PySubListTargets(lo: Integer);
-var i, j, k, d, z: Integer; star, comma, isFor: Boolean; b: TPyTokBuf;
+var i, j, k, d, z, q, at, dd: Integer; star, comma, isFor: Boolean; b, v: TPyTokBuf; nm: AnsiString;
 begin
   i := lo;
   while i < TokCount - 3 do
@@ -7497,6 +7511,62 @@ begin
           PyTbAdd(b, tkComma, '', Tokens[d].Line);
           PyTbInsert(d, b);
           Inc(z);
+        end;
+      end;
+      Inc(k);
+    end;
+    { `(fn, *params), body = v`: the bracket with a star takes its value whole
+      and is a statement of its own behind this one, first in a for's body }
+    k := j;
+    while k < z do
+    begin
+      if (Tokens[k].Kind = tkLParen) and ((k = j) or (Tokens[k - 1].Kind = tkComma)) and
+         ((k > j) or (PySubClose(k) < z - 1)) then
+      begin
+        d := PySubClose(k);
+        PyTbInit(b);
+        for q := k + 1 to d - 1 do PyTbTok(b, Tokens[q]);
+        comma := False;
+        for q := k + 1 to d - 1 do
+          if (Tokens[q].Kind = tkStar) and (Tokens[q - 1].Kind in [tkComma, tkLParen]) then comma := True;
+        { the end of the statement, or the start of the suite }
+        at := z + 1;
+        dd := 0;
+        while not ((dd = 0) and ((Tokens[at].Kind in [tkNewline, tkSemicolon, tkEOF]) or (isFor and (Tokens[at].Kind = tkColon)))) do
+        begin
+          if Tokens[at].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(dd)
+          else if Tokens[at].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(dd);
+          if dd < 0 then Break;           { a comprehension's }
+          Inc(at);
+        end;
+        if comma and (dd = 0) then
+        begin
+          nm := '_pxxnt_' + AIntToStr(Tokens[k].Line) + '_' + AIntToStr(k - j);
+          PyTbAdd(b, tkAssign, '', Tokens[k].Line);
+          PyTbAdd(b, tkIdent, nm, Tokens[k].Line);
+          PyTbAdd(b, tkNewline, '', Tokens[k].Line);
+          if isFor and (Tokens[at + 1].Kind = tkNewline) then at := at + 3
+          else if isFor then
+          begin
+            Dec(b.N);
+            PyTbAdd(b, tkSemicolon, '', Tokens[k].Line);
+            Inc(at);
+          end
+          else
+          begin
+            { `; content = tmp` }
+            Dec(b.N);
+            PyTbInit(v);
+            PyTbAdd(v, tkSemicolon, '', Tokens[k].Line);
+            PyTbCat(v, b);
+            b := v;
+          end;
+          PyTbInsert(at, b);
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, nm, Tokens[k].Line);
+          RemoveTokens(k, d - k + 1);
+          PyTbInsert(k, b);
+          z := z - (d - k);
         end;
       end;
       Inc(k);
@@ -9066,6 +9136,7 @@ begin
   PySubGenWide(lo);
   PySubOsSystem(lo);
   PySubVars(lo);
+  PySubMaketrans(lo);
   PySubDelHook(lo);
   PySubDelattr(lo);
   PySubEnums(lo);

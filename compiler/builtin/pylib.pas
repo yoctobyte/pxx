@@ -1191,6 +1191,7 @@ type
     FGenInst: Pointer;
     FGenStep: Pointer;
     FGenWide: Boolean;   { FGenStep is a TPyGenStepWide }
+    FGenName: AnsiString;   { the generator's __name__ }
     constructor Create;
     { generator.close() and .throw(e) }
     procedure close;
@@ -3833,7 +3834,8 @@ function pystr_isprintable(const s: AnsiString): Boolean;
   exactly, so `print(str.maketrans("lo","01"))` shows `{108: 48, 111: 49}` like
   CPython and a hand-written dict literal works as a table too.
   feature-nilpy-str-surface-gaps-2026-08-09 }
-function pystr_maketrans(const frm: AnsiString; const t: AnsiString): TPyDict;
+function pymaketrans_d(const d: Variant): TPyDict;
+function pystr_maketrans(const frm: AnsiString; const t: AnsiString; const gone: AnsiString = ''): TPyDict;
 { str.translate(table) — map each byte through the table. A missing key leaves
   the character alone; an INT value is a replacement ordinal, a STRING value is
   substituted whole (CPython allows a multi-character replacement), and None
@@ -5587,7 +5589,29 @@ begin
   Result := found;
   Exit;
 end;
-function pystr_maketrans(const frm: AnsiString; const t: AnsiString): TPyDict;
+function pymaketrans_d(const d: Variant): TPyDict;
+var ks: TPyList; i, n: Integer; k: Variant; t: AnsiString;
+begin
+  if (pyvartag(d) <> 7) or not (TObject(pyvarobj(d)) is TPyDict) then
+    raise TypeError.Create('if you give only one argument to maketrans it must be a dict');
+  Result := TPyDict.Create;
+  ks := TPyDict(pyvarobj(d)).keylist;
+  for i := 0 to ks.count - 1 do
+  begin
+    k := ks.at(i);
+    if pyvartag(k) in [5, 6] then
+    begin
+      t := pystr_of(k);
+      if PyStrCharLen(t) <> 1 then
+        raise ValueError.Create('string keys in translatetable must be of length 1');
+      Result.store(PyUtf8At(t, 1, n), TPyDict(pyvarobj(d)).fetch(k));
+    end
+    else Result.store(k, TPyDict(pyvarobj(d)).fetch(k));
+  end;
+  PXXObjRelease(Pointer(ks));
+end;
+
+function pystr_maketrans(const frm: AnsiString; const t: AnsiString; const gone: AnsiString = ''): TPyDict;
 var d: TPyDict; i, j, n, m, a, b: Integer;
 begin
   { CPython raises when the two arguments differ in length; matching that keeps
@@ -5603,6 +5627,13 @@ begin
     b := PyUtf8At(t, j, m);
     d.store(a, b);
     i := i + n; j := j + m;
+  end;
+  { the characters that go }
+  i := 1;
+  while i <= Length(gone) do
+  begin
+    d.store(PyUtf8At(gone, i, n), pynone);
+    i := i + n;
   end;
   Result := d;
 end;
@@ -7425,6 +7456,12 @@ begin
     else if (o is TPyDeque) and (nm = 'maxlen') then
     begin
       Result := TPyDeque(o).GetMaxLen;
+      Exit;
+    end
+    else if (o is TPyIter) and TPyIter(o).FIsGen and ((nm = '__name__') or (nm = '__qualname__')) then
+    begin
+      Result := TPyIter(o).FGenName;
+      if TPyIter(o).FGenName = '' then Result := '<genexpr>';
       Exit;
     end;
   end
@@ -24793,20 +24830,21 @@ begin
   raise GeneratorExit.Create('');
 end;
 
-function pygen_iter_new(inst: Pointer; step: Pointer): TPyIter;
+function pygen_iter_new(inst: Pointer; step: Pointer; const nm: AnsiString): TPyIter;
 begin
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_SLGEN;
   Result.FGenInst := inst;
   Result.FGenStep := step;
+  Result.FGenName := nm;
   Result.FIsGen := True;
 end;
 
 { The compiler's choice for a step it calls with all seven words on the stack
   (TPyGenStepWide). }
-function pygen_iter_new_wide(inst: Pointer; step: Pointer): TPyIter;
+function pygen_iter_new_wide(inst: Pointer; step: Pointer; const nm: AnsiString): TPyIter;
 begin
-  Result := pygen_iter_new(inst, step);
+  Result := pygen_iter_new(inst, step, nm);
   Result.FGenWide := True;
 end;
 
@@ -26747,7 +26785,14 @@ begin
     else hx := Chr(Ord('a') + d - 10) + hx;
     a := a div 16;
   end;
-  Result := '<' + pyiter_typename(it) + ' object at 0x' + hx + '>';
+  if (it <> nil) and it.FIsGen then
+  begin
+    Result := it.FGenName;
+    if Result = '' then Result := '<genexpr>';
+    Result := '<generator object ' + Result + ' at 0x' + hx + '>';
+  end
+  else
+    Result := '<' + pyiter_typename(it) + ' object at 0x' + hx + '>';
 end;
 
 function pyiter_no_len(it: TPyIter): Int64;

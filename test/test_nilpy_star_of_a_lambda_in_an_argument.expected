@@ -1,0 +1,10 @@
+2 0
+(1, (2,), 4) (1, (), 5)
+(1, (2,), {'z': 3}) (7, (8,), {})
+(2,) ('y', 'z') 6
+(3, (3,)) [(4,)]
+int() can't convert non-string with explicit base
+int() can't convert non-string with explicit base
+int() can't convert non-string with explicit base
+n: int() can't convert non-string with explicit base
+255 3
