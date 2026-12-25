@@ -1,0 +1,151 @@
+'Fri, 09 Nov 2001 01:08:47 -0000'
+'Fri, 09 Nov 2001 01:08:47 GMT'
+'Thu, 01 Jan 1970 00:00:00 -0000'
+'Thu, 29 Feb 2024 01:02:03 -0000'
+'Thu, 29 Feb 2024 01:02:03 +0000'
+'Thu, 29 Feb 2024 01:02:03 GMT'
+ValueError usegmt option requires a UTC datetime
+'Thu, 29 Feb 2024 01:02:03 -0330'
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47, tzinfo=datetime.timezone.utc)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 5400)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47, tzinfo=datetime.timezone(datetime.timedelta(seconds=5400)))
+(2001, 11, 9, 1, 8, 0, 0, 1, -1, -18000)
+(2001, 11, 9, 1, 8, 0, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=68400)))
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47)
+None
+None
+ValueError Invalid date value or format ""
+None
+None
+ValueError Invalid date value or format "None"
+None
+None
+ValueError Invalid date value or format "nonsense"
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, -25200)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=61200)))
+(1994, 11, 6, 8, 49, 37, 0, 1, -1, 0)
+(1994, 11, 6, 8, 49, 37, 0, 1, -1)
+datetime.datetime(1994, 11, 6, 8, 49, 37, tzinfo=datetime.timezone.utc)
+(1994, 11, 6, 8, 49, 37, 0, 1, -1, 0)
+(1994, 11, 6, 8, 49, 37, 0, 1, -1)
+datetime.datetime(1994, 11, 6, 8, 49, 37)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47)
+(1969, 11, 9, 1, 2, 3, 0, 1, -1, -19800)
+(1969, 11, 9, 1, 2, 3, 0, 1, -1)
+datetime.datetime(1969, 11, 9, 1, 2, 3, tzinfo=datetime.timezone(datetime.timedelta(days=-1, seconds=66600)))
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47)
+None
+None
+ValueError Invalid date value or format "1 2 3"
+None
+None
+ValueError Invalid date value or format "Fri, 09 Foo 2001 01:08:47 GMT"
+None
+None
+ValueError Invalid date value or format "Fri, 09 Nov 2001 xx:08:47 GMT"
+(2001, 11, 32, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 32, 1, 8, 47, 0, 1, -1)
+ValueError day 32 must be in range 1..30 for month 11 in year 2001
+(2001, 11, 9, 1, 8, 47, 0, 1, -1, 0)
+(2001, 11, 9, 1, 8, 47, 0, 1, -1)
+datetime.datetime(2001, 11, 9, 1, 8, 47, tzinfo=datetime.timezone.utc)
+1005264527
+('', 'a@b.c')
+('Ann B', 'a@b.c')
+('Ann, B', 'a@b.c')
+('Ann', 'a@b.c')
+('Ann (x)', 'a@b.c')
+('', '')
+('', 'Ann')
+('', '')
+('', 'a@b.c')
+('Ann. B', 'a@b.c')
+('', 'a.b@c.d')
+('', '"a b"@c.d')
+('', '')
+('Ann', 'a@b')
+('', '')
+('J. R. Smith', 'x@y')
+('', '')
+('', '')
+('', '')
+('a"b', 'c@d')
+('é', 'a@b.c')
+[('', 'a@b.c'), ('Ann', 'd@e.f')]
+[('', 'a@b'), ('', 'c@d')]
+[('', 'a@b'), ('', 'c@d')]
+[('', 'a@b'), ('', 'c@d'), ('', 'x@y')]
+[('', 'a@b'), ('', ''), ('', 'c@d')]
+[('', '')]
+[]
+[('x, y', 'a@b'), ('note', 'z@w')]
+'a@b'
+'Ann <a@b>'
+'"Ann, B" <a@b>'
+'"q\\"x" <a@b>'
+'=?utf-8?b?w6kgw7w=?= <a@b>'
+UnicodeEncodeError 'ascii' codec can't encode character '\xe9' in position 0: ordinal not in range(128)
+'"a.b" <x@y>'
+'=?utf-8?b?SsO2cmcgSsO2cmcgSsO2cmcgSsO2cmcgSsO2cmcgSsO2cmcg?= <a@b>'
+'a\\"b\\\\c'
+'a"b\\c'
+'x'
+'x'
+True True 4
+"utf-8''a%20b%2F%C3%A9"
+'a%20b'
+"us-ascii'en'x"
+['utf-8', 'en', 'a%20b']
+(None, None, 'x')
+[('text/plain', ''), ('x', '"q"'), ('name', (None, None, '"abc d"')), ('file', ('utf-8', '', '"Ã©"'))]
+'é'
+'x'
+[('plain', None)]
+'plain'
+[(b'h\xc3\xa9llo', 'utf-8')]
+'héllo'
+[(b'\xc3\xa9', 'utf-8'), (b' x', None)]
+'é x'
+[(b'a ', None), (b'bc', 'utf-8'), (b' d', None)]
+'a bc d'
+[(b'p\xf6stal', 'iso-8859-1')]
+'pöstal'
+[(b'\xc3\xa9', 'utf-8')]
+'é'
+[(b'a b_', 'utf-8')]
+'a b_'
+[(b'a', 'iso-8859-1'), (b'b', 'utf-8')]
+'ab'
+[('', None)]
+''
+HeaderParseError Base64 decoding error
+'hello'
+'=?utf-8?b?aMOpbGxv?='
+'=?utf-8?b?aMOpbGxvIHfDtnJsZA==?='
+'=?iso-8859-1?q?h=E9?='
+'=?utf-8?b?5pel5pys6Kqe44Gu44OG44Kt44K544OI?='
+'=?utf-8?b?aMOpw6k=?='
+'abc'
+'=?utf-8?b?w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOp?=\n =?utf-8?b?w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOp?=\n =?utf-8?b?w6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOpw6nDqcOp?='
+'word word word word word word word word word word word word word word\n word word word word word word word word word word word word word word word\n word '
+'a, b; a, b; a, b; a, b; a, b; a, b;\n a, b; a, b; a, b; a, b; a, b; a, b;\n a, b; a, b; a, b; a, b; a, b; a, b;\n a, b; a, b; '
+'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'
+'aa\nbb'
+HeaderParseError header value appears to contain an embedded header: 'aa\nbb: cc'
+Hello =?utf-8?b?d8O2cmxk?= end | Hello wörld end True
+'ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab '
+'ab ab ab ab ab ab ab ab ab ab\r\n ab ab ab ab ab ab ab ab ab ab\r\n ab ab ab ab ab ab ab ab ab ab\r\n ab ab ab ab ab ab ab ab ab ab '

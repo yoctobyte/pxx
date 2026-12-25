@@ -599,6 +599,27 @@ begin
           Result := #1 + Copy(Procs[pi].Params[k].Name, 8, Length(Procs[pi].Params[k].Name));
 end;
 
+{ What stands before the name in `__qualname__`: `K.`, `outer.<locals>.` }
+function PyProcQualPrefix(pi: Integer; isMeth: Boolean): AnsiString;
+var k, up: Integer; m: Boolean; nm: AnsiString;
+begin
+  Result := '';
+  if isMeth then
+  begin
+    nm := Procs[pi].Name;
+    k := Length(nm);
+    while (k > 0) and (nm[k] <> '.') do Dec(k);
+    Result := Copy(nm, 1, k);
+    Exit;
+  end;
+  up := ProcLexParent[pi];
+  if (up < 0) or (up >= ProcCount) or (up = pi) or not PyProcIsNilPyDef(up) then Exit;
+  m := False;
+  for k := 0 to UMthCount - 1 do
+    if UMthProc_[k] = up then begin m := True; Break; end;
+  Result := PyProcQualPrefix(up, m) + PyProcDisplayName(up) + '.<locals>.';
+end;
+
 function PyProcHasSig(pi: Integer): Boolean;
 var c, k: Integer; dflt: Boolean;
 begin
@@ -629,9 +650,9 @@ end;
 {$else}
 var rIdx, lo, hi, j: Integer;
 begin
-  { `f() missing 1 required ..` and `<function f at ..>` need it as well: the
-    small targets do without }
-  Result := TargetArch in [TARGET_X86_64, TARGET_AARCH64];
+  { `f() missing 1 required ..` and `<function f at ..>` need it as well: where
+    data is RAM they do without }
+  Result := not TargetIsEspClass;
   if Result then Exit;
   rIdx := 0;
   while PyPyRangeAt(rIdx, lo, hi) do
@@ -737,7 +758,7 @@ end;
 procedure EmitPySignatures;
 var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
-    wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer;
+    wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer; nm: AnsiString;
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
     starWord: Int64;
     kwWord: Int64;       { the `**kwargs` slot, PYSIG_STAR_KWSHIFT-shifted; 0 = none }
@@ -877,6 +898,8 @@ begin
     PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_REQN, reqN);
     PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_TOTN, nUser);
     starWord := kwWord;
+    if firstUser = 1 then
+      if Procs[pi].Params[0].Name = '$clsrecv' then starWord := starWord or PYSIG_STAR_STATIC;
     if ProcPyStarIdx[pi] >= 0 then starWord := starWord or (ProcPyStarIdx[pi] + 1);
     if (ProcPyKwOnly[pi] >= firstUser) and (ProcPyKwOnly[pi] < lastDecl) then
       starWord := starWord or (Int64(ProcPyKwOnly[pi] - firstUser + 1) shl PYSIG_STAR_KOSHIFT);
@@ -986,8 +1009,9 @@ begin
         DataPutZ(Procs[pi].Params[k].Name);
       end;
     end;
-    { ...and the def's own name after them, when the program asks for one
-      (PYSIG_STAR_HASFNAME). A def with no parameters gets a one-entry array. }
+    { ...and the def's own name after them (PYSIG_STAR_HASFNAME): `__name__`
+      reads it, and so does every message about a wrong call. A def with no
+      parameters gets a one-entry array. }
     if wantFName then
     begin
       { with parameters, the slot was reserved with the pointer array above
@@ -1000,6 +1024,9 @@ begin
         else if docAt >= 0 then DataPutZeros(8);
         AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       end;
+      DataPutB(0);
+      nm := PyProcQualPrefix(pi, firstUser = 1);
+      for k := 1 to Length(nm) do DataPutB(Ord(nm[k]));
       AddDataPtrFix(namesOff + nUser * 8, DataLen);
       DataPutZ(PyProcDisplayName(pi));
       starWord := starWord or PYSIG_STAR_HASFNAME;

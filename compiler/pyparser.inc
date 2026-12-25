@@ -10958,6 +10958,89 @@ begin
   end;
 end;
 
+function PyRdInitSees(idx: Integer; const attrName: AnsiString): Boolean;
+{ Can the __init__ of the table's class idx see an attribute that a class below
+  it declares: does it call a method on self, hand self on or read that name? }
+var i, j, be, d, k: Integer; me: AnsiString;
+begin
+  Result := False;
+  i := PyRdClsTok[idx] - 1;
+  be := PyNcEnd(i) - 1;
+  d := 0;
+  while i < be do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) and
+            (Tokens[i + 3].Kind = tkIdent) and
+            ((GetTokenStr(i + 1) = '__init__') or (GetTokenStr(i + 1) = '__post_init__')) then
+    begin
+      me := GetTokenStr(i + 3);
+      k := PyNcEnd(i);
+      if k > be then k := be;
+      for j := i + 4 to k - 1 do
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = me) then
+          if Tokens[j + 1].Kind <> tkDot then begin Result := True; Exit; end
+          else if (Tokens[j + 3].Kind = tkLParen) or (GetTokenStr(j + 2) = attrName) then
+          begin Result := True; Exit; end;
+    end;
+    Inc(i);
+  end;
+end;
+
+function PyRdHasInit(idx: Integer): Boolean;
+var i, be, d: Integer;
+begin
+  Result := False;
+  i := PyRdClsTok[idx] - 1;
+  be := PyNcEnd(i) - 1;
+  d := 0;
+  while (i < be) and not Result do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[i].Kind = tkFunction) and (GetTokenStr(i + 1) = '__init__') then Result := True;
+    Inc(i);
+  end;
+end;
+
+function PyRdBaseInitSees(idx, depth: Integer; const attrName: AnsiString): Boolean;
+var j, k: Integer;
+begin
+  Result := False;
+  j := PyRdClsTok[idx] + 1;
+  if (depth > 16) or (Tokens[j].Kind <> tkLParen) then Exit;
+  Inc(j);
+  while not (Tokens[j].Kind in [tkRParen, tkNewline, tkEOF]) do
+  begin
+    if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen]) then
+      for k := 0 to PyRdCount - 1 do
+        if (k <> idx) and (Tokens[PyRdClsTok[k]].SLen = Tokens[j].SLen) and
+           (GetTokenStr(PyRdClsTok[k]) = GetTokenStr(j)) then
+        begin
+          Result := PyRdInitSees(k, attrName) or PyRdBaseInitSees(k, depth + 1, attrName);
+          if Result then Exit;
+          Break;
+        end;
+    Inc(j);
+  end;
+end;
+
+function PyClsAttrSeenByBaseInit(const clsName, attrName: AnsiString): Boolean;
+{ The attributes of a class without an __init__ of its own are stored into the
+  instance after the inherited one has run: too late for a method that one
+  calls, `def __init__(self): self.setup()`, which read [], 0 or None. }
+var k: Integer;
+begin
+  PyClsAttrRedeclScan;
+  Result := PyRdOverflow;
+  if Result then Exit;
+  for k := 0 to PyRdCount - 1 do
+    if (Tokens[PyRdClsTok[k]].SLen = Length(clsName)) and (GetTokenStr(PyRdClsTok[k]) = clsName) then
+      if not PyRdHasInit(k) then
+        if PyRdBaseInitSees(k, 0, attrName) then begin Result := True; Exit; end;
+end;
+
 { Evaluate one such attribute into its hidden global, at the point the class
   statement runs. CurTok is the attribute name. }
 function PyStorageTk(tk: Integer): TTypeKind;
@@ -11638,7 +11721,9 @@ begin
   for i := 0 to PyStarOfCount - 1 do
       if (PyStarOfUnit[i] = CurrentUnitIdx) and (PyStarOfSrc[i] <> declUnit) and
          PyStarExports(name, PyStarOfSrc[i]) and
-         (FindProcInUnit(name, PyStarOfSrc[i]) >= 0) then begin Result := PyStarOfSrc[i]; Exit; end;
+         (FindProcInUnit(name, PyStarOfSrc[i]) >= 0) then
+        { the unit math has a Sum, Python's math no sum }
+        if Procs[FindProcInUnit(name, PyStarOfSrc[i])].Name = name then begin Result := PyStarOfSrc[i]; Exit; end;
 end;
 
 function PyNameBoundElsewhere(const name: AnsiString; declUnit: Integer): Boolean;
@@ -21873,7 +21958,7 @@ end;
   selfNode supplies the receiver. }
 function PyMakeBoundMethod(mpi, selfNode: Integer): Integer;
 var procAddr, recvArg, selfArg, callNode, boundPi, isFuncNode, isFuncArg: Integer;
-    i, starIdx, starNode, starArg, sigNode, sigArg, addrPi, wrapPi: Integer;
+    i, starIdx, starNode, starArg, sigNode, sigArg, addrPi, wrapPi: Integer; typed: Boolean;
 begin
   { `*args` on a METHOD is recorded in SIGNATURE space (Self at 0); the runtime
     bridge is handed the receiver separately, so it wants the callee's own
@@ -21899,7 +21984,13 @@ begin
     Variant convention; the SIGNATURE below stays the real method's, exactly as
     PyMakeFuncValueFor keeps `origPi` for its own wrapper. }
   addrPi := mpi;
-  if Procs[mpi].IsFunc and (Procs[mpi].RetType <> tyVariant) then
+  { ...and the same for a parameter that is no Variant, which the bridge hands
+    the ADDRESS of one: a method of a Pascal class }
+  typed := False;
+  if (ProcPyStarIdx[mpi] < 0) and (ProcPyKwIdx[mpi] < 0) then
+    for i := 1 to Procs[mpi].ParamCount - 1 do
+      if (i < MAX_PROC_PARAMS) and (Procs[mpi].Params[i].TypeKind <> tyVariant) then typed := True;
+  if typed or (Procs[mpi].IsFunc and (Procs[mpi].RetType <> tyVariant)) then
   begin
     wrapPi := PyGetOrMakeBoundRetWrapper(mpi);
     if wrapPi >= 0 then addrPi := wrapPi;
@@ -21917,7 +22008,7 @@ begin
     pick the matching call shape at runtime instead of always assuming a
     function (bug-nilpy-void-def-assigned-and-called-crashes). }
   isFuncNode := AllocNode(AN_INT_LIT);
-  ASTIVal[isFuncNode] := Ord(Procs[mpi].IsFunc);
+  ASTIVal[isFuncNode] := Ord(Procs[addrPi].IsFunc);
   ASTTk[isFuncNode]   := Ord(tyBoolean);
   isFuncArg := AllocNode(AN_ARG); ASTLeft[isFuncArg] := isFuncNode;
   ASTRight[selfArg] := recvArg;  ASTRight[recvArg] := isFuncArg;
@@ -26623,6 +26714,131 @@ begin
   end;
 end;
 
+function PyDefShape(t: Integer; names: Boolean): AnsiString;
+{ The parameters of the def at token t as text: which there are, their stars and
+  defaults, and with `names` what they are called. }
+var k, d: Integer; inDflt, inAnn: Boolean;
+begin
+  Result := '';
+  k := t + 3;
+  d := 1;
+  inDflt := False;
+  inAnn := False;
+  while Tokens[k].Kind <> tkEOF do
+  begin
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then
+    begin
+      Dec(d);
+      if d = 0 then Exit;
+    end;
+    if (d = 1) and (Tokens[k].Kind = tkComma) then
+    begin
+      Result := Result + ',';
+      inDflt := False;
+      inAnn := False;
+    end
+    else if (d = 1) and (Tokens[k].Kind = tkAssign) then begin Result := Result + '='; inDflt := True; end
+    else if (d = 1) and (Tokens[k].Kind = tkColon) and not inDflt then inAnn := True
+    else if inDflt then Result := Result + PyLexTokText(k) + PyIntLiteralText(Tokens[k].IVal) + Chr(33 + Ord(Tokens[k].Kind) mod 90) + ' '
+    else if inAnn then
+    else if Tokens[k].Kind = tkStar then Result := Result + '*'
+    else if names and (Result <> '') and (Result[Length(Result)] <> '*') then Result := Result + PyLexTokText(k)
+    else Result := Result + 'p';
+    Inc(k);
+  end;
+end;
+
+function PyRdDefAt(idx: Integer; const mname: AnsiString): Integer;
+{ The `def mname` in the body of the table's class idx, or -1. }
+var i, be, d: Integer;
+begin
+  Result := -1;
+  i := PyRdClsTok[idx] - 1;
+  be := PyNcEnd(i) - 1;
+  d := 0;
+  while i < be do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) and
+            (Tokens[i + 1].SLen = Length(mname)) and (GetTokenStr(i + 1) = mname) then
+      Result := i;               { the last one counts }
+    Inc(i);
+  end;
+end;
+
+function PyRdBelow(idx, depth: Integer; const cls: AnsiString): Boolean;
+{ Is cls among the bases of the table's class idx, or theirs? }
+var j, k: Integer;
+begin
+  Result := False;
+  j := PyRdClsTok[idx] + 1;
+  if (depth > 16) or (Tokens[j].Kind <> tkLParen) then Exit;
+  Inc(j);
+  while not (Tokens[j].Kind in [tkRParen, tkNewline, tkEOF]) do
+  begin
+    if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen]) then
+    begin
+      if GetTokenStr(j) = cls then begin Result := True; Exit; end;
+      for k := 0 to PyRdCount - 1 do
+        if (k <> idx) and (Tokens[PyRdClsTok[k]].SLen = Tokens[j].SLen) and
+           (GetTokenStr(PyRdClsTok[k]) = GetTokenStr(j)) then
+        begin
+          if PyRdBelow(k, depth + 1, cls) then begin Result := True; Exit; end;
+          Break;
+        end;
+    end;
+    Inc(j);
+  end;
+end;
+
+var
+  PyLateVary: array of Byte;     { by method: 0 not asked, 1 the same, 2 other names, 3 another shape }
+  PyLateVaryRanges: Integer;     { for this many Python modules }
+
+function PyLateOverrideVaries(mmi, own: Integer; hasKw: Boolean): Boolean;
+{ PyOverridesVary's question for a class of another module, compiled later than
+  this call: a library calls its own `log(format, *args)`, the program's class
+  has `def log(self, *args)`. Both headers are read from their tokens. }
+var n, lo, hi, k, b, t: Integer; cls, nm: AnsiString; ans: Byte;
+begin
+  Result := False;
+  n := 0;
+  while PyPyRangeAt(n, lo, hi) do Inc(n);
+  if (n <> PyLateVaryRanges) or (mmi > High(PyLateVary)) then
+  begin
+    PyLateVaryRanges := n;
+    SetLength(PyLateVary, 0);
+    SetLength(PyLateVary, UMthCount + 1024);
+    for k := 0 to High(PyLateVary) do PyLateVary[k] := 0;
+  end;
+  ans := PyLateVary[mmi];
+  if ans = 0 then
+  begin
+    ans := 1;
+    PyClsAttrRedeclScan;
+    cls := PyRawName(UClsNOff[own], UClsNLen[own]);
+    nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+    b := -1;
+    for k := 0 to PyRdCount - 1 do
+      if (Tokens[PyRdClsTok[k]].SLen = Length(cls)) and (GetTokenStr(PyRdClsTok[k]) = cls) then
+        b := PyRdDefAt(k, nm);
+    if b >= 0 then
+      for k := 0 to PyRdCount - 1 do
+        if (ans < 3) and (PyLexedRangeEnd(PyRdClsTok[k]) <> PyLexedRangeEnd(b)) then
+        begin
+          t := PyRdDefAt(k, nm);
+          if t < 0 then Continue;
+          if not PyRdBelow(k, 0, cls) then Continue;
+          if PyDefShape(t, False) <> PyDefShape(b, False) then ans := 3
+          else if PyDefShape(t, True) <> PyDefShape(b, True) then ans := 2;
+        end;
+    PyLateVary[mmi] := ans;
+  end;
+  Result := (ans = 3) or ((ans = 2) and hasKw);
+end;
+
 function PyOverridesVary(mmi, parenTok: Integer): Boolean;
 { Does a subclass redefine Python method mmi with parameters the caller of mmi
   cannot fill: another count, a *args or **kwargs, or another name for one this
@@ -26660,6 +26876,8 @@ begin
       hasKw := True;
     Inc(k);
   end;
+  Result := PyLateOverrideVaries(mmi, own, hasKw);
+  if Result then Exit;
   for c := 0 to UClsCount - 1 do
   begin
     if c = own then Continue;
@@ -26707,6 +26925,17 @@ begin
     The table is shared with pasparser_*.inc's typed member access. }
   mn := PyMethNameFor(ci, mname);
   mmi := FindUMeth(ci, mn);
+  { a new `class M(dict)` has the names of what it derives from: `M().keys()` }
+  k := UClsParent[ci];
+  while (mmi < 0) and (k >= 0) do
+  begin
+    if PyPylibMethodAlias(k, mname) <> '' then
+    begin
+      mn := PyPylibMethodAlias(k, mname);
+      mmi := FindUMeth(ci, mn);
+    end;
+    k := UClsParent[k];
+  end;
   if mmi < 0 then
   begin
     { …unless the class declares __getattr__, in which case `obj.name(args)` is
@@ -53646,8 +53875,6 @@ begin
   end;
 end;
 
-function PyLexedRangeEnd(startTok: Integer): Integer; forward;
-
 function PyLateOverrideWidens(const cls, mname: AnsiString; late: Boolean; at, depth: Integer;
                               ret: TTypeKind): Boolean;
 { Does a class below `cls` override `mname` with a result that only a variant
@@ -57929,6 +58156,9 @@ begin
       if PyClsAttrRedeclaredInChain(PyRawName(UClsNOff[ci], UClsNLen[ci]),
                                     GetTokenStr(i)) then
         caClassW := True;
+      if (not caClassW) and (not isDC) and
+         PyClsAttrSeenByBaseInit(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i)) then
+        caClassW := True;
       { ...and so does a class used as a VALUE. A reference has no class index
         at compile time, so its writes have to land in the shared slot at run
         time (pylib's PyClsAttrRefSet) — and under the copy-at-construction
@@ -58147,6 +58377,9 @@ begin
                          caClassW, caInstW);
       if PyClsAttrRedeclaredInChain(PyRawName(UClsNOff[ci], UClsNLen[ci]),
                                     GetTokenStr(i)) then
+        caClassW := True;
+      if (not caClassW) and (not isDC) and
+         PyClsAttrSeenByBaseInit(PyRawName(UClsNOff[ci], UClsNLen[ci]), GetTokenStr(i)) then
         caClassW := True;
       if PyClassKinUsedAsValueEx(ci, True) then caClassW := True;
       if PyAttrHoldsFn(GetTokenStr(i)) then begin caClassW := True; caInstW := True; end;
@@ -63890,6 +64123,42 @@ begin
   SoftUnitResolve := savedSoft; SoftUnitMissed := savedMissed;
 end;
 
+var PyClosureSeen: AnsiString;   { the library modules whose imports were followed, #10 around each }
+
+procedure PyClosureTextImports(const text, path: AnsiString);
+{ The imports of a library module that is not lexed yet, read from its text: one
+  of them may have the enumerations this module or the program walks. }
+var i, n, a: Integer; src, nm: AnsiString; isFrom: Boolean;
+begin
+  if Pos(#10 + path + #10, PyClosureSeen) > 0 then Exit;
+  PyClosureSeen := PyClosureSeen + #10 + path + #10;
+  src := text;   { `text` is the resolver's buffer, which the next import overwrites }
+  n := Length(src);
+  i := 1;
+  while i <= n do
+  begin
+    while (i <= n) and (src[i] = ' ') do Inc(i);
+    isFrom := Copy(src, i, 5) = 'from ';
+    if isFrom or (Copy(src, i, 7) = 'import ') then
+    begin
+      if isFrom then i := i + 5 else i := i + 7;
+      a := i;
+      while (i <= n) and (src[i] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do Inc(i);
+      nm := Copy(src, a, i - a);
+      if (nm <> '') and (nm[1] <> '.') and (not isFrom or (Copy(src, i, 8) = ' import ')) then
+      begin
+        if (nm = 'random') or (nm = 'platform') or (nm = 'configparser') then nm := 'mimic_' + nm;
+        PyDottedImport := nm;
+        for a := 1 to Length(nm) do
+          if nm[a] = '.' then nm[a] := '_';
+        if not PyImportRootPlainIsConsumedOnly(nm) then PyClosureImport(nm, 0);
+      end;
+    end;
+    while (i <= n) and (src[i] <> #10) do Inc(i);
+    Inc(i);
+  end;
+end;
+
 procedure PyLexModuleForClosure(const src, path: AnsiString);
 { The .py arm of ParseUsesUnitBody under PyLexClosureMode: lex the module
   once (a second importer finds it by path), mark its -g range in stream
@@ -63901,7 +64170,11 @@ begin
   { a library module is lexed at its import, except one with enumerations: the
     programs' uses of those are rewritten with the classes (PyEnumLower) }
   if (Pos('/mimic_', path) > 0) and (Pos(#10 + 'from enum import', src) = 0) and
-     (Pos(#10 + 'import enum', src) = 0) then Exit;
+     (Pos(#10 + 'import enum', src) = 0) then
+  begin
+    PyClosureTextImports(src, path);
+    Exit;
+  end;
   startPos := PyLexAppend(src, path);
   DbgMarkTokFile(startPos, DbgFileId(path));
   endPos := TokCount;
@@ -66828,6 +67101,22 @@ begin
   end;
 end;
 
+function PyLoMixedBelow(const cls: AnsiString; depth: Integer): Boolean;
+{ Is cls, or a class below it, one of the several bases of a class? }
+var c: Integer;
+begin
+  Result := False;
+  if depth > 8 then Exit;
+  if PyLoToks <> TokCount then PyLoBuild;
+  for c := 0 to PyLoN - 1 do
+    if PyLoHasBase(PyLoTok[c], cls) then
+      if PyLoMany[c] or PyLoMixedBelow(GetTokenStr(PyLoTok[c] + 1), depth + 1) then
+      begin
+        Result := True;
+        Exit;
+      end;
+end;
+
 function PyLateBoundMethodCall(baseNode, ci: Integer; const mname: AnsiString): Integer;
 { `self.hook()` in a class that does not declare hook, where a SUBCLASS does --
   the template-method shape (micropython-lib drivers: a base's write routine
@@ -66845,7 +67134,9 @@ function PyLateBoundMethodCall(baseNode, ci: Integer; const mname: AnsiString): 
   the dynamic call, so a bare base raises CPython's AttributeError by name.
   The argument list is re-parsed per arm from the same '(' -- only the selected
   arm runs -- and whatever an arm's parse hoists is folded back into that arm.
-  Returns -1, consuming nothing, when no descendant declares the name. }
+  Returns -1, consuming nothing, when no descendant declares the name -- but
+  a mix-in may call what the other bases of `class K(Mix, Base)` have, and K is
+  laid out later than Mix: that call is the dynamic one alone. }
 var d, nC, k, savedTok, endTok, hs, arm, cond, pair, tern, elseArm: Integer;
     cands: array[0..63] of Integer;
 begin
@@ -66858,7 +67149,7 @@ begin
       cands[nC] := d;
       Inc(nC);
     end;
-  if nC = 0 then Exit;
+  if (nC = 0) and not PyLoMixedBelow(PyRawName(UClsNOff[ci], UClsNLen[ci]), 0) then Exit;
   if ASTKind[baseNode] <> AN_IDENT then baseNode := PyEvalOnce(baseNode);
   savedTok := TokPos;                    { CurTok is the call's '(' }
   hs := PyHoistTail;
@@ -67880,6 +68171,20 @@ begin
               ASTTk[node] := Ord(tyPointer);
               Result := PyMakeDynMethCall(PyCallProc1('PyBoxClassRef', node), fieldName);
               tk := tyVariant;
+              Exit;
+            end;
+            { `dict.__repr__(self)`: the builtin's own rendering }
+            if ((fieldName = '__repr__') or (fieldName = '__str__')) and (CurTok.Kind = tkLParen) and
+               ((ci = FindUClass('TPyDict')) or (ci = FindUClass('TPyList'))) then
+            begin
+              Next;
+              ParseArgExpr;
+              if IntToTypeKind(ASTTk[CurASTNode]) <> tyClass then Result := PyCallProc1('pyvar_repr', CurASTNode)
+              else if ci = FindUClass('TPyDict') then Result := PyCallProc1('pydict_repr', CurASTNode)
+              else Result := PyCallProc1('pylist_repr', CurASTNode);
+              Expect(tkRParen, ')');
+              tk := tyAnsiString;
+              recName := REC_NONE;
               Exit;
             end;
             Error('class method not found: ' + fieldName);

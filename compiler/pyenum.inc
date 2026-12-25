@@ -1037,6 +1037,14 @@ begin
     end;
 end;
 
+procedure PyEnumLateUses(lo: Integer);
+{ The same for a library module lexed at its import, after PyEnumLower. }
+begin
+  if PyEnumCount = 0 then Exit;
+  PyEnumUsesOf(lo);
+  if PyEnumMixed then PyEnumIsInst(lo);
+end;
+
 procedure PyEnumLower;
 { Nothing to do unless some module imports enum and the program has no enum.py
   of its own. }

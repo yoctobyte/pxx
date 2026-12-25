@@ -1,0 +1,15 @@
+from typing import Any
+class K:
+    def m(self): pass
+    @staticmethod
+    def sm(): pass
+    class I:
+        def z(self): pass
+def outer():
+    def inner(): pass
+    n = 1
+    def cap(): return n
+    return inner, cap, lambda: 1, lambda: n
+def q(f: Any): print(f.__qualname__, f.__name__)
+for f in outer(): q(f)
+q(K.m); q(K().m); q(K.sm); q(K.I.z); q(q); q(len); q(lambda x: x)

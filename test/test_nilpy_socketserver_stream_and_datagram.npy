@@ -1,0 +1,24 @@
+import socketserver, socket, os, time, sys
+from typing import Any
+class H(socketserver.StreamRequestHandler):
+    def handle(self):
+        for line in self.rfile:
+            if line == b"quit\n": break
+            self.wfile.write(line.upper())
+class HB(H): wbufsize = -1
+class U(socketserver.DatagramRequestHandler):
+    def handle(self): self.wfile.write(self.rfile.read()[::-1])
+def ask(cls, h, addr, fam):
+    srv = cls(addr, h); at = srv.server_address
+    pid = os.fork()
+    if pid == 0:
+        with socket.socket(fam) as c:
+            c.connect(at); c.sendall(b"one\ntwo\nquit\n"); f = c.makefile("rb"); got = f.read()
+        os.write(1, repr(got).encode() + b"\n"); os._exit(0)
+    srv.handle_request(); os.waitpid(pid, 0); srv.server_close(); time.sleep(0.05)
+ask(socketserver.TCPServer, H, ("127.0.0.1", 0), socket.AF_INET); ask(socketserver.TCPServer, HB, ("127.0.0.1", 0), socket.AF_INET)
+ask(socketserver.ForkingTCPServer, H, ("127.0.0.1", 0), socket.AF_INET)
+p = "/tmp/ss_%d" % os.getpid(); ask(socketserver.UnixStreamServer, H, p, socket.AF_UNIX); os.unlink(p)
+if len(sys.argv) > 1:
+    ask(socketserver.ThreadingTCPServer, H, ("127.0.0.1", 0), socket.AF_INET)
+srv = socketserver.UDPServer(("127.0.0.1", 0), U); c = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); c.settimeout(2); c.sendto(b"abc", srv.server_address); srv.handle_request(); print(c.recv(10), flush=True)

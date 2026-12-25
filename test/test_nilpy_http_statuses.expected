@@ -1,0 +1,65 @@
+100 CONTINUE Continue False False False False True True
+101 SWITCHING_PROTOCOLS Switching Protocols False False False False True True
+102 PROCESSING Processing False False False False True True
+103 EARLY_HINTS Early Hints False False False False True True
+200 OK OK True False False False False True
+201 CREATED Created True False False False False True
+202 ACCEPTED Accepted True False False False False True
+203 NON_AUTHORITATIVE_INFORMATION Non-Authoritative Information True False False False False True
+204 NO_CONTENT No Content True False False False False True
+205 RESET_CONTENT Reset Content True False False False False True
+206 PARTIAL_CONTENT Partial Content True False False False False True
+207 MULTI_STATUS Multi-Status True False False False False True
+208 ALREADY_REPORTED Already Reported True False False False False True
+226 IM_USED IM Used True False False False False True
+300 MULTIPLE_CHOICES Multiple Choices False True False False False True
+301 MOVED_PERMANENTLY Moved Permanently False True False False False True
+302 FOUND Found False True False False False True
+303 SEE_OTHER See Other False True False False False True
+304 NOT_MODIFIED Not Modified False True False False False True
+305 USE_PROXY Use Proxy False True False False False True
+307 TEMPORARY_REDIRECT Temporary Redirect False True False False False True
+308 PERMANENT_REDIRECT Permanent Redirect False True False False False True
+400 BAD_REQUEST Bad Request False False True False False True
+401 UNAUTHORIZED Unauthorized False False True False False True
+402 PAYMENT_REQUIRED Payment Required False False True False False True
+403 FORBIDDEN Forbidden False False True False False True
+404 NOT_FOUND Not Found False False True False False True
+405 METHOD_NOT_ALLOWED Method Not Allowed False False True False False True
+406 NOT_ACCEPTABLE Not Acceptable False False True False False True
+407 PROXY_AUTHENTICATION_REQUIRED Proxy Authentication Required False False True False False True
+408 REQUEST_TIMEOUT Request Timeout False False True False False True
+409 CONFLICT Conflict False False True False False True
+410 GONE Gone False False True False False True
+411 LENGTH_REQUIRED Length Required False False True False False True
+412 PRECONDITION_FAILED Precondition Failed False False True False False True
+413 CONTENT_TOO_LARGE Content Too Large False False True False False True
+414 URI_TOO_LONG URI Too Long False False True False False True
+415 UNSUPPORTED_MEDIA_TYPE Unsupported Media Type False False True False False True
+416 RANGE_NOT_SATISFIABLE Range Not Satisfiable False False True False False True
+417 EXPECTATION_FAILED Expectation Failed False False True False False True
+418 IM_A_TEAPOT I'm a Teapot False False True False False True
+421 MISDIRECTED_REQUEST Misdirected Request False False True False False True
+422 UNPROCESSABLE_CONTENT Unprocessable Content False False True False False True
+423 LOCKED Locked False False True False False True
+424 FAILED_DEPENDENCY Failed Dependency False False True False False True
+425 TOO_EARLY Too Early False False True False False True
+426 UPGRADE_REQUIRED Upgrade Required False False True False False True
+428 PRECONDITION_REQUIRED Precondition Required False False True False False True
+429 TOO_MANY_REQUESTS Too Many Requests False False True False False True
+431 REQUEST_HEADER_FIELDS_TOO_LARGE Request Header Fields Too Large False False True False False True
+451 UNAVAILABLE_FOR_LEGAL_REASONS Unavailable For Legal Reasons False False True False False True
+500 INTERNAL_SERVER_ERROR Internal Server Error False False False True False True
+501 NOT_IMPLEMENTED Not Implemented False False False True False True
+502 BAD_GATEWAY Bad Gateway False False False True False True
+503 SERVICE_UNAVAILABLE Service Unavailable False False False True False True
+504 GATEWAY_TIMEOUT Gateway Timeout False False False True False True
+505 HTTP_VERSION_NOT_SUPPORTED HTTP Version Not Supported False False False True False True
+506 VARIANT_ALSO_NEGOTIATES Variant Also Negotiates False False False True False True
+507 INSUFFICIENT_STORAGE Insufficient Storage False False False True False True
+508 LOOP_DETECTED Loop Detected False False False True False True
+510 NOT_EXTENDED Not Extended False False False True False True
+511 NETWORK_AUTHENTICATION_REQUIRED Network Authentication Required False False False True False True
+404 <HTTPStatus.NOT_FOUND: 404> True INTERNAL_SERVER_ERROR 200
+['CONNECT', 'DELETE', 'GET', 'HEAD', 'OPTIONS', 'PATCH', 'POST', 'PUT', 'TRACE'] True PUT
+URI_TOO_LONG True

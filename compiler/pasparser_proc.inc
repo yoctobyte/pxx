@@ -8193,6 +8193,15 @@ begin
       only -- a dead end, advice and refusal in the same breath. The target
       question is asked of TargetHasThreadSafeLocks, which is the one place
       that list lives; do not spell it out again here. }
+    { `try: import threading` with an `except ImportError:` has its answer for a
+      program without threads }
+    if (lo = 'threading') and SoftUnitResolve and
+       not (TargetHasThreadSafeLocks and ThreadSafeMode) then
+    begin
+      SoftUnitMissed := True;
+      CompiledUnitCount := savedCUC;
+      Exit;
+    end;
     if (lo = 'threading') and (not TargetHasThreadSafeLocks) then
       Error('import threading is not available on this target: the heap, ARC '
             + 'and console-I/O locks a Python thread needs are not implemented '
@@ -8429,6 +8438,7 @@ begin
         Not repeated for a closure-lexed module: the closure marked it in
         stream order, and DbgFileOfTok assumes the marks ascend. }
       DbgMarkTokFile(startPos, DbgFileId(path));
+      PyEnumLateUses(startPos);
     end
     else if PxxDbgEnabled('n.closure') then
       WriteLn('PXXDBG n.closure import ', path, ' reuses tokens from ', startPos);

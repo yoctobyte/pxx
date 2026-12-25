@@ -1,0 +1,70 @@
+class Root:
+    def __init__(self, a): self.setup()
+    def setup(self): pass
+class Str(Root):
+    r = -1
+class Base(Str):
+    M = [1]
+    D = {"a": 2}
+    N = 7
+    S = "x"
+class T(Base):
+    def setup(self): print(self.M, self.D, self.N, self.S, self.r)
+class U(Base):
+    k = 3
+    def setup(self): print(self.M, self.D, self.N, self.S, self.r)
+T(1); U(1); Base(1); print(T(1).M)
+class A0:
+    k = 1
+    l = [1]
+    def __init__(self): print("A", self.k, self.l); self.go()
+    def go(self): print("go", self.k, self.l)
+class B(A0):
+    k = 2
+    l = [2]
+    def __init__(self): print("B", self.k, self.l); super().__init__(); print("B2", self.k, self.l)
+B()
+class C(A0):
+    k = 3
+    l = [3]
+C()
+class D(B):
+    k = 4
+D()
+class E(D):
+    def __init__(self): self.k = 9; super().__init__(); print(self.k)
+E()
+class Base:
+    def __init__(self, a): self.path = self.NAME + a; self.n = len(self.ITEMS); self.k = 1
+    def show(self): print(self.path, self.n, self.NAME, self.ITEMS)
+class A(Base):
+    NAME = "a/"; ITEMS = [1, 2]
+class B(Base):
+    NAME = "b/"
+    ITEMS = (1, 2, 3)
+    count = 0
+    def bump(self): self.count += 1; return self.count
+A("x").show(); b = B("y"); b.show(); print(b.bump(), b.bump(), B.count, B("z").count, b.count)
+class Reg:
+    def __init__(self): register(self)
+got = []
+def register(o): got.append((type(o).__name__, o.tag))
+class R1(Reg): tag = "one"
+class R2(Reg):
+    tag = "two"
+    extra: int = 5
+    def more(self): return self.extra + 1
+R1(); print(R2().more(), got)
+class T(Base):
+    NAME = "t"
+    ITEMS = {"a": 1}
+    def __init__(self): super().__init__("q")
+T().show()
+class M1:
+    def hi(self): return self.word * 2
+class M2:
+    def __init__(self): self.said = self.hi()
+class K(M1, M2): word = "ho"
+class K2(M1, M2):
+    word = "he"
+print(K().said, K2().said)

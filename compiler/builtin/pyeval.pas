@@ -3954,6 +3954,9 @@ var o: PBoundFnObj;
 begin
   o := PBoundFnObj(obj);
   o^.Sig := sig;
+  { a nested def without defaults, not told of by setdefaults: called with too
+    few arguments its body read a parameter from address nil }
+  if (o^.NDefBase < 0) and (o^.StarIdx < 0) and (o^.Layout = 0) then o^.NDefBase := o^.NOwn;
   pyboundfn_setsig := obj;
 end;
 
@@ -4299,8 +4302,8 @@ procedure PyBoundFnCallLayout(o: PBoundFnObj; var av: TPyBfnArgv; nPos: Integer;
   more's when there are over eight. Every parameter has the slot it was
   declared in; the captures follow. }
 var p: TPyBfnWords; va: array[0..15] of Variant; rv: Variant;
-    np, si, ks, lim, i, d, hit, miss: Integer; defs, vars, got: Int64;
-    star: TPyList; kwd: TPyDict; kn: AnsiString; b: PInt64;
+    np, si, ks, lim, i, d, hit: Integer; defs, vars, got: Int64;
+    star: TPyList; kwd: TPyDict; kn: AnsiString; b: PInt64; lack: Int64;
 
   function Word(j: Integer): Int64;
   begin
@@ -4332,8 +4335,12 @@ begin
   else if PySigKwOnlyAt(o^.Sig) >= 0 then lim := PySigKwOnlyAt(o^.Sig)
   else if ks >= 0 then lim := ks;
   if (nPos > lim) and (si < 0) then
-    raise TypeError.Create('takes ' + pystr_of(Int64(lim))
-      + ' positional argument(s) but ' + pystr_of(Int64(nPos)) + ' were given');
+  begin
+    d := 0;
+    for i := 0 to lim - 1 do if (defs shr i) and 1 = 0 then Inc(d);
+    PySigKwCheck(o^.Sig, nPos, np, kwNames);
+    PySigSurplusOf(o^.Sig, d, lim, nPos);
+  end;
   star := nil;
   kwd := nil;
   if si >= 0 then star := TPyList.Create;
@@ -4358,12 +4365,12 @@ begin
           kwd.store(kwNames.at(i), kwVals.at(i));
         end
         else if (got shr hit) and 1 = 1 then
-          raise TypeError.Create('got multiple values for argument ''' + kn + '''')
+          raise TypeError.Create(PySigWho(o^.Sig) + 'got multiple values for argument ''' + kn + '''')
         else
           Give(hit, kwVals.at(i));
       end;
     d := 0;
-    miss := 0;
+    lack := 0;
     for i := 0 to np - 1 do
       if (defs shr i) and 1 = 1 then
       begin
@@ -4376,10 +4383,8 @@ begin
         p[i] := Int64(NativeInt(star));
       end
       else if i = ks then p[i] := Int64(NativeInt(kwd))
-      else if (got shr i) and 1 = 0 then Inc(miss);
-    if miss > 0 then
-      raise TypeError.Create('missing ' + pystr_of(Int64(miss))
-              + ' required positional argument(s)');
+      else if (got shr i) and 1 = 0 then lack := lack or (Int64(1) shl i);
+    if lack <> 0 then PySigMissing(o^.Sig, lack);
     for i := d to o^.NBound - 1 do p[np + i - d] := Word(i);
     PyBoundFnGo(o^.Code, np + o^.NBound - d, p, rv);
   finally
@@ -4473,8 +4478,7 @@ begin
   if (ks >= 0) and (ks < o^.NOwn) and (ks <= 31) then
   begin
     if (si < 0) and (nargs > ks) then
-      raise TypeError.Create('takes ' + pystr_of(ks)
-        + ' positional argument(s) but ' + pystr_of(nargs) + ' were given');
+      PySigSurplusOf(o^.Sig, ks, ks, nargs);
     if kwd = nil then
     begin
       kwd := TPyDict.Create;
@@ -4743,6 +4747,16 @@ begin
     want := pystr_of(lo) + ' positional arguments';
   raise TypeError.Create('<lambda>() takes ' + want + ' but '
     + pystr_of(n) + ' were given');
+end;
+
+procedure PyBoundFnRaise(o: Pointer; n, lo, hi: Int64);
+var lack: Int64; i: Integer;
+begin
+  if PBoundFnObj(o)^.Sig = nil then PyRaiseArity(n, lo, hi);
+  if n > hi then PySigSurplusOf(PBoundFnObj(o)^.Sig, lo, hi, n);
+  lack := 0;
+  for i := Integer(n) to Integer(lo) - 1 do lack := lack or (Int64(1) shl i);
+  PySigMissing(PBoundFnObj(o)^.Sig, lack);
 end;
 
 function PyClassRefNewRaw(const cb: Variant): Variant;
@@ -8048,7 +8062,7 @@ begin
   PyNotCallable(cb);
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
-  if PyBoundFnArityBad(o, 0, aLo, aHi) then PyRaiseArity(0, aLo, aHi);
+  if PyBoundFnArityBad(o, 0, aLo, aHi) then PyBoundFnRaise(o, 0, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -8084,7 +8098,8 @@ function PyBoundFnCallKwV(o: PBoundFnObj; nPos: Integer; var pos: TPyBfnArgv;
   is what CPython answers for a name that is not a parameter. }
 var av: TPyBfnArgv;
     supplied: Int64;
-    i, hit, nkw, visible, req, nargs, miss, si, ks: Integer;
+    i, hit, nkw, visible, req, nargs, si, ks: Integer;
+    lack: Int64;
     kn: AnsiString;
     kwd: TPyDict;
 begin
@@ -8132,6 +8147,11 @@ begin
   end;
   for i := 0 to 7 do
     if i < nPos then av[i] := pos[i] else av[i] := pynone;
+  if (nPos > visible) and (si < 0) and (o^.NDefBase >= 0) then
+  begin
+    PySigKwCheck(o^.Sig, nPos, visible, kwNames);
+    PySigSurplusOf(o^.Sig, req, visible, nPos);
+  end;
   supplied := 0;
   for i := 0 to nPos - 1 do supplied := supplied or (Int64(1) shl i);
   nargs := nPos;
@@ -8155,7 +8175,7 @@ begin
       raise TypeError.Create('a keyword argument through a callable value is '
               + 'not supported yet past eight parameters');
     if (supplied shr hit) and 1 = 1 then
-      raise TypeError.Create('got multiple values for argument ''' + kn + '''');
+      raise TypeError.Create(PySigWho(o^.Sig) + 'got multiple values for argument ''' + kn + '''');
     av[hit] := kwVals.at(i);
     supplied := supplied or (Int64(1) shl hit);
     if hit + 1 > nargs then nargs := hit + 1;
@@ -8163,14 +8183,13 @@ begin
   { counted AFTER the keywords are bound, because a keyword can supply a
     REQUIRED parameter -- `r(a=1, b=2)` supplies both and passes none
     positionally. The same rule the tag-8 path states. }
-  miss := 0;
+  lack := 0;
   for i := 0 to req - 1 do
-    if ((supplied shr i) and 1 = 0) and (i <> si) and (i <> ks) then Inc(miss);
-  if miss > 0 then
+    if ((supplied shr i) and 1 = 0) and (i <> si) and (i <> ks) then lack := lack or (Int64(1) shl i);
+  if lack <> 0 then
   begin
     if kwd <> nil then PXXObjRelease(Pointer(kwd));
-    raise TypeError.Create('missing ' + pystr_of(Int64(miss))
-            + ' required positional argument(s)');
+    PySigMissing(o^.Sig, lack);
   end;
   { A HOLE below nargs -- `f(0, c=9)` leaving b unsupplied -- must keep b's
     default, so the supplied mask travels with the call instead of the callee
@@ -8430,7 +8449,7 @@ begin
   PyNotCallable(cb);
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
-  if PyBoundFnArityBad(o, 1, aLo, aHi) then PyRaiseArity(1, aLo, aHi);
+  if PyBoundFnArityBad(o, 1, aLo, aHi) then PyBoundFnRaise(o, 1, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -8462,7 +8481,7 @@ begin
   PyNotCallable(cb);
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
-  if PyBoundFnArityBad(o, 2, aLo, aHi) then PyRaiseArity(2, aLo, aHi);
+  if PyBoundFnArityBad(o, 2, aLo, aHi) then PyBoundFnRaise(o, 2, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -8511,7 +8530,7 @@ begin
     end;
   end;
   if PyClosureArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
-  if PyBoundFnArityBad(o, 4, aLo, aHi) then PyRaiseArity(4, aLo, aHi);
+  if PyBoundFnArityBad(o, 4, aLo, aHi) then PyBoundFnRaise(o, 4, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -8548,7 +8567,7 @@ begin
   PyNotCallable(cb);
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);
-  if PyBoundFnArityBad(o, 3, aLo, aHi) then PyRaiseArity(3, aLo, aHi);
+  if PyBoundFnArityBad(o, 3, aLo, aHi) then PyBoundFnRaise(o, 3, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then
@@ -8593,7 +8612,7 @@ begin
   if PyCallDunderL(cb, args, nil, nil, res) then Exit;
   o := PyCallableObj(cb);
   if PyClosureArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);
-  if PyBoundFnArityBad(o, nargs, aLo, aHi) then PyRaiseArity(nargs, aLo, aHi);
+  if PyBoundFnArityBad(o, nargs, aLo, aHi) then PyBoundFnRaise(o, nargs, aLo, aHi);
   if o <> nil then
   begin
     if pyclosure_is(o) then

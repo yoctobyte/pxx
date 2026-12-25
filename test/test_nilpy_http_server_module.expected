@@ -1,0 +1,185 @@
+b'GET / HTTP/1.0\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 PY
+    Date
+Content-type: text/html; charset=utf-8
+    Content-Length
+['<title>Directory listing for /', '<li><a href=".hid">.hid</a></li>', '<li><a href="a.txt">a.txt</a></li>', '<li><a href="d2/">d2/</a></li>', '<li><a href="lnk">lnk@</a></li>', '<li><a href="sp%20ace%26.html">sp ace&amp;.html</a></li>', '<li><a href="sub/">sub/</a></li>']
+b'GET /a.txt HTTP/1.0\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 PY
+    Date
+Content-type: text/plain
+    Content-Length: 11
+    Last-Modified
+hello file
+
+b'HEAD /a.txt HTTP/1.1\r\nHost: x\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 PY
+    Date
+Content-type: text/plain
+    Content-Length: 11
+    Last-Modified
+
+b'GET /sub HTTP/1.0\r\n\r\n'
+HTTP/1.0 301 Moved Permanently
+    Server: SimpleHTTP/0.6 PY
+    Date
+Location: /sub/
+    Content-Length: 0
+
+b'GET /sub/ HTTP/1.0\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 PY
+    Date
+Content-type: text/html
+    Content-Length: 9
+    Last-Modified
+<b>i</b>
+
+b'GET /nope HTTP/1.0\r\n\r\n'
+HTTP/1.0 404 File not found
+    Server: SimpleHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 404']
+b'GET /../../etc/passwd HTTP/1.0\r\n\r\n'
+HTTP/1.0 404 File not found
+    Server: SimpleHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 404']
+b'GET /a.txt/ HTTP/1.0\r\n\r\n'
+HTTP/1.0 404 File not found
+    Server: SimpleHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 404']
+b'POST / HTTP/1.0\r\n\r\n'
+HTTP/1.0 501 Unsupported method ('POST')
+    Server: SimpleHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 501']
+b'GET /a.txt HTTP/1.0\r\nIf-Modified-Since: '
+HTTP/1.0 304 Not Modified
+    Server: SimpleHTTP/0.6 PY
+    Date
+
+b'GET //sub?q HTTP/1.0\r\n\r\n'
+HTTP/1.0 301 Moved Permanently
+    Server: SimpleHTTP/0.6 PY
+    Date
+Location: /sub/?q
+    Content-Length: 0
+
+b'GET /d2/ HTTP/1.0\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: SimpleHTTP/0.6 PY
+    Date
+Content-type: text/html; charset=utf-8
+    Content-Length
+['<title>Directory listing for /d2/']
+LOG "GET /p HTTP/1.1" 200 -
+b'GET /p HTTP/1.1\r\nA: b\r\n\r\n'
+HTTP/1.0 200 OK
+    Server: BaseHTTP/0.6 PY
+    Date
+('GET', '/p', 'HTTP/1.1', [('A', 'b')], 'GET /p HTTP/1.1', True)
+LOG "GET /p" 200 -
+b'GET /p\r\n'
+
+('GET', '/p', 'HTTP/0.9', dict_items([]), 'GET /p', True)
+LOG code 400, message Bad request syntax ('GET')
+LOG "GET" 400 -
+b'GET\r\n'
+
+['Error code: 400']
+LOG code 501, message Unsupported method ('FOO')
+LOG "FOO /p HTTP/1.1" 501 -
+b'FOO /p HTTP/1.1\r\n\r\n'
+HTTP/1.0 501 Unsupported method ('FOO')
+    Server: BaseHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 501']
+LOG code 505, message Invalid HTTP version (2.0)
+LOG "GET /p HTTP/2.0" 505 -
+b'GET /p HTTP/2.0\r\n\r\n'
+
+['Error code: 505']
+LOG code 400, message Bad request version ('HTTX')
+LOG "GET /p HTTX" 400 -
+b'GET /p HTTX\r\n\r\n'
+
+['Error code: 400']
+LOG code 400, message Bad request version ('HTTP/1.x')
+LOG "GET /p HTTP/1.x" 400 -
+b'GET /p HTTP/1.x\r\n\r\n'
+
+['Error code: 400']
+LOG code 400, message Bad request syntax ('a b c d HTTP/1.1')
+LOG "a b c d HTTP/1.1" 400 -
+b'a b c d HTTP/1.1\r\n\r\n'
+HTTP/1.0 400 Bad request syntax ('a b c d HTTP/1.1')
+    Server: BaseHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 400']
+LOG code 400, message Bad HTTP/0.9 request type ('POST')
+LOG "POST /p" 400 -
+b'POST /p\r\n'
+
+['Error code: 400']
+LOG "GET //x//y HTTP/1.1" 200 -
+b'GET //x//y HTTP/1.1\r\nConnection: keep-al'
+HTTP/1.0 200 OK
+    Server: BaseHTTP/0.6 PY
+    Date
+('GET', '/x//y', 'HTTP/1.1', [('Connection', 'keep-alive')], 'GET //x//y HTTP/1.1', True)
+b'\r\n'
+
+
+LOG code 414, message URI Too Long
+LOG "" 414 -
+b'GET /aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+HTTP/1.0 414 URI Too Long
+    Server: BaseHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 414']
+LOG code 431, message Too many headers
+LOG "GET / HTTP/1.1" 431 -
+b'GET / HTTP/1.1\r\nX: y\r\nX: y\r\nX: y\r\nX: y\r\n'
+HTTP/1.0 431 Too many headers
+    Server: BaseHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 431']
+LOG code 431, message Line too long
+LOG "GET / HTTP/1.1" 431 -
+b'GET / HTTP/1.1\r\nX: aaaaaaaaaaaaaaaaaaaaa'
+HTTP/1.0 431 Line too long
+    Server: BaseHTTP/0.6 PY
+    Date
+Connection: close
+    Content-Type: text/html;charset=utf-8
+    Content-Length
+['Error code: 431']

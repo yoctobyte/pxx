@@ -1,0 +1,19 @@
+from http.cookies import SimpleCookie, BaseCookie, Morsel, CookieError
+from http import cookies
+from typing import Any
+def t(f: Any, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+C = SimpleCookie(); C["fig"] = "newton"; C["sugar"] = "wafer"; C["n"] = 5; print(C); print(repr(C)); print(C.output(sep="|", header="Cookie:"))
+C["fig"]["path"] = "/x"; C["fig"]["Max-Age"] = 60; C["fig"]["secure"] = True; C["fig"]["httponly"] = True; C["fig"]["samesite"] = "Lax"; C["fig"]["comment"] = "a b"; C["fig"]["domain"] = "x.y"; print(C["fig"]); print(repr(C["fig"])); print(C["fig"].OutputString(["path"])); print(C["fig"].output([], header="H"))
+print(C["fig"].js_output()); print(C.js_output([])); print(C["fig"].key, C["fig"].value, C["fig"].coded_value, len(C["fig"]), sorted(C["fig"].keys()) == sorted(cookies.Morsel().keys()))
+for v in ('a "q" b', "a;b", "é", "x,y", "", "\\", "a=b", "ok-token", "€"): D = SimpleCookie(); D["k"] = v; print(D, repr(D["k"].coded_value), D["k"].value == v); E2 = SimpleCookie(D.output(header="")); print(repr(E2.get("k") and E2["k"].value))
+for s in ("chips=ahoy; vienna=finger", 'keebler="E=everybody; L=\\"Loves\\"; fudge=\\041;"', "a=b; Path=/x; b=c; secure; HttpOnly", "Customer=\"W\"; Version=1; Path=/acme", '$Version=1; C="W"; $Path=/a; D="x"', "expires=1", "a=1; b", "a b=c", "a=b; expires=Wed, 01-Jan-98 00:00:00 GMT; c=d", "a=b;;c=d", "a=[1]", "a==b", "", " x = y ", "a=b; Expires=Wed, 01 Jan 1998 00:00:00 GMT", 'a="unclosed; b=c'):
+    D = SimpleCookie(); D.load(s); print(repr(s), D, sorted(D.keys())); B = BaseCookie(s); print(repr(B))
+    for k in D: print({a: b for a, b in D[k].items() if b})
+t(C.__setitem__, "a b", 1); t(C.__setitem__, "path", 1); t(C.__setitem__, "a\n", 1)
+def bad(k, v): C["fig"][k] = v
+t(bad, "nope", 1); t(bad, "path", "a\nb")
+m = Morsel(); m.set("k", "v", "v"); print(m, m.isReservedKey("Path"), m["path"] == ""); m.update({"path": "/", "Domain": "d"}); print(m)
+D = SimpleCookie({"a": "1", "b": "2"}); print(D); D["z"] = m; print(D["z"] is m, "a" in D, len(D)); del D["a"]; print(list(D))
+C["fig"]["expires"] = 0; print("expires=" in str(C["fig"]), str(C["fig"]).count("GMT")); C["fig"]["expires"] = "Wed"; print(C["fig"])

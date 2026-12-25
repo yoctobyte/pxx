@@ -1,0 +1,33 @@
+class A(dict):
+    def __repr__(self): return "<A %d>" % len(self)
+class B(A): pass
+class C(dict):
+    def __str__(self): return "str C"
+class D(A):
+    def __init__(self, x=None):
+        if x: self["k"] = x
+b = B(); b["x"] = 1; print(b, repr(b), str(b), [b], "%r" % b, f"{b!r} {b}"); c = C(a=1); print(c, repr(c), str(c), [c], "%s" % c, f"{c}")
+d = D(3); print(repr(d), d)
+class E(D):
+    def __str__(self): return "str E"
+e = E(4); print(e, repr(e), [e]); x: object = e; print(repr(x))
+class L(list):
+    def __repr__(self): return "<L>"
+class M(L): pass
+m = M([1]); print(repr(m), m, [m], str(m))
+class A1(dict):
+    def __repr__(self): return "A1(" + super().__repr__() + dict.__repr__(self) + repr(dict(self)) + ")"
+a = A1(q=1); print(repr(a), a)
+class A2(A1): pass
+print(repr(A2(q=2)), repr(A2(q=2).copy()))
+class P(list): pass
+print(repr(P([1])), repr(P()))
+class M(dict):
+    def __init__(self): dict.__setitem__(self, "a", 1)
+print(M().keys()); print(list(M().items())); print(M().get("a")); m = M(); print(m.keys())
+class L(list): pass
+class S2(set): pass
+print(L([3, 1]).__len__(), S2([1]).union([2]), L([1, 2]).copy(), M().values(), M().__contains__("a"), M().copy())
+class W(M):
+    def keys(self): return ["mine"]
+print(W().keys(), list(W().values()))

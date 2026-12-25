@@ -436,6 +436,11 @@ begin
   Error('internal: ParsePyUnit reached in a build without the NilPy frontend');
 end;
 
+procedure PyEnumLateUses(lo: Integer);
+begin
+  Error('internal: PyEnumLateUses reached in a build without the NilPy frontend');
+end;
+
 procedure PyLexModuleForClosure(const src, path: AnsiString);
 begin
   Error('internal: PyLexModuleForClosure reached in a build without the NilPy frontend');

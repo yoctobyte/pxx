@@ -7223,6 +7223,42 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n72_9 | diff -u test/test_nilpy_lzma_module.expected -
 	./$(COMPILER) test/test_nilpy_archives_packed_with_bzip2_and_xz.npy $(TESTTMP)/test_nilpy_n72_10
 	$(TESTTMP)/test_nilpy_n72_10 | diff -u test/test_nilpy_archives_packed_with_bzip2_and_xz.expected -
+	./$(COMPILER) test/test_nilpy_messages_of_a_wrong_call_name_the_def.npy $(TESTTMP)/test_nilpy_n73_0
+	$(TESTTMP)/test_nilpy_n73_0 | diff -u test/test_nilpy_messages_of_a_wrong_call_name_the_def.expected -
+	./$(COMPILER) test/test_nilpy_qualified_names.npy $(TESTTMP)/test_nilpy_n73_1
+	$(TESTTMP)/test_nilpy_n73_1 | diff -u test/test_nilpy_qualified_names.expected -
+	./$(COMPILER) test/test_nilpy_wrong_calls_of_nested_defs.npy $(TESTTMP)/test_nilpy_n73_2
+	$(TESTTMP)/test_nilpy_n73_2 | diff -u test/test_nilpy_wrong_calls_of_nested_defs.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_pascal_methods_as_values.npy $(TESTTMP)/test_nilpy_n73_3
+	$(TESTTMP)/test_nilpy_n73_3 | diff -u test/test_nilpy_pascal_methods_as_values.expected -
+	./$(COMPILER) test/test_nilpy_socket_in_full.npy $(TESTTMP)/test_nilpy_n73_4
+	$(TESTTMP)/test_nilpy_n73_4 | diff -u test/test_nilpy_socket_in_full.expected -
+	./$(COMPILER) test/test_nilpy_http_statuses.npy $(TESTTMP)/test_nilpy_n73_5
+	$(TESTTMP)/test_nilpy_n73_5 | diff -u test/test_nilpy_http_statuses.expected -
+	./$(COMPILER) test/test_nilpy_http_client_module.npy $(TESTTMP)/test_nilpy_n73_6
+	$(TESTTMP)/test_nilpy_n73_6 | diff -u test/test_nilpy_http_client_module.expected -
+	./$(COMPILER) test/test_nilpy_http_cookies_module.npy $(TESTTMP)/test_nilpy_n73_7
+	$(TESTTMP)/test_nilpy_n73_7 | diff -u test/test_nilpy_http_cookies_module.expected -
+	./$(COMPILER) test/test_nilpy_http_server_module.npy $(TESTTMP)/test_nilpy_n73_8
+	$(TESTTMP)/test_nilpy_n73_8 | diff -u test/test_nilpy_http_server_module.expected -
+	./$(COMPILER) test/test_nilpy_socketserver_stream_and_datagram.npy $(TESTTMP)/test_nilpy_n73_9
+	$(TESTTMP)/test_nilpy_n73_9 | diff -u test/test_nilpy_socketserver_stream_and_datagram.expected -
+	./$(COMPILER) test/test_nilpy_email_utils_and_headers.npy $(TESTTMP)/test_nilpy_n73_10
+	$(TESTTMP)/test_nilpy_n73_10 | diff -u test/test_nilpy_email_utils_and_headers.expected -
+	./$(COMPILER) test/test_nilpy_email_message_and_parser.npy $(TESTTMP)/test_nilpy_n73_11
+	$(TESTTMP)/test_nilpy_n73_11 | diff -u test/test_nilpy_email_message_and_parser.expected -
+	./$(COMPILER) test/test_nilpy_bytes_search_and_replace.npy $(TESTTMP)/test_nilpy_n73_12
+	$(TESTTMP)/test_nilpy_n73_12 | diff -u test/test_nilpy_bytes_search_and_replace.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_under_an_inherited_init.npy $(TESTTMP)/test_nilpy_n73_13
+	$(TESTTMP)/test_nilpy_n73_13 | diff -u test/test_nilpy_class_attributes_under_an_inherited_init.expected -
+	./$(COMPILER) test/test_nilpy_overrides_with_other_parameters.npy $(TESTTMP)/test_nilpy_n73_14
+	$(TESTTMP)/test_nilpy_n73_14 | diff -u test/test_nilpy_overrides_with_other_parameters.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_overrides_of_another_module.npy $(TESTTMP)/test_nilpy_n73_15
+	$(TESTTMP)/test_nilpy_n73_15 | diff -u test/test_nilpy_overrides_of_another_module.expected -
+	./$(COMPILER) test/test_nilpy_repr_of_container_subclasses.npy $(TESTTMP)/test_nilpy_n73_16
+	$(TESTTMP)/test_nilpy_n73_16 | diff -u test/test_nilpy_repr_of_container_subclasses.expected -
+	./$(COMPILER) test/test_nilpy_a_mixin_calls_the_other_bases.npy $(TESTTMP)/test_nilpy_n73_17
+	$(TESTTMP)/test_nilpy_n73_17 | diff -u test/test_nilpy_a_mixin_calls_the_other_bases.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

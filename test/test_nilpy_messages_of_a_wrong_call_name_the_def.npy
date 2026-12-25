@@ -1,0 +1,43 @@
+from typing import Any
+def add(a, b=10, *c, **k): return a
+def two(a, b): return a
+def none(): return 1
+def ko(a, *, b): return a
+class K:
+    def m(self, a, b=1): return a
+    def st(self, *a, z): return a
+    @classmethod
+    def cm(cls, a): return a
+    @staticmethod
+    def sm(a, b): return a
+    def __call__(self, a): return a
+class Box:
+    def __init__(self, f: Any): self.run = f
+def outer(n):
+    def inner(a, b): return a + b + n
+    return inner
+lam = lambda x, y: x
+def t(f: Any, *a, **k):
+    try: print("ok", f(*a, **k))
+    except TypeError as e: print(e)
+def t1(f: Any):
+    try: print("ok", f(1))
+    except TypeError as e: print(e)
+def t3(f: Any):
+    try: print("ok", f(1, 2, 3))
+    except TypeError as e: print(e)
+def t0(f: Any):
+    try: print("ok", f())
+    except TypeError as e: print(e)
+k = K()
+for f in (add, two, none, ko, k.m, k.st, K.cm, K.sm, k, outer(1), lam):
+    t0(f); t1(f); t3(f); t(f); t(f, 1, 2, 3, 4); t(f, 1, other=3); t(f, 1, a=2)
+def bx(o: Any, a: Any):
+    try: print(o.run(*a))
+    except TypeError as e: print(e)
+    try: print(o.run())
+    except TypeError as e: print(e)
+for f in (add, two, k.m, outer(1), lam): bx(Box(f), ())
+for f in (two, k.m, K.sm):
+    try: print(list(map(f, [1], [2], [3])))
+    except TypeError as e: print(e)

@@ -1,0 +1,31 @@
+import http.server, socket, sys, os, re
+import tempfile
+top = tempfile.mkdtemp(); os.chdir(top)
+os.mkdir("sub"); os.mkdir("d2")
+for name, text in (("a.txt", "hello file\n"), ("sub/index.html", "<b>i</b>\n"), ("sp ace&.html", "x\n"), (".hid", "")):
+    with open(name, "w") as f: f.write(text)
+os.symlink("a.txt", "lnk")
+class Q(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+class R(http.server.BaseHTTPRequestHandler):
+    def do_GET(self): self.send_response(200); self.end_headers(); self.wfile.write(repr((self.command,self.path,self.request_version,self.headers.items(),self.requestline,self.close_connection)).encode())
+    def log_message(self, f, *a): print("LOG", f % a)
+for cls, reqs in ((Q, [b"GET / HTTP/1.0\r\n\r\n", b"GET /a.txt HTTP/1.0\r\n\r\n", b"HEAD /a.txt HTTP/1.1\r\nHost: x\r\n\r\n", b"GET /sub HTTP/1.0\r\n\r\n", b"GET /sub/ HTTP/1.0\r\n\r\n", b"GET /nope HTTP/1.0\r\n\r\n", b"GET /../../etc/passwd HTTP/1.0\r\n\r\n", b"GET /a.txt/ HTTP/1.0\r\n\r\n", b"POST / HTTP/1.0\r\n\r\n", b"GET /a.txt HTTP/1.0\r\nIf-Modified-Since: Wed, 01 Jan 2098 00:00:00 GMT\r\n\r\n", b"GET //sub?q HTTP/1.0\r\n\r\n", b"GET /d2/ HTTP/1.0\r\n\r\n"]),
+   (R, [b"GET /p HTTP/1.1\r\nA: b\r\n\r\n", b"GET /p\r\n", b"GET\r\n", b"FOO /p HTTP/1.1\r\n\r\n", b"GET /p HTTP/2.0\r\n\r\n", b"GET /p HTTX\r\n\r\n", b"GET /p HTTP/1.x\r\n\r\n", b"a b c d HTTP/1.1\r\n\r\n", b"POST /p\r\n", b"GET //x//y HTTP/1.1\r\nConnection: keep-alive\r\n\r\n", b"\r\n", b"GET /" + b"a" * 66000 + b" HTTP/1.1\r\n\r\n", b"GET / HTTP/1.1\r\n" + b"X: y\r\n" * 105 + b"\r\n", b"GET / HTTP/1.1\r\nX: " + b"a" * 66000 + b"\r\n\r\n"])):
+    s = http.server.HTTPServer(("127.0.0.1", 0), cls)
+    for q in reqs:
+        c = socket.create_connection(s.server_address); c.sendall(q); c.shutdown(1)
+        s.handle_request(); got = b""
+        while True:
+            d = c.recv(65536)
+            if not d: break
+            got += d
+        c.close(); g = got.decode("latin-1"); err = "Error code" in g
+        if "\r\n\r\n" in g: head, body = g.split("\r\n\r\n", 1)
+        else: head, body = "", g
+        head = re.sub(r"Date: .*", "Date", head); head = re.sub(r"Last-Modified: .*", "Last-Modified", head); head = re.sub(r"Python/\S+", "PY", head)
+        if err or "<ul>" in body: head = re.sub(r"Length: \d+", "Length", head); body = str(re.findall(r"<title>[^<]*|<li>.*|Error code: \d+", body)[-9 if "<ul>" in body else -1:])
+        print(q[:40]); print(head.replace("\r\n", "\n    ")); print(body)
+
+import shutil
+os.chdir("/"); shutil.rmtree(top)

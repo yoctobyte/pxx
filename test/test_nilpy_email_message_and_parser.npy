@@ -1,0 +1,76 @@
+import email
+from email.message import Message
+from email.parser import Parser, HeaderParser, BytesParser, FeedParser
+from typing import Any
+def t(f: Any, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+m = Message()
+m["Subject"] = "Hello"; m["To"] = "a@b"; m["to"] = "c@d"; m["X-Num"] = "7"
+print(len(m), "TO" in m, m["TO"], m["none"], m.get_all("to"), m.keys(), m.values(), m.items(), m.get("q", 3), m.get_all("q"))
+m.set_payload("line one\nFrom here\n")
+print(m); print(m.as_string(unixfrom=False)); print(m.as_bytes()); print(m.is_multipart(), m.get_payload(), m.get_payload(decode=True))
+del m["to"]; m.replace_header("subject", "Bye"); print(m.items()); t(m.replace_header, "zz", "1")
+m.add_header("Content-Disposition", "attachment", filename="a b.txt", size=None); print(m["content-disposition"], m.get_filename(), m.get_content_disposition())
+m.add_header("X-Uni", "v", name="é"); print(m["x-uni"]); m.add_header("X-Three", "v", name=("utf-8", "", "é a")); print(m["x-three"])
+for c in ("text/html; charset=UTF-8", "text/html;charset=\"iso-8859-1\"; name=x", "bad", "a/b/c", "multipart/mixed; boundary=\"--x;y\"", "text/plain; name*=utf-8''%C3%A9.txt; q", "TEXT/Plain ; Format=Flowed"):
+    q = Message(); q["Content-Type"] = c
+    print(q.get_content_type(), q.get_content_maintype(), q.get_content_subtype(), q.get_content_charset(), q.get_params(), q.get_boundary(), q.get_filename(), q.get_param("format"))
+q = Message(); print(q.get_content_type(), q.get_params(), q.get_param("x", 5), q.get_filename("d"), q.get_content_disposition())
+q.set_param("charset", "utf-8"); print(q.items()); q.set_param("a", "b c"); q.set_param("a", "z"); print(q["content-type"]); q.del_param("a"); print(q["content-type"]); q.set_type("text/html"); print(q.items()); t(q.set_type, "html")
+q = Message(); q.set_payload("héé", "utf-8"); print(q); print(q.get_payload(decode=True), q.get_charset(), q.get_content_charset())
+q = Message(); q.set_payload("héé = x " * 12 + "\nend ", "iso-8859-1"); print(q)
+q = Message(); q.set_payload("abc", "us-ascii"); print(q)
+src = """From me Sat
+Subject: a long
+ folded one
+From: "Ann" <a@b.c>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+pre
+--XX
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: base64
+
+w6nDqQ==
+--XX
+Content-Type: multipart/alternative; boundary=YY
+
+--YY
+
+plain
+--YY
+Content-Type: text/html
+Content-Transfer-Encoding: quoted-printable
+
+<b>=C3=A9</b>=
+x
+--YY--
+
+--XX
+Content-Type: message/rfc822
+
+Subject: inner
+
+inner body
+--XX--
+post
+"""
+p = email.message_from_string(src)
+print(p.get_unixfrom(), p["subject"], p.is_multipart(), p.preamble, p.epilogue, p.defects, p.get_boundary())
+for x in p.walk(): print(x.get_content_type(), x.is_multipart(), None if x.is_multipart() else (x.get_payload(), x.get_payload(decode=True)), x.items())
+print(p.as_string() == src.split("\n", 1)[1], p.as_string(unixfrom=True) == src); print(p.get_charsets()); print(p.get_payload(1).get_payload(0).get_payload())
+b = email.message_from_bytes(src.encode()); print(b.as_bytes() == p.as_bytes())
+for s in ("", "a: b", "a: b\n", "a: b\n\nbody", "a:b\r\nc:  d \r\n\r\nx\r\ny", "no header\nat all\n", " cont\na: b\n\nx", "a: b\nbroken line\nc: d\n\nz", "Content-Type: multipart/mixed\n\nx", "Content-Type: multipart/mixed; boundary=B\n\nnone here\n", "Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n", "Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n--B--", "Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n--B--\n", "Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n\n--B--\n\nq", ": x\n\n", "Content-Transfer-Encoding: base64\n\nabcde", "Content-Transfer-Encoding: base64\n\nab!cd==", "Content-Type: multipart/digest; boundary=B\n\n--B\n\nSubject: q\n\nw\n--B--\n"):
+    m = email.message_from_string(s)
+    print(m.items(), repr(m.preamble), repr(m.epilogue), [type(d).__name__ for d in m.defects], repr(m.as_string()), m.is_multipart())
+    print([(x.get_content_type(), x.get_payload(decode=True), [type(d).__name__ for d in x.defects]) for x in m.walk()])
+h = HeaderParser().parsestr("a: b\nContent-Type: multipart/mixed; boundary=B\n\n--B\n\nx\n--B--\n"); print(h.is_multipart(), repr(h.get_payload()))
+f = FeedParser(); f.feed("Sub"); f.feed("ject: x\n\nbo"); f.feed("dy"); m = f.close(); print(m["subject"], m.get_payload())
+class Mine(Message):
+    def hi(self): return "hi " + self["a"]
+print(email.message_from_string("a: b\n\n", _class=Mine).hi())
+m = Message(); m["Subject"] = "é ü"; m["Long"] = "word " * 20; print(m.as_string()); print(m.as_bytes())
+m = Message(); m["Content-Type"] = "multipart/mixed"; m.attach(Message()); s = m.as_string(); print("boundary=\"===============" in s, s.count("=============="), m.get_boundary() is not None)
+t(m.get_payload, 5); t(Message().get_payload, 0); m = Message(); m.set_payload("x"); t(m.attach, Message())

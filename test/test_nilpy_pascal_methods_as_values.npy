@@ -1,0 +1,8 @@
+import 'typed_methods.pas' as pmv
+from typing import Any
+b = pmv.Box()
+def t(f: Any, *a):
+    try: print(f(*a))
+    except Exception as e: print(type(e).__name__, e)
+t(b.vi, 1, 2); t(b.vi, 1, 2, 3); t(b.ii, 1, 2); t(b.ii, 1, 2, 3); t(b.vs, "a", 7); t(b.vv, "a", 7); t(b.vd, 1.5, True); t(b.p, 8); print(b.k)
+g = b.vi; print(g(1, 2)); g = b.ii; print(g(1, 2))

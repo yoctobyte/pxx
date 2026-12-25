@@ -1,0 +1,19 @@
+class Base:
+    def go(self): self.log("%s %s", "a", str(3)); self.kw(1, b=2); self.few(1, 2)
+    def log(self, format, *args): print("base", format % args)
+    def kw(self, a, b=1, **k): print("bkw", a, b, k)
+    def few(self, a, b): print("few", a, b)
+class U(Base):
+    def log(self, *args): print("U", args)
+class V(Base):
+    def log(self, *a, **k): print("V", a, k)
+    def kw(self, *a, **k): print("Vkw", a, k)
+    def few(self, *a): print("Vfew", a)
+class W(Base):
+    def log(self, format, first=None, *args): print("W", format, first, args)
+    def kw(self, a, **k): print("Wkw", a, k)
+    def few(self, a, b, c=9): print("Wfew", a, b, c)
+class X(Base):
+    def log(self, format, a, b): print("X", format, a, b)
+    def few(self, *a, **k): print("Xfew", a, k)
+Base().go(); W().go(); X().go(); V().go(); U().go()

@@ -1,0 +1,12 @@
+TypeError K.__call__() missing 1 required positional argument: 'a'
+TypeError D.__call__() missing 1 required positional argument: 'a'
+TypeError S.__call__() missing 1 required positional argument: 'a'
+1
+(1, 2)
+(1, (), 1)
+TypeError K.__call__() takes 2 positional arguments but 3 were given
+(1, 2)
+(1, (2,), 1)
+1
+(1, 2)
+(1, (), 1)

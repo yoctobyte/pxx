@@ -1,0 +1,4 @@
+other 5 1
+(11, 'n', (1, 2), [3]) 'K' object has no attribute 'nothere'
+['ab', 'ab'] 'L' object has no attribute 'nothere'
+'Mix' object has no attribute 'nothere'

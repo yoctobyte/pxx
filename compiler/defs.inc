@@ -2280,9 +2280,10 @@ const
     the TotN parameter names, to the def's own NAME -- what `f.__name__` and
     repr() answer for a function value. Python's spelling: the last component
     of a qualified name, `<lambda>` for a lambda.
-    Emitted only when the program reads `.__name__` / `.__qualname__`, because
-    the record is .data and .data is RAM on ESP: a program that never asks pays
-    nothing, not even a field. bug-n-a-function-value-has-no-name }
+    What makes it the qualified name (`K.`, `outer.<locals>.`) stands right in
+    front of it, after a zero byte. The messages about a wrong call name the
+    def too; on ESP, where .data is RAM, it is there only when the program
+    reads `.__name__` / `.__qualname__`. bug-n-a-function-value-has-no-name }
   PYSIG_STAR_HASFNAME = 256;
   { ...and one more after the name, to the def's docstring, when it has one and
     the program reads `__doc__`. }
@@ -2293,6 +2294,8 @@ const
   { ...and one after that, to its parameters as written (PyNoteHdr), when the
     program reads __annotations__, __defaults__ or their like. }
   PYSIG_STAR_HASHDR = 1024;
+  { a @staticmethod: the receiver it is called with is not an argument }
+  PYSIG_STAR_STATIC = 2048;
   { ...and bits 16..23 of the same word: the `**kwargs` collector's USER-SPACE
     slot PLUS ONE (0 = none). The collector is not counted in ReqN/TotN and has
     no name or default slot; the dynamic bridge builds the dict it receives.

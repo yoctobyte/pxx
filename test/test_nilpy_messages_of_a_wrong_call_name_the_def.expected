@@ -1,0 +1,90 @@
+add() missing 1 required positional argument: 'a'
+ok 1
+ok 1
+add() missing 1 required positional argument: 'a'
+ok 1
+ok 1
+add() got multiple values for argument 'a'
+two() missing 2 required positional arguments: 'a' and 'b'
+two() missing 1 required positional argument: 'b'
+two() takes 2 positional arguments but 3 were given
+two() missing 2 required positional arguments: 'a' and 'b'
+two() takes 2 positional arguments but 4 were given
+two() got an unexpected keyword argument 'other'
+two() got multiple values for argument 'a'
+ok 1
+none() takes 0 positional arguments but 1 was given
+none() takes 0 positional arguments but 3 were given
+ok 1
+none() takes 0 positional arguments but 4 were given
+none() got an unexpected keyword argument 'other'
+none() got an unexpected keyword argument 'a'
+ko() missing 1 required positional argument: 'a'
+ko() missing 1 required keyword-only argument: 'b'
+ko() takes 1 positional argument but 3 were given
+ko() missing 1 required positional argument: 'a'
+ko() takes 1 positional argument but 4 were given
+ko() got an unexpected keyword argument 'other'
+ko() got multiple values for argument 'a'
+K.m() missing 1 required positional argument: 'a'
+ok 1
+K.m() takes from 2 to 3 positional arguments but 4 were given
+K.m() missing 1 required positional argument: 'a'
+K.m() takes from 2 to 3 positional arguments but 5 were given
+K.m() got an unexpected keyword argument 'other'
+K.m() got multiple values for argument 'a'
+K.st() missing 1 required keyword-only argument: 'z'
+K.st() missing 1 required keyword-only argument: 'z'
+K.st() missing 1 required keyword-only argument: 'z'
+K.st() missing 1 required keyword-only argument: 'z'
+K.st() missing 1 required keyword-only argument: 'z'
+K.st() got an unexpected keyword argument 'other'
+K.st() got an unexpected keyword argument 'a'
+K.cm() missing 1 required positional argument: 'a'
+ok 1
+K.cm() takes 2 positional arguments but 4 were given
+K.cm() missing 1 required positional argument: 'a'
+K.cm() takes 2 positional arguments but 5 were given
+K.cm() got an unexpected keyword argument 'other'
+K.cm() got multiple values for argument 'a'
+K.sm() missing 2 required positional arguments: 'a' and 'b'
+K.sm() missing 1 required positional argument: 'b'
+K.sm() takes 2 positional arguments but 3 were given
+K.sm() missing 2 required positional arguments: 'a' and 'b'
+K.sm() takes 2 positional arguments but 4 were given
+K.sm() got an unexpected keyword argument 'other'
+K.sm() got multiple values for argument 'a'
+K.__call__() missing 1 required positional argument: 'a'
+ok 1
+K.__call__() takes 2 positional arguments but 4 were given
+K.__call__() missing 1 required positional argument: 'a'
+K.__call__() takes 2 positional arguments but 5 were given
+K.__call__() got an unexpected keyword argument 'other'
+K.__call__() got multiple values for argument 'a'
+outer.<locals>.inner() missing 2 required positional arguments: 'a' and 'b'
+outer.<locals>.inner() missing 1 required positional argument: 'b'
+outer.<locals>.inner() takes 2 positional arguments but 3 were given
+outer.<locals>.inner() missing 2 required positional arguments: 'a' and 'b'
+outer.<locals>.inner() takes 2 positional arguments but 4 were given
+outer.<locals>.inner() got an unexpected keyword argument 'other'
+outer.<locals>.inner() got multiple values for argument 'a'
+<lambda>() missing 2 required positional arguments: 'x' and 'y'
+<lambda>() missing 1 required positional argument: 'y'
+<lambda>() takes 2 positional arguments but 3 were given
+<lambda>() missing 2 required positional arguments: 'x' and 'y'
+<lambda>() takes 2 positional arguments but 4 were given
+<lambda>() got an unexpected keyword argument 'other'
+<lambda>() got an unexpected keyword argument 'a'
+add() missing 1 required positional argument: 'a'
+add() missing 1 required positional argument: 'a'
+two() missing 2 required positional arguments: 'a' and 'b'
+two() missing 2 required positional arguments: 'a' and 'b'
+K.m() missing 1 required positional argument: 'a'
+K.m() missing 1 required positional argument: 'a'
+outer.<locals>.inner() missing 2 required positional arguments: 'a' and 'b'
+outer.<locals>.inner() missing 2 required positional arguments: 'a' and 'b'
+<lambda>() missing 2 required positional arguments: 'x' and 'y'
+<lambda>() missing 2 required positional arguments: 'x' and 'y'
+two() takes 2 positional arguments but 3 were given
+K.m() takes from 2 to 3 positional arguments but 4 were given
+K.sm() takes 2 positional arguments but 3 were given

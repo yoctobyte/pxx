@@ -1,0 +1,38 @@
+from email.utils import *
+from email import utils
+import datetime, time, os
+os.environ["TZ"] = "Europe/Amsterdam"
+from typing import Any
+def t(f: Any, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+t(formatdate, 1005268127); t(formatdate, 1005268127, usegmt=True); t(formatdate, 0.9)
+U = datetime.timezone.utc
+t(format_datetime, datetime.datetime(2024, 2, 29, 1, 2, 3)); t(format_datetime, datetime.datetime(2024, 2, 29, 1, 2, 3, tzinfo=U)); t(format_datetime, datetime.datetime(2024, 2, 29, 1, 2, 3, tzinfo=U), True)
+t(format_datetime, datetime.datetime(2024, 2, 29, 1, 2, 3), True); t(format_datetime, datetime.datetime(2024, 2, 29, 1, 2, 3, tzinfo=datetime.timezone(datetime.timedelta(hours=-3, minutes=-30))))
+for d in ("Fri, 09 Nov 2001 01:08:47 -0000", "Fri, 09 Nov 2001 01:08:47 GMT", "9 Nov 2001 01:08:47 +0130", "Fri, 9 Nov 01 01:08 EST", "Fri Nov  9 01:08:47 2001", "", None, "nonsense", "09-Nov-2001 01:08:47 PDT", "Sunday, 06-Nov-94 08:49:37 GMT",
+          "Sun Nov  6 08:49:37 1994", "Fri, 09 Nov 2001 01:08:47 (CET) +0100", "9 Nov 69 1:2:3 -0530", "Fri,09 Nov 2001 01:08:47", "1 2 3", "Fri, 09 Foo 2001 01:08:47 GMT", "Fri, 09 Nov 2001 xx:08:47 GMT", "Fri, 32 Nov 2001 01:08:47 GMT", "9 November 2001 01:08:47 Z"):
+    t(parsedate_tz, d); t(parsedate, d); t(parsedate_to_datetime, d)
+t(mktime_tz, parsedate_tz("Fri, 09 Nov 2001 01:08:47 +0100"))
+for a in ("a@b.c", "Ann B <a@b.c>", '"Ann, B" <a@b.c>', "a@b.c (Ann)", "(x) Ann <a@b.c> (y)", "", "Ann", "a@b.c, d@e.f", "<a@b.c>", "Ann. B <a@b.c>", "a . b @ c . d", '"a b"@c.d', "a@[1.2.3.4]", "Ann <a@b", "Ann <<a@b>>", "J. R. Smith <x@y>", "<@r1,@r2:a@b.c>", "a@b@c", "alice@example.org)bob@example.com", '"a\\"b" <c@d>', "é <a@b.c>"):
+    t(parseaddr, a)
+for l in (["a@b.c, Ann <d@e.f>"], ["a@b", "c@d"], ["grp: a@b, c@d;"], ["grp: a@b, c@d;, x@y"], ["a@b,,c@d"], [""], [], ['"x, y" <a@b>, z@w (note)']):
+    t(getaddresses, l)
+for p in (("", "a@b"), ("Ann", "a@b"), ("Ann, B", "a@b"), ('q"x', "a@b"), ("é ü", "a@b"), ("", "é@b"), ("a.b", "x@y"), ("Jörg " * 6, "a@b")): t(formataddr, p)
+t(utils.quote, 'a"b\\c'); t(utils.unquote, '"a\\"b\\\\c"'); t(utils.unquote, "<x>"); t(utils.unquote, "x")
+m = make_msgid("id", "dom.org"); print(m.startswith("<"), m.endswith(".id@dom.org>"), m.count("."))
+t(utils.encode_rfc2231, "a b/é", "utf-8"); t(utils.encode_rfc2231, "a b"); t(utils.encode_rfc2231, "x", "us-ascii", "en"); t(utils.decode_rfc2231, "utf-8'en'a%20b"); t(utils.decode_rfc2231, "x")
+t(utils.decode_params, [("text/plain", ""), ("name*0", "ab"), ("name*1*", "c%20d"), ("x", '"q"'), ("file*", "utf-8''%c3%a9")])
+t(utils.collapse_rfc2231_value, ("utf-8", "", "\xc3\xa9")); t(utils.collapse_rfc2231_value, '"x"')
+from email.header import Header, decode_header, make_header
+from typing import Any
+def t(f: Any, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+for h in ("plain", "=?utf-8?q?h=C3=A9llo?=", "=?UTF-8?B?w6k=?= x", "a =?utf-8?q?b?= =?utf-8?q?c?= d", "=?iso-8859-1?q?p=F6stal?=", "=?utf-8?b?w6k?=", "=?utf-8?q?a_b=5F?=", "=?iso-8859-1?q?a?= =?utf-8?q?b?=", ""):
+    t(decode_header, h); t(lambda: str(make_header(decode_header(h))))
+t(decode_header, "=?utf-8?b?w?=")
+def e(*a, **k): return Header(*a, **k).encode()
+t(e, "hello"); t(e, "héllo"); t(e, "héllo wörld", "utf-8"); t(e, "hé", "iso-8859-1"); t(e, "日本語のテキスト"); t(e, "héé", "ascii"); t(e, b"abc"); t(e, "é" * 60, header_name="Subject"); t(e, "word " * 30, header_name="Subject"); t(e, "a, b; " * 20, maxlinelen=40); t(e, "x" * 100); t(e, "aa\nbb"); t(e, "aa\nbb: cc")
+h = Header("Hello", "us-ascii"); h.append("wörld", "utf-8"); h.append("end"); print(h.encode(), "|", str(h), h == "Hello wörld end")
+t(Header("ab " * 40).encode, maxlinelen=0); t(Header("ab " * 40).encode, maxlinelen=30, linesep="\r\n")

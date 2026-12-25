@@ -1,0 +1,6 @@
+import http
+from http import HTTPStatus, HTTPMethod
+for s in HTTPStatus: print(s.value, s.name, s.phrase, s.is_success, s.is_redirection, s.is_client_error, s.is_server_error, s.is_informational, len(s.description) > 3)
+print(HTTPStatus.NOT_FOUND, repr(HTTPStatus.NOT_FOUND), HTTPStatus.NOT_FOUND == 404, HTTPStatus(500).name, HTTPStatus["OK"])
+print([m.value for m in HTTPMethod], http.HTTPMethod.GET == "GET", f"{HTTPMethod.PUT}")
+print(HTTPStatus.REQUEST_URI_TOO_LONG.name, HTTPStatus.REQUEST_URI_TOO_LONG is HTTPStatus.URI_TOO_LONG)

@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: 0BSD
 """socketserver: servers that hand each request to a handler class.
 
-The threading mix-ins are not here: they need `import threading`, which a
-library module cannot do.
+The threading mix-ins need a program built with --threadsafe; without it they
+raise at the first request.
 """
 from typing import Any
 import os
@@ -12,8 +12,16 @@ import time
 import socket
 import selectors
 
+try:
+    import threading
+except ImportError:
+    threading = None
+
 __all__ = ["BaseServer", "TCPServer", "UDPServer", "ForkingUDPServer", "ForkingTCPServer",
-           "BaseRequestHandler", "StreamRequestHandler", "DatagramRequestHandler", "ForkingMixIn"]
+           "BaseRequestHandler", "StreamRequestHandler", "DatagramRequestHandler", "ForkingMixIn",
+           "ThreadingMixIn", "ThreadingUDPServer", "ThreadingTCPServer", "UnixStreamServer",
+           "UnixDatagramServer", "ThreadingUnixStreamServer", "ThreadingUnixDatagramServer",
+           "ForkingUnixStreamServer", "ForkingUnixDatagramServer"]
 
 
 class BaseServer:
@@ -221,18 +229,26 @@ class StreamRequestHandler(BaseRequestHandler):
             self.connection.settimeout(self.timeout)
         if self.disable_nagle_algorithm:
             self.connection.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, True)
-        self.rfile: Any = os.fdopen(os.dup(self.connection.fileno()), "rb")
-        self.wfile: Any = _SocketWriter(self.connection)
+        self.rfile: Any = self.connection.makefile("rb", self.rbufsize)
+        if self.wbufsize == 0:
+            self.wfile: Any = _SocketWriter(self.connection)
+        else:
+            self.wfile = self.connection.makefile("wb", self.wbufsize)
 
     def finish(self) -> None:
+        if not self.wfile.closed:
+            try:
+                self.wfile.flush()
+            except OSError:
+                pass            # the other side has gone
+        self.wfile.close()
         self.rfile.close()
 
 
 class _SocketWriter:
-    closed = False
-
     def __init__(self, sock: Any):
         self._sock: Any = sock
+        self.closed: Any = False
 
     def writable(self) -> bool:
         return True
@@ -248,7 +264,7 @@ class _SocketWriter:
         pass
 
     def close(self) -> None:
-        pass
+        self.closed = True
 
 
 class DatagramRequestHandler(BaseRequestHandler):
@@ -330,4 +346,73 @@ class ForkingUDPServer(ForkingMixIn, UDPServer):
 
 
 class ForkingTCPServer(ForkingMixIn, TCPServer):
+    pass
+
+
+class ThreadingMixIn:
+    """Each request in a thread of its own."""
+    daemon_threads = False
+    block_on_close = True
+    _running: Any = None
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        me: Any = self
+        try:
+            me.finish_request(request, client_address)
+        except Exception:
+            me.handle_error(request, client_address)
+        finally:
+            me.shutdown_request(request)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if threading is None:
+            raise RuntimeError("a threading server needs a program built with --threadsafe")
+        t: Any = threading.Thread(target=self.process_request_thread, args=(request, client_address),
+                                  daemon=self.daemon_threads)
+        if not self.daemon_threads and self.block_on_close:
+            alive: list = [t]
+            if self._running is not None:
+                alive += [x for x in self._running if x.is_alive()]
+            self._running = alive
+        t.start()
+
+    def server_close(self) -> None:
+        me: Any = self
+        me.socket.close()
+        waiting: Any = self._running
+        self._running = None
+        if waiting is not None:
+            for t in waiting:
+                t.join()
+
+
+class ThreadingUDPServer(ThreadingMixIn, UDPServer):
+    pass
+
+
+class ThreadingTCPServer(ThreadingMixIn, TCPServer):
+    pass
+
+
+class UnixStreamServer(TCPServer):
+    address_family = socket.AF_UNIX
+
+
+class UnixDatagramServer(UDPServer):
+    address_family = socket.AF_UNIX
+
+
+class ThreadingUnixStreamServer(ThreadingMixIn, UnixStreamServer):
+    pass
+
+
+class ThreadingUnixDatagramServer(ThreadingMixIn, UnixDatagramServer):
+    pass
+
+
+class ForkingUnixStreamServer(ForkingMixIn, UnixStreamServer):
+    pass
+
+
+class ForkingUnixDatagramServer(ForkingMixIn, UnixDatagramServer):
     pass

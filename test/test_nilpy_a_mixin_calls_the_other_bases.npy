@@ -1,0 +1,24 @@
+class Mix:
+    tag = "mix"
+    def go(self, x):
+        self.other(x, 1)
+        r = self.twice(x) + 1
+        return r, self.name, self.kw(b=2, a=1), self.gen(3)
+    def bad(self):
+        try: return self.nothere()
+        except AttributeError as e: return str(e)
+class Sub(Mix):
+    def more(self): return self.twice("ab")
+class Base:
+    def __init__(self, name): self.name = name
+    def other(self, a, b=2): print("other", a, b)
+    def twice(self, x): return x * 2
+    def kw(self, a, b): return a, b
+    def gen(self, *r): return list(r)
+class K(Mix, Base): pass
+class L(Sub, Base):
+    def twice(self, x): return [x, x]
+print(K("n").go(5), K("n").bad())
+print(L("m").more(), L("m").bad())
+try: print(Mix().bad())
+except AttributeError as e: print(e)

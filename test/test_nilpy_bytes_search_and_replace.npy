@@ -1,0 +1,17 @@
+from typing import Any
+for x in (b"", b"ab", bytearray(b"aabbaab"), b"abcabcabcabcxabcabcabcabcabc"):
+    for o in (b"", b"a", b"aa", b"abc", b"zz", b"ab", x):
+        for n in (b"", b"-", b"xyz", bytearray(b"aa")):
+            print(x.replace(o, n), [x.replace(o, n, c) for c in (-1, 0, 1, 2, 3, 100)])
+        print([x.find(o), x.rfind(o), x.count(o), x.find(o, 2), x.find(o, 1, 4), x.rfind(o, 1, 5), x.count(o, 1, 9), o in x, x.startswith(o), x.endswith(o), x == o, x + o, x * 2, x.removeprefix(o)])
+        if o: print(x.split(o), x.partition(o), x.rpartition(o), x.rsplit(o, 1))
+s: Any = bytes(range(256)) * 3
+for i in range(0, 300, 7): assert s.find(bytes([i % 256])) == i % 256 and s.find(s[i:i + 9]) == i % 256 and s.find(s[i:i + 3], 256) == 256 + i % 256, i
+for k in range(40):
+    y = b"\x00" * k + b"\x80\xff" + b"\x01" * k
+    assert y.find(b"\x80") == k and y.find(b"\xff") == k + 1 and y.find(b"\x81") == -1 and y[1:].find(b"\x01") == (k + 1 if k else -1), k
+print(s.decode("latin-1") == "".join([chr(c) for c in s]), b"a\xe9b\xff".decode("latin-1"), b"ab\xffc".decode("ascii", "replace"), b"ab\xffc".decode("ascii", "ignore"))
+try: print(b"abc\xe9".decode("ascii"))
+except UnicodeDecodeError as e: print(e)
+m = memoryview(b"hello world"); print(m[2:5] == b"llo", bytes(m[2:]).find(b"wor"), bytearray(m).replace(b"o", b"00"))
+print(b"ab".center(7, b"*"), b"  x ".strip(), bytearray(b"xxaxx").strip(b"x"), b"" == bytearray(), b"a" * 0, b"ab" * 3)

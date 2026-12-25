@@ -1,0 +1,118 @@
+Set-Cookie: fig=newton
+Set-Cookie: n=5
+Set-Cookie: sugar=wafer
+<SimpleCookie: fig='newton' n='5' sugar='wafer'>
+Cookie: fig=newton|Cookie: n=5|Cookie: sugar=wafer
+Set-Cookie: fig=newton; Comment="a b"; Domain=x.y; HttpOnly; Max-Age=60; Path=/x; SameSite=Lax; Secure
+<Morsel: fig=newton; Comment="a b"; Domain=x.y; HttpOnly; Max-Age=60; Path=/x; SameSite=Lax; Secure>
+fig=newton; Path=/x
+H fig=newton
+
+        <script type="text/javascript">
+        <!-- begin hiding
+        document.cookie = decodeURIComponent("fig%3Dnewton%3B%20Comment%3D%22a%20b%22%3B%20Domain%3Dx.y%3B%20HttpOnly%3B%20Max-Age%3D60%3B%20Path%3D%2Fx%3B%20SameSite%3DLax%3B%20Secure");
+        // end hiding -->
+        </script>
+        
+
+        <script type="text/javascript">
+        <!-- begin hiding
+        document.cookie = decodeURIComponent("fig%3Dnewton");
+        // end hiding -->
+        </script>
+        
+        <script type="text/javascript">
+        <!-- begin hiding
+        document.cookie = decodeURIComponent("n%3D5");
+        // end hiding -->
+        </script>
+        
+        <script type="text/javascript">
+        <!-- begin hiding
+        document.cookie = decodeURIComponent("sugar%3Dwafer");
+        // end hiding -->
+        </script>
+        
+fig newton newton 10 True
+Set-Cookie: k="a \"q\" b" '"a \\"q\\" b"' True
+'a "q" b'
+Set-Cookie: k="a\073b" '"a\\073b"' True
+'a;b'
+Set-Cookie: k="\351" '"\\351"' True
+'é'
+Set-Cookie: k="x\054y" '"x\\054y"' True
+'x,y'
+Set-Cookie: k="" '""' True
+''
+Set-Cookie: k="\\" '"\\\\"' True
+'\\'
+Set-Cookie: k="a=b" '"a=b"' True
+'a=b'
+Set-Cookie: k=ok-token 'ok-token' True
+'ok-token'
+Set-Cookie: k="€" '"€"' True
+'€'
+'chips=ahoy; vienna=finger' Set-Cookie: chips=ahoy
+Set-Cookie: vienna=finger ['chips', 'vienna']
+<BaseCookie: chips='ahoy' vienna='finger'>
+{}
+{}
+'keebler="E=everybody; L=\\"Loves\\"; fudge=\\041;"' Set-Cookie: keebler="E=everybody; L=\"Loves\"; fudge=\041;" ['keebler']
+<BaseCookie: keebler='"E=everybody; L=\\"Loves\\"; fudge=\\041;"'>
+{}
+'a=b; Path=/x; b=c; secure; HttpOnly' Set-Cookie: a=b; Path=/x
+Set-Cookie: b=c; HttpOnly; Secure ['a', 'b']
+<BaseCookie: a='b' b='c'>
+{'path': '/x'}
+{'secure': True, 'httponly': True}
+'Customer="W"; Version=1; Path=/acme' Set-Cookie: Customer="W"; Path=/acme; Version=1 ['Customer']
+<BaseCookie: Customer='"W"'>
+{'path': '/acme', 'version': '1'}
+'$Version=1; C="W"; $Path=/a; D="x"' Set-Cookie: C="W"; Path=/a
+Set-Cookie: D="x" ['C', 'D']
+<BaseCookie: C='"W"' D='"x"'>
+{'path': '/a'}
+{}
+'expires=1'  []
+<BaseCookie: >
+'a=1; b'  []
+<BaseCookie: >
+'a b=c'  []
+<BaseCookie: >
+'a=b; expires=Wed, 01-Jan-98 00:00:00 GMT; c=d' Set-Cookie: a=b; expires=Wed, 01-Jan-98 00:00:00 GMT
+Set-Cookie: c=d ['a', 'c']
+<BaseCookie: a='b' c='d'>
+{'expires': 'Wed, 01-Jan-98 00:00:00 GMT'}
+{}
+'a=b;;c=d' Set-Cookie: a=b ['a']
+<BaseCookie: a='b'>
+{}
+'a=[1]' Set-Cookie: a=[1] ['a']
+<BaseCookie: a='[1]'>
+{}
+'a==b' Set-Cookie: a==b ['a']
+<BaseCookie: a='=b'>
+{}
+''  []
+<BaseCookie: >
+' x = y ' Set-Cookie: x=y ['x']
+<BaseCookie: x='y'>
+{}
+'a=b; Expires=Wed, 01 Jan 1998 00:00:00 GMT' Set-Cookie: a=b; expires=Wed, 01 Jan 1998 00:00:00 GMT ['a']
+<BaseCookie: a='b'>
+{'expires': 'Wed, 01 Jan 1998 00:00:00 GMT'}
+'a="unclosed; b=c'  []
+<BaseCookie: >
+CookieError Illegal key 'a b'
+CookieError Attempt to set a reserved key 'path'
+CookieError Illegal key 'a\n'
+CookieError Invalid attribute 'nope'
+CookieError Control characters are not allowed in cookies 'path' 'a\nb'
+Set-Cookie: k=v True True
+Set-Cookie: k=v; Domain=d; Path=/
+Set-Cookie: a=1
+Set-Cookie: b=2
+True True 3
+['b', 'z']
+True 1
+Set-Cookie: fig=newton; Comment="a b"; Domain=x.y; expires=Wed; HttpOnly; Max-Age=60; Path=/x; SameSite=Lax; Secure

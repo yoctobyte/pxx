@@ -1,0 +1,25 @@
+import sys
+from typing import Any
+class K:
+    def __init__(self): self.v = 7
+    def __call__(self, a): return a
+class D:
+    def __init__(self): self.v = 7
+    def __call__(self, a, b=2): return (a, b)
+class S:
+    def __init__(self): self.v = 7
+    def __call__(self, a, *r, z=1): return (a, r, z)
+def t(f: Any, w):
+    try:
+        if w == 0: print(f())
+        if w == 1: print(f(1))
+        if w == 2: print(f(1, 2))
+        if w == 3: print(f(1, 2, 3))
+        if w == 4: print(f(*[]))
+        if w == 5: print(f(a=1))
+        if w == 6: print(f(1, q=1))
+        if w == 7: print(f(*[1, 2, 3, 4]))
+        if w == 8: print(f(z=3, a=1))
+    except TypeError as e: print("TypeError", e)
+for n in (0, 1, 2, 5):
+    for k in (K(), D(), S()): t(k, n)

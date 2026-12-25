@@ -1,0 +1,121 @@
+4 True a@b None ['a@b', 'c@d'] ['Subject', 'To', 'to', 'X-Num'] ['Hello', 'a@b', 'c@d', '7'] [('Subject', 'Hello'), ('To', 'a@b'), ('to', 'c@d'), ('X-Num', '7')] 3 None
+Subject: Hello
+To: a@b
+to: c@d
+X-Num: 7
+
+line one
+From here
+
+Subject: Hello
+To: a@b
+to: c@d
+X-Num: 7
+
+line one
+From here
+
+b'Subject: Hello\nTo: a@b\nto: c@d\nX-Num: 7\n\nline one\nFrom here\n'
+False line one
+From here
+ b'line one\nFrom here\n'
+[('Subject', 'Bye'), ('X-Num', '7')]
+KeyError 'zz'
+attachment; filename="a b.txt"; size a b.txt attachment
+v; name*=utf-8''%C3%A9
+v; name*=utf-8''%C3%A9%20a
+text/html text html utf-8 [('text/html', ''), ('charset', 'UTF-8')] None None None
+text/html text html iso-8859-1 [('text/html', ''), ('charset', 'iso-8859-1'), ('name', 'x')] None x None
+text/plain text plain None [('bad', '')] None None None
+text/plain text plain None [('a/b/c', '')] None None None
+multipart/mixed multipart mixed None [('multipart/mixed', ''), ('boundary', '--x;y')] --x;y None None
+text/plain text plain None [('text/plain', ''), ('q', ''), ('name', ('utf-8', '', 'Ã©.txt'))] None é.txt None
+text/plain text plain None [('TEXT/Plain', ''), ('format', 'Flowed')] None None Flowed
+text/plain None 5 d None
+[('Content-Type', 'text/plain; charset="utf-8"')]
+text/plain; charset="utf-8"; a="z"
+text/plain; charset="utf-8"
+[('MIME-Version', '1.0'), ('Content-Type', 'text/html; charset="utf-8"')]
+ValueError 
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: base64
+
+aMOpw6k=
+
+b'h\xc3\xa9\xc3\xa9' utf-8 utf-8
+MIME-Version: 1.0
+Content-Type: text/plain; charset="iso-8859-1"
+Content-Transfer-Encoding: quoted-printable
+
+h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=
+=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =3D x h=E9=E9 =
+=3D x h=E9=E9 =3D x=20
+end=20
+MIME-Version: 1.0
+Content-Type: text/plain; charset="us-ascii"
+Content-Transfer-Encoding: 7bit
+
+abc
+From me Sat a long
+ folded one True pre post
+ [] XX
+multipart/mixed True None [('Subject', 'a long\n folded one'), ('From', '"Ann" <a@b.c>'), ('MIME-Version', '1.0'), ('Content-Type', 'multipart/mixed; boundary="XX"')]
+text/plain False ('w6nDqQ==', b'\xc3\xa9\xc3\xa9') [('Content-Type', 'text/plain; charset=utf-8'), ('Content-Transfer-Encoding', 'base64')]
+multipart/alternative True None [('Content-Type', 'multipart/alternative; boundary=YY')]
+text/plain False ('plain', b'plain') []
+text/html False ('<b>=C3=A9</b>=\nx', b'<b>\xc3\xa9</b>x') [('Content-Type', 'text/html'), ('Content-Transfer-Encoding', 'quoted-printable')]
+message/rfc822 True None [('Content-Type', 'message/rfc822')]
+text/plain False ('inner body', b'inner body') [('Subject', 'inner')]
+True True
+[None, 'utf-8', None, None, None, None, None]
+plain
+True
+[] None None [] '\n' False
+[('text/plain', b'', [])]
+[('a', 'b')] None None [] 'a: b\n\n' False
+[('text/plain', b'', [])]
+[('a', 'b')] None None [] 'a: b\n\n' False
+[('text/plain', b'', [])]
+[('a', 'b')] None None [] 'a: b\n\nbody' False
+[('text/plain', b'body', [])]
+[('a', 'b'), ('c', 'd ')] None None [] 'a: b\nc: d \n\nx\ny' False
+[('text/plain', b'x\r\ny', [])]
+[] None None ['MissingHeaderBodySeparatorDefect'] '\nno header\nat all\n' False
+[('text/plain', b'no header\nat all\n', ['MissingHeaderBodySeparatorDefect'])]
+[('a', 'b')] None None ['FirstHeaderLineIsContinuationDefect'] 'a: b\n\nx' False
+[('text/plain', b'x', ['FirstHeaderLineIsContinuationDefect'])]
+[('a', 'b')] None None ['MissingHeaderBodySeparatorDefect'] 'a: b\n\nbroken line\nc: d\n\nz' False
+[('text/plain', b'broken line\nc: d\n\nz', ['MissingHeaderBodySeparatorDefect'])]
+[('Content-Type', 'multipart/mixed')] None None ['NoBoundaryInMultipartDefect', 'MultipartInvariantViolationDefect'] 'Content-Type: multipart/mixed\n\nx' False
+[('multipart/mixed', b'x', ['NoBoundaryInMultipartDefect', 'MultipartInvariantViolationDefect'])]
+[('Content-Type', 'multipart/mixed; boundary=B')] None '' ['StartBoundaryNotFoundDefect', 'MultipartInvariantViolationDefect'] 'Content-Type: multipart/mixed; boundary=B\n\nnone here\n' False
+[('multipart/mixed', b'none here\n', ['StartBoundaryNotFoundDefect', 'MultipartInvariantViolationDefect'])]
+[('Content-Type', 'multipart/mixed; boundary=B')] None None ['CloseBoundaryNotFoundDefect'] 'Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n--B--\n' True
+[('multipart/mixed', None, ['CloseBoundaryNotFoundDefect']), ('text/plain', b'one', [])]
+[('Content-Type', 'multipart/mixed; boundary=B')] None '' [] 'Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n--B--\n' True
+[('multipart/mixed', None, []), ('text/plain', b'one', [])]
+[('Content-Type', 'multipart/mixed; boundary=B')] None '' [] 'Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n--B--\n' True
+[('multipart/mixed', None, []), ('text/plain', b'one', [])]
+[('Content-Type', 'multipart/mixed; boundary=B')] None '\nq' [] 'Content-Type: multipart/mixed; boundary=B\n\n--B\n\none\n\n--B--\n\nq' True
+[('multipart/mixed', None, []), ('text/plain', b'one\n', [])]
+[] None None ['InvalidHeaderDefect'] '\n' False
+[('text/plain', b'', ['InvalidHeaderDefect'])]
+[('Content-Transfer-Encoding', 'base64')] None None [] 'Content-Transfer-Encoding: base64\n\nabcde' False
+[('text/plain', b'abcde', ['InvalidBase64LengthDefect'])]
+[('Content-Transfer-Encoding', 'base64')] None None [] 'Content-Transfer-Encoding: base64\n\nab!cd==' False
+[('text/plain', b'i\xb7\x1d', ['InvalidBase64CharactersDefect'])]
+[('Content-Type', 'multipart/digest; boundary=B')] None '' [] 'Content-Type: multipart/digest; boundary=B\n\n--B\n\nSubject: q\n\nw\n--B--\n' True
+[('multipart/digest', None, []), ('message/rfc822', None, []), ('text/plain', b'w', [])]
+False '--B\n\nx\n--B--\n'
+x body
+hi b
+Subject: =?utf-8?b?w6kgw7w=?=
+Long: word word word word word word word word word word word word word word word word word word word word 
+
+
+b'Subject: =?utf-8?b?w6kgw7w=?=\nLong: word word word word word word word word word word word word word word\n word word word word word word \n\n'
+True 3 True
+IndexError list index out of range
+TypeError Expected list, got <class 'NoneType'>
+TypeError Attach is not valid on a message with a non-multipart payload

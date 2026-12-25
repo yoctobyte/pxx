@@ -4081,6 +4081,12 @@ function pystr_removesuffix(const s: AnsiString; const suf: AnsiString): AnsiStr
   this unit, which is the point of exporting the question instead of the type.
   refactor-a-one-signature-record-for-every-callable-carrier }
 function PySigFindParam(sig: Pointer; const nm: AnsiString): Integer;
+{ what a wrong call of the def behind sg raises }
+function PySigWho(sg: Pointer): AnsiString;
+function PySigQual(sg: Pointer): AnsiString;     { its __qualname__ }
+procedure PySigKwCheck(sg: Pointer; nPos, visible: Integer; kwNames: TPyList);
+procedure PySigSurplusOf(sg: Pointer; lo, hi, given: Int64);
+procedure PySigMissing(sg: Pointer; lacking: Int64);
 { ...and the other question the lifted carrier asks of the same record: the
   user-space slot of the callee's `**kwargs` collector, or -1. Exported as a
   question for the same reason (the layout stays private to this unit).
@@ -4103,8 +4109,8 @@ function pybound_direct(code, recv: Pointer; isFn: Boolean; si: Integer; sig: Po
 procedure PyBoundFuncNew(const f, obj: Variant; var res: Variant);
 
 { An RTTI NamePtr compared in place, without copying the name (see the body). }
-function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 function PyMethIsHost(mi: PMethInfo): Boolean;
+function PyGenTwin(cls: PClassRTTI; mi: PMethInfo): PMethInfo;
 function PyNameEqAt(np: Pointer; const name: AnsiString; ci: Boolean): Boolean;
 function PyAttrLkIndex(cls: Pointer; const name: AnsiString; kind: NativeInt): NativeInt;
 
@@ -8998,6 +9004,7 @@ end;
 function pytype_look(const x: Variant): Variant; forward;
 
 function PyCallableName(const v: Variant): AnsiString; forward;
+function PyCallableQual(const v: Variant): AnsiString; forward;
 function PyCallableDoc(const v: Variant): Variant; forward;
 
 function PyFnSigRec(const v: Variant): Pointer; forward;
@@ -9302,7 +9309,8 @@ begin
   else if (name = '__name__') or (name = '__qualname__') then
   begin
     found := PyCallableName(v) <> '';
-    if found then Result := PyCallableName(v);
+    if found then
+      if name = '__name__' then Result := PyCallableName(v) else Result := PyCallableQual(v);
   end
   else if name = '__doc__' then Result := PyCallableDoc(v)
   else if name = '__module__' then Result := '__main__'
@@ -21094,8 +21102,80 @@ begin
   FillChar(FData^, n + 1, 0);
 end;
 
+{ where the byte c is in p[at .. n-1], or -1 }
+function PyByteScan(p: PByte; at, n: Integer; c: Integer): Integer;
+type PWord8 = ^Int64;
+var q: PByte; x, pat: Int64;
+begin
+  PyByteScan := -1;
+  q := PByte(NativeInt(p) + at);
+  while (at < n) and ((NativeInt(q) and 7) <> 0) do
+  begin
+    if q^ = c then begin PyByteScan := at; Exit; end;
+    Inc(q);
+    Inc(at);
+  end;
+  pat := Int64(c) * Int64($0101010101010101);
+  while at + 8 <= n do
+  begin
+    x := PWord8(q)^ xor pat;
+    { a zero byte in x? }
+    if ((x - Int64($0101010101010101)) and (not x) and Int64($8080808080808080)) <> 0 then Break;
+    q := PByte(NativeInt(q) + 8);
+    at := at + 8;
+  end;
+  while at < n do
+  begin
+    if q^ = c then begin PyByteScan := at; Exit; end;
+    Inc(q);
+    Inc(at);
+  end;
+end;
+
+function PyBytesSame(a, b: PByte; n: Integer): Boolean;
+begin
+  PyBytesSame := False;
+  while n > 0 do
+  begin
+    if a^ <> b^ then Exit;
+    Inc(a);
+    Inc(b);
+    Dec(n);
+  end;
+  PyBytesSame := True;
+end;
+
+{ where sub is in b[start .. hi-1], or -1 }
+function PyBytesSeek(b, sub: TPyBytes; start, hi: Integer): Integer;
+var i, n, c: Integer;
+begin
+  PyBytesSeek := -1;
+  n := sub.FLen;
+  if start < 0 then start := 0;
+  if start + n > hi then Exit;
+  if n = 0 then begin PyBytesSeek := start; Exit; end;
+  c := PByte(sub.FData)^;
+  i := start;
+  repeat
+    i := PyByteScan(PByte(b.FData), i, hi - n + 1, c);
+    if i < 0 then Exit;
+    if PyBytesSame(PByte(NativeInt(b.FData) + i + 1), PByte(NativeInt(sub.FData) + 1), n - 1) then
+    begin
+      PyBytesSeek := i;
+      Exit;
+    end;
+    Inc(i);
+  until False;
+end;
+
+{ src[lo .. lo+n-1] into dst from `at` on }
+procedure PyBytesPut(dst: TPyBytes; at: Integer; src: TPyBytes; lo, n: Integer);
+begin
+  if n > 0 then Move(PByte(NativeInt(src.FData) + lo)^, PByte(NativeInt(dst.FData) + at)^, n);
+end;
+
 function TPyBytes.count(const v: Variant): Integer;
-var o: TObject; sub: TPyBytes; i, j, n: Integer; b: Int64;
+var o: TObject; sub: TPyBytes; i, n: Integer; b: Int64; p: PByte;
 begin
   Result := 0;
   if (PPyVarRec(@v)^.VType = 7) and (PPyVarRec(@v)^.Payload <> 0) then
@@ -21106,13 +21186,11 @@ begin
       sub := TPyBytes(o);
       n := sub.FLen;
       if n = 0 then begin Result := FLen + 1; Exit; end;
-      i := 0;
-      while i + n <= FLen do
+      i := PyBytesSeek(Self, sub, 0, FLen);
+      while i >= 0 do
       begin
-        j := 0;
-        while (j < n) and (at(i + j) = sub.at(j)) do j := j + 1;
-        if j = n then begin Result := Result + 1; i := i + n; end
-        else i := i + 1;
+        Result := Result + 1;
+        i := PyBytesSeek(Self, sub, i + n, FLen);
       end;
       Exit;
     end;
@@ -21122,8 +21200,12 @@ begin
                            + pytype_name_v(v) + '''');
   b := PPyVarRec(@v)^.Payload;
   if (b < 0) or (b > 255) then raise ValueError.Create('byte must be in range(0, 256)');
-  for i := 0 to FLen - 1 do
-    if at(i) = b then Result := Result + 1;
+  p := PByte(FData);
+  for i := 1 to FLen do
+  begin
+    if p^ = b then Result := Result + 1;
+    Inc(p);
+  end;
 end;
 
 function TPyBytes.count: Integer;
@@ -21497,6 +21579,15 @@ begin
   begin
     while k < FLen do
     begin
+      st := k;
+      while (k < FLen) and (ByteAt(k) < $80) do Inc(k);
+      if k > st then
+      begin
+        PyBufRoom(sb, k - st);
+        Move(PByte(NativeInt(FData) + st)^, PByte(NativeInt(Pointer(sb.Buf)) + sb.Len)^, k - st);
+        sb.Len := sb.Len + (k - st);
+        Continue;
+      end;
       cp := ByteAt(k);
       if (cp > $7F) and (code = PYENC_ASCII) then
         Bad(k, k + 1, 'ordinal not in range(128)')
@@ -29658,14 +29749,55 @@ type
 
 { The arity errors of a call through a function value, in CPython's words. The
   function's name is there when the program reads any `__name__`. }
-function PySigWho(sg: Pointer): AnsiString;
-var sr: PPySigRec;
+function PySigQual(sg: Pointer): AnsiString;
+{ PYSIG_STAR_HASFNAME: the qualifier stands before the name, after a zero }
+var sr: PPySigRec; p: PChar;
 begin
+  Result := '';
   sr := PPySigRec(sg);
-  if ((sr^.Star and 256) <> 0) and (sr^.Names <> nil) then
-    Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^)) + '() '
-  else
-    Result := '';
+  if sr = nil then Exit;
+  if ((sr^.Star and 256) = 0) or (sr^.Names = nil) then Exit;
+  p := PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^);
+  if p^ = #1 then Inc(p)
+  else while PChar(NativeInt(p) - 1)^ <> #0 do Dec(p);
+  Result := AnsiString(p);
+end;
+
+function PySigWho(sg: Pointer): AnsiString;
+begin
+  Result := PySigQual(sg);
+  if Result <> '' then Result := Result + '() ';
+end;
+
+{ A call with too many arguments: a wrong keyword is told of first. }
+procedure PySigKwCheck(sg: Pointer; nPos, visible: Integer; kwNames: TPyList);
+var i, hit: Integer; kn: AnsiString;
+begin
+  if kwNames = nil then Exit;
+  for i := 0 to kwNames.count - 1 do
+  begin
+    kn := pystr_of(kwNames.at(i));
+    hit := PySigFindParam(sg, kn);
+    if (hit < 0) or (hit >= visible) then
+    begin
+      if ((PPySigRec(sg)^.Star shr 16) and $FF) = 0 then
+        raise TypeError.Create(PySigWho(sg) + 'got an unexpected keyword argument ''' + kn + '''');
+    end
+    else if hit < nPos then
+      raise TypeError.Create(PySigWho(sg) + 'got multiple values for argument ''' + kn + '''');
+  end;
+end;
+
+procedure PySigSurplusOf(sg: Pointer; lo, hi, given: Int64);
+var m: AnsiString;
+begin
+  m := PySigWho(sg) + 'takes ';
+  if lo < hi then m := m + 'from ' + pystr_of(lo) + ' to ';
+  m := m + pystr_of(hi) + ' positional argument';
+  if hi <> 1 then m := m + 's';
+  m := m + ' but ' + pystr_of(given);
+  if given = 1 then m := m + ' was given' else m := m + ' were given';
+  raise TypeError.Create(m);
 end;
 
 function pyimport_miss(const what: AnsiString): ImportError;
@@ -29719,19 +29851,13 @@ begin
 end;
 
 procedure PySigSurplus(sg: Pointer; given, recvN: Integer);
-var sr: PPySigRec; hi: Integer; m: AnsiString;
+var sr: PPySigRec; hi: Integer;
 begin
   sr := PPySigRec(sg);
+  if (sr^.Star and 2048) <> 0 then recvN := 0;      { PYSIG_STAR_STATIC }
   hi := Integer(sr^.TotN);
   if ((sr^.Star shr 24) and $FF) <> 0 then hi := Integer((sr^.Star shr 24) and $FF) - 1;
-  hi := hi + recvN;
-  m := PySigWho(sg) + 'takes ';
-  if sr^.ReqN + recvN < hi then m := m + 'from ' + pystr_of(Int64(sr^.ReqN + recvN)) + ' to ';
-  m := m + pystr_of(Int64(hi)) + ' positional argument';
-  if hi <> 1 then m := m + 's';
-  m := m + ' but ' + pystr_of(Int64(given + recvN));
-  if given + recvN = 1 then m := m + ' was given' else m := m + ' were given';
-  raise TypeError.Create(m);
+  PySigSurplusOf(sg, sr^.ReqN + recvN, hi + recvN, given + recvN);
 end;
 
 { bit i of `lacking`: parameter i was not given }
@@ -29829,7 +29955,10 @@ begin
     tuple, or are one too many when there is no star }
   ko := Integer((sr^.Star shr 24) and $FF) - 1;
   if (si < 0) and ((nPos > totN) or (ko >= 0) and (nPos > ko)) then
+  begin
+    PySigKwCheck(b^.Sig, nPos, totN, kwNames);
     PySigSurplus(b^.Sig, nPos, Ord(b^.Recv <> nil));
+  end;
   for i := 0 to nPos - 1 do
     if (si < 0) or (i < si) then
     begin
@@ -29866,7 +29995,7 @@ begin
         Continue;
       end;
       if bnd[hit] then
-        raise TypeError.Create('got multiple values for argument ''' + kn + '''');
+        raise TypeError.Create(PySigWho(b^.Sig) + 'got multiple values for argument ''' + kn + '''');
       slots[hit] := kwVals.at(j);
       bnd[hit] := True;
     end;
@@ -30007,7 +30136,11 @@ begin
     sr := PPySigRec(sg);
     reqN := Integer(sr^.ReqN);
     totN := Integer(sr^.TotN);
-    if (nPos > totN) and (sr^.Code <> nil) then PySigSurplus(sg, nPos, Ord(recv <> nil));
+    if (nPos > totN) and (sr^.Code <> nil) then
+    begin
+      PySigKwCheck(sg, nPos, totN, kwNames);
+      PySigSurplus(sg, nPos, Ord(recv <> nil));
+    end;
     { KEYWORDS FIRST: each name is matched against the callee's own parameter
       names, which is the only thing that can turn `final=True` into a
       position. Done before the defaults so a supplied keyword WINS over the
@@ -30029,7 +30162,7 @@ begin
         if hit < 0 then
           PySigNoKw(sg, kn);
         if bound[hit] then
-          raise TypeError.Create('got multiple values for argument ''' + kn + '''');
+          raise TypeError.Create(PySigWho(sg) + 'got multiple values for argument ''' + kn + '''');
         av[hit] := kwVals.at(j);
         bound[hit] := True;
         if hit + 1 > want then want := hit + 1;
@@ -30871,8 +31004,7 @@ begin
     Exit;
   end;
   if sub.FLen = 0 then begin PyBytesFindIn := lo; Exit; end;
-  i := pybytes_find(b, sub, lo);
-  if (i >= 0) and (i + sub.FLen <= hi) then PyBytesFindIn := i;
+  PyBytesFindIn := PyBytesSeek(b, sub, lo, hi);
 end;
 
 function TPyBytes.find(sub: TPyBytes; const start: Variant): Integer; overload;
@@ -30996,24 +31128,9 @@ end;
 { bytes.find(sub, start): first index at/after `start` where `sub`'s bytes match,
   or -1. `sub` is a TPyBytes (a `b"..."` literal). }
 function pybytes_find(b: TPyBytes; sub: TPyBytes; start: Integer): Integer;
-var i, j: Integer; match: Boolean; pb, ps: PByte;
 begin
-  Result := -1;
-  if sub.FLen = 0 then begin Result := start; Exit; end;
-  if start < 0 then start := 0;
-  i := start;
-  while i + sub.FLen <= b.FLen do
-  begin
-    match := True;
-    for j := 0 to sub.FLen - 1 do
-    begin
-      pb := PByte(NativeInt(b.FData) + i + j);
-      ps := PByte(NativeInt(sub.FData) + j);
-      if pb^ <> ps^ then begin match := False; Break; end;
-    end;
-    if match then begin Result := i; Exit; end;
-    Inc(i);
-  end;
+  if sub.FLen = 0 then Result := start
+  else Result := PyBytesSeek(b, sub, start, b.FLen);
 end;
 
 function len(const v: Variant): Integer; overload;
@@ -33616,12 +33733,15 @@ end;
 
 function repr(l: TPyList): AnsiString; overload;
 begin
-  Result := pylist_repr(l);
+  { an instance of a subclass may have a __repr__, its own or inherited }
+  if (l <> nil) and PyIsSubObj(l) then Result := repr(TObject(l))
+  else Result := pylist_repr(l);
 end;
 
 function repr(dc: TPyDict): AnsiString; overload;
 begin
-  Result := pydict_repr(dc);
+  if (dc <> nil) and PyIsSubObj(dc) then Result := repr(TObject(dc))
+  else Result := pydict_repr(dc);
 end;
 
 function repr(o: TObject): AnsiString; overload;
@@ -34837,21 +34957,20 @@ end;
   TPyBytes deliberately has no .append (name-collision note at the class), so
   the result is sized up front and filled with put. }
 function pybytes_repeat(b: TPyBytes; n: Int64): TPyBytes;
-var r: TPyBytes; i, k, w: Integer;
+var r: TPyBytes; k, w: Integer;
 begin
   if (b = nil) or (n < 0) then n := 0;
   if b = nil then w := 0 else w := b.count;
   r := TPyBytes.Create(w * n);
   if b <> nil then r.FIsByteArray := b.FIsByteArray;
   for k := 0 to n - 1 do
-    for i := 0 to w - 1 do
-      r.put(k * w + i, b.at(i));
+    PyBytesPut(r, k * w, b, 0, w);
   Result := r;
 end;
 
 { b1 + b2 — Python bytes concatenation (uforth WRITE-LINE's `data + b'\n'`). }
 function pybytes_concat(a, b: TPyBytes): TPyBytes;
-var r: TPyBytes; i, na, nb: Integer;
+var r: TPyBytes; na, nb: Integer;
 begin
   if a = nil then na := 0 else na := a.count;
   if b = nil then nb := 0 else nb := b.count;
@@ -34860,22 +34979,20 @@ begin
     bytearray, bytes + bytearray is bytes. }
   if a <> nil then r.FIsByteArray := a.FIsByteArray
   else if b <> nil then r.FIsByteArray := b.FIsByteArray;
-  for i := 0 to na - 1 do r.put(i, a.at(i));
-  for i := 0 to nb - 1 do r.put(na + i, b.at(i));
+  if na > 0 then PyBytesPut(r, 0, a, 0, na);
+  if nb > 0 then PyBytesPut(r, na, b, 0, nb);
   Result := r;
 end;
 
 { bytes VALUE equality (`raw == b""`): pointer compare is Python-wrong. }
 function pybytes_eq(a, b: TPyBytes): Boolean;
-var i, na, nb: Integer;
+var na, nb: Integer;
 begin
   Result := False;
-  if a = nil then na := 0 else na := a.count;
-  if b = nil then nb := 0 else nb := b.count;
+  if a = nil then na := 0 else na := a.FLen;
+  if b = nil then nb := 0 else nb := b.FLen;
   if na <> nb then Exit;
-  for i := 0 to na - 1 do
-    if a.at(i) <> b.at(i) then Exit;
-  Result := True;
+  Result := (na = 0) or PyBytesSame(PByte(a.FData), PByte(b.FData), na);
 end;
 
 function pybytes_cmp(a, b: TPyBytes): Int64;
@@ -35057,7 +35174,7 @@ begin
 end;
 
 function PyBytesStrip(b: TPyBytes; chars: TPyBytes; doL, doR: Boolean): TPyBytes;
-var lo, hi, i: Integer;
+var lo, hi: Integer;
 begin
   lo := 0;
   hi := b.FLen;
@@ -35066,7 +35183,7 @@ begin
   if doR then
     while (hi > lo) and PyBytesInSet(chars, b.at(hi - 1)) do Dec(hi);
   Result := PyBytesLike(b, hi - lo);
-  for i := 0 to (hi - lo) - 1 do PyBytesSet(Result, i, b.at(lo + i));
+  PyBytesPut(Result, 0, b, lo, hi - lo);
 end;
 
 { The no-argument forms want a NIL `chars`, which a bare `nil` literal cannot
@@ -35112,42 +35229,8 @@ end;
 { CPython replaces EVERY occurrence, left to right, and never rescans what the
   replacement produced: b"aaa".replace(b"aa", b"a") is b"aa", not b"a". }
 function TPyBytes.replace(old_, new_: TPyBytes): TPyBytes;
-var i, k, n, hits, outLen, w: Integer;
 begin
-  if (old_ = nil) or (old_.FLen = 0) then begin Result := PyBytesLike(Self, FLen);
-    for i := 0 to FLen - 1 do PyBytesSet(Result, i, at(i)); Exit; end;
-  n := old_.FLen;
-  hits := 0;
-  i := 0;
-  while i + n <= FLen do
-    if pybytes_find(Self, old_, i) = i then begin Inc(hits); i := i + n; end
-    else Inc(i);
-  if hits = 0 then
-  begin
-    Result := PyBytesLike(Self, FLen);
-    for i := 0 to FLen - 1 do PyBytesSet(Result, i, at(i));
-    Exit;
-  end;
-  outLen := FLen - hits * n;
-  if new_ <> nil then outLen := outLen + hits * new_.FLen;
-  Result := PyBytesLike(Self, outLen);
-  i := 0;
-  w := 0;
-  while i < FLen do
-  begin
-    if (i + n <= FLen) and (pybytes_find(Self, old_, i) = i) then
-    begin
-      if new_ <> nil then
-        for k := 0 to new_.FLen - 1 do begin PyBytesSet(Result, w, new_.at(k)); Inc(w); end;
-      i := i + n;
-    end
-    else
-    begin
-      PyBytesSet(Result, w, at(i));
-      Inc(w);
-      Inc(i);
-    end;
-  end;
+  Result := replace(old_, new_, -1);
 end;
 
 function TPyBytes.index(sub: TPyBytes): Integer; overload;
@@ -35181,11 +35264,10 @@ begin
 end;
 
 function PyBytesSlice(b: TPyBytes; lo, hi: Integer): TPyBytes;
-var i: Integer;
 begin
   if hi < lo then hi := lo;
   Result := PyBytesLike(b, hi - lo);
-  for i := 0 to (hi - lo) - 1 do PyBytesSet(Result, i, b.at(lo + i));
+  PyBytesPut(Result, 0, b, lo, hi - lo);
 end;
 
 { .split() with no separator: split on RUNS of whitespace and DROP the empty
@@ -35284,13 +35366,9 @@ begin
 end;
 
 function PyBytesMatchAt(b, sub: TPyBytes; at_: Integer): Boolean;
-var k: Integer;
 begin
-  Result := False;
-  if (at_ < 0) or (at_ + sub.FLen > b.FLen) then Exit;
-  for k := 0 to sub.FLen - 1 do
-    if b.at(at_ + k) <> sub.at(k) then Exit;
-  Result := True;
+  Result := (at_ >= 0) and (at_ + sub.FLen <= b.FLen) and
+            PyBytesSame(PByte(NativeInt(b.FData) + at_), PByte(sub.FData), sub.FLen);
 end;
 
 function TPyBytes.rsplit(sep: TPyBytes): TPyList;
@@ -35407,7 +35485,7 @@ begin
   if right < 0 then right := 0;
   Result := PyBytesLike(b, left + b.FLen + right);
   for i := 0 to left - 1 do Result.put(i, fill);
-  for i := 0 to b.FLen - 1 do Result.put(left + i, b.at(i));
+  PyBytesPut(Result, left, b, 0, b.FLen);
   for i := 0 to right - 1 do Result.put(left + b.FLen + i, fill);
 end;
 
@@ -35484,40 +35562,58 @@ begin
 end;
 
 function TPyBytes.replace(old_, new_: TPyBytes; count: Int64): TPyBytes;
-var i, hit, w, k, n: Integer; hits: Int64;
+var i, hit, w, n, m: Integer; hits, size: Int64;
 begin
-  if (count < 0) or (old_.FLen = 0) and (count > FLen) then
-  begin
-    Result := replace(old_, new_);
-    Exit;
-  end;
-  { an empty old_ matches before every byte }
+  n := old_.FLen;
+  m := new_.FLen;
+  { an empty old_ is before every byte and at the end }
   hits := 0;
-  i := 0;
-  if old_.FLen = 0 then hits := count
+  if n = 0 then
+  begin
+    hits := Int64(FLen) + 1;
+    if (count >= 0) and (count < hits) then hits := count;
+  end
   else
-    while hits < count do
+  begin
+    i := 0;
+    while (count < 0) or (hits < count) do
     begin
-      hit := pybytes_find(Self, old_, i);
+      hit := PyBytesSeek(Self, old_, i, FLen);
       if hit < 0 then Break;
       Inc(hits);
-      i := hit + old_.FLen;
+      i := hit + n;
     end;
-  n := FLen + hits * (new_.FLen - old_.FLen);
-  Result := PyBytesLike(Self, n);
+  end;
+  size := FLen + hits * (m - n);
+  if size > MaxInt then raise OverflowError.Create('replace bytes is too long');
+  Result := PyBytesLike(Self, size);
   i := 0;
   w := 0;
-  while w < n do
+  while hits > 0 do
   begin
-    if (hits > 0) and PyBytesMatchAt(Self, old_, i) then
+    if n = 0 then
     begin
-      for k := 0 to new_.FLen - 1 do begin Result.put(w, new_.at(k)); Inc(w); end;
-      Dec(hits);
-      i := i + old_.FLen;
-      if old_.FLen > 0 then Continue;
+      PyBytesPut(Result, w, new_, 0, m);
+      w := w + m;
+      if i < FLen then
+      begin
+        PyBytesPut(Result, w, Self, i, 1);
+        Inc(w);
+        Inc(i);
+      end;
+    end
+    else
+    begin
+      hit := PyBytesSeek(Self, old_, i, FLen);
+      PyBytesPut(Result, w, Self, i, hit - i);
+      w := w + (hit - i);
+      PyBytesPut(Result, w, new_, 0, m);
+      w := w + m;
+      i := hit + n;
     end;
-    if i < FLen then begin Result.put(w, at(i)); Inc(w); Inc(i); end;
+    Dec(hits);
   end;
+  PyBytesPut(Result, w, Self, i, FLen - i);
 end;
 
 { rsplit() with no argument is split() with no argument: whitespace runs, empty
@@ -37320,6 +37416,13 @@ begin
   end;
 end;
 
+function PyCallableQual(const v: Variant): AnsiString;
+begin
+  Result := PyCallableName(v);
+  if (Result <> '') and not ((pyvartag(v) = 8) and (pybound_code(v) = Pointer(@PyHostMethCall))) then
+    Result := PySigQual(PyFnSigRec(v));
+end;
+
 function PyCallableDoc(const v: Variant): Variant;
 { A def's docstring, the pointer behind its name in the signature record
   (PYSIG_STAR_HASDOC, 512); None when it has none. }
@@ -37382,7 +37485,7 @@ begin
   else if PyCallableName(v) <> '' then
   begin
     Result := PyCallableName(v);
-    if not PyCallableBuiltin then Result := '<function ' + Result + ' at 0x' + hx + '>'
+    if not PyCallableBuiltin then Result := '<function ' + PyCallableQual(v) + ' at 0x' + hx + '>'
     else if Pos(':' + Result + ':', ':range:type:enumerate:filter:reversed:zip:map:') > 0 then Result := '<class ''' + Result + '''>'
     else if Pos(':' + Result + ':', ':Counter:OrderedDict:deque:defaultdict:') > 0 then
       Result := '<class ''collections.' + Result + '''>'

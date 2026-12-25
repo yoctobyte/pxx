@@ -1,0 +1,30 @@
+base a 3
+bkw 1 2 {}
+few 1 2
+dflt 1 1
+dflt 1 2
+None
+W %s %s a ('3',)
+Wkw 1 {'b': 2}
+Wfew 1 2 9
+dflt 1 1
+dflt 1 2
+None
+X %s %s a 3
+bkw 1 2 {}
+Xfew (1, 2) {}
+dflt 1 1
+dflt 1 2
+None
+V ('%s %s', 'a', '3') {}
+Vkw (1,) {'b': 2}
+Vfew (1, 2)
+dflt 1 1
+dflt 1 2
+None
+U ('%s %s', 'a', '3')
+bkw 1 2 {}
+few 1 2
+Ud 1 2
+Ud 1 2
+1.5

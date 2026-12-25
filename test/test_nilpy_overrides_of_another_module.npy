@@ -1,0 +1,18 @@
+import calls_its_own_methods as ovl
+Base = ovl.Base
+class U(ovl.Base):
+    def dflt(self, a, b=2): print('Ud', a, b)
+    def ret(self, a): return a * 1.5
+    def log(self, *args): print("U", args)
+class V(ovl.Base):
+    def log(self, *a, **k): print("V", a, k)
+    def kw(self, *a, **k): print("Vkw", a, k)
+    def few(self, *a): print("Vfew", a)
+class W(ovl.Base):
+    def log(self, format, first=None, *args): print("W", format, first, args)
+    def kw(self, a, **k): print("Wkw", a, k)
+    def few(self, a, b, c=9): print("Wfew", a, b, c)
+class X(ovl.Base):
+    def log(self, format, a, b): print("X", format, a, b)
+    def few(self, *a, **k): print("Xfew", a, k)
+ovl.Base().go(); W().go(); X().go(); V().go(); U().go()

@@ -1,0 +1,53 @@
+import http.client, socket, os, io
+from typing import Any
+def t(f: Any, *a, **k):
+    try: print(repr(f(*a, **k)))
+    except Exception as e: print(type(e).__name__, e)
+def talk(answer, method="GET", url="/", body=None, headers={}, what=lambda r: r.read(), **k):
+    srv = socket.create_server(("127.0.0.1", 0)); port = srv.getsockname()[1]
+    pid = os.fork()
+    if pid == 0:
+        c, a = srv.accept(); c.settimeout(0.3); got = b""
+        try:
+            while True:
+                d = c.recv(65536)
+                if not d: break
+                got += d
+                if b"\r\n\r\n" in got and body is None: break
+        except TimeoutError: pass
+        c.sendall(answer.replace(b"@@", b"%d" % len(got)) if answer != b"ECHO" else b"HTTP/1.0 200 OK\r\n\r\n" + got.replace(b"%d" % port, b"PORT"))
+        c.close(); os._exit(0)
+    srv.close()
+    conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    try:
+        conn.request(method, url, body, headers, **k)
+        r = conn.getresponse()
+        print(r.status, r.reason, r.version, r.getheaders(), r.length, r.chunked, r.will_close)
+        print(what(r)); print(r.isclosed(), r.closed); r.close(); print(r.closed)
+    except Exception as e: print(type(e).__name__, repr(str(e)))
+    conn.close(); os.waitpid(pid, 0)
+talk(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-A: 1\r\nx-a: 2\r\n\r\nhello", what=lambda r: (r.getheader("X-A"), r.getheader("none"), r.getheader("n", "d"), r.read(2), r.read(), r.read()))
+talk(b"HTTP/1.0 404 Not Found here\r\n\r\nbody\nmore", what=lambda r: (r.readline(), r.readline(), r.readline()))
+talk(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6;x=y\r\n wor\nd\r\n0\r\nT: 1\r\n\r\n")
+talk(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhello\r\n6\r\n wor\nd\r\n0\r\n\r\n", what=lambda r: (r.read(3), r.readline(), r.peek(), r.read(), r.read()))
+talk(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nhel")
+talk(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\nhel")
+talk(b"HTTP/1.1 200 OK\r\nContent-Length: 50\r\n\r\n", method="HEAD")
+talk(b"HTTP/1.1 204 No Content\r\n\r\n"); talk(b"HTTP/1.1 304 Not Modified\r\nContent-Length: 4\r\n\r\n")
+talk(b"HTTP/1.1 100 Continue\r\nA: b\r\n\r\nHTTP/1.1 201 Created\r\nContent-Length: 0\r\n\r\n")
+talk(b""); talk(b"garbage\r\n\r\n"); talk(b"HTTP/1.1 xx OK\r\n\r\n"); talk(b"HTTP/2 200 OK\r\n\r\n"); talk(b"HTTP/1.1 200\r\nConnection: close\r\n\r\nx")
+talk(b"HTTP/1.1 200 OK\r\nX: " + b"a" * 70000 + b"\r\n\r\n"); talk(b"HTTP/1.1 200 OK\r\n" + b"X: 1\r\n" * 101 + b"\r\n")
+talk(b"HTTP/1.1 200 OK\r\nContent-Length: 12\r\n\r\nab\ncd\nef\ngh\n", what=lambda r: [x for x in r])
+def into(r):
+    b = bytearray(4); n = r.readinto(b); return n, b
+talk(b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\n\r\nabcdef", what=into)
+for a in (dict(), dict(method="POST"), dict(method="POST", body="a=1"), dict(method="PUT", body=b"\x00\x01", headers={"X": "1", "Content-Type": "a/b"}), dict(method="POST", body=io.BytesIO(b"file body")), dict(method="POST", body=[b"ab", b"", b"cde"]),
+          dict(url="/a?b=c", headers={"Host": "me", "accept-encoding": "gzip"}), dict(method="POST", body=[b"ab"], headers={"Transfer-Encoding": "chunked"}, encode_chunked=True), dict(headers={"N": 5}), dict(url=""), dict(method="POST", body="abc", headers={"Content-Length": "3"}), dict(url="http://x.y/z")): talk(b"ECHO", **a)
+C = http.client.HTTPConnection
+for h in ("a:80", "a", "a:", "[::1]:8080", "[::1]", "a:x", "a b", "a:8000"): t(lambda: (C(h).host, C(h).port))
+c = C("localhost", 1); t(c.request, "GET", "/a b"); c = C("localhost", 1); t(c.request, "G\nT", "/"); c = C("localhost", 1); t(c.request, "GET", "/", headers={"A b\n": "x"}); c = C("localhost", 1); t(c.request, "GET", "/", headers={"A": "x\ny"}); c = C("localhost", 1); t(c.request, "GET", "/")
+c = C("localhost", 1); t(c.getresponse); t(c.putheader, "a", "b"); t(c.endheaders); c.putrequest("GET", "/"); t(c.putrequest, "GET", "/")
+c = C("localhost", 1); t(c.request, "POST", "/", "é€")
+print(http.client.responses[404], http.client.NOT_FOUND, http.client.OK == 200, http.client.HTTP_PORT, http.client.HTTPS_PORT)
+print(repr(http.client.IncompleteRead(b"abc", 4)), str(http.client.IncompleteRead(b"abc")), issubclass(http.client.RemoteDisconnected, http.client.BadStatusLine), issubclass(http.client.CannotSendRequest, http.client.HTTPException))
+m = http.client.parse_headers(io.BytesIO(b"A: b\r\nC: d\r\n e\r\n\r\nrest")); print(m.items(), type(m).__name__, m["a"])

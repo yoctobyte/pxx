@@ -145,6 +145,7 @@ function PyNodeIsListKin(n: Integer): Boolean; forward;                 { ..a li
 function PyListPairFor(left, right: Integer; const direct, reflected: AnsiString): Boolean; forward;   { (pyparser.inc) }
 function PyNodeIsPyDict(n: Integer): Boolean; forward;                   { Nil Python: node typed TPyDict? (pyparser.inc) }
 procedure ParsePyUnit(const uname: AnsiString); forward;   { a `.py` MODULE pulled in by an import (pyparser.inc) }
+procedure PyEnumLateUses(lo: Integer); forward;   { enumerations used by a library module lexed at its import (pyenum.inc) }
 procedure PyLexModuleForClosure(const src, path: AnsiString); forward;   { import-closure lexing: lex a module and, recursively, what it imports; parse nothing (pyparser.inc) }
 function PyLexedRangeStart(const path: AnsiString): Integer; forward;    { the token a lexed source file starts at, or -1 (pyparser.inc) }
 function PyEndOfGroup(openIdx, limit: Integer): Integer; forward;   { just past the bracket matching openIdx, or limit (pyparser.inc) }
@@ -529,3 +530,4 @@ function PyClassHidesUnit(const nm: AnsiString): Boolean; forward;
 procedure PyAliasStrConst(const cname, alias: AnsiString); forward;
 function PyParseTry: Integer; forward;
 function PyNonlocalCellTk(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): TTypeKind; forward;
+function PyLexedRangeEnd(startTok: Integer): Integer; forward;

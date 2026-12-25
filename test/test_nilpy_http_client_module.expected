@@ -1,0 +1,123 @@
+200 OK 11 [('Content-Length', '5'), ('X-A', '1'), ('x-a', '2')] 5 False False
+('1, 2', None, 'd', b'he', b'llo', b'')
+True False
+True
+404 Not Found here 10 [] None False True
+(b'body\n', b'more', b'')
+True False
+True
+200 OK 11 [('Transfer-Encoding', 'chunked')] None True False
+b'hello wor\nd'
+True False
+True
+200 OK 11 [('Transfer-Encoding', 'chunked')] None True False
+(b'hel', b'lo wor\n', b'd', b'd', b'')
+True False
+True
+200 OK 11 [('Transfer-Encoding', 'chunked')] None True False
+IncompleteRead 'IncompleteRead(0 bytes read)'
+200 OK 11 [('Content-Length', '50')] 50 False False
+IncompleteRead 'IncompleteRead(3 bytes read, 47 more expected)'
+200 OK 11 [('Content-Length', '50')] 0 False False
+b''
+True False
+True
+204 No Content 11 [] 0 False False
+b''
+True False
+True
+304 Not Modified 11 [('Content-Length', '4')] 0 False False
+b''
+True False
+True
+201 Created 11 [('Content-Length', '0')] 0 False False
+b''
+True False
+True
+RemoteDisconnected 'Remote end closed connection without response'
+BadStatusLine 'garbage\r\n'
+BadStatusLine 'HTTP/1.1 xx OK\r\n'
+UnknownProtocol 'HTTP/2'
+200  11 [('Connection', 'close')] None False True
+b'x'
+True False
+True
+LineTooLong 'got more than 65536 bytes when reading header line'
+HTTPException 'got more than 100 headers'
+200 OK 11 [('Content-Length', '12')] 12 False False
+[b'ab\n', b'cd\n', b'ef\n', b'gh\n']
+True False
+True
+200 OK 11 [('Content-Length', '6')] 6 False False
+(4, bytearray(b'abcd'))
+False False
+True
+200 OK 10 [] None False True
+b'GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nContent-Length: 0\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nContent-Length: 3\r\n\r\na=1'
+True False
+True
+200 OK 10 [] None False True
+b'PUT / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nContent-Length: 2\r\nX: 1\r\nContent-Type: a/b\r\n\r\n\x00\x01'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nTransfer-Encoding: chunked\r\n\r\n9\r\nfile body\r\n0\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n3\r\ncde\r\n0\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'GET /a?b=c HTTP/1.1\r\nHost: me\r\naccept-encoding: gzip\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nab\r\n0\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nN: 5\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'GET / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\n\r\n'
+True False
+True
+200 OK 10 [] None False True
+b'POST / HTTP/1.1\r\nHost: 127.0.0.1:PORT\r\nAccept-Encoding: identity\r\nContent-Length: 3\r\n\r\nabc'
+True False
+True
+200 OK 10 [] None False True
+b'GET http://x.y/z HTTP/1.1\r\nHost: x.y\r\nAccept-Encoding: identity\r\n\r\n'
+True False
+True
+('a', 80)
+('a', 80)
+('a', 80)
+('::1', 8080)
+('::1', 80)
+InvalidURL nonnumeric port: 'x'
+InvalidURL URL can't contain control characters. 'a b' (found at least ' ')
+('a', 8000)
+InvalidURL URL can't contain control characters. '/a b' (found at least ' ')
+ValueError method can't contain control characters. 'G\nT' (found at least '\n')
+ValueError Invalid header name b'A b\n'
+ValueError Invalid header value b'x\ny'
+ConnectionRefusedError [Errno 111] Connection refused
+ResponseNotReady Idle
+CannotSendHeader 
+CannotSendHeader 
+CannotSendRequest Request-started
+UnicodeEncodeError 'latin-1' codec can't encode character '\u20ac' in position 1: Body ('€') is not valid Latin-1. Use body.encode('utf-8') if you want to send it encoded in UTF-8.
+Not Found 404 True 80 443
+IncompleteRead(3 bytes read, 4 more expected) IncompleteRead(3 bytes read) True True
+[('A', 'b'), ('C', 'd\r\n e')] HTTPMessage b
