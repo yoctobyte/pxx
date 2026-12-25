@@ -208,6 +208,8 @@ begin
   else if Length(s) = 9 then
   begin
     if (s[1]='p') and (s[2]='r') and (s[3]='o') and (s[4]='c') and (s[5]='e') and (s[6]='d') and (s[7]='u') and (s[8]='r') and (s[9]='e') then Result := tkProcedure;
+    if (s[4]='p') or (s[4]='P') then
+      if CaseEqual(s, 'bitpacked') then Result := tkPacked;   { told apart by its length: PackedIsBit }
   end
   else if Length(s) = 10 then
   begin

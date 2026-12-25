@@ -113,6 +113,7 @@ begin
     above `width` left by a sub-int storage-width op), then sign-extend if the field
     is signed. Full-width (:32) and long-long bitfields can't fit in int, so they
     keep the storage-type extension path below. }
+  if RecFieldBitPas(recId, fieldName) = 2 then fieldTk := tyUInt64;   { only the sign matters below }
   if width < 32 then
   begin
     maskNode := IRAppend(IR_CONST_INT, -1, -1, -1, IRBitMask(width), Ord(tyInteger));

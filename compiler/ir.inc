@@ -3103,6 +3103,10 @@ var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
                               tyAnsiString index arm below }
     spillSym: Integer;      { a computed scalar's hidden home -- see the tail }
 begin
+  if BitUnitWanted then BitUnitWanted := False   { for this node, not for what is below it }
+  else if (node >= 0) and (ASTKind[node] = AN_FIELD) then
+    if RecFieldBitPas(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node)) > 0 then
+      Error('the address of a field of a bitpacked record cannot be taken: ' + GetASTIdentName(node));
   { Address of an address-of: `&(&x)`. In valid C this only arises from array
     decay (`&arr` where arr is an array yields arr's address), so the address of
     that is the operand's own address. Collapse one level. }
@@ -4232,7 +4236,9 @@ begin
     Result := IRCompoundLvAddr;
     Exit;
   end;
+  BitUnitWanted := (node >= 0) and (ASTKind[node] = AN_FIELD);
   Result := IRLowerAddress(node);
+  BitUnitWanted := False;
   if not CProgramMode then Exit;
   if not IRAddrMayCall(Result, 0) then Exit;
   addrTmp := AllocVar('', tyPointer);
@@ -13999,7 +14005,8 @@ begin
 end;
 
 function IRLowerAST(node: Integer): Integer;
-var x80m: Int64; x80e: Integer;
+var isUnit: Boolean;   { the compound target is a bitpacked field }
+    x80m: Int64; x80e: Integer;
     foaSym, foaSave: Integer;
     left, right, seq, item, value, outNode, first, last, leftAddr, argNode, argVal, intCallNode, intArgSeq, argNode2, zeroVal, procIdx, zeroBytes: Integer;
     seqBase, seqCur: Integer;       { iterative AN_SEQ spine walk — see the arm }
@@ -15471,7 +15478,9 @@ begin
 
     AN_INDEX, AN_FIELD, AN_DEREF:
     begin
+      BitUnitWanted := ASTKind[node] = AN_FIELD;
       left := IRLowerAddress(node);
+      BitUnitWanted := False;
       if CProgramMode and (ASTKind[node] = AN_FIELD) and
          RecFieldIsArray(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node)) and
          (RecFieldDynDepth(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node)) = 0) then
@@ -22549,10 +22558,20 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         end;
       end;
       varIdx := AllocVar('', tyPointer);
+      { a field of a bitpacked record is read and stored through its unit }
+      isUnit := False;
+      if ASTKind[left] = AN_FIELD then
+        isUnit := RecFieldBitPas(ResolveNodeRec(ASTLeft[left]), GetASTIdentName(left)) > 0;
+      BitUnitWanted := isUnit;
       IRAppend(IR_STORE_SYM, varIdx, IRAddressAsPointer(IRLowerAddress(left)), -1, 0, Ord(tyPointer));
+      BitUnitWanted := False;
       right := IRLowerAST(ASTRight[node]);
       if ASTIVal[node] = Ord(tkAssign) then
         value := right
+      else if isUnit then
+        value := IRAppend(IR_BINOP,
+          IRLowerBitFieldRead(left, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)), argTk),
+          right, ASTIVal[node], 0, Ord(argTk))
       else
         value := IRAppend(IR_BINOP,
           IRAppend(IR_LOAD_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
@@ -22560,6 +22579,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           right, ASTIVal[node], 0, Ord(argTk));
       slot := AllocVar('', argTk);                       { stored value, yielded }
       IRAppend(IR_STORE_SYM, slot, value, -1, 0, Ord(argTk));
+      if isUnit then
+        IRLowerBitFieldStore(left, IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk)), argTk,
+                             IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)))
+      else
       IRAppend(IR_STORE_MEM, IRAppend(IR_LOAD_SYM, varIdx, -1, -1, 0, Ord(tyPointer)),
                IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk)), -1, 0, Ord(argTk));
       Result := IRAppend(IR_LOAD_SYM, slot, -1, -1, 0, Ord(argTk));

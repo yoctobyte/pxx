@@ -3406,7 +3406,7 @@ begin
   SetLength(UFldSemId, n);
   SetLength(UFldSetElemTk, n);  SetLength(UFldBitWidth, n);     SetLength(UFldBitShift, n);
   SetLength(UFldStrElemTk, n);
-  SetLength(UFldBitBytes, n);   SetLength(UFldArrNDims, n);
+  SetLength(UFldBitPas, n); SetLength(UFldBitBytes, n);   SetLength(UFldArrNDims, n);
   SetLength(UFldArrDimLo, n * MAX_ARR_DIMS);   SetLength(UFldArrDimSpan, n * MAX_ARR_DIMS);
   UFldCapacity := n;
 end;
@@ -3446,6 +3446,7 @@ begin
   UFldBitWidth[dst] := UFldBitWidth[src];
   UFldBitShift[dst] := UFldBitShift[src];
   UFldBitBytes[dst] := UFldBitBytes[src];
+  UFldBitPas[dst] := UFldBitPas[src];
   UFldPub[dst] := UFldPub[src];
   UFldVis[dst] := UFldVis[src];
   UFldStrCap[dst] := UFldStrCap[src];
@@ -3577,6 +3578,7 @@ begin
   UFldBitWidth[fi] := 0;
   UFldBitShift[fi] := 0;
   UFldBitBytes[fi] := 0;
+  UFldBitPas[fi] := 0;
   UFldPub[fi] := 0;
   UFldVis[fi] := VIS_PUBLIC;
   UFldStrCap[fi] := 0;
@@ -4330,6 +4332,17 @@ begin
   begin
     fi := FindUField(rec - REC_UCLASS_BASE, field2);
     if fi >= 0 then Result := UFldBitWidth[fi];
+  end;
+end;
+
+function RecFieldBitPas(rec: Integer; const field: AnsiString): Integer;
+var fi: Integer;
+begin
+  Result := 0;
+  if rec >= REC_UCLASS_BASE then
+  begin
+    fi := FindUField(rec - REC_UCLASS_BASE, field);
+    if fi >= 0 then Result := UFldBitPas[fi];
   end;
 end;
 

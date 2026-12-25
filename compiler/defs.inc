@@ -9239,6 +9239,12 @@ var
   DeclHdrUnit, DeclHdrStart, DeclHdrLen: array of Integer;
   DeclHdrToks   : array of TRawToken;
   DeclHdrTokCount: Integer;
+  { `bitpacked record`: the record body being parsed is one; the unused high
+    bits of the last byte taken so far. BitPackNext: set by whoever consumed
+    the word, read by ParseRecordFields. feature-p-bitpacked-records }
+  BitPackNext, BitPackOn: Boolean;
+  BitPackSpare  : Integer;
+  BitUnitWanted : Boolean;    { IRLowerAddress: the caller wants a bit field's storage unit, not an address of the field }
   MsgMethCount  : Integer;    { methods declared `message N`, by class }
   MsgMethCls, MsgMethIdx: array of Integer;
   MsgMethId     : array of Int64;
@@ -9534,6 +9540,7 @@ var
   UFldStrElemTk : array of Integer;
   UFldBitWidth : array of Integer; { C named bit-field width in bits; 0 = ordinary field }
   UFldBitShift : array of Integer; { C named bit-field least-significant bit offset within storage unit }
+  UFldBitPas   : array of Integer; { a bit field of a Pascal `bitpacked record`: 1 signed, 2 of a type without negative values (`0..7`, an enum), whatever its kind says; 0 = C's }
   UFldBitBytes : array of Integer; { C named bit-field storage bytes used for masked RMW }
   { 2-D fixed-array fields: `m: array[a..b, c..d] of T`, flattened to 1-D
     storage; r.m[i,j] / r.m[i][j] index via (i-lo1)*span2 + (j-lo2). }

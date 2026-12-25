@@ -876,7 +876,9 @@ begin
       wasPacked := CurTok.Kind = tkPacked;
       if wasPacked then
       begin
+        BitPackNext := PackedIsBit;
         Next;
+        if CurTok.Kind = tkArray then begin Dec(TokPos); RefuseBitPackedArray; Inc(TokPos); end;
         Expect(tkRecord, 'record');
       end
       else
@@ -2129,7 +2131,7 @@ begin
       { `packed` on an array only affects ELEMENT padding, and pxx already lays
         elements out contiguously — so accept it and parse the array as usual
         (same rule as the record-field path). }
-      if CurTok.Kind = tkPacked then Next;
+      if CurTok.Kind = tkPacked then begin RefuseBitPackedArray; Next; end;
       VDIsArr := True; Next;
       if CurTok.Kind = tkLBrack then
       begin
@@ -5684,6 +5686,7 @@ end;
 function ParseRecordVariantPart(ci: Integer; isPackedRecord: Boolean;
   startOff: Integer; var classAlign: Integer): Integer;
 var
+  bitW, bitSh, bitBytes: Integer; bitZext: Boolean;
   variantBaseOff, variantMax, branchFieldOff, curOff: Integer;
   arrLen, loVal, hiVal, fRec, fSize, fAlign, nFldNames, fni: Integer;
   fStrCap: Integer;
@@ -5708,7 +5711,20 @@ begin
     fAlign := TypeFieldAlign(fTk);
     if isPackedRecord then fAlign := 1;
     curOff := AlignTo(curOff, fAlign);
-    AddUField(ci, fldNOffs[0], fldNLens[0], curOff, Ord(fTk), fRec);
+    bitW := -1;
+    if BitPackOn then bitW := PackedBitsOf(fTk, LastTypeSemId, bitZext);
+    if (bitW > 0) and ((BitPackSpare > 0) or (bitW <> fSize * 8)) then
+    begin
+      fSize := 0;
+      vfi := PlaceBitField(curOff, bitW, bitSh, bitBytes);
+      AddUField(ci, fldNOffs[0], fldNLens[0], vfi, Ord(fTk), fRec);
+      UFldBitWidth[UFldCount-1] := bitW;
+      UFldBitShift[UFldCount-1] := bitSh;
+      UFldBitBytes[UFldCount-1] := bitBytes;
+      UFldBitPas[UFldCount-1] := 1 + Ord(bitZext);
+    end
+    else
+      AddUField(ci, fldNOffs[0], fldNLens[0], curOff, Ord(fTk), fRec);
     UFldIsArray[UFldCount-1] := False; UFldArrLen[UFldCount-1] := 1;
     UFldDynDepth[UFldCount-1] := 0;
     curOff := curOff + fSize;
@@ -5716,6 +5732,7 @@ begin
   end
   else
     ParseTypeKind;   { discriminant type only (no field) }
+  BitPackSpare := 0;   { the branches start on a byte }
   Expect(tkOf, 'of');
   if isPackedRecord then
     variantBaseOff := curOff   { packed: branches overlay right after the tag }
@@ -5800,6 +5817,7 @@ begin
     end;
     Expect(tkRParen, ')');
     Eat(tkSemicolon);
+    BitPackSpare := 0;
     if (branchFieldOff - variantBaseOff) > variantMax then
       variantMax := branchFieldOff - variantBaseOff;
   end;
@@ -6692,6 +6710,7 @@ procedure ParseFieldDeclInto(ci: Integer; var curFieldOff, classAlign: Integer;
   a different path would compile every line of that file and fail its pairs.
   refactor-p-the-field-declaration-parser-exists-twice }
 var
+  bitW, bitSh, bitBytes, bitOff, natAlign: Integer; bitZext, bitFld: Boolean;
   arrLen, fAi, fAlign, fDynDepth, fRec, fSize, fStrCap, fElemDyn, fElemAi: Integer;
   hiVal, loVal, i, nFldNames, fni, fNDims: Integer;
   tdLo, tdHi, tdi: Integer;
@@ -6735,7 +6754,10 @@ begin
     a record and demanded one. }
   if (CurTok.Kind = tkPacked) and (TokPos < TokCount) and
      (Tokens[TokPos].Kind = tkArray) then
+  begin
+    RefuseBitPackedArray;
     Next;
+  end;
   if CurTok.Kind = tkArray then
   begin
     Next;
@@ -7013,6 +7035,11 @@ begin
     fSize := TypeSlotSize(fTk);
     fAlign := TypeFieldAlign(fTk);
   end;
+  natAlign := fAlign;
+  bitW := -1;
+  bitZext := False;
+  if inRecordBody and BitPackOn and not (isArr or fIsDyn or (fElemDyn > 0)) then
+    bitW := PackedBitsOf(fTk, fSem, bitZext);
   if inRecordBody then
   begin
     if isPackedRecord then
@@ -7047,12 +7074,30 @@ begin
   for fni := 0 to nFldNames - 1 do
   begin
     curFieldOff := AlignTo(curFieldOff, fAlign);
+    bitFld := False;
+    if BitPackOn and inRecordBody then
+    begin
+      { a bitpacked record is as aligned as its best placed field is }
+      if ((bitW < 0) or (BitPackSpare = 0)) and (natAlign > classAlign) then classAlign := natAlign;
+      if bitW < 0 then BitPackSpare := 0
+      else if (BitPackSpare > 0) or (bitW <> fSize * 8) then
+      begin
+        bitOff := PlaceBitField(curFieldOff, bitW, bitSh, bitBytes);
+        AddUField(ci, fldNOffs[fni], fldNLens[fni], bitOff, Ord(fTk), fRec);
+        UFldBitWidth[UFldCount-1] := bitW;
+        UFldBitShift[UFldCount-1] := bitSh;
+        UFldBitBytes[UFldCount-1] := bitBytes;
+        UFldBitPas[UFldCount-1] := 1 + Ord(bitZext);
+        bitFld := True;
+      end;
+    end;
     { A FROZEN FIELD CARRIES ITS CAPACITY WHICHEVER KIND IT IS. tyFixedString
       is recorded AS tyString (identical read/write codegen, the capacity in
       UFldStrCap); tyShortString must keep its OWN tag, because that tag is
       where its one-byte prefix width comes from -- but it needs the cap
       just the same, and it was getting neither the cap nor a real size. }
-    if (fTk = tyFixedString) or (fTk = tyShortString) then
+    if bitFld then begin end
+    else if (fTk = tyFixedString) or (fTk = tyShortString) then
     begin
       if fTk = tyFixedString then
         AddUField(ci, fldNOffs[fni], fldNLens[fni], curFieldOff, Ord(tyString), fRec)
@@ -7090,7 +7135,7 @@ begin
       defaults (0 / VIS_PUBLIC), so this line is behaviour-identical there. }
     UFldPub[UFldCount-1] := pub;
     UFldVis[UFldCount-1] := vis;
-    curFieldOff := curFieldOff + fSize;
+    if not bitFld then curFieldOff := curFieldOff + fSize;
   end;
   if fAlign > classAlign then classAlign := fAlign;
   SkipHintDirectives;   { `f: Integer deprecated;` -- a hint on a FIELD, the
@@ -7099,6 +7144,7 @@ end;
 
 procedure ParseRecordFields(ci: Integer; isPackedRecord, isObjectType: Boolean);
 var
+  savedBitOn: Boolean; savedBitSpare: Integer;   { the enclosing bitpacked record }
   arrLen, curFieldOff, fAi, fAlign, fDynDepth, fRec, fSize, fStrCap: Integer;
   hiVal, loVal, i, nFldNames, fni, fNDims: Integer;
   tdLo, tdHi, tdi, classAlign: Integer;
@@ -7114,6 +7160,8 @@ var
   fldNLens: array[0..255] of Integer;
   tdDimLo, tdDimSpan: array[0..MAX_ARR_DIMS-1] of Integer;
 begin
+  savedBitOn := BitPackOn; savedBitSpare := BitPackSpare;
+  BitPackOn := BitPackNext; BitPackNext := False; BitPackSpare := 0;
   curFieldOff := 0;
   classAlign := 1;
   curVis := VIS_PUBLIC;   { an unmarked record body is public, as an unmarked class body is }
@@ -7465,6 +7513,12 @@ begin
   end;
   ParsingClassBodyCi := savedPCB;
   UClsSize_[ci] := AlignTo(curFieldOff, classAlign);
+  if BitPackOn then
+  begin
+    UClsSize_[ci] := curFieldOff;   { not padded, as in fpc }
+    FitBitUnits(ci, curFieldOff);
+  end;
+  BitPackOn := savedBitOn; BitPackSpare := savedBitSpare;
   UClsAlign[ci] := classAlign;
   Expect(tkEnd, 'end');
 end;
@@ -10798,7 +10852,9 @@ begin
         isPackedRecord := CurTok.Kind = tkPacked;
         if isPackedRecord then
         begin
+          BitPackNext := PackedIsBit;
           Next;
+          if CurTok.Kind = tkArray then begin Dec(TokPos); RefuseBitPackedArray; Inc(TokPos); end;
           Expect(tkRecord, 'record');
         end
         else

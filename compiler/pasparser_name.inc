@@ -1392,3 +1392,126 @@ begin
   Dec(TokPos);
   Next;
 end;
+
+function PackedIsBit: Boolean;
+{ CurTok is `packed` or `bitpacked`: is it the second }
+begin
+  PackedIsBit := Tokens[TokPos - 1].SLen = 9;
+end;
+
+procedure RefuseBitPackedArray;
+begin
+  if PackedIsBit then Error('bitpacked arrays are not supported (bitpacked records are)');
+end;
+
+function PackedBitsOf(tk: TTypeKind; sem: Integer; var zext: Boolean): Integer;
+{ the width in bits of an ordinal field of a bitpacked record whose type
+  ParseTypeKind has just read; -1 = no ordinal: whole bytes }
+var lo, hi, v: Int64; i, b: Integer;
+begin
+  zext := False;
+  PackedBitsOf := -1;
+  if not (tk in [tyBoolean, tyChar, tyInt8, tyUInt8, tyInt16, tyUInt16, tyInt32, tyUInt32, tyInteger,
+                 tyInt64, tyUInt64, tyNativeInt, tyNativeUInt, tyWideChar]) then Exit;
+  if tk = tyBoolean then begin zext := True; PackedBitsOf := 1; Exit; end;
+  if LastTypeIsSub then begin lo := LastTypeSubLo; hi := LastTypeSubHi; end
+  else if (sem >= 0) and SemKindMatches(tk, sem) and (sem < EnumTypeCount) then
+  begin
+    lo := 0; hi := 0;
+    for i := EnumTypeValBase[sem] to EnumTypeValBase[sem] + EnumTypeValCount[sem] - 1 do
+    begin
+      if EnumValOrd[i] < lo then lo := EnumValOrd[i];
+      if EnumValOrd[i] > hi then hi := EnumValOrd[i];
+    end;
+  end
+  else
+  begin
+    zext := not (tk in [tyInt8, tyInt16, tyInt32, tyInteger, tyInt64, tyNativeInt]);
+    PackedBitsOf := TypeSlotSize(tk) * 8;
+    Exit;
+  end;
+  zext := lo >= 0;
+  v := hi;
+  if lo < 0 then
+    if -(lo + 1) > hi then v := -(lo + 1);
+  b := 0;
+  while v > 0 do begin Inc(b); v := v shr 1; end;
+  if lo < 0 then Inc(b);
+  if b < 1 then b := 1;
+  PackedBitsOf := b;
+end;
+
+function PlaceBitField(var curOff: Integer; width: Integer; var shift, bytes: Integer): Integer;
+{ the next width bits of a bitpacked record that has taken curOff bytes less
+  BitPackSpare bits: the byte offset of the unit to access them by, the shift
+  in it and its size. An aligned unit when there is one. }
+var pos, base: Integer;
+begin
+  pos := curOff * 8 - BitPackSpare;
+  curOff := (pos + width + 7) div 8;
+  BitPackSpare := curOff * 8 - (pos + width);
+  bytes := 1;
+  while bytes <= 8 do
+  begin
+    base := pos div 8;
+    base := base - base mod bytes;
+    if pos + width <= (base + bytes) * 8 then
+    begin
+      shift := pos - base * 8;
+      PlaceBitField := base;
+      Exit;
+    end;
+    bytes := bytes * 2;
+  end;
+  bytes := 4;
+  base := pos div 8;
+  if pos + width > (base + 4) * 8 then bytes := 8;
+  if pos + width > (base + 8) * 8 then
+    Error('bitpacked record: a field of ' + AIntToStr(width) + ' bits at bit ' + AIntToStr(pos) +
+          ' spans more than 8 bytes, which is not supported');
+  shift := pos - base * 8;
+  PlaceBitField := base;
+end;
+
+procedure FitBitUnits(ci, size: Integer);
+{ no access unit may reach past the end of the finished record when it can start
+  earlier. (A 3-byte record with a field over all 3 bytes keeps a 4-byte unit.) }
+var i, d: Integer;
+begin
+  for i := UClsFBase[ci] to UClsFBase[ci] + UClsFCount[ci] - 1 do
+    if UFldBitWidth[i] > 0 then
+    begin
+      d := UFldOff_[i] + UFldBitBytes[i] - size;
+      if d > UFldOff_[i] then d := UFldOff_[i];
+      if d > 0 then
+        if UFldBitShift[i] + d * 8 + UFldBitWidth[i] <= UFldBitBytes[i] * 8 then
+        begin
+          UFldOff_[i] := UFldOff_[i] - d;
+          UFldBitShift[i] := UFldBitShift[i] + d * 8;
+        end;
+    end;
+end;
+
+function PackedFieldBits(k: Integer): Integer;
+{ tokens at k: `( v . f . g )`: the width of a bit-packed field, else 0 }
+var sym, rec, fi: Integer; nm: AnsiString;
+begin
+  PackedFieldBits := 0;
+  if (k + 4 >= TokCount) or (Tokens[k].Kind <> tkLParen) or (Tokens[k + 1].Kind <> tkIdent) then Exit;
+  sym := FindSym(GetTokenStr(k + 1));
+  if sym < 0 then Exit;
+  if Syms[sym].TypeKind <> tyRecord then Exit;
+  rec := Syms[sym].RecName;
+  k := k + 2;
+  fi := -1;
+  while (k + 1 < TokCount) and (Tokens[k].Kind = tkDot) and (Tokens[k + 1].Kind = tkIdent) do
+  begin
+    if rec < REC_UCLASS_BASE then Exit;
+    nm := GetTokenStr(k + 1);
+    fi := FindUField(rec - REC_UCLASS_BASE, nm);
+    if fi < 0 then Exit;
+    rec := UFldRec_[fi];
+    k := k + 2;
+  end;
+  if (fi >= 0) and (Tokens[k].Kind = tkRParen) then PackedFieldBits := UFldBitWidth[fi];
+end;

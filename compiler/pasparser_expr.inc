@@ -3859,13 +3859,9 @@ begin
         it throughout, which is how it got here -- after the unit-cycle fix it
         became the FIRST failure of most of the 207 units of that corpus.
 
-        THE ONE INPUT WHERE THE TWO WOULD DIVERGE IS UNREACHABLE TODAY: a
-        `bitpacked` field, where fpc says 2 for `a: 0..3` while SizeOf-times-8
-        would say 8 or 32. pxx has no `bitpacked` at all -- `type T = bitpacked
-        record` is `unknown type: bitpacked` -- so no wrong answer is reachable
-        from any program pxx compiles. WHOEVER LANDS `bitpacked` OWNS THIS LINE:
-        this desugar becomes wrong the day that type exists, and nothing else
-        will say so. }
+        THE ONE INPUT WHERE THE TWO DIVERGE is a field of a `bitpacked`
+        record, where fpc says 2 for `a: 0..3`: PackedFieldBits answers those
+        before the desugar. }
       { `Unaligned(x)` IS `x`, and this is a PASSTHROUGH rather than a routine.
         FPC's in_unaligned_x (compinnr.pas:77) yields its argument unchanged and
         only relaxes the compiler's alignment assumption about the access.
@@ -3907,6 +3903,15 @@ begin
       begin
         szBitScale := 8;
         name := 'sizeof';
+        { `BitSizeOf(r.f)` of a bit-packed field is its width }
+        i := PackedFieldBits(TokPos);
+        if i > 0 then
+        begin
+          while CurTok.Kind <> tkRParen do Next;
+          Next;
+          EmitSizeOfResult(i, 1);
+          Exit;
+        end;
       end;
       if CaseEqual(name, 'sizeof') and ((szBitScale = 8) or not OwnRoutineHidesIntrinsic(name, qUnit)) then
       begin
