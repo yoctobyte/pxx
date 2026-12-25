@@ -1170,8 +1170,12 @@ function CxiScope(s: Integer): Integer; forward;
 
 function CxiNodeFresh(n: Integer): Integer; forward;
 
+{ the template parameters an array bound being copied may name
+  (CxtArrayBound, CxiTParam), else -1 }
+var CxiBoundParams: Integer = -1;
+
 function CxtArrayBound(t: Integer): Integer;
-var a, e: Integer;
+var a, e, sb: Integer;
 begin
   Result := CtTN[t];
   if Result > -2 then Exit;
@@ -1188,8 +1192,11 @@ begin
       ...})]) of U<char, Big> and of U<short> was one node, and both
       instances, and llvm json::Value's storage, took the size of
       whichever was evaluated with the arguments bound last }
+    sb := CxiBoundParams;
+    CxiBoundParams := CxtCtxParams[CxtCtxN - 1];
     if CxiInBody = 0 then e := CxiNodeFresh(-2 - Result)
     else e := CxiNode(-2 - Result);
+    CxiBoundParams := sb;
     if e >= 0 then Result := -2 - e;
   end;
 end;
@@ -5639,9 +5646,19 @@ begin
     class (CxiBaseScope): CxiCurScope is then the global scope }
   sc := CxiBaseScope;
   if sc < 0 then sc := CxiCurScope;
-  if sc < 0 then Exit;
-  d := CtLookup(sc, name);
+  d := -1;
+  if sc >= 0 then d := CtLookup(sc, name);
   if (d >= 0) and ((CtDKind[d] = cdkTValueParm) or (CtDKind[d] = cdkTTypeParm)) then Result := d;
+  { an array bound copied while a class is instantiated
+    (CxiBoundParams, CxtArrayBound): its nodes have no scope, and
+    CxiCurScope is wherever the instantiation was asked for. Nothing
+    found from there: the parameter of that name of the template being
+    instantiated. SmallVectorStorage<pair<..>, N>'s `N * sizeof (T)`,
+    cloned while std::pair's noexcept was evaluated, kept the name N
+    (llvm Evaluator.cpp, Attributor.h) }
+  if (d < 0) and (CxiBoundParams >= 0) then
+    for sc := 0 to CtListLen(CxiBoundParams) - 1 do
+      if CtDName[CtListAt(CxiBoundParams, sc)] = name then begin Result := CtListAt(CxiBoundParams, sc); Exit; end;
 end;
 
 { the length of the pack expression n expands, -1 for none }

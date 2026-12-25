@@ -147,3 +147,31 @@ the trace above found). The same root fails Attributor.h's
 `sizeof (PotentialLLVMValuesState)` (bug-cxx17-llvm-attributor-pair-member-type-stays-a-template-id):
 with llvm's SmallVector the bound folds differently and the error is "cannot
 lay out SmallVectorTemplateCommon" instead.
+
+## First layer fixed (claude-cxx, 2026-12-25 night)
+
+Traced: CxtArrayBound copies the bound with CxiNodeFresh under the right
+context (SV's T and N on top), but CxiTParam looks the name up from
+CxiCurScope: the bound's nodes have no scope (CtNScope -1) and
+CxiCurScope is whatever scope asked for the instantiation (here inside
+std::pair's noexcept), so N was not found and the copy kept the name.
+Fix: while CxtArrayBound copies a bound, a name the scope lookup finds
+nothing for is the top context's template parameter of that name
+(CxiBoundParams). The nine-line repro passes (test
+cpp17/an_array_bound_cloned_under_a_noexcept_names_its_own_template_parameters).
+
+Not fixed yet, the next layer: Evaluator.cpp now stops at SmallVector.h:444
+("no viable function for a call to mallocForGrow"), Attributor.cpp at
+4167 (cannot lay out SmallVectorTemplateCommon), GlobalOpt.cpp crashes
+(rc -11) after a false static assertion (stl_vector.h:470, "std::vector
+must have a non-const, non-volatile value_type"). The llvm-free model for
+the next layer adds a base sized by its argument:
+
+    template <class Size_T> struct VB { void *B; Size_T Size = 0, Cap = 0; };
+    template <class T> using SzT = std::conditional_t<sizeof(T) < 4, unsigned long, unsigned>;
+    template <class T> struct VC : VB<SzT<T>> { T *data() { return (T *)this->B; } };
+    template <class T, unsigned N> struct SV : VC<T> { alignas(T) char Inl[N * sizeof(T)]; };
+
+with the repro's PVS / W / X over std::pair<VAC, VS> (scratchpad
+att2/m1.cpp): "cannot lay out class VC, which has bases". VC's base is
+built while sizeof (pair) does not fold, and is not built again.
