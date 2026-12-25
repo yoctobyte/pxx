@@ -49,4 +49,4 @@ that name and has typed parameters or `*args`, raises AttributeError;
 `getattr(c, "add")(n, 5)` works.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 0f4e189b19.
