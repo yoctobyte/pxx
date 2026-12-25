@@ -7129,6 +7129,9 @@ var
     MAX_UNIT_ALIASES so the bound is named in one place. }
   UnitAliasName : array[0..MAX_UNIT_ALIASES-1] of Integer;
   UnitAliasReal : array[0..MAX_UNIT_ALIASES-1] of Integer;
+  { 0: every module sees the row. Else the CurrentUnitIdx + 2 of the only one
+    that does: `from . import json` in a package that has a json.py. }
+  UnitAliasFor  : array[0..MAX_UNIT_ALIASES-1] of Integer;
   UnitAliasCount : Integer;
   { Multidim `SetLength(a, d1, d2, ...)` scratch: the parsed size-expr AST nodes
     for one SetLength call (not nested, so a single shared buffer is safe). }

@@ -13,14 +13,15 @@ def dump(cc, f, flag):
         if l.startswith("PXXDBG a.ir "):
             name = l[12:]
             cur = []
-            procs.setdefault(re.sub(r"\$\d+", "$", name), []).append(cur)
+            procs.setdefault(re.sub(r"\$\d+|\d{3,}", "$", name), []).append(cur)
         elif re.match(r"\d+: ", l) and name:
             k = l.split(" ", 2)[1]
             m = re.search(r"\[(.*)\]$", l)
             t = re.sub(r"\$\d+|_\d+$", "", m.group(1)) if m else ""
+            t = re.sub(r"\d{3,}", "", t)
             t = re.sub(r"^sym=(__\w*)?$", "sym=", t)
             b = re.search(r"b=(\S+) c=(\S+) ival=(\S+) tk=(\S+)", l)
-            if k in ("call_ind", "var_binop"): cur.append((k, b.group(1), b.group(4)))
+            if k in ("call_ind", "var_binop", "set_lit", "set_binop"): cur.append((k, b.group(1), b.group(4)))
             elif k in ("const_str", "const_data", "proc_addr", "classref", "load_vmt", "virtual_call", "zero_sym", "lea", "load_sym", "store_sym", "const_set", "const_float"):
                 cur.append((k, b.group(4) if b else "", t))
             else:

@@ -1,0 +1,5 @@
+mine
+mine
+KEY_ESCAPE = 27 27
+[1] ('MINE', '[1]', 'mine') (3, 3) mine mine 1 str
+('{}', 'MINE')

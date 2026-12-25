@@ -5,7 +5,7 @@ track: N
 prio: 30
 type: bug
 blocked-by: []
-status: open
+status: done
 created: 2026-09-10
 found: 2026-09-10
 found-by: frank-user, from neo-dd's zlib question
@@ -490,3 +490,15 @@ Compiler `f94c2a7e2396d2be`, pxx HEAD `a852664bb`. Oracle: CPython 3.14.4. Re-me
 2. **The host-C-header fallthrough** is NOT this ticket's: [[bug-n-a-bare-nilpy-import-falls-through-to-a-host-c-header-of-the-same-name-and-says-nothing]], p35, open. The compiler's own comment at `PyRtlUnitServesPython` routes it there too.
 
 **RE-RANKED 85 -> 30, AND THE REASON IS THE SAME MECHANISM I SPENT THE DAY ON.** The 85 was set when arm 1 was a wall on the top-ranked target. **Arm 1 was fixed 2026-09-11 and arm 2's deliverable landed in `80d71d782`; nobody re-ranked, so the number outlived both arms** and sat at the top of Track N pointing at two traps with measured-zero populations. This is a third field in one day where partial closure left a mechanical record true-looking and stale — after a `blocked-by` edge on the lekkerzeilen umbrella and an inherited `effective_prio` (`d4ce89f5a`). **The summary here was exemplary throughout and did not prevent it**, exactly as in those two: the summary is what READERS read, and `prio:` is what the RANKER reads.
+
+## Fixed 2026-12-25
+
+commit PENDING-COMMIT. A package's own `json.py` (types.py, platform.py) took the
+library's name once any other file imported the library's module: "no member
+dumps came of the qualifier json". `from . import json` and `from .json import f`
+now give the unit the package's name (`pkg_json`, PyRelQualify), and the word
+`json` is that module's alone (UnitAliasFor). The precedence trap has its guard
+(tools/mimic_shadow_check.py); the routine-level hazard has had no case.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

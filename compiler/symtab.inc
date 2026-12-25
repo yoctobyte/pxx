@@ -7132,6 +7132,30 @@ begin
   Result := -1;
 end;
 
+function UnitAliasRow(const lo: AnsiString): Integer;
+{ The newest alias row `lo` that the module being parsed sees, its own first; -1 }
+var i, any: Integer;
+begin
+  any := -1;
+  for i := UnitAliasCount - 1 downto 0 do
+    if ((UnitAliasFor[i] = CurrentUnitIdx + 2) or ((UnitAliasFor[i] = 0) and (any < 0))) and
+       (Strs[UnitAliasName[i]].Text = lo) then
+    begin
+      if UnitAliasFor[i] <> 0 then begin Result := i; Exit; end;
+      any := i;
+    end;
+  Result := any;
+end;
+
+procedure UnitAliasRollback(n: Integer);
+begin
+  while UnitAliasCount > n do
+  begin
+    Dec(UnitAliasCount);
+    UnitAliasFor[UnitAliasCount] := 0;
+  end;
+end;
+
 function FindUnitOrAlias(const name: AnsiString): Integer;
 { Like FindCompiledUnit, but also resolves a `uses .. as alias` name to the REAL
   unit's Strs[] index (symbols are tagged with that index, so the qualifier must
@@ -7161,8 +7185,7 @@ begin
   j := 0;
   while j < UnitAliasCount do
   begin
-    i := UnitAliasCount - 1;
-    while (i >= 0) and (Strs[UnitAliasName[i]].Text <> lo) do Dec(i);
+    i := UnitAliasRow(lo);
     if i < 0 then Break;
     Result := UnitAliasReal[i];
     lo := Strs[Result].Text;

@@ -6352,6 +6352,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_modules_of_a_package_named_as_library_modules.npy $(TESTTMP)/test_nilpy_b68_126
+	$(TESTTMP)/test_nilpy_b68_126 | diff -u test/test_nilpy_modules_of_a_package_named_as_library_modules.expected -
 	./$(COMPILER) test/test_nilpy_more_classes_with_a_method_than_a_call_has_arms.npy $(TESTTMP)/test_nilpy_b67_526
 	$(TESTTMP)/test_nilpy_b67_526 | diff -u test/test_nilpy_more_classes_with_a_method_than_a_call_has_arms.expected -
 	./$(COMPILER) test/test_nilpy_an_iterator_nobody_typed_is_used_once.npy $(TESTTMP)/test_nilpy_b67_426

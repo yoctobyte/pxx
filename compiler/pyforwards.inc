@@ -516,3 +516,4 @@ function PySubIsCollBase(const nm: AnsiString): Boolean; forward;
 function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;
 function ElfRtFileExists(const path: AnsiString): Boolean; forward;   { real body in elfreader.inc }
+function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean; forward;

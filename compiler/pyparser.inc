@@ -18415,7 +18415,8 @@ begin
     i := 0;
     while i < UnitAliasCount do
     begin
-      if Strs[UnitAliasName[i]].Text = cur then
+      if (Strs[UnitAliasName[i]].Text = cur) and
+         ((UnitAliasFor[i] = 0) and (UnitAliasFor[UnitAliasRow(cur)] = 0) or (i = UnitAliasRow(cur))) then
       begin
         cur := Strs[UnitAliasReal[i]].Text;
         moved := True;
@@ -32305,6 +32306,16 @@ begin
     end;
 end;
 
+function PyNameOfALibModule(const lo: AnsiString): Boolean;
+{ Does the library serve a Python module of this name? }
+var cdir, bdir, rtldir, lcldir, asmdir: AnsiString;
+begin
+  Result := PyRtlUnitServesPython(lo) or PyImportRootHasNoBackingUnit(lo);
+  if Result then Exit;
+  ResolveToolchainDirs(cdir, bdir, rtldir, lcldir, asmdir);
+  Result := PyMimicShimExists(lo, rtldir, lcldir);
+end;
+
 procedure PyAddImportUnitAlias(const aliasName, realKey: AnsiString);
 { Bind the Python name `aliasName` to the unit `realKey` names, through the
   unit-alias table. The target is stored RESOLVED: whatever unit realKey
@@ -32329,6 +32340,8 @@ begin
   begin
     UnitAliasName[UnitAliasCount] := aStrIdx;
     UnitAliasReal[UnitAliasCount] := realStrIdx;
+    { `json` for something else than the library's stays this module's word }
+    if PyNameOfALibModule(LowerCase(aliasName)) then UnitAliasFor[UnitAliasCount] := CurrentUnitIdx + 2;
     Inc(UnitAliasCount);
   end;
 end;
@@ -32354,6 +32367,30 @@ begin
   fd := sysopen(path, 0);
   Result := fd >= 0;
   if Result then sysclose(fd);
+end;
+
+{ `from .json import f` and `from . import json` in the package pkg: a module of
+  the library has the name, and one unit may have it. The package's goes by
+  `..pkg.json`, unit pkg_json. }
+procedure PyRelQualify(var impName, impRoot: AnsiString; var impLevel: Integer);
+var dir: AnsiString; i: Integer;
+begin
+  if impLevel < 1 then Exit;
+  for i := 1 to Length(impName) do if impName[i] = '.' then Exit;
+  if not PyNameOfALibModule(LowerCase(impName)) then Exit;
+  dir := PyRelativeDir(CurUnitDir, impLevel);
+  if Length(dir) < 2 then Exit;
+  if not (PySourceExists(dir + impName + '.py') or PySourceExists(dir + impName + '.npy') or
+          PySourceExists(dir + impName + '/__init__.py') or PySourceExists(dir + impName + '/__init__.npy')) then Exit;
+  dir := Copy(dir, 1, Length(dir) - 1);
+  i := Length(dir);
+  while (i > 0) and (dir[i] <> '/') do Dec(i);
+  dir := Copy(dir, i + 1, Length(dir) - i);
+  if (dir = '.') or (dir = '..') or (dir = '') then Exit;
+  PyDottedImport := dir + '.' + impName;
+  impName := PyDottedMangled(PyDottedImport);
+  impRoot := dir;
+  Inc(impLevel);
 end;
 
 { `from . import NAME` has TWO readings in Python and this frontend knew one.
@@ -32442,18 +32479,22 @@ end;
   continued in Python, and a trailing comma is legal inside the brackets and
   leaves us on ')' rather than on an identifier. }
 procedure PyParseRelImportNames(impLevel: Integer);
-var impAlias: AnsiString; impParen: Boolean;
+var impAlias, impKey, root: AnsiString; impParen: Boolean; level: Integer;
 begin
   Next;                                { past `import` }
   impParen := Eat(tkLParen);
   if impParen then PySkipNewlines;
   while CurTok.Kind = tkIdent do
   begin
-    PyRelativeLevel := impLevel;
     impAlias := CurTok.SVal;
-    PyParseImportUnit(impAlias);
+    impKey := impAlias;
+    level := impLevel;
+    PyRelQualify(impKey, root, level);
+    PyRelativeLevel := level;
+    PyParseImportUnit(impKey);
     Next;
-    PyBindImportUnitAlias(impAlias);
+    if not PyBindImportUnitAlias(impKey) then
+      if impKey <> impAlias then PyAddImportUnitAlias(impAlias, impKey);
     if impParen then PySkipNewlines;
     if not Eat(tkComma) then Break;
     if impParen then PySkipNewlines;
@@ -34118,7 +34159,7 @@ begin
       nothing. One rollback says the true thing once: the block is not being
       compiled, so nothing it registered survives it.
       bug-n-a-dead-guarded-import-arm-still-binds-its-unit-alias }
-    UnitAliasCount := savedAliases;
+    UnitAliasRollback(savedAliases);
     PySkipRestOfBlock;
     Expect(tkDedent, 'dedent');
     PySkipNewlines;
@@ -44191,7 +44232,7 @@ begin
       if SoftUnitMissed then
       begin
         SoftUnitMissed := False;
-        UnitAliasCount := impSavedAliases;
+        UnitAliasRollback(impSavedAliases);
         PyHoistHead := impSavedHoist;
         if Pos('|' + impMod + ':' + AIntToStr(impLine) + '|', PyImportMissWarned) = 0 then
         begin
@@ -61501,6 +61542,7 @@ begin
       if CurTok.Kind <> tkIdent then
         Error('Nil Python: expected a module name after from');
       impName := PyConsumeDottedModule(impRoot);
+      PyRelQualify(impName, impRoot, impLevel);
       if CurTok.Kind <> tkUses then
         Error('Nil Python: expected import after from ' + impName);
     end;
@@ -61765,6 +61807,7 @@ begin
         if CurTok.Kind <> tkIdent then
           Error('Nil Python: expected a module name after from');
         impName := PyConsumeDottedModule(impRoot);
+        PyRelQualify(impName, impRoot, impLevel);
         impDotted := PyDottedImport;
         if CurTok.Kind <> tkUses then
           Error('Nil Python: expected import after from ' + impName);
@@ -63172,7 +63215,7 @@ begin
         `if self.ssl is True:` is the shape. }
       if (tryAt < 0) and (defTop > 0) and SoftUnitMissed then
       begin
-        UnitAliasCount := savedAliases;
+        UnitAliasRollback(savedAliases);
         restEnd := TokPos - 1;
         rd := 0;
         while restEnd < MainProgramTokCount do
@@ -63220,7 +63263,7 @@ begin
           recorded one paragraph up. Patching the parser only is the mistake
           this comment exists to stop the next reader repeating.
           bug-n-a-dead-guarded-import-arm-still-binds-its-unit-alias }
-        UnitAliasCount := savedAliases;
+        UnitAliasRollback(savedAliases);
       end;
       SoftUnitResolve := savedSoft;
       SoftUnitMissed := savedMissed;

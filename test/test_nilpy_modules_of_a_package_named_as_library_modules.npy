@@ -1,0 +1,13 @@
+# modules of a package that are named as library modules
+import nilpy_libnames.sub2
+import json
+import platform
+import nilpy_libnames.sub, nilpy_libnames.sub3
+from nilpy_libnames import sub4
+from nilpy_libnames import json as j2
+import nilpy_libnames.json
+import types
+print(json.dumps([1]), nilpy_libnames.sub3.g(), sub4.k(), j2.A, nilpy_libnames.json.A, types.SimpleNamespace(a=1).a, type(platform.system()).__name__)
+def h(): return json.dumps({}), j2.dumps(1)
+print(h())
+
