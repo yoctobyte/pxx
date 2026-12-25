@@ -6512,9 +6512,14 @@ begin
   if (CtDKind[d] = cdkVar) or (CtDKind[d] = cdkEnumerator) then
   begin
     { a static member through an object: the object is evaluated, the member named }
+    { an enumerator's values are computed as for its name: `t.K` alone,
+      K never named otherwise, read an unset 0 (emit falls back to
+      CtDIVal when the object is no constant) }
+    if CtDKind[d] = cdkEnumerator then CxsEnumValues(CtDTarget[d]);
     CtNDecl[n] := d;
     CxsMarkUsed(d);
     CtNType[n] := CtNonRef(CtDType[d]);
+    if (CtDKind[d] = cdkEnumerator) and (CtNType[n] < 0) then CtNType[n] := CtTBuiltin[ctbInt];
     if CtDKind[d] = cdkVar then CtNCat[n] := ccLvalue else CtNCat[n] := ccPrvalue;
     Exit;
   end;

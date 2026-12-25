@@ -1024,6 +1024,18 @@ begin
       if CpIs('->') then CtNIVal[n] := 1;
       CpNext;
       CtNA[n] := e;
+      { `TLI.ReciprocalEstimate::Disabled` (llvm DAGCombiner): a qualifier
+        not visible from here, a member enum of the object's class, whose
+        enumerators are members of that class too: the name alone. Not
+        before a call, `::` or `<`, where a base named this way would
+        choose the function non-virtually }
+      if CpIsIdent and (CpPeek(1) = '::') and (CpPeekKind(2) = CXK_IDENT) and
+         (CpPeek(3) <> '::') and (CpPeek(3) <> '<') and (CpPeek(3) <> '(') and
+         (CpLookup(CpTok) < 0) then
+      begin
+        CpNext;
+        CpNext;
+      end;
       CpMemberCtx := True;
       last := CpParseIdExpr;   { member names may be qualified (`p->Base::f`) or templates }
       CpMemberCtx := False;
