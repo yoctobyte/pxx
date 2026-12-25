@@ -3361,7 +3361,7 @@ end;
 { qual: the declarator's qualifying scope (`C::f(` -- names in the
   parentheses are looked up in C first), or -1 }
 function CpParenStartsParams(qual: Integer): Boolean;
-var save, saveScope, k, ang, d: Integer; sp: TCpSpec; atStart, prevIdent: Boolean;
+var save, saveScope, k, ang, d, sq: Integer; sp: TCpSpec; atStart, prevIdent, seenEq: Boolean;
 begin
   save := CpP;
   saveScope := CpScope;
@@ -3416,10 +3416,23 @@ begin
     ang := 0;
     atStart := True;
     prevIdent := False;
+    sq := 0;
+    seenEq := False;
     { template argument lists (`<` right after a name) are skipped: a
       parameter `const X<V, false> &` holds a literal after a comma }
     while (k > 0) and (CpKind <> CXK_EOF) do
     begin
+      { a literal inside an element's own parentheses, before any default
+        argument and outside an array bound, is an argument, never a
+        declarator: llvm's `static cl::opt<std::string> StartAfterOpt
+        (StringRef (StartAfterOptName), cl::desc ("..."), ...)`
+        (TargetPassConfig.cpp), the first element alone a parameter }
+      if (k >= 2) and (ang = 0) and (sq = 0) and not seenEq and
+         ((CpKind = CXK_NUM) or (CpKind = CXK_STR) or (CpKind = CXK_CHR)) then
+      begin
+        Result := False;
+        Break;
+      end;
       if atStart and (k = 1) and (ang = 0) and ((CpKind = CXK_NUM) or (CpKind = CXK_STR) or (CpKind = CXK_CHR) or
          CpIs('true') or CpIs('false') or CpIs('nullptr') or CpIs('this') or CpIs('{')) then
       begin
@@ -3441,12 +3454,15 @@ begin
         end;
       end;
       atStart := False;
+      if CpIs('[') then Inc(sq)
+      else if CpIs(']') and (sq > 0) then Dec(sq);
+      if CpIs('=') and (ang = 0) then seenEq := True;
       if CpIs('(') or CpIs('[') or CpIs('{') then Inc(k)
       else if CpIs(')') or CpIs(']') or CpIs('}') then Dec(k)
       else if CpIs('<') and prevIdent then Inc(ang)
       else if CpIs('>') and (ang > 0) then Dec(ang)
       else if CpIs('>>') and (ang > 0) then begin Dec(ang); if ang > 0 then Dec(ang); end
-      else if (k = 1) and (ang = 0) and CpIs(',') then atStart := True;
+      else if (k = 1) and (ang = 0) and CpIs(',') then begin atStart := True; seenEq := False; end;
       prevIdent := CpIsIdent;
       CpNext;
     end;

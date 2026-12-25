@@ -589,7 +589,13 @@ begin
       if angle <= 0 then
       begin
         if (angle = 0) and (i + 1 < CxTokN) then
-          Result := (CxTokS[i + 1] = '(') or (CxTokS[i + 1] = '::');
+          Result := (CxTokS[i + 1] = '(') or (CxTokS[i + 1] = '::') or
+            { `obj.f<T>` named, not called (`members_if (DFG.IsRef<Use>,
+              DFG)`, llvm RDFLiveness.cpp): `a.f < b >` cannot end an
+              operand, so a closer after it makes it a template-id. Not
+              inside template arguments, whose own `>` this could be }
+            (CpMemberCtx and (CpNoGt = 0) and
+             ((CxTokS[i + 1] = ',') or (CxTokS[i + 1] = ')') or (CxTokS[i + 1] = ';') or (CxTokS[i + 1] = ']')));
         Exit;
       end;
     end;

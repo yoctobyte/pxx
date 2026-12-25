@@ -4300,9 +4300,66 @@ end;
   (`ForEach (list, internal::Delete<TestInfo>)`, googletest's
   ~TestSuite): the specialization, as a plain function's name is, so a
   deduced parameter takes its type ([temp.deduct.call]/6) }
+{ an object expression with nothing to evaluate: a name, `this`, or a
+  member of one (`DFG` inside a member function is this->DFG) }
+function CxsPlainObject(e: Integer): Boolean;
+var depth: Integer;
+begin
+  Result := False;
+  depth := 0;
+  while (e >= 0) and (depth < 16) do
+  begin
+    if (CtNKind[e] = cnkName) or (CtNKind[e] = cnkThis) then begin Result := True; Exit; end;
+    { `*this`, as an implicit member access has it }
+    if (CtNKind[e] = cnkUnary) and (CtNOp[e] = '*') and (CtNA[e] >= 0) and (CtNKind[CtNA[e]] = cnkThis) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if CtNKind[e] <> cnkMember then Exit;
+    if CtNA[e] < 0 then begin Result := True; Exit; end;
+    e := CtNA[e];
+    Inc(depth);
+  end;
+end;
+
 procedure CxsTemplateIdArg(k: Integer);
 var d, f, sp: Integer;
 begin
+  { `DFG.IsRef<NodeAttrs::Use>`, a static member function template named
+    through an object (llvm RDFLiveness.cpp's members_if): the static
+    function, as `DataFlowGraph::IsRef<...>` would be. Only through an
+    object with nothing to evaluate (CxsPlainObject) }
+  if (CtNKind[k] = cnkMember) and (CtNType[k] < 0) and (CtNTArgs[k] >= 0) and (CtNDecl[k] >= 0) and
+     CxsPlainObject(CtNA[k]) and (CtListLen(CtNList[k]) = 1) then
+  begin
+    d := CxsTarget(CtNDecl[k]);
+    if (d >= 0) and (CtDKind[d] = cdkTemplate) and not CxtIsVarTemplate(d) then
+    begin
+      f := CxsTmplFunc(d);
+      if (f >= 0) and not CxsIsNonStaticMember(f) then
+      begin
+        CtNKind[k] := cnkName;
+        CtNA[k] := -1;
+      end;
+    end;
+  end;
+  { ...and a static member function that is no template (`DFG.IsUse`):
+    the emitted member access looked for a data member IsUse }
+  if (CtNKind[k] = cnkMember) and (CtNTArgs[k] < 0) and (CtNDecl[k] >= 0) and
+     CxsPlainObject(CtNA[k]) and (CtListLen(CtNList[k]) <= 1) then
+  begin
+    d := CxsTarget(CtNDecl[k]);
+    if (d >= 0) and (CtDKind[d] = cdkFunc) and not CxsIsNonStaticMember(d) and
+       (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) then
+    begin
+      CtNKind[k] := cnkName;
+      CtNA[k] := -1;
+      CtNDecl[k] := d;
+      if CtNType[k] < 0 then CtNType[k] := CtDType[d];
+      Exit;
+    end;
+  end;
   if (CtNKind[k] <> cnkName) or (CtNType[k] >= 0) or (CtNTArgs[k] < 0) or (CtNDecl[k] < 0) then Exit;
   if CtListLen(CtNList[k]) <> 1 then Exit;
   d := CxsTarget(CtNDecl[k]);
@@ -7729,6 +7786,9 @@ begin
   cls := CxsClassOf(CtUnqual(t));
   if CtIsRef(t) then
   begin
+    { `extern char &LoopSimplifyID;` in a function body declares a
+      reference defined elsewhere (llvm LoopUtils.cpp) }
+    if (i < 0) and (d >= 0) and ((CtDFlags[d] and cdfExtern) <> 0) then Exit;
     if i < 0 then
     begin
       if (tok >= 0) and (CxtProbe = 0) then CpP := tok;
