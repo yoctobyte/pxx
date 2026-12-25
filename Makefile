@@ -6352,6 +6352,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_names_the_runtime_uses_too.npy $(TESTTMP)/test_nilpy_b66_126
+	$(TESTTMP)/test_nilpy_b66_126 | diff -u test/test_nilpy_names_the_runtime_uses_too.expected -
 	./$(COMPILER) test/test_nilpy_program_small_relational_store.npy $(TESTTMP)/test_nilpy_b65_326
 	$(TESTTMP)/test_nilpy_b65_326 | diff -u test/test_nilpy_program_small_relational_store.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_expression_for_a_callable_value.npy $(TESTTMP)/test_nilpy_b65_226

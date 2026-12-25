@@ -1,0 +1,10 @@
+my copy -1 -2 -3 -4 no -5 inc -7
+   42|ab   |3.142|ff 1,234,567 003.70  x  
+['a', 'b', 'c'] el HELLO x-y aZcaZc 2
+[3, 2, 1] {'a': 1, 2: (3, 4)} {1, 2} [1, 2, 1, 2] 2.57 3 43 15000000000.0 π 97
+1267650600228229401496703205376 -4 2 (3, 2) 0.3333333333333333 0xff 0b101 255 "a'b\n" 14285714285714285714
+{"a": [1, null, true, 2.5]} {'x': [1, 'y']} cd ab
+2025-03-01 global global g -99 -99 mine
+((1,), {'b': 2}) [2, 4] 7 ABC
+list index out of range
+invalid literal for int() with base 10: 'zz'

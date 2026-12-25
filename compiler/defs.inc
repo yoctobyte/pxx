@@ -144,6 +144,7 @@ const
     a full table does not fail loudly -- DefImplPark declines and the unit gets
     the pre-fix error back. }
   MAX_DEFERRED_IMPLS  = 512;
+  LAZY_UNIT_MAX       = 8;
   { The per-unit modes a deferred implementation replay must put back, indexed
     off slot * DEFIMPL_MODE_STRIDE. Booleans travel as 0/1. Named rather than
     numbered so a reader can see at the save site which slot is which; the
@@ -6936,6 +6937,23 @@ var
   { -1 for an item the source wrote at top level; the enclosing routine for one
     FlushPendingNestedProcs appended. Only the lift can produce a non -1 row. }
   DeclItemOwnerProc : array[0..MAX_DECL_ITEMS-1] of Integer;
+  { the plain routine an implementation item is, or -1; see LazyPark }
+  DeclItemProc      : array[0..MAX_DECL_ITEMS-1] of Integer;
+  PreScanProc       : Integer;
+  { ===== Bodies compiled on demand =====
+    A Nil Python program parses the whole runtime, and two thirds of its bodies
+    are dropped again as dead. Of the runtime units (LazyUnit) the plain
+    routines are parked at pass 2 and compiled at the end, once something that
+    was compiled names them. The state a body is parsed in is one per unit. }
+  LazyBodies        : Boolean;
+  LazyCount         : Integer;
+  LazyTok           : array of Integer;   { the first token of the routine }
+  LazyProc          : array of Integer;   { its Procs row; -1 once compiled }
+  LazyOfUnit        : array of Integer;   { its row in the four tables below }
+  LazyUnits         : Integer;
+  LazyUnitIdx       : array[0..LAZY_UNIT_MAX - 1] of Integer;
+  LazyUnitSrc       : array[0..LAZY_UNIT_MAX - 1] of AnsiString;
+  LazyUnitDir       : array[0..LAZY_UNIT_MAX - 1] of AnsiString;
   { The routine a lifted DeclItem was written inside, in force only while that
     item is being replayed and only until its own body sets CurProc. -1 means
     "no lift in progress", which is every other moment of the parse -- it is
@@ -7096,7 +7114,8 @@ var
   DefImplSrcBase    : array[0..MAX_DEFERRED_IMPLS - 1] of AnsiString;
   DefImplUnitDir    : array[0..MAX_DEFERRED_IMPLS - 1] of AnsiString;
   DefImplDone       : array[0..MAX_DEFERRED_IMPLS - 1] of Boolean;
-  DefImplMode       : array[0..MAX_DEFERRED_IMPLS * DEFIMPL_MODE_STRIDE - 1] of Integer;
+  { the rows past MAX_DEFERRED_IMPLS are the LazyUnits' }
+  DefImplMode       : array[0..(MAX_DEFERRED_IMPLS + LAZY_UNIT_MAX) * DEFIMPL_MODE_STRIDE - 1] of Integer;
   DefImplCount      : Integer;
   CurrentUnitIdx : Integer; { Strs[] name while parsing an imported unit, else -1 }
   { `uses 'name' as alias` table: a qualifier `alias.Sym` resolves to the real

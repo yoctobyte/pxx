@@ -2094,6 +2094,8 @@ begin
       else
       begin
         Inc(deadN); deadB := deadB + (b - a);
+        if PxxDbgEnabled('a.dead') then
+          writeln(StdErr, 'dead ', b - a, ' ', ProcUnitIdx[p], ' ', Procs[p].Name);
         if DceRangeHoldsStub(a, b) then
           DceReportLine('kept (holds a stub target): ' + Procs[p].Name)
         else

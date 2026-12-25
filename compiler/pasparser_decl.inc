@@ -12819,6 +12819,7 @@ begin
     DeclItemStart[DeclItemCount] := rtnStart;
     DeclItemEnd[DeclItemCount]   := rtnEnd;
     DeclItemOwnerProc[DeclItemCount] := PendNestRtnParent[r];
+    DeclItemProc[DeclItemCount] := -1;
     Inc(DeclItemCount);
     { the routine's own file, not whichever file was lexed last (see
       PendNestRtnSrcId) }

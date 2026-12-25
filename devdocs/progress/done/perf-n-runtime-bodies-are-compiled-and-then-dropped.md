@@ -4,7 +4,7 @@ title: Two thirds of the Nil Python runtime is compiled for every program and th
 track: N
 type: perf
 prio: 50
-status: backlog
+status: done
 owner:
 created: 2026-12-25
 found-by: pxx nilpy
@@ -27,3 +27,14 @@ Ideas, cheapest first:
 
 The dead-code pass itself was a quarter of the run and no longer is
 (DceRangesBefore, dce.inc).
+
+## Fixed
+
+commit PENDING-COMMIT. LazyPark / LazyDrain (pasparser_proc.inc): the plain
+routines of pylib, pyeval, promocore and pypal are parked and compiled at the end
+of the program, when something compiled names them. `print(1)`: 6.15 s to 4.1 s of
+CPU. PXXDBG=n.eager compiles them all, n.lazy names those compiled. Methods are
+still compiled always (about 200 dead bodies left).
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

@@ -6170,6 +6170,8 @@ function PyProgSym(const name: AnsiString): Integer;
 var si: Integer;
 begin
   si := FindSym(name);
+  { nor is MaxInt or another of Pascal's System constants a name of Python's }
+  if si < SysConstSymTop then si := -1;
   if (si >= 0) and (SymUnitIdx[si] <> -1) and (SymUnitIdx[si] <> CurrentUnitIdx) then si := -1;
   { ...and while a MODULE is compiled, the main program's GLOBALS are not its
     names either: Python gives a module no view of __main__. Before this, a
@@ -64055,7 +64057,7 @@ begin
 end;
 
 procedure ParsePyProgram;
-var mainNode, stmt, blockNode, jmpPatch, i, savedUnitIdx, tmark, stTok: Integer; needsBuiltin: Boolean;
+var lazyProc, lazySym: Integer; mainNode, stmt, blockNode, jmpPatch, i, savedUnitIdx, tmark, stTok: Integer; needsBuiltin: Boolean;
     pyHasExceptions: Boolean;
     dummyNames: array[0..3] of AnsiString;
     dummyTypes: array[0..3] of TTypeKind;
@@ -64199,8 +64201,13 @@ begin
     offered — measured, and it is why the pull sits above this line rather than
     beside the `Power` intercept that wants it. `Power` is still reachable:
     FindProcArityDouble scans the proc table, not the visible scope. }
+  { n.eager: compile every runtime body, to compare with }
+  LazyBodies := not EmitSharedMode and not PxxDbgEnabled('n.eager');
   ParseUsesUnitAmbient('pylib');
   ParseUsesUnitAmbient('pyeval');
+  LazyBodies := False;
+  lazyProc := ProcCount;
+  lazySym := SymCount;
   { Only NOW: the units above are ORDINARY PASCAL and their own div/mod must
     keep truncating semantics. Setting this at entry rewrote pylib's own
     `a div b` into a call to the helper being defined. }
@@ -64525,6 +64532,7 @@ begin
     are Pascal, and their Free and the handler's destructor dispatch through
     ROOT_VMT_DESTROY. Left unfilled, every builtin class kept a nil slot 0. }
   FillRootVMTSlotDefaults;
+  LazyDrain(lazyProc, lazySym);
   ApplyCallFixups;
 {$IFDEF PXX_SCANCOUNT}
   WriteLn(StdErr, 'pxx-scancount: tokens=', MainProgramTokCount,

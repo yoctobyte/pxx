@@ -3242,7 +3242,11 @@ begin
       with no crash and no diagnostic anywhere near the cause.
       Ask a routine's convention after pass 2, as ValidateExports does.
       feature-p-a-pascal-library-unit-does-not-parse }
-    if preScanBody then PreScanSkipRoutineBody;
+    if preScanBody then
+    begin
+      if methOwnerCi < 0 then PreScanProc := procIdx;
+      PreScanSkipRoutineBody;
+    end;
     MethImplOwnerCi := savedMIO;
     Exit;
   end;
@@ -9335,6 +9339,42 @@ begin
         + ' section: it starts no declaration (a mistyped section header?)');
 end;
 
+{ Is item ii of unit uname's implementation parked, to be compiled by
+  LazyDrain if the program turns out to need it? A method is not: its class's
+  tables name it. Nor is what dce.inc looks up by its name. }
+function LazyPark(const uname: AnsiString; ii: Integer): Boolean;
+var p, n: Integer;
+begin
+  Result := False;
+  if not LazyBodies then Exit;
+  p := DeclItemProc[ii];
+  if (p < 0) or (DeclItemOwnerProc[ii] >= 0) then Exit;
+  if not (CaseEqual(uname, 'pylib') or CaseEqual(uname, 'pyeval') or
+          CaseEqual(uname, 'promocore') or CaseEqual(uname, 'pypal')) then Exit;
+  if CaseEqual(Procs[p].Name, 'PyCallKey1Lite') or CaseEqual(Procs[p].Name, 'pyvar_callv0Lite') then Exit;
+  if (LazyUnits = 0) or (LazyUnitIdx[LazyUnits - 1] <> CurrentUnitIdx) then
+  begin
+    if LazyUnits >= LAZY_UNIT_MAX - 1 then Exit;   { the last row is the drain's own }
+    LazyUnitIdx[LazyUnits] := CurrentUnitIdx;
+    LazyUnitSrc[LazyUnits] := CurSrcBaseName;
+    LazyUnitDir[LazyUnits] := CurUnitDir;
+    DefImplSaveModes(MAX_DEFERRED_IMPLS + LazyUnits);
+    Inc(LazyUnits);
+  end;
+  if LazyCount >= Length(LazyTok) then
+  begin
+    n := Length(LazyTok) * 2 + 1024;
+    SetLength(LazyTok, n);
+    SetLength(LazyProc, n);
+    SetLength(LazyOfUnit, n);
+  end;
+  LazyTok[LazyCount] := DeclItemStart[ii];
+  LazyProc[LazyCount] := p;
+  LazyOfUnit[LazyCount] := LazyUnits - 1;
+  Inc(LazyCount);
+  Result := True;
+end;
+
 function ParseUnitImplSection(const uname: AnsiString; pendPtrMark: Integer): Boolean;
 { A unit's IMPLEMENTATION section, from wherever CurTok stands to its `end.`
   (which it leaves unconsumed, for the caller to Expect).
@@ -9492,7 +9532,9 @@ begin
           if DeclItemCount >= MAX_DECL_ITEMS then Error('too many implementation declarations');
           DeclItemStart[DeclItemCount] := TokPos - 1;
           DeclItemOwnerProc[DeclItemCount] := -1;
+          PreScanProc := -1;
           ParseSubroutine;
+          DeclItemProc[DeclItemCount] := PreScanProc;
           if not GenericMethodBuffered then
           begin
             DeclItemEnd[DeclItemCount] := TokPos - 1;
@@ -9520,6 +9562,7 @@ begin
             if DeclItemCount >= MAX_DECL_ITEMS then Error('too many implementation declarations');
             DeclItemStart[DeclItemCount] := TokPos - 1;
             DeclItemOwnerProc[DeclItemCount] := -1;
+            DeclItemProc[DeclItemCount] := -1;
             ParseSubroutine;
             if not GenericMethodBuffered then
             begin
@@ -9602,6 +9645,7 @@ begin
   ii := savedBase;
   while ii < DeclItemCount do   { not a fixed `for`: a lifted nested routine appends fresh items mid-loop }
   begin
+    if LazyPark(uname, ii) then begin Inc(ii); Continue; end;
     TokPos := DeclItemStart[ii];
     LiftedScopeProc := DeclItemOwnerProc[ii];   { see the twin loop in ParseProgram }
     Next;
@@ -9738,6 +9782,146 @@ begin
       if not DefImplDone[k] then Exit;
     DefImplCount := 0;
   end;
+end;
+
+{ The parked row of a runtime routine, or -1 }
+function LazyRowOf(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to LazyCount - 1 do
+    if (LazyProc[i] >= 0) and CaseEqual(Procs[LazyProc[i]].Name, nm) then Result := i;
+end;
+
+{ Compile the parked bodies that something names: a call, or a routine whose
+  address is taken, and then what those bodies name. Rows firstProc.. of Procs
+  and firstSym.. of Syms are the program's own. The runtime was read before
+  them, so they lose their names here: a Python `def copy` is not what
+  `Copy(s, 1, 2)` in pylib means. }
+procedure LazyDrain(firstProc, firstSym: Integer);
+var
+  rowOf: array of Integer;
+  pName, sName: array of AnsiString;
+  mark, full0, full1: Integer; held: Boolean;
+  i, p, u, ii, calls, addrs, nProc, nSym, savedTokPos, savedUnitIdx, savedBase, savedP2Tok: Integer;
+  savedKind: TTokenKind; savedSVal: AnsiString; savedIVal: Int64; savedLine: Integer;
+  savedSrc, savedDir: AnsiString;
+  savedIface, savedImpl, savedExpr, savedProg, savedP2: Boolean;
+begin
+  if LazyCount = 0 then Exit;
+  nProc := ProcCount;
+  nSym := SymCount;
+  SetLength(rowOf, nProc);
+  for i := 0 to nProc - 1 do rowOf[i] := -1;
+  for i := 0 to LazyCount - 1 do rowOf[LazyProc[i]] := i;
+  SetLength(pName, nProc);
+  SetLength(sName, nSym);
+  for i := firstProc to nProc - 1 do begin pName[i] := Procs[i].Name; Procs[i].Name := ''; end;
+  for i := firstSym to nSym - 1 do begin sName[i] := Syms[i].Name; Syms[i].Name := ''; end;
+  savedTokPos := TokPos;
+  savedKind := CurTok.Kind;
+  savedSVal := CurTok.SVal;
+  savedIVal := CurTok.IVal;
+  savedLine := CurTok.Line;
+  savedUnitIdx := CurrentUnitIdx;
+  savedSrc := CurSrcBaseName;
+  savedDir := CurUnitDir;
+  savedIface := InInterface;
+  savedImpl := InUnitImpl;
+  savedExpr := PyExprMode;
+  savedProg := PyProgramMode;
+  savedP2 := Pass2Active;
+  savedP2Tok := Pass2BodyTok;
+  DefImplSaveModes(MAX_DEFERRED_IMPLS + LAZY_UNIT_MAX - 1);
+  InInterface := False;
+  InUnitImpl := True;
+  PyExprMode := False;
+  PyProgramMode := False;
+  Pass2Active := True;
+  mark := LazyRowOf('PyEvalDispatchMark');
+  full0 := LazyRowOf('PyCallKey1');
+  full1 := LazyRowOf('pyvar_callv0');
+  if mark >= 0 then mark := LazyProc[mark];
+  if full0 >= 0 then full0 := LazyProc[full0];
+  if full1 >= 0 then full1 := LazyProc[full1];
+  held := mark >= 0;
+  calls := 0;
+  addrs := 0;
+  while True do
+  begin
+    if calls < CallFixCount then begin p := CallFix[calls].ProcIdx; Inc(calls); end
+    else if addrs < ProcAddrFixCount then
+    begin
+      p := ProcAddrFix[addrs].ProcIdx;
+      Inc(addrs);
+      { DceCondRoots' rule: these two addresses are for callable values }
+      if held and ((p = full0) or (p = full1)) then Continue;
+    end
+    else if held and (rowOf[mark] < 0) then
+    begin
+      { one can be made: go over the addresses again }
+      held := False;
+      addrs := 0;
+      Continue;
+    end
+    else Break;
+    if (p < 0) or (p >= nProc) then Continue;
+    i := rowOf[p];
+    if i < 0 then Continue;
+    if PxxDbgEnabled('n.lazy') then writeln(StdErr, 'lazy: ', Procs[p].Name);
+    rowOf[p] := -1;
+    LazyProc[i] := -1;
+    u := LazyOfUnit[i];
+    CurrentUnitIdx := LazyUnitIdx[u];
+    CurSrcBaseName := LazyUnitSrc[u];
+    CurUnitDir := LazyUnitDir[u];
+    DefImplRestoreModes(MAX_DEFERRED_IMPLS + u);
+    { the routine, and those nested in it, which are appended as items }
+    savedBase := DeclItemCount;
+    TokPos := LazyTok[i];
+    Next;
+    ParseSubroutine;
+    ii := savedBase;
+    while ii < DeclItemCount do
+    begin
+      TokPos := DeclItemStart[ii];
+      LiftedScopeProc := DeclItemOwnerProc[ii];
+      Next;
+      ParseSubroutine;
+      LiftedScopeProc := -1;
+      Inc(ii);
+    end;
+    DeclItemCount := savedBase;
+  end;
+  { nothing makes one: the short forms take their place }
+  if held then
+    for i := 0 to ProcAddrFixCount - 1 do
+    begin
+      p := ProcAddrFix[i].ProcIdx;
+      if ((p <> full0) and (p <> full1)) or (rowOf[p] < 0) then Continue;
+      if p = full0 then ii := FindProc('PyCallKey1Lite') else ii := FindProc('pyvar_callv0Lite');
+      ProcAddrFix[i].ProcIdx := ii;
+      if DceReport then
+        writeln(StdErr, 'dce: re-aimed @', Procs[p].Name, ' at ', Procs[ii].Name, ' (no callable value is made)');
+    end;
+  DefImplRestoreModes(MAX_DEFERRED_IMPLS + LAZY_UNIT_MAX - 1);
+  Pass2Active := savedP2;
+  Pass2BodyTok := savedP2Tok;
+  PyProgramMode := savedProg;
+  PyExprMode := savedExpr;
+  InUnitImpl := savedImpl;
+  InInterface := savedIface;
+  CurUnitDir := savedDir;
+  CurSrcBaseName := savedSrc;
+  CurrentUnitIdx := savedUnitIdx;
+  TokPos := savedTokPos;
+  CurTok.Kind := savedKind;
+  CurTok.SVal := savedSVal;
+  CurTok.IVal := savedIVal;
+  CurTok.Line := savedLine;
+  for i := firstProc to nProc - 1 do Procs[i].Name := pName[i];
+  for i := firstSym to nSym - 1 do Syms[i].Name := sName[i];
+  LazyCount := 0;
 end;
 
 procedure ParseUnit;

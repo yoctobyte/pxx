@@ -1060,6 +1060,8 @@ end;
 procedure AdjustPass2Spans(atPos, delta: Integer);
 var k: Integer;
 begin
+  for k := 0 to LazyCount - 1 do
+    if LazyTok[k] >= atPos then LazyTok[k] := LazyTok[k] + delta;
   if not Pass2Active then Exit;
   for k := 0 to DeclItemCount - 1 do
   begin
