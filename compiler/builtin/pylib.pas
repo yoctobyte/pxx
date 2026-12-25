@@ -3826,6 +3826,7 @@ procedure pyfrozen_store(const name: AnsiString);
 function pymeth_of(const cls: Variant; const name: AnsiString): Variant;
 procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Variant);
 function pyfn_wraps(const w: Variant; const f: Variant): Variant;
+function pyhas_all(const v: Variant; const names: AnsiString): Boolean;   { isinstance(v, P) of a protocol: names, a space behind each }
 function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;
 procedure pydynattr_del_v(const v: Variant; const name: AnsiString);
 procedure pydynattr_del_raw(const v: Variant; const name: AnsiString);
@@ -9564,6 +9565,20 @@ begin
     contract is to answer what pydynattr_get_v resolves.
     bug-nilpy-getattr-dunder-not-supported }
   Result := PyUserObjGetattrTry(TObject(obj), name, dummy);
+end;
+
+function pyhas_all(const v: Variant; const names: AnsiString): Boolean;
+var i, at: Integer;
+begin
+  Result := False;
+  at := 1;
+  for i := 1 to Length(names) do
+    if names[i] = ' ' then
+    begin
+      if not pydynattr_has_any_v(v, Copy(names, at, i - at)) then Exit;
+      at := i + 1;
+    end;
+  Result := True;
 end;
 
 function pydynattr_has_v(const v: Variant; const name: AnsiString): Boolean;

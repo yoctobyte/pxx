@@ -1,0 +1,55 @@
+# a class of typing.Protocol in annotations and isinstance
+from typing import Protocol, runtime_checkable, TypeVar
+from abc import abstractmethod
+T = TypeVar("T")
+@runtime_checkable
+class Sz(Protocol):
+    def size(self) -> int: ...
+class Named(Sz, Protocol):
+    name: str
+    @abstractmethod
+    def title(self) -> str:
+        return "T:" + self.name
+class A:
+    name = "a"
+    def size(self): return 2
+    def title(self): return "at"
+class B(Named):
+    def __init__(self): self.name = "b"
+    def size(self) -> int: return 5
+    def title(self) -> str: return super().title() + "!"
+def tot(xs: list[Sz], *more: Sz, k: Sz | None = None, **kw: Sz) -> int:
+    return sum(x.size() for x in xs) + sum(m.size() for m in more) + (k.size() if k else 0) + sum(v.size() for v in kw.values())
+print(tot([A(), B()], A(), k=B(), z=A()), isinstance(A(), Sz), isinstance(3, Sz), isinstance(B(), Named))
+xs: dict[str, Named] = {"a": A(), "b": B()}
+print([xs[k].title() for k in sorted(xs)], {k: Sz for k in "a"}["a"] is Sz)
+import typing
+from typing import Protocol
+@typing.runtime_checkable
+class Cl(Protocol):
+    def close(self) -> None: ...
+class Q1:
+    def close(self): pass
+class R1:
+    pass
+r = R1()
+print([isinstance(o, Cl) for o in (Q1(), r, 3, "a", None)])
+r.close = lambda: 1
+print(isinstance(r, Cl))
+if isinstance(Q1(), Cl) and not isinstance([], Cl): print("y")
+
+class Sp2(Protocol):
+    def speak(self, n: int) -> str: ...
+class Dog2:
+    def speak(self, n): return "w" * n
+    def run(self): return 1
+x: Sp2 = Dog2()
+print(x.speak(1), x.run())
+class H2:
+    s: Sp2
+    def __init__(self, s: Sp2): self.s = s
+    def go(self): return self.s.speak(3)
+print(H2(Dog2()).go())
+def mk() -> Sp2: return Dog2()
+print(mk().speak(2), [q.speak(1) for q in [mk()]])
+

@@ -1,0 +1,26 @@
+# global x in a def, read by the module
+def set_it(v):
+    global state
+    state = v
+set_it(3)
+print(state)
+state2 = 1
+def g(y=1): return y
+print(g(y=4))
+def h():
+    global y
+    y = [1]
+h()
+y.append(2)
+print(y)
+for k in range(2): set_it(k)
+print(f"{state}")
+def outer():
+    x = 1
+    def inner():
+        nonlocal x; x += 1
+        global deep; deep = x
+        return x
+    return inner(), inner(), x
+print(outer(), deep)
+

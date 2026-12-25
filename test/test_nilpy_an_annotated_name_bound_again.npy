@@ -1,0 +1,23 @@
+# an annotated module name as target of an unpack or a loop
+c: dict[str, int] = {"a": 1}
+print(c)
+b, *c = 2, 3, 4
+print(b, c)
+d: dict[str, int] = {"a": 1}
+b, d = 2, [3, 4]
+print(b, d)
+e: list[int] = [1]
+for e in [[1], 2, "x"]: print(e)
+f: dict[str, int] = {}
+for b, *f in [[1, 2, 3]]: print(b, f)
+s: str = "a"
+(s, n) = 3, 4
+print(s, n)
+g: dict[str, int] = {}
+g["k"] = 1
+b, g["z"] = 5, 6
+print(g)
+h: list[int] = [1]
+try: h[4]
+except IndexError as h: print(h)
+

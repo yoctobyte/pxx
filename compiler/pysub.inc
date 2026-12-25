@@ -7084,8 +7084,8 @@ begin
   end;
 end;
 
-{ `global x` in a def, x read in another one, and no line of the module itself
-  binds it: `x = None; del x` before the module's first def gives the reader a
+{ `global x` in a def, x read in another one or by the module, and no line of
+  the module itself binds it: `x = None; del x` before the module's first def gives the reader a
   variable to name. }
 procedure PySubGlobalOnly(lo: Integer);
 var i, k, q, g, at, first: Integer; nm, seen: AnsiString; b: TPyTokBuf; asked, own: Boolean;
@@ -7133,7 +7133,11 @@ begin
                    (Tokens[at].Kind in [tkUses, tkFor]) or PyNcIs(at, 'from') or PyNcIs(at, 'with') or
                    PyNcIs(at, 'except') or PyNcIs(at, 'async') or PyNcIs(at, 'type') or
                    (Tokens[k - 1].Kind in [tkFunction, tkClass]) or
-                   (PySubTop(k, PySubLineEnd(k), tkAssign, '') > 0) then own := True;
+                   ((PySubTop(k, PySubLineEnd(k), tkAssign, '') > 0) and not (Tokens[at].Kind in [tkFunction, tkClass]) and
+                    (PySubTop(k, PySubLineEnd(k), tkAssign, '') = PySubTop(at, PySubLineEnd(k), tkAssign, ''))) then
+                  own := True
+                else if Tokens[at].Kind in [tkFunction, tkClass] then
+                else if Tokens[k + 1].Kind <> tkAssign then asked := True;
               end
               else if (Tokens[k - 1].Kind in [tkFunction, tkClass]) and (PySubOuter(k, lo) < 0) then own := True
               else if not PySubHasParam(g, nm) and not PySubSaysGlobal(g, nm, lo) and not Binds(g, nm) then asked := True;
@@ -9753,6 +9757,157 @@ begin
   end;
 end;
 
+{ `class Repo(Protocol):` names what an object can do, not what it is: any
+  class with the methods will do. So `r: Repo` and `-> Repo[User]` say Any. }
+procedure PySubProtocolAnns(lo: Integer);
+var i, k, c, d, n: Integer; names, w: AnsiString; hit, checked: Boolean; b: TPyTokBuf;
+    pNm, pMem: array of AnsiString;
+
+  function Members(at: Integer): AnsiString;
+  { the methods and annotated names in the body of the class at `at` }
+  var k, stop: Integer;
+  begin
+    Result := '';
+    stop := PyNcEnd(at);
+    for k := at + 3 to stop - 2 do
+      if PySubInClassBody(k, lo) and (PySubOuter(k, lo) = at) then
+      begin
+        if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) then
+          Result := Result + PyLexTokText(k + 1) + ' '
+        else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkColon) and PyNcLineStart(k, lo) then
+          Result := Result + PyLexTokText(k) + ' ';
+      end;
+  end;
+
+  function InAnnotation(k: Integer): Boolean;
+  { back over the brackets, commas and bars of a type to the `:` of a name or
+    the `->` of a def }
+  var d, j: Integer;
+  begin
+    Result := False;
+    d := 0;
+    j := k - 1;
+    while j > lo do
+    begin
+      case Tokens[j].Kind of
+        tkRBrack: Inc(d);
+        tkLBrack: if d > 0 then Dec(d)
+                  else if Tokens[j - 1].Kind <> tkIdent then Exit;
+        tkIdent, tkPipe, tkDot, tkNil: ;
+        tkComma: if d = 0 then
+                 begin
+                   { only inside a bracket of the type }
+                   c := j - 1;
+                   while (c > lo) and (Tokens[c].Kind in [tkIdent, tkPipe, tkDot, tkNil, tkComma, tkRBrack]) do Dec(c);
+                   if Tokens[c].Kind <> tkLBrack then Exit;
+                 end;
+        tkGt: begin Result := Tokens[j - 1].Kind = tkMinus; Exit; end;
+        tkColon:
+          begin
+            { a parameter, or a line that starts with the name annotated }
+            if Tokens[j - 1].Kind <> tkIdent then Exit;
+            if PyNcLineStart(j - 1, lo) then begin Result := not PyNcIs(j - 1, 'else') and not PyNcIs(j - 1, 'try'); Exit; end;
+            if (Tokens[j - 2].Kind = tkDot) and PyNcIs(j - 3, 'self') and PyNcLineStart(j - 3, lo) then
+              begin Result := True; Exit; end;
+            if not (Tokens[j - 2].Kind in [tkLParen, tkComma, tkStar]) then Exit;
+            c := j - 1;
+            while (c > lo) and not PyNcLineStart(c, lo) do Dec(c);
+            if PyNcIs(c, 'async') then Inc(c);
+            Result := Tokens[c].Kind = tkFunction;
+            Exit;
+          end;
+      else
+        Exit;
+      end;
+      Dec(j);
+    end;
+  end;
+
+  function IsinstanceAt(k: Integer): Boolean;
+  { the name at k closes an `isinstance(x, `: c is that token }
+  begin
+    c := k - 1;
+    Result := False;
+    while (c > lo) and not PyNcLineStart(c, lo) do
+    begin
+      Dec(c);
+      if PyNcIs(c, 'isinstance') and (Tokens[c + 1].Kind = tkLParen) and (Tokens[c - 1].Kind <> tkDot) and
+         (PySubClose(c + 1) = k + 1) then begin Result := True; Exit; end;
+    end;
+  end;
+
+begin
+  names := ':';
+  n := 0;
+  checked := False;
+  i := lo;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkAt) and PyNcLineStart(i, lo) then
+    begin
+      k := i + 1;
+      if PyNcIs(k, 'typing') and (Tokens[k + 1].Kind = tkDot) then Inc(k, 2);
+      if PyNcIs(k, 'runtime_checkable') and (Tokens[k + 1].Kind = tkNewline) then
+      begin
+        RemoveTokens(i, k + 2 - i);
+        checked := True;
+      end;
+    end;
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      c := PySubClose(i + 2);
+      hit := False;
+      for k := i + 3 to c - 1 do
+        if PyNcIs(k, 'Protocol') then hit := True;
+      if hit then
+      begin
+        names := names + PyLexTokText(i + 1) + ':';
+        w := Members(i);
+        for k := i + 3 to c - 1 do
+          for d := 0 to n - 1 do
+            if PyNcIs(k, pNm[d]) then w := w + pMem[d];
+        SetLength(pNm, n + 1);
+        SetLength(pMem, n + 1);
+        pNm[n] := PyLexTokText(i + 1);
+        pMem[n] := w;
+        Inc(n);
+      end;
+    end;
+    Inc(i);
+  end;
+  if names = ':' then Exit;
+  i := lo + 2;
+  while i < TokCount - 2 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) and
+       (Pos(':' + PyLexTokText(i) + ':', names) > 0) then
+      if checked and (Tokens[i + 1].Kind = tkRParen) and (Tokens[i - 1].Kind = tkComma) and IsinstanceAt(i) then
+      begin
+        { `isinstance(x, P)` asks for the members of P }
+        for d := 0 to n - 1 do
+          if pNm[d] = PyLexTokText(i) then w := pMem[d];
+        PyNcSetName(c, 'pyhas_all');
+        PyTbInit(b);
+        PyTbAdd(b, tkString, w, Tokens[i].Line);
+        RemoveTokens(i, 1);
+        PyTbInsert(i, b);
+      end
+      else if InAnnotation(i) then
+      begin
+        if Tokens[i + 1].Kind = tkLBrack then
+        begin
+          c := PySubClose(i + 1);
+          RemoveTokens(i + 1, c - i);
+        end;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'Any', Tokens[i].Line);
+        RemoveTokens(i, 1);
+        PyTbInsert(i, b);
+      end;
+    Inc(i);
+  end;
+end;
+
 { `K = TypeVar("K", bound=Hashable)`: all but the name is for a checker. }
 procedure PySubTypeVars(lo: Integer);
 var i, c: Integer;
@@ -9816,11 +9971,37 @@ begin
 end;
 
 { `TABLE: Dict[str, int] = {}` below a def that reads it: the parser meets the
-  name in the def first, and knows an unannotated one by then. }
+  name in the def first, and knows an unannotated one by then. And `c: Dict[..]
+  = {}` where the module binds c again as `b, *c = ..`, `for c in ..` or `as c`:
+  the name holds more than its annotation says. }
 procedure PySubLateAnns(lo: Integer);
 var i, k, e, d: Integer; nm: AnsiString; hit: Boolean;
+
+  function Unpacked(k: Integer): Boolean;
+  { is the name at k a target of an unpack, a loop or an `as`, at module level }
+  var at, stop, eq: Integer;
+  begin
+    Result := False;
+    if Tokens[k + 1].Kind in [tkLBrack, tkDot, tkLParen, tkColon] then Exit;
+    at := k;
+    while (at > lo) and not PyNcLineStart(at, lo) do Dec(at);
+    if Tokens[at].Kind in [tkFunction, tkClass, tkAt] then Exit;
+    stop := PySubLineEnd(k);
+    if PySubIsFor(at) then
+    begin
+      eq := PySubTop(at, stop, tkIn, '');
+      Result := (eq > k) and (PySubOuter(k, lo) < 0);
+      Exit;
+    end;
+    if PyNcIs(k - 1, 'as') then begin Result := PySubOuter(k, lo) < 0; Exit; end;
+    eq := PySubTop(at, stop, tkAssign, '');
+    if eq <= k then Exit;
+    if (PySubTop(at, eq, tkComma, '') < 0) and not (Tokens[at].Kind in [tkLParen, tkLBrack]) then Exit;
+    Result := PySubOuter(k, lo) < 0;
+  end;
+
 begin
-  i := lo + 1;
+  i := lo;
   while i < TokCount - 4 do
   begin
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and PyNcLineStart(i, lo) and
@@ -9843,6 +10024,12 @@ begin
         while (k < i) and not hit do
         begin
           if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then hit := PySubDefOf(k, lo) >= 0;
+          Inc(k);
+        end;
+        k := lo + 1;
+        while (k < TokCount - 1) and not hit do
+        begin
+          if (k <> i) and PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then hit := Unpacked(k);
           Inc(k);
         end;
         if hit then RemoveTokens(i + 1, e - i - 1);
@@ -10347,6 +10534,7 @@ begin
   PySubTypeAliases(lo);
   PySubTypeVars(lo);
   PySubAnnWrappers(lo);
+  PySubProtocolAnns(lo);
   PySubIsUnions(lo);
   PySubLateAnns(lo);
   PySubTypedDicts(lo);
