@@ -5977,6 +5977,13 @@ begin
   if protos <> '' then src := protos + src;
 end;
 
+function CPJoinLines(const s: AnsiString): AnsiString;
+var i: Integer;
+begin
+  Result := s;
+  for i := 1 to Length(Result) do if Result[i] = #10 then Result[i] := ' ';
+end;
+
 procedure CAddBitBuiltins(var src: AnsiString; hosted: Boolean);
 var fams: array[0..5] of AnsiString; f, w, k: Integer; nm, body, protos, bodies, lw: AnsiString;
     want: array[0..12] of Boolean; names: array[0..12] of AnsiString;
@@ -6007,7 +6014,7 @@ begin
   if CBuiltinSawPrefix('bswap64') then begin want[11] := True; want[12] := True; end;
   { hosted: crtl's declaration in the text means stdlib.h is in and its body
     is auto-pulled -- no copy (see the note above CAddFreestandingBuiltins) }
-  if hosted then
+  if hosted and not CPHeaderImport then   { an import never compiles stdlib.c's bodies }
     for k := 0 to 12 do
       if want[k] and (Pos('__pxx_builtin_' + names[k] + '(', src) > 0) then want[k] := False;
   protos := '';
@@ -6021,7 +6028,10 @@ begin
       bodies := bodies + 'static ' + body + #10;
     end;
   if protos = '' then Exit;
-  src := protos + src + #10 + bodies;
+  { a header import compiles a call as an import unless the body came first
+    bug-c-header-import-sdl-endian-bswap32-refused-as-dynamic-import }
+  if CPHeaderImport then src := CPJoinLines(protos + bodies) + src
+  else src := protos + src + #10 + bodies;
   nm := '';
 end;
 

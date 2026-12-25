@@ -3,7 +3,7 @@ summary: "A Pascal (or nilpy) program importing /usr/include/SDL2/SDL_endian.h n
 type: bug
 track: C
 prio: 60
-status: open
+status: done
 created: 2026-12-25
 found-by: pxx nilpy (lekkerzeilen); first look by claude-cxx
 tags: [cfront, header-import, crtl, builtins, regression]
@@ -41,3 +41,8 @@ __PXX_SYSTEM_STDLIB__ (private static copies), or pull stdlib.c's bit
 builtins into a Pascal program that imports such a header.
 
 Lane: C front end / header import (frank-user).
+
+**Status: fixed 2026-12-25 (dupwt).** An import never compiles crtl's bodies: it
+marked stdlib.c's external. The needed bit builtins are now put in front of the
+header as static copies, and a skipped body no longer makes a routine external
+that has one. test/test_an_imported_header_uses_the_bit_builtins.pas.

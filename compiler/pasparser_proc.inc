@@ -8527,7 +8527,10 @@ begin
           + 'so it cannot load the C source ' + path);
     startPos := 0;
 {$else}
+    CPHeaderImport := isCHeader;
     CPreprocess(UnitContent, GetFilePath(path));
+    CAddHostedBuiltins(UnitContent);
+    CPHeaderImport := False;
 
     { Append preprocessed tokens using C Lexer }
     startPos := CLexAppend(UnitContent);

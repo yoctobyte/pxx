@@ -234,6 +234,7 @@ end;
 {$include asmtext_xtensa.inc}
 {$include asmtext_wasm.inc}
 {$ifndef PXX_NO_CFRONT}procedure CPreprocess(var src: AnsiString; const baseDir: AnsiString); forward;{$endif}
+{$ifndef PXX_NO_CFRONT}procedure CAddHostedBuiltins(var src: AnsiString); forward;{$endif}
 procedure AddDefaultCIncludeDirs; forward;   { the C unit pull in pasparser_proc.inc needs it too }
 { ExpectCallRParen (pasparser_call.inc) absorbs an elided `array of const` tail,
   but the two routines that decide what such a vector IS live in

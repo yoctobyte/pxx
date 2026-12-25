@@ -8,6 +8,7 @@ AN_ADDR Left PyMakeIdent(sym)
 AN_ADDR Left RMakeIdent(symIdx)
 AN_ADDR Left a2
 AN_ADDR Left apNode
+AN_ADDR Left argAST
 AN_ADDR Left destNode
 AN_ADDR Left elemNode
 AN_ADDR Left fieldNode
@@ -381,6 +382,7 @@ AN_ARG Right valArg
 AN_ARG Right valNode
 AN_ARG Right vtArg2
 AN_ARRAY_CTOR Left -1
+AN_ARRAY_CTOR Left caArg1
 AN_ARRAY_CTOR Left faHead
 AN_ASM Left asmStart
 AN_ASM Left startOff
@@ -1096,6 +1098,7 @@ AN_DEREF Left a
 AN_DEREF Left a2
 AN_DEREF Left addrNode
 AN_DEREF Left c
+AN_DEREF Left caIdent
 AN_DEREF Left callCur
 AN_DEREF Left callNode
 AN_DEREF Left e

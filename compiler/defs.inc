@@ -9993,6 +9993,7 @@ var
     body needs to reach both, and this remembers the second one.
     bug-p-a-generic-template-body-resolves-its-symbols-at-the-specialization-site }
   SpecBodyHostUnitIdx : Integer;
+  CPHeaderImport : Boolean;   { CPreprocess works on a .h that a uses clause names }
   { The other half of the same scope. A class's own body is TWO ranges of
     source: the declaration, and the out-of-line method implementations. This
     one is the class ci while a `TOuter.Meth` header and body are being parsed

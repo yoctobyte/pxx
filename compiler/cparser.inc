@@ -27777,7 +27777,7 @@ begin
       CProcHasLocalDef[procIdx] := True;
       CHoistBlockScopeExterns;
     end
-    else
+    else if Procs[procIdx].BodyAddr < 0 then   { not one compiled already, a builtin's copy }
     begin
       ProcExternal[procIdx] := True;
       if CurrentCLibrary <> '' then ProcLibrary[procIdx] := InternStr(CurrentCLibrary)

@@ -2,7 +2,6 @@
 unit math;
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 interface
-uses math_ext;
 
 function Abs(x: Integer): Integer;
 function Abs(x: Int64): Int64;

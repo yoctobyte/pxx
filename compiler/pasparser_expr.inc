@@ -7581,8 +7581,13 @@ begin
         is exactly what the unit test excludes. Pascal parsing is untouched:
         NilPyUserCode is false there, so the gate stays `procIdx < 0`.
         bug-nilpy-uses-math-breaks-abs-on-a-float }
+      { ...and over lib/rtl/math's Abs, which exists for a target without the
+        helpers; FPC's Math has none, and an Int64 went through its Integer one
+        bug-p-abs-of-an-int64-is-cut-to-32-bits-when-math-is-visible }
       if (CaseEqual(name, 'Abs') or CaseEqual(name, 'Sqr')) and
          ((procIdx < 0) or
+          ((FindProc('__pxxAbsInt') >= 0) and (ProcUnitIdx[procIdx] >= 0) and
+           CaseEqual(UnitNameForDiag(ProcUnitIdx[procIdx]), 'math')) or
           (NilPyUserCode and (procIdx < ProcCount) and
            (ProcUnitIdx[procIdx] <> CurrentUnitIdx) and
            (ProcUnitIdx[procIdx] >= 0))) and

@@ -21700,6 +21700,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/c_abort_raises_sigabrt | diff test/c_abort_raises_sigabrt.expected -
 	./$(COMPILER) test/test_rows_and_elements_as_an_open_array.pas $(TESTTMP)/test_rows_and_elements_as_an_open_array26 > /dev/null
 	$(TESTTMP)/test_rows_and_elements_as_an_open_array26 | diff test/test_rows_and_elements_as_an_open_array.expected -
+	./$(COMPILER) test/test_an_imported_header_uses_the_bit_builtins.pas $(TESTTMP)/test_an_imported_header_uses_the_bit_builtins26 > /dev/null
+	$(TESTTMP)/test_an_imported_header_uses_the_bit_builtins26 | diff test/test_an_imported_header_uses_the_bit_builtins.expected -
+	./$(COMPILER) test/test_abs_with_math_in_the_uses_clause.pas $(TESTTMP)/test_abs_with_math_in_the_uses_clause26 > /dev/null
+	$(TESTTMP)/test_abs_with_math_in_the_uses_clause26 | diff test/test_abs_with_math_in_the_uses_clause.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
