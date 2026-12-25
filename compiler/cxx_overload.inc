@@ -1124,6 +1124,31 @@ end;
   do not fit. llvm Debuginfod's setResponse ({404u, "text/plain", "..."})
   was ambiguous between HTTPResponse {unsigned, const char *, StringRef}
   and StreamingHTTPResponse {unsigned, const char *, size_t, ...} }
+function CxoListFitsCtor(n, c: Integer): Boolean; forward;
+
+{ can braced list e initialize a parameter of type pt when pt is a scalar
+  (not a class, nor a reference to one): only with at most one element,
+  not itself braced, that converts ([dcl.init.list]/3.9). True for any
+  other pt, which the callers check their own way }
+function CxoListToScalarOk(e, pt: Integer): Boolean;
+var u, k, cnt: Integer; tmp: TCxoIcs;
+begin
+  Result := True;
+  if (e < 0) or (pt < 0) or (CtNKind[e] <> cnkInitList) then Exit;
+  u := CtUnqual(CtNonRef(pt));
+  if (u < 0) or not (CtTKind[u] in [ctkBuiltin, ctkPtr, ctkEnum, ctkMemPtr]) then Exit;
+  cnt := 0;
+  k := CtNKid[e];
+  while k >= 0 do begin Inc(cnt); k := CtNNext[k]; end;
+  if cnt > 1 then begin Result := False; Exit; end;
+  if cnt = 0 then Exit;
+  k := CtNKid[e];
+  if CtNKind[k] = cnkInitList then begin Result := False; Exit; end;
+  if CtNType[k] < 0 then Exit;
+  CxoIcs(CxoElemType(k), CtNCat[k], k, pt, True, tmp);
+  if tmp.Kind = cxcNone then Result := False;
+end;
+
 function CxoListFitsAggregate(n, c, cnt: Integer): Boolean;
 var f, e, ft, fc: Integer; tmp: TCxoIcs;
 begin
@@ -1149,6 +1174,12 @@ begin
       CxoIcs(CxoElemType(e), CtNCat[e], e, CtDType[f], True, tmp);
       if tmp.Kind = cxcNone then begin Result := False; Exit; end;
     end;
+    { a braced element for a member of a class with constructors: one of
+      them must take it. `A {{"x", v}}` with A { vector<PE> v; } was
+      viable from {"x", v}, which no vector constructor takes, and a call
+      to m (A &&) or m (vector<PE> &&) was ambiguous }
+    if (CtNKind[e] = cnkInitList) and (fc >= 0) and not CxoListFitsCtor(e, fc) then
+    begin Result := False; Exit; end;
     f := CtDNextInScope[f];
     e := CtNNext[e];
   end;
@@ -1278,6 +1309,22 @@ begin
                 if (CtNKind[e] <> cnkInitList) and (CtNType[e] >= 0) and (i < CtListLen(CxoParams(sp))) then begin
                   CxoIcs(CxoElemType(e), CtNCat[e], e, CtListAt(CxoParams(sp), i), True, tmp);
                   if tmp.Kind = cxcNone then ok := False;
+                end;
+                { a braced element to a parameter of a class with
+                  constructors: one of them takes it. optional's
+                  `template <U = T> optional (U &&)` took {{"cgscc", v}},
+                  U = vector<PipelineElement> from {"cgscc", v}, so
+                  `Pipeline = {{"cgscc", std::move (*Pipeline)}}` chose
+                  operator= (optional &&) and had no optional to build
+                  (llvm PassBuilder.cpp) }
+                if (CtNKind[e] = cnkInitList) and (i < CtListLen(CxoParams(sp))) then begin
+                  c0 := CxoClassOf(CtUnqual(CtNonRef(CtListAt(CxoParams(sp), i))));
+                  if (c0 >= 0) and CxsHasUserCtor(c0) and not CxoListFitsCtor(e, c0) then ok := False;
+                  { ...and to a scalar one, as a scalar takes a list:
+                    vector's (InputIt, InputIt), InputIt = const char *
+                    from "function", took {{"loop", v}} for its second
+                    (PassBuilder.cpp:2394) }
+                  if not CxoListToScalarOk(e, CtListAt(CxoParams(sp), i)) then ok := False;
                 end;
                 Inc(i); e := CtNNext[e];
               end;
