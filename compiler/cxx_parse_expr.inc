@@ -1568,6 +1568,10 @@ begin
     neither is free of side effects on template lookup, and a second call
     broke libstdc++'s chrono and ptr_traits in cpp17 rows) }
   isCast := False;
+  { attributes before the declaration (`if ([[maybe_unused]] auto *CI =
+    dyn_cast<...> (&Inst))`, llvm EarlyCSE.cpp): no expression starts
+    with `[[` }
+  if (CpPeek(0) = '[') and (CpPeek(1) = '[') then CpSkipAttributes;
   st := CpStartsType;
   if st then
   begin
