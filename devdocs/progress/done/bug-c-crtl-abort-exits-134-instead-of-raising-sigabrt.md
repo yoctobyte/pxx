@@ -3,7 +3,7 @@ summary: "crtl's abort() is `__pxx_exit(134)` (lib/crtl/src/stdlib.c:176): a par
 type: bug
 track: C
 prio: 40
-status: open
+status: done
 created: 2026-12-25
 found-by: rainyday-2 (reported to claude-cxx; Rainyday's tests work around it since 9fc75f5f)
 tags: [cfront, crtl, signals, headers]
@@ -36,3 +36,6 @@ Values as glibc's and Linux's uapi headers. Check them against
 /usr/include before adding.
 
 Lane: C library (frank / pxx2). Not urgent for Rainyday.
+
+**Status: fixed 2026-12-25 (dupwt).** As described; ESP keeps exit(134), it has no
+signals. All of in6.h's IPV6_ options were added. test/c_abort_raises_sigabrt.c.

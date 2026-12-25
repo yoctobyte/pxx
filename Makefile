@@ -21674,6 +21674,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_one_value_overloads_prefer_the_scalar26 | diff test/test_one_value_overloads_prefer_the_scalar.expected -
 	./$(COMPILER) test/test_length_of_arrays_of_pchar.pas $(TESTTMP)/test_length_of_arrays_of_pchar26 > /dev/null
 	$(TESTTMP)/test_length_of_arrays_of_pchar26 | diff test/test_length_of_arrays_of_pchar.expected -
+	./$(COMPILER) test/c_abort_raises_sigabrt.c $(TESTTMP)/c_abort_raises_sigabrt > /dev/null
+	$(TESTTMP)/c_abort_raises_sigabrt | diff test/c_abort_raises_sigabrt.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

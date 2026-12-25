@@ -309,6 +309,8 @@ typedef struct { Elf64_Word n_namesz, n_descsz, n_type; } Elf64_Nhdr;
 #define NT_FPREGSET 2
 #define NT_PRPSINFO 3
 #define NT_AUXV 6
+#define NT_SIGINFO 0x53494749   /* a siginfo_t */
+#define NT_FILE 0x46494c45      /* the mapped files */
 #define NT_GNU_ABI_TAG 1
 #define NT_GNU_HWCAP 2
 #define NT_GNU_BUILD_ID 3

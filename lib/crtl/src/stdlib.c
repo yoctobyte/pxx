@@ -24,6 +24,9 @@
 #include <malloc.h>
 #include <sys/wait.h>
 #include <sys/ioctl.h>
+#ifndef __PXX_PLATFORM_ESP__
+#include <signal.h>
+#endif
 
 extern void *__pxx_malloc(long n);
 extern void  __pxx_free(void *p);
@@ -173,7 +176,24 @@ int atexit(void (*func)(void)) { return __pxx_atexit(func); }
    continues with the rest and never repeats one. */
 void exit(int code)  { __pxx_atexit_run(); __pxx_exit(code); }
 void _Exit(int code) { __pxx_exit(code); }
-void abort(void)     { __pxx_exit(134); }   /* 128 + SIGABRT(6) */
+
+/* abort() dies of SIGABRT, as glibc does it: a handler runs first, and one that
+   returns does not save the process. It used to be exit(134), so waitpid saw a
+   normal exit and no handler ran.
+   bug-c-crtl-abort-exits-134-instead-of-raising-sigabrt */
+void abort(void) {
+#ifndef __PXX_PLATFORM_ESP__
+  sigset_t set;
+  sigemptyset(&set);
+  sigaddset(&set, SIGABRT);
+  sigprocmask(SIG_UNBLOCK, &set, 0);
+  raise(SIGABRT);
+  signal(SIGABRT, SIG_DFL);
+  sigprocmask(SIG_UNBLOCK, &set, 0);
+  raise(SIGABRT);
+#endif
+  __pxx_exit(134);   /* 128 + SIGABRT(6), where there are no signals */
+}
 
 /* ---- temporary files ------------------------------------------------------ */
 
