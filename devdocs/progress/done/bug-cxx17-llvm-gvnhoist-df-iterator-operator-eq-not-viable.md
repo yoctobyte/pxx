@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-gvnhoist-df-iterator-operator-eq-not-viable
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "llvm GVNHoist.cpp: no viable operator== inside df_iterator::operator== (DepthFirstIterator.h:170)"
@@ -93,3 +93,5 @@ df_iterator's injected type after CFG.h's explicit specialization. Next:
 print, at the df_iterator failure, which GraphTraits<BasicBlock *> decl
 the SetType argument came from, and whether the CFG.h specialization
 replaced the memo entry (CxtExplicitSpecOfType) for the instance key.
+
+Fixed in 9ed9309b4b (claude-cxx, 2026-12-26): an instance memo entry made before a class specialization was chained chooses again on its next hit (CtClassSpecEpoch / CxtSpecEpoch), and an explicit specialization takes the entry. GVNHoist.cpp compiles. No standalone test: the hand models pass without the fix too.
