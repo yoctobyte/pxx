@@ -105,6 +105,20 @@ var
   GasEvalSizing: Boolean;
   GasInData: Boolean;
   GasSecCount, GasCur, GasPrev: Integer;
+  { .pushsection/.popsection: the sections (current, previous, subsection)
+    to return to. Linux's headers push for every __ex_table, .altinstructions
+    and .discard entry. feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  GasPushCur, GasPushPrev: array of Integer;
+  GasPushSub: array of Int64;
+  GasPushN: Integer;
+  { the label differences read before they were known (GasProvFold), and the
+    labels' sections and values at the end of the previous pass }
+  GasPvP, GasPvM: array of Integer;
+  GasPvV: array of Int64;
+  GasPvN: Integer;
+  GasOldSec: array of Integer;
+  GasOldVal: array of Int64;
+  GasOldN: Integer;
   GasCode32: Boolean;
   { --target=i386: write an ELF32 EM_386 object with REL relocations (the
     addend stored in the section bytes, as gas --32 does), and start every
@@ -741,8 +755,43 @@ begin
   if GasExPos + 1 > Length(GasEx) then Result := #0 else Result := GasEx[GasExPos + 1];
 end;
 
-procedure GasNeedConst(p, m: Integer; const op: AnsiString);
+{ A difference of two labels that is not known yet where a constant is
+  needed: Linux's ALTERNATIVE pads the original code with
+  `.skip -(((744f-743f)-(741b-740b)) > 0) * ((744f-743f)-(741b-740b))`,
+  744f/743f being the replacement, later in .altinstr_replacement. It reads
+  as the difference the previous pass ended with (0 on the first), and is
+  recorded; GasAssemble runs the pass again until every recorded difference
+  is what the labels came to. Labels in two sections stay an error.
+  feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+function GasProvFold(var c: Int64; var p, m: Integer): Boolean;
+var v: Int64;
 begin
+  Result := False;
+  if (p < 0) or (m < 0) then Exit;
+  if (GasSymSec[p] >= 0) and (GasSymSec[m] >= 0) then
+  begin
+    if GasSymSec[p] <> GasSymSec[m] then Exit;
+    v := GasSymVal[p] - GasSymVal[m];
+  end
+  else if (p < GasOldN) and (m < GasOldN) and (GasOldSec[p] >= 0) and (GasOldSec[p] = GasOldSec[m]) then
+    v := GasOldVal[p] - GasOldVal[m]
+  else v := 0;
+  if GasPvN >= Length(GasPvP) then
+  begin
+    SetLength(GasPvP, 2 * GasPvN + 16);
+    SetLength(GasPvM, 2 * GasPvN + 16);
+    SetLength(GasPvV, 2 * GasPvN + 16);
+  end;
+  GasPvP[GasPvN] := p; GasPvM[GasPvN] := m; GasPvV[GasPvN] := v;
+  Inc(GasPvN);
+  c := c + v;
+  p := -1; m := -1;
+  Result := True;
+end;
+
+procedure GasNeedConst(var c: Int64; var p, m: Integer; const op: AnsiString);
+begin
+  if (p >= 0) and (m >= 0) and GasProvFold(c, p, m) then Exit;
   if (p >= 0) or (m >= 0) then
     GasError('operator ' + op + ' applied to a symbol''s address; only + and - may be');
 end;
@@ -898,11 +947,11 @@ begin
   if ch = '+' then begin Inc(GasExPos); GasExUnary(c, p, m); Exit; end;
   if ch = '~' then
   begin
-    Inc(GasExPos); GasExUnary(c, p, m); GasNeedConst(p, m, '~'); c := not c; Exit;
+    Inc(GasExPos); GasExUnary(c, p, m); GasNeedConst(c, p, m, '~'); c := not c; Exit;
   end;
   if ch = '!' then
   begin
-    Inc(GasExPos); GasExUnary(c, p, m); GasNeedConst(p, m, '!');
+    Inc(GasExPos); GasExUnary(c, p, m); GasNeedConst(c, p, m, '!');
     if c = 0 then c := 1 else c := 0;
     Exit;
   end;
@@ -920,7 +969,7 @@ begin
     begin
       Inc(GasExPos);
       GasExUnary(c2, p2, m2);
-      GasNeedConst(p, m, ch); GasNeedConst(p2, m2, ch);
+      GasNeedConst(c, p, m, ch); GasNeedConst(c2, p2, m2, ch);
       if ch = '*' then c := c * c2
       else
       begin
@@ -932,7 +981,7 @@ begin
     begin
       GasExPos := GasExPos + 2;
       GasExUnary(c2, p2, m2);
-      GasNeedConst(p, m, ch + ch2); GasNeedConst(p2, m2, ch + ch2);
+      GasNeedConst(c, p, m, ch + ch2); GasNeedConst(c2, p2, m2, ch + ch2);
       if ch = '<' then c := c shl Integer(c2)
       else if c >= 0 then c := c shr Integer(c2)
       else c := not ((not c) shr Integer(c2));   { gas shifts right arithmetically }
@@ -953,7 +1002,7 @@ begin
     begin
       Inc(GasExPos);
       GasExMul(c2, p2, m2);
-      GasNeedConst(p, m, ch); GasNeedConst(p2, m2, ch);
+      GasNeedConst(c, p, m, ch); GasNeedConst(c2, p2, m2, ch);
       if ch = '|' then c := c or c2
       else if ch = '&' then c := c and c2
       else if ch = '^' then c := c xor c2
@@ -1026,7 +1075,7 @@ begin
     if op = '' then Break;
     if (Length(op) = 2) then GasExPos := GasExPos + 2 else Inc(GasExPos);
     GasExAdd(c2, p2, m2);
-    GasNeedConst(p, m, op); GasNeedConst(p2, m2, op);
+    GasNeedConst(c, p, m, op); GasNeedConst(c2, p2, m2, op);
     if op = '==' then t := c = c2
     else if op = '!=' then t := c <> c2
     else if op = '<=' then t := c <= c2
@@ -1048,7 +1097,7 @@ begin
     begin
       GasExPos := GasExPos + 2;
       GasExCmp(c2, p2, m2);
-      GasNeedConst(p, m, ch + ch); GasNeedConst(p2, m2, ch + ch);
+      GasNeedConst(c, p, m, ch + ch); GasNeedConst(c2, p2, m2, ch + ch);
       if ch = '&' then c := Ord((c <> 0) and (c2 <> 0)) else c := Ord((c <> 0) or (c2 <> 0));
     end
     else Break;
@@ -1071,6 +1120,7 @@ function GasEvalConst(const s: AnsiString): Int64;
 var c: Int64; p, m: Integer;
 begin
   GasEval(s, c, p, m);
+  if (p >= 0) and (m >= 0) then GasProvFold(c, p, m);
   if (p >= 0) or (m >= 0) then GasError('a constant is needed here, not an address: ' + s);
   Result := c;
 end;
@@ -2757,23 +2807,55 @@ begin
     GasSwitchTo(dir, '', '', False);
     Exit;
   end;
-  if dir = '.section' then
+  if dir = '.popsection' then
   begin
+    if GasPushN = 0 then GasError('.popsection without .pushsection');
+    Dec(GasPushN);
+    GasSubClose;
+    GasCur := GasPushCur[GasPushN]; GasPrev := GasPushPrev[GasPushN];
+    GasSubOpen(GasPushSub[GasPushN]);
+    Exit;
+  end;
+  if (dir = '.section') or (dir = '.pushsection') then
+  begin
+    i := 1;
+    if dir = '.pushsection' then
+    begin
+      if GasPushN >= Length(GasPushCur) then
+      begin
+        SetLength(GasPushCur, GasPushN + 16);
+        SetLength(GasPushPrev, GasPushN + 16);
+        SetLength(GasPushSub, GasPushN + 16);
+      end;
+      GasPushCur[GasPushN] := GasCur; GasPushPrev[GasPushN] := GasPrev;
+      GasPushSub[GasPushN] := GasSubCur;
+      Inc(GasPushN);
+      { `.pushsection NAME, SUBSECTION, "flags"`: a number second }
+      if GasSplitCount(rest) >= 2 then
+      begin
+        b := GasTrim(GasSplitItem(rest, 1));
+        if (b <> '') and (b[1] >= '0') and (b[1] <= '9') then
+        begin
+          GasSubPending := GasEvalConst(b);
+          i := 2;
+        end;
+      end;
+    end;
     a := GasSplitItem(rest, 0);
     if (a <> '') and (a[1] = '"') then a := Copy(a, 2, Length(a) - 2);
     flags := ''; typ := ''; haveF := False;
-    if GasSplitCount(rest) >= 2 then
+    if GasSplitCount(rest) >= i + 1 then
     begin
-      b := GasSplitItem(rest, 1);
+      b := GasSplitItem(rest, i);
       if (Length(b) >= 2) and (b[1] = '"') then
       begin
         flags := Copy(b, 2, Length(b) - 2);
         haveF := True;
       end;
     end;
-    if GasSplitCount(rest) >= 3 then
+    if GasSplitCount(rest) >= i + 2 then
     begin
-      t := GasSplitItem(rest, 2);
+      t := GasSplitItem(rest, i + 1);
       if (t <> '') and ((t[1] = '@') or (t[1] = '%')) then typ := GasLower(Copy(t, 2, Length(t) - 1))
       else typ := GasLower(t);
     end;
@@ -3854,20 +3936,21 @@ begin
   GasSecCount := 0; GasSymCount := 0; GasNumCount := 0; GasFixCount := 0;
   GasMacCount := 0; GasMacCounter := 0; GasDepth := 0; GasCollect := 0;
   GasRelCount := 0; GasTmpCount := 0;
-  GasBrN := 0; GasBrGrew := False;
+  GasBrN := 0; GasBrGrew := False; GasPvN := 0;
   for i := 0 to GAS_SYM_HASH - 1 do GasSymHead[i] := -1;
   GasCode32 := GasElf32;
   GasCode16 := False;
   GasAddSec('.text', 1, 6);
   GasAddSec('.data', 1, 3);
   GasAddSec('.bss', 8, 3);
-  GasCur := 0; GasPrev := 0;
+  GasCur := 0; GasPrev := 0; GasPushN := 0;
 end;
 
 procedure GasAssemble(var src: AnsiString; const inPath, outPath, baseDir: AnsiString; useCpp: Boolean);
-var i, j: Integer;
+var i, j, p, m, passes: Integer; redo: Boolean;
 begin
   GasFile := inPath;
+  GasOldN := 0; passes := 0;
   SetLength(GasBrLong, 0);
   if useCpp then
   begin
@@ -3911,6 +3994,32 @@ begin
 {$endif}
     GasSubClose;
     GasResolve;
-  until not GasBrGrew;
+    { a label difference read early that the labels did not come to: again,
+      with this pass's values }
+    redo := False;
+    for i := 0 to GasPvN - 1 do
+    begin
+      p := GasPvP[i]; m := GasPvM[i];
+      if (GasSymSec[p] < 0) or (GasSymSec[p] <> GasSymSec[m]) then
+        GasError('a label difference needed as a constant is of labels in two sections: '
+                 + GasSymName[p] + ' - ' + GasSymName[m]);
+      if GasSymVal[p] - GasSymVal[m] <> GasPvV[i] then redo := True;
+    end;
+    if redo then
+    begin
+      Inc(passes);
+      if passes > 20 then GasError('label differences did not settle in 20 passes');
+      if Length(GasOldSec) < GasSymCount then
+      begin
+        SetLength(GasOldSec, GasSymCount);
+        SetLength(GasOldVal, GasSymCount);
+      end;
+      for i := 0 to GasSymCount - 1 do
+      begin
+        GasOldSec[i] := GasSymSec[i]; GasOldVal[i] := GasSymVal[i];
+      end;
+      GasOldN := GasSymCount;
+    end;
+  until (not GasBrGrew) and (not redo);
   GasWriteObject(outPath);
 end;

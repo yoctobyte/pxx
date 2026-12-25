@@ -22571,6 +22571,14 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_p.o $(TESTTMP)/gas_movabs_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_movabs_g.o $(TESTTMP)/gas_movabs_g.bin
 	cmp $(TESTTMP)/gas_movabs_p.bin $(TESTTMP)/gas_movabs_g.bin || { echo "gas_movabs: encodings differ from gcc"; exit 1; }
+	# .pushsection/.popsection, and Linux's ALTERNATIVE: .skip padding to a forward label difference
+	./$(COMPILER) --emit-obj test/gas_pushsection_and_alternative_padding.s $(TESTTMP)/gas_pushsec_p.o > /dev/null
+	gcc -c test/gas_pushsection_and_alternative_padding.s -o $(TESTTMP)/gas_pushsec_g.o
+	for s in .text .altinstr_replacement .altinstructions __ex_table .discard.addressable; do \
+	  objcopy -O binary -j $$s $(TESTTMP)/gas_pushsec_p.o $(TESTTMP)/gas_pushsec_p.bin; \
+	  objcopy -O binary -j $$s $(TESTTMP)/gas_pushsec_g.o $(TESTTMP)/gas_pushsec_g.bin; \
+	  cmp $(TESTTMP)/gas_pushsec_p.bin $(TESTTMP)/gas_pushsec_g.bin || { echo "gas_pushsec: $$s differs from gcc"; exit 1; }; \
+	done
 	./$(COMPILER) --emit-obj test/gas_movd_r64.s $(TESTTMP)/gas_movd_p.o > /dev/null
 	gcc -c test/gas_movd_r64.s -o $(TESTTMP)/gas_movd_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_movd_p.o $(TESTTMP)/gas_movd_p.bin

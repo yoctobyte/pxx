@@ -33,3 +33,29 @@ Plan: x86_64 defconfig of 6.18 with the ladder's gcc as CC and HOSTCC;
 first record what fails (make -k), then fix in pxx's as/ld one class at a
 time. A tinyconfig first may be faster to a first boot under QEMU.
 Measure peak memory and wall time, as for the rungs.
+
+## First runs (2026-12-25, seven, tinyconfig, make -k -j4)
+
+Setup: the ladder's gcc 15.2 installed by tools/nodisx/gcc/install.sh
+(self-contained, build tree hidden), CC=that gcc, LD=its libexec ld, AR=pxx
+ar, HOSTCC=host gcc for now.
+
+- Kconfig refuses the assembler and linker unless `as --version`/`ld
+  --version` print a GNU-looking line (scripts/as-version.sh,
+  ld-version.sh): "Sorry, this assembler is not supported". Wrappers that
+  print "GNU assembler (pxx gasfront) 2.42" / "GNU ld (pxx --link) 2.42"
+  get past it. To do: pxx's as.sh/ld.sh say so themselves.
+- `make tinyconfig` without ARCH= gives an i386 kernel (pxx's as is 64-bit
+  only for gcc's output): use ARCH=x86_64.
+- x86_64, first run: 490 CC, 329 objects failed. By class: .pushsection
+  (89), `>` on a forward label difference (74, ALTERNATIVE's .skip
+  padding). Both fixed in pxx's gas front end (a section stack; label
+  differences read before they are known are taken from the previous pass
+  and the pass repeats until they settle; test/gas_pushsection_and_
+  alternative_padding.s against gcc).
+- After that, 299 objects fail; the next classes: .irp (25), inline asm
+  instructions the C front end's template check does not know (xrstors64,
+  verw, rdgsbase, monitorx, lsl, lar, outsl, `ds` prefix; %db7), `type=1`
+  trailing text in an expression (10), .octa (2), %xmm/%ymm in an
+  expression (3), a `0x...U` number (1), `ljmpl $sel,$off` in 64-bit (1),
+  an instruction in .rodata (1). Not reached yet: the link.
