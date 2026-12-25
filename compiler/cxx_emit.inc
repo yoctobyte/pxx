@@ -1794,6 +1794,12 @@ begin
   { a template's member or specialization first needed while emitting: its
     body now, so it is not taken for a library function; and emitted }
   if (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then CxtInstantiateFunc(d);
+  { its signature as the definition will have it: a member of a class
+    template instance can still hold a template-id here (llvm
+    BlockFrequencyInfoImpl<BasicBlock>::getBlockName's std::string, first
+    needed for the vtable): the prototype said `int`, two parameters, and
+    the definition returned through cxret, three ("conflicting types") }
+  if (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkFunc) then CtDType[d] := CxsResolveT(CtDType[d]);
   if CtDBody[d] >= 0 then CxsMarkUsed(d);
   if (CtDAliasOf[d] <> '') and (CtDBody[d] < 0) then
   begin
