@@ -9157,7 +9157,7 @@ end;
 { the instances CxtNoteUnfolded kept whose argument is a constant pxx can
   still not evaluate: an error, the instance took it for 0 }
 procedure CxsCheckUnfolded;
-var i, j, a, f, c, sc: Integer; v: Int64;
+var i, j, a, f, c, sc, k: Integer; v: Int64;
 begin
   i := 0;
   while i < CxtUnfoldedN do
@@ -9194,6 +9194,19 @@ begin
     begin
       a := CtDAlignReq[i];
       if CxsNodeDependent(a, 0) or not CxeArgClosed(a, 0) then Continue;   { a pattern's }
+      { ...also a local of a function whose signature is dependent: a
+        generic lambda's operator () pattern, whose `alignas (XTy)`, with
+        `using XTy = decltype (X)` of its auto parameter, has no value
+        (llvm InstrProfReader.cpp's BitVector::apply lambda). Its
+        instances' copies are folded by layout }
+      sc := CtDScope[i];
+      k := 0;
+      while (sc >= 0) and (k < 256) do begin
+        if (CtSKind[sc] = cskFunc) and (CtSOwner[sc] >= 0) and (CtDType[CtSOwner[sc]] >= 0) and
+           CtIsDependent(CtDType[CtSOwner[sc]]) then Break;
+        sc := CtSParent[sc]; Inc(k);
+      end;
+      if (sc >= 0) and (k < 256) then Continue;
       sc := CxeScope;
       if CtDScope[i] >= 0 then CxeScope := CtDScope[i];
       CxeWhy := '';

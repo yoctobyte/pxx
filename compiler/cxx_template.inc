@@ -5741,6 +5741,12 @@ begin
   CtDType[nd] := CxtSubstType(t);
   CtDAccess[nd] := CtDAccess[d];
   CtDIVal[nd] := CtDIVal[d]; CtDAlign[nd] := CtDAlign[d]; CtDAlignReq[nd] := CtDAlignReq[d];
+  { a local's alignas operand under the instance's arguments, as a
+    member's (CxtFoldAlignReq): `alignas (XTy) uint8_t W[sizeof (X)];`
+    with `using XTy = decltype (X);` in a generic lambda kept the
+    pattern's XTy, "the size of an incomplete or unsized type" (llvm
+    InstrProfReader.cpp's BitVector::apply lambda) }
+  CxtFoldAlignReq(d, nd);
   CtDAbiTags[nd] := CtDAbiTags[d]; CtDDisc[nd] := CtDDisc[d]; CtDSeq[nd] := CtDSeq[d];
   CtDPattern[nd] := CtDPattern[d];
   { a template declared in the body being cloned (a generic lambda's
