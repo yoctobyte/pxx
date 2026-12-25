@@ -1,0 +1,17 @@
+set q
+<q> {'q': '<q>'}
+set q
+1 {'q': '<q>'}
+set q
+3 {'q': 3}
+set q
+<q> A_3({'q': '<q>'})
+set q
+1 {'q': '<q>'}
+C_5(r=2) r=2mm r=3x
+C_6(r=2, tags=()) r=2mm C_6(r=3, tags=('a',))
+r 1
+r=1m
+12 True C_8(r=2)
+V_9(x=5, y=2, s='5/2') V_9(x=1, y=9, s='1/9') V_9(x=1, y=2, s='1/2') V_9(x=1, y=2, s='1/2') P_9(a=1, b=[2]) P_9(a=4, b=[1])
+TypeError

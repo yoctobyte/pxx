@@ -1,0 +1,50 @@
+# None in a field or parameter declared a list or dict
+from typing import Optional
+class B_0:
+    def __init__(self): self.n: Optional[list] = None; self.d: Optional[dict] = None
+b = B_0(); print(b.n)
+from typing import Optional
+class B_1:
+    def __init__(self): self.n: Optional[list] = None; self.d: Optional[dict] = None
+b = B_1(); print(b.d, str(b.n))
+from typing import Optional
+class B_2:
+    def __init__(self): self.n: Optional[list] = None; self.d: Optional[dict] = None
+b = B_2(); print(f"{b.n} {b.d}")
+from typing import Optional
+class B_3:
+    def __init__(self): self.n: Optional[list] = None
+b = B_3()
+if not b.n: b.n = [1]
+print(b.n, len(b.n))
+def f_4(x: list = None): print(x, x is None); return x
+print(f_4(), f_4([1]))
+from typing import Optional
+def f_5(y: Optional[dict] = None): print(y); return y
+print(f_5(), f_5({1: 2}))
+class B_6:
+    def __init__(self, xs: list = None): self.xs = xs
+print(B_6().xs)
+b = B_6([2]); print(b.xs)
+class B_7:
+    def __init__(self, xs=None): self.xs = xs
+print(B_7().xs)
+b = B_7([2]); print(b.xs)
+class B_8:
+    def __init__(self): self.xs = None
+    def go(self): self.xs = [1]
+b = B_8(); print(b.xs, repr(b.xs)); b.go(); print(b.xs)
+from typing import Optional
+class C_9: pass
+class B_9:
+    def __init__(self): self.c: Optional[C_9] = None; self.s: Optional[str] = None; self.i: Optional[int] = None; self.t: Optional[tuple] = None; self.st: Optional[set] = None
+b = B_9(); print(b.c, b.s, b.i); print(b.t); print(b.st); print(repr(b.st), [b.t], (b.st,))
+from typing import Optional
+class B_10:
+    def __init__(self): self.n: Optional[list] = None; self.d: Optional[dict] = None
+b = B_10(); print("t" if b.n else "f"); print(not b.d)
+from typing import Optional
+class B_11:
+    def __init__(self): self.n: Optional[list] = None; self.d: Optional[dict] = None
+b = B_11(); x = b.n or [4]; print(x); print(b.n and 5, bool(b.n), b.d == {}, b.n == [], b.n == None, b.n != None)
+

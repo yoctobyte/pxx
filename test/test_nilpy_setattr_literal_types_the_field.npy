@@ -1,0 +1,49 @@
+# setattr with a literal name is a store like any other
+class T_0:
+    def __init__(self, c): self._c = c
+    f = property(lambda self: self._c * 9 / 5 + 32, lambda self, v: setattr(self, "_c", (v - 32) * 5 / 9))
+t = T_0(100); print(t.f); t.f = 32; print(t._c)
+class T_1:
+    def __init__(self, c): self._c = c
+t = T_1(100); setattr(t, "_c", 0.0); print(t._c)
+class T_2:
+    def __init__(self, c): self._c = c
+    def s(self, v): setattr(self, "_c", (v - 32) * 5 / 9)
+t = T_2(100); t.s(32); print(t._c); t.s(33); print(t._c)
+class T_3:
+    def __init__(self, c): self._c = c
+    @property
+    def f(self): return self._c * 9 / 5 + 32
+    @f.setter
+    def f(self, v): self._c = (v - 32) * 5 / 9
+t = T_3(100); t.f = 32; print(t._c)
+class T_4:
+    def __init__(self): self._c = 1
+t = T_4(); setattr(t, "_c", 2.5); print(t._c); setattr(t, "_c", "x"); print(t._c)
+class T_5:
+    def __init__(self): self._c = 1
+def put_5(o, v): setattr(o, "_c", v)
+t = T_5(); n = "_c"; put_5(t, 2.5); print(t._c); setattr(t, n, 3.0); print(t._c)
+from dataclasses import dataclass
+@dataclass(frozen=True)
+class F_6: x: int
+f = F_6(1)
+try: setattr(f, "x", 2)
+except Exception as e: print(type(e).__name__, e)
+class G_6:
+    def __setattr__(self, k, v): print("set", k); object.__setattr__(self, k, v)
+g = G_6(); setattr(g, "a", 1); print(g.a)
+class C_6: n = 1
+setattr(C_6, "n", 2.5); print(C_6.n, C_6().n); setattr(C_6, "z", "q"); print(C_6.z)
+def fn_6(): pass
+setattr(fn_6, "tag", "t"); print(fn_6.tag)
+def many_6(o):
+    if o: setattr(o, "k", [1, 2]); setattr(o, "class_", None)
+c = C_6(); many_6(c); print(c.k, c.class_)
+class P_6:
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x * 2
+p = P_6(); setattr(p, "v", 1.5); print(p.v)
+

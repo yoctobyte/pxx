@@ -5277,6 +5277,24 @@ begin
       ASTLeft[node] := lenNode;
       ASTRight[node] := zeroNode;
       ASTTk[node] := Ord(tyBoolean);
+      { a name or a field may hold None, a nil here: `not None` is True. A call
+        gives its container, and is worked out once. }
+      if ASTKind[operand] in [AN_IDENT, AN_FIELD] then
+      begin
+        zeroNode := AllocNode(AN_INT_LIT);
+        ASTIVal[zeroNode] := 0; ASTTk[zeroNode] := Ord(tyPointer);
+        truthNode := AllocNode(AN_BINOP);
+        ASTIVal[truthNode] := Ord(tkNeq);
+        ASTLeft[truthNode] := operand; ASTRight[truthNode] := zeroNode;
+        ASTTk[truthNode] := Ord(tyBoolean);
+        zeroNode := AllocNode(AN_INT_LIT);
+        ASTIVal[zeroNode] := 1; ASTTk[zeroNode] := Ord(tyBoolean);
+        lenNode := AllocNode(AN_PAIR);
+        ASTLeft[lenNode] := node; ASTRight[lenNode] := zeroNode;
+        node := AllocNode(AN_TERNARY);
+        ASTLeft[node] := truthNode; ASTRight[node] := lenNode;
+        ASTTk[node] := Ord(tyBoolean);
+      end;
     end
     else if opTk = tyClass then
     begin
@@ -12265,6 +12283,19 @@ begin
   end;
 end;
 
+{ A dataclass field as the constructor's parameter: an InitVar's own name. }
+function PyDcParamName(k: Integer): AnsiString;
+begin
+  Result := PyRawName(UFldNOff[k], UFldNLen[k]);
+  if Copy(Result, 1, Length(PY_IV_PRE)) = PY_IV_PRE then
+    Result := Copy(Result, Length(PY_IV_PRE) + 1, Length(Result));
+end;
+
+function PyDcIsInitVar(k: Integer): Boolean;
+begin
+  Result := Copy(PyRawName(UFldNOff[k], UFldNLen[k]), 1, Length(PY_IV_PRE)) = PY_IV_PRE;
+end;
+
 { field name -> flat field number, or -1 }
 function PyDcFlatIndexOf(ci: Integer; const nm: AnsiString): Integer;
 var chain: array[0..63] of Integer; n, i, f, k, base: Integer;
@@ -12277,7 +12308,7 @@ begin
     for f := 0 to PyDcOwnCount(chain[i]) - 1 do
     begin
       k := PyDcOwnUFld(chain[i], f);
-      if PyRawName(UFldNOff[k], UFldNLen[k]) = nm then
+      if PyDcParamName(k) = nm then
       begin
         Result := base + f;
         Exit;
@@ -12388,7 +12419,8 @@ case PyDcKind[i] of
     end;
     PYDC_NIL:
     begin
-      tkF := IntToTypeKind(UFldTk[UClsFBase[ci] + (i - dcBase)]);
+      { a class attribute between the fields has a slot of its own }
+      tkF := IntToTypeKind(UFldTk[PyDcOwnUFld(ci, i - dcBase)]);
       if tkF = tyAnsiString then
         Error('Nil Python: None default for a str field is not supported yet');
       { A VARIANT field's None is the VT_EMPTY variant, not the ordinal 0 that
@@ -12399,7 +12431,9 @@ case PyDcKind[i] of
         ir.inc's ProcParamDefaultIsNone branch already makes for a variant
         PARAMETER's omitted default, for the same reason.
         bug-nilpy-closure-stored-in-a-callable-field-jumps-through-the-variant-tag }
-      if tkF = tyVariant then
+      { a class used as a value takes every argument as a variant, and there the
+        0 of a class-typed field was an int }
+      if (tkF = tyVariant) or ((tkF = tyClass) and PyClassKinUsedAsValue(ci)) then
         valNode := PyMakeNone
       else
       begin
@@ -12457,8 +12491,8 @@ case PyDcKind[i] of
       { the hidden global the class statement evaluated this default into —
         one object shared by every construction, as Python has it }
       k := FindSym(PyDcDefaultGlobalName(ci,
-             PyRawName(UFldNOff[UClsFBase[ci] + fidx],
-                       UFldNLen[UClsFBase[ci] + fidx])));
+             PyRawName(UFldNOff[PyDcOwnUFld(ci, fidx)],
+                       UFldNLen[PyDcOwnUFld(ci, fidx)])));
       if (k < 0) and (ci < PY_MAX_DC_FIELDS) and not PyDcClassIsDc[ci] then
         { the pass that types the globals, before any class statement: only the
           type of the call is taken from this node }
@@ -35097,6 +35131,33 @@ end;
   bug-n-an-except-class-qualifier-is-consumed-one-dot-deep }
 { ci: the class, from the module named before the dot; two modules may each
   have a class `error`. Without a module, or when it has none, by name. }
+{ The class a module hands on by assignment, `PlatformError = _vocab.PlatformError`,
+  for `except platform.PlatformError`: its own unit is not one the asking module
+  uses, so the flat lookup does not see it. -1 when no module does that. }
+function PyClassByAssignment(const nm: AnsiString; depth: Integer): Integer;
+var idx, lo, hi, i, k: Integer; last: AnsiString;
+begin
+  Result := -1;
+  if depth > 8 then Exit;
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    for i := lo to hi - 3 do
+      if PyNcIs(i, nm) and (Tokens[i + 1].Kind = tkAssign) and (Tokens[i + 2].Kind = tkIdent) and PyNcLineStart(i, lo) then
+      begin
+        k := i + 2;
+        while (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) do k := k + 2;
+        if not (Tokens[k + 1].Kind in [tkNewline, tkSemicolon, tkEOF]) then Continue;
+        last := GetTokenStr(k);
+        for k := 0 to UClsCount - 1 do
+          if PyRawName(UClsNOff[k], UClsNLen[k]) = last then begin Result := k; Exit; end;
+        if last <> nm then Result := PyClassByAssignment(last, depth + 1);
+        if Result >= 0 then Exit;
+      end;
+    Inc(idx);
+  end;
+end;
+
 function PyConsumeExceptClassName(var ci: Integer): AnsiString;
 var qual, joined: AnsiString; qualOk: Boolean; qualUnit: Integer;
 begin
@@ -35147,6 +35208,7 @@ begin
   if ci >= 0 then Exit;
   if CaseEqual(Result, 'Exception') then ci := PyEnsureExceptionClass
   else ci := FindUClass(Result);
+  if (ci < 0) and (qualUnit >= 0) then ci := PyClassByAssignment(Result, 0);
 end;
 
 function PyParseTry: Integer;
@@ -43042,6 +43104,14 @@ begin
     end
     else
       mmi := FindUMeth(ci, '__setitem__');
+    { a subclass of a container with a __setitem__ of its own: that one, as the
+      plain statement has it }
+    if (pri >= 0) and not PyRecIsPylibOwnClass(REC_UCLASS_BASE + ci) and
+       (FindUMeth(ci, '__setitem__') >= 0) then
+    begin
+      mmi := FindUMeth(ci, '__setitem__');
+      idxN := idxNode;
+    end;
     if mmi < 0 then
     begin
       { neither a default property nor __setitem__: CPython's TypeError, at RUN
@@ -56843,11 +56913,80 @@ begin
   end;
 end;
 
+function PyFJDeclaringEntry(ci: Integer; const nm: AnsiString): Integer; forward;
+
+{ An operand of [s, e) whose type nobody knows, in the right-hand side of a
+  field store of the def at defTok. PyInferExprType leaves such an operand out,
+  so `self.d = x - 1` was an int for its 1 and a float x was cut down or stored
+  as its bits. What stands in a call's or a subscript's brackets is no operand. }
+function PyFldRhsUnsure(defTok, s, e: Integer): Boolean;
+var k, q, d, hdrEnd: Integer; nm, encl: AnsiString; t: TTypeKind;
+begin
+  Result := False;
+  hdrEnd := PyFindSuiteIndent(defTok, TokCount);
+  if hdrEnd < 0 then Exit;
+  k := s;
+  while k < e do
+  begin
+    if Tokens[k].Kind in [tkLBrack, tkBegin] then
+    begin
+      k := PySubClose(k) + 1;
+      Continue;
+    end;
+    if Tokens[k].Kind = tkIf then
+    begin
+      { a condition is no operand }
+      while (k < e) and (Tokens[k].Kind <> tkElse) do
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k) + 1 else Inc(k);
+      Continue;
+    end;
+    if Tokens[k].Kind <> tkIdent then begin Inc(k); Continue; end;
+    nm := GetTokenStr(k);
+    if (nm = 'and') or (nm = 'or') or (nm = 'not') then begin Inc(k); Continue; end;
+    if (nm = 'lambda') or (nm = 'yield') or (nm = 'await') then Exit;
+    q := k + 1;
+    d := 0;
+    while q < e do
+      if (Tokens[q].Kind = tkDot) and (q + 1 < e) then q := q + 2
+      else if Tokens[q].Kind in [tkLParen, tkLBrack] then q := PySubClose(q) + 1
+      else Break;
+    if (nm = 'self') and (q = k + 3) and (PyInferFieldCi >= 0) then
+    begin
+      { the field itself keeps what its other stores make it: `(self.i + 1) % N` }
+      if PyOwnSame(s - 2, k + 2) then begin k := q; Continue; end;
+      d := PyFJDeclaringEntry(PyInferFieldCi, GetTokenStr(k + 2));
+      if d >= 0 then t := IntToTypeKind(PyFJTk[d]) else t := PyInferExprType(k, q);
+    end
+    else if q > k + 1 then t := PyInferExprType(k, q)
+    else if PyHeaderHasParam(defTok, hdrEnd, nm) then
+    begin
+      t := PyHeaderParamType(defTok, hdrEnd, nm);
+      if t = tyUnknown then
+        t := PyParamTypeFromSites(defTok, nm, PyDefSiteMode(defTok, encl), encl);
+    end
+    else
+    begin
+      t := PyRetNameType(hdrEnd, s, nm);
+      if t = tyUnknown then t := PyInferExprType(k, k + 1);
+      if t = tyUnknown then t := PyModuleGlobalLiteralType(nm);
+    end;
+    if not (PyIsMachineIntTk(t) or TypeIsPromoInt(t) or (t = tyBoolean)) then
+    begin
+      if PxxDbgEnabled('n.flddecl') then
+        WriteLn('PXXDBG n.flddecl unsure of ', nm, ' at line ', Tokens[k].Line);
+      Result := True;
+      Exit;
+    end;
+    k := q;
+  end;
+end;
+
 procedure PyInferFieldDecl(j, fldAnn, methodStart, bodyStart, bodyEnd: Integer;
                            isCtor: Boolean;
                            var tk: TTypeKind; var fldRec, fldSig: Integer);
-var rhsAt, k2, dotFi: Integer; rhsName: AnsiString;
+var rhsAt, k2, dotFi, fldRhsEnd: Integer; rhsName: AnsiString;
 begin
+  fldRhsEnd := 0;
   if fldAnn > 0 then
   begin
     { annotated: the annotation IS the type, exactly as for a
@@ -56942,6 +57081,7 @@ begin
     k2 := rhsAt;
     while (k2 < bodyEnd) and
           not (Tokens[k2].Kind in [tkNewline, tkDedent, tkSemicolon, tkEOF]) do Inc(k2);
+    fldRhsEnd := k2;
     { The two FIRST-TOKEN readers decide only when that token IS the
       whole right-hand side. A first-token answer is a claim about
       that token, and making it about the expression is how
@@ -57172,6 +57312,13 @@ begin
               'Nil Python: cannot infer the type of field self.'
               + GetTokenStr(j + 2) + ' - annotate it (self.'
               + GetTokenStr(j + 2) + ': int = ...)');
+  end;
+  if (fldAnn <= 0) and (PyIsMachineIntTk(tk) or TypeIsPromoInt(tk)) and (fldRhsEnd > j + 5) and
+     PyFldRhsUnsure(methodStart, j + 4, fldRhsEnd) then
+  begin
+    tk := tyVariant;
+    fldRec := REC_NONE;
+    fldSig := -1;
   end;
   { An int field this class GROWS by arithmetic on itself becomes a
     VARIANT, so an accumulator stays exact past 2^63 instead of
@@ -59422,7 +59569,7 @@ begin
     for j := 0 to PyDcFlatCount(ci) - 1 do
     begin
       k := PyDcFlatUFld(ci, j);
-      pnames[nparams] := PyRawName(UFldNOff[k], UFldNLen[k]);
+      pnames[nparams] := PyDcParamName(k);
       ptypes[nparams] := IntToTypeKind(UFldTk[k]);
       { the all-variant signature PyClassRefNew calls, as for a written ctor }
       if dcWide then ptypes[nparams] := tyVariant;
@@ -60269,6 +60416,7 @@ procedure PyEmitDataclassCtor(ci: Integer);
 var fullName, name: AnsiString;
     procIdx, i, k, idx, nparams, savedSC, savedFS, savedSelf, patchPos: Integer;
     fieldNode, assignNode, dfltNode, pairNode, seqHead: Integer;
+    callN, last, postPi, n: Integer;
 
   { what field k stores for the value v }
   function FieldValue(v: Integer): Integer;
@@ -60323,7 +60471,8 @@ begin
     begin
       dfltNode := AllocNode(AN_ASSIGN);
       ASTLeft[dfltNode] := PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k);
-      ASTRight[dfltNode] := FieldValue(PyForceVariant(PyParamSlotDefaultNode(procIdx, ci, i)));
+      pairNode := PyParamSlotDefaultNode(procIdx, ci, i);
+      ASTRight[dfltNode] := FieldValue(PyForceVariant(pairNode));
       pairNode := AllocNode(AN_PAIR);
       ASTLeft[pairNode] := dfltNode;
       ASTRight[pairNode] := assignNode;
@@ -60342,8 +60491,28 @@ begin
   end;
   { the generated __init__ ends by calling __post_init__, its own or a base's }
   if FindUMeth(ci, '__post_init__') >= 0 then
-    seqHead := PySeqAppend(seqHead, PyBindDiscardedValue(
-      GenMakeMethodCall0(PyMakeIdent(Procs[procIdx].Params[0].SymIdx), ci, '__post_init__')));
+  begin
+    callN := GenMakeMethodCall0(PyMakeIdent(Procs[procIdx].Params[0].SymIdx), ci, '__post_init__');
+    { an InitVar is its argument }
+    last := ASTLeft[callN];
+    postPi := UMthProc_[FindUMeth(ci, '__post_init__')];
+    n := 0;
+    for i := 0 to PyDcFlatCount(ci) - 1 do
+      if PyDcIsInitVar(PyDcFlatUFld(ci, i)) then
+      begin
+        Inc(n);
+        if n >= Procs[postPi].ParamCount then
+          Error('Nil Python: __post_init__() takes fewer arguments than the dataclass has InitVars');
+        fieldNode := PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, PyDcFlatUFld(ci, i));
+        if Procs[postPi].Params[n].TypeKind = tyVariant then fieldNode := PyForceVariant(fieldNode)
+        else PyCoerceAssignmentRHS(Procs[postPi].Params[n].TypeKind, fieldNode);
+        ASTRight[last] := AllocNode(AN_ARG);
+        last := ASTRight[last];
+        ASTLeft[last] := fieldNode;
+        ASTRight[last] := -1;
+      end;
+    seqHead := PySeqAppend(seqHead, PyBindDiscardedValue(callN));
+  end;
   CompileAST(seqHead);
   EmitProcEpilog(Procs[procIdx].RetSymIdx);
   PatchProcPrologue(patchPos, FrameSize);
@@ -60773,8 +60942,17 @@ begin
     for i := 0 to PyDcFlatCount(ci) - 1 do
     begin
       k := PyDcFlatUFld(ci, i);
-      if i > 0 then sep := sep + ',';
+      if PyDcIsInitVar(k) then Continue;
+      if sep <> '' then sep := sep + ',';
       sep := sep + PyRawName(UFldNOff[k], UFldNLen[k]);
+    end;
+    { an init=False field stands behind the others here (PySubDataFields) }
+    k := Pos(':' + clsName + '=', PyDcTextOrder);
+    if k > 0 then
+    begin
+      clsName := Copy(PyDcTextOrder, k + Length(clsName) + 2, Length(PyDcTextOrder)) + ':';
+      clsName := Copy(clsName, 1, Pos(':', clsName) - 2);
+      if Length(clsName) = Length(sep) then sep := clsName;
     end;
     acc := PyExcFoldLit(sep);
   end
@@ -72856,6 +73034,14 @@ begin
           Next;
           PySkipNewlines;
           if CurTok.Kind = tkRParen then Break;
+          if (CurTok.Kind = tkStar) and (Tokens[TokPos].Kind = tkStar) then
+          begin
+            Next; Next;
+            ParseExpr;
+            node := GenMakeCall6(FindProc('pydc_setall'), tyVariant, node,
+                                 PyForceVariant(CurASTNode), -1, -1, -1, -1);
+            Continue;
+          end;
           if (CurTok.Kind <> tkIdent) or (TokPos >= TokCount) or
              (Tokens[TokPos].Kind <> tkAssign) then
             Error('Nil Python: dataclasses.replace takes the instance, then '
@@ -72872,6 +73058,9 @@ begin
         end;
         PySkipNewlines;
         Expect(tkRParen, ')');
+        { CPython constructs the new object, so its __post_init__ runs }
+        if PyAnyClassDeclaresMeth('__post_init__') then
+          node := GenMakeCall6(FindProc('pydc_post'), tyVariant, node, -1, -1, -1, -1, -1);
         CurASTNode := node;
         LastExprTk := tyVariant;
         Exit;
@@ -74023,6 +74212,16 @@ begin
           is bound to another class later on }
         if IntToTypeKind(ASTTk[atRecv]) = tyVariant then atFld := -1
         else atFld := PyAttrFieldIdx(atRecv, atName);
+        { another kind of value than the field was compiled for: the run-time
+          store, which checks it }
+        if (atFld >= 0) and (IntToTypeKind(UFldTk[atFld]) <> tyVariant) and
+           (UFldTk[atFld] <> ASTTk[atDflt]) then
+        begin
+          CurASTNode := PyMakeDynAttrSetByExpr(atRecv, PyExcFoldLit(atName), atDflt);
+          PyRawSetattr := False;
+          LastExprTk := tyUnknown;
+          Exit;
+        end;
         if atFld >= 0 then
         begin
           { a DECLARED field: the ordinary field store, so setattr and

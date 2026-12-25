@@ -1,0 +1,5 @@
+import reexpkg
+for n in (1, 0):
+    try: reexpkg.boom(n)
+    except reexpkg.SeamError as e: print("seam", e)
+    except (OSError, reexpkg.Other) as e: print("other", e)

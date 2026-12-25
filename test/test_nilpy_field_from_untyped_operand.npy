@@ -1,0 +1,70 @@
+# self.v = x * 2 holds what x makes it, not an int for the 2
+class P_0:
+    def sv(self, x): self._v = x * 2
+p = P_0(); p.sv(1.5); print(p._v)
+class P_1:
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x
+p = P_1(); p.v = 1.5; print(p._v)
+class P_2:
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x):
+        y = x * 2
+        print(y, x)
+        self._v = y
+p = P_2(); p.v = 1.5; print(p._v)
+class P_3:
+    def sv(self, x): self._v = x * 2
+def g_3(o, x): o.sv(x)
+p = P_3(); g_3(p, 1.5); print(p._v)
+class P_4:
+    def __init__(self): self._v = 0
+    def sv(self, x): self._v = x * 2
+p = P_4(); p.sv(1.5); print(p._v)
+class P_5:
+    def sv(self, x): self._v = x + 2
+p = P_5(); p.sv(1.5); print(p._v)
+class P_6:
+    def sv(self, x): self._v = x * 2
+    def gv(self): return self._v
+p = P_6(); p.sv(1.5); print(p.gv()); p.sv("ab"); print(p.gv())
+class P_7:
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x * 2
+p = P_7(); p.v = 1.5; print(p.v)
+class P_8:
+    def __init__(self): self._v = 0
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x
+p = P_8(); p.v = 1.5; print(p.v); p.v = 2; print(p.v)
+def g_8(o, z): o.v = z
+g_8(p, 3.5); print(p.v); g_8(p, "s"); print(p.v)
+class P_9:
+    @property
+    def v(self): return self._v
+    @v.setter
+    def v(self, x): self._v = x * 2
+def g_9(o, z): o.v = z
+p = P_9(); g_9(p, 1.5); print(p.v); g_9(p, "ab"); print(p.v)
+class P_10:
+    def a(self, x): self.v = x[0] * 2
+    def b(self, x): y = x; self.w = y * 2
+    def c(self, x): self.u = x.q * 2
+    def d(self, x): self.t = -x + 1
+    def e(self, x): self.s = (x * 3 + 1) * 2
+    def f(self, x): self.r = 2 * x
+    def g(self, x): self.p = self.r * 2
+    def h(self, x): self.o = 1 if x is None else x * 2
+    def i(self, x): self.n = x // 2; self.m = x % 7; self.l = x ** 2
+class Q_10: q = 1.5
+p = P_10(); p.a([1.5]); p.b(1.5); p.c(Q_10()); p.d(1.5); p.e(1.5); p.f(1.5); p.g(0); p.h(1.5); p.i(7.5)
+print(p.v); print(p.w); print(p.u); print(p.t); print(p.s); print(p.r); print(p.p); print(p.o); print(p.n, p.m, p.l)
+

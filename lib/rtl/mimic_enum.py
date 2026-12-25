@@ -489,11 +489,7 @@ class IntFlag(Flag):
         return self._value_
 
     def __invert__(self):
-        # the bits below the highest one that has a name, named or not
-        top = 1
-        while top <= self._enum_mask_():
-            top = top * 2
-        return self._enum_make_((top - 1) & ~self._value_)
+        return self._enum_make_(~self._value_)
 
     def __neg__(self):
         return -self._value_

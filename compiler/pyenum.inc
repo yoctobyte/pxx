@@ -165,8 +165,20 @@ begin
     s := s +
     '        if isinstance(v, int):' + NL +
     '            top = $._enum_top_()' + NL +
-    '            if v < 0:' + NL +
-    '                v = top & v' + NL +
+    '            if v < 0:' + NL;
+    if intFlag then
+      { the bits below the highest one that has a name, named or not }
+      s := s +
+    '                b = 1' + NL +
+    '                for k in $._enum_names_:' + NL +
+    '                    while b <= $._enum_names_[k]._value_:' + NL +
+    '                        b = b * 2' + NL +
+    '                while b <= -v:' + NL +
+    '                    b = b * 2' + NL +
+    '                v = b + v' + NL
+    else s := s +
+    '                v = top & v' + NL;
+    s := s +
     '                return $._enum_call_(v)' + NL +
     '            rest = v' + NL +
     '            names = []' + NL +

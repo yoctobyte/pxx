@@ -1,0 +1,70 @@
+# replace() and chained item assignment
+class A_0(dict):
+    def __missing__(self, k): self[k] = v = "<" + k + ">"; return v
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+a = A_0(); print(a["q"], a)
+class A_1(dict):
+    def __missing__(self, k): self[k] = "<" + k + ">"; return 1
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+a = A_1(); print(a["q"], a)
+class A_2(dict):
+    def f(self, k): self[k] = v = 3; return v
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+a = A_2(); print(a.f("q"), a)
+from collections import OrderedDict
+class A_3(OrderedDict):
+    def __missing__(self, k): self[k] = v = "<" + k + ">"; return v
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+a = A_3(); print(a["q"], a)
+class A_4(dict):
+    def __getitem__(self, k): v = super().__getitem__(k); return v
+    def __missing__(self, k): self[k] = "<" + k + ">"; return 1
+    def __setitem__(self, k, v): print("set", k); super().__setitem__(k, v)
+a = A_4(); print(a["q"], a)
+from dataclasses import dataclass, field, InitVar
+@dataclass
+class C_5:
+    r: float
+    unit: InitVar[str] = "cm"
+    def __post_init__(self, unit): self.label = f"r={self.r}{unit}"
+print(C_5(2), C_5(2, "mm").label, C_5(3, unit="x").label)
+from dataclasses import dataclass, field, InitVar
+@dataclass
+class C_6:
+    r: int
+    unit: InitVar[str] = "cm"
+    label: str = field(init=False, repr=False)
+    tags: tuple = ()
+    def __post_init__(self, unit): self.label = f"r={self.r}{unit}"
+print(C_6(2), C_6(2, "mm").label, C_6(3, unit="x", tags=("a",)))
+import dataclasses
+from dataclasses import dataclass, field, InitVar
+@dataclass
+class C_7:
+    r: int
+    unit: InitVar[str] = "cm"
+    def __post_init__(self, unit): self.label = f"r={self.r}{unit}"
+k = C_7(2, "mm")
+print(dataclasses.fields(k)[0].name, len(dataclasses.fields(k)))
+print(dataclasses.replace(k, r=1, unit="m").label)
+import functools
+from dataclasses import dataclass, field, InitVar
+@dataclass
+class C_8:
+    r: float
+    @functools.cached_property
+    def area(self): return round(3 * self.r ** 2, 3)
+k = C_8(2); print(k.area, "area" in vars(k), k)
+from dataclasses import dataclass, replace, field
+@dataclass(frozen=True)
+class V_9:
+    x: int; y: int = 0; s: str = field(init=False, default="")
+    def __post_init__(self): object.__setattr__(self, "s", f"{self.x}/{self.y}")
+    def moved(self, **kw): return replace(self, **kw)
+@dataclass
+class P_9: a: int; b: list = field(default_factory=list)
+v = V_9(1, 2); print(replace(v, x=5), v.moved(y=9), v.moved(), v, replace(P_9(1), b=[2]), replace(P_9(3), **{"a": 4}, b=[1]))
+def up_9(o, **k): return replace(o, **k)
+try: up_9(P_9(1), q=3)
+except TypeError: print("TypeError")
+

@@ -431,6 +431,7 @@ function pydyn_methkw4(const recv: Variant; const name, kwspec: AnsiString;
   one, exactly as before. }
 { print(*args, sep=, end=, file=) where the inline write does not do; None for
   a keyword not given. }
+function pydc_post(const v: Variant): Variant;   { dataclasses.replace: the __post_init__ of the copy }
 procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);
 { `sys.stdout = v` (fd 1) and `sys.stderr = v` (fd 2) }
 procedure pysys_assign(fd: Int64; const v: Variant);
@@ -9368,6 +9369,25 @@ begin
   if pyvartag(v) = 0 then Result := dflt
   else if pyvartag(v) in [5, 6] then Result := pystr_of(v)
   else raise TypeError.Create(name + ' must be None or a string, not ' + pytype_name_v(v));
+end;
+
+function pydc_post(const v: Variant): Variant;
+{ Its arguments are the InitVars, kept in fields `_pxx_iv_NAME`, a base's first. }
+var c: PClassRTTI; chain: array[0..63] of PClassRTTI; n, i, j: Integer; f: PFieldInfo; l: TPyList; ok: Boolean;
+begin
+  Result := v;
+  c := PClassRTTI(GetInstanceRTTI(pyvarobj(v)));
+  if PyFindMethCI(c, '__post_init__') = nil then Exit;
+  n := 0;
+  while (c <> nil) and (n < 64) do begin chain[n] := c; Inc(n); c := PClassRTTI(c^.ParentRTTI); end;
+  l := TPyList.create;
+  for i := n - 1 downto 0 do
+  begin
+    f := chain[i]^.FieldsPtr;
+    for j := 0 to Integer(chain[i]^.FieldCount) - 1 do
+      if Copy(f[j].NamePtr^, 1, 8) = '_pxx_iv_' then l.append(PyBoxByKind(Pointer(NativeInt(pyvarobj(v)) + NativeInt(f[j].Offset)), f[j].TypeKind, ok));
+  end;
+  PyDynMethL(v, '__post_init__', '', l);
 end;
 
 procedure pyprint_to(args: TPyList; const sep, end_, dest: Variant);

@@ -3546,6 +3546,7 @@ function pyobject_new: TPyObject;
   pydc_set(pydc_set(pydc_clone(obj), 'a', x), 'b', y). See pydc_clone. }
 function pydc_clone(const v: Variant): Variant;
 function pydc_set(const v: Variant; const name: AnsiString; const val: Variant): Variant;
+function pydc_setall(const v, map: Variant): Variant;   { replace(o, **map) }
 { copy.copy / copy.deepcopy of an object (lib/rtl/mimic_copy.py): its declared
   fields by index, base class first, then what only the dynamic store holds }
 function pyobj_copyable(const v: Variant): Boolean;
@@ -11243,8 +11244,14 @@ begin
   Result := PyStrCharLen(s);
 end;
 
+procedure PyNoneLen;
+begin
+  raise TypeError.Create('object of type ''NoneType'' has no len()');
+end;
+
 function len(l: TPyList): Integer;
 begin
+  if l = nil then PyNoneLen;
   Result := l.FLen;
 end;
 
@@ -13578,6 +13585,7 @@ end;
 
 function len(d: TPyDict): Integer; overload;
 begin
+  if d = nil then PyNoneLen;
   Result := d.FLen;
 end;
 
@@ -16903,9 +16911,8 @@ function pydc_clone(const v: Variant): Variant;
   reference it needs (strings and Variants by assignment, an object field
   retained). Not a byte copy -- that would share the instance's managed slots
   without taking references, and the second release would free them under the
-  first owner. CPython's replace() runs __init__ (and __post_init__) on the new
-  values; this copies and then assigns, which differs only for a dataclass
-  whose __post_init__ derives one field from another. That Space Program's
+  first owner. CPython's replace() runs __init__ and __post_init__ on the new
+  values; this copies and assigns, and pydc_post (pyeval) runs __post_init__. That Space Program's
   shape.py has none; its receiver comes out of a dict, so the class is not
   known when the call is compiled, which is why this is a run-time helper and
   not a constructor call. }
@@ -16957,6 +16964,7 @@ var obj, a, old: Pointer; fi: PFieldInfo;
 begin
   obj := pyvarobj(v);
   fi := PyFindFieldCI(GetInstanceRTTI(obj), name);
+  if fi = nil then fi := PyFindFieldCI(GetInstanceRTTI(obj), '_pxx_iv_' + name);   { an InitVar }
   if fi = nil then
     raise TypeError.Create('replace() got an unexpected keyword argument ''' + name + '''');
   a := Pointer(NativeInt(obj) + NativeInt(fi^.Offset));
@@ -16969,6 +16977,18 @@ begin
   end
   else if not PyStoreByKind(a, fi^.TypeKind, val) then
     raise TypeError.Create('replace(): field ' + name + ' has a kind this runtime cannot assign');
+  Result := v;
+end;
+
+function pydc_setall(const v, map: Variant): Variant;
+var d: TPyDict; i: Integer;
+begin
+  if (pyvartag(map) <> 7) or not (TObject(pyvarobj(map)) is TPyDict) then
+    raise TypeError.Create('replace() argument after ** must be a mapping, not ' + pytype_name_v(map));
+  d := TPyDict(pyvarobj(map));
+  for i := 0 to d.FTop - 1 do
+    if PPyVarRec(NativeInt(d.FKeys) + i * 16)^.VType <> PYDICT_HOLE then
+      pydc_set(v, pystr_of(PVariant(NativeInt(d.FKeys) + i * 16)^), PVariant(NativeInt(d.FVals) + i * 16)^);
   Result := v;
 end;
 
@@ -31171,6 +31191,7 @@ end;
 
 function len(b: TPyBytes): Integer; overload;
 begin
+  if b = nil then PyNoneLen;
   Result := b.FLen;
 end;
 
@@ -39835,7 +39856,7 @@ end;
 function PyListReprIn(l: TPyList): AnsiString;
 var i: Integer; sb: TPyStrBuf;
 begin
-  if l = nil then begin Result := '[]'; Exit; end;
+  if l = nil then begin Result := 'None'; Exit; end;   { a list field that holds None }
   { a class over set writes its own name: `Tags({1, 2})` }
   if (l.FKind in [PYSEQ_SET, PYSEQ_FROZENSET]) and PyIsSubObj(l) then
   begin
@@ -40003,7 +40024,7 @@ end;
 function PyDictReprIn(d: TPyDict): AnsiString;
 var i: Integer; ks, mc, pair: TPyList; k: Variant; sb: TPyStrBuf;
 begin
-  if d = nil then begin Result := '{}'; Exit; end;
+  if d = nil then begin Result := 'None'; Exit; end;
   { A COUNTER prints as CPython's does: `Counter({...})` in most_common order
     (highest count first, ties in insertion order), and `Counter()` when
     empty. It printed as a plain dict in insertion order. }
@@ -40154,8 +40175,15 @@ begin
   Result := VariantToStr(v);
 end;
 
+{ A method called on None, where the class was known when it was compiled. }
+procedure PyNilRefRaise;
+begin
+  raise AttributeError.Create('''NoneType'' object has no such attribute');
+end;
+
 initialization
   PXXNoneArithHook := @PyNoneArith;
+  PXXNilRefHook := @PyNilRefRaise;
   { The instance finalizer, published for the WHOLE run rather than only while
     some container happens to have been built. Every other install site is a
     pylib/pyeval CONSTRUCTOR (pylist_new, pydict_new, pybound_new, ...), so a

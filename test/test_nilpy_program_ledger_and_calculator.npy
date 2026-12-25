@@ -1,0 +1,132 @@
+# a program: accounts, decimals, intervals, calculator, matrix, json lines
+"""Bank ledger, interval tree, LRU, tokenizer, calculators, matrix, text diff."""
+import abc, collections, decimal, fractions, functools, hashlib, itertools, json, operator, os, re, sys, tempfile, datetime as dt
+from typing import NamedTuple, Any, Union, overload
+D = decimal.Decimal; F = fractions.Fraction
+
+class Money(NamedTuple):
+    amt: D
+    cur: str = "EUR"
+    def __add__(self, o): 
+        if self.cur != o.cur: raise ValueError(f"{self.cur}!={o.cur}")
+        return self._replace(amt=self.amt + o.amt)
+    def __str__(self): return f"{self.amt:,.2f} {self.cur}"
+class Account:
+    _ids = itertools.count(100)
+    interest: float = .015
+    def __init__(self, owner, start=0):
+        self.id = next(self._ids); self.owner = owner; self.hist = []; self.balance = start * 100
+        self.rate = self.interest * 2 if start > 50 else self.interest
+    def __repr__(self): return f"<{type(self).__name__} {self.id} {self.owner} {self.balance / 100:.2f}>"
+    def move(self, amt, *, memo=""):
+        if self.balance + amt < 0: raise Overdraft(self, amt)
+        self.balance += amt; self.hist.append((amt, memo or None)); return self
+    def accrue(self): self.balance = self.balance * (1 + self.rate); self.last = self.balance - 1
+class Savings(Account):
+    interest = 0.03
+    def move(self, amt, **kw):
+        fee = 0 if amt > 0 else abs(amt) // 100
+        return super().move(amt - fee, **kw)
+class Overdraft(Exception):
+    def __init__(self, acc, amt): self.acc, self.amt = acc, amt; super().__init__(f"{acc.owner} short by {-(acc.balance + amt)}")
+a, s = Account("ann", 10), Savings("bob", 100)
+a.move(-300, memo="tea").move(50); s.move(-5000)
+print(a, s, a.hist, s.hist, a.rate, s.rate)
+for acc in (a, s):
+    acc.accrue(); print(round(acc.balance, 4), round(acc.last, 4))
+try: a.move(-10**6)
+except Overdraft as e: print(e, e.acc is a, e.args)
+m = Money(D("1234.5")) + Money(D("0.055")); print(m, m == (D("1234.555"), "EUR"), m._asdict(), hash(m) == hash(tuple(m)))
+try: m + Money(D(1), "USD")
+except ValueError as e: print("VE", e)
+print(D("1") / D("3"), D("2.50").normalize(), D("1.005").quantize(D("0.01"), rounding=decimal.ROUND_HALF_UP), F(3, 4) + F("1/6"), F(0.125), sum([F(1, n) for n in range(1, 5)]))
+
+class Interval:
+    __slots__ = "lo", "hi"
+    def __init__(self, lo, hi): self.lo, self.hi = sorted((lo, hi))
+    def __contains__(self, x): return self.lo <= x <= self.hi
+    def __and__(self, o): lo, hi = max(self.lo, o.lo), min(self.hi, o.hi); return Interval(lo, hi) if lo <= hi else None
+    def __or__(self, o): return Interval(min(self.lo, o.lo), max(self.hi, o.hi)) if self & o else (self, o)
+    def __eq__(self, o): return isinstance(o, Interval) and (self.lo, self.hi) == (o.lo, o.hi)
+    def __hash__(self): return hash((self.lo, self.hi))
+    def __repr__(self): return f"[{self.lo}..{self.hi}]"
+    def __len__(self): return int(self.hi - self.lo)
+def merge(iv):
+    out = []
+    for i in sorted(iv, key=operator.attrgetter("lo", "hi")):
+        if out and out[-1] & i: out[-1] |= i
+        else: out.append(i)
+    return out
+ivs = [Interval(5, 1), Interval(8, 10), Interval(4, 6), Interval(9.5, 12)]
+print(merge(ivs), 3 in ivs[0], ivs[0] & ivs[1], ivs[0] | ivs[1], {Interval(1, 5), ivs[0]}, [len(i) for i in ivs], bool(Interval(1, 1)))
+
+TOK = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d*)?)|(?P<name>[a-z]\w*)|(?P<op>\*\*|[-+*/%()=,]))", re.I)
+class Calc:
+    BIN = {"+": (1, operator.add), "-": (1, operator.sub), "*": (2, operator.mul), "/": (2, operator.truediv), "%": (2, operator.mod), "**": (4, pow)}
+    def __init__(self): self.env = {"pi": 3.14159, "max": max, "sq": lambda x: x * x}
+    def toks(self, s):
+        pos, s = 0, s.rstrip()
+        while pos < len(s):
+            if not (m := TOK.match(s, pos)): raise SyntaxError(f"bad char {s[pos]!r} at {pos}")
+            yield m.lastgroup, m[m.lastgroup]; pos = m.end()
+        yield "end", ""
+    def __call__(self, s):
+        self.it = self.toks(s); self.adv()
+        if self.cur[0] == "name":
+            save, rest = self.cur, None; self.adv()
+            if self.cur == ("op", "="): self.adv(); v = self.env[save[1]] = self.expr(0); return v
+            self.it = self.toks(s); self.adv()
+        v = self.expr(0)
+        if self.cur[0] != "end": raise SyntaxError(f"trailing {self.cur[1]}")
+        return v
+    def adv(self): self.cur, old = next(self.it), getattr(self, "cur", None); return old
+    def expr(self, prec):
+        left = self.atom()
+        while self.cur[1] in self.BIN and self.BIN[self.cur[1]][0] > prec:
+            p, fn = self.BIN[self.adv()[1]]; left = fn(left, self.expr(p - (fn is pow)))
+        return left
+    def atom(self):
+        k, t = self.adv()
+        match k, t:
+            case "num", _: return float(t) if "." in t else int(t)
+            case "op", "-": return -self.expr(3)
+            case "op", "(":
+                v = self.expr(0); self.adv(); return v
+            case "name", n if self.cur[1] == "(":
+                self.adv(); args = []
+                while self.cur[1] != ")":
+                    args.append(self.expr(0))
+                    if self.cur[1] == ",": self.adv()
+                self.adv(); return self.env[n](*args)
+            case "name", n: return self.env[n]
+        raise SyntaxError(f"unexpected {t or 'end'}")
+c = Calc()
+for src in ["1 + 2 * 3", "x = 2 ** 3 ** 2", "x % 100 - -4", "max(1, sq(3), 4.5) / 2", "2 $ 3", "y", "7 7", "10 / 4 * pi"]:
+    try: print(src, "=>", c(src))
+    except (SyntaxError, KeyError) as e: print(src, "!!", type(e).__name__, e)
+
+class Matrix:
+    def __init__(self, rows): self.rows = [list(r) for r in rows]
+    @classmethod
+    def eye(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    def __matmul__(self, o): return Matrix([[sum(x * y for x, y in zip(r, c)) for c in zip(*o.rows)] for r in self.rows])
+    def __pow__(self, n): return functools.reduce(operator.matmul, [self] * n, Matrix.eye(len(self.rows)))
+    def __getitem__(self, k): i, j = k; return self.rows[i][j]
+    def __eq__(self, o): return self.rows == o.rows
+    def __iter__(self): return itertools.chain.from_iterable(self.rows)
+fib = Matrix([[1, 1], [1, 0]]) ** 90; print(fib[0, 1], [*fib][3], fib == Matrix.eye(2), Matrix([[.5, 1]]) @ Matrix([[2], [4]]) == Matrix([[5.0]]))
+with tempfile.TemporaryDirectory() as td:
+    p = os.path.join(td, "log.jsonl")
+    with open(p, "w", encoding="utf-8") as f:
+        for i, w in enumerate("alpha béta gamma".split()): print(json.dumps({"i": i, "w": w}, ensure_ascii=i % 2 == 0), file=f)
+    with open(p, encoding="utf-8") as f: rows = [json.loads(l) for l in f]
+    print(rows, os.path.getsize(p), sorted(os.listdir(td)), os.path.splitext(os.path.basename(p)))
+    print(hashlib.sha256(open(p, "rb").read()).hexdigest()[:16])
+print(os.path.exists(p), dt.date(2024, 2, 29) + dt.timedelta(days=366), (dt.datetime(2024, 1, 1, 12) - dt.datetime(2023, 12, 31)).total_seconds(), dt.date(2026, 12, 25).strftime("%a %d %b %Y %j"), dt.datetime.fromisoformat("2024-05-06T07:08:09").isoformat(" "))
+def lcs(a, b):
+    @functools.cache
+    def go(i, j): return "" if i == len(a) or j == len(b) else a[i] + go(i + 1, j + 1) if a[i] == b[j] else max(go(i + 1, j), go(i, j + 1), key=len)
+    return go(0, 0)
+print(lcs("the quick brown", "a thick crown"), [k + str(len([*g])) for k, g in itertools.groupby("aaabccd")])
+gen = (x ** 2 for x in itertools.count() if x % 3 == 1); print(list(itertools.islice(gen, 2, 6)), next(gen), [*itertools.accumulate([3, 1, 4], max)], [*itertools.pairwise("abc")], dict(zip("ab", itertools.repeat(0))))
+

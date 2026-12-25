@@ -1,0 +1,10 @@
+# fn is pow
+B = {"p": (4, pow), "m": (1, max)}
+a, fn = B["p"]
+print(fn is pow, fn == pow, B["m"][1] is max, fn is max)
+f = pow; print(f is pow, f(2, 3), 4 - (fn is pow))
+import operator
+g = {"a": operator.add}["a"]; print(g is operator.add, g is operator.sub)
+def h_0(): pass
+k = [h_0, len, print]; print(k[0] is h_0, k[1] is len, k[2] is print, k[1] is print, k.index(len))
+

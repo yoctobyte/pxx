@@ -1,0 +1,14 @@
+A_0(sku='x', qty=5, last=7) ('x', -5) An item. A_0(sku='y', qty=1, last=2) 3
+A_1(memo={}, sku='x') {}
+B_1(memo=4)
+A_2(sku='y', last=2)
+A_3(sku='y', last=2)
+A_4(sku='y', last=2)
+A_5(sku='y', last=2)
+A_6(sku='y', qty=1, last=2)
+A_7(sku='y', qty=1, last=2)
+A_8(sku='y', last=2) An item.
+A_9(sku='y', last=2) An item.
+A_10(sku='y', qty=2) 3
+A_11(sku='y', qty=2) 3
+A_12(x=1, y=6, z='a5', w=0.5) A_12(x=2, y=3, z='a5', w=0.5) A_12(x=1, y=6, z='q', w=0.5) 3 4.5

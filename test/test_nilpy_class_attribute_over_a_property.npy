@@ -1,0 +1,42 @@
+# a class attribute that overrides a base's property, abstract or not
+import abc
+class Shape_0(abc.ABC):
+    @property
+    @abc.abstractmethod
+    def name(self): ...
+    @abc.abstractmethod
+    def area(self): ...
+class Sq_0(Shape_0):
+    name = "sq"
+    def area(self): return 4
+class Sub_0(Sq_0): pass
+def show_0(s): return s.name
+s = Sq_0(); print(s.name, Sq_0.name, show_0(s), Sub_0().name, show_0(Sub_0()), s.area())
+class Half_0(Shape_0):
+    name = "h"
+try: Half_0()
+except TypeError as e: print(e)
+class P_1:
+    @property
+    def v(self): return 1
+class Q_1(P_1):
+    v = 5
+print(Q_1().v, P_1().v, Q_1.v)
+q = Q_1(); q.v = 9; print(q.v, Q_1.v)
+def f_1(o): return o.v
+print(f_1(q), f_1(P_1()), f_1(Q_1()))
+class P_2:
+    def m(self): return 1
+    def go(self): return self.m()
+class Q_2(P_2):
+    m = lambda self: 7
+print(Q_2().m(), Q_2().go(), P_2().go())
+from abc import ABC, abstractmethod
+class B_3(ABC):
+    @abstractmethod
+    def run(self): ...
+def impl_3(self): return "ran"
+class C_3(B_3):
+    run = impl_3
+print(C_3().run())
+

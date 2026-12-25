@@ -1,0 +1,139 @@
+# a program: repository, rules, retry, report
+"""Inventory service: repository, observers, rules, report."""
+from __future__ import annotations
+import csv, io, itertools, operator, re, textwrap
+from collections import Counter, defaultdict, namedtuple, ChainMap
+from contextlib import contextmanager, suppress
+from dataclasses import dataclass, field, fields, asdict
+from enum import Enum, IntFlag, auto
+from functools import reduce, partial, lru_cache, wraps
+from typing import Callable, Iterable, Iterator, Optional, Protocol, Generic, TypeVar
+
+T = TypeVar("T")
+
+class Perm(IntFlag):
+    READ = auto(); WRITE = auto(); ADMIN = READ | WRITE | 8
+
+class Kind(str, Enum):
+    TOOL = "tool"; PART = "part"
+    @classmethod
+    def parse(cls, s): return next((k for k in cls if k.value == s.strip().lower()), cls.PART)
+
+@dataclass(order=True)
+class Item:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    qty: int = 0
+    price: float = 0.0
+    kind: Kind = Kind.PART
+    tags: set[str] = field(default_factory=set, compare=False)
+    def __post_init__(self): self.sort = (self.kind.value, -self.qty)
+    @property
+    def total(self) -> float: return self.qty * self.price
+
+class Repo(Generic[T]):
+    def __init__(self, key: Callable[[T], str]):
+        self._key = key; self._d: dict[str, T] = {}; self._subs: list[Callable] = []
+    def on(self, f): self._subs.append(f); return f
+    def add(self, *items: T) -> "Repo[T]":
+        for it in items:
+            old = self._d.get(self._key(it)); self._d[self._key(it)] = it
+            for s in self._subs: s("upd" if old else "add", it)
+        return self
+    def __iter__(self) -> Iterator[T]: yield from self._d.values()
+    def __len__(self): return len(self._d)
+    def __getitem__(self, k: str) -> T:
+        try: return self._d[k]
+        except KeyError as e: raise LookupError(f"no item {k!r}") from e
+    def where(self, **kw): return [x for x in self if all(getattr(x, k) == v for k, v in kw.items())]
+
+repo: Repo[Item] = Repo(operator.attrgetter("sku"))
+log = []
+@repo.on
+def note(ev, it): log.append(f"{ev}:{it.sku}")
+text = """sku,qty,price,kind
+A1, 5,2.50,tool
+B2,12,0.10,part
+C3,7,13.00,Tool
+"""
+for row in csv.DictReader(io.StringIO(text)):
+    repo.add(Item(row["sku"], int(row["qty"]), float(row["price"]), Kind.parse(row["kind"])))
+repo.add(Item("B2", 20, .15, tags={"x"}))
+print(log, len(repo), [i.sku for i in sorted(repo)], max(repo, key=lambda i: i.total))
+print(repo.where(kind=Kind.TOOL, qty=5), repo["A1"].total)
+try: repo["ZZ"]
+except LookupError as e: print(e, "|", repr(e.__cause__), type(e.__cause__).__name__)
+print({k: [i.sku for i in g] for k, g in itertools.groupby(sorted(repo, key=lambda i: i.kind.value), key=lambda i: i.kind.name)})
+print([f.name for f in fields(Item)], asdict(repo["B2"]))
+p = Perm.READ | Perm.WRITE
+print(p, Perm.READ in p, Perm.ADMIN & ~Perm.WRITE, int(Perm.ADMIN), bool(p & Perm.ADMIN), Perm(1).name)
+
+class Rule(Protocol):
+    def __call__(self, it: Item) -> Optional[str]: ...
+def low(n: int) -> Rule:
+    def check(it): return f"{it.sku} low ({it.qty}<{n})" if it.qty < n else None
+    return check
+def match(pat: str) -> Rule:
+    rx = re.compile(pat)
+    return lambda it: (m := rx.fullmatch(it.sku)) and f"{it.sku} ~ {m[1]}"
+rules: list[Rule] = [low(6), match(r"([A-B])\d"), partial(lambda lim, it: None if it.price < lim else "dear " + it.sku, 10)]
+for it, r in itertools.product(repo, rules):
+    if msg := r(it): print("-", msg)
+
+def retry(times, *excs):
+    def deco(fn):
+        @wraps(fn)
+        def run(*a, **k):
+            for n in itertools.count(1):
+                try: return fn(*a, **k)
+                except excs as e:
+                    if n == times: raise
+                    print(f"{fn.__name__} try {n}: {e}")
+        run.times = times
+        return run
+    return deco
+state = iter([ValueError("one"), KeyError("two"), 42])
+@retry(4, ValueError, KeyError)
+def flaky(scale=1):
+    "doc"
+    v = next(state)
+    if isinstance(v, Exception): raise v
+    return v * scale
+print(flaky(scale=2), flaky.times, flaky.__doc__, flaky.__name__)
+
+@contextmanager
+def tx(repo):
+    saved = dict(repo._d)
+    try: yield repo
+    except Exception as e:
+        repo._d.clear(); repo._d.update(saved); print("rollback", type(e).__name__); raise
+    else: print("commit", len(repo))
+with suppress(ZeroDivisionError), tx(repo) as r:
+    r.add(Item("D4", 1)); 1 / 0
+with tx(repo) as r: r.add(Item("D4", 1, kind=Kind.TOOL))
+cfg = ChainMap({"w": 30}, {"w": 60, "fill": "."})
+print(textwrap.fill("the quick brown fox jumps over the lazy dog " * 2, cfg["w"], subsequent_indent="  "))
+for i in sorted(repo, key=lambda i: (-i.total, i.sku)):
+    print(f"{i.sku:{cfg['fill']}<8}{i.qty:>4d}{i.total:>10,.2f} {i.kind.value.title():^6}|{','.join(i.tags) or None}")
+out = io.StringIO(); w = csv.writer(out, delimiter=";", quoting=csv.QUOTE_MINIMAL)
+w.writerow(["a;b", 1, None, 2.5, 'q"q']); w.writerows([(1, 2), ("x\ny", "")]); print(repr(out.getvalue()))
+Pt = namedtuple("Pt", "x y z", defaults=(0, 9)); print(Pt(1), Pt(1, 2)._replace(z=5), Pt._fields, Pt._field_defaults)
+@lru_cache(maxsize=None)
+def ways(n, coins=(25, 10, 5, 1)):
+    if n == 0: return 1
+    if n < 0 or not coins: return 0
+    return ways(n - coins[0], coins) + ways(n, coins[1:])
+print(ways(100), ways.cache_info().currsize > 10, reduce(operator.mul, range(1, 25)))
+c = Counter("mississippi"); c.subtract("miss"); print(c.most_common(2), +c, sum(c.values()), list((c & Counter("ssi")).elements()))
+dd = defaultdict(lambda: defaultdict(int))
+for a, b in zip("aabbc", itertools.cycle([1, 2])): dd[a][b] += 1
+print({k: dict(v) for k, v in dd.items()}, *map("{0[0]}{1}".format, ["xy", "zw"], (1, 2)), sep="/")
+def walk(t, depth=0):
+    match t:
+        case {"op": str(op), "args": [first, *rest]} if rest: yield depth, op; yield from walk(first, depth + 1); yield from (y for r in rest for y in walk(r, depth + 1))
+        case {"op": op}: yield depth, op + "!"
+        case int() | float() as n: yield depth, n
+        case (a, b): yield depth, (b, a)
+        case _: yield depth, None
+print(list(walk({"op": "+", "args": [1, {"op": "neg"}, (3, 4), 2.5, "s"]})))
+

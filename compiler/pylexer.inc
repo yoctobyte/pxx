@@ -2057,7 +2057,9 @@ end;
      statement; when several arms define it, each has its hidden name and
      `A = A__pxxc<n>` stays in the arm.
      bug-n-a-class-statement-under-a-module-level-if-or-try-is-refused }
+var PyDcTextOrder: AnsiString = '';   { `:Cls=a,b,` the fields of a dataclass as written, where that is not the order they have }
 const PY_CLS_ALT = '__pxxc';
+      PY_IV_PRE = '_pxx_iv_';   { an InitVar of a dataclass, as a field (PySubDataFields) }
 
 function PyNcAltName(const nm: AnsiString): AnsiString;
 begin

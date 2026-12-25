@@ -1,0 +1,28 @@
+['add:A1', 'add:B2', 'add:C3', 'upd:B2'] 3 ['B2', 'C3', 'A1'] Item(sku='C3', qty=7, price=13.0, kind=<Kind.TOOL: 'tool'>, tags=set())
+[Item(sku='A1', qty=5, price=2.5, kind=<Kind.TOOL: 'tool'>, tags=set())] 12.5
+no item 'ZZ' | KeyError('ZZ') KeyError
+{'PART': ['B2'], 'TOOL': ['A1', 'C3']}
+['sort', 'sku', 'qty', 'price', 'kind', 'tags'] {'sort': ('part', -20), 'sku': 'B2', 'qty': 20, 'price': 0.15, 'kind': <Kind.PART: 'part'>, 'tags': {'x'}}
+3 True 9 11 True READ
+- A1 low (5<6)
+- A1 ~ A
+- B2 ~ B
+- dear C3
+flaky try 1: one
+flaky try 2: 'two'
+84 4 doc flaky
+rollback ZeroDivisionError
+commit 4
+the quick brown fox jumps over
+  the lazy dog the quick brown
+  fox jumps over the lazy dog
+C3......   7     91.00  Tool |None
+A1......   5     12.50  Tool |None
+B2......  20      3.00  Part |x
+D4......   1      0.00  Tool |None
+'"a;b";1;;2.5;"q""q"\r\n1;2\r\n"x\ny";\r\n'
+Pt(x=1, y=0, z=9) Pt(x=1, y=2, z=5) ('x', 'y', 'z') {'y': 0, 'z': 9}
+242 True 620448401733239439360000
+[('i', 3), ('s', 2)] Counter({'i': 3, 's': 2, 'p': 2}) 7 ['i', 's', 's']
+{'a': {1: 1, 2: 1}, 'b': {1: 1, 2: 1}, 'c': {1: 1}}/x1/z2
+[(0, '+'), (1, 1), (1, 'neg!'), (1, (4, 3)), (1, 2.5), (1, None)]

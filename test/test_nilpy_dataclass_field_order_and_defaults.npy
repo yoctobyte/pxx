@@ -1,0 +1,119 @@
+# class attributes, docstrings and methods between the fields
+from dataclasses import dataclass, field
+from typing import ClassVar
+@dataclass
+class A_0:
+    "An item."
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    N = 3
+    qty: int = 0
+    def __post_init__(self): self.sort = (self.sku, -self.qty)
+    last: int = 7
+a = A_0("x", 5); print(a, a.sort, A_0.__doc__, A_0("y", 1, 2), A_0.N)
+from dataclasses import dataclass, field
+@dataclass
+class A_1:
+    N = 3
+    memo: dict = field(init=False, default_factory=dict)
+    sku: str
+print(A_1("x"), A_1(sku="z").memo)
+@dataclass
+class B_1:
+    """doc"""
+    memo: int = field(init=False, default=4)
+print(B_1())
+from dataclasses import dataclass, field
+@dataclass
+class A_2:
+    sku: str
+    def f(self): return 1
+    last: int = 7
+print(A_2("y", 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_3:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    def f(self): self.sort = (1,)
+    last: int = 7
+print(A_3("y", 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_4:
+    sku: str
+    N = 3
+    last: int = 7
+    def f(self): self.sort = (1,)
+print(A_4("y", 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_5:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    N = 3
+    last: int = 7
+print(A_5("y", 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_6:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    qty: int = 0
+    def f(self): return 1
+    last: int = 7
+print(A_6("y", 1, 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_7:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    qty: int = 0
+    last: int = 7
+    def __post_init__(self): self.sort = (self.sku, -self.qty)
+print(A_7("y", 1, 2))
+from dataclasses import dataclass, field
+@dataclass
+class A_8:
+    "An item."
+    sku: str
+    def f(self): self.sort = (1,)
+    last: int = 7
+print(A_8("y", 2), A_8.__doc__)
+from dataclasses import dataclass, field
+@dataclass
+class A_9:
+    "An item."
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    last: int = 7
+    def f(self): return 1
+print(A_9("y", 2), A_9.__doc__)
+from dataclasses import dataclass, field
+@dataclass
+class A_10:
+    sku: str
+    N = 3
+    qty: int = 0
+print(A_10("y", 2), A_10.N)
+from dataclasses import dataclass, field
+@dataclass
+class A_11:
+    sort: tuple = field(init=False, repr=False)
+    sku: str
+    N = 3
+    qty: int = 0
+print(A_11("y", 2), A_11.N)
+from dataclasses import dataclass
+def g_12(): return 5
+K = [1]
+@dataclass
+class A_12:
+    N = 3
+    x: int
+    M = 4.5
+    y: int = g_12() + 1
+    z: str = "a" + str(g_12())
+    w: float = K[0] / 2
+print(A_12(1), A_12(2, 3), A_12(x=1, z="q"), A_12.N, A_12.M)
+

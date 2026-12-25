@@ -1,0 +1,7 @@
+x
+cm
+C_2(r=3)
+a
+DB_4(name='a', rows=[0, 1, 2]) {'name': 'a', 'rows': [0, 1, 2]} ('a', [0, 1, 2]) True {'name': 'a', 'rows': [0, 1, 2], 'o': None}
+Sub_4(name='b', rows=[0, 1], extra=6) 2 ['name', 'rows', 'extra']
+4

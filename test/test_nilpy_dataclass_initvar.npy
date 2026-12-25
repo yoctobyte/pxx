@@ -1,0 +1,50 @@
+# InitVar fields go to __post_init__, not to the object
+from dataclasses import dataclass, InitVar
+@dataclass
+class C_0:
+    r: int
+    unit: InitVar[str] = "cm"
+    def __post_init__(self, unit): self.label = unit
+print(C_0(3, unit="x").label)
+from dataclasses import dataclass, InitVar
+@dataclass
+class C_1:
+    r: int
+    unit: InitVar[str] = "cm"
+    def __post_init__(self, unit): self.label = unit
+print(C_1(3).label)
+from dataclasses import dataclass, InitVar
+@dataclass
+class C_2:
+    r: int
+    unit: InitVar[str] = "cm"
+    def __post_init__(self, unit): self.label = unit
+c = C_2(3)
+print(c)
+from dataclasses import dataclass, InitVar
+@dataclass
+class C_3:
+    r: int
+    unit: InitVar[str]
+    def __post_init__(self, unit): self.label = f"{unit}"
+c = C_3(3, "a")
+print(c.label)
+import dataclasses
+from dataclasses import dataclass, field, asdict, astuple
+@dataclass
+class DB_4:
+    name: str
+    seed: dataclasses.InitVar[int]
+    rows: list = field(default_factory=list)
+    opt: dataclasses.InitVar = None
+    def __post_init__(self, seed, opt): self.rows += range(seed); self.o = opt
+@dataclass
+class Sub_4(DB_4):
+    extra: int = 5
+    def __post_init__(self, seed, opt):
+        super().__post_init__(seed + 1, opt); self.extra += seed
+d = DB_4("a", 3); print(d, asdict(d), astuple(d), d == DB_4("a", 3), vars(d))
+print(Sub_4("b", seed=1, opt="z"), Sub_4("b", 1, [9], 2, 7).o, [f.name for f in dataclasses.fields(Sub_4)])
+def mk_4(c, *a, **k): return c(*a, **k)
+print(mk_4(DB_4, "q", 1, opt=4).o)
+

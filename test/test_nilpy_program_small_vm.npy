@@ -1,0 +1,138 @@
+# a program: assembler, scheduler, tables, bit tricks
+"""A small VM with assembler, scheduler, text tables, bit tricks."""
+import struct, sys, heapq, bisect, random, math, string, time, copy
+from collections import deque, OrderedDict
+
+class VMError(Exception):
+    def __init__(self, msg, pc=None):
+        super().__init__(msg); self.pc = pc
+    def __str__(self): return f"{self.args[0]} @ {self.pc}" if self.pc is not None else self.args[0]
+class StackUnderflow(VMError): pass
+
+OPS = {}
+def op(name=None, *, argc=0):
+    def reg(fn):
+        OPS[name or fn.__name__.rstrip("_").upper()] = (len(OPS), argc, fn); return fn
+    return reg
+
+class VM:
+    __slots__ = ("stack", "mem", "pc", "out", "steps", "calls")
+    LIMIT = 10_000
+    def __init__(self, mem=16):
+        self.stack, self.mem, self.pc, self.out, self.steps, self.calls = [], bytearray(mem), 0, [], 0, deque()
+    def pop(self):
+        if not self.stack: raise StackUnderflow("empty", self.pc)
+        return self.stack.pop()
+    @op(argc=1)
+    def push(self, n): self.stack.append(n)
+    @op()
+    def add(self): b, a = self.pop(), self.pop(); self.stack.append(a + b)
+    @op()
+    def sub(self): b, a = self.pop(), self.pop(); self.stack.append(a - b)
+    @op()
+    def dup(self): self.stack += self.stack[-1:]
+    @op("OUT")
+    def _emit(self): self.out.append(self.pop())
+    @op(argc=1)
+    def jnz(self, t):
+        if self.pop(): self.pc = t
+    @op(argc=1)
+    def store(self, a): self.mem[a] = self.pop() & 0xFF
+    @op(argc=1)
+    def load(self, a): self.stack.append(self.mem[a])
+    @op()
+    def halt(self): raise StopIteration
+    def run(self, code):
+        table = {num: (argc, fn) for num, argc, fn in OPS.values()}
+        try:
+            while self.steps < self.LIMIT:
+                self.steps += 1
+                argc, fn = table[code[self.pc]]
+                args = struct.unpack_from("<%dh" % argc, code, self.pc + 1)
+                self.pc += 1 + 2 * argc
+                fn(self, *args)
+        except StopIteration: return self
+        raise VMError("step limit", self.pc)
+
+def assemble(src):
+    labels, items, pos = {}, [], 0
+    for ln, line in enumerate(src.splitlines(), 1):
+        line, _, _ = line.partition("#")
+        if not (line := line.strip()): continue
+        if line.endswith(":"): labels[line[:-1]] = pos; continue
+        name, *args = line.split()
+        if name.upper() not in OPS: raise SyntaxError(f"line {ln}: {name}?")
+        items.append((name.upper(), args)); pos += 1 + 2 * len(args)
+    out = bytearray()
+    for name, args in items:
+        out.append(OPS[name][0])
+        for a in args: out += struct.pack("<h", labels[a] if a in labels else int(a, 0))
+    return bytes(out)
+code = assemble("""
+  push 5        # counter
+  store 3
+loop:
+  load 3
+  dup
+  out
+  push 1
+  sub
+  store 3
+  load 3
+  jnz loop
+  push -300
+  push 0x10
+  add
+  out
+  halt
+""")
+vm = VM().run(code); print(code.hex(" ", 4), vm.out, vm.steps, vm.mem[:5], bytes(vm.mem[3:5]))
+for bad in ("add\nhalt", "push 1\nfoo", "l:\npush 0\npush 1\njnz l"):
+    try: VM().run(assemble(bad))
+    except StackUnderflow as e: print("under", e, e.pc, e.args)
+    except VMError as e: print("vm", e)
+    except SyntaxError as e: print("syn", e, e.msg)
+
+class Task:
+    n = 0
+    def __init__(self, name, gen, prio=0): self.name, self.gen, self.prio = name, gen, prio; Task.n += 1; self.id = Task.n
+    def __lt__(self, o): return (self.prio, self.id) < (o.prio, o.id)
+def job(name, k):
+    total = 0
+    for i in range(k):
+        got = yield (name, i)
+        total += got or 0
+    return total
+q = [Task(n, job(n, k), p) for n, k, p in [("a", 2, 1), ("b", 3, 0), ("c", 1, 1)]]
+heapq.heapify(q); res, trace, tick = {}, [], 0
+while q:
+    t = heapq.heappop(q)
+    try: trace.append(t.gen.send(None if tick == 0 or t.prio < 2 and not hasattr(t, "on") else tick)); t.on = True
+    except StopIteration as e: res[t.name] = e.value; continue
+    tick += 1; t.prio += 2; heapq.heappush(q, t)
+print(trace, res)
+
+random.seed(7); xs = sorted(random.randrange(100) for _ in range(8)); bisect.insort(xs, 50)
+print(xs, bisect.bisect_left(xs, 50), xs[bisect.bisect(xs, 30):][:3])
+def popcount(n): return bin(n).count("1")
+print([popcount(x) for x in (0, 255, 2**70 - 1)], (1 << 100) >> 98, -7 // 2, -7 % 3, divmod(-7.5, 2), (5).bit_length(), ~5 & 0xF, 7 ^ 2)
+print((1234).to_bytes(3, "big"), int.from_bytes(b"\xff\xfe", "little", signed=True), struct.calcsize(">IhB"), struct.pack(">IhB", 1, -2, 3))
+print(math.isclose(0.1 + 0.2, 0.3), math.gcd(84, 30), math.lcm(4, 6), math.comb(10, 3), math.hypot(3, 4), round(2.675, 2), round(-2.5), math.floor(-0.5), math.inf > 1e308)
+tbl = str.maketrans(string.ascii_lowercase, string.ascii_lowercase[13:] + string.ascii_lowercase[:13], "!")
+print("hello world!".translate(tbl), "%-6s|%+06.1f|%x|%#o|%5.1e%%" % ("ab", 3.14159, 255, 8, 12345.678), "{:>+8.2f}|{:<8}|{:^8}|{:08b}|{:,}|{!r:>5}".format(1.5, "l", "m", 37, 1234567, "z"))
+class Node:
+    def __init__(self, v, *kids): self.v = v; self.kids = list(kids); self.parent = None; [setattr(k, "parent", self) for k in kids]
+    def __deepcopy__(self, memo): n = Node(self.v, *[copy.deepcopy(k, memo) for k in self.kids]); memo[id(self)] = n; return n
+    def path(self): return (self.parent.path() if self.parent else "") + "/" + str(self.v)
+    def __iter__(self):
+        yield self
+        for k in self.kids: yield from k
+root = Node("r", Node(1, Node(2.5)), Node("z")); c2 = copy.deepcopy(root); c2.kids[0].v = 9
+print([n.path() for n in root], [n.path() for n in c2], c2.kids[0].parent is c2)
+od = OrderedDict.fromkeys("cab", 0); od.move_to_end("c"); od["a"] += 1; print(od, od.popitem(last=False), list(reversed(od)))
+grid = [[0] * 3 for _ in range(3)]
+for i, row in enumerate(grid): row[i], row[-1 - i] = 1, row[-1 - i] or 2
+print(*("".join(".#o"[c] for c in r) for r in grid), sep="\n"); print([*zip(*grid)][::-1], sum(map(sum, grid)))
+x = y = [1]; y += [2]; x = x + [3]; print(x, y, x is y); a, (b, *c), d = 1, "xyz", {4: 5}; print(a, b, c, d)
+print(sys.maxsize, "é".encode(), b"\xc3\xa9".decode(), ascii("é\n"), ord("€"), chr(0x1F600), "ß".upper(), "ǅ".lower(), "a\tb".expandtabs(4), "x=1;y=2".split(";", 1))
+

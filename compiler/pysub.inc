@@ -98,13 +98,13 @@ end;
 { The body of a named tuple: the members Python gives it. cls is the class that
   _make and _replace build, shown what repr writes. }
 function PySubTupleText(const cls, shown: AnsiString): AnsiString;
-var i: Integer; pars, vals, sets, names, reps, dict, news, f, q: AnsiString;
+var i: Integer; pars, vals, sets, names, reps, dict, news, dflts, f, q: AnsiString;
 begin
   PyNtFrozen := True;
   if PyNtNames = '' then PyNtNames := ':';
   PyNtNames := PyNtNames + cls + ':';
   PyAnyFrozen := True;
-  pars := ''; vals := ''; sets := ''; names := ''; reps := ''; dict := ''; news := '';
+  pars := ''; vals := ''; sets := ''; names := ''; reps := ''; dict := ''; news := ''; dflts := '';
   for i := 0 to PySubN - 1 do
   begin
     f := PySubField[i];
@@ -112,6 +112,7 @@ begin
     pars := pars + ', ' + f;
     if PySubHi[2 * i] > PySubLo[2 * i] then pars := pars + ': __a' + q;
     if PySubHi[2 * i + 1] > PySubLo[2 * i + 1] then pars := pars + '=__d' + q;
+    if PySubHi[2 * i + 1] > PySubLo[2 * i + 1] then dflts := dflts + '"' + f + '": __d' + q + ', ';
     vals := vals + f + ', ';
     sets := sets + '        self.' + f + ' = ' + f + #10;
     names := names + '"' + f + '", ';
@@ -122,7 +123,12 @@ begin
   end;
   Result :=
     '    _fields = (' + names + ')' + #10 +
-    '    __match_args__ = (' + names + ')' + #10 +
+    '    __match_args__ = (' + names + ')' + #10;
+  { worked out again, so only for a program that reads it }
+  f := '';
+  for i := 0 to TokCount - 1 do
+    if PyNcIs(i, '_field_defaults') then f := '    _field_defaults = {' + dflts + '}' + #10;
+  Result := Result + f +
     '    def __init__(self' + pars + '):' + #10 +
     '        pysub_take(self, (' + vals + '))' + #10 + sets +
     '    def __repr__(self):' + #10 +
@@ -1128,6 +1134,18 @@ begin
     p := PySubCallAt(i, lo, 'Counter', 'collections');
     if p < 0 then p := PySubCallAt(i, lo, 'OrderedDict', 'collections');
     if p < 0 then p := PySubCallAt(i, lo, 'defaultdict', 'collections');
+    if (p > 0) and PyNcIs(p - 1, 'OrderedDict') and (Tokens[p].Kind = tkDot) and PyNcIs(p + 1, 'fromkeys') and
+       (Tokens[p + 2].Kind = tkLParen) then
+    begin
+      { OrderedDict.fromkeys(..) is OrderedDict(dict.fromkeys(..)) }
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbInsert(PySubClose(p + 2) + 1, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'dict', Tokens[i].Line);
+      PyTbInsert(p, b);
+    end;
     if p > 0 then
       if Tokens[p].Kind = tkLParen then
       begin
@@ -6519,7 +6537,7 @@ procedure PySubBuiltinValues(lo: Integer);
 const NW = 20;
       { these are functions of the runtime, which know no name: only when it is asked }
       ONE = ':abs:all:any:ascii:bin:callable:chr:hash:hex:id:iter:len:oct:ord:repr:reversed:';
-var i, k, z, q, a: Integer; w, t, pre: AnsiString; ok, names: Boolean; b: TPyTokBuf;
+var i, k, z, q, a: Integer; w, t, pre, shared: AnsiString; ok, names: Boolean; b: TPyTokBuf;
 
   { The first token of the line token k stands on. }
   function PyNcLineStartOf(k, lo: Integer): Integer;
@@ -6626,6 +6644,7 @@ var i, k, z, q, a: Integer; w, t, pre: AnsiString; ok, names: Boolean; b: TPyTok
   end;
 
 begin
+  shared := ':';
   names := False;
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i - 1].Kind = tkDot) and PyNcIs(i, '__name__') then names := True;
@@ -6698,6 +6717,25 @@ begin
         end;
       if not ok then Continue;
       t := Text_(q);
+      { compared somewhere, `fn is pow`: one value for the file, or each use is
+        an object of its own }
+      if (pre = '') and (q in [0..7, 10..15]) then
+      begin
+        if Pos(':' + w + ':', shared) <= 0 then
+        begin
+          ok := False;
+          for k := lo + 1 to TokCount - 2 do
+            if PyNcIs(k, w) and (Tokens[k + 1].Kind <> tkLParen) and
+               ((Tokens[k - 1].Kind in [tkEq, tkNeq]) or PyNcIs(k - 1, 'is') or
+                PyNcIs(k - 2, 'is') and ((Tokens[k - 1].Kind = tkNot) or PyNcIs(k - 1, 'not'))) then ok := True;
+          if ok then shared := shared + w + ':';
+        end;
+        if Pos(':' + w + ':', shared) > 0 then
+        begin
+          PyNcSetName(i, '_pxxbv_' + w);
+          Continue;
+        end;
+      end;
       { an object of the class does not bind it }
       if (Tokens[i - 1].Kind = tkAssign) and (Tokens[i + 1].Kind in [tkNewline, tkSemicolon]) and
          PySubInClassBody(PyNcLineStartOf(i, lo), lo) then t := 'staticmethod(' + t + ')';
@@ -6706,6 +6744,26 @@ begin
       RemoveTokens(a, i - a + 1);
       PyTbInsert(a, b);
     end;
+  end;
+  { the shared ones: made ahead of the file's first statement, and the names
+    they are compared with }
+  for q := 0 to 15 do
+  begin
+    w := Name_(q);
+    if Pos(':' + w + ':', shared) <= 0 then Continue;
+    pre := '';
+    for k := lo + 1 to TokCount - 2 do
+      if PyNcIs(k, w) and (Tokens[k + 1].Kind <> tkLParen) and
+         ((Tokens[k - 1].Kind in [tkEq, tkNeq]) or PyNcIs(k - 1, 'is') or
+          PyNcIs(k - 2, 'is') and ((Tokens[k - 1].Kind = tkNot) or PyNcIs(k - 1, 'not'))) then
+        PyNcSetName(k, '_pxxbv_' + w);
+    PySubSnippet('_pxxbv_' + w + ' = ' + Text_(q) + #10, Tokens[lo].Line, b);
+    while (b.N > 0) and (b.T[b.N - 1].Kind in [tkEOF, tkDedent]) do Dec(b.N);
+    k := lo;
+    while Tokens[k].Kind = tkNewline do Inc(k);
+    if (Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind = tkNewline) then k := k + 2;
+    while PyNcIs(k, 'from') and PyNcIs(k + 1, '__future__') do k := PySubLineEnd(k) + 1;
+    PyTbInsert(k, b);
   end;
 end;
 
@@ -8613,10 +8671,10 @@ procedure PySubDataFields(lo: Integer);
 const NL = #10; MAXC = 400;
 var c, d0, i, k, z, e, a, line, nc, q, j, last, anE: Integer;
     cls: array[0..MAXC-1] of AnsiString;      { a class, its shown, compared and stored fields }
-    reprs, cmps: array[0..MAXC-1] of AnsiString;
+    reprs, cmps, lists: array[0..MAXC-1] of AnsiString;
     marks: array[0..MAXC-1] of Boolean;
-    rs, cs, nm, w, t, tup, un: AnsiString;
-    marked, call, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther: Boolean;
+    rs, cs, nm, w, t, tup, un, alls: AnsiString;
+    marked, call, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther, isIv: Boolean;
     b, moved, dv, pre: TPyTokBuf;
 
   { the names of `:a:b:` as `self.a, self.b, ` }
@@ -8696,6 +8754,7 @@ begin
     line := Tokens[c].Line;
     Option('kw_only', False, True);
     marked := False;
+    alls := '';
     rs := ':';
     cs := ':';
     { a base in this file gives its fields first }
@@ -8707,6 +8766,7 @@ begin
             begin
               rs := reprs[q];
               cs := cmps[q];
+              alls := lists[q];
               marked := marks[q];
               Break;
             end;
@@ -8733,9 +8793,33 @@ begin
       last := anE;
       while not (Tokens[last].Kind in [tkNewline, tkEOF]) do Inc(last);
       seenOther := False;
+      isIv := False;
+      { `unit: InitVar[str] = "cm"`: a parameter __post_init__ is given, kept in
+        a field nobody sees }
+      k := i + 2;
+      if PyNcIs(k, 'dataclasses') and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, 'InitVar') then
+      begin
+        RemoveTokens(k, 2);
+        anE := anE - 2;
+        last := last - 2;
+      end;
+      if PyNcIs(k, 'InitVar') then
+      begin
+        isIv := True;
+        if Tokens[k + 1].Kind = tkLBrack then
+        begin
+          RemoveTokens(PySubClose(k + 1), 1);
+          RemoveTokens(k, 2);
+          anE := anE - 3;
+          last := last - 3;
+        end
+        else PyNcSetName(k, 'object');
+        nm := PY_IV_PRE + nm;
+        PyNcSetName(i, nm);
+      end;
       for k := i + 2 to anE - 1 do
       begin
-        if PyNcIs(k, 'ClassVar') or PyNcIs(k, 'InitVar') then seenOther := True;
+        if PyNcIs(k, 'ClassVar') then seenOther := True;
         if PyNcIs(k, 'KW_ONLY') then
         begin
           RemoveTokens(i, last + 1 - i);
@@ -8745,8 +8829,8 @@ begin
         end;
       end;
       if seenOther then begin i := last + 1; Continue; end;
-      noRepr := False;
-      noCmp := False;
+      noRepr := isIv;
+      noCmp := isIv;
       noInit := False;
       if Tokens[anE].Kind = tkAssign then
       begin
@@ -8869,21 +8953,54 @@ begin
         end;
       end;
       if noRepr or noCmp or noInit then marked := True;
+      if not isIv and (Pos(',' + nm + ',', ',' + alls) <= 0) then alls := alls + nm + ',';
       if not noRepr and (Pos(':' + nm + ':', rs) <= 0) then rs := rs + nm + ':';
       if not noCmp and (Pos(':' + nm + ':', cs) <= 0) then cs := cs + nm + ':';
       i := last + 1;
+    end;
+    { a field below a method: up to the others }
+    j := 1;
+    q := -1;
+    k := PySubBody(c);
+    while k < PyNcEnd(c) - 1 do
+    begin
+      if Tokens[k].Kind = tkIndent then Inc(j)
+      else if Tokens[k].Kind = tkDedent then Dec(j)
+      else if (j = 1) and (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+        if (q < 0) and (Tokens[k].Kind in [tkFunction, tkAt, tkClass]) then q := k
+        else if (q >= 0) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkColon) then
+        begin
+          PyTbInit(b);
+          e := k;
+          while Tokens[e].Kind <> tkNewline do begin PyTbTok(b, Tokens[e]); Inc(e); end;
+          PyTbTok(b, Tokens[e]);
+          RemoveTokens(k, e + 1 - k);
+          PyTbInsert(q, b);
+          q := q + b.N;
+          k := e;
+        end;
+      Inc(k);
     end;
     if moved.N > 0 then
     begin
       { behind the last field, ahead of the first method }
       i := PySubBody(c);
-      while (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) do
-      begin
-        while Tokens[i].Kind <> tkNewline do Inc(i);
-        Inc(i);
-      end;
+      j := 1;
+      for k := i to PyNcEnd(c) - 2 do
+        if Tokens[k].Kind = tkIndent then Inc(j)
+        else if Tokens[k].Kind = tkDedent then Dec(j)
+        else if (j = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkColon) and
+                (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) then
+        begin
+          i := k;
+          while Tokens[i].Kind <> tkNewline do Inc(i);
+          Inc(i);
+        end;
       PyTbInsert(i, moved);
+      { fields() has the order of the text }
+      PyDcTextOrder := PyDcTextOrder + ':' + PyLexTokText(c + 1) + '=' + alls;
     end;
+    lists[nc] := alls;
     cls[nc] := PyLexTokText(c + 1);
     reprs[nc] := rs;
     cmps[nc] := cs;
@@ -11208,6 +11325,176 @@ begin
   end;
 end;
 
+{ Does a base of the class at c have a property nm? }
+function PySubBaseProp(c: Integer; const nm: AnsiString; lo, depth: Integer): Boolean;
+var k, z, b, d, i: Integer;
+begin
+  Result := False;
+  if (Tokens[c + 2].Kind <> tkLParen) or (depth > 20) then Exit;
+  z := PySubClose(c + 2);
+  for k := c + 3 to z - 1 do
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and (Tokens[k + 1].Kind in [tkComma, tkRParen]) then
+    begin
+      b := PySubClassAt(PyLexTokText(k), lo);
+      if (b < 0) or (b = c) then Continue;
+      d := 1;
+      for i := PySubBody(b) to PyNcEnd(b) - 2 do
+        if Tokens[i].Kind = tkIndent then Inc(d)
+        else if Tokens[i].Kind = tkDedent then Dec(d)
+        else if (d = 1) and (Tokens[i].Kind = tkAt) and PyNcIs(i + 1, 'property') and
+                (PySubDecorated(i, lo) = i) then
+        begin
+          z := i;
+          while (Tokens[z].Kind = tkAt) do
+          begin
+            while Tokens[z].Kind <> tkNewline do Inc(z);
+            while Tokens[z].Kind = tkNewline do Inc(z);
+          end;
+          if (Tokens[z].Kind = tkFunction) and PyNcIs(z + 1, nm) then begin Result := True; Exit; end;
+        end;
+      z := PySubClose(c + 2);
+      if PySubBaseProp(b, nm, lo, depth + 1) then begin Result := True; Exit; end;
+    end;
+end;
+
+{ A class attribute over a property of a base:
+      name = "sq"      _pxx_pv_name = "sq"
+                       @property
+                       def name(self): return self._pxx_pv_name
+                       @name.setter
+                       def name(self, v): self._pxx_pv_name = v
+  and the class's own `Sq.name` is Sq._pxx_pv_name. }
+procedure PySubOverProps(lo: Integer);
+const NL = #10;
+var c, i, j, d, q: Integer; nm, hid, cls: AnsiString; b: TPyTokBuf; again, plain: Boolean;
+begin
+  c := lo;
+  while c < TokCount - 5 do
+  begin
+    if (Tokens[c].Kind <> tkClass) or (Tokens[c + 2].Kind <> tkLParen) or not PyNcLineStart(c, lo) or
+       (PySubBody(c) < 0) then begin Inc(c); Continue; end;
+    repeat
+      again := False;
+      d := 1;
+      i := PySubBody(c);
+      while i < PyNcEnd(c) - 1 do
+      begin
+        if Tokens[i].Kind = tkIndent then Inc(d)
+        else if Tokens[i].Kind = tkDedent then Dec(d)
+        else if (d = 1) and (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) and
+                (Tokens[i + 1].Kind in [tkAssign, tkColon]) then
+        begin
+          j := i + 1;
+          if Tokens[j].Kind = tkColon then j := PySubExprEnd(i + 2);
+          nm := PyLexTokText(i);
+          if (Tokens[j].Kind = tkAssign) and not PyNcIs(j + 1, 'property') and
+             PySubBaseProp(c, nm, lo, 0) then
+          begin
+            { once in the body, or it stays as it is }
+            plain := True;
+            for q := PySubBody(c) to PyNcEnd(c) - 2 do
+              if (q <> i) and PyNcIs(q, nm) and (Tokens[q - 1].Kind <> tkDot) then plain := False;
+            if plain then
+            begin
+              hid := '_pxx_pv_' + nm;
+              cls := PyLexTokText(c + 1);
+              PyNcSetName(i, hid);
+              for q := lo to TokCount - 3 do
+                if PyNcIs(q, cls) and (Tokens[q + 1].Kind = tkDot) and PyNcIs(q + 2, nm) then
+                  if (q = lo) or (Tokens[q - 1].Kind <> tkDot) then PyNcSetName(q + 2, hid);
+              PySubSnippet('class X:' + NL + '    @property' + NL + '    def ' + nm + '(self):' + NL +
+                '        return self.' + hid + NL + '    @' + nm + '.setter' + NL +
+                '    def ' + nm + '(self, _pxxv):' + NL + '        self.' + hid + ' = _pxxv' + NL,
+                Tokens[i].Line, b);
+              PySubSuiteOnly(b);
+              PyTbInsert(PyNcEnd(c) - 1, b);
+              again := True;
+              Break;
+            end;
+          end;
+        end;
+        Inc(i);
+      end;
+    until not again;
+    Inc(c);
+  end;
+end;
+
+{ `setattr(o, "x", v)` as a statement is `o.x = v`, which every pass that types
+  an attribute reads. As a value inside a class (`lambda self, v: setattr(self,
+  "x", v)`) the class gets a method nobody calls that stores an untyped x. }
+procedure PySubSetattrLit(lo: Integer);
+const NL = #10;
+var i, z, c, k, e: Integer; nm, own, recv: AnsiString; ok, hooks: Boolean; b: TPyTokBuf;
+begin
+  hooks := False;
+  for i := lo to TokCount - 3 do
+    if Tokens[i].Kind = tkFunction then
+      if PyNcIs(i + 1, 'setattr') then Exit
+      else if PyNcIs(i + 1, '__setattr__') or PyNcIs(i + 1, '__getattr__') then hooks := True;
+  i := lo;
+  while i < TokCount - 7 do
+  begin
+    Inc(i);
+    if not PyNcIs(i, 'setattr') or (Tokens[i + 1].Kind <> tkLParen) or (Tokens[i - 1].Kind in [tkDot, tkFunction]) or
+       (Tokens[i + 2].Kind <> tkIdent) or (Tokens[i + 3].Kind <> tkComma) or (Tokens[i + 4].Kind <> tkString) or
+       (Tokens[i + 5].Kind <> tkComma) then Continue;
+    z := PySubClose(i + 1);
+    if (z < 0) or (PySubExprEnd(i + 6) <> z) then Continue;
+    nm := PyLexTokText(i + 4);
+    ok := (nm <> '') and (nm[1] in ['a'..'z', 'A'..'Z', '_']) and (Copy(nm, 1, 2) <> '__');
+    for k := 1 to Length(nm) do
+      if not (nm[k] in ['a'..'z', 'A'..'Z', '_', '0'..'9']) then ok := False;
+    { an object may have a hook: the run-time store asks }
+    if not ok or hooks and (PySubClassAt(PyLexTokText(i + 2), lo) < 0) then Continue;
+    PySubSnippet(nm + NL, Tokens[i].Line, b);
+    if b.T[0].Kind <> tkIdent then Continue;       { a keyword }
+    recv := PyLexTokText(i + 2);
+    if (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkSemicolon)) and
+       (Tokens[z + 1].Kind in [tkNewline, tkEOF, tkSemicolon]) then
+    begin
+      { a function or a module keeps the run-time store }
+      ok := recv <> 'cls';
+      for k := lo to TokCount - 3 do
+        if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) then ok := False   { a property }
+        else if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, recv) then ok := False
+        else if (Tokens[k].Kind = tkUses) then
+        begin
+          e := k + 1;
+          while not (Tokens[e].Kind in [tkNewline, tkEOF]) do
+          begin
+            if PyNcIs(e, recv) then ok := False;
+            Inc(e);
+          end;
+        end;
+      if not ok then Continue;
+      RemoveTokens(z, 1);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, recv, Tokens[i].Line);
+      PyTbAdd(b, tkDot, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+      PyTbAdd(b, tkAssign, '', Tokens[i].Line);
+      RemoveTokens(i, 6);
+      PyTbInsert(i, b);
+      Continue;
+    end;
+    if recv <> 'self' then Continue;
+    c := i;
+    while (c > lo) and not ((Tokens[c].Kind = tkClass) and PyNcLineStart(c, lo) and (PySubBody(c) >= 0) and
+                            (PyNcEnd(c) > i)) do Dec(c);
+    if Tokens[c].Kind <> tkClass then Continue;
+    own := '_pxx_sa_' + nm;
+    ok := True;
+    for k := PySubBody(c) to PyNcEnd(c) - 2 do
+      if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, own) then ok := False;
+    if not ok then Continue;
+    PySubSnippet('class X:' + NL + '    def ' + own + '(self, _pxxv):' + NL +
+      '        self.' + nm + ' = _pxxv' + NL, Tokens[i].Line, b);
+    PySubSuiteOnly(b);
+    PyTbInsert(PyNcEnd(c) - 1, b);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
@@ -11224,6 +11511,7 @@ begin
   PySubBusy := True;
   PySubModValues(lo);
   PySubOneLineSuites(lo);
+  PySubSetattrLit(lo);
   PySubUnbound(lo);
   PySubFieldLines(lo);
   PySubTypeMethods(lo);
@@ -11258,6 +11546,7 @@ begin
   PySubDispatch(lo);
   PySubGettextInstall(lo);
   PySubChainFrom(lo);
+  PySubOverProps(lo);
   PySubDataFields(lo);
   PySubMaxKey(lo);
   PySubBuiltinAttrs(lo);

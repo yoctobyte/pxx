@@ -6372,6 +6372,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_except_class_handed_on_by_assignment.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_except_class_handed_on_by_assignment.expected -
+	./$(COMPILER) test/test_nilpy_program_ledger_and_calculator.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_ledger_and_calculator.expected -
+	./$(COMPILER) test/test_nilpy_program_small_vm.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_small_vm.expected -
+	./$(COMPILER) test/test_nilpy_program_inventory.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_program_inventory.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_replace_runs_post_init.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_replace_runs_post_init.expected -
+	./$(COMPILER) test/test_nilpy_builtin_function_identity.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_builtin_function_identity.expected -
+	./$(COMPILER) test/test_nilpy_none_in_a_container_field.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_none_in_a_container_field.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_field_order_and_defaults.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_field_order_and_defaults.expected -
+	./$(COMPILER) test/test_nilpy_field_from_untyped_operand.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_field_from_untyped_operand.expected -
+	./$(COMPILER) test/test_nilpy_setattr_literal_types_the_field.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_setattr_literal_types_the_field.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_over_a_property.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_class_attribute_over_a_property.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_initvar.npy $(TESTTMP)/test_nilpy_b7826
+	$(TESTTMP)/test_nilpy_b7826 | diff -u test/test_nilpy_dataclass_initvar.expected -
 	./$(COMPILER) test/test_nilpy_program_build_tool.npy $(TESTTMP)/test_nilpy_b77_626
 	$(TESTTMP)/test_nilpy_b77_626 | diff -u test/test_nilpy_program_build_tool.expected -
 	./$(COMPILER) test/test_nilpy_temporaries_go_behind_many_returns.npy $(TESTTMP)/test_nilpy_b77_526
