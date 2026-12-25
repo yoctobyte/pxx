@@ -842,6 +842,13 @@ begin
     m := CxrImplicit(d, i);
     if m >= 0 then begin SetLength(cands, nc + 1); cands[nc] := m; nc := nc + 1; end;
   end;
+  { and the ones `using Base::Base;` inherits (llvm's DomTreeUpdater over
+    GenericDomTreeUpdater: optional<DomTreeUpdater>::emplace (DT, Lazy)
+    is constrained on is_constructible and was not viable) }
+  m := CxsInheritedCtors(d);
+  for i := 0 to CtListLen(m) - 1 do begin
+    SetLength(cands, nc + 1); cands[nc] := CtListAt(m, i); nc := nc + 1;
+  end;
   if nc = 0 then Exit;
   nodes := CtList(n);
   for i := 0 to n - 1 do CtListSet(nodes, i, CxrDeclval(CtListAt(args, i)));
