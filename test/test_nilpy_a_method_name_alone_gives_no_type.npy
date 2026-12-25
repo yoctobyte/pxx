@@ -1,0 +1,55 @@
+# a method called on an untyped value has the type its own class gives it, not its name
+import array, datetime, collections
+class T:
+    def index(self, q): return "2.0"
+    def format(self, q): return 7
+    def bool(self): return "yes"
+    def len(self): return "long"
+    def pos(self): return (1, 2)
+    def ord(self): return "nth"
+    def chr(self): return 65
+    def any(self): return "any"
+    def sorted(self): return 3
+    def dict(self): return "d"
+    def float(self): return "fl"
+    def copy(self): return 5
+def a(q): return q.index("end")
+def b(q): return q.format(1)
+def c(q): return q.bool()
+def d(q): return q.len()
+def e(q): return q.pos()
+def f(q): return q.ord()
+def g(q): return q.chr()
+def h(q): return q.any()
+def i(q): return q.sorted()
+def j(q): return q.dict()
+def k(q): return q.float()
+def l(q): return q.copy()
+t = T()
+print(a(t), b(t), c(t), d(t), e(t), f(t), g(t), h(t), i(t), j(t), k(t), l(t))
+print(l([1, 2]), l({"a": 1}), l({3}), l(collections.deque([1])), l(collections.Counter("aab")))
+print(a("the end"), a(["end"]), a(("x", "end")), b("<{}>"))
+def m(s): return s.format("x", y=2)
+print(m("{}{y}"))
+class T2:
+    def index(self, q): return "2.0"
+    def count(self, q): return "many"
+    def pop(self): return 1.5
+class U:
+    def __init__(self): self.n = 0
+    def index(self, q): return None
+def f(q): return q.index("end")
+def g(q): return q.count("e")
+def h(q): return [q.pop()]
+print(f(T2()), f(U()), f(["a", "end"]), f("the end"), g(T2()), g("eel"), h(T2()), h([3]), h({1}))
+def a(q): return q.index("b")
+def b():
+    xs = ["a", "b"]
+    return xs.index("b")
+def c(s: str): return s.index("b") + 1
+def d(xs: list): return xs.index("b") * 2
+def e(q):
+    n = q.index("b")
+    return q[n:]
+print(a("ab"), a(["b"]), b(), c("ab"), d(["a", "b"]), e("abc"), e(["a", "b"]))
+x = b(); x += 1; print(x, [1, 2, 3][b()])

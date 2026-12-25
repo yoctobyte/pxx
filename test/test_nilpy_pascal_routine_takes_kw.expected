@@ -1,0 +1,14 @@
+1 None {}
+1 2 {}
+1 2 {'c': 3}
+1 None {'colour': 'red', 'size': 4}
+1 0 {}
+1 2 {}
+1 1 {'z': 9}
+5 {'side': 'left', 'pad': (1, 2)}
+1 {}
+1 {'k': 'v'}
+s None {'m': 1, 'n': [2]}
+s {'m': 1, 'n': [2]}
+d {'late': True}
+7 None {'q': 1}

@@ -1,0 +1,3 @@
+['ab1', 'c%2'] c%2! %z! ['ab1', 'c%2'] ['k'] ['ab1.', 'c%2.'] ['m.'] 20
+b'AB' AB b'bb' bb b'x' x b'Ab C' Ab C
+b'xxx' xxx b'x   ' x    bytearray(b'ab') ab 2 2

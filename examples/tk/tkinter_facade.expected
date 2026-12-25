@@ -1,4 +1,4 @@
-widget paths: .w1 .w1.w2
+widget paths: .!frame .!frame.!canvas
 item id: 1
 canvas width: 1
 var: abc

@@ -43,6 +43,8 @@ procedure TkQuitLoop;
 
 { Enter the Tk event loop; returns when the last window is destroyed. }
 procedure TkMainLoop;
+{ Is a root window left? }
+function TkAlive: Boolean;
 
 { --- tkinter-shaped convenience surface ---
 
@@ -122,6 +124,8 @@ procedure TkRegisterCommand(const name: AnsiString; proc: TTclCmdProc);
 { argv[i] as a Pascal string, i counted as Tcl counts it (0 = the command
   name). Out of range yields '' rather than a wild read. }
 function TkCmdArg(argc: Integer; argv: PPAnsiChar; i: Integer): AnsiString;
+{ what the running command answers }
+procedure TkSetResult(interp: Pointer; const v: AnsiString);
 
 implementation
 
@@ -256,10 +260,22 @@ begin
   gQuitLoop := False;
 end;
 
+function TkAlive: Boolean;
+begin
+  Result := (gInterp <> nil) and (Tk_GetNumMainWindows > 0);
+end;
+
 procedure TkRegisterCommand(const name: AnsiString; proc: TTclCmdProc);
 begin
   if gInterp = nil then Exit;
   Tcl_CreateCommand(gInterp, PAnsiChar(name), proc, nil, nil);
+end;
+
+procedure Tcl_SetResult(interp: Pointer; v: PAnsiChar; freeProc: Pointer); cdecl; external 'libtcl8.6.so.0';
+
+procedure TkSetResult(interp: Pointer; const v: AnsiString);
+begin
+  Tcl_SetResult(interp, PAnsiChar(v), Pointer(1));   { TCL_VOLATILE: Tcl copies }
 end;
 
 function TkCmdArg(argc: Integer; argv: PPAnsiChar; i: Integer): AnsiString;

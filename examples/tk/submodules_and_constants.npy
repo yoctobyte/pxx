@@ -1,0 +1,23 @@
+# every way to name a part of tkinter, and its constants
+import tkinter as tk
+import tkinter.ttk as ttk
+import tkinter.messagebox
+import tkinter.filedialog as fd
+from tkinter.ttk import Button, Combobox
+from tkinter.messagebox import showinfo
+from tkinter.filedialog import askopenfilename
+from tkinter.constants import *
+from tkinter.simpledialog import askstring
+root = tk.Tk()
+b = Button(root, text="a"); b.pack(side=LEFT); print(b["text"], ttk.Label(root, text="q")["text"], END, tk.LEFT)
+print(callable(showinfo), callable(askopenfilename), callable(tkinter.messagebox.showerror), callable(fd.asksaveasfilename), callable(askstring))
+import tkinter.font
+print(tk.font.BOLD, tk.CHAR, tk.TRUE, tk.SEL_FIRST)
+from tkinter import *
+from tkinter import X as Z, END as Q
+print(END, X, Y, N, E, NSEW, ACTIVE, FALSE, TRUE, YES, CHAR, Z, Q, BOTH, N + S)
+def f():
+    t = Text(root); t.insert(END, "abc"); t.pack(fill=X, expand=YES, side=LEFT)
+    return t.get("1.0", END)
+print(repr(f()))
+E = 5; print(E)

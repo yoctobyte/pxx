@@ -1,0 +1,22 @@
+# StringVar(master, value, name) and the others; a new Tk() after the last one
+import tkinter as tk
+r = tk.Tk()
+a = tk.StringVar(r, "v0"); b = tk.IntVar(r); c = tk.DoubleVar(r, 2.5); d = tk.BooleanVar(r, True)
+print(a.get(), b.get(), c.get(), d.get())
+print(tk.StringVar().get() == "", tk.IntVar(value=7).get(), tk.DoubleVar().get(), tk.BooleanVar(value=False).get())
+e = tk.StringVar(r, "first", "shared"); f = tk.StringVar(r, name="shared"); print(f.get(), str(f))
+e.set("two words"); print(f.get(), tk.StringVar(value=5).get(), tk.StringVar(master=r, value=None).get() == "")
+g = tk.IntVar(master=r, value=3, name="n g"); print(g.get(), g)
+try: tk.IntVar(5)
+except AttributeError as x: print(x)
+fr = tk.Frame(r); print(tk.IntVar(fr, 4).get(), tk.IntVar(value=True).get(), tk.IntVar(value="0").get())
+l = tk.Label(r, textvariable=e); q = tk.StringVar(r, "lab", "a b"); m = tk.Label(r, textvariable=q); print(l.cget("text"), m.cget("text")); q.trace_add("write", lambda *a: print("w", a[0])); q.set("z"); print(m.cget("text"))
+r.destroy()
+from tkinter import ttk
+for i in range(3):
+    root = tk.Tk(); root.title("n%d" % i)
+    v = tk.StringVar(root, "v%d" % i); l = ttk.Label(root, textvariable=v); l.pack()
+    b = tk.Button(root, text="b", command=lambda: print("pressed", v.get(), l, root.title())); b.pack()
+    root.after(1, b.invoke); root.after(60, root.destroy); root.mainloop()
+try: root.title("x")
+except tk.TclError as e: print("gone")

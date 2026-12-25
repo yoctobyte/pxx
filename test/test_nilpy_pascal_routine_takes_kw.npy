@@ -1,0 +1,8 @@
+# keywords a Pascal routine does not declare go to its last parameter `pykw`
+import 'pykwunit.pas' as pykwunit
+print(pykwunit.labelled(1)); print(pykwunit.labelled(1, 2)); print(pykwunit.labelled(1, b=2, c=3)); print(pykwunit.labelled(1, colour="red", size=4))
+print(pykwunit.gathered(1)); print(pykwunit.gathered(1, 2, 3)); print(pykwunit.gathered(1, 2, z=9))
+b = pykwunit.Box(5, side="left", pad=(1, 2)); print(b.seen); print(b.put(1)); print(b.put(1, k="v"))
+kw = {"m": 1, "n": [2]}; print(pykwunit.labelled("s", **kw)); print(b.put("s", **kw))
+def dyn(o): return o.put("d", late=True)
+print(dyn(b)); print(pykwunit.labelled(7, q=1))

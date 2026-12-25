@@ -1,0 +1,30 @@
+# iterating `[x] if x else xs`, and str or bytes methods on an untyped value
+from typing import Any
+order: Any = []
+def get(using: Any = None) -> Any:
+    for name in ([using] if using is not None else order):
+        if "%" in name:
+            return name + "!"
+    return None
+def look(using=None):
+    r = []
+    for name in (order if using is None else [using]):
+        r.append(name)
+    return r
+def comp(using=None):
+    return [n + "." for n in ([using] if using is not None else order)]
+order.append("ab" + str(1)); order.append("c%" + str(2))
+for i in range(50):
+    get(); get("x" + str(i)); get("%" + str(i)); look(); look("q"); comp(); comp("z" + str(i))
+x = [str(i) * 3 for i in range(20)]
+print(order, get(), get("%z"), look(), look("k"), comp(), comp("m"), len(x))
+def f(q): return q.upper()
+def g(q): return q.replace(q[:1], q[1:2])
+def h(q): return q.strip()
+def i(q): return q.title()
+def j(q): return q.join([q, q])
+def k(q): return q.ljust(4)
+def l(q): return q.lower()
+def m(q): return q.count(q[:1])
+print(f(b"ab"), f("ab"), g(b"ab"), g("ab"), h(b" x "), h(" x "), i(b"ab c"), i("ab c"))
+print(j(b"x"), j("x"), k(b"x"), k("x"), l(bytearray(b"AB")), l("AB"), m(b"aab"), m("aab"))

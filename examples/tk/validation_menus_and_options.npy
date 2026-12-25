@@ -1,0 +1,18 @@
+# register() and validatecommand, live fonts, after() arguments, OptionMenu, cget
+import tkinter as tk
+import tkinter.font as tkfont
+from tkinter import ttk
+r = tk.Tk()
+def ok(new, what): print("check", new, what); return new.isdigit() or new == ""
+vc = (r.register(ok), "%P", "%S")
+e = tk.Entry(r, validate="key", validatecommand=vc); e.pack()
+e.insert(0, "12"); e.insert("end", "x"); print(e.get()); e.insert("end", "3"); print(e.get())
+f = tkfont.Font(family="Courier", size=10); l = tk.Label(r, text="abc", font=f); l.pack(); r.update()
+w = l.winfo_reqwidth(); f.configure(size=30); r.update(); print(l.winfo_reqwidth() > w)
+r.after(1, print, "after", 1, 2)
+print(l.cget("width"), type(e.cget("width")).__name__, l.cget("text"), type(l.cget("bg")).__name__, l.cget("font") == f.name)
+c = ttk.Combobox(r); c.configure(values=("a", "b c")); print(c["values"], c.cget("values"))
+v = tk.StringVar(r, "one"); o = tk.OptionMenu(r, v, "one", "two"); o.pack(); print(o["text"], o["menu"])
+o["menu"].invoke(1); print(v.get())
+m = tk.Message(r, text="hello", width=100); m.pack(); print(m["text"], m.cget("width")); g = ttk.Sizegrip(r); g.pack(); print(g.winfo_class())
+r.after(50, r.destroy); r.mainloop()

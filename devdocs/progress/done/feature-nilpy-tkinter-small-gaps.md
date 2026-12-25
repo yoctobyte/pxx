@@ -4,6 +4,7 @@ prio: 25
 type: feature
 blocked-by: []
 summary: "tkinter leftovers: register()/validatecommand (the callback must answer Tcl), Font.configure on a live font (named fonts), after(ms, f, *args), OptionMenu, Message, ttk.Sizegrip, configure(values=...) by keyword."
+status: done
 ---
 
 # tkinter: small gaps
@@ -17,3 +18,6 @@ summary: "tkinter leftovers: register()/validatecommand (the callback must answe
 - `combo.configure(values=...)`: configure() declares the common options only;
   `combo["values"] = ...` works.
 - OptionMenu, Message, ttk.Sizegrip: no class.
+
+## Log
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

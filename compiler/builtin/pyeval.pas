@@ -1302,6 +1302,7 @@ var i, p, cnt, arity, tgt, nextPos, maxIdx: Integer;
     pk: PInt64;
     sig: Pointer;
     src: TPyList;
+    rest: TPyDict; restv: Variant;
     seen: array[0..31] of Boolean;
 begin
   if (kwNames = nil) or (args = nil) then Exit;
@@ -1323,6 +1324,16 @@ begin
   for p := 0 to n - 1 do seen[p] := False;
   src := TPyList.Create;
   for i := 0 to cnt - 1 do src.append(args.at(i));
+  { a runtime method that collects (its last parameter is `pykw: TPyDict`): the
+    keywords it does not name go there, and the list ends with that dict }
+  rest := nil;
+  if (pk[n] = TK_CLASS) and (PString(NativeInt(pk[arity + n]))^ = 'pykw') then
+  begin
+    rest := TPyDict.Create;
+    restv := rest;
+    PXXObjRelease(Pointer(rest));
+    for i := 0 to n - 1 do if i >= args.count then args.append(pynone);
+  end;
 
   { positionals first, in the order written }
   nextPos := 0;
@@ -1354,6 +1365,11 @@ begin
       only wrong when it runs, and a driver that spells one in a branch it never
       takes must run (st7789's `s.init(m, baudrate=..)` behind `try: s.MASTER`).
       This used to halt the process. The compiled-call twin is PyBindKwArgs. }
+    if (rest <> nil) and ((tgt < 0) or (tgt = n - 1)) then
+    begin
+      rest.store(kwNames.at(i), src.at(i));
+      Continue;
+    end;
     if tgt < 0 then
     begin
       src.Free;
@@ -1391,6 +1407,13 @@ begin
   end;
   src.Free;
 
+  if rest <> nil then
+  begin
+    while args.count > n do args.pop;
+    args.put(n - 1, restv);
+    seen[n - 1] := True;
+    maxIdx := n - 1;
+  end;
   { every slot up to the highest one used must have a value: its own, or the
     callee's default }
   for p := 0 to maxIdx do

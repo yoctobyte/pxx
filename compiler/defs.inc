@@ -540,7 +540,7 @@ const
     shims that present a Python `*args` surface, with the overflow reported
     rather than dropped -- a dropped marker compiles to the OLD lowering, which
     is a wrong-arity run-time failure and not a message. }
-  MAX_PAS_PYSTAR = 64;
+  MAX_PAS_PYSTAR = 256;
   MAX_INC_DEPTH = 32;   { ExpandIncludes recursion brake; FPC's own limit is 16 }
   { Consecutive pause-loop iterations with the lock HELD before the --threadsafe
     heap lock calls itself deadlocked (EmitHeapLockSlowStub, ir_codegen.inc).

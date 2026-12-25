@@ -16834,6 +16834,13 @@ begin
     Procs[ProcCount].Params[i].Name     := pnames[i];
     Procs[ProcCount].Params[i].TypeKind := ptypes[i];
     Procs[ProcCount].Params[i].SymIdx   := -1;
+    { a Pascal routine's last parameter named `pykw`, a TPyDict, takes the
+      keywords no other parameter does, as a def's `**kw` }
+    if isNilPy and (i = nParams - 1) and (ptypes[i] = tyClass) and (pnames[i] = 'pykw') then
+    begin
+      ProcPyKwIdx[ProcCount] := i;
+      if ProcPyStarPascal[ProcCount] then ProcPyStarIdx[ProcCount] := i - 1;   { `*args, **kw` }
+    end;
     ProcParamProcSig[ProcCount * MAX_PROC_PARAMS + i] := -1;   { not proc-typed unless the frontend says so }
     Procs[ProcCount].Params[i].IsArray  := False;
     { C struct-by-value params use the by-ref ABI (an 8-byte pointer slot the

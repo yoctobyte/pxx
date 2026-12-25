@@ -5845,6 +5845,17 @@ begin
             (lo = 'tkinter') or (lo = 'zlib');
 end;
 
+{ The unit that answers for a Python module of ours. All of tkinter but its
+  fonts is one unit, so `import tkinter.ttk` is that one under another name. }
+function PyShimUnitName(const lo: AnsiString): AnsiString;
+begin
+  if (lo = 'tkinter_ttk') or (lo = 'tkinter_messagebox') or (lo = 'tkinter_filedialog') or
+     (lo = 'tkinter_simpledialog') or (lo = 'tkinter_colorchooser') or
+     (lo = 'tkinter_scrolledtext') or (lo = 'tkinter_constants') or
+     (lo = 'tkinter_commondialog') or (lo = 'tkinter_dialog') then Result := 'tkinter'
+  else Result := 'mimic_' + lo;
+end;
+
 { `mypkg.core.bus` -> `mypkg/core/bus`. A dotted absolute import names a
   DIRECTORY PATH under a package root; the underscore-mangled unit name it also
   carries cannot be turned back into one (`a.b_c` and `a_b.c` mangle alike), so
@@ -8144,7 +8155,7 @@ begin
     if UnitAliasCount < MAX_UNIT_ALIASES then
     begin
       UnitAliasName[UnitAliasCount] := InternStr(lo);
-      UnitAliasReal[UnitAliasCount] := InternStr('mimic_' + lo);
+      UnitAliasReal[UnitAliasCount] := InternStr(PyShimUnitName(lo));
       Inc(UnitAliasCount);
     end
     else
@@ -8194,7 +8205,7 @@ begin
       PyParseImportUnitAs's fix, whose comment has the history. }
     shimCUC := CompiledUnitCount;
     SoftUnitMissed := False;
-    ParseUsesUnit('mimic_' + lo);
+    ParseUsesUnit(PyShimUnitName(lo));
     if SoftUnitMissed and (CompiledUnitCount > shimCUC) then
       SoftUnitMissed := False;
     if SoftUnitMissed then
@@ -8204,7 +8215,7 @@ begin
     else
     begin
       { say which shim answered — a build should state what it substituted }
-      ConcatThree('note: ', lo, ' -> mimic_' + lo + ' (shim, subset)', emsg);
+      ConcatThree('note: ', lo, ' -> ' + PyShimUnitName(lo) + ' (shim, subset)', emsg);
       WriteLn(emsg);
     end;
     Exit;

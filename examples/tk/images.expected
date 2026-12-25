@@ -1,0 +1,28 @@
+(255, 0, 0) (0, 0, 255) (255, 0, 0) (255, 255, 0) (1, 2, 3) (4, 5, 6) 4 3
+8 6 (255, 0, 0) (0, 0, 255)
+8 9
+4 3 (1, 2, 3)
+4 (255, 0, 0)
+(255, 0, 0) (0, 0, 0)
+False True
+True
+photo 4 3 <class 'str'>
+9
+5
+myimg myimg myimg True True
+4 3 (0, 0, 255)
+True True
+''
+E pyimage5 get: coordinates out of range
+E couldn't open "/nonexistent.png": no such file or directory
+(0, 0, 255)
+4 (0, 0, 255)
+<class 'bytes'> 47
+#ff0000 #0000ff #0000ff #000000
+8 2 bitmap -foreground {} {} #000000 red pyimage9
+b'\x89PNG\r\n\x1a\n' 4
+3 3
+('#ff0000 #0000ff',) 2 8 2
+True
+image
+True

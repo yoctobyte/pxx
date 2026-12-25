@@ -1917,6 +1917,29 @@ test-nilpy: $(COMPILER)
 	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tklist26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tklist26.want - || exit 1; \
 	  else echo "  tk: python3 has no tkinter, skipping the comparison with it (compiled only)"; fi; \
 	else echo "  tk: no xvfb-run, skipping the text and method RUNs (compiled only)"; fi
+	# fonts, images, methods, names, validation, variables. What a font measures
+	# differs per machine: those three are compared with CPython itself
+	./$(COMPILER) examples/tk/named_fonts.npy $(TESTTMP)/test_nilpy_tkfont26
+	./$(COMPILER) examples/tk/widget_methods.npy $(TESTTMP)/test_nilpy_tkwm26
+	./$(COMPILER) examples/tk/validation_menus_and_options.npy $(TESTTMP)/test_nilpy_tkval26
+	./$(COMPILER) examples/tk/images.npy $(TESTTMP)/test_nilpy_tkimg26
+	./$(COMPILER) examples/tk/submodules_and_constants.npy $(TESTTMP)/test_nilpy_tksub26
+	./$(COMPILER) examples/tk/callback_errors_go_to_the_application.npy $(TESTTMP)/test_nilpy_tkcberr26
+	./$(COMPILER) examples/tk/variables_and_a_second_root.npy $(TESTTMP)/test_nilpy_tkvars26
+	@if command -v xvfb-run >/dev/null 2>&1; then \
+	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkimg26 2>&1 | diff -u examples/tk/images.expected - || exit 1; \
+	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tksub26 2>&1 | diff -u examples/tk/submodules_and_constants.expected - || exit 1; \
+	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkcberr26 2>&1 | diff -u examples/tk/callback_errors_go_to_the_application.expected - || exit 1; \
+	  timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkvars26 2>&1 | diff -u examples/tk/variables_and_a_second_root.expected - || exit 1; \
+	  if python3 -c "import tkinter" 2>/dev/null; then \
+	    timeout 120 xvfb-run -a python3 examples/tk/named_fonts.npy > $(TESTTMP)/test_nilpy_tkfont26.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkfont26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkfont26.want - || exit 1; \
+	    timeout 120 xvfb-run -a python3 examples/tk/widget_methods.npy > $(TESTTMP)/test_nilpy_tkwm26.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkwm26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkwm26.want - || exit 1; \
+	    timeout 120 xvfb-run -a python3 examples/tk/validation_menus_and_options.npy > $(TESTTMP)/test_nilpy_tkval26.want 2>&1 || exit 1; \
+	    timeout 120 env GDK_BACKEND=x11 xvfb-run -a $(TESTTMP)/test_nilpy_tkval26 2>&1 | diff -u $(TESTTMP)/test_nilpy_tkval26.want - || exit 1; \
+	  else echo "  tk: python3 has no tkinter, skipping the comparison with it (compiled only)"; fi; \
+	else echo "  tk: no xvfb-run, skipping these RUNs (compiled only)"; fi
 	# An event callback's Event and the widgets winfo_children() returns are
 	# released (both were boxed with an extra retain: pin v451 leaves ~2,400
 	# live here). `keep` is the positive control and must trip the bound.
@@ -7059,6 +7082,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n69c_0 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
 	./$(COMPILER) test/test_nilpy_os_environ_outlives_a_subprocess.npy $(TESTTMP)/test_nilpy_n69d_0
 	$(TESTTMP)/test_nilpy_n69d_0 | diff -u test/test_nilpy_os_environ_outlives_a_subprocess.expected -
+	./$(COMPILER) test/test_nilpy_a_method_name_alone_gives_no_type.npy $(TESTTMP)/test_nilpy_n70_0
+	$(TESTTMP)/test_nilpy_n70_0 | diff -u test/test_nilpy_a_method_name_alone_gives_no_type.expected -
+	./$(COMPILER) test/test_nilpy_loop_over_a_conditional_list.npy $(TESTTMP)/test_nilpy_n70_1
+	$(TESTTMP)/test_nilpy_n70_1 | diff -u test/test_nilpy_loop_over_a_conditional_list.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_pascal_routine_takes_kw.npy $(TESTTMP)/test_nilpy_n70_2
+	$(TESTTMP)/test_nilpy_n70_2 | diff -u test/test_nilpy_pascal_routine_takes_kw.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

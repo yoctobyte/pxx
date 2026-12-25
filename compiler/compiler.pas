@@ -4266,6 +4266,9 @@ begin
     above keeps meaning only that. }
   if isNilPy then
     PasDefine('PXX_NILPY');
+  { PXX_PYKW: a Pascal routine's last parameter `pykw: TPyDict` takes the
+    keywords no other parameter does. A library unit the pin compiles too asks. }
+  PasDefine('PXX_PYKW');
 
   { EVERY define that is GLOBAL to this compilation has now been seeded: -d,
     PasApplyTargetDefines, and the frontend ones above. Freeze that as the

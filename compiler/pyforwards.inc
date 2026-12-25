@@ -523,3 +523,5 @@ function PyHdrTokText(i: Integer): AnsiString; forward;
 function PyDefAtHasYield(defTok: Integer): Boolean; forward;
 function PyAssignsHere(i: Integer): Boolean; forward;
 function PyNoSubscriptTk(tk: TTypeKind): Boolean; forward;
+function PyUnderscoredConst(const nm: AnsiString): Boolean; forward;
+procedure PyAliasStrConst(const cname, alias: AnsiString); forward;

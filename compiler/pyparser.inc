@@ -8781,7 +8781,7 @@ begin
           else if lo = 'int' then tk := tyVariant
           else if lo = 'float' then tk := tyDouble
           else if lo = 'bool' then tk := tyBoolean
-          else if (lo = 'len') or (lo = 'index') then tk := tyInteger
+          else if lo = 'len' then tk := tyInteger
           else if (lo = 'any') or (lo = 'all') then tk := tyBoolean
           { iterators, not lists: a parameter typed TPyList by the call read the
             iterator's fields as a list's }
@@ -24504,6 +24504,27 @@ end;
 
   Gated on the star, so a call with none is untouched and every written-out
   `S.pack(1.5, 2.5)` still resolves exactly as before. }
+{ Does the call pass more arguments than any overload without a collector has
+  parameters? `w.after(1, f, a, b)` }
+function PyMoreArgsThanAnyArity(ci, parenTok: Integer; const mname: AnsiString): Boolean;
+var di, cand, n: Integer;
+begin
+  Result := False;
+  n := PyCallArgCountAt(parenTok);
+  while ci >= 0 do
+  begin
+    for di := 0 to UClsMCount[ci] - 1 do
+    begin
+      cand := UClsMBase[ci] + di;
+      if (UMthProc_[cand] >= 0) and not ProcPyStarPascal[UMthProc_[cand]] and
+         UMemberNameMatch(UMthNOff[cand], UMthNLen[cand], ci, mname, ULower(mname)) and
+         (Procs[UMthProc_[cand]].ParamCount - 1 >= n) then Exit;
+    end;
+    ci := UClsParent[ci];
+  end;
+  Result := True;
+end;
+
 function PyPromoteOverloadByStarAt(ci, mmi, parenTok: Integer;
                                   const mname: AnsiString): Integer;
 var curr, di, cand: Integer;
@@ -24512,7 +24533,7 @@ begin
   if (ci < 0) or (mmi < 0) then Exit;
   { already the collector — nothing to promote to }
   if PyPascalStarIdx(UMthProc_[mmi]) >= 0 then Exit;
-  if not PyArgListHasStarElemAt(parenTok) then Exit;
+  if not PyArgListHasStarElemAt(parenTok) and not PyMoreArgsThanAnyArity(ci, parenTok, mname) then Exit;
   curr := ci;
   while curr >= 0 do
   begin
@@ -24796,6 +24817,7 @@ begin
   end;
   if not ProcPyStarPascal[pi] then Exit;
   last := Procs[pi].ParamCount - 1;
+  if (last > 0) and (ProcPyKwIdx[pi] = last) then Dec(last);   { `*args, **kw` }
   if last < 0 then
     Error('{$PYSTAR}: ' + Procs[pi].Name + ' has no parameter for the *args '
         + 'collector — the marked declaration needs a trailing TPyList');
@@ -51504,6 +51526,31 @@ begin
   Result := Pos(':' + nm + ':', PyClsDefNames) > 0;
 end;
 
+function PyCompiledMethDiffers(const nm: AnsiString; tk: TTypeKind): Boolean;
+{ Does a class of an imported Pascal unit have a method nm that answers another
+  type than the str method's tk? tkinter's Text.index gives "2.0". pylib's own
+  containers do not count: their calls are typed apart. }
+var ci, m, p, u: Integer; rt: TTypeKind;
+begin
+  Result := False;
+  for ci := 0 to UClsCount - 1 do
+  begin
+    if UClsIsRecord[ci] then Continue;
+    u := UClsUnitIdx[ci];
+    if (u < 0) or (Strs[u].Text = 'pylib') or (Strs[u].Text = 'pyeval') then Continue;
+    m := FindUMeth(ci, nm);
+    if m < 0 then Continue;
+    p := UMthProc_[m];
+    if p < 0 then Continue;
+    rt := Procs[p].RetType;
+    if rt = tk then Continue;
+    if (tk = tyInteger) and TypeIsMachineInt(rt) then Continue;
+    if (tk = tyAnsiString) and TypeIsAnyString(rt) then Continue;
+    Result := True;
+    Exit;
+  end;
+end;
+
 function PyInferDefRetTypeScanInner(methodStart: Integer; var retRec: Integer;
                                var sawNone: Boolean): TTypeKind;
 var j, pdepth, bdepth, e, k, e2, rec2, bodyScanStart, curRec: Integer;
@@ -52024,7 +52071,7 @@ begin
           cur := smRetTk;
           { a receiver nobody typed, and a class of the program has a method of
             the name too: `return s.index("a")` is what either gives }
-          if PyDefInAClass(GetTokenStr(j + 3)) and
+          if (PyDefInAClass(GetTokenStr(j + 3)) or PyCompiledMethDiffers(GetTokenStr(j + 3), smRetTk)) and
              (PyRetNameType(bodyScanStart, j, GetTokenStr(j + 1)) <> tyAnsiString) then
             if not PyHeaderHasParam(methodStart, bodyScanStart, GetTokenStr(j + 1)) or
                (PyHeaderParamType(methodStart, bodyScanStart, GetTokenStr(j + 1)) = tyUnknown) then
@@ -62634,6 +62681,9 @@ begin
                 (FindProcInUnit(rsvImp, rsvUnit) >= 0)) then
               impReal := rsvImp;
           end;
+          { `from tkinter import X as horizontal`: the unit spells it X_ }
+          if (impAlias <> impReal) and PyUnderscoredConst(impReal) then impReal := impReal + '_';
+          if (impAlias <> impReal) and (not SoftUnitMissed) then PyAliasStrConst(impReal, impAlias);
           { ...and a name that is a SUBMODULE of the package: import it as
             `import pkg.sub as <alias>` would, and bind nothing else. }
           subKey := '';
@@ -69780,6 +69830,47 @@ begin
   Result := node;
 end;
 
+{ `from m import NAME as n`, NAME an untyped string constant of a Pascal unit:
+  such a constant is a name for a literal, and so is its alias. }
+procedure PyAliasStrConst(const cname, alias: AnsiString);
+var k: Integer;
+begin
+  k := FindStrConst(cname);
+  if (k < 0) or (FindSym(cname) >= 0) or (FindProc(cname) >= 0) or (FindUClass(cname) >= 0) then Exit;
+  if StrConstCount >= MAX_TYPEALIAS then Error('too many string constants');
+  StrConstName[StrConstCount] := alias;
+  StrConstOwner[StrConstCount] := -1;
+  StrConstSOff[StrConstCount] := StrConstSOff[k];
+  StrConstSLen[StrConstCount] := StrConstSLen[k];
+  StrConstUnitIdx[StrConstCount] := CurrentUnitIdx;
+  StrConstDeclImpl[StrConstCount] := False;
+  Inc(StrConstCount);
+end;
+
+{ A constant in capitals that its unit had to declare with a trailing
+  underscore (tkinter's END_, X_, CHAR_), and nothing has the plain name. }
+function PyUnderscoredConst(const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 1 to Length(nm) do
+    if not (nm[i] in ['A'..'Z', '_']) then Exit;
+  if (FindStrConst(nm + '_') < 0) and (FindSym(nm + '_') < 0) then Exit;
+  Result := (FindStrConst(nm) < 0) and (FindSym(nm) < 0) and (FindUClass(nm) < 0) and
+            (FindProc(nm) < 0);
+end;
+
+{ `pkg.sub` as a unit key. Under `import pkg as p`, p.sub is pkg_sub. }
+function PySubmoduleKey(const pkg, sub: AnsiString): AnsiString;
+var u: Integer;
+begin
+  Result := pkg + '_' + sub;
+  if FindUnitOrAlias(Result) >= 0 then Exit;
+  u := FindUnitOrAlias(pkg);
+  if (u >= 0) and (FindUnitOrAlias(Strs[u].Text + '_' + sub) >= 0) then
+    Result := Strs[u].Text + '_' + sub;
+end;
+
 { ---------------------------------------------------------------------------
   PyParseFactorCore — the NilPy half of ParseFactorCore, carved out of the
   shared pasparser_*.inc on 2026-08-20 (task-a-carve-nilpy-lvalue-parsing-out-of-
@@ -69891,7 +69982,7 @@ begin
       Result := k;
       Exit;
     end;
-    nm := nm + '_' + GetTokenStr(ti + 1);
+    nm := PySubmoduleKey(nm, GetTokenStr(ti + 1));
     Inc(k);
   end;
 end;
@@ -77291,6 +77382,12 @@ begin
         not-yet-bound NilPy def unbound above and let the ordinary call paths use
         it. See the comment at the unbind for why this is not left at -1. }
       if pyLateDefPi >= 0 then procIdx := pyLateDefPi;
+      { `from tkinter import *; print(END, X)`: the unit has them as END_ and X_ }
+      if (idx < 0) and (procIdx < 0) and PyUnderscoredConst(name) then
+      begin
+        name := name + '_';
+        idx := FindSym(name);
+      end;
       sci := FindStrConst(name);
       { A VARIABLE in scope beats an untyped string constant of the same name. The string
         constant table is not scoped -- a `const S = 'A string';` declared inside one method

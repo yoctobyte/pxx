@@ -1,0 +1,14 @@
+import tkinter as tk
+class App(tk.Tk):
+    def report_callback_exception(self, exc, val, tb):
+        print("app caught", exc.__name__, val)
+class Plain:
+    def __init__(self):
+        self.root = App(); self.root.after(1, self.boom); self.root.after(80, self.root.destroy)
+    def boom(self): raise ValueError("x1")
+Plain().root.mainloop()
+root = tk.Tk()
+def show(t, v, tb): print("caught", t.__name__, v)
+root.report_callback_exception = show
+def boom(): raise ValueError("x1")
+root.after(1, boom); root.after(50, root.quit); root.mainloop()

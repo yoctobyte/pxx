@@ -4968,7 +4968,7 @@ begin
       across the Pascal corpus, conformance and fgl, and NilPy is in none of
       those three. A green scoped to the populations it was measured on.
       regression-test-core-test-nilpy-star-methods-and-targets-2 }
-    if (ProcPyStarIdx[pi] >= 0) or (ProcPyKwIdx[pi] >= 0) then
+    if (ProcPyStarIdx[pi] >= 0) or (ProcPyKwIdx[pi] >= 0) or ProcPyStarPascal[pi] then
       ok := True
     else
     for j := 0 to nArgs - 1 do
