@@ -523,6 +523,33 @@ begin
   end;
 end;
 
+function CxsMemberScopeClass(d: Integer): Integer; forward;
+function CxsDerivesFrom(cls, base: Integer; depth: Integer): Boolean; forward;
+
+{ a using-declaration's member of a class that is not cls nor one of its
+  bases: the member of that name in a base, as resolved now. `using
+  SuperClass::set_size;` in llvm's SmallVectorImpl<T> was bound while the
+  instance was cloned, when SmallVectorBase<SmallVectorSizeType<T>>'s
+  sizeof (T) did not fold yet (T's class had a bound `char
+  b[max ({...})]` the evaluator could not run then): the base resolved
+  later is SmallVectorBase<unsigned>, another instance, and `this->set_size`
+  had no viable candidate (llvm MaterializationUtils.cpp) }
+procedure CxsRebindUsing(cls, d: Integer);
+var bl, i, bt, r, oc: Integer;
+begin
+  if (CtDTarget[d] < 0) or not (CtDKind[CtDTarget[d]] in [cdkFunc, cdkField, cdkVar]) then Exit;
+  oc := CxsMemberScopeClass(CtDTarget[d]);
+  if (oc < 0) or CxsDerivesFrom(cls, oc, 0) then Exit;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
+    if not CxsIsClassT(bt) then Continue;
+    r := CxtMemberDecl(CtTDecl[bt], CtDName[d]);
+    if (r >= 0) and (CtDKind[r] = CtDKind[CtDTarget[d]]) then begin CtDTarget[d] := r; Exit; end;
+  end;
+end;
+
 { resolve the types of class cls's fields, bases and member functions }
 procedure CxsPrepClass(cls: Integer);
 var d, bl, i, save, sp: Integer; sc: Boolean;
@@ -574,6 +601,8 @@ begin
   begin
     if (CtDKind[d] = cdkField) or (CtDKind[d] = cdkVar) then
       CtDType[d] := CxsResolveT(CtDType[d])
+    else if CtDKind[d] = cdkUsing then
+      CxsRebindUsing(cls, d)
     else if CtDKind[d] = cdkFunc then begin
       { a member function's signature: CxtSigCtx (valarray's _Expr) }
       sc := CxtSigCtx; CxtSigCtx := True;
@@ -782,7 +811,6 @@ begin
   CxsScope := ss;
 end;
 
-function CxsMemberScopeClass(d: Integer): Integer; forward;
 function CxsIsNonStaticMember(d: Integer): Boolean; forward;
 function CxsDecltypeIn(e, scope: Integer): Integer;
 var save, sCls, sCv, f, fs: Integer;
