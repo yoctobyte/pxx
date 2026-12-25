@@ -105,3 +105,23 @@ its own scope.
 More: the noexcept copy is at /usr/include/c++/15/type_traits:3250; the
 classes being cloned at the error are PointerUnion and a tuple; CxsScope is
 a class scope (kind 2) owned by SmallVectorStorage (SmallVector.h:1111).
+
+Tried 2026-12-25 night: letting CxtBound bind the exact parameter decl
+below an isolation base (CxtCtxBase) changes nothing. The failure is
+the name lookup, before any binding: "`N` was not declared" means CxsName
+found no declaration named N from CxsScope, the clone's class scope,
+whose parent chain has no template-parameter scope. So the bound node
+analysed there is the pattern's, not substituted: the array bound of the
+cloned member InlineElts must be substituted when the clone is made (or
+analysed in the pattern's scope with the instance's arguments bound),
+not looked up by name later from the instance.
+
+Where to look next: CxtArrayBound (cxx_template.inc) substitutes an
+unfoldable bound (N * sizeof (T), T incomplete) into a fresh node only
+when CxtCtxN > CxtCtxBase, through CxiNodeFresh / CxiNode, whose name
+substitution asks CxtBound. If the binding for N is not found there
+(below the noexcept's base, or matched by depth/index against another
+declaration), the name stays N and the later analysis from the clone's
+scope reports it undeclared. An exact-decl fallback in CxtBound alone did
+not help, so print, at CxtArrayBound for SmallVectorStorage, CxtCtxN,
+CxtCtxBase and whether the fresh node still holds the name.
