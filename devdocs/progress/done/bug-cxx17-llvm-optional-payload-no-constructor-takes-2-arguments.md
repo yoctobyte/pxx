@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-optional-payload-no-constructor-takes-2-arguments
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "llvm AliasSetTracker.cpp, LICM.cpp: optional:720 no constructor of _Optional_payload takes 2 arguments (MemoryLocation into optional<MemoryLocation>)"
@@ -105,3 +105,13 @@ a member function signature or behind a pointer until a use needs it
 (the CxtSigCtx "left incomplete" path exists for self-nesting only), or
 do not memoize an instance whose defaults failed against an instance
 still being cloned.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+CxsPrepClass resolving a class's member signatures under a template
+instantiation (CxtCloningN > 0) no longer instantiates a template-id that
+names that class (CxsSigPrepCls); the signature keeps the template-id,
+unmemoized, until it is resolved outside. A sibling fix for class template
+instances (CxtArgsNameCloning in CxtSubstType, Interval.cpp) landed just
+before. LICM.cpp and AliasSetTracker.cpp compile. Test
+cpp17/a_trait_instantiation_preparing_a_class_does_not_instantiate_its_member_signatures.
