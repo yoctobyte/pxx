@@ -23774,6 +23774,37 @@ begin
   end;
 end;
 
+{ `type(x)(..)` or `x.__class__(..)` somewhere: any class may be made that way. }
+var PyMakesByObj: Integer;      { 0 not looked, 1 no, 2 yes }
+function PyMakesByObject: Boolean;
+var j, r, lo, hi, c, d: Integer;
+begin
+  if PyMakesByObj = 0 then
+  begin
+    PyMakesByObj := 1;
+    r := 0;
+    while (PyMakesByObj = 1) and PyPyRangeAt(r, lo, hi) do
+    begin
+      Inc(r);
+      for j := lo + 1 to hi - 4 do
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkLParen) then
+          if PyNcIs(j, '__class__') and (Tokens[j - 1].Kind = tkDot) then PyMakesByObj := 2
+          else if (PyNcIs(j, 'type') or PyNcIs(j, 'pytype_of_v')) and (Tokens[j - 1].Kind <> tkDot) then
+          begin
+            c := j + 2;
+            d := 1;
+            while (c < hi) and (d > 0) do
+            begin
+              if Tokens[c].Kind = tkLParen then Inc(d) else if Tokens[c].Kind = tkRParen then Dec(d);
+              Inc(c);
+            end;
+            if Tokens[c].Kind = tkLParen then PyMakesByObj := 2;
+          end;
+    end;
+  end;
+  Result := PyMakesByObj = 2;
+end;
+
 function PyClassUsedAsValueEx(const nm: AnsiString; precise: Boolean): Boolean;
 { True iff the module mentions the CLASS `nm` as a VALUE — a bare name that is
   not construction, not the `class` header, not a type test and not an
@@ -23851,6 +23882,25 @@ begin
           end;
         end;
       end;
+  end;
+  { ...and for the class's attributes: a method that keeps `cls` or makes a
+    `cls(..)` holds whichever class it was called on. The constructor of a class
+    without an __init__, run by PyClassRefNew, copied no attribute in, and
+    `cls().width` was 0. }
+  if precise then
+  begin
+    if PyMakesByObject then begin PyClassUsedAsValueEx := True; Exit; end;
+    ct := PyClassDeclTok(nm);
+    if (ct >= 0) and PyTokClassBody(ct, TokCount, bs, be) then
+      for j := bs to be - 2 do
+        if Tokens[j].Kind = tkIdent then
+          if (PyNcIs(j, 'cls') and not (Tokens[j + 1].Kind in [tkDot, tkColon]) and (Tokens[j - 1].Kind <> tkDot) and
+              not ((Tokens[j - 1].Kind = tkLParen) and
+                   ((Tokens[j - 3].Kind = tkFunction) or PyNcIs(j - 2, 'super')))) then
+          begin
+            PyClassUsedAsValueEx := True;
+            Exit;
+          end;
   end;
   { EVERY Python range of the stream, not this module's tokens: since the
     import closure is lexed first (PyLexImportClosure, 2026-09-16) a class's
@@ -41420,7 +41470,9 @@ begin
   nCaps := 0;
   if PyNestPrefix <> '' then
     for i := bodyStart to bodyEnd - 1 do
-      if Tokens[i].Kind = tkIdent then
+      { neither `o.name` nor the `name` of `f(name=v)` mentions a variable }
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) and
+         not ((Tokens[i + 1].Kind = tkAssign) and (Tokens[i - 1].Kind in [tkLParen, tkComma])) then
       begin
         cname := GetTokenStr(i);
         already := False;

@@ -1,0 +1,186 @@
+# Registry by subclass, event bus, retry, config
+"""A plugin host: registry by decorator and by subclass, config, event bus, retry, timing."""
+from __future__ import annotations
+import abc
+import enum
+import functools
+import itertools
+import json
+import textwrap
+from collections import Counter, OrderedDict, deque, namedtuple
+from contextlib import contextmanager
+from dataclasses import dataclass, field, asdict, replace
+from typing import Callable, Dict, List, Optional, Tuple, Union
+
+class Level(enum.IntEnum):
+    DEBUG = 10
+    INFO = 20
+    ERROR = 40
+
+@dataclass(order=True)
+class Event:
+    prio: int
+    name: str = field(compare=False)
+    data: dict = field(default_factory=dict, compare=False)
+    seq: int = field(default_factory=itertools.count().__next__, compare=True)
+
+class Bus:
+    def __init__(self) -> None:
+        self._subs: Dict[str, List[Tuple[int, Callable[[Event], Optional[str]]]]] = {}
+        self.log: List[str] = []
+    def on(self, name: str, *, prio: int = 0):
+        def deco(fn):
+            self._subs.setdefault(name, []).append((prio, fn))
+            self._subs[name].sort(key=lambda p: -p[0])
+            return fn
+        return deco
+    def emit(self, ev: Event) -> List[str]:
+        out = []
+        for prio, fn in self._subs.get(ev.name, []) + self._subs.get("*", []):
+            r = fn(ev)
+            if r is not None:
+                out.append(r)
+        self.log.append(f"{ev.name}/{len(out)}")
+        return out
+
+bus = Bus()
+
+@bus.on("start", prio=5)
+def first(ev): return f"first {ev.data.get('who', 'nobody')}"
+@bus.on("start")
+def second(ev): return None if ev.prio > 5 else "second"
+@bus.on("*", prio=-1)
+def every(ev): return f"any:{ev.name}"
+
+class Plugin(abc.ABC):
+    registry: "OrderedDict[str, type[Plugin]]" = OrderedDict()
+    needs: Tuple[str, ...] = ()
+    def __init_subclass__(cls, /, key: str = "", **kw):
+        super().__init_subclass__(**kw)
+        cls.key = key or cls.__name__.lower()
+        Plugin.registry[cls.key] = cls
+    @abc.abstractmethod
+    def run(self, text: str) -> str: ...
+    @property
+    def title(self) -> str: return self.key.title()
+
+class Upper(Plugin):
+    def run(self, text): return text.upper()
+class Rev(Plugin, key="reverse"):
+    needs = ("upper",)
+    def run(self, text): return text[::-1]
+class Wrap(Plugin):
+    needs = ("reverse", "upper")
+    width = 10
+    def run(self, text): return "\n".join(textwrap.wrap(text, self.width))
+
+def order(reg):
+    done, out = set(), []
+    def visit(k, path=()):
+        if k in path:
+            raise ValueError("cycle: " + " -> ".join(path + (k,)))
+        if k in done:
+            return
+        for n in reg[k].needs:
+            visit(n, path + (k,))
+        done.add(k)
+        out.append(k)
+    for k in sorted(reg):
+        visit(k)
+    return out
+
+def retry(times: int, *excs: type):
+    def deco(fn):
+        @functools.wraps(fn)
+        def inner(*a, **k):
+            last = None
+            for n in range(1, times + 1):
+                try:
+                    return n, fn(*a, **k)
+                except excs as e:
+                    last = e
+            raise RuntimeError(f"{fn.__name__} gave up after {times}") from last
+        return inner
+    return deco
+
+calls = Counter()
+@retry(3, KeyError, ValueError)
+def flaky(name, *, ok_at):
+    calls[name] += 1
+    if calls[name] < ok_at:
+        raise ValueError(name)
+    return name * 2
+
+@contextmanager
+def section(title, out):
+    out.append(f"<{title}>")
+    try:
+        yield out.append
+    except LookupError as e:
+        out.append(f"! {type(e).__name__}: {e}")
+    finally:
+        out.append(f"</{title}>")
+
+@dataclass(frozen=True)
+class Config:
+    name: str
+    level: Level = Level.INFO
+    paths: Tuple[str, ...] = ()
+    extra: Dict[str, Union[int, str]] = field(default_factory=dict)
+    @classmethod
+    def load(cls, text: str) -> Config:
+        d = json.loads(text)
+        d["level"] = Level[d.get("level", "INFO")]
+        d["paths"] = tuple(d.get("paths", ()))
+        return cls(**d)
+    def dump(self) -> str: return json.dumps(asdict(self), sort_keys=True)
+
+print(bus.emit(Event(1, "start", {"who": "ann"})), bus.emit(Event(9, "start")), bus.emit(Event(0, "stop")), bus.log)
+evs = [Event(3, "c"), Event(1, "a"), Event(3, "b"), Event(0, "z")]
+print([e.name for e in sorted(evs)], max(evs).name, min(evs).prio)
+print(list(Plugin.registry), order(Plugin.registry))
+text = "hello plugin world of text"
+for k in order(Plugin.registry):
+    p = Plugin.registry[k]()
+    text = p.run(text)
+    print(p.title, repr(text), p.needs)
+try:
+    Plugin()
+except TypeError as e:
+    print("abstract", "run" in str(e))
+class Loop(Plugin, key="loop"):
+    needs = ("loop",)
+    def run(self, text): return text
+try:
+    order(Plugin.registry)
+except ValueError as e:
+    print(e)
+print(flaky("x", ok_at=2), flaky("y", ok_at=1), flaky.__name__)
+try:
+    flaky("z", ok_at=9)
+except RuntimeError as e:
+    print(e, "|", repr(e.__cause__), calls)
+out = []
+with section("a", out) as put:
+    put("one")
+    with section("b", out) as put2:
+        put2("two")
+        {}["missing"]
+    put("three")
+print(out)
+c = Config.load('{"name": "n", "level": "ERROR", "paths": ["a", "b"], "extra": {"k": 1}}')
+print(c, c.level > Level.INFO, c.dump())
+d = replace(c, name="m", level=Level.DEBUG)
+print(d.name, d.level.name, d == c, hash(Config("q")) == hash(Config("q")) if False else "nohash")
+try:
+    d.name = "x"
+except Exception as e:
+    print(type(e).__name__, e)
+P = namedtuple("P", "x y z", defaults=(0,))
+pts = [P(1, 2), P(3, 4, 5)]
+print(pts, pts[0]._replace(y=9), P._fields, sum(p.x * p.y for p in pts), [*map(tuple, pts)])
+q = deque(maxlen=3)
+for i in range(5):
+    q.append(i); q.rotate(1)
+print(q, list(itertools.accumulate(q)), [list(g) for k, g in itertools.groupby([1, 1, 2, 3, 3], key=lambda v: v % 2)])
+

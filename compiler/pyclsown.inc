@@ -484,10 +484,45 @@ begin
     end;
 end;
 
+{ `X.__subclasses__()` is `pysubclasses(X)`. Every class with a base says so
+  where it is made, `pysubclass_new(C)` behind its suite. }
+procedure PyOwnSubclasses;
+var i, c, e: Integer; any: Boolean; b: TPyTokBuf;
+begin
+  any := False;
+  for i := TokCount - 3 downto 2 do
+    if PyNcIs(i, '__subclasses__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
+       (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) then
+    begin
+      any := True;
+      c := i - 2;
+      while (Tokens[c - 1].Kind = tkDot) and (Tokens[c - 2].Kind = tkIdent) do Dec(c, 2);
+      { pysubclasses(X) }
+      RemoveTokens(i, 2);
+      RemoveTokens(i - 1, 1);
+      PyLexSnippet('pysubclasses(x)'#10, Tokens[c].Line, b);
+      b.N := 2;
+      PyTbInsert(c, b);
+    end;
+  if not any then Exit;
+  PyOwnScan;
+  { from the back: a class inside another ends first }
+  for c := PyOwnN - 1 downto 0 do
+    if Tokens[PyOwnTok[c] + 2].Kind = tkLParen then
+    begin
+      e := PyNcEnd(PyOwnTok[c]);
+      if e < 0 then e := PyOwnHi[c] + 1;
+      PyLexSnippet('pysubclass_new(' + PyLexTokText(PyOwnTok[c] + 1) + ')'#10, Tokens[PyOwnTok[c]].Line, b);
+      PyOwnPlain(b);
+      PyTbInsert(e, b);
+    end;
+end;
+
 procedure PyOwnLower;
 var i, c, mainEnd, rounds: Integer; byCls, done: Boolean;
 begin
   mainEnd := PyLexedRangeEnd(0);
+  PyOwnSubclasses;
   rounds := 0;
   repeat
     done := True;

@@ -907,8 +907,19 @@ begin
   JsFloat := r;
 end;
 
+{ a member of an IntEnum or a StrEnum is written as its value }
+function JsMixed(const v: Variant): Boolean;
+begin
+  { not pyis_mix: the pinned compiler's pylib has none }
+  Result := (pyvartag(v) = 7) and (pyvarobj(v) <> nil) and
+            not (TObject(pyvarobj(v)) is TPyList) and not (TObject(pyvarobj(v)) is TPyDict) and
+            (pydynattr_has_any_v(v, '__pxx_is_int__') or pydynattr_has_any_v(v, '__pxx_is_str__') or
+             pydynattr_has_any_v(v, '__pxx_is_float__'));
+end;
+
 function JSONEncoder.KeyText(const k: Variant; var ok: Boolean): AnsiString;
 begin
+  if JsMixed(k) then begin KeyText := KeyText(pydynattr_get_v(k, 'value'), ok); Exit; end;
   ok := True;
   case pyvartag(k) of
     5, 6: KeyText := pystr_of(k);
@@ -971,6 +982,7 @@ end;
 procedure JSONEncoder.Value(const v: Variant; depth: Integer);
 var o: TObject;
 begin
+  if JsMixed(v) then begin Value(pydynattr_get_v(v, 'value'), depth); Exit; end;
   case pyvartag(v) of
     0: Put('null');
     4: if pyvar_to_bool(v) then Put('true') else Put('false');

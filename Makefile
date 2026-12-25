@@ -6352,6 +6352,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_spreadsheet.npy $(TESTTMP)/test_nilpy_progsheet26
+	$(TESTTMP)/test_nilpy_progsheet26 | diff -u test/test_nilpy_program_spreadsheet.expected -
+	./$(COMPILER) test/test_nilpy_program_plugin_host.npy $(TESTTMP)/test_nilpy_progplugin26
+	$(TESTTMP)/test_nilpy_progplugin26 | diff -u test/test_nilpy_program_plugin_host.expected -
+	./$(COMPILER) test/test_nilpy_classes_made_through_a_value.npy $(TESTTMP)/test_nilpy_clsval26
+	$(TESTTMP)/test_nilpy_clsval26 | diff -u test/test_nilpy_classes_made_through_a_value.expected -
+	./$(COMPILER) test/test_nilpy_captures_beside_a_siblings_local.npy $(TESTTMP)/test_nilpy_capsib26
+	$(TESTTMP)/test_nilpy_capsib26 | diff -u test/test_nilpy_captures_beside_a_siblings_local.expected -
 	./$(COMPILER) test/test_nilpy_program_orm_with_descriptors.npy $(TESTTMP)/test_nilpy_progorm26
 	$(TESTTMP)/test_nilpy_progorm26 | diff -u test/test_nilpy_program_orm_with_descriptors.expected -
 	./$(COMPILER) test/test_nilpy_descriptors_read_off_the_class.npy $(TESTTMP)/test_nilpy_dscrcls26

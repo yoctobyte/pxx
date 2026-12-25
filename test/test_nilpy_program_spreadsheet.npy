@@ -1,0 +1,230 @@
+# Pratt parser, dependency graph, match statements
+"""A small spreadsheet: tokenizer, Pratt parser, dependency graph, formatting."""
+import math
+import re
+import sys
+from collections import defaultdict
+from functools import lru_cache, reduce
+
+TOKEN = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?)|(?P<ref>[A-Z]+[0-9]+)|(?P<name>[a-z]+)|(?P<str>\"[^\"]*\")|(?P<op><=|>=|<>|[-+*/^(),:<>=&]))")
+
+class SheetError(Exception):
+    code = "#ERR"
+class DivError(SheetError):
+    code = "#DIV/0"
+class CycleError(SheetError):
+    code = "#CYCLE"
+    def __init__(self, path):
+        super().__init__(" > ".join(path))
+        self.path = path
+class NameErr(SheetError):
+    code = "#NAME"
+
+def tokenize(src):
+    pos, out = 0, []
+    while pos < len(src):
+        m = TOKEN.match(src, pos)
+        if not m:
+            if src[pos:].strip():
+                raise SheetError(f"bad char {src[pos]!r} at {pos}")
+            break
+        kind = m.lastgroup
+        out.append((kind, m.group(kind)))
+        pos = m.end()
+    out.append(("end", ""))
+    return out
+
+BP = {"=": 1, "<": 1, ">": 1, "<=": 1, ">=": 1, "<>": 1, "&": 2, "+": 3, "-": 3, "*": 4, "/": 4, "^": 6}
+
+class Parser:
+    def __init__(self, src):
+        self.toks = tokenize(src)
+        self.i = 0
+    @property
+    def cur(self): return self.toks[self.i]
+    def next(self):
+        t = self.toks[self.i]
+        self.i += 1
+        return t
+    def expect(self, v):
+        if self.cur[1] != v:
+            raise SheetError(f"expected {v!r}, got {self.cur[1]!r}")
+        return self.next()
+    def expr(self, rbp=0):
+        left = self.prefix()
+        while (op := self.cur[1]) in BP and self.cur[0] == "op" and BP[op] > rbp:
+            self.next()
+            right = self.expr(BP[op] - (op == "^"))
+            left = ("bin", op, left, right)
+        return left
+    def prefix(self):
+        kind, v = self.next()
+        if kind == "num": return ("num", float(v) if "." in v else int(v))
+        if kind == "str": return ("str", v[1:-1])
+        if kind == "ref":
+            if self.cur[1] == ":":
+                self.next()
+                return ("range", v, self.next()[1])
+            return ("ref", v)
+        if kind == "name":
+            self.expect("(")
+            args = []
+            while self.cur[1] != ")":
+                args.append(self.expr())
+                if self.cur[1] == ",":
+                    self.next()
+            self.expect(")")
+            return ("call", v, args)
+        if v == "(":
+            e = self.expr()
+            self.expect(")")
+            return e
+        if v == "-": return ("neg", self.expr(5))
+        raise SheetError(f"unexpected {v or 'end'}")
+
+def col_no(s): return reduce(lambda a, c: a * 26 + ord(c) - 64, s, 0)
+def col_name(n):
+    s = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        s = chr(65 + r) + s
+    return s
+@lru_cache(maxsize=None)
+def split(ref):
+    m = re.fullmatch(r"([A-Z]+)(\d+)", ref)
+    return col_no(m[1]), int(m[2])
+
+def cells(a, b):
+    (c1, r1), (c2, r2) = split(a), split(b)
+    return [f"{col_name(c)}{r}" for r in range(min(r1, r2), max(r1, r2) + 1) for c in range(min(c1, c2), max(c1, c2) + 1)]
+
+FUNCS = {
+    "sum": lambda *a: sum(flat(a)),
+    "avg": lambda *a: (lambda v: sum(v) / len(v) if v else 0)(list(flat(a))),
+    "max": lambda *a: max(flat(a)),
+    "min": lambda *a: min(flat(a)),
+    "count": lambda *a: sum(1 for _ in flat(a)),
+    "sqrt": math.sqrt,
+    "round": lambda x, n=0: round(x, int(n)),
+    "len": lambda s: len(str(s)),
+}
+def flat(xs):
+    for x in xs:
+        if isinstance(x, list):
+            yield from flat(x)
+        elif isinstance(x, (int, float)) and not isinstance(x, bool):
+            yield x
+
+class Sheet:
+    def __init__(self):
+        self.src, self.ast, self.val = {}, {}, {}
+        self.users = defaultdict(set)
+        self.evals = 0
+    def __setitem__(self, ref, text):
+        for d in self.deps(self.ast.get(ref)):
+            self.users[d].discard(ref)
+        self.src[ref] = text
+        if isinstance(text, str) and text.startswith("="):
+            try:
+                p = Parser(text[1:])
+                self.ast[ref] = p.expr()
+                if p.cur[0] != "end":
+                    raise SheetError(f"trailing {p.cur[1]!r}")
+            except SheetError as e:
+                self.ast[ref] = ("err", e)
+        else:
+            self.ast[ref] = ("str", text) if isinstance(text, str) else ("num", text)
+        for d in self.deps(self.ast[ref]):
+            self.users[d].add(ref)
+        self.dirty(ref, set())
+    def dirty(self, ref, seen):
+        if ref in seen: return
+        seen.add(ref)
+        self.val.pop(ref, None)
+        for u in self.users.get(ref, ()):
+            self.dirty(u, seen)
+    def deps(self, node):
+        if node is None: return
+        match node:
+            case ("ref", r): yield r
+            case ("range", a, b): yield from cells(a, b)
+            case ("bin", _, l, r):
+                yield from self.deps(l)
+                yield from self.deps(r)
+            case ("neg", x): yield from self.deps(x)
+            case ("call", _, args):
+                for a in args:
+                    yield from self.deps(a)
+    def __getitem__(self, ref): return self.get(ref, ())
+    def get(self, ref, path):
+        if ref in path:
+            raise CycleError(path[path.index(ref):] + (ref,))
+        if ref not in self.val:
+            self.evals += 1
+            try:
+                self.val[ref] = self.ev(self.ast.get(ref, ("num", 0)), path + (ref,))
+            except CycleError:
+                raise
+            except SheetError as e:
+                self.val[ref] = e
+        v = self.val[ref]
+        if isinstance(v, SheetError): raise v
+        return v
+    def ev(self, n, path):
+        match n:
+            case ("num" | "str", v): return v
+            case ("err", e): raise e
+            case ("ref", r): return self.get(r, path)
+            case ("range", a, b): return [self.get(c, path) for c in cells(a, b)]
+            case ("neg", x): return -self.ev(x, path)
+            case ("call", "if", [c, a, *b]):
+                if self.ev(c, path): return self.ev(a, path)
+                return self.ev(b[0], path) if b else False
+            case ("call", f, args):
+                if f not in FUNCS: raise NameErr(f)
+                return FUNCS[f](*(self.ev(a, path) for a in args))
+            case ("bin", op, l, r):
+                a, b = self.ev(l, path), self.ev(r, path)
+                if op == "&": return f"{a}{b}"
+                if op == "/":
+                    if b == 0: raise DivError(f"{a}/0")
+                    return a / b
+                return {"+": lambda: a + b, "-": lambda: a - b, "*": lambda: a * b, "^": lambda: a ** b,
+                        "=": lambda: a == b, "<": lambda: a < b, ">": lambda: a > b, "<=": lambda: a <= b,
+                        ">=": lambda: a >= b, "<>": lambda: a != b}[op]()
+    def show(self, ref):
+        try:
+            v = self[ref]
+        except SheetError as e:
+            return e.code
+        if isinstance(v, bool): return str(v).upper()
+        if isinstance(v, float): return f"{v:.4g}" if v != int(v) else str(int(v))
+        return str(v)
+    def table(self):
+        cs = sorted({split(r)[0] for r in self.src})
+        rs = sorted({split(r)[1] for r in self.src})
+        grid = [[""] + [col_name(c) for c in cs]] + [[str(r)] + [self.show(f"{col_name(c)}{r}") if f"{col_name(c)}{r}" in self.src else "" for c in cs] for r in rs]
+        w = [max(len(row[i]) for row in grid) for i in range(len(grid[0]))]
+        return "\n".join(" | ".join(x.rjust(w[i]) if i else x.ljust(w[i]) for i, x in enumerate(row)).rstrip() for row in grid)
+
+s = Sheet()
+for ref, v in {"A1": 3, "A2": 4.5, "A3": "=A1*A2", "B1": "=sum(A1:A3)", "B2": "=avg(A1:A3)/0", "B3": "=if(A1>2, \"big\" & A1, 0)",
+               "C1": "=C2+1", "C2": "=C1", "C3": "=nope(1)", "D1": "=-2^2+2^3^2", "D2": "=(1+2", "D3": "=round(sqrt(A3), 2)", "AA1": "=count(A1:B1)*len(\"four\")"}.items():
+    s[ref] = v
+print(s.table())
+n = s.evals
+s["A1"] = 10
+print(s.show("B1"), s.show("B3"), s.show("D1"), s.evals - n)
+try:
+    s["C1"]
+except CycleError as e:
+    print(type(e).__name__, e, e.path)
+try:
+    s["B2"]
+except DivError as e:
+    print(e.code, e.args)
+print(sorted(s.users["A1"]), cells("B2", "A1"), col_name(703), col_no("AAA"), split.cache_info().misses > 3)
+print(Parser("1 + 2 * -3 ^ 2 <= 4").expr())
+print([t for t in tokenize('sum(A1:B2,"x y") <> 1.50')][:-1])
+sys.stdout.write("done\n")
+

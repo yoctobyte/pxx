@@ -2202,6 +2202,10 @@ begin
       c := PySubClose(i + 1);
       if (c + 2 < TokCount) and (Tokens[c + 1].Kind = tkDot) and (Tokens[c + 2].Kind <> tkDot) and
          not PyNcIs(c + 2, '__name__') then
+        PyNcSetName(i, 'pytype_of_v')
+      { `type(self)(..).x` }
+      else if (c + 2 < TokCount) and (Tokens[c + 1].Kind = tkLParen) and
+              (Tokens[PySubClose(c + 1) + 1].Kind in [tkDot, tkLBrack]) then
         PyNcSetName(i, 'pytype_of_v');
     end
     else if PyNcIs(i, '__class__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkDot) and
@@ -7692,8 +7696,8 @@ var c, d0, i, k, z, e, a, line, nc, q, j, last, anE: Integer;
     reprs, cmps: array[0..MAXC-1] of AnsiString;
     marks: array[0..MAXC-1] of Boolean;
     rs, cs, nm, w, t, tup, un: AnsiString;
-    marked, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther: Boolean;
-    b, moved, dv: TPyTokBuf;
+    marked, call, order, frozen, eq, rep, noInit, noRepr, noCmp, hasField, seenOther: Boolean;
+    b, moved, dv, pre: TPyTokBuf;
 
   { the names of `:a:b:` as `self.a, self.b, ` }
   function Members(const l, obj: AnsiString; shown: Boolean): AnsiString;
@@ -7787,6 +7791,7 @@ begin
               Break;
             end;
     PyTbInit(moved);
+    PyTbInit(pre);
     i := PySubBody(c);
     while i < PyNcEnd(c) - 1 do
     begin
@@ -7856,7 +7861,21 @@ begin
               PyTbAdd(dv, tkLParen, '', line);
               PyTbAdd(dv, tkIdent, 'default_factory', line);
               PyTbAdd(dv, tkAssign, '', line);
-              if not (PyNcIs(k + 2, 'lambda') or ((e = k + 3) and (PyNcIs(k + 2, 'list') or PyNcIs(k + 2, 'dict')))) then
+              call := False;
+              for q := k + 2 to e - 1 do if Tokens[q].Kind = tkLParen then call := True;
+              if call and not PyNcIs(k + 2, 'lambda') then
+              begin
+                { `count().__next__`: worked out once, ahead of the class }
+                w := '_pxxdf_' + AIntToStr(line) + '_' + nm;
+                PyTbAdd(pre, tkIdent, w, line);
+                PyTbAdd(pre, tkAssign, '', line);
+                for q := k + 2 to e - 1 do PyTbTok(pre, Tokens[q]);
+                PyTbAdd(pre, tkNewline, '', line);
+                PySubSnippet('lambda: ' + w + '()' + NL, line, b);
+                PyTbCat(dv, b);
+                while dv.T[dv.N - 1].Kind <> tkRParen do Dec(dv.N);
+              end
+              else if not (PyNcIs(k + 2, 'lambda') or ((e = k + 3) and (PyNcIs(k + 2, 'list') or PyNcIs(k + 2, 'dict')))) then
               begin
                 PyTbAdd(dv, tkIdent, 'lambda', line);
                 PyTbAdd(dv, tkColon, '', line);
@@ -7958,6 +7977,11 @@ begin
         PySubSuiteOnly(b);
         PyTbInsert(PyNcEnd(c) - 1, b);
       end;
+    end;
+    if pre.N > 0 then
+    begin
+      PyTbInsert(PySubDecorated(c, lo), pre);
+      c := c + pre.N;
     end;
     Inc(c);
   end;

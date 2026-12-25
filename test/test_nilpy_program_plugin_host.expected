@@ -1,0 +1,16 @@
+['first ann', 'second', 'any:start'] ['first nobody', 'any:start'] ['any:stop'] ['start/3', 'start/2', 'stop/1']
+['z', 'a', 'c', 'b'] b 0
+['upper', 'reverse', 'wrap'] ['upper', 'reverse', 'wrap']
+Upper 'HELLO PLUGIN WORLD OF TEXT' ()
+Reverse 'TXET FO DLROW NIGULP OLLEH' ('upper',)
+Wrap 'TXET FO\nDLROW\nNIGULP\nOLLEH' ('reverse', 'upper')
+abstract True
+cycle: loop -> loop
+(2, 'xx') (1, 'yy') flaky
+flaky gave up after 3 | ValueError('z') Counter({'z': 3, 'x': 2, 'y': 1})
+['<a>', 'one', '<b>', 'two', "! KeyError: 'missing'", '</b>', 'three', '</a>']
+Config(name='n', level=<Level.ERROR: 40>, paths=('a', 'b'), extra={'k': 1}) True {"extra": {"k": 1}, "level": 40, "name": "n", "paths": ["a", "b"]}
+m DEBUG False nohash
+FrozenInstanceError cannot assign to field 'name'
+[P(x=1, y=2, z=0), P(x=3, y=4, z=5)] P(x=1, y=9, z=0) ('x', 'y', 'z') 14 [(1, 2, 0), (3, 4, 5)]
+deque([4, 1, 0], maxlen=3) [4, 5, 5] [[1, 1], [2], [3, 3]]

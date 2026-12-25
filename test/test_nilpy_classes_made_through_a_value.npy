@@ -1,0 +1,49 @@
+# cls(), type(x)(), __subclasses__(), json of an IntEnum
+import enum
+import itertools
+import json
+class P:
+    kinds = []
+    @classmethod
+    def make(cls): return cls()
+    @classmethod
+    def me(cls): return cls
+    @classmethod
+    def all(cls):
+        out = [cls]
+        for c in cls.__subclasses__():
+            out += c.all()
+        return out
+    def again(self): return type(self)().width
+print(P.__subclasses__())
+class W(P):
+    width = 10
+class X(W): width = 5
+class Y(P):
+    width = 6
+for c in P.__subclasses__():
+    print(c.__name__, c().width, c.make().width, c.me()().width, c().again())
+w = W()
+print(type(w)().width, w.__class__().width, [c.__name__ for c in P.all()], {c.__name__.lower(): c for c in P.__subclasses__()}["y"]().width)
+class L(enum.IntEnum):
+    A = 4
+class S(enum.StrEnum):
+    Q = "q"
+class N(enum.Enum):
+    B = 1
+print(json.dumps([L.A, S.Q, {"k": L.A, L.A: 1, S.Q: 2}]))
+try:
+    json.dumps(N.B)
+except TypeError as e:
+    print(e)
+it = iter([1, 2])
+print(it.__next__(), it.__iter__() is it)
+f = itertools.count(3).__next__
+print(f(), f())
+for x in [iter([7])]:
+    print(x.__next__())
+    try:
+        x.__next__()
+    except StopIteration:
+        print("stop")
+

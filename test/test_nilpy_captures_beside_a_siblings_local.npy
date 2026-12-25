@@ -1,0 +1,27 @@
+# w.here is no mention of the variable here
+class V:
+    def __init__(self):
+        self.here = 1
+        self.last = 2
+        self.words = {}
+def setup(vm):
+    def size(v):
+        here = v.here + 1
+        last = here
+        return last
+    def marker(v):
+        snap = v.here
+        end = v.last
+        def restore(w):
+            w.here = snap
+            w.last = end
+            return dict(here=snap, last=w.last)
+        v.words["m"] = restore
+    vm.words["size"] = size
+    vm.words["marker"] = marker
+vm = V()
+setup(vm)
+vm.words["marker"](vm)
+vm.here = vm.last = 50
+print(vm.words["size"](vm), vm.words["m"](vm), vm.here, vm.last)
+

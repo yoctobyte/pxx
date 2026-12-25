@@ -1196,6 +1196,8 @@ type
     procedure close;
     function throw(const e: Variant): Variant;
     function send(const v: Variant): Variant;
+    function __next__: Variant;      { `default_factory=count().__next__` }
+    function __iter__: TPyIter;
     { What contextlib.contextmanager puts around a generator. It is on every
       cursor, so the decorator itself is dropped (PyLexDecoratorKind). }
     function __enter__: Variant;
@@ -3707,6 +3709,8 @@ function pydynattr_get_v(const v: Variant; const name: AnsiString): Variant;
   than forward-declared in the implementation because all three attribute-miss
   sites sit above its body. bug-nilpy-getattr-dunder-not-supported }
 function pyobj_vars(o: TObject): Variant;
+procedure pysubclass_new(const c: Variant);
+function pysubclasses(const c: Variant): TPyList;
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 function pyraise_link(const e, cause: Variant; how: Int64): Variant;
 function PyUserObjGetattr(o: TObject; const name: AnsiString;
@@ -6915,6 +6919,27 @@ end;
   anywhere on the chain is refused. }
 function pybtype_make(code: Int64): Variant; forward;
 
+{ X.__subclasses__(): the classes made so far whose base X is, in order. }
+var PySubclassSeen: TPyList;
+procedure pysubclass_new(const c: Variant);
+begin
+  if PySubclassSeen = nil then PySubclassSeen := TPyList.Create;
+  PySubclassSeen.append(c);
+end;
+
+function pysubclasses(const c: Variant): TPyList;
+var i: Integer; v: Variant;
+begin
+  if pyvartag(c) <> 11 then raise AttributeError.Create('object has no attribute ''__subclasses__''');
+  Result := TPyList.Create;
+  if PySubclassSeen = nil then Exit;
+  for i := 0 to PySubclassSeen.count - 1 do
+  begin
+    v := PySubclassSeen.at(i);
+    if Pointer(PClassRTTI(pyvarobj(v))^.ParentRTTI) = pyvarobj(c) then Result.append(v);
+  end;
+end;
+
 function pycls_bases(const c: Variant; const name: AnsiString): Variant;
 var l: TPyList; p: PClassRTTI; r: Variant; nm: AnsiString; done: Boolean; obj: Variant;
 begin
@@ -9997,6 +10022,16 @@ end;
 function iter(const v: Variant): TPyIter; overload;
 begin
   Result := pyiter_v(v);
+end;
+
+function TPyIter.__next__: Variant;
+begin
+  Result := pyiter_next(Self);
+end;
+
+function TPyIter.__iter__: TPyIter;
+begin
+  Result := Self;
 end;
 
 function next(it: TPyIter): Variant; overload;

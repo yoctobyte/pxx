@@ -1,0 +1,10 @@
+[]
+W 10 10 10 10
+Y 6 6 6 6
+10 10 ['P', 'W', 'X', 'Y'] 6
+[4, "q", {"k": 4, "4": 1, "q": 2}]
+Object of type N is not JSON serializable
+1 True
+3 4
+7
+stop
