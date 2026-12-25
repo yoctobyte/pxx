@@ -1,0 +1,48 @@
+TypeError | 'in <string>' requires string as left operand, not int
+TypeError | 'in <string>' requires string as left operand, not NoneType
+TypeError | 'in <string>' requires string as left operand, not int
+TypeError | 'in <string>' requires string as left operand, not NoneType
+TypeError | 'in <string>' requires string as left operand, not list
+True
+TypeError | 'int' object is not subscriptable
+TypeError | can only concatenate list (not "tuple") to list
+TypeError | can only concatenate tuple (not "list") to tuple
+TypeError | can only concatenate list (not "int") to list
+TypeError | unsupported operand type(s) for +: 'int' and 'list'
+[1, 1]
+(1, 1)
+TypeError | unsupported operand type(s) for +: 'set' and 'set'
+{1}
+TypeError | unsupported operand type(s) for |: 'dict' and 'list'
+TypeError | unsupported operand type(s) for <<: 'int' and 'str'
+TypeError | unsupported operand type(s) for <<: 'str' and 'int'
+TypeError | unsupported operand type(s) for |: 'list' and 'int'
+TypeError | unsupported operand type(s) for %: 'list' and 'int'
+TypeError | unsupported operand type(s) for /: 'list' and 'int'
+TypeError | unsupported operand type(s) for -: 'list' and 'list'
+TypeError | can't concat str to bytes
+TypeError | can only concatenate str (not "bytes") to str
+TypeError | can't multiply sequence by non-int of type 'bytes'
+b'abab'
+TypeError | unsupported operand type(s) for *: 'set' and 'int'
+[1, 1]
+(1, 1)
+TypeError | unsupported operand type(s) for +: 'dict' and 'dict'
+TypeError | unsupported operand type(s) for *: 'dict' and 'int'
+TypeError | not all arguments converted during string formatting
+3
+TypeError | unsupported operand type(s) for -: 'set' and 'list'
+TypeError | unsupported operand type(s) for &: 'list' and 'list'
+TypeError | unsupported operand type(s) for |: 'bytes' and 'bytes'
+TypeError | unsupported operand type(s) for |: 'str' and 'str'
+TypeError | unsupported operand type(s) for -: 'dict' and 'list'
+TypeError | unsupported operand type(s) for //: 'list' and 'int'
+TypeError | unsupported operand type(s) for ** or pow(): 'int' and 'list'
+TypeError | unsupported operand type(s) for ** or pow(): 'list' and 'int'
+TypeError | '<' not supported between instances of 'dict' and 'dict'
+TypeError | bad operand type for unary ~: 'str'
+TypeError | bad operand type for unary ~: 'float'
+TypeError | bad operand type for unary -: 'list'
+TypeError | 'int' object is not iterable
+1
+None

@@ -496,6 +496,48 @@ begin
   PyMakeUnsupportedOperand := node;
 end;
 
+function PyOrdClash(left, right: Integer): Boolean;
+{ Is `left < right` a pair of built-in containers, or one and a plain value,
+  that has no order? The run time names both; here a dict's address was compared. }
+var a, b: TTypeKind; ra, rb: Integer;
+begin
+  Result := False;
+  a := IntToTypeKind(ASTTk[left]);
+  b := IntToTypeKind(ASTTk[right]);
+  if (a <> tyClass) and (b <> tyClass) or (a = tyVariant) or (b = tyVariant) then Exit;
+  ra := -1;
+  rb := -1;
+  if a = tyClass then
+  begin
+    ra := ResolveNodeRec(left);
+    if (ra < REC_UCLASS_BASE) or not PyRecIsPylibOwnClass(ra) then Exit;
+  end;
+  if b = tyClass then
+  begin
+    rb := ResolveNodeRec(right);
+    if (rb < REC_UCLASS_BASE) or not PyRecIsPylibOwnClass(rb) then Exit;
+  end;
+  Result := (ra <> rb) or (ra = REC_UCLASS_BASE + FindUClass('TPyDict'));
+end;
+
+function PyClashAtRunTime(op: TTokenKind; left, right: Integer): Integer;
+{ Two operands that do not go together, as their types say already: the run
+  time's operator gets them as they are and raises the TypeError that names
+  both. }
+var nm: AnsiString;
+begin
+  nm := '';
+  if op = tkPlus then nm := 'pyadd_v'
+  else if op = tkMinus then nm := 'pysub_v'
+  else if op = tkStar then nm := 'pymul_v'
+  else if op = tkSlash then nm := 'pytruediv_v'
+  else if op = tkDiv then nm := 'pyfloordiv_v'
+  else if op = tkMod then nm := 'pyfloormod_v';
+  Result := -1;
+  if nm <> '' then Result := PyBitVariantCall(nm, PyForceVariant(left), PyForceVariant(right));
+  if Result < 0 then Result := PyMakeUnsupportedOperand;
+end;
+
 function PyReflName(op: TTokenKind): AnsiString;
 { The reflected dunder for a binary operator: `a <op> b` falls back to
   `b.__r<op>__(a)`. One table so the two call sites (ParseSimpleExpr for +/-,
@@ -11748,7 +11790,7 @@ begin
             (PyNodeIsComplex(left) or PyNodeIsComplex(right)) then
     begin
       node := PyMakeComplexBinop(op, left, right);
-      if node < 0 then node := PyMakeUnsupportedOperand;
+      if node < 0 then node := PyClashAtRunTime(op, left, right);
       CurASTNode := node;
       continue;
     end
@@ -11840,7 +11882,7 @@ begin
       else if op = tkMod then node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__mod__', left, right)
       else node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__truediv__', left, right);
       if node < 0 then
-        node := PyMakeUnsupportedOperand;   { runtime TypeError, not a build abort }
+        node := PyClashAtRunTime(op, left, right);   { runtime TypeError, not a build abort }
       CurASTNode := node;
       continue;
     end
@@ -12342,7 +12384,7 @@ begin
         error rather than deferred to a run-time exception. }
       { runtime TypeError, matching CPython, rather than a build abort — the
         static type is known here but Python's answer is an exception. }
-      CurASTNode := PyMakeUnsupportedOperand;
+      CurASTNode := PyClashAtRunTime(op, left, right);
       continue;
     end
     { complex `+` and `-`, either operand order, mixed with int/float — before
@@ -12351,7 +12393,7 @@ begin
             (PyNodeIsComplex(left) or PyNodeIsComplex(right)) then
     begin
       node := PyMakeComplexBinop(op, left, right);
-      if node < 0 then node := PyMakeUnsupportedOperand;
+      if node < 0 then node := PyClashAtRunTime(op, left, right);
       CurASTNode := node;
       continue;
     end
@@ -12387,8 +12429,15 @@ begin
       if op = tkPlus then node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__add__', left, right)
       else node := PyCallMeth1(ResolveNodeRec(left) - REC_UCLASS_BASE, '__sub__', left, right);
       if node < 0 then
-        node := PyMakeUnsupportedOperand;   { runtime TypeError, not a build abort }
+        node := PyClashAtRunTime(op, left, right);   { runtime TypeError, not a build abort }
       CurASTNode := node;
+      continue;
+    end
+    else if PyExprMode and (op = tkPlus) and (IntToTypeKind(ASTTk[right]) = tyClass) and
+            PyIsStrBaseTk(IntToTypeKind(ASTTk[left])) then
+    begin
+      { "abc" + b"d": the address was read as text }
+      CurASTNode := PyClashAtRunTime(op, left, right);
       continue;
     end
     else if (op = tkPlus) and ((ASTTk[left] = Ord(tyAnsiString)) or (ASTTk[right] = Ord(tyAnsiString))) then
@@ -13055,6 +13104,12 @@ begin
       `__contains__` dispatch makes in pyparser.inc, for the same reason: a bare
       tyClass operand only means "genuine user object" AFTER pylib's own rows are
       ruled out. }
+    if PyExprMode and (op in [tkLt, tkLe, tkGt, tkGe]) then
+      if PyOrdClash(left, right) then
+      begin
+        left := PyForceVariant(left);
+        right := PyForceVariant(right);
+      end;
     { The ORDERING pair, and the same widening: either operand being a genuine
       user object is enough. `b < 1` answered by allocation address with
       `__lt__` sitting right there unused, exactly as `b == 1` did — the whole

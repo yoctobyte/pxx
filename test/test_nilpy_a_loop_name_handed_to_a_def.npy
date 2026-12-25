@@ -1,0 +1,9 @@
+f = 1.5
+def t2(f):
+    try: f()
+    except Exception as e: print(type(e).__name__, "|", e)
+    else: print("ok")
+def a1(): global f; print("a1")
+def a2(): print("a2")
+for f in (a1, a2): t2(f)
+print("--")

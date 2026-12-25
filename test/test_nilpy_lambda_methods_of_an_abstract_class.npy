@@ -1,0 +1,13 @@
+from abc import ABC, abstractmethod
+class E(ABC):
+    @abstractmethod
+    def ev(self): ...
+    __rmul__ = lambda self, o: ("rmul", o)
+    __len__ = lambda self: 3
+class N(E):
+    def ev(self): return 1
+print(2 * N(), len(N()))
+class F(E):
+    def ev(self): return 1
+    def __rmul__(self, o): return "own"
+print(2 * F())

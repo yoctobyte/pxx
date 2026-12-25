@@ -6986,6 +6986,36 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n66_11 | diff -u test/test_nilpy_quoted_printable_round_trips.expected -
 	./$(COMPILER) test/test_nilpy_an_annotation_with_a_default_is_no_assignment.npy $(TESTTMP)/test_nilpy_n66b_0
 	$(TESTTMP)/test_nilpy_n66b_0 | diff -u test/test_nilpy_an_annotation_with_a_default_is_no_assignment.expected -
+	./$(COMPILER) test/test_nilpy_a_default_factory_runs_in_its_own_scope.npy $(TESTTMP)/test_nilpy_n67_0
+	$(TESTTMP)/test_nilpy_n67_0 | diff -u test/test_nilpy_a_default_factory_runs_in_its_own_scope.expected -
+	./$(COMPILER) test/test_nilpy_a_loop_name_handed_to_a_def.npy $(TESTTMP)/test_nilpy_n67_1
+	$(TESTTMP)/test_nilpy_n67_1 | diff -u test/test_nilpy_a_loop_name_handed_to_a_def.expected -
+	./$(COMPILER) test/test_nilpy_a_loop_name_handed_to_a_def_and_a_lambda.npy $(TESTTMP)/test_nilpy_n67_2
+	$(TESTTMP)/test_nilpy_n67_2 | diff -u test/test_nilpy_a_loop_name_handed_to_a_def_and_a_lambda.expected -
+	./$(COMPILER) test/test_nilpy_a_subscript_or_a_store_that_has_no_place.npy $(TESTTMP)/test_nilpy_n67_3
+	$(TESTTMP)/test_nilpy_n67_3 | diff -u test/test_nilpy_a_subscript_or_a_store_that_has_no_place.expected -
+	./$(COMPILER) test/test_nilpy_built_ins_of_the_wrong_kind.npy $(TESTTMP)/test_nilpy_n67_4
+	$(TESTTMP)/test_nilpy_n67_4 | diff -u test/test_nilpy_built_ins_of_the_wrong_kind.expected -
+	./$(COMPILER) test/test_nilpy_conversions_of_the_wrong_kind.npy $(TESTTMP)/test_nilpy_n67_5
+	$(TESTTMP)/test_nilpy_n67_5 | diff -u test/test_nilpy_conversions_of_the_wrong_kind.expected -
+	./$(COMPILER) test/test_nilpy_float_modulo_is_exact.npy $(TESTTMP)/test_nilpy_n67_6
+	$(TESTTMP)/test_nilpy_n67_6 | diff -u test/test_nilpy_float_modulo_is_exact.expected -
+	./$(COMPILER) test/test_nilpy_lambda_methods_of_a_class.npy $(TESTTMP)/test_nilpy_n67_7
+	$(TESTTMP)/test_nilpy_n67_7 | diff -u test/test_nilpy_lambda_methods_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_lambda_methods_of_an_abstract_class.npy $(TESTTMP)/test_nilpy_n67_8
+	$(TESTTMP)/test_nilpy_n67_8 | diff -u test/test_nilpy_lambda_methods_of_an_abstract_class.expected -
+	./$(COMPILER) test/test_nilpy_module_names_of_two_kinds.npy $(TESTTMP)/test_nilpy_n67_9
+	$(TESTTMP)/test_nilpy_n67_9 | diff -u test/test_nilpy_module_names_of_two_kinds.expected -
+	./$(COMPILER) test/test_nilpy_operators_over_ten_kinds.npy $(TESTTMP)/test_nilpy_n67_10
+	$(TESTTMP)/test_nilpy_n67_10 | diff -u test/test_nilpy_operators_over_ten_kinds.expected -
+	./$(COMPILER) test/test_nilpy_program_records_reports_rules.npy $(TESTTMP)/test_nilpy_n67_11
+	$(TESTTMP)/test_nilpy_n67_11 | diff -u test/test_nilpy_program_records_reports_rules.expected -
+	./$(COMPILER) test/test_nilpy_program_small_exercises.npy $(TESTTMP)/test_nilpy_n67_12
+	$(TESTTMP)/test_nilpy_n67_12 | diff -u test/test_nilpy_program_small_exercises.expected -
+	./$(COMPILER) test/test_nilpy_small_whole_powers.npy $(TESTTMP)/test_nilpy_n67_13
+	$(TESTTMP)/test_nilpy_n67_13 | diff -u test/test_nilpy_small_whole_powers.expected -
+	./$(COMPILER) test/test_nilpy_typed_operands_that_do_not_go_together.npy $(TESTTMP)/test_nilpy_n67_14
+	$(TESTTMP)/test_nilpy_n67_14 | diff -u test/test_nilpy_typed_operands_that_do_not_go_together.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

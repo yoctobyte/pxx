@@ -7490,8 +7490,7 @@ begin
     NilPy TypeError matched by name. The class name is printed by the unhandled
     handler, so the text stays identical without the literal prefix. }
   if PPyRec(@cb)^.Payload = 0 then
-    raise TypeError.Create('object is not callable — the name is '
-      + 'None (an import that did not resolve, or a value never assigned)');
+    raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
 
   t := PPyRec(@cb)^.VType;
   if (t = VT_NC_BOUNDMETHOD) or (t = VT_PYCLOSURE) or (t = VT_BOUNDFN) or
@@ -7510,13 +7509,13 @@ begin
     if TObject(Pointer(NativeInt(PPyRec(@cb)^.Payload))) is TPyBuiltinMethod then Exit;
     if PyFindMethCI(GetInstanceRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload))),
                     '__call__') = nil then
-      raise TypeError.Create('object is not callable');
+      raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
     Exit;
   end;
 
   { the allow-list's closing arm: an int, a float, a string, a promo, a tag
     nobody has classified — none of them is code. }
-  raise TypeError.Create('object is not callable');
+  raise TypeError.Create('''' + pytype_name_v(cb) + ''' object is not callable');
 end;
 
 { Call a builtin's method held as a value (TPyBuiltinMethod) on an argument
@@ -9639,7 +9638,7 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := sorted(pystr_of(v), key, reverse); Exit; end;
-  Result := TPyList.Create;      { None / empty }
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function sorted(l: TPyList; key: Pointer; reverse: Boolean): TPyList;

@@ -1,0 +1,7 @@
+class P:
+    __rmul__ = lambda self, o: ("rmul", o)
+    __str__ = lambda self: "P!"
+    def __eq__(self, o): return True
+    __hash__ = lambda self: 7
+class Q(P): pass
+print(2 * P(), str(P()), P() == 3, hash(P()), 2 * Q(), f"{Q()}")

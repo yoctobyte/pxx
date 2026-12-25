@@ -1,0 +1,87 @@
+import sys
+from abc import ABC, abstractmethod
+from collections import deque, namedtuple
+from typing import NamedTuple, Generic, TypeVar, Callable, Protocol
+T = TypeVar("T")
+class Stack(Generic[T]):
+    def __init__(self) -> None: self._xs: list[T] = []
+    def push(self, x: T) -> "Stack[T]": self._xs.append(x); return self
+    def pop(self) -> T:
+        if not self._xs: raise IndexError("empty stack")
+        return self._xs.pop()
+    def __len__(self): return len(self._xs)
+    def __bool__(self): return bool(self._xs)
+s = Stack[int](); s.push(1).push(2); print(s.pop(), len(s), bool(s))
+class Pt(NamedTuple):
+    x: int
+    y: int = 0
+    def norm(self): return (self.x ** 2 + self.y ** 2) ** .5
+p = Pt(3, 4); print(p, p.norm(), p == (3, 4), p._replace(x=0), Pt(1)); x, y = p; print(x + y)
+class State:
+    def __init__(self, name): self.name = name; self.trans = {}
+    def on(self, ev, target, action=None): self.trans[ev] = (target, action); return self
+class Machine:
+    def __init__(self, start): self.state = start; self.history = [start.name]
+    def fire(self, ev, *args):
+        try: target, action = self.state.trans[ev]
+        except KeyError: raise ValueError(f"{self.state.name!r} has no {ev!r}") from None
+        if action: action(*args)
+        self.state = target; self.history.append(target.name)
+idle, run, done = (State(n) for n in ("idle", "run", "done"))
+out = []
+idle.on("go", run, lambda n: out.append(f"start {n}")); run.on("stop", idle).on("end", done, lambda: out.append("fin"))
+m = Machine(idle); m.fire("go", 1); m.fire("stop"); m.fire("go", 2); m.fire("end"); print(m.history, out)
+try: m.fire("go")
+except ValueError as e: print(e, e.__cause__, e.__suppress_context__)
+class Expr(ABC):
+    @abstractmethod
+    def ev(self, env): ...
+    def __add__(self, o): return Bin("+", self, wrap(o))
+    def __radd__(self, o): return Bin("+", wrap(o), self)
+    def __mul__(self, o): return Bin("*", self, wrap(o))
+    __rmul__ = lambda self, o: Bin("*", wrap(o), self)
+class Num(Expr):
+    def __init__(self, v): self.v = v
+    def ev(self, env): return self.v
+    def __str__(self): return str(self.v)
+class Var(Expr):
+    def __init__(self, n): self.n = n
+    def ev(self, env): return env[self.n]
+    def __str__(self): return self.n
+class Bin(Expr):
+    OPS = {"+": lambda a, b: a + b, "*": lambda a, b: a * b}
+    def __init__(self, op, l, r): self.op, self.l, self.r = op, l, r
+    def ev(self, env): return self.OPS[self.op](self.l.ev(env), self.r.ev(env))
+    def __str__(self): return f"({self.l} {self.op} {self.r})"
+def wrap(v): return v if isinstance(v, Expr) else Num(v)
+e = 2 * Var("x") + 3 * (Var("y") + 1); print(e, e.ev({"x": 5, "y": 1}))
+def topo(deps):
+    order, seen, path = [], set(), []
+    def visit(n):
+        if n in path: raise ValueError(" -> ".join(path[path.index(n):] + [n]))
+        if n in seen: return
+        path.append(n)
+        for d in sorted(deps.get(n, ())): visit(d)
+        path.pop(); seen.add(n); order.append(n)
+    for n in sorted(deps): visit(n)
+    return order
+print(topo({"app": {"lib", "log"}, "lib": {"core"}, "log": {"core"}}))
+try: topo({"a": {"b"}, "b": {"a"}})
+except ValueError as e: print("cycle", e)
+class Matrix(list):
+    def __init__(self, rows): super().__init__(list(r) for r in rows)
+    @property
+    def T(self): return Matrix(zip(*self))
+print(Matrix([[1, 2], [3, 4]]).T, Matrix([[1, 2, 3]]).T[2])
+class Dflt(dict):
+    def __missing__(self, k): self[k] = v = len(self); return v
+d = Dflt(); print(d["a"], d["b"], d["a"], d)
+def chunks(it, n):
+    buf = []
+    for x in it:
+        buf.append(x)
+        if len(buf) == n: yield tuple(buf); buf.clear()
+    if buf: yield tuple(buf)
+print(list(chunks(range(7), 3)), dict(enumerate("ab", start=1)))
+print(*(f"{i:>3}|{i**2:<5}|{i/3:^8.3f}|" for i in (1, 12)), sep="\n")
+print(f"{'=' * 10}{3!r:>4}{'x'!r:<5}{1e6:g}{-0.0}{1_000}{0b11:#x}{255:08b}{12345.678:e}")

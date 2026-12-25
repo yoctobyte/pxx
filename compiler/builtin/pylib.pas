@@ -2773,6 +2773,10 @@ function pystr_repeat(const s: AnsiString; n: Int64): AnsiString;
   false. ir.inc picks this set when PyProgramMode. }
 function pyvar_to_int(const v: Variant): Int64;
 function pyvar_to_index(const v: Variant): Int64;
+{ The int of a value that must be one: range(), chr(). A float or None raises;
+  the second asks __index__ too. }
+function pyvar_as_int(const v: Variant): Int64;
+function pyvar_as_index(const v: Variant): Int64;
 { Polymorphic operations over a VARIANT operand -- which a for-in loop
   variable always is. Python dispatches these on the RUNTIME type, so they
   cannot be resolved when lowering: `len(v)` picked an overload by static
@@ -2783,6 +2787,7 @@ function pyvar_to_index(const v: Variant): Int64;
   process). bug-n-hash-builtin-is-not-implemented }
 function pyhash_v(const v: Variant): Int64;
 function pylen_v(const v: Variant): Int64;
+function pyunpack_len(const v: Variant): Int64;     { of a value that several targets take }
 function pyord_v(const v: Variant): Int64;
 function pyord_s(const s: AnsiString): Int64;
 function pychr_s(n: Int64): AnsiString;
@@ -3617,6 +3622,7 @@ procedure pydict_iop(a: TPyDict; b: TPyDict; op: Int64);
   string handle as a TPyList and scanned its header words as variant slots —
   a segfault. }
 function pystr_contains(const s: AnsiString; const sub: AnsiString): Boolean;
+function pystr_contains_v(const s: AnsiString; const v: Variant): Boolean;
 { ---- FORWARD DECLARATIONS for helpers used ABOVE their definitions --------
   Each of these was called from a routine EARLIER in this unit with no
   declaration of any kind. That does not fail to compile — it links to a
@@ -9870,8 +9876,7 @@ begin
     Exit;
   end;
   if (not keyIsInt) and ((bk = 1) or (bk >= 3)) then
-    raise TypeError.Create(pytype_name_v(v) + ' indices must be integers or slices, not '
-      + pytype_name_v(key));
+    PyRaiseIndexKind(v, key);
   if bk = 1 then
   begin
     ki := PPyVarRec(@key)^.Payload;      { list index is an integer key }
@@ -9911,6 +9916,14 @@ end;
 { NO IMPLICIT CLEANUP FRAME (see TPyList.at): nothing here can raise while a
   managed value is held, so the frame could never release anything. }
 {$IMPLICITEXCEPTIONS OFF}
+procedure PyRaiseIndexKind(const v, key: Variant);
+var kn: AnsiString;
+begin
+  kn := pytype_name_v(v);
+  if kn = 'bytes' then kn := 'byte';
+  raise TypeError.Create(kn + ' indices must be integers or slices, not ' + pytype_name_v(key));
+end;
+
 function pyvar_getitem(const v: Variant; const key: Variant): Variant;
 var o: TObject; ki: Int64; src, dst: PPyVarRec;
 begin
@@ -11248,12 +11261,18 @@ begin
   raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item assignment');
 end;
 
+procedure PyListStoreError;
+begin
+  raise IndexError.Create('list assignment index out of range');
+end;
+
 procedure TPyList.put(i: Integer; const v: Variant);
 var
   src, dst: PPyVarRec;
 begin
   if FKind <> PYSEQ_LIST then PySeqFixed(Self, False);
-  i := PyListFix(Self, i);
+  if i < 0 then i := i + FLen;
+  if (i < 0) or (i >= FLen) then PyListStoreError;
   if FIdx <> nil then PyListIdxDrop(Self);
   src := PPyVarRec(@v);
   dst := PPyVarRec(NativeInt(FItems) + i * 16);
@@ -12660,8 +12679,9 @@ begin
       Result := pybytes_find(b, TPyBytes(o), 0) >= 0;
       Exit;
     end;
-    Exit;
   end;
+  if not (pyvartag(v) in [1, 2, 4]) and (pyvartag(v) <> 8193) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
   { an INTEGER needle tests a single BYTE VALUE, not a subsequence — and one
     OUTSIDE 0..255 is a ValueError in CPython, not simply absent. Answering
     False there would be a plausible wrong answer for what is really a type
@@ -12892,6 +12912,15 @@ begin
   end;
 end;
 
+function PyArithKind(p: PPyVarRec): Integer; forward;
+
+function pystr_contains_v(const s: AnsiString; const v: Variant): Boolean;
+begin
+  if not (pyvartag(v) in [5, 6]) and (PyArithKind(PPyVarRec(@v)) <> 0) then
+    raise TypeError.Create('''in <string>'' requires string as left operand, not ' + pytype_name_v(v));
+  Result := pystr_contains(s, pystr_of(v));
+end;
+
 function pyvar_contains(const c: Variant; const v: Variant): Boolean;
 var o: TObject; r: Variant; it: TPyIter;
 begin
@@ -12932,7 +12961,7 @@ begin
     else PyNotContainer(c);
   end
   else if pyvartag(c) = 6 then
-    Result := pystr_contains(pystr_of(c), pystr_of(v))
+    Result := pystr_contains_v(pystr_of(c), v)
   else PyNotContainer(c);
 end;
 
@@ -13324,6 +13353,11 @@ begin
   { an int is its own hash and an object's is what its __hash__ returned; the
     table's bit mixing is not part of the answer }
   case PPyVarRec(@v)^.VType of
+    0:
+      begin
+        pyhash_v := $FCA86420;
+        Exit;
+      end;
     1, 2, 4:
       begin
         pyhash_v := PyIntHash(PPyVarRec(@v)^.Payload);
@@ -13436,7 +13470,7 @@ function pymax_default(const c: Variant; const d: Variant): Variant;
 var l: TPyList;
 begin
   if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
-    raise TypeError.Create('max() argument is not iterable');
+    raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
   l := pylist_v(c);
   { pylist_v answers a fresh copy for every input (see max below) }
   try
@@ -13451,7 +13485,7 @@ function pymin_default(const c: Variant; const d: Variant): Variant;
 var l: TPyList;
 begin
   if (pyvartag(c) <> 6) and (pyvartag(c) <> 7) then
-    raise TypeError.Create('min() argument is not iterable');
+    raise TypeError.Create('''' + pytype_name_v(c) + ''' object is not iterable');
   l := pylist_v(c);
   { pylist_v answers a fresh copy for every input (see max below) }
   try
@@ -15245,6 +15279,8 @@ begin
       Exit;
     end;
   end;
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not an iterator');
   { a fresh copy -- released for the reason given in max(const v: Variant) }
   l := pylist_v(v);
   try
@@ -15424,7 +15460,7 @@ function max(const v: Variant): Variant; overload;
 var l: TPyList;
 begin
   if (pyvartag(v) <> 6) and (pyvartag(v) <> 7) then
-    raise TypeError.Create('max() argument is not iterable');
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   l := pylist_v(v);
   { The list pylist_v answers is a FRESH COPY for every input (see the note in
     pyset_of): a Pascal local does not take part in refcounting, so it is
@@ -15446,7 +15482,7 @@ function min(const v: Variant): Variant; overload;
 var l: TPyList;
 begin
   if (pyvartag(v) <> 6) and (pyvartag(v) <> 7) then
-    raise TypeError.Create('min() argument is not iterable');
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   l := pylist_v(v);
   { a fresh copy -- released for the reason given in max above }
   try
@@ -15517,7 +15553,7 @@ var o: TObject;
 begin
   if dst = nil then Exit;
   if pyvartag(src) <> 7 then
-    raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+    raise TypeError.Create('''' + pytype_name_v(src) + ''' object is not a mapping');
   o := TObject(pyvarobj(src));
   if o = nil then Exit;
   if o is TPyDict then pydict_merge(dst, TPyDict(o))
@@ -15580,7 +15616,7 @@ begin
   end;
   if pyvartag(v) <> 7 then
   begin
-    raise TypeError.Create('set() argument must be iterable');
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   end;
   o := TObject(pyvarobj(v));
   { the shared chain — a list, a dict's keys, bytes, a cursor, a range or a
@@ -15601,7 +15637,7 @@ begin
     PXXObjRelease(Pointer(kl));
     Exit;
   end;
-  raise TypeError.Create('set() argument must be iterable');
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function pyfrozenset_of(const v: Variant): TPyList;
@@ -15698,7 +15734,7 @@ begin
     Exit;
   end;
   if pyvartag(v) <> 7 then
-    raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
   o := TObject(pyvarobj(v));
   if o = nil then Exit;
   if o is TPyDict then Result := Self.update(TPyDict(o))
@@ -15723,7 +15759,7 @@ begin
     { pairs (or a Counter's elements) out of a zip, a generator, a deque, ... }
     seq := pyseq_of_obj(o);
     if seq = nil then
-      raise TypeError.Create('dict.update expects a mapping or an iterable of pairs');
+      raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
     Result := Self.update(seq);
     PXXObjRelease(Pointer(seq));
   end;
@@ -16992,23 +17028,29 @@ end;
 function PyIndexTypeError(const seqKind: AnsiString;
                           const clsName: AnsiString): Int64;
 begin
+  if seqKind = 'string' then
+    raise TypeError.Create('string indices must be integers, not ''' + clsName + '''');
   raise TypeError.Create(seqKind + ' indices must be integers or slices, not '
                          + clsName);
   PyIndexTypeError := 0;   { unreachable; a FUNCTION so it can stand in for the
                              index expression itself at every subscript site }
 end;
 
-procedure PyNotContainerError;
+procedure PyNotContainerError(const cls: AnsiString);
 begin
-  raise TypeError.Create('argument is not a container (no __contains__)');
+  raise TypeError.Create('argument of type ''' + cls + ''' is not a container or iterable');
+end;
+
+procedure PyNoLenError(const cls: AnsiString);
+begin
+  raise TypeError.Create('object of type ''' + cls + ''' has no len()');
 end;
 
 { `obj(...)` where obj's class defines no `__call__` -- a genuine runtime
-  TypeError, matching CPython's "'X' object is not callable" (just without
-  the class name, which is not available here). }
-procedure PyNotCallableError;
+  TypeError, matching CPython's "'X' object is not callable". }
+procedure PyNotCallableError(const cls: AnsiString);
 begin
-  raise TypeError.Create('object is not callable (no __call__)');
+  raise TypeError.Create('''' + cls + ''' object is not callable');
 end;
 
 { `a < b` on two class instances where NEITHER the direct ordering dunder nor
@@ -17237,6 +17279,28 @@ function pyvar_to_index(const v: Variant): Int64;
 begin
   if PPyVarRec(@v)^.VType = 7 then pyvar_to_index := PyObjToIndex(v)
   else pyvar_to_index := pyvar_to_int(v);
+end;
+
+function pyvar_as_int(const v: Variant): Int64;
+begin
+  case PPyVarRec(@v)^.VType of
+    1, 2, 4: pyvar_as_int := PPyVarRec(@v)^.Payload;
+    8193: pyvar_as_int := pyvar_to_int(v);
+  else
+    raise TypeError.Create(#39 + pytype_name_v(v) + #39 + ' object cannot be interpreted as an integer');
+  end;
+end;
+
+function pyvar_as_index(const v: Variant): Int64;
+var r: Variant;
+begin
+  if PPyVarRec(@v)^.VType = 7 then
+    if PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__index__', r) then
+    begin
+      pyvar_as_index := pyvar_as_int(r);
+      Exit;
+    end;
+  pyvar_as_index := pyvar_as_int(v);
 end;
 
 function pyslice_idx(i: Int64): Integer;
@@ -17506,7 +17570,7 @@ begin
     Result := pyord_s(PPyAnsiString(@p^.Payload)^)
   else
   begin
-    PyTypeError(p^.VType, 'a str of length 1');
+    raise TypeError.Create('ord() expected string of length 1, but ' + pytype_name_v(v) + ' found');
     Result := 0;
   end;
 end;
@@ -17558,13 +17622,13 @@ begin
       Result := pyvar_to_int(lv)
     else
     begin
-      PyTypeError(p^.VType, 'an object with a length');
+      raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
       Result := 0;
     end;
   end
   else
   begin
-    PyTypeError(p^.VType, 'a str, list, dict or bytes');
+    raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
     Result := 0;
   end;
 end;
@@ -17588,7 +17652,21 @@ begin
   end;
   Result := pylen_v_slow(v);
 end;
+
+function pyunpack_len(const v: Variant): Int64;
+begin
+  if (pyvartag(v) <> 7) and (pyvartag(v) <> 6) and (pyvartag(v) <> 5) then
+    raise TypeError.Create('cannot unpack non-iterable ' + pytype_name_v(v) + ' object');
+  Result := pylen_v(v);
+end;
 {$IMPLICITEXCEPTIONS ON}
+
+procedure PyNoneArith(a, b: Pointer; op: Integer); forward;
+
+function PyIsNumTag(p: PPyVarRec): Boolean; inline;
+begin
+  PyIsNumTag := ((p^.VType >= 1) and (p^.VType <= 4)) or (p^.VType = 8193);
+end;
 
 function pymul_v_inplace(const a: Variant; const b: Variant): Variant;
 { The AUGMENTED product, `xs *= n`, where the target reads as a VARIANT — an
@@ -17647,6 +17725,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__mul__', '__rmul__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 3);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   { A SEQUENCE repeats too — `[0] * n` is how Python allocates a fixed-size
@@ -17859,23 +17938,81 @@ end;
   wrong value, silent precisely because declaring both dunders is the normal
   way to write the class.
   bug-n-augmented-assignment-to-an-unannotated-parameter-silently-loses-the-mutation }
-{ x + None, op as PXXPromoVarArithTry numbers them, 13 for / and 14 for **. An
-  object on the other side may have the method for it, and `str % None` is a
-  format. }
-procedure PyNoneArith(a, b: Pointer; op: Integer);
-const SYM: array[1..14] of AnsiString = ('+', '-', '*', '//', '%', '&', '|', '^', '<<', '>>', '//', '%', '/', '** or pow()');
-var va, vb: PPyVarRec; ta, tb: AnsiString;
+{ What a value is to the operators: 1 a number, 2 str, 3 list, 4 tuple, 5 a set
+  or a view, 7 dict, 8 Counter, 9 bytes, 10 None, 11 a float, 12 another value
+  without arithmetic; 0 what may have methods for it. }
+function PyArithKind(p: PPyVarRec): Integer;
+var o: TObject;
 begin
-  va := PPyVarRec(a);
-  vb := PPyVarRec(b);
-  if (op < 1) or (op > 14) or (va^.VType = 7) or (vb^.VType = 7) then Exit;
-  if (op in [5, 12]) and (va^.VType in [5, 6]) then Exit;
+  Result := 0;
+  case p^.VType of
+    0: Result := 10;
+    1, 2, 4, 8193: Result := 1;
+    3: Result := 11;
+    5, 6: Result := 2;
+    8, 9, 10, 12: Result := 12;
+    7:
+      if p^.Payload <> 0 then
+      begin
+        o := TObject(Pointer(NativeInt(p^.Payload)));
+        case PyBoxKind(o) of
+          1: if not PyIsSubObj(o) then
+               case TPyList(o).FKind of
+                 PYSEQ_LIST: Result := 3;
+                 PYSEQ_TUPLE: Result := 4;
+                 PYSEQ_SET, PYSEQ_FROZENSET, PYSEQ_KEYS, PYSEQ_ITEMS: Result := 5;
+               end;
+          2: if not PyIsSubObj(o) then
+               if TPyDict(o).FCounterMode then Result := 8 else Result := 7;
+          5: if not PyIsSubObj(o) then Result := 9;
+        end;
+      end;
+  end;
+end;
+
+{ a OP b with a value that is no number on either side, op as
+  PXXPromoVarArithTry numbers them, 13 for /, 14 for ** and 15 for divmod():
+  Python's TypeError when the two do not go together. Without it a set was
+  repeated, two sets were joined and a str was read as the number 0. }
+procedure PyNoneArith(a, b: Pointer; op: Integer);
+const SYM: array[1..15] of AnsiString = ('+', '-', '*', '//', '%', '&', '|', '^', '<<', '>>', '//', '%', '/', '** or pow()', 'divmod()');
+var ka, kb: Integer; ta, tb: AnsiString; ok, na, nb: Boolean;
+begin
+  if (op < 1) or (op > 15) then Exit;
+  ka := PyArithKind(PPyVarRec(a));
+  if ka = 0 then Exit;
+  kb := PyArithKind(PPyVarRec(b));
+  if kb = 0 then Exit;
+  na := (ka = 1) or (ka = 11);
+  nb := (kb = 1) or (kb = 11);
+  if na and nb then ok := not (op in [6..10]) or ((ka = 1) and (kb = 1))
+  else
+    case op of
+      1: ok := (ka = kb) and (ka in [2, 3, 4, 8, 9]);
+      2: ok := (ka = kb) and (ka in [5, 8]);
+      3: ok := ((ka = 1) and (kb in [2, 3, 4, 9])) or ((kb = 1) and (ka in [2, 3, 4, 9]));
+      5, 12: ok := (ka = 2) or (ka = 9);
+      6: ok := (ka = kb) and (ka in [5, 8]);
+      7: ok := ((ka = kb) and (ka in [5, 7, 8])) or ((ka in [7, 8]) and (kb in [7, 8]));
+      8: ok := (ka = kb) and (ka = 5);
+    else
+      ok := False;
+    end;
+  if ok then Exit;
+  { keys() - [1, 2]: a view takes any iterable }
+  if (ka = 5) and (op in [2, 6, 7, 8]) and (kb in [2, 3, 4, 7, 9]) then
+    if TPyList(Pointer(NativeInt(PPyVarRec(a)^.Payload))).FKind in [PYSEQ_KEYS, PYSEQ_ITEMS] then Exit;
+  if (kb = 5) and (op in [2, 6, 7, 8]) and (ka in [2, 3, 4, 7, 9]) then
+    if TPyList(Pointer(NativeInt(PPyVarRec(b)^.Payload))).FKind in [PYSEQ_KEYS, PYSEQ_ITEMS] then Exit;
   ta := pytype_name_v(PPyVariant(a)^);
   tb := pytype_name_v(PPyVariant(b)^);
-  if (op = 1) and (ta = 'str') then
-    raise TypeError.Create('can only concatenate str (not "' + tb + '") to str');
-  if (op = 3) and ((ta = 'str') or (tb = 'str')) then
-    raise TypeError.Create('can''t multiply sequence by non-int of type ''NoneType''');
+  if (op = 1) and (ka in [2, 3, 4]) then
+    raise TypeError.Create('can only concatenate ' + ta + ' (not "' + tb + '") to ' + ta);
+  if (op = 1) and (ka = 9) then raise TypeError.Create('can''t concat ' + tb + ' to ' + ta);
+  if (op = 3) and (ka in [2, 3, 4, 9]) then
+    raise TypeError.Create('can''t multiply sequence by non-int of type ''' + tb + '''');
+  if (op = 3) and (kb in [2, 3, 4, 9]) then
+    raise TypeError.Create('can''t multiply sequence by non-int of type ''' + ta + '''');
   raise TypeError.Create('unsupported operand type(s) for ' + SYM[op] + ': ''' + ta + ''' and ''' + tb + '''');
 end;
 
@@ -17900,7 +18037,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__pow__', '__rpow__', Result) then Exit;
-  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 14);
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 14);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   if (not PyVarIsFloat(pa)) and (not PyVarIsFloat(pb)) and
      (pyvar_to_int(b) >= 0) then
@@ -18105,7 +18242,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__floordiv__', '__rfloordiv__', Result) then Exit;
-  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 11);
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 11);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   if PyVarIsFloat(pa) or PyVarIsFloat(pb) then
@@ -18177,7 +18314,7 @@ begin
     Exit;
   end;
   if PyVarUserArith(a, b, '__mod__', '__rmod__', Result) then Exit;
-  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 12);
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 12);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   { A str LEFT operand makes `%` printf-style FORMATTING, not modulo — the
@@ -18607,6 +18744,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__add__', '__radd__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 1);
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   { list + list -> a NEW list holding both, like Python. `xs += ys` is separate
@@ -18854,6 +18992,7 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__sub__', '__rsub__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 2);
   if PyVarSetOp(a, b, 3, '-', Result) then Exit;   { set - set; see PyVarSetOp }
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
@@ -18898,6 +19037,7 @@ end;
 function pybitand_v(const a: Variant; const b: Variant): Variant;
 begin
   if PyVarUserArith(a, b, '__and__', '__rand__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 6);
   if PyVarSetOp(a, b, 1, '&', Result) then Exit;
   { an ARBITRARY-PRECISION operand stays exact, as on the inline path the
     compiler used before routing variant bitwise ops here (op 6) }
@@ -18914,6 +19054,7 @@ end;
 function pybitor_v(const a: Variant; const b: Variant): Variant;
 begin
   if PyVarUserArith(a, b, '__or__', '__ror__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 7);
   if PyVarSetOp(a, b, 0, '|', Result) then Exit;
   { an ARBITRARY-PRECISION operand stays exact, as on the inline path the
     compiler used before routing variant bitwise ops here (op 7) }
@@ -18930,6 +19071,7 @@ end;
 function pybitxor_v(const a: Variant; const b: Variant): Variant;
 begin
   if PyVarUserArith(a, b, '__xor__', '__rxor__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 8);
   if PyVarSetOp(a, b, 2, '^', Result) then Exit;
   { an ARBITRARY-PRECISION operand stays exact, as on the inline path the
     compiler used before routing variant bitwise ops here (op 8) }
@@ -18969,6 +19111,7 @@ begin
     negative count raises Python's ValueError. The old body shifted an Int64,
     so it wrapped past 2^63 and coerced an object to RunError 219. }
   if PyVarUserArith(a, b, '__lshift__', '__rlshift__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 9);
   PXXPromoVarArithTry(@Result, @a, @b, 9);
 end;
 
@@ -18976,6 +19119,7 @@ function pyshr_v(const a: Variant; const b: Variant): Variant;
 begin
   { ...and `>>`: arithmetic (floor) shift in the promo runtime, op 10. }
   if PyVarUserArith(a, b, '__rshift__', '__rrshift__', Result) then Exit;
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) or PyVarIsFloat(@a) or PyVarIsFloat(@b) then PyNoneArith(@a, @b, 10);
   PXXPromoVarArithTry(@Result, @a, @b, 10);
 end;
 
@@ -19306,7 +19450,7 @@ begin
   if ((PPyVarRec(@a)^.VType < 1) or (PPyVarRec(@a)^.VType > 4) or
       (PPyVarRec(@b)^.VType < 1) or (PPyVarRec(@b)^.VType > 4)) then
     if PyVarUserArith(a, b, '__truediv__', '__rtruediv__', Result) then Exit;
-  if (pyvartag(a) = 0) or (pyvartag(b) = 0) then PyNoneArith(@a, @b, 13);
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 13);
   { pyvar_to_float RAISES TypeError for a str/list/dict/None tag, so the
     coercion is the type check — there is no arm that reads a handle as a
     number. Divisor first is deliberate only in that both must be numbers
@@ -19912,24 +20056,66 @@ begin
   Result := r;
 end;
 
+{ a - k * b for the whole number k nearest to a / b on the side of 0, exact:
+  d is b times a power of two, every step subtracts within one binade.
+  `a - Int(a / b) * b` rounded twice, so 7.5 % 0.1 was 0.0 and 1e20 % 7.0 too. }
+function PyFloatRem(a, b: Double): Double;
+var x, y, d: Double;
+begin
+  x := a;
+  if x < 0 then x := -x;
+  y := b;
+  if y < 0 then y := -y;
+  if (x <> x) or (y <> y) or (x > 1.7976931348623157e308) then
+  begin
+    Result := (a - a) + (b - b);        { not a number }
+    Exit;
+  end;
+  Result := a;
+  if x < y then Exit;
+  d := y;
+  while d <= x * 0.5 do d := d * 2.0;
+  while d >= y do
+  begin
+    if x >= d then x := x - d;
+    d := d * 0.5;
+  end;
+  if a < 0 then Result := -x else Result := x;
+end;
+
 function pyfloordiv_f(a: Double; b: Double): Double;
-var q: Double;
+var m, q: Double;
 begin
   {$ifdef PXX_PLATFORM_ESP}
   if b = 0 then begin Result := a / b; Exit; end;
   {$else}
   if b = 0 then raise ZeroDivisionError.Create('division by zero');
   {$endif}
-  q := Int(a / b);
-  { Int() truncates toward zero; step down when the true quotient was negative
-    and inexact, so the result floors like Python's. }
-  if (q * b <> a) and ((a < 0) <> (b < 0)) then q := q - 1;
-  Result := q;
+  m := PyFloatRem(a, b);
+  q := (a - m) / b;
+  if (m <> 0) and ((m < 0) <> (b < 0)) then q := q - 1;
+  { q is whole but for the rounding of the division }
+  Result := a / b;
+  if q = 0 then begin Result := Result * 0.0; Exit; end;
+  Result := Int(q);
+  if Result > q then Result := Result - 1;
+  if q - Result > 0.5 then Result := Result + 1;
 end;
 
 function pyfloormod_f(a: Double; b: Double): Double;
 begin
-  Result := a - pyfloordiv_f(a, b) * b;
+  {$ifdef PXX_PLATFORM_ESP}
+  if b = 0 then begin Result := a - a / b; Exit; end;
+  {$else}
+  if b = 0 then raise ZeroDivisionError.Create('division by zero');
+  {$endif}
+  Result := PyFloatRem(a, b);
+  if Result = 0 then
+  begin
+    { 0.0 with the sign of b }
+    if b < 0 then Result := -0.0 else Result := 0.0;
+  end
+  else if (Result < 0) <> (b < 0) then Result := Result + b;
 end;
 
 { TIES GO TO THE FIRST ARGUMENT, in min and max alike — CPython's documented
@@ -20110,9 +20296,10 @@ begin
   Result := (Length(sub) = 0) or (pystr_find(s, sub) >= 0);
 end;
 
-procedure PyBytesIndexError;
+procedure PyBytesIndexError(b: TPyBytes);
 begin
-  raise IndexError.Create('bytearray index out of range');
+  if b.FIsByteArray then raise IndexError.Create('bytearray index out of range');
+  raise IndexError.Create('index out of range');
 end;
 
 constructor TPyBytes.Create;
@@ -20197,7 +20384,7 @@ end;
 function PyBytesFix(b: TPyBytes; i: Integer): Integer;
 begin
   if i < 0 then i := i + b.FLen;
-  if (i < 0) or (i >= b.FLen) then PyBytesIndexError;
+  if (i < 0) or (i >= b.FLen) then PyBytesIndexError(b);
   Result := i;
 end;
 
@@ -22731,6 +22918,8 @@ begin
     Exit;
   end;
   if (t = 7) and PyUserRound(x, n, Result) then Exit;
+  if (t <> 1) and (t <> 2) and (t <> 3) and (t <> 4) then
+    raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __round__ method');
   if (t = 1) or (t = 2) or (t = 4) then         { int / int64 / bool }
     pyround_v := pyvar_of_int(pyround_int(pyvar_to_int(x), n))
   else
@@ -29755,7 +29944,7 @@ begin
       raise TypeError.Create('object of type ' + Chr(39) +
         pyiter_typename(TPyIter(o)) + Chr(39) + ' has no len()');
   end;
-  PyTypeError(t, 'a str, list, dict or bytes');
+  raise TypeError.Create('object of type ''' + pytype_name_v(v) + ''' has no len()');
   Result := 0;
 end;
 
@@ -32436,8 +32625,7 @@ begin
     Result := i;
     Exit;
   end;
-  PyTypeError(t, 'a number');
-  Result := 0;
+  raise TypeError.Create('bad operand type for abs(): ''' + pytype_name_v(v) + '''');
 end;
 
 { list(v) on a variant: a str yields its characters, a list a shallow copy. }
@@ -32816,8 +33004,7 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := tuple(pystr_of(v)); Exit; end;
-  Result := TPyList.Create;      { None / empty }
-  Result.FKind := PYSEQ_TUPLE;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 function reversed(const v: Variant): TPyIter; overload;
@@ -32866,7 +33053,7 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := reversed(pystr_of(v)); Exit; end;
-  Result := PyIterAdoptList(TPyList.Create);
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not reversible');
 end;
 
 function tuple(const s: AnsiString): TPyList; overload;
@@ -33046,7 +33233,8 @@ begin
     if Result <> nil then Exit;
   end;
   if pyvartag(v) = 6 then begin Result := list(pystr_of(v)); Exit; end;
-  Result := TPyList.Create;   { None / empty }
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
+  Result := nil;
 end;
 
 function list(it: TPyIter): TPyList; overload;
@@ -33116,7 +33304,8 @@ begin
       Exit;
     end;
   end;
-  Result := TPyDict.Create;   { None / non-mapping }
+  if pyvartag(v) in [5, 6] then Result := dict(pylist_v(v))
+  else raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not iterable');
 end;
 
 { dict(<cursor>) with a STATIC cursor type — the same rule one level up, so the
@@ -33499,9 +33688,19 @@ begin
   PXXObjRelease(Pointer(snap));
 end;
 
+procedure PyKindArith(a, b: TPyList; op: Integer);
+{ [1] + (2,), {1} + {2} and {1} * 2: static types cannot tell the four kinds }
+var x, y: Variant;
+begin
+  x := a;
+  if b = nil then y := 1 else y := b;
+  PyNoneArith(@x, @y, op);
+end;
+
 function pylist_repeat(l: TPyList; n: Int64): TPyList;
 var r: TPyList; k: Int64;
 begin
+  if (l <> nil) and (l.FKind > PYSEQ_TUPLE) then PyKindArith(l, nil, 3);
   r := TPyList.Create;
   { `(1, 2) * 2` is a TUPLE. The variant-dispatch repeat path already carried
     this flag; the statically-typed one did not, so it depended on which path
@@ -33520,6 +33719,8 @@ end;
 function pylist_concat(a, b: TPyList): TPyList;
 var r: TPyList; n: Integer;
 begin
+  if (a <> nil) and (b <> nil) and ((a.FKind <> b.FKind) or (a.FKind > PYSEQ_TUPLE)) then
+    PyKindArith(a, b, 1);
   r := TPyList.Create;
   { tuple + tuple is a TUPLE; list + list is a list. Python refuses to
     concatenate the two kinds at all, so taking the LEFT operand's flag matches

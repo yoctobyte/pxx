@@ -1,0 +1,9 @@
+i = 5
+f = 1.5
+b = True
+def g(): return 7
+for h in (lambda: i[0], lambda: f[1], lambda: b[0], lambda: g()[0], lambda: (3)[0], lambda: i["a"], lambda: len("a")[0], lambda: (i + 1)[2]):
+    try: print(h())
+    except TypeError as e: print(e)
+try: i[0] = 3
+except TypeError as e: print(e)

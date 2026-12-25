@@ -1,0 +1,61 @@
+[('ID', 'let', 1), ('ID', 'x', 1), ('OP', '=', 1), ('NUM', '3.5', 1), ('OP', ';', 1), ('ID', 'print', 2), ('OP', '(', 2), ('STR', '"hi"', 2), ('OP', ',', 2), ('ID', 'x', 2), ('OP', '*', 2), ('NUM', '2', 2), ('OP', ')', 2)]
+line 2: '?'
+{
+  "ERROR": [
+    [
+      "db",
+      "timeout after 30s"
+    ],
+    [
+      "web",
+      "500 on /api"
+    ]
+  ],
+  "INFO": [
+    [
+      "web",
+      "GET /index 200"
+    ]
+  ],
+  "WARN": [
+    [
+      "db",
+      "slow query 1200ms"
+    ]
+  ]
+}
+['ERROR', 'INFO', 'WARN']
+['a', 'b', 'c'] [('a', '1'), ('b', '2')] bye bye None ('a', None)
+3 56
+True True
+3a1b2c4d aaabccdddd
+[2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47] 76127
+[1, 2, 3, 5, 8, 9] 3 True 2
+[('the', 3), ('and', 1), ('cat', 1)]
+AC AB CB AC BA BC AC 63
+[1, 2, 3, 4, 5]
+     1      |
+    1 1     |
+   1 2 1    |
+  1 3 3 1   |
+ 1 4 6 4 1  |
+[{'n': 'b', 'v': 1}, {'n': 'a', 'v': 3}]
+2.0 b b
+abcde Hello Big World ***Hello*** ('a', '-', 'b') 1 2    r 2 5
+[9, 0, 9, 7] [7, 9, 9] 2 [9, 9, 7, 0]
+[1, 2] True [1, 2, 3] True
+False d 0 {} b True 1 True True
+ValueError invalid literal for int() with base 10: 'x'
+IndexError | list index out of range
+KeyError | 'k'
+TypeError | can only concatenate str (not "int") to str
+AttributeError | 'NoneType' object has no attribute 'x'
+TypeError | int() argument must be a string, a bytes-like object or a real number, not 'list'
+TypeError | object of type 'int' has no len()
+TypeError | 'int' object is not callable
+IndexError | pop from empty list
+ValueError | substring not found
+StopIteration | 
+TypeError | '<' not supported between instances of 'int' and 'str'
+ValueError | could not convert string to float: 'x'
+IndexError | tuple index out of range

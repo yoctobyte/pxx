@@ -1,0 +1,100 @@
+import re, time, json, itertools, functools, operator, string, random, sys, os
+class Tokenizer:
+    SPEC = [("NUM", r"\d+(\.\d+)?"), ("ID", r"[A-Za-z_]\w*"), ("STR", r'"[^"]*"'), ("OP", r"[-+*/=<>!]=?|[(){};,]"), ("WS", r"\s+"), ("BAD", r".")]
+    RX = re.compile("|".join("(?P<%s>%s)" % p for p in SPEC))
+    def __init__(self, text): self.text = text
+    def __iter__(self):
+        line = 1
+        for m in self.RX.finditer(self.text):
+            k = m.lastgroup; v = m.group()
+            if k == "WS": line += v.count("\n"); continue
+            if k == "BAD": raise SyntaxError(f"line {line}: {v!r}")
+            yield k, v, line
+print(list(Tokenizer('let x = 3.5;\nprint("hi", x*2)')))
+try: list(Tokenizer("a\n b ?"))
+except SyntaxError as e: print(e)
+log = """2024-01-05 ERROR db: timeout after 30s
+2024-01-05 INFO web: GET /index 200
+2024-01-06 ERROR web: 500 on /api
+garbage line
+2024-01-07 WARN db: slow query 1200ms"""
+rx = re.compile(r"^(?P<date>\d{4}-\d\d-\d\d) (?P<lvl>[A-Z]+) (?P<src>\w+): (?P<msg>.*)$", re.M)
+rows = [m.groupdict() for m in rx.finditer(log)]
+by = {}
+for r in rows: by.setdefault(r["lvl"], []).append((r["src"], r["msg"]))
+print(json.dumps(by, indent=2)); print(sorted(by, key=lambda k: (-len(by[k]), k)))
+print(re.split(r"[,;]\s*", "a, b;c"), re.findall(r"(\w)(\d)", "a1 b2"), re.sub(r"(?i)HELLO", "bye", "Hello hello"), re.fullmatch(r"\d+", "12a"), re.match(r"(a)(b)?", "a").groups())
+def memo(f):
+    cache = {}
+    @functools.wraps(f)
+    def w(*a):
+        if a not in cache: cache[a] = f(*a)
+        return cache[a]
+    w.cache = cache
+    return w
+@memo
+def lev(a, b):
+    if not a or not b: return len(a) + len(b)
+    return min(lev(a[1:], b) + 1, lev(a, b[1:]) + 1, lev(a[1:], b[1:]) + (a[0] != b[0]))
+print(lev("kitten", "sitting"), len(lev.cache))
+class Timer:
+    def __enter__(self): self.t = time.perf_counter(); return self
+    def __exit__(self, *exc): self.dt = time.perf_counter() - self.t
+with Timer() as t: sum(range(1000))
+print(t.dt >= 0, t.dt < 5)
+def rle(s): return "".join(f"{len(list(g))}{k}" for k, g in itertools.groupby(s))
+def unrle(s): return "".join(int(n) * c for n, c in re.findall(r"(\d+)(\D)", s))
+print(rle("aaabccdddd"), unrle(rle("aaabccdddd")))
+def sieve(n):
+    f = [True] * (n + 1); f[0:2] = [False, False]
+    for i in range(2, int(n ** .5) + 1):
+        if f[i]: f[i * i::i] = [False] * len(f[i * i::i])
+    return [i for i, p in enumerate(f) if p]
+print(sieve(50), sum(sieve(1000)))
+class Tree:
+    def __init__(self, v=None): self.v, self.l, self.r = v, None, None
+    def insert(self, v):
+        if self.v is None: self.v = v
+        elif v < self.v:
+            if self.l is None: self.l = Tree(v)
+            else: self.l.insert(v)
+        else:
+            if self.r: self.r.insert(v)
+            else: self.r = Tree(v)
+        return self
+    def __iter__(self):
+        if self.l: yield from self.l
+        yield self.v
+        if self.r: yield from self.r
+    def height(self): return 1 + max(self.l.height() if self.l else 0, self.r.height() if self.r else 0)
+t = Tree()
+for v in [5, 2, 8, 1, 9, 3]: t.insert(v)
+print(list(t), t.height(), 8 in t, t.l.v)
+def wordfreq(text): 
+    d = {}
+    for w in re.findall(r"[a-z']+", text.lower()): d[w] = d.get(w, 0) + 1
+    return sorted(d.items(), key=lambda kv: (-kv[1], kv[0]))
+print(wordfreq("The cat and the dog. The end, isn't it?")[:3])
+def hanoi(n, a="A", b="B", c="C"):
+    if n: yield from hanoi(n - 1, a, c, b); yield a + c; yield from hanoi(n - 1, b, a, c)
+print(" ".join(hanoi(3)), sum(1 for _ in hanoi(6)))
+def flatten(x):
+    for i in x:
+        if isinstance(i, (list, tuple)): yield from flatten(i)
+        else: yield i
+print(list(flatten([1, [2, (3, [4])], [], 5])))
+def pascal(n):
+    row = [1]
+    for _ in range(n): yield row; row = [a + b for a, b in zip([0] + row, row + [0])]
+for r in pascal(5): print(" ".join(map(str, r)).center(12) + "|")
+data = [{"n": "a", "v": 3}, {"n": "b", "v": 1}]; data.sort(key=operator.itemgetter("v")); print(data)
+print(sum(x["v"] for x in data) / len(data), min(data, key=lambda d: d["v"])["n"], [d for d in data if d.get("z") is None][0]["n"])
+print(string.ascii_lowercase[:5], string.capwords("hello big world"), "Hello".center(11, "*"), "a-b".partition("-"), "%(x)d %(y)s" % {"x": 1, "y": 2}, "{:>{w}}".format("r", w=4), "{0[1]} {1.v}".format([1, 2], t))
+nums = [3, 1, 2]; nums[1:2] = [9, 9]; del nums[0]; nums += (7,); nums.insert(1, 0); print(nums, nums[::-2], nums.pop(-2), sorted(nums, key=lambda x: -x))
+a = b = [1]; b.append(2); c = a[:]; c.append(3); print(a, a is b, c, a == [1, 2])
+print(bool(""), None or "d", 0 and 1, [] or {}, "a" if [] else "b", not 0, 1 if 2 > 1 > 0 else 0, "x" in "xyz", 3 not in (1, 2))
+try: int("x")
+except (TypeError, ValueError) as e: print(type(e).__name__, e)
+for bad in (lambda: [1][5], lambda: {}["k"], lambda: "a" + 1, lambda: None.x, lambda: int([]), lambda: len(5), lambda: 5(), lambda: [].pop(), lambda: "abc".index("z"), lambda: next(iter([])), lambda: 1 < "a", lambda: float("x"), lambda: (1, 2)[2]):
+    try: bad()
+    except Exception as e: print(type(e).__name__, "|", e)

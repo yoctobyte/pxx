@@ -1,0 +1,17 @@
+import math
+a = 2.0 ** 70; b = 1.5
+print(a % b, 1e20 % 7.0, 1e300 % 3.0, -1e20 % 7.0, 1e20 % -7.0, math.fmod(1e20, 7.0), math.fmod(1e300, 3.0))
+print(a // b, 1e20 // 7.0, divmod(1e20, 7.0), 5.5 % 1e300, -5.5 % 1e300, -0.0 % 3.0, 7.5 % 0.1, 1e16 % 0.3)
+def f(x, y): return x % y, x // y, divmod(x, y)
+print(f(1e20, 7.0), f(2 ** 70, 1.5), f(-7.5, 2), f(1e18, 0.7), f(float("inf"), 2.0) if False else "")
+for x, y in ((5.0, float("inf")), (-5.0, float("inf")), (float("inf"), 2.0), (float("nan"), 2.0)):
+    try: print(x % y, x // y)
+    except Exception as e: print(type(e).__name__, e)
+import random, math
+random.seed(5)
+def st(x): return "nan" if x != x else x.hex()
+for i in range(300):
+    a = random.choice([random.uniform(-10, 10), random.uniform(-1, 1) * 2.0 ** random.randint(-60, 90), float(random.randint(-1000, 1000))])
+    b = random.choice([random.uniform(-10, 10), random.uniform(-1, 1) * 2.0 ** random.randint(-60, 60), 0.1, 0.25, 360.0, -7.0, 1.0])
+    print(st(a % b), st(a // b), math.copysign(1.0, a % b), divmod(a, b) == (a // b, a % b))
+print(-0.0 % 3.0, 0.0 % -3.0, 0.0 // -3.0, -1.0 // 3.0, 1.0 // -3.0, 6.0 // 3.0, -6.0 % 3.0, 6.0 % -3.0, 0.0 // 3.0)

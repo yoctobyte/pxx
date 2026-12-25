@@ -1,0 +1,84 @@
+v0 = 5
+for v0 in (None, "a"): print(v0)
+for v1 in range(2): pass
+for v1 in (None, "a"): print(v1)
+for v2 in range(2): pass
+for v2 in "ab": print(v2)
+v3 = 5
+for v3 in "ab": print(v3)
+v4 = 1.5
+for v4 in (1, 2): print(v4)
+v5 = 5
+with open("/dev/null") as v5: print(v5.name)
+v6 = 5
+for v6 in map(str, [1]): print(v6)
+v7 = 5
+for v7 in (q for q in [None]): print(v7)
+v8 = [1]
+for v8 in (None, "a"): print(v8)
+v9 = 5
+if v9:
+    for v9 in (None, "a"): print(v9)
+if 1:
+    v10 = 5
+    for v10 in (None, "a"): print(v10)
+v11 = 5
+try:
+    for v11 in map(str, [1]): print(v11)
+finally: print(v11)
+for v12 in (1, 2): pass
+for v12 in ("a", "b"): print(v12)
+import os
+v13 = 5
+for v13 in os.path.split("a/b"): print(v13)
+def f(): return [None, 1.5]
+v14 = 5
+for v14 in f(): print(v14)
+def f(): yield "z"
+for v15 in range(1): pass
+for v15 in f(): print(v15)
+print(v15)
+v16 = "s"
+for v16 in map(int, "12"): print(v16 + 1)
+v17 = 5
+for v17 in (1.5, 2.5): print(v17)
+v17 += 1
+print(v17)
+for i in (1, 2): print(i // 2, i << 70)
+for i in (3, 4): print(i ** 50)
+v19 = 5
+import sys as v19
+print(v19.maxsize > 1)
+v20 = 5
+try: 1 / 0
+except Exception as v20: print(v20)
+if 1:
+    for i in range(3):
+        for j in range(2): k = i * j
+    m = i + j + k
+    print(m, i, j)
+for q in range(2):
+    with open("/dev/null") as f: s = f.read()
+    f = 3
+    print(f, s == "")
+f = None
+with open("/dev/null") as f:
+    for line in f: print(line)
+print(f.closed)
+if __name__ == "__main__":
+    for a, b in [(1, 2)]: print(a + b)
+    a = "x"
+    print(a)
+n = 0
+for x in [1, 2]:
+    for y in "ab":
+        n += x
+        t = y * x
+        print(t)
+print(n, y, x)
+i = 10
+for i in range(3): pass
+print(i, i ** 60)
+for i in range(3): s = i
+for i in "xy": s = i
+print(s, i)

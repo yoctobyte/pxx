@@ -3294,7 +3294,7 @@ begin
   if Tokens[k + 2].Kind = tkLParen then
     for d := k + 3 to PySubClose(k + 2) - 1 do
       if Tokens[d].Kind <> tkComma then
-        if (Tokens[d].Kind <> tkIdent) or not (PyNcIs(d, 'object') or PySubIsClass(lo, d)) then Exit;
+        if (Tokens[d].Kind <> tkIdent) or not (PyNcIs(d, 'object') or PyNcIs(d, 'ABC') or PySubIsClass(lo, d)) then Exit;
   for k := lo + 1 to TokCount - 5 do
     if (Tokens[k].Kind = tkIdent) and (Tokens[k].SLen = Tokens[i].SLen) then
       if PyLexTokText(k) = w then
@@ -8633,7 +8633,33 @@ begin
               PyTbAdd(dv, tkAssign, '', line);
               call := False;
               for q := k + 2 to e - 1 do if Tokens[q].Kind = tkLParen then call := True;
-              if call and not PyNcIs(k + 2, 'lambda') then
+              if (PyNcIs(k + 2, 'lambda') and (Tokens[k + 3].Kind = tkColon) or
+                  (e = k + 3) and not PyNcIs(k + 2, 'list') and not PyNcIs(k + 2, 'dict')) and
+                 (PySubDefAround(c, lo) < 0) then
+              begin
+                { a def of its own ahead of the class: the parser takes a lambda's
+                  text over to every call of the class, where `ids` may be a local
+                  variable, and what it does ahead of the call was done by the module }
+                w := '_pxxdf_' + PyLexTokText(c + 1) + '_' + AIntToStr(line) + '_' + nm;
+                PySubSnippet('def ' + w + '():' + NL + '    return 1' + NL, line, b);
+                for q := 0 to b.N - 1 do
+                  if b.T[q].Kind = tkInteger then
+                  begin
+                    if PyNcIs(k + 2, 'lambda') then
+                      for j := k + 4 to e - 1 do PyTbTok(pre, Tokens[j])
+                    else
+                    begin
+                      PyTbTok(pre, Tokens[k + 2]);
+                      PyTbAdd(pre, tkLParen, '', line);
+                      PyTbAdd(pre, tkRParen, '', line);
+                    end;
+                  end
+                  else if b.T[q].Kind <> tkEOF then PyTbTok(pre, b.T[q]);
+                PySubSnippet('lambda: ' + w + '()' + NL, line, b);
+                PyTbCat(dv, b);
+                while dv.T[dv.N - 1].Kind <> tkRParen do Dec(dv.N);
+              end
+              else if call and not PyNcIs(k + 2, 'lambda') then
               begin
                 { `count().__next__`: worked out once, ahead of the class }
                 w := '_pxxdf_' + AIntToStr(line) + '_' + nm;

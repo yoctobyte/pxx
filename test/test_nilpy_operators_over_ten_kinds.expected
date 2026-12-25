@@ -1,0 +1,1200 @@
++ 1 1 -> 2
++ 1 1.5 -> 2.5
++ 1 s -> TypeError | unsupported operand type(s) for +: 'int' and 'str'
++ 1 None -> TypeError | unsupported operand type(s) for +: 'int' and 'NoneType'
++ 1 [1] -> TypeError | unsupported operand type(s) for +: 'int' and 'list'
++ 1 (1,) -> TypeError | unsupported operand type(s) for +: 'int' and 'tuple'
++ 1 {1: 2} -> TypeError | unsupported operand type(s) for +: 'int' and 'dict'
++ 1 {1} -> TypeError | unsupported operand type(s) for +: 'int' and 'set'
++ 1 True -> 2
++ 1 1180591620717411303424 -> 1180591620717411303425
++ 1.5 1 -> 2.5
++ 1.5 1.5 -> 3.0
++ 1.5 s -> TypeError | unsupported operand type(s) for +: 'float' and 'str'
++ 1.5 None -> TypeError | unsupported operand type(s) for +: 'float' and 'NoneType'
++ 1.5 [1] -> TypeError | unsupported operand type(s) for +: 'float' and 'list'
++ 1.5 (1,) -> TypeError | unsupported operand type(s) for +: 'float' and 'tuple'
++ 1.5 {1: 2} -> TypeError | unsupported operand type(s) for +: 'float' and 'dict'
++ 1.5 {1} -> TypeError | unsupported operand type(s) for +: 'float' and 'set'
++ 1.5 True -> 2.5
++ 1.5 1180591620717411303424 -> 1.1805916207174113e+21
++ s 1 -> TypeError | can only concatenate str (not "int") to str
++ s 1.5 -> TypeError | can only concatenate str (not "float") to str
++ s s -> 'ss'
++ s None -> TypeError | can only concatenate str (not "NoneType") to str
++ s [1] -> TypeError | can only concatenate str (not "list") to str
++ s (1,) -> TypeError | can only concatenate str (not "tuple") to str
++ s {1: 2} -> TypeError | can only concatenate str (not "dict") to str
++ s {1} -> TypeError | can only concatenate str (not "set") to str
++ s True -> TypeError | can only concatenate str (not "bool") to str
++ s 1180591620717411303424 -> TypeError
++ None 1 -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'int'
++ None 1.5 -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'float'
++ None s -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'str'
++ None None -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'NoneType'
++ None [1] -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'list'
++ None (1,) -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'tuple'
++ None {1: 2} -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'dict'
++ None {1} -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'set'
++ None True -> TypeError | unsupported operand type(s) for +: 'NoneType' and 'bool'
++ None 1180591620717411303424 -> TypeError
++ [1] 1 -> TypeError | can only concatenate list (not "int") to list
++ [1] 1.5 -> TypeError | can only concatenate list (not "float") to list
++ [1] s -> TypeError | can only concatenate list (not "str") to list
++ [1] None -> TypeError | can only concatenate list (not "NoneType") to list
++ [1] [1] -> [1, 1]
++ [1] (1,) -> TypeError | can only concatenate list (not "tuple") to list
++ [1] {1: 2} -> TypeError | can only concatenate list (not "dict") to list
++ [1] {1} -> TypeError | can only concatenate list (not "set") to list
++ [1] True -> TypeError | can only concatenate list (not "bool") to list
++ [1] 1180591620717411303424 -> TypeError
++ (1,) 1 -> TypeError | can only concatenate tuple (not "int") to tuple
++ (1,) 1.5 -> TypeError | can only concatenate tuple (not "float") to tuple
++ (1,) s -> TypeError | can only concatenate tuple (not "str") to tuple
++ (1,) None -> TypeError | can only concatenate tuple (not "NoneType") to tuple
++ (1,) [1] -> TypeError | can only concatenate tuple (not "list") to tuple
++ (1,) (1,) -> (1, 1)
++ (1,) {1: 2} -> TypeError | can only concatenate tuple (not "dict") to tuple
++ (1,) {1} -> TypeError | can only concatenate tuple (not "set") to tuple
++ (1,) True -> TypeError | can only concatenate tuple (not "bool") to tuple
++ (1,) 1180591620717411303424 -> TypeError
++ {1: 2} 1 -> TypeError | unsupported operand type(s) for +: 'dict' and 'int'
++ {1: 2} 1.5 -> TypeError | unsupported operand type(s) for +: 'dict' and 'float'
++ {1: 2} s -> TypeError | unsupported operand type(s) for +: 'dict' and 'str'
++ {1: 2} None -> TypeError | unsupported operand type(s) for +: 'dict' and 'NoneType'
++ {1: 2} [1] -> TypeError | unsupported operand type(s) for +: 'dict' and 'list'
++ {1: 2} (1,) -> TypeError | unsupported operand type(s) for +: 'dict' and 'tuple'
++ {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for +: 'dict' and 'dict'
++ {1: 2} {1} -> TypeError | unsupported operand type(s) for +: 'dict' and 'set'
++ {1: 2} True -> TypeError | unsupported operand type(s) for +: 'dict' and 'bool'
++ {1: 2} 1180591620717411303424 -> TypeError
++ {1} 1 -> TypeError | unsupported operand type(s) for +: 'set' and 'int'
++ {1} 1.5 -> TypeError | unsupported operand type(s) for +: 'set' and 'float'
++ {1} s -> TypeError | unsupported operand type(s) for +: 'set' and 'str'
++ {1} None -> TypeError | unsupported operand type(s) for +: 'set' and 'NoneType'
++ {1} [1] -> TypeError | unsupported operand type(s) for +: 'set' and 'list'
++ {1} (1,) -> TypeError | unsupported operand type(s) for +: 'set' and 'tuple'
++ {1} {1: 2} -> TypeError | unsupported operand type(s) for +: 'set' and 'dict'
++ {1} {1} -> TypeError | unsupported operand type(s) for +: 'set' and 'set'
++ {1} True -> TypeError | unsupported operand type(s) for +: 'set' and 'bool'
++ {1} 1180591620717411303424 -> TypeError
++ True 1 -> 2
++ True 1.5 -> 2.5
++ True s -> TypeError | unsupported operand type(s) for +: 'bool' and 'str'
++ True None -> TypeError | unsupported operand type(s) for +: 'bool' and 'NoneType'
++ True [1] -> TypeError | unsupported operand type(s) for +: 'bool' and 'list'
++ True (1,) -> TypeError | unsupported operand type(s) for +: 'bool' and 'tuple'
++ True {1: 2} -> TypeError | unsupported operand type(s) for +: 'bool' and 'dict'
++ True {1} -> TypeError | unsupported operand type(s) for +: 'bool' and 'set'
++ True True -> 2
++ True 1180591620717411303424 -> 1180591620717411303425
++ 1180591620717411303424 1 -> 1180591620717411303425
++ 1180591620717411303424 1.5 -> 1.1805916207174113e+21
++ 1180591620717411303424 s -> TypeError | unsupported operand type(s) for +: 'int' and 'str'
++ 1180591620717411303424 None -> TypeError | unsupported operand type(s) for +: 'int' and 'NoneType'
++ 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for +: 'int' and 'list'
++ 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for +: 'int' and 'tuple'
++ 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for +: 'int' and 'dict'
++ 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for +: 'int' and 'set'
++ 1180591620717411303424 True -> 1180591620717411303425
++ 1180591620717411303424 1180591620717411303424 -> 2361183241434822606848
+- 1 1 -> 0
+- 1 1.5 -> -0.5
+- 1 s -> TypeError | unsupported operand type(s) for -: 'int' and 'str'
+- 1 None -> TypeError | unsupported operand type(s) for -: 'int' and 'NoneType'
+- 1 [1] -> TypeError | unsupported operand type(s) for -: 'int' and 'list'
+- 1 (1,) -> TypeError | unsupported operand type(s) for -: 'int' and 'tuple'
+- 1 {1: 2} -> TypeError | unsupported operand type(s) for -: 'int' and 'dict'
+- 1 {1} -> TypeError | unsupported operand type(s) for -: 'int' and 'set'
+- 1 True -> 0
+- 1 1180591620717411303424 -> -1180591620717411303423
+- 1.5 1 -> 0.5
+- 1.5 1.5 -> 0.0
+- 1.5 s -> TypeError | unsupported operand type(s) for -: 'float' and 'str'
+- 1.5 None -> TypeError | unsupported operand type(s) for -: 'float' and 'NoneType'
+- 1.5 [1] -> TypeError | unsupported operand type(s) for -: 'float' and 'list'
+- 1.5 (1,) -> TypeError | unsupported operand type(s) for -: 'float' and 'tuple'
+- 1.5 {1: 2} -> TypeError | unsupported operand type(s) for -: 'float' and 'dict'
+- 1.5 {1} -> TypeError | unsupported operand type(s) for -: 'float' and 'set'
+- 1.5 True -> 0.5
+- 1.5 1180591620717411303424 -> -1.1805916207174113e+21
+- s 1 -> TypeError | unsupported operand type(s) for -: 'str' and 'int'
+- s 1.5 -> TypeError | unsupported operand type(s) for -: 'str' and 'float'
+- s s -> TypeError | unsupported operand type(s) for -: 'str' and 'str'
+- s None -> TypeError | unsupported operand type(s) for -: 'str' and 'NoneType'
+- s [1] -> TypeError | unsupported operand type(s) for -: 'str' and 'list'
+- s (1,) -> TypeError | unsupported operand type(s) for -: 'str' and 'tuple'
+- s {1: 2} -> TypeError | unsupported operand type(s) for -: 'str' and 'dict'
+- s {1} -> TypeError | unsupported operand type(s) for -: 'str' and 'set'
+- s True -> TypeError | unsupported operand type(s) for -: 'str' and 'bool'
+- s 1180591620717411303424 -> TypeError
+- None 1 -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'int'
+- None 1.5 -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'float'
+- None s -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'str'
+- None None -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'NoneType'
+- None [1] -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'list'
+- None (1,) -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'tuple'
+- None {1: 2} -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'dict'
+- None {1} -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'set'
+- None True -> TypeError | unsupported operand type(s) for -: 'NoneType' and 'bool'
+- None 1180591620717411303424 -> TypeError
+- [1] 1 -> TypeError | unsupported operand type(s) for -: 'list' and 'int'
+- [1] 1.5 -> TypeError | unsupported operand type(s) for -: 'list' and 'float'
+- [1] s -> TypeError | unsupported operand type(s) for -: 'list' and 'str'
+- [1] None -> TypeError | unsupported operand type(s) for -: 'list' and 'NoneType'
+- [1] [1] -> TypeError | unsupported operand type(s) for -: 'list' and 'list'
+- [1] (1,) -> TypeError | unsupported operand type(s) for -: 'list' and 'tuple'
+- [1] {1: 2} -> TypeError | unsupported operand type(s) for -: 'list' and 'dict'
+- [1] {1} -> TypeError | unsupported operand type(s) for -: 'list' and 'set'
+- [1] True -> TypeError | unsupported operand type(s) for -: 'list' and 'bool'
+- [1] 1180591620717411303424 -> TypeError
+- (1,) 1 -> TypeError | unsupported operand type(s) for -: 'tuple' and 'int'
+- (1,) 1.5 -> TypeError | unsupported operand type(s) for -: 'tuple' and 'float'
+- (1,) s -> TypeError | unsupported operand type(s) for -: 'tuple' and 'str'
+- (1,) None -> TypeError | unsupported operand type(s) for -: 'tuple' and 'NoneType'
+- (1,) [1] -> TypeError | unsupported operand type(s) for -: 'tuple' and 'list'
+- (1,) (1,) -> TypeError | unsupported operand type(s) for -: 'tuple' and 'tuple'
+- (1,) {1: 2} -> TypeError | unsupported operand type(s) for -: 'tuple' and 'dict'
+- (1,) {1} -> TypeError | unsupported operand type(s) for -: 'tuple' and 'set'
+- (1,) True -> TypeError | unsupported operand type(s) for -: 'tuple' and 'bool'
+- (1,) 1180591620717411303424 -> TypeError
+- {1: 2} 1 -> TypeError | unsupported operand type(s) for -: 'dict' and 'int'
+- {1: 2} 1.5 -> TypeError | unsupported operand type(s) for -: 'dict' and 'float'
+- {1: 2} s -> TypeError | unsupported operand type(s) for -: 'dict' and 'str'
+- {1: 2} None -> TypeError | unsupported operand type(s) for -: 'dict' and 'NoneType'
+- {1: 2} [1] -> TypeError | unsupported operand type(s) for -: 'dict' and 'list'
+- {1: 2} (1,) -> TypeError | unsupported operand type(s) for -: 'dict' and 'tuple'
+- {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for -: 'dict' and 'dict'
+- {1: 2} {1} -> TypeError | unsupported operand type(s) for -: 'dict' and 'set'
+- {1: 2} True -> TypeError | unsupported operand type(s) for -: 'dict' and 'bool'
+- {1: 2} 1180591620717411303424 -> TypeError
+- {1} 1 -> TypeError | unsupported operand type(s) for -: 'set' and 'int'
+- {1} 1.5 -> TypeError | unsupported operand type(s) for -: 'set' and 'float'
+- {1} s -> TypeError | unsupported operand type(s) for -: 'set' and 'str'
+- {1} None -> TypeError | unsupported operand type(s) for -: 'set' and 'NoneType'
+- {1} [1] -> TypeError | unsupported operand type(s) for -: 'set' and 'list'
+- {1} (1,) -> TypeError | unsupported operand type(s) for -: 'set' and 'tuple'
+- {1} {1: 2} -> TypeError | unsupported operand type(s) for -: 'set' and 'dict'
+- {1} {1} -> set()
+- {1} True -> TypeError | unsupported operand type(s) for -: 'set' and 'bool'
+- {1} 1180591620717411303424 -> TypeError
+- True 1 -> 0
+- True 1.5 -> -0.5
+- True s -> TypeError | unsupported operand type(s) for -: 'bool' and 'str'
+- True None -> TypeError | unsupported operand type(s) for -: 'bool' and 'NoneType'
+- True [1] -> TypeError | unsupported operand type(s) for -: 'bool' and 'list'
+- True (1,) -> TypeError | unsupported operand type(s) for -: 'bool' and 'tuple'
+- True {1: 2} -> TypeError | unsupported operand type(s) for -: 'bool' and 'dict'
+- True {1} -> TypeError | unsupported operand type(s) for -: 'bool' and 'set'
+- True True -> 0
+- True 1180591620717411303424 -> -1180591620717411303423
+- 1180591620717411303424 1 -> 1180591620717411303423
+- 1180591620717411303424 1.5 -> 1.1805916207174113e+21
+- 1180591620717411303424 s -> TypeError | unsupported operand type(s) for -: 'int' and 'str'
+- 1180591620717411303424 None -> TypeError | unsupported operand type(s) for -: 'int' and 'NoneType'
+- 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for -: 'int' and 'list'
+- 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for -: 'int' and 'tuple'
+- 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for -: 'int' and 'dict'
+- 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for -: 'int' and 'set'
+- 1180591620717411303424 True -> 1180591620717411303423
+- 1180591620717411303424 1180591620717411303424 -> 0
+* 1 1 -> 1
+* 1 1.5 -> 1.5
+* 1 s -> 's'
+* 1 None -> TypeError | unsupported operand type(s) for *: 'int' and 'NoneType'
+* 1 [1] -> [1]
+* 1 (1,) -> (1,)
+* 1 {1: 2} -> TypeError | unsupported operand type(s) for *: 'int' and 'dict'
+* 1 {1} -> TypeError | unsupported operand type(s) for *: 'int' and 'set'
+* 1 True -> 1
+* 1 1180591620717411303424 -> 1180591620717411303424
+* 1.5 1 -> 1.5
+* 1.5 1.5 -> 2.25
+* 1.5 s -> TypeError | can't multiply sequence by non-int of type 'float'
+* 1.5 None -> TypeError | unsupported operand type(s) for *: 'float' and 'NoneType'
+* 1.5 [1] -> TypeError | can't multiply sequence by non-int of type 'float'
+* 1.5 (1,) -> TypeError | can't multiply sequence by non-int of type 'float'
+* 1.5 {1: 2} -> TypeError | unsupported operand type(s) for *: 'float' and 'dict'
+* 1.5 {1} -> TypeError | unsupported operand type(s) for *: 'float' and 'set'
+* 1.5 True -> 1.5
+* 1.5 1180591620717411303424 -> 1.770887431076117e+21
+* s 1 -> 's'
+* s 1.5 -> TypeError | can't multiply sequence by non-int of type 'float'
+* s s -> TypeError | can't multiply sequence by non-int of type 'str'
+* s None -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* s [1] -> TypeError | can't multiply sequence by non-int of type 'list'
+* s (1,) -> TypeError | can't multiply sequence by non-int of type 'tuple'
+* s {1: 2} -> TypeError | can't multiply sequence by non-int of type 'dict'
+* s {1} -> TypeError | can't multiply sequence by non-int of type 'set'
+* s True -> 's'
+* s 1180591620717411303424 -> 0
+* None 1 -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'int'
+* None 1.5 -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'float'
+* None s -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* None None -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'NoneType'
+* None [1] -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* None (1,) -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* None {1: 2} -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'dict'
+* None {1} -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'set'
+* None True -> TypeError | unsupported operand type(s) for *: 'NoneType' and 'bool'
+* None 1180591620717411303424 -> TypeError
+* [1] 1 -> [1]
+* [1] 1.5 -> TypeError | can't multiply sequence by non-int of type 'float'
+* [1] s -> TypeError | can't multiply sequence by non-int of type 'str'
+* [1] None -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* [1] [1] -> TypeError | can't multiply sequence by non-int of type 'list'
+* [1] (1,) -> TypeError | can't multiply sequence by non-int of type 'tuple'
+* [1] {1: 2} -> TypeError | can't multiply sequence by non-int of type 'dict'
+* [1] {1} -> TypeError | can't multiply sequence by non-int of type 'set'
+* [1] True -> [1]
+* [1] 1180591620717411303424 -> 0
+* (1,) 1 -> (1,)
+* (1,) 1.5 -> TypeError | can't multiply sequence by non-int of type 'float'
+* (1,) s -> TypeError | can't multiply sequence by non-int of type 'str'
+* (1,) None -> TypeError | can't multiply sequence by non-int of type 'NoneType'
+* (1,) [1] -> TypeError | can't multiply sequence by non-int of type 'list'
+* (1,) (1,) -> TypeError | can't multiply sequence by non-int of type 'tuple'
+* (1,) {1: 2} -> TypeError | can't multiply sequence by non-int of type 'dict'
+* (1,) {1} -> TypeError | can't multiply sequence by non-int of type 'set'
+* (1,) True -> (1,)
+* (1,) 1180591620717411303424 -> 0
+* {1: 2} 1 -> TypeError | unsupported operand type(s) for *: 'dict' and 'int'
+* {1: 2} 1.5 -> TypeError | unsupported operand type(s) for *: 'dict' and 'float'
+* {1: 2} s -> TypeError | can't multiply sequence by non-int of type 'dict'
+* {1: 2} None -> TypeError | unsupported operand type(s) for *: 'dict' and 'NoneType'
+* {1: 2} [1] -> TypeError | can't multiply sequence by non-int of type 'dict'
+* {1: 2} (1,) -> TypeError | can't multiply sequence by non-int of type 'dict'
+* {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for *: 'dict' and 'dict'
+* {1: 2} {1} -> TypeError | unsupported operand type(s) for *: 'dict' and 'set'
+* {1: 2} True -> TypeError | unsupported operand type(s) for *: 'dict' and 'bool'
+* {1: 2} 1180591620717411303424 -> TypeError
+* {1} 1 -> TypeError | unsupported operand type(s) for *: 'set' and 'int'
+* {1} 1.5 -> TypeError | unsupported operand type(s) for *: 'set' and 'float'
+* {1} s -> TypeError | can't multiply sequence by non-int of type 'set'
+* {1} None -> TypeError | unsupported operand type(s) for *: 'set' and 'NoneType'
+* {1} [1] -> TypeError | can't multiply sequence by non-int of type 'set'
+* {1} (1,) -> TypeError | can't multiply sequence by non-int of type 'set'
+* {1} {1: 2} -> TypeError | unsupported operand type(s) for *: 'set' and 'dict'
+* {1} {1} -> TypeError | unsupported operand type(s) for *: 'set' and 'set'
+* {1} True -> TypeError | unsupported operand type(s) for *: 'set' and 'bool'
+* {1} 1180591620717411303424 -> TypeError
+* True 1 -> 1
+* True 1.5 -> 1.5
+* True s -> 's'
+* True None -> TypeError | unsupported operand type(s) for *: 'bool' and 'NoneType'
+* True [1] -> [1]
+* True (1,) -> (1,)
+* True {1: 2} -> TypeError | unsupported operand type(s) for *: 'bool' and 'dict'
+* True {1} -> TypeError | unsupported operand type(s) for *: 'bool' and 'set'
+* True True -> 1
+* True 1180591620717411303424 -> 1180591620717411303424
+* 1180591620717411303424 1 -> 1180591620717411303424
+* 1180591620717411303424 1.5 -> 1.770887431076117e+21
+* 1180591620717411303424 s -> 0
+* 1180591620717411303424 None -> TypeError | unsupported operand type(s) for *: 'int' and 'NoneType'
+* 1180591620717411303424 [1] -> 0
+* 1180591620717411303424 (1,) -> 0
+* 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for *: 'int' and 'dict'
+* 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for *: 'int' and 'set'
+* 1180591620717411303424 True -> 1180591620717411303424
+* 1180591620717411303424 1180591620717411303424 -> 1393796574908163946345982392040522594123776
+/ 1 1 -> 1.0
+/ 1 1.5 -> 0.6666666666666666
+/ 1 s -> TypeError | unsupported operand type(s) for /: 'int' and 'str'
+/ 1 None -> TypeError | unsupported operand type(s) for /: 'int' and 'NoneType'
+/ 1 [1] -> TypeError | unsupported operand type(s) for /: 'int' and 'list'
+/ 1 (1,) -> TypeError | unsupported operand type(s) for /: 'int' and 'tuple'
+/ 1 {1: 2} -> TypeError | unsupported operand type(s) for /: 'int' and 'dict'
+/ 1 {1} -> TypeError | unsupported operand type(s) for /: 'int' and 'set'
+/ 1 True -> 1.0
+/ 1 1180591620717411303424 -> 8.470329472543003e-22
+/ 1.5 1 -> 1.5
+/ 1.5 1.5 -> 1.0
+/ 1.5 s -> TypeError | unsupported operand type(s) for /: 'float' and 'str'
+/ 1.5 None -> TypeError | unsupported operand type(s) for /: 'float' and 'NoneType'
+/ 1.5 [1] -> TypeError | unsupported operand type(s) for /: 'float' and 'list'
+/ 1.5 (1,) -> TypeError | unsupported operand type(s) for /: 'float' and 'tuple'
+/ 1.5 {1: 2} -> TypeError | unsupported operand type(s) for /: 'float' and 'dict'
+/ 1.5 {1} -> TypeError | unsupported operand type(s) for /: 'float' and 'set'
+/ 1.5 True -> 1.5
+/ 1.5 1180591620717411303424 -> 1.2705494208814505e-21
+/ s 1 -> TypeError | unsupported operand type(s) for /: 'str' and 'int'
+/ s 1.5 -> TypeError | unsupported operand type(s) for /: 'str' and 'float'
+/ s s -> TypeError | unsupported operand type(s) for /: 'str' and 'str'
+/ s None -> TypeError | unsupported operand type(s) for /: 'str' and 'NoneType'
+/ s [1] -> TypeError | unsupported operand type(s) for /: 'str' and 'list'
+/ s (1,) -> TypeError | unsupported operand type(s) for /: 'str' and 'tuple'
+/ s {1: 2} -> TypeError | unsupported operand type(s) for /: 'str' and 'dict'
+/ s {1} -> TypeError | unsupported operand type(s) for /: 'str' and 'set'
+/ s True -> TypeError | unsupported operand type(s) for /: 'str' and 'bool'
+/ s 1180591620717411303424 -> TypeError
+/ None 1 -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'int'
+/ None 1.5 -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'float'
+/ None s -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'str'
+/ None None -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'NoneType'
+/ None [1] -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'list'
+/ None (1,) -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'tuple'
+/ None {1: 2} -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'dict'
+/ None {1} -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'set'
+/ None True -> TypeError | unsupported operand type(s) for /: 'NoneType' and 'bool'
+/ None 1180591620717411303424 -> TypeError
+/ [1] 1 -> TypeError | unsupported operand type(s) for /: 'list' and 'int'
+/ [1] 1.5 -> TypeError | unsupported operand type(s) for /: 'list' and 'float'
+/ [1] s -> TypeError | unsupported operand type(s) for /: 'list' and 'str'
+/ [1] None -> TypeError | unsupported operand type(s) for /: 'list' and 'NoneType'
+/ [1] [1] -> TypeError | unsupported operand type(s) for /: 'list' and 'list'
+/ [1] (1,) -> TypeError | unsupported operand type(s) for /: 'list' and 'tuple'
+/ [1] {1: 2} -> TypeError | unsupported operand type(s) for /: 'list' and 'dict'
+/ [1] {1} -> TypeError | unsupported operand type(s) for /: 'list' and 'set'
+/ [1] True -> TypeError | unsupported operand type(s) for /: 'list' and 'bool'
+/ [1] 1180591620717411303424 -> TypeError
+/ (1,) 1 -> TypeError | unsupported operand type(s) for /: 'tuple' and 'int'
+/ (1,) 1.5 -> TypeError | unsupported operand type(s) for /: 'tuple' and 'float'
+/ (1,) s -> TypeError | unsupported operand type(s) for /: 'tuple' and 'str'
+/ (1,) None -> TypeError | unsupported operand type(s) for /: 'tuple' and 'NoneType'
+/ (1,) [1] -> TypeError | unsupported operand type(s) for /: 'tuple' and 'list'
+/ (1,) (1,) -> TypeError | unsupported operand type(s) for /: 'tuple' and 'tuple'
+/ (1,) {1: 2} -> TypeError | unsupported operand type(s) for /: 'tuple' and 'dict'
+/ (1,) {1} -> TypeError | unsupported operand type(s) for /: 'tuple' and 'set'
+/ (1,) True -> TypeError | unsupported operand type(s) for /: 'tuple' and 'bool'
+/ (1,) 1180591620717411303424 -> TypeError
+/ {1: 2} 1 -> TypeError | unsupported operand type(s) for /: 'dict' and 'int'
+/ {1: 2} 1.5 -> TypeError | unsupported operand type(s) for /: 'dict' and 'float'
+/ {1: 2} s -> TypeError | unsupported operand type(s) for /: 'dict' and 'str'
+/ {1: 2} None -> TypeError | unsupported operand type(s) for /: 'dict' and 'NoneType'
+/ {1: 2} [1] -> TypeError | unsupported operand type(s) for /: 'dict' and 'list'
+/ {1: 2} (1,) -> TypeError | unsupported operand type(s) for /: 'dict' and 'tuple'
+/ {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for /: 'dict' and 'dict'
+/ {1: 2} {1} -> TypeError | unsupported operand type(s) for /: 'dict' and 'set'
+/ {1: 2} True -> TypeError | unsupported operand type(s) for /: 'dict' and 'bool'
+/ {1: 2} 1180591620717411303424 -> TypeError
+/ {1} 1 -> TypeError | unsupported operand type(s) for /: 'set' and 'int'
+/ {1} 1.5 -> TypeError | unsupported operand type(s) for /: 'set' and 'float'
+/ {1} s -> TypeError | unsupported operand type(s) for /: 'set' and 'str'
+/ {1} None -> TypeError | unsupported operand type(s) for /: 'set' and 'NoneType'
+/ {1} [1] -> TypeError | unsupported operand type(s) for /: 'set' and 'list'
+/ {1} (1,) -> TypeError | unsupported operand type(s) for /: 'set' and 'tuple'
+/ {1} {1: 2} -> TypeError | unsupported operand type(s) for /: 'set' and 'dict'
+/ {1} {1} -> TypeError | unsupported operand type(s) for /: 'set' and 'set'
+/ {1} True -> TypeError | unsupported operand type(s) for /: 'set' and 'bool'
+/ {1} 1180591620717411303424 -> TypeError
+/ True 1 -> 1.0
+/ True 1.5 -> 0.6666666666666666
+/ True s -> TypeError | unsupported operand type(s) for /: 'bool' and 'str'
+/ True None -> TypeError | unsupported operand type(s) for /: 'bool' and 'NoneType'
+/ True [1] -> TypeError | unsupported operand type(s) for /: 'bool' and 'list'
+/ True (1,) -> TypeError | unsupported operand type(s) for /: 'bool' and 'tuple'
+/ True {1: 2} -> TypeError | unsupported operand type(s) for /: 'bool' and 'dict'
+/ True {1} -> TypeError | unsupported operand type(s) for /: 'bool' and 'set'
+/ True True -> 1.0
+/ True 1180591620717411303424 -> 8.470329472543003e-22
+/ 1180591620717411303424 1 -> 1.1805916207174113e+21
+/ 1180591620717411303424 1.5 -> 7.870610804782742e+20
+/ 1180591620717411303424 s -> TypeError | unsupported operand type(s) for /: 'int' and 'str'
+/ 1180591620717411303424 None -> TypeError | unsupported operand type(s) for /: 'int' and 'NoneType'
+/ 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for /: 'int' and 'list'
+/ 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for /: 'int' and 'tuple'
+/ 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for /: 'int' and 'dict'
+/ 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for /: 'int' and 'set'
+/ 1180591620717411303424 True -> 1.1805916207174113e+21
+/ 1180591620717411303424 1180591620717411303424 -> 1.0
+// 1 1 -> 1
+// 1 1.5 -> 0.0
+// 1 s -> TypeError | unsupported operand type(s) for //: 'int' and 'str'
+// 1 None -> TypeError | unsupported operand type(s) for //: 'int' and 'NoneType'
+// 1 [1] -> TypeError | unsupported operand type(s) for //: 'int' and 'list'
+// 1 (1,) -> TypeError | unsupported operand type(s) for //: 'int' and 'tuple'
+// 1 {1: 2} -> TypeError | unsupported operand type(s) for //: 'int' and 'dict'
+// 1 {1} -> TypeError | unsupported operand type(s) for //: 'int' and 'set'
+// 1 True -> 1
+// 1 1180591620717411303424 -> 0
+// 1.5 1 -> 1.0
+// 1.5 1.5 -> 1.0
+// 1.5 s -> TypeError | unsupported operand type(s) for //: 'float' and 'str'
+// 1.5 None -> TypeError | unsupported operand type(s) for //: 'float' and 'NoneType'
+// 1.5 [1] -> TypeError | unsupported operand type(s) for //: 'float' and 'list'
+// 1.5 (1,) -> TypeError | unsupported operand type(s) for //: 'float' and 'tuple'
+// 1.5 {1: 2} -> TypeError | unsupported operand type(s) for //: 'float' and 'dict'
+// 1.5 {1} -> TypeError | unsupported operand type(s) for //: 'float' and 'set'
+// 1.5 True -> 1.0
+// 1.5 1180591620717411303424 -> 0.0
+// s 1 -> TypeError | unsupported operand type(s) for //: 'str' and 'int'
+// s 1.5 -> TypeError | unsupported operand type(s) for //: 'str' and 'float'
+// s s -> TypeError | unsupported operand type(s) for //: 'str' and 'str'
+// s None -> TypeError | unsupported operand type(s) for //: 'str' and 'NoneType'
+// s [1] -> TypeError | unsupported operand type(s) for //: 'str' and 'list'
+// s (1,) -> TypeError | unsupported operand type(s) for //: 'str' and 'tuple'
+// s {1: 2} -> TypeError | unsupported operand type(s) for //: 'str' and 'dict'
+// s {1} -> TypeError | unsupported operand type(s) for //: 'str' and 'set'
+// s True -> TypeError | unsupported operand type(s) for //: 'str' and 'bool'
+// s 1180591620717411303424 -> TypeError
+// None 1 -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'int'
+// None 1.5 -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'float'
+// None s -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'str'
+// None None -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'NoneType'
+// None [1] -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'list'
+// None (1,) -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'tuple'
+// None {1: 2} -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'dict'
+// None {1} -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'set'
+// None True -> TypeError | unsupported operand type(s) for //: 'NoneType' and 'bool'
+// None 1180591620717411303424 -> TypeError
+// [1] 1 -> TypeError | unsupported operand type(s) for //: 'list' and 'int'
+// [1] 1.5 -> TypeError | unsupported operand type(s) for //: 'list' and 'float'
+// [1] s -> TypeError | unsupported operand type(s) for //: 'list' and 'str'
+// [1] None -> TypeError | unsupported operand type(s) for //: 'list' and 'NoneType'
+// [1] [1] -> TypeError | unsupported operand type(s) for //: 'list' and 'list'
+// [1] (1,) -> TypeError | unsupported operand type(s) for //: 'list' and 'tuple'
+// [1] {1: 2} -> TypeError | unsupported operand type(s) for //: 'list' and 'dict'
+// [1] {1} -> TypeError | unsupported operand type(s) for //: 'list' and 'set'
+// [1] True -> TypeError | unsupported operand type(s) for //: 'list' and 'bool'
+// [1] 1180591620717411303424 -> TypeError
+// (1,) 1 -> TypeError | unsupported operand type(s) for //: 'tuple' and 'int'
+// (1,) 1.5 -> TypeError | unsupported operand type(s) for //: 'tuple' and 'float'
+// (1,) s -> TypeError | unsupported operand type(s) for //: 'tuple' and 'str'
+// (1,) None -> TypeError | unsupported operand type(s) for //: 'tuple' and 'NoneType'
+// (1,) [1] -> TypeError | unsupported operand type(s) for //: 'tuple' and 'list'
+// (1,) (1,) -> TypeError | unsupported operand type(s) for //: 'tuple' and 'tuple'
+// (1,) {1: 2} -> TypeError | unsupported operand type(s) for //: 'tuple' and 'dict'
+// (1,) {1} -> TypeError | unsupported operand type(s) for //: 'tuple' and 'set'
+// (1,) True -> TypeError | unsupported operand type(s) for //: 'tuple' and 'bool'
+// (1,) 1180591620717411303424 -> TypeError
+// {1: 2} 1 -> TypeError | unsupported operand type(s) for //: 'dict' and 'int'
+// {1: 2} 1.5 -> TypeError | unsupported operand type(s) for //: 'dict' and 'float'
+// {1: 2} s -> TypeError | unsupported operand type(s) for //: 'dict' and 'str'
+// {1: 2} None -> TypeError | unsupported operand type(s) for //: 'dict' and 'NoneType'
+// {1: 2} [1] -> TypeError | unsupported operand type(s) for //: 'dict' and 'list'
+// {1: 2} (1,) -> TypeError | unsupported operand type(s) for //: 'dict' and 'tuple'
+// {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for //: 'dict' and 'dict'
+// {1: 2} {1} -> TypeError | unsupported operand type(s) for //: 'dict' and 'set'
+// {1: 2} True -> TypeError | unsupported operand type(s) for //: 'dict' and 'bool'
+// {1: 2} 1180591620717411303424 -> TypeError
+// {1} 1 -> TypeError | unsupported operand type(s) for //: 'set' and 'int'
+// {1} 1.5 -> TypeError | unsupported operand type(s) for //: 'set' and 'float'
+// {1} s -> TypeError | unsupported operand type(s) for //: 'set' and 'str'
+// {1} None -> TypeError | unsupported operand type(s) for //: 'set' and 'NoneType'
+// {1} [1] -> TypeError | unsupported operand type(s) for //: 'set' and 'list'
+// {1} (1,) -> TypeError | unsupported operand type(s) for //: 'set' and 'tuple'
+// {1} {1: 2} -> TypeError | unsupported operand type(s) for //: 'set' and 'dict'
+// {1} {1} -> TypeError | unsupported operand type(s) for //: 'set' and 'set'
+// {1} True -> TypeError | unsupported operand type(s) for //: 'set' and 'bool'
+// {1} 1180591620717411303424 -> TypeError
+// True 1 -> 1
+// True 1.5 -> 0.0
+// True s -> TypeError | unsupported operand type(s) for //: 'bool' and 'str'
+// True None -> TypeError | unsupported operand type(s) for //: 'bool' and 'NoneType'
+// True [1] -> TypeError | unsupported operand type(s) for //: 'bool' and 'list'
+// True (1,) -> TypeError | unsupported operand type(s) for //: 'bool' and 'tuple'
+// True {1: 2} -> TypeError | unsupported operand type(s) for //: 'bool' and 'dict'
+// True {1} -> TypeError | unsupported operand type(s) for //: 'bool' and 'set'
+// True True -> 1
+// True 1180591620717411303424 -> 0
+// 1180591620717411303424 1 -> 1180591620717411303424
+// 1180591620717411303424 1.5 -> 7.870610804782742e+20
+// 1180591620717411303424 s -> TypeError | unsupported operand type(s) for //: 'int' and 'str'
+// 1180591620717411303424 None -> TypeError | unsupported operand type(s) for //: 'int' and 'NoneType'
+// 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for //: 'int' and 'list'
+// 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for //: 'int' and 'tuple'
+// 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for //: 'int' and 'dict'
+// 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for //: 'int' and 'set'
+// 1180591620717411303424 True -> 1180591620717411303424
+// 1180591620717411303424 1180591620717411303424 -> 1
+% 1 1 -> 0
+% 1 1.5 -> 1.0
+% 1 s -> TypeError | unsupported operand type(s) for %: 'int' and 'str'
+% 1 None -> TypeError | unsupported operand type(s) for %: 'int' and 'NoneType'
+% 1 [1] -> TypeError | unsupported operand type(s) for %: 'int' and 'list'
+% 1 (1,) -> TypeError | unsupported operand type(s) for %: 'int' and 'tuple'
+% 1 {1: 2} -> TypeError | unsupported operand type(s) for %: 'int' and 'dict'
+% 1 {1} -> TypeError | unsupported operand type(s) for %: 'int' and 'set'
+% 1 True -> 0
+% 1 1180591620717411303424 -> 1
+% 1.5 1 -> 0.5
+% 1.5 1.5 -> 0.0
+% 1.5 s -> TypeError | unsupported operand type(s) for %: 'float' and 'str'
+% 1.5 None -> TypeError | unsupported operand type(s) for %: 'float' and 'NoneType'
+% 1.5 [1] -> TypeError | unsupported operand type(s) for %: 'float' and 'list'
+% 1.5 (1,) -> TypeError | unsupported operand type(s) for %: 'float' and 'tuple'
+% 1.5 {1: 2} -> TypeError | unsupported operand type(s) for %: 'float' and 'dict'
+% 1.5 {1} -> TypeError | unsupported operand type(s) for %: 'float' and 'set'
+% 1.5 True -> 0.5
+% 1.5 1180591620717411303424 -> 1.5
+% s 1 -> TypeError | not all arguments converted during string formatting
+% s 1.5 -> TypeError | not all arguments converted during string formatting
+% s s -> TypeError | not all arguments converted during string formatting
+% s None -> TypeError | not all arguments converted during string formatting
+% s [1] -> 0
+% s (1,) -> TypeError | not all arguments converted during string formatting
+% s {1: 2} -> 0
+% s {1} -> 0
+% s True -> TypeError | not all arguments converted during string formatting
+% s 1180591620717411303424 -> TypeError
+% None 1 -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'int'
+% None 1.5 -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'float'
+% None s -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'str'
+% None None -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'NoneType'
+% None [1] -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'list'
+% None (1,) -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'tuple'
+% None {1: 2} -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'dict'
+% None {1} -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'set'
+% None True -> TypeError | unsupported operand type(s) for %: 'NoneType' and 'bool'
+% None 1180591620717411303424 -> TypeError
+% [1] 1 -> TypeError | unsupported operand type(s) for %: 'list' and 'int'
+% [1] 1.5 -> TypeError | unsupported operand type(s) for %: 'list' and 'float'
+% [1] s -> TypeError | unsupported operand type(s) for %: 'list' and 'str'
+% [1] None -> TypeError | unsupported operand type(s) for %: 'list' and 'NoneType'
+% [1] [1] -> TypeError | unsupported operand type(s) for %: 'list' and 'list'
+% [1] (1,) -> TypeError | unsupported operand type(s) for %: 'list' and 'tuple'
+% [1] {1: 2} -> TypeError | unsupported operand type(s) for %: 'list' and 'dict'
+% [1] {1} -> TypeError | unsupported operand type(s) for %: 'list' and 'set'
+% [1] True -> TypeError | unsupported operand type(s) for %: 'list' and 'bool'
+% [1] 1180591620717411303424 -> TypeError
+% (1,) 1 -> TypeError | unsupported operand type(s) for %: 'tuple' and 'int'
+% (1,) 1.5 -> TypeError | unsupported operand type(s) for %: 'tuple' and 'float'
+% (1,) s -> TypeError | unsupported operand type(s) for %: 'tuple' and 'str'
+% (1,) None -> TypeError | unsupported operand type(s) for %: 'tuple' and 'NoneType'
+% (1,) [1] -> TypeError | unsupported operand type(s) for %: 'tuple' and 'list'
+% (1,) (1,) -> TypeError | unsupported operand type(s) for %: 'tuple' and 'tuple'
+% (1,) {1: 2} -> TypeError | unsupported operand type(s) for %: 'tuple' and 'dict'
+% (1,) {1} -> TypeError | unsupported operand type(s) for %: 'tuple' and 'set'
+% (1,) True -> TypeError | unsupported operand type(s) for %: 'tuple' and 'bool'
+% (1,) 1180591620717411303424 -> TypeError
+% {1: 2} 1 -> TypeError | unsupported operand type(s) for %: 'dict' and 'int'
+% {1: 2} 1.5 -> TypeError | unsupported operand type(s) for %: 'dict' and 'float'
+% {1: 2} s -> TypeError | unsupported operand type(s) for %: 'dict' and 'str'
+% {1: 2} None -> TypeError | unsupported operand type(s) for %: 'dict' and 'NoneType'
+% {1: 2} [1] -> TypeError | unsupported operand type(s) for %: 'dict' and 'list'
+% {1: 2} (1,) -> TypeError | unsupported operand type(s) for %: 'dict' and 'tuple'
+% {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for %: 'dict' and 'dict'
+% {1: 2} {1} -> TypeError | unsupported operand type(s) for %: 'dict' and 'set'
+% {1: 2} True -> TypeError | unsupported operand type(s) for %: 'dict' and 'bool'
+% {1: 2} 1180591620717411303424 -> TypeError
+% {1} 1 -> TypeError | unsupported operand type(s) for %: 'set' and 'int'
+% {1} 1.5 -> TypeError | unsupported operand type(s) for %: 'set' and 'float'
+% {1} s -> TypeError | unsupported operand type(s) for %: 'set' and 'str'
+% {1} None -> TypeError | unsupported operand type(s) for %: 'set' and 'NoneType'
+% {1} [1] -> TypeError | unsupported operand type(s) for %: 'set' and 'list'
+% {1} (1,) -> TypeError | unsupported operand type(s) for %: 'set' and 'tuple'
+% {1} {1: 2} -> TypeError | unsupported operand type(s) for %: 'set' and 'dict'
+% {1} {1} -> TypeError | unsupported operand type(s) for %: 'set' and 'set'
+% {1} True -> TypeError | unsupported operand type(s) for %: 'set' and 'bool'
+% {1} 1180591620717411303424 -> TypeError
+% True 1 -> 0
+% True 1.5 -> 1.0
+% True s -> TypeError | unsupported operand type(s) for %: 'bool' and 'str'
+% True None -> TypeError | unsupported operand type(s) for %: 'bool' and 'NoneType'
+% True [1] -> TypeError | unsupported operand type(s) for %: 'bool' and 'list'
+% True (1,) -> TypeError | unsupported operand type(s) for %: 'bool' and 'tuple'
+% True {1: 2} -> TypeError | unsupported operand type(s) for %: 'bool' and 'dict'
+% True {1} -> TypeError | unsupported operand type(s) for %: 'bool' and 'set'
+% True True -> 0
+% True 1180591620717411303424 -> 1
+% 1180591620717411303424 1 -> 0
+% 1180591620717411303424 1.5 -> 1.0
+% 1180591620717411303424 s -> TypeError | unsupported operand type(s) for %: 'int' and 'str'
+% 1180591620717411303424 None -> TypeError | unsupported operand type(s) for %: 'int' and 'NoneType'
+% 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for %: 'int' and 'list'
+% 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for %: 'int' and 'tuple'
+% 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for %: 'int' and 'dict'
+% 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for %: 'int' and 'set'
+% 1180591620717411303424 True -> 0
+% 1180591620717411303424 1180591620717411303424 -> 0
+| 1 1 -> 1
+| 1 1.5 -> TypeError | unsupported operand type(s) for |: 'int' and 'float'
+| 1 s -> TypeError | unsupported operand type(s) for |: 'int' and 'str'
+| 1 None -> TypeError | unsupported operand type(s) for |: 'int' and 'NoneType'
+| 1 [1] -> TypeError | unsupported operand type(s) for |: 'int' and 'list'
+| 1 (1,) -> TypeError | unsupported operand type(s) for |: 'int' and 'tuple'
+| 1 {1: 2} -> TypeError | unsupported operand type(s) for |: 'int' and 'dict'
+| 1 {1} -> TypeError | unsupported operand type(s) for |: 'int' and 'set'
+| 1 True -> 1
+| 1 1180591620717411303424 -> 1180591620717411303425
+| 1.5 1 -> TypeError | unsupported operand type(s) for |: 'float' and 'int'
+| 1.5 1.5 -> TypeError | unsupported operand type(s) for |: 'float' and 'float'
+| 1.5 s -> TypeError | unsupported operand type(s) for |: 'float' and 'str'
+| 1.5 None -> TypeError | unsupported operand type(s) for |: 'float' and 'NoneType'
+| 1.5 [1] -> TypeError | unsupported operand type(s) for |: 'float' and 'list'
+| 1.5 (1,) -> TypeError | unsupported operand type(s) for |: 'float' and 'tuple'
+| 1.5 {1: 2} -> TypeError | unsupported operand type(s) for |: 'float' and 'dict'
+| 1.5 {1} -> TypeError | unsupported operand type(s) for |: 'float' and 'set'
+| 1.5 True -> TypeError | unsupported operand type(s) for |: 'float' and 'bool'
+| 1.5 1180591620717411303424 -> TypeError
+| s 1 -> TypeError | unsupported operand type(s) for |: 'str' and 'int'
+| s 1.5 -> TypeError | unsupported operand type(s) for |: 'str' and 'float'
+| s s -> TypeError | unsupported operand type(s) for |: 'str' and 'str'
+| s None -> TypeError | unsupported operand type(s) for |: 'str' and 'NoneType'
+| s [1] -> TypeError | unsupported operand type(s) for |: 'str' and 'list'
+| s (1,) -> TypeError | unsupported operand type(s) for |: 'str' and 'tuple'
+| s {1: 2} -> TypeError | unsupported operand type(s) for |: 'str' and 'dict'
+| s {1} -> TypeError | unsupported operand type(s) for |: 'str' and 'set'
+| s True -> TypeError | unsupported operand type(s) for |: 'str' and 'bool'
+| s 1180591620717411303424 -> TypeError
+| None 1 -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'int'
+| None 1.5 -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'float'
+| None s -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'str'
+| None None -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'NoneType'
+| None [1] -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'list'
+| None (1,) -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'tuple'
+| None {1: 2} -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'dict'
+| None {1} -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'set'
+| None True -> TypeError | unsupported operand type(s) for |: 'NoneType' and 'bool'
+| None 1180591620717411303424 -> TypeError
+| [1] 1 -> TypeError | unsupported operand type(s) for |: 'list' and 'int'
+| [1] 1.5 -> TypeError | unsupported operand type(s) for |: 'list' and 'float'
+| [1] s -> TypeError | unsupported operand type(s) for |: 'list' and 'str'
+| [1] None -> TypeError | unsupported operand type(s) for |: 'list' and 'NoneType'
+| [1] [1] -> TypeError | unsupported operand type(s) for |: 'list' and 'list'
+| [1] (1,) -> TypeError | unsupported operand type(s) for |: 'list' and 'tuple'
+| [1] {1: 2} -> TypeError | unsupported operand type(s) for |: 'list' and 'dict'
+| [1] {1} -> TypeError | unsupported operand type(s) for |: 'list' and 'set'
+| [1] True -> TypeError | unsupported operand type(s) for |: 'list' and 'bool'
+| [1] 1180591620717411303424 -> TypeError
+| (1,) 1 -> TypeError | unsupported operand type(s) for |: 'tuple' and 'int'
+| (1,) 1.5 -> TypeError | unsupported operand type(s) for |: 'tuple' and 'float'
+| (1,) s -> TypeError | unsupported operand type(s) for |: 'tuple' and 'str'
+| (1,) None -> TypeError | unsupported operand type(s) for |: 'tuple' and 'NoneType'
+| (1,) [1] -> TypeError | unsupported operand type(s) for |: 'tuple' and 'list'
+| (1,) (1,) -> TypeError | unsupported operand type(s) for |: 'tuple' and 'tuple'
+| (1,) {1: 2} -> TypeError | unsupported operand type(s) for |: 'tuple' and 'dict'
+| (1,) {1} -> TypeError | unsupported operand type(s) for |: 'tuple' and 'set'
+| (1,) True -> TypeError | unsupported operand type(s) for |: 'tuple' and 'bool'
+| (1,) 1180591620717411303424 -> TypeError
+| {1: 2} 1 -> TypeError | unsupported operand type(s) for |: 'dict' and 'int'
+| {1: 2} 1.5 -> TypeError | unsupported operand type(s) for |: 'dict' and 'float'
+| {1: 2} s -> TypeError | unsupported operand type(s) for |: 'dict' and 'str'
+| {1: 2} None -> TypeError | unsupported operand type(s) for |: 'dict' and 'NoneType'
+| {1: 2} [1] -> TypeError | unsupported operand type(s) for |: 'dict' and 'list'
+| {1: 2} (1,) -> TypeError | unsupported operand type(s) for |: 'dict' and 'tuple'
+| {1: 2} {1: 2} -> {1: 2}
+| {1: 2} {1} -> TypeError | unsupported operand type(s) for |: 'dict' and 'set'
+| {1: 2} True -> TypeError | unsupported operand type(s) for |: 'dict' and 'bool'
+| {1: 2} 1180591620717411303424 -> TypeError
+| {1} 1 -> TypeError | unsupported operand type(s) for |: 'set' and 'int'
+| {1} 1.5 -> TypeError | unsupported operand type(s) for |: 'set' and 'float'
+| {1} s -> TypeError | unsupported operand type(s) for |: 'set' and 'str'
+| {1} None -> TypeError | unsupported operand type(s) for |: 'set' and 'NoneType'
+| {1} [1] -> TypeError | unsupported operand type(s) for |: 'set' and 'list'
+| {1} (1,) -> TypeError | unsupported operand type(s) for |: 'set' and 'tuple'
+| {1} {1: 2} -> TypeError | unsupported operand type(s) for |: 'set' and 'dict'
+| {1} {1} -> {1}
+| {1} True -> TypeError | unsupported operand type(s) for |: 'set' and 'bool'
+| {1} 1180591620717411303424 -> TypeError
+| True 1 -> 1
+| True 1.5 -> TypeError | unsupported operand type(s) for |: 'bool' and 'float'
+| True s -> TypeError | unsupported operand type(s) for |: 'bool' and 'str'
+| True None -> TypeError | unsupported operand type(s) for |: 'bool' and 'NoneType'
+| True [1] -> TypeError | unsupported operand type(s) for |: 'bool' and 'list'
+| True (1,) -> TypeError | unsupported operand type(s) for |: 'bool' and 'tuple'
+| True {1: 2} -> TypeError | unsupported operand type(s) for |: 'bool' and 'dict'
+| True {1} -> TypeError | unsupported operand type(s) for |: 'bool' and 'set'
+| True True -> True
+| True 1180591620717411303424 -> 1180591620717411303425
+| 1180591620717411303424 1 -> 1180591620717411303425
+| 1180591620717411303424 1.5 -> TypeError | unsupported operand type(s) for |: 'int' and 'float'
+| 1180591620717411303424 s -> TypeError | unsupported operand type(s) for |: 'int' and 'str'
+| 1180591620717411303424 None -> TypeError | unsupported operand type(s) for |: 'int' and 'NoneType'
+| 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for |: 'int' and 'list'
+| 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for |: 'int' and 'tuple'
+| 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for |: 'int' and 'dict'
+| 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for |: 'int' and 'set'
+| 1180591620717411303424 True -> 1180591620717411303425
+| 1180591620717411303424 1180591620717411303424 -> 1180591620717411303424
+& 1 1 -> 1
+& 1 1.5 -> TypeError | unsupported operand type(s) for &: 'int' and 'float'
+& 1 s -> TypeError | unsupported operand type(s) for &: 'int' and 'str'
+& 1 None -> TypeError | unsupported operand type(s) for &: 'int' and 'NoneType'
+& 1 [1] -> TypeError | unsupported operand type(s) for &: 'int' and 'list'
+& 1 (1,) -> TypeError | unsupported operand type(s) for &: 'int' and 'tuple'
+& 1 {1: 2} -> TypeError | unsupported operand type(s) for &: 'int' and 'dict'
+& 1 {1} -> TypeError | unsupported operand type(s) for &: 'int' and 'set'
+& 1 True -> 1
+& 1 1180591620717411303424 -> 0
+& 1.5 1 -> TypeError | unsupported operand type(s) for &: 'float' and 'int'
+& 1.5 1.5 -> TypeError | unsupported operand type(s) for &: 'float' and 'float'
+& 1.5 s -> TypeError | unsupported operand type(s) for &: 'float' and 'str'
+& 1.5 None -> TypeError | unsupported operand type(s) for &: 'float' and 'NoneType'
+& 1.5 [1] -> TypeError | unsupported operand type(s) for &: 'float' and 'list'
+& 1.5 (1,) -> TypeError | unsupported operand type(s) for &: 'float' and 'tuple'
+& 1.5 {1: 2} -> TypeError | unsupported operand type(s) for &: 'float' and 'dict'
+& 1.5 {1} -> TypeError | unsupported operand type(s) for &: 'float' and 'set'
+& 1.5 True -> TypeError | unsupported operand type(s) for &: 'float' and 'bool'
+& 1.5 1180591620717411303424 -> TypeError
+& s 1 -> TypeError | unsupported operand type(s) for &: 'str' and 'int'
+& s 1.5 -> TypeError | unsupported operand type(s) for &: 'str' and 'float'
+& s s -> TypeError | unsupported operand type(s) for &: 'str' and 'str'
+& s None -> TypeError | unsupported operand type(s) for &: 'str' and 'NoneType'
+& s [1] -> TypeError | unsupported operand type(s) for &: 'str' and 'list'
+& s (1,) -> TypeError | unsupported operand type(s) for &: 'str' and 'tuple'
+& s {1: 2} -> TypeError | unsupported operand type(s) for &: 'str' and 'dict'
+& s {1} -> TypeError | unsupported operand type(s) for &: 'str' and 'set'
+& s True -> TypeError | unsupported operand type(s) for &: 'str' and 'bool'
+& s 1180591620717411303424 -> TypeError
+& None 1 -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'int'
+& None 1.5 -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'float'
+& None s -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'str'
+& None None -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'NoneType'
+& None [1] -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'list'
+& None (1,) -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'tuple'
+& None {1: 2} -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'dict'
+& None {1} -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'set'
+& None True -> TypeError | unsupported operand type(s) for &: 'NoneType' and 'bool'
+& None 1180591620717411303424 -> TypeError
+& [1] 1 -> TypeError | unsupported operand type(s) for &: 'list' and 'int'
+& [1] 1.5 -> TypeError | unsupported operand type(s) for &: 'list' and 'float'
+& [1] s -> TypeError | unsupported operand type(s) for &: 'list' and 'str'
+& [1] None -> TypeError | unsupported operand type(s) for &: 'list' and 'NoneType'
+& [1] [1] -> TypeError | unsupported operand type(s) for &: 'list' and 'list'
+& [1] (1,) -> TypeError | unsupported operand type(s) for &: 'list' and 'tuple'
+& [1] {1: 2} -> TypeError | unsupported operand type(s) for &: 'list' and 'dict'
+& [1] {1} -> TypeError | unsupported operand type(s) for &: 'list' and 'set'
+& [1] True -> TypeError | unsupported operand type(s) for &: 'list' and 'bool'
+& [1] 1180591620717411303424 -> TypeError
+& (1,) 1 -> TypeError | unsupported operand type(s) for &: 'tuple' and 'int'
+& (1,) 1.5 -> TypeError | unsupported operand type(s) for &: 'tuple' and 'float'
+& (1,) s -> TypeError | unsupported operand type(s) for &: 'tuple' and 'str'
+& (1,) None -> TypeError | unsupported operand type(s) for &: 'tuple' and 'NoneType'
+& (1,) [1] -> TypeError | unsupported operand type(s) for &: 'tuple' and 'list'
+& (1,) (1,) -> TypeError | unsupported operand type(s) for &: 'tuple' and 'tuple'
+& (1,) {1: 2} -> TypeError | unsupported operand type(s) for &: 'tuple' and 'dict'
+& (1,) {1} -> TypeError | unsupported operand type(s) for &: 'tuple' and 'set'
+& (1,) True -> TypeError | unsupported operand type(s) for &: 'tuple' and 'bool'
+& (1,) 1180591620717411303424 -> TypeError
+& {1: 2} 1 -> TypeError | unsupported operand type(s) for &: 'dict' and 'int'
+& {1: 2} 1.5 -> TypeError | unsupported operand type(s) for &: 'dict' and 'float'
+& {1: 2} s -> TypeError | unsupported operand type(s) for &: 'dict' and 'str'
+& {1: 2} None -> TypeError | unsupported operand type(s) for &: 'dict' and 'NoneType'
+& {1: 2} [1] -> TypeError | unsupported operand type(s) for &: 'dict' and 'list'
+& {1: 2} (1,) -> TypeError | unsupported operand type(s) for &: 'dict' and 'tuple'
+& {1: 2} {1: 2} -> TypeError | unsupported operand type(s) for &: 'dict' and 'dict'
+& {1: 2} {1} -> TypeError | unsupported operand type(s) for &: 'dict' and 'set'
+& {1: 2} True -> TypeError | unsupported operand type(s) for &: 'dict' and 'bool'
+& {1: 2} 1180591620717411303424 -> TypeError
+& {1} 1 -> TypeError | unsupported operand type(s) for &: 'set' and 'int'
+& {1} 1.5 -> TypeError | unsupported operand type(s) for &: 'set' and 'float'
+& {1} s -> TypeError | unsupported operand type(s) for &: 'set' and 'str'
+& {1} None -> TypeError | unsupported operand type(s) for &: 'set' and 'NoneType'
+& {1} [1] -> TypeError | unsupported operand type(s) for &: 'set' and 'list'
+& {1} (1,) -> TypeError | unsupported operand type(s) for &: 'set' and 'tuple'
+& {1} {1: 2} -> TypeError | unsupported operand type(s) for &: 'set' and 'dict'
+& {1} {1} -> {1}
+& {1} True -> TypeError | unsupported operand type(s) for &: 'set' and 'bool'
+& {1} 1180591620717411303424 -> TypeError
+& True 1 -> 1
+& True 1.5 -> TypeError | unsupported operand type(s) for &: 'bool' and 'float'
+& True s -> TypeError | unsupported operand type(s) for &: 'bool' and 'str'
+& True None -> TypeError | unsupported operand type(s) for &: 'bool' and 'NoneType'
+& True [1] -> TypeError | unsupported operand type(s) for &: 'bool' and 'list'
+& True (1,) -> TypeError | unsupported operand type(s) for &: 'bool' and 'tuple'
+& True {1: 2} -> TypeError | unsupported operand type(s) for &: 'bool' and 'dict'
+& True {1} -> TypeError | unsupported operand type(s) for &: 'bool' and 'set'
+& True True -> True
+& True 1180591620717411303424 -> 0
+& 1180591620717411303424 1 -> 0
+& 1180591620717411303424 1.5 -> TypeError | unsupported operand type(s) for &: 'int' and 'float'
+& 1180591620717411303424 s -> TypeError | unsupported operand type(s) for &: 'int' and 'str'
+& 1180591620717411303424 None -> TypeError | unsupported operand type(s) for &: 'int' and 'NoneType'
+& 1180591620717411303424 [1] -> TypeError | unsupported operand type(s) for &: 'int' and 'list'
+& 1180591620717411303424 (1,) -> TypeError | unsupported operand type(s) for &: 'int' and 'tuple'
+& 1180591620717411303424 {1: 2} -> TypeError | unsupported operand type(s) for &: 'int' and 'dict'
+& 1180591620717411303424 {1} -> TypeError | unsupported operand type(s) for &: 'int' and 'set'
+& 1180591620717411303424 True -> 0
+& 1180591620717411303424 1180591620717411303424 -> 1180591620717411303424
+in 1 1 -> TypeError | argument of type 'int' is not a container or iterable
+in 1 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in 1 s -> TypeError | 'in <string>' requires string as left operand, not int
+in 1 None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in 1 [1] -> True
+in 1 (1,) -> True
+in 1 {1: 2} -> True
+in 1 {1} -> True
+in 1 True -> TypeError | argument of type 'bool' is not a container or iterable
+in 1 1180591620717411303424 -> TypeError
+in 1.5 1 -> TypeError | argument of type 'int' is not a container or iterable
+in 1.5 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in 1.5 s -> TypeError | 'in <string>' requires string as left operand, not float
+in 1.5 None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in 1.5 [1] -> False
+in 1.5 (1,) -> False
+in 1.5 {1: 2} -> False
+in 1.5 {1} -> False
+in 1.5 True -> TypeError | argument of type 'bool' is not a container or iterable
+in 1.5 1180591620717411303424 -> TypeError
+in s 1 -> TypeError | argument of type 'int' is not a container or iterable
+in s 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in s s -> True
+in s None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in s [1] -> False
+in s (1,) -> False
+in s {1: 2} -> False
+in s {1} -> False
+in s True -> TypeError | argument of type 'bool' is not a container or iterable
+in s 1180591620717411303424 -> TypeError
+in None 1 -> TypeError | argument of type 'int' is not a container or iterable
+in None 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in None s -> TypeError | 'in <string>' requires string as left operand, not NoneType
+in None None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in None [1] -> False
+in None (1,) -> False
+in None {1: 2} -> False
+in None {1} -> False
+in None True -> TypeError | argument of type 'bool' is not a container or iterable
+in None 1180591620717411303424 -> TypeError
+in [1] 1 -> TypeError | argument of type 'int' is not a container or iterable
+in [1] 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in [1] s -> TypeError | 'in <string>' requires string as left operand, not list
+in [1] None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in [1] [1] -> False
+in [1] (1,) -> False
+in [1] {1: 2} -> TypeError
+in [1] {1} -> TypeError
+in [1] True -> TypeError | argument of type 'bool' is not a container or iterable
+in [1] 1180591620717411303424 -> TypeError
+in (1,) 1 -> TypeError | argument of type 'int' is not a container or iterable
+in (1,) 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in (1,) s -> TypeError | 'in <string>' requires string as left operand, not tuple
+in (1,) None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in (1,) [1] -> False
+in (1,) (1,) -> False
+in (1,) {1: 2} -> False
+in (1,) {1} -> False
+in (1,) True -> TypeError | argument of type 'bool' is not a container or iterable
+in (1,) 1180591620717411303424 -> TypeError
+in {1: 2} 1 -> TypeError | argument of type 'int' is not a container or iterable
+in {1: 2} 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in {1: 2} s -> TypeError | 'in <string>' requires string as left operand, not dict
+in {1: 2} None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in {1: 2} [1] -> False
+in {1: 2} (1,) -> False
+in {1: 2} {1: 2} -> TypeError
+in {1: 2} {1} -> TypeError
+in {1: 2} True -> TypeError | argument of type 'bool' is not a container or iterable
+in {1: 2} 1180591620717411303424 -> TypeError
+in {1} 1 -> TypeError | argument of type 'int' is not a container or iterable
+in {1} 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in {1} s -> TypeError | 'in <string>' requires string as left operand, not set
+in {1} None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in {1} [1] -> False
+in {1} (1,) -> False
+in {1} {1: 2} -> TypeError
+in {1} {1} -> False
+in {1} True -> TypeError | argument of type 'bool' is not a container or iterable
+in {1} 1180591620717411303424 -> TypeError
+in True 1 -> TypeError | argument of type 'int' is not a container or iterable
+in True 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in True s -> TypeError | 'in <string>' requires string as left operand, not bool
+in True None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in True [1] -> True
+in True (1,) -> True
+in True {1: 2} -> True
+in True {1} -> True
+in True True -> TypeError | argument of type 'bool' is not a container or iterable
+in True 1180591620717411303424 -> TypeError
+in 1180591620717411303424 1 -> TypeError | argument of type 'int' is not a container or iterable
+in 1180591620717411303424 1.5 -> TypeError | argument of type 'float' is not a container or iterable
+in 1180591620717411303424 s -> TypeError | 'in <string>' requires string as left operand, not int
+in 1180591620717411303424 None -> TypeError | argument of type 'NoneType' is not a container or iterable
+in 1180591620717411303424 [1] -> False
+in 1180591620717411303424 (1,) -> False
+in 1180591620717411303424 {1: 2} -> False
+in 1180591620717411303424 {1} -> False
+in 1180591620717411303424 True -> TypeError | argument of type 'bool' is not a container or iterable
+in 1180591620717411303424 1180591620717411303424 -> TypeError
+[] 1 1 -> TypeError | 'int' object is not subscriptable
+[] 1 1.5 -> TypeError | 'int' object is not subscriptable
+[] 1 s -> TypeError | 'int' object is not subscriptable
+[] 1 None -> TypeError | 'int' object is not subscriptable
+[] 1 [1] -> TypeError | 'int' object is not subscriptable
+[] 1 (1,) -> TypeError | 'int' object is not subscriptable
+[] 1 {1: 2} -> TypeError | 'int' object is not subscriptable
+[] 1 {1} -> TypeError | 'int' object is not subscriptable
+[] 1 True -> TypeError | 'int' object is not subscriptable
+[] 1 1180591620717411303424 -> TypeError
+[] 1.5 1 -> TypeError | 'float' object is not subscriptable
+[] 1.5 1.5 -> TypeError | 'float' object is not subscriptable
+[] 1.5 s -> TypeError | 'float' object is not subscriptable
+[] 1.5 None -> TypeError | 'float' object is not subscriptable
+[] 1.5 [1] -> TypeError | 'float' object is not subscriptable
+[] 1.5 (1,) -> TypeError | 'float' object is not subscriptable
+[] 1.5 {1: 2} -> TypeError | 'float' object is not subscriptable
+[] 1.5 {1} -> TypeError | 'float' object is not subscriptable
+[] 1.5 True -> TypeError | 'float' object is not subscriptable
+[] 1.5 1180591620717411303424 -> TypeError
+[] s 1 -> IndexError | string index out of range
+[] s 1.5 -> TypeError | string indices must be integers, not 'float'
+[] s s -> TypeError | string indices must be integers, not 'str'
+[] s None -> TypeError | string indices must be integers, not 'NoneType'
+[] s [1] -> TypeError | string indices must be integers, not 'list'
+[] s (1,) -> TypeError | string indices must be integers, not 'tuple'
+[] s {1: 2} -> TypeError | string indices must be integers, not 'dict'
+[] s {1} -> TypeError | string indices must be integers, not 'set'
+[] s True -> IndexError | string index out of range
+[] s 1180591620717411303424 -> IndexError
+[] None 1 -> TypeError | 'NoneType' object is not subscriptable
+[] None 1.5 -> TypeError | 'NoneType' object is not subscriptable
+[] None s -> TypeError | 'NoneType' object is not subscriptable
+[] None None -> TypeError | 'NoneType' object is not subscriptable
+[] None [1] -> TypeError | 'NoneType' object is not subscriptable
+[] None (1,) -> TypeError | 'NoneType' object is not subscriptable
+[] None {1: 2} -> TypeError | 'NoneType' object is not subscriptable
+[] None {1} -> TypeError | 'NoneType' object is not subscriptable
+[] None True -> TypeError | 'NoneType' object is not subscriptable
+[] None 1180591620717411303424 -> TypeError
+[] [1] 1 -> IndexError | list index out of range
+[] [1] 1.5 -> TypeError | list indices must be integers or slices, not float
+[] [1] s -> TypeError | list indices must be integers or slices, not str
+[] [1] None -> TypeError | list indices must be integers or slices, not NoneType
+[] [1] [1] -> TypeError | list indices must be integers or slices, not list
+[] [1] (1,) -> TypeError | list indices must be integers or slices, not tuple
+[] [1] {1: 2} -> TypeError | list indices must be integers or slices, not dict
+[] [1] {1} -> TypeError | list indices must be integers or slices, not set
+[] [1] True -> IndexError | list index out of range
+[] [1] 1180591620717411303424 -> IndexError
+[] (1,) 1 -> IndexError | tuple index out of range
+[] (1,) 1.5 -> TypeError | tuple indices must be integers or slices, not float
+[] (1,) s -> TypeError | tuple indices must be integers or slices, not str
+[] (1,) None -> TypeError | tuple indices must be integers or slices, not NoneType
+[] (1,) [1] -> TypeError | tuple indices must be integers or slices, not list
+[] (1,) (1,) -> TypeError | tuple indices must be integers or slices, not tuple
+[] (1,) {1: 2} -> TypeError | tuple indices must be integers or slices, not dict
+[] (1,) {1} -> TypeError | tuple indices must be integers or slices, not set
+[] (1,) True -> IndexError | tuple index out of range
+[] (1,) 1180591620717411303424 -> IndexError
+[] {1: 2} 1 -> 2
+[] {1: 2} 1.5 -> KeyError | 1.5
+[] {1: 2} s -> KeyError | 's'
+[] {1: 2} None -> KeyError | None
+[] {1: 2} [1] -> TypeError
+[] {1: 2} (1,) -> KeyError | (1,)
+[] {1: 2} {1: 2} -> TypeError
+[] {1: 2} {1} -> TypeError
+[] {1: 2} True -> 2
+[] {1: 2} 1180591620717411303424 -> KeyError
+[] {1} 1 -> TypeError | 'set' object is not subscriptable
+[] {1} 1.5 -> TypeError | 'set' object is not subscriptable
+[] {1} s -> TypeError | 'set' object is not subscriptable
+[] {1} None -> TypeError | 'set' object is not subscriptable
+[] {1} [1] -> TypeError | 'set' object is not subscriptable
+[] {1} (1,) -> TypeError | 'set' object is not subscriptable
+[] {1} {1: 2} -> TypeError | 'set' object is not subscriptable
+[] {1} {1} -> TypeError | 'set' object is not subscriptable
+[] {1} True -> TypeError | 'set' object is not subscriptable
+[] {1} 1180591620717411303424 -> TypeError
+[] True 1 -> TypeError | 'bool' object is not subscriptable
+[] True 1.5 -> TypeError | 'bool' object is not subscriptable
+[] True s -> TypeError | 'bool' object is not subscriptable
+[] True None -> TypeError | 'bool' object is not subscriptable
+[] True [1] -> TypeError | 'bool' object is not subscriptable
+[] True (1,) -> TypeError | 'bool' object is not subscriptable
+[] True {1: 2} -> TypeError | 'bool' object is not subscriptable
+[] True {1} -> TypeError | 'bool' object is not subscriptable
+[] True True -> TypeError | 'bool' object is not subscriptable
+[] True 1180591620717411303424 -> TypeError
+[] 1180591620717411303424 1 -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 1.5 -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 s -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 None -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 [1] -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 (1,) -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 {1: 2} -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 {1} -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 True -> TypeError | 'int' object is not subscriptable
+[] 1180591620717411303424 1180591620717411303424 -> TypeError
+< 1 1 -> False
+< 1 1.5 -> True
+< 1 s -> TypeError | '<' not supported between instances of 'int' and 'str'
+< 1 None -> TypeError | '<' not supported between instances of 'int' and 'NoneType'
+< 1 [1] -> TypeError | '<' not supported between instances of 'int' and 'list'
+< 1 (1,) -> TypeError | '<' not supported between instances of 'int' and 'tuple'
+< 1 {1: 2} -> TypeError | '<' not supported between instances of 'int' and 'dict'
+< 1 {1} -> TypeError | '<' not supported between instances of 'int' and 'set'
+< 1 True -> False
+< 1 1180591620717411303424 -> True
+< 1.5 1 -> False
+< 1.5 1.5 -> False
+< 1.5 s -> TypeError | '<' not supported between instances of 'float' and 'str'
+< 1.5 None -> TypeError | '<' not supported between instances of 'float' and 'NoneType'
+< 1.5 [1] -> TypeError | '<' not supported between instances of 'float' and 'list'
+< 1.5 (1,) -> TypeError | '<' not supported between instances of 'float' and 'tuple'
+< 1.5 {1: 2} -> TypeError | '<' not supported between instances of 'float' and 'dict'
+< 1.5 {1} -> TypeError | '<' not supported between instances of 'float' and 'set'
+< 1.5 True -> False
+< 1.5 1180591620717411303424 -> True
+< s 1 -> TypeError | '<' not supported between instances of 'str' and 'int'
+< s 1.5 -> TypeError | '<' not supported between instances of 'str' and 'float'
+< s s -> False
+< s None -> TypeError | '<' not supported between instances of 'str' and 'NoneType'
+< s [1] -> TypeError | '<' not supported between instances of 'str' and 'list'
+< s (1,) -> TypeError | '<' not supported between instances of 'str' and 'tuple'
+< s {1: 2} -> TypeError | '<' not supported between instances of 'str' and 'dict'
+< s {1} -> TypeError | '<' not supported between instances of 'str' and 'set'
+< s True -> TypeError | '<' not supported between instances of 'str' and 'bool'
+< s 1180591620717411303424 -> TypeError
+< None 1 -> TypeError | '<' not supported between instances of 'NoneType' and 'int'
+< None 1.5 -> TypeError | '<' not supported between instances of 'NoneType' and 'float'
+< None s -> TypeError | '<' not supported between instances of 'NoneType' and 'str'
+< None None -> TypeError | '<' not supported between instances of 'NoneType' and 'NoneType'
+< None [1] -> TypeError | '<' not supported between instances of 'NoneType' and 'list'
+< None (1,) -> TypeError | '<' not supported between instances of 'NoneType' and 'tuple'
+< None {1: 2} -> TypeError | '<' not supported between instances of 'NoneType' and 'dict'
+< None {1} -> TypeError | '<' not supported between instances of 'NoneType' and 'set'
+< None True -> TypeError | '<' not supported between instances of 'NoneType' and 'bool'
+< None 1180591620717411303424 -> TypeError
+< [1] 1 -> TypeError | '<' not supported between instances of 'list' and 'int'
+< [1] 1.5 -> TypeError | '<' not supported between instances of 'list' and 'float'
+< [1] s -> TypeError | '<' not supported between instances of 'list' and 'str'
+< [1] None -> TypeError | '<' not supported between instances of 'list' and 'NoneType'
+< [1] [1] -> False
+< [1] (1,) -> TypeError | '<' not supported between instances of 'list' and 'tuple'
+< [1] {1: 2} -> TypeError | '<' not supported between instances of 'list' and 'dict'
+< [1] {1} -> TypeError | '<' not supported between instances of 'list' and 'set'
+< [1] True -> TypeError | '<' not supported between instances of 'list' and 'bool'
+< [1] 1180591620717411303424 -> TypeError
+< (1,) 1 -> TypeError | '<' not supported between instances of 'tuple' and 'int'
+< (1,) 1.5 -> TypeError | '<' not supported between instances of 'tuple' and 'float'
+< (1,) s -> TypeError | '<' not supported between instances of 'tuple' and 'str'
+< (1,) None -> TypeError | '<' not supported between instances of 'tuple' and 'NoneType'
+< (1,) [1] -> TypeError | '<' not supported between instances of 'tuple' and 'list'
+< (1,) (1,) -> False
+< (1,) {1: 2} -> TypeError | '<' not supported between instances of 'tuple' and 'dict'
+< (1,) {1} -> TypeError | '<' not supported between instances of 'tuple' and 'set'
+< (1,) True -> TypeError | '<' not supported between instances of 'tuple' and 'bool'
+< (1,) 1180591620717411303424 -> TypeError
+< {1: 2} 1 -> TypeError | '<' not supported between instances of 'dict' and 'int'
+< {1: 2} 1.5 -> TypeError | '<' not supported between instances of 'dict' and 'float'
+< {1: 2} s -> TypeError | '<' not supported between instances of 'dict' and 'str'
+< {1: 2} None -> TypeError | '<' not supported between instances of 'dict' and 'NoneType'
+< {1: 2} [1] -> TypeError | '<' not supported between instances of 'dict' and 'list'
+< {1: 2} (1,) -> TypeError | '<' not supported between instances of 'dict' and 'tuple'
+< {1: 2} {1: 2} -> TypeError | '<' not supported between instances of 'dict' and 'dict'
+< {1: 2} {1} -> TypeError | '<' not supported between instances of 'dict' and 'set'
+< {1: 2} True -> TypeError | '<' not supported between instances of 'dict' and 'bool'
+< {1: 2} 1180591620717411303424 -> TypeError
+< {1} 1 -> TypeError | '<' not supported between instances of 'set' and 'int'
+< {1} 1.5 -> TypeError | '<' not supported between instances of 'set' and 'float'
+< {1} s -> TypeError | '<' not supported between instances of 'set' and 'str'
+< {1} None -> TypeError | '<' not supported between instances of 'set' and 'NoneType'
+< {1} [1] -> TypeError | '<' not supported between instances of 'set' and 'list'
+< {1} (1,) -> TypeError | '<' not supported between instances of 'set' and 'tuple'
+< {1} {1: 2} -> TypeError | '<' not supported between instances of 'set' and 'dict'
+< {1} {1} -> False
+< {1} True -> TypeError | '<' not supported between instances of 'set' and 'bool'
+< {1} 1180591620717411303424 -> TypeError
+< True 1 -> False
+< True 1.5 -> True
+< True s -> TypeError | '<' not supported between instances of 'bool' and 'str'
+< True None -> TypeError | '<' not supported between instances of 'bool' and 'NoneType'
+< True [1] -> TypeError | '<' not supported between instances of 'bool' and 'list'
+< True (1,) -> TypeError | '<' not supported between instances of 'bool' and 'tuple'
+< True {1: 2} -> TypeError | '<' not supported between instances of 'bool' and 'dict'
+< True {1} -> TypeError | '<' not supported between instances of 'bool' and 'set'
+< True True -> False
+< True 1180591620717411303424 -> True
+< 1180591620717411303424 1 -> False
+< 1180591620717411303424 1.5 -> False
+< 1180591620717411303424 s -> TypeError | '<' not supported between instances of 'int' and 'str'
+< 1180591620717411303424 None -> TypeError | '<' not supported between instances of 'int' and 'NoneType'
+< 1180591620717411303424 [1] -> TypeError | '<' not supported between instances of 'int' and 'list'
+< 1180591620717411303424 (1,) -> TypeError | '<' not supported between instances of 'int' and 'tuple'
+< 1180591620717411303424 {1: 2} -> TypeError | '<' not supported between instances of 'int' and 'dict'
+< 1180591620717411303424 {1} -> TypeError | '<' not supported between instances of 'int' and 'set'
+< 1180591620717411303424 True -> False
+< 1180591620717411303424 1180591620717411303424 -> False
+>= 1 1 -> True
+>= 1 1.5 -> False
+>= 1 s -> TypeError | '>=' not supported between instances of 'int' and 'str'
+>= 1 None -> TypeError | '>=' not supported between instances of 'int' and 'NoneType'
+>= 1 [1] -> TypeError | '>=' not supported between instances of 'int' and 'list'
+>= 1 (1,) -> TypeError | '>=' not supported between instances of 'int' and 'tuple'
+>= 1 {1: 2} -> TypeError | '>=' not supported between instances of 'int' and 'dict'
+>= 1 {1} -> TypeError | '>=' not supported between instances of 'int' and 'set'
+>= 1 True -> True
+>= 1 1180591620717411303424 -> False
+>= 1.5 1 -> True
+>= 1.5 1.5 -> True
+>= 1.5 s -> TypeError | '>=' not supported between instances of 'float' and 'str'
+>= 1.5 None -> TypeError | '>=' not supported between instances of 'float' and 'NoneType'
+>= 1.5 [1] -> TypeError | '>=' not supported between instances of 'float' and 'list'
+>= 1.5 (1,) -> TypeError | '>=' not supported between instances of 'float' and 'tuple'
+>= 1.5 {1: 2} -> TypeError | '>=' not supported between instances of 'float' and 'dict'
+>= 1.5 {1} -> TypeError | '>=' not supported between instances of 'float' and 'set'
+>= 1.5 True -> True
+>= 1.5 1180591620717411303424 -> False
+>= s 1 -> TypeError | '>=' not supported between instances of 'str' and 'int'
+>= s 1.5 -> TypeError | '>=' not supported between instances of 'str' and 'float'
+>= s s -> True
+>= s None -> TypeError | '>=' not supported between instances of 'str' and 'NoneType'
+>= s [1] -> TypeError | '>=' not supported between instances of 'str' and 'list'
+>= s (1,) -> TypeError | '>=' not supported between instances of 'str' and 'tuple'
+>= s {1: 2} -> TypeError | '>=' not supported between instances of 'str' and 'dict'
+>= s {1} -> TypeError | '>=' not supported between instances of 'str' and 'set'
+>= s True -> TypeError | '>=' not supported between instances of 'str' and 'bool'
+>= s 1180591620717411303424 -> TypeError
+>= None 1 -> TypeError | '>=' not supported between instances of 'NoneType' and 'int'
+>= None 1.5 -> TypeError | '>=' not supported between instances of 'NoneType' and 'float'
+>= None s -> TypeError | '>=' not supported between instances of 'NoneType' and 'str'
+>= None None -> TypeError | '>=' not supported between instances of 'NoneType' and 'NoneType'
+>= None [1] -> TypeError | '>=' not supported between instances of 'NoneType' and 'list'
+>= None (1,) -> TypeError | '>=' not supported between instances of 'NoneType' and 'tuple'
+>= None {1: 2} -> TypeError | '>=' not supported between instances of 'NoneType' and 'dict'
+>= None {1} -> TypeError | '>=' not supported between instances of 'NoneType' and 'set'
+>= None True -> TypeError | '>=' not supported between instances of 'NoneType' and 'bool'
+>= None 1180591620717411303424 -> TypeError
+>= [1] 1 -> TypeError | '>=' not supported between instances of 'list' and 'int'
+>= [1] 1.5 -> TypeError | '>=' not supported between instances of 'list' and 'float'
+>= [1] s -> TypeError | '>=' not supported between instances of 'list' and 'str'
+>= [1] None -> TypeError | '>=' not supported between instances of 'list' and 'NoneType'
+>= [1] [1] -> True
+>= [1] (1,) -> TypeError | '>=' not supported between instances of 'list' and 'tuple'
+>= [1] {1: 2} -> TypeError | '>=' not supported between instances of 'list' and 'dict'
+>= [1] {1} -> TypeError | '>=' not supported between instances of 'list' and 'set'
+>= [1] True -> TypeError | '>=' not supported between instances of 'list' and 'bool'
+>= [1] 1180591620717411303424 -> TypeError
+>= (1,) 1 -> TypeError | '>=' not supported between instances of 'tuple' and 'int'
+>= (1,) 1.5 -> TypeError | '>=' not supported between instances of 'tuple' and 'float'
+>= (1,) s -> TypeError | '>=' not supported between instances of 'tuple' and 'str'
+>= (1,) None -> TypeError | '>=' not supported between instances of 'tuple' and 'NoneType'
+>= (1,) [1] -> TypeError | '>=' not supported between instances of 'tuple' and 'list'
+>= (1,) (1,) -> True
+>= (1,) {1: 2} -> TypeError | '>=' not supported between instances of 'tuple' and 'dict'
+>= (1,) {1} -> TypeError | '>=' not supported between instances of 'tuple' and 'set'
+>= (1,) True -> TypeError | '>=' not supported between instances of 'tuple' and 'bool'
+>= (1,) 1180591620717411303424 -> TypeError
+>= {1: 2} 1 -> TypeError | '>=' not supported between instances of 'dict' and 'int'
+>= {1: 2} 1.5 -> TypeError | '>=' not supported between instances of 'dict' and 'float'
+>= {1: 2} s -> TypeError | '>=' not supported between instances of 'dict' and 'str'
+>= {1: 2} None -> TypeError | '>=' not supported between instances of 'dict' and 'NoneType'
+>= {1: 2} [1] -> TypeError | '>=' not supported between instances of 'dict' and 'list'
+>= {1: 2} (1,) -> TypeError | '>=' not supported between instances of 'dict' and 'tuple'
+>= {1: 2} {1: 2} -> TypeError | '>=' not supported between instances of 'dict' and 'dict'
+>= {1: 2} {1} -> TypeError | '>=' not supported between instances of 'dict' and 'set'
+>= {1: 2} True -> TypeError | '>=' not supported between instances of 'dict' and 'bool'
+>= {1: 2} 1180591620717411303424 -> TypeError
+>= {1} 1 -> TypeError | '>=' not supported between instances of 'set' and 'int'
+>= {1} 1.5 -> TypeError | '>=' not supported between instances of 'set' and 'float'
+>= {1} s -> TypeError | '>=' not supported between instances of 'set' and 'str'
+>= {1} None -> TypeError | '>=' not supported between instances of 'set' and 'NoneType'
+>= {1} [1] -> TypeError | '>=' not supported between instances of 'set' and 'list'
+>= {1} (1,) -> TypeError | '>=' not supported between instances of 'set' and 'tuple'
+>= {1} {1: 2} -> TypeError | '>=' not supported between instances of 'set' and 'dict'
+>= {1} {1} -> True
+>= {1} True -> TypeError | '>=' not supported between instances of 'set' and 'bool'
+>= {1} 1180591620717411303424 -> TypeError
+>= True 1 -> True
+>= True 1.5 -> False
+>= True s -> TypeError | '>=' not supported between instances of 'bool' and 'str'
+>= True None -> TypeError | '>=' not supported between instances of 'bool' and 'NoneType'
+>= True [1] -> TypeError | '>=' not supported between instances of 'bool' and 'list'
+>= True (1,) -> TypeError | '>=' not supported between instances of 'bool' and 'tuple'
+>= True {1: 2} -> TypeError | '>=' not supported between instances of 'bool' and 'dict'
+>= True {1} -> TypeError | '>=' not supported between instances of 'bool' and 'set'
+>= True True -> True
+>= True 1180591620717411303424 -> False
+>= 1180591620717411303424 1 -> True
+>= 1180591620717411303424 1.5 -> True
+>= 1180591620717411303424 s -> TypeError | '>=' not supported between instances of 'int' and 'str'
+>= 1180591620717411303424 None -> TypeError | '>=' not supported between instances of 'int' and 'NoneType'
+>= 1180591620717411303424 [1] -> TypeError | '>=' not supported between instances of 'int' and 'list'
+>= 1180591620717411303424 (1,) -> TypeError | '>=' not supported between instances of 'int' and 'tuple'
+>= 1180591620717411303424 {1: 2} -> TypeError | '>=' not supported between instances of 'int' and 'dict'
+>= 1180591620717411303424 {1} -> TypeError | '>=' not supported between instances of 'int' and 'set'
+>= 1180591620717411303424 True -> True
+>= 1180591620717411303424 1180591620717411303424 -> True

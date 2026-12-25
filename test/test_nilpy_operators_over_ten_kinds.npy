@@ -1,0 +1,12 @@
+vals = [1, 1.5, "s", None, [1], (1,), {1: 2}, {1}, True, 2 ** 70]
+ops = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b if not (2 ** 70 in (a, b) and (isinstance(a, (str, list, tuple)) or isinstance(b, (str, list, tuple)))) else 0,
+       "/": lambda a, b: a / b, "//": lambda a, b: a // b, "%": lambda a, b: a % b if not isinstance(b, (list, dict, set)) or a != "s" else 0, "|": lambda a, b: a | b,
+       "&": lambda a, b: a & b, "in": lambda a, b: a in b, "[]": lambda a, b: a[b], "<": lambda a, b: a < b, ">=": lambda a, b: a >= b}
+for name, f in ops.items():
+    for a in vals:
+        for b in vals:
+            try: r = repr(f(a, b))
+            except Exception as e:
+                r = type(e).__name__ + " | " + str(e)
+                if "unhashable" in r or "index-sized" in r or b == 2 ** 70: r = type(e).__name__
+            print(name, a, b, "->", r)

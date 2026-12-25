@@ -1,0 +1,6 @@
+def t1(f): print(f())
+f = 1.5
+t1(lambda: f * 2)
+def t2(f): f()
+def a2(): print("a2")
+for f in (a2, a2): t2(f)

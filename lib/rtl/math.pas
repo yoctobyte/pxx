@@ -2695,6 +2695,8 @@ begin
   Result := r;
 end;
 
+function DdOf(x: Double): TDd; forward;
+
 function Power(base, exponent: Double): Double;
 { base^exponent over the double-double kernel, with IEEE's pow() edge cases.
 
@@ -2780,6 +2782,30 @@ begin
     end;
     neg := yodd;
     ax := -base;
+  end;
+  { A small whole exponent by repeated squaring in double-double: 10 ** -5 is
+    the double nearest to 0.00001 this way, and was the one below it by way of
+    the logarithm. Only where no step leaves the range of normal numbers. }
+  if yint and (ay <= 256.0) then
+  begin
+    k := Integer((DdRawBits(ax) shr 52) and $7FF) - 1023;
+    if k < 0 then k := -k;
+    if (k + 1) * ay < 900.0 then
+    begin
+      k := Integer(Trunc(ay));
+      p := DdOf(ax);
+      w := DdOf(1.0);
+      while True do
+      begin
+        if (k and 1) <> 0 then w := DdMul(w, p);
+        k := k shr 1;
+        if k = 0 then Break;
+        p := DdMul(p, p);
+      end;
+      if exponent < 0.0 then w := DdDiv(DdOf(1.0), w);
+      if neg then Result := -w.Hi else Result := w.Hi;
+      Exit;
+    end;
   end;
   { The log must carry MORE than a double, because y*log(x) is multiplied by the
     exponent before exp() sees it: an error in log(x) is amplified by |y|, and

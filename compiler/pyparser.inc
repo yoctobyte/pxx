@@ -4267,6 +4267,9 @@ end;
 function PyMakeInvert(n: Integer): Integer;
 var litNode: Integer;
 begin
+  { text, a float, a container: a TypeError, not the complement of its address }
+  if PyIsStrBaseTk(IntToTypeKind(ASTTk[n])) or (IntToTypeKind(ASTTk[n]) in [tyDouble, tySingle, tyClass]) then
+    n := PyForceVariant(n);
   if IntToTypeKind(ASTTk[n]) = tyVariant then
   begin
     { a variant may hold a user object with __invert__ -- see pyvar_invert }
@@ -4523,6 +4526,13 @@ begin
   else
     node := PyBitDunder('__rshift__', left, right);
   if node >= 0 then begin Result := node; Exit; end;
+  { {1: 2} | [1], 5 << "a": the run time words the TypeError }
+  if PyRecIsPylibOwnClass(ResolveNodeRec(left)) or PyRecIsPylibOwnClass(ResolveNodeRec(right)) or
+     PyIsStrBaseTk(IntToTypeKind(ASTTk[left])) or PyIsStrBaseTk(IntToTypeKind(ASTTk[right])) then
+  begin
+    left := PyForceVariant(left);
+    right := PyForceVariant(right);
+  end;
   PyBitGuard(left); PyBitGuard(right);
   { a VARIANT operand dispatches at run time (PyBitVariantCall): an object in
     a variant reaches its dunder, a set or dict its own operator, an int the
@@ -4989,7 +4999,14 @@ begin
         bug-n-a-builtin-subclass-subscript-operator-skips-the-override }
       ovrIn := PyRecOverridesDunder(ResolveNodeRec(right), '__contains__');
       rTk := IntToTypeKind(ASTTk[right]);
-      if (rTk = tyString) or (rTk = tyAnsiString) then
+      if ((rTk = tyString) or (rTk = tyAnsiString)) and
+         not (PyIsStrBaseTk(IntToTypeKind(ASTTk[left])) or (IntToTypeKind(ASTTk[left]) = tyChar)) then
+      begin
+        { 1 in "abc" is a TypeError }
+        left := PyForceVariant(left);
+        node := FindProc('pystr_contains_v');
+      end
+      else if (rTk = tyString) or (rTk = tyAnsiString) then
         node := FindProc('pystr_contains')
       else if rTk = tyVariant then
         { container type known only at run time (a dict/list slot value) —
@@ -5036,12 +5053,9 @@ begin
             compile and run its handler), not the compile-time Error() a
             first attempt used here -- that aborted the whole compilation
             instead. }
-          node := FindProc('PyNotContainerError');
-          if node < 0 then Error('Nil Python: pylib (PyNotContainerError) not loaded');
-          right := AllocNode(AN_CALL);
-          ASTIVal[right] := node;
+          right := PyClassErrCallNode('PyNotContainerError', ucCi);
+          if right < 0 then Error('Nil Python: pylib (PyNotContainerError) not loaded');
           ASTTk[right] := Ord(tyBoolean);
-          ASTLeft[right] := -1;
           dunderBuilt := True;
         end;
       end
@@ -14651,7 +14665,7 @@ begin
   begin
     { a value of unknown type is asked at run time: a generator or a dict in it
       was read as a list }
-    if IntToTypeKind(ASTTk[ASTLeft[ASTRight[argHead]]]) = tyVariant then
+    if IntToTypeKind(ASTTk[ASTLeft[ASTRight[argHead]]]) in [tyVariant, tyInteger, tyInt64, tyBoolean, tyDouble] then
       ASTLeft[ASTRight[argHead]] := PyCallProc1('pyjoin_arg', ASTLeft[ASTRight[argHead]])
     else
     begin
@@ -14899,6 +14913,8 @@ begin
   if PyIsStrBaseTk(IntToTypeKind(ASTTk[n])) then begin Result := True; Exit; end;
   { a variant may hold a container — subscript dispatches at run time }
   if IntToTypeKind(ASTTk[n]) = tyVariant then begin Result := True; Exit; end;
+  { a number: PyMakeSuffixIndex has the run time raise }
+  if PyNoSubscriptTk(IntToTypeKind(ASTTk[n])) then begin Result := True; Exit; end;
   if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
   rec := ResolveNodeRec(n);
   if rec < REC_UCLASS_BASE then Exit;
@@ -17495,11 +17511,35 @@ begin
             (PyAugBinTok(Tokens[i + 1].Kind) = tkEOF);
 end;
 
+function PyNoSubscriptTk(tk: TTypeKind): Boolean;
+{ a number: nothing can be read out of it with [] }
+begin
+  Result := (tk <> tyChar) and (tk <> tyVariant) and
+            (PyIntKind(tk) or TypeIsPromoInt(tk) or TypeIsFloat(tk) or (tk = tyBoolean));
+end;
+
+function PyBracketStored(i: Integer): Boolean;
+{ Is the subscript whose [ is token i the target of an assignment? }
+var d: Integer;
+begin
+  d := 0;
+  while i < TokCount - 1 do
+  begin
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if Tokens[i].Kind in [tkNewline, tkEOF] then Break;
+    Inc(i);
+    if d = 0 then begin Result := Tokens[i].Kind = tkAssign; Exit; end;
+  end;
+  Result := False;
+end;
+
 function PyMakeSuffixIndex(baseNode, idxNode: Integer): Integer;
 var rec, listCi, dictCi, procIdx, a0, a1, notIntN: Integer;
 begin
   if PyKeyMaybeSlice(idxNode) then
     if PyIsBuiltinSeq(baseNode) then baseNode := PyForceVariant(baseNode);
+  if PyNoSubscriptTk(IntToTypeKind(ASTTk[baseNode])) then baseNode := PyForceVariant(baseNode);
   { An object index with no `__index__` on a SEQUENCE raises TypeError. The
     raiser stands in for the index EXPRESSION rather than replacing the whole
     subscript, so both this path and the named-receiver one in pasparser_*.inc use
@@ -21005,7 +21045,7 @@ end;
   '(' (a parse error today — there is no other legitimate reading). CurTok is
   the '('; arbitrary arity, unlike PyCallMeth1/2's fixed 0/1/2 args. }
 function PyMakeCallDunder(baseNode: Integer): Integer;
-var ci, mmi, notCallablePi, hoistTail: Integer;
+var ci, mmi, hoistTail: Integer;
     ownRecv: Boolean;
 begin
   Result := baseNode;
@@ -21026,12 +21066,9 @@ begin
       if not Eat(tkComma) then Break;
     end;
     Expect(tkRParen, ')');
-    notCallablePi := FindProc('PyNotCallableError');
-    if notCallablePi < 0 then Error('Nil Python: pylib (PyNotCallableError) not loaded');
-    Result := AllocNode(AN_CALL);
-    ASTIVal[Result] := notCallablePi;
+    Result := PyClassErrCallNode('PyNotCallableError', ci - REC_UCLASS_BASE);
+    if Result < 0 then Error('Nil Python: pylib (PyNotCallableError) not loaded');
     ASTTk[Result] := Ord(tyInteger);
-    ASTLeft[Result] := -1;
     Exit;
   end;
   { A CONSTRUCTION or fresh result as the callee -- `V(k)('z')` -- is the
@@ -33420,10 +33457,8 @@ begin
         PyParseBoolExpr;
         { a str spreads as its characters, like every other iterable }
         CurASTNode := PyIterArgAsList(CurASTNode);
-        if IntToTypeKind(ASTTk[CurASTNode]) = tyVariant then
-          CurASTNode := PyCallProc1('pystar_as_list', CurASTNode);
         if IntToTypeKind(ASTTk[CurASTNode]) <> tyClass then
-          Error('Nil Python: print(*x) needs a list; got a value of another type');
+          CurASTNode := PyCallProc1('pystar_as_list', PyForceVariant(CurASTNode));
         starProc := FindProc('pyprint_star');
         if starProc < 0 then Error('Nil Python: pylib (pyprint_star) not loaded');
         starArg := AllocNode(AN_ARG);
@@ -38452,8 +38487,8 @@ begin
   { range(obj): the integer its __index__ answers, not its address }
   if IntToTypeKind(ASTTk[n]) = tyClass then PyUnboxToMachineInt := PyIndexCoerce(n);
   if IntToTypeKind(ASTTk[n]) <> tyVariant then Exit;
-  if PyAnyIndexDunder then idx := FindProc('pyvar_to_index')
-  else idx := FindProc('pyvar_to_int');
+  if PyAnyIndexDunder then idx := FindProc('pyvar_as_index')
+  else idx := FindProc('pyvar_as_int');
   if idx < 0 then Exit;            { pylib not loaded — leave the old behaviour }
   argSeq := AllocNode(AN_ARG);
   ASTLeft[argSeq] := n;
@@ -39328,6 +39363,7 @@ begin
       class fields, and now every inferred local via PyNoteLocalType); this
       AllocVar bypasses that choke point, so it has to say so itself
       (bug-nilpy-for-range-loop-counter-is-32-bit-and-never-terminates). }
+    if symIdx < 0 then symIdx := PyAllocWidenedModuleVar(name);
     if symIdx < 0 then symIdx := AllocVar(name, tyInt64);
     { The loop runs on a HIDDEN counter and the user's variable is assigned from
       it at the top of each body iteration. Making the user's variable BE the
@@ -42562,8 +42598,8 @@ begin
     if Result < 0 then Error('Nil Python: pylib (TPyList.count) not loaded');
     Exit;
   end;
-  pi := FindProc('pylen_v');
-  if pi < 0 then Error('Nil Python: pylib (pylen_v) not loaded');
+  pi := FindProc('pyunpack_len');
+  if pi < 0 then Error('Nil Python: pylib (pyunpack_len) not loaded');
   a1 := AllocNode(AN_ARG); ASTLeft[a1] := baseNode; ASTRight[a1] := -1;
   Result := AllocNode(AN_CALL);
   ASTIVal[Result] := pi;
@@ -42917,6 +42953,9 @@ begin
       unpFromIter := True;
     end;
   end;
+  { a, b = 5: the run time words the TypeError }
+  if (nValues = 1) and ((nTargets > 1) or tupleTarget) then
+    if PyNoSubscriptTk(IntToTypeKind(ASTTk[vals[0]])) then vals[0] := PyForceVariant(vals[0]);
   for i := 0 to nValues - 1 do
   begin
     tk := ASTTk[vals[i]];
@@ -44619,6 +44658,17 @@ begin
         Result := delBase;
         Exit;
       end;
+    end;
+    if (ASTKind[delBase] = AN_CALL) and (ASTIVal[delBase] >= 0) and
+       (ASTIVal[delBase] = FindProc('pystr_charat')) then
+    begin
+      { a str has no items to delete: a TypeError when it runs }
+      ASTLeft[ASTLeft[delBase]] := PyForceVariant(ASTLeft[ASTLeft[delBase]]);
+      ASTLeft[ASTRight[ASTLeft[delBase]]] := PyForceVariant(ASTLeft[ASTRight[ASTLeft[delBase]]]);
+      ASTIVal[delBase] := FindProc('pyvar_delitem');
+      ASTTk[delBase] := Ord(tyVariant);
+      Result := delBase;
+      Exit;
     end;
     if (symIdx < 0) or (ASTKind[delBase] <> AN_CALL) or
        (ASTIVal[delBase] <> UMthProc_[symIdx]) then
@@ -46863,6 +46913,19 @@ begin
         PyNoteAugmentedGlobal(i);
         PyNoteNumericStore(i, MainProgramTokCount);
       end;
+      { `with open(p) as f:`: what f is, only the real parse knows }
+      if (i > PyScanLo) and (Tokens[i].Kind = tkIdent) and
+         ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
+         (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and TokenCaseEqual(i, 'with') then
+      begin
+        bodyIx := i + 1;
+        while (bodyIx < MainProgramTokCount - 1) and (Tokens[bodyIx].Kind <> tkNewline) do
+        begin
+          if (Tokens[bodyIx].Kind = tkIdent) and (Tokens[bodyIx + 1].Kind = tkIdent) and
+             TokenCaseEqual(bodyIx, 'as') then PyNoteUnkBinding(GetTokenStr(bodyIx + 1));
+          Inc(bodyIx);
+        end;
+      end;
       if Tokens[i].Kind = tkIndent then
       begin
         Inc(depth);
@@ -47230,7 +47293,8 @@ begin
         i := tupEnd;          { the '=' — the RHS is deliberately not parsed }
         continue;
       end
-      else if (depth = 0) and
+      { in a block too: a loop under an `if` binds the same module name }
+      else if ((depth = 0) or ((depth <= 255) and not blockIsDef[depth])) and
               ((Tokens[i].Kind = tkFor) or
                ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'for'))) and
               { a STATEMENT BOUNDARY, exactly like the bare-assignment match
@@ -47389,7 +47453,8 @@ begin
                  (LowerCase(GetTokenStr(forJ)) = 'reversed')) and
                 (PyProgSym(GetTokenStr(forJ)) < 0) then   { not a user def of that name }
           forElemTk := tyVariant;
-        if forElemTk <> tyUnknown then PyNoteLocalType(forName, forElemTk, REC_NONE);
+        if forElemTk <> tyUnknown then PyNoteLocalType(forName, forElemTk, REC_NONE)
+        else PyNoteUnkBinding(forName);      { bound to something else as well: any kind }
         { ...and REGISTER the target in the scratch table, as the block-binding
           arm does for its names: noting a type puts it in the widening table
           but makes no symbol, so a LATER module statement's trial parse --
@@ -54648,8 +54713,8 @@ begin
   prevK := Tokens[k - 1].Kind;
   prevS := '';
   if prevK = tkIdent then prevS := GetTokenStr(k - 1);
-  if (prevS = 'as') or (prevS = 'global') or (prevS = 'nonlocal') or
-     (prevK in [tkFor, tkFunction, tkClass]) then
+  if (prevS = 'as') or (prevS = 'global') or (prevS = 'nonlocal') or PyTokIsFor(k - 1) or
+     (prevK in [tkFunction, tkClass]) then
     Result := True
   else if (prevK in [tkNewline, tkIndent, tkDedent, tkSemicolon]) or (k = lo) then
     Result := not (Tokens[k + 1].Kind in [tkLParen, tkDot, tkLBrack])
@@ -54660,7 +54725,7 @@ begin
     cs := k - 1;
     while (cs > lo) and (Tokens[cs].Kind = tkComma) and (Tokens[cs - 1].Kind = tkIdent) do
       cs := cs - 2;
-    Result := Tokens[cs].Kind in [tkNewline, tkIndent, tkDedent, tkFor];
+    Result := (Tokens[cs].Kind in [tkNewline, tkIndent, tkDedent]) or PyTokIsFor(cs);
   end;
 end;
 
@@ -65505,7 +65570,7 @@ begin
         rather than by two paths happening to match — which is the failure this
         function's own header already records twice for other cases.
         bug-nilpy-subscript-of-a-call-result-ignores-the-index }
-      if PyReadMaybeSlice(node, TokPos - 1) then
+      if PyReadMaybeSlice(node, TokPos - 1) or PyNoSubscriptTk(tk) then
       begin
         node := PyForceVariant(node);
         tk := tyVariant;
@@ -67226,6 +67291,12 @@ begin
           node := PyForceVariant(node);
           tk := tyVariant; recName := REC_NONE;
         end;
+      { 5[0], and "ab"[0] = "x": a TypeError when it runs }
+      if PyNoSubscriptTk(tk) or (PyIsStrBaseTk(tk) and PyBracketStored(TokPos - 1)) then
+      begin
+        node := PyForceVariant(node);
+        tk := tyVariant; recName := REC_NONE;
+      end;
       if (tk = tyVariant) then
       begin
         keyTup := PySliceInKeyTuple(TokPos - 1);
@@ -71846,13 +71917,10 @@ begin
             { the argument's own setup still runs, as it did before this parse
               was parked — only its VALUE is unused }
             PyHoistMerge(lenSavedHoist, lenTrialHoist);
-            prevTok := FindProc('PyNotContainerError');
-            if prevTok < 0 then Error('Nil Python: pylib (PyNotContainerError) not loaded');
             Expect(tkRParen, ')');
-            atDflt := AllocNode(AN_CALL);
-            ASTIVal[atDflt] := prevTok;
+            atDflt := PyClassErrCallNode('PyNoLenError', atRecv - REC_UCLASS_BASE);
+            if atDflt < 0 then Error('Nil Python: pylib (PyNoLenError) not loaded');
             ASTTk[atDflt] := Ord(tyInt64);
-            ASTLeft[atDflt] := -1;
             CurASTNode := atDflt; LastExprTk := tyInt64;
             Exit;
           end;
@@ -75285,7 +75353,7 @@ begin
             NilPy character. feature-nilpy-text-string-kind }
           idx := FindProc('pychr_s');
           if idx < 0 then Error('Nil Python: pylib (pychr_s) not loaded');
-          argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
+          argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := PyUnboxToMachineInt(CurASTNode);
           node := AllocNode(AN_CALL); ASTIVal[node] := idx;
           ASTTk[node] := Ord(tyAnsiString); ASTLeft[node] := argSeq;
           CurASTNode := node; LastExprTk := tyAnsiString;

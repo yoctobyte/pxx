@@ -1,0 +1,57 @@
+import dataclasses
+from collections import defaultdict, deque
+from typing import Dict, List
+n = 0
+def ids():
+    global n
+    n += 1
+    return n
+@dataclasses.dataclass(order=True)
+class T:
+    pri: int
+    name: str = dataclasses.field(compare=False)
+    id: int = dataclasses.field(default_factory=ids)
+    m: Dict[str, int] = dataclasses.field(default_factory=lambda: {"a": 1})
+    q: deque = dataclasses.field(default_factory=deque)
+    dd: dict = dataclasses.field(default_factory=lambda: defaultdict(list))
+def f(n):
+    ids = 5
+    return T(n, "z")
+print(f(3), T(1, "a") < T(2, "b"), T(4, "c").id, n)
+print(sorted([T(3, "x"), T(1, "y")])[0].name)
+from dataclasses import dataclass, field
+q = 3
+@dataclass
+class Word2:
+    name: str
+    x: int = field(default_factory=lambda: (print(Word2.c), 1)[1])
+    c = 5
+def f2():
+    w = Word2("a")
+    return w.x
+print("s"); print(f2())
+from dataclasses import dataclass, field, asdict, replace, fields
+def mk(): return [1, 2]
+@dataclass
+class A3:
+    a: int
+    c: list = field(default_factory=mk)
+    k: tuple = field(default_factory=lambda: (1, 2))
+x = A3(1)
+print(x)
+from dataclasses import dataclass, field
+from itertools import count as _count
+from typing import ClassVar
+@dataclass
+class Word5:
+    name: str
+    xt_id: int = field(default_factory=lambda: (print("LAM", Word5._xt_counter is None), next(Word5._xt_counter))[1])
+    _xt_counter: ClassVar = None
+Word5._xt_counter = _count(1)
+class T5:
+    def __init__(self, target): self.target = target
+def f(t):
+    target = t.target
+    w = Word5(name=target.name + "(does>)")
+    return w.xt_id
+a = Word5("a"); print(a.xt_id, f(T5(a)), Word5._xt_counter is None)

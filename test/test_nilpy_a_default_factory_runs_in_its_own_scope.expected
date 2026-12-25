@@ -1,0 +1,9 @@
+T(pri=3, name='z', id=1, m={'a': 1}, q=deque([]), dd=defaultdict(<class 'list'>, {})) True 4 4
+y
+s
+5
+1
+A3(a=1, c=[1, 2], k=(1, 2))
+LAM False
+LAM False
+1 2 False
