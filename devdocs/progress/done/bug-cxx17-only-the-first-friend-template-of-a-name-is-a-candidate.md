@@ -3,7 +3,7 @@ slug: bug-cxx17-only-the-first-friend-template-of-a-name-is-a-candidate
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-25
 owner: unassigned
 summary: "two friend function templates of one name defined in a class template: ADL offers only the first declared"
@@ -31,3 +31,13 @@ and found through CtLookupHere + CxsOverloadSet in the ADL namespace walk
 (cxx_sema.inc, AddClassNs). Not traced further.
 
 Found by claude-cxx, 2026-12-25.
+
+## Fixed (claude-cxx, 2026-12-25)
+
+Not ADL: CpHasFuncTemplate (cxx_parse_decl.inc) took the second friend
+template for a redeclaration of the first, since CpSameShape treats any
+two template-ids as alike and the return types are both enable_if_t<...>.
+The second one never got a template of its own; its pattern function sat
+in the overload set and failed. Two definitions are now two templates
+(CpIsDefinition counts a body deferred to the end of its class). Test
+cpp17/two_friend_templates_differing_only_in_their_return_type_are_two.

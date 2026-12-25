@@ -1844,6 +1844,16 @@ begin
   end;
 end;
 
+{ is d defined: its body parsed, or waiting at the end of its class }
+function CpIsDefinition(d: Integer): Boolean;
+var i: Integer;
+begin
+  Result := CtDBody[d] >= 0;
+  if Result then Exit;
+  for i := CpDeferN - 1 downto 0 do
+    if CpDeferDecl[i] = d then begin Result := True; Exit; end;
+end;
+
 function CpHasFuncTemplate(sc: Integer; const name: AnsiString; ent, params: Integer): Boolean;
 var k: Integer;
 begin
@@ -1858,7 +1868,12 @@ begin
       function) }
     if (CtDKind[k] = cdkTemplate) and (CtDPattern[k] >= 0) and (CtDKind[CtDPattern[k]] = cdkFunc) and
        (CtListLen(CtDTParams[k]) = CtListLen(params)) and
-       CpSameShape(CtDType[CtDPattern[k]], CtDType[ent], 0) then
+       CpSameShape(CtDType[CtDPattern[k]], CtDType[ent], 0) and
+       { two definitions are two templates (one defined twice is
+         ill-formed): hidden friends `friend enable_if_t<!is_signed_v<U>,
+         int> neg (const Q &)` and the same with is_signed_v were one,
+         template-ids comparing alike, and only the first was a candidate }
+       not (CpIsDefinition(CtDPattern[k]) and CpIsDefinition(ent)) then
     begin
       Result := True;
       Exit;
