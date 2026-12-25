@@ -67,6 +67,20 @@ begin
   InitTarget := node;
 end;
 
+function RecParamGoesByAddress(rec: Integer): Boolean;
+{ Is a by-value record parameter passed as the address of the caller's copy?
+  The reasons are at the body path's use of this. }
+begin
+  RecParamGoesByAddress := (RecSize(rec) > 8) or RecordHasManagedFields(rec) or
+    ((rec >= REC_UCLASS_BASE) and UClsIsInterface[rec - REC_UCLASS_BASE]);
+end;
+
+function ParamGoesByAddress(tk: TTypeKind; rec: Integer; isArr: Boolean): Boolean;
+{ the same asked of a header's parameter }
+begin
+  ParamGoesByAddress := (tk = tyRecord) and (not isArr) and RecParamGoesByAddress(rec);
+end;
+
 procedure CompilePendingLocalInits;
 { Emit the recorded routine-local typed-const initializers as assignments, at the
   current code position (the routine prologue, after managed-local zero-init and
@@ -3112,7 +3126,10 @@ begin
         for i := 0 to nparams-1 do
         begin
           Procs[procIdx].Params[i].IsArray := parr[i];
-          Procs[procIdx].Params[i].IsRef := pbyref[i];
+          { a record that travels by address says so from its header on: a call
+            above the body handed `nil` or a method pointer over as a value.
+            bug-p-a-call-above-the-body-passes-a-method-pointer-by-value }
+          Procs[procIdx].Params[i].IsRef := pbyref[i] or ParamGoesByAddress(ptypes[i], ptypesRec[i], parr[i]);
           { THE DURABLE PARAM ROW (copy 2 of 3 -- canonical note is at the body
             path's copy; search that phrase). Persist the param metadata the
             call-site lowering reads, so a call made BEFORE the body is parsed
@@ -3801,10 +3818,7 @@ begin
         already by-ref there, but 8 bytes on 32-bit. The defect is not: a record
         that is <=8 bytes on x86-64 too (a lone dynarray or string field)
         corrupts identically. Measured on x86-64, arm32, aarch64 and riscv32. }
-      if (ptypes[i] = tyRecord) and
-         ((RecSize(ptypesRec[i]) > 8) or
-          RecordHasManagedFields(ptypesRec[i]) or
-          ((ptypesRec[i] >= REC_UCLASS_BASE) and UClsIsInterface[ptypesRec[i] - REC_UCLASS_BASE])) then
+      if (ptypes[i] = tyRecord) and RecParamGoesByAddress(ptypesRec[i]) then
       begin
         Syms[idx].IsRef := True;
         Procs[procIdx].Params[i].IsRef := True;

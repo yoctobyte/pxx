@@ -103,6 +103,7 @@ function TokCharsAppend(const s: AnsiString): Integer; forward;   { real body in
 function ParamOpenArrayRec(procIdx, argNo: Integer): Integer; forward;   { real body in pasparser_lval.inc }
 function NodeArrElemDynDepth(node: Integer): Integer; forward;   { ditto }
 function NodeIsOneRecord(node: Integer): Boolean; forward;   { real body in pasparser_call.inc }
+function ParamGoesByAddress(tk: TTypeKind; rec: Integer; isArr: Boolean): Boolean; forward;   { real body in pasparser_proc.inc }
 function RowNeedsWrap(tk: TTypeKind; rec: Integer): Boolean; forward;   { real body in pasparser_decl.inc }
 function ArgKindOf(node: Integer): TTypeKind; forward;   { real body in pasparser_lval.inc }
 function NodeDynElemRowLen(node: Integer): Integer; forward;

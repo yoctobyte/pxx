@@ -21164,6 +21164,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_record_constants_with_arrays_at_any_depth26 | diff test/test_record_constants_with_arrays_at_any_depth.expected -
 	./$(COMPILER) test/test_routine_local_record_constants_with_array_fields.pas $(TESTTMP)/test_routine_local_record_constants_with_array_fields26 > /dev/null
 	$(TESTTMP)/test_routine_local_record_constants_with_array_fields26 | diff test/test_routine_local_record_constants_with_array_fields.expected -
+	./$(COMPILER) test/test_a_call_above_the_body_passes_records_by_address.pas $(TESTTMP)/test_a_call_above_the_body_passes_records_by_address26 > /dev/null
+	$(TESTTMP)/test_a_call_above_the_body_passes_records_by_address26 | diff test/test_a_call_above_the_body_passes_records_by_address.expected -
+	./$(COMPILER) test/test_interface_and_abstract_methods_take_method_pointers.pas $(TESTTMP)/test_interface_and_abstract_methods_take_method_pointers26 > /dev/null
+	$(TESTTMP)/test_interface_and_abstract_methods_take_method_pointers26 | diff test/test_interface_and_abstract_methods_take_method_pointers.expected -
+	./$(COMPILER) test/test_a_nested_routine_takes_a_method_pointer_by_value.pas $(TESTTMP)/test_a_nested_routine_takes_a_method_pointer_by_value26 > /dev/null
+	$(TESTTMP)/test_a_nested_routine_takes_a_method_pointer_by_value26 | diff test/test_a_nested_routine_takes_a_method_pointer_by_value.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

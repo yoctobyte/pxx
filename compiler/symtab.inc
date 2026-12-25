@@ -12629,6 +12629,15 @@ begin
   else ParamPtrElemOf := Ord(LastTypePointerElemTk);
 end;
 
+function ParamByRefDiffers(pi, j: Integer; declByRef: Boolean): Boolean;
+{ Header against header: a by-value record that merely TRAVELS by address
+  (IsRef without ExplicitByRef) was written like any other value parameter. }
+begin
+  ParamByRefDiffers := (Procs[pi].Params[j].IsRef <> declByRef) and
+    not ((not declByRef) and (Procs[pi].Params[j].TypeKind = tyRecord) and
+         (j < MAX_PROC_PARAMS) and (not ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + j]));
+end;
+
 function FindProcOverload(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean): Integer;
 var i, j: Integer; match: Boolean;
 begin
@@ -12643,7 +12652,7 @@ begin
         begin
           if (Procs[i].Params[j].TypeKind <> ptypes[j]) or
              (Procs[i].Params[j].IsArray <> parr[j]) or
-             (Procs[i].Params[j].IsRef <> pbyref[j]) then
+             ParamByRefDiffers(i, j, pbyref[j]) then
             match := False;
         end;
         if match then
@@ -12760,7 +12769,7 @@ begin
         begin
           if (Procs[i].Params[j].TypeKind <> ptypes[j]) or
              (Procs[i].Params[j].IsArray <> parr[j]) or
-             (Procs[i].Params[j].IsRef <> pbyref[j]) then
+             ParamByRefDiffers(i, j, pbyref[j]) then
             match := False;
           if ((ptypes[j] = tyRecord) or (ptypes[j] = tyClass)) and
              (j < MAX_PROC_PARAMS) and

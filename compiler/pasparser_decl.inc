@@ -6505,7 +6505,7 @@ begin
   end;
   for i := 0 to nP - 1 do
   begin
-    Procs[mpi].Params[i].IsRef := pRef[i];
+    Procs[mpi].Params[i].IsRef := pRef[i] or ParamGoesByAddress(pt[i], ptRec[i], rmArr[i]);
     if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := rmArr[i] and (rmDynA[i] < 0);
     Procs[mpi].Params[i].IsArray := rmArr[i];
     { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
@@ -8099,7 +8099,7 @@ begin
       begin
         if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
         Procs[mpi].Params[i].IsArray := mPArr[i];
-        Procs[mpi].Params[i].IsRef := mPByRef[i];
+        Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
         { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
       `var`/`out`/`const` from a parameter the >8-byte record ABI promoted to
       by-ref on its own. NONE of the four parameter parsers in this file wrote
@@ -9085,7 +9085,7 @@ begin
             if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
             { `out Obj` takes any argument; without this it was a Pointer }
             if i < MAX_PROC_PARAMS then ProcParamUntyped[mpi * MAX_PROC_PARAMS + i] := mPUntyped[i];
-            Procs[mpi].Params[i].IsArray := mPArr[i]; Procs[mpi].Params[i].IsRef := mPByRef[i];
+            Procs[mpi].Params[i].IsArray := mPArr[i]; Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
             { ...and ProcParamExplicitByRef: see the note in ParseRecordMethodDecl.
               THIS arm and the `virtual; abstract` one are two of the three
               declarations that no implementation header ever repairs, so they
@@ -10080,7 +10080,7 @@ begin
                 end;
                 if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
                 Procs[mpi].Params[i].IsArray := mPArr[i];
-                Procs[mpi].Params[i].IsRef := mPByRef[i];
+                Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
                 { ...and ProcParamExplicitByRef: see the note in
                   ParseRecordMethodDecl. A method WITH an implementation header
                   had this repaired by ParseSubroutine; `virtual; abstract` has
