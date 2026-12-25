@@ -20288,6 +20288,9 @@ begin
     if UClsIsRecord[ci] then Continue;
     fi := FindUField(ci, fname);
     if fi < 0 then Continue;
+    { an exception's msg is asked at run time: SyntaxError has its own }
+    if (fname = 'msg') and (PyLibBaseExceptionCi >= 0) and
+       (fi = FindUField(PyLibBaseExceptionCi, 'msg')) then Continue;
     if n < PY_MAX_FIELD_CANDIDATES then
     begin
       cands[n] := ci;

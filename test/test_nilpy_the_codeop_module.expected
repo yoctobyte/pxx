@@ -1,0 +1,56 @@
+'x=1' False
+'if x:' True
+'if x:\n  y' True
+'if x:\n  y\n' False
+'(1,' True
+'"""a' True
+'x = = 1' 'invalid syntax' SyntaxError <input>
+'' False
+'# c' False
+'a b' 'invalid syntax' SyntaxError <input>
+'def f():\n  return 1\n\n' False
+'1 +' 'invalid syntax' SyntaxError <input>
+'x\\' True
+'for' 'invalid syntax' SyntaxError <input>
+'"abc' 'unterminated string literal (detected at line 1)' SyntaxError <input>
+'try:\n  1\nexcept' "expected ':'" SyntaxError <input>
+'class A:\n x=1\n' False
+'  x' 'unexpected indent' IndentationError <input>
+'@d' True
+'f(' True
+'}' "unmatched '}'" SyntaxError <input>
+'try:\n  1' True
+'try:\n  1\n' True
+'try:\n 1\n\n' True
+'if x:\n' True
+'if x:\n\n' True
+'x=1\ny=2' 'multiple statements found while compiling a single statement' SyntaxError <input>
+'x=1\n' False
+'x=1\n\n' False
+'if x: y' True
+'if x: y\n' False
+'(1,\n' True
+'@d\n' True
+'def f():\n  return 1\n' False
+'def f():\n  return 1' True
+'x=1;y=2' False
+'1;2' False
+'a\\\n' True
+'if x:\n  y\nz' 'invalid syntax' SyntaxError <input>
+'if x:\n  y\nelse:' True
+'if x:\n  y\nelse:\n  z' True
+'f("""' True
+'for x in y:\n  if z:\n    1\n' False
+'class A: pass' True
+'with a:' True
+'while 1:\n\n\n' True
+2
+5
+'a'
+0
+1
+2
+2
+6
+True False
+my.py 1

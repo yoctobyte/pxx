@@ -7893,6 +7893,11 @@ var cls: PClassRTTI; fi: PFieldInfo; a, old: Pointer; k, t: Int64; ok: Boolean;
 begin
   Result := False;
   if obj = nil then Exit;
+  if (name = 'msg') and (TObject(obj) is SyntaxError) then
+  begin
+    SyntaxError(obj).__prop_set_msg(val);
+    Exit(True);
+  end;
   cls := GetInstanceRTTI(obj);
   if cls = nil then Exit;
   fi := PyFindFieldCI(cls, name);
@@ -7950,6 +7955,13 @@ function PyDeclaredAttrGet(obj: Pointer; const name: AnsiString;
   bug-nilpy-a-bare-attribute-on-a-call-result-is-refused }
 var cls: PClassRTTI; fi: PFieldInfo; a: Pointer; k: Int64;
 begin
+  { the field of this name is the root's, which str() prints }
+  if (name = 'msg') and (TObject(obj) is SyntaxError) then
+  begin
+    found := True;
+    Result := SyntaxError(obj).__prop_get_msg;
+    Exit;
+  end;
   { `z.real` / `z.imag` on a complex, answered at RUN time on purpose. The
     Python names cannot BE the pylib field names — `real` lexes as a type token
     in the Pascal lexer, so pylib cannot name its own field that — and mapping
@@ -22922,22 +22934,19 @@ begin
   else Result := ExceptionBase(Self).msg;
 end;
 
+procedure PySyntaxErrorText(e: SyntaxError); forward;
+
 procedure SyntaxError.__prop_set_msg(const v: Variant);
 begin
   PyBare := v;
+  PySyntaxErrorText(Self);
 end;
 
-procedure PySyntaxErrorArgs(e: SyntaxError; t: TPyList);
-var w: TPyList; s, f: AnsiString; i: Integer;
+{ What str() answers: the text, and where. }
+procedure PySyntaxErrorText(e: SyntaxError);
+var s, f: AnsiString; i: Integer;
 begin
-  if (pyvartag(t.at(1)) <> 7) or not (TObject(pyvarobj(t.at(1))) is TPyList) then Exit;
-  w := TPyList(pyvarobj(t.at(1)));
-  if w.count < 4 then
-    raise TypeError.Create('function takes at least 4 arguments (' + pystr_of(Int64(w.count)) + ' given)');
-  e.PyBare := t.at(0);
-  e.filename := w.at(0); e.lineno := w.at(1); e.offset := w.at(2); e.text := w.at(3);
-  if w.count >= 6 then begin e.end_lineno := w.at(4); e.end_offset := w.at(5); end;
-  s := pyexc_msgstr(t.at(0));
+  s := pyexc_msgstr(e.PyBare);
   f := '';
   if pyvartag(e.filename) <> 0 then
   begin
@@ -22950,6 +22959,19 @@ begin
   else if f <> '' then s := s + ' (' + f + ')'
   else if pyvartag(e.lineno) <> 0 then s := s + ' (line ' + pyexc_msgstr(e.lineno) + ')';
   ExceptionBase(e).msg := s;
+end;
+
+procedure PySyntaxErrorArgs(e: SyntaxError; t: TPyList);
+var w: TPyList;
+begin
+  if (pyvartag(t.at(1)) <> 7) or not (TObject(pyvarobj(t.at(1))) is TPyList) then Exit;
+  w := TPyList(pyvarobj(t.at(1)));
+  if w.count < 4 then
+    raise TypeError.Create('function takes at least 4 arguments (' + pystr_of(Int64(w.count)) + ' given)');
+  e.PyBare := t.at(0);
+  e.filename := w.at(0); e.lineno := w.at(1); e.offset := w.at(2); e.text := w.at(3);
+  if w.count >= 6 then begin e.end_lineno := w.at(4); e.end_offset := w.at(5); end;
+  PySyntaxErrorText(e);
 end;
 
 function pyexc_setargs(e: TObject; t: TPyList): TObject;

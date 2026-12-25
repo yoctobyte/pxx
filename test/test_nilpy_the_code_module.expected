@@ -1,0 +1,32 @@
+{'a': 1} <console> []
+2
+a+1 False
+def f(x): True
+  return x*2 True
+ False
+8
+f(4) False
+1/0 False
+b b False
+for i in range(2): True
+  print(i) True
+0
+1
+ False
+f( True
+6
+3) False
+exit 3
+['__builtins__', 'a', 'f', 'i']
+P '>>> '
+P '>>> '
+2
+P '>>> '
+P '... '
+P '... '
+y
+P '>>> '
+P '>>> '
+P '>>> '
+1
+P '>>> '

@@ -299,7 +299,7 @@ substitution, so a build that passes with it contains no stand-in code.
 The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
 
 - **Build for Linux (probed on x86-64; not checked on the ESP32 here):** `argparse`, `array`, `binascii`, `bisect`,
-  `calendar`, `codecs`, `collections.abc`, `colorsys`, `copy`, `framebuf`,
+  `calendar`, `code`, `codecs`, `codeop`, `collections.abc`, `colorsys`, `copy`, `framebuf`,
   `gc`, `hashlib`, `heapq`, `micropython`, `mmap`, `queue`, `shutil`, `six`,
   `six.moves`, `socket`, `sqlite3`, `string`, `struct`, `time`,
   `tkinter.font`, `urequests`, `urllib.error`, `urllib.parse`,

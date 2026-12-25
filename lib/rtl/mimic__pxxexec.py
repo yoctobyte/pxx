@@ -800,6 +800,21 @@ def _all_true(conds: list, fr: XFrame) -> bool:
 # -- nodes: statements -----------------------------------------------------
 
 
+class XShow(XNode):
+    """An expression statement typed at a prompt."""
+
+    def __init__(self, value: Any):
+        self.value: Any = value
+
+    def ex(self, fr: XFrame) -> int:
+        node: XNode = self.value
+        v: Any = node.ev(fr)
+        if v is not None:
+            print(repr(v))
+            BUILTINS["_"] = v
+        return NORMAL
+
+
 class XBlock(XNode):
     def __init__(self, items: list):
         self.items: list = items
@@ -2969,6 +2984,7 @@ class XParser:
         self.names: list = names    # every XName, to settle once all is read
         self.loops: int = 0
         self.saw_yield: bool = False
+        self.shows: bool = False    # an expression statement prints its value
 
     def step(self):
         self.at = self.at + 1
@@ -3919,6 +3935,8 @@ class XParser:
                 raise self.fail("exec: except* is not supported")
             what: Any = None
             target: Any = None
+            if self.tok.kind == "nl":
+                raise self.fail("expected ':'")
             if not self.is_op(":"):
                 what = self.expr()
                 if self.is_op(","):
@@ -4126,7 +4144,9 @@ class XParser:
             return self.yield_part([], False)
         first = self.expr_or_star()
         t = self.tok
-        if t.kind != "o":
+        if t.kind != "o" or t.text == ";":
+            if self.shows and self.scope.kind == "module":
+                return XShow(first)
             return first
         if t.text == "=":
             targets = [self.as_target(first)]
@@ -4246,6 +4266,58 @@ def _parse(src: Any, mode: str) -> Any:
     return tree
 
 
+def _more(p: Any, e: Any) -> bool:
+    """Whether the parse stopped because the source did."""
+    return p.tok.kind == "end" or p.tok.kind == "de" or \
+        (e.msg is not None and e.msg.endswith("was never closed"))
+
+
+def run_command(src: str, filename: str, partial: bool) -> Any:
+    """One statement typed at a prompt. partial: None for the start of one."""
+    if partial and src.endswith("\\") or src.endswith("\\\n"):
+        return None
+    names: list = []
+    try:
+        lx = XLexer(src, 1)
+        p = XParser(lx, False, XScope("module", None), names)
+    except SyntaxError as e:
+        if partial and (e.msg.startswith("unterminated triple") or
+                        e.msg.endswith("was never closed")):
+            return None
+        e.filename = filename
+        raise
+    p.shows = True
+    items: list = []
+    block = False
+    try:
+        while p.tok.kind == "nl":
+            p.step()
+        if p.tok.kind == "in":
+            raise _indent("unexpected indent", p.tok.line)
+        if p.tok.kind != "end":
+            block = p.tok.kind == "k" and p.tok.text in COMPOUND or p.is_op("@")
+            p.statement(items)
+        while p.tok.kind == "nl":
+            p.step()
+        if p.tok.kind != "end":
+            raise _syntax("invalid syntax" if block else
+                          "multiple statements found while compiling a single statement",
+                          p.tok.line)
+        if block and partial and not src.endswith("\n"):
+            return None
+        for node in names:
+            node.settle()
+    except SyntaxError as e:
+        if partial and _more(p, e):
+            return None
+        e.filename = filename
+        raise
+    return XProgram(XBlock(items), "single", filename)
+
+
+COMPOUND = {"if", "while", "for", "try", "with", "def", "class", "async"}
+
+
 def _space(g: Any, l: Any, what: str) -> Any:
     if g is None:
         g = {}
@@ -4304,4 +4376,10 @@ def run_compile(src: Any, filename: Any, mode: Any, flags: Any = 0, dont_inherit
                 optimize: Any = -1) -> Any:
     if mode not in ("exec", "eval", "single"):
         raise ValueError("compile() mode must be 'exec', 'eval' or 'single'")
-    return XProgram(_parse(src, "eval" if mode == "eval" else "exec"), mode, str(filename))
+    if mode == "single":
+        return run_command(src, str(filename), False)
+    try:
+        return XProgram(_parse(src, "eval" if mode == "eval" else "exec"), mode, str(filename))
+    except SyntaxError as e:
+        e.filename = str(filename)
+        raise

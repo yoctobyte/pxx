@@ -1,0 +1,11 @@
+"'(' was never closed" True True True True
+"'(' was never closed" True True
+True True True
+"'(' was never closed" True True True True
+"'(' was never closed" True True
+True True True
+'was never closed' True True True True
+'was never closed' True True
+True True True
+new new (f, line 3) ('abc', ('f', 3, None, None)) new True
+new

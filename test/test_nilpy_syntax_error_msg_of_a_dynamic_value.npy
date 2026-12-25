@@ -1,0 +1,20 @@
+# `e.msg` of a SyntaxError in an untyped parameter read the text str(e) prints
+from typing import Any
+def g(e: Any): print(repr(e.msg), e.msg is not None, e.msg.endswith("d"), e.msg.endswith("never closed"), e.msg.endswith("was never closed"))
+def h(e: SyntaxError): print(repr(e.msg), e.msg.endswith("d"), e.msg.endswith("was never closed"))
+def more(p: Any, e: Any) -> bool:
+    return p == 1 or p == 2 or \
+        (e.msg is not None and e.msg.endswith("was never closed"))
+def more2(p: Any, e: Any) -> bool:
+    return p == 1 or p == 2 or (e.msg is not None and e.msg.endswith("was never closed"))
+def more3(p: Any, e: Any) -> bool:
+    return p == 1 or p == 2 or (e.msg is not None and e.msg.endswith("never closed"))
+for e in [SyntaxError("'(' was never closed", ("a", 1, None, None)), SyntaxError("'(' was never closed"), SyntaxError("was never closed")]:
+    g(e); h(e); print(more(3, e), more2(3, e), more3(3, e))
+
+def w(e: Any):
+    e.msg = "new"
+    print(e.msg, str(e), e.args, getattr(e, "msg"), hasattr(e, "msg"))
+x = SyntaxError("abc", ("f", 3, None, None))
+w(x)
+print(x.msg)

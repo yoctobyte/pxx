@@ -1,0 +1,17 @@
+# code: a console driven by push() and by a reading function. Errors go to stderr.
+import code,sys
+c=code.InteractiveConsole({"a":1})
+print(c.locals, c.filename, c.buffer)
+for l in ["a+1","def f(x):","  return x*2","","f(4)","1/0","b b","for i in range(2):","  print(i)","","f(","3)","raise SystemExit(3)"]:
+    try: print(l, c.push(l))
+    except SystemExit as e: print("exit", e.code)
+print(sorted(c.locals))
+it=iter(["x=2","x","if x:","  print('y')","","1/0"])
+def rd(p):
+    print("P",repr(p))
+    try: return next(it)
+    except StopIteration: raise EOFError
+code.interact("hello", rd, {}, "bye")
+it=iter(["1"])
+code.interact(None, rd, {})
+i=code.InteractiveInterpreter()

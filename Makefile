@@ -6818,6 +6818,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b62_6 | diff -u test/test_nilpy_a_callable_object_collects_keywords.expected -
 	./$(COMPILER) test/test_nilpy_syntax_error_and_invert_messages.npy $(TESTTMP)/test_nilpy_b62_7
 	$(TESTTMP)/test_nilpy_b62_7 | diff -u test/test_nilpy_syntax_error_and_invert_messages.expected -
+	./$(COMPILER) test/test_nilpy_the_codeop_module.npy $(TESTTMP)/test_nilpy_b62c_0
+	$(TESTTMP)/test_nilpy_b62c_0 | diff -u test/test_nilpy_the_codeop_module.expected -
+	./$(COMPILER) test/test_nilpy_the_code_module.npy $(TESTTMP)/test_nilpy_b62c_1
+	$(TESTTMP)/test_nilpy_b62c_1 | diff -u test/test_nilpy_the_code_module.expected -
+	./$(COMPILER) test/test_nilpy_syntax_error_msg_of_a_dynamic_value.npy $(TESTTMP)/test_nilpy_b62c_2
+	$(TESTTMP)/test_nilpy_b62c_2 | diff -u test/test_nilpy_syntax_error_msg_of_a_dynamic_value.expected -
 	./$(COMPILER) test/lib_mimic_shutil.npy $(TESTTMP)/lib_mimic_shutil
 	$(TESTTMP)/lib_mimic_shutil | diff -u test/lib_mimic_shutil.expected -
 	./$(COMPILER) test/test_nilpy_a_local_that_outgrows_a_word_as_an_argument.npy $(TESTTMP)/test_nilpy_b34_0
