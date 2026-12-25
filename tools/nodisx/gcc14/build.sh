@@ -61,7 +61,29 @@ sed -i 's|^\( *\)os_include_dir="os/gnu-linux"$|\1os_include_dir="os/generic"|' 
 # per-file CFLAGS-$@, so the switch is a g++ in front of 4.8.5's that appends
 # -O0 -g0 for that one file (the later -O wins).
 mkdir -p "$WORK/wrap"
-printf '#!/bin/sh\ncase " $* " in *insn-opinit.cc*) exec "%s/prefix/bin/g++" "$@" -O0 -g0 ;; esac\nexec "%s/prefix/bin/g++" "$@"\n' "$G48" "$G48" > "$WORK/wrap/g++"
+# insn-recog.cc (~19 GB at -O2 -g in 4.8.5's cc1plus), config/i386's
+# i386-expand.cc (17 GB) and gcc/expr.cc (8.0 GB; 7.5 GB even at -O1, 0.24
+# at -O0) join it (LOWMEM_O0), so one job fits 8 GB; the largest left is
+# insn-emit-7.cc at 6.8 GB (LOWMEM_TIME, seven 2026-12-25;
+# feature-nodisx-gcc-ladder-every-rung-within-8-gb). This gcc 14 only
+# builds gcc 15, which is compiled at its own -O2 either way. A name
+# matches `*NAME.cc*`: gcc/expr, not expr, which would take libcpp's too.
+LOWMEM_O0=${LOWMEM_O0-insn-opinit insn-recog i386-expand gcc/expr}
+{
+  echo '#!/bin/sh'
+  echo 'case " $* " in'
+  for f in $LOWMEM_O0; do echo "  *$f.cc*) exec \"$G48/prefix/bin/g++\" \"\$@\" -O0 -g0 ;;"; done
+  echo 'esac'
+  echo "exec \"$G48/prefix/bin/g++\" \"\$@\""
+} > "$WORK/wrap/g++.real"
+chmod +x "$WORK/wrap/g++.real"
+# LOWMEM_TIME=FILE: every compile's peak memory, one line each (maxrss kB,
+# seconds, arguments), to see which files a memory limit has to cover
+if [ -n "$LOWMEM_TIME" ]; then
+  printf '#!/bin/sh\nexec /usr/bin/time -a -o "%s" -f "%%M %%e %%C" "%s/wrap/g++.real" "$@"\n' "$LOWMEM_TIME" "$WORK" > "$WORK/wrap/g++"
+else
+  cp "$WORK/wrap/g++.real" "$WORK/wrap/g++"
+fi
 chmod +x "$WORK/wrap/g++"
 # the 4.8 compilers first, then pxx's as/ld/ar; nothing of the host's
 # toolchain is needed past this point

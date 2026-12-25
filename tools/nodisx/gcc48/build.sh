@@ -48,9 +48,34 @@ if [ ! -d src/gcc-4.8.5 ]; then
   cd "$WORK"
 fi
 sed -i 's|^      os_include_dir="os/gnu-linux"$|      os_include_dir="os/generic"|' "$WORK/src/gcc-4.8.5/libstdc++-v3/configure.host"
+# LOWMEM_O0: generated files compiled at -O0 -g0, so one job stays within
+# 8 GB (feature-nodisx-gcc-ladder-every-rung-within-8-gb). 4.7.4's cc1plus
+# takes ~11 GB on insn-recog.c and 14 GB on insn-emit.c at -O2 -g, several
+# on insn-output.c (measured with LOWMEM_TIME, seven 2026-12-25). These
+# files only make this compiler a little slower; it builds the next rung and
+# nothing else. gcc's Makefile puts CXXFLAGS after the per-file flags, and
+# the later -O wins. LOWMEM_O0= (empty) builds every file as gcc's defaults.
+LOWMEM_O0=${LOWMEM_O0-insn-recog insn-output insn-opinit insn-emit}
+mkdir -p "$WORK/wrap"
+{
+  echo '#!/bin/sh'
+  echo 'case " $* " in'
+  for f in $LOWMEM_O0; do echo "  *\"/$f.c \"*|*\" $f.c \"*) exec \"$G47/prefix/bin/g++\" \"\$@\" -O0 -g0 ;;"; done
+  echo 'esac'
+  echo "exec \"$G47/prefix/bin/g++\" \"\$@\""
+} > "$WORK/wrap/g++.real"
+chmod +x "$WORK/wrap/g++.real"
+# LOWMEM_TIME=FILE: every compile's peak memory, one line each (maxrss kB,
+# seconds, arguments), to see which files a memory limit has to cover
+if [ -n "$LOWMEM_TIME" ]; then
+  printf '#!/bin/sh\nexec /usr/bin/time -a -o "%s" -f "%%M %%e %%C" "%s/wrap/g++.real" "$@"\n' "$LOWMEM_TIME" "$WORK" > "$WORK/wrap/g++"
+else
+  cp "$WORK/wrap/g++.real" "$WORK/wrap/g++"
+fi
+chmod +x "$WORK/wrap/g++"
 # the 4.7 compilers first, then pxx's as/ld/ar; nothing of the host's
 # toolchain is needed past this point
-export PATH="$G47/pxxbin:$G47/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
+export PATH="$WORK/wrap:$G47/pxxbin:$G47/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
 mkdir -p build prefix
 cd build
 [ -f Makefile ] || CC=gcc CXX=g++ ../src/gcc-4.8.5/configure --prefix="$WORK/prefix" \

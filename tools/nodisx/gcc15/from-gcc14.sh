@@ -55,7 +55,18 @@ CH="$WORK/src/gcc-15.2.0/libstdc++-v3/configure.host"
 sed -i 's|^\( *\)os_include_dir="os/gnu-linux"$|\1os_include_dir="os/generic"|' "$CH"
 ! grep -q 'os_include_dir="os/gnu-linux"' "$CH" || { echo "gcc15: configure.host not patched" >&2; exit 1; }
 # the 14.3 compilers first, then pxx's as/ld/ar
-export PATH="$G47/pxxbin:$G14/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
+# LOWMEM_TIME=FILE: every compile's peak memory, one line each (maxrss kB,
+# seconds, arguments), as gcc48/gcc14 (feature-nodisx-gcc-ladder-every-rung-within-8-gb)
+WRAP=
+if [ -n "$LOWMEM_TIME" ]; then
+  mkdir -p "$WORK/wrap"
+  for c in gcc g++; do
+    printf '#!/bin/sh\nexec /usr/bin/time -a -o "%s" -f "%%M %%e %%C" "%s/prefix/bin/%s" "$@"\n' "$LOWMEM_TIME" "$G14" "$c" > "$WORK/wrap/$c"
+    chmod +x "$WORK/wrap/$c"
+  done
+  WRAP="$WORK/wrap:"
+fi
+export PATH="$WRAP$G47/pxxbin:$G14/prefix/bin:/usr/bin:/bin" AR="$G47/pxxbin/ar" RANLIB="$G47/pxxbin/ranlib"
 mkdir -p build prefix
 cd build
 [ -f Makefile ] || CC=gcc CXX=g++ ../src/gcc-15.2.0/configure --prefix="$WORK/prefix" \
