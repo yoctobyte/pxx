@@ -1274,6 +1274,24 @@ begin
   rowLo := 0;
   rowSpan := 0;
   if node < 0 then Exit;
+  { a call whose result is a fixed array: the type's own bounds
+    bug-p-length-of-a-fixed-array-result-is-garbage }
+  if NodeIsFixedArrayCallResult(node) then
+  begin
+    k := ProcRetArrAi[Integer(ASTIVal[node])];
+    if ArrTypeNDims[k] >= 2 then
+    begin
+      rowLo := ArrTypeDimLo[k * MAX_ARR_DIMS];
+      rowSpan := ArrTypeDimSpan[k * MAX_ARR_DIMS];
+    end
+    else
+    begin
+      rowLo := ArrTypeLo[k];
+      rowSpan := ArrTypeHi[k] - ArrTypeLo[k] + 1;
+    end;
+    Result := rowSpan > 0;
+    Exit;
+  end;
   if ASTKind[node] <> AN_INDEX then Exit;
   k := ASTNDRowSubs[node];
   if k <= 0 then Exit;
@@ -3931,12 +3949,33 @@ function NodePtrElemTkCertain(node: Integer; argTk: TTypeKind): TTypeKind;
 begin
   Result := tyUnknown;
   if (argTk <> tyPointer) or (node < 0) then Exit;
+  { a class name, `o.ClassType`: a class reference
+    bug-p-overloads-on-pointers-to-different-records-run-the-first }
+  if PasSourceNow then
+    if (ASTKind[node] = AN_CLASSREF) or (NodeMetaclassCi(node) >= 0) then
+    begin
+      Result := tyClass;
+      Exit;
+    end;
   if (ASTKind[node] <> AN_IDENT) or (ASTIVal[node] < 0) or
      (ASTIVal[node] >= SymCount) then Exit;
   if (Syms[ASTIVal[node]].TypeKind <> tyPointer) or
      (SymTR[ASTIVal[node]].PtrDepth <> 1) then Exit;
   Result := IntToTypeKind(SymTR[ASTIVal[node]].PtrBaseTk);
   if (Result = tyUInt8) or (Result = tyInt8) then Result := tyChar;
+end;
+
+function NodePtrRecCertain(node: Integer; argTk: TTypeKind): Integer;
+{ The record a typed pointer argument points to, or REC_NONE. Not for `@r`,
+  which is untyped. bug-p-overloads-on-pointers-to-different-records-run-the-first }
+var tk: TTypeKind; rec, rem, bTk, bRec: Integer;
+begin
+  NodePtrRecCertain := REC_NONE;
+  if (argTk <> tyPointer) or (node < 0) or (not PasSourceNow) then Exit;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_CALL, AN_PTR_CAST]) then Exit;
+  tk := tyUnknown; rec := REC_NONE; rem := 0; bTk := Ord(tyUnknown); bRec := REC_NONE;
+  ResolveDerefShape(node, tk, rec, rem, bTk, bRec);
+  if (tk = tyRecord) and (rem = 0) then NodePtrRecCertain := rec;
 end;
 
 { Does argument `node` (of kind `argTk`) DISAGREE with parameter `pj` of
@@ -3951,7 +3990,7 @@ end;
   a PChar is a real conversion FPC performs. What FPC does not do is PREFER it
   when a candidate that matches exactly exists. }
 function OverloadArgElemMismatch(pi, pj, node: Integer; argTk: TTypeKind): Boolean;
-var pe, ae: Integer;
+var pe, ae, ar: Integer;
 begin
   Result := False;
   if (pj < 0) or (pj >= MAX_PROC_PARAMS) then Exit;
@@ -3970,7 +4009,14 @@ begin
   begin
     pe := ProcParamPtrElemTk[pi * MAX_PROC_PARAMS + pj];
     ae := Ord(NodePtrElemTkCertain(node, argTk));
+    ar := NodePtrRecCertain(node, argTk);
+    if ar <> REC_NONE then ae := Ord(tyRecord);
     Result := (pe <> Ord(tyUnknown)) and (ae <> Ord(tyUnknown)) and (pe <> ae);
+    if (not Result) and (ar <> REC_NONE) and (pe = Ord(tyRecord)) then
+    begin
+      pe := ProcParamPtrElemRec[pi * MAX_PROC_PARAMS + pj];
+      Result := (pe <> REC_NONE) and (pe <> ar);
+    end;
   end;
 end;
 
@@ -4266,6 +4312,8 @@ begin
     formal is spelled all three ways across the RTL and the C bindings.
     bug-p-a-pchar-and-a-pwidechar-parameter-are-one-overload }
   MatchArgPtrElemTk[i] := NodePtrElemTkCertain(node, argTk);
+  MatchArgPtrElemRec[i] := NodePtrRecCertain(node, argTk);
+  if MatchArgPtrElemRec[i] <> REC_NONE then MatchArgPtrElemTk[i] := tyRecord;
   { In a Pascal call the other PChar shapes count too (a cast, a field, a call's
     result): with P(x: Pointer) beside P(x: PChar) "unconstrained" is a choice
     for the first. }
@@ -4874,7 +4922,10 @@ begin
             Inc(upDist);
             upCurr := UClsParent[upCurr];
           end;
-          if upCurr < 0 then rank := 3        { unrelated class: impossible }
+          { TObject is in no parent chain
+            bug-p-a-method-overload-on-tobject-never-takes-an-object }
+          if (upCurr < 0) and not (PasSourceNow and (pRec - REC_UCLASS_BASE = FindUClass('TObject'))) then
+            rank := 3                         { unrelated class: impossible }
           else rank := 2;                     { ancestor up-cast: exact wins }
         end;
       end;
@@ -6044,6 +6095,13 @@ begin
       bug-p-a-parameterless-function-is-undefined-as-a-method-call-argument }
     if NamedSym(CurTok.SVal) < 0 then
     begin
+      { a string constant has no symbol
+        bug-p-a-string-literal-as-an-untyped-const-argument-is-refused }
+      if FindStrConst(CurTok.SVal) >= 0 then
+      begin
+        Result := True;
+        Exit;
+      end;
       bd := FindProc(CurTok.SVal);
       if (bd >= 0) and Procs[bd].IsFunc and
          ((Procs[bd].ParamCount = 0) or

@@ -25,6 +25,13 @@ begin
   NilPyUserCode := isNilPy and ((CurrentUnitIdx < 0) or PyExprMode);
 end;
 
+function PasSourceNow: Boolean;
+{ Pascal is being compiled: a Pascal program and its units, or a Pascal unit in
+  a NilPy program, which IsPascalFrontend does not cover. }
+begin
+  PasSourceNow := IsPascalFrontend or (isNilPy and not NilPyUserCode);
+end;
+
 function DeclCaseSensitive: Boolean;
 { Should a symbol/proc registered RIGHT NOW be matched case-sensitively?
 
@@ -1749,6 +1756,12 @@ begin
   end;
   if declUnit < 0 then Exit;
   DeclVisibleSect := VisibilityAllows(CurrentUnitIdx, declUnit);
+  { the body of a specialisation names the types it was given, which the scope
+    that wrote it can see: `TList<TStringList>`, TStringList from Classes
+    bug-p-a-specialisation-by-a-class-of-another-unit-does-not-find-it }
+  if SpecBodyHostUnitIdx <> SPEC_HOST_NONE then
+    if not VisibilityAllows(CurrentUnitIdx, declUnit) then
+      DeclVisibleSect := VisibilityAllows(SpecBodyHostUnitIdx, declUnit);
 end;
 
 function DeclVisibleBareRoutine(declUnit: Integer; declInImpl: Boolean;
@@ -2747,13 +2760,61 @@ begin
   end;
 end;
 
+function MethSigScore(p, pi: Integer): Integer;
+{ how well the parameters of method p match those of pi, both with as many }
+var k, a, b: Integer;
+begin
+  Result := 1;
+  for k := 1 to Procs[pi].ParamCount - 1 do
+  begin
+    a := pi * MAX_PROC_PARAMS + k; b := p * MAX_PROC_PARAMS + k;
+    if (Procs[p].Params[k].TypeKind = Procs[pi].Params[k].TypeKind) and
+       (Procs[p].Params[k].IsArray = Procs[pi].Params[k].IsArray) and
+       (ProcParamDynDepth[a] = ProcParamDynDepth[b]) then Result := Result + 8;
+    if ProcParamRecId[a] = ProcParamRecId[b] then Result := Result + 1;
+    if ProcParamSemId[a] = ProcParamSemId[b] then Result := Result + 1;
+    if Procs[p].Params[k].IsRef = Procs[pi].Params[k].IsRef then Result := Result + 1;
+    if ProcParamPtrElemTk[a] = ProcParamPtrElemTk[b] then Result := Result + 1;
+    if ProcParamPtrElemRec[a] = ProcParamPtrElemRec[b] then Result := Result + 1;
+  end;
+end;
+
+function InheritedSameSig(parentCi: Integer; const name: AnsiString; pi, mmi: Integer): Integer;
+{ The method a bare `inherited;` in pi runs: of the ancestors' overloads the one
+  with pi's own parameters, the nearest class first; mmi where none does better.
+  bug-p-a-bare-inherited-runs-the-parents-first-overload }
+var curr, i, base, p, score, best: Integer; lo: AnsiString;
+begin
+  Result := mmi;
+  if (mmi < 0) or (UMthProc_[mmi] < 0) then Exit;
+  if Procs[UMthProc_[mmi]].ParamCount <> Procs[pi].ParamCount then Exit;
+  best := MethSigScore(UMthProc_[mmi], pi);
+  lo := ULower(name);
+  curr := parentCi;
+  while curr >= 0 do
+  begin
+    base := UClsMBase[curr];
+    for i := base to base + UClsMCount[curr] - 1 do
+      if (UMthProc_[i] >= 0) and UMemberNameMatch(UMthNOff[i], UMthNLen[i], curr, name, lo) then
+      begin
+        p := UMthProc_[i];
+        if Procs[p].ParamCount = Procs[pi].ParamCount then
+        begin
+          score := MethSigScore(p, pi);
+          if score > best then begin best := score; Result := i; end;
+        end;
+      end;
+    curr := UClsParent[curr];
+  end;
+end;
+
 function FindOverriddenSlot(parentCi: Integer; const name: AnsiString; pi: Integer): Integer;
 { The slot an `override` of routine pi takes over: with overloads in the parent
   chain it is the virtual method whose PARAMETERS match, not the first one of the
   name. The nearest class wins between equals; without a row of the same
   parameter count the lookup by name decides.
   bug-p-an-override-of-an-overloaded-method-takes-the-first-overloads-slot }
-var curr, i, base, cnt, p, k, a, b, score, best: Integer; lo: AnsiString;
+var curr, i, base, cnt, p, score, best: Integer; lo: AnsiString;
 begin
   Result := FindParentVirtualSlot(parentCi, name);
   if (Result < 0) or (pi < 0) then Exit;
@@ -2770,19 +2831,7 @@ begin
         p := UMthProc_[base + i];
         if Procs[p].ParamCount = Procs[pi].ParamCount then
         begin
-          score := 1;
-          for k := 1 to Procs[pi].ParamCount - 1 do
-          begin
-            a := pi * MAX_PROC_PARAMS + k; b := p * MAX_PROC_PARAMS + k;
-            if (Procs[p].Params[k].TypeKind = Procs[pi].Params[k].TypeKind) and
-               (Procs[p].Params[k].IsArray = Procs[pi].Params[k].IsArray) and
-               (ProcParamDynDepth[a] = ProcParamDynDepth[b]) then score := score + 8;
-            if ProcParamRecId[a] = ProcParamRecId[b] then score := score + 1;
-            if ProcParamSemId[a] = ProcParamSemId[b] then score := score + 1;
-            if Procs[p].Params[k].IsRef = Procs[pi].Params[k].IsRef then score := score + 1;
-            if ProcParamPtrElemTk[a] = ProcParamPtrElemTk[b] then score := score + 1;
-            if ProcParamPtrElemRec[a] = ProcParamPtrElemRec[b] then score := score + 1;
-          end;
+          score := MethSigScore(p, pi);
           if score > best then begin best := score; Result := UMthVirSlot[base + i]; end;
         end;
       end;
@@ -7546,6 +7595,7 @@ begin
     end;
 end;
 
+function TkIsIntegerFamily(tk: Integer): Boolean; forward;
 function AllocVar(const name: AnsiString; tk: TTypeKind): Integer;
 var sz, align: Integer;
 begin
@@ -7663,6 +7713,12 @@ begin
       Syms[SymCount].ElemType := tyChar;
   end;
   Syms[SymCount].RecName  := LastTypeRecId;
+  { ...but the temporary of a number has none: the last record parsed made
+    `v := Double(i)` a record copy, and the conversion operator never ran
+    bug-p-a-cast-to-double-misses-the-conversion-operator }
+  if (name = '') and (TypeIsFloat(tk) or TkIsIntegerFamily(Ord(tk)) or
+                      (tk in [tyBoolean, tyChar, tyAnsiString])) then
+    Syms[SymCount].RecName := REC_NONE;
   Syms[SymCount].IsRef    := False;
   SymCaseSensitive[SymCount] := DeclCaseSensitive;
   SymUnitIdx[SymCount] := CurrentUnitIdx; SymDeclImpl[SymCount] := DeclInImplNow;
@@ -12905,6 +12961,13 @@ begin
   else ParamPtrElemOf := Ord(LastTypePointerElemTk);
 end;
 
+function ParamPtrRecOf(tk: TTypeKind): Integer;
+{ the record a parameter's pointer type just parsed points to, or REC_NONE }
+begin
+  ParamPtrRecOf := REC_NONE;
+  if ParamPtrElemOf(tk) = Ord(tyRecord) then ParamPtrRecOf := LastTypePointerElemRec;
+end;
+
 function ParamByRefDiffers(pi, j: Integer; declByRef: Boolean): Boolean;
 { Header against header: a by-value record that merely TRAVELS by address
   (IsRef without ExplicitByRef) was written like any other value parameter. }
@@ -13006,7 +13069,7 @@ end;
   both sides are known (<> REC_NONE), so registration paths that never stored
   ProcParamRecId keep matching as before. }
 
-function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
+function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const pptrrec: array of Integer; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
 var i, j, wantNoSelf: Integer; match: Boolean;
 begin
   { Hash-chain walk (FIFO = registration order) instead of the full Procs scan
@@ -13115,6 +13178,12 @@ begin
              (pptrelem[j] <> tyUnknown) and
              (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown)) and
              (Ord(pptrelem[j]) <> ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j]) then
+            match := False;
+          { ...or a pointer to another record
+            bug-p-overloads-on-pointers-to-different-records-run-the-first }
+          if (ptypes[j] = tyPointer) and (j < MAX_PROC_PARAMS) and (pptrelem[j] = tyRecord) and
+             (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] = Ord(tyRecord)) and
+             RecIdsDistinctNamed(pptrrec[j], ProcParamPtrElemRec[i * MAX_PROC_PARAMS + j]) then
             match := False;
           { ...or one of them is written `Pointer`, which says it as positively:
             P(x: Pointer) and P(x: PChar) are two routines. }
@@ -14043,6 +14112,7 @@ begin
   Result := False;
 end;
 
+function WithScopeTakesName(const nm: AnsiString): Boolean; forward;
 function IntrinsicShadowedByMember(const nm: AnsiString): Boolean;
 { True when an unqualified call to `nm` inside a method body must bind to a
   MEMBER of the enclosing class (or an ancestor) rather than to the builtin of
@@ -14063,6 +14133,8 @@ function IntrinsicShadowedByMember(const nm: AnsiString): Boolean;
   builtins. Methods only -- a FIELD or PROPERTY of the name is a different
   collision and is not what any of these intrinsics can be confused with. }
 begin
+  if WithStackDepth > 0 then
+    if WithScopeTakesName(nm) then begin IntrinsicShadowedByMember := True; Exit; end;
   IntrinsicShadowedByMember :=
     (CurProc >= 0) and (CurMethClass >= REC_UCLASS_BASE) and
     (FindUMeth(CurMethClass - REC_UCLASS_BASE, nm) >= 0);
@@ -15494,6 +15566,14 @@ begin
      (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown)) and
      (Ord(MatchArgPtrElemTk[j]) <> ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j]) then
     Result := False;
+  { pointers to two records are two types
+    bug-p-overloads-on-pointers-to-different-records-run-the-first }
+  if Result and PasSourceNow and MatchArgElemValid and (paramTk = tyPointer) and
+     (argTk = tyPointer) and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     (MatchArgPtrElemTk[j] = tyRecord) and (MatchArgPtrElemRec[j] <> REC_NONE) and
+     (ProcParamPtrElemRec[i * MAX_PROC_PARAMS + j] <> REC_NONE) and
+     (MatchArgPtrElemRec[j] <> ProcParamPtrElemRec[i * MAX_PROC_PARAMS + j]) then
+    Result := False;
   { ...and the ARRAY twin, which is the argument half of the registration arm
     in FindProcOverloadRec. `procedure P(a: array of LongInt)` and
     `procedure P(a: TDynArr)` are now two rows; at kind level each exactly
@@ -15777,6 +15857,8 @@ begin
     ae := tyUnknown;
     if MatchArgElemValid then ae := MatchArgPtrElemTk[j];
     if pe = Ord(tyUnknown) then PasConvLevel := 1
+    else if (pe = Ord(tyRecord)) and (ae = tyRecord) and
+            RecIdsDistinctNamed(MatchArgPtrElemRec[j], ProcParamPtrElemRec[k]) then PasConvLevel := 9
     else if pe = Ord(ae) then PasConvLevel := 0
     else if ae = tyUnknown then PasConvLevel := 2
     else PasConvLevel := 9;
@@ -15840,6 +15922,8 @@ begin
     { the builtin TObject is a pointer to a class: an ancestor of everything }
     PasConvLevel := 2;
     dist := dist + 1000;
+    if pe = Ord(tyUnknown) then dist := dist + 1000        { Pointer }
+    else if pe <> Ord(tyClass) then PasConvLevel := 9;     { a pointer to something else }
     Exit;
   end;
   if (aTk = tyClass) and ProcParamIsInterface(i, j) then begin PasConvLevel := 2; Exit; end;
@@ -23843,6 +23927,8 @@ begin
   if socRec >= REC_UCLASS_BASE then Result := socRec - REC_UCLASS_BASE;
 end;
 
+function PtrPtrElemRec(node: Integer): Integer; forward;   { pasparser_lval.inc }
+
 function ResolveNodeRec(node: Integer): Integer;
 var baseNode, baseRec, fIdx, innerNode, dwDepth, idxBase: Integer; fieldName: AnsiString;
 begin
@@ -23985,7 +24071,14 @@ begin
         Result := ResolveNodeRec(idxBase);
     end
     else if ASTKind[idxBase] = AN_INDEX then
-      Result := ResolveNodeRec(idxBase)
+    begin
+      Result := ResolveNodeRec(idxBase);
+      { `q[i][k].S` with q a pointer to pointers to records: every field was
+        read at offset 0. bug-p-an-indexed-pointer-to-pchar-has-no-characters }
+      if (Result = REC_NONE) and PasSourceNow and
+         (IntToTypeKind(ASTTk[idxBase]) = tyPointer) then
+        Result := PtrPtrElemRec(idxBase);
+    end
     else if ASTKind[idxBase] = AN_DEREF then
       { `p^[i].field` — p points at a named ARRAY of records. The deref already
         yields the ELEMENT's record (a pointer-to-array's PtrElemRec IS the

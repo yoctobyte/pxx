@@ -5186,6 +5186,7 @@ begin
   Lexing := True;
   repeat
     LexOne(tokStart);
+    DropPackedBeforeArray;
     EnsureTokCapacity(TokCount + 1);
     Tokens[TokCount].Kind    := CurTok.Kind;
     Tokens[TokCount].IVal    := CurTok.IVal;

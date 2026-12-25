@@ -1,0 +1,9 @@
+(1+(2*3)) = 7 nodes 5
+((x+y_1)*2) = 13 nodes 5
+(x/z) = div0 div
+q = Exception: unknown "q"
+EConvertError: "1 2" is an invalid float
+Exception: expected )
+((7/2)-x) = 1 nodes 5
+Exception: unexpected '$' at 1
+1:2 2:2 4:1 0

@@ -1,0 +1,10 @@
+21
+31.5
+yes
+done
+-21
+no
+EScript: line 3: unexpected ")"
+EScript: undefined zz
+EScript: missing end
+21,31.5,yes,done,-21,no,"EScript: line 3: unexpected "")""","EScript: undefined zz","EScript: missing end"

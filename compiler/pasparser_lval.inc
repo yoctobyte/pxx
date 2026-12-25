@@ -384,8 +384,6 @@ begin
   recName := REC_NONE;
 end;
 
-procedure ResolveDerefShape(node: Integer; var tk: TTypeKind; var recName: Integer;
-                            var remDepth, ptrBaseTk, ptrBaseRec: Integer); forward;
 function IndexDynArrayValue(node, elemTk, elemRec, dynDepth, tailRec: Integer; var outTk: TTypeKind): Integer; forward;   { the ONE materialisation point for a suffix on a dyn-array VALUE }
 
 procedure StampDerefFromShape(derefNode: Integer; var node: Integer;
@@ -784,6 +782,33 @@ begin
     WithHelperRecFor := REC_UCLASS_BASE + h;
 end;
 
+function WithScopeTakesName(const nm: AnsiString): Boolean;
+{ A bare `nm` is a member of the operand of an enclosing `with`: the innermost
+  scope, ahead of every routine. `with r do WriteLn(Date)` printed today.
+  bug-p-a-routine-hides-a-member-of-the-with-operand }
+var w, recId, ci: Integer;
+begin
+  WithScopeTakesName := False;
+  if NilPyUserCode then Exit;
+  for w := WithStackDepth - 1 downto 0 do
+  begin
+    recId := ResolveNodeRec(WithStack[w]);
+    ci := recId - REC_UCLASS_BASE;
+    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) then
+      if (FindUField(ci, nm) >= 0) or (FindUProp(ci, nm) >= 0) or (FindUMeth(ci, nm) >= 0) or
+         (FindClassVar(ci, nm) >= 0) or (FindClassConst(ci, nm) >= 0) then
+      begin
+        WithScopeTakesName := True;
+        Exit;
+      end;
+    if WithHelperRecFor(recId, nm) >= 0 then
+    begin
+      WithScopeTakesName := True;
+      Exit;
+    end;
+  end;
+end;
+
 function ParseClassPropAccess(ci, cpPri: Integer; const fieldName: AnsiString; qualNameTok: Integer): Integer;
 { `TFoo.Prop`, or a bare `Prop` in a class method of TFoo: class property cpPri
   read or assigned, the token behind its name current. }
@@ -912,7 +937,8 @@ begin
 end;
 
 function ParseLValueAST(idx: Integer; identTokIdx: Integer): Integer;
-var
+var ixRem, ixBaseTk, ixBaseRec: Integer;
+   
   mBrkArg: Integer;   { the shared bracket door's result -- see the delegation below }
   augBin: TTokenKind; augRead, augNode: Integer;   { `d[k] += v` }
   qualNameTok: Integer;   { token index of the member name in `TClass.member` }
@@ -2766,6 +2792,15 @@ begin
       begin
         { `r.G[k][i]`, the same array as a record or class field }
       end
+      else if (tk = tyPointer) and PasSourceNow and
+              (ASTKind[node] = AN_INDEX) and
+              (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) then
+      begin
+        { `q[k][i]`, q a pointer to pointers: what `q[k]^` is
+          bug-p-an-indexed-pointer-to-pchar-has-no-characters }
+        ResolveDerefShape(node, tk, recName, ixRem, ixBaseTk, ixBaseRec);
+        if (tk <> tyRecord) and (tk <> tyClass) and (tk <> tyPointer) then recName := REC_NONE;
+      end
       else if (tk = tyPointer) and (not isNilPy) and
               ((ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
                (ASTKind[node] = AN_INTF_CALL)) and
@@ -3079,8 +3114,11 @@ begin
         bug-p-a-member-on-an-array-element-silently-reads-the-elements-own-bytes }
       { the same question for a scalar FIELD or dereference, which has no refusal
         of its own to follow: `r.v.Bump(1)`, `p^.Twice` }
+      { ...and for a method's result: `c.Name.Length` read the string's bytes
+        bug-p-a-helper-on-a-methods-string-result-reads-its-bytes }
       if (not isNilPy) and (recName = REC_NONE) and
-         ((ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_DEREF)) then
+         (ASTKind[node] in [AN_FIELD, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL,
+                            AN_INTF_CALL, AN_CALL_IND, AN_COMMA]) then
       begin
         idxHelperNode := TypeHelperOnValue(node, tk);
         if idxHelperNode >= 0 then
@@ -5886,7 +5924,8 @@ begin
     makes it an ordinary call with an ordinary argument list; leaving it out is
     what asks for the forward. bug-p-a-bare-inherited-does-not-forward-arguments }
   if bare then
-    mmi := FindUMethOverloadAhead(parentCi, name, Procs[CurProc].ParamCount - 1)
+    mmi := InheritedSameSig(parentCi, name, CurProc,
+                            FindUMethOverloadAhead(parentCi, name, Procs[CurProc].ParamCount - 1))
   else
     mmi := FindUMethOverloadAhead(parentCi, name, CountCallArgsAhead);
   if mmi < 0 then Error('inherited method not found: ' + name);
@@ -7955,6 +7994,15 @@ begin
   else DwDispatchKind := ASTKind[node];
 end;
 
+function PtrPtrElemRec(node: Integer): Integer;
+var tk: TTypeKind; rec, rem, bTk, bRec: Integer;
+begin
+  rec := REC_NONE;
+  ResolveDerefShape(node, tk, rec, rem, bTk, bRec);
+  if (tk <> tyRecord) and (tk <> tyClass) then rec := REC_NONE;
+  PtrPtrElemRec := rec;
+end;
+
 procedure ResolveDerefShapeAt(node: Integer; var tk: TTypeKind; var recName: Integer;
                               var remDepth, ptrBaseTk, ptrBaseRec: Integer;
                               depth: Integer); forward;
@@ -8057,6 +8105,17 @@ begin
             remDepth := SymPtrDepth[ASTIVal[baseNode]] - 1;
             ptrBaseTk := SymPtrBaseTk[ASTIVal[baseNode]];
             ptrBaseRec := SymPtrBaseRec[ASTIVal[baseNode]];
+            { `d[1]^`, d a pointer to pointers: the index took a level too
+              bug-p-an-indexed-pointer-to-pointers-dereferenced-has-no-type }
+            if PasSourceNow and (SymPtrDepth[ASTIVal[baseNode]] >= 2) and
+               (Syms[ASTIVal[baseNode]].TypeKind = tyPointer) and (not Syms[ASTIVal[baseNode]].IsArray) and
+               (SymPtrElemArrAi[ASTIVal[baseNode]] < 0) then
+            begin
+              remDepth := SymPtrDepth[ASTIVal[baseNode]] - 2;
+              recName := ptrBaseRec;
+              if remDepth >= 1 then tk := tyPointer
+              else tk := IntToTypeKind(ptrBaseTk);
+            end;
           end;
         end
         else if depth < 8 then
@@ -8078,6 +8137,18 @@ begin
             refactor-a-two-predicates-answer-what-a-caret-yields }
           ResolveDerefShapeAt(baseNode, tk, recName, remDepth, ptrBaseTk,
                               ptrBaseRec, depth + 1);
+          { `e[0][1]^`, `r.q[1]^`: the index on a pointer took a level too
+            bug-p-a-triple-pointer-indexed-twice-is-refused }
+          if PasSourceNow and (remDepth >= 1) and
+             (ASTKind[baseNode] in [AN_INDEX, AN_FIELD, AN_DEREF, AN_PTR_CAST]) and
+             (ASTTk[baseNode] = Ord(tyPointer)) and
+             (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) then
+          begin
+            remDepth := remDepth - 1;
+            recName := ptrBaseRec;
+            if remDepth >= 1 then tk := tyPointer
+            else tk := IntToTypeKind(ptrBaseTk);
+          end;
         end
         else
         begin

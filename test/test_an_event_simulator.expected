@@ -1,0 +1,12 @@
+  3 n start
+  5 n tick
+ 10 h alarm
+ 10 h handler
+ 10 n tick1
+ 10 l idle
+ 11 l cleanup
+-- 11
+9  20 n tick3 4
+brown dog fox jumps lazy over quick the the 
+empty heap
+3 522

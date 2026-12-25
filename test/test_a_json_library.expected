@@ -1,0 +1,25 @@
+{"a":[1,2.5,-300,true,null,{}],"b\n":"q\"A\\","c":{"d":[],"e":false}}
+{
+  "a": [
+    1,
+    2.5,
+    -300,
+    true,
+    null,
+    {}
+  ],
+  "b\n": "q\"A\\",
+  "c": {
+    "d": [],
+    "e": false
+  }
+}
+6 2.50 false TRUE
+TRUEFALSEFALSE
+bad list at 6
+expected : at 6
+expected true at 1
+trailing text
+open string
+bad value at 1
+bad list at 4

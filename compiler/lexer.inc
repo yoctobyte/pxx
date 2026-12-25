@@ -6,6 +6,14 @@ procedure WriteTokenContext; forward;   { body sits after GetTokenStrFromRaw, wh
 
 procedure WriteDiagSourceFile; forward;   { body sits after PasSrcOfTok is reachable; see below }
 
+{ `packed array` is `array`, in every place a type can stand. bitpacked is not:
+  RefuseBitPackedArray. bug-p-a-packed-array-type-is-refused }
+procedure DropPackedBeforeArray;
+begin
+  if (CurTok.Kind = tkArray) and (TokCount > 0) then
+    if (Tokens[TokCount - 1].Kind = tkPacked) and (Tokens[TokCount - 1].SLen = 6) then Dec(TokCount);
+end;
+
 procedure LexOne(var tokStart: Integer); forward;   { body is in paslexer.inc, which is
   included right after this file. LexAppend below is SHARED -- pylexer.inc, symtab.inc and
   pasparser_proc.inc all call it -- so it could not follow the Pascal lexer out, and it is
@@ -1013,6 +1021,7 @@ begin
 
   repeat
     LexOne(tokStart);
+    DropPackedBeforeArray;
     EnsureTokCapacity(TokCount + 1);
     Tokens[TokCount].Kind    := CurTok.Kind;
     Tokens[TokCount].IVal    := CurTok.IVal;

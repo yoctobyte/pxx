@@ -76,7 +76,7 @@ begin
   writeln('Parent Class: ', parentCls^.NamePtr^);
 
   { 3. GetPropList }
-  cnt := GetPropList(cls, @list);
+  cnt := GetClassPropList(cls, @list);
   writeln('PropCount: ', cnt);
   { RELATIONS, not addresses. The old loop printed cnt raw pointers, which
     differ per target, per link layout and arguably per run -- so the row could

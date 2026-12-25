@@ -1,0 +1,6 @@
+12       |3.5      |38.5     |#cycle   |
+text     |54       |#rest@11 |#cycle   |
+#div0    |#char %@11|#no cell Z9|#rest@22 |
+1:2 2:1 3:9 
+no cell A9
+ERangeError width

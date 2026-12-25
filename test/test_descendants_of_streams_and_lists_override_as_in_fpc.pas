@@ -1,0 +1,20 @@
+{ Virtual methods of Classes. }
+{$mode objfpc}{$H+}
+uses SysUtils, Classes;
+type
+  TOld = class(TStream) FD: string; FP: Longint; function Read(var B; C: Longint): Longint; override; function Write(const B; C: Longint): Longint; override; function Seek(Offset: Longint; Origin: Word): Longint; override; procedure SetSize(NewSize: Longint); override; end;
+  TNew = class(TMemoryStream) procedure SetSize(const NewSize: Int64); override; function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override; end;
+  TUp = class(TStringList) protected function GetTextStr: string; override; procedure SetTextStr(const v: string); override; function DoCompareText(const s1, s2: string): PtrInt; override; procedure InsertItem(i: Integer; const s: string); override; public procedure LoadFromStream(Stream: TStream); override; function IndexOfObject(o: TObject): Integer; override; function Find(const s: string; out i: Integer): Boolean; override; end;
+  TOwn = class(TList) procedure Clear; override; end;
+  TComp = class(TComponent) procedure Loaded; override; end;
+procedure TComp.Loaded; begin inherited; WriteLn('loaded ', Name); end;
+function TOld.Read(var B; C: Longint): Longint; begin Result := Length(FD) - FP; if Result > C then Result := C; if Result > 0 then Move(FD[FP + 1], B, Result); Inc(FP, Result); end; function TOld.Write(const B; C: Longint): Longint; begin if FP + C > Length(FD) then SetLength(FD, FP + C); Move(B, FD[FP + 1], C); Inc(FP, C); Result := C; end;
+function TOld.Seek(Offset: Longint; Origin: Word): Longint; begin case Origin of soFromBeginning: FP := Offset; soFromCurrent: Inc(FP, Offset); soFromEnd: FP := Length(FD) + Offset; end; Result := FP; end; procedure TOld.SetSize(NewSize: Longint); begin WriteLn('size ', NewSize); SetLength(FD, NewSize); end;
+procedure TNew.SetSize(const NewSize: Int64); begin System.Write('[', NewSize, ']'); inherited; end; function TNew.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; begin System.Write('<', Offset, Ord(Origin), '>'); Result := inherited; end;
+function TUp.GetTextStr: string; begin Result := UpperCase(inherited GetTextStr); end; procedure TUp.SetTextStr(const v: string); begin inherited SetTextStr(StringReplace(v, ';', LineEnding, [rfReplaceAll])); end; function TUp.DoCompareText(const s1, s2: string): PtrInt; begin Result := Length(s1) - Length(s2); end; procedure TUp.InsertItem(i: Integer; const s: string); begin Write('+', s, ' '); inherited; end; procedure TUp.LoadFromStream(Stream: TStream); begin Write('load '); inherited; end; function TUp.IndexOfObject(o: TObject): Integer; begin Result := 77; end; function TUp.Find(const s: string; out i: Integer): Boolean; begin Write('?'); Result := inherited Find(s, i); end;
+procedure TOwn.Clear; var i: Integer; begin for i := 0 to Count - 1 do TObject(Items[i]).Free; inherited; WriteLn('cleared'); end;
+var o: TOld; n: TNew; m: TMemoryStream; u: TUp; l: TOwn; s: TStringStream; c: TComp; i: Integer; b: array[0..9] of Char;
+begin o := TOld.Create; o.WriteBuffer('hello', 5); o.Position := 1; WriteLn(o.Size, ' ', o.Position, ' ', Chr(o.ReadByte), o.Seek(0, soFromEnd), o.Seek(-1, soCurrent)); o.Size := 3; WriteLn(o.FD); m := TMemoryStream.Create; o.Position := 0; m.CopyFrom(o, 0); WriteLn(m.Size, m.Position); m.SetSize(8); WriteLn(m.Size); m.Size := 2; WriteLn(m.Size, m.Seek(0, soFromBeginning), m.Seek(1, soFromCurrent), m.Seek(0, soEnd)); m.Free; o.Free;
+  n := TNew.Create; n.Size := 5; n.Position := 2; WriteLn(n.Position, n.Seek(1, soFromBeginning), n.Size); n.Free;
+  u := TUp.Create; u.Text := 'aa;b;cccc'; Write(u.Text); WriteLn(u.IndexOf('xx'), u.IndexOfObject(nil), u.CommaText); s := TStringStream.Create('q' + LineEnding + 'rr'); u.LoadFromStream(s); WriteLn(u.Count); s.Free; u.Sorted := True; u.Add('zzz'); WriteLn(u.Find('ww', i), i); u.Free;
+  l := TOwn.Create; l.Add(TObject.Create); l.Clear; l.Add(TObject.Create); l.Free; c := TComp.Create(nil); c.Name := 'nm'; c.Loaded; c.Free; try raise Exception.Create('msg'); except on e: Exception do WriteLn(e.ToString); end; end.

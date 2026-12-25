@@ -3087,6 +3087,17 @@ begin
     ASTDerefFrozenTk := ASTSLen[node];
 end;
 
+{ `b[k][i]` with b an array of pointers to pointers: the element is a pointer
+  too. bug-p-an-indexed-pointer-to-pchar-has-no-characters }
+function PasIndexOfPtrPtr(node: Integer): Boolean;
+var tk: TTypeKind; rec, rem, bTk, bRec: Integer;
+begin
+  Result := False;
+  if (not PasSourceNow) then Exit;
+  ResolveDerefShape(node, tk, rec, rem, bTk, bRec);
+  Result := (tk = tyPointer) and (rem >= 1);
+end;
+
 function IRLowerAddress(node: Integer): Integer;
 var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
     elemCap: Integer;   { frozen-string element capacity of an indexed base }
@@ -3377,7 +3388,7 @@ begin
     if (not CProgramMode) and (ASTKind[baseNode] = AN_INDEX) and
        (IntToTypeKind(ASTTk[baseNode]) = tyPointer) and
        (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) and
-       (IntToTypeKind(ASTTk[node]) <> tyPointer) and
+       ((IntToTypeKind(ASTTk[node]) <> tyPointer) or PasIndexOfPtrPtr(baseNode)) and
        (IntToTypeKind(ASTTk[node]) <> tyUnknown) then
     begin
       { the parser typed the element through the array's pointee (pasparser_
@@ -8198,6 +8209,30 @@ begin
   if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
   begin
+    { `P(F)`, F returning a fixed array: from a hidden array that holds it
+      bug-p-a-fixed-array-result-as-an-open-array-arrives-empty }
+    if NodeIsFixedArrayCallResult(argAST) and
+       not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] then
+    begin
+      caNone := ProcRetArrAi[Integer(ASTIVal[argAST])];
+      if (ArrTypeNDims[caNone] < 2) and
+         (IntToTypeKind(ArrTypeElemTk[caNone]) = Procs[cpi].Params[pathIdx].TypeKind) then
+      begin
+        savedRec := LastTypeRecId;
+        LastTypeRecId := ArrTypeElemRec[caNone];
+        caSym := AllocArray('', IntToTypeKind(ArrTypeElemTk[caNone]), ArrTypeLo[caNone], ArrTypeHi[caNone]);
+        Syms[caSym].ElemRecName := ArrTypeElemRec[caNone];
+        SymSyncTypeRef(caSym);
+        LastTypeRecId := savedRec;
+        caIdent := AllocNode(AN_ASSIGN);
+        ASTLeft[caIdent] := AllocNode(AN_IDENT);
+        ASTIVal[ASTLeft[caIdent]] := caSym;
+        ASTTk[ASTLeft[caIdent]] := ArrTypeElemTk[caNone];
+        ASTRight[caIdent] := argAST;
+        IRLowerAST(caIdent);
+        argAST := ASTLeft[caIdent];
+      end;
+    end;
     if IsPascalFrontend and (ASTKind[argAST] = AN_STR_LIT) and
        (IntToTypeKind(ASTTk[argAST]) <> tyChar) and
        (Procs[cpi].Params[pathIdx].TypeKind = tyChar) then
@@ -8236,6 +8271,22 @@ begin
           Exit;
         end;
   end;
+  { `o.WriteBuffer('hello', 5)`: an untyped const parameter gets the address of
+    the literal's first character.
+    bug-p-a-string-literal-as-an-untyped-const-argument-is-refused }
+  if isRefArg and PasSourceNow and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < MAX_PROC_PARAMS) then
+    if (ASTKind[argAST] = AN_STR_LIT) and ProcParamUntyped[cpi * MAX_PROC_PARAMS + pathIdx] and
+       ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx] then
+    begin
+      caCountLit := AllocNode(AN_INT_LIT);
+      ASTIVal[caCountLit] := 1;
+      ASTTk[caCountLit] := Ord(tyInteger);
+      caIdent := AllocNode(AN_INDEX);
+      ASTLeft[caIdent] := argAST;
+      ASTRight[caIdent] := caCountLit;
+      ASTTk[caIdent] := Ord(tyChar);
+      argAST := caIdent;
+    end;
   if isRefArg then CheckVarArgWidth(cpi, pathIdx, argAST);
   if isRefArg then IRStrUniqueForByRefElem(cpi, pathIdx, argAST);
   { --os=nt: a program's own routine passed straight to a DLL routine is a

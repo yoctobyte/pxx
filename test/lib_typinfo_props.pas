@@ -253,9 +253,9 @@ begin
   Chk('m_enum_agrees', GetEnumProp(t, GetPropInfo(RT, 'ColM')), 'clGold');
 
   { ---- GetPropList, unfiltered and filtered ---- }
-  n := GetPropList(RT, @list);
+  n := GetClassPropList(RT, @list);
   ChkI('proplist_count', n, 14);
-  n := GetPropList(RT, [tkInteger], @list);
+  n := GetClassPropList(RT, [tkInteger], @list);
   ChkI('proplist_filtered_int', n, 2);
 
   { ---- TTypeData: OrdType / FloatType, and FPC's field SPELLINGS.

@@ -1617,6 +1617,11 @@ var
   ptypesSetElemHi : array[0..MAX_PROC_PARAMS-1] of Int64;
   ptypesSem : array[0..MAX_PROC_PARAMS-1] of Integer;  { a param's SEMANTIC IDENTITY (the ELEMENT's, for an array param), SEM_NONE otherwise -- an enum type index, or the width of a sized boolean. Was ptypesEnum and held only the first; enum SemIds are numerically unchanged. Staged here and persisted at the three registration sites, for the reason ProcParamRecId's note gives: a caller cannot ask the param symbol }
   ptypesStrElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;  { managed-string param: the ELEMENT width, Ord(tyChar) or Ord(tyWideChar); 0 = not a managed string. Staged here and persisted to ProcParamStrElemTk, for the reason ptypesSetEnum's twin gives: a caller cannot read it back off the param symbol. }
+  { a pointer parameter's pointee: its ArrType row or -1, its string capacity.
+    AllocParam runs behind the whole list, when LastType* is the last one's.
+    bug-p-a-pointer-to-an-array-parameter-takes-the-last-parameters-shape }
+  ptypesPtrArr, ptypesPtrStr : array[0..MAX_PROC_PARAMS-1] of Integer;
+  retPtrArrAi, retPtrStrCap : Integer;
   ptypesStrCap : array[0..MAX_PROC_PARAMS-1] of Integer;  { frozen-string param: the declared capacity N of a `string[N]`, or of an open array's ELEMENT; 0 = not a frozen string. The FOURTH member of the return-channel family above, and the one that was missing: AllocParam read LastTypeStrCap itself, in the ALLOCATION loop, which runs after every parameter's type has been parsed -- so a `string[N]` param got whatever capacity the LAST parameter's type left behind. bug-p-a-string-n-element-loses-its-capacity-in-three-container-shapes }
   ptypesFileRecSize : array[0..MAX_PROC_PARAMS-1] of Integer;  { `file of T` param: T's width in bytes; 0 = not a file. Staged here for EXACTLY the reason ptypesStrCap above is: the allocation loop runs after every parameter's type has been parsed, so LastTypeFileRecSize describes the LAST one. feature-pascal-typed-and-untyped-files }
   ptypesFileElemTk : array[0..MAX_PROC_PARAMS-1] of Integer;   { …and T's kind, same window, same reason }
@@ -2037,6 +2042,7 @@ begin
       ptypesPtrBaseRec[nparams] := REC_NONE;
       ptypesProcSig[nparams] := -1;
       parr[nparams] := False; pbyref[nparams] := False; pconst[nparams] := False;
+      ptypesPtrArr[nparams] := -1; ptypesPtrStr[nparams] := 0;
       ptypesStrCap[nparams] := 0;   { synthesized param: no declared capacity }
       pout[nparams] := False;
       pNDims[nparams] := 0; pDynDepth[nparams] := 0;
@@ -2061,6 +2067,7 @@ begin
       ptypesPtrBaseRec[nparams] := LiftCapPtrBaseRec[lcb + i];
       ptypesProcSig[nparams] := LiftCapProcSig[lcb + i];
       parr[nparams] := LiftCapArr[lcb + i];
+      ptypesPtrArr[nparams] := -1; ptypesPtrStr[nparams] := 0;
       ptypesStrCap[nparams] := 0;   { a lifted capture carries no declared capacity }
       pbyref[nparams] := True;            { captured by reference }
       pconst[nparams] := False;
@@ -2315,6 +2322,13 @@ begin
           a[] a stride of DEFAULT_STR_CAP+8 = 263 rather than 18, while the same
           parameter ALONE was correct, and `t: string[20]` gave it 20's stride.
           The following parameter's type decided the preceding one's layout. }
+        ptypesPtrArr[i] := -1;
+        ptypesPtrStr[i] := 0;
+        if tk = tyPointer then
+        begin
+          ptypesPtrArr[i] := LastTypePointerElemArrAi;
+          ptypesPtrStr[i] := LastTypePointerStrCap;
+        end;
         if TypeIsFrozenString(tk) then ptypesStrCap[i] := LastTypeStrCap
         else ptypesStrCap[i] := 0;
         if tk = tyRecord then
@@ -2580,7 +2594,7 @@ begin
       Next;
       Eat(tkSemicolon);
     end;
-    procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
+    procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
     if procIdx < 0 then
       procIdx := RegisterProc(name, isFunc, retType, nparams, pnames, ptypes);
     if sawVarargs then ProcVariadic[procIdx] := True;
@@ -2759,6 +2773,7 @@ begin
       ptypesSetElemHi[i] := ptypesSetElemHi[i-1];
       ptypesSem[i] := ptypesSem[i-1];
       ptypesStrElemTk[i] := ptypesStrElemTk[i-1];
+      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1];
       ptypesStrCap[i] := ptypesStrCap[i-1];   { shifts like every other per-param column -- pconst's note above is about the one time this was forgotten }
       ptypesPtrElemTk[i] := ptypesPtrElemTk[i-1];
       ptypesPtrElemRec[i] := ptypesPtrElemRec[i-1];
@@ -3056,6 +3071,7 @@ begin
       pFixedLo[i] := pFixedLo[i-1];
       ptypesFileRecSize[i] := ptypesFileRecSize[i-1];
       ptypesFileElemTk[i] := ptypesFileElemTk[i-1];
+      ptypesPtrArr[i] := ptypesPtrArr[i-1]; ptypesPtrStr[i] := ptypesPtrStr[i-1];
       ptypesStrCap[i] := ptypesStrCap[i-1];
       pdefault[i] := pdefault[i-1];
       pdefaultval[i] := pdefaultval[i-1];
@@ -3095,6 +3111,7 @@ begin
     pFixedLo[0] := 0;
     ptypesFileRecSize[0] := 0;
     ptypesFileElemTk[0] := 0;
+    ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0;
     ptypesStrCap[0] := 0;
     pdefaultisstr[0] := False;
     pdefaultisfloat[0] := False;
@@ -3126,7 +3143,7 @@ begin
     if (not PreScanPass) or (methOwnerCi < 0) then
     begin
       if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
-      procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
+      procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
       if procIdx < 0 then
       begin
         if StrictOverload and (FindProc(name) >= 0) and not DialectIsPxx then
@@ -3289,7 +3306,7 @@ begin
 
   { Register or resolve }
   if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
-  procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
+  procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
   if procIdx < 0 then
   begin
     if StrictOverload and (FindProc(name) >= 0) then
@@ -3568,8 +3585,12 @@ begin
   end;
 
   { Allocate param slots }
+  { these two still describe the result type, for AllocVar('Result') below }
+  retPtrArrAi := LastTypePointerElemArrAi; retPtrStrCap := LastTypePointerStrCap;
   for i := 0 to nparams-1 do
   begin
+    LastTypePointerElemArrAi := ptypesPtrArr[i];
+    LastTypePointerStrCap := ptypesPtrStr[i];
     idx := AllocParam(pnames[i], ptypes[i], pbyref[i], parr[i]);
     Procs[procIdx].Params[i].SymIdx := idx;
     { AllocParam set SymStrCap from LastTypeStrCap, which by now describes the
@@ -3931,6 +3952,7 @@ begin
       at the loop-body's single exit rather than after each. }
     SymSyncTypeRef(idx);
   end;
+  LastTypePointerElemArrAi := retPtrArrAi; LastTypePointerStrCap := retPtrStrCap;
   { Wire Self's RecName so field lookups resolve against the owner class — or,
     in a HELPER's method, against the EXTENDED type, which is what Self really
     is there. Without the fork a class helper's `Self.Value` searched the helper

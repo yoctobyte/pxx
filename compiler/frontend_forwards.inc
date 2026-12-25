@@ -131,6 +131,8 @@ function ProcValueCalled(node: Integer): Integer; forward;   { pasparser_call.in
 function ParamWantsProcValue(pi, slot: Integer): Boolean; forward;
 function ClassMethodCallOn(recv, ci, mmi: Integer): Integer; forward;
 function CallResultSuffixed(node, pi: Integer): Integer; forward;   { pasparser_lval.inc }
+procedure ResolveDerefShape(node: Integer; var tk: TTypeKind; var recName: Integer;
+                            var remDepth, ptrBaseTk, ptrBaseRec: Integer); forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer; forward;
 { The bracket door itself, not just its two predicates. pasparser_call.inc is
@@ -144,6 +146,14 @@ function ParamIsConstVariant(pi, slot: Integer): Boolean; forward;
 function ParamBindsAnExpression(pi, slot: Integer): Boolean; forward;
 function ParseClassRecordSelectors(node, recId: Integer; var outTk: TTypeKind): Integer; forward;
 function TypeHelperOnValue(valNode: Integer; var tk: TTypeKind): Integer; forward;  { `<value>.HelperMethod` (pasparser_lval.inc) }
+function NodeIsFixedArrayCallResult(node: Integer): Boolean; forward;  { ditto }
+procedure ParseFuncReturnTypeShape(var retType: TTypeKind; var retIsDynArr: Boolean; var
+  retDynDepth: Integer; var retElemTk: TTypeKind; var retElemRec: Integer; var retFixedArrBytes:
+  Integer; var retArrAi: Integer; var retSem: Integer; var retSetEnumId: Integer; var retSetElemTk:
+  Integer; var retStrElemTk: Integer; var retStrCap: Integer; var retRecId: Integer; var retProcSig:
+  Integer; var retPtrElemTk: Integer; var retPtrStrElemTk: Integer; var retPtrElemRec: Integer; var
+  retPtrDepth: Integer; var retPtrBaseTk: Integer; var retPtrBaseRec: Integer; var retPtrAlias:
+  Integer); forward;  { ParseRecordMethodDecl is above it }
 function ASTIsPoisoned(node: Integer): Boolean; forward;  { value came from a name that did not resolve (pasparser_lval.inc) }
 function ParseMetaclassMemberTail(node, mcCi: Integer; var outTk: TTypeKind;
                                   var outRec: Integer; var finished: Boolean): Integer; forward;  { the ONE member-on-a-class-reference parser -- see its body }

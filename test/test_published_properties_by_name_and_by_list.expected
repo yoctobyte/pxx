@@ -1,0 +1,15 @@
+TKid 8
+Name = joe
+Color = clBlue
+Colors = [clRed,clBlue]
+N = 42
+D = 1.25
+B = True
+OnX = -
+Lines = TStringList
+hit TKid
+HitFALSETRUE
+clBlue
+42.5
+TRUE
+3122

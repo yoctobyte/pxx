@@ -1318,6 +1318,19 @@ begin
             ASTSLen[node] := 0;
             ASTTk[node] := Ord(dfTk);
           end
+          else if dfTk = tyRecord then
+          begin
+            { `Default(TPair<string, Integer>)`: a record not named by one word
+              bug-p-default-of-a-specialised-record-is-an-integer }
+            dfSaveStatic := AllocStaticLocal;
+            AllocStaticLocal := True;
+            LastTypeIsSub := False;
+            dfSym := AllocVar('', tyRecord);
+            AllocStaticLocal := dfSaveStatic;
+            node := AllocNode(AN_IDENT);
+            ASTIVal[node] := dfSym;
+            ASTTk[node] := Ord(tyRecord);
+          end
           else if (dfTk = tyClass) or (dfTk = tyPointer) then
             ASTTk[node] := Ord(tyPointer)
           else if dfTk = tySet then
@@ -1906,10 +1919,11 @@ begin
                       (SymPtrDepth[ASTIVal[ASTLeft[node]]] = 1) and
                       (Syms[ASTIVal[ASTLeft[node]]].PtrElemTk <> tyUnknown) then
                 ASTTk[indexNode] := Ord(Syms[ASTIVal[ASTLeft[node]]].PtrElemTk)
-              else if (ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0) and
+              else if (((ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0)) or
+                       ((ASTKind[node] = AN_INDEX) and PasSourceNow)) and
                       (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) then
               begin
-                { `(Obj.Method)^[i]` }
+                { `(Obj.Method)^[i]`, `(q[k])[i]` with q a pointer to pointers }
                 ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
                 ASTTk[indexNode] := StrValTk(tk);
               end;
@@ -5763,6 +5777,8 @@ begin
         for an explicitly qualified `unit.Name`, which asks for that unit's
         symbol by construction. }
       if qUnit < 0 then idx := OwnFieldBeatsSym(idx, name);
+      if (procIdx >= 0) and (qUnit = -1) and (WithStackDepth > 0) then
+        if WithScopeTakesName(name) then procIdx := -1;
 
       { A NilPy program's OWN class beats a pylib routine of the same name.
         Shadowing a builtin is ordinary Python — `class Counter:`, `def list(...)`

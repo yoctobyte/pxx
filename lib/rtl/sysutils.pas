@@ -376,6 +376,8 @@ type
       THROUGH the pointer works in both. }
     constructor CreateRes(ResString: PResStringRec);
     constructor CreateResFmt(ResString: PResStringRec; const args: array of const);
+    { `EFoo: message`, as in FPC }
+    function ToString: AnsiString; override;
   end;
 
   { FPC System.TMethod: the two words a method pointer is made of. A `procedure of
@@ -2381,6 +2383,11 @@ begin
   Result := IntToHex(Value, Digits);
 end;
 
+
+function Exception.ToString: AnsiString;
+begin
+  Result := ClassName + ': ' + Message;
+end;
 
 constructor Exception.CreateFmt(const msg: string; const args: array of const);
 begin

@@ -4834,6 +4834,20 @@ begin
         until not Eat(tkComma);
         Expect(tkRBrack, ']');
         Expect(tkOf, 'of');
+        { `array[a] of array[b] of T` is `array[a, b] of T`
+          bug-p-a-nested-array-constant-is-an-unknown-type }
+        while (CurTok.Kind = tkArray) and (Tokens[TokPos].Kind = tkLBrack) do
+        begin
+          Next;                     { 'array' }
+          repeat
+            Next;                   { '[' or ',' }
+            ParseArrayDimBounds(cLo, cHi);
+            if cnNDims >= MAX_ARR_DIMS then Error('too many array dimensions');
+            cnDimLo[cnNDims] := cLo; cnDimSpan[cnNDims] := cHi - cLo + 1; Inc(cnNDims);
+          until CurTok.Kind <> tkComma;
+          Expect(tkRBrack, ']');
+          Expect(tkOf, 'of');
+        end;
         { ...including a named FIXED array as the ELEMENT
           (`const a: array[1..3] of T`, T = `array[1..3] of Char`), which merges
           T's dimensions onto this list exactly as the var and type paths do.
@@ -6175,6 +6189,9 @@ var
     an EMPTY string where FPC gives the text. Silent wrong value, no diagnostic.
     refactor-centralize-managed-string-pchar-conversion }
   retPtrStrElemTk: Integer;   { ...and that pointee's element width when it is a managed string }
+  { ...and the rest of ParseFuncReturnTypeShape's answer }
+  retIsDynArr: Boolean; retElemTk: TTypeKind;
+  retDynDepth, retElemRec, retFixedArrBytes, retArrAi, retSem, retSetEnumId, retSetElemTk, retRecId, retProcSig: Integer;
   pn: array[0..MAX_PROC_PARAMS-1] of AnsiString;
   pt: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   ptRec: array[0..MAX_PROC_PARAMS-1] of Integer;
@@ -6197,9 +6214,9 @@ var
   rmClassCtorDtor: Boolean;   { `class constructor`/`class destructor` in a record -- inherently static, see the check below }
   rmMandatory: Integer;
   hlpAi: Integer;   { the helper target's ArrType row, when it has one }
-  rmSig: Integer; rmSigA, rmPtrE: array[0..MAX_PROC_PARAMS-1] of Integer;   { ParamSigAlias / ParamPtrElemOf per parameter }
+  rmSig: Integer; rmSigA, rmPtrE, rmPtrR: array[0..MAX_PROC_PARAMS-1] of Integer;   { ParamSigAlias / ParamPtrElemOf per parameter }
 begin
-  for i := 0 to MAX_PROC_PARAMS - 1 do begin rmSigA[i] := -1; rmPtrE[i] := Ord(tyUnknown); end;
+  for i := 0 to MAX_PROC_PARAMS - 1 do begin rmSigA[i] := -1; rmPtrE[i] := Ord(tyUnknown); rmPtrR[i] := REC_NONE; end;
   for k := 0 to MAX_PROC_PARAMS - 1 do
   begin
     rmHasDef[k] := False; rmStrDef[k] := False; rmArr[k] := False; rmDynA[k] := 0;
@@ -6387,6 +6404,7 @@ begin
         ptRec[k] := LastTypeRecId;
         rmSigA[k] := rmSig;
         if curTk = tyPointer then rmPtrE[k] := ParamPtrElemOf(curTk);
+        rmPtrR[k] := ParamPtrRecOf(curTk);
         rmArr[k] := rmIsArr;
         rmDynA[k] := rmDyn;
         { a const record/variant param goes by reference, as everywhere else }
@@ -6426,40 +6444,21 @@ begin
   retStrElemTk := 0;
   retStrCap := 0;
   retPtrDepth := 0; retPtrBaseTk := Ord(tyUnknown); retPtrBaseRec := REC_NONE;
+  retIsDynArr := False; retElemTk := tyUnknown; retDynDepth := 0; retElemRec := REC_NONE;
+  retFixedArrBytes := 0; retArrAi := -1; retSem := SEM_NONE; retSetEnumId := -1; retSetElemTk := 0;
+  retRecId := REC_NONE; retProcSig := -1;
   if isFunc then
   begin
     Expect(tkColon, ':');
-    retTk := ParseTypeKind;
-    { The managed-string RESULT's element width. NOTE the method-decl paths in
-      this file track no array returns at all (no retIsDynArr / retArrAi
-      anywhere here), so unlike pasparser_proc.inc's plain-routine path a
-      tyAnsiString is unambiguously a SCALAR string result. If array returns are
-      ever added to them, the element-vs-result ambiguity that broke the
-      self-host fixedpoint in 6c-params applies here too and this needs the
-      same guard. }
-    if retTk = tyAnsiString then
-    begin
-      if LastTypeStrElemTk = tyWideChar then retStrElemTk := Ord(tyWideChar)
-      else retStrElemTk := Ord(tyChar);
-    end;
-    { The FROZEN-string result's declared capacity. Read here and not beside the
-      element width above, because the two describe different kinds: a
-      `string[N]` result is tyShortString/tyFixedString, never tyAnsiString, so
-      it never enters that arm. ParseTypeKind resets LastTypeStrCap on entry,
-      which makes the line immediately after it the only window where the value
-      describes the type just parsed. This path is ParseRecordMethodDecl's OWN
-      return parse, not the shared ParseFuncReturnTypeShape -- record method
-      declarations track no array returns at all (no retIsDynArr here), which is
-      why this reads LastTypeStrCap unguarded where the shared one must exclude
-      an array result first. }
-    retStrCap := LastTypeStrCap;
-    retPtrElemTk := Ord(LastTypePointerElemTk);
-    retPtrAlias := LastTypePointerAlias;
-    retPtrStrElemTk := LastTypePointerStrElemTk;
-    retPtrElemRec := LastTypePointerElemRec;
-    retPtrDepth := LastTypePointerDepth;
-    retPtrBaseTk := LastTypePointerBaseTk;
-    retPtrBaseRec := LastTypePointerBaseRec;
+    { the shared parse: a method called above its own body has only this row, and
+      without the result's record the caller's temporary was never cleared
+      bug-p-a-record-method-called-before-its-body-releases-stack-garbage }
+    ParseFuncReturnTypeShape(retTk, retIsDynArr, retDynDepth, retElemTk,
+                             retElemRec, retFixedArrBytes, retArrAi,
+                             retSem, retSetEnumId, retSetElemTk, retStrElemTk, retStrCap,
+                             retRecId, retProcSig,
+                             retPtrElemTk, retPtrStrElemTk, retPtrElemRec,
+                             retPtrDepth, retPtrBaseTk, retPtrBaseRec, retPtrAlias);
   end;
   Eat(tkSemicolon);
 
@@ -6564,7 +6563,21 @@ begin
   Procs[mpi].BodyAddr := -1;
   if isFunc and (retTk = tyAnsiString) then
     ProcRetStrElemTk[mpi] := retStrElemTk;
-  if isFunc then ProcRetStrCap[mpi] := retStrCap;
+  if isFunc then
+  begin
+    ProcRetStrCap[mpi] := retStrCap;
+    if (retTk = tyClass) or (retTk = tyRecord) then ProcRetRecId[mpi] := retRecId;
+    if SemKindMatches(retTk, retSem) then ProcRetSemId[mpi] := retSem;
+    ProcRetIsDynArray[mpi] := retIsDynArr;
+    ProcRetDynDepth[mpi] := retDynDepth;
+    ProcRetFixedArrBytes[mpi] := retFixedArrBytes;
+    ProcRetArrAi[mpi] := retArrAi;
+    ProcRetElemTk[mpi] := retElemTk;
+    ProcRetElemRec[mpi] := retElemRec;
+    ProcRetSetEnumId[mpi] := retSetEnumId;
+    ProcRetSetElemTk[mpi] := retSetElemTk;
+    ProcRetProcSig[mpi] := retProcSig;
+  end;
   if isFunc and (retTk = tyPointer) then
   begin
     ProcRetPtrElemTk[mpi] := retPtrElemTk;
@@ -6613,6 +6626,7 @@ begin
     begin
       SetParamSigAlias(mpi, i, rmSigA[i]);
       ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := rmPtrE[i];
+      ProcParamPtrElemRec[mpi * MAX_PROC_PARAMS + i] := rmPtrR[i];
     end;
     { the bare class-reference Self of a record `class` method: PtrElemTk is
       part of the signature FindProcOverloadRec compares, so the impl's
@@ -8918,6 +8932,7 @@ var
     the column it reads was never written. Writing it makes methods answer the
     way free routines already do. }
   mPPtrElemTk: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+  mPPtrRec: array[0..MAX_PROC_PARAMS-1] of Integer;   { ...and the record it points to }
   mPArr: array[0..MAX_PROC_PARAMS-1] of Boolean;
   mPDynA: array[0..MAX_PROC_PARAMS-1] of Integer;   { see rmDynA }
   mPElemDyn: array[0..MAX_PROC_PARAMS-1] of Integer;
@@ -9321,7 +9336,7 @@ begin
               if mSawConst and ((mTk = tyRecord) or (mTk = tyVariant)) and not mIsArr then
                 mIsByRef := True;
               for i := mStartIdx to mNParams-1 do
-              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPAliases[i] := mSig; mPUntyped[i] := mIsUntyped; mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
+              begin mPTypes[i] := mTk; mPTypesRec[i] := LastTypeRecId; mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk); mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPPtrRec[i] := ParamPtrRecOf(mTk); mPAliases[i] := mSig; mPUntyped[i] := mIsUntyped; mPArr[i] := mIsArr; mPDynA[i] := mDyn; mPByRef[i] := mIsByRef; mPConst[i] := mSawConst; mPDefault[i] := mHasDefault; mPDefaultVal[i] := mDefaultVal; mPDefaultIsStr[i] := mDefaultIsStr; mPDefaultIsFloat[i] := mDefaultIsFloat; mPDefaultIsSet[i] := mDefaultIsSet; mPDefaultSOff[i] := mDefaultSOff; mPDefaultSLen[i] := mDefaultSLen; end;
               if not Eat(tkSemicolon) then mDoneArgs := True;
             end;
             Expect(tkRParen, ')');
@@ -9367,8 +9382,8 @@ begin
           { inject implicit Self (the instance) at param 0, like a class method }
           CheckParamCap(mNParams);   { Self takes a slot }
           for i := mNParams downto 1 do
-          begin mPNames[i] := mPNames[i-1]; mPTypes[i] := mPTypes[i-1]; mPTypesRec[i] := mPTypesRec[i-1]; mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1]; mPPtrElemTk[i] := mPPtrElemTk[i-1]; mPAliases[i] := mPAliases[i-1]; mPArr[i] := mPArr[i-1]; mPDynA[i] := mPDynA[i-1]; mPByRef[i] := mPByRef[i-1]; mPConst[i] := mPConst[i-1]; mPUntyped[i] := mPUntyped[i-1]; mPDefault[i] := mPDefault[i-1]; mPDefaultVal[i] := mPDefaultVal[i-1]; mPDefaultIsStr[i] := mPDefaultIsStr[i-1]; mPDefaultIsFloat[i] := mPDefaultIsFloat[i-1]; mPDefaultIsSet[i] := mPDefaultIsSet[i-1]; mPDefaultSOff[i] := mPDefaultSOff[i-1]; mPDefaultSLen[i] := mPDefaultSLen[i-1]; end;
-          mPNames[0] := 'Self'; mPTypes[0] := tyClass; mPTypesRec[0] := REC_NONE; mPStrElemTk[0] := 0; mPStrCap[0] := 0; mPPtrElemTk[0] := tyUnknown; mPAliases[0] := -1; mPArr[0] := False; mPDynA[0] := 0; mPByRef[0] := False; mPConst[0] := False; mPUntyped[0] := False; mPDefault[0] := False; mPDefaultVal[0] := 0; mPDefaultIsStr[0] := False; mPDefaultIsFloat[0] := False; mPDefaultIsSet[0] := False; mPDefaultSOff[0] := 0; mPDefaultSLen[0] := 0;
+          begin mPNames[i] := mPNames[i-1]; mPTypes[i] := mPTypes[i-1]; mPTypesRec[i] := mPTypesRec[i-1]; mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1]; mPPtrElemTk[i] := mPPtrElemTk[i-1]; mPPtrRec[i] := mPPtrRec[i-1]; mPAliases[i] := mPAliases[i-1]; mPArr[i] := mPArr[i-1]; mPDynA[i] := mPDynA[i-1]; mPByRef[i] := mPByRef[i-1]; mPConst[i] := mPConst[i-1]; mPUntyped[i] := mPUntyped[i-1]; mPDefault[i] := mPDefault[i-1]; mPDefaultVal[i] := mPDefaultVal[i-1]; mPDefaultIsStr[i] := mPDefaultIsStr[i-1]; mPDefaultIsFloat[i] := mPDefaultIsFloat[i-1]; mPDefaultIsSet[i] := mPDefaultIsSet[i-1]; mPDefaultSOff[i] := mPDefaultSOff[i-1]; mPDefaultSLen[i] := mPDefaultSLen[i-1]; end;
+          mPNames[0] := 'Self'; mPTypes[0] := tyClass; mPTypesRec[0] := REC_NONE; mPStrElemTk[0] := 0; mPStrCap[0] := 0; mPPtrElemTk[0] := tyUnknown; mPPtrRec[0] := REC_NONE; mPAliases[0] := -1; mPArr[0] := False; mPDynA[0] := 0; mPByRef[0] := False; mPConst[0] := False; mPUntyped[0] := False; mPDefault[0] := False; mPDefaultVal[0] := 0; mPDefaultIsStr[0] := False; mPDefaultIsFloat[0] := False; mPDefaultIsSet[0] := False; mPDefaultSOff[0] := 0; mPDefaultSLen[0] := 0;
           mNParams := mNParams + 1;
           { The ROW's name, for the reason the class and record arms give: a
             NESTED interface is registered qualified when the bare name is
@@ -9457,6 +9472,7 @@ begin
             if i < MAX_PROC_PARAMS then ProcParamStrCap[mpi * MAX_PROC_PARAMS + i] := mPStrCap[i];
             { ...and the pointee, for the reason mPPtrElemTk's declaration gives }
             if i < MAX_PROC_PARAMS then ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := Ord(mPPtrElemTk[i]);
+            if i < MAX_PROC_PARAMS then ProcParamPtrElemRec[mpi * MAX_PROC_PARAMS + i] := mPPtrRec[i];
             SetParamSigAlias(mpi, i, mPAliases[i]);
             if i < MAX_PROC_PARAMS then ProcParamIsConst[mpi * MAX_PROC_PARAMS + i] := mPConst[i];
             if (i < MAX_PROC_PARAMS) and mPDefault[i] then
@@ -10216,7 +10232,7 @@ begin
                   mPTypes[i] := mTk;
                   mPTypesRec[i] := LastTypeRecId;
                   mPStrElemTk[i] := ParamStrElemOf(mTk); mPStrCap[i] := ParamStrCapOf(mTk);
-                  mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk));
+                  mPPtrElemTk[i] := IntToTypeKind(ParamPtrElemOf(mTk)); mPPtrRec[i] := ParamPtrRecOf(mTk);
                   mPAliases[i] := mSig;
                   mPArr[i] := mIsArr;
                   mPDynA[i] := mDyn;
@@ -10290,7 +10306,7 @@ begin
                 mPTypes[i] := mPTypes[i-1];
                 mPTypesRec[i] := mPTypesRec[i-1];
                 mPStrElemTk[i] := mPStrElemTk[i-1]; mPStrCap[i] := mPStrCap[i-1];
-                mPPtrElemTk[i] := mPPtrElemTk[i-1];
+                mPPtrElemTk[i] := mPPtrElemTk[i-1]; mPPtrRec[i] := mPPtrRec[i-1];
                 mPAliases[i] := mPAliases[i-1];
                 mPArr[i]   := mPArr[i-1];
                 mPDynA[i]  := mPDynA[i-1];
@@ -10322,7 +10338,7 @@ begin
               else mPTypes[0] := tyClass;
               mPTypesRec[0] := REC_NONE;   { must agree with the impl side's Self }
               mPStrElemTk[0] := 0; mPStrCap[0] := 0;
-              mPPtrElemTk[0] := tyUnknown;
+              mPPtrElemTk[0] := tyUnknown; mPPtrRec[0] := REC_NONE;
               mPAliases[0] := -1;
               mPArr[0]   := False;
               mPDynA[0]  := 0;
@@ -10367,7 +10383,7 @@ begin
             for i := mOpenStart to OpenElemTop - 1 do
               mPElemDyn[OpenElemParam[i] + mOpenShift] := OpenElemDyn[i];
             SigNoSelf := Ord(mNoSelf);
-            mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPArr, mPByRef, mPAliases, mPDynA, mPElemDyn);
+            mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPPtrRec, mPArr, mPByRef, mPAliases, mPDynA, mPElemDyn);
             if mpi >= 0 then OpenElemTop := mOpenStart;
             if mpi < 0 then
             begin
@@ -10386,7 +10402,10 @@ begin
                 if i < MAX_PROC_PARAMS then
                   ProcParamStrCap[mpi * MAX_PROC_PARAMS + i] := mPStrCap[i];
                 if i < MAX_PROC_PARAMS then
+                  begin
                   ProcParamPtrElemTk[mpi * MAX_PROC_PARAMS + i] := Ord(mPPtrElemTk[i]);
+                  ProcParamPtrElemRec[mpi * MAX_PROC_PARAMS + i] := mPPtrRec[i];
+                  end;
                 SetParamSigAlias(mpi, i, mPAliases[i]);
               end;
               if (mRetType = tyClass) or (mRetType = tyRecord) then ProcRetRecId[mpi] := mRetRecId;

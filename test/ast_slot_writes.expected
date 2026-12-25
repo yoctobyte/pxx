@@ -389,6 +389,7 @@ AN_ASM Left startOff
 AN_ASM Right asmLen
 AN_ASM Right blkLen
 AN_ASM Right len
+AN_ASSIGN Left AllocNode(AN_IDENT)
 AN_ASSIGN Left CAsmOps[CAsmOps[asmI].TiedTo].Expr
 AN_ASSIGN Left CAsmOps[i].Expr
 AN_ASSIGN Left CComplexPart(sym, rec, 0)
@@ -1219,6 +1220,7 @@ AN_INDEX Left CloneAST(target)
 AN_INDEX Left GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk)
 AN_INDEX Left RMakeIdent(arrSym)
 AN_INDEX Left RMakeIdent(symIdx)
+AN_INDEX Left argAST
 AN_INDEX Left baseFld
 AN_INDEX Left baseNode
 AN_INDEX Left faBase
@@ -1233,6 +1235,7 @@ AN_INDEX Right BuildFlatNDIndex(nIdx)
 AN_INDEX Right CurASTNode
 AN_INDEX Right GenMakeIdent(kSym, tyInteger)
 AN_INDEX Right argNode
+AN_INDEX Right caCountLit
 AN_INDEX Right faLit
 AN_INDEX Right fieldNode
 AN_INDEX Right flatNode

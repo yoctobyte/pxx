@@ -4789,6 +4789,7 @@ var
     would refuse working code rather than merely rank it lower.
     Read by MatchParamExact, so it narrows the EXACT phases only. }
   MatchArgPtrElemTk : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
+  MatchArgPtrElemRec : array[0..MAX_PROC_PARAMS-1] of Integer;   { ...the record it points to, or REC_NONE }
   { ONE validity flag for BOTH of the two channels above — they are filled and
     invalidated together, and the name says "Elem" rather than "StrElem"
     because a flag named for one of the two things it gates is the shape

@@ -4558,6 +4558,14 @@ begin
                                           Tokens[nameIdx - 1].SLen), 'constructor') or
              CaseEqual(GetTokenStrFromRaw(Tokens[nameIdx - 1].SOffset,
                                           Tokens[nameIdx - 1].SLen), 'destructor')) then
+      r := nameIdx - 1
+    { `class operator TM.*`: without it a specialization above the bodies had
+      every method but its operators
+      bug-p-a-generic-records-operators-are-lost-when-a-method-comes-first }
+    else if (nameIdx >= 2) and (Tokens[nameIdx - 1].Kind = tkIdent) and
+            (Tokens[nameIdx - 2].Kind = tkClass) and
+            CaseEqual(GetTokenStrFromRaw(Tokens[nameIdx - 1].SOffset,
+                                         Tokens[nameIdx - 1].SLen), 'operator') then
       r := nameIdx - 1;
     if (r >= 1) and (Tokens[r - 1].Kind = tkClass) then r := r - 1;
   end;

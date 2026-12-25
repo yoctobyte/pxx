@@ -10380,6 +10380,8 @@ begin
           READ of a shadowed field working and its WRITE refused, which is worse
           than either.
           bug-p-a-class-field-loses-its-name-to-a-same-named-unit-routine }
+        if (procIdx >= 0) and (qUnit = -1) and (WithStackDepth > 0) then
+          if WithScopeTakesName(name) then procIdx := -1;
         if (procIdx >= 0) and (qUnit = -1) and (si < 0) and (not NilPyUserCode) and
            (CurSelfClass >= REC_UCLASS_BASE) and
            ((FindUMeth(SelfMemberCi(name), name) >= 0) or

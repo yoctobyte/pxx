@@ -247,6 +247,7 @@ type
     that many bytes, so FPC's narrower answer would make it read one byte of a
     four-byte value: parity would be the bug here. }
   TTypeData = record
+    function PropCount: Integer;   { of a class: its published properties, the inherited too }
     { tkInteger/tkInt64/tkQWord/tkChar/tkWChar/tkBool: the value's width.
       tkSet: the ELEMENT's width. Everything else: otSByte (0), meaning
       "not applicable" — check Kind before you believe this field. }
@@ -434,8 +435,14 @@ const
 function GetClass(const name: string): PClassRTTI;
 function GetClassName(cls: PClassRTTI): string;
 function CreateInstance(cls: PClassRTTI): Pointer;
+{ the TClass forms first: a bare class name goes to the first that fits }
+function GetPropList(cls: TClass; out list: PPropList): Integer; overload;
+function GetPropInfo(cls: TClass; const name: string): PPropInfo; overload;
+function IsPublishedProp(cls: TClass; const name: string): Boolean; overload;
+function PropType(cls: TClass; const name: string): TTypeKind; overload;
 function GetPropInfo(cls: PClassRTTI; const name: string): PPropInfo; overload;
-function GetPropList(cls: PClassRTTI; list: PPropList): Integer; overload;
+{ into the caller's own TPropList; not FPC's, whose GetPropList allocates }
+function GetClassPropList(cls: PClassRTTI; list: PPropList): Integer; overload;
 function GetOrdProp(instance: Pointer; p: PPropInfo): Int64; overload;
 procedure SetOrdProp(instance: Pointer; p: PPropInfo; v: Int64); overload;
 function GetStrProp(instance: Pointer; p: PPropInfo): string; overload;
@@ -546,7 +553,7 @@ function IsStoredProp(instance: Pointer; p: PPropInfo): Boolean; overload;
 
 { GetPropList filtered by kind — FPC's three-argument form. The unfiltered
   two-argument one above stays exactly as it was. }
-function GetPropList(cls: PClassRTTI; kinds: TTypeKinds; list: PPropList): Integer; overload;
+function GetClassPropList(cls: PClassRTTI; kinds: TTypeKinds; list: PPropList): Integer; overload;
 
 { The typed accessors. Each one dispatches through a field or a getter/setter
   METHOD depending on GetKind/SetKind, exactly as GetOrdProp does — a property
@@ -564,7 +571,7 @@ procedure SetFloatProp(instance: Pointer; p: PPropInfo; v: Double); overload;
 
 { Object-valued properties. Returns an untyped Pointer rather than TObject so
   this unit keeps its empty `uses`; cast at the call site. }
-function GetObjectProp(instance: Pointer; p: PPropInfo): Pointer; overload;
+function GetObjectProp(instance: Pointer; p: PPropInfo): TObject; overload;
 procedure SetObjectProp(instance: Pointer; p: PPropInfo; v: Pointer); overload;
 
 { Enum properties by NAME, which is what a streamer reads and writes.
@@ -599,7 +606,13 @@ procedure SetEnumProp(instance: Pointer; p: PPropInfo; const v: string); overloa
   The correction is kept rather than deleted because the warning was true when
   written and a reader who remembers it needs to see it retracted, not vanish. }
 function GetPropInfo(instance: TObject; const name: string): PPropInfo; overload;
-function GetPropList(instance: TObject; list: PPropList): Integer; overload;
+{ FPC's two-argument forms allocate the list; the caller frees it. Ancestors'
+  properties first, as in FPC. }
+function GetPropList(instance: TObject; out list: PPropList): Integer; overload;
+function GetPropList(TypeInfo: PTypeInfo; out list: PPropList): Integer; overload;
+function GetPropList(TypeInfo: PTypeInfo; kinds: TTypeKinds; list: PPropList; Sorted: Boolean = True): Integer; overload;
+procedure GetPropInfos(TypeInfo: PTypeInfo; list: PPropList);
+function GetPropInfo(TypeInfo: PTypeInfo; const name: string): PPropInfo; overload;
 function GetPropList(instance: TObject; kinds: TTypeKinds; list: PPropList): Integer; overload;
 function PropType(instance: TObject; const name: string): TTypeKind; overload;
 function IsPublishedProp(instance: TObject; const name: string): Boolean; overload;
@@ -840,7 +853,9 @@ var
   curr: PClassRTTI;
   props: PPropInfo;
   i: Integer;
+  other: PPropInfo;
 begin
+  other := nil;
   GetPropInfo := nil;
   curr := cls;
   while curr <> nil do
@@ -855,13 +870,16 @@ begin
           GetPropInfo := @props[i];
           Exit;
         end;
+        { in any case, as in FPC; an exact one goes first }
+        if (other = nil) and (TiCompareText(props[i].NamePtr^, name) = 0) then other := @props[i];
       end;
     end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
+  GetPropInfo := other;
 end;
 
-function GetPropList(cls: PClassRTTI; list: PPropList): Integer;
+function GetClassPropList(cls: PClassRTTI; list: PPropList): Integer;
 var
   curr: PClassRTTI;
   props: PPropInfo;
@@ -884,7 +902,7 @@ begin
     end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
-  GetPropList := count;
+  GetClassPropList := count;
 end;
 
 type
@@ -1401,13 +1419,13 @@ begin
   IsStoredProp := p <> nil;
 end;
 
-function GetPropList(cls: PClassRTTI; kinds: TTypeKinds; list: PPropList): Integer;
+function GetClassPropList(cls: PClassRTTI; kinds: TTypeKinds; list: PPropList): Integer;
 var
   all: TPropList;
   plist: PPPropInfo;
   n, i, count: Integer;
 begin
-  n := GetPropList(cls, @all);
+  n := GetClassPropList(cls, @all);
   plist := PPPropInfo(list);
   count := 0;
   for i := 0 to n - 1 do
@@ -1416,7 +1434,7 @@ begin
       plist[count] := all[i];
       Inc(count);
     end;
-  GetPropList := count;
+  GetClassPropList := count;
 end;
 
 { Int64 properties are ordinals, so these are GetOrdProp/SetOrdProp under FPC's
@@ -1473,7 +1491,7 @@ begin
   end;
 end;
 
-function GetObjectProp(instance: Pointer; p: PPropInfo): Pointer;
+function GetObjectProp(instance: Pointer; p: PPropInfo): TObject;
 var addr: Pointer;
 begin
   GetObjectProp := nil;
@@ -1481,10 +1499,10 @@ begin
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
-    GetObjectProp := PPointer(addr)^;
+    GetObjectProp := TObject(PPointer(addr)^);
   end
   else
-    GetObjectProp := TObjGetter(Pointer(p^.GetRef))(instance);
+    GetObjectProp := TObject(TObjGetter(Pointer(p^.GetRef))(instance));
 end;
 
 procedure SetObjectProp(instance: Pointer; p: PPropInfo; v: Pointer);
@@ -1505,6 +1523,11 @@ var et: PEnumRTTI;
 begin
   GetEnumProp := '';
   if p = nil then Exit;
+  if PropType(p) = tkBool then
+  begin
+    if GetOrdProp(instance, p) <> 0 then GetEnumProp := 'True' else GetEnumProp := 'False';
+    Exit;
+  end;
   et := PEnumRTTI(p^.TypeRef);
   if et = nil then Exit;
   GetEnumProp := GetEnumName(et, Integer(GetOrdProp(instance, p)));
@@ -1516,6 +1539,12 @@ var
   ord_: Integer;
 begin
   if p = nil then Exit;
+  if PropType(p) = tkBool then
+  begin
+    if TiCompareText(v, 'True') = 0 then SetOrdProp(instance, p, 1)
+    else if TiCompareText(v, 'False') = 0 then SetOrdProp(instance, p, 0);
+    Exit;
+  end;
   et := PEnumRTTI(p^.TypeRef);
   if et = nil then Exit;
   ord_ := GetEnumValue(et, v);
@@ -1657,14 +1686,123 @@ begin
   GetPropInfo := GetPropInfo(GetInstanceRTTI(Pointer(instance)), name);
 end;
 
-function GetPropList(instance: TObject; list: PPropList): Integer;
+function ClassRttiOf(TypeInfo: PTypeInfo): PClassRTTI;
 begin
-  GetPropList := GetPropList(GetInstanceRTTI(Pointer(instance)), list);
+  ClassRttiOf := nil;
+  if TypeInfo = nil then Exit;
+  if TypeInfo^.Kind = Ord(tkClass) then ClassRttiOf := PClassRTTI(TypeInfo^.DataPtr);
+end;
+
+function ClassRttiOfRef(cls: TClass): PClassRTTI;
+begin
+  ClassRttiOfRef := nil;
+  if cls <> nil then ClassRttiOfRef := ClassRttiOf(PTypeInfo(cls.ClassInfo));
+end;
+
+function FillPropList(cls: PClassRTTI; list: PPPropInfo): Integer; forward;
+
+function TTypeData.PropCount: Integer;
+begin
+  Result := FillPropList(PClassRTTI(@Self), nil);
+end;
+
+function FillPropList(cls: PClassRTTI; list: PPPropInfo): Integer;
+{ the ancestors' first; without a list only the number }
+var n, i: Integer; props: PPropInfo;
+begin
+  FillPropList := 0;
+  if cls = nil then Exit;
+  n := FillPropList(PClassRTTI(cls^.ParentRTTI), list);
+  props := PPropInfo(cls^.PropsPtr);
+  if list <> nil then
+    for i := 0 to Integer(cls^.PropCount) - 1 do list[n + i] := @props[i];
+  FillPropList := n + Integer(cls^.PropCount);
+end;
+
+function NewPropList(cls: PClassRTTI; out list: PPropList): Integer;
+var n: Integer; p: Pointer;
+begin
+  list := nil;
+  n := FillPropList(cls, nil);
+  if n > 0 then
+  begin
+    GetMem(p, n * SizeOf(Pointer));
+    FillPropList(cls, PPPropInfo(p));
+    list := PPropList(p);
+  end;
+  NewPropList := n;
+end;
+
+function GetPropList(instance: TObject; out list: PPropList): Integer;
+begin
+  GetPropList := NewPropList(GetInstanceRTTI(Pointer(instance)), list);
+end;
+
+function GetPropList(cls: TClass; out list: PPropList): Integer;
+begin
+  GetPropList := NewPropList(ClassRttiOfRef(cls), list);
+end;
+
+function GetPropList(TypeInfo: PTypeInfo; out list: PPropList): Integer;
+begin
+  GetPropList := NewPropList(ClassRttiOf(TypeInfo), list);
+end;
+
+procedure GetPropInfos(TypeInfo: PTypeInfo; list: PPropList);
+begin
+  FillPropList(ClassRttiOf(TypeInfo), PPPropInfo(list));
+end;
+
+function GetPropList(TypeInfo: PTypeInfo; kinds: TTypeKinds; list: PPropList; Sorted: Boolean): Integer;
+var all: PPropList; src, dst: PPPropInfo; n, i, j, count: Integer; p, before: PPropInfo;
+begin
+  n := NewPropList(ClassRttiOf(TypeInfo), all);
+  src := PPPropInfo(all);
+  dst := PPPropInfo(list);
+  count := 0;
+  for i := 0 to n - 1 do
+  begin
+    p := src[i];
+    if not (PropType(p) in kinds) then continue;
+    j := count;
+    if Sorted and (dst <> nil) then
+      while j > 0 do
+      begin
+        before := dst[j - 1];
+        if TiCompareText(before^.NamePtr^, p^.NamePtr^) <= 0 then break;
+        dst[j] := before;
+        j := j - 1;
+      end;
+    if dst <> nil then dst[j] := p;
+    count := count + 1;
+  end;
+  if all <> nil then FreeMem(all);
+  GetPropList := count;
+end;
+
+function GetPropInfo(TypeInfo: PTypeInfo; const name: string): PPropInfo;
+begin
+  GetPropInfo := GetPropInfo(ClassRttiOf(TypeInfo), name);
+end;
+
+function GetPropInfo(cls: TClass; const name: string): PPropInfo;
+begin
+  GetPropInfo := GetPropInfo(ClassRttiOfRef(cls), name);
+end;
+
+function IsPublishedProp(cls: TClass; const name: string): Boolean;
+begin
+  IsPublishedProp := GetPropInfo(ClassRttiOfRef(cls), name) <> nil;
+end;
+
+function PropType(cls: TClass; const name: string): TTypeKind;
+begin
+  PropType := PropType(GetPropInfo(ClassRttiOfRef(cls), name));
 end;
 
 function GetPropList(instance: TObject; kinds: TTypeKinds; list: PPropList): Integer;
 begin
-  GetPropList := GetPropList(GetInstanceRTTI(Pointer(instance)), kinds, list);
+  GetPropList := GetClassPropList(GetInstanceRTTI(Pointer(instance)), kinds, list);
 end;
 
 function PropType(instance: TObject; const name: string): TTypeKind;

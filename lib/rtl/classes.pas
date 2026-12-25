@@ -241,6 +241,9 @@ type
     procedure SetName(const NewName: string); virtual;
     procedure ValidateRename(AComponent: TComponent; const CurName, NewName: string); virtual;
     procedure Notification(AComponent: TComponent; Operation: TOperation); virtual;
+    procedure Loaded; virtual;
+    procedure Updating; virtual;
+    procedure Updated; virtual;
   public
     constructor Create(AOwner: TComponent); virtual;
     destructor Destroy; override;
@@ -272,22 +275,28 @@ const
   { Delphi's older names for the same three values, which is what most existing
     code writes (FPC accepts both, and Ord() agrees: 0, 1, 2). Aliases rather
     than a second enum, so a Seek written either way is the same call. }
-  soFromBeginning = soBeginning;
-  soFromCurrent   = soCurrent;
-  soFromEnd       = soEnd;
+  soFromBeginning = 0;
+  soFromCurrent = 1;
+  soFromEnd = 2;
 
 type
 
   TStream = class
+  private
+    FSeeking: Boolean;   { in one Seek on behalf of the other }
   protected
     function GetSize: Int64; virtual;
     function GetPosition: Int64; virtual;
     procedure SetPosition(const Pos: Int64); virtual;
     procedure SetSize64(const NewSize: Int64); virtual;
+    { a descendant overrides either SetSize and either Seek, as in FPC }
+    procedure SetSize(NewSize: Longint); overload; virtual;
+    procedure SetSize(const NewSize: Int64); overload; virtual;
   public
     function Read(var Buffer; Count: Longint): Longint; virtual; abstract;
     function Write(const Buffer; Count: Longint): Longint; virtual; abstract;
-    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; virtual; abstract;
+    function Seek(Offset: Longint; Origin: Word): Longint; overload; virtual;
+    function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; overload; virtual;
     procedure ReadBuffer(var Buffer; Count: Longint);
     procedure WriteBuffer(const Buffer; Count: Longint);
     { Count = 0: the whole Source from its start, as in FPC }
@@ -301,7 +310,7 @@ type
     procedure WriteWord(w: Word);
     procedure WriteDWord(d: Cardinal);
     procedure WriteQWord(q: QWord);
-    procedure WriteAnsiString(const S: string);
+    procedure WriteAnsiString(const S: string); virtual;
     property Position: Int64 read GetPosition write SetPosition;
     property Size: Int64 read GetSize write SetSize64;
   end;
@@ -314,13 +323,14 @@ type
     procedure EnsureCapacity(needed: Int64);
   protected
     function GetSize: Int64; override;
-    procedure SetSize64(const NewSize: Int64); override;
+    function GetPosition: Int64; override;
   public
+    procedure SetSize(NewSize: Longint); overload; override;
+    procedure SetSize(const NewSize: Int64); overload; override;
     function Read(var Buffer; Count: Longint): Longint; override;
     function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
     procedure Clear;
-    procedure SetSize(NewSize: Int64);
     function Memory: Pointer;
     procedure LoadFromStream(Stream: TStream);
     procedure SaveToStream(Stream: TStream);
@@ -397,7 +407,8 @@ type
     function GetSize: Int64; override;
     function GetPosition: Int64; override;
     procedure SetPosition(const Pos: Int64); override;
-    procedure SetSize64(const NewSize: Int64); override;
+    procedure SetSize(NewSize: Longint); overload; override;
+    procedure SetSize(const NewSize: Int64); overload; override;
   public
     constructor Create(AHandle: Integer);
     function Read(var Buffer; Count: Longint): Longint; override;
@@ -488,7 +499,7 @@ type
     function Add(Item: Pointer): Integer;
     procedure AddList(AList: TList);
     function Expand: TList;
-    procedure Clear;
+    procedure Clear; virtual;
     procedure Delete(Index: Integer);
     procedure Insert(Index: Integer; Item: Pointer);
     function IndexOf(Item: Pointer): Integer;
@@ -621,6 +632,9 @@ type
       case-insensitive when the flag said otherwise. Only Find/Sort were right.
       ([[bug-b-tstringlist-lookups-use-three-different-comparisons]]) }
     function CompareStrings(const S1, S2: string): Integer; virtual;
+    function DoCompareText(const S1, S2: string): PtrInt; virtual;
+    function GetTextStr: string; virtual;
+    procedure SetTextStr(const Value: string); virtual;
   public
     function Add(const S: string): Integer; virtual;
     function AddObject(const S: string; AObject: TObject): Integer; virtual;
@@ -632,14 +646,14 @@ type
     function GetEnumerator: TStringsEnumerator;
     function GetText: string;
     procedure SetText(const Value: string);
-    procedure LoadFromStream(Stream: TStream); overload;
-    procedure LoadFromStream(Stream: TStream; AEncoding: TEncoding); overload;
-    procedure SaveToStream(Stream: TStream); overload;
-    procedure SaveToStream(Stream: TStream; AEncoding: TEncoding); overload;
-    procedure LoadFromFile(const FileName: string); overload;
-    procedure LoadFromFile(const FileName: string; AEncoding: TEncoding); overload;
-    procedure SaveToFile(const FileName: string); overload;
-    procedure SaveToFile(const FileName: string; AEncoding: TEncoding); overload;
+    procedure LoadFromStream(Stream: TStream); overload; virtual;
+    procedure LoadFromStream(Stream: TStream; AEncoding: TEncoding); overload; virtual;
+    procedure SaveToStream(Stream: TStream); overload; virtual;
+    procedure SaveToStream(Stream: TStream; AEncoding: TEncoding); overload; virtual;
+    procedure LoadFromFile(const FileName: string); overload; virtual;
+    procedure LoadFromFile(const FileName: string; AEncoding: TEncoding); overload; virtual;
+    procedure SaveToFile(const FileName: string); overload; virtual;
+    procedure SaveToFile(const FileName: string; AEncoding: TEncoding); overload; virtual;
     { the encoding of the last load, nil before one; used by a save without one }
     property Encoding: TEncoding read FEncoding;
     property DefaultEncoding: TEncoding read GetDefaultEncoding write FDefaultEncoding;
@@ -680,7 +694,7 @@ type
     procedure Append(const S: string);
     function AddPair(const Name, Value: string): TStrings;
     function Equals(Other: TStrings): Boolean;
-    function IndexOfObject(AObject: TObject): Integer;
+    function IndexOfObject(AObject: TObject): Integer; virtual;
     procedure Exchange(Index1, Index2: Integer); virtual;
     procedure Move(CurIndex, NewIndex: Integer); virtual;
     procedure BeginUpdate;
@@ -742,7 +756,7 @@ type
     property Count: Integer read GetCount;
     property Strings[Index: Integer]: string read Get write Put; default;
     property Objects[Index: Integer]: TObject read GetObject write PutObject;
-    property Text: string read GetText write SetText;
+    property Text: string read GetTextStr write SetTextStr;
     property DelimitedText: string read GetDelimitedText write SetDelimitedText;
     property CommaText: string read GetCommaText write SetCommaText;
     property Names[Index: Integer]: string read GetName;
@@ -786,7 +800,6 @@ type
     procedure CheckIndex(Index: Integer);
     procedure SetSorted(Value: Boolean);
     procedure SetCaseSensitive(Value: Boolean);
-    procedure InsertItem(Index: Integer; const S: string);
   protected
     function Get(Index: Integer): string; override;
     function GetCount: Integer; override;
@@ -797,7 +810,8 @@ type
       which is why `Sort` on (Banana, apple, Cherry) yields apple, Banana,
       Cherry and not the ASCII order. Overriding TStrings' virtual is what makes
       the INHERITED lookups (IndexOf, IndexOfName, Values) follow the flag too. }
-    function CompareStrings(const S1, S2: string): Integer; override;
+    function DoCompareText(const S1, S2: string): PtrInt; override;
+    procedure InsertItem(Index: Integer; const S: string); virtual;
     procedure Changed; virtual;
     procedure Changing; virtual;
     procedure SetUpdateState(Updating: Boolean); override;
@@ -814,7 +828,7 @@ type
     { Binary search over a sorted list. Returns whether S is present; Index is
       where it is, or where it WOULD be inserted when it is not — that second
       use is what the sorted Add needs, so the two cannot drift apart. }
-    function Find(const S: string; var Index: Integer): Boolean;
+    function Find(const S: string; var Index: Integer): Boolean; virtual;
     procedure Sort; virtual;
     procedure CustomSort(Compare: TStringListSortCompare); virtual;
     procedure Exchange(Index1, Index2: Integer); override;
@@ -1089,12 +1103,49 @@ end;
 
 procedure TStream.SetSize64(const NewSize: Int64);
 begin
-  { base: not resizable (FPC's default raises; keep it a no-op error-free stub) }
+  SetSize(NewSize);
 end;
 
-procedure TMemoryStream.SetSize64(const NewSize: Int64);
+procedure TStream.SetSize(NewSize: Longint);
 begin
-  SetSize(NewSize);
+  { base: not resizable; nothing happens, as in FPC }
+end;
+
+procedure TStream.SetSize(const NewSize: Int64);
+begin
+  if (NewSize < Low(Longint)) or (NewSize > High(Longint)) then
+    raise ERangeError.Create('Range check error');
+  SetSize(Longint(NewSize));
+end;
+
+function TStream.Seek(Offset: Longint; Origin: Word): Longint;
+begin
+  if FSeeking then raise EStreamError.Create(ClassName + '.Seek is not implemented');
+  FSeeking := True;
+  try
+    Result := Longint(Seek(Int64(Offset), TSeekOrigin(Origin)));
+  finally
+    FSeeking := False;
+  end;
+end;
+
+function TStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+var old, org: Longint;
+begin
+  if FSeeking then raise EStreamError.Create(ClassName + '.Seek is not implemented');
+  FSeeking := True;
+  try
+    old := Longint(Offset);
+    org := Ord(Origin);
+    Result := Seek(old, Word(org));
+  finally
+    FSeeking := False;
+  end;
+end;
+
+procedure TMemoryStream.SetSize(NewSize: Longint);
+begin
+  SetSize(Int64(NewSize));
 end;
 
 function TStream.GetSize: Int64;
@@ -1284,6 +1335,11 @@ begin
   Result := Count;
 end;
 
+function TMemoryStream.GetPosition: Int64;
+begin
+  Result := FPosition;
+end;
+
 function TMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
 begin
   case Origin of
@@ -1302,7 +1358,7 @@ begin
   FPosition := 0;
 end;
 
-procedure TMemoryStream.SetSize(NewSize: Int64);
+procedure TMemoryStream.SetSize(const NewSize: Int64);
 begin
   EnsureCapacity(NewSize);
   FSize := NewSize;
@@ -1380,7 +1436,12 @@ begin
   FHandle := AHandle;
 end;
 
-procedure THandleStream.SetSize64(const NewSize: Int64);
+procedure THandleStream.SetSize(NewSize: Longint);
+begin
+  SetSize(Int64(NewSize));
+end;
+
+procedure THandleStream.SetSize(const NewSize: Int64);
 begin
   FileTruncate(FHandle, NewSize);
 end;
@@ -1846,6 +1907,18 @@ end;
 
 { ============================ TComponent ============================ }
 
+procedure TComponent.Loaded;
+begin
+end;
+
+procedure TComponent.Updating;
+begin
+end;
+
+procedure TComponent.Updated;
+begin
+end;
+
 constructor TComponent.Create(AOwner: TComponent);
 begin
   FOwner := nil;
@@ -2096,6 +2169,11 @@ end;
   overrides this to follow CaseSensitive. }
 function TStrings.CompareStrings(const S1, S2: string): Integer;
 begin
+  Result := DoCompareText(S1, S2);
+end;
+
+function TStrings.DoCompareText(const S1, S2: string): PtrInt;
+begin
   Result := AnsiCompareText(S1, S2);
 end;
 
@@ -2134,6 +2212,16 @@ begin
 end;
 
 function TStrings.GetText: string;
+begin
+  Result := GetTextStr;
+end;
+
+procedure TStrings.SetText(const Value: string);
+begin
+  SetTextStr(Value);
+end;
+
+function TStrings.GetTextStr: string;
 var i, n: Integer; at, total: SizeInt; brk, r: string;
 
   procedure Put(const t: string);
@@ -2159,7 +2247,7 @@ begin
   Result := r;
 end;
 
-procedure TStrings.SetText(const Value: string);
+procedure TStrings.SetTextStr(const Value: string);
 begin
   BeginUpdate;
   try
@@ -2995,7 +3083,7 @@ begin
   FCaseSensitive := False;       { FPC's default: comparisons ignore case }
 end;
 
-function TStringList.CompareStrings(const S1, S2: string): Integer;
+function TStringList.DoCompareText(const S1, S2: string): PtrInt;
 begin
   if FCaseSensitive then Result := CompareStr(S1, S2)
   else Result := AnsiCompareText(S1, S2);

@@ -1,0 +1,5 @@
+3Buy1 2cook2 4nap1 1wash0 
+2BuyTRUETRUE
+Buy>cook>nap>wash.
+nap cook 
+washcook3
