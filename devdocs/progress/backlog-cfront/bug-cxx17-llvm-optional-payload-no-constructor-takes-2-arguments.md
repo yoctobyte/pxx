@@ -37,3 +37,44 @@ AliasAnalysis.h compiles. The reduced header was kept at
 (scratch, may be gone).
 
 Found by claude-cxx, 2026-12-25.
+
+## Standalone repro (2026-12-25 evening)
+
+    #include <cstdio>
+    #include <optional>
+    #include <type_traits>
+    struct M {
+      const void *p; unsigned long s;
+      static std::optional<M> getOrNone(int k);
+      explicit M(const void *q, unsigned long z) : p(q), s(z) {}
+      M() : p(nullptr), s(0) {}
+    };
+    bool g() { return std::is_trivially_destructible<M>::value; }
+    std::optional<M> f(const M &m) { return m; }
+    std::optional<M> M::getOrNone(int k) { if (k) return M(nullptr, k); return std::nullopt; }
+    int main() { M m(nullptr, 5); std::printf("%lu %d %d\n", f(m)->s, (int)M::getOrNone(0).has_value(), (int)g()); }
+
+g++: "5 0 1". pxx: optional:720 "no constructor of `_Optional_payload`
+takes 2 arguments". It compiles without g; with
+`std::is_trivially_destructible_v<M>` in g (the variable template); and
+the llvm unit also fails with std::is_destructible<M>::value in place of
+the trivially one. So instantiating the struct trait is_trivially_destructible<M>
+(or is_destructible<M>) on a class that names std::optional<M> in its own
+member declarations (MemoryLocation::getOrNone) breaks the later
+optional<M>: _Optional_payload<M, is_trivially_destructible_v<M>, ...>
+matches none of its partial specializations, and the primary is only
+declared. Models with a hand-written trait derived from __and_<...>::type
+and a variable template reading it, without the optional member, work.
+In AliasSetTracker.h the struct trait comes from SmallVectorTemplateBase's
+default argument (SmallVector<MemoryLocation, 0>).
+
+Traced (debug print in CxsConstructNode, cxx_sema.inc): the failing class
+is an _Optional_payload instance whose CtDTArgs hold one argument, M:
+the three defaulted bool arguments (is_trivially_destructible_v<_Tp>,
+...) were never completed, so no partial specialization could match and
+the instance is the declared-only primary. Both the member declaration
+naming std::optional<M> inside M (M incomplete there) and the later
+struct-trait instantiation in g are needed; either alone compiles. Look at
+CxtCompleteArgs for _Optional_payload<M> and at what the incomplete-time
+attempt left memoized (an is_trivially_destructible<M> instance made while
+M was incomplete, completed by g).
