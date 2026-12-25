@@ -971,6 +971,20 @@ end;
 
 function CxtCompleteArgs(tmpl, targs: Integer): Integer; forward;
 
+function CxtFriendCopyClass(x: Integer): Integer; forward;
+
+{ the scope whose class instances bind a template's enclosing arguments:
+  its own, or for a friend template defined in a class template instance
+  that instance's (the friend itself lives in the namespace) }
+function CxtTmplEnclosing(tmpl: Integer): Integer;
+var fc: Integer;
+begin
+  Result := CtDScope[tmpl];
+  if (tmpl < 0) or (CtDKind[tmpl] <> cdkTemplate) or ((CtDFlags[tmpl] and cdfInstantiated) = 0) then Exit;
+  fc := CxtFriendCopyClass(tmpl);
+  if (fc >= 0) and (CtDInner[fc] >= 0) then Result := CtDInner[fc];
+end;
+
 { is scope s concrete code: no template's parameters on its chain (a
   class template instance's members are concrete wherever they sit) }
 function CxtConcreteScope(s: Integer): Boolean;
@@ -3166,7 +3180,7 @@ begin
           (enable_if_t<... || is_convertible<decltype (declval<C> () (...)),
           void>::value> *: a call on an array reference is ill-formed) }
         pushed := 0;
-        if CtDScope[tmpl] >= 0 then pushed := CxtPushEnclosing(CtDScope[tmpl]);
+        if CtDScope[tmpl] >= 0 then pushed := CxtPushEnclosing(CxtTmplEnclosing(tmpl));
         CxtPushCtx(params, Result);
         k := CxtDefaultArgs;
         if (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskNamespace) then CxtDefaultArgs := Result;
@@ -3212,11 +3226,14 @@ end;
 
 { the deduction's result: defaults, value parameters' types and the
   function type are substituted with the enclosing instance's arguments
-  bound too (template<class U = A> in a member of pr<A>) }
+  bound too (template<class U = A> in a member of pr<A>, and in a friend
+  template defined in pr<A>: llvm TypeSize's `template <typename U =
+  ScalarTy> friend enable_if_t<is_signed_v<U>, LeafTy> operator- (const
+  LeafTy &)` was taken for an unsigned quantity, and -Size had no type) }
 function CxtDedFinish(tmpl, params: Integer): Integer;
 var pushed: Integer;
 begin
-  pushed := CxtPushEnclosing(CtDScope[tmpl]);
+  pushed := CxtPushEnclosing(CxtTmplEnclosing(tmpl));
   Result := CxtDedFinish0(tmpl, params);
   while pushed > 0 do begin CxtPopCtx; pushed := pushed - 1; end;
 end;
