@@ -10325,6 +10325,7 @@ begin
     nothing when the member is not a helper method, which leaves every other
     '.' shape on the path it already took.
     feature-p-delphi-string-helpers }
+  if CallsReturnedRoutine(CurASTNode) then ;
   while (not PyExprMode) and (CurTok.Kind = tkDot) and (CurASTNode >= 0) and
         (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) do
   begin

@@ -424,6 +424,11 @@ type
     CurrHeapUsed,
     CurrHeapFree  : NativeUInt;
   end;
+  { System.THeapStatus, Delphi's older record, in fpc's order and widths }
+  THeapStatus = record
+    TotalAddrSpace, TotalUncommitted, TotalCommitted, TotalAllocated,
+    TotalFree, FreeSmall, FreeBig, Unused, Overhead, HeapErrorCode: LongWord;
+  end;
 var
   { System.ExitCode. FPC declares it in System scope, so it is spelled without
     a unit qualifier anywhere in a program; builtinheap is linked into every
@@ -495,6 +500,7 @@ function PXXGcEnabled: Boolean;
   profile, and why the calloc-backed profiles report no reserve rather than a
   plausible-looking one. }
 function GetFPCHeapStatus: TFPCHeapStatus;
+function GetHeapStatus: THeapStatus;
 function PXXObjAlloc(size: NativeInt): Pointer;
 function PXXObjAllocRaw(size: NativeInt): Pointer;
 function PXXObjAllocRaw2(size: NativeInt): Pointer;
@@ -2677,6 +2683,22 @@ begin
   Result.CurrHeapSize := NativeUInt(mapped);
   Result.MaxHeapSize  := NativeUInt(mapped);
   Result.CurrHeapFree := NativeUInt(mapped - live);
+end;
+
+function GetHeapStatus: THeapStatus;
+var f: TFPCHeapStatus;
+begin
+  f := GetFPCHeapStatus;
+  Result.TotalAddrSpace := LongWord(f.CurrHeapSize);
+  Result.TotalUncommitted := 0;
+  Result.TotalCommitted := 0;
+  Result.FreeSmall := 0;
+  Result.FreeBig := 0;
+  Result.Unused := 0;
+  Result.Overhead := 0;
+  Result.HeapErrorCode := 0;
+  Result.TotalAllocated := LongWord(f.CurrHeapUsed);
+  Result.TotalFree := LongWord(f.CurrHeapFree);
 end;
 
 { THE ESP LEAN DYNAMIC-ARRAY ARM WAS DELETED HERE, 2026-09-21, AND IT WAS NEVER

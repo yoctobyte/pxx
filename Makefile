@@ -21119,6 +21119,10 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_fixed_arrays_of_short_string_rows_have_their_stride26 | diff test/test_fixed_arrays_of_short_string_rows_have_their_stride.expected -
 	./$(COMPILER) test/test_exit_with_a_value_converts_like_an_assignment.pas $(TESTTMP)/test_exit_with_a_value_converts_like_an_assignment26 > /dev/null
 	$(TESTTMP)/test_exit_with_a_value_converts_like_an_assignment26 | diff test/test_exit_with_a_value_converts_like_an_assignment.expected -
+	./$(COMPILER) test/test_a_statement_calls_the_routine_a_call_returns.pas $(TESTTMP)/test_a_statement_calls_the_routine_a_call_returns26 > /dev/null
+	$(TESTTMP)/test_a_statement_calls_the_routine_a_call_returns26 | diff test/test_a_statement_calls_the_routine_a_call_returns.expected -
+	./$(COMPILER) test/test_an_expression_calls_the_routine_a_method_returns.pas $(TESTTMP)/test_an_expression_calls_the_routine_a_method_returns26 > /dev/null
+	$(TESTTMP)/test_an_expression_calls_the_routine_a_method_returns26 | diff test/test_an_expression_calls_the_routine_a_method_returns.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -4326,7 +4326,8 @@ begin
 end;
 
 function CallThenSelectorHere: Boolean;
-{ CurTok names a routine: does a `.`, `^` or `[` follow its call? }
+{ CurTok names a routine: does a `.`, `^` or `[` follow its call, or a second
+  argument list for the routine it returns? }
 var i, depth: Integer;
 begin
   i := TokPos;
@@ -4339,7 +4340,8 @@ begin
       Inc(i);
     until (depth = 0) or (Tokens[i].Kind = tkEOF);
   end;
-  Result := Tokens[i].Kind in [tkDot, tkCaret, tkLBrack];
+  Result := (Tokens[i].Kind in [tkDot, tkCaret, tkLBrack]) or
+            ((Tokens[i].Kind = tkLParen) and (i > TokPos));
 end;
 
 function ParseCallChainStatement: Integer;
@@ -11517,6 +11519,7 @@ begin
     diagnostic. One construct, three spellings, one of them answering with a
     compiler-internal message: the second-path-stays-broken shape again, and the
     reason the fix belongs at this single exit rather than in the branch. }
+  if CallsReturnedRoutine(node) then node := CurASTNode;
   if (node >= 0) and
      (((CurTok.Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq]) and
        ASTNodeIsCall(node)) or

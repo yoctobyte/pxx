@@ -6910,6 +6910,22 @@ begin
   Result := node;
 end;
 
+function CallsReturnedRoutine(node: Integer): Boolean;
+{ `o.Handler()(5)`: a second argument list after a call calls the routine it
+  returned. Asked once after every factor and statement, for the receivers
+  whose own selector loop knows only `.`, `[` and `^`: a method call was
+  refused in an expression, and as a statement `(5)` was a statement of its own.
+  bug-p-calling-the-routine-a-method-returns }
+begin
+  Result := False;
+  if PyExprMode or (CurTok.Kind <> tkLParen) or not ASTNodeIsCall(node) then Exit;
+  if (TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkRParen) then Exit;
+  if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
+  if (ProcRetProcSig[ASTIVal[node]] < 0) or (ProcRetProcSig[ASTIVal[node]] >= ProcCount) then Exit;
+  ApplyCallResultPtrSuffix(node, Integer(ASTIVal[node]));
+  Result := True;
+end;
+
 procedure ApplyCallResultPtrSuffix(node, procIdx: Integer);
 var tk: TTypeKind; elemTk, elemRec, recId, sub, prevTok, tmpN: Integer; fieldName: AnsiString;
     mcCi, mcallNode: Integer; mcFin: Boolean;
