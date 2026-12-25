@@ -95,4 +95,4 @@ an `h.wide(..)` with too many arguments has no run-time check, `.Trim` is no
 Python method.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4c4ead4821.

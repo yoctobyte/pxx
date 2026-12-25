@@ -501,4 +501,4 @@ now give the unit the package's name (`pkg_json`, PyRelQualify), and the word
 (tools/mimic_shadow_check.py); the routine-level hazard has had no case.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4c4ead4821.

@@ -41,4 +41,4 @@ FILE..` compares the code of every routine with that of PXXDBG=n.eager. PXXDBG=n
 still compiled always (about 200 dead bodies left).
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4c4ead4821.

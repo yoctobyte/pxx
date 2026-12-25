@@ -197,4 +197,4 @@ Measured 2026-12-25, best of three, CPU seconds, self-hosted compiler:
 One rate for both. The last of it went with the call-site index (454b43cb2d).
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 4c4ead4821.
