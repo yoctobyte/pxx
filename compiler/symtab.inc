@@ -16250,7 +16250,7 @@ begin
   SetLength(ProcFrameSensitive, n);  SetLength(DceLive, n);  SetLength(DceWork, n);
   SetLength(DceWhy, n);  SetLength(DceVia, n);
   SetLength(DceOrder, n);  SetLength(DceLimit, n);  SetLength(DceRemStart, n);
-  SetLength(DceRemEnd, n);  SetLength(ProcHashNext, n);  SetLength(ProcOverloadDirective, n);
+  SetLength(DceRemEnd, n);  SetLength(DceRemDrop, n);  SetLength(ProcHashNext, n);  SetLength(ProcOverloadDirective, n);
   SetLength(ProcFlexColumn, n);  SetLength(ProcExternal, n);  SetLength(ProcWeakExternal, n);  SetLength(ProcCWeakDef, n); SetLength(ProcCVis, n);  SetLength(ProcNoSelf, n);  SetLength(ProcCModule, n);  SetLength(ProcObjRuntimeCopy, n);  SetLength(ProcCStaticLink, n);  SetLength(ProcCInlineDef, n);  SetLength(ProcCEmptyList, n);  SetLength(ProcCExtDecl, n);  SetLength(ProcCGnuExtInline, n);
   SetLength(ProcCaseSensitive, n);  SetLength(ProcLibrary, n);  SetLength(ProcExtName, n);
   SetLength(ProcCdecl, n);  SetLength(ProcConv386, n);  SetLength(ProcMsAbi, n);  SetLength(ProcWinCb, n);  SetLength(ProcVariadic, n);  SetLength(ProcNamedGP, n);

@@ -297,32 +297,39 @@ begin
   end;
 end;
 
-function DceNewOff(pos: Integer): Integer;
-{ Where `pos` lands after the removed ranges are squeezed out. Ranges are
-  ascending and disjoint, so this is a subtraction, not a search. }
-var i, drop: Integer;
+function DceRangesBefore(pos: Integer): Integer;
+{ How many removed ranges start before `pos`. They are ascending and disjoint,
+  and this is asked for every relocation, so it is a binary search. }
+var lo, hi, m: Integer;
 begin
-  drop := 0;
-  i := 0;
-  while (i < DceRemCount) and (DceRemStart[i] < pos) do
+  lo := 0;
+  hi := DceRemCount;
+  while lo < hi do
   begin
-    if pos >= DceRemEnd[i] then drop := drop + (DceRemEnd[i] - DceRemStart[i])
-    else drop := drop + (pos - DceRemStart[i]);   { inside a removed range: clamps }
-    Inc(i);
+    m := (lo + hi) div 2;
+    if DceRemStart[m] < pos then lo := m + 1 else hi := m;
   end;
-  Result := pos - drop;
+  Result := lo;
+end;
+
+function DceNewOff(pos: Integer): Integer;
+{ Where `pos` lands after the removed ranges are squeezed out; inside one it
+  clamps to that range's start. }
+var i, e: Integer;
+begin
+  Result := pos;
+  i := DceRangesBefore(pos) - 1;
+  if i < 0 then Exit;
+  e := DceRemEnd[i];
+  if pos < e then e := pos;
+  Result := pos - DceRemDrop[i] - (e - DceRemStart[i]);
 end;
 
 function DceIsRemoved(pos: Integer): Boolean;
 var i: Integer;
 begin
-  Result := False;
-  i := 0;
-  while i < DceRemCount do
-  begin
-    if (pos >= DceRemStart[i]) and (pos < DceRemEnd[i]) then begin Result := True; Exit; end;
-    Inc(i);
-  end;
+  i := DceRangesBefore(pos + 1) - 1;
+  Result := (i >= 0) and (pos < DceRemEnd[i]);
 end;
 
 function DceCollectBodies(var why: AnsiString): Boolean;
@@ -2115,6 +2122,7 @@ begin
           begin
             DceRemStart[DceRemCount] := a;
             DceRemEnd[DceRemCount] := b;
+            DceRemDrop[DceRemCount] := gotB;
             Inc(DceRemCount);
             gotB := gotB + (b - a);
           end;

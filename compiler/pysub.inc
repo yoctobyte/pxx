@@ -6236,7 +6236,7 @@ end;
 { `C[k]` for a class with `__class_getitem__`, its own or a base's, calls it;
   in an annotation or as a base class the subscript says nothing. }
 procedure PySubClassItems(lo: Integer);
-var i, k, z, d, o: Integer; names: AnsiString; hit, wide: Boolean; b: TPyTokBuf;
+var i, k, z, d, o, e: Integer; names: AnsiString; hit, wide: Boolean; b: TPyTokBuf;
 begin
   names := ':';
   i := lo;
@@ -6249,7 +6249,8 @@ begin
         for k := i + 3 to PySubClose(i + 2) do
           if (Tokens[k].Kind = tkIdent) and (Pos(':' + PyLexTokText(k) + ':', names) > 0) then hit := True;
       k := i;
-      while k < PyNcEnd(i) do
+      e := PyNcEnd(i);
+      while k < e do
       begin
         if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__class_getitem__') and PySubInClassBody(k, lo) then
         begin
@@ -6262,6 +6263,7 @@ begin
             PyTbAdd(b, tkNewline, '', Tokens[k].Line);
             PyTbInsert(k, b);
             k := k + 3;
+            e := PyNcEnd(i);
           end;
         end;
         Inc(k);

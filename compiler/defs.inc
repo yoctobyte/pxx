@@ -5399,6 +5399,7 @@ var
   DceLimit      : array of Integer;   { next body's start, per DceOrder slot }
   DceRemStart   : array of Integer;   { removed code ranges, ascending, disjoint }
   DceRemEnd     : array of Integer;
+  DceRemDrop    : array of Integer;   { bytes removed before range i }
   DceRemCount   : Integer;
   { Distinct code offsets that something jumps or calls WITHOUT naming a proc --
     the runtime stubs and the entry jump, gathered from CodeRefTarget. A range
