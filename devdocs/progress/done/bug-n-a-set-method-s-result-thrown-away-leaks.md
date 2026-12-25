@@ -23,4 +23,4 @@ summary: The result of union, intersection, difference and symmetric_difference 
 leaks, hence the priority.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit fe4cee4798.
