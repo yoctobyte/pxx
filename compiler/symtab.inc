@@ -13375,6 +13375,26 @@ end;
 
 function MatchParamAccepted(i, j: Integer; aTk: TTypeKind): Boolean; forward;
 
+function MatchArgRowsOk(i, j: Integer): Boolean;
+{ A fixed array given to an open array of rows that are hidden records: the
+  same elements, as one row or as many rows as its first dimension says }
+var fi: Integer; tk: TTypeKind;
+begin
+  Result := False;
+  if (j < 0) or (j >= MAX_PROC_PARAMS) or not MatchArgArrayValid then Exit;
+  if (MatchArgFlat[j] <= 0) or not Procs[i].Params[j].IsArray then Exit;
+  if Procs[i].Params[j].TypeKind <> tyRecord then Exit;
+  if not RecIsRowWrap(ProcParamRecId[i * MAX_PROC_PARAMS + j]) then Exit;
+  fi := UClsFBase[ProcParamRecId[i * MAX_PROC_PARAMS + j] - REC_UCLASS_BASE];
+  tk := IntToTypeKind(UFldTk[fi]);
+  if (tk <> MatchArgFlatTk[j]) and
+     not (TypeIsFrozenString(tk) and TypeIsFrozenString(MatchArgFlatTk[j])) then Exit;
+  if (tk = tyRecord) and (UFldRec_[fi] <> MatchArgFlatRec[j]) then Exit;
+  if UFldElemDynDepth[fi] <> MatchArgFlatDyn[j] then Exit;
+  Result := (MatchArgFlat[j] = UFldArrLen[fi]) or
+            (MatchArgFlat[j] = UFldArrLen[fi] * MatchArgSpan[j]);
+end;
+
 function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 { "Does argument j work for parameter j of candidate i?" — the ONE place the
   compatible phases of overload matching ask that. It exists because the answer
@@ -13385,6 +13405,7 @@ function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
   differently from the others. normalise-dont-special-case.md. }
 var si, pe: Integer;
 begin
+  if MatchArgRowsOk(i, j) then begin Result := True; Exit; end;
   Result := TypesCompatible(Procs[i].Params[j].TypeKind, aTk) or MatchArgNilOk(i, j) or
             MatchArgProcAddrOk(i, j);
   { ...then NARROW the blanket `tyPointer <- tyClass` rule TypesCompatible grants,
@@ -14193,6 +14214,7 @@ begin
   end;
   if not MatchArgRecValid then Exit;
   if j >= MAX_PROC_PARAMS then Exit;
+  if MatchArgRowsOk(i, j) then Exit;   { `array of <row of records>` }
   { Records AND classes. Classes were excluded here, so an UNRELATED class bound
     happily to any class-typed parameter — resolution took the first arity match
     and the callee then read one object's memory through another class's shape:
@@ -15050,6 +15072,10 @@ begin
      (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
      (MatchArgDynDepth[j] > 0) and
      (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] = 0) then
+    Result := False;
+  if Result and MatchArgArrayValid and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     Procs[i].Params[j].IsArray and MatchArgOneRec[j] and
+     (Procs[i].Params[j].TypeKind = tyRecord) then
     Result := False;
   { ...and the MIRROR, which the arm above does not imply and which a control
     caught. An anonymous element list prefers the OPEN-array parameter. Without

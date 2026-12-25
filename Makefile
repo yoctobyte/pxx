@@ -21051,6 +21051,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_whole_arrays_of_dynamic_arrays26 | diff test/test_whole_arrays_of_dynamic_arrays.expected -
 	./$(COMPILER) test/test_a_row_assignment_copies_the_whole_row.pas $(TESTTMP)/test_a_row_assignment_copies_the_whole_row26 > /dev/null
 	$(TESTTMP)/test_a_row_assignment_copies_the_whole_row26 | diff test/test_a_row_assignment_copies_the_whole_row.expected -
+	./$(COMPILER) test/test_an_open_array_of_rows_that_own_references.pas $(TESTTMP)/test_an_open_array_of_rows_that_own_references26 > /dev/null
+	$(TESTTMP)/test_an_open_array_of_rows_that_own_references26 | diff test/test_an_open_array_of_rows_that_own_references.expected -
+	./$(COMPILER) test/test_an_open_array_of_records_takes_lists_and_slices.pas $(TESTTMP)/test_an_open_array_of_records_takes_lists_and_slices26 > /dev/null
+	$(TESTTMP)/test_an_open_array_of_records_takes_lists_and_slices26 | diff test/test_an_open_array_of_records_takes_lists_and_slices.expected -
+	./$(COMPILER) test/test_one_record_for_an_open_array_of_records.pas $(TESTTMP)/test_one_record_for_an_open_array_of_records26 > /dev/null
+	$(TESTTMP)/test_one_record_for_an_open_array_of_records26 | diff test/test_one_record_for_an_open_array_of_records.expected -
+	./$(COMPILER) test/test_method_headers_keep_the_rows_of_an_open_array.pas $(TESTTMP)/test_method_headers_keep_the_rows_of_an_open_array26 > /dev/null
+	$(TESTTMP)/test_method_headers_keep_the_rows_of_an_open_array26 | diff test/test_method_headers_keep_the_rows_of_an_open_array.expected -
+	./$(COMPILER) test/test_fixed_arrays_of_short_string_rows_have_their_stride.pas $(TESTTMP)/test_fixed_arrays_of_short_string_rows_have_their_stride26 > /dev/null
+	$(TESTTMP)/test_fixed_arrays_of_short_string_rows_have_their_stride26 | diff test/test_fixed_arrays_of_short_string_rows_have_their_stride.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

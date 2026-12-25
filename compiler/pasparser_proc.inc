@@ -2173,60 +2173,11 @@ begin
       begin
         Next;
         Expect(tkOf, 'of');
-        if ParseArrayOfConstElem(tk) then
-        begin
-          { nothing further: the helper set tk and LastTypeRecId. }
-        end
-        else
-        begin
-          { open array whose element is a named FIXED array (`a: array of T`):
-            the element is a whole ROW; ParseTypeKind would collapse T to its
-            base scalar and the callee would index/copy with the base stride
-            (bug-pascal-openarray-of-array-param-marshal). }
-          paramAi := -1;
-          { and again for the ELEMENT of an open array: `a: array of TOwn.TRow`. }
-          if CurTok.Kind = tkIdent then
-          begin
-            pQualNm := CurTok.SVal;
-            if EatQualifiedArrayTypePrefix(pQualNm) then ;
-          end;
-          if CurTok.Kind = tkIdent then paramAi := FindArrayType(CurTok.SVal);
-          if (paramAi >= 0) and (not ArrTypeIsDyn[paramAi]) then
-          begin
-            tk := IntToTypeKind(ArrTypeElemTk[paramAi]);
-            LastTypeRecId := ArrTypeElemRec[paramAi];
-            LoadPointeeFromArrType(paramAi);
-            if (tk = tyAnsiString) or (tk = tyString) or
-               (tk = tyFixedString) or (tk = tyShortString) or
-               ((tk = tyRecord) and RecordHasManagedFields(LastTypeRecId)) then
-              Error('array of <fixed array of managed elements> not supported');
-            paramElemRowLen := ArrTypeHi[paramAi] - ArrTypeLo[paramAi] + 1;
-            paramElemRowLo  := ArrTypeLo[paramAi];
-            if ArrTypeNDims[paramAi] >= 2 then paramElemRowAi := paramAi + 1;
-            Next;             { consume the named array type }
-          end
-          else if paramAi >= 0 then
-          begin
-            { open array whose element is a named DYNAMIC array
-              (`a: array of TRow` where `TRow = array of Integer`): each element
-              is a pointer-sized dyn-array HANDLE, not a base scalar.
-              ParseTypeKind collapses TRow to its element base type, so the
-              callee indexed the parameter with a 4-byte Integer stride and read
-              garbage for m[i] / Length(m[i]) — a silent wrong value that
-              segfaulted on a slightly bigger shape
-              (bug-p-open-array-of-a-named-dynamic-array-reads-garbage). Mark
-              the element dynamic instead; SymElemDynDepth then drives the
-              pointer-sized stride and tags m[i] as a handle. }
-            tk := IntToTypeKind(ArrTypeElemTk[paramAi]);
-            LastTypeRecId := ArrTypeElemRec[paramAi];
-            LoadPointeeFromArrType(paramAi);
-            paramElemDynDepth := ArrTypeDynDepth[paramAi];
-            if paramElemDynDepth <= 0 then paramElemDynDepth := 1;
-            Next;             { consume the named array type }
-          end
-          else
-            tk := ParseTypeKind;
-        end;
+        tk := ParseOpenArrayElem;
+        paramElemRowLen := LastOpenRowLen;
+        paramElemRowLo := LastOpenRowLo;
+        paramElemRowAi := LastOpenRowAi;
+        paramElemDynDepth := LastOpenDyn;
         isArr := True;
       end
       else

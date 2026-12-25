@@ -3891,6 +3891,24 @@ begin
   end;
 end;
 
+function NodeIsOneRecord(node: Integer): Boolean;
+{ certainly one record, not an array of them }
+begin
+  Result := False;
+  if (node < 0) or (IntToTypeKind(ASTTk[node]) <> tyRecord) then Exit;
+  if ASTKind[node] = AN_CALL then
+  begin
+    if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
+    Result := not ProcRetIsDynArray[ASTIVal[node]] and (ProcRetFixedArrBytes[ASTIVal[node]] = 0);
+    Exit;
+  end;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if (ASTKind[node] = AN_IDENT) and ((ASTIVal[node] < 0) or Syms[ASTIVal[node]].IsArray) then Exit;
+  if (ASTKind[node] = AN_INDEX) and (ASTNDRowSubs[node] > 0) then Exit;
+  if NodeDynDepth(node) > 0 then Exit;
+  Result := not ASTNodeIsWholeArray(node);
+end;
+
 procedure FillMatchArgChannelsAt(i, node: Integer; argTk: TTypeKind);
 { Fill the argument-match SIDE CHANNELS for ONE argument. SEVEN of them since
   2026-09-05 -- five, then MatchArgStrElemTk and MatchArgPtrElemTk -- so read
@@ -3921,7 +3939,7 @@ procedure FillMatchArgChannelsAt(i, node: Integer; argTk: TTypeKind);
 
   refactor-p-the-overload-probe-cannot-see-the-argument-match-channels }
 var litV: Int64;
-    mElem: Integer;   { MatchArgListElemDyn: the element list's first element }
+    mElem, mDim: Integer;   { MatchArgListElemDyn: the element list's first element }
 begin
   if i >= MAX_PROC_PARAMS then Exit;
 
@@ -4050,6 +4068,20 @@ begin
     ABSENCE OF A TYPE NAME rather than an unknown. The other retag callers
     (assignment, Insert, the concatenation gate) never produce a node that
     reaches a parameter door. }
+  MatchArgOneRec[i] := (argTk = tyRecord) and NodeIsOneRecord(node);
+  MatchArgFlat[i] := 0;
+  mElem := node;
+  if (ASTKind[node] = AN_SLICE) and (ASTLeft[node] >= 0) then mElem := ASTLeft[ASTLeft[node]];
+  if (mElem >= 0) and (ASTKind[mElem] in [AN_IDENT, AN_FIELD, AN_DEREF]) then
+    if NodeArrShape(mElem) then
+    begin
+      MatchArgFlat[i] := 1;
+      for mDim := 0 to NDInfoNDims - 1 do MatchArgFlat[i] := MatchArgFlat[i] * NDInfoSpan[mDim];
+      MatchArgSpan[i] := NDInfoSpan[0];
+      MatchArgFlatTk[i] := IntToTypeKind(NDInfoElemTk);
+      MatchArgFlatRec[i] := NDInfoElemRec;
+      MatchArgFlatDyn[i] := NodeArrElemDynDepth(mElem);
+    end;
   MatchArgOpenCtor[i] := (ASTKind[node] = AN_ARRAY_CTOR) and
                          (ASTCtorDynDepth[node] = 0);
   { ...and what that list's ELEMENTS are, read off its first one; see the

@@ -162,7 +162,10 @@ begin
       the row's low bound only when there is a row.
       bug-p-an-array-constructor-of-short-strings-passes-garbage }
     if TypeIsFrozenString(ParamElemKind(procIdx, slotIdx)) and (ASTSOffset[Result] <= 0) then
-      ASTSLen[Result] := ProcParamStrCap[procIdx * MAX_PROC_PARAMS + slotIdx];
+      ASTSLen[Result] := ProcParamStrCap[procIdx * MAX_PROC_PARAMS + slotIdx]
+    { ...and which record }
+    else if (ParamElemKind(procIdx, slotIdx) = tyRecord) and (ASTSOffset[Result] <= 0) then
+      ASTSLen[Result] := ParamOpenArrayRec(procIdx, slotIdx);
   end;
 end;
 
@@ -2489,6 +2492,7 @@ begin
           the node lowered as an index with no offset:
           `invalid IR node reference in index offset`. }
         ASTRight[indexNode] := sliceLo;
+        if NodeArrNDInfo(node) then BuildPartialNDRowIndex(indexNode, sliceLo);   { rows lo..hi }
         sliceNode := AllocNode(AN_SLICE);
         ASTLeft[sliceNode]  := indexNode;
         ASTRight[sliceNode] := slicePair;
@@ -3731,7 +3735,10 @@ begin
               PyStarUnpackMethodArgs(mpi, mcallNode, mlastArg, mai);
             while mai <= Procs[mpi].ParamCount-1 do
             begin
-              if Procs[mpi].Params[mai].IsRef or Procs[mpi].Params[mai].IsArray then
+              { the bracket door, as in every other call loop }
+              mBrkArg := TryParseBracketArgForSlot(mpi, mai);
+              if mBrkArg >= 0 then mexprNode := mBrkArg
+              else if Procs[mpi].Params[mai].IsRef or Procs[mpi].Params[mai].IsArray then
               begin
                 if ByRefArgStartsExpression(ParamBindsAnExpression(mpi, mai)) then
                 begin
@@ -4907,6 +4914,20 @@ begin
   Result := node;
 end;
 
+function ParamOpenArrayRec(procIdx, argNo: Integer): Integer;
+{ The element record of an `array of TRec` parameter that is NOT `array of
+  const`, else REC_NONE. Every array of records counted as `array of const`, so
+  `P([r, q])` built a TVarRec vector for an `array of TRec` and crashed.
+  bug-p-a-bracket-list-for-an-open-array-of-records-builds-a-tvarrec-vector }
+begin
+  Result := REC_NONE;
+  if (procIdx < 0) or (argNo < 0) or (argNo >= MAX_PROC_PARAMS) then Exit;
+  if argNo >= Procs[procIdx].ParamCount then Exit;
+  if ParamElemKind(procIdx, argNo) <> tyRecord then Exit;
+  Result := ProcParamRecId[procIdx * MAX_PROC_PARAMS + argNo];
+  if (Result < REC_UCLASS_BASE) or (Result = TVarRecId) then Result := REC_NONE;
+end;
+
 function ParamIsVarRecArrayAt(procIdx, argNo: Integer): Boolean;
 { True when proc procIdx's parameter argNo is an `array of const` (open array whose
   element record is TVarRec) — the signal to parse a `[...]` argument as a
@@ -4914,11 +4935,11 @@ function ParamIsVarRecArrayAt(procIdx, argNo: Integer): Boolean;
 begin
   { Use the durable Proc/Param signature, not the param's frame symbol — that
     symbol slot is reused once the callee's scope closes, so by the time a later
-    routine's call is parsed it no longer holds the param. An open array whose
-    element type is a record is, in this dialect, only ever `array of const`. }
+    routine's call is parsed it no longer holds the param. }
   Result := (procIdx >= 0) and (TVarRecId <> REC_NONE) and
             (argNo >= 0) and (argNo < Procs[procIdx].ParamCount) and
-            (ParamElemKind(procIdx, argNo) = tyRecord);
+            (ParamElemKind(procIdx, argNo) = tyRecord) and
+            (ParamOpenArrayRec(procIdx, argNo) = REC_NONE);
 end;
 
 function UMethNameCanAbsorbVarRecTail(ci: Integer; const name: AnsiString): Boolean;
@@ -5125,7 +5146,8 @@ begin
   Result := (procIdx >= 0) and (argNo >= 0) and
             (argNo < Procs[procIdx].ParamCount) and
             Procs[procIdx].Params[argNo].IsArray and
-            (ParamElemKind(procIdx, argNo) <> tyRecord);
+            ((ParamElemKind(procIdx, argNo) <> tyRecord) or
+             (ParamOpenArrayRec(procIdx, argNo) <> REC_NONE));
 end;
 
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer;

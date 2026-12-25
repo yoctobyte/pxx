@@ -99,6 +99,9 @@ function PyProcHasSig(pi: Integer): Boolean; forward;
 function FrozenStrElemCapOf(base: Integer): Integer; forward;   { real body in ir.inc; SetLength's frozen-string clamp (pasparser_stmt.inc, FrozenSetLenCap) asks it for an array element's N }
 function IRArrayResultToTemp(callAST, callIR: Integer; var storeOut: Integer): Integer; forward;   { real body in ir.inc }
 function TokCharsAppend(const s: AnsiString): Integer; forward;   { real body in pasparser_class.inc }
+function ParamOpenArrayRec(procIdx, argNo: Integer): Integer; forward;   { real body in pasparser_lval.inc }
+function NodeArrElemDynDepth(node: Integer): Integer; forward;   { ditto }
+function NodeIsOneRecord(node: Integer): Boolean; forward;   { real body in pasparser_call.inc }
 function RowNeedsWrap(tk: TTypeKind; rec: Integer): Boolean; forward;   { real body in pasparser_decl.inc }
 function ArgKindOf(node: Integer): TTypeKind; forward;   { real body in pasparser_lval.inc }
 function NodeDynElemRowLen(node: Integer): Integer; forward;

@@ -2394,6 +2394,9 @@ begin
           VDElemDynDepth := ArrTypeElemDynDepth[ai];
           LastTypeRecId := ArrTypeElemRec[ai];
           LoadPointeeFromArrType(ai);
+          { `array[0..1] of TF`, TF = array[1..2] of string[7]: the slots had
+            the default capacity, 256 bytes each, unlike TF's own }
+          LastTypeStrCap := ArrTypeElemStrCap[ai];
           VDTk := VDElemTk;
           elemResolved := True;
           Next;                 { consume the named array type }
@@ -6099,6 +6102,9 @@ begin
 end;
 
 function ParseArrayOfConstElem(var tk: TTypeKind): Boolean; forward;
+function ParseOpenArrayElem: TTypeKind; forward;
+procedure NoteOpenElem(param: Integer); forward;
+procedure ApplyOpenElems(proc, start, shift: Integer); forward;
 
 procedure ParseRecordMethodDecl(ci: Integer; isObjectType: Boolean; vis: Integer);
 { A method SIGNATURE inside an advanced record ({$modeswitch advancedrecords} in FPC; its
@@ -6116,7 +6122,7 @@ var
   isFunc, byref, sawConst, isCtor: Boolean;
   rmSelfClassRef: Boolean;   { a plain record's `class` method: Self is the bare class-reference DUMMY -- see the arm below }
   mname, recNm, fullNm: AnsiString;
-  mnOff, mnLen, mpi, i, nP, startIdx, k: Integer;
+  mnOff, mnLen, mpi, i, nP, startIdx, k, openStart: Integer;
   retPtrDepth, retPtrBaseTk, retPtrBaseRec: Integer;   { ...and the depth + ultimate base beside it: feature-a-typeref-migrate-consumers }
   retStrElemTk: Integer;   { managed-string RETURN: element width ord, 0 = not one }
   retStrCap: Integer;      { frozen-string RETURN: declared capacity N, 0 = none }
@@ -6195,6 +6201,7 @@ begin
   nP := 1;
   pn[0] := 'Self';
   rmSelfClassRef := False;
+  openStart := OpenElemTop;
   if rmNoSelf then nP := 0 else
   if RecordMethodClassPrefix and (UClsHelperTk[ci] = Ord(tyClass)) then
   begin
@@ -6316,7 +6323,8 @@ begin
         Next;
         Expect(tkOf, 'of');
         rmIsArr := True;
-        if not ParseArrayOfConstElem(curTk) then curTk := ParseTypeKind;
+        curTk := ParseOpenArrayElem;
+        for k := startIdx to nP - 1 do NoteOpenElem(k);
         rmSig := -1;
       end
       { ...and the NAMED array type, which this parser did not know about at all
@@ -6340,7 +6348,7 @@ begin
         rmArr[k] := rmIsArr;
         rmDynA[k] := rmDyn;
         { a const record/variant param goes by reference, as everywhere else }
-        pRef[k] := byref or (sawConst and ((curTk = tyRecord) or (curTk = tyVariant)));
+        pRef[k] := byref or (sawConst and not rmIsArr and ((curTk = tyRecord) or (curTk = tyVariant)));
         rmConst[k] := sawConst;
       end;
       { default value: `Normalize: Boolean = False` (typshrdh.inc's TRect.Contains).
@@ -6509,6 +6517,7 @@ begin
   fullNm := recNm + '.' + mname;
 
   mpi := RegisterProc(fullNm, isFunc, retTk, nP, pn, pt);
+  ApplyOpenElems(mpi, openStart, 0);
   ProcNoSelf[mpi] := rmNoSelf;
   Procs[mpi].BodyAddr := -1;
   if isFunc and (retTk = tyAnsiString) then
@@ -7808,6 +7817,82 @@ begin
   LastTypeRecId := TVarRecId;
 end;
 
+function ParseOpenArrayElem: TTypeKind;
+{ The element type after `array of` in a parameter list, for every kind of
+  header. A named FIXED array makes the element a whole row, a named DYNAMIC
+  array a handle; ParseTypeKind collapses both to their base element. Only
+  ParseSubroutine knew, so a method called before its body, and an abstract,
+  interface or procedural-type one always, was called with the wrong stride.
+  bug-p-a-method-header-forgets-the-rows-of-an-open-array-parameter }
+var ai: Integer; tk: TTypeKind; qual: AnsiString;
+begin
+  LastOpenRowLen := 0; LastOpenRowLo := 0; LastOpenRowAi := 0; LastOpenDyn := 0;
+  if ParseArrayOfConstElem(tk) then begin Result := tk; Exit; end;
+  ai := -1;
+  { `a: array of TOwn.TRow` }
+  if CurTok.Kind = tkIdent then
+  begin
+    qual := CurTok.SVal;
+    if EatQualifiedArrayTypePrefix(qual) then ;
+  end;
+  if CurTok.Kind = tkIdent then ai := FindArrayType(CurTok.SVal);
+  if ai < 0 then begin Result := ParseTypeKind; Exit; end;
+  if not ArrTypeIsDyn[ai] and
+     ((ArrTypeElemDynDepth[ai] > 0) or
+      RowNeedsWrap(IntToTypeKind(ArrTypeElemTk[ai]), ArrTypeElemRec[ai])) then
+  begin
+    { rows that own references are hidden one-field records here too, as in a
+      dynamic array of them }
+    LoadWrapElem(RowWrapRec(ai));
+    Next;
+    Result := tyRecord;
+    Exit;
+  end;
+  Result := IntToTypeKind(ArrTypeElemTk[ai]);
+  LastTypeRecId := ArrTypeElemRec[ai];
+  LoadPointeeFromArrType(ai);
+  if ArrTypeIsDyn[ai] then
+  begin
+    LastOpenDyn := ArrTypeDynDepth[ai];
+    if LastOpenDyn <= 0 then LastOpenDyn := 1;
+  end
+  else
+  begin
+    LastOpenRowLen := ArrTypeHi[ai] - ArrTypeLo[ai] + 1;
+    LastOpenRowLo := ArrTypeLo[ai];
+    if ArrTypeNDims[ai] >= 2 then LastOpenRowAi := ai + 1;
+  end;
+  Next;                      { consume the type name }
+end;
+
+procedure NoteOpenElem(param: Integer);
+{ parameter `param` of the header being parsed is `array of` the element that
+  ParseOpenArrayElem just read }
+begin
+  if (LastOpenRowLen = 0) and (LastOpenDyn = 0) then Exit;
+  if OpenElemTop > 255 then Error('too many open array parameters of arrays in one header');
+  OpenElemParam[OpenElemTop] := param;
+  OpenElemRowLen[OpenElemTop] := LastOpenRowLen;
+  OpenElemRowLo[OpenElemTop] := LastOpenRowLo;
+  OpenElemDyn[OpenElemTop] := LastOpenDyn;
+  Inc(OpenElemTop);
+end;
+
+procedure ApplyOpenElems(proc, start, shift: Integer);
+{ ...onto the row of the routine; `shift` 1 when Self was put in front }
+var i, k: Integer;
+begin
+  for i := start to OpenElemTop - 1 do
+    if OpenElemParam[i] + shift < MAX_PROC_PARAMS then
+    begin
+      k := proc * MAX_PROC_PARAMS + OpenElemParam[i] + shift;
+      ProcParamElemRowLen[k] := OpenElemRowLen[i];
+      ProcParamElemRowLo[k] := OpenElemRowLo[i];
+      ProcParamElemDynDepth[k] := OpenElemDyn[i];
+    end;
+  OpenElemTop := start;
+end;
+
 function ParseProcTypeSignature: Integer;
 { `procedure(...)` / `function(...): R` — the SIGNATURE only, from the keyword
   up to (not including) any `of object`. Returns the body-less Procs[] index
@@ -7856,10 +7941,11 @@ var
   mPDefaultSOffPT, mPDefaultSLenPT: array[0..MAX_PROC_PARAMS-1] of Integer;
   mHasDefaultPT, mDefIsStrPT, mDefIsFloatPT, mDefIsSetPT: Boolean;
   mDefValPT: Int64;
-  mDefSOffPT, mDefSLenPT: Integer;
+  mDefSOffPT, mDefSLenPT, mOpenStart: Integer;
 begin
       mIsFunc := (CurTok.Kind = tkFunction);
       Next;
+      mOpenStart := OpenElemTop;
       mNParams := 0;
       mRetType := tyInteger;
       { Exactly ParseSubroutine's own initial values -- ParseFuncReturnTypeShape
@@ -7902,8 +7988,9 @@ begin
           if CurTok.Kind = tkArray then
           begin
             Next; Expect(tkOf, 'of');
-            if not ParseArrayOfConstElem(mTk) then mTk := ParseTypeKind;
+            mTk := ParseOpenArrayElem;
             mIsArr := True;
+            for i := mStartIdx to mNParams-1 do NoteOpenElem(i);
           end
           { ...and the NAMED array type -- see ParamNamedArrayType. }
           else if ParamNamedArrayType(mTk, mDyn) then
@@ -7974,6 +8061,7 @@ begin
                                  mRetPtrDepth, mRetPtrBaseTk, mRetPtrBaseRec, mRetPtrAlias);
       end;
       mpi := RegisterProc('$proctype', mIsFunc, mRetType, mNParams, mPNames, mPTypes);
+      ApplyOpenElems(mpi, mOpenStart, 0);
       Procs[mpi].BodyAddr := -1;
       { EVERY ProcRet* COLUMN, FROM THE SHARED PARSE ABOVE -- not one at a time
         from whichever LastType* channel survived. Read the same order
@@ -8528,6 +8616,8 @@ var
   mPPtrElemTk: array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   mPArr: array[0..MAX_PROC_PARAMS-1] of Boolean;
   mPDynA: array[0..MAX_PROC_PARAMS-1] of Integer;   { see rmDynA }
+  mPElemDyn: array[0..MAX_PROC_PARAMS-1] of Integer;
+  mOpenStart, mOpenShift: Integer;   { NoteOpenElem }
   mDyn: Integer;   { ParamNamedArrayType's dynamic depth -- see the note there }
   fldNOffs: array[0..MAX_PROC_PARAMS-1] of Integer;   { comma-separated field-name spans }
   fldNLens: array[0..MAX_PROC_PARAMS-1] of Integer;
@@ -8849,7 +8939,7 @@ begin
           mname := CurTok.SVal;
           mnOff := Tokens[TokPos-1].SOffset; mnLen := Tokens[TokPos-1].SLen;
           Next;
-          mNParams := 0; mRetType := tyInteger;
+          mNParams := 0; mRetType := tyInteger; mOpenStart := OpenElemTop;
           if CurTok.Kind = tkLParen then
           begin
             Next; mDoneArgs := False;
@@ -8886,7 +8976,8 @@ begin
               else
               begin
                 Expect(tkColon, ':');
-                if CurTok.Kind = tkArray then begin Next; Expect(tkOf, 'of'); mTk := ParseTypeKind; mIsArr := True; end
+                if CurTok.Kind = tkArray then begin Next; Expect(tkOf, 'of'); mTk := ParseOpenArrayElem; mIsArr := True;
+                  for i := mStartIdx to mNParams-1 do NoteOpenElem(i); end
                 { ...and the NAMED array type -- see ParamNamedArrayType. THIS is
                   the arm the bug was reported against, because an interface
                   method has no implementation header to repair its row. }
@@ -8973,6 +9064,7 @@ begin
           for i := 1 to Length(mname) do AppendChar(mFullName, mname[i]);
           mpi := RegisterProc(mFullName, mIsFunc, mRetType, mNParams, mPNames, mPTypes);
           Procs[mpi].BodyAddr := -1;
+          ApplyOpenElems(mpi, mOpenStart, 1);
           { Record the return type's class/record id AT THE DECLARATION. It used to be set
             only when the method's BODY was parsed -- so a method called before its own
             implementation appeared (an ordinary thing inside one unit: fpjson's
@@ -9710,7 +9802,7 @@ begin
               continue;
             end;
 
-            mNParams := 0;
+            mNParams := 0; mOpenStart := OpenElemTop;
             mRetType := tyInteger;
             if CurTok.Kind = tkLParen then
             begin
@@ -9763,9 +9855,9 @@ begin
                   begin
                     Next;
                     Expect(tkOf, 'of');
-                    if not ParseArrayOfConstElem(mTk) then
-                      mTk := ParseTypeKind;
+                    mTk := ParseOpenArrayElem;
                     mIsArr := True;
+                    for i := mStartIdx to mNParams-1 do NoteOpenElem(i);
                   end
                   { ...and the NAMED array type -- see ParamNamedArrayType. The
                     implementation header repairs this row for an ordinary
@@ -9945,10 +10037,18 @@ begin
               proc and each IMPL body clobbered the other's — fpjson's
               `Add(TJSONData(AnObject))` then re-dispatched to Add(TJSONObject) and
               recursed to stack overflow (bug-pascal-overload-impl-decl-signature-match). }
-            mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPArr, mPByRef, mPAliases, mPDynA, []);
+            { Self was put in front unless the method is static }
+            mOpenShift := 0;
+            if mNParams > 0 then mOpenShift := Ord(mPNames[0] = 'Self');
+            for i := 0 to mNParams-1 do mPElemDyn[i] := 0;
+            for i := mOpenStart to OpenElemTop - 1 do
+              mPElemDyn[OpenElemParam[i] + mOpenShift] := OpenElemDyn[i];
+            mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPArr, mPByRef, mPAliases, mPDynA, mPElemDyn);
+            if mpi >= 0 then OpenElemTop := mOpenStart;
             if mpi < 0 then
             begin
               mpi := RegisterProc(mFullName, mIsFunc, mRetType, mNParams, mPNames, mPTypes);
+              ApplyOpenElems(mpi, mOpenStart, mOpenShift);
               Procs[mpi].BodyAddr := -1;
               for i := 0 to mNParams-1 do
               begin

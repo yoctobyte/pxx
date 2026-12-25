@@ -7459,23 +7459,74 @@ end;
 { The same question for the parameter it is going to: a parameter whose element
   is a fixed row (`const a: array of T3`) also takes a fixed array of such rows,
   which to the arrays above is one array of two or more dimensions. }
+function SliceConstCount(slice: Integer; var cnt: Integer): Boolean;
+{ how many elements or rows `a[lo..hi]` has, when both bounds are constants }
+var lo, hi: Int64;
+begin
+  Result := False;
+  if ASTRight[slice] < 0 then Exit;
+  if not ASTConstIntValue(ASTLeft[ASTRight[slice]], lo, 0) then Exit;
+  if not ASTConstIntValue(ASTRight[ASTRight[slice]], hi, 0) then Exit;
+  if hi < lo then Exit;
+  cnt := Integer(hi - lo) + 1;
+  Result := True;
+end;
+
 function OpenArraySourceInfo(cpi, pathIdx, argAST: Integer; var cnt: Integer;
                              var elemTk: TTypeKind; var elemRec: Integer;
                              var elemSz: Integer): Boolean;
-var row, d, flat: Integer;
+var row, d, flat, base: Integer;
 begin
+  Result := False;
+  if (argAST >= 0) and (pathIdx < MAX_PROC_PARAMS) and (cpi >= 0) then
+  begin
+    row := ProcParamRecId[cpi * MAX_PROC_PARAMS + pathIdx];
+    if (Procs[cpi].Params[pathIdx].TypeKind = tyRecord) and RecIsRowWrap(row) then
+    begin
+      { rows held as hidden records: one record a row. A single row is an array
+        of one, as in fpc }
+      base := argAST;
+      if ASTKind[argAST] = AN_SLICE then base := ASTLeft[ASTLeft[argAST]];   { Left is a[lo] }
+      if not NodeArrShape(base) then Exit;
+      flat := 1;
+      for d := 0 to NDInfoNDims - 1 do flat := flat * NDInfoSpan[d];
+      d := UFldArrLen[UClsFBase[row - REC_UCLASS_BASE]];
+      if (flat = d) and (base = argAST) then cnt := 1
+      else if (NDInfoNDims >= 2) and (flat = d * NDInfoSpan[0]) then cnt := NDInfoSpan[0]
+      else Exit;
+      if (base <> argAST) and not SliceConstCount(argAST, cnt) then Exit;
+      elemTk := tyRecord; elemRec := row; elemSz := RecSize(row);
+      Result := elemSz > 0;
+      Exit;
+    end;
+  end;
   Result := StaticArraySourceInfo(argAST, cnt, elemTk, elemRec, elemSz);
   if Result or (argAST < 0) or (pathIdx >= MAX_PROC_PARAMS) then Exit;
+  { one record for an `array of TRec`: an array of one, as in fpc. Its address
+    was passed without a length before it. }
+  row := ParamOpenArrayRec(cpi, pathIdx);
+  if (row <> REC_NONE) and (ProcParamDynDepth[cpi * MAX_PROC_PARAMS + pathIdx] = 0) and
+     not ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] then
+    if NodeIsOneRecord(argAST) then
+      if ResolveNodeRec(argAST) = row then
+      begin
+        cnt := 1; elemTk := tyRecord; elemRec := row; elemSz := RecSize(row);
+        Result := elemSz > 0;
+        Exit;
+      end;
   row := ProcParamElemRowLen[cpi * MAX_PROC_PARAMS + pathIdx];
   if row <= 0 then Exit;
-  if (ASTKind[argAST] <> AN_IDENT) and (ASTKind[argAST] <> AN_FIELD) then Exit;
-  if not NodeArrShape(argAST) then Exit;
+  base := argAST;
+  if (ASTKind[argAST] = AN_SLICE) and (ASTLeft[argAST] >= 0) then base := ASTLeft[ASTLeft[argAST]];
+  if (base < 0) or not (ASTKind[base] in [AN_IDENT, AN_FIELD]) then Exit;
+  if not NodeArrShape(base) then Exit;
   if NDInfoNDims < 2 then Exit;
   cnt := NDInfoSpan[0];
   flat := 1;
   for d := 1 to NDInfoNDims - 1 do flat := flat * NDInfoSpan[d];
   if flat <> row then Exit;
-  elemSz := row * ArrayElemByteSize(argAST);
+  if (base <> argAST) and not SliceConstCount(argAST, cnt) then Exit;
+  elemSz := row * ArrayElemByteSize(base);
   Result := elemSz > 0;
 end;
 
@@ -8195,7 +8246,9 @@ begin
     wearing one. }
   if (argAST >= 0) and (ASTKind[argAST] = AN_SLICE) then
   begin
-    if not StaticArraySourceInfo(argAST, caCount, caElemTk, caElemRec, caElemSz) then
+    if not StaticArraySourceInfo(argAST, caCount, caElemTk, caElemRec, caElemSz) and
+       not ((cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+            OpenArraySourceInfo(cpi, pathIdx, argAST, caCount, caElemTk, caElemRec, caElemSz)) then
       Error('a slice a[lo..hi] needs constant bounds and an array, dynamic array '
             + 'or typed-pointer base; a STRING base is blocked on '
             + 'bug-a-the-address-of-a-string-element-is-the-literals-address');

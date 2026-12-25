@@ -4710,6 +4710,21 @@ var
     Gated by MatchArgArrayValid with the two above.
     bug-p-an-open-array-and-a-named-dynamic-array-parameter-are-one-signature }
   MatchArgOpenCtor : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  { A whole fixed array (or a slice of one), for a parameter `array of <fixed
+    array>` whose rows are hidden records (RecIsRowWrap): its elements, how
+    many in all, and the first dimension's. Flat = 0: not such an argument. }
+  { The element shape of the `array of <named array>` parameters of the header
+    being parsed (NoteOpenElem). A stack: a parameter's own type may be a
+    procedural type with a header of its own. }
+  OpenElemTop: Integer;
+  OpenElemParam, OpenElemRowLen, OpenElemRowLo, OpenElemDyn: array[0..255] of Integer;
+  { ...and of the element just parsed (ParseOpenArrayElem) }
+  LastOpenRowLen, LastOpenRowLo, LastOpenRowAi, LastOpenDyn: Integer;
+  MatchArgFlat, MatchArgSpan, MatchArgFlatRec, MatchArgFlatDyn : array[0..MAX_PROC_PARAMS-1] of Integer;
+  { a record value that is not an array: a perfect fit for a record parameter,
+    a one-element array for an open array of that record }
+  MatchArgOneRec : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  MatchArgFlatTk : array[0..MAX_PROC_PARAMS-1] of TTypeKind;
   { For an anonymous element list (`[...]`), whether its ELEMENTS are dynamic
     arrays: +1 certainly (the first element is a dyn-array value), -1 certainly
     not (the first element is a number, string or boolean literal), 2 a nested
