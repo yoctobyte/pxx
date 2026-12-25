@@ -1,0 +1,36 @@
+min
+max
+sum
+sorted
+len
+list
+str
+abs
+repr
+print
+any
+all
+round
+isinstance
+getattr
+pow
+divmod
+input
+iter
+next
+ord
+chr
+hash
+id
+callable
+bool
+hex
+bin
+oct
+enumerate
+format
+reversed
+16 6
+4 32 8.0
+[8, 9] [3, 4]
+3 8

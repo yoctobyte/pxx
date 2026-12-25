@@ -508,6 +508,7 @@ function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
 function PySubClose(i: Integer): Integer; forward;
+function PyNameIsAClass(const nm: AnsiString): Boolean; forward;
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind; forward;
 function PySubTop(i, stop: Integer; k: TTokenKind; const w: AnsiString): Integer; forward;
 function PySubTopDef(lo, n: Integer): Integer; forward;

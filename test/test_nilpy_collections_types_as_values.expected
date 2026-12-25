@@ -1,0 +1,14 @@
+Counter({'a': 2, 'b': 1}) Counter() <class 'collections.Counter'>
+defaultdict(<class 'int'>, {}) 1 <class 'collections.defaultdict'>
+deque([1, 2]) deque([2, 3], maxlen=2) deque([], maxlen=3) <class 'collections.deque'>
+OrderedDict({1: 2}) <class 'collections.OrderedDict'>
+[Counter({'a': 1, 'b': 1}), Counter({'c': 1})]
+True
+deque([5]) Counter({'z': 2})
+3 13 [1, 2] <built-in function sum>
+4 0.5 <built-in function pow>
+<built-in function input>
+[3, 1] sorted <built-in function sorted>
+Counter({'x': 1, 'y': 1}) <class 'collections.Counter'>
+[Counter({'q': 1})]
+Q(items=deque([1]), n=Counter({'a': 2})) Q(items=deque([]), n=Counter())

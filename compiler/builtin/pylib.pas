@@ -1496,6 +1496,7 @@ function PyCallablePartsP(p: PPyVarRec; var code, recv: Pointer): Boolean;
 function PyVarEqCallable(p, q: PPyVarRec; var res: Boolean): Boolean;
 function PyVarIsCallableRec(p: PPyVarRec): Boolean;
 
+function PyClsModule(rtti: Pointer): AnsiString;   { a class's __module__ }
 function PyCallableName(const v: Variant): AnsiString;   { a function value's __name__, '' if unknown }
 function PyCallableStr(const v: Variant): AnsiString;
 function PyClassRefStr(const v: Variant): AnsiString;
@@ -3784,6 +3785,7 @@ function pystr_del_at(const s: AnsiString; i: Integer): Variant;
 function pystr_del_slice(const s: AnsiString; lo, hi: Integer): Variant;
 { `type(x).__name__` for any value — see the body for why the frontend cannot
   answer this from RTTI alone (tuple and list share one class). }
+function pyisinst_named(const v: Variant; const nm: AnsiString): Boolean;   { isinstance(v, Counter), range, .. }
 function pytype_name_v(const v: Variant): AnsiString;
 function PyQualTail(const s: AnsiString): AnsiString;
 { the same name for a bare instance: 'list', not 'TPyList' }
@@ -8413,6 +8415,45 @@ begin
     (nm <> 'Create') and (nm <> 'CreateFmt') and (nm <> 'GetArgs') and (nm <> 'SetArgs') and (nm <> 'SetArgsV');
 end;
 
+{ The class record of an object. }
+function PyObjRtti(o: TObject): Pointer;
+type PP = ^Pointer;
+begin
+  Result := nil;
+  if o = nil then Exit;
+  Result := PP(Pointer(o))^;
+  if Result <> nil then Result := PP(Pointer(NativeUInt(Result) - 8))^;
+end;
+
+{ A class's `__module__`, from the unit its record names: a library module is
+  the unit mimic_<module>, a package's with `_` for the dot. }
+function PyClsModule(rtti: Pointer): AnsiString;
+var i: Integer; p: AnsiString;
+begin
+  Result := __pxxUnitName(rtti);
+  if Result = '' then Result := '__main__'
+  else if (Result = 'pylib') or (Result = 'pyeval') or (Copy(Result, 1, 7) = 'builtin') then
+    Result := 'builtins'
+  { CPython's C modules, and json's parts }
+  else if Result = 'io' then Result := '_io'
+  else if Result = 'json' then
+  begin
+    p := PClassRTTI(rtti)^.NamePtr^;
+    if p = 'JSONEncoder' then Result := 'json.encoder' else Result := 'json.decoder';
+  end
+  else if Copy(Result, 1, 6) = 'mimic_' then
+  begin
+    Result := Copy(Result, 7, Length(Result));
+    i := Pos('_', Result);
+    if i > 1 then
+    begin
+      p := ':' + Copy(Result, 1, i) + ':';
+      if Pos(p, ':collections_:concurrent_:dbm_:email_:html_:http_:importlib_:logging_:os_:six_:urllib_:xml_:') > 0 then
+        Result[i] := '.';
+    end;
+  end;
+end;
+
 { `vars(cls)`: what the class itself defines, its attributes first and then its
   methods, each in the order of the class body. A copy, as CPython's is
   read-only. }
@@ -8420,8 +8461,8 @@ function PyClsVars(const cls: Variant): TPyDict;
 var c: PClassRTTI; i: Integer; meths: PMethInfo; pre, k: AnsiString; v, own: Variant; found: Boolean;
 begin
   Result := TPyDict.Create;
-  Result.store('__module__', '__main__');
   c := PClassRTTI(pyvarobj(cls));
+  Result.store('__module__', PyClsModule(c));
   if PyClsAttrAddrStore <> nil then
   begin
     pre := PyDynAttrKey(Pointer(c), '');
@@ -8503,7 +8544,7 @@ begin
     { ...then the fields the class DECLARES. A dynamic attribute shadows one of
       the same name, which is the CPython order (instance __dict__ first).
       bug-nilpy-a-bare-attribute-on-a-call-result-is-refused }
-    if (name = '__module__') and (obj <> nil) then begin Result := '__main__'; Exit; end;
+    if (name = '__module__') and (obj <> nil) then begin Result := PyClsModule(PyObjRtti(TObject(obj))); Exit; end;
     Result := PyDeclaredAttrGet(obj, name, declFound);
     if declFound then Exit;
     { ...then a @property, CALLED, since it has no storage of its own }
@@ -8622,6 +8663,18 @@ begin
   p := PPyVarRec(@v);
   if p^.VType = 8 then Result := PPyBoundRec(NativeInt(p^.Payload))^.Code
   else if p^.VType in [9, 10, 12] then Result := Pointer(NativeInt(p^.Payload));
+end;
+
+function pyisinst_named(const v: Variant; const nm: AnsiString): Boolean;
+var o: TObject;
+begin
+  Result := pytype_name_v(v) = nm;
+  if Result or (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then Exit;
+  o := TObject(pyvarobj(v));               { a class derived from it }
+  if (nm = 'Counter') and (o is TPyDict) then Result := TPyDict(o).FCounterMode
+  else if nm = 'deque' then Result := o is TPyDeque
+  else if (nm = 'OrderedDict') and (o is TPyDict) then Result := TPyDict(o).FOrdered
+  else if (nm = 'defaultdict') and (o is TPyDict) then Result := TPyDict(o).FHasFactory;
 end;
 
 function PyFnAttrGet(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
@@ -8775,7 +8828,7 @@ begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
       Exit;
     end;
-    if name = '__module__' then begin Result := '__main__'; Exit; end;
+    if name = '__module__' then begin Result := PyClsModule(pyvarobj(v)); Exit; end;
     if (name = '__bases__') or (name = '__mro__') or (name = '__base__') then
     begin
       Result := pycls_bases(v, name);
@@ -8797,6 +8850,7 @@ begin
       Result := pybtype_name(PPyVarRec(@v)^.Payload);
       Exit;
     end;
+    if name = '__module__' then begin Result := 'builtins'; Exit; end;
     if PyTypeHasMeth(pybtype_name(PPyVarRec(@v)^.Payload), name) then
     begin
       PyBuiltinMethodNew(v, name, Result);      { PyTypeMethodL calls it }
@@ -8812,7 +8866,7 @@ begin
     if declFound then Exit;
   end;
   if (tg <> 7) and (name = '__class__') then begin Result := pytype_look(v); Exit; end;
-  if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := '__main__'; Exit; end;
+  if (tg = 7) and (name = '__module__') and not pydynattr_has(pyvarobj(v), name) then begin Result := PyClsModule(PyObjRtti(TObject(pyvarobj(v)))); Exit; end;
   obj := pyvarobj(v);
   if (tg = 7) and pybuiltinmeth_is(obj) and ((name = '__name__') or (name = '__qualname__')) then
   begin
@@ -25380,7 +25434,7 @@ begin
   { an exception's own repr is made from its arguments, its str is the message }
   if TObject(pyvarobj(o)) is BaseException then
     if PyExcArgsRender(TObject(pyvarobj(o)), True, s) then begin Result := s; Exit; end;
-  Result := '<__main__.' + TObject(pyvarobj(o)).ClassName + ' object at ' + hex(Int64(NativeUInt(pyvarobj(o)))) + '>';
+  Result := '<' + PyClsModule(PyObjRtti(TObject(pyvarobj(o)))) + '.' + TObject(pyvarobj(o)).ClassName + ' object at ' + hex(Int64(NativeUInt(pyvarobj(o)))) + '>';
 end;
 
 function pysuper_str(const o: Variant): AnsiString;
@@ -34996,10 +35050,13 @@ end;
 { The Python NAME of a function value, from its signature record's FName --
   '' when the carrier has no record (a plain code address, tag 12, or a
   pyeval closure). bug-n-a-function-value-has-no-name }
+var PyCallableBuiltin: Boolean;    { PyCallableName's last answer names a built-in }
+
 function PyCallableName(const v: Variant): AnsiString;
 var sig: Pointer; sr: PPySigRec;
 begin
   Result := '';
+  PyCallableBuiltin := False;
   sig := nil;
   if PPyVarRec(@v)^.Payload = 0 then Exit;
   if (pyvartag(v) = 8) and (pybound_code(v) = Pointer(@PyHostMethCall)) then
@@ -35016,6 +35073,11 @@ begin
     def's own name, emitted only when the program reads __name__ }
   if ((sr^.Star and 256) = 0) or (sr^.Names = nil) then Exit;
   Result := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^));
+  if (Length(Result) > 1) and (Result[1] = #1) then
+  begin
+    Delete(Result, 1, 1);
+    PyCallableBuiltin := True;
+  end;
 end;
 
 function PyCallableDoc(const v: Variant): Variant;
@@ -35069,7 +35131,14 @@ begin
   if isBound then
     Result := '<bound method at 0x' + hx + '>'
   else if PyCallableName(v) <> '' then
-    Result := '<function ' + PyCallableName(v) + ' at 0x' + hx + '>'
+  begin
+    Result := PyCallableName(v);
+    if not PyCallableBuiltin then Result := '<function ' + Result + ' at 0x' + hx + '>'
+    else if Pos(':' + Result + ':', ':range:type:enumerate:filter:reversed:zip:map:') > 0 then Result := '<class ''' + Result + '''>'
+    else if Pos(':' + Result + ':', ':Counter:OrderedDict:deque:defaultdict:') > 0 then
+      Result := '<class ''collections.' + Result + '''>'
+    else Result := '<built-in function ' + Result + '>';
+  end
   else
     Result := '<function at 0x' + hx + '>';
 end;
@@ -35721,9 +35790,7 @@ end;
 { `<class '__main__.A'>` — CPython's str()/repr() of a CLASS OBJECT, which is
   what a VT_CLASSREF variant holds (feature-nilpy-class-as-a-value). Unlike the
   function case above the name IS recoverable: the payload is the class's RTTI
-  blob and its first word is the name pointer. `__main__` is spelled literally
-  because a NilPy program IS the main module — a class reached as a value out of
-  an imported module would want that module's name, and nothing records one. }
+  blob and its first word is the name pointer. Its module is PyClsModule's. }
 const
   PY_BUILTIN_EXCS =
     ',BaseException:ExceptionBase,Exception:BaseException,ValueError:Exception,'
@@ -35751,6 +35818,7 @@ const
 
 function PyClassRefStr(const v: Variant): AnsiString;
 var cls: PClassRTTI; nm, par: AnsiString;
+    own: Variant; found: Boolean;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then nm := '?'
@@ -35765,7 +35833,11 @@ begin
     else if nm = 'TPyComplex' then nm := 'complex'
     else if nm = 'TPyDeque' then nm := 'collections.deque'
     else if nm = 'slice' then
-    else if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then nm := '__main__.' + nm;
+    else if Pos(',' + nm + ':' + par + ',', PY_BUILTIN_EXCS) = 0 then
+    begin
+      own := PyClsAttrRefGet(v, '__module__', found);
+      if found then nm := pystr_of(own) + '.' + nm else nm := PyClsModule(cls) + '.' + nm;
+    end;
   end;
   Result := '<class ' + Chr(39) + nm + Chr(39) + '>';
 end;
@@ -36832,7 +36904,7 @@ begin
       the right shape and strictly better than the EMPTY string this used to
       render — an object silently vanishing out of a printed container is the
       failure this ticket is about. }
-    outS := '<__main__.' + TObject(o).ClassName
+    outS := '<' + PyClsModule(PyObjRtti(TObject(o))) + '.' + TObject(o).ClassName
              { NativeUINT: on a 32-bit target a heap address with the top bit
                set sign-extended into the Int64 and printed as `-0x358f3fa8`.
                bug-nilpy-a-32-bit-object-repr-prints-a-negative-address }

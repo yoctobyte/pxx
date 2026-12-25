@@ -1,0 +1,13 @@
+xs = [3, 1, 2]
+for f in (min, max, sum, sorted, len, list, str, abs, repr, print, any, all, round, isinstance, getattr, pow, divmod, input, iter, next, ord, chr, hash, id, callable, bool, hex, bin, oct, enumerate, format, reversed):
+    print(f.__name__)
+g = sum
+print(g(xs, 10), g(xs))
+p = pow
+print(p(2, 5, 7), p(2, 5), p(2.0, 3))
+print(list(map(pow, [2, 3], [3, 2])), list(map(pow, [2, 3], [3, 2], [5, 5])))
+import functools, operator
+add10 = functools.partial(sum, [1, 2])
+print(add10(), add10(5))
+def apply(f, *a):
+    return f(*a)

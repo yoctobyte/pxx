@@ -8051,6 +8051,8 @@ begin
   begin
     kn := pystr_of(kwNames.at(i));
     hit := PySigFindParam(o^.Sig, kn);
+    { a lambda without a required parameter is lifted with a dummy first one }
+    if (o^.NDefBase = 0) and (o^.NOwn = 1) and (si < 0) then hit := hit - 1;
     if (hit < 0) or (hit >= visible) or (hit = ks) or
        ((si >= 0) and (hit >= si)) then
     begin

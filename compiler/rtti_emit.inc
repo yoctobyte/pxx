@@ -583,6 +583,20 @@ end;
   method at run time (`fp.read()` on an unknown fp that is an io.BytesIO) has
   the defaults from nowhere else. pylib's own classes have their own by-name
   route. }
+{ The same of a proc. A built-in used as a value is a lambda whose first
+  parameter is `_pxxbi_<name>` (PySubBuiltinValues); #1 before the name says so. }
+function PyProcDisplayName(pi: Integer): AnsiString;
+var k: Integer;
+begin
+  Result := PySigDisplayName(Procs[pi].Name);
+  if Result = 'pyprint_value' then begin Result := #1'print'; Exit; end;
+  if Result = '<lambda>' then
+    for k := 0 to 1 do             { 1: behind the dummy of a lambda of defaults only }
+      if k < Procs[pi].ParamCount then
+        if Copy(Procs[pi].Params[k].Name, 1, 7) = '_pxxbi_' then
+          Result := #1 + Copy(Procs[pi].Params[k].Name, 8, Length(Procs[pi].Params[k].Name));
+end;
+
 function PyProcHasSig(pi: Integer): Boolean;
 var c, k: Integer; dflt: Boolean;
 begin
@@ -691,6 +705,9 @@ begin
   if not isNilPy then Exit;
   wantDoc := (PyDocN > 0) and PyProgramReadsDoc;
   wantFName := PyProgramReadsFuncName or wantDoc;
+  for pi := 0 to ProcCount - 1 do
+    if (not wantFName) and (Copy(Procs[pi].Name, 1, 6) = '$pylam') then
+      wantFName := Copy(PyProcDisplayName(pi), 1, 1) = #1;
   { Where an ORPHANED def-time store lands -- see PyDfltScratchOff in defs.inc.
     Emitted unconditionally so the address exists even in a module with no
     unbakeable defaults; 16 bytes is one variant. }
@@ -924,7 +941,7 @@ begin
         AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       end;
       AddDataPtrFix(namesOff + nUser * 8, DataLen);
-      DataPutZ(PySigDisplayName(Procs[pi].Name));
+      DataPutZ(PyProcDisplayName(pi));
       starWord := starWord or PYSIG_STAR_HASFNAME;
       if docAt >= 0 then
       begin

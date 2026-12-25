@@ -1,0 +1,38 @@
+from collections import Counter, OrderedDict, defaultdict, deque
+import collections
+f = Counter
+print(f("aab"), f(), f)
+g = defaultdict
+print(g(int), g(int, {"a": 1})["a"], g)
+d = deque
+print(d([1, 2]), d([1, 2, 3], 2), d(maxlen=3), d)
+o = OrderedDict
+print(o([(1, 2)]), o)
+print(list(map(Counter, ["ab", "c"])))
+print(isinstance(f("a"), Counter))
+class Bag:
+    kind = Counter
+def make(cls=deque):
+    return cls([5])
+print(make(), Bag.kind("zz"))
+x = sum
+print(x([1, 2]), x([1, 2], 10), x([[1], [2]], []), x)
+p = pow
+print(p(2, 5, 7), p(2, -1), p)
+q = input
+print(q)
+s = sorted
+print(s([3, 1], reverse=True), s.__name__, s)
+m = collections.Counter
+print(m("xy"), m)
+table = {"c": collections.deque, "d": Counter}
+print(list(map(collections.Counter, ["q"])))
+import dataclasses
+@dataclasses.dataclass
+class Q:
+    items: collections.deque = dataclasses.field(default_factory=collections.deque)
+    n: Counter = dataclasses.field(default_factory=Counter)
+v = Q()
+v.items.append(1)
+v.n["a"] += 2
+print(v, Q())

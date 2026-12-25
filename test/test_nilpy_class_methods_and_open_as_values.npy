@@ -1,0 +1,36 @@
+import collections, os, tempfile
+fk = dict.fromkeys
+print(fk([1, 2]), fk("ab", 0))
+fh = float.fromhex
+bh = bytes.fromhex
+ib = int.from_bytes
+mt = str.maketrans
+print(fh("0x1p3"), bh("ff00"), ib(b"\x01\x02", "big"), ib(b"\xff", "little", signed=True))
+print("abc".translate(mt("ab", "xy")), "abc".translate(mt({"a": "z"})), "abc".translate(mt("a", "b", "c")))
+print(list(map(bytes.fromhex, ["41", "42"])), list(map(int.from_bytes, [b"\x05"])))
+fn = os.path.join(tempfile.mkdtemp(), "x")
+op = open
+with op(fn, "w") as f:
+    f.write("hi\n")
+opener = open if fn else None
+print(opener(fn).read(), op(fn, "rb").read(), op(fn, encoding="utf-8").readline())
+kinds = [list, collections.deque, collections.Counter, range]
+print([k("ab") for k in kinds[:3]], list(kinds[3](2)))
+d = {"r": range, "t": type}
+print(list(d["r"](1, 3)), d["t"](4))
+def g(open):
+    return open
+print(g(5))
+def h(x, reader=open):
+    return reader(x).read()
+print(h(fn))
+print(isinstance(3, (int, str)), isinstance(range(2), range), isinstance(collections.deque(), collections.deque))
+from collections import Counter, OrderedDict, defaultdict, deque
+class MyC(Counter):
+    pass
+class MyD(deque):
+    pass
+vals = [Counter("a"), OrderedDict(), defaultdict(int), deque(), range(3), {}, [], MyC("b"), MyD(), 5, "s", memoryview(b"a"), zip([1], [2]), None]
+for v in vals:
+    print([isinstance(v, (Counter, int)), isinstance(v, OrderedDict), isinstance(v, (str, defaultdict)), isinstance(v, (list, deque)),
+           isinstance(v, (range, str)), isinstance(v, dict), isinstance(v, collections.Counter), isinstance(v, (memoryview, zip))])

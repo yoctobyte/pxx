@@ -1,0 +1,20 @@
+__main__ __main__ builtins KeyError ValueError
+int str list dict
+builtins ValueError
+__main__ __main__ builtins
+['__main__.A', '__main__.E', 'builtins.KeyError', 'builtins.int']
+__main__ builtins __main__
+<class '__main__.E'> __main__ E('boo')
+<__main__.A object <class '__main__.A'>
+elsewhere elsewhere <class 'elsewhere.S'>
+__main__ mine
+set print builtins object type range INT
+('A', 'int') {'int': 1, 'str': 1} xfloat
+<class 'argparse.ArgumentParser'> argparse
+<class 'fractions.Fraction'> fractions
+<class 'textwrap.TextWrapper'> textwrap
+<class 'html.parser.HTMLParser'> html.parser
+<class '_io.StringIO'> _io
+<class 'json.decoder.JSONDecodeError'> json.decoder
+<CLASS 'ARGPARSE.ARGUMENTPARSER'> <class 'fractions.Fraction'>
+<class '__main__.Sub'> __main__ <__main__.Sub object

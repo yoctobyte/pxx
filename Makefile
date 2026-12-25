@@ -6912,6 +6912,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_b63_7 | diff -u test/test_nilpy_threading_in_full.expected -
 	./$(COMPILER) test/test_nilpy_tokenize_and_token.npy $(TESTTMP)/test_nilpy_b63_8
 	$(TESTTMP)/test_nilpy_b63_8 | diff -u test/test_nilpy_tokenize_and_token.expected -
+	./$(COMPILER) test/test_nilpy_the_module_of_a_class.npy $(TESTTMP)/test_nilpy_n64_0
+	$(TESTTMP)/test_nilpy_n64_0 | diff -u test/test_nilpy_the_module_of_a_class.expected -
+	./$(COMPILER) test/test_nilpy_collections_types_as_values.npy $(TESTTMP)/test_nilpy_n64_1
+	$(TESTTMP)/test_nilpy_n64_1 | diff -u test/test_nilpy_collections_types_as_values.expected -
+	./$(COMPILER) test/test_nilpy_class_methods_and_open_as_values.npy $(TESTTMP)/test_nilpy_n64_2
+	$(TESTTMP)/test_nilpy_n64_2 | diff -u test/test_nilpy_class_methods_and_open_as_values.expected -
+	./$(COMPILER) test/test_nilpy_builtins_say_their_name.npy $(TESTTMP)/test_nilpy_n64_3
+	$(TESTTMP)/test_nilpy_n64_3 | diff -u test/test_nilpy_builtins_say_their_name.expected -
+	./$(COMPILER) test/test_nilpy_a_lambda_of_defaults_only.npy $(TESTTMP)/test_nilpy_n64_4
+	$(TESTTMP)/test_nilpy_n64_4 | diff -u test/test_nilpy_a_lambda_of_defaults_only.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

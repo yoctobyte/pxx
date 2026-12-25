@@ -910,6 +910,54 @@ begin
       end;
 end;
 
+{ Does this source give `nm` a meaning of its own: a def, a class, an import, a
+  variable, or a parameter of a def that `at` is in? }
+function PySubNameRebound(const nm: AnsiString; lo, at: Integer): Boolean;
+var i, hdrEnd, defEnd: Integer;
+begin
+  Result := True;
+  hdrEnd := 0;
+  defEnd := 0;
+  for i := lo to TokCount - 2 do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      hdrEnd := PySubClose(i + 2);
+      defEnd := PyNcEnd(i);
+      if defEnd < 0 then defEnd := TokCount;      { a one-line body }
+    end;
+    if (i = lo) or (PyLexTokText(i) <> nm) then Continue;
+    if (Tokens[i - 1].Kind in [tkFunction, tkClass, tkFor]) or PyNcIs(i - 1, 'as') or PyNcIs(i - 1, 'import') then Exit;
+    if (i < hdrEnd) and (at > i) and (at < defEnd) and (Tokens[i - 1].Kind in [tkLParen, tkComma, tkStar, tkPow]) then Exit;
+    if (Tokens[i + 1].Kind = tkAssign) and (i >= hdrEnd) and not (Tokens[i - 1].Kind in [tkLParen, tkComma, tkColon, tkDot]) then Exit;
+  end;
+  Result := False;
+end;
+
+{ `int.__name__`, `print.__qualname__`, `len.__module__`: the names of the built-in
+  types and functions. }
+procedure PySubBuiltinNames(lo: Integer);
+const names = ':int:str:float:bool:complex:bytes:bytearray:list:tuple:dict:set:frozenset:object:type:range:slice:' +
+              'memoryview:property:staticmethod:classmethod:super:enumerate:zip:map:filter:reversed:' +
+              'abs:all:any:ascii:bin:callable:chr:compile:delattr:dir:divmod:eval:exec:format:getattr:globals:' +
+              'hasattr:hash:hex:id:input:isinstance:issubclass:iter:len:locals:max:min:next:oct:ord:pow:print:' +
+              'repr:round:setattr:sorted:sum:vars:';
+var i: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  for i := TokCount - 3 downto lo + 1 do
+    if (Tokens[i].Kind = tkDot) and (PyNcIs(i + 1, '__name__') or PyNcIs(i + 1, '__qualname__') or PyNcIs(i + 1, '__module__')) and
+       ((i - 2 < lo) or (Tokens[i - 2].Kind <> tkDot)) then
+    begin
+      nm := PyLexTokText(i - 1);
+      if (nm = '') or (Pos(':' + nm + ':', names) = 0) or PySubNameRebound(nm, lo, i) then Continue;
+      if PyNcIs(i + 1, '__module__') then nm := 'builtins';
+      PySubSnippet('"' + nm + '"', Tokens[i].Line, b);
+      b.N := 1;
+      RemoveTokens(i - 1, 3);
+      PyTbInsert(i - 1, b);
+    end;
+end;
+
 { `zip(a, b, strict=E)` is `pyzip_strict(zip(a, b), E)`. }
 procedure PySubZipStrict(lo: Integer);
 var i, k, e, d, close: Integer; b: TPyTokBuf;
@@ -6160,8 +6208,10 @@ end;
   `partial(getattr, o)`, `map(type, xs)`. The value is a lambda that calls it. A
   type (range, type) stays one wherever it may be compared with. }
 procedure PySubBuiltinValues(lo: Integer);
-const NW = 13;
-var i, k, z, q: Integer; w, t: AnsiString; ok: Boolean; b: TPyTokBuf;
+const NW = 20;
+      { these are functions of the runtime, which know no name: only when it is asked }
+      ONE = ':abs:all:any:ascii:bin:callable:chr:hash:hex:id:iter:len:oct:ord:repr:reversed:';
+var i, k, z, q, a: Integer; w, t, pre: AnsiString; ok, names: Boolean; b: TPyTokBuf;
 
   { The first token of the line token k stands on. }
   function PyNcLineStartOf(k, lo: Integer): Integer;
@@ -6189,23 +6239,55 @@ var i, k, z, q: Integer; w, t: AnsiString; ok: Boolean; b: TPyTokBuf;
     end;
   end;
 
+  { The first parameter tells the function's name (PySigDisplayName). }
   function Text_(n: Integer): AnsiString;
+  var p, c, q: AnsiString;
   begin
     case n of
-      0: Result := '(lambda a, b: isinstance(a, b))';
-      1: Result := '(lambda a, b: issubclass(a, b))';
-      2: Result := '(lambda a, b, *c: getattr(a, b, c[0]) if c else getattr(a, b))';
-      3: Result := '(lambda a, b: hasattr(a, b))';
-      4: Result := '(lambda a, b, c: setattr(a, b, c))';
-      5: Result := '(lambda number, ndigits=None: round(number) if ndigits is None else round(number, ndigits))';
-      6: Result := '(lambda a, b="": format(a, b))';
-      7: Result := '(lambda a, *b: next(a, b[0]) if b else next(a))';
-      8: Result := '(lambda a, b=None, c=1: range(a) if b is None else range(a, b, c))';
-      9: Result := '(lambda a: type(a))';
-      10: Result := '(lambda a, key=None, reverse=False: sorted(a, key=key, reverse=reverse))';
-      11: Result := '(lambda *a, key=None: max(a[0] if len(a) == 1 else a, key=key) if key is not None else max(a[0] if len(a) == 1 else a))';
-    else Result := '(lambda *a, key=None: min(a[0] if len(a) == 1 else a, key=key) if key is not None else min(a[0] if len(a) == 1 else a))';
+      0: Result := 'isinstance|, b|(#, b)';
+      1: Result := 'issubclass|, b|(#, b)';
+      2: Result := 'getattr|, b, *c|(#, b, c[0]) if c else getattr(#, b)';
+      3: Result := 'hasattr|, b|(#, b)';
+      4: Result := 'setattr|, b, c|(#, b, c)';
+      5: Result := 'round|, ndigits=None|(#) if ndigits is None else round(#, ndigits)';
+      6: Result := 'format|, b=""|(#, b)';
+      7: Result := 'next|, *b|(#, b[0]) if b else next(#)';
+      8: Result := 'range|, b=None, c=1|(#) if b is None else range(#, b, c)';
+      9: Result := 'type||(#)';
+      10: Result := 'sorted|, key=None, reverse=False|(#, key=key, reverse=reverse)';
+      13: Result := 'sum|, start=0|(#, start)';
+      14: Result := 'pow|, exp, mod=None|(#, exp) if mod is None else pow(#, exp, mod)';
+      15: Result := 'input|=""|(#)';
+      16: Result := 'Counter|=()|(#)';
+      17: Result := 'OrderedDict|=()|(#)';
+      18: Result := 'deque|=(), maxlen=None|(#, maxlen)';
+      19: Result := 'defaultdict|=None, b=()|(#, b)';
+      20: Result := 'divmod|, b|(#, b)';
+      21: Result := 'enumerate|, start=0|(#, start)';
+      22: Result := 'filter|, b|(#, b)';
+      23: Result := w + '||(#)';
+      24: Result := 'fromkeys|, value=None|(#, value)';
+      25: Result := 'fromhex||(#)';
+      26: Result := 'from_bytes|, byteorder="big", signed=False|(#, byteorder, signed=signed)';
+      27: Result := 'maketrans|, *b|(#) if not b else ' + pre + 'maketrans(#, b[0]) if len(b) == 1 else ' + pre + 'maketrans(#, b[0], b[1])';
+      28: Result := 'open|, mode="r", encoding=None, errors=None, newline=None|(#, mode, encoding=encoding, errors=errors, newline=newline)';
+    else
+      if n = 11 then p := 'max' else p := 'min';
+      Result := '(lambda *_pxxbi_' + p + ', key=None: ' + p + '(#[0] if len(#) == 1 else #, key=key) if key is not None else ' +
+                p + '(#[0] if len(#) == 1 else #))';
+      q := '_pxxbi_' + p;
     end;
+    if (n <> 11) and (n <> 12) then
+    begin
+      p := Copy(Result, 1, Pos('|', Result) - 1);
+      Delete(Result, 1, Length(p) + 1);
+      c := Copy(Result, 1, Pos('|', Result) - 1);
+      Delete(Result, 1, Length(c) + 1);
+      q := '_pxxbi_' + p;
+      Result := '(lambda ' + q + c + ': ' + pre + p + Result + ')';
+    end;
+    while Pos('#', Result) > 0 do
+      Result := Copy(Result, 1, Pos('#', Result) - 1) + q + Copy(Result, Pos('#', Result) + 1, Length(Result));
   end;
 
   function Name_(n: Integer): AnsiString;
@@ -6223,31 +6305,72 @@ var i, k, z, q: Integer; w, t: AnsiString; ok: Boolean; b: TPyTokBuf;
       9: Result := 'type';
       10: Result := 'sorted';
       11: Result := 'max';
-    else Result := 'min';
+      12: Result := 'min';
+      13: Result := 'sum';
+      14: Result := 'pow';
+      15: Result := 'input';
+      16: Result := 'Counter';
+      17: Result := 'OrderedDict';
+      18: Result := 'deque';
+    else Result := 'defaultdict';
     end;
   end;
 
 begin
+  names := False;
+  for i := lo + 1 to TokCount - 2 do
+    if (Tokens[i - 1].Kind = tkDot) and PyNcIs(i, '__name__') then names := True;
   for i := TokCount - 2 downto lo + 1 do
+  begin
+    { `collections.Counter` }
+    a := i;
+    pre := '';
+    if (i > lo + 3) and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'collections') then
+    begin a := i - 2; pre := 'collections.'; end
+    else if (i > lo + 3) and (Tokens[i - 1].Kind = tkDot) then
+    begin
+      w := PyLexTokText(i - 2) + '.' + PyLexTokText(i);
+      if (w = 'dict.fromkeys') or (w = 'float.fromhex') or (w = 'bytes.fromhex') or (w = 'bytearray.fromhex') or
+         (w = 'int.from_bytes') or (w = 'str.maketrans') then
+      begin a := i - 2; pre := PyLexTokText(a) + '.'; end;
+    end;
     if (Tokens[i].Kind = tkIdent) and
-       (Tokens[i + 1].Kind in [tkRParen, tkRBrack, tkEnd, tkComma, tkNewline, tkSemicolon, tkEOF]) and
-       (Tokens[i - 1].Kind in [tkAssign, tkLParen, tkLBrack, tkComma, tkColon, tkExit]) then
+       (Tokens[i + 1].Kind in [tkRParen, tkRBrack, tkEnd, tkComma, tkNewline, tkSemicolon, tkEOF, tkIf, tkElse]) and
+       (Tokens[a - 1].Kind in [tkAssign, tkLParen, tkLBrack, tkComma, tkColon, tkExit, tkElse]) then
     begin
       q := 0;
       while (q < NW) and not PyNcIs(i, Name_(q)) do Inc(q);
-      if q = NW then Continue;
-      w := Name_(q);
+      if q < NW then w := Name_(q)
+      else if (pre <> '') and (pre <> 'collections.') then
+      begin
+        w := PyLexTokText(i);
+        if w = 'fromkeys' then q := 24 else if w = 'fromhex' then q := 25
+        else if w = 'from_bytes' then q := 26 else q := 27;
+        w := PyLexTokText(a);       { the name that must be the built-in }
+      end
+      else if PyNcIs(i, 'open') then begin q := 28; w := 'open'; end
+      else
+      begin
+        if not names then Continue;
+        w := PyLexTokText(i);
+        if w = 'divmod' then q := 20
+        else if w = 'enumerate' then q := 21
+        else if w = 'filter' then q := 22
+        else if Pos(':' + w + ':', ONE) > 0 then q := 23
+        else Continue;
+      end;
+      if (pre = 'collections.') and ((q < 16) or (q > 19)) then Continue;
       { an annotation, an import, a class's base }
       k := PyNcLineStartOf(i, lo);
-      if (Tokens[k].Kind in [tkUses, tkFunction]) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
+      if (Tokens[k].Kind = tkUses) or ((Tokens[k].Kind = tkFunction) and ((q < 13) or (q in [20..23]) or (Tokens[a - 1].Kind <> tkAssign))) or PyNcIs(k, 'from') or PyNcIs(k, 'class') or
          PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then Continue;
-      if (Tokens[i - 1].Kind = tkColon) and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
-      if (q >= 8) and (q <> 10) then
+      if (Tokens[a - 1].Kind = tkColon) and not PyNcIs(k, 'return') and (PySubOpenBefore(i, k) < 0) then Continue;
+      if (q >= 8) and (q <> 10) and not (q in [11..15]) and (q < 20) then
       begin
         z := PySubOpenBefore(i, k);
-        ok := (Tokens[i - 1].Kind = tkAssign) or
-              ((z = i - 1) and (z > k) and (Tokens[z].Kind = tkLParen) and
-               ((q < 10) and (PyNcIs(z - 1, 'map') or PyNcIs(z - 1, 'filter')) or PyNcIs(z - 1, 'partial')));
+        ok := (Tokens[a - 1].Kind in [tkAssign, tkElse]) or ((z > k) and (Tokens[z].Kind in [tkLBrack, tkBegin])) or
+              ((z = a - 1) and (z > k) and (Tokens[z].Kind = tkLParen) and
+               (((q < 10) or (q >= 16)) and (PyNcIs(z - 1, 'map') or PyNcIs(z - 1, 'filter')) or PyNcIs(z - 1, 'partial')));
         if not ok then Continue;
       end;
       { the file's own name }
@@ -6255,12 +6378,12 @@ begin
       for k := lo to TokCount - 2 do
         if PyNcIs(k, w) then
         begin
-          if ((Tokens[k + 1].Kind = tkAssign) and (PySubOpenBefore(k, PyNcLineStartOf(k, lo)) < 0)) or ((k > lo) and (Tokens[k - 1].Kind in [tkFunction, tkUses])) or
+          if ((Tokens[k + 1].Kind = tkAssign) and ((k = lo) or not (Tokens[k - 1].Kind in [tkColon, tkDot])) and (PySubOpenBefore(k, PyNcLineStartOf(k, lo)) < 0)) or ((k > lo) and ((Tokens[k - 1].Kind in [tkFunction, tkClass, tkFor]) or ((Tokens[k - 1].Kind = tkUses) and (q < 16)))) or
              ((k > lo) and (PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'for') or PyNcIs(k - 1, 'class'))) then
           begin ok := False; Break; end;
           z := PyNcLineStartOf(k, lo);
-          if PyNcIs(z, 'from') or
-             ((Tokens[z].Kind = tkFunction) and (k < PySubClose(z + 2)) and (i > z) and
+          if (PyNcIs(z, 'from') and not ((q >= 16) and PyNcIs(z + 1, 'collections'))) or
+             ((Tokens[z].Kind = tkFunction) and not (Tokens[k - 1].Kind in [tkAssign, tkColon, tkDot]) and (k < PySubClose(z + 2)) and (i > z) and
               ((PyNcEnd(z) < 0) or (i < PyNcEnd(z)))) then
           begin ok := False; Break; end;
         end;
@@ -6268,9 +6391,10 @@ begin
       t := Text_(q);
       PySubSnippet(t + #10, Tokens[i].Line, b);
       while not (b.T[b.N - 1].Kind = tkRParen) do Dec(b.N);
-      RemoveTokens(i, 1);
-      PyTbInsert(i, b);
+      RemoveTokens(a, i - a + 1);
+      PyTbInsert(a, b);
     end;
+  end;
 end;
 
 { `sorted(xs, reverse=r)`: `reverse=bool(r)`. With an r of any type the call
@@ -9432,6 +9556,7 @@ begin
   PySubKwItems(lo);
   PySubZipStrict(lo);
   PySubMemberNames(lo);
+  PySubBuiltinNames(lo);
   PySubSetattr(lo);
   PySubOpenFields(lo);
   PySubMethodValues(lo);

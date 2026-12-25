@@ -1,0 +1,37 @@
+class A:
+    pass
+class E(ValueError):
+    pass
+print(A.__module__, E.__module__, ValueError.__module__, KeyError.__name__, ValueError.__qualname__)
+print(int.__name__, str.__name__, list.__name__, dict.__qualname__)
+c = ValueError
+print(c.__module__, c.__name__)
+print(type(E()).__module__, E().__module__, type(3).__module__)
+print([k.__module__ + "." + k.__qualname__ for k in (A, E, KeyError, int)])
+def f(): pass
+print(f.__module__, len.__module__, (lambda: 0).__module__)
+try:
+    raise E("boo")
+except E as e:
+    print(type(e), type(e).__module__, repr(e))
+print(repr(A()).split(" at ")[0], A)
+class S:
+    __module__ = "elsewhere"
+print(S.__module__, S().__module__, S)
+class T:
+    def __init__(self):
+        self.__module__ = "mine"
+print(T.__module__, T().__module__)
+print(set.__name__, print.__name__, len.__module__, object.__name__, type.__name__, range.__name__, int.__name__.upper())
+def g(str, k=int):
+    return str.__name__, k.__name__
+print(g(A), {t.__name__: 1 for t in (int, str)}, "x" + float.__qualname__)
+import argparse, fractions, io, json, textwrap, urllib.parse
+from html.parser import HTMLParser
+for k in [argparse.ArgumentParser, fractions.Fraction, textwrap.TextWrapper, HTMLParser,
+          io.StringIO, json.JSONDecodeError]:
+    print(k, k.__module__)
+print(repr(argparse.ArgumentParser).upper(), type(fractions.Fraction(1, 2)))
+class Sub(HTMLParser):
+    pass
+print(Sub, Sub.__module__, repr(Sub()).split(" at ")[0])

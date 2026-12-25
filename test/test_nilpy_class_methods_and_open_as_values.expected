@@ -1,0 +1,27 @@
+{1: None, 2: None} {'a': 0, 'b': 0}
+8.0 b'\xff\x00' 258 -1
+xyc zbc bb
+[b'A', b'B'] [5]
+hi
+ b'hi\n' hi
+
+[['a', 'b'], deque(['a', 'b']), Counter({'a': 1, 'b': 1})] [0, 1]
+[1, 2] <class 'int'>
+5
+hi
+
+True True True
+[True, False, False, False, False, True, True, False]
+[False, True, False, False, False, True, False, False]
+[False, False, True, False, False, True, False, False]
+[False, False, False, True, False, False, False, False]
+[False, False, False, False, True, False, False, False]
+[False, False, False, False, False, True, False, False]
+[False, False, False, True, False, False, False, False]
+[True, False, False, False, False, True, True, False]
+[False, False, False, True, False, False, False, False]
+[True, False, False, False, False, False, False, False]
+[False, False, True, False, True, False, False, False]
+[False, False, False, False, False, False, False, True]
+[False, False, False, False, False, False, False, True]
+[False, False, False, False, False, False, False, False]

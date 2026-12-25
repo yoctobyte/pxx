@@ -2773,6 +2773,13 @@ begin
     if pi < 0 then Exit;
     outTk := tyAnsiString;
   end
+  else if isNilPy and CaseEqual(op, '__module__') then
+  begin
+    { the same word as Python names modules }
+    pi := FindProc('PyClsModule');
+    if pi < 0 then Exit;
+    outTk := tyAnsiString;
+  end
   else if CaseEqual(op, 'ClassInfo') then
   begin
     { the blob's +104 word: the typinfo facade's PTypeInfo header, which
