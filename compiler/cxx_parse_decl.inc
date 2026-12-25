@@ -465,6 +465,12 @@ begin
       out-of-line definition in vector.tcc }
     ctkPtr, ctkLRef, ctkRRef, ctkPack: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]);
     ctkArray: Result := (CtTN[a] = CtTN[b]) and CpSameRedeclType(CtTSub[a], CtTSub[b]);
+    { `bool (R::*P) (MemInst *, const SCEV *)` with MemInst a member
+      template's parameter, in the class and out of line: unmatched, the
+      definition was a function of its own, analysed with MemInst unbound
+      (llvm LoopIdiomRecognize::processLoopMemIntrinsic, "a dependent name
+      outside a template instantiation" in dyn_cast) }
+    ctkMemPtr: Result := CpSameRedeclType(CtTSub[a], CtTSub[b]) and CpSameRedeclType(CtTSub2[a], CtTSub2[b]);
     ctkSpecial:
       begin
         if CtTDecl[a] <> CtTDecl[b] then Exit;
