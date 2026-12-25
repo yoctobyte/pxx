@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: 0BSD
+# What atexit registered runs before the module globals are given up, in a
+# program with a __del__ too (which releases them at its end).
+import atexit
+class C:
+    def __init__(self, n): self.n = n
+    def __del__(self): print("del", self.n)
+g = [1, 2]
+c = C("c")
+def bye(): print("bye", g, c.n)
+atexit.register(bye)
+print("main ends")

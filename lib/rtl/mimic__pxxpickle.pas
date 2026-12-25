@@ -19,9 +19,11 @@ procedure pk_store(const v: Variant; const name: AnsiString; const val: Variant)
 implementation
 
 type
-  TPkEntry = record
+  TPkEntry = record      { two slots of 8 bytes on every target }
     Name: PString;
+    {$if sizeof(Pointer) = 4} NameHigh: LongInt; {$endif}
     Rtti: Pointer;
+    {$if sizeof(Pointer) = 4} RttiHigh: LongInt; {$endif}
   end;
   PPkEntry = ^TPkEntry;
 

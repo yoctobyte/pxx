@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: 0BSD
+# A module whose FIRST line needs an import of its own (a class over str, sys.intern):
+# the line put in front of it belonged to the file before, so the name was unknown.
+import valueclass_mod
+import sysname_mod
+t = valueclass_mod.make("a")
+print(t.show(), t == "a", len(t), valueclass_mod.Tag("b").upper())
+class Sub(valueclass_mod.Tag):
+    pass
+print(Sub("c").show(), isinstance(Sub("c"), str), valueclass_mod.root(9.0))
+print(sysname_mod.name("x"))

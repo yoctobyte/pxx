@@ -7323,6 +7323,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n75_3 | diff -u test/test_nilpy_operators_in_static_arguments.expected -
 	./$(COMPILER) test/test_nilpy_sys_names_beyond_the_table.npy $(TESTTMP)/test_nilpy_n75_4
 	$(TESTTMP)/test_nilpy_n75_4 | diff -u test/test_nilpy_sys_names_beyond_the_table.expected -
+	./$(COMPILER) test/test_nilpy_atexit_sees_the_globals.npy $(TESTTMP)/test_nilpy_n75_5
+	$(TESTTMP)/test_nilpy_n75_5 | diff -u test/test_nilpy_atexit_sees_the_globals.expected -
+	./$(COMPILER) test/test_nilpy_a_module_starting_with_a_value_class.npy $(TESTTMP)/test_nilpy_n75_6
+	$(TESTTMP)/test_nilpy_n75_6 | diff -u test/test_nilpy_a_module_starting_with_a_value_class.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_a_thread_that_outlives_main.npy $(TESTTMP)/test_nilpy_n75_7
+	$(TESTTMP)/test_nilpy_n75_7 | diff -u test/test_nilpy_a_thread_that_outlives_main.expected -
+	./$(COMPILER) --target=i386 test/test_nilpy_classes_over_int_and_float.npy $(TESTTMP)/test_nilpy_n75_8
+	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n75_8 | diff -u test/test_nilpy_classes_over_int_and_float.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

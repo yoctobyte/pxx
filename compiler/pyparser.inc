@@ -66341,7 +66341,15 @@ begin
     broken (devdocs/dev/normalise-dont-special-case.md).
     bug-n-the-last-class-in-a-module-reads-every-attribute-as-zero }
   mainNode := PyFlushHoist(mainNode);
-  if PyHasDel then mainNode := PyDropGlobals(mainNode);
+  if PyHasDel then
+  begin
+    { first the threads that still run and the atexit functions (the units'
+      finalizations, which run once): they use the globals }
+    stmt := AllocNode(AN_CALL);
+    ASTIVal[stmt] := GetFiniRunnerProc;
+    ASTTk[stmt] := Ord(tyInteger);
+    mainNode := PyDropGlobals(PySeqAppend(mainNode, stmt));
+  end;
   ASTArenaFloor := ASTNodeCount;
   PatchProgramEntryJump(jmpPatch);
   { Install the default-managed signals (SIGINT/SIGTERM), the same call the

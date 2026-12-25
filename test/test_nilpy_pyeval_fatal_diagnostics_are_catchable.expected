@@ -2,4 +2,5 @@ control ok       -> no exception
 missing method   -> AttributeError
 unterminated str -> SyntaxError
 bad character    -> SyntaxError
-arity too large  -> TypeError
+six arguments    -> no exception
+21

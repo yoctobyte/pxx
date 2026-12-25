@@ -2204,6 +2204,20 @@ begin
   Result := at;
 end;
 
+{ Insert at such a spot. In front of a file's first token the insertion moves the
+  start of the file too, and the new line would belong to the file before it: its
+  names were unknown in the module they were meant for. }
+procedure PySubInsertTop(at, lo: Integer; const b: TPyTokBuf);
+var i: Integer;
+begin
+  PyTbInsert(at, b);
+  if at <> lo then Exit;
+  for i := 0 to PasSrcRangeCount - 1 do
+    if PasSrcRangeStart[i] = lo + b.N then PasSrcRangeStart[i] := lo;
+  for i := 0 to DbgRangeCount - 1 do
+    if DbgRangeStart[i] = lo + b.N then DbgRangeStart[i] := lo;
+end;
+
 { An imported module that raises to a power: `import _pxxpow` at its head, whose
   unit hands pylib the RTL's exact pow before the module's body runs. The main
   program does this for itself, too late for its modules. }
@@ -2217,7 +2231,7 @@ begin
     begin
       at := PySubImportSpot(lo);
       PySubSnippet('import _pxxpow' + #10, Tokens[at].Line, b);
-      PyTbInsert(at, b);
+      PySubInsertTop(at, lo, b);
       Exit;
     end;
 end;
@@ -2462,7 +2476,7 @@ begin
   if not hit then Exit;
   at := PySubImportSpot(lo);
   PySubSnippet('import subprocess as _pxxsubp' + #10, Tokens[at].Line, b);
-  PyTbInsert(at, b);
+  PySubInsertTop(at, lo, b);
 end;
 
 { `exec(src, g)`, `eval(src)` and `compile(src, name, mode)` are the library's
@@ -2498,7 +2512,7 @@ begin
   if not hit then Exit;
   at := PySubImportSpot(lo);
   PySubSnippet('import _pxxexec' + #10, Tokens[at].Line, b);
-  PyTbInsert(at, b);
+  PySubInsertTop(at, lo, b);
 end;
 
 { `str.maketrans(d)` of a dict, one argument, is pylib's pymaketrans_d. }
@@ -4609,7 +4623,7 @@ begin
   if not used then Exit;
   at := PySubTopLine(lo);
   PySubSnippet('import _pxxsys' + #10, Tokens[at].Line, b);
-  PyTbInsert(at, b);
+  PySubInsertTop(at, lo, b);
 end;
 
 { Is one of the bases of the class at c an enumeration's? }
@@ -4705,7 +4719,7 @@ begin
   PyEnumMixed := True;                 { isinstance looks at the marks }
   at := PySubTopLine(lo);
   PySubSnippet('from _pxxvalue import ' + mine + #10, Tokens[at].Line, b);
-  PyTbInsert(at, b);
+  PySubInsertTop(at, lo, b);
 end;
 
 { `__new__` of an ordinary class. It becomes the static method _pxx_new, and

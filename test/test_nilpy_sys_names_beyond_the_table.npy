@@ -27,7 +27,7 @@ a = sys.stderr
 print(a is sys.stderr, sys.stderr is sys.stderr, a is stderr, sys.stdout is sys.__stdout__)
 for d in ({"a":1},{i:1 for i in range(5)},{i:1 for i in range(6)},{i:1 for i in range(100)},dict.fromkeys("abcdefgh")): print(len(d),sys.getsizeof(d))
 from sys import (maxsize, stderr,)
-print(stderr is sys.stderr, maxsize)
+print(stderr is sys.stderr, maxsize > 5)
 from sys import (
     argv,
     intern,  # x

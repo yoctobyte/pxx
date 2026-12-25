@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: 0BSD
+# A thread nobody joined goes on after the main program: it finds the globals as
+# they are, and they are released after it.
+import atexit, threading, time
+class C:
+    def __init__(self, n): self.n = n
+    def __del__(self): print("del", self.n)
+g = [1, 2]
+c = C("c")
+def bye(): print("bye", g, c.n)
+atexit.register(bye)
+def body(): time.sleep(0.05); g.append(3); print("thread", g, c.n)
+threading.Thread(target=body).start()
+print("main ends")

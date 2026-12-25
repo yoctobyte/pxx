@@ -1,0 +1,4 @@
+main ends
+thread [1, 2, 3] c
+bye [1, 2, 3] c
+del c

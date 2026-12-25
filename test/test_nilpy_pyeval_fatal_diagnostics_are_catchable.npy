@@ -20,15 +20,11 @@
 # NOT converted -- it funnels 57 call sites spanning SyntaxError, TypeError and
 # NotImplementedError, so no single type is right for it. See the LOGBOOK.
 #
-# MEASURED AGAINST CPython, and FOUR OF THE FIVE ROWS AGREE WITH IT EXACTLY:
-# control (no exception), missing method (AttributeError), and both tokenizer rows
-# (SyntaxError). The fifth DELIBERATELY DIVERGES and must not be read as parity:
-# CPython runs `h.wide(1,2,3,4,5,6)` perfectly happily, because it has no thunk
-# table to run out of. Our TypeError there is a "this bridge cannot do it yet"
-# refusal, not CPython behaviour. It is an improvement on what that shape did
-# before -- a process exit, and before that a silently wrong value -- and it is
-# still a divergence, so it is written down as one. When the bridge grows a generic
-# invoker that row becomes "no exception" and this file's oracle is what says so.
+# MEASURED AGAINST CPython, and all five rows agree with it. The last one used to
+# be a deliberate difference: the bridge had no thunk for six parameters and
+# refused with a TypeError. Since 2026-12-26 such a call runs, as in CPython, and
+# the row prints the sum as well, because a wrong value would be worse than the
+# refusal was.
 #
 # THE CONTROL ROW IS LOAD-BEARING and is first on purpose. If `h.ok(1,2)` ever
 # starts raising, a refusal has leaked out of the error paths into ordinary
@@ -54,9 +50,7 @@ class H:
     def ok(self, a, b):
         return a + b
 
-    # SIX integer-class parameters. The bridge marshals at most five (pa[0..4]),
-    # so this is the arity refusal -- reachable from Nil Python, unlike the other
-    # three bridge refusals.
+    # SIX integer-class parameters: once more than the bridge could pass.
     def wide(self, a, b, c, d, e, f):
         return a + b + c + d + e + f
 
@@ -92,6 +86,6 @@ attempt("missing method  ", "h.nosuchthing(1)")
 # place that could have handled it. CPython: SyntaxError.
 attempt("unterminated str", "h.ok('oops)")
 attempt("bad character   ", "h.ok(1) ` ")
-# More parameters than the bridge has thunks for. CPython runs this fine, so the
-# honest report is a catchable "not supported". CPython type for that: TypeError.
-attempt("arity too large ", "h.wide(1,2,3,4,5,6)")
+# More parameters than the bridge once had thunks for.
+attempt("six arguments   ", "r = h.wide(1,2,3,4,5,6)")
+print(env["r"])
