@@ -3283,6 +3283,7 @@ function dict(const v: Variant): TPyDict; overload;
 { dict(<cursor>): the pairs a cursor yields — dict(zip(a, b)). }
 function dict(it: TPyIter): TPyDict; overload;
 function dict(l: TPyList): TPyDict; overload;
+function pydict_star(a: TPyList; k: TPyDict): TPyDict;   { dict(*a, **k) }
 
 { dict.fromkeys(iterable): a dict with those keys, values None, insertion order
   preserved. `list(dict.fromkeys(xs))` is the standard order-preserving dedupe. }
@@ -3979,6 +3980,7 @@ function pyexc_str_of(o: Pointer): AnsiString;
 function TypeVar(const name: AnsiString): AnsiString;
 function pystr_upper(const s: AnsiString): AnsiString;
 function pystr_lower(const s: AnsiString): AnsiString;
+function pystr_casefold(const s: AnsiString): AnsiString;
 function pystr_strip(const s: AnsiString): AnsiString;
 function pystr_lstrip(const s: AnsiString): AnsiString;
 function pystr_rstrip(const s: AnsiString): AnsiString;
@@ -6342,6 +6344,30 @@ end;
 function pystr_replace(const s: AnsiString; const pat: AnsiString; const rep: AnsiString): AnsiString;
 begin
   Result := pystr_replace_n(s, pat, rep, -1);
+end;
+
+function pystr_casefold(const s: AnsiString): AnsiString;
+{ lower(), and the letters whose folding is something else: sharp s, final
+  sigma, micro, long s, the ligatures. }
+var i: Integer; more: Boolean;
+begin
+  Result := pystr_lower(s);
+  more := False;
+  for i := 1 to Length(Result) do
+    if Result[i] in [#194, #197, #195, #207, #239] then begin more := True; Break; end;
+  if not more then Exit;
+  Result := pystr_replace(Result, #195#159, 'ss');
+  Result := pystr_replace(Result, #207#130, #207#131);
+  Result := pystr_replace(Result, #194#181, #206#188);
+  Result := pystr_replace(Result, #197#191, 's');
+  Result := pystr_replace(Result, #197#137, #202#188'n');
+  Result := pystr_replace(Result, #239#172#128, 'ff');
+  Result := pystr_replace(Result, #239#172#129, 'fi');
+  Result := pystr_replace(Result, #239#172#130, 'fl');
+  Result := pystr_replace(Result, #239#172#131, 'ffi');
+  Result := pystr_replace(Result, #239#172#132, 'ffl');
+  Result := pystr_replace(Result, #239#172#133, 'st');
+  Result := pystr_replace(Result, #239#172#134, 'st');
 end;
 
 function pystr_count(const s: AnsiString; const sub: AnsiString): Integer;
@@ -9450,6 +9476,16 @@ begin
       Result := dv;
     end;
   end
+  else if pydynattr_has(key, '_pxxfn') then
+  begin
+    cv := PyDynAttrs(key).fetch('_pxxfn');
+    found := pydynattr_hasattr(pyvarobj(cv), name);
+    if found then
+    begin
+      dv := pydynattr_look(cv, name);
+      Result := dv;
+    end;
+  end
   else found := False;
 end;
 
@@ -9470,6 +9506,16 @@ procedure pymeth_attrs(const cls: Variant; const name: AnsiString; const f: Vari
   gets f's attributes. }
 var mi: PMethInfo; d: TPyDict; ks: TPyList; i: Integer; nm: AnsiString;
 begin
+  if (pyvartag(cls) = 11) and (pyvartag(f) = 7) and (PyFnKey(f) = nil) then
+  begin
+    { an instance that is called, lru_cache's: it is asked for what the
+      method does not have }
+    mi := PyFindMethByName(PClassRTTI(pyvarobj(cls)), name);
+    if mi = nil then Exit;
+    PyDynAttrNameSeen[PyDynAttrNameSlot('_pxxfn')] := 1;
+    PyDynAttrsNew(mi^.Code).store('_pxxfn', f);
+    Exit;
+  end;
   if (pyvartag(cls) <> 11) or (PyFnKey(f) = nil) then Exit;
   d := PyDynAttrs(PyFnKey(f));
   if d = nil then Exit;
@@ -22999,6 +23045,12 @@ var i, k, cnt, n: Integer; sp, dp: PByte; snap, from_: TPyBytes;
 begin
   if b = nil then Exit;
   cnt := PySliceBoundsStep(b.FLen, lo, hi, step);
+  if step = 1 then
+  begin
+    if hi < lo then hi := lo;
+    pybytes_setslice(b, lo, hi, src);
+    Exit;
+  end;
   if src = nil then n := 0 else n := src.FLen;
   if n <> cnt then
     raise ValueError.Create('attempt to assign bytes of size '
@@ -34910,6 +34962,20 @@ end;
   already walks exactly that shape, so this is the constructor around it rather
   than a second copy of the loop — a fresh dict has FCounterMode false, so it
   takes update's pair branch, not the Counter branch. }
+function pydict_star(a: TPyList; k: TPyDict): TPyDict;
+var v: Variant;
+begin
+  if a.Count > 1 then
+    raise TypeError.Create('dict expected at most 1 argument, got ' + pystr_of(a.Count));
+  if a.Count = 0 then Result := TPyDict.Create
+  else
+  begin
+    v := a.at(0);
+    Result := dict(v);
+  end;
+  Result.update(k);
+end;
+
 function dict(l: TPyList): TPyDict; overload;
 var r: TPyDict;
 begin
@@ -35209,6 +35275,12 @@ begin
     raise TypeError.Create('''' + PySeqKindName(l.FKind)
       + ''' object does not support item assignment');
   cnt := PySliceBoundsStep(l.count, lo, hi, step);
+  if step = 1 then
+  begin
+    if hi < lo then hi := lo;
+    pylist_setslice(l, lo, hi, src);
+    Exit;
+  end;
   if src = nil then n := 0 else n := src.count;
   if n <> cnt then
     raise ValueError.Create('attempt to assign sequence of size '

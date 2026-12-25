@@ -1,0 +1,35 @@
+# class Pos, class SizeOf, .. are the program's own
+class Pos: pass
+def f(*a): return a
+print(f(Pos), Pos, [Pos], f(Pos)[0] is Pos)
+class Copy: pass
+class Delete: pass
+class Insert: pass
+class Length: pass
+class Move: pass
+class High: pass
+class Str: pass
+class Val: pass
+class Write: pass
+class Exit: pass
+class Halt: pass
+class New: pass
+class Round: pass
+class Odd: pass
+class Inc: pass
+class Text: pass
+class Assert: pass
+class Low: pass
+class Ord: pass
+class Include: pass
+class Trunc: pass
+class Abs: pass
+class Break: pass
+class Swap: pass
+class Pred: pass
+class Assigned: pass
+class SizeOf: pass
+def f(*a): return a
+for c in f(Copy, Delete, Insert, Length, Move, High, Str, Val, Write, Exit, Halt, New, Round, Odd, Inc, Text, Assert): print(c, type(c()) is c)
+for c in [Low, Ord, Include, Trunc, Abs, Break, Swap, Pred, Assigned, SizeOf]: print(c, type(c()) is c)
+

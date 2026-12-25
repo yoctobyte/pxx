@@ -1,0 +1,152 @@
+# d[k] in a tuple target of a closure, partialmethod, a, xs[i:] = .., f(x).t[:, 1]
+def f_0():
+    convs = {}
+    def sub(m):
+        k = 1
+        pat, convs[m] = m * 2, k
+        return pat
+    return sub("a"), convs
+print(f_0())
+def f_1():
+    convs = {}
+    def sub(m):
+        convs[m], pat = m * 2, 1
+        return pat
+    return sub("a"), convs
+print(f_1())
+class C_2: pass
+def f_2():
+    c = C_2(); c.x = 0
+    def sub(m):
+        pat, c.x = m * 2, 1
+        return pat
+    return sub("a"), c.x
+print(f_2())
+def f_3():
+    xs = [0, 0]
+    def sub(m):
+        for xs[0], q in [(1, 2)]: pass
+        xs[1] = q
+    sub(1)
+    return xs
+print(f_3())
+def f_4(name):
+    d = {}; i = 1; q = 5
+    def sub(m):
+        d[name], d[i], z = m, 3, i
+        return q + z
+    return sub(0), sorted(d.items(), key=str)
+print(f_4("k"))
+D = {}
+def f_5():
+    D["a"], x = 1, 2
+    def g(): D["b"], D["c"] = x, 4
+    g()
+f_5(); print(D)
+from functools import partialmethod
+import functools
+class A_6:
+    def go(self, a, b=0, *, k="d"): return (a, b, k)
+    one = partialmethod(go, 1)
+    kk = functools.partialmethod(go, k="K")
+    both = partialmethod(go, 5, 6, k=("x", {"y": 1}))
+    plain = partialmethod(go)
+class B_6(A_6):
+    def go(self, *a, **k): return ("B_6",) + super().go(*a, **k)
+a = A_6(); print(a.one(), a.one(2), a.kk(3), a.kk(3, k="z"), a.both(), a.plain(9), B_6().one(4))
+def deco_7(f):
+    def w(self, *a): return f(self, *a)
+    w.tag = 7
+    return w
+class S_7:
+    @deco_7
+    def val(self, k): return k
+s = S_7(); print(s.val(1), s.val.tag, S_7.val.tag)
+class A_8:
+    def __init__(self): self.log = [1, 2, 3, 4]; self.b = {}
+    def go(self):
+        snap = dict(self.b), 2
+        self.b, self.log[snap[1]:] = snap[0], []
+        x, self.log[:1] = 5, [8, 9]
+        return x, self.log
+print(A_8().go())
+xs = [1, 2, 3]
+xs[1:], y = [7], 2; print(xs, y)
+y, xs[::1] = 1, [4]; print(xs)
+class M_9:
+    def __getitem__(self, k): return k
+    @property
+    def T(self): return M_9()
+    def t(self): return M_9()
+    def __pow__(self, n): return self
+m = M_9(); print(m[:, 1])
+print(m.T[:, 1])
+print(m.t()[:, 1], M_9()[1:2, ...])
+print((m ** 5).T[:, 1], (m ** 2)[::2, 0])
+m.k = M_9(); print(m.k[:, 1], [m][0][:, 2])
+def f_9(a): return a[:, 1], a.T[1:, 0], a.T.T[0, 1:]
+print(f_9(m))
+from collections.abc import Sequence
+class Mat_10(Sequence):
+    def __init__(self, r): self.r = r
+    def __len__(self): return 2
+    def __getitem__(self, ij): return ij
+    def __pow__(self, n): return Mat_10(self.r)
+    @property
+    def T(self): return Mat_10(self.r)
+m = Mat_10([[1, 1], [1, 0]]); print((m ** 5).T[0, 1])
+class Mat_11:
+    def __init__(self, r): self.r = r
+    def __getitem__(self, ij): return ij
+    @classmethod
+    def eye(cls, n): return cls([n])
+    def __pow__(self, n):
+        out, b = Mat_11.eye(3), self
+        return out
+    @property
+    def T(self): return Mat_11(self.r)
+m = Mat_11([[1, 1], [1, 0]]); print((m ** 5).T[0, 1])
+class V_12:
+    T = 1
+    def __getitem__(self, ij): return ij
+class Mat_12:
+    def __init__(self): self.T = V_12()
+    def __pow__(self, n): return [self][0]
+print((Mat_12() ** 5).T[0, 1])
+class L_13: pass
+class W_13:
+    def __init__(self): self.comp = {L_13: {}}; self.s = []; self.dead = set()
+    def query(self, *ts):
+        a = [self.comp.get(t) for t in ts]
+        yield a, ts
+    def tick(self, dt):
+        for s in self.s: s(self, dt)
+        for e in self.dead:
+            for c in self.comp.values(): c.pop(e, None)
+w = W_13()
+def age_13(w, dt):
+    for e, l in w.query(L_13): print(e, l)
+w.s.append(age_13)
+w.tick(1)
+class L_14: pass
+class W_14:
+    def __init__(self): self.s = []
+    def query(self, *ts): yield 1, ts
+    def tick(self, dt):
+        for s in self.s: s(self, dt)
+w = W_14()
+def age_14(w, dt):
+    for e, l in w.query(L_14): l.x -= 1
+w.s.append(age_14)
+print(list(w.query(L_14)))
+def f_15(a): return a
+class V_15:
+    def __getitem__(self, ij): return ij
+    def __init__(self): self.T = self
+v = V_15()
+x = (f_15(v)).T[0, 1]; y = f_15(v).T[0:2, 1]; z = f_15(v).T[:, 1:]; print(x, y, z, f_15(v)[1,], [v][0][1, 2, 3], (f_15(v)).T[::2, 1], (f_15(v)).T[1, ::2])
+from typing import Dict, Callable
+import typing
+def f_16(a: Dict[str, int], b: typing.Dict[str, int] = {}, *c: Callable[[int, int], int]) -> dict[str, int]: return a
+x: dict[str, list[int]] = f_16({"a": 1}); print(x)
+

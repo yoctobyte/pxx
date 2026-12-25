@@ -1,0 +1,19 @@
+([1], 201)
+({}, 201)
+[(1, P_1(x=0.0, y=0.0)), (2, P_1(x=5, y=5)), (3, P_1(x=1, y=0.0))]
+[(1, P_1(x=0.0, y=0.0), V_1(dx=1, dy=2)), (3, P_1(x=1, y=0.0), V_1(dx=0.0, dy=-1))]
+calc a
+1 1
+calc a
+2 CacheInfo(hits=0, misses=1, maxsize=None, currsize=1)
+('w', 1) 7 7 True True
+val True False None
+CacheInfo(hits=0, misses=1, maxsize=None, currsize=1)
+CacheInfo(hits=0, misses=0, maxsize=None, currsize=0)
+b'hda' [b'hdq', b'hdq', b'hdq'] b'\x01\x02' b'zz'
+b'hdbc' [b'hdq', b'hdq', b'hdq'] b'\x01\x02' b'zz'
+b'hdd' [b'hdq', b'hdq', b'hdq'] b'\x01\x02' b'zz'
+b'hda' b'hda' a
+b'hdbc' b'hdbc' b'bc'
+b'hdd' b'hdd' d
+b'hde' b'hde' b'e'

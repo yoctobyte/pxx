@@ -5437,7 +5437,8 @@ begin
   { does the file ask for attributes by name? }
   asks := False;
   for i := lo to TokCount - 1 do
-    if PyNcIs(i, 'getattr') or PyNcIs(i, 'hasattr') or PyNcIs(i, 'inspect') then asks := True;
+    if PyNcIs(i, 'getattr') or PyNcIs(i, 'hasattr') or PyNcIs(i, 'inspect') or
+       PyNcIs(i, 'cache_clear') or PyNcIs(i, 'cache_info') then asks := True;
   preN := 0;
   i := TokCount - 5;
   while i > lo do
@@ -5618,7 +5619,7 @@ begin
     end;
     Tail_(b);
     { the attributes a decorator stored are the method's }
-    if asks and not isProp and not isSet and (PySubOuter(c, lo) < 0) then
+    if (asks or PySubReadsThrough(nm, lo)) and not isProp and not isSet and (PySubOuter(c, lo) < 0) then
     begin
       PySubSnippet('pymeth_attrs(' + PyLexTokText(c + 1) + ', "' + nm + '", _pxxdeco_' + id + ')'#10, line, dunPars);
       while dunPars.T[dunPars.N - 1].Kind <> tkNewline do Dec(dunPars.N);
@@ -11960,6 +11961,186 @@ begin
   end;
 end;
 
+{ `a, xs[i:] = 1, []` -> `a, _pxxsl_5 = 1, []; xs[i:] = _pxxsl_5`. }
+procedure PySubSliceTargets(lo: Integer);
+var i, k, a, e, eq, z, line: Integer; commas, slices: Integer; c: Integer; nm: AnsiString; b, one: TPyTokBuf;
+
+  { the last bracket of the target [a, e) holds a colon of its own }
+  function IsSlice(a, e: Integer): Boolean;
+  var j, d: Integer;
+  begin
+    Result := False;
+    if Tokens[e - 1].Kind <> tkRBrack then Exit;
+    d := 0;
+    j := e - 1;
+    while j > a do
+    begin
+      if Tokens[j].Kind in [tkRBrack, tkRParen, tkEnd] then Inc(d)
+      else if Tokens[j].Kind in [tkLBrack, tkLParen, tkBegin] then
+      begin
+        Dec(d);
+        if d = 0 then Exit;
+      end
+      else if (d = 1) and (Tokens[j].Kind = tkColon) then begin Result := True; Exit; end;
+      Dec(j);
+    end;
+  end;
+
+begin
+  i := TokCount - 5;
+  while i > lo do
+  begin
+    Dec(i);
+    if (i < 1) or (Tokens[i].Kind <> tkIdent) or
+       not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then Continue;
+    { its targets, up to the first `=` }
+    a := i;
+    commas := 0;
+    slices := 0;
+    eq := -1;
+    while True do
+    begin
+      if Tokens[a].Kind = tkStar then Inc(a);
+      if Tokens[a].Kind <> tkIdent then Break;
+      e := PySubExprEnd(a);
+      if IsSlice(a, e) then Inc(slices);
+      if Tokens[e].Kind = tkAssign then begin eq := e; Break; end;
+      if Tokens[e].Kind <> tkComma then Break;
+      Inc(commas);
+      a := e + 1;
+    end;
+    if (eq < 0) or (slices = 0) or (commas = 0) then Continue;
+    z := eq;
+    c := 0;
+    while (z < TokCount) and not ((c = 0) and (Tokens[z].Kind in [tkNewline, tkSemicolon])) do
+    begin
+      if Tokens[z].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(c)
+      else if Tokens[z].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(c);
+      Inc(z);
+    end;
+    line := Tokens[i].Line;
+    PyTbInit(b);
+    a := i;
+    while a < eq do
+    begin
+      if Tokens[a].Kind = tkStar then Inc(a);
+      e := PySubExprEnd(a);
+      if IsSlice(a, e) then
+      begin
+        nm := '_pxxsl_' + AIntToStr(line) + '_' + AIntToStr(b.N);
+        PyTbAdd(b, tkSemicolon, '', line);
+        for k := a to e - 1 do PyTbTok(b, Tokens[k]);
+        PyTbAdd(b, tkAssign, '', line);
+        PyTbAdd(b, tkIdent, nm, line);
+        PyTbInit(one);
+        PyTbAdd(one, tkIdent, nm, line);
+        RemoveTokens(a, e - a);
+        PyTbInsert(a, one);
+        eq := eq - (e - a) + 1;
+        z := z - (e - a) + 1;
+        e := a + 1;
+      end;
+      a := e + 1;
+    end;
+    PyTbInsert(z, b);
+  end;
+end;
+
+{ `m[a:, 1]` -> `m[slice(a, None), 1]`, and `f(x).t[i, j]` -> `f(x).t[(i, j)]`. }
+procedure PySubSliceKeys(lo: Integer);
+var i, a, e, c, d, line, cuts: Integer; from0: Boolean; b: TPyTokBuf;
+begin
+  i := TokCount - 4;
+  while i > lo do
+  begin
+    Dec(i);
+    if Tokens[i].Kind <> tkLBrack then Continue;
+    if PySliceInKeyTuple(i) then
+    begin
+    a := i + 1;
+    while True do
+    begin
+      { one element [a, e) }
+      d := 0;
+      cuts := 0;
+      e := a;
+      while e < TokCount do
+      begin
+        if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then
+        begin
+          if d = 0 then Break;
+          Dec(d);
+        end
+        else if d = 0 then
+          if Tokens[e].Kind = tkComma then Break
+          else if Tokens[e].Kind = tkColon then
+            if Tokens[e + 1].Kind <> tkAssign then Inc(cuts);
+        Inc(e);
+      end;
+      if (cuts in [1, 2]) and not PyNcIs(a, 'lambda') then
+      begin
+        line := Tokens[a].Line;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'slice', line);
+        PyTbAdd(b, tkLParen, '', line);
+        d := 0;
+        from0 := True;               { nothing yet since the last colon }
+        for c := a to e - 1 do
+        begin
+          if (d = 0) and (Tokens[c].Kind = tkColon) and (Tokens[c + 1].Kind <> tkAssign) then
+          begin
+            if from0 then PyTbAdd(b, tkNil, 'None', line);
+            PyTbAdd(b, tkComma, '', line);
+            from0 := True;
+            Continue;
+          end;
+          if Tokens[c].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[c].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+          PyTbTok(b, Tokens[c]);
+          from0 := False;
+        end;
+        if from0 then PyTbAdd(b, tkNil, 'None', line);
+        PyTbAdd(b, tkRParen, '', line);
+        RemoveTokens(a, e - a);
+        PyTbInsert(a, b);
+        e := a + b.N;
+      end;
+      if Tokens[e].Kind <> tkComma then Break;
+      a := e + 1;
+    end;
+    end;
+    a := i - 1;
+    while (a > lo + 1) and (Tokens[a].Kind = tkIdent) and (Tokens[a - 1].Kind = tkDot) do a := a - 2;
+    if (a > lo) and (Tokens[a].Kind in [tkRParen, tkRBrack]) then
+    begin
+      e := PySubClose(i);
+      if PySubExprEnd(i + 1) < e then
+        if (Tokens[PySubExprEnd(i + 1)].Kind = tkComma) then
+        begin
+          line := Tokens[i].Line;
+          PyTbInit(b);
+          PyTbAdd(b, tkRParen, '', line);
+          PyTbInsert(e, b);
+          PyTbInit(b);
+          PyTbAdd(b, tkLParen, '', line);
+          PyTbInsert(i + 1, b);
+        end;
+    end;
+  end;
+end;
+
+{ Is there an `x.nm.attr`? }
+function PySubReadsThrough(const nm: AnsiString; lo: Integer): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  for i := lo + 2 to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkDot) then
+      if PyNcIs(i, nm) then Exit;
+  Result := False;
+end;
+
 { In `class D(dict)`, `dict.update(self, x)` -> `super().update(x)`, and
   `super().update(*a, **k)`, the same for __init__, -> `super().update(dict(*a, **k))`. }
 procedure PySubOwnContainerBase(lo: Integer);
@@ -11969,7 +12150,7 @@ begin
   while i > lo do
   begin
     Dec(i);
-    if (Tokens[i].Kind <> tkIdent) or (Tokens[i - 1].Kind = tkDot) then Continue;
+    if (i < 1) or (Tokens[i].Kind <> tkIdent) or (Tokens[i - 1].Kind = tkDot) then Continue;
     named := (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 3].Kind = tkLParen) and
              (PyNcIs(i, 'dict') or PyNcIs(i, 'list') or PyNcIs(i, 'set')) and PyNcIs(i + 4, 'self') and
              (Tokens[i + 5].Kind in [tkComma, tkRParen]);
@@ -12012,6 +12193,64 @@ begin
     PyTbAdd(b, tkIdent, 'dict', line);
     PyTbAdd(b, tkLParen, '', line);
     PyTbInsert(i + 6, b);
+  end;
+end;
+
+{ `dict(*a, **k)` -> `pydict_star([*a], {**k})`, a keyword v=1 among them as
+  `"v": 1` in the braces. }
+procedure PySubDictStar(lo: Integer);
+var i, c, a, e, line: Integer; star: Boolean; p, kw: TPyTokBuf;
+begin
+  i := TokCount - 3;
+  while i > lo do
+  begin
+    Dec(i);
+    if (i < 1) or (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) or
+       (Tokens[i - 1].Kind in [tkDot, tkFunction]) or not PyNcIs(i, 'dict') then Continue;
+    c := PySubClose(i + 1);
+    line := Tokens[i].Line;
+    PyTbInit(p);
+    PyTbInit(kw);
+    PyTbAdd(p, tkIdent, 'pydict_star', line);
+    PyTbAdd(p, tkLParen, '', line);
+    PyTbAdd(p, tkLBrack, '', line);
+    PyTbAdd(kw, tkBegin, '', line);
+    star := False;
+    a := i + 2;
+    while a < c do
+    begin
+      if (Tokens[a].Kind = tkStar) and (Tokens[a + 1].Kind = tkStar) then
+      begin
+        e := PySubExprEnd(a + 2);
+        while a < e do begin PyTbTok(kw, Tokens[a]); Inc(a); end;
+        PyTbAdd(kw, tkComma, '', line);
+      end
+      else if (Tokens[a].Kind = tkIdent) and (Tokens[a + 1].Kind = tkAssign) then
+      begin
+        e := PySubExprEnd(a + 2);
+        PyTbAdd(kw, tkString, PyLexTokText(a), line);
+        PyTbAdd(kw, tkColon, '', line);
+        a := a + 2;
+        while a < e do begin PyTbTok(kw, Tokens[a]); Inc(a); end;
+        PyTbAdd(kw, tkComma, '', line);
+      end
+      else
+      begin
+        if Tokens[a].Kind = tkStar then star := True;
+        e := PySubExprEnd(a + Ord(Tokens[a].Kind = tkStar));
+        while a < e do begin PyTbTok(p, Tokens[a]); Inc(a); end;
+        PyTbAdd(p, tkComma, '', line);
+      end;
+      a := e + 1;
+    end;
+    if not star then Continue;
+    PyTbAdd(p, tkRBrack, '', line);
+    PyTbAdd(p, tkComma, '', line);
+    PyTbCat(p, kw);
+    PyTbAdd(p, tkEnd, '', line);
+    PyTbAdd(p, tkRParen, '', line);
+    RemoveTokens(i, c + 1 - i);
+    PyTbInsert(i, p);
   end;
 end;
 
@@ -12147,8 +12386,11 @@ begin
   PySubModValues(lo);
   PySubSys(lo);
   PySubOneLineSuites(lo);
+  PySubSliceTargets(lo);
+  PySubSliceKeys(lo);
   PySubSetattrLit(lo);
   PySubOwnContainerBase(lo);
+  PySubDictStar(lo);
   PySubStarredResults(lo);
   PySubPartialMethods(lo);
   PySubStaticGens(lo);

@@ -6370,6 +6370,22 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_lisp_ledger_matrix.npy $(TESTTMP)/test_nilpy_b83_8_26
+	$(TESTTMP)/test_nilpy_b83_8_26 | diff -u test/test_nilpy_program_lisp_ledger_matrix.expected -
+	./$(COMPILER) test/test_nilpy_program_web_ecs_sheet.npy $(TESTTMP)/test_nilpy_b83_7_26
+	$(TESTTMP)/test_nilpy_b83_7_26 | diff -u test/test_nilpy_program_web_ecs_sheet.expected -
+	./$(COMPILER) test/test_nilpy_class_attribute_below_init.npy $(TESTTMP)/test_nilpy_b83_6_26
+	$(TESTTMP)/test_nilpy_b83_6_26 | diff -u test/test_nilpy_class_attribute_below_init.expected -
+	./$(COMPILER) test/test_nilpy_classes_named_like_pascal.npy $(TESTTMP)/test_nilpy_b83_5_26
+	$(TESTTMP)/test_nilpy_b83_5_26 | diff -u test/test_nilpy_classes_named_like_pascal.expected -
+	./$(COMPILER) test/test_nilpy_attributes_of_a_decorated_method.npy $(TESTTMP)/test_nilpy_b83_4_26
+	$(TESTTMP)/test_nilpy_b83_4_26 | diff -u test/test_nilpy_attributes_of_a_decorated_method.expected -
+	./$(COMPILER) test/test_nilpy_targets_partialmethod_slice_keys.npy $(TESTTMP)/test_nilpy_b83_3_26
+	$(TESTTMP)/test_nilpy_b83_3_26 | diff -u test/test_nilpy_targets_partialmethod_slice_keys.expected -
+	./$(COMPILER) test/test_nilpy_starred_results_and_keyword_ctors.npy $(TESTTMP)/test_nilpy_b83_2_26
+	$(TESTTMP)/test_nilpy_b83_2_26 | diff -u test/test_nilpy_starred_results_and_keyword_ctors.expected -
+	./$(COMPILER) test/test_nilpy_unbound_call_with_stars.npy $(TESTTMP)/test_nilpy_b83_1_26
+	$(TESTTMP)/test_nilpy_b83_1_26 | diff -u test/test_nilpy_unbound_call_with_stars.expected -
 <<<<<<< HEAD
 <<<<<<< HEAD
 	./$(COMPILER) test/test_nilpy_program_compiler_and_vm.npy $(TESTTMP)/test_nilpy_b79_1_26

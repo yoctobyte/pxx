@@ -6529,7 +6529,7 @@ begin
   n := args.count;
   if mname = 'upper' then res := MakeStr(pystr_upper(s))
   else if mname = 'lower' then res := MakeStr(pystr_lower(s))
-  else if mname = 'casefold' then res := MakeStr(pystr_lower(s))
+  else if mname = 'casefold' then res := MakeStr(pystr_casefold(s))
   else if mname = 'title' then res := MakeStr(pystr_title(s))
   else if mname = 'capitalize' then res := MakeStr(pystr_capitalize(s))
   else if mname = 'swapcase' then res := MakeStr(pystr_swapcase(s))
@@ -8859,6 +8859,14 @@ begin
   obj := nil;
   if PPyRec(@recv)^.VType = 7 then
     obj := Pointer(NativeInt(PPyRec(@recv)^.Payload));
+  { `self.val.cache_clear()`: a bound method answers with its function's }
+  if (obj <> nil) and (Copy(name, 1, 2) <> '__') then
+    if pybuiltinmeth_is(obj) then
+      if pyvartag(TPyBuiltinMethod(obj).FFunc) <> 0 then
+      begin
+        Result := PyDynMethL(TPyBuiltinMethod(obj).FFunc, name, kwspec, args);
+        Exit;
+      end;
   { its range has defaults, which a call through the class record does not know }
   if (obj <> nil) and (name = 'index') and (kwspec = '') and (nargs in [1, 2]) then
     if PyOwnIndexMeth(obj) then

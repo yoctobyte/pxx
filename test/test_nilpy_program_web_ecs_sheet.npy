@@ -1,0 +1,174 @@
+# a program: web framework, entity system, spreadsheet
+"""A micro web framework, an ECS game loop, an ORM-ish layer, a spreadsheet, and an LRU/TTL cache."""
+import abc, collections, contextlib, copy, dataclasses, enum, functools, heapq, inspect, io, itertools, json, logging, math, operator, os, random, re, string, sys, time, traceback, types, typing, uuid, warnings
+from dataclasses import dataclass, field
+from functools import partial, partialmethod, singledispatch, singledispatchmethod, lru_cache, cache, cached_property, wraps, reduce
+from typing import Any, Callable, NamedTuple, TypedDict, Literal, Final, Union, Optional
+from collections import defaultdict, deque, OrderedDict, Counter, namedtuple
+
+# --- web ---
+class HTTPError(Exception):
+    status = 500
+    def __init__(self, msg="", status=None):
+        super().__init__(msg or type(self).__name__)
+        if status: self.status = status
+class NotFound(HTTPError): status = 404
+class Request(NamedTuple):
+    method: str; path: str; headers: dict = {}; body: bytes = b""
+    @property
+    def json(self): return json.loads(self.body or b"null")
+@dataclass
+class Response:
+    body: Union[str, bytes, dict] = ""
+    status: int = 200
+    headers: dict = field(default_factory=dict)
+    def __bytes__(self):
+        b = json.dumps(self.body).encode() if isinstance(self.body, (dict, list)) else self.body.encode() if isinstance(self.body, str) else self.body
+        head = "".join(f"{k}: {v}\r\n" for k, v in {**self.headers, "Content-Length": len(b)}.items())
+        return f"HTTP/1.1 {self.status}\r\n{head}\r\n".encode() + b
+class App:
+    CONV = {"int": (r"\d+", int), "str": (r"[^/]+", str), "path": (r".+", str)}
+    def __init__(self): self.routes = []; self.mw = []; self.errors = {}
+    def route(self, rule, methods=("GET",)):
+        convs = {}
+        def sub(m):
+            kind, name = m.group("k") or "str", m["n"]; pat, convs[name] = self.CONV[kind]; return f"(?P<{name}>{pat})"
+        rx = re.compile(re.sub(r"<(?:(?P<k>\w+):)?(?P<n>\w+)>", sub, rule) + r"\Z")
+        def deco(fn): self.routes.append((rx, set(methods), fn, convs)); return fn
+        return deco
+    get = partialmethod(route, methods=("GET",)); post = partialmethod(route, methods=("POST",))
+    def middleware(self, fn): self.mw.append(fn); return fn
+    def errorhandler(self, code): return lambda fn: self.errors.setdefault(code, fn)
+    def dispatch(self, req):
+        allowed = set()
+        for rx, methods, fn, convs in self.routes:
+            if not (m := rx.match(req.path)): continue
+            if req.method not in methods: allowed |= methods; continue
+            rv = fn(req, **{k: convs[k](v) for k, v in m.groupdict().items()})
+            return rv if isinstance(rv, Response) else Response(*rv) if isinstance(rv, tuple) else Response(rv)
+        raise HTTPError("use " + ", ".join(sorted(allowed)), 405) if allowed else NotFound(req.path)
+    def __call__(self, req):
+        h = self.dispatch
+        for m in reversed(self.mw): h = partial(m, h)
+        try: return h(req)
+        except HTTPError as e:
+            if e.status in self.errors: return self.errors[e.status](e)
+            return Response({"error": str(e)}, e.status)
+        except Exception as e: return Response(f"{type(e).__name__}: {e}", status=500)
+app = App()
+@app.get("/hello/<name>")
+def hello(req, name): return f"Hello {name}!"
+@app.route("/add/<int:a>/<int:b>")
+def add(req, a, b): return {"sum": a + b}
+@app.post("/echo")
+def echo(req): return req.json, 201, {"X-Len": len(req.body)}
+@app.get("/files/<path:p>")
+def files(req, p): return Response(p.upper().encode(), headers={"T": "bin"})
+@app.get("/crash")
+def crash(req): return [][1]
+@app.middleware
+def timing(nxt, req): r = nxt(req); r.headers["X-Path"] = req.path; return r
+@app.middleware
+def auth(nxt, req):
+    if req.path.startswith("/files") and req.headers.get("Token") != "t": raise HTTPError("denied", status=401)
+    return nxt(req)
+@app.errorhandler(404)
+def nf(e): return Response(f"nothing at {e}", 404)
+for r in [Request("GET", "/hello/bob"), Request("GET", "/add/2/40"), Request("POST", "/echo", body=b'{"a": [1, null]}'), Request("GET", "/files/a/b", {"Token": "t"}), Request("GET", "/files/a"), Request("GET", "/echo"), Request("GET", "/zz"), Request("GET", "/crash"), Request("GET", "/add/x/1")]: print(bytes(app(r)))
+
+# --- ECS ---
+@dataclass(slots=True)
+class Pos: x: float = 0.0; y: float = 0.0
+@dataclass(slots=True)
+class Vel: dx: float = 0.0; dy: float = 0.0
+@dataclass
+class Life: ticks: int
+class World:
+    def __init__(self): self.next = itertools.count(1).__next__; self.comp = defaultdict(dict); self.systems = []; self.dead = set()
+    def spawn(self, *cs) -> int:
+        e = self.next()
+        for c in cs: self.comp[type(c)][e] = c
+        return e
+    def query(self, *ts):
+        first, *rest = (self.comp[t] for t in ts)
+        for e in sorted(first):
+            if all(e in r for r in rest): yield e, *(c[e] for c in (first, *rest))
+    def system(self, prio=0):
+        def reg(f): self.systems.append((prio, len(self.systems), f)); self.systems.sort(key=lambda t: t[:2]); return f
+        return reg
+    def tick(self, dt):
+        for _, _, s in self.systems: s(self, dt)
+        for e in self.dead:
+            for c in self.comp.values(): c.pop(e, None)
+        n = len(self.dead); self.dead.clear(); return n
+w = World()
+@w.system(prio=5)
+def move(w, dt):
+    for _, p, v in w.query(Pos, Vel): p.x += v.dx * dt; p.y += v.dy * dt
+@w.system()
+def age(w, dt):
+    for e, l in w.query(Life):
+        l.ticks -= 1
+        if l.ticks <= 0: w.dead.add(e)
+w.spawn(Pos(), Vel(1, 2), Life(3)); w.spawn(Pos(5, 5), Life(1)); w.spawn(Pos(1), Vel(dy=-1))
+print([w.tick(0.5) for _ in range(4)], list(w.query(Pos)), [f.__name__ for _, _, f in w.systems])
+
+# --- sheet ---
+class Sheet:
+    FN = {"SUM": lambda *a: sum(a), "MAX": max, "IF": lambda c, a, b: a if c else b}
+    def __init__(self): self.f = {}; self.busy = []
+    def __setitem__(self, k, v): self.f[k] = v; self.val.cache_clear()
+    @staticmethod
+    def rng(a, b): return [f"{chr(c)}{r}" for c in range(ord(a[0]), ord(b[0]) + 1) for r in range(int(a[1:]), int(b[1:]) + 1)]
+    @lru_cache(maxsize=None)
+    def val(self, k):
+        if k in self.busy: raise RecursionError("cycle " + ">".join(self.busy + [k]))
+        self.busy.append(k)
+        try:
+            v = self.f.get(k, 0)
+            return self.ev(re.sub(r"([A-Z]\d+):([A-Z]\d+)", lambda m: ",".join(self.rng(*m.groups())), v[1:])) if isinstance(v, str) and v[:1] == "=" else v
+        finally: self.busy.pop()
+    __getitem__ = lambda self, k: self.val(k)
+    def ev(self, src):
+        toks = deque(re.findall(r"[A-Z]+\d+|[A-Z]+|\d+\.?\d*|[-+*/(),>]", src))
+        ops = {">": (1, operator.gt), "+": (2, operator.add), "-": (2, operator.sub), "*": (3, operator.mul), "/": (3, operator.truediv)}
+        def atom():
+            match toks.popleft():
+                case "-": return -atom()
+                case "(": v = expr(); toks.popleft(); return v
+                case t if t[0].isdigit(): return float(t) if "." in t else int(t)
+                case t if t[-1].isdigit(): return self.val(t)
+                case t:
+                    args = []
+                    while toks.popleft() in ("(", ","): args.append(expr())
+                    return self.FN[t](*args)
+        def expr(p=0):
+            l = atom()
+            while toks and toks[0] in ops and ops[toks[0]][0] > p:
+                q, f = ops[toks.popleft()]; l = f(l, expr(q))
+            return l
+        return expr()
+s = Sheet(); s["A1"] = 3; s["A2"] = "=A1*2"; s["B1"] = "=SUM(A1:A3)/4"; s["B2"] = "=IF(B1>2,-A1,MAX(1,2))"; print(s["B1"], s["B2"]); s["A3"] = 10; print(s["B1"], s["B2"])
+s["C1"] = "=C2"; s["C2"] = "=C1"
+try: s["C1"]
+except RecursionError as e: print(e)
+
+@singledispatch
+def show(x): return f"?{x}"
+@show.register
+def _(x: int): return f"int {x}"
+@show.register(list)
+@show.register(tuple)
+def _(x): return "[" + ", ".join(map(show, x)) + "]"
+@show.register(type(None))
+def _(x): return "nil"
+print(show([1, None, (2.5, "s")]), show.dispatch(bool)(True))
+class Cfg:
+    data: Final = {"db": {"host": "x", "ports": [1, 2]}}
+    def __getitem__(self, path): return reduce(lambda d, k: d[int(k)] if isinstance(d, list) else d[k], path.split("."), self.data)
+    @cached_property
+    def slow(self): print("computing"); return 42
+c = Cfg(); print(c["db.ports.1"], c.slow, c.slow, "slow" in vars(c))
+with contextlib.suppress(KeyError), contextlib.redirect_stdout(io.StringIO()) as buf: print("hidden"); c["db.nope"]
+print(repr(buf.getvalue()), uuid.UUID(int=5), dataclasses.is_dataclass(Pos), [f.name for f in dataclasses.fields(Response)])
+

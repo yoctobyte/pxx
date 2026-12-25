@@ -1,0 +1,17 @@
+b'HTTP/1.1 200\r\nX-Path: /hello/bob\r\nContent-Length: 10\r\n\r\nHello bob!'
+b'HTTP/1.1 200\r\nX-Path: /add/2/40\r\nContent-Length: 11\r\n\r\n{"sum": 42}'
+b'HTTP/1.1 201\r\nX-Len: 16\r\nX-Path: /echo\r\nContent-Length: 16\r\n\r\n{"a": [1, null]}'
+b'HTTP/1.1 200\r\nT: bin\r\nX-Path: /files/a/b\r\nContent-Length: 3\r\n\r\nA/B'
+b'HTTP/1.1 401\r\nContent-Length: 19\r\n\r\n{"error": "denied"}'
+b'HTTP/1.1 405\r\nContent-Length: 21\r\n\r\n{"error": "use POST"}'
+b'HTTP/1.1 404\r\nContent-Length: 14\r\n\r\nnothing at /zz'
+b'HTTP/1.1 500\r\nContent-Length: 35\r\n\r\nIndexError: list index out of range'
+b'HTTP/1.1 404\r\nContent-Length: 19\r\n\r\nnothing at /add/x/1'
+[1, 0, 1, 0] [(3, Pos(x=1.0, y=-2.0))] ['age', 'move']
+2.25 -3
+4.75 -3
+cycle C1>C2>C1
+[int 1, nil, [?2.5, ?s]] int True
+computing
+2 42 42 True
+'hidden\n' 00000000-0000-0000-0000-000000000005 True ['body', 'status', 'headers']

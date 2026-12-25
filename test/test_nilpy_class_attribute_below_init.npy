@@ -1,0 +1,64 @@
+# an object as class attribute below the __init__ that sets it too
+class Q_0:
+    def __init__(self, p): self.p = p
+    body = b"xy"
+for r in [Q_0("a"), Q_0("b"), Q_0("d")]: print(r.p, r.body, Q_0.body)
+z = [b"aa", b"bb"]; print(Q_0.body)
+class Q_1:
+    def __init__(self, p): self.p = p
+    body = "a b".split()
+for r in [Q_1("a"), Q_1("b"), Q_1("d")]: print(r.p, r.body, Q_1.body)
+z = [b"aa", b"bb"]; print(Q_1.body)
+class Q_2:
+    body = b"xy"
+    def __init__(self, p): self.p = p; self.body = b"1"
+for r in [Q_2("a"), Q_2("b"), Q_2("d")]: print(r.p, r.body, Q_2.body)
+z = [b"aa", b"bb"]; print(Q_2.body)
+class Q_3:
+    def __init__(self, p): self.p = p; self.body = b"1"
+    body = b"xy"
+for r in [Q_3("a"), Q_3("b"), Q_3("d")]: print(r.p, r.body, Q_3.body)
+z = [b"aa", b"bb"]; print(Q_3.body)
+from typing import NamedTuple
+class Q_4(NamedTuple):
+    path: str; headers: dict = {}; body: bytes = b""
+for r in [Q_4("a"), Q_4("b"), Q_4("c", body=b"3")]: print(r, r.body)
+class F_5:
+    def __repr__(self): return "F_5"
+class Q_5:
+    def __init__(self, p): self.p = p; self.body = F_5()
+    body = F_5()
+for r in [Q_5("a"), Q_5("b"), Q_5("d")]: print(r.p, r.body, Q_5.body)
+z = [b"aa", b"bb"]; print(Q_5.body)
+def mk_6(): return [1]
+class Q_6:
+    def __init__(self, p): self.p = p; self.body = [2]
+    body = mk_6()
+for r in [Q_6("a"), Q_6("b"), Q_6("d")]: print(r.p, r.body, Q_6.body)
+z = [b"aa", b"bb"]; print(Q_6.body)
+class Q_7:
+    def __init__(self, p): self.p = p; self.body = [2]
+    body = [3]
+for r in [Q_7("a"), Q_7("b"), Q_7("d")]: print(r.p, r.body, Q_7.body)
+z = [b"aa", b"bb"]; print(Q_7.body)
+class Q_8:
+    def __init__(self, p): self.p = p; self.body = [2]
+    body = "a b".split()
+for r in [Q_8("a"), Q_8("b"), Q_8("d")]: print(r.p, r.body, Q_8.body)
+z = [b"aa", b"bb"]; print(Q_8.body)
+class Q_9:
+    def __init__(self, p): self.p = p; self.body = "x"
+    body = "a b".upper()
+for r in [Q_9("a"), Q_9("b"), Q_9("d")]: print(r.p, r.body, Q_9.body)
+z = [b"aa", b"bb"]; print(Q_9.body)
+class Q_10:
+    def __init__(self, p): self.p = p; self.body = 2.5
+    body = 3.5 * 2
+for r in [Q_10("a"), Q_10("b"), Q_10("d")]: print(r.p, r.body, Q_10.body)
+z = [b"aa", b"bb"]; print(Q_10.body)
+class Q_11:
+    def __init__(self, p): self.p = p; self.body = b"q"
+    body = bytes(3)
+for r in [Q_11("a"), Q_11("b"), Q_11("d")]: print(r.p, r.body, Q_11.body)
+z = [b"aa", b"bb"]; print(Q_11.body)
+

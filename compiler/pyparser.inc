@@ -6735,8 +6735,7 @@ begin
   else if CaseEqual(mname, 'title') then pname := 'pystr_title'
   else if CaseEqual(mname, 'capitalize') then pname := 'pystr_capitalize'
   else if CaseEqual(mname, 'swapcase') then pname := 'pystr_swapcase'
-  { casefold is lower() for the byte strings we have — no Unicode folding }
-  else if CaseEqual(mname, 'casefold') then pname := 'pystr_lower'
+  else if CaseEqual(mname, 'casefold') then pname := 'pystr_casefold'
   else if CaseEqual(mname, 'isalnum') then
     begin pname := 'pystr_isalnum'; retTk := tyBoolean; end
   else if CaseEqual(mname, 'ljust') then
@@ -11141,6 +11140,18 @@ begin
   end;
 end;
 
+{ Is there a `def __init__` above token i in the class body it is in? }
+function PyInitAbove(i: Integer): Boolean;
+var c: Integer;
+begin
+  Result := False;
+  c := PySubOuter(i, 0);
+  if c < 0 then Exit;
+  for c := c to i - 1 do
+    if Tokens[c].Kind = tkFunction then
+      if PyNcIs(c + 1, '__init__') then begin Result := True; Exit; end;
+end;
+
 procedure PyEmitClassAttrExpr(ci: Integer; eqAt: Integer);
 var nm, gname: AnsiString; gsym, valNode, asgn, fi: Integer;
     savedBodyCi, savedBodyUpTo: Integer; scalarKeep: Boolean;
@@ -11184,6 +11195,11 @@ begin
   if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and (Tokens[eqAt + 1].Kind in [tkLBrack, tkBegin]) and
      (IntToTypeKind(ASTTk[valNode]) = tyClass) and PyClsAttrOtherKind(nm, Tokens[eqAt + 1].Kind) then
     scalarKeep := True;
+  { ...and an object below the __init__: that one was compiled to copy a variant
+    into the instance, and took a retyped slot's object without a reference }
+  if (gsym >= 0) and (Syms[gsym].TypeKind = tyVariant) and PyClsAttrExprAhead(eqAt) and
+     (IntToTypeKind(ASTTk[valNode]) = tyClass) then
+    if PyInitAbove(eqAt) then scalarKeep := True;
   if scalarKeep then valNode := PyForceVariant(valNode);
   if gsym < 0 then
   begin
@@ -28937,6 +28953,13 @@ begin
       Result := PyMakeDynMethCall(baseNode, mname);
       Exit;
     end;
+  end;
+
+  { a cached method is asked for these: the bound method is no object }
+  if (mname = 'cache_clear') or (mname = 'cache_info') or (mname = 'cache_parameters') then
+  begin
+    Result := PyMakeDynMethCall(baseNode, mname);
+    Exit;
   end;
 
   { Runtime tag guard, same shape as the str-method guard above: this hard
@@ -75640,7 +75663,7 @@ begin
 
         Gated on PyExprMode so Pascal's own SizeOf stays an intrinsic, where it
         must: the self-host fixedpoint is the check for that. }
-      if CaseEqual(name, 'sizeof') and (not PyNameBoundAsVarHere(name)) and
+      if CaseEqual(name, 'sizeof') and not PyIsClassTypeExact(name) and (not PyNameBoundAsVarHere(name)) and
          not ((TokPos < TokCount) and
               (Tokens[TokPos].Kind = tkLParen) and
               PyAnyProcWithArity(name, CountCallArgsAhead)) then
@@ -76702,6 +76725,11 @@ begin
         a class in an IMPORTED module shadows the builtin there too, and asking
         only the main program left `class Counter` in a module bound to pylib's
         Counter(). The twin in pasparser_expr.inc asks the same way. }
+      { ...and a VARIABLE of a runtime unit too: pyeval's own `Pos` made
+        `class Pos` read as 0 wherever the class was a value. }
+      if (qUnit < 0) and (idx >= 0) then
+        if (PyProgSym(name) < 0) and (PyUserClassBoundHere(name) >= 0) and PyIsClassTypeExact(name) then
+          idx := -1;
       if (qUnit < 0) and (procIdx >= 0) and (idx < 0) and
          (PyUserClassBoundHere(name) >= 0) and PyIsClassTypeExact(name) then
         procIdx := -1;

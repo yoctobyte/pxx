@@ -1,0 +1,70 @@
+# Base.m(self, *args, **kw); dict.update(self, x); dict(*a, **k)
+class A_0:
+    def go(self, a, b=0, *, k="d"): return (a, b, k)
+class B_0(A_0):
+    def go(self, *a, **k): return ("B_0",) + A_0.go(self, *a, **k)
+print(B_0().go(1, 2, k=4))
+class A_1:
+    def go(self, a, b=0): return (a, b)
+def f_1(o, *a): return A_1.go(o, *a)
+print(f_1(A_1(), 1, 2), A_1.go(*(A_1(), 5)))
+class A_2:
+    def __init__(self, x, *, y=1): self.x = x, y
+class B_2(A_2):
+    def __init__(self, *a, **k): A_2.__init__(self, *a, **k); self.z = 1
+print(B_2(1, y=3).x)
+class A_3:
+    def __init__(self, *a, **k): self.a = a; self.k = k
+    def add(self, *xs, sep="-"): return sep.join(map(str, xs))
+class B_3(A_3):
+    def __init__(self, q, *a, **k): A_3.__init__(self, q, *a, z=q, **k)
+    def add(self, *xs, **k): return "<" + A_3.add(self, "h", *xs, **k) + ">"
+b = B_3(1, 2, 3, w=4); print(b.a, b.k, b.add(1, 2), b.add(*[7], sep="+"))
+class A_4:
+    def __init__(self, x, y=2): self.t = (x, y)
+class M_4:
+    def __init__(self, tag="m"): self.tag = tag
+class C_4(A_4, M_4):
+    def __init__(self, *args, tag, **kw):
+        A_4.__init__(self, *args, **kw); M_4.__init__(self, tag=tag)
+c = C_4(5, tag="T"); d = C_4(5, y=9, tag="U"); print(c.t, c.tag, d.t, d.tag)
+try: C_4(tag="x")
+except TypeError as e: print(type(e).__name__)
+class L_5(dict):
+    def __init__(self, *a, **k): dict.__init__(self, *a, **k)
+    def update(self, *a, **k): dict.update(self, *a, **k); return self
+print(L_5({"a": 1}, b=2), L_5().update({"z": 1}), L_5().update(q=3))
+class D_6(dict):
+    def up(self, a): return dict.update(self, a)
+d = D_6(); d.up({"a": 1}); print(d)
+class D_7(dict):
+    def up(self, *a): dict.update(self, *a)
+d = D_7(); d.up({"a": 1}); print(d)
+class D_8(dict):
+    def up(self, *a): dict.update(self, *a)
+d = D_8(); d.up([("a", 1)]); print(d)
+class D_9(dict):
+    def up(self, *a, **k): super().update(*a, **k)
+d = D_9(); d.up({"a": 1}); d.up(b=2); print(d)
+class D_10(list):
+    def up(self, *a, **k): super().extend(*a); super().sort(**k)
+d = D_10(); d.up([3, 1]); d.up((2,), reverse=True); print(d)
+def f_11(*a, **k): return dict(*a, **k)
+print(f_11([("a", 1)]), f_11({"b": 2}), f_11(c=1), f_11({"b": 2}, d=3), f_11())
+def f_12(*a): return dict(*a)
+print(f_12([("a", 1)]), f_12({"b": 2}), f_12())
+class S_13:
+    @staticmethod
+    def rng(a, b): return a + b
+    @classmethod
+    def mk(cls, a, b=1): return cls.__name__, a, b
+    def go(self, t): return self.rng(*t), self.mk(*t), S_13.rng(*t), self.mk(*t[:1], b=3)
+print(S_13().go((1, 2)), S_13().rng(*"ab"))
+s = S_13(); print(s.rng(*[3, 4]), s.mk(*[3]))
+import re
+class S_14:
+    @staticmethod
+    def rng(a, b): return a + b
+    def go(self, t): return re.sub(r"(\w):(\w)", lambda m: ",".join(self.rng(*m.groups())), t)
+print(S_14().go("a:b"))
+

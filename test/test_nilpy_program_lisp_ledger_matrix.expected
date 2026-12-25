@@ -1,0 +1,21 @@
+2432902008176640000 (1 4 9) 5.5 "two" #t 4501500 #t 
+! unbound nope
+bob: need 1000.00, have 53.33 946.67
+2024-02-29 06:45 ann     deposit    100.00 -
+2024-02-29 14:00 bob     deposit     20.00 -
+2024-02-29 21:15 ann    transfer     33.33 {'to': 'bob'}
+2024-03-01 04:30 bob     deposit     33.33 {'frm': 'ann'}
+{'ann': Decimal('66.67'), 'bob': Decimal('53.33')} 120.00 bob 53.33 1 True
+Ev(when=datetime.datetime(2024, 2, 29, 6, 45), acct='zed', kind=<Kind.DEP: 'deposit'>, amt=Decimal('100.00')) True True
+12586269025 True   89   55
+  55   34 [5, 3] 1 True [[1, 0], [1, 1]]
+{'tea': 1, 'ten': 1, 'than': 1, 'the': 2, 'then': 1, 'to': 1} ('the', 2)
+|alpha    |    1,234.5| 12.5%|
+|beta     |       -7.0|100.0%|
+|gamma ray|1,000,000.0|  0.0%|
+* The quick brown fox jumps
+  over the lazy dog The quick
+  brown fox jumps over the
+  lazy dog
+bob owes $5 ab    |+0042|ff    3.14159 **x** 1.234568e+04
+True σασ fin μ

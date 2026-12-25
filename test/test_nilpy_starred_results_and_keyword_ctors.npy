@@ -1,0 +1,90 @@
+# yield e, *rest; keywords to a class with several bases
+def g_0(r):
+    yield 1, *r
+    yield *r, 2
+    x = yield 3, *(c for c in r)
+print(list(g_0([5, 6])))
+class D_1(dict):
+    def up(self, *a): return dict.update(self, *a)
+d = D_1(); d.up({"a": 1}); print(d)
+class D_2(list):
+    def __init__(self, *a): list.__init__(self, *a)
+print(D_2([1, 2]))
+class C_3:
+    def __init__(self, *args, tag, **kw): self.t = (args, tag, kw)
+print(C_3(5, tag="T").t, C_3(tag=1, z=2).t)
+class C_4:
+    def __init__(self, *args, tag): self.t = (args, tag)
+    def m(self, *a, k): return a, k
+print(C_4(5, tag="T").t, C_4(tag=1).m(k=3))
+def f_5(r): return 1, *r
+def g_5(r): return *r, 3
+def h_5(r):
+    if r: return *r,
+    x = [(yield_ := 2), *r]; return x
+print(f_5([2]), g_5((1, 2)), h_5("ab"), h_5(""))
+class A_6:
+    def __init__(self, x, y=2): self.t = (x, y)
+class C_6(A_6):
+    def __init__(self, *args, tag, **kw): A_6.__init__(self, 5)
+c = C_6(5, tag="T"); print(c.t)
+class A_7:
+    def __init__(self, x): self.t = x
+class M_7:
+    def __init__(self, tag="m"): self.tag = tag
+class C_7(A_7, M_7):
+    def __init__(self, *args, tag): A_7.__init__(self, 5); M_7.__init__(self, tag=tag)
+c = C_7(5, tag="T"); print(c.t)
+class M_8:
+    def __init__(self, tag="m"): self.tag = tag
+class C_8(M_8):
+    def __init__(self, *args, tag): M_8.__init__(self, tag=tag)
+c = C_8(5, tag="T"); print(c.tag)
+class A_9:
+    def __init__(self, x): self.t = x
+class M_9:
+    def __init__(self, tag="m"): self.tag = tag
+class C_9(A_9, M_9):
+    def __init__(self, x, tag): A_9.__init__(self, 5); M_9.__init__(self, tag=tag)
+c = C_9(5, tag="T"); print(c.t)
+class A_10:
+    def __init__(self, x): self.t = x
+class M_10:
+    def go(self): return 1
+class C_10(A_10, M_10):
+    def __init__(self, *args, tag): A_10.__init__(self, 5); self.g = tag
+c = C_10(5, tag="T"); print(c.t)
+class A_11:
+    def __init__(self, x): self.t = x
+class M_11:
+    def go(self): return 1
+class C_11(A_11, M_11):
+    def __init__(self, x, tag): self.g = tag
+c = C_11(5, tag="T"); print(c.g)
+class A_12:
+    def __init__(self, x): self.t = x
+class M_12:
+    def go(self): return 1
+class C_12(A_12, M_12):
+    def __init__(self, x, tag): super().__init__(x); self.g = tag
+c = C_12(5, tag="T"); print(c.g)
+class A_13:
+    def __init__(self, x): self.t = x
+class M_13:
+    def go(self): return 1
+class C_13(A_13, M_13):
+    def __init__(self, x, tag):
+        A_13.__init__(self, x); self.g = tag
+c = C_13(5, tag="T"); print(c.g)
+class A_14:
+    def __init__(self, x): self.t = x
+class M_14:
+    def go(self): return 1
+class C_14(A_14, M_14):
+    def __init__(self, x, tag):
+        A_14.__init__(self, x)
+        self.g = tag
+def f_14():
+    c = C_14(5, tag="T"); print(c.g)
+f_14()
+

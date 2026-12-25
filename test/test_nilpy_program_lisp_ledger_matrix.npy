@@ -1,0 +1,137 @@
+# a program: lisp, ledger, matrix, trie, report
+"""Lisp, bank, matrix, trie, report."""
+from __future__ import annotations
+import bisect, collections, datetime as dt, decimal, enum, functools, itertools as it, math, operator as op, re, string, sys, textwrap, typing as t
+from abc import ABC, abstractmethod
+from collections.abc import Iterator, Mapping, MutableMapping, Sequence
+from dataclasses import dataclass, field, replace, asdict, astuple
+D = decimal.Decimal
+
+# lisp
+class Sym(t.NamedTuple):
+    n: str
+    def __repr__(self): return self.n
+class Env(dict):
+    def __init__(self, params=(), args=(), outer=None):
+        super().__init__(zip(params, args)); self.outer = outer
+    def find(self, k):
+        e = self
+        while e is not None and k not in e: e = e.outer
+        if e is None: raise NameError(f"unbound {k}")
+        return e
+def tok(s): return re.findall(r'"[^"]*"|[()\']|[^\s()\']+', s)
+def read(ts):
+    x = ts.pop(0)
+    if x == "(":
+        l = []
+        while ts[0] != ")": l.append(read(ts))
+        ts.pop(0); return l
+    if x == "'": return [Sym("quote"), read(ts)]
+    if x[0] == '"': return x[1:-1]
+    for conv in (int, float):
+        try: return conv(x)
+        except ValueError: pass
+    return Sym(x)
+def show(x):
+    if isinstance(x, list): return "(" + " ".join(map(show, x)) + ")"
+    return {True: "#t", False: "#f"}[x] if isinstance(x, bool) else repr(x) if not isinstance(x, str) else f'"{x}"'
+class Lam:
+    def __init__(self, ps, body, env): self.ps, self.body, self.env = ps, body, env
+    def __call__(self, *a): return ev(self.body, Env(self.ps, a, self.env))
+G = Env(); G.update({Sym(k): v for k, v in {"+": lambda *a: sum(a), "*": lambda *a: math.prod(a), "-": op.sub, "<": op.lt, "=": op.eq, "car": lambda l: l[0], "cdr": lambda l: l[1:], "cons": lambda a, b: [a] + b, "null?": lambda l: l == [], "map": lambda f, l: [f(x) for x in l], "list": lambda *a: list(a)}.items()})
+def ev(x, env=G):
+    while True:
+        match x:
+            case Sym(): return env.find(x)[x]
+            case [Sym("quote"), v]: return v
+            case [Sym("if"), c, a, b]: x = a if ev(c, env) else b
+            case [Sym("define"), Sym() as s, v]: env[s] = ev(v, env); return None
+            case [Sym("lambda"), ps, body]: return Lam(ps, body, env)
+            case [Sym("let"), binds, body]:
+                env = Env([b[0] for b in binds], [ev(b[1], env) for b in binds], env); x = body
+            case [f, *args]:
+                p = ev(f, env); vals = [ev(a, env) for a in args]
+                if isinstance(p, Lam): x, env = p.body, Env(p.ps, vals, p.env)
+                else: return p(*vals)
+            case _: return x
+prog = """(define fact (lambda (n) (if (< n 2) 1 (* n (fact (- n 1))))))
+(fact 20) (map (lambda (x) (* x x)) '(1 2 3)) (let ((a 2) (b 3.5)) (+ a b)) (car (cdr '(1 "two" x))) (= 1 1)
+(define loop (lambda (n acc) (if (= n 0) acc (loop (- n 1) (+ acc n))))) (loop 3000 0) (null? '()) (nope 1)"""
+ts = tok(prog)
+while ts:
+    try:
+        r = ev(read(ts))
+        if r is not None: print(show(r), end=" ")
+    except NameError as e: print("\n!", e)
+
+# bank
+class Kind(enum.Enum):
+    DEP = "deposit"; WD = "withdraw"; XFER = "transfer"
+    @property
+    def sign(self): return {Kind.DEP: 1}.get(self, -1)
+@dataclass(frozen=True, order=True)
+class Ev:
+    when: dt.datetime; acct: str = field(compare=False); kind: Kind = field(compare=False); amt: D = field(compare=False); meta: dict = field(default_factory=dict, compare=False, repr=False)
+class Insufficient(Exception):
+    def __init__(self, acct, need, have): super().__init__(f"{acct}: need {need}, have {have}"); self.short = need - have
+class Ledger(MutableMapping):
+    def __init__(self): self._bal: dict[str, D] = {}; self.log: list[Ev] = []; self.clock = dt.datetime(2024, 2, 28, 23, 30)
+    def __getitem__(self, k): return self._bal.get(k, D(0))
+    def __setitem__(self, k, v):
+        if v < 0: raise Insufficient(k, -v + self[k], self[k])
+        self._bal[k] = v
+    def __delitem__(self, k): del self._bal[k]
+    def __iter__(self): return iter(sorted(self._bal))
+    def __len__(self): return len(self._bal)
+    def post(self, a, kind, amt, **meta):
+        amt = D(str(amt)).quantize(D("0.01")); self[a] += kind.sign * amt
+        self.clock += dt.timedelta(hours=7, minutes=15); self.log.append(Ev(self.clock, a, kind, amt, meta))
+    def xfer(self, a, b, amt):
+        snap = dict(self._bal), len(self.log)
+        try: self.post(a, Kind.XFER, amt, to=b); self.post(b, Kind.DEP, amt, frm=a)
+        except Insufficient: self._bal, self.log[snap[1]:] = snap[0], []; raise
+L = Ledger(); L.post("ann", Kind.DEP, 100.005); L.post("bob", Kind.DEP, "20"); L.xfer("ann", "bob", 33.333)
+try: L.xfer("bob", "ann", 1000)
+except Insufficient as e: print(e, e.short)
+for e in L.log: print(f"{e.when:%Y-%m-%d %H:%M} {e.acct:<5}{e.kind.value:>10}{e.amt:>10,.2f} {e.meta or '-'}")
+print({**L}, sum(L.values()), max(L.log).acct, L.pop("bob"), len(L), "bob" in L)
+print(replace(L.log[0], acct="zed"), L.log[0] < L.log[1], hash(L.log[0].kind) == hash(Kind.DEP))
+
+# matrix
+class Mat(Sequence):
+    __slots__ = ("r",)
+    def __init__(self, rows): self.r = [list(x) for x in rows]
+    @classmethod
+    def eye(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    def __len__(self): return len(self.r)
+    def __getitem__(self, ij):
+        if isinstance(ij, tuple): i, j = ij; return self.r[i][j] if isinstance(i, int) else [row[j] for row in self.r[i]]
+        return self.r[ij]
+    def __matmul__(self, o): return Mat([[sum(map(op.mul, a, b)) for b in zip(*o.r)] for a in self.r])
+    def __pow__(self, n):
+        out, b = Mat.eye(len(self)), self
+        while n: out, b, n = out @ b if n & 1 else out, b @ b, n >> 1
+        return out
+    @property
+    def T(self): return Mat(zip(*self))
+    def __eq__(self, o): return isinstance(o, Mat) and self.r == o.r
+    def __format__(self, spec): return "\n".join(" ".join(format(x, spec) for x in row) for row in self)
+m = Mat([[1, 1], [1, 0]]); print((m ** 50)[0, 1], m ** 3 == m @ m @ m, f"{m ** 10:4d}", (m ** 5).T[:, 1], m.index([1, 0]), [1, 0] in m, list(reversed(m)))
+
+# trie + report
+class Trie:
+    def __init__(self): self.kids = collections.defaultdict(Trie); self.end = 0
+    def add(self, w): functools.reduce(lambda n, c: n.kids[c], w, self).end += 1; return self
+    def walk(self, pre="") -> Iterator[tuple[str, int]]:
+        if self.end: yield pre, self.end
+        for c in sorted(self.kids): yield from self.kids[c].walk(pre + c)
+tr = Trie()
+for w in "the then than the ten to tea".split(): tr.add(w)
+print(dict(tr.walk()), max(tr.walk(), key=lambda p: (p[1], len(p[0]))))
+rows = [("alpha", 1234.5, .125), ("beta", -7, 1), ("gamma ray", 1e6, 0)]
+W = [max(map(len, c)) for c in zip(*[(n, f"{v:,.1f}", f"{p:.1%}") for n, v, p in rows])]
+for n, v, p in rows: print(f"|{n:<{W[0]}}|{v:>{W[1]},.1f}|{p:>{W[2]}.1%}|")
+print(textwrap.fill("The quick brown fox jumps over the lazy dog " * 2, width=30, initial_indent="* ", subsequent_indent="  "))
+print(string.Template("$who owes $$${amt}").substitute(who="bob", amt=5), "%-6s|%+05d|%x" % ("ab", 42, 255), f"{3.14159!r:>10} {'x':*^5} {12345.678:e}")
+print("STRASSE".casefold() == "Straße".casefold(), "ΣΑΣ".casefold(), "ﬁn µ".casefold())
+

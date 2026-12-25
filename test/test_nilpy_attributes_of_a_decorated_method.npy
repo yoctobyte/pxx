@@ -1,0 +1,73 @@
+# s.val.cache_clear(), s.val.tag; bytes(x) with __bytes__
+import json
+from typing import NamedTuple
+from functools import partial
+class R_0(NamedTuple):
+    path: str; body: bytes = b""
+    @property
+    def json(self): return json.loads(self.body or b"null")
+def echo_0(req): return req.json, 201
+print(echo_0(R_0("a", b"[1]")))
+def mw_0(nxt, req): return nxt(req)
+h = echo_0
+for m in [mw_0, mw_0]: h = partial(m, h)
+print(h(R_0("b", b"{}")))
+from dataclasses import dataclass
+from collections import defaultdict
+@dataclass(slots=True)
+class P_1: x: float = 0.0; y: float = 0.0
+@dataclass(slots=True)
+class V_1: dx: float = 0.0; dy: float = 0.0
+class W_1:
+    def __init__(self): self.comp = defaultdict(dict)
+    def spawn(self, e, *cs):
+        for c in cs: self.comp[type(c)][e] = c
+    def query(self, *ts):
+        first, *rest = (self.comp[t] for t in ts)
+        for e in sorted(first):
+            if all(e in r for r in rest): yield e, *(c[e] for c in (first, *rest))
+w = W_1(); w.spawn(1, P_1(), V_1(1, 2)); w.spawn(2, P_1(5, 5)); w.spawn(3, P_1(1), V_1(dy=-1))
+print(list(w.query(P_1))); print(list(w.query(P_1, V_1)))
+from functools import lru_cache
+class S_2:
+    def __init__(self): self.f = {}
+    def set(self, k, v): self.f[k] = v; self.val.cache_clear()
+    @lru_cache(maxsize=None)
+    def val(self, k): print("calc", k); return self.f.get(k, 0)
+s = S_2(); s.set("a", 1); print(s.val("a"), s.val("a")); s.set("a", 2); print(s.val("a"), S_2.val.cache_info())
+from functools import lru_cache, wraps
+def deco_3(f):
+    @wraps(f)
+    def w(self, *a): return ("w", f(self, *a))
+    w.tag = 7
+    return w
+class S_3:
+    @deco_3
+    def val(self, k): return k
+    def plain(self): return 1
+s = S_3(); print(s.val(1), S_3.val.tag, s.val.tag, s.plain.__func__ is S_3.plain, s.plain.__self__ is s)
+print(s.val.__name__, hasattr(s.val, "tag"), hasattr(s.plain, "tag"), getattr(s.val, "zz", None))
+from functools import lru_cache
+class S_4:
+    def set(self): m = self.val; print(m.cache_info())
+    @lru_cache(maxsize=None)
+    def val(self, k): return k
+s = S_4(); s.val(1); s.set()
+from functools import lru_cache
+class S_5:
+    @lru_cache(maxsize=None)
+    def val(self, k): return k
+s = S_5(); s.val(1); s.val.cache_clear(); print(s.val.cache_info())
+class R_6:
+    def __init__(self, b): self.b = b
+    def __bytes__(self): return b"hd" + self.b.encode()
+def f_6(r): return bytes(r)
+for s in ["a", "bc", "d"]:
+    x = f_6(R_6(s)); y = [bytes(R_6("q")) for _ in range(3)]; print(x, y, f_6([1, 2]), f_6(b"zz"))
+class R_7:
+    def __init__(self, b): self.b = b
+    def g(self):
+        b = self.b.encode() if isinstance(self.b, str) else self.b
+        return b"hd" + b
+for s in ["a", b"bc", "d", b"e"]: r = R_7(s); print(r.g(), r.g(), r.b)
+

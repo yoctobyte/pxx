@@ -1,0 +1,47 @@
+a b'xy' b'xy'
+b b'xy' b'xy'
+d b'xy' b'xy'
+b'xy'
+a ['a', 'b'] ['a', 'b']
+b ['a', 'b'] ['a', 'b']
+d ['a', 'b'] ['a', 'b']
+['a', 'b']
+a b'1' b'xy'
+b b'1' b'xy'
+d b'1' b'xy'
+b'xy'
+a b'1' b'xy'
+b b'1' b'xy'
+d b'1' b'xy'
+b'xy'
+Q_4(path='a', headers={}, body=b'') b''
+Q_4(path='b', headers={}, body=b'') b''
+Q_4(path='c', headers={}, body=b'3') b'3'
+a F_5 F_5
+b F_5 F_5
+d F_5 F_5
+F_5
+a [2] [1]
+b [2] [1]
+d [2] [1]
+[1]
+a [2] [3]
+b [2] [3]
+d [2] [3]
+[3]
+a [2] ['a', 'b']
+b [2] ['a', 'b']
+d [2] ['a', 'b']
+['a', 'b']
+a x A B
+b x A B
+d x A B
+A B
+a 2.5 7.0
+b 2.5 7.0
+d 2.5 7.0
+7.0
+a b'q' b'\x00\x00\x00'
+b b'q' b'\x00\x00\x00'
+d b'q' b'\x00\x00\x00'
+b'\x00\x00\x00'
