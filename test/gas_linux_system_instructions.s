@@ -66,3 +66,8 @@ sel:	.word	0
 	.octa	0x0f0e0d0c0b0a09080706050403020100
 	.octa	1, -1
 	.octa	0x1234
+	# the indirect far jump spelled with its size (reboot.c, trampoline_64.S)
+	ljmpl	*24(%rax)
+	ljmpl	*sel(%rip)
+	lcalll	*(%rdi)
+	ljmp	*8(%r9)

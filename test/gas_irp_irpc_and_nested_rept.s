@@ -75,3 +75,62 @@ f:
 	.iflt 3-2
 	.byte 0x77
 	.endif
+	# arguments split at blanks too (Linux's getuser.S `UACCESS movzbl (%rax),%edx`)
+	.macro three op, src, dst
+	\op	\src, \dst
+	.endm
+	three movzbl (%rax),%edx
+	three movl, 4(%rdi), %ecx
+	.macro kw a=0 b=0 c=0
+	.byte \a, \b, \c
+	.endm
+	kw 1, b=2 c=3
+	kw 1 + 2, c=4
+	# register aliases (sha256-ssse3-asm.S `X0 = %xmm4`, rotated)
+	X0 = %xmm4
+	X1 = %xmm5
+	R1 = %rax
+	movdqa	X0, X1
+	X_ = X0
+	X0 = X1
+	X1 = X_
+	movdqa	X0, X1
+	movq	(R1), X0
+	# C's suffixes on numbers
+	andl	$0x0700a169U, %edx
+	movl	$10UL, %eax
+	# registers compared in .if (Linux's calling.h `.if \reg == %rsp`)
+	.macro isrsp reg
+	.if \reg == %rsp
+	.byte 0x01
+	.else
+	.byte 0x02
+	.endif
+	.endm
+	isrsp %rsp
+	isrsp %rax
+	.if %rax != %rbx
+	.byte 0x03
+	.endif
+	# code in a data section (la57toggle.S's trampoline in .rodata)
+	.section .rodata, "a", @progbits
+	pushq	%r15
+	movl	$1, %eax
+	.text
+	movl	x86_pred_cmd (% rip), %eax
+	# a body line that brings several statements, a default with blanks in
+	# parentheses, a numeric label with a blank before its colon
+	.macro alt2 old, new1, f1
+	\old ; .byte \f1 ; \new1
+	.endm
+	.macro fill reg:req nr:req f=(((1 << 0) << 16) | (( 3*32+21)))
+	alt2 "jmp 1f", "mov $(\nr/2), \reg; 771: nop; dec \reg; jnz 771b", 7
+	.long \f
+1:
+	.endm
+	fill %rax, 32
+	.rept 2
+0 :
+	.byte 0x6a
+	jmp	0b
+	.endr

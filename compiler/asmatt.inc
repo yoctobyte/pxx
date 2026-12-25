@@ -620,6 +620,9 @@ begin
             + ' extended asm statement (one % introduces an operand)');
     Inc(AttPos);
   end;
+  { gas takes blanks after the %: Linux's nospec-branch.h writes
+    `x86_pred_cmd (% rip)` through __stringify }
+  while (AttPos <= Length(AttSrc)) and (AttSrc[AttPos] in [' ', #9]) do Inc(AttPos);
   nm := AttReadWord;
   if nm = '' then Error('C: inline asm template expected a register name after %');
   num := AttSegRegNum(nm);

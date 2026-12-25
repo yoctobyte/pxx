@@ -146,6 +146,13 @@ var
   { `.size NAME, EXPR`: the st_size written (Linux's objtool finds a
     function's end by it). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
   GasSymSz: array of Int64;
+  GasExRegs, GasExRegsCmp: Integer;   { registers read in an expression, and those compared }
+  { `NAME = %reg` (and `NAME = OTHER` of such a NAME): a register alias,
+    put for NAME in an instruction's operands. Linux's sha256-ssse3-asm.S
+    `X0 = %xmm4`, rotated with `X_ = X0; X0 = X1; ...`.
+    feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+  GasAlName, GasAlReg: array of AnsiString;
+  GasAlN: Integer;
   GasSymLocalDecl: array of Boolean;
   GasSymNext: array of Integer;
   GasSymOut: array of Integer;
@@ -901,6 +908,9 @@ begin
         v := v * 10 + (Ord(GasEx[GasExPos]) - 48);
         Inc(GasExPos);
       end;
+    { C's suffixes, which gas takes and drops: Linux's trampoline_64.S
+      `andl $0x0700a169U, %edx` (a constant from a C header) }
+    while (GasExPos <= Length(GasEx)) and (GasEx[GasExPos] in ['u', 'U', 'l', 'L']) do Inc(GasExPos);
     if (GasExPos <= Length(GasEx)) and GasIsIdChar(GasEx[GasExPos]) then
       GasError('malformed number in expression: ' + GasEx);
     c := v;
@@ -935,8 +945,21 @@ begin
     end;
     Exit;
   end;
+  { a register compared with a register: `.if \reg == %rsp` in Linux's
+    entry macros (calling.h, head_64.S). It reads as a value of its own
+    name; GasEval refuses one that is not an operand of a comparison. }
   if ch = '%' then
-    GasError('a register where an expression was expected: ' + GasEx);
+  begin
+    Inc(GasExPos);
+    st := GasExPos;
+    while (GasExPos <= Length(GasEx)) and GasIsIdChar(GasEx[GasExPos]) do Inc(GasExPos);
+    if GasExPos = st then GasError('a register where an expression was expected: ' + GasEx);
+    nm := GasLower(Copy(GasEx, st, GasExPos - st));
+    c := $5E000000;
+    for t := 1 to Length(nm) do c := (c * 31 + Ord(nm[t])) and $FFFFFFFFFFFF;
+    Inc(GasExRegs);
+    Exit;
+  end;
   GasError('cannot read the expression: ' + GasEx);
 end;
 
@@ -1066,8 +1089,9 @@ end;
 { comparisons: == != <> < > <= >=, true is -1 as in gas (for .if; GRUB's
   gdb/i386/machdep.S `.if END-BEG > 0`). feature-gas-conditional-assembly }
 procedure GasExCmp(var c: Int64; var p, m: Integer);
-var c2: Int64; p2, m2: Integer; ch, ch2: Char; op: AnsiString; t: Boolean;
+var c2: Int64; p2, m2, r0: Integer; ch, ch2: Char; op: AnsiString; t: Boolean;
 begin
+  r0 := GasExRegs;
   GasExAdd(c, p, m);
   while True do
   begin
@@ -1091,6 +1115,9 @@ begin
     else if op = '<' then t := c < c2
     else t := c > c2;
     if t then c := -1 else c := 0;
+    { registers compared: allowed }
+    GasExRegsCmp := GasExRegsCmp + GasExRegs - r0;
+    r0 := GasExRegs;
   end;
 end;
 
@@ -1113,14 +1140,18 @@ begin
 end;
 
 procedure GasEval(const s: AnsiString; var c: Int64; var p, m: Integer);
-var saveEx: AnsiString; savePos: Integer;
+var saveEx: AnsiString; savePos, saveRegs, saveCmp: Integer;
 begin
   saveEx := GasEx; savePos := GasExPos;
+  saveRegs := GasExRegs; saveCmp := GasExRegsCmp;
+  GasExRegs := 0; GasExRegsCmp := 0;
   GasEx := s;
   GasExPos := 1;
   GasExpr(c, p, m);
   GasExSkip;
   if GasExPos <= Length(GasEx) then GasError('trailing text in expression: ' + s);
+  if GasExRegs > GasExRegsCmp then GasError('a register where an expression was expected: ' + s);
+  GasExRegs := saveRegs; GasExRegsCmp := saveCmp;
   GasEx := saveEx; GasExPos := savePos;
 end;
 
@@ -2193,6 +2224,38 @@ begin
   for i := 1 to Length(b) do GasEmitByte(Ord(b[i]));
 end;
 
+function GasAlFind(const nm: AnsiString): Integer;
+var i: Integer;
+begin
+  Result := -1;
+  for i := 0 to GasAlN - 1 do
+    if GasAlName[i] = nm then begin Result := i; Exit; end;
+end;
+
+{ an operand string with each register alias by its register }
+function GasAlApply(const ops: AnsiString): AnsiString;
+var i, st, k: Integer; w: AnsiString;
+begin
+  Result := '';
+  i := 1;
+  while i <= Length(ops) do
+  begin
+    if GasIsIdStart(ops[i]) and ((i = 1) or not (GasIsIdChar(ops[i - 1]) or (ops[i - 1] = '%') or (ops[i - 1] = '.'))) then
+    begin
+      st := i;
+      while (i <= Length(ops)) and GasIsIdChar(ops[i]) do Inc(i);
+      w := Copy(ops, st, i - st);
+      k := GasAlFind(w);
+      if k >= 0 then Result := Result + GasAlReg[k] else Result := Result + w;
+    end
+    else
+    begin
+      Result := Result + ops[i];
+      Inc(i);
+    end;
+  end;
+end;
+
 procedure GasInstr(const mnIn, opsIn: AnsiString);
 var mn, ops, a0, a1: AnsiString; r, k, pos0Int: Integer; sel, pos0: Int64;
 begin
@@ -2213,8 +2276,8 @@ begin
     end;
     if mn[1] = 'i' then ops := ops + ', ' + a0 else ops := a0 + ', ' + ops;
   end;
-  if (GasSecFlags[GasCur] and 4) = 0 then
-    GasError('an instruction (' + mn + ') in ' + GasSecName[GasCur] + ', which is not code');
+  { an instruction outside a code section is assembled as gas does: Linux
+    keeps la57toggle.S's trampoline in .rodata, copied before it runs }
   { prefixes written as their own word }
   if (mn = 'lock') or (mn = 'rep') or (mn = 'repe') or (mn = 'repz') or
      (mn = 'repne') or (mn = 'repnz') or
@@ -2249,8 +2312,12 @@ begin
     32- and 64-bit code. Encoded as push's FF /6 with the ModRM reg field
     changed, like GasBranch's near forms. GRUB's relocator_common.S
     (RELOAD_GDT). bug-gas-indirect-ljmp-and-a-scale-with-no-index }
-  if ((mn = 'ljmp') or (mn = 'lcall')) and (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') then
+  if ((mn = 'ljmp') or (mn = 'lcall') or (mn = 'ljmpl') or (mn = 'lcalll')) and
+     (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') then
   begin
+    { ljmpl/lcalll: the same m16:32 pointer, spelled with its size (Linux's
+      reboot.c `ljmpl *24(%rax)`, trampoline_64.S `ljmpl *tr_compat(%rip)`) }
+    if mn = 'ljmpl' then mn := 'ljmp' else if mn = 'lcalll' then mn := 'lcall';
     { .code16 too: an m16:16 pointer, `lcall *%cs:off` in GRUB's
       drivemap_int13h.S, from pushw's FF /6. }
     a0 := GasTrim(Copy(GasTrim(ops), 2, Length(GasTrim(ops)) - 1));
@@ -2453,35 +2520,26 @@ begin
 end;
 
 { The parameter list `a, b=1` or `a b=1` as one name per line. }
+function GasArgComma(const args: AnsiString; k: Integer; var present: Boolean): AnsiString; forward;
+
+{ the k-th parameter of `a, b=1` or `a b=1`, split as arguments are, so a
+  default may hold blanks inside parentheses (Linux's FILL_RETURN_BUFFER
+  `ftr2=(((1 << 0) << 16) | (( 3*32+21)))`) }
 function GasParamName(const params: AnsiString; k: Integer; var defVal: AnsiString): AnsiString;
-var i, n, st: Integer; s, item: AnsiString;
+var st: Integer; item: AnsiString; present: Boolean;
 begin
-  s := params;
-  for i := 1 to Length(s) do if (s[i] = ',') or (s[i] = #9) then s[i] := ' ';
-  n := 0; i := 1; item := '';
   Result := ''; defVal := '';
-  while i <= Length(s) do
+  item := GasArgComma(params, k, present);
+  if not present then Exit;
+  st := Pos('=', item);
+  if st > 0 then
   begin
-    while (i <= Length(s)) and (s[i] = ' ') do Inc(i);
-    if i > Length(s) then Break;
-    st := i;
-    while (i <= Length(s)) and (s[i] <> ' ') do Inc(i);
-    item := Copy(s, st, i - st);
-    if n = k then
-    begin
-      st := Pos('=', item);
-      if st > 0 then
-      begin
-        defVal := Copy(item, st + 1, Length(item) - st);
-        item := Copy(item, 1, st - 1);
-      end;
-      st := Pos(':', item);     { `n:req` }
-      if st > 0 then item := Copy(item, 1, st - 1);
-      Result := item;
-      Exit;
-    end;
-    Inc(n);
+    defVal := GasTrim(Copy(item, st + 1, Length(item) - st));
+    item := GasTrim(Copy(item, 1, st - 1));
   end;
+  st := Pos(':', item);     { `n:req` }
+  if st > 0 then item := Copy(item, 1, st - 1);
+  Result := item;
 end;
 
 function GasParamCount(const params: AnsiString): Integer;
@@ -2497,29 +2555,13 @@ end;
   on, as written (Linux's `.macro PUSH_REGS regs:vararg` / `.irp r, \regs`).
   feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
 function GasParamIsVararg(const params: AnsiString; k: Integer): Boolean;
-var i, n, st: Integer; s, item: AnsiString;
+var item: AnsiString; present: Boolean; st: Integer;
 begin
-  Result := False;
-  s := params;
-  for i := 1 to Length(s) do if (s[i] = ',') or (s[i] = #9) then s[i] := ' ';
-  n := 0; i := 1;
-  while i <= Length(s) do
-  begin
-    while (i <= Length(s)) and (s[i] = ' ') do Inc(i);
-    if i > Length(s) then Break;
-    st := i;
-    while (i <= Length(s)) and (s[i] <> ' ') do Inc(i);
-    item := Copy(s, st, i - st);
-    if n = k then
-    begin
-      st := Pos('=', item);
-      if st > 0 then item := Copy(item, 1, st - 1);
-      Result := GasLower(Copy(item, Pos(':', item) + 1, Length(item))) = 'vararg';
-      if Pos(':', item) = 0 then Result := False;
-      Exit;
-    end;
-    Inc(n);
-  end;
+  item := GasArgComma(params, k, present);
+  st := Pos('=', item);
+  if st > 0 then item := Copy(item, 1, st - 1);
+  st := Pos(':', item);
+  Result := present and (st > 0) and (GasLower(GasTrim(Copy(item, st + 1, Length(item) - st))) = 'vararg');
 end;
 
 { the arguments from the k-th on, comma-separated or blank-separated as given }
@@ -2547,20 +2589,73 @@ begin
   Result := GasTrim(Copy(args, i, Length(args) - i + 1));
 end;
 
+{ an operator character: a blank next to one does not end a macro argument }
+function GasArgOpChar(c: Char): Boolean;
+begin
+  Result := c in ['+', '-', '*', '/', '%', '|', '&', '^', '<', '>', '=', '!', '~'];
+end;
+
+{ the k-th of the comma-separated arguments, where a blank between two
+  operands at depth 0 also separates, as in gas: Linux's getuser.S
+  `UACCESS movzbl (%rax),%edx` is three arguments, and
+  `PUSH_AND_CLEAR_REGS save_ret=0 unwind_hint=1` two. A blank beside an
+  operator (`1 + 2`) does not. Quotes and parentheses are kept whole. }
+function GasArgComma(const args: AnsiString; k: Integer; var present: Boolean): AnsiString;
+var i, j, n, cnt, st, depth, t: Integer; item: AnsiString; q: Boolean;
+begin
+  present := False;
+  Result := '';
+  cnt := 0;
+  n := GasSplitCount(args);
+  for i := 0 to n - 1 do
+  begin
+    item := GasTrim(GasSplitItem(args, i));
+    st := 1; depth := 0; q := False;
+    j := 1;
+    while j <= Length(item) + 1 do
+    begin
+      if j > Length(item) then
+      begin
+        if cnt = k then begin Result := GasTrim(Copy(item, st, j - st)); present := True; Exit; end;
+        Inc(cnt);
+        Break;
+      end;
+      if item[j] = '"' then q := not q
+      else if not q then
+      begin
+        if item[j] = '(' then Inc(depth)
+        else if (item[j] = ')') and (depth > 0) then Dec(depth)
+        else if ((item[j] = ' ') or (item[j] = #9)) and (depth = 0) and (j > st) and
+                not GasArgOpChar(item[j - 1]) then
+        begin
+          { the next non-blank: an operator joins, anything else starts
+            the next argument }
+          t := j;
+          while (t <= Length(item)) and ((item[t] = ' ') or (item[t] = #9)) do Inc(t);
+          if (t <= Length(item)) and not GasArgOpChar(item[t]) then
+          begin
+            if cnt = k then begin Result := GasTrim(Copy(item, st, j - st)); present := True; Exit; end;
+            Inc(cnt);
+            st := t;
+          end;
+          j := t;
+          Continue;
+        end;
+      end;
+      Inc(j);
+    end;
+  end;
+end;
+
 function GasArg(const args: AnsiString; k: Integer; var present: Boolean): AnsiString;
 var i, n, st: Integer; s: AnsiString;
 begin
   present := False;
   Result := '';
-  if Pos(',', args) > 0 then
-  begin
-    if k < GasSplitCount(args) then
-    begin
-      Result := GasSplitItem(args, k);
-      present := True;
-    end;
-    Exit;
-  end;
+  { with or without commas: blanks inside parentheses or quotes do not
+    separate (`__CLEAR_CPU_BUFFERS ( 3*32+18)` is one argument) }
+  Result := GasArgComma(args, k, present);
+  Exit;
   s := args;
   n := 0; i := 1;
   while i <= Length(s) do
@@ -2577,6 +2672,33 @@ begin
     end;
     Inc(n);
   end;
+end;
+
+{ a line of a macro or .rept body, split into statements at `;` outside
+  quotes, as the source text is: an argument may bring several (Linux's
+  ALTERNATIVE_2 "...", "mov $(\nr/2), \reg; 771: ANNOTATE type=7; ...") }
+procedure GasRunLine(const line: AnsiString);
+var i, st: Integer; q: Boolean;
+begin
+  if Pos(';', line) = 0 then begin GasLineStmt(line); Exit; end;
+  q := False; st := 1;
+  i := 1;
+  while i <= Length(line) do
+  begin
+    if q then
+    begin
+      if (line[i] = '\') and (i < Length(line)) then Inc(i)
+      else if line[i] = '"' then q := False;
+    end
+    else if line[i] = '"' then q := True
+    else if line[i] = ';' then
+    begin
+      GasLineStmt(Copy(line, st, i - st));
+      st := i + 1;
+    end;
+    Inc(i);
+  end;
+  GasLineStmt(Copy(line, st, Length(line) - st + 1));
 end;
 
 procedure GasExpandMacro(mi: Integer; const args: AnsiString);
@@ -2703,7 +2825,7 @@ begin
     if (i > Length(outText)) or (outText[i] = #10) then
     begin
       line := Copy(outText, j, i - j);
-      GasLineStmt(line);
+      GasRunLine(line);
       j := i + 1;
     end;
   Dec(GasDepth);
@@ -3495,7 +3617,7 @@ begin
         for i := 1 to Length(d) + 1 do
           if (i > Length(d)) or (d[i] = #10) then
           begin
-            GasLineStmt(Copy(d, st, i - st));
+            GasRunLine(Copy(d, st, i - st));
             st := i + 1;
           end;
         Dec(c);
@@ -3513,6 +3635,18 @@ begin
   begin
     i := 1;
     while (i <= Length(s)) and GasIsIdChar(s[i]) do Inc(i);
+    { a local label with blanks before its colon, `0 :` (Linux's idtentry.h
+      irq_entries_start, through the preprocessor) }
+    if (i > 1) and GasIsDigit(s[1]) and (i <= Length(s)) and ((s[i] = ' ') or (s[i] = #9)) then
+    begin
+      st := i;
+      while (st <= Length(s)) and ((s[st] = ' ') or (s[st] = #9)) do Inc(st);
+      if (st <= Length(s)) and (s[st] = ':') then
+      begin
+        w := Copy(s, 1, i - 1);
+        Delete(s, i, st - i);
+      end;
+    end;
     if (i > 1) and (i <= Length(s)) and (s[i] = ':') then
     begin
       w := Copy(s, 1, i - 1);
@@ -3540,6 +3674,27 @@ begin
   rest := GasTrim(Copy(s, i, Length(s) - i + 1));
   if (w <> '') and (rest <> '') and (rest[1] = '=') and ((Length(rest) < 2) or (rest[2] <> '=')) then
   begin
+    d := GasTrim(Copy(rest, 2, Length(rest) - 1));
+    k := -1;
+    if (d <> '') and (d[1] = '%') then k := -2 else if GasAlN > 0 then k := GasAlFind(d);
+    if k <> -1 then
+    begin
+      if k >= 0 then d := GasAlReg[k];
+      k := GasAlFind(w);
+      if k < 0 then
+      begin
+        k := GasAlN;
+        Inc(GasAlN);
+        if GasAlN > Length(GasAlName) then
+        begin
+          SetLength(GasAlName, GasAlN + 16);
+          SetLength(GasAlReg, GasAlN + 16);
+        end;
+        GasAlName[k] := w;
+      end;
+      GasAlReg[k] := d;
+      Exit;
+    end;
     GasEval(Copy(rest, 2, Length(rest) - 1), c, p, m);
     k := GasSym(w);
     if (p < 0) and (m < 0) then
@@ -3575,6 +3730,14 @@ begin
 {$ifndef PXX_NO_AARCH64}
   if GasA64 then begin GasA64Instr(w, rest); Exit; end;
 {$endif}
+  if GasAlN > 0 then rest := GasAlApply(rest);
+  { `(% rip)`, a blank after the % (nospec-branch.h through __stringify);
+    only this spelling, as a blank after % may be the modulo operator }
+  while Pos('(% rip)', rest) > 0 do
+  begin
+    i := Pos('(% rip)', rest);
+    Delete(rest, i + 2, 1);
+  end;
   GasInstr(w, rest);
 end;
 
@@ -4238,7 +4401,7 @@ begin
   GasSecCount := 0; GasSymCount := 0; GasNumCount := 0; GasFixCount := 0;
   GasMacCount := 0; GasMacCounter := 0; GasDepth := 0; GasCollect := 0;
   GasRelCount := 0; GasTmpCount := 0;
-  GasBrN := 0; GasBrGrew := False; GasPvN := 0;
+  GasBrN := 0; GasBrGrew := False; GasPvN := 0; GasAlN := 0;
   for i := 0 to GAS_SYM_HASH - 1 do GasSymHead[i] := -1;
   GasCode32 := GasElf32;
   GasCode16 := False;

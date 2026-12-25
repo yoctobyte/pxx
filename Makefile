@@ -22636,9 +22636,11 @@ test-core: $(COMPILER)
 	# .irp, .irpc and a .rept in a .rept
 	./$(COMPILER) --emit-obj test/gas_irp_irpc_and_nested_rept.s $(TESTTMP)/gas_irp_p.o > /dev/null
 	gcc -c test/gas_irp_irpc_and_nested_rept.s -o $(TESTTMP)/gas_irp_g.o
-	objcopy -O binary -j .text $(TESTTMP)/gas_irp_p.o $(TESTTMP)/gas_irp_p.bin
-	objcopy -O binary -j .text $(TESTTMP)/gas_irp_g.o $(TESTTMP)/gas_irp_g.bin
-	cmp $(TESTTMP)/gas_irp_p.bin $(TESTTMP)/gas_irp_g.bin || { echo "gas_irp: .text differs from gcc"; exit 1; }
+	for s in .text .rodata; do \
+	  objcopy -O binary -j $$s $(TESTTMP)/gas_irp_p.o $(TESTTMP)/gas_irp_p.bin; \
+	  objcopy -O binary -j $$s $(TESTTMP)/gas_irp_g.o $(TESTTMP)/gas_irp_g.bin; \
+	  cmp $(TESTTMP)/gas_irp_p.bin $(TESTTMP)/gas_irp_g.bin || { echo "gas_irp: $$s differs from gcc"; exit 1; }; \
+	done
 	# the x86 system instructions Linux 6.18 emits through gcc
 	./$(COMPILER) --emit-obj test/gas_linux_system_instructions.s $(TESTTMP)/gas_linsys_p.o > /dev/null
 	gcc -c test/gas_linux_system_instructions.s -o $(TESTTMP)/gas_linsys_g.o

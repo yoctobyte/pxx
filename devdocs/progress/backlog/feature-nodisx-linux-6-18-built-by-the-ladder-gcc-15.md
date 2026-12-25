@@ -80,3 +80,19 @@ ar, HOSTCC=host gcc for now.
   separated), ljmpl in 64-bit (reboot.c), pushq in .rodata (realmode
   trampoline), vmovq, emms, `(% rip)` with a blank. Not reached yet: the
   vmlinux link (pxx's ld and the kernel's linker script).
+- Fourth batch: macro arguments split at blanks as gas does (with or
+  without commas, never inside parentheses or quotes, not beside an
+  operator), parameter lists split the same way (a default with blanks),
+  a macro or .rept body line split into statements at `;` (an argument
+  may bring several), register aliases (`X0 = %xmm4`, rotated), C number
+  suffixes (0x...U), `.if \reg == %rsp`, `0 :`, `(% rip)`, instructions in
+  a data section, `ljmpl *mem`. Every object but three now assembles:
+  blake2s-core, sha256-avx, sha256-avx2 need AVX (VEX encoding: vmovq,
+  vpshufb...), which pxx's as does not have.
+- objtool still refuses entry_64.o: "unexpected relocation symbol type in
+  .rela.discard.func_stack_frame_non_standard: 0" (a relocation against a
+  local NOTYPE label, where gas uses the section symbol), and warns about
+  head_64.o "unreachable instruction" at verify_cpu, sev_verify_cbit.
+- The links are reached: pxx --link refuses realmode.elf (`.header`, a
+  linker script) and vdso64.so.dbg (`.note.Linux`). Next: linker scripts
+  in pxx's ld, then -r partial links and vmlinux.
