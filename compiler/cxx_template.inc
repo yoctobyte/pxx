@@ -3940,10 +3940,15 @@ begin
     arguments deduced from its type ([temp.expl.spec]/11), from the
     template it was chained to or another of its name. Left without, both
     specializations of cmake's cmGeneratorTarget_CompatibleInterface.cxx
-    were mangled as the primary, _Z3getiPT_, and the program crashed }
+    were mangled as the primary, _Z3getiPT_, and the program crashed.
+    An empty list (`template <> raw_ostream &WriteGraph<> (raw_ostream &,
+    const EdgeBundles &, ...)`) names none either: kept empty, it stayed on
+    the other WriteGraph lookup found first, and the call instantiated the
+    primary's body, which needed GraphTraits<EdgeBundles> (llvm
+    EdgeBundles.cpp) }
   for d := 0 to CtDN - 1 do
   begin
-    if (CtDKind[d] <> cdkFunc) or (CtDTArgs[d] >= 0) or (CtDType[d] < 0) or
+    if (CtDKind[d] <> cdkFunc) or ((CtDTArgs[d] >= 0) and (CtListLen(CtDTArgs[d]) > 0)) or (CtDType[d] < 0) or
        ((CtDFlags[d] and (cdfInstantiated or cdfGuide)) <> 0) then Continue;
     tm := CtDPattern[d];
     if (tm < 0) or (CtDKind[tm] <> cdkTemplate) or (CtDScope[tm] < 0) or (CtDName[tm] = '') then Continue;
