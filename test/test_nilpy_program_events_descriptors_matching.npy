@@ -1,0 +1,121 @@
+import time, abc, functools, weakref, typing, operator, itertools
+class Event:
+    def __init__(self, **kw): self.__dict__.update(kw)
+    def __repr__(self): return "Event(" + ", ".join(f"{k}={v!r}" for k, v in sorted(self.__dict__.items())) + ")"
+class Bus:
+    def __init__(self): self.handlers = {}
+    def on(self, name):
+        def deco(fn):
+            self.handlers.setdefault(name, []).append(fn)
+            return fn
+        return deco
+    def emit(self, name, **kw):
+        return [h(Event(name=name, **kw)) for h in self.handlers.get(name, ())]
+bus = Bus()
+@bus.on("hi")
+def h1(e): return f"1:{e.who}"
+@bus.on("hi")
+def h2(e): return e
+print(bus.emit("hi", who="bob"), bus.emit("none"), h1.__name__)
+class Typed:
+    def __init__(self, t): self.t = t
+    def __set_name__(self, owner, name): self.name = "_" + name
+    def __get__(self, obj, owner=None):
+        if obj is None: return self
+        return getattr(obj, self.name, None)
+    def __set__(self, obj, v):
+        if not isinstance(v, self.t): raise TypeError(f"{self.name[1:]} must be {self.t.__name__}, not {type(v).__name__}")
+        setattr(obj, self.name, v)
+class Person:
+    name = Typed(str); age = Typed(int)
+    def __init__(self, name, age): self.name, self.age = name, age
+p = Person("Al", 30); p.age += 1; print(p.name, p.age)
+try: p.age = "x"
+except TypeError as e: print(e)
+def retry(times, exc=Exception):
+    def deco(f):
+        @functools.wraps(f)
+        def wrap(*a, **k):
+            for i in range(times):
+                try: return f(*a, **k)
+                except exc as e:
+                    last = e
+                    print("try", i + 1, "failed:", e)
+            raise RuntimeError(f"{f.__name__} gave up") from last
+        wrap.calls = times
+        return wrap
+    return deco
+state = {"n": 0}
+@retry(3, ValueError)
+def flaky(limit):
+    "Fails a few times."
+    state["n"] += 1
+    if state["n"] < limit: raise ValueError(state["n"])
+    return "ok"
+print(flaky(2), flaky.__doc__, flaky.calls, flaky.__name__)
+try: flaky(99)
+except RuntimeError as e: print(e, type(e.__cause__).__name__)
+class Store(abc.ABC):
+    @abc.abstractmethod
+    def get(self, k): ...
+    @property
+    @abc.abstractmethod
+    def size(self): ...
+    def fetch(self, k, default=None):
+        try: return self.get(k)
+        except LookupError: return default
+class Mem(Store):
+    def __init__(self, d): self.d = d
+    def get(self, k): return self.d[k]
+    @property
+    def size(self): return len(self.d)
+try: Store()
+except TypeError as e: print("abstract:", str(e)[:40])
+m = Mem({"a": 1}); print(m.fetch("a"), m.fetch("z", "?"), m.size, isinstance(m, Store))
+class Temp:
+    def __init__(self, c): self._c = c
+    @property
+    def f(self): return self._c * 9 / 5 + 32
+    @f.setter
+    def f(self, v): self._c = (v - 32) * 5 / 9
+    @f.deleter
+    def f(self): self._c = None
+t = Temp(100); print(t.f); t.f = 32; print(t._c); del t.f; print(t._c)
+class Node:
+    def __init__(self, v, kids=()): self.v = v; self.kids = list(kids)
+    def __iter__(self):
+        yield self
+        for k in self.kids: yield from k
+    def __contains__(self, v): return any(n.v == v for n in self)
+    def depth(self): return 1 + max((k.depth() for k in self.kids), default=0)
+tr = Node(1, [Node(2, [Node(4)]), Node(3)])
+print([n.v for n in tr], 4 in tr, 9 in tr, tr.depth())
+def coro():
+    total = 0
+    while True:
+        x = yield total
+        if x is None: return "sum=%d" % total
+        total += x
+g = coro(); next(g); g.send(3); print(g.send(4))
+try: g.send(None)
+except StopIteration as e: print(e.value)
+class Ctx:
+    def __enter__(self): print("in"); return self
+    def __exit__(self, t, v, tb): print("out", t and t.__name__, v); return t is KeyError
+with Ctx() as c, Ctx(): raise KeyError("k")
+def match(x):
+    match x:
+        case 0 | 1: return "small"
+        case int(n) if n < 0: return "neg"
+        case [a, *rest]: return f"list {a} {rest}"
+        case {"op": op, **kw}: return f"{op} {kw}"
+        case Temp(_c=c): return f"temp {c}"
+        case str() as s: return s.upper()
+        case _: return "other"
+print([match(v) for v in (1, -5, [1, 2, 3], {"op": "+", "a": 1}, Temp(4), "hey", 2.5)])
+print([*itertools.chain.from_iterable([[1], [2, 3]])], list(itertools.product("ab", repeat=2))[:3], list(itertools.combinations([1, 2, 3], 2)), list(itertools.islice(itertools.count(5, 5), 3)))
+print(sorted(["b", "A", "c"], key=str.lower), sorted([(1, "b"), (1, "a")], key=operator.itemgetter(1)), max({"a": 3, "b": 5}.items(), key=lambda kv: kv[1]))
+if (n := len("abc")) > 2: print(n)
+print({"a": 1, "b": 2}.items() & {("a", 1)}, dict(zip("ab", range(2))), {v: k for k, v in {"x": 1}.items()})
+s = "x=1;y=2"; print(dict(kv.split("=") for kv in s.split(";")))
+print(any(x > 3 for x in [1, 5]), all([]), sum([[1], [2]], []), list(map(lambda a, b: a + b, [1, 2], [3, 4])), list(filter(None, [0, 1, "", "a"])))

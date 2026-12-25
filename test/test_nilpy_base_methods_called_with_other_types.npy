@@ -1,0 +1,23 @@
+class A:
+    def __init__(self, k):
+        self.k = k
+    def f(self, v):
+        self.v = v
+        return self
+class B(A):
+    def __init__(self, k):
+        A.__init__(self, k)
+    def f(self, v):
+        A.f(self, v + 1)
+        return self
+class C(B):
+    def f(self, v):
+        B.f(self, "x" if v is None else v)
+        return self
+print(A(1).k, B(2.5).k, C("s").k)
+print(A(1).f(3).v, B(1).f(2).v, C(1).f(2.5).v)
+class M:
+    def __init__(self, n): self.n = n
+class N(M):
+    def __init__(self, n): M.__init__(self, n * 1.5)
+print(M(2).n, N(2).n, N(3).n)

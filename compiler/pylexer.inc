@@ -3716,7 +3716,7 @@ end;
   also be passed by name, and with a `**kw` such a name binds the parameter
   where CPython puts it in kw. }
 procedure PySlashMarkers(lo: Integer);
-var i, k, depth: Integer;
+var i, k, d, depth: Integer;
 begin
   i := lo;
   while i + 2 < TokCount do
@@ -3737,6 +3737,14 @@ begin
                 (Tokens[k - 1].Kind = tkComma) and (k + 1 < TokCount) and
                 (Tokens[k + 1].Kind in [tkComma, tkRParen]) then
         begin
+          { how many stand before it: PyNoteHdr }
+          Tokens[i].IVal := 1;
+          for d := i + 3 to k - 2 do
+          begin
+            if Tokens[d].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+            else if Tokens[d].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(depth)
+            else if (depth = 1) and (Tokens[d].Kind = tkComma) then Inc(Tokens[i].IVal);
+          end;
           RemoveTokens(k - 1, 2);      { the comma before it and the slash }
           Break;
         end;

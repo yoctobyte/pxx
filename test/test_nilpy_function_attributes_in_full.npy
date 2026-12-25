@@ -1,0 +1,36 @@
+class Cfg: pass
+def f(a, b=2, /, c: int = 3, *args, d, e: str = "x", **kw) -> Cfg:
+    "doc"
+    return a
+def g(x: "Cfg", y: list, *, z=None): pass
+def h(): pass
+class A:
+    def m(self, q: float, r=1.5): return q
+    @classmethod
+    def make(cls, n: int = 4): return cls
+    @staticmethod
+    def st(u, v="s"): return u
+    def __init__(self, k: Cfg = None): self.k = k
+def outer(z):
+    def inner(p, q=(1, 2), *r): return z
+    return inner
+lam = lambda x, y=5, *a: x
+for fn in (f, g, h, A().m, A.m, A.make, A.st, outer(1), lam):
+    print(fn.__name__, fn.__defaults__, fn.__kwdefaults__)
+    print("  ", fn.__annotations__)
+    c = fn.__code__
+    print("  ", c.co_name, c.co_argcount, c.co_posonlyargcount, c.co_kwonlyargcount, c.co_varnames[:c.co_argcount + c.co_kwonlyargcount], c.co_flags & 12)
+print(A().m.__func__.__name__, A().m.__func__(A(), 3))
+print(f.__defaults__[0], f.__annotations__["return"] is Cfg, f.__annotations__["c"]("7"))
+names = f.__code__.co_varnames[:f.__code__.co_argcount]; print(names, dict(zip(names, (1, 2, 3))))
+def check(fn):
+    def w(*a):
+        for (n, t), v in zip(fn.__annotations__.items(), a):
+            if not isinstance(v, t): raise TypeError(f"{n} must be {t.__name__}")
+        return fn(*a)
+    return w
+@check
+def add(a: int, b: int): return a + b
+print(add(1, 2))
+try: add(1, "2")
+except TypeError as e: print(e)

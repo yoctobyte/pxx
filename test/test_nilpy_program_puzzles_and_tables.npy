@@ -1,0 +1,104 @@
+import random, sys, math, struct, hashlib, base64, zlib, binascii, decimal, fractions, statistics
+class Grid:
+    DIRS = [(0, 1), (1, 0), (0, -1), (-1, 0)]
+    def __init__(self, text):
+        self.cells = [list(r) for r in text.strip().splitlines()]
+        self.h, self.w = len(self.cells), len(self.cells[0])
+    def __getitem__(self, pos):
+        y, x = pos
+        return self.cells[y][x] if 0 <= y < self.h and 0 <= x < self.w else "#"
+    def find(self, ch):
+        return next(((y, x) for y, r in enumerate(self.cells) for x, c in enumerate(r) if c == ch), None)
+    def solve(self):
+        start, goal = self.find("S"), self.find("E")
+        seen, frontier, steps = {start}, [start], 0
+        while frontier:
+            nxt = []
+            for y, x in frontier:
+                if (y, x) == goal: return steps
+                for dy, dx in self.DIRS:
+                    q = (y + dy, x + dx)
+                    if self[q] != "#" and q not in seen:
+                        seen.add(q); nxt.append(q)
+            frontier = nxt
+            steps += 1
+        return -1
+print(Grid("""
+S.#.
+..#E
+#...
+""").solve(), Grid("S#E").solve())
+def life(cells, n):
+    for _ in range(n):
+        cnt = {}
+        for (x, y) in cells:
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    if dx or dy: cnt[x + dx, y + dy] = cnt.get((x + dx, y + dy), 0) + 1
+        cells = {c for c, k in cnt.items() if k == 3 or (k == 2 and c in cells)}
+    return cells
+print(sorted(life({(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)}, 4)))
+class Bank:
+    class Error(Exception):
+        def __init__(self, need, have):
+            super().__init__(f"need {need}, have {have}")
+            self.short = need - have
+    rate = decimal.Decimal("0.05")
+    def __init__(self, bal=0): self.bal = decimal.Decimal(bal)
+    def draw(self, n):
+        if n > self.bal: raise Bank.Error(n, self.bal)
+        self.bal -= n
+    def grow(self, years=1):
+        for _ in range(years): self.bal *= 1 + self.rate
+        return self.bal.quantize(decimal.Decimal("0.01"))
+b = Bank("100.10"); b.draw(50); print(b.bal, b.grow(3))
+try: b.draw(1000)
+except Bank.Error as e: print(e, e.short > 900)
+def qsort(a): return a if len(a) < 2 else qsort([x for x in a[1:] if x < a[0]]) + [a[0]] + qsort([x for x in a[1:] if x >= a[0]])
+random.seed(5); xs = [random.randint(0, 99) for _ in range(8)]; print(xs, qsort(xs) == sorted(xs), random.choice(xs), round(random.random(), 6))
+def perms(s): return [s] if len(s) < 2 else [c + p for i, c in enumerate(s) for p in perms(s[:i] + s[i + 1:])]
+print(perms("abc"))
+def queens(n, row=0, cols=(), out=None):
+    out = [] if out is None else out
+    if row == n: out.append(cols)
+    else:
+        for c in range(n):
+            if all(c != k and abs(c - k) != row - r for r, k in enumerate(cols)): queens(n, row + 1, cols + (c,), out)
+    return out
+print(len(queens(6)), queens(4))
+def collatz(n):
+    seq = [n]
+    while n != 1:
+        n = n // 2 if n % 2 == 0 else 3 * n + 1
+        seq.append(n)
+    return seq
+print(collatz(7), max(range(1, 30), key=lambda n: len(collatz(n))))
+def roman(n):
+    out = ""
+    for v, s in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v: out += s; n -= v
+    return out
+print([roman(x) for x in (4, 1994, 2026)])
+print(struct.pack("<HIb", 1, 2, -3), struct.unpack(">h", b"\xff\xfe"), hashlib.sha256(b"a").hexdigest()[:16], base64.b64encode(b"hello"), zlib.decompress(zlib.compress(b"x" * 100)) == b"x" * 100, hex(binascii.crc32(b"abc")))
+print(fractions.Fraction(3, 4) + fractions.Fraction("1/3"), statistics.mean([1, 2, 4]), statistics.stdev([1, 2, 4]), math.gcd(12, 18), math.comb(5, 2), math.isclose(0.1 + 0.2, 0.3), math.factorial(20) * 21)
+def caesar(s, k): return "".join(chr((ord(c) - 97 + k) % 26 + 97) if c.islower() else c for c in s)
+print(caesar("hello, world", 3), caesar(caesar("abc", 5), -5))
+def fmt(rows):
+    w = [max(len(str(r[i])) for r in rows) for i in range(len(rows[0]))]
+    return "\n".join(" | ".join(str(c).ljust(n) if isinstance(c, str) else str(c).rjust(n) for c, n in zip(r, w)) for r in rows)
+print(fmt([("name", "n"), ("apple", 10), ("fig", 2.5)]))
+b = bytearray(b"abc"); b[0] = 65; b += b"!"; b.extend([66, 67]); print(b, bytes(b[1:3]), b.hex(), int.from_bytes(b[:2], "big"), (1000).to_bytes(2, "little"))
+def compose(*fs):
+    def run(x):
+        for f in reversed(fs): x = f(x)
+        return x
+    return run
+print(compose(str, abs, lambda v: v - 10)(3), (lambda *a, **k: (a, k))(1, *[2], z=3, **{"y": 4}))
+total = 0
+for i in range(10):
+    if i % 2: continue
+    if i > 6: break
+    total += i
+else: total = -1
+print(total, 5 if total else 6, not total, total and "yes" or "no", 1 < total <= 12 != 3, ~total, total ^ 5, total >> 1, -total % 5)
+print(sys.maxsize, float("nan") != float("nan"), 1e300 * 1e10, 5 // 0.3, 7.0 % -3, 1 / 3, 1e16, 1e-5, 123456789012345678, 3.0, 2 ** 0.5, complex(1, 2) * 1j)

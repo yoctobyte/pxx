@@ -1,0 +1,110 @@
+import enum, dataclasses, json, string
+from dataclasses import dataclass, field
+from typing import Optional, List, Dict, Iterator
+class Tok(enum.Enum):
+    NUM = 1; OP = 2; NAME = 3; LP = 4; RP = 5; END = 6
+@dataclass(frozen=True)
+class Token:
+    kind: Tok
+    text: str
+    pos: int = 0
+def lex(src: str) -> Iterator[Token]:
+    i = 0
+    while i < len(src):
+        ch = src[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch.isdigit() or ch == ".":
+            j = i
+            while j < len(src) and (src[j].isdigit() or src[j] == "."):
+                j += 1
+            yield Token(Tok.NUM, src[i:j], i)
+            i = j
+        elif ch.isalpha():
+            j = i
+            while j < len(src) and src[j].isalnum(): j += 1
+            yield Token(Tok.NAME, src[i:j], i)
+            i = j
+        elif ch in "+-*/^=":
+            yield Token(Tok.OP, ch, i); i += 1
+        elif ch == "(": yield Token(Tok.LP, ch, i); i += 1
+        elif ch == ")": yield Token(Tok.RP, ch, i); i += 1
+        else:
+            raise SyntaxError(f"bad char {ch!r} at {i}")
+    yield Token(Tok.END, "", len(src))
+class Parser:
+    PREC = {"=": (1, "r"), "+": (2, "l"), "-": (2, "l"), "*": (3, "l"), "/": (3, "l"), "^": (4, "r")}
+    def __init__(self, src):
+        self.toks = list(lex(src))
+        self.i = 0
+    @property
+    def cur(self): return self.toks[self.i]
+    def eat(self, kind=None):
+        t = self.cur
+        if kind is not None and t.kind is not kind:
+            raise SyntaxError(f"expected {kind.name}, got {t.kind.name} at {t.pos}")
+        self.i += 1
+        return t
+    def atom(self):
+        t = self.eat()
+        if t.kind is Tok.NUM: return float(t.text) if "." in t.text else int(t.text)
+        if t.kind is Tok.NAME: return ("var", t.text)
+        if t.kind is Tok.LP:
+            e = self.expr(0)
+            self.eat(Tok.RP)
+            return e
+        if t.text == "-": return ("neg", self.expr(3))
+        raise SyntaxError(f"unexpected {t.text or 'end'!r}")
+    def expr(self, minp=0):
+        left = self.atom()
+        while self.cur.kind is Tok.OP and self.PREC[self.cur.text][0] > minp - (self.PREC[self.cur.text][1] == "r"):
+            op = self.eat().text
+            p, assoc = self.PREC[op]
+            left = (op, left, self.expr(p))
+        return left
+class Interp:
+    def __init__(self): self.env: Dict[str, float] = {}
+    def run(self, src):
+        p = Parser(src)
+        e = p.expr()
+        p.eat(Tok.END)
+        return self.ev(e)
+    def ev(self, e):
+        if not isinstance(e, tuple): return e
+        op, *args = e
+        if op == "var":
+            try: return self.env[args[0]]
+            except KeyError: raise NameError(args[0]) from None
+        if op == "neg": return -self.ev(args[0])
+        if op == "=":
+            self.env[args[0][1]] = v = self.ev(args[1])
+            return v
+        l, r = map(self.ev, args)
+        return {"+": lambda: l + r, "-": lambda: l - r, "*": lambda: l * r, "/": lambda: l / r, "^": lambda: l ** r}[op]()
+it = Interp()
+for s in ["1 + 2 * 3", "x = 2 ^ 3 ^ 2", "x / 4 - -1", "(1.5 + 2) * 2", "y + 1", "3 $ 4", "(1", "1 / 0", "a = b = 7", "a*b"]:
+    try:
+        print(s, "=>", it.run(s))
+    except (SyntaxError, NameError, ZeroDivisionError) as ex:
+        print(s, "!!", type(ex).__name__, ex)
+print(it.env)
+@dataclass(order=True)
+class Item:
+    prio: int
+    name: str = field(compare=False)
+    tags: List[str] = field(default_factory=list, compare=False)
+    parent: Optional["Item"] = field(default=None, repr=False, compare=False)
+    def __post_init__(self): self.name = self.name.title()
+xs = [Item(3, "c"), Item(1, "a", ["x"]), Item(2, "b")]
+xs[0].tags.append("t")
+print(sorted(xs), min(xs).name, xs[1].tags is xs[2].tags)
+print(dataclasses.asdict(xs[0]), dataclasses.replace(xs[2], prio=9))
+t = Token(Tok.NUM, "1")
+try: t.pos = 5
+except dataclasses.FrozenInstanceError as e: print("frozen:", e)
+print(json.dumps({"k": [1, 2.5, None, True], "s": "é\n"}, indent=1, sort_keys=True), json.loads('{"a": [1, {"b": null}]}'))
+class Color(enum.IntFlag):
+    R = enum.auto(); G = enum.auto(); B = enum.auto()
+print(Color.R | Color.B, (Color.R | Color.B) & Color.B == Color.B, Color(3), [c.name for c in Color], Tok["OP"], Tok(3).name)
+print(string.Template("$a and ${b}").substitute(a=1, b="two"), "a-b_c".translate(str.maketrans("-_", "  ")))

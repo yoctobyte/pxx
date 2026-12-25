@@ -8673,6 +8673,7 @@ function pytype_look(const x: Variant): Variant; forward;
 function PyCallableName(const v: Variant): AnsiString; forward;
 function PyCallableDoc(const v: Variant): Variant; forward;
 
+function PyFnSigRec(const v: Variant): Pointer; forward;
 function PyFnKey(const v: Variant): Pointer;
 { What the attributes of a function value are kept under: the code of a def, the
   object of a closure. nil for anything else. }
@@ -8681,7 +8682,11 @@ begin
   Result := nil;
   p := PPyVarRec(@v);
   if p^.VType = 8 then Result := PPyBoundRec(NativeInt(p^.Payload))^.Code
-  else if p^.VType in [9, 10, 12] then Result := Pointer(NativeInt(p^.Payload));
+  else if p^.VType in [9, 10, 12] then Result := Pointer(NativeInt(p^.Payload))
+  else if (p^.VType = 7) and (p^.Payload <> 0) and pybuiltinmeth_is(Pointer(NativeInt(p^.Payload))) then
+    { a method read off its class }
+    if TPyBuiltinMethod(Pointer(NativeInt(p^.Payload))).FMeth <> nil then
+      Result := PMethInfo(TPyBuiltinMethod(Pointer(NativeInt(p^.Payload))).FMeth)^.Code;
 end;
 
 function pyisinst_named(const v: Variant; const nm: AnsiString): Boolean;
@@ -8696,9 +8701,270 @@ begin
   else if (nm = 'defaultdict') and (o is TPyDict) then Result := TPyDict(o).FHasFactory;
 end;
 
+function PyFnRecv(const v: Variant): Pointer;
+{ The object (or class) a method value is bound to; nil for a plain function. }
+var code, recv: Pointer;
+begin
+  Result := nil;
+  if (pyvartag(v) = 8) and PyCallableParts(v, code, recv) then Result := recv;
+end;
+
+function PyFnTakesRecv(const v: Variant; const first: AnsiString): Boolean;
+{ Is the parameter `first` given already? A staticmethod's is not, and the class
+  it came from does not say which of the two it is: the name has to. }
+var recv: Pointer;
+begin
+  recv := PyFnRecv(v);
+  Result := (recv <> nil) and (PXXObjIsInstance(recv) or (first = 'cls') or (first = 'klass'));
+end;
+
+function PyAnnValue(const t: AnsiString): Variant;
+{ What the text of an annotation stands for: a built-in type, a class of the
+  program, None; the text itself for the rest. }
+const N: array[0..12] of AnsiString = ('str', 'int', 'float', 'bool', 'bytes', 'list', 'dict', 'set',
+  'tuple', 'bytearray', 'frozenset', 'object', 'complex');
+      C: array[0..12] of Int64 = (PYBT_STR, PYBT_INT, PYBT_FLOAT, PYBT_BOOL, PYBT_BYTES, PYBT_LIST, PYBT_DICT, PYBT_SET,
+  PYBT_TUPLE, PYBT_BYTEARRAY, PYBT_FROZENSET, PYBT_OBJECT, PYBT_COMPLEX);
+var i: Integer; v: Variant;
+begin
+  if (Length(t) > 1) and (t[1] = '''') then
+  begin
+    Result := Copy(t, 2, Length(t) - 2);
+    Exit;
+  end;
+  Result := t;
+  if t = 'None' then begin Result := pynone; Exit; end;
+  for i := 0 to 12 do
+    if t = N[i] then begin Result := pybtype_make(C[i]); Exit; end;
+  if PySubclassSeen <> nil then
+    for i := 0 to PySubclassSeen.count - 1 do
+    begin
+      v := PySubclassSeen.at(i);
+      if PClassRTTI(pyvarobj(v))^.NamePtr^ = t then begin Result := v; Exit; end;
+    end;
+end;
+
+function PyFnSigRec(const v: Variant): Pointer;
+var mi: PMethInfo;
+begin
+  Result := nil;
+  if PPyVarRec(@v)^.Payload = 0 then Exit;
+  if (pyvartag(v) = 7) and (PyFnKey(v) <> nil) then
+  begin
+    mi := PMethInfo(TPyBuiltinMethod(pyvarobj(v)).FMeth);
+    if ((mi^.Flags and 2) <> 0) and (mi^.ParamKinds <> nil) then
+      Result := Pointer(NativeInt(PInt64(NativeInt(mi^.ParamKinds) + 2 * mi^.Arity * 8)^));
+    Exit;
+  end;
+  if pyvartag(v) = 8 then Result := pybound_sig(v)
+  else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
+    Result := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+end;
+
+function PyFnParams(const v: Variant; all: Boolean): TPyList;
+{ The parameters of a function value, a tuple for each: kind (`p`ositional only,
+  pl`a`in, *arg`s`, `k`eyword only, **k`w`), name, annotation as text, has it a
+  default, the default; `r` stands for what it returns. nil when unknown. }
+var sr: PPySigRec; h, nm, ln, dt: AnsiString; i, k, s, n: Integer; row: TPyList; dv: Variant; dp: PPyVarRec;
+
+  procedure AddRow(kind: Char; const pname: AnsiString; ann: AnsiString);
+  var q: Integer;
+  begin
+    row := TPyList.Create;
+    row.FKind := PYSEQ_TUPLE;
+    nm := kind;
+    row.append(nm);
+    row.append(pname);
+    row.append(ann);
+    dv := pynone;
+    k := 0;
+    if (kind in ['p', 'a', 'k']) and (sr^.Dflts <> nil) and (sr^.Names <> nil) then
+      for q := 0 to sr^.TotN - 1 do
+        if AnsiString(PChar(PPointer(NativeInt(sr^.Names) + q * 8)^)) = pname then
+        begin
+          dp := PPyVarRec(NativeInt(sr^.Dflts) + q * 16);
+          if dp^.VType <> -1 then
+          begin
+            k := 1;
+            dv := PVariant(dp)^;
+          end;
+        end;
+    if (k = 0) and (dt <> '') then
+    begin
+      { a lambda's default, as written }
+      k := 1;
+      if dt = 'None' then dv := pynone
+      else if (dt = 'True') or (dt = 'False') then dv := dt = 'True'
+      else if (Length(dt) > 1) and (dt[1] = '''') then dv := Copy(dt, 2, Length(dt) - 2)
+      else if (dt[1] in ['0'..'9']) or ((dt[1] = '-') and (Length(dt) > 1) and (dt[2] in ['0'..'9'])) then
+        dv := pyint_v(dt)
+      else if (dt[1] = '#') or (Copy(dt, 1, 2) = '-#') then
+      begin
+        dv := 0.0;
+        PPyVarRec(@dv)^.Payload := pyvar_to_int(pyint_v(Copy(dt, Pos('#', dt) + 1, Length(dt))));
+        if dt[1] = '-' then dv := -pyvar_to_float(dv);
+      end
+      else dv := dt;
+    end;
+    row.append(k = 1);
+    row.append(dv);
+    Result.append(TObject(row));
+    PXXObjRelease(Pointer(row));
+  end;
+
+begin
+  Result := nil;
+  sr := PPySigRec(PyFnSigRec(v));
+  if sr = nil then Exit;
+  if (sr^.Star and 1024) = 0 then
+  begin
+    if (sr^.TotN > 0) and (sr^.Names = nil) then Exit;
+    Result := TPyList.Create;
+    for i := 0 to sr^.TotN - 1 do
+      AddRow('a', AnsiString(PChar(PPointer(NativeInt(sr^.Names) + i * 8)^)), '');
+    if (sr^.Star and 255) <> 0 then AddRow('s', 'args', '');
+    if ((sr^.Star shr 16) and 255) <> 0 then AddRow('w', 'kwargs', '');
+    Exit;
+  end;
+  Result := TPyList.Create;
+  h := AnsiString(PChar(PPointer(NativeInt(sr^.Names) + (sr^.TotN + 2) * 8)^));
+  dt := '';
+  s := 1;
+  n := 0;
+  for i := 1 to Length(h) do
+    if h[i] = #10 then
+    begin
+      ln := Copy(h, s, i - s);
+      s := i + 1;
+      k := Pos(#9, ln);
+      { a bound method has its first one already }
+      nm := Copy(ln, k + 1, Length(ln));
+      dt := '';
+      if Pos(#9, nm) > 0 then
+      begin
+        dt := Copy(nm, Pos(#9, nm) + 1, Length(nm));
+        nm := Copy(nm, 1, Pos(#9, nm) - 1);
+      end;
+      if all or (n > 0) or not PyFnTakesRecv(v, Copy(ln, 2, k - 2)) then
+        AddRow(ln[1], Copy(ln, 2, k - 2), nm);
+      Inc(n);
+    end;
+end;
+
+type
+  { f.__code__ }
+  TPyCode = class
+    co_name, co_qualname, co_filename: AnsiString;
+    co_argcount, co_posonlyargcount, co_kwonlyargcount, co_nlocals, co_flags, co_firstlineno: Int64;
+    co_varnames: TPyList;
+  end;
+
+function PyClsAnnotations(const c: Variant): Variant;
+{ What the body of class c itself annotates (PyOwnAnnotations). }
+var d: TPyDict; h, ln: AnsiString; i, s, k: Integer; found: Boolean; av: Variant;
+begin
+  d := TPyDict.Create;
+  Result := TObject(d);
+  av := PyClsAttrRefGet(c, '_pxx_ann_' + PyClsRefName(c), found);
+  if found then
+  begin
+    h := pystr_of(av);
+    s := 1;
+    for i := 1 to Length(h) do
+      if h[i] = #10 then
+      begin
+        ln := Copy(h, s, i - s);
+        s := i + 1;
+        k := Pos(#9, ln);
+        d.store(Copy(ln, 1, k - 1), PyAnnValue(Copy(ln, k + 1, Length(ln))));
+      end;
+  end;
+  PXXObjRelease(Pointer(d));
+end;
+
+function PyFnSigAttr(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
+var ps, row, t: TPyList; d: TPyDict; i: Integer; kd: AnsiString; c: TPyCode; stars: TPyList;
+begin
+  Result := pynone;
+  ps := PyFnParams(v, name = '__code__');
+  found := ps <> nil;
+  if not found then Exit;
+  if name = '__pxxsig__' then
+  begin
+    Result := TObject(ps);
+    PXXObjRelease(Pointer(ps));
+    Exit;
+  end;
+  if name = '__code__' then
+  begin
+    c := TPyCode.Create;
+    c.co_name := PyCallableName(v);
+    c.co_qualname := c.co_name;
+    c.co_filename := '';
+    c.co_varnames := TPyList.Create;
+    c.co_varnames.FKind := PYSEQ_TUPLE;
+    stars := TPyList.Create;
+    c.co_flags := 3;
+    for i := 0 to ps.count - 1 do
+    begin
+      row := TPyList(pyvarobj(ps.at(i)));
+      kd := pystr_of(row.at(0));
+      case kd[1] of
+        'p': begin Inc(c.co_posonlyargcount); Inc(c.co_argcount); end;
+        'a': Inc(c.co_argcount);
+        'k': Inc(c.co_kwonlyargcount);
+        's': c.co_flags := c.co_flags or 4;
+        'w': c.co_flags := c.co_flags or 8;
+        'g': c.co_flags := c.co_flags or 32;
+      end;
+      if kd[1] in ['s', 'w'] then stars.append(row.at(1))
+      else if (kd <> 'r') and (kd <> 'g') then c.co_varnames.append(row.at(1));
+    end;
+    for i := 0 to stars.count - 1 do c.co_varnames.append(stars.at(i));
+    c.co_nlocals := c.co_varnames.count;
+    PXXObjRelease(Pointer(stars));
+    Result := TObject(c);
+    PXXObjRelease(Pointer(c));
+  end
+  else if name = '__defaults__' then
+  begin
+    t := TPyList.Create;
+    t.FKind := PYSEQ_TUPLE;
+    for i := 0 to ps.count - 1 do
+    begin
+      row := TPyList(pyvarobj(ps.at(i)));
+      kd := pystr_of(row.at(0));
+      if (kd <> 'k') and pyvar_to_bool(row.at(3)) then t.append(row.at(4));
+    end;
+    if t.count > 0 then Result := TObject(t);
+    PXXObjRelease(Pointer(t));
+  end
+  else
+  begin
+    d := TPyDict.Create;
+    for i := 0 to ps.count - 1 do
+    begin
+      row := TPyList(pyvarobj(ps.at(i)));
+      kd := pystr_of(row.at(0));
+      if name = '__kwdefaults__' then
+      begin
+        if (kd = 'k') and pyvar_to_bool(row.at(3)) then d.store(row.at(1), row.at(4));
+      end
+      else if pystr_of(row.at(2)) <> '' then
+      begin
+        if kd = 'r' then d.store('return', PyAnnValue(pystr_of(row.at(2))))
+        else d.store(row.at(1), PyAnnValue(pystr_of(row.at(2))));
+      end;
+    end;
+    if (d.count > 0) or (name = '__annotations__') then Result := TObject(d);
+    PXXObjRelease(Pointer(d));
+  end;
+  PXXObjRelease(Pointer(ps));
+end;
+
 function PyFnAttrGet(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
 { An attribute of a function value: one that was stored, else what a def has. }
-var key, code, recv: Pointer;
+var key, code, recv: Pointer; cv, dv: Variant;
 begin
   Result := pynone;
   found := False;
@@ -8719,6 +8985,21 @@ begin
     if found then Result := TObject(recv);
   end
   else if name = '__dict__' then Result := PyDynAttrsNew(key)
+  else if (name = '__defaults__') or (name = '__kwdefaults__') or (name = '__annotations__') or
+          (name = '__code__') or (name = '__pxxsig__') then Result := PyFnSigAttr(v, name, found)
+  else if name = '__func__' then
+  begin
+    recv := PyFnRecv(v);
+    found := (recv <> nil) and PXXObjIsInstance(recv);
+    if found then
+    begin
+      { the method as read off the class }
+      PPyVarRec(@cv)^.VType := 11;
+      PPyVarRec(@cv)^.Payload := Int64(NativeInt(GetInstanceRTTI(recv)));
+      dv := pydynattr_look(cv, PyCallableName(v));
+      Result := dv;
+    end;
+  end
   else found := False;
 end;
 
@@ -8854,6 +9135,7 @@ begin
       Exit;
     end;
     if name = '__doc__' then begin Result := pynone; Exit; end;
+    if name = '__annotations__' then begin Result := PyClsAnnotations(v); Exit; end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
   end;
@@ -8879,7 +9161,7 @@ begin
       + ''' has no attribute ''' + name + '''');
   end;
   { a FUNCTION value's name, from its signature record }
-  if tg in [8, 9, 10, 12] then
+  if (tg in [8, 9, 10, 12]) or ((tg = 7) and (PyFnKey(v) <> nil)) then
   begin
     Result := PyFnAttrGet(v, name, declFound);
     if declFound then Exit;
@@ -35089,9 +35371,7 @@ begin
     Result := PMethInfo(PPyBoundRec(pybound_recv(v))^.Code)^.NamePtr^;
     Exit;
   end;
-  if pyvartag(v) = 8 then sig := pybound_sig(v)
-  else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
-    sig := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  sig := PyFnSigRec(v);
   if sig = nil then Exit;
   sr := PPySigRec(sig);
   { PYSIG_STAR_HASFNAME (256): the names array has one more pointer, the
@@ -35113,9 +35393,7 @@ begin
   Result := pynone;
   sig := nil;
   if PPyVarRec(@v)^.Payload = 0 then Exit;
-  if pyvartag(v) = 8 then sig := pybound_sig(v)
-  else if (pyvartag(v) = 10) and (PyBoundFnSigHook <> nil) then
-    sig := PyBoundFnSigHook(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+  sig := PyFnSigRec(v);
   if sig = nil then Exit;
   sr := PPySigRec(sig);
   if ((sr^.Star and 512) = 0) or (sr^.Names = nil) then Exit;

@@ -1,0 +1,36 @@
+(a, b=2, /, c: int = 3, *args, d, e: str = 'x', **kw) -> __main__.Cfg (x: 'Cfg', *, y=(1,)) (n) (q, w=1)
+(cfg: __main__.Cfg, n: int = 3)
+(x, *, fast=False) -> bool
+(self, x, *, fast=False) -> bool
+(k='z')
+(a, b=None)
+(z: float)
+a POSITIONAL_ONLY - - a
+b POSITIONAL_ONLY 2 - b=2
+c POSITIONAL_OR_KEYWORD 3 <class 'int'> c: int = 3
+args VAR_POSITIONAL - - *args
+d KEYWORD_ONLY - - d
+e KEYWORD_ONLY x <class 'str'> e: str = 'x'
+kw VAR_KEYWORD - - **kw
+<Signature (x: 'Cfg', *, y=(1,))> True True
+{'a': 1, 'b': 5, 'c': 7, 'args': (8, 9), 'd': 4, 'kw': {'zz': 1}} (1, 5, 7, 8, 9) {'d': 4, 'zz': 1}
+{'x': 3, 'y': (1,)} <BoundArguments (x=3, y=(1,))>
+missing a required argument: 'x'
+too many positional arguments
+got an unexpected keyword argument 'q'
+multiple values for argument 'x'
+True False True True False True True True True False False
+['__call__', '__init__', 'helper', 'run'] ['__call__', '__init__', 'make', 'run']
+['cfg', 'kind', 'n']
+'A service.\n\nIndented.' Run it. None 'a\nb\n  c'
+FullArgSpec(args=['a', 'b', 'c'], varargs='args', varkw='kw', defaults=(2, 3), kwonlyargs=['d', 'e'], kwonlydefaults={'e': 'x'}, annotations={'return': <class '__main__.Cfg'>, 'c': <class 'int'>, 'e': <class 'str'>})
+['self', 'x']
+['Service', 'object']
+(a, b=2, /, c: int = 3, *args, d, e: str = 'x', **kw) -> __main__.Cfg True
+(b=2, /, c: int = 3, *args, d=5, e: str = 'x', **kw) -> __main__.Cfg (x: 'Cfg', *, y=3)
+3 True
+(a, /, *, b: int = 1) -> str
+wrong parameter order: keyword-only parameter before positional-only parameter
+no source
+True False VAR_KEYWORD () -> __main__.Cfg
+5 is not a callable object

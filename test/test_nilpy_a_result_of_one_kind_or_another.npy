@@ -1,0 +1,47 @@
+def a(n):
+    r = 0
+    if n: r = 1.5
+    return r
+def b(n):
+    r = 7
+    if n: r = "s"
+    return r
+def c(n):
+    r = "s"
+    if n: r = 7
+    return r
+def d(n):
+    r = []
+    if n: r = {"a": 1}
+    return r
+def e(n):
+    r = False
+    if n: r = 3
+    return r
+def f(n):
+    r = 1
+    r = [1]
+    return r
+def g(n, xs=(1, "x")):
+    r = []
+    if n: r = xs[0]
+    return r
+def h(n):
+    r = None
+    if n: r = 4
+    return r
+def k(n):
+    for i in range(3):
+        r = [i]
+        if i == n: r = i
+        if i == 1: return r
+class A:
+    def m(self, n):
+        x = ""
+        for i in range(n):
+            if i == 2: x = (i, x)
+            else: x = x + "a" if isinstance(x, str) else x
+        return x
+for fn in (a, b, c, d, e, f, g, h, k):
+    print(fn(0), fn(1), type(fn(0)).__name__, type(fn(1)).__name__)
+print(a(0), b(0), c(1), d(0), d(1)["a"], e(1), f(0)[0], g(1) + 1, h(0), A().m(1), A().m(4))

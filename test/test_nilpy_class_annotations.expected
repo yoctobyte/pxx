@@ -1,0 +1,7 @@
+Base {'x': <class 'int'>, 'y': <class 'str'>, 'z': 'Base'}
+D {'w': <class 'float'>}
+E {}
+P {'a': <class 'int'>, 'b': <class 'str'>}
+a 1.5 doc P(a=1, b='s') ['m', 'w', 'y', 'z'] []
+True
+a: want int

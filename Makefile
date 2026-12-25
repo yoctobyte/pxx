@@ -4241,7 +4241,7 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_sitedret26 | diff -u test/test_nilpy_a_site_typed_parameter_keeps_its_type_in_the_return.expected -
 	./$(COMPILER) test/test_nilpy_a_field_bound_in_its_class_family_is_a_class_site.npy $(TESTTMP)/test_nilpy_famsites26
 	$(TESTTMP)/test_nilpy_famsites26 | diff -u test/test_nilpy_a_field_bound_in_its_class_family_is_a_class_site.expected -
-	tools/expect_same.sh test_nilpy_famsites_census "$$(PXXDBG=n.psites ./$(COMPILER) test/test_nilpy_a_field_bound_in_its_class_family_is_a_class_site.npy $(TESTTMP)/test_nilpy_famsites26 2>&1 | grep -E '^PXXDBG n.psites [A-Za-z_0-9]+[.][a-z_0-9]+ ' | grep -v 'sites=0 gaveup=0' | LC_ALL=C sort -u | tr '\n' ' ')" "$$(printf 'PXXDBG n.psites B.w mode=0 sites=1 gaveup=0 tk=13 PXXDBG n.psites D.w mode=0 sites=1 gaveup=0 tk=13 PXXDBG n.psites V.x mode=0 sites=11 gaveup=0 tk=19 PXXDBG n.psites V.y mode=0 sites=11 gaveup=0 tk=19 PXXDBG n.psites W.k mode=0 sites=2 gaveup=0 tk=19 PXXDBG n.psites attr.a mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites dot.o mode=1 sites=5 gaveup=1 tk=0 PXXDBG n.psites inv.v mode=1 sites=1 gaveup=0 tk=6 cls=V PXXDBG n.psites mix.m mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites norm2.w mode=1 sites=1 gaveup=0 tk=6 cls=V PXXDBG n.psites rot.v mode=1 sites=2 gaveup=0 tk=6 cls=V PXXDBG n.psites scale.s mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites twice.t mode=1 sites=1 gaveup=1 tk=0 ')"
+	tools/expect_same.sh test_nilpy_famsites_census "$$(PXXDBG=n.psites ./$(COMPILER) test/test_nilpy_a_field_bound_in_its_class_family_is_a_class_site.npy $(TESTTMP)/test_nilpy_famsites26 2>&1 | grep -E '^PXXDBG n.psites [A-Za-z_0-9]+[.][a-z_0-9]+ ' | grep -v 'sites=0 gaveup=0' | LC_ALL=C sort -u | tr '\n' ' ')" "$$(printf 'PXXDBG n.psites B.w mode=0 sites=2 gaveup=0 tk=13 PXXDBG n.psites D.w mode=0 sites=1 gaveup=0 tk=13 PXXDBG n.psites V.x mode=0 sites=11 gaveup=0 tk=19 PXXDBG n.psites V.y mode=0 sites=11 gaveup=0 tk=19 PXXDBG n.psites W.k mode=0 sites=2 gaveup=0 tk=19 PXXDBG n.psites attr.a mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites dot.o mode=1 sites=5 gaveup=1 tk=0 PXXDBG n.psites inv.v mode=1 sites=1 gaveup=0 tk=6 cls=V PXXDBG n.psites mix.m mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites norm2.w mode=1 sites=1 gaveup=0 tk=6 cls=V PXXDBG n.psites rot.v mode=1 sites=2 gaveup=0 tk=6 cls=V PXXDBG n.psites scale.s mode=1 sites=1 gaveup=1 tk=0 PXXDBG n.psites twice.t mode=1 sites=1 gaveup=1 tk=0 ')"
 	@# `return (a + b).x` was typed by the PRIMARY (class V) instead of by the
 	@# selector (a double), so the Result store retained 3.0 as an object pointer
 	@# and dereferenced it: SIGSEGV, no output. `c = a + b; return c.x` was fine.
@@ -6960,6 +6960,32 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n65_8 | diff -u test/test_nilpy_pickled_functions.expected -
 	./$(COMPILER) test/test_nilpy_unicodedata_in_full.npy $(TESTTMP)/test_nilpy_n65_9
 	$(TESTTMP)/test_nilpy_n65_9 | diff -u test/test_nilpy_unicodedata_in_full.expected -
+	./$(COMPILER) test/test_nilpy_a_class_attribute_only_of_its_class.npy $(TESTTMP)/test_nilpy_n66_0
+	$(TESTTMP)/test_nilpy_n66_0 | diff -u test/test_nilpy_a_class_attribute_only_of_its_class.expected -
+	./$(COMPILER) test/test_nilpy_a_result_of_one_kind_or_another.npy $(TESTTMP)/test_nilpy_n66_1
+	$(TESTTMP)/test_nilpy_n66_1 | diff -u test/test_nilpy_a_result_of_one_kind_or_another.expected -
+	./$(COMPILER) test/test_nilpy_base_methods_called_with_other_types.npy $(TESTTMP)/test_nilpy_n66_2
+	$(TESTTMP)/test_nilpy_n66_2 | diff -u test/test_nilpy_base_methods_called_with_other_types.expected -
+	./$(COMPILER) test/test_nilpy_binascii_in_full.npy $(TESTTMP)/test_nilpy_n66_3
+	$(TESTTMP)/test_nilpy_n66_3 | diff -u test/test_nilpy_binascii_in_full.expected -
+	./$(COMPILER) test/test_nilpy_class_annotations.npy $(TESTTMP)/test_nilpy_n66_4
+	$(TESTTMP)/test_nilpy_n66_4 | diff -u test/test_nilpy_class_annotations.expected -
+	./$(COMPILER) test/test_nilpy_function_attributes_in_full.npy $(TESTTMP)/test_nilpy_n66_5
+	$(TESTTMP)/test_nilpy_n66_5 | diff -u test/test_nilpy_function_attributes_in_full.expected -
+	./$(COMPILER) test/test_nilpy_inspect_in_full.npy $(TESTTMP)/test_nilpy_n66_6
+	$(TESTTMP)/test_nilpy_n66_6 | diff -u test/test_nilpy_inspect_in_full.expected -
+	./$(COMPILER) test/test_nilpy_methods_read_off_a_class.npy $(TESTTMP)/test_nilpy_n66_7
+	$(TESTTMP)/test_nilpy_n66_7 | diff -u test/test_nilpy_methods_read_off_a_class.expected -
+	./$(COMPILER) test/test_nilpy_program_events_descriptors_matching.npy $(TESTTMP)/test_nilpy_n66_8
+	$(TESTTMP)/test_nilpy_n66_8 | diff -u test/test_nilpy_program_events_descriptors_matching.expected -
+	./$(COMPILER) test/test_nilpy_program_lexer_parser_interpreter.npy $(TESTTMP)/test_nilpy_n66_9
+	$(TESTTMP)/test_nilpy_n66_9 | diff -u test/test_nilpy_program_lexer_parser_interpreter.expected -
+	./$(COMPILER) test/test_nilpy_program_puzzles_and_tables.npy $(TESTTMP)/test_nilpy_n66_10
+	$(TESTTMP)/test_nilpy_n66_10 | diff -u test/test_nilpy_program_puzzles_and_tables.expected -
+	./$(COMPILER) test/test_nilpy_quoted_printable_round_trips.npy $(TESTTMP)/test_nilpy_n66_11
+	$(TESTTMP)/test_nilpy_n66_11 | diff -u test/test_nilpy_quoted_printable_round_trips.expected -
+	./$(COMPILER) test/test_nilpy_an_annotation_with_a_default_is_no_assignment.npy $(TESTTMP)/test_nilpy_n66b_0
+	$(TESTTMP)/test_nilpy_n66b_0 | diff -u test/test_nilpy_an_annotation_with_a_default_is_no_assignment.expected -
 	# codecs is Python source now and needs a compiler newer than the pin: these
 	# two stood under lib-test.
 	./$(COMPILER) test/lib_codecs.npy $(TESTTMP)/lib_codecs

@@ -1,0 +1,32 @@
+f (2, 3) {'e': 'x'}
+   {'c': <class 'int'>, 'e': <class 'str'>, 'return': <class '__main__.Cfg'>}
+   f 3 2 2 ('a', 'b', 'c', 'd', 'e') 12
+g None {'z': None}
+   {'x': 'Cfg', 'y': <class 'list'>}
+   g 2 0 1 ('x', 'y', 'z') 0
+h None None
+   {}
+   h 0 0 0 () 0
+m (1.5,) None
+   {'q': <class 'float'>}
+   m 3 0 0 ('self', 'q', 'r') 0
+m (1.5,) None
+   {'q': <class 'float'>}
+   m 3 0 0 ('self', 'q', 'r') 0
+make (4,) None
+   {'n': <class 'int'>}
+   make 2 0 0 ('cls', 'n') 0
+st ('s',) None
+   {}
+   st 2 0 0 ('u', 'v') 0
+inner ((1, 2),) None
+   {}
+   inner 2 0 0 ('p', 'q') 4
+<lambda> (5,) None
+   {}
+   <lambda> 2 0 0 ('x', 'y') 4
+m 3
+2 True 7
+('a', 'b', 'c') {'a': 1, 'b': 2, 'c': 3}
+3
+b must be int

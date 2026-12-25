@@ -665,6 +665,53 @@ begin
 end;
 {$endif}
 
+function PyProgramReadsHdr: Boolean;
+{ ...and for the parameters of a def: `.__annotations__` and its like. }
+{$ifdef PXX_NO_NILPY}
+begin
+  Result := False;
+end;
+{$else}
+var rIdx, lo, hi, j: Integer; nm: AnsiString;
+begin
+  if PyHdrTxWant < 0 then
+  begin
+    PyHdrTxWant := 0;
+    rIdx := 0;
+    while PyPyRangeAt(rIdx, lo, hi) do
+    begin
+      Inc(rIdx);
+      for j := lo + 1 to hi - 1 do
+        if (((Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkDot)) or (Tokens[j].Kind = tkString)) and
+           (Tokens[j].SLen >= 8) and (Tokens[j].SLen <= 15) and (TokChars[Tokens[j].SOffset] = '_') then
+        begin
+          nm := GetTokenStr(j);
+          if (nm = '__annotations__') or (nm = '__defaults__') or (nm = '__kwdefaults__') or
+             (nm = '__code__') or (nm = '__pxxsig__') then PyHdrTxWant := 1;
+        end;
+    end;
+  end;
+  Result := PyHdrTxWant = 1;
+end;
+{$endif}
+
+function PyHdrIndex(pi: Integer): Integer;
+{ The header of proc pi, or of the def a `$pycallwrap_<n>` stands for; -1. }
+var k, n: Integer; nm: AnsiString;
+begin
+  nm := Procs[pi].Name;
+  if (Copy(nm, 1, 12) = '$pycallwrap_') or (Copy(nm, 1, 9) = '$pygenmk_') then
+  begin
+    n := 0;
+    for k := 10 to Length(nm) do
+      if (nm[k] >= '0') and (nm[k] <= '9') then n := n * 10 + Ord(nm[k]) - Ord('0');
+    if (n >= 0) and (n < ProcCount) then pi := n;
+  end;
+  Result := -1;
+  for k := 0 to PyHdrTxN - 1 do
+    if PyHdrTxProc[k] = pi then Result := k;
+end;
+
 function PyDocIndex(pi: Integer): Integer;
 { The docstring of proc pi, or of the def a `$pycallwrap_<n>` stands for; -1. }
 var k, n: Integer; nm: AnsiString;
@@ -685,7 +732,7 @@ end;
 procedure EmitPySignatures;
 var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
-    wantDoc: Boolean; docAt: Integer;
+    wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer;
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
     starWord: Int64;
     kwWord: Int64;       { the `**kwargs` slot, PYSIG_STAR_KWSHIFT-shifted; 0 = none }
@@ -704,7 +751,8 @@ begin
     Pascal, so the test has to be here. }
   if not isNilPy then Exit;
   wantDoc := (PyDocN > 0) and PyProgramReadsDoc;
-  wantFName := PyProgramReadsFuncName or wantDoc;
+  wantHdr := (PyHdrTxN > 0) and PyProgramReadsHdr;
+  wantFName := PyProgramReadsFuncName or wantDoc or wantHdr;
   for pi := 0 to ProcCount - 1 do
     if (not wantFName) and (Copy(Procs[pi].Name, 1, 6) = '$pylam') then
       wantFName := Copy(PyProcDisplayName(pi), 1, 1) = #1;
@@ -914,10 +962,13 @@ begin
       before they existed. }
     docAt := -1;
     if wantDoc then docAt := PyDocIndex(pi);
+    hdrAt := -1;
+    if wantHdr then hdrAt := PyHdrIndex(pi);
     if nUser > 0 then
     begin
       namesOff := DataLen;
-      if docAt >= 0 then DataPutZeros((nUser + 2) * 8)
+      if hdrAt >= 0 then DataPutZeros((nUser + 3) * 8)
+      else if docAt >= 0 then DataPutZeros((nUser + 2) * 8)
       else if wantFName then DataPutZeros((nUser + 1) * 8)   { + the def's own name }
       else DataPutZeros(nUser * 8);
       AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
@@ -937,7 +988,8 @@ begin
       begin
         namesOff := DataLen;
         DataPutZeros(8);
-        if docAt >= 0 then DataPutZeros(8);
+        if hdrAt >= 0 then DataPutZeros(16)
+        else if docAt >= 0 then DataPutZeros(8);
         AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       end;
       AddDataPtrFix(namesOff + nUser * 8, DataLen);
@@ -948,6 +1000,12 @@ begin
         AddDataPtrFix(namesOff + (nUser + 1) * 8, DataLen);
         DataPutZ(PyDocOf(docAt));
         starWord := starWord or PYSIG_STAR_HASDOC;
+      end;
+      if hdrAt >= 0 then
+      begin
+        AddDataPtrFix(namesOff + (nUser + 2) * 8, DataLen);
+        DataPutZ(PyHdrTx[hdrAt]);
+        starWord := starWord or PYSIG_STAR_HASHDR;
       end;
       PatchDataU64(ProcSigOff[pi] + PYSIG_OFF_STAR, starWord);
     end;

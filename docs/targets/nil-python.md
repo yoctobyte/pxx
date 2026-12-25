@@ -318,6 +318,10 @@ The shims in pin v451, each checked with a one-line `import` on 2026-09-29:
   files for writing. Every `multiprocessing` process is a `fork()` of the running
   program, whichever start method is asked for, and `ThreadPool` uses processes too.
   `unicodedata.name()` and `lookup()` know only the names that follow a rule.
+- **`inspect`:** signatures (with defaults, annotations and `bind`), members,
+  documentation and the `is..` tests. There is no source text or frame at run time:
+  `getsource` raises `OSError` and `currentframe` answers `None`. An annotation that is
+  not a class or a built-in type, such as `list[int]`, is its text.
 
 Some of these have entries with an example and their limits in
 [More units](../library/more-units.md).

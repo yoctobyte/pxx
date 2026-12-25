@@ -484,14 +484,94 @@ begin
     end;
 end;
 
+function PyHdrTokText(i: Integer): AnsiString;
+begin
+  Result := '';
+  case Tokens[i].Kind of
+    tkString: Result := '''' + GetTokenStr(i) + '''';
+    tkNil: Result := 'None';
+    tkTrue: Result := 'True';
+    tkFalse: Result := 'False';
+    tkInteger: if Tokens[i].SLen > 0 then Result := GetTokenStr(i) else Result := AIntToStr(Tokens[i].IVal);
+    tkLParen: Result := '(';
+    tkRParen: Result := ')';
+    tkLBrack: Result := '[';
+    tkRBrack: Result := ']';
+    tkComma: Result := ', ';
+    tkDot: Result := '.';
+    tkPipe: Result := ' | ';
+    tkMinus: Result := '-';
+    tkFloat: Result := '#' + AIntToStr(Tokens[i].IVal);      { its bits }
+  else
+    if Tokens[i].SLen > 0 then Result := GetTokenStr(i);
+  end;
+end;
+
+{ `x: int = 3` in a class body, for `C.__annotations__`: the body gets
+  `_pxx_ann_C = "x<tab>int<newline>.."`, by its name no base's. c is the class
+  token. }
+procedure PyOwnAnnotations(c: Integer);
+var i, d, q, at: Integer; t, ann: AnsiString; b: TPyTokBuf; q1: AnsiString;
+begin
+  i := c;
+  while (i < TokCount) and not (Tokens[i].Kind in [tkNewline, tkIndent, tkEOF]) do Inc(i);
+  while (i < TokCount) and (Tokens[i].Kind = tkNewline) do Inc(i);
+  if Tokens[i].Kind <> tkIndent then Exit;
+  Inc(i);
+  at := i;
+  d := 1;
+  t := '';
+  while (i + 2 < TokCount) and (d > 0) do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(d)
+    else if Tokens[i].Kind = tkDedent then Dec(d)
+    else if (d = 1) and (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkColon) and
+            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+    begin
+      ann := '';
+      q := 0;
+      t := t + PyLexTokText(i) + #9;
+      i := i + 2;
+      while not (Tokens[i].Kind in [tkNewline, tkSemicolon, tkEOF]) and not ((q = 0) and (Tokens[i].Kind = tkAssign)) do
+      begin
+        if Tokens[i].Kind in [tkLBrack, tkLParen] then Inc(q)
+        else if Tokens[i].Kind in [tkRBrack, tkRParen] then Dec(q);
+        ann := ann + PyHdrTokText(i);
+        Inc(i);
+      end;
+      t := t + ann + #10;
+      Continue;
+    end;
+    Inc(i);
+  end;
+  if t = '' then Exit;
+  { behind a docstring }
+  if Tokens[at].Kind = tkString then
+  begin
+    while Tokens[at].Kind <> tkNewline do Inc(at);
+    Inc(at);
+  end;
+  q1 := '';
+  for i := 1 to Length(t) do
+    if t[i] = #9 then q1 := q1 + '\t'
+    else if t[i] = #10 then q1 := q1 + '\n'
+    else if t[i] = '"' then q1 := q1 + '\"'
+    else if t[i] = '\' then q1 := q1 + '\\'
+    else q1 := q1 + t[i];
+  PyLexSnippet('_pxx_ann_' + PyLexTokText(c + 1) + ' = "' + q1 + '"'#10, Tokens[c].Line, b);
+  PyTbInsert(at, b);
+end;
+
 { `X.__subclasses__()` is `pysubclasses(X)`. Every class with a base says so
   where it is made, `pysubclass_new(C)` behind its suite. }
 procedure PyOwnSubclasses;
-var i, c, e: Integer; any: Boolean; b: TPyTokBuf;
+var i, c, e: Integer; any, ann, wanted: Boolean; b: TPyTokBuf; held: AnsiString;
 begin
   any := False;
+  ann := False;
   for i := TokCount - 3 downto 2 do
-    if PyNcIs(i, '__subclasses__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
+    if (PyNcIs(i, '__annotations__') or PyNcIs(i, '__pxxsig__')) and (Tokens[i - 1].Kind = tkDot) then ann := True
+    else if PyNcIs(i, '__subclasses__') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
        (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkRParen) then
     begin
       any := True;
@@ -504,11 +584,21 @@ begin
       b.N := 2;
       PyTbInsert(c, b);
     end;
-  if not any then Exit;
+  if not (any or ann) then Exit;
+  { an annotation is text at run time: a class one names has to be findable }
+  held := ' ';
+  if ann then
+    for i := 2 to TokCount - 1 do
+      if (Tokens[i].Kind in [tkIdent, tkString]) and
+         ((Tokens[i - 1].Kind = tkColon) or ((Tokens[i - 1].Kind = tkGt) and (Tokens[i - 2].Kind = tkMinus))) then
+        held := held + PyLexTokText(i) + ' ';
   PyOwnScan;
   { from the back: a class inside another ends first }
   for c := PyOwnN - 1 downto 0 do
-    if Tokens[PyOwnTok[c] + 2].Kind = tkLParen then
+  begin
+    wanted := any and (Tokens[PyOwnTok[c] + 2].Kind = tkLParen);
+    if ann and (Pos(' ' + PyLexTokText(PyOwnTok[c] + 1) + ' ', held) > 0) then wanted := True;
+    if wanted then
     begin
       e := PyNcEnd(PyOwnTok[c]);
       if e < 0 then e := PyOwnHi[c] + 1;
@@ -516,6 +606,8 @@ begin
       PyOwnPlain(b);
       PyTbInsert(e, b);
     end;
+    if ann then PyOwnAnnotations(PyOwnTok[c]);
+  end;
 end;
 
 procedure PyOwnLower;

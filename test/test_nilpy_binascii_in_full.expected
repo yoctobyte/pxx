@@ -1,0 +1,72 @@
+891568578 891568578 0 871334697
+40406 10673 7
+b'01ff' b'\x01\xff' b'6162' b'61:62:63:64:65' b'61-6263-6465' b'6162_6364_65' b'6162636465' b''
+ValueError sep must be length 1.
+ValueError sep must be length 1.
+b'61\xe962'
+TypeError a bytes-like object is required, not 'str'
+Error Odd-length string
+Error Non-hexadecimal digit found
+Error Non-hexadecimal digit found
+ValueError string argument should contain only ASCII characters
+b'hello'
+b'hello'
+Error Incorrect padding
+Error Invalid base64-encoded string: number of data characters (1) cannot be 1 more than a multiple of 4
+b'hello'
+b''
+b'hello'
+Error Excess data after padding
+b'hello1'
+Error Discontinuous padding not allowed
+b'hel'
+Error Leading padding not allowed
+b'hel'
+Error Only base64 data is allowed
+b'hello'
+Error Excess padding not allowed
+b'hello'
+Error Excess padding not allowed
+b'hel'
+b'aGk=\n'
+b'aGk='
+b'\n'
+b' \n'
+b'+:&5L;&\\@=V]R;&0 \n'
+b'#80!B\n'
+b'#80!B\n'
+b"M>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX>'AX\n"
+Error At most 45 bytes at once
+b'hello world'
+b'hello world'
+b''
+b'\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00'
+b'a\x00b'
+Error Trailing garbage
+Error Illegal char
+b'a\x00b'
+True
+b'a=3Db c\n'
+b'end=20\nx=09\ny=20'
+b'n=E9_=00=7F'
+b'a_b\tc=5Fd'
+b'a=20b=09c_d'
+b'a=0Ab=0D=0Ac'
+b'a\nb\nc'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=\nxxxxx\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=\n=FF=FFzzzzz'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=\n=FF'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n'
+b'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=20\n'
+b'\n=2E\n..\n=2E'
+b'a\rb\r'
+b''
+b'a=b cde'
+b'a b_'
+b'a_b_'
+b'bad=zz=4 '
+b'x=41=3'
+b'strA'
+b'a=  \nb'
+True Incomplete True Error

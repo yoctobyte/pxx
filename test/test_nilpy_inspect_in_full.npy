@@ -1,0 +1,58 @@
+import inspect, functools
+from inspect import signature, Parameter, Signature
+class Cfg: pass
+class Service:
+    "A service.\n\n        Indented.\n    "
+    kind = "svc"
+    def __init__(self, cfg: Cfg, n: int = 3): self.cfg = cfg; self.n = n
+    def run(self, x, *, fast=False) -> bool:
+        """Run it."""
+        return fast
+    @classmethod
+    def make(cls, k="z"): return cls(Cfg())
+    @staticmethod
+    def helper(a, b=None): return a
+    def __call__(self, z: float): return z
+def f(a, b=2, /, c: int = 3, *args, d, e: str = "x", **kw) -> Cfg: return a
+def g(x: "Cfg", *, y=(1,)): pass
+def gen(n):
+    yield n
+print(signature(f), signature(g), signature(gen), signature(lambda q, w=1: q))
+s = Service(Cfg())
+for o in (Service, s.run, Service.run, Service.make, Service.helper, s): print(signature(o))
+for n, p in signature(f).parameters.items():
+    print(n, p.kind.name, p.default if p.default is not Parameter.empty else "-", p.annotation if p.annotation is not p.empty else "-", p)
+print(repr(signature(g)), signature(f).return_annotation is Cfg, signature(g).return_annotation is Signature.empty)
+b = signature(f).bind(1, 5, 7, 8, 9, d=4, zz=1); print(b.arguments, b.args, b.kwargs)
+b = signature(g).bind(3); b.apply_defaults(); print(b.arguments, b)
+for a, k in (((), {}), ((1, 2), {}), ((1,), {"q": 1}), ((1,), {"x": 2})):
+    try: signature(g).bind(*a, **k)
+    except TypeError as e: print(e)
+print(inspect.isfunction(f), inspect.isfunction(s.run), inspect.ismethod(s.run), inspect.isclass(Service), inspect.isclass(s), inspect.isbuiltin(len), inspect.isroutine(f), inspect.isgenerator(gen(1)), inspect.isgeneratorfunction(gen), inspect.isgeneratorfunction(f), inspect.isfunction(3))
+print([n for n, v in inspect.getmembers(Service, inspect.isfunction)], [n for n, v in inspect.getmembers(s, inspect.ismethod)])
+print([n for n, v in inspect.getmembers(s) if n[0] != '_' and not callable(v)])
+print(repr(inspect.getdoc(Service)), inspect.getdoc(s.run), inspect.getdoc(f), repr(inspect.cleandoc("a\n   b\n     c\n\n")))
+print(inspect.getfullargspec(f)); print(inspect.getfullargspec(Service.run).args)
+print([c.__name__ for c in inspect.getmro(Service)])
+def deco(fn):
+    @functools.wraps(fn)
+    def w(*a, **k): return fn(*a, **k)
+    return w
+d = deco(f); print(signature(d), inspect.unwrap(d) is f)
+print(signature(functools.partial(f, 1, d=5)), signature(functools.partial(g, y=3)))
+registry = {Cfg: Cfg()}
+def build(cls):
+    args = {}
+    for n, p in signature(cls).parameters.items():
+        if p.annotation in registry: args[n] = registry[p.annotation]
+        elif p.default is p.empty: raise TypeError(n)
+    return cls(**args)
+x = build(Service); print(x.n, x.cfg is registry[Cfg])
+print(Signature([Parameter("a", Parameter.POSITIONAL_ONLY), Parameter("b", Parameter.KEYWORD_ONLY, default=1, annotation=int)], return_annotation=str))
+try: Signature([Parameter("a", Parameter.KEYWORD_ONLY), Parameter("b", Parameter.POSITIONAL_ONLY)])
+except ValueError as e: print(e)
+try: inspect.getsource(len)
+except (OSError, TypeError) as e: print("no source")
+print(signature(f) == signature(f), signature(f) == signature(g), Parameter.VAR_KEYWORD, signature(f).replace(parameters=[]))
+try: signature(5)
+except TypeError as e: print(e)

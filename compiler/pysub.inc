@@ -1138,8 +1138,8 @@ begin
   end;
 end;
 
-{ `A.m` as a VALUE, a method read off its class: lambda self, a: A.m(self, a),
-  and `NAME = A.m` in a class body the def that calls it. }
+{ `A.m` as a VALUE, a method read off its class: getattr(A, "m"), which knows its
+  name and defaults, and `NAME = A.m` in a class body the def that calls it. }
 procedure PySubMethodValues(lo: Integer);
 var i, k, n, def, p, e, line, nCls, round: Integer; b, args: TPyTokBuf;
     cls: array of Integer; ok, asDef, first: Boolean;
@@ -1161,9 +1161,14 @@ begin
   while i > lo do
   begin
     if (Tokens[i].Kind = tkDot) and (Tokens[i - 1].Kind = tkIdent) and (Tokens[i + 1].Kind = tkIdent) and
-       (Tokens[i + 2].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon]) and
-       (Tokens[i - 2].Kind in [tkComma, tkLParen, tkLBrack, tkBegin, tkAssign, tkColon, tkNewline, tkIdent]) then
-      if not PyNcIs(i - 1, 'self') and not PyNcIs(i - 2, 'del') and not PyNcIs(i - 2, 'is') and
+       ((Tokens[i + 2].Kind in [tkComma, tkRParen, tkRBrack, tkEnd, tkNewline, tkSemicolon, tkColon, tkEq, tkNeq,
+                               tkAnd, tkOr, tkIdent, tkDedent, tkEOF, tkIf, tkElse, tkIn]) or
+        ((Tokens[i + 2].Kind = tkDot) and
+         (PyNcIs(i + 3, '__defaults__') or PyNcIs(i + 3, '__kwdefaults__') or PyNcIs(i + 3, '__annotations__') or
+          PyNcIs(i + 3, '__code__') or PyNcIs(i + 3, '__pxxsig__')))) and
+       (Tokens[i - 2].Kind in [tkComma, tkLParen, tkLBrack, tkBegin, tkAssign, tkColon, tkNewline, tkIdent,
+                               tkExit, tkEq, tkNeq, tkAnd, tkOr, tkNot, tkIndent, tkDedent, tkElse, tkIn, tkIf]) then
+      if not PyNcIs(i - 1, 'self') and not PyNcIs(i - 2, 'del') and
          not PyNcIs(i - 2, 'global') then
       begin
         def := -1;
@@ -1184,6 +1189,17 @@ begin
           n := TokCount;
           PyTbInit(b);
           PyTbInit(args);
+          if (round = 1) and not asDef then
+          begin
+            PySubSnippet('getattr(' + PyLexTokText(i - 1) + ', "' + PyLexTokText(i + 1) + '")'#10, line, b);
+            b.N := b.N - 1;
+            RemoveTokens(i - 1, 3);
+            PyTbInsert(i - 1, b);
+            for k := 0 to nCls - 1 do
+              if cls[k] > i then cls[k] := cls[k] + TokCount - n;
+            Dec(i);
+            Continue;
+          end;
           if asDef then
           begin
             PyTbAdd(b, tkFunction, 'def', line);
@@ -8310,6 +8326,8 @@ begin
     if (Tokens[i].SLen = 7) and (((Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot)) or
        (Tokens[i].Kind = tkString)) then
       if PyLexTokText(i) = '__doc__' then want := True;
+  for i := lo + 1 to TokCount - 1 do
+    if PyNcIs(i, 'getdoc') then want := True;                 { inspect's }
   if not want then Exit;
   for i := TokCount - 4 downto lo do
     if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
@@ -8339,7 +8357,7 @@ end;
 procedure PySubFnAttrs(lo: Integer);
 var i, k, o, a, z, e, line: Integer; nm, id: AnsiString; b: TPyTokBuf; own, other: Boolean;
 begin
-  for i := TokCount - 5 downto lo + 1 do
+  for i := TokCount - 5 downto lo do
     if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) and
        PyNcLineStart(i, lo) and (PySubDecorated(i, lo) = i) then
     begin

@@ -2289,6 +2289,9 @@ const
   PY_MARK_END = -990002;
   PY_MARK_POP = -990003;
   PYSIG_STAR_HASDOC = 512;
+  { ...and one after that, to its parameters as written (PyNoteHdr), when the
+    program reads __annotations__, __defaults__ or their like. }
+  PYSIG_STAR_HASHDR = 1024;
   { ...and bits 16..23 of the same word: the `**kwargs` collector's USER-SPACE
     slot PLUS ONE (0 = none). The collector is not counted in ReqN/TotN and has
     no name or default slot; the dynamic bridge builds the dict it receives.
@@ -6015,6 +6018,11 @@ var
   { docstrings of defs: the proc, the span of the string in TokChars }
   PyDocProc, PyDocOff, PyDocLen: array of Integer;
   PyDocN: Integer = 0;
+  { headers of defs: the proc and the text PyNoteHdr makes of its parameters }
+  PyHdrTxProc: array of Integer;
+  PyHdrTx: array of AnsiString;
+  PyHdrTxN: Integer = 0;
+  PyHdrTxWant: Integer = -1;    { PyProgramReadsHdr's answer, -1 = not asked }
   PyModuleDocSeen    : Boolean;
   { the program gives sys.stdout or sys.stderr another object (PyNoteStreamsMove):
     print and the two names ask for the current one }

@@ -1,0 +1,13 @@
+x = 1
+class A:
+    k = "A's"
+    def m(self):
+        return self.k
+class B:
+    y = 2
+def h(z):
+    try:
+        return z.k
+    except AttributeError as e:
+        return str(e)
+print(h(A()), h(A), h(B()), h(3))

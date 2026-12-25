@@ -1,0 +1,13 @@
+import binascii as b, random
+random.seed(3)
+al = [b"a", b"=", b" ", b"\t", b"\n", b"\r\n", b".", b"_", b"\xe9", b"x" * 20, b"\r", b"~"]
+h = 0
+for i in range(3000):
+    s = b"".join(random.choice(al) for _ in range(random.randint(0, 14)))
+    q, t, hd = random.random() < .5, random.random() < .5, random.random() < .5
+    e = b.b2a_qp(s, quotetabs=q, istext=t, header=hd)
+    d = b.a2b_qp(e, header=hd)
+    h2 = b.crc32(e + b"|" + d, h)
+    if i % 100 == 0: print(i, s, q, t, hd, e)
+    h = h2
+print(h)

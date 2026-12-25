@@ -1,0 +1,32 @@
+class Word:
+    n = 5
+def reg(vm):
+    def a(vm):
+        return Word.n, Word is None
+    def b(vm):
+        w = vm
+        def inner(v, target: Word = w): return target.n
+        return inner(1)
+    print(a(vm), b(vm))
+reg(Word())
+def g(x: int = 3, y: Word = None): return x, y, int("4"), Word().n
+print(g())
+def h():
+    def k(x: int = 3): return x
+    def l(): return int("5") + k()
+    return l()
+print(h())
+def outer(flag):
+    if flag: Late = 4
+    else: Late = 5
+    def inner(): return Late
+    x = Other = 6
+    def second(): return Other
+    pick = lambda a, Third=7: Third
+    return inner(), second(), pick(1)
+print(outer(True), outer(False))
+def later():
+    def inner(): return after
+    if True: after = "after"
+    return inner()
+print(later())

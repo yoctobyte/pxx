@@ -1,0 +1,32 @@
+class A:
+    def m(self, q, r=1.5): return (q, r)
+    def key(self): return self.v
+    def __init__(self, v=0): self.v = v
+    def many(self, *a, **k): return a, k
+    alias = m
+class B(A):
+    def key(self): return -self.v
+xs = [A(3), A(1), B(2)]
+print([x.v for x in sorted(xs, key=A.key)], A.m == A.m, A.m is A.m, A.m != A.key, A.m.__name__)
+f = A.m if xs else A.key
+print(f(xs[0], 1), (A.many)(xs[0], 1, z=2), xs[0].alias(4))
+def pick(n): return A.m
+print(pick(1)(xs[1], 9), {A.key: 1}[A.key], A.key in [A.key], A.m.__defaults__)
+g = A.many; print(g(xs[0], 1, 2, b=3), g.__name__)
+ops = {"m": A.m, "k": A.key}
+for n, o in ops.items(): print(n, o.__name__, o(xs[2], 5) if n == "m" else o(xs[2]))
+import functools
+p = functools.partial(A.m, xs[0], r=7); print(p(1))
+class A2:
+    def m(self, q, r=1.5): return (q, r)
+    def n(self, q): return q
+    @classmethod
+    def c(cls, z=1): return cls.__name__, z
+    @staticmethod
+    def s(z=1): return z
+class B2(A2):
+    def m(self, q, r=2): return ("B", q, r)
+y = getattr(A2, "m")
+print(y(A2(), 3), y(B2(), 3), y(B2(), q=4), y(B2(), 3, r=9), y.__name__, y == getattr(A2, "m"), y is getattr(A2, "m"))
+print(getattr(A2, "c")(5), getattr(B2, "c")(), getattr(A2, "s")(4))
+print(list(map(getattr(A2, "n"), [A2(), B2()], [1, 2])))

@@ -68,7 +68,8 @@ type
   { CPython's `binascii.Error`, declared HERE because b64decode raises it and
     mimic_binascii already uses this unit; binascii re-exports it as `Error`.
     A ValueError, as in CPython, so `except ValueError` catches it too. }
-  BinasciiError = class(ValueError) end;
+  Error = class(ValueError) end;       { the name Python shows }
+  BinasciiError = Error;
 
 implementation
 

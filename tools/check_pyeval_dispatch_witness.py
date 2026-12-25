@@ -39,6 +39,7 @@ EXEMPT = {
     'pytype_look': 'pytype_of_v and pydynattr_get_v are the witnesses',
     'pybtype_make': 'pybtype, pytype_of_v and pydynattr_get_v are the witnesses',
     'pycls_bases': 'called by pydynattr_look; pydynattr_get_v is the witness',
+    'PyFnAttrGet': "a method value's __func__: the method value came from a witness",
     'pynotimplemented': 'NotImplemented, which is not callable',
     'pyellipsis': 'Ellipsis, which is not callable',
 }

@@ -507,6 +507,7 @@ function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
+function PyProgramReadsHdr: Boolean; forward;   { rtti_emit.inc }
 function PySubClose(i: Integer): Integer; forward;
 function PyNameIsAClass(const nm: AnsiString): Boolean; forward;
 function PyInferExprType(startIdx, endIdx: Integer): TTypeKind; forward;
@@ -517,3 +518,7 @@ function PySubBoundIn(k, m: Integer; const w: AnsiString): Boolean; forward;
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean; forward;
 function ElfRtFileExists(const path: AnsiString): Boolean; forward;   { real body in elfreader.inc }
 function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean; forward;
+procedure PyNoteHdr(pi, defTok: Integer); forward;
+function PyHdrTokText(i: Integer): AnsiString; forward;
+function PyDefAtHasYield(defTok: Integer): Boolean; forward;
+function PyAssignsHere(i: Integer): Boolean; forward;

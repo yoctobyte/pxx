@@ -1,0 +1,25 @@
+1 + 2 * 3 => 7
+x = 2 ^ 3 ^ 2 => 512
+x / 4 - -1 => 129.0
+(1.5 + 2) * 2 => 7.0
+y + 1 !! NameError y
+3 $ 4 !! SyntaxError bad char '$' at 2
+(1 !! SyntaxError expected RP, got END at 2
+1 / 0 !! ZeroDivisionError division by zero
+a = b = 7 => 7
+a*b => 49
+{'x': 512, 'b': 7, 'a': 7}
+[Item(prio=1, name='A', tags=['x']), Item(prio=2, name='B', tags=[]), Item(prio=3, name='C', tags=['t'])] A False
+{'prio': 3, 'name': 'C', 'tags': ['t'], 'parent': None} Item(prio=9, name='B', tags=[])
+frozen: cannot assign to field 'pos'
+{
+ "k": [
+  1,
+  2.5,
+  null,
+  true
+ ],
+ "s": "\u00e9\n"
+} {'a': [1, {'b': None}]}
+5 True 3 ['R', 'G', 'B'] Tok.OP NAME
+1 and two a b c

@@ -1,0 +1,23 @@
+from dataclasses import dataclass
+class Base:
+    x: int
+    y: str = "a"
+    z: "Base" = None
+    def m(self, q): return q
+class D(Base):
+    "doc"
+    w: float = 1.5
+class E(Base): pass
+@dataclass
+class P:
+    a: int
+    b: str = "s"
+for c in (Base, D, E, P): print(c.__name__, c.__annotations__)
+print(Base.y, D().w, D.__doc__, P(1), sorted(n for n in dir(D) if n[0] != "_"), sorted(vars(D()).keys()))
+def validate(o):
+    for n, t in type(o).__annotations__.items():
+        if not isinstance(getattr(o, n), t): raise TypeError(f"{n}: want {t.__name__}")
+    return True
+print(validate(P(1)))
+try: validate(P("x"))
+except TypeError as e: print(e)

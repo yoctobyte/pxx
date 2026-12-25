@@ -386,6 +386,7 @@ var
   PyGenElemTk: TTypeKind;      { the yielded ELEMENT type — always tyVariant here }
   PyGenDeclParams: Integer;    { the def's own parameter count, excluding __genself }
   PyHdrKwIdx: Integer;
+  PyHdrDefTok: Integer;         { the `def` of the header last read }
   { @dataclass field defaults, appended in declaration order per class ci.
     Looked up positionally by PyClassCreate to fill omitted trailing args. }
   PyDcCi:   array[0..PY_MAX_DC_FIELDS-1] of Integer;
@@ -3501,6 +3502,40 @@ end;
   is an ordinary capture that simply has no symbol yet at this point. The scan
   starts past the DEDENT(s) that close the nested def itself.
   bug-nilpy-closure-capture-assigned-later. }
+{ Is the name at token i, with an `=` after it, what a statement assigns to?
+  Not a keyword argument, a lambda's default or the annotation in
+  `def f(a: Word = w)`: that one made a local variable called Word of the def
+  around it, and the class was None in every def next to f. }
+function PyAssignsHere(i: Integer): Boolean;
+var f, d: Integer; w: AnsiString;
+begin
+  Result := i <= 0;
+  if Result then Exit;
+  Result := Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon];
+  if Result or not (Tokens[i - 1].Kind in [tkColon, tkAssign, tkComma, tkStar]) then Exit;
+  f := i - 1;
+  d := 0;
+  while (f >= 0) and not (Tokens[f].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do
+  begin
+    if Tokens[f].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[f].Kind in [tkLParen, tkLBrack, tkBegin] then
+    begin
+      Dec(d);
+      if d < 0 then Exit;
+    end
+    else if (d = 0) and (Tokens[f].Kind = tkIdent) and (Tokens[f].SLen = 6) then
+      if GetTokenStr(f) = 'lambda' then Exit;
+    Dec(f);
+  end;
+  Result := True;
+  if (Tokens[i - 1].Kind <> tkColon) or (Tokens[f + 1].Kind <> tkIdent) then Exit;
+  { `if c: nm = 1` is one, `x: nm = 1` is not }
+  w := GetTokenStr(f + 1);
+  Result := (w = 'with') or (w = 'elif') or (w = 'except') or (w = 'finally') or (w = 'match') or
+            (w = 'case') or (w = 'async') or (w = 'for') or (w = 'try') or (w = 'else') or
+            (w = 'if') or (w = 'while') or (w = 'def') or (w = 'class');
+end;
+
 function PyEnclosingAssigns(fromTok: Integer; const nm: AnsiString): Boolean;
 var i, depth: Integer;
 begin
@@ -3517,7 +3552,7 @@ begin
       if depth < 0 then Exit;          { left the enclosing body }
     end
     else if (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and
-            (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) then
+            (Tokens[i + 1].Kind = tkAssign) and (GetTokenStr(i) = nm) and PyAssignsHere(i) then
     begin
       PyEnclosingAssigns := True;
       Exit;
@@ -15549,6 +15584,9 @@ begin
                               lamN, lamNames, lamTypes);
       Procs[lamProc].BodyAddr := -1;
       if lamStarIdx >= 0 then ProcPyStarIdx[lamProc] := lamStarIdx;
+      j := bStart - 1;
+      while (j > 0) and not ((Tokens[j].Kind = tkIdent) and TokenCaseEqual(j, 'lambda')) do Dec(j);
+      PyNoteHdr(lamProc, j);
       { a frame cell, the frame's own or one it was handed, is captured by
         reference, as a nested def captures it }
       for j := lamOwn to lamN - 1 do
@@ -20383,6 +20421,29 @@ end;
   not an assignable place, so a write that declines what the read dispatches
   rewinds into the read and the IR refuses the result. Both halves below take
   the same rule, and that rule is now "every name some class declares". }
+
+{ `z.attr` for a class attribute that one class declares, z of any type: slotN
+  for an instance of that class; anything else is asked at run time. The slot
+  alone answered for every object there is, 3 included. }
+function PyClsAttrOfClass(baseNode: Integer; const fname: AnsiString; sym, slotN: Integer): Integer;
+var i, ci, pairN: Integer;
+begin
+  Result := slotN;
+  ci := -1;
+  for i := 0 to ClassVarCount - 1 do
+    if (ci < 0) and (ClassVarSym[i] = sym) and
+       (GetTokenStrFromRaw(ClassVarNOff[i], ClassVarNLen[i]) = fname) then ci := ClassVarCi[i]
+    { the base-most of those that share the slot }
+    else if (ci >= 0) and (ClassVarSym[i] = sym) and IsSubclassOf(ci, ClassVarCi[i]) then ci := ClassVarCi[i];
+  if ci < 0 then Exit;
+  pairN := AllocNode(AN_PAIR);
+  ASTLeft[pairN] := PyForceVariant(slotN);
+  ASTRight[pairN] := PyForceVariant(PyMakeDynAttrGet(baseNode, fname));
+  Result := AllocNode(AN_TERNARY);
+  ASTLeft[Result] := PyMakeVariantIsTest(baseNode, ci);
+  ASTRight[Result] := pairN;
+  ASTTk[Result] := Ord(tyVariant);
+end;
 
 function PyMakeVariantField(baseNode: Integer; const fname: AnsiString;
                             var tk: TTypeKind; var recName: Integer): Integer;
@@ -41446,7 +41507,7 @@ begin
         name in `f(nm=v)` or `lambda nm=v: ..`. }
       if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkAssign) and
          ((i = bodyStart) or
-          (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkAssign])) then Exit;
+          (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkAssign]) and PyAssignsHere(i)) then Exit;
       { `nm: int = ...` }
       if (i + 1 < bodyEnd) and (Tokens[i + 1].Kind = tkColon) and
          ((i = bodyStart) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then Exit;
@@ -48265,6 +48326,7 @@ var annIdx, hdrDefIdx, hdrRetRec, starCi: Integer;
 begin
   if CurTok.Kind <> tkFunction then Error('Nil Python: expected def');
   hdrDefIdx := TokPos - 1;          { the `def` token, for return inference }
+  PyHdrDefTok := hdrDefIdx;
   Next;
   if CurTok.Kind <> tkIdent then Error('Nil Python: expected function name');
   PyHdrName := CurTok.SVal;
@@ -48570,9 +48632,106 @@ begin
     end;
 end;
 
+{ The def (or lambda) at token defTok is proc pi: note its parameters as
+  written, one line each -- `p` before a `/`, `a` plain, `s` the *args, `k`
+  after it, `w` the **kwargs; the name; a tab and the annotation -- and `r`
+  with what is behind `->`. }
+procedure PyNoteHdr(pi, defTok: Integer);
+var i, d, posOnly: Integer; t, nm, ann, dflt: AnsiString; kind: Char; lam, inAnn, inDflt: Boolean;
+
+  procedure Flush;
+  begin
+    if nm <> '' then
+    begin
+      if (posOnly > 0) and (kind = 'a') then t := t + 'p' else t := t + kind;
+      t := t + nm + #9 + ann;
+      if dflt <> '' then t := t + #9 + dflt;
+      t := t + #10;
+      Dec(posOnly);
+    end;
+    if kind = 's' then kind := 'k';
+    if kind = 'w' then kind := 'k';
+    nm := '';
+    ann := '';
+    dflt := '';
+    inAnn := False;
+    inDflt := False;
+  end;
+
+begin
+  if not PyProgramReadsHdr then Exit;
+  lam := Tokens[defTok].Kind <> tkFunction;
+  posOnly := 0;
+  if not lam then posOnly := Tokens[defTok].IVal;    { the lexer takes the `/` out }
+  if lam then i := defTok + 1
+  else
+  begin
+    i := defTok + 1;
+    while (i < TokCount) and not (Tokens[i].Kind in [tkLParen, tkNewline]) do Inc(i);
+    if Tokens[i].Kind <> tkLParen then Exit;
+    Inc(i);
+  end;
+  t := '';
+  nm := '';
+  ann := '';
+  dflt := '';
+  kind := 'a';
+  inAnn := False;
+  inDflt := False;
+  d := 0;
+  while i < TokCount do
+  begin
+    if (d = 0) and ((lam and (Tokens[i].Kind = tkColon)) or ((not lam) and (Tokens[i].Kind = tkRParen))) then Break;
+    if (d = 0) and (Tokens[i].Kind = tkComma) then Flush
+    else if (d = 0) and (Tokens[i].Kind = tkColon) and not inDflt then inAnn := True
+    else if (d = 0) and (Tokens[i].Kind = tkAssign) then begin inDflt := True; inAnn := False; end
+    else if inAnn or inDflt then
+    begin
+      if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+      if inAnn then ann := ann + PyHdrTokText(i)
+      { a lambda's are not in its record }
+      else if lam then dflt := dflt + PyHdrTokText(i);
+    end
+    else if Tokens[i].Kind = tkPow then kind := 'w'
+    else if Tokens[i].Kind = tkStar then
+    begin
+      if kind = 's' then kind := 'w'          { `**` as two tokens }
+      else if Tokens[i + 1].Kind = tkComma then kind := 'k'
+      else kind := 's';
+    end
+    else nm := GetTokenStr(i);
+    Inc(i);
+  end;
+  Flush;
+  if (not lam) and (i + 2 < TokCount) and (Tokens[i + 1].Kind = tkMinus) and (Tokens[i + 2].Kind = tkGt) then
+  begin
+    ann := '';
+    d := 0;
+    i := i + 3;
+    while (i < TokCount) and not ((d = 0) and (Tokens[i].Kind = tkColon)) and (Tokens[i].Kind <> tkNewline) do
+    begin
+      if Tokens[i].Kind = tkLBrack then Inc(d) else if Tokens[i].Kind = tkRBrack then Dec(d);
+      ann := ann + PyHdrTokText(i);
+      Inc(i);
+    end;
+    t := t + 'r' + #9 + ann + #10;
+  end;
+  if (not lam) and PyDefAtHasYield(defTok) then t := t + 'g' + #9 + #10;
+  if PyHdrTxN > High(PyHdrTxProc) then
+  begin
+    SetLength(PyHdrTxProc, PyHdrTxN * 2 + 64);
+    SetLength(PyHdrTx, PyHdrTxN * 2 + 64);
+  end;
+  PyHdrTxProc[PyHdrTxN] := pi;
+  PyHdrTx[PyHdrTxN] := t;
+  Inc(PyHdrTxN);
+end;
+
 procedure PyApplyDefSignature(procIdx: Integer);
 var i: Integer;
 begin
+  PyNoteHdr(procIdx, PyHdrDefTok);
   PyMarkVariantParamsByRef(procIdx);
   { A class-returning def must record WHICH class, or the call site has a
     tyClass value with no identity and a later field access reads the object
@@ -52046,6 +52205,139 @@ begin
   PyDefMayFallOffEnd := not PyBlockAlwaysExits(j + 2);
 end;
 
+{ What the tokens s..e-1 of a right-hand side are beyond doubt: 'n' an int, 'f' a
+  float, 'b' a bool, 's' a str, 'l' a list, tuple or set, 'd' a dict, 'z' None;
+  '=' an expression of nm itself; '?' anything else. }
+function PyTokRhsKind(s, e: Integer; const nm: AnsiString): Char;
+var k, d: Integer; comma: Boolean;
+begin
+  Result := '?';
+  if s >= e then Exit;
+  d := 0;
+  comma := False;
+  for k := s to e - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkComma) then comma := True
+    else if (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'lambda') then Exit;
+  if comma then begin Result := 'l'; Exit; end;
+  if (Tokens[s].Kind in [tkLParen, tkLBrack, tkBegin]) and (PyEndOfGroup(s, e) = e) then
+  begin
+    if Tokens[s].Kind = tkLBrack then Result := 'l'
+    else if Tokens[s].Kind = tkBegin then
+    begin
+      if (e = s + 2) or PyDictLiteralAt(s) then Result := 'd' else Result := 'l';
+    end
+    else if PyTupleParenAt(s) or (e = s + 2) then Result := 'l';
+    Exit;
+  end;
+  if (Tokens[s].Kind = tkIdent) and (GetTokenStr(s) = nm) then begin Result := '='; Exit; end;
+  if e = s + 1 then
+    case Tokens[s].Kind of
+      tkInteger: Result := 'n';
+      tkFloat: Result := 'f';
+      tkString: Result := 's';
+      tkTrue, tkFalse: Result := 'b';
+      tkNil: Result := 'z';
+    end;
+end;
+
+{ `left = 7`, then `if c: left = ("t", left)`, then `return left`: the result is
+  the one or the other, and the scan's answer is the last assignment's. True when
+  assignments of kinds that no static type holds can reach the return of a local.
+  Read off the tokens alone: the header pass and the body pass must agree. An
+  assignment at the body's own level ends the ones before it. }
+function PyDefReturnsAMixedLocal(methodStart: Integer): Boolean;
+const MAXN = 48;
+var names, kinds: array[0..MAXN - 1] of AnsiString;
+    n, i, j, e, d, bdepth, at, q: Integer; nm: AnsiString; c: Char; atLine: Boolean;
+
+  function Mixed(const ks: AnsiString): Boolean;
+  var i: Integer; box, plain, other: Boolean; first: Char;
+  begin
+    Result := False;
+    box := False; plain := False; other := False;
+    first := ' ';
+    for i := 1 to Length(ks) do
+      case ks[i] of
+        'l', 'd', 's', 'n', 'f', 'b':
+          begin
+            if ks[i] in ['l', 'd'] then box := True else plain := True;
+            if first = ' ' then first := ks[i]
+            else if first <> ks[i] then Result := True;
+          end;
+        '?': other := True;
+      end;
+    { a value nobody can name, or a list }
+    if box and other then Result := True;
+  end;
+
+begin
+  Result := False;
+  j := PyFindSuiteIndent(methodStart, TokCount);
+  if j < 0 then Exit;
+  Inc(j);
+  n := 0;
+  bdepth := 1;
+  while j < TokCount do
+  begin
+    if Tokens[j].Kind = tkIndent then Inc(bdepth)
+    else if Tokens[j].Kind = tkDedent then
+    begin
+      Dec(bdepth);
+      if bdepth <= 0 then Exit;
+    end
+    else if Tokens[j].Kind = tkFunction then
+    begin
+      i := PySkipNestedSuite(j);
+      if i < 0 then Exit;
+      j := i;
+      Continue;
+    end
+    else
+    begin
+      atLine := Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon];
+      if atLine and (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkAssign) then
+      begin
+        nm := GetTokenStr(j);
+        e := j + 2;
+        while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e);
+        c := PyTokRhsKind(j + 2, e, nm);
+        { `a = b = 1` }
+        d := 0;
+        for q := j + 2 to e - 1 do
+          if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+          else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+          else if (d = 0) and (Tokens[q].Kind = tkAssign) then c := '=';
+        at := -1;
+        for i := 0 to n - 1 do if names[i] = nm then at := i;
+        if (at < 0) and (n < MAXN) then
+        begin
+          at := n;
+          names[n] := nm;
+          kinds[n] := '';
+          Inc(n);
+        end;
+        if at >= 0 then
+        begin
+          if (bdepth = 1) and (c <> '=') then kinds[at] := '';
+          kinds[at] := kinds[at] + c;
+        end;
+        j := e;
+        Continue;
+      end
+      else if (Tokens[j].Kind = tkExit) and (Tokens[j + 1].Kind = tkIdent) and
+              (Tokens[j + 2].Kind in [tkNewline, tkDedent, tkSemicolon, tkEOF]) then
+      begin
+        nm := GetTokenStr(j + 1);
+        for i := 0 to n - 1 do
+          if (names[i] = nm) and Mixed(kinds[i]) then begin Result := True; Exit; end;
+      end;
+    end;
+    Inc(j);
+  end;
+end;
+
 function PyInferDefRetType(methodStart: Integer; var retRec: Integer): TTypeKind;
 var sawNone: Boolean;
 begin
@@ -52062,7 +52354,7 @@ begin
     has to be wide enough for both. See the helper for why this is narrower
     than the ticket's option 1. }
   if (Result <> tyVariant) and
-     PyDefReturnsAConditionallyReboundParam(methodStart) then
+     (PyDefReturnsAConditionallyReboundParam(methodStart) or PyDefReturnsAMixedLocal(methodStart)) then
   begin
     Result := tyVariant;
     retRec := REC_NONE;
@@ -54362,7 +54654,7 @@ begin
   else if (prevK in [tkNewline, tkIndent, tkDedent, tkSemicolon]) or (k = lo) then
     Result := not (Tokens[k + 1].Kind in [tkLParen, tkDot, tkLBrack])
   else if prevK in [tkAssign, tkColon] then
-    Result := (Tokens[k + 1].Kind = tkAssign)
+    Result := (Tokens[k + 1].Kind = tkAssign) and PyAssignsHere(k)
   else if prevK = tkComma then
   begin
     cs := k - 1;
@@ -55161,7 +55453,10 @@ begin
       end;
       ours := True;
       if unboundCls <> '' then
-        ours := (ownCls = '') or PyClassNamesRelated(unboundCls, ownCls)
+        { `B.m(self, ..)` runs B's m or one B inherits, never that of a class
+          below B: in D's own __init__ it is no site of D's }
+        ours := (ownCls = '') or (unboundCls = ownCls) or
+                PyClassDerives(unboundCls, ownCls, 0)
       else if viaSuper then
         ours := (best < 0) or (PyDefSiteMode(best, siteEncl) = 2) or
                 PyClassDerives(siteEncl, ownCls, 0)
@@ -57676,6 +57971,7 @@ begin
       else
       begin
         procIdx := RegisterProc(fullName, not isCtor, mRet, nparams, pnames, ptypes);
+        PyNoteHdr(procIdx, methodStart);
         { the variant-parameter ABI, fixed here rather than when the body is
           parsed -- see PyMarkVariantParamsByRef. A method CALLED from a method
           declared above it in the same class body is lowered before this one's
@@ -62117,6 +62413,10 @@ begin
               class itself -- its own `class X` must keep winning, and an alias
               row would outrank it at program scope. }
             mainClsFix := (aliasCi >= 0) and not UnitDeclaresClassExactly(impReal, -1);
+            { nor for `signature` beside a `class Signature`: a routine }
+            if mainClsFix and not UnitDeclaresClassExactly(impReal, FindUnitOrAlias(impName)) and
+               PyUnitHasRoutineOrVarExactly(impReal, FindUnitOrAlias(impName)) then
+              mainClsFix := False;
           end;
           if (impAlias <> impReal) or (CurrentUnitIdx >= 0) or mainClsFix then
           begin
@@ -62627,7 +62927,8 @@ begin
   if PyLexedRangeStart(path) >= 0 then Exit;
   { a library module is lexed at its import, except one with enumerations: the
     programs' uses of those are rewritten with the classes (PyEnumLower) }
-  if (Pos('/mimic_', path) > 0) and (Pos(#10 + 'from enum import', src) = 0) then Exit;
+  if (Pos('/mimic_', path) > 0) and (Pos(#10 + 'from enum import', src) = 0) and
+     (Pos(#10 + 'import enum', src) = 0) then Exit;
   startPos := PyLexAppend(src, path);
   DbgMarkTokFile(startPos, DbgFileId(path));
   endPos := TokCount;
@@ -68077,15 +68378,24 @@ begin
             node := PyMakeDynAttrSet(node, fieldName, callIndNode);
             tk := tyUnknown; Result := node; Exit;
           end;
-          node := PyClsAttrOvrGet(node, fieldName, fldIdx);
+          node := PyEvalOnce(node);
+          node := PyClsAttrOfClass(node, fieldName, fldIdx, PyClsAttrOvrGet(node, fieldName, fldIdx));
           tk := tyVariant; recName := REC_NONE;
           Continue;
         end;
         if fldIdx >= 0 then
         begin
-          node := AllocNode(AN_IDENT);
-          ASTIVal[node] := fldIdx;
-          ASTTk[node] := Ord(Syms[fldIdx].TypeKind);
+          fldSigPi := AllocNode(AN_IDENT);
+          ASTIVal[fldSigPi] := fldIdx;
+          ASTTk[fldSigPi] := Ord(Syms[fldIdx].TypeKind);
+          if (CurTok.Kind <> tkAssign) and (PyAugBinTok(CurTok.Kind) = tkEOF) then
+          begin
+            node := PyEvalOnce(node);
+            node := PyClsAttrOfClass(node, fieldName, fldIdx, fldSigPi);
+            tk := tyVariant; recName := REC_NONE;
+            Continue;
+          end;
+          node := fldSigPi;
           tk := Syms[fldIdx].TypeKind;
           recName := Syms[fldIdx].RecName;
           Continue;

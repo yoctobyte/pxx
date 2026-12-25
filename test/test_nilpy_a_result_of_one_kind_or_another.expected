@@ -1,0 +1,10 @@
+0 1.5 int float
+7 s int str
+s 7 str int
+[] {'a': 1} list dict
+False 3 bool int
+[1] [1] list list
+[] 1 list int
+None 4 NoneType int
+[1] 1 list int
+0 7 7 [] 1 3 1 2 None a (2, 'aa')
