@@ -164,6 +164,34 @@ begin
   ASTTk[Result] := Ord(tk);
 end;
 
+function ExitNeedsAssign(value: Integer): Boolean;
+{ `Exit(value)` stores into the result slot as it is. Whatever an assignment
+  would convert first -- a list for a dynamic array, a class for an interface,
+  an implicit operator, an array of char for a string -- or copy whole, a fixed
+  array, has to BE an assignment to Result, with a bare Exit after it. Only a
+  plain value of the result's own kind, or a number for a number, goes direct.
+  bug-p-exit-with-a-value-skips-the-conversions-of-an-assignment }
+var rs: Integer; rk, vk: TTypeKind;
+begin
+  Result := False;
+  if (CurProc < 0) or (value < 0) then Exit;
+  rs := Procs[CurProc].RetSymIdx;
+  if rs < 0 then Exit;
+  Result := True;
+  if (ProcRetFixedArrBytes[CurProc] > 0) or ProcRetIsDynArray[CurProc] then Exit;
+  rk := Syms[rs].TypeKind;
+  vk := IntToTypeKind(ASTTk[value]);
+  if rk = tyRecord then
+    Result := (vk <> tyRecord) or (ResolveNodeRec(value) <> Syms[rs].RecName)
+  else if rk = tyClass then
+    Result := RecIsComInterface(Syms[rs].RecName)
+  else if rk = vk then
+    Result := False
+  else
+    Result := not ((TypeIsOrdinal(rk) or TypeIsFloat(rk)) and
+                   (TypeIsOrdinal(vk) or TypeIsFloat(vk)));
+end;
+
 { Build an AN_CALL with up to 6 positional arg value-nodes (-1 = absent). No
   local arrays/open-arrays — the cross-target codegens (i386/arm32/aarch64) only
   support ordinal/pointer/string locals, and compiler.pas must cross-compile. }
@@ -8908,7 +8936,12 @@ begin
         if CurTok.Kind = tkLParen then
         begin
           Next; ParseExpr; Expect(tkRParen, ')');
-          ASTLeft[node] := CurASTNode;
+          if (ASTKind[node] = AN_EXIT) and ExitNeedsAssign(CurASTNode) then
+            node := GenMakeSeq(GenMakeAssign(GenMakeIdent(Procs[CurProc].RetSymIdx,
+                                 Syms[Procs[CurProc].RetSymIdx].TypeKind), CurASTNode),
+                               GenMakeSeq(node, -1))
+          else
+            ASTLeft[node] := CurASTNode;
         end;
       end
       { `Fail` -- the standard procedure valid only inside an old-style object
