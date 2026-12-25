@@ -114,4 +114,4 @@ value everywhere now: `for m in (a, b)`, `run(json)`, `self.lib = math`,
 `types.ModuleType`.
 
 ## Log
-- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-25 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit 7b1c94f4c6.
