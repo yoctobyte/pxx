@@ -1836,6 +1836,8 @@ function len(b: TPyBytes): Integer; overload;
   errors= is 'strict' (raise), 'replace' or 'ignore'.
   bug-n-str-encode-and-bytes-decode-ignore-the-encoding }
 function pystr_encode(const s: AnsiString): TPyBytes;
+{ an instance of a class derived from a built-in container }
+function PyIsSubObj(o: TObject): Boolean;
 function pystr_encode_enc(const s: AnsiString; const enc: AnsiString): TPyBytes;
 function pystr_encode_enc_err(const s: AnsiString; const enc: AnsiString;
                               const errors: AnsiString): TPyBytes;
