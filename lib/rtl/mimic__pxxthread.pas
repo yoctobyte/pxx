@@ -382,6 +382,19 @@ begin
   _native_id := FTid;
 end;
 
+{ For pylib's list and dict locks }
+function PyLockId: Int64;
+begin
+  Result := PalThreadSelf;
+end;
+
+procedure PyLockYield;
+var w: Integer;
+begin
+  w := 0;
+  PalFutexWaitTimeout(@w, 0, 20000);
+end;
+
 procedure NativeThread._native_start(daemon: Boolean);
 begin
   FDaemon := daemon;
@@ -406,6 +419,9 @@ begin
     never asks what the CHILD can do before the parent's next instruction.
     Both halves of that asymmetry are kept -- parent counts up, child counts
     down -- and the up now happens before the child exists. }
+  PyThreadIdHook := @PyLockId;
+  PyThreadYieldHook := @PyLockYield;
+  PyThreadsOn := True;     { from here on lists and dicts lock: pylib.PyListEnter }
   PyThreadLiveInc;
   { THE RUNNING THREAD OWNS A REFERENCE TO THE OBJECT IT DEREFERENCES, and
     until 2026-09-16 nothing did. ThreadLauncher receives `Self` as a RAW

@@ -4,6 +4,7 @@ prio: 45
 type: feature
 blocked-by: []
 summary: "TPyList/TPyDict corrupt under concurrent mutation — append is a read-modify-write over a buffer PyListGrow may realloc, so two threads can use-after-free. Free-threaded CPython guarantees this cannot happen; adopt that contract under --threadsafe with one-way biased sharing."
+status: done
 ---
 
 # Thread-safe NilPy containers — `TPyList` / `TPyDict`
@@ -149,3 +150,42 @@ for i in range(50):
 24 of 100 runs printed `[0]` or died with `pop from empty list`: no
 reallocation race is needed, append and pop both write FLen back. The test
 takes a Lock around both now, so it no longer covers this.
+
+## Fixed
+
+2026-12-26, commit PENDING-COMMIT.
+
+Measured first: four threads appending to one list segfaulted 5 of 5 times.
+
+Lists, sets, dicts and deques carry a lock word and its owner under
+`PXX_THREADSAFE`. Each routine of pylib that reads or writes the storage starts
+with a block that takes the lock and calls itself; the second call finds the
+lock held by this thread and does the work. Tuples and frozensets do not lock.
+Two objects at once (`a |= b`, `extend`, `==`) are locked in address order, so
+`a |= b` beside `b |= a` cannot wait for each other.
+
+- Reads lock too: an element read while another thread pops it would otherwise
+  be retained after its release.
+- The one-way owner flag of the design above was not built. The change from
+  "mine" to "shared" needs the owner to be outside of an operation, which is
+  the revocation problem again. The locks start with the program's second
+  thread instead (`PyThreadsOn`); until then a routine pays one test.
+- The inline list reads of the x86-64 backend are off under `--threadsafe`.
+- A `__eq__`, `__hash__` or `__del__` that such a routine calls runs with the
+  container locked. A program that takes a lock of its own there, and uses the
+  same container while holding that lock, can deadlock; CPython's critical
+  sections give way in that case.
+
+Cost, 1M appends, dict stores and reads per thread: 0.47 -> 0.56 s before the
+second thread; 0.5 -> 0.86 s for one thread after it; four threads on their own
+containers 0.63 -> 1.05 s.
+
+i386, aarch64 and arm32: append and dict store from four threads are right;
+code that raises in several threads still crashes there, with or without a
+container: [[bug-a-exceptions-in-two-threads-crash-on-i386-aarch64-and-arm32]].
+
+Tests: test_nilpy_four_threads_change_one_list_and_one_dict,
+test_nilpy_containers_shared_by_threads.
+
+## Log
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

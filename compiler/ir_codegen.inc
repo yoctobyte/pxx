@@ -8991,6 +8991,7 @@ function EmitVarGetItemInline: Integer;
 var ci, fLen, fItems: Integer;
 begin
   Result := -1;
+  if ThreadSafeMode then Exit;     { the element of another thread: the method locks }
   ci := FindUClass('TPyList');
   if ci < 0 then Exit;
   fLen := FindUField(ci, 'FLen');
@@ -9047,6 +9048,7 @@ function EmitListAtInline(procIdx: Integer): Integer;
 var ci, fLen, fItems: Integer;
 begin
   Result := -1;
+  if ThreadSafeMode then Exit;     { the element of another thread: the method locks }
   if (procIdx < 0) or (Length(Procs[procIdx].Name) <> 10) or
      (Procs[procIdx].Name <> 'TPyList.at') then Exit;
   if (not ABIRetViaHiddenDestProc(procIdx)) or (Procs[procIdx].ParamCount <> 2) then Exit;

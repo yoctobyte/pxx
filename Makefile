@@ -6370,6 +6370,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_containers_shared_by_threads.npy $(TESTTMP)/test_nilpy_b84_90_1_26
+	$(TESTTMP)/test_nilpy_b84_90_1_26 | diff -u test/test_nilpy_containers_shared_by_threads.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_four_threads_change_one_list_and_one_dict.npy $(TESTTMP)/test_nilpy_b84_89_1_26
+	$(TESTTMP)/test_nilpy_b84_89_1_26 | diff -u test/test_nilpy_four_threads_change_one_list_and_one_dict.expected -
 	./$(COMPILER) test/test_nilpy_math_functions_with_a_starred_argument.npy $(TESTTMP)/test_nilpy_b84_88_1_26
 	$(TESTTMP)/test_nilpy_b84_88_1_26 | diff -u test/test_nilpy_math_functions_with_a_starred_argument.expected -
 	./$(COMPILER) test/test_nilpy_the_type_of_a_built_in_function.npy $(TESTTMP)/test_nilpy_b84_87_1_26

@@ -1,0 +1,34 @@
+# append, store and pop from four threads: nothing lost, nothing broken
+import threading, sys
+N = 20000
+def run(f, k=4):
+    ts = [threading.Thread(target=f, args=(i,)) for i in range(k)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+own = {}
+def private(i):
+    l = []
+    for j in range(N): l.append(j)
+    own[i] = len(l)
+run(private); print("private", sorted(own.values()))
+sys.stdout.flush()
+l = []
+def app(i):
+    for j in range(N): l.append(j)
+run(app); print("append", len(l) == 4 * N)
+sys.stdout.flush()
+d = {}
+def dset(i):
+    for j in range(N): d[(i * N + j)] = j
+run(dset); print("dict", len(d) == 4 * N)
+sys.stdout.flush()
+q = list(range(4 * N)); got = [0] * 4
+def pops(i):
+    c = 0
+    while True:
+        try: q.pop()
+        except IndexError: break
+        c += 1
+    got[i] = c
+run(pops); print("pop", sum(got) == 4 * N)
+

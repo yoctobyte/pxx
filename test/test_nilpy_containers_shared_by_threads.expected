@@ -1,0 +1,8 @@
+objects [] True True
+set [] True True
+cross [] 90 90
+slices [] True True
+defaultdict [] 100 True
+dict [] True
+iterate [] True
+deque [] 0 True

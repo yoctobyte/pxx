@@ -291,6 +291,10 @@ type
     FKind: Integer;
     { a set's hash index, nil until one is needed: see PySetFind }
     FIdx: PInteger;
+    {$ifdef PXX_THREADSAFE}
+    FLockWord: Integer;      { see PyListEnter }
+    FLockOwner: Pointer;
+    {$endif}
     constructor Create;
     { Python's list.append returns NONE. The Self-returning form the frontend
       chains list literals through is append_self, a SEPARATE name — flipping
@@ -477,6 +481,10 @@ type
       linear scan. Rebuilt on grow and on remove (which shifts the tail). }
     FHash: Pointer;
     FHashCap: Integer;
+    {$ifdef PXX_THREADSAFE}
+    FLockWord: Integer;
+    FLockOwner: Pointer;
+    {$endif}
     constructor Create;
     function count: Integer;
     function indexof(const k: Variant): Integer;
@@ -1432,6 +1440,10 @@ type
   public
     FBuf: TPyList;
     FHead: Integer;     { index in FBuf of the front element }
+    {$ifdef PXX_THREADSAFE}
+    FLockWord: Integer;
+    FLockOwner: Pointer;
+    {$endif}
     constructor Create;
     { Python's deque mutators return None, exactly as list's do — the
       Self-returning variants TPyList carries are for the frontend's literal
@@ -4265,6 +4277,12 @@ type TPyClassTimes = function(const c: Variant; const n: Variant): Variant;
 var PyClassTimes: TPyClassTimes = nil;
 { ...and `P.x` for a field of a ctypes structure; None when it has none. }
     PyClassField: TPyClassTimes = nil;
+{$ifdef PXX_THREADSAFE}
+var
+  PyThreadsOn: Boolean;                  { a second thread has been started }
+  PyThreadIdHook: function: Int64;       { both set by whoever starts it }
+  PyThreadYieldHook: procedure;
+{$endif}
 
 implementation
 
@@ -6052,6 +6070,128 @@ begin
   Result := PPyVarRec(@v)^.VType;
 end;
 
+{$ifdef PXX_THREADSAFE}
+{ A list, set or dict that two threads change keeps its shape, as in CPython.
+  Every routine that reads or writes the storage runs with the object's own
+  lock: it takes the lock, calls itself, which now finds the lock held by this
+  thread, and gives it back. Nothing of this runs before the program starts its
+  second thread (PyThreadsOn). A __eq__, __hash__ or __del__ of the program that
+  such a routine calls runs with the lock held.
+  feature-nilpy-threadsafe-containers }
+{$if defined(CPUX86_64)}
+threadvar
+  PyLockMe: Integer;
+{$endif}
+
+function PyLockSelf: Pointer;
+begin
+  {$if defined(CPUX86_64)}
+  Result := @PyLockMe;
+  {$else}
+  Result := Pointer(NativeInt(PyThreadIdHook()));
+  {$endif}
+end;
+
+function PyLockTake(w: PInteger; o: PPointer): Boolean;
+var me: Pointer; n: Integer;
+begin
+  me := PyLockSelf;
+  Result := o^ <> me;
+  if not Result then Exit;
+  n := 0;
+  while Integer(__pxxatomic_xchg(w, 1)) <> 0 do
+  begin
+    Inc(n);
+    if n > 100 then begin PyThreadYieldHook(); n := 0; end;
+  end;
+  o^ := me;
+end;
+
+{ False: this thread has the lock already, or l cannot change }
+function PyListEnter(l: TPyList): Boolean;
+begin
+  Result := False;
+  if l <> nil then
+    if (l.FKind <> PYSEQ_TUPLE) and (l.FKind <> PYSEQ_FROZENSET) then
+      Result := PyLockTake(@l.FLockWord, @l.FLockOwner);
+end;
+
+procedure PyListLeave(l: TPyList);
+begin
+  l.FLockOwner := nil;
+  if Integer(__pxxatomic_xchg(@l.FLockWord, 0)) = 0 then Exit;
+end;
+
+function PyDictEnter(d: TPyDict): Boolean;
+begin
+  Result := False;
+  if d <> nil then Result := PyLockTake(@d.FLockWord, @d.FLockOwner);
+end;
+
+procedure PyDictLeave(d: TPyDict);
+begin
+  d.FLockOwner := nil;
+  if Integer(__pxxatomic_xchg(@d.FLockWord, 0)) = 0 then Exit;
+end;
+
+function PyDequeEnter(d: TPyDeque): Boolean;
+begin
+  Result := False;
+  if d <> nil then Result := PyLockTake(@d.FLockWord, @d.FLockOwner);
+end;
+
+procedure PyDequeLeave(d: TPyDeque);
+begin
+  d.FLockOwner := nil;
+  if Integer(__pxxatomic_xchg(@d.FLockWord, 0)) = 0 then Exit;
+end;
+
+{ Two at once: always the lower address first, or `a |= b` beside `b |= a`
+  would wait for each other. The bits say which were taken. }
+function PyListEnter2(a, b: TPyList): Integer;
+begin
+  Result := 0;
+  if NativeUInt(Pointer(a)) < NativeUInt(Pointer(b)) then
+  begin
+    if PyListEnter(a) then Result := 1;
+    if PyListEnter(b) then Result := Result + 2;
+  end
+  else
+  begin
+    if PyListEnter(b) then Result := 2;
+    if PyListEnter(a) then Result := Result + 1;
+  end;
+end;
+
+procedure PyListLeave2(a, b: TPyList; m: Integer);
+begin
+  if (m and 1) <> 0 then PyListLeave(a);
+  if (m and 2) <> 0 then PyListLeave(b);
+end;
+
+function PyDictEnter2(a, b: TPyDict): Integer;
+begin
+  Result := 0;
+  if NativeUInt(Pointer(a)) < NativeUInt(Pointer(b)) then
+  begin
+    if PyDictEnter(a) then Result := 1;
+    if PyDictEnter(b) then Result := Result + 2;
+  end
+  else
+  begin
+    if PyDictEnter(b) then Result := 2;
+    if PyDictEnter(a) then Result := Result + 1;
+  end;
+end;
+
+procedure PyDictLeave2(a, b: TPyDict; m: Integer);
+begin
+  if (m and 1) <> 0 then PyDictLeave(a);
+  if (m and 2) <> 0 then PyDictLeave(b);
+end;
+{$endif}
+
+
 { s.split() with NO argument: split on RUNS of whitespace, with leading and
   trailing whitespace ignored — so "".split() and "   ".split() are both [],
   and " a  b ".split() is ["a","b"]. This is a GENUINELY DIFFERENT algorithm
@@ -6829,6 +6969,9 @@ function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
   they lie, not copied out first. }
 var i, n, k, m, totalLen, pos: Integer; p: PPyVarRec; plain: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := pystr_join(sep, l); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   if l = nil then raise TypeError.Create('can only join an iterable');
   n := l.count;
   m := Length(sep);
@@ -11645,6 +11788,9 @@ end;
 
 function TPyList.index(const v: Variant; start: Int64; stop: Int64): Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.index(v, start, stop); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if FKind = PYSEQ_TUPLE then Result := PySeqIndex(Self, 0, FLen, v, start, stop, 'tuple')
   else Result := PySeqIndex(Self, 0, FLen, v, start, stop, 'list');
 end;
@@ -11652,6 +11798,9 @@ end;
 function TPyList.remove(const v: Variant): Variant;
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.remove(v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;   { Python's in-place mutators return None }
   if (FKind = PYSEQ_SET) or (FKind = PYSEQ_FROZENSET) then
   begin
@@ -11675,6 +11824,9 @@ end;
 
 function TPyList.copy: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.copy; finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   Result := TPyList.Create;
   Result.FKind := FKind;
   pylist_reserve(Result, FLen);
@@ -11684,6 +11836,9 @@ end;
 function TPyList.count(const v: Variant): Integer;
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.count(v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   Result := 0;
   for i := 0 to FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(FItems) + i * 16), PPyVarRec(@v)) then Inc(Result);
@@ -11907,8 +12062,15 @@ end;
 { Append l's elements lo..hi-1 to r, slot to slot: append(at(i)) took each
   through two boxed temporaries. r may be l itself, and has room made first. }
 procedure PyListPushRange(r, l: TPyList; lo, hi: Integer);
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(r, l);
+    if ts <> 0 then begin try PyListPushRange(r, l, lo, hi); finally PyListLeave2(r, l, ts); end; Exit; end;
+  end;
+  {$endif}
   if hi <= lo then Exit;
   PyListGrow(r, r.FLen + (hi - lo));
   for i := lo to hi - 1 do
@@ -11956,6 +12118,9 @@ end;
 
 function TPyList.append_self(const v: Variant): TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin PyListAppendRaw(Self, v); PyListLeave(Self); Result := Self; Exit; end;
+  {$endif}
   PyListAppendRaw(Self, v);
   Result := Self;
 end;
@@ -11965,16 +12130,26 @@ end;
 {$IMPLICITEXCEPTIONS OFF}
 function TPyList.append(const v: Variant): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin PyListAppendRaw(Self, v); PyListLeave(Self); Result := pynone; Exit; end;
+  {$endif}
   PyListAppendRaw(Self, v);
   Result := pynone;
 end;
 {$IMPLICITEXCEPTIONS ON}
 
 function TPyList.extend(other: TPyList): Variant;
-var
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif}
   i, n: Integer;
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.extend(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := pynone;   { Python returns None }
   if other = nil then PyNilIter('iterable');
   { snapshot the source length FIRST: xs.extend(xs) must copy the ORIGINAL
@@ -12015,12 +12190,18 @@ end;
 
 function TPyList.add(const v: Variant): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.add(v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   PySetAdd(Self, v);
   Result := pynone;
 end;
 
 function TPyList.add_self(const v: Variant): TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.add_self(v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   PySetAdd(Self, v);
   Result := Self;
 end;
@@ -12034,8 +12215,15 @@ begin
 end;
 
 function TPyList.setupdate(other: TPyList): Variant;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.setupdate(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := pynone;                  { Python's set.update returns None }
   if (Self = nil) or (other = nil) then Exit;
   for i := 0 to other.count - 1 do
@@ -12087,8 +12275,15 @@ begin
 end;
 
 function TPyList.setintersect(other: TPyList): Variant;
-var i: Integer; snap, keep: TPyList;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer; snap, keep: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.setintersect(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
   snap := PySetSnap(other);
@@ -12100,8 +12295,15 @@ begin
 end;
 
 function TPyList.setsymdiff(other: TPyList): Variant;
-var i: Integer; snap, keep: TPyList;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer; snap, keep: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.setsymdiff(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
   snap := PySetSnap(other);
@@ -12116,8 +12318,15 @@ begin
 end;
 
 function TPyList.setdiff(other: TPyList): Variant;
-var i: Integer; snap, keep: TPyList;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer; snap, keep: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.setdiff(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := pynone;
   if (Self = nil) or (other = nil) then Exit;
   snap := PySetSnap(other);
@@ -12141,6 +12350,19 @@ function TPyList.at(i: Integer): Variant;
 var
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then
+  begin
+    if (i >= 0) and (i < FLen) then
+    begin
+      PyVarSlotInit(PPyVarRec(@Result), PPyVarRec(NativeInt(FItems) + i * 16));   { raises nothing }
+      PyListLeave(Self);
+      Exit;
+    end;
+    try Result := Self.at(i); finally PyListLeave(Self); end;
+    Exit;
+  end;
+  {$endif}
   if (i < 0) or (i >= FLen) then i := PyListFix(Self, i);
   src := PPyVarRec(NativeInt(FItems) + i * 16);
   dst := PPyVarRec(@Result);
@@ -12165,6 +12387,9 @@ end;
 function pylist_getf(l: TPyList; i: Integer): Double;
 var p: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := pylist_getf(l, i); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   if l = nil then PXXNilRef;
   if (i < 0) or (i >= l.FLen) then i := PyListFix(l, i);
   p := PPyVarRec(NativeInt(l.FItems) + i * 16);
@@ -12193,6 +12418,19 @@ procedure TPyList.put(i: Integer; const v: Variant);
 var
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then
+  begin
+    if (i >= 0) and (i < FLen) and (FKind = PYSEQ_LIST) and (FIdx = nil) then
+    begin
+      PyVarSlotSet(PPyVarRec(NativeInt(FItems) + i * 16), PPyVarRec(@v));
+      PyListLeave(Self);
+      Exit;
+    end;
+    try Self.put(i, v); finally PyListLeave(Self); end;
+    Exit;
+  end;
+  {$endif}
   if FKind <> PYSEQ_LIST then PySeqFixed(Self, False);
   if i < 0 then i := i + FLen;
   if (i < 0) or (i >= FLen) then PyListStoreError;
@@ -12213,6 +12451,9 @@ end;
   tuple mid-compile (bug-nilpy-list-pop-index-destroys-a-surviving-tuple-element). }
 function TPyList.pop: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop; finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if FLen = 0 then raise IndexError.Create('pop from empty list');
   Result := at(FLen - 1);                  { the caller's +1 }
   if FIdx <> nil then PySetIdxRemoved(Self, FLen - 1);
@@ -12222,11 +12463,17 @@ end;
 
 function TPyList.pop(i: Integer): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop(i); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   Result := pop_at(i);
 end;
 
 function TPyList.pop_at(i: Integer): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop_at(i); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if FLen = 0 then raise IndexError.Create('pop from empty list');
   if (i >= FLen) or (i < -FLen) then
     raise IndexError.Create('pop index out of range');
@@ -12267,6 +12514,9 @@ function TPyList.insert(i: Integer; const v: Variant): Variant;
 var
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.insert(i, v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;   { Python's in-place mutators return None }
   { Python allows insert at len (append position) and clamps beyond. }
   if i < 0 then i := i + FLen;
@@ -12293,6 +12543,9 @@ end;
 procedure TPyList.clear;
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Self.clear; finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if FIdx <> nil then PyListIdxDrop(Self);
   for i := 0 to FLen - 1 do
     PyVarSlotClear(PPyVarRec(NativeInt(FItems) + i * 16));
@@ -12307,6 +12560,9 @@ end;
 function TPyList.reverse: Variant;
 var i, j: Integer; tmp: TPyVarRec; items: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.reverse; finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if FIdx <> nil then PyListIdxDrop(Self);
   items := PPyVarRec(FItems);
   i := 0;
@@ -12582,6 +12838,9 @@ end;
 function TPyList.sort(key: Pointer; reverse: Boolean): Variant;
 var i, j, k, n: Integer; keys: TPyList; idx: Pointer; saved: TPyVarRec; items: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.sort(key, reverse); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   { The keys are computed ONCE, up front — Python calls key() exactly once per
     element, and a key with a side effect (or an expensive one) must not be
     re-entered per comparison. Same shape as sorted(). }
@@ -12657,8 +12916,15 @@ begin
 end;
 
 function TPyList.issubset(other: TPyList): Boolean;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.issubset(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := True;
   if Self = nil then Exit;
   for i := 0 to Self.count - 1 do
@@ -12666,7 +12932,15 @@ begin
 end;
 
 function TPyList.issuperset(other: TPyList): Boolean;
+{$ifdef PXX_THREADSAFE} var ts: Integer; {$endif}
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(Self, other);
+    if ts <> 0 then begin try Result := Self.issuperset(other); finally PyListLeave2(Self, other, ts); end; Exit; end;
+  end;
+  {$endif}
   if other = nil then begin Result := True; Exit; end;
   Result := other.issubset(Self);
 end;
@@ -12675,6 +12949,9 @@ function PyListAsSet(l: TPyList): TPyList;
 { The set itself, or a set of a list's elements. Owned. }
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := PyListAsSet(l); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   Result := l;
   if l = nil then Exit;
   if (l.FKind = PYSEQ_SET) or (l.FKind = PYSEQ_FROZENSET) then
@@ -12857,6 +13134,9 @@ end;
 procedure TPyList.discard(const v: Variant);
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(Self) then begin try Self.discard(v); finally PyListLeave(Self); end; Exit; end;
+  {$endif}
   if Self = nil then Exit;
   i := PySetFindLax(Self, PPyVarRec(@v));
   if i >= 0 then
@@ -13648,6 +13928,9 @@ var
   i: Integer;
   q: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := pycontains(l, v); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   Result := False;
   if l = nil then PyNilIn;
   q := PPyVarRec(@v);
@@ -13745,8 +14028,15 @@ begin
 end;
 
 function pyset_and(a: TPyList; b: TPyList): TPyList;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(a, b);
+    if ts <> 0 then begin try Result := pyset_and(a, b); finally PyListLeave2(a, b, ts); end; Exit; end;
+  end;
+  {$endif}
   PySetRequireSets(a, b, '&');
   Result := TPyList.Create;
   Result.FKind := PySetResultKind(a);      { set & set is a SET, not a list }
@@ -13756,8 +14046,15 @@ begin
 end;
 
 function pyset_or(a: TPyList; b: TPyList): TPyList;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(a, b);
+    if ts <> 0 then begin try Result := pyset_or(a, b); finally PyListLeave2(a, b, ts); end; Exit; end;
+  end;
+  {$endif}
   PySetRequireSets(a, b, '|');
   Result := TPyList.Create;
   Result.FKind := PySetResultKind(a);
@@ -13768,8 +14065,15 @@ begin
 end;
 
 function pyset_sub(a: TPyList; b: TPyList): TPyList;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(a, b);
+    if ts <> 0 then begin try Result := pyset_sub(a, b); finally PyListLeave2(a, b, ts); end; Exit; end;
+  end;
+  {$endif}
   PySetRequireSets(a, b, '-');
   Result := TPyList.Create;
   Result.FKind := PySetResultKind(a);
@@ -13779,8 +14083,15 @@ begin
 end;
 
 function pyset_xor(a: TPyList; b: TPyList): TPyList;
-var i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(a, b);
+    if ts <> 0 then begin try Result := pyset_xor(a, b); finally PyListLeave2(a, b, ts); end; Exit; end;
+  end;
+  {$endif}
   PySetRequireSets(a, b, '^');
   Result := TPyList.Create;
   Result.FKind := PySetResultKind(a);
@@ -14027,8 +14338,15 @@ end;
 { Every entry of src into dst. Into an empty dict it is a copy of the storage,
   the index included: nothing is hashed or compared. }
 procedure PyDictAddAll(dst, src: TPyDict);
-var i, cap: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} i, cap: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyDictEnter2(dst, src);
+    if ts <> 0 then begin try PyDictAddAll(dst, src); finally PyDictLeave2(dst, src, ts); end; Exit; end;
+  end;
+  {$endif}
   if (dst = nil) or (src = nil) or (dst = src) or (src.FLen = 0) then Exit;
   if (dst.FLen = 0) and (src.FTop = src.FLen) and (dst.FIsVars = False) and
      (PPyVarRec(@dst.FViews)^.VType = 0) then
@@ -14678,6 +14996,9 @@ function PyDictFind(d: TPyDict; q: PPyVarRec; hk: NativeUInt): Integer; forward;
 
 function TPyDict.indexof(const k: Variant): Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.indexof(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   {$ifndef PXX_THREADSAFE}if PPyVarRec(@k)^.VType = 7 then begin PyHashFor := 1; PyHashWhole := Pointer(NativeInt(PPyVarRec(@k)^.Payload)); end;{$endif}
   Result := PyDictFind(Self, PPyVarRec(@k), PyVarHashKey(PPyVarRec(@k)));
 end;
@@ -14736,6 +15057,9 @@ var
   i: Integer;
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.fetch(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   if i < 0 then
   begin
@@ -14770,6 +15094,9 @@ var
   i: Integer;
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.setdefault(k, d); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   if i < 0 then
   begin
@@ -14819,10 +15146,47 @@ begin
   PPyVarRec(@v)^.Payload := 0;
 end;
 
+procedure PyDictViewTell(l: TPyList; key, val: PPyVarRec; at, op: Integer);
+var pair: TPyList;
+begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin PyDictViewTell(l, key, val, at, op); PyListLeave(l); Exit; end;
+  {$endif}
+  if op = 0 then
+  begin
+    if l.FKind = PYSEQ_ITEMS then PyListPushPair(l, key, val)
+    else if l.FKind = PYSEQ_KEYS then PyListPushVar(l, key)
+    else PyListPushVar(l, val);
+  end
+  else if op = 1 then
+  begin
+    if l.FKind = PYSEQ_VALUES then PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), val)
+    else if l.FKind = PYSEQ_ITEMS then
+    begin
+      { a tuple that was read keeps what it held }
+      pair := TPyList.Create;
+      PyListPushPair(pair, key, val);
+      if l.FIdx <> nil then PyListIdxDrop(l);
+      PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), PPyVarRec(pair.FItems));
+      PXXObjRelease(Pointer(pair));
+    end;
+  end
+  else if op = 2 then l.pop_at(at)
+  else
+  begin
+    if l.FIdx <> nil then PyListIdxDrop(l);
+    while l.FLen > 0 do
+    begin
+      l.FLen := l.FLen - 1;
+      PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + l.FLen * 16));
+    end;
+  end;
+end;
+
 { To the views of d: the entry at slot i is new (op 0), has another value (1) or
   is about to go (2); op 3: all go. }
 procedure PyDictViewsTell(d: TPyDict; i, op: Integer);
-var vs, l, pair: TPyList; k, at: Integer; key, val: PPyVarRec;
+var vs, l: TPyList; k, at: Integer; key, val: PPyVarRec;
 begin
   vs := PyDictViews(d);
   if vs = nil then Exit;
@@ -14835,35 +15199,7 @@ begin
   for k := 0 to vs.FLen - 1 do
   begin
     l := TPyList(Pointer(NativeInt(PPyVarRec(NativeInt(vs.FItems) + k * 16)^.Payload)));
-    if op = 0 then
-    begin
-      if l.FKind = PYSEQ_ITEMS then PyListPushPair(l, key, val)
-      else if l.FKind = PYSEQ_KEYS then PyListPushVar(l, key)
-      else PyListPushVar(l, val);
-    end
-    else if op = 1 then
-    begin
-      if l.FKind = PYSEQ_VALUES then PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), val)
-      else if l.FKind = PYSEQ_ITEMS then
-      begin
-        { a tuple that was read keeps what it held }
-        pair := TPyList.Create;
-        PyListPushPair(pair, key, val);
-        if l.FIdx <> nil then PyListIdxDrop(l);
-        PyVarSlotSet(PPyVarRec(NativeInt(l.FItems) + at * 16), PPyVarRec(pair.FItems));
-        PXXObjRelease(Pointer(pair));
-      end;
-    end
-    else if op = 2 then l.pop_at(at)
-    else
-    begin
-      if l.FIdx <> nil then PyListIdxDrop(l);
-      while l.FLen > 0 do
-      begin
-        l.FLen := l.FLen - 1;
-        PyVarSlotClear(PPyVarRec(NativeInt(l.FItems) + l.FLen * 16));
-      end;
-    end;
+    PyDictViewTell(l, key, val, at, op);
   end;
 end;
 
@@ -14874,6 +15210,9 @@ var
   src, dst: PPyVarRec;
   hk: NativeUInt;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Self.store(k, v); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   {$ifndef PXX_THREADSAFE}if PPyVarRec(@k)^.VType = 7 then begin PyHashFor := 1; PyHashWhole := Pointer(NativeInt(PPyVarRec(@k)^.Payload)); end;{$endif}
   hk := PyVarHashKey(PPyVarRec(@k));
   i := PyDictFind(Self, PPyVarRec(@k), hk);
@@ -14916,6 +15255,9 @@ var
   i: Integer;
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.get(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   dst := PPyVarRec(@Result);
   if i < 0 then
@@ -14936,6 +15278,9 @@ var
   i: Integer;
   src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.get(k, d); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   dst := PPyVarRec(@Result);
   if i < 0 then
@@ -15008,6 +15353,9 @@ function TPyDict.remove(const k: Variant): Variant;
 var
   i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.remove(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;   { Python's in-place mutators return None }
   i := indexof(k);
   if i < 0 then PyKeyError(k);
@@ -15018,6 +15366,9 @@ end;
 procedure TPyDict.clear;
 var k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Self.clear; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   if FIsVars then
     for k := 0 to Self.FTop - 1 do
       if PPyVarRec(NativeInt(FKeys) + k * 16)^.VType <> PYDICT_HOLE then
@@ -15047,6 +15398,9 @@ end;
 
 function TPyDict.setdefault(const k: Variant): Variant; overload;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.setdefault(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := setdefault(k, pynone);
 end;
 
@@ -15062,6 +15416,9 @@ end;
 
 function TPyDict.copy: TPyDict;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.copy; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := TPyDict.Create;
   Result.FCounterMode := FCounterMode;
   { d.copy() of a defaultdict is a defaultdict with the same factory }
@@ -15076,6 +15433,9 @@ end;
 
 function TPyDict.popitem: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.popitem; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   if FLen = 0 then raise KeyError.Create('popitem(): dictionary is empty');
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;            { popitem() yields a (key, value) TUPLE }
@@ -15093,6 +15453,9 @@ end;
 function TPyDict.popitem(last: Boolean): TPyList;
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.popitem(last); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   if FLen = 0 then raise KeyError.Create('dictionary is empty');
   if last then i := FTop - 1 else i := FHead;
   while PPyVarRec(NativeInt(FKeys) + i * 16)^.VType = PYDICT_HOLE do Inc(i);
@@ -15106,6 +15469,9 @@ end;
 
 function TPyDict.move_to_end(const k: Variant): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.move_to_end(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := move_to_end(k, True);
 end;
 
@@ -15116,6 +15482,9 @@ end;
 function TPyDict.move_to_end(const k: Variant; last: Boolean): Variant;
 var v: Variant; ks, vs: TPyList; i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.move_to_end(k, last); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;
   if indexof(k) < 0 then PyKeyError(k);
   v := fetch(k);
@@ -15133,6 +15502,9 @@ end;
 function TPyDict.pop(const k: Variant): Variant;
 var i: Integer; src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.pop(k); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   if i < 0 then PyKeyError(k);
   src := PPyVarRec(NativeInt(FVals) + i * 16);
@@ -15144,6 +15516,9 @@ end;
 function TPyDict.pop(const k: Variant; const d: Variant): Variant;
 var i: Integer; src, dst: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.pop(k, d); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   i := indexof(k);
   if i < 0 then
   begin
@@ -17244,6 +17619,9 @@ var ks, vs, pair, res: TPyList;
     idx: array of Integer;
     i, j, t, cnt: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.most_common(n); finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   ks := keylist;
   vs := vallist;
   cnt := ks.count;
@@ -17304,6 +17682,9 @@ end;
 function TPyDict.elements: TPyList;
 var ks: TPyList; i: Integer; n, j: Int64;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.elements; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   PyCounterOnly(Self, 'elements');
   Result := TPyList.Create;
   ks := keylist;
@@ -17319,6 +17700,9 @@ end;
 function TPyDict.total: Variant;
 var vs: TPyList; i: Integer; acc: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.total; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   PyCounterOnly(Self, 'total');
   acc := 0;
   vs := vallist;
@@ -17345,6 +17729,9 @@ end;
 
 function TPyDict.most_common: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.most_common; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := most_common(-1);
 end;
 
@@ -17360,6 +17747,9 @@ end;
 
 function TPyDeque.__len__: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.__len__; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := FBuf.FLen - FHead;
 end;
 
@@ -17383,6 +17773,9 @@ end;
 function TPyDeque.append(const v: Variant): Variant;
 var dropped: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.append(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   if FMaxLen = 0 then begin Result := pynone; Exit; end;
   FBuf.append_self(v);
   if (FMaxLen > 0) and (__len__ > FMaxLen) then dropped := popleft;
@@ -17391,6 +17784,9 @@ end;
 
 function TPyDeque.appendleft(const v: Variant): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.appendleft(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   { No room in front: rebuild with slack proportional to the current size, so a
     run of appendleft costs O(1) each rather than O(n) each. }
   if FHead = 0 then
@@ -17405,6 +17801,9 @@ end;
 
 function TPyDeque.popleft: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.popleft; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   if FHead >= FBuf.FLen then
     raise IndexError.Create('pop from an empty deque');
   Result := FBuf.at(FHead);
@@ -17417,6 +17816,9 @@ end;
 
 function TPyDeque.pop: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.pop; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   if FHead >= FBuf.FLen then
     raise IndexError.Create('pop from an empty deque');
   Result := FBuf.pop;
@@ -17424,6 +17826,9 @@ end;
 
 function TPyDeque.clear: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.clear; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   FBuf.clear;
   FHead := 0;
   Result := pynone;
@@ -17431,6 +17836,9 @@ end;
 
 function TPyDeque.at(i: Integer): Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.at(i); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   { Python's deque indexes from the FRONT and supports negative indices, as
     every sequence here does. }
   if i < 0 then i := (FBuf.FLen - FHead) + i;
@@ -17441,6 +17849,9 @@ end;
 
 procedure TPyDeque.put(i: Integer; const v: Variant);
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Self.put(i, v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   if i < 0 then i := (FBuf.FLen - FHead) + i;
   if (i < 0) or (FHead + i >= FBuf.FLen) then
     raise IndexError.Create('deque index out of range');
@@ -17450,6 +17861,9 @@ end;
 function TPyDeque.DqWindow: TPyList;
 var k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.DqWindow; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := TPyList.Create;
   for k := FHead to FBuf.FLen - 1 do Result.append_self(FBuf.at(k));
 end;
@@ -17465,6 +17879,9 @@ end;
 function TPyDeque.extend(const v: Variant): Variant;
 var src: TPyList; k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.extend(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   { materialised first: `d.extend(d)` must read the deque as it was }
   src := list(v);
   for k := 0 to src.FLen - 1 do append(src.at(k));
@@ -17475,6 +17892,9 @@ end;
 function TPyDeque.extendleft(const v: Variant): Variant;
 var src: TPyList; k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.extendleft(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   { one appendleft per item, so the items land REVERSED -- CPython's rule }
   src := list(v);
   for k := 0 to src.FLen - 1 do appendleft(src.at(k));
@@ -17484,12 +17904,18 @@ end;
 
 function TPyDeque.rotate: Variant;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.rotate; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := rotate(1);
 end;
 
 function TPyDeque.rotate(n: Integer): Variant;
 var w, r: TPyList; len, k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.rotate(n); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;
   len := __len__;
   if len <= 1 then Exit;
@@ -17508,6 +17934,9 @@ end;
 function TPyDeque.remove(const v: Variant): Variant;
 var k: Integer; w: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.remove(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := pynone;
   for k := FHead to FBuf.FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(FBuf.FItems) + k * 16), PPyVarRec(@v)) then
@@ -17523,6 +17952,9 @@ end;
 function TPyDeque.count(const v: Variant): Integer;
 var k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.count(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := 0;
   for k := FHead to FBuf.FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(FBuf.FItems) + k * 16), PPyVarRec(@v)) then
@@ -17531,17 +17963,26 @@ end;
 
 function TPyDeque.index(const v: Variant; start: Int64; stop: Int64): Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.index(v, start, stop); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := PySeqIndex(FBuf, FHead, FBuf.FLen - FHead, v, start, stop, 'deque');
 end;
 
 function TPyDeque.__contains__(const v: Variant): Boolean;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.__contains__(v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := count(v) > 0;
 end;
 
 function TPyDeque.reverse: Variant;
 var w, r: TPyList; k: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.reverse; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   w := DqWindow;
   r := TPyList.Create;
   for k := w.FLen - 1 downto 0 do r.append_self(w.at(k));
@@ -17552,11 +17993,17 @@ end;
 
 function TPyDeque.__copy__: TPyDeque;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.__copy__; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := copy;
 end;
 
 function TPyDeque.copy: TPyDeque;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.copy; finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
   Result := TPyDeque.Create;
   Result.FMaxLen := FMaxLen;
   Result.DqInstall(DqWindow);
@@ -18153,6 +18600,9 @@ end;
 function TPyDict.itemlist: TPyList;
 var i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.itemlist; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := TPyList.Create;
   pylist_reserve(Result, FLen);
   for i := 0 to FTop - 1 do
@@ -18184,16 +18634,25 @@ end;
 
 function TPyDict.keylist: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.keylist; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := PyDictSlots(Self, FKeys);
 end;
 
 function TPyDict.vallist: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.vallist; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := PyDictSlots(Self, FVals);
 end;
 
 function TPyDict.keyview: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.keyview; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := keylist;
   Result.FKind := PYSEQ_KEYS;
   PyDictNoteView(Self, Result);
@@ -18201,6 +18660,9 @@ end;
 
 function TPyDict.valview: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.valview; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := vallist;
   Result.FKind := PYSEQ_VALUES;
   PyDictNoteView(Self, Result);
@@ -18208,6 +18670,9 @@ end;
 
 function TPyDict.itemview: TPyList;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.itemview; finally PyDictLeave(Self); end; Exit; end;
+  {$endif}
   Result := itemlist;
   Result.FKind := PYSEQ_ITEMS;
   PyDictNoteView(Self, Result);
@@ -18350,9 +18815,16 @@ end;
 function pydict_eq(a: TPyDict; b: TPyDict): Boolean;
 { See the declaration for why this is a per-key LOOKUP rather than a parallel
   walk: dict equality ignores insertion order. }
-var
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif}
   i, j: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyDictEnter2(a, b);
+    if ts <> 0 then begin try Result := pydict_eq(a, b); finally PyDictLeave2(a, b, ts); end; Exit; end;
+  end;
+  {$endif}
   Result := False;
   if a = b then begin Result := True; Exit; end;
   if (a = nil) or (b = nil) then Exit;
@@ -27428,6 +27900,9 @@ var d: TPyDict; k: Integer;
 begin
   Result := False;
   d := TPyDict(it.FObj);
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDictEnter(d) then begin try Result := PyIterDictStep(it); finally PyDictLeave(d); end; Exit; end;
+  {$endif}
   if d.FLen <> it.FStart then
   begin
     it.FStart := -1;      { and so it says every time }
@@ -28175,6 +28650,9 @@ begin
   if it.FKind = PYITER_K_LIST then
   begin
     l := it.FSrc;
+    {$ifdef PXX_THREADSAFE}
+    if PyThreadsOn then if PyListEnter(l) then begin Result := pyiter_has(it); PyListLeave(l); Exit; end;
+    {$endif}
     if (l = nil) or (it.FPos >= l.count) then begin it.FEnd := True; Exit; end;
     { slot to slot: `put(0, l.at(pos))` made a Variant temporary between
       them, one more retain and release per element of every `for` over a
@@ -35770,6 +36248,9 @@ end;
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;
 var i, gap: Integer; old: Pointer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := pylist_del_slice(l, lo, hi); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   if l = nil then PyNilSet(True);
   if (l <> nil) and (l.FKind <> PYSEQ_LIST) then
     raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item deletion');
@@ -35875,8 +36356,15 @@ end;
 { `l[lo:hi] = src` — replace that slice IN PLACE with src's elements (Python's
   list slice assignment). Rebuilds the list: prefix + src + suffix. }
 procedure pylist_setslice(l: TPyList; lo, hi: Integer; src: TPyList);
-var keep: TPyList; i: Integer;
+var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif} keep: TPyList; i: Integer;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then
+  begin
+    ts := PyListEnter2(l, src);
+    if ts <> 0 then begin try pylist_setslice(l, lo, hi, src); finally PyListLeave2(l, src, ts); end; Exit; end;
+  end;
+  {$endif}
   if l = nil then PyNilSet(False);
   if l = nil then Exit;
   if l.FKind <> PYSEQ_LIST then PySeqFixed(l, False);
@@ -41402,6 +41890,9 @@ function PyDictReprIn(d: TPyDict): AnsiString; forward;
 function pylist_repr(l: TPyList): AnsiString;
 var i: Integer; p: PPyVarRec;
 begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyListEnter(l) then begin try Result := pylist_repr(l); finally PyListLeave(l); end; Exit; end;
+  {$endif}
   if l <> nil then
     for i := 0 to l.count - 1 do
     begin

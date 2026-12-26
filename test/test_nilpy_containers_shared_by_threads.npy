@@ -1,0 +1,64 @@
+# every kind of change of lists, sets, dicts and deques from several threads
+import threading, collections, sys
+def run(*fs):
+    err = []
+    def w(f, i):
+        try: f(i)
+        except Exception as e: err.append(type(e).__name__ + ": " + str(e))
+    ts = [threading.Thread(target=w, args=(f, i)) for i, f in enumerate(fs)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    return sorted(set(err))
+N = 4000
+class P:
+    def __init__(self, n): self.n = n
+    def __eq__(self, o): return isinstance(o, P) and self.n == o.n
+    def __hash__(self): return hash(self.n)
+l = []
+def a1(i):
+    for j in range(N): l.append("s" + str(j)); l.append(P(j)); l.append((i, j))
+print("objects", run(a1, a1, a1, a1), len(l) == 12 * N, sum(1 for x in l if isinstance(x, P)) == 4 * N); sys.stdout.flush()
+s = set()
+def s1(i):
+    for j in range(N): s.add(j % 500 + i); s.add(str(j % 300)); s.discard(j % 77)
+print("set", run(s1, s1, s1, s1), len(s) > 0, len(s) == len(set(list(s)))); sys.stdout.flush()
+x, y = set(range(50)), set(range(40, 90))
+def c1(i):
+    for j in range(N // 4): x.update(y); y.update(x); z = x | y; z = y & x
+def c2(i):
+    for j in range(N // 4): y.update(x); x.update(y); z = y | x; z = x - y; q = x == y
+print("cross", run(c1, c2, c1, c2), len(x), len(y)); sys.stdout.flush()
+e, f = [1, 2], [3]
+def e1(i):
+    for j in range(200): e.extend(f[:5]); f.extend(e[:5]); del e[10:]; f[8:] = []; e.sort(); e.reverse(); e.insert(0, j); e.count(1); g = 3 in e
+print("slices", run(e1, e1, e1, e1), len(e) < 60, len(f) < 60); sys.stdout.flush()
+d = collections.defaultdict(list)
+def d1(i):
+    for j in range(N): d[str(j % 100)].append(i)
+print("defaultdict", run(d1, d1, d1, d1), len(d), sum(map(len, d.values())) == 4 * N); sys.stdout.flush()
+m = {}
+def m1(i):
+    for j in range(N):
+        k = "k" + str(j % 200)
+        m[k] = [j]; m.get(k); m.pop(k, None); m.setdefault(k, i)
+        if j % 50 == 0: q = list(m.items()); r = dict(m); w = k in m; u = m.copy()
+print("dict", run(m1, m1, m1, m1), len(m) <= 200); sys.stdout.flush()
+it = []
+def i1(i):
+    for j in range(N): it.append(str(j))
+def i2(i):
+    n = 0
+    while n < 5:
+        for q in it: pass
+        n += 1; v = "".join(it[-20:]); w = it[len(it) // 2] if it else None
+print("iterate", run(i1, i2, i1, i2), len(it) == 2 * N); sys.stdout.flush()
+dq = collections.deque(maxlen=None); got = []
+def q1(i):
+    for j in range(N): dq.append(str(j))
+def q2(i):
+    n = 0
+    while n < N:
+        try: got.append(dq.popleft()); n += 1
+        except IndexError: pass
+print("deque", run(q1, q2, q1, q2), len(dq), len(got) == 2 * N); sys.stdout.flush()
+
