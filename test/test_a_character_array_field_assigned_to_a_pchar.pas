@@ -1,0 +1,2 @@
+{ c := r.C. }
+{$mode objfpc}{$H+} uses SysUtils; type TT = array[0..7] of Char; TR = record C: TT; end; PT = ^TT; procedure PC(p: PChar); begin WriteLn(StrLen(p), p[1]); end; type TK = class procedure M(p: PChar); end; procedure TK.M(p: PChar); begin WriteLn(StrLen(p), p[1]); end; var r: TR; t: TT; p: PT; q: ^TR; m: array[0..1] of TT; c: PChar; k: TK; begin r.C := 'abc'; t := 'defg'; p := @t; q := @r; m[1] := 'xyz'; c := t; WriteLn(c); c := r.C; WriteLn(c); end.

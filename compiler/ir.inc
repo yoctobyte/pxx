@@ -7006,6 +7006,20 @@ begin
   if not sinkIsProcVar then Result := ProcValueCalled(n);
 end;
 
+function CharArrayAsPChar(node: Integer): Integer;
+{ A zero-based array of Char is a PChar to its first character. A variable has
+  its own path; a field, a row and what a pointer points at loaded the first
+  eight characters as the address.
+  bug-p-a-char-array-field-as-a-pchar-is-refused-or-crashes }
+begin
+  Result := node;
+  if (node < 0) or not (ASTKind[node] in [AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if (ASTCharArrayCap(node) < 0) or (ASTCharArrayLow(node) <> 0) then Exit;
+  Result := AllocNode(AN_ADDR);
+  ASTLeft[Result] := node;
+  ASTTk[Result] := Ord(tyPointer);
+end;
+
 procedure IRCoerceCharArgToString(cpi, pathIdx, item: Integer);
 { A Char-shaped argument handed to a `string` PARAMETER converts, the same way
   it does in an assignment or a comparison. TWO shapes, one destination: a
@@ -7044,6 +7058,9 @@ begin
     TypeIsAnyString exists for exactly this: its own note in symtab.inc says a
     guard meaning "is this a string" must not enumerate kinds, because the set
     of frozen kinds is what the byte-prefix work keeps changing. }
+  if (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and
+     not ProcParamUntyped[cpi * MAX_PROC_PARAMS + pathIdx] then
+    ASTLeft[item] := CharArrayAsPChar(ASTLeft[item]);
   if not TypeIsAnyString(Procs[cpi].Params[pathIdx].TypeKind) then Exit;
   if ASTCharArrayCap(ASTLeft[item]) >= 0 then
   begin
@@ -14270,6 +14287,7 @@ var isUnit: Boolean;   { the compound target is a bitpacked field }
     elemRowRec: Integer;
     setAllConst: Boolean; setSym: Integer;
     dcSrcSym, dcElemRec, dcElemSz, dcIdxAst, dcCntAst, dcSrcTmp, dcIdxTmp: Integer;
+    dcFixedLen: Integer;
     dcRetData, dcSrcAst, dcDepth: Integer;
     dcCntTmp, dcTempSym, dcTempIdent, dcCountIdent, dcSlArg1, dcSlArg2: Integer;
     dcSlCall, dcSetlenVal, dcDestData, dcSrcStart, dcNbytes, dcSavedRec: Integer;
@@ -14659,6 +14677,8 @@ begin
           64-bit where it fits, for uniformity — and floats) are boxed: stored in
           a hidden local and the slot holds a pointer to it (FPC's VInt64/
           VExtended convention). }
+        if (not CProgramMode) and (ASTCharArrayCap(ASTLeft[item]) >= 0) then
+          ASTLeft[item] := WrapCharArrayToStringExpr(ASTLeft[item]);
         vrElemTk := IntToTypeKind(ASTTk[ASTLeft[item]]);
         if (vrElemTk = tyString) or (vrElemTk = tyAnsiString) then
           vrTag := 11             { vtAnsiString }
@@ -14997,8 +15017,20 @@ begin
       dcElemTk := DynSrcElemTk(dcSrcAst);
       dcElemRec := DynSrcElemRec(dcSrcAst);
       dcDepth := NodeDynDepth(dcSrcAst);
-      if dcDepth < 1 then dcDepth := 1;
-      if dcDepth > 1 then
+      dcFixedLen := -1;
+      if dcDepth < 1 then
+      begin
+        dcDepth := 1;
+        { Copy(a, 1, 2) and Slice(a, n) of a fixed array: its address, and a
+          length that is known. feature-p-copy-and-slice-of-a-fixed-array }
+        if (ASTKind[dcSrcAst] = AN_IDENT) and (Syms[ASTIVal[dcSrcAst]].Kind = skParam) and
+           not SymFixedArrParam[ASTIVal[dcSrcAst]] then
+          dcElemSz := DynElemStride(dcSrcAst)      { an open array has a header }
+        else if not StaticArraySourceInfo(dcSrcAst, dcFixedLen, dcElemTk, dcElemRec, dcElemSz) then
+          Error('Copy: this kind of array is not supported (feature-p-copy-and-slice-of-a-fixed-array)');
+      end;
+      if dcFixedLen >= 0 then
+      else if dcDepth > 1 then
         { (1) THE STRIDE. A nested array's elements are handles, so the copy
           strides by a POINTER, not by the base element. Taking it from the base
           type is the original crash: `array of array of Integer` strode by 4,
@@ -15018,7 +15050,9 @@ begin
         thing; kept as a separate arm rather than unifying, because the IR_LEA
         path is what the existing tests exercise. }
       dcSrcTmp := AllocVar('', tyPointer);
-      if ASTKind[dcSrcAst] = AN_IDENT then
+      if dcFixedLen >= 0 then
+        IRAppend(IR_STORE_SYM, dcSrcTmp, IRLowerAddress(dcSrcAst), -1, 0, Ord(tyPointer))
+      else if ASTKind[dcSrcAst] = AN_IDENT then
       begin
         dcSrcSym := ASTIVal[dcSrcAst];
         IRAppend(IR_STORE_SYM, dcSrcTmp,
@@ -15030,8 +15064,13 @@ begin
       IRAppend(IR_STORE_SYM, dcIdxTmp, IRLowerAST(dcIdxAst), -1, 0, Ord(tyInteger));
 
       { clampedCount := PXXClampLen(srcData, index, count). }
-      procIdx := FindProc('PXXClampLen');
+      if dcFixedLen >= 0 then procIdx := FindProc('PXXClampCount')
+      else procIdx := FindProc('PXXClampLen');
       if procIdx < 0 then Error('compiler error: PXXClampLen not found');
+      if dcFixedLen >= 0 then
+        first := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1, dcFixedLen, Ord(tyNativeInt)),
+                   -1, -1, 0, Ord(tyNativeInt))
+      else
       first := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, dcSrcTmp, -1, -1, 0, Ord(tyPointer)),
                  -1, -1, 0, Ord(tyPointer));
       last := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, dcIdxTmp, -1, -1, 0, Ord(tyInteger)),
@@ -18760,6 +18799,11 @@ begin
         if (ASTCharArrayCap(ASTRight[node]) >= 0) and
            (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyString, tyAnsiString]) then
           ASTRight[node] := WrapCharArrayToStringExpr(ASTRight[node]);
+        if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) and
+           ((ASTKind[ASTLeft[node]] in [AN_FIELD, AN_INDEX, AN_DEREF]) or
+            ((ASTKind[ASTLeft[node]] = AN_IDENT) and (ASTIVal[ASTLeft[node]] >= 0) and
+             not Syms[ASTIVal[ASTLeft[node]]].IsArray)) then
+          ASTRight[node] := CharArrayAsPChar(ASTRight[node]);
 
         { `a := [1, 2, 3]` where a is a DYNAMIC ARRAY. `[...]` parses as a set
           literal — it has to, nothing at the bracket knows the target — and the

@@ -1346,6 +1346,22 @@ begin
           materialised temp for call operands, so evaluation is per-call of
           the METHOD, not a re-Create). }
         mmi := FindUMethOverloadAhead(selfClassCi, fieldName, CountCallArgsAhead);
+        if (mmi >= 0) and PasSourceNow then
+        begin
+          { `x.Name(...)` with x the operand: read by the selectors, which know
+            defaults, conversions, `[...]` and routines as arguments
+            bug-p-a-method-call-in-a-with-converts-no-argument }
+          TokPos := prevTok;
+          Next;
+          SelMemberTok := prevTok;
+          tk := IntToTypeKind(ASTTk[withNode]);
+          node := ParseClassRecordSelectors(withNode, recId, tk);
+          SelMemberTok := -1;
+          recName := REC_NONE;
+          if (tk = tyClass) or (tk = tyRecord) then recName := ResolveNodeRec(node);
+          withResolved := True;
+          Break;
+        end;
         if mmi >= 0 then
         begin
           EnforceMethVis(mmi, fieldName);
@@ -7802,6 +7818,22 @@ begin
     Exit;
   end;
   if not (Tokens[TokPos].Kind in [tkComma, tkRParen]) then Exit;
+  if WithStackDepth > 0 then
+  begin
+    { a method of the operand of a `with`; the tests of the Self arm below }
+    opNode := WithOperandOfMethod(CurTok.SVal, rmmi);
+    if opNode >= 0 then
+    begin
+      mpi := UMthProc_[rmmi];
+      if ProcIsAConstructor(mpi) or Procs[mpi].IsFunc and
+         ((Procs[mpi].ParamCount <= 1) or ProcParamHasDefault[mpi * MAX_PROC_PARAMS + 1]) then Exit;
+      node := TryParseParenlessMethodRef;
+      if node >= 0 then LastExprTk := tyRecord;
+      Result := node;
+      Exit;
+    end;
+    if WithScopeTakesName(CurTok.SVal) then Exit;
+  end;
   if FindSym(CurTok.SVal) >= 0 then Exit;
   pi := FindProc(CurTok.SVal);
   { NO FREE ROUTINE OF THAT NAME -- inside a method body it may still be one of

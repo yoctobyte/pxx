@@ -1,0 +1,10 @@
+PXX1 1.2 ABCD1234 171 11
+505858310201013412CDAB
+magic ok
+PXX1!TRUE
+1 2 + => 3
+5 1 2 + 4 * + 3 - => 14
+7 0 / => div
++ => ERangeError: empty
+1 2 => Exception: 1 left
+10 x => EConvertError: "x" is an invalid integer

@@ -601,7 +601,10 @@ begin
         the array-splice AN_DYN_INSERT, which is what `a + b` and
         `Concat(a, b)` build: same element, same nesting, more elements
         (feature-p-dynamic-array-concatenation). }
+    begin
       Result := NodeDynDepth(ASTLeft[node]);
+      if (Result = 0) and (ASTKind[node] = AN_DYN_COPY) then Result := 1;   { of a fixed array }
+    end;
     AN_ARRAY_CTOR:
       { `[1, 2, 3]` ONCE IT HAS BEEN RETAGGED FOR A DYNAMIC-ARRAY DESTINATION.
         It lowers to a real dyn-array temp (AllocDynArray + SetLength + per
@@ -714,7 +717,12 @@ begin
     Result := RecFieldType(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node))
   else if (ASTKind[node] = AN_INDEX) or (ASTKind[node] = AN_DYN_COPY) or
           (ASTKind[node] = AN_DYN_INSERT) then
-    Result := NodeDynBaseTk(ASTLeft[node])
+  begin
+    Result := NodeDynBaseTk(ASTLeft[node]);
+    if (ASTKind[node] = AN_DYN_COPY) and (ASTKind[ASTLeft[node]] = AN_IDENT) and
+       Syms[ASTIVal[ASTLeft[node]]].IsArray then
+      Result := Syms[ASTIVal[ASTLeft[node]]].ElemType;   { a fixed one as well }
+  end
   else if ASTKind[node] = AN_ARRAY_CTOR then
     { the retagged element list: its element kind is on the node itself, written
       by RetagSetLitAsArrayCtor from the destination that named it. See

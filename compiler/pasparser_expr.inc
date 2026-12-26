@@ -728,6 +728,16 @@ begin
         + 'or assign the lists first');
 end;
 
+function CopyTakesFixedArray(node: Integer): Boolean;
+{ Copy(a, i, n) of a fixed array makes a dynamic one; of an array of Char it is
+  the string Copy. }
+begin
+  Result := PasSourceNow and (node >= 0) and (ASTKind[node] in [AN_IDENT, AN_FIELD]) and
+            IsNodeArray(node) and (NodeDynDepth(node) = 0) and (ASTCharArrayCap(node) < 0);
+  if Result and (ASTKind[node] = AN_IDENT) then
+    Result := (Syms[ASTIVal[node]].ArrLen >= 0) and (SymArrNDims[ASTIVal[node]] <= 1);
+end;
+
 function MakeDynConcat(left, right: Integer): Integer;
 var argA, argB, idxN: Integer;
 begin
@@ -1578,6 +1588,19 @@ begin
           parameter — `TakesPtr(@h.M)`. Assignment to a TMethod target still
           captures code+data: AN_ASSIGN keys on the AN_METHODREF node kind, not
           this type, so `pm := @h.M` / `widget.OnClick := @h.M` are unaffected. }
+        ASTTk[node] := Ord(tyPointer);
+        Next;            { consume method name }
+        CurASTNode := node;
+        LastExprTk := tyPointer;
+      end
+      { @Method in a `with`: its operand is the instance }
+      else if (WithStackDepth > 0) and ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
+              (WithOperandOfMethod(name, mmi) >= 0) then
+      begin
+        node := AllocNode(AN_METHODREF);
+        ASTLeft[node] := WithOperandOfMethod(name, mmi);
+        ASTIVal[node] := UMthProc_[mmi];
+        ASTRight[node] := UMthVirSlot[mmi];
         ASTTk[node] := Ord(tyPointer);
         Next;            { consume method name }
         CurASTNode := node;
@@ -7721,6 +7744,31 @@ begin
         case, and Copy(dynarray) shadowed by a string Copy, are handled at the
         no-overload-match point below). Lowered into a fresh element-type-aware
         `array of T` via AN_DYN_COPY. }
+      { Slice(a, n): the first n elements as an open array argument }
+      if CaseEqual(name, 'Slice') and PasSourceNow and (FindUClass(name) < 0) and (FindTypeAlias(name) < 0) and
+         ((qUnit = -2) or (procIdx < 0)) and
+         (FindSym(name) < 0) and (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        Next; Expect(tkLParen, '(');
+        ParseExpr; exprNode := CurASTNode;
+        Expect(tkComma, ',');
+        ParseExpr; addrNode := CurASTNode;
+        Expect(tkRParen, ')');
+        if (NodeDynDepth(exprNode) < 1) and not IsNodeArray(exprNode) then
+          Error('Slice needs an array and a count');
+        node := AllocNode(AN_INT_LIT);
+        ASTIVal[node] := 0; ASTTk[node] := Ord(tyInteger);
+        argSeq := AllocNode(AN_DYN_COPY);
+        ASTLeft[argSeq] := exprNode;
+        lastArg := AllocNode(AN_ARG); ASTLeft[lastArg] := node;
+        ci := AllocNode(AN_ARG); ASTLeft[ci] := addrNode;
+        ASTRight[lastArg] := ci;
+        ASTRight[argSeq] := lastArg;
+        ASTTk[argSeq] := Ord(tyPointer);
+        CurASTNode := argSeq;
+        LastExprTk := tyPointer;
+        Exit;
+      end;
       if CaseEqual(name, 'Copy') and ((qUnit = -2) or (procIdx < 0)) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
@@ -7742,7 +7790,7 @@ begin
         { ANY dyn-array-typed expression, not just a bare name: `Copy(g[0])` and
           `Copy(r.items)` are what a per-level deep copy is spelled with, and FPC
           accepts both. }
-        if NodeDynDepth(exprNode) >= 1 then
+        if (NodeDynDepth(exprNode) >= 1) or CopyTakesFixedArray(exprNode) then
         begin
           { NESTED source: the raw byte copy in AN_DYN_COPY would move SUB-ARRAY
             HANDLES with the base element's size — TypeSlotSize of the deepest type, 4
@@ -9935,7 +9983,7 @@ begin
             bug-p-a-call-result-is-refused-as-a-const-open-array-argument }
           if ((ASTKind[exprNode] = AN_CALL) or (ASTKind[exprNode] = AN_VIRTUAL_CALL) or
               (ASTKind[exprNode] = AN_INTF_CALL) or (ASTKind[exprNode] = AN_CALL_IND) or
-              (ASTKind[exprNode] = AN_DYN_COPY)) and
+              (ASTKind[exprNode] = AN_DYN_COPY) or (ASTKind[exprNode] = AN_DYN_INSERT)) and
              (NodeDynDepth(exprNode) >= 1) and (NodeDynBaseTk(exprNode) <> tyUnknown) then
             argTypes[i] := NodeDynBaseTk(exprNode);
           if ASTKind[exprNode] = AN_METHODREF then argTypes[i] := tyRecord;
@@ -9943,6 +9991,13 @@ begin
         end;
 
         procIdx := MatchCallDelphiProcAddr(name, qUnit, nArgs, argsHead, argTypes);
+        { an array says its element's kind, so a row or a field of type `array of
+          string` fitted SysUtils' string Copy
+          bug-p-copy-of-a-row-or-field-of-strings-copies-one-string }
+        if (procIdx >= 0) and PasSourceNow and (CaseEqual(name, 'Copy') or CaseEqual(name, 'Concat')) and (nArgs >= 1) and
+           (not Procs[procIdx].Params[0].IsArray) and
+           ((NodeDynDepth(ASTLeft[argsHead]) >= 1) or CopyTakesFixedArray(ASTLeft[argsHead])) then
+          procIdx := -1;
         if procIdx < 0 then
         begin
           { Generic dynamic-array Copy(arr[, index [, count]]) intrinsic. Only when
@@ -9960,7 +10015,7 @@ begin
             double case stays half-broken
             (devdocs/dev/normalise-dont-special-case.md). }
           if CaseEqual(name, 'Copy') and (nArgs >= 1) and (nArgs <= 3) and
-             (NodeDynDepth(ASTLeft[argsHead]) >= 1) then
+             ((NodeDynDepth(ASTLeft[argsHead]) >= 1) or CopyTakesFixedArray(ASTLeft[argsHead])) then
           begin
             { Same pair as the arm above, and they must stay in step — this is
               the double case normalise-dont-special-case warns about, and the
@@ -10047,6 +10102,15 @@ begin
                 node := exprNode;
               end;
               argSeq := ASTRight[argSeq];
+            end;
+            { Concat(a, b)[i], as behind Copy above }
+            if (CurTok.Kind = tkLBrack) and (NodeDynDepth(node) > 0) then
+            begin
+              copyElemRec := NodeDynBaseRec(node);
+              LastExprTk := NodeDynBaseTk(node);
+              CurASTNode := IndexDynArrayValue(node, Ord(NodeDynBaseTk(node)), copyElemRec,
+                                               NodeDynDepth(node), copyElemRec, LastExprTk);
+              Exit;
             end;
             CurASTNode := node;
             { one-argument Concat is the identity and never reaches

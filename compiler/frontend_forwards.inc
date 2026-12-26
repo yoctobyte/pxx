@@ -263,3 +263,4 @@ function ASTStrElemTkOf(node: Integer): Integer; forward;
   CStaticDataMode in defs.inc. }
 function CTryBakeGlobalInit(asn: Integer): Boolean; forward;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; forward;
+function ASTCharArrayCap(node: Integer): Integer; forward;

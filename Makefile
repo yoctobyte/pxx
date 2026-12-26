@@ -22022,6 +22022,54 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_everyday_pascal_probe_kp226 | diff test/test_everyday_pascal_probe_kp2.expected -
 	./$(COMPILER) test/test_everyday_pascal_probe_kp4.pas $(TESTTMP)/test_everyday_pascal_probe_kp426 > /dev/null
 	$(TESTTMP)/test_everyday_pascal_probe_kp426 | diff test/test_everyday_pascal_probe_kp4.expected -
+	./$(COMPILER) test/test_copy_insert_delete_concat_on_array_fields_and_rows.pas $(TESTTMP)/test_copy_insert_delete_concat_on_array_fields_and_rows26 > /dev/null
+	$(TESTTMP)/test_copy_insert_delete_concat_on_array_fields_and_rows26 | diff test/test_copy_insert_delete_concat_on_array_fields_and_rows.expected -
+	./$(COMPILER) test/test_overloads_on_a_string_and_a_dynamic_array.pas $(TESTTMP)/test_overloads_on_a_string_and_a_dynamic_array26 > /dev/null
+	$(TESTTMP)/test_overloads_on_a_string_and_a_dynamic_array26 | diff test/test_overloads_on_a_string_and_a_dynamic_array.expected -
+	./$(COMPILER) test/test_overloads_on_a_string_and_an_open_array.pas $(TESTTMP)/test_overloads_on_a_string_and_an_open_array26 > /dev/null
+	$(TESTTMP)/test_overloads_on_a_string_and_an_open_array26 | diff test/test_overloads_on_a_string_and_an_open_array.expected -
+	./$(COMPILER) test/test_method_overloads_on_a_string_and_an_array.pas $(TESTTMP)/test_method_overloads_on_a_string_and_an_array26 > /dev/null
+	$(TESTTMP)/test_method_overloads_on_a_string_and_an_array26 | diff test/test_method_overloads_on_a_string_and_an_array.expected -
+	./$(COMPILER) test/test_overloads_on_an_integer_and_an_open_array.pas $(TESTTMP)/test_overloads_on_an_integer_and_an_open_array26 > /dev/null
+	$(TESTTMP)/test_overloads_on_an_integer_and_an_open_array26 | diff test/test_overloads_on_an_integer_and_an_open_array.expected -
+	./$(COMPILER) test/test_concat_indexed_and_measured.pas $(TESTTMP)/test_concat_indexed_and_measured26 > /dev/null
+	$(TESTTMP)/test_concat_indexed_and_measured26 | diff test/test_concat_indexed_and_measured.expected -
+	./$(COMPILER) test/test_method_overloads_on_numbers_variants_and_arrays.pas $(TESTTMP)/test_method_overloads_on_numbers_variants_and_arrays26 > /dev/null
+	$(TESTTMP)/test_method_overloads_on_numbers_variants_and_arrays26 | diff test/test_method_overloads_on_numbers_variants_and_arrays.expected -
+	./$(COMPILER) test/test_character_arrays_as_strings_and_pchars.pas $(TESTTMP)/test_character_arrays_as_strings_and_pchars26 > /dev/null
+	$(TESTTMP)/test_character_arrays_as_strings_and_pchars26 | diff test/test_character_arrays_as_strings_and_pchars.expected -
+	./$(COMPILER) test/test_a_character_array_field_assigned_to_a_pchar.pas $(TESTTMP)/test_a_character_array_field_assigned_to_a_pchar26 > /dev/null
+	$(TESTTMP)/test_a_character_array_field_assigned_to_a_pchar26 | diff test/test_a_character_array_field_assigned_to_a_pchar.expected -
+	./$(COMPILER) test/test_character_arrays_as_pchar_arguments_of_methods.pas $(TESTTMP)/test_character_arrays_as_pchar_arguments_of_methods26 > /dev/null
+	$(TESTTMP)/test_character_arrays_as_pchar_arguments_of_methods26 | diff test/test_character_arrays_as_pchar_arguments_of_methods.expected -
+	./$(COMPILER) test/test_slice.pas $(TESTTMP)/test_slice26 > /dev/null
+	$(TESTTMP)/test_slice26 | diff test/test_slice.expected -
+	./$(COMPILER) test/test_calls_in_a_with_take_every_kind_of_argument.pas $(TESTTMP)/test_calls_in_a_with_take_every_kind_of_argument26 > /dev/null
+	$(TESTTMP)/test_calls_in_a_with_take_every_kind_of_argument26 | diff test/test_calls_in_a_with_take_every_kind_of_argument.expected -
+	./$(COMPILER) test/test_method_pointers_of_a_with_operand.pas $(TESTTMP)/test_method_pointers_of_a_with_operand26 > /dev/null
+	$(TESTTMP)/test_method_pointers_of_a_with_operand26 | diff test/test_method_pointers_of_a_with_operand.expected -
+	./$(COMPILER) test/test_an_observable_with_method_handlers_in_a_list.pas $(TESTTMP)/test_an_observable_with_method_handlers_in_a_list26 > /dev/null
+	$(TESTTMP)/test_an_observable_with_method_handlers_in_a_list26 | diff test/test_an_observable_with_method_handlers_in_a_list.expected -
+	./$(COMPILER) test/test_a_csv_parser_with_state_methods.pas $(TESTTMP)/test_a_csv_parser_with_state_methods26 > /dev/null
+	$(TESTTMP)/test_a_csv_parser_with_state_methods26 | diff test/test_a_csv_parser_with_state_methods.expected -
+	./$(COMPILER) test/test_an_expression_tree_of_interfaces.pas $(TESTTMP)/test_an_expression_tree_of_interfaces26 > /dev/null
+	$(TESTTMP)/test_an_expression_tree_of_interfaces26 | diff test/test_an_expression_tree_of_interfaces.expected -
+	./$(COMPILER) test/test_a_job_scheduler.pas $(TESTTMP)/test_a_job_scheduler26 > /dev/null
+	$(TESTTMP)/test_a_job_scheduler26 | diff test/test_a_job_scheduler.expected -
+	./$(COMPILER) test/test_a_packed_header_and_an_rpn_calculator.pas $(TESTTMP)/test_a_packed_header_and_an_rpn_calculator26 > /dev/null
+	$(TESTTMP)/test_a_packed_header_and_an_rpn_calculator26 | diff test/test_a_packed_header_and_an_rpn_calculator.expected -
+	./$(COMPILER) test/test_a_persistent_with_assign_equals_tostring.pas $(TESTTMP)/test_a_persistent_with_assign_equals_tostring26 > /dev/null
+	$(TESTTMP)/test_a_persistent_with_assign_equals_tostring26 | diff test/test_a_persistent_with_assign_equals_tostring.expected -
+	./$(COMPILER) test/test_a_generic_sequence_and_grid.pas $(TESTTMP)/test_a_generic_sequence_and_grid26 > /dev/null
+	$(TESTTMP)/test_a_generic_sequence_and_grid26 | diff test/test_a_generic_sequence_and_grid.expected -
+	./$(COMPILER) test/test_a_lexer_with_error_positions.pas $(TESTTMP)/test_a_lexer_with_error_positions26 > /dev/null
+	$(TESTTMP)/test_a_lexer_with_error_positions26 | diff test/test_a_lexer_with_error_positions.expected -
+	./$(COMPILER) test/test_class_constructors_defaults_and_open_arrays.pas $(TESTTMP)/test_class_constructors_defaults_and_open_arrays26 > /dev/null
+	$(TESTTMP)/test_class_constructors_defaults_and_open_arrays26 | diff test/test_class_constructors_defaults_and_open_arrays.expected -
+	./$(COMPILER) test/test_copy_of_a_fixed_array.pas $(TESTTMP)/test_copy_of_a_fixed_array26 > /dev/null
+	$(TESTTMP)/test_copy_of_a_fixed_array26 | diff test/test_copy_of_a_fixed_array.expected -
+	./$(COMPILER) test/test_a_type_named_slice.pas $(TESTTMP)/test_a_type_named_slice26 > /dev/null
+	$(TESTTMP)/test_a_type_named_slice26 | diff test/test_a_type_named_slice.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

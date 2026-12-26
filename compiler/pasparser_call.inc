@@ -2053,6 +2053,33 @@ end;
   Returns -1 without consuming anything when the tokens are not this shape, so
   a caller can simply fall through to ParseExpr. A following `(` means an
   argument list, i.e. a real call, and is left alone. }
+function WithOperandOfMethod(const nm: AnsiString; var mmi: Integer): Integer;
+{ The operand of the innermost enclosing `with` that has the member `nm`, if
+  that is an instance method of a class; else -1.
+  bug-p-a-method-call-in-a-with-converts-no-argument }
+var w, recId, ci: Integer;
+begin
+  WithOperandOfMethod := -1;
+  mmi := -1;
+  if not PasSourceNow then Exit;
+  for w := WithStackDepth - 1 downto 0 do
+  begin
+    recId := ResolveNodeRec(WithStack[w]);
+    ci := recId - REC_UCLASS_BASE;
+    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) then
+    begin
+      if (FindUField(ci, nm) >= 0) or (FindUProp(ci, nm) >= 0) or (FindClassVar(ci, nm) >= 0) then Exit;
+      mmi := FindUMeth(ci, nm);
+      if mmi >= 0 then
+      begin
+        if not (UClsIsRecord[ci] or UClsIsInterface[ci] or UMthIsStatic[mmi]) then
+          WithOperandOfMethod := WithStack[w];
+        Exit;
+      end;
+    end;
+  end;
+end;
+
 function TryParseParenlessMethodRef: Integer;
 var rsym, rci, rmmi, opNode, refNode: Integer;
     atLastDot, chainCi, savedCur: Integer;
@@ -2082,6 +2109,23 @@ begin
     separate arm C, which needs a sym-level predicate split out of
     NodeMetaclassCi and is a Track A change.
     bug-p-a-parenless-method-reference-handles-two-of-four-receiver-spellings }
+  if (Tokens[TokPos].Kind <> tkDot) and (Tokens[TokPos].Kind <> tkLParen) then
+  begin
+    { a method of the operand of a `with` }
+    opNode := WithOperandOfMethod(CurTok.SVal, rmmi);
+    if opNode >= 0 then
+    begin
+      if MethodResultSatisfiesTarget(rmmi) then Exit;
+      refNode := AllocNode(AN_METHODREF);
+      ASTIVal[refNode] := UMthProc_[rmmi];
+      ASTLeft[refNode] := opNode;
+      ASTRight[refNode] := UMthVirSlot[rmmi];
+      ASTTk[refNode] := Ord(tyRecord);
+      Next;
+      Result := refNode;
+      Exit;
+    end;
+  end;
   if (Tokens[TokPos].Kind <> tkDot) and (Tokens[TokPos].Kind <> tkLParen) and
      (FindSym(CurTok.SVal) < 0) then
   begin
@@ -4242,6 +4286,21 @@ begin
     MatchArgDynDepth[i] := 1
   else if ASTKind[node] = AN_ARRAY_CTOR then
     MatchArgDynDepth[i] := ASTCtorDynDepth[node];
+  { a field, a row, what a pointer points at, Copy, Concat, a method's result:
+    their node says the element's kind too
+    bug-p-an-array-field-or-row-binds-a-scalar-overload }
+  if PasSourceNow and (not MatchArgArray[i]) and
+     (ASTKind[node] in [AN_FIELD, AN_INDEX, AN_DEREF, AN_DYN_COPY, AN_DYN_INSERT,
+                        AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) and IsNodeArray(node) then
+  begin
+    MatchArgArray[i] := True;
+    if NodeDynDepth(node) > 0 then
+    begin
+      MatchArgDynDepth[i] := NodeDynDepth(node);
+      if NodeDynBaseTk(node) <> tyUnknown then MatchArgArrayElemTk[i] := NodeDynBaseTk(node);
+    end;
+    if MatchArgArrayElemTk[i] = tyUnknown then MatchArgArrayElemTk[i] := argTk;
+  end;
   { ...and the mirror. An AN_ARRAY_CTOR in ARGUMENT position is one of exactly
     two things -- the `[...]` list, or `TDynArr.Create(...)` -- and
     ASTCtorDynDepth is what the second one stamps, so a zero here is the
@@ -4419,6 +4478,9 @@ begin
   { `accepted`: by the kinds. A nil and a PChar are not judged by those. }
   RankMethodArg := accepted or MatchArgNilOk(pi, pj) or PasPCharToStr(pi, pj, aTk) or PasBoolArgOk(pi, pj) or PasWideToStr(pi, pj, aTk);
   if MatchArgSigMismatch(pi, pj) then RankMethodArg := False;
+  { a whole array at a scalar parameter, as for free routines }
+  if MatchArgArray[pj] and (not Procs[pi].Params[pj].IsArray) and MatchArgRecMismatch(pi, pj, aTk) then
+    RankMethodArg := False;
   { two record types, and no operator between them: C(p: TPoint) and C(r: TRect)
     both took the first. bug-p-method-overloads-by-record-type-run-the-first-body }
   if (aTk = tyRecord) and (Procs[pi].Params[pj].TypeKind = tyRecord) and

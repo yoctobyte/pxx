@@ -7047,6 +7047,16 @@ begin
   Result := count;
 end;
 
+{ PXXClampLen for a source whose length is known: Copy of a fixed array. }
+function PXXClampCount(len, index, count: NativeInt): NativeInt;
+begin
+  if index < 0 then index := 0;
+  if index >= len then begin Result := 0; Exit; end;
+  if count > len - index then count := len - index;
+  if count < 0 then count := 0;
+  Result := count;
+end;
+
 { Raw forward byte copy. Copy always writes into a freshly allocated block, so
   source and destination never overlap. }
 function PXXMemCopy(dest: Pointer; src: Pointer; n: NativeInt): Pointer;

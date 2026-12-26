@@ -110,6 +110,8 @@ type
   end;
 
   TList<T> = class(TCustomList<T>)
+  public type
+    TEnumerator = class(TCustomListEnumerator<T>);
   private
     FComparer: IComparer<T>;
     function GetItem(AIndex: SizeInt): T;
@@ -120,6 +122,7 @@ type
     constructor Create; overload;
     constructor Create(const AComparer: IComparer<T>); overload;
     constructor Create(ACollection: TEnumerable<T>); overload;
+    function GetEnumerator: TEnumerator; reintroduce;
     destructor Destroy; override;
     function Add(constref AValue: T): SizeInt; virtual;
     procedure AddRange(const AValues: array of T); overload;
@@ -162,9 +165,12 @@ type
   end;
 
   TQueue<T> = class(TCustomList<T>)
+  public type
+    TEnumerator = class(TCustomListEnumerator<T>);
   public
     constructor Create; overload;
     constructor Create(ACollection: TEnumerable<T>); overload;
+    function GetEnumerator: TEnumerator; reintroduce;
     destructor Destroy; override;
     procedure Enqueue(constref AValue: T);
     function Dequeue: T;
@@ -185,9 +191,12 @@ type
   end;
 
   TStack<T> = class(TCustomList<T>)
+  public type
+    TEnumerator = class(TCustomListEnumerator<T>);
   public
     constructor Create; overload;
     constructor Create(ACollection: TEnumerable<T>); overload;
+    function GetEnumerator: TEnumerator; reintroduce;
     destructor Destroy; override;
     procedure Push(constref AValue: T);
     function Pop: T;
@@ -569,6 +578,11 @@ begin
 end;
 
 { TList }
+
+function TList<T>.GetEnumerator: TEnumerator;
+begin
+  Result := TEnumerator.Create(Self);
+end;
 
 constructor TList<T>.Create;
 begin
@@ -1028,6 +1042,11 @@ end;
 
 { TQueue }
 
+function TQueue<T>.GetEnumerator: TEnumerator;
+begin
+  Result := TEnumerator.Create(Self);
+end;
+
 constructor TQueue<T>.Create;
 begin
 end;
@@ -1093,6 +1112,11 @@ begin
 end;
 
 { TStack }
+
+function TStack<T>.GetEnumerator: TEnumerator;
+begin
+  Result := TEnumerator.Create(Self);
+end;
 
 constructor TStack<T>.Create;
 begin

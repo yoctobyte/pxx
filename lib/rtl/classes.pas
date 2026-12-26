@@ -1894,7 +1894,8 @@ end;
 
 procedure TPersistent.Assign(Source: TPersistent);
 begin
-  if Source <> nil then Source.AssignTo(Self);
+  if Source <> nil then Source.AssignTo(Self)
+  else raise EConvertError.Create('Cannot assign a Nil to a ' + ClassName + '.');
 end;
 
 function TPersistent.GetNamePath: string;

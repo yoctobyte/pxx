@@ -10560,7 +10560,8 @@ begin
               ordinals) matched at all: `array of string`, `array of Boolean` and
               `array of TRec` were "no overload matches: (Pointer)".
               bug-p-a-call-result-is-refused-as-a-const-open-array-argument }
-            if (ASTNodeIsCall(exprNode) or (ASTKind[exprNode] = AN_DYN_COPY)) and
+            if (ASTNodeIsCall(exprNode) or (ASTKind[exprNode] = AN_DYN_COPY) or
+                (ASTKind[exprNode] = AN_DYN_INSERT)) and
                (NodeDynDepth(exprNode) >= 1) and (NodeDynBaseTk(exprNode) <> tyUnknown) then
               argTypes[i] := NodeDynBaseTk(exprNode);
             if ASTKind[exprNode] = AN_METHODREF then argTypes[i] := tyRecord;
