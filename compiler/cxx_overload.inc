@@ -1900,6 +1900,18 @@ begin
         DXContainer.cpp) }
       if (CtDKind[d] = cdkFunc) and (CtDType[d] >= 0) and Assigned(CxtResolveHook) then
         CtDType[d] := CxtResolveHook(CtDType[d]);
+      { a return `typename Q::name` with Q concrete that still does not
+        resolve names no member: a substitution failure, not a viable
+        candidate. gcc 15's deleted `__enable_if_t<(__i >= sizeof...
+        (_Elements))> get (const tuple<_Elements...> &)`, made earlier
+        for the same arguments where its condition did not fold, tied
+        with the real get<0> in unique_ptr's _M_ptr (llvm
+        TargetPassConfig.cpp, WholeProgramDevirt.cpp: "ambiguous for a
+        call to get") }
+      if (CtDKind[d] = cdkFunc) and (CtDType[d] >= 0) and (CtTKind[CtDType[d]] = ctkFunc) and
+         (CtTSub[CtDType[d]] >= 0) and (CtTKind[CtUnqual(CtTSub[CtDType[d]])] = ctkDependent) and
+         (CtTSub[CtUnqual(CtTSub[CtDType[d]])] >= 0) and
+         not CxtDependent(CtTSub[CtUnqual(CtTSub[CtDType[d]])]) then Continue;
       decls[i] := d;
     end else if explicitTArgs >= 0 then Continue   { f<int>(x) names templates only }
     { an explicit specialization (template<> int S::g(int)) is reached
