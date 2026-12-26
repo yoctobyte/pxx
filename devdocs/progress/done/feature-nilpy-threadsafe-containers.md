@@ -188,4 +188,4 @@ Tests: test_nilpy_four_threads_change_one_list_and_one_dict,
 test_nilpy_containers_shared_by_threads.
 
 ## Log
-- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit db7e61019b.
