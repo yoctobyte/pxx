@@ -8235,7 +8235,8 @@ begin
     AN_STR_LIT:
       begin
         if (tk <> tyString) and (tk <> tyAnsiString) then Exit;
-        si := InternStr(GetTokenStrFromRaw(ASTSOffset[argAST], ASTSLen[argAST]));
+        { an empty string is nil, as the run time makes it }
+        if ASTSLen[argAST] > 0 then si := InternStr(GetTokenStrFromRaw(ASTSOffset[argAST], ASTSLen[argAST]));
         tag := VT_STRING;
       end;
     AN_BOOL_LIT:

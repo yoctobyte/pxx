@@ -13286,7 +13286,13 @@ begin
     a := PChar(p^.Payload);
     b := PChar(q^.Payload);
     Result := a = b;                     { one handle, or both nil }
-    if Result or (a = nil) or (b = nil) then Exit;
+    if Result then Exit;
+    if (a = nil) or (b = nil) then       { an empty string with a handle is one too }
+    begin
+      if a = nil then a := b;
+      Result := PInt64(NativeInt(a) - 8)^ = 0;
+      Exit;
+    end;
     la := PInt64(NativeInt(p^.Payload) - 8)^;
     if la <> PInt64(NativeInt(q^.Payload) - 8)^ then Exit;
     for k := 0 to la - 1 do

@@ -1,0 +1,4 @@
+import os
+h = open(os.devnull)
+r = h.read()
+print(r == "", "" == r, r != "", r + "" == "", hash(r) == hash(""), r in ("", "a"), {"": 1}.get(r), [r].index(""), {r: 2}[""])
