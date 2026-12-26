@@ -11323,15 +11323,24 @@ begin
           begin
             EmitAsmX64(['sub rcx, %', lo]);
           end;
-          if elemSize = 8 then
+          { a 2/4/8-byte element: one `lea rax, [rax+rcx*S]` (4 bytes) where
+            shl/imul + add took 7.
+            feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+          if (elemSize = 2) or (elemSize = 4) or (elemSize = 8) then
           begin
-            EmitAsmX64(['shl rcx, 3']);
+            EmitB($48); EmitB($8D); EmitB($04);
+            case elemSize of
+              2: EmitB($48);    { SIB: scale 2, index rcx, base rax }
+              4: EmitB($88);
+            else EmitB($C8);
+            end;
           end
-          else if elemSize > 1 then
+          else
           begin
-            EmitAsmX64(['imul rcx, rcx, %', elemSize]);
+            if elemSize > 1 then
+              EmitAsmX64(['imul rcx, rcx, %', elemSize]);
+            EmitAsmX64(['add rax, rcx']);
           end;
-          EmitAsmX64(['add rax, rcx']);
         end
         else
         begin
@@ -11346,19 +11355,27 @@ begin
           EmitAsmX64(['sub rax, %', lo]);
         end;
 
-        if elemSize = 8 then
+        if (elemSize = 2) or (elemSize = 4) or (elemSize = 8) then
         begin
-          EmitAsmX64(['shl rax, 3']);
+          EmitAsmX64(['pop rcx']); { -- base address }
+          EmitB($48); EmitB($8D); EmitB($04);   { lea rax, [rcx+rax*S] }
+          case elemSize of
+            2: EmitB($41);    { SIB: scale 2, index rax, base rcx }
+            4: EmitB($81);
+          else EmitB($C1);
+          end;
         end
-        else if elemSize > 1 then
+        else
         begin
-          EmitAsmX64([
-            'mov rcx, %', elemSize,
-            'imul rax, rcx']);
+          if elemSize > 1 then
+          begin
+            EmitAsmX64([
+              'mov rcx, %', elemSize,
+              'imul rax, rcx']);
+          end;
+          EmitAsmX64(['pop rcx']); { -- base address }
+          EmitAsmX64(['add rax, rcx']);
         end;
-
-        EmitAsmX64(['pop rcx']); { -- base address }
-        EmitAsmX64(['add rax, rcx']);
         end;
       end;
 

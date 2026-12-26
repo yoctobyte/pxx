@@ -26519,6 +26519,11 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_call_arg_string_literal_direct "$$($(TESTTMP)/c_calsl)" "$$($(TESTTMP)/c_calsl_gcc)"
 	$(COMPILER) --emit-obj -O2 test/c_call_arg_string_literal_direct.c $(TESTTMP)/c_calsl.o > /dev/null
 	tools/expect_same.sh c_call_arg_string_literal_direct_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_calsl.o | awk '/^[0-9a-f]+ <lit_args>:$$/ {f=1} /^$$/ {f=0} f && p && /push +%rax/ {n++} f {p = /lea .*\(%rip\),%rax/} END{print n+0}')" "0"
+	$(COMPILER) -O2 test/c_index_scaled_lea.c $(TESTTMP)/c_isl > /dev/null
+	gcc -w -o $(TESTTMP)/c_isl_gcc test/c_index_scaled_lea.c
+	tools/expect_same.sh c_index_scaled_lea "$$($(TESTTMP)/c_isl)" "$$($(TESTTMP)/c_isl_gcc)"
+	$(COMPILER) --emit-obj -O2 test/c_index_scaled_lea.c $(TESTTMP)/c_isl.o > /dev/null
+	tools/expect_same.sh c_index_scaled_lea_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_isl.o | awk '/^[0-9a-f]+ <idx_sum>:$$/ {f=1} /^$$/ {f=0} f && /lea +\(%r[ac]x,%r[ac]x,[248]\)/ {n++} END{print n+0}')" "10"
 	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "call movsbq movzbq movswq movzwq movslq mov call "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),
