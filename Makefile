@@ -22184,6 +22184,34 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_data_set_with_variant_arrays26 | diff test/test_a_data_set_with_variant_arrays.expected -
 	./$(COMPILER) test/test_variant_arrays_are_released.pas $(TESTTMP)/test_variant_arrays_are_released26 > /dev/null
 	$(TESTTMP)/test_variant_arrays_are_released26 | diff test/test_variant_arrays_are_released.expected -
+	./$(COMPILER) test/test_initialize_with_a_count.pas $(TESTTMP)/test_initialize_with_a_count26 > /dev/null
+	$(TESTTMP)/test_initialize_with_a_count26 | diff test/test_initialize_with_a_count.expected -
+	./$(COMPILER) test/test_the_zeroth_character_of_a_string.pas $(TESTTMP)/test_the_zeroth_character_of_a_string26 > /dev/null
+	$(TESTTMP)/test_the_zeroth_character_of_a_string26 | diff test/test_the_zeroth_character_of_a_string.expected -
+	./$(COMPILER) test/test_a_set_cast_to_an_integer.pas $(TESTTMP)/test_a_set_cast_to_an_integer26 > /dev/null
+	$(TESTTMP)/test_a_set_cast_to_an_integer26 | diff test/test_a_set_cast_to_an_integer.expected -
+	./$(COMPILER) test/test_a_set_built_from_an_integer.pas $(TESTTMP)/test_a_set_built_from_an_integer26 > /dev/null
+	$(TESTTMP)/test_a_set_built_from_an_integer26 | diff test/test_a_set_built_from_an_integer.expected -
+	./$(COMPILER) test/test_a_poker_hand_as_an_array_of_records.pas $(TESTTMP)/test_a_poker_hand_as_an_array_of_records26 > /dev/null
+	$(TESTTMP)/test_a_poker_hand_as_an_array_of_records26 | diff test/test_a_poker_hand_as_an_array_of_records.expected -
+	./$(COMPILER) test/test_an_array_of_records_result_as_an_argument.pas $(TESTTMP)/test_an_array_of_records_result_as_an_argument26 > /dev/null
+	$(TESTTMP)/test_an_array_of_records_result_as_an_argument26 | diff test/test_an_array_of_records_result_as_an_argument.expected -
+	./$(COMPILER) test/test_a_generic_pipeline_with_a_nested_record.pas $(TESTTMP)/test_a_generic_pipeline_with_a_nested_record26 > /dev/null
+	$(TESTTMP)/test_a_generic_pipeline_with_a_nested_record26 | diff test/test_a_generic_pipeline_with_a_nested_record.expected -
+	./$(COMPILER) test/test_an_event_bus_over_a_nested_record.pas $(TESTTMP)/test_an_event_bus_over_a_nested_record26 > /dev/null
+	$(TESTTMP)/test_an_event_bus_over_a_nested_record26 | diff test/test_an_event_bus_over_a_nested_record.expected -
+	./$(COMPILER) test/test_a_nested_alias_of_a_generic_over_a_nested_type.pas $(TESTTMP)/test_a_nested_alias_of_a_generic_over_a_nested_type26 > /dev/null
+	$(TESTTMP)/test_a_nested_alias_of_a_generic_over_a_nested_type26 | diff test/test_a_nested_alias_of_a_generic_over_a_nested_type.expected -
+	./$(COMPILER) test/test_with_over_a_call_result.pas $(TESTTMP)/test_with_over_a_call_result26 > /dev/null
+	$(TESTTMP)/test_with_over_a_call_result26 | diff test/test_with_over_a_call_result.expected -
+	./$(COMPILER) test/test_with_keeps_the_record_it_began_with.pas $(TESTTMP)/test_with_keeps_the_record_it_began_with26 > /dev/null
+	$(TESTTMP)/test_with_keeps_the_record_it_began_with26 | diff test/test_with_keeps_the_record_it_began_with.expected -
+	./$(COMPILER) test/test_with_over_an_element_whose_index_moves.pas $(TESTTMP)/test_with_over_an_element_whose_index_moves26 > /dev/null
+	$(TESTTMP)/test_with_over_an_element_whose_index_moves26 | diff test/test_with_over_an_element_whose_index_moves.expected -
+	./$(COMPILER) test/test_with_operands_mode_delphi.pas $(TESTTMP)/test_with_operands_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_with_operands_mode_delphi26 | diff test/test_with_operands_mode_delphi.expected -
+	./$(COMPILER) test/test_with_over_managed_records_does_not_leak.pas $(TESTTMP)/test_with_over_managed_records_does_not_leak26 > /dev/null
+	$(TESTTMP)/test_with_over_managed_records_does_not_leak26 | diff test/test_with_over_managed_records_does_not_leak.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -341,6 +341,26 @@ begin
     end;
 end;
 
+{ Is template token i an argument of `X = specialize G<...>` that names a
+  nested type lifted out of the class being streamed? Its hoist row, or -1. }
+function HoistedAliasArg(ts, i: Integer): Integer;
+var j, k: Integer; nm: AnsiString;
+begin
+  HoistedAliasArg := -1;
+  if HoistCount = 0 then Exit;
+  j := i - 1;
+  while (j > 3) and (TemplateTokens[ts + j].Kind in [tkIdent, tkComma]) do Dec(j);
+  if (j < 3) or (TemplateTokens[ts + j].Kind <> tkLt) or
+     (TemplateTokens[ts + j - 1].Kind <> tkIdent) or
+     (TemplateTokens[ts + j - 2].Kind <> tkIdent) or
+     (TemplateTokens[ts + j - 3].Kind <> tkEq) then Exit;
+  if not CaseEqual(GetTokenStrFromRaw(TemplateTokens[ts + j - 2].SOffset,
+                                      TemplateTokens[ts + j - 2].SLen), 'specialize') then Exit;
+  nm := GetTokenStrFromRaw(TemplateTokens[ts + i].SOffset, TemplateTokens[ts + i].SLen);
+  for k := 0 to HoistCount - 1 do
+    if HoistUsed[k] and CaseEqual(HoistName[k], nm) then HoistedAliasArg := k;
+end;
+
 { Does TemplateTokens[ts + i] open a `specialize NAME<...>` group naming a
   template we know? Returns the offset of the closing `>`, or -1. A binder
   (`X = specialize ...`, a nested type declaration) is ParseSpecialization's
@@ -1076,6 +1096,18 @@ begin
         gSelf := SelfSpecGroupEnd(tokStart, i, count);
         if gSelf >= 0 then i := gSelf;
       end
+      { `TSubs = specialize TList<TSub>` beside a plain `TList<TSub>`: the same
+        lifted TSub in both, or the alias mints a list of a bare `TSub` that the
+        next instance of the outer class then shares
+        bug-p-a-nested-alias-of-a-generic-over-a-nested-type-is-shared }
+      else if HoistedAliasArg(tokStart, i) >= 0 then
+      begin
+        s := HoistFull[HoistedAliasArg(tokStart, i)];
+        SpecializeTokens[subCount].SOffset := TokCharsAppend(s);
+        SpecializeTokens[subCount].SLen := Length(s);
+        SpecSrcOff[subCount] := 0;
+        SpecSrcLen[subCount] := 0;
+      end
       else if not SpecSubNamePosition(tokStart, i, count) then
         for k := 0 to SpecSubCount - 1 do
           if CaseEqual(s, SpecSubNames[k]) and
@@ -1605,9 +1637,26 @@ begin
       end
       else if (Tokens[j].Kind = tkRecord) or (Tokens[j].Kind = tkCase) then
         Inc(depth)
-      else if (Tokens[j].Kind = tkIdent) and
+      else if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkOf) and
               (TokenCaseEqual(j, 'interface') or TokenCaseEqual(j, 'object')) then
         Inc(depth)
+      { `TFn = function(a: T): U`, `F: procedure of object`: a type, the section
+        goes on behind it
+        bug-p-a-nested-type-behind-a-function-type-in-a-generic-is-unknown }
+      else if (Tokens[j].Kind in [tkFunction, tkProcedure]) and
+              (Tokens[j - 1].Kind in [tkEq, tkColon]) then
+      begin
+        { past its parameters: `const a: T` is no const section }
+        if (j + 1 < TokCount) and (Tokens[j + 1].Kind = tkLParen) then
+        begin
+          bEnd := 0;
+          repeat
+            Inc(j);
+            if Tokens[j].Kind = tkLParen then Inc(bEnd)
+            else if Tokens[j].Kind = tkRParen then Dec(bEnd);
+          until (bEnd = 0) or (j >= TokCount - 1);
+        end;
+      end
       else if Tokens[j].Kind = tkClass then
       begin
         { `= class;` / `= class(TBase);` / `= class abstract(TBase);` opens NO
@@ -2465,7 +2514,7 @@ begin
           inTypeSec := False;
         end
         else if (Tokens[j].Kind = tkRecord) or (Tokens[j].Kind = tkCase) or
-                DGenIdentIs(j, 'object') then
+                (DGenIdentIs(j, 'object') and (Tokens[j - 1].Kind <> tkOf)) then
           Inc(depth)
         else if (Tokens[j].Kind = tkClass) and DGenClassOpensBody(j, TokCount) then
           Inc(depth)

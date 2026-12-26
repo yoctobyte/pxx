@@ -1,0 +1,12 @@
+{ A function returning an array of records passed straight on. }
+{$mode objfpc}{$H+}
+uses SysUtils, StrUtils, Math;
+type TSuit = (Clubs, Diamonds, Hearts, Spades); TRank = 2..14; TCard = record S: TSuit; R: TRank; end; THand = array[1..5] of TCard; TCat = (High_, Pair, TwoPair, Three, Straight, Flush, Full, Four, SF);
+const RankCh: array[TRank] of Char = ('2', '3', '4', '5', '6', '7', '8', '9', 'T', 'J', 'Q', 'K', 'A'); CatName: array[TCat] of string = ('high', 'pair', 'two pair', 'three', 'straight', 'flush', 'full house', 'four', 'straight flush'); SuitCh: packed array[TSuit] of Char = 'cdhs';
+function ParseCard(const s: string): TCard; var r: TRank; u: TSuit; begin for r := Low(TRank) to High(TRank) do if RankCh[r] = s[1] then Result.R := r; for u in TSuit do if SuitCh[u] = s[2] then Result.S := u; end;
+function ParseHand(const s: string): THand; var i: Integer; begin for i := 1 to 5 do Result[i] := ParseCard(ExtractWord(i, s, [' '])); end;
+function Rate(const h: THand): TCat; var cnt: array[TRank] of 0..5; c: TCard; r, lo, hi: TRank; suits: set of TSuit; pairs, threes, fours, uniq: Integer; begin FillChar(cnt, SizeOf(cnt), 0); suits := []; lo := High(TRank); hi := Low(TRank); for c in h do begin Inc(cnt[c.R]); Include(suits, c.S); if c.R < lo then lo := c.R; if c.R > hi then hi := c.R; end; pairs := 0; threes := 0; fours := 0; uniq := 0; for r := Low(cnt) to High(cnt) do begin if cnt[r] > 0 then Inc(uniq); case cnt[r] of 2: Inc(pairs); 3: Inc(threes); 4: Inc(fours); end; end;
+  if (uniq = 5) and (hi - lo = 4) then begin if suits - [Low(TSuit)..High(TSuit)] <> [] then Exit(High_); if PopCnt(Byte(Integer(suits))) = 1 then Exit(SF) else Exit(Straight); end; if (Integer(suits) and (Integer(suits) - 1)) = 0 then Exit(Flush); if fours = 1 then Exit(Four); if (threes = 1) and (pairs = 1) then Exit(Full); if threes = 1 then Exit(Three); if pairs = 2 then Exit(TwoPair); if pairs = 1 then Exit(Pair); Result := High_; end;
+const Hands: array[0..7] of string = ('2c 3c 4c 5c 6c', 'Ah Ad As Ac 2d', 'Kh Kd Ks 2c 2d', '9h 2h 4h Jh Kh', '5c 6d 7h 8s 9c', 'Qh Qd Qs 2c 3d', 'Jh Jd 4s 4c 9d', 'Th Td 5s 4c 9d');
+var i: Integer; tally: array[TCat] of Integer; k: TCat;
+begin FillChar(tally, SizeOf(tally), 0); for i := Low(Hands) to High(Hands) do begin k := Rate(ParseHand(Hands[i])); Inc(tally[k]); WriteLn(Hands[i], ' : ', CatName[k], ' ', k); end; for k in TCat do Write(tally[k]); WriteLn; end.

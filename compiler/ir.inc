@@ -9402,6 +9402,16 @@ begin
     caCount := IRArrayResultToTemp(argAST, -1, caElemSz);
     if caCount >= 0 then argAST := caCount;
   end;
+  { `P(MkHand)`, an array of records: the call answers the array's address;
+    typed as a record it was loaded from
+    bug-p-an-array-of-records-result-passed-on-crashes }
+  if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
+     ProcParamFixedArr[cpi * MAX_PROC_PARAMS + pathIdx] and
+     (IntToTypeKind(ASTTk[argAST]) = tyRecord) and NodeIsFixedArrayCallResult(argAST) then
+  begin
+    Result := IRLowerAST(argAST);
+    Exit;
+  end;
   { `var a: T5` and `const a: T5` need no length header: they get the array
     itself, so both sides see each other's writes during the call.
     bug-a-a-var-parameter-of-a-fixed-array-type-is-a-copy-during-the-call }
@@ -14160,6 +14170,24 @@ begin
   Result := IRAppend(IR_LOAD_SYM, inst, -1, -1, 0, ASTTk[node]);
 end;
 
+function ASTStrLenByte(node: Integer): Boolean;
+{ `s[0]` of a plain string: Turbo Pascal's length byte. It read and wrote the
+  header in front of the text.
+  bug-p-the-zeroth-character-of-a-string-writes-its-header }
+var base: Integer;
+begin
+  Result := False;
+  if (not IsPascalFrontend) or (node < 0) then Exit;
+  if (ASTKind[node] <> AN_INDEX) or (ASTRight[node] < 0) then Exit;
+  if (ASTKind[ASTRight[node]] <> AN_INT_LIT) or (ASTIVal[ASTRight[node]] <> 0) then Exit;
+  if IntToTypeKind(ASTTk[node]) <> tyChar then Exit;
+  base := ASTLeft[node];
+  if not (ASTKind[base] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if IntToTypeKind(ASTTk[base]) <> tyAnsiString then Exit;
+  Result := (not IsNodeArray(base)) and (NodeDynDepth(base) = 0) and
+            (ASTStrElemTkOf(base) <> Ord(tyWideChar));
+end;
+
 function IRVirtualArgNode(cpi, pathIdx, item, value: Integer; isRefArg: Boolean): Integer;
 { The IR_ARG of one lowered argument of a virtual call, an instance's or a
   class method's: the class method's arm had no conversions at all, and a
@@ -15726,6 +15754,18 @@ begin
 
     AN_INDEX, AN_FIELD, AN_DEREF:
     begin
+      if ASTStrLenByte(node) then
+      begin
+        left := AllocNode(AN_CALL);
+        ASTIVal[left] := -Ord(tkLength);
+        ASTTk[left] := Ord(tyInteger);
+        ASTLeft[left] := AllocNode(AN_ARG);
+        ASTLeft[ASTLeft[left]] := ASTLeft[node];
+        Result := IRAppend(IR_BINOP, IRLowerAST(left),
+                    IRAppend(IR_CONST_INT, -1, -1, -1, 255, Ord(tyInteger)),
+                    Ord(tkAnd), 0, Ord(tyInteger));
+        Exit;
+      end;
       BitUnitWanted := ASTKind[node] = AN_FIELD;
       left := IRLowerAddress(node);
       BitUnitWanted := False;
@@ -15860,6 +15900,28 @@ begin
         the address — so the operand is not a procvar sink. }
       ASTLeft[node] := IRProcVarAutoCall(ASTLeft[node], False);
       castTk := IntToTypeKind(ASTTk[node]);
+      { `Integer(s)`, s a set: its first bytes; it was the set's address.
+        `TSet(i)`: a set with the integer's bits
+        bug-p-a-set-cast-to-an-integer-is-its-address }
+      if IsPascalFrontend and (ASTIVal[node] = -1) then
+        if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tySet) and (not IsNodeArray(ASTLeft[node])) and
+           (castTk in [tyInteger, tyBoolean, tyChar, tyInt8..tyNativeUInt]) then
+        begin
+          Result := IRAppend(IR_LOAD_MEM, IRLowerAST(ASTLeft[node]), -1, -1, 0, Ord(castTk));
+          Exit;
+        end
+        else if (castTk = tySet) and
+                (IntToTypeKind(ASTTk[ASTLeft[node]]) in [tyInteger, tyInt8..tyNativeUInt]) then
+        begin
+          varIdx := AllocVar('', tySet);
+          IRAppend(IR_DEFAULT_MEM, IRAppend(IR_LEA, varIdx, -1, -1, 0, Ord(tyPointer)), -1,
+                   REC_NONE, TypeSlotSize(tySet), Ord(tyRecord));
+          IRAppend(IR_STORE_MEM, IRAppend(IR_LEA, varIdx, -1, -1, 0, Ord(tyPointer)),
+                   IRLowerAST(ASTLeft[node]), -1, 0, ASTTk[ASTLeft[node]]);
+          Result := IRAppend(IR_LEA, varIdx, -1, -1, 0, Ord(tyPointer));
+          IRTk[Result] := Ord(tySet);
+          Exit;
+        end;
       { C's `(_Bool) e`: the operand is a comparison, 0 or 1 already, and the
         node only gives the expression its type. Lowered as the comparison, so
         `(_Bool) 0 ? f () : 1` is a constant condition and drops the call.
@@ -17234,6 +17296,52 @@ begin
           Result := IRAppendCall(miPi, miArgN, -1, Ord(tyNativeInt));
           IRIVal[Result] := 1;   { statement: emit for effect }
         end;
+      end
+      else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and
+              (miTk in [tyInteger..tyDouble, tyPointer, tyClass]) and (ManagedElemKind(Ord(miTk), REC_NONE) = 0) then
+        { n copies of nothing }
+        Result := IRAppend(IR_NOP, -1, -1, -1, 0, Ord(tyInteger))
+      else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and (miTk in [tyAnsiString, tyVariant]) and
+              (FindProc('PXXMemZero') >= 0) and (FindProc('PXXArrayReleaseImmediate') >= 0) then
+      begin
+        { `Finalize(names^[0], n)`: release n strings or variants, then blank them
+          bug-p-initialize-with-a-count-takes-records-only }
+        miSaSz := TypeSlotSize(miTk);
+        miSaAddr := AllocVar('', tyPointer);
+        if miTk = tyVariant then
+          IRAppend(IR_STORE_SYM, miSaAddr, IRVariantAddr(miArg), -1, 0, Ord(tyPointer))
+        else
+          IRAppend(IR_STORE_SYM, miSaAddr, IRLowerAddress(miArg), -1, 0, Ord(tyPointer));
+        miSaCnt := AllocVar('', tyNativeInt);
+        IRAppend(IR_STORE_SYM, miSaCnt, IRLowerAST(miCnt), -1, 0, Ord(tyNativeInt));
+        if miIsFin then
+        begin
+          miArgN := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, miSaAddr, -1, -1, 0, Ord(tyPointer)),
+                      -1, -1, 0, Ord(tyPointer));
+          miSaA2 := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, miSaCnt, -1, -1, 0, Ord(tyNativeInt)),
+                      -1, -1, 0, Ord(tyNativeInt));
+          IRB[miArgN] := miSaA2;
+          miSaA3 := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1,
+                      ManagedElemKind(Ord(miTk), REC_NONE), Ord(tyInteger)),
+                      -1, -1, 0, Ord(tyInteger));
+          IRB[miSaA2] := miSaA3;
+          IRB[miSaA3] := IRAppend(IR_ARG,
+                           IRAppend(IR_CONST_INT, -1, -1, -1,
+                             ManagedElemRef(Ord(miTk), REC_NONE), Ord(tyPointer)),
+                           -1, -1, 0, Ord(tyPointer));
+          miDescN := IRAppendCall(FindProc('PXXArrayReleaseImmediate'), miArgN, -1, Ord(tyNativeInt));
+          IRIVal[miDescN] := 1;   { statement: emit for effect }
+        end;
+        miArgN := IRAppend(IR_ARG, IRAppend(IR_LOAD_SYM, miSaAddr, -1, -1, 0, Ord(tyPointer)),
+                    -1, -1, 0, Ord(tyPointer));
+        IRB[miArgN] := IRAppend(IR_ARG,
+                         IRAppend(IR_BINOP,
+                           IRAppend(IR_LOAD_SYM, miSaCnt, -1, -1, 0, Ord(tyNativeInt)),
+                           IRAppend(IR_CONST_INT, -1, -1, -1, miSaSz, Ord(tyNativeInt)),
+                           Ord(tkStar), 0, Ord(tyNativeInt)),
+                         -1, -1, 0, Ord(tyNativeInt));
+        Result := IRAppendCall(FindProc('PXXMemZero'), miArgN, -1, Ord(tyNativeInt));
+        IRIVal[Result] := 1;
       end
       else if miCnt >= 0 then
         { EVERY OTHER ELEMENT TYPE STILL REFUSES THE COUNT FORM, and recovers
@@ -18777,6 +18885,23 @@ begin
           Result := IRLowerAST(cpi);
           Exit;
         end;
+      end;
+      if ASTStrLenByte(ASTLeft[node]) then
+      begin
+        { s[0] := Chr(n): SetLength(s, n) }
+        cpi := AllocNode(AN_CALL);
+        ASTIVal[cpi] := -102;
+        ASTTk[cpi] := Ord(tyInteger);
+        ASTLeft[cpi] := AllocNode(AN_ARG);
+        ASTLeft[ASTLeft[cpi]] := ASTLeft[ASTLeft[node]];
+        ASTRight[ASTLeft[cpi]] := AllocNode(AN_ARG);
+        left := AllocNode(AN_PTR_CAST);
+        ASTIVal[left] := -1;
+        ASTLeft[left] := ASTRight[node];
+        ASTTk[left] := Ord(tyUInt8);
+        ASTLeft[ASTRight[ASTLeft[cpi]]] := left;
+        Result := IRLowerAST(cpi);
+        Exit;
       end;
       if (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyAnsiString) and not CProgramMode and not PyExprMode then
       begin

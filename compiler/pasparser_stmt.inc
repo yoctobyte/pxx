@@ -6283,9 +6283,79 @@ begin
   Result := node;
 end;
 
+{ The operand of a `with` counts once, on entry: `with p^ do begin p := Next; ..`
+  and `with a[i] do begin Inc(i); ..` stay on the record they began with, and
+  `with F do` calls F once. Every member access shares the operand node, so an
+  operand that can move or run goes into a hidden temporary: its address when it
+  is a place, its value when it is a call's result.
+  bug-p-a-with-operand-is-evaluated-at-every-member-access }
+function WithOperandOnce(n: Integer; var assign: Integer): Integer;
+var r, rec, savedRec, tmp, adr, der, rn, rem, btk, brec: Integer;
+    tk: TTypeKind; isValue: Boolean;
+begin
+  Result := n;
+  if (n < 0) or ASTIsPoisoned(n) or (ASTKind[n] = AN_IDENT) or IsNodeArray(n) then Exit;
+  rec := ResolveNodeRec(n);
+  if rec = REC_NONE then Exit;
+  if IntToTypeKind(ASTTk[n]) = tyClass then
+  begin
+    tmp := AllocVar('', tyClass);
+    Syms[tmp].RecName := rec;
+    SymSyncTypeRef(tmp);
+    assign := GenMakeAssign(GenMakeIdent(tmp, tyClass), n);
+    Result := GenMakeIdent(tmp, tyClass);
+    Exit;
+  end;
+  if IntToTypeKind(ASTTk[n]) <> tyRecord then Exit;
+  r := n;
+  while (ASTKind[r] = AN_FIELD) and (ASTLeft[r] >= 0) and
+        (IntToTypeKind(ASTTk[ASTLeft[r]]) = tyRecord) and not IsNodeArray(ASTLeft[r]) do
+    r := ASTLeft[r];
+  if ASTKind[r] = AN_IDENT then Exit;
+  isValue := ASTKind[r] in [AN_CALL, AN_VIRTUAL_CALL, AN_CALL_IND];
+  if not isValue and (ASTKind[r] = AN_INDEX) then
+  begin
+    { an element of an array a call returned is a value too }
+    adr := r;
+    while (ASTKind[adr] = AN_INDEX) or (ASTKind[adr] = AN_FIELD) do adr := ASTLeft[adr];
+    isValue := (ASTKind[adr] in [AN_CALL, AN_VIRTUAL_CALL, AN_CALL_IND]) and
+               NodeIsFixedArrayCallResult(adr);
+  end;
+  if isValue then
+  begin
+    savedRec := LastTypeRecId;
+    LastTypeRecId := rec;
+    tmp := AllocVar('', tyRecord);
+    LastTypeRecId := savedRec;
+    Syms[tmp].RecName := rec;
+    SymSyncTypeRef(tmp);
+    assign := GenMakeAssign(GenMakeIdent(tmp, tyRecord), n);
+    Result := GenMakeIdent(tmp, tyRecord);
+    Exit;
+  end;
+  if not (ASTKind[r] in [AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  adr := AllocNode(AN_ADDR);
+  ASTLeft[adr] := n;
+  ASTTk[adr] := Ord(tyPointer);
+  tmp := AllocVar('', tyPointer);
+  Syms[tmp].PtrElemTk := tyRecord;
+  Syms[tmp].PtrElemRec := rec;
+  SymSyncTypeRef(tmp);
+  assign := GenMakeAssign(GenMakeIdent(tmp, tyPointer), adr);
+  der := AllocNode(AN_DEREF);
+  ASTLeft[der] := GenMakeIdent(tmp, tyPointer);
+  tk := tyInteger; rn := REC_NONE;
+  ResolveDerefShape(ASTLeft[der], tk, rn, rem, btk, brec);
+  ASTSOffset[der] := rem;
+  ASTSLen[der] := btk;
+  ASTIVal[der] := rec;
+  ASTTk[der] := Ord(tyRecord);
+  Result := der;
+end;
+
 function ParseWithStatementAST: Integer;
 var
-  varNode, bodyNode, wTmp, wAssign, wIdent, wSeq: Integer;
+  varNode, bodyNode, wAssign, wSeq: Integer;
 begin
   ParseExpr;
   varNode := CurASTNode;
@@ -6314,23 +6384,7 @@ begin
     Materialise class-typed call results into a hidden temp and let the body
     reference the temp; the assignment is prepended to the result. }
   wAssign := -1;
-  if (IntToTypeKind(ASTTk[varNode]) = tyClass) and
-     ((ASTKind[varNode] = AN_CALL) or (ASTKind[varNode] = AN_VIRTUAL_CALL) or
-      (ASTKind[varNode] = AN_CALL_IND)) then
-  begin
-    wTmp := AllocVar('', tyClass);
-    Syms[wTmp].RecName := ResolveNodeRec(varNode);
-    SymSyncTypeRef(wTmp);
-    wIdent := AllocNode(AN_IDENT);
-    ASTIVal[wIdent] := wTmp;
-    ASTTk[wIdent] := Ord(tyClass);
-    wAssign := AllocNode(AN_ASSIGN);
-    ASTLeft[wAssign] := wIdent;
-    ASTRight[wAssign] := varNode;
-    varNode := AllocNode(AN_IDENT);
-    ASTIVal[varNode] := wTmp;
-    ASTTk[varNode] := Ord(tyClass);
-  end;
+  varNode := WithOperandOnce(varNode, wAssign);
 
   if Eat(tkComma) then
   begin

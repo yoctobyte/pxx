@@ -2586,7 +2586,8 @@ begin
           `Integer(someInteger)` emits no masking at all.
           bug-p-integer-cast-does-not-truncate-in-rvalue-position }
         castTk := IntToTypeKind(ASTTk[CurASTNode]);
-        if TypeIsOrdinal(castTk) and (castTk <> tyBoolean) and (castTk <> tyChar) and
+        if (PasSourceNow and (castTk = tySet)) or
+           TypeIsOrdinal(castTk) and (castTk <> tyBoolean) and (castTk <> tyChar) and
            ((TypeSlotSize(castTk) > 4) or
             ((TypeSlotSize(castTk) = 4) and not TypeSigned(castTk))) then
         begin
@@ -8428,6 +8429,18 @@ begin
           { a set of one set type as another: one representation, so the operand }
           if (AliasTk[aliasIdx] = Ord(tySet)) and (ASTTk[CurASTNode] = Ord(tySet)) then
           begin
+            LastExprTk := tySet;
+            Exit;
+          end;
+          if PasSourceNow and (AliasTk[aliasIdx] = Ord(tySet)) and
+             (IntToTypeKind(ASTTk[CurASTNode]) in [tyInteger, tyInt8..tyNativeUInt]) then
+          begin
+            { `TSet(i)`: the set with those bits }
+            node := AllocNode(AN_PTR_CAST);
+            ASTLeft[node] := CurASTNode;
+            ASTIVal[node] := -1;
+            ASTTk[node] := Ord(tySet);
+            CurASTNode := node;
             LastExprTk := tySet;
             Exit;
           end;
