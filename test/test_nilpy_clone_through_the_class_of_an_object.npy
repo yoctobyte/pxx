@@ -1,0 +1,30 @@
+# type(self)(..), x.__class__(..) and c = type(x) construct with any argument type.
+class V0:
+    def __init__(self, v): self.v = v
+    def w0(self, x): return type(self)(x)
+print(V0(1).w0("a").v)
+class V1:
+    def __init__(self, v): self.v = v
+    def w1(self, x): return self.__class__(x)
+print(V1(1).w1("a").v)
+class V2:
+    def __init__(self, v): self.v = v
+def w2(s, x): return type(s)(x)
+print(w2(V2(1), "a").v)
+class V3:
+    def __init__(self, v): self.v = v
+def w3(s, x): return s.__class__(x)
+print(w3(V3(1), (1,2)).v)
+class V4:
+    def __init__(self, v): self.v = v
+def w4(s, x):
+    c = type(s)
+    return c(x)
+print(w4(V4(1), (1,2)).v)
+class V5:
+    def __init__(self, v): self.v = v
+    def w5(self, x):
+        cls = type(self)
+        return cls(x)
+print(V5(1).w5((1,2)).v)
+

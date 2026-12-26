@@ -1,0 +1,21 @@
+[Rect(w=1, h=1), Square(w=2.5, h=2.5), Rect(w=2, h=3.5), Circle(r=1.5)] [1.0, 6.2, 7.0, 7.07] ['box', 'circle', 'sq'] 4
+abstract: True
+1.5km 3.00km -1.5km 1.52km 3.0km 150,000cm True True 1 False
+TE n must be number
+TE unit must be str
+TE unsupported operand type(s) for +: 'Qty' and 'int'
+TE unsupported operand type(s) for +: 'int' and 'Qty'
+01010000000105000000080103000000030708010100000004050a00ff ([243, 0], [3, 9, 27, 81, 243]) HALT 255 3
+line 2: 'foo bar'
+229 True [None, 200, 6, b''] ac02 Amhp2JMqrMgB 0e5a4cd94f
+{'a': 0, 'b': 4, 'c': 3, 'd': 6, 'e': 8} a->c->b->d->e
+['core', 'db', 'ui', 'app']
+cycle a > b > c > a
+('SELECT users.id, name FROM users WHERE (users.age > ?) AND ((users.name = ?) OR NOT (users.city <> ?)) LIMIT 10', [18, 'bob', 'x'])
+('SELECT * FROM users WHERE (users.age > ?)', [18])
+read-only: x False
+[0, 1, 3, 6] -1 4
+['b:timeout', 'a:closed 6', 'b:closed 4'] done
+<a><b>hi!'k'</b></a> namespace(a=1, b=[2]) 7
+   55     +5  0x000500000101|
+  64100  +64  0x004001000000|

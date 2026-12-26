@@ -1,0 +1,60 @@
+# Operators and methods that a call in the class body makes.
+import operator
+class E0:
+    def __init__(self, s): self.s = s
+    def _bin0(op): return lambda self, o: E0(f"({self.s}{op}{getattr(o, 's', o)})")
+    __add__ = _bin0("+")
+    __gt__ = _bin0(">")
+    foo = _bin0("foo")
+a0 = E0("a0"); print((a0 + 1).s, (a0 > 2).s, a0.foo(3).s)
+def _bin1(op): return lambda self, o: E1(f"({self.s}{op}{getattr(o, 's', o)})")
+class E1:
+    def __init__(self, s): self.s = s
+    __add__, __gt__ = _bin1("+"), _bin1(">")
+    foo, bar = _bin1("foo"), _bin1("bar")
+a1 = E1("a1"); print((a1 + 1).s, (a1 > 2).s, a1.foo(3).s, a1.bar(4).s)
+def _bin2(op): return lambda self, o: E2(f"({self.s}{op}{getattr(o, 's', o)})")
+class E2:
+    def __init__(self, s): self.s = s
+    __add__, __eq__, foo = map(_bin2, "+=f")
+    x, y = 1, 2
+    p, q = map(str, (1, 2))
+a2 = E2("a2"); print((a2 + 1).s, (a2 == 2).s, a2.foo(3).s, a2.x, E2.y, a2.p, E2.q)
+def lift4(f4):
+    def m(self, *a4): return type(self)(f4(self.v, *(x.v if isinstance(x, V4) else x for x in a4)))
+    return m
+class V4:
+    def __init__(self, v): self.v = v
+    __add__ = lift4(operator.add); __radd__ = lift4(lambda a4, b: b + a4)
+    __neg__ = lift4(operator.neg)
+    __call__ = lift4(lambda a4, *r: (a4, r))
+    def _r(): return lambda self: f"V4({self.v})"
+    __repr__ = _r()
+    __hash__ = None
+print(V4(1) + V4(2), V4(3) + 4, 5 + V4(3), -V4(2), V4(1)(2, 3), str(V4(8)))
+class X5:
+    def __init__(self, s): self.s = s
+    def __eq__(self, o): return X5(f"{self.s}={o}")
+    def __or__(self, o): return X5(f"{self.s}|{o.s}")
+    def __invert__(self): return X5("~" + self.s)
+class T5:
+    def __getattr__(self, k): return X5(k)
+t5 = T5()
+print(((t5.a5 == 1) | ~(t5.b == 2)).s)
+def _b6(op): return lambda s, o: X6(f"{s.s}{op}{o.s if isinstance(o, X6) else o}")
+class X6:
+    def __init__(self, s): self.s = s
+    __eq__ = _b6("=")
+    __or__ = _b6("|")
+print(((X6("a6") == 1) | X6("q")).s)
+def f6(a6, b): return (a6 == 1) | b
+print(f6(X6("b"), X6("c")).s, f6(1, False))
+class V7:
+    def __init__(self, v): self.v = v
+    def n(self): return f"{self.v}"
+def mk7(f7):
+    def m(self, *a7): return type(self)(f7(self.v, *(x.v if isinstance(x, V7) else x for x in a7)))
+    return m
+g7 = mk7(lambda a7, b: a7 + b)
+print(g7(V7(1), V7(3)).n(), g7(V7(1), 5).n())
+

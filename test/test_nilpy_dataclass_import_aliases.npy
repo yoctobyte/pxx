@@ -1,0 +1,28 @@
+# from dataclasses import .. as, below its use too; @Base.p.getter
+def f(x): return rep(x, a=2)
+from dataclasses import dataclass
+from dataclasses import replace as rep
+@dataclass
+class P: a: int = 1
+print(f(P()))
+from dataclasses import dataclass as dc, field as fld
+@dc(order=True)
+class R:
+    a: int = 1
+    b: list = fld(default_factory=list)
+print(R(), R(2) > R(1))
+class A:
+    def __init__(self): self._x = 1
+    @property
+    def x(self): return self._x
+    @x.setter
+    def x(self, v): self._x = v
+class B(A):
+    @A.x.getter
+    def x(self): return super().x * 10
+class C(A):
+    @A.x.setter
+    def x(self, v): self._x = v + 100
+b = B(); b.x = 4; print(b.x, b._x)
+c = C(); c.x = 4; print(c.x)
+

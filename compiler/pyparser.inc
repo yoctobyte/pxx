@@ -15850,6 +15850,8 @@ begin
               if lamN >= PY_MAX_CAPS then Break;
               lamNames[lamN] := cn2;
               lamTypes[lamN] := Syms[capSym].TypeKind;
+              if TypeIsPromoInt(lamTypes[lamN]) and (SymCellPtr[capSym] < 0) and not PySymIsCapRef(capSym) then
+                lamTypes[lamN] := tyVariant;
               lamSyms[lamN] := capSym;
               lamRecs[lamN] := Syms[capSym].RecName;
               Inc(lamN);
@@ -15858,7 +15860,11 @@ begin
         end;
         if not (Syms[capSym].Kind in [skLocal, skParam]) then Continue;
         if Syms[capSym].IsArray or (Syms[capSym].TypeKind = tyRecord) then Continue;
-        if (Syms[capSym].TypeKind = tyAnsiString) or (Syms[capSym].TypeKind = tyString) then
+        { ...and an int that may outgrow a word: the slot took its low 64 bits,
+          the body read a pointer to two words: `c = c + 1; return lambda: c`
+          answered 0 }
+        if (Syms[capSym].TypeKind = tyAnsiString) or (Syms[capSym].TypeKind = tyString) or
+           (TypeIsPromoInt(Syms[capSym].TypeKind) and (SymCellPtr[capSym] < 0) and not PySymIsCapRef(capSym)) then
         begin
           { A managed STRING cannot ride a bound slot (it holds an Int64, and a
             borrowed handle there would outlive its owner) — so this name simply
@@ -56340,7 +56346,11 @@ begin
     Inc(rIdx);
     for i := lo to hi - 2 do
       if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = Length(nm)) and (GetTokenStr(i) = nm) and
-         ((Tokens[i + 1].Kind = tkAssign) or ((i > lo) and PyNcIs(i - 1, 'as'))) then
+         { not the keyword of `f(list=x)`: with one of those in the program every
+           class over list was read as an heir of every class }
+         (((Tokens[i + 1].Kind = tkAssign) and
+           ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkAssign]))) or
+          ((i > lo) and PyNcIs(i - 1, 'as'))) then
       begin
         Result := True;
         PyAliasYes := PyAliasYes + nm + ':';
@@ -56379,7 +56389,7 @@ begin
     begin
       if lo < 1 then lo := 1;
       for k := lo to hi - 2 do
-        if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen) then
+        if (Tokens[k].Kind = tkIdent) and ((Tokens[k + 1].Kind = tkLParen) or PyNcIs(k, '__class__')) then
         begin
           if pass = 1 then
           begin
@@ -56471,6 +56481,93 @@ begin
   Result := PyHeirsNames;
 end;
 
+{ Is a named tuple's `_replace` used anywhere? Every one has it (pysub.inc). }
+var PyReplaceAsked: Integer;     { 0 not looked, 1 no, 2 yes }
+function PyReplaceUsed: Boolean;
+var r, lo, hi, j: Integer;
+begin
+  if PyReplaceAsked = 0 then
+  begin
+    PyReplaceAsked := 1;
+    r := 0;
+    while PyPyRangeAt(r, lo, hi) do
+    begin
+      Inc(r);
+      for j := lo + 1 to hi - 1 do
+        if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind = tkDot) then
+          if PyNcIs(j, '_replace') then PyReplaceAsked := 2;
+    end;
+  end;
+  Result := PyReplaceAsked = 2;
+end;
+
+{ `type(x)(..)` and `x.__class__(..)` make an object of a class that no name
+  says. For the mention at k: is it one that can make a clsName? pk is the `(`
+  of the arguments, or -1 for a class kept in a name (`c = type(x)`). best is
+  the def around it. }
+function PyByObjectSite(k, best, scanLo, scanHi: Integer; const clsName: AnsiString; out pk: Integer): Boolean;
+var e, r, at: Integer; encl, cls: AnsiString;
+begin
+  Result := False;
+  pk := -1;
+  r := -1;
+  if GetTokenStr(k) = '__class__' then
+  begin
+    if Tokens[k - 1].Kind <> tkDot then Exit;
+    e := k + 1;
+    at := k - 1;
+    if (Tokens[k - 2].Kind = tkIdent) and (Tokens[k - 3].Kind <> tkDot) then r := k - 2;
+  end
+  else
+  begin
+    if Tokens[k - 1].Kind in [tkDot, tkFunction, tkClass] then Exit;
+    e := PyEndOfGroup(k + 1, TokCount);
+    at := e - 1;
+    if (Tokens[k + 2].Kind = tkIdent) and (e = k + 4) then r := k + 2;
+  end;
+  if Tokens[e].Kind = tkLParen then pk := e
+  else
+  begin
+    { kept in a name that is called }
+    if not (Tokens[e].Kind in [tkNewline, tkSemicolon]) then Exit;
+    at := k;
+    while (at > scanLo) and not (Tokens[at].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(at);
+    if (Tokens[at + 1].Kind <> tkIdent) or (Tokens[at + 2].Kind <> tkAssign) then Exit;
+    pk := at + 1;
+    at := e;
+    while (at < scanHi - 1) and not ((Tokens[at + 1].Kind = tkLParen) and PyOwnSame(at, pk) and
+          (Tokens[at - 1].Kind <> tkDot)) do Inc(at);
+    pk := -1;
+    if at >= scanHi - 1 then Exit;
+    at := -1;
+  end;
+  cls := '';
+  if r >= 0 then
+    if (GetTokenStr(r) = 'self') and (best >= 0) and (PyDefSiteMode(best, encl) = 1) then cls := encl
+    else if at >= 0 then
+      cls := PyStaticReceiverClass(at, best, PyInferBodyLo, PyInferBodyHi, scanLo, scanHi);
+  { a library module's own cloning makes no class of another file, but for the
+    heirs of the class it is in }
+  if Pos('mimic_', PasSrcOfTok(k)) > 0 then
+  begin
+    e := PyClassDeclTok(clsName);
+    if (e < scanLo) or (e >= scanHi) then
+    begin
+      if cls <> '' then Result := PyClassDerives(clsName, cls, 0);
+      Exit;
+    end;
+  end;
+  { by what the headers say: a library's NamedTuple is no relation of them all }
+  if (cls <> '') and (best >= 0) then
+    if PyNcIs(best + 1, '_replace') and not PyReplaceUsed then Exit;
+  if cls <> '' then
+  begin
+    Result := (cls = clsName) or PyClassDerives(cls, clsName, 0) or PyClassDerives(clsName, cls, 0);
+    Exit;
+  end;
+  Result := True;
+end;
+
 function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
                               mode: Integer; const clsName: AnsiString): TTypeKind;
 { A BARE parameter of the def at defTok: what type do its CALL SITES pass?
@@ -56543,8 +56640,8 @@ var i, k, e, parAt, cur, depth, nSites, argIdx, argS, argE, dfltS, dfltE: Intege
     siteEncl, ownCls, recvCls, agreedCls, siteCls, clsNote: AnsiString;
     nmTok, siteKey, heirs, unboundCls: AnsiString;
     shift: Integer;               { 1: the site passes self itself }
-    site, nmAt: Integer;          { a site of PyIndexSites'; the next of heirs }
-    viaSuper, anchored: Boolean;
+    site, pk, nmAt: Integer;          { a site of PyIndexSites'; the next of heirs }
+    byObj, viaSuper, anchored: Boolean;
     dfltNone: Boolean; psCi, savedSelfCi, psCls: Integer;
 begin
   Result := tyUnknown;
@@ -56727,8 +56824,11 @@ begin
       isSite := (nmTok = siteName) or
                 ((heirs <> '') and (Pos(':' + nmTok + ':', heirs) > 0)) or
                 ((mode = 0) and (nmTok = '__init__') and (Tokens[k - 1].Kind = tkDot));
-    end;
-    if isSite then
+      byObj := (mode = 0) and (nmAt < 0);
+      if byObj then isSite := True;
+    end
+    else byObj := False;
+    if isSite and not byObj then
     begin
       if (mode = 1) or ((mode = 0) and (nmTok = '__init__')) then
       begin
@@ -56775,7 +56875,6 @@ begin
     end;
     if isSite then
     begin
-      e := PyEndOfGroup(k + 1, TokCount);      { just past the ')' }
       { the def that ENCLOSES the site (the nearest preceding def whose suite
         reaches it), for the scan ranges its arguments and receiver are typed
         under; else the module scope (ranges -1, every def-scoped arm inert).
@@ -56812,6 +56911,20 @@ begin
         PyInferBodyLo := -1; PyInferBodyHi := -1;
       end;
       ours := True;
+      pk := k + 1;
+      if byObj then
+      begin
+        ours := PyByObjectSite(k, best, scanLo, scanHi, ownCls, pk);
+        if ours and (pk < 0) then
+        begin
+          if dbg then
+            WriteLn('PXXDBG n.psites   site@', k, ' the class of an object, kept in a name -> veto');
+          gaveUp := True; Break;
+        end;
+        if pk < 0 then pk := k + 1;
+      end;
+      if ours then e := PyEndOfGroup(pk, TokCount)      { just past the ')' }
+      else e := pk;
       if unboundCls <> '' then
         { `B.m(self, ..)` runs B's m or one B inherits, never that of a class
           below B: in D's own __init__ it is no site of D's }
@@ -56836,6 +56949,7 @@ begin
         collect the keywords }
       found := False; argIdx := -shift; i := k + 2; argS := -1; argE := -1;
       nPos := -shift; nKw := 0;
+      i := pk + 1;
       while ours and (i < e - 1) and not gaveUp do
       begin
         if Tokens[i].Kind in [tkStar, tkPow] then
@@ -57014,7 +57128,7 @@ begin
       end;
       if dbg then
         WriteLn('PXXDBG n.psites   site@', k, ' arg ', argS, '..', argE, ' "',
-                GetTokenStr(argS), '" encl=', best, ' t=', Ord(t), ' cls=', siteCls,
+                GetTokenStr(argS), '" ', PasSrcOfTok(k), ':', Tokens[k].Line, ' encl=', best, ' t=', Ord(t), ' cls=', siteCls,
                 ' selfci=', PyInferSelfCi);
       { A FLOAT DEFAULT ANCHORS; A SITE CAN CONTRADICT IT BUT NOT WEAKEN IT. A
         site the scanner cannot type at all (an argument that is another
@@ -57051,7 +57165,7 @@ begin
       else if nSites = 0 then agreed := t
       else if agreed <> t then gaveUp := True;
       Inc(nSites);
-      if (unboundCls = '') and (not viaSuper) and (nmTok = siteName) then anchored := True;
+      if (unboundCls = '') and (not viaSuper) and (not byObj) and (nmTok = siteName) then anchored := True;
       end;
     end;
     site := PySiteNext[site];
@@ -57060,7 +57174,13 @@ begin
   if mode = 0 then
   begin
     if nmAt = 0 then begin nmTok := '__init__'; nmAt := 2; end
-    else if nmAt < Length(heirs) then
+    else if nmAt < 0 then
+    begin
+      Dec(nmAt);
+      if nmAt = -2 then nmTok := 'pytype_of_v' else if nmAt = -3 then nmTok := '__class__';
+    end
+    else if nmAt >= Length(heirs) then begin nmTok := 'type'; nmAt := -1; end
+    else
     begin
       k := nmAt;
       while heirs[k] <> ':' do Inc(k);

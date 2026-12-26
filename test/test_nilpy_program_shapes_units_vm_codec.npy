@@ -1,0 +1,227 @@
+# Eight small programs in one.
+"""Plugins, units, a bytecode VM, a binary codec, graph search, text diff, a scheduler, and a query builder."""
+import base64, binascii, bisect, collections, contextlib, copy, datetime, enum, functools, hashlib, heapq, io, itertools, json, math, operator, random, re, struct, sys, textwrap, time, types, zlib
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field, fields, asdict
+from typing import ClassVar, Generic, Iterable, Iterator, Optional, Protocol, TypeVar, overload
+
+T = TypeVar("T"); K = TypeVar("K")
+
+# --- registry with __init_subclass__, abstract properties, class_getitem
+class Shape(ABC):
+    registry: ClassVar[dict[str, type["Shape"]]] = {}
+    sides = 0
+    def __init_subclass__(cls, *, tag=None, **kw):
+        super().__init_subclass__(**kw); cls.tag = tag or cls.__name__.lower(); Shape.registry[cls.tag] = cls
+    @property
+    @abstractmethod
+    def area(self) -> float: ...
+    @classmethod
+    def parse(cls, spec: str) -> "Shape":
+        tag, *args = spec.split(); return cls.registry[tag](*map(float, args))
+    def __lt__(self, o): return (self.area, self.tag) < (o.area, o.tag)
+    def __repr__(self): return f"{type(self).__name__}({', '.join(f'{k}={v:g}' for k, v in vars(self).items())})"
+class Circle(Shape):
+    def __init__(self, r): self.r = r
+    area = property(lambda self: math.pi * self.r ** 2)
+class Rect(Shape, tag="box"):
+    sides = 4
+    def __init__(self, w, h=None): self.w = w; self.h = w if h is None else h
+    @property
+    def area(self): return self.w * self.h
+class Square(Rect, tag="sq"):
+    def __init__(self, s): super().__init__(s)
+    @Rect.area.getter
+    def area(self): return round(super().area, 1)
+shapes = sorted(map(Shape.parse, ["circle 1.5", "box 2 3.5", "sq 2.5", "box 1"]))
+print(shapes, [round(s.area, 2) for s in shapes], sorted(Shape.registry), min(shapes).sides)
+try: Shape()
+except TypeError as e: print("abstract:", "area" in str(e))
+
+# --- units with reflected operators and descriptors
+class Typed:
+    def __init__(self, kind, lo=None): self.kind, self.lo = kind, lo
+    def __set_name__(self, owner, name): self.name = "_" + name
+    def __get__(self, obj, owner=None): return self if obj is None else getattr(obj, self.name)
+    def __set__(self, obj, v):
+        if not isinstance(v, self.kind): raise TypeError(f"{self.name[1:]} must be {self.kind.__name__ if isinstance(self.kind, type) else 'number'}")
+        if self.lo is not None and v < self.lo: raise ValueError(f"{self.name[1:]} >= {self.lo}")
+        setattr(obj, self.name, v)
+@functools.total_ordering
+class Qty:
+    n = Typed((int, float)); unit = Typed(str)
+    SCALE = {"m": 1, "km": 1000, "cm": .01}
+    def __init__(self, n, unit): self.n = n; self.unit = unit
+    @property
+    def base(self): return self.n * self.SCALE[self.unit]
+    def to(self, u): return Qty(self.base / self.SCALE[u], u)
+    def __add__(self, o): return NotImplemented if not isinstance(o, Qty) else Qty((self.base + o.base) / self.SCALE[self.unit], self.unit)
+    def __radd__(self, o): return self if o == 0 else NotImplemented
+    def __mul__(self, k): return Qty(self.n * k, self.unit)
+    __rmul__ = __mul__
+    def __neg__(self): return self * -1
+    def __eq__(self, o): return isinstance(o, Qty) and math.isclose(self.base, o.base)
+    def __lt__(self, o): return self.base < o.base
+    def __hash__(self): return hash(round(self.base, 6))
+    def __format__(self, spec): return f"{self.n:{spec or 'g'}}{self.unit}"
+    def __bool__(self): return bool(self.n)
+q = Qty(1.5, "km"); print(f"{q} {2 * q:.2f} {-q} {q + Qty(20, 'm')} {sum([q, q]):.1f} {q.to('cm'):,.0f}", q > Qty(3, "m"), q >= q, len({q, Qty(1500, "m")}), bool(Qty(0, "m")))
+for bad in (lambda: Qty("x", "m"), lambda: Qty(1, 2), lambda: q + 1, lambda: 1 + q):
+    try: bad()
+    except TypeError as e: print("TE", e)
+
+# --- stack VM with match and an assembler
+class Op(enum.IntEnum):
+    PUSH = 1; ADD = enum.auto(); MUL = enum.auto(); SUB = enum.auto(); JNZ = enum.auto(); DUP = enum.auto(); PRINT = enum.auto(); SWAP = enum.auto(); HALT = 0xFF
+def assemble(src):
+    labels, code, fix = {}, bytearray(), []
+    for ln, line in enumerate(src.splitlines(), 1):
+        line, _, _ = line.partition(";"); toks = line.split()
+        if not toks: continue
+        if toks[0].endswith(":"): labels[toks.pop(0)[:-1]] = len(code)
+        match toks:
+            case []: pass
+            case [name]: code.append(Op[name.upper()])
+            case ["push", num] if num.lstrip("-").isdigit(): code += struct.pack("<Bi", Op.PUSH, int(num))
+            case ["jnz", lab]: code.append(Op.JNZ); fix.append((len(code), lab)); code.extend(b"\0\0")
+            case _: raise SyntaxError(f"line {ln}: {line.strip()!r}")
+    for at, lab in fix: struct.pack_into("<H", code, at, labels[lab])
+    return bytes(code)
+def run(code):
+    pc, st, out = 0, [], []
+    while True:
+        op_ = Op(code[pc]); pc += 1
+        match op_:
+            case Op.PUSH: st.append(struct.unpack_from("<i", code, pc)[0]); pc += 4
+            case Op.ADD | Op.MUL | Op.SUB:
+                b, a = st.pop(), st.pop(); st.append({Op.ADD: operator.add, Op.MUL: operator.mul, Op.SUB: operator.sub}[op_](a, b))
+            case Op.DUP: st.append(st[-1])
+            case Op.SWAP: st[-1], st[-2] = st[-2], st[-1]
+            case Op.PRINT: out.append(st[-1])
+            case Op.JNZ:
+                (to,) = struct.unpack_from("<H", code, pc); pc += 2
+                if st[-1]: pc = to
+            case Op.HALT: return st, out
+prog = assemble("""
+  push 1
+  push 5
+loop: swap      ; n acc
+  push 3
+  mul
+  print
+  swap
+  push 1
+  sub
+  jnz loop
+  halt""")
+print(prog.hex(), run(prog), Op.HALT.name, list(Op)[-1], Op.ADD + 1)
+try: assemble("push 1\nfoo bar")
+except SyntaxError as e: print(e)
+
+# --- codec: framed records with crc, varints and generators
+def varint(n):
+    out = bytearray()
+    while True:
+        n, b = n >> 7, n & 0x7F; out.append(b | (0x80 if n else 0))
+        if not n: return bytes(out)
+def unvarint(buf, at):
+    r = s = 0
+    while (b := buf[at]) & 0x80: r |= (b & 0x7F) << s; s += 7; at += 1
+    return r | b << s, at + 1
+def frames(items: Iterable[bytes]) -> Iterator[bytes]:
+    for it_ in items: yield b"".join((varint(len(it_)), it_, zlib.crc32(it_).to_bytes(4, "big")))
+def unframes(buf):
+    at = 0
+    while at < len(buf):
+        n, at = unvarint(buf, at); body, crc = buf[at:at + n], int.from_bytes(buf[at + n:at + n + 4], "big"); at += n + 4
+        yield body if zlib.crc32(body) == crc else None
+msgs = [b"hi", b"x" * 200, "h\u00e9llo".encode(), b""]
+blob = b"".join(frames(msgs)); bad = bytearray(blob); bad[1] ^= 1
+print(len(blob), list(unframes(blob)) == msgs, [m and len(m) for m in unframes(bytes(bad))], varint(300).hex(), base64.b64encode(blob[:9]).decode(), hashlib.sha1(blob).hexdigest()[:10])
+
+# --- graphs: dijkstra, topo sort, generic heap
+class PQ(Generic[T]):
+    def __init__(self): self._h: list[tuple[float, int, T]] = []; self._c = itertools.count()
+    def push(self, p, x: T): heapq.heappush(self._h, (p, next(self._c), x))
+    def pop(self) -> T: return heapq.heappop(self._h)[-1]
+    def __bool__(self): return bool(self._h)
+G = collections.defaultdict(dict)
+for a, b, w in re.findall(r"(\w)-(\w):(\d+)", "a-b:7 a-c:3 c-b:1 b-d:2 c-d:8 d-e:2"): G[a][b] = G[b][a] = int(w)
+def dijkstra(g, s):
+    dist, prev, q = {s: 0}, {}, PQ[str](); q.push(0, s)
+    while q:
+        u = q.pop()
+        for v, w in g[u].items():
+            if (nd := dist[u] + w) < dist.get(v, math.inf): dist[v] = nd; prev[v] = u; q.push(nd, v)
+    return dist, prev
+dist, prev = dijkstra(G, "a"); path = ["e"]
+while path[-1] in prev: path.append(prev[path[-1]])
+print(dist, "->".join(reversed(path)))
+def topo(deps):
+    seen, out = {}, []
+    def visit(n, trail=()):
+        if seen.get(n) == 1: raise ValueError(" > ".join((*trail, n)))
+        if n in seen: return
+        seen[n] = 1
+        for d in sorted(deps.get(n, ())): visit(d, (*trail, n))
+        seen[n] = 2; out.append(n)
+    for n in deps: visit(n)
+    return out
+print(topo({"app": {"db", "ui"}, "ui": {"core"}, "db": {"core"}}))
+try: topo({"a": ["b"], "b": ["c"], "c": ["a"]})
+except ValueError as e: print("cycle", e)
+
+# --- query builder with fluent copies, __getattr__ proxies and operator capture
+class Expr:
+    def __init__(self, s, p=()): self.s, self.p = s, tuple(p)
+    def _bin(op): return lambda self, o: Expr(f"({self.s} {op} {o.s if isinstance(o, Expr) else '?'})", self.p + (o.p if isinstance(o, Expr) else (o,)))
+    __eq__, __ne__, __gt__, __lt__, __and__, __or__ = map(_bin, ("=", "<>", ">", "<", "AND", "OR"))
+    def __invert__(self): return Expr(f"NOT {self.s}", self.p)
+    __hash__ = None
+class Table:
+    def __init__(self, name): self.__dict__["_n"] = name
+    def __getattr__(self, k):
+        if k.startswith("__"): raise AttributeError(k)
+        return Expr(f"{self._n}.{k}")
+    def __setattr__(self, k, v): raise AttributeError(f"read-only: {k}")
+@dataclass(frozen=True)
+class Query:
+    table: Table; conds: tuple = (); cols: tuple = ("*",); lim: Optional[int] = None
+    def where(self, *c): return dataclass_replace(self, conds=self.conds + c)
+    def select(self, *c): return dataclass_replace(self, cols=tuple(getattr(x, "s", x) for x in c))
+    def __getitem__(self, s): return dataclass_replace(self, lim=s.stop)
+    def sql(self):
+        w = " WHERE " + " AND ".join(c.s for c in self.conds) if self.conds else ""
+        return f"SELECT {', '.join(self.cols)} FROM {self.table._n}{w}" + (f" LIMIT {self.lim}" if self.lim is not None else ""), [p for c in self.conds for p in c.p]
+from dataclasses import replace as dataclass_replace
+u = Table("users"); base = Query(u).where(u.age > 18)
+print(base.where((u.name == "bob") | ~(u.city != "x")).select(u.id, "name")[:10].sql(), base.sql(), sep="\n")
+try: u.x = 1
+except AttributeError as e: print(e, hasattr(u, "__len__"))
+
+# --- scheduler over generators with send/throw/close
+class Timeout(Exception): pass
+def worker(name, log):
+    total = 0
+    try:
+        while True:
+            try: x = yield total
+            except Timeout: log.append(f"{name}:timeout"); total = -1; continue
+            total += x or 0
+    finally: log.append(f"{name}:closed {total}")
+log = []; ws = {n: worker(n, log) for n in "ab"}
+for g in ws.values(): next(g)
+print([ws["a"].send(i) for i in range(4)], ws["b"].throw(Timeout), ws["b"].send(5))
+for g in ws.values(): g.close()
+print(log, next(ws["a"], "done"))
+@contextlib.contextmanager
+def section(title, out):
+    out.write(f"<{title}>")
+    try: yield out
+    except KeyError as e: out.write(f"!{e}")
+    finally: out.write(f"</{title}>")
+buf = io.StringIO()
+with section("a", buf) as o, section("b", o): o.write("hi"); {}["k"]
+print(buf.getvalue(), types.SimpleNamespace(a=1, b=[2]), datetime.timedelta(days=1.5) // datetime.timedelta(hours=5))
+print(*(f"{n:>4}{n:<4o}{n:^+6}{n:#06x}{n:08b}|" for n in (5, 64)), sep="\n")
+

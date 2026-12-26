@@ -6234,12 +6234,12 @@ procedure PySubClassRun(c, lo: Integer);
   an ordinary function, and its method hands the call on. }
 const MAXST = 400; MAXNM = 200;
 type
-  TSt = record a, z, kind: Integer; tgt: AnsiString; end;     { kind 0 stays, 1 a binding, 2 runs, 3 a binding that runs,
+  TSt = record a, z, kind: Integer; tgt: AnsiString; mk: Boolean; end;     { kind 0 stays, 1 a binding, 2 runs, 3 a binding that runs,
                                                                4 a def that they call, 5 a def }
   TNm = record nm: AnsiString; first: Integer; comp, simple, gone, fn: Boolean; end;
 var st: array[0..MAXST - 1] of TSt; ns: array[0..MAXNM - 1] of TNm;
     nst, nnm, i, k, e, last, line, at, x: Integer; ok, more: Boolean;
-    defs, pre: AnsiString; b, t: TPyTokBuf;
+    defs, pre, w: AnsiString; b, t: TPyTokBuf;
 
   function Compound(k: Integer): Boolean;
   begin
@@ -6390,6 +6390,103 @@ var st: array[0..MAXST - 1] of TSt; ns: array[0..MAXNM - 1] of TNm;
     if (s < ns[Result].first) or ((s = ns[Result].first) and not ns[Result].comp and (k > eq)) then Result := -1;
   end;
 
+  { The parameters behind self of an operator's method, '-' for another name:
+    `__add__ = _bin("+")` is a def that calls the function, for the operators
+    look for a method. }
+  function OpPars(const w: AnsiString): AnsiString;
+  var q: AnsiString;
+  begin
+    Result := '-';
+    if (Copy(w, 1, 2) <> '__') or (Copy(w, Length(w) - 1, 2) <> '__') then Exit;
+    q := ':' + Copy(w, 3, Length(w) - 4) + ':';
+    if Pos(q, ':repr:str:len:bool:hash:iter:next:neg:pos:invert:abs:int:float:index:enter:reversed:bytes:complex:') > 0 then
+      Result := ''
+    else if Pos(q, ':eq:ne:lt:le:gt:ge:add:sub:mul:truediv:floordiv:mod:matmul:lshift:rshift:and:or:xor:divmod:pow:' +
+                   'radd:rsub:rmul:rtruediv:rfloordiv:rmod:rmatmul:rlshift:rrshift:rand:ror:rxor:rdivmod:rpow:' +
+                   'iadd:isub:imul:itruediv:ifloordiv:imod:imatmul:ilshift:irshift:iand:ior:ixor:ipow:' +
+                   'getitem:delitem:contains:format:') > 0 then
+      Result := ', a'
+    else if q = ':setitem:' then Result := ', a, b'
+    else if q = ':exit:' then Result := ', a, b, c'
+    else if q = ':call:' then Result := ', *a, **k';
+  end;
+
+  { Does the def that the name at k calls end in `return lambda ..` or in
+    `return g`, g a def in it? }
+  function Maker(k: Integer): Boolean;
+  var d, q, r, z: Integer;
+  begin
+    Result := False;
+    if (Tokens[k].Kind <> tkIdent) or not (Tokens[k + 1].Kind in [tkLParen, tkComma]) then Exit;
+    d := lo;
+    while (d < TokCount - 1) and not ((Tokens[d].Kind = tkFunction) and PyOwnSame(d + 1, k) and
+          ((PySubOuter(d, lo) < 0) or (PySubOuter(d, lo) = c))) do Inc(d);
+    if (d >= TokCount - 1) or (PySubDecorated(d, lo) <> d) then Exit;
+    z := PyNcEnd(d);
+    r := -1;
+    for q := d + 1 to z - 1 do
+      if (Tokens[q].Kind = tkExit) and (PySubDefOf(q, lo) = d) then r := q;
+    if r < 0 then Exit;
+    if PyNcIs(r + 1, 'lambda') then begin Result := True; Exit; end;
+    if (Tokens[r + 1].Kind <> tkIdent) or not (Tokens[r + 2].Kind in [tkNewline, tkSemicolon]) then Exit;
+    for q := d + 1 to r do
+      if (Tokens[q].Kind = tkFunction) and (PySubOuter(q, lo) = d) then
+        if PyOwnSame(q + 1, r + 1) then Result := True;
+  end;
+
+  { are the values behind the `=` at x all functions made by such defs, and is
+    none of the names an object's own? }
+  function Makes(k, x: Integer): Boolean;
+  var q, d: Integer;
+  begin
+    Result := False;
+    if PyNcIs(x + 1, 'map') and (Tokens[x + 2].Kind = tkLParen) then
+    begin
+      if not Maker(x + 3) or (Tokens[x + 4].Kind <> tkComma) or
+         (Tokens[PySubClose(x + 2) + 1].Kind <> tkNewline) then Exit;
+    end
+    else
+    begin
+      q := x + 1;
+      repeat
+        if not Maker(q) or (Tokens[q + 1].Kind <> tkLParen) then Exit;
+        q := PySubClose(q + 1) + 1;
+        if Tokens[q].Kind = tkNewline then Break;
+        if Tokens[q].Kind <> tkComma then Exit;
+        Inc(q);
+      until False;
+    end;
+    for q := k to x - 1 do
+      if Tokens[q].Kind = tkIdent then
+      begin
+        for d := lo + 1 to TokCount - 2 do
+          if (Tokens[d].Kind = tkIdent) and (Tokens[d - 1].Kind = tkDot) and
+             (Tokens[d + 1].Kind in [tkAssign, tkPlusEq, tkMinusEq]) then
+            if PyOwnSame(d, q) then Exit;
+      end
+      else if Tokens[q].Kind <> tkComma then Exit;
+    Result := True;
+  end;
+
+  { the binding at k with its `=` at x runs before the class: an operator's
+    function is computed, or a def of the class body computes the value }
+  function RunsFirst(k, x: Integer): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    if (x <> k + 1) or (Tokens[x + 1].Kind <> tkIdent) or (Tokens[x + 2].Kind <> tkLParen) or
+       (Tokens[PySubClose(x + 2) + 1].Kind <> tkNewline) then Exit;
+    if PyNcIs(x + 1, 'classmethod') or PyNcIs(x + 1, 'staticmethod') or PyNcIs(x + 1, 'property') or
+       PyNcIs(x + 1, 'partialmethod') then Exit;
+    if Pos(':' + PyLexTokText(x + 1) + ':', defs) > 0 then
+    begin
+      { a def, not a class of the body, nor one with a decorator }
+      for q := 0 to nst - 1 do
+        if (st[q].kind = 5) and (st[q].tgt = PyLexTokText(x + 1)) then Result := True;
+    end
+    else Result := (OpPars(PyLexTokText(k)) <> '-') or Makes(k, x);
+  end;
+
   { a..z-1 with the names of the class body as variables }
   procedure Copy1(a, z, s, eq: Integer);
   var k, d, x: Integer;
@@ -6486,7 +6583,7 @@ begin
   begin
     if Tokens[k].Kind = tkNewline then begin Inc(k); Continue; end;
     if nst >= MAXST then Exit;
-    st[nst].a := k; st[nst].kind := 0; st[nst].tgt := '';
+    st[nst].a := k; st[nst].kind := 0; st[nst].tgt := ''; st[nst].mk := False;
     if Tokens[k].Kind in [tkFunction, tkClass] then
     begin
       st[nst].tgt := PyLexTokText(k + 1);
@@ -6517,9 +6614,11 @@ begin
       begin
         st[nst].kind := 1;
         st[nst].tgt := PyLexTokText(k);
-        if x < 0 then st[nst].kind := 0;       { `x: int` }
+        if x < 0 then st[nst].kind := 0       { `x: int` }
+        else if RunsFirst(k, x) then st[nst].kind := 2;
       end
       else st[nst].kind := 2;
+      if (st[nst].kind = 2) and (x > k) then st[nst].mk := Makes(k, x);
       k := LineEnd(k);
       if st[nst].kind = 2 then last := k;
     end;
@@ -6573,6 +6672,17 @@ begin
           begin
             PySubSnippet('def ' + ns[k].nm + '(self, *a, **k):' + #10 +
                          '    return ' + pre + ns[k].nm + '(self, *a, **k)' + #10, Tokens[st[i].a].Line, t);
+            PyTbInsert(st[i].z, t);
+            PyTbInit(t);
+          end
+          else if (st[i].kind = 2) and ((OpPars(ns[k].nm) <> '-') or st[i].mk) then
+          begin
+            w := OpPars(ns[k].nm);
+            if w = '-' then w := ', *a, **k';
+            { what a made comparison returns is anything (PySubCmpObj) }
+            if Pos(':' + ns[k].nm + ':', ':__lt__:__le__:__gt__:__ge__:__eq__:__ne__:') > 0 then PyCmpObjSeen := True;
+            PySubSnippet('def ' + ns[k].nm + '(self' + w + '):' + #10 +
+                         '    return ' + pre + ns[k].nm + '(self' + w + ')' + #10, Tokens[st[i].a].Line, t);
             PyTbInsert(st[i].z, t);
             PyTbInit(t);
           end
@@ -9924,6 +10034,53 @@ begin
   Result := False;
 end;
 
+{ In a subclass `@Base.area.getter` over `def area` is `@property`, and
+  `@Base.area.setter` is `@area.setter`: the other half is inherited. }
+procedure PySubBaseAccessors(lo: Integer);
+var i: Integer;
+begin
+  for i := TokCount - 9 downto lo do
+    if (Tokens[i].Kind = tkAt) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkDot) and
+       (Tokens[i + 3].Kind = tkIdent) and (Tokens[i + 4].Kind = tkDot) and (Tokens[i + 6].Kind = tkNewline) and
+       (Tokens[i + 7].Kind = tkFunction) then
+      if PyOwnSame(i + 3, i + 8) then
+        if PyNcIs(i + 5, 'setter') then RemoveTokens(i + 1, 2)
+        else if PyNcIs(i + 5, 'getter') then
+        begin
+          RemoveTokens(i + 2, 4);
+          PyNcSetName(i + 1, 'property');
+        end;
+end;
+
+{ `from dataclasses import dataclass as dc`: the passes and the parser know the
+  module's own names. }
+procedure PySubDcAlias(lo: Integer);
+var i, j, k: Integer; nm, own: AnsiString;
+begin
+  for i := lo to TokCount - 6 do
+    if PyNcIs(i, 'from') and PyNcIs(i + 1, 'dataclasses') and (Tokens[i + 2].Kind = tkUses) then
+    begin
+      j := i + 3;
+      while (j < TokCount - 3) and (Tokens[j].Kind in [tkIdent, tkLParen, tkComma]) do
+      begin
+        if (Tokens[j].Kind = tkIdent) and PyNcIs(j + 1, 'as') then
+        begin
+          nm := PyLexTokText(j);
+          own := PyLexTokText(j + 2);
+          if (own <> nm) and ((nm = 'dataclass') or (nm = 'field') or (nm = 'InitVar') or (nm = 'KW_ONLY')) and
+             not PyShimNameRebound(lo, own, j + 2) then
+          begin
+            for k := lo + 1 to TokCount - 1 do
+              if PyNcIs(k, own) and (Tokens[k - 1].Kind <> tkDot) then PyNcSetName(k, nm);
+            RemoveTokens(j + 1, 2);
+          end
+          else j := j + 2;
+        end;
+        Inc(j);
+      end;
+    end;
+end;
+
 { `import typing as t`: the passes and the parser know what `typing.NamedTuple`,
   `dataclasses.field` or `enum.auto` is by the module's own name. The import
   binds that name too, and `t.x` is written with it wherever t is the module:
@@ -12066,7 +12223,9 @@ begin
       e := a;
       while e < TokCount do
       begin
-        if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        { `[lambda a, b: x]`: that colon and those commas are the lambda's }
+        if PyNcIs(e, 'lambda') then e := PyLambdaColon(e)
+        else if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
         else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then
         begin
           if d = 0 then Break;
@@ -12078,7 +12237,7 @@ begin
             if Tokens[e + 1].Kind <> tkAssign then Inc(cuts);
         Inc(e);
       end;
-      if (cuts in [1, 2]) and not PyNcIs(a, 'lambda') then
+      if cuts in [1, 2] then
       begin
         line := Tokens[a].Line;
         PyTbInit(b);
@@ -12372,6 +12531,8 @@ end;
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
+  PySubDcAlias(lo);
+  PySubBaseAccessors(lo);
   PySubModAlias(lo);
   PySubTypingNames(lo);
   PySubTypeAliases(lo);

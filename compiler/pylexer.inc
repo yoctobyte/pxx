@@ -2791,7 +2791,9 @@ begin
              not PyShimNameRebound(lo, own, j) then
           begin
             if nm <> 'replace' then PyDcFieldsWanted := True;
+            { a def above the import calls it too }
             k := j + 1;
+            if PySubOuter(i, lo) < 0 then k := lo + 1;
             while k < TokCount do
             begin
               if PyNcIs(k, own) and not (Tokens[k - 1].Kind in [tkDot, tkFunction]) and
@@ -2807,10 +2809,12 @@ begin
                   Dec(TokCount); ins[1] := Tokens[TokCount];
                   PyNcSetName(k, 'dataclasses');
                   InsertTokens(k + 1, ins, 2);
+                  if k < i then begin Inc(i, 2); Inc(j, 2); end;
                   Inc(k, 2);
                 end;
               end;
               Inc(k);
+              if k = i then k := j + 1;
             end;
           end;
         end;
