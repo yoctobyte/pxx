@@ -413,9 +413,13 @@ begin
   Result := t;
   if CtTKind[t] <> ctkBuiltin then Exit;
   case CtTB[t] of
-    ctbBool, ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbChar8, ctbChar16:
+    { wchar_t is a signed 32-bit type on x86-64 Linux (and aarch64 Linux's
+      is unsigned in gcc only for -funsigned-wchar): it promotes to int.
+      Taken as unsigned, `(wchar_t) -1 < 0` was false and libstdc++'s
+      __numeric_traits_integer<wchar_t>::__digits 32, not 31 }
+    ctbBool, ctbChar, ctbSChar, ctbUChar, ctbShort, ctbUShort, ctbChar8, ctbChar16, ctbWChar:
       Result := CtTBuiltin[ctbInt];
-    ctbWChar, ctbChar32: Result := CtTBuiltin[ctbUInt];
+    ctbChar32: Result := CtTBuiltin[ctbUInt];
   end;
 end;
 
