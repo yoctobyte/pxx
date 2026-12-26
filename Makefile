@@ -22423,6 +22423,26 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_component_with_tags_and_events26 | diff test/test_a_component_with_tags_and_events.expected -
 	./$(COMPILER) test/test_a_generic_matrix_and_fractions.pas $(TESTTMP)/test_a_generic_matrix_and_fractions26 > /dev/null
 	$(TESTTMP)/test_a_generic_matrix_and_fractions26 | diff test/test_a_generic_matrix_and_fractions.expected -
+	./$(COMPILER) test/test_tables_of_records_as_constants.pas $(TESTTMP)/test_tables_of_records_as_constants26 > /dev/null
+	$(TESTTMP)/test_tables_of_records_as_constants26 | diff test/test_tables_of_records_as_constants.expected -
+	./$(COMPILER) test/test_a_method_address_beside_an_interface_overload.pas $(TESTTMP)/test_a_method_address_beside_an_interface_overload26 > /dev/null
+	$(TESTTMP)/test_a_method_address_beside_an_interface_overload26 | diff test/test_a_method_address_beside_an_interface_overload.expected -
+	./$(COMPILER) test/test_calling_what_a_property_getter_returns.pas $(TESTTMP)/test_calling_what_a_property_getter_returns26 > /dev/null
+	$(TESTTMP)/test_calling_what_a_property_getter_returns26 | diff test/test_calling_what_a_property_getter_returns.expected -
+	./$(COMPILER) test/test_calling_an_event_from_a_generic_list.pas $(TESTTMP)/test_calling_an_event_from_a_generic_list26 > /dev/null
+	$(TESTTMP)/test_calling_an_event_from_a_generic_list26 | diff test/test_calling_an_event_from_a_generic_list.expected -
+	./$(COMPILER) test/test_an_event_bus_a_cache_and_a_tree.pas $(TESTTMP)/test_an_event_bus_a_cache_and_a_tree26 > /dev/null
+	$(TESTTMP)/test_an_event_bus_a_cache_and_a_tree26 | diff test/test_an_event_bus_a_cache_and_a_tree.expected -
+	./$(COMPILER) test/test_sudoku_queens_and_life_checked.pas $(TESTTMP)/test_sudoku_queens_and_life_checked26 > /dev/null
+	$(TESTTMP)/test_sudoku_queens_and_life_checked26 | diff test/test_sudoku_queens_and_life_checked.expected -
+	./$(COMPILER) test/test_visitors_over_fgl_containers.pas $(TESTTMP)/test_visitors_over_fgl_containers26 > /dev/null
+	$(TESTTMP)/test_visitors_over_fgl_containers26 | diff test/test_visitors_over_fgl_containers.expected -
+	./$(COMPILER) test/test_a_small_dataset_of_variants.pas $(TESTTMP)/test_a_small_dataset_of_variants26 > /dev/null
+	$(TESTTMP)/test_a_small_dataset_of_variants26 | diff test/test_a_small_dataset_of_variants.expected -
+	./$(COMPILER) test/test_an_invoice_an_ini_and_text_files.pas $(TESTTMP)/test_an_invoice_an_ini_and_text_files26 > /dev/null
+	$(TESTTMP)/test_an_invoice_an_ini_and_text_files26 | diff test/test_an_invoice_an_ini_and_text_files.expected -
+	./$(COMPILER) test/test_a_state_table_and_an_rpn_calculator.pas $(TESTTMP)/test_a_state_table_and_an_rpn_calculator26 > /dev/null
+	$(TESTTMP)/test_a_state_table_and_an_rpn_calculator26 | diff test/test_a_state_table_and_an_rpn_calculator.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

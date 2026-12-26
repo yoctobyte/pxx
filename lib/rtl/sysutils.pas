@@ -3307,6 +3307,8 @@ end;
 
 function CurrToStr(C: Currency): AnsiString;
 begin
+  { a Currency has four decimals; here it is a Double }
+  if Abs(C) < 1e14 then C := Round(C * 10000) / 10000;
   Result := FloatToStr(C);
 end;
 

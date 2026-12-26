@@ -7402,7 +7402,10 @@ function CallsReturnedRoutine(node: Integer): Boolean;
 begin
   Result := False;
   if PyExprMode or (CurTok.Kind <> tkLParen) or not ASTNodeIsCall(node) then Exit;
-  if (TokPos < 2) or (Tokens[TokPos - 2].Kind <> tkRParen) then Exit;
+  { `l.Handlers[0](5)`, `l.Handler(5)`: the getter of a property is a call that
+    ends in a bracket or a name
+    bug-p-calling-the-routine-a-property-getter-returns }
+  if (TokPos < 2) or not (Tokens[TokPos - 2].Kind in [tkRParen, tkRBrack, tkIdent]) then Exit;
   if (ASTIVal[node] < 0) or (ASTIVal[node] >= ProcCount) then Exit;
   if (ProcRetProcSig[ASTIVal[node]] < 0) or (ProcRetProcSig[ASTIVal[node]] >= ProcCount) then Exit;
   ApplyCallResultPtrSuffix(node, Integer(ASTIVal[node]));

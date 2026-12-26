@@ -3815,7 +3815,7 @@ begin
 	            wanted a constant ("not a constant"). Same routine the const
 	            spelling uses; the element index is a parameter.
 	            bug-p-a-record-typed-var-initialiser-is-refused }
-	          if (initDepth = 1) and (elemTk = tyRecord) and (CurTok.Kind = tkLParen) and
+	          if (elemTk = tyRecord) and (CurTok.Kind = tkLParen) and
 	             (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
 	             (Tokens[TokPos + 1].Kind = tkColon) then
 	          begin
@@ -4945,7 +4945,9 @@ begin
         cDepth := 1; cElem := 0;
         while cDepth > 0 do
         begin
-          if (cDepth = 1) and (cElemTk = tyRecord) and (CurTok.Kind = tkLParen) and
+          { at any depth: the rows of a table of records
+            bug-p-a-table-of-records-of-two-dimensions-cannot-be-a-constant }
+          if (cElemTk = tyRecord) and (CurTok.Kind = tkLParen) and
              (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
              (Tokens[TokPos+1].Kind = tkColon) then
           begin

@@ -7757,8 +7757,10 @@ begin
   SymFileRecSize[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's file element width }
   SymStrElemTk[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's width }
   SymPtrElemStrTk[SymCount] := 0;   { same recycled-slot rule for the POINTEE's width }
-  SymIsSub[SymCount] := LastTypeIsSub;
-  if LastTypeIsSub then
+  { a hidden temporary has no declaration to take bounds from
+    bug-p-a-hidden-temporary-inherits-the-bounds-of-the-last-declared-variable }
+  SymIsSub[SymCount] := LastTypeIsSub and (name <> '');
+  if SymIsSub[SymCount] then
   begin
     SymSubLo[SymCount] := LastTypeSubLo;
     SymSubHi[SymCount] := LastTypeSubHi;
@@ -8134,8 +8136,10 @@ begin
   SymFileRecSize[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's file element width }
   SymStrElemTk[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's width }
   SymPtrElemStrTk[SymCount] := 0;   { same recycled-slot rule for the POINTEE's width }
-  SymIsSub[SymCount] := LastTypeIsSub;
-  if LastTypeIsSub then
+  { a hidden temporary has no declaration to take bounds from
+    bug-p-a-hidden-temporary-inherits-the-bounds-of-the-last-declared-variable }
+  SymIsSub[SymCount] := LastTypeIsSub and (name <> '');
+  if SymIsSub[SymCount] then
   begin
     SymSubLo[SymCount] := LastTypeSubLo;
     SymSubHi[SymCount] := LastTypeSubHi;
@@ -8843,8 +8847,10 @@ begin
   SymFileRecSize[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's file element width }
   SymStrElemTk[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's width }
   SymPtrElemStrTk[SymCount] := 0;   { same recycled-slot rule for the POINTEE's width }
-  SymIsSub[SymCount] := LastTypeIsSub;
-  if LastTypeIsSub then
+  { a hidden temporary has no declaration to take bounds from
+    bug-p-a-hidden-temporary-inherits-the-bounds-of-the-last-declared-variable }
+  SymIsSub[SymCount] := LastTypeIsSub and (name <> '');
+  if SymIsSub[SymCount] then
   begin
     SymSubLo[SymCount] := LastTypeSubLo;
     SymSubHi[SymCount] := LastTypeSubHi;
@@ -8983,8 +8989,10 @@ begin
   SymFileRecSize[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's file element width }
   SymStrElemTk[SymCount] := 0;   { sym slots are RECYCLED — never inherit a previous occupant's width }
   SymPtrElemStrTk[SymCount] := 0;   { same recycled-slot rule for the POINTEE's width }
-  SymIsSub[SymCount] := LastTypeIsSub;
-  if LastTypeIsSub then
+  { a hidden temporary has no declaration to take bounds from
+    bug-p-a-hidden-temporary-inherits-the-bounds-of-the-last-declared-variable }
+  SymIsSub[SymCount] := LastTypeIsSub and (name <> '');
+  if SymIsSub[SymCount] then
   begin
     SymSubLo[SymCount] := LastTypeSubLo;
     SymSubHi[SymCount] := LastTypeSubHi;
@@ -14811,6 +14819,15 @@ var pr, ar, curr: Integer;
 begin
   Result := False;
   if MatchArgSigMismatch(i, j) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  { `@obj.Method` is no object and no interface
+    bug-p-a-method-address-takes-the-interface-overload }
+  if IsPascalFrontend and (MatchArgProcAddrValid or MatchArgRecValid) and (j < MAX_PROC_PARAMS) and MatchArgProcAddr[j] and
+     (not Procs[i].Params[j].IsArray) and
+     ((Procs[i].Params[j].TypeKind = tyClass) or ProcParamIsInterface(i, j)) then
   begin
     Result := True;
     Exit;
