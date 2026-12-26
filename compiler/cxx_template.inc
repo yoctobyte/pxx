@@ -5046,11 +5046,29 @@ begin
     end;
 end;
 
+var
+  CxtCompletingT, CxtCompletingA: array[0..63] of Integer;   { template-ids whose arguments are being completed }
+  CxtCompletingN: Integer = 0;
+
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
 var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest, e: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
+  { the same template-id again while its own arguments are being
+    completed: folding a value default asked a member of a class whose
+    base is this very instance, which completed its arguments again,
+    without end (llvm WholeProgramDevirt.cpp, a segfault) }
+  for j := 0 to CxtCompletingN - 1 do
+    if (j < Length(CxtCompletingT)) and (CxtCompletingT[j] = tmpl) and (CxtCompletingA[j] = targs) then begin
+      CxtWhy := CtDName[tmpl] + ' completes its arguments through itself';
+      Result := -1; Exit;
+    end;
+  if CxtCompletingN < Length(CxtCompletingT) then begin
+    CxtCompletingT[CxtCompletingN] := tmpl; CxtCompletingA[CxtCompletingN] := targs;
+  end;
+  Inc(CxtCompletingN);
   targs := CxtCompleteArgs(tmpl, targs);
+  Dec(CxtCompletingN);
   CxtRetypeAutoFnArgs(targs);
   { by structure: S<TT<false, true>> written and S<UT<false>> (an alias
     for it) are one instance }
