@@ -8150,6 +8150,26 @@ begin
     end
     else Error('Variant arithmetic: unsupported operator (string pending)');
     EmitAsmX64(['lea rdx,[@glob]', resultOff]);
+    if (not PyProgramMode) and
+       ((opTk = Ord(tkAnd)) or (opTk = Ord(tkOr)) or (opTk = Ord(tkXor))) then
+    begin
+      { two Booleans under and/or/xor stay a Boolean, as in FPC (the other
+        targets: PXXVarBinOpPas). bug-p-boolean-operators-on-variants-answer-numbers }
+      EmitAsmX64(['mov rcx,rax']);
+      EmitAsmX64(['mov rax,[rdi]']);
+      EmitAsmX64(['cmp rax, %', VT_BOOL]);
+      EmitAsmX64(['jnz short Lvbint']);
+      EmitAsmX64(['mov rax,[rsi]']);
+      EmitAsmX64(['cmp rax, %', VT_BOOL]);
+      EmitAsmX64(['jnz short Lvbint']);
+      EmitAsmX64(['mov qword [rdx],%', VT_BOOL]);
+      EmitAsmX64(['jmp short Lvbset']);
+      EmitAsmX64(['Lvbint:']);
+      EmitAsmX64(['mov qword [rdx],%', VT_INT64]);
+      EmitAsmX64(['Lvbset:']);
+      EmitAsmX64(['mov [rdx+8],rcx']);
+    end
+    else
     EmitAsmX64([
       'mov qword [rdx],%', VT_INT64,
       'mov [rdx+8],rax']);

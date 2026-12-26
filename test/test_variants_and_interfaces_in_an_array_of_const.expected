@@ -1,0 +1,9 @@
+i77 v2.5 vvar3 vvar3 sfield selem selem sres ww varr 1 
+i77 v2.5 vvar3 vvar3 sfield selem selem sres ww varr 2 
+i77 v2.5 vvar3 vvar3 sfield selem selem sres ww varr 3 
+field|elem|elem|res|w|  var3|2.5
+u uni
+42
+True
+gone
+end

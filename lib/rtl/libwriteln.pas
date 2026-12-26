@@ -62,8 +62,9 @@ procedure LibWriteLnErr(const a: array of const);
 implementation
 
 function VarRecToText(const v: TVarRec): AnsiString;
-var d: Double; s: ShortString;
+var d: Double; s: ShortString; tv: AnsiString; iv: Int64;
 begin
+  tv := '';
   case v.VType of
     vtInteger:
       VarRecToText := IntToStr(v.VInteger);
@@ -74,6 +75,12 @@ begin
       if v.VBoolean then VarRecToText := 'TRUE' else VarRecToText := 'FALSE';
     vtChar:
       VarRecToText := v.VChar;
+    {$ifdef PXX_VARREC_VARIANT}
+    vtWideChar:
+      VarRecToText := v.VWideChar;
+    vtVariant:
+      if PXXVarRecHook <> nil then begin PXXVarRecHook(v.VVariant, 0, tv, iv, d); VarRecToText := tv; end else VarRecToText := '';
+    {$endif}
     vtExtended:
       begin
         { `Str` with no width is FPC's default scientific form for a real --

@@ -2928,7 +2928,8 @@ end;
 
 function IsMsgOpName(const nm: AnsiString): Boolean;
 begin
-  IsMsgOpName := IsPascalFrontend and (CaseEqual(nm, 'Dispatch') or CaseEqual(nm, 'DefaultHandler'));
+  IsMsgOpName := IsPascalFrontend and (CaseEqual(nm, 'Dispatch') or CaseEqual(nm, 'DefaultHandler') or
+                                       CaseEqual(nm, 'DispatchStr') or CaseEqual(nm, 'DefaultHandlerStr'));
 end;
 
 function MsgOpCall(pi, inst: Integer): Integer;
@@ -2972,7 +2973,10 @@ begin
   if IsMsgOpName(opRaw) then
   begin
     if ASTKind[blobNode] <> AN_RTTIOF then Exit;
-    if CaseEqual(opRaw, 'Dispatch') then pi := FindProc('PXXDispatch') else pi := FindProc('PXXDefaultHandler');
+    if CaseEqual(opRaw, 'Dispatch') then pi := FindProc('PXXDispatch')
+    else if CaseEqual(opRaw, 'DispatchStr') then pi := FindProc('PXXDispatchStr')
+    else if CaseEqual(opRaw, 'DefaultHandlerStr') then pi := FindProc('PXXNoHandler')
+    else pi := FindProc('PXXDefaultHandler');
     if pi < 0 then Exit;
     Result := MsgOpCall(pi, ASTLeft[blobNode]);
     outTk := tyInteger;

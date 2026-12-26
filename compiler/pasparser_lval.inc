@@ -5921,6 +5921,15 @@ begin
   ASTTk[Result] := Ord(tyClass);
 end;
 
+function InMsgStrMeth: Boolean;
+{ is the current routine a method declared `message 'text'` }
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to MsgMethCount - 1 do
+    if (MsgMethId[k] < 0) and (UMthProc_[MsgMethIdx[k]] = CurProc) then Result := True;
+end;
+
 function InheritedMsgMeth(const nm: AnsiString): Integer;
 { for a bare `inherited` in a message method: the nearest ancestor's method for
   the same number; -2 = there is none; -1 = this is no message method, or an
@@ -6047,6 +6056,8 @@ begin
   begin
     if mmi >= 0 then mpi := UMthProc_[mmi]
     else if CaseEqual(name, 'Dispatch') then mpi := FindProc('PXXDispatchDefault')
+    else if CaseEqual(name, 'DispatchStr') then mpi := FindProc('PXXDispatchStr')
+    else if CaseEqual(name, 'DefaultHandlerStr') or (bare and InMsgStrMeth) then mpi := FindProc('PXXNoHandler')
     else mpi := FindProc('PXXDefaultHandler');
     if (mmi = -1) and CaseEqual(name, 'DefaultHandler') then mpi := FindProc('PXXNoHandler');
     if mpi < 0 then Error('inherited message call: builtinheap is not loaded');

@@ -1,0 +1,21 @@
+TA
+A.hi 10
+A.bye 10
+n1 3
+n2 6
+TB
+B.hello/A.hi 10
+11
+B.bye
+solo .
+n1 3
+n2 6
+TC
+B.hello/A.hi 10
+11
+B.bye
+solo .
+n1 3
+n2 6
+TD
+D 10

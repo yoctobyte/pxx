@@ -3800,9 +3800,9 @@ begin
   t := args[ai].VType;
   case c of
     'd', 'u', 'x': ok := (t = vtInteger) or (t = vtInt64) or (t = vtQWord) or
-                         (t = vtBoolean) or (t = vtChar);
+                         (t = vtBoolean) or (t = vtChar) or (t = vtVariant);
     'f', 'g', 'e', 'n', 'm': ok := (t = vtExtended) or (t = vtInteger) or
-                         (t = vtInt64) or (t = vtQWord);
+                         (t = vtInt64) or (t = vtQWord) or (t = vtVariant);
     'p': ok := t = vtPointer;
     's': ok := t <> vtPointer;
   else
@@ -3813,6 +3813,7 @@ end;
 
 { Read one array-of-const element as Int64 / string / double. }
 function FmtArgInt(const v: TVarRec): Int64;
+var sv: AnsiString; dv: Double;
 begin
   case v.VType of
     vtInteger: Result := v.VInteger;
@@ -3827,12 +3828,16 @@ begin
     vtBoolean: Result := Ord(v.VBoolean);
     vtChar:    Result := Ord(v.VChar);
     vtExtended: Result := Trunc(PDoubleRec(v.VExtended)^);
+    {$ifdef PXX_VARREC_VARIANT}
+    vtVariant: if PXXVarRecHook <> nil then PXXVarRecHook(v.VVariant, 1, sv, Result, dv) else Result := 0;
+    {$endif}
   else
     Result := 0;
   end;
 end;
 
 function FmtArgStr(const v: TVarRec): AnsiString;
+var iv: Int64; dv: Double;
 begin
   case v.VType of
     vtAnsiString: Result := AnsiString(v.VAnsiString);
@@ -3843,18 +3848,26 @@ begin
     vtQWord:      Result := UIntToStr(PQWordRec(v.VInt64)^);
     vtBoolean:    if v.VBoolean then Result := 'TRUE' else Result := 'FALSE';
     vtExtended:   Result := FloatToStr(PDoubleRec(v.VExtended)^);
+    {$ifdef PXX_VARREC_VARIANT}
+    vtVariant:    begin Result := ''; if PXXVarRecHook <> nil then PXXVarRecHook(v.VVariant, 0, Result, iv, dv); end;
+    vtWideChar:   Result := v.VWideChar;
+    {$endif}
   else
     Result := '';
   end;
 end;
 
 function FmtArgFloat(const v: TVarRec): Double;
+var sv: AnsiString; iv: Int64;
 begin
   case v.VType of
     vtExtended: Result := PDoubleRec(v.VExtended)^;
     vtInteger:  Result := v.VInteger;
     vtInt64:    Result := PInt64Rec(v.VInt64)^;
     vtQWord:    Result := PQWordRec(v.VInt64)^;
+    {$ifdef PXX_VARREC_VARIANT}
+    vtVariant:  begin Result := 0; if PXXVarRecHook <> nil then PXXVarRecHook(v.VVariant, 2, sv, iv, Result); end;
+    {$endif}
   else
     Result := 0;
   end;

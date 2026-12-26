@@ -3054,12 +3054,38 @@ begin
   ClassMsgNext := False;
 end;
 
+function ClassMsgNth(ci, n: Integer): Integer;
+{ the message method of ci's n-th (id, code) pair: numbers, then -1 for the
+  (0, nil) pair, then texts; -2 = there is no such pair }
+var c, k: Integer; any: Boolean;
+begin
+  c := ci; k := -1; any := False;
+  while ClassMsgNext(ci, c, k) do
+    if MsgMethId[k] < 0 then any := True
+    else
+    begin
+      if n = 0 then begin ClassMsgNth := k; Exit; end;
+      Dec(n);
+    end;
+  ClassMsgNth := -2;
+  if not any then Exit;
+  if n = 0 then begin ClassMsgNth := -1; Exit; end;
+  Dec(n);
+  c := ci; k := -1;
+  while ClassMsgNext(ci, c, k) do
+    if MsgMethId[k] < 0 then
+    begin
+      if n = 0 then begin ClassMsgNth := k; Exit; end;
+      Dec(n);
+    end;
+end;
+
 function ClassExtWords(ci: Integer): Integer;
 { how many words the extended data block below ci's VMT has, 0 = no block }
-var c, k, n: Integer;
+var n: Integer;
 begin
-  n := 0; c := ci; k := -1;
-  if MsgMethCount > 0 then while ClassMsgNext(ci, c, k) do Inc(n);
+  n := 0;
+  if MsgMethCount > 0 then while ClassMsgNth(ci, n) > -2 do Inc(n);
   if (n > 0) or (ClassFreeInstMth(ci) >= 0) or (ClassHookProc(ci, False) >= 0) or (ClassHookProc(ci, True) >= 0) or
      (ClassMsgHook(ci, False) >= 0) or (ClassMsgHook(ci, True) >= 0) then
     ClassExtWords := EXT_SLOT_COUNT + 2 * n

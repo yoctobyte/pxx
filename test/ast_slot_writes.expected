@@ -502,6 +502,7 @@ AN_ASSIGN Left fldNode
 AN_ASSIGN Left frIdn
 AN_ASSIGN Left fraIdn
 AN_ASSIGN Left icLhs
+AN_ASSIGN Left id1
 AN_ASSIGN Left identN
 AN_ASSIGN Left identNode
 AN_ASSIGN Left idn
@@ -660,6 +661,7 @@ AN_ASSIGN Right right
 AN_ASSIGN Right rngStep
 AN_ASSIGN Right sExpr
 AN_ASSIGN Right scrutNode
+AN_ASSIGN Right src
 AN_ASSIGN Right startNode
 AN_ASSIGN Right stepsNode
 AN_ASSIGN Right stopNode
@@ -756,6 +758,7 @@ AN_BINOP Left rest
 AN_BINOP Left rhsNode
 AN_BINOP Left scaled
 AN_BINOP Left smGuardCall
+AN_BINOP Left src
 AN_BINOP Left stopNode
 AN_BINOP Left sum
 AN_BINOP Left tagCall

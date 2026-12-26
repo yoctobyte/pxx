@@ -3098,6 +3098,17 @@ begin
   Result := (tk = tyPointer) and (rem >= 1);
 end;
 
+procedure IRIndexUnbox(node: Integer);
+{ `s[v]`, v a Variant: v converted; the element address took its tag word }
+begin
+  if node < 0 then Exit;
+  if ASTKind[node] <> AN_INDEX then Exit;
+  if ASTRight[node] < 0 then Exit;
+  if IntToTypeKind(ASTTk[ASTRight[node]]) <> tyVariant then Exit;
+  if (not IsPascalFrontend) or PyExprMode then Exit;
+  ASTRight[node] := VariantToTk(ASTRight[node], tyInt64);
+end;
+
 function IRLowerAddress(node: Integer): Integer;
 var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
     elemCap: Integer;   { frozen-string element capacity of an indexed base }
@@ -3115,6 +3126,7 @@ var baseNode, baseAddr, indexNode, lo, elemSize: Integer;
                               tyAnsiString index arm below }
     spillSym: Integer;      { a computed scalar's hidden home -- see the tail }
 begin
+  IRIndexUnbox(node);
   if BitUnitWanted then BitUnitWanted := False   { for this node, not for what is below it }
   else if (node >= 0) and (ASTKind[node] = AN_FIELD) then
     if RecFieldBitPas(ResolveNodeRec(ASTLeft[node]), GetASTIdentName(node)) > 0 then
@@ -12413,6 +12425,56 @@ begin
   IRStrAssignTo := n;
 end;
 
+function IRAnsiTempOf(src: Integer): Integer;
+{ a hidden AnsiString that holds the text src: its AN_IDENT }
+var tmp, id1, asg: Integer;
+begin
+  tmp := AllocVar('', tyAnsiString);
+  id1 := AllocNode(AN_IDENT);
+  ASTIVal[id1] := tmp; ASTTk[id1] := Ord(tyAnsiString);
+  asg := AllocNode(AN_ASSIGN);
+  ASTLeft[asg] := id1; ASTRight[asg] := src;
+  IRMarkStatementNode(IRLowerAST(asg));
+  Result := AllocNode(AN_IDENT);
+  ASTIVal[Result] := tmp; ASTTk[Result] := Ord(tyAnsiString);
+end;
+
+function IRVariantTextOf(src: Integer): Integer;
+{ src, about to go into a Variant in Pascal source: a short string or an array
+  of Char by way of a hidden AnsiString, a WordBool or its like by way of a
+  Boolean; anything else as it is. The box itself takes its source for a
+  scalar: it refused a field, and `v := string(s)` boxed the address of s as a
+  string handle.
+  bug-p-a-short-string-in-a-variant-is-refused-or-empty }
+var inner, zero: Integer; tk: TTypeKind;
+begin
+  Result := src;
+  if (not IsPascalFrontend) or PyExprMode then Exit;
+  tk := IntToTypeKind(ASTTk[src]);
+  if tk = tyVariant then Exit;
+  if SemIsBool(NodeSemIdOf(src)) and (tk <> tyBoolean) and TypeIsOrdinal(tk) and not IsNodeArray(src) then
+  begin
+    zero := AllocNode(AN_INT_LIT);
+    ASTTk[zero] := Ord(tyInteger);
+    Result := AllocNode(AN_BINOP);
+    ASTIVal[Result] := Ord(tkNeq);
+    ASTLeft[Result] := src; ASTRight[Result] := zero;
+    ASTTk[Result] := Ord(tyBoolean);
+    Exit;
+  end;
+  inner := src;
+  if (ASTKind[src] = AN_PTR_CAST) and (ASTIVal[src] = -1) and (tk = tyAnsiString) then inner := ASTLeft[src]
+  else if (ASTKind[src] = AN_CALL) and (Integer(ASTIVal[src]) = -Ord(tkString_T)) and
+          (ASTLeft[src] >= 0) then inner := ASTLeft[ASTLeft[src]];
+  if ASTKind[inner] = AN_STR_LIT then Exit;
+  tk := IntToTypeKind(ASTTk[inner]);
+  if (NodeDynDepth(inner) > 0) or
+     not ((ASTCharArrayCap(inner) >= 0) or (TypeIsFrozenString(tk) and not IsNodeArray(inner))) then Exit;
+  { a plain variable has always been boxed by its own kind }
+  if (inner = src) and (ASTKind[src] = AN_IDENT) and TypeIsFrozenString(tk) then Exit;
+  Result := IRAnsiTempOf(inner);
+end;
+
 function IRStrAppendRewrite(node: Integer): Integer;
 { `X := X + a + b` appends a + b to X, in X's own block when X is its only
   owner: the statement that does it, or -1.
@@ -14253,6 +14315,14 @@ begin
     end;
     Exit;
   end;
+  if (IntToTypeKind(ASTTk[n]) = tyVariant) and IsPascalFrontend and not PyExprMode then
+  begin
+    { `if v then`: what v holds, not its address, which is never 0.
+      bug-p-a-variant-as-a-condition-is-always-true }
+    Result := IRLowerVariantAsScalar(n, tyBoolean);
+    IRAppend(IR_JUMP_IF_FALSE, falseLabel, Result, -1, 0, 0);
+    Exit;
+  end;
   if ASTKind[n] = AN_CALL then
   begin
     IRCondCallNode := n;
@@ -14646,6 +14716,7 @@ var isUnit: Boolean;   { the compound target is a bitpacked field }
     vrCount, vrTmp, vrIdent, vrCountLit, vrArg1, vrArg2, vrSlCall: Integer;
     vrIdxLit, vrIndex, vrTag, elemAddr, vrSavedRecId, vrBoxSym: Integer;
     vrElemDepth: Integer;
+    vrIsPas: Boolean;
     vrElemTk, vrBoxTk, arrLitTk, elemRowTk: TTypeKind;
     elemRowRec: Integer;
     setAllConst: Boolean; setSym: Integer;
@@ -14663,6 +14734,7 @@ var isUnit: Boolean;   { the compound target is a bitpacked field }
     constArmTaken: Boolean;
     caseIsStr, caseWide: Boolean;
 begin
+  IRIndexUnbox(node);
   if PyHasDel and (node >= 0) then
     if (ASTKind[node] = AN_CALL) and (ASTIVal[node] <= PY_MARK_START) and (ASTIVal[node] >= PY_MARK_POP) then
     begin
@@ -15030,6 +15102,7 @@ begin
 
       { Fill each element. }
       i := 0;
+      vrIsPas := IsPascalFrontend and not PyExprMode;
       item := ASTLeft[node];
       while item <> -1 do
       begin
@@ -15049,8 +15122,16 @@ begin
         if (not CProgramMode) and (ASTCharArrayCap(ASTLeft[item]) >= 0) then
           ASTLeft[item] := WrapCharArrayToStringExpr(ASTLeft[item]);
         vrElemTk := IntToTypeKind(ASTTk[ASTLeft[item]]);
-        if (vrElemTk = tyString) or (vrElemTk = tyAnsiString) then
-          vrTag := 11             { vtAnsiString }
+        if TypeIsFrozenString(vrElemTk) or (vrElemTk = tyAnsiString) then
+          vrTag := 11             { vtAnsiString; a short string field or result
+                                    has its layout kind here, not tyString, and
+                                    went in as vtInteger with its address }
+        else if vrIsPas and (vrElemTk = tyVariant) then
+          vrTag := 13             { vtVariant: a pointer to the slot }
+        else if vrIsPas and NodeIsInterface(ASTLeft[item]) then
+          vrTag := 14             { vtInterface: the instance word }
+        else if vrIsPas and NodeIsWideCharVal(ASTLeft[item]) then
+          vrTag := 9              { vtWideChar }
         else if (vrElemTk = tyBoolean) or SemIsBool(NodeSemIdOf(ASTLeft[item])) then
           vrTag := 1              { vtBoolean — and a SIZED boolean is one too.
                                     ByteBool/WordBool/LongBool are integers of
@@ -15152,7 +15233,14 @@ begin
         end
         else
         begin
-          value := IRLowerAST(ASTLeft[item]);
+          if vrTag = 13 then
+          begin
+            if FindProc('PXXVarRecUse') >= 0 then
+              IRMarkStatementNode(IRAppendCall(FindProc('PXXVarRecUse'), -1, -1, Ord(tyInteger)));
+            value := IRVariantAddr(ASTLeft[item]);
+          end
+          else if vrTag = 14 then value := IRIntfInstanceWord(ASTLeft[item])
+          else value := IRLowerAST(ASTLeft[item]);
           if vrElemTk = tyAnsiString then
           begin
             { Park a runtime AnsiString element in an owning hidden local before
@@ -15178,7 +15266,7 @@ begin
               bug-a-a-computed-string-in-an-array-of-const-leaks-its-temporary }
             value := IRParkManagedStr(value);
           end
-          else if vrElemTk = tyString then
+          else if TypeIsFrozenString(vrElemTk) then
           begin
             { TWO SHAPES WEAR tyString AND THEY HAVE DIFFERENT LAYOUTS. This arm
               handled only the first and silently mangled the second.
@@ -18875,6 +18963,7 @@ begin
           accumulation loop over for-in variables
           (bug-a-nilpy-int-times-variant-in-sum-not-lowered). The helper parks
           such a value in a variant temp first. }
+        ASTLeft[node] := IRVariantTextOf(ASTLeft[node]);
         if IntToTypeKind(ASTTk[ASTLeft[node]]) = tyVariant then
           left := IRVariantAddr(ASTLeft[node])
         else if IsWideIntLit(ASTLeft[node]) or IsWideNegLit(ASTLeft[node]) or
@@ -18900,6 +18989,7 @@ begin
           left := IRAppend(IR_VAR_BOX, IRAppend(IR_LEA, value, -1, -1, 0, Ord(tyPointer)),
                            IRLowerBoxOperand(ASTLeft[node]), Ord(IntToTypeKind(ASTTk[ASTLeft[node]])), 0, Ord(tyVariant));
         end;
+        ASTRight[node] := IRVariantTextOf(ASTRight[node]);
         if IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant then
           right := IRVariantAddr(ASTRight[node])
         else if IsWideIntLit(ASTRight[node]) or IsWideNegLit(ASTRight[node]) or
@@ -19241,6 +19331,12 @@ begin
           Exit;
         end;
       end;
+      if IsPascalFrontend and (not PyExprMode) and not IsNodeArray(ASTLeft[node]) then
+        if IntToTypeKind(ASTTk[ASTLeft[node]]) = tyVariant then
+          ASTRight[node] := IRVariantTextOf(ASTRight[node])
+        else if (IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant) and (ASTKind[ASTLeft[node]] <> AN_IDENT) and
+                TypeIsFrozenString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
+          ASTRight[node] := IRAnsiTempOf(ASTRight[node]);
       if ASTStrLenByte(ASTLeft[node]) then
       begin
         { s[0] := Chr(n): SetLength(s, n) }

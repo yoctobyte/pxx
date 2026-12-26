@@ -1035,6 +1035,8 @@ begin
   { and three more: StoredProc, Index and Default, PropProcs }
   name := 'PXX_PROPINFO_STORED';
   PasDefine(name);
+  name := 'PXX_VARREC_VARIANT';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';

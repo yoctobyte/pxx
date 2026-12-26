@@ -4937,10 +4937,10 @@ begin
                  + '(integer, char, boolean, enum or subrange)');
   end;
   Expect(tkAssign, ':=');
-  ParseExpr; initNode := CurASTNode;
+  ParseExpr; initNode := VariantToTk(CurASTNode, tyInt64);
   down := CurTok.Kind = tkDownto;
   if down then Next else Expect(tkTo, 'to');
-  ParseExpr; limitNode := CurASTNode;
+  ParseExpr; limitNode := VariantToTk(CurASTNode, tyInt64);
   WarnIfForBoundReadsCounter(varIdx, initNode, 'start');
   WarnIfForBoundReadsCounter(varIdx, limitNode, 'end');
   Expect(tkDo, 'do');
@@ -5176,7 +5176,7 @@ var
   hasElse: Boolean;
   elseLast, elseStmt, wdPos: Integer;
 begin
-  ParseExpr; condNode := CurASTNode;
+  ParseExpr; condNode := VariantToTk(CurASTNode, tyInt64);
   Expect(tkOf, 'of');
 
   branchSeq := AllocNode(AN_SEQ);
@@ -9160,6 +9160,8 @@ begin
             node := GenMakeSeq(GenMakeAssign(GenMakeIdent(Procs[CurProc].RetSymIdx,
                                  Syms[Procs[CurProc].RetSymIdx].TypeKind), CurASTNode),
                                GenMakeSeq(node, -1))
+          else if ASTKind[node] = AN_HALT then
+            ASTLeft[node] := VariantToTk(CurASTNode, tyInt64)
           else
             ASTLeft[node] := CurASTNode;
         end;
@@ -9973,12 +9975,12 @@ begin
           `SetLength(a, d0, d1, ...)` (FPC: allocate a rectangular jagged array,
           each extra size dimensioning the sub-arrays). }
         ParseExpr;
-        SetLenDimNode[0] := CurASTNode; SetLenDimN := 1;
+        SetLenDimNode[0] := VariantToTk(CurASTNode, tyInt64); SetLenDimN := 1;
         while CurTok.Kind = tkComma do
         begin
           Next; ParseExpr;
           if SetLenDimN >= 32 then Error('SetLength: too many dimensions');
-          SetLenDimNode[SetLenDimN] := CurASTNode; Inc(SetLenDimN);
+          SetLenDimNode[SetLenDimN] := VariantToTk(CurASTNode, tyInt64); Inc(SetLenDimN);
         end;
         Expect(tkRParen, ')');
 

@@ -2648,6 +2648,13 @@ begin
         end;
         LastExprTk := IntToTypeKind(ASTTk[node]);
       end
+      else if PasSourceNow and (not PyExprMode) and (ASTTk[left] = Ord(tyVariant)) then
+      begin
+        { only the run-time tag knows whether this is `not` of a Boolean or of
+          a number: PXXVarNot answers a Variant }
+        ASTTk[node] := Ord(tyVariant);
+        LastExprTk := tyVariant;
+      end
       else
       begin
         ASTTk[node] := Ord(tyBoolean);
@@ -3881,6 +3888,11 @@ begin
         else if CaseEqual(name, 'frac') then prevTok := -205
         else prevTok := -206;
         Next; Expect(tkLParen, '('); ParseExpr;
+        if VariantToTk(CurASTNode, tyDouble) <> CurASTNode then
+        begin
+          CurASTNode := VariantToTk(CurASTNode, tyDouble);
+          LastExprTk := tyDouble;
+        end;
         { NilPy hands these intrinsics whatever the expression's static type is,
           and an inferred local or parameter is a VARIANT. The lowering below is
           a raw SSE conversion of a double, so a variant argument converted its
@@ -6723,6 +6735,7 @@ begin
           CurASTNode := node;
           Exit;
         end;
+        CurASTNode := VariantToTk(CurASTNode, tyInt64);
         node := AllocNode(AN_CALL); ASTIVal[node] := -op;
         if op = Ord(tkChr) then ASTTk[node] := Ord(tyChar) else ASTTk[node] := Ord(tyInteger);
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
@@ -7856,7 +7869,7 @@ begin
          (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next; Expect(tkLParen, '(');
-        ParseExpr; node := CurASTNode;
+        ParseExpr; node := VariantToTk(CurASTNode, tyDouble);
         Expect(tkRParen, ')');
         if TypeIsFloat(IntToTypeKind(ASTTk[node])) then
         begin
@@ -11392,6 +11405,19 @@ begin
   ASTRight[vcNd] := vcRd;
   ASTTk[vcNd] := Ord(Syms[vcTmp].TypeKind);
   VariantCastToTemp := vcNd;
+end;
+
+function VariantToTk(n: Integer; target: TTypeKind): Integer;
+{ n where Pascal wants a number (a for bound, a case selector, an index, an
+  argument of Trunc...): a Variant by way of its conversion, anything else as
+  it is. The consumers read the first word of the slot, which is the tag.
+  bug-p-a-variant-as-a-for-bound-case-selector-or-index-reads-its-tag }
+begin
+  Result := n;
+  if (n < 0) or (not PasSourceNow) or PyExprMode then Exit;
+  if (IntToTypeKind(ASTTk[n]) <> tyVariant) or IsNodeArray(n) then Exit;
+  Result := VariantCastToTemp(n, target);
+  if Result < 0 then Result := n;
 end;
 
 function VariantCastToIntfTemp(n, ci: Integer): Integer;

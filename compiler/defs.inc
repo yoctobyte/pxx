@@ -753,7 +753,9 @@ const
   EXT_SLOT_DEFHANDLER   = 5;   { the effective override of DefaultHandler }
   EXT_SLOT_DISPATCH     = 6;   { ...and of Dispatch }
   EXT_SLOT_COUNT        = 7;   { then one (id, code) pair per message method, a
-                                 descendant's first; slot 0 counts them in }
+                                 descendant's first; slot 0 counts them in.
+                                 The ones with a text come after a (0, nil) pair,
+                                 their id the distance from that word to the text }
   RTTI_FLAT_COUNT_MASK = $FFFFFF;
   RTTI_IF_ID_COM   = $1000000;
   RTTI_IF_ID_DELEG = $2000000;   { `property P: I ... implements I`: the class only hands
@@ -9294,7 +9296,9 @@ var
   BitUnitWanted : Boolean;    { IRLowerAddress: the caller wants a bit field's storage unit, not an address of the field }
   MsgMethCount  : Integer;    { methods declared `message N`, by class }
   MsgMethCls, MsgMethIdx: array of Integer;
-  MsgMethId     : array of Int64;
+  MsgMethId     : array of Int64;     { `message 'text'`: -(1 + the text's index in MsgTxt) }
+  MsgTxt        : array of AnsiString;
+  MsgTxtCount   : Integer;
   AfterConstrMet : Boolean;   { some class overrides AfterConstruction }
   MetaNewPlain   : Boolean;   { a construction through a class reference was lowered before one did }
   UClsVMTOffset : array[0..MAX_UCLASS-1] of Integer;

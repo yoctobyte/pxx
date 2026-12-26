@@ -267,3 +267,4 @@ function CTryBakeGlobalInit(asn: Integer): Boolean; forward;
 function PyModuleNameOfUnit: AnsiString; forward;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; forward;
 function ASTCharArrayCap(node: Integer): Integer; forward;
+function VariantToTk(n: Integer; target: TTypeKind): Integer; forward;

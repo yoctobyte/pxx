@@ -174,6 +174,7 @@ function VariantToBool(const v: Variant): Boolean;
 function VariantToChar(const v: Variant): Char;
 { Pascal Variant ARITHMETIC operand coercion — see the implementation. }
 function PXXVarNumCoerce(src, dst: Pointer): Pointer;
+procedure PXXVarRecUse;
 { Pascal Variant binop: PXXVarBinOp with the Pascal string rule applied first. }
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 { --strict-fpc ONLY: FPC's Variant->Char, which routes through the variant's
@@ -1448,6 +1449,18 @@ begin
   PXXVariantError('cannot convert string to a number');
 end;
 
+procedure PXXVarRecConv(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
+begin
+  if what = 0 then s := PVarRecVariant(p)^
+  else if what = 1 then i := PVarRecVariant(p)^
+  else d := PVarRecVariant(p)^;
+end;
+
+procedure PXXVarRecUse;
+begin
+  PXXVarRecHook := @PXXVarRecConv;
+end;
+
 function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: NativeInt; isCompare: NativeInt): Int64;
 { PASCAL's Variant binop. PXXVarBinOp is the raw dispatch that i386, arm32,
   aarch64 and riscv32 call for IR_VAR_BINOP; this wrapper puts FPC's rule in
@@ -1479,7 +1492,7 @@ function PXXVarBinOpPas(dest: Pointer; left: Pointer; right: Pointer; opTk: Nati
 var
   la, ra: TVariantRecord;
   lp, rp: Pointer;
-  lStr, rStr: Boolean;
+  lStr, rStr, bothBool: Boolean;
   dr: PVariantRecord;
   effOp: NativeInt;
 begin
@@ -1565,7 +1578,11 @@ begin
       rp := PXXVarNumCoerce(right, @ra);
     end;
   end;
+  { two Booleans under and/or/xor stay a Boolean, as in FPC }
+  bothBool := (isCompare = 0) and ((opTk = 30) or (opTk = 31) or (opTk = 117)) and
+              (PVariantRecord(left)^.VType = 4) and (PVariantRecord(right)^.VType = 4);
   Result := PXXVarBinOp(dest, lp, rp, effOp, isCompare);
+  if bothBool then PVariantRecord(dest)^.VType := 4;
 end;
 
 function VariantToInt64(const v: Variant): Int64;

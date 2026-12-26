@@ -50,6 +50,8 @@ type
   PVarRecInt64  = ^Int64;
   PVarRecQWord  = ^QWord;
   PVarRecDouble = ^Double;
+  PVarRecVariant = ^Variant;
+  TPXXVarRecProc = procedure(p: Pointer; what: Integer; var s: AnsiString; var i: Int64; var d: Double);
   PVarRecStr    = ^string;
 
   TVarRec = record
@@ -96,9 +98,9 @@ type
     VClass: TClass;
     VString: PVarRecStr;       { FPC's PShortString; a string pointer here }
     VCurrency: PVarRecDouble;  { FPC's PCurrency; this RTL models Currency as Double }
-    VVariant: Pointer;
+    VVariant: PVarRecVariant;
     VInterface: Pointer;
-    VWideChar: Word;
+    VWideChar: WideChar;
     VPWideChar: Pointer;
     VWideString: Pointer;
     VUnicodeString: Pointer;
@@ -767,6 +769,11 @@ var
     overflow into a raised, catchable EIntOverflow — same design as
     PXXDivZeroHook above. Default nil = FPC-without-sysutils behavior. }
   PXXOverflowHook: TPXXDivZeroProc;
+  { Converts the Variant at p for a reader of an array of const: what = 0 to
+    text, 1 to an integer, 2 to a float. Set by PXXVarRecUse, which the compiler
+    calls where a Variant goes into such an array: a program that has none keeps
+    the conversions out (40 KB on riscv32). }
+  PXXVarRecHook: TPXXVarRecProc;
 
 var
   { Installed by sysutils' initialization to convert a {$R+} range violation
@@ -826,6 +833,7 @@ procedure PXXFreeInstance(inst: Pointer);
   the VMT's Destroy of a class with a BeforeDestruction }
 procedure PXXDispatch(inst: Pointer; var msg);
 procedure PXXDispatchDefault(inst: Pointer; var msg);
+procedure PXXDispatchStr(inst: Pointer; var msg);
 procedure PXXDefaultHandler(inst: Pointer; var msg);
 procedure PXXNoHandler(inst: Pointer; var msg);
 procedure PXXAfterConstruction(inst: Pointer);
@@ -5356,15 +5364,51 @@ begin
   i := 7;
   while i < n do
   begin
-    if LongWord(PtrInt(PXXExtSlot(inst, i))) = id then
+    p := PXXExtSlot(inst, i + 1);
+    if p = nil then i := n   { the texts follow, see PXXDispatchStr }
+    else if LongWord(PtrInt(PXXExtSlot(inst, i))) = id then
     begin
-      p := PXXExtSlot(inst, i + 1);
       TPXXMsgProc(p)(inst, @msg);
       Exit;
     end;
     i := i + 2;
   end;
   PXXDefaultHandler(inst, msg);
+end;
+
+{ TObject.DispatchStr: the message starts with its text, a ShortString. The
+  pairs of the methods with a text follow the (0, nil) one; the id word holds
+  the distance from itself to the text. DefaultHandlerStr does nothing. }
+procedure PXXDispatchStr(inst: Pointer; var msg);
+var n, i, j: Integer; p: Pointer; w: Int64; a, b: PByte; texts, same: Boolean;
+begin
+  n := Integer(PtrInt(PXXExtSlot(inst, 0)));
+  a := PByte(@msg);
+  i := 7;
+  texts := False;
+  while i < n do
+  begin
+    p := PXXExtSlot(inst, i + 1);
+    if p = nil then texts := True
+    else if texts then
+    begin
+      w := Int64(PMachineWord(inst)^) - 24 - 8 * i;
+      b := PByte(w + PMachineWord(w)^);
+      same := a^ = b^;
+      j := a^;
+      while same and (j > 0) do
+      begin
+        same := PByte(Int64(a) + j)^ = PByte(Int64(b) + j)^;
+        Dec(j);
+      end;
+      if same then
+      begin
+        TPXXMsgProc(p)(inst, @msg);
+        Exit;
+      end;
+    end;
+    i := i + 2;
+  end;
 end;
 
 { `inherited DefaultHandler(m)` at the root }

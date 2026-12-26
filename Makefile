@@ -22688,6 +22688,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_range_checks_through_pointers_and_fields26 | diff test/test_range_checks_through_pointers_and_fields.expected -
 	./$(COMPILER) test/test_redeclared_properties_with_new_accessors.pas $(TESTTMP)/test_redeclared_properties_with_new_accessors26 > /dev/null
 	$(TESTTMP)/test_redeclared_properties_with_new_accessors26 | diff test/test_redeclared_properties_with_new_accessors.expected -
+	./$(COMPILER) test/test_variants_from_short_strings_and_booleans.pas $(TESTTMP)/test_variants_from_short_strings_and_booleans26 > /dev/null
+	$(TESTTMP)/test_variants_from_short_strings_and_booleans26 | diff test/test_variants_from_short_strings_and_booleans.expected -
+	./$(COMPILER) test/test_variants_as_conditions_and_numbers.pas $(TESTTMP)/test_variants_as_conditions_and_numbers26 > /dev/null
+	$(TESTTMP)/test_variants_as_conditions_and_numbers26 | diff test/test_variants_as_conditions_and_numbers.expected -
+	./$(COMPILER) test/test_variants_and_interfaces_in_an_array_of_const.pas $(TESTTMP)/test_variants_and_interfaces_in_an_array_of_const26 > /dev/null
+	$(TESTTMP)/test_variants_and_interfaces_in_an_array_of_const26 | diff test/test_variants_and_interfaces_in_an_array_of_const.expected -
+	./$(COMPILER) test/test_message_methods_with_a_text.pas $(TESTTMP)/test_message_methods_with_a_text26 > /dev/null
+	$(TESTTMP)/test_message_methods_with_a_text26 | diff test/test_message_methods_with_a_text.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

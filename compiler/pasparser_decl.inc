@@ -8979,7 +8979,9 @@ var
   savedPCB: Integer;   { nested-type scoping — see AddClassLikeType }
   baseQualCi: Integer;   { `class(TOuter.TInner)` — see the ancestor list }
   gmKw: Integer;       { first token of a generic METHOD header — see ExpandGenericMethod }
-  msgC, msgK: Integer;   { walk of the message methods, see ClassMsgNext }
+  msgK, msgI: Integer;   { a message method, see ClassMsgNth }
+  msgId: Int64;
+  msgTxtAt: array of Integer;   { by MsgTxt index: the text's place in this class's block }
   mrIntfCi, mrMOff, mrMLen, mrIOff, mrILen, mrK: Integer;  { method resolution clause — see MethResolCls }
   mrResolved: Integer;
   mname, propName, readName, writeName: AnsiString;
@@ -10662,7 +10664,22 @@ begin
                (not (Tokens[TokPos].Kind in [tkColon, tkComma])) then   { a FIELD may be called message }
             begin
               Next;
-              if CurTok.Kind = tkString then Error('message with a string (DispatchStr) is not supported, only a number');
+              if CurTok.Kind = tkString then
+              begin
+                if Length(CurTok.SVal) > 255 then Error('message text is longer than 255 characters');
+                if MsgTxtCount >= Length(MsgTxt) then SetLength(MsgTxt, MsgTxtCount * 2 + 16);
+                { the same text, the same id }
+                msgI := 0;
+                while (msgI < MsgTxtCount) and (MsgTxt[msgI] <> CurTok.SVal) do Inc(msgI);
+                if msgI = MsgTxtCount then
+                begin
+                  MsgTxt[msgI] := CurTok.SVal;
+                  Inc(MsgTxtCount);
+                end;
+                msgId := -Int64(msgI) - 1;
+                Next;
+              end
+              else msgId := ConstEval;
               if MsgMethCount >= Length(MsgMethCls) then
               begin
                 SetLength(MsgMethCls, MsgMethCount * 2 + 16);
@@ -10671,7 +10688,7 @@ begin
               end;
               MsgMethCls[MsgMethCount] := ci;
               MsgMethIdx[MsgMethCount] := UMthCount;   { the row AddUMeth makes next }
-              MsgMethId[MsgMethCount] := ConstEval;
+              MsgMethId[MsgMethCount] := msgId;
               Inc(MsgMethCount);
               Eat(tkSemicolon);
             end;
@@ -10918,6 +10935,29 @@ begin
           moves: emitted highest slot first. Ext slot 0 is the slot count,
           ext slot 1 the effective FreeInstance. RTTI flatCount bit 25 says
           the block is there (rtti_emit). Every other class: no words. }
+        if (ClassExtWords(ci) > EXT_SLOT_COUNT) and (MsgTxtCount > 0) then
+        begin
+          { the texts first, inside the class's own block: it moves as one }
+          SetLength(msgTxtAt, MsgTxtCount);
+          for i := 0 to MsgTxtCount - 1 do msgTxtAt[i] := -1;
+          for i := 0 to (ClassExtWords(ci) - EXT_SLOT_COUNT) div 2 - 1 do
+          begin
+            msgK := ClassMsgNth(ci, i);
+            if (msgK >= 0) and (MsgMethId[msgK] < 0) then
+            begin
+              msgI := -Integer(MsgMethId[msgK]) - 1;
+              if msgTxtAt[msgI] < 0 then
+              begin
+                msgTxtAt[msgI] := DataLen;
+                DataEnsure(Length(MsgTxt[msgI]) + 1);
+                Data[DataLen] := Length(MsgTxt[msgI]);
+                for slot := 1 to Length(MsgTxt[msgI]) do Data[DataLen + slot] := Ord(MsgTxt[msgI][slot]);
+                DataLen := DataLen + Length(MsgTxt[msgI]) + 1;
+              end;
+            end;
+          end;
+          while (DataLen and 7) <> 0 do begin DataEnsure(1); Data[DataLen] := 0; Inc(DataLen); end;
+        end;
         if ClassExtWords(ci) > 0 then
           for i := ClassExtWords(ci) - 1 downto 0 do
           begin
@@ -10931,9 +10971,9 @@ begin
             else if i >= EXT_SLOT_COUNT then
             begin
               { a message method: its number in the even step, its code after it }
-              msgC := ci; msgK := -1;
-              for slot := 0 to (i - EXT_SLOT_COUNT) div 2 do ClassMsgNext(ci, msgC, msgK);
-              if Odd(i - EXT_SLOT_COUNT) then
+              msgK := ClassMsgNth(ci, (i - EXT_SLOT_COUNT) div 2);
+              if msgK < 0 then begin end   { the (0, nil) pair before the texts }
+              else if Odd(i - EXT_SLOT_COUNT) then
               begin
                 slot := -1;
                 if UMthVirSlot[MsgMethIdx[msgK]] >= 0 then slot := ResolveVMTSlotProc(ci, UMthVirSlot[MsgMethIdx[msgK]]);
@@ -10941,7 +10981,11 @@ begin
                 AddMethodFix(DataLen, slot, MFK_VMT);
               end
               else
-                for slot := 0 to 3 do Data[DataLen + slot] := (MsgMethId[msgK] shr (8 * slot)) and 255;
+              begin
+                msgId := MsgMethId[msgK];
+                if msgId < 0 then msgId := msgTxtAt[-msgId - 1] - Int64(DataLen);
+                for slot := 0 to 7 do Data[DataLen + slot] := (msgId shr (8 * slot)) and 255;
+              end;
             end
             else
             begin
