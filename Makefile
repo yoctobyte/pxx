@@ -1329,7 +1329,7 @@ test-nilpy: $(COMPILER)
 	grep -q "class statement inside a def is not supported" $(TESTTMP)/test_nilpy_localcls.log
 	# import of a stdlib name that a C header answers says so, once
 	./$(COMPILER) test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
-	test "$$(grep -c '^note: import syslog is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
+	test "$$(grep -c '^note: import curses is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
 	./$(COMPILER) test/test_nilpy_a_repr_dunder_taken_as_a_value.py $(TESTTMP)/test_nilpy_reprval26
 	$(TESTTMP)/test_nilpy_reprval26 | diff -u test/test_nilpy_a_repr_dunder_taken_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_nested_in_a_def.py $(TESTTMP)/test_nilpy_gennest26
@@ -6370,6 +6370,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_exec_many_args.npy $(TESTTMP)/test_nilpy_b84_23_1_26
+	$(TESTTMP)/test_nilpy_b84_23_1_26 | diff -u test/test_nilpy_exec_many_args.expected -
+	./$(COMPILER) test/test_nilpy_slice_method_calls.npy $(TESTTMP)/test_nilpy_b84_22_1_26
+	$(TESTTMP)/test_nilpy_b84_22_1_26 | diff -u test/test_nilpy_slice_method_calls.expected -
+	./$(COMPILER) test/test_nilpy_div_of_objects.npy $(TESTTMP)/test_nilpy_b84_21_1_26
+	$(TESTTMP)/test_nilpy_b84_21_1_26 | diff -u test/test_nilpy_div_of_objects.expected -
 	./$(COMPILER) test/test_nilpy_program_calc_dispatch_topo_tree.npy $(TESTTMP)/test_nilpy_b84_20_1_26
 	$(TESTTMP)/test_nilpy_b84_20_1_26 | diff -u test/test_nilpy_program_calc_dispatch_topo_tree.expected -
 	./$(COMPILER) test/test_nilpy_program_tasks_chunks_money.npy $(TESTTMP)/test_nilpy_b84_19_1_26

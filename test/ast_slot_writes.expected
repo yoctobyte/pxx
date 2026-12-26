@@ -1268,6 +1268,7 @@ AN_MANAGED_INIT Left miArg
 AN_MANAGED_INIT Right -1
 AN_MANAGED_INIT Right miCnt
 AN_METACLASS_NEW Right crefNode
+AN_METHODREF Left WithOperandOfMethod(name, mmi)
 AN_METHODREF Left node
 AN_METHODREF Left opNode
 AN_METHODREF Left valNode

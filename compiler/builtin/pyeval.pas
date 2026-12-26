@@ -593,6 +593,9 @@ type
   TSFn3 = function(self: Pointer; const a, b, c: Variant): AnsiString;
   TSFn4 = function(self: Pointer; const a, b, c, d: Variant): AnsiString;
   TSFn5 = function(self: Pointer; const a, b, c, d, e: Variant): AnsiString;
+  TSFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): AnsiString;
+  TSFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): AnsiString;
+  TSFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): AnsiString;
   { Int64-return, N Variant args. The families used to stop at 2 while the
     Variant and void ones went to 5, so an ordinary three-parameter method was
     refused by ARITY — `pyeval: int-return arity 3 unsupported for put` — with
@@ -614,6 +617,9 @@ type
   TIFn3 = function(self: Pointer; const a, b, c: Variant): Int64;
   TIFn4 = function(self: Pointer; const a, b, c, d: Variant): Int64;
   TIFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Int64;
+  TIFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Int64;
+  TIFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Int64;
+  TIFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Int64;
   { Double-return and CLASS/pointer-return, which had no arm at all: a host
     method answering a float or an object died on "unsupported host-call return
     kind" rather than on arity. Same Variant-argument ABI as the families above. }
@@ -623,12 +629,18 @@ type
   TDFn3 = function(self: Pointer; const a, b, c: Variant): Double;
   TDFn4 = function(self: Pointer; const a, b, c, d: Variant): Double;
   TDFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Double;
+  TDFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Double;
+  TDFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Double;
+  TDFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Double;
   TOFn0 = function(self: Pointer): Pointer;
   TOFn1 = function(self: Pointer; const a: Variant): Pointer;
   TOFn2 = function(self: Pointer; const a, b: Variant): Pointer;
   TOFn3 = function(self: Pointer; const a, b, c: Variant): Pointer;
   TOFn4 = function(self: Pointer; const a, b, c, d: Variant): Pointer;
   TOFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Pointer;
+  TOFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Pointer;
+  TOFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Pointer;
+  TOFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Pointer;
   { Register-family shape: every param travels as ONE pointer-sized value in an
     integer register, so one set of thunk types calls them all —
     int/int64/bool/char/pointer/class directly, AnsiString as its data pointer,
@@ -655,18 +667,27 @@ type
   TPFn3 = function(self: Pointer; a, b, c: Int64): Int64;
   TPFn4 = function(self: Pointer; a, b, c, d: Int64): Int64;
   TPFn5 = function(self: Pointer; a, b, c, d, e: Int64): Int64;
+  TPFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): Int64;
+  TPFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): Int64;
+  TPFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): Int64;
   TPVFn0 = function(self: Pointer): Variant;
   TPVFn1 = function(self: Pointer; a: Int64): Variant;
   TPVFn2 = function(self: Pointer; a, b: Int64): Variant;
   TPVFn3 = function(self: Pointer; a, b, c: Int64): Variant;
   TPVFn4 = function(self: Pointer; a, b, c, d: Int64): Variant;
   TPVFn5 = function(self: Pointer; a, b, c, d, e: Int64): Variant;
+  TPVFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): Variant;
+  TPVFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): Variant;
+  TPVFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): Variant;
   TPSFn0 = function(self: Pointer): AnsiString;
   TPSFn1 = function(self: Pointer; a: Int64): AnsiString;
   TPSFn2 = function(self: Pointer; a, b: Int64): AnsiString;
   TPSFn3 = function(self: Pointer; a, b, c: Int64): AnsiString;
   TPSFn4 = function(self: Pointer; a, b, c, d: Int64): AnsiString;
   TPSFn5 = function(self: Pointer; a, b, c, d, e: Int64): AnsiString;
+  TPSFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): AnsiString;
+  TPSFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): AnsiString;
+  TPSFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): AnsiString;
 {$ifdef PY_HOST_WORDS}
   { THE WORD FAMILY, 32-bit only. pxx's own convention on i386, arm32 and
     riscv32 passes every parameter as consecutive machine WORDS in declaration
@@ -695,6 +716,13 @@ type
   TPWI_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Int64;
   TPWI_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Int64;
   TPWI_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Int64;
+  TPWI_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Int64;
+  TPWI_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Int64;
+  TPWI_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Int64;
+  TPWI_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Int64;
+  TPWI_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Int64;
+  TPWI_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Int64;
+  TPWI_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Int64;
   TPWV_0 = function(self: Pointer): Variant;
   TPWV_1 = function(self: Pointer; w0: NativeInt): Variant;
   TPWV_2 = function(self: Pointer; w0, w1: NativeInt): Variant;
@@ -706,6 +734,13 @@ type
   TPWV_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Variant;
   TPWV_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Variant;
   TPWV_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Variant;
+  TPWV_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Variant;
+  TPWV_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Variant;
+  TPWV_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Variant;
+  TPWV_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Variant;
+  TPWV_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Variant;
+  TPWV_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Variant;
+  TPWV_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Variant;
   TPWS_0 = function(self: Pointer): AnsiString;
   TPWS_1 = function(self: Pointer; w0: NativeInt): AnsiString;
   TPWS_2 = function(self: Pointer; w0, w1: NativeInt): AnsiString;
@@ -717,6 +752,13 @@ type
   TPWS_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): AnsiString;
   TPWS_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): AnsiString;
   TPWS_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): AnsiString;
+  TPWS_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): AnsiString;
+  TPWS_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): AnsiString;
+  TPWS_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): AnsiString;
+  TPWS_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): AnsiString;
+  TPWS_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): AnsiString;
+  TPWS_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): AnsiString;
+  TPWS_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): AnsiString;
   TPWD_0 = function(self: Pointer): Double;
   TPWD_1 = function(self: Pointer; w0: NativeInt): Double;
   TPWD_2 = function(self: Pointer; w0, w1: NativeInt): Double;
@@ -728,6 +770,13 @@ type
   TPWD_8 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7: NativeInt): Double;
   TPWD_9 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8: NativeInt): Double;
   TPWD_10 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9: NativeInt): Double;
+  TPWD_11 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10: NativeInt): Double;
+  TPWD_12 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11: NativeInt): Double;
+  TPWD_13 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12: NativeInt): Double;
+  TPWD_14 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13: NativeInt): Double;
+  TPWD_15 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14: NativeInt): Double;
+  TPWD_16 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15: NativeInt): Double;
+  TPWD_17 = function(self: Pointer; w0, w1, w2, w3, w4, w5, w6, w7, w8, w9, w10, w11, w12, w13, w14, w15, w16: NativeInt): Double;
 {$endif}
 
   { THE MIXED FAMILY: a host method with DOUBLE parameters beside pointer-class
@@ -1545,11 +1594,20 @@ begin
 end;
 
 {$ifdef PY_HOST_WORDS}
-type TPyHostWords = array[0..9] of NativeInt;
+type TPyHostWords = array[0..16] of NativeInt;
 
 { One 8-byte value as two words, in this target's order. }
 procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer);
 begin
+{$ifdef CPURISCV32}
+  { eight words travel in registers, self among them; on the stack an 8-byte
+    value starts at a multiple of eight }
+  if (nw > 7) and not Odd(nw) then
+  begin
+    w[nw] := 0;
+    Inc(nw);
+  end;
+{$endif}
 {$ifdef PY_HOST_WORDS_HIFIRST}
   w[nw] := NativeInt(v shr 32);
   w[nw + 1] := NativeInt(v and $FFFFFFFF);
@@ -1574,6 +1632,13 @@ begin
     8: Result := TPWI_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWI_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWI_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWI_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWI_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWI_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWI_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWI_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWI_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWI_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1591,6 +1656,13 @@ begin
     8: Result := TPWV_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWV_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWV_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWV_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWV_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWV_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWV_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWV_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWV_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWV_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1608,6 +1680,13 @@ begin
     8: Result := TPWS_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWS_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWS_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWS_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWS_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWS_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWS_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWS_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWS_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWS_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1625,6 +1704,13 @@ begin
     8: Result := TPWD_8(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
     9: Result := TPWD_9(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8]);
     10: Result := TPWD_10(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9]);
+    11: Result := TPWD_11(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10]);
+    12: Result := TPWD_12(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11]);
+    13: Result := TPWD_13(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12]);
+    14: Result := TPWD_14(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13]);
+    15: Result := TPWD_15(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14]);
+    16: Result := TPWD_16(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15]);
+    17: Result := TPWD_17(code)(self, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7], w[8], w[9], w[10], w[11], w[12], w[13], w[14], w[15], w[16]);
   end;
 end;
 
@@ -1729,13 +1815,13 @@ var
   code: Pointer;
   vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4; vf5: TVFn5; vf6: TVFn6; vf7: TVFn7; vf8: TVFn8;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4; vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
-  sf0: TSFn0; sf1: TSFn1; sf2: TSFn2; sf3: TSFn3; sf4: TSFn4; sf5: TSFn5;
-  if0: TIFn0; if1: TIFn1; if2: TIFn2; if3: TIFn3; if4: TIFn4; if5: TIFn5;
-  df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4; df5: TDFn5;
-  of0: TOFn0; of1: TOFn1; of2: TOFn2; of3: TOFn3; of4: TOFn4; of5: TOFn5;
-  pf0: TPFn0; pf1: TPFn1; pf2: TPFn2; pf3: TPFn3; pf4: TPFn4; pf5: TPFn5;
-  pvf0: TPVFn0; pvf1: TPVFn1; pvf2: TPVFn2; pvf3: TPVFn3; pvf4: TPVFn4; pvf5: TPVFn5;
-  psf0: TPSFn0; psf1: TPSFn1; psf2: TPSFn2; psf3: TPSFn3; psf4: TPSFn4; psf5: TPSFn5;
+  sf0: TSFn0; sf1: TSFn1; sf2: TSFn2; sf3: TSFn3; sf4: TSFn4; sf5: TSFn5; sf6: TSFn6; sf7: TSFn7; sf8: TSFn8;
+  if0: TIFn0; if1: TIFn1; if2: TIFn2; if3: TIFn3; if4: TIFn4; if5: TIFn5; if6: TIFn6; if7: TIFn7; if8: TIFn8;
+  df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4; df5: TDFn5; df6: TDFn6; df7: TDFn7; df8: TDFn8;
+  of0: TOFn0; of1: TOFn1; of2: TOFn2; of3: TOFn3; of4: TOFn4; of5: TOFn5; of6: TOFn6; of7: TOFn7; of8: TOFn8;
+  pf0: TPFn0; pf1: TPFn1; pf2: TPFn2; pf3: TPFn3; pf4: TPFn4; pf5: TPFn5; pf6: TPFn6; pf7: TPFn7; pf8: TPFn8;
+  pvf0: TPVFn0; pvf1: TPVFn1; pvf2: TPVFn2; pvf3: TPVFn3; pvf4: TPVFn4; pvf5: TPVFn5; pvf6: TPVFn6; pvf7: TPVFn7; pvf8: TPVFn8;
+  psf0: TPSFn0; psf1: TPSFn1; psf2: TPSFn2; psf3: TPSFn3; psf4: TPSFn4; psf5: TPSFn5; psf6: TPSFn6; psf7: TPSFn7; psf8: TPSFn8;
   pmd_0_0: TPMD_0_0;
   pmv_0_1: TPMV_0_1;
   pms_0_1: TPMS_0_1;
@@ -1802,17 +1888,17 @@ var
   pmi_4_1: TPMI_4_1;
   pmd_4_1: TPMD_4_1;
   pmd_5_0: TPMD_5_0;
-  pd: array[0..4] of Double; mc, kc: Integer; hasDouble, mixedInt: Boolean; dret: Double;
+  pd: array[0..4] of Double; mc, kc: Integer; hasDouble, mixedInt: Boolean; dret: Double; wide: Integer;
   ptrFamily: Boolean;
-  pa: array[0..4] of Int64;
-  psHold: array[0..4] of AnsiString;   { keep AnsiString-by-value args alive across the call }
+  pa: array[0..7] of Int64;
+  psHold: array[0..7] of AnsiString;   { keep AnsiString-by-value args alive across the call }
   { VARIANT args, whose ADDRESS is what travels. A raw TPyRec, deliberately NOT
     a Variant: this is a marshalling BUFFER, not an owner. The value is owned by
     `args` for the whole call, and a managed Variant local here would release it
     a second time on the way out — the callee's own copy then dangled and the
     block came back as some list's element storage, so calling through it jumped
     into a variant array. `-dPXX_HEAP_DEBUG` says WRITE AFTER FREE. }
-  pvHold: array[0..4] of TPyRec;
+  pvHold: array[0..7] of TPyRec;
   pret: Int64;
 {$ifdef PY_HOST_WORDS}
   pw: TPyHostWords; nw, wa, wd: Integer; dq: Int64;
@@ -1934,14 +2020,20 @@ begin
         False -> 0), matching Python's defaults. --- }
   if not allVariant then
   begin
-    ptrFamily := (n <= 5) and (pk <> nil);
+    ptrFamily := (n <= 8) and (pk <> nil);
     hasDouble := False;
+    wide := 0;     { machine words on a 32-bit target }
     if ptrFamily then
       for i := 1 to n do
         if pk[i] = TK_DOUBLE then hasDouble := True
         else if not ((pk[i] = 1) or (pk[i] = 2) or (pk[i] = 3) or (pk[i] = 13) or
                 (pk[i] = 17) or (pk[i] = 6) or (pk[i] = 23) or
-                (pk[i] = TK_VARIANT)) then ptrFamily := False;
+                (pk[i] = TK_VARIANT)) then ptrFamily := False
+        else if pk[i] = 13 then Inc(wide, 2)
+        else Inc(wide);
+    { six to eight arguments: whole numbers and pointers only, and on a 32-bit
+      target no more than the words there are calls for }
+    if (n > 5) and (hasDouble or (rk = TK_DOUBLE) or ((SizeOf(Pointer) < 8) and (wide > 16))) then ptrFamily := False;
     if not ptrFamily then
     begin
       { Name the offending parameter. "unsupported param shape" on its own cost
@@ -2071,7 +2163,8 @@ begin
               + 'call sites. Call it directly, or keep its parameters Variant, '
               + 'until the call bridge is fixed');
 
-    for i := 0 to 4 do begin pa[i] := 0; pd[i] := 0.0; end;
+    for i := 0 to 7 do pa[i] := 0;
+    for i := 0 to 4 do pd[i] := 0.0;
     mc := 0; kc := 0;
     for i := 1 to n do
     begin
@@ -2329,6 +2422,9 @@ begin
         3: begin pvf3 := TPVFn3(code); res := pvf3(vmobj, pa[0], pa[1], pa[2]); end;
         4: begin pvf4 := TPVFn4(code); res := pvf4(vmobj, pa[0], pa[1], pa[2], pa[3]); end;
         5: begin pvf5 := TPVFn5(code); res := pvf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4]); end;
+        6: begin pvf6 := TPVFn6(code); res := pvf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]); end;
+        7: begin pvf7 := TPVFn7(code); res := pvf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6]); end;
+        8: begin pvf8 := TPVFn8(code); res := pvf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7]); end;
       end;
       Exit;
     end;
@@ -2341,6 +2437,9 @@ begin
         3: begin psf3 := TPSFn3(code); res := MakeStr(psf3(vmobj, pa[0], pa[1], pa[2])); end;
         4: begin psf4 := TPSFn4(code); res := MakeStr(psf4(vmobj, pa[0], pa[1], pa[2], pa[3])); end;
         5: begin psf5 := TPSFn5(code); res := MakeStr(psf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4])); end;
+        6: begin psf6 := TPSFn6(code); res := MakeStr(psf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5])); end;
+        7: begin psf7 := TPSFn7(code); res := MakeStr(psf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6])); end;
+        8: begin psf8 := TPSFn8(code); res := MakeStr(psf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7])); end;
       end;
       Exit;
     end;
@@ -2351,6 +2450,9 @@ begin
       3: begin pf3 := TPFn3(code); pret := pf3(vmobj, pa[0], pa[1], pa[2]); end;
       4: begin pf4 := TPFn4(code); pret := pf4(vmobj, pa[0], pa[1], pa[2], pa[3]); end;
       5: begin pf5 := TPFn5(code); pret := pf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4]); end;
+      6: begin pf6 := TPFn6(code); pret := pf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]); end;
+      7: begin pf7 := TPFn7(code); pret := pf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6]); end;
+      8: begin pf8 := TPFn8(code); pret := pf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7]); end;
     end;
     pret := PyNarrowRet(pret, rk);   { the callee set only its own width }
     { box the result by its kind: class/pointer -> VT_OBJECT; ordinal -> int;
@@ -2464,6 +2566,9 @@ begin
       3: begin sf3 := TSFn3(code); res := MakeStr(sf3(vmobj, a0, a1, a2)); end;
       4: begin sf4 := TSFn4(code); res := MakeStr(sf4(vmobj, a0, a1, a2, a3)); end;
       5: begin sf5 := TSFn5(code); res := MakeStr(sf5(vmobj, a0, a1, a2, a3, a4)); end;
+      6: begin sf6 := TSFn6(code); res := MakeStr(sf6(vmobj, a0, a1, a2, a3, a4, a5)); end;
+      7: begin sf7 := TSFn7(code); res := MakeStr(sf7(vmobj, a0, a1, a2, a3, a4, a5, a6)); end;
+      8: begin sf8 := TSFn8(code); res := MakeStr(sf8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7)); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2488,6 +2593,9 @@ begin
       3: begin if3 := TIFn3(code); res := pyvar_of_int(PyNarrowRet(if3(vmobj, a0, a1, a2), rk)); end;
       4: begin if4 := TIFn4(code); res := pyvar_of_int(PyNarrowRet(if4(vmobj, a0, a1, a2, a3), rk)); end;
       5: begin if5 := TIFn5(code); res := pyvar_of_int(PyNarrowRet(if5(vmobj, a0, a1, a2, a3, a4), rk)); end;
+      6: begin if6 := TIFn6(code); res := pyvar_of_int(PyNarrowRet(if6(vmobj, a0, a1, a2, a3, a4, a5), rk)); end;
+      7: begin if7 := TIFn7(code); res := pyvar_of_int(PyNarrowRet(if7(vmobj, a0, a1, a2, a3, a4, a5, a6), rk)); end;
+      8: begin if8 := TIFn8(code); res := pyvar_of_int(PyNarrowRet(if8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7), rk)); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2513,6 +2621,9 @@ begin
       3: begin df3 := TDFn3(code); res := df3(vmobj, a0, a1, a2); end;
       4: begin df4 := TDFn4(code); res := df4(vmobj, a0, a1, a2, a3); end;
       5: begin df5 := TDFn5(code); res := df5(vmobj, a0, a1, a2, a3, a4); end;
+      6: begin df6 := TDFn6(code); res := df6(vmobj, a0, a1, a2, a3, a4, a5); end;
+      7: begin df7 := TDFn7(code); res := df7(vmobj, a0, a1, a2, a3, a4, a5, a6); end;
+      8: begin df8 := TDFn8(code); res := df8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2534,6 +2645,9 @@ begin
       3: begin of3 := TOFn3(code); pret := of3(vmobj, a0, a1, a2); end;
       4: begin of4 := TOFn4(code); pret := of4(vmobj, a0, a1, a2, a3); end;
       5: begin of5 := TOFn5(code); pret := of5(vmobj, a0, a1, a2, a3, a4); end;
+      6: begin of6 := TOFn6(code); pret := of6(vmobj, a0, a1, a2, a3, a4, a5); end;
+      7: begin of7 := TOFn7(code); pret := of7(vmobj, a0, a1, a2, a3, a4, a5, a6); end;
+      8: begin of8 := TOFn8(code); pret := of8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '

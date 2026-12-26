@@ -13193,6 +13193,63 @@ begin
   end;
 end;
 
+{ `x.__getitem__(slice(a, b))` is `x[slice(a, b)]`, and as a line of its own
+  `x.__setitem__(slice(a, b), v)` is `x[slice(a, b)] = v`. }
+procedure PySubSliceCalls(lo: Integer);
+var i, c, e, k, at: Integer; used: Boolean; t: TRawToken; b: TPyTokBuf;
+begin
+  used := False;
+  for i := TokCount - 5 downto lo + 2 do
+  begin
+    if not (PyNcIs(i, '__getitem__') or PyNcIs(i, '__setitem__')) then Continue;
+    if (Tokens[i - 1].Kind <> tkDot) or (Tokens[i + 1].Kind <> tkLParen) or
+       not PyNcIs(i + 2, 'slice') or (Tokens[i + 3].Kind <> tkLParen) then Continue;
+    if not (Tokens[i - 2].Kind in [tkIdent, tkString, tkRParen, tkRBrack]) or PyNcIs(i - 2, 'list') or
+       PyNcIs(i - 2, 'bytearray') or PyNcIs(i - 2, 'bytes') or PyNcIs(i - 2, 'str') or PyNcIs(i - 2, 'tuple') then Continue;
+    if Tokens[i - 2].Kind = tkRParen then
+    begin
+      c := i - 3;
+      while (c > lo) and (Tokens[c].Kind <> tkLParen) do Dec(c);
+      if (c > lo) and PyNcIs(c - 1, 'super') then Continue;
+    end;
+    c := PySubClose(i + 1);
+    e := PySubClose(i + 3);
+    if PyNcIs(i, '__getitem__') then
+    begin
+      if c <> e + 1 then Continue;
+      Tokens[c].Kind := tkRBrack;
+    end
+    else
+    begin
+      if Tokens[e + 1].Kind <> tkComma then Continue;
+      if not (Tokens[c + 1].Kind in [tkNewline, tkEOF, tkSemicolon]) then
+      begin
+        { inside an expression, as `[s.__setitem__(..) for ..]`: a def does it }
+        if (Tokens[i - 2].Kind <> tkIdent) or (Tokens[i - 3].Kind = tkDot) then Continue;
+        PyNcSetName(i, '__pxxsetit');
+        Tokens[i + 1].Kind := tkComma;
+        Tokens[i - 1].Kind := tkLParen;
+        t := Tokens[i];
+        Tokens[i] := Tokens[i - 2];
+        Tokens[i - 2] := t;
+        used := True;
+        Continue;
+      end;
+      Tokens[e + 1].Kind := tkRBrack;
+      { the closing ) goes, an = comes behind the ] }
+      for k := c downto e + 3 do Tokens[k] := Tokens[k - 1];
+      Tokens[e + 2] := Tokens[e + 1];
+      Tokens[e + 2].Kind := tkAssign;
+    end;
+    Tokens[i + 1].Kind := tkLBrack;
+    RemoveTokens(i - 1, 2);
+  end;
+  if not used then Exit;
+  at := PySubTopLine(lo);
+  PySubSnippet('def __pxxsetit(a, b, c):' + #10 + '    a[b] = c' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
@@ -13223,6 +13280,7 @@ begin
   PySubImportlib(lo);
   PySubArgParens(lo);
   PySubOneLineSuites(lo);
+  PySubSliceCalls(lo);
   PySubSliceTargets(lo);
   PySubSliceKeys(lo);
   PySubSetattrLit(lo);

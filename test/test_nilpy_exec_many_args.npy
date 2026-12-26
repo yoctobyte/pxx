@@ -1,0 +1,27 @@
+# exec calls a compiled method with up to eight arguments, words on the stack included
+# exec calls a compiled method with six to eight arguments
+class H:
+    def i6(self, a, b, c, d, e, f): return a + 2 * b + 3 * c + 4 * d + 5 * e + 6 * f
+    def i7(self, a, b, c, d, e, f, g): return a - g
+    def i8(self, a, b, c, d, e, f, g, h): return a * 100 + h * 10 + g
+    def s6(self, a, b, c, d, e, f): return a + str(b) + c + str(d) + e + str(f)
+    def b7(self, a, b, c, d, e, f, g): return a < g
+    def l6(self, a, b, c, d, e, f): return [a, b, c, d, e, f]
+    def v6(self, a, b, c, d, e, f): return f if a else b
+    def n6(self, a, b, c, d, e, f): self.last = (a, f)
+h = H()
+print(h.i6(1, 2, 3, 4, 5, 6), h.i7(1, 2, 3, 4, 5, 6, 7), h.i8(1, 2, 3, 4, 5, 6, 7, 8), h.s6("a", 1, "b", 2, "c", 3), h.b7(1, 2, 3, 4, 5, 6, 7), h.l6(1, 2, 3, 4, 5, 6), h.v6(1, "x", 3, 4, 5, "y"))
+h.n6(1, 2, 3, 4, 5, 6)
+env = {"h": h}
+for src in ("h.i6(1, 2, 3, 4, 5, 6)", "h.i7(1, 2, 3, 4, 5, 6, 7)", "h.i8(1, 2, 3, 4, 5, 6, 7, 8)", "h.s6('a', 1, 'b', 2, 'c', 3)", "h.b7(1, 2, 3, 4, 5, 6, 7)", "h.l6(1, 2, 3, 4, 5, 6)", "h.v6(0, 'x', 3, 4, 5, 'y')", "h.n6(7, 2, 3, 4, 5, 8) or h.last"):
+    print(eval(src, env))
+class M:
+    def a(self, a, s, c, t, e, f): return [a, s, c, t, e, f]
+    def b(self, s, b, c, d, e): return [s, b, c, d, e]
+    def c(self, a, b, c, d, e): return a + b + c + d + e
+    def d(self, a, b, c, d, x): return a + b + c + d + x / 2
+m = M()
+print(m.a(1, "s", 3, "t", 5, 6), m.b("s", 2, 3, 4, 5), m.c(1, 2, 3, 4, 5), m.d(1, 2, 3, 4, 5.0))
+for src in ("m.a(1, 's', 3, 't', 5, 6)", "m.b('s', 2, 3, 4, 5)", "m.c(1, 2, 3, 4, 5)", "m.d(1, 2, 3, 4, 5.0)"):
+    print(eval(src, {"m": m}))
+

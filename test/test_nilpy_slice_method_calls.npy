@@ -1,0 +1,20 @@
+# __getitem__ and __setitem__ called with slice(..)
+b = bytearray(b"abcdef")
+b.__setitem__(slice(0, 2), b"XYZ"); print(b, b.__getitem__(slice(1, 3)))
+l = [1, 2, 3, 4]
+l.__setitem__(slice(1, 3), [9]); print(l, l.__getitem__(slice(None, 2)), l.__getitem__(slice(None, None, -1)))
+print((1, 2, 3).__getitem__(slice(1, None)), "hello".__getitem__(slice(1, 3)), l.__getitem__(0))
+
+class T(list):
+    def __getitem__(self, k): return ("T", super().__getitem__(k))
+    def __setitem__(self, k, v): super().__setitem__(k, v); self.n = 1
+t = T([1, 2, 3]); print(t.__getitem__(slice(0, 2)), t[0:2], t[1])
+t.__setitem__(slice(0, 1), [7, 8]); print(list(t), t.n)
+class R:
+    def __getitem__(self, k): return k
+print(R().__getitem__(slice(1, 2)), R().__getitem__(slice(1, 2)).stop)
+def f(x, i): return x.__getitem__(slice(i, i + 2))
+print(f([1, 2, 3, 4], 1), f("abcd", 1), f(b"abcd", 1))
+
+s = bytearray(b"hello world"); s.__setitem__(slice(0, 4, 2), b"JL"); print(s); s.__setitem__(0, 65); s[:2] = b"__"; print(s); [s.__setitem__(slice(i, i + 1), b"..") for i in range(2)]; print(s)
+

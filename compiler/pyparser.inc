@@ -7870,6 +7870,46 @@ end;
   Python's float is Double everywhere else in NilPy (literals, `float`
   annotations), so this names what the lowering already produces.
   test_nilpy_float_repr on the S3 board census, 2026-09-24. }
+var
+  PyDivObjAt: Integer;       { TokCount when the two were worked out }
+  PyDivObjL, PyDivObjR: Boolean;
+
+{ May the program divide an object, or (right) by one? One of its own files has
+  a class with the method, or imports a module that has one to give. }
+function PyDivOfObjects(right: Boolean): Boolean;
+var idx, lo, hi, i: Integer; imp: Boolean;
+begin
+  if PyDivObjAt <> TokCount then
+  begin
+    PyDivObjAt := TokCount;
+    PyDivObjL := False;
+    PyDivObjR := False;
+    idx := 0;
+    while PyPyRangeAt(idx, lo, hi) do
+    begin
+      Inc(idx);
+      if Pos('mimic_', PasSrcOfTok(lo)) > 0 then Continue;
+      imp := False;
+      for i := lo to hi - 2 do
+        if Tokens[i].Kind = tkNewline then imp := False
+        else if (Tokens[i].Kind = tkUses) or PyNcIs(i, 'from') then imp := True
+        else if imp then
+        begin
+          if PyNcIs(i, 'pathlib') or PyNcIs(i, 'datetime') then PyDivObjL := True
+          else if PyNcIs(i, 'fractions') or PyNcIs(i, 'decimal') then
+          begin
+            PyDivObjL := True;
+            PyDivObjR := True;
+          end;
+        end
+        else if (Tokens[i].Kind = tkFunction) or (Tokens[i + 1].Kind = tkAssign) then
+          if PyNcIs(i, '__truediv__') or PyNcIs(i + 1, '__truediv__') then PyDivObjL := True
+          else if PyNcIs(i, '__rtruediv__') or PyNcIs(i + 1, '__rtruediv__') then PyDivObjR := True;
+    end;
+  end;
+  if right then Result := PyDivObjR else Result := PyDivObjL;
+end;
+
 function PyTrueDivResultTk(ltk, rtk: TTypeKind): TTypeKind;
 begin
   if (ltk = tyExtended) or (rtk = tyExtended) then
@@ -8376,6 +8416,12 @@ begin
     divL := PyInferExprType(startIdx, divAt);
     divR := PyInferExprType(divAt + 1, endIdx);
     Result := PyTrueDivResultTk(divL, divR);
+    { `self.root / "x"`: an object's __truediv__ gives what it likes. An operand
+      nobody typed may be one where a class has it, as pathlib's Path does. }
+    if (divL in [tyString, tyAnsiString, tyClass]) or (divR in [tyString, tyAnsiString, tyClass]) or
+       (divL in [tyUnknown, tyVariant]) and PyDivOfObjects(False) or
+       (divR in [tyUnknown, tyVariant]) and PyDivOfObjects(True) then
+      Result := tyVariant;
     PyInferLastCi := -1;
     Exit;
   end;
