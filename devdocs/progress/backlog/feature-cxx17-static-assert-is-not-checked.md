@@ -98,3 +98,26 @@ member's type names, where g++ only names it until the member is used.
 A fix makes CxtSubstType of a member's declared type not instantiate a
 template-id (or a check skips instances made only that way); either is a
 large change for a warning, so it waits for the error step.
+
+Lazy member return types (claude-cxx, 2026-12-26, not landed; local
+branch claude/lazyret2 in /data/tmp/pxx-cxx-wt3, f0661933aa + WIP
+e0e71a3df4). vector<const T> is made twice over: CxtCloneMembers
+substitutes each member function's type (cxx_template.inc, CxtSubstType of
+the return), and CxsPrepClass resolves each member function's signature
+(cxx_sema.inc, the cdkFunc arm), both instantiating every class
+template-id a return type names. The branch leaves a return type a
+template-id when its class has no instance yet (flag CxtRetLazy in the
+clone, CxsRetLazy in sema when the class prepared is an instance), as
+CxsSigPrepCls already does for signatures naming the class itself.
+Result: the models (test a_member_functions_return_type_is_made_where_the_
+function_is_used, plus Ref<const char> with a declared-only vec) lose
+both stl_vector.h warnings with g++ output; llvm Local.cpp compiles with
+no warning. But ConstantFolding.cpp:341 then fails, `no viable function
+for a call to getType` on GEP->getType() where GEP is
+`auto *GEP = dyn_cast<GEPOperator>(CE)` (decltype(auto) through
+CastInfo::doCastIfPossible), and DAGCombiner fails at Recycler.h:35
+(template argument 2 of Recycler not a constant). Making CxsFuncRet
+resolve the return type did not help: some other reader of a member
+function's return type (deduction of decltype(auto)/auto from a call,
+or the return-type read in cxx_template) still sees the template-id.
+Next: reduce the dyn_cast<GEPOperator> case and find that reader.
