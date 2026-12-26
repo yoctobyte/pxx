@@ -182,3 +182,31 @@ Sibling of `goal-compile-fpc-compiler.md` — same "conformance at industrial
 scale" motive, C-side instead of Pascal-side. Several sub-goals here are
 independently valuable regardless of the kernel: `.s` emission, more reloc
 types, named sections, `typeof`, the preprocessor items, the forced inliner.
+
+## 2026-12-26 (poke, then pxx2): where a replay of tinyconfig stands
+
+poke replayed the C compile commands of seven's lx/t64 (Linux 6.18, x86-64
+tinyconfig) with `-O2 -ffreestanding -mcmodel=kernel -mno-red-zone
+-mgeneral-regs-only`. Of 58 sampled files 1 compiled; 48 stopped on a
+static assert of `_cache_table_type`, which was the packed enum
+(done/bug-c-packed-enum-is-4-bytes, fixed). With static asserts bypassed,
+of 72 files:
+
+- 48 on file-scope asm in a section other than .text: `.export_symbol` (44,
+  EXPORT_SYMBOL: `.section ".export_symbol","a"`, a local label, `.asciz`,
+  `.ascii`, `.balign 8`, `.quad sym`, `.previous`), `.initcall*` (PREL32:
+  `.long fn - .`) and `.static_call.text` (code). OPEN. The shape that fits
+  the writer: the block's bytes as a synthetic global whose SymSectionName
+  is the section (a C global in a named section already gets its own
+  section and R_X86_64_64 relocations in an object), plus the PC-relative
+  `.long sym - .` the initcalls need.
+- 18 on `rip` as a register in an asm template (`lea 0(%%rip), %0`,
+  _THIS_IP_). Fixed: numeric `disp(%rip)` (c_asm_rip_relative_displacement).
+- 4 on "expected ')'", not looked into.
+
+Also from poke: an "i" asm operand that is a parameter of an always_inline
+function read $0 silently. It is refused by name now
+(done/bug-c-asm-immediate-operand-that-is-not-a-constant-reads-0). The
+kernel's `asm("leaq %c1(%%rip), %0" : "=r"(p) : "i"(p))` (asm.h) and the
+static_branch helpers need "i" of a symbol address and always_inline
+inlining, both OPEN.
