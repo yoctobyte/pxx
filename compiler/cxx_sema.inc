@@ -1139,6 +1139,19 @@ var
     calls enclosing it, which must not memoize theirs either }
   CxsResVolatile: Boolean = False;
 
+{ t is a class type (cv-qualified or not) whose class is no template
+  instance }
+function CxsPlainClassType(t: Integer): Boolean;
+var u: Integer;
+begin
+  Result := False;
+  if t < 0 then Exit;
+  u := CtUnqual(t);
+  if CtTKind[u] <> ctkClass then Exit;
+  if CtTDecl[u] < 0 then Exit;
+  Result := (CtDFlags[CtTDecl[u]] and cdfInstantiated) = 0;
+end;
+
 function CxsResolveT(t: Integer): Integer;
 var r, i, l, nl, c, nlI, pe, ao: Integer; ch, sf, af, noMemo, volOuter: Boolean; bv, bv2: Int64;
 begin
@@ -1330,13 +1343,22 @@ begin
           if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
         end;
       end;
+    { a pointer or reference to a class that is not an instance: nothing
+      to resolve, and its members are not wanted, so it is not prepared
+      (an instance still is: code after it counts on its members cloned,
+      llvm Recycler<T, sizeof (T)> in CodeGen/Analysis.cpp).
+      PointerUnion<C *, Agg *> cloned inside Val's layout reached a
+      signature naming Agg *, prepared Agg, and made its SmallVector<Val>
+      field while sizeof (Val) was not known: N did not fold, the base
+      SmallVectorBase<SmallVectorSizeType<T>> kept T (llvm Evaluator.h) }
     ctkPtr:
-      begin
+      if CxsPlainClassType(CtTSub[t]) then r := t
+      else begin
         r := CtTyPtr(CxsResolveT(CtTSub[t]));
         if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
       end;
-    ctkLRef: r := CtTyLRef(CxsResolveT(CtTSub[t]));
-    ctkRRef: r := CtTyRRef(CxsResolveT(CtTSub[t]));
+    ctkLRef: if CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyLRef(CxsResolveT(CtTSub[t]));
+    ctkRRef: if CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyRRef(CxsResolveT(CtTSub[t]));
     { a member pointer's member type and class resolved as a pointer's
       target is: `W<char> A::*` as written stayed a template-id while
       decltype (&A::w) had the instance, and they were not the same type
