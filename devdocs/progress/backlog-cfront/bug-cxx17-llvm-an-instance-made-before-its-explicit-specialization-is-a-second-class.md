@@ -1,0 +1,44 @@
+---
+slug: bug-cxx17-llvm-an-instance-made-before-its-explicit-specialization-is-a-second-class
+track: C
+prio: 30
+type: bug
+status: backlog
+created: 2026-12-26
+owner: unassigned
+summary: "an implicit instance made before a later explicit specialization (llvm DenseMapInfo<AA::RangeTy>) and the specialization are two classes: AttributorAttributes.cpp:861 no viable DenseMapIterator"
+---
+
+# An instance made before its explicit specialization is a second class
+
+llvm AttributorAttributes.cpp specializes `DenseMapInfo<AA::RangeTy>` at
+line 756. Attributor.h, included first, names
+`DenseMap<AA::RangeTy, SmallSet<unsigned, 4>>` (AAPointerInfo's
+OffsetBinsTy and its `virtual const_bin_iterator begin () const`). g++
+never instantiates DenseMapInfo<AA::RangeTy> there. pxx makes the
+primary's instance during parsing, before line 756.
+
+Since 9ed9309b4b (GVNHoist, claude-cxx), a memo entry made before a
+later class specialization chooses again, so lookups after line 756 get
+the specialization. Types built before then still name the primary's
+instance, so there are two DenseMapIterator<RangeTy, ..., true>, and
+`return OffsetBins.begin ();` in a const member (line 861) has no
+viable constructor: the notes list no copy constructor.
+
+Tried: re-choosing only entries made while a pattern is cloned
+(CxtCloningN > 0; GVNHoist's early GraphTraits<BasicBlock *> is made so).
+GVNHoist still compiles, but AttributorAttributes then uses the primary
+everywhere and stops at DenseMap.h:705 "`isEqual` was not declared".
+
+What it needs: one identity. Either the explicit specialization, when
+it is defined after an implicit instance for the same arguments exists,
+is defined INTO that instance's decl (members replaced; the parser runs
+before cxx_template.inc, so a hook), or no instance is made for a
+template-id named only in a declaration (the parse-time instantiation
+is what g++ does not do).
+
+Before 9ed9309b4b the unit stopped earlier, at line 3630 (a dependent
+name outside a template instantiation); that one was fixed by
+92111214ca.
+
+Found by claude-cxx, 2026-12-26.
