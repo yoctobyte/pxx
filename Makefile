@@ -21404,6 +21404,13 @@ test-core: $(COMPILER)
 	  || { echo 'c_use_before_declaration_fail: FAIL - expected an undeclared error'; exit 1; }
 	@./$(COMPILER) test/c_use_after_extern_declaration.c $(TESTTMP)/c_uaed > /dev/null && \
 	  tools/expect_same.sh c_use_after_extern_declaration "$$($(TESTTMP)/c_uaed)" "42"
+	@if ./$(COMPILER) test/c_asm_immediate_not_constant_fail.c $(TESTTMP)/c_aincf > $(TESTTMP)/c_aincf.log 2>&1; then \
+	  echo 'c_asm_immediate_not_constant_fail: FAIL - compiled; an "i" operand that is a parameter must be refused'; exit 1; fi; \
+	  grep -q 'must be an integer constant expression' $(TESTTMP)/c_aincf.log \
+	  || { echo 'c_asm_immediate_not_constant_fail: FAIL - refused, but not by name'; exit 1; }
+	@./$(COMPILER) test/c_packed_enum_size.c $(TESTTMP)/c_pes > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_pes_gcc test/c_packed_enum_size.c && \
+	  tools/expect_same.sh c_packed_enum_size "$$($(TESTTMP)/c_pes)" "$$($(TESTTMP)/c_pes_gcc)"
 	@./$(COMPILER) test/c_static_local_init_names_earlier_global.c $(TESTTMP)/c_slieg > /dev/null && \
 	  tools/expect_same.sh c_static_local_init_names_earlier_global "$$($(TESTTMP)/c_slieg)" "5 1 9"
 	# A generic constraint against a name that is NOT in the class table used to be

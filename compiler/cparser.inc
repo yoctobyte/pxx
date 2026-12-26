@@ -10852,6 +10852,20 @@ end;
   bug-c-an-enum-without-negative-values-is-signed }
 function CEnumTypeOfBody: TTypeKind;
 begin
+  { packed: the smallest type that holds the values, as gcc picks it }
+  if CEnumBodyPacked then
+  begin
+    if CEnumBodyMin < 0 then
+    begin
+      if (CEnumBodyMin >= -128) and (CEnumBodyMax <= 127) then begin CEnumTypeOfBody := tyInt8; Exit; end;
+      if (CEnumBodyMin >= -32768) and (CEnumBodyMax <= 32767) then begin CEnumTypeOfBody := tyInt16; Exit; end;
+    end
+    else
+    begin
+      if CEnumBodyMax <= 255 then begin CEnumTypeOfBody := tyUInt8; Exit; end;
+      if CEnumBodyMax <= 65535 then begin CEnumTypeOfBody := tyUInt16; Exit; end;
+    end;
+  end;
   if CEnumBodyMin < 0 then
   begin
     if (CEnumBodyMin < -2147483648) or (CEnumBodyMax > 2147483647) then CEnumTypeOfBody := tyInt64
@@ -14528,7 +14542,7 @@ procedure CAsmParseOperandSection(isOutSection: Boolean);
 var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
     tied, immHi, addrN: Integer;
-    wasN: Boolean;
+    wasN, savedImmNonConst: Boolean;
 begin
   while (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkRParen) and
         (CurTok.Kind <> tkEOF) do
@@ -14670,7 +14684,17 @@ begin
         `(1 << 5) | 1` -- so it is EVALUATED here, by the evaluator array
         sizes and case labels use, and carried as a literal. }
       CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
+      savedImmNonConst := CConstExprSawNonConst;
+      CConstExprSawNonConst := False;
       ASTIVal[CAsmOps[CAsmOpCount].Expr] := CEvalConstExpr;
+      { A name that is not a constant -- a parameter of an always_inline
+        function, which gcc's inlining turns into one -- folded to 0 here and
+        the asm read `$0`, silently. pxx does not inline, so refuse it.
+        bug-c-asm-immediate-operand-that-is-not-a-constant-reads-0 }
+      if CConstExprSawNonConst or (CurTok.Kind <> tkRParen) then
+        Error('C: inline asm operand "' + raw + '" must be an integer constant expression'
+              + ' (pxx does not inline always_inline functions, so a parameter is not one)');
+      CConstExprSawNonConst := savedImmNonConst;
       ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
       if (immHi >= 0) and ((ASTIVal[CAsmOps[CAsmOpCount].Expr] < 0) or
          (ASTIVal[CAsmOps[CAsmOpCount].Expr] > immHi)) then
@@ -30756,8 +30780,22 @@ end;
   Registers each enumerator as a constant (auto-incrementing from 0,
   or from the last explicit value + 1). Leaves CurTok after the closing brace. }
 procedure ParseCEnumBody;
-var nextVal, val: Int64; nm: AnsiString;
+var nextVal, val: Int64; nm: AnsiString; i, back: Integer;
 begin
+  { `enum [__attribute__((packed))] [Tag] { ... } [__attribute__((packed))]`:
+    the lexer flags the attribute on a token (CAttrFlags bit 0), so look from
+    the `enum` keyword (a few tokens back) to the brace, and after the body
+    up to the `;` (below). bug-c-packed-enum-is-4-bytes }
+  CEnumBodyPacked := False;
+  i := TokPos - 1;
+  back := 0;
+  while (i >= 0) and (back < 4) do
+  begin
+    if (i < Length(CAttrFlags)) and ((CAttrFlags[i] and 1) <> 0) then CEnumBodyPacked := True;
+    if (Tokens[i].Kind = tkIdent) and
+       (GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen) = 'enum') then Break;
+    Dec(i); Inc(back);
+  end;
   Next; { consume the opening brace }
   nextVal := 0;
   CEnumBodyMin := 0; CEnumBodyMax := 0;
@@ -30785,7 +30823,20 @@ begin
     else
       Next;
   end;
-  if CurTok.Kind = tkEnd then Next; { consume the closing brace }
+  if CurTok.Kind = tkEnd then
+  begin
+    i := TokPos - 1;
+    while (i < TokCount) and (Tokens[i].Kind <> tkSemicolon) and (Tokens[i].Kind <> tkEOF) and
+          (Tokens[i].Kind <> tkBegin) do
+    begin
+      if (i < Length(CAttrFlags)) and ((CAttrFlags[i] and 1) <> 0) then CEnumBodyPacked := True;
+      Inc(i);
+    end;
+    { the flag sits on the token after the attribute: the `;` itself }
+    if (i < TokCount) and (i < Length(CAttrFlags)) and ((CAttrFlags[i] and 1) <> 0) then
+      CEnumBodyPacked := True;
+    Next; { consume the closing brace }
+  end;
 end;
 
 { Build an AnsiString from a span of the C preprocessor character pool. }
