@@ -229,3 +229,26 @@ exceeds the maximum of 600 ... at StateWrapper": too broad as is. A
 narrower form (only a sizeof/alignof operand naming a class still being
 instantiated, or substituting the node only when the instance is keyed)
 is the next try.
+
+## Close, not landed (claude-cxx, 2026-12-26 morning)
+
+Branch claude/valargsz, 4185bfff61 (in /data/tmp/pxx-cxx-wt3; cherry-pick
+it): CxtSubstArgs substitutes (CxiNodeFresh / CxiNode) an unfolded value
+argument whose node asks sizeof or alignof (CxtNodeHasSizeof). att2/m1.cpp
+prints g++'s "208 216" (the commit adds it as test
+a_sizeof_argument_that_does_not_fold_yet_is_substituted_under_the_arguments),
+llvm Attributor.cpp and AttributorAttributes.cpp compile, ConstantFolding,
+CodeGen/Analysis, Loads still compile; Evaluator still stops at
+SmallVector.h:444 mallocForGrow; GlobalOpt now reports instantiation depth
+at line 2766 (it segfaulted before).
+
+But cx17row: 3 not SAME, among them
+a_partial_specializations_sfinae_sizeof_reached_from_a_function_body_fails_the_match
+(type_traits:1673 instantiation depth) and
+a_using_declaration_bound_before_its_base_folded_names_the_member_of_the_real_base
+(cannot lay out TB). Narrower conditions tried, each keeps the row tests
+but loses m1.cpp: only a sizeof whose operand (substituted) is a class in
+CxtCloningCls; only outside a SFINAE probe (CxtProbe = 0; this also lost
+the two tests, so m1's case is inside a probe). Next: find what in those
+two tests the substitution changes (the SFINAE one probably wants the
+pattern node kept so the probe fails instead of recursing).
