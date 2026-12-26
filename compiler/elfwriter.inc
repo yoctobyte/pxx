@@ -11462,7 +11462,7 @@ begin
               AppendChar(w, src[j]);
               Inc(j);
             end;
-            if CaseEqual(cmd, 'mode') then nest := not CaseEqual(w, 'delphi')
+            if CaseEqual(cmd, 'mode') then nest := not ModeReadsAsDelphi(w)
             else if CaseEqual(w, 'off') then nest := False
             else if CaseEqual(w, 'on') then nest := True;
           end;
@@ -11996,7 +11996,7 @@ begin
           that compiles under fpc. The lexer sets the same two globals from its
           own {$mode}; we restore ours at the outermost exit so a source without
           a mode directive still meets PasInitDefines' default. }
-        NestedComments := not CaseEqual(name, 'delphi')
+        NestedComments := not ModeReadsAsDelphi(name)
       else if active and CaseEqual(command, 'nestedcomments') then
       begin
         if CaseEqual(name, 'on') then NestedComments := True

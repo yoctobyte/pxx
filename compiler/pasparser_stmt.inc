@@ -7919,7 +7919,7 @@ begin
     if ASTKind[valNode] = AN_IDENT then castPrevTok := ASTIVal[valNode];
     if not ((castPrevTok >= 0) and (castPrevTok < SymCount) and
             IsUntypedVarParamSym(castPrevTok)) then
-      if TypeSlotSize(castTk) <> TypeSlotSize(IntToTypeKind(ASTTk[valNode])) then
+      if TypeSlotSize(castTk) <> CastTargetBytes(valNode) then
         Error('cast-as-lvalue: the cast type must be the same size as the variable');
     node := AllocNode(AN_ADDR);
     ASTLeft[node] := valNode;
@@ -8431,6 +8431,18 @@ begin
       else if CaseEqual(CurTok.SVal, 'int64') then castTk := tyInt64;
       Next;
       node := ParseCastAsLValueStore(castTk);
+    end;
+    tkReal_T, tkSingle_T, tkDouble_T, tkExtended_T:
+    begin
+      { `Double(b) := 1.0`: a real type over the bytes of a variable }
+      if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
+      begin
+        if CurTok.Kind = tkSingle_T then castTk := tySingle else castTk := tyDouble;
+        Next;
+        node := ParseCastAsLValueStore(castTk);
+      end
+      else
+        Error('a statement cannot start with a type name');
     end;
     tkString_T:
     begin

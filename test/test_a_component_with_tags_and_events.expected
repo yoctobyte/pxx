@@ -1,0 +1,13 @@
+001
+TBase:a*/"x y",z TSub:a*/"x y",z TRUE
+a*=col2! a*=col0! a*=col0! a*=tags 
+Cannot assign a TStringList to a TSub.
+2TRUEFALSETRUETBase
+TSub:t*/3
+2
+21a*
+k=w,b,a0w
+3
+TRUETRUE
+FALSE
+0

@@ -135,6 +135,8 @@ function NestBodyBeginAt(hdrEnd: Integer): Integer; forward;
 procedure ResolveDerefShape(node: Integer; var tk: TTypeKind; var recName: Integer;
                             var remDepth, ptrBaseTk, ptrBaseRec: Integer); forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;
+function CastTargetBytes(node: Integer): Integer; forward;
+function ArrayBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
 function OpenArrayCtorRowLen(procIdx, argNo: Integer): Integer; forward;
 { The bracket door itself, not just its two predicates. pasparser_call.inc is
   included BEFORE pasparser_lval.inc, so the call path that reaches it first

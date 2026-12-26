@@ -2517,7 +2517,7 @@ begin
       begin
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
         { demote a promotable operand first — see PromoDemoteToInt64 }
-        CurASTNode := PromoDemoteToInt64(CurASTNode);
+        CurASTNode := PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyUInt8));
         vcNode := VariantCastToTemp(CurASTNode, tyUInt8);   { Byte(v) converts }
         if vcNode >= 0 then
         begin
@@ -2538,7 +2538,7 @@ begin
       begin
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
         { demote a promotable operand first — see PromoDemoteToInt64 }
-        CurASTNode := SingleBitsNode(PromoDemoteToInt64(CurASTNode), tyUInt32);
+        CurASTNode := SingleBitsNode(PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyUInt32)), tyUInt32);
         vcNode := VariantCastToTemp(CurASTNode, tyUInt32);   { LongWord(v) converts }
         if vcNode >= 0 then
         begin
@@ -2560,7 +2560,7 @@ begin
         op := Ord(CurTok.Kind);
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
         { a promotable operand demotes before the pun — see PromoDemoteToInt64 }
-        CurASTNode := SingleBitsNode(PromoDemoteToInt64(CurASTNode), tyUInt32);
+        CurASTNode := SingleBitsNode(PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyInteger)), tyUInt32);
         { …and a VARIANT operand is a CONVERSION, not a pun — see
           VariantCastToTemp. Same Exit shape as the Explicit-operator arm
           just below. }
@@ -7450,6 +7450,33 @@ begin
         Exit;
       end;
 
+      { Addr(x) is @x; Ofs(x) is that as a number, Seg(x) is 0: System's own
+        bug-p-addr-ofs-and-seg-are-unknown }
+      if (CaseEqual(name, 'Addr') or CaseEqual(name, 'Ofs') or CaseEqual(name, 'Seg')) and
+         PasSourceNow and (procIdx < 0) and (idx < 0) and (Tokens[TokPos].Kind = tkLParen) and
+         (FindUClass(name) < 0) and (FindTypeAlias(name) < 0) and
+         not SelfMemberTakesName(name, -1) and
+         ((CurSelfClass < REC_UCLASS_BASE) or (FindUMeth(SelfMemberCi(name), name) < 0)) then
+      begin
+        Next;
+        CurTok.Kind := tkAt;   { `(x)` reads as `@x)` }
+        ParseFactor;
+        Expect(tkRParen, ')');
+        if not CaseEqual(name, 'Addr') then
+        begin
+          node := CurASTNode;
+          left := AllocNode(AN_INT_LIT); ASTIVal[left] := 0; ASTTk[left] := Ord(tyNativeInt);
+          CurASTNode := left;
+          if CaseEqual(name, 'Ofs') then
+          begin
+            CurASTNode := AllocNode(AN_BINOP); ASTIVal[CurASTNode] := Ord(tkPlus);
+            ASTLeft[CurASTNode] := node; ASTRight[CurASTNode] := left; ASTTk[CurASTNode] := Ord(tyNativeInt);
+          end;
+        end;
+        LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+        Exit;
+      end;
+
       { UpCase(c) and LowerCase(c): System intrinsics -> the __pxxUpCase and
         __pxxLowCase helpers (Char->Char, eval-once). }
       if (CaseEqual(name, 'UpCase') or CaseEqual(name, 'LowerCase')) and (procIdx < 0) and (Tokens[TokPos].Kind = tkLParen) then
@@ -11343,6 +11370,7 @@ begin
     TryScalarNamedCast := True;
     Exit;
   end;
+  if TypeIsOrdinal(castTk) or TypeIsFloat(castTk) then CurASTNode := ArrayBitsNode(CurASTNode, castTk);
   if TypeIsOrdinal(castTk) then CurASTNode := SingleBitsNode(CurASTNode, castTk);
   { A cast of an UNTYPED deref reinterprets the MEMORY at the cast's width, as
     FPC does: `Int64(p^)` over a bare Pointer reads 8 bytes. The deref has no

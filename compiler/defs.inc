@@ -11081,6 +11081,13 @@ begin
   Result := True;
 end;
 
+function ModeReadsAsDelphi(const m: AnsiString): Boolean;
+{ `$mode delphi`, delphiunicode and tp: a routine's bare name is its address
+  where a procedure type is wanted, and comments do not nest. }
+begin
+  Result := CaseEqual(m, 'delphi') or CaseEqual(m, 'delphiunicode') or CaseEqual(m, 'tp');
+end;
+
 function IsPWideCharTypeName(const nm: AnsiString): Boolean;
 { The built-in PWideChar, under either of FPC's names: the system unit declares
   `PUnicodeChar = ^UnicodeChar` and UnicodeChar is an alias of WideChar, so the

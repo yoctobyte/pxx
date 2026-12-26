@@ -768,7 +768,7 @@ begin
       moves with it: one line in the directive handler sets both, so scoping one
       and not the other leaks half a directive. The unit's OWN {$mode}, lexed
       after this, still overrides. }
-    DelphiMode := CaseEqual(arg, 'delphi');
+    DelphiMode := ModeReadsAsDelphi(arg);
     NestedComments := not DelphiMode;
   end
   else
@@ -4408,7 +4408,8 @@ begin
       { {$mode delphi} toggles the one behavioural delta PXX honours: the
         @-optional procedural value (a bare function name bound to a proc-typed
         target takes its address). }
-      DelphiMode := CaseEqual(name, 'delphi') or CaseEqual(name, 'delphiunicode');
+      DelphiMode := ModeReadsAsDelphi(name);
+      if CaseEqual(name, 'tp') then HMinusVal := True;   { its `string` is the short one }
       { Delphi does not nest same-type comments; FPC modes do. A later
         {$NESTEDCOMMENTS ...} still overrides. }
       NestedComments := not DelphiMode;

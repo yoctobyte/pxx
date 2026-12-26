@@ -2583,8 +2583,7 @@ begin
         runs ONCE just above this loop, not per source, so nothing clobbers it
         afterwards — and a source-level {$MODE} still wins, because directives are
         honoured later during lexing. Both are gated. }
-      DelphiMode := CaseEqual(Copy(option, 3, Length(option) - 2), 'delphi') or
-                    CaseEqual(Copy(option, 3, Length(option) - 2), 'delphiunicode');
+      DelphiMode := ModeReadsAsDelphi(Copy(option, 3, Length(option) - 2));
       NestedComments := not DelphiMode;
       Inc(i);
     end

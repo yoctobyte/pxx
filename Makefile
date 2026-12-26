@@ -22379,6 +22379,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_array_of_records_through_its_pointer26 | diff test/test_an_array_of_records_through_its_pointer.expected -
 	./$(COMPILER) test/test_a_tree_with_matrices_through_pointers.pas $(TESTTMP)/test_a_tree_with_matrices_through_pointers26 > /dev/null
 	$(TESTTMP)/test_a_tree_with_matrices_through_pointers26 | diff test/test_a_tree_with_matrices_through_pointers.expected -
+	./$(COMPILER) test/test_addr_ofs_and_seg.pas $(TESTTMP)/test_addr_ofs_and_seg26 > /dev/null
+	$(TESTTMP)/test_addr_ofs_and_seg26 | diff test/test_addr_ofs_and_seg.expected -
+	./$(COMPILER) test/test_an_array_or_record_cast_to_a_number.pas $(TESTTMP)/test_an_array_or_record_cast_to_a_number26 > /dev/null
+	$(TESTTMP)/test_an_array_or_record_cast_to_a_number26 | diff test/test_an_array_or_record_cast_to_a_number.expected -
+	./$(COMPILER) test/test_a_cast_of_an_array_or_record_as_a_destination.pas $(TESTTMP)/test_a_cast_of_an_array_or_record_as_a_destination26 > /dev/null
+	$(TESTTMP)/test_a_cast_of_an_array_or_record_as_a_destination26 | diff test/test_a_cast_of_an_array_or_record_as_a_destination.expected -
+	./$(COMPILER) test/test_casts_of_every_width_as_destinations.pas $(TESTTMP)/test_casts_of_every_width_as_destinations26 > /dev/null
+	$(TESTTMP)/test_casts_of_every_width_as_destinations26 | diff test/test_casts_of_every_width_as_destinations.expected -
+	./$(COMPILER) test/test_buffers_headers_and_a_pointer_sort.pas $(TESTTMP)/test_buffers_headers_and_a_pointer_sort26 > /dev/null
+	$(TESTTMP)/test_buffers_headers_and_a_pointer_sort26 | diff test/test_buffers_headers_and_a_pointer_sort.expected -
+	./$(COMPILER) test/test_a_turbo_pascal_program_in_mode_tp.pas $(TESTTMP)/test_a_turbo_pascal_program_in_mode_tp26 > /dev/null
+	$(TESTTMP)/test_a_turbo_pascal_program_in_mode_tp26 | diff test/test_a_turbo_pascal_program_in_mode_tp.expected -
+	./$(COMPILER) test/test_variant_records_and_nested_anonymous_records.pas $(TESTTMP)/test_variant_records_and_nested_anonymous_records26 > /dev/null
+	$(TESTTMP)/test_variant_records_and_nested_anonymous_records26 | diff test/test_variant_records_and_nested_anonymous_records.expected -
+	./$(COMPILER) test/test_a_component_with_tags_and_events.pas $(TESTTMP)/test_a_component_with_tags_and_events26 > /dev/null
+	$(TESTTMP)/test_a_component_with_tags_and_events26 | diff test/test_a_component_with_tags_and_events.expected -
+	./$(COMPILER) test/test_a_generic_matrix_and_fractions.pas $(TESTTMP)/test_a_generic_matrix_and_fractions26 > /dev/null
+	$(TESTTMP)/test_a_generic_matrix_and_fractions26 | diff test/test_a_generic_matrix_and_fractions.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

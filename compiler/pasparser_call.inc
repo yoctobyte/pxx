@@ -1241,6 +1241,58 @@ begin
   end;
 end;
 
+function CastTargetBytes(node: Integer): Integer;
+{ The bytes of the variable a cast is written through: a whole array or record
+  has its own size, not that of its element or of a slot.
+  bug-p-a-cast-of-an-array-or-record-as-a-destination-is-refused }
+var d: Integer;
+begin
+  Result := TypeSlotSize(IntToTypeKind(ASTTk[node]));
+  if not PasSourceNow then Exit;
+  if NodeDynDepth(node) > 0 then begin Result := TARGET_PTR_SIZE; Exit; end;
+  d := NodeArrayByteSize(node);
+  if d > 0 then begin Result := d; Exit; end;
+  if (ASTKind[node] = AN_IDENT) and ASTNodeIsWholeArray(node) and NodeArrShape(node) then
+  begin
+    Result := ArrayElemByteSize(node);
+    for d := 0 to NDInfoNDims - 1 do Result := Result * NDInfoSpan[d];
+  end
+  else if IntToTypeKind(ASTTk[node]) = tyRecord then
+    Result := RecSize(ResolveNodeRec(node));
+end;
+
+function ArrayBitsNode(n: Integer; castTk: TTypeKind): Integer;
+{ `Int64(b)` over `b: array[0..7] of Byte` reads the array's bytes as that type;
+  the array's address came out.
+  bug-p-a-cast-of-an-array-to-a-number-gives-its-address }
+var a, sz: Integer;
+begin
+  Result := n;
+  if not PasSourceNow then Exit;
+  if (n < 0) or not (ASTKind[n] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then Exit;
+  if NodeDynDepth(n) > 0 then Exit;
+  if (ASTKind[n] = AN_IDENT) and (ASTIVal[n] >= 0) then
+    if not Syms[ASTIVal[n]].IsArray or (Syms[ASTIVal[n]].ArrLen <= 0) then Exit;
+  if ASTKind[n] = AN_DEREF then
+  begin
+    if not IsNodeArray(n) then Exit;
+    sz := TypeStorageSize(castTk, REC_NONE);   { its extent is not at hand }
+  end
+  else if ASTKind[n] = AN_IDENT then sz := CastTargetBytes(n)
+  else sz := NodeArrayByteSize(n);
+  if sz <= 0 then Exit;
+  if sz <> TypeStorageSize(castTk, REC_NONE) then
+    Error('an array of ' + AIntToStr(sz) + ' bytes cannot be cast to a type of ' +
+          AIntToStr(TypeStorageSize(castTk, REC_NONE)));
+  a := AllocNode(AN_ADDR);
+  ASTLeft[a] := n;
+  ASTTk[a] := Ord(tyPointer);
+  Result := AllocNode(AN_DEREF);
+  ASTLeft[Result] := a;
+  ASTTk[Result] := Ord(castTk);
+  ASTSLen[Result] := Ord(castTk);
+end;
+
 { The BOUNDS of the dimension a PARTIAL N-D subscript has not consumed --
   `Low(m[5])`, `High(m[5])` and `Length(m[5])` over
   `array[5..9, 2..3, 7..10] of LongInt`, where fpc 3.2.2 answers 2, 3 and 2 and

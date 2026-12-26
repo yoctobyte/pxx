@@ -1,0 +1,6 @@
+{ Arrays, records, fields, rows and dereferences. }
+{$mode objfpc}{$H+}
+type TR4 = packed record a, b: Word; end; TR8 = record x, y: LongInt; end; TS = set of 0..31; TW = array[0..1] of Word; TB8 = array[0..7] of Byte; TH = record w: TW; q: TB8; r: TR4; end; TM = array[0..1, 0..1] of Byte; PH = ^TH;
+var w: TW; r: TR4; r8: TR8; h: TH; b: TB8; m: TM; aw: array[0..2] of TW; ph1: PH; d: Double; s4: array[0..3] of Char; k: Integer;
+procedure Loc(var v: TW; const c: TB8); var z: TW; begin LongInt(z) := $00030004; LongInt(v) := LongInt(z); WriteLn(z[0], z[1], v[0], Int64(c)); end;
+begin LongInt(w) := $00010002; WriteLn(w[0], w[1]); LongInt(r) := $00050006; WriteLn(r.a, r.b); Int64(r8) := $700000008; WriteLn(r8.x, r8.y); LongInt(h.w) := $00090001; Int64(h.q) := 258; LongInt(h.r) := 65537; WriteLn(h.w[0], h.w[1], h.q[0], h.q[1], h.r.b); Double(b) := 1.0; WriteLn(b[7], b[6]); Int64(d) := Int64(b); WriteLn(d:0:1); LongInt(m) := $01020304; WriteLn(m[0, 1], m[1][1]); LongInt(aw[1]) := 65538; WriteLn(aw[1][0], aw[1][1], aw[0][1], aw[2][0]); ph1 := @h; LongInt(ph1^.w) := 7; WriteLn(h.w[0], h.w[1]); Loc(w, b); LongInt(s4) := $41424344; WriteLn(s4[0], s4[3]); Inc(LongInt(w)); WriteLn(w[0]); TR4(k).b := 1; TR4(k).a := 2; WriteLn(k); TW(k)[1] := 3; WriteLn(k); k := LongInt(w); WriteLn(k); LongInt(w) := LongInt(w) + 1; WriteLn(w[0]); end.
