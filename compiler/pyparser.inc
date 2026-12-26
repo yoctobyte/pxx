@@ -5215,10 +5215,29 @@ function PyClassTruthyDunder(ci, operand: Integer): Integer;
   separate fixes (string, container, object — see
   project_nilpy_truthiness_keyed_on_handle_family). Anything added here reaches
   both. }
-var lenNode, zeroNode, node: Integer;
+var lenNode, zeroNode, node, c: Integer; dyn: Boolean;
 begin
   PyClassTruthyDunder := -1;
   if ci < 0 then Exit;
+  { A subclass of list or dict is false when empty, and a class derived from ci
+    may have a __bool__ or a __len__ of its own: the object is asked. }
+  dyn := False;
+  if FindUMeth(ci, '__bool__') < 0 then
+  begin
+    dyn := (FindUMeth(ci, '__len__') < 0) and
+           (IsSubclassOf(ci, FindUClass('TPyList')) or IsSubclassOf(ci, FindUClass('TPyDict')) or
+            IsSubclassOf(ci, FindUClass('TPyBytes')));
+    if not dyn then
+      for c := 0 to UClsCount - 1 do
+        if not dyn and (c <> ci) and (UClsParent[c] >= 0) and not UClsIsRecord[c] then
+          if IsSubclassOf(c, ci) then
+            dyn := (FindUMeth(c, '__bool__') >= 0) or (FindUMeth(ci, '__len__') < 0) and (FindUMeth(c, '__len__') >= 0);
+  end;
+  if dyn then
+  begin
+    PyClassTruthyDunder := PyMakeTruthy(PyForceVariant(operand));
+    Exit;
+  end;
   if FindUMeth(ci, '__bool__') >= 0 then
   begin
     { __bool__ already yields a Boolean; use the call as the condition. }

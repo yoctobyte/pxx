@@ -1,0 +1,71 @@
+# dijkstra, topological sort, components; an immutable money class
+import heapq, math, collections, itertools, random
+class Graph:
+    def __init__(self, edges=(), directed=False):
+        self.adj = collections.defaultdict(dict); self.directed = directed
+        for u, v, *w in edges: self.connect(u, v, *w)
+    def connect(self, u, v, w=1, /):
+        self.adj[u][v] = w
+        if not self.directed: self.adj[v][u] = w
+        else: self.adj[v]
+        return self
+    def dijkstra(self, s):
+        dist, prev, q = {s: 0}, {}, [(0, s)]
+        while q:
+            d, u = heapq.heappop(q)
+            if d > dist.get(u, math.inf): continue
+            for v, w in self.adj[u].items():
+                if (nd := d + w) < dist.get(v, math.inf): dist[v] = nd; prev[v] = u; heapq.heappush(q, (nd, v))
+        return dist, prev
+    def path(self, a, b):
+        _, prev = self.dijkstra(a); p = [b]
+        while p[-1] != a: p.append(prev[p[-1]])
+        return p[::-1]
+    def topo(self):
+        seen, out = {}, []
+        def visit(n):
+            match seen.get(n):
+                case 1: raise ValueError(f"cycle at {n}")
+                case 2: return
+            seen[n] = 1
+            for m in sorted(self.adj[n]): visit(m)
+            seen[n] = 2; out.insert(0, n)
+        for n in sorted(self.adj): visit(n)
+        return out
+    def components(self):
+        left = set(self.adj)
+        while left:
+            stack, comp = [min(left)], set()
+            while stack:
+                if (n := stack.pop()) in comp: continue
+                comp.add(n); stack += self.adj[n].keys() - comp
+            left -= comp; yield sorted(comp)
+g = Graph([("a", "b", 7), ("a", "c", 3), ("c", "b", 1), ("b", "d", 2), ("x", "y")])
+print(g.dijkstra("a")[0], g.path("a", "d"), list(g.components()))
+print(Graph([("shirt", "tie"), ("tie", "jacket"), ("pants", "jacket")], directed=True).topo())
+try: Graph([(1, 2), (2, 1)], True).topo()
+except ValueError as e: print(e)
+class Money:
+    __slots__ = "cents", "cur"
+    rates = {"EUR": 1.0, "USD": 1.1}
+    def __init__(self, amt, cur="EUR"): object.__setattr__(self, "cents", round(amt * 100)); object.__setattr__(self, "cur", cur)
+    def __setattr__(self, k, v): raise AttributeError(f"{type(self).__name__} is immutable")
+    def to(self, cur): return Money(self.cents / 100 / self.rates[self.cur] * self.rates[cur], cur)
+    def __add__(self, o):
+        if o == 0: return self
+        if not isinstance(o, Money): return NotImplemented
+        return Money((self.cents + o.to(self.cur).cents) / 100, self.cur)
+    __radd__ = __add__
+    def __eq__(self, o): return isinstance(o, Money) and self.cents == o.to(self.cur).cents
+    def __hash__(self): return hash(self.to("EUR").cents)
+    def __str__(self): return f"{self.cents / 100:,.2f} {self.cur}"
+    def __repr__(self): return "Money(%r, %r)" % (self.cents / 100, self.cur)
+    def __bool__(self): return self.cents != 0
+    def __divmod__(self, n): q, r = divmod(self.cents, n); return Money(q / 100, self.cur), Money(r / 100, self.cur)
+    def __iter__(self): yield self.cents; yield self.cur
+m = Money(1234.5); print(m, repr(m.to("USD")), sum([m, Money(1), Money(2.2, "USD")]), m == m.to("USD").to("EUR"), divmod(m, 7), [*m], bool(Money(0)), {m: 1}[Money(1234.5)])
+try: m.cents = 3
+except AttributeError as e: print(e)
+try: m + "x"
+except TypeError as e: print(e)
+

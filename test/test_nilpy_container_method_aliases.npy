@@ -1,0 +1,43 @@
+# push = list.append in a subclass; starred targets of a one-line for
+for u, v, *w in [(1, 2), (1, 2, 3)]: print(u, v, w)
+
+for u, v, *w in [(1, 2), (1, 2, 3)]:
+    print(u, v, w)
+
+def f(e):
+    for u, *w in e: print(u, w)
+f([(1, 2), (1, 2, 3)])
+
+def f(e):
+    for u, *w in e:
+        print(u, w)
+f([(1, 2), (1, 2, 3)])
+
+print([w for u, *w in [(1, 2), (1, 2, 3)]], [(u, z) for u, *_, z in [(1, 2, 3, 4)]])
+
+class S(list): push = list.append
+s = S(); s.push(3); print(s)
+
+class S(list):
+    push = list.append
+    peek = list.__getitem__
+    n = list.__len__
+s = S([1]); s.push(3); print(s, s.peek(0), s.n())
+
+class D(dict):
+    has = dict.__contains__
+    put = dict.__setitem__
+    fetch = dict.get
+d = D(); d.put("a", 1); print(d.has("a"), d.fetch("b", 5), d)
+
+class A:
+    def go(self, x): return x + 1
+class B(A):
+    run = A.go
+print(B().run(2))
+
+class T(str):
+    up = str.upper
+    def __getattr__(self, k): return k
+print(T("ab").up(), T("x").zz)
+

@@ -1,0 +1,6 @@
+{'a': 0, 'b': 4, 'c': 3, 'd': 6} ['a', 'c', 'b', 'd'] [['a', 'b', 'c', 'd'], ['x', 'y']]
+['shirt', 'tie', 'pants', 'jacket']
+cycle at 1
+1,234.50 EUR Money(1357.95, 'USD') 1,237.50 EUR True (Money(176.35, 'EUR'), Money(0.05, 'EUR')) [123450, 'EUR'] False 1
+Money is immutable
+unsupported operand type(s) for +: 'Money' and 'str'

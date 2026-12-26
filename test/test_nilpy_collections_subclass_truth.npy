@@ -1,0 +1,32 @@
+# Counter, deque, UserList as bases by their module's name
+import collections
+class O(collections.OrderedDict):
+    def b(self): return 1 if self else 0
+class Q(collections.deque):
+    def b(self): return self[0] if self else None
+class C(collections.Counter):
+    def b(self): return 1 if self else 0
+class UL(collections.UserList):
+    def b(self): return 1 if self else 0
+print(O().b(), Q().b(), C().b(), UL().b())
+
+import collections
+class C(collections.Counter):
+    def b(self): return 1 if self else 0
+print(C().b(), C("aab").b(), C("aab")["a"])
+
+import collections
+class UL(collections.UserList):
+    def b(self): return 1 if self else 0
+print(UL().b(), UL([1]).b())
+
+import collections
+from collections import Counter
+class C(collections.Counter):
+    def __init__(self, *a, name="c", **k): super().__init__(*a, **k); self.name = name
+    def top(self): return self.most_common(1)[0][0]
+class D(Counter):
+    def __init__(self, it=()): super().__init__(it)
+    def __missing__(self, k): return -1
+c = C("aab", name="z"); c.update("bbb"); print(c.top(), c.name, c["q"], C(a=1), len(C()), D("xx")["x"], C([1, 1]) + C([1]))
+

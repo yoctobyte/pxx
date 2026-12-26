@@ -1,0 +1,65 @@
+# a JSON reader and a small Forth
+import re, collections
+Tok = collections.namedtuple("Tok", "k v pos", defaults=(0,))
+class JSONish:
+    RX = re.compile(r'\s*(?:([{}\[\]:,])|"((?:[^"\\]|\\.)*)"|(-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?)|(true|false|null))')
+    def __init__(self, s): self.toks = self.lex(s); self.t = next(self.toks)
+    def lex(self, s):
+        i = 0
+        while s[i:].strip():
+            if not (m := self.RX.match(s, i)): raise ValueError(f"at {i}: {s[i:i+5]!r}")
+            i = m.end(); p, q, n, w = m.groups()
+            yield Tok("p", p, m.start()) if p else Tok("s", re.sub(r"\\(.)", lambda e: {"n": "\n", "t": "\t"}.get(e[1], e[1]), q)) if q is not None else Tok("n", float(n) if any(c in n for c in ".eE") else int(n)) if n else Tok("w", {"true": True, "false": False}.get(w))
+        while True: yield Tok("end", None)
+    def eat(self, v=None):
+        t = self.t
+        if v and t.v != v: raise ValueError(f"expected {v}, got {t}")
+        self.t = next(self.toks); return t
+    def value(self):
+        t = self.eat()
+        if t.k != "p": return t.v
+        if t.v == "[":
+            out = []
+            while self.t.v != "]":
+                out.append(self.value())
+                if self.t.v == ",": self.eat()
+            self.eat("]"); return out
+        if t.v == "{":
+            d = {}
+            while self.t.v != "}":
+                k = self.eat().v; self.eat(":"); d[k] = self.value()
+                if self.t.v == ",": self.eat()
+            self.eat("}"); return d
+        raise ValueError(f"unexpected {t}")
+print(JSONish('{"a": [1, -2.5, 1e3, true, null, "x\\n\\"y"], "b": {"c": {}}, "": []}').value())
+for bad in ('{"a" 1}', '[1, @]', ']'):
+    try: print(JSONish(bad).value())
+    except ValueError as e: print(e)
+import io, sys, contextlib, traceback, logging
+class Stack(list):
+    push = list.append
+    @property
+    def top(self): return self[-1] if self else None
+class Forth:
+    def __init__(self, out=None): self.s, self.out = Stack(), out or sys.stdout; self.words = {"+": self.bin(lambda a, b: a + b), "*": self.bin(lambda a, b: a * b), "dup": lambda: self.s.push(self.s.top), ".": lambda: print(self.s.pop(), end=" ", file=self.out), "swap": self.swap}
+    def bin(self, f):
+        def go(): b = self.s.pop(); self.s.push(f(self.s.pop(), b))
+        return go
+    def swap(self): self.s[-1], self.s[-2] = self.s[-2], self.s[-1]
+    def run(self, src):
+        it = iter(src.split())
+        for w in it:
+            if w == ":":
+                name = next(it); body = " ".join(iter(lambda: next(it), ";")); self.words[name] = lambda body=body: self.run(body)
+            elif w in self.words: self.words[w]()
+            else:
+                try: self.s.push(int(w))
+                except ValueError: raise NameError(f"unknown word {w!r}") from None
+        return self
+buf = io.StringIO(); f = Forth(buf); f.run(": sq dup * ; : cube dup sq * ; 3 cube . 2 5 swap . . 7 sq sq ."); print(buf.getvalue(), f.s, f.s.top)
+for s in ("foo", "+"):
+    try: Forth(buf).run(s)
+    except (NameError, IndexError) as e: print(type(e).__name__, e)
+with contextlib.redirect_stdout(io.StringIO()) as o: Forth().run("1 2 + .")
+print(repr(o.getvalue()))
+

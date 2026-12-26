@@ -1,0 +1,48 @@
+# an empty instance of a list or dict subclass is false; a subclass's __bool__ and __len__ count
+class Stack(list):
+    def a(self): return self[-1] if self else None
+    def b(self):
+        if self: return 1
+        return 0
+    def c(self): return bool(self), not self
+    def d(self): return self and 1, self or 2
+    @property
+    def e(self): return 5 if self else 6
+s = Stack(); print(s.b(), s.c(), s.d(), s.e, 1 if s else 0); print(s.a())
+
+class D(dict):
+    def b(self): return 1 if self else 0
+    def c(self): return self["a"] if self else None
+class E(set):
+    def b(self): return 1 if self else 0
+class T(tuple):
+    def b(self): return 1 if self else 0
+class Q(str):
+    def b(self): return 1 if self else 0
+print(D().b(), D().c(), E().b(), T().b(), Q().b(), D(a=1).b())
+
+class Base:
+    def t(self): return "yes" if self else "no"
+    def n(self): return not self
+class L(Base):
+    def __len__(self): return 0
+class B(Base):
+    def __bool__(self): return False
+class N(Base):
+    def __len__(self): return 3
+class NB(N):
+    def __bool__(self): return False
+print([(x.t(), x.n()) for x in (Base(), L(), B(), N(), NB())])
+def f(b: Base): return 1 if b else 0
+def g(b: N): return 1 if b else 0
+print(f(L()), f(Base()), g(N()), g(NB()), f(None))
+x: Base = None
+print(bool(x), f(x))
+
+import collections
+class O(collections.OrderedDict):
+    def b(self): return 1 if self else 0
+class Q(collections.deque):
+    def b(self): return self[0] if self else None
+print(O().b(), Q().b())
+

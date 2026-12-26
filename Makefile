@@ -6370,6 +6370,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_json_and_forth.npy $(TESTTMP)/test_nilpy_b84_39_1_26
+	$(TESTTMP)/test_nilpy_b84_39_1_26 | diff -u test/test_nilpy_program_json_and_forth.expected -
+	./$(COMPILER) test/test_nilpy_program_graph_and_money.npy $(TESTTMP)/test_nilpy_b84_38_1_26
+	$(TESTTMP)/test_nilpy_b84_38_1_26 | diff -u test/test_nilpy_program_graph_and_money.expected -
+	./$(COMPILER) test/test_nilpy_container_method_aliases.npy $(TESTTMP)/test_nilpy_b84_37_1_26
+	$(TESTTMP)/test_nilpy_b84_37_1_26 | diff -u test/test_nilpy_container_method_aliases.expected -
+	./$(COMPILER) test/test_nilpy_collections_subclass_truth.npy $(TESTTMP)/test_nilpy_b84_36_1_26
+	$(TESTTMP)/test_nilpy_b84_36_1_26 | diff -u test/test_nilpy_collections_subclass_truth.expected -
+	./$(COMPILER) test/test_nilpy_truth_of_subclasses.npy $(TESTTMP)/test_nilpy_b84_35_1_26
+	$(TESTTMP)/test_nilpy_b84_35_1_26 | diff -u test/test_nilpy_truth_of_subclasses.expected -
 	./$(COMPILER) test/test_nilpy_program_observable_and_avl.npy $(TESTTMP)/test_nilpy_b84_34_1_26
 	$(TESTTMP)/test_nilpy_b84_34_1_26 | diff -u test/test_nilpy_program_observable_and_avl.expected -
 	./$(COMPILER) test/test_nilpy_program_json_dataclasses.npy $(TESTTMP)/test_nilpy_b84_33_1_26

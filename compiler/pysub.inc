@@ -553,6 +553,13 @@ begin
   end;
 end;
 
+{ what makes a base's value: Counter by its pylib name, for a file with only
+  `import collections` }
+function PySubBaseFn(const base: AnsiString): AnsiString;
+begin
+  if base = 'Counter' then Result := 'pycounter_new' else Result := base;
+end;
+
 { `pysub_take(self, base(ARGS))` for the tokens [k .. the ')' of p]; a base that
   is no builtin gets `super().__init__(ARGS)`. }
 procedure PySubPutInit(k, p, first: Integer; const base: AnsiString; builtin: Boolean; line: Integer);
@@ -566,7 +573,8 @@ begin
     PyTbAdd(b, tkLParen, '', line);
     PyTbAdd(b, tkIdent, 'self', line);
     PyTbAdd(b, tkComma, '', line);
-    PyTbAdd(b, tkIdent, base, line);
+    if PySubTop(first, c, tkAssign, '') < 0 then PyTbAdd(b, tkIdent, PySubBaseFn(base), line)
+    else PyTbAdd(b, tkIdent, base, line);
   end
   else
   begin
@@ -700,9 +708,23 @@ begin
       begin
         pars := 'self, k, v=None'; args := 'self, k, v';
       end
-      else if (nm = '__len__') or (nm = 'keys') or (nm = 'values') or (nm = 'items') then
+      else if (nm = '__len__') or (nm = 'keys') or (nm = 'values') or (nm = 'items') or (nm = 'clear') or
+              (nm = 'reverse') then
       begin
         pars := 'self'; args := pars;
+      end
+      else if (nm = 'append') or (nm = 'extend') or (nm = 'remove') or (nm = 'count') or (nm = 'add') or
+              (nm = 'discard') then
+      begin
+        pars := 'self, k'; args := pars;
+      end
+      else if nm = 'insert' then
+      begin
+        pars := 'self, k, v'; args := pars;
+      end
+      else if (nm = 'pop') and (base = 'list') then
+      begin
+        pars := 'self, k=-1'; args := 'self, k';
       end
       else Continue;
       if PyNcIs(k, '__getattr__') and (nm = 'get') then
@@ -891,9 +913,9 @@ begin
                          '    pysub_take(self, deque(items, maxlen))' + #10, line, b)
           else if PySubIsCollBase(base) then
             PySubSnippet('def __init__(self, items=(), **kw):' + #10 +
-                         '    pysub_take(self, ' + base + '(items))' + #10 +
+                         '    pysub_take(self, ' + PySubBaseFn(base) + '(items))' + #10 +
                          '    if kw:' + #10 +
-                         '        pysub_more(self, ' + base + '(kw))' + #10, line, b)
+                         '        pysub_more(self, ' + PySubBaseFn(base) + '(kw))' + #10, line, b)
           else if base = 'dict' then
             PySubSnippet('def __init__(self, items=(), **kw):' + #10 +
                          '    pysub_take(self, dict(items))' + #10 +
@@ -9306,6 +9328,19 @@ begin
     end;
     if isFor and (star and (Tokens[j].Kind <> tkLParen) or star and (PySubClose(j) < z - 1) or (Tokens[z - 1].Kind = tkComma)) then
     begin
+      { `for a, *b in v: f(b)` in a def: the suite becomes a block }
+      at := PySubTop(z, TokCount - 1, tkColon, '');
+      if (at > 0) and (Tokens[at + 1].Kind <> tkNewline) then
+      begin
+        q := PySubLineEnd(at);
+        PyTbInit(b);
+        PyTbAdd(b, tkDedent, '', Tokens[at].Line);
+        PyTbInsert(q + 1, b);
+        PyTbInit(b);
+        PyTbAdd(b, tkNewline, '', Tokens[at].Line);
+        PyTbAdd(b, tkIndent, '', Tokens[at].Line);
+        PyTbInsert(at + 1, b);
+      end;
       PyTbInit(b);
       PyTbAdd(b, tkRParen, '', Tokens[j].Line);
       PyTbInsert(z, b);

@@ -1,0 +1,8 @@
+{'a': [1, -2.5, 1000.0, True, None, 'x\n"y'], 'b': {'c': {}}, '': []}
+expected :, got Tok(k='n', v=1, pos=0)
+at 3: ' @]'
+unexpected Tok(k='p', v=']', pos=0)
+27 2 5 2401  [] None
+NameError unknown word 'foo'
+IndexError pop from empty list
+'3 '
