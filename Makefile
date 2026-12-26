@@ -26422,7 +26422,7 @@ test-core: $(COMPILER)
 	tools/expect_same.sh c_cargd26_rc "$$($(TESTTMP)/c_cargd26_rc)" "$$($(TESTTMP)/c_cargd26_gcc)"
 	./$(COMPILER) --emit-obj test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26.o > /dev/null
 	$(COMPILER) --emit-obj -O2 test/c_return_external_int_call.c $(TESTTMP)/c_reic.o > /dev/null
-	tools/expect_same.sh c_return_external_int_call "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_reic.o | awk '/^[0-9a-f]+ <[fk]>:$$/ {fn=$$2} /^$$/ {fn=""} fn != "" && /movslq %eax,%rax/ {print fn}' | tr '\n' ' ')" "<k>: "
+	tools/expect_same.sh c_return_external_int_call "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_reic.o | awk '/^[0-9a-f]+ <[fks]>:$$/ {fn=$$2} /^$$/ {fn=""} fn != "" && /movslq %eax,%rax|cltq/ {print fn, $$2}' | tr '\n' ' ')" "<f>: cltq <k>: movslq "
 	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "call movsbq movzbq movswq movzwq movslq mov call "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),

@@ -13827,7 +13827,10 @@ begin
               EmitAsmX64(['movq rax, xmm0']);
             end
             else if ProcExternal[procIdx] and TypeSigned(Procs[procIdx].RetType) and
-                    (TypeSlotSize(Procs[procIdx].RetType) = 4) then
+                    (TypeSlotSize(Procs[procIdx].RetType) = 4) and
+                    { a statement call (IRIVal = 1) is emitted for effect only:
+                      nothing reads its rax, so no extension }
+                    (IRIVal[node] <> 1) then
             begin
               { SysV: a 32-bit `int` return only defines EAX; the upper 32 bits of
                 RAX are undefined. The value model treats results as full 64-bit,
