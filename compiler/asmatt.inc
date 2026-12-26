@@ -63,6 +63,7 @@ var
   AttFixPos, AttFixEnd, AttFixNum, AttFixOrd : array[0..ATT_MAX_LABELS-1] of Integer;
   AttFixFwd : array[0..ATT_MAX_LABELS-1] of Boolean;
   AttPendLblNum : Integer;     { label of the AOP_RIPLBL operand being encoded }
+  AttPendRipDisp : Int64;      { the disp32 of a `disp(%rip)` operand: AttPendLblNum = -1 }
   AttPendLblFwd : Boolean;
   { The GNU as frontend (gasfront.inc) reads instructions through this same
     reader, with three liberties an inline-asm template never needs: a bare
@@ -728,10 +729,40 @@ end;
   plausible. }
 procedure AttParseMemory(slot: Integer; disp: Int64; sawDisp: Boolean);
 var num, size, idxNum, idxSize, addrSize: Integer; scale: Int64; addr32: Boolean;
+    rp: Integer;
 begin
   { AttPos is on '(' }
   Inc(AttPos);
   AttSkipSpace;
+  { `disp(%rip)` with a number: [rip+disp32], disp counted from the end of
+    the instruction as gas reads it. Linux's _THIS_IP_ is
+    `lea 0(%%rip), %0`. The label form's AOP_RIPLBL, with no label
+    (AttPendLblNum = -1) and the displacement written straight in. }
+  rp := AttPos;
+  if (rp <= Length(AttSrc)) and (AttSrc[rp] = '%') then
+  begin
+    Inc(rp);
+    if AttExtended and (rp <= Length(AttSrc)) and (AttSrc[rp] = '%') then Inc(rp);
+    if (rp + 2 <= Length(AttSrc)) and CaseEqual(Copy(AttSrc, rp, 3), 'rip') and
+       ((rp + 3 > Length(AttSrc)) or not (AttSrc[rp + 3] in ['a'..'z', 'A'..'Z', '0'..'9', '_'])) then
+    begin
+      if (TargetArch <> TARGET_X86_64) or (AttGasMode and AttGasCode32) then
+        Error('C: inline asm template addresses memory rip-relative, which 32-bit code has no rip for');
+      if (disp < -2147483648) or (disp > 2147483647) then
+        Error('C: inline asm template: a rip-relative displacement must fit 32 bits');
+      AttPos := rp + 3;
+      AttSkipSpace;
+      if AttPeek <> ')' then Error('C: inline asm template expected ) after %rip');
+      Inc(AttPos);
+      AttPendLblNum := -1;
+      AttPendLblFwd := False;
+      AttPendRipDisp := disp;
+      AsmOpKind[slot] := AOP_RIPLBL;
+      AsmOpVal[slot] := 0;
+      AsmOpSize[slot] := 0;
+      Exit;
+    end;
+  end;
   { An address register is as wide as an address: 8 on x86-64, 4 on i386 --
     and 4 under the GNU as frontend's `.code32`, where the register's NUMBER
     encodes exactly as the 64-bit one with no 0x67 prefix. }
@@ -1474,6 +1505,16 @@ begin
       if AsmGlobFix[k].AsmOff >= AttInstrStart then AsmGlobFix[k].Abs32 := True;
   end;
   if AsmRipFixPos < 0 then Exit;
+  if AttPendLblNum = -1 then
+  begin
+    { `disp(%rip)`: no label, the displacement is the number written }
+    AsmBytes[AsmRipFixPos]     := Byte(AttPendRipDisp and $FF);
+    AsmBytes[AsmRipFixPos + 1] := Byte((AttPendRipDisp shr 8) and $FF);
+    AsmBytes[AsmRipFixPos + 2] := Byte((AttPendRipDisp shr 16) and $FF);
+    AsmBytes[AsmRipFixPos + 3] := Byte((AttPendRipDisp shr 24) and $FF);
+    AsmRipFixPos := -1;
+    Exit;
+  end;
   if AttFixCount >= ATT_MAX_LABELS then
     Error('C: inline asm template has more than ' + AIntToStr(ATT_MAX_LABELS)
           + ' label references');

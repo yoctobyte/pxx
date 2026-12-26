@@ -21408,6 +21408,9 @@ test-core: $(COMPILER)
 	  echo 'c_asm_immediate_not_constant_fail: FAIL - compiled; an "i" operand that is a parameter must be refused'; exit 1; fi; \
 	  grep -q 'must be an integer constant expression' $(TESTTMP)/c_aincf.log \
 	  || { echo 'c_asm_immediate_not_constant_fail: FAIL - refused, but not by name'; exit 1; }
+	@./$(COMPILER) -O2 test/c_asm_rip_relative_displacement.c $(TESTTMP)/c_arrd > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_arrd_gcc test/c_asm_rip_relative_displacement.c && \
+	  tools/expect_same.sh c_asm_rip_relative_displacement "$$($(TESTTMP)/c_arrd)" "$$($(TESTTMP)/c_arrd_gcc)"
 	@./$(COMPILER) test/c_packed_enum_size.c $(TESTTMP)/c_pes > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_pes_gcc test/c_packed_enum_size.c && \
 	  tools/expect_same.sh c_packed_enum_size "$$($(TESTTMP)/c_pes)" "$$($(TESTTMP)/c_pes_gcc)"
