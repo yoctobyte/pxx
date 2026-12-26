@@ -72,4 +72,4 @@ and `while x in (f(), g())`) to prove those are still folded and still see fresh
 values. Diff against CPython with `tools/pydiff.py`.
 
 ## Log
-- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit c57cbce0fa.
