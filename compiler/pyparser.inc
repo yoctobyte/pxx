@@ -1034,6 +1034,8 @@ begin
   if tail < 0 then PyHoistHead := -1 else ASTRight[tail] := -1;
 end;
 
+const
+  PY_ORD_MAX = 256;
 type TPyFoldStmts = array of Integer;
 procedure PyOrdPlaceAll(var items: TPyFoldStmts; n, node: Integer); forward;
 
@@ -1154,8 +1156,6 @@ end;
   It runs at the flush, not where the literal is parsed, because the parser asks
   many questions of an operand (is it a plain name, of which class) that a comma
   chain would answer differently. By now they are all answered. }
-const
-  PY_ORD_MAX = 256;
 var
   PyOrdItem: array[0..PY_ORD_MAX - 1] of Integer;   { the hoisted statements; -1 = moved }
   PyOrdCur: Integer;                                { the one being walked }
@@ -8206,6 +8206,19 @@ function PyInferArmType(startIdx, endIdx: Integer): TTypeKind;
   `return v if c else v / 2` made a float of an int. }
 var ci: Integer;
 begin
+  { a class itself, not one of its objects: `return R if c else x` handed out
+    the bare address }
+  if (endIdx = startIdx + 1) and (Tokens[startIdx].Kind = tkIdent) then
+  begin
+    ci := FindUClass(GetTokenStr(startIdx));
+    if ci >= 0 then
+      if GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]) = GetTokenStr(startIdx) then
+      begin
+        PyInferLastCi := -1;
+        Result := tyVariant;
+        Exit;
+      end;
+  end;
   Result := PyInferExprType(startIdx, endIdx);
   if Result <> tyUnknown then Exit;
   ci := PyInferLastCi;

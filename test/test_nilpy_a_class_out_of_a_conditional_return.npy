@@ -1,0 +1,33 @@
+class R:
+    def __init__(self, a, b=2): self.v = [a, b]
+class Q(R): pass
+class N: pass
+_f = None
+_n = 5
+_s = "s"
+_l = [1]
+k = 1
+def g1(): return R if _f is None else _f
+def g2(z): return R if z else Q
+def g3(z): return _n if z else N
+def g4(z): return _s if z else N
+def g5(): return _f or R
+def g6(z): return z and R
+def g7(z):
+    x = R if z else _f
+    return x
+def g8(z): return (R if z else _l)
+def g9(z): return R if z == 1 else Q if z == 2 else N
+def g10(z, *a):
+    make = g2(z)
+    return make(*a).v
+def a1(z): return _s if z else _n
+def a2(z): return _f if z else _l
+def a3(z): return _l or _s if z else _f or _s
+class C:
+    def pick(self, z): return Q if z else self
+    def cls(self): return _f or type(self)
+print(g1()(1).v, g2(1)(1).v, g2(0)(3, 4).v, type(g2(0)(1)).__name__)
+print(g3(1), g3(0), g4(1), g4(0), g5()(7).v, g6(0), g6(1), g7(1)(1).v, g7(0), g8(1), g8(0))
+print([c.__name__ for c in (g9(1), g9(2), g9(3))], g10(1, 5), a1(1), a1(0), a2(1), a2(0), a3(1), a3(0))
+c = C(); print(c.pick(1)(8).v, c.pick(0) is c, c.cls() is C)

@@ -1,0 +1,4 @@
+[1, 2] [1, 2] [3, 4] Q
+5 <class '__main__.N'> s <class '__main__.N'> [7, 2] 0 <class '__main__.R'> [1, 2] None <class '__main__.R'> [1]
+['R', 'Q', 'N'] [5, 2] s 5 None [1] [1] s
+[8, 2] True True

@@ -7665,6 +7665,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n88_8 | diff -u test/test_nilpy_ctypes_class_fields.expected -
 	./$(COMPILER) test/test_nilpy_urllib_error_fields.npy $(TESTTMP)/test_nilpy_n88_9
 	$(TESTTMP)/test_nilpy_n88_9 | diff -u test/test_nilpy_urllib_error_fields.expected -
+	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
+	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
