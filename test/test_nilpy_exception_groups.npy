@@ -1,0 +1,103 @@
+# ExceptionGroup and except*
+try: raise ExceptionGroup("g", [ValueError("v"), TypeError("t")])
+except* ValueError as eg: print(repr(eg), eg.exceptions)
+except* TypeError as eg: print(len(eg.exceptions), eg)
+
+def t_1(f_1, *a):
+    try: f_1(*a)
+    except BaseException as e: print("->", repr(e), "|", e)
+def f_1(e):
+    try:
+        raise e
+    except* (KeyError, OSError) as eg:
+        print("k", eg.message, [type(x).__name__ for x in eg.exceptions])
+    except* ValueError:
+        print("v")
+    else: print("else")
+    finally: print("fin")
+t_1(f_1, ValueError(1))
+t_1(f_1, TypeError("t_1"))
+t_1(f_1, ExceptionGroup("a", [KeyError(1), ExceptionGroup("in", [ValueError(2), TypeError(3)]), OSError(5)]))
+t_1(f_1, ExceptionGroup("only", [KeyError(1)]))
+def g_1(e, how):
+    try: raise e
+    except* ValueError as eg:
+        if how == 0: raise
+        if how == 1: raise RuntimeError("new")
+        if how == 2: raise RuntimeError("new") from eg
+    except* KeyError: pass
+for h in range(3):
+    t_1(g_1, ExceptionGroup("G", [ValueError(1), KeyError(2), TypeError(3)]), h)
+    t_1(g_1, ValueError(9), h)
+
+g_2 = ExceptionGroup("top", [ValueError(1), ExceptionGroup("sub", [KeyError("a"), ValueError(2)]), OSError(3)])
+print(g_2, repr(g_2), g_2.message, len(g_2.exceptions), g_2.args[0])
+print(g_2.split(ValueError)); print(g_2.subgroup(lambda e: isinstance(e, KeyError))); print(g_2.subgroup(ZeroDivisionError))
+print(repr(BaseExceptionGroup("b", [ValueError()])), repr(BaseExceptionGroup("b", [KeyboardInterrupt()])))
+for bad in (lambda: ExceptionGroup("m_2", []), lambda: ExceptionGroup(1, [ValueError()]), lambda: ExceptionGroup("m_2", [1]), lambda: ExceptionGroup("m_2", [KeyboardInterrupt()])):
+    try: bad()
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+class MyG_2(ExceptionGroup):
+    def derive(self, excs): return MyG_2(self.message, excs)
+m_2 = MyG_2("mine", [ValueError(1), TypeError(2)]); a, b = m_2.split(TypeError); print(repr(a), repr(b), isinstance(a, Exception))
+try: raise g_2
+except ExceptionGroup as e: print("caught", e is g_2)
+
+def run_3(tasks):
+    errs = []
+    for k in tasks:
+        try: k()
+        except Exception as e: errs.append(e)
+    if errs: raise ExceptionGroup("tasks failed", errs)
+def bad_3(n): raise [ValueError, KeyError, OSError][n % 3](n)
+try:
+    try: run_3([lambda i=i: bad_3(i) for i in range(5)])
+    except* OSError as e: print("os", len(e.exceptions))
+except* ValueError as e:
+    for x in e.exceptions: print("val", x.args)
+except* KeyError as e:
+    print("key", *[x.args[0] for x in e.exceptions])
+print("ok")
+
+def nest_4(e):
+    out = []
+    for k in range(2):
+        try:
+            try: raise e
+            except* ValueError as eg:
+                try: raise KeyError("inner")
+                except KeyError: out.append("inner ok"); 
+                def h():
+                    try: raise OSError("d")
+                    except OSError: raise
+                try: h()
+                except OSError as x: out.append(str(x))
+                if k: raise
+                out.append(len(eg.exceptions))
+        except ExceptionGroup as g:
+            out.append(("again", repr(g)))
+        except TypeError as t: out.append(("bare", t))
+    return out
+print(nest_4(ExceptionGroup("n", [ValueError(1), ValueError(2)])))
+print(nest_4(ExceptionGroup("n", [ValueError(1), TypeError(2)])))
+print(nest_4(TypeError("only")))
+class Task_4:
+    """what asyncio.TaskGroup does, without asyncio"""
+    def __init__(self): self.errs = []
+    def __enter__(self): return self
+    def run(self, f, *a):
+        try: return f(*a)
+        except Exception as e: self.errs.append(e)
+    def __exit__(self, t, v, tb):
+        if self.errs: raise BaseExceptionGroup("unhandled errors in a TaskGroup", self.errs)
+try:
+    with Task_4() as tg:
+        print(tg.run(int, "12"), tg.run(int, "zz"), tg.run(lambda: 1 / 0))
+except* ZeroDivisionError as e: print("div", e.exceptions[0])
+except* ValueError as e: print("val", e.exceptions[0], type(e).__name__)
+try:
+    try: raise ExceptionGroup("x", [ValueError(1)])
+    except* ExceptionGroup: pass
+except TypeError as e: print(e)
+
+

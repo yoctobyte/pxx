@@ -78,7 +78,7 @@ _none_
 | regression-test-sqlite-threads-aarch64-output-mismatch-untracked-since-08-29 | A | 55 | regression | ANSWERED 2026-08-31: it is a TIMEOUT, not an output mismatch. The first full sweep carrying frankS's runner fix (fc5762a2f) says so in as many words -- `FAIL aarch64 (TIMED OUT after 120s; TESTMGR_TIME_SCALE=1.00) \| partial output: []` at bebac33366f5, tier full, host seven. So the job never produced a wrong answer and there is no aarch64 miscompile to chase. CAUSE, confirmed by contrast: tools/run_sqlite_thread_test.sh applies TESTMGR_TIME_SCALE (line 63) but NOT TESTMGR_LOAD_SCALE, while all three sibling qemu runners compute their budget from BOTH (`t=20*s*l`). Time scale was 1.00 on seven, so the budget stayed at a hardcoded 120s while the full tier ran at high concurrency. Plexus needs 37s idle and 62s under a 12-way load, so 120s under seven's sweep concurrency is simply too tight. One-line fix, in Track T's tool -- handed to T, not applied here. UNBLOCKED 2026-08-31: T applied it (ea7cb2aa2) as t*s*l CAPPED AT 200s, because the naive sibling formula lands on exactly 240 = the qemu class OUTER timeout, which would pre-empt the inner one and discard the very diagnostic that identified this as a timeout. Budget is now 200s under a sweep, 120s serial, unchanged. STILL OPEN because a timeout says the budget was too small and never by how much: if the next full sweep on seven still times out, the message names the cap and the known lower bound becomes 200s. That is the datum for the next move (qemu outer up, or timeouts out of RUN_RETRY_CLASSES) and it needs seven, not plexus. | — |
 | task-e-decompose-a-lekkerzeilen-roofs-frame-so-two-perf-tickets-stop-guessing-at-their-own-prize | E | 45→95 | task | BLOCKED ON AN OWNER PAUSE WITH NO DATE, 2026-09-22 -- \"stop gui testing lekkerzeilen for a while please\". Not blocked on a seat and not on a quiet box; do not dispatch to this until the pause lifts. Both arms are already built and verified and the bucket split is banked in the body, so resuming is cheap. ORIGINAL TEXT FOLLOWS: TWO PERF TICKETS ARE INDEPENDENTLY HELD ON THIS ONE ABSENT NUMBER AND NEITHER KNEW IT UNTIL A COORDINATOR NOTICED (2026-09-22). perf-o-the-variant-hidden-dest-clear (frankh-c0, p35) has deliberately deferred its timing half because its only cost evidence is synthetic, seven days old and measured against a binary that no longer exists; perf-a-every-return-releases-every-managed-local (frank-subcoord, p70) has independently refused to attach its measured 56.8% per-slot win to a frame, citing the size umbrella's do-not-multiply warning. Both need the same thing: NilPy method dispatch as a SHARE OF A REAL FRAME. THE MEASUREMENT HAS A HARD PRECONDITION -- the box must be QUIET, and that is a requirement rather than a preference, because the contention is DIFFERENTIAL between the arms: lekkerzeilen-7a measured the same binary, scene and pin at 530ms quiet against 624ms while peer sessions were merely COMPILING, with the CPython arm moving 66% against pxx's 18%, so a ratio taken on a loaded box is unbounded and interleaving does not rescue it. THREE THINGS THE REPORT MUST CARRY OR IT IS NOT QUOTABLE: the scene taken FROM THE INVOCATION and never from the banner (bug-e-every-world-reports-meta-name-rijn means world/roofs and world/rijn both print `rijn`), the `worldindex` rather than a tile count, and whether the box was quiet. AND THE DENOMINATOR IS THE TRAP: a variant carrier is minted PER CALL SITE, not per call (measured at HEAD, PXXDBG=a.ir, two k.m(t) sites mint two distinct unnamed carriers), so a per-slot win multiplied by call frequency mixes a per-site population with a per-call cost -- which is the umbrella's own do-not-multiply error arriving through a different subsystem. THE TWO CONSUMERS DO NOT SHARE A POPULATION and this ticket claimed they did for an hour -- retracted in the body: 8e's ~98% is tyAnsiString syms in compiler.pas (variants 3 of 23,693, 0.01%), while a NilPy program is SXR_STR 53.5%, variants 27.5%, records 16.4%, so the composition is a property of the FRONTEND and the carriers are a quarter of a NilPy program's sites rather than a share of 8e's number. | — |
 
-## backlog (7)
+## backlog (8)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -89,6 +89,7 @@ _none_
 | feature-nodisx-iso-carries-only-the-tools-own-source | A | 40 | feature |  | — |
 | feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 | A | 55 | feature | The reason Nodisx needs gcc: build a Linux 6.18 kernel with the gcc 15.2 of the pxx ladder (pxx -> 4.7.4 -> 4.8.5 -> 14.3 -> 15.2), still with pxx's as, ld and ar. | — |
 | feature-nodisx-linux-gpu-drivers-built-by-pxx | A | 60 | feature |  | — |
+| feature-nodisx-linux-recipe | A | 55 | feature | Build the Nodisx PC kernel (6.18.70, x86_64_defconfig + pc.config, no modules, no initramfs) on the target with the ladder gcc, pxx's binutils part and nothing else: no flex, bison, bc or perl there. | — |
 
 ## backlog_new (2)
 
@@ -229,7 +230,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (33)
+## backlog-nilpy (32)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -246,7 +247,6 @@ _none_
 | bug-nilpy-except-tuple-binder-is-typed-by-the-first-arm-only | N | 20 | bug | `except (A, B) as e` binds ONE variable typed as the FIRST listed class, so when B is caught its object is read at A's field offsets. Harmless inside the Python tree (every arm descends from PyException) and a SILENT WRONG VALUE the moment a tuple crosses hierarchies — measured: `except (ValueError, su.Exception) as e` prints an EMPTY message once the two classes' layouts differ by one field. | — |
 | feature-a-declaration-phase | N | 60 | feature | A real declaration phase: all decls before any body is typed | — |
 | feature-n-del-of-a-class-attribute | N | 15 | feature | `del C.a` on a class is refused at compile time. | — |
-| feature-n-exception-groups-and-except-star | N | 25 | feature | ExceptionGroup is an undefined variable and except* is refused, both at compile time. | — |
 | feature-n-int-of-a-typed-float-beyond-int64-is-not-a-big-int | N | 25 | feature | `int(x)` of a typed float beyond 2^63 raises instead of giving a big int | — |
 | feature-n-nilpy-ast-typing-module-scope | N | 20 | feature | NilPy: type MODULE locals from the AST too | — |
 | feature-n-nilpy-has-no-reachable-path-to-the-sys-and-arg-intrinsics | N | 20 | feature | NilPy cannot reach sysopen/sysread/syswrite/argcount/argstr as INTRINSICS, and has not been able to for as long as anyone has measured. PyParseFactorCore held five case arms matching those as TOKENS, and every -Ord(tkXxx) construction site in pyparser.inc was inside them — so the arms were the only path, and the arms could not fire. Surfaced by deleting them (they went dead for good when 5f177b181 made the spellings soft keywords), which is the only reason this is visible at all: dead code was standing in for a missing capability. NOT a regression — nothing that used to work stopped. The open question is whether NilPy should have these at all, given a NilPy program can already declare and bind its own paramstr/paramcount (frankD measured exactly that), and Python's own idiom is sys.argv rather than a paramstr intrinsic. | — |
@@ -343,17 +343,19 @@ _none_
 | task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 | T | 40→55 | task | ONE COMMAND ON borg DECIDES A p55 TRACK-A TICKET, AND NO SEAT CAN REACH THE BOX. Run `test/c_crtl_wait.c` for riscv32 on borg under a **qemu-riscv32 10.2.1** invoked from a path (NOT installed system-wide, NOT a package change, NO sudo) and diff against borg's own gcc oracle, then report the verdict on `bug-a-wait4-does-not-write-rusage-on-riscv32`. WHY IT IS WORTH A TICKET RATHER THAN A MESSAGE: that row has only ever failed under qemu 8.2.2, which across the 1,082 of 2,971 tstate reports recording a toolchain is PERFECTLY COLLINEAR with both the host and gcc — every row is `gcc=13.3.0 qemu=8.2.2` (700, borg, RED) or `gcc=15.2.0 qemu=10.2.1` (382, seven, GREEN), no other pair exists. Three variables move together, so the archive has ZERO rows that could separate them and no amount of further sampling will make one. On borg, gcc and the host and the kernel hold still and **qemu moves alone**, which is why this single run breaks a three-way collinearity that 2,971 reports cannot. GREEN indicts the emulator and the A ticket is not a syscall bug; RED leaves gcc and an unnamed host difference standing together and the A ticket keeps its current shape. WHY NOBODY HAS DONE IT: all ten interactive sessions are tmux panes on plexus, which was retired 2026-09-11T20:19:53Z to borg, so there is NO interactive seat on borg — this is a borg-side operation by construction, which is what makes it T's and not A's. Do NOT satisfy this by installing or upgrading a package: that is sudo, therefore the owner's, and it is not what the question needs. frankb-8e already ran the plexus arm (GREEN, qemu 10.2.1, gcc 15.2.0) and it REPLICATES seven's cell rather than adding one, so it does not answer this. | — |
 | task-t-two-standalone-checks-are-written-and-unwired-price-them-together | T | 35 | task | `tools/lowering_passthrough_census.py` (frankA, `c1961bc63`) is written, controlled and deliberately NOT wired into `gate.sh` -- a new fleet-wide gate step is Track T's to price, not a passing agent's to add. It finds AST kinds whose value arm is a pass-through but which have no arm in `IRLowerAddress`, the shape that made `v := Variant(y)` segfault, where a consumer asking for an address silently gets contents. It runs standalone, exits 1, carries two branched-on controls, and wiring it is one line. Its sibling landed (`ef96b48f8`, the HEAD-side lib/rtl sweep) so this is the remaining half. RECOMMENDED SHAPE, and the one `ef96b48f8` used: arm off the MERGE-BASE with origin/master, so committed-but-unpushed counts, and sort failures against the pin rather than keeping an exclusion list. | — |
 
-## backlog-pascal (9)
+## backlog-pascal (11)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused | P | 40 | bug | FPC nadd.pas:1352 `{$if sizeof(bestrealrec) = sizeof(bestreal)}` (bestrealrec = TDoubleRec, from cpuinfo/floatrec) dies with `sizeof cannot size this type here: bestrealrec`. The obvious fix, asking the record table from the lexer, is wrong: tried 2026-12-05 and dropped. Needs a design choice. | — |
+| bug-p-range-checks-skip-named-pointers-and-array-fields | P | 25 | bug | under R+, p^ := v with p of a named pointer type to a subrange, and r.f[i] := v with a subrange element, are not checked | — |
 | compat-p-get-pc-addr-is-the-return-address-not-the-pc | P | 20 | compat | pxx's get_pc_addr returns the CURRENT FUNCTION'S return address (the same node as C's __builtin_return_address(0); feature-system-stack-frame-intrinsics). FPC 3.2.2 returns the PC at the call to get_pc_addr, a point inside the current function. In `function Where: Pointer; begin Where := get_pc_addr end;` called twice, FPC gives the same value both times and pxx two different ones. | — |
 | compat-pascal-consider-strict-fpc-free-keeps-the-variable | P | 8 | compat | x.Free nils the variable in pxx; FPC leaves it dangling and has FreeAndNil for that. The owner decided 2026-12-10 to keep pxx's behaviour, and asked for a ticket to CONSIDER whether a strict-FPC mode should cover deviations like this one. Not to build now. Measured: after x.Free with y := x, pxx prints Assigned(x)=FALSE, Assigned(y)=TRUE; FPC 3.2.2 prints TRUE TRUE. | — |
 | compat-pascal-the-strict-fpc-flag-family-is-incomplete | P | 15 | compat | RE-SCOPED 2026-09-05 (frankS) after measuring all three named gaps at e6aea92825d0 -- the umbrella WORKS and two of the three items are gone. --strict-fpc and --strict-visibility both refuse cross-UNIT private access where the default accepts, which is the positive control, and it must be CROSS-UNIT: FPC private is unit-scoped, so a same-file probe is accepted under every flag AND under FPC and cannot discriminate. Abs/Sqr WIDTHS is OUT OF SCOPE, not unimplemented -- SizeOf reporting 8 for a double-width intermediate is the operator working, per the settled rule; drop the item. Pointer difference did NOT reproduce: 16 bytes over four Integers, which is what FPC gives for typed pointers -- whoever wants it must name the spelling that diverges. WHAT IS LEFT is ONE item: TypeInfo name, established here only as non-nil and genuinely unmeasured. --strict-fpc/--strict-visibility were missing from --help and are listed now. | — |
 | feature-p-bitpacked-arrays | P | 25 | feature | bitpacked array[0..15] of Boolean: elements share bytes | — |
 | feature-p-procedural-types-that-are-nested | P | 25 | feature | type TF = function(x: Integer): Integer is nested; | — |
 | feature-p-tcomponent-publishes-name-and-tag | P | 20 | feature | GetPropInfo(TComponent, 'Tag') is nil: Name and Tag are public here, published in fpc | — |
+| feature-p-virtual-methods-missing-from-classes | P | 25 | feature | an override of TMemoryStream.Realloc, TComponent.DefineProperties or TCriticalSection.Acquire/Release is refused | — |
 | feature-pascal-corpus-passrc | P | 30 | feature | Pascal corpus: fcl-passrc — ENDGAME. Deep class hierarchy + resolver (60k src, 40k tests) | feature-pascal-corpus-fpcunit, feature-pascal-corpus-fpjson |
 | task-pascal-conformance-long-tail | P | 15 | task | FPC-conformance long tail: RTL gaps, runtime faults, small parser holes | — |
 
@@ -885,9 +887,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (6003)
+## done (6014)
 
-6003 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6014 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1067,6 +1069,7 @@ _none_
 - [p 55] [N] feature-n-register-the-class-shells-of-the-import-closure-before-parsing-any-body
 - [p 55] [N] feature-nilpy-lambda-compiled-closure
 - [p 55] [A] feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15
+- [p 55] [A] feature-nodisx-linux-recipe
 - [p 55] [T] feature-t-twatch-should-assert-its-repro-selector-resolves-to-the-one-job-it-is-filing
 - [p 55] [A] refactor-a-the-assignment-kind-funnel-needs-a-third-discriminator-not-a-third-special-case
 - [p 55] [T] regression-cascade-154d1aa3fba6-has-no-ticket-and-its-range-cannot-explain-its-jobs
@@ -1276,6 +1279,7 @@ _none_
 - [p 25] [A] bug-a-two-dozen-comments-describe-an-interface-value-as-a-16-byte-fat-pointer-and-it-is-one-pointer
 - [p 25] [N] bug-n-an-argument-object-dies-later-than-in-cpython
 - [p 25] [O] bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython [parked — re-claim, do not duplicate] [!! DO NOT CLAIM — the ticket says so; read it] [umbrella — a GOAL, not a unit of work; take something it blocks]
+- [p 25] [P] bug-p-range-checks-skip-named-pointers-and-array-fields
 - [p 25] [T] bug-t-the-c-conformance-corpus-is-absent-from-this-checkout-so-make-test-c-covers-less-than-its-name
 - [p 25] [A] chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload
 - [p 25] [A] chore-progress-flag-prose-only-track-decl
@@ -1286,7 +1290,6 @@ _none_
 - [p 25] [A] feature-a-o-the-refcount-lock-is-still-global-but-nobody-has-measured-that-it-costs
 - [p 25] [A] feature-a-the-pascal-reduced-build-must-be-able-to-seed-the-full-compiler
 - [p 25] [S] feature-esp-hardware-flash-validation
-- [p 25] [N] feature-n-exception-groups-and-except-star
 - [p 25] [N] feature-n-int-of-a-typed-float-beyond-int64-is-not-a-big-int
 - [p 25] [N] feature-n-route-pypal-through-wasi-imports-so-nilpy-can-do-file-io-on-wasm32
 - [p 25] [A] feature-nilpy-arc-cross-parity
@@ -1294,6 +1297,7 @@ _none_
 - [p 25] [A+O] feature-opt-arch-level-and-dispatch
 - [p 25] [P] feature-p-bitpacked-arrays
 - [p 25] [P] feature-p-procedural-types-that-are-nested
+- [p 25] [P] feature-p-virtual-methods-missing-from-classes
 - [p 25] [A] refactor-a-backend-machine-code-lives-in-six-shared-files
 - [p 25] [A] refactor-a-nilpy-calling-convention-logic-lives-in-the-pascal-parser-files
 - [p 25] [A] refactor-a-wasm32-is-the-one-target-the-shared-scope-exit-sweep-cannot-be-ported-to-as-a-port

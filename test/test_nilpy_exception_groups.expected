@@ -1,0 +1,41 @@
+ExceptionGroup('g', [ValueError('v')]) (ValueError('v'),)
+1 g (1 sub-exception)
+v
+fin
+fin
+-> TypeError('t_1') | t_1
+k a ['KeyError', 'OSError']
+v
+fin
+-> ExceptionGroup('a', [ExceptionGroup('in', [TypeError(3)])]) | a (1 sub-exception)
+k only ['KeyError']
+fin
+-> ExceptionGroup('G', [ValueError(1), TypeError(3)]) | G (2 sub-exceptions)
+-> ExceptionGroup('', (ValueError(9),)) |  (1 sub-exception)
+-> ExceptionGroup('', [RuntimeError('new'), ExceptionGroup('G', [TypeError(3)])]) |  (2 sub-exceptions)
+-> RuntimeError('new') | new
+-> ExceptionGroup('', [RuntimeError('new'), ExceptionGroup('G', [TypeError(3)])]) |  (2 sub-exceptions)
+-> RuntimeError('new') | new
+top (3 sub-exceptions) ExceptionGroup('top', [ValueError(1), ExceptionGroup('sub', [KeyError('a'), ValueError(2)]), OSError(3)]) top 3 top
+(ExceptionGroup('top', [ValueError(1), ExceptionGroup('sub', [ValueError(2)])]), ExceptionGroup('top', [ExceptionGroup('sub', [KeyError('a')]), OSError(3)]))
+top (1 sub-exception)
+None
+ExceptionGroup('b', [ValueError()]) BaseExceptionGroup('b', [KeyboardInterrupt()])
+ValueError second argument (exceptions) must be a non-empty sequence
+TypeError BaseExceptionGroup.__new__() argument 1 must be str, not int
+ValueError Item 0 of second argument (exceptions) is not an exception
+TypeError Cannot nest BaseExceptions in an ExceptionGroup
+MyG_2('mine', [TypeError(2)]) MyG_2('mine', [ValueError(1)]) True
+caught True
+os 1
+val (0,)
+val (3,)
+key 1 4
+ok
+['inner ok', 'd', 2, 'inner ok', 'd', ('again', "ExceptionGroup('n', [ValueError(1), ValueError(2)])")]
+['inner ok', 'd', 1, ('again', "ExceptionGroup('n', [TypeError(2)])"), 'inner ok', 'd', ('again', "ExceptionGroup('n', [ValueError(1), TypeError(2)])")]
+[('bare', TypeError('only')), ('bare', TypeError('only'))]
+12 None None
+div division by zero
+val invalid literal for int() with base 10: 'zz' ExceptionGroup
+catching ExceptionGroup with except* is not allowed. Use except instead.

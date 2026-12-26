@@ -14958,6 +14958,145 @@ begin
   end;
 end;
 
+{ `except* T as e:` splits the group that arrives (lib/rtl/mimic__pxxeg.py):
+
+      try: ..                      try: ..
+      except* T as e:              except BaseException as _pxxeg_1:
+          HANDLER                      _pxxes_1 = _pxxeg.Star(_pxxeg_1)
+                                       if _pxxes_1.take(T):
+                                           e = _pxxes_1.part
+                                           try:
+                                               HANDLER
+                                           except BaseException as _pxxeg_1: _pxxes_1.threw(_pxxeg_1)
+                                       _pxxes_1.end()
+
+  A bare `raise` of the handler raises the part. }
+var PySubStarN: Integer;
+
+procedure PySubExceptStar(lo: Integer);
+var i, k, c, z, d, ty0, ty1, line, first: Integer; b: TPyTokBuf; used, names: Boolean; num, nm: AnsiString;
+
+  procedure Line_(const t: AnsiString);
+  var x: TPyTokBuf;
+  begin
+    PySubSnippet(t + #10, line, x);
+    while (x.N > 0) and (x.T[x.N - 1].Kind in [tkNewline, tkEOF]) do Dec(x.N);
+    PyTbCat(b, x);
+  end;
+
+begin
+  used := False;
+  names := False;
+  for i := lo + 1 to TokCount - 3 do
+    if (PyNcIs(i, 'ExceptionGroup') or PyNcIs(i, 'BaseExceptionGroup')) and (Tokens[i - 1].Kind <> tkDot) then names := True;
+  { a class of that name of the file's own }
+  if (PySubClassAt('ExceptionGroup', lo) >= 0) or (PySubClassAt('BaseExceptionGroup', lo) >= 0) then names := False;
+  i := TokCount - 4;
+  while i > lo do
+  begin
+    Dec(i);
+    if (Tokens[i].Kind <> tkExcept) or (Tokens[i + 1].Kind <> tkStar) or not PyNcLineStart(i, lo) then Continue;
+    { the last arm: back to the first one of this try }
+    first := i;
+    while (Tokens[first - 1].Kind = tkDedent) do
+    begin
+      d := 0;
+      k := first - 1;
+      repeat
+        if Tokens[k].Kind = tkDedent then Inc(d) else if Tokens[k].Kind = tkIndent then Dec(d);
+        Dec(k);
+      until (d = 0) or (k <= lo);
+      while (k > lo) and not PyNcLineStart(k, lo) do Dec(k);
+      if Tokens[k].Kind <> tkExcept then Break;
+      first := k;
+    end;
+    Inc(PySubStarN);
+    num := AIntToStr(PySubStarN);
+    line := Tokens[first].Line;
+    PyTbInit(b);
+    Line_('except BaseException as _pxxeg_' + num + ': pass');
+    { without the `pass`, however it was laid out }
+    while b.T[b.N - 1].Kind <> tkColon do Dec(b.N);
+    PyTbAdd(b, tkNewline, '', line);
+    PyTbAdd(b, tkIndent, '', line);
+    Line_('_pxxes_' + num + ' = _pxxeg.Star(_pxxeg_' + num + ')');
+    PyTbAdd(b, tkNewline, '', line);
+    k := first;
+    z := k;
+    while (Tokens[k].Kind = tkExcept) and (Tokens[k + 1].Kind = tkStar) do
+    begin
+      line := Tokens[k].Line;
+      c := PySubTop(k + 2, PySubLineEnd(k), tkColon, '');
+      z := PyNcEnd(k);
+      if (c < 0) or (z < 0) then Exit;
+      ty0 := k + 2;
+      ty1 := c;
+      nm := '';
+      if PyNcIs(c - 2, 'as') then begin ty1 := c - 2; nm := PyLexTokText(c - 1); end;
+      PyTbAdd(b, tkIf, 'if', line);
+      Line_('_pxxes_' + num + '.take');
+      PyTbAdd(b, tkLParen, '', line);
+      for d := ty0 to ty1 - 1 do PyTbTok(b, Tokens[d]);
+      PyTbAdd(b, tkRParen, '', line);
+      PyTbAdd(b, tkColon, '', line);
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkIndent, '', line);
+      if nm <> '' then
+      begin
+        Line_(nm + ' = _pxxes_' + num + '.part');
+        PyTbAdd(b, tkNewline, '', line);
+      end;
+      PyTbAdd(b, tkTry, 'try', line);
+      PyTbAdd(b, tkColon, '', line);
+      { the handler, NEWLINE INDENT .. DEDENT }
+      d := c + 1;
+      ty0 := 0;            { > 0: inside a handler or a def of the handler }
+      ty1 := 0;
+      while d < z do
+      begin
+        if Tokens[d].Kind = tkIndent then Inc(ty1)
+        else if Tokens[d].Kind = tkDedent then begin Dec(ty1); if ty1 < ty0 then ty0 := 0; end
+        else if (ty0 = 0) and (Tokens[d].Kind in [tkExcept, tkFunction]) then ty0 := ty1 + 1;
+        PyTbTok(b, Tokens[d]);
+        if (Tokens[d].Kind = tkRaise) and (Tokens[d + 1].Kind in [tkNewline, tkSemicolon]) and (ty0 = 0) then
+          Line_('_pxxes_' + num + '.part');
+        Inc(d);
+      end;
+      Line_('except BaseException as _pxxeg_' + num + ': pass');
+      while b.T[b.N - 1].Kind <> tkColon do Dec(b.N);
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkIndent, '', line);
+      Line_('_pxxes_' + num + '.threw(_pxxeg_' + num + ')');
+      PyTbAdd(b, tkNewline, '', line);
+      PyTbAdd(b, tkDedent, '', line);
+      PyTbAdd(b, tkDedent, '', line);
+      k := z;
+    end;
+    Line_('_pxxes_' + num + '.end()');
+    PyTbAdd(b, tkNewline, '', line);
+    PyTbAdd(b, tkDedent, '', line);
+    RemoveTokens(first, z - first);
+    PyTbInsert(first, b);
+    used := True;
+    i := first + 1;
+    { the arms inside the handlers, if any }
+    i := i + b.N;
+  end;
+  if not (used or names) then Exit;
+  num := '';
+  if names then
+  begin
+    for i := lo + 1 to TokCount - 3 do
+      if PyNcIs(i, 'BaseExceptionGroup') and (Tokens[i + 1].Kind = tkLParen) and not (Tokens[i - 1].Kind in [tkClass, tkDot]) then
+        PyNcSetName(i, '_pxxeg_group');
+    num := 'from _pxxeg import ExceptionGroup, BaseExceptionGroup, group as _pxxeg_group'#10;
+  end;
+  if used then num := 'import _pxxeg'#10 + num;
+  i := PySubTopLine(lo);
+  PySubSnippet(num, Tokens[i].Line, b);
+  PySubInsertTop(i, lo, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
@@ -14999,6 +15138,7 @@ begin
   PySubArgParens(lo);
   PySubViews(lo);
   PySubOneLineSuites(lo);
+  PySubExceptStar(lo);
   PySubNestTargets(lo);
   PySubLambdaDefs(lo);
   PySubBodyCalls(lo);
