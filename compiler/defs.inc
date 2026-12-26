@@ -4578,6 +4578,7 @@ var
   FrameIntrinsicUsed : Boolean; { the unit named get_frame / get_pc_addr / get_caller_stackinfo anywhere. Those intrinsics read the LIVE saved-fp chain, so the number of physical frames between a walker and its target is observable — inlining a routine deletes a frame and silently shifts every walk that passes through it (bug: test_stack_frame_intrinsics_b270 at -O3, per-site return addresses collapsed to one). Set at parse, read at the IR inline gate: known for the whole unit by then, so it is order-independent. }
   ProcFrameSensitive : array of Boolean; { this proc itself uses a frame intrinsic — never inline it, its walk is anchored to its own frame }
   Cxx17 : Boolean;     { --cxx17: compile a C++ file through the C++17 frontend (parse, sema, emit C) }
+  CxxGnuMode : Boolean;  { -std=gnu++NN: the GNU C++ predefines (__GLIBCXX_TYPE_INT_N_0) }
   Cxx17Ast : Boolean;  { --cxx17-ast: parse a C++ file with the C++17 frontend, print its declarations, exit }
   DumpCpp : Boolean;  { --dump-cpp: print the C-preprocessed source to stdout and exit }
   DumpPp : Boolean;   { --dump-pp: print the source as preprocessed, before any C++ lowering, and exit (for test-case reduction) }

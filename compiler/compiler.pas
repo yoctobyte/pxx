@@ -1799,6 +1799,7 @@ begin
   DumpPp := False;
   Cxx17Ast := False;
   Cxx17 := False;
+  CxxGnuMode := False;
   FrameIntrinsicUsed := False;
   NoStdInc := False;
   NoHostInc := False;
@@ -3143,6 +3144,7 @@ begin
     else if (Copy(option, 1, 5) = '-std=') or (option = '-ansi') then
     begin
       CStdC23 := False;          { the last -std= wins, as in gcc }
+      CxxGnuMode := False;
       CStdC89 := False;
       CGccStrictAnsi := False;
       if (option = '-std=c89') or (option = '-std=c90') or (option = '-ansi') or
@@ -3175,6 +3177,14 @@ begin
         begin CGccStdVersion := '202311L'; CGccStrictAnsi := True; CStdC23 := True; end
       else if (option = '-std=gnu23') or (option = '-std=gnu2x') then
         begin CGccStdVersion := '202311L'; CStdC23 := True; end
+      { a C++ dialect (--cxx17 compiles every one as C++17): c++NN is
+        strict, __STRICT_ANSI__ as g++ (libstdc++'s numeric_traits takes
+        __int128 there); gnu++NN predefines the __int128 INT_N macros.
+        Without either the predefines were neither, and
+        __numeric_traits_integer<__int128> neither mode's.
+        bug-cxx17-predefs-are-neither-strict-nor-gnu-mode }
+      else if (Copy(option, 1, 8) = '-std=c++') then CGccStrictAnsi := True
+      else if (Copy(option, 1, 10) = '-std=gnu++') then CxxGnuMode := True
       else
       begin
         writeln(StdErr, 'unsupported option: ', option,

@@ -5642,11 +5642,17 @@ begin
   CPAddLiteral('__STDC__', '01');
   { -std= names the standard, as gcc reports it; pxx's own default stays C99
     (crtl ships C99 stdint/inttypes). feature-c-accept-rainydays-gcc-kernel-cflags }
-  if CGccStdVersion <> '' then
+  { C++ has no __STDC_VERSION__ (g++ defines none) }
+  if Cxx17 then
+  else if CGccStdVersion <> '' then
     CPAddLiteral('__STDC_VERSION__', CGccStdVersion)
   else if not CStdC89 then   { C90 has no __STDC_VERSION__ }
     CPAddLiteral('__STDC_VERSION__', '199901L');
   if CGccStrictAnsi then CPAddLiteral('__STRICT_ANSI__', '1');
+  if Cxx17 and CxxGnuMode then begin
+    CPAddLiteral('__GLIBCXX_TYPE_INT_N_0', '__int128');
+    CPAddLiteral('__GLIBCXX_BITSIZE_INT_N_0', '128');
+  end;
   { which `extern inline` this is, C90's GNU one or C99's. gmp.h asks for
     gnu_inline only under the second name: without it every object that
     included gmp.h exported its inlines (libgmp.a: multiple definitions).
