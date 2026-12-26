@@ -697,6 +697,7 @@ AN_BINOP Left PyMakeIdent(bSym)
 AN_BINOP Left PyMakeIdent(caN)
 AN_BINOP Left PyMakeIdent(iSym)
 AN_BINOP Left PyMakeIdent(rngStepSym)
+AN_BINOP Left PyMakeIdent(sym) else ASTLeft[cmp] := CloneAST(left)
 AN_BINOP Left PyMakeIdent(symIdx)
 AN_BINOP Left PyMakeLenOf(PyMakeIdent(tmps[0]), unpCi)
 AN_BINOP Left PyMakeTruthy(left)
@@ -1061,6 +1062,7 @@ AN_COMMA Right PyMakeIdent(wSym)
 AN_COMMA Right PyMakeNone
 AN_COMMA Right PyMakeTruthy(PyMakeIdent(aSym))
 AN_COMMA Right Result
+AN_COMMA Right acc
 AN_COMMA Right body
 AN_COMMA Right c
 AN_COMMA Right callN

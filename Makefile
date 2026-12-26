@@ -6370,6 +6370,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_call_is_the_first_token.npy $(TESTTMP)/test_nilpy_b84_74_1_26
+	$(TESTTMP)/test_nilpy_b84_74_1_26 | diff -u test/test_nilpy_a_call_is_the_first_token.expected -
 	./$(COMPILER) test/test_nilpy_empty_string_literal_beside_a_read_one.npy $(TESTTMP)/test_nilpy_b84_73_1_26
 	$(TESTTMP)/test_nilpy_b84_73_1_26 | diff -u test/test_nilpy_empty_string_literal_beside_a_read_one.expected -
 	./$(COMPILER) test/test_nilpy_exception_groups.npy $(TESTTMP)/test_nilpy_b84_72_1_26

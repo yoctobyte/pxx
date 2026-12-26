@@ -14460,7 +14460,7 @@ end;
 procedure PySubMisfits(lo: Integer);
 const MAXF = 2047;
 var i, k, d, c, z, n, q, e, first, self: Integer; w, who, msg, full: AnsiString; b: TPyTokBuf;
-    h: TPyMfHdr; ok, foreign: Boolean;
+    h: TPyMfHdr; bare, foreign: Boolean;
     names: AnsiString;
 
   { a def or class of the name at token t, which is the only binding of it }
@@ -14616,13 +14616,19 @@ begin
   begin
     Dec(i);
     if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkLParen) then Continue;
-    if Tokens[i - 1].Kind in [tkFunction, tkClass, tkAt] then Continue;
+    { the file may begin with the call: nothing is in front of token 0 }
+    bare := i = 0;
+    if not bare then
+    begin
+      if Tokens[i - 1].Kind in [tkFunction, tkClass, tkAt] then Continue;
+      bare := Tokens[i - 1].Kind <> tkDot;
+    end;
     w := PyLexTokText(i);
     if Pos(':' + w + ':', names) = 0 then Continue;
     msg := '';
     d := -1;
     self := 0;
-    if Tokens[i - 1].Kind <> tkDot then
+    if bare then
     begin
       n := 0;
       for k := first to TokCount - 4 do
@@ -14680,7 +14686,8 @@ begin
     else
     begin
       { self.m(..), and v.m(..) of a v that is only ever C(..) }
-      if (Tokens[i - 2].Kind <> tkIdent) or (Tokens[i - 3].Kind = tkDot) then Continue;
+      if (i < 2) or (Tokens[i - 2].Kind <> tkIdent) then Continue;
+      if i > 2 then if Tokens[i - 3].Kind = tkDot then Continue;
       c := -1;
       if PyNcIs(i - 2, 'self') then
       begin
