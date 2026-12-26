@@ -252,3 +252,20 @@ CxtCloningCls; only outside a SFINAE probe (CxtProbe = 0; this also lost
 the two tests, so m1's case is inside a probe). Next: find what in those
 two tests the substitution changes (the SFINAE one probably wants the
 pattern node kept so the probe fails instead of recursing).
+
+Narrowing tried after that (all on top of 4185bfff61, none kept):
+- sizeof operand, substituted, a concrete template-id (ctkSpecial, not
+  dependent) or an instance of a busy template (CxtTmplBusy): m1 and the
+  SFINAE test pass, the using-declaration test (cannot lay out TB) fails.
+- additionally keep the substituted node only when CxtFoldArg folds it to
+  a literal: both row tests pass, m1 fails again (pair<VAC, VS> does not
+  fold there either).
+- in both m1 and the using-declaration test the operand's template is the
+  class being cloned at that moment (c0 = pair / unique_ptr, CxtTmplBusy
+  TRUE), so that does not tell them apart. The using-declaration test
+  reaches the place 589 times, m1 once. The difference is downstream: with
+  the substituted node m1's VB<...> lays out later and the test's
+  VB<conditional_t<sizeof (unique_ptr<RG>) < 4 ...>> does not (RG's size
+  waits on a constexpr initializer_list call). Next try: make layout fold
+  such a base's argument again (CxbClassOf of a VB keyed by an unfolded
+  but now-foldable value), instead of choosing in CxtSubstArgs.
