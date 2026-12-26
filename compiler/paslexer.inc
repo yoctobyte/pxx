@@ -1050,6 +1050,12 @@ begin
     its own capability subset. posix (hosted) = all capabilities; esp (bare)
     = minimal (no filesystem / sockets / threads / dynamic linking yet).
     See devdocs/progress/*/feature-platform-abstraction-layer.md. }
+  { --compact-classes: TObject has no ToString, Equals and GetHashCode to override }
+  if CompactClasses then
+  begin
+    name := 'PXX_COMPACT_CLASSES';
+    PasDefine(name);
+  end;
   if TargetPlatform = PLATFORM_ESP then
   begin
     name := 'PXX_PLATFORM_ESP';

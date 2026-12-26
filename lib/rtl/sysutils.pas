@@ -377,7 +377,7 @@ type
     constructor CreateRes(ResString: PResStringRec);
     constructor CreateResFmt(ResString: PResStringRec; const args: array of const);
     { `EFoo: message`, as in FPC }
-    function ToString: AnsiString; override;
+    function ToString: AnsiString; {$ifndef PXX_COMPACT_CLASSES}override;{$endif}
   end;
 
   { FPC System.TMethod: the two words a method pointer is made of. A `procedure of
