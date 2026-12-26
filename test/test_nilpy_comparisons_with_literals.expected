@@ -1,0 +1,57 @@
+True False True True True False True False True False yes True
+True False False True False [False, True] False True True True False False False False
+True False True True False False True False True True no 5
+False True True False False [False, True] False True True True False False False False
+False True False False False True False True True True no 5
+False True False True False [False, True] False True True True False False False False
+False True False False False False False True True True no 5
+False True False True False [False, True] False True True True False False False False
+False True False False False False False True False True no 5
+False True False True True [False, False] False False True True False False False False
+False True False False False False False True False True no 5
+False True False True False [True, False] True False True True False False False True
+False True False False False False False True False True no 5
+False True False True False [False, False] False False False True False False False False
+False True False False False False False True False True no 5
+False True False True False [False, False] False False True False False False False False
+list
+False True False False False False False True False True no 5
+False True False True False [False, False] False False True True True False False False
+False True False False False False False True False True no 5
+False True False True False [False, False] False False True True False True False False
+False True False False False False False True False True no 5
+False True False True False [True, False] True False True True False False False True
+False True False False False False False True False True no 5
+False True False True False [False, False] False False True True False False False False
+False True False False False False False True False True no 5
+False True False True False [False, False] False False True True False False True False
+eq bc
+eq bc
+eq bc
+eq a
+eq bc
+True False True True
+True 1 False False
+True False True True True
+(False, False, True) (True, True, False) (True, False, False)
+3 ['l', 'l', 'o'] ['h', 'e']
+match
+multi
+True True always False True True
+True False True True False
+eq [1]
+eq [1]
+eq 5
+eq bc
+eq zz
+False True False False False
+True True False
+2583
+(False, False, True, False) (False, False, True, False)
+(False, True, False, True) (False, True, False, True)
+(False, False, True, False) (False, False, True, False)
+(True, False, False, True) (True, False, False, True)
+(False, True, False, True) (False, True, False, True)
+(False, False, True, False) (False, False, True, False)
+True '' <class 'str'> 0 False False True 1 True False
+(True, True, True, 1) (True, True, True, 1) (True, True, True, 1) (True, True, True, 1)

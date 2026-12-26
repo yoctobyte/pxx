@@ -1268,6 +1268,8 @@ begin
     else if CaseEqual(mnem, 'xor') then i := $31
     else if CaseEqual(mnem, 'cmp') then i := $39
     else begin Error('EmitAsmX64: unsupported reg/mem ALU mnemonic: ' + line); i := 0; end;
+    { the byte form's opcode is one below; without it `cmp al, [rdi]` was a cmp eax }
+    if ((k1 = 2) and (s0 = 1)) or ((k0 = 2) and (s1 = 1)) then i := i - 1;
     if k1 = 2 then x64_alu_reg_mem(i + 2, s0, r0, mb1, md1, False)   { reg,[mem] }
     else x64_alu_mem_reg(i, s1, mb0, md0, r1, False);               { [mem],reg }
     Exit;
@@ -1285,6 +1287,7 @@ begin
     else if CaseEqual(mnem, 'xor') then i := $31
     else if CaseEqual(mnem, 'cmp') then i := $39
     else begin Error('EmitAsmX64: unsupported reg/abs ALU mnemonic: ' + line); i := 0; end;
+    if ((k0 = 0) and (s0 = 1)) or ((k1 = 0) and (s1 = 1)) then i := i - 1;   { byte form }
     if k0 = 0 then
     begin
       EncPrefixAndREX(s0, r0, 0, False);

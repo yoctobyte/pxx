@@ -115,8 +115,8 @@ def viaparam(k, n):
 def show(tag, f):
     try:
         print(tag, f())
-    except AttributeError as e:
-        print(tag, "AttributeError:", e)
+    except (AttributeError, TypeError) as e:
+        print(tag, type(e).__name__ + ":", e)
 
 
 alias = Gl
@@ -160,5 +160,5 @@ show("N", lambda: viawipe(Pail()))             # a SECOND instance carrier, so t
 # CRASH. Measured 2026-09-13 by disabling only the fixup and rebuilding: the
 # program SEGFAULTS at this row (rc=139, no output from O onward), so the diff
 # does see it -- by the absence of every row after it.
-show("O LIMIT", lambda: viasweep(Ns2, 11))     # arity cannot be completed -> clean AttributeError
+show("O LIMIT", lambda: viasweep(Ns2, 11))     # one argument too many, as CPython says it
 show("P", lambda: viasweep(Broom(), 12))       # ...and the instance reading still works

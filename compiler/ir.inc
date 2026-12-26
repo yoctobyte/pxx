@@ -17719,6 +17719,47 @@ begin
         Result := IRAppendCall(cpi, first, -1, Ord(tyVariant));
         Exit;
       end;
+      { `type(x) is int`, `type(x) == str`: the type's number against the name's,
+        no type object made of either }
+      if NilPyUserCode and (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq)]) and
+         (ASTLeft[node] >= 0) and (ASTRight[node] >= 0) and
+         (ASTKind[ASTLeft[node]] = AN_CALL) and (ASTKind[ASTRight[node]] = AN_CALL) and
+         (ASTIVal[ASTLeft[node]] >= 0) and (ASTIVal[ASTRight[node]] >= 0) and
+         (ASTLeft[ASTLeft[node]] >= 0) and (ASTLeft[ASTRight[node]] >= 0) and
+         (ASTIVal[ASTLeft[node]] = FindProc('pytype_of_v')) and
+         (ASTIVal[ASTRight[node]] = FindProc('pybtype')) and
+         (ASTKind[ASTLeft[ASTLeft[ASTRight[node]]]] = AN_INT_LIT) then
+      begin
+        cpi := FindProc('pybtype_of_value');
+        left := IRLowerCallArg(cpi, 0, ASTLeft[ASTLeft[ASTLeft[node]]], Procs[cpi].Params[0].IsRef);
+        first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyVariant));
+        left := IRAppendCall(cpi, first, -1, Ord(tyInt64));
+        right := IRAppend(IR_CONST_INT, -1, -1, -1, ASTIVal[ASTLeft[ASTLeft[ASTRight[node]]]], Ord(tyInt64));
+        Result := IRAppend(IR_BINOP, left, right, Integer(ASTIVal[node]), 0, Ord(tyBoolean));
+        Exit;
+      end;
+      { `v == "text"` on an untyped v: one call. The general lowering stores the
+        text in a variant temp and asks two routines before it compares. }
+      if NilPyUserCode and (Integer(ASTIVal[node]) in [Ord(tkEq), Ord(tkNeq)]) and
+         (ASTSLen[node] <> PY_BINOP_IDENTITY) and (ASTLeft[node] >= 0) and (ASTRight[node] >= 0) then
+      begin
+        left := ASTLeft[node]; right := ASTRight[node];
+        if ASTKind[left] = AN_STR_LIT then begin left := right; right := ASTLeft[node]; end;
+        if (ASTKind[right] = AN_STR_LIT) and (IntToTypeKind(ASTTk[left]) = tyVariant) then
+        begin
+          if ASTIVal[node] = Ord(tkEq) then cpi := FindProc('pyvar_eq_lit') else cpi := FindProc('pyvar_ne_lit');
+          if cpi >= 0 then
+          begin
+            left := IRLowerCallArg(cpi, 0, left, Procs[cpi].Params[0].IsRef);
+            first := IRAppend(IR_ARG, left, -1, -1, 0, Ord(tyVariant));
+            right := IRLowerCallArg(cpi, 1, right, Procs[cpi].Params[1].IsRef);
+            last := IRAppend(IR_ARG, right, -1, -1, 0, IRTk[right]);
+            IRB[first] := last;
+            Result := IRAppendCall(cpi, first, -1, Ord(tyBoolean));
+            Exit;
+          end;
+        end;
+      end;
       { Two integer LITERALS under + - *: the C front end's pointer step builds
         `4 * 8` for `q += 4`, and it was multiplied at run time in every loop
         iteration (`mov eax,4; imul rax,rax,8`). Folded only where the answer

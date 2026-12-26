@@ -7587,6 +7587,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n83_4 | diff -u test/test_nilpy_exec_reaches_class_level_methods.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_that_catches_ctrl_c.npy $(TESTTMP)/test_nilpy_n83_5
 	$(TESTTMP)/test_nilpy_n83_5 | diff -u test/test_nilpy_a_module_that_catches_ctrl_c.expected -
+	./$(COMPILER) test/test_nilpy_comparisons_with_literals.npy $(TESTTMP)/test_nilpy_n84_0
+	$(TESTTMP)/test_nilpy_n84_0 | diff -u test/test_nilpy_comparisons_with_literals.expected -
+	./$(COMPILER) test/test_nilpy_eval_with_a_mapping_of_your_own.npy $(TESTTMP)/test_nilpy_n84_1
+	$(TESTTMP)/test_nilpy_n84_1 | diff -u test/test_nilpy_eval_with_a_mapping_of_your_own.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

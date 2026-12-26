@@ -8604,6 +8604,8 @@ var
   VarCoerceScratchSet : Boolean;
   AnsiStrRetainAddr  : Integer;
   AnsiStrFromLiteralAddr : Integer;
+  BytesEqAddr : Integer;        { x86-64: compare rcx bytes at rsi and rdi -- see EmitBytesCmpStubs }
+  BytesOrderAddr : Integer;
   AnsiStrUniqueAddr : Integer;
   AnsiStrConcatAddr : Integer;
   AnsiStrAppendAddr : Integer;  { in-place `s := s + x` — see EmitAnsiStrAppend }

@@ -1,0 +1,47 @@
+# eval and exec with a mapping of the program as globals or locals
+class S(dict):
+    def __getitem__(self, k):
+        print("get", k)
+        return dict.__getitem__(self, k) * 10
+class M(dict):
+    def __missing__(self, k):
+        if k.startswith("x"): return len(k)
+        raise KeyError(k)
+class Any_:
+    def __init__(self): self.d = {}
+    def __getitem__(self, k): return self.d[k]
+    def __setitem__(self, k, v): print("set", k); self.d[k] = v
+    def __delitem__(self, k): del self.d[k]
+class Cells(dict):
+    "a spreadsheet: a cell's text is evaluated when it is asked for"
+    def __getitem__(self, k):
+        t = dict.__getitem__(self, k)
+        return eval(t[1:], {"sum": sum}, self) if t.startswith("=") else float(t)
+print(eval("a + b", {}, S(a=1, b=2)))
+print(eval("a + max(a, 3)", {}, S(a=1)))
+print(eval("xyz + x", {}, M()), eval("a + 1", {"a": 5}, M()))
+try: eval("nope", {}, M())
+except NameError as e: print(e)
+print(eval("[a, len('abc'), g]", {"g": 7}, S(a=4)))
+m = Any_()
+exec("p = 5\nq = p + 1\ndel p\nprint(q)\nfor i in range(2): r = i", {}, m)
+print(m.d)
+c = Cells(A1="2", A2="3.5", A3="=A1*A2", A4="=sum([A1, A2, A3])", A5="=A4 if A3 > 1 else A9")
+print(c["A4"], c["A5"])
+s = S(z=1)
+exec("z = z + 1\nw = z", {}, s)
+print(dict.__getitem__(s, "z"), sorted(s.keys()))
+g = M(a=2)
+print(eval("a", g))
+print(eval("(lambda: a)()", {"a": 3}, S(a=1)))
+class G(dict):
+    def __missing__(self, k):
+        if k == "deep": return 42
+        raise KeyError(k)
+g = G()
+exec("def f(): return deep + len('ab')\nr = f()\nt = [deep for _ in range(2)]", g)
+print(g["r"], g["t"])
+from collections import defaultdict, OrderedDict
+print(eval("a + zz", {}, defaultdict(int, a=3)), eval("a", OrderedDict(a=1)))
+try: eval("1", {}, 5)
+except TypeError as e: print(e)

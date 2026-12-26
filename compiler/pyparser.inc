@@ -1176,7 +1176,8 @@ begin
             (nm = 'pylist_mark_set') or (nm = 'pylist_mark_tuple') or
             (nm = 'pyvar_box') or (nm = 'pylist_reserve') or
             (Copy(nm, 1, 6) = 'pystr_') or (nm = 'pylist_repr') or
-            (nm = 'pydict_repr') or (nm = 'pylen');
+            (nm = 'pydict_repr') or (nm = 'pylen') or
+            (nm = 'pybtype') or (nm = 'pyvar_id');        { `int` as a value; a box }
 end;
 
 procedure PyOrdNote(n: Integer);
@@ -4964,6 +4965,75 @@ begin
   Result := True;
 end;
 
+function PyBoolOpNeedsBind(n: Integer): Boolean; forward;
+
+function PyInStrings(left: Integer): Integer;
+{ `x in ("a", "b")`, from its bracket on: `x == "a" or x == "b"`, x read once.
+  The container was built and searched at every test. -1, nothing read, for
+  anything but a short display of plain strings that ends the operand. }
+var k, n, e, acc, cmp, sym, asg, back: Integer; tk: TTypeKind; close: TTokenKind;
+begin
+  Result := -1;
+  tk := IntToTypeKind(ASTTk[left]);
+  if (tk <> tyVariant) and (tk <> tyAnsiString) then Exit;
+  if CurTok.Kind = tkLParen then close := tkRParen
+  else if CurTok.Kind = tkLBrack then close := tkRBrack
+  else if (CurTok.Kind = tkBegin) and (tk <> tyVariant) then close := tkEnd
+  else Exit;
+  k := TokPos; n := 0;
+  while (k + 2 < TokCount) and (Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind = tkComma) do
+  begin
+    Inc(n); k := k + 2;
+  end;
+  if (Tokens[k].Kind = tkString) and (n > 0) then begin Inc(n); Inc(k); end;
+  if (n < 1) or (n > 8) or (Tokens[k].Kind <> close) or (k + 1 >= TokCount) then Exit;
+  if not (Tokens[k + 1].Kind in [tkColon, tkRParen, tkRBrack, tkComma, tkAnd, tkOr, tkIf, tkElse, tkSemicolon]) then Exit;
+  back := TokPos - 1;
+  acc := -1; asg := -1; sym := -1;
+  if PyBoolOpNeedsBind(left) then sym := AllocVar(PyHiddenName('inx'), tk);
+  Next;
+  while CurTok.Kind <> close do
+  begin
+    PyParseBitOr;
+    e := CurASTNode;
+    if (ASTKind[e] <> AN_STR_LIT) or (ASTSLen[e] = 0) then      { b"..", and "" which may mean None }
+    begin
+      TokPos := back;
+      Next;
+      Exit;
+    end;
+    if CurTok.Kind = tkComma then Next;
+    cmp := AllocNode(AN_BINOP);
+    ASTIVal[cmp] := Ord(tkEq);
+    if sym >= 0 then ASTLeft[cmp] := PyMakeIdent(sym) else ASTLeft[cmp] := CloneAST(left);
+    ASTRight[cmp] := e;
+    ASTTk[cmp] := Ord(tyBoolean);
+    if acc < 0 then acc := cmp
+    else
+    begin
+      k := AllocNode(AN_BINOP);
+      ASTIVal[k] := Ord(tkOr);
+      ASTLeft[k] := acc; ASTRight[k] := cmp;
+      ASTTk[k] := Ord(tyBoolean);
+      acc := k;
+    end;
+  end;
+  Next;
+  if sym >= 0 then
+  begin
+    PyNoteDelTemp(sym);
+    asg := AllocNode(AN_ASSIGN);
+    ASTLeft[asg] := PyMakeIdent(sym);
+    ASTRight[asg] := left;
+    k := AllocNode(AN_COMMA);
+    ASTLeft[k] := asg; ASTRight[k] := acc;
+    ASTTk[k] := Ord(tyBoolean);
+    acc := k;
+  end;
+  LastExprTk := tyBoolean;
+  Result := acc;
+end;
+
 procedure PyParseIsCmp;
 var left, right, node, i, j, ucCi, ucMmi, asgnL, asgnR: Integer; neg, dunderBuilt, ovrIn: Boolean; rTk: TTypeKind;
 begin
@@ -5062,6 +5132,18 @@ begin
       neg := CurTok.Kind = tkNot;
       if neg then Next;
       Expect(tkIn, 'in');
+      right := PyInStrings(left);
+      if right >= 0 then
+      begin
+        left := right;
+        if neg then
+        begin
+          left := AllocNode(AN_NOT);
+          ASTLeft[left] := right;
+          ASTTk[left] := Ord(tyBoolean);
+        end;
+        Continue;
+      end;
       { `x in ("a", "b")` — a TUPLE on the right, a value like any other:
         `x in (a,) + rest` goes on after its parenthesis. }
       PyParseBitOr;
@@ -41110,8 +41192,29 @@ var box: Boolean;
     Result := (Procs[m].ParamCount = 2) and (Procs[m].Params[1].TypeKind = tyClass);
   end;
 
+  { `"a" == obj`: a str, a list, an instance without __eq__ does not know obj,
+    and Python goes on to ask obj's __eq__. It was False unasked. }
+  function RightKnows: Boolean;
+
+    function UserEq(n: Integer): Boolean;
+    var r: Integer;
+    begin
+      Result := False;
+      if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+      r := ResolveNodeRec(n);
+      if (r < REC_UCLASS_BASE) or PyRecIsPylibOwnClass(r) then Exit;
+      Result := FindUMeth(r - REC_UCLASS_BASE, '__eq__') >= 0;
+    end;
+
+  begin
+    Result := False;
+    if (left < 0) or (right < 0) or ((mine <> '__eq__') and (mine <> '__ne__')) then Exit;
+    if IntToTypeKind(ASTTk[left]) in [tyVariant, tyPointer, tyUnknown] then Exit;
+    Result := UserEq(right) and not UserEq(left);
+  end;
+
 begin
-  if DcScalar then
+  if DcScalar or RightKnows then
   begin
     left := PyForceVariant(left);
     right := PyForceVariant(right);
@@ -56871,8 +56974,8 @@ begin
       Inc(r);
       defs := '';
       for j := lo + 1 to hi - 3 do
-        if (Tokens[j].Kind = tkAssign) and (Tokens[j - 1].Kind = tkIdent) and (Tokens[j - 2].Kind = tkDot) and
-           (j - 4 > lo) then
+        if (j - 4 > lo) and (Tokens[j].Kind = tkAssign) and (Tokens[j - 1].Kind = tkIdent) and
+           (Tokens[j - 2].Kind = tkDot) then
           if (Tokens[j - 3].Kind = tkIdent) and (Tokens[j - 4].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
           begin
             if defs = '' then

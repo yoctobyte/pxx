@@ -10998,6 +10998,21 @@ begin
   AsmScopeEnd;
 end;
 
+procedure EmitBytesEq;
+{ Z when the rcx bytes at rsi and at rdi are equal. The string instruction only
+  in a program whose driver emits no runtime stubs. }
+begin
+  if BytesEqAddr > 0 then IREmitCodeCall(BytesEqAddr)
+  else begin EmitB($F3); EmitB($A6); end;           { repe cmpsb }
+end;
+
+procedure EmitBytesOrder;
+{ ...and the unsigned order of the first two that differ. }
+begin
+  if BytesOrderAddr > 0 then IREmitCodeCall(BytesOrderAddr)
+  else begin EmitB($F3); EmitB($A6); end;           { repe cmpsb }
+end;
+
 procedure EmitStrCmp(aIdx, bIdx: Integer; eq: Boolean);
 { rax = 1 if (a=b), 0 otherwise.  eq=False → rax = 1 if (a<>b). }
 var skipJmp: Integer;
@@ -11015,8 +11030,7 @@ begin
   EmitAsmX64(['lea rdi, [@glob]', Syms[aIdx].Offset + 8]);
   { lea rsi, [b_data] }
   EmitAsmX64(['lea rsi, [@glob]', Syms[bIdx].Offset + 8]);
-  { repe cmpsb }
-  EmitB($F3); EmitB($A6);
+  EmitBytesEq;
   { je → bytes equal }
   EmitAsmX64(['jz okJmp']);
   { Not equal }
@@ -11071,8 +11085,7 @@ begin
   { jne not_equal }
   EmitB($0F); EmitB($85); skipJmp := CodeLen; EmitI32(0);
 
-  { repe cmpsb }
-  EmitB($F3); EmitB($A6);
+  EmitBytesEq;
 
   { je equal }
   EmitAsmX64(['jz okJmp']);
@@ -11174,7 +11187,7 @@ begin
   { Compare contents:
     rcx = rdx (length for repe) }
   EmitAsmX64(['mov rcx, rdx']);
-  EmitB($F3); EmitB($A6);                          { repe cmpsb }
+  EmitBytesEq;                          { repe cmpsb }
   { je equal }
   EmitAsmX64(['jz okJmp']);
 
@@ -11257,7 +11270,7 @@ begin
   EmitAsmX64(['min_ok:']);     { min_ok: }
   EmitAsmX64(['test rcx, rcx']);
   EmitAsmX64(['jz short len_cmp']);
-  EmitB($F3); EmitB($A6);                           { repe cmpsb }
+  EmitBytesOrder;                           { repe cmpsb }
   EmitAsmX64(['jnz short set_cc']);          { jne set_cc (flags = lhs-rhs) }
   EmitAsmX64(['len_cmp:']);   { len_cmp: }
   EmitAsmX64(['cmp rdx, r8']);

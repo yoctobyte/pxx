@@ -12,5 +12,5 @@ K A10
 L wipe-deep
 M bucket-wipe
 N pail-wipe
-O LIMIT AttributeError: type object 'Ns2' has no attribute 'sweep'
+O LIMIT TypeError: Ns2.sweep() takes 0 positional arguments but 1 was given
 P broom12

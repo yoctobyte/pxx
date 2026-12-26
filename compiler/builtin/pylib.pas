@@ -1664,6 +1664,8 @@ function pyvar_eqv(a, b: Pointer; neq: Int64): Int64;
 function pymatch_seq(const v: Variant; n, open: Int64): Boolean;
 function pymatch_rest(const v: Variant; first, after: Int64): TPyList;
 function pymatch_dictrest(const v: Variant; keys: TPyList): TPyDict;
+function pyvar_eq_lit(const v: Variant; const s: AnsiString): Boolean;
+function pyvar_ne_lit(const v: Variant; const s: AnsiString): Boolean;
 function pyvar_isv(a, b: Pointer; neg: Int64): Int64;
 function pyvar_repr(const v: Variant): AnsiString;
 { The two variant-TAG predicates. Implementation-only while
@@ -13400,6 +13402,25 @@ begin
   eq := PyVarEq(PPyVarRec(a), PPyVarRec(b));
   if neq <> 0 then eq := not eq;
   if eq then Result := 2 else Result := 1;
+end;
+
+function pyvar_eq_lit(const v: Variant; const s: AnsiString): Boolean;
+{ `v == "text"` as a program writes it (AN_BINOP's lowering). }
+var t: Variant;
+begin
+  case PPyVarRec(@v)^.VType of
+    6: Result := PAnsiString(@PPyVarRec(@v)^.Payload)^ = s;
+    0..4: Result := False;
+  else
+    t := s;
+    Result := PyVarEq(PPyVarRec(@v), PPyVarRec(@t));
+  end;
+end;
+
+function pyvar_ne_lit(const v: Variant; const s: AnsiString): Boolean;
+begin
+  if PPyVarRec(@v)^.VType = 6 then Result := PAnsiString(@PPyVarRec(@v)^.Payload)^ <> s
+  else Result := not pyvar_eq_lit(v, s);
 end;
 
 { A list or tuple (a str is no sequence here) of n items, or of n and more
@@ -38785,7 +38806,7 @@ begin
 end;
 
 function pybtype_of_value(const x: Variant): Int64;
-var nm: AnsiString; i: Int64;
+var nm: AnsiString; i: Int64; o: TObject;
 begin
   { Deliberately NOT a second tag->code switch. `pytype_name_v` is already the
     one place that decides what Python type a value has, and it knows the things
@@ -38794,7 +38815,24 @@ begin
     be a second mechanism for one concept and would drift the first time a kind
     was added — the shape devdocs/dev/normalise-dont-special-case.md describes.
     So ask that function and map its answer back through the same name table
-    this unit hands to repr. }
+    this unit hands to repr. The tags that mean one type whatever they hold are
+    answered at once: `type(x) is int` built a name and compared it with every
+    other, half a microsecond a test. }
+  case pyvartag(x) of
+    1, 2: begin Result := PYBT_INT; Exit; end;
+    3: begin Result := PYBT_FLOAT; Exit; end;
+    4: begin Result := PYBT_BOOL; Exit; end;
+    5, 6: begin Result := PYBT_STR; Exit; end;
+    7: begin
+         o := TObject(pyvarobj(x));
+         if (o <> nil) and (PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyList)) then
+           case TPyList(o).FKind of
+             PYSEQ_LIST: begin Result := PYBT_LIST; Exit; end;
+             PYSEQ_TUPLE: begin Result := PYBT_TUPLE; Exit; end;
+             PYSEQ_SET: begin Result := PYBT_SET; Exit; end;
+           end;
+       end;
+  end;
   Result := 0;
   nm := pytype_name_v(x);
   for i := 1 to PYBT_LAST do

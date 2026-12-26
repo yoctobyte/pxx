@@ -1,0 +1,61 @@
+# ==, != and `in` with string literals, type tests; the right operand is asked too.
+class E:
+    def __init__(self, k): self.kind = k; self.n = 0
+    def __eq__(self, o): print("eq", o); return self.kind == o
+    def get(self): self.n += 1; return self.kind
+def t(x, s: str):
+    print(x in ("a", "bc"), x not in ("a", "bc"), x in ["a", "bc",], x in {"a", "bc"}, x in ("a",), x in ("a"  "bc", "z"), end=" ")
+    print(s in ("a", "bc"), s not in ["a", "bc"], s in ("abc"), not x in ("a", "b"), "yes" if x in ("a", "b") else "no", x in ("a", "b") or 5)
+for x in ("a", "bc", "abc", "", None, 5, 2.5, True, ["a"], ("a", "bc"), b"a", 10**30, len, int):
+    if type(x) is list: print("list"); continue
+    t(x, str(x))
+    print(x == "a", x != "a", "bc" == x, "bc" != x, x is None, [type(x) is q for q in (int, str)], type(x) is int, type(x) == str, type(x) is not float, type(x) != bool,
+          type(x) is tuple, type(x) is bytes, type(x) is type, int is type(x))
+e = E("bc")
+print(e == "bc", e != "bc", "bc" == e, e in ("a", "bc", "d"))
+print(e.get() in ("a", "bc", "bc"), e.n, e.kind in ("x", "y"), e.kind not in ("x", "bc"))
+print(b"a" in (b"a", b"b"), b"x" in (b"a", b"b"), "" in ("", "a"), "a" in ("", "a") + ("b",), ("a" in ("a", "b")) == True)
+def f(s: str = None): return s in ("", "a"), s == "a", s is None
+print(f(), f("a"), f(""))
+i = 0
+while i < 5 and "abcdefg"[i] in ("a", "b", "c"): i += 1
+print(i, [c for c in "hello" if c in ("l", "o")], [c for c in "hello" if c not in "lo"])
+match "x" + "y":
+    case "xy" | "z": print("match")
+if "a" in ("b", "c",
+           "a"): print("multi")
+class S(str): pass
+class Sx(str):
+    def __eq__(self, o): return "always"
+    def __hash__(self): return 1
+print(S("a") == "a", S("a") in ("b", "a"), Sx("q") == "a", type(S("a")) is str, type(S("a")) is S, S("a") != "b")
+print(type(e) is E, type(e) is int, type(1) in (int, float), type(type(1)) is type, type(None) is int)
+class B: pass
+print([1] == e, [1] != e, 5 == e, "bc" != e, "zz" == e)
+class C:
+    def __eq__(self, o): return True
+print(B() == C(), [1] == C(), 5 != C())
+ok = 0
+for n in range(0, 41):
+    base = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"[:n]
+    b = [base]
+    for i in range(n):
+        for c in ("\x01", "\x7f", "~"):
+            b.append(base[:i] + c + base[i+1:])
+    b.append(base + "x"); b.append(base[:-1])
+    for i, x in enumerate(b):
+        y = "".join([c for c in base])
+        want = [ord(c) for c in x], [ord(c) for c in y]
+        if (x == y) != (want[0] == want[1]) or (x != y) == (x == y): print("eq", n, i)
+        if (x < y) != (want[0] < want[1]) or (y < x) != (want[1] < want[0]) or (x <= y) != (want[0] <= want[1]) or (x >= y) != (want[0] >= want[1]): print("order", n, i)
+        ok += 1
+print(ok)
+def t(a, b): return a == b, a < b, a > b, a <= b
+for p in (("é", "è"), ("\0a", "\0b"), ("a\0", "a"), ("", ""), ("", "a"), ("abcdefgh\xff", "abcdefgh\x7f")): print(t(*p), t(p[0], p[1]))
+q = None
+n = "/dev/null"
+g = open(n, "r" if q is None else "rb")
+v = g.read()
+print(v == "", repr(v), type(v), len(v), v is None, bool(v), v in ("", "a"), {"": 1}.get(v), "" == v, v != "")
+def f(x, y): return x == y, x in [y], [x] == [y], {x: 1}.get(y)
+print(f(v, ""), f("", v), f("a"[1:], ""), f("", "ab".strip("ab")))

@@ -1038,6 +1038,87 @@ begin
   EmitReleaseHeapLock;
 end;
 
+procedure EmitBytesCmpStubs;
+{ Two leaf routines for the string comparisons: rcx bytes at rsi against as many
+  at rdi, the answer in the flags as `repe cmpsb` leaves them (Z when all are
+  equal; for BytesOrder also the unsigned order of the first two that differ).
+  They clobber rax, rcx, and BytesOrder rsi and rdi, all dead at every caller.
+  The string instruction costs some 27 ns to start, whatever the length: three
+  `if op = 'xx'` tests took longer than the rest of a small routine. }
+begin
+  BytesEqAddr := CodeLen;
+  AsmScopeBegin;
+  EmitAsmX64([
+    'cmp rcx, 8',
+    'jb short small',
+    'more:',                       { from the end down, eight at a time }
+    'mov rax, [rsi+rcx-8]',
+    'cmp rax, [rdi+rcx-8]',
+    'jne short out',
+    'sub rcx, 8',
+    'cmp rcx, 8',
+    'ja short more',
+    'mov rax, [rsi]',              { the first eight, seen in part already }
+    'cmp rax, [rdi]',
+    'out:',
+    'ret',
+    'small:',
+    'test rcx, 4',
+    'jz short two',
+    'mov eax, [rsi]',
+    'cmp eax, [rdi]',
+    'jne short out',
+    'mov eax, [rsi+rcx-4]',
+    'cmp eax, [rdi+rcx-4]',
+    'ret',
+    'two:',
+    'test rcx, rcx',
+    'jz short out',
+    'mov al, [rsi]',
+    'cmp al, [rdi]',
+    'jne short out',
+    'mov al, [rsi+rcx-1]',
+    'cmp al, [rdi+rcx-1]',
+    'jne short out',
+    'shr rcx, 1',                  { the middle one of one, two or three }
+    'mov al, [rsi+rcx]',
+    'cmp al, [rdi+rcx]',
+    'ret']);
+  AsmScopeEnd;
+  BytesOrderAddr := CodeLen;
+  AsmScopeBegin;
+  EmitAsmX64([
+    'more:',
+    'cmp rcx, 8',
+    'jb short small',
+    'mov rax, [rsi]',
+    'cmp rax, [rdi]',
+    'jne short diff',
+    'add rsi, 8',
+    'add rdi, 8',
+    'sub rcx, 8',
+    'jmp short more',
+    'diff:',
+    'mov rcx, [rdi]']);
+  EmitB($48); EmitB($0F); EmitB($C8);              { bswap rax }
+  EmitB($48); EmitB($0F); EmitB($C9);              { bswap rcx }
+  EmitAsmX64([
+    'cmp rax, rcx',
+    'out:',
+    'ret',
+    'small:',
+    'test rcx, rcx',
+    'jz short out',
+    'mov al, [rsi]',
+    'cmp al, [rdi]',
+    'jne short out',
+    'add rsi, 1',
+    'add rdi, 1',
+    'sub rcx, 1',
+    'jmp short small']);
+  AsmScopeEnd;
+end;
+
 procedure EmitAnsiStrFromLiteral;
 var procIdx: Integer;
 begin
@@ -1064,6 +1145,7 @@ begin
     'pop rdi', 'pop rsi', 'pop rdx', 'pop rcx', 'pop rbx',
     'ret'
   ]);
+  EmitBytesCmpStubs;
 end;
 
 procedure EmitCodeAbsToRdx(targetOff: Integer);
@@ -7891,13 +7973,14 @@ begin
         'mov rcx, r9',
       '.min:',
         'test rcx, rcx',
-        'jz short .tail',
-        'repe cmpsb',
-        'je short .tail',
-        'jmp short .out',
-      '.tail:',
+        'jz short varCmpTail']);
+      EmitBytesOrder;
+      EmitAsmX64([
+        'je short varCmpTail',
+        'jmp short varCmpOut',
+      'varCmpTail:',
         'cmp rdx, r9',
-      '.out:']);
+      'varCmpOut:']);
       EmitSetcc(opTk, False);
       EmitB($E9); pDoneStr2 := CodeLen; EmitI32(0);             { jmp L_done_str }
 

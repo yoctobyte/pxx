@@ -37,6 +37,8 @@ class XFrame:
         self.g: dict = g        # globals
         self.l: dict = l        # this scope's names
         self.up: Any = up       # the frame of the def around this one
+        self.lm: Any = None     # the caller's own mapping, asked instead of l...
+        self.gm: Any = None     # ...and of g
         self.ret: Any = None    # what `return` answered, or a yield was sent
         self.fn: Any = None     # the function that runs, for super()
         self.exc: Any = None    # the exception being handled, for a bare raise
@@ -93,6 +95,12 @@ def _builtin(fr: XFrame, name: str) -> Any:
 
 
 def _global(fr: XFrame, name: str) -> Any:
+    if fr.gm is not None:
+        m: Any = fr.gm
+        try:
+            return m[name]
+        except KeyError:
+            return _builtin(fr, name)
     g: dict = fr.g
     if name in g:
         return g[name]
@@ -188,6 +196,12 @@ class XName(XNode):
             raise NameError("cannot access free variable '" + name +
                             "' where it is not associated with a value in enclosing scope")
         if k == 3:
+            if fr.lm is not None:
+                own: Any = fr.lm
+                try:
+                    return own[name]
+                except KeyError:
+                    return _global(fr, name)
             m: dict = fr.l
             if name in m:
                 return m[name]
@@ -199,11 +213,21 @@ class XName(XNode):
             f.l[self.name] = v
         elif self.kind == 2:
             fr.g[self.name] = v
+        elif fr.lm is not None:
+            own: Any = fr.lm
+            own[self.name] = v
         else:
             fr.l[self.name] = v
 
     def delete(self, fr: XFrame):
         d: dict = fr.l
+        if fr.lm is not None and self.kind != 1 and self.kind != 2:
+            own: Any = fr.lm
+            try:
+                del own[self.name]
+            except KeyError:
+                raise NameError("name '" + self.name + "' is not defined")
+            return
         if self.kind == 1:
             f: XFrame = self._far(fr)
             d = f.l
@@ -743,6 +767,7 @@ class XComp(XNode):
         source: Any = first.ev(fr)
         up: Any = fr
         inner = XFrame(fr.g, {}, up)
+        inner.gm = fr.gm
         if fr.fn is not None:
             inner.fn = fr.fn
         if self.kind == "(":
@@ -1470,6 +1495,7 @@ class XClassDef(XNode):
             space["__doc__"] = self.doc
         up: Any = fr if fr.fn is not None else fr.up
         inner = XFrame(fr.g, space, up)
+        inner.gm = fr.gm
         self.body.ex(inner)
         c = XClass(self.name, bases, space)
         for k in space:
@@ -1552,6 +1578,7 @@ class function:
     def __init__(self, code: Any, g: Any, up: Any, defaults: list, kwd: dict):
         self.code: Any = code
         self.g: Any = g
+        self.gm: Any = None if type(g) is dict else g
         self.up: Any = up
         self.defaults: list = defaults
         self.kwd: dict = kwd
@@ -1581,6 +1608,7 @@ class function:
             self.bind(l, args, kwargs)
         fr = XFrame(self.g, l, self.up)
         fr.fn = self
+        fr.gm = self.gm
         if code.expr is not None:
             e: XNode = code.expr
             return e.ev(fr)
@@ -4388,24 +4416,22 @@ def _space(g: Any, l: Any, what: str) -> Any:
         raise TypeError(what + "() globals must be a dict, not " + _type_name(g))
     if "__builtins__" not in g:
         g["__builtins__"] = BUILTINS
+    lm: Any = None
     if l is None:
         l = g
-    elif not isinstance(l, dict):
-        # another mapping: its names go in, and _back takes them out
-        if not hasattr(l, "keys"):
-            raise TypeError(what + "() locals must be a mapping or None, not " + _type_name(l))
-        d: Any = {}
-        for k in l.keys():
-            d[k] = l[k]
-        l = d
-    return XFrame(g, l, None)
-
-
-def _back(fr: XFrame, l: Any):
-    if l is not None and not isinstance(l, dict):
-        d: dict = fr.l
-        for k in d:
-            l[k] = d[k]
+    if type(l) is not dict:
+        # a mapping of the caller's: asked for each name, KeyError being "not here"
+        if not isinstance(l, dict) and not hasattr(l, "__getitem__"):
+            raise TypeError("locals must be a mapping" if what == "eval" else
+                            "exec() locals must be a mapping or None, not " + _type_name(l))
+        lm = l
+        if not isinstance(l, dict):
+            l = {}
+    fr = XFrame(g, l, None)
+    fr.lm = lm
+    if type(g) is not dict:
+        fr.gm = g
+    return fr
 
 
 def run_exec(src: Any, g: Any = None, l: Any = None):
@@ -4418,10 +4444,7 @@ def run_exec(src: Any, g: Any = None, l: Any = None):
     if isinstance(src, XProgram) and src.mode == "eval":
         tree.ev(fr)
     else:
-        try:
-            tree.ex(fr)
-        finally:
-            _back(fr, l)
+        tree.ex(fr)
 
 
 def run_eval(src: Any, g: Any = None, l: Any = None) -> Any:
