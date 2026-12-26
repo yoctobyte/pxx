@@ -360,6 +360,18 @@ begin
     Exit;
   end;
   if (node < 0) or (node >= Length(CtNKind)) or (CtNKind[node] <> cnkStrLit) then Exit;
+  { a wide literal (L, u, U: CtNIVal its width) keeps 4 bytes a unit,
+    little-endian (CpStrLit): read as bytes, L"abc"[1] was 0, not 'b'
+    (row wide_literals' static_assert) }
+  if CtNIVal[node] > 1 then begin
+    k := Length(CtNStr[node]) div 4;
+    if (off < 0) or (off > k) then Exit;
+    if off = k then v := 0
+    else v := Ord(CtNStr[node][off * 4 + 1]) or (Ord(CtNStr[node][off * 4 + 2]) shl 8) or
+              (Ord(CtNStr[node][off * 4 + 3]) shl 16) or (Int64(Ord(CtNStr[node][off * 4 + 4])) shl 24);
+    Result := True;
+    Exit;
+  end;
   if (off < 0) or (off > Length(CtNStr[node])) then Exit;
   if off = Length(CtNStr[node]) then v := 0 else v := Ord(CtNStr[node][off + 1]);
   Result := True;
