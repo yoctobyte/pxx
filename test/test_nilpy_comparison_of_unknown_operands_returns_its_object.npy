@@ -1,0 +1,19 @@
+# == and < of a class that answers a tuple, operands of unknown type
+class Q:
+    def __init__(self, n): self.n = n
+    def __eq__(self, v): return ("eq", self.n, v)
+    def __ne__(self, v): return ("ne", self.n, v)
+    def __gt__(self, v): return ("gt", self.n, v)
+    def __lt__(self, v): return ("lt", self.n, v)
+    def __ge__(self, v): return ("ge", self.n, v)
+    def __le__(self, v): return ("le", self.n, v)
+def f(q): return q == 1, q != 1, q > 1, q < 1, q >= 1, q <= 1
+print(f(Q("a")))
+def g(q): return 1 == q, 1 > q, 1 <= q
+print(g(Q("b")), f(0.5), g(3))
+if f(Q("a"))[0]: print("yes")
+def h(q): 
+    if q == 1: return "t"
+    return "f"
+print(h(Q(1)), h(1), [x for x in [Q(1), 2] if x == 2].__len__(), Q(1) in [2], not (Q(1) == 2))
+

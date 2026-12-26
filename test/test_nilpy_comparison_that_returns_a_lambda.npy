@@ -1,0 +1,25 @@
+# a query object: q.a == 1 is a function
+import operator, functools
+class Pipe:
+    def __init__(self, *fs): self.fs = fs
+    def __or__(self, f): return Pipe(*self.fs, f)
+    def __ror__(self, x): return functools.reduce(lambda a, f: f(a), self.fs, x)
+    def __call__(self, x): return x | self
+P = Pipe()
+r = [3, 1, 2] | (P | sorted | (lambda xs: [x * x for x in xs]) | sum); print(r)
+where = lambda p: lambda xs: [x for x in xs if p(x)]
+sel = lambda *ks: lambda rows: [{k: r[k] for k in ks} for r in rows]
+rows = [{"a": i, "b": i * i, "c": "x" * i} for i in range(4)]
+print(rows | (Pipe() | where(lambda r: r["a"] % 2) | sel("b", "c")))
+class Q:
+    def __init__(self, path=()): self.path = path
+    def __getattr__(self, n): return Q(self.path + (n,))
+    def __getitem__(self, i): return Q(self.path + (i,))
+    def __call__(self, o):
+        for p in self.path: o = o[p]
+        return o
+    def __eq__(self, v): return lambda o: self(o) == v
+    def __gt__(self, v): return lambda o: self(o) > v
+q = Q(); d = {"a": {"b": [1, {"c": 9}]}}
+print(q.a.b[1].c(d), (q.a.b[0] == 1)(d), list(filter(q.b > 1, rows)), sorted(rows, key=q.a, reverse=True)[0]["c"])
+

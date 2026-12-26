@@ -6370,6 +6370,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_comparison_that_returns_a_lambda.npy $(TESTTMP)/test_nilpy_b84_52_1_26
+	$(TESTTMP)/test_nilpy_b84_52_1_26 | diff -u test/test_nilpy_comparison_that_returns_a_lambda.expected -
+	./$(COMPILER) test/test_nilpy_search_with_an_eq_that_answers_a_list.npy $(TESTTMP)/test_nilpy_b84_51_1_26
+	$(TESTTMP)/test_nilpy_b84_51_1_26 | diff -u test/test_nilpy_search_with_an_eq_that_answers_a_list.expected -
+	./$(COMPILER) test/test_nilpy_comparison_of_unknown_operands_returns_its_object.npy $(TESTTMP)/test_nilpy_b84_50_1_26
+	$(TESTTMP)/test_nilpy_b84_50_1_26 | diff -u test/test_nilpy_comparison_of_unknown_operands_returns_its_object.expected -
+	./$(COMPILER) test/test_nilpy_one_line_for_binds_its_own_names.npy $(TESTTMP)/test_nilpy_b84_49_1_26
+	$(TESTTMP)/test_nilpy_b84_49_1_26 | diff -u test/test_nilpy_one_line_for_binds_its_own_names.expected -
 	./$(COMPILER) test/test_nilpy_star_args_nested_run_left_to_right.npy $(TESTTMP)/test_nilpy_b84_48_1_26
 	$(TESTTMP)/test_nilpy_b84_48_1_26 | diff -u test/test_nilpy_star_args_nested_run_left_to_right.expected -
 	./$(COMPILER) test/test_nilpy_star_args_run_left_to_right_everywhere.npy $(TESTTMP)/test_nilpy_b84_47_1_26

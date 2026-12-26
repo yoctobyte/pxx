@@ -1,0 +1,7 @@
+# in, index, count and remove take the truth of what __eq__ returns
+class Q:
+    def __init__(self, n): self.n = n
+    def __eq__(self, v): return [1]
+print(Q(1) in [2], 2 in [Q(1)], [2].index(Q(1)), [2, 3].count(Q(1)), (2,) == (Q(1),), [Q(1)] == [2])
+l = [5, 6]; l.remove(Q(0)); print(l)
+

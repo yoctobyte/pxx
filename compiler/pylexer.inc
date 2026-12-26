@@ -1768,6 +1768,20 @@ begin
           the left evaluates: `d[T] = v` and `f(T).x = v` bind no T }
         br := k;
         use := 0;
+        { `for x in xs: v = x`: the line of a suite starts behind its colon }
+        if (Tokens[k].Kind in [tkIf, tkWhile, tkFor, tkElse, tkTry, tkExcept, tkFinally]) or
+           PyNcIs(k, 'for') or PyNcIs(k, 'elif') or PyNcIs(k, 'with') then
+        begin
+          while br < j do
+          begin
+            if Tokens[br].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(use)
+            else if Tokens[br].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(use)
+            else if (use = 0) and (Tokens[br].Kind = tkColon) then Break;
+            Inc(br);
+          end;
+          if br = j then br := k else Inc(br);
+          use := 0;
+        end;
         while br < j do
         begin
           if br = ann then Break;

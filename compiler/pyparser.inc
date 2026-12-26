@@ -53950,6 +53950,13 @@ begin
     Result := tyVariant;
     retRec := REC_NONE;
   end;
+  { the run time asks a comparison for a Boolean or a variant }
+  if PyCmpObjSeen and (Result <> tyVariant) and (Result <> tyBoolean) then
+    if Pos(':' + GetTokenStr(methodStart + 1) + ':', ':__eq__:__ne__:__lt__:__le__:__gt__:__ge__:') > 0 then
+    begin
+      Result := tyVariant;
+      retRec := REC_NONE;
+    end;
   if PxxDbgEnabled('n.ret') then
     WriteLn('PXXDBG n.ret def@', methodStart, ' ', GetTokenStr(methodStart + 1),
             ' tk=', Ord(Result), ' rec=', retRec, ' sawNone=', Ord(sawNone),

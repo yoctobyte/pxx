@@ -3764,7 +3764,7 @@ end;
   worth what the method returns (PyCmpObjSeen); otherwise it is a bool. Only
   what is plainly not a bool counts, the ordinary __eq__ must stay cheap. }
 procedure PySubCmpObj(lo: Integer);
-var i, e: Integer; w: AnsiString;
+var i, e, k, d: Integer; w: AnsiString;
 begin
   i := lo;
   while (i < TokCount - 1) and not PyCmpObjSeen do
@@ -3786,6 +3786,27 @@ begin
           if Tokens[i].Kind = tkExit then
             if (Tokens[i + 1].Kind in [tkString, tkInteger, tkFloat, tkLBrack, tkBegin]) then
               PyCmpObjSeen := True
+            else if PyNcIs(i + 1, 'lambda') then PyCmpObjSeen := True
+            else if Tokens[i + 1].Kind = tkLParen then
+            begin
+              { a tuple }
+              k := i + 2;
+              d := 0;
+              while (k < e) and (d >= 0) do
+              begin
+                if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+                else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+                else if (d = 0) and (Tokens[k].Kind = tkComma) then PyCmpObjSeen := True;
+                Inc(k);
+              end;
+            end
+            else if (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkDot) and
+                    (Tokens[i + 3].Kind = tkIdent) and (Tokens[i + 4].Kind = tkLParen) and not PyNcIs(i + 1, 'self') then
+            begin
+              { Cond.make(..); not Base.__eq__(self, o) }
+              w := PyLexTokText(i + 1);
+              if (w[1] >= 'A') and (w[1] <= 'Z') and (Copy(PyLexTokText(i + 3), 1, 1) <> '_') then PyCmpObjSeen := True;
+            end
             else if (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
             begin
               w := PyLexTokText(i + 1);

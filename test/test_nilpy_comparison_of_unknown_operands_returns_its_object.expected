@@ -1,0 +1,4 @@
+(('eq', 'a', 1), ('ne', 'a', 1), ('gt', 'a', 1), ('lt', 'a', 1), ('ge', 'a', 1), ('le', 'a', 1))
+(('eq', 'b', 1), ('lt', 'b', 1), ('ge', 'b', 1)) (False, True, False, True, False, True) (False, False, True)
+yes
+t t 2 True False
