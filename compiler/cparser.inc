@@ -24494,6 +24494,242 @@ begin
   CFsaCallCount := 0;
 end;
 
+{ File-scope asm that only puts DATA into one other section, the shape
+  Linux's EXPORT_SYMBOL writes:
+    .section ".export_symbol","a" ; __export_symbol_foo: ; .asciz "GPL" ;
+    .ascii "" "\0" ; .balign 8 ; .quad foo ; .previous
+  Its bytes become one global (named after its label) whose section is that
+  section, laid out in .data and baked (CPlaceGlobalInData), and each
+  `.quad sym` an R_X86_64_64 (CBakeAddReloc) -- what a C global with a
+  section attribute already gets. x86-64 objects only. Anything outside the
+  directive set answers False, and the caller's refusal speaks as before.
+  goal-compile-linux-tinyconfig }
+function CFsaEmitData(const text: AnsiString): Boolean;
+var lines: array of AnsiString;
+    nl, i, j, k, p, align, n, sym, pi: Integer;
+    line, w, rest, sec, lbl, item, nm: AnsiString;
+    buf: array of Byte;
+    blen: Integer;
+    relPos: array of Integer;
+    relName: array of AnsiString;
+    nrel: Integer;
+    inQ, ended, isGlobl: Boolean;
+    v: Int64; code: Integer;
+
+  procedure Put(b: Integer);
+  begin
+    if blen >= Length(buf) then SetLength(buf, blen * 2 + 64);
+    buf[blen] := Byte(b and $FF);
+    Inc(blen);
+  end;
+
+  { the gas strings of `rest`, one after another, each with its escapes }
+  function PutStrings(const r: AnsiString; nul: Boolean): Boolean;
+  var q, e, oct, d: Integer;
+  begin
+    Result := False;
+    q := 1;
+    while q <= Length(r) do
+    begin
+      while (q <= Length(r)) and (r[q] in [' ', #9, ',']) do Inc(q);
+      if q > Length(r) then Break;
+      if r[q] <> '"' then Exit;
+      Inc(q);
+      while (q <= Length(r)) and (r[q] <> '"') do
+      begin
+        if (r[q] = '\') and (q < Length(r)) then
+        begin
+          Inc(q);
+          case r[q] of
+            'n': Put(10); 't': Put(9); 'r': Put(13); 'b': Put(8); 'f': Put(12);
+            '\': Put(92); '"': Put(34);
+            '0'..'7':
+              begin
+                oct := 0; e := 0;
+                while (e < 3) and (q <= Length(r)) and (r[q] in ['0'..'7']) do
+                begin oct := oct * 8 + Ord(r[q]) - 48; Inc(q); Inc(e); end;
+                Put(oct);
+                Continue;
+              end;
+            'x':
+              begin
+                Inc(q); oct := 0; e := 0;
+                while (q <= Length(r)) and (r[q] in ['0'..'9', 'a'..'f', 'A'..'F']) do
+                begin
+                  if r[q] <= '9' then d := Ord(r[q]) - 48
+                  else d := (Ord(r[q]) or 32) - 87;
+                  oct := oct * 16 + d; Inc(q); Inc(e);
+                end;
+                if e = 0 then Exit;
+                Put(oct);
+                Continue;
+              end;
+          else Exit;
+          end;
+          Inc(q);
+        end
+        else
+        begin
+          Put(Ord(r[q]));
+          Inc(q);
+        end;
+      end;
+      if q > Length(r) then Exit;
+      Inc(q);
+      if nul then Put(0);
+    end;
+    Result := True;
+  end;
+
+begin
+  Result := False;
+  if (TargetArch <> TARGET_X86_64) or not EmitObjMode or EmitSharedMode then Exit;
+  { lines: split on newline and on `;` outside a string }
+  nl := 0; SetLength(lines, 0);
+  p := 1; inQ := False;
+  for i := 1 to Length(text) + 1 do
+  begin
+    if (i <= Length(text)) and (text[i] = '"') and ((i = 1) or (text[i - 1] <> '\')) then inQ := not inQ;
+    if (i > Length(text)) or (((text[i] = #10) or (text[i] = ';')) and not inQ) then
+    begin
+      line := Copy(text, p, i - p);
+      p := i + 1;
+      k := CFsaCommentPos(line);
+      if k > 0 then line := Copy(line, 1, k - 1);
+      line := CFsaTrim(line);
+      if line = '' then Continue;
+      SetLength(lines, nl + 1);
+      lines[nl] := line;
+      Inc(nl);
+    end;
+  end;
+  if nl = 0 then Exit;
+  { the first line opens the section, which must not be code }
+  line := lines[0];
+  k := 1;
+  while (k <= Length(line)) and not (line[k] in [' ', #9]) do Inc(k);
+  w := Copy(line, 1, k - 1);
+  if (w <> '.section') and (w <> '.pushsection') then Exit;
+  sec := CFsaTrim(Copy(line, k, Length(line)));
+  k := Pos(',', sec); if k > 0 then sec := Copy(sec, 1, k - 1);
+  sec := CFsaTrim(sec);
+  if (Length(sec) >= 2) and (sec[1] = '"') and (sec[Length(sec)] = '"') then
+    sec := Copy(sec, 2, Length(sec) - 2);
+  if (sec = '') or (sec = '.text') or (Copy(sec, 1, 6) = '.text.') then Exit;
+  blen := 0; SetLength(buf, 64);
+  nrel := 0; SetLength(relPos, 0); SetLength(relName, 0);
+  align := 1; lbl := ''; ended := False; isGlobl := False;
+  for i := 1 to nl - 1 do
+  begin
+    line := lines[i];
+    if ended then Exit;            { something after .previous }
+    if (Length(line) >= 2) and (line[Length(line)] = ':') then
+    begin
+      nm := Copy(line, 1, Length(line) - 1);
+      if (lbl <> '') or (blen <> 0) or not CFsaIsName(nm) then Exit;   { one label, at the start }
+      lbl := nm;
+      Continue;
+    end;
+    k := 1;
+    while (k <= Length(line)) and not (line[k] in [' ', #9]) do Inc(k);
+    w := Copy(line, 1, k - 1);
+    rest := CFsaTrim(Copy(line, k, Length(line)));
+    if (w = '.previous') or (w = '.popsection') or (w = '.text') then
+      ended := True
+    else if (w = '.globl') or (w = '.global') then
+    begin
+      if (lbl <> '') and (rest <> lbl) then Exit;
+      isGlobl := True;
+    end
+    else if (w = '.asciz') or (w = '.string') then
+    begin
+      if not PutStrings(rest, True) then Exit;
+    end
+    else if w = '.ascii' then
+    begin
+      if not PutStrings(rest, False) then Exit;
+    end
+    else if (w = '.balign') or (w = '.align') or (w = '.p2align') then
+    begin
+      k := Pos(',', rest); if k > 0 then rest := Copy(rest, 1, k - 1);
+      Val(CFsaTrim(rest), n, code);
+      if (code <> 0) or (n < 0) then Exit;
+      if w = '.p2align' then begin if n > 12 then Exit; n := 1 shl n; end;
+      if n < 1 then n := 1;
+      if (n and (n - 1)) <> 0 then Exit;
+      if n > align then align := n;
+      while (blen mod n) <> 0 do Put(0);
+    end
+    else if (w = '.byte') or (w = '.short') or (w = '.2byte') or (w = '.value') or (w = '.hword') or
+            (w = '.long') or (w = '.int') or (w = '.4byte') or (w = '.quad') or (w = '.8byte') then
+    begin
+      if (w = '.byte') then n := 1
+      else if (w = '.short') or (w = '.2byte') or (w = '.value') or (w = '.hword') then n := 2
+      else if (w = '.long') or (w = '.int') or (w = '.4byte') then n := 4
+      else n := 8;
+      p := 1;
+      for j := 1 to Length(rest) + 1 do
+        if (j > Length(rest)) or (rest[j] = ',') then
+        begin
+          item := CFsaTrim(Copy(rest, p, j - p));
+          p := j + 1;
+          if item = '' then Exit;
+          Val(item, v, code);
+          if code = 0 then
+          begin
+            for k := 0 to n - 1 do Put(Integer((v shr (8 * k)) and $FF));
+          end
+          else if (n = 8) and CFsaIsName(item) then
+          begin
+            SetLength(relPos, nrel + 1); SetLength(relName, nrel + 1);
+            relPos[nrel] := blen; relName[nrel] := item;
+            Inc(nrel);
+            for k := 0 to 7 do Put(0);
+          end
+          else
+            Exit;                   { an expression: `fn - .` and the like }
+        end;
+    end
+    else
+      Exit;
+  end;
+  if blen = 0 then Exit;
+  if lbl = '' then lbl := '__pxx_fsa_data_' + AIntToStr(SymCount);
+  if FindSym(lbl) >= 0 then Exit;
+  { every relocation must name something this unit knows }
+  for i := 0 to nrel - 1 do
+  begin
+    sym := FindSym(relName[i]);
+    pi := FindProc(relName[i]);
+    if (pi < 0) and ((sym < 0) or (Syms[sym].Kind <> skGlobal)) then Exit;
+  end;
+  sym := AllocArray(lbl, tyUInt8, 0, blen - 1);
+  if PxxDbgWants('c.fsadata', '*') then
+    WriteLn(StdErr, 'PXXDBG c.fsadata ', lbl, ' sec=', sec, ' len=', blen, ' rel=', nrel, ' sym=', sym, ' kind=', Ord(Syms[sym].Kind));
+  if (sym < 0) or (Syms[sym].Kind <> skGlobal) then Exit;
+  { a C file-scope variable of this unit (ObjDataIsCandidate); LOCAL unless
+    the block made its label .globl, as gas would }
+  if Length(SymObjDataScope) > sym then SymObjDataScope[sym] := True;
+  if Length(SymCStaticLink) > sym then SymCStaticLink[sym] := not isGlobl;
+  CApplyGlobalSection(sym, sec, False);
+  if not CPlaceGlobalInData(sym, align) then
+    Error('C: file-scope asm: the data for section "' + sec + '" could not be placed in .data');
+  p := Syms[sym].Offset - DATA_SYM_BIAS;
+  for i := 0 to blen - 1 do Data[p + i] := buf[i];
+  for i := 0 to nrel - 1 do
+  begin
+    pi := FindProc(relName[i]);
+    if pi >= 0 then
+    begin
+      CMarkUsedProc(pi);
+      CBakeAddReloc(p + relPos[i], CDR_PROC, pi, 0);
+    end
+    else
+      CBakeAddReloc(p + relPos[i], CDR_SYM, FindSym(relName[i]), 0);
+  end;
+  Result := True;
+end;
+
 procedure CParseFileScopeAsm;
 var text, line, w, rest, a, b, sec: AnsiString;
     i, p, k: Integer;
@@ -24559,6 +24795,7 @@ begin
   end;
   Expect(tkRParen, ')');
   if CurTok.Kind = tkSemicolon then Next;
+  if CFsaEmitData(text) then Exit;
   if ((TargetArch = TARGET_XTENSA) or (TargetArch = TARGET_X86_64)) and CFsaIsCodeText(text) then
   begin
     CFsaEmitCode(text);

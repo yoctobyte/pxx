@@ -195,11 +195,14 @@ of 72 files:
 - 48 on file-scope asm in a section other than .text: `.export_symbol` (44,
   EXPORT_SYMBOL: `.section ".export_symbol","a"`, a local label, `.asciz`,
   `.ascii`, `.balign 8`, `.quad sym`, `.previous`), `.initcall*` (PREL32:
-  `.long fn - .`) and `.static_call.text` (code). OPEN. The shape that fits
-  the writer: the block's bytes as a synthetic global whose SymSectionName
-  is the section (a C global in a named section already gets its own
-  section and R_X86_64_64 relocations in an object), plus the PC-relative
-  `.long sym - .` the initcalls need.
+  `.long fn - .`) and `.static_call.text` (code). The data shape is DONE
+  for x86-64 objects (CFsaEmitData, test c_file_scope_asm_data_section):
+  the block's bytes become one global named after its label, in that
+  section, with `.quad sym` as R_X86_64_64. Still OPEN: the PC-relative
+  `.long sym - .` of the initcalls (CDataReloc has no PC32 kind), code in
+  `.static_call.text`, and one section per block (gas merges same-named
+  sections into one; the linker does the same with pxx's, so only the
+  object differs).
 - 18 on `rip` as a register in an asm template (`lea 0(%%rip), %0`,
   _THIS_IP_). Fixed: numeric `disp(%rip)` (c_asm_rip_relative_displacement).
 - 4 on "expected ')'", not looked into.

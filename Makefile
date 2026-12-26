@@ -21411,6 +21411,13 @@ test-core: $(COMPILER)
 	@./$(COMPILER) -O2 test/c_asm_rip_relative_displacement.c $(TESTTMP)/c_arrd > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_arrd_gcc test/c_asm_rip_relative_displacement.c && \
 	  tools/expect_same.sh c_asm_rip_relative_displacement "$$($(TESTTMP)/c_arrd)" "$$($(TESTTMP)/c_arrd_gcc)"
+	@./$(COMPILER) -O2 --emit-obj test/c_file_scope_asm_data_section.c $(TESTTMP)/c_fsads.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_fsads $(TESTTMP)/c_fsads.o && \
+	  ./$(COMPILER) -O2 -ffreestanding -ffunction-sections --emit-obj test/c_file_scope_asm_data_section.c $(TESTTMP)/c_fsads_ff.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_fsads_ff $(TESTTMP)/c_fsads_ff.o && \
+	  gcc -O2 -w -o $(TESTTMP)/c_fsads_gcc test/c_file_scope_asm_data_section.c 2>/dev/null && \
+	  tools/expect_same.sh c_file_scope_asm_data_section "$$($(TESTTMP)/c_fsads)" "$$($(TESTTMP)/c_fsads_gcc)" && \
+	  tools/expect_same.sh c_file_scope_asm_data_section_ff "$$($(TESTTMP)/c_fsads_ff)" "$$($(TESTTMP)/c_fsads_gcc)"
 	@./$(COMPILER) test/c_packed_enum_size.c $(TESTTMP)/c_pes > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_pes_gcc test/c_packed_enum_size.c && \
 	  tools/expect_same.sh c_packed_enum_size "$$($(TESTTMP)/c_pes)" "$$($(TESTTMP)/c_pes_gcc)"
