@@ -4983,8 +4983,13 @@ begin
           without it, two modules' same-named statics share one Syms row and
           therefore one address. }
         idx := CFindSymFromModule(name);
-        if (idx >= 0) and (CurProc >= 0) and CUseBeforeDecl(idx, TokPos - 1) then
-          ErrorRecover('''' + name + ''' undeclared here: its declaration comes later in the file');
+        { not in a routine pxx makes itself (__pxx_c_main_init replays
+          deferred initialisers, `static T v = { &n[0] };`, out of source
+          order) }
+        if (idx >= 0) and (CurProc >= 0) and
+           (Copy(Procs[CurProc].Name, 1, 6) <> '__pxx_') and CUseBeforeDecl(idx, TokPos - 1) then
+          ErrorRecover('''' + name + ''' undeclared here (in ' + Procs[CurProc].Name +
+                       '): its declaration comes later in the file');
         if idx < 0 then
         begin
           { A bare function name decays to its address (a fn-pointer value),

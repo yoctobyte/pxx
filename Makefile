@@ -21342,6 +21342,8 @@ test-core: $(COMPILER)
 	  || { echo 'c_use_before_declaration_fail: FAIL - expected an undeclared error'; exit 1; }
 	@./$(COMPILER) test/c_use_after_extern_declaration.c $(TESTTMP)/c_uaed > /dev/null && \
 	  tools/expect_same.sh c_use_after_extern_declaration "$$($(TESTTMP)/c_uaed)" "42"
+	@./$(COMPILER) test/c_static_local_init_names_earlier_global.c $(TESTTMP)/c_slieg > /dev/null && \
+	  tools/expect_same.sh c_static_local_init_names_earlier_global "$$($(TESTTMP)/c_slieg)" "5 1 9"
 	# A generic constraint against a name that is NOT in the class table used to be
 	# skipped entirely, because at that point "not a class" and "not declared yet"
 	# are the same observation. Two kinds of name are not "not yet": a builtin
