@@ -55,3 +55,18 @@ After: 2 left, both still false alarms (g++ accepts):
   (locale_facets.cpp)
 - test/cpp17/wide_literals.cpp:17 (the test's own assert)
 Fix those, census cmake/llvm, then make a false one an error.
+
+## After a0b4136fa9 / ad32faf3a8 (claude-cxx, 2026-12-26)
+
+test/cpp17: one warning left, numeric_traits.h:66 for __int128 (the
+predefs mode, bug-cxx17-predefs-are-neither-strict-nor-gnu-mode);
+wide_literals' own assert now holds (wide literal units).
+llvm units (ConstantFolding, APInt, Instructions, raw_ostream): one each
+in ConstantFolding and Instructions, stl_vector.h:470 "std::vector must
+have a non-const, non-volatile value_type", for a vector<const unsigned
+char> instance (debug print in CxsCheckInstAsserts). g++ never makes that
+class; pxx makes it somewhere, likely deducing ArrayRef<const uint8_t>'s
+`template <class A> ArrayRef (const std::vector<T, A> &)` against a real
+argument (a small ArrayRef model does not warn). Before a false assert
+can be an error, pxx must not instantiate a class only named in a
+candidate's parameter type, or the check must skip such instances.
