@@ -78,8 +78,8 @@ begin
     if (s[1]='t') and (s[2]='o') then Result := tkTo;
     if (s[1]='o') and (s[2]='f') then Result := tkOf;
     if (s[1]='o') and (s[2]='r') then Result := tkOr;
-    if (s[1]='o') and (s[2]='n') then Result := tkOn;
-    if (s[1]='O') and (s[2]='n') then Result := tkOn;
+    { `on` is a word of exception handlers only: OnClauseHere
+      bug-p-on-is-refused-as-a-name }
   end
   else if Length(s) = 3 then
   begin

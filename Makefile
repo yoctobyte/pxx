@@ -22610,6 +22610,22 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_constant_expressions_of_reals_strings_and_sets26 | diff test/test_constant_expressions_of_reals_strings_and_sets.expected -
 	./$(COMPILER) test/test_with_and_globals_of_the_same_name.pas $(TESTTMP)/test_with_and_globals_of_the_same_name26 > /dev/null
 	$(TESTTMP)/test_with_and_globals_of_the_same_name26 | diff test/test_with_and_globals_of_the_same_name.expected -
+	./$(COMPILER) test/test_operators_over_fixed_arrays.pas $(TESTTMP)/test_operators_over_fixed_arrays26 > /dev/null
+	$(TESTTMP)/test_operators_over_fixed_arrays26 | diff test/test_operators_over_fixed_arrays.expected -
+	./$(COMPILER) test/test_untyped_places_cast_to_strings.pas $(TESTTMP)/test_untyped_places_cast_to_strings26 > /dev/null
+	$(TESTTMP)/test_untyped_places_cast_to_strings26 | diff test/test_untyped_places_cast_to_strings.expected -
+	./$(COMPILER) test/test_record_casts_of_untyped_places.pas $(TESTTMP)/test_record_casts_of_untyped_places26 > /dev/null
+	$(TESTTMP)/test_record_casts_of_untyped_places26 | diff test/test_record_casts_of_untyped_places.expected -
+	./$(COMPILER) test/test_a_dynamic_array_as_an_untyped_parameter.pas $(TESTTMP)/test_a_dynamic_array_as_an_untyped_parameter26 > /dev/null
+	$(TESTTMP)/test_a_dynamic_array_as_an_untyped_parameter26 | diff test/test_a_dynamic_array_as_an_untyped_parameter.expected -
+	./$(COMPILER) test/test_on_as_an_ordinary_name.pas $(TESTTMP)/test_on_as_an_ordinary_name26 > /dev/null
+	$(TESTTMP)/test_on_as_an_ordinary_name26 | diff test/test_on_as_an_ordinary_name.expected -
+	./$(COMPILER) test/test_character_literals_as_parameter_defaults.pas $(TESTTMP)/test_character_literals_as_parameter_defaults26 > /dev/null
+	$(TESTTMP)/test_character_literals_as_parameter_defaults26 | diff test/test_character_literals_as_parameter_defaults.expected -
+	./$(COMPILER) test/test_untyped_places_and_containers_together.pas $(TESTTMP)/test_untyped_places_and_containers_together26 > /dev/null
+	$(TESTTMP)/test_untyped_places_and_containers_together26 | diff test/test_untyped_places_and_containers_together.expected -
+	./$(COMPILER) test/test_integer_casts_of_untyped_dereferences.pas $(TESTTMP)/test_integer_casts_of_untyped_dereferences26 > /dev/null
+	$(TESTTMP)/test_integer_casts_of_untyped_dereferences26 | diff test/test_integer_casts_of_untyped_dereferences.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

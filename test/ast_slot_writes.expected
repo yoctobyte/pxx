@@ -1130,6 +1130,7 @@ AN_DEREF Left id
 AN_DEREF Left inner
 AN_DEREF Left innerAddr
 AN_DEREF Left inode
+AN_DEREF Left n
 AN_DEREF Left node
 AN_DEREF Left operand
 AN_DEREF Left p
@@ -1462,6 +1463,7 @@ AN_PTR_CAST Left ASTRight[node]
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
 AN_PTR_CAST Left a
+AN_PTR_CAST Left adr
 AN_PTR_CAST Left e
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit

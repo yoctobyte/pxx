@@ -14667,7 +14667,7 @@ begin
             arg1Node := IRB[node];
             arg2Node := IRB[arg1Node];
             val1Node := IRA[arg1Node];
-            if IRKind[val1Node] = IR_LEA then
+            if IRLeaOfFrozenVar(val1Node) then
             begin
               IREmitNode(IRA[arg2Node]);
               EmitStoreStrLen(IRA[val1Node]);

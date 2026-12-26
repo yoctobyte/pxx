@@ -4442,13 +4442,18 @@ begin
     Next;
     Exit;
   end
-  else if CurTok.Kind = tkString then
+  else if (CurTok.Kind = tkString) and
+          not ((paramTk in [tyChar, tyWideChar]) and
+               ((Tokens[TokPos-1].SLen = 1) or (WideCharTokCode(CurTok) > 0))) then
   begin
     soff := Tokens[TokPos-1].SOffset;
     slen := Tokens[TokPos-1].SLen;
     isStr := True;
     Next;
   end
+  { `d: Char = ','` goes to ConstEval below: a character is an ordinal, and as
+    text the call passed a byte of the literal's address
+    bug-p-a-character-parameters-default-is-a-byte-of-an-address }
   else if CurTok.Kind = tkFloat then
   begin
     val := CurTok.IVal;   { StrToDoubleBits — already the IEEE bits }

@@ -208,11 +208,122 @@ end;
   parser deletes the duplicate in ir.inc instead of adding a third copy.
   devdocs/dev/normalise-dont-special-case.md
   feature-p-fpc-global-operator-overload-declarations }
+function NodeIsArrValue(n: Integer): Boolean;
+{ a whole array: a variable, a field, a row, a dereference or a result }
+var cnt, rec: Integer; tk: TTypeKind;
+begin
+  if (ASTKind[n] = AN_INDEX) and NDRowSourceInfo(n, cnt, tk, rec) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  Result := (NodeDynDepth(n) > 0) or ASTNodeIsWholeArray(n) or NodeIsFixedArrayCallResult(n) or
+            ((ASTKind[n] in [AN_INDEX, AN_FIELD, AN_DEREF]) and IsNodeArray(n));
+end;
+
+function ArrOperandFit(n, ai, tk: Integer): Integer;
+{ How operand n fits an operator's operand of array type row ai (-1: a scalar
+  of kind tk): 0 = exactly, higher = worse, -1 = not at all. }
+var nAi, dd, rec, cnt, rowRec: Integer; isArr: Boolean; nTk, rowTk: TTypeKind;
+begin
+  Result := -1;
+  nAi := -1;
+  dd := NodeDynDepth(n);
+  isArr := NodeIsArrValue(n);
+  if ai < 0 then
+  begin
+    if isArr then Exit;
+    nTk := IntToTypeKind(ASTTk[n]);
+    if Ord(nTk) = tk then Result := 0
+    else if TypeIsOrdinal(nTk) and TypeIsOrdinal(IntToTypeKind(tk)) then Result := 1
+    else if TypeIsFloat(IntToTypeKind(tk)) and (TypeIsFloat(nTk) or TypeIsOrdinal(nTk)) then Result := 2;
+    Exit;
+  end;
+  if (not isArr) or (ArrTypeIsDyn[ai] <> (dd > 0)) then Exit;
+  if dd > 0 then
+  begin
+    if (ArrTypeDynDepth[ai] <> dd) and not ((dd = 1) and (ArrTypeDynDepth[ai] = 0)) then Exit;
+    nTk := NodeDynBaseTk(n); rec := NodeDynBaseRec(n);
+  end
+  else begin nTk := IntToTypeKind(ASTTk[n]); rec := ResolveNodeRec(n); end;
+  if ASTKind[n] = AN_IDENT then nAi := SymArrAi[ASTIVal[n]] - 1
+  else if ASTKind[n] in [AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL] then
+    if (ASTIVal[n] >= 0) and (ASTIVal[n] < ProcCount) then nAi := ProcRetArrAi[ASTIVal[n]];
+  if nAi = ai then begin Result := 0; Exit; end;
+  if ArrTypeElemTk[ai] <> Ord(nTk) then Exit;
+  if (nTk in [tyRecord, tyClass]) and (ArrTypeElemRec[ai] <> rec) then Exit;
+  if dd = 0 then
+    if (ASTKind[n] = AN_INDEX) and NDRowSourceInfo(n, cnt, rowTk, rowRec) then
+    begin
+      if cnt * TypeStorageSize(rowTk, rowRec) <> ArrTypeByteSize(ai) then Exit;
+    end
+    else if nAi >= 0 then begin if ArrTypeByteSize(nAi) <> ArrTypeByteSize(ai) then Exit; end
+    else if CastTargetBytes(n) <> ArrTypeByteSize(ai) then Exit;
+  Result := 1;
+end;
+
+function FindArrayOp(op, left, right: Integer): Integer;
+{ The operator over an array type for `left op right` (right -1: unary). The
+  table's own key is the element's kind: `v * 2`, v a vector, ran the operator
+  of two matrices.
+  bug-p-an-operator-over-a-fixed-array-gives-garbage }
+var i, pi, a, b, best: Integer;
+begin
+  Result := -1;
+  if not PasSourceNow then Exit;
+  best := 100;
+  for i := 0 to OvrlCount - 1 do
+    if (OvrlOpKind[i] = op) and ((OvrlLeftArrAi[i] >= 0) or (OvrlRightArrAi[i] >= 0)) then
+    begin
+      pi := OvrlProcIdx[i];
+      if Procs[pi].ParamCount <> 1 + Ord(right >= 0) then Continue;
+      a := ArrOperandFit(left, OvrlLeftArrAi[i], OvrlTypeKind[i]);
+      if a < 0 then Continue;
+      if (OvrlLeftArrAi[i] < 0) and (OvrlRecId[i] >= REC_UCLASS_BASE) and
+         (ResolveNodeRec(left) <> OvrlRecId[i]) then Continue;
+      b := 0;
+      if right >= 0 then
+      begin
+        b := ArrOperandFit(right, OvrlRightArrAi[i], OvrlRightTk[i]);
+        if b < 0 then Continue;
+        if (OvrlRightArrAi[i] < 0) and (OvrlRightRec[i] >= REC_UCLASS_BASE) and
+           (ResolveNodeRec(right) <> OvrlRightRec[i]) then Continue;
+      end;
+      if a + b < best then
+      begin
+        best := a + b;
+        Result := pi;
+      end;
+    end;
+end;
+
+procedure MakeOpCall(node, pi, left, right: Integer);
+{ node becomes the call of operator pi }
+var a, b: Integer;
+begin
+  a := AllocNode(AN_ARG);
+  ASTLeft[a] := left;
+  ASTTk[a] := ASTTk[left];
+  b := AllocNode(AN_ARG);
+  ASTLeft[b] := right;
+  ASTTk[b] := ASTTk[right];
+  ASTRight[a] := b;
+  ASTKind[node] := AN_CALL;
+  ASTIVal[node] := pi;
+  ASTLeft[node] := a;
+  ASTRight[node] := -1;
+  ASTTk[node] := Ord(Procs[pi].RetType);
+end;
+
 function UnaryOpOverloadCall(opKind, operand: Integer): Integer;
 var pi, argN, callN: Integer;
 begin
   UnaryOpOverloadCall := -1;
-  if (operand < 0) or (not TkIsRecordOrClass(ASTTk[operand])) then Exit;
+  if operand < 0 then Exit;
+  pi := -1;
+  if NodeIsArrValue(operand) then pi := FindArrayOp(opKind, operand, -1);
+  if (pi < 0) and not TkIsRecordOrClass(ASTTk[operand]) then Exit;
+  if pi < 0 then
   pi := FindOpOverloadUnary(opKind, ASTTk[operand], OperandRecOfNode(operand));
   if pi < 0 then Exit;
   argN := AllocNode(AN_ARG);
@@ -2600,6 +2711,13 @@ begin
       begin
         op := Ord(CurTok.Kind);
         Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
+        { `Integer(o.P^)`, P an untyped pointer: the four bytes there
+          bug-p-integer-of-an-untyped-dereference-reads-eight-bytes }
+        if PasSourceNow and (ASTKind[CurASTNode] = AN_DEREF) and (ASTTk[CurASTNode] = Ord(tyUnknown)) then
+        begin
+          ASTTk[CurASTNode] := Ord(tyInteger);
+          ASTSLen[CurASTNode] := Ord(tyInteger);
+        end;
         { a promotable operand demotes before the pun — see PromoDemoteToInt64 }
         CurASTNode := SingleBitsNode(PromoDemoteToInt64(ArrayBitsNode(CurASTNode, tyInteger)), tyUInt32);
         { …and a VARIANT operand is a CONVERSION, not a pun — see
@@ -2761,7 +2879,10 @@ begin
         which reuses the `s := c` store into a hidden temp, then yields the temp —
         so it works in both frozen and managed string modes with no backend code. }
       LastExprTk := tyString;
+      prevTok := TokPos - 1;
       Next; Expect(tkLParen, '('); ParseExpr; Expect(tkRParen, ')');
+      if PasSourceNow and TokHMinus[prevTok] then
+        if PasStorageCast(tyShortString, 255) then Exit;
       if IntToTypeKind(ASTTk[CurASTNode]) = tyWideChar then CurASTNode := WrapWideCharToUTF8(CurASTNode);
       if (IntToTypeKind(ASTTk[CurASTNode]) = tyString) or
          (IntToTypeKind(ASTTk[CurASTNode]) = tyAnsiString) then
@@ -8193,7 +8314,13 @@ begin
             (IntToTypeKind(ASTTk[ASTLeft[node]]) in
                [tyRecord, tyInteger, tyBoolean, tyChar, tyInt8, tyUInt8,
                 tyInt16, tyUInt16, tyInt32, tyUInt32, tyInt64, tyUInt64,
-                tySingle, tyDouble, tySet])) then
+                tySingle, tyDouble, tySet])) or
+           { `Show(TRec(p^))` with p an untyped pointer: the bytes at p
+             bug-p-a-record-cast-of-an-untyped-dereference-is-refused-as-an-argument }
+           ((CurTok.Kind <> tkCaret) and (ASTKind[ASTLeft[node]] = AN_DEREF) and
+            (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyUnknown)) or
+           ((CurTok.Kind <> tkCaret) and (ASTKind[ASTLeft[node]] = AN_IDENT) and
+            IsUntypedVarParamSym(ASTIVal[ASTLeft[node]])) then
         begin
           { VALUE typecast used directly with `.field` — `TRec(q).high` — is
             FPC's in-place reinterpret: the field lives at @q + offset. Build a
@@ -8378,6 +8505,7 @@ begin
             LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
             Exit;
           end;
+          if PasStorageCast(IntToTypeKind(AliasTk[aliasIdx]), AliasStrCap[aliasIdx]) then Exit;
           strAliasCast := (AliasTk[aliasIdx] = Ord(tyAnsiString)) or
                           (AliasTk[aliasIdx] = Ord(tyString));
           { A FROZEN-string alias (`type TS = String[20]`) is the sibling of the
@@ -8450,7 +8578,7 @@ begin
               LastExprTk := IntToTypeKind(ASTTk[node]);
             end
             else
-            if strAliasOpTk <> tyPointer then
+            if not (strAliasOpTk in [tyPointer, tyUnknown]) then
               LastExprTk := strAliasOpTk
             else
             begin
@@ -8580,7 +8708,7 @@ begin
               this is a non-pointer alias and every reader of that slot expects
               a POINTER alias row there.
               bug-p-indexing-a-string-cast-of-a-pointer-slot-reads-blank-and-stores-nowhere }
-            if tk = tyPointer then
+            if tk in [tyPointer, tyUnknown] then
             begin
               node := AllocNode(AN_PTR_CAST);
               ASTLeft[node] := CurASTNode;
@@ -8957,6 +9085,7 @@ begin
               Exit;
             end;
             if CaseEqual(name, 'shortstring') then acTmp := 255 else acTmp := 0;
+            if PasStorageCast(castTk, acTmp) then Exit;
             if TryScalarNamedCast(castTk, castSem, acTmp) then Exit;
             { ...and on a promotable int, `Pointer(n)` IS `@n`, so make it one.
               Punning the operand worked for a LOCAL, whose rvalue already is
@@ -12093,10 +12222,14 @@ begin
       about, and it is closed by the two halves agreeing rather than by this
       guard being narrow.
       bug-p-the-operator-predefined-check-is-an-aggregate-approximation }
-    if OperandPairMayOverload(Ord(op), left, right) then
+    opci := FindArrayOp(Ord(op), left, right);
+    if (opci < 0) and OperandPairMayOverload(Ord(op), left, right) then
       opci := FindOpOverload2(Ord(op), ASTTk[left], OperandRecOfNode(left),
                               ASTTk[right], OperandRecOfNode(right));
-    if opci >= 0 then
+    if (opci >= 0) and PasSourceNow and
+       ((ProcRetArrAi[opci] >= 0) or (FindArrayOp(Ord(op), left, right) >= 0)) then
+      MakeOpCall(node, opci, left, right)
+    else if opci >= 0 then
       { Overloaded operator on a record/class operand returns its result type. }
       ASTTk[node] := Ord(Procs[opci].RetType)
     { `xs * n` on a LIST repeats it, and `bytes([ch]) * u` on BYTES. Built as
@@ -12616,10 +12749,14 @@ begin
       about, and it is closed by the two halves agreeing rather than by this
       guard being narrow.
       bug-p-the-operator-predefined-check-is-an-aggregate-approximation }
-    if OperandPairMayOverload(Ord(op), left, right) then
+    opci := FindArrayOp(Ord(op), left, right);
+    if (opci < 0) and OperandPairMayOverload(Ord(op), left, right) then
       opci := FindOpOverload2(Ord(op), ASTTk[left], OperandRecOfNode(left),
                               ASTTk[right], OperandRecOfNode(right));
-    if opci >= 0 then
+    if (opci >= 0) and PasSourceNow and
+       ((ProcRetArrAi[opci] >= 0) or (FindArrayOp(Ord(op), left, right) >= 0)) then
+      MakeOpCall(node, opci, left, right)
+    else if opci >= 0 then
       { Overloaded operator on a record/class operand: the node's type is the
         operator's result type, so an inferred target and the aggregate-return
         copy are sized correctly (not the tyInteger catch-all below). }
@@ -13621,6 +13758,17 @@ begin
     end;
     node := AllocNode(AN_BINOP); ASTIVal[node] := Ord(op); ASTLeft[node] := left; ASTRight[node] := right;
     ASTTk[node] := Ord(tyBoolean); CurASTNode := node;
+    if FindArrayOp(Ord(op), left, right) >= 0 then
+      MakeOpCall(node, FindArrayOp(Ord(op), left, right), left, right)
+    else if (op = tkNeq) and (FindArrayOp(Ord(tkEq), left, right) >= 0) then
+    begin
+      { `a <> b` with only `=` declared }
+      MakeOpCall(node, FindArrayOp(Ord(tkEq), left, right), left, right);
+      CurASTNode := AllocNode(AN_NOT);
+      ASTLeft[CurASTNode] := node;
+      ASTTk[CurASTNode] := Ord(tyBoolean);
+      node := CurASTNode;
+    end;
     { some class of the program answers a comparison with an object, and what
       an operand is shows at run time: the value is what the method returns }
     if PyExprMode and (PyCmpObjSeen or (PyNeSeen and (op = tkNeq))) and NilPyUserCode and

@@ -4164,7 +4164,7 @@ begin
             source, and IRFrozenKindOfAddr is it. The LEA case still reads the
             symbol so its behaviour is byte-identical.
             bug-a-setlength-is-refused-for-any-frozen-string-that-is-not-a-plain-symbol }
-          if (IRKind[left] <> IR_LEA) and
+          if (not IRLeaOfFrozenVar(left)) and
              not IRNodeIsFrozenStrAddr(left) then
             Error('target xtensa: SetLength expects a string variable');
           argBase := XtSpillDepth;
@@ -4173,7 +4173,7 @@ begin
           IREmitNodeXtensa(IRA[valNode]);            { a2 = new length }
           xtensa_l32i(reg_xtensa_a3, reg_xtensa_sp, XtensaSlotOff(argBase, 0, 1));
           XtensaDropSlots(argBase, 1);
-          if IRKind[left] = IR_LEA then
+          if IRLeaOfFrozenVar(left) then
             EmitStoreStrLenXtensa(reg_xtensa_a2, reg_xtensa_a3, reg_xtensa_a4,
                                   Syms[IRA[left]].TypeKind)
           else

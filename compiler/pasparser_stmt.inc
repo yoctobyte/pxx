@@ -6208,6 +6208,14 @@ begin
   Result := seqNode;
 end;
 
+function OnClauseHere: Boolean;
+{ `on E: TFoo do`, `on TFoo do`, `on U.TFoo do` at the start of a handler }
+begin
+  Result := (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'on') and
+            (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
+            (Tokens[TokPos + 1].Kind in [tkColon, tkDo, tkDot]);
+end;
+
 function ParseTryStatementAST: Integer;
 var
   trySeq, tryLast, actionSeq, stmtNode, node: Integer;
@@ -6247,9 +6255,9 @@ begin
     Expect(tkExcept, 'except');
     handlerHead := -1;
     lastHandler := -1;
-    if CurTok.Kind = tkOn then
+    if OnClauseHere then
     begin
-      while CurTok.Kind = tkOn do
+      while OnClauseHere do
       begin
         Next;
         ci := UnitQualifierAhead(TokPos - 1);   { `on U.EFoo do` }
@@ -7964,10 +7972,15 @@ begin
     bug-p-indexing-a-string-cast-of-a-pointer-slot-reads-blank-and-stores-nowhere }
   if TypeIsAnyString(castTk) and (CurTok.Kind = tkLBrack) then
   begin
-    node := AllocNode(AN_PTR_CAST);
-    ASTLeft[node] := valNode;
-    ASTIVal[node] := -1;              { built-in cast, as the ident path does }
-    ASTTk[node]   := Ord(castTk);
+    if (castTk = tyAnsiString) and IsUntypedPlace(valNode) then
+      node := UntypedPlaceAs(valNode, castTk, 0)
+    else
+    begin
+      node := AllocNode(AN_PTR_CAST);
+      ASTLeft[node] := valNode;
+      ASTIVal[node] := -1;              { built-in cast, as the ident path does }
+      ASTTk[node]   := Ord(castTk);
+    end;
     valNode := ParseClassRecordSelectors(node, REC_NONE, castTk);
     Expect(tkAssign, ':=');
     ParseExpr;
@@ -8347,6 +8360,7 @@ begin
   rtk := IntToTypeKind(ASTTk[rhs]);
   if ((TypeIsOrdinal(ltk) and not TypeIsFloat(rtk) and (opTok <> tkSlashEq)) or
       TypeIsFloat(ltk) or (ltk = tyPointer)) and (NodeDynDepth(valNode) = 0) and
+     (not NodeIsArrValue(valNode)) and
      (TypeIsOrdinal(rtk) or TypeIsFloat(rtk) or (rtk = tyPointer)) then
   begin
     Result := AllocNode(AN_COMPOUND_ASSIGN);
@@ -8382,6 +8396,7 @@ var
   kwIdx, slotIdx: Integer;   { NilPy keyword argument: binding+1, and the param it fills }
   sBrkArg: Integer;   { the shared bracket door's result -- see the delegation below }
   isLn, slIsArrTarget, slIsDynArr, frDot: Boolean;
+  slPlace: Boolean;      { SetLength(string(x), n), x untyped: the cast makes the place }
   slCastDrop: Boolean;   { SetLength(TS(s), n): a STRING-typed cast around the target, dropped rather than reinterpreted }
   slCastTk: TTypeKind;   { ...and the kind that decided it }
   slClampPre: Integer;   { a frozen-string SetLength's clamp statements, run before it (ClampFrozenSetLenCount) }
@@ -9850,9 +9865,30 @@ begin
           slCastDrop := (slCastTk = tyAnsiString) or (slCastTk = tyString) or
                         TypeIsFrozenString(slCastTk);
         end;
+        slPlace := CastDestAhead and (CurTok.Kind = tkString_T);
+        if slPlace then begin slCastDrop := True; slCastTk := tyAnsiString; end;
+        if slCastDrop then
+        begin
+          { of an untyped place the cast says what is there }
+          i := TokPos + 1;
+          slPlace := False;
+          if Tokens[i].Kind = tkIdent then
+            slPlace := (Tokens[i + 1].Kind = tkRParen) and IsUntypedVarParamSym(FindSym(GetTokenStr(i)));
+          while not slPlace and (Tokens[i].Kind in [tkIdent, tkDot, tkCaret]) do Inc(i);
+          if not slPlace then slPlace := (Tokens[i].Kind = tkRParen) and (Tokens[i - 1].Kind = tkCaret);
+          if slPlace then
+          begin
+            { asked of the node, once it is there }
+            i := TokPos - 1;
+            ParseExpr;
+            valNode := CastAsPlace(CurASTNode);
+            if ASTKind[valNode] = AN_DEREF then slCastDrop := False
+            else begin slPlace := False; TokPos := i; Next; end;
+          end;
+        end;
         if slCastDrop then begin Next; Expect(tkLParen, '('); end;
-        DropUnitQualifier;
-        if CurTok.Kind <> tkIdent then Error('SetLength: expected string or array variable');
+        if not slPlace then DropUnitQualifier;
+        if (CurTok.Kind <> tkIdent) and not slPlace then Error('SetLength: expected string or array variable');
         { Bare function name as the SetLength target = the result var (FPC: `F`
           synonym for `Result`), so `SetLength(F, n)` works like
           `SetLength(Result, n)` for a string/dynarray-returning F. FindSym does
@@ -9875,9 +9911,11 @@ begin
           says that test belongs to the caller because only the caller sees the
           token. }
         idx := -1;
-        if Tokens[TokPos].Kind <> tkLParen then idx := OwnNameResultSym(CurTok.SVal);
-        if idx < 0 then idx := OwnFieldBeatsSym(FindVarSym(CurTok.SVal), CurTok.SVal);
-        if (idx < 0) and PlaceStartsWithCall then
+        if slPlace then
+        else if Tokens[TokPos].Kind <> tkLParen then idx := OwnNameResultSym(CurTok.SVal);
+        if (idx < 0) and not slPlace then idx := OwnFieldBeatsSym(FindVarSym(CurTok.SVal), CurTok.SVal);
+        if slPlace then
+        else if (idx < 0) and PlaceStartsWithCall then
         begin
           ParseExpr;
           valNode := CurASTNode;
@@ -10221,7 +10259,7 @@ begin
           WriteStr with no value (`Wrong number of parameters`), and so does
           this. feature-b-writestr-and-readstr-are-missing-from-system }
         Next; Expect(tkLParen, '(');
-        if CurTok.Kind <> tkIdent then Error('WriteStr: expected destination string variable');
+        if not ((CurTok.Kind = tkIdent) or CastDestAhead) then Error('WriteStr: expected destination string variable');
         valNode := ParseIntrinsicDestLValue(idx);
         if CurTok.Kind <> tkComma then
           Error('WriteStr: wrong number of parameters (a value to write is required)');
@@ -10279,7 +10317,7 @@ begin
           end;
         end;
         Expect(tkComma, ',');
-        if CurTok.Kind <> tkIdent then Error('Str: expected destination string variable');
+        if not ((CurTok.Kind = tkIdent) or CastDestAhead) then Error('Str: expected destination string variable');
         valNode := ParseIntrinsicDestLValue(idx);
         Expect(tkRParen, ')');
 
@@ -10349,7 +10387,7 @@ begin
           end;
         end;
         Expect(tkComma, ',');
-        if CurTok.Kind <> tkIdent then Error('Str: expected destination string variable');
+        if not ((CurTok.Kind = tkIdent) or CastDestAhead) then Error('Str: expected destination string variable');
         valNode := ParseIntrinsicDestLValue(idx);
         Expect(tkRParen, ')');
 
@@ -10422,7 +10460,7 @@ begin
         Next; Expect(tkLParen, '(');
         ParseExpr; exprNode := CurASTNode;                 { source string }
         Expect(tkComma, ',');
-        if CurTok.Kind <> tkIdent then Error('Val: expected destination variable');
+        if not ((CurTok.Kind = tkIdent) or CastDestAhead) then Error('Val: expected destination variable');
         valNode := ParseIntrinsicDestLValue(idx);        { dest value }
         { `code` is OPTIONAL in FPC — `Val(s, i)` is ordinary code, and it was
           refused here with "Expected: ,". Measured against FPC 3.2.2: the

@@ -2741,7 +2741,7 @@ begin
           argNode := IRB[node];
           valNode := IRB[argNode];
           left := IRA[argNode];
-          if IRKind[left] <> IR_LEA then
+          if not IRLeaOfFrozenVar(left) then
           begin
             { THE NON-SYMBOL SHAPES -- field, array element, `p^` deref -- arrive
               as an address node whose VALUE is the buffer; only the prefix

@@ -4538,14 +4538,14 @@ begin
             source, and IRFrozenKindOfAddr is it. The LEA case still reads the
             symbol so its behaviour is byte-identical.
             bug-a-setlength-is-refused-for-any-frozen-string-that-is-not-a-plain-symbol }
-          if (IRKind[left] <> IR_LEA) and
+          if (not IRLeaOfFrozenVar(left)) and
              not IRNodeIsFrozenStrAddr(left) then
             Error('target riscv32: SetLength expects a string variable');
           IREmitNodeRISCV32(left);                                    { a0 = buffer addr }
           rv32_addi(reg_sp, reg_sp, -4); rv32_sw(reg_a0, reg_sp, 0);  { push buffer }
           IREmitNodeRISCV32(IRA[valNode]);                            { a0 = new length }
           rv32_lw(reg_a1, reg_sp, 0); rv32_addi(reg_sp, reg_sp, 4);   { pop -> a1 }
-          if IRKind[left] = IR_LEA then
+          if IRLeaOfFrozenVar(left) then
             EmitStoreStrLenRISCV32(reg_a0, reg_a1, Syms[IRA[left]].TypeKind)
           else
             EmitStoreStrLenRISCV32(reg_a0, reg_a1, IRFrozenKindOfAddr(left));

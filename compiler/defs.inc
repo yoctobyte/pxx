@@ -4272,6 +4272,9 @@ var
     feature-a-operator-table-keyed-on-both-operands }
   OvrlRightTk  : array[0..MAX_OP_OVERLOADS-1] of Integer;  { TTypeKind ordinal }
   OvrlRightRec : array[0..MAX_OP_OVERLOADS-1] of Integer;
+  { the named ARRAY type of each operand, its ArrType row; -1 = no array }
+  OvrlLeftArrAi  : array[0..MAX_OP_OVERLOADS-1] of Integer;
+  OvrlRightArrAi : array[0..MAX_OP_OVERLOADS-1] of Integer;
   OvrlProcIdx  : array[0..MAX_OP_OVERLOADS-1] of Integer;
   OvrlCount    : Integer;
   { FPC named-result operator form: `operator + (a, b: T) z: T;` — while the

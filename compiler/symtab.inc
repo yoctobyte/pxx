@@ -11492,6 +11492,8 @@ begin
   OvrlRecId[OvrlCount]    := recId;
   OvrlRightTk[OvrlCount]  := rightTk;
   OvrlRightRec[OvrlCount] := rightRec;
+  OvrlLeftArrAi[OvrlCount] := -1;
+  OvrlRightArrAi[OvrlCount] := -1;
   OvrlProcIdx[OvrlCount]  := procIdx;
   if PxxDbgEnabled('a.opovl') then
     WriteLn('PXXDBG a.opovl register op=', opKind, ' left=(', typeKind, ',', recId,
@@ -12234,6 +12236,7 @@ begin
         otherwise hand `a - b` a proc that takes one argument. }
       if (firstHit < 0) and (Procs[pi].ParamCount = 2) then firstHit := pi;
       exact := (Procs[pi].ParamCount = 2) and (OvrlRightTk[i] = rightTk) and
+               ((OvrlRightRec[i] = REC_ARRAY_OPERAND) = (rightRec = REC_ARRAY_OPERAND)) and
                ((not TkIsRecordOrClass(rightTk)) or (OvrlRightRec[i] = rightRec));
       if PxxDbgEnabled('a.opovl') then
         WriteLn('PXXDBG a.opovl   cand#', i, ' right=(', OvrlRightTk[i], ',',

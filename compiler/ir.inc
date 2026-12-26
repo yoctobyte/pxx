@@ -8184,6 +8184,10 @@ begin
   else if (ASTKind[base] = AN_FIELD) or (ASTKind[base] = AN_INDEX) or
           (IsPascalFrontend and (ASTKind[base] = AN_DEREF)) then
     slot := IRLowerAddress(base)
+  { `string(x)[1]`, x an untyped parameter, and `string(p^)[1]` }
+  else if IsPascalFrontend and (ASTKind[base] = AN_PTR_CAST) and (ASTIVal[base] = -1) and
+          IsUntypedPlace(ASTLeft[base]) then
+    slot := IRLowerAddress(ASTLeft[base])
   else
     Exit;
   arg := IRAppend(IR_ARG, slot, -1, -1, 0, Ord(tyPointer));
@@ -8419,6 +8423,21 @@ begin
       ASTTk[caIdent] := Ord(tyChar);
       argAST := caIdent;
     end;
+  { `Move(a, b, SizeOf(a))`, a a dynamic array: an untyped parameter is the
+    variable, as it is for a field or an element, and not the array's data
+    bug-p-a-dynamic-array-passed-to-an-untyped-parameter-is-its-data }
+  if isRefArg and PasSourceNow and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < MAX_PROC_PARAMS) then
+    if ProcParamUntyped[cpi * MAX_PROC_PARAMS + pathIdx] and (ASTKind[argAST] = AN_IDENT) and
+       (ASTIVal[argAST] >= 0) and (ASTIVal[argAST] < SymCount) then
+      if Syms[ASTIVal[argAST]].IsArray and (Syms[ASTIVal[argAST]].ArrLen = -1) and
+         (SymDynDepth[ASTIVal[argAST]] > 0) then
+      begin
+        caIdent := AllocNode(AN_ADDR);
+        ASTLeft[caIdent] := argAST;
+        ASTTk[caIdent] := Ord(tyPointer);
+        Result := IRLowerAST(caIdent);
+        Exit;
+      end;
   if isRefArg then CheckVarArgWidth(cpi, pathIdx, argAST);
   if isRefArg then IRStrUniqueForByRefElem(cpi, pathIdx, argAST);
   { --os=nt: a program's own routine passed straight to a DLL routine is a
@@ -25778,7 +25797,10 @@ begin
   begin
     if (IRA[node] >= 0) and (IRA[node] < SymCount) and
        TypeIsFrozenString(Syms[IRA[node]].TypeKind) then
-      Result := Syms[IRA[node]].TypeKind;
+      Result := Syms[IRA[node]].TypeKind
+    else if (IRA[node] >= 0) and (IRA[node] < SymCount) and (Syms[IRA[node]].TypeKind = tyPointer) and
+            Syms[IRA[node]].IsRef and TypeIsFrozenString(IntToTypeKind(IRTk[node])) then
+      Result := IntToTypeKind(IRTk[node]);   { `PShortString(@x)^`, x untyped }
   end
   { IR_LOAD_SYM ONLY. IR_LOAD_MEM was in this arm and had no business being
     here: on an IR_LOAD_SYM, IRA is a SYMBOL index, and on an IR_LOAD_MEM it is
@@ -25854,6 +25876,14 @@ begin
     Result := IntToTypeKind(IRTk[node]);
 end;
 
+function IRLeaOfFrozenVar(node: Integer): Boolean;
+{ the address of a short-string VARIABLE; an untyped parameter's address, seen
+  as a short string by a cast, has the kind on the node only }
+begin
+  Result := (IRKind[node] = IR_LEA) and (IRA[node] >= 0) and (IRA[node] < SymCount) and
+            not ((Syms[IRA[node]].TypeKind = tyPointer) and Syms[IRA[node]].IsRef);
+end;
+
 function IRNodeIsFrozenStrAddr(node: Integer): Boolean;
 { Does this address node point at a frozen string? IRFrozenKindOfAddr WITHOUT
   its wide default, and the two must not be confused.
@@ -25879,7 +25909,8 @@ begin
   if node < 0 then Exit;
   if (IRKind[node] = IR_LEA) or (IRKind[node] = IR_SLOTADDR) then
     Result := (IRA[node] >= 0) and (IRA[node] < SymCount) and
-              TypeIsFrozenString(Syms[IRA[node]].TypeKind)
+              (TypeIsFrozenString(Syms[IRA[node]].TypeKind) or
+               ((not IRLeaOfFrozenVar(node)) and TypeIsFrozenString(IntToTypeKind(IRTk[node]))))
   else if (IRKind[node] = IR_LOAD_SYM) and
           (IRA[node] >= 0) and (IRA[node] < SymCount) and
           TypeIsFrozenString(Syms[IRA[node]].PtrElemTk) then

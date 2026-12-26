@@ -825,6 +825,9 @@ begin
     ((ci >= 0) and (FindUField(ci, CurTok.SVal) < 0) and (FindUMeth(ci, CurTok.SVal) >= 0));
 end;
 
+function CastDestAhead: Boolean; forward;
+function CastAsPlace(n: Integer): Integer; forward;
+
 function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
 { THE DESTINATION ARGUMENT OF AN INTRINSIC THAT WRITES THROUGH IT -- Str, Val,
   New, ReallocMem, Include/Exclude, LoadFile, SysWrite, ArgStr. CurTok is the
@@ -870,10 +873,11 @@ begin
   { `Inc(GetC.F)`, `Dec(GetP()^)`, `Include(TC(o).S, 1)`: a place behind a call
     or a cast
     bug-p-inc-of-a-place-behind-a-call-is-refused }
-  if (symOut < 0) and (PlaceStartsWithCall or (UnitQualifierAhead(TokPos - 1) >= 0)) then
+  if CastDestAhead or
+     ((symOut < 0) and (PlaceStartsWithCall or (UnitQualifierAhead(TokPos - 1) >= 0))) then
   begin
     ParseExpr;
-    Result := CurASTNode;
+    Result := CastAsPlace(CurASTNode);
     Exit;
   end;
   destTokIdx := TokPos - 1;
@@ -10505,6 +10509,95 @@ begin
   Inc(TokCharLen);
   RegisterPtrAlias(noff, 1, Ord(tyRecord), recId, 0, 0);
   Result := AliasCount - 1;
+end;
+
+function IsUntypedPlace(n: Integer): Boolean;
+{ `p^`, p an untyped pointer, or an untyped parameter }
+begin
+  Result := (n >= 0) and
+            (((ASTKind[n] = AN_DEREF) and (ASTTk[n] = Ord(tyUnknown))) or
+             ((ASTKind[n] = AN_IDENT) and IsUntypedVarParamSym(ASTIVal[n])));
+end;
+
+function UntypedPlaceAs(n: Integer; tk: TTypeKind; cap: Integer): Integer;
+{ the untyped place n as a place of kind tk (a short string of cap characters):
+  `(^T)(@n)^`
+  bug-p-a-record-cast-of-an-untyped-dereference-is-refused-as-an-argument }
+var adr, ai, i, noff: Integer;
+begin
+  ai := -1;
+  for i := 0 to AliasCount - 1 do
+    if (AliasNLen[i] = 1) and (TokChars[AliasNOff[i]] = '^') and
+       (AliasElemTk[i] = Ord(tk)) and (AliasPtrStrCap[i] = cap) then
+    begin
+      ai := i;
+      break;
+    end;
+  if ai < 0 then
+  begin
+    if TokCharLen >= TOKCHAR_CAP then Error('token char buffer overflow');
+    noff := TokCharLen;
+    TokChars[TokCharLen] := '^';
+    Inc(TokCharLen);
+    RegisterPtrAlias(noff, 1, Ord(tk), REC_NONE, 0, 0);
+    ai := AliasCount - 1;
+    AliasPtrStrCap[ai] := cap;
+    AliasPtrStrElemTk[ai] := 0;
+    if tk = tyAnsiString then AliasPtrStrElemTk[ai] := Ord(tyChar);
+  end;
+  adr := AllocNode(AN_ADDR);
+  ASTLeft[adr] := n;
+  ASTTk[adr] := Ord(tyPointer);
+  n := AllocNode(AN_PTR_CAST);
+  ASTLeft[n] := adr;
+  ASTIVal[n] := ai;
+  ASTTk[n] := Ord(tyPointer);
+  adr := AllocNode(AN_DEREF);
+  ASTLeft[adr] := n;
+  { a dereferenced short string is tyString; its layout is in ASTSLen }
+  if TypeIsFrozenString(tk) then
+  begin
+    ASTSLen[adr] := Ord(tk);
+    tk := tyString;
+  end;
+  ASTTk[adr] := Ord(tk);
+  Result := adr;
+end;
+
+function PasStorageCast(tk: TTypeKind; cap: Integer): Boolean;
+{ CurASTNode, just cast to a set or a string, is an untyped place: the value is
+  what lies there, with a subscript that follows. A managed string without a
+  subscript stays the cast node its readers know. False, and nothing done, for
+  any other operand. }
+begin
+  Result := False;
+  if not IsUntypedPlace(CurASTNode) then Exit;
+  if not (TypeIsFrozenString(tk) or (tk = tySet) or
+          ((tk = tyAnsiString) and (CurTok.Kind = tkLBrack))) then Exit;
+  CurASTNode := UntypedPlaceAs(CurASTNode, tk, cap);
+  LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+  if (tk <> tySet) and (CurTok.Kind = tkLBrack) then
+  begin
+    CurASTNode := ParseClassRecordSelectors(CurASTNode, REC_NONE, LastExprTk);
+    LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+  end;
+  Result := True;
+end;
+
+function CastDestAhead: Boolean;
+{ `Str(5, string(x))`, `Val(s, Integer(x), e)`: a type keyword before a `(` }
+begin
+  Result := (CurTok.Kind in [tkString_T, tkInteger_T, tkLongWord_T, tkChar_T, tkBoolean_T,
+                             tkReal_T, tkSingle_T, tkDouble_T, tkExtended_T]) and
+            (Tokens[TokPos].Kind = tkLParen);
+end;
+
+function CastAsPlace(n: Integer): Integer;
+{ the cast node n of an untyped place, as the place it writes to }
+begin
+  Result := n;
+  if (ASTKind[n] = AN_PTR_CAST) and (ASTIVal[n] = -1) and IsUntypedPlace(ASTLeft[n]) then
+    Result := UntypedPlaceAs(ASTLeft[n], IntToTypeKind(ASTTk[n]), 0);
 end;
 
 function EnsureBuiltinPtrAlias(const nm: AnsiString): Integer;

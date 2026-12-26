@@ -831,12 +831,17 @@ begin
     exists for. }
   if (not opAlreadyReg) and
      (opKey <> Ord(tkAssign)) and (opKey <> OPK_EXPLICIT) and
+     (recId <> REC_ARRAY_OPERAND) and (rightRec <> REC_ARRAY_OPERAND) and
      OpOverloadKeyTakenByOther(opKey, opTypeKind, recId, rightTk, rightRec, procIdx) then
     Warn('operator is already overloaded for these operand types: this ' +
          'declaration is registered but the earlier one is what every use site ' +
          'finds');
   if not opAlreadyReg then
+  begin
     RegisterOpOverload(opKey, opTypeKind, recId, rightTk, rightRec, procIdx);
+    if recId = REC_ARRAY_OPERAND then OvrlLeftArrAi[OvrlCount - 1] := FindArrayType(typeName);
+    if rightRec = REC_ARRAY_OPERAND then OvrlRightArrAi[OvrlCount - 1] := FindArrayType(rightName);
+  end;
   if (scalarTk2 <> tyUnknown) and (not scalarAlreadyReg) then
     RegisterOpOverload(opKey, Ord(scalarTk2), REC_NONE, rightTk, rightRec, procIdx);
 end;
