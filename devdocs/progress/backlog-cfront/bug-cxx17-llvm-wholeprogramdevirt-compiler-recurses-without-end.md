@@ -58,3 +58,27 @@ PointerUnion over X * itself; alignof (X) lays X out, which needs the
 member's traits, which ask alignof (X) again and see 1. Next: print, at
 the depth error, the chain of classes being laid out (CxbLayout), or
 reduce the unit with linered `--want 'depth exceeds'` (each run ~25 s).
+
+## ConstantLog2: where the loop is (claude-cxx, 2026-12-26 midday)
+
+Not alignof: static_asserts in a scratch copy show alignof (GlobalValue
+SummaryMapTy::value_type) and friends are 8. A debug print at the
+substitution cap shows ConstantLog2's argument is the PATTERN's `N / 2`
+(arg kind 2, dependent, unfolded). gdb backtrace (debug FPC build, break
+CPERROR) of the loop, one cycle:
+  CxeEval (cxx_constexpr.inc:4507, the CxeIsFloatNode probe)
+  -> CxeTypeOf cnkName (2720) -> CxeTemplateName (653) -> CxtMemberDecl
+  -> CxtBaseClassOf (cxx_template.inc:499) -> CxtSubstType of the base
+  integral_constant<size_t, ConstantLog2<N / 2>::value + 1>
+  -> CxtSubstArgs (2088) -> CxtFoldArg (631) -> CxeEval again.
+It starts from CxsCheckTopAsserts -> CxsCheckInstAsserts ->
+CxsCheckStaticAssert (cxx_sema.inc:8378), through constexpr calls, and
+enters via CxtInstantiateClass0:5250 / CxtCompleteArgs:3883.
+CxtBaseClassOf substitutes a base under the CURRENT context, not the
+class's own arguments; when the class reached is the pattern (or N is
+otherwise not bound), each round asks ConstantLog2<N / 2> anew.
+Tried: capping nested CxeIsFloatNode probes at 16 (treat deeper as not
+floating): the unit then stops at the same cap "substituting int", so
+the loop also runs through the evaluation itself. Next: make
+CxtBaseClassOf substitute under the class's own arguments (push the
+instance's context), or refuse it when the class is a pattern.
