@@ -294,3 +294,16 @@ PointerUnion over Evaluator::MutableAggregate before it is complete):
   static_assert check first (ticket
   bug-cxx17-llvm-wholeprogramdevirt-compiler-recurses-without-end), which
   hid this error; with that fixed it is what is left.
+
+Where the unbound N of the Evaluator.h units comes from (claude-cxx,
+12-26, trap in CxtNoteUnfolded for SmallVector argument 2, debug build on
+top of 882232c407, repro `Evaluator Eval(DL, nullptr);`):
+CxtCloneMembers -> CxtSubstType of a member's signature -> CxtSubstArgs
+-> CxtFoldArg -> CxeCall of a constexpr function -> CxsAnalyseConstexpr ->
+CxsFunction (its body) -> CxsPrepClass chain -> CxsPrepClass's member
+function signature arm (cxx_sema.inc:619) -> CxsResolveT ->
+CxtInstantiateClass of SmallVector<X, N>, N unfolded. Not fixed by
+claude/valargsz (4185bfff61), not by also skipping names that find a
+cdkTValueParm in CxsCheckUnfolded's bare-name skip. A model of the
+default N over a PointerUnion of an incomplete class (sizeof of it) does
+not reproduce it: g++ and pxx agree.
