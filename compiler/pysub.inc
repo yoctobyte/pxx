@@ -2517,12 +2517,31 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
-{ `str.maketrans(d)` of a dict, one argument, is pylib's pymaketrans_d. }
+{ `str.maketrans(d)` of a dict, one argument, is pylib's pymaketrans_d;
+  `bytes.maketrans(a, b)` its pybytes_maketrans. }
 procedure PySubMaketrans(lo: Integer);
-var i: Integer;
+var i: Integer; b: TPyTokBuf;
 begin
   for i := TokCount - 5 downto lo + 1 do
-    if PyNcIs(i, 'str') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'maketrans') and
+    if (PyNcIs(i, 'bytes') or PyNcIs(i, 'bytearray')) and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'maketrans') and
+       (Tokens[i + 3].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      PyNcSetName(i, 'pybytes_maketrans');
+      RemoveTokens(i + 1, 2);
+    end
+    { bytearray.fromhex(s) is bytearray(bytes.fromhex(s)) }
+    else if PyNcIs(i, 'bytearray') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'fromhex') and
+       (Tokens[i + 3].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
+    begin
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+      PyTbInsert(PySubClose(i + 3), b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+      PyTbAdd(b, tkIdent, 'bytes', Tokens[i].Line);
+      PyTbInsert(i + 1, b);
+    end
+    else if PyNcIs(i, 'str') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'maketrans') and
        (Tokens[i + 3].Kind = tkLParen) and (Tokens[i - 1].Kind <> tkDot) then
       if PySubTop(i + 4, PySubClose(i + 3), tkComma, '') < 0 then
       begin

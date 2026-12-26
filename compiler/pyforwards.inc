@@ -527,6 +527,7 @@ function ElfRtFileExists(const path: AnsiString): Boolean; forward;   { real bod
 function PyImportRootHasNoBackingUnit(const root: AnsiString): Boolean; forward;
 procedure PyNoteHdr(pi, defTok: Integer); forward;
 function PyHdrTokText(i: Integer): AnsiString; forward;
+function PyMaybeBytes(defTok, bodyAt, at: Integer; const nm, meth: AnsiString): Boolean; forward;
 function PyDefAtHasYield(defTok: Integer): Boolean; forward;
 function PyAssignsHere(i: Integer): Boolean; forward;
 function PyNoSubscriptTk(tk: TTypeKind): Boolean; forward;

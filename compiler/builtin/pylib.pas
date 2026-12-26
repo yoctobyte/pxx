@@ -4026,6 +4026,8 @@ function pystr_isprintable(const s: AnsiString): Boolean;
   CPython and a hand-written dict literal works as a table too.
   feature-nilpy-str-surface-gaps-2026-08-09 }
 function pymaketrans_d(const d: Variant): TPyDict;
+{ bytes.maketrans(a, b) }
+function pybytes_maketrans(a, b: TPyBytes): TPyBytes;
 function pystr_maketrans(const frm: AnsiString; const t: AnsiString; const gone: AnsiString = ''): TPyDict;
 { str.translate(table) — map each byte through the table. A missing key leaves
   the character alone; an INT value is a replacement ordinal, a STRING value is
@@ -36221,6 +36223,17 @@ begin
   l := pyjoin_arg(parts);
   Result := join(l);
   PXXObjRelease(Pointer(l));
+end;
+
+function pybytes_maketrans(a, b: TPyBytes): TPyBytes;
+var i: Integer;
+begin
+  if (a = nil) or (b = nil) then raise TypeError.Create('a bytes-like object is required, not ''NoneType''');
+  if a.FLen <> b.FLen then raise ValueError.Create('maketrans arguments must have same length');
+  Result := TPyBytes.Create(256);
+  for i := 0 to 255 do PByte(NativeInt(Result.FData) + i)^ := i;
+  for i := 0 to a.FLen - 1 do
+    PByte(NativeInt(Result.FData) + PByte(NativeInt(a.FData) + i)^)^ := PByte(NativeInt(b.FData) + i)^;
 end;
 
 function TPyBytes.translate(table: TPyBytes): TPyBytes;

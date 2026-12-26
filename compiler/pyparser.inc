@@ -53118,6 +53118,10 @@ begin
                not (PyHeaderParamType(methodStart, bodyScanStart, GetTokenStr(j + 1)) in
                     [tyString, tyAnsiString]) then
               cur := tyVariant;
+          { bytes has most of str's methods, and gives bytes: `return b.strip()`
+            is a str only where the receiver is known to be one }
+          if (cur <> tyVariant) and PyMaybeBytes(methodStart, bodyScanStart, j, GetTokenStr(j + 1), GetTokenStr(j + 3)) then
+            cur := tyVariant;
           PyInferLastCi := -1;
         end
         { NOTHING RESOLVED THE CALL -- so the ARGUMENTS must not decide the
@@ -56631,6 +56635,25 @@ begin
   begin
     Result := (cls = clsName) or PyClassDerives(cls, clsName, 0) or PyClassDerives(clsName, cls, 0);
     Exit;
+  end;
+  Result := True;
+end;
+
+{ May nm, in the def at defTok, be bytes where `nm.meth(..)` is asked? Not when
+  an assignment ahead of at, the header or the call sites make it a str. }
+function PyMaybeBytes(defTok, bodyAt, at: Integer; const nm, meth: AnsiString): Boolean;
+var encl: AnsiString; ci: Integer; t: TTypeKind;
+begin
+  Result := False;
+  ci := FindUClass('TPyBytes');
+  if ci < 0 then Exit;
+  if FindUMeth(ci, meth) < 0 then Exit;
+  if PyRetNameType(bodyAt, at, nm) in [tyString, tyAnsiString] then Exit;
+  if PyHeaderHasParam(defTok, bodyAt, nm) then
+  begin
+    if PyHeaderParamType(defTok, bodyAt, nm) in [tyString, tyAnsiString] then Exit;
+    t := PyParamTypeFromSites(defTok, nm, PyDefSiteMode(defTok, encl), encl);
+    if t in [tyString, tyAnsiString] then Exit;
   end;
   Result := True;
 end;

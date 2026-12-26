@@ -1,0 +1,81 @@
+# larger programs
+import re, collections
+class Lexer:
+    def __init_subclass__(cls):
+        rules = [(k[2:], v) for k, v in vars(cls).items() if k.startswith("t_")]
+        cls._rx = re.compile("|".join(f"(?P<{k}>{v})" for k, v in rules)); cls._names = [k for k, _ in rules]
+    def __call__(self, s): return [(m.lastgroup, m.group()) for m in self._rx.finditer(s) if m.lastgroup != "SKIP"]
+class Calc(Lexer):
+    t_NUM = r"\d+"; t_OP = r"[-+*/()^]"; t_SKIP = r"\s+"
+def rpn(toks):
+    prec = {"+": (1, 0), "-": (1, 0), "*": (2, 0), "/": (2, 0), "^": (3, 1)}; out, st = [], []
+    for k, v in toks:
+        if k == "NUM": out.append(int(v))
+        elif v == "(": st.append(v)
+        elif v == ")":
+            while (o := st.pop()) != "(": out.append(o)
+        else:
+            p, right = prec[v]
+            while st and st[-1] != "(" and (prec[st[-1]][0] > p or (prec[st[-1]][0] == p and not right)): out.append(st.pop())
+            st.append(v)
+    return out + st[::-1]
+def ev(r):
+    s = []; ops = {"+": lambda a, b: a + b, "-": lambda a, b: a - b, "*": lambda a, b: a * b, "/": lambda a, b: a / b, "^": pow}
+    for x in r: s.append(ops[x](*[s.pop() for _ in "ab"][::-1]) if isinstance(x, str) else x)
+    [res] = s; return res
+lx = Calc()
+for e in ("1 + 2 * 3", "(1+2)*3", "2^3^2 - 1", "7/2-1", "10 - 4 - 3"): r = rpn(lx(e)); print(e, "=>", *r, "=", ev(r))
+print(Calc._names)
+from collections import defaultdict, deque
+from functools import lru_cache, partial, singledispatch, total_ordering
+import operator
+@singledispatch
+def show(x): return f"obj:{x}"
+@show.register
+def _(x: int): return f"int:{x:+d}"
+@show.register(list)
+@show.register(tuple)
+def _(x): return "[" + " ".join(map(show, x)) + "]"
+@show.register
+def _(x: dict): return "{" + ",".join(f"{k}={show(v)}" for k, v in x.items()) + "}"
+print(show([1, "a", (2, {"k": 3.5, "z": True})]))
+@total_ordering
+class Ver:
+    def __init__(self, s): self.p = tuple(map(int, s.split(".")))
+    def __eq__(self, o): return self.p == o.p
+    def __lt__(self, o): return self.p < o.p
+    def __hash__(self): return hash(self.p)
+    def __str__(self): return ".".join(map(str, self.p))
+vs = [Ver(x) for x in "1.10 1.9 1.9.1 0.5".split()]
+print(*sorted(vs, reverse=True), max(vs), Ver("1.9") >= Ver("1.9"), len({Ver("1.0"), Ver("1.0")}), min(vs, key=lambda v: v.p[-1]))
+@lru_cache(maxsize=None)
+def ways(n, coins=(50, 20, 10, 5, 2, 1)): return 1 if n == 0 else 0 if n < 0 or not coins else ways(n - coins[0], coins) + ways(n, coins[1:])
+print(ways(100), ways.cache_info().currsize > 100, ways.cache_info().misses == ways.cache_info().currsize)
+def topo(g):
+    ind = defaultdict(int); [ind.__setitem__(d, ind[d] + 1) for ds in g.values() for d in ds]; q = deque(sorted(n for n in g if not ind[n])); out = []
+    while q:
+        out.append(n := q.popleft())
+        for d in g.get(n, ()):
+            ind[d] -= 1
+            if not ind[d]: q.append(d)
+    if len(out) != len(g): raise ValueError("cycle among " + ", ".join(sorted(k for k, v in ind.items() if v)))
+    return out
+print(topo({"app": ["lib", "log"], "lib": ["core"], "log": ["core"], "core": []}))
+try: topo({"a": ["b"], "b": ["a"], "c": []})
+except ValueError as e: print(e)
+import weakref, copy, random, uuid, textwrap, pprint
+class Node:
+    def __init__(self, v, *kids): self.v = v; self.kids = list(kids); self.parent = None; [setattr(k, "parent", weakref.ref(self)) for k in kids]
+    def __deepcopy__(self, memo): return Node(copy.deepcopy(self.v, memo), *(copy.deepcopy(k, memo) for k in self.kids))
+    def path(self): return (self.parent().path() if self.parent else []) + [self.v]
+    def walk(self): yield self; yield from (n for k in self.kids for n in k.walk())
+    def draw(self, pre="", last=True): return "\n".join([pre + ("`- " if last else "|- ") + str(self.v)] + [k.draw(pre + ("   " if last else "|  "), k is self.kids[-1]) for k in self.kids])
+t = Node("root", Node("a", Node(["x", 1])), Node("b")); u = copy.deepcopy(t); u.kids[0].kids[0].v.append(2); u.v = "copy"
+print(t.draw()); print(u.draw()); print([n.path() for n in t.walk()][-2:], u.kids[0].parent().v)
+rnd = random.Random(42); xs = list(range(5)); a = rnd.random(); rnd.seed(42); print(a == rnd.random(), sorted(rnd.sample(xs, 3)) <= xs, rnd.randint(3, 3), rnd.choice("z"))
+print(textwrap.fill("the quick brown fox jumps over the lazy dog", 16, subsequent_indent="  ")); print(textwrap.dedent("""
+    a
+      b
+    """).strip().splitlines())
+pprint.pprint({"k": list(range(30)), "a": {"n": None}}, width=40, compact=True)
+

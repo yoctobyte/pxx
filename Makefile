@@ -6370,6 +6370,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_calc_dispatch_topo_tree.npy $(TESTTMP)/test_nilpy_b84_20_1_26
+	$(TESTTMP)/test_nilpy_b84_20_1_26 | diff -u test/test_nilpy_program_calc_dispatch_topo_tree.expected -
+	./$(COMPILER) test/test_nilpy_program_tasks_chunks_money.npy $(TESTTMP)/test_nilpy_b84_19_1_26
+	$(TESTTMP)/test_nilpy_b84_19_1_26 | diff -u test/test_nilpy_program_tasks_chunks_money.expected -
+	./$(COMPILER) test/test_nilpy_a_def_returns_what_a_bytes_method_gives.npy $(TESTTMP)/test_nilpy_b84_18_1_26
+	$(TESTTMP)/test_nilpy_b84_18_1_26 | diff -u test/test_nilpy_a_def_returns_what_a_bytes_method_gives.expected -
 	./$(COMPILER) test/test_nilpy_iter_of_a_returned_iterator.npy $(TESTTMP)/test_nilpy_b84_17_1_26
 	$(TESTTMP)/test_nilpy_b84_17_1_26 | diff -u test/test_nilpy_iter_of_a_returned_iterator.expected -
 	./$(COMPILER) test/test_nilpy_a_context_manager_decorates_a_function.npy $(TESTTMP)/test_nilpy_b84_16_1_26

@@ -1,0 +1,18 @@
+!! b 31 Dec 2023 -> 2024-01-31 31d <Prio.HIGH: 9>
+!  d 01 Jan 2024 -> 2024-02-01 31d <Prio.MID: 5>
+!  a 31 Jan 2024 -> 2024-02-29 29d <Prio.MID: 5>
+   c 31 Jan 2024 -> 2024-02-29 29d <Prio.LOW: 1>
+Perm.RW True Perm(0) Perm.W|X Perm.R|X False True 6 HIGH ['R', 'W', 'X']
+7 is not a valid Prio
+key 'ZZ'
+Task(title='b', due=datetime.date(2023, 12, 31), prio=<Prio.HIGH: 9>)
+1 day, 1:01:01 2024-02-29T13:05 060 Thursday 2 days, 10:00:00
+52 [<HEAD 2: 01 02>, <BODY 20: 00 01 02 03 04 05>, <TAIL 0: >]
+ValueError bad crc in HEAD
+EOFError short header b'TAIL\x00\x00\x00'
+EOFError short header b'xy'
+(-2, 200, b'ab\x00') 16 SEVBRAA= b'\xff\xef' e9ad9d3476e7
+bytearray(b'EYlo!!?') 2 bytearray(b'EY01!!?') 22853 b'\x00\x03\xe8' b'ABAB' b'5-x' [b'a', b'b']
+€1,234,570.25 (€3.33, €0.01) [€3.34, €3.33, €3.33] -€0.05 3 3.5 0x64 20
+unsupported operand type(s) for +: 'Money' and 'int'
+unsupported operand type(s) for +: 'int' and 'Money'

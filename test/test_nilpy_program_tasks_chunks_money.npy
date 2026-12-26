@@ -1,0 +1,75 @@
+# larger programs
+import datetime as dt, calendar
+from dataclasses import dataclass, field
+from enum import IntEnum, Flag, auto
+class Prio(IntEnum):
+    LOW = 1; MID = 5; HIGH = 9
+    @classmethod
+    def parse(cls, s): return cls[s.upper()] if not s.isdigit() else cls(int(s))
+    @property
+    def mark(self): return "!" * (self // 4)
+class Perm(Flag): R = auto(); W = auto(); X = auto(); RW = R | W
+@dataclass(order=True)
+class Task:
+    sort: tuple = field(init=False, repr=False)
+    title: str = field(compare=False)
+    due: dt.date = field(compare=False, default=dt.date(2024, 1, 31))
+    prio: Prio = field(compare=False, default=Prio.MID)
+    def __post_init__(self): self.sort = (-self.prio, self.due)
+    def next_month(self):
+        y, m = divmod(self.due.month, 12); y += self.due.year; m += 1
+        return self.due.replace(year=y, month=m, day=min(self.due.day, calendar.monthrange(y, m)[1]))
+ts = sorted([Task("a"), Task("b", dt.date(2023, 12, 31), Prio.parse("high")), Task("c", prio=Prio.parse("1")), Task("d", dt.date(2024, 1, 1))])
+for t in ts: print(f"{t.prio.mark:<3}{t.title} {t.due:%d %b %Y} -> {t.next_month().isoformat()} {(t.next_month() - t.due).days}d {t.prio!r}")
+print(Perm.RW, Perm.R in Perm.RW, Perm.X & Perm.RW, ~Perm.R, Perm(5), bool(Perm(0)), Prio.HIGH > Prio.LOW, Prio(5) + 1, max(Prio).name, [p.name for p in Perm])
+try: Prio.parse("7")
+except ValueError as e: print(e)
+try: Prio.parse("zz")
+except KeyError as e: print("key", e)
+print(ts[0]); print(dt.timedelta(days=1, seconds=3661), dt.datetime(2024, 2, 29, 13, 5).strftime("%Y-%m-%dT%H:%M %j %A"), dt.datetime.fromisoformat("2024-03-01T10:00:00") - dt.datetime(2024, 2, 28))
+import struct, binascii, hashlib, base64, io
+class Chunk:
+    HDR = struct.Struct(">4sIH")
+    def __init__(self, tag, data=b""): self.tag, self.data = tag, bytes(data)
+    def pack(self): return self.HDR.pack(self.tag.encode("ascii"), len(self.data), binascii.crc32(self.data) & 0xffff) + self.data
+    @classmethod
+    def read(cls, f):
+        while hdr := f.read(cls.HDR.size):
+            if len(hdr) < cls.HDR.size: raise EOFError(f"short header {hdr!r}")
+            tag, n, crc = cls.HDR.unpack(hdr); data = f.read(n)
+            if binascii.crc32(data) & 0xffff != crc: raise ValueError(f"bad crc in {tag.decode()}")
+            yield cls(tag.decode(), data)
+    def __repr__(self): return f"<{self.tag} {len(self.data)}: {self.data[:6].hex(' ')}>"
+blob = b"".join(c.pack() for c in (Chunk("HEAD", b"\x01\x02"), Chunk("BODY", range(20)), Chunk("TAIL")))
+print(len(blob), list(Chunk.read(io.BytesIO(blob))))
+bad = bytearray(blob); bad[11] ^= 0xFF
+for b in (bytes(bad), blob[:-3], blob + b"xy"):
+    try: print(len(list(Chunk.read(io.BytesIO(b)))))
+    except (ValueError, EOFError) as e: print(type(e).__name__, e)
+print(struct.unpack("<hBx3s", struct.pack("<hBx3s", -2, 200, b"ab")), struct.calcsize("!qd"), base64.b64encode(blob[:5]).decode(), base64.urlsafe_b64decode("_-8="), hashlib.sha256(blob).hexdigest()[:12])
+m = bytearray(b"hello"); m[1:3] = b"EY"; m.extend(b"!!"); m += b"?"; del m[0]; print(m, m.find(b"l"), m.translate(bytes.maketrans(b"lo", b"01")), int.from_bytes(m[:2], "little"), (1000).to_bytes(3, "big"), bytes([65, 66]) * 2, b"%d-%s" % (5, b"x"), b"a,b".split(b","))
+class Money:
+    __slots__ = ("c",)
+    def __init__(self, c): self.c = int(round(c * 100)) if isinstance(c, float) else c * 100 if isinstance(c, int) else c.c
+    @classmethod
+    def cents(cls, c): self = cls.__new__(cls); self.c = c; return self
+    def __radd__(self, o): return self if o == 0 else NotImplemented
+    def __add__(self, o): return Money.cents(self.c + o.c) if isinstance(o, Money) else NotImplemented
+    def __floordiv__(self, n): return Money.cents(self.c // n)
+    def __mod__(self, n): return Money.cents(self.c % n)
+    def __divmod__(self, n): return self // n, self % n
+    def __str__(self): s = "-" * (self.c < 0); return f"{s}€{abs(self.c) // 100:,}.{abs(self.c) % 100:02}"
+    __repr__ = __str__
+    def __int__(self): return self.c // 100
+    def __float__(self): return self.c / 100
+    def __index__(self): return self.c
+    def split(self, *w):
+        tot = sum(w); out = [Money.cents(self.c * x // tot) for x in w]; left = self.c - sum(o.c for o in out)
+        for i in range(left): out[i].c += 1
+        return out
+print(sum([Money(1.25), Money(2), Money(1234567)]), divmod(Money(10), 3), Money(10).split(1, 1, 1), Money.cents(-5), int(Money(3.99)), float(Money(3.5)), hex(Money(1)), [10, 20, 30][Money.cents(1)])
+try: Money(1) + 5
+except TypeError as e: print(e)
+try: 5 + Money(1)
+except TypeError as e: print(e)
+

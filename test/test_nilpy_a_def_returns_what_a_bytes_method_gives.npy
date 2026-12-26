@@ -1,0 +1,39 @@
+# a def that returns what a str or bytes method gives
+# a def that returns what a str or bytes method gives of its argument
+def a1(b): return b.strip().upper()
+def a2(b):
+    x = b.strip()
+    return x
+def a3(b): return b.strip() + b[:1]
+def a4(b): return b.replace(b[:1], b[-1:]) if b else b
+def a5(b): return (b.strip(), b.lower())
+def a6(b): return b.strip() or None
+def a7(b):
+    b = b.strip()
+    return b.title()
+def a8(b, sep): return b.split(sep)[0].upper()
+def a9(b, sep): return sep.join(b.split(sep)[::-1])
+def b1(xs): return [x.strip() for x in xs][0].upper()
+def b2(b):
+    for w in b.split(): return w.lower()
+def b3(b): y = b.strip().lower(); z = y.replace(y[:1], y[1:2]); return z
+def b4(b): return b.strip().decode() if isinstance(b, bytes) else b.strip()
+def b5(d): return d["k"].strip()
+def b6(b, n=5): return b.center(n)
+for f in (a1, a2, a3, a4, a5, a6, a7, b2, b3, b4, b6): print(f.__name__, f(b" Ab c "), f(" xY z "))
+print(a1(b" q "), a2(b" q "), a3(b" q "), a7(bytearray(b" q ")), b3(b" qr "), b4(b" u "), b6(b"q"))
+print(a8(b"k-v", b"-"), a8("k-v", "-"), a9(b"1,2,3", b","), a9("1,2,3", ","), b1([b" s "]), b1([" s "]), b5({"k": b" t "}), b5({"k": " t "}))
+class H:
+    def __init__(self, raw): self.raw = raw
+    def clean(self): return self.raw.strip()
+    def key(self): k = self.raw.partition(self.raw[1:2])[0]; return k.lower()
+    def both(self): return self.clean() + self.key()
+for h in (H(b" A:b "), H(" C:d ")): print(h.clean(), h.key(), h.both(), len(h.clean()))
+print(bytes.maketrans(b"lo", b"01")[108], b"hello".translate(bytes.maketrans(b"lo", b"01")), bytearray(b"hello").translate(bytearray.maketrans(b"lo", b"01")))
+def rot(b, n):
+    a = bytes(range(65, 91)); return b.translate(bytes.maketrans(a, a[n:] + a[:n]))
+print(rot(b"HELLO WORLD", 13), rot(rot(bytearray(b"ABC"), 5), 21))
+try: bytes.maketrans(b"a", b"")
+except ValueError as e: print(e)
+print(bytearray.fromhex("0aff"), bytearray.fromhex("00 01")[1], len(bytearray.fromhex("")))
+
