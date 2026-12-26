@@ -44,3 +44,14 @@ instance made from its primary pattern (CxsCheckInstAsserts: the condition
 cloned under the instance's arguments). Toys cls.cpp, clt.cpp, ns.cpp in
 /data/tmp/nj-red/ac warn exactly where g++ errors. Left: a member
 of a partial specialization, member templates, the census, then an error.
+
+## Census (claude-cxx, 2026-12-26)
+
+All test/cpp17 tests compiled, static_assert warnings collected
+(scratchpad sac/census.py). Before 947332a79d: 48 warnings, 4 distinct
+asserts, all false alarms (chrono.h:519 x34, chrono.h:928 x12, two more).
+After: 2 left, both still false alarms (g++ accepts):
+- /usr/include/c++/15/ext/numeric_traits.h:66 "invalid specialization"
+  (locale_facets.cpp)
+- test/cpp17/wide_literals.cpp:17 (the test's own assert)
+Fix those, census cmake/llvm, then make a false one an error.

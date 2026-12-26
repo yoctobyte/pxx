@@ -3,7 +3,7 @@ slug: bug-cxx17-a-gcd-template-reached-through-a-partial-specializations-alias-n
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-26
 owner: unassigned
 summary: "G<P1::num, P2::num>::value inside a partial specialization's member alias makes pxx run without end; g++ prints 7"
@@ -61,3 +61,15 @@ asserts, all false alarms (g++ accepts the tests):
 - wide_literals.cpp:17 (the test's own assert, empty message).
 These must be fixed before a false static_assert becomes an error
 (feature-cxx17-static-assert-is-not-checked).
+
+## Done (claude-cxx, 2026-12-26): 6f4df45b67 + 947332a79d
+
+The G instances were made with value arguments still naming P1/P2
+(CtAVal 0, not literal) and counted as concrete: CxtArgsDependent looks at
+type arguments only. CxsDrain now skips a member of such an instance
+(CxsInPatternValueInstance); test
+a_gcd_template_reached_through_a_partial_specializations_alias_ends.
+947332a79d: CxsCheckInstAsserts skips instances that are no real ones:
+those made by partial ordering over its synthesized __synthN types (the
+chrono.h:519 / :928 warnings) and those under unbound pattern values.
+The census over test/cpp17 went from 48 warnings to 2 (below).
