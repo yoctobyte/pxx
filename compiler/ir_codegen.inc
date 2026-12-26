@@ -8544,6 +8544,15 @@ begin
   end;
 end;
 
+{ A pointer that CArgRegDirectLoad loads exactly as IREmitNode would: a plain
+  (non-array) 8-byte pointer local or by-value parameter of a C body. }
+function X64PlainPtrSym(si: Integer): Boolean;
+begin
+  X64PlainPtrSym := (si >= 0) and (not Syms[si].IsArray) and
+    (Syms[si].TypeKind = tyPointer) and (TypeSlotSize(tyPointer) = 8) and
+    ((Syms[si].Kind = skLocal) or ((Syms[si].Kind = skParam) and not Syms[si].IsRef));
+end;
+
 { Load a CArgRegDirect argument into register `reg` (encoder numbering), the
   same 64-bit value IREmitNode would leave in rax: MovRaxImm's forms for a
   constant, EmitLoadVar's extension for a load, IR_LEA's lea for an address. }
@@ -11639,6 +11648,24 @@ begin
             else if size = 4 then EmitAsmX64(['mov [%r64+%], eax', resBase, foldDisp])
             else EmitAsmX64(['mov [%r64+%], rax', resBase, foldDisp]);
             if PxxDbgWants('a.resbase', '*') then WriteLn(StdErr, 'PXXDBG a.resbase store ', bs);
+            Exit;
+          end;
+          { `p->f = v;` with p a plain C pointer local or by-value parameter:
+            load p into rcx and store rax through it, not `push rax; mov rax,
+            p; pop rcx; mov [rax+f], rcx`. Same order (value, then the one load
+            of p), so a value that changes p reads as before.
+            feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+          if (OptLevel >= 1) and CBodyCompiling and (IRKind[addressNode] = IR_LOAD_SYM) and
+             (not TypeIsFloat(tk)) and (not TypeIsFloat(IntToTypeKind(IRTk[valueNode]))) and
+             (not TypeIsInt128(IntToTypeKind(IRTk[valueNode]))) and
+             (not TypeIsInt128(tk)) and (size in [1, 2, 4, 8]) and
+             X64PlainPtrSym(IRA[addressNode]) then
+          begin
+            CArgRegDirectLoad(addressNode, 1);
+            if size = 1 then EmitAsmX64(['mov [rcx+%], al', foldDisp])
+            else if size = 2 then EmitAsmX64(['mov [rcx+%], ax', foldDisp])
+            else if size = 4 then EmitAsmX64(['mov [rcx+%], eax', foldDisp])
+            else EmitAsmX64(['mov [rcx+%], rax', foldDisp]);
             Exit;
           end;
           EmitAsmX64(['push rax']); { -- value }

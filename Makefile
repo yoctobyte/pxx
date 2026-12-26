@@ -26475,6 +26475,11 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj test/c_call_args_direct_registers.c $(TESTTMP)/c_cargd26.o > /dev/null
 	$(COMPILER) --emit-obj -O2 test/c_return_external_int_call.c $(TESTTMP)/c_reic.o > /dev/null
 	tools/expect_same.sh c_return_external_int_call "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_reic.o | awk '/^[0-9a-f]+ <[fks]>:$$/ {fn=$$2} /^$$/ {fn=""} fn != "" && /movslq %eax,%rax|cltq/ {print fn, $$2}' | tr '\n' ' ')" "<f>: cltq <k>: movslq "
+	$(COMPILER) -O2 test/c_store_through_pointer_local.c $(TESTTMP)/c_stpl > /dev/null
+	gcc -w -o $(TESTTMP)/c_stpl_gcc test/c_store_through_pointer_local.c
+	tools/expect_same.sh c_store_through_pointer_local "$$($(TESTTMP)/c_stpl)" "$$($(TESTTMP)/c_stpl_gcc)"
+	$(COMPILER) --emit-obj -O2 test/c_store_through_pointer_local.c $(TESTTMP)/c_stpl.o > /dev/null
+	tools/expect_same.sh c_store_through_pointer_local_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_stpl.o | awk '/^[0-9a-f]+ <stp_fill>:$$/ {f=1} /^$$/ {f=0} f && p && /mov +%(rcx|ecx|cx|cl),/ {n++} f {p = /pop +%rcx/} END{print n+0}')" "0"
 	tools/expect_same.sh c_cargd26_shape "$$(objdump -d --no-show-raw-insn $(TESTTMP)/c_cargd26.o | grep -B7 'call.*<widths>$$' | awk '{print $$2}' | tr '\n' ' ')" "call movsbq movzbq movswq movzwq movslq mov call "
 	# Rainyday's x86-64 gcc kernel CFLAGS, unchanged, through the gcc-style
 	# `-c <src> -o <obj>`: predefines as gcc's (static asserts in the fixture),
