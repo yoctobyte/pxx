@@ -15304,6 +15304,64 @@ end;
     argHead  = the head AN_ARG (its Left is the receiver string)
     lastArg  = the tail AN_ARG of that chain
     argCount = the number of EXPLICIT arguments (receiver excluded) }
+function PyStrMethCode(const mname: AnsiString): Integer;
+{ The method's place in PYSTR_METHS of pylib, or -1 }
+var i: Integer; w: AnsiString;
+begin
+  w := ' find=A rfind=B index=C rindex=D count=E replace=F partition=G rpartition=H removeprefix=I removesuffix=J startswith=K endswith=L ljust=M rjust=N center=O encode=P split=Q rsplit=R strip=S lstrip=T rstrip=U ';
+  i := Pos(' ' + mname + '=', w);
+  Result := -1;
+  if i > 0 then Result := Ord(w[i + Length(mname) + 2]) - 65;
+end;
+
+{ The arguments of a str method that have to be a str and are not known to be
+  one: asked at run time. `"abc".find(5)` answered -1 and split(x) with None in
+  x looked for the text "None". }
+procedure PyStrMethodNeeds(const mname: AnsiString; argHead: Integer; var procIdx: Integer; var pname: AnsiString);
+var a, n, code, c, x: Integer; v: AnsiString; tk: TTypeKind;
+begin
+  code := PyStrMethCode(mname);
+  n := 1;
+  a := ASTRight[argHead];
+  while a >= 0 do
+  begin
+    if n >= Procs[procIdx].ParamCount then Exit;
+    tk := IntToTypeKind(ASTTk[ASTLeft[a]]);
+    if (code >= 0) and (Procs[procIdx].Params[n].TypeKind = tyAnsiString) and
+       ((tk in [tyVariant, tyInteger, tyInt64, tyBoolean, tyDouble, tyClass]) or TypeIsPromoInt(tk)) then
+    begin
+      v := '';
+      if n = 1 then
+        if pname = 'pystr_split_sep' then v := 'pystr_split_v'
+        else if pname = 'pystr_split_sep_max' then v := 'pystr_split_max_v'
+        else if pname = 'pystr_rsplit_sep_max' then v := 'pystr_rsplit_max_v'
+        else if pname = 'pystr_strip_chars' then v := 'pystr_strip_v'
+        else if pname = 'pystr_lstrip_chars' then v := 'pystr_lstrip_v'
+        else if pname = 'pystr_rstrip_chars' then v := 'pystr_rstrip_v';
+      if v <> '' then
+      begin
+        pname := v;
+        procIdx := FindProc(v);
+        if procIdx < 0 then Error('Nil Python: pylib (' + v + ') not loaded');
+        if tk <> tyVariant then ASTLeft[a] := PyForceVariant(ASTLeft[a]);
+      end
+      else
+      begin
+        x := -1;
+        c := PyKwTakeArg(x, PyForceVariant(ASTLeft[a]), tyUnknown);
+        PyKwTakeArg(x, PyMakeIntLit(code), tyInteger);
+        PyKwTakeArg(x, PyMakeIntLit(n), tyInteger);
+        ASTLeft[a] := PyKwTakeCall('pystr_need', c, tyAnsiString);
+      end;
+    end;
+    if (Procs[procIdx].Params[n].TypeKind in [tyInteger, tyInt64]) and
+       ((tk in [tyVariant, tyDouble, tyClass, tyAnsiString, tyString, tyChar]) or TypeIsPromoInt(tk)) then
+      ASTLeft[a] := PyCallProc1('pyvar_as_index', PyForceVariant(ASTLeft[a]));
+    a := ASTRight[a];
+    Inc(n);
+  end;
+end;
+
 function PyStrMethodFinish(const mname: AnsiString;
                            argHead, lastArg, argCount: Integer): Integer;
 var pname: AnsiString;
@@ -15452,6 +15510,17 @@ begin
          (IntToTypeKind(ASTTk[k]) <> tyString) and
          (IntToTypeKind(ASTTk[k]) <> tyChar) then
         pname := pname + '_any';
+    end
+    else if ((mname = 'startswith') or (mname = 'endswith')) and (i in [2, 3]) and
+            (ASTRight[argNode] >= 0) then
+    begin
+      k := ASTLeft[ASTRight[argNode]];
+      if (k >= 0) and not (IntToTypeKind(ASTTk[k]) in [tyAnsiString, tyString, tyChar]) then
+      begin
+        ASTLeft[ASTRight[argNode]] := PyForceVariant(k);
+        if i = 2 then PyKwTakeArg(lastArg, PyMakeIntLit(2147483647), tyInteger);
+        pname := 'pystr_' + mname + '_any_w';
+      end;
     end;
     procIdx := FindProc(pname);
     if procIdx < 0 then Error('Nil Python: pylib (' + pname + ') not loaded');
@@ -15557,12 +15626,12 @@ begin
       Error('Nil Python: str method .' + mname + '() takes exactly one argument');
   end;
 
+  PyStrMethodNeeds(mname, argNode, procIdx, pname);
   callNode := AllocNode(AN_CALL);
   ASTIVal[callNode] := procIdx;
   ASTTk[callNode] := Ord(retTk);
   ASTLeft[callNode] := argNode;
   LastExprTk := retTk;
-  Result := callNode;
   Result := callNode;
 end;
 
@@ -18629,6 +18698,12 @@ begin
     else
       rhsNode := PyCallProc1('pystar_as_list', PyForceVariant(rhsNode));
   end;
+  { a bytearray's takes bytes or any iterable of ints: what is not known to be
+    bytes is asked when it runs }
+  if ((ASTIVal[sliceNode] = FindProc('pybytes_slice')) or
+      (ASTIVal[sliceNode] = FindProc('pybytes_slice_step'))) and
+     (ResolveNodeRec(rhsNode) <> REC_UCLASS_BASE + FindUClass('TPyBytes')) then
+    rhsNode := PyForceVariant(rhsNode);
   { An EXTENDED slice assign keeps all FOUR of the read's arguments and swaps in
     the matching _step setter, which walks the same positions the read selects.
     Refused by name until 2026-09-12 (an approximation that dropped the step
@@ -18898,6 +18973,8 @@ begin
   Expect(tkLParen, '(');
   PyParseBoolExpr;
   bNode := CurASTNode;
+  if ResolveNodeRec(bNode) <> REC_UCLASS_BASE + FindUClass('TPyBytes') then
+    bNode := PyCallProc1('pyint_bytes_arg', PyForceVariant(bNode));
   sNode := PyParseByteOrderAndSigned(bigEnd, ordNode);
   Expect(tkRParen, ')');
   if ordNode >= 0 then bNode := PyMakeBytesInOrder(bNode, ordNode)
@@ -28453,6 +28530,64 @@ begin
   Result := False;
 end;
 
+{ A method of a container of the runtime that Python's type does not have }
+function PyRuntimeOwnMeth(ci: Integer; const m: AnsiString): Boolean;
+begin
+  Result := False;
+  if (m = 'remove') or (m = 'count') then Result := ci = FindUClass('TPyDict')
+  else if (m = 'at') or (m = 'put') or (m = 'store') or (m = 'has') or (m = 'fetch') then
+    Result := PyIsPylibContainerCi(ci);
+end;
+
+{ Which of the types that are one TPyList have the method: a bit for each
+  PYSEQ_ kind (list 1, tuple 2, set 4, frozenset 8, keys 16, values 32, items
+  64); 0 for a name that needs no asking. }
+function PySeqMethMask(const m: AnsiString): Integer;
+var k: AnsiString;
+begin
+  k := ' ' + m + ' ';
+  Result := 0;
+  if Pos(k, ' append extend insert sort reverse ') > 0 then Result := 1
+  else if Pos(k, ' index count ') > 0 then Result := 3
+  else if Pos(k, ' pop remove clear ') > 0 then Result := 5
+  else if m = 'copy' then Result := 13
+  else if Pos(k, ' add discard update difference_update intersection_update symmetric_difference_update ') > 0 then Result := 4
+  else if Pos(k, ' union intersection difference symmetric_difference issubset issuperset ') > 0 then Result := 12
+  else if m = 'isdisjoint' then Result := 92;
+end;
+
+{ The receiver v as a TPyList that has the method m. cls < 0: v is known to be
+  a TPyList; else it is checked, too. }
+function PySeqRecvNode(vNode, ci: Integer; const m: AnsiString; checked: Boolean): Integer;
+var a, b, c, d: Integer;
+begin
+  a := AllocNode(AN_ARG); ASTLeft[a] := vNode;
+  Result := AllocNode(AN_CALL);
+  ASTTk[Result] := Ord(tyPointer);
+  ASTLeft[Result] := a;
+  c := AllocNode(AN_ARG);
+  ASTLeft[c] := AllocNode(AN_STR_LIT);
+  ASTSOffset[ASTLeft[c]] := StoredName(m);
+  ASTSLen[ASTLeft[c]] := Length(m);
+  ASTTk[ASTLeft[c]] := Ord(tyString);
+  ASTRight[c] := -1;
+  d := AllocNode(AN_ARG);
+  ASTLeft[d] := PyMakeIntLit(PySeqMethMask(m));
+  ASTRight[d] := -1;
+  if checked then
+  begin
+    ASTIVal[Result] := FindProc('pyseq_recv_meth');
+    b := AllocNode(AN_ARG);
+    ASTLeft[b] := PyClassPtrNode(ci);
+    ASTRight[a] := b; ASTRight[b] := c; ASTRight[c] := d;
+  end
+  else
+  begin
+    ASTIVal[Result] := FindProc('pyseq_recv');
+    ASTRight[a] := d; ASTRight[d] := c;
+  end;
+end;
+
 function PyParseVariantMethod(baseNode: Integer; const mname: AnsiString): Integer;
 var ci, mmi, mpi, i, k, unboxArg, unboxCall, castNode: Integer;
     selfArg, lastArg, argNode, callNode, hitCi, hitMmi, hitPi: Integer;
@@ -28869,6 +29004,7 @@ begin
       bug-nilpy-set-update-method-is-not-mapped }
     mmi := FindUMeth(ci, PyMethNameFor(ci, mname));
     if mmi < 0 then Continue;
+    if PyRuntimeOwnMeth(ci, mname) then Continue;
     { AN OVERRIDE FAMILY IS ONE CANDIDATE. When the parent answers to the name
       too, the parent is (or leads to) the candidate: it is visited in its own
       turn, and a call through its VMT slot reaches this class's override --
@@ -29747,6 +29883,9 @@ begin
   if ASTIVal[unboxCall] < 0 then Error('Nil Python: pylib (pyvarobj) not loaded');
   ASTTk[unboxCall] := Ord(tyPointer);
   ASTLeft[unboxCall] := unboxArg;
+  if (PySeqMethMask(mname) <> 0) and (FindProc('pyseq_recv_meth') >= 0) and
+     ((hitCi = FindUClass('TPyList')) or (hitCi = FindUClass('TPyBytes'))) then
+    unboxCall := PySeqRecvNode(baseNode, hitCi, mname, True);
   castNode := AllocNode(AN_CLASS_CAST);
   ASTLeft[castNode] := unboxCall;
   ASTIVal[castNode] := hitCi;
@@ -30374,6 +30513,12 @@ begin
       ASTIVal[unboxCall] := FindProc('pyvarobj');
       ASTTk[unboxCall] := Ord(tyPointer);
       ASTLeft[unboxCall] := unboxArg;
+      if (PySeqMethMask(mname) <> 0) and (FindProc('pyseq_recv') >= 0) and
+         (dualCis[di] = FindUClass('TPyList')) then
+        unboxCall := PySeqRecvNode(baseNode, dualCis[di], mname, False)
+      else if (PySeqMethMask(mname) <> 0) and (FindProc('pyseq_recv_meth') >= 0) and
+         (dualCis[di] = FindUClass('TPyBytes')) then
+        unboxCall := PySeqRecvNode(baseNode, dualCis[di], mname, True);
       dcast := AllocNode(AN_CLASS_CAST);
       ASTLeft[dcast] := unboxCall;
       ASTIVal[dcast] := dualCis[di];
@@ -34246,14 +34391,22 @@ begin
   Result := (byCi >= 0) and (ResolveNodeRec(n) = REC_UCLASS_BASE + byCi);
 end;
 
-function PyNodeIsPyDeque(n: Integer): Boolean;
-var dqCi: Integer;
+{ Is n of the library's class `base`, or of one over it that writes no __eq__? }
+function PyNodeEqLike(n: Integer; const base: AnsiString): Boolean;
+var ci, rec: Integer;
 begin
   Result := False;
   if n < 0 then Exit;
   if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
-  dqCi := FindUClass('TPyDeque');
-  Result := (dqCi >= 0) and (ResolveNodeRec(n) = REC_UCLASS_BASE + dqCi);
+  ci := FindUClass(base);
+  rec := ResolveNodeRec(n) - REC_UCLASS_BASE;
+  if (ci < 0) or (rec < 0) then Exit;
+  Result := (rec = ci) or (IsSubclassOf(rec, ci) and (FindUMeth(rec, '__eq__') < 0));
+end;
+
+function PyNodeIsPyDeque(n: Integer): Boolean;
+begin
+  Result := PyNodeEqLike(n, 'TPyDeque');
 end;
 
 { `bytes([...]) * n` / `n * b` — Python bytes repetition (uforth's FILL:
@@ -40285,6 +40438,12 @@ begin
   end;
   { range(obj): the integer its __index__ answers, not its address }
   if IntToTypeKind(ASTTk[n]) = tyClass then PyUnboxToMachineInt := PyIndexCoerce(n);
+  { range(1.5), chr("a"): the run time refuses it }
+  if not PasSourceNow and (IntToTypeKind(ASTTk[n]) in [tyDouble, tyAnsiString, tyString]) then
+  begin
+    PyUnboxToMachineInt := PyCallProc1('pyvar_as_int', PyForceVariant(n));
+    Exit;
+  end;
   if IntToTypeKind(ASTTk[n]) <> tyVariant then Exit;
   if PyAnyIndexDunder then idx := FindProc('pyvar_as_index')
   else idx := FindProc('pyvar_as_int');
@@ -42683,7 +42842,7 @@ end;
   by '(' ; `return bump`, `f = bump`, `xs.append(bump)` all read as values. }
 function PyBodyLiftsANestedDef(bodyStart: Integer): Boolean;
 var i, depth, j, n: Integer;
-    names: array[0..PY_MAX_NESTED-1] of AnsiString;
+    names: array[0..PY_MAX_NESTED_NAMES-1] of AnsiString;
     nm: AnsiString;
 begin
   Result := False;
@@ -42702,7 +42861,7 @@ begin
     else if (Tokens[i].Kind = tkFunction) and (i + 1 < TokCount) and
             (Tokens[i + 1].Kind = tkIdent) then
     begin
-      if n < PY_MAX_NESTED then
+      if n < PY_MAX_NESTED_NAMES then
       begin
         names[n] := GetTokenStr(i + 1);
         Inc(n);
@@ -46613,6 +46772,7 @@ begin
           { a subclass of dict or list that has only the __delitem__ }
           else if (FindUMeth(j - REC_UCLASS_BASE, '__delitem__') >= 0) and
                   ((ASTIVal[delBase] = UMthProc_[FindUMeth(FindUClass('TPyDict'), 'fetch')]) or
+                   (ASTIVal[delBase] = UMthProc_[FindUMeth(FindUClass('TPyDeque'), 'at')]) or
                    (ASTIVal[delBase] = UMthProc_[FindUMeth(FindUClass('TPyList'), 'at')])) then
             delCi := j - REC_UCLASS_BASE;
         end;
@@ -75395,6 +75555,8 @@ begin
           that hex(Int64) would take as 0 -- `hex(2 ** 70)` printed 0x0.
           pyvar_tobase renders an integer variant from its promo form and
           sends anything else to the Int64 overload as before. }
+        if not PasSourceNow and (IntToTypeKind(ASTTk[CurASTNode]) in [tyDouble, tyAnsiString, tyString]) then
+          CurASTNode := PyForceVariant(CurASTNode);
         if TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) or
            (IntToTypeKind(ASTTk[CurASTNode]) = tyVariant) then
         begin
@@ -77199,6 +77361,13 @@ begin
           LastExprTk := tyVariant;
           Exit;
         end;
+        if not PasSourceNow and (prevTok = -204) and (FindProc('pyround1_v') >= 0) and
+           (IntToTypeKind(ASTTk[CurASTNode]) in [tyAnsiString, tyString, tyClass]) then
+        begin
+          CurASTNode := PyCallProc1('pyround1_v', PyForceVariant(CurASTNode));
+          LastExprTk := tyVariant;
+          Exit;
+        end;
         node := AllocNode(AN_CALL); ASTIVal[node] := prevTok;
         if (prevTok = -204) and TypeIsFloat(IntToTypeKind(ASTTk[CurASTNode])) and
            (FindProc('pyround_f') >= 0) then ASTIVal[node] := FindProc('pyround_f');
@@ -78824,6 +78993,14 @@ begin
           CurASTNode := node; LastExprTk := tyAnsiString;
           Exit;
         end;
+        if (op = Ord(tkOrd)) and not PasSourceNow and
+           ((IntToTypeKind(ASTTk[CurASTNode]) in [tyInteger, tyInt64, tyDouble, tyBoolean]) or
+            TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode]))) then
+        begin
+          CurASTNode := PyCallProc1('pyord_v', PyForceVariant(CurASTNode));
+          LastExprTk := tyInt64;
+          Exit;
+        end;
         node := AllocNode(AN_CALL); ASTIVal[node] := -op;
         if op = Ord(tkChr) then ASTTk[node] := Ord(tyChar) else ASTTk[node] := Ord(tyInteger);
         argSeq := AllocNode(AN_ARG); ASTLeft[argSeq] := CurASTNode;
@@ -79440,6 +79617,8 @@ begin
           LastExprTk := tyVariant;
           Exit;
         end;
+        if CaseEqual(name, 'Abs') and not PasSourceNow and
+           (IntToTypeKind(ASTTk[node]) in [tyAnsiString, tyString]) then node := PyForceVariant(node);
         if CaseEqual(name, 'Abs') and
            (IntToTypeKind(ASTTk[node]) = tyVariant) and
            (FindProc('pyabs_v') >= 0) then

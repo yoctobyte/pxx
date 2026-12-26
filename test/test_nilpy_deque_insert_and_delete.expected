@@ -1,0 +1,17 @@
+deque([1, 3, 4])
+deque([1, 3])
+deque index out of range
+deque([3])
+'bytes' object doesn't support item deletion
+bytearray(b'aABcd')
+bytearray(b'\x01A\x02c\x03')
+deque([7, 9, 3, 8])
+deque([9, 0, 1, 2, 3, 4, 5, 6, 7, 8])
+deque([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+deque([7, 8, 9, 0, 1, 2, 3, 4, 5, 6])
+deque([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+deque([8, 9, 0, 1, 2, 3, 4, 5, 6, 7])
+deque([8, 9, 0, 1, 2, 3, 4, 5, 6, 7])
+deque([3, 4, 5, 6, 7, 8, 9, 0, 1, 2])
+2
+1

@@ -1,0 +1,34 @@
+def h(x): return int.from_bytes(x, "little")
+def rss():
+    return int(open("/proc/self/statm").read().split()[1])
+print(h(b"\x01\x02"), h([1, 2]), h((3,)), int.from_bytes([255, 1], "big"), int.from_bytes(bytes([255]), "big", signed=True))
+print(int.from_bytes(range(3), "big"))
+class B:
+    def __init__(self): self.d = b"\x05\x06"; self.b = bytearray(6)
+    def go(self):
+        self.b[0:2] = self.d; self.b[2:4] = [8, 9]; self.b[::3] = (1, 2)
+        return int.from_bytes(self.d, "big") + int.from_bytes(self.d[0:1], "big")
+b = B(); print(b.go(), b.b)
+for x in (5, "a", None, [300], ["a"]):
+    try: print(h(x))
+    except (TypeError, ValueError) as e: print(type(e).__name__, e)
+    try: b.b[0:1] = x
+    except (TypeError, ValueError) as e: print(type(e).__name__, e)
+def f(x):
+    t = 0
+    for i in range(100000):
+        t += int.from_bytes(x, "big") + int.from_bytes([1, 2], "little")
+        b.b[0:2] = [1, 2]
+        bytes(range(4))
+    return t
+f(b"ab"); r = rss(); print(f(b"ab"), rss() - r < 400)
+def f(x):
+    try: print(bytes(x))
+    except Exception as e: print(type(e).__name__, e)
+f([300])
+f((1,-1))
+try: print(bytes([300]))
+except ValueError as e: print(e)
+n = 256
+try: print(bytes([n, 1]))
+except ValueError as e: print(e)

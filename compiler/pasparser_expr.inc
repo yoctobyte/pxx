@@ -684,7 +684,10 @@ begin
     rb := ResolveNodeRec(right);
     if (rb < REC_UCLASS_BASE) or not PyRecIsPylibOwnClass(rb) then Exit;
   end;
-  Result := (ra <> rb) or (ra = REC_UCLASS_BASE + FindUClass('TPyDict'));
+  { two lists and two bytes have their own routines; any other pair is the run
+    time's: two deques were compared by address }
+  Result := (ra <> rb) or
+            (ra <> REC_UCLASS_BASE + FindUClass('TPyList')) and (ra <> REC_UCLASS_BASE + FindUClass('TPyBytes'));
 end;
 
 function PyClashAtRunTime(op: TTokenKind; left, right: Integer): Integer;
@@ -760,7 +763,8 @@ begin
      (IntToTypeKind(ASTTk[left]) in [tyPointer, tyClass, tyChar]) then Exit;
   if IntToTypeKind(ASTTk[right]) <> tyClass then Exit;
   if ResolveNodeRec(right) < REC_UCLASS_BASE then Exit;
-  if PyRecIsPylibOwnClass(ResolveNodeRec(right)) then Exit;
+  { a deque, a dict, ...: the run time multiplies it or refuses }
+  if PyRecIsPylibOwnClass(ResolveNodeRec(right)) then begin Result := True; Exit; end;
   ci := ResolveNodeRec(right) - REC_UCLASS_BASE;
   Result := FindUMeth(ci, PyReflName(op)) < 0;
 end;
@@ -13533,7 +13537,7 @@ begin
         right := WrapPCharToString(right);
     end;
     if PyExprMode and (op in [tkEq, tkNeq]) and
-       PyNodeIsPyBytes(left) and PyNodeIsPyBytes(right) then
+       PyNodeEqLike(left, 'TPyBytes') and PyNodeEqLike(right, 'TPyBytes') then
     begin
       { bytes VALUE equality (`raw == b""`): the class-pair fallthrough
         compared POINTERS, which is Python-wrong for bytes }

@@ -391,6 +391,11 @@ begin
   Error('internal: PyNodeIsPyBytes reached in a build without the NilPy frontend');
 end;
 
+function PyNodeEqLike(n: Integer; const base: AnsiString): Boolean;
+begin
+  Error('internal: PyNodeEqLike reached in a build without the NilPy frontend');
+end;
+
 function PyNodeIsPyDeque(n: Integer): Boolean;
 begin
   Error('internal: PyNodeIsPyDeque reached in a build without the NilPy frontend');

@@ -1,0 +1,1149 @@
+-> None
+-> None
+-> None
+TypeError 'NoneType' object is not iterable
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+-> 0
+-> 0
+TypeError 'str' object is not callable
+-> None
+-> None
+-> None
+-> False
+-> False
+TypeError slice indices must be integers or None or have an __index__ method
+-> [3, 1, 2]
+-> 1
+-> None
+-> 1
+-> 0
+-> 1
+-> 1
+TypeError 'NoneType' object is not iterable
+-> 1
+-> None
+-> {'a': None}
+TypeError 'NoneType' object is not iterable
+TypeError unsupported operand type(s) for |: 'dict' and 'str'
+TypeError unsupported operand type(s) for |: 'dict' and 'NoneType'
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+-> set()
+TypeError 'NoneType' object is not iterable
+-> {1, 2}
+TypeError 'NoneType' object is not iterable
+-> False
+TypeError 'NoneType' object is not iterable
+-> False
+TypeError 'NoneType' object is not iterable
+-> True
+TypeError 'NoneType' object is not iterable
+TypeError unsupported operand type(s) for |: 'set' and 'NoneType'
+TypeError unsupported operand type(s) for &: 'set' and 'str'
+TypeError unsupported operand type(s) for &: 'set' and 'NoneType'
+TypeError unsupported operand type(s) for -: 'set' and 'str'
+TypeError unsupported operand type(s) for -: 'set' and 'NoneType'
+TypeError unsupported operand type(s) for ^: 'set' and 'str'
+TypeError unsupported operand type(s) for ^: 'set' and 'NoneType'
+TypeError '<=' not supported between instances of 'set' and 'str'
+TypeError '<=' not supported between instances of 'set' and 'NoneType'
+-> False
+-> False
+TypeError argument should be integer or bytes-like object, not 'str'
+TypeError argument should be integer or bytes-like object, not 'NoneType'
+TypeError argument should be integer or bytes-like object, not 'str'
+TypeError argument should be integer or bytes-like object, not 'NoneType'
+TypeError argument should be integer or bytes-like object, not 'str'
+TypeError argument should be integer or bytes-like object, not 'NoneType'
+TypeError a bytes-like object is required, not 'str'
+-> [b'abc']
+TypeError sequence item 0: expected a bytes-like object, str found
+TypeError can only join an iterable
+TypeError startswith first arg must be bytes or a tuple of bytes, not str
+TypeError startswith first arg must be bytes or a tuple of bytes, not NoneType
+TypeError a bytes-like object is required, not 'str'
+-> b'abc'
+LookupError unknown encoding: a
+TypeError can't concat str to bytes
+TypeError can't concat NoneType to bytes
+TypeError can only concatenate str (not "bytes") to str
+TypeError unsupported operand type(s) for +: 'NoneType' and 'bytes'
+TypeError can't multiply sequence by non-int of type 'str'
+TypeError can't multiply sequence by non-int of type 'NoneType'
+TypeError a bytes-like object is required, not 'str'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError byte indices must be integers or slices, not str
+TypeError byte indices must be integers or slices, not NoneType
+-> False
+-> False
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError expected iterable of integers; got: 'str'
+TypeError can't extend bytearray with NoneType
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+-> None
+-> None
+-> None
+TypeError 'NoneType' object is not iterable
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+-> 0
+-> 0
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+-> 10.0
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+-> 0
+-> 0
+TypeError can only concatenate tuple (not "str") to tuple
+TypeError can only concatenate tuple (not "NoneType") to tuple
+TypeError can't multiply sequence by non-int of type 'str'
+TypeError can't multiply sequence by non-int of type 'NoneType'
+-> False
+-> False
+-> a
+-> 
+TypeError a bytes-like object is required, not 'str'
+-> b''
+-> 1
+TypeError string argument expected, got 'NoneType'
+TypeError a bytes-like object is required, not 'str'
+TypeError a bytes-like object is required, not 'NoneType'
+-> deque(['a'])
+TypeError 'NoneType' object is not iterable
+-> Counter({'a': 1})
+TypeError first argument must be callable or None
+-> defaultdict(None, {})
+TypeError 'NoneType' object is not iterable
+TypeError an integer is required
+-> deque([1])
+-> {'a': 1}
+TypeError 'NoneType' object is not iterable
+-> frozenset({'a'})
+TypeError 'NoneType' object is not iterable
+-> ('a',)
+TypeError 'NoneType' object is not iterable
+TypeError memoryview: a bytes-like object is required, not 'str'
+TypeError memoryview: a bytes-like object is required, not 'NoneType'
+TypeError '<' not supported between instances of 'int' and 'str'
+TypeError '<' not supported between instances of 'int' and 'NoneType'
+TypeError '>' not supported between instances of 'int' and 'str'
+TypeError '>' not supported between instances of 'int' and 'NoneType'
+TypeError 'str' object is not callable
+-> 1
+TypeError 'str' object is not callable
+-> [1, 2]
+-> [2, 1]
+-> [1, 2]
+TypeError 'str' object is not callable
+-> 1
+-> ['a']
+TypeError 'NoneType' object is not iterable
+TypeError unsupported operand type(s) for +: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for +: 'NoneType' and 'list'
+-> str
+-> NoneType
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+AttributeError 'int' object has no attribute 'a'
+-> False
+-> a
+TypeError can only join an iterable
+-> a
+TypeError sequence item 0: expected str instance, NoneType found
+-> 'a'
+-> None
+-> 'a'
+-> None
+-> a
+-> None
+ValueError Unknown format code 'a' for object of type 'int'
+ValueError Unknown format code 'a' for object of type 'str'
+->      'a'
+->     None
+ValueError Unknown format code 'a' for object of type 'int'
+ValueError Invalid format specifier 'None' for object of type 'int'
+-> a
+-> None
+-> 'a'
+-> None
+-> a
+TypeError %c requires an int or a unicode character, not NoneType
+ValueError Unknown format code 'a' for object of type 'int'
+ValueError Invalid format specifier 'None' for object of type 'int'
+-> a
+TypeError 'NoneType' object is not subscriptable
+TypeError string indices must be integers, not 'str'
+TypeError 'NoneType' object is not subscriptable
+-> 
+TypeError 'NoneType' object is not subscriptable
+AttributeError 'str' object has no attribute 'append'
+AttributeError 'NoneType' object has no attribute 'append'
+AttributeError 'str' object has no attribute 'keys'
+AttributeError 'NoneType' object has no attribute 'keys'
+-> A
+AttributeError 'NoneType' object has no attribute 'upper'
+AttributeError 'str' object has no attribute 'real'
+AttributeError 'NoneType' object has no attribute 'real'
+TypeError 'str' object is not callable
+TypeError 'NoneType' object is not callable
+TypeError list indices must be integers or slices, not str
+TypeError list indices must be integers or slices, not NoneType
+-> 1
+KeyError None
+TypeError tuple indices must be integers or slices, not str
+TypeError tuple indices must be integers or slices, not NoneType
+-> None
+-> None
+-> None
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+-> 0
+-> 0
+-> 0
+ValueError list.index(x): x not in list
+ValueError list.index(x): x not in list
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+-> None
+-> None
+-> None
+-> False
+-> False
+-> False
+TypeError slice indices must be integers or None or have an __index__ method
+-> []
+-> []
+-> None
+-> None
+-> None
+-> 0
+-> 0
+-> 0
+-> 1
+-> 1
+-> 1
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+-> None
+-> None
+-> None
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError unsupported operand type(s) for |: 'dict' and 'float'
+TypeError unsupported operand type(s) for |: 'dict' and 'int'
+TypeError unsupported operand type(s) for |: 'dict' and 'int'
+-> None
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError unsupported operand type(s) for |: 'set' and 'float'
+TypeError unsupported operand type(s) for |: 'set' and 'int'
+TypeError unsupported operand type(s) for |: 'set' and 'int'
+TypeError unsupported operand type(s) for &: 'set' and 'float'
+TypeError unsupported operand type(s) for &: 'set' and 'int'
+TypeError unsupported operand type(s) for &: 'set' and 'int'
+TypeError unsupported operand type(s) for -: 'set' and 'float'
+TypeError unsupported operand type(s) for -: 'set' and 'int'
+TypeError unsupported operand type(s) for -: 'set' and 'int'
+TypeError unsupported operand type(s) for ^: 'set' and 'float'
+TypeError unsupported operand type(s) for ^: 'set' and 'int'
+TypeError unsupported operand type(s) for ^: 'set' and 'int'
+TypeError '<=' not supported between instances of 'set' and 'float'
+TypeError '<=' not supported between instances of 'set' and 'int'
+TypeError '<=' not supported between instances of 'set' and 'int'
+-> False
+-> False
+-> False
+TypeError argument should be integer or bytes-like object, not 'float'
+ValueError byte must be in range(0, 256)
+-> -1
+TypeError argument should be integer or bytes-like object, not 'float'
+ValueError byte must be in range(0, 256)
+ValueError subsection not found
+TypeError argument should be integer or bytes-like object, not 'float'
+ValueError byte must be in range(0, 256)
+-> 0
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError startswith first arg must be bytes or a tuple of bytes, not float
+TypeError startswith first arg must be bytes or a tuple of bytes, not int
+TypeError startswith first arg must be bytes or a tuple of bytes, not int
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError can't concat float to bytes
+TypeError can't concat int to bytes
+TypeError can't concat int to bytes
+TypeError unsupported operand type(s) for +: 'float' and 'bytes'
+TypeError unsupported operand type(s) for +: 'int' and 'bytes'
+TypeError unsupported operand type(s) for +: 'int' and 'bytes'
+TypeError can't multiply sequence by non-int of type 'float'
+-> b''
+-> b'abcabcabcabcabcabcabc'
+TypeError a bytes-like object is required, not 'float'
+ValueError byte must be in range(0, 256)
+-> False
+TypeError byte indices must be integers or slices, not float
+-> 99
+IndexError index out of range
+-> False
+-> False
+-> False
+TypeError 'float' object cannot be interpreted as an integer
+ValueError byte must be in range(0, 256)
+-> None
+TypeError can't extend bytearray with float
+TypeError can't extend bytearray with int
+TypeError can't extend bytearray with int
+TypeError 'float' object cannot be interpreted as an integer
+ValueError byte must be in range(0, 256)
+-> None
+TypeError 'float' object cannot be interpreted as an integer
+-> 99
+IndexError pop index out of range
+TypeError 'float' object cannot be interpreted as an integer
+ValueError byte must be in range(0, 256)
+ValueError value not found in bytearray
+-> None
+-> None
+-> None
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object cannot be interpreted as an integer
+-> None
+-> None
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+-> 2
+IndexError deque index out of range
+-> 0
+-> 0
+-> 0
+TypeError 'float' object cannot be interpreted as an integer
+-> b'\x00\x00\x00\x00\x00\x00\x05'
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+-> 0
+-> 0
+-> 0
+TypeError can only concatenate tuple (not "float") to tuple
+TypeError can only concatenate tuple (not "int") to tuple
+TypeError can only concatenate tuple (not "int") to tuple
+TypeError can't multiply sequence by non-int of type 'float'
+-> ()
+-> (1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2)
+-> False
+-> False
+-> False
+TypeError initial_value must be str or None, not float
+TypeError initial_value must be str or None, not int
+TypeError initial_value must be str or None, not int
+TypeError string argument expected, got 'float'
+TypeError string argument expected, got 'int'
+TypeError string argument expected, got 'int'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError first argument must be callable or None
+TypeError first argument must be callable or None
+TypeError first argument must be callable or None
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError an integer is required
+ValueError maxlen must be non-negative
+-> deque([1], maxlen=7)
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError memoryview: a bytes-like object is required, not 'float'
+TypeError memoryview: a bytes-like object is required, not 'int'
+TypeError memoryview: a bytes-like object is required, not 'int'
+-> 1
+-> -1
+-> 1
+-> 1.5
+-> 1
+-> 7
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+-> [2, 1]
+-> [2, 1]
+-> [2, 1]
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+-> 2.5
+-> 0
+-> 8
+TypeError unsupported operand type(s) for +: 'float' and 'list'
+TypeError unsupported operand type(s) for +: 'int' and 'list'
+TypeError unsupported operand type(s) for +: 'int' and 'list'
+-> float
+-> int
+-> int
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError sequence item 0: expected str instance, float found
+TypeError sequence item 0: expected str instance, int found
+TypeError sequence item 0: expected str instance, int found
+-> 1.5
+-> -1
+-> 7
+-> 1.5
+-> -1
+-> 7
+-> 1.5
+-> -1
+-> 7
+->      1.5
+->       -1
+->        7
+-> 1
+->       1
+-> 1.5
+-> -1
+-> 7
+-> 1.5
+-> -1
+-> 7
+TypeError %c requires an int or a unicode character, not float
+-> 
+-> 1
+->       1
+-> 1
+->       1
+TypeError 'float' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'float' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'float' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not subscriptable
+AttributeError 'float' object has no attribute 'append'
+AttributeError 'int' object has no attribute 'append'
+AttributeError 'int' object has no attribute 'append'
+AttributeError 'float' object has no attribute 'keys'
+AttributeError 'int' object has no attribute 'keys'
+AttributeError 'int' object has no attribute 'keys'
+AttributeError 'float' object has no attribute 'upper'
+AttributeError 'int' object has no attribute 'upper'
+AttributeError 'int' object has no attribute 'upper'
+-> 1.5
+-> -1
+-> 7
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError list indices must be integers or slices, not float
+-> 2
+IndexError list index out of range
+KeyError 1.5
+KeyError -1
+KeyError 7
+TypeError tuple indices must be integers or slices, not float
+-> 2
+IndexError tuple index out of range
+-> None
+-> None
+-> None
+-> None
+-> None
+-> None
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+-> 0
+-> 0
+-> 0
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'tuple' object is not callable
+-> None
+-> None
+-> None
+-> False
+-> False
+-> False
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+-> None
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+-> 0
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+-> 1
+TypeError object is not iterable
+-> None
+TypeError object is not iterable
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+-> None
+-> {1: None}
+-> {'k': None}
+-> {1: None, 2: None}
+TypeError unsupported operand type(s) for |: 'dict' and 'list'
+-> {'a': 1, 'b': 2, 'k': 2}
+TypeError unsupported operand type(s) for |: 'dict' and 'tuple'
+TypeError cannot use 'list' as a set element (unhashable type: 'list')
+TypeError cannot use 'dict' as a set element (unhashable type: 'dict')
+-> None
+TypeError cannot use 'list' as a set element (unhashable type: 'list')
+TypeError cannot use 'dict' as a set element (unhashable type: 'dict')
+-> None
+-> None
+-> None
+-> None
+-> {1, 2}
+-> {1, 2}
+-> {1}
+-> set()
+-> {1, 2}
+-> {2}
+-> {1, 2}
+-> set()
+-> False
+-> False
+-> True
+-> True
+-> False
+-> True
+-> False
+-> True
+-> False
+TypeError unsupported operand type(s) for |: 'set' and 'list'
+TypeError unsupported operand type(s) for |: 'set' and 'tuple'
+TypeError unsupported operand type(s) for &: 'set' and 'list'
+TypeError unsupported operand type(s) for &: 'set' and 'dict'
+TypeError unsupported operand type(s) for &: 'set' and 'tuple'
+TypeError unsupported operand type(s) for -: 'set' and 'list'
+TypeError unsupported operand type(s) for -: 'set' and 'dict'
+TypeError unsupported operand type(s) for -: 'set' and 'tuple'
+TypeError unsupported operand type(s) for ^: 'set' and 'list'
+TypeError unsupported operand type(s) for ^: 'set' and 'dict'
+TypeError unsupported operand type(s) for ^: 'set' and 'tuple'
+TypeError '<=' not supported between instances of 'set' and 'list'
+TypeError '<=' not supported between instances of 'set' and 'dict'
+TypeError '<=' not supported between instances of 'set' and 'tuple'
+-> False
+-> False
+-> False
+TypeError argument should be integer or bytes-like object, not 'list'
+TypeError argument should be integer or bytes-like object, not 'dict'
+TypeError argument should be integer or bytes-like object, not 'tuple'
+TypeError argument should be integer or bytes-like object, not 'list'
+TypeError argument should be integer or bytes-like object, not 'dict'
+TypeError argument should be integer or bytes-like object, not 'tuple'
+TypeError argument should be integer or bytes-like object, not 'list'
+TypeError argument should be integer or bytes-like object, not 'dict'
+TypeError argument should be integer or bytes-like object, not 'tuple'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError sequence item 0: expected a bytes-like object, int found
+TypeError sequence item 0: expected a bytes-like object, str found
+TypeError sequence item 0: expected a bytes-like object, int found
+TypeError startswith first arg must be bytes or a tuple of bytes, not list
+TypeError startswith first arg must be bytes or a tuple of bytes, not dict
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError can't concat list to bytes
+TypeError can't concat dict to bytes
+TypeError can't concat tuple to bytes
+TypeError can only concatenate list (not "bytes") to list
+TypeError unsupported operand type(s) for +: 'dict' and 'bytes'
+TypeError can only concatenate tuple (not "bytes") to tuple
+TypeError can't multiply sequence by non-int of type 'list'
+TypeError can't multiply sequence by non-int of type 'dict'
+TypeError can't multiply sequence by non-int of type 'tuple'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError byte indices must be integers or slices, not list
+TypeError byte indices must be integers or slices, not dict
+TypeError byte indices must be integers or slices, not tuple
+-> False
+-> False
+-> False
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+-> None
+-> None
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+-> None
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+-> 0
+-> 0
+-> 0
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'tuple' object cannot be interpreted as an integer
+-> 1
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+-> 0
+-> 0
+-> 0
+TypeError can only concatenate tuple (not "list") to tuple
+TypeError can only concatenate tuple (not "dict") to tuple
+-> (1, 2, 1, 2)
+TypeError can't multiply sequence by non-int of type 'list'
+TypeError can't multiply sequence by non-int of type 'dict'
+TypeError can't multiply sequence by non-int of type 'tuple'
+-> False
+-> False
+-> True
+TypeError initial_value must be str or None, not list
+TypeError initial_value must be str or None, not dict
+TypeError initial_value must be str or None, not tuple
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError string argument expected, got 'list'
+TypeError string argument expected, got 'dict'
+TypeError string argument expected, got 'tuple'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+-> deque([1])
+-> deque(['k'])
+-> deque([1, 2])
+-> OrderedDict({'k': 2})
+-> Counter({1: 1})
+-> Counter({'k': 2})
+-> Counter({1: 1, 2: 1})
+TypeError first argument must be callable or None
+TypeError first argument must be callable or None
+TypeError first argument must be callable or None
+TypeError object is not iterable
+-> defaultdict(<class 'int'>, {'k': 2})
+TypeError object is not iterable
+TypeError an integer is required
+TypeError an integer is required
+TypeError an integer is required
+-> {1: 1}
+-> {'k': 1}
+-> {1: 1, 2: 1}
+-> frozenset({1})
+-> frozenset({'k'})
+-> frozenset({1, 2})
+-> (1,)
+-> ('k',)
+-> (1, 2)
+TypeError memoryview: a bytes-like object is required, not 'list'
+TypeError memoryview: a bytes-like object is required, not 'dict'
+TypeError memoryview: a bytes-like object is required, not 'tuple'
+TypeError '<' not supported between instances of 'int' and 'list'
+TypeError '<' not supported between instances of 'int' and 'dict'
+TypeError '<' not supported between instances of 'int' and 'tuple'
+TypeError '>' not supported between instances of 'int' and 'list'
+TypeError '>' not supported between instances of 'int' and 'dict'
+TypeError '>' not supported between instances of 'int' and 'tuple'
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'tuple' object is not callable
+-> [2, 1]
+-> [2, 1]
+-> [2, 1]
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'tuple' object is not callable
+-> [1]
+-> ['k']
+-> [1, 2]
+TypeError can only concatenate list (not "int") to list
+TypeError unsupported operand type(s) for +: 'dict' and 'int'
+TypeError can only concatenate tuple (not "int") to tuple
+-> [1, 1]
+TypeError unsupported operand type(s) for +: 'dict' and 'list'
+TypeError can only concatenate tuple (not "list") to tuple
+-> list
+-> dict
+-> tuple
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError sequence item 0: expected str instance, int found
+-> k
+TypeError sequence item 0: expected str instance, int found
+TypeError sequence item 0: expected str instance, list found
+TypeError sequence item 0: expected str instance, dict found
+TypeError sequence item 0: expected str instance, tuple found
+-> [1]
+-> {'k': 2}
+-> (1, 2)
+-> [1]
+-> {'k': 2}
+-> (1, 2)
+-> [1]
+-> {'k': 2}
+-> (1, 2)
+->      [1]
+-> {'k': 2}
+->   (1, 2)
+ValueError Invalid format specifier '[1]' for object of type 'int'
+ValueError Invalid format specifier '{'k': 2}' for object of type 'int'
+ValueError Invalid format specifier '(1, 2)' for object of type 'int'
+-> [1]
+-> {'k': 2}
+TypeError not all arguments converted during string formatting
+-> [1]
+-> {'k': 2}
+-> (1, 2)
+TypeError %c requires an int or a unicode character, not list
+TypeError %c requires an int or a unicode character, not dict
+TypeError not all arguments converted during string formatting
+ValueError Invalid format specifier '[1]' for object of type 'int'
+ValueError Invalid format specifier '{'k': 2}' for object of type 'int'
+ValueError Invalid format specifier '(1, 2)' for object of type 'int'
+-> 1
+KeyError 0
+-> 1
+TypeError list indices must be integers or slices, not str
+-> 2
+TypeError tuple indices must be integers or slices, not str
+-> []
+-> (2,)
+-> None
+AttributeError 'dict' object has no attribute 'append'
+AttributeError 'tuple' object has no attribute 'append'
+AttributeError 'list' object has no attribute 'keys'
+-> dict_keys(['k'])
+AttributeError 'tuple' object has no attribute 'keys'
+AttributeError 'list' object has no attribute 'upper'
+AttributeError 'dict' object has no attribute 'upper'
+AttributeError 'tuple' object has no attribute 'upper'
+AttributeError 'list' object has no attribute 'real'
+AttributeError 'dict' object has no attribute 'real'
+AttributeError 'tuple' object has no attribute 'real'
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'tuple' object is not callable
+TypeError list indices must be integers or slices, not list
+TypeError list indices must be integers or slices, not dict
+TypeError list indices must be integers or slices, not tuple
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+KeyError (1, 2)
+TypeError tuple indices must be integers or slices, not list
+TypeError tuple indices must be integers or slices, not dict
+TypeError tuple indices must be integers or slices, not tuple
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'builtin_function_or_method' object is not iterable
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+ValueError list.remove(x): x not in list
+-> 0
+-> 0
+-> 0
+TypeError 'bytes' object is not callable
+TypeError 'set' object is not callable
+TypeError object of type 'int' has no len()
+-> None
+-> None
+-> None
+-> False
+-> False
+-> False
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+-> None
+TypeError cannot use 'set' as a dict key (unhashable type: 'set')
+-> None
+-> 0
+TypeError cannot use 'set' as a dict key (unhashable type: 'set')
+-> 0
+-> 1
+TypeError cannot use 'set' as a dict key (unhashable type: 'set')
+-> 1
+TypeError object is not iterable
+TypeError object is not iterable
+TypeError 'builtin_function_or_method' object is not iterable
+-> None
+TypeError cannot use 'set' as a dict key (unhashable type: 'set')
+-> None
+-> {98: None}
+-> {1: None}
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError unsupported operand type(s) for |: 'dict' and 'bytes'
+TypeError unsupported operand type(s) for |: 'dict' and 'set'
+TypeError unsupported operand type(s) for |: 'dict' and 'builtin_function_or_method'
+-> None
+TypeError cannot use 'set' as a set element (unhashable type: 'set')
+-> None
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'builtin_function_or_method' object is not iterable
+-> {1, 2}
+TypeError 'builtin_function_or_method' object is not iterable
+-> set()
+-> {1}
+TypeError 'builtin_function_or_method' object is not iterable
+-> {1, 2}
+-> {2}
+TypeError 'builtin_function_or_method' object is not iterable
+-> False
+-> False
+TypeError 'builtin_function_or_method' object is not iterable
+-> False
+-> True
+TypeError 'builtin_function_or_method' object is not iterable
+-> True
+-> False
+TypeError 'builtin_function_or_method' object is not iterable
+-> {1, 2}
+TypeError unsupported operand type(s) for |: 'set' and 'builtin_function_or_method'
+TypeError unsupported operand type(s) for &: 'set' and 'bytes'
+-> {1}
+TypeError unsupported operand type(s) for &: 'set' and 'builtin_function_or_method'
+TypeError unsupported operand type(s) for -: 'set' and 'bytes'
+-> {2}
+TypeError unsupported operand type(s) for -: 'set' and 'builtin_function_or_method'
+TypeError unsupported operand type(s) for ^: 'set' and 'bytes'
+-> {2}
+TypeError unsupported operand type(s) for ^: 'set' and 'builtin_function_or_method'
+-> False
+TypeError '<=' not supported between instances of 'set' and 'builtin_function_or_method'
+-> False
+-> False
+-> False
+-> 1
+TypeError argument should be integer or bytes-like object, not 'set'
+TypeError argument should be integer or bytes-like object, not 'builtin_function_or_method'
+-> 1
+TypeError argument should be integer or bytes-like object, not 'set'
+TypeError argument should be integer or bytes-like object, not 'builtin_function_or_method'
+-> 1
+TypeError argument should be integer or bytes-like object, not 'set'
+TypeError argument should be integer or bytes-like object, not 'builtin_function_or_method'
+-> [b'a', b'c']
+TypeError a bytes-like object is required, not 'set'
+TypeError a bytes-like object is required, not 'builtin_function_or_method'
+TypeError sequence item 0: expected a bytes-like object, int found
+TypeError sequence item 0: expected a bytes-like object, int found
+TypeError can only join an iterable
+-> False
+TypeError startswith first arg must be bytes or a tuple of bytes, not set
+TypeError startswith first arg must be bytes or a tuple of bytes, not builtin_function_or_method
+-> b'azc'
+-> b'abc'
+TypeError a bytes-like object is required, not 'set'
+TypeError a bytes-like object is required, not 'builtin_function_or_method'
+-> b'abcb'
+TypeError can't concat set to bytes
+TypeError can't concat builtin_function_or_method to bytes
+-> b'babc'
+TypeError unsupported operand type(s) for +: 'set' and 'bytes'
+TypeError unsupported operand type(s) for +: 'builtin_function_or_method' and 'bytes'
+TypeError can't multiply sequence by non-int of type 'bytes'
+TypeError can't multiply sequence by non-int of type 'set'
+TypeError can't multiply sequence by non-int of type 'builtin_function_or_method'
+-> True
+TypeError a bytes-like object is required, not 'set'
+TypeError a bytes-like object is required, not 'builtin_function_or_method'
+TypeError byte indices must be integers or slices, not bytes
+TypeError byte indices must be integers or slices, not set
+TypeError byte indices must be integers or slices, not builtin_function_or_method
+-> False
+-> False
+-> False
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+-> None
+-> None
+TypeError can't extend bytearray with builtin_function_or_method
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+-> None
+-> None
+-> None
+-> None
+-> None
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+ValueError deque.index(x): x not in deque
+-> 0
+-> 0
+-> 0
+TypeError 'bytes' object cannot be interpreted as an integer
+TypeError 'set' object cannot be interpreted as an integer
+TypeError 'builtin_function_or_method' object cannot be interpreted as an integer
+-> 98
+-> 1
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+ValueError tuple.index(x): x not in tuple
+-> 0
+-> 0
+-> 0
+TypeError can only concatenate tuple (not "bytes") to tuple
+TypeError can only concatenate tuple (not "set") to tuple
+TypeError can only concatenate tuple (not "builtin_function_or_method") to tuple
+TypeError can't multiply sequence by non-int of type 'bytes'
+TypeError can't multiply sequence by non-int of type 'set'
+TypeError can't multiply sequence by non-int of type 'builtin_function_or_method'
+-> False
+-> False
+-> False
+TypeError initial_value must be str or None, not bytes
+TypeError initial_value must be str or None, not set
+TypeError initial_value must be str or None, not builtin_function_or_method
+-> b'b'
+TypeError a bytes-like object is required, not 'set'
+TypeError string argument expected, got 'bytes'
+TypeError string argument expected, got 'set'
+TypeError string argument expected, got 'builtin_function_or_method'
+-> 1
+TypeError a bytes-like object is required, not 'set'
+TypeError a bytes-like object is required, not 'builtin_function_or_method'
+-> deque([98])
+-> deque([1])
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError 'builtin_function_or_method' object is not iterable
+-> Counter({98: 1})
+-> Counter({1: 1})
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError first argument must be callable or None
+TypeError first argument must be callable or None
+-> defaultdict(<built-in function len>, {})
+TypeError object is not iterable
+TypeError object is not iterable
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError an integer is required
+TypeError an integer is required
+TypeError an integer is required
+-> {98: 1}
+-> {1: 1}
+TypeError 'builtin_function_or_method' object is not iterable
+-> frozenset({98})
+-> frozenset({1})
+TypeError 'builtin_function_or_method' object is not iterable
+-> (98,)
+-> (1,)
+TypeError 'builtin_function_or_method' object is not iterable
+-> 98
+TypeError memoryview: a bytes-like object is required, not 'set'
+TypeError memoryview: a bytes-like object is required, not 'builtin_function_or_method'
+TypeError '<' not supported between instances of 'int' and 'bytes'
+TypeError '<' not supported between instances of 'int' and 'set'
+TypeError '>' not supported between instances of 'int' and 'bytes'
+TypeError '>' not supported between instances of 'int' and 'set'
+TypeError 'bytes' object is not callable
+TypeError 'set' object is not callable
+TypeError object of type 'int' has no len()
+TypeError 'bytes' object is not callable
+TypeError 'set' object is not callable
+TypeError object of type 'int' has no len()
+-> [2, 1]
+-> [2, 1]
+-> [2, 1]
+TypeError 'bytes' object is not callable
+TypeError 'set' object is not callable
+TypeError object of type 'int' has no len()
+-> [98]
+-> [1]
+TypeError 'builtin_function_or_method' object is not iterable
+TypeError unsupported operand type(s) for +: 'set' and 'int'
+TypeError unsupported operand type(s) for +: 'builtin_function_or_method' and 'int'
+TypeError unsupported operand type(s) for +: 'set' and 'list'
+TypeError unsupported operand type(s) for +: 'builtin_function_or_method' and 'list'
+-> bytes
+-> set
+-> builtin_function_or_method
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError issubclass() arg 1 must be a class
+TypeError sequence item 0: expected str instance, int found
+TypeError sequence item 0: expected str instance, int found
+TypeError can only join an iterable
+TypeError sequence item 0: expected str instance, bytes found
+TypeError sequence item 0: expected str instance, set found
+TypeError sequence item 0: expected str instance, builtin_function_or_method found
+-> b'b'
+-> {1}
+-> <built-in function len>
+-> b'b'
+-> {1}
+-> <built-in function len>
+-> b'b'
+-> {1}
+-> <built-in function len>
+->     b'b'
+->      {1}
+-> <built-in function len>
+ValueError Invalid format specifier 'b'b'' for object of type 'int'
+ValueError Invalid format specifier '{1}' for object of type 'int'
+ValueError Invalid format specifier '<built-in function len>' for object of type 'int'
+-> b'b'
+-> {1}
+-> <built-in function len>
+-> b'b'
+-> {1}
+-> <built-in function len>
+TypeError %c requires an int or a unicode character, not bytes
+TypeError %c requires an int or a unicode character, not set
+TypeError %c requires an int or a unicode character, not builtin_function_or_method
+ValueError Invalid format specifier 'b'b'' for object of type 'int'
+ValueError Invalid format specifier '{1}' for object of type 'int'
+ValueError Invalid format specifier '<built-in function len>' for object of type 'int'
+-> 98
+TypeError 'set' object is not subscriptable
+TypeError 'builtin_function_or_method' object is not subscriptable
+TypeError byte indices must be integers or slices, not str
+TypeError 'set' object is not subscriptable
+TypeError 'builtin_function_or_method' object is not subscriptable
+-> b''
+TypeError 'set' object is not subscriptable
+TypeError 'builtin_function_or_method' object is not subscriptable
+AttributeError 'bytes' object has no attribute 'append'
+AttributeError 'set' object has no attribute 'append'
+AttributeError 'builtin_function_or_method' object has no attribute 'append'
+AttributeError 'bytes' object has no attribute 'keys'
+AttributeError 'set' object has no attribute 'keys'
+AttributeError 'builtin_function_or_method' object has no attribute 'keys'
+-> b'B'
+AttributeError 'set' object has no attribute 'upper'
+AttributeError 'builtin_function_or_method' object has no attribute 'upper'
+AttributeError 'bytes' object has no attribute 'real'
+AttributeError 'set' object has no attribute 'real'
+AttributeError 'builtin_function_or_method' object has no attribute 'real'
+TypeError 'bytes' object is not callable
+TypeError 'set' object is not callable
+TypeError list indices must be integers or slices, not bytes
+TypeError list indices must be integers or slices, not set
+TypeError list indices must be integers or slices, not builtin_function_or_method
+KeyError b'b'
+TypeError cannot use 'set' as a dict key (unhashable type: 'set')
+KeyError <built-in function len>
+TypeError tuple indices must be integers or slices, not bytes
+TypeError tuple indices must be integers or slices, not set
+TypeError tuple indices must be integers or slices, not builtin_function_or_method

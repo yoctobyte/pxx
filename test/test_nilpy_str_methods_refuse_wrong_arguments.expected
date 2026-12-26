@@ -1,0 +1,111 @@
+must be str or None, not int
+find() argument 1 must be str, not int
+replace() argument 1 must be str, not int
+startswith first arg must be str or a tuple of str, not int
+can only join an iterable
+strip arg must be None or str
+count() argument 1 must be str, not float
+index() argument 1 must be str, not int
+must be str, not int
+'str' object cannot be interpreted as an integer
+encode() argument 'encoding' must be str, not int
+The fill character must be a unicode character, not int
+endswith first arg must be str or a tuple of str, not int
+must be str or None, not int
+removeprefix() argument must be str, not int
+'str' object cannot be interpreted as an integer
+'str' object cannot be interpreted as an integer
+-- 5
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+-- 1.5
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+-- None
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+-- [1]
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+-- b'b'
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+TE
+(['a', 'b'], 'a b', [' a', 'b'])
+(['a', 'b'], 'a b', [' a', 'b'], ['a', 'b '], 'a b ')
+(['', 'a', ' b', ''], 'ax b', ['xax b', ''], ['', 'ax bx'], 'ax bx')
+1 True ['a', 'b'] azc
+TE find() argument 1 must be str, not int
+TE count() argument 1 must be str, not int
+TE startswith first arg must be str or a tuple of str, not int
+TE must be str, not int
+TE must be str or None, not int
+TE strip arg must be None or str
+TE index() argument 1 must be str, not int
+(' ab ', 'ab--', '00ab', ['a', ''], 'a   b', 'cb')
+('ab', 'ab', 'ab', ['a', ''], 'a b', 'cb')
+(' ab', 'ab-', '0ab', ['a', ''], 'a  b', 'cb')
+TE 'str' object cannot be interpreted as an integer
+TE 'str' object cannot be interpreted as an integer
+TE 'str' object cannot be interpreted as an integer
+TE 'str' object cannot be interpreted as an integer
+TE 'str' object cannot be interpreted as an integer
+TE 'float' object cannot be interpreted as an integer
+TE 'float' object cannot be interpreted as an integer
+TE 'float' object cannot be interpreted as an integer
+TE 'float' object cannot be interpreted as an integer
+TE 'float' object cannot be interpreted as an integer
+TE 'NoneType' object cannot be interpreted as an integer
+TE 'NoneType' object cannot be interpreted as an integer
+TE 'NoneType' object cannot be interpreted as an integer
+TE 'NoneType' object cannot be interpreted as an integer
+TE 'NoneType' object cannot be interpreted as an integer
+TE 'list' object cannot be interpreted as an integer
+TE 'list' object cannot be interpreted as an integer
+TE 'list' object cannot be interpreted as an integer
+TE 'list' object cannot be interpreted as an integer
+TE 'list' object cannot be interpreted as an integer
+ ab 
+00ab
+['a', '']
+cb
+  ab

@@ -1,0 +1,35 @@
+def t(f):
+    try: print("no", f())
+    except TypeError as e: print(e)
+s = "abc"
+t(lambda: s.split(5)); t(lambda: s.find(5)); t(lambda: s.replace(1, "b")); t(lambda: s.startswith(3)); t(lambda: s.join(5)); t(lambda: s.strip(5)); t(lambda: s.count(1.5)); t(lambda: s.index(5)); t(lambda: s.partition(5)); t(lambda: s.center("a"))
+t(lambda: s.encode(5)); t(lambda: s.ljust(5, 5)); t(lambda: s.endswith(5)); t(lambda: s.rsplit(5)); t(lambda: s.removeprefix(5)); t(lambda: s.zfill("5")); t(lambda: s.expandtabs("5"))
+def t(f, x):
+    try: print("no", f(x))
+    except TypeError as e: print("TE")
+s = "abc"
+for x in (5, 1.5, None, [1], b"b"):
+    print("--", x)
+    t(lambda x: s.find(x), x); t(lambda x: s.replace(x, "b"), x); t(lambda x: s.startswith(x), x)
+    t(lambda x: s.count(x), x);  t(lambda x: s.partition(x), x); t(lambda x: s.endswith(x), x); t(lambda x: s.index(x), x); t(lambda x: x in s, x); t(lambda x: s + x, x); t(lambda x: s.removeprefix(x), x)
+def f(s, x): return s.split(x), s.strip(x), s.rsplit(x, 1)
+print(f(" a b ", None))
+def g(s: str, x): return s.split(x), s.strip(x), s.rsplit(x, 1), s.split(x, 1), s.lstrip(x)
+print(g(" a b ", None)); print(g("xax bx", "x"))
+class T(str): pass
+print("abc".find(T("b")), "abc".startswith(T("a")), "a b".split(T(" ")), "abc".replace(T("b"), T("z")))
+def h(s, x):
+    for m in ("find", "count", "startswith", "partition", "split", "strip", "index"):
+        try: print(m, getattr(s, m)(x))
+        except TypeError as e: print("TE", e)
+h("abc", 5)
+class I:
+    def __index__(self): return 4
+def g(x):
+    s = "ab"
+    return s.center(x), s.ljust(x, "-"), s.zfill(x), s.split("b", x), "a\tb".expandtabs(x), s.replace("a", "c", x)
+print(g(4)); print(g(True)); print(g(2**70 - 2**70 + 3))
+for x in ("4", 1.0, None, [2], I()):
+    for f in (lambda s, x: s.center(x), lambda s, x: s.zfill(x), lambda s, x: s.split("b", x), lambda s, x: s.replace("a", "c", x), lambda s, x: "ab".rjust(x)):
+        try: print(f("ab", x))
+        except TypeError as e: print("TE", e)

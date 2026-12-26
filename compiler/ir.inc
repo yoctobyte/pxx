@@ -1396,6 +1396,7 @@ var
   IRCondDone: Boolean = False;
 procedure IREmitCaughtExcFree(ownTmp, clsTmp: Integer; onUnwind: Boolean); forward;   { declared further down; IRLowerCleanupToDepth needs it to free a caught exception on an early exit OUT of its handler }
 function IRLowerVariantAsScalar(argAST: Integer; target: TTypeKind): Integer; forward;
+var PyStrictIndex: Boolean;   { the next unboxing to an integer takes integers only }
 function IRLowerVariantAsStr(argAST: Integer): Integer; forward;
 function IRLowerBoxOperand(argAST: Integer): Integer; forward;
 function IRVariantAddr(argAST: Integer): Integer; forward;
@@ -9341,7 +9342,13 @@ begin
       ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) and
      IRVariantUnboxKind(Procs[cpi].Params[pathIdx].TypeKind) then
   begin
+    { an integer parameter of the library's: `L.pop(1.5)`, `hex("a")` are
+      refused, not cut to an integer }
+    PyStrictIndex := PyProgramMode and NilPyUserCode and
+      (Procs[cpi].Params[pathIdx].TypeKind in [tyInteger, tyInt64]) and (ProcUnitIdx[cpi] >= 0) and
+      (ProcUnitIdx[cpi] = InternStr('pylib'));
     Result := IRLowerVariantAsScalar(argAST, Procs[cpi].Params[pathIdx].TypeKind);
+    PyStrictIndex := False;
     Exit;
   end;
   { NilPy: a VARIANT argument to a CLASS-typed parameter unboxes via pyvarobj
@@ -12847,6 +12854,9 @@ begin
     begin
       { an object that declares __index__ stands for its integer here }
       if PyAnyIndexDunder then vuName := 'pyvar_to_index' else vuName := 'pyvar_to_int';
+      if PyStrictIndex then
+        if PyAnyIndexDunder then vuName := 'pyvar_as_index' else vuName := 'pyvar_as_int';
+      PyStrictIndex := False;
       vuRet := tyInt64;
     end;
   end

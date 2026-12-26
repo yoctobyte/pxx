@@ -3003,6 +3003,10 @@ begin
   if ((VarTag(a) = VT_EMPTY_TAG) or (VarTag(b) = VT_EMPTY_TAG)) and
      (PXXNoneArithHook <> nil) then
     PXXNoneArithHook(a, b, op);
+  { a negative shift count: the hook raises }
+  if (op >= 9) and (op <= 10) and (PXXNoneArithHook <> nil) then
+    if VarIsInlineInt(b) then
+      if PVarWord(VarPayloadAddr(b))^ < 0 then PXXNoneArithHook(a, b, op + 100);
   if (op < 9) and not EitherPromoTagged(a, b) then Exit;
   if VarIsNoNumber(a) or VarIsNoNumber(b) then Exit;
   if EitherPromoTagged(a, b) and

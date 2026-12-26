@@ -1,0 +1,18 @@
+513 513 3 65281 -1
+258
+1291 bytearray(b'\x01\x06\x08\x02\x00\x00')
+TypeError cannot convert 'int' object to bytes
+TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)
+TypeError cannot convert 'str' object to bytes
+TypeError can assign only bytes, buffers, or iterables of ints in range(0, 256)
+TypeError cannot convert 'NoneType' object to bytes
+TypeError cannot convert 'NoneType' object to bytearray
+ValueError bytes must be in range(0, 256)
+ValueError byte must be in range(0, 256)
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+2544300000 True
+ValueError bytes must be in range(0, 256)
+ValueError bytes must be in range(0, 256)
+bytes must be in range(0, 256)
+bytes must be in range(0, 256)

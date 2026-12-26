@@ -1394,6 +1394,8 @@ type
       the frontend's subscript path already knows how to call, so indexing a
       range needs no new mechanism. }
     function at(i: Int64): Int64;
+    function index(const v: Variant): Int64;
+    function count(const v: Variant): Integer;
     property Items[i: Int64]: Int64 read at; default;
   end;
 
@@ -1478,6 +1480,8 @@ type
     function remove(const v: Variant): Variant;
     function count(const v: Variant): Integer;
     function index(const v: Variant; start: Int64 = 0; stop: Int64 = 2147483647): Integer;
+    function insert(i: Int64; const v: Variant): Variant;
+    function __delitem__(const k: Variant): Variant;
     function reverse: Variant;
     function copy: TPyDeque;
     function __copy__: TPyDeque;   { hasattr answers for it, copy.copy calls it }
@@ -2114,6 +2118,8 @@ function pyint_from_bytes(b: TPyBytes; signed: Boolean): Int64;
 { ...and past 64 bits: any int, any number of bytes }
 function pyint_to_bytes_v(const v: Variant; n: Integer; signed: Boolean): TPyBytes;
 function pyint_from_bytes_v(b: TPyBytes; signed: Boolean): Variant;
+{ its argument: bytes, or an iterable of ints }
+function pyint_bytes_arg(const v: Variant): TPyBytes;
 { the little-endian image `b` in the order named at run time, and back }
 function pybytes_in_order(b: TPyBytes; const order: Variant): TPyBytes;
 { The BIG-endian half of both, as one reversal rather than a second conversion:
@@ -2265,6 +2271,8 @@ function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
 { v's object for a method call resolved to class cls; AttributeError when its own
   class has no method `name` (PyParseVariantMethod). }
 function pyvarobj_meth(const v: Variant; cls: Pointer; const name: AnsiString): Pointer;
+function pyseq_recv(const v: Variant; mask: Integer; const name: AnsiString): Pointer;
+function pyseq_recv_meth(const v: Variant; cls: Pointer; const name: AnsiString; mask: Integer): Pointer;
 procedure pysys_exit; overload;
 procedure pysys_exit(const code: Variant); overload;
 { sys.setswitchinterval / sys.getswitchinterval — the interpreter's thread switch
@@ -4192,6 +4200,19 @@ function pystr_startswith_range(const s, pre: AnsiString; a, b: Integer): Boolea
   bug-nilpy-startswith-endswith-ignore-a-tuple-argument }
 function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
 function pystr_endswith_any(const s: AnsiString; const v: Variant): Boolean;
+function pystr_startswith_any_w(const s: AnsiString; const v: Variant; a, b: Integer): Boolean;
+function pystr_endswith_any_w(const s: AnsiString; const v: Variant; a, b: Integer): Boolean;
+{ v as the str that argument n of a str method has to be; the TypeError when it
+  is none. meth is that method's place in PYSTR_METHS. }
+function pystr_need(const v: Variant; meth, n: Integer): AnsiString;
+function pystr_need_m(const v: Variant; const m: AnsiString; n: Integer): AnsiString;
+{ split, rsplit and strip with an argument that may turn out to be None }
+function pystr_split_v(const s: AnsiString; const sep: Variant): TPyList;
+function pystr_split_max_v(const s: AnsiString; const sep: Variant; maxsplit: Integer): TPyList;
+function pystr_rsplit_max_v(const s: AnsiString; const sep: Variant; maxsplit: Integer): TPyList;
+function pystr_strip_v(const s: AnsiString; const chars: Variant): AnsiString;
+function pystr_lstrip_v(const s: AnsiString; const chars: Variant): AnsiString;
+function pystr_rstrip_v(const s: AnsiString; const chars: Variant): AnsiString;
 function pystr_endswith_from(const s, suf: AnsiString; a: Integer): Boolean;
 function pystr_endswith_range(const s, suf: AnsiString; a, b: Integer): Boolean;
 { str.rfind(sub) — last occurrence, -1 when absent. }
@@ -6740,75 +6761,122 @@ begin
   Result := pystr_rindex_range(s, sub, a, PY_SLICE_OMIT);
 end;
 
-function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
-var plain: Variant;
-    p: PPyVarRec; o: TObject; k: Integer; e: Variant;
+const
+  { PyStrMethCode in pyparser.inc has the same words }
+  PYSTR_METHS = 'find=A rfind=B index=C rindex=D count=E replace=F partition=G rpartition=H removeprefix=I removesuffix=J startswith=K endswith=L ljust=M rjust=N center=O encode=P split=Q rsplit=R strip=S lstrip=T rstrip=U ';
+
+function pystr_need_m(const v: Variant; const m: AnsiString; n: Integer): AnsiString;
+var t: AnsiString; plain: Variant;
 begin
+  if PPyVarRec(@v)^.VType in [5, 6] then begin Result := VariantToStr(v); Exit; end;
   if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
   begin
     plain := pyvar_plain(v);
-    if pyvartag(plain) <> 7 then begin Result := pystr_startswith_any(s, plain); Exit; end;
+    if PPyVarRec(@plain)^.VType in [5, 6] then begin Result := VariantToStr(plain); Exit; end;
   end;
-  Result := False;
-  p := PPyVarRec(@v);
-  if (p^.VType = 7) and (p^.Payload <> 0) then
+  t := pytype_name_v(v);
+  if (m = 'partition') or (m = 'rpartition') then t := 'must be str, not ' + t
+  else if (m = 'split') or (m = 'rsplit') then t := 'must be str or None, not ' + t
+  else if (m = 'removeprefix') or (m = 'removesuffix') then t := m + '() argument must be str, not ' + t
+  else if (m = 'startswith') or (m = 'endswith') then t := m + ' first arg must be str or a tuple of str, not ' + t
+  else if (m = 'strip') or (m = 'lstrip') or (m = 'rstrip') then t := m + ' arg must be None or str'
+  else if (m = 'ljust') or (m = 'rjust') or (m = 'center') then
+    t := 'The fill character must be a unicode character, not ' + t
+  else if m = 'encode' then
   begin
-    o := TObject(Pointer(NativeInt(p^.Payload)));
-    if o is TPyList then
+    if n = 1 then t := 'encode() argument ''encoding'' must be str, not ' + t
+    else t := 'encode() argument ''errors'' must be str, not ' + t;
+  end
+  else t := m + '() argument ' + pystr_of(Int64(n)) + ' must be str, not ' + t;
+  raise TypeError.Create(t);
+end;
+
+function pystr_need(const v: Variant; meth, n: Integer): AnsiString;
+var w: AnsiString; i, k: Integer;
+begin
+  if PPyVarRec(@v)^.VType in [5, 6] then begin Result := VariantToStr(v); Exit; end;
+  w := PYSTR_METHS;
+  i := Pos('=' + Chr(65 + meth), w);
+  k := i;
+  while (k > 1) and (w[k - 1] <> ' ') do Dec(k);
+  Result := pystr_need_m(v, Copy(w, k, i - k), n);
+end;
+
+function pystr_split_v(const s: AnsiString; const sep: Variant): TPyList;
+begin
+  if PPyVarRec(@sep)^.VType = 0 then Result := pystr_split_ws(s)
+  else Result := pystr_split_sep(s, pystr_need_m(sep, 'split', 1));
+end;
+
+function pystr_split_max_v(const s: AnsiString; const sep: Variant; maxsplit: Integer): TPyList;
+begin
+  if PPyVarRec(@sep)^.VType = 0 then Result := pystr_split_ws_max(s, maxsplit)
+  else Result := pystr_split_sep_max(s, pystr_need_m(sep, 'split', 1), maxsplit);
+end;
+
+function pystr_rsplit_max_v(const s: AnsiString; const sep: Variant; maxsplit: Integer): TPyList;
+begin
+  if PPyVarRec(@sep)^.VType = 0 then Result := pystr_rsplit_ws_max(s, maxsplit)
+  else Result := pystr_rsplit_sep_max(s, pystr_need_m(sep, 'rsplit', 1), maxsplit);
+end;
+
+function pystr_strip_v(const s: AnsiString; const chars: Variant): AnsiString;
+begin
+  if PPyVarRec(@chars)^.VType = 0 then Result := pystr_strip(s)
+  else Result := pystr_strip_chars(s, pystr_need_m(chars, 'strip', 1));
+end;
+
+function pystr_lstrip_v(const s: AnsiString; const chars: Variant): AnsiString;
+begin
+  if PPyVarRec(@chars)^.VType = 0 then Result := pystr_lstrip(s)
+  else Result := pystr_lstrip_chars(s, pystr_need_m(chars, 'lstrip', 1));
+end;
+
+function pystr_rstrip_v(const s: AnsiString; const chars: Variant): AnsiString;
+begin
+  if PPyVarRec(@chars)^.VType = 0 then Result := pystr_rstrip(s)
+  else Result := pystr_rstrip_chars(s, pystr_need_m(chars, 'rstrip', 1));
+end;
+
+function PyStrFixAny(const s: AnsiString; const v: Variant; a, b: Integer; front: Boolean): Boolean;
+var l: TPyList; k: Integer; e: Variant; m: AnsiString; o: TObject;
+begin
+  if front then m := 'startswith' else m := 'endswith';
+  o := nil;
+  if PPyVarRec(@v)^.VType = 7 then o := TObject(pyvarobj(v));
+  if (o <> nil) and (o is TPyList) and (TPyList(o).FKind = PYSEQ_TUPLE) then
+  begin
+    l := TPyList(o);
+    Result := False;
+    for k := 0 to l.count - 1 do
     begin
-      for k := 0 to TPyList(o).count - 1 do
-      begin
-        e := TPyList(o).at(k);
-        if pystr_startswith(s, VariantToStr(e)) then
-        begin
-          Result := True;
-          Exit;
-        end;
-      end;
-      Exit;
+      e := l.at(k);
+      if PyStrFixAny(s, e, a, b, front) then begin Result := True; Exit; end;
     end;
     Exit;
   end;
-  { not a sequence: an ordinary single prefix.
-    VariantToStr, NOT PyVarText: PyVarText is defined ~3000 lines below and a
-    forward use in this unit does not fail to compile — it links to a plausible
-    wrong address (project_bodyless_procaddr_links_to_entry_minus_one). These
-    three sites were added earlier the same night and passed their tests by
-    luck; adding an unrelated forward declaration later made the compiler
-    finally reject them, which is how the latent bug surfaced. }
-  Result := pystr_startswith(s, VariantToStr(v));
+  if front then Result := pystr_startswith_range(s, pystr_need_m(v, m, 1), a, b)
+  else Result := pystr_endswith_range(s, pystr_need_m(v, m, 1), a, b);
+end;
+
+function pystr_startswith_any_w(const s: AnsiString; const v: Variant; a, b: Integer): Boolean;
+begin
+  Result := PyStrFixAny(s, v, a, b, True);
+end;
+
+function pystr_endswith_any_w(const s: AnsiString; const v: Variant; a, b: Integer): Boolean;
+begin
+  Result := PyStrFixAny(s, v, a, b, False);
+end;
+
+function pystr_startswith_any(const s: AnsiString; const v: Variant): Boolean;
+begin
+  Result := PyStrFixAny(s, v, 0, PY_SLICE_OMIT, True);
 end;
 
 function pystr_endswith_any(const s: AnsiString; const v: Variant): Boolean;
-var plain: Variant;
-    p: PPyVarRec; o: TObject; k: Integer; e: Variant;
 begin
-  if PyValObjs and (PPyVarRec(@v)^.VType = 7) then
-  begin
-    plain := pyvar_plain(v);
-    if pyvartag(plain) <> 7 then begin Result := pystr_endswith_any(s, plain); Exit; end;
-  end;
-  Result := False;
-  p := PPyVarRec(@v);
-  if (p^.VType = 7) and (p^.Payload <> 0) then
-  begin
-    o := TObject(Pointer(NativeInt(p^.Payload)));
-    if o is TPyList then
-    begin
-      for k := 0 to TPyList(o).count - 1 do
-      begin
-        e := TPyList(o).at(k);
-        if pystr_endswith(s, VariantToStr(e)) then
-        begin
-          Result := True;
-          Exit;
-        end;
-      end;
-      Exit;
-    end;
-    Exit;
-  end;
-  Result := pystr_endswith(s, VariantToStr(v));   { see startswith's note }
+  Result := PyStrFixAny(s, v, 0, PY_SLICE_OMIT, False);
 end;
 
 function pystr_startswith_from(const s, pre: AnsiString; a: Integer): Boolean;
@@ -7130,10 +7198,13 @@ begin
     Result := PPointer(NativeInt(p) + SizeOf(Pointer))^;
 end;
 
-function pyvar_callable_ptr(const v: Variant; const what: AnsiString): Pointer;
-var nm: AnsiString;
+procedure PyRaiseNotCallableV(const v: Variant);
 begin
-  if what = '' then nm := 'this argument' else nm := 'parameter ' + what;
+  raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not callable');
+end;
+
+function pyvar_callable_ptr(const v: Variant; const what: AnsiString): Pointer;
+begin
   { A BOUND METHOD (VType 8 with a receiver) hands over the {code, recv} PAIR
     pointer, not the bare code address. Every consumer of a Pointer-typed
     callable parameter here dispatches through PyCallKey1 (sorted/min/max via
@@ -7163,9 +7234,13 @@ begin
     Exit;
   end;
   Result := Pointer(PPyVarRec(@v)^.Payload);
+  { a value whose payload is no address }
+  case PPyVarRec(@v)^.VType of
+    1, 3, 4, 5, 6, 8193: PyRaiseNotCallableV(v);
+    2: if (PPyVarRec(@v)^.Payload < 65536) and (PPyVarRec(@v)^.Payload <> 0) then PyRaiseNotCallableV(v);
+  end;
   if Result = nil then
-    raise TypeError.Create(nm + ' is not callable — the value '
-      + 'is None (an import that did not resolve, or a name never assigned)');
+    PyRaiseNotCallableV(v);
 end;
 
 function pyvar_callable_ptr_opt(const v: Variant; const what: AnsiString): Pointer;
@@ -7486,6 +7561,8 @@ end;
 
 function PyDeclaredAttrSet(obj: Pointer; const name: AnsiString; const val: Variant): Boolean; forward;
 
+function PyIsBareContainer(o: TObject): Boolean; forward;
+
 procedure pydynattr_set(obj: Pointer; const name: AnsiString; const val: Variant);
 begin
   { THE WRITE TWIN OF pydynattr_get'S nil ARM, which has raised here all along.
@@ -7519,6 +7596,9 @@ begin
     looks. `setattr(o, name, v)` with a computed name went to the side store
     alone: getattr answered v and `o.a` the old value. }
   if PyDeclaredAttrSet(obj, name, val) then Exit;
+  if PyIsBareContainer(TObject(obj)) then
+    raise AttributeError.Create('''' + PyObjTypeName(obj) + ''' object has no attribute ''' + name
+      + ''' and no __dict__ for setting new attributes');
   if name = '__dict__' then
     raise TypeError.Create('Nil Python: an object''s __dict__ cannot be replaced; use o.__dict__.update(d)');
   PyDynAttrNameSeen[PyDynAttrNameSlot(name)] := 1;   { BEFORE the store: see PyDynAttrNameSeen }
@@ -8981,7 +9061,15 @@ end;
   call a cleanup frame. }
 procedure PyVarObjMethCheck(const v: Variant; obj: Pointer; const name: AnsiString);
 begin
-  if PyFindMethByName(PClassRTTI(GetInstanceRTTI(obj)), name) <> nil then Exit;
+  if PySurfaceObj(obj, name) = 0 then pydynattr_no_method(v, name);
+  if PyFindMethByName(PClassRTTI(GetInstanceRTTI(obj)), name) <> nil then
+  begin
+    { the method is there and takes other arguments: another class's body must
+      not run on a dict }
+    if TObject(obj).ClassType = TPyDict then
+      raise TypeError.Create(name + '() got the wrong number of arguments');
+    Exit;
+  end;
   { a list's or dict's method under its Python name }
   if ((TObject(obj) is TPyList) or (TObject(obj) is TPyDict)) and (PySurfaceObj(obj, name) = 1)
      and (Pos(' ' + name + ' ', SF_OBJ) = 0) then Exit;
@@ -9001,6 +9089,33 @@ begin
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
   PyVarObjMethCheck(v, Result, name);
+end;
+
+{ A tuple, a set and a dict's view are a TPyList too: has this one the method?
+  mask has a bit for each PYSEQ_ kind that has it. }
+procedure PySeqLacks(const v: Variant; obj: Pointer; const name: AnsiString);
+begin
+  if TObject(obj).ClassType = TPyList then pydynattr_no_method(v, name);
+end;
+
+function pyseq_recv(const v: Variant; mask: Integer; const name: AnsiString): Pointer;
+begin
+  Result := pyvarobj(v);
+  if ((mask shr TPyList(Result).FKind) and 1) = 0 then PySeqLacks(v, Result, name);
+end;
+
+function pyseq_recv_meth(const v: Variant; cls: Pointer; const name: AnsiString; mask: Integer): Pointer;
+begin
+  Result := pyvarobj_meth(v, cls, name);
+  if (Result = nil) or (PPyVarRec(@v)^.VType <> 7) then Exit;
+  if TObject(Result).ClassType = TPyBytes then
+  begin
+    { what changes a bytearray is not there on bytes }
+    if (not TPyBytes(Result).FIsByteArray) and (PySurfaceObj(Result, name) = 0) then
+      pydynattr_no_method(v, name);
+  end
+  else if TObject(Result) is TPyList then
+    if ((mask shr TPyList(Result).FKind) and 1) = 0 then PySeqLacks(v, Result, name);
 end;
 
 function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
@@ -11330,6 +11445,11 @@ begin
     pylist_del_at(TPyList(o), ki);
     Exit;
   end;
+  if o is TPyDeque then
+  begin
+    TPyDeque(o).__delitem__(key);
+    Exit;
+  end;
   if (o is TPyBytes) and TPyBytes(o).FIsByteArray then
   begin
     pybytes_del_at(TPyBytes(o), PyListKeyInt(key));
@@ -11348,7 +11468,7 @@ begin
   else if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
-    if o is TPyList then Result := pylist_slice(TPyList(o), lo, hi)
+    if (o is TPyList) and (TPyList(o).FKind <= PYSEQ_TUPLE) then Result := pylist_slice(TPyList(o), lo, hi)
     else if o is TPyBytes then Result := pybytes_slice(TPyBytes(o), lo, hi)
     else if o is TPyRange then Result := pyrange_slice(TPyRange(o), lo, hi, 1)
     else
@@ -11367,7 +11487,7 @@ begin
   else if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
-    if o is TPyList then Result := pylist_slice_step(TPyList(o), lo, hi, step)
+    if (o is TPyList) and (TPyList(o).FKind <= PYSEQ_TUPLE) then Result := pylist_slice_step(TPyList(o), lo, hi, step)
     else if o is TPyBytes then Result := pybytes_slice_step(TPyBytes(o), lo, hi, step)
     else if o is TPyRange then Result := pyrange_slice(TPyRange(o), lo, hi, step)
     else
@@ -11447,6 +11567,11 @@ begin
   PyNoSliceDel(v);
 end;
 
+function PyBytesMayChange(b: TPyBytes): Boolean;
+begin
+  Result := b.FIsByteArray or (b.FViewOf <> nil);
+end;
+
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
 var o: TObject; ki: Int64; slo, shi, sst: Integer;
 begin
@@ -11490,7 +11615,10 @@ begin
     bounds message omitted the type name -- so that arm now delegates here's
     way too. One mechanism, three shapes. }
   else if o is TPyBytes then
-    TPyBytes(o).put(Integer(PPyVarRec(@key)^.Payload), Integer(pyvar_to_int(val)))
+  begin
+    if not PyBytesMayChange(TPyBytes(o)) then PyVarItemError(v, 1);
+    TPyBytes(o).put(PyListKeyInt(key), Integer(pyvar_as_int(val)));
+  end
   else if o is TPyDeque then
     TPyDeque(o).put(Integer(PPyVarRec(@key)^.Payload), val)
   { A USER class arriving as a bare variant handle — the write side of the
@@ -12518,7 +12646,11 @@ begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyListEnter(Self) then begin try Result := Self.pop; finally PyListLeave(Self); end; Exit; end;
   {$endif}
-  if FLen = 0 then raise IndexError.Create('pop from empty list');
+  if FLen = 0 then
+  begin
+    if FKind = PYSEQ_SET then raise KeyError.Create('pop from an empty set');
+    raise IndexError.Create('pop from empty list');
+  end;
   Result := at(FLen - 1);                  { the caller's +1 }
   if FIdx <> nil then PySetIdxRemoved(Self, FLen - 1);
   PyVarSlotClear(PPyVarRec(NativeInt(FItems) + (FLen - 1) * 16));
@@ -13408,6 +13540,98 @@ begin
     Result := PyUserObjBoolDunder(pb, TObject(pyvarobj(a)), a, theirs, res);
 end;
 
+function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean; forward;
+
+{ deque + deque, deque * n, n * deque }
+function PyDequeArith(pa, pb: TObject; const a, b: Variant; const dunder: AnsiString; var res: Variant): Boolean;
+var d, src: TPyDeque; w: TPyList; n, i, k: Int64;
+begin
+  Result := False;
+  if dunder = '__add__' then
+  begin
+    if (pa = nil) or not (pa is TPyDeque) then Exit;
+    if (pb = nil) or not (pb is TPyDeque) then
+      raise TypeError.Create('can only concatenate deque (not "' + pytype_name_v(b) + '") to deque');
+    d := TPyDeque(pa).copy;
+    w := TPyDeque(pb).DqWindow;
+    n := 1;
+  end
+  else if dunder = '__mul__' then
+  begin
+    if (pa <> nil) and (pa is TPyDeque) and (PPyVarRec(@b)^.VType in [1, 2, 4]) then
+    begin
+      src := TPyDeque(pa);
+      n := PPyVarRec(@b)^.Payload;
+    end
+    else if (pb <> nil) and (pb is TPyDeque) and (PPyVarRec(@a)^.VType in [1, 2, 4]) then
+    begin
+      src := TPyDeque(pb);
+      n := PPyVarRec(@a)^.Payload;
+    end
+    else Exit;
+    d := src.copy;
+    w := src.DqWindow;
+    if n <= 0 then begin d.clear; n := 0; end else Dec(n);
+  end
+  else Exit;
+  for k := 1 to n do
+    for i := 0 to w.count - 1 do d.append(w.at(i));
+  PXXObjRelease(Pointer(w));
+  { takes over the reference d was made with }
+  res := 0;
+  PPyVarRec(@res)^.VType := 7;
+  PPyVarRec(@res)^.Payload := Int64(NativeInt(Pointer(d)));
+  Result := True;
+end;
+
+{ Orderings of what has one and is no list: deques, and Counters by their
+  counts. op is < <= > >= as 0..3. }
+function PyDequeCounterOrd(const a, b: Variant; op: Integer; var res: Variant): Boolean;
+var oa, ob: TObject; wa, wb, keys: TPyList; x, y: TPyDict; side, i: Integer; yes, same: Boolean; k, p, q: Variant;
+begin
+  Result := False;
+  if (PPyVarRec(@a)^.VType <> 7) or (PPyVarRec(@b)^.VType <> 7) then Exit;
+  oa := TObject(pyvarobj(a));
+  ob := TObject(pyvarobj(b));
+  if (oa = nil) or (ob = nil) then Exit;
+  if oa is TPyDeque then
+  begin
+    if not (ob is TPyDeque) then Exit;
+    wa := TPyDeque(oa).DqWindow;
+    wb := TPyDeque(ob).DqWindow;
+    try
+      res := pyvar_of_bool(pylist_ord(wa, wb, op));
+    finally
+      PXXObjRelease(Pointer(wa));
+      PXXObjRelease(Pointer(wb));
+    end;
+    Result := True;
+    Exit;
+  end;
+  if not ((oa is TPyDict) and (ob is TPyDict)) then Exit;
+  if not (TPyDict(oa).FCounterMode and TPyDict(ob).FCounterMode) then Exit;
+  if op < 2 then begin x := TPyDict(oa); y := TPyDict(ob); end
+  else begin x := TPyDict(ob); y := TPyDict(oa); end;
+  yes := True;
+  same := True;
+  for side := 0 to 1 do
+  begin
+    if side = 0 then keys := x.keylist else keys := y.keylist;
+    for i := 0 to keys.count - 1 do
+      if yes then
+      begin
+        k := keys.at(i);
+        p := x.fetch(k);
+        q := y.fetch(k);
+        if pyvar_gt(p, q) then yes := False
+        else if pyvar_lt(p, q) then same := False;
+      end;
+    PXXObjRelease(Pointer(keys));
+  end;
+  res := pyvar_of_bool(yes and not (same and (op in [0, 2])));
+  Result := True;
+end;
+
 { `a <op> b` through an arithmetic dunder when EITHER side is a user object —
   the runtime half of the operator protocol, asked once instead of eight times.
 
@@ -13444,6 +13668,8 @@ begin
   Result := False;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
+  if ((pa <> nil) and (pa is TPyDeque)) or ((pb <> nil) and (pb is TPyDeque)) then
+    if PyDequeArith(pa, pb, a, b, dunder, res) then begin Result := True; Exit; end;
   if (((pa <> nil) and (pa is TPyComplex)) or ((pb <> nil) and (pb is TPyComplex))) and
      PyComplexArith(a, b, dunder, res) then begin Result := True; Exit; end;
   if (pa = nil) and (pb = nil) then
@@ -13501,6 +13727,13 @@ begin
   pa := PyVarUserObj(PPyVarRec(@a));
   if pa = nil then pa := PyVarSubObj(PPyVarRec(@a));
   if pa = nil then Exit;
+  if (idunder = '__iadd__') and (pa is TPyDeque) then
+  begin
+    TPyDeque(pa).extend(b);
+    res := a;
+    Result := True;
+    Exit;
+  end;
   Result := PyUserArithCall1(pa, PyVarUserObj(PPyVarRec(@b)), b, idunder, res);
 end;
 
@@ -15797,7 +16030,6 @@ begin
 end;
 
 function PyVarGtRest(const a: Variant; const b: Variant): Boolean; forward;
-function pylist_ord(x: TPyList; y: TPyList; op: Integer): Boolean; forward;
 
 function PyVarGtFull(const a: Variant; const b: Variant): Boolean;
 begin
@@ -17083,6 +17315,22 @@ begin
   end;
 end;
 
+{ A container of the runtime: an object of exactly its class }
+function PyIsBareContainer(o: TObject): Boolean;
+var c: Pointer;
+begin
+  c := Pointer(o.ClassType);
+  Result := (c = Pointer(TPyList)) or (c = Pointer(TPyDict)) or (c = Pointer(TPyBytes)) or
+            (c = Pointer(TPyDeque)) or (c = Pointer(TPyRange));
+end;
+
+{ next() of a value that is iterated, but is no iterator }
+function PyNoIterator(const v: Variant): Boolean;
+begin
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then Result := True
+  else Result := PyIsBareContainer(TObject(pyvarobj(v)));
+end;
+
 function pynext_first(l: TPyList): Variant;
 begin
   if (l = nil) or (l.count = 0) then
@@ -17128,7 +17376,7 @@ begin
       Exit;
     end;
   end;
-  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then
+  if PyNoIterator(v) then
     raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not an iterator');
   { a fresh copy -- released for the reason given in max(const v: Variant) }
   l := pylist_v(v);
@@ -17169,6 +17417,8 @@ begin
       Exit;
     end;
   end;
+  if PyNoIterator(v) then
+    raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not an iterator');
   l := pylist_v(v);
   try
     pynext_or_v := pynext_first_or(l, dflt);
@@ -17986,6 +18236,17 @@ begin
   n := n mod len;
   if n < 0 then n := n + len;
   if n = 0 then Exit;
+  { a few steps on a long deque move those items alone }
+  if (n < len div 4) then
+  begin
+    for k := 1 to n do appendleft(pop);
+    Exit;
+  end;
+  if len - n < len div 4 then
+  begin
+    for k := 1 to len - n do append(popleft);
+    Exit;
+  end;
   { right by n: the last n items move to the front }
   w := DqWindow;
   r := TPyList.Create;
@@ -18031,6 +18292,83 @@ begin
   if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.index(v, start, stop); finally PyDequeLeave(Self); end; Exit; end;
   {$endif}
   Result := PySeqIndex(FBuf, FHead, FBuf.FLen - FHead, v, start, stop, 'deque');
+end;
+
+function TPyDeque.insert(i: Int64; const v: Variant): Variant;
+var w: TPyList; n: Integer;
+begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.insert(i, v); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
+  Result := pynone;
+  n := FBuf.FLen - FHead;
+  if (FMaxLen >= 0) and (n >= FMaxLen) then
+    raise IndexError.Create('deque already at its maximum size');
+  if i < 0 then i := i + n;
+  if i <= 0 then appendleft(v)
+  else if i >= n then append(v)
+  else
+  begin
+    w := DqWindow;
+    w.insert(i, v);
+    DqInstall(w);
+  end;
+end;
+
+function TPyDeque.__delitem__(const k: Variant): Variant;
+var w: TPyList; i, n: Int64;
+begin
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyDequeEnter(Self) then begin try Result := Self.__delitem__(k); finally PyDequeLeave(Self); end; Exit; end;
+  {$endif}
+  Result := pynone;
+  i := pyvar_as_int(k);
+  n := FBuf.FLen - FHead;
+  if i < 0 then i := i + n;
+  if (i < 0) or (i >= n) then raise IndexError.Create('deque index out of range');
+  if i = 0 then begin popleft; Exit; end;
+  w := DqWindow;
+  w.pop_at(i);
+  DqInstall(w);
+end;
+
+{ The position of a value in a range, -1 for a value that is not in it: found by
+  computing, for an integer (True is 1) and for a float that is one }
+function PyRangePos(r: TPyRange; const v: Variant): Int64;
+var tg, x, d: Int64; f: Double;
+begin
+  Result := -1;
+  tg := pyvartag(v);
+  if tg = 3 then
+  begin
+    f := pyvar_to_float(v);
+    if not ((f > -9.0e18) and (f < 9.0e18)) then Exit;
+    x := Trunc(f);
+    if x <> f then Exit;
+  end
+  else if (tg = 1) or (tg = 2) or (tg = 4) then x := pyvar_to_int(v)
+  else Exit;
+  if r.FStep > 0 then
+  begin
+    if (x < r.FStart) or (x >= r.FStop) then Exit;
+  end
+  else if (x > r.FStart) or (x <= r.FStop) then Exit;
+  d := x - r.FStart;
+  if d mod r.FStep = 0 then Result := d div r.FStep;
+end;
+
+function TPyRange.index(const v: Variant): Int64;
+begin
+  Result := PyRangePos(Self, v);
+  if Result >= 0 then Exit;
+  if pyvartag(v) in [1, 2, 4] then
+    raise ValueError.Create(pyrepr_of(v) + ' is not in range');
+  raise ValueError.Create('sequence.index(x): x not in sequence');
+end;
+
+function TPyRange.count(const v: Variant): Integer;
+begin
+  if PyRangePos(Self, v) >= 0 then Result := 1 else Result := 0;
 end;
 
 function TPyDeque.__contains__(const v: Variant): Boolean;
@@ -18634,8 +18972,21 @@ begin
   Result.FHasFactory := True;
 end;
 
+procedure PyFactoryNeed(const f: Variant);
+var bad: Boolean; o: TObject;
+begin
+  bad := pyvartag(f) in [1, 2, 3, 4, 5, 6];
+  if pyvartag(f) = 7 then
+  begin
+    o := TObject(pyvarobj(f));
+    bad := (o is TPyList) or (o is TPyDict) or (o is TPyBytes);
+  end;
+  if bad then raise TypeError.Create('first argument must be callable or None');
+end;
+
 function pydefaultdict_new(const f: Variant): TPyDict;
 begin
+  PyFactoryNeed(f);
   PyEvalDispatchWitness := @PyEvalDispatchMark;   { a callable value exists (see PyEvalDispatchMark) }
   Result := TPyDict.Create;
   Result.FHasFactory := True;
@@ -18644,6 +18995,7 @@ end;
 
 function pydefaultdict_new(const f: Variant; const src: Variant): TPyDict;
 begin
+  PyFactoryNeed(f);
   Result := pydefaultdict_new(f);
   Result.update(src);
 end;
@@ -18936,7 +19288,7 @@ function pydict_eq(a: TPyDict; b: TPyDict): Boolean;
 { See the declaration for why this is a per-key LOOKUP rather than a parallel
   walk: dict equality ignores insertion order. }
 var {$ifdef PXX_THREADSAFE} ts: Integer; {$endif}
-  i, j: Integer;
+  i, j: Integer; va, vb, vr: Variant;
 begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then
@@ -18948,6 +19300,15 @@ begin
   Result := False;
   if a = b then begin Result := True; Exit; end;
   if (a = nil) or (b = nil) then Exit;
+  if a.FCounterMode and b.FCounterMode then
+  begin
+    { a count that is not there is 0 }
+    va := a;
+    vb := b;
+    Result := PyDequeCounterOrd(va, vb, 1, vr) and pyvar_to_bool(vr) and
+              PyDequeCounterOrd(va, vb, 3, vr) and pyvar_to_bool(vr);
+    Exit;
+  end;
   if a.FLen <> b.FLen then Exit;
   for i := 0 to a.FTop - 1 do
   begin
@@ -20055,6 +20416,7 @@ procedure PyNoneArith(a, b: Pointer; op: Integer);
 const SYM: array[1..15] of AnsiString = ('+', '-', '*', '//', '%', '&', '|', '^', '<<', '>>', '//', '%', '/', '** or pow()', 'divmod()');
 var ka, kb: Integer; ta, tb: AnsiString; ok, na, nb: Boolean;
 begin
+  if op > 100 then raise ValueError.Create('negative shift count');
   if (op < 1) or (op > 15) then Exit;
   ka := PyArithKind(PPyVarRec(a));
   if ka = 0 then Exit;
@@ -21749,7 +22111,8 @@ end;
 function PyVarUserOrd(const a, b: Variant; op: Integer; var res: Variant): Boolean;
 var pa, pb: TObject; mine, theirs, sym: AnsiString;
 begin
-  Result := False;
+  Result := PyDequeCounterOrd(a, b, op, res);
+  if Result then Exit;
   pa := PyVarUserObj(PPyVarRec(@a));
   pb := PyVarUserObj(PPyVarRec(@b));
   if (pa = nil) and (pb = nil) then Exit;
@@ -23181,6 +23544,7 @@ end;
 
 function bytearray(n: Integer): TPyBytes; overload;
 begin
+  if n < 0 then raise ValueError.Create('negative count');
   Result := TPyBytes.Create(n);
   Result.FIsByteArray := True;
 end;
@@ -23212,14 +23576,11 @@ begin
     end;
     { A range or an iterator, as in bytes(const v): materialised, then the LIST
       arm, so an out-of-range element still raises ValueError. }
-    if o is TPyRange then
+    if (o is TPyRange) or (o is TPyIter) or (o is TPyDeque) or (o is TPyDict) then
     begin
-      Result := bytearray(list(TPyRange(o)));
-      Exit;
-    end;
-    if o is TPyIter then
-    begin
-      Result := bytearray(list(TPyIter(o)));
+      ul := pylist_v(v);
+      Result := bytearray(ul);
+      PXXObjRelease(Pointer(ul));
       Exit;
     end;
     { a user iterable, as in bytes(const v) }
@@ -23243,7 +23604,8 @@ begin
     is a TypeError, the same as bytes(s), and answering with the encoded
     characters would be accepting what CPython REJECTS in the one place that is a
     wrong VALUE rather than laxity. }
-  raise TypeError.Create('cannot convert this value to bytearray without an encoding');
+  if p^.VType = 6 then raise TypeError.Create('string argument without an encoding');
+  raise TypeError.Create('cannot convert ''' + pytype_name_v(v) + ''' object to bytearray');
 end;
 
 function bytearray(b: TPyBytes): TPyBytes; overload;
@@ -23273,7 +23635,7 @@ begin
   Result.FIsByteArray := True;
   for i := 0 to l.count - 1 do
   begin
-    v := pyvar_to_int(l.at(i));
+    v := pyvar_as_int(l.at(i));
     if (v < 0) or (v > 255) then
       raise ValueError.Create('byte must be in range(0, 256)');
     Result.put(i, Integer(v));
@@ -24240,15 +24602,27 @@ end;
   from a dict (`mem[a:b] = snapshot["blk"]`). Unbox to the TPyBytes it holds;
   without this the variant's 16 bytes were read as a TPyBytes header and the
   length check saw garbage ("length mismatch (expected 8, got <garbage>)"). }
+function PyBytesOfInts(const src: Variant): TPyBytes;
+var t: Int64;
+begin
+  t := pyvartag(src);
+  if t = 0 then raise TypeError.Create('cannot convert ''NoneType'' object to bytearray');
+  if (t <> 7) or (pyvarobj(src) = nil) then
+    raise TypeError.Create('can assign only bytes, buffers, or iterables of ints in range(0, 256)');
+  Result := bytearray(src);
+end;
+
 procedure pybytes_setslice_v(b: TPyBytes; lo, hi: Integer; const src: Variant);
-var o: TObject;
+var o: TObject; nb: TPyBytes;
 begin
   if pyvartag(src) = 7 then
   begin
     o := TObject(pyvarobj(src));
     if o is TPyBytes then begin pybytes_setslice(b, lo, hi, TPyBytes(o)); Exit; end;
   end;
-  raise TypeError.Create('byte slice assignment requires bytes');
+  nb := PyBytesOfInts(src);
+  pybytes_setslice(b, lo, hi, nb);
+  PXXObjRelease(Pointer(nb));
 end;
 
 
@@ -24260,6 +24634,7 @@ begin
   d := TObject(pyvarobj(dst));
   if d is TPyBytes then
   begin
+    if not PyBytesMayChange(TPyBytes(d)) then PyVarItemError(dst, 1);
     { the RHS may be a bytes OBJECT or a variant carrying one — pybytes_setslice_v
       already answers that question, so ask it rather than repeating the test }
     pybytes_setslice_v(TPyBytes(d), lo, hi, src);
@@ -24281,7 +24656,7 @@ end;
   either, so `l = [..]` then `l[::2] = ..` two lines down comes through here.
   Both sides are unboxed and dispatched on the target's runtime type. }
 procedure pyvar_setslice_step(const dst: Variant; lo, hi, step: Integer; const src: Variant);
-var d, o: TObject; l: TPyList;
+var d, o: TObject; l: TPyList; nb: TPyBytes;
 begin
   if PyUserSliceSet(dst, lo, hi, step, src) then Exit;
   if pyvartag(dst) <> 7 then PyVarItemError(dst, 1);
@@ -24289,12 +24664,16 @@ begin
   if pyvartag(src) = 7 then o := TObject(pyvarobj(src)) else o := nil;
   if d is TPyBytes then
   begin
+    if not PyBytesMayChange(TPyBytes(d)) then PyVarItemError(dst, 1);
     if (o <> nil) and (o is TPyBytes) then
+      pybytes_setslice_step(TPyBytes(d), lo, hi, step, TPyBytes(o))
+    else
     begin
-      pybytes_setslice_step(TPyBytes(d), lo, hi, step, TPyBytes(o));
-      Exit;
+      nb := PyBytesOfInts(src);
+      pybytes_setslice_step(TPyBytes(d), lo, hi, step, nb);
+      PXXObjRelease(Pointer(nb));
     end;
-    raise TypeError.Create('byte slice assignment requires bytes');
+    Exit;
   end;
   if d is TPyList then
   begin
@@ -24573,6 +24952,13 @@ begin
       carry := carry shr 8;
     end;
   end;
+end;
+
+function pyint_bytes_arg(const v: Variant): TPyBytes;
+begin
+  if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then
+    raise TypeError.Create('cannot convert ''' + pytype_name_v(v) + ''' object to bytes');
+  Result := bytes(v);
 end;
 
 function pyint_from_bytes_v(b: TPyBytes; signed: Boolean): Variant;
@@ -25248,6 +25634,7 @@ begin
     PPyVarRec(@none)^.Payload := 0;
     if PyUserRound(x, none, Result) then Exit;
   end;
+  if t <> 3 then raise TypeError.Create('type ' + pytype_name_v(x) + ' doesn''t define __round__ method');
   d := pyvar_to_float(x);
   if not (Abs(d) < 4503599627370496.0) then begin pyround1_v := PyFloatToIntV(d); Exit; end;   { integral }
   iv := Trunc(d);
@@ -25261,7 +25648,7 @@ end;
 
 function pyround_vn(const x, n: Variant): Variant;
 begin
-  if pyvartag(n) <> 0 then Result := pyround_v(x, pyvar_to_index(n))
+  if pyvartag(n) <> 0 then Result := pyround_v(x, pyvar_as_index(n))
   else if pyvartag(x) = 3 then Result := pyround_f(pyvar_to_float(x))
   else Result := pyround_v(x, 0);
 end;
@@ -32660,6 +33047,7 @@ function bytes(n: Integer): TPyBytes; overload;
 begin
   { The zero-fill is TPyBytes.Create's own — see its comment: Python's
     bytearray(n)/bytes(n) are n zero bytes, not uninitialised memory. }
+  if n < 0 then raise ValueError.Create('negative count');
   Result := TPyBytes.Create(n);
 end;
 
@@ -32699,14 +33087,11 @@ begin
     { A range or an iterator is an iterable of ints, which CPython takes:
       materialise it and go through the LIST arm. bytes(range(256)) raised
       TypeError here until 2026-09-19. Mirrored in bytearray(const v). }
-    if o is TPyRange then
+    if (o is TPyRange) or (o is TPyIter) or (o is TPyDeque) or (o is TPyDict) then
     begin
-      Result := bytes(list(TPyRange(o)));
-      Exit;
-    end;
-    if o is TPyIter then
-    begin
-      Result := bytes(list(TPyIter(o)));
+      ul := pylist_v(v);
+      Result := bytes(ul);
+      PXXObjRelease(Pointer(ul));
       Exit;
     end;
     { A USER class implementing the iteration protocol is an iterable of ints
@@ -32726,14 +33111,15 @@ begin
     typed. }
   if (p^.VType = 1) or (p^.VType = 2) or (p^.VType = 4) then
   begin
-    Result := TPyBytes.Create(Integer(p^.Payload));
+    Result := bytes(Integer(p^.Payload));
     Exit;
   end;
   { Everything else, a str included: CPython's `bytes(s)` without an encoding is
     a TypeError, and answering with the encoded characters instead would be
     accepting what CPython REJECTS in the one place that is a wrong VALUE rather
     than laxity. }
-  raise TypeError.Create('cannot convert this value to bytes without an encoding');
+  if p^.VType = 6 then raise TypeError.Create('string argument without an encoding');
+  raise TypeError.Create('cannot convert ''' + pytype_name_v(v) + ''' object to bytes');
 end;
 
 function bytes(b: TPyBytes): TPyBytes; overload;
@@ -32763,13 +33149,19 @@ end;
   and the variant slots' TAG bytes were read as data (uforth FILL wrote tag
   bytes into memory). }
 function pybytes_from_list(l: TPyList): TPyBytes;
-var k: Integer; p: PByte;
+var k: Integer; p: PByte; v: Int64;
 begin
   Result := TPyBytes.Create(l.count);
   for k := 0 to l.count - 1 do
   begin
+    v := pyvar_as_int(l.at(k));
+    if (v < 0) or (v > 255) then
+    begin
+      PXXObjRelease(Pointer(Result));
+      raise ValueError.Create('bytes must be in range(0, 256)');
+    end;
     p := PByte(NativeInt(Result.FData) + k);
-    p^ := Byte(pyvar_to_int(l.at(k)) and $FF);
+    p^ := Byte(v);
   end;
 end;
 
@@ -33602,6 +33994,17 @@ begin
   PXXObjRelease(Pointer(src));
 end;
 
+procedure PyPercentNoNum(conv: Char; const v: Variant);
+begin
+  if conv in ['e', 'E', 'f', 'F', 'g', 'G'] then
+    raise TypeError.Create('must be real number, not ' + pytype_name_v(v))
+  else if conv = 'c' then
+    raise TypeError.Create('%c requires an int or a unicode character, not ' + pytype_name_v(v))
+  else if conv in ['x', 'X', 'o'] then
+    raise TypeError.Create('%' + conv + ' format: an integer is required, not ' + pytype_name_v(v));
+  raise TypeError.Create('%' + conv + ' format: a real number is required, not ' + pytype_name_v(v));
+end;
+
 function pypercent_format(const fmt: AnsiString; const args: Variant): AnsiString;
 var i, k, width, prec, argi, nargs: Integer;
     zero, leftAlign, hasPrec, alt: Boolean;
@@ -33838,7 +34241,7 @@ begin
         end;
     else
       begin
-        raise ValueError.Create('unsupported format character "' + conv + '"');
+        raise ValueError.Create('unsupported format character ''' + conv + '''');
       end;
     end;
     if (conv = 'c') and (pyvartag(cur) = 6) then
@@ -33857,7 +34260,7 @@ begin
          ((conv in ['d', 'i', 'u']) and PyUserObjNoArgDunder(co, '__int__', cn)) or
          PyUserObjNoArgDunder(co, '__index__', cn) then cur := cn
       else
-        raise TypeError.Create('%' + conv + ' format: a real number is required, not ' + pytype_name_v(cur));
+        PyPercentNoNum(conv, cur);
     end;
     if (conv in ['d', 'i', 'u']) and (pyvartag(cur) = 3) then cur := pyint_v(cur)
     else if (conv in ['x', 'X', 'o', 'c']) and (pyvartag(cur) = 3) then
@@ -33866,7 +34269,8 @@ begin
       else
       raise TypeError.Create('%' + conv + ' format: an integer is required, not float');
     if (pyvartag(cur) = 5) or (pyvartag(cur) = 6) then
-      raise TypeError.Create('%' + conv + ' format: a real number is required, not str');
+      PyPercentNoNum(conv, cur);
+    if not (pyvartag(cur) in [1, 2, 3, 4]) and (pyvartag(cur) <> 8193) then PyPercentNoNum(conv, cur);
     outS := outS + pyformat_of(cur, spec);
   end;
   { LEFTOVER arguments are a TypeError in Python, and this only tested the
@@ -34691,11 +35095,9 @@ begin
       Result := PyFormatComplex(TPyComplex(o), spec);
       Exit;
     end;
-    raise TypeError.Create('unsupported format string passed to object.__format__');
   end;
-  WriteLn('Nil Python: f-string format spec "', spec,
-          '" on a value of variant tag ', tag, ' is not supported');
-  Halt(1);
+  { None, a function, a class }
+  raise TypeError.Create('unsupported format string passed to ' + pytype_name_v(v) + '.__format__');
 end;
 
 function pyformat_v(const v: Variant; const spec: AnsiString): AnsiString;
@@ -35611,6 +36013,8 @@ begin
   if (t = 7) and
      PyUserObjNoArgDunder(TObject(Pointer(PPyVarRec(@v)^.Payload)), '__abs__', Result) then
     Exit;
+  if (t = 0) or (t = 5) or (t = 6) then
+    raise TypeError.Create('bad operand type for abs(): ''' + pytype_name_v(v) + '''');
   { a COMPLEX behind a variant -- `(-8.0) ** 0.5` is one -- is its magnitude, as
     a statically typed complex already was (pycomplex_abs). It raised
     "expected a number, got object". bug-n-abs-of-a-complex-raises-typeerror }
@@ -36493,7 +36897,7 @@ begin
     PXXPromoClear(@slot);
     Exit;
   end;
-  if tg = 7 then n := pyvar_to_index(v) else n := v;
+  n := pyvar_as_index(v);
   if base = 16 then Result := hex(n)
   else if base = 8 then Result := oct(n)
   else Result := bin(n);
@@ -40305,6 +40709,8 @@ begin
       end;
     Exit;
   end;
+  if pyvartag(t) in [0, 1, 2, 3, 4, 5, 6] then
+    raise TypeError.Create('isinstance() arg 2 must be a type, a tuple of types, or a union');
   if pyvartag(t) <> 11 then Exit;                 { VT_CLASSREF }
   want := PClassRTTI(Pointer(NativeInt(PPyVarRec(@t)^.Payload)));
   if want = nil then Exit;
@@ -41455,10 +41861,10 @@ begin
     (bug-n-a-list-set-or-dict-is-accepted-as-a-dict-key-or-set-member) }
   if o is TPyList then
   begin
-    PyUserObjUnhashable := (TPyList(o).FKind = PYSEQ_LIST) or (TPyList(o).FKind = PYSEQ_SET);
+    PyUserObjUnhashable := TPyList(o).FKind in [PYSEQ_LIST, PYSEQ_SET, PYSEQ_KEYS, PYSEQ_ITEMS];
     Exit;
   end;
-  if o is TPyDict then
+  if (o is TPyDict) or (TObject(o).ClassType = TPyDeque) then
   begin
     PyUserObjUnhashable := True;
     Exit;

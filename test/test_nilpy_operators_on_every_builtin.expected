@@ -1,0 +1,810 @@
+-> 3
+-> [3]
+-> 2
+-> 3
+-> [3, 1, 2]
+-> [3, 1, 2, 3, 1, 2]
+-> [3, 1, 2, 3, 1, 2]
+-> True
+-> True
+-> True
+-> False
+-> 0
+-> [1, 2, 3]
+TypeError bad operand type for unary -: 'list'
+TypeError bad operand type for unary ~: 'list'
+TypeError unsupported operand type(s) for -: 'list' and 'list'
+TypeError unsupported operand type(s) for |: 'list' and 'list'
+TypeError unsupported operand type(s) for &: 'list' and 'list'
+TypeError unsupported operand type(s) for ^: 'list' and 'list'
+TypeError unsupported operand type(s) for %: 'list' and 'int'
+TypeError unsupported operand type(s) for //: 'list' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'list' and 'int'
+TypeError 'list' object is not an iterator
+TypeError 'list' object is not callable
+AttributeError 'list' object has no attribute 'foo'
+TypeError object is not iterable
+-> [3, 1, 2]
+-> [3, 1, 2]
+-> (3, 1, 2)
+-> b'\x03\x01\x02'
+-> 3
+-> 6
+TypeError bad operand type for abs(): 'list'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+TypeError float() argument must be a string or a real number, not 'list'
+-> 3
+-> 0
+-> True
+-> list
+-> 0
+-> [2, 1, 3]
+-> 4
+-> [3, 1, 2]
+-> None
+-> None
+-> [9, 1, 2]
+-> [1, 2]
+-> [7, 1, 2]
+ValueError too many values to unpack (expected 2, got 3)
+-> [3, 1, 2]
+-> [3, 1, 2, 3, 1, 2]
+AttributeError 'list' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'list' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> 3
+-> (3,)
+-> 2
+-> 3
+-> [3, 1, 2]
+-> (3, 1, 2, 3, 1, 2)
+-> (3, 1, 2, 3, 1, 2)
+-> True
+-> True
+-> True
+-> False
+-> 0
+-> [1, 2, 3]
+TypeError bad operand type for unary -: 'tuple'
+TypeError bad operand type for unary ~: 'tuple'
+TypeError unsupported operand type(s) for -: 'tuple' and 'tuple'
+TypeError unsupported operand type(s) for |: 'tuple' and 'tuple'
+TypeError unsupported operand type(s) for &: 'tuple' and 'tuple'
+TypeError unsupported operand type(s) for ^: 'tuple' and 'tuple'
+TypeError unsupported operand type(s) for %: 'tuple' and 'int'
+TypeError unsupported operand type(s) for //: 'tuple' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'tuple' and 'int'
+TypeError 'tuple' object is not an iterator
+TypeError 'tuple' object is not callable
+AttributeError 'tuple' object has no attribute 'foo'
+TypeError object is not iterable
+-> (3, 1, 2)
+-> (3, 1, 2)
+-> (3, 1, 2)
+-> b'\x03\x01\x02'
+-> 3
+-> 6
+TypeError bad operand type for abs(): 'tuple'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'tuple'
+TypeError float() argument must be a string or a real number, not 'tuple'
+-> 3
+-> 0
+-> True
+-> tuple
+-> 0
+-> [2, 1, 3]
+-> 4
+-> [3, 1, 2]
+AttributeError 'tuple' object has no attribute '__setitem__'
+AttributeError 'tuple' object has no attribute '__delitem__'
+TypeError 'tuple' object does not support item assignment
+TypeError 'tuple' object doesn't support item deletion
+TypeError 'tuple' object does not support item assignment
+ValueError too many values to unpack (expected 2, got 3)
+-> [3, 1, 2]
+-> (3, 1, 2, 3, 1, 2)
+AttributeError 'tuple' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'tuple' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'set' object is not subscriptable
+TypeError 'set' object is not subscriptable
+TypeError 'set' object is not subscriptable
+-> 1
+-> [3]
+TypeError unsupported operand type(s) for +: 'set' and 'set'
+TypeError unsupported operand type(s) for *: 'set' and 'int'
+-> True
+-> True
+-> True
+-> False
+-> 0
+-> [3]
+TypeError bad operand type for unary -: 'set'
+TypeError bad operand type for unary ~: 'set'
+-> set()
+-> {3}
+-> {3}
+-> set()
+TypeError unsupported operand type(s) for %: 'set' and 'int'
+TypeError unsupported operand type(s) for //: 'set' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'set' and 'int'
+TypeError 'set' object is not an iterator
+TypeError 'set' object is not callable
+AttributeError 'set' object has no attribute 'foo'
+TypeError object is not iterable
+-> {3}
+-> {3}
+-> (3,)
+-> {3}
+-> b'\x03'
+-> 3
+-> 3
+TypeError bad operand type for abs(): 'set'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'set'
+TypeError float() argument must be a string or a real number, not 'set'
+-> 1
+-> 0
+-> True
+-> set
+TypeError 'set' object is not reversible
+TypeError 'set' object is not reversible
+TypeError 'set' object is not subscriptable
+-> [3]
+AttributeError 'set' object has no attribute '__setitem__'
+AttributeError 'set' object has no attribute '__delitem__'
+TypeError 'set' object does not support item assignment
+TypeError 'set' object doesn't support item deletion
+TypeError 'set' object does not support item assignment
+ValueError not enough values to unpack (expected 2, got 1)
+-> [3]
+AttributeError 'set' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'set' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'frozenset' object is not subscriptable
+TypeError 'frozenset' object is not subscriptable
+TypeError 'frozenset' object is not subscriptable
+-> 1
+-> [3]
+TypeError unsupported operand type(s) for +: 'frozenset' and 'frozenset'
+TypeError unsupported operand type(s) for *: 'frozenset' and 'int'
+-> True
+-> True
+-> True
+-> False
+-> 0
+-> [3]
+TypeError bad operand type for unary -: 'frozenset'
+TypeError bad operand type for unary ~: 'frozenset'
+-> frozenset()
+-> frozenset({3})
+-> frozenset({3})
+-> frozenset()
+TypeError unsupported operand type(s) for %: 'frozenset' and 'int'
+TypeError unsupported operand type(s) for //: 'frozenset' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'frozenset' and 'int'
+TypeError 'frozenset' object is not an iterator
+TypeError 'frozenset' object is not callable
+AttributeError 'frozenset' object has no attribute 'foo'
+TypeError object is not iterable
+-> frozenset({3})
+-> frozenset({3})
+-> (3,)
+-> {3}
+-> b'\x03'
+-> 3
+-> 3
+TypeError bad operand type for abs(): 'frozenset'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'frozenset'
+TypeError float() argument must be a string or a real number, not 'frozenset'
+-> 1
+-> 0
+-> True
+-> frozenset
+TypeError 'frozenset' object is not reversible
+TypeError 'frozenset' object is not reversible
+TypeError 'frozenset' object is not subscriptable
+-> [3]
+AttributeError 'frozenset' object has no attribute '__setitem__'
+AttributeError 'frozenset' object has no attribute '__delitem__'
+TypeError 'frozenset' object does not support item assignment
+TypeError 'frozenset' object doesn't support item deletion
+TypeError 'frozenset' object does not support item assignment
+ValueError not enough values to unpack (expected 2, got 1)
+-> [3]
+AttributeError 'frozenset' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'frozenset' object has no attribute 'foo' and no __dict__ for setting new attributes
+KeyError 0
+KeyError -1
+-> 1
+-> ['a']
+TypeError unsupported operand type(s) for +: 'dict' and 'dict'
+TypeError unsupported operand type(s) for *: 'dict' and 'int'
+-> False
+-> True
+-> True
+TypeError '<' not supported between instances of 'dict' and 'dict'
+-> 0
+-> ['a']
+TypeError bad operand type for unary -: 'dict'
+TypeError bad operand type for unary ~: 'dict'
+TypeError unsupported operand type(s) for -: 'dict' and 'dict'
+-> {'a': 1}
+TypeError unsupported operand type(s) for &: 'dict' and 'dict'
+TypeError unsupported operand type(s) for ^: 'dict' and 'dict'
+TypeError unsupported operand type(s) for %: 'dict' and 'int'
+TypeError unsupported operand type(s) for //: 'dict' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'dict' and 'int'
+TypeError 'dict' object is not an iterator
+TypeError 'dict' object is not callable
+AttributeError 'dict' object has no attribute 'foo'
+-> {'a': 1}
+-> {'a': 1}
+-> {'a': 1}
+-> ('a',)
+-> {'a'}
+-> a
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError bad operand type for abs(): 'dict'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'dict'
+TypeError float() argument must be a string or a real number, not 'dict'
+-> 1
+-> 0
+-> False
+-> dict
+-> 0
+-> ['a']
+KeyError 0
+-> ['a']
+-> {'a': 1}
+-> None
+KeyError 0
+-> {'a': 1, 0: 9}
+KeyError 0
+ValueError not enough values to unpack (expected 2, got 1)
+-> ['a']
+TypeError unsupported operand type(s) for +=: 'dict' and 'dict'
+AttributeError 'dict' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'dict' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> 97
+-> b'a'
+-> 99
+-> 3
+-> [97, 98, 99]
+-> b'abcabc'
+-> b'abcabc'
+-> False
+-> True
+-> True
+-> False
+-> 0
+-> [97, 98, 99]
+TypeError bad operand type for unary -: 'bytes'
+TypeError bad operand type for unary ~: 'bytes'
+TypeError unsupported operand type(s) for -: 'bytes' and 'bytes'
+TypeError unsupported operand type(s) for |: 'bytes' and 'bytes'
+TypeError unsupported operand type(s) for &: 'bytes' and 'bytes'
+TypeError unsupported operand type(s) for ^: 'bytes' and 'bytes'
+TypeError not all arguments converted during bytes formatting
+TypeError unsupported operand type(s) for //: 'bytes' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'bytes' and 'int'
+TypeError 'bytes' object is not an iterator
+TypeError 'bytes' object is not callable
+AttributeError 'bytes' object has no attribute 'foo'
+TypeError object is not iterable
+-> b'abc'
+-> b'abc'
+-> (97, 98, 99)
+-> {97, 98, 99}
+-> b'abc'
+-> 99
+-> 294
+TypeError bad operand type for abs(): 'bytes'
+ValueError invalid literal for int() with base 10: b'abc'
+ValueError could not convert string to float: b'abc'
+-> 3
+-> 0
+-> False
+-> bytes
+-> 0
+-> [99, 98, 97]
+-> 98
+-> [97, 98, 99]
+TypeError 'bytes' object is not a mapping
+AttributeError 'bytes' object has no attribute '__setitem__'
+AttributeError 'bytes' object has no attribute '__delitem__'
+TypeError 'bytes' object does not support item assignment
+TypeError 'bytes' object doesn't support item deletion
+TypeError 'bytes' object does not support item assignment
+ValueError too many values to unpack (expected 2)
+-> [97, 98, 99]
+-> b'abcabc'
+AttributeError 'bytes' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'bytes' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> 97
+-> bytearray(b'a')
+-> 99
+-> 3
+-> [97, 98, 99]
+-> bytearray(b'abcabc')
+-> bytearray(b'abcabc')
+-> False
+-> True
+-> True
+-> False
+-> 0
+-> [97, 98, 99]
+TypeError bad operand type for unary -: 'bytearray'
+TypeError bad operand type for unary ~: 'bytearray'
+TypeError unsupported operand type(s) for -: 'bytearray' and 'bytearray'
+TypeError unsupported operand type(s) for |: 'bytearray' and 'bytearray'
+TypeError unsupported operand type(s) for &: 'bytearray' and 'bytearray'
+TypeError unsupported operand type(s) for ^: 'bytearray' and 'bytearray'
+TypeError not all arguments converted during bytes formatting
+TypeError unsupported operand type(s) for //: 'bytearray' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'bytearray' and 'int'
+TypeError 'bytearray' object is not an iterator
+TypeError 'bytearray' object is not callable
+AttributeError 'bytearray' object has no attribute 'foo'
+TypeError object is not iterable
+-> bytearray(b'abc')
+-> bytearray(b'abc')
+-> (97, 98, 99)
+-> {97, 98, 99}
+-> b'abc'
+-> 99
+-> 294
+TypeError bad operand type for abs(): 'bytearray'
+ValueError could not convert string to float: bytearray(b'abc')
+-> 3
+-> 0
+-> False
+-> bytearray
+-> 0
+-> [99, 98, 97]
+-> 98
+-> [97, 98, 99]
+TypeError 'bytearray' object is not a mapping
+-> None
+-> None
+-> bytearray(b'\tbc')
+-> bytearray(b'bc')
+-> bytearray(b'\x07bc')
+ValueError too many values to unpack (expected 2)
+-> [97, 98, 99]
+AttributeError 'bytearray' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'bytearray' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> a
+-> a
+-> c
+-> 3
+-> ['a', 'b', 'c']
+-> abcabc
+-> True
+-> 0
+-> ['a', 'b', 'c']
+TypeError not all arguments converted during string formatting
+TypeError unsupported operand type(s) for //: 'str' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'str' and 'int'
+TypeError 'str' object is not an iterator
+TypeError 'str' object is not callable
+AttributeError 'str' object has no attribute 'foo'
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+-> abc
+-> 'abc'
+-> ('a', 'b', 'c')
+TypeError string argument without an encoding
+-> c
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError bad operand type for abs(): 'str'
+ValueError invalid literal for int() with base 10: 'abc'
+ValueError could not convert string to float: 'abc'
+-> 3
+-> 0
+TypeError 'in <string>' requires string as left operand, not int
+-> str
+-> 0
+-> ['c', 'b', 'a']
+TypeError can only concatenate str (not "int") to str
+-> ['a', 'b', 'c']
+TypeError 'str' object is not a mapping
+AttributeError 'str' object has no attribute '__setitem__'
+AttributeError 'str' object has no attribute '__delitem__'
+TypeError 'str' object does not support item assignment
+TypeError 'str' object doesn't support item deletion
+TypeError 'str' object does not support item assignment
+ValueError too many values to unpack (expected 2)
+-> ['a', 'b', 'c']
+-> abcabc
+AttributeError 'str' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'str' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> 3
+-> 1
+-> 2
+-> [3, 1]
+-> deque([3, 1, 3, 1])
+-> deque([3, 1, 3, 1])
+-> True
+-> True
+-> True
+-> False
+-> 0
+-> [1, 3]
+AttributeError 'collections.deque' object has no attribute 'foo'
+TypeError object is not iterable
+-> deque([3, 1])
+-> deque([3, 1])
+-> (3, 1)
+-> b'\x03\x01'
+-> 3
+-> 4
+-> 2
+-> True
+-> deque
+-> 0
+-> [1, 3]
+-> 4
+-> [3, 1]
+-> None
+-> deque([9, 1])
+-> deque([1])
+-> (3, 1)
+-> [3, 1]
+-> deque([3, 1, 3, 1])
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError object of type 'int' has no len()
+TypeError 'int' object is not iterable
+-> 10
+-> 10
+TypeError argument of type 'int' is not a container or iterable
+-> True
+-> True
+-> False
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+-> -5
+-> -6
+-> 0
+-> 5
+-> 5
+-> 0
+-> 1
+-> 2
+-> 25
+TypeError 'int' object is not an iterator
+TypeError 'int' object is not callable
+AttributeError 'int' object has no attribute 'foo'
+TypeError 'int' object is not iterable
+-> 5
+-> 5
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+-> b'\x00\x00\x00\x00\x00'
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+-> 5
+-> 5
+-> 5.0
+AttributeError 'int' object has no attribute '__len__'
+AttributeError 'int' object has no attribute '__iter__'
+AttributeError 'int' object has no attribute '__contains__'
+-> int
+TypeError 'int' object is not reversible
+TypeError 'int' object is not reversible
+TypeError 'int' object is not subscriptable
+TypeError 'int' object is not a mapping
+AttributeError 'int' object has no attribute '__setitem__'
+AttributeError 'int' object has no attribute '__delitem__'
+TypeError 'int' object does not support item assignment
+TypeError 'int' object does not support item deletion
+TypeError 'int' object does not support item assignment
+TypeError cannot unpack non-iterable int object
+TypeError 'int' object is not iterable
+-> 10
+AttributeError 'int' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'int' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'float' object is not subscriptable
+TypeError 'float' object is not subscriptable
+TypeError 'float' object is not subscriptable
+TypeError object of type 'float' has no len()
+TypeError 'float' object is not iterable
+-> 3.0
+-> 3.0
+TypeError argument of type 'float' is not a container or iterable
+-> True
+-> True
+-> False
+TypeError 'float' object is not iterable
+TypeError 'float' object is not iterable
+-> -1.5
+TypeError bad operand type for unary ~: 'float'
+-> 0.0
+TypeError unsupported operand type(s) for |: 'float' and 'float'
+TypeError unsupported operand type(s) for &: 'float' and 'float'
+TypeError unsupported operand type(s) for ^: 'float' and 'float'
+-> 1.5
+-> 0.0
+-> 2.25
+TypeError 'float' object is not an iterator
+TypeError 'float' object is not callable
+AttributeError 'float' object has no attribute 'foo'
+TypeError 'float' object is not iterable
+-> 1.5
+-> 1.5
+TypeError 'float' object is not iterable
+TypeError 'float' object is not iterable
+TypeError cannot convert 'float' object to bytes
+TypeError 'float' object is not iterable
+TypeError 'float' object is not iterable
+-> 1.5
+-> 1
+-> 1.5
+AttributeError 'float' object has no attribute '__len__'
+AttributeError 'float' object has no attribute '__iter__'
+AttributeError 'float' object has no attribute '__contains__'
+-> float
+TypeError 'float' object is not reversible
+TypeError 'float' object is not reversible
+TypeError 'float' object is not subscriptable
+TypeError 'float' object is not a mapping
+AttributeError 'float' object has no attribute '__setitem__'
+AttributeError 'float' object has no attribute '__delitem__'
+TypeError 'float' object does not support item assignment
+TypeError 'float' object does not support item deletion
+TypeError 'float' object does not support item assignment
+TypeError cannot unpack non-iterable float object
+TypeError 'float' object is not iterable
+-> 3.0
+AttributeError 'float' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'float' object has no attribute 'foo' and no __dict__ for setting new attributes
+-> 0
+-> range(0, 1)
+-> 3
+-> 4
+-> [0, 1, 2, 3]
+TypeError unsupported operand type(s) for +: 'range' and 'range'
+TypeError unsupported operand type(s) for *: 'range' and 'int'
+-> True
+-> True
+-> True
+TypeError '<' not supported between instances of 'range' and 'range'
+-> 0
+-> [0, 1, 2, 3]
+TypeError bad operand type for unary -: 'range'
+TypeError unsupported operand type(s) for -: 'range' and 'range'
+TypeError unsupported operand type(s) for |: 'range' and 'range'
+TypeError unsupported operand type(s) for &: 'range' and 'range'
+TypeError unsupported operand type(s) for ^: 'range' and 'range'
+TypeError unsupported operand type(s) for %: 'range' and 'int'
+TypeError unsupported operand type(s) for //: 'range' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'range' and 'int'
+TypeError 'range' object is not an iterator
+TypeError 'range' object is not callable
+AttributeError 'range' object has no attribute 'foo'
+TypeError object is not iterable
+-> range(0, 4)
+-> range(0, 4)
+-> (0, 1, 2, 3)
+-> {0, 1, 2, 3}
+-> b'\x00\x01\x02\x03'
+-> 3
+-> 6
+TypeError bad operand type for abs(): 'range'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'range'
+TypeError float() argument must be a string or a real number, not 'range'
+-> range
+-> 0
+-> [3, 2, 1, 0]
+-> 1
+-> [0, 1, 2, 3]
+TypeError 'range' object is not a mapping
+AttributeError 'range' object has no attribute '__setitem__'
+AttributeError 'range' object has no attribute '__delitem__'
+TypeError 'range' object does not support item assignment
+TypeError 'range' object doesn't support item deletion
+TypeError 'range' object does not support item assignment
+ValueError too many values to unpack (expected 2)
+-> [0, 1, 2, 3]
+AttributeError 'range' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'range' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'dict_keys' object is not subscriptable
+TypeError 'dict_keys' object is not subscriptable
+TypeError 'dict_keys' object is not subscriptable
+-> 1
+-> ['a']
+TypeError unsupported operand type(s) for +: 'dict_keys' and 'dict_keys'
+TypeError unsupported operand type(s) for *: 'dict_keys' and 'int'
+-> False
+-> True
+-> True
+-> False
+-> 0
+-> ['a']
+TypeError bad operand type for unary -: 'dict_keys'
+TypeError bad operand type for unary ~: 'dict_keys'
+-> set()
+-> {'a'}
+-> {'a'}
+-> set()
+TypeError unsupported operand type(s) for %: 'dict_keys' and 'int'
+TypeError unsupported operand type(s) for //: 'dict_keys' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'dict_keys' and 'int'
+TypeError 'dict_keys' object is not an iterator
+TypeError 'dict_keys' object is not callable
+AttributeError 'dict_keys' object has no attribute 'foo'
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+-> dict_keys(['a'])
+-> dict_keys(['a'])
+-> ('a',)
+-> {'a'}
+-> a
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError bad operand type for abs(): 'dict_keys'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'dict_keys'
+TypeError float() argument must be a string or a real number, not 'dict_keys'
+-> 1
+-> 0
+-> False
+-> dict_keys
+-> 0
+-> ['a']
+TypeError 'dict_keys' object is not subscriptable
+-> ['a']
+AttributeError 'dict_keys' object has no attribute '__setitem__'
+AttributeError 'dict_keys' object has no attribute '__delitem__'
+TypeError 'dict_keys' object does not support item assignment
+TypeError 'dict_keys' object doesn't support item deletion
+TypeError 'dict_keys' object does not support item assignment
+ValueError not enough values to unpack (expected 2, got 1)
+-> ['a']
+AttributeError 'dict_keys' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'dict_keys' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'dict_values' object is not subscriptable
+TypeError 'dict_values' object is not subscriptable
+TypeError 'dict_values' object is not subscriptable
+-> 1
+-> [1]
+-> False
+-> True
+-> True
+-> 0
+-> [1]
+TypeError bad operand type for unary -: 'dict_values'
+TypeError bad operand type for unary ~: 'dict_values'
+TypeError unsupported operand type(s) for -: 'dict_values' and 'dict_values'
+TypeError unsupported operand type(s) for |: 'dict_values' and 'dict_values'
+TypeError unsupported operand type(s) for &: 'dict_values' and 'dict_values'
+TypeError unsupported operand type(s) for ^: 'dict_values' and 'dict_values'
+TypeError 'dict_values' object is not an iterator
+TypeError 'dict_values' object is not callable
+AttributeError 'dict_values' object has no attribute 'foo'
+TypeError object is not iterable
+-> dict_values([1])
+-> dict_values([1])
+-> (1,)
+-> {1}
+-> b'\x01'
+-> 1
+-> 1
+TypeError bad operand type for abs(): 'dict_values'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'dict_values'
+TypeError float() argument must be a string or a real number, not 'dict_values'
+-> 1
+-> 0
+-> dict_values
+-> 0
+-> [1]
+TypeError 'dict_values' object is not subscriptable
+-> [1]
+AttributeError 'dict_values' object has no attribute '__setitem__'
+AttributeError 'dict_values' object has no attribute '__delitem__'
+TypeError 'dict_values' object does not support item assignment
+TypeError 'dict_values' object doesn't support item deletion
+TypeError 'dict_values' object does not support item assignment
+ValueError not enough values to unpack (expected 2, got 1)
+-> [1]
+AttributeError 'dict_values' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'dict_values' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'dict_items' object is not subscriptable
+TypeError 'dict_items' object is not subscriptable
+TypeError 'dict_items' object is not subscriptable
+-> 1
+-> [('a', 1)]
+TypeError unsupported operand type(s) for +: 'dict_items' and 'dict_items'
+TypeError unsupported operand type(s) for *: 'dict_items' and 'int'
+-> False
+-> True
+-> True
+-> False
+-> 0
+-> [('a', 1)]
+TypeError bad operand type for unary -: 'dict_items'
+TypeError bad operand type for unary ~: 'dict_items'
+-> set()
+-> {('a', 1)}
+-> {('a', 1)}
+-> set()
+TypeError unsupported operand type(s) for %: 'dict_items' and 'int'
+TypeError unsupported operand type(s) for //: 'dict_items' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'dict_items' and 'int'
+TypeError 'dict_items' object is not an iterator
+TypeError 'dict_items' object is not callable
+AttributeError 'dict_items' object has no attribute 'foo'
+-> {'a': 1}
+-> dict_items([('a', 1)])
+-> dict_items([('a', 1)])
+-> (('a', 1),)
+-> {('a', 1)}
+-> ('a', 1)
+TypeError unsupported operand type(s) for +: 'int' and 'tuple'
+TypeError bad operand type for abs(): 'dict_items'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'dict_items'
+TypeError float() argument must be a string or a real number, not 'dict_items'
+-> 1
+-> 0
+-> False
+-> dict_items
+-> 0
+-> [('a', 1)]
+TypeError 'dict_items' object is not subscriptable
+-> [('a', 1)]
+AttributeError 'dict_items' object has no attribute '__setitem__'
+AttributeError 'dict_items' object has no attribute '__delitem__'
+TypeError 'dict_items' object does not support item assignment
+TypeError 'dict_items' object doesn't support item deletion
+TypeError 'dict_items' object does not support item assignment
+ValueError not enough values to unpack (expected 2, got 1)
+-> [('a', 1)]
+AttributeError 'dict_items' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'dict_items' object has no attribute 'foo' and no __dict__ for setting new attributes
+TypeError 'NoneType' object is not subscriptable
+TypeError 'NoneType' object is not subscriptable
+TypeError 'NoneType' object is not subscriptable
+TypeError object of type 'NoneType' has no len()
+TypeError 'NoneType' object is not iterable
+TypeError unsupported operand type(s) for +: 'NoneType' and 'NoneType'
+TypeError unsupported operand type(s) for *: 'NoneType' and 'int'
+TypeError argument of type 'NoneType' is not a container or iterable
+-> False
+-> True
+TypeError '<' not supported between instances of 'NoneType' and 'NoneType'
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+TypeError bad operand type for unary -: 'NoneType'
+TypeError bad operand type for unary ~: 'NoneType'
+TypeError unsupported operand type(s) for -: 'NoneType' and 'NoneType'
+TypeError unsupported operand type(s) for |: 'NoneType' and 'NoneType'
+TypeError unsupported operand type(s) for &: 'NoneType' and 'NoneType'
+TypeError unsupported operand type(s) for ^: 'NoneType' and 'NoneType'
+TypeError unsupported operand type(s) for %: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for //: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'NoneType' and 'int'
+TypeError 'NoneType' object is not an iterator
+TypeError 'NoneType' object is not callable
+AttributeError 'NoneType' object has no attribute 'foo'
+TypeError 'NoneType' object is not iterable
+-> None
+-> None
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+TypeError cannot convert 'NoneType' object to bytes
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+TypeError bad operand type for abs(): 'NoneType'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+TypeError float() argument must be a string or a real number, not 'NoneType'
+AttributeError 'NoneType' object has no attribute '__len__'
+AttributeError 'NoneType' object has no attribute '__iter__'
+AttributeError 'NoneType' object has no attribute '__contains__'
+-> NoneType
+TypeError 'NoneType' object is not reversible
+TypeError 'NoneType' object is not reversible
+TypeError 'NoneType' object is not subscriptable
+TypeError 'NoneType' object is not a mapping
+AttributeError 'NoneType' object has no attribute '__setitem__'
+AttributeError 'NoneType' object has no attribute '__delitem__'
+TypeError 'NoneType' object does not support item assignment
+TypeError 'NoneType' object does not support item deletion
+TypeError 'NoneType' object does not support item assignment
+TypeError cannot unpack non-iterable NoneType object
+TypeError 'NoneType' object is not iterable
+AttributeError 'NoneType' object has no attribute 'foo' and no __dict__ for setting new attributes
+AttributeError 'NoneType' object has no attribute 'foo' and no __dict__ for setting new attributes

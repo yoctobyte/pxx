@@ -6676,8 +6676,8 @@ end;
 function PyStrMethodByName(const s, mname: AnsiString; args: TPyList;
                            var res: Variant): Boolean;
 var n, i: Integer; b2: TPyBytes; jl: TPyList;
-  function SArg(i: Integer): AnsiString; begin SArg := pystr_of(args.at(i)); end;
-  function IArg(k: Integer): Int64; begin IArg := pyvar_to_int(args.at(k)); end;
+  function SArg(i: Integer): AnsiString; begin SArg := pystr_need_m(args.at(i), mname, i + 1); end;
+  function IArg(k: Integer): Int64; begin IArg := pyvar_as_index(args.at(k)); end;
   function NoneAt(k: Integer): Boolean;
   begin NoneAt := (args.count <= k) or (pyvartag(args.at(k)) = 0); end;
   function Lo: Integer; begin if NoneAt(1) then Lo := 0 else Lo := Integer(IArg(1)); end;
@@ -6709,7 +6709,7 @@ var n, i: Integer; b2: TPyBytes; jl: TPyList;
     l := TPyList(pyvarobj(args.at(0)));
     for k := 0 to l.count - 1 do
     begin
-      p := pystr_of(l.at(k));
+      p := pystr_need_m(l.at(k), mname, 1);
       if front then begin if pystr_startswith(t, p) then AnyFix := True; end
       else if pystr_endswith(t, p) then AnyFix := True;
     end;
@@ -9921,7 +9921,10 @@ begin
     res := pynone;
     cref := TObject(key);
     if not PyCallDunder(cref, 1, a0, pynone, pynone, res) then
-      raise TypeError.Create('''' + PyQualTail(GetInstanceRTTI(key)^.NamePtr^) + ''' object is not callable');
+    begin
+      res := cref;
+      raise TypeError.Create('''' + pytype_name_v(res) + ''' object is not callable');
+    end;
     Result := res;
     Exit;
   end;

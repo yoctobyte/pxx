@@ -1,0 +1,156 @@
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError 'str' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError 'float' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError 'bool' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError 'list' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError 'dict' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError 'tuple' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError 'set' object is not callable
+TypeError first argument must be callable or None
+-> False
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError 'bytes' object is not callable
+TypeError first argument must be callable or None
+-> False
+-> [1, 2]
+-> 1
+-> 2
+TypeError 'NoneType' object is not callable
+-> [1]
+-> None
+TypeError 'NoneType' object is not callable
+TypeError 'NoneType' object is not callable
+TypeError 'NoneType' object is not callable
+-> defaultdict(None, {})
+-> False
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+TypeError 'int' object is not callable
+-> False
+AttributeError 'bytes' object has no attribute 'append'
+AttributeError 'bytes' object has no attribute 'extend'
+AttributeError 'bytes' object has no attribute 'insert'
+AttributeError 'bytes' object has no attribute 'pop'
+AttributeError 'bytes' object has no attribute 'remove'
+AttributeError 'bytes' object has no attribute 'clear'
+AttributeError 'bytes' object has no attribute 'reverse'
+AttributeError 'bytes' object has no attribute 'copy'
+-> 1
+-> 1
+-> None
+-> None
+-> None
+-> 99
+-> None
+-> None
+-> None
+-> bytearray(b'abc')
+-> 1
+-> 1
+AttributeError 'list' object has no attribute 'at'
+AttributeError 'list' object has no attribute 'put'
+AttributeError 'dict' object has no attribute 'has'
+AttributeError 'dict' object has no attribute 'remove'
+AttributeError 'dict' object has no attribute 'count'

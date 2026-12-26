@@ -178,7 +178,8 @@ const
   { Pascal scope hiding: the compiling scope's rank, above every CompiledUnits
     position (which is bounded by that array's 256 slots). }
   HIDE_RANK_SELF = 100000;
-  PY_MAX_NESTED = 512;  { queued nested defs per enclosing body (feature-nilpy-nested-defs); uforth registers ~100 native-word bodies in one setup function }
+  PY_MAX_NESTED_NAMES = 512;
+  PY_MAX_NESTED = 8192;  { a lambda past it is left to the interpreter; queued nested defs per enclosing body (feature-nilpy-nested-defs); uforth registers ~100 native-word bodies in one setup function }
   PY_MAX_CAPS = 20;     { enclosing locals one nested def may capture }
   PY_MAX_MODULE_BINDINGS = 32;  { module-level bindings of ONE name the field pre-pass will look at (PyModuleBindingsOf); a name rebound more often than this at module scope keeps the first 32 }
   { An AN_ARG whose value is a `*xs` operand SPLICED into a collecting callee's

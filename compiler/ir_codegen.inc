@@ -9017,7 +9017,7 @@ end;
   ~6% of TSP's profile for exactly this case. Returns the `jmp done` rel8 to
   patch after the call, or -1 when TPyList's layout cannot be read here. }
 function EmitVarGetItemInline: Integer;
-var ci, fLen, fItems: Integer;
+var ci, fLen, fItems, fKind: Integer;
 begin
   Result := -1;
   if ThreadSafeMode then Exit;     { the element of another thread: the method locks }
@@ -9043,6 +9043,13 @@ begin
   EmitAsmX64(['mov rax, @data', UClsVMTOffset[ci]]);      { mov rax, TPyList's VMT }
   EmitAsmX64(['cmp rdx, rax']);
   EmitAsmX64(['jne short slow']);
+  { a set and a dict's view are a TPyList too, and take no index }
+  fKind := FindUField(ci, 'FKind');
+  if (fKind >= 0) and (UFldOff_[fKind] >= 0) and (UFldOff_[fKind] <= 127) then
+  begin
+    EmitAsmX64(['cmp dword [rcx+%], 1', Byte(UFldOff_[fKind])]);
+    EmitAsmX64(['ja short slow']);
+  end;
   EmitAsmX64([
     'mov rax, [rsi+8]',
     'movsxd rdx, dword [rcx+%]', Byte(UFldOff_[fLen])]);

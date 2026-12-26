@@ -1,0 +1,527 @@
+TypeError list indices must be integers or slices, not str
+TypeError list indices must be integers or slices, not NoneType
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError bad operand type for abs(): 'str'
+TypeError bad operand type for abs(): 'NoneType'
+-> 97
+TypeError ord() expected string of length 1, but NoneType found
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError type str doesn't define __round__ method
+TypeError type NoneType doesn't define __round__ method
+TypeError 'str' object cannot be interpreted as an integer
+-> 2
+TypeError unsupported operand type(s) for <<: 'int' and 'str'
+TypeError unsupported operand type(s) for <<: 'int' and 'NoneType'
+TypeError unsupported operand type(s) for <<: 'str' and 'int'
+TypeError unsupported operand type(s) for <<: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for >>: 'str' and 'int'
+TypeError unsupported operand type(s) for >>: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for &: 'str' and 'int'
+TypeError unsupported operand type(s) for &: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for |: 'str' and 'int'
+TypeError unsupported operand type(s) for |: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for ^: 'str' and 'int'
+TypeError unsupported operand type(s) for ^: 'NoneType' and 'int'
+TypeError bad operand type for unary ~: 'str'
+TypeError bad operand type for unary ~: 'NoneType'
+TypeError bad operand type for unary -: 'str'
+TypeError bad operand type for unary -: 'NoneType'
+TypeError bad operand type for unary +: 'str'
+TypeError bad operand type for unary +: 'NoneType'
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+-> 1
+TypeError object of type 'NoneType' has no len()
+ValueError invalid literal for int() with base 10: 'a'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+ValueError could not convert string to float: 'a'
+TypeError float() argument must be a string or a real number, not 'NoneType'
+-> ['a']
+TypeError 'NoneType' object is not iterable
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError 'NoneType' object is not iterable
+-> a
+TypeError 'NoneType' object is not iterable
+-> ['a']
+TypeError 'NoneType' object is not iterable
+-> {'a'}
+TypeError 'NoneType' object is not iterable
+ValueError dictionary update sequence element #0 has length 1; 2 is required
+TypeError 'NoneType' object is not iterable
+-> ['a']
+TypeError 'NoneType' object is not reversible
+TypeError 'in <string>' requires string as left operand, not int
+TypeError argument of type 'NoneType' is not a container or iterable
+-> True
+TypeError 'in <string>' requires string as left operand, not NoneType
+-> False
+-> False
+-> True
+-> False
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+-> [(3, 'a')]
+TypeError 'NoneType' object is not iterable
+TypeError %d format: a real number is required, not str
+TypeError %d format: a real number is required, not NoneType
+TypeError must be real number, not str
+TypeError must be real number, not NoneType
+TypeError %x format: an integer is required, not str
+TypeError %x format: an integer is required, not NoneType
+ValueError Unknown format code 'd' for object of type 'str'
+TypeError unsupported format string passed to NoneType.__format__
+ValueError Unknown format code 'f' for object of type 'str'
+TypeError unsupported format string passed to NoneType.__format__
+->    a
+TypeError unsupported format string passed to NoneType.__format__
+TypeError '<' not supported between instances of 'str' and 'int'
+TypeError '<' not supported between instances of 'NoneType' and 'int'
+TypeError can only concatenate str (not "int") to str
+TypeError unsupported operand type(s) for +: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError unsupported operand type(s) for +: 'int' and 'NoneType'
+-> aa
+TypeError unsupported operand type(s) for *: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for /: 'str' and 'int'
+TypeError unsupported operand type(s) for /: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for //: 'str' and 'int'
+TypeError unsupported operand type(s) for //: 'NoneType' and 'int'
+TypeError not all arguments converted during string formatting
+TypeError unsupported operand type(s) for %: 'NoneType' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'str' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'NoneType' and 'int'
+TypeError can't multiply sequence by non-int of type 'str'
+TypeError can't multiply sequence by non-int of type 'NoneType'
+TypeError string argument without an encoding
+TypeError cannot convert 'NoneType' object to bytes
+TypeError string argument without an encoding
+TypeError cannot convert 'NoneType' object to bytearray
+TypeError decoding str is not supported
+TypeError decoding to str: need a bytes-like object, NoneType found
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError 'str' object is not an iterator
+TypeError 'NoneType' object is not an iterator
+TypeError 'NoneType' object is not iterable
+-> True
+TypeError 'NoneType' object is not iterable
+-> True
+TypeError 'NoneType' object is not iterable
+-> ['a']
+TypeError 'NoneType' object is not iterable
+TypeError slice indices must be integers or None or have an __index__ method
+-> [3, 1, 2]
+TypeError slice indices must be integers or None or have an __index__ method
+-> abc
+-> True
+-> False
+ValueError complex() arg is a malformed string
+TypeError complex() argument must be a string or a number, not NoneType
+TypeError 'str' object is not callable
+TypeError 'NoneType' object is not callable
+AttributeError 'str' object has no attribute 'foo'
+AttributeError 'NoneType' object has no attribute 'foo'
+-> a
+TypeError 'NoneType' object is not subscriptable
+-> a
+TypeError can only join an iterable
+1
+-> None
+1
+-> None
+-> slice(1, 'a', None)
+-> slice(1, None, None)
+-> False
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError list indices must be integers or slices, not float
+-> 2
+TypeError 'float' object cannot be interpreted as an integer
+-> 2
+TypeError 'float' object cannot be interpreted as an integer
+-> None
+-> 1.5
+-> 1
+TypeError ord() expected string of length 1, but float found
+TypeError ord() expected string of length 1, but int found
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'float' object cannot be interpreted as an integer
+-> -0b1
+TypeError 'float' object cannot be interpreted as an integer
+-> -0o1
+-> 2
+-> -1
+TypeError 'float' object cannot be interpreted as an integer
+-> 0.0
+-> (0.0, 1.5)
+-> (-1, 1)
+TypeError unsupported operand type(s) for <<: 'int' and 'float'
+ValueError negative shift count
+TypeError unsupported operand type(s) for <<: 'float' and 'int'
+-> -2
+TypeError unsupported operand type(s) for >>: 'float' and 'int'
+-> -1
+TypeError unsupported operand type(s) for &: 'float' and 'int'
+-> 1
+TypeError unsupported operand type(s) for |: 'float' and 'int'
+-> -1
+TypeError unsupported operand type(s) for ^: 'float' and 'int'
+-> -2
+TypeError bad operand type for unary ~: 'float'
+-> 0
+-> -1.5
+-> 1
+-> 1.5
+-> -1
+TypeError 'float' object cannot be interpreted as an integer
+-> []
+TypeError 'float' object cannot be interpreted as an integer
+-> []
+TypeError 'float' object cannot be interpreted as an integer
+-> range(0, 9, -1)
+TypeError object of type 'float' has no len()
+TypeError object of type 'int' has no len()
+-> 1
+-> -1
+-> 1.5
+-> -1.0
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not reversible
+TypeError 'int' object is not reversible
+TypeError argument of type 'float' is not a container or iterable
+TypeError argument of type 'int' is not a container or iterable
+TypeError 'in <string>' requires string as left operand, not float
+TypeError 'in <string>' requires string as left operand, not int
+-> False
+-> False
+-> False
+-> False
+TypeError 'float' object cannot be interpreted as an integer
+-> [(-1, 3), (0, 1), (1, 2)]
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+-> 1
+-> -1
+->   1.5
+->  -1.0
+TypeError %x format: an integer is required, not float
+-> -1
+ValueError Unknown format code 'd' for object of type 'float'
+-> -1
+-> 1.50
+-> -1.00
+->  1.5
+->   -1
+-> False
+-> True
+-> 2.5
+-> 0
+-> 2.5
+-> 0
+-> 3.0
+-> -2
+-> 0.75
+-> -0.5
+-> 0.0
+-> -1
+-> 1.5
+-> 1
+-> 2.25
+-> 1
+-> 3
+-> []
+TypeError can't multiply sequence by non-int of type 'float'
+-> 
+TypeError cannot convert 'float' object to bytes
+TypeError cannot convert 'float' object to bytearray
+ValueError negative count
+TypeError decoding to str: need a bytes-like object, float found
+TypeError decoding to str: need a bytes-like object, int found
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+TypeError 'float' object is not an iterator
+TypeError 'int' object is not an iterator
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'float' object is not iterable
+TypeError 'int' object is not iterable
+TypeError slice indices must be integers or None or have an __index__ method
+-> [2]
+TypeError slice indices must be integers or None or have an __index__ method
+-> ab
+-> True
+-> True
+-> (1.5+0j)
+-> (-1+0j)
+TypeError 'float' object is not callable
+TypeError 'int' object is not callable
+AttributeError 'float' object has no attribute 'foo'
+AttributeError 'int' object has no attribute 'foo'
+TypeError 'float' object is not subscriptable
+TypeError 'int' object is not subscriptable
+TypeError can only join an iterable
+TypeError can only join an iterable
+TypeError sep must be None or a string, not float
+TypeError sep must be None or a string, not int
+-> slice(1, 1.5, None)
+-> slice(1, -1, None)
+-> False
+-> False
+TypeError 'float' object cannot be interpreted as an integer
+ValueError int() base must be >= 2 and <= 36, or 0
+TypeError list indices must be integers or slices, not list
+TypeError list indices must be integers or slices, not dict
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError bad operand type for abs(): 'list'
+TypeError bad operand type for abs(): 'dict'
+TypeError ord() expected string of length 1, but list found
+TypeError ord() expected string of length 1, but dict found
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError type list doesn't define __round__ method
+TypeError type dict doesn't define __round__ method
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError unsupported operand type(s) for <<: 'int' and 'list'
+TypeError unsupported operand type(s) for <<: 'int' and 'dict'
+TypeError unsupported operand type(s) for <<: 'list' and 'int'
+TypeError unsupported operand type(s) for <<: 'dict' and 'int'
+TypeError unsupported operand type(s) for >>: 'list' and 'int'
+TypeError unsupported operand type(s) for >>: 'dict' and 'int'
+TypeError unsupported operand type(s) for &: 'list' and 'int'
+TypeError unsupported operand type(s) for &: 'dict' and 'int'
+TypeError unsupported operand type(s) for |: 'list' and 'int'
+TypeError unsupported operand type(s) for |: 'dict' and 'int'
+TypeError unsupported operand type(s) for ^: 'list' and 'int'
+TypeError unsupported operand type(s) for ^: 'dict' and 'int'
+TypeError bad operand type for unary ~: 'list'
+TypeError bad operand type for unary ~: 'dict'
+TypeError bad operand type for unary -: 'list'
+TypeError bad operand type for unary -: 'dict'
+TypeError bad operand type for unary +: 'list'
+TypeError bad operand type for unary +: 'dict'
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+-> 1
+-> 1
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'dict'
+TypeError float() argument must be a string or a real number, not 'list'
+TypeError float() argument must be a string or a real number, not 'dict'
+-> [1]
+-> ['k']
+-> 1
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+-> 1
+-> k
+-> [1]
+-> ['k']
+-> {1}
+-> {'k'}
+TypeError object is not iterable
+-> {'k': 2}
+-> [1]
+-> ['k']
+-> True
+-> False
+TypeError 'in <string>' requires string as left operand, not list
+TypeError 'in <string>' requires string as left operand, not dict
+-> False
+-> False
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+TypeError cannot use 'dict' as a dict key (unhashable type: 'dict')
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+-> [(3, 1)]
+-> [(3, 'k')]
+TypeError %d format: a real number is required, not list
+TypeError %d format: a real number is required, not dict
+TypeError must be real number, not list
+TypeError must be real number, not dict
+TypeError %x format: an integer is required, not list
+TypeError %x format: an integer is required, not dict
+TypeError unsupported format string passed to list.__format__
+TypeError unsupported format string passed to dict.__format__
+TypeError unsupported format string passed to list.__format__
+TypeError unsupported format string passed to dict.__format__
+TypeError unsupported format string passed to list.__format__
+TypeError unsupported format string passed to dict.__format__
+TypeError '<' not supported between instances of 'list' and 'int'
+TypeError '<' not supported between instances of 'dict' and 'int'
+TypeError can only concatenate list (not "int") to list
+TypeError unsupported operand type(s) for +: 'dict' and 'int'
+TypeError unsupported operand type(s) for +: 'int' and 'list'
+TypeError unsupported operand type(s) for +: 'int' and 'dict'
+-> [1, 1]
+TypeError unsupported operand type(s) for *: 'dict' and 'int'
+TypeError unsupported operand type(s) for /: 'list' and 'int'
+TypeError unsupported operand type(s) for /: 'dict' and 'int'
+TypeError unsupported operand type(s) for //: 'list' and 'int'
+TypeError unsupported operand type(s) for //: 'dict' and 'int'
+TypeError unsupported operand type(s) for %: 'list' and 'int'
+TypeError unsupported operand type(s) for %: 'dict' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'list' and 'int'
+TypeError unsupported operand type(s) for ** or pow(): 'dict' and 'int'
+TypeError can't multiply sequence by non-int of type 'list'
+TypeError can't multiply sequence by non-int of type 'dict'
+-> b'\x01'
+-> bytearray(b'\x01')
+TypeError decoding to str: need a bytes-like object, list found
+TypeError decoding to str: need a bytes-like object, dict found
+TypeError isinstance() arg 2 must be a type, a tuple of types, or a union
+-> True
+-> True
+-> True
+-> True
+-> ['1']
+-> ['k']
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+TypeError slice indices must be integers or None or have an __index__ method
+-> True
+-> True
+TypeError complex() argument must be a string or a number, not list
+TypeError complex() argument must be a string or a number, not dict
+TypeError 'list' object is not callable
+TypeError 'dict' object is not callable
+AttributeError 'list' object has no attribute 'foo'
+AttributeError 'dict' object has no attribute 'foo'
+-> 1
+KeyError 0
+TypeError sequence item 0: expected str instance, int found
+-> k
+TypeError sep must be None or a string, not list
+TypeError sep must be None or a string, not dict
+-> slice(1, [1], None)
+-> slice(1, {'k': 2}, None)
+-> False
+-> False
+TypeError 'list' object cannot be interpreted as an integer
+TypeError 'dict' object cannot be interpreted as an integer
+TypeError list indices must be integers or slices, not str
+TypeError list indices must be integers or slices, not float
+TypeError cannot use 'list' as a dict key (unhashable type: 'list')
+ValueError list.index(x): x not in list
+ValueError list.remove(x): x not in list
+IndexError pop index out of range
+IndexError pop from empty list
+KeyError 'z'
+KeyError 'popitem(): dictionary is empty'
+KeyError 5
+KeyError 'pop from an empty set'
+TypeError '<' not supported between instances of 'str' and 'int'
+TypeError 'int' object is not iterable
+ValueError max() iterable argument is empty
+TypeError 'int' object is not iterable
+ValueError min() iterable argument is empty
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+ValueError invalid literal for int() with base 10: 'x'
+ValueError invalid literal for int() with base 10: ''
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'list'
+TypeError int() argument must be a string, a bytes-like object or a real number, not 'NoneType'
+ValueError could not convert string to float: 'abc'
+TypeError float() argument must be a string or a real number, not 'NoneType'
+ValueError int() base must be >= 2 and <= 36, or 0
+TypeError int() can't convert non-string with explicit base
+ValueError cannot convert float NaN to integer
+OverflowError cannot convert float infinity to integer
+TypeError object of type 'int' has no len()
+TypeError object of type 'NoneType' has no len()
+TypeError bad operand type for abs(): 'str'
+TypeError bad operand type for abs(): 'NoneType'
+TypeError ord() expected a character, but string of length 2 found
+TypeError ord() expected string of length 1, but int found
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'str' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError type str doesn't define __round__ method
+ZeroDivisionError division by zero
+ZeroDivisionError zero to a negative power
+ValueError pow() 3rd argument cannot be 0
+TypeError 'str' object cannot be interpreted as an integer
+ValueError range() arg 3 must not be zero
+TypeError 'float' object cannot be interpreted as an integer
+TypeError 'int' object is not iterable
+TypeError 'NoneType' object is not iterable
+TypeError cannot use 'list' as a set element (unhashable type: 'list')
+TypeError object is not iterable
+ValueError dictionary update sequence element #0 has length 3; 2 is required
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not iterable
+TypeError 'int' object is not an iterator
+TypeError 'int' object is not iterable
+TypeError 'int' object is not reversible
+TypeError 'in <string>' requires string as left operand, not int
+TypeError can only concatenate list (not "tuple") to list
+TypeError can only concatenate list (not "int") to list
+TypeError can only concatenate tuple (not "list") to tuple
+TypeError can only concatenate str (not "int") to str
+TypeError unsupported operand type(s) for +: 'int' and 'str'
+TypeError can't multiply sequence by non-int of type 'str'
+TypeError can't multiply sequence by non-int of type 'float'
+TypeError can't multiply sequence by non-int of type 'str'
+TypeError unsupported operand type(s) for +: 'dict' and 'dict'
+TypeError unsupported operand type(s) for +: 'set' and 'set'
+TypeError unsupported operand type(s) for +: 'NoneType' and 'int'
+TypeError bad operand type for unary -: 'str'
+TypeError bad operand type for unary ~: 'float'
+-> False
+TypeError %d format: a real number is required, not str
+TypeError not enough arguments for format string
+TypeError not all arguments converted during string formatting
+KeyError 'a'
+IndexError Replacement index 1 out of range for positional args tuple
+KeyError 'a'
+ValueError Unknown format code 'd' for object of type 'str'
+ValueError Unknown format code 'd' for object of type 'str'
+ValueError Unknown format code 'd' for object of type 'float'
+ValueError Single '{' encountered in format string
+ValueError Single '}' encountered in format string
+AttributeError 'int' object has no attribute 'x'
+IndexError list index out of range

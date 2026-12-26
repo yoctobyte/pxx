@@ -7731,6 +7731,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n93_4 | diff -u test/test_nilpy_sys_argv_replaced.expected -
 	./$(COMPILER) test/test_nilpy_subscripts_with_operators.npy $(TESTTMP)/test_nilpy_n93_5
 	$(TESTTMP)/test_nilpy_n93_5 | diff -u test/test_nilpy_subscripts_with_operators.expected -
+	./$(COMPILER) test/test_nilpy_methods_by_kind_of_sequence.npy $(TESTTMP)/test_nilpy_n94_0
+	$(TESTTMP)/test_nilpy_n94_0 | diff -u test/test_nilpy_methods_by_kind_of_sequence.expected -
+	./$(COMPILER) test/test_nilpy_operators_on_every_builtin.npy $(TESTTMP)/test_nilpy_n94_1
+	$(TESTTMP)/test_nilpy_n94_1 | diff -u test/test_nilpy_operators_on_every_builtin.expected -
+	./$(COMPILER) test/test_nilpy_wrong_arguments_to_methods.npy $(TESTTMP)/test_nilpy_n94_2
+	$(TESTTMP)/test_nilpy_n94_2 | diff -u test/test_nilpy_wrong_arguments_to_methods.expected -
+	./$(COMPILER) test/test_nilpy_calling_what_is_not_callable.npy $(TESTTMP)/test_nilpy_n94_3
+	$(TESTTMP)/test_nilpy_n94_3 | diff -u test/test_nilpy_calling_what_is_not_callable.expected -
+	./$(COMPILER) test/test_nilpy_builtins_refuse_wrong_arguments.npy $(TESTTMP)/test_nilpy_n94_4
+	$(TESTTMP)/test_nilpy_n94_4 | diff -u test/test_nilpy_builtins_refuse_wrong_arguments.expected -
+	./$(COMPILER) test/test_nilpy_str_methods_refuse_wrong_arguments.npy $(TESTTMP)/test_nilpy_n94_5
+	$(TESTTMP)/test_nilpy_n94_5 | diff -u test/test_nilpy_str_methods_refuse_wrong_arguments.expected -
+	./$(COMPILER) test/test_nilpy_containers_compare_and_combine.npy $(TESTTMP)/test_nilpy_n94_6
+	$(TESTTMP)/test_nilpy_n94_6 | diff -u test/test_nilpy_containers_compare_and_combine.expected -
+	./$(COMPILER) test/test_nilpy_deque_insert_and_delete.npy $(TESTTMP)/test_nilpy_n94_7
+	$(TESTTMP)/test_nilpy_n94_7 | diff -u test/test_nilpy_deque_insert_and_delete.expected -
+	./$(COMPILER) test/test_nilpy_bytes_from_ints.npy $(TESTTMP)/test_nilpy_n94_8
+	$(TESTTMP)/test_nilpy_n94_8 | diff -u test/test_nilpy_bytes_from_ints.expected -
+	./$(COMPILER) test/test_nilpy_many_lambdas_in_one_module.npy $(TESTTMP)/test_nilpy_n94_9
+	$(TESTTMP)/test_nilpy_n94_9 | diff -u test/test_nilpy_many_lambdas_in_one_module.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386
