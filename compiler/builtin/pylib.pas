@@ -4274,6 +4274,12 @@ procedure pydel_on;
 type TPyClassTimes = function(const c: Variant; const n: Variant): Variant;
 { `C * n` for a class C: ctypes' array types. Nil in every other program. }
 var PyClassTimes: TPyClassTimes = nil;
+{ What logging asks of threading without importing it: an object of its own
+  with name(), ident() and lock(), or None in a program without threads. }
+    PyThreadingV: Variant;
+function pythreading: Variant;
+procedure pythreading_set(const v: Variant);
+var
 { ...and `P.x` for a field of a ctypes structure; None when it has none. }
     PyClassField: TPyClassTimes = nil;
 {$ifdef PXX_THREADSAFE}
@@ -4288,6 +4294,16 @@ procedure PyCacheLeave;
 {$endif}
 procedure PyThreadsBegin;
 procedure PyThreadEnd;
+
+{ A method that collects, or that is given keywords, called without making the
+  bound method first. False: not one this can call; nothing has happened. }
+function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, a1, a2, a3: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
+
+{ The arguments of a call by the callee's signature, a value for each of its n
+  parameters or CPython's TypeError. False: a callee that collects. }
+function PySigBind(sig: Pointer; args, kwNames: TPyList; n: Integer): Boolean;
+function PySigPosMax(sig: Pointer): Integer;   { how many go by position }
 
 implementation
 
@@ -9954,6 +9970,16 @@ end;
 
 { An attribute whose value is only written out or tested, never called or handed
   on: `"{0.name}".format(o)`. }
+function pythreading: Variant;
+begin
+  Result := PyThreadingV;
+end;
+
+procedure pythreading_set(const v: Variant);
+begin
+  PyThreadingV := v;
+end;
+
 function pyclsfield_ask(const v: Variant; const nm: Variant): Variant;
 begin
   Result := PyClassField(v, nm);
@@ -31675,6 +31701,91 @@ begin
     end;
   if star <> nil then PXXObjRelease(Pointer(star));
   if kwd <> nil then PXXObjRelease(Pointer(kwd));
+end;
+
+function PySigPosMax(sig: Pointer): Integer;
+var ko: Integer;
+begin
+  Result := 1000;
+  if sig = nil then Exit;
+  ko := Integer((PPySigRec(sig)^.Star shr 24) and $FF);
+  if ko > 0 then Result := ko - 1;
+end;
+
+function PySigBind(sig: Pointer; args, kwNames: TPyList; n: Integer): Boolean;
+var sr: PPySigRec; i, cnt, nPos, hit: Integer; lack: Int64; kn: AnsiString; src: TPyList;
+    at: array[0..31] of Integer; d: Pointer;
+begin
+  Result := False;
+  if sig = nil then Exit;
+  sr := PPySigRec(sig);
+  if (sr^.TotN <> n) or (n > 31) or (sr^.Names = nil) and (n > 0) or
+     ((sr^.Star and $FF) <> 0) or (((sr^.Star shr 16) and $FF) <> 0) then Exit;
+  cnt := args.count;
+  nPos := 0;
+  for i := 0 to n - 1 do at[i] := -1;
+  for i := 0 to cnt - 1 do
+  begin
+    if kwNames <> nil then
+      if pystr_of(kwNames.at(i)) <> '' then Continue;
+    if nPos < n then at[nPos] := i;
+    Inc(nPos);
+  end;
+  if kwNames <> nil then
+    for i := 0 to cnt - 1 do
+    begin
+      kn := pystr_of(kwNames.at(i));
+      if kn = '' then Continue;
+      hit := PySigFindParam(sig, kn);
+      if hit < 0 then PySigNoKw(sig, kn);
+      if at[hit] >= 0 then
+        raise TypeError.Create(PySigWho(sig) + 'got multiple values for argument ''' + kn + '''');
+      at[hit] := i;
+    end;
+  if (nPos > n) or (nPos > PySigPosMax(sig)) then PySigSurplus(sig, nPos, 1);
+  lack := 0;
+  for i := 0 to n - 1 do
+    if (at[i] < 0) and (pysig_default_slot(sig, i) = nil) then lack := lack or (Int64(1) shl i);
+  if lack <> 0 then PySigMissing(sig, lack);
+  src := TPyList.Create;
+  for i := 0 to cnt - 1 do src.append(args.at(i));
+  while args.count > n do args.pop;
+  for i := 0 to n - 1 do
+  begin
+    if i >= args.count then args.append(pynone);
+    if at[i] >= 0 then args.put(i, src.at(at[i]))
+    else
+    begin
+      d := pysig_default_slot(sig, i);
+      args.put(i, PVariant(d)^);
+    end;
+  end;
+  src.Free;
+  Result := True;
+end;
+
+function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, a1, a2, a3: Variant;
+                          kwNames, kwVals: TPyList; var res: Variant): Boolean;
+var b: TPyBoundRec; i, si, ks: Integer; k: Int64; av: array[0..3] of Variant;
+begin
+  Result := False;
+  if ((mi^.Flags and 2) = 0) or ((mi^.Flags and 4) <> 0) or (mi^.ParamKinds = nil) or (mi^.Code = nil) then Exit;
+  if (mi^.RetKind <> 0) and (mi^.RetKind <> 22) then Exit;
+  b.Sig := Pointer(NativeInt(PInt64(NativeInt(mi^.ParamKinds) + 2 * mi^.Arity * 8)^));
+  if b.Sig = nil then Exit;
+  b.StarIdx := Integer((mi^.Flags shr 8) and 255) - 2;
+  ks := Integer((PPySigRec(b.Sig)^.Star shr 16) and $FF) - 1;
+  for i := 1 to mi^.Arity - 1 do
+  begin
+    k := PInt64(NativeInt(mi^.ParamKinds) + i * 8)^;
+    if (k <> 22) and not ((k = 6) and ((i - 1 = b.StarIdx) or (i - 1 = ks))) then Exit;
+  end;
+  b.Code := mi^.Code;
+  b.Recv := obj;
+  b.IsFunc := mi^.RetKind <> 0;
+  av[0] := a0; av[1] := a1; av[2] := a2; av[3] := a3;
+  Result := True;
+  res := PyBoundCallStarSig(@b, nPos, av, nil, kwNames, kwVals);
 end;
 
 function PyBoundPairCallKwBody(pair: Pointer; nPos: Integer;

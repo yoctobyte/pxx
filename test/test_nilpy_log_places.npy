@@ -1,0 +1,35 @@
+import logging, sys, io
+from logging import getLogger
+logging.basicConfig(stream=sys.stdout, level=10, format="%(filename)s:%(lineno)d %(module)s %(funcName)s %(levelname)s %(message)s")
+log = getLogger("a"); LOG = log
+log.info("one")
+logging.warning("two %d", 2)
+def f(x):
+    log.debug("in f %s", x)
+    try: 1 / 0
+    except ZeroDivisionError as e: logging.error("err %s", e)
+    return log.info(
+        "several lines")
+class C:
+    logger = getLogger("c")
+    def __init__(self): self._log = logging.getLogger("d")
+    def m(self):
+        self._log.critical("m"); self.logger.log(35, "own level")
+        getLogger("z").info("direct"); logging.getLogger("y").info("direct 2")
+f(1); C().m()
+g = lambda: log.info("lam")
+ad = logging.LoggerAdapter(log, {"k": 1}); adlog = ad; adlog.info("adapter")
+class Mine:
+    def __init__(self): self.n = 0
+    def info(self, x, *, tag=""): self.n += 1; print("mine", x, tag)
+mylog = Mine(); mylog.info(5, tag="t"); print(mylog.n)
+import log_place_mod; log_place_mod.go()
+import math
+print(math.log(1), [LOG.info("item %d", i) for i in range(2)])
+log.setLevel(30); log.info("no"); log.warning("yes")
+def outer():
+    def inner(): log.error("nested")
+    inner()
+outer()
+log.setLevel(0); log.info("on again"); logging.disable(20); log.info("no"); log.warning("w"); logging.disable(0); log.info("i"); log.disabled = True; log.error("no"); log.disabled = False
+ch = getLogger("a.b.c"); chlog = ch; chlog.info("child on"); getLogger("a.b").setLevel(40); chlog.info("no"); chlog.error("e")

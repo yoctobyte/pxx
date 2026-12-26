@@ -1,0 +1,51 @@
+from typing import Any
+class A:
+    def m(self, *args, **kw): return ("A", args, sorted(kw.items()))
+    def n(self, x, *args, k=1, **kw): return ("A", x, args, k, kw)
+    def o(self, a, b=2, *, c, d=4): return (a, b, c, d)
+    def p(self, a: int, *r): return a + 1, r
+    @classmethod
+    def q(cls, *a, z=0): return cls.__name__, a, z
+    @staticmethod
+    def r(*a, z=0): return a, z
+    def s(self, *a) -> str: return "s%d" % len(a)
+    def t(self, *a): self.last = a
+    def update(self, *a, **k): return ("upd", a, k)
+class B:
+    def m(self, a, b=5): return ("B", a, b)
+    def n(self, a, b, c=None, *, k=None): return ("B", a, b, c, k)
+    def o(self, **kw): return kw
+    def p(self, a, b=0): return a, b
+    def q(self, x): return x
+    def r(self, x, z=1): return x, z
+    def s(self, x): return 5
+    def t(self, x): return x
+class C(A):
+    def m(self, *args, **kw): return ("C",) + super().m(*args, **kw)
+    def n(self, x): return x
+def sh(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+def go(x: Any):
+    sh(lambda: x.m(1)); sh(lambda: x.m(1, 2)); sh(lambda: x.m(1, b=3)); sh(lambda: x.m(1, zz=3)); sh(lambda: x.m())
+    sh(lambda: x.n(1, 2)); sh(lambda: x.n(1, 2, 3, 4)); sh(lambda: x.n(1, 2, k=9)); sh(lambda: x.n(1)); sh(lambda: x.n(1, x=2))
+    sh(lambda: x.o(1, c=3)); sh(lambda: x.o(1, 2, 3)); sh(lambda: x.o(a=1, c=2)); sh(lambda: x.o(1)); sh(lambda: x.o(c=5, d=6, a=7))
+    sh(lambda: x.p(1)); sh(lambda: x.p(1, 2)); sh(lambda: x.q(1)); sh(lambda: x.r(1)); sh(lambda: x.r(1, z=2)); sh(lambda: x.s(1)); sh(lambda: x.t(1))
+for o in (A(), B(), C()): print("--"); go(o)
+def up(x: Any): return x.update(a=1)
+d = {}; up(d); print(d, up(A()))
+def deep(x: Any, n): return x.m(*range(n), **{"k%d" % i: i for i in range(3)})
+print(deep(A(), 6), deep(C(), 0))
+def boom(x: Any):
+    try: x.m(1, 1 / 0)
+    except ZeroDivisionError as e: print(e)
+boom(A())
+class E:
+    def __init__(self, l): self.l = l
+    def m(self, *a, **k): raise KeyError(a[0])
+    def __del__(self): self.l.append("gone")
+l = []
+def er(x: Any):
+    try: x.m("k", v=[1])
+    except KeyError as e: return repr(e)
+print(er(E(l)))

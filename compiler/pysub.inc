@@ -5112,6 +5112,171 @@ begin
       end;
 end;
 
+{ `log.info(..)` is `_pxxlogm._at(file, line, def, log, level).info(..)`: where a
+  record comes from, which logging of CPython reads off the stack. For what is
+  called logging, or has `log` in its name. }
+procedure PySubLogPlaces(lo: Integer);
+var i, s, k, lev, d, line: Integer; w, nm, args: AnsiString; done: Boolean; b: TPyTokBuf;
+begin
+  done := False;
+  for i := TokCount - 3 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i - 1].Kind <> tkDot) or (Tokens[i + 1].Kind <> tkLParen) then Continue;
+    w := PyLexTokText(i);
+    lev := -1;
+    if w = 'debug' then lev := 10
+    else if w = 'info' then lev := 20
+    else if w = 'warning' then lev := 30
+    else if (w = 'error') or (w = 'exception') then lev := 40
+    else if (w = 'critical') or (w = 'fatal') then lev := 50
+    else if w = 'log' then lev := 0;
+    if lev < 0 then Continue;
+    { the receiver: names with dots, or getLogger(..) }
+    s := i - 2;
+    if (s > lo) and (Tokens[s].Kind = tkRParen) then
+    begin
+      k := s;
+      d := 0;
+      repeat
+        if Tokens[k].Kind = tkRParen then Inc(d) else if Tokens[k].Kind = tkLParen then Dec(d);
+        Dec(k);
+      until (d = 0) or (k <= lo);
+      if not PyNcIs(k, 'getLogger') then Continue;
+      s := k;
+    end
+    else
+    begin
+      if (s < lo) or (Tokens[s].Kind <> tkIdent) then Continue;
+      nm := LowerCase(PyLexTokText(s));
+      if Pos('log', nm) = 0 then Continue;
+      if (Pos('login', nm) > 0) or (Pos('dialog', nm) > 0) or (Pos('catalog', nm) > 0) then Continue;
+    end;
+    while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+    if s > 0 then
+      if (Tokens[s - 1].Kind in [tkDot, tkAt]) then Continue;
+    d := PySubDefOf(i, lo);
+    if d >= 0 then nm := PyLexTokText(d + 1) else nm := '<module>';
+    line := Tokens[s].Line;
+    args := PasSrcOfTok(s);
+    if args = '' then args := DbgSrcName;
+    PyTbInit(b);
+    PyTbAdd(b, tkIdent, '_pxxlogm', line);
+    PyTbAdd(b, tkDot, '', line);
+    PyTbAdd(b, tkIdent, '_at', line);
+    PyTbAdd(b, tkLParen, '', line);
+    PyTbAdd(b, tkString, args, line);
+    PyTbAdd(b, tkComma, '', line);
+    PyTbInt(b, line, line);
+    PyTbAdd(b, tkComma, '', line);
+    PyTbAdd(b, tkString, nm, line);
+    PyTbAdd(b, tkComma, '', line);
+    PyTbInt(b, lev, line);
+    PyTbAdd(b, tkComma, '', line);
+    k := i - 1 - s;
+    if (k = 1) and PyNcIs(s, 'logging') then
+    begin
+      PyTbAdd(b, tkNil, '', line);
+      PyTbAdd(b, tkRParen, '', line);
+      RemoveTokens(s, 1);
+      PyTbInsert(s, b);
+    end
+    else
+    begin
+      PyTbInsert(s, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkRParen, '', line);
+      k := s + 12;
+      while not ((Tokens[k].Kind = tkDot) and PyNcIs(k + 1, w) and (Tokens[k + 2].Kind = tkLParen)) do Inc(k);
+      PyTbInsert(k, b);
+    end;
+    done := True;
+  end;
+  if not done then Exit;
+  PySubSnippet('import logging as _pxxlogm', Tokens[lo].Line, b);
+  PySubInsertTop(PySubImportSpot(lo), lo, b);
+end;
+
+{ `"class": "pkg.mod.X"` and `"()": ...` for logging.config: `_late("pkg.mod.X",
+  lambda: m.X)`, still the text, and the class can be found when it is asked. }
+procedure PySubLogNames(lo: Integer);
+var i, p, k, n: Integer; w, md, cls, imps: AnsiString; ok: Boolean; b: TPyTokBuf;
+begin
+  ok := False;
+  for i := lo + 3 to TokCount - 2 do
+    if PyNcIs(i, 'config') and (Tokens[i - 1].Kind in [tkDot, tkUses]) and PyNcIs(i - 2, 'logging') then ok := True;
+  if not ok then Exit;
+  imps := '';
+  n := 0;
+  for i := TokCount - 3 downto lo + 2 do
+  begin
+    if (Tokens[i].Kind <> tkString) or (Tokens[i - 1].Kind <> tkColon) or (Tokens[i - 2].Kind <> tkString) then Continue;
+    w := GetTokenStr(i - 2);
+    if (w <> 'class') and (w <> '()') then Continue;
+    w := GetTokenStr(i);
+    if Copy(w, 1, 6) = 'ext://' then w := Copy(w, 7, Length(w));
+    if Copy(w, 1, 8) = 'logging.' then Continue;
+    p := 0;
+    ok := w <> '';
+    for k := 1 to Length(w) do
+      if w[k] = '.' then p := k
+      else if not (w[k] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) then ok := False;
+    if not ok or (p < 2) or (p = Length(w)) then Continue;
+    md := Copy(w, 1, p - 1);
+    cls := Copy(w, p + 1, Length(w));
+    if md <> '__main__' then
+    begin
+      Inc(n);
+      imps := imps + 'import ' + md + ' as _pxxlc' + PyIntLiteralText(n) + #10;
+      cls := '_pxxlc' + PyIntLiteralText(n) + '.' + cls;
+    end;
+    PySubSnippet('_pxxlclate("' + w + '", lambda: ' + cls + ')', Tokens[i].Line, b);
+    while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+    RemoveTokens(i, 1);
+    PyTbInsert(i, b);
+    ok := True;
+    if Pos('_pxxlclate', imps) = 0 then imps := 'from logging.config import _late as _pxxlclate' + #10 + imps;
+  end;
+  if imps = '' then Exit;
+  PySubSnippet(imps, Tokens[lo].Line, b);
+  PySubInsertTop(PySubImportSpot(lo), lo, b);
+end;
+
+{ What some handlers of logging.handlers work with, brought along by a file that
+  names them, also in the text of a configuration: a thread for QueueListener
+  (that needs a build with --threadsafe), smtplib, http.client. }
+procedure PySubLogHandlers(lo: Integer);
+const NAMES: array[0..2] of AnsiString = ('QueueListener', 'SMTPHandler', 'HTTPHandler');
+      MODS: array[0..2] of AnsiString = ('threading as _pxxqthreads', '_pxxlogmail', '_pxxloghttp');
+var i, n, p: Integer; hit, about: Boolean; w: AnsiString; b: TPyTokBuf;
+begin
+  about := False;
+  for i := lo + 1 to TokCount - 2 do
+    if PyNcIs(i, 'logging') then about := True
+    else if PyNcIs(i, '_pxxlogown') then Exit;      { those modules themselves }
+  if not about then Exit;
+  PySubLogNames(lo);
+  PySubLogPlaces(lo);
+  for n := 0 to 2 do
+  begin
+    hit := False;
+    for i := lo + 1 to TokCount - 2 do
+      if not hit then
+        if Tokens[i].Kind = tkIdent then
+          hit := PyNcIs(i, NAMES[n]) and (Tokens[i - 1].Kind in [tkDot, tkComma, tkUses, tkLParen])
+        else if Tokens[i].Kind = tkString then
+        begin
+          w := GetTokenStr(i);
+          p := Pos('handlers.' + NAMES[n], w);
+          hit := p > 0;
+        end;
+    if not hit then Continue;
+    if n = 0 then
+      if PySubImports(lo, 'threading', 'Thread') then Continue;
+    PySubSnippet('import ' + MODS[n], Tokens[lo].Line, b);
+    PySubInsertTop(PySubImportSpot(lo), lo, b);
+  end;
+end;
+
 { `import builtins [as b]`: `b.print` is print, the import goes. In a module that
   has a print of its own it is _pxxbuiltins.b_print, which calls the builtin.
   `builtins._ = f` at the top level is `_ = f`, for this module only. }
@@ -9272,10 +9437,37 @@ begin
 end;
 
 { `isinstance(a, int) != isinstance(b, int)`: in brackets each, for a parser
-  that reads the call as a whole condition. }
+  that reads the call as a whole condition. And a second argument that is
+  worked out, `isinstance(v, int if c else str)`, `.., a + b)`, `.., (*a, b))`:
+  as `[..][0]`, which that parser takes for a value. }
 procedure PySubInstOps(lo: Integer);
-var i, c: Integer; b: TPyTokBuf;
+var i, c, k, a: Integer; b: TPyTokBuf; sum: Boolean;
 begin
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, 'isinstance') and (Tokens[i + 1].Kind = tkLParen) and
+       not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      c := PySubClose(i + 1);
+      if c < 0 then Continue;
+      a := PySubTop(i + 2, c, tkComma, '');
+      if a < 0 then Continue;
+      Inc(a);
+      sum := (PySubTop(a, c, tkIf, '') >= 0) or (PySubTop(a, c, tkPlus, '') >= 0);
+      if Tokens[a].Kind = tkLParen then
+        for k := a + 1 to c - 1 do
+          if (Tokens[k].Kind = tkIf) or
+             (Tokens[k].Kind = tkStar) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then sum := True;
+      if not sum then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkRBrack, '', Tokens[c].Line);
+      PyTbAdd(b, tkLBrack, '', Tokens[c].Line);
+      PyTbInt(b, 0, Tokens[c].Line);
+      PyTbAdd(b, tkRBrack, '', Tokens[c].Line);
+      PyTbInsert(c, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLBrack, '', Tokens[a].Line);
+      PyTbInsert(a, b);
+    end;
   for i := TokCount - 5 downto lo + 1 do
     if (PyNcIs(i, 'isinstance') or PyNcIs(i, 'issubclass')) and (Tokens[i + 1].Kind = tkLParen) and
        not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
@@ -16084,6 +16276,7 @@ begin
   { sqlite3's dates bring the datetime module along }
   PySubTlsMod(lo, 'sqlite3', '_pxxsqltypes', ':detect_types:PARSE_DECLTYPES:PARSE_COLNAMES:Date:Time:Timestamp:' +
               'DateFromTicks:TimeFromTicks:TimestampFromTicks:converters:', '');
+  PySubLogHandlers(lo);
   PySubTlsMod(lo, 'poplib', '_pxxpops', 'POP3_SSL', 'stls');
   PySubTlsMod(lo, 'ftplib', '_pxxftps', 'FTP_TLS', 'prot_p');
   PySubTlsMod(lo, 'imaplib', '_pxximaps', ':IMAP4_SSL:IMAP4_stream:', 'starttls');

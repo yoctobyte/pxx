@@ -1,0 +1,8 @@
+NT = (int, float)
+class A: pass
+def f(v, c):
+    return (isinstance(v, int if c else str), isinstance(v, (int if c else str, float)), isinstance(v, (int,) + (str,)),
+            isinstance(v, (*NT, A)), isinstance(v, NT + (A,)) != c, not isinstance(v, (*NT, str) if c else A))
+for v in (3, "s", 2.5, A(), None): print(f(v, 1), f(v, 0))
+if isinstance(3, NT if NT else A) and isinstance("s", str): print("ok")
+print([x for x in (1, "a", 2.0) if isinstance(x, (*NT,))])

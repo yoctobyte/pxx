@@ -1,0 +1,38 @@
+a.log ['INFO line 11 é', 'INFO line 12 é', 'INFO line 13 é', '']
+a.log.1 ['INFO line 8 é', 'INFO line 9 é', 'INFO line 10 é', '']
+a.log.2 ['INFO line 4 é', 'INFO line 5 é', 'INFO line 6 é', 'INFO line 7 é', '']
+a.log.3 ['INFO line 0 é', 'INFO line 1 é', 'INFO line 2 é', 'INFO line 3 é', '']
+rotate a.log a.log.1.x
+rotate a.log a.log.1.x
+['a.log', 'a.log.1', 'a.log.1.x', 'a.log.2', 'a.log.2.x', 'a.log.3']
+S 2 %Y-%m-%d_%H-%M-%S [2, 2, 2]
+m 120 %Y-%m-%d_%H-%M [120, 120, 120]
+H 7200 %Y-%m-%d_%H [7200, 7200, 7200]
+D 172800 %Y-%m-%d [172800, 172800, 172800]
+midnight 172800 %Y-%m-%d [172800, 123200, 130000]
+W0 1209600 %Y-%m-%d [1036800, 641600, 907600]
+W6 1209600 %Y-%m-%d [950400, 1160000, 821200]
+You must specify a day for weekly rollover from 0 to 6 (0 is Monday): W
+Invalid day specified for weekly rollover: W8
+Invalid rollover interval specified: Q
+['u.2020-01-01', 'u.2020-01-02', 'u.2020-01-03']
+['u', 'u.2020-01-05', 'u.2020-01-09']
+--
+one
+two
+three
+--
+four
+five
+--
+six
+b'<154>me: bad \xc3\xa9\x00'
+b'<159>me: x'
+True rot ERROR got it None None ZeroDivisionError: division by zero
+tcp
+2
+ 1
+
+<f 3>
+hi from mine
+True

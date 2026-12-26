@@ -1,0 +1,23 @@
+INFO |app|hello x
+WARNING|app.sub|child
+WARNING|root|root
+--
+[KEEP 1] ME <
+[KEEP 2] ME <
+y ['out', 'file'] True True ['file', 'mem', 'out', 'zout']
+ERROR|app|still
+HELLO X!
+D!
+CHILD!
+STILL!
+
+dictionary doesn't specify a version | NoneType
+Unsupported version: 2 | NoneType
+Unable to configure handler 'h' | ValueError
+Unable to configure handler 'h' | ValueError
+Unable to configure root logger | ValueError
+now WARNING:loud
+now ERROR:r
+3 100
+now ERROR:again
+no file

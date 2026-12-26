@@ -1,0 +1,70 @@
+import logging
+import logging.config
+import io, os, sys, tempfile
+d = tempfile.mkdtemp(); p = os.path.join(d, "x.log")
+class Up(logging.Formatter):
+    def format(self, r): return super().format(r).upper()
+class Only:
+    def __init__(self, word, extra=1): self.word = word; self.extra = extra
+    def filter(self, r): return self.word in r.getMessage()
+def owner(stream, tag):
+    h = logging.StreamHandler(stream); h.tag = tag; return h
+old = logging.getLogger("old"); oc = logging.getLogger("app.sub"); oc.propagate = False
+CONF = {
+    "version": 1,
+    "formatters": {"f": {"format": "%(levelname)-5s|%(name)s|%(message)s"},
+                   "u": {"()": "__main__.Up", "format": "{message}!", "style": "{"},
+                   "b": {"class": "__main__.Up", "format": "[%(message)s] %(who)s", "defaults": {"who": "me"}}},
+    "filters": {"n": {"name": "app"}, "w": {"()": Only, "word": "keep"}},
+    "handlers": {
+        "out": {"class": "logging.StreamHandler", "formatter": "f", "stream": "ext://sys.stdout", "level": "INFO"},
+        "file": {"class": "logging.handlers.RotatingFileHandler", "filename": p, "maxBytes": 1000, "backupCount": 2, "formatter": "u"},
+        "mem": {"class": "logging.handlers.MemoryHandler", "capacity": 2, "target": "zout", "flushLevel": "ERROR"},
+        "zout": {"()": "__main__.owner", "stream": "ext://sys.stdout", "tag": "cfg://tags.a[1]", "formatter": "b", "filters": ["w"], ".": {"terminator": " <\n"}}},
+    "tags": {"a": ["x", "y"]},
+    "loggers": {"app": {"handlers": ["out", "file"], "level": "DEBUG", "propagate": False},
+                "mem": {"handlers": ["mem"], "level": 10, "propagate": False}},
+    "root": {"level": "WARNING", "handlers": ["out"]}}
+logging.config.dictConfig(CONF)
+a = logging.getLogger("app"); a.info("hello %s", "x"); a.debug("d")
+oc.warning("child"); old.error("disabled"); logging.warning("root"); logging.info("no")
+m = logging.getLogger("mem"); m.info("keep 1"); print("--"); m.info("drop"); m.error("keep 2")
+print(m.handlers[0].target.tag, [h.name for h in a.handlers], old.disabled, oc.propagate, sorted(logging.getHandlerNames()))
+logging.config.dictConfig({"version": 1, "incremental": True, "handlers": {"out": {"level": "ERROR"}}, "loggers": {"app": {"level": "ERROR"}}})
+a.warning("gone"); a.error("still")
+print(open(p).read())
+for c in ({}, {"version": 2}, {"version": 1, "handlers": {"h": {"class": "logging.Nope"}}}, {"version": 1, "handlers": {"h": {"class": "logging.StreamHandler", "formatter": "q"}}}, {"version": 1, "root": {"handlers": ["zz"]}}):
+    try: logging.config.dictConfig(c)
+    except ValueError as e: print(e, "|", type(e.__cause__).__name__)
+ini = """[loggers]
+keys=root,app
+[handlers]
+keys=con,fil
+[formatters]
+keys=one
+[logger_root]
+level=NOTSET
+handlers=con
+[logger_app]
+level=INFO
+handlers=fil
+qualname=app
+propagate=1
+[handler_con]
+class=StreamHandler
+level=WARNING
+formatter=one
+args=(sys.stdout,)
+[handler_fil]
+class=handlers.RotatingFileHandler
+args=(%(path)r, 'a', 100)
+kwargs={'backupCount': 3}
+[formatter_one]
+format=%(asctime)s %(levelname)s:%(message)s
+datefmt=now
+""" .replace("%(path)r", repr(p).replace("%", "%%"))
+logging.config.fileConfig(io.StringIO(ini), disable_existing_loggers=False)
+a.info("quiet"); a.warning("loud"); logging.error("r"); print(a.handlers[0].backupCount, a.handlers[0].maxBytes)
+open(os.path.join(d, "c.ini"), "w").write(ini); logging.config.fileConfig(os.path.join(d, "c.ini")); old.error("off"); logging.error("again")
+try: logging.config.fileConfig(os.path.join(d, "none.ini"))
+except FileNotFoundError as e: print("no file")

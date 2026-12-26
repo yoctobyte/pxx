@@ -7671,6 +7671,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n88_8 | diff -u test/test_nilpy_ctypes_class_fields.expected -
 	./$(COMPILER) test/test_nilpy_urllib_error_fields.npy $(TESTTMP)/test_nilpy_n88_9
 	$(TESTTMP)/test_nilpy_n88_9 | diff -u test/test_nilpy_urllib_error_fields.expected -
+	./$(COMPILER) test/test_nilpy_log_handlers_in_full.npy $(TESTTMP)/test_nilpy_n90_0
+	$(TESTTMP)/test_nilpy_n90_0 | diff -u test/test_nilpy_log_handlers_in_full.expected -
+	./$(COMPILER) test/test_nilpy_logging_configured.npy $(TESTTMP)/test_nilpy_n90_1
+	$(TESTTMP)/test_nilpy_n90_1 | diff -u test/test_nilpy_logging_configured.expected -
+	./$(COMPILER) test/test_nilpy_methods_by_name_that_collect.npy $(TESTTMP)/test_nilpy_n90_2
+	$(TESTTMP)/test_nilpy_n90_2 | diff -u test/test_nilpy_methods_by_name_that_collect.expected -
+	./$(COMPILER) test/test_nilpy_isinstance_of_a_computed_type.npy $(TESTTMP)/test_nilpy_n90_3
+	$(TESTTMP)/test_nilpy_n90_3 | diff -u test/test_nilpy_isinstance_of_a_computed_type.expected -
+	./$(COMPILER) test/test_nilpy_log_places.npy $(TESTTMP)/test_nilpy_n91_0
+	$(TESTTMP)/test_nilpy_n91_0 | diff -u test/test_nilpy_log_places.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_logging_queue_listener.npy $(TESTTMP)/test_nilpy_n91_1
+	$(TESTTMP)/test_nilpy_n91_1 | diff -u test/test_nilpy_logging_queue_listener.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

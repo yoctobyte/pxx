@@ -1,0 +1,47 @@
+import logging, logging.handlers, os, tempfile, sys, time, socket, pickle, struct
+from logging.handlers import RotatingFileHandler, MemoryHandler
+d = tempfile.mkdtemp()
+p = os.path.join(d, "a.log")
+log = logging.getLogger("rot"); log.setLevel(logging.DEBUG); log.propagate = False
+h = RotatingFileHandler(p, maxBytes=60, backupCount=3, encoding="utf-8")
+h.setFormatter(logging.Formatter("%(levelname)s %(message)s")); log.addHandler(h)
+for i in range(14): log.info("line %d é", i)
+h.close(); log.removeHandler(h)
+for f in sorted(os.listdir(d)): print(f, open(os.path.join(d, f), encoding="utf-8").read().split("\n"))
+h = RotatingFileHandler(p, maxBytes=20, backupCount=2, delay=True)
+h.namer = lambda n: n + ".x"
+def rot(a, b): print("rotate", os.path.basename(a), os.path.basename(b)); os.rename(a, b)
+h.rotator = rot; log.addHandler(h)
+for i in range(3): log.warning("again %d", i)
+h.close(); log.removeHandler(h); print(sorted(os.listdir(d)))
+for w in ("S", "m", "H", "D", "midnight", "W0", "W6"):
+    t = logging.handlers.TimedRotatingFileHandler(os.path.join(d, "t"), w, 2, utc=True)
+    print(w, t.interval, t.suffix, [t.computeRollover(x) - x for x in (0, 1000000, 1766750000)]); t.close()
+for w in ("W", "W8", "Q"):
+    try: logging.handlers.TimedRotatingFileHandler(os.path.join(d, "t"), w)
+    except ValueError as e: print(e)
+t = logging.handlers.TimedRotatingFileHandler(os.path.join(d, "u"), "D", backupCount=2, utc=True)
+for k in range(1, 6): open(os.path.join(d, "u.2020-01-0%d" % k), "w").close()
+print([os.path.basename(x) for x in t.getFilesToDelete()])
+t.rolloverAt = 1577836800 + 86400 * 9; log.addHandler(t); log.info("rolls"); t.close(); log.removeHandler(t)
+print([x for x in sorted(os.listdir(d)) if x[0] == "u"])
+out = logging.StreamHandler(sys.stdout); m = MemoryHandler(3, logging.ERROR, out); log.addHandler(m)
+log.info("one"); log.info("two"); print("--"); log.info("three"); log.info("four"); print("--"); log.error("five"); log.info("six"); print("--"); m.close(); log.removeHandler(m)
+a = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); a.bind(("127.0.0.1", 0)); a.settimeout(5)
+s = logging.handlers.SysLogHandler(("127.0.0.1", a.getsockname()[1]), facility="local3"); log.addHandler(s); s.ident = "me: "
+log.critical("bad é"); print(a.recv(100)); s.append_nul = False; log.debug("x"); print(a.recv(100)); s.close(); log.removeHandler(s)
+g = logging.handlers.DatagramHandler("127.0.0.1", a.getsockname()[1]); log.addHandler(g)
+try: 1 / 0
+except ZeroDivisionError: log.exception("got %s", "it")
+b = a.recv(9000); n = struct.unpack(">L", b[:4])[0]; r = logging.makeLogRecord(pickle.loads(b[4:])); print(n == len(b) - 4, r.name, r.levelname, r.msg, r.args, r.exc_info, r.exc_text.split("\n")[-1]); g.close(); log.removeHandler(g)
+l = socket.socket(); l.bind(("127.0.0.1", 0)); l.listen(2); l.settimeout(5)
+c = logging.handlers.SocketHandler("127.0.0.1", l.getsockname()[1]); log.addHandler(c); log.info("tcp"); q = l.accept()[0]
+b = q.recv(9000); print(pickle.loads(b[4:])["msg"]); c.close(); q.close(); log.removeHandler(c)
+w = logging.handlers.WatchedFileHandler(os.path.join(d, "w")); log.addHandler(w); log.info("1"); os.rename(os.path.join(d, "w"), os.path.join(d, "w1")); log.info("2"); w.close(); log.removeHandler(w)
+print(open(os.path.join(d, "w")).read(), open(os.path.join(d, "w1")).read())
+class R(logging.LogRecord):
+    def getMessage(self): return "<" + super().getMessage() + ">"
+logging.setLogRecordFactory(R); log.addHandler(out); log.info("f %d", 3); logging.setLogRecordFactory(logging.LogRecord)
+class L(logging.Logger):
+    def hi(self): self.warning("hi from " + self.name)
+logging.setLoggerClass(L); x = logging.getLogger("mine"); x.addHandler(out); x.hi(); print(logging.getLoggerClass() is L)

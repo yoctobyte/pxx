@@ -16,6 +16,7 @@ Differences from CPython:
 """
 import sys
 import time
+from typing import Any
 import os
 
 CRITICAL = 50
@@ -84,8 +85,9 @@ class LogRecord:
         self.created = now
         self.msecs = int((now - int(now)) * 1000) + 0.0
         self.relativeCreated = (now - _started) * 1000
-        self.thread = 0
-        self.threadName = "MainThread"
+        t = pythreading()
+        self.thread = os.getpid() if t is None else t.ident()
+        self.threadName = "MainThread" if t is None else t.name()
         self.processName = "MainProcess"
         self.process = os.getpid()
         self.taskName = None
@@ -99,6 +101,62 @@ class LogRecord:
         if self.args:
             msg = msg % self.args
         return msg
+
+
+_factory = None
+
+
+def setLogRecordFactory(factory):
+    global _factory
+    _factory = factory
+
+
+def getLogRecordFactory():
+    return LogRecord if _factory is None else _factory
+
+
+# where the call being made stands: per thread, in a program with threads
+_place = None
+_places = {}
+
+
+def _at(path: str, line: int, func: str, level: int, target: Any) -> Any:
+    """target, after noting the place of the call that follows."""
+    global _place
+    if target is None:
+        target = root
+        if not root.handlers:
+            basicConfig()
+    if isinstance(target, Logger):
+        lg: Logger = target
+        if level and lg._plain:
+            if lg._seen != _state:
+                lg._find_lowest()
+            if level < lg._lowest:
+                return _off
+        elif level and not lg.isEnabledFor(level):
+            return target
+    elif not isinstance(target, LoggerAdapter) or level and not target.isEnabledFor(level):
+        return target
+    t = pythreading()
+    if t is None:
+        _place = (path, line, func)
+    else:
+        _places[t.ident()] = (path, line, func)
+    return target
+
+
+def _taken():
+    global _place
+    t = pythreading()
+    if t is None:
+        p = _place
+        _place = None
+    else:
+        p = _places.pop(t.ident(), None)
+    if p is None:
+        return "(unknown file)", 0, "(unknown function)"
+    return p
 
 
 def makeLogRecord(d):
@@ -265,6 +323,8 @@ class Handler(Filterer):
         self._name = None
         self.level = _checkLevel(level)
         self.formatter = None
+        self.lock = None
+        self.createLock()
         _handlers.append(self)
 
     def get_name(self):
@@ -282,13 +342,19 @@ class Handler(Filterer):
         self._name = value
 
     def createLock(self):
-        pass
+        t = pythreading()
+        if t is not None:
+            self.lock = t.lock()
 
     def acquire(self):
-        pass
+        if self.lock is None:
+            self.createLock()
+        if self.lock is not None:
+            self.lock.acquire()
 
     def release(self):
-        pass
+        if self.lock is not None:
+            self.lock.release()
 
     def setLevel(self, level):
         self.level = _checkLevel(level)
@@ -306,8 +372,14 @@ class Handler(Filterer):
 
     def handle(self, record):
         r = self.filter(record)
+        if isinstance(r, LogRecord):
+            record = r
         if r:
-            self.emit(r)
+            self.acquire()
+            try:
+                self.emit(record)
+            finally:
+                self.release()
         return r
 
     def flush(self):
@@ -371,7 +443,7 @@ class FileHandler(StreamHandler):
             self.stream = self._open()
 
     def _open(self):
-        return open(self.baseFilename, self.mode)
+        return open(self.baseFilename, self.mode, encoding=self.encoding, errors=self.errors)
 
     def emit(self, record):
         if self.stream is None and not self._closed:
@@ -399,6 +471,43 @@ class NullHandler(Handler):
         pass
 
 
+_state: int = 0
+
+
+def _changed() -> None:
+    """A level somewhere is another one now."""
+    global _state
+    _state += 1
+
+
+class _Off:
+    """Takes the calls of a level that is off."""
+
+    def debug(self, *args, **kwargs):
+        pass
+
+    def info(self, *args, **kwargs):
+        pass
+
+    def warning(self, *args, **kwargs):
+        pass
+
+    def error(self, *args, **kwargs):
+        pass
+
+    def exception(self, *args, **kwargs):
+        pass
+
+    def critical(self, *args, **kwargs):
+        pass
+
+    def fatal(self, *args, **kwargs):
+        pass
+
+
+_off = _Off()
+
+
 class Logger(Filterer):
     def __init__(self, name, level=NOTSET):
         super().__init__()
@@ -409,9 +518,20 @@ class Logger(Filterer):
         self.handlers = []
         self.disabled = False
         self.manager = None
+        self._lowest: int = 0       # what gets through, as found in state _seen
+        self._seen: int = -1
+        # its debug() and so on are the ones below
+        self._plain: bool = type(self) is Logger or type(self) is RootLogger
 
     def setLevel(self, level):
         self.level = _checkLevel(level)
+        _changed()
+
+    def _find_lowest(self) -> None:
+        n: int = self.getEffectiveLevel()
+        off: int = manager.disable
+        self._lowest = off + 1 if off >= n else n
+        self._seen = _state
 
     def getEffectiveLevel(self):
         c = self
@@ -475,7 +595,8 @@ class Logger(Filterer):
             self.callHandlers(r)
 
     def makeRecord(self, name, level, fn, lno, msg, args, exc_info, func=None, extra=None, sinfo=None):
-        r = LogRecord(name, level, fn, lno, msg, args, exc_info, func, sinfo)
+        make: Any = getLogRecordFactory()
+        r = make(name, level, fn, lno, msg, args, exc_info, func, sinfo)
         if extra is not None:
             for k in extra:
                 if k in ("message", "asctime") or k in r.__dict__:
@@ -491,8 +612,8 @@ class Logger(Filterer):
                 exc_info = sys.exc_info()
             if exc_info[1] is None:
                 exc_info = None
-        self.handle(self.makeRecord(self.name, level, "(unknown file)", 0, msg, args, exc_info,
-                                    "(unknown function)", extra, None))
+        fn, line, func = _taken()
+        self.handle(self.makeRecord(self.name, level, fn, line, msg, args, exc_info, func, extra, None))
 
     def debug(self, msg, *args, exc_info=None, extra=None, stack_info=False, stacklevel=1):
         if self.isEnabledFor(DEBUG):
@@ -603,6 +724,7 @@ class LoggerAdapter:
 _handlers = []
 root = RootLogger(WARNING)
 manager = Manager()
+root.manager = manager
 lastResort = StreamHandler(None)
 lastResort.setLevel(WARNING)
 _handlers.remove(lastResort)
@@ -616,7 +738,7 @@ def getLogger(name=None):
     known = manager.loggerDict
     if name in known:
         return known[name]
-    lg = Logger(name)
+    lg = Logger(name) if _logger_class is None else _logger_class(name)
     lg.manager = manager
     known[name] = lg
     # the nearest one above it that exists; and it goes between the ones below
@@ -629,14 +751,29 @@ def getLogger(name=None):
             break
         i = name.rfind(".", 0, i)
     lg.parent = above
+    _changed()
     for other in known.values():
         if other.parent is above and other is not lg and other.name.startswith(name + "."):
             other.parent = lg
     return lg
 
 
+_logger_class = None
+
+
+def setLoggerClass(klass):
+    global _logger_class
+    if klass is not Logger and not issubclass(klass, Logger):
+        raise TypeError("logger not derived from logging.Logger: " + klass.__name__)
+    _logger_class = klass
+
+
 def getLoggerClass():
-    return Logger
+    return Logger if _logger_class is None else _logger_class
+
+
+def getHandlerNames():
+    return frozenset([h.name for h in _handlers if h.name])
 
 
 def getHandlerByName(name):
@@ -679,6 +816,7 @@ def basicConfig(*, filename=None, filemode="a", format=None, datefmt=None, style
 
 def disable(level=CRITICAL):
     manager.disable = _checkLevel(level)
+    _changed()
 
 
 def shutdown():

@@ -1,0 +1,18 @@
+import logging, queue, sys, threading
+from logging.handlers import QueueHandler, QueueListener
+q = queue.Queue(-1)
+root = logging.getLogger(); root.setLevel(10); root.addHandler(QueueHandler(q))
+out = logging.StreamHandler(sys.stdout); out.setFormatter(logging.Formatter("%(threadName)s %(levelname)s %(message)s"))
+ls = QueueListener(q, out, respect_handler_level=True); out.setLevel(20); ls.start()
+logging.info("a %d", 1); logging.debug("no"); logging.error("b")
+def work(): logging.warning("from a thread")
+t = threading.Thread(target=work, name="worker"); t.start(); t.join(); ls.stop()
+with QueueListener(q, out): logging.info("last")
+n = [0]
+class H(logging.Handler):
+    def emit(self, r): v = n[0]; logging.Formatter("%(message)s").format(r); n[0] = v + 1
+root.handlers[:] = [H()]
+ts = [threading.Thread(target=lambda: [logging.info("m") for _ in range(300)]) for _ in range(4)]
+for t in ts: t.start()
+for t in ts: t.join()
+print(n[0])

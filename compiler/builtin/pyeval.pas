@@ -2019,6 +2019,11 @@ begin
   { The qualified name is only for its error messages, and building it was a
     concatenation on EVERY dynamic call; without keywords the binder returns
     before reading it. }
+  sig := nil;
+  if ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) and (mi^.ParamKinds <> nil) then
+    sig := Pointer(NativeInt(PInt64(mi^.ParamKinds)[2 * (n + 1)]));
+  if (kwNames <> nil) or (args.count > n) or (args.count > PySigPosMax(sig)) then
+    if PySigBind(sig, args, kwNames, n) then kwNames := nil;
   if kwNames <> nil then
   begin
     if cls^.NamePtr <> nil then
@@ -2069,6 +2074,8 @@ begin
   if (nargs < n) and (pk <> nil) and ((mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0) then
   begin
     if pysig_fill_defaults(sig, args, n) then
+      nargs := args.count
+    else if (sig <> nil) and PySigBind(sig, args, nil, n) then   { its TypeError }
       nargs := args.count
     else if sig <> nil then
       PyRaiseMissing(PyMethQualName(cls, name, mi), mi, sig, n, nargs);
@@ -9350,10 +9357,13 @@ begin
     (a mutable default is shared there too). `canopy.at(x, z)` against
     `at(self, x, z, outside=None)` is the hot call this exists for. }
   ap[0] := @a0; ap[1] := @a1; ap[2] := @a2; ap[3] := @a3;
+  sig := nil;
+  if (mi^.Flags and RTTI_METH_FLAG_HASSIG) <> 0 then sig := Pointer(NativeInt(pk[2 * (n + 1)]));
+  if (nargs > 0) and (sig <> nil) then
+    if nargs > PySigPosMax(sig) then Exit;
   if nargs < n then
   begin
-    if (mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0 then Exit;
-    sig := Pointer(NativeInt(pk[2 * (n + 1)]));
+    if sig = nil then Exit;
     for i := nargs to n - 1 do
     begin
       ap[i] := pysig_default_slot(sig, i);
@@ -9478,11 +9488,60 @@ begin
   Result := True;
 end;
 
+function PyDynMethStaged(const recv: Variant; const name, kwspec: AnsiString; nargs: Integer;
+                         const a0, a1, a2, a3: Variant; var res: Variant): Boolean;
+{ The same for a method with *args, **kw or keyword parameters, and for a call
+  that passes keywords. }
+var obj: Pointer; cls: PClassRTTI; mi: PMethInfo; kn, kv: TPyList; n, i, p, np: Integer;
+begin
+  Result := False;
+  if PPyRec(@recv)^.VType <> 7 then Exit;
+  obj := Pointer(NativeInt(PPyRec(@recv)^.Payload));
+  if obj = nil then Exit;
+  cls := GetInstanceRTTI(obj);
+  if cls = nil then Exit;
+  mi := PyFindMethCI(cls, name);
+  if mi = nil then Exit;
+  if kwspec = '' then
+  begin
+    Result := PyMethCallStaged(obj, mi, nargs, a0, a1, a2, a3, nil, nil, res);
+    Exit;
+  end;
+  if (kwspec[1] = '>') or (nargs = 0) then Exit;
+  np := 0;                       { an empty field is a positional one }
+  while (np < Length(kwspec)) and (kwspec[np + 1] = '|') do Inc(np);
+  if np >= nargs then Exit;
+  kn := TPyList.Create;
+  kv := TPyList.Create;
+  try
+    p := np + 1;
+    for n := np to nargs - 1 do
+    begin
+      i := p;
+      while (i <= Length(kwspec)) and (kwspec[i] <> '|') do Inc(i);
+      if i = p then Exit;        { a positional one behind a keyword: *more }
+      kn.append(Copy(kwspec, p, i - p));
+      case n of
+        0: kv.append(a0);
+        1: kv.append(a1);
+        2: kv.append(a2);
+        3: kv.append(a3);
+      end;
+      p := i + 1;
+    end;
+    Result := PyMethCallStaged(obj, mi, np, a0, a1, a2, a3, kn, kv, res);
+  finally
+    kn.Free;
+    kv.Free;
+  end;
+end;
+
 function PyDynMethN(const recv: Variant; const name, kwspec: AnsiString;
                     nargs: Integer; const a0, a1, a2, a3: Variant): Variant;
 var args: TPyList;
 begin
   if (kwspec = '') and PyDynMethFast(recv, name, nargs, a0, a1, a2, a3, Result) then Exit;
+  if PyDynMethStaged(recv, name, kwspec, nargs, a0, a1, a2, a3, Result) then Exit;
   args := TPyList.Create;
   if nargs > 0 then args.append(a0);
   if nargs > 1 then args.append(a1);

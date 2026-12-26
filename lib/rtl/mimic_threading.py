@@ -497,3 +497,22 @@ class local(_pxxthread.LocalBase):
             raise AttributeError("'" + type(self).__name__ + "' object has no attribute '" + name +
                                  "'")
         del values[name]
+
+
+class _ForLogging:
+    def name(self) -> str:
+        return str(current_thread().name)
+
+    def ident(self) -> int:
+        return get_ident()
+
+    def lock(self) -> Any:
+        return _pxxthread.RLock()
+
+    def start(self, work: Any) -> Any:
+        t = Thread(target=work, daemon=True)
+        t.start()
+        return t
+
+
+pythreading_set(_ForLogging())

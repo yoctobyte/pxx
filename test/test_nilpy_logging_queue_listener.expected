@@ -1,0 +1,5 @@
+MainThread INFO a 1
+MainThread ERROR b
+worker WARNING from a thread
+MainThread INFO last
+1200

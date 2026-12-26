@@ -1,0 +1,23 @@
+test_nilpy_log_places.npy:5 test_nilpy_log_places <module> INFO one
+test_nilpy_log_places.npy:6 test_nilpy_log_places <module> WARNING two 2
+test_nilpy_log_places.npy:8 test_nilpy_log_places f DEBUG in f 1
+test_nilpy_log_places.npy:10 test_nilpy_log_places f ERROR err division by zero
+test_nilpy_log_places.npy:11 test_nilpy_log_places f INFO several lines
+test_nilpy_log_places.npy:17 test_nilpy_log_places m CRITICAL m
+test_nilpy_log_places.npy:17 test_nilpy_log_places m Level 35 own level
+test_nilpy_log_places.npy:18 test_nilpy_log_places m INFO direct
+test_nilpy_log_places.npy:18 test_nilpy_log_places m INFO direct 2
+test_nilpy_log_places.npy:21 test_nilpy_log_places <module> INFO adapter
+mine 5 t
+1
+log_place_mod.py:4 log_place_mod go WARNING from the module
+test_nilpy_log_places.npy:28 test_nilpy_log_places <module> INFO item 0
+test_nilpy_log_places.npy:28 test_nilpy_log_places <module> INFO item 1
+0.0 [None, None]
+test_nilpy_log_places.npy:29 test_nilpy_log_places <module> WARNING yes
+test_nilpy_log_places.npy:31 test_nilpy_log_places inner ERROR nested
+test_nilpy_log_places.npy:34 test_nilpy_log_places <module> INFO on again
+test_nilpy_log_places.npy:34 test_nilpy_log_places <module> WARNING w
+test_nilpy_log_places.npy:34 test_nilpy_log_places <module> INFO i
+test_nilpy_log_places.npy:35 test_nilpy_log_places <module> INFO child on
+test_nilpy_log_places.npy:35 test_nilpy_log_places <module> ERROR e
