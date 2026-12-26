@@ -143,9 +143,10 @@ qemu (tools/nodisx/linux/boot-test.sh: virtio ext4 root, a static pxx init
 that prints and powers off): PASS. 4 jobs (an earlier run that got to the
 decompressor link): 57:54, 1.40 GB, 318% CPU. 1 job (job
 20261226-140128-f3b4, from scratch, same config): 2:54:11 wall, 1.41 GB
-peak RSS; vmlinuz 14.7 MB again. Peak memory does not grow with jobs, so a
-1.5 GB machine builds it at any -j. ONSITE_RESUME=1 makes on in the tree
-of an earlier run.
+peak RSS; vmlinuz 14.7 MB again. The peak RSS is GNU time's: the largest
+single process (the vmlinux link), not the sum, so at N jobs the machine
+also needs room for N compiles beside it. ONSITE_RESUME=1 makes on in the
+tree of an earlier run.
 
 Left:
 
