@@ -1,0 +1,1 @@
+cxx_strong_enums cxx_rtti cxx_exceptions __cxx_variadic_templates__ cxx_variable_templates no-c_atomic no-address_sanitizer no-nonsense cxx_lambdas gnu_asm_goto_with_outputs cxx_strong_enums 

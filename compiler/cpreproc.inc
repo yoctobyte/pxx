@@ -483,6 +483,9 @@ begin
      CPRangeIsLiteral(src, a, b, '__has_c_attribute') or
      CPRangeIsLiteral(src, a, b, '__has_builtin') then
     Result := True
+  else if CSourceIsCxx and (CPRangeIsLiteral(src, a, b, '__has_feature') or
+     CPRangeIsLiteral(src, a, b, '__has_extension')) then
+    Result := True
   { the dynamic predefines (CPExpandRange makes them at each use, they have
     no table entry) are defined to #ifdef as to gcc; NetBSD's cdefs.h picks
     its __CTASSERT by `#ifdef __COUNTER__`. }
@@ -1801,6 +1804,58 @@ begin
     Result := 1;
 end;
 
+{ g++'s `__has_feature(name)` / `__has_extension(name)` (gcc 14), C++ only:
+  the names g++ 15 answers 1 for in C++17 (strict and GNU alike), cxx_rtti
+  and cxx_exceptions as -frtti / -fexceptions are; __has_extension adds the
+  asm goto ones. `__name__` is name. Undefined, `#ifdef __has_feature` was
+  false and fmt's FMT_HAS_FEATURE (cxx_strong_enums) 0: format-test lost
+  its strong_enum test (155 tests, g++ 156). C keeps neither. }
+const CP_HAS_FEATURE_CXX =
+  ' attribute_deprecated_with_message attribute_unavailable_with_message ' +
+  'cxx_access_control_sfinae cxx_aggregate_nsdmi cxx_alias_templates ' +
+  'cxx_alignas cxx_alignof cxx_attributes cxx_auto_type ' +
+  'cxx_binary_literals cxx_constexpr cxx_contextual_conversions ' +
+  'cxx_decltype cxx_decltype_auto cxx_decltype_incomplete_return_types ' +
+  'cxx_default_function_template_args cxx_defaulted_functions ' +
+  'cxx_delegating_constructors cxx_deleted_functions ' +
+  'cxx_explicit_conversions cxx_generalized_initializers ' +
+  'cxx_generic_lambdas cxx_implicit_moves cxx_inheriting_constructors ' +
+  'cxx_init_captures cxx_inline_namespaces cxx_lambdas ' +
+  'cxx_local_type_template_args cxx_noexcept cxx_nonstatic_member_init ' +
+  'cxx_nullptr cxx_override_control cxx_range_for cxx_raw_string_literals ' +
+  'cxx_reference_qualified_functions cxx_relaxed_constexpr ' +
+  'cxx_return_type_deduction cxx_rvalue_references cxx_static_assert ' +
+  'cxx_strong_enums cxx_thread_local cxx_trailing_return ' +
+  'cxx_unicode_literals cxx_unrestricted_unions cxx_user_literals ' +
+  'cxx_variable_templates cxx_variadic_templates enumerator_attributes ';
+
+function CPExprHasFeature(ext: Boolean): Int64;
+var depth: Integer; name: AnsiString;
+begin
+  Result := 0;
+  CPSkipExprSpace;
+  if (CPExprPos > CPExprEnd) or (CPExprText[CPExprPos] <> '(') then Exit;
+  Inc(CPExprPos);
+  depth := 1;
+  name := '';
+  while (CPExprPos <= CPExprEnd) and (depth > 0) do
+  begin
+    if CPExprText[CPExprPos] = '(' then Inc(depth)
+    else if CPExprText[CPExprPos] = ')' then Dec(depth)
+    else if CPExprText[CPExprPos] in ['a'..'z', 'A'..'Z', '0'..'9', '_'] then
+      AppendChar(name, CPExprText[CPExprPos]);
+    Inc(CPExprPos);
+  end;
+  if (Length(name) > 4) and (Copy(name, 1, 2) = '__') and (Copy(name, Length(name) - 1, 2) = '__') then
+    name := Copy(name, 3, Length(name) - 4);
+  if name = '' then Exit;
+  if Pos(' ' + name + ' ', CP_HAS_FEATURE_CXX) > 0 then Result := 1
+  else if (name = 'cxx_rtti') and not CxxNoRTTI then Result := 1
+  else if (name = 'cxx_exceptions') and not CxxNoExceptions then Result := 1
+  else if ext and ((name = 'gnu_asm_goto_with_outputs') or (name = 'gnu_asm_goto_with_outputs_full')) then
+    Result := 1;
+end;
+
 { C23 `__has_c_attribute(name)` / `(ns::name)` (6.10.1): what CLexSkipStdAttr
   will accept -- the standard attributes answer 202311 (gcc 15's value: the
   standard's, the year C23 was published, for each of them),
@@ -1989,6 +2044,10 @@ begin
       Result := CPExprHasCAttribute
     else if CPRangeIsLiteral(CPExprText, a, b, '__has_builtin') then
       Result := CPExprHasBuiltin
+    else if CSourceIsCxx and CPRangeIsLiteral(CPExprText, a, b, '__has_feature') then
+      Result := CPExprHasFeature(False)
+    else if CSourceIsCxx and CPRangeIsLiteral(CPExprText, a, b, '__has_extension') then
+      Result := CPExprHasFeature(True)
     { C23 6.10.1p11: in #if, `true` is 1 and `false` 0 (they are keywords,
       not the undefined identifiers that would read as 0). feature-c-std-c23 }
     else if CStdC23 and CPRangeIsLiteral(CPExprText, a, b, 'true') then
