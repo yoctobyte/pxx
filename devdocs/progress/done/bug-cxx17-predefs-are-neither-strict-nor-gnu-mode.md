@@ -3,7 +3,7 @@ slug: bug-cxx17-predefs-are-neither-strict-nor-gnu-mode
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-26
 owner: unassigned
 summary: "pxx's C++ predefines have neither __STRICT_ANSI__ (g++ -std=c++17) nor __GLIBCXX_TYPE_INT_N_0 (g++ -std=gnu++17): __int128 falls between libstdc++'s two branches"
@@ -36,3 +36,13 @@ itself with its default gnu++17. A proper fix reads -std=c++NN vs
 the easy one (always strict, like the row's oracle) changes every C++
 compile, so it needs a row and the llvm canaries. Found by claude-cxx,
 2026-12-26.
+
+## Done (claude-cxx, 2026-12-26): 75a893cbfc
+
+-std=c++NN sets __STRICT_ANSI__, -std=gnu++NN predefines
+__GLIBCXX_TYPE_INT_N_0 / __GLIBCXX_BITSIZE_INT_N_0; both give g++'s 127
+for __numeric_traits_integer<__int128>::__digits and no warning. Without
+-std the predefines are as before (neither mode), except that C++ mode no
+longer defines __STDC_VERSION__ (g++ defines none). The corpus runners
+(genrun.py and friends) still drop -std: pass it through to get the
+mode the build asked for.
