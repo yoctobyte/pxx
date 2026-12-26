@@ -1504,10 +1504,7 @@ begin
           `unresolved forward: TInner.GetIt` at link time.
           bug-p-a-nested-class-method-called-from-inside-its-generic-outer-is-unresolved }
         nestCi := -1;
-        if (tkQUnit < 0) and (ParsingClassBodyCi >= 0) then
-          nestCi := FindNestedType(ParsingClassBodyCi, lo);
-        if (nestCi < 0) and (tkQUnit < 0) and (MethImplOwnerCi >= 0) then
-          nestCi := FindNestedType(MethImplOwnerCi, lo);
+        if tkQUnit < 0 then nestCi := NestedTypeInScope(lo);
         if nestCi >= 0 then
         begin
           LastTypeRecId := REC_UCLASS_BASE + nestCi;
@@ -4169,7 +4166,20 @@ begin
        ((BuiltinScalarTypeKind(CurTok.SVal) <> tyUnknown) or (FindTypeAlias(CurTok.SVal) >= 0)) then
     begin
       btk := ParseTypeKind;
-      if not (OrdinalTypeBound(btk, False, blo) and OrdinalTypeBound(btk, True, bhi)) then
+      { `TK = TColor`: another name of an enumeration
+        bug-p-an-alias-of-an-enumeration-cannot-index-an-array }
+      if (LastTypeSemId >= 0) and (LastTypeSemId < EnumTypeCount) and TypeIsMachineInt(btk) then
+      begin
+        LastArrIdxTk := Ord(tyInteger); LastArrIdxEnumId := LastTypeSemId;
+        if LastTypeIsSub then begin lo := LastTypeSubLo; hi := LastTypeSubHi; end
+        else EnumTypeOrdRange(LastArrIdxEnumId, lo, hi);
+        Exit;
+      end;
+      if LastTypeIsSub then
+      begin
+        blo := LastTypeSubLo; bhi := LastTypeSubHi;
+      end
+      else if not (OrdinalTypeBound(btk, False, blo) and OrdinalTypeBound(btk, True, bhi)) then
         Error('an array index type must be an ordinal type');
       if (bhi < blo) or (bhi > 65535) or (blo < -32768) then
         Error('array index type too large (use an explicit small range)');
@@ -12912,6 +12922,7 @@ begin
   { …and the scope the header was WRITTEN in, which the re-parse cannot recover
     from the tokens. See PendNestRtnParent. }
   PendNestRtnParent[PendNestRtnCount] := CurProc;
+  PendNestRtnCi[PendNestRtnCount] := MethImplOwnerCi;
   PendNestRtnSrcId[PendNestRtnCount] := PasSrcIdOfTok(nestedStart);
   PendNestRtnDbgFile[PendNestRtnCount] := DbgFileOfTok(nestedStart);
   Inc(PendNestRtnCount);
@@ -13007,6 +13018,7 @@ begin
     DeclItemStart[DeclItemCount] := rtnStart;
     DeclItemEnd[DeclItemCount]   := rtnEnd;
     DeclItemOwnerProc[DeclItemCount] := PendNestRtnParent[r];
+    DeclItemOwnerCi[DeclItemCount] := PendNestRtnCi[r];
     DeclItemProc[DeclItemCount] := -1;
     Inc(DeclItemCount);
     { the routine's own file, not whichever file was lexed last (see

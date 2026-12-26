@@ -7305,6 +7305,7 @@ begin
   if PendNestRtnCount >= MAX_LIFTS then Error('parallel for: too many synthesized routines in one body');
   PendNestRtnStart[PendNestRtnCount] := PendNestCount;
   PendNestRtnParent[PendNestRtnCount] := CurProc;   { restored above to the enclosing routine }
+  PendNestRtnCi[PendNestRtnCount] := MethImplOwnerCi;
   PendNestRtnSrcId[PendNestRtnCount] := PasSrcIdOfTok(TokPos - 1);
   PendNestRtnDbgFile[PendNestRtnCount] := DbgFileOfTok(TokPos - 1);
   Inc(PendNestRtnCount);

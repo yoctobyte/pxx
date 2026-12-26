@@ -1816,6 +1816,9 @@ begin
 
   { Check for ClassName.MethodName pattern }
   savedMIO := MethImplOwnerCi;
+  { a routine lifted out of a method still names the types of its class
+    bug-p-a-nested-routine-of-a-method-binds-another-classs-nested-type }
+  if (LiftedScopeProc >= 0) and (MethImplOwnerCi < 0) then MethImplOwnerCi := LiftedScopeCi;
   methOwnerCi := -1;
   methOwnerRec := REC_NONE;
   methSNOff := 0; methSNLen := 0;
@@ -1928,9 +1931,9 @@ begin
           constructing it all worked. Loops, because nesting does; mirrors the
           `TOuter.TInner.Create` walk on the expression path.
           bug-p-a-nested-class-method-implementation-takes-only-one-qualifier }
-        while (CurTok.Kind = tkDot) and (FindNestedType(methOwnerCi, methName) >= 0) do
+        while (CurTok.Kind = tkDot) and (FindNestedClassLikeCi(methOwnerCi, methName) >= 0) do
         begin
-          methOwnerCi := FindNestedType(methOwnerCi, methName);
+          methOwnerCi := FindNestedClassLikeCi(methOwnerCi, methName);
           methOwnerRec := REC_UCLASS_BASE + methOwnerCi;
           { The proc name is the ROW's registered name, not the source path we
             just walked. AddClassLikeType registers a nested type bare or
@@ -4414,8 +4417,7 @@ begin
     end;
     if methOwnerCi >= 0 then
     begin
-      tmplDeclUnit := SpecTemplateDeclUnit(
-                        GetTokenStrFromRaw(UClsNOff[methOwnerCi], UClsNLen[methOwnerCi]));
+      tmplDeclUnit := SpecClassDeclUnit(methOwnerCi);
       if tmplDeclUnit >= 0 then
       begin
         { Becoming the declaring unit is only half of the scope. The other half
@@ -9775,6 +9777,7 @@ begin
   begin
     if LazyPark(uname, ii) then begin Inc(ii); Continue; end;
     TokPos := DeclItemStart[ii];
+    LiftedScopeCi := DeclItemOwnerCi[ii];
     LiftedScopeProc := DeclItemOwnerProc[ii];   { see the twin loop in ParseProgram }
     Next;
     ParseSubroutine;
@@ -10014,6 +10017,7 @@ begin
     while ii < DeclItemCount do
     begin
       TokPos := DeclItemStart[ii];
+      LiftedScopeCi := DeclItemOwnerCi[ii];
       LiftedScopeProc := DeclItemOwnerProc[ii];
       Next;
       ParseSubroutine;

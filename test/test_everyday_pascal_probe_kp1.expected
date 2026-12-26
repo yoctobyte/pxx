@@ -1,0 +1,8 @@
+EArgumentException: no x
+TBox(three) 0.50
+TBox(two) 6.00
+TCircle(one) 12.00
+18.500 2 one three
+0 one
+1 three
+one 1

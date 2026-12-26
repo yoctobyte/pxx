@@ -131,6 +131,7 @@ function ProcValueCalled(node: Integer): Integer; forward;   { pasparser_call.in
 function ParamWantsProcValue(pi, slot: Integer): Boolean; forward;
 function ClassMethodCallOn(recv, ci, mmi: Integer): Integer; forward;
 function CallResultSuffixed(node, pi: Integer): Integer; forward;   { pasparser_lval.inc }
+function NestBodyBeginAt(hdrEnd: Integer): Integer; forward;
 procedure ResolveDerefShape(node: Integer; var tk: TTypeKind; var recName: Integer;
                             var remDepth, ptrBaseTk, ptrBaseRec: Integer); forward;
 function SelfMemberTakesName(const nm: AnsiString; qUnit: Integer): Boolean; forward;

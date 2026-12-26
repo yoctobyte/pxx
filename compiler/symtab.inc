@@ -391,6 +391,17 @@ begin
   end;
 end;
 
+{ `owner` is a class `scope` is nested in, or an ancestor of one }
+function AliasOwnsThroughOuter(owner, scope: Integer): Boolean;
+begin
+  Result := False;
+  while (scope >= 0) and not Result do
+  begin
+    Result := AliasOwnsThroughInherit(owner, scope);
+    scope := UClsEnclosingCi[scope];
+  end;
+end;
+
 function ClassOwnerVisibleHere(ownerCi: Integer): Boolean;
 { May a declaration owned by CLASS `ownerCi` be seen from here? -1 is unit level
   and always visible. The four arms are AliasVisibleHere's own; they live here so
@@ -400,6 +411,9 @@ function ClassOwnerVisibleHere(ownerCi: Integer): Boolean;
 begin
   ClassOwnerVisibleHere := (ownerCi < 0) or
                            AliasOwnsThrough(ownerCi, ParsingClassBodyCi) or
+                           { the body of a method of a nested class
+                             bug-p-a-nested-classs-methods-do-not-see-the-outer-classs-types }
+                           AliasOwnsThroughOuter(ownerCi, MethImplOwnerCi) or
                            AliasOwnsThroughInherit(ownerCi, ParsingClassBodyCi) or
                            AliasOwnsThroughInherit(ownerCi, MethImplOwnerCi) or
                            AliasOwnsThroughInherit(ownerCi, QualTypeOwnerCi);
@@ -2158,6 +2172,8 @@ begin
   UClsIdxDirty := True;
 end;
 
+function NestedTypeInScope(const nm: AnsiString): Integer; forward;   { pasparser_class.inc }
+
 function FindUClassImpl(const name: AnsiString; useIdx: Boolean): Integer;
 { useIdx=False is the ORIGINAL full-scan form, kept as the crosscheck oracle
   under -dPXX_UCLSIDX_CROSSCHECK. Selection and ranking are IDENTICAL in both
@@ -2232,9 +2248,9 @@ begin
     bug-pascal-duplicate-class-name-silently-shadows. }
   { a class declared in the body of the class whose method this is, first: two
     classes of a unit may each have an XX }
-  if (MethImplOwnerCi >= 0) and (NestedTypeCount > 0) then
+  if ((MethImplOwnerCi >= 0) or (ParsingClassBodyCi >= 0)) and (NestedTypeCount > 0) then
   begin
-    Result := FindNestedType(MethImplOwnerCi, name);
+    Result := NestedTypeInScope(name);
     if Result >= 0 then Exit;
   end;
   if CurrentUnitIdx >= 0 then
@@ -2424,6 +2440,13 @@ begin
   UClsAliasCi[UClsAliasCount]   := ci;
   UClsAliasUnitIdx[UClsAliasCount] := CurrentUnitIdx;
   UClsAliasOwnerCi[UClsAliasCount] := ParsingClassBodyCi;   { -1 at unit level }
+  { `TNode = TTree$string$TNode`, written into a specialized class for a type
+    lifted out of it (EmitHoistedDecls): that type still belongs in here }
+  if (ParsingClassBodyCi >= 0) and (UClsEnclosingCi[ci] < 0) and (ci <> ParsingClassBodyCi) and
+     CaseEqual(GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]),
+               GetTokenStrFromRaw(UClsNOff[ParsingClassBodyCi], UClsNLen[ParsingClassBodyCi]) + '$' +
+               GetTokenStrFromRaw(noff, nlen)) then
+    UClsEnclosingCi[ci] := ParsingClassBodyCi;
   UClsAliasOwnerProc[UClsAliasCount] := NoteLocalType(GetTokenStrFromRaw(noff, nlen));
   Inc(UClsAliasCount);
 end;

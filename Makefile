@@ -21890,6 +21890,58 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_string_field_behind_two_pointer_indexes26 | diff test/test_a_string_field_behind_two_pointer_indexes.expected -
 	./$(COMPILER) test/test_a_method_overload_on_tobject_takes_objects.pas $(TESTTMP)/test_a_method_overload_on_tobject_takes_objects26 > /dev/null
 	$(TESTTMP)/test_a_method_overload_on_tobject_takes_objects26 | diff test/test_a_method_overload_on_tobject_takes_objects.expected -
+	./$(COMPILER) test/test_a_nested_list_type_in_two_specializations.pas $(TESTTMP)/test_a_nested_list_type_in_two_specializations26 > /dev/null
+	$(TESTTMP)/test_a_nested_list_type_in_two_specializations26 | diff test/test_a_nested_list_type_in_two_specializations.expected -
+	./$(COMPILER) test/test_a_nested_list_type_in_two_specializations_other_shapes.pas $(TESTTMP)/test_a_nested_list_type_in_two_specializations_other_shapes26 > /dev/null
+	$(TESTTMP)/test_a_nested_list_type_in_two_specializations_other_shapes26 | diff test/test_a_nested_list_type_in_two_specializations_other_shapes.expected -
+	./$(COMPILER) test/test_nested_routines_in_generic_methods.pas $(TESTTMP)/test_nested_routines_in_generic_methods26 > /dev/null
+	$(TESTTMP)/test_nested_routines_in_generic_methods26 | diff test/test_nested_routines_in_generic_methods.expected -
+	./$(COMPILER) test/test_nested_routines_in_generic_methods_with_captures.pas $(TESTTMP)/test_nested_routines_in_generic_methods_with_captures26 > /dev/null
+	$(TESTTMP)/test_nested_routines_in_generic_methods_with_captures26 | diff test/test_nested_routines_in_generic_methods_with_captures.expected -
+	./$(COMPILER) test/test_a_nested_class_as_a_generic_argument_in_a_generic.pas $(TESTTMP)/test_a_nested_class_as_a_generic_argument_in_a_generic26 > /dev/null
+	$(TESTTMP)/test_a_nested_class_as_a_generic_argument_in_a_generic26 | diff test/test_a_nested_class_as_a_generic_argument_in_a_generic.expected -
+	./$(COMPILER) test/test_lists_of_a_nested_type_in_two_classes.pas $(TESTTMP)/test_lists_of_a_nested_type_in_two_classes26 > /dev/null
+	$(TESTTMP)/test_lists_of_a_nested_type_in_two_classes26 | diff test/test_lists_of_a_nested_type_in_two_classes.expected -
+	./$(COMPILER) test/test_a_generic_class_with_a_generic_function_field.pas $(TESTTMP)/test_a_generic_class_with_a_generic_function_field26 > /dev/null
+	$(TESTTMP)/test_a_generic_class_with_a_generic_function_field26 | diff test/test_a_generic_class_with_a_generic_function_field.expected -
+	./$(COMPILER) test/test_methods_of_nested_classes_see_outer_types.pas $(TESTTMP)/test_methods_of_nested_classes_see_outer_types26 > /dev/null
+	$(TESTTMP)/test_methods_of_nested_classes_see_outer_types26 | diff test/test_methods_of_nested_classes_see_outer_types.expected -
+	./$(COMPILER) test/test_a_nested_record_with_a_field_of_the_type_parameter.pas $(TESTTMP)/test_a_nested_record_with_a_field_of_the_type_parameter26 > /dev/null
+	$(TESTTMP)/test_a_nested_record_with_a_field_of_the_type_parameter26 | diff test/test_a_nested_record_with_a_field_of_the_type_parameter.expected -
+	./$(COMPILER) test/test_a_qualified_array_type_leaves_no_scope.pas $(TESTTMP)/test_a_qualified_array_type_leaves_no_scope26 > /dev/null
+	$(TESTTMP)/test_a_qualified_array_type_leaves_no_scope26 | diff test/test_a_qualified_array_type_leaves_no_scope.expected -
+	./$(COMPILER) test/test_a_nested_routine_uses_the_nested_type_of_its_own_generic.pas $(TESTTMP)/test_a_nested_routine_uses_the_nested_type_of_its_own_generic26 > /dev/null
+	$(TESTTMP)/test_a_nested_routine_uses_the_nested_type_of_its_own_generic26 | diff test/test_a_nested_routine_uses_the_nested_type_of_its_own_generic.expected -
+	./$(COMPILER) test/test_a_nested_routine_uses_the_nested_type_of_its_own_class.pas $(TESTTMP)/test_a_nested_routine_uses_the_nested_type_of_its_own_class26 > /dev/null
+	$(TESTTMP)/test_a_nested_routine_uses_the_nested_type_of_its_own_class26 | diff test/test_a_nested_routine_uses_the_nested_type_of_its_own_class.expected -
+	./$(COMPILER) test/test_a_generic_method_with_locals_of_a_nested_type.pas $(TESTTMP)/test_a_generic_method_with_locals_of_a_nested_type26 > /dev/null
+	$(TESTTMP)/test_a_generic_method_with_locals_of_a_nested_type26 | diff test/test_a_generic_method_with_locals_of_a_nested_type.expected -
+	./$(COMPILER) test/test_a_nested_class_with_a_list_of_itself.pas $(TESTTMP)/test_a_nested_class_with_a_list_of_itself26 > /dev/null
+	$(TESTTMP)/test_a_nested_class_with_a_list_of_itself26 | diff test/test_a_nested_class_with_a_list_of_itself.expected -
+	./$(COMPILER) test/test_a_generic_tree_whose_nodes_hold_lists_of_nodes.pas $(TESTTMP)/test_a_generic_tree_whose_nodes_hold_lists_of_nodes26 > /dev/null
+	$(TESTTMP)/test_a_generic_tree_whose_nodes_hold_lists_of_nodes26 | diff test/test_a_generic_tree_whose_nodes_hold_lists_of_nodes.expected -
+	./$(COMPILER) test/test_two_classes_with_nested_nodes_that_hold_lists_of_nodes.pas $(TESTTMP)/test_two_classes_with_nested_nodes_that_hold_lists_of_nodes26 > /dev/null
+	$(TESTTMP)/test_two_classes_with_nested_nodes_that_hold_lists_of_nodes26 | diff test/test_two_classes_with_nested_nodes_that_hold_lists_of_nodes.expected -
+	./$(COMPILER) test/test_two_classes_with_pointers_to_their_nested_classes.pas $(TESTTMP)/test_two_classes_with_pointers_to_their_nested_classes26 > /dev/null
+	$(TESTTMP)/test_two_classes_with_pointers_to_their_nested_classes26 | diff test/test_two_classes_with_pointers_to_their_nested_classes.expected -
+	./$(COMPILER) test/test_a_nested_enumeration_in_two_specializations.pas $(TESTTMP)/test_a_nested_enumeration_in_two_specializations26 > /dev/null
+	$(TESTTMP)/test_a_nested_enumeration_in_two_specializations26 | diff test/test_a_nested_enumeration_in_two_specializations.expected -
+	./$(COMPILER) test/test_inherited_with_an_argument_of_a_nested_class.pas $(TESTTMP)/test_inherited_with_an_argument_of_a_nested_class26 > /dev/null
+	$(TESTTMP)/test_inherited_with_an_argument_of_a_nested_class26 | diff test/test_inherited_with_an_argument_of_a_nested_class.expected -
+	./$(COMPILER) test/test_nested_enumerations_sets_and_tables_in_a_generic.pas $(TESTTMP)/test_nested_enumerations_sets_and_tables_in_a_generic26 > /dev/null
+	$(TESTTMP)/test_nested_enumerations_sets_and_tables_in_a_generic26 | diff test/test_nested_enumerations_sets_and_tables_in_a_generic.expected -
+	./$(COMPILER) test/test_aliases_and_subranges_index_arrays.pas $(TESTTMP)/test_aliases_and_subranges_index_arrays26 > /dev/null
+	$(TESTTMP)/test_aliases_and_subranges_index_arrays26 | diff test/test_aliases_and_subranges_index_arrays.expected -
+	./$(COMPILER) test/test_an_array_constant_of_a_class_indexed_by_its_nested_enum.pas $(TESTTMP)/test_an_array_constant_of_a_class_indexed_by_its_nested_enum26 > /dev/null
+	$(TESTTMP)/test_an_array_constant_of_a_class_indexed_by_its_nested_enum26 | diff test/test_an_array_constant_of_a_class_indexed_by_its_nested_enum.expected -
+	./$(COMPILER) test/test_a_tokenizer_with_a_nested_enumeration_in_a_generic.pas $(TESTTMP)/test_a_tokenizer_with_a_nested_enumeration_in_a_generic26 > /dev/null
+	$(TESTTMP)/test_a_tokenizer_with_a_nested_enumeration_in_a_generic26 | diff test/test_a_tokenizer_with_a_nested_enumeration_in_a_generic.expected -
+	./$(COMPILER) test/test_everyday_pascal_probe_kp1.pas $(TESTTMP)/test_everyday_pascal_probe_kp126 > /dev/null
+	$(TESTTMP)/test_everyday_pascal_probe_kp126 | diff test/test_everyday_pascal_probe_kp1.expected -
+	./$(COMPILER) test/test_everyday_pascal_probe_kp2.pas $(TESTTMP)/test_everyday_pascal_probe_kp226 > /dev/null
+	$(TESTTMP)/test_everyday_pascal_probe_kp226 | diff test/test_everyday_pascal_probe_kp2.expected -
+	./$(COMPILER) test/test_everyday_pascal_probe_kp4.pas $(TESTTMP)/test_everyday_pascal_probe_kp426 > /dev/null
+	$(TESTTMP)/test_everyday_pascal_probe_kp426 | diff test/test_everyday_pascal_probe_kp4.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

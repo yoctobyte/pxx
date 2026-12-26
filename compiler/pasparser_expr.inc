@@ -3836,46 +3836,6 @@ begin
         LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
         Exit;
       end;
-      { `TEnum.member` — scoped-enum member access (also legal on unscoped
-        enums, FPC parity; bug-pascal-scopedenums-ignored). Folds to the
-        member's ordinal. Guarded on the name not being a real symbol so a
-        record var shadowing an enum type name keeps the field path. }
-      if (qUnit < 0) and (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
-         (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind in [tkIdent, tkTrue, tkFalse]) and
-         (FindSym(name) < 0) then
-      begin
-        seEtid := FindEnumType(name);
-        { …and through a named SUBRANGE OF AN ENUM: `TRange1 = first..second`
-          then `TRange1.second`. The members belong to the BASE enum, so the
-          subrange name has to resolve to that enum's id -- AliasSemId carries
-          it (stored +1, 0 = none) and is written by the same RegisterGeneralAlias
-          that retains AliasSubLo/Hi, so a subrange of an enum has both.
-          Resolve-then-fall-through, deliberately NOT a second member-lookup arm:
-          the ordinal, the node shape and the diagnostic all stay in the one
-          place, which is what keeps `TEnum.m` and `TSubOfEnum.m` from drifting
-          (the same shape Low/High uses one file over). No range check against
-          AliasSubLo/Hi: an out-of-range member is a program that is already
-          wrong, and CLAUDE.md's "ask what the source MEANT" says fpc's answer
-          there is not a specification -- so no row asserts it. tenum3 }
-        if seEtid < 0 then
-        begin
-          seAi := FindTypeAlias(name);
-          if (seAi >= 0) and AliasIsSub[seAi] and (AliasSemId[seAi] <> 0) then
-            seEtid := AliasSemId[seAi] - 1;
-        end;
-        if (seEtid >= 0) and
-           FindEnumMemberOrd(seEtid, GetTokenStr(TokPos+1), seOrd) then
-        begin
-          Next; Next; Next;   { TEnum, '.', member }
-          node := AllocNode(AN_INT_LIT);
-          ASTIVal[node] := seOrd;
-          ASTTk[node] := Ord(tyInteger);
-          ASTSemId[node] := seEtid;   { as the bare member has: overloads and Write ask }
-          CurASTNode := node;
-          LastExprTk := tyInteger;
-          Exit;
-        end;
-      end;
       { `TOwner.TNested(expr)` — a TYPECAST through a class/record qualifier.
         THE FIFTH ABSENT COPY of EatQualifiedTypePrefix, which is exactly what
         that function's own header predicts: it lists ParseTypeKindInner, SizeOf,
@@ -3920,11 +3880,55 @@ begin
         if (qcHops = 0) and
            ClassDeclaresTypeNamed(NestedOwnerCi(name), GetTokenStr(TokPos + 1)) then
           qcHops := 1;
+        { `(`, or `TFoo.TColor.cRed` }
         if (qcHops > 0) and (TokPos + 2 * qcHops < TokCount) and
-           (Tokens[TokPos + 2 * qcHops].Kind = tkLParen) then
+           ((Tokens[TokPos + 2 * qcHops].Kind = tkLParen) or
+            ((Tokens[TokPos + 2 * qcHops].Kind = tkDot) and
+             ((FindEnumType(GetTokenStr(TokPos + 2 * qcHops - 1)) >= 0) or
+              ClassHasEnumAlias(NestedOwnerCi(name), GetTokenStr(TokPos + 2 * qcHops - 1))))) then
         begin
           EatQualifiedTypePrefix(name);
           prevTok := TokPos - 1;
+        end;
+      end;
+      { `TEnum.member` — scoped-enum member access (also legal on unscoped
+        enums, FPC parity; bug-pascal-scopedenums-ignored). Folds to the
+        member's ordinal. Guarded on the name not being a real symbol so a
+        record var shadowing an enum type name keeps the field path. }
+      if (qUnit < 0) and (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and
+         (Tokens[TokPos].Kind = tkDot) and (Tokens[TokPos+1].Kind in [tkIdent, tkTrue, tkFalse]) and
+         (FindSym(name) < 0) then
+      begin
+        seEtid := FindEnumType(name);
+        { …and through a named SUBRANGE OF AN ENUM: `TRange1 = first..second`
+          then `TRange1.second`. The members belong to the BASE enum, so the
+          subrange name has to resolve to that enum's id -- AliasSemId carries
+          it (stored +1, 0 = none) and is written by the same RegisterGeneralAlias
+          that retains AliasSubLo/Hi, so a subrange of an enum has both.
+          Resolve-then-fall-through, deliberately NOT a second member-lookup arm:
+          the ordinal, the node shape and the diagnostic all stay in the one
+          place, which is what keeps `TEnum.m` and `TSubOfEnum.m` from drifting
+          (the same shape Low/High uses one file over). No range check against
+          AliasSubLo/Hi: an out-of-range member is a program that is already
+          wrong, and CLAUDE.md's "ask what the source MEANT" says fpc's answer
+          there is not a specification -- so no row asserts it. tenum3 }
+        if seEtid < 0 then
+        begin
+          seAi := FindTypeAlias(name);
+          if (seAi >= 0) and (AliasIsSub[seAi] or PasSourceNow) and (AliasSemId[seAi] > 0) then
+            seEtid := AliasSemId[seAi] - 1;
+        end;
+        if (seEtid >= 0) and
+           FindEnumMemberOrd(seEtid, GetTokenStr(TokPos+1), seOrd) then
+        begin
+          Next; Next; Next;   { TEnum, '.', member }
+          node := AllocNode(AN_INT_LIT);
+          ASTIVal[node] := seOrd;
+          ASTTk[node] := Ord(tyInteger);
+          ASTSemId[node] := seEtid;   { as the bare member has: overloads and Write ask }
+          CurASTNode := node;
+          LastExprTk := tyInteger;
+          Exit;
         end;
       end;
       { ---- SizeOf(TypeName) intrinsic: resolved at parse time to AN_INT_LIT ---- }

@@ -3890,6 +3890,7 @@ var
     column is what LiftedScopeProc is filled from.
     bug-p-a-lifted-nested-routines-signature-cannot-see-the-enclosing-routines-local-type }
   PendNestRtnParent  : array[0..MAX_LIFTS-1] of Integer;
+  PendNestRtnCi      : array[0..MAX_LIFTS-1] of Integer;   { MethImplOwnerCi there: the class of the method around it }
   { ...and the SOURCE FILE each came from (PasSrcRange key id, -1 = none, and
     the DWARF file id). The flush appends the stashed tokens at the END of the
     stream, after every builtin unit, where the token->file map names the last
@@ -6975,6 +6976,8 @@ var
   { -1 for an item the source wrote at top level; the enclosing routine for one
     FlushPendingNestedProcs appended. Only the lift can produce a non -1 row. }
   DeclItemOwnerProc : array[0..MAX_DECL_ITEMS-1] of Integer;
+  DeclItemOwnerCi   : array[0..MAX_DECL_ITEMS-1] of Integer;   { with DeclItemOwnerProc >= 0: PendNestRtnCi }
+  LiftedScopeCi     : Integer;   { with LiftedScopeProc >= 0: that item's DeclItemOwnerCi }
   { the plain routine an implementation item is, or -1; see LazyPark }
   DeclItemProc      : array[0..MAX_DECL_ITEMS-1] of Integer;
   PreScanProc       : Integer;

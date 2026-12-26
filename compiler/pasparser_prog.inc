@@ -2834,6 +2834,7 @@ begin
       scope it was written in has to be handed to the walkers explicitly or its
       parameter types resolve globally. Cleared straight after: it must not
       outlive the one item it belongs to. }
+    LiftedScopeCi := DeclItemOwnerCi[i];
     LiftedScopeProc := DeclItemOwnerProc[i];
     Next;
     ParseSubroutine;

@@ -224,6 +224,27 @@ begin
   end;
 end;
 
+function NestedTypeInScope(const nm: AnsiString): Integer;
+{ The class or record `nm` declared in a class body around this place: of the
+  body being read, of the class whose method this is, and of the classes those
+  are nested in, each with its ancestors. The innermost wins. -1: none.
+  bug-p-a-nested-routine-of-a-method-binds-another-classs-nested-type }
+var c, k: Integer;
+begin
+  Result := -1;
+  if NestedTypeCount = 0 then Exit;
+  for k := 0 to 1 do
+  begin
+    if k = 0 then c := ParsingClassBodyCi else c := MethImplOwnerCi;
+    while c >= 0 do
+    begin
+      Result := FindNestedType(c, nm);
+      if Result >= 0 then Exit;
+      c := UClsEnclosingCi[c];
+    end;
+  end;
+end;
+
 function FindNestedClassLikeCi(ci: Integer; const nm: AnsiString): Integer;
 { The UClass row a `TOwner.<nm>` hop denotes: a nested CLASS or RECORD (a
   registry row, walking own -> ancestors exactly as FindNestedType does) or a
@@ -516,6 +537,20 @@ begin
   Result := True;
 end;
 
+{ Does class ci, or an ancestor, declare `nm` as another name of an enumeration? }
+function ClassHasEnumAlias(ci: Integer; const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  while (ci >= 0) and not Result do
+  begin
+    for i := 0 to AliasCount - 1 do
+      if (AliasOwnerCi[i] = ci) and (AliasSemId[i] > 0) and
+         CaseEqual(GetTokenStrFromRaw(AliasNOff[i], AliasNLen[i]), nm) then Result := True;
+    ci := UClsParent[ci];
+  end;
+end;
+
 function EatQualifiedArrayTypePrefix(var name: AnsiString): Boolean;
 { EatQualifiedTypePrefix, fired ONLY when the member it would land on names a
   row in `ArrType*`.
@@ -539,7 +574,7 @@ function EatQualifiedArrayTypePrefix(var name: AnsiString): Boolean;
 
   Non-consuming: it decides from the token stream and only then delegates.
   bug-p-a-nested-array-type-is-refused-in-a-qualified-declaration }
-var eqaLast: AnsiString; eqaHops, eqaPos: Integer;
+var eqaLast: AnsiString; eqaHops, eqaPos, eqaOwner: Integer;
 begin
   Result := False;
   if CurTok.Kind <> tkIdent then Exit;
@@ -553,7 +588,12 @@ begin
   eqaPos := TokPos + 2 * eqaHops - 1;
   if (eqaPos < 0) or (eqaPos >= TokCount) then Exit;
   if FindArrayType(GetTokenStr(eqaPos)) < 0 then Exit;
+  { the array table asks for no owner, and one left set gave the `TAmt` of
+    `var x: TA.TArr; s: TAmt` to TA
+    bug-p-a-qualified-array-type-leaves-its-class-in-scope }
+  eqaOwner := QualTypeOwnerCi;
   Result := EatQualifiedTypePrefix(name);
+  QualTypeOwnerCi := eqaOwner;
 end;
 
 function FindClassConst(ci: Integer; const nm: AnsiString): Integer;

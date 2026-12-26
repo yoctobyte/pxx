@@ -204,6 +204,30 @@ begin
   Result := TemplateUnitIdx[ti];
 end;
 
+{ SpecTemplateDeclUnit for the class row ci. The second `TL` nested in a class
+  is registered as `TOwner.TL`, a name no specialization has; and a class nested
+  in a specialization has the template's unit too.
+  bug-p-a-second-specialization-with-a-nested-list-type-mixes-two-records }
+function SpecClassDeclUnit(ci: Integer): Integer;
+var i: Integer; nm: AnsiString;
+begin
+  Result := -1;
+  while (ci >= 0) and (Result < 0) do
+  begin
+    nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]);
+    if UClsEnclosingCi[ci] >= 0 then
+    begin
+      nm := LastDotName(nm);
+      for i := 0 to SpecializationCount - 1 do
+        if (SpecEnclCi[i] = UClsEnclosingCi[ci]) and (SpecTemplateIdx[i] >= 0) and
+           CaseEqual(Specializations[i].Name, nm) then
+          Result := TemplateUnitIdx[SpecTemplateIdx[i]];
+    end
+    else Result := SpecTemplateDeclUnit(nm);
+    ci := UClsEnclosingCi[ci];
+  end;
+end;
+
 { ---- HOISTING a template's own nested types --------------------------------
 
   `TDict<TKey,TVal>` declaring `type TPair = record K: TKey; V: TVal; end;` and
@@ -296,6 +320,14 @@ end;
 
 { The hoisted name for an in-body nested type, or '' when the name is not one.
   Marks it used, which is what makes it hoisted at all. }
+{ Lift candidate k, and with it the `X = class;` that goes ahead of it. }
+procedure HoistMark(k: Integer);
+var i: Integer;
+begin
+  for i := 0 to HoistCount - 1 do
+    if CaseEqual(HoistFull[i], HoistFull[k]) then HoistUsed[i] := True;
+end;
+
 function HoistedNameFor(const nm: AnsiString): AnsiString;
 var k: Integer;
 begin
@@ -303,7 +335,7 @@ begin
   for k := 0 to HoistCount - 1 do
     if CaseEqual(HoistName[k], nm) then
     begin
-      HoistUsed[k] := True;
+      HoistMark(k);
       HoistedNameFor := HoistFull[k];
       Exit;
     end;
@@ -838,6 +870,15 @@ end;
   specialization, rather than spliced at the cursor. The buffer was always
   there; only the splice was welded to it.
   bug-p-a-nested-type-of-the-enclosing-template-is-minted-as-a-concrete-generic-argument }
+{ Is nm among the prerequisites being emitted right now? }
+function PrereqQueued(const nm: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  for k := 0 to NSpecCount - 1 do
+    if CaseEqual(NSpecName[k], nm) then Result := True;
+end;
+
 function SpecializeToBuffer(tokStart, count: Integer; const specName: AnsiString): Integer;
 { Substitutions come from the SpecSub* globals (param name -> concrete
   name/kind), set by the caller — multi-param generics replace every type
@@ -922,7 +963,7 @@ begin
         answered by a same-named row minted for an earlier specialization. }
       if CaseEqual(aliasNm, StreamedSpecCanonName) then aliasNm := specName;
       if CaseEqual(aliasNm, specName) or NestedSpecKnown(aliasNm) or
-         LateSpecEmittedName(aliasNm) then
+         LateSpecEmittedName(aliasNm) or PrereqQueued(aliasNm) then
       begin
         SpecializeTokens[subCount].Kind := tkIdent;
         SpecializeTokens[subCount].IVal := 0;
@@ -4400,17 +4441,103 @@ end;
 { Emit `HoistFull = <the RHS, substituted>;` into NSpecIns for every candidate a
   generic argument actually named. Runs with HoistActive False so the RHS is not
   collapsed into a reference to the declaration being written. }
-procedure EmitHoistedDecls(const specName: AnsiString);
-var k, n, q, ln: Integer;
+{ The candidate the identifier s names, or -1. }
+function HoistIndexOf(const s: AnsiString): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  for k := 0 to HoistCount - 1 do
+    if CaseEqual(HoistName[k], s) then
+    begin
+      Result := k;
+      Exit;
+    end;
+end;
+
+{ An identifier behind one of these names a type, unless a `:` follows it. }
+function HoistTypePos(prev, next: TTokenKind): Boolean;
+begin
+  HoistTypePos := (prev in [tkColon, tkCaret, tkOf, tkEq, tkLParen]) and (next <> tkColon);
+end;
+
+procedure HoistMarkNamed;
+var k, q, m: Integer; again: Boolean;
+begin
+  { and every enumeration: a method body says `kB`, and with one type per
+    specialization that is a member of some other one's
+    bug-p-a-second-specialization-with-a-nested-enumeration-mixes-two-types }
+  for k := 0 to HoistCount - 1 do
+    if TemplateTokens[HoistStart[k]].Kind = tkLParen then HoistMark(k);
+  { A nested type a lifted one names has to be lifted with it: its old name means
+    nothing outside. bug-p-a-nested-class-as-a-generic-argument-cannot-name-itself }
+  repeat
+    again := False;
+    for k := 0 to HoistCount - 1 do
+      if HoistUsed[k] then
+        for q := HoistStart[k] to HoistEnd[k] do
+          if (TemplateTokens[q].Kind = tkIdent) and
+             ((q = HoistStart[k]) or HoistTypePos(TemplateTokens[q - 1].Kind, TemplateTokens[q + 1].Kind)) then
+          begin
+            m := HoistIndexOf(GetTokenStrFromRaw(TemplateTokens[q].SOffset, TemplateTokens[q].SLen));
+            if (m >= 0) and not HoistUsed[m] then
+            begin
+              HoistMark(m);
+              again := True;
+            end;
+          end;
+  until not again;
+end;
+
+{ Lifted candidate k is a class with a body: `X = class;` can go ahead of it. }
+function HoistIsClass(k: Integer): Boolean;
+begin
+  HoistIsClass := (TemplateTokens[HoistStart[k]].Kind = tkClass) and (HoistEnd[k] > HoistStart[k]) and
+                  (TemplateTokens[HoistStart[k] + 1].Kind <> tkOf);
+end;
+
+{ pass 0: `X = class;` for every class, the whole of everything else. pass 1,
+  behind the specializations these name: the classes. A class may hold a list of
+  itself. bug-p-a-nested-class-as-a-generic-argument-cannot-name-itself }
+{ `X = class;` in the template: EmitHoistedDecls writes its own. }
+function HoistIsForward(k: Integer): Boolean;
+begin
+  HoistIsForward := (TemplateTokens[HoistStart[k]].Kind = tkClass) and (HoistEnd[k] = HoistStart[k]);
+end;
+
+procedure EmitHoistedDecls(const specName: AnsiString; pass: Integer);
+var k, n, q, ln, m: Integer; nxt: TTokenKind;
 begin
   ln := 0;
   if TokPos > 0 then ln := Tokens[TokPos - 1].Line;
   for k := 0 to HoistCount - 1 do
-    if HoistUsed[k] and not HoistAlreadyEmitted(HoistFull[k]) then
+    if HoistUsed[k] and (pass = 0) and HoistIsClass(k) and not HoistAlreadyEmitted(HoistFull[k]) then
+    begin
+      QualPush(tkIdent, HoistFull[k], ln);
+      QualPush(tkEq, '', ln);
+      QualPush(tkClass, '', ln);
+      QualPush(tkSemicolon, '', ln);
+    end
+    else if HoistUsed[k] and ((pass = 0) or HoistIsClass(k)) and (not HoistIsForward(k)) and
+            not HoistAlreadyEmitted(HoistFull[k]) then
     begin
       HoistActive := False;
       n := SpecializeToBuffer(HoistStart[k], HoistEnd[k] - HoistStart[k] + 1, specName);
       HoistActive := False;
+      for q := 0 to n - 1 do
+        if SpecializeTokens[q].Kind = tkIdent then
+        begin
+          nxt := tkSemicolon;
+          if q < n - 1 then nxt := SpecializeTokens[q + 1].Kind;
+          if (q = 0) or HoistTypePos(SpecializeTokens[q - 1].Kind, nxt) then
+          begin
+            m := HoistIndexOf(GetTokenStrFromRaw(SpecializeTokens[q].SOffset, SpecializeTokens[q].SLen));
+            if (m >= 0) and HoistUsed[m] then
+            begin
+              SpecializeTokens[q].SOffset := TokCharsAppend(HoistFull[m]);
+              SpecializeTokens[q].SLen := Length(HoistFull[m]);
+            end;
+          end;
+        end;
       if HoistEmittedCount < MAX_HOISTED_NESTED * 8 then
       begin
         HoistEmitted[HoistEmittedCount] := HoistFull[k];
@@ -4579,6 +4706,7 @@ end;
   compiler/pascal26` is green in exactly this situation, so gate.sh quick is what
   catches it. Keep these ABOVE the first caller, not merely somewhere in the file. }
 function GenericMethodBodyEnd(startTokIdx: Integer): Integer; forward;
+function TokHeaderSemi(at: Integer): Integer; forward;
 procedure AppendTokenRangeToTemplateArena(fromIdx, toIdx: Integer;
                                          var ts, tc: Integer); forward;
 procedure ScanRangeForNestedSpecs(ts, tc: Integer; const specName: AnsiString); forward;
@@ -5030,6 +5158,11 @@ begin
         nm := GetTokenStrFromRaw(TemplateTokens[j].SOffset, TemplateTokens[j].SLen);
         HoistName[HoistCount]  := nm;
         HoistFull[HoistCount]  := specName + '$' + nm;
+        { an enumeration is one type for all specializations made in one scope:
+          the bodies name its members, and those are names of the whole scope }
+        if TemplateTokens[j + 2].Kind = tkLParen then
+          HoistFull[HoistCount] := Templates[ti].Name + '$' + nm + '$' + AIntToStr(CurrentUnitIdx + 1) +
+                                   '$' + AIntToStr(ParsingClassBodyCi + 1) + '$' + AIntToStr(CurProc + 1);
         HoistStart[HoistCount] := j + 2;
         HoistEnd[HoistCount]   := k - 1;
         HoistUsed[HoistCount]  := False;
@@ -5275,6 +5408,37 @@ begin
   SpecArgIdentity := 0;
 end;
 
+{ A type nested in a class, given as a generic argument, under one name for the
+  whole program, `TOwner$TItem`: the helpers a specialization needs are named by
+  their arguments, and two classes may each have a TItem.
+  bug-p-a-second-specialization-with-a-nested-list-type-mixes-two-records }
+function NestedArgAlias(const nm: AnsiString): AnsiString;
+var ci, c, i: Integer; full: AnsiString;
+begin
+  Result := nm;
+  if not PasSourceNow then Exit;
+  ci := NestedTypeInScope(nm);
+  if ci < 0 then Exit;
+  full := LastDotName(nm);
+  c := UClsEnclosingCi[ci];
+  if c < 0 then                           { declared `TNode = class;` so far }
+    for i := 0 to NestedTypeCount - 1 do
+      if NestedTypeCi[i] = ci then c := NestedTypeOwner[i];
+  if c < 0 then Exit;
+  while c >= 0 do
+  begin
+    full := LastDotName(GetTokenStrFromRaw(UClsNOff[c], UClsNLen[c])) + '$' + full;
+    c := UClsEnclosingCi[c];
+  end;
+  Result := full;
+  for i := 0 to UClsAliasCount - 1 do
+    if (UClsAliasCi[i] = ci) and CaseEqual(GetTokenStrFromRaw(UClsAliasNOff[i], UClsAliasNLen[i]), full) then Exit;
+  RegisterUClassAlias(TokCharsAppend(full), Length(full), ci);
+  UClsAliasUnitIdx[UClsAliasCount - 1] := UClsUnitIdx[ci];
+  UClsAliasOwnerCi[UClsAliasCount - 1] := -1;
+  UClsAliasOwnerProc[UClsAliasCount - 1] := UClsOwnerProc[ci];
+end;
+
 function ParseSpecialization(const specName: AnsiString): Boolean;
 var
   templateName, aliasNm: AnsiString;
@@ -5345,6 +5509,16 @@ begin
       cKinds[nc] := CurTok.Kind;
       { keep the raw token too — a deferral re-emits this declaration verbatim }
       NSpecArg[(MAX_NESTED_SPECS - 1) * MAX_TEMPLATE_PARAMS + nc] := Tokens[TokPos - 1];
+      if CurTok.Kind = tkIdent then
+      begin
+        qPath := NestedArgAlias(cNames[nc]);
+        if qPath <> cNames[nc] then
+        begin
+          cNames[nc] := qPath;
+          NSpecArg[(MAX_NESTED_SPECS - 1) * MAX_TEMPLATE_PARAMS + nc].SOffset := TokCharsAppend(qPath);
+          NSpecArg[(MAX_NESTED_SPECS - 1) * MAX_TEMPLATE_PARAMS + nc].SLen := Length(qPath);
+        end;
+      end;
     end;
     Inc(nc);
     Next;
@@ -5390,6 +5564,11 @@ begin
     SpecSubValues[i] := cNames[i];
     SpecSubKinds[i]  := cKinds[i];
   end;
+
+  { NestedSpecGroup asks which template is being read. An earlier one left here
+    took `TL = specialize TList<TItem>` for a reference of TList to itself.
+    bug-p-a-second-specialization-with-a-nested-list-type-mixes-two-records }
+  SpecializeTemplateName := Templates[ti].Name;
 
   { The template's OWN nested type declarations, as hoist CANDIDATES only --
     nothing is hoisted unless a generic argument in the body names one, which
@@ -5596,6 +5775,7 @@ begin
     test/test_generic_cycle_fail.pas is the control and must keep failing. }
   { "still to emit", NOT "used" -- see HoistEmitted. On the re-parse behind its
     own hoists this is False, which is what ends the deferral. }
+  HoistMarkNamed;
   hoistPending := False;
   for k := 0 to HoistCount - 1 do
     if HoistUsed[k] and not HoistAlreadyEmitted(HoistFull[k]) then hoistPending := True;
@@ -5655,7 +5835,7 @@ begin
       HOISTED nested types first of all -- the nested prerequisite emitted below
       names one as its argument, and the re-emitted declaration's own class body
       aliases to it. }
-    if hoistPending then EmitHoistedDecls(specName);
+    if hoistPending then EmitHoistedDecls(specName, 0);
     { qualified-argument aliases next: a nested prerequisite emitted below may
       name one of them as its own argument. }
     for k := 0 to QNeedCount - 1 do
@@ -5666,6 +5846,7 @@ begin
       DbgMintTrace('deferred', NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
       EmitSpecDecl(NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
     end;
+    if hoistPending then EmitHoistedDecls(specName, 1);
     EmitSpecDecl(specName, templateName, (MAX_NESTED_SPECS - 1) * MAX_TEMPLATE_PARAMS, nc);
     FlushPrereqs(TokPos, False, nIns);
     NSpecCount := 0;
@@ -5940,9 +6121,11 @@ end;
 function GenericMethodBodyEnd(startTokIdx: Integer): Integer;
 var depth, cur: Integer;
 begin
-  cur := startTokIdx;
-  while (cur < TokCount) and (Tokens[cur].Kind <> tkBegin) do
-    Inc(cur);
+  { behind the header, over nested routines: the first `begin` may be theirs
+    bug-p-a-nested-routine-in-a-generic-method-cuts-the-method-short }
+  cur := TokHeaderSemi(startTokIdx);
+  if cur < 0 then cur := startTokIdx;
+  cur := NestBodyBeginAt(cur);
   if cur >= TokCount then Error('expected begin in generic method');
 
   depth := 1;
@@ -7039,8 +7222,9 @@ function TokRoutineBodyEnd(at: Integer): Integer;
 var j, depth: Integer;
 begin
   TokRoutineBodyEnd := -1;
-  j := at;
-  while (j < TokCount) and (Tokens[j].Kind <> tkBegin) do Inc(j);
+  j := TokHeaderSemi(at);
+  if j < 0 then j := at;
+  j := NestBodyBeginAt(j);
   if j >= TokCount then Exit;
   depth := 1; Inc(j);
   while (j < TokCount) and (depth > 0) do
