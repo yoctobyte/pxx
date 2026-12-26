@@ -332,6 +332,7 @@ procedure PyStarUnpackProcArgs(procIdx: Integer; var argsHead, lastArg, nArgs: I
 function PyIsSetCall: Boolean; forward;   { Nil Python `set(...)` builtin, user definition permitting (pyparser.inc) }
 function PyParseEmptySet: Integer; forward; { Nil Python set() / set(iterable) (pyparser.inc) }
 
+procedure PyParseArgValue; forward;   { the Python half of ParseArgExpr (pyparser.inc) }
 {$endif}
 procedure ParseArgExpr;
 { A call ARGUMENT under NilPy must be parsed by the Python precedence chain
@@ -401,12 +402,7 @@ begin
     pyparser.inc's expression chain. }
   ParseExpr;
 {$else}
-  if PyExprMode and PyBareGenExprAhead then
-  begin
-    CurASTNode := PyParseCompExprValue(False);
-    Exit;
-  end;
-  if PyExprMode then PyParseBoolExpr else ParseExpr;
+  if PyExprMode then PyParseArgValue else ParseExpr;
 {$endif}
 end;
 

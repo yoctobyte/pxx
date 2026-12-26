@@ -13013,7 +13013,7 @@ begin
       if (kwCtorMi < 0) and PyTypingPass and (PyDcCtorClass(ci) < 0) and not UClsIsRecord[ci] then
       begin
         Next; Next;
-        PyParseBoolExpr;
+        PyParseArgValue;
         if not Eat(tkComma) then Break;
         Continue;
       end;
@@ -13039,7 +13039,7 @@ begin
             Error('Nil Python: ' + name + '() got multiple values for argument ''' + kwName + '''');
         kwAny := True;
         Next; Next;                        { the name and the '=' }
-        PyParseBoolExpr;
+        PyParseArgValue;
         argNode := AllocNode(AN_ARG);
         ASTLeft[argNode] := CurASTNode;
         ASTIVal[argNode] := kwFld + 2;
@@ -13060,7 +13060,7 @@ begin
         ASTSLen[kwKeyNode] := Length(kwName);
         ASTTk[kwKeyNode] := Ord(tyString);
         Next; Next;                        { the name and the '=' }
-        PyParseBoolExpr;
+        PyParseArgValue;
         argNode := AllocNode(AN_ARG);
         ASTLeft[argNode] := CurASTNode;
         ASTIVal[argNode] := -(kwKeyNode + 1);
@@ -13091,7 +13091,7 @@ begin
     end;
     if (nArgs = 0) and PyBareGenExprAhead then
       CurASTNode := PyCallProc1('pyiter_gen', PyParseCompExprValue(False))
-    else PyParseBoolExpr;
+    else PyParseArgValue;
     argNode := AllocNode(AN_ARG);
     ASTLeft[argNode] := CurASTNode;
     ASTRight[argNode] := -1;
@@ -31809,6 +31809,63 @@ begin
   end;
 end;
 
+const PY_ARGQ = 1023;
+var
+  { An argument that queued statements of its own (a comprehension, its loop)
+    and the last statement queued before it, by node. }
+  PyArgQNode, PyArgQPrev: array[0..PY_ARGQ] of Integer;
+
+procedure PyParseArgValue;
+{ An argument of a call. }
+var prev, at: Integer;
+begin
+  prev := PyHoistTail;
+  if PyBareGenExprAhead then CurASTNode := PyParseCompExprValue(False)
+  else PyParseBoolExpr;
+  if CurASTNode < 0 then Exit;
+  at := CurASTNode and PY_ARGQ;
+  if PyHoistTail <> prev then
+  begin
+    PyArgQNode[at] := CurASTNode;
+    PyArgQPrev[at] := prev;
+  end
+  else if PyArgQNode[at] = CurASTNode then PyArgQNode[at] := -1;
+end;
+
+procedure PyArgsBefore(node, tail: Integer);
+{ The statements queued after `tail` put earlier arguments in their container.
+  The argument `node` queued statements of its own while it was parsed: those
+  come later. `f(g(), [g() for ..])` ran the comprehension first. }
+var prev, k, first, last: Integer; seen: Boolean;
+begin
+  if (node < 0) or (tail < 0) then Exit;
+  if PyArgQNode[node and PY_ARGQ] <> node then Exit;
+  prev := PyArgQPrev[node and PY_ARGQ];
+  if (prev = tail) or (ASTRight[tail] < 0) then Exit;
+  { both still in the queue, in that order }
+  seen := prev < 0;
+  k := PyHoistHead;
+  while (k >= 0) and (k <> tail) do
+  begin
+    if k = prev then seen := True;
+    k := ASTRight[k];
+  end;
+  if (k < 0) or not seen then Exit;
+  first := ASTRight[tail];
+  last := PyHoistTail;
+  ASTRight[tail] := -1;
+  if prev < 0 then
+  begin
+    ASTRight[last] := PyHoistHead;
+    PyHoistHead := first;
+  end
+  else
+  begin
+    ASTRight[last] := ASTRight[prev];
+    ASTRight[prev] := first;
+  end;
+end;
+
 procedure PyPackStarArgs(mpi: Integer; var argsHead, lastArg, nArgs: Integer;
                          selfSlots: Integer);
 { selfSlots = how many parameter slots the argument chain does NOT contain but
@@ -31831,6 +31888,7 @@ var si, ki, n, nxt, pos, listSym, dictSym, keyNode, argNode: Integer;
     rbA1, rbA2, rbA3, rbA4, rbCall, rbHas, rbPair, rbTern, rbVal, rbStart: Integer;
     rbNames: AnsiString;
     rbLast: Boolean;
+    queued: Integer;
     spread: Integer;   { dictSym when the call has a `**mapping`, else -1 }
 begin
   si := ProcPyStarIdx[mpi];
@@ -31838,6 +31896,7 @@ begin
   if (si < 0) and (ki < 0) then Exit;
   listSym := -1; dictSym := -1;
   posHead := -1; posLast := -1; kwHead := -1; kwLast := -1;
+  queued := PyHoistTail;
   pos := selfSlots; nKept := selfSlots;
   PyKwTakeDict := 0; PyKwTakeList := 0; PyKwTakeBase := 0;
   n := argsHead;
@@ -31853,6 +31912,7 @@ begin
   begin
     nxt := ASTRight[n];
     ASTRight[n] := -1;
+    PyArgsBefore(ASTLeft[n], queued);
     if ASTIVal[n] < 0 then
     begin
       if dictSym < 0 then dictSym := PyNewContainerTemp('TPyDict', 'kwargs');

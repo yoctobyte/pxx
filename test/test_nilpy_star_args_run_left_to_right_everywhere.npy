@@ -1,0 +1,22 @@
+# the same for constructors, methods, values and lambdas
+n = 0
+def f():
+    global n
+    n += 1
+    return n
+def two(a, b, c=0, **k): print(a, b, c, k)
+two(f(), [f() for _ in range(2)], f())
+two(f(), [f() for _ in range(2)], c=f(), d=[f() for _ in range(2)], e=f())
+two(f(), b=[f() for _ in range(2)], c=f())
+class C:
+    def __init__(self, *a): self.a = a
+    def m(self, *a, **k): print(a, k)
+    def q(self, a, b, c): print(a, b, c)
+c = C(f(), [f() for _ in range(2)], f()); print(c.a)
+c.m(f(), [f() for _ in range(2)], f(), z=f())
+c.q(f(), [f() for _ in range(2)], f())
+x = c.m; x(f(), [f() for _ in range(2)], f())
+g = lambda *a: print(a)
+g(f(), [f() for _ in range(2)], f())
+print("%s %s %s" % (f(), [f() for _ in range(2)], f()), f"{f()} {[f() for _ in range(2)]} {f()}", "{} {}".format(f(), [f() for _ in range(2)]))
+

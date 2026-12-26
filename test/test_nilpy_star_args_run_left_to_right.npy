@@ -1,0 +1,12 @@
+# a comprehension among the arguments of a def with *args
+n = 0
+def f():
+    global n
+    n += 1
+    return n
+def show(*a): print(*a)
+show(f(), [f() for _ in range(2)], f())
+show(f(), {f(): 1 for _ in range(2)}, f())
+show(f(), sum(f() for _ in range(2)), f())
+show(f(), {f() for _ in range(1)}, *[f()], f())
+

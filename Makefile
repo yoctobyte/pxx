@@ -6370,6 +6370,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_star_args_nested_run_left_to_right.npy $(TESTTMP)/test_nilpy_b84_48_1_26
+	$(TESTTMP)/test_nilpy_b84_48_1_26 | diff -u test/test_nilpy_star_args_nested_run_left_to_right.expected -
+	./$(COMPILER) test/test_nilpy_star_args_run_left_to_right_everywhere.npy $(TESTTMP)/test_nilpy_b84_47_1_26
+	$(TESTTMP)/test_nilpy_b84_47_1_26 | diff -u test/test_nilpy_star_args_run_left_to_right_everywhere.expected -
+	./$(COMPILER) test/test_nilpy_star_args_run_left_to_right.npy $(TESTTMP)/test_nilpy_b84_46_1_26
+	$(TESTTMP)/test_nilpy_b84_46_1_26 | diff -u test/test_nilpy_star_args_run_left_to_right.expected -
 	./$(COMPILER) test/test_nilpy_classmethods_of_one_name_with_other_parameters.npy $(TESTTMP)/test_nilpy_b84_45_1_26
 	$(TESTTMP)/test_nilpy_b84_45_1_26 | diff -u test/test_nilpy_classmethods_of_one_name_with_other_parameters.expected -
 	./$(COMPILER) test/test_nilpy_reversed_calls_dunder_reversed.npy $(TESTTMP)/test_nilpy_b84_44_1_26

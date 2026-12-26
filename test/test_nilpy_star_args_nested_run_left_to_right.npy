@@ -1,0 +1,23 @@
+# the same with nested calls, keywords, *xs and conditions
+n = 0
+def f():
+    global n
+    n += 1
+    return n
+def show(a, *b, **k): print(a, b, k)
+class C:
+    def __init__(self, a, *b, **k): print(a, b, k)
+    def m(self, a, *b, **k): print(a, b, k)
+show(f(), f(), [f() for _ in range(2)], f(), k=f(), j=[f() for _ in range(1)], z=f())
+show(f(), [f() for _ in range(2)], show(f(), [f() for _ in range(2)], f()), f())
+show([f() for _ in range(2)], f(), [f() for _ in range(2)], *[f(), f()], f())
+C(f(), f(), [f() for _ in range(2)], f(), k=f(), j=[f() for _ in range(1)], z=f())
+C(f(), [f() for _ in range(2)]).m(f(), [f() for _ in range(2)], f())
+show(f(), [f() for _ in range(2)], (f(), [f() for _ in range(2)], f()), {f(): [f() for _ in range(1)]}, f())
+if f() and show(f(), f(), [f() for _ in range(2)], f()) is None: print(n)
+v = [show(i, f(), [f() for _ in range(2)], f()) for i in range(2)]
+s = f() if n > 3 else show(f(), [f() for _ in range(2)], f())
+print(s, show(f(), *(f() for _ in range(2)), f()))
+def h(): return show(f(), f(), sorted(f() for _ in range(2)), f(), sep=f())
+h()
+
