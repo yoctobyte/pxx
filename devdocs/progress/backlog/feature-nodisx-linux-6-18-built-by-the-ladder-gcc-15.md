@@ -102,3 +102,11 @@ ar, HOSTCC=host gcc for now.
   kernel/, mm/, fs/, init/ built-in.a its output has the same symbols,
   relocation count and section bytes as GNU ld -r
   (feature-nodisx-a-kernel-linker-for-the-ladder).
+- Fifth batch: the AVX/AVX2 integer set (VEX, from the SSE tables),
+  vprord/vpermi2d (EVEX), rorx; `.code64` in an i386 object (realmode's
+  trampoline); a plain imm32 in 64-bit code is R_X86_64_32 as gas makes
+  it (32S only for displacements, REX.W immediates and push); `.incbin`;
+  as.sh passes --32 on (it made realmode's 16-bit objects ELF64). With
+  tools/nodisx/ld as LD: every object assembles, realmode.elf and the vDSO
+  link, vmlinux.o links (ld -r). Next: vmlinux by vmlinux.lds ("the layout
+  does not settle").

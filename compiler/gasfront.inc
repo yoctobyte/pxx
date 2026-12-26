@@ -1738,7 +1738,25 @@ begin
     if found < 0 then
       GasError(what + ': an operand names a symbol, but its field is narrower than 32 bits');
     for j := 0 to 3 do AsmBytes[found + j] := 0;
-    if GasCode32 then kind := GFK_ABS else kind := GFK_ABS32S;
+    { 64-bit code: a displacement is sign-extended (R_X86_64_32S), and so is
+      an imm32 under REX.W or in push; any other imm32 is a plain 32-bit
+      value (R_X86_64_32), as gas has it: `movl $sym, %eax`, and Linux's
+      `addl $pa_real_mode_base, %esp` in .code64 of an i386 object, where
+      32S cannot be written }
+    if GasCode32 then kind := GFK_ABS
+    else if not GasPhImm[k] then kind := GFK_ABS32S
+    else
+    begin
+      kind := GFK_ABS;
+      j := 0;
+      while (j < n) and ((AsmBytes[j] = $66) or (AsmBytes[j] = $67) or (AsmBytes[j] = $F0) or
+                         (AsmBytes[j] = $F2) or (AsmBytes[j] = $F3) or (AsmBytes[j] = $2E) or
+                         (AsmBytes[j] = $3E) or (AsmBytes[j] = $26) or (AsmBytes[j] = $36) or
+                         (AsmBytes[j] = $64) or (AsmBytes[j] = $65)) do Inc(j);
+      if (j < n) and ((AsmBytes[j] and $F8) = $48) then kind := GFK_ABS32S;
+      if (j < n) and ((AsmBytes[j] and $F0) = $40) then Inc(j);
+      if (j < n) and (AsmBytes[j] = $68) then kind := GFK_ABS32S;
+    end;
     GasAddFix(GasCur, base + found, 4, kind, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
   end;
   if GasHaveRip then
@@ -3137,6 +3155,26 @@ begin
     GasSubOpen(0);
     Exit;
   end;
+  if dir = '.incbin' then
+  begin
+    { .incbin "FILE"[, SKIP[, COUNT]]: the file's bytes, as gas reads them
+      (a path from the current directory); Linux's rmpiggy.S takes
+      realmode.bin so. feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+    a := GasTrim(GasSplitItem(rest, 0));
+    if (Length(a) >= 2) and (a[1] = '"') and (a[Length(a)] = '"') then a := Copy(a, 2, Length(a) - 2);
+    if a = '' then GasError('.incbin needs a file name');
+    t := '';
+    LoadFile(a, t);
+    { LoadFile answers '' for a file it cannot open: an empty file is refused too }
+    if t = '' then GasError('.incbin: cannot open ' + a + ' (or it is empty)');
+    k := 0;
+    if GasSplitCount(rest) > 1 then k := Integer(GasEvalConst(GasSplitItem(rest, 1)));
+    n := Length(t) - k;
+    if GasSplitCount(rest) > 2 then n := Integer(GasEvalConst(GasSplitItem(rest, 2)));
+    if (k < 0) or (n < 0) or (k + n > Length(t)) then GasError('.incbin: skip and count go past the end of ' + a);
+    for i := 1 to n do GasEmitByte(Ord(t[k + i]));
+    Exit;
+  end;
   if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; Exit; end;
   { aarch64: the architecture level; the encoder knows one instruction set }
   if GasA64 and ((dir = '.arch') or (dir = '.arch_extension') or (dir = '.cpu')) then Exit;
@@ -3145,7 +3183,9 @@ begin
 {$endif}
   if dir = '.code64' then
   begin
-    if GasElf32 then GasError('.code64 in an i386 object (--target=i386)');
+    { 64-bit code in an i386 object, as gas allows: Linux's realmode
+      trampoline_64.S ends in `.code64 ... jmpq *tr_start(%rip)`; its
+      relocations become i386 ones (GasRelTo386), as gas makes them }
     GasCode32 := False; GasCode16 := False; Exit;
   end;
   if dir = '.code16' then begin GasCode32 := True; GasCode16 := True; Exit; end;
@@ -4181,7 +4221,12 @@ begin
   begin
     case GasRelType[i] of
       2, 4: begin t := 2; w := 4; end;     { R_386_PC32 }
-      10, 11: begin t := 1; w := 4; end;   { R_386_32 }
+      10: begin t := 1; w := 4; end;       { R_386_32 }
+      11: begin
+            { a sign-extended 32-bit absolute: 64-bit code in an i386 object, which i386 cannot hold }
+            GasError('a sign-extended 32-bit address in 64-bit code in an i386 object (as gas: R_X86_64_32S cannot be represented) in ' + GasSecName[GasRelSec[i]]);
+            t := 0; w := 0;
+          end;
       12: begin t := 20; w := 2; end;      { R_386_16 }
       13: begin t := 21; w := 2; end;      { R_386_PC16 }
       14: begin t := 22; w := 1; end;      { R_386_8 }

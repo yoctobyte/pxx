@@ -22745,6 +22745,24 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .text $(TESTTMP)/gas_linsys_p.o $(TESTTMP)/gas_linsys_p.bin
 	objcopy -O binary -j .text $(TESTTMP)/gas_linsys_g.o $(TESTTMP)/gas_linsys_g.bin
 	cmp $(TESTTMP)/gas_linsys_p.bin $(TESTTMP)/gas_linsys_g.bin || { echo "gas_linsys: .text differs from gcc"; exit 1; }
+	# the AVX/AVX2 integer set and AVX-512's vprord/vpermi2d (Linux's sha256-avx*, blake2s-core): gas's bytes and relocations
+	./$(COMPILER) --emit-obj test/gas_avx_integer_and_avx512_rotates.s $(TESTTMP)/gas_avxint_p.o > /dev/null
+	gcc -c test/gas_avx_integer_and_avx512_rotates.s -o $(TESTTMP)/gas_avxint_g.o
+	tools/expect_same.sh gas_avxint "$$(objdump -dr $(TESTTMP)/gas_avxint_p.o | sed 1,6d)" "$$(objdump -dr $(TESTTMP)/gas_avxint_g.o | sed 1,6d)"
+	# which relocation a 32-bit field of 64-bit code gets (R_X86_64_32 or 32S), as gas chooses
+	./$(COMPILER) --emit-obj test/gas_imm32_relocation_kinds.s $(TESTTMP)/gas_r32_p.o > /dev/null
+	gcc -c test/gas_imm32_relocation_kinds.s -o $(TESTTMP)/gas_r32_g.o
+	tools/expect_same.sh gas_imm32_relocs "$$(objdump -dr $(TESTTMP)/gas_r32_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_r32_g.o | sed 1,3d)"
+	# .incbin, whole and with skip and count (Linux's rmpiggy.S): gcc's .rodata
+	./$(COMPILER) --emit-obj test/gas_incbin.s $(TESTTMP)/gas_incbin_p.o > /dev/null
+	gcc -c test/gas_incbin.s -o $(TESTTMP)/gas_incbin_g.o
+	objcopy -O binary -j .rodata $(TESTTMP)/gas_incbin_p.o $(TESTTMP)/gas_incbin_p.bin
+	objcopy -O binary -j .rodata $(TESTTMP)/gas_incbin_g.o $(TESTTMP)/gas_incbin_g.bin
+	cmp $(TESTTMP)/gas_incbin_p.bin $(TESTTMP)/gas_incbin_g.bin || { echo "gas_incbin: .rodata differs from gcc"; exit 1; }
+	# .code16, .code32 and .code64 in one i386 object (Linux's realmode trampoline): as --32's bytes and relocations
+	./$(COMPILER) --target=i386 --emit-obj test/gas_i386_code16_code32_code64.s $(TESTTMP)/gas_c64_p.o > /dev/null
+	as --32 test/gas_i386_code16_code32_code64.s -o $(TESTTMP)/gas_c64_g.o
+	tools/expect_same.sh gas_i386_code64 "$$(objdump -dr $(TESTTMP)/gas_c64_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_c64_g.o | sed 1,3d)"
 	./$(COMPILER) --emit-obj test/gas_movd_r64.s $(TESTTMP)/gas_movd_p.o > /dev/null
 	gcc -c test/gas_movd_r64.s -o $(TESTTMP)/gas_movd_g.o
 	objcopy -O binary -j .text $(TESTTMP)/gas_movd_p.o $(TESTTMP)/gas_movd_p.bin
@@ -25987,6 +26005,19 @@ test-core: $(COMPILER)
 	cd $(TESTTMP)/nld && ../pxxld -m elf_x86_64 -r -o vml.o --whole-archive top.a --no-whole-archive --start-group libx.a --end-group
 	gcc -o $(TESTTMP)/nld/vml $(TESTTMP)/nld/vml.o
 	tools/expect_same.sh pxx_ld_r "$$($(TESTTMP)/nld/vml) $$(nm $(TESTTMP)/nld/vml.o | grep -c ' T ')" "hello 22 7 42 6"
+	# ... and ld -T: a freestanding program by a linker script; it runs, and its sections are GNU ld's bytes
+	gcc -O1 -fno-pie -fno-asynchronous-unwind-tables -fno-stack-protector -c test/nodisx_ld/script_main.c -o $(TESTTMP)/nld/sm.o
+	gcc -O1 -fno-pie -c test/nodisx_ld/script_banner.c -o $(TESTTMP)/nld/sb.o
+	$(TESTTMP)/pxxld -m elf_x86_64 -T test/nodisx_ld/script.lds -o $(TESTTMP)/nld/sp $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/sb.o
+	tools/expect_same.sh pxx_ld_T "$$($(TESTTMP)/nld/sp)" "script 3yy73"
+	@if command -v ld > /dev/null; then \
+	  ld -m elf_x86_64 -T test/nodisx_ld/script.lds -o $(TESTTMP)/nld/sg $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/sb.o || exit 1; \
+	  for s in .text .rodata tab .data; do \
+	    objcopy -O binary -j $$s $(TESTTMP)/nld/sp $(TESTTMP)/nld/sp.bin; objcopy -O binary -j $$s $(TESTTMP)/nld/sg $(TESTTMP)/nld/sg.bin; \
+	    cmp $(TESTTMP)/nld/sp.bin $(TESTTMP)/nld/sg.bin || { echo "pxx_ld_T: $$s differs from GNU ld"; exit 1; }; \
+	  done; \
+	  tools/expect_same.sh pxx_ld_T_syms "$$(nm $(TESTTMP)/nld/sp | sort -k3)" "$$(nm $(TESTTMP)/nld/sg | sort -k3)"; \
+	fi
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null

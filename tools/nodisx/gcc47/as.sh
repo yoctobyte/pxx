@@ -1,6 +1,8 @@
 #!/bin/sh
 # as.sh: an `as` for on-site builds, pxx's GNU-syntax assembler front end
-# (gasfront) behind the name gcc calls: `as [--64] [-o OUT] [IN.s]`.
+# (gasfront) behind the name gcc calls: `as [--64|--32] [-o OUT] [IN.s]`.
+# --32 (gcc -m32, -m16: Linux's realmode and boot code) makes an i386
+# object, ELF32.
 # Installed as `as` first on PATH, gcc's configure takes it for the target
 # assembler and probes its features by assembling, so what it reports is
 # what pxx supports. Plain sh, for a target with pxx, sh and toybox only.
@@ -9,12 +11,15 @@
 pxx=${PXX:-pxx}
 out=a.out
 in=
+target=
 while [ $# -gt 0 ]; do
   case $1 in
     -o) out=$2; shift 2 ;;
     -o*) out=${1#-o}; shift ;;
     --version|-v|-V)
       echo "pxx gasfront (an as for pxx-built toolchains)"; exit 0 ;;
+    --32) target=--target=i386; shift ;;
+    --64) target=; shift ;;
     -I|--defsym|-march|-mtune) shift 2 ;;
     -) in=; shift ;;
     -*) shift ;;
@@ -37,7 +42,7 @@ case $in in
     tmp=$src ;;
 esac
 log=${TMPDIR:-/tmp}/pxxas.$$.log
-"$pxx" --emit-obj "$src" "$out" > "$log" 2>&1
+"$pxx" $target --emit-obj "$src" "$out" > "$log" 2>&1
 rc=$?
 if [ $rc -ne 0 ] || [ ! -f "$out" ]; then
   cat "$log" >&2

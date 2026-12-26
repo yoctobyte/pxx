@@ -1377,7 +1377,10 @@ begin
            feature-c-inline-asm-int3-not-and-rainyday-units }
          or CaseEqual(b,'vmovdqu') or CaseEqual(b,'vmovdqa')
          or CaseEqual(b,'vmovups') or CaseEqual(b,'vmovaps')
-         or CaseEqual(b,'vmovupd') or CaseEqual(b,'vmovapd');
+         or CaseEqual(b,'vmovupd') or CaseEqual(b,'vmovapd')
+         { the AVX/AVX2 integer set and AVX-512's vprord/vpermi2d (Linux's
+           sha256-avx*, blake2s-core). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
+         or AsmAvxIntKnown(b);
 end;
 
 { Split an AT&T mnemonic into its Intel base and the size its suffix names.

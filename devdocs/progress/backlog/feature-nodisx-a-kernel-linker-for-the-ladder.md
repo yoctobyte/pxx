@@ -49,3 +49,25 @@ Owner question (not decided here): GNU binutils built by the ladder's gcc,
 as a separate Nodisx part, would give a real as and ld at once. It is GPL,
 so it cannot be in pxx; whether Nodisx may ship it as a part is a
 licensing and distribution decision for the owner and Pixx.
+
+## Progress, 2026-12-26
+
+- `ld -r` (landed 66578a96d7): kernel/, mm/, fs/, init/ built-in.a link
+  to the same symbols, relocation count and section bytes as GNU ld -r.
+- `ld -T SCRIPT`: the script reader and layout are in ld.c (SECTIONS,
+  PHDRS with FILEHDR, AT/ADDR/ALIGN/SUBALIGN, fill, KEEP, SORT,
+  EXCLUDE_FILE, PROVIDE[_HIDDEN], ASSERT, BYTE..QUAD, (NOLOAD) (INFO),
+  /DISCARD/, VERSION), repeated until it settles, orphans placed by kind,
+  every relocation applied, --emit-relocs, --build-id (a 160-bit hash, not
+  SHA-1), ELF64 and ELF32 (i386, REL) in and out. test/nodisx_ld/script.lds
+  links to GNU ld's section bytes and symbols.
+- `-shared` for the vDSO: .hash, .dynsym, .dynstr, .dynamic, .gnu.version,
+  .gnu.version_d made by the linker; glibc dlopen()s such an object and
+  dlvsym() finds LINUX_2.6 symbols. Linux's vdso64.so.dbg links and vdso2c
+  takes it. GNU makes `local: *` symbols local in .symtab as well; this
+  ld leaves them global (vdso2c does not mind).
+- realmode.elf links (ELF32, --emit-relocs) and arch/x86/tools/relocs
+  reads it.
+- `-pie` is linked as a static executable: the compressed kernel's script
+  asserts no GOT, PLT or dynamic relocations and only its binary image is
+  used.

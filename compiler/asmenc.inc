@@ -832,6 +832,221 @@ begin
   if sz = 32 then AsmVexL := 1 else AsmVexL := 0;
 end;
 
+{ ---- AVX/AVX2 integer forms, and the AVX-512 ones Linux's blake2s needs ----
+
+  Linux 6.18's sha256-avx-asm.S, sha256-avx2-asm.S and blake2s-core.S
+  (feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15). vX for an SSE
+  integer op X is X's opcode under VEX: the 66 prefix as pp=1, the same map
+  (0F or 0F38), the first source in vvvv, L from the destination. Shapes,
+  in Intel order (op0 the destination):
+    vpaddd  d, s1, s2         d = ModRM.reg, s1 = vvvv, s2 = r/m
+    vpsrld  d, s, imm8        d = vvvv, /n, s = r/m           (71/72/73)
+    vpshufd d, s, imm8        d = reg, s = r/m                 (70, pp by name)
+    vpalignr d, s1, s2, imm8  as the first, in the 0F3A map, imm8 last
+    vextracti128 d, s, imm8   d = r/m, s = ModRM.reg, L = 1
+    vpmovzxbd d, s            d = reg, s = r/m, no vvvv
+  vmovd/vmovq move between an xmm and a GP register (W says 64) or memory.
+  EVEX (vprord, vprold, vpermi2d/q): registers only, xmm0-15/ymm0-15, no
+  masking, which is all blake2s_compress_avx512 writes. }
+function AsmAvxIntBase(const b: AnsiString; var map, op: Integer): Boolean;
+var esc: Integer;
+begin
+  Result := True; map := 1; op := 0; esc := 0;
+  if      b = 'pxor'  then op := $EF
+  else if b = 'por'   then op := $EB
+  else if b = 'pand'  then op := $DB
+  else if b = 'pandn' then op := $DF
+  else if b = 'paddd' then op := $FE
+  else if b = 'paddq' then op := $D4
+  else if b = 'psubd' then op := $FA
+  else if b = 'psubq' then op := $FB
+  else if b = 'pshufb' then begin map := 2; op := $00; end
+  else if AsmSseIntOp(b, esc, op) then begin if esc = $38 then map := 2; end
+  else Result := False;
+end;
+
+function AsmAvxShiftImm(const b: AnsiString; var op, ext: Integer): Boolean;
+begin
+  Result := True;
+  if      b = 'psrlw'  then begin op := $71; ext := 2; end
+  else if b = 'psraw'  then begin op := $71; ext := 4; end
+  else if b = 'psllw'  then begin op := $71; ext := 6; end
+  else if b = 'psrld'  then begin op := $72; ext := 2; end
+  else if b = 'psrad'  then begin op := $72; ext := 4; end
+  else if b = 'pslld'  then begin op := $72; ext := 6; end
+  else if b = 'psrlq'  then begin op := $73; ext := 2; end
+  else if b = 'psllq'  then begin op := $73; ext := 6; end
+  else if b = 'psrldq' then begin op := $73; ext := 3; end
+  else if b = 'pslldq' then begin op := $73; ext := 7; end
+  else Result := False;
+end;
+
+function AsmAvx4Imm(const b: AnsiString; var op, lfix: Integer): Boolean;
+begin
+  Result := True; lfix := -1;
+  if      b = 'perm2i128'  then begin op := $46; lfix := 1; end
+  else if b = 'perm2f128'  then begin op := $06; lfix := 1; end
+  else if b = 'inserti128' then begin op := $38; lfix := 1; end
+  else if b = 'insertf128' then begin op := $18; lfix := 1; end
+  else if b = 'pblendd'    then op := $02
+  else if b = 'palignr'    then op := $0F
+  else if b = 'pblendw'    then op := $0E
+  else if b = 'blendps'    then op := $0C
+  else if b = 'blendpd'    then op := $0D
+  else if b = 'mpsadbw'    then op := $42
+  else if b = 'pclmulqdq'  then op := $44
+  else Result := False;
+end;
+
+{ the names AsmAvxInt takes, for the AT&T reader's list }
+function AsmAvxIntKnown(const mn: AnsiString): Boolean;
+var b: AnsiString; m, o, e: Integer;
+begin
+  Result := False;
+  if CaseEqual(mn, 'rorx') then b := 'rorx'
+  else
+  begin
+    if (Length(mn) < 3) or not ((mn[1] = 'v') or (mn[1] = 'V')) then Exit;
+    b := LowerCase(Copy(mn, 2, Length(mn) - 1));
+  end;
+  Result := (b = 'prord') or (b = 'prold') or (b = 'permi2d') or (b = 'permi2q') or
+            (b = 'movd') or (b = 'movq') or (b = 'pshufd') or (b = 'pshufhw') or (b = 'pshuflw') or
+            (b = 'extracti128') or (b = 'extractf128') or (b = 'rorx') or
+            AsmAvxShiftImm(b, o, e) or AsmAvx4Imm(b, o, e) or AsmAvxIntBase(b, m, o);
+end;
+
+{ EVEX, register operands only: 62 [R X B R' 0 mm] [W vvvv 1 pp] [z L'L b V' aaa] op ModRM }
+procedure AsmEvexReg(pp, mm, w, l, op, regField, vvvv, rmReg: Integer);
+var p0: Integer;
+begin
+  if (regField > 15) or (vvvv > 15) or (rmReg > 15) then Error('asm: EVEX registers above 15 are not supported');
+  AsmB($62);
+  p0 := $50 or mm;                           { X and R' set: no index, a register below 16 }
+  if regField < 8 then p0 := p0 or $80;
+  if rmReg < 8 then p0 := p0 or $20;
+  AsmB(p0);
+  AsmB((w shl 7) or (((not vvvv) and $0F) shl 3) or 4 or pp);
+  AsmB((l shl 5) or 8);
+  AsmB(op);
+  AsmB($C0 or ((regField and 7) shl 3) or (rmReg and 7));
+end;
+
+function AsmAvxInt(const mn: AnsiString; nops: Integer): Boolean;
+var b: AnsiString; map, op, ext, l, lfix, pp, w: Integer;
+  function Imm(k: Integer): Integer;
+  begin
+    if AsmOpKind[k] <> AOP_IMM then Error('asm: ' + mn + ': the last operand must be an immediate');
+    Imm := Integer(AsmOpVal[k] and $FF);
+  end;
+  function IsX(k: Integer): Boolean;
+  begin
+    IsX := (AsmOpKind[k] = AOP_REG) and (AsmOpSize[k] >= 16);
+  end;
+begin
+  Result := False;
+  if CaseEqual(mn, 'rorx') then b := 'rorx'
+  else
+  begin
+    if (Length(mn) < 3) or not ((mn[1] = 'v') or (mn[1] = 'V')) then Exit;
+    b := LowerCase(Copy(mn, 2, Length(mn) - 1));
+  end;
+  if not AsmAvxIntKnown(mn) then Exit;
+  Result := True;
+  l := AsmVexL(AsmOpSize[0]);
+  if (b = 'prord') or (b = 'prold') then
+  begin
+    if (nops <> 3) or not IsX(0) or not IsX(1) then Error('asm: ' + mn + ' takes $imm, a register, a register');
+    if b = 'prord' then ext := 0 else ext := 1;
+    AsmEvexReg(1, 1, 0, l, $72, ext, AsmOpReg[0], AsmOpReg[1]);
+    AsmB(Imm(2));
+    Exit;
+  end;
+  if (b = 'permi2d') or (b = 'permi2q') then
+  begin
+    if (nops <> 3) or not IsX(0) or not IsX(1) or not IsX(2) then Error('asm: ' + mn + ' takes three registers');
+    if b = 'permi2q' then w := 1 else w := 0;
+    AsmEvexReg(1, 2, w, l, $76, AsmOpReg[0], AsmOpReg[1], AsmOpReg[2]);
+    Exit;
+  end;
+  if (b = 'movd') or (b = 'movq') then
+  begin
+    if nops <> 2 then Error('asm: ' + mn + ' needs two operands');
+    if b = 'movq' then w := 1 else w := 0;
+    if IsX(0) and IsX(1) then
+    begin
+      if w = 0 then Error('asm: vmovd needs a general register or memory');
+      AsmVexEmit(2, 1, 0, 0, $7E, AsmOpReg[0], VEX_NO_VVVV, 1);
+    end
+    else if IsX(0) and (AsmOpKind[1] = AOP_REG) then AsmVexEmit(1, 1, w, 0, $6E, AsmOpReg[0], VEX_NO_VVVV, 1)
+    else if IsX(1) and (AsmOpKind[0] = AOP_REG) then AsmVexEmit(1, 1, w, 0, $7E, AsmOpReg[1], VEX_NO_VVVV, 0)
+    else if IsX(0) then
+    begin
+      if w = 1 then AsmVexEmit(2, 1, 0, 0, $7E, AsmOpReg[0], VEX_NO_VVVV, 1)
+      else AsmVexEmit(1, 1, 0, 0, $6E, AsmOpReg[0], VEX_NO_VVVV, 1);
+    end
+    else if IsX(1) then
+    begin
+      if w = 1 then AsmVexEmit(1, 1, 0, 0, $D6, AsmOpReg[1], VEX_NO_VVVV, 0)
+      else AsmVexEmit(1, 1, 0, 0, $7E, AsmOpReg[1], VEX_NO_VVVV, 0);
+    end
+    else Error('asm: unsupported ' + mn + ' operand form');
+    Exit;
+  end;
+  if b = 'rorx' then
+  begin
+    { BMI2: VEX.LZ.F2.0F3A.W0/W1 F0 /r ib, general registers }
+    if (nops <> 3) or (AsmOpKind[0] <> AOP_REG) then Error('asm: rorx takes $imm, a source, a register');
+    if AsmOpSize[0] = 8 then w := 1 else w := 0;
+    AsmVexEmit(3, 3, w, 0, $F0, AsmOpReg[0], VEX_NO_VVVV, 1);
+    AsmB(Imm(2));
+    Exit;
+  end;
+  if (b = 'extracti128') or (b = 'extractf128') then
+  begin
+    if (nops <> 3) or not IsX(1) then Error('asm: ' + mn + ' takes $imm, a ymm register, an xmm register or memory');
+    if b = 'extracti128' then op := $39 else op := $19;
+    AsmVexEmit(1, 3, 0, 1, op, AsmOpReg[1], VEX_NO_VVVV, 0);
+    AsmB(Imm(2));
+    Exit;
+  end;
+  if (nops = 3) and (AsmOpKind[2] = AOP_IMM) and AsmAvxShiftImm(b, op, ext) then
+  begin
+    if not IsX(0) then Error('asm: ' + mn + ' needs a vector destination');
+    AsmVexEmit(1, 1, 0, l, op, ext, AsmOpReg[0], 1);
+    AsmB(Imm(2));
+    Exit;
+  end;
+  if (b = 'pshufd') or (b = 'pshufhw') or (b = 'pshuflw') then
+  begin
+    if (nops <> 3) or not IsX(0) then Error('asm: ' + mn + ' takes $imm, a source, a vector register');
+    if b = 'pshufd' then pp := 1 else if b = 'pshufhw' then pp := 2 else pp := 3;
+    AsmVexEmit(pp, 1, 0, l, $70, AsmOpReg[0], VEX_NO_VVVV, 1);
+    AsmB(Imm(2));
+    Exit;
+  end;
+  if AsmAvx4Imm(b, op, lfix) then
+  begin
+    if (nops <> 4) or not IsX(0) or not IsX(1) then Error('asm: ' + mn + ' takes $imm, a source, a register, a register');
+    if lfix >= 0 then l := lfix;
+    AsmVexEmit(1, 3, 0, l, op, AsmOpReg[0], AsmOpReg[1], 2);
+    AsmB(Imm(3));
+    Exit;
+  end;
+  if AsmAvxIntBase(b, map, op) then
+  begin
+    if not IsX(0) then Error('asm: ' + mn + ' needs a vector destination');
+    if nops = 3 then
+    begin
+      if not IsX(1) then Error('asm: ' + mn + ': the middle operand must be a register');
+      AsmVexEmit(1, map, 0, l, op, AsmOpReg[0], AsmOpReg[1], 2);
+    end
+    else if nops = 2 then AsmVexEmit(1, map, 0, l, op, AsmOpReg[0], VEX_NO_VVVV, 1)
+    else Error('asm: ' + mn + ' needs two or three operands');
+    Exit;
+  end;
+  Result := False;
+end;
+
 { The AVX packed-double set that maps 1:1 onto the SSE opcodes -- same opcode
   byte, same $66 prefix folded into pp, with the extra non-destructive source.
   Kept separate from AsmSseOpcode because the v-forms take THREE operands and
@@ -1580,6 +1795,7 @@ begin
     the SSE forms above, and it is why these cannot share their dispatch.
     L (128 vs 256) is read from the DESTINATION's size, so `vaddpd ymm...`
     and `vaddpd xmm...` are the same line here. }
+  if AsmAvxInt(mn, nops) then Exit;
   if AsmAvxOpcode(mn, sseOp) then
   begin
     if nops <> 3 then Error('asm: ' + mn + ' needs three operands (dest, src1, src2)');
