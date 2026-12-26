@@ -3488,8 +3488,9 @@ begin
         exprNode := brkArg
       else if Procs[mpi].Params[ai].IsRef or Procs[mpi].Params[ai].IsArray then
       begin
-        { `T.check(3, int)`: a name that is no variable is a value }
-        if ByRefArgStartsExpression(ParamBindsAnExpression(mpi, ai)) or
+        { `T.check(3, int)`: a name that is no variable is a value; and which of
+          the names of all modules it is, the expression parser knows }
+        if PyExprMode or ByRefArgStartsExpression(ParamBindsAnExpression(mpi, ai)) or
            isNilPy and (NamedSym(CurTok.SVal) < 0) then
         begin
           { Python's operators: `C.st(1, v & 7)` }

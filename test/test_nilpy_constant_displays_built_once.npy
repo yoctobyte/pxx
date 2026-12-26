@@ -1,0 +1,63 @@
+# constant displays built once
+def f(x):
+    r = []
+    for i in range(3):
+        r.append(x in (1, 2, 7)); r.append(x in [1, 2.0, None]); r.append(x in {1, "a", True, (1, 2)})
+        r.append(x not in (1, -2, 7.5))
+        for z in [3, 4]: r.append(z)
+        for z in (3, 4): r.append(z)
+        for a, b in ((1, 2), (3, 4)): r.append(a * b)
+        while x in (1, 5): x += 1
+    return r, x
+for v in (1, 2, 7, None, "a", (1, 2), -2, 7.5): 
+    try: print(f(v))
+    except TypeError as e: print(e)
+def g(): return (1, 2)
+def h():
+    t = (1, 2); t += (3,); return t
+def k():
+    t = ("a", "b"); l = list(t); l.append("c"); return l, t, t + t, t[0], len(t)
+for i in range(3): print(g(), h(), k(), g() == g())
+def m(n):
+    for x in [1, 2, 3]:
+        if n > 0: m(n - 1)
+        print(x, end=" ")
+m(1); print()
+def l2():
+    a = [1, 2]; a.append(3); b = [[1, 2], [3, 4]]; b[0].append(5); return a, b
+print(l2(), l2())
+def gen():
+    for x in (1, 2): yield x, (5, 6)
+print(list(gen()), list(gen()))
+def nest():
+    d = {(1, 2): "x", ("a", None): "y"}
+    return d.get((1, 2)), d[("a", None)], [y for y in (3, 4) for w in [1, 2]], (lambda: (7, 8))(), {**{}, "a": (1,)}
+print(nest(), nest())
+def p(x): return isinstance(x, (int, str)), "%d-%s" % (1, "a"), max((1, 5, 3)), sum([1, 2]), sorted((3, 1, 2)), (1, 2)[x], dict(((1, 2), (3, 4))), x in [1, 2] + [3], x in [[1], [0]][x]
+print(p(0), p(1))
+def q(a=(1, 2), *r): return a, r
+print(q(), q((3, 4), (5,)), ()) 
+def s(x): return x in ("", "a"), x in (), x in ((),), x in (0, 0.0, False)
+print(s(""), s(0), s(()))
+class C:
+    dirs = ((0, 1), (1, 0))
+    def walk(self): return [(a + 1, b) for a, b in ((0, 1), (1, 0))] == [(a + 1, b) for a, b in self.dirs]
+print(C().walk(), C().walk())
+def ty(x): return type(x) in (int, float), type(x) not in (str,), type(x) in (list, tuple, dict), type(x) in (bool, int), "y" if type(x) in (set, frozenset) else "n", type(x) in (C, int)
+for v in (1, 2.5, "a", True, None, [1], (1,), {}, {1}, b"a", 10**30, C(), C, len): print(ty(v))
+def sh(x):
+    int = str
+    return type(x) in (int, float)
+print(sh("a"), sh(1))
+def dk(x):
+    d = {"a": 1}; d["b"] = 2
+    r = [{"a": 1, "b": (2, 3), "c": None}.get(x), {"a": 1, "b": -2}.get(x, 9), x in {"a": 1, "z": 2}, len(d)]
+    r.append({"a": "x", "b": "y"}[x] if x in {"a": 1, "b": 2} else "-")
+    for k in {"p": 1, "q": 2}: r.append(k)
+    e = {"a": 1}.get; r.append(e(x))
+    return r
+print(dk("a"), dk("b"), dk("c"), dk("a"), dk(1))
+def dk2(x): return {1: "one", 2: "two"}[x]
+try: print(dk2(1), dk2(2), dk2(3))
+except KeyError as err: print("KeyError", err)
+print(dk2(2))

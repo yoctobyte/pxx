@@ -1,0 +1,21 @@
+# except X.error where the class is nested in one of another module, inherited, or reached through an object
+import nilpy_nested_errors_unit as u
+from nilpy_nested_errors_unit import Client, Sub as S
+class Here(u.Sub):
+    class late(Exception): pass
+class error(Exception): pass
+def t(o, n):
+    try: o.go(n)
+    except u.Client.readonly as e: print("readonly", e)
+    except u.Sub.abort as e: print("abort", e, type(e).__name__)
+    except (S.error, Here.late) as e: print("error", e)
+for o in (Client(), S(), Here()):
+    for n in (1, 2, 3): t(o, n)
+c = Client()
+try: c.go(1)
+except c.error as e: print("through the object", e)
+try:
+    try: raise error("mine")
+    except Client.error: print("wrong")
+except error as e: print(e)
+print(c.look(readonly=2), c.look(), c.take(7), Client.st(0, u.k), issubclass(Client.abort, Client.error))

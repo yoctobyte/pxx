@@ -1,0 +1,7 @@
+# time.timezone, altzone, daylight, tzname; tzset
+import os, time
+from time import tzset, tzname as first
+print(type(time.timezone).__name__, type(time.tzname).__name__, len(first))
+for z in ("UTC", "Europe/Amsterdam", "America/New_York", "Asia/Kolkata", "Australia/Sydney", "XYZ-3", "Asia/Tokyo", "CET-1CEST,M3.5.0,M10.5.0/3"):
+    os.environ["TZ"] = z; tzset()
+    print(z, time.timezone, time.altzone, time.daylight, time.tzname, time.localtime(0)[:6], time.strftime("%H %Z %z", time.localtime(1720000000)))

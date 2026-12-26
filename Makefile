@@ -7621,6 +7621,27 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n84_0 | diff -u test/test_nilpy_comparisons_with_literals.expected -
 	./$(COMPILER) test/test_nilpy_eval_with_a_mapping_of_your_own.npy $(TESTTMP)/test_nilpy_n84_1
 	$(TESTTMP)/test_nilpy_n84_1 | diff -u test/test_nilpy_eval_with_a_mapping_of_your_own.expected -
+	./$(COMPILER) test/test_nilpy_constant_displays_built_once.npy $(TESTTMP)/test_nilpy_n85_0
+	$(TESTTMP)/test_nilpy_n85_0 | diff -u test/test_nilpy_constant_displays_built_once.expected -
+	./$(COMPILER) test/test_nilpy_exec_operators.npy $(TESTTMP)/test_nilpy_n85_1
+	$(TESTTMP)/test_nilpy_n85_1 | diff -u test/test_nilpy_exec_operators.expected -
+	./$(COMPILER) test/test_nilpy_dict_store_and_lookup.npy $(TESTTMP)/test_nilpy_n85_2
+	$(TESTTMP)/test_nilpy_n85_2 | diff -u test/test_nilpy_dict_store_and_lookup.expected -
+	./$(COMPILER) test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_3
+	$(TESTTMP)/test_nilpy_n85_3 | diff -u test/test_nilpy_wsgiref_module.expected -
+	./$(COMPILER) test/test_nilpy_imaplib_module.npy $(TESTTMP)/test_nilpy_n85_4
+	$(TESTTMP)/test_nilpy_n85_4 | diff -u test/test_nilpy_imaplib_module.expected -
+	./$(COMPILER) test/test_nilpy_imaplib_over_a_pipe.npy $(TESTTMP)/test_nilpy_n85_5
+	$(TESTTMP)/test_nilpy_n85_5 | diff -u test/test_nilpy_imaplib_over_a_pipe.expected -
+	./$(COMPILER) test/test_nilpy_time_zone_variables.npy $(TESTTMP)/test_nilpy_n85_6
+	$(TESTTMP)/test_nilpy_n85_6 | diff -u test/test_nilpy_time_zone_variables.expected -
+	./$(COMPILER) test/test_nilpy_assignment_targets_of_every_kind.npy $(TESTTMP)/test_nilpy_n85_7
+	$(TESTTMP)/test_nilpy_n85_7 | diff -u test/test_nilpy_assignment_targets_of_every_kind.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_exceptions_nested_in_a_class.npy $(TESTTMP)/test_nilpy_n85_8
+	$(TESTTMP)/test_nilpy_n85_8 | diff -u test/test_nilpy_exceptions_nested_in_a_class.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_one_name_in_two_modules.npy $(TESTTMP)/test_nilpy_n85_9
+	$(TESTTMP)/test_nilpy_n85_9 | diff -u test/test_nilpy_one_name_in_two_modules.expected -
+	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

@@ -1,0 +1,17 @@
+# exec operators
+def r(s, d=None):
+    try: return eval(s, d or {})
+    except Exception as e: return type(e).__name__, str(e)
+for s in ("7 % 3", "-7 % 3", "-7 // 3", "7 // -2.0", "7.5 % 2", "7 % 0", "7 // 0", "7 / 0", "7.0 % 0.0", "7 % True", "'%d-' % 5", "'%s' % 0", "b'%d' % 3", "'a' % 5",
+          "[1] % 2", "'a' // 2", "10**20 % 7", "10**20 // 10**18", "7 % 10**20", "True // 2", "7 / 2", "'a' / 2", "3 / 0.0"): print(s, r(s))
+class V:
+    def __mod__(s, o): return "mod", o
+    def __rfloordiv__(s, o): return "rfd", o
+    def __truediv__(s, o): return "td", o
+print(r("v % 3", {"v": V()}), r("3 // v", {"v": V()}), r("v / 1", {"v": V()}), r("v % 0", {"v": V()}))
+g = {}
+exec("a, b = 1, 2\na, b = b, a\n(c, d), e = (3, 4), 5\nl = [0, 0]\nl[0], l[1] = 7, 8\nx, *y = 1, 2, 3\ni, l2 = 1, [5, 6]\ni, l2[i] = 0, 9", g)
+print([g[k] for k in "abcdexy"], g["l"], g["l2"])
+for s in ("a, b = 1, 2, 3", "a, b = (1,)", "a, b = 5", "a, b = 'xy'; print(a, b)", "a, b = {1: 2, 3: 4}; print(a, b)"):
+    try: exec(s, {})
+    except Exception as e: print(type(e).__name__, e)

@@ -4827,7 +4827,8 @@ begin
   Result := False;
   if Tokens[k].Kind <> tkIdent then Exit;
   w := ':' + PyLexTokText(k) + ':';
-  if m = 'shutil' then
+  if m = 'time' then Result := Pos(w, ':timezone:altzone:daylight:tzname:tzset:') > 0
+  else if m = 'shutil' then
     Result := Pos(w, ':make_archive:unpack_archive:get_archive_formats:get_unpack_formats:register_archive_format:' +
                      'unregister_archive_format:register_unpack_format:unregister_unpack_format:ReadError:' +
                      'RegistryError:') > 0
@@ -14821,9 +14822,7 @@ end;
 var PySubNestN: Integer;
 
 procedure PySubNestTargets(lo: Integer);
-var i, a, z, e, k, q, g, line: Integer; hard, inl: Boolean; w: AnsiString; b, tail: TPyTokBuf;
-
-
+var i, a, z, e, k, q, g, line: Integer; hard, inl, all: Boolean; w: AnsiString; b, tail: TPyTokBuf;
 begin
   i := lo;
   if i < 0 then i := 0;
@@ -14874,12 +14873,23 @@ begin
     if not hard then Continue;
     line := Tokens[i].Line;
     PyTbInit(tail);
+    { targets are stored from left to right: with a subscript or an attribute
+      among them, what stands behind a group waits for it }
+    all := False;
+    for k := a to z - 1 do
+      if (Tokens[k].Kind = tkDot) or
+         ((Tokens[k].Kind = tkLBrack) and (Tokens[k - 1].Kind in [tkIdent, tkRBrack, tkRParen])) then all := True;
+    hard := False;
     k := a;
     while k < z do
     begin
-      if Tokens[k].Kind in [tkLParen, tkLBrack] then
+      if (Tokens[k].Kind in [tkLParen, tkLBrack]) or hard and all then
       begin
-        g := PySubClose(k);
+        hard := True;
+        if Tokens[k].Kind = tkStar then Inc(k);
+        g := PySubTop(k, z, tkComma, '');
+        if g < 0 then g := z;
+        Dec(g);
         Inc(PySubNestN);
         w := '_pxxnt_' + AIntToStr(PySubNestN);
         if inl then PyTbAdd(tail, tkSemicolon, '', line) else PyTbAdd(tail, tkNewline, '', line);
@@ -15951,6 +15961,89 @@ begin
     end;
 end;
 
+{ Two spellings of a target that the parser does not take: `(q), r = v` is
+  `q, r = v`, and `d[k] = q, r = v` is `d[k] = (q, r) = v`. }
+procedure PySubTargets(lo: Integer);
+var i, k, e, z, eq, neq, seg, d: Integer; comma, hard: Boolean; b: TPyTokBuf;
+begin
+  i := lo;
+  while i < TokCount - 2 do
+  begin
+    if not ((Tokens[i].Kind in [tkIdent, tkLParen, tkStar, tkLBrack]) and
+            (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkSemicolon))) then
+    begin Inc(i); Continue; end;
+    { the `=`s of this statement }
+    eq := -1; neq := 0; k := i; hard := False;
+    while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF, tkColon, tkIndent, tkDedent]) and (k < TokCount - 1) and
+          not PyNcIs(k, 'lambda') do
+    begin
+      if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
+      begin
+        if (eq < 0) and (Tokens[k].Kind in [tkLParen, tkLBrack]) and ((k = i) or (Tokens[k - 1].Kind in [tkComma, tkStar, tkAssign])) then hard := True;
+        z := PySubClose(k);
+        if z < 0 then Exit;
+        k := z;
+      end
+      else if Tokens[k].Kind = tkAssign then begin eq := k; Inc(neq); end;
+      Inc(k);
+    end;
+    e := k;
+    if (eq < 0) or not (hard or (neq > 1)) then begin i := e; if i <= lo then i := lo; Inc(i); Continue; end;
+    { `(q)` }
+    if hard then
+    begin
+      k := i;
+      while k < eq do
+      begin
+        if (Tokens[k].Kind = tkLParen) and ((k = i) or (Tokens[k - 1].Kind in [tkComma, tkStar, tkAssign])) then
+        begin
+          z := PySubClose(k);
+          comma := z = k + 1;
+          d := k + 1;
+          while d < z do
+          begin
+            if Tokens[d].Kind = tkComma then comma := True;
+            if Tokens[d].Kind in [tkLParen, tkLBrack, tkBegin] then d := PySubClose(d);
+            Inc(d);
+          end;
+          if not comma and (Tokens[z + 1].Kind in [tkComma, tkAssign]) then
+          begin
+            RemoveTokens(z, 1);
+            RemoveTokens(k, 1);
+            eq := eq - 2; e := e - 2;
+            Continue;
+          end;
+          k := z;
+        end;
+        Inc(k);
+      end;
+    end;
+    { `x = a, b = v`: each later list in parentheses }
+    if neq > 1 then
+    begin
+      k := i; seg := -1; comma := False;
+      while k <= eq do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k)
+        else if Tokens[k].Kind = tkComma then comma := True
+        else if Tokens[k].Kind = tkAssign then
+        begin
+          if comma and (seg >= 0) then
+          begin
+            PyTbInit(b); PyTbAdd(b, tkRParen, '', Tokens[k].Line); PyTbInsert(k, b);
+            PyTbInit(b); PyTbAdd(b, tkLParen, '', Tokens[k].Line); PyTbInsert(seg, b);
+            k := k + 2; eq := eq + 2; e := e + 2;
+          end;
+          seg := k + 1;
+          comma := False;
+        end;
+        Inc(k);
+      end;
+    end;
+    i := e;
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then PySubDoctest(lo);
@@ -15981,8 +16074,10 @@ begin
   if PySubBusy then Exit;
   PySubBusy := True;
   PySubModValues(lo);
+  PySubTargets(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
+  PySubModSplit(lo, 'time', '_pxxtz');
   PySubWholeMod(lo, 'urllib', 'request', '_pxxopener', True);
   PySubWholeMod(lo, 'http', 'client', '_pxxhttps', False);
   PySubTlsMod(lo, 'smtplib', '_pxxsmtps', 'SMTP_SSL', 'starttls');
@@ -15991,6 +16086,7 @@ begin
               'DateFromTicks:TimeFromTicks:TimestampFromTicks:converters:', '');
   PySubTlsMod(lo, 'poplib', '_pxxpops', 'POP3_SSL', 'stls');
   PySubTlsMod(lo, 'ftplib', '_pxxftps', 'FTP_TLS', 'prot_p');
+  PySubTlsMod(lo, 'imaplib', '_pxximaps', ':IMAP4_SSL:IMAP4_stream:', 'starttls');
   PySubBuiltinsMod(lo);
   PySubImportlib(lo);
   PySubArgParens(lo);

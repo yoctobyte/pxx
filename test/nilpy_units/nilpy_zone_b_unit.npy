@@ -1,0 +1,12 @@
+class zone:
+    utc = "utc"
+class kind(Exception):
+    pass
+def g(): return 1
+class dt:
+    @classmethod
+    def mk(cls, a, tz=None): return (a, tz)
+    @staticmethod
+    def st(a, tz=None): return (a, tz)
+    def me(self, a, tz=None): return (a, tz)
+def fn(a, tz=None): return (a, tz)

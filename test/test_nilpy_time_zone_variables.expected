@@ -1,0 +1,9 @@
+int tuple 2
+UTC 0 0 0 ('UTC', 'UTC') (1970, 1, 1, 0, 0, 0) 09 UTC +0000
+Europe/Amsterdam -3600 -7200 1 ('CET', 'CEST') (1970, 1, 1, 1, 0, 0) 11 CEST +0200
+America/New_York 18000 14400 1 ('EST', 'EDT') (1969, 12, 31, 19, 0, 0) 05 EDT -0400
+Asia/Kolkata -19800 -19800 0 ('IST', 'IST') (1970, 1, 1, 5, 30, 0) 15 IST +0530
+Australia/Sydney -36000 -39600 1 ('AEST', 'AEDT') (1970, 1, 1, 10, 0, 0) 19 AEST +1000
+XYZ-3 -10800 -10800 0 ('XYZ', 'XYZ') (1970, 1, 1, 3, 0, 0) 12 XYZ +0300
+Asia/Tokyo -32400 -32400 0 ('JST', 'JST') (1970, 1, 1, 9, 0, 0) 18 JST +0900
+CET-1CEST,M3.5.0,M10.5.0/3 -3600 -7200 1 ('CET', 'CEST') (1970, 1, 1, 1, 0, 0) 11 CEST +0200

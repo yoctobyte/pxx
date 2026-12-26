@@ -35,12 +35,11 @@ unit mimic_time;
   subclass. It INDEXES as the tuple does -- `gmtime(0)[0]` is the year, a
   negative index counts from the end, len() is 9 -- because MicroPython's
   gmtime returns a plain tuple and its libraries read it that way (ntptime's
-  `EPOCH_YEAR = gmtime(0)[0]`). It iterates, unpacks and prints as one;
-  a slice needs tuple(t)[:6].
+  `EPOCH_YEAR = gmtime(0)[0]`). It iterates, unpacks,
+  slices and prints as one.
 
-  Absent, and said out loud: `tzname`, `timezone`, `altzone` and `daylight`,
-  which are variables CPython fills in at import; `localtime().tm_zone` and
-  `.tm_gmtoff` answer the same question.
+  `tzname`, `timezone`, `altzone`, `daylight` and `tzset` are in mimic__pxxtz.py;
+  the compiler takes them from there.
 
   THE CLOCK IDS ARE LINUX NUMBERS AND THAT IS A REAL LIMIT. 0 is CLOCK_REALTIME
   (platform.pas's own comment for PalClockGetTime says so: "PalRealtime is one
@@ -128,6 +127,8 @@ function _format(const fmt: AnsiString; y, m, d, h, mi, sec, us, wd, yd: Int64;
 function _parse(const s, fmt: AnsiString): TPyList;
 { What local time adds to UTC at that instant. }
 function _utc_offset(secs: Int64): Int64;
+{ tzset: from now on the zone TZ names, None when it is not set. }
+procedure _tz_set(const zone: Variant);
 
 { Parse `s` against `fmt`. Fields the format does not name default to
   CPython's 1900-01-01 00:00:00, and tm_isdst is -1. A mismatch, an
@@ -448,12 +449,19 @@ begin
 end;
 
 function struct_time.__getitem__(const k: Variant): Variant;
-var i: Integer; l: TPyList;
+var i: Integer; l: TPyList; whole: Variant;
 begin
+  l := StTuple(Self);
+  if pyvartag(k) = 7 then             { a slice }
+  begin
+    whole := TObject(l);
+    Result := pyvar_getitem(whole, k);
+    PXXObjRelease(Pointer(l));
+    Exit;
+  end;
   i := Integer(pyvar_to_int(k));
   if i < 0 then i := i + 9;
-  if (i < 0) or (i > 8) then raise IndexError.Create('tuple index out of range');
-  l := StTuple(Self);
+  if (i < 0) or (i > 8) then begin PXXObjRelease(Pointer(l)); raise IndexError.Create('tuple index out of range'); end;
   Result := l.at(i);
   PXXObjRelease(Pointer(l));
 end;
@@ -538,6 +546,8 @@ end;
   transitions (the 64-bit v2 block when there is one) and, past the last of
   them, its footer rule -- which is ALL a "slim" zone file carries. }
 var
+  TzGiven, TzUnset: Boolean;     { tzset has been called; with no TZ in the environment }
+  TzNamed: AnsiString;           { and with this in it }
   TzLoaded: Boolean;             { globals start zeroed }
   TzTrans: array of Int64;       { transition instants, UTC seconds }
   TzTransType: array of Integer; { the ttinfo each one switches to }
@@ -619,9 +629,13 @@ var tz, data: AnsiString; i: Integer;
 begin
   TzLoaded := True;
   TzRule := '';
-  tz := GetEnvironmentVariable('TZ');
+  if TzGiven then tz := TzNamed else tz := GetEnvironmentVariable('TZ');
   { SET but EMPTY is UTC (glibc, and so CPython) -- not the same as unset }
-  if tz = '' then
+  if TzGiven then
+  begin
+    if not TzUnset and (tz = '') then Exit;
+  end
+  else if tz = '' then
     for i := 1 to GetEnvironmentVariableCount do
       if GetEnvironmentString(i) = 'TZ=' then Exit;
   if (tz <> '') and (tz[1] = ':') then tz := Copy(tz, 2, Length(tz));
@@ -738,6 +752,18 @@ begin
   if s1 < s2 then hasDst := (t >= s1) and (t < s2)     { northern }
   else hasDst := not ((t >= s2) and (t < s1));         { southern }
   if hasDst then begin Result := dstOff; isdst := 1; TzNameNow := dstName; end;
+end;
+
+procedure _tz_set(const zone: Variant);
+begin
+  TzLoaded := False;
+  TzGiven := True;
+  TzUnset := pyvartag(zone) = 0;
+  TzNamed := '';
+  if not TzUnset then TzNamed := VariantToStr(zone);
+  TzRule := '';
+  SetLength(TzTrans, 0); SetLength(TzTransType, 0);
+  SetLength(TzOff, 0); SetLength(TzDst, 0); SetLength(TzAbbr, 0);
 end;
 
 function TzOffsetAt(t: Int64; out isdst: Integer): Int64;

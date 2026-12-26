@@ -1,0 +1,12 @@
+# a name another imported module has as a variable, as an argument of a class-level call
+import nilpy_zone_a_unit
+from nilpy_zone_b_unit import dt, fn, zone
+def f(): return dt.st(0, zone.utc), dt.mk(zone.utc, zone)[0]
+print(f(), nilpy_zone_a_unit.zone)
+class V:
+    @staticmethod
+    def put(l, v): l.append(v); v = 3
+x = [1]
+y = 5
+V.put(x, y); V.put(x, x[0]); V.put(l=x, v=y)
+print(x, y)

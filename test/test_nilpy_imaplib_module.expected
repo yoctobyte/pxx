@@ -1,0 +1,120 @@
+(b'\\Seen', b'\\Deleted', b'x') () [b'BCNGIH', b'', b'F', b'BA']
+time.struct_time(tm_year=1996, tm_mon=7, tm_mday=17, tm_hour=9, tm_min=44, tm_sec=25, tm_wday=2, tm_yday=199, tm_isdst=0) None
+'"01-Jan-1970 00:00:00 +0000"'
+'"01-Jan-1970 00:00:01 +0000"'
+'"01-Jan-1970 00:00:05 +0000"'
+'"x"'
+ValueError date_time not of a known type
+'"02-Jan-2020 03:04:05 +0000"'
+143 993
+NONAUTH b'* OK ready' ('IMAP4REV1', 'UIDPLUS', 'IDLE', 'ENABLE', 'AUTH=CRAM-MD5') IMAP4REV1 127.0.0.1 True 0
+error error command SELECT illegal in state NONAUTH, only allowed in states AUTH, SELECTED
+('OK', [b'[CAPABILITY IMAP4rev1] in'])
+AUTH
+error error command LOGIN illegal in state AUTH, only allowed in states NONAUTH
+('OK', [b'3'])
+SELECTED False
+('OK', [b'1'])
+('UIDVALIDITY', [b'42'])
+('NOPE', [None])
+('uidnext', [b'9'])
+('OK', [b'(\\HasNoChildren) "/" INBOX', (b'() "/" {5}', b'a b c'), b''])
+('OK', [b'(\\HasNoChildren) "/" INBOX', (b'() "/" {5}', b'a b c'), b''])
+('OK', [b'1 2 3'])
+('OK', [b'1 2 3'])
+('OK', [(b'1 (FLAGS (\\Seen) BODY[] {21}', b'Subject: hi\r\n\r\nbody\r\n'), b' UID 7)', b'2 (FLAGS ())'])
+('OK', [b'1 (UID 7)'])
+('OK', [None])
+error error Unknown IMAP4 UID command: BOGUS
+('OK', [b'1 (UID 7)', b'1 (FLAGS (\\Deleted))'])
+('OK', [b'1 (FLAGS (\\Deleted))'])
+('OK', [b'1', b'1'])
+('OK', [b'INBOX (MESSAGES 3)'])
+('OK', [b'(("" "/")) NIL NIL'])
+('NO', [b'no such box'])
+error error CREATE command error: BAD [b'what']
+('OK', [b'plain'])
+('OK', [b'plain'])
+('OK', [b'2 1'])
+('OK', [b'(1)(2)'])
+error error command ENABLE illegal in state SELECTED, only allowed in states AUTH
+('OK', [b'noop'])
+('OK', [None])
+('OK', [b'plain'])
+('OK', [b'plain'])
+('OK', [None])
+('OK', [b'plain'])
+('OK', [b'x'])
+('XFOO', [b'bar'])
+error error command PROXYAUTH illegal in state SELECTED, only allowed in states AUTH
+idle EXISTS [b'5']
+idle EXPUNGE [b'2']
+('OK', [b'plain'])
+AUTH
+('OK', [b'0'])
+True
+('OK', [b'plain'])
+AUTH
+AUTH b'* PREAUTH hello'
+error error command CHECK illegal in state AUTH, only allowed in states SELECTED
+('OK', [b'0'])
+abort command: CHECK => bang
+('BYE', [b'bang'])
+error error b'* BYE full'
+('OK', [b'auth'])
+AUTH
+abort command: SUBSCRIBE => unexpected response: b'garbage'
+('BYE', [b'see you'])
+error error command AUTHENTICATE illegal in state AUTH, only allowed in states NONAUTH
+('BYE', [b'see you'])
+LOGOUT
+ValueError Non-blocking socket (timeout=0) is not supported
+C: b'CAPABILITY'
+C: b'LOGIN me "pa\\"ss\\\\w"'
+C: b'SELECT INBOX'
+C: b'LIST "" *'
+C: b'LIST "" %'
+C: b'SEARCH FROM "x y"'
+C: b'SEARCH CHARSET UTF-8 ALL'
+C: b'FETCH 1:2 (FLAGS BODY[])'
+C: b'UID FETCH 7 (UID)'
+C: b'UID SEARCH ALL'
+C: b'STORE 1 +FLAGS (\\Deleted)'
+C: b'STORE 1 FLAGS (\\Seen)'
+C: b'EXPUNGE'
+C: b'STATUS INBOX (MESSAGES)'
+C: b'NAMESPACE'
+C: b'DELETE x'
+C: b'CREATE y'
+C: b'APPEND INBOX (\\Seen) "01-Jan-1970 00:00:00 +0000" {17}'
+C: b'a: b\r\n\r\nline\r\nend'
+C: b'\r\n'
+C: b'APPEND INBOX {0}'
+C: b''
+C: b'\r\n'
+C: b'SORT (DATE) UTF-8 ALL'
+C: b'THREAD REFS UTF-8 ALL'
+C: b'NOOP'
+C: b'NOOP'
+C: b'COPY 1 box'
+C: b'RENAME a b'
+C: b'LSUB "" *'
+C: b'SETACL b w r'
+C: b'XFOO 1'
+C: b'IDLE'
+C: b'DONE\r\n'
+C: b'UNSELECT'
+C: b'EXAMINE box'
+C: b'CLOSE'
+C: b'LOGOUT'
+C: b'CAPABILITY'
+C: b'EXAMINE INBOX'
+C: b'CHECK'
+C: b'CAPABILITY'
+C: b'AUTHENTICATE CRAM-MD5'
+C: b'am9lIDE1NGY3NWE3NDMyMjNmNzQ5YmVjZDY2ODQ1N2RmNjdh\r\n'
+C: b'SUBSCRIBE q'
+C: b'LOGOUT'
+C: b'CAPABILITY'
+C: b'LOGOUT'
+

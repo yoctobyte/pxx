@@ -1155,7 +1155,7 @@ type
     FUnder: TPyFile;
     FOver: Pointer;
     { io.TextIOWrapper(b), io.BufferedReader(raw): over an object instead of a
-      descriptor. Every use of it goes through Sys. }
+      descriptor. Every use of it goes through FdSys. }
     FSrc: Variant;
     FHasSrc: Boolean;
     FKeepFd: Boolean;         { closefd=False }
@@ -1173,13 +1173,14 @@ type
     function peek(size: Int64 = 0): Variant;
     function read1(size: Int64 = -1): Variant;
     function readinto1(b: TPyBytes): Int64;
-    function Get(p: Pointer; n: Int64): Int64;
-    function Sys(op: Integer; p: Pointer; n, w: Int64): Int64;
-    function Fill: Boolean;
+    { Fd..: not Get, Fill or Take, which `x.get()` of an untyped x would find }
+    function FdGet(p: Pointer; n: Int64): Int64;
+    function FdSys(op: Integer; p: Pointer; n, w: Int64): Int64;
+    function FdFill: Boolean;
     procedure AddText(const raw: AnsiString; last: Boolean);
     function CharsEnd(n: Int64): Integer;
     function LineEnd(from: Integer; atEof: Boolean): Integer;
-    function Take(upto: Integer): AnsiString;
+    function FdTake(upto: Integer): AnsiString;
     function TakeValue(upto: Integer): Variant;
     function RawLeft: Int64;
     procedure DropAhead;
@@ -1446,7 +1447,7 @@ type
       overload and reads a length off unrelated bytes
       (bug-nilpy-dunder-protocols-ignored-fall-back-to-handle-arithmetic). }
     function __len__: Integer;
-    procedure Compact(frontSlack: Integer);
+    procedure DqCompact(frontSlack: Integer);
     function at(i: Integer): Variant;
     procedure put(i: Integer; const v: Variant);
     property Items[i: Integer]: Variant read at write put; default;
@@ -1468,8 +1469,8 @@ type
     function GetMaxLen: Variant;
     property maxlen: Variant read GetMaxLen;
     { the live window, front to back, as a fresh list (the caller owns it) }
-    function Window: TPyList;
-    procedure Install(l: TPyList);
+    function DqWindow: TPyList;
+    procedure DqInstall(l: TPyList);
   public
     FMaxLen: Integer;   { -1: unbounded (maxlen None) }
   end;
@@ -14045,12 +14046,14 @@ begin
       n := n + 1;
     end;
   end;
+  src := PPyVarRec(NativeInt(newKeys) + n * 16);
+  dst := PPyVarRec(NativeInt(newVals) + n * 16);
   for k := n to newCap - 1 do
   begin
-    dst := PPyVarRec(NativeInt(newKeys) + k * 16);
+    src^.VType := 0; src^.Payload := 0;
     dst^.VType := 0; dst^.Payload := 0;
-    dst := PPyVarRec(NativeInt(newVals) + k * 16);
-    dst^.VType := 0; dst^.Payload := 0;
+    src := PPyVarRec(NativeInt(src) + 16);
+    dst := PPyVarRec(NativeInt(dst) + 16);
   end;
   if d.FKeys <> nil then FreeMem(d.FKeys);
   if d.FVals <> nil then FreeMem(d.FVals);
@@ -14240,13 +14243,13 @@ begin
   Result := h;
 end;
 
-procedure PyDictHashPut(d: TPyDict; keyIdx: Integer);
+procedure PyDictHashPutAt(d: TPyDict; keyIdx: Integer; hk: NativeUInt);
 { Insert FKeys[keyIdx]'s slot index into the open-addressing table. Caller
   guarantees the key is not already present, so no PyVarEq dup check here. }
 var mask, pos: NativeUInt; slotp: PInteger;
 begin
   mask := NativeUInt(d.FHashCap) - 1;
-  pos := PyVarHashKey(PPyVarRec(NativeInt(d.FKeys) + keyIdx * 16)) and mask;
+  pos := hk and mask;
   while True do
   begin
     slotp := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4);
@@ -14260,16 +14263,25 @@ begin
   end;
 end;
 
+procedure PyDictHashPut(d: TPyDict; keyIdx: Integer);
+begin
+  PyDictHashPutAt(d, keyIdx, PyVarHashKey(PPyVarRec(NativeInt(d.FKeys) + keyIdx * 16)));
+end;
+
 procedure PyDictRehash(d: TPyDict; newHashCap: Integer);
 { (Re)build the hash index at newHashCap (a power of two) from the current
   FKeys/FTop. Called after a grow changes the layout. }
-var i: Integer;
+var i: Integer; p: PInt64;
 begin
   if d.FHash <> nil then FreeMem(d.FHash);
   d.FHashCap := newHashCap;
   GetMem(d.FHash, newHashCap * 4);
-  for i := 0 to newHashCap - 1 do
-    PInteger(NativeInt(d.FHash) + i * 4)^ := -1;
+  p := PInt64(d.FHash);
+  for i := 1 to newHashCap div 2 do      { two slots at a time }
+  begin
+    p^ := -1;
+    p := PInt64(NativeInt(p) + 8);
+  end;
   d.FFill := 0;
   for i := 0 to d.FTop - 1 do
     if PPyVarRec(NativeInt(d.FKeys) + i * 16)^.VType <> PYDICT_HOLE then PyDictHashPut(d, i);
@@ -14545,41 +14557,46 @@ begin
   Result := PyBufStr(sb);
 end;
 
+function PyDictFind(d: TPyDict; q: PPyVarRec; hk: NativeUInt): Integer; forward;
+{ the slot of key q, whose PyVarHashKey is hk; -1 when absent }
+
 function TPyDict.indexof(const k: Variant): Integer;
+begin
+  Result := PyDictFind(Self, PPyVarRec(@k), PyVarHashKey(PPyVarRec(@k)));
+end;
+
+function PyDictFind(d: TPyDict; q: PPyVarRec; hk: NativeUInt): Integer;
 var
   i: Integer;
-  q: PPyVarRec;
-  mask, pos, hk: NativeUInt;
+  mask, pos: NativeUInt;
   idx: Integer;
 begin
   Result := -1;
-  q := PPyVarRec(@k);
-  { Hash BEFORE the empty short-circuit. An unhashable key (a class with
+  { hk was made BEFORE this empty short-circuit. An unhashable key (a class with
     __eq__ and no __hash__) must be refused whatever the dict holds — CPython
     raises for `V(1) in {}` too — and returning "absent" for an empty dict was
     a right answer reached by a route that skipped the question, so the
-    diagnostic appeared or not depending on FLen. One hash on an empty lookup
+    diagnostic appeared or not depending on d.FLen. One hash on an empty lookup
     is not a cost worth an inconsistency.
     bug-n-object-dict-key-with-eq-and-no-hash-silently-loses-the-entry }
-  hk := PyVarHashKey(q);
-  if FLen = 0 then Exit;
-  if FHashCap = 0 then
+  if d.FLen = 0 then Exit;
+  if d.FHashCap = 0 then
   begin
     { defensive linear fallback — store() always builds the index, so this only
       runs if a dict somehow held entries with no index }
-    for i := 0 to FTop - 1 do
-      if PyVarEq(PPyVarRec(NativeInt(FKeys) + i * 16), q) then
+    for i := 0 to d.FTop - 1 do
+      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + i * 16), q) then
       begin Result := i; Exit; end;
     Exit;
   end;
-  mask := NativeUInt(FHashCap) - 1;
+  mask := NativeUInt(d.FHashCap) - 1;
   pos := hk and mask;
   while True do
   begin
-    idx := PInteger(NativeInt(FHash) + NativeInt(pos) * 4)^;
+    idx := PInteger(NativeInt(d.FHash) + NativeInt(pos) * 4)^;
     if idx >= 0 then
     begin
-      if PyVarEq(PPyVarRec(NativeInt(FKeys) + idx * 16), q) then
+      if PyVarEq(PPyVarRec(NativeInt(d.FKeys) + idx * 16), q) then
       begin Result := idx; Exit; end;
     end
     else if idx = -1 then Exit;   { empty slot -> key absent }
@@ -14738,8 +14755,10 @@ var
   fresh: Boolean;
   i: Integer;
   src, dst: PPyVarRec;
+  hk: NativeUInt;
 begin
-  i := indexof(k);
+  hk := PyVarHashKey(PPyVarRec(@k));
+  i := PyDictFind(Self, PPyVarRec(@k), hk);
   fresh := i < 0;
   if fresh then
   begin
@@ -14752,7 +14771,7 @@ begin
     { register the new key in the index (grow keeps load factor <= 0.5, so a
       slot is always free). FHashCap is 0 only for the never-grown empty dict,
       which cannot reach here — PyDictGrow(1) always allocates it. }
-    PyDictHashPut(Self, i);
+    PyDictHashPutAt(Self, i, hk);
     FTop := FTop + 1;
     FLen := FLen + 1;
   end;
@@ -17226,7 +17245,7 @@ begin
   Result := FBuf.FLen - FHead;
 end;
 
-procedure TPyDeque.Compact(frontSlack: Integer);
+procedure TPyDeque.DqCompact(frontSlack: Integer);
 { Rebuild the buffer with the dead prefix dropped and `frontSlack` spare slots
   ahead of the front, so a run of appendleft has somewhere to go. The slack
   slots hold None and are never read: FHead points past them. }
@@ -17258,7 +17277,7 @@ begin
     run of appendleft costs O(1) each rather than O(n) each. }
   if FHead = 0 then
   begin
-    if FBuf.FLen < 8 then Compact(8) else Compact(FBuf.FLen);
+    if FBuf.FLen < 8 then DqCompact(8) else DqCompact(FBuf.FLen);
   end;
   Dec(FHead);
   FBuf.put(FHead, v);
@@ -17275,7 +17294,7 @@ begin
   { Reclaim only when the dead prefix is at least half the buffer, which is what
     makes the amortised cost constant. Compacting eagerly would put an O(n) copy
     behind every popleft and undo the whole point. }
-  if (FHead >= 32) and (FHead * 2 >= FBuf.FLen) then Compact(0);
+  if (FHead >= 32) and (FHead * 2 >= FBuf.FLen) then DqCompact(0);
 end;
 
 function TPyDeque.pop: Variant;
@@ -17310,16 +17329,16 @@ begin
   FBuf.put(FHead + i, v);
 end;
 
-function TPyDeque.Window: TPyList;
+function TPyDeque.DqWindow: TPyList;
 var k: Integer;
 begin
   Result := TPyList.Create;
   for k := FHead to FBuf.FLen - 1 do Result.append_self(FBuf.at(k));
 end;
 
-procedure TPyDeque.Install(l: TPyList);
+procedure TPyDeque.DqInstall(l: TPyList);
 begin
-  { the old buffer's reference is ours, as in Compact; l's becomes ours }
+  { the old buffer's reference is ours, as in DqCompact; l's becomes ours }
   PXXObjRelease(Pointer(FBuf));
   FBuf := l;
   FHead := 0;
@@ -17360,12 +17379,12 @@ begin
   if n < 0 then n := n + len;
   if n = 0 then Exit;
   { right by n: the last n items move to the front }
-  w := Window;
+  w := DqWindow;
   r := TPyList.Create;
   for k := len - n to len - 1 do r.append_self(w.at(k));
   for k := 0 to len - n - 1 do r.append_self(w.at(k));
   PXXObjRelease(Pointer(w));
-  Install(r);
+  DqInstall(r);
 end;
 
 function TPyDeque.remove(const v: Variant): Variant;
@@ -17375,9 +17394,9 @@ begin
   for k := FHead to FBuf.FLen - 1 do
     if PyVarEq(PPyVarRec(NativeInt(FBuf.FItems) + k * 16), PPyVarRec(@v)) then
     begin
-      w := Window;
+      w := DqWindow;
       w.pop_at(k - FHead);
-      Install(w);
+      DqInstall(w);
       Exit;
     end;
   raise ValueError.Create(pyrepr_of(v) + ' is not in deque');
@@ -17405,11 +17424,11 @@ end;
 function TPyDeque.reverse: Variant;
 var w, r: TPyList; k: Integer;
 begin
-  w := Window;
+  w := DqWindow;
   r := TPyList.Create;
   for k := w.FLen - 1 downto 0 do r.append_self(w.at(k));
   PXXObjRelease(Pointer(w));
-  Install(r);
+  DqInstall(r);
   Result := pynone;
 end;
 
@@ -17422,7 +17441,7 @@ function TPyDeque.copy: TPyDeque;
 begin
   Result := TPyDeque.Create;
   Result.FMaxLen := FMaxLen;
-  Result.Install(Window);
+  Result.DqInstall(DqWindow);
 end;
 
 function TPyDeque.GetMaxLen: Variant;
@@ -17433,8 +17452,8 @@ end;
 function pydeque_eq(a, b: TPyDeque): Boolean;
 var wa, wb: TPyList;
 begin
-  wa := a.Window;
-  wb := b.Window;
+  wa := a.DqWindow;
+  wb := b.DqWindow;
   Result := pylist_eq(wa, wb);
   PXXObjRelease(Pointer(wa));
   PXXObjRelease(Pointer(wb));
@@ -17452,7 +17471,7 @@ function pydeque_repr(d: TPyDeque): AnsiString;
 var w: TPyList;
 begin
   if PyReprInside(Pointer(d)) then begin Result := '[...]'; Exit; end;
-  w := d.Window;
+  w := d.DqWindow;
   Result := PyQualTail(GetInstanceRTTI(Pointer(d))^.NamePtr^);
   if Result = 'TPyDeque' then Result := 'deque';
   PyReprPush(Pointer(d));
@@ -35146,7 +35165,7 @@ begin
     if o is TPyIter then begin Result := reversed(pyiter_drain(TPyIter(o))); Exit; end;
     if o is TPyDeque then
     begin
-      seq := TPyDeque(o).Window;
+      seq := TPyDeque(o).DqWindow;
       Result := reversed(seq);        { the cursor retains it; seq is fresh }
       PXXObjRelease(Pointer(seq));
       Exit;
@@ -37885,7 +37904,7 @@ end;
 { One more read. False at the end of the file. }
 { One read of the descriptor. A read of standard input would go on after a
   signal's handler; poll does not. }
-function TPyFile.Get(p: Pointer; n: Int64): Int64;
+function TPyFile.FdGet(p: Pointer; n: Int64): Int64;
 begin
   { bytes its buffer has read before }
   if (FUnder <> nil) and (FUnder.FAt < Length(FUnder.FBuf)) then
@@ -37898,11 +37917,11 @@ begin
   end;
   if Assigned(PySigReadWait) then PySigReadWait(FFd);
   repeat
-    Result := Sys(PYFS_READ, p, n, 0);
+    Result := FdSys(PYFS_READ, p, n, 0);
   until Result <> -4;                            { EINTR }
 end;
 
-function TPyFile.Sys(op: Integer; p: Pointer; n, w: Int64): Int64;
+function TPyFile.FdSys(op: Integer; p: Pointer; n, w: Int64): Int64;
 begin
   if FHasSrc then begin Result := PyFileSysHook(Self, op, p, n, w); Exit; end;
   Result := 0;
@@ -37970,7 +37989,7 @@ begin
   if FFd > 2 then
   begin
     n := RawLeft;
-    if n > 0 then Sys(PYFS_SEEK, nil, -n, 1);
+    if n > 0 then FdSys(PYFS_SEEK, nil, -n, 1);
   end;
   FBuf := ''; FAt := 0; FTail := '';
   Result := f;
@@ -38022,7 +38041,7 @@ function TPyFile.peek(size: Int64): Variant;
 var b: TPyBytes;
 begin
   OnlyBuffered('peek');
-  if FAt >= Length(FBuf) then Fill;
+  if FAt >= Length(FBuf) then FdFill;
   b := PyBytesOfStr(Copy(FBuf, FAt + 1, Length(FBuf) - FAt));
   Result := b;
   PXXObjRelease(Pointer(b));
@@ -38033,7 +38052,7 @@ function TPyFile.read1(size: Int64): Variant;
 var n: Integer;
 begin
   OnlyBuffered('read1');
-  if (size <> 0) and (FAt >= Length(FBuf)) then Fill;
+  if (size <> 0) and (FAt >= Length(FBuf)) then FdFill;
   n := Length(FBuf) - FAt;
   if (size >= 0) and (size < n) then n := Integer(size);
   Result := TakeValue(n);
@@ -38048,7 +38067,7 @@ begin
   Result := r.FLen;
 end;
 
-function TPyFile.Fill: Boolean;
+function TPyFile.FdFill: Boolean;
 var chunk: AnsiString; got: Int64;
 begin
   if FAt > 0 then
@@ -38057,11 +38076,11 @@ begin
     FAt := 0;
   end;
   SetLength(chunk, 8192);
-  got := Get(@chunk[1], 8192);
+  got := FdGet(@chunk[1], 8192);
   if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
   if got < 0 then got := 0;
   SetLength(chunk, Integer(got));
-  Fill := got > 0;
+  FdFill := got > 0;
   if FBinary then
   begin
     if FBuf = '' then FBuf := chunk else FBuf := FBuf + chunk;
@@ -38147,7 +38166,7 @@ begin
 end;
 
 { The next `upto` bytes of the buffer, line ends made #10 if this file does }
-function TPyFile.Take(upto: Integer): AnsiString;
+function TPyFile.FdTake(upto: Integer): AnsiString;
 var i, k, n: Integer;
 begin
   if (FAt = 0) and (upto = Length(FBuf)) then
@@ -38183,8 +38202,8 @@ end;
 function TPyFile.TakeValue(upto: Integer): Variant;
 var b: TPyBytes;
 begin
-  if not FBinary then begin Result := Take(upto); Exit; end;
-  b := PyBytesOfStr(Take(upto));
+  if not FBinary then begin Result := FdTake(upto); Exit; end;
+  b := PyBytesOfStr(FdTake(upto));
   Result := b;
   PXXObjRelease(Pointer(b));
 end;
@@ -38217,7 +38236,7 @@ var n: Int64;
 begin
   n := RawLeft;
   FBuf := ''; FAt := 0; FTail := '';
-  if n > 0 then Sys(PYFS_SEEK, nil, -n, 1);
+  if n > 0 then FdSys(PYFS_SEEK, nil, -n, 1);
 end;
 
 function TPyFile.read(u: Int64): Variant;
@@ -38240,7 +38259,7 @@ begin
   repeat
     e := CharsEnd(u);
     if e >= 0 then Break;
-    more := Fill;
+    more := FdFill;
   until not more;
   if e < 0 then e := CharsEnd(u);
   if e < 0 then e := Length(FBuf) - FAt;
@@ -38261,7 +38280,7 @@ begin
   res := ''; rlen := 0; rcap := 0;
   while True do
   begin
-    got := Get(@buf[0], 8192);
+    got := FdGet(@buf[0], 8192);
     if (got < 0) and (got <> -11) then pyos_raise_oserror(got);
     if got <= 0 then Break;
     n := Integer(got);
@@ -38284,7 +38303,7 @@ begin
   end;
   AddText(res, True);
   res := '';
-  Result := Take(Length(FBuf) - FAt);
+  Result := FdTake(Length(FBuf) - FAt);
 end;
 
 function TPyFile.read: Variant;
@@ -38308,12 +38327,12 @@ begin
     { a #13 at the end is looked at again }
     seen := Length(FBuf) - FAt;
     if (seen > 0) and (FBuf[Length(FBuf)] = #13) then Dec(seen);
-    more := Fill;
+    more := FdFill;
   until not more;
   if e < 0 then e := LineEnd(seen, True);
   if e < 0 then e := Length(FBuf) - FAt;
   NextLine := e > 0;
-  line := Take(e);
+  line := FdTake(e);
 end;
 
 function TPyFile.readlines: TPyList;
@@ -38370,7 +38389,7 @@ begin
     e := CharsEnd(size);
     l := LineEnd(0, False);
     if (e >= 0) or (l >= 0) then Break;
-    more := Fill;
+    more := FdFill;
   until not more;
   if e < 0 then e := CharsEnd(size);
   if l < 0 then l := LineEnd(0, True);
@@ -38406,13 +38425,13 @@ end;
 function TPyFile.seekable: Boolean;
 begin
   CheckOpen;
-  Result := Sys(PYFS_SEEK, nil, 0, 1) >= 0;
+  Result := FdSys(PYFS_SEEK, nil, 0, 1) >= 0;
 end;
 
 function TPyFile.isatty: Boolean;
 begin
   CheckOpen;
-  Result := Sys(PYFS_TTY, nil, 0, 0) <> 0;
+  Result := FdSys(PYFS_TTY, nil, 0, 0) <> 0;
 end;
 
 { all of it: a pipe or a full disk takes a part }
@@ -38441,7 +38460,7 @@ begin
     raise TypeError.Create('write() argument must be str, not ' + pytype_name_v(b));
   if (FBuf <> '') or (FTail <> '') then DropAhead;
   if (b = nil) or (b.FLen = 0) then begin Result := 0; Exit; end;
-  Result := Sys(PYFS_WRITE, b.FData, b.FLen, 0);
+  Result := FdSys(PYFS_WRITE, b.FData, b.FLen, 0);
   { a failed write RAISES in CPython (`[Errno 28] No space left on device`);
     it used to come back here as a negative count nobody looked at }
   if Result < 0 then pyos_raise_oserror(Result);
@@ -38468,20 +38487,20 @@ begin
   if code = 0 then plain := True;
 {$endif}
   if plain then
-    r := Sys(PYFS_WRITE, @t[1], Length(t), 0)
+    r := FdSys(PYFS_WRITE, @t[1], Length(t), 0)
   else
   begin
     if code = 0 then enc := 'utf-8' else enc := pystr_of(encoding);
     { the byte order mark is only at the very beginning }
     if (code = PYENC_UTF16) or (code = PYENC_UTF32) or (code = PYENC_UTF8SIG) then
-      if Sys(PYFS_SEEK, nil, 0, 1) <> 0 then
+      if FdSys(PYFS_SEEK, nil, 0, 1) <> 0 then
       begin
         if code = PYENC_UTF16 then enc := 'utf-16-le'
         else if code = PYENC_UTF32 then enc := 'utf-32-le'
         else enc := 'utf-8';
       end;
     b := pystr_encode_enc_err(t, enc, pystr_of(errors));
-    r := Sys(PYFS_WRITE, b.FData, b.FLen, 0);
+    r := FdSys(PYFS_WRITE, b.FData, b.FLen, 0);
     PXXObjRelease(Pointer(b));
   end;
   if r < 0 then pyos_raise_oserror(r);
@@ -38546,7 +38565,7 @@ begin
     if whence = 2 then raise UnsupportedOperation.Create('can''t do nonzero end-relative seeks');
   end;
   if whence = 1 then pos := pos - RawLeft;
-  Result := Sys(PYFS_SEEK, nil, pos, whence);
+  Result := FdSys(PYFS_SEEK, nil, pos, whence);
   if Result < 0 then pyos_raise_oserror(Result);
   FBuf := ''; FAt := 0; FTail := '';
   FFromStart := Result = 0;
@@ -38562,7 +38581,7 @@ end;
 function TPyFile.tell: Int64;
 begin
   if closed then raise ValueError.Create('I/O operation on closed file.');
-  Result := Sys(PYFS_SEEK, nil, 0, 1);
+  Result := FdSys(PYFS_SEEK, nil, 0, 1);
   if Result < 0 then pyos_raise_oserror(Result);
   Result := Result - RawLeft;
 end;
@@ -38572,14 +38591,14 @@ var r: Int64;
 begin
   if closed then raise ValueError.Create('I/O operation on closed file.');
   if (pyvartag(sz) = 0) or (pyvartag(sz) = 3) then Result := tell else Result := pyint_v(sz);
-  r := Sys(PYFS_TRUNC, nil, Result, 0);
+  r := FdSys(PYFS_TRUNC, nil, Result, 0);
   if r < 0 then pyos_raise_oserror(r);
 end;
 
 procedure TPyFile.flush;
 begin
   { raw fds are unbuffered — nothing to do }
-  if FHasSrc then begin CheckOpen; Sys(PYFS_FLUSH, nil, 0, 0); end;
+  if FHasSrc then begin CheckOpen; FdSys(PYFS_FLUSH, nil, 0, 0); end;
 end;
 
 function TPyFile.__enter__: TPyFile;
@@ -38601,7 +38620,7 @@ begin
   begin
     if closed then Exit;
     closed := True;
-    Sys(PYFS_CLOSE, nil, 0, 0);
+    FdSys(PYFS_CLOSE, nil, 0, 0);
     Exit;
   end;
   closed := True;
@@ -38624,7 +38643,7 @@ end;
 
 function TPyFile.fileno: Int64;
 begin
-  Result := Sys(PYFS_FD, nil, 0, 0);
+  Result := FdSys(PYFS_FD, nil, 0, 0);
 end;
 
 { repr() dispatching on the RUNTIME tag, so a container element nested inside a

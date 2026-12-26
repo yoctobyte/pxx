@@ -1924,7 +1924,7 @@ var k, i, j, d, best, bStart, bEnd, at, eEnd, encl, dTok, oTok, n, br, defD: Int
     bk, bt, bs: array[0..NC_DEPTH] of Integer;
     leaf, full, q: AnsiString;
     pPar, pLeaf, pFull: array[0..NC_MAX - 1] of AnsiString;
-    isA, inHdr: Boolean;
+    isA, inHdr, inBody: Boolean;
     ins: array[0..3] of TRawToken;
 begin
   n := 0;
@@ -2004,18 +2004,22 @@ begin
         PyNcSetName(best + 1, full);
         { bare uses in the rest of the enclosing body, outside its defs' bodies }
         eEnd := PyNcEnd(encl);
-        br := 0; defD := 0; inHdr := False;
+        br := 0; defD := 0; inHdr := False; inBody := False;
         for k := bEnd to eEnd - 1 do
         begin
-          if PyNcLineStart(k, lo) and (defD = 0) then
+          if PyNcLineStart(k, lo) and (defD = 0) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent]) then
+          begin
             inHdr := (Tokens[k].Kind = tkFunction) or PyNcIs(k, 'async');
+            inBody := False;
+          end;
+          if inHdr and (br = 0) and (Tokens[k].Kind = tkColon) then inBody := True;   { `def f(self): return x` }
           case Tokens[k].Kind of
             tkIndent: if inHdr or (defD > 0) then Inc(defD);
             tkDedent: if defD > 0 then begin Dec(defD); if defD = 0 then inHdr := False; end;
             tkLParen, tkLBrack, tkBegin: Inc(br);
             tkRParen, tkRBrack, tkEnd: Dec(br);
           end;
-          if (defD = 0) and PyNcIs(k, leaf) and
+          if (defD = 0) and not inBody and PyNcIs(k, leaf) and
              not (Tokens[k - 1].Kind in [tkDot, tkFunction, tkClass]) and
              (Tokens[k + 1].Kind <> tkAssign) and
              not (inHdr and (br = 1) and (Tokens[k - 1].Kind in [tkLParen, tkComma, tkStar])) then

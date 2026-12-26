@@ -1,0 +1,105 @@
+# imaplib against a scripted server; what goes over the wire is compared too
+import imaplib, os, socket, sys, time, re, base64
+os.environ["TZ"] = "UTC"; time.tzset()
+print(imaplib.ParseFlags(b'* FLAGS (\\Seen \\Deleted x)'), imaplib.ParseFlags(b'none'), [imaplib.Int2AP(n) for n in (1234567, 0, -5, 16)])
+d = b'25 (INTERNALDATE "17-Jul-1996 02:44:25 -0700")'
+print(imaplib.Internaldate2tuple(d), imaplib.Internaldate2tuple(b'x'))
+for v in (0, 1.5, time.gmtime(5), '"x"', 'x', (2020, 1, 2, 3, 4, 5, 0, 2, 0)):
+    try: print(repr(imaplib.Time2Internaldate(v)))
+    except Exception as e: print(type(e).__name__, e)
+print(imaplib.IMAP4_PORT, imaplib.IMAP4_SSL_PORT)
+
+MAIL = b"Subject: hi\r\n\r\nbody\r\n"
+ANSWERS = {
+    "CAPABILITY": [b"* CAPABILITY IMAP4rev1 UIDPLUS IDLE ENABLE AUTH=CRAM-MD5", b"%T OK done"],
+    "LOGIN": [b"%T OK [CAPABILITY IMAP4rev1] in"],
+    "SELECT": [b"* 3 EXISTS", b"* 1 RECENT", b"* FLAGS (\\Seen)", b"* OK [UIDVALIDITY 42] ok", b"* OK [UIDNEXT 9]", b"%T OK [READ-WRITE] sel"],
+    "EXAMINE": [b"* 0 EXISTS", b"%T OK [READ-ONLY] sel"],
+    "LIST": [b'* LIST (\\HasNoChildren) "/" INBOX', b'* LIST () "/" {5}', b"a b c", b"%T OK list"],
+    "SEARCH": [b"* SEARCH 1 2 3", b"%T OK s"],
+    "FETCH": [b"* 1 FETCH (FLAGS (\\Seen) BODY[] {%d}" % len(MAIL), MAIL[:-2], b" UID 7)", b"* 2 FETCH (FLAGS ())", b"%T OK f"],
+    "UID": [b"* 1 FETCH (UID 7)", b"%T OK u"],
+    "STORE": [b"* 1 FETCH (FLAGS (\\Deleted))", b"%T OK st"],
+    "EXPUNGE": [b"* 1 EXPUNGE", b"* 1 EXPUNGE", b"%T OK e"],
+    "STATUS": [b"* STATUS INBOX (MESSAGES 3)", b"%T OK fine"],
+    "NAMESPACE": [b'* NAMESPACE (("" "/")) NIL NIL', b"%T OK n"],
+    "DELETE": [b"%T NO no such box"], "CREATE": [b"%T BAD what"],
+    "SORT": [b"* SORT 2 1", b"%T OK fine"], "THREAD": [b"* THREAD (1)(2)", b"%T OK fine"],
+    "ENABLE": [b"* ENABLED X", b"%T OK fine"], "XFOO": [b"* XFOO bar", b"%T OK x"],
+    "LOGOUT": [b"* BYE see you", b"%T OK out"], "NOOP": [b"* 4 EXISTS", b"%T OK noop"],
+}
+
+def serve(srv, conns):
+    log = []
+    for n in range(conns):
+        c, _ = srv.accept(); f = c.makefile("rb")
+        c.sendall((b"* OK ready", b"* PREAUTH hello", b"* BYE full")[n % 3] + b"\r\n")
+        if n % 3 == 2: c.close(); continue
+        while True:
+            line = f.readline()
+            if not line: break
+            tag, _, rest = line.rstrip(b"\r\n").partition(b" ")
+            log.append(rest)
+            cmd = rest.split(b" ")[0].decode().upper()
+            m = re.search(rb"\{(\d+)\}$", rest)
+            if cmd == "AUTHENTICATE":
+                c.sendall(b"+ " + base64.b64encode(b"<1@h>") + b"\r\n"); log.append(f.readline())
+                c.sendall(tag + b" OK auth\r\n"); continue
+            if m:
+                c.sendall(b"+ go\r\n"); log.append(f.read(int(m[1]))); log.append(f.readline())
+            if cmd == "IDLE":
+                c.sendall(b"+ idling\r\n* 5 EXISTS\r\n* 2 EXPUNGE\r\n"); log.append(f.readline())
+                c.sendall(tag + b" OK idled\r\n"); continue
+            if cmd == "CHECK": c.sendall(b"* BYE bang\r\n"); break
+            if cmd == "SUBSCRIBE": c.sendall(b"garbage\r\n"); continue
+            for a in ANSWERS.get(cmd, [b"%T OK plain"]): c.sendall(a.replace(b"%T", tag) + b"\r\n")
+            if cmd == "LOGOUT": break
+        f.close(); c.close()
+    for l in log: print("C:", l)
+    sys.stdout.flush()
+
+srv = socket.create_server(("127.0.0.1", 0)); port = srv.getsockname()[1]
+sys.stdout.flush()
+r, w = os.pipe()
+pid = os.fork()
+if pid == 0:
+    os.dup2(w, 1)
+    serve(srv, 5); os._exit(0)
+os.close(w)
+
+def t(f, *a, **k):
+    try: print(f(*a, **k))
+    except imaplib.IMAP4.readonly as e: print("readonly", re.sub(r"[A-P]{4}\d+", "TAG", str(e)))
+    except imaplib.IMAP4.abort as e: print("abort", e)
+    except imaplib.IMAP4.error as e: print("error", type(e).__name__, e)
+    except Exception as e: print(type(e).__name__, e)
+
+with imaplib.IMAP4("127.0.0.1", port, timeout=20) as M:
+    print(M.state, M.welcome, M.capabilities, M.PROTOCOL_VERSION, M.host, M.port == port, M.debug)
+    t(M.select); t(M.login, "me", 'pa"ss\\w'); print(M.state); t(M.login, "a", "b")
+    t(M.select); print(M.state, M.is_readonly); t(M.recent); t(M.response, "UIDVALIDITY"); t(M.response, "NOPE"); t(M.response, "uidnext")
+    t(M.list); t(M.list, '""', "%"); t(M.search, None, "FROM", '"x y"'); t(M.search, "UTF-8", "ALL")
+    t(M.fetch, "1:2", "(FLAGS BODY[])"); t(M.uid, "FETCH", "7", "(UID)"); t(M.uid, "SEARCH", "ALL"); t(M.uid, "BOGUS", "1")
+    t(M.store, "1", "+FLAGS", "\\Deleted"); t(M.store, "1", "FLAGS", "(\\Seen)"); t(M.expunge)
+    t(M.status, "INBOX", "(MESSAGES)"); t(M.namespace); t(M.delete, "x"); t(M.create, "y")
+    t(M.append, "INBOX", "\\Seen", imaplib.Time2Internaldate(0), b"a: b\n\nline\r\nend"); t(M.append, "", None, None, b"")
+    t(M.sort, "DATE", "UTF-8", "ALL"); t(M.thread, "REFS", "UTF-8", "ALL"); t(M.enable, "X"); t(M.noop); t(M.recent)
+    t(M.copy, "1", "box"); t(M.rename, "a", "b"); t(M.lsub); t(M.setacl, "b", "w", "r"); t(M.xatom, "XFOO", "1"); t(M.response, "XFOO")
+    t(M.proxyauth, "u")
+    with M.idle(duration=5) as idler:
+        n = 0
+        for typ, data in idler:
+            print("idle", typ, data); n += 1
+            if n == 2: break
+    t(M.unselect); print(M.state); t(M.select, "box", True); print(M.is_readonly); t(M.close); print(M.state)
+M = imaplib.IMAP4("127.0.0.1", port)
+print(M.state, M.welcome); t(M.check); t(M.select, readonly=True); t(M.check); t(M.logout)
+try: M.shutdown()
+except OSError: pass
+t(imaplib.IMAP4, "127.0.0.1", port)
+M = imaplib.IMAP4(host="127.0.0.1", port=port); t(M.login_cram_md5, "joe", "secret"); print(M.state)
+t(M.subscribe, "q"); t(M.logout)
+M = imaplib.IMAP4("127.0.0.1", port); t(M.authenticate, "PLAIN", lambda x: b"no"); t(M.logout); print(M.state)
+t(imaplib.IMAP4, "127.0.0.1", port, timeout=0)
+os.waitpid(pid, 0)
+print(os.read(r, 60000).decode())

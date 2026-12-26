@@ -4983,6 +4983,8 @@ begin
 end;
 
 function PyBoolOpNeedsBind(n: Integer): Boolean; forward;
+procedure PyDisplayOnce; forward;
+procedure PyParseDictLiteral; forward;
 
 function PyInStrings(left: Integer): Integer;
 { `x in ("a", "b")`, from its bracket on: `x == "a" or x == "b"`, x read once.
@@ -5049,6 +5051,69 @@ begin
   end;
   LastExprTk := tyBoolean;
   Result := acc;
+end;
+
+function PyInTypes(left: Integer): Integer;
+{ `type(x) in (int, float)`: the number of x's type, asked once, against the
+  numbers of the names. -1, nothing read, for any other element. }
+var k, n, e, acc, cmp, sym, back: Integer; w: AnsiString;
+begin
+  Result := -1;
+  if (ASTKind[left] <> AN_CALL) or (ASTIVal[left] < 0) or (CurTok.Kind <> tkLParen) then Exit;
+  if (ASTLeft[left] < 0) or (ASTIVal[left] <> FindProc('pytype_of_v')) then Exit;
+  k := TokPos; n := 0;
+  while (k + 2 < TokCount) and (Tokens[k].Kind <> tkRParen) do
+  begin
+    w := ':' + GetTokenStr(k) + ':';
+    if Pos(w, ':int:float:str:bool:list:dict:tuple:set:bytes:frozenset:bytearray:') <= 0 then Exit;
+    Inc(n); Inc(k);
+    if Tokens[k].Kind = tkComma then Inc(k)
+    else if Tokens[k].Kind <> tkRParen then Exit;
+  end;
+  if (n < 1) or (n > 8) or (Tokens[k - 1].Kind <> tkComma) and (n < 2) then Exit;
+  if not (Tokens[k + 1].Kind in [tkColon, tkRParen, tkRBrack, tkComma, tkAnd, tkOr, tkIf, tkElse, tkSemicolon]) then Exit;
+  back := TokPos - 1;
+  sym := AllocVar(PyHiddenName('inx'), tyInt64);
+  acc := -1;
+  Next;
+  while CurTok.Kind <> tkRParen do
+  begin
+    PyParseBitOr;
+    e := CurASTNode;
+    if (ASTKind[e] = AN_CALL) and (ASTIVal[e] >= 0) and (ASTLeft[e] >= 0) then
+      if (ASTIVal[e] = FindProc('pybtype')) and (ASTKind[ASTLeft[ASTLeft[e]]] = AN_INT_LIT) then
+        e := ASTLeft[ASTLeft[e]];
+    if ASTKind[e] <> AN_INT_LIT then             { a name of the program's own }
+    begin
+      TokPos := back;
+      Next;
+      Exit;
+    end;
+    if CurTok.Kind = tkComma then Next;
+    cmp := AllocNode(AN_BINOP);
+    ASTIVal[cmp] := Ord(tkEq);
+    ASTLeft[cmp] := PyMakeIdent(sym); ASTRight[cmp] := e;
+    ASTTk[cmp] := Ord(tyBoolean);
+    if acc < 0 then acc := cmp
+    else
+    begin
+      k := AllocNode(AN_BINOP);
+      ASTIVal[k] := Ord(tkOr);
+      ASTLeft[k] := acc; ASTRight[k] := cmp;
+      ASTTk[k] := Ord(tyBoolean);
+      acc := k;
+    end;
+  end;
+  Next;
+  PyNoteDelTemp(sym);
+  ASTIVal[left] := FindProc('pybtype_of_value');
+  ASTTk[left] := Ord(tyInt64);
+  cmp := AllocNode(AN_ASSIGN);
+  ASTLeft[cmp] := PyMakeIdent(sym); ASTRight[cmp] := left;
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := cmp; ASTRight[Result] := acc;
+  ASTTk[Result] := Ord(tyBoolean);
+  LastExprTk := tyBoolean;
 end;
 
 procedure PyParseIsCmp;
@@ -5150,6 +5215,7 @@ begin
       if neg then Next;
       Expect(tkIn, 'in');
       right := PyInStrings(left);
+      if right < 0 then right := PyInTypes(left);
       if right >= 0 then
       begin
         left := right;
@@ -5163,6 +5229,7 @@ begin
       end;
       { `x in ("a", "b")` — a TUPLE on the right, a value like any other:
         `x in (a,) + rest` goes on after its parenthesis. }
+      PyDisplayOnce;
       PyParseBitOr;
       right := CurASTNode;
       { `x in map(f, xs)` — CPython consumes the cursor to answer, so drain it
@@ -32366,6 +32433,105 @@ begin
   end;
 end;
 
+{ ---- a display of constants is built once ----
+
+  `x in (1, 2, 7)`, `for z in (0, 90):`, `return (0, 0)`: the tuple was built at
+  every evaluation. Inside a def one of constants only is kept in a hidden
+  global by its first evaluation; a tuple cannot change, so sharing it does not
+  show (CPython shares them too). `in [..]`, `in {..}` and `for x in [..]:` may
+  do the same with a list or a set: nothing else ever holds it (PyDisplayOnce).
+  Not with threads, where two could be first, nor on a small board, whose
+  memory it would stay in. feature-nilpy-hoist-constant-container-literals }
+var PyDisplayOnceAt: Integer;      { TokPos at a bracket of the second kind }
+    PyDisplayKeeping: Boolean;     { inside one that is kept }
+
+procedure PyDisplayOnce;
+begin
+  if CurTok.Kind in [tkLBrack, tkBegin] then PyDisplayOnceAt := TokPos;
+end;
+
+function PyDisplayKept(opener, closer: TTokenKind; isDict: Boolean): Boolean;
+var k, d, n: Integer;
+begin
+  Result := False;
+  if PyDisplayKeeping or (CurProc < 0) or ThreadSafeMode or (TargetPlatform = PLATFORM_ESP) then Exit;
+  if (opener <> tkLParen) and not isDict and (PyDisplayOnceAt <> TokPos) then Exit;
+  k := TokPos; d := 0; n := 0;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkString, tkInteger, tkFloat, tkTrue, tkFalse, tkNil: Inc(n);
+      tkComma, tkMinus: ;
+      tkColon: if not isDict then Exit;
+      tkLParen: Inc(d);
+      tkRParen, tkRBrack, tkEnd:
+        begin
+          if d = 0 then
+          begin
+            { what follows may read on: `[1, 2] + rest`, `[1, 2][i]` }
+            Result := (Tokens[k].Kind = closer) and (n >= 1) and (n <= 40) and
+                      ((opener = tkLParen) or (k + 1 < TokCount) and
+                       (Tokens[k + 1].Kind in [tkColon, tkRParen, tkRBrack, tkComma, tkAnd, tkOr, tkIf, tkElse, tkSemicolon]));
+            { a dict: `{..}[x]`, `{..}.get(x)`, `x in {..}` only read it }
+            if Result and isDict then
+              Result := PyDisplayOnceAt = TokPos
+            else if isDict and (Tokens[k].Kind = tkEnd) and (n >= 1) and (n <= 40) and (k + 3 < TokCount) then
+              Result := (Tokens[k + 1].Kind = tkLBrack) or
+                        (Tokens[k + 1].Kind = tkDot) and TokenCaseEqual(k + 2, 'get') and (Tokens[k + 3].Kind = tkLParen);
+            Exit;
+          end;
+          if Tokens[k].Kind <> tkRParen then Exit;
+          Dec(d);
+        end;
+    else
+      Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
+procedure PyParseDisplayKept(opener, closer: TTokenKind; dedup, isDict: Boolean);
+{ tmp := kept if kept is not nil else (kept := the display, kept) }
+var tail, saved, kept, tmp, build, n, pair, tern, rec: Integer;
+begin
+  tail := PyHoistTail;
+  PyDisplayKeeping := True;
+  if isDict then PyParseDictLiteral else PyParseListLiteralT(opener, closer, dedup);
+  PyDisplayKeeping := False;
+  rec := ResolveNodeRec(CurASTNode);
+  build := PyFoldHoistSince(tail, CurASTNode);
+  saved := CurProc;
+  CurProc := -1;
+  kept := AllocVar(PyHiddenName('kept'), tyClass);
+  CurProc := saved;
+  Syms[kept].RecName := rec;
+  SymSyncTypeRef(kept);
+  tmp := AllocVar(PyHiddenName('lit'), tyClass);
+  Syms[tmp].RecName := Syms[kept].RecName;
+  SymSyncTypeRef(tmp);
+  n := AllocNode(AN_ASSIGN);
+  ASTLeft[n] := PyMakeIdent(kept); ASTRight[n] := build;
+  build := AllocNode(AN_COMMA);
+  ASTLeft[build] := n; ASTRight[build] := PyMakeIdent(kept);
+  ASTTk[build] := Ord(tyClass);
+  pair := AllocNode(AN_PAIR);
+  ASTLeft[pair] := PyMakeIdent(kept); ASTRight[pair] := build;
+  n := AllocNode(AN_INT_LIT);
+  ASTIVal[n] := 0; ASTTk[n] := Ord(tyPointer);
+  tern := AllocNode(AN_BINOP);
+  ASTIVal[tern] := Ord(tkNeq);
+  ASTLeft[tern] := PyMakeIdent(kept); ASTRight[tern] := n;
+  ASTTk[tern] := Ord(tyBoolean);
+  n := AllocNode(AN_TERNARY);
+  ASTLeft[n] := tern; ASTRight[n] := pair;
+  ASTTk[n] := Ord(tyClass);
+  tern := AllocNode(AN_ASSIGN);
+  ASTLeft[tern] := PyMakeIdent(tmp); ASTRight[tern] := n;
+  PyHoistStmt(tern);
+  PyNoteStmtTemp(tmp);
+  CurASTNode := PyMakeIdent(tmp);
+end;
+
 { List literal [a, b, c] -> TPyList create + chained .append() calls, one
   expression tree (append returns Self). Reached from ParseFactor's PyExprMode
   tkLBrack branch, so nested literals in argument positions work too. }
@@ -32379,6 +32545,11 @@ var ci, recId, node, argNode, sizeNode, callNode, selfArg, valArg, mmi, mpi,
     tmpSym, asgn, starExt: Integer;
     resHint, nElem: Integer;   { pylist_reserve's count, patched after the loop }
 begin
+  if (CurTok.Kind = opener) and PyDisplayKept(opener, closer, False) then
+  begin
+    PyParseDisplayKept(opener, closer, dedup, False);
+    Exit;
+  end;
   Expect(opener, '[');
   ci := FindUClass('TPyList');
   if ci < 0 then Error('Nil Python: pylib (TPyList) not loaded');
@@ -32556,6 +32727,11 @@ procedure PyParseDictLiteral;
 var ci, recId, node, argNode, sizeNode, callNode, selfArg, keyArg, valArg,
     mmi, mpi, keyNode, tmpSym, asgn: Integer;
 begin
+  if (CurTok.Kind = tkBegin) and PyDisplayKept(tkBegin, tkEnd, True) then
+  begin
+    PyParseDisplayKept(tkBegin, tkEnd, False, True);
+    Exit;
+  end;
   Expect(tkBegin, 'open brace');
   ci := FindUClass('TPyDict');
   if ci < 0 then Error('Nil Python: pylib (TPyDict) not loaded');
@@ -35759,8 +35935,21 @@ begin
   end;
 end;
 
+{ The class `leaf` nested in class oc or in one it derives from; -1 if none. }
+function PyNestedClassOf(oc: Integer; const leaf: AnsiString): Integer;
+var nm: AnsiString;
+begin
+  Result := -1;
+  while (oc >= 0) and (Result < 0) do
+  begin
+    nm := PyRawName(UClsNOff[oc], UClsNLen[oc]) + '.' + leaf;
+    Result := FindUClassInUnit(nm, UClsUnitIdx[oc]);
+    oc := UClsParent[oc];
+  end;
+end;
+
 function PyConsumeExceptClassName(var ci: Integer): AnsiString;
-var qual, joined: AnsiString; qualOk: Boolean; qualUnit: Integer;
+var qual, joined, owner: AnsiString; qualOk: Boolean; qualUnit, ownUnit, oc: Integer;
 begin
   if CurTok.Kind <> tkIdent then
     Error('Nil Python: except: expected an exception class');
@@ -35770,9 +35959,13 @@ begin
   joined := '';
   qualOk := False;                     { locals are NOT zeroed here }
   qualUnit := -1;
+  ownUnit := -1;
+  owner := '';
   while (CurTok.Kind = tkDot) and (TokPos < TokCount) and
         (Tokens[TokPos].Kind = tkIdent) do
   begin
+    owner := Result;                   { a class, when the exception is nested in one }
+    ownUnit := qualUnit;
     { what we just held was a QUALIFIER segment, not the class }
     if qual = '' then begin qual := Result; joined := LowerCase(Result); end
     else begin qual := qual + '.' + Result; joined := joined + '_' + LowerCase(Result); end;
@@ -35799,6 +35992,23 @@ begin
     (then chased to its shim), so the ROOT alone does not resolve and a
     root-only check would refuse the corpus's own spelling.
     bug-n-an-except-class-qualifier-is-neither-walked-nor-checked }
+  ci := -1;
+  if owner <> '' then
+  begin
+    { `except imaplib.IMAP4.error:`: the class is called `IMAP4.error` }
+    if ownUnit >= 0 then oc := PyClassOfUnit(owner, ownUnit)
+    else
+    begin
+      oc := PyOwnScopeClassAlias(owner);
+      if oc < 0 then oc := FindUClassInUnit(owner, CurrentUnitIdx);
+      { `except M.error:`, M an object }
+      if (oc < 0) and (Pos('.', qual) = 0) and (NamedSym(owner) >= 0) and
+         (Syms[NamedSym(owner)].TypeKind = tyClass) and (Syms[NamedSym(owner)].RecName >= REC_UCLASS_BASE) then
+        oc := Syms[NamedSym(owner)].RecName - REC_UCLASS_BASE;
+    end;
+    ci := PyNestedClassOf(oc, Result);
+    if ci >= 0 then Exit;
+  end;
   if (qual <> '') and (not qualOk) then
     Error('Nil Python: except: `' + qual + '` names no module in scope, so `' +
           qual + '.' + Result + '` cannot be the class it says it is — the ' +
@@ -40507,6 +40717,7 @@ begin
   end;
   if parenTarget then Expect(tkRParen, ')');
   Expect(tkIn, 'in');
+  PyDisplayOnce;
   { `for x in gen(args):` where `gen` is a GENERATOR def — hand it to the shared
     for-in desugar over the stackless instance protocol (ParseForInGeneratorAST,
     pasparser_*.inc), which allocates the instance, seeds the argument slots, drives
@@ -47756,6 +47967,83 @@ begin
   end;
 end;
 
+{ The plain names a statement at token st binds as targets, whatever stands
+  beside them: `d[k], x = ..`, `o.f = x = ..`, `(a, (o.f, b)) = ..`, `(x) = ..`,
+  `for k, (a, d[k]) in ..`. Their tokens go to PyTgAt; the answer is the last
+  `=`, or the `in`, and -1 when there is no such name. }
+var PyTgAt: array of Integer;
+    PyTgN: Integer;
+
+function PyScanTargets(st: Integer): Integer;
+var k, d, n: Integer; elem, isFor: Boolean; grp: array[0..63] of Boolean;
+begin
+  Result := -1;
+  PyTgN := 0;
+  n := 0;
+  d := 0;
+  elem := True;
+  k := st;
+  isFor := (Tokens[k].Kind = tkFor) or (Tokens[k].Kind = tkIdent) and TokenCaseEqual(k, 'for');
+  if isFor then Inc(k)
+  else if not (Tokens[k].Kind in [tkIdent, tkLParen, tkLBrack, tkStar]) then Exit;
+  while k < TokCount - 1 do
+  begin
+    case Tokens[k].Kind of
+      tkNewline, tkSemicolon, tkEOF, tkIndent, tkDedent: Break;
+      tkLParen, tkLBrack, tkBegin:
+        begin
+          if d >= 63 then Break;
+          Inc(d);
+          grp[d] := elem and (Tokens[k].Kind <> tkBegin);
+          elem := grp[d];
+        end;
+      tkRParen, tkRBrack, tkEnd:
+        begin
+          if d = 0 then Break;
+          Dec(d);
+          elem := False;
+        end;
+      tkComma: elem := (d = 0) or grp[d];
+      tkStar: ;
+      tkColon: if d = 0 then Break;
+      tkAssign:
+        if d = 0 then
+        begin
+          if isFor then Break;
+          PyTgN := n;
+          Result := k;
+          elem := True;
+        end
+        else elem := False;
+      tkIn:
+        begin
+          if isFor and (d = 0) then
+          begin
+            PyTgN := n;
+            Result := k;
+            Break;
+          end;
+          elem := False;
+        end;
+      tkIdent:
+        begin
+          if (d = 0) and TokenCaseEqual(k, 'lambda') then Break;
+          if elem and (Tokens[k + 1].Kind in [tkComma, tkRParen, tkRBrack, tkAssign, tkIn]) then
+          begin
+            if n > High(PyTgAt) then SetLength(PyTgAt, n * 2 + 32);
+            PyTgAt[n] := k;
+            Inc(n);
+          end;
+          elem := False;
+        end;
+    else
+      elem := False;
+    end;
+    Inc(k);
+  end;
+  if PyTgN = 0 then Result := -1;
+end;
+
 { Is `i` the start of a FOR TARGET LIST — `a` or `a, b[, c]` — terminated by
   `in`? Answers the name COUNT in `cnt` and the `in` position in `inIdx`.
 
@@ -47955,7 +48243,9 @@ begin
           for m := k + 1 to forIn - 1 do
             if Tokens[m].Kind = tkIdent then NoteTop(GetTokenStr(m));
           k := forIn;
-        end;
+        end
+        else if (k + 2 < MainProgramTokCount) and (PyScanTargets(k) >= 0) then
+          for m := 0 to PyTgN - 1 do NoteTop(GetTokenStr(PyTgAt[m]));
       end;
     end;
     Inc(k);
@@ -48098,6 +48388,10 @@ begin
       else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(c);
     Result := c = 0;
   end;
+  if Result or (j = st) and (Tokens[j + 1].Kind = tkAssign) then Exit;
+  if PyScanTargets(st) >= 0 then
+    for k := 0 to PyTgN - 1 do
+      if PyTgAt[k] = j then Result := True;
 end;
 
 { The module names that a def declares `global`, and what the def stores in
@@ -48998,6 +49292,26 @@ begin
           Inc(bodyIx);
         end;
         i := tupEnd;          { the '=' — the RHS is deliberately not parsed }
+        continue;
+      end
+      { ...and names beside other targets, `d[k], x = v`, `o.f = x = v` }
+      else if ((depth = 0) or ((depth <= 255) and (not blockIsDef[depth]))) and
+              (Tokens[i].Kind in [tkIdent, tkLParen, tkLBrack, tkStar, tkFor]) and
+              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) and
+              (i + 2 < MainProgramTokCount) and (Tokens[i + 1].Kind <> tkAssign) and
+              not (((Tokens[i].Kind = tkFor) or (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'for')) and
+                   PyForTargetRun(i + 1, forCnt, forIn)) and
+              (PyScanTargets(i) >= 0) then
+      begin
+        tupEnd := PyScanTargets(i);
+        for bodyIx := 0 to PyTgN - 1 do
+        begin
+          blkName := GetTokenStr(PyTgAt[bodyIx]);
+          PyNoteLocalType(blkName, tyVariant, REC_NONE);
+          if PyProgSym(blkName) < 0 then
+            si := AllocVar(blkName, tyVariant);
+        end;
+        i := tupEnd;
         continue;
       end
       { in a block too: a loop under an `if` binds the same module name }

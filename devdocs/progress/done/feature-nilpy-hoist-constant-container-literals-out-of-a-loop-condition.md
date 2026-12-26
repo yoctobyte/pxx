@@ -3,6 +3,7 @@ track: N
 prio: 25
 type: feature
 summary: "NilPy: `while x in (\"a\",\"b\")` now rebuilds the constant tuple on every test. A provably-constant container build is loop-invariant and should be hoisted to a variable once — what a person would write by hand — while everything else keeps being folded into the condition."
+status: done
 ---
 
 # Hoist a constant container literal out of a loop condition
@@ -69,3 +70,6 @@ tuple/dict conditions must keep their values (already covered), and add a
 NON-constant container in a loop condition (`while x in (a, b)` over variables,
 and `while x in (f(), g())`) to prove those are still folded and still see fresh
 values. Diff against CPython with `tools/pydiff.py`.
+
+## Log
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.

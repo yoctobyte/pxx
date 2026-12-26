@@ -274,6 +274,31 @@ class XAnd(XBin):
         return x & y
 
 
+class XMod(XBin):
+    def ev(self, fr: XFrame) -> Any:
+        x: Any = self.a.ev(fr)
+        y: Any = self.b.ev(fr)
+        if type(y) is int and y != 0:
+            return x % y
+        return _binary("%", x, y)
+
+
+class XFloor(XBin):
+    def ev(self, fr: XFrame) -> Any:
+        x: Any = self.a.ev(fr)
+        y: Any = self.b.ev(fr)
+        if type(y) is int and y != 0:
+            return x // y
+        return _binary("//", x, y)
+
+
+class XDiv(XBin):
+    def ev(self, fr: XFrame) -> Any:
+        x: Any = self.a.ev(fr)
+        y: Any = self.b.ev(fr)
+        return x / y
+
+
 class XOp(XNode):
     """The operators that are less common."""
 
@@ -298,11 +323,11 @@ def _binary(op: str, x: Any, y: Any) -> Any:
     if op == "/":
         return x / y
     if op == "//":
-        if type(x) is not str and _zero(y):
+        if _zero(y) and _number(x):
             raise ZeroDivisionError(_zero_text(x, y, "//"))
         return x // y
     if op == "%":
-        if type(x) is not str and type(x) is not bytes and _zero(y):
+        if _zero(y) and _number(x):
             raise ZeroDivisionError(_zero_text(x, y, "%"))
         return x % y
     if op == "**":
@@ -324,6 +349,11 @@ def _zero(y: Any) -> bool:
     # compiled code stops the program on these; exec'd code can catch them
     t = type(y)
     return (t is int or t is float or t is bool) and y == 0
+
+
+def _number(x: Any) -> bool:
+    t = type(x)
+    return t is int or t is float or t is bool
 
 
 def _zero_text(x: Any, y: Any, op: str) -> str:
@@ -503,6 +533,15 @@ class XSeq(XNode):
         return out
 
     def store(self, fr: XFrame, v: Any):
+        if self.star < 0 and type(v) is tuple:
+            t: tuple = v
+            if len(t) == len(self.items):
+                i = 0
+                for target in self.items:
+                    one: XNode = target
+                    one.store(fr, t[i])
+                    i = i + 1
+                return
         vals: list = []
         try:
             for x in _iterate(v):
@@ -3258,6 +3297,12 @@ class XParser:
                 a = XMul(a, b)
             elif op == "&":
                 a = XAnd(a, b)
+            elif op == "%":
+                a = XMod(a, b)
+            elif op == "//":
+                a = XFloor(a, b)
+            elif op == "/":
+                a = XDiv(a, b)
             else:
                 a = XOp(op, a, b)
         return a

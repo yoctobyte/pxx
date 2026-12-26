@@ -1,0 +1,16 @@
+k = 3
+class Client:
+    class error(Exception): pass
+    class abort(error): pass
+    class readonly(abort): pass
+    def go(self, n):
+        if n == 1: raise self.error("e")
+        if n == 2: raise Client.abort("a")
+        raise Client.readonly("r")
+    def look(self, readonly=False):
+        return readonly
+    def take(self, abort): return abort
+    @staticmethod
+    def st(a, b=None): return (a, b)
+class Sub(Client):
+    pass

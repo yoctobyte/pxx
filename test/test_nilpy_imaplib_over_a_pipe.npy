@@ -1,0 +1,16 @@
+# IMAP4_stream: a server that is a command
+import imaplib
+SERVER = """printf '* PREAUTH pipe ready\\r\\n'
+while read tag cmd rest; do case $cmd in
+CAPABILITY*) printf '* CAPABILITY IMAP4rev1\\r\\n%s OK c\\r\\n' $tag;;
+SELECT*) printf '* 2 EXISTS\\r\\n%s OK s\\r\\n' $tag;;
+FETCH*) printf '* 1 FETCH (BODY[] {5}\\r\\nabcde)\\r\\n%s OK f\\r\\n' $tag;;
+LOGOUT*) printf '* BYE bye\\r\\n%s OK l\\r\\n' $tag; exit;;
+*) printf '%s BAD what\\r\\n' $tag;;
+esac; done"""
+with imaplib.IMAP4_stream(SERVER) as M:
+    print(M.state, M.welcome, M.capabilities, M.select(), M.state)
+    print(M.fetch("1", "(BODY[])"))
+    try: M.check()
+    except imaplib.IMAP4.error as e: print("error", e)
+print(M.state, issubclass(imaplib.IMAP4_SSL, imaplib.IMAP4))

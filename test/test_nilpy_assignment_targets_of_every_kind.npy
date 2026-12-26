@@ -1,0 +1,269 @@
+# every kind of assignment target beside every other, at module level and in a def
+class C: pass
+c = C()
+d = {}
+q = 0
+(d["k"], q) = "uv"
+print(1, q, d, vars(c))
+d = {}
+q = 0
+d["k"], q = "uv"
+print(2, q, d, vars(c))
+d = {}
+q = 0
+q, d["k"] = "uv"
+print(3, q, d, vars(c))
+d = {}
+q = 0
+c.z, q = "uv"
+print(4, q, d, vars(c))
+d = {}
+q = 0
+(q, d["k"]) = "uv"
+print(5, q, d, vars(c))
+d = {}
+q = 0
+(q, c.z) = "uv"
+print(6, q, d, vars(c))
+d = {}
+q = 0
+d["e"], (q, r) = 1, ("g", 2)
+print(7, q, d, vars(c))
+d = {}
+q = 0
+d["e"], (q, d["f"]) = 1, ("g", 2)
+print(8, q, d, vars(c))
+d = {}
+q = 0
+r, (q, d["f"]) = 1, ("g", 2)
+print(9, q, d, vars(c))
+d = {}
+q = 0
+r, (q, c.z) = 1, ("g", 2)
+print(10, q, d, vars(c))
+d = {}
+q = 0
+r, (q, s) = 1, ("g", 2)
+print(11, q, d, vars(c))
+d = {}
+q = 0
+r, [q, s] = 1, ("g", 2)
+print(12, q, d, vars(c))
+d = {}
+q = 0
+r, (q, (s, d["z"])) = 1, ("g", (2, 3))
+print(13, q, d, vars(c))
+d = {}
+q = 0
+d["h"], *q = 1, 2, 3
+print(14, q, d, vars(c))
+d = {}
+q = 0
+*d["h"], q = 1, 2, "a"
+print(15, q, d, vars(c))
+d = {}
+q = 0
+[q, d["c"]] = [None, 1]
+print(16, q, d, vars(c))
+d = {}
+q = 0
+[q, r] = [None, 1]
+print(17, q, d, vars(c))
+d = {}
+q = 0
+d["a"], d["b"], q = "xyz"
+print(18, q, d, vars(c))
+d = {}
+q = 0
+c.z, d["k"], (q, r) = 1, 2, "ab"
+print(19, q, d, vars(c))
+d = {}
+q = 0
+for d["k"], q in [(1, "z")]: pass
+print(20, q, d, vars(c))
+d = {}
+q = 0
+for d["k"] in [1, 2]: q = "a"
+print(21, q, d, vars(c))
+d = {}
+q = 0
+d["k"] = q = "z"
+print(22, q, d, vars(c))
+d = {}
+q = 0
+q = d["k"] = "z"
+print(23, q, d, vars(c))
+d = {}
+q = 0
+c.z = q = r = "z"
+print(24, q, d, vars(c))
+d = {}
+q = 0
+d["k"] = q, r = "ab"
+print(25, q, d, vars(c))
+d = {}
+q = 0
+q, r = d["k"] = "ab"
+print(26, q, d, vars(c))
+d = {}
+q = 0
+s = (q, d["r"]) = "ab"
+print(27, q, d, vars(c))
+d = {}
+q = 0
+(q) = "s"
+print(28, q, d, vars(c))
+d = {}
+q = 0
+(q), r = "st"
+print(29, q, d, vars(c))
+d = {}
+q = 0
+d[q], q = "ab"
+print(30, q, d, vars(c))
+d = {}
+q = 0
+q, d[q] = "ab"
+print(31, q, d, vars(c))
+def f():
+    c = C()
+    d = {}
+    q = 0
+    (d["k"], q) = "uv"
+    print(1, q, d, vars(c))
+    d = {}
+    q = 0
+    d["k"], q = "uv"
+    print(2, q, d, vars(c))
+    d = {}
+    q = 0
+    q, d["k"] = "uv"
+    print(3, q, d, vars(c))
+    d = {}
+    q = 0
+    c.z, q = "uv"
+    print(4, q, d, vars(c))
+    d = {}
+    q = 0
+    (q, d["k"]) = "uv"
+    print(5, q, d, vars(c))
+    d = {}
+    q = 0
+    (q, c.z) = "uv"
+    print(6, q, d, vars(c))
+    d = {}
+    q = 0
+    d["e"], (q, r) = 1, ("g", 2)
+    print(7, q, d, vars(c))
+    d = {}
+    q = 0
+    d["e"], (q, d["f"]) = 1, ("g", 2)
+    print(8, q, d, vars(c))
+    d = {}
+    q = 0
+    r, (q, d["f"]) = 1, ("g", 2)
+    print(9, q, d, vars(c))
+    d = {}
+    q = 0
+    r, (q, c.z) = 1, ("g", 2)
+    print(10, q, d, vars(c))
+    d = {}
+    q = 0
+    r, (q, s) = 1, ("g", 2)
+    print(11, q, d, vars(c))
+    d = {}
+    q = 0
+    r, [q, s] = 1, ("g", 2)
+    print(12, q, d, vars(c))
+    d = {}
+    q = 0
+    r, (q, (s, d["z"])) = 1, ("g", (2, 3))
+    print(13, q, d, vars(c))
+    d = {}
+    q = 0
+    d["h"], *q = 1, 2, 3
+    print(14, q, d, vars(c))
+    d = {}
+    q = 0
+    *d["h"], q = 1, 2, "a"
+    print(15, q, d, vars(c))
+    d = {}
+    q = 0
+    [q, d["c"]] = [None, 1]
+    print(16, q, d, vars(c))
+    d = {}
+    q = 0
+    [q, r] = [None, 1]
+    print(17, q, d, vars(c))
+    d = {}
+    q = 0
+    d["a"], d["b"], q = "xyz"
+    print(18, q, d, vars(c))
+    d = {}
+    q = 0
+    c.z, d["k"], (q, r) = 1, 2, "ab"
+    print(19, q, d, vars(c))
+    d = {}
+    q = 0
+    for d["k"], q in [(1, "z")]: pass
+    print(20, q, d, vars(c))
+    d = {}
+    q = 0
+    for d["k"] in [1, 2]: q = "a"
+    print(21, q, d, vars(c))
+    d = {}
+    q = 0
+    d["k"] = q = "z"
+    print(22, q, d, vars(c))
+    d = {}
+    q = 0
+    q = d["k"] = "z"
+    print(23, q, d, vars(c))
+    d = {}
+    q = 0
+    c.z = q = r = "z"
+    print(24, q, d, vars(c))
+    d = {}
+    q = 0
+    d["k"] = q, r = "ab"
+    print(25, q, d, vars(c))
+    d = {}
+    q = 0
+    q, r = d["k"] = "ab"
+    print(26, q, d, vars(c))
+    d = {}
+    q = 0
+    s = (q, d["r"]) = "ab"
+    print(27, q, d, vars(c))
+    d = {}
+    q = 0
+    (q) = "s"
+    print(28, q, d, vars(c))
+    d = {}
+    q = 0
+    (q), r = "st"
+    print(29, q, d, vars(c))
+    d = {}
+    q = 0
+    d[q], q = "ab"
+    print(30, q, d, vars(c))
+    d = {}
+    q = 0
+    q, d[q] = "ab"
+    print(31, q, d, vars(c))
+f()
+order = []
+class D(dict):
+    def __setitem__(self, k, v): order.append((k, v)); super().__setitem__(k, v)
+e = D()
+i = 0
+e[i], (i, e["x"]), e[i], *e["r"] = 7, (3, 4), 5, 6, 8
+print(order, i)
+def g(n):
+    global count, d2
+    d2 = {}
+    d2[n], count = n, "counted"
+count = 0
+g(4); print(count, d2)
+if True: count, d["one"] = 1, 2
+print(count + 1, d["one"])

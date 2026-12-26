@@ -1,0 +1,4 @@
+AUTH b'* PREAUTH pipe ready' ('IMAP4REV1',) ('OK', [b'2']) SELECTED
+('OK', [(b'1 (BODY[] {5}', b'abcde'), b')'])
+error CHECK command error: BAD [b'what']
+LOGOUT True

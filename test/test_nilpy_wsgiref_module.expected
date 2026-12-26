@@ -1,0 +1,77 @@
+'/a/b' 'a' [('PATH_INFO', '/b'), ('SCRIPT_NAME', '/a')]
+'/a/b' 'a' [('PATH_INFO', '/b'), ('SCRIPT_NAME', '/s/a')]
+'/a/b' 'a' [('PATH_INFO', '/b'), ('SCRIPT_NAME', '/s/a')]
+'/a//b/' 'a' [('PATH_INFO', '/b/'), ('SCRIPT_NAME', '/a')]
+'/a//b/' 'a' [('PATH_INFO', '/b/'), ('SCRIPT_NAME', '/s/a')]
+'/a//b/' 'a' [('PATH_INFO', '/b/'), ('SCRIPT_NAME', '/s/a')]
+'/.' None [('PATH_INFO', ''), ('SCRIPT_NAME', '')]
+'/.' None [('PATH_INFO', ''), ('SCRIPT_NAME', '/s')]
+'/.' None [('PATH_INFO', ''), ('SCRIPT_NAME', '/s')]
+'/' '' [('PATH_INFO', ''), ('SCRIPT_NAME', '/')]
+'/' '' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/')]
+'/' '' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/')]
+'' None [('PATH_INFO', ''), ('SCRIPT_NAME', '')]
+'' None [('PATH_INFO', ''), ('SCRIPT_NAME', '/s')]
+'' None [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/')]
+'//x' 'x' [('PATH_INFO', ''), ('SCRIPT_NAME', '/x')]
+'//x' 'x' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/x')]
+'//x' 'x' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/x')]
+'/./y' 'y' [('PATH_INFO', ''), ('SCRIPT_NAME', '/y')]
+'/./y' 'y' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/y')]
+'/./y' 'y' [('PATH_INFO', ''), ('SCRIPT_NAME', '/s/y')]
+'a/b' 'b' [('PATH_INFO', 'a'), ('SCRIPT_NAME', '/b')]
+'a/b' 'b' [('PATH_INFO', 'a'), ('SCRIPT_NAME', '/s/b')]
+'a/b' 'b' [('PATH_INFO', 'a'), ('SCRIPT_NAME', '/s/b')]
+[('HTTP_HOST', '127.0.0.1'), ('PATH_INFO', '/'), ('REQUEST_METHOD', 'GET'), ('SCRIPT_NAME', ''), ('SERVER_NAME', '127.0.0.1'), ('SERVER_PORT', '80'), ('SERVER_PROTOCOL', 'HTTP/1.0'), ('wsgi.multiprocess', 0), ('wsgi.multithread', 0), ('wsgi.run_once', 0), ('wsgi.url_scheme', 'http'), ('wsgi.version', (1, 0))]
+http://127.0.0.1/ http://127.0.0.1/ https http
+http://h:81/app%20me/x;y=1/%E9?q=1&r http://h:81/app%20me/x;y=1/%E9 http://h:81/app%20me
+http://127.0.0.1:8080/app%20me/x;y=1/%E9?q=1&r
+[True, True, False]
+[b'abc', b'def', b'gh']
+4 a None 1 ['1', '2'] True False 5
+['Content-Type', 'X-A', 'X-A', 'Content-Disposition'] ['a', '1', '2', 'attachment; filename="b\\"u\\\\d.gif"; x-y; z'] [('Content-Type', 'a'), ('X-A', '1'), ('X-A', '2'), ('Content-Disposition', 'attachment; filename="b\\"u\\\\d.gif"; x-y; z')]
+'Content-Type: a\r\nX-A: 1\r\nX-A: 2\r\nContent-Disposition: attachment; filename="b\\"u\\\\d.gif"; x-y; z\r\n\r\n' b'Content-Type: a\r\nX-A: 1\r\nX-A: 2\r\nContent-Disposition: attachment; filename="b\\"u\\\\d.gif"; x-y; z\r\n\r\n'
+Content-Type: a
+X-A: 1
+X-A: 2
+Content-Disposition: attachment; filename="b\"u\\d.gif"; x-y; z
+
+
+3 n Headers([('Content-Type', 'a'), ('Content-Disposition', 'attachment; filename="b\\"u\\\\d.gif"; x-y; z'), ('x-a', '3'), ('New', 'n')])
+TypeError: Headers must be a list of name/value tuples
+ValueError: Control characters not allowed in headers
+AssertionError: Header names/values must be of type str (got 5)
+ValueError: Control characters not allowed in headers
+Thu, 01 Jan 1970 00:00:00 GMT Tue, 14 Nov 2023 22:13:20 GMT
+[b'HTTP/1.0 200 OK', b'X: y', b'Content-Length: 3', b'', b'one'] 
+[b'HTTP/1.0 200 OK', b'X: y', b'', b'onetwo'] 
+[b'HTTP/1.0 201 Made', b'', b'early in'] 
+[b'HTTP/1.0 204 None', b'Content-Length: 0', b'', b''] 
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] ValueError: oops
+[b'HTTP/1.0 200 OK', b'', b'first'] KeyError: 'late'
+[b'HTTP/1.0 500 Bad', b'E: 1', b'Content-Length: 5', b'', b'sorry'] 
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Headers already set!
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: write() before start_response()
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: write() argument must be a bytes instance
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Status must be at least 4 characters
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Status message must begin w/3-digit code
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Status message must have a space after code
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Status must be of type str (got 5)
+[b'HTTP/1.0 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] AssertionError: Hop-by-hop header, 'Connection: x', not allowed
+closed
+[b'HTTP/1.0 200 OK', b'', b'c'] 
+[b'HTTP/1.0 200 OK', b'', b'filefilefile'] 
+[b'Status: 200 OK', b'X: y', b'Content-Length: 3', b'', b'one'] 
+[b'one'] 
+[b'Status: 500 Internal Server Error', b'Content-Type: text/plain', b'Content-Length: 59', b'', b'A server error occurred.  Please contact the administrator.'] ValueError: oops
+[b'HTTP/1.1 200 OK', b'Server: Mine/1', b'X: y', b'Content-Length: 3', b'', b'one'] 
+[b'HTTP/1.1 503 No', b'Server: Mine/1', b'Content-Type: text/plain', b'Content-Length: 1', b'', b'E'] logged ValueError
+True WSGIServer True
+log "GET /a%20b?x=1 HTTP/1.1" 200 75
+log "POST /p HTTP/1.1" 200 68
+log code 414, message URI Too Long
+log "" 414 -
+200 OK /a b WSGIServer b"['GET', 'x=1', 'HTTP/1.1', '127.0.0.1', 'text/plain', 'http', 'CGI/1.1']two"
+200 OK /p WSGIServer b"['POST', '', 'HTTP/1.1', '127.0.0.1', 't/x', 'http', 'CGI/1.1']body-"
+414 URI Too Long None WSGIServer True
+[b"Hello world!\n\na = '\xc3\xa9'\nb = 1\n"] [('200 OK', [('Content-Type', 'text/plain; charset=utf-8')])]

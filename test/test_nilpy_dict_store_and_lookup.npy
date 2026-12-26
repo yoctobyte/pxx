@@ -1,0 +1,21 @@
+# dict store and lookup
+import random
+random.seed(5)
+d = {}; m = []
+for i in range(20000):
+    k = random.choice([random.randrange(300), str(random.randrange(300)), (random.randrange(9), "a"), 2.5, None, True, b"x"])
+    if random.random() < .6: d[k] = i
+    elif k in d: del d[k]
+    if i % 997 == 0: m.append((len(d), sum([v for v in d.values()]), list(d)[:3]))
+print(m)
+class H:
+    def __init__(self, v): self.v = v
+    def __hash__(self): return self.v % 3
+    def __eq__(self, o): return isinstance(o, H) and self.v == o.v
+e = {H(i): i for i in range(40)}
+print(len(e), [e[H(i)] for i in range(40)] == list(range(40)), H(41) in e, e.pop(H(3)), len(e))
+class U:
+    def __eq__(self, o): return True
+for f in (lambda: {U(): 1}, lambda: U() in {}, lambda: {}.get(U()), lambda: {}.setdefault([], 1)):
+    try: print(f())
+    except TypeError as x: print('unhashable type' in str(x))

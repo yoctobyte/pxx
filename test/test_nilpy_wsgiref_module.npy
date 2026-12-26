@@ -1,0 +1,104 @@
+# wsgiref: util, headers, handlers and the simple server
+import io, os, sys, socket, http.client
+from wsgiref import util, headers
+from wsgiref.handlers import SimpleHandler, BaseHandler, BaseCGIHandler, format_date_time
+from wsgiref.simple_server import make_server, demo_app, WSGIRequestHandler, WSGIServer
+
+def show(f, *a):
+    try: r = f(*a)
+    except Exception as e: r = type(e).__name__ + ": " + str(e)
+    print(r)
+
+for p in ("/a/b", "/a//b/", "/.", "/", "", "//x", "/./y", "a/b"):
+    for s in ("", "/s", "/s/"):
+        e = {"PATH_INFO": p, "SCRIPT_NAME": s}
+        print(repr(p), repr(util.shift_path_info(e)), sorted(e.items()))
+e = {}
+util.setup_testing_defaults(e)
+print(sorted((k, v) for k, v in e.items() if not k.startswith("wsgi.") or type(v) in (int, str, tuple)))
+print(util.request_uri(e), util.application_uri(e), util.guess_scheme({"HTTPS": "on"}), util.guess_scheme({}))
+e.update(SCRIPT_NAME="/app me", PATH_INFO="/x;y=1/é", QUERY_STRING="q=1&r", HTTP_HOST="h:81")
+print(util.request_uri(e), util.request_uri(e, False), util.application_uri(e))
+del e["HTTP_HOST"]; e["SERVER_PORT"] = "8080"
+print(util.request_uri(e))
+print([util.is_hop_by_hop(h) for h in ("Connection", "te", "Content-Type")])
+print(list(util.FileWrapper(io.BytesIO(b"abcdefgh"), 3)))
+
+h = headers.Headers([("Content-Type", "a")])
+h["X-A"] = "1"; h.add_header("X-A", "2"); h.add_header("Content-Disposition", "attachment", filename='b"u\\d.gif', x_y=None, z="")
+print(len(h), h["content-type"], h["none"], h.get("x-a"), h.get_all("X-a"), "x-A" in h, "q" in h, h.get("q", 5))
+print(h.keys(), h.values(), h.items()); print(repr(str(h)), bytes(h)); print(h)
+h["x-a"] = "3"; del h["nope"]; print(h.setdefault("x-a", "9"), h.setdefault("New", "n"), repr(h))
+show(headers.Headers, (("a", "b"),)); show(headers.Headers, [("a", "b\nc")]); show(h.add_header, "a", 5); show(h.add_header, "a\tb", "x")
+print(format_date_time(0), format_date_time(1700000000.9))
+
+def run(app, cls=SimpleHandler, **env):
+    out, err = io.BytesIO(), io.StringIO()
+    base = {"SERVER_PROTOCOL": "HTTP/1.0", "REQUEST_METHOD": "GET"}
+    base.update(env)
+    hd = cls(io.BytesIO(b"in"), out, err, base)
+    hd.run(app)
+    last = err.getvalue().strip().split("\n")[-1]
+    print([l for l in out.getvalue().split(b"\r\n") if not l.startswith(b"Date")], last)
+
+def simple(environ, start):
+    start("200 OK", [("X", "y")]); return [b"one"]
+def parts(environ, start):
+    start("200 OK", [("X", "y")]); return [b"one", b"two"]
+def gen(environ, start):
+    w = start("201 Made", []); w(b"early ")
+    yield environ["wsgi.input"].read()
+def empty(environ, start): start("204 None", []); return []
+def fails(environ, start): raise ValueError("oops")
+def late(environ, start):
+    start("200 OK", []); yield b"first"
+    raise KeyError("late")
+def replaced(environ, start):
+    try: start("200 OK", []); raise ValueError(1)
+    except ValueError: start("500 Bad", [("E", "1")], sys.exc_info())
+    return [b"sorry"]
+def twice(environ, start): start("200 OK", []); start("200 OK", []); return []
+def nostart(environ, start): return [b"x"]
+def text(environ, start): start("200 OK", []); return ["str"]
+def bad(status, hs=[]):
+    def app(environ, start): start(status, hs); return [b""]
+    return app
+class Closing:
+    def __iter__(self): return iter([b"c"])
+    def close(self): print("closed")
+def closing(environ, start): start("200 OK", []); return Closing()
+def filed(environ, start): start("200 OK", []); return environ["wsgi.file_wrapper"](io.BytesIO(b"file" * 3), 5)
+for app in (simple, parts, gen, empty, fails, late, replaced, twice, nostart, text, bad("20"), bad("abc Hello"), bad("200-OK"), bad(5), bad("200 OK", [("Connection", "x")]), closing, filed): run(app)
+run(simple, BaseCGIHandler); run(simple, SERVER_PROTOCOL="HTTP/0.9"); run(fails, BaseCGIHandler)
+class Mine(SimpleHandler):
+    server_software = "Mine/1"; http_version = "1.1"; error_body = b"E"; error_status = "503 No"
+    def log_exception(self, exc_info): self.stderr.write("logged " + exc_info[0].__name__)
+run(simple, Mine); run(fails, Mine)
+
+class Quiet(WSGIRequestHandler):
+    def log_message(self, format, *args): print("log", format % args)
+    def get_stderr(self): return io.StringIO()
+def app(environ, start):
+    n = int(environ["CONTENT_LENGTH"] or 0)
+    body = environ["wsgi.input"].read(n)
+    start("200 OK", [("Content-Type", "text/plain"), ("X-Path", environ["PATH_INFO"])])
+    return [repr([environ[k] for k in ("REQUEST_METHOD", "QUERY_STRING", "SERVER_PROTOCOL", "REMOTE_ADDR", "CONTENT_TYPE", "wsgi.url_scheme", "GATEWAY_INTERFACE")]).encode(), body,
+            environ.get("HTTP_X_TWO", "-").encode()]
+with make_server("127.0.0.1", 0, app, handler_class=Quiet) as srv:
+    port = srv.server_port
+    print(srv.get_app() is app, type(srv).__name__, srv.base_environ["SERVER_PORT"] == str(port))
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid == 0:
+        for i in range(3): srv.handle_request()
+        sys.stdout.flush()
+        os._exit(0)
+    got = []
+    for m, p, b, hd in (("GET", "/a%20b?x=1", None, {"X-Two": "two"}), ("POST", "/p", b"body", {"Content-Type": "t/x"}), ("GET", "/" + "z" * 66000, None, {})):
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
+        c.request(m, p, b, hd); r = c.getresponse()
+        got.append((r.status, r.reason, r.getheader("X-Path"), (r.getheader("Server") or "").split("/")[0], len(r.read()) > 100 if r.status == 414 else r.read())); c.close()
+    os.waitpid(pid, 0)
+    for g in got: print(*g)
+out = []
+print(demo_app({"b": 1, "a": "é"}, lambda s, h: out.append((s, h))), out)
