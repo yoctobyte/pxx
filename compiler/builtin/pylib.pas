@@ -8907,15 +8907,22 @@ procedure PyBuiltinMethodNew(const recv: Variant; const name: AnsiString; var re
 { Is mi a method with a Pascal signature, one that a call with Variants only
   cannot enter? A def takes Variants and returns one. }
 function PyMethIsHost(mi: PMethInfo): Boolean;
-var i: Integer; k: Int64;
+var i, ks: Integer; k: Int64; sig: Pointer;
 begin
   Result := False;
   if (mi^.Flags and (4 + (255 shl 8))) <> 0 then Exit;    { class-level, or has *args }
   if (mi^.RetKind <> 0) and (mi^.RetKind <> 22) then begin Result := True; Exit; end;
+  { a `**kw` is an object too, and the pair's call makes it }
+  ks := -1;
+  if ((mi^.Flags and 2) <> 0) and (mi^.ParamKinds <> nil) then
+  begin
+    sig := Pointer(NativeInt(PInt64(NativeInt(mi^.ParamKinds) + 2 * mi^.Arity * 8)^));
+    if sig <> nil then ks := Integer((PPySigRec(sig)^.Star shr 16) and $FF);
+  end;
   for i := 1 to mi^.Arity - 1 do
   begin
     k := PInt64(NativeInt(mi^.ParamKinds) + i * 8)^;
-    if (k <> 22) and (k <> 6) then begin Result := True; Exit; end;
+    if (k <> 22) and not ((k = 6) and (i = ks)) then begin Result := True; Exit; end;
   end;
 end;
 

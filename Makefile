@@ -7643,6 +7643,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n85_9 | diff -u test/test_nilpy_one_name_in_two_modules.expected -
 	./$(COMPILER) test/test_nilpy_unhashable_in_a_key.npy $(TESTTMP)/test_nilpy_n86_0
 	$(TESTTMP)/test_nilpy_n86_0 | diff -u test/test_nilpy_unhashable_in_a_key.expected -
+	./$(COMPILER) test/test_nilpy_typed_parameters_through_eval.npy $(TESTTMP)/test_nilpy_n87_0
+	$(TESTTMP)/test_nilpy_n87_0 | diff -u test/test_nilpy_typed_parameters_through_eval.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386

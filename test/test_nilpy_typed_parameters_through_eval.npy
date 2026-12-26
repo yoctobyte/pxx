@@ -1,0 +1,30 @@
+# methods whose parameters got a type from the program's own calls, reached
+# through eval, exec and getattr
+class O:
+    def __init__(self): self.v = 5
+class W:
+    def l(self, a): print(a)
+    def d(self, a): print(a["k"])
+    def t(self, a, b): print(a, b)
+    def s(self, a): print(len(a))
+    def o(self, a): print(a.v)
+    def r(self, a): return a
+    def kw(self, a, **k): print(a, k)
+    def st(self, a, *r): print(a, r)
+    def sk(self, a, *r, **k): print(a, r, k)
+    @classmethod
+    def c(cls, a): print(cls.__name__, a)
+    @staticmethod
+    def f(a): print("f", a)
+    def df(self, a, b=[7]): print(a, b)
+def g(a): print("g", a)
+w = W(); q = O()
+w.l([1, 2]); w.d({"k": 1}); w.t([1], {"a": 2}); w.s({1, 2}); w.o(q); print(w.r([4])); w.kw([1], x=[2])
+w.st([1], 2); w.sk([1], 2, y=3); W.c([1]); W.f([1]); w.df([1]); g([1])
+env = {"w": w, "W": W, "O": O, "g": g}
+for x in ("w.l([3])", "w.d({'k': 9})", "w.t([3], {'a': 4})", "w.s({1, 2, 3})", "w.o(O())", "print(w.r([5]))",
+          "w.kw([3], x=[4])", "w.kw([3])", "w.st([3], 4, 5)", "w.sk([3], 4, y=5)", "W.c([3])", "w.c([3])", "W.f([3])",
+          "w.f([3])", "w.df([3])", "w.df([3], [4])", "w.df(b=[1], a=[2])", "g([3])", "w.l((1, 2))", "w.l(a=[6])"):
+    try: eval(x, env)
+    except Exception as e: print(x, type(e).__name__, e)
+exec("w.l([8])\nh = w.t\nh([1], {2: 3})", env)
