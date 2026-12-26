@@ -4927,6 +4927,15 @@ begin
   { A comma yields its right operand, so it scales like it: `(i, p)[2]` and
     `(i, p) + 1` used the default stride and read the wrong element. }
   while (node >= 0) and (ASTKind[node] = AN_COMMA) do node := ASTRight[node];
+  if PasSourceNow then
+  begin
+    aliasIdx := PtrPointeeArrAi(node);
+    if aliasIdx >= 0 then
+    begin
+      Result := ArrTypeByteSize(aliasIdx);
+      Exit;
+    end;
+  end;
   elemTk := tyUnknown;
   recId := REC_NONE;
   { `m[i] + 1` on `vec4 *m[2]` (and `pp[i] + 1`, `*pp + 1` on `vec4 **pp`,

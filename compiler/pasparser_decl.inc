@@ -8050,6 +8050,8 @@ var
   mHasDefaultPT, mDefIsStrPT, mDefIsFloatPT, mDefIsSetPT: Boolean;
   mDefValPT: Int64;
   mDefSOffPT, mDefSLenPT, mOpenStart: Integer;
+  mUntyped: Boolean;
+  mPUntypedPT: array[0..MAX_PROC_PARAMS-1] of Boolean;
 begin
       mIsFunc := (CurTok.Kind = tkFunction);
       Next;
@@ -8090,10 +8092,21 @@ begin
             if not Eat(tkComma) then mDoneParam := True;
             if CurTok.Kind = tkColon then mDoneParam := True;
           end;
-          Expect(tkColon, ':');
+          { `const a, b` with no type, as in a routine's own heading
+            bug-p-a-procedural-type-cannot-have-untyped-parameters }
+          mUntyped := (CurTok.Kind <> tkColon) and (mIsByRef or mSawConst) and
+                      (mNParams > mStartIdx);
+          if not mUntyped then Expect(tkColon, ':');
           mIsArr := False;
           mDyn := 0;
-          if CurTok.Kind = tkArray then
+          if mUntyped then
+          begin
+            mIsByRef := True;
+            mTk := tyPointer;
+            LastTypeRecId := REC_NONE; LastTypePointerElemTk := tyUnknown;
+            LastTypePointerElemRec := REC_NONE; LastTypeProcSig := -1;
+          end
+          else if CurTok.Kind = tkArray then
           begin
             Next; Expect(tkOf, 'of');
             mTk := ParseOpenArrayElem;
@@ -8135,6 +8148,7 @@ begin
             mPDynA[i] := mDyn;
             mPByRef[i] := mIsByRef;
             mPConstPT[i] := mSawConst;
+            mPUntypedPT[i] := mUntyped;
             mPDefaultPT[i] := mHasDefaultPT;
             mPDefaultValPT[i] := mDefValPT;
             mPDefaultIsStrPT[i] := mDefIsStrPT;
@@ -8262,6 +8276,7 @@ begin
         begin
           ProcParamExplicitByRef[mpi * MAX_PROC_PARAMS + i] := mPByRef[i];
           ProcParamIsConst[mpi * MAX_PROC_PARAMS + i] := mPConstPT[i];
+          ProcParamUntyped[mpi * MAX_PROC_PARAMS + i] := mPUntypedPT[i];
         end;
         if (i < MAX_PROC_PARAMS) and mPDefaultPT[i] then
         begin
@@ -9662,6 +9677,8 @@ begin
             end
             else
             begin
+              if (tmpCi < 0) and CaseEqual(CurTok.SVal, 'TThread') and not ThreadSafeMode then
+                Error('base type not found: TThread (compile with --threadsafe to use threads)');
               if tmpCi < 0 then Error('base type not found: ' + CurTok.SVal);
               if UClsIsInterface[tmpCi] then
               begin

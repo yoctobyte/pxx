@@ -33,6 +33,7 @@ function IRLowerAddress(node: Integer): Integer; forward;
 function BakeSetConst: Integer; forward;
 function IRNodePointerBase(node: Integer): Boolean; forward;
 function IRPointerStride(node: Integer): Integer; forward;
+function PtrPointeeArrAi(node: Integer): Integer; forward;
 {$ifndef PXX_NO_CFRONT}function FindCTypedef(const name: AnsiString): Integer; forward;{$endif}
 procedure EnableExceptionRuntime; forward;
 function IsASTLValue(node: Integer): Boolean; forward;

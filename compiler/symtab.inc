@@ -23629,6 +23629,8 @@ begin
   end;
   dpaA := NodePtrAlias(ASTLeft[node]);
   if dpaA >= 0 then Result := AliasPtrElemArrAi[dpaA]
+  else if PasSourceNow and (ASTKind[ASTLeft[node]] = AN_BINOP) then
+    Result := PtrPointeeArrAi(ASTLeft[node])   { `(p + 1)^` }
   else if ASTKind[ASTLeft[node]] = AN_FIELD then
   begin
     { a field `p: ^T5`: no alias carries the row, the field does }
@@ -23661,6 +23663,28 @@ begin
           Result := ArrTypePtrElemArrAi[dpaA];
     end;
   end;
+end;
+
+function PtrPointeeArrAi(node: Integer): Integer;
+{ node, a pointer value of Pascal source: the array type it points at, or -1.
+  `p + 1`, `p - q`, Inc(p) and `p[1]` step by all of it.
+  bug-p-arithmetic-on-a-pointer-to-an-array-steps-one-element }
+var d: Integer;
+begin
+  PtrPointeeArrAi := -1;
+  if (node < 0) or (IntToTypeKind(ASTTk[node]) <> tyPointer) then Exit;
+  if ASTKind[node] = AN_BINOP then
+  begin
+    if IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer then PtrPointeeArrAi := PtrPointeeArrAi(ASTLeft[node])
+    else PtrPointeeArrAi := PtrPointeeArrAi(ASTRight[node]);
+    Exit;
+  end;
+  if not (ASTKind[node] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_PTR_CAST, AN_DEREF, AN_CALL,
+                            AN_VIRTUAL_CALL, AN_INTF_CALL, AN_CALL_IND]) then Exit;
+  if IsNodeArray(node) then Exit;
+  d := AllocNode(AN_DEREF);
+  ASTLeft[d] := node;
+  PtrPointeeArrAi := DerefPtrElemArrAi(d);
 end;
 
 { `d[i]` where d is a depth-1 dynamic array whose ELEMENT is a fixed row

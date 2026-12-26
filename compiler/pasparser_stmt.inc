@@ -4449,7 +4449,15 @@ begin
   end
   else
   begin
-    varIdx := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
+    varIdx := UnitQualifierAhead(TokPos - 1);
+    if varIdx >= 0 then
+    begin
+      { `for U.Counter := ...` }
+      Next; Next;
+      varIdx := FindSymInUnit(CurTok.SVal, varIdx);
+    end
+    else
+      varIdx := OwnFieldBeatsSym(FindSym(CurTok.SVal), CurTok.SVal);
     { --auto-locals / {$IMPLICITVARS ON}: an undeclared for-counter is created
       as an implicit local (like the `for var i` inline form, but no keyword) —
       counted form -> Integer, for-in -> tyAuto (element type backfilled by the
@@ -4479,6 +4487,8 @@ begin
   if CurTok.Kind = tkIn then
   begin
     Next;
+    { `for x in U.Items`: the bare name, where that is the same thing }
+    DropUnitQualifier;
     { `for x in [ ... ]` — a SET CONSTRUCTOR, not a list: FPC iterates the
       MEMBERS in ordinal order (`[5,1,3,2]` gives 1 2 3 5), and so do we. Written
       as list iteration this would silently produce a different ORDER, which is
@@ -6173,6 +6183,8 @@ begin
       while CurTok.Kind = tkOn do
       begin
         Next;
+        ci := UnitQualifierAhead(TokPos - 1);   { `on U.EFoo do` }
+        if ci >= 0 then begin Next; Next; end;
         if CurTok.Kind <> tkIdent then Error('on: expected handler variable');
         handlerName := CurTok.SVal;
         Next;
@@ -6180,6 +6192,8 @@ begin
         begin
           { `on E: TClass do` — named binder form. }
           Next;
+          ci := UnitQualifierAhead(TokPos - 1);
+          if ci >= 0 then begin Next; Next; end;
           if CurTok.Kind <> tkIdent then Error('on: expected class type');
           className := CurTok.SVal;
           Next;
@@ -6192,7 +6206,8 @@ begin
           className := handlerName;
           handlerName := '__on_anon';
         end;
-        ci := FindUClass(className);
+        if ci >= 0 then ci := FindUClassInUnit(className, ci);
+        if ci < 0 then ci := FindUClass(className);
         if ci < 0 then Error('on: unknown exception class');
         recId := REC_UCLASS_BASE + ci;
         Expect(tkDo, 'do');
@@ -9767,6 +9782,7 @@ begin
                         TypeIsFrozenString(slCastTk);
         end;
         if slCastDrop then begin Next; Expect(tkLParen, '('); end;
+        DropUnitQualifier;
         if CurTok.Kind <> tkIdent then Error('SetLength: expected string or array variable');
         { Bare function name as the SetLength target = the result var (FPC: `F`
           synonym for `Result`), so `SetLength(F, n)` works like

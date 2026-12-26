@@ -1448,6 +1448,7 @@ AN_PARFOR Left callNode
 AN_PTR_CAST Left ASTRight[node]
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
+AN_PTR_CAST Left a
 AN_PTR_CAST Left e
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit

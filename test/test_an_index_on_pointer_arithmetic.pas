@@ -1,0 +1,9 @@
+{ (p + 1)[i] and (p + 1)^ over every kind of element. }
+{$mode objfpc}{$H+}{$POINTERMATH ON}
+type PR = ^TR; TR = record a: Byte; s: string; x: array[0..2] of Word; n: PR; end; PB = ^Byte; PW = ^Word; PD = ^Double; PS = ^string; PPI = ^PInteger; TRs = record p: PR; q: PB; end; TA3 = array[0..2] of Integer; PA3 = ^TA3;
+var p: PChar; s: string; i: Integer; c: Char; pi: ^Integer; a: array[0..5] of Integer = (1, 2, 3, 4, 5, 6); r: array[0..3] of TR; pp: PR; b: array[0..5] of Byte = (9, 8, 7, 6, 5, 4); d: array[0..2] of Double = (1.5, 2.5, 3.5); ss: array[0..2] of string = ('un', 'deux', 'trois'); pis: array[0..2] of PInteger; q: TRs; ppi1: PPI; pa: PA3;
+function F: PChar; begin F := PChar(s); end;
+begin s := 'xyzw'; p := PChar(s); i := 1; WriteLn((p + i)[0], (p + i)^, (p + 1)[1], (PChar(s) + 1)^, (PChar(s) + i)[1], (F + 1)[1]); c := (p + 1)[0]; if (p + 1)[0] = 'y' then WriteLn(c, 'ok'); case (p + 1)[1] of 'z': WriteLn('z'); end;
+ pi := @a[0]; WriteLn((pi + 1)[1], (pi + i)^, (pi + 3)[-1]); (pi + 1)[1] := 77; WriteLn(a[2], a[3]); Inc((pi + 1)[2], 5); WriteLn(a[3], a[4]); WriteLn((PB(@b[1]) + 1)[1], (PW(@b[0]) + 1)[0], (PD(@d[0]) + 1)[1]:0:1); (PB(@b[0]) + 2)[1] := 1; WriteLn(b[2], b[3], b[4]);
+ for i := 0 to 3 do begin r[i].a := i; r[i].s := 'r' + Chr(48 + i); r[i].x[1] := i * 3; r[i].n := @r[3 - i]; end; pp := @r[0]; WriteLn((pp + 1)[1].s, (pp + 1)[2].a, (pp + 2)[-1].x[1], (pp + 1)[0].n^.s, (pp + 3)^.s); (pp + 1)[1].s := 'new'; (pp + 1)[1].x[2] := 12; WriteLn(r[2].s, r[2].x[2]);
+ WriteLn((PS(@ss[0]) + 1)[1], (PS(@ss[0]) + 1)^, Length((PS(@ss[0]) + 1)[0]), (PS(@ss[0]) + 1)[1][2]); for i := 0 to 2 do pis[i] := @a[i]; ppi1 := @pis[0]; WriteLn((ppi1 + 1)[1]^, (ppi1 + 1)^^); q.p := @r[1]; q.q := @b[0]; WriteLn((q.p + 1)[0].a, (q.q + 1)[1], ((q.p) + 1)[1].s); pa := @a; WriteLn((pa + 1)^[0], pa^[1]); WriteLn((p + 2) - p, (@a[3] - pi)); end.

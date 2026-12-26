@@ -22473,6 +22473,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_invoice_an_ini_and_text_files26 | diff test/test_an_invoice_an_ini_and_text_files.expected -
 	./$(COMPILER) test/test_a_state_table_and_an_rpn_calculator.pas $(TESTTMP)/test_a_state_table_and_an_rpn_calculator26 > /dev/null
 	$(TESTTMP)/test_a_state_table_and_an_rpn_calculator26 | diff test/test_a_state_table_and_an_rpn_calculator.expected -
+	./$(COMPILER) test/test_pointers_to_arrays_step_by_the_array.pas $(TESTTMP)/test_pointers_to_arrays_step_by_the_array26 > /dev/null
+	$(TESTTMP)/test_pointers_to_arrays_step_by_the_array26 | diff test/test_pointers_to_arrays_step_by_the_array.expected -
+	./$(COMPILER) test/test_a_pointer_to_an_array_walks_in_mode_delphi.pas $(TESTTMP)/test_a_pointer_to_an_array_walks_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_a_pointer_to_an_array_walks_in_mode_delphi26 | diff test/test_a_pointer_to_an_array_walks_in_mode_delphi.expected -
+	./$(COMPILER) test/test_an_index_on_pointer_arithmetic.pas $(TESTTMP)/test_an_index_on_pointer_arithmetic26 > /dev/null
+	$(TESTTMP)/test_an_index_on_pointer_arithmetic26 | diff test/test_an_index_on_pointer_arithmetic.expected -
+	./$(COMPILER) test/test_a_pointer_minus_a_char_array.pas $(TESTTMP)/test_a_pointer_minus_a_char_array26 > /dev/null
+	$(TESTTMP)/test_a_pointer_minus_a_char_array26 | diff test/test_a_pointer_minus_a_char_array.expected -
+	./$(COMPILER) test/test_a_char_array_plus_a_number_or_a_text.pas $(TESTTMP)/test_a_char_array_plus_a_number_or_a_text26 > /dev/null
+	$(TESTTMP)/test_a_char_array_plus_a_number_or_a_text26 | diff test/test_a_char_array_plus_a_number_or_a_text.expected -
+	./$(COMPILER) test/test_procedural_types_with_untyped_parameters.pas $(TESTTMP)/test_procedural_types_with_untyped_parameters26 > /dev/null
+	$(TESTTMP)/test_procedural_types_with_untyped_parameters26 | diff test/test_procedural_types_with_untyped_parameters.expected -
+	./$(COMPILER) test/test_unit_qualified_names_everywhere.pas $(TESTTMP)/test_unit_qualified_names_everywhere26 > /dev/null
+	$(TESTTMP)/test_unit_qualified_names_everywhere26 | diff test/test_unit_qualified_names_everywhere.expected -
+	./$(COMPILER) test/test_a_bignum_a_matrix_and_a_flood_fill.pas $(TESTTMP)/test_a_bignum_a_matrix_and_a_flood_fill26 > /dev/null
+	$(TESTTMP)/test_a_bignum_a_matrix_and_a_flood_fill26 | diff test/test_a_bignum_a_matrix_and_a_flood_fill.expected -
+	./$(COMPILER) test/test_a_tree_a_dictionary_and_class_references.pas $(TESTTMP)/test_a_tree_a_dictionary_and_class_references26 > /dev/null
+	$(TESTTMP)/test_a_tree_a_dictionary_and_class_references26 | diff test/test_a_tree_a_dictionary_and_class_references.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

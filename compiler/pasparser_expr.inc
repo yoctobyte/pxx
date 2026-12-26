@@ -1857,6 +1857,21 @@ begin
           ParseClassRecordSelectors, and this). The duplication was the bug, so this hands off
           rather than growing a fourth: default properties, virtual methods, properties and the
           class-reference ops all come along for free, and cannot drift again. }
+        { `(p + 1)^`, `(p + 1)[i]`: the walker of the casts knows arrays, their
+          low bounds and their rows }
+        if PasSourceNow and (CurTok.Kind in [tkCaret, tkLBrack]) and (ASTKind[node] = AN_BINOP) and
+           (IntToTypeKind(ASTTk[node]) = tyPointer) then
+        begin
+          tk := tyInteger; recName := REC_NONE;
+          ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
+          if recName <> REC_NONE then ASTSOffset[node] := recName;   { for ResolveNodeRec }
+          if derefRem > 0 then Inc(derefRem);
+          prevTok := Ord(tk); baseRec := recName;
+          tk := tyPointer; recName := REC_NONE;
+          ParseCastPostfixSuffix(node, tk, recName, -1, IntToTypeKind(prevTok), baseRec,
+                                 derefRem, derefBaseTk, derefBaseRec);
+          Continue;
+        end;
         { `(p + 1).A`: the record p points at
           bug-p-a-member-of-a-parenthesised-pointer-sum-is-refused }
         if PasSourceNow and (CurTok.Kind = tkDot) and (ASTKind[node] = AN_BINOP) and
@@ -1975,12 +1990,17 @@ begin
                       (Syms[ASTIVal[ASTLeft[node]]].PtrElemTk <> tyUnknown) then
                 ASTTk[indexNode] := Ord(Syms[ASTIVal[ASTLeft[node]]].PtrElemTk)
               else if (((ASTKind[node] = AN_DEREF) and (ASTSOffset[node] > 0)) or
-                       ((ASTKind[node] = AN_INDEX) and PasSourceNow)) and
+                       ((ASTKind[node] in [AN_INDEX, AN_BINOP, AN_PTR_CAST]) and PasSourceNow)) and
                       (not IsNodeArray(node)) and (NodeDynDepth(node) = 0) then
               begin
-                { `(Obj.Method)^[i]`, `(q[k])[i]` with q a pointer to pointers }
+                { `(Obj.Method)^[i]`, `(q[k])[i]` with q a pointer to pointers,
+                  `(p + 1)[i]`
+                  bug-p-an-index-on-pointer-arithmetic-reads-the-wrong-width }
+                tk := tyInteger; recName := REC_NONE;
                 ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
                 ASTTk[indexNode] := StrValTk(tk);
+                { where ResolveNodeRec looks for the record }
+                if (ASTKind[node] = AN_BINOP) and (recName <> REC_NONE) then ASTSOffset[node] := recName;
               end;
             end;
             node := indexNode;
@@ -12462,7 +12482,7 @@ begin
         (ASTTk[right] = Ord(tyChar))) then
       left := WrapWideCharToUTF8(left)
     else if (op = tkPlus) and
-       (NodeIsWideCharVal(right) or (IntToTypeKind(ASTTk[right]) = tyUInt16)) and
+       (NodeIsWideCharVal(right) or ((IntToTypeKind(ASTTk[right]) = tyUInt16) and (ASTCharArrayCap(left) < 0))) and
        ((ASTTk[left] = Ord(tyAnsiString)) or (ASTTk[left] = Ord(tyString)) or
         (ASTTk[left] = Ord(tyChar))) then
       right := WrapWideCharToUTF8(right);
@@ -12749,7 +12769,7 @@ begin
       else
         ASTTk[node] := Ord(tyString);
     end
-    else if (op = tkMinus) and
+    else if (op = tkMinus) and CharArraysToPointers(node, left, right) and
             (ASTTk[left] = Ord(tyPointer)) and (ASTTk[right] = Ord(tyPointer)) then
       { POINTER DIFFERENCE is a NUMBER, not a pointer. tyPointer is reported as
         ordinal by TypeIsOrdinal, so `p - q` matched the pointer-arithmetic arm
@@ -12761,7 +12781,7 @@ begin
         only the node's type was wrong.
         bug-p-pointer-difference-is-typed-as-a-pointer }
       ASTTk[node] := Ord(tyNativeInt)
-    else if ((op = tkPlus) or (op = tkMinus)) and
+    else if ((op = tkPlus) or (op = tkMinus)) and CharArraysToPointers(node, left, right) and
             (ASTTk[left] = Ord(tyPointer)) and
             TypeIsOrdinal(IntToTypeKind(ASTTk[right])) then
       ASTTk[node] := Ord(tyPointer)
@@ -13050,18 +13070,30 @@ begin
   if (CurTok.Kind = tkIdent) and (not PyExprMode) and
      (CaseEqual(CurTok.SVal, 'is') or CaseEqual(CurTok.SVal, 'as')) and
      (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
-     (FindUClass(GetTokenStr(TokPos)) >= 0) then
+     ((FindUClass(GetTokenStr(TokPos)) >= 0) or (UnitQualifierAhead(TokPos) >= 0)) then
   begin
     isIsTest := CaseEqual(CurTok.SVal, 'is');
+    isci := -1;
+    node := UnitQualifierAhead(TokPos);
     Next;
+    if node >= 0 then
+    begin
+      Next; Next;   { the unit and its dot }
+      isci := FindUClassInUnit(CurTok.SVal, node);
+      if isci < 0 then isci := FindUClass(CurTok.SVal);
+      if isci < 0 then Error('no such class in that unit: ' + CurTok.SVal);
+    end;
     { `o is tc.tnest` / `o as tc.tnest` -- a QUALIFIED NESTED TYPE as the right
       operand, the third position that reads a class name without routing
       through ParseTypeKind. It read one identifier and left the `.` to the
       expression parser, so a legal test answered `expected ')' before '.'`.
       Same function as the ancestor list now asks; it consumes nothing unless
       the run resolves. }
-    isci := EatQualifiedNestedClassRef;
-    if isci < 0 then isci := FindUClass(CurTok.SVal);
+    if node < 0 then
+    begin
+      isci := EatQualifiedNestedClassRef;
+      if isci < 0 then isci := FindUClass(CurTok.SVal);
+    end;
     Next;
     left := CurASTNode;
     if isIsTest then

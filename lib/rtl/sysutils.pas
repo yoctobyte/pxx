@@ -738,6 +738,9 @@ function TryStrToQWord(const s: AnsiString; var value: QWord): Boolean;
   and the numeric form (0 = False, anything else True), as FPC does. StrToBool returns False
   on anything else (FPC raises; this RTL's other StrTo* return a default rather than raise,
   and this follows them). }
+var
+  { what BoolToStr writes and StrToBool reads; empty: True and False }
+  TrueBoolStrs, FalseBoolStrs: array of AnsiString;
 function StrToBool(const s: AnsiString): Boolean;
 function TryStrToBool(const s: AnsiString; out value: Boolean): Boolean;
 function StrToBoolDef(const s: AnsiString; def: Boolean): Boolean;
@@ -2239,14 +2242,21 @@ begin
 end;
 
 function StrToBoolDef(const s: AnsiString; def: Boolean): Boolean;
-var t: AnsiString; f: Double;
+var t: AnsiString; f: Double; i: Integer;
 begin
   { FPC TryStrToBool: the boolean WORDS, else ANY numeric string — a nonzero
     value (float included: '1.2') is True. fcl-json's TJSONString.AsBoolean
     depends on the float branch. }
   t := LowerCase(Trim(s));
-  if t = 'true' then Result := True
-  else if t = 'false' then Result := False
+  if Length(TrueBoolStrs) + Length(FalseBoolStrs) > 0 then
+  begin
+    for i := 0 to High(TrueBoolStrs) do
+      if LowerCase(TrueBoolStrs[i]) = t then begin Result := True; Exit; end;
+    for i := 0 to High(FalseBoolStrs) do
+      if LowerCase(FalseBoolStrs[i]) = t then begin Result := False; Exit; end;
+  end;
+  if (t = 'true') and (Length(TrueBoolStrs) = 0) then Result := True
+  else if (t = 'false') and (Length(FalseBoolStrs) = 0) then Result := False
   else if TryStrToFloat(t, f) then Result := (f <> 0)
   else Result := def;
 end;
@@ -4552,6 +4562,8 @@ begin
   if UseBoolStrs then
   begin
     if B then Result := 'True' else Result := 'False';
+    if B and (Length(TrueBoolStrs) > 0) then Result := TrueBoolStrs[0];
+    if (not B) and (Length(FalseBoolStrs) > 0) then Result := FalseBoolStrs[0];
   end
   else
   begin

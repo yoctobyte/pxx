@@ -415,15 +415,50 @@ begin
   node := derefNode;
 end;
 
-function DelphiArrPtrSubscript(node: Integer; tk: TTypeKind): Boolean;
+function PtrToArrElement(var node: Integer; tk: TTypeKind): Boolean;
+{ Outside mode delphi `p[i]`, p a pointer to a fixed array, is `(p + i)^`: the
+  i-th whole array. True = node is the sum and CurTok reads as the caret.
+  bug-p-arithmetic-on-a-pointer-to-an-array-steps-one-element }
+var ai, sum: Integer; one: array[0..0] of TRawToken;
+begin
+  Result := False;
+  ai := PtrPointeeArrAi(node);
+  if ai < 0 then Exit;
+  Next;
+  ParseExpr;
+  sum := AllocNode(AN_BINOP);
+  ASTLeft[sum] := node; ASTRight[sum] := CurASTNode;
+  ASTIVal[sum] := Ord(tkPlus);
+  ASTTk[sum] := Ord(tyPointer);
+  node := sum;
+  if CurTok.Kind = tkComma then
+  begin
+    { `p[1, 2]` is `p[1][2]` }
+    one[0] := Tokens[TokPos - 1];
+    one[0].Kind := tkRBrack;
+    Tokens[TokPos - 1].Kind := tkLBrack;
+    InsertTokens(TokPos - 1, one, 1);
+    CurTok.Kind := tkRBrack;
+  end;
+  if CurTok.Kind <> tkRBrack then Expect(tkRBrack, ']');
+  CurTok.Kind := tkCaret;   { this once: the source keeps its bracket }
+  Result := True;
+end;
+
+function DelphiArrPtrSubscript(var node: Integer; tk: TTypeKind): Boolean;
 { Mode delphi: `p[i]` with p a pointer to an array is `p^[i]`. True = the caret
   now stands before the `[` CurTok was on.
   bug-p-a-subscript-of-a-pointer-to-an-array-in-mode-delphi-reads-other-memory }
 var der: Integer; one: array[0..0] of TRawToken;
 begin
   Result := False;
-  if (not DelphiMode) or (not PasSourceNow) or (tk <> tyPointer) or (CurTok.Kind <> tkLBrack) then Exit;
+  if (not PasSourceNow) or (tk <> tyPointer) or (CurTok.Kind <> tkLBrack) then Exit;
   if IsNodeArray(node) or (NodeDynDepth(node) > 0) then Exit;
+  if not DelphiMode then
+  begin
+    Result := PtrToArrElement(node, tk);
+    Exit;
+  end;
   der := AllocNode(AN_DEREF);
   ASTLeft[der] := node;
   if DerefPtrElemArrAi(der) < 0 then
@@ -835,7 +870,7 @@ begin
   { `Inc(GetC.F)`, `Dec(GetP()^)`, `Include(TC(o).S, 1)`: a place behind a call
     or a cast
     bug-p-inc-of-a-place-behind-a-call-is-refused }
-  if (symOut < 0) and PlaceStartsWithCall then
+  if (symOut < 0) and (PlaceStartsWithCall or (UnitQualifierAhead(TokPos - 1) >= 0)) then
   begin
     ParseExpr;
     Result := CurASTNode;
@@ -8335,7 +8370,7 @@ begin
           { `e[0][1]^`, `r.q[1]^`: the index on a pointer took a level too
             bug-p-a-triple-pointer-indexed-twice-is-refused }
           if PasSourceNow and (remDepth >= 1) and
-             (ASTKind[baseNode] in [AN_INDEX, AN_FIELD, AN_DEREF, AN_PTR_CAST]) and
+             (ASTKind[baseNode] in [AN_INDEX, AN_FIELD, AN_DEREF, AN_PTR_CAST, AN_BINOP]) and
              (ASTTk[baseNode] = Ord(tyPointer)) and
              (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) then
           begin
@@ -8423,6 +8458,11 @@ begin
           tk := tyUnknown;
           recName := REC_NONE;
         end;
+      end
+      else if PasSourceNow and (DwDispatchKind(node) = AN_PTR_CAST) and (ASTIVal[node] = -2) then
+      begin
+        tk := tyChar;   { PChar(s): no alias row }
+        recName := REC_NONE;
       end
       else if (DwDispatchKind(node) = AN_PTR_CAST) and (ASTIVal[node] >= 0) and
               (ASTIVal[node] < AliasCount) then
@@ -8576,6 +8616,41 @@ end;
   the same shape WrapPCharToString and WrapCharToStringExpr already have, and
   for the same reason: a wrap at the boundary beats a special case grown at
   each site. bug-p-a-char-array-is-not-a-string-in-any-direction }
+
+function CharArraysToPointers(node: Integer; var left, right: Integer): Boolean;
+{ `p - buf` and `buf - p`, node: an array of Char beside a pointer or beside
+  another one is its address, as PChar(buf) is. Always True.
+  bug-p-a-pointer-minus-a-char-array-is-printed-as-a-string }
+
+  function AsPChar(n: Integer): Integer;
+  var a: Integer;
+  begin
+    AsPChar := n;
+    if ASTCharArrayCap(n) < 0 then Exit;
+    a := AllocNode(AN_ADDR);
+    ASTLeft[a] := n; ASTTk[a] := Ord(tyPointer);
+    AsPChar := AllocNode(AN_PTR_CAST);
+    ASTLeft[AsPChar] := a; ASTIVal[AsPChar] := -2; ASTTk[AsPChar] := Ord(tyPointer);
+  end;
+
+begin
+  CharArraysToPointers := True;
+  if not PasSourceNow then Exit;
+  { `buf + 2`, `r.Name - 1` }
+  if (ASTCharArrayCap(left) >= 0) and (ASTCharArrayCap(right) < 0) and
+     TypeIsOrdinal(IntToTypeKind(ASTTk[right])) and
+     not (IntToTypeKind(ASTTk[right]) in [tyChar, tyPointer, tyBoolean]) and not IsNodeArray(right) then
+  begin
+    left := AsPChar(left);
+    ASTLeft[node] := left;
+    Exit;
+  end;
+  if ASTIVal[node] <> Ord(tkMinus) then Exit;
+  if (ASTTk[left] <> Ord(tyPointer)) and (ASTCharArrayCap(left) < 0) then Exit;
+  if (ASTTk[right] <> Ord(tyPointer)) and (ASTCharArrayCap(right) < 0) then Exit;
+  left := AsPChar(left); right := AsPChar(right);
+  ASTLeft[node] := left; ASTRight[node] := right;
+end;
 
 function ASTCharArrayCap(node: Integer): Integer;
 { The element count if `node` denotes a STATIC Char array, else -1. A DYNAMIC

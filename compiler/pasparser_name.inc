@@ -355,6 +355,31 @@ begin
   Result := True;
 end;
 
+function UnitQualifierAhead(at: Integer): Integer;
+{ Token `at` names a unit, and a member of it follows: `U.Member`. The unit, or
+  -1. Pascal; a variable or class of the name wins.
+  bug-p-a-unit-qualified-name-is-refused-in-four-places }
+var nm: AnsiString;
+begin
+  UnitQualifierAhead := -1;
+  if (not PasSourceNow) or (at + 2 >= TokCount) then Exit;
+  if (Tokens[at].Kind <> tkIdent) or (Tokens[at + 1].Kind <> tkDot) or
+     not (Tokens[at + 2].Kind in [tkIdent, tkDefault]) then Exit;
+  nm := GetTokenStr(at);
+  if (FindSym(nm) >= 0) or (FindUClass(nm) >= 0) then Exit;
+  UnitQualifierAhead := FindUnitOrAlias(nm);
+end;
+
+procedure DropUnitQualifier;
+{ CurTok is the U of `U.Name` and the bare name means the same: read on there }
+var u: Integer;
+begin
+  u := UnitQualifierAhead(TokPos - 1);
+  if u < 0 then Exit;
+  if FindSym(GetTokenStr(TokPos + 1)) <> FindSymInUnit(GetTokenStr(TokPos + 1), u) then Exit;
+  Next; Next;
+end;
+
 function ConsumeUnitQualifier(var name: AnsiString): Integer;
 var cand: AnsiString; bestUnit, bestExtra, extra, ti, k, u: Integer;
 begin
@@ -371,6 +396,10 @@ begin
     Result := -2;
     Exit;
   end;
+
+  { `U.Default`: the word is a name after the dot }
+  if (TokPos + 1 < TokCount) and (Tokens[TokPos + 1].Kind = tkDefault) then
+    if UnitQualifierAhead(TokPos - 1) >= 0 then Tokens[TokPos + 1].Kind := tkIdent;
 
   { Need at least one `.ident` after the name to be a qualifier at all — or, in
     NilPy, a `.KEYWORD`: `tk.END` is written by every tkinter application and
