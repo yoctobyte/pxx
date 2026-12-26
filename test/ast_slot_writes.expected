@@ -1339,6 +1339,7 @@ AN_PAIR Left arms[0]
 AN_PAIR Left arms[i].BodyNode
 AN_PAIR Left asgN
 AN_PAIR Left asgn
+AN_PAIR Left assignE
 AN_PAIR Left b
 AN_PAIR Left bfCall
 AN_PAIR Left blk

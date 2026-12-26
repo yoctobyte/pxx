@@ -3750,9 +3750,14 @@ begin
         silent garbage read); unblocks `parallel for` ansistring capture. }
       if ASTKind[baseNode] = AN_DEREF then
         baseAddr := IRLowerAST(baseNode);
+      if ASTRChk[node] and IsPascalFrontend and (elemSize = 1) then
+        indexNode := IRRangeChkStrIdx(baseNode, indexNode);
     end
     else if TypeIsFrozenString(tk) and not isArr then
     begin
+      if ASTRChk[node] and IsPascalFrontend and (ASTKind[baseNode] = AN_IDENT) then
+        if SymStrCap[ASTIVal[baseNode]] > 0 then
+          indexNode := IRWrapChkBounds(indexNode, 0, SymStrCap[ASTIVal[baseNode]]);
       { IR_INDEX addresses base + (i - lo), and Pascal's s[1] must land on the
         first CHARACTER -- which sits at base + prefix. So lo = -(prefix - 1):
         -7 for the 8-byte word, 0 for tyShortString's single byte. It was
@@ -11602,6 +11607,58 @@ begin
           IRAppend(IR_CONST_INT, -1, -1, -1, hi, Ord(tyInt64)), -1, -1, 0, Ord(tyInt64));
   IRB[a1] := a2; IRB[a2] := a3;
   Result := IRAppendCall(pi, a1, -1, Ord(tyInt64));
+end;
+
+function IRRangeChkStrIdx(baseNode, idx: Integer): Integer;
+{ Under R+, the index of a managed string of bytes: 1..Length. Only for a base
+  that can be read twice: a variable, or a field of one. }
+var pi, a: Integer;
+begin
+  IRRangeChkStrIdx := idx;
+  if not ((ASTKind[baseNode] = AN_IDENT) or
+          ((ASTKind[baseNode] = AN_FIELD) and (ASTKind[ASTLeft[baseNode]] = AN_IDENT))) then Exit;
+  pi := FindProc('PXXStrIdxChkI64');
+  if pi < 0 then Exit;
+  a := IRAppend(IR_ARG, IRLowerAST(baseNode), -1, -1, 0, Ord(tyPointer));
+  IRB[a] := IRAppend(IR_ARG, idx, -1, -1, 0, Ord(tyInt64));
+  IRRangeChkStrIdx := IRAppendCall(pi, a, -1, Ord(tyInt64));
+end;
+
+function IRStoreRangeOf(dest, src: Integer; var lo, hi: Int64): Boolean;
+{ Under R+, the bounds of a destination that is an element of an array of a
+  subrange type, what a pointer to one points at, or an enum variable that gets
+  a computed value (Succ, Pred). }
+var b, eid, i: Integer; v: Int64;
+begin
+  IRStoreRangeOf := False;
+  if not TypeIsOrdinal(IntToTypeKind(ASTTk[dest])) then Exit;
+  if (ASTKind[dest] = AN_INDEX) or (ASTKind[dest] = AN_DEREF) then
+  begin
+    b := ASTLeft[dest];
+    if (ASTKind[b] = AN_IDENT) and (ASTIVal[b] >= 0) then
+    begin
+      b := ASTIVal[b];
+      if SymIsSub[b] and
+         (((ASTKind[dest] = AN_INDEX) and Syms[b].IsArray) or
+          ((ASTKind[dest] = AN_DEREF) and (Syms[b].TypeKind = tyPointer) and not Syms[b].IsArray)) then
+      begin
+        lo := SymSubLo[b]; hi := SymSubHi[b];
+        IRStoreRangeOf := True;
+        Exit;
+      end;
+    end;
+  end;
+  if (ASTKind[src] <> AN_BINOP) or (IntToTypeKind(ASTTk[dest]) = tyBoolean) then Exit;
+  eid := NodeSemIdOf(dest);
+  if (eid < 0) or (eid >= EnumTypeCount) or (NodeSemIdOf(src) <> eid) then Exit;
+  if EnumTypeValCount[eid] <= 0 then Exit;
+  for i := 0 to EnumTypeValCount[eid] - 1 do
+  begin
+    v := EnumValOrd[EnumTypeValBase[eid] + i];
+    if (i = 0) or (v < lo) then lo := v;
+    if (i = 0) or (v > hi) then hi := v;
+  end;
+  IRStoreRangeOf := True;
 end;
 
 function NilChkWanted(astNode: Integer; defaultOn: Boolean): Boolean;
@@ -20990,20 +21047,24 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         { {$R+}: guard a narrowing store with the range-check helper — index
           bounds (reads AND writes) are handled centrally in IRLowerAddress
           (feature-pascal-range-checks-r-plus). }
-        if ASTRChk[node] then
+        if ASTRChk[node] and IsPascalFrontend and
+           IRStoreRangeOf(ASTLeft[node], ASTRight[node], rcSubLo, rcSubHi) then
+          value := IRWrapChkBounds(value, rcSubLo, rcSubHi)
+        else if ASTRChk[node] then
         begin
           if ASTKind[ASTLeft[node]] = AN_IDENT then
           begin
             { a named-SUBRANGE dest checks its declared lo..hi (T = 3..7);
               the retained alias bounds outrank the plain width table. }
             varIdx := ASTIVal[ASTLeft[node]];
-            if (varIdx >= 0) and (varIdx < SymCount) and SymIsSub[varIdx] then
+            if (varIdx >= 0) and (varIdx < SymCount) and SymIsSub[varIdx] and
+               (Syms[varIdx].TypeKind <> tyPointer) then   { `p: ^T`: an address is no T }
               value := IRWrapChkBounds(value, SymSubLo[varIdx], SymSubHi[varIdx])
             else
               value := IRWrapRangeChk(value, IntToTypeKind(ASTTk[ASTLeft[node]]),
                                       IntToTypeKind(ASTTk[ASTRight[node]]));
           end
-          else if (ASTKind[ASTLeft[node]] = AN_FIELD) and
+          else if (ASTKind[ASTLeft[node]] = AN_FIELD) and (lhsStoreTk <> tyPointer) and
                   (ResolveNodeRec(ASTLeft[ASTLeft[node]]) <> REC_NONE) and
                   RecFieldSubBounds(ResolveNodeRec(ASTLeft[ASTLeft[node]]),
                                     GetASTIdentName(ASTLeft[node]),

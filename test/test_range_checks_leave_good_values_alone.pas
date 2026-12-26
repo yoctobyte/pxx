@@ -1,0 +1,14 @@
+{ Arrays, matrices, records, pointers and strings of subranges under R+. }
+{$mode objfpc}{$H+}{$R+}
+uses SysUtils;
+type TS = 1..10; TD = (a, b, c); TA = array[0..3] of TS; TM = array[1..2, 1..2] of TS; PS = ^TS; TI = array[TS] of Integer; TR = record f: TA; n: Integer; s: string; end; TRA = array[1..2] of TR; TW = array of TS; TPA = array[TS] of PS; TRow = array[1..2] of TA; TSS = array[TS] of string; TGap = (g1 = 3, g2 = 7, g3 = 9); TC = 'a'..'f'; TCA = array[1..3] of TC;
+var x: TA; m: TM; p: PS; i: TI; r: TR; ra: TRA; w: TW; pa: TPA; rw: TRow; ss: TSS; d: TD; g: TGap; ca: TCA; k: Integer; s: string; pp: ^TA; q: array[1..3] of TS; st: string[4]; us: UnicodeString; ws: WideString; pc: PChar; v: TS; dq: array of TS; os: array[1..2] of string[3]; e: set of TD; z: array of string;
+procedure Op(var a: array of TS; n: Integer); begin a[0] := n; end; procedure Sv(var t: TS); begin t := 7; end; procedure Ps2(p: PS); begin p^ := 9; end; function F: PS; begin F := @x[1]; end;
+procedure Say(n: Integer; ok: Boolean); begin Write(n, ok, ' '); end;
+begin
+ for k := 0 to 3 do x[k] := k + 1; for k := 1 to 10 do i[k] := k * 1000; m[1, 2] := 10; m[2][1] := 1; p := @x[2]; p^ := 10; Inc(p); p^ := 3; r.f[2] := 9; r.n := 5000; ra[2].f[1] := 4; ra[1].n := -7; SetLength(w, 3); w[1] := 8; pa[3] := @x[0]; pa[3]^ := 6; rw[2] := x; rw[2][1] := 5; ss[10] := 'text'; WriteLn(x[0], x[1], x[2], x[3], i[10], m[1, 2], r.f[2], r.n, w[1], rw[2][1], ss[10]);
+ d := a; d := Succ(d); d := Succ(d); d := Pred(d); Write(Ord(d)); for d := a to c do Write(Ord(d)); for d := c downto a do Write(Ord(d)); d := a; while d < c do d := Succ(d); WriteLn(Ord(d)); g := g1; g := g3; WriteLn(Ord(g)); d := TD((Ord(d) + 1) mod 3); WriteLn(Ord(d));
+ ca[1] := 'c'; ca[2] := Succ(ca[1]); WriteLn(ca[1], ca[2]); s := 'hello'; s[1] := 'J'; s[Length(s)] := 'y'; for k := 1 to Length(s) do Write(s[k]); st := 'abc'; st[4] := 'd'; st[0] := #4; WriteLn(st, st[1]); us := 'wide'; us[1] := 'W'; ws := us; ws[2] := 'I'; WriteLn(us, ws, us[4]); pc := PChar(s); WriteLn(pc[0], (s + 'zz')[6], ss[10][1]); r.s := 'rec'; r.s[3] := 'd'; WriteLn(r.s, r.s[1]);
+ pp := @x; pp^[1] := 2; WriteLn(pp^[1]); q[1] := 10; q[2] := q[1] - 5; v := q[2]; Inc(v, 3); Inc(q[2]); WriteLn(q[2], v); Op(q, 4); Sv(q[3]); Ps2(@q[2]); F^ := 8; WriteLn(q[1], q[2], q[3], x[1]); SetLength(dq, 2); dq[0] := 1; dq[1] := 10; os[1] := 'xyz'; os[1][2] := '-'; WriteLn(dq[0], dq[1], os[1]); e := [a, c]; for d in e do Write(Ord(d)); SetLength(z, 2); z[1] := 'pq'; z[1][2] := 'Q'; WriteLn(z[1]);
+ for k := 1 to 14 do try case k of 1: x[1] := x[2] * 9 + 70; 2: m[2, 1] := k + 9 ; 3: w[1] := k * 11; 4: q[2] := q[1] - 4; 5: begin d := c; d := Succ(d); end; 6: s[k] := 'a'; 7: s := 'a'; 8: dq[1] := k * 2; 10: ca[1] := Chr(k + 100); 11: begin s := ''; if s[1] = 'a' then WriteLn; end; 12: st[k] := 'a'; 13: begin d := a; d := Pred(d); end; 14: r.s[k] := 'q'; end; Say(k, True); except on E: ERangeError do Say(k, False); end; WriteLn;
+end.

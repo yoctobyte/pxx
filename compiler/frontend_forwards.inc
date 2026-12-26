@@ -46,6 +46,7 @@ function GetFileBaseName(const path: AnsiString): AnsiString; forward;
 procedure PyEmitDunderFile; forward;
 procedure NormalizePath(var p: AnsiString); forward;
 procedure ExpandIncludes(var src: AnsiString; const baseDir, selfPath: AnsiString); forward;
+function IRRangeChkStrIdx(baseNode, idx: Integer): Integer; forward;
 procedure ExpandPasMacros(var src: AnsiString); forward;
 {$ifndef PXX_NO_CFRONT}
 { cpreproc.inc is included AFTER cparser.inc, so a cparser call into it needs

@@ -9819,6 +9819,9 @@ var
   ArrTypeElemTk : array[0..MAX_TYPEALIAS-1] of Integer;
   ArrTypeIdxTk : array[0..MAX_TYPEALIAS-1] of Integer; { named array type: the INDEX type of dimension 0, as Ord(TTypeKind). 0 (tyUnknown) means "nothing recorded", which reads as a plain Integer index and is what every row that predates this holds -- so an unwritten slot keeps the old answer instead of claiming a type. Only ParseArrayDimBounds writes it, via LastArrIdxTk. Read by Low/High to type the folded bound: `array['a'..'e']` must answer 'a', not 97. Dimension 0 is the only one stored because Low/High report dim 0 and nothing else asks. }
   ArrTypeIdxEnumId : array[0..MAX_TYPEALIAS-1] of Integer; { the enum type index when ArrTypeIdxTk is Ord(tyInteger) -- an enum-indexed `array[TE] of T`. Meaningless (and possibly a stale 0, which IS a valid enum id) unless ArrTypeIdxTk says so; never read it without that guard. }
+  ArrTypeElemIsSub : array[0..MAX_TYPEALIAS-1] of Boolean; { the element is of a subrange type, with these bounds }
+  ArrTypeElemSubLo : array[0..MAX_TYPEALIAS-1] of Int64;
+  ArrTypeElemSubHi : array[0..MAX_TYPEALIAS-1] of Int64;
   ArrTypeElemEnumId : array[0..MAX_TYPEALIAS-1] of Integer; { named array type whose ELEMENT is an enum: that enum type index, else -1. Threaded to SymElemEnumId via VDElemEnumId when a var is declared with the alias, so `WriteLn(a[i])` prints the member name through the alias too. }
   ArrTypeElemRec: array[0..MAX_TYPEALIAS-1] of Integer;
   { A named array type whose element is itself a POINTER (`TPropList = array[..]

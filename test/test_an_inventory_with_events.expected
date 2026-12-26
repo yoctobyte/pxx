@@ -1,0 +1,8 @@
+bolt|12|steel|4
+TStore refuses bad
+102 45: 0 2 0 1 1
+nut=45 axle=33 bolt=12steel Gear=12 
+bolt12steelTRUE
+ERangeError: tag 7
+Cannot assign a Nil to a TItem.
+axle,bolt,Gear,nut 2 33

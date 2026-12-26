@@ -1618,14 +1618,18 @@ begin
   ifN := AllocNode(AN_IF);
   ASTLeft[ifN] := condIn;
   pairN := AllocNode(AN_PAIR);
-  ASTLeft[pairN] := bodyNode;
+  { the variable gets members only: a subrange one refuses the rest under R+ }
+  if bodyNode >= 0 then
+    ASTLeft[pairN] := GenMakeSeq(assignE, GenMakeSeq(bodyNode, -1))
+  else
+    ASTLeft[pairN] := assignE;
   ASTRight[pairN] := -1;
   ASTRight[ifN] := pairN;
 
   incN := GenMakeAssign(GenMakeIdent(oSym, tyInteger),
     GenMakeBinop(tkPlus, GenMakeIdent(oSym, tyInteger), GenMakeIntLit(1), tyInteger));
   { advance FIRST — see initN above }
-  innerSeq := GenMakeSeq(incN, GenMakeSeq(assignE, GenMakeSeq(ifN, -1)));
+  innerSeq := GenMakeSeq(incN, GenMakeSeq(ifN, -1));
   whileN := AllocNode(AN_WHILE);
   ASTLeft[whileN] := scanCond;
   ASTRight[whileN] := innerSeq;

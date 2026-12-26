@@ -795,6 +795,7 @@ function PXXMulOvfU64(a, b: QWord): QWord;
 procedure PXXNilRef;
 function PXXRangeChkI64(v, lo, hi: Int64): Int64;
 function PXXDynIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
+function PXXStrIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
 function PXXDynLen(srcData: Pointer): NativeInt;
 function PXXDynDelNewLen(srcData: Pointer; index: NativeInt; count: NativeInt): NativeInt;
 function PXXDynDelFill(destData: Pointer; srcData: Pointer; index: NativeInt; count: NativeInt; elemSize: NativeInt): Pointer;
@@ -7397,6 +7398,16 @@ begin
   if dataPtr = nil then cnt := 0
   else cnt := PInt64(Int64(dataPtr) - 8)^;
   if (idx < 0) or (idx >= cnt) then PXXRangeError;
+  Result := idx;
+end;
+
+function PXXStrIdxChkI64(dataPtr: Pointer; idx: Int64): Int64;
+{ s[idx] under R+: 1..Length }
+var cnt: Int64;
+begin
+  if dataPtr = nil then cnt := 0
+  else cnt := PInt64(Int64(dataPtr) - 8)^;
+  if (idx < 1) or (idx > cnt) then PXXRangeError;
   Result := idx;
 end;
 

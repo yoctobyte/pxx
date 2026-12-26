@@ -22320,6 +22320,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_control_character_literals26 | diff test/test_control_character_literals.expected -
 	./$(COMPILER) test/test_an_expression_evaluator.pas $(TESTTMP)/test_an_expression_evaluator26 > /dev/null
 	$(TESTTMP)/test_an_expression_evaluator26 | diff test/test_an_expression_evaluator.expected -
+	./$(COMPILER) test/test_range_checks_on_strings_elements_and_succ.pas $(TESTTMP)/test_range_checks_on_strings_elements_and_succ26 > /dev/null
+	$(TESTTMP)/test_range_checks_on_strings_elements_and_succ26 | diff test/test_range_checks_on_strings_elements_and_succ.expected -
+	./$(COMPILER) test/test_range_checks_leave_good_values_alone.pas $(TESTTMP)/test_range_checks_leave_good_values_alone26 > /dev/null
+	$(TESTTMP)/test_range_checks_leave_good_values_alone26 | diff test/test_range_checks_leave_good_values_alone.expected -
+	./$(COMPILER) test/test_for_loops_of_subranges_under_range_checks.pas $(TESTTMP)/test_for_loops_of_subranges_under_range_checks26 > /dev/null
+	$(TESTTMP)/test_for_loops_of_subranges_under_range_checks26 | diff test/test_for_loops_of_subranges_under_range_checks.expected -
+	./$(COMPILER) test/test_a_ring_buffer_a_checksum_and_a_dictionary_checked.pas $(TESTTMP)/test_a_ring_buffer_a_checksum_and_a_dictionary_checked26 > /dev/null
+	$(TESTTMP)/test_a_ring_buffer_a_checksum_and_a_dictionary_checked26 | diff test/test_a_ring_buffer_a_checksum_and_a_dictionary_checked.expected -
+	./$(COMPILER) test/test_an_inventory_with_events.pas $(TESTTMP)/test_an_inventory_with_events26 > /dev/null
+	$(TESTTMP)/test_an_inventory_with_events26 | diff test/test_an_inventory_with_events.expected -
+	./$(COMPILER) test/test_shapes_and_matrices_the_old_way.pas $(TESTTMP)/test_shapes_and_matrices_the_old_way26 > /dev/null
+	$(TESTTMP)/test_shapes_and_matrices_the_old_way26 | diff test/test_shapes_and_matrices_the_old_way.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

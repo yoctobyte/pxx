@@ -8691,6 +8691,12 @@ begin
   { left out, a field `D: TD` after `L: PA` kept PA for its elements
     bug-p-an-array-field-takes-the-pointer-type-of-the-field-before-it }
   LastTypePointerAlias     := ArrTypePtrAlias[ai];
+  { the ELEMENT's bounds: without this the index range of the declaration stood
+    in for them, and R+ refused a good value
+    bug-p-range-checks-refuse-good-values-and-miss-bad-ones }
+  LastTypeIsSub := ArrTypeElemIsSub[ai];
+  LastTypeSubLo := ArrTypeElemSubLo[ai];
+  LastTypeSubHi := ArrTypeElemSubHi[ai];
 end;
 
 procedure StorePointeeToArrType(row: Integer);
@@ -8708,6 +8714,9 @@ begin
     unresolved forward can be repaired by the pass. Nothing else records it, and
     without it the row keeps REC_NONE for good. }
   ArrTypePtrAlias[row]     := LastTypePointerAlias;
+  ArrTypeElemIsSub[row] := LastTypeIsSub;
+  ArrTypeElemSubLo[row] := LastTypeSubLo;
+  ArrTypeElemSubHi[row] := LastTypeSubHi;
 end;
 
 function AllocArray(const name: AnsiString; elemType: TTypeKind; lo, hi: Integer): Integer;
