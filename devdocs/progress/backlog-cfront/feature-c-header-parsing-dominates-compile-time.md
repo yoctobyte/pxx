@@ -49,3 +49,12 @@ pxxprof samples outside .text are one address, a blocked syscall, not time.
 No single lever. Candidates, each a few percent: a swept-up-to mark for
 ThreadVarRewriteRange that survives per-statement rollback; a buffered
 AppendChar in CPReadLine; skipping WriteMapFile when no map is asked for.
+
+ThreadVarRewriteRange measured (hello.c, instrumented build): 1196 calls,
+18.7M node visits. The C arena floor stays at 8192 while a unit's
+functions accumulate (73k nodes by the end), so every CompileAST sweeps
+everything since the floor: quadratic in the unit's size. Not changed: a
+swept-up-to mark is only safe with a hook at every rollback site (twelve)
+or a walk of the compiled tree alone, and a missed reference is a
+thread-local read as a shared global, silently. Worth it only for big
+units; ~2-3% here.

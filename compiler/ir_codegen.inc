@@ -10984,7 +10984,12 @@ begin
           if (RetStoreWatch >= 0) and (IRA[node] = RetStoreWatch) then
           begin
             RetStoreWatch := -1;
-            RetStoreConstFits := ConstFitsSlotOf(IRB[node], IRA[node]);
+            RetStoreConstFits := ConstFitsSlotOf(IRB[node], IRA[node]) or
+              { `return g(x);` of an external int call into an int Result:
+                the value node IS the call and its cdqe is the last
+                instruction, so rax is what the reload would give }
+              ((IRKind[IRB[node]] = IR_CALL) and (X64CallCdqeEnd = CodeLen) and
+               TypeSigned(Syms[IRA[node]].TypeKind) and (TypeSlotSize(Syms[IRA[node]].TypeKind) = 4));
             RetStoreStart := CodeLen;
             EmitStoreVar(IRA[node]);
             RetStoreEnd := CodeLen;
@@ -11809,7 +11814,13 @@ begin
            NarrowCastFold(node, ncSrc, ncBytes, ncSigned) then
         begin
           IREmitNode(ncSrc);
-          if ncSigned then
+          if ncSigned and (ncBytes = 4) and (IRKind[ncSrc] = IR_CALL) and
+             (X64CallCdqeEnd = CodeLen) then
+            { `(int)` of an external int call: the call just sign-extended
+              eax (its cdqe is the last instruction), so a second movsxd is
+              3 bytes for nothing (`return g(x);` in every int function).
+              feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+          else if ncSigned then
             case ncBytes of
               1: begin EmitAsmX64(['movsx rax, al']); end
             else
@@ -13826,6 +13837,7 @@ begin
                 fixes the INLINE case (bug-c-crtl-pulled-fn-inline-signed-compare).
                 Only external calls need it: an internal pxx body leaves full RAX. }
               EmitAsmX64(['cdqe']); { cdqe: sign-extend eax -> rax }
+              X64CallCdqeEnd := CodeLen;
             end;
           end
           else

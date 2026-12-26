@@ -9515,6 +9515,13 @@ end;
   choices are the same table, and a load that started extending differently
   would leave this one behind. Only reached for syms ReloadElimSym admits
   (ordinal/pointer, non-resident, non-managed), which is exactly that branch. }
+var
+  { CodeLen just after the cdqe an external `int` call's result gets
+    (ir_codegen.inc). `return g(x);` (the Result store watch) and `(int)g(x)`
+    read it to skip a second movsxd: rax is already the sign-extended int.
+    feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
+  X64CallCdqeEnd: Integer = -1;
+
 procedure EmitReExtendRax(idx: Integer);
 var tk: TTypeKind; sz: Integer; sgn: Boolean;
 begin
