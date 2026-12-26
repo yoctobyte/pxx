@@ -70,3 +70,15 @@ class; pxx makes it somewhere, likely deducing ArrayRef<const uint8_t>'s
 argument (a small ArrayRef model does not warn). Before a false assert
 can be an error, pxx must not instantiate a class only named in a
 candidate's parameter type, or the check must skip such instances.
+
+More llvm units (Local, SimplifyCFG, SROA, InstCombineCalls, DAGCombiner,
+ScalarEvolution: all compile): each has the vector<const T> warning; 
+DAGCombiner also twice PointerIntPair.h:172 "PointerIntPair with integer
+size too large for pointer", for PointerIntPairInfo<const llvm::Loop *, 1
+and 2, PointerLikeTypeTraits<...>>: pxx counted 0 low bits free for
+const Loop *. A model with llvm's PointerIntPair.h gives g++'s 3 bits for
+a complete class and does not instantiate the Info for a member over a
+forward-declared one, so Loop is likely incomplete where pxx makes that
+Info in DAGCombiner (alignof an incomplete class taken as 1): the same
+eager-instantiation question as vector<const T>. If Loop were complete
+there it would be a real mask bug; not confirmed either way.
