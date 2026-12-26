@@ -270,3 +270,10 @@ function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; f
 function ASTCharArrayCap(node: Integer): Integer; forward;
 function VariantToTk(n: Integer; target: TTypeKind): Integer; forward;
 procedure NodeArrTypeOf(n: Integer; var ai, bytes, dyn, row: Integer); forward;
+function FindLiftDesc(const nm: AnsiString): Integer; forward;
+function IsNestedTypeTail: Boolean; forward;
+function NestIsRoutineDecl(idx: Integer): Boolean; forward;
+function NestRoutineEndAt(startIdx: Integer): Integer; forward;
+procedure ReserveLineBreak; forward;
+function AppendStrInitText(var sLen: Integer): Boolean; forward;
+function FindLiftDescAt(const nm: AnsiString; sOff: Integer): Integer; forward;

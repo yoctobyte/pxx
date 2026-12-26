@@ -11,7 +11,7 @@ unit contnrs;
     TBucketList, TObjectBucketList                            pointer to pointer
 
   Names in the hash lists are whole strings (fpc cuts them at 255 characters).
-  Not here: ShowStatistics, and TFPHashList's List and Strs. }
+  Not here: ShowStatistics, and TFPHashList's Strs. }
 
 interface
 
@@ -168,19 +168,22 @@ type
   end;
 
   { one slot of TFPHashList }
-  THashSlot = record
+  THashItem = record
     HashValue: LongWord;
     NextIndex: Integer;      { the next slot of the same chain, or -1 }
     Data: Pointer;
     Name: string;
   end;
+  PHashItem = ^THashItem;
+  THashItemList = array[0..MaxInt div 64] of THashItem;   { a type bound only }
+  PHashItemList = ^THashItemList;
 
   { Items in the order they were added, found by name through hash chains. Of
     two equal names the last one added is found; an item whose data is nil is
     not found at all. }
   TFPHashList = class(TObject)
   private
-    FSlots: array of THashSlot;
+    FSlots: array of THashItem;
     FCount: Integer;
     FTable: array of Integer;   { head of each chain, or -1 }
     FStale: Boolean;            { positions changed: chains must be made again }
@@ -188,6 +191,7 @@ type
     procedure ReHash;
     procedure CheckIndex(Index: Integer);
     function GetCapacity: Integer;
+    function GetHashItems: PHashItemList;
   protected
     function Get(Index: Integer): Pointer;
     procedure Put(Index: Integer; Item: Pointer);
@@ -217,6 +221,8 @@ type
     property Capacity: Integer read GetCapacity write SetCapacity;
     property Count: Integer read FCount write SetCount;
     property Items[Index: Integer]: Pointer read Get write Put; default;
+    { the slots themselves, List^[i].Data; good until the next Add or Delete }
+    property List: PHashItemList read GetHashItems;
   end;
 
   TFPHashObjectList = class;
@@ -1049,6 +1055,11 @@ begin
   CheckIndex(Index);
   if (FSlots[Index].Data = nil) <> (Item = nil) then FStale := True;
   FSlots[Index].Data := Item;
+end;
+
+function TFPHashList.GetHashItems: PHashItemList;
+begin
+  if Length(FSlots) = 0 then Result := nil else Result := PHashItemList(@FSlots[0]);
 end;
 
 function TFPHashList.GetCapacity: Integer;

@@ -335,6 +335,37 @@ end;
   separately and only the first one ever did: `System.Integer(ALeft)` and
   `SizeOf(System.TMethod)` — adjacent lines in rtl-generics' TCompare — failed
   for the one missing rule. }
+function SystemUnitSym(const name: AnsiString): Integer;
+{ the global of fpc's System that one of our own runtime units declares, or -1 }
+var u: Integer;
+begin
+  Result := -1;
+  if not PasSourceNow then Exit;
+  u := FindCompiledUnit('builtin');
+  if u >= 0 then Result := FindSymInUnit(name, u);
+  if Result >= 0 then Exit;
+  u := FindCompiledUnit('builtinheap');
+  if u >= 0 then Result := FindSymInUnit(name, u);
+  if Result >= 0 then Exit;
+  u := FindCompiledUnit('builtinwide');
+  if u >= 0 then Result := FindSymInUnit(name, u);
+  if Result >= 0 then Exit;
+  u := FindCompiledUnit('textfile');
+  if u >= 0 then Result := FindSymInUnit(name, u);
+  if Result >= 0 then Exit;
+  u := FindCompiledUnit('sysutils');
+  if u >= 0 then Result := FindSymInUnit(name, u);
+  if Result >= 0 then Exit;
+  { MaxInt and its kin belong to no unit: the first symbols of the program }
+  if (Length(name) > 3) and CaseEqual(Copy(name, 1, 3), 'max') then
+    for u := 0 to SymCount - 1 do
+      if (Syms[u].Kind = skConst) and CaseEqual(Syms[u].Name, name) then
+      begin
+        Result := u;
+        Exit;
+      end;
+end;
+
 function EatSystemQualifier(var name: AnsiString): Boolean;
 var mk: TTokenKind;
 begin

@@ -18,3 +18,5 @@ a hidden local of the parent holding the captured addresses. The thunk loads
 them and calls the lifted routine. The value dies with the parent, as in fpc.
 
 Not used by fpc's own rtl-objpas and fcl-base (searched 2026-12-25).
+
+Done in batch 211. `is nested` types are a {Code, Data} pair as method pointers are; Data is the frame of captured addresses. Left: bug-p-a-global-routine-for-a-nested-procedural-type.

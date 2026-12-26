@@ -2467,34 +2467,32 @@ begin
     Result := ' ' + Result;
 end;
 
-procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
+procedure ValScan(const s: AnsiString; unsign: Boolean; var n: QWord; var code: Integer);
+{ [blanks] [sign] [radix prefix] digits. n is the value's bits, 0 when code <> 0;
+  code is where the scan stopped, for a number that is too large at the digit
+  that made it so. The prefixes are fpc's: `$ff` `xFF` `0xFF` hex, `&17` octal,
+  `%1011` binary; hex, octal and binary may fill all 64 bits of an Int64.
+  bug-p-val-rejects-the-radix-prefixes
+  bug-p-val-of-a-qword-refuses-prefixes-and-a-too-large-int64-is-accepted }
 var
-  i, len, base, dv: Integer;
+  i, len, base, dv, last: Integer;
   neg, started: Boolean;
-  n: Int64;
+  top: QWord;
   c: Char;
 begin
-  v := 0;
-  code := 0;
   n := 0;
+  code := 0;
   neg := False;
   started := False;
   len := Length(s);
   i := 1;
-  while (i <= len) and (s[i] = ' ') do
+  while (i <= len) and ((s[i] = ' ') or (s[i] = #9)) do
     Inc(i);
   if (i <= len) and ((s[i] = '-') or (s[i] = '+')) then
   begin
     neg := s[i] = '-';
     Inc(i);
   end;
-  { FPC's RADIX PREFIXES, which this accepted none of: `$ff`, `xFF`, `0xFF`
-    (hex), `&17` (octal), `%1011` (binary). Val('$ff', v, code) answered 0 with
-    code=1 where FPC answers 255 — and `$`-prefixed constants are how Pascal
-    source spells hex, so a config parser reading them got a silent 0 and a
-    code its caller usually ignores. A bare prefix with no digits keeps FPC's
-    answer too: code = the position after it.
-    bug-p-val-rejects-the-radix-prefixes }
   base := 10;
   if i <= len then
   begin
@@ -2505,6 +2503,27 @@ begin
     else if (s[i] = '0') and (i < len) and ((s[i + 1] = 'x') or (s[i + 1] = 'X')) then
     begin base := 16; Inc(i, 2); end;
   end;
+  { the largest value is top * base + last }
+  last := base - 1;
+  if base = 16 then top := QWord($0FFFFFFFFFFFFFFF)
+  else if base = 8 then top := QWord($1FFFFFFFFFFFFFFF)
+  else if base = 2 then top := QWord($7FFFFFFFFFFFFFFF)
+  else if unsign then
+  begin
+    top := QWord(1844674407370955161);
+    last := 5;
+  end
+  else
+  begin
+    top := QWord(922337203685477580);
+    last := 7 + Ord(neg);
+  end;
+  if unsign and neg then
+  begin
+    while (i < len) and (s[i] = '0') do Inc(i);
+    code := i;
+    Exit;
+  end;
   while i <= len do
   begin
     c := s[i];
@@ -2512,77 +2531,34 @@ begin
     if (c >= '0') and (c <= '9') then dv := Ord(c) - Ord('0')
     else if (c >= 'a') and (c <= 'f') then dv := Ord(c) - Ord('a') + 10
     else if (c >= 'A') and (c <= 'F') then dv := Ord(c) - Ord('A') + 10;
-    if (dv >= 0) and (dv < base) then
-    begin
-      n := n * base + dv;
-      started := True;
-      Inc(i);
-    end
-    else
-      break;
+    if (dv < 0) or (dv >= base) then break;
+    if (n > top) or ((n = top) and (dv > last)) then break;
+    n := n * QWord(base) + QWord(dv);
+    started := True;
+    Inc(i);
   end;
   if (not started) or (i <= len) then
   begin
-    { 1-based position of the first character that stopped the conversion }
     code := i;
-    v := 0;
+    n := 0;
     Exit;
   end;
-  if neg then n := -n;
-  v := n;
-  code := 0;
+  if neg then n := QWord(-Int64(n));
+end;
+
+procedure Val(const s: AnsiString; var v: Int64; var code: Integer);
+var n: QWord;
+begin
+  ValScan(s, False, n, code);
+  v := Int64(n);
 end;
 
 procedure ValQWord(const s: AnsiString; var v: QWord; var code: Integer);
-{ Val() with a QWord destination: unsigned accumulation with RANGE DETECTION —
-  '18446744073709551616' (High(QWord)+1) must set code<>0, and the plain Int64
-  Val cannot know its caller's signedness (tint642's testqwordstr). The parser
-  routes Val(s, q, code) here when the destination is tyUInt64. }
-var
-  i, len, d: Integer;
-  started: Boolean;
-  n: QWord;
-  c: Char;
+{ Val with an unsigned destination, QWord or a narrower one }
+var n: QWord;
 begin
-  v := 0;
-  code := 0;
-  n := 0;
-  started := False;
-  len := Length(s);
-  i := 1;
-  while (i <= len) and (s[i] = ' ') do
-    Inc(i);
-  if (i <= len) and (s[i] = '+') then
-    Inc(i);
-  while i <= len do
-  begin
-    c := s[i];
-    if (c >= '0') and (c <= '9') then
-    begin
-      d := Ord(c) - Ord('0');
-      { n*10 + d must fit: High(QWord) = 18446744073709551615 }
-      if (n > QWord(1844674407370955161)) or
-         ((n = QWord(1844674407370955161)) and (d > 5)) then
-      begin
-        code := i;
-        v := 0;
-        Exit;
-      end;
-      n := n * 10 + QWord(d);
-      started := True;
-      Inc(i);
-    end
-    else
-      break;
-  end;
-  if (not started) or (i <= len) then
-  begin
-    code := i;
-    v := 0;
-    Exit;
-  end;
+  ValScan(s, True, n, code);
   v := n;
-  code := 0;
 end;
 
 procedure ValFloat(const s: AnsiString; var v: Double; var code: Integer);

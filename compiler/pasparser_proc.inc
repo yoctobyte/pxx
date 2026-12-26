@@ -202,6 +202,32 @@ end;
   empty FPC prints, and a record has no empty literal at all), so they need the
   finalize primitive this pass was written to avoid.
   bug-a-an-out-parameter-of-a-managed-type-is-not-cleared }
+procedure FillCapturedSlot(upSym, capSym, k, base: Integer);
+{ The slot of capture capSym := entry base + k of the frame upSym points at. Entry 0 is
+  the address of the parent's Self, whose slot takes the instance; a record's
+  Self is its address already. }
+var ov, node, asg: Integer;
+begin
+  ov := AllocVar('', tyPointer);
+  Syms[ov].Offset := Syms[capSym].Offset;
+  node := AllocNode(AN_INDEX);
+  ASTLeft[node] := GenMakeIdent(upSym, tyPointer);
+  ASTRight[node] := GenMakeIntLit(base + k);
+  ASTTk[node] := Ord(tyPointer);
+  if (k = 0) and not UClsIsRecord[Syms[capSym].RecName - REC_UCLASS_BASE] then
+  begin
+    asg := AllocNode(AN_DEREF);
+    ASTLeft[asg] := node;
+    ASTTk[asg] := Ord(tyPointer);
+    node := asg;
+  end;
+  asg := AllocNode(AN_ASSIGN);
+  ASTLeft[asg] := GenMakeIdent(ov, tyPointer);
+  ASTRight[asg] := node;
+  ASTTk[asg] := Ord(tyPointer);
+  CompileAST(asg);
+end;
+
 function ClearManagedOutParam(symIdx: Integer): Boolean;
 var identNode, valNode: Integer;
 begin
@@ -1722,6 +1748,8 @@ var
   methName: AnsiString;
   extLib: AnsiString;
   extSym: AnsiString;
+  capAt: Integer;   { first staging row of a frame capture; MAX_PROC_PARAMS = none }
+  hdrNameOff: Integer;   { where the header's name token has its text }
   liftIdx, lcb: Integer;   { lambda-lift descriptor index / captured-param base }
   hdrStartSOff: Integer;   { require-forward: this header's source position }
 begin
@@ -1813,6 +1841,7 @@ begin
     note on the property-name sites is about the RAW Tokens[] array, which
     stores SOffset/SLen and no string at all -- a different structure, not a
     different rule for the same one. }
+  hdrNameOff := Tokens[TokPos - 1].SOffset;
   name := CurTok.SVal; Next;
 
   { Check for ClassName.MethodName pattern }
@@ -2015,9 +2044,18 @@ begin
     ordinary default filling then works on the tail where it already belongs.
     The actual lists spliced by ParseNestedRoutine go in at the head to match.
     bug-p-a-nested-routine-with-default-parameters-loses-them-to-its-captures }
-  liftIdx := FindLiftDesc(name);
+  liftIdx := FindLiftDescAt(name, hdrNameOff);
+  capAt := MAX_PROC_PARAMS;
   if liftIdx >= 0 then
   begin
+    { a routine whose address is taken gets the captures through the frame: they
+      are staged at the end of the rows, as symbols but not parameters }
+    if LiftEsc[liftIdx] then
+    begin
+      capAt := MAX_PROC_PARAMS - LiftCapCount[liftIdx] - Ord(LiftNeedSelf[liftIdx]);
+      if capAt < 2 then Error('nested routine: too many captured variables');
+      nparams := capAt;
+    end;
     if LiftNeedSelf[liftIdx] then
     begin
       { MAX_PROC_PARAMS, not a smaller round number: the staging arrays and
@@ -2091,6 +2129,23 @@ begin
       pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0; pArrAi[nparams] := 0;
       pElemDynDepth[nparams] := 0;
       Inc(nparams);
+    end;
+    if LiftEsc[liftIdx] then
+    begin
+      pnames[0] := '__up';
+      ptypes[0] := tyPointer;
+      ptypesRec[0] := REC_NONE;
+      ptypesPtrElemTk[0] := tyPointer; ptypesPtrElemRec[0] := REC_NONE;
+      ptypesPtrDepth[0] := 2;
+      ptypesPtrBaseTk[0] := Ord(tyUnknown); ptypesPtrBaseRec[0] := REC_NONE;
+      ptypesProcSig[0] := -1;
+      ptypesPtrArr[0] := -1; ptypesPtrStr[0] := 0;
+      ptypesStrCap[0] := 0;
+      parr[0] := False; pbyref[0] := False; pconst[0] := False; pout[0] := False;
+      pNDims[0] := 0; pDynDepth[0] := 0; pFixedLen[0] := 0; pFixedLo[0] := 0;
+      pElemRowLen[0] := 0; pElemRowLo[0] := 0; pElemRowAi[0] := 0; pArrAi[0] := 0;
+      pElemDynDepth[0] := 0;
+      nparams := 1;
     end;
   end;
 
@@ -3616,7 +3671,9 @@ begin
   { Allocate param slots }
   { these two still describe the result type, for AllocVar('Result') below }
   retPtrArrAi := LastTypePointerElemArrAi; retPtrStrCap := LastTypePointerStrCap;
-  for i := 0 to nparams-1 do
+  if nparams > capAt then Error('nested routine: too many parameters and captured variables');
+  for i := 0 to MAX_PROC_PARAMS-1 do
+  if (i < nparams) or (i >= capAt) then
   begin
     LastTypePointerElemArrAi := ptypesPtrArr[i];
     LastTypePointerStrCap := ptypesPtrStr[i];
@@ -4207,6 +4264,11 @@ begin
       tkIdent: ParseLabelSection;
     end;
   EmitManagedLocalsZeroInit(savedSC);
+  RcSuppressAssign := True;
+  for i := capAt to MAX_PROC_PARAMS - 1 do
+    FillCapturedSlot(Procs[procIdx].Params[0].SymIdx, Procs[procIdx].Params[i].SymIdx,
+                     i - capAt + 1 - Ord(LiftNeedSelf[liftIdx]), LiftFrameBase[liftIdx]);
+  RcSuppressAssign := False;
   { Routine-local typed constants: now that storage is allocated and managed
     locals are nil'd, emit the recorded initializer assignments into the
     prologue (re-run on each call). }

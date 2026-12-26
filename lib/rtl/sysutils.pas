@@ -686,6 +686,8 @@ function StrLen(P: PChar): Integer;
 { FPC's sLineBreak: the platform line terminator. `LineEnding` is a compiler-known constant
   in this dialect; sLineBreak is the SysUtils spelling of the same thing, which FPC code uses
   interchangeably (fpjson's pretty-printer builds its indentation with it). }
+{ System's: each of AllowDirectorySeparators becomes a '/' }
+procedure DoDirSeparators(var FileName: string);
 function sLineBreak: AnsiString;
 { ^ RESTORED HERE 2026-09-11, DELIBERATELY DUPLICATING the copy in
   compiler/builtin/builtin.pas -- and the duplicate is what makes the pair
@@ -2238,6 +2240,13 @@ begin
     Result[i + 1] := P[i];
 end;
 
+procedure DoDirSeparators(var FileName: string);
+var i: Integer;
+begin
+  for i := 1 to Length(FileName) do
+    if (FileName[i] <> '/') and (FileName[i] in AllowDirectorySeparators) then FileName[i] := '/';
+end;
+
 function sLineBreak: AnsiString;
 begin
   Result := LineEnding;
@@ -2310,12 +2319,8 @@ begin
 end;
 
 function TryStrToQWord(const s: AnsiString; var value: QWord): Boolean;
-var a, b: QWord;
 begin
-  a := StrToQWordDef(s, 0);
-  b := StrToQWordDef(s, 1);
-  Result := (a = b);
-  if Result then value := a else value := 0;   { see TryStrToInt64 }
+  Result := TryStrToUInt64(s, value);
 end;
 
 { ParseFloatCore, the single float parser the whole StrToFloat family wraps,
@@ -2366,26 +2371,8 @@ begin
 end;
 
 function StrToQWordDef(const s: AnsiString; def: QWord): QWord;
-var
-  i, n: Integer;
-  v: QWord;
-  any: Boolean;
 begin
-  Result := def;
-  n := Length(s);
-  i := 1;
-  while (i <= n) and (s[i] = ' ') do Inc(i);
-  if (i <= n) and (s[i] = '+') then Inc(i);   { unsigned: no '-' }
-  v := 0;
-  any := False;
-  while i <= n do
-  begin
-    if (s[i] < '0') or (s[i] > '9') then Exit;   { malformed -> def }
-    v := v * 10 + QWord(Ord(s[i]) - Ord('0'));
-    any := True;
-    Inc(i);
-  end;
-  if any then Result := v;
+  if not TryStrToUInt64(s, Result) then Result := def;
 end;
 
 function StrToQWord(const s: AnsiString): QWord;
@@ -4337,7 +4324,8 @@ begin
     j := i; idxVal := 0;
     while (j <= n) and (fmt[j] >= '0') and (fmt[j] <= '9') do
     begin idxVal := idxVal * 10 + (Ord(fmt[j]) - Ord('0')); Inc(j); end;
-    if (j > i) and (j <= n) and (fmt[j] = ':') then
+    { `%:4d`, no digits at all, is argument 0 }
+    if (j <= n) and (fmt[j] = ':') then
     begin
       { it moves the cursor: the specifiers AFTER an indexed one continue from
         there rather than resuming where they left off }
@@ -7043,7 +7031,7 @@ var t: AnsiString; i, base, d: Integer; v: QWord; c: Char;
 begin
   Result := False;
   value := 0;
-  t := Trim(s);
+  t := TrimLeft(s);
   i := 1;
   base := 10;
   if (Length(t) > 0) and (t[1] = '+') then Inc(i);

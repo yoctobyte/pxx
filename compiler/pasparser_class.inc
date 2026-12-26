@@ -55,6 +55,22 @@ end;
   private/protected are UNIT-scoped (whole declaring unit sees them); the strict
   variants are TYPE-scoped (declaring class + — for strict protected — its
   descendants). A missing/unknown declCi fails OPEN (no rejection). }
+function AccessorClass: Integer;
+{ the class whose code is being compiled, -1 outside of one. A nested routine of
+  a method is lifted out of its class and keeps the class's access.
+  bug-p-a-nested-routine-of-a-method-may-not-name-protected-members }
+var li: Integer;
+begin
+  AccessorClass := -1;
+  if CurSelfClass >= REC_UCLASS_BASE then AccessorClass := CurSelfClass - REC_UCLASS_BASE
+  else if CurMethClass >= REC_UCLASS_BASE then AccessorClass := CurMethClass - REC_UCLASS_BASE
+  else if CurProc >= 0 then
+  begin
+    li := FindLiftDesc(Procs[CurProc].Name);
+    if li >= 0 then AccessorClass := LiftOwnerCls[li];
+  end;
+end;
+
 function MemberVisHere(declCi, vis: Integer): Boolean;
 { may the code being compiled name a member of class declCi with this section's
   visibility }
@@ -62,9 +78,7 @@ var accCi: Integer; sameUnit, inHier: Boolean;
 begin
   MemberVisHere := True;
   if (declCi < 0) or (declCi >= UClsCount) or (vis = VIS_PUBLIC) then Exit;
-  accCi := -1;
-  if CurSelfClass >= REC_UCLASS_BASE then accCi := CurSelfClass - REC_UCLASS_BASE
-  else if CurMethClass >= REC_UCLASS_BASE then accCi := CurMethClass - REC_UCLASS_BASE;
+  accCi := AccessorClass;
   sameUnit := (CurrentUnitIdx = UClsUnitIdx[declCi]);
   inHier := (accCi = declCi) or ((accCi >= 0) and IsSubclassOf(accCi, declCi));
   case vis of

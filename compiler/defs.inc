@@ -3915,10 +3915,26 @@ var
     enclosing Syms slots are recycled by the time the lifted body is parsed, so
     indices can't be stored — only snapshots). See ParseNestedRoutine. }
   LiftName           : array[0..MAX_LIFTS-1] of AnsiString;
+  LiftOwnerCls       : array[0..MAX_LIFTS-1] of Integer;   { UCls index, -1 none }
+  { the overloads of one nested routine share the mangled name and the frame:
+    each has its own slots from LiftFrameBase on, and LiftNameOff, the place of
+    its name's text, tells them apart. LiftFrameNext is kept in the first one }
+  LiftFrameNm        : array[0..MAX_LIFTS-1] of AnsiString;
+  LiftFrameBase      : array[0..MAX_LIFTS-1] of Integer;
+  LiftFrameNext      : array[0..MAX_LIFTS-1] of Integer;
+  LiftFrameCap       : array[0..MAX_LIFTS-1] of Integer;
+  LiftNameOff        : array[0..MAX_LIFTS-1] of Integer;
+  LiftIsGroup        : array[0..MAX_LIFTS-1] of Boolean;
   LiftNeedSelf       : array[0..MAX_LIFTS-1] of Boolean;
   LiftSelfCi         : array[0..MAX_LIFTS-1] of Integer;
   LiftCapStart       : array[0..MAX_LIFTS-1] of Integer;
   LiftCapCount       : array[0..MAX_LIFTS-1] of Integer;
+  { its address is taken with @: it takes one leading pointer, to the frame of
+    captured addresses the enclosing routine keeps in LiftFrame, and is the
+    Code of a {Code, Data} pair. feature-p-procedural-types-that-are-nested }
+  LiftEsc            : array[0..MAX_LIFTS-1] of Boolean;
+  LineBreakOff       : Integer;   { the #10 of LineEnding in TokChars, see ReserveLineBreak }
+  NestedTypeSeen     : Boolean;   { a type `is nested` was declared }
   LiftCount          : Integer;
   LiftCapName        : array[0..MAX_LIFT_CAPS-1] of AnsiString;
   LiftCapTk          : array[0..MAX_LIFT_CAPS-1] of TTypeKind;

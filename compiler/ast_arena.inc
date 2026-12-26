@@ -847,7 +847,11 @@ begin
   Result := False;
   if node < 0 then Exit;
   if ASTKind[node] = AN_IDENT then Result := True
-  else if (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_DEREF) then
+  else if (ASTKind[node] = AN_FIELD) or (ASTKind[node] = AN_DEREF) or
+          (ASTKind[node] = AN_PTR_CAST) or (ASTKind[node] = AN_CLASS_CAST) or
+          (ASTKind[node] = AN_AS_CAST) then
+    { `TFoo(o).List`: a cast of such a path is one
+      bug-p-delete-from-a-dynamic-array-field-of-a-cast-is-refused }
     Result := DynTargetIsRereadable(ASTLeft[node])
   else if ASTKind[node] = AN_INDEX then
     { `a[i]`, i a constant or a plain variable: evaluating it twice is safe }

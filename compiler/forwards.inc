@@ -74,3 +74,4 @@ procedure PyParseDefHeader; forward;
 procedure PyApplyDefSignature(procIdx: Integer); forward;
 function PyPrependResultZero(procIdx, bodyNode: Integer): Integer; forward;
 function ArrTypesDiffer(a, b: Integer): Boolean; forward;
+function RegisterLineEndingConst: Integer; forward;

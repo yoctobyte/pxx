@@ -2939,7 +2939,9 @@ function FindOverriddenSlot(parentCi: Integer; const name: AnsiString; pi: Integ
 var curr, i, base, cnt, p, score, best: Integer; lo: AnsiString;
 begin
   Result := FindParentVirtualSlot(parentCi, name);
-  if (Result < 0) or (pi < 0) then Exit;
+  { -1 also when the first overload is not virtual and a later one is
+    bug-p-an-override-is-refused-when-the-first-overload-is-not-virtual }
+  if pi < 0 then Exit;
   lo := ULower(name);
   best := 0;
   curr := parentCi;
@@ -7410,7 +7412,15 @@ function NearStrConst(const name: AnsiString): Integer;
 var s: Integer;
 begin
   Result := FindStrConst(name);
-  if Result < 0 then Exit;
+  if Result < 0 then
+  begin
+    { System's two names for the line ending, unless the source has its own
+      bug-p-slinebreak-is-refused-in-a-constant }
+    if PasSourceNow and (Length(name) = 10) then
+      if (CaseEqual(name, 'LineEnding') or CaseEqual(name, 'sLineBreak')) and (FindSym(name) < 0) then
+        Result := RegisterLineEndingConst;
+    Exit;
+  end;
   s := FindSym(name);
   if (s >= 0) and SymHidesConst(s, StrConstOwner[Result], StrConstUnitIdx[Result]) then
     Result := -1;

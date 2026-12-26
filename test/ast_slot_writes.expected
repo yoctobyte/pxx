@@ -134,8 +134,10 @@ AN_ARG Left PyMakeIdent(sym)
 AN_ARG Left PyMakeIdent(symIdx)
 AN_ARG Left PyMakeIdent(tmpSym)
 AN_ARG Left PyMakeIdent(vtTmpSym)
+AN_ARG Left PyMakeIntLit(PySeqMethMask(m))
 AN_ARG Left PyMakeIntLit(idx)
 AN_ARG Left PyMakeIntLit(k)
+AN_ARG Left PyMakeIntLit(kind)
 AN_ARG Left PyMakeIntLit(nParams + dcCount)
 AN_ARG Left PyMakeIntLit(nParams)
 AN_ARG Left PyMakeIterOf(cNode)
@@ -322,6 +324,7 @@ AN_ARG Left tkNode
 AN_ARG Left tpObjNode
 AN_ARG Left unboxCall
 AN_ARG Left unpHi
+AN_ARG Left vNode
 AN_ARG Left vRecv
 AN_ARG Left valNode
 AN_ARG Left value
@@ -357,6 +360,7 @@ AN_ARG Right asrtA0
 AN_ARG Right asrtA1
 AN_ARG Right atFld
 AN_ARG Right bfArgA
+AN_ARG Right c
 AN_ARG Right cArgs
 AN_ARG Right clArgA
 AN_ARG Right clsNameArg
@@ -405,6 +409,7 @@ AN_ASSIGN Left CVarRef(sym, tyRecord)
 AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
 AN_ASSIGN Left CloneAST(valNode)
+AN_ASSIGN Left GenMakeIdent(ov, tyPointer)
 AN_ASSIGN Left IRStrIdent(sym)
 AN_ASSIGN Left PendOAWBDest[k]
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
@@ -1244,6 +1249,7 @@ AN_INDEX Left CVecMember(e, rec, 0)
 AN_INDEX Left CloneAST(baseNode)
 AN_INDEX Left CloneAST(target)
 AN_INDEX Left GenMakeContainerNode(ckind, csym, cselfSym, cfOff, cfLen, ctemplate, contTk)
+AN_INDEX Left GenMakeIdent(upSym, tyPointer)
 AN_INDEX Left RMakeIdent(arrSym)
 AN_INDEX Left RMakeIdent(symIdx)
 AN_INDEX Left argAST
@@ -1260,6 +1266,7 @@ AN_INDEX Right AllocNode(AN_IDENT)
 AN_INDEX Right BuildFlatNDIndex(nIdx)
 AN_INDEX Right CurASTNode
 AN_INDEX Right GenMakeIdent(kSym, tyInteger)
+AN_INDEX Right GenMakeIntLit(base + k)
 AN_INDEX Right argNode
 AN_INDEX Right caCountLit
 AN_INDEX Right faLit
@@ -1293,11 +1300,13 @@ AN_MANAGED_INIT Left miArg
 AN_MANAGED_INIT Right -1
 AN_MANAGED_INIT Right miCnt
 AN_METACLASS_NEW Right crefNode
+AN_METHODREF Left CurASTNode
 AN_METHODREF Left WithOperandOfMethod(name, mmi)
 AN_METHODREF Left a
 AN_METHODREF Left node
 AN_METHODREF Left opNode
 AN_METHODREF Left valNode
+AN_METHODREF Right -1
 AN_METHODREF Right UMthVirSlot[RoutineMethodRow(pi)]
 AN_METHODREF Right UMthVirSlot[mmi]
 AN_METHODREF Right UMthVirSlot[rmmi]

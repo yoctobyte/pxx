@@ -5713,6 +5713,15 @@ end;
   token's index is TokPos - 1. }
 function TextIOFileSym: Integer;
 begin
+  { `WriteLn(System.Output, x)` }
+  if PasSourceNow and (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'System') and
+     (Tokens[TokPos].Kind = tkDot) and (FindSym('System') < 0) and
+     (TokenCaseEqual(TokPos + 1, 'output') or TokenCaseEqual(TokPos + 1, 'input') or
+      TokenCaseEqual(TokPos + 1, 'erroutput') or TokenCaseEqual(TokPos + 1, 'stderr') or
+      TokenCaseEqual(TokPos + 1, 'stdout') or TokenCaseEqual(TokPos + 1, 'stdin')) then
+  begin
+    Next; Next;
+  end;
   Result := IOHandleSymAt(TokPos - 1, IORecType('text'));
 end;
 
@@ -10539,7 +10548,7 @@ begin
         { the destination's own type, not its root variable's: `r.D`, `p^`, a field
           of Self  bug-p-val-into-a-real-field-stores-an-integer }
         if TypeIsFloat(IntToTypeKind(ASTTk[valNode])) then procIdx := FindProc('ValFloat')
-        else if IntToTypeKind(ASTTk[valNode]) = tyUInt64 then
+        else if IntToTypeKind(ASTTk[valNode]) in [tyUInt64, tyUInt32, tyUInt16, tyUInt8] then
           { QWord destination: the unsigned, RANGE-CHECKED variant — the Int64
             Val cannot know its caller's signedness (tint642 testqwordstr). }
           procIdx := FindProc('ValQWord')
@@ -11032,6 +11041,9 @@ begin
                 ASTTk[smcallNode] := Ord(tyInteger);
               ASTLeft[smcallNode] := smselfArg;
               smLastArg := smselfArg;
+              if (CurTok.Kind <> tkLParen) and (not PyExprMode) and
+                 (ASTKind[smcallNode] = AN_VIRTUAL_CALL) and ParamsDefaultedFrom(smpii, 1) then
+                FillDefaultArgs(smpii, 1, smcallNode, smLastArg);
               if CurTok.Kind = tkLParen then
               begin
                 Next;
@@ -11259,6 +11271,8 @@ begin
             begin
               if qUnit >= 0 then
                 idx := FindSymInUnit(name, qUnit)
+              else if (qUnit = -2) and (SystemUnitSym(name) >= 0) then
+                idx := SystemUnitSym(name)   { not a local of the name }
               else
                 idx := OwnFieldBeatsSym(FindSym(name), name);
               { --auto-locals / {$IMPLICITVARS ON}: a simple assignment to a

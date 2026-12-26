@@ -17476,6 +17476,9 @@ begin
         half; the proper 16-byte store lives in AN_ASSIGN. VMT-resolved for a
         virtual method so `@obj.VirtualMethod` in a value/arg position points at
         the override. }
+      if ASTRight[node] < 0 then
+        if FindLiftDesc(Procs[ASTIVal[node]].Name) >= 0 then
+          Error('the address of a nested routine that uses its parent''s variables needs a type `is nested`');
       Result := IRMethodRefCode(node);
     end;
 
@@ -20698,7 +20701,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                        stores is that an lvalue RHS is copied WHOLE rather than
                        through an 8-byte load. }
                      (ASTKind[ASTRight[node]] = AN_STR_FROM_CHAR);
-      if ASTKind[ASTRight[node]] = AN_METHODREF then
+      if (ASTKind[ASTRight[node]] = AN_METHODREF) and
+         { a plain pointer takes the Code half alone: the pair overwrote its neighbour
+           bug-p-a-method-address-in-a-plain-pointer-overwrites-its-neighbour }
+         (IntToTypeKind(ASTTk[ASTLeft[node]]) <> tyPointer) then
       begin
         { @obj.method assigned to a TMethod target: write the two pointers
           directly — Code at field+0, Data at field+TARGET_PTR_SIZE (8 on

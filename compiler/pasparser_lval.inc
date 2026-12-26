@@ -6110,6 +6110,16 @@ begin
     Exit;
   end;
 
+  { `inherited Equals(o)` in a class right under TObject, or whose ancestors
+    leave it alone: TObject's own
+    bug-p-inherited-equals-gethashcode-and-tostring-under-tobject-are-refused }
+  if (RootVMTSlotOf(name) >= 0) and
+     (CaseEqual(name, 'Equals') or CaseEqual(name, 'GetHashCode') or CaseEqual(name, 'ToString')) then
+  begin
+    argNo := -1;
+    if parentCi >= 0 then argNo := FindUMeth(parentCi, name);
+    if (argNo < 0) and (FindUClass('TObject') >= 0) then parentCi := FindUClass('TObject');
+  end;
   if parentCi < 0 then Error('inherited call has no parent class');
   { overload-aware: `inherited Insert(i)` must pick the parent overload
     matching THIS call's arg count (CurTok = '(' or the follower) }

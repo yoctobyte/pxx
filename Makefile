@@ -22828,6 +22828,42 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_loop_over_self_in_a_set_helper26 | diff test/test_a_loop_over_self_in_a_set_helper.expected -
 	./$(COMPILER) test/test_helpers_of_several_set_types.pas $(TESTTMP)/test_helpers_of_several_set_types26 > /dev/null
 	$(TESTTMP)/test_helpers_of_several_set_types26 | diff test/test_helpers_of_several_set_types.expected -
+	./$(COMPILER) test/test_procedural_types_that_are_nested.pas $(TESTTMP)/test_procedural_types_that_are_nested26 > /dev/null
+	$(TESTTMP)/test_procedural_types_that_are_nested26 | diff test/test_procedural_types_that_are_nested.expected -
+	./$(COMPILER) test/test_a_maze_search_with_a_nested_callback.pas $(TESTTMP)/test_a_maze_search_with_a_nested_callback26 > /dev/null
+	$(TESTTMP)/test_a_maze_search_with_a_nested_callback26 | diff test/test_a_maze_search_with_a_nested_callback.expected -
+	./$(COMPILER) test/test_overloaded_nested_routines.pas $(TESTTMP)/test_overloaded_nested_routines26 > /dev/null
+	$(TESTTMP)/test_overloaded_nested_routines26 | diff test/test_overloaded_nested_routines.expected -
+	./$(COMPILER) test/test_overloaded_nested_routines_that_capture.pas $(TESTTMP)/test_overloaded_nested_routines_that_capture26 > /dev/null
+	$(TESTTMP)/test_overloaded_nested_routines_that_capture26 | diff test/test_overloaded_nested_routines_that_capture.expected -
+	./$(COMPILER) test/test_a_function_that_overloads_a_procedure.pas $(TESTTMP)/test_a_function_that_overloads_a_procedure26 > /dev/null
+	$(TESTTMP)/test_a_function_that_overloads_a_procedure26 | diff test/test_a_function_that_overloads_a_procedure.expected -
+	./$(COMPILER) test/test_a_method_address_in_a_plain_pointer.pas $(TESTTMP)/test_a_method_address_in_a_plain_pointer26 > /dev/null
+	$(TESTTMP)/test_a_method_address_in_a_plain_pointer26 | diff test/test_a_method_address_in_a_plain_pointer.expected -
+	./$(COMPILER) test/test_an_override_behind_a_plain_overload.pas $(TESTTMP)/test_an_override_behind_a_plain_overload26 > /dev/null
+	$(TESTTMP)/test_an_override_behind_a_plain_overload26 | diff test/test_an_override_behind_a_plain_overload.expected -
+	./$(COMPILER) test/test_a_bare_virtual_call_with_default_arguments.pas $(TESTTMP)/test_a_bare_virtual_call_with_default_arguments26 > /dev/null
+	$(TESTTMP)/test_a_bare_virtual_call_with_default_arguments26 | diff test/test_a_bare_virtual_call_with_default_arguments.expected -
+	./$(COMPILER) test/test_default_arguments_of_every_bare_virtual_call.pas $(TESTTMP)/test_default_arguments_of_every_bare_virtual_call26 > /dev/null
+	$(TESTTMP)/test_default_arguments_of_every_bare_virtual_call26 | diff test/test_default_arguments_of_every_bare_virtual_call.expected -
+	./$(COMPILER) test/test_line_ending_in_a_constant.pas $(TESTTMP)/test_line_ending_in_a_constant26 > /dev/null
+	$(TESTTMP)/test_line_ending_in_a_constant26 | diff test/test_line_ending_in_a_constant.expected -
+	./$(COMPILER) test/test_line_ending_in_every_constant_text.pas $(TESTTMP)/test_line_ending_in_every_constant_text26 > /dev/null
+	$(TESTTMP)/test_line_ending_in_every_constant_text26 | diff test/test_line_ending_in_every_constant_text.expected -
+	./$(COMPILER) test/test_the_address_of_an_element_behind_a_class_cast.pas $(TESTTMP)/test_the_address_of_an_element_behind_a_class_cast26 > /dev/null
+	$(TESTTMP)/test_the_address_of_an_element_behind_a_class_cast26 | diff test/test_the_address_of_an_element_behind_a_class_cast.expected -
+	./$(COMPILER) test/test_addresses_behind_a_class_cast.pas $(TESTTMP)/test_addresses_behind_a_class_cast26 > /dev/null
+	$(TESTTMP)/test_addresses_behind_a_class_cast26 | diff test/test_addresses_behind_a_class_cast.expected -
+	./$(COMPILER) test/test_delete_and_insert_behind_a_class_cast.pas $(TESTTMP)/test_delete_and_insert_behind_a_class_cast26 > /dev/null
+	$(TESTTMP)/test_delete_and_insert_behind_a_class_cast26 | diff test/test_delete_and_insert_behind_a_class_cast.expected -
+	./$(COMPILER) test/test_inherited_equals_under_tobject.pas $(TESTTMP)/test_inherited_equals_under_tobject26 > /dev/null
+	$(TESTTMP)/test_inherited_equals_under_tobject26 | diff test/test_inherited_equals_under_tobject.expected -
+	./$(COMPILER) test/test_system_qualified_variables.pas $(TESTTMP)/test_system_qualified_variables26 > /dev/null
+	$(TESTTMP)/test_system_qualified_variables26 | diff test/test_system_qualified_variables.expected -
+	./$(COMPILER) test/test_val_of_every_integer_type.pas $(TESTTMP)/test_val_of_every_integer_type26 > /dev/null
+	$(TESTTMP)/test_val_of_every_integer_type26 | diff test/test_val_of_every_integer_type.expected -
+	./$(COMPILER) test/test_a_hash_lists_item_array.pas $(TESTTMP)/test_a_hash_lists_item_array26 > /dev/null
+	$(TESTTMP)/test_a_hash_lists_item_array26 | diff test/test_a_hash_lists_item_array.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

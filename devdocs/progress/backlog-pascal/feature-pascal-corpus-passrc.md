@@ -106,3 +106,13 @@ Frontend/IR changed → `make test` + self-host byte-identical → `make stabili
 ## Log
 - 2026-07-12 — opened, split out of [[feature-pascal-corpus-oop]]. Sizes + shape verified
   against the local FPC checkout.
+
+## 2026-12-27: compiles and passes 2262 of 2267
+
+Scanner 194 of 194 and parser 1094 of 1094 tests with output identical to fpc's;
+resolver 974 of 979. Build: the sources of fcl-passrc, fcl-fpcunit and avl_tree.pp
+in one directory, `--mimic-fpc`. The five are TestCharSet_Const,
+TestStringOperators, TestWideCharOperators and TestStaticArrayOfChar(Delphi):
+UnicodeString holds UTF-8. With -dPXX_WIDE_PAYLOAD they pass and
+TestConstStringOperators and TestConstUnicodeStringOperators fail instead. Left
+open for that decision (chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload).

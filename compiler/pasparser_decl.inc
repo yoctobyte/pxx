@@ -912,7 +912,7 @@ begin
         the inline form and the aliased one.
         bug-a-an-anonymous-procedural-type-is-not-accepted }
       aliasIdx := ParseProcTypeSignature;
-      if CurTok.Kind = tkOf then
+      if (CurTok.Kind = tkOf) or IsNestedTypeTail then
       begin
         { `of object` — a method pointer: a 16-byte {Code,Data} value, so the
           type kind is the shared method-pointer RECORD, exactly as
@@ -2853,6 +2853,19 @@ function TakeStrInitSpan(var sOff, sLen: Integer): Boolean;
 var sci: Integer;
 begin
   TakeStrInitSpan := False;
+  if (CurTok.Kind in [tkString, tkIdent]) and (Tokens[TokPos].Kind = tkPlus) then
+  begin
+    { `('a' + LineEnding, C + 'b')`
+      bug-p-an-array-constants-string-element-cannot-be-a-concatenation }
+    ReserveLineBreak;
+    sOff := TokCharLen; sLen := 0;
+    if not AppendStrInitText(sLen) then Exit;
+    while Eat(tkPlus) do
+      if not AppendStrInitText(sLen) then
+        Error('const string concatenation: expected a string or char literal');
+    TakeStrInitSpan := True;
+    Exit;
+  end;
   if CurTok.Kind = tkString then
   begin
     sOff := Tokens[TokPos - 1].SOffset;
@@ -2896,6 +2909,7 @@ begin
          (Syms[sci].ConstVal >= 0) and (Syms[sci].ConstVal <= 255) then
       begin
         if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
+        ReserveLineBreak;
         sOff := TokCharLen;
         TokChars[TokCharLen] := Chr(Syms[sci].ConstVal);
         Inc(TokCharLen);
@@ -4427,6 +4441,7 @@ begin
        ((NearStrConst(CurTok.SVal) >= 0) or (CharConstSymOf(CurTok.SVal) >= 0) or
         CaseEqual(CurTok.SVal, 'LineEnding')))) then
   begin
+    ReserveLineBreak;
     soff := TokCharLen;
     repeat
       if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'LineEnding') and
@@ -5282,6 +5297,7 @@ begin
               `const s1 = 'a'; X: ShortString = s1 + 'b'` refused while
               `X: ShortString = s1` compiled. AppendStrInitText is the copying
               twin: it appends from EITHER spelling and errors on neither. }
+            ReserveLineBreak;
             scOff := TokCharLen; scLen := 0;
             if not AppendStrInitText(scLen) then
               Error('typed string constant: expected a string or char literal');
@@ -5559,6 +5575,7 @@ begin
             const at it; a use expands to an AN_STR_LIT over that span, like a
             single literal (bug-char-literal-concat-in-const-expr). A single
             named-const operand (`A = CR;`) shares the source span. }
+          ReserveLineBreak;
           scOff := TokCharLen; scLen := 0;
           repeat
             if CurTok.Kind = tkString then
@@ -8013,6 +8030,17 @@ begin
       ProcParamElemDynDepth[k] := OpenElemDyn[i];
     end;
   OpenElemTop := start;
+end;
+
+function IsNestedTypeTail: Boolean;
+{ CurTok is the `is` of `function(...): R is nested`; the caller eats it and the
+  word behind it, as it does for `of object` }
+begin
+  IsNestedTypeTail := False;
+  if (CurTok.Kind <> tkIdent) or not CaseEqual(CurTok.SVal, 'is') then Exit;
+  if (TokPos >= TokCount) or not TokenCaseEqual(TokPos, 'nested') then Exit;
+  NestedTypeSeen := True;
+  IsNestedTypeTail := True;
 end;
 
 function ParseProcTypeSignature: Integer;
@@ -11615,7 +11643,7 @@ begin
           its index (AliasProcSig) so an indirect call `v(args)` through a var of
           this type marshals args/return via the same machinery as a direct call. }
         mpi := ParseProcTypeSignature;
-        if CurTok.Kind = tkOf then
+        if (CurTok.Kind = tkOf) or IsNestedTypeTail then
         begin
           { `of object` — a method pointer: a 16-byte {Code,Data} value. The
             signature drives arg marshalling; Self (Data) is injected at the call. }
@@ -11823,6 +11851,116 @@ begin
 end;
 
 { Lambda-lift descriptor lookup by (mangled, unique) routine name. }
+function NestAddrTaken(fromTok, toTok: Integer; const nm: AnsiString): Boolean;
+{ Is there an `@nm` among these tokens? }
+var i: Integer;
+begin
+  NestAddrTaken := False;
+  for i := fromTok + 1 to toTok - 1 do
+    if (Tokens[i - 1].Kind = tkAt) and IsMemberNameKind(Tokens[i].Kind) and
+       CaseEqual(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), nm) then
+    begin
+      NestAddrTaken := True;
+      Exit;
+    end;
+end;
+
+function FindLiftDescAt(const nm: AnsiString; sOff: Integer): Integer;
+{ FindLiftDesc for the routine header whose name token has its text at sOff }
+var i: Integer;
+begin
+  FindLiftDescAt := FindLiftDesc(nm);
+  for i := 0 to LiftCount - 1 do
+    if (LiftNameOff[i] = sOff) and StrEqual(LiftName[i], nm) then
+    begin
+      FindLiftDescAt := i;
+      Exit;
+    end;
+end;
+
+function NestNamesOwnResult(fromTok, at: Integer; const nm: AnsiString): Boolean;
+{ Is the name at token `at` the result variable of a sibling function called so,
+  rather than a call? The rule of the routine's own body: see the splice there }
+var i, e: Integer;
+begin
+  NestNamesOwnResult := False;
+  if Tokens[at + 1].Kind = tkLParen then Exit;
+  i := fromTok;
+  while i < at do
+    if NestIsRoutineDecl(i) then
+    begin
+      e := NestRoutineEndAt(i);
+      if at < e then
+      begin
+        { nm, or not renamed yet: the walk goes backwards }
+        NestNamesOwnResult := (Tokens[i].Kind = tkFunction) and
+          ((Tokens[at + 1].Kind = tkAssign) or not DelphiMode) and
+          (Pos(GetTokenStrFromRaw(Tokens[i + 1].SOffset, Tokens[i + 1].SLen) + '$', nm + '$') = 1);
+        Exit;
+      end;
+      i := e;
+    end
+    else Inc(i);
+end;
+
+function NestHasOverload(fromTok: Integer; const nm: AnsiString): Boolean;
+{ Does a routine of this name follow in the same declaration part? }
+var i: Integer;
+begin
+  NestHasOverload := False;
+  i := fromTok;
+  while (i < TokCount) and (Tokens[i].Kind <> tkBegin) do
+    if NestIsRoutineDecl(i) then
+    begin
+      if CaseEqual(GetTokenStrFromRaw(Tokens[i + 1].SOffset, Tokens[i + 1].SLen), nm) then
+      begin
+        NestHasOverload := True;
+        Exit;
+      end;
+      i := NestRoutineEndAt(i);
+    end
+    else Inc(i);
+end;
+
+function NestParentEnd(fromTok: Integer; var beginTok: Integer): Integer;
+{ The end of the routine whose declarations go on at fromTok, and its `begin` }
+var i, depth: Integer;
+begin
+  beginTok := -1;
+  i := fromTok;
+  while (i < TokCount) and (beginTok < 0) do
+    if NestIsRoutineDecl(i) then i := NestRoutineEndAt(i)
+    else if Tokens[i].Kind = tkBegin then beginTok := i
+    else Inc(i);
+  if beginTok >= 0 then
+  begin
+    depth := 1;
+    i := beginTok + 1;
+    while (i < TokCount) and (depth > 0) do
+    begin
+      if Tokens[i].Kind in [tkBegin, tkCase, tkTry, tkAsm] then Inc(depth)
+      else if Tokens[i].Kind = tkEnd then Dec(depth);
+      Inc(i);
+    end;
+  end;
+  NestParentEnd := i;
+end;
+
+procedure NestTok(var buf: array of TRawToken; var n: Integer; k: TTokenKind; const nm: AnsiString; v: Int64; ln: Integer);
+begin
+  buf[n].Kind := k;
+  buf[n].IVal := v;
+  buf[n].Line := ln;
+  buf[n].SOffset := 0;
+  buf[n].SLen := 0;
+  if nm <> '' then
+  begin
+    buf[n].SOffset := NestStrOff(nm);
+    buf[n].SLen := Length(nm);
+  end;
+  Inc(n);
+end;
+
 function FindLiftDesc(const nm: AnsiString): Integer;
 var i: Integer;
 begin
@@ -11861,7 +11999,6 @@ begin
                        IsMemberNameKind(Tokens[idx + 1].Kind);
 end;
 
-function NestRoutineEndAt(startIdx: Integer): Integer; forward;
 
 function NestBodyBeginAt(hdrEnd: Integer): Integer;
 { hdrEnd = index of the `;` closing a routine header. Returns the index of that
@@ -12183,6 +12320,10 @@ var
   cstSym: array[0..MAX_NEST_CAPS-1] of Integer;
   cstCount, cstToks: Integer;
   cstBuf: array[0..1023] of TRawToken;
+  frm: array[0..8*MAX_NEST_CAPS+15] of TRawToken;
+  frmCnt: Integer;
+  frameNm: AnsiString;
+  grp: Integer;   { the lift of this routine's first overload, -1 for that one }
 begin
   cstCount := 0;
   nestedStart := TokPos - 1;   { the 'procedure'/'function' token (= CurTok) }
@@ -12730,8 +12871,16 @@ begin
     completion can't collide with another routine (the in-place forward decl and
     the stashed definition share this single rewritten name token). }
   mangled := nestedName;
-  AppendChar(mangled, '$');
-  mangled := mangled + MangleSuffix(nestedStart);
+  grp := -1;
+  if PasSourceNow and (Pos('$', nestedName) > 0) then grp := FindLiftDesc(nestedName);
+  if (grp >= 0) and not LiftIsGroup[grp] then grp := -1;
+  if grp >= 0 then
+    nameCnt := 0     { the first overload gave the name and its calls their form }
+  else
+  begin
+    AppendChar(mangled, '$');
+    mangled := mangled + MangleSuffix(nestedStart);
+  end;
   mOff := NestStrOff(mangled); mLen := Length(mangled);
   Tokens[nameTokIdx].SOffset := mOff;
   Tokens[nameTokIdx].SLen := mLen;
@@ -12758,8 +12907,41 @@ begin
   descIdx := LiftCount;
   LiftName[descIdx] := mangled;
   LiftNeedSelf[descIdx] := needSelf;
+  { whose private and protected members its body may name }
+  LiftOwnerCls[descIdx] := AccessorClass;
   LiftSelfCi[descIdx] := ci;
   LiftCapStart[descIdx] := LiftCapTot;
+  i := NestParentEnd(finalCur, parentBegin);
+  LiftEsc[descIdx] := PasSourceNow and ((capCount > 0) or needSelf or NestedTypeSeen) and
+                      NestAddrTaken(nestedStart, i, nestedName);
+  frameNm := '';
+  LiftNameOff[descIdx] := mOff;
+  LiftFrameBase[descIdx] := 0;
+  LiftIsGroup[descIdx] := (grp >= 0) or (PasSourceNow and NestHasOverload(finalCur, nestedName));
+  if grp >= 0 then
+  begin
+    LiftEsc[descIdx] := True;
+    frameNm := LiftFrameNm[grp];
+    LiftFrameBase[descIdx] := LiftFrameNext[grp];
+    LiftFrameNext[grp] := LiftFrameNext[grp] + capCount + 1;
+    if LiftFrameNext[grp] > LiftFrameCap[grp] then
+      Error('nested routine: too many captured variables in overloads of one name');
+  end
+  else if LiftIsGroup[descIdx] then
+  begin
+    LiftEsc[descIdx] := True;
+    frameNm := '__frame$' + MangleSuffix(nestedStart);
+    LiftFrameNext[descIdx] := capCount + 1;
+    LiftFrameCap[descIdx] := capCount + 33;
+    AllocArray(frameNm, tyPointer, 0, LiftFrameCap[descIdx] - 1);
+  end
+  else if LiftEsc[descIdx] then
+  begin
+    { the frame: Self's slot (a record's address), then each variable's address }
+    frameNm := '__frame$' + MangleSuffix(nestedStart);
+    AllocArray(frameNm, tyPointer, 0, capCount);
+  end;
+  LiftFrameNm[descIdx] := frameNm;
   LiftCapCount[descIdx] := capCount;
   { PXXDBG p.lift -- the lift descriptor as RECORDED, which is the half of
     bug-p-a-sibling-call-to-a-capturing-nested-function-gets-the-wrong-capture-actuals
@@ -12824,13 +13006,27 @@ begin
     core[coreCount].SOffset := capActOff[k]; core[coreCount].SLen := Length(capActNm[k]); Inc(coreCount); Inc(emitted);
   end;
   nact := emitted;
+  if LiftEsc[descIdx] then
+  begin
+    { @frame[0]; inside the routine itself the pointer it was given }
+    coreCount := 0;
+    NestTok(core, coreCount, tkAt, '', 0, 0);
+    NestTok(core, coreCount, tkIdent, frameNm, 0, 0);
+    NestTok(core, coreCount, tkLBrack, '', 0, 0);
+    NestTok(core, coreCount, tkInteger, '', 0, 0);
+    NestTok(core, coreCount, tkRBrack, '', 0, 0);
+    nact := 1;
+  end;
 
   coreSelfCount := 0; emitted := 0;
+  if LiftEsc[descIdx] then NestTok(coreSelf, coreSelfCount, tkIdent, '__up', 0, 0)
+  else
   if needSelf then
   begin
     coreSelf[coreSelfCount].Kind := tkIdent; coreSelf[coreSelfCount].IVal := 0; coreSelf[coreSelfCount].Line := 0;
     coreSelf[coreSelfCount].SOffset := nestSelfOff; coreSelf[coreSelfCount].SLen := nestSelfLen; Inc(coreSelfCount); Inc(emitted);
   end;
+  if not LiftEsc[descIdx] then
   for k := 0 to capCount - 1 do
   begin
     if emitted > 0 then
@@ -12984,6 +13180,7 @@ begin
     NestScanSpans(nestedStart, hdrEnd, bodyBegin, finalCur);   { self-call splices may have shifted positions }
 
   i := finalCur; parentBegin := -1;
+  if grp < 0 then
   while i < TokCount do
   begin
     if NestIsRoutineDecl(i) then i := NestRoutineEndAt(i)
@@ -13048,7 +13245,10 @@ begin
       begin
         Tokens[i].SOffset := mOff; Tokens[i].SLen := mLen;   { rename call -> mangled }
         Tokens[i].Kind := tkIdent;                           { see the header rename above }
-        if nact > 0 then
+        { an overload's own header, and its result variable }
+        if (nact > 0) and not (LiftIsGroup[descIdx] and
+           ((Tokens[i-1].Kind = tkProcedure) or (Tokens[i-1].Kind = tkFunction) or
+            NestNamesOwnResult(finalCur, i, mangled))) then
         begin
           if Tokens[i+1].Kind = tkLParen then
           begin
@@ -13083,6 +13283,31 @@ begin
           end;
         end;
       end;
+    end;
+  end;
+
+  if LiftEsc[descIdx] then
+  begin
+    { the parent fills the frame first thing }
+    i := NestParentEnd(finalCur, parentBegin);
+    if parentBegin >= 0 then
+    begin
+      frmCnt := 0;
+      for k := -1 to capCount - 1 do
+        if (k >= 0) or needSelf then
+        begin
+          j := Tokens[parentBegin].Line;
+          NestTok(frm, frmCnt, tkIdent, frameNm, 0, j);
+          NestTok(frm, frmCnt, tkLBrack, '', 0, j);
+          NestTok(frm, frmCnt, tkInteger, '', LiftFrameBase[descIdx] + k + 1, j);
+          NestTok(frm, frmCnt, tkRBrack, '', 0, j);
+          NestTok(frm, frmCnt, tkAssign, '', 0, j);
+          NestTok(frm, frmCnt, tkAt, '', 0, j);
+          if k < 0 then NestTok(frm, frmCnt, tkIdent, 'Self', 0, j)
+          else NestTok(frm, frmCnt, tkIdent, capActNm[k], 0, j);
+          NestTok(frm, frmCnt, tkSemicolon, '', 0, j);
+        end;
+      if frmCnt > 0 then InsertTokens(parentBegin + 1, frm, frmCnt);
     end;
   end;
 

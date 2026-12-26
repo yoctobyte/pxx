@@ -1579,6 +1579,25 @@ begin
       end;
       if CurTok.Kind <> tkIdent then Error('expected identifier after @');
       name := CurTok.SVal;
+      if PasSourceNow and EatSystemQualifier(name) then ;   { `@System.ExitCode` }
+      { `@Nested$1(frame)`, as ParseNestedRoutine writes it: Code and Data }
+      if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and (Pos('$', name) > 0) and
+         (FindLiftDesc(name) >= 0) then
+        if LiftEsc[FindLiftDesc(name)] then
+        begin
+          node := AllocNode(AN_METHODREF);
+          ASTIVal[node] := FindProc(name);
+          ASTRight[node] := -1;
+          ASTTk[node] := Ord(tyPointer);
+          Next;
+          Next;
+          ParseExpr;
+          ASTLeft[node] := CurASTNode;
+          Expect(tkRParen, ')');
+          CurASTNode := node;
+          LastExprTk := tyPointer;
+          Exit;
+        end;
       { the class's own field before a unit's variable: `@Output[i]`
         bug-p-the-address-of-a-field-named-like-a-global-is-the-globals }
       if PyExprMode then idx := FindSym(name)
@@ -1826,7 +1845,13 @@ begin
         this used to fall through to ParseLValueAST and get diagnosed as
         `cannot call non-static method on class type directly` — the @ never
         reached the decision, so taking an address was read as calling. }
-      else if (idx < 0) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkDot) and
+      else if (idx < 0) and (TokPos < TokCount) and
+              ((Tokens[TokPos].Kind = tkDot) or
+               { `@TFoo(o).F[i]`: what is behind the last dot decides here too
+                 bug-p-the-address-of-a-field-element-behind-a-class-cast-is-refused }
+               (PasSourceNow and (Tokens[TokPos].Kind = tkLParen) and
+                (LastDotOfDesignator(TokPos - 1) > TokPos) and
+                IsMethodNameTokAt(LastDotOfDesignator(TokPos - 1) + 1))) and
               (FindUClass(name) >= 0) then
       begin
         ci := FindUClass(name);
@@ -6042,8 +6067,10 @@ begin
         { `System.X`: the builtin/global must win over any same-named
           local/param — Synapse's `System.Length(buf)` inside
           SendBufferTo(...; Length: Integer). Leave idx unbound so the
-          builtin branches below take the name. }
-        idx := -1;
+          builtin branches below take the name. A variable or constant of the
+          runtime's own units is bound: `System.ExitCode`
+          bug-p-a-system-qualified-variable-is-undefined-in-an-expression }
+        idx := SystemUnitSym(name);
         { NOT FindProcBound: this arm exists so an explicit `System.X` reaches
           the BUILTIN, and scope hiding would hand back the used unit's
           same-named routine instead — `System.Random(i+1)` stopped reaching
@@ -10215,7 +10242,7 @@ begin
         does not mean "this copy is dead" — only position does. That inference
         looked perfect at 291 of 830 programs and dissolved at 830.
         bug-p-nilpy-diagnostics-exist-on-both-arms-of-the-parsefactorcore-carve-out }
-      else if (procIdx >= 0) and (Procs[procIdx].IsFunc or isNilPy) and (Tokens[TokPos].Kind = tkLParen) then
+      else if (procIdx >= 0) and (isNilPy or HasFuncOverload(procIdx)) and (Tokens[TokPos].Kind = tkLParen) then
       begin
         Next;
         Expect(tkLParen, '(');
@@ -10681,6 +10708,9 @@ begin
               ASTTk[mcallNode] := Ord(tyInteger);
             ASTLeft[mcallNode] := smselfArg;
             mlastArg := smselfArg;
+            if (CurTok.Kind <> tkLParen) and (not PyExprMode) and
+               (ASTKind[mcallNode] = AN_VIRTUAL_CALL) and ParamsDefaultedFrom(mpi, 1) then
+              FillDefaultArgs(mpi, 1, mcallNode, mlastArg);
             if CurTok.Kind = tkLParen then
             begin
               Next;

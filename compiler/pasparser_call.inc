@@ -3412,6 +3412,12 @@ begin
     ExpectCallRParen(mpi, -1)
   else
     ExpectCallRParen(mpi, lastArg);
+  { the lowering fills the trailing defaults of a plain call, not of a virtual one
+    bug-p-a-bare-virtual-method-call-loses-its-default-arguments }
+  if (not arityAlreadyReported) and (not PyExprMode) and (mpi >= 0) and
+     (ASTKind[callNode] = AN_VIRTUAL_CALL) and (mai < Procs[mpi].ParamCount) then
+    if ParamsDefaultedFrom(mpi, mai) then
+      FillDefaultArgs(mpi, mai, callNode, lastArg);
 end;
 
 function GenMakeStaticMethodCall(mpi: Integer; selfNode: Integer): Integer;
@@ -3758,6 +3764,30 @@ begin
   CompileAST(seqNode);
 end;
 
+function HasFuncOverload(p: Integer): Boolean;
+{ Is p, or another routine of its name, a function: does `p(...)` have a value?
+  bug-p-a-function-that-overloads-a-procedure-is-undefined-in-an-expression }
+var i: Integer;
+begin
+  HasFuncOverload := True;
+  if Procs[p].IsFunc then Exit;
+  for i := 0 to ProcCount - 1 do
+    if Procs[i].IsFunc and CaseEqual(Procs[i].Name, Procs[p].Name) then Exit;
+  HasFuncOverload := False;
+end;
+
+procedure ReserveLineBreak;
+{ The text of LineEnding. Called before a constant's text is put together at the
+  end of TokChars: made halfway, it would land inside that text. }
+begin
+  if (LineBreakOff > 0) and (LineBreakOff < TokCharLen) and (TokChars[LineBreakOff] = #10) then Exit;
+  if TokCharLen + 1 >= TOKCHAR_CAP then Error('string constant buffer overflow');
+  if TokCharLen = 0 then begin TokChars[0] := ' '; Inc(TokCharLen); end;
+  LineBreakOff := TokCharLen;
+  TokChars[TokCharLen] := #10;
+  Inc(TokCharLen);
+end;
+
 function RegisterLineEndingConst: Integer;
 { Intern System.LineEnding as an ordinary untyped string constant and return its index,
   so every later use is just a frozen string literal. Called lazily, only once nothing
@@ -3766,13 +3796,11 @@ begin
   Result := FindStrConst('LineEnding');
   if Result >= 0 then Exit;
   if StrConstCount >= MAX_TYPEALIAS then Error('too many string constants');
-  if TokCharLen >= TOKCHAR_CAP then Error('string constant buffer overflow');
+  ReserveLineBreak;
   StrConstName[StrConstCount] := 'LineEnding';
   StrConstOwner[StrConstCount] := -1;   { System.LineEnding is global }
-  StrConstSOff[StrConstCount] := TokCharLen;
+  StrConstSOff[StrConstCount] := LineBreakOff;
   StrConstSLen[StrConstCount] := 1;
-  TokChars[TokCharLen] := #10;
-  Inc(TokCharLen);
   Result := StrConstCount;
   StrConstUnitIdx[StrConstCount] := CurrentUnitIdx; StrConstDeclImpl[StrConstCount] := DeclInImplNow; Inc(StrConstCount);
 end;
