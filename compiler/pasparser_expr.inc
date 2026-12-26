@@ -1857,6 +1857,23 @@ begin
           ParseClassRecordSelectors, and this). The duplication was the bug, so this hands off
           rather than growing a fourth: default properties, virtual methods, properties and the
           class-reference ops all come along for free, and cannot drift again. }
+        { `(p + 1).A`: the record p points at
+          bug-p-a-member-of-a-parenthesised-pointer-sum-is-refused }
+        if PasSourceNow and (CurTok.Kind = tkDot) and (ASTKind[node] = AN_BINOP) and
+           (IntToTypeKind(ASTTk[node]) = tyPointer) then
+        begin
+          tk := tyUnknown; recName := REC_NONE;
+          ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
+          if (tk = tyRecord) and (derefRem = 0) and (recName <> REC_NONE) then
+          begin
+            indexNode := AllocNode(AN_DEREF);
+            ASTLeft[indexNode] := node;
+            ASTSLen[indexNode] := derefBaseTk;
+            ASTIVal[indexNode] := recName;
+            ASTTk[indexNode] := Ord(tyRecord);
+            node := indexNode;
+          end;
+        end;
         if (CurTok.Kind in [tkDot, tkLBrack]) then
         begin
           parenRec := ResolveNodeRec(node);

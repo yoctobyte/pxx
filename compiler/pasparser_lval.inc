@@ -776,6 +776,20 @@ end;
   becoming a rule someone has to remember.
   bug-a-an-array-low-bound-is-answered-by-two-mechanisms-and-a-deref-uses-the-other }
 
+function PlaceStartsWithCall: Boolean;
+{ CurTok, a name that is no variable: a function, a method of Self or a cast
+  with something behind it }
+var ci: Integer;
+begin
+  PlaceStartsWithCall := False;
+  if (not PasSourceNow) or (CurTok.Kind <> tkIdent) then Exit;
+  if Tokens[TokPos].Kind = tkLParen then begin PlaceStartsWithCall := True; Exit; end;
+  if not (Tokens[TokPos].Kind in [tkDot, tkCaret]) then Exit;
+  ci := CurSelfClass - REC_UCLASS_BASE;
+  PlaceStartsWithCall := (FindProc(CurTok.SVal) >= 0) or
+    ((ci >= 0) and (FindUField(ci, CurTok.SVal) < 0) and (FindUMeth(ci, CurTok.SVal) >= 0));
+end;
+
 function ParseIntrinsicDestLValue(var symOut: Integer): Integer;
 { THE DESTINATION ARGUMENT OF AN INTRINSIC THAT WRITES THROUGH IT -- Str, Val,
   New, ReallocMem, Include/Exclude, LoadFile, SysWrite, ArgStr. CurTok is the
@@ -818,6 +832,15 @@ begin
     site, deliberately: two spellings of this guard is how it went missing. }
   if (symOut < 0) and (Tokens[TokPos].Kind <> tkLParen) then
     symOut := OwnNameResultSym(CurTok.SVal);
+  { `Inc(GetC.F)`, `Dec(GetP()^)`, `Include(TC(o).S, 1)`: a place behind a call
+    or a cast
+    bug-p-inc-of-a-place-behind-a-call-is-refused }
+  if (symOut < 0) and PlaceStartsWithCall then
+  begin
+    ParseExpr;
+    Result := CurASTNode;
+    Exit;
+  end;
   destTokIdx := TokPos - 1;
   Next;
   Result := ParseLValueAST(symOut, destTokIdx);
@@ -7348,6 +7371,10 @@ begin
       crash is the trade this ticket exists to refuse.
       bug-p-a-nested-dynamic-array-result-crashes-however-it-is-reached }
     sub := RowElemNode(sub, tk, tailRec);
+    if (tk = tyPointer) and (CurTok.Kind in [tkCaret, tkDot, tkLBrack]) and
+       (Syms[tmpSym].PtrElemTk <> tyUnknown) then
+      ParseCastPostfixSuffix(sub, tk, tailRec, -1, Syms[tmpSym].PtrElemTk, Syms[tmpSym].PtrElemRec,
+                             SymPtrDepth[tmpSym], SymPtrBaseTk[tmpSym], SymPtrBaseRec[tmpSym]);
     if (CurTok.Kind = tkLBrack) and (tk <> tyRecord) and (tk <> tyClass) and
        (ASTKind[sub] <> AN_FIELD) then
       Error('cannot index that deep into an array-returning function result — '
@@ -7473,7 +7500,11 @@ begin
     Exit;
   end;
 
-  if (tk = tyPointer) and (elemTk <> Ord(tyUnknown)) then
+  { ..not for `G[1]`, G a function that returns an ARRAY of pointers
+    bug-p-an-element-of-a-returned-array-of-pointers-is-the-pointee }
+  if (tk = tyPointer) and (elemTk <> Ord(tyUnknown)) and
+     not ((CurTok.Kind = tkLBrack) and
+          (ProcRetIsDynArray[procIdx] or (ProcRetFixedArrBytes[procIdx] > 0))) then
   begin
     { ONE POSTFIX WALKER. This loop and ParseCastPostfixSuffix had the same
       three arms and the same terminator set, and every arm the cast one gained
@@ -7636,15 +7667,17 @@ begin
       if nIdx = REC_NONE then nIdx := ProcRetRecId[procIdx];
       tk := ProcRetElemTk[procIdx];
       LastTypeRecId := ProcRetElemRec[procIdx];
-      elemRec := ProcRetElemRec[procIdx];
+      ndD := ProcRetElemRec[procIdx];
       if (ProcRetArrAi[procIdx] >= 0) and (ArrTypeElemRowLen[ProcRetArrAi[procIdx]] > 0) then
       begin
         { `function F: TDR` -- the temp holds the rows in their record form }
         tk := tyRecord;
-        elemRec := ArrTypeElemWrap[ProcRetArrAi[procIdx]];
-        nIdx := elemRec;
+        ndD := ArrTypeElemWrap[ProcRetArrAi[procIdx]];
+        nIdx := ndD;
       end;
-      node := IndexDynArrayValue(node, Ord(tk), elemRec,
+      if (tk = tyPointer) and (ProcRetArrAi[procIdx] >= 0) then
+        LoadPointeeFromArrType(ProcRetArrAi[procIdx]);
+      node := IndexDynArrayValue(node, Ord(tk), ndD,
                                  ProcRetDynDepth[procIdx], nIdx, tk);
       if ProcRetArrAi[procIdx] >= 0 then
         CallProcValueSuffix(node, tk, ArrTypeElemProcSig[ProcRetArrAi[procIdx]]);
@@ -7747,6 +7780,10 @@ begin
       if nIdx = REC_NONE then nIdx := ProcRetRecId[procIdx];
       sub := ParseClassRecordSelectors(sub, nIdx, tk);
     end;
+    if (tk = tyPointer) and (CurTok.Kind in [tkCaret, tkDot, tkLBrack]) and
+       (Syms[tmpSym].PtrElemTk <> tyUnknown) then
+      ParseCastPostfixSuffix(sub, tk, recId, -1, Syms[tmpSym].PtrElemTk, Syms[tmpSym].PtrElemRec,
+                             SymPtrDepth[tmpSym], SymPtrBaseTk[tmpSym], SymPtrBaseRec[tmpSym]);
     prevTok := AllocNode(AN_COMMA);
     ASTLeft[prevTok] := node;
     ASTRight[prevTok] := sub;
@@ -8173,6 +8210,9 @@ begin
   remDepth := 0;
   ptrBaseTk := Ord(tyUnknown);
   ptrBaseRec := REC_NONE;
+      { `F[1] + 1`, F an array of pointers: (tmp := F, tmp[1]) }
+      while (not CProgramMode) and (ASTKind[node] = AN_COMMA) and (ASTRight[node] >= 0) do
+        node := ASTRight[node];
       if DwDispatchKind(node) = AN_IDENT then
       begin
         tk := Syms[ASTIVal[node]].PtrElemTk;

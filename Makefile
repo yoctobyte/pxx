@@ -22212,6 +22212,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_with_operands_mode_delphi26 | diff test/test_with_operands_mode_delphi.expected -
 	./$(COMPILER) test/test_with_over_managed_records_does_not_leak.pas $(TESTTMP)/test_with_over_managed_records_does_not_leak26 > /dev/null
 	$(TESTTMP)/test_with_over_managed_records_does_not_leak26 | diff test/test_with_over_managed_records_does_not_leak.expected -
+	./$(COMPILER) test/test_an_element_of_an_array_of_pointers_steps_whole_elements.pas $(TESTTMP)/test_an_element_of_an_array_of_pointers_steps_whole_elements26 > /dev/null
+	$(TESTTMP)/test_an_element_of_an_array_of_pointers_steps_whole_elements26 | diff test/test_an_element_of_an_array_of_pointers_steps_whole_elements.expected -
+	./$(COMPILER) test/test_compound_assignment_to_a_pointer.pas $(TESTTMP)/test_compound_assignment_to_a_pointer26 > /dev/null
+	$(TESTTMP)/test_compound_assignment_to_a_pointer26 | diff test/test_compound_assignment_to_a_pointer.expected -
+	./$(COMPILER) test/test_pointer_steps_behind_fields_lists_and_calls.pas $(TESTTMP)/test_pointer_steps_behind_fields_lists_and_calls26 > /dev/null
+	$(TESTTMP)/test_pointer_steps_behind_fields_lists_and_calls26 | diff test/test_pointer_steps_behind_fields_lists_and_calls.expected -
+	./$(COMPILER) test/test_pointer_sums_of_a_returned_pointer_array.pas $(TESTTMP)/test_pointer_sums_of_a_returned_pointer_array26 > /dev/null
+	$(TESTTMP)/test_pointer_sums_of_a_returned_pointer_array26 | diff test/test_pointer_sums_of_a_returned_pointer_array.expected -
+	./$(COMPILER) test/test_members_behind_a_returned_pointer_array.pas $(TESTTMP)/test_members_behind_a_returned_pointer_array26 > /dev/null
+	$(TESTTMP)/test_members_behind_a_returned_pointer_array26 | diff test/test_members_behind_a_returned_pointer_array.expected -
+	./$(COMPILER) test/test_an_element_of_a_returned_pointer_array.pas $(TESTTMP)/test_an_element_of_a_returned_pointer_array26 > /dev/null
+	$(TESTTMP)/test_an_element_of_a_returned_pointer_array26 | diff test/test_an_element_of_a_returned_pointer_array.expected -
+	./$(COMPILER) test/test_operands_that_count_once.pas $(TESTTMP)/test_operands_that_count_once26 > /dev/null
+	$(TESTTMP)/test_operands_that_count_once26 | diff test/test_operands_that_count_once.expected -
+	./$(COMPILER) test/test_inc_of_a_place_behind_a_call.pas $(TESTTMP)/test_inc_of_a_place_behind_a_call26 > /dev/null
+	$(TESTTMP)/test_inc_of_a_place_behind_a_call26 | diff test/test_inc_of_a_place_behind_a_call.expected -
+	./$(COMPILER) test/test_inc_runs_a_call_in_its_target_once.pas $(TESTTMP)/test_inc_runs_a_call_in_its_target_once26 > /dev/null
+	$(TESTTMP)/test_inc_runs_a_call_in_its_target_once26 | diff test/test_inc_runs_a_call_in_its_target_once.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

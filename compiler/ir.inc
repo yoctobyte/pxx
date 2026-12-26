@@ -5255,6 +5255,15 @@ begin
       if Result > 0 then Exit;
     end;
   end;
+  { Pascal: an element of an array of pointers, `pp^`: `q[1] + 3`, `Inc(d[i])`
+    and `pp^ + 1` stepped bytes
+    bug-p-an-element-of-an-array-of-pointers-steps-bytes }
+  if (elemTk = tyUnknown) and (not CProgramMode) and (ASTTk[node] = Ord(tyPointer)) and
+     (ASTKind[node] in [AN_INDEX, AN_DEREF]) then
+  begin
+    ResolveDerefShape(node, elemTk, recId, dfDepth, dfBaseTk, dfBaseRec);
+    if dfDepth > 0 then elemTk := tyPointer;
+  end;
   if elemTk = tyRecord then
     Result := RecSize(recId)
   else if elemTk = tyUnknown then
@@ -6667,6 +6676,8 @@ function IsNodePWideChar(node: Integer): Boolean;
 var symId: Integer;
 begin
   Result := False;
+  { `F[1]` of a returned array: (tmp := F, tmp[1]) }
+  while (not CProgramMode) and (node >= 0) and (ASTKind[node] = AN_COMMA) do node := ASTRight[node];
   if node < 0 then Exit;
   if IntToTypeKind(ASTTk[node]) <> tyPointer then Exit;
   if ASTKind[node] <> AN_IDENT then Exit;
@@ -6684,6 +6695,8 @@ function IsNodePChar(node: Integer): Boolean;
 var tk: TTypeKind; procIdx, recId, symId: Integer;
 begin
   Result := False;
+  { `F[1]` of a returned array: (tmp := F, tmp[1]) }
+  while (not CProgramMode) and (node >= 0) and (ASTKind[node] = AN_COMMA) do node := ASTRight[node];
   if node < 0 then Exit;
   tk := IntToTypeKind(ASTTk[node]);
   if tk <> tyPointer then Exit;
@@ -22909,6 +22922,27 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
       if not IsASTLValue(left) then Error('assignment target is not an lvalue');
       argTk := IntToTypeKind(ASTTk[left]);
       if argTk = tyUnknown then argTk := tyInteger;
+      { Pascal: `p += 2` on a typed pointer is two elements on, like Inc(p, 2)
+        bug-p-a-compound-assignment-to-a-pointer-steps-bytes }
+      if IsPascalFrontend and (argTk = tyPointer) and
+         ((ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus))) and
+         (IRPointerStride(left) > 1) and TypeIsOrdinal(IntToTypeKind(ASTTk[ASTRight[node]])) then
+      begin
+        slot := AllocNode(AN_INT_LIT);
+        ASTIVal[slot] := IRPointerStride(left);
+        ASTTk[slot] := Ord(tyInteger);
+        right := AllocNode(AN_BINOP);
+        ASTLeft[right] := ASTRight[node];
+        ASTRight[right] := slot;
+        ASTIVal[right] := Ord(tkStar);
+        ASTTk[right] := Ord(tyNativeInt);
+        slot := AllocNode(AN_COMPOUND_ASSIGN);
+        ASTLeft[slot] := left;
+        ASTRight[slot] := right;
+        ASTIVal[slot] := ASTIVal[node];
+        ASTTk[slot] := ASTTk[node];
+        node := slot;
+      end;
       { A plain scalar or pointer VARIABLE as the target -- `n -= 32`,
         `q += 4` in a copy loop's step -- is `v = v OP rhs` and yields v: no
         address temp, so the variable keeps the register path a plain

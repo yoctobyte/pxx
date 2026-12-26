@@ -9225,6 +9225,20 @@ begin
            (castTk = tySet) or (castTk = tyVariant) then
           ErrorRecover('Inc/Dec needs an ordinal or a pointer, not '
                        + TypeKindSpelling(castTk));
+        { `Inc(a[Next])`: the place is worked out once
+          bug-p-inc-runs-a-call-in-its-target-twice }
+        if PasSourceNow and (TypeIsOrdinal(castTk) or (castTk = tyPointer)) and
+           (ASTKind[valNode] in [AN_FIELD, AN_INDEX, AN_DEREF]) and
+           ASTSubtreeRuns(valNode, 0) then
+        begin
+          node := AllocNode(AN_COMPOUND_ASSIGN);
+          ASTLeft[node] := valNode;
+          ASTRight[node] := stepsNode;
+          if i = Ord(tkInc) then ASTIVal[node] := Ord(tkPlus) else ASTIVal[node] := Ord(tkMinus);
+          ASTTk[node] := ASTTk[valNode];
+        end
+        else
+        begin
         opNode := AllocNode(AN_BINOP);
         if i = Ord(tkInc) then ASTIVal[opNode] := Ord(tkPlus) else ASTIVal[opNode] := Ord(tkMinus);
         ASTLeft[opNode] := valNode;
@@ -9248,6 +9262,7 @@ begin
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode;
         ASTRight[node] := opNode;
+        end;
         end;
       end
       { `unaligned(<lvalue>) := <expr>` — the WRITE half of FPC's in_unaligned_x.
@@ -9761,8 +9776,16 @@ begin
         idx := -1;
         if Tokens[TokPos].Kind <> tkLParen then idx := OwnNameResultSym(CurTok.SVal);
         if idx < 0 then idx := OwnFieldBeatsSym(FindVarSym(CurTok.SVal), CurTok.SVal);
+        if (idx < 0) and PlaceStartsWithCall then
+        begin
+          ParseExpr;
+          valNode := CurASTNode;
+        end
+        else
+        begin
         identTokIdx := TokPos - 1; Next;
         valNode := ParseLValueAST(idx, identTokIdx);
+        end;
         if slCastDrop then Expect(tkRParen, ')');   { the string cast's own ')' }
         { ...UNLESS THE TARGET IS A POINTER SLOT, WHERE THE CAST IS THE ONLY
           EVIDENCE THERE IS AND DROPPING IT THROWS THE ANSWER AWAY.
