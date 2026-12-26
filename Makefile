@@ -23463,6 +23463,10 @@ test-core: $(COMPILER)
 	tools/expect_same.sh gas_dot_assign_and_pushw_mem "$$(objdump -dr $(TESTTMP)/gas_dota_p.o | sed 1,3d; nm $(TESTTMP)/gas_dota_p.o)" "$$(objdump -dr $(TESTTMP)/gas_dota_g.o | sed 1,3d; nm $(TESTTMP)/gas_dota_g.o)"
 	tools/expect_same.sh gas_dot_assign_shift_data "$$(objdump -s -j .data $(TESTTMP)/gas_dota_p.o | tail -n +4)" "$$(objdump -s -j .data $(TESTTMP)/gas_dota_g.o | tail -n +4)"
 	tools/expect_same.sh gas_dot_assign_section_flags "$$(readelf -SW $(TESTTMP)/gas_dota_p.o | sed 's/\[ */[/' | awk '/\.data\.\.|\.text\.extra/ {print $$2,$$8}')" "$$(readelf -SW $(TESTTMP)/gas_dota_g.o | sed 's/\[ */[/' | awk '/\.data\.\.|\.text\.extra/ {print $$2,$$8}')"
+	# `.set NAME, SYM`: SYM's type and size, and an alias above its label is in the symbol table: as's symbols
+	./$(COMPILER) --emit-obj test/gas_set_alias_type_size.s $(TESTTMP)/gas_alias_p.o > /dev/null
+	as test/gas_set_alias_type_size.s -o $(TESTTMP)/gas_alias_g.o
+	tools/expect_same.sh gas_set_alias_type_size "$$(readelf -sW $(TESTTMP)/gas_alias_p.o | awk 'NR>3 && $$4!="SECTION" && $$4!="FILE" {print $$2,$$3,$$4,$$5,$$7,$$8}' | sort -k6)" "$$(readelf -sW $(TESTTMP)/gas_alias_g.o | awk 'NR>3 && $$4!="SECTION" && $$4!="FILE" {print $$2,$$3,$$4,$$5,$$7,$$8}' | sort -k6)"
 	# crc32 without a suffix, SHA-1's SHA-NI: as's bytes
 	./$(COMPILER) --emit-obj test/gas_crc32_bare_and_sha1_ni.s $(TESTTMP)/gas_crcsha_p.o > /dev/null
 	as test/gas_crc32_bare_and_sha1_ni.s -o $(TESTTMP)/gas_crcsha_g.o
@@ -26747,6 +26751,11 @@ test-core: $(COMPILER)
 	  objcopy -O binary -j .text $(TESTTMP)/nld/al_p.o $(TESTTMP)/nld/al_p.bin; objcopy -O binary -j .text $(TESTTMP)/nld/al_g.o $(TESTTMP)/nld/al_g.bin; \
 	  cmp $(TESTTMP)/nld/al_p.bin $(TESTTMP)/nld/al_g.bin || { echo "pxx_ld_r_nop_padding: .text differs from GNU ld -r"; exit 1; }; \
 	fi
+	# ld -u SYM takes the archive member that defines SYM though nothing refers to it (the x86 decompressor's -u efi_pe_entry)
+	rm -f $(TESTTMP)/nld/u_lib.a
+	ar rcs $(TESTTMP)/nld/u_lib.a $(TESTTMP)/nld/al_c.o
+	$(TESTTMP)/pxxld -m elf_x86_64 -r -u unused_lib -o $(TESTTMP)/nld/u_p.o $(TESTTMP)/nld/al_a.o $(TESTTMP)/nld/u_lib.a
+	tools/expect_same.sh pxx_ld_u "$$(nm $(TESTTMP)/nld/u_p.o | grep -c ' T unused_lib')" "1"
 	# ... and i386 PIC: R_386_GOTPC and GOTOFF against a .got.plt the linker makes for _GLOBAL_OFFSET_TABLE_ (Linux's 32-bit vDSO)
 	$(COMPILER) --target=i386 --emit-obj test/gas_gotoff_i386.s $(TESTTMP)/nld/got.o > /dev/null
 	$(TESTTMP)/pxxld -m elf_i386 -shared -T test/nodisx_ld/got.lds -o $(TESTTMP)/nld/got.so $(TESTTMP)/nld/got.o
@@ -26768,6 +26777,9 @@ test-core: $(COMPILER)
 	  $(TESTTMP)/nld/objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_p.o; objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_g.o; \
 	  tools/expect_same.sh pxx_objcopy_prefix "$$(nm $(TESTTMP)/nld/oc_pi_p.o)" "$$(nm $(TESTTMP)/nld/oc_pi_g.o)"; \
 	  tools/expect_same.sh pxx_objdump_r "$$($(TESTTMP)/nld/objdump -r $(TESTTMP)/nld/sm.o)" "$$(objdump -r $(TESTTMP)/nld/sm.o)"; \
+	  $(TESTTMP)/nld/objcopy -O binary -j .rodata --dump-section .rodata=$(TESTTMP)/nld/ds_p.bin $(TESTTMP)/nld/sp /dev/null; \
+	  objcopy -O binary -j .rodata --dump-section .rodata=$(TESTTMP)/nld/ds_g.bin $(TESTTMP)/nld/sp /dev/null; \
+	  cmp $(TESTTMP)/nld/ds_p.bin $(TESTTMP)/nld/ds_g.bin || { echo "pxx_objcopy: --dump-section differs from GNU objcopy"; exit 1; }; \
 	  for f in $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/sp; do tools/expect_same.sh pxx_readelf_r "$$($(TESTTMP)/nld/readelf -rW $$f)" "$$(readelf -rW $$f)" || exit 1; done; \
 	  $(TESTTMP)/nld/strip --strip-debug -o $(TESTTMP)/nld/st_p.o $(TESTTMP)/nld/sm.o; \
 	  tools/expect_same.sh pxx_strip_debug "$$(objdump -dr $(TESTTMP)/nld/st_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/nld/sm.o | sed 1,3d)"; \

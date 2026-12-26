@@ -43,11 +43,17 @@ EOF
 chmod +x "$W/bin/pkg-config"
 while read -r g; do ln -sf "$R/genrec.sh" "$W/bin/$g"; done < "$R/generators"
 export GENREC_MODE=replay GENREC_DIR="$R/genrec" GENREC_BASE="$W"
-echo "onsite: unpacking Linux $V"
-rm -rf "$W/linux-$V" "$W/obj"
-xz -dc "$DL/linux-$V.tar.xz" | tar -C "$W" -xf -
-mkdir -p "$W/obj"
-cp "$R/config" "$W/obj/.config"
+# ONSITE_RESUME=1 and a tree from an earlier run: make goes on in it (a
+# recipe's test, after a fix to the tools); otherwise a fresh tree
+if [ "${ONSITE_RESUME:-0}" = 1 ] && [ -f "$W/obj/.config" ] && [ -d "$W/linux-$V" ]; then
+    echo "onsite: resuming in the tree of an earlier run"
+else
+    echo "onsite: unpacking Linux $V"
+    rm -rf "$W/linux-$V" "$W/obj"
+    xz -dc "$DL/linux-$V.tar.xz" | tar -C "$W" -xf -
+    mkdir -p "$W/obj"
+    cp "$R/config" "$W/obj/.config"
+fi
 K="ARCH=x86_64 CC=$CC HOSTCC=$CC LD=ld AR=ar NM=nm OBJCOPY=objcopy OBJDUMP=objdump READELF=readelf STRIP=strip"
 K="$K HOSTPKG_CONFIG=pkg-config KBUILD_BUILD_USER=nodisx KBUILD_BUILD_HOST=nodisx"
 # a ladder gcc configured before ld.sh called itself GNU ld has no

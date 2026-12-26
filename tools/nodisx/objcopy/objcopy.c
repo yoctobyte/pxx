@@ -25,6 +25,7 @@
    objdump -r FILE..., the relocations in GNU objdump's layout (the stub
    greps it for R_X86_64_64). Called `readelf`: readelf -r[W] FILE..., every
    relocation section in GNU readelf's wide layout (lib/vdso's vdso_check).
+   --dump-section NAME=FILE writes a section's bytes (modules.builtin.modinfo).
    feature-nodisx-linux-recipe */
 #include <stdio.h>
 #include <stdlib.h>
@@ -49,6 +50,8 @@ static int nsec;
 static const char *prog = "objcopy";
 
 static char *remove_pat[256], *only_pat[256], *noload_pat[64], *strip_pat[256], *prefix;
+static char *dump_pat[16];   /* --dump-section NAME=FILE */
+static int ndump;
 static int nremove, nonly, nnoload, nstrip, o_binary, o_strip_all, o_strip_debug, o_wild;
 
 static void die(const char *m, const char *a)
@@ -191,6 +194,15 @@ static void write_file(const char *path, const unsigned char *b, unsigned long l
 {
     char tmp[4096];
     FILE *fp;
+    /* a device (Linux's modinfo dump writes its output to /dev/null) is
+       written in place: no temporary file beside it, no rename */
+    if (!strncmp(path, "/dev/", 5)) {
+        fp = fopen(path, "wb");
+        if (!fp) die("cannot write", path);
+        if (n && fwrite(b, 1, (size_t)n, fp) != (size_t)n) die("cannot write", path);
+        fclose(fp);
+        return;
+    }
     snprintf(tmp, sizeof tmp, "%s.objcopy-tmp", path);
     fp = fopen(tmp, "wb");
     if (!fp) die("cannot write", tmp);
@@ -719,6 +731,10 @@ int main(int argc, char **argv)
         else if ((v = arg_value(argc, argv, &i, "--strip-unneeded-symbol")) || (v = arg_value(argc, argv, &i, "--strip-symbol")) ||
                  (v = arg_value(argc, argv, &i, "-N"))) strip_pat[nstrip++] = v;
         else if ((v = arg_value(argc, argv, &i, "--prefix-symbols"))) prefix = v;
+        else if ((v = arg_value(argc, argv, &i, "--dump-section"))) {
+            if (!strchr(v, '=') || ndump >= 16) die("--dump-section wants NAME=FILE:", v);
+            dump_pat[ndump++] = v;
+        }
         else if (!strcmp(a, "-S") || !strcmp(a, "--strip-all")) o_strip_all = 1;
         else if (!strcmp(a, "-g") || !strcmp(a, "--strip-debug")) o_strip_debug = 1;
         else if (!strcmp(a, "-w") || !strcmp(a, "--wildcard")) o_wild = 1;
@@ -733,6 +749,25 @@ int main(int argc, char **argv)
     load(in);
     phnum = (int)rd(f + (is64 ? 56 : 44), 2);
     phoff = is64 ? rd(f + 32, 8) : rd(f + 28, 4);
+    /* --dump-section NAME=FILE: the section's bytes as the input has them
+       (Linux's modules.builtin.modinfo), before anything else is done */
+    for (i = 0; i < ndump; i++) {
+        char *eq = strchr(dump_pat[i], '='), *fn = eq + 1;
+        int k, hit = 0;
+        *eq = 0;
+        for (k = 1; k < nsec; k++) {
+            FILE *o;
+            if (strcmp(ss[k].nm, dump_pat[i])) continue;
+            hit = 1;
+            if (ss[k].type == 8) die("can't dump section - it has no contents:", dump_pat[i]);
+            o = fopen(fn, "wb");
+            if (!o) die("cannot write", fn);
+            if (ss[k].size && fwrite(f + ss[k].off, 1, (size_t)ss[k].size, o) != (size_t)ss[k].size) die("cannot write", fn);
+            fclose(o);
+            break;
+        }
+        if (!hit) die("can't dump section - it does not exist:", dump_pat[i]);
+    }
     if (o_binary) {
         for (i = 1; i < nsec; i++) {
             if (nonly && !matches(only_pat, nonly, ss[i].nm, 1)) ss[i].keep = 0;

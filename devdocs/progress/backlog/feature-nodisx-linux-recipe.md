@@ -112,13 +112,41 @@ First on-site run (defconfig + pc.config, seven, JOBS=8, the old ladder
 gcc): 24:28 wall, peak RSS 1.36 GB, every object built, objtool stopped at
 vmlinux.o (the ld -r padding above).
 
+With a gcc 15.2 rung rebuilt from the existing g14 and the fixed ld.sh
+(seven, 56 min at -j12, configure: HAVE_GAS_HIDDEN 1; installed as lx/gd4)
+the build has no visibility warnings, no .LRT0 and no warnings at all, and
+keeps -Werror. Then, fixed:
+
+- as.sh --version said "pxx gasfront ...": Linux's Kconfig
+  (scripts/as-version.sh) refuses any assembler that is not "GNU
+  assembler" or LLVM. It says "GNU assembler (pxx gasfront: ...) 2.42".
+- crtl's qsort was an insertion sort: modpost on vmlinux.o ran over 13
+  minutes. A stable merge sort now (glibc's order).
+- objcopy --dump-section NAME=FILE (modules.builtin.modinfo), and an
+  output on /dev/ written in place.
+- gas: `.set NAME, SYM` written above SYM's label was a deferred equate
+  that never reached the symbol table (a global alias vanished); and an
+  alias takes SYM's type and size (gas: head_64.S's __pi_ aliases are
+  OBJECTs with a size). Across the kernel's 144 x86 .S files the symbol
+  tables now differ from gas only by FILE symbols, a .symtab gas leaves
+  out when it would be empty, and the .L symbols gas keeps for
+  relocations into "M" sections.
+
+- ld -u SYM / --undefined (the decompressor's `-u efi_pe_entry` pulls
+  the EFI stub from libstub's lib.a).
+
+Result (seven, job 20261226-132046-d2b8): the bzImage builds on site with
+gd4, pxx's binutils part and the replayed generators, flex/bison/bc/perl
+hidden: 28:31 wall and 1.41 GB peak RSS at 8 jobs, no warnings;
+DESTDIR/boot/{vmlinuz,config,System.map}, vmlinuz 14.7 MB. It boots in
+qemu (tools/nodisx/linux/boot-test.sh: virtio ext4 root, a static pxx init
+that prints and powers off): PASS. 4 jobs (an earlier run that got to the
+decompressor link): 57:54, 1.40 GB, 318% CPU. ONSITE_RESUME=1 makes on in
+the tree of an earlier run.
+
 Left:
 
-- `.set alias, sym` does not copy sym's type and size (gas: the
-  __pi_* aliases of head_64.S are OBJECT with a size; pxx's are NOTYPE 0).
-
-- the on-site build itself (test-onsite.sh), its memory and times at 1
-  and 4 jobs; whatever crtl or the tools lack under a defconfig.
+- the time at 1 job.
 - objcopy does not reorder ET_REL sections as GNU does (rela next to its
   target); harmless for linking, the tinyconfig bzImage was identical.
 - A config change means a new record (genrec misses say so by key).

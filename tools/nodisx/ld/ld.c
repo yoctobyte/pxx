@@ -3169,6 +3169,12 @@ int main(int argc, char **argv)
         else if (strncmp(a, "--script=", 9) == 0) script = a + 9;
         else if ((strcmp(a, "-e") == 0 || strcmp(a, "--entry") == 0) && i + 1 < argc) entry_name = argv[++i];
         else if (strncmp(a, "--entry=", 8) == 0) entry_name = (char *)a + 8;
+        /* -u SYM: SYM counts as undefined, so an archive member defining it
+           is taken (the x86 decompressor's `-u efi_pe_entry` pulls the EFI
+           stub out of libstub's lib.a). feature-nodisx-linux-recipe */
+        else if ((strcmp(a, "-u") == 0 || strcmp(a, "--undefined") == 0) && i + 1 < argc) (void)gfind(argv[++i], 1);
+        else if (strncmp(a, "--undefined=", 12) == 0) (void)gfind(a + 12, 1);
+        else if (strncmp(a, "-u", 2) == 0 && a[2]) (void)gfind(a + 2, 1);
         else if (strcmp(a, "-z") == 0 && i + 1 < argc && strncmp(argv[i + 1], "max-page-size=", 14) == 0)
             maxpage = strtoull(argv[++i] + 14, NULL, 0);
         else if (strcmp(a, "--emit-relocs") == 0 || strcmp(a, "-q") == 0) emit_relocs = 1;

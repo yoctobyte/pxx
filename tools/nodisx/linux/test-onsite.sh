@@ -39,7 +39,7 @@ mkdir -p "$O" "$X/dest"
 N=$PWD/compiler/pascal26
 J=${JOBS:-4}
 /usr/bin/time -v bwrap --bind / / $M $H --tmpfs /mnt --ro-bind "$GD/mnt/gl" /mnt/gl --dev /dev --proc /proc \
-    env ONSITE_KEEP_GOING=${ONSITE_KEEP_GOING:-0} PATH=/mnt/gl/bin:/usr/bin:/bin HOSTPATH=/mnt/gl/bin:/usr/bin:/bin DL="$X/dl" JOBS=$J PXX="$N" PXX_HOME="$PWD" CC=gcc \
+    env ONSITE_KEEP_GOING=${ONSITE_KEEP_GOING:-0} ONSITE_RESUME=${ONSITE_RESUME:-0}PATH=/mnt/gl/bin:/usr/bin:/bin HOSTPATH=/mnt/gl/bin:/usr/bin:/bin DL="$X/dl" JOBS=$J PXX="$N" PXX_HOME="$PWD" CC=gcc \
     sh "$X/recipe/linux/onsite.sh" "$O" "$X/dest" > "$X/onsite-j$J.log" 2>&1 || { tail -50 "$X/onsite-j$J.log"; exit 1; }
 grep -E "onsite:|Elapsed|Maximum resident" "$X/onsite-j$J.log"
 ls -la "$X/dest/boot"

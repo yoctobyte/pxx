@@ -156,6 +156,10 @@ var
   { `.size NAME, EXPR`: the st_size written (Linux's objtool finds a
     function's end by it). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
   GasSymSz: array of Int64;
+  { `NAME = SYM` (`.set NAME, SYM`) with no offset: SYM, whose type and
+    size NAME takes when it has none of its own, as gas copies them (head_64.S's
+    __pi_ aliases are OBJECTs with a size). -1 none. feature-nodisx-linux-recipe }
+  GasSymAlias: array of Integer;
   GasExRegs, GasExRegsCmp: Integer;   { registers read in an expression, and those compared }
   { `NAME = %reg` (and `NAME = OTHER` of such a NAME): a register alias,
     put for NAME in an instruction's operands. Linux's sha256-ssse3-asm.S
@@ -687,6 +691,7 @@ begin
     SetLength(GasSymType, cap);
     SetLength(GasSymComSize, cap);
     SetLength(GasSymSz, cap);
+    SetLength(GasSymAlias, cap);
     SetLength(GasSymComAlign, cap);
     SetLength(GasSymLocalDecl, cap);
     SetLength(GasSymFrag, cap);
@@ -695,6 +700,7 @@ begin
   end;
   GasSymEqP[k] := -1; GasSymEqM[k] := -1;
   GasSymComSize[k] := 0; GasSymComAlign[k] := 0; GasSymSz[k] := 0; GasSymLocalDecl[k] := False;
+  GasSymAlias[k] := -1;
   GasSymFrag[k] := -1;
   GasSymName[k] := nm;
   GasSymSec[k] := -1;
@@ -3889,6 +3895,7 @@ begin
     begin
       GasSymSec[k] := GasSymSec[p];
       GasSymVal[k] := GasSymVal[p] + c;
+      if p <> k then GasSymAlias[k] := p;
     end
     else if GasSymSec[k] = -3 then
       GasError('redefining an equate whose value is not known yet: ' + s)
@@ -4415,6 +4422,53 @@ var
   symtabNames: array of Integer;
 begin
   nSec := GasSecCount;
+  { a deferred equate (`.set NAME, SYM` before SYM is defined) is a symbol
+    of the object too: SYM's section and value plus the offset, or a
+    constant from a difference in one section. It was left out of the
+    symbol table, so a global alias written above its label vanished
+    (an undefined reference at link time). An equate of an equate settles
+    in later rounds. feature-nodisx-linux-recipe }
+  for k := 1 to 8 do
+    for i := 0 to GasSymCount - 1 do
+      if GasSymSec[i] = -3 then
+      begin
+        j := GasSymEqP[i];
+        shndx := GasSymEqM[i];
+        if (j >= 0) and (GasSymSec[j] >= 0) and (shndx < 0) then
+        begin
+          GasSymSec[i] := GasSymSec[j];
+          GasSymVal[i] := GasSymVal[j] + GasSymVal[i];
+          if j <> i then GasSymAlias[i] := j;
+        end
+        else if (j >= 0) and (shndx >= 0) and (GasSymSec[j] >= 0) and (GasSymSec[j] = GasSymSec[shndx]) then
+        begin
+          GasSymSec[i] := -2;
+          GasSymVal[i] := GasSymVal[i] + GasSymVal[j] - GasSymVal[shndx];
+        end
+        else if (j >= 0) and (shndx >= 0) and (GasSymSec[j] = -2) and (GasSymSec[shndx] = -2) then
+        begin
+          GasSymSec[i] := -2;
+          GasSymVal[i] := GasSymVal[i] + GasSymVal[j] - GasSymVal[shndx];
+        end
+        else if (j >= 0) and (shndx < 0) and (GasSymSec[j] = -2) then
+        begin
+          GasSymSec[i] := -2;
+          GasSymVal[i] := GasSymVal[i] + GasSymVal[j];
+        end;
+      end;
+  { an alias takes its symbol's type and size where it has none (its
+    symbol's .type and .size may come after the alias) }
+  for i := 0 to GasSymCount - 1 do
+  begin
+    j := GasSymAlias[i];
+    k := 0;
+    while (j >= 0) and (GasSymAlias[j] >= 0) and (k < 16) do begin j := GasSymAlias[j]; Inc(k); end;
+    if j >= 0 then
+    begin
+      if GasSymType[i] = 0 then GasSymType[i] := GasSymType[j];
+      if GasSymSz[i] = 0 then GasSymSz[i] := GasSymSz[j];
+    end;
+  end;
   SetLength(secOff, nSec);
   SetLength(relOff, nSec);
   SetLength(relCnt, nSec);
