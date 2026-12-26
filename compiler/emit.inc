@@ -1480,6 +1480,20 @@ begin
             (sym >= 0) and (sym < SymCount) and (sym < Length(SymObjDataWeak)) and
             (Syms[sym].Kind = skGlobal) and (SymObjDataWeak[sym] or CGccCmodelLarge) and
             ObjDataIsImport(sym);
+  { -fPIC: a variable of default visibility, defined here or not, may be
+    interposed by the executable (a copy relocation of it), so gcc reaches
+    it through the GOT; ld refuses PC32 against it in -shared ("recompile
+    with -fPIC"). The user's file-scope variables only: a `static`, a hidden
+    one and the runtime's (hidden under -fPIC) stay PC32, and a __thread
+    has its own GOT form. feature-c-emit-obj-objects-can-go-into-a-shared-library }
+  if (not Result) and CPicMode and EmitObjMode and (TargetArch = TARGET_X86_64) and
+     (sym >= 0) and (sym < SymCount) and (Syms[sym].Kind = skGlobal) and
+     (sym < Length(SymObjDataScope)) and SymObjDataScope[sym] and
+     not ((sym < Length(SymCStaticLink)) and SymCStaticLink[sym]) and
+     not ((sym < Length(SymElfTls)) and SymElfTls[sym]) and
+     not ((sym < Length(SymCVis)) and (SymCVis[sym] >= 2)) and
+     not ((SymCVis[sym] = 0) and CVisHiddenDefault) then
+    Result := True;
 end;
 
 function X64LargeImportSlot(sym: Integer): Integer;
@@ -2602,6 +2616,23 @@ begin
   end;
   if first < 0 then   { all ones: movn xD, #0 }
     EmitI32($92800000 or LongWord(rd));
+end;
+
+{ x8 := x29 + off, for a parameter's frame slot in the prologue: one
+  sub/add immediate where `mov x9, #off; add x8, x29, x9` took two or
+  three. Only the far form uses x9; nothing reads x9 after either.
+  feature-aarch64-kernel-mode-codegen }
+procedure A64FrameAddr8(off: Integer);
+begin
+  if (off < 0) and (off >= -4095) then
+    EmitI32($D10003A8 or (LongWord(-off) shl 10))      { sub x8, x29, #-off }
+  else if (off >= 0) and (off <= 4095) then
+    EmitI32($910003A8 or (LongWord(off) shl 10))       { add x8, x29, #off }
+  else
+  begin
+    EmitLoadImmA64(9, off);
+    EmitI32($8B0903A8);                                { add x8, x29, x9 }
+  end;
 end;
 
 procedure EmitwriteCharA64;

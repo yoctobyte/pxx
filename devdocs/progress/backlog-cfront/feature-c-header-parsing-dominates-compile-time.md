@@ -32,3 +32,20 @@ symtab) and tools/pxxprof on a `-O2 -g` pxx build both work.
   big fixed cost is now the Pascal runtime units parsed from source on every
   compile: an EMPTY C file takes 0.86 s. Removing it needs a parsed-unit
   cache, a design change, not a hot spot.
+
+## 2026-12-26 (pxx2): measured again, still flat
+
+`#include <stdio.h> <stdlib.h> <string.h>` and a puts: 2.39 s with a
+pxx-built -O2 compiler (0.65 s for an empty file); 1.57 s / 0.24 s with
+the FPC build. pxxprof on the pxx build, the ~10600 samples in .text:
+pxx's builtin runtime (allocator, string helpers; the "compiler.pas"
+bucket) 21%, IREmitNodeBody 13%, AppendChar 6%, ThreadVarRewriteRange 5.5%
+(it runs for every C program: crtl's own thread-locals set ElfTlsUsed, and
+each statement sweeps the body's nodes), WriteMapFile 3.6%, CPReadLine 3%.
+callgrind on the FPC build: the preprocessor 55% inclusive, with
+CPAutoPullCrtlImpl (pulling crtl's implementations) under it. The 94% of
+pxxprof samples outside .text are one address, a blocked syscall, not time.
+
+No single lever. Candidates, each a few percent: a swept-up-to mark for
+ThreadVarRewriteRange that survives per-statement rollback; a buffered
+AppendChar in CPReadLine; skipping WriteMapFile when no map is asked for.

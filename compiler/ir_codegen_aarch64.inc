@@ -2484,12 +2484,15 @@ var
   argRegsA64, argSizeA64: TCallIntArr;
   a64ArgDef, a64ArgOff: TCallIntArr;   { direct C call: a constant argument's node (-1 = pushed); a pushed one's temp offset }
   a64Pushed, a64OffK: Integer;
+  a64AllPure: Boolean;  { direct C call: every argument pure, so a symbol argument is deferred too }
+  a64PureWalk: Integer;
   sVal: AnsiString;
   tk, lhsTk, rhsTk: TTypeKind;
   nArgTotal: Integer;   { -O3 W1 last-argument collapse (aarch64): args counted BEFORE the push loop }
   w1ExtLA64: Integer;   { -O3 W1 slice 10 (aarch64): 0 = left load emitted, else the resident reg the widen must read }
   a64IdxK: Integer;     { IR_INDEX: log2 of a power-of-two element size }
   a64AndK: Integer;     { `and` with a constant 2^k-1: k, its logical immediate; 0 = x1 holds the right }
+  a64AddImm: Int64;     { unchecked + or - of a constant in -4095..4095: add/sub x0, #imm; -9999 = x1 holds the right }
   a64CmpImm: Int64;     { a compare with a constant in -4095..4095: cmp/cmn #imm; -9999 = x1 holds the right }
   w1CmpLA64, w1CmpRA64: Integer;   { -O3 W1 slices 5+7 (aarch64): 0 = the normal x0/x1 contract, else x19..x24 read in place }
   sgn, isComp, savedLValueWrite: Boolean;
@@ -3466,6 +3469,7 @@ begin
           sequence in Rainyday's aarch64 kernel. }
         a64AndK := 0;
         a64CmpImm := -9999;
+        a64AddImm := -9999;
         if (IRKind[right] = IR_CONST_INT) then
         begin
           if (w1CmpLA64 = 0) and (w1ExtLA64 = 0) then
@@ -3482,6 +3486,10 @@ begin
                    (op = Ord(tkLe)) or (op = Ord(tkGt)) or (op = Ord(tkGe))) and
                   (IRIVal[right] >= -4095) and (IRIVal[right] <= 4095) then
             a64CmpImm := IRIVal[right]          { cmp/cmn x0, #imm below: no x1 }
+          else if ((op = Ord(tkPlus)) or (op = Ord(tkMinus))) and (IRIVal[node] <> 1) and
+                  (w1CmpLA64 = 0) and (w1ExtLA64 = 0) and
+                  (IRIVal[right] >= -4095) and (IRIVal[right] <= 4095) then
+            a64AddImm := IRIVal[right]          { add/sub x0, x0, #imm below: no x1 }
           else
             EmitLoadImmA64(1, IRIVal[right]);   { x1 = right, no stack round trip }
         end
@@ -3540,7 +3548,15 @@ begin
             EmitI32($F84107E0); { ldr x0, [sp], #16 }
         end;
 
-        if op = Ord(tkPlus) then
+        if ((op = Ord(tkPlus)) or (op = Ord(tkMinus))) and (a64AddImm <> -9999) then
+        begin
+          { x + k, x - k: one add/sub immediate, no x1. feature-aarch64-kernel-mode-codegen }
+          if (op = Ord(tkMinus)) = (a64AddImm >= 0) then
+            EmitI32($D1000000 or (LongWord(Abs(a64AddImm)) shl 10))   { sub x0, x0, #k }
+          else
+            EmitI32($91000000 or (LongWord(Abs(a64AddImm)) shl 10));  { add x0, x0, #k }
+        end
+        else if op = Ord(tkPlus) then
         begin
           if IRIVal[node] = 1 then
           begin
@@ -4271,6 +4287,17 @@ begin
           nArgs := 0;
           cdeclDropA64 := 0;
           a64Pushed := 0;
+          { every argument pure (no call, no store): a symbol argument can then
+            be read at the end, straight into its register, as a constant is --
+            nothing evaluated in between can change it.
+            feature-aarch64-kernel-mode-codegen }
+          a64AllPure := True;
+          a64PureWalk := argNode;
+          while (a64PureWalk <> -1) and a64AllPure do
+          begin
+            if not A64PureNode(IRA[a64PureWalk], 0) then a64AllPure := False;
+            a64PureWalk := IRB[a64PureWalk];
+          end;
           while argNode <> -1 do
           begin
             if Length(a64ArgDef) <= nArgs then
@@ -4283,7 +4310,12 @@ begin
               half below materialises it in place. Only where the parameter is
               plainly integer-class (or the variadic tail, where an int constant
               is integer-class too), so the class walk cannot disagree. }
-            if (IRKind[IRA[argNode]] = IR_CONST_INT) and
+            if ((IRKind[IRA[argNode]] = IR_CONST_INT) or
+                (a64AllPure and (IRKind[IRA[argNode]] = IR_LOAD_SYM) and
+                 (IRA[IRA[argNode]] >= 0) and (IRA[IRA[argNode]] < SymCount) and
+                 (not TypeIsFloat(Syms[IRA[IRA[argNode]]].TypeKind)) and
+                 (Syms[IRA[IRA[argNode]]].TypeKind <> tyRecord) and
+                 (not TypeIsInt128(Syms[IRA[IRA[argNode]]].TypeKind)))) and
                (not ABIA64ParamIsInt128(procIdx, nArgs)) and
                (not TypeIsFloat(IntToTypeKind(IRTk[IRA[argNode]]))) and
                ((nArgs >= Procs[procIdx].ParamCount) or
@@ -4375,8 +4407,16 @@ begin
               begin
                 if a64Fp or argAggA64[i] or A64ArgIsQ(argFpA64[i], argAggA64[i], argSizeA64[i]) then
                   Error('compiler error: aarch64 deferred constant argument is not integer-class');
-                EmitLoadImmA64(9, IRIVal[a64ArgDef[i]]);
-                EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
+                if IRKind[a64ArgDef[i]] = IR_LOAD_SYM then
+                begin
+                  EmitLoadVarA64Dest(IRA[a64ArgDef[i]], 10);
+                  EmitI32($F90003EA or ((hi div 8) shl 10));   { str x10, [sp, #off] }
+                end
+                else
+                begin
+                  EmitLoadImmA64(9, IRIVal[a64ArgDef[i]]);
+                  EmitI32($F90003E9 or ((hi div 8) shl 10));   { str x9, [sp, #off] }
+                end;
                 Continue;
               end;
               sz := cdeclBlkA64 + a64ArgOff[i];
@@ -4401,7 +4441,10 @@ begin
             begin
               if a64Fp or argAggA64[i] or A64ArgIsQ(a64Fp, argAggA64[i], argSizeA64[i]) then
                 Error('compiler error: aarch64 deferred constant argument is not integer-class');
-              EmitLoadImmA64(lo, IRIVal[a64ArgDef[i]]);       { x[lo] = #k }
+              if IRKind[a64ArgDef[i]] = IR_LOAD_SYM then
+                EmitLoadVarA64Dest(IRA[a64ArgDef[i]], lo)      { x[lo] = the symbol }
+              else
+                EmitLoadImmA64(lo, IRIVal[a64ArgDef[i]]);       { x[lo] = #k }
               Continue;
             end;
             sz := cdeclBlkA64 + a64ArgOff[i];

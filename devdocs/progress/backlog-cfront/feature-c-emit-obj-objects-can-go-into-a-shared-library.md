@@ -85,3 +85,17 @@ Still open:
   which ld refuses in -shared (needs GOTPCREL). With -fvisibility=hidden
   only the exported API is left, so few sites remain; measure on systemd's
   libsystemd-shared next.
+
+## Step 4 (2026-12-26, pxx2): default-visibility data through the GOT
+
+Under -fPIC a user's file-scope variable of default visibility, defined in
+the object or not, is reached through the GOT (R_X86_64_REX_GOTPCRELX, the
+path undefined weak data already took: CWeakDataViaGot, IR_LEA,
+EmitWeakDataGotAddr). A library defining `int counter` and taking its
+address links with `gcc -shared` without -fvisibility=hidden; the
+executable's copy relocation is the object the library reads and writes,
+as with gcc's (test c_fpic_default_data: `16 16 16 1 1 101` from both). A
+`static`, a hidden variable and the runtime's stay PC32. Function
+addresses were already fine (they linked; `fp() == get` holds).
+
+Left: measure on systemd's libsystemd-shared.

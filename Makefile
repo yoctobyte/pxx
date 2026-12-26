@@ -21336,6 +21336,12 @@ test-core: $(COMPILER)
 	# demanded. FPC 3.2.2 and the pin both print 42 202 4.
 	./$(COMPILER) -Futest/generic_implsect_units test/test_generic_implsect_dup.pas $(TESTTMP)/test_generic_implsect_dup26
 	tools/expect_same.sh test_generic_implsect_dup26 "$$($(TESTTMP)/test_generic_implsect_dup26)" "42 202 4"
+	# C: a file-scope variable used above its declaration is undeclared there; an extern above makes it legal
+	@./$(COMPILER) test/c_use_before_declaration_fail.c $(TESTTMP)/c_ubd 2>&1 \
+	  | grep -q "'later' undeclared here: its declaration comes later" \
+	  || { echo 'c_use_before_declaration_fail: FAIL - expected an undeclared error'; exit 1; }
+	@./$(COMPILER) test/c_use_after_extern_declaration.c $(TESTTMP)/c_uaed > /dev/null && \
+	  tools/expect_same.sh c_use_after_extern_declaration "$$($(TESTTMP)/c_uaed)" "42"
 	# A generic constraint against a name that is NOT in the class table used to be
 	# skipped entirely, because at that point "not a class" and "not declared yet"
 	# are the same observation. Two kinds of name are not "not yet": a builtin
@@ -21900,7 +21906,7 @@ test-core: $(COMPILER)
 	$(TESTTMP)/findyn | diff -u test/test_finalize_of_a_dynamic_array.expected -
 	./$(COMPILER) --emit-obj test/obj_overlay_and_cleanup_frame.pas $(TESTTMP)/objovl64.o > /dev/null
 	gcc test/obj_overlay_and_cleanup_frame_host.c $(TESTTMP)/objovl64.o -o $(TESTTMP)/objovl64
-	test "$$($(TESTTMP)/objovl64)" = "10 1 0"
+	tools/expect_same.sh objovl64 "$$($(TESTTMP)/objovl64)" "10 1 0"
 	./$(COMPILER) --emit-obj --target=i386 test/obj_overlay_and_cleanup_frame.pas $(TESTTMP)/objovl32.o > /dev/null
 	@if printf '#include <stdio.h>\nint main(void){return 0;}\n' | gcc -m32 -xc - -o /dev/null 2>/dev/null; then \
 	  gcc -m32 test/obj_overlay_and_cleanup_frame_host.c $(TESTTMP)/objovl32.o -o $(TESTTMP)/objovl32 || exit 1; \
@@ -26357,6 +26363,12 @@ test-core: $(COMPILER)
 	./$(COMPILER) --target=aarch64 -O3 -fstack-protector-strong test/c_stack_protector_strong.c $(TESTTMP)/c_ssp26_a64o3 > /dev/null
 	tools/expect_same.sh c_ssp26_a64_o3 "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_ssp26_a64o3; echo rc=$$?)" "$$(printf 'ssp 3\nin bounds 65 43\nstack smashed\nrc=42')"
 	./$(COMPILER) --target=aarch64 --emit-obj --freestanding -fstack-protector-strong test/c_stack_protector_strong_rule.c $(TESTTMP)/c_ssp26_a64rule.o > /dev/null
+	@# aarch64 calls: all-pure arguments load symbols straight into x0..x7 and the stack words, as constants; gcc's output on the host is the oracle
+	@if command -v qemu-aarch64 >/dev/null 2>&1; then \
+	  ./$(COMPILER) --target=aarch64 test/c_a64_call_args_direct.c $(TESTTMP)/c_a64_cad >/dev/null || exit 1; \
+	  gcc -o $(TESTTMP)/c_a64_cad_gcc test/c_a64_call_args_direct.c || exit 1; \
+	  tools/expect_same.sh aarch64/c_a64_call_args_direct "$$(tools/run_target.sh aarch64 $(TESTTMP)/c_a64_cad)" "$$($(TESTTMP)/c_a64_cad_gcc)" || exit 1; \
+	else echo "=== c_a64_call_args_direct: qemu-aarch64 absent, NOT verified ==="; fi
 	# each epilogue check (cmp x9, x10) calls __stack_chk_fail by bl: the call
 	# was x86-64 bytes in an aarch64 object (EmitCallProc had no aarch64 arm
 	# for an external), so a smash in a kernel ran garbage. 0 calls before.
@@ -26594,6 +26606,11 @@ test-core: $(COMPILER)
 	gcc -shared -o $(TESTTMP)/libc_fpic.so $(TESTTMP)/c_fpic.o
 	gcc -o $(TESTTMP)/c_fpic_x test/c_fpic_shared_library_main.c $(TESTTMP)/libc_fpic.so -Wl,-rpath,$(TESTTMP)
 	tools/expect_same.sh c_fpic_shared_library "$$($(TESTTMP)/c_fpic_x) $$(nm -D --defined-only $(TESTTMP)/libc_fpic.so | awk '{print $$3}' | LC_ALL=C sort | tr '\n' ' ')" "206 v407-dup-3 7 freed-by-main lib_bump lib_fmt lib_owned shared_tls "
+	# ... and default-visibility data through the GOT (ld refused PC32 in -shared); the executable's copy is the one the library uses
+	$(COMPILER) --emit-obj -fPIC -nostdinc -D__x86_64__=1 -D__linux__=1 -D__USER_LABEL_PREFIX__= -I$$(gcc -print-file-name=include) -I/usr/include/x86_64-linux-gnu -I/usr/include test/c_fpic_default_data_lib.c $(TESTTMP)/c_fpicd.o > /dev/null
+	gcc -shared -o $(TESTTMP)/libc_fpicd.so $(TESTTMP)/c_fpicd.o
+	gcc -o $(TESTTMP)/c_fpicd_x test/c_fpic_default_data_main.c $(TESTTMP)/libc_fpicd.so -Wl,-rpath,$(TESTTMP)
+	tools/expect_same.sh c_fpic_default_data "$$($(TESTTMP)/c_fpicd_x)" "16 16 16 1 1 101"
 	# weak DATA: WEAK UND for an undefined weak extern (file and block scope), WEAK for a weak definition.
 	# Undefined weak data is reached through the GOT (REX_GOTPCRELX), so a PIE link works; a weak
 	# definition's initialiser is .data bytes, so a strong one elsewhere wins (1 1 40); pxx --link relaxes
@@ -26803,14 +26820,14 @@ test-core: $(COMPILER)
 	  $(TESTTMP)/nld/objcopy -R .comment -S $(TESTTMP)/nld/oc_p; objcopy -R .comment -S $(TESTTMP)/nld/oc_g; \
 	  cmp $(TESTTMP)/nld/oc_p $(TESTTMP)/nld/oc_g || { echo "pxx_objcopy: -R .comment -S differs from GNU objcopy"; exit 1; }; \
 	  $(TESTTMP)/nld/objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_p.o; objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_g.o; \
-	  tools/expect_same.sh pxx_objcopy_prefix "$$(nm $(TESTTMP)/nld/oc_pi_p.o)" "$$(nm $(TESTTMP)/nld/oc_pi_g.o)"; \
-	  tools/expect_same.sh pxx_objdump_r "$$($(TESTTMP)/nld/objdump -r $(TESTTMP)/nld/sm.o)" "$$(objdump -r $(TESTTMP)/nld/sm.o)"; \
+	  tools/expect_same.sh pxx_objcopy_prefix "$$(nm $(TESTTMP)/nld/oc_pi_p.o)" "$$(nm $(TESTTMP)/nld/oc_pi_g.o)" || exit 1; \
+	  tools/expect_same.sh pxx_objdump_r "$$($(TESTTMP)/nld/objdump -r $(TESTTMP)/nld/sm.o)" "$$(objdump -r $(TESTTMP)/nld/sm.o)" || exit 1; \
 	  $(TESTTMP)/nld/objcopy -O binary -j .rodata --dump-section .rodata=$(TESTTMP)/nld/ds_p.bin $(TESTTMP)/nld/sp /dev/null; \
 	  objcopy -O binary -j .rodata --dump-section .rodata=$(TESTTMP)/nld/ds_g.bin $(TESTTMP)/nld/sp /dev/null; \
 	  cmp $(TESTTMP)/nld/ds_p.bin $(TESTTMP)/nld/ds_g.bin || { echo "pxx_objcopy: --dump-section differs from GNU objcopy"; exit 1; }; \
 	  for f in $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/sp; do tools/expect_same.sh pxx_readelf_r "$$($(TESTTMP)/nld/readelf -rW $$f)" "$$(readelf -rW $$f)" || exit 1; done; \
 	  $(TESTTMP)/nld/strip --strip-debug -o $(TESTTMP)/nld/st_p.o $(TESTTMP)/nld/sm.o; \
-	  tools/expect_same.sh pxx_strip_debug "$$(objdump -dr $(TESTTMP)/nld/st_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/nld/sm.o | sed 1,3d)"; \
+	  tools/expect_same.sh pxx_strip_debug "$$(objdump -dr $(TESTTMP)/nld/st_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/nld/sm.o | sed 1,3d)" || exit 1; \
 	fi
 	# tools/nodisx/libelf as objtool uses it: an object rewritten in place with a new section still links and runs
 	gcc -O1 -Itools/nodisx/libelf -o $(TESTTMP)/nld/lrt test/nodisx_ld/libelf_roundtrip.c tools/nodisx/libelf/libelf.c

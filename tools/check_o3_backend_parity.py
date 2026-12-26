@@ -116,7 +116,11 @@ EXPECTED = {
     "ir_codegen.inc": 23,
     "ir_codegen_i128.inc": 0,   # x86-64 __int128 pair lowering; no -O3 folds (feature-c-int128-and-attribute-mode)
     "ir_codegen_a64_i128.inc": 0,   # aarch64 __int128 pair lowering; no -O3 folds (feature-c-int128-other-targets-float-and-narrow-modes)
-    "ir_codegen_aarch64.inc": 10,
+    # 2026-12-26: 10 -> 9. 31f4e85560 moved the constant-right-operand load
+    # (no push/pop staging) from an -O3 arm to every level, so its gate went
+    # (feature-aarch64-kernel-mode-codegen; the count was not lowered then).
+    "ir_codegen_aarch64.inc": 9,
+    "ir_codegen_x80.inc": 0,   # a new emitter, no -O3 folds yet
     "ir_codegen386.inc": 0,
     "ir_codegen_arm32.inc": 0,
     "ir_codegen_riscv32.inc": 0,

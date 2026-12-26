@@ -3333,8 +3333,7 @@ begin
         calls are PLT32. Meant for C built against the host libc's headers
         (-nostdinc and glibc's), where the runtime in an object is only pxx's
         own helpers. With crtl inside, each library would get its own heap.
-        Function addresses and data of DEFAULT-visibility symbols are still
-        PC32, which ld refuses in -shared: use -fvisibility=hidden.
+        Data of DEFAULT visibility is reached through the GOT (CWeakDataViaGot).
         feature-c-emit-obj-objects-can-go-into-a-shared-library }
       CPicMode := True;
       CTlsInitialExec := True;

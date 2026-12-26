@@ -2932,8 +2932,7 @@ begin
         sz := ParamSlotWordSize(idx);
         ABIA64CdeclArgSlotN(procIdx, i, 0, a64Fp, intIdx, stackOff,
                             a64NRegs, a64Size, a64Ind, a64Agg);
-        EmitLoadImmA64(9, Syms[idx].Offset);
-        EmitI32($8B0903A8);                       { add x8, x29, x9 (slot addr) }
+        A64FrameAddr8(Syms[idx].Offset);          { x8 := slot addr }
         if stackOff >= 0 then
         begin
           { Stack-passed: read the incoming doubleword into x9, then store it at
@@ -3026,10 +3025,7 @@ begin
       sz := ParamSlotWordSize(idx);
       if i < 8 then
       begin
-        { Load local offset into x9 }
-        EmitLoadImmA64(9, Syms[idx].Offset);
-        { add x8, x29, x9 }
-        EmitI32($8B0903A8);
+        A64FrameAddr8(Syms[idx].Offset);   { x8 := the param's slot }
         if (Syms[idx].TypeKind = tySingle) and
            (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
         begin
@@ -3063,8 +3059,7 @@ begin
         else
           EmitI32($8B0903A8);            { add x8, x29, x9  -> &incoming arg }
         EmitI32($F9400109);              { ldr x9, [x8]     -> arg value }
-        EmitLoadImmA64(10, Syms[idx].Offset);
-        EmitI32($8B0A03A8);              { add x8, x29, x10 -> &local slot }
+        A64FrameAddr8(Syms[idx].Offset);  { x8 := &local slot }
         if (Syms[idx].TypeKind = tySingle) and
            (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
         begin

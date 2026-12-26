@@ -4,7 +4,7 @@ title: "Nodisx: Linux 6.18 built by the ladder's gcc 15.2 with pxx's as and ld"
 track: nodisx
 prio: 55
 type: feature
-status: open
+status: done
 created: 2026-12-25
 found-by: Pixx (Nodisx ticket 0012)
 owner: pxx2
@@ -124,3 +124,8 @@ ar, HOSTCC=host gcc for now.
   way boots in qemu-system-x86_64 to "Run /init as init process" and the
   init's line on ttyS0 (seven job 20261226-011621-ffd4, 869376 bytes).
   Power off is not there without ACPI; it halts.
+- Done, 2026-12-26: the full PC config (x86_64_defconfig + pc.config,
+  about 4000 objects) builds on site with a gcc 15.2 rung rebuilt with
+  HAVE_GAS_HIDDEN, pxx's as, ld, ar, nm, objcopy and the replayed
+  generators, and boots in qemu to its init (feature-nodisx-linux-recipe,
+  seven job 20261226-132046-d2b8: 28:31 at 8 jobs, 1.41 GB).

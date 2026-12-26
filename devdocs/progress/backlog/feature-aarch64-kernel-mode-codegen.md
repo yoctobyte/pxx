@@ -307,3 +307,12 @@ First step (2026-12-25): a C block's locals give their frame slots back at
 the closing brace (ParseCBlockAST, CFramePeak), as gcc and clang reuse
 them. net/nft.o frames summed: 15,970 -> 14,594 bytes; expr_parse 1088 ->
 560. Next: argument and expression temps.
+
+2026-12-26 (pxx2): two small ones. A parameter's frame slot in the
+prologue is one `sub x8, x29, #k` (A64FrameAddr8; it was `mov x9, #-k;
+add x8, x29, x9`, two or three words), on the C, positional and stack
+paths. An unchecked `x + k` / `x - k` with k in -4095..4095 is one
+add/sub immediate, no x1. 39 C tests run under qemu-aarch64 print what
+the x86-64 build prints (the three that differ did before: char is
+unsigned there, and two need a host link); 31 Pascal programs unchanged.
+Still the big one: call arguments staged through 16-byte sp slots.

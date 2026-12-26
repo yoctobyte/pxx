@@ -231,6 +231,27 @@ begin
   CNoteSplitName(name);
 end;
 
+var
+  { per Syms row: 1 + the token of the first declaration of a C file-scope
+    variable in the user's source, 0 for none known. Pass 1 registers every
+    global before pass 2 compiles the bodies, so a body saw a global declared
+    below it: `int f(void) { return later; } static int later = 41;` built
+    and returned 41 where every C compiler says `'later' undeclared` (C
+    6.2.1: the scope begins after the declarator).
+    bug-c-use-before-declaration-accepted }
+  CSymFirstTok: array of Integer;
+
+{ True when the C global row idx is first declared after the token at, in
+  the same module: a use there precedes the declaration. }
+function CUseBeforeDecl(idx, at: Integer): Boolean;
+begin
+  Result := False;
+  if (idx < 0) or (idx >= Length(CSymFirstTok)) or (CSymFirstTok[idx] = 0) then Exit;
+  if Syms[idx].Kind <> skGlobal then Exit;
+  if CSymFirstTok[idx] - 1 <= at then Exit;
+  Result := CModuleOfTok(CSymFirstTok[idx] - 1) = CModuleOfTok(at);
+end;
+
 function CFindSymFromModule(const name: AnsiString): Integer;
 { Resolve a C file-scope VARIABLE from the module that is asking -- the data
   side of CFindProcFromModule, and the same argument applies verbatim: C gives
@@ -4962,6 +4983,8 @@ begin
           without it, two modules' same-named statics share one Syms row and
           therefore one address. }
         idx := CFindSymFromModule(name);
+        if (idx >= 0) and (CurProc >= 0) and CUseBeforeDecl(idx, TokPos - 1) then
+          ErrorRecover('''' + name + ''' undeclared here: its declaration comes later in the file');
         if idx < 0 then
         begin
           { A bare function name decays to its address (a fn-pointer value),
@@ -19738,7 +19761,15 @@ begin
     bug-c-two-same-named-file-scope-static-variables-share-one-syms-row-and-alias }
   if not declSawExtern then SymCModule[idx] := CModuleOfTok(TokPos - 1);
   if CDeclIsFromCrtl(TokPos - 1) then SymObjRuntimeCopy[idx] := True
-  else SymObjDataScope[idx] := True;
+  else
+  begin
+    SymObjDataScope[idx] := True;
+    if CurProc < 0 then
+    begin
+      if Length(CSymFirstTok) <= idx then SetLength(CSymFirstTok, idx + 1024);
+      if (CSymFirstTok[idx] = 0) or (CSymFirstTok[idx] > TokPos) then CSymFirstTok[idx] := TokPos;
+    end;
+  end;
   if PxxDbgEnabled('a.clink') then
   begin
     Write('PXXDBG a.clink ', name, ' externOnly=');
@@ -28552,8 +28583,7 @@ begin
       sz := ParamSlotWordSize(idx);
       if i < 8 then
       begin
-        EmitLoadImmA64(9, Syms[idx].Offset);
-        EmitI32($8B0903A8);              { add x8, x29, x9 (slot addr) }
+        A64FrameAddr8(Syms[idx].Offset);  { x8 := slot addr }
         if (Syms[idx].TypeKind = tySingle) and
            (not Syms[idx].IsRef) and (not Syms[idx].IsArray) then
         begin
@@ -28571,8 +28601,7 @@ begin
         EmitLoadImmA64(9, 16 + (i - 8) * 8);
         EmitI32($8B0903A8);              { add x8, x29, x9 -> &incoming arg }
         EmitI32($F9400109);              { ldr x9, [x8] }
-        EmitLoadImmA64(10, Syms[idx].Offset);
-        EmitI32($8B0A03A8);              { add x8, x29, x10 -> &local slot }
+        A64FrameAddr8(Syms[idx].Offset);  { x8 := &local slot }
         if sz = 1 then EmitI32($39000109)
         else if sz = 2 then EmitI32($79000109)
         else if sz = 4 then EmitI32($B9000109)
