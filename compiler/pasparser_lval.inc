@@ -415,6 +415,26 @@ begin
   node := derefNode;
 end;
 
+function DelphiArrPtrSubscript(node: Integer; tk: TTypeKind): Boolean;
+{ Mode delphi: `p[i]` with p a pointer to an array is `p^[i]`. True = the caret
+  now stands before the `[` CurTok was on.
+  bug-p-a-subscript-of-a-pointer-to-an-array-in-mode-delphi-reads-other-memory }
+var der: Integer; one: array[0..0] of TRawToken;
+begin
+  Result := False;
+  if (not DelphiMode) or (not PasSourceNow) or (tk <> tyPointer) or (CurTok.Kind <> tkLBrack) then Exit;
+  if IsNodeArray(node) or (NodeDynDepth(node) > 0) then Exit;
+  der := AllocNode(AN_DEREF);
+  ASTLeft[der] := node;
+  if DerefPtrElemArrAi(der) < 0 then
+    if DerefPtrArraySymAny(der) < 0 then Exit;
+  one[0] := Tokens[TokPos - 1];
+  one[0].Kind := tkCaret;
+  InsertTokens(TokPos - 1, one, 1);
+  CurTok.Kind := tkCaret;
+  Result := True;
+end;
+
 function AutoDerefRec(node, derefNode: Integer): Integer;
 { The record `p.field` means when p is one level from it, else REC_NONE;
   derefNode is a deref of node. `list^[1].Name`, a pointer element behind a
@@ -2307,6 +2327,8 @@ begin
         ((AtStopDotTok < 0) or (CurTok.Kind <> tkDot) or
          (TokPos - 1 <> AtStopDotTok)) do
   begin
+    if CurTok.Kind = tkLBrack then
+      if DelphiArrPtrSubscript(node, tk) then continue;
     if CurTok.Kind = tkCaret then
     begin
       Next;
@@ -3388,6 +3410,7 @@ begin
             (FindUProp(peRec - REC_UCLASS_BASE, fieldName) >= 0)) then
         begin
           ASTTk[autoDeref] := Ord(tyRecord);
+          if ResolveNodeRec(autoDeref) = REC_NONE then ASTIVal[autoDeref] := peRec;
           node := autoDeref;
           tk := tyRecord;
           recName := peRec;
@@ -3702,6 +3725,8 @@ begin
               tag -- `T(FList.Items[i]^)` in fgl's enumerator: read as Int64, an
               outer ordinal cast narrows.
               bug-p-a-caret-on-a-property-getter-result-indexes-in-8-byte-steps }
+            if CurTok.Kind = tkLBrack then
+              if DelphiArrPtrSubscript(node, tk) then recName := REC_NONE;
             while CurTok.Kind = tkCaret do
             begin
               Next;
@@ -6198,6 +6223,8 @@ begin
   while ((CurTok.Kind in [tkDot, tkLBrack]) or (TokPos - 1 = SelMemberTok)) and
         ((AtStopDotTok < 0) or (TokPos - 1 <> AtStopDotTok)) do
   begin
+    if CurTok.Kind = tkLBrack then
+      if DelphiArrPtrSubscript(node, tk) then break;   { the caller's loop takes the caret }
     if (CurTok.Kind = tkDot) or (TokPos - 1 = SelMemberTok) then
     begin
       { A dotless entry (SelMemberTok, the with-helper arm) stands ON the name
@@ -6333,6 +6360,7 @@ begin
             (FindUProp(w - REC_UCLASS_BASE, fieldName) >= 0)) then
         begin
           ASTTk[sub] := Ord(tyRecord);
+          if ResolveNodeRec(sub) = REC_NONE then ASTIVal[sub] := w;
           node  := sub;
           tk    := tyRecord;
           outTk := tyRecord;
@@ -7585,34 +7613,26 @@ begin
     ParseExpr;
     isND := NodeArrNDInfo(tmpN);
     ndims := NDInfoNDims;   { LOCAL rank -- see NDRePrime }
-    if isND and (CurTok.Kind = tkComma) then
+    if isND and (CurTok.Kind in [tkComma, tkRBrack]) then
     begin
+      { m[i, j], m[i][j], m[i, j][k]: as many as there are; fewer than the
+        dimensions make a row }
       idxSave[0] := CurASTNode; nIdx := 1;
-      while Eat(tkComma) do
-      begin
-        if nIdx >= ndims then Error('too many subscripts for array');
-        ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
-      end;
-      if nIdx <> ndims then Error('wrong number of array subscripts');
-      NDRePrime(tmpN);
-      for ndSaveD := 0 to nIdx - 1 do NDIdxNode[ndSaveD] := idxSave[ndSaveD];
-      ASTRight[sub] := BuildFlatNDIndex(nIdx);
-      Expect(tkRBrack, ']');
-    end
-    else if isND and (CurTok.Kind = tkRBrack) and (Tokens[TokPos].Kind = tkLBrack) then
-    begin
-      idxSave[0] := CurASTNode; nIdx := 1;
-      Expect(tkRBrack, ']');
-      while (CurTok.Kind = tkLBrack) and (nIdx < ndims) do
-      begin
-        Expect(tkLBrack, '[');
-        ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      repeat
+        while Eat(tkComma) do
+        begin
+          if nIdx >= ndims then Error('too many subscripts for array');
+          ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+        end;
         Expect(tkRBrack, ']');
-      end;
-      if nIdx <> ndims then Error('wrong number of array subscripts');
+        if (CurTok.Kind <> tkLBrack) or (nIdx >= ndims) then break;
+        Next;
+        ParseExpr; idxSave[nIdx] := CurASTNode; Inc(nIdx);
+      until False;
       NDRePrime(tmpN);
       for ndSaveD := 0 to nIdx - 1 do NDIdxNode[ndSaveD] := idxSave[ndSaveD];
-      ASTRight[sub] := BuildFlatNDIndex(nIdx);
+      if nIdx < ndims then ndD := BuildPartialNDIndex(sub, nIdx)
+      else ASTRight[sub] := BuildFlatNDIndex(nIdx);
     end
     else
     begin
@@ -8110,6 +8130,18 @@ begin
       else if DwDispatchKind(node) = AN_INDEX then
       begin
         baseNode := ASTLeft[node];
+        { `p^[1]`, p a pointer to an array of pointers: the array type knows }
+        if PasSourceNow and (ASTKind[baseNode] = AN_DEREF) then
+          if DerefPtrArrayElemPtr(baseNode, remDepth, ptrBaseTk, ptrBaseRec) and (remDepth >= 1) then
+          begin
+            Dec(remDepth);
+            recName := ptrBaseRec;
+            if remDepth >= 1 then tk := tyPointer
+            else tk := IntToTypeKind(ptrBaseTk);
+            Exit;
+          end
+          else
+          begin remDepth := 0; ptrBaseTk := Ord(tyUnknown); ptrBaseRec := REC_NONE; end;
         if ASTKind[baseNode] = AN_IDENT then
         begin
           tk := Syms[ASTIVal[baseNode]].PtrElemTk;
@@ -11145,6 +11177,8 @@ begin
   pcMovedOff := False;
   while CurTok.Kind in [tkCaret, tkDot, tkLBrack] do
   begin
+    if CurTok.Kind = tkLBrack then
+      if DelphiArrPtrSubscript(node, tk) then continue;
     if CurTok.Kind = tkCaret then
     begin
       Next;

@@ -119,7 +119,6 @@ function ParamIsVarRecArray(procIdx, argNo: Integer): Boolean; forward;
 function ParseObjectMethodArgAST(ptrNode: Integer; isCtor: Boolean; const which: string): Integer; forward;   { body in pasparser_stmt.inc; the statement New/Dispose arms and the expression-form New in pasparser_expr.inc parse the extended `New(p, Init(..))` / `Dispose(p, Done)` argument through it. feature-p-legacy-value-object-types }
 function BuildObjectCtorFailTail(ptrNode, ctorCall: Integer): Integer; forward;   { body in pasparser_stmt.inc }
 procedure ResetLastTypeChannel; forward;   { body in pasparser_decl.inc; BuildDisposeStmt and the expression-form New type a hidden pointer temp with these two }
-procedure LoadPointerAliasChannel(aliasIdx: Integer); forward;
 procedure RetagSetLitArgsForProc(procIdx, nArgs, argsHead: Integer); forward;   { real body beside ParamIsVarRecArray in pasparser_lval.inc, because it asks that question and ParamElemKind in the same breath. pasparser_call.inc's TryFillTrailingDefaults is the SECOND door onto it: a free call that omits a trailing defaulted argument never reaches MatchCallDelphiProcAddr, so a retag wired only there left that spelling passing a set literal into an open-array parameter (bug-p-an-array-constructor-in-argument-position-is-typed-as-a-set) }
 { The per-CANDIDATE form. ParamIsVarRecArray above asks the whole visible
   overload SET by name, which is right for deciding how to PARSE a `[...]`

@@ -6699,7 +6699,7 @@ procedure ParseClassVarSection(ci: Integer);
   can no longer assume the keyword is still in front of it. The record body,
   which has no such opener yet, consumes it at the call site. }
 var
-  nFldNames, fni, i: Integer;
+  nFldNames, fni, i, cvAlias: Integer;
   cvNOffs: array[0..255] of Integer;
   cvNLens: array[0..255] of Integer;
   isTls: Boolean;
@@ -6723,6 +6723,7 @@ begin
     until not Eat(tkComma);
     Expect(tkColon, ':');
     ParseDeclTypeDesc;
+    cvAlias := LastTypePointerAlias;
     for fni := 0 to nFldNames - 1 do
     begin
       if ClassVarCount >= MAX_TYPEALIAS then Error('too many class variables');
@@ -6731,6 +6732,9 @@ begin
       ClassVarNOff[ClassVarCount] := cvNOffs[fni];
       ClassVarNLen[ClassVarCount] := cvNLens[fni];
       ClassVarSym[ClassVarCount]  := i;
+      ClassVarPtrAliasP1[ClassVarCount] := 0;
+      if (Syms[i].TypeKind = tyPointer) and (not Syms[i].IsArray) then
+        ClassVarPtrAliasP1[ClassVarCount] := cvAlias + 1;
       ClassVarPyOvr[ClassVarCount] := False;   { a Pascal/ClassVar-annotated slot never needs the NilPy per-instance override }
       Inc(ClassVarCount);
       if isTls then AssignThreadVarStorage(i);   { refuses what a plain threadvar refuses }

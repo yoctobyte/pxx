@@ -722,6 +722,7 @@ function AliasIdentityMismatch(a, b: Integer): Boolean; forward;
 function ResolveVMTSlotProc(ci, slot: Integer): Integer; forward;
 function AllocNode(kind: Integer): Integer; forward;
 function IsNodeArray(node: Integer): Boolean; forward;
+procedure LoadPointerAliasChannel(aliasIdx: Integer); forward;
 { The length-prefix WIDTH the two frozen kinds disagree about; see its body. }
 function FrozenStrPrefixSize(tk: TTypeKind): Integer; forward;
 function FrozenStrAlign(tk: TTypeKind): Integer; forward;
@@ -8687,6 +8688,9 @@ begin
   LastTypePointerBaseTk    := ArrTypePtrBaseTk[ai];
   LastTypePointerBaseRec   := ArrTypePtrBaseRec[ai];
   LastTypePointerElemArrAi := ArrTypePtrElemArrAi[ai];
+  { left out, a field `D: TD` after `L: PA` kept PA for its elements
+    bug-p-an-array-field-takes-the-pointer-type-of-the-field-before-it }
+  LastTypePointerAlias     := ArrTypePtrAlias[ai];
 end;
 
 procedure StorePointeeToArrType(row: Integer);
@@ -23562,6 +23566,30 @@ begin
     if dpaA < REC_UCLASS_BASE then Exit;
     dpaA := FindUField(dpaA - REC_UCLASS_BASE, GetASTIdentName(ASTLeft[node]));
     if dpaA >= 0 then Result := UFldPtrElemArrAi[dpaA];
+  end
+  else if PasSourceNow and (ASTKind[ASTLeft[node]] = AN_INDEX) then
+  begin
+    { `x.F[1]^`, F an array of pointers to arrays: the field's row; `q^[1]^`:
+      the array type's
+      bug-p-an-element-of-an-array-field-of-pointers-to-arrays-steps-as-a-pointer }
+    node := ASTLeft[ASTLeft[node]];
+    if (node < 0) or (ASTTk[node] < 0) then Exit;
+    if ASTKind[node] = AN_FIELD then
+    begin
+      dpaA := ResolveNodeRec(ASTLeft[node]);
+      if dpaA < REC_UCLASS_BASE then Exit;
+      dpaA := FindUField(dpaA - REC_UCLASS_BASE, GetASTIdentName(node));
+      if dpaA < 0 then Exit;
+      if UFldIsArray[dpaA] and (UFldTk[dpaA] = Ord(tyPointer)) and (UFldPtrDepth[dpaA] <= 1) then
+        Result := UFldPtrElemArrAi[dpaA];
+    end
+    else if ASTKind[node] = AN_DEREF then
+    begin
+      dpaA := DerefPtrElemArrAi(node);
+      if dpaA >= 0 then
+        if (ArrTypeElemTk[dpaA] = Ord(tyPointer)) and (ArrTypePtrDepth[dpaA] <= 1) then
+          Result := ArrTypePtrElemArrAi[dpaA];
+    end;
   end;
 end;
 
@@ -23692,6 +23720,19 @@ begin
   elemPtrDepth := 0;
   elemPtrBaseTk := Ord(tyUnknown);
   elemPtrBaseRec := REC_NONE;
+  { `TA = array of PRec`: the type's row knows PRec, the symbol's pointee depth
+    is that of the pointer to the array
+    bug-p-a-pointer-element-of-a-dereferenced-array-has-no-implicit-dereference }
+  dpaAi := DerefPtrElemArrAi(node);
+  if dpaAi >= 0 then
+    if ArrTypePtrDepth[dpaAi] >= 1 then
+    begin
+      elemPtrDepth := ArrTypePtrDepth[dpaAi];
+      elemPtrBaseTk := ArrTypePtrBaseTk[dpaAi];
+      elemPtrBaseRec := ArrTypePtrBaseRec[dpaAi];
+      Result := True;
+      Exit;
+    end;
   dpaSi := DerefPtrArraySymAny(node);
   if dpaSi >= 0 then
   begin
@@ -25018,6 +25059,43 @@ begin
       UFldPtrDepth[i] := AliasPtrDepth[a];
       UFldPtrBaseTk[i] := AliasPtrBaseTk[a];
       UFldPtrBaseRec[i] := AliasPtrBaseRec[a];
+    end
+    { ...and a pointee without a record: `PA = ^TA; TA = array[0..9] of Byte;
+      TX = record F: PA; end` stepped 4 bytes for `F^[i]`
+      bug-p-a-field-whose-pointer-type-is-declared-before-its-array-steps-four-bytes }
+    else if (UFldTk[i] = Ord(tyPointer)) and (a >= 0) and (a < AliasCount) then
+      if (AliasTargetNLen[a] > 0) and (AliasTk[a] = Ord(tyPointer)) then
+      begin
+        UFldPtrDepth[i] := AliasPtrDepth[a];
+        UFldPtrElemTk[i] := AliasElemTk[a];
+        UFldPtrElemStrTk[i] := AliasPtrStrElemTk[a];
+        UFldPtrElemRec[i] := AliasElemRec[a];
+        UFldPtrElemArrAi[i] := AliasPtrElemArrAi[a];
+        UFldPtrBaseTk[i] := AliasPtrBaseTk[a];
+        UFldPtrBaseRec[i] := AliasPtrBaseRec[a];
+      end;
+  end;
+  { ...and a class variable, which is a symbol }
+  for i := 0 to ClassVarCount - 1 do
+  begin
+    a := ClassVarPtrAliasP1[i] - 1;
+    if (a >= 0) and (a < AliasCount) then
+    begin
+      ClassVarPtrAliasP1[i] := 0;
+      if AliasTargetNLen[a] > 0 then
+      begin
+        LoadPointerAliasChannel(a);
+        a := ClassVarSym[i];
+        Syms[a].PtrElemTk := LastTypePointerElemTk;
+        SymPtrElemStrTk[a] := LastTypePointerStrElemTk;
+        Syms[a].PtrElemRec := LastTypePointerElemRec;
+        SymPtrDepth[a] := LastTypePointerDepth;
+        SymPtrElemAlias[a] := LastTypePointerElemAlias;
+        SymPtrBaseTk[a] := LastTypePointerBaseTk;
+        SymPtrBaseRec[a] := LastTypePointerBaseRec;
+        SetPtrElemArrayInfo(a);
+        SymSyncTypeRef(a);
+      end;
     end;
   end;
   { THE THIRD STORAGE LOCATION, and it is the same backfill twice over: a named
@@ -25042,7 +25120,18 @@ begin
       ArrTypePtrDepth[i]     := AliasPtrDepth[a];
       ArrTypePtrBaseTk[i]    := AliasPtrBaseTk[a];
       ArrTypePtrBaseRec[i]   := AliasPtrBaseRec[a];
-    end;
+    end
+    else if (ArrTypeElemTk[i] = Ord(tyPointer)) and (a >= 0) and (a < AliasCount) then
+      if (AliasTargetNLen[a] > 0) and (AliasTk[a] = Ord(tyPointer)) then
+      begin
+        ArrTypePtrDepth[i] := AliasPtrDepth[a];
+        ArrTypePtrElemTk[i]    := AliasElemTk[a];
+        ArrTypePtrElemStrTk[i] := AliasPtrStrElemTk[a];
+        ArrTypePtrElemRec[i]   := AliasElemRec[a];
+        ArrTypePtrElemArrAi[i] := AliasPtrElemArrAi[a];
+        ArrTypePtrBaseTk[i]    := AliasPtrBaseTk[a];
+        ArrTypePtrBaseRec[i]   := AliasPtrBaseRec[a];
+      end;
   end;
 end;
 

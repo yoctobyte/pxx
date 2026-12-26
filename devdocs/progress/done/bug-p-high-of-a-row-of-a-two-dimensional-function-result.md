@@ -9,3 +9,5 @@ track: P
 
 `NDRowDimBounds` reads the dimensions of the base through `NodeArrNDInfo`,
 which knows variables and fields, not calls. `High(F)` and `F[2, 3]` are right.
+
+Done 2026-12-26: a subscript with fewer indexes than the result has dimensions is a row, for High, assignment and arguments; it crashed. test_rows_of_an_array_result.

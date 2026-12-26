@@ -1,0 +1,4 @@
+no zork
+Name:AnsiString='Build it' Prio:TPriority=prHigh Tags:TTags=[prLow,prHigh] Cost:Double=2.5 Done:Boolean=True Count:LongInt=42 
+42 prHigh TRUE
+x0

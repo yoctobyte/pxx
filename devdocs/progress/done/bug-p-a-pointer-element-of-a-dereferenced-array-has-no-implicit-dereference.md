@@ -14,3 +14,5 @@ dereference has nothing to go by and the compiler refuses. `q[1].K` and
 `q[1]^.K` (mode delphi) are refused for the same reason.
 
 Also open in TypInfo: `PPropInfo^.PropType`.
+
+Done 2026-12-26: test_implicit_dereference_of_array_elements.

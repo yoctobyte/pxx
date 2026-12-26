@@ -1292,6 +1292,10 @@ begin
     Result := rowSpan > 0;
     Exit;
   end;
+  { `F[1]`, a row of a call's result: (tmp := F, tmp[1])
+    bug-p-high-of-a-row-of-a-two-dimensional-function-result }
+  if (ASTKind[node] = AN_COMMA) and (ASTRight[node] >= 0) then
+    if (ASTKind[ASTRight[node]] = AN_INDEX) and (ASTNDRowSubs[ASTRight[node]] > 0) then node := ASTRight[node];
   if ASTKind[node] <> AN_INDEX then Exit;
   k := ASTNDRowSubs[node];
   if k <= 0 then Exit;

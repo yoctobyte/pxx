@@ -9711,6 +9711,7 @@ var
   ClassVarNOff    : array[0..MAX_TYPEALIAS-1] of Integer;   { name in TokChars }
   ClassVarNLen    : array[0..MAX_TYPEALIAS-1] of Integer;
   ClassVarSym     : array[0..MAX_TYPEALIAS-1] of Integer;   { global var sym idx }
+  ClassVarPtrAliasP1 : array[0..MAX_TYPEALIAS-1] of Integer;   { a pointer variable's alias + 1 until the type section ends, 0 = none }
   { NilPy only: this slot backs a class ATTRIBUTE that is written through the
     class name AND through an instance, so an instance read has to fall through
     to the slot only when that instance has no override of its own. A parallel

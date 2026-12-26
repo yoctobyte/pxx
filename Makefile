@@ -22148,6 +22148,36 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_generic_cache_and_comparers26 | diff test/test_a_generic_cache_and_comparers.expected -
 	./$(COMPILER) test/test_generic_vectors_and_matrix_operators.pas $(TESTTMP)/test_generic_vectors_and_matrix_operators26 > /dev/null
 	$(TESTTMP)/test_generic_vectors_and_matrix_operators26 | diff test/test_generic_vectors_and_matrix_operators.expected -
+	./$(COMPILER) test/test_a_pointer_type_declared_before_its_array.pas $(TESTTMP)/test_a_pointer_type_declared_before_its_array26 > /dev/null
+	$(TESTTMP)/test_a_pointer_type_declared_before_its_array26 | diff test/test_a_pointer_type_declared_before_its_array.expected -
+	./$(COMPILER) test/test_a_pointer_type_declared_before_its_type.pas $(TESTTMP)/test_a_pointer_type_declared_before_its_type26 > /dev/null
+	$(TESTTMP)/test_a_pointer_type_declared_before_its_type26 | diff test/test_a_pointer_type_declared_before_its_type.expected -
+	./$(COMPILER) test/test_double_pointers_declared_before_their_target.pas $(TESTTMP)/test_double_pointers_declared_before_their_target26 > /dev/null
+	$(TESTTMP)/test_double_pointers_declared_before_their_target26 | diff test/test_double_pointers_declared_before_their_target.expected -
+	./$(COMPILER) test/test_array_fields_of_pointers_to_arrays.pas $(TESTTMP)/test_array_fields_of_pointers_to_arrays26 > /dev/null
+	$(TESTTMP)/test_array_fields_of_pointers_to_arrays26 | diff test/test_array_fields_of_pointers_to_arrays.expected -
+	./$(COMPILER) test/test_an_image_with_scan_lines.pas $(TESTTMP)/test_an_image_with_scan_lines26 > /dev/null
+	$(TESTTMP)/test_an_image_with_scan_lines26 | diff test/test_an_image_with_scan_lines.expected -
+	./$(COMPILER) test/test_the_address_behind_an_indexed_property.pas $(TESTTMP)/test_the_address_behind_an_indexed_property26 > /dev/null
+	$(TESTTMP)/test_the_address_behind_an_indexed_property26 | diff test/test_the_address_behind_an_indexed_property.expected -
+	./$(COMPILER) test/test_the_address_behind_a_call.pas $(TESTTMP)/test_the_address_behind_a_call26 > /dev/null
+	$(TESTTMP)/test_the_address_behind_a_call26 | diff test/test_the_address_behind_a_call.expected -
+	./$(COMPILER) test/test_rows_of_an_array_result.pas $(TESTTMP)/test_rows_of_an_array_result26 > /dev/null
+	$(TESTTMP)/test_rows_of_an_array_result26 | diff test/test_rows_of_an_array_result.expected -
+	./$(COMPILER) test/test_array_fields_of_pointers_to_records.pas $(TESTTMP)/test_array_fields_of_pointers_to_records26 > /dev/null
+	$(TESTTMP)/test_array_fields_of_pointers_to_records26 | diff test/test_array_fields_of_pointers_to_records.expected -
+	./$(COMPILER) test/test_a_pointer_array_field_after_a_pointer_field.pas $(TESTTMP)/test_a_pointer_array_field_after_a_pointer_field26 > /dev/null
+	$(TESTTMP)/test_a_pointer_array_field_after_a_pointer_field26 | diff test/test_a_pointer_array_field_after_a_pointer_field.expected -
+	./$(COMPILER) test/test_pointers_to_arrays_in_mode_delphi.pas $(TESTTMP)/test_pointers_to_arrays_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_pointers_to_arrays_in_mode_delphi26 | diff test/test_pointers_to_arrays_in_mode_delphi.expected -
+	./$(COMPILER) test/test_pointers_to_arrays_of_records_in_mode_delphi.pas $(TESTTMP)/test_pointers_to_arrays_of_records_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_pointers_to_arrays_of_records_in_mode_delphi26 | diff test/test_pointers_to_arrays_of_records_in_mode_delphi.expected -
+	./$(COMPILER) test/test_pointers_to_arrays_from_properties_in_mode_delphi.pas $(TESTTMP)/test_pointers_to_arrays_from_properties_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_pointers_to_arrays_from_properties_in_mode_delphi26 | diff test/test_pointers_to_arrays_from_properties_in_mode_delphi.expected -
+	./$(COMPILER) test/test_implicit_dereference_of_array_elements.pas $(TESTTMP)/test_implicit_dereference_of_array_elements26 > /dev/null
+	$(TESTTMP)/test_implicit_dereference_of_array_elements26 | diff test/test_implicit_dereference_of_array_elements.expected -
+	./$(COMPILER) test/test_an_object_to_text_and_back_by_type_info.pas $(TESTTMP)/test_an_object_to_text_and_back_by_type_info26 > /dev/null
+	$(TESTTMP)/test_an_object_to_text_and_back_by_type_info26 | diff test/test_an_object_to_text_and_back_by_type_info.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

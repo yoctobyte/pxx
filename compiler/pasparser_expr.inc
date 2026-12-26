@@ -26,6 +26,7 @@
   a missing one, and pxx tolerates both, so either mistake is invisible to
   `make compiler/pascal26` and surfaces only in `make bootstrap` -- the
   recurrence frontend_forwards.inc's own header records twice. }
+function AtOperandIsBehindCall: Boolean; forward;
 function SingleBitsNode(n: Integer; castTk: TTypeKind): Integer; forward;
 procedure NormalizeWideUnsignedLiteral(lit: Integer); forward;   { body sits with the
   other wide-literal normalisers, ~9500; ParseFactor is the CREATION site and calls it
@@ -1392,6 +1393,20 @@ begin
     tkAt:
     begin
       Next;
+      { `@(x.L[2]^[0])`, `@x.GetL(2)^[0]`: a place behind a call's result
+        bug-p-the-address-of-an-element-behind-a-call-is-the-routines }
+      if PasSourceNow and ((CurTok.Kind = tkLParen) or AtOperandIsBehindCall) then
+      begin
+        ParseFactor;
+        if not (ASTKind[CurASTNode] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
+          Error('expected identifier after @');
+        node := AllocNode(AN_ADDR);
+        ASTLeft[node] := CurASTNode;
+        ASTTk[node] := Ord(tyPointer);
+        CurASTNode := node;
+        LastExprTk := tyPointer;
+        Exit;
+      end;
       if CurTok.Kind <> tkIdent then Error('expected identifier after @');
       name := CurTok.SVal;
       { the class's own field before a unit's variable: `@Output[i]`
@@ -10498,6 +10513,63 @@ procedure ParseFactorInner; forward;
   could still see TOuter's private aliases. Nothing in tree depended on it --
   measured, quick gate and the conformance corpus are unchanged -- but it is a
   widening, so it is named here rather than left as a silent side effect. }
+{ behind an @, CurTok its first token: `F(a)^`, `x.M(a)^[i]`, `x.P[i]^[j]`,
+  a call or a property of a class variable with ^ or [ behind it }
+function AtOperandIsBehindCall: Boolean;
+var j, lev, sy, ci: Integer; nm: AnsiString; isProp: Boolean;
+begin
+  Result := False;
+  if CurTok.Kind <> tkIdent then Exit;
+  nm := CurTok.SVal;
+  sy := OwnFieldBeatsSym(FindSym(nm), nm);
+  j := TokPos; isProp := False;
+  if (sy >= 0) or (FindProc(nm) < 0) then
+  begin
+    if (j < TokCount) and (Tokens[j].Kind = tkDot) then
+    begin
+      if sy < 0 then Exit;
+      if Syms[sy].RecName < REC_UCLASS_BASE then Exit;
+      if Syms[sy].IsArray or (Syms[sy].TypeKind = tyPointer) then Exit;
+      ci := Syms[sy].RecName - REC_UCLASS_BASE;
+      if (j + 1 >= TokCount) or (Tokens[j + 1].Kind <> tkIdent) then Exit;
+      nm := GetTokenStr(j + 1);
+      if FindUField(ci, nm) >= 0 then Exit;
+      isProp := FindUProp(ci, nm) >= 0;
+      if (not isProp) and (FindUMeth(ci, nm) < 0) then Exit;
+      j := j + 2;
+    end
+    else if (sy >= 0) or (CurSelfClass < REC_UCLASS_BASE) then Exit
+    else if (FindUField(CurSelfClass - REC_UCLASS_BASE, nm) >= 0) or
+            (FindUMeth(CurSelfClass - REC_UCLASS_BASE, nm) < 0) then Exit;
+  end;
+  if j >= TokCount then Exit;
+  if isProp then
+  begin
+    { any ^ or second [ behind the property itself }
+    if Tokens[j].Kind = tkCaret then begin Result := True; Exit; end;
+    if Tokens[j].Kind <> tkLBrack then Exit;
+    if not UPropIsIndexed[FindUProp(ci, nm)] then begin Result := True; Exit; end;
+  end
+  else if Tokens[j].Kind <> tkLParen then
+  begin
+    Result := Tokens[j].Kind = tkCaret;
+    Exit;
+  end;
+  lev := 0;
+  while j < TokCount do
+  begin
+    if Tokens[j].Kind in [tkLParen, tkLBrack] then Inc(lev)
+    else if Tokens[j].Kind in [tkRParen, tkRBrack] then
+    begin
+      Dec(lev);
+      if lev = 0 then break;
+    end;
+    Inc(j);
+  end;
+  if j + 1 < TokCount then
+    Result := Tokens[j + 1].Kind in [tkCaret, tkLBrack];
+end;
+
 procedure ParseFactor;
 var pfSavedQTO: Integer;
 begin
