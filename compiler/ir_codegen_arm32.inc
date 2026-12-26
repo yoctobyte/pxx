@@ -1553,6 +1553,13 @@ var
   low32Dem: Boolean;   { the consumer keeps only r0 (Arm32Low32Demand) }
   narrow32: Boolean;   { Arm32NarrowBinop, when low32Dem }
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNodeArm32(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   low32Dem := Arm32Low32Demand;
   Arm32Low32Demand := False;
   { A write to StdErr: point the runtime writers at fd 2 for this ONE node

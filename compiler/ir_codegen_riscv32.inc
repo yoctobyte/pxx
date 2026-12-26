@@ -2889,6 +2889,13 @@ var
   fv: Int64;           { a binop of constants, folded (Rv32ConstIntValue) }
   ldRet: Boolean;      { IR_CALL_IND: this call returns a long double (Rv32LdRetPending) }
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNodeRISCV32(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   low32Dem := Rv32Low32Demand;
   Rv32Low32Demand := False;
   narrow := 0;

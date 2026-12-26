@@ -1199,6 +1199,8 @@ begin
   begin
     if Syms[idx].IsArray then
       mci := FindHelperForArrayType(SymArrAi[idx] - 1)
+    else if Syms[idx].TypeKind = tySet then
+      mci := FindHelperForSet(SymSetEnumId[idx], SymSetElemTk[idx])
     else
       mci := FindHelperForSem(Syms[idx].TypeKind, Syms[idx].RecName, SymSemId[idx]);
     { A PROPERTY counts as a member here too, not just a method. FPC declares
@@ -2049,7 +2051,8 @@ begin
             if helperAi >= 0 then helperTk := IntToTypeKind(AliasTk[helperAi]);
           end;
           if helperTk <> tyUnknown then
-            ci := FindHelperForType(helperTk, REC_NONE);
+            if helperTk = tySet then ci := FindHelperForSet(AliasElemTk[helperAi], AliasSetElemTk[helperAi])
+            else ci := FindHelperForType(helperTk, REC_NONE);
           { an enum's helper, when the name after the dot is one of its methods and
             not a member of the enum }
           helperAi := FindEnumType(fieldName);
@@ -6321,6 +6324,40 @@ begin
   tk := callTk;
 end;
 
+procedure NodeSetElem(n: Integer; var en, etk: Integer);
+{ The element enum (-1 = none) and element kind of the set value n; etk = 0 when
+  the value does not say, as a constructor. }
+var c, fi: Integer;
+begin
+  en := -1;
+  etk := 0;
+  while (n >= 0) and (ASTKind[n] = AN_BINOP) do n := ASTLeft[n];
+  if n < 0 then Exit;
+  c := NodeCallProcIdx(n);
+  if c >= 0 then
+  begin
+    en := ProcRetSetEnumId[c];
+    etk := ProcRetSetElemTk[c];
+    Exit;
+  end;
+  while (n >= 0) and (ASTKind[n] = AN_INDEX) do n := ASTLeft[n];
+  if n < 0 then Exit;
+  if ASTKind[n] = AN_IDENT then
+  begin
+    en := SymSetEnumId[ASTIVal[n]];
+    etk := SymSetElemTk[ASTIVal[n]];
+  end
+  else if ASTKind[n] = AN_FIELD then
+  begin
+    c := ResolveNodeRec(ASTLeft[n]);
+    fi := -1;
+    if c >= REC_UCLASS_BASE then fi := FindUField(c - REC_UCLASS_BASE, GetASTIdentName(n));
+    if fi < 0 then Exit;
+    en := UFldSetEnumId[fi];
+    etk := UFldSetElemTk[fi];
+  end;
+end;
+
 function TypeHelperOnValue(valNode: Integer; var tk: TTypeKind): Integer;
 var mci, tmpSym, tmpN, asgn, comma, callN: Integer; callTk, tmpTk: TTypeKind;
 begin
@@ -6347,7 +6384,13 @@ begin
     value resolves through the real selector machinery, and asking a helper
     first would shadow a genuine member. }
   if tk in [tyUnknown, tyRecord, tyClass, tyVariant, tyPointer] then Exit;
-  mci := FindHelperForSem(tk, REC_NONE, NodeSemIdOf(valNode));
+  if tk = tySet then
+  begin
+    NodeSetElem(valNode, mci, tmpSym);
+    mci := FindHelperForSet(mci, tmpSym);
+  end
+  else
+    mci := FindHelperForSem(tk, REC_NONE, NodeSemIdOf(valNode));
   if mci < 0 then Exit;
   if (FindUMeth(mci, GetTokenStr(TokPos)) < 0) and
      (FindUProp(mci, GetTokenStr(TokPos)) < 0) then Exit;

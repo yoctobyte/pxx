@@ -5472,6 +5472,7 @@ begin
   while Eat(tkComma) do
   begin
     ParseExpr; exprNode := SemBoolAsBoolean(CurASTNode);   { a sized boolean renders as TRUE/FALSE }
+    exprNode := VariantToTk(exprNode, tyAnsiString);
     { :width[:decimals] — ordinary integer expressions (FPC-legal), -1 = absent }
     width := -1; decw := -1;
     if CurTok.Kind = tkColon then
@@ -6107,6 +6108,7 @@ begin
       { a sized boolean prints TRUE/FALSE, not its ordinal -- normalised here
         rather than taught to the renderer, see SemBoolAsBoolean }
       exprNode := SemBoolAsBoolean(exprNode);
+      exprNode := VariantToTk(exprNode, tyAnsiString);   { a Variant is written as its text }
       argNode := AllocNode(AN_ARG);
       ASTLeft[argNode] := exprNode;
       { Parse optional :width[:decimals] format specifiers. Literal (or
@@ -8107,6 +8109,35 @@ var idx, t: Integer; itk: TTypeKind;
 begin
   Result := True;
   while n >= 0 do
+  begin
+    { the pointer or object a call gives, as the base: `F(x)^.Count` }
+    if PasSourceNow and (ASTKind[n] in [AN_FIELD, AN_DEREF, AN_INDEX]) then
+    begin
+      idx := ASTLeft[n];
+      if (idx >= 0) and (ASTKind[idx] in [AN_CALL, AN_VIRTUAL_CALL, AN_INTF_CALL]) and
+         (not IsNodeArray(idx)) then
+      begin
+        itk := IntToTypeKind(ASTTk[idx]);
+        t := -1;
+        if (itk = tyPointer) and (NodePtrAlias(idx) >= 0) then
+        begin
+          ResetLastTypeChannel;
+          LoadPointerAliasChannel(NodePtrAlias(idx));
+          t := AllocVar('', tyPointer);
+          ResetLastTypeChannel;
+        end
+        else if (itk = tyClass) and (ResolveNodeRec(idx) >= REC_UCLASS_BASE) then
+        begin
+          t := AllocVar('', tyClass);
+          Syms[t].RecName := ResolveNodeRec(idx);
+        end;
+        if t >= 0 then
+        begin
+          pre := GenMakeSeq(pre, GenMakeSeq(GenMakeAssign(GenMakeIdent(t, itk), idx), -1));
+          ASTLeft[n] := GenMakeIdent(t, itk);
+        end;
+      end;
+    end;
     case ASTKind[n] of
       AN_IDENT: Exit;
       AN_FIELD, AN_DEREF, AN_CLASS_CAST, AN_PTR_CAST, AN_AS_CAST:
@@ -8128,6 +8159,7 @@ begin
     else
       begin Result := False; Exit; end;
     end;
+  end;
 end;
 
 function PointeeByteSize(valNode: Integer): Integer;
@@ -8346,7 +8378,7 @@ function FinishCompoundAssign(valNode: Integer): Integer;
   two operands, and every rule of the ordinary operator applies.
   A call in an index of a runs once (fpc runs it twice).
   bug-p-compound-assignment-to-a-string-crashes }
-var ltk, rtk: TTypeKind; opTok, op: TTokenKind; rhs, pre: Integer;
+var ltk, rtk: TTypeKind; opTok, op: TTokenKind; rhs, pre: Integer; chk: Boolean;
 begin
   opTok := CurTok.Kind;
   if opTok = tkPlusEq then op := tkPlus
@@ -8363,16 +8395,28 @@ begin
      (not NodeIsArrValue(valNode)) and
      (TypeIsOrdinal(rtk) or TypeIsFloat(rtk) or (rtk = tyPointer)) then
   begin
+    { under R+ or Q+ the long way, where that can be: only `a := a OP e` has
+      the checks. bug-p-compound-assignments-are-not-range-checked }
+    pre := -1;
+    chk := PasSourceNow and TypeIsOrdinal(ltk) and (StmtRChecks or TokQChecks[TokPos - 1]);
+    if chk then chk := SpillRunningIndices(valNode, pre);
+    if not chk then
+    begin
     Result := AllocNode(AN_COMPOUND_ASSIGN);
     ASTLeft[Result] := valNode;
     ASTRight[Result] := rhs;
     ASTIVal[Result] := Ord(op);
     ASTTk[Result] := ASTTk[valNode];
+    if pre >= 0 then Result := GenMakeSeq(pre, GenMakeSeq(Result, -1));
     Exit;
+    end;
+  end
+  else
+  begin
+    pre := -1;
+    if not SpillRunningIndices(valNode, pre) then
+      Error('the target of a compound assignment has a call in it that would run twice; use a variable');
   end;
-  pre := -1;
-  if not SpillRunningIndices(valNode, pre) then
-    Error('the target of a compound assignment has a call in it that would run twice; use a variable');
   { what follows e is CurTok; the operator's Next reads it again }
   CompSeedTok := TokPos - 1;
   CompSeedOp := op;
@@ -8385,7 +8429,7 @@ end;
 
 function ParseStatementAST: Integer;
 var
-  smmiS, pvSig, pvTarget, smSelfNode, fanSym, mrefNode: Integer;
+  smmiS, pvSig, pvTarget, smSelfNode, fanSym, mrefNode, incPre: Integer;
   pvLastArg: Integer;   { FillDefaultArgs' running tail for a PARENLESS proc-var call }
   pvIsMeth: Boolean;
   newCtor: Integer;   { extended New(p, Init)/Dispose(p, Done) }
@@ -9336,7 +9380,11 @@ begin
           kind (it computes d + 1 and nothing is damaged), and this dialect keeps
           that sort of thing. What is refused here is the set that CORRUPTS.
           bug-p-ten-constructs-fpc-rejects-are-accepted-and-silently-wrong }
+        incPre := -1;
         castTk := IntToTypeKind(ASTTk[valNode]);
+        if PasSourceNow and TypeIsOrdinal(castTk) and (StmtRChecks or TokQChecks[TokPos - 1]) and
+           (ASTKind[valNode] in [AN_FIELD, AN_INDEX, AN_DEREF]) and ASTSubtreeRuns(valNode, 0) then
+          if SpillRunningIndices(valNode, incPre) then ;
         if TypeIsFrozenString(castTk) or (castTk = tyAnsiString) or
            (castTk = tyString) or (castTk = tyRecord) or (castTk = tyClass) or
            (castTk = tySet) or (castTk = tyVariant) then
@@ -9375,11 +9423,15 @@ begin
                                IntToTypeKind(ASTTk[stepsNode]), TTokenKind(ASTIVal[opNode])))
         else if castTk = tyPointer then
           ASTTk[opNode] := Ord(tyPointer);
+        if PasSourceNow and TypeIsMachineInt(castTk) and TokQChecks[TokPos - 1] then ASTQChk[opNode] := True;
+        { an enumeration stays one: its bounds are checked as Succ's are }
+        if PasSourceNow and (SemEnumOf(NodeSemIdOf(valNode)) >= 0) then ASTSemId[opNode] := NodeSemIdOf(valNode);
 
         node := AllocNode(AN_ASSIGN);
         ASTLeft[node] := valNode;
         ASTRight[node] := opNode;
         end;
+        if incPre >= 0 then node := GenMakeSeq(incPre, GenMakeSeq(node, -1));
         end;
       end
       { `unaligned(<lvalue>) := <expr>` — the WRITE half of FPC's in_unaligned_x.

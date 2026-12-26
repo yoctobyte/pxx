@@ -2664,6 +2664,13 @@ var
   narrow: Integer;     { XtNarrowBinop, when low32Dem }
   xtSwap: Boolean;     { commutative binop: computed right first, leaf left after }
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNodeXtensa(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   low32Dem := XtLow32Demand;
   XtLow32Demand := False;
   narrow := 0;

@@ -2497,6 +2497,13 @@ var
   w1CmpLA64, w1CmpRA64: Integer;   { -O3 W1 slices 5+7 (aarch64): 0 = the normal x0/x1 contract, else x19..x24 read in place }
   sgn, isComp, savedLValueWrite: Boolean;
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNodeAarch64(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   { A write to StdErr: point the runtime writers at fd 2 for this ONE node
     (PXXOutFd, builtinheap.pas), let the inline syscalls read CurWriteFd, emit
     the node as usual, then restore both. A stdout write never gets here, so its

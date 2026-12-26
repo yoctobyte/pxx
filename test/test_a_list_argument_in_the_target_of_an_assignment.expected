@@ -1,0 +1,7 @@
+hello from cc TJob
+cpp(1),cc(1),as(0),link(2),xtra(2)
+as=2 cc=1 cpp=0 link=3 FALSE
+cycle at xtra
+job nope?
+13 22 31 
+20 3 0 TRUE

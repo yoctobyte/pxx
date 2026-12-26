@@ -22747,6 +22747,26 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_helper_method_behind_a_dereferenced_result26 | diff test/test_a_helper_method_behind_a_dereferenced_result.expected -
 	./$(COMPILER) test/test_the_type_data_of_an_enumeration.pas $(TESTTMP)/test_the_type_data_of_an_enumeration26 > /dev/null
 	$(TESTTMP)/test_the_type_data_of_an_enumeration26 | diff test/test_the_type_data_of_an_enumeration.expected -
+	./$(COMPILER) test/test_range_checks_on_compound_assignments.pas $(TESTTMP)/test_range_checks_on_compound_assignments26 > /dev/null
+	$(TESTTMP)/test_range_checks_on_compound_assignments26 | diff test/test_range_checks_on_compound_assignments.expected -
+	./$(COMPILER) test/test_range_checks_on_enumeration_steps.pas $(TESTTMP)/test_range_checks_on_enumeration_steps26 > /dev/null
+	$(TESTTMP)/test_range_checks_on_enumeration_steps26 | diff test/test_range_checks_on_enumeration_steps.expected -
+	./$(COMPILER) test/test_a_list_argument_in_the_target_of_an_assignment.pas $(TESTTMP)/test_a_list_argument_in_the_target_of_an_assignment26 > /dev/null
+	$(TESTTMP)/test_a_list_argument_in_the_target_of_an_assignment26 | diff test/test_a_list_argument_in_the_target_of_an_assignment.expected -
+	./$(COMPILER) test/test_writing_variants.pas $(TESTTMP)/test_writing_variants26 > /dev/null
+	$(TESTTMP)/test_writing_variants26 | diff test/test_writing_variants.expected -
+	./$(COMPILER) test/test_a_double_variant_as_text.pas $(TESTTMP)/test_a_double_variant_as_text26 > /dev/null
+	$(TESTTMP)/test_a_double_variant_as_text26 | diff test/test_a_double_variant_as_text.expected -
+	./$(COMPILER) test/test_floats_near_the_exponent_form.pas $(TESTTMP)/test_floats_near_the_exponent_form26 > /dev/null
+	$(TESTTMP)/test_floats_near_the_exponent_form26 | diff test/test_floats_near_the_exponent_form.expected -
+	./$(COMPILER) test/test_a_generic_class_holding_a_generic_of_itself.pas $(TESTTMP)/test_a_generic_class_holding_a_generic_of_itself26 > /dev/null
+	$(TESTTMP)/test_a_generic_class_holding_a_generic_of_itself26 | diff test/test_a_generic_class_holding_a_generic_of_itself.expected -
+	./$(COMPILER) test/test_a_delphi_generic_class_holding_a_generic_of_itself.pas $(TESTTMP)/test_a_delphi_generic_class_holding_a_generic_of_itself26 > /dev/null
+	$(TESTTMP)/test_a_delphi_generic_class_holding_a_generic_of_itself26 | diff test/test_a_delphi_generic_class_holding_a_generic_of_itself.expected -
+	./$(COMPILER) test/test_a_loop_over_self_in_a_set_helper.pas $(TESTTMP)/test_a_loop_over_self_in_a_set_helper26 > /dev/null
+	$(TESTTMP)/test_a_loop_over_self_in_a_set_helper26 | diff test/test_a_loop_over_self_in_a_set_helper.expected -
+	./$(COMPILER) test/test_helpers_of_several_set_types.pas $(TESTTMP)/test_helpers_of_several_set_types26 > /dev/null
+	$(TESTTMP)/test_helpers_of_several_set_types26 | diff test/test_helpers_of_several_set_types.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

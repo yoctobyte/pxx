@@ -1963,6 +1963,13 @@ var
   nilLenJz: Integer;   { PatchRel8 slot of the string-compare nil-length skip }
   narrow32: Boolean;   { I386NarrowBinop, when low32Dem }
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNode386(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   low32Dem := I386Low32Demand;
   I386Low32Demand := False;
   { A write to StdErr: point the runtime writers at fd 2 for this ONE node

@@ -1987,8 +1987,9 @@ begin
     -- cannot happen for the main source, because `threadvar` occurs literally
     wherever one is declared, and is covered for units by the `uses` test.
 
-    IT RESTS ON ONE MEASURED FACT: no unit under lib/ or compiler/builtin/
-    declares a threadvar (counted 2026-09-19; sockets.pas says in its own words
+    IT RESTS ON ONE MEASURED FACT: no unit a program gets without asking
+    declares a threadvar, but for palsync under --threadsafe (see the
+    end of this routine) (counted 2026-09-19; sockets.pas says in its own words
     that there is none in this dialect). A `uses`-free program still pulls
     builtinheap ambiently, so if that ever stops being true this is wrong. It
     FAILS LOUDLY if it does -- the cap in pasparser_decl.inc refuses the
@@ -2139,6 +2140,9 @@ begin
     feature-a-the-threadvar-area-is-3072-bytes-of-bss-in-every-program-that-has-no-threadvar }
 
   { DERIVED, never a second spelling. }
+  { --threadsafe brings palsync, whose PalSelf is a threadvar: the smallest rung
+    bug-a-a-threadsafe-program-without-uses-is-refused }
+  if (not explicit) and (TlsUserBytes = 0) and PasDefineExists('PXX_THREADSAFE') then TlsUserBytes := 1024;
   TlsBlockSize := TLS_USER_FIRST_OFF + TlsUserBytes;
 end;
 
@@ -16383,6 +16387,13 @@ procedure IREmitNode(node: Integer);
   bug-c-a-narrow-return-value-is-not-extended-after-a-call }
 var retTk: TTypeKind;
 begin
+  if IRCallInWrite(node) then
+  begin
+    InLValueWrite := False;
+    IREmitNode(node);
+    InLValueWrite := True;
+    Exit;
+  end;
   if (X64VcN > 0) and (node >= 0) and not X64VecKeeps(node) and not X64VcOperation(node) then X64VcFlush(False);
   IREmitNodeBody(node);
   if (node >= 0) and CProgramMode and (TargetArch = TARGET_X86_64) and

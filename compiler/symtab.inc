@@ -3322,6 +3322,13 @@ procedure NoteHelperArrayTarget(ci: Integer; const nm: AnsiString);
 var ai: Integer;
 begin
   UClsHelperArrAi[ci] := 0;
+  if UClsHelperTk[ci] = Ord(tySet) then
+  begin
+    UClsHelperSetEn[ci] := LastTypeSetEnumId;
+    UClsHelperSetTk[ci] := LastTypeSetElemTk;
+    UClsHelperSetLo[ci] := LastTypeSetElemLo;
+    UClsHelperSetHi[ci] := LastTypeSetElemHi;
+  end;
   if Length(nm) = 0 then Exit;
   ai := FindArrayType(nm);
   if ai >= 0 then UClsHelperArrAi[ci] := ai + 1;
@@ -3435,6 +3442,21 @@ begin
     else tk := tyUInt64;
     Result := FindHelperForSem(tk, rec, sem);
   end;
+end;
+
+function FindHelperForSet(en, etk: Integer): Integer;
+{ The newest visible helper of the set type with element enum en, or else
+  element kind etk; etk 0 = not known, the newest helper of any set. }
+var i: Integer;
+begin
+  Result := -1;
+  for i := UClsCount - 1 downto 0 do
+    if (UClsHelperTk[i] = Ord(tySet)) and (UClsHelperArrAi[i] = 0) and HelperRowVisibleHere(i) then
+      if (etk = 0) or ((UClsHelperSetEn[i] = en) and ((en >= 0) or (UClsHelperSetTk[i] = etk))) then
+      begin
+        Result := i;
+        Exit;
+      end;
 end;
 
 function FindHelperForType(tk: TTypeKind; rec: Integer): Integer;

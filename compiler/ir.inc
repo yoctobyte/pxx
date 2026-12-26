@@ -11675,6 +11675,18 @@ begin
   IRRangeChkStrIdx := IRAppendCall(pi, a, -1, Ord(tyInt64));
 end;
 
+function IRCallInWrite(node: Integer): Boolean;
+{ InLValueWrite makes the address of a dynamic array or string variable its
+  slot. It is set while the address of a store is emitted; the arguments of a
+  call in that address are ordinary reads: `x.Me.Add([y]).Name := 'z'` passed
+  the slot of the list. Every back end's node emitter clears it here.
+  bug-p-a-list-argument-in-the-target-of-a-string-assignment-is-an-address }
+begin
+  IRCallInWrite := InLValueWrite and (node >= 0) and
+    ((IRKind[node] = IR_CALL_IND) or (IRKind[node] = IR_VIRTUAL_CALL) or
+     ((IRKind[node] = IR_CALL) and (IRA[node] >= 0)));
+end;
+
 function IRSubBoundsOf(b: Integer; elem: Boolean; var lo, hi: Int64): Boolean;
 { b, an array (elem) or a pointer value: the bounds of the subrange its elements
   have or it points at.

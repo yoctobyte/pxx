@@ -2993,6 +2993,15 @@ begin
       helper arm at all, so a restore there would be a guard that cannot fire.
       Fixed arrays are restored too: the ticket named only `array of T`, and a
       helper for `array[0..3] of T` fails identically. Measured, not assumed. }
+    ptypesSetEnum[0] := -1;
+    ptypesSetElemTk[0] := 0;
+    if UClsHelperTk[methOwnerCi] = Ord(tySet) then
+    begin
+      ptypesSetEnum[0] := UClsHelperSetEn[methOwnerCi];
+      ptypesSetElemTk[0] := UClsHelperSetTk[methOwnerCi];
+      ptypesSetElemLo[0] := UClsHelperSetLo[methOwnerCi];
+      ptypesSetElemHi[0] := UClsHelperSetHi[methOwnerCi];
+    end;
     if (methOwnerCi >= 0) and (UClsHelperArrAi[methOwnerCi] > 0) then
     begin
       hlpAi := UClsHelperArrAi[methOwnerCi] - 1;

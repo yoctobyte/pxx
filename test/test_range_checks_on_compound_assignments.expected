@@ -1,0 +1,38 @@
+T range
+Inc(r.W) range
+Inc(p^.W) range
+Inc(a[1]) range
+Inc(w) range
+Inc(b) range
+Inc(r.B, 2) range
+Inc(r.S) range
+Inc(c.F) range
+Inc(c.A[1]) range
+Inc(c.G^.W) range
+Inc(c.G^.B) range
+Inc(n) range
+Inc(r.N) range
+Inc(c.R.N) range
+Inc(pw^) range
+Dec(s) range
+Inc(r.I) range
+Inc(i) range
+Inc(r.C) range
+Inc(r.Q) ovf
+Inc(p^.N, 5) range
+r.W += 1 range
+p^.W += 1 range
+w += 1 range
+n += 1 range
+r.N += 3 range
+Dec(r.B, 300) range
+with p^ do Inc(W) range
+with c do Inc(F) range
+Inc(c.G^.N) range
+c.F += 1 range
+a[1] += 2 range
+b := b + 1 range
+r.W := p^.W + 1 range
+r.N := r.N + 1 range
+Inc(c.G^.I) range
+Inc(c.G^.Q) ovf

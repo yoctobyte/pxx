@@ -160,6 +160,9 @@ function VariantToStr(const v: Variant): AnsiString;
   VariantToStr must keep saying None because pylib routes f-strings, join and
   startswith through it. bug-a-a-null-variant-renders-as-none-in-pascal }
 function VariantToStrPas(const v: Variant): AnsiString;
+{ A Double as Pascal writes it, at most sigDigits (1..15) of them: 20, 2.5,
+  0.00001, 1E15. FloatToStr of SysUtils is this with 15. }
+function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
 function VariantTagName(t: Int64): AnsiString;
 { Variant -> SCALAR unboxing, the counterpart of IR_VAR_STORE/IR_VAR_BOX.
   Without these a variant reaching a scalar context (assignment, return,
@@ -1372,13 +1375,118 @@ begin
 end;
 
 
+function PXXFloatText(value: Double; sigDigits: Integer): AnsiString;
+var
+  neg: Boolean;
+  e10, p, i, k, sig: Integer;
+  m, scaleLo, scaleHi: Double;
+  p10: array[0..8] of Double;
+  digits: Int64;
+  ds, s: AnsiString;
+begin
+  sig := sigDigits;
+  if sig < 1 then sig := 1;
+  if value <> value then begin Result := 'NaN'; Exit; end;
+  { Infinity first: the normalise loop below would not terminate on it. }
+  if value > 1.7976931348623157e308 then begin Result := 'Inf'; Exit; end;
+  if value < -1.7976931348623157e308 then begin Result := '-Inf'; Exit; end;
+  if value = 0.0 then begin Result := '0'; Exit; end;
+  neg := value < 0.0;
+  if neg then value := -value;
+
+  { Normalise into [1,10) and record the decimal exponent. Scaling one decade
+    at a time would round up to 300 times on a denormal and lose the last
+    digits outright (1e-300 came out as 9.99999999999999E-301); stepping by
+    powers of two decades costs at most nine roundings for any finite double. }
+  p10[0] := 1.0e1;   p10[1] := 1.0e2;   p10[2] := 1.0e4;   p10[3] := 1.0e8;
+  p10[4] := 1.0e16;  p10[5] := 1.0e32;  p10[6] := 1.0e64;  p10[7] := 1.0e128;
+  p10[8] := 1.0e256;
+  m := value;
+  e10 := 0;
+  if m >= 10.0 then
+  begin
+    k := 256;
+    for i := 8 downto 0 do
+    begin
+      if m >= p10[i] then begin m := m / p10[i]; e10 := e10 + k; end;
+      k := k div 2;
+    end;
+  end
+  else if m < 1.0 then
+  begin
+    { multiply up. `m * p10[i] < 10` keeps the mantissa from overshooting the
+      window; the residual decade is settled by the loops below. }
+    k := 256;
+    for i := 8 downto 0 do
+    begin
+      if m * p10[i] < 10.0 then begin m := m * p10[i]; e10 := e10 - k; end;
+      k := k div 2;
+    end;
+  end;
+  { A scaled value can land a hair outside [1,10) — settle it exactly. }
+  while m >= 10.0 do begin m := m / 10.0; e10 := e10 + 1; end;
+  while m < 1.0 do begin m := m * 10.0; e10 := e10 - 1; end;
+
+  { `sig` significant digits as an integer. Rounding can carry into the next
+    power of ten (9.9999999999999999 -> 10), which is a shift, not a digit. }
+  scaleLo := 1.0;
+  for i := 2 to sig do scaleLo := scaleLo * 10.0;   { 10^(sig-1) }
+  scaleHi := scaleLo * 10.0;                        { 10^sig     }
+  digits := Round(m * scaleLo);
+  if digits >= Round(scaleHi) then
+  begin
+    digits := digits div 10;
+    e10 := e10 + 1;
+  end;
+  ds := StrInt(digits, 0);
+  { trailing zeros carry no information in either form }
+  i := Length(ds);
+  while (i > 1) and (ds[i] = '0') do i := i - 1;
+  ds := Copy(ds, 1, i);
+
+  { `p` is where the decimal point sits: the count of digits before it. }
+  p := e10 + 1;
+
+  if (p > sig) or (p < -4) then
+  begin
+    { exponential. FPC writes `1E20` / `1.23E-7` — a sign only when negative,
+      and no zero padding of the exponent. }
+    if Length(ds) > 1 then s := Copy(ds, 1, 1) + '.' + Copy(ds, 2, Length(ds) - 1)
+    else s := ds;
+    if p - 1 >= 0 then s := s + 'E' + StrInt(p - 1, 0)
+    else s := s + 'E-' + StrInt(1 - p, 0);
+  end
+  else if p <= 0 then
+  begin
+    { 0.000123456 — the leading zeros are part of the fixed form }
+    s := '0.';
+    for i := 1 to -p do s := s + '0';
+    s := s + ds;
+  end
+  else if p >= Length(ds) then
+  begin
+    { the significant digits ran out before the decimal point: pad with zeros
+      and emit no fraction at all (100.0 -> `100`, not `100.0`) }
+    s := ds;
+    for i := Length(ds) + 1 to p do s := s + '0';
+  end
+  else
+    s := Copy(ds, 1, p) + '.' + Copy(ds, p + 1, Length(ds) - p);
+
+  if neg then s := '-' + s;
+  Result := s;
+end;
+
 function VariantToStrPas(const v: Variant): AnsiString;
 { See the interface note. Built ON TOP of VariantToStr so the two cannot drift
-  on any tag but the one they are meant to differ on. }
+  on any tag but the two they are meant to differ on: nothing at all, and a
+  Double, which Python writes as 20.0 and 1e+20.
+  bug-p-a-double-in-a-variant-has-pythons-text }
 var p: PVariantRecord;
 begin
   p := @v;
   if p^.VType = 0 then Result := ''
+  else if p^.VType = 3 then Result := PXXFloatText(PDouble(@p^.Payload)^, 15)
   else Result := VariantToStr(v);
 end;
 

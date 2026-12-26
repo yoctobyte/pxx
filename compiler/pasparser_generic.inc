@@ -410,6 +410,8 @@ begin
 end;
 
 function NestedSpecAlias(ts, i, gEnd: Integer): AnsiString; forward;
+function StreamedSpecCanonName: AnsiString; forward;
+var SelfSpecName: AnsiString;   { the specialization whose template is being read }
 
 function NestedSpecGroup(ts, i, count: Integer): Integer;
 var j, k, ti: Integer; nm: AnsiString; scanning: Boolean;
@@ -528,6 +530,9 @@ end;
 { The alias name the group resolves to — the SAME minting DelphiRewriteGenericUses
   uses for a concrete use, so the two paths never disagree about a name. }
 function NestedSpecAlias(ts, i, gEnd: Integer): AnsiString;
+{ The class being built goes by the name it is built under: `TStrNode =
+  specialize TNode<string>` holds a TBox$TStrNode.
+  bug-p-a-generic-class-cannot-hold-a-generic-of-itself }
 var j: Integer; t: TRawToken;
 begin
   Result := GetTokenStrFromRaw(TemplateTokens[ts + i + 1].SOffset, TemplateTokens[ts + i + 1].SLen);
@@ -541,6 +546,7 @@ begin
     end;
     Inc(j);
   end;
+  if (SelfSpecName <> '') and CaseEqual(Result, StreamedSpecCanonName) then Result := SelfSpecName;
 end;
 
 { Is the alias already available as a type? }
@@ -909,6 +915,7 @@ var
   gEnd, hoistHit, gSelf: Integer;
   s, aliasNm: AnsiString;
 begin
+  SelfSpecName := specName;
   { PASS 1 — which type parameters does this template also declare as a name?
     ACCUMULATES into SpecSubShadowed (reset per specialization in SetSpecSubs):
     the class body and each method body arrive as separate calls, and a field
@@ -1367,6 +1374,31 @@ begin
   TokGroupIsTemplateOwnParams := True;
 end;
 
+function TokInSpecArgs(at: Integer): Boolean;
+{ Is Tokens[at] an argument of a `specialize G<...>`? `TBox<TNode<T>>` in the
+  body of TNode<T>: the inner group is part of the outer one's name. }
+var j, depth: Integer;
+begin
+  TokInSpecArgs := False;
+  j := at - 1;
+  depth := 0;
+  while j > 1 do
+  begin
+    if Tokens[j].Kind = tkGt then Inc(depth)
+    else if Tokens[j].Kind = tkLt then
+    begin
+      if depth = 0 then
+      begin
+        TokInSpecArgs := (Tokens[j - 2].Kind = tkIdent) and TokenCaseEqual(j - 2, 'specialize');
+        Exit;
+      end;
+      Dec(depth);
+    end
+    else if (Tokens[j].Kind <> tkComma) and not IsConcreteTypeArgKind(Tokens[j].Kind) then Exit;
+    Dec(j);
+  end;
+end;
+
 function DelphiSelfSpecNeedsKeyword(ti, cur, limit: Integer; const templateName: AnsiString): Boolean;
 { Does Tokens[cur] open a mode-Delphi reference to a DIFFERENT specialization of
   the template being captured, from inside that template's own body?
@@ -1402,7 +1434,7 @@ begin
      TokenCaseEqual(cur - 1, 'specialize') then Exit;
   gEnd := TokSpecGroupEnd(cur + 1);
   if (gEnd < 0) or (gEnd >= limit) then Exit;
-  if TokGroupIsTemplateOwnParams(ti, cur + 1) then Exit;
+  if TokGroupIsTemplateOwnParams(ti, cur + 1) and not TokInSpecArgs(cur) then Exit;
   DelphiSelfSpecNeedsKeyword := True;
 end;
 
@@ -5356,6 +5388,7 @@ end;
 procedure ScanRangeForNestedSpecs(ts, tc: Integer; const specName: AnsiString);
 var i, j, k, na, gEnd: Integer; aliasNm, nsDbg: AnsiString; dup: Boolean;
 begin
+  SelfSpecName := specName;
   i := 0;
   while i < tc do
   begin
@@ -5490,6 +5523,24 @@ begin
   UClsAliasUnitIdx[UClsAliasCount - 1] := UClsUnitIdx[ci];
   UClsAliasOwnerCi[UClsAliasCount - 1] := -1;
   UClsAliasOwnerProc[UClsAliasCount - 1] := UClsOwnerProc[ci];
+end;
+
+function SpecNeedsSelfForward(ti: Integer; const specName: AnsiString): Boolean;
+{ Does a prerequisite of this specialization take the class itself as an
+  argument? Then `X = class;` goes ahead of it. }
+var k, a: Integer;
+begin
+  SpecNeedsSelfForward := False;
+  a := Templates[ti].TokStart;
+  if (TemplateTokens[a].Kind <> tkClass) and
+     not CaseEqual(GetTokenStrFromRaw(TemplateTokens[a].SOffset, TemplateTokens[a].SLen), 'interface') then Exit;
+  if FindUClass(specName) >= 0 then Exit;
+  for k := 0 to NSpecCount - 1 do
+    for a := 0 to NSpecNArg[k] - 1 do
+      if (NSpecArg[k * MAX_TEMPLATE_PARAMS + a].Kind = tkIdent) and
+         CaseEqual(GetTokenStrFromRaw(NSpecArg[k * MAX_TEMPLATE_PARAMS + a].SOffset,
+                                      NSpecArg[k * MAX_TEMPLATE_PARAMS + a].SLen), specName) then
+        SpecNeedsSelfForward := True;
 end;
 
 function ParseSpecialization(const specName: AnsiString): Boolean;
@@ -5776,8 +5827,9 @@ begin
     begin
       dup := True;
       for i := 0 to nc - 1 do
-        if (not CaseEqual(SpecConcreteNames[k * MAX_TEMPLATE_PARAMS + i], cNames[i])) or
-           (SpecConcreteIds[k * MAX_TEMPLATE_PARAMS + i] <> SpecArgIdentity(cNames[i])) then
+        if (SpecConcreteIds[k * MAX_TEMPLATE_PARAMS + i] <> SpecArgIdentity(cNames[i])) or
+           ((SpecConcreteIds[k * MAX_TEMPLATE_PARAMS + i] <= 0) and   { a class is its row, whatever its names }
+            not CaseEqual(SpecConcreteNames[k * MAX_TEMPLATE_PARAMS + i], cNames[i])) then
           dup := False;
       if dup then eqSi := k;
     end;
@@ -5894,6 +5946,13 @@ begin
     for k := 0 to QNeedCount - 1 do
       EmitQualAliasDecl(QNeedName[k], QNeedPath[k]);
     QNeedCount := 0;
+    if SpecNeedsSelfForward(ti, specName) then
+    begin
+      QualPush(tkIdent, specName, Tokens[TokPos - 1].Line);
+      QualPush(tkEq, '', Tokens[TokPos - 1].Line);
+      PrereqPushRaw(TemplateTokens[Templates[ti].TokStart]);
+      QualPush(tkSemicolon, '', Tokens[TokPos - 1].Line);
+    end;
     for k := 0 to NSpecCount - 1 do
     begin
       DbgMintTrace('deferred', NSpecName[k], NSpecTmpl[k], k * MAX_TEMPLATE_PARAMS, NSpecNArg[k]);
