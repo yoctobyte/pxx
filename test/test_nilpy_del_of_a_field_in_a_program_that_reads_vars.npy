@@ -1,0 +1,11 @@
+# del p.x of a field set in __init__, with vars(p)
+class P:
+    def __init__(self): self.x = 1; self.y = 2
+    def __repr__(self): return "P" + str(self.__dict__)
+p = P(); q = P()
+del p.x; print(p, q, hasattr(p, "x"), hasattr(q, "x"), vars(p), len(vars(q)))
+try: print(p.x)
+except AttributeError as e: print(e)
+p.x = 3; print(sorted(vars(p).items()), p.x)
+del q.y; q.z = 9; print(q); del q.z; print(q)
+

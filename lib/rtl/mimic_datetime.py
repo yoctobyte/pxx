@@ -279,11 +279,11 @@ class timedelta:
     def __floordiv__(self, other):
         if isinstance(other, timedelta):
             if other._total() == 0:
-                raise ZeroDivisionError("integer division or modulo by zero")
+                raise ZeroDivisionError("division by zero")
             return self._total() // other._total()
         if isinstance(other, int):
             if other == 0:
-                raise ZeroDivisionError("integer division or modulo by zero")
+                raise ZeroDivisionError("division by zero")
             return timedelta(0, 0, self._total() // other)
         if _plain(other):
             raise _no_operator('//', self, other)

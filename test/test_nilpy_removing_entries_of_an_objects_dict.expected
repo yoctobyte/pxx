@@ -1,0 +1,5 @@
+{'b': 2, 'c': 3, 'd': 4} False
+2 None {'c': 3, 'd': 4}
+('d', 4) {'c': 3}
+{} False
+KeyError 'q'

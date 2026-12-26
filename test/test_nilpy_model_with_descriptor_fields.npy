@@ -1,0 +1,28 @@
+# fields of a model: __set_name__, __get__, __set__, del of the __dict__ entry
+class Field:
+    def __init__(self, typ, default=None, required=False): self.typ, self.default, self.required = typ, default, required
+    def __set_name__(self, owner, name):
+        self.name = name; owner._fields = {**getattr(owner, "_fields", {}), name: self}
+    def __get__(self, obj, cls=None):
+        if obj is None: return self
+        return obj.__dict__.get(self.name, self.default)
+    def __set__(self, obj, v):
+        if v is not None and not isinstance(v, self.typ): raise TypeError(f"{type(obj).__name__}.{self.name}: expected {self.typ.__name__}, got {type(v).__name__}")
+        obj.__dict__[self.name] = v
+class Model:
+    def __init__(self, **kw):
+        for n, f in self._fields.items():
+            if n in kw: setattr(self, n, kw.pop(n))
+            elif f.required: raise ValueError(f"missing {n}")
+        if kw: raise TypeError(f"unknown {sorted(kw)}")
+    def __repr__(self): return f"<{type(self).__name__} " + " ".join(f"{n}={getattr(self, n)!r}" for n in self._fields) + ">"
+class User(Model):
+    id = Field(int, required=True); name = Field(str, "anon")
+class Admin(User):
+    level = Field((int), 1)
+u = User(id=1); print(u, Admin(id=2, name="r", level=3), User.name.default, sorted(Admin._fields))
+for kw in ({}, {"id": "x"}, {"id": 1, "zz": 2, "a": 1}):
+    try: User(**kw)
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+u.name = "bob"; print(u.name, vars(u)); del u.__dict__["name"]; print(u.name)
+

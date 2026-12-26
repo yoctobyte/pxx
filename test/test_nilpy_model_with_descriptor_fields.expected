@@ -1,0 +1,6 @@
+<User id=1 name='anon'> <Admin id=2 name='r' level=3> anon ['id', 'level', 'name']
+ValueError missing id
+TypeError User.id: expected int, got str
+TypeError unknown ['a', 'zz']
+bob {'id': 1, 'name': 'bob'}
+anon

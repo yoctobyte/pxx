@@ -446,6 +446,11 @@ var
           if PyHaDel(PyHaStart(i), at) and (at = i) then
           begin
             Result := asDict and not PyHaIsSelf(i, c, always);
+            { a field of a class: del has no way to take that out }
+            if Result then
+              for j := 0 to PyAttrStoreCount - 1 do
+                if PyOwnSame(PyAttrStoreTok[j], k) then
+                  if PyHaIsSelf(PyAttrStoreTok[j], c, always) then Result := False;
             y := 0;
             if (Tokens[i - 2].Kind = tkIdent) and (Tokens[i - 3].Kind <> tkDot) then
               while not Result and PyPyRangeAt(y, l2, h2) do

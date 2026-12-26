@@ -1,0 +1,5 @@
+# what a division by zero says
+for f in (lambda: 7//0, lambda: 7%0, lambda: divmod(7,0), lambda: 7.0//0, lambda: 7.0%0, lambda: divmod(7.0,0), lambda: 1/0, lambda: pow(3,-1,0), lambda: 0**-1, lambda: 10**30//0, lambda: 0.0**-1):
+    try: f()
+    except Exception as e: print(type(e).__name__, e)
+

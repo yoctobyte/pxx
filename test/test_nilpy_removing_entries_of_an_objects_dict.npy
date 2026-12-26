@@ -1,0 +1,9 @@
+# del, pop, popitem and clear on o.__dict__
+class O: pass
+def mk(**k): o = O(); o.__dict__.update(k); return o
+o = mk(a=1, b=2, c=3, d=4)
+del o.__dict__["a"]; print(vars(o), hasattr(o, "a")); print(o.__dict__.pop("b"), vars(o).pop("zz", None), o.__dict__)
+print(vars(o).popitem(), vars(o)); o.__dict__.clear(); print(vars(o), hasattr(o, "c"))
+try: del o.__dict__["q"]
+except KeyError as e: print("KeyError", e)
+

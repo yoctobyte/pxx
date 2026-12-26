@@ -1,0 +1,5 @@
+P{'y': 2} P{'x': 1, 'y': 2} False True {'y': 2} 2
+'P' object has no attribute 'x'
+[('x', 3), ('y', 2)] 3
+P{'x': 1, 'z': 9}
+P{'x': 1}

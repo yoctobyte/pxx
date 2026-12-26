@@ -14730,9 +14730,10 @@ begin
 end;
 {$IMPLICITEXCEPTIONS ON}
 
-procedure PyVarsNoRemove;
+procedure PyVarsDrop(const o, k: Variant);
+{ `del o.__dict__[k]`: off the object as well }
 begin
-  raise TypeError.Create('Nil Python: removing an entry of an object''s __dict__ is not supported; use `del o.name`');
+  pydynattr_del_raw(o, pystr_of(k));
 end;
 
 procedure PyDictDrop(d: TPyDict; i: Integer);
@@ -14794,14 +14795,17 @@ begin
   Result := pynone;   { Python's in-place mutators return None }
   i := indexof(k);
   if i < 0 then PyKeyError(k);
-  if FIsVars then PyVarsNoRemove;
+  if FIsVars then PyVarsDrop(FDefFactory, k);
   PyDictDrop(Self, i);
 end;
 
 procedure TPyDict.clear;
 var k: Integer;
 begin
-  if FIsVars then PyVarsNoRemove;
+  if FIsVars then
+    for k := 0 to Self.FTop - 1 do
+      if PPyVarRec(NativeInt(FKeys) + k * 16)^.VType <> PYDICT_HOLE then
+        PyVarsDrop(FDefFactory, PVariant(NativeInt(FKeys) + k * 16)^);
   { drop every entry; the storage arrays stay for reuse, which is what Python's
     dict.clear() does too. Release each key and value first, the finalizer's
     own loop: the finalizer visits only entries below FLen, so zeroing FLen
@@ -14861,7 +14865,7 @@ begin
   Result.FKind := PYSEQ_TUPLE;            { popitem() yields a (key, value) TUPLE }
   Result.append(PVariant(NativeInt(FKeys) + (FTop - 1) * 16)^);     { LIFO, matching CPython 3.7+ }
   Result.append(PVariant(NativeInt(FVals) + (FTop - 1) * 16)^);
-  if FIsVars then PyVarsNoRemove;
+  if FIsVars then PyVarsDrop(FDefFactory, PVariant(NativeInt(FKeys) + (FTop - 1) * 16)^);
   PyDictDrop(Self, FTop - 1);
 end;
 
@@ -14880,7 +14884,7 @@ begin
   Result.FKind := PYSEQ_TUPLE;
   Result.append(PVariant(NativeInt(FKeys) + i * 16)^);
   Result.append(PVariant(NativeInt(FVals) + i * 16)^);
-  if FIsVars then PyVarsNoRemove;
+  if FIsVars then PyVarsDrop(FDefFactory, PVariant(NativeInt(FKeys) + i * 16)^);
   PyDictDrop(Self, i);
 end;
 
@@ -15434,7 +15438,7 @@ end;
 
 procedure PyRaisePowZeroNeg;
 begin
-  raise ZeroDivisionError.Create('0.0 cannot be raised to a negative power');
+  raise ZeroDivisionError.Create('zero to a negative power');
 end;
 
 { math.modf(x) -> (fractional, integral), BOTH floats and both carrying x's
@@ -19233,7 +19237,7 @@ begin
   end;
   {$endif}
   if (fbase = 0.0) and (fexp < 0.0) then
-    raise ZeroDivisionError.Create('0.0 cannot be raised to a negative power');
+    raise ZeroDivisionError.Create('zero to a negative power');
   { ZERO to a POSITIVE power is 0.0 — CPython's answer, and it has to be
     settled HERE because the fractional-exponent path below goes through
     PyMathLn, whose normalising loop never terminates for a non-positive
@@ -19387,7 +19391,7 @@ begin
       0. Op 11 is FLOOR div, not the truncating 4 — see PXXPromoVarArithTry
       (bug-nilpy-floordiv-mod-compare-and-float-narrow-a-variant-held-bignum). }
     {$ifndef PXX_PLATFORM_ESP}
-    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('integer division or modulo by zero');
+    if (pb^.VType in [1, 2, 4]) and (pb^.Payload = 0) then raise ZeroDivisionError.Create('division by zero');
     {$endif}
     if PXXPromoVarArithTry(@Result, @a, @b, 11) <> 0 then Exit;
     r^.VType := 2;
@@ -28609,7 +28613,7 @@ begin
     Exit;
   end;
   if (b = 0.0) and (e < 0.0) then
-    raise ZeroDivisionError.Create('0.0 cannot be raised to a negative power');
+    raise ZeroDivisionError.Create('zero to a negative power');
   { A ZERO BASE NEVER REACHES THE LOGARITHM. pypow_v has had these two rows
     since it was written (`fbase = 0.0` with a positive exponent answers 0.0,
     and Frac(0)=0 sends a zero exponent down its integer branch to 1.0); this
