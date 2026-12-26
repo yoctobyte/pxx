@@ -25,3 +25,24 @@ look at the repeating frames; or linered on a copy of the unit with
 `--want` on the crash (rc -11) under `timeout 120`.
 
 Found by claude-cxx, 2026-12-26.
+
+## Diagnosed (claude-cxx, 2026-12-26)
+
+Debug FPC build under gdb: CxtInstantiateClass0 (one template, decl 32,
+the SAME targs list every time) -> CxtCompleteArgs -> CxtFoldArg (a value
+default) -> CxeEval -> CxeIsFloatNode -> CxeTypeOf -> CxeTemplateName ->
+CxtMemberDecl -> CxtBaseClassOf -> CxtClassOf -> CxtInstantiateClass of
+the same template-id, again. Fix on branch claude/cmplguard (d62db0380d):
+a stack of template-ids whose arguments are being completed stops the
+second visit.
+
+After it, the unit stops at a diagnosable error: "template instantiation
+depth exceeds the maximum of 600, substituting
+llvm::detail::ConstantLog2<...>" (WholeProgramDevirt.cpp:2614 reported).
+Debug prints: ConstantLog2<8>, <4>, <2>, then <1> asked again and again
+(each a memo hit; the explicit specialization ConstantLog2<1> follows
+the primary in PointerLikeTypeTraits.h). A hand model with
+PointerLikeTypeTraits<T *> and alignof passes. Not yet found who asks
+<1> again; check whether f13c40f95e's adopted-specialization entries
+(CtDPattern of the adopted instance still the primary) make
+CxtResolveInstanceBases0 or the depth counter re-enter.
