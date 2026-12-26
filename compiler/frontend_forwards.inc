@@ -161,6 +161,7 @@ function ASTIsPoisoned(node: Integer): Boolean; forward;  { value came from a na
 function ParseMetaclassMemberTail(node, mcCi: Integer; var outTk: TTypeKind;
                                   var outRec: Integer; var finished: Boolean): Integer; forward;  { the ONE member-on-a-class-reference parser -- see its body }
 function PyParseClassRecordSelectors(node, recId: Integer; var outTk: TTypeKind): Integer; forward;  { NilPy twin (pyparser.inc) }
+function PyOwnImportMissing(const path: AnsiString; const src: AnsiString): Boolean; forward;
 { PyParseRelImportNames (pyparser.inc) factors the `from . import a, b` name
   loop that used to be duplicated in PyParseOneImport and PyParseImportRun. It
   sits far above PyParseImportUnit's body, which FPC has therefore not seen;

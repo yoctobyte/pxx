@@ -5170,6 +5170,26 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  { collections.deque through a value }
+  if (nargs <= 2) and (cls^.NamePtr^ = 'TPyDeque') then
+  begin
+    if kwd <> nil then
+    begin
+      if kwd.indexof('maxlen') >= 0 then
+      begin
+        av[1] := kwd.fetch('maxlen');
+        if nargs = 0 then begin ea := TPyList.Create; PyObjAsVar(ea, av[0]); PXXObjRelease(Pointer(ea)); end;
+        nargs := 2;
+      end;
+      PXXObjRelease(Pointer(kwd));
+    end;
+    if nargs = 0 then inst := Pointer(TPyDeque.Create)
+    else if nargs = 1 then inst := Pointer(deque(av[0], pynone))
+    else inst := Pointer(deque(av[0], av[1]));
+    PyObjAsVar(TObject(inst), res);
+    PXXObjRelease(inst);
+    Exit;
+  end;
   { an enumeration: Color(1) finds the member }
   if (nargs = 1) and (kwd = nil) and (PyFindMethCI(cls, '_enum_call_') <> nil) then
   begin
@@ -5378,6 +5398,21 @@ begin
   res := pynone;
   cls := PClassRTTI(Pointer(NativeInt(PPyRec(@cb)^.Payload)));
   if cls = nil then Exit;
+  if (cls^.NamePtr^ = 'TPyDeque') and (kwNames <> nil) and (kwNames.count > 0) then
+  begin
+    if nPos < 2 then av[1] := pynone;
+    for i := 0 to kwNames.count - 1 do
+    begin
+      kn := AnsiString(kwNames.at(i));
+      if (kn = 'maxlen') and (nPos < 2) then av[1] := kwVals.at(i)
+      else if (kn = 'iterable') and (nPos < 1) then av[0] := kwVals.at(i)
+      else raise TypeError.Create('deque() got an unexpected keyword argument ''' + kn + '''');
+      if kn = 'iterable' then nPos := 1;
+    end;
+    if nPos = 0 then av[0] := AnsiString('');
+    PyClassRefNewV(cb, 2, av, nil, res);
+    Exit;
+  end;
   mi := PyFindMethCI(cls, '_pxx_make');
   if mi <> nil then
   begin
@@ -8437,10 +8472,12 @@ begin
     end;
     Exit;
   end;
-  if (code = PYBT_DICT) and (nk > 0) and (n <= 1) then
+  if ((code = PYBT_DICT) or pybtype_isdict(code)) and (nk > 0) and (n <= 1) or
+     (code = PYBT_DEFDICT) and (n <= 2) then
   begin
-    if n = 1 then pybtype_call1(cb, a0, res) else pybtype_call0(cb, res);
+    if n >= 1 then pybtype_call1(cb, a0, res) else pybtype_call0(cb, res);
     d := TPyDict(pyvarobj(res));
+    if n = 2 then d.update(a1);
     for i := 0 to nk - 1 do d.store(kwNames.at(i), kwVals.at(i));
     Exit;
   end;

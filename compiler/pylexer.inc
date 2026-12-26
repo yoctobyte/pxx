@@ -2580,7 +2580,8 @@ begin
       else if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
       else if (Tokens[j].Kind = tkIdent) and
               ((isLam and (br = 0) and ((j = k + 1) or (Tokens[j - 1].Kind = tkComma))) or
-               ((not isLam) and (br = 1) and (Tokens[j - 1].Kind in [tkLParen, tkComma]))) then
+               ((not isLam) and (br = 1) and (Tokens[j - 1].Kind in [tkLParen, tkComma]) and
+                (Tokens[j + 1].Kind in [tkColon, tkComma, tkAssign, tkRParen]))) then
       begin
         nm := PyLexTokText(j);
         used := False;

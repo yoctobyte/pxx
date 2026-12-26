@@ -1,0 +1,15 @@
+od dq c dd
+OrderedDict({'a': 1})
+<class 'collections.deque'> True True
+{<class 'collections.deque'>: 1}
+True True
+deque([2], maxlen=1) True
+OrderedDict({'a': 1}) Counter({'a': 2, 'b': 1}) deque([2, 3], maxlen=2) deque([], maxlen=1)
+[1] True True
+<class 'collections.OrderedDict'> <class 'collections.Counter'> False True OrderedDict
+True True True deque([1]) deque(['b'], maxlen=1) deque([1], maxlen=3)
+deque() got an unexpected keyword argument 'size'
+True True True Counter() Counter({'a': 2}) OrderedDict() 0 1
+['deque', 'Counter', 'OrderedDict', 'defaultdict']
+[Counter({'a': 2}), Counter({'b': 1})] [deque(['a', 'a']), deque(['b'])] Counter({'a': 2}) OrderedDict({'b': 1}) 3
+OrderedDict() Counter() deque([2]) True

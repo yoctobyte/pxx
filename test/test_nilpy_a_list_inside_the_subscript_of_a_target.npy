@@ -1,0 +1,36 @@
+# A list inside the subscript of an assignment target stays a list.
+class R:
+    def __setitem__(self, k, v): print("set", k, v)
+    def __getitem__(self, k): return k
+    def __delitem__(self, k): print("del", k)
+    def __call__(self, *a): return self
+r = R()
+r[(1, [2])] = 1
+r[1, [2]] = 1
+r[[2]] = 1
+r[(1, [2, 3])] = 1
+r[([1], 2)] = [3]
+r[(1, (2, [3]))] = 1
+r[(1, {"a": [1]})] = 1
+print(r[(1, [2])], r[1, [2]], r[([1],)])
+del r[(1, [2])]
+r[f"{[1]}", [2]] = 1
+r[(1, [x for x in [1, 2]])] = 1
+r[(1, [])] = 2
+r[1:2, [3]] = 1
+r(1, [2])[(3, [4])] = 5
+[a, r[1, [2]]] = [7, 8]
+(a, [b, c]), r[([1],)] = (1, [2, 3]), 4
+print(a, b, c)
+for [a, b] in [[1, 2]]: print(a, b)
+for r[0, [1]] in [5, 6]: pass
+[a] = [3]; [a, *b] = 1, 2, 3
+print(a, b)
+r[1, [2]] = a, *b = 9, 8
+e = {}
+try:
+    e[(1, [2])] = 1
+    print("stored")
+except TypeError as x: print(x)
+print({}.pop([1], 2))
+

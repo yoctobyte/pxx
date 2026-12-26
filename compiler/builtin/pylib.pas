@@ -130,6 +130,10 @@ const
   PYBT_MEMVIEW   = 18;
   PYBT_BUILTINFN = 19;     { len, [].append }
   PYBT_LAST      = 19;
+  { collections': dicts that know their kind }
+  PYBT_ORDERED   = 20;
+  PYBT_COUNTER   = 21;
+  PYBT_DEFDICT   = 22;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
   PYBT_ELLIPSIS  = 98;
@@ -2616,7 +2620,7 @@ function pyiter_next_or(it: TPyIter; const dflt: Variant): Variant;
   and a tuple-unpack target do with one. Leaves the cursor exhausted, which is
   the CPython-visible half of single consumption. }
 { zip(.., strict=E): FStep = 1 marks the cursor }
-function pyzip_strict(it: TPyIter; const strict: Variant): TPyIter;
+function pyzip_strict(it: TPyIter; const strict: Variant): Variant;
 { super().__repr__() and the others where no class above defines them }
 function pysuper_repr(const o: Variant): AnsiString;
 function pysuper_str(const o: Variant): AnsiString;
@@ -3108,6 +3112,7 @@ function pybtype_memoryview(code: Int64): Variant;
 var PyViewNew: function(const v: Variant): Variant;
 function pybtype_is(const v: Variant): Boolean;
 function pybtype_code(const v: Variant): Int64;
+function pybtype_isdict(code: Int64): Boolean;   { OrderedDict, Counter, defaultdict }
 { `str`, `int`, ... — the Python spelling, which is both what repr shows and
   what type(x).__name__ answers, so there is one table. }
 function pybtype_name(code: Int64): AnsiString;
@@ -4314,6 +4319,8 @@ function pylibpatch_has(const nm: Variant): Boolean;
 function pylibpatch_get(const nm: Variant): Variant;
 
 implementation
+
+function PyIsOtherCodec(const enc: AnsiString): Boolean; forward;
 
 var PyValObjs: Boolean = False;    { the program has a class over str, int or float }
 
@@ -7705,6 +7712,7 @@ begin
   l.FKind := PYSEQ_TUPLE;
   if name = '__mro__' then l.append(c);
   if code = PYBT_BOOL then l.append(pybtype_make(PYBT_INT));
+  if pybtype_isdict(code) then l.append(pybtype_make(PYBT_DICT));
   if (code <> PYBT_OBJECT) and ((code <> PYBT_BOOL) or (name = '__mro__')) then l.append(pybtype_make(PYBT_OBJECT));
   if name <> '__base__' then Result := l
   else if l.count = 0 then Result := pynone
@@ -9126,6 +9134,7 @@ var cls: PClassRTTI;
 begin
   cls := PClassRTTI(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
   if cls = nil then Result := 'type' else Result := PyClsNameOf(cls);
+  if Result = 'TPyDeque' then Result := 'deque';
 end;
 
 function PyClsAttrRefSet(const v: Variant; const name: AnsiString;
@@ -10041,6 +10050,7 @@ begin
     if (name = '__qualname__') and (pyvarobj(v) <> nil) then
     begin
       Result := PClassRTTI(pyvarobj(v))^.NamePtr^;
+      if Result = 'TPyDeque' then Result := 'deque';
       Exit;
     end;
     if name = '__module__' then begin Result := PyClsModule(pyvarobj(v)); Exit; end;
@@ -11229,7 +11239,7 @@ begin
       PYBT_BYTES: PyDirWords(d, SF_TEXT + SF_BYTES);
       PYBT_BYTEARRAY: PyDirWords(d, SF_TEXT + SF_BARR);
       PYBT_LIST: PyDirWords(d, SF_LIST);
-      PYBT_DICT: PyDirWords(d, SF_DICT);
+      PYBT_DICT, PYBT_ORDERED, PYBT_COUNTER, PYBT_DEFDICT: PyDirWords(d, SF_DICT);
       PYBT_SET: PyDirWords(d, SF_FSET + SF_SET);
       PYBT_FROZENSET: PyDirWords(d, SF_FSET);
       PYBT_TUPLE: PyDirWords(d, SF_TUP);
@@ -15573,7 +15583,7 @@ begin
   {$ifdef PXX_THREADSAFE}
   if PyThreadsOn then if PyDictEnter(Self) then begin try Result := Self.pop(k, d); finally PyDictLeave(Self); end; Exit; end;
   {$endif}
-  i := indexof(k);
+  if FLen = 0 then i := -1 else i := indexof(k);     { an empty dict asks for no hash }
   if i < 0 then
   begin
     dst := PPyVarRec(@Result);
@@ -23691,6 +23701,12 @@ begin
 {$endif}
 end;
 
+{ not one of ours: codecs.py has punycode, idna and what codecs.register added }
+function PyIsOtherCodec(const enc: AnsiString): Boolean;
+begin
+  Result := (PyEncCode(enc) = PYENC_UNKNOWN) and not PyIsUtf8Sig(enc) and (PyEscCodec(enc) = 0);
+end;
+
 procedure PyEncRequire(const enc: AnsiString; code: Integer);
 begin
   if code = PYENC_UNKNOWN then
@@ -26851,6 +26867,7 @@ end;
 function pyimport_missing(const name: AnsiString): Variant;
 begin
   pyimport_missing := pynone;
+  if Copy(name, 1, 1) = '.' then raise AttributeError.Create(Copy(name, 2, Length(name)));
   raise ModuleNotFoundError.Create('No module named ''' + name + '''');
 end;
 
@@ -28389,10 +28406,10 @@ begin
   Result := not ((pyvartag(o) = pyvartag(x)) and (pyvarobj(o) = pyvarobj(x)));
 end;
 
-function pyzip_strict(it: TPyIter; const strict: Variant): TPyIter;
+function pyzip_strict(it: TPyIter; const strict: Variant): Variant;
 begin
   if pyvar_to_bool(strict) then it.FStep := 1;
-  Result := it;
+  Result := TObject(it);
 end;
 
 function pyiter_has_slow(it: TPyIter): Boolean;
@@ -39816,16 +39833,27 @@ begin
     PYBT_OBJECT:    Result := 'object';
     PYBT_COMPLEX:   Result := 'complex';
     PYBT_MEMVIEW:   Result := 'memoryview';
+    PYBT_ORDERED:   Result := 'OrderedDict';
+    PYBT_COUNTER:   Result := 'Counter';
+    PYBT_DEFDICT:   Result := 'defaultdict';
   else
     Result := '?';
   end;
+end;
+
+function pybtype_isdict(code: Int64): Boolean;
+{ a dict of collections }
+begin
+  Result := (code >= PYBT_ORDERED) and (code <= PYBT_DEFDICT);
 end;
 
 function pybtype_repr(const v: Variant): AnsiString;
 begin
   if pyvar_notimpl(v) then begin Result := 'NotImplemented'; Exit; end;
   if (PPyVarRec(@v)^.VType = 13) and (PPyVarRec(@v)^.Payload = PYBT_ELLIPSIS) then begin Result := 'Ellipsis'; Exit; end;
-  Result := '<class ' + Chr(39) + pybtype_name(pybtype_code(v)) + Chr(39) + '>';
+  Result := pybtype_name(pybtype_code(v)) + Chr(39) + '>';
+  if pybtype_isdict(pybtype_code(v)) then Result := 'collections.' + Result;
+  Result := '<class ' + Chr(39) + Result;
 end;
 
 function pybtype_of_value(const x: Variant): Int64;
@@ -39853,7 +39881,15 @@ begin
              PYSEQ_LIST: begin Result := PYBT_LIST; Exit; end;
              PYSEQ_TUPLE: begin Result := PYBT_TUPLE; Exit; end;
              PYSEQ_SET: begin Result := PYBT_SET; Exit; end;
-           end;
+           end
+         else if (o <> nil) and (PPointer(PtrUInt(PPointer(o)^) - 8)^ = Pointer(TPyDict)) then
+         begin
+           if TPyDict(o).FCounterMode then Result := PYBT_COUNTER
+           else if TPyDict(o).FHasFactory then Result := PYBT_DEFDICT
+           else if TPyDict(o).FOrdered then Result := PYBT_ORDERED
+           else Result := PYBT_DICT;
+           Exit;
+         end;
        end;
   end;
   Result := 0;
@@ -39906,6 +39942,13 @@ begin
       begin
         dc := TPyDict.Create;
         dc.update(a0);
+        PyObjAsVar(dc, tmp); PXXObjRelease(Pointer(dc)); res := tmp;
+      end;
+    PYBT_ORDERED, PYBT_COUNTER, PYBT_DEFDICT:
+      begin
+        if code = PYBT_ORDERED then dc := pyordereddict_new(a0)
+        else if code = PYBT_COUNTER then dc := pycounter_new(a0)
+        else dc := pydefaultdict_new(a0);
         PyObjAsVar(dc, tmp); PXXObjRelease(Pointer(dc)); res := tmp;
       end;
     PYBT_SET:
@@ -40017,9 +40060,14 @@ begin
       once the box holds one -- without that every `f = list; f()` leaked the
       list, measured 2026-10-03 as 1.8 blocks per call through a
       defaultdict(list) under -dPXX_ALLOC_CENSUS. }
-    PYBT_DICT:
+    PYBT_DICT, PYBT_ORDERED, PYBT_COUNTER, PYBT_DEFDICT:
       begin
-        d := TPyDict.Create;
+        case pybtype_code(t) of
+          PYBT_ORDERED: d := pyordereddict_new();
+          PYBT_COUNTER: d := pycounter_new();
+          PYBT_DEFDICT: d := pydefaultdict_new();
+        else d := TPyDict.Create;
+        end;
         PyObjAsVar(d, tmp);
         PXXObjRelease(Pointer(d));
         res := tmp;
@@ -40246,6 +40294,8 @@ begin
     if (not Result) and (pybtype_code(t) = PYBT_INT) and
        (pybtype_of_value(x) = PYBT_BOOL) then
       Result := True;
+    if (not Result) and (pybtype_code(t) = PYBT_DICT) then
+      Result := pybtype_isdict(pybtype_of_value(x));
     { a class over str, int or float }
     if (not Result) and (pyvartag(x) = 7) then
       case pybtype_code(t) of
@@ -40309,7 +40359,8 @@ begin
     if pybtype_code(t) = PYBT_OBJECT then Result := True
     else if ct = 13 then
       Result := (pybtype_code(c) = pybtype_code(t)) or
-                ((pybtype_code(c) = PYBT_BOOL) and (pybtype_code(t) = PYBT_INT))
+                ((pybtype_code(c) = PYBT_BOOL) and (pybtype_code(t) = PYBT_INT)) or
+                (pybtype_isdict(pybtype_code(c)) and (pybtype_code(t) = PYBT_DICT))
     else
     begin
       { `class Bag(dict)` }
@@ -41017,10 +41068,11 @@ begin
   if cls = nil then Exit;
   mi := PyFindDunder(cls, dunder);
   if mi = nil then Exit;
-  if mi^.Arity <> 3 then Exit;
+  if mi^.Arity < 3 then Exit;
   if mi^.ParamKinds = nil then Exit;
   pk := PInt64(mi^.ParamKinds);
-  if (pk[1] <> 22) or (pk[2] <> 22) then
+  { or with more parameters, that have defaults }
+  if (pk[1] <> 22) or (pk[2] <> 22) or (mi^.Arity > 3) then
   begin
     { `def __setitem__(self, i: int, v: str)`: the reflected call puts each
       value in the slot its annotation asks for }

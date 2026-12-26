@@ -380,7 +380,7 @@ var
     x := 0;
     while PyPyRangeAt(x, lo, hi) do
     begin
-      for i := lo to hi - 2 do
+      for i := lo + 1 to hi - 2 do
         if (Tokens[i].Kind = tkIdent) and PyOwnSame(i, k) then
         begin
           if Tokens[i - 1].Kind <> tkDot then Continue;   { `A(n=3)` }
@@ -440,7 +440,7 @@ var
     x := 0;
     while PyPyRangeAt(x, lo, hi) do
     begin
-      for i := lo to hi - 2 do
+      for i := lo + 1 to hi - 2 do
         if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and PyOwnSame(i, k) and
            (Tokens[i + 1].Kind in [tkNewline, tkSemicolon]) then
           if PyHaDel(PyHaStart(i), at) and (at = i) then

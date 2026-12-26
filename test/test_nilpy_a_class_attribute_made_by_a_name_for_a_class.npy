@@ -1,0 +1,8 @@
+# A class attribute made by calling an imported name for a class does not overlap the next attribute.
+from clsalias.jx import P, R
+x = P(1.5)
+print(x.get(), x.up(), P.a, P.m["k"])
+y = R("s")
+print(y.get(), y.up(), y.more, R.a, x.a)
+x.a = 3
+print(x.a, P.a, y.a, P(0).a)

@@ -3403,7 +3403,7 @@ test-nilpy: $(COMPILER)
 	@out=$$(./$(COMPILER) $(TESTTMP)/nilpy_deadctl_hitfn.npy $(TESTTMP)/test_nilpy_deadhitfn26 2>&1); \
 	 rc=$$?; \
 	 test "$$rc" = "0" \
-	   && printf '%s\n' "$$out" | grep -q 'warning: import: no module named also_no_such_module_9f2a -- this function raises ModuleNotFoundError' \
+	   && printf '%s\n' "$$out" | grep -q 'warning: import: no module named also_no_such_module_9f2a -- this code raises ModuleNotFoundError' \
 	  || { echo "test_nilpy_dead_path_control_guard_resolves_in_a_function: FAIL - compile rc=$$rc (want 0 and the missing-module warning)"; printf '%s\n' "$$out"; exit 1; }
 	@run=$$($(TESTTMP)/test_nilpy_deadhitfn26 2>&1); \
 	 rc=$$?; \
@@ -5881,7 +5881,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) test/test_nilpy_overload_decorator.npy $(TESTTMP)/test_nilpy_overload26
 	tools/expect_same.sh test_nilpy_overload26 "$$($(TESTTMP)/test_nilpy_overload26)" "$$(printf '1 a 4 3\n5 q 2 7')"
 	./$(COMPILER) test/test_nilpy_unhashable_eq_without_hash.npy $(TESTTMP)/test_nilpy_unhashable26
-	tools/expect_same.sh test_nilpy_unhashable26 "$$($(TESTTMP)/test_nilpy_unhashable26)" "$$(printf 'handle: 2 from a from b\nwith hash: 1 x\nstore: unhashable type: %s\nget: unhashable type: %s\nin: unhashable type: %s\nplain: 1 two tuple' "'V'" "'V'" "'V'")"
+	tools/expect_same.sh test_nilpy_unhashable26 "$$($(TESTTMP)/test_nilpy_unhashable26)" "$$(printf 'handle: 2 from a from b\nwith hash: 1 x\nstore: cannot use %s as a dict key (unhashable type: %s)\nget: cannot use %s as a dict key (unhashable type: %s)\nin: cannot use %s as a dict key (unhashable type: %s)\nplain: 1 two tuple' "'V'" "'V'" "'V'" "'V'" "'V'" "'V'")"
 	./$(COMPILER) test/test_nilpy_exec_stub.npy $(TESTTMP)/test_nilpy_exec_stub26
 	tools/expect_same.sh test_nilpy_exec_stub26 "$$($(TESTTMP)/test_nilpy_exec_stub26)" "$$(printf '5 1\n10 30\n4 8\n42\n3 7\n15')"
 	./$(COMPILER) test/test_nilpy_genexpr.npy $(TESTTMP)/test_nilpy_genexpr26
@@ -6318,9 +6318,9 @@ test-nilpy: $(COMPILER)
 	# 1012 bytes -> 0), so the redirect is belt-and-braces rather than load-bearing.
 	# Kept deliberately: the assertion is the two stdout lines, and a future
 	# diagnostic on stderr should not turn this row red for the wrong reason.
-	tools/expect_same.sh hostshape26/native "$$($(TESTTMP)/test_nilpy_hostshape26 2>/dev/null)" "$$(printf 'HOSTSHAPE-MODE wide\nHOSTSHAPE-CHECK failures=0')"
+	tools/expect_same.sh hostshape26/native "$$($(TESTTMP)/test_nilpy_hostshape26 2>/dev/null)" "$$(printf 'HOSTSHAPE-MODE words\nHOSTSHAPE-CHECK failures=0')"
 	@for t in i386 riscv32 arm32 aarch64; do \
-	  case $$t in i386) q=qemu-i386; want=words;; riscv32) q=qemu-riscv32; want=words;; arm32) q=qemu-arm; want=words;; aarch64) q=qemu-aarch64; want=wide;; esac; \
+	  case $$t in i386) q=qemu-i386; want=words;; riscv32) q=qemu-riscv32; want=words;; arm32) q=qemu-arm; want=words;; aarch64) q=qemu-aarch64; want=words;; esac; \
 	  if ! command -v $$q >/dev/null 2>&1; then echo "  hostshape: $$q absent, $$t NOT verified"; continue; fi; \
 	  ./$(COMPILER) --target=$$t --platform=posix test/test_nilpy_reflected_host_call_shapes.npy $(TESTTMP)/hostshape_$$t >/dev/null || { echo "hostshape $$t compile FAIL"; exit 1; }; \
 	  tools/expect_same.sh hostshape/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/hostshape_$$t 2>/dev/null)" "$$(printf 'HOSTSHAPE-MODE %s\nHOSTSHAPE-CHECK failures=0' $$want)" || exit 1; \
@@ -6370,6 +6370,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_list_inside_the_subscript_of_a_target.npy $(TESTTMP)/test_nilpy_b84_93_1_26
+	$(TESTTMP)/test_nilpy_b84_93_1_26 | diff -u test/test_nilpy_a_list_inside_the_subscript_of_a_target.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_attribute_made_by_a_name_for_a_class.npy $(TESTTMP)/test_nilpy_b84_92_1_26
+	$(TESTTMP)/test_nilpy_b84_92_1_26 | diff -u test/test_nilpy_a_class_attribute_made_by_a_name_for_a_class.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_function_a_package_hands_on.npy $(TESTTMP)/test_nilpy_b84_92_2_26
+	$(TESTTMP)/test_nilpy_b84_92_2_26 | diff -u test/test_nilpy_a_function_a_package_hands_on.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_named_like_its_package.npy $(TESTTMP)/test_nilpy_b84_92_3_26
+	$(TESTTMP)/test_nilpy_b84_92_3_26 | diff -u test/test_nilpy_a_class_named_like_its_package.expected -
+	./$(COMPILER) test/test_nilpy_a_collection_type_as_a_value.npy $(TESTTMP)/test_nilpy_b84_92_4_26
+	$(TESTTMP)/test_nilpy_b84_92_4_26 | diff -u test/test_nilpy_a_collection_type_as_a_value.expected -
+	./$(COMPILER) test/test_nilpy_shapes_real_libraries_use.npy $(TESTTMP)/test_nilpy_b84_92_5_26
+	$(TESTTMP)/test_nilpy_b84_92_5_26 | diff -u test/test_nilpy_shapes_real_libraries_use.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_state_kept_between_steps_in_threads.npy $(TESTTMP)/test_nilpy_b84_91_1_26
 	$(TESTTMP)/test_nilpy_b84_91_1_26 | diff -u test/test_nilpy_state_kept_between_steps_in_threads.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_containers_shared_by_threads.npy $(TESTTMP)/test_nilpy_b84_90_1_26

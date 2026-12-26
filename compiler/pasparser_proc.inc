@@ -7201,7 +7201,7 @@ begin
     After the .py/.npy and host-header probes and before the shim mapping: a
     mimic_ shim IS the Python module of that name, so if one exists it answers
     and there is no collision to report. }
-  if (Length(UnitContent) = 0) and isNilPy and (pasRefusedPath <> '') and
+  if (Length(UnitContent) = 0) and isNilPy and (pasRefusedPath <> '') and not SoftUnitResolve and
      (NoShims or (not PyMimicShimExists(lo, rtldir, lcldir))) then
   begin
     emsg := 'import: ' + lo + ' is the Pascal unit ' + pasRefusedPath +
@@ -7956,6 +7956,24 @@ begin
      (not isPath) and (compIdx >= 0) and (CompiledUnitFile[compIdx] >= 0) and
      PathIsPascalSource(KeyStrs[CompiledUnitFile[compIdx]]) then
     isCompiled := False;
+  { A shim whose alias went with a `try: from itertools import izip` that missed
+    (UnitAliasRollback): the unit is here, its name is not }
+  if isCompiled and isNilPy and pyLookupOK and (not isPath) and (not PyLexClosureMode) and (compIdx >= 0) then
+    if (CompiledUnitFile[compIdx] < 0) and (UnitAliasCount < MAX_UNIT_ALIASES) then
+    begin
+      emsg := LowerCase(Strs[strIdx].Text);
+      if UnitAliasRow(emsg) < 0 then
+      begin
+        aliasEdgeIdx := FindCompiledUnit(PyShimUnitName(emsg));
+        if aliasEdgeIdx >= 0 then
+        begin
+          UnitAliasName[UnitAliasCount] := InternStr(emsg);
+          UnitAliasReal[UnitAliasCount] := aliasEdgeIdx;
+          Inc(UnitAliasCount);
+          RecordUsesEdge(CurrentUnitIdx, aliasEdgeIdx, InInterface);
+        end;
+      end;
+    end;
   if isCompiled then
   begin
     { The edge recorded above points at the SPELLING (`codecs`), but visibility
@@ -8260,6 +8278,11 @@ begin
     end;
     Exit;
   end;
+
+  { `try: from .cyaml import *`, and cyaml begins with `from yaml._yaml import
+    CParser`, a C module that is not here: cyaml is not there either }
+  if SoftUnitResolve and isNilPy and (Length(UnitContent) > 0) then
+    if PyOwnImportMissing(path, UnitContent) then UnitContent := '';
 
   if Length(UnitContent) = 0 then
   begin

@@ -1133,3 +1133,23 @@ reproducing them. A `lib/rtl` unit has no `__slots__`, no descriptor protocol, n
 C-API refcount dance — it has the 1% of behaviour the call sites need, written
 directly. That is why the mimic route is cheap here and would not be cheap in a
 project whose shims were written in Python.
+
+## Batch 104 (2026-12-26): unmodified libraries, driver output compared with CPython
+
+Same output as CPython: jsonpointer, jsonpatch, idna, configobj, chardet, markupsafe,
+more_itertools.
+
+Two silent wrong results found on the way, both older than this batch:
+- a function that a package's `__init__` hands on (`from .more import first`) got its
+  arguments through the wrong calling convention when one of them was typed as a list,
+  `*args` or `**kw`;
+- a class attribute made by calling an imported NAME for a class (`M = f` in mm.py,
+  `ops = M(..)` in a class) was laid out 8 bytes wide and written 16 wide, over the
+  next attribute.
+
+What stops the others: packaging (`_manylinux`, an optional module, used as a value),
+netaddr (`globals()[..]`, owner), itsdangerous (super() in a flattened base), blinker
+(async, owner), pyparsing (class body loop over a decorated def), pygments (three
+argument type()), jinja2 (marshal), yaml (class X(type), owner), click (names of a
+circular import inside a def), tqdm (class in a def under a condition), inflect
+(typeguard), linkify_it (`from categories import Cf`).

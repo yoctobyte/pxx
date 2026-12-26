@@ -473,6 +473,12 @@ begin
   begin
     u := PyFindUnitDotted(name);
     if (u >= 0) and (FindUClassInUnit(name, u) >= 0) and PyUnitImportedName(name, CurrentUnitIdx, u) then Exit;
+    { `from .std import tqdm` in the package tqdm, and `from tqdm import tqdm`
+      where the package has it from there }
+    k := FindUClass(name);
+    if (u >= 0) and (k >= 0) and (UClsUnitIdx[k] >= 0) and (UClsUnitIdx[k] <> u) then
+      if PyUnitImportedName(name, CurrentUnitIdx, UClsUnitIdx[k]) or
+         (PyUnitImportedName(name, CurrentUnitIdx, u) and PyUnitImportedName(name, u, UClsUnitIdx[k])) then Exit;
   end;
 
   { …and a CLASS DECLARED IN THE UNIT BEING COMPILED beats a unit of the same

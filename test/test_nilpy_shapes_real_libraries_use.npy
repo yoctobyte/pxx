@@ -1,0 +1,82 @@
+# Shapes found in jsonpatch, more_itertools, markupsafe, click and others.
+import sys
+import os
+from typing import (
+    Any,
+    Tuple,
+    Union,
+)
+import typing as t
+from itertools import compress, pairwise as _pairs, repeat
+
+WIN = sys.platform.startswith("win")
+if WIN:
+    import colorama_nope
+if sys.platform == "win32" and WIN:
+    from ctypes import windll_nope
+elif os.name == "nt":
+    import winreg_nope
+else:
+    print("not windows")
+if t.TYPE_CHECKING:
+    import typing_extensions_nope as te
+
+class I: pass
+Alias = Union[
+    I,
+    Tuple[Union[Tuple[int, str], Tuple[I, int]], ...],
+]
+
+def f(a: None | str | int = None, *, local: Alias | None = None) -> None | str | int:
+    _l: Alias = local
+    if _l is None:
+        _r: Alias = I()
+    else:
+        _r = _l
+    return type(_r).__name__
+print(f(), f(local=((1, "a"),)))
+
+class V:
+    def __init__(self: "V", n: int, *more):
+        self._f: t.Optional[t.IO[t.Any]]
+        self.n = n
+        self._f = None
+    def __neg__(self: object): return V(-self.n)
+    def __getattr__(self, name):
+        return object.__getattr__(self, name)
+    def __setitem__(self, k, v, raw=False, mode="m"): self.last = (k, v, raw, mode)
+print((-V(3)).n, V(1)._f)
+v = V(1); v["a"] = 2; print(v.last)
+def put(o): o["b"] = 3; return o.last
+print(put(v))
+try: v.nope
+except AttributeError as e: print("no attribute", type(e).__name__)
+#
+print(list(zip()), list(zip(strict=True)), list(compress([1, 2, 3], [1, 0, 1],)))
+print([list(x) for x in map(map, repeat(lambda a, b: a + b), [[1, 2], [3]], [[10, 20], [30]])])
+def _own(it): return "own"
+if len("a") == 2:
+    pairwise = _own
+else:
+    def pairwise(it):
+        return list(_pairs(it))
+    pairwise.__doc__ = _own.__doc__
+print(pairwise([1, 2, 3]))
+def conf():
+    try:
+        return os.nothing_like_this("X")
+    except (AttributeError, ValueError):
+        return "not there"
+print(conf())
+def text(x):
+    if not isinstance(x, str): x = x.decode()
+    return x
+print(text("a"), text(b"b"))
+class Errs:
+    base = KeyError
+errs = Errs()
+def g(d):
+    try: return d["x"]
+    except errs.base as e: return "caught " + repr(e)
+print(g({}))
+print(getattr(v, "q" if 0 else "n", 1 << 3), getattr(3, "pos", 1 << 31))

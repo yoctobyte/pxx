@@ -1,0 +1,9 @@
+# A package whose __init__ has `from .more import first`: first() gets its arguments.
+from handson import first, sec, th, fo, nv, N, st, kw, tot, ks
+import handson
+y = eval("[3]")
+print(first(y), first([1]), first({"k": 1}), first("ab"), first((7,)), first(iter([8])), first(range(2, 4)), first([], 6), first([]), first([], d=9))
+print(sec("a"), th(4), fo({"a": 1}), nv(N(3)))
+print(st([1], 2, 3), st([], 2, k=5), kw([1], a=2), kw([], b=3), tot([1, 2]), tot([1, 2], n=2), ks({"a": 1}))
+print(handson.first([1]), handson.st([1], 4), handson.kw([1], z=1), handson.tot([4]), handson.nv(handson.N(4)), handson.ks({"q": 2}))
+for i in range(3): first([i, [i]])

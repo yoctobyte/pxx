@@ -768,7 +768,7 @@ var s, r, u: AnsiString; sc: TScan; m: TReMatch; t: TTemplate; pos, piece: Integ
 begin
   TakeSubject(subj, p.FBytes, s);
   Bounds(s, 0, Length(s), p.FBytes, sc);
-  call := PyVarIsCallable(repl);
+  call := callable(repl);
   if not call then ParseTemplate(repl, p, t);
   o.s := ''; o.n := 0;
   pos := 1;

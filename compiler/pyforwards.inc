@@ -509,6 +509,9 @@ function PyFloatCoerce(n: Integer): Integer; forward;
 function PySubDefOf(i, lo: Integer): Integer; forward;   { pysub.inc: the def around a token }
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubInClassBody(i, lo: Integer): Boolean; forward;
+function PyDequeType: Integer; forward;   { collections.deque as a value }
+function PySubTopLine(lo: Integer): Integer; forward;
+procedure PySubInsertTop(at, lo: Integer; const b: TPyTokBuf); forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
 function PyDocOf(n: Integer): AnsiString; forward;
 function PyProgramReadsHdr: Boolean; forward;   { rtti_emit.inc }

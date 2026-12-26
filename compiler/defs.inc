@@ -11169,6 +11169,7 @@ var
     and not the program again. MainProgramTokCount is its upper bound and is
     likewise re-pointed for the module. }
   PyScanLo: Integer;
+  PyDocWanted: Boolean;   { a file read so far asks for a `__doc__` (PySubClassDocs) }
 
 const
   { SysV x86-64 eightbyte classes (psABI 3.2.3), answered by abi.inc's

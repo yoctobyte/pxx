@@ -1,0 +1,34 @@
+# OrderedDict, Counter, defaultdict and deque are values.
+from collections import OrderedDict, deque, Counter, defaultdict
+X = {OrderedDict: "od", deque: "dq", dict: "d", Counter: "c", defaultdict: "dd"}
+print(X[type(OrderedDict())], X[deque], X[type(Counter())], X[type(defaultdict(int))])
+T = OrderedDict; print(T([("a", 1)]))
+
+from collections import deque
+print(deque, type(deque()) is deque, type(deque()) == deque)
+X = {deque: 1}
+print(X)
+print(deque in X, type(deque()) in X)
+def f(t): return t([1, 2], 1)
+print(f(deque), isinstance(deque(), (list, deque)))
+
+import collections
+def mk(t, *a, **k): return t(*a, **k)
+print(mk(collections.OrderedDict, [("a", 1)]), mk(collections.Counter, "aab"), mk(collections.deque, [1, 2, 3], maxlen=2), mk(collections.deque, maxlen=1))
+d = mk(collections.defaultdict, list); d["x"].append(1); print(d["x"], isinstance(d, dict), isinstance(d, collections.defaultdict))
+print(collections.OrderedDict, collections.Counter, type(collections.Counter()) is dict, issubclass(collections.Counter, dict), collections.OrderedDict.__name__)
+k = collections.deque
+from collections import deque, Counter, OrderedDict, defaultdict
+j = deque
+print(k is deque, j is deque, j == k, j([1]), j("ab", 1), j(maxlen=3, iterable=[1]))
+try: j(size=3)
+except TypeError as e: print(e)
+c = Counter; o = OrderedDict; dd = defaultdict
+print(c is Counter, o is OrderedDict, dd is defaultdict, c(), c("aa"), o(), dd(int)["q"], dd(int, {"a": 1})["a"])
+print([t.__name__ for t in (deque, Counter, OrderedDict, defaultdict)])
+print(list(map(Counter, ["aa", "b"])), list(map(deque, ["aa", "b"])), c(a=2), o(b=1), dd(int, z=3)["z"])
+class Box:
+    kind = deque
+    def __init__(self, factory=OrderedDict): self.d = factory()
+print(Box().d, Box(Counter).d, Box.kind([2]), isinstance(Box(deque).d, deque))
+

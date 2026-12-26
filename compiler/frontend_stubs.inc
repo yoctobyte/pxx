@@ -956,6 +956,12 @@ begin
   Error('internal: PyBindImportUnitAlias reached in a build without the NilPy frontend');
 end;
 
+function PyOwnImportMissing(const path: AnsiString; const src: AnsiString): Boolean;
+begin
+  PyOwnImportMissing := False;
+  Error('internal: PyOwnImportMissing reached in a build without the NilPy frontend');
+end;
+
 function PySourceExists(const path: AnsiString): Boolean;
 begin
   Error('internal: PySourceExists reached in a build without the NilPy frontend');

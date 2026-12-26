@@ -3724,6 +3724,37 @@ begin
   LastExprTk := tyVariant;
 end;
 
+{ Is token k in a `try:` with a handler for AttributeError? }
+function PyTryCatchesAttr(k: Integer): Boolean;
+var o, e: Integer;
+begin
+  Result := True;
+  o := PySubOuter(k, PyScanLo);
+  while o > 0 do
+  begin
+    if Tokens[o].Kind in [tkFunction, tkClass] then Break;
+    if Tokens[o].Kind = tkTry then
+    begin
+      e := PyNcEnd(o);
+      while (e > 0) and (e < TokCount - 1) and (Tokens[e].Kind = tkExcept) do
+      begin
+        k := e + 1;
+        if Tokens[k].Kind = tkColon then Exit;
+        while not (Tokens[k].Kind in [tkColon, tkNewline, tkEOF]) do
+        begin
+          if PyNcIs(k, 'AttributeError') or PyNcIs(k, 'Exception') then Exit;
+          Inc(k);
+        end;
+        e := PyNcEnd(e);
+      end;
+    end;
+    k := PySubOuter(o, PyScanLo);
+    if k >= o then Break;
+    o := k;
+  end;
+  Result := False;
+end;
+
 function PyMakeOptionalMissingCall(const what: AnsiString): Integer;
 var procIdx, argNode, litNode: Integer;
 begin
@@ -7322,6 +7353,15 @@ begin
   else if nm = 'object' then Result := 16
   else if nm = 'complex' then Result := 17
   else if nm = 'memoryview' then Result := 18
+  else Result := 0;
+end;
+
+function PyCollTypeCode(const nm: AnsiString): Integer;
+{ ...of a dict of collections: PYBT_ORDERED and the two after it, or 0 }
+begin
+  if nm = 'OrderedDict' then Result := 20
+  else if nm = 'Counter' then Result := 21
+  else if nm = 'defaultdict' then Result := 22
   else Result := 0;
 end;
 
@@ -11473,6 +11513,11 @@ begin
      (IntToTypeKind(ASTTk[valNode]) = tyClass) then
     if PyInitAbove(eqAt) then scalarKeep := True;
   if scalarKeep then valNode := PyForceVariant(valNode);
+  { a slot laid out for a class handle cannot hold a variant: keep its type }
+  fi := FindUField(ci, nm);
+  if (fi >= 0) and (gsym >= 0) and (IntToTypeKind(UFldTk[fi]) = tyClass) and
+     (Syms[gsym].TypeKind = tyClass) and (IntToTypeKind(ASTTk[valNode]) = tyVariant) then
+    scalarKeep := True;
   if gsym < 0 then
   begin
     gsym := AllocVar(gname, PyStorageTk(ASTTk[valNode]));
@@ -15064,6 +15109,14 @@ var pname: AnsiString;
     retTk: TTypeKind;
     procIdx, callNode, argNode, lastArg, i, k, wantArgs: Integer;
 begin
+  { `if not isinstance(v, str): v = v.decode()`, with a v that is a str here }
+  if (mname = 'decode') and (CurTok.Kind = tkLParen) then
+  begin
+    TokPos := PySubClose(TokPos - 1) + 1;
+    Next;
+    Result := PyMakeImportMissingCall('.''str'' object has no attribute ''decode''. Did you mean: ''encode''?');
+    Exit;
+  end;
   if not PyStrMethodInfo(mname, pname, retTk, wantArgs) then
     Error('Nil Python: unsupported str method .' + mname + '() (have: upper, '
       + 'lower, strip, lstrip, rstrip, startswith, endswith, find, isspace, '
@@ -23234,6 +23287,14 @@ end;
   and reported about the JSON TEXT. Same shape as the min/max arity case and the
   shim return-type case: the complaint names the argument, the cause is the gate.
   bug-n-a-stdlib-shim-function-returning-a-container-is-broken-when-taken-as-a-value }
+function PyIsStarSlot(pi, k: Integer): Boolean;
+{ Is parameter k the `*args` or the `**kw` of a def? The dispatcher hands that
+  over as the list or the dict it is. }
+begin
+  Result := PyProcIsNilPyDef(pi) and ((ProcPyStarIdx[pi] = k) or (ProcPyKwIdx[pi] = k)) and
+            (Procs[pi].Params[k].TypeKind = tyClass);
+end;
+
 function PyProcNeedsArgAdaptation(pi, req: Integer): Boolean;
 var j: Integer;
 begin
@@ -23241,7 +23302,7 @@ begin
   if (pi < 0) or (pi >= ProcCount) then Exit;
   if req > Procs[pi].ParamCount then req := Procs[pi].ParamCount;
   for j := 0 to req - 1 do
-    if Procs[pi].Params[j].TypeKind <> tyVariant then
+    if (Procs[pi].Params[j].TypeKind <> tyVariant) and not PyIsStarSlot(pi, j) then
     begin
       Result := True;
       Exit;
@@ -23449,9 +23510,18 @@ begin
     pnames[wpi] := Procs[realPi].Params[wpi].Name;
     if pnames[wpi] = '' then pnames[wpi] := 'a' + AIntToStr(wpi);
     ptypes[wpi] := tyVariant;
+    if PyIsStarSlot(realPi, wpi) then ptypes[wpi] := tyClass;
   end;
   wrapPi := RegisterProc(wrapName, True, tyVariant,
                          wrapArity, pnames, ptypes);
+  for wpi := 0 to wrapArity - 1 do
+    if ptypes[wpi] = tyClass then
+      ProcParamRecId[wrapPi * MAX_PROC_PARAMS + wpi] := ProcParamRecId[realPi * MAX_PROC_PARAMS + wpi];
+  if PyProcIsNilPyDef(realPi) then
+  begin
+    ProcPyStarIdx[wrapPi] := ProcPyStarIdx[realPi];
+    ProcPyKwIdx[wrapPi] := ProcPyKwIdx[realPi];
+  end;
   PyCopyPascalDefaultsToWrapper(realPi, wrapPi, wrapArity);
   Procs[wrapPi].BodyAddr := -1;
   if PyPendLamCount >= PY_MAX_NESTED then
@@ -23791,8 +23861,13 @@ begin
       Variant-coercible, and demanding that it be rejected every pylib builtin
       that spells an optional argument as `key: Pointer = nil`. }
     for wpj := 0 to reqArity - 1 do
+      if not PyIsStarSlot(pi, wpj) then
       if (not (PyScalarWrappableParamType(Procs[pi].Params[wpj].TypeKind) or
-               ((Procs[pi].Params[wpj].TypeKind = tyClass) and PyIsOnlyPascalOverload(pi)))) or
+               ((Procs[pi].Params[wpj].TypeKind = tyClass) and
+                (PyIsOnlyPascalOverload(pi) or
+                 { `for x in it` made `it` a list, and a package's __init__ hands the
+                   def on: the coercion a direct call has }
+                 PyProcIsNilPyDef(pi))))) or
          Procs[pi].Params[wpj].IsArray or
          (ProcParamExplicitByRef[pi * MAX_PROC_PARAMS + wpj] and
           (not ProcParamIsConst[pi * MAX_PROC_PARAMS + wpj])) then
@@ -24071,6 +24146,22 @@ begin
      (not PyUserShadowsProc(CurTok.SVal)) then
   begin
     Result := PyMakeBuiltinTypeValue(PyBuiltinTypeCode(CurTok.SVal));
+    Next;
+    Exit;
+  end;
+  if (CurTok.SVal = 'deque') and (FindUClass('deque') < 0) and (FindUClass('TPyDeque') >= 0) and
+     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
+     (not PyUserShadowsProc(CurTok.SVal)) then
+  begin
+    Result := PyDequeType;
+    Next;
+    Exit;
+  end;
+  if (PyCollTypeCode(CurTok.SVal) > 0) and (FindUClass(CurTok.SVal) < 0) and
+     ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
+     (not PyUserShadowsProc(CurTok.SVal)) then
+  begin
+    Result := PyMakeBuiltinTypeValue(PyCollTypeCode(CurTok.SVal));
     Next;
     Exit;
   end;
@@ -33821,6 +33912,87 @@ begin
   if Result then sysclose(fd);
 end;
 
+{ Does the module at path, a part of a package, import at its own level a part of
+  that package that is not there? }
+function PyOwnImportMissing(const path: AnsiString; const src: AnsiString): Boolean;
+var i, j, k, lev: Integer; dir, root, w, t: AnsiString; quoted: Boolean;
+
+  { d without its last directory }
+  function Up(const d: AnsiString): AnsiString;
+  var k: Integer;
+  begin
+    k := Length(d) - 1;
+    while (k > 0) and (d[k] <> '/') do Dec(k);
+    Result := Copy(d, 1, k);
+  end;
+
+begin
+  Result := False;
+  if (Length(path) < 4) or (Copy(path, Length(path) - 2, 3) <> '.py') then Exit;
+  dir := GetFilePath(path);
+  if (dir = '') or not PySourceExists(dir + '__init__.py') then Exit;
+  quoted := False;
+  i := 1;
+  while i <= Length(src) do
+  begin
+    j := i;
+    while (j <= Length(src)) and (src[j] <> #10) do Inc(j);
+    { `from X import` at the start of a line, not in a long string }
+    if (not quoted) and (Copy(src, i, 5) = 'from ') then
+    begin
+      k := i + 5;
+      while (k <= j) and (k <= Length(src)) and (src[k] = ' ') do Inc(k);
+      w := '';
+      while (k <= Length(src)) and (src[k] in ['.', '_', 'a'..'z', 'A'..'Z', '0'..'9']) do
+      begin
+        w := w + src[k];
+        Inc(k);
+      end;
+      root := dir;
+      if Copy(w, 1, 1) = '.' then
+      begin
+        lev := 1;
+        while Copy(w, lev + 1, 1) = '.' do begin root := Up(root); Inc(lev); end;
+        w := Copy(w, lev + 1, Length(w));
+      end
+      else
+      begin
+        { the package this file is in, by its full name }
+        t := w;
+        k := Pos('.', t);
+        if k = 0 then w := '' else t := Copy(t, 1, k - 1);
+        while (w <> '') and (root <> '') and PySourceExists(root + '__init__.py') and
+              (Copy(root, Length(root) - Length(t), Length(t) + 1) <> t + '/') do root := Up(root);
+        if (w <> '') and (root <> '') and PySourceExists(root + '__init__.py') then
+          w := Copy(w, k + 1, Length(w))
+        else w := '';
+      end;
+      if (w <> '') and (root <> '') then
+      begin
+        t := '';
+        for k := 1 to Length(w) do if w[k] = '.' then t := t + '/' else t := t + w[k];
+        k := Pos('/', t);
+        if k > 0 then t := Copy(t, 1, k - 1);
+        if not PySourceExists(root + t + '.py') and not PySourceExists(root + t) and
+           not PySourceExists(root + t + '.pas') and not PySourceExists(root + t + '.npy') then
+        begin
+          Result := True;
+          Exit;
+        end;
+      end;
+    end;
+    k := i;
+    while k <= j - 3 do
+      if (Copy(src, k, 3) = '"""') or (Copy(src, k, 3) = '''''''') then
+      begin
+        quoted := not quoted;
+        k := k + 3;
+      end
+      else Inc(k);
+    i := j + 1;
+  end;
+end;
+
 { `from .json import f` and `from . import json` in the package pkg: a module of
   the library has the name, and one unit may have it. The package's goes by
   `..pkg.json`, unit pkg_json. }
@@ -37926,7 +38098,7 @@ end;
 
 function PyCallMeth2(ci: Integer; const mname: AnsiString;
                      selfNode, arg1, arg2: Integer): Integer;
-var mmi, mpi, selfArg, a1, a2: Integer;
+var mmi, mpi, selfArg, a1, a2, nextArg: Integer;
 begin
   Result := -1;
   if ci < 0 then Exit;
@@ -37938,6 +38110,10 @@ begin
   a2 := AllocNode(AN_ARG); ASTLeft[a2] := arg2;
   ASTRight[selfArg] := a1;
   ASTRight[a1] := a2;
+  { `def __setitem__(self, key, value, raw=False)` }
+  nextArg := 3;
+  if PyProcIsNilPyDef(mpi) and (Procs[mpi].ParamCount > 3) then
+    PyFillDefaultsUpTo(mpi, Procs[mpi].ParamCount, nextArg, selfArg, a2, -1);
   Result := PyAllocMethCallNode(ci, mmi, mpi);
   ASTLeft[Result] := selfArg;
 end;
@@ -42921,7 +43097,7 @@ var i: Integer;
 begin
   Result := True;
   for i := lo to hi - 1 do
-    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) and
+    if (Tokens[i].Kind = tkIdent) and ((i < 1) or (Tokens[i - 1].Kind <> tkDot)) and
        (GetTokenStr(i) = nm) then Exit;
   Result := False;
 end;
@@ -45820,6 +45996,21 @@ begin
   Inc(PyDocN);
 end;
 
+function PyInModuleBlock(k: Integer): Boolean;
+{ Is token k, module-level code, inside an indented block? }
+var d: Integer;
+begin
+  d := 0;
+  Dec(k);
+  while (k >= PyScanLo) and (d >= 0) do
+  begin
+    if Tokens[k].Kind = tkDedent then Inc(d)
+    else if Tokens[k].Kind = tkIndent then Dec(d);
+    Dec(k);
+  end;
+  Result := d < 0;
+end;
+
 function PyParseStatement: Integer;
 var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     name: AnsiString; symIdx, lhsNode, node, ci, rhsNode, annIdx, delBase, delTwin: Integer; tk: TTypeKind;
@@ -46184,9 +46375,10 @@ begin
       ModuleNotFoundError at this line, with a warning so the missing module is
       still visible at build time, and the rest of its block -- dead behind the
       raise, and naming the module -- is not compiled. PyPreScanImports makes
-      the same decision on the same tokens. At module level a miss stays the
-      error it was: nothing could run past it. }
-    if (CurProc >= 0) and not SoftUnitResolve then
+      the same decision on the same tokens. The same in a block of the module
+      level, `if WINDOWS: import colorama`. An import at the module's own level
+      that misses stays the error it was: nothing could run past it. }
+    if ((CurProc >= 0) or PyInModuleBlock(TokPos - 1)) and not SoftUnitResolve then
     begin
       impStart := TokPos - 1;
       impInBlock := (impStart > 0) and
@@ -46215,7 +46407,7 @@ begin
         begin
           PyImportMissWarned := PyImportMissWarned + '|' + impMod + ':' + AIntToStr(impLine) + '|';
           WarnAt(impLine, 'import: no module named ' + impMod +
-            ' -- this function raises ModuleNotFoundError when it reaches the import');
+            ' -- this code raises ModuleNotFoundError when it reaches the import');
         end;
         Result := PyMakeImportMissingCall(impMod);
         if impInBlock then PySkipRestOfBlock;
@@ -46844,6 +47036,12 @@ begin
       PyAnnFieldScope := False;
       TokPos := annIdx;
       Next;                          { CurTok = the '=' }
+      { `self.x: T` alone: a field, and nothing to do }
+      if CurTok.Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF] then
+      begin
+        Result := -1;
+        Exit;
+      end;
     end;
     { `h.d **= 2` / `d[k] **= 2`. `**` is not a binop TOKEN — PyAugBinTok has
       nothing to return for it — so an lhs-EXPRESSION target with `**=` reached
@@ -47327,6 +47525,14 @@ begin
       end;
       TokPos := annIdx;
       Next;                      { CurTok = the statement end }
+      Exit;
+    end;
+    { ...and of a type it does not know, `KW: Mapping[str, Any]`: nothing }
+    if (tk = tyUnknown) and (annIdx < TokCount) and
+       (Tokens[annIdx].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon]) then
+    begin
+      TokPos := annIdx;
+      Next;
       Exit;
     end;
     if (tk = tyUnknown) and (annIdx < TokCount) and
@@ -56040,7 +56246,7 @@ var k: Integer;
 begin
   Result := True;
   for k := lo to hi - 1 do
-    if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) and
+    if (Tokens[k].Kind = tkIdent) and ((k < 1) or (Tokens[k - 1].Kind <> tkDot)) and
        (GetTokenStr(k) = nm) then Exit;
   Result := False;
 end;
@@ -59809,6 +60015,11 @@ begin
          (Tokens[caVal + 1].Kind = tkLParen) then
       begin
         j := FindUClass(GetTokenStr(caVal));
+        { a variable that holds the class (`M = f` in another module, `from mm
+          import M`) is called through its value and answers a variant, which
+          does not fit in the class's slot: the next field lay in its half }
+        if (j >= 0) and (PyRawName(UClsNOff[j], UClsNLen[j]) <> GetTokenStr(caVal)) and
+           (FindSym(GetTokenStr(caVal)) >= 0) then j := -1;
         if j >= 0 then begin tk := tyClass; k := REC_UCLASS_BASE + j; end;
       end;
       { `fields = Base.fields`, as PyOwnAttr writes it: the base's slot, which
@@ -64906,6 +65117,9 @@ begin
           PyStdStarRecord(impDotted);
         end
         else
+        begin
+        impParen := Eat(tkLParen);     { the names over several lines }
+        if impParen then PySkipNewlines;
         while CurTok.Kind = tkIdent do
         begin
           isCount := CaseEqual(impRoot, 'itertools') and
@@ -64932,7 +65146,15 @@ begin
             end;
           end;
           PyStdAliasRecord(impDotted, impReal, impAlias);
+          if impParen then PySkipNewlines;
           if not Eat(tkComma) then Break;
+          if impParen then PySkipNewlines;
+        end;
+        if impParen then
+        begin
+          PySkipNewlines;
+          Expect(tkRParen, ')');
+        end;
         end;
       end
       else
@@ -66042,7 +66264,7 @@ var i, depth, savedTok, tryAt, j, tryHandlerAt, deadFrom: Integer;
       module it names that does not exist is CPython's runtime ImportError at
       that line, not a compile error. See the import arm. }
     defEndS: array[0..63] of Integer;
-    defTop, restEnd, rd: Integer;
+    defTop, restEnd, rd: Integer; inner: Boolean;
 begin
   skipTop := 0;
   defTop := 0;
@@ -66320,7 +66542,9 @@ begin
       savedSoft := SoftUnitResolve;
       savedMissed := SoftUnitMissed;
       savedAliases := UnitAliasCount;
-      if (tryAt >= 0) or (defTop > 0) then
+      { in a block of its own inside the try: whether it runs is not known here }
+      inner := ((tryAt < 0) and (depth > 0)) or ((tryAt >= 0) and (depth > tryAt + 1));
+      if (tryAt >= 0) or (defTop > 0) or inner then
       begin
         SoftUnitResolve := True;
         SoftUnitMissed := False;      { read OUR run, not an earlier one's }
@@ -66333,7 +66557,7 @@ begin
         that rest either. The rest runs to the DEDENT closing the block, which
         stays walked so `depth` is right. umqtt.simple's `import ssl` under
         `if self.ssl is True:` is the shape. }
-      if (tryAt < 0) and (defTop > 0) and SoftUnitMissed then
+      if (((tryAt < 0) and (defTop > 0)) or inner) and SoftUnitMissed then
       begin
         UnitAliasRollback(savedAliases);
         restEnd := TokPos - 1;
@@ -66362,12 +66586,12 @@ begin
         skip below it has been calibrated that way — but the arm decision above
         must read the TRY BODY alone, or a handler whose own fallback import
         misses would mark its sibling else dead. }
-      if (tryAt >= 0) and (clause = 0) then
+      if (tryAt >= 0) and (clause = 0) and not inner then
       begin
         guardSeen := True;
         if SoftUnitMissed then guardMissed := True;
       end;
-      if (tryAt >= 0) and SoftUnitMissed then
+      if (tryAt >= 0) and SoftUnitMissed and not inner then
       begin
         tryMissed := True;
         { AND THE ALIASES THIS RUN REGISTERED GO WITH THE BRANCH. The block is
@@ -70108,6 +70332,22 @@ begin
             Error('routine used before its declaration — define it above, or add a forward; declaration (--strict/require-forward)')
           else if qualRecv <> '' then
           begin
+            { `try: v = os.confstr("X")` / `except AttributeError:`: the program
+              asks whether the module has it, and it has not }
+            if PyTryCatchesAttr(prevTok) then
+            begin
+              WarnAt(CurTok.Line, qualRecv + ' has no ' + fieldName + ' here: this code raises AttributeError');
+              node := PyMakeImportMissingCall('.module ''' + qualRecv + ''' has no attribute ''' + fieldName + '''');
+              while CurTok.Kind = tkLParen do
+              begin
+                TokPos := PySubClose(TokPos - 1) + 1;
+                Next;
+              end;
+              CurASTNode := node;
+              LastExprTk := tyVariant;
+              Result := node;
+              Exit;
+            end;
             ErrorIdent := qualRecv + '.' + fieldName;
             { Terse on purpose: ErrorIdent already prints the qualified name in
               parentheses, so the text must not spell it a third time. }
@@ -71175,6 +71415,10 @@ begin
             tk := tyVariant; recName := REC_NONE;
             Continue;
           end;
+          { `self.m()` in a mixin's method, compiled for a class without m: an
+            AttributeError when it runs }
+          if not ((ASTKind[node] = AN_IDENT) and (ASTIVal[node] >= 0) and (CurProc >= 0) and
+                  (LowerCase(Syms[Integer(ASTIVal[node])].Name) = 'self')) then
           Error('Nil Python: ' +
                 PyRawName(UClsNOff[recName - REC_UCLASS_BASE],
                           UClsNLen[recName - REC_UCLASS_BASE])
@@ -72866,6 +73110,36 @@ begin
             ((Syms[s].Kind = skGlobal) and (SymUnitIdx[s] = CurrentUnitIdx));
 end;
 
+{ `from itertools import pairwise as p` and, in a block, `pairwise = f`: the
+  routine is in a unit this module uses, and no import here gives it its name. }
+function PyVarBeatsLibProc(const name: AnsiString; symIdx, procIdx: Integer): Boolean;
+var k: Integer; nm: AnsiString; imp: Boolean;
+begin
+  Result := False;
+  if (Syms[symIdx].Kind <> skGlobal) or (SymUnitIdx[symIdx] <> CurrentUnitIdx) then Exit;
+  if (Syms[symIdx].Name <> name) or (ProcUnitIdx[procIdx] < 0) or
+     (ProcUnitIdx[procIdx] = CurrentUnitIdx) then Exit;
+  nm := LowerCase(Strs[ProcUnitIdx[procIdx]].Text);
+  if (nm = 'pylib') or (nm = 'pyeval') or (Copy(nm, 1, 7) = 'builtin') or (nm = 'system') then Exit;
+  imp := False;
+  k := PyScanLo;
+  if k < 0 then k := 0;
+  while k < MainProgramTokCount - 1 do
+  begin
+    if Tokens[k].Kind = tkUses then imp := True
+    else if Tokens[k].Kind in [tkNewline, tkEOF] then
+    begin
+      { a list in brackets goes on }
+      if (k = 0) or not (Tokens[k - 1].Kind in [tkComma, tkLParen]) then imp := False;
+    end
+    else if imp then
+      if Tokens[k].Kind = tkStar then Exit
+      else if (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = name) and not PyNcIs(k + 1, 'as') then Exit;
+    Inc(k);
+  end;
+  Result := True;
+end;
+
 { The question every name-keyed BUILTIN arm of the factor asks: does this
   scope give the name another meaning -- a user def (PyUserShadowsProc) or a
   variable (PyNameBoundAsVarHere)? `def p(int, v): return int(v)` reached the
@@ -72874,6 +73148,16 @@ end;
 function PyShadowedHere(const name: AnsiString): Boolean;
 begin
   Result := PyUserShadowsProc(name) or PyNameBoundAsVarHere(name);
+end;
+
+function PyDequeType: Integer;
+{ deque as a value: its class }
+var node: Integer;
+begin
+  node := AllocNode(AN_CLASSREF);
+  ASTIVal[node] := FindUClass('TPyDeque');
+  ASTTk[node] := Ord(tyPointer);
+  Result := PyCallProc1('PyBoxClassRef', node);
 end;
 
 procedure PyParseFactorCore;
@@ -74338,6 +74622,28 @@ begin
         LastExprTk := tyVariant;
         Exit;
       end;
+      if (name = 'deque') and (TokPos <= TokCount) and
+         (Tokens[TokPos].Kind <> tkLParen) and (Tokens[TokPos].Kind <> tkDot) and
+         (not PyShadowedHere(name)) and (FindSym(name) < 0) and (FindUClass(name) < 0) and
+         (FindUClass('TPyDeque') >= 0) then
+      begin
+        Next;
+        CurASTNode := PyDequeType;
+        PySkipGenericAliasParams;
+        LastExprTk := tyVariant;
+        Exit;
+      end;
+      if (TokPos <= TokCount) and
+         (Tokens[TokPos].Kind <> tkLParen) and (Tokens[TokPos].Kind <> tkDot) and
+         (PyCollTypeCode(name) > 0) and (not PyShadowedHere(name)) and
+         (FindSym(name) < 0) and (FindUClass(name) < 0) then
+      begin
+        Next;
+        CurASTNode := PyMakeBuiltinTypeValue(PyCollTypeCode(name));
+        PySkipGenericAliasParams;
+        LastExprTk := tyVariant;
+        Exit;
+      end;
       { PyProgSym, not FindSym, for the generator arm's reason: FindSym walks
         every unit's globals case-insensitively, so `def acc(a)` beside
         `import 'cbu.pas' as c` (which declares `var Acc`) read the Pascal
@@ -74579,6 +74885,29 @@ begin
          (FindSym(name) < 0) then
       begin
         qvMemb := GetTokenStr(TokPos + 1);
+        if (qvMemb = 'deque') and (PyStdlibCallProc(LowerCase(name) + '.' + qvMemb) <> '') and (FindUClass('TPyDeque') >= 0) and
+           ((TokPos + 2 >= TokCount) or (Tokens[TokPos + 2].Kind <> tkDot)) then
+        begin
+          Next; Next; Next;
+          CurASTNode := PyDequeType;
+          PySkipGenericAliasParams;
+          LastExprTk := tyVariant;
+          Exit;
+        end;
+        if (PyCollTypeCode(qvMemb) > 0) and (PyStdlibCallProc(LowerCase(name) + '.' + qvMemb) <> '') and
+           ((TokPos + 2 >= TokCount) or (Tokens[TokPos + 2].Kind <> tkDot) or PyNcIs(TokPos + 3, '__name__')) then
+        begin
+          Next; Next; Next;
+          CurASTNode := PyMakeBuiltinTypeValue(PyCollTypeCode(qvMemb));
+          PySkipGenericAliasParams;
+          if CurTok.Kind = tkDot then
+          begin
+            Next; Next;
+            CurASTNode := PyMakeDynAttrGet(CurASTNode, '__name__');
+          end;
+          LastExprTk := tyVariant;
+          Exit;
+        end;
         if PyStdlibCallProc(LowerCase(name) + '.' + qvMemb) <> '' then
         begin
           ErrorIdent := name + '.' + qvMemb;
@@ -78159,7 +78488,8 @@ begin
            PyNameIsImportAlias(name) and
            (not PyImportAliasIsSameProc(name, procIdx)) and
            (ProcUnitIdx[procIdx] >= 0) and
-           (ProcUnitIdx[procIdx] <> CurrentUnitIdx))) then
+           (ProcUnitIdx[procIdx] <> CurrentUnitIdx)) or
+          PyVarBeatsLibProc(name, idx, procIdx)) then
         procIdx := -1;
       { `mod.f(...)` where mod itself rebinds f: the module's variable }
       if (qUnit >= 0) and (procIdx >= 0) and (idx >= 0) and

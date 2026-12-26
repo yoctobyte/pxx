@@ -1,0 +1,3 @@
+# A class named like its package, and a part of a package that is missing.
+from sameclass import main, sameclass, FAST
+print(main(), sameclass().f(), sameclass.N, FAST)
