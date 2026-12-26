@@ -945,8 +945,8 @@ begin
       if CurTok.Kind = tkIdent then ptrArrAi := FindArrayType(CurTok.SVal);
       if ptrArrAi >= 0 then
       begin
-        elemTk := IntToTypeKind(ArrTypeElemTk[ptrArrAi]);
-        LastTypeRecId := ArrTypeElemRec[ptrArrAi];
+        elemTk := IntToTypeKind(ArrTypePointeeTk(ptrArrAi));
+        LastTypeRecId := ArrTypePointeeRec(ptrArrAi);
         Next;   { consume the alias name ParseTypeKind would have eaten }
       end
       else
@@ -11111,8 +11111,8 @@ begin
         if CurTok.Kind = tkIdent then aPtrArrAi := FindArrayType(CurTok.SVal);
         if aPtrArrAi >= 0 then
         begin
-          fTk := IntToTypeKind(ArrTypeElemTk[aPtrArrAi]);
-          LastTypeRecId := ArrTypeElemRec[aPtrArrAi];
+          fTk := IntToTypeKind(ArrTypePointeeTk(aPtrArrAi));
+          LastTypeRecId := ArrTypePointeeRec(aPtrArrAi);
           Next;   { consume the alias name }
         end
         else

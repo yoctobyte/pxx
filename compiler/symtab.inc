@@ -8678,6 +8678,25 @@ end;
   would convert a caller's bug into a wrong VALUE, which is the class of defect
   this set exists to stop.
   bug-a-an-unused-pointer-to-record-alias-changes-an-unrelated-deref }
+function ArrTypePointeeTk(ai: Integer): Integer;
+{ The element kind and record of a named array type reached through a pointer:
+  a dynamic array of fixed rows holds the row's hidden record, as in a field.
+  bug-p-rows-of-a-dynamic-array-behind-a-pointer-step-one-number }
+begin
+  if ArrTypeIsDyn[ai] and (ArrTypeElemRowLen[ai] > 0) and (ArrTypeElemWrap[ai] >= REC_UCLASS_BASE) then
+    ArrTypePointeeTk := Ord(tyRecord)
+  else
+    ArrTypePointeeTk := ArrTypeElemTk[ai];
+end;
+
+function ArrTypePointeeRec(ai: Integer): Integer;
+begin
+  if ArrTypeIsDyn[ai] and (ArrTypeElemRowLen[ai] > 0) and (ArrTypeElemWrap[ai] >= REC_UCLASS_BASE) then
+    ArrTypePointeeRec := ArrTypeElemWrap[ai]
+  else
+    ArrTypePointeeRec := ArrTypeElemRec[ai];
+end;
+
 procedure LoadPointeeFromArrType(ai: Integer);
 begin
   LastTypeProcSig          := ArrTypeElemProcSig[ai];
@@ -23709,8 +23728,8 @@ begin
   end;
   dpaAi := DerefPtrElemArrAi(node);
   if dpaAi < 0 then Exit;
-  elemTk := ArrTypeElemTk[dpaAi];
-  elemRec := ArrTypeElemRec[dpaAi];
+  elemTk := ArrTypePointeeTk(dpaAi);
+  elemRec := ArrTypePointeeRec(dpaAi);
   elemStrCap := ArrTypeElemStrCap[dpaAi];
   Result := True;
 end;
@@ -24907,8 +24926,8 @@ begin
             bug-p-a-forward-pointer-to-a-named-array-type-loses-its-element }
           a := FindArrayType(targetName);
           AliasPtrElemArrAi[i] := a;
-          AliasElemTk[i] := ArrTypeElemTk[a];
-          AliasElemRec[i] := ArrTypeElemRec[a];
+          AliasElemTk[i] := ArrTypePointeeTk(a);
+          AliasElemRec[i] := ArrTypePointeeRec(a);
           if AliasPtrDepth[i] = 1 then
           begin
             AliasPtrBaseTk[i] := AliasElemTk[i];

@@ -10291,12 +10291,12 @@ begin
     alias (symtab.inc:308) -- the same route ParseTypeKind's `^T` arm fills
     them by. ElemArrAi is the load-bearing one; the rest describe the pointee
     so `^` and `.field` resolve. }
-  LastTypePointerElemTk    := IntToTypeKind(ArrTypeElemTk[apAi]);
-  LastTypePointerElemRec   := ArrTypeElemRec[apAi];
+  LastTypePointerElemTk    := IntToTypeKind(ArrTypePointeeTk(apAi));
+  LastTypePointerElemRec   := ArrTypePointeeRec(apAi);
   LastTypePointerElemAlias := -1;
   LastTypePointerDepth     := 1;
-  LastTypePointerBaseTk    := ArrTypeElemTk[apAi];
-  LastTypePointerBaseRec   := ArrTypeElemRec[apAi];
+  LastTypePointerBaseTk    := ArrTypePointeeTk(apAi);
+  LastTypePointerBaseRec   := ArrTypePointeeRec(apAi);
   LastTypePointerElemArrAi := apAi;
   RegisterGeneralAlias(apNOff, Length(apKey), Ord(tyPointer), REC_NONE);
   LastTypePointerElemArrAi := -1;   { a global: leaving it set poisons the next

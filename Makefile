@@ -22332,6 +22332,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_an_inventory_with_events26 | diff test/test_an_inventory_with_events.expected -
 	./$(COMPILER) test/test_shapes_and_matrices_the_old_way.pas $(TESTTMP)/test_shapes_and_matrices_the_old_way26 > /dev/null
 	$(TESTTMP)/test_shapes_and_matrices_the_old_way26 | diff test/test_shapes_and_matrices_the_old_way.expected -
+	./$(COMPILER) test/test_rows_of_a_dynamic_array_behind_a_pointer.pas $(TESTTMP)/test_rows_of_a_dynamic_array_behind_a_pointer26 > /dev/null
+	$(TESTTMP)/test_rows_of_a_dynamic_array_behind_a_pointer26 | diff test/test_rows_of_a_dynamic_array_behind_a_pointer.expected -
+	./$(COMPILER) test/test_rows_behind_pointers_fields_and_objects_as_open_arrays.pas $(TESTTMP)/test_rows_behind_pointers_fields_and_objects_as_open_arrays26 > /dev/null
+	$(TESTTMP)/test_rows_behind_pointers_fields_and_objects_as_open_arrays26 | diff test/test_rows_behind_pointers_fields_and_objects_as_open_arrays.expected -
+	./$(COMPILER) test/test_nil_through_a_pointer_to_an_array_of_records.pas $(TESTTMP)/test_nil_through_a_pointer_to_an_array_of_records26 > /dev/null
+	$(TESTTMP)/test_nil_through_a_pointer_to_an_array_of_records26 | diff test/test_nil_through_a_pointer_to_an_array_of_records.expected -
+	./$(COMPILER) test/test_an_array_of_records_through_its_pointer.pas $(TESTTMP)/test_an_array_of_records_through_its_pointer26 > /dev/null
+	$(TESTTMP)/test_an_array_of_records_through_its_pointer26 | diff test/test_an_array_of_records_through_its_pointer.expected -
+	./$(COMPILER) test/test_a_tree_with_matrices_through_pointers.pas $(TESTTMP)/test_a_tree_with_matrices_through_pointers26 > /dev/null
+	$(TESTTMP)/test_a_tree_with_matrices_through_pointers26 | diff test/test_a_tree_with_matrices_through_pointers.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

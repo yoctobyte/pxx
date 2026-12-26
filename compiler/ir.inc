@@ -19882,7 +19882,15 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if (lhsTk = tyUnknown) or (lhsTk = tyAuto) then
           Error('default requires a known target type');
         ASTTk[ASTRight[node]] := Ord(lhsTk);
-        if (lhsTk = tyRecord) or (lhsTk = tySet) or
+        if PasSourceNow and (ASTKind[ASTLeft[node]] <> AN_IDENT) and (NodeDynDepth(ASTLeft[node]) > 0) then
+          { a dynamic array in a slot, whatever its elements are: `p^ := nil` }
+        begin
+          ASTKind[ASTRight[node]] := AN_INT_LIT;
+          ASTIVal[ASTRight[node]] := 0;
+          ASTTk[ASTRight[node]] := Ord(tyPointer);
+          Result := IRLowerAST(node);
+        end
+        else if (lhsTk = tyRecord) or (lhsTk = tySet) or
            ((ASTKind[ASTLeft[node]] = AN_IDENT) and Syms[ASTIVal[ASTLeft[node]]].IsArray and
             not (Syms[ASTIVal[ASTLeft[node]]].ArrLen = -1)) then
         begin
@@ -20155,6 +20163,10 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
               no unsafe construct — fpc-testsuite tarray11.
           bug-a-assigning-nil-to-a-whole-dynamic-array-of-records-or-interfaces }
         lhsWholeArray := ASTNodeIsWholeArray(ASTLeft[node]);
+        { `p^ := nil` / `p^ := q^`, p a pointer to a dynamic array of records or
+          interfaces: the slot holds one handle
+          bug-p-nil-through-a-pointer-to-an-array-of-records-clears-its-neighbours }
+        if PasSourceNow and (NodeDynDepth(ASTLeft[node]) > 0) then lhsWholeArray := True;
         isComIntf := (varIdx >= REC_UCLASS_BASE) and
                      UClsIsInterface[varIdx - REC_UCLASS_BASE] and
                      UClsIsComInterface[varIdx - REC_UCLASS_BASE] and

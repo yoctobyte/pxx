@@ -8573,9 +8573,9 @@ begin
             acDeref := AllocNode(AN_DEREF);
             ASTLeft[acDeref] := node;
             ASTIVal[acDeref] := AliasElemRec[aliasIdx];
-            ASTTk[acDeref] := ArrTypeElemTk[AliasPtrElemArrAi[aliasIdx]];
+            ASTTk[acDeref] := ArrTypePointeeTk(AliasPtrElemArrAi[aliasIdx]);
             node := acDeref;
-            tk := IntToTypeKind(ArrTypeElemTk[AliasPtrElemArrAi[aliasIdx]]);
+            tk := IntToTypeKind(ArrTypePointeeTk(AliasPtrElemArrAi[aliasIdx]));
           end;
           end;
           { Inline metaclass-cast construction `TFooClass(expr).Create(args)`: the
