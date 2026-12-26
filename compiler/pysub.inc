@@ -2127,7 +2127,7 @@ begin
             if PySubExprEnd(j + 1) > i then ok := False;
           end;
         end;
-        if (Tokens[st].Kind in [tkWhile, tkAt, tkElse]) or PyNcIs(st, 'while') or PyNcIs(st, 'elif') then ok := False;
+        if (Tokens[st].Kind in [tkWhile, tkElse]) or PyNcIs(st, 'while') or PyNcIs(st, 'elif') then ok := False;
         j := st + 1;
         while ok and not (Tokens[j].Kind in [tkNewline, tkEOF]) do
         begin
@@ -2147,6 +2147,8 @@ begin
         end;
         if ok then
         begin
+          { above the first decorator }
+          if Tokens[st].Kind = tkAt then st := PySubDecorated(st, lo);
           e := PySubExprEnd(colon + 1);
           Str(Tokens[i].Line, nm);
           Str(n, num);
@@ -6837,7 +6839,7 @@ end;
 { `def f(*a: float, **k: str)`: what a collector's elements are changes nothing
   here, and the parameter list has no place for it. }
 procedure PySubStarAnns(lo: Integer);
-var i, k, z: Integer;
+var i, k, z, a: Integer;
 begin
   for i := TokCount - 6 downto lo do
     if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
@@ -6847,7 +6849,12 @@ begin
       while k > i + 3 do
       begin
         if (Tokens[k].Kind = tkColon) and (Tokens[k - 1].Kind = tkIdent) and (Tokens[k - 2].Kind = tkStar) then
-          RemoveTokens(k, PySubExprEnd(k + 1) - k);
+        begin
+          { not `key=lambda *a: a` }
+          a := i + 3;
+          while (a < k) and not (PyNcIs(a, 'lambda') and (PyLambdaColon(a) = k)) do Inc(a);
+          if a = k then RemoveTokens(k, PySubExprEnd(k + 1) - k);
+        end;
         Dec(k);
       end;
     end;
@@ -7711,7 +7718,9 @@ var i, c, k, a, e, slot, n, j, line, col, cls: Integer; prop: AnsiString;
       end;
       { a setter's value is nobody's, and `setattr(..)` has none }
       if (d.T[h].Kind = tkExit) and (q > 0) then Continue;
-      PyTbTok(pre, d.T[h]);
+      { the snippet's lexer takes another decorator apart by itself }
+      if (h = 1) and (q = 0) and PyNcIs(i + 2, 'cached_property') then PyTbAdd(pre, tkIdent, 'cached_property', line)
+      else PyTbTok(pre, d.T[h]);
       if lam and (d.T[h].Kind = tkLParen) and not params then
       begin
         for g := from[q] + 1 to col - 1 do PyTbTok(pre, Tokens[g]);
@@ -7724,7 +7733,7 @@ begin
   for i := TokCount - 6 downto lo do
   begin
     if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkAssign) or (Tokens[i + 3].Kind <> tkLParen) or
-       not PyNcIs(i + 2, 'property') or not PyNcLineStart(i, lo) or not PySubInClassBody(i, lo) then Continue;
+       not (PyNcIs(i + 2, 'property') or PyNcIs(i + 2, 'cached_property')) or not PyNcLineStart(i, lo) or not PySubInClassBody(i, lo) then Continue;
     c := PySubClose(i + 3);
     if Tokens[c + 1].Kind <> tkNewline then Continue;
     line := Tokens[i].Line;

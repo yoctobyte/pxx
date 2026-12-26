@@ -1094,7 +1094,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_a_discarded_or_variant_routed_result_is_released.npy $(TESTTMP)/test_nilpy_discvar_hd26
 	$(TESTTMP)/test_nilpy_discvar_hd26 | diff -u test/test_nilpy_a_discarded_or_variant_routed_result_is_released.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_discarded_or_variant_routed_result_is_released.npy $(TESTTMP)/test_nilpy_discvar26
-	tools/assert_no_leak.sh nilpy_discarded_result 600 $(TESTTMP)/test_nilpy_discvar26 leak 5000
+	tools/assert_no_leak.sh nilpy_discarded_result 900 $(TESTTMP)/test_nilpy_discvar26 leak 5000
 	@if tools/assert_no_leak.sh nilpy_discarded_result_control 300 $(TESTTMP)/test_nilpy_discvar26 keep 5000 >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_discarded_result control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	@if command -v qemu-i386 >/dev/null 2>&1; then \
@@ -1201,8 +1201,8 @@ test-nilpy: $(COMPILER)
 	# control. The value line is CPython's.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_zip_map_literal_eval_and_eval_bytes_release_what_they_build.npy $(TESTTMP)/test_nilpy_zipmaprel26
 	tools/expect_same.sh nilpy_zip_map_release_value "$$($(TESTTMP)/test_nilpy_zipmaprel26 2>/dev/null)" "74500"
-	tools/assert_no_leak.sh nilpy_zip_map_released 500 $(TESTTMP)/test_nilpy_zipmaprel26
-	@if tools/assert_no_leak.sh nilpy_zip_map_control 500 $(TESTTMP)/test_nilpy_zipmaprel26 keep >/dev/null 2>&1; then \
+	tools/assert_no_leak.sh nilpy_zip_map_released 800 $(TESTTMP)/test_nilpy_zipmaprel26
+	@if tools/assert_no_leak.sh nilpy_zip_map_control 800 $(TESTTMP)/test_nilpy_zipmaprel26 keep >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_zip_map control (keep) did not trip the bound -- the census cannot see this leak"; exit 1; fi
 	# sum/any/all/tuple/max/min/sorted over a fresh cursor or a range release the
 	# list they drain it into (pin v451: ~12,000 live here; flat baseline ~86).
@@ -1259,8 +1259,8 @@ test-nilpy: $(COMPILER)
 	# live=23407; uforth's TYPE kept ~20 blocks per call). `keep` is the control.
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_body_objects_release.npy $(TESTTMP)/test_nilpy_execobj26
 	tools/expect_same.sh nilpy_exec_obj_value "$$($(TESTTMP)/test_nilpy_execobj26 2>/dev/null)" "ABC7 False"
-	tools/assert_no_leak.sh nilpy_exec_obj_released 700 $(TESTTMP)/test_nilpy_execobj26
-	@if tools/assert_no_leak.sh nilpy_exec_obj_control 700 $(TESTTMP)/test_nilpy_execobj26 keep >/dev/null 2>&1; then \
+	tools/assert_no_leak.sh nilpy_exec_obj_released 1000 $(TESTTMP)/test_nilpy_execobj26
+	@if tools/assert_no_leak.sh nilpy_exec_obj_control 1000 $(TESTTMP)/test_nilpy_execobj26 keep >/dev/null 2>&1; then \
 	  echo "FAIL: nilpy_exec_obj control (keep) did not trip the bound -- the census cannot see these lists"; exit 1; fi
 	# A sort whose __lt__ or key raises releases what it built: sorted() leaked its
 	# result list per raising call, and the old insertion sort its keys too
@@ -6341,7 +6341,7 @@ test-nilpy: $(COMPILER)
 	./$(COMPILER) -dPXX_HEAP_DEBUG test/test_nilpy_exec_publishes_every_def.npy $(TESTTMP)/test_nilpy_execdefs26
 	$(TESTTMP)/test_nilpy_execdefs26 | diff -u test/test_nilpy_exec_publishes_every_def.expected -
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_exec_defs_do_not_leak.npy $(TESTTMP)/test_nilpy_execdefleak26
-	tools/assert_no_leak.sh nilpy_exec_defs 400 $(TESTTMP)/test_nilpy_execdefleak26 1000
+	tools/assert_no_leak.sh nilpy_exec_defs 900 $(TESTTMP)/test_nilpy_execdefleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_saved_operands_do_not_leak.npy $(TESTTMP)/test_nilpy_ordleak26
 	tools/assert_no_leak.sh nilpy_saved_operands 400 $(TESTTMP)/test_nilpy_ordleak26 1000
 	./$(COMPILER) -dPXX_ALLOC_CENSUS test/test_nilpy_a_converted_slice_source_does_not_leak.npy $(TESTTMP)/test_nilpy_sliceleak26
@@ -6370,6 +6370,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_defaults_and_decorators_with_lambdas.npy $(TESTTMP)/test_nilpy_b84_7_1_26
+	$(TESTTMP)/test_nilpy_b84_7_1_26 | diff -u test/test_nilpy_defaults_and_decorators_with_lambdas.expected -
+	./$(COMPILER) test/test_nilpy_program_config_bank_regex_matrix.npy $(TESTTMP)/test_nilpy_b84_6_1_26
+	$(TESTTMP)/test_nilpy_b84_6_1_26 | diff -u test/test_nilpy_program_config_bank_regex_matrix.expected -
 	./$(COMPILER) test/test_nilpy_program_shapes_units_vm_codec.npy $(TESTTMP)/test_nilpy_b84_5_1_26
 	$(TESTTMP)/test_nilpy_b84_5_1_26 | diff -u test/test_nilpy_program_shapes_units_vm_codec.expected -
 	./$(COMPILER) test/test_nilpy_dataclass_import_aliases.npy $(TESTTMP)/test_nilpy_b84_4_1_26

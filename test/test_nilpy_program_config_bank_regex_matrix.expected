@@ -1,0 +1,48 @@
+['hi a!', 'hi a!', 'hi b!', None, None, 'hi b!'] ({'a': 4, 'b': 2}, 2) greet Say hi.
+hi a?
+61 (6, 1) [10, 11, 12]
+15
+[('host', 'local'), ('port', 5432)] True 3.0 4 1 -
+missing "no setting 'nope'"
+[('x', 69), ('z', 5)] DWD ['x', 'z']
+ValueError z: short by 46
+TypeError unknown Event
+{'z'} Withdrawn(at=1, acct='a', amount=2, fee=0) True (1, 'a', 'n/a')
+a(b|c)*d [True, True, False] [True, True, False]
+[a-c]+x?. [True, True, False] [True, True, False]
+(ab?)+ [True, False] [True, False]
+['a', 'b'] ['a', 'b', 'c'] 97 ['b', 'a'] None True (1, 0)
+4660046610375530309 2880067194370816120
+2880067194370816120 1779979416004714189 2880067194370816120 True (2, 2)
+[[1, 2], [4, -5]]
+ 5 -6
+-6 50
+4
+Tok(kind='name', text='área', col=0)
+Tok(kind='op', text='=', col=5)
+Tok(kind='num', text='3.5', col=7)
+Tok(kind='op', text='*', col=10)
+Tok(kind='op', text='(', col=11)
+Tok(kind='name', text='x', col=12)
+Tok(kind='op', text='-', col=13)
+Tok(kind='num', text='2', col=14)
+Tok(kind='op', text=')', col=15)
+[('name', 'a'), ('name', 'b')] Tok(kind='a', text='b', col=0)
+bad char '$' at 2
+ü.txt     |     1.0M| --- |01 Jan 24|2025-01-01|*.txt|tmp
+hosts     |     1.2K| RW- |29 Feb 24|2025-03-01|****-|etc
+run.sh    |     5.0B| R-X |31 Dec 23|2024-12-31|**.sh|bin
+> the quick brown fox jumps over
+> the lazy dog the quick brown
+> fox jumps over the lazy dog
+{
+ "p": [
+  1,
+  2.0,
+  null,
+  true
+ ],
+ "é": {
+  "n": "\t"
+ }
+}

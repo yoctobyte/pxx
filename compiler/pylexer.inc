@@ -2760,6 +2760,8 @@ begin
     Result := 'pydc_' + nm;
 end;
 
+function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
+
 { `dataclasses.asdict` and an imported `asdict` become pylib's pydc_asdict, an
   imported `replace` the `dataclasses.replace` the parser compiles. }
 procedure PyDcFuncNames(lo: Integer);

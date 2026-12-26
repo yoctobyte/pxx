@@ -8,8 +8,12 @@ from typing import Any
 
 def _shown(name: str, t: Any) -> str:
     out = []
+    # not getattr(t, f): a computed name makes every method of the program boxed
+    vals = list(t)
+    i = 0
     for f in t._fields:
-        out.append(f + "=" + repr(getattr(t, f)))
+        out.append(f + "=" + repr(vals[i]))
+        i += 1
     return name + "(" + ", ".join(out) + ")"
 
 

@@ -309,6 +309,11 @@ begin
   nb := SLFloatSlotBytes(ptk);
   if nb = 0 then
   begin
+    { a variant for a class-typed parameter -- `def g(spec=[1])`, whose default
+      waits in a hidden global -- gives its object, as in a plain call }
+    if PyExprMode and (ptk = tyClass) and (IntToTypeKind(ASTTk[valNode]) = tyVariant) and
+       (FindProc('pyvarobj_arg') >= 0) then
+      valNode := GenMakeCall6(FindProc('pyvarobj_arg'), tyPointer, valNode, -1, -1, -1, -1, -1);
     Result := GenSlSetStmt2(gIdx, off, valNode);
     { A NilPy CLASS-typed argument (a list, a dict, an instance -- typed from
       the call sites) is a raw object word in the slot, and the instance

@@ -912,6 +912,7 @@ AN_CALL Left lhs
 AN_CALL Left lnArg
 AN_CALL Left margSeq
 AN_CALL Left markArg
+AN_CALL Left mexprNode
 AN_CALL Left mselfArg
 AN_CALL Left mtSelf
 AN_CALL Left node

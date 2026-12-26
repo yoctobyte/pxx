@@ -28047,6 +28047,11 @@ begin
     Result := PyMakeOptionalMissingCall(PyOptionalMissingName(baseNode) + '.' + mname);
     Exit;
   end;
+  if (IntToTypeKind(ASTTk[baseNode]) = tyVariant) and PyStoredOnADef(mname) then
+  begin
+    Result := PyMakeDynMethCall(PyForceVariant(baseNode), mname);
+    Exit;
+  end;
   { An INT method that a class of the program declares as well: at run time by
     the value, which may be either. }
   if PyIsIntMethodName(LowerCase(mname)) and (IntToTypeKind(ASTTk[baseNode]) = tyVariant) and
@@ -56481,6 +56486,43 @@ begin
   Result := PyHeirsNames;
 end;
 
+var PyDefStores: AnsiString; PyDefStoresTok: Integer;
+function PyStoredOnADef(const nm: AnsiString): Boolean;
+{ Is `f.nm = ..` written with f the name of a def? Then a value without a known
+  type may be that function, and `v.nm()` calls what it holds. }
+var r, lo, hi, j, d: Integer; defs: AnsiString;
+begin
+  if (PyDefStores = '') or (PyDefStoresTok <> TokCount) then
+  begin
+    PyDefStoresTok := TokCount;
+    PyDefStores := ':';
+    r := 0;
+    while PyPyRangeAt(r, lo, hi) do
+    begin
+      Inc(r);
+      defs := '';
+      for j := lo + 1 to hi - 3 do
+        if (Tokens[j].Kind = tkAssign) and (Tokens[j - 1].Kind = tkIdent) and (Tokens[j - 2].Kind = tkDot) and
+           (j - 4 > lo) then
+          if (Tokens[j - 3].Kind = tkIdent) and (Tokens[j - 4].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+          begin
+            if defs = '' then
+            begin
+              defs := ':';
+              for d := lo to hi - 2 do
+                if Tokens[d].Kind = tkFunction then defs := defs + GetTokenStr(d + 1) + ':'
+                { a decorated one is `inner = pyfn_wraps(_pxx.., f)` by now }
+                else if (Tokens[d].Kind = tkAssign) and (d > lo) and PyNcIs(d + 1, 'pyfn_wraps') then
+                  defs := defs + GetTokenStr(d - 1) + ':';
+            end;
+            if Pos(':' + GetTokenStr(j - 3) + ':', defs) > 0 then
+              PyDefStores := PyDefStores + GetTokenStr(j - 1) + ':';
+          end;
+    end;
+  end;
+  Result := Pos(':' + nm + ':', PyDefStores) > 0;
+end;
+
 { Is a named tuple's `_replace` used anywhere? Every one has it (pysub.inc). }
 var PyReplaceAsked: Integer;     { 0 not looked, 1 no, 2 yes }
 function PyReplaceUsed: Boolean;
@@ -66855,7 +66897,10 @@ begin
         `mk().keys()` and `mk().values()`, which collide with nothing, worked.
         One remap, and it has to come before whatever the collision is with.
         bug-nilpy-selector-on-a-call-returning-a-dict-does-not-parse }
-      if ci >= 0 then fieldName := PyMethNameFor(ci, fieldName);
+      { ...for a CALL: `{..}.__getitem__` as a value is looked up by that name }
+      if (ci >= 0) and ((CurTok.Kind = tkLParen) or
+         ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen))) then
+        fieldName := PyMethNameFor(ci, fieldName);
 
       { The class-reference OPERATIONS on a chained value: `(Data as TJSONArray).ClassType`,
         `(b as TD).ClassName`. They are not methods, so the method path below never matched --

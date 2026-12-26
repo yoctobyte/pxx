@@ -1,0 +1,183 @@
+# Eight small programs in one.
+"""Config layers, an event store, a mini regex, an LRU with stats, a plugin host, a matrix DSL, a tokenizer, a report."""
+import abc, collections, contextlib, copy, dataclasses, functools, heapq, itertools, json, operator, os, re, string, sys, tempfile, textwrap, time, typing, weakref
+from collections import ChainMap, Counter, OrderedDict, defaultdict, deque, namedtuple
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from enum import Enum, Flag, auto
+from functools import cached_property, lru_cache, partial, reduce, singledispatchmethod, wraps
+from pathlib import PurePosixPath as Path
+
+# --- closures with rebinding, counters and decorators with state
+def throttle(limit, *, key=lambda *a, **k: a):
+    limit = max(limit, 1)
+    def deco(fn):
+        seen = defaultdict(int); dropped = 0
+        @wraps(fn)
+        def inner(*a, **k):
+            nonlocal dropped
+            slot = key(*a, **k); seen[slot] += 1
+            if seen[slot] > limit: dropped += 1; return None
+            return fn(*a, **k)
+        inner.stats = lambda: (dict(seen), dropped); inner.reset = seen.clear
+        return inner
+    return deco
+@throttle(2, key=lambda name, **k: name)
+def greet(name, *, end="!"):
+    "Say hi."
+    return f"hi {name}{end}"
+print([greet(n) for n in "aabaab"], greet.stats(), greet.__name__, greet.__doc__); greet.reset(); print(greet("a", end="?"))
+def scaler(k, off=0):
+    k = k * 2; off += 1
+    return lambda x: x * k + off, lambda: (k, off)
+f, peek = scaler(3); print(f(10), peek(), [g(2) for g in (lambda k: [lambda x, i=i: x * k + i for i in range(3)])(5)])
+def pipeline(*fs): return reduce(lambda f, g: lambda x: g(f(x)), fs, lambda x: x)
+print(pipeline(str.strip, str.title, partial(re.sub, r"\s+", "-"), len)("  hello big   world "))
+
+# --- layered config
+class Config(ChainMap):
+    def __missing__(self, k): raise KeyError(f"no setting {k!r}")
+    def section(self, name): return {k.split(".", 1)[1]: v for k, v in self.items() if k.startswith(name + ".")}
+    @classmethod
+    def from_text(cls, *texts):
+        maps = []
+        for t in texts:
+            d = {}
+            for line in filter(None, map(str.strip, t.splitlines())):
+                k, _, v = line.partition("="); v = v.strip()
+                for conv in (int, float, {"yes": True, "no": False}.__getitem__):
+                    try: v = conv(v); break
+                    except (ValueError, KeyError): pass
+                d[k.strip()] = v
+            maps.insert(0, d)
+        return cls(*maps)
+cfg = Config.from_text("db.host = local\ndb.port = 1\nui.zoom=1.5\ndebug=no", "db.port=5432\ndebug = yes")
+print(sorted(cfg.section("db").items()), cfg["debug"], cfg["ui.zoom"] * 2, len(cfg), cfg.new_child({"x": 1})["x"], cfg.get("nope", "-"))
+try: cfg["nope"]
+except KeyError as e: print("missing", e)
+
+# --- event sourcing with singledispatchmethod and dataclass inheritance
+@dataclass(frozen=True, order=True)
+class Event:
+    at: int
+    acct: str = field(compare=False)
+@dataclass(frozen=True, order=True)
+class Deposited(Event): amount: int = 0
+@dataclass(frozen=True, order=True)
+class Withdrawn(Event): amount: int = 0; fee: int = 1
+@dataclass(frozen=True)
+class Closed(Event): reason: str = "n/a"
+class Bank:
+    def __init__(self): self.bal = Counter(); self.log = []; self.open = set()
+    def feed(self, *evs):
+        for e in sorted(evs, key=operator.attrgetter("at")): self.apply(e); self.log.append(type(e).__name__[0])
+        return self
+    @singledispatchmethod
+    def apply(self, e): raise TypeError(f"unknown {type(e).__name__}")
+    @apply.register
+    def _(self, e: Deposited): self.bal[e.acct] += e.amount; self.open.add(e.acct)
+    @apply.register
+    def _(self, e: Withdrawn):
+        if self.bal[e.acct] < (need := e.amount + e.fee): raise ValueError(f"{e.acct}: short by {need - self.bal[e.acct]}")
+        self.bal[e.acct] -= need
+    @apply.register(Closed)
+    def _close(self, e): self.open.discard(e.acct)
+b = Bank().feed(Deposited(3, "z", 5), Deposited(1, "x", 100), Withdrawn(2, "x", 30))
+print(b.bal.most_common(), "".join(b.log), sorted(b.open))
+for bad in (Withdrawn(9, "z", 50), Event(1, "q")):
+    try: b.feed(bad)
+    except (ValueError, TypeError) as e: print(type(e).__name__, e)
+b.feed(Closed(10, "x")); print(b.open, dataclasses.replace(Withdrawn(1, "a", 2), fee=0), Deposited(1, "b", 2) == Deposited(1, "c", 2), dataclasses.astuple(Closed(1, "a")))
+
+# --- backtracking regex compiled to closures
+class Rx:
+    def __init__(self, pat): self.pat = pat; self.pos = 0; self.m = self.alt(); assert self.pos == len(pat), f"junk at {self.pos}"
+    def peek(self): return self.pat[self.pos:self.pos + 1]
+    def take(self): c = self.pat[self.pos]; self.pos += 1; return c
+    def alt(self):
+        opts = [self.seq()]
+        while self.peek() == "|": self.take(); opts.append(self.seq())
+        return opts[0] if len(opts) == 1 else lambda s, i, k: any(o(s, i, k) for o in opts)
+    def seq(self):
+        parts = []
+        while self.peek() not in ("", "|", ")"): parts.append(self.rep())
+        def run(s, i, k, n=0): return k(i) if n == len(parts) else parts[n](s, i, lambda j: run(s, j, k, n + 1))
+        return run
+    def rep(self):
+        a = self.atom()
+        while (c := self.peek()) and c in "*+?":
+            self.take(); a = {"*": self.star, "+": self.plus, "?": self.opt}[c](a)
+        return a
+    @staticmethod
+    def star(a):
+        def go(s, i, k): return a(s, i, lambda j: j > i and go(s, j, k)) or k(i)
+        return go
+    @staticmethod
+    def opt(a): return lambda s, i, k: a(s, i, k) or k(i)
+    def plus(self, a): st = self.star(a); return lambda s, i, k: a(s, i, lambda j: st(s, j, k))
+    def atom(self):
+        c = self.take()
+        if c == "(": m = self.alt(); self.take(); return m
+        if c == "[":
+            chars = set()
+            while (c := self.take()) != "]":
+                if self.peek() == "-": self.take(); chars |= {chr(o) for o in range(ord(c), ord(self.take()) + 1)}
+                else: chars.add(c)
+            return lambda s, i, k: i < len(s) and s[i] in chars and k(i + 1)
+        return lambda s, i, k: i < len(s) and (c == "." or s[i] == c) and k(i + 1)
+    def full(self, s): return bool(self.m(s, 0, lambda j: j == len(s)))
+for p, ss in {"a(b|c)*d": ["abcbd", "ad", "abx"], "[a-c]+x?.": ["abcz", "cx", "x"], "(ab?)+": ["aab", "abba"]}.items():
+    print(p, [Rx(p).full(s) for s in ss], [bool(re.fullmatch(p, s)) for s in ss])
+
+# --- LRU with weak listeners, cached_property and context
+class LRU(OrderedDict):
+    def __init__(self, cap, *a, **k): self.cap = cap; self.hits = self.misses = 0; self.subs = weakref.WeakSet(); super().__init__(*a, **k)
+    def __getitem__(self, k):
+        try: v = super().__getitem__(k)
+        except KeyError: self.misses += 1; raise
+        self.hits += 1; self.move_to_end(k); return v
+    def __setitem__(self, k, v):
+        super().__setitem__(k, v)
+        while len(self) > self.cap:
+            old, _ = self.popitem(last=False)
+            for s in self.subs: s.gone(old)
+class Listener:
+    def __init__(self): self.seen = []
+    def gone(self, k): self.seen.append(k)
+c = LRU(2); L = Listener(); c.subs.add(L)
+for k in "abcab": c[k] = ord(k)
+print(list(c), L.seen, c["a"], list(c), c.get("zz"), "b" in c, (c.hits, c.misses))
+
+# --- matrix DSL
+class M:
+    def __init__(self, *rows): self.r = [list(x) for x in rows]
+    shape = property(lambda s: (len(s.r), len(s.r[0])))
+    T = cached_property(lambda s: M(*zip(*s.r)))
+    def __class_getitem__(cls, n): return cls(*([int(i == j) for j in range(n)] for i in range(n)))
+    def __matmul__(s, o): return M(*([sum(map(operator.mul, a, b)) for b in o.T.r] for a in s.r))
+    def __pow__(s, n): return M[len(s.r)] if n == 0 else (s @ s) ** (n // 2) @ (s if n % 2 else M[len(s.r)])
+    def __getitem__(s, ij): i, j = ij; return s.r[i][j] if isinstance(j, int) else [x[j] for x in s.r[i]]
+    def __setitem__(s, ij, v): s.r[ij[0]][ij[1]] = v
+    def __iter__(s): return itertools.chain.from_iterable(s.r)
+    def __eq__(s, o): return s.r == o.r
+    def __str__(s): w = max(len(str(x)) for x in s); return "\n".join(" ".join(f"{x:>{w}}" for x in r) for r in s.r)
+fib = M([1, 1], [1, 0]) ** 90; print(fib, fib[0, 1], fib.T == fib, fib.shape)
+m = M(range(3), range(3, 6)); m[1, 2] = -5; print(m[0:2, 1:], m @ m.T, max(m), sep="\n")
+
+# --- tokenizer and pretty report
+Tok = namedtuple("Tok", "kind text col", defaults=[0])
+def lex(src, spec=[("num", r"\d+(?:\.\d+)?"), ("name", r"[^\W\d]\w*"), ("op", r"[-+*/()=]"), ("ws", r"\s+"), ("bad", r".")]):
+    for m in re.finditer("|".join(f"(?P<{n}>{p})" for n, p in spec), src):
+        if (kind := m.lastgroup) == "ws": continue
+        if kind == "bad": raise SyntaxError(f"bad char {m[0]!r} at {m.start()}")
+        yield Tok(kind, m.group(), m.start())
+print(*lex("área = 3.5*(x-2)"), sep="\n"); print([t._replace(col=None)[:2] for t in lex("a b")], Tok("a", "b"))
+try: list(lex("a $ b"))
+except SyntaxError as e: print(e)
+class Perm(Flag): R = auto(); W = auto(); X = auto(); RW = R | W
+rows = [("etc/hosts", 1234, Perm.RW, date(2024, 2, 29)), ("bin/run.sh", 5, Perm.R | Perm.X, date(2023, 12, 31)), ("tmp/ü.txt", 1048576, Perm(0), date(2024, 1, 1))]
+for p, size, perm, d in sorted(rows, key=lambda r: (-r[1], r[0])):
+    p = Path(p); unit = next(u for u in ("B", "K", "M") if size < 1024 or u == "M" or (size := size / 1024) < 0)
+    print(f"{p.name:<10.8}|{size:>8.1f}{unit}|{''.join(x.name if x in perm else '-' for x in (Perm.R, Perm.W, Perm.X)):^5}|{d:%d %b %y}|{(d + timedelta(366)).isoformat()}|{p.suffix or '-':*>5}|{p.parent}")
+print(textwrap.indent(textwrap.fill("the quick brown fox jumps over the lazy dog " * 2, 30), "> "), json.dumps({"p": [1, 2.0, None, True], "é": {"n": "\t"}}, indent=1, ensure_ascii=False), sep="\n")
+

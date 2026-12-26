@@ -61,6 +61,7 @@ function PyBareNoneHere: Boolean; forward;  { a `None` with nothing after it tha
 function PyNoneOperandHere: Boolean; forward;  { a `None` that is an OPERAND of the enclosing operator, whatever follows — pyparser.inc }
 function PyMroCopyOf(const nm: AnsiString): AnsiString; forward;   { the class PySubMro copied (pyparser.inc) }
 function PySubReadsThrough(const nm: AnsiString; lo: Integer): Boolean; forward;
+function PyStoredOnADef(const nm: AnsiString): Boolean; forward;
 function PySliceInKeyTuple(i: Integer): Boolean; forward;
 function PySubInSubscript(i, lo: Integer): Boolean; forward;
 procedure PyParseDirectMethArgs(mpi, node, selfArg, ci, mmi: Integer; const name: AnsiString); forward;
@@ -508,7 +509,7 @@ function PyPromoteCellSym(si, seq: Integer): Integer; forward;   { Nil Python: m
 function PyMakeBoolLit(v: Boolean): Integer; forward;
 function PyAnyIndexDunder: Boolean; forward;
 function PyFloatCoerce(n: Integer): Integer; forward;
-function PySubOuter(i, lo: Integer): Integer; forward;   { pysub.inc: the statement that owns the block }
+function PySubDefOf(i, lo: Integer): Integer; forward;   { pysub.inc: the def around a token }
 function PySubDefOwn(m, me: Integer; const w: AnsiString): Boolean; forward;
 function PySubInClassBody(i, lo: Integer): Boolean; forward;
 function PyCleanDoc(const s: AnsiString): AnsiString; forward;
