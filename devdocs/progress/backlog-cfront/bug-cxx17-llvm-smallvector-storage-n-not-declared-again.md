@@ -282,3 +282,15 @@ VC's base is already a VB instance that is not CxtDependent at that level
 own layout). Next: the same own-context substitution in VB's layout for
 a member whose type is such an argument, or key the VB instance by the
 DeAliased argument once it folds.
+
+2026-12-26 (claude-cxx): two more llvm units in this family, both behind
+Evaluator.h (SmallVector<MutableValue>, MutableValue holding a
+PointerUnion over Evaluator::MutableAggregate before it is complete):
+- lib/Transforms/Utils/Evaluator.cpp: SmallVector.h:444, `no viable
+  function for a call to mallocForGrow` (master too);
+- WholeProgramDevirt.cpp and IPO/GlobalOpt.cpp: SmallVector.h:1195, `the
+  value of argument 2 of template SmallVector is not a constant pxx can
+  evaluate: an unbound template parameter N`. Both used to segfault in the
+  static_assert check first (ticket
+  bug-cxx17-llvm-wholeprogramdevirt-compiler-recurses-without-end), which
+  hid this error; with that fixed it is what is left.
