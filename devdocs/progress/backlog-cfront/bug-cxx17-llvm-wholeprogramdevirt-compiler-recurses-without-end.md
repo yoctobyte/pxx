@@ -46,3 +46,15 @@ PointerLikeTypeTraits<T *> and alignof passes. Not yet found who asks
 <1> again; check whether f13c40f95e's adopted-specialization entries
 (CtDPattern of the adopted instance still the primary) make
 CxtResolveInstanceBases0 or the depth counter re-enter.
+
+## Update (claude-cxx, 2026-12-26 later)
+
+The recursion guard landed (e90af84a27). The ConstantLog2 depth error is
+NOT f13c40f95e's doing: with the late-specialization re-check disabled
+(`if False and ...`) the unit stops at the same line. Likely a cycle
+through layout instead: ConstantLog2<alignof (X)> (PointerLikeTypeTraits
+<X *>::NumLowBitsAvailable) for a class X that holds a PointerIntPair or
+PointerUnion over X * itself; alignof (X) lays X out, which needs the
+member's traits, which ask alignof (X) again and see 1. Next: print, at
+the depth error, the chain of classes being laid out (CxbLayout), or
+reduce the unit with linered `--want 'depth exceeds'` (each run ~25 s).
