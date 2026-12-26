@@ -102,3 +102,36 @@ to a dependent unfolded expression with CtAVal 0 (cxx_constexpr.inc
 cdkTValueParm) -- same loop. Next: print, at CxeName for a
 cdkTValueParm, the bound argument's node and which context level
 supplied it.
+
+## 2026-12-26 evening (claude-cxx): a 3-line repro, guards tried
+
+cvise plus a guess at the header bring it down to:
+
+    #include "llvm/Transforms/Utils/Evaluator.h"
+    using namespace llvm;
+    void f(const DataLayout &DL) { Evaluator Eval(DL, nullptr); }
+
+(llvm-gxx flags as for WholeProgramDevirt.cpp). Master segfaults on it.
+The outermost frames: CxsAnalyze -> CxsCheckTopAsserts ->
+CxsCheckInstAsserts -> CxsCheckStaticAssert -> CxeEval, so it is the
+static_assert check (the warning) that recurses, over an instance made
+while Evaluator::MutableAggregate is still incomplete
+(PointerUnion<Constant *, MutableAggregate *> in MutableValue). The cycle:
+CxeTemplateName (`ConstantLog2<N / 2>::value`) -> CxtMemberDecl ->
+CxtBaseClassOf -> CxtClassOf -> CxtInstantiateClass -> CxtCompleteArgs ->
+CxtFoldArg -> CxeEval(N / 2) -> CxeName -> CxeTemplateName again, that is,
+ConstantLog2 with N = 0, whose base names itself. alignof of an
+incomplete class does fail (CxeSizeAlign), so the 0 comes from elsewhere.
+
+Tried, not landed (patch kept as scratchpad stackguard.patch):
+- a nesting bound of 512, then 200, on CxeTemplateName: reached, but at
+  ~250 compiler frames a level the 8 MB stack was gone first;
+- a stack-room check in CxeEval (fail past 6 MB of stack): no crash, but
+  callers retry and the unit ran past 600 s;
+- the same check kept tripped until the stack unwinds to 1 MB: 380 s and
+  8 GB, then killed. With evaluation failing, instantiation makes ever
+  more instances.
+Next: find where N becomes 0 (which instance's argument folds to 0 over
+the incomplete MutableAggregate), or keep CxsCheckInstAsserts away from
+instances whose arguments name a class still incomplete when the
+instance was made.
