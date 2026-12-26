@@ -1824,6 +1824,13 @@ typedef struct { long long v; int s; } val;
 
 static unsigned long long cdot;
 static int cur_q = -1, last_q = -1, final_pass, unstable;
+static char why_unstable[300];
+
+static void moved(const char *what, const char *name)
+{
+    if (!unstable) snprintf(why_unstable, sizeof why_unstable, "%s %s", what, name);
+    unstable = 1;
+}
 
 static val V(long long v, int s) { val r; r.v = v; r.s = s; return r; }
 
@@ -1961,7 +1968,7 @@ static val eval(ex *e)
         g = gfind(e->name, 0);
         if (g >= 0 && gval(g, &a)) return a;
         if (final_pass) { fprintf(stderr, "%s: %s: undefined symbol `%s' referenced in an expression\n", prog, scpath, e->name); exit(1); }
-        unstable = 1;
+        moved("undefined symbol", e->name);
         return V(0, -1);
     }
     case E_NEG: return V(-eval(e->a).v, -1);
@@ -1999,19 +2006,25 @@ static val eval(ex *e)
     return V(0, -1);
 }
 
+/* a PROVIDE defines its symbol only for a reference (an object's or the
+   script's) nothing else defines; otherwise it is not even evaluated */
+static int provide_wanted(stmt *s)
+{
+    int g = gfind(s->sym, 0);
+    if (g < 0) return 0;
+    gs_extra();
+    if (!g_script[g] && gs[g].obj >= 0 && gs[g].defined != 0) return 0;
+    if (!g_script[g] && gs[g].obj < 0 && !g_sref[g]) return 0;
+    return 1;
+}
+
 static void setsym(stmt *s, val v)
 {
     int g = gfind(s->sym, 0);
-    if (s->provide) {
-        /* only for a reference (an object's or the script's) nothing defines */
-        if (g < 0) return;
-        gs_extra();
-        if (!g_script[g] && gs[g].obj >= 0 && gs[g].defined != 0) return;
-        if (!g_script[g] && gs[g].obj < 0 && !g_sref[g]) return;
-    }
+    if (s->provide && !provide_wanted(s)) return;
     if (g < 0) g = gfind(s->sym, 1);
     gs_extra();
-    if (!g_script[g] || g_sval[g] != v.v || g_ssec[g] != v.s) unstable = 1;
+    if (!g_script[g] || g_sval[g] != v.v || g_ssec[g] != v.s) moved("symbol", s->sym);
     g_script[g] = 1;
     g_sval[g] = v.v;
     g_ssec[g] = v.s;
@@ -2035,7 +2048,9 @@ static long long combine(int aop, long long old, long long v)
 
 static void do_assign(stmt *s)
 {
-    val v = eval(s->e);
+    val v;
+    if (s->provide && !provide_wanted(s)) return;
+    v = eval(s->e);
     if (!strcmp(s->sym, ".")) {
         unsigned long long nv = (unsigned long long)combine(s->aop, (long long)cdot, v.v);
         if (cur_q >= 0 && nv < cdot && final_pass) {
@@ -2114,7 +2129,7 @@ static void layout(void)
         cur_q = -1;
         if (q->alloc) last_q = s->q;
         else cdot = saved;
-        if (q->vma != ov || q->lma != ol || q->size != osz) unstable = 1;
+        if (q->vma != ov || q->lma != ol || q->size != osz) moved("section", q->name);
     }
 }
 
@@ -2584,6 +2599,50 @@ static void mark_stmt_refs(stmt *s)
     for (k = 0; k < s->nitems; k++) mark_stmt_refs(s->items[k]);
 }
 
+/* The padding of an output section, gap by gap, as GNU ld fills it: the
+   `= FILL` pattern, or in a code section x86 NOPs (the 10-byte
+   nopw %cs:0L(%rax,%rax,1) repeated, then the one that fits the rest; i386
+   output: 66 90 and 90), or zeros. */
+static void fill_one(lsec *q, unsigned long long a, unsigned long long b, int hasfill, unsigned long long fv)
+{
+    static const unsigned char nops[10][10] = {
+        { 0x90 }, { 0x66, 0x90 }, { 0x0f, 0x1f, 0x00 }, { 0x0f, 0x1f, 0x40, 0x00 },
+        { 0x0f, 0x1f, 0x44, 0x00, 0x00 }, { 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
+        { 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00 }, { 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+        { 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+        { 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 } };
+    unsigned long long m;
+    if (b <= a) return;
+    if (hasfill) {
+        int fw = fv > 0xffffff ? 4 : fv > 0xffff ? 3 : fv > 0xff ? 2 : 1;
+        for (m = a; m < b; m++) q->data[m] = (unsigned char)(fv >> (8 * (fw - 1 - (int)((m - a) % fw))));
+    } else if (q->flags & 4) {
+        unsigned long long n = b - a, big = outcls == 64 ? 10 : 2;
+        unsigned char *p = q->data + a;
+        while (n >= big) { memcpy(p, nops[big - 1], (size_t)big); p += big; n -= big; }
+        if (n) memcpy(p, nops[n - 1], (size_t)n);
+    }
+}
+
+static void fill_gaps(lsec *q)
+{
+    stmt *s = q->st;
+    unsigned long long at = 0, fv = 0;
+    int k, j, hasfill = s->fill != NULL;
+    if (hasfill) fv = (unsigned long long)eval(s->fill).v;
+    for (k = 0; k < s->nitems; k++) {
+        stmt *it = s->items[k];
+        if (it->kind == S_DATA) { fill_one(q, at, it->dataoff, hasfill, fv); at = it->dataoff + it->width; }
+        if (it->kind != S_INPUT) continue;
+        for (j = 0; j < it->nin; j++) {
+            isec *x = &objs[it->in_obj[j]].sec[it->in_sec[j]];
+            fill_one(q, at, x->off, hasfill, fv);
+            if (x->off + x->size > at) at = x->off + x->size;
+        }
+    }
+    fill_one(q, at, q->size, hasfill, fv);
+}
+
 static int link_script(const char *outpath)
 {
     int i, k, j, oi, pass;
@@ -2681,7 +2740,7 @@ static int link_script(const char *outpath)
     for (pass = 0; ; pass++) {
         layout();
         if (!unstable && pass > 0) break;
-        if (pass > 30) die("the layout does not settle", NULL);
+        if (pass > 30) die("the layout does not settle; still changing:", why_unstable);
     }
     final_pass = 1;
     layout();
@@ -2698,12 +2757,6 @@ static int link_script(const char *outpath)
         if (!q->keep || q->type == SHT_NOBITS) continue;
         q->data = xmalloc((long)q->size);
         memset(q->data, 0, (long)q->size);
-        if (s->fill) {
-            unsigned long long fv = (unsigned long long)eval(s->fill).v;
-            unsigned long long m;
-            int fw = fv > 0xffffff ? 4 : fv > 0xffff ? 3 : fv > 0xff ? 2 : 1;
-            for (m = 0; m < q->size; m++) q->data[m] = (unsigned char)(fv >> (8 * (fw - 1 - (int)(m % fw))));
-        }
         for (k = 0; k < s->nitems; k++) {
             stmt *it = s->items[k];
             if (it->kind == S_DATA) wr(q->data + it->dataoff, (unsigned long long)it->dataval, it->width);
@@ -2714,6 +2767,7 @@ static int link_script(const char *outpath)
                 else if (x->size) memcpy(q->data + x->off, x->data, (long)x->size);
             }
         }
+        fill_gaps(q);
     }
     /* the symbol table: null, sections, locals, hidden script symbols, then globals */
     addstr(&strtab, &nstr, &capstr, "");
@@ -2869,18 +2923,9 @@ static int link_script(const char *outpath)
         segs[nsegs].align = 16;
         nsegs++;
     }
-    /* a NOBITS section with file contents after it in its segment takes file space */
-    for (k = 0; k < nsegs; k++) {
-        int lastprog = -1;
-        if (segs[k].type != 1 || segs[k].first < 0) continue;
-        for (i = segs[k].first; i <= segs[k].last; i++) if (ls[i].keep && ls[i].alloc && ls[i].type != SHT_NOBITS) lastprog = i;
-        for (i = segs[k].first; i < lastprog; i++)
-            if (ls[i].keep && ls[i].type == SHT_NOBITS) {
-                ls[i].type = SHT_PROGBITS;
-                ls[i].data = xmalloc((long)ls[i].size);
-                memset(ls[i].data, 0, (long)ls[i].size);
-            }
-    }
+    /* a NOBITS section with file contents after it in its segment stays
+       NOBITS, as GNU ld leaves it: the file offsets below follow the
+       addresses, so the gap holds its zeros */
     /* file offsets */
     {
         unsigned long long cur = EHS() + (unsigned long long)PHS() * nsegs;

@@ -71,3 +71,13 @@ licensing and distribution decision for the owner and Pixx.
 - `-pie` is linked as a static executable: the compressed kernel's script
   asserts no GOT, PLT or dynamic relocations and only its binary image is
   used.
+- vmlinux by vmlinux.lds (vmlinux.o, .vmlinux.export.o,
+  version-timestamp.o from the seven build): the same program headers,
+  entry, every section's bytes but the build-id note, and the same
+  objcopy -O binary image as GNU ld (19 bytes: the id). Fixed on the way:
+  a PROVIDE is evaluated only when its symbol is wanted (vmlinux.lds's
+  `__ref_stack_chk_guard = __stack_chk_guard`); padding in a code section
+  is x86 NOPs, gap by gap, as GNU ld fills it; NOBITS stays NOBITS in the
+  middle of a segment. Left: a few symbols at the boundary of an empty
+  section are attributed to the neighbouring section other than GNU's
+  choice (nm letter D for R, and so on), with the same values.
