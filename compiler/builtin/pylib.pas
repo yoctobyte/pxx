@@ -718,6 +718,10 @@ type
   OSError           = class(Exception)
   public
     filename, filename2: Variant;
+    { what errno and strerror were when the program gave the exception other
+      args; they do not follow those }
+    PyKeptErrno, PyKeptStrerror: Variant;
+    PyKept: Boolean;
     { __prop_get_ spelling: the runtime getattr (PyPropertyGet) finds a
       property by that name, which is how a receiver typed only as an
       exception -- `except Exception as e` -- reaches it. }
@@ -1890,7 +1894,8 @@ function bytearray(const v: Variant): TPyBytes; overload;
   feature (bug-nilpy-bytearray-constructor-only-accepts-a-length). }
 function bytearray(b: TPyBytes): TPyBytes; overload;
 { memoryview(b): a view of b's bytes, sharing them -- see TPyBytes.FViewOf. }
-function memoryview(b: TPyBytes): TPyBytes;
+function memoryview(const v: Variant): TPyBytes; overload;
+function memoryview(b: TPyBytes): TPyBytes; overload;
 { bytearray([1, 2, 3]) — an iterable of ints. An element outside 0..255 raises
   ValueError as CPython does, rather than truncating to a byte: a truncation
   here would be a wrong VALUE in a buffer, which is exactly the failure mode
@@ -2363,6 +2368,9 @@ function pystderr_write(const s: AnsiString): Integer;
   compiler calls pysig_poll in every turn of a loop of a program with signals. }
 type TPySigHook = procedure;
 var PySigHook: TPySigHook;
+    { waits until fd can be read, running signal handlers meanwhile: the read
+      itself would go on after one }
+    PySigReadWait: procedure(fd: Int64);
 procedure pysig_poll;
 function pysys_stream(fd: Int64): TPyFile;
 { sys.stdin, and in a program that puts something else there, what is there now.
@@ -2807,6 +2815,7 @@ procedure PyObjFinalize(objp: Pointer; rawKind: NativeInt);
 { input([prompt]): a line from stdin without its trailing newline. }
 function pyinput_p(const prompt: AnsiString): AnsiString;
 function pyinput: AnsiString;
+var PyInputHook: function(const prompt: AnsiString): AnsiString = nil;   { readline's }
 { sys.argv: the command line as a TPyList of strings, argv[0] = program name. }
 { a Variant: subscripts, comparisons and named fields take the dynamic paths }
 function pysys_version_info: Variant;
@@ -21561,6 +21570,16 @@ begin
   PXXObjRetain(Pointer(root));
 end;
 
+function memoryview(const v: Variant): TPyBytes;
+var o: TObject;
+begin
+  o := nil;
+  if pyvartag(v) = 7 then o := TObject(pyvarobj(v));
+  if not (o is TPyBytes) then
+    raise TypeError.Create('memoryview: a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
+  Result := memoryview(TPyBytes(o));
+end;
+
 function memoryview(b: TPyBytes): TPyBytes;
 begin
   if b = nil then raise TypeError.Create('memoryview: a bytes-like object is required');
@@ -25063,6 +25082,15 @@ end;
 function pyexc_newargs(e: TObject; t: TPyList): Integer;
 begin
   Result := 0;
+  { an OSError with an __init__ of its own starts with none }
+  if e is OSError then
+  begin
+    if ExceptionBase(e).argsv <> nil then Exit;
+    t := TPyList.Create;
+    pyexc_init(e, t);
+    PXXObjRelease(Pointer(t));
+    Exit;
+  end;
   if ExceptionBase(e).argsv = nil then pyexc_init(e, t);
 end;
 
@@ -25080,14 +25108,16 @@ end;
 function OSError.__prop_get_errno: Variant;
 begin
   Result := pynone;
-  if (argsv <> nil) and (TPyList(argsv).count >= 2) then
+  if PyKept then Result := PyKeptErrno
+  else if (argsv <> nil) and (TPyList(argsv).count >= 2) then
     Result := TPyList(argsv).at(0);
 end;
 
 function OSError.__prop_get_strerror: Variant;
 begin
   Result := pynone;
-  if (argsv <> nil) and (TPyList(argsv).count >= 2) then
+  if PyKept then Result := PyKeptStrerror
+  else if (argsv <> nil) and (TPyList(argsv).count >= 2) then
     Result := TPyList(argsv).at(1);
 end;
 
@@ -25107,7 +25137,22 @@ begin
   if v <> nil then
     for i := 0 to v.count - 1 do t.append(v.at(i));
   t := pylist_mark_tuple(t);
-  pyexc_setargs(Self, t);
+  if Self is OSError then
+  begin
+    if not OSError(Self).PyKept then
+    begin
+      one := OSError(Self).errno;
+      OSError(Self).PyKeptStrerror := OSError(Self).strerror;
+      OSError(Self).PyKeptErrno := one;
+      OSError(Self).PyKept := True;
+    end;
+    if argsv <> nil then PXXObjRelease(Pointer(argsv));
+    argsv := t;                   { the reference t has }
+    if pyvartag(OSError(Self).PyKeptErrno) <> 0 then Exit;     { the text stays }
+    PXXObjRetain(Pointer(t));
+  end
+  else
+    pyexc_setargs(Self, t);
   if t.count = 0 then msg := ''
   else if t.count = 1 then
   begin
@@ -26040,12 +26085,7 @@ begin
   if not PyPalSupported then Exit;
   want := n;
   if want > 8192 then want := 8192;
-  { a read would go on after a signal's handler; poll does not }
-  if Assigned(PySigHook) then
-  begin
-    PySigHook();
-    while PyPalPoll(0, 1, 200) <= 0 do PySigHook();
-  end;
+  if Assigned(PySigReadWait) then PySigReadWait(0);
   nread := PyPalRead(0, @buf[0], want);
   if nread > 0 then
     for i := 0 to nread - 1 do Result := Result + buf[i];
@@ -30894,6 +30934,11 @@ end;
 function pyinput: AnsiString;
 var raw: AnsiString;
 begin
+  if PyInputHook <> nil then
+  begin
+    Result := PyInputHook('');
+    Exit;
+  end;
   raw := pystdin_readline;
   if raw = '' then
     raise EOFError.Create('EOF when reading a line');
@@ -30911,6 +30956,11 @@ function pyinput_p(const prompt: AnsiString): AnsiString;
   becomes buffered, an interactive prompt would appear only after the user has
   typed, and this is the line to fix. }
 begin
+  if PyInputHook <> nil then
+  begin
+    Result := PyInputHook(prompt);
+    Exit;
+  end;
   Write(prompt);
   pyinput_p := pyinput;
 end;
@@ -31128,6 +31178,7 @@ var buf: AnsiString; r: Int64;
 begin
   if n < 0 then PyOsFdCheck(-22);
   SetLength(buf, n + 1);
+  if Assigned(PySigReadWait) then PySigReadWait(fd);
   repeat
     r := PyPalRead(fd, @buf[1], n);
   until r <> -4;
@@ -31141,6 +31192,7 @@ begin
   repeat
     Result := PyPalWrite(fd, b.FData, b.FLen);
   until Result <> -4;
+  if Assigned(PySigHook) then PySigHook();
   PyOsFdCheck(Result);
 end;
 
@@ -37227,11 +37279,6 @@ end;
   signal's handler; poll does not. }
 function TPyFile.Get(p: Pointer; n: Int64): Int64;
 begin
-  if Assigned(PySigHook) and (FFd = 0) then
-  begin
-    PySigHook();
-    while PyPalPoll(0, 1, 200) <= 0 do PySigHook();
-  end;
   { bytes its buffer has read before }
   if (FUnder <> nil) and (FUnder.FAt < Length(FUnder.FBuf)) then
   begin
@@ -37241,6 +37288,7 @@ begin
     FUnder.FAt := FUnder.FAt + Integer(Result);
     Exit;
   end;
+  if Assigned(PySigReadWait) then PySigReadWait(FFd);
   repeat
     Result := Sys(PYFS_READ, p, n, 0);
   until Result <> -4;                            { EINTR }

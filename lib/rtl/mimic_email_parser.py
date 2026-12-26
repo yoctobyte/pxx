@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 import email_errors as errors
-from _pxxemail import Message
+from _pxxmail import Message
 
 __all__ = ["Parser", "HeaderParser", "BytesParser", "BytesHeaderParser",
            "FeedParser", "BytesFeedParser"]

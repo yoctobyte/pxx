@@ -1030,7 +1030,21 @@ begin
 end;
 
 function PalWait4(pid: Integer; wstatus: Pointer; options: Integer; rusage: Pointer): Integer;
+var pause: Int64; ignored: Integer;
 begin
+  { a wait goes on after a signal's handler, a sleep does not: a program whose
+    handlers run at safe points asks and sleeps }
+  if (PalPendingDrain <> nil) and ((options and 1) = 0) then
+  begin
+    pause := 500000;
+    repeat
+      PalDrainPending;
+      Result := PalBackendWait4(pid, wstatus, options or 1, rusage);
+      if Result <> 0 then Exit;
+      ignored := PalNanosleep(0, pause);
+      if pause < 16000000 then pause := pause * 2;
+    until False;
+  end;
   Result := PalBackendWait4(pid, wstatus, options, rusage);
 end;
 

@@ -66211,10 +66211,10 @@ end;
   program does not catch: wrap the body so that it ends the program with the
   exception's status. Only a program that can raise it pays for the frame. }
 function PyWrapSystemExit(bodyNode: Integer): Integer;
-var i, u, p, flagSym, handler, ci: Integer; used: Boolean; nm: AnsiString;
+var i, u, p, flagSym, handler, ci, hook: Integer; used: Boolean; nm: AnsiString;
 begin
   Result := bodyNode;
-  used := False;
+  used := PySubExcHook;
   for i := 0 to TokCount - 1 do
     if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen in [4, 10]) then
     begin
@@ -66232,6 +66232,26 @@ begin
   ci := FindUClassInUnit('SystemExit', u);
   flagSym := FindSym('PySysExitRaises');
   if (p < 0) or (ci < 0) or (flagSym < 0) then Exit;
+  { sys.excepthook gets whatever arrives here, inside the same frame: one that
+    calls sys.exit ends the program with that status }
+  hook := -1;
+  if PySubExcHook then
+  begin
+    i := FindUnitOrAlias('_pxxsys');
+    if i >= 0 then hook := FindProcInUnit('_pxx_uncaught', i);
+  end;
+  if hook >= 0 then
+  begin
+    handler := AllocNode(AN_EXC_HANDLER);
+    ASTIVal[handler] := -1;
+    ASTSOffset[handler] := -1;
+    ASTLeft[handler] := GenMakeSeq(GenMakeCall6(hook, tyUnknown, -1, -1, -1, -1, -1, -1),
+                                   GenMakeSeq(GenMakeCall6(p, tyUnknown, -1, -1, -1, -1, -1, -1), -1));
+    i := AllocNode(AN_TRY_EXCEPT);
+    ASTLeft[i] := bodyNode;
+    ASTRight[i] := handler;
+    bodyNode := i;
+  end;
   handler := AllocNode(AN_EXC_HANDLER);
   ASTIVal[handler] := REC_UCLASS_BASE + ci;
   ASTSOffset[handler] := -1;

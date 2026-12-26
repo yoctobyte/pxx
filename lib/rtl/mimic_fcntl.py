@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """fcntl for Nil Python, on Linux."""
+from typing import Any
 import os
 import _pxxtty
 
@@ -91,7 +92,7 @@ def _check(r):
 
 
 # arg=None stands for 0: a parameter whose default is 0 would be an integer
-def fcntl(fd, cmd, arg=None):
+def fcntl(fd: Any, cmd: Any, arg: Any = None):
     if isinstance(arg, (bytes, bytearray)):
         b = bytearray(arg)
         _check(_pxxtty.fc_buf(_fd(fd), cmd, b))
@@ -103,7 +104,7 @@ def _ioctl_buffer(fd, request, buf: bytearray):
     return _check(_pxxtty.tio_buf(fd, request, buf))
 
 
-def ioctl(fd, request, arg=None, mutate_flag=True):
+def ioctl(fd: Any, request: Any, arg: Any = None, mutate_flag: Any = True):
     if isinstance(arg, bytearray) and mutate_flag:
         return _ioctl_buffer(_fd(fd), request, arg)
     if isinstance(arg, (bytes, bytearray)):

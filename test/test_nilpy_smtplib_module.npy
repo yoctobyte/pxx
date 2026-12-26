@@ -1,0 +1,75 @@
+import os, socket, sys, smtplib
+from email.message import EmailMessage
+from email.mime.text import MIMEText
+LS = socket.socket(); LS.bind(("127.0.0.1", 0)); LS.listen(5); PORT = LS.getsockname()[1]
+def serve(script):
+    # script: list of (prefix the client must send, answer)
+    pid = os.fork()
+    if pid: return pid
+    c, a = LS.accept(); f = c.makefile("rb"); log = []
+    c.sendall(script[0][1])
+    data = False
+    while True:
+        l = f.readline()
+        if not l: break
+        log.append(l)
+        if data:
+            if l == b".\r\n":
+                data = False; c.sendall(b"250 queued\r\n")
+            continue
+        ans = b"250 ok\r\n"
+        for p, r in script[1:]:
+            if l.lower().startswith(p): ans = r; break
+        c.sendall(ans)
+        if ans.startswith(b"354"): data = True
+        if ans.startswith((b"221", b"421")): break
+    c.close()
+    for l in log: print("   C:", l)
+    sys.stdout.flush(); os._exit(0)
+HI = (b"", b"220 hi there\r\n")
+EH = (b"ehlo", b"250-host\r\n250-SIZE 1000\r\n250-AUTH CRAM-MD5 PLAIN LOGIN\r\n250-8BITMIME\r\n250 SMTPUTF8\r\n")
+DA = (b"data", b"354 go\r\n"); QU = (b"quit", b"221 bye\r\n")
+def run(name, script, act):
+    print("==", name); sys.stdout.flush()
+    pid = serve(script)
+    s = None
+    try:
+        s = smtplib.SMTP("127.0.0.1", PORT, local_hostname="me", timeout=5)
+        r = act(s); out = "-> " + str(r)
+    except Exception as e: out = type(e).__name__ + " " + str(e) + " " + str(e.args)
+    if s is not None: s.close()
+    os.waitpid(pid, 0); print(out); sys.stdout.flush()
+run("sendmail", [HI, EH, DA, QU], lambda s: (s.sendmail("a@b.c", ["d@e.f", "G <g@h.i>"], "Subject: x\n\n.dot\nline\r\n..two\n"), s.esmtp_features, s.quit()))
+run("nosize", [HI, (b"ehlo", b"502 no\r\n"), DA, QU], lambda s: (s.sendmail("a@b.c", "d@e.f", b"raw"), s.helo_resp, s.does_esmtp, s.quit()))
+def msg(s):
+    m = EmailMessage(); m["From"] = "Me <a@b.c>"; m["To"] = "x@y.z, Q <q@r.s>"; m["Bcc"] = "hidden@b.c"; m["Subject"] = "Grüße"; m.set_content("tëxt\n")
+    r = s.send_message(m); s.quit(); return r, m["bcc"]
+run("message", [HI, EH, DA, QU], msg)
+def msg2(s):
+    m = MIMEText("body"); m["From"] = "a@b.c"; m["To"] = "x@y.z"; m["Sender"] = "s@b.c"
+    r = s.send_message(m); s.quit(); return r
+run("mime", [HI, EH, DA, QU], msg2)
+def msg3(s):
+    m = EmailMessage(); m["From"] = "ä@b.c"; m["To"] = "x@y.z"; m["Subject"] = "ü"; m.set_content("a\n")
+    s.ehlo(); r = s.send_message(m); s.quit(); return r
+run("utf8", [HI, EH, DA, QU], msg3)
+run("utf8no", [HI, (b"ehlo", b"250 host\r\n"), DA, QU], msg3)
+run("plain", [HI, EH, (b"auth cram", b"535 no\r\n"), (b"auth plain", b"235 in\r\n"), QU], lambda s: (s.login("u", "p"), s.quit()))
+run("cram", [HI, EH, (b"auth cram", b"334 PDE4OTYuNjk3MTcwOTUyQHBvc3RvZmZpY2UucmVzdG9uLm1jaS5uZXQ+\r\n"), (b"d", b"235 in\r\n"), QU], lambda s: (s.login("u", "tanstaaftanstaaf"), s.quit()))
+run("login", [HI, (b"ehlo", b"250-h\r\n250 AUTH LOGIN\r\n"), (b"auth login", b"334 UGFzc3dvcmQ6\r\n"), (b"cA==", b"235 in\r\n"), (b"ca==", b"235 in\r\n"), QU], lambda s: (s.login("u", "p"), s.quit()))
+run("badlogin", [HI, EH, (b"auth", b"535 bad creds\r\n"), QU], lambda s: s.login("u", "p"))
+run("noauth", [HI, (b"ehlo", b"250 h\r\n"), QU], lambda s: s.login("u", "p"))
+run("greeting", [(b"", b"554 go away\r\n")], lambda s: 1)
+run("refused", [HI, EH, (b"mail", b"550 not you\r\n")], lambda s: s.sendmail("a@b", "c@d", "x"))
+run("rcpt", [HI, EH, (b"rcpt to:<c", b"550 who\r\n"), DA, QU], lambda s: (s.sendmail("a@b", ["c@d", "e@f"], "x"), s.quit()))
+run("rcptall", [HI, EH, (b"rcpt", b"550 who\r\n")], lambda s: s.sendmail("a@b", ["c@d", "e@f"], "x"))
+run("421", [HI, EH, (b"mail", b"421 closing\r\n")], lambda s: s.sendmail("a@b", "c@d", "x"))
+run("dataerr", [HI, EH, (b"data", b"451 no\r\n")], lambda s: s.sendmail("a@b", "c@d", "x"))
+run("misc", [HI, EH, (b"vrfy", b"252 maybe\r\n"), (b"help", b"214-one\r\n214 two\r\n"), QU], lambda s: (s.noop(), s.rset(), s.verify("X <a@b>"), s.expn("list"), s.help(), s.docmd("foo", "bar"), s.quit()))
+run("nl", [HI, EH], lambda s: s.docmd("a\nb"))
+run("tls", [HI, EH], lambda s: s.starttls())
+run("with", [HI, EH, QU], lambda s: s.__enter__() is s and s.__exit__(None, None, None))
+s = smtplib.SMTP()
+try: s.noop()
+except smtplib.SMTPServerDisconnected as e: print(e)
+print(smtplib.quoteaddr("Joe <a@b>"), smtplib.quoteaddr("<>"), smtplib.quoteaddr("x"), repr(smtplib.quotedata("a\n.b\r\n..c")), smtplib.SMTP_PORT, issubclass(smtplib.SMTPHeloError, OSError))

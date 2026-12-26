@@ -1,0 +1,92 @@
+# input() through readline, on a pseudo-terminal; what the program got, not the screen
+import os, pty, select, sys, tempfile, time
+
+KEYS = [b"hello world\x01X\x05Y\r", b"abc\x02\x02Z\x06\x04Q\r", b"typed\r", b"one two three\x17\x17\x19\x19\r",
+        b"\x1b[A\x1b[A!\r", b"ab\x14c\x7fd\x1b[D\x1b[3~\r", b"app\tx\r", b"ban\t\t\r", b"ch\t.\r",
+        b"foo bar baz\x1bb\x1bdqux\x1b\x7fz\r", b"\x12hello\r", b"\x12two\x05-end\r", b"caf\xc3\xa9 \xe2\x82\xac\x02\x7f\r",
+        b"x" * 200 + b"\x01\x0b\x19\x19\r", b"part\x03", b"\x10\x10\x0e\r", b"kill me\x15now\x19\r",
+        b"\x1b[H\x1b[F\x1bOH1\x1bOF2\r", b"nohist\x1b[A\x1b[B+\r", b"\r", b"\x04"]
+WORDS = ["apple", "apply", "banana", "band", "cherry"]
+
+def child(w):
+    import readline
+    out = os.fdopen(w, "w")
+    def comp(text, state):
+        m = [x for x in WORDS if x.startswith(text)]
+        return m[state] if state < len(m) else None
+    readline.set_completer(comp)
+    readline.parse_and_bind("tab: complete")
+    n = 0
+    while True:
+        n += 1
+        if n == 3: readline.set_startup_hook(lambda: readline.insert_text("pre "))
+        if n == 4: readline.set_startup_hook(None)
+        out.flush()
+        try:
+            s = input("\001\033[1m\002p%d> \001\033[0m\002" % n)
+        except EOFError:
+            print("EOF", file=out)
+            break
+        except KeyboardInterrupt:
+            print("INT", file=out)
+            continue
+        print(repr(s) if len(s) < 100 else (s[0], len(s)), file=out)
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "h")
+    print(readline.get_current_history_length(), readline.get_history_item(1), readline.get_history_item(99), file=out)
+    readline.remove_history_item(0)
+    readline.replace_history_item(0, "new")
+    readline.set_history_length(3)
+    readline.write_history_file(p)
+    print(open(p).read().split("\n"), file=out)
+    readline.clear_history()
+    readline.read_history_file(p)
+    readline.add_history("last")
+    readline.append_history_file(1, p)
+    print(readline.get_current_history_length(), open(p).read().split("\n"), readline.get_history_length(), file=out)
+    try: readline.remove_history_item(50)
+    except ValueError as e: print(e, file=out)
+    os.unlink(p)
+    os.rmdir(d)
+    out.flush()
+
+sys.stdout.flush()
+os.environ["TERM"] = "xterm"
+os.environ["INPUTRC"] = "/dev/null"
+r, w = os.pipe()
+pid, fd = pty.fork()
+if pid == 0:
+    os.close(r)
+    child(w)
+    os._exit(0)
+os.close(w)
+screen = b""
+
+def until(what):
+    global screen
+    end = time.time() + 20
+    while what not in screen and time.time() < end:
+        if select.select([fd], [], [], 0.2)[0]:
+            try:
+                d = os.read(fd, 4096)
+            except OSError:
+                break
+            screen += d
+
+n = 1
+for k in KEYS:
+    until(b"p%d> " % n)
+    time.sleep(0.05)
+    os.write(fd, k)
+    n += 1
+got = b""
+while True:
+    if select.select([fd], [], [], 0)[0]:
+        try: os.read(fd, 4096)
+        except OSError: pass
+    if select.select([r], [], [], 0.1)[0]:
+        d = os.read(r, 4096)
+        if not d: break
+        got += d
+sys.stdout.write(got.decode())
+print(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))

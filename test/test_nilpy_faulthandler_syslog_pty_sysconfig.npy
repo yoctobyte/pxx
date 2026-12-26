@@ -1,0 +1,29 @@
+import faulthandler, syslog, os, sys, pty, sysconfig, site, signal, time, tempfile
+print(faulthandler.is_enabled()); faulthandler.enable(); print(faulthandler.is_enabled(), faulthandler.disable(), faulthandler.disable())
+f = tempfile.TemporaryFile("w+")
+faulthandler.dump_traceback_later(0.2, file=f); time.sleep(0.6); faulthandler.cancel_dump_traceback_later()
+f.seek(0); print(f.readline().rstrip()); n = os.lseek(f.fileno(), 0, 2)
+faulthandler.dump_traceback_later(5, file=f); faulthandler.cancel_dump_traceback_later(); print(os.lseek(f.fileno(), 0, 2) == n)
+faulthandler.register(signal.SIGUSR1, file=f); os.kill(os.getpid(), signal.SIGUSR1); time.sleep(0.1); print(os.lseek(f.fileno(), 0, 2) > n)
+print(faulthandler.unregister(signal.SIGUSR1), faulthandler.unregister(signal.SIGUSR1))
+try: faulthandler.dump_traceback_later(0)
+except ValueError as e: print(e)
+print(syslog.LOG_MASK(3), syslog.LOG_UPTO(syslog.LOG_ERR), syslog.setlogmask(syslog.LOG_UPTO(3)), syslog.setlogmask(0), syslog.LOG_LOCAL7)
+syslog.syslog(syslog.LOG_DEBUG, "masked"); syslog.closelog()
+try: syslog.syslog(5)
+except TypeError as e: print("TypeError")
+sys.stdout.flush()
+pid, fd = pty.fork()
+if pid == 0:
+    print("child", os.isatty(0), os.isatty(1)); sys.stdout.flush(); print(input() + "!"); sys.stdout.flush(); os._exit(4)
+os.write(fd, b"hey\n"); out = b""
+while True:
+    try: d = os.read(fd, 100)
+    except OSError: break
+    if not d: break
+    out += d
+print(sorted(out.split()), os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+sys.stdout.flush()
+print(pty.spawn(["sh", "-c", "echo hi; test -t 1 && echo tty; exit 3"]) >> 8)
+print(sysconfig.get_platform(), sysconfig.get_path_names()[:3], sysconfig.get_config_vars("prefix", "nono"), sysconfig.is_python_build())
+print(site.getuserbase() == os.path.expanduser("~/.local"))

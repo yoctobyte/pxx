@@ -2,7 +2,7 @@
 # email.mime.message
 from typing import Any
 
-from _pxxemail import Message
+from _pxxmail import Message
 from email_mime_nonmultipart import MIMENonMultipart
 
 __all__ = ["MIMEMessage"]

@@ -112,6 +112,14 @@ begin
   if Before <> nil then Before;
 end;
 
+procedure ReadWait(fd: Int64);
+begin
+  Drain;
+  if PalPoll(fd, 1, 0) <> 0 then Exit;
+  if (PalFcntl(fd, 3, 0) and $800) <> 0 then Exit;      { F_GETFL: O_NONBLOCK }
+  while PalPoll(fd, 1, 200) <= 0 do Drain;
+end;
+
 procedure Fail(r: Int64);
 begin
   if r < 0 then pyos_raise_oserror(r);
@@ -130,6 +138,7 @@ begin
       Before := PalPendingDrain;
       PalPendingDrain := @Drain;
       PySigHook := @Drain;
+      {$if declared(PySigReadWait)}PySigReadWait := @ReadWait;{$endif}
     end;
     SetSignalHandler(Integer(sig), @Note);
     Exit;

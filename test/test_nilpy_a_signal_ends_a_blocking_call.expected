@@ -1,0 +1,12 @@
+read SIG True
+file SIG True
+text SIG True
+waitpid SIG True
+popen.wait SIG True
+run SIG True
+check_output SIG True
+wait 0 True
+Sig
+nonblocking 11
+system SIG
+write SIG True

@@ -1,0 +1,33 @@
+::1 ::1
+:: ::
+1:: 1::
+1:2:3:4:5:6:7:8 1:2:3:4:5:6:7:8
+1:2:3:4:5:6:7:: 1:2:3:4:5:6:7::
+::2:3:4:5:6:7:8 ::2:3:4:5:6:7:8
+1:2:3:4:5:6:7 ValueError '1:2:3:4:5:6:7' does not appear to be an IPv4 or IPv6 address
+1:2:3:4:5:6:7:8:9 ValueError '1:2:3:4:5:6:7:8:9' does not appear to be an IPv4 or IPv6 address
+1::2::3 ValueError '1::2::3' does not appear to be an IPv4 or IPv6 address
+:1:2:3:4:5:6:7 ValueError ':1:2:3:4:5:6:7' does not appear to be an IPv4 or IPv6 address
+1:2:3:4:5:6:7: ValueError '1:2:3:4:5:6:7:' does not appear to be an IPv4 or IPv6 address
+::: ValueError ':::' does not appear to be an IPv4 or IPv6 address
+::1.2.3.4 ::1.2.3.4
+1.2.3.4 ValueError An IPv4 address cannot be in brackets
+::1.2.3 ValueError '::1.2.3' does not appear to be an IPv4 or IPv6 address
+1:2:3:4:5:6:1.2.3.4 1:2:3:4:5:6:1.2.3.4
+1:2:3:4:5:6:7:1.2.3.4 ValueError '1:2:3:4:5:6:7:1.2.3.4' does not appear to be an IPv4 or IPv6 address
+fe80::1%eth0 fe80::1%eth0
+fe80::1% ValueError 'fe80::1%' does not appear to be an IPv4 or IPv6 address
+fe80::1%a%b ValueError 'fe80::1%a%b' does not appear to be an IPv4 or IPv6 address
+12345:: ValueError '12345::' does not appear to be an IPv4 or IPv6 address
+g:: ValueError 'g::' does not appear to be an IPv4 or IPv6 address
+ ValueError '' does not appear to be an IPv4 or IPv6 address
+a ValueError 'a' does not appear to be an IPv4 or IPv6 address
+::ffff:010.1.1.1 ValueError '::ffff:010.1.1.1' does not appear to be an IPv4 or IPv6 address
+: ValueError ':' does not appear to be an IPv4 or IPv6 address
+1: ValueError '1:' does not appear to be an IPv4 or IPv6 address
+:1 ValueError ':1' does not appear to be an IPv4 or IPv6 address
+1::8: ValueError '1::8:' does not appear to be an IPv4 or IPv6 address
+::8: ValueError '::8:' does not appear to be an IPv4 or IPv6 address
+1:2:3:4::5:6:7:8 ValueError '1:2:3:4::5:6:7:8' does not appear to be an IPv4 or IPv6 address
+v1.a v1.a
+::12  ValueError '::12 ' does not appear to be an IPv4 or IPv6 address

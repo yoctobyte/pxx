@@ -7389,6 +7389,28 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n76b_0 | diff -u test/test_nilpy_names_that_differ_in_case_through_a_module.expected -
 	./$(COMPILER) test/test_nilpy_a_dynamic_call_beside_an_optional_import.npy $(TESTTMP)/test_nilpy_n76b_1
 	$(TESTTMP)/test_nilpy_n76b_1 | diff -u test/test_nilpy_a_dynamic_call_beside_an_optional_import.expected -
+	./$(COMPILER) test/test_nilpy_smtplib_module.npy $(TESTTMP)/test_nilpy_n77_0
+	$(TESTTMP)/test_nilpy_n77_0 | diff -u test/test_nilpy_smtplib_module.expected -
+	./$(COMPILER) test/test_nilpy_urlsplit_of_a_bracketed_host.npy $(TESTTMP)/test_nilpy_n77_1
+	$(TESTTMP)/test_nilpy_n77_1 | diff -u test/test_nilpy_urlsplit_of_a_bracketed_host.expected -
+	./$(COMPILER) test/test_nilpy_args_of_an_oserror_subclass.npy $(TESTTMP)/test_nilpy_n77_2
+	$(TESTTMP)/test_nilpy_n77_2 | diff -u test/test_nilpy_args_of_an_oserror_subclass.expected -
+	./$(COMPILER) test/test_nilpy_shutil_archives.npy $(TESTTMP)/test_nilpy_n77_3
+	$(TESTTMP)/test_nilpy_n77_3 | diff -u test/test_nilpy_shutil_archives.expected -
+	./$(COMPILER) test/test_nilpy_builtins_module.npy $(TESTTMP)/test_nilpy_n77_4
+	$(TESTTMP)/test_nilpy_n77_4 | diff -u test/test_nilpy_builtins_module.expected -
+	./$(COMPILER) test/test_nilpy_importlib_module.npy $(TESTTMP)/test_nilpy_n77_5
+	$(TESTTMP)/test_nilpy_n77_5 | diff -u test/test_nilpy_importlib_module.expected -
+	./$(COMPILER) test/test_nilpy_a_signal_ends_a_blocking_call.npy $(TESTTMP)/test_nilpy_n77_6
+	$(TESTTMP)/test_nilpy_n77_6 | diff -u test/test_nilpy_a_signal_ends_a_blocking_call.expected -
+	./$(COMPILER) test/test_nilpy_faulthandler_syslog_pty_sysconfig.npy $(TESTTMP)/test_nilpy_n77_7
+	$(TESTTMP)/test_nilpy_n77_7 | diff -u test/test_nilpy_faulthandler_syslog_pty_sysconfig.expected -
+	./$(COMPILER) test/test_nilpy_sys_excepthook.npy $(TESTTMP)/test_nilpy_n77_8
+	$(TESTTMP)/test_nilpy_n77_8 | diff -u test/test_nilpy_sys_excepthook.expected -
+	./$(COMPILER) test/test_nilpy_conditional_arguments_of_builtins.npy $(TESTTMP)/test_nilpy_n77_9
+	$(TESTTMP)/test_nilpy_n77_9 | diff -u test/test_nilpy_conditional_arguments_of_builtins.expected -
+	./$(COMPILER) test/test_nilpy_readline_module.npy $(TESTTMP)/test_nilpy_n77_10
+	$(TESTTMP)/test_nilpy_n77_10 | diff -u test/test_nilpy_readline_module.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

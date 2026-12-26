@@ -222,6 +222,32 @@ def displayhook(value: Any) -> None:
 __displayhook__ = displayhook
 
 
+def _report(kind: Any, value: Any, traceback: Any) -> None:
+    text = str(value)
+    print("Unhandled exception: " + kind.__name__ + (": " + text if text else ""), file=sys.stderr)
+
+
+excepthook: Any = _report
+__excepthook__: Any = excepthook
+
+
+def _pxx_uncaught() -> None:
+    """What the main body did not catch (PyWrapSystemExit)."""
+    kind, value, tb = sys.exc_info()
+    if isinstance(value, SystemExit):
+        return
+    hook: Any = excepthook
+    try:
+        hook(kind, value, tb)
+    except SystemExit:
+        raise
+    except BaseException as e:
+        print("Error in sys.excepthook:", file=sys.stderr)
+        _report(type(e), e, None)
+        print("\nOriginal exception was:", file=sys.stderr)
+        _report(kind, value, tb)
+
+
 def _no_trace(what: str, function: Any) -> None:
     if function is not None:
         raise NotImplementedError("sys." + what + " needs an interpreter")

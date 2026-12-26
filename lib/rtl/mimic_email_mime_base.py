@@ -2,7 +2,7 @@
 # email.mime.base
 from typing import Any
 
-from _pxxemail import Message
+from _pxxmail import Message
 
 __all__ = ["MIMEBase"]
 

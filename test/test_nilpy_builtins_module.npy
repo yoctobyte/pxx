@@ -1,0 +1,19 @@
+import builtins
+import os, builtins as bi, sys
+from builtins import len as L, print as P
+def print(*a, **k):
+    builtins.print("[log]", *a, **k)
+def open(p):
+    return "my open " + p
+print("a", 1, sep="-")
+builtins.print("x", "y", end="!\n")
+print(open("q"), bi.len([1, 2]), builtins.str(5) + "s", builtins.sorted([3, 1]), builtins.max(3, 9), L("abc"))
+with builtins.open(os.devnull) as f: print(f.read() == "")
+p = builtins.print
+p("value")
+print(isinstance(3, builtins.int), builtins.ValueError("a"), getattr(builtins, "abs")(-3))
+P("plain")
+builtins.extra = 7
+print(extra)
+try: raise builtins.KeyError("k")
+except builtins.KeyError as e: print(repr(e))

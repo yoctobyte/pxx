@@ -1,0 +1,37 @@
+import os, signal, time, subprocess, sys
+class Sig(Exception): pass
+def h(n, f): raise Sig("sig")
+signal.signal(signal.SIGUSR1, h)
+def kick(late):
+    me = os.getpid(); pid = os.fork()
+    if pid == 0:
+        time.sleep(0.3); os.kill(me, signal.SIGUSR1); time.sleep(0.7); late(); os._exit(0)
+    return pid
+def t(name, f, late):
+    pid = kick(late); s = time.time()
+    try: r = f()
+    except Sig: r = "SIG"
+    print(name, r, time.time() - s < 0.7); sys.stdout.flush()
+    try: os.waitpid(pid, 0)
+    except (ChildProcessError, Sig) as e: print(type(e).__name__)
+r, w = os.pipe(); r5, w5 = os.pipe()
+t("read", lambda: os.read(r, 5), lambda: os.write(w, b"late\n"))
+f = os.fdopen(r5, "rb"); r2, w2 = os.pipe(); f2 = os.fdopen(r2, "r")
+t("file", lambda: f.readline(), lambda: os.write(w5, b"late\n"))
+t("text", lambda: f2.readline(), lambda: os.write(w2, b"late\n"))
+sl = subprocess.Popen(["sleep", "1.2"])
+t("waitpid", lambda: os.waitpid(sl.pid, 0)[1], lambda: None)
+sl = subprocess.Popen(["sleep", "1.2"])
+t("popen.wait", lambda: sl.wait(), lambda: None)
+t("run", lambda: subprocess.run(["sleep", "1"]).returncode, lambda: None)
+t("check_output", lambda: subprocess.check_output(["sleep", "1"]), lambda: None)
+t("wait", lambda: os.wait()[1], lambda: None)
+r3, w3 = os.pipe(); os.set_blocking(r3, False)
+try: os.read(r3, 1)
+except BlockingIOError as e: print("nonblocking", e.errno)
+signal.alarm(1); signal.signal(signal.SIGALRM, h)
+try: os.system("sleep 2"); print("system done")
+except Sig: print("system SIG")
+n = 0
+w4 = os.pipe()[1]
+t("write", lambda: os.write(w4, b"x" * 200000), lambda: None)

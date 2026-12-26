@@ -239,6 +239,52 @@ class DefragResultBytes(DefragResult):
     pass
 
 
+# (the module ipaddress would do, and is ten times this one)
+def _is_ip4(s: str) -> bool:
+    parts = s.split(".")
+    if len(parts) != 4:
+        return False
+    for p in parts:
+        if not (p.isascii() and p.isdigit()) or len(p) > 3 or int(p) > 255 or (p[0] == "0" and p != "0"):
+            return False
+    return True
+
+
+def _is_ip6(s: str) -> bool:
+    addr, mark, zone = s.partition("%")
+    if mark and (not zone or "%" in zone):
+        return False
+    parts = addr.split(":")
+    if "." in parts[-1]:
+        if not _is_ip4(parts[-1]):
+            return False
+        parts = parts[:-1] + ["0", "0"]
+    n = len(parts)
+    if n < 3 or n > 9:
+        return False
+    gaps = 0
+    for i in range(1, n - 1):
+        if not parts[i]:
+            gaps += 1
+    if gaps > 1:
+        return False
+    if not parts[0]:
+        if parts[1]:
+            return False
+        parts = parts[1:]
+    if not parts[-1]:
+        if parts[-2]:
+            return False
+        parts = parts[:-1]
+    full = 0
+    for p in parts:
+        if p:
+            full += 1
+            if len(p) > 4 or not all([c in _HEX for c in p]):
+                return False
+    return full == 8 and not gaps or gaps == 1 and full <= 7
+
+
 def _check_host(netloc: str):
     if ("[" in netloc) != ("]" in netloc):
         raise ValueError("Invalid IPv6 URL")
@@ -253,10 +299,10 @@ def _check_host(netloc: str):
             if not head or not dot or not tail or not all([c in _HEX for c in head]):
                 raise ValueError("IPvFuture address is invalid")
         else:
-            import ipaddress
-            ip = ipaddress.ip_address(inside)
-            if ip.version == 4:
+            if _is_ip4(inside):
                 raise ValueError("An IPv4 address cannot be in brackets")
+            if not _is_ip6(inside):
+                raise ValueError("%r does not appear to be an IPv4 or IPv6 address" % inside)
 
 
 def _split(url: str, scheme: str, allow_fragments) -> Any:

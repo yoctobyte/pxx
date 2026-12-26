@@ -1,0 +1,24 @@
+import importlib
+import importlib.util
+from importlib import import_module
+from importlib.metadata import version, PackageNotFoundError
+m = importlib.import_module("json")
+print(m.dumps([1, 2]))
+def f():
+    t = import_module("os.path")
+    return t.join("a", "b")
+print(f())
+try:
+    z = importlib.import_module("no_such_mod_q")
+except ImportError as e:
+    print("ImportError", e)
+name = "nope" + "x"
+try: importlib.import_module(name)
+except ModuleNotFoundError as e: print(e)
+print(importlib.util.find_spec("json") is not None, importlib.util.find_spec("nosuchq") is None, importlib.util.find_spec("os") is None)
+if importlib.util.find_spec("numpyzz"): print("numpy")
+else: print("none")
+try: print(version("zork"))
+except PackageNotFoundError as e: print(e, e.name)
+importlib.invalidate_caches()
+print(importlib.util.resolve_name(".a", "p.q"), importlib.util.resolve_name("..a", "p.q"))

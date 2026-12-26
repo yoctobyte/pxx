@@ -1,0 +1,39 @@
+# sys.excepthook gets what the program does not catch; its sys.exit counts
+import os, sys
+
+class My(Exception): pass
+
+def plain(kind, value, tb):
+    print("hook", kind.__name__, value)
+
+class App:
+    def __init__(self):
+        sys.excepthook = self.on_error
+    def on_error(self, kind, value, tb):
+        print("app", kind.__name__, value.args)
+        sys.exit(7)
+
+def failing(*a):
+    raise TypeError("in hook")
+
+def child(what):
+    sys.stdout.flush()
+    pid = os.fork()
+    if pid:
+        print("status", os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+        return False
+    return True
+
+old = sys.excepthook
+sys.excepthook = plain
+print(sys.excepthook is plain)
+if child(1): raise My("one")
+app = App()
+if child(2): print(1 // 0)
+if child(3): sys.exit(3)
+sys.excepthook = failing
+if child(4):
+    os.dup2(os.open(os.devnull, os.O_WRONLY), 2)
+    raise ValueError("x")
+sys.excepthook = old
+print("end")

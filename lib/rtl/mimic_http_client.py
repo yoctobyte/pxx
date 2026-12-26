@@ -6,7 +6,7 @@ import re
 import socket
 from typing import Any
 
-import email_message
+import _pxxmail
 import email_parser
 from http import HTTPStatus
 from urllib.parse import urlsplit
@@ -180,7 +180,7 @@ class RemoteDisconnected(BadStatusLine):
 error = HTTPException
 
 
-class HTTPMessage(email_message.Message):
+class HTTPMessage(_pxxmail.Message):
     def getallmatchingheaders(self, name: str) -> list:
         """The lines of every header of that name."""
         out: list = []

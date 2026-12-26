@@ -1,0 +1,41 @@
+class A(OSError): pass
+class B(A):
+    def __init__(self, code, msg):
+        self.args = (code, msg)
+        self.c = code
+class C(B):
+    def __init__(self, code, msg, who):
+        self.args = (code, msg, who)
+        self.c = code
+        self.who = who
+class D(C): pass
+for f in (lambda: B(1, "b"), lambda: C(1, "b", "w"), lambda: D(1, "b", "w")):
+    try: raise f()
+    except A as e: print(e.args, e, repr(e), e.c)
+class E(Exception):
+    def __init__(self, a, b): self.a = a
+class F(Exception):
+    def __init__(self, a, b): super().__init__(a + b)
+class G(F):
+    def __init__(self, a, b, c): super().__init__(a, b); self.args = (c,)
+print(E(1, 2).args, F(1, 2).args, G(1, 2, 3).args, G(1, 2, 3))
+class E(OSError):
+    def __init__(self, *a): self.args = a
+class F(OSError):
+    def __init__(self, a, b, c): super().__init__(a, b, c)
+print(E(2,"x","f").args, E(2,"x").errno, F(2,"x","f").args, F(2,"x","f").filename, OSError(2,"x","f").args)
+e = OSError(2, "x")
+e.args = (3, "y", "z")
+print(e.args, e, e.errno)
+class E(OSError):
+    def __init__(self, a, b):
+        print("in", self.args, self.errno)
+        self.k = a
+e = E(1, 2)
+print(e.args, e.errno, str(e))
+class F(Exception):
+    def __init__(self, a, b):
+        print("in", self.args)
+        self.k = a
+e = F(1, 2)
+print(e.args, str(e))

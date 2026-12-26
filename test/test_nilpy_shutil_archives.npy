@@ -1,0 +1,31 @@
+import os, shutil, sys, tarfile, tempfile, zipfile
+from shutil import make_archive, copyfile
+d = tempfile.mkdtemp(); os.chdir(d)
+os.makedirs("src/sub/empty"); open("src/a.txt", "w").write("A"); open("src/sub/b.txt", "w").write("BB")
+def names(p):
+    if p.endswith(".zip"):
+        with zipfile.ZipFile(p) as z: return sorted(z.namelist())
+    with tarfile.open(p) as t: return sorted((m.name, m.type, m.size) for m in t.getmembers())
+def rel(p): return p.replace(d, "D")
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, rel(str(e)))
+print([x[0] for x in shutil.get_archive_formats() if x[0] != 'zstdtar'], [(x[0], x[1]) for x in shutil.get_unpack_formats() if x[0] != 'zstdtar'])
+print([x[1] for x in shutil.get_archive_formats() if x[0] != 'zstdtar'])
+for f in ("tar", "gztar", "bztar", "xztar", "zip"):
+    p = make_archive("out1", f, "src"); print(rel(p), names(p))
+    p = shutil.make_archive(os.path.join(d, "o2"), f, d, "src/sub"); print(rel(p), names(p), rel(os.getcwd()))
+    shutil.unpack_archive(p, "x" + f); print(sorted(os.listdir("x" + f)), open("x" + f + "/src/sub/b.txt").read())
+p = shutil.make_archive("o3", "zip", base_dir="src"); print(rel(p), names(p))
+p = shutil.make_archive("new/dir/o4", "tar", "src"); print(rel(p), os.path.exists("new/dir/o4.tar"))
+t("fmt", lambda: shutil.make_archive("a", "rar", "src")); t("dir", lambda: shutil.make_archive("a", "zip", "nodir"))
+t("unp", lambda: shutil.unpack_archive("nothing.foo")); t("unf", lambda: shutil.unpack_archive("o3.zip", ".", "foo"))
+open("bad.zip", "w").write("zz"); t("badzip", lambda: shutil.unpack_archive("bad.zip")); open("bad.tar", "w").write("zz"); t("badtar", lambda: shutil.unpack_archive("bad.tar"))
+def mine(base, bdir, **kw): print(rel(base), bdir, sorted(kw)); return base + ".my"
+shutil.register_archive_format("my", mine, [("x", 1)], "my own"); print(rel(shutil.make_archive("q", "my", "src")), shutil.get_archive_formats()[2])
+shutil.unregister_archive_format("my"); t("gone", lambda: shutil.make_archive("a", "my", "src"))
+def um(fn, dst, **kw): print("um", rel(str(fn)), rel(str(dst)), kw)
+shutil.register_unpack_format("my", [".my", ".mine"], um, [("k", 2)], "d"); shutil.unpack_archive("z.mine", "w"); t("dup", lambda: shutil.register_unpack_format("m2", [".my"], um)); shutil.unregister_unpack_format("my")
+t("notc", lambda: shutil.register_archive_format("z", 5)); print(shutil.make_archive("dry", "zip", "src", dry_run=True)[-7:], os.path.exists("dry.zip"))
+copyfile("src/a.txt", "c"); print(shutil.which("nosuch"), open("c").read())
+os.chdir("/"); shutil.rmtree(d)

@@ -714,6 +714,7 @@ begin
     end;
     if nf = 0 then Exit;
     r := PalPollSet(@fds[0], nf, MillisLeft(deadline));
+    PalDrainPending;
     if r = -4 then Continue;                      { EINTR }
     if r = 0 then begin Result := False; Exit; end;
     if r < 0 then pyos_raise_oserror(-r);
@@ -770,6 +771,7 @@ begin
   begin
     if MillisLeft(deadline) <= 0 then begin Result := False; Exit; end;
     r := PalNanosleep(0, 10000000);
+    PalDrainPending;
   end;
 end;
 
@@ -848,7 +850,7 @@ function run(const argv: Variant; const cwd: Variant;
              const env: Variant; const encoding: Variant;
              const errors: Variant): CompletedProcess;
 var p: Popen; o, e, i: Variant; cp: CompletedProcess;
-    outS, errS: AnsiString; deadline: Int64; res: Integer;
+    outS, errS: AnsiString; deadline: Int64; res: Integer; late: Boolean;
 begin
   o := stdout; e := stderr;
   if pyvar_to_bool(capture_output) then
@@ -870,7 +872,14 @@ begin
   p := Popen.Create(argv, o, e, i, text, 0, cwd, universal_newlines, shell, env, 0, 0, encoding, errors);
   deadline := DeadlineOf(timeout);
   outS := ''; errS := '';
-  if (not Drain(p, deadline, InputText(input, p), outS, errS)) or (not ReapBy(p, deadline)) then
+  try
+    late := (not Drain(p, deadline, InputText(input, p), outS, errS)) or (not ReapBy(p, deadline));
+  except
+    { a signal's handler raised }
+    p.kill;
+    raise;
+  end;
+  if late then
   begin
     { CPython's run(): kill the child, reap it, then raise }
     p.kill;

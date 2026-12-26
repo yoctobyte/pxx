@@ -1,0 +1,33 @@
+['bztar', 'gztar', 'tar', 'xztar', 'zip'] [('bztar', ['.tar.bz2', '.tbz2']), ('gztar', ['.tar.gz', '.tgz']), ('tar', ['.tar']), ('xztar', ['.tar.xz', '.txz']), ('zip', ['.zip'])]
+["bzip2'ed tar-file", "gzip'ed tar-file", 'uncompressed tar file', "xz'ed tar-file", 'ZIP file']
+D/out1.tar [('.', b'5', 0), ('./a.txt', b'0', 1), ('./sub', b'5', 0), ('./sub/b.txt', b'0', 2), ('./sub/empty', b'5', 0)]
+D/o2.tar [('src/sub', b'5', 0), ('src/sub/b.txt', b'0', 2), ('src/sub/empty', b'5', 0)] D
+['src'] BB
+D/out1.tar.gz [('.', b'5', 0), ('./a.txt', b'0', 1), ('./sub', b'5', 0), ('./sub/b.txt', b'0', 2), ('./sub/empty', b'5', 0)]
+D/o2.tar.gz [('src/sub', b'5', 0), ('src/sub/b.txt', b'0', 2), ('src/sub/empty', b'5', 0)] D
+['src'] BB
+D/out1.tar.bz2 [('.', b'5', 0), ('./a.txt', b'0', 1), ('./sub', b'5', 0), ('./sub/b.txt', b'0', 2), ('./sub/empty', b'5', 0)]
+D/o2.tar.bz2 [('src/sub', b'5', 0), ('src/sub/b.txt', b'0', 2), ('src/sub/empty', b'5', 0)] D
+['src'] BB
+D/out1.tar.xz [('.', b'5', 0), ('./a.txt', b'0', 1), ('./sub', b'5', 0), ('./sub/b.txt', b'0', 2), ('./sub/empty', b'5', 0)]
+D/o2.tar.xz [('src/sub', b'5', 0), ('src/sub/b.txt', b'0', 2), ('src/sub/empty', b'5', 0)] D
+['src'] BB
+D/out1.zip ['a.txt', 'sub/', 'sub/b.txt', 'sub/empty/']
+D/o2.zip ['src/sub/', 'src/sub/b.txt', 'src/sub/empty/'] D
+['src'] BB
+o3.zip ['src/', 'src/a.txt', 'src/sub/', 'src/sub/b.txt', 'src/sub/empty/']
+D/new/dir/o4.tar True
+fmt ValueError unknown archive format 'rar'
+dir FileNotFoundError [Errno 2] No such file or directory: 'nodir'
+unp ReadError Unknown archive format 'nothing.foo'
+unf ValueError Unknown unpack format 'foo'
+badzip ReadError bad.zip is not a zip file
+badtar ReadError bad.tar is not a compressed or uncompressed tar file
+D/q . ['dry_run', 'group', 'logger', 'owner', 'x']
+D/q.my ('my', 'my own')
+gone ValueError unknown archive format 'my'
+um z.mine w {'k': 2}
+dup RegistryError .my is already registered for "my"
+notc TypeError The 5 object is not callable
+dry.zip False
+None A

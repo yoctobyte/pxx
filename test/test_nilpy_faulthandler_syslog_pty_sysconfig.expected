@@ -1,0 +1,15 @@
+False
+True True False
+Timeout (0:00:00.200000)!
+True
+True
+True False
+timeout must be greater than 0
+8 15 255 15 184
+TypeError
+[b'True', b'True', b'child', b'hey', b'hey!'] 4
+hi
+tty
+3
+linux-x86_64 ('stdlib', 'platstdlib', 'purelib') ['/usr', None] False
+True

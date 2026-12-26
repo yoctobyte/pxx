@@ -1,0 +1,21 @@
+import os
+class K:
+    a = 1
+k = K()
+q = None
+n, m = 5, 7
+def f(p=None):
+    with open(os.devnull if p is None else p) as g:
+        return g.read() == ""
+print(f(), f(os.devnull))
+with open("/dev/null", "r" if q is None else "rb") as g: print(g.read() == "")
+h = open(q or os.devnull, encoding=q or "utf-8"); print(h.read() == ""); h.close()
+print(getattr(k if q is None else K, "a" if q is None else "b"), getattr(k, "zz", n if q else m), getattr(k, "zz", n and m))
+print(hasattr(k or K, "a" or "b"), hasattr(k, "a" if q else "b"), hasattr(k, "a") and not hasattr(k, "b"))
+setattr(k, "b" if q is None else "c", 4 if q is None else 5)
+setattr(k, "d" or "e", n > 3 and "yes")
+print(k.b, k.d, isinstance(n if q is None else "s", int), isinstance(n, int) or q)
+setattr(k, "f", lambda x: x if x else "none")
+print(k.f(0), k.f(3))
+delattr(k, "b" if q is None else "d")
+print(hasattr(k, "b"), eval("1 + 1" if q is None else "2"))

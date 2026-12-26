@@ -2,7 +2,7 @@
 # email.generator: writes a message to a file.
 from typing import Any
 
-from _pxxemail import _Writer
+from _pxxmail import _Writer
 
 __all__ = ["Generator", "DecodedGenerator", "BytesGenerator"]
 

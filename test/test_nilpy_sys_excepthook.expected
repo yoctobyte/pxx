@@ -1,0 +1,8 @@
+True
+hook My one
+status 1
+app ZeroDivisionError ('division by zero',)
+status 7
+status 3
+status 1
+end

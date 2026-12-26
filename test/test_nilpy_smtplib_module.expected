@@ -1,0 +1,157 @@
+== sendmail
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b.c> size=33\r\n'
+   C: b'rcpt to:<d@e.f>\r\n'
+   C: b'rcpt to:<g@h.i>\r\n'
+   C: b'data\r\n'
+   C: b'Subject: x\r\n'
+   C: b'\r\n'
+   C: b'..dot\r\n'
+   C: b'line\r\n'
+   C: b'...two\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> ({}, {'size': '1000', 'auth': ' CRAM-MD5 PLAIN LOGIN', '8bitmime': '', 'smtputf8': ''}, (221, b'bye'))
+== nosize
+   C: b'ehlo me\r\n'
+   C: b'helo me\r\n'
+   C: b'mail from:<a@b.c>\r\n'
+   C: b'rcpt to:<d@e.f>\r\n'
+   C: b'data\r\n'
+   C: b'raw\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> ({}, b'ok', False, (221, b'bye'))
+== message
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b.c> size=182\r\n'
+   C: b'rcpt to:<x@y.z>\r\n'
+   C: b'rcpt to:<q@r.s>\r\n'
+   C: b'rcpt to:<hidden@b.c>\r\n'
+   C: b'data\r\n'
+   C: b'From: Me <a@b.c>\r\n'
+   C: b'To: x@y.z, Q <q@r.s>\r\n'
+   C: b'Subject: =?utf-8?q?Gr=C3=BC=C3=9Fe?=\r\n'
+   C: b'Content-Type: text/plain; charset="utf-8"\r\n'
+   C: b'Content-Transfer-Encoding: 8bit\r\n'
+   C: b'MIME-Version: 1.0\r\n'
+   C: b'\r\n'
+   C: b't\xc3\xabxt\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> ({}, 'hidden@b.c')
+== mime
+   C: b'ehlo me\r\n'
+   C: b'mail from:<s@b.c> size=143\r\n'
+   C: b'rcpt to:<x@y.z>\r\n'
+   C: b'data\r\n'
+   C: b'Content-Type: text/plain; charset="us-ascii"\r\n'
+   C: b'MIME-Version: 1.0\r\n'
+   C: b'Content-Transfer-Encoding: 7bit\r\n'
+   C: b'From: a@b.c\r\n'
+   C: b'To: x@y.z\r\n'
+   C: b'Sender: s@b.c\r\n'
+   C: b'\r\n'
+   C: b'body\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> {}
+== utf8
+   C: b'ehlo me\r\n'
+   C: b'mail from:<\xc3\xa4@b.c> size=138 SMTPUTF8 BODY=8BITMIME\r\n'
+   C: b'rcpt to:<x@y.z>\r\n'
+   C: b'data\r\n'
+   C: b'From: \xc3\xa4@b.c\r\n'
+   C: b'To: x@y.z\r\n'
+   C: b'Subject: \xc3\xbc\r\n'
+   C: b'Content-Type: text/plain; charset="utf-8"\r\n'
+   C: b'Content-Transfer-Encoding: 7bit\r\n'
+   C: b'MIME-Version: 1.0\r\n'
+   C: b'\r\n'
+   C: b'a\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> {}
+== utf8no
+   C: b'ehlo me\r\n'
+SMTPNotSupportedError One or more source or delivery addresses require internationalized email support, but the server does not advertise the required SMTPUTF8 capability ('One or more source or delivery addresses require internationalized email support, but the server does not advertise the required SMTPUTF8 capability',)
+== plain
+   C: b'ehlo me\r\n'
+   C: b'AUTH CRAM-MD5\r\n'
+   C: b'AUTH PLAIN AHUAcA==\r\n'
+   C: b'quit\r\n'
+-> ((235, b'in'), (221, b'bye'))
+== cram
+   C: b'ehlo me\r\n'
+   C: b'AUTH CRAM-MD5\r\n'
+   C: b'dSBiOTEzYTYwMmM3ZWRhN2E0OTViNGU2ZTczMzRkMzg5MA==\r\n'
+   C: b'quit\r\n'
+-> ((235, b'in'), (221, b'bye'))
+== login
+   C: b'ehlo me\r\n'
+   C: b'AUTH LOGIN dQ==\r\n'
+   C: b'cA==\r\n'
+   C: b'quit\r\n'
+-> ((235, b'in'), (221, b'bye'))
+== badlogin
+   C: b'ehlo me\r\n'
+   C: b'AUTH CRAM-MD5\r\n'
+   C: b'AUTH PLAIN AHUAcA==\r\n'
+   C: b'AUTH LOGIN dQ==\r\n'
+SMTPAuthenticationError (535, b'bad creds') (535, b'bad creds')
+== noauth
+   C: b'ehlo me\r\n'
+SMTPNotSupportedError SMTP AUTH extension not supported by server. ('SMTP AUTH extension not supported by server.',)
+== greeting
+SMTPConnectError (554, b'go away') (554, b'go away')
+== refused
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b> size=1\r\n'
+   C: b'rset\r\n'
+SMTPSenderRefused (550, b'not you', 'a@b') (550, b'not you', 'a@b')
+== rcpt
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b> size=1\r\n'
+   C: b'rcpt to:<c@d>\r\n'
+   C: b'rcpt to:<e@f>\r\n'
+   C: b'data\r\n'
+   C: b'x\r\n'
+   C: b'.\r\n'
+   C: b'quit\r\n'
+-> ({'c@d': (550, b'who')}, (221, b'bye'))
+== rcptall
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b> size=1\r\n'
+   C: b'rcpt to:<c@d>\r\n'
+   C: b'rcpt to:<e@f>\r\n'
+   C: b'rset\r\n'
+SMTPRecipientsRefused {'c@d': (550, b'who'), 'e@f': (550, b'who')} ({'c@d': (550, b'who'), 'e@f': (550, b'who')},)
+== 421
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b> size=1\r\n'
+SMTPSenderRefused (421, b'closing', 'a@b') (421, b'closing', 'a@b')
+== dataerr
+   C: b'ehlo me\r\n'
+   C: b'mail from:<a@b> size=1\r\n'
+   C: b'rcpt to:<c@d>\r\n'
+   C: b'data\r\n'
+SMTPDataError (451, b'no') (451, b'no')
+== misc
+   C: b'noop\r\n'
+   C: b'rset\r\n'
+   C: b'vrfy a@b\r\n'
+   C: b'expn list\r\n'
+   C: b'help\r\n'
+   C: b'foo bar\r\n'
+   C: b'quit\r\n'
+-> ((250, b'ok'), (250, b'ok'), (252, b'maybe'), (250, b'ok'), b'one\ntwo', (250, b'ok'), (221, b'bye'))
+== nl
+ValueError command and arguments contain prohibited newline characters: a\nb ('command and arguments contain prohibited newline characters: a\\nb',)
+== tls
+   C: b'ehlo me\r\n'
+SMTPNotSupportedError STARTTLS extension not supported by server. ('STARTTLS extension not supported by server.',)
+== with
+   C: b'QUIT\r\n'
+-> None
+please run connect() first
+<a@b> <> <x> 'a\r\n..b\r\n...c' 25 True
