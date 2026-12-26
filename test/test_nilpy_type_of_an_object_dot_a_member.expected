@@ -1,0 +1,5 @@
+5 ['H', 3] (<class '__main__.H'>, <class 'object'>) H True 1
+H
+object
+(<class 'int'>, <class 'object'>) <class 'int'> (<class 'object'>,)
+(<class 'bool'>, <class 'int'>, <class 'object'>)

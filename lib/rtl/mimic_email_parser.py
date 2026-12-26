@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 import email_errors as errors
-from email_message import Message
+from _pxxemail import Message
 
 __all__ = ["Parser", "HeaderParser", "BytesParser", "BytesHeaderParser",
            "FeedParser", "BytesFeedParser"]
@@ -181,13 +181,14 @@ class Parser:
         self.policy: Any = policy
 
     def _new(self) -> Any:
-        if self._class is not None:
-            return self._class()
-        if self.policy is not None:
-            f: Any = getattr(self.policy, "message_factory", None)
-            if f is not None:
-                return f(self.policy)
-        return Message()
+        make: Any = self._class
+        if self.policy is None:
+            return Message() if make is None else make()
+        if make is None:
+            make = self.policy.message_factory
+        if make is None:
+            return Message(self.policy)
+        return make(policy=self.policy)
 
     def parsestr(self, text: str, headersonly: Any = False) -> Any:
         return _Reader(self._new, bool(headersonly)).build(_LINES.findall(text))

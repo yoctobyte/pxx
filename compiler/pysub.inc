@@ -7325,6 +7325,17 @@ begin
        (Tokens[i + 3].Kind in [tkDot, tkAssign]) or (Tokens[i - 1].Kind = tkDot) then Continue;
     t := PyLexTokText(i);
     m := PyLexTokText(i + 2);
+    { `bool.__mro__`: asked of the type as a value }
+    if ((m = '__mro__') or (m = '__bases__') or (m = '__base__')) and
+       (Pos(':' + t + ':', ':int:str:float:bool:bytes:bytearray:list:tuple:dict:set:frozenset:object:') > 0) and
+       (PySubTopDef(lo, i) < 0) then
+    begin
+      PySubSnippet('getattr(' + t + ', "' + m + '")'#10, Tokens[i].Line, b);
+      while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+      RemoveTokens(i, 3);
+      PyTbInsert(i, b);
+      Continue;
+    end;
     n := PySubTypeMethArgs(t, m);
     if (n = 0) and (Pos(':' + t + '.' + m + ':', ':str.lower:str.upper:str.title:str.capitalize:str.isdigit:str.isalpha:') = 0) or
        (PySubTopDef(lo, i) >= 0) then Continue;

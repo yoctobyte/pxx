@@ -7331,6 +7331,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n75_7 | diff -u test/test_nilpy_a_thread_that_outlives_main.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_classes_over_int_and_float.npy $(TESTTMP)/test_nilpy_n75_8
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n75_8 | diff -u test/test_nilpy_classes_over_int_and_float.expected -
+	./$(COMPILER) test/test_nilpy_email_headers_on_lines.npy $(TESTTMP)/test_nilpy_n76_0
+	$(TESTTMP)/test_nilpy_n76_0 | diff -u test/test_nilpy_email_headers_on_lines.expected -
+	./$(COMPILER) test/test_nilpy_email_policies_charsets_generators.npy $(TESTTMP)/test_nilpy_n76_1
+	$(TESTTMP)/test_nilpy_n76_1 | diff -u test/test_nilpy_email_policies_charsets_generators.expected -
+	./$(COMPILER) test/test_nilpy_email_mime_and_content.npy $(TESTTMP)/test_nilpy_n76_2
+	$(TESTTMP)/test_nilpy_n76_2 | diff -u test/test_nilpy_email_mime_and_content.expected -
+	./$(COMPILER) test/test_nilpy_email_parameters.npy $(TESTTMP)/test_nilpy_n76_3
+	$(TESTTMP)/test_nilpy_n76_3 | diff -u test/test_nilpy_email_parameters.expected -
+	./$(COMPILER) test/test_nilpy_type_of_an_object_dot_a_member.npy $(TESTTMP)/test_nilpy_n76_4
+	$(TESTTMP)/test_nilpy_n76_4 | diff -u test/test_nilpy_type_of_an_object_dot_a_member.expected -
+	./$(COMPILER) test/test_nilpy_bases_of_builtin_types.npy $(TESTTMP)/test_nilpy_n76_5
+	$(TESTTMP)/test_nilpy_n76_5 | diff -u test/test_nilpy_bases_of_builtin_types.expected -
+	./$(COMPILER) test/test_nilpy_a_header_object_is_a_str.npy $(TESTTMP)/test_nilpy_n76_6
+	$(TESTTMP)/test_nilpy_n76_6 | diff -u test/test_nilpy_a_header_object_is_a_str.expected -
+	./$(COMPILER) test/test_nilpy_names_that_differ_in_case_through_a_module.npy $(TESTTMP)/test_nilpy_n76b_0
+	$(TESTTMP)/test_nilpy_n76b_0 | diff -u test/test_nilpy_names_that_differ_in_case_through_a_module.expected -
+	./$(COMPILER) test/test_nilpy_a_dynamic_call_beside_an_optional_import.npy $(TESTTMP)/test_nilpy_n76b_1
+	$(TESTTMP)/test_nilpy_n76b_1 | diff -u test/test_nilpy_a_dynamic_call_beside_an_optional_import.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

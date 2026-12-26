@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: 0BSD
+# An optional import that is not there says nothing about the methods of other
+# objects: each such call was made "this build has no ..".
+try:
+    from nosuchmodule_x import thing
+    HAVE = True
+except ImportError:
+    thing = None
+    HAVE = False
+class Q:
+    pass
+def f(o):
+    return o.casefold(), o.encode("ascii")
+def g(thing):
+    return thing.strip()
+def k(o):
+    return o.nosuch(1)
+print(f("a"), g(" b "), HAVE, thing)
+for z in (lambda: k(Q()), lambda: k("s")):
+    try:
+        z()
+    except AttributeError as e:
+        print("AttributeError", e)

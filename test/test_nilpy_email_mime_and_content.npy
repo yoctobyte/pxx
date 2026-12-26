@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: 0BSD
+# email.mime, encoders, contentmanager, EmailMessage's parts
+import datetime, io, re
+import email.utils, email.policy, email
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from email.mime.image import MIMEImage
+from email.mime.audio import MIMEAudio
+from email.mime.application import MIMEApplication
+from email.mime.message import MIMEMessage
+from email.mime.base import MIMEBase
+from email.mime.nonmultipart import MIMENonMultipart
+from email import encoders
+from email.message import EmailMessage, MIMEPart
+from email.headerregistry import HeaderRegistry, UnstructuredHeader, UniqueSingleAddressHeader
+from email.contentmanager import ContentManager, raw_data_manager
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+def b(m): return re.sub(r"={15}\d+==", "BB", m.as_string())
+m = MIMEMultipart("alternative", boundary="xx"); m["Subject"] = "Héllo wörld"; m["From"] = "a@b.c"; m["To"] = "d@e.f, g@h.i"
+m.attach(MIMEText("plain")); m.attach(MIMEText("<b>é</b>", "html"))
+print(b(m)); print(m.as_bytes() == m.as_string().encode(), m.is_multipart(), len(m.get_payload()), m.get_boundary())
+m = MIMEMultipart(); m.attach(MIMEImage(b"\x89PNG\r\n\x1a\n123", name="x.png")); m.attach(MIMEAudio(b"RIFF0000WAVEfmt 12")); m.attach(MIMEApplication(b"zip", "zip", name="a.zip"))
+p = MIMEBase("application", "octet-stream"); p.set_payload(b"\x00\xff data"); encoders.encode_base64(p); p.add_header("Content-Disposition", "attachment", filename="naïve.bin"); m.attach(p)
+m.attach(MIMEMessage(MIMEText("inner"))); print(b(m))
+t("img", lambda: MIMEImage(b"zzz")); t("aud", lambda: MIMEAudio(b"zzz")); t("nm", lambda: MIMEText("a").attach(1)); t("mm", lambda: MIMEMessage("x"))
+p = MIMEBase("a", "b"); p.set_payload("é=x y\t"); encoders.encode_quopri(p); print(p.as_string())
+p = MIMEBase("a", "b"); p.set_payload("abc"); encoders.encode_7or8bit(p); encoders.encode_noop(p); print(p.as_string())
+r = HeaderRegistry(); r.map_to_type("X-Owner", UniqueSingleAddressHeader); pol = email.policy.default.clone(header_factory=r)
+m = EmailMessage(policy=pol); m["X-Owner"] = "Me <a@b.c>"; print(m["x-owner"].address.username, m["x-owner"].max_count, isinstance(m["x-owner"], str), m["x-owner"].name)
+m = EmailMessage(); m["Date"] = datetime.datetime(2024, 3, 4, 5, 6, 7, tzinfo=datetime.timezone.utc); print(m["Date"], m["Date"].datetime.year, repr(m["Date"].datetime))
+m["Message-ID"] = "<abc@def>"; m["Sender"] = "x@y.z"; print(m["message-id"], m["Sender"].address)
+cm = ContentManager(); cm.add_set_handler(int, lambda msg, n: msg.set_payload(str(n))); cm.add_get_handler("text", lambda msg, k=1: "got" + str(k) + msg.get_payload())
+m = EmailMessage(); m.set_content(5, content_manager=cm); m["Content-Type"] = "text/x"; print(m.get_payload(), m.get_content(content_manager=cm), m.get_content(k=3, content_manager=cm))
+t("ge", lambda: EmailMessage().set_content(3.5)); 
+def f():
+    m = EmailMessage(); m["Content-Type"] = "zork/x"; m.get_content()
+t("gg", f)
+def f():
+    m = EmailMessage(); m.set_content("a"); m.make_mixed(); m.set_content("b")
+t("mp", f)
+def f():
+    m = EmailMessage(); m.set_content("a"); m.make_mixed(); m.make_related()
+t("rel", f)
+m = EmailMessage(); m.set_content("text\n"); m.add_alternative("<img src=cid:i>", subtype="html"); m.get_payload()[1].add_related(b"GIF", "image", "gif", cid="<i>"); m.add_attachment(b"pdf", maintype="application", subtype="pdf", filename="a.pdf"); m.add_attachment(MIMEText("x")) if 0 else None
+print([x.get_content_type() for x in m.walk()], m.get_body().get_content_type(), m.get_body(("plain",)).get_content(), [a.get_filename() for a in m.iter_attachments()], next(m.iter_attachments()).is_attachment())
+i = EmailMessage(); i["Subject"] = "in"; i.set_content("inner text\n"); m = EmailMessage(); m.set_content("o\n"); m.add_attachment(i); print(b(m)); print([a.get_content()["subject"] for a in m.iter_attachments()])
+print(email.message_from_string(m.as_string(), policy=email.policy.default).get_body().get_content())
+m.clear_content(); print(m.keys()); m.clear(); print(m.keys(), m.get_payload())
+print(isinstance(m, MIMEPart), isinstance(m, email.message.Message), type(MIMEText("a")).__mro__[1].__name__)

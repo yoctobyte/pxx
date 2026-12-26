@@ -1,0 +1,108 @@
+p1 (EmailPolicy(), Compat32(), EmailPolicy(linesep='\r\n'), EmailPolicy(linesep='\r\n', max_line_length=None), EmailPolicy(raise_on_defect=True))
+p2 (EmailPolicy(max_line_length=100), EmailPolicy(linesep='\r\n'), EmailPolicy(linesep='\r\n', raise_on_defect=True), 78, '\r\n', None, True)
+p3 TypeError 'nope' is an invalid keyword argument for EmailPolicy
+p4 True
+p5 AttributeError 'EmailPolicy' object attribute 'utf8' is read-only
+p6 AttributeError 'EmailPolicy' object has no attribute 'zz'
+p7 (True, False, '8bit', 'long')
+p8 (1, None, None)
+p9 (('Subject', 'a\n b'), 'Subject: xxxxx\n', b'Subject: =?utf-8?q?=C3=A9?=\n', 'Subject: a b\n')
+dup ValueError There may be at most 1 Subject headers in a message
+nl ValueError Header values may not contain linefeed or carriage return characters
+a1 TypeError addrspec specified when username and/or domain also specified
+a2 InvalidHeaderDefect local-part is not dot-atom, quoted-string, or obs-local-part
+a3 InvalidHeaderDefect addr-spec local part with no domain
+a4 ValueError invalid arguments; address parts cannot contain CR or LF
+a5 ('"a.b" <"x y"@d>', '<>', "Address(display_name='é', username='a', domain='b')", True)
+m1 ('Pepé <p@x.com>, q@x.com, g: z <z@z>;', 'me', 'To: =?utf-8?q?Pep=C3=A9?= <p@x.com>, q@x.com, g: z <z@z>;\nFrom: Me <me@x.com>\n\n')
+us-ascii None None us-ascii us-ascii None None None True
+utf-8 3 2 utf-8 utf-8 utf-8 utf-8 base64 True
+iso-8859-1 1 1 iso-8859-1 iso-8859-1 iso-8859-1 iso-8859-1 quoted-printable False
+iso-8859-15 1 1 iso-8859-15 iso-8859-15 iso-8859-15 iso-8859-15 quoted-printable True
+koi8-r 2 2 koi8-r koi8-r koi8-r koi8-r base64 True
+euc-jp 2 None iso-2022-jp iso-2022-jp euc-jp iso-2022-jp None True
+us-ascii None None us-ascii us-ascii None None None False
+big5 2 2 big5 big5 big5_tw big5_tw base64 True
+nope 3 2 nope nope nope nope base64 True
+utf-8 3 2 utf-8 utf-8 utf-8 utf-8 base64 True
+'=?iso-8859-1?q?=E9?=' '=E9 =3D b' '=?utf-8?b?w6k=?=' 'w6k=\n'
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: quoted-printable
+
+=C3=A9 =3D=20
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx=
+xxxxx
+b'Content-Type: text/plain; charset="utf-8"\nMIME-Version: 1.0\nContent-Transfer-Encoding: 8bit\n\n\xc3\xa9'
+ch ValueError SHORTEST not allowed for body_enc
+'MIME-Version: 1.0\nContent-Type: text/plain; charset="iso-8859-1"\nContent-Transfer-Encoding: quoted-printable\n\nabc =E9' iso-8859-1 b'abc \xe9'
+'MIME-Version: 1.0\nContent-Type: text/html; charset="utf-8"\nContent-Transfer-Encoding: base64\n\nYWJj\n'
+'MIME-Version: 1.0\nContent-Transfer-Encoding: base64\ncontent-type: text/html\n\nYWJj\n'
+False 1
+'From: a@b.c\r\nSubject: multi\r\nMIME-Version: 1.0\r\nContent-Type'
+24
+From: a@b.c
+Subject: multi
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+one
+From here
+[Non-text (image/png) part of message omitted, filename x.png]
+[Non-text (message/rfc822) part of message omitted, filename [no filename]]
+body
+
+From: a@b.c
+Subject: multi
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+one
+From here
+[image/png image png x.png [no description] base64]
+[message/rfc822 message rfc822 [no filename] [no description] [no encoding]]
+body
+
+multipart/mixed
+    text/plain
+    image/png
+    message/rfc822
+        text/plain
+['one\n', 'From here', 'AAEC', 'body'] ['text/plain', 'text/plain'] ['multipart/mixed', 'text/plain', 'image/png', 'message/rfc822', 'text/plain']
+pre epi
+ multipart/mixed [None, None, 'x.png', None, None]
+False 1
+'From: a@b.c\r\nSubject: multi\r\nMIME-Version: 1.0\r\nContent-Type'
+24
+From: a@b.c
+Subject: multi
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+one
+From here
+[Non-text (image/png) part of message omitted, filename x.png]
+[Non-text (message/rfc822) part of message omitted, filename [no filename]]
+body
+
+From: a@b.c
+Subject: multi
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+one
+From here
+[image/png image png x.png [no description] base64]
+[message/rfc822 message rfc822 [no filename] [no description] [no encoding]]
+body
+
+multipart/mixed
+    text/plain
+    image/png
+    message/rfc822
+        text/plain
+['one\n', 'From here', 'AAEC', 'body'] ['text/plain', 'text/plain'] ['multipart/mixed', 'text/plain', 'image/png', 'message/rfc822', 'text/plain']
+pre epi
+ multipart/mixed [None, None, 'x.png', None, None]
+['EmailMessage', 'EmailMessage', 'EmailMessage'] one
+From here [b'\x00\x01\x02', 'inner']

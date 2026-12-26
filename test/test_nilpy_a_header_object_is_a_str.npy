@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+# The header objects of email are classes over str
+from email.message import EmailMessage
+m = EmailMessage(); m["X"] = "a"; h = m["x"]
+print(isinstance(h, str), isinstance(h, (int, str)), isinstance(h, int), type(h) is str, h + "b", h.upper(), len(h), "a" in h, h == "a", {h: 1}["a"], "%s|%r" % (h, h), f"{h:>4}", ",".join([h]), h[0], [c for c in h])
+def f(s: str): return s + "!"
+print(f(h), str(h), h.encode(), int(EmailMessage().get("q", "7")))

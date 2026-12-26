@@ -1,0 +1,119 @@
+Content-Type: multipart/alternative; boundary="xx"
+MIME-Version: 1.0
+Subject: =?utf-8?b?SMOpbGxvIHfDtnJsZA==?=
+From: a@b.c
+To: d@e.f, g@h.i
+
+--xx
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+plain
+--xx
+Content-Type: text/html; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+PGI+w6k8L2I+
+
+--xx--
+
+True True 2 xx
+Content-Type: multipart/mixed; boundary="BB"
+MIME-Version: 1.0
+
+--BB
+Content-Type: image/png; name="x.png"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoxMjM=
+
+--BB
+Content-Type: audio/x-wav
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+UklGRjAwMDBXQVZFZm10IDEy
+
+--BB
+Content-Type: application/zip; name="a.zip"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+
+emlw
+
+--BB
+Content-Type: application/octet-stream
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename*=utf-8''na%C3%AFve.bin
+
+AP8gZGF0YQ==
+
+--BB
+Content-Type: message/rfc822
+MIME-Version: 1.0
+
+Content-Type: text/plain; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+inner
+--BB--
+
+img TypeError Could not guess image MIME subtype
+aud TypeError Could not find audio MIME subtype
+nm MultipartConversionError Cannot attach additional subparts to non-multipart/*
+mm TypeError Argument is not an instance of Message
+Content-Type: a/b
+MIME-Version: 1.0
+Content-Transfer-Encoding: quoted-printable
+
+=E9=3Dx=20y=09
+Content-Type: a/b
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+abc
+a 1 True X-Owner
+Mon, 04 Mar 2024 05:06:07 +0000 2024 datetime.datetime(2024, 3, 4, 5, 6, 7, tzinfo=datetime.timezone.utc)
+<abc@def> x@y.z
+5 got15 got35
+ge KeyError 'builtins.float'
+gg KeyError 'zork/x'
+mp TypeError set_content not valid on multipart
+rel ValueError Cannot convert mixed to related
+['multipart/mixed', 'multipart/alternative', 'text/plain', 'multipart/related', 'text/html', 'image/gif', 'application/pdf'] multipart/related text
+ ['a.pdf'] True
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="BB"
+
+--BB
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+o
+
+--BB
+Content-Type: message/rfc822
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+Content-Disposition: attachment
+
+Subject: in
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+inner text
+
+--BB--
+
+['in']
+o
+
+['MIME-Version']
+[] None
+True True MIMENonMultipart

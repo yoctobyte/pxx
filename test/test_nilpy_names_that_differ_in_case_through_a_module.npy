@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: 0BSD
+# `compat` and `Compat`, both had from a module that has them from another: the
+# class was taken for a submodule, and that name, without case, for compat too.
+from twocases_out_mod import compat, Compat
+class D(Compat):
+    pass
+print(compat.g(), Compat().fold(2), compat.fold(1), D().g(), isinstance(compat, Compat))

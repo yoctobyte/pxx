@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: 0BSD
+# email.policy, charset, generator, iterators, headerregistry
+import io, email
+from email import policy, message_from_string, message_from_bytes, charset, encoders, iterators, contentmanager
+from email.message import EmailMessage, Message
+from email.generator import Generator, BytesGenerator, DecodedGenerator
+from email.headerregistry import Address, Group, HeaderRegistry, UnstructuredHeader, DateHeader
+from email.policy import default, compat32, SMTP, HTTP, strict, EmailPolicy, Compat32
+def t(n, f):
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, e)
+t("p1", lambda: (default, compat32, SMTP, HTTP, strict))
+t("p2", lambda: (default.clone(max_line_length=100), default + SMTP, SMTP + strict, default.max_line_length, SMTP.linesep, HTTP.max_line_length, strict.raise_on_defect))
+t("p3", lambda: default.clone(nope=1))
+t("p4", lambda: EmailPolicy(utf8=True).utf8)
+def f():
+    default.utf8 = True
+t("p5", f)
+def f(): default.zz = 1
+t("p6", f)
+t("p7", lambda: (compat32.mangle_from_, default.mangle_from_, compat32.cte_type, default.refold_source))
+t("p8", lambda: (default.header_max_count("Subject"), default.header_max_count("X"), compat32.header_max_count("Subject")))
+t("p9", lambda: (default.header_source_parse(["Subject: a\n", " b\n"]), default.fold("Subject", "x" * 5), default.fold_binary("Subject", "é"), compat32.fold("Subject", "a b")))
+m = EmailMessage(); m["Subject"] = "a"
+def f(): m["Subject"] = "b"
+t("dup", f)
+def f(): m["X"] = "a\nb"
+t("nl", f)
+t("a1", lambda: Address("Foo", "a", "b", "c@d"))
+t("a2", lambda: Address("Foo", addr_spec="c d@e"))
+t("a3", lambda: Address("Foo", addr_spec="nodomain"))
+t("a4", lambda: Address("Foo\n", "a", "b"))
+t("a5", lambda: (str(Address("a.b", "x y", "d")), str(Address()), repr(Address("é", "a", "b")), Address("a", "b", "c") == Address("a", "b", "c")))
+m = EmailMessage()
+m["To"] = (Address("Pepé", "p", "x.com"), Address("", "q", "x.com"), Group("g", (Address("z", "z", "z"),)))
+m["From"] = Address("Me", "me", "x.com")
+t("m1", lambda: (m["to"], m["From"].addresses[0].username, m.as_string()))
+for n in ("us-ascii", "utf-8", "latin-1", "iso-8859-15", "koi8-r", "euc-jp", "ascii", "big5", "nope", "UTF-8"):
+    c = charset.Charset(n); print(c, c.header_encoding, c.body_encoding, c.output_charset, c.get_output_charset(), c.input_codec, c.output_codec, c.get_body_encoding() if n not in ("us-ascii", "ascii", "euc-jp") else None, c == n)
+c = charset.Charset("latin-1"); print(repr(c.header_encode("é")), repr(c.body_encode("é = b")), repr(charset.Charset("utf-8").header_encode("é")), repr(charset.Charset("utf-8").body_encode("é")))
+charset.add_charset("utf-8", charset.QP, charset.QP, "utf-8")
+from email.mime.text import MIMEText
+print(MIMEText("é = \n" + "x" * 80, "plain", "utf-8").as_string())
+charset.add_charset("utf-8", charset.SHORTEST, None, "utf-8")
+print(repr(MIMEText("é", "plain", "utf-8").as_bytes()))
+charset.add_charset("utf-8", charset.SHORTEST, charset.BASE64, "utf-8")
+t("ch", lambda: charset.add_charset("x", None, charset.SHORTEST))
+m = Message(); m.set_payload("abc é", "latin-1"); print(repr(m.as_string()), m.get_charset(), m.get_payload(decode=True))
+m = Message(); m["Content-Type"] = "text/html; charset=x"; m.set_payload("abc"); m.set_charset("utf-8"); print(repr(m.as_string())); m.set_charset(None); print(repr(m.as_string()))
+src = """From: a@b.c
+Subject: multi
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="XX"
+
+pre
+--XX
+Content-Type: text/plain
+
+one
+From here
+--XX
+Content-Type: image/png; name="x.png"
+Content-Transfer-Encoding: base64
+
+AAEC
+--XX
+Content-Type: message/rfc822
+
+Subject: inner
+
+body
+--XX--
+epi
+"""
+for p in (compat32, default):
+    m = message_from_string(src, policy=p)
+    o = io.StringIO(); Generator(o, mangle_from_=True).flatten(m); print(o.getvalue() == src, o.getvalue().count(">From"))
+    o = io.StringIO(); Generator(o, policy=p).flatten(m, unixfrom=False, linesep="\r\n"); print(repr(o.getvalue()[:60]))
+    o = io.BytesIO(); BytesGenerator(o).flatten(m); print(o.getvalue().count(b"\n"))
+    o = io.StringIO(); DecodedGenerator(o).flatten(m); print(o.getvalue())
+    o = io.StringIO(); DecodedGenerator(o, False, 0, "[%(type)s %(maintype)s %(subtype)s %(filename)s %(description)s %(encoding)s]").flatten(m); print(o.getvalue())
+    iterators._structure(m)
+    print(list(iterators.body_line_iterator(m)), [x.get_content_type() for x in iterators.typed_subpart_iterator(m, "text")], [x.get_content_type() for x in m.walk()])
+    print(m.preamble, m.epilogue, m.get_content_type(), [x.get_filename() for x in m.walk()])
+m = message_from_string(src, policy=default); print([type(x).__name__ for x in m.iter_parts()], m.get_body().get_content(), [x.get_content() if x.get_content_type() != "message/rfc822" else x.get_content()["subject"] for x in m.iter_attachments()])

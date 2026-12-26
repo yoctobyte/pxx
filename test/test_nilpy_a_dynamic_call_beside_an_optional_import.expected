@@ -1,0 +1,3 @@
+('a', b'a') b False None
+AttributeError 'Q' object has no attribute 'nosuch'
+AttributeError 'str' object has no attribute 'nosuch'

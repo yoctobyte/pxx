@@ -111,7 +111,7 @@ class SimpleNamespace:
         return NotImplemented
 
 
-class MappingProxyType:
+class mappingproxy:
     """A read-only view of a mapping: it sees the mapping's later changes."""
 
     def __init__(self, mapping: Any):
@@ -142,12 +142,12 @@ class MappingProxyType:
         return reversed(list(self._m))
 
     def __eq__(self, other: Any):
-        if isinstance(other, MappingProxyType):
+        if isinstance(other, mappingproxy):
             return self._m == other._m
         return self._m == other
 
     def __or__(self, other: Any):
-        if isinstance(other, MappingProxyType):
+        if isinstance(other, mappingproxy):
             return dict(self._m) | dict(other._m)
         return dict(self._m) | other
 
@@ -171,6 +171,9 @@ class MappingProxyType:
 
     def copy(self):
         return self._m.copy()
+
+
+MappingProxyType = mappingproxy
 
 
 class DynamicClassAttribute:

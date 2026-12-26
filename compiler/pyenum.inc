@@ -1074,7 +1074,10 @@ begin
   begin
     for m := lo + 1 to hi - 1 do
       if PyNcIs(m, 'enum') and ((Tokens[m - 1].Kind in [tkUses, tkComma]) or PyNcIs(m - 1, 'from')) then
-        found := True;
+        found := True
+      { its header objects are classes over str, in modules lexed after this }
+      else if PyNcIs(m, 'email') and ((Tokens[m - 1].Kind in [tkUses, tkComma]) or PyNcIs(m - 1, 'from')) then
+        PyEnumMixed := True;
     Inc(idx);
   end;
   mainEnd := PyLexedRangeEnd(0);

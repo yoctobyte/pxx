@@ -1,0 +1,13 @@
+{'filename': 'ü.txt'} ü.txt a;b "c [('text/plain', ''), ('name', 'a;b "c'), ('x', 'y')]
+Content-Disposition: attachment; filename*=utf-8''%C3%BC.txt
+Content-Type: text/plain; name="a;b \"c"; x=y
+
+x
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'
+'Content-Type: text/plain; charset="utf-8";\n b="zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"\n\n'

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: 0BSD
+# Parameters of a header, read and written
+from email import message_from_string, policy
+from email.message import EmailMessage
+m = message_from_string('Content-Disposition: attachment; filename="ü.txt"\nContent-Type: text/plain; name="a;b \\"c"; x=y\n\nx', policy=policy.default)
+print(m["content-disposition"].params, m.get_filename(), m["content-type"].params["name"], m.get_params())
+print(m.as_string())
+for n in range(38, 46):
+    m = EmailMessage(); m["Content-Type"] = "text/plain; charset=\"utf-8\"; b=" + "z" * n; print(repr(m.as_string()))

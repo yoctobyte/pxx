@@ -2371,6 +2371,7 @@ var
     builtin. Python scopes a name to the module that imported it, so record who
     imported what and ask this table rather than the global one.
     bug-nilpy-imported-name-shadows-builtin-everywhere. }
+  PyOptMissingUnit: array[0..127] of Integer; { the unit it was noted in }
   PyOptMissingSym: array[0..127] of Integer;  { interned names bound to None by an unresolved optional import }
   PyExprHadOptionalMissing: Boolean;  { the expression just parsed reached an unavailable module }
   PyOptMissingCount: Integer;
@@ -3509,7 +3510,11 @@ begin
   if nm = '' then Exit;
   ni := InternStr(LowerCase(nm));
   for i := 0 to PyOptMissingCount - 1 do
-    if PyOptMissingSym[i] = ni then begin PyOptionalMissingNamed := True; Exit; end;
+    if (PyOptMissingSym[i] = ni) and (PyOptMissingUnit[i] = CurrentUnitIdx) then
+    begin
+      PyOptionalMissingNamed := True;
+      Exit;
+    end;
 end;
 
 procedure PyNoteOptionalMissingName(const nm: AnsiString);
@@ -3517,6 +3522,7 @@ begin
   if PyOptionalMissingNamed(nm) then Exit;
   if PyOptMissingCount >= 128 then Exit;
   PyOptMissingSym[PyOptMissingCount] := InternStr(LowerCase(nm));
+  PyOptMissingUnit[PyOptMissingCount] := CurrentUnitIdx;
   Inc(PyOptMissingCount);
 end;
 
@@ -3606,6 +3612,7 @@ begin
   PyIsOptionalMissingNode := False;
   if n < 0 then Exit;
   if ASTKind[n] <> AN_IDENT then Exit;
+  if Syms[ASTIVal[n]].Kind = skParam then Exit;
   PyIsOptionalMissingNode := PyOptionalMissingNamed(Syms[ASTIVal[n]].Name);
 end;
 
@@ -14024,6 +14031,19 @@ begin
      (Tokens[TokPos].Kind = tkLParen) and (FindSym('type') < 0) and
      (not PyUserShadowsProc('type')) then
   begin
+    { `type(x).__mro__`, `type(x).make(1)`: a call like any other, with what
+      follows it. (Where nothing in the module is called `type` the token pass
+      has done this already.) }
+    tpObjNode := PySubClose(TokPos);
+    if (tpObjNode + 2 < TokCount) and
+       ((Tokens[tpObjNode + 1].Kind = tkLParen) or
+        (Tokens[tpObjNode + 1].Kind = tkDot) and not TokenCaseEqual(tpObjNode + 2, '__name__')) then
+    begin
+      PyNcSetName(TokPos - 1, 'pytype_of_v');
+      CurTok.SVal := 'pytype_of_v';
+      Result := False;
+      Exit;
+    end;
     Next; Expect(tkLParen, '(');
     { the FULL Python expression: ParseExpr stops short of `|` / `^` / `&`,
       so `type(a | b).__name__` was "expected ')' before '|'" }
@@ -28473,20 +28493,11 @@ begin
       Result := PyMakeOptionalMissingCall(PyOptionalMissingName(baseNode) + '.' + mname);
       Exit;
     end;
-    { …and anything else dynamically typed, ONCE this program is known to have
-      an optional import that did not resolve. A value taken from such a module
-      spreads through locals (`img = Image.open(f)` then `img.resize(...)`),
-      and NilPy parses a body more than once, so tracking the taint statement
-      by statement does not hold. Closed-world dispatch stays a compile error
-      for every program WITHOUT such an import — which is all of them until one
-      says `try: import X / except ImportError:` — so typo detection is
-      unchanged there. feature-nilpy-fallback-import. }
-    if (PyOptMissingCount > 0) and
-       (IntToTypeKind(ASTTk[baseNode]) = tyVariant) then
-    begin
-      Result := PyMakeOptionalMissingCall('.' + mname + ' (an optional module)');
-      Exit;
-    end;
+    { ...and only such a name. Until 2026-12-26 EVERY call of a method no class
+      declares was made this raise once any module of the program had an optional
+      import that did not resolve, from the time such a call could not be left to
+      the run: `raw.encode(..)` of a str in email.charset then said "this build
+      has no raw.encode". }
     { WAS a hard error until 2026-09-10. The scan found nothing, which is
       still worth saying — it is how a typo on a dynamic receiver is caught —
       but it is now a WARNING beside a runtime lookup rather than a refusal.
@@ -33071,6 +33082,36 @@ begin
     { `json` for something else than the library's stays this module's word }
     if PyNameOfALibModule(LowerCase(aliasName)) then UnitAliasFor[UnitAliasCount] := CurrentUnitIdx + 2;
     Inc(UnitAliasCount);
+  end;
+end;
+
+{ Has the module `u` the name from a module that declares it, `from m import
+  Name`, itself or through others? Then it is a value or a class there, no
+  submodule: `from email.policy import compat32, Compat32` made the class a
+  module alias, and the alias, which folds case, took compat32 along. }
+function PyReexportsExactly(const nm: AnsiString; u: Integer): Boolean;
+var i, ni, hops, at: Integer; want: AnsiString;
+begin
+  Result := False;
+  want := nm;
+  hops := 0;
+  while (u >= 0) and (hops < 16) do
+  begin
+    ni := InternStr(LowerCase(want));
+    at := -1;
+    for i := 0 to PyImpNameCount - 1 do
+      if (PyImpName[i] = ni) and (PyImpNameUnit[i] = u) and (PyImpNameSrc[i] >= 0) and
+         (PyImpNameSrc[i] <> u) and
+         ((Strs[PyImpNameReal[i]].Text = want) or not CaseEqual(Strs[PyImpNameReal[i]].Text, want)) then at := i;
+    if at < 0 then Exit;
+    want := Strs[PyImpNameReal[at]].Text;
+    u := PyImpNameSrc[at];
+    if UnitDeclaresNameExactly(want, u) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Inc(hops);
   end;
 end;
 
@@ -64212,7 +64253,8 @@ begin
             bug-n-from-a-shim-import-a-class-loses-its-class-level-attributes }
           if (UnitAliasCount < MAX_UNIT_ALIASES) and (not SoftUnitMissed) and
              (FindCompiledUnit(impAlias) < 0) and
-             (not UnitDeclaresNameExactly(impReal, FindUnitOrAlias(impName))) then
+             (not UnitDeclaresNameExactly(impReal, FindUnitOrAlias(impName))) and
+             (not PyReexportsExactly(impReal, FindUnitOrAlias(impName))) then
           begin
             { Point the alias at what the imported NAME resolves to, not at the
               module the import was written against. `from sm import

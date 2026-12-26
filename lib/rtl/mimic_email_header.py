@@ -26,7 +26,7 @@ def _q(raw: bytes) -> str:
 
 def encode_word(text: str, charset: str, errors: str = "strict") -> str:
     """=?charset?q?...?= or, where that is shorter, ?b?"""
-    raw = text.encode(charset, errors)
+    raw = text.encode("ascii", "surrogateescape") if charset == "unknown-8bit" else text.encode(charset, errors)
     q = _q(raw)
     b = binascii.b2a_base64(raw, newline=False).decode("ascii")
     if len(b) < len(q):
@@ -136,7 +136,9 @@ class Header:
             text = s
         else:
             text = s.decode(cs or "us-ascii", errors)
-        if cs is None or cs == "us-ascii" or cs == "ascii":
+        if cs == "unknown-8bit":
+            pass
+        elif cs is None or cs == "us-ascii" or cs == "ascii":
             try:
                 text.encode("ascii", "surrogateescape" if cs is None else errors)
                 cs = None if cs is None else "us-ascii"
@@ -150,6 +152,8 @@ class Header:
         out = ""
         last: Any = None
         for text, cs in self._chunks:
+            if cs == "unknown-8bit":
+                text = text.encode("ascii", "surrogateescape").decode("ascii", "replace")
             if out:
                 # a space between plain text and an encoded word
                 if last is None or last == "us-ascii":

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: 0BSD
+# __mro__, __bases__ and __base__ of the builtin types
+class A: pass
+class B(A): pass
+def f(o):
+    r = []
+    for t in type(o).__mro__:
+        r.append(t.__name__)
+    return r
+print(f(B()), f("a"), f(1), f(b"x"), f(True), f([1]))
+for t in (int, bool, str, float, dict, object):
+    print(t.__name__, t.__base__, t.__bases__, t.__mro__)
+print(bool.__mro__, int.__base__)

@@ -1,0 +1,8 @@
+['B', 'A', 'object'] ['str', 'object'] ['int', 'object'] ['bytes', 'object'] ['bool', 'int', 'object'] ['list', 'object']
+int <class 'object'> (<class 'object'>,) (<class 'int'>, <class 'object'>)
+bool <class 'int'> (<class 'int'>,) (<class 'bool'>, <class 'int'>, <class 'object'>)
+str <class 'object'> (<class 'object'>,) (<class 'str'>, <class 'object'>)
+float <class 'object'> (<class 'object'>,) (<class 'float'>, <class 'object'>)
+dict <class 'object'> (<class 'object'>,) (<class 'dict'>, <class 'object'>)
+object None () (<class 'object'>,)
+(<class 'bool'>, <class 'int'>, <class 'object'>) <class 'object'>

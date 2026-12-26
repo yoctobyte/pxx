@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: 0BSD
+# type(x).name where the module has a member called type
+class H:
+    def type(self): return 1
+    @classmethod
+    def make(cls, n): return [cls.__name__, n]
+    k = 5
+def go(o):
+    print(type(o).k, type(o).make(3), type(o).__mro__, type(o).__name__, type(o) is H, type(o)().type())
+    for t in type(o).__mro__: print(t.__name__)
+go(H())
+print(getattr(int, "__mro__"), getattr(bool, "__base__"), getattr(str, "__bases__"))
+t = bool
+print(t.__mro__)
