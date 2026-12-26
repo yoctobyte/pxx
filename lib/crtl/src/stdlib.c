@@ -1084,11 +1084,63 @@ int system(const char *command) {
   return status;
 }
 
-/* ---- qsort (insertion sort — simple, stable enough for lua's small uses) --- */
+/* ---- qsort, qsort_r: a stable merge sort ----
+   It was an insertion sort, quadratic: Linux's modpost sorts vmlinux's
+   symbols with it and ran for over ten minutes where GNU's takes a second.
+   Now top-down merge sort through a malloc'd buffer of the whole array
+   (glibc's qsort is a merge sort too, so equal elements keep their order
+   as they did before), runs of 12 or fewer by insertion; without the
+   buffer, the old insertion sort. feature-nodisx-linux-recipe */
 
 static void __crtl_swap(char *a, char *b, size_t n) {
   size_t i;
   for (i = 0; i < n; i++) { char t = a[i]; a[i] = b[i]; b[i] = t; }
+}
+
+typedef int (*__crtl_cmp2_t)(const void *, const void *);
+typedef int (*__crtl_cmp3_t)(const void *, const void *, void *);
+
+static int __crtl_cmpc(const void *x, const void *y, __crtl_cmp2_t c2, __crtl_cmp3_t c3, void *arg) {
+  return c2 ? c2(x, y) : c3(x, y, arg);
+}
+
+static void __crtl_isort(char *a, size_t n, size_t sz, __crtl_cmp2_t c2, __crtl_cmp3_t c3, void *arg) {
+  size_t i, j;
+  for (i = 1; i < n; i++)
+    for (j = i; j > 0; j--) {
+      char *cur = a + j * sz, *prv = a + (j - 1) * sz;
+      if (__crtl_cmpc(prv, cur, c2, c3, arg) <= 0) break;
+      __crtl_swap(prv, cur, sz);
+    }
+}
+
+static void __crtl_msort(char *a, char *t, size_t n, size_t sz, __crtl_cmp2_t c2, __crtl_cmp3_t c3, void *arg) {
+  size_t h, i, j, k;
+  if (n <= 12) { __crtl_isort(a, n, sz, c2, c3, arg); return; }
+  h = n / 2;
+  __crtl_msort(a, t, h, sz, c2, c3, arg);
+  __crtl_msort(a + h * sz, t, n - h, sz, c2, c3, arg);
+  if (__crtl_cmpc(a + (h - 1) * sz, a + h * sz, c2, c3, arg) <= 0) return;   /* already in order */
+  i = 0; j = h; k = 0;
+  while (i < h && j < n) {
+    /* the left one on a tie: stable */
+    if (__crtl_cmpc(a + j * sz, a + i * sz, c2, c3, arg) < 0) { memcpy(t + k * sz, a + j * sz, sz); j++; }
+    else { memcpy(t + k * sz, a + i * sz, sz); i++; }
+    k++;
+  }
+  /* what is left of the left half goes after; the right half's rest is
+     already in its place */
+  if (i < h) { memcpy(t + k * sz, a + i * sz, (h - i) * sz); k += h - i; }
+  memcpy(a, t, k * sz);
+}
+
+static void __crtl_sort(void *base, size_t n, size_t sz, __crtl_cmp2_t c2, __crtl_cmp3_t c3, void *arg) {
+  char *t;
+  if (n < 2 || sz == 0) return;
+  t = (n <= (size_t)-1 / sz) ? (char *)malloc(n * sz) : (char *)0;
+  if (!t) { __crtl_isort((char *)base, n, sz, c2, c3, arg); return; }
+  __crtl_msort((char *)base, t, n, sz, c2, c3, arg);
+  free(t);
 }
 
 /* atof is strtod with the error reporting thrown away — C says exactly that,
@@ -1266,20 +1318,11 @@ int rand_r(unsigned int *seed) {
   return result;
 }
 
-/* GNU qsort_r, the same insertion sort as qsort below with the caller's
+/* GNU qsort_r, the same sort as qsort below with the caller's
    `arg' handed to every comparison. feature-crtl-runtime-gaps-from-e2fsprogs-util-linux-dosfstools */
 void qsort_r(void *base, size_t nmemb, size_t size,
              int (*cmp)(const void *, const void *, void *), void *arg) {
-  char *a = (char *)base;
-  size_t i, j;
-  for (i = 1; i < nmemb; i++) {
-    for (j = i; j > 0; j--) {
-      char *cur = a + j * size;
-      char *prv = a + (j - 1) * size;
-      if (cmp(prv, cur, arg) <= 0) break;
-      __crtl_swap(prv, cur, size);
-    }
-  }
+  __crtl_sort(base, nmemb, size, (__crtl_cmp2_t)0, cmp, arg);
 }
 
 /* getloadavg: up to three numbers from /proc/loadavg; the count read, or -1.
@@ -1315,16 +1358,7 @@ char *secure_getenv(const char *name) {
 
 void qsort(void *base, size_t nmemb, size_t size,
            int (*cmp)(const void *, const void *)) {
-  char *a = (char *)base;
-  size_t i, j;
-  for (i = 1; i < nmemb; i++) {
-    for (j = i; j > 0; j--) {
-      char *cur = a + j * size;
-      char *prv = a + (j - 1) * size;
-      if (cmp(prv, cur) <= 0) break;
-      __crtl_swap(prv, cur, size);
-    }
-  }
+  __crtl_sort(base, nmemb, size, cmp, (__crtl_cmp3_t)0, (void *)0);
 }
 
 /* time() deliberately does NOT live here — it belongs to <time.h>/time.c, which

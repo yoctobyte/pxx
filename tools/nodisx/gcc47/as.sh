@@ -17,7 +17,10 @@ while [ $# -gt 0 ]; do
     -o) out=$2; shift 2 ;;
     -o*) out=${1#-o}; shift ;;
     --version|-v|-V)
-      echo "pxx gasfront (an as for pxx-built toolchains)"; exit 0 ;;
+      # "GNU assembler" and a version: Linux's Kconfig (as-version.sh)
+      # refuses any other assembler; gcc's configure still probes every
+      # feature by assembling. feature-nodisx-linux-recipe
+      echo "GNU assembler (pxx gasfront: an as for pxx-built toolchains) 2.42"; exit 0 ;;
     --32) target=--target=i386; shift ;;
     --64) target=; shift ;;
     -I|--defsym|-march|-mtune) shift 2 ;;

@@ -23425,6 +23425,10 @@ test-core: $(COMPILER)
 	./$(COMPILER) -Itest/fixtures/crtl_shadow_inc test/c_program_header_does_not_shadow_crtl_pull.c $(TESTTMP)/cpshdw > /dev/null
 	gcc -w -Itest/fixtures/crtl_shadow_inc -o $(TESTTMP)/cpshdw_gcc test/c_program_header_does_not_shadow_crtl_pull.c
 	tools/expect_same.sh cpshdw "$$($(TESTTMP)/cpshdw)" "$$($(TESTTMP)/cpshdw_gcc)"
+	# crtl's qsort/qsort_r on 300000 elements: glibc's order (stable merge sort), in seconds, not the quadratic insertion sort
+	./$(COMPILER) test/c_crtl_qsort_large_and_stable.c $(TESTTMP)/cqsl > /dev/null
+	gcc -O2 -o $(TESTTMP)/cqsl_gcc test/c_crtl_qsort_large_and_stable.c
+	tools/expect_same.sh c_crtl_qsort_large_and_stable "$$(timeout 30 $(TESTTMP)/cqsl)" "$$($(TESTTMP)/cqsl_gcc)"
 	# crtl's <linux/fiemap.h> and md ioctl structs: layouts and numbers from
 	# crtl's headers alone equal gcc's with the host kernel headers (GRUB osdep)
 	PXX_NO_HOST_INCLUDE=1 ./$(COMPILER) test/c_linux_fiemap_and_md_layouts.c $(TESTTMP)/clfm > /dev/null
