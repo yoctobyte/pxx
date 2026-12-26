@@ -8508,6 +8508,7 @@ var n, k, save, o: Integer; inT: Boolean;
 begin
   if CpTopAsserts < 0 then Exit;
   save := CxsScope;
+  Inc(CxeAssertCheckN);
   n := CtNKid[CpTopAsserts];
   while n >= 0 do begin
     inT := False;
@@ -8530,6 +8531,7 @@ begin
     end;
     n := CtNNext[n];
   end;
+  Dec(CxeAssertCheckN);
   CxsScope := save;
 end;
 

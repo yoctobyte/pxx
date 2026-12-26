@@ -611,6 +611,46 @@ begin
   end;
 end;
 
+{ a template-id with an alignof argument that should have folded and did
+  not (its type incomplete). Its class
+  would be made as if the value were 0. llvm's PointerLikeTypeTraits<T *>
+  has NumLowBitsAvailable = ConstantLog2<alignof (T)>::value; over a class
+  not complete yet (Evaluator::MutableAggregate, behind a PointerUnion)
+  alignof fails, ConstantLog2<0> was made, and as its base names itself
+  (integral_constant<size_t, ConstantLog2<0 / 2>::value + 1>) the
+  compiler recursed until its stack overflowed, checking a static_assert
+  (WholeProgramDevirt.cpp and every unit including Evaluator.h).
+  bug-cxx17-llvm-wholeprogramdevirt-compiler-recurses-without-end }
+var CxeAssertCheckN: Integer = 0;   { CxsCheckTopAsserts running: only there is this refused }
+
+function CxeUnfoldedValueArg(t: Integer): Boolean;
+var u, i, a: Integer;
+begin
+  Result := False;
+  { while instances are made the argument has folded to 0 all along and
+    nothing loops (SmallVector's default N, through sizeof (MutableValue),
+    needs that instance; refusing it failed SmallVector.h); only the
+    static_assert check, at the end, recursed without end }
+  if CxeAssertCheckN = 0 then Exit;
+  u := CtUnqual(t);
+  if (u < 0) or (CtTKind[u] <> ctkSpecial) or (CtTList[u] < 0) then Exit;
+  for i := 0 to CtListLen(CtTList[u]) - 1 do
+  begin
+    a := CtListAt(CtTList[u], i);
+    { an alignof only: other arguments fold later (a sizeof in
+      SmallVector's default N did, so refusing it failed SmallVector.h);
+      an alignof of a type the context has bound does not, as its type is
+      incomplete (alignof (T), T known) }
+    if (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and
+       (CtNKind[CtANode[a]] = cnkAlignof) and
+       (not CxeNodeNamesParams(CtANode[a], 0) or CxeCtxArgsKnown) then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
 function CxeTemplateName(n: Integer): Integer;
 var p, c: Integer;
 begin
@@ -654,6 +694,12 @@ begin
       if CtDInner[CtTDecl[p]] >= 0 then Result := CtLookupHere(CtDInner[CtTDecl[p]], CtNStr[n]);
       Exit;
     end;
+  end;
+  if (CtNType2[n] >= 0) and CxeUnfoldedValueArg(CxtSubstType(CtNType2[n])) then
+  begin
+    CxeFail('a template argument that does not fold');
+    Result := -1;
+    Exit;
   end;
   if CtNQual[n] = -2 then c := CxtClassOf(CxtSubstType(CtNType2[n]))
   { qualified by a specialization (bc<true>::value, as the parser leaves it
