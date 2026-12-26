@@ -184,7 +184,7 @@ function VarToStr(const V: Variant): AnsiString;
 function VarToStrDef(const V: Variant; const ADefault: AnsiString): AnsiString;
 
 { ---- the rest of fpc's Variants, for the kinds a pxx Variant can hold ----
-  Not here: variant arrays, custom variant types, by-reference variants and the
+  Not here: custom variant types, by-reference variants and the
   COM kinds. The questions about them answer False. }
 function VarTypeDeRef(const V: Variant): TVarType;
 function VarIsType(const V: Variant; aVarType: TVarType): Boolean; overload;
@@ -211,6 +211,31 @@ function VarInRange(const AValue, AMin, AMax: Variant): Boolean;
 function VarEnsureRange(const AValue, AMin, AMax: Variant): Variant;
 function VarSameValue(const A, B: Variant): Boolean;
 function VarTypeAsText(const AType: TVarType): string;
+
+{ ---- variant arrays. The array is an object the variant holds a reference
+  to; assignment shares it, the first store through a shared one copies it, so
+  every variant has its own array, as in fpc. `v[i]`, `v[i, j]` is a language
+  form over __VarArrayElem; there is no VarArrayLock, the elements are Variants.
+  feature-p-variant-arrays ---- }
+type
+  EVariantArrayCreateError = class(EVariantError) end;
+  EVariantNotAnArrayError = class(EVariantError) end;
+  EVariantBadIndexError = class(EVariantError) end;
+
+{ Bounds: a low and a high bound for each dimension }
+function VarArrayCreate(const Bounds: array of SizeInt; aVarType: TVarType): Variant;
+function VarArrayOf(const Values: array of Variant): Variant;
+function VarArrayDimCount(const A: Variant): LongInt;
+function VarArrayLowBound(const A: Variant; Dim: LongInt): LongInt;
+function VarArrayHighBound(const A: Variant; Dim: LongInt): LongInt;
+procedure VarArrayRedim(var A: Variant; HighBound: SizeInt);
+function VarArrayGet(const A: Variant; const Indices: array of LongInt): Variant;
+procedure VarArrayPut(var A: Variant; const Value: Variant; const Indices: array of LongInt);
+
+{ the compiler's: where element (I, J, K, L) of the array in V is, N indexes
+  counting; the second for a store }
+function __VarArrayElem(const V: Variant; N, I, J, K, L: LongInt): Pointer;
+function __VarArrayElemW(V: Pointer; N, I, J, K, L: LongInt): Pointer;
 
 implementation
 
@@ -239,6 +264,31 @@ begin
   Result := TVarType(PTagWord(@V)^);
 end;
 
+type
+  TVariantArray = class(TInterfacedObject)
+    FType: TVarType;
+    FLow, FSpan: array of LongInt;
+    FData: array of Variant;    { the first dimension runs fastest }
+  end;
+  PRawSlot = ^TRawSlot;
+  TRawSlot = record Tag: Int64; Ptr: Pointer; end;
+  PVariantSlot = ^Variant;
+
+const
+  VT_INTF = 14;    { builtinheap: VT_INTF_TAG }
+
+{ the array V holds, or nil }
+function ArrayIn(const V: Variant): TVariantArray;
+var p: PRawSlot; o: TObject;
+begin
+  Result := nil;
+  p := PRawSlot(@V);
+  if PTagWord(p)^ <> VT_INTF then Exit;
+  if p^.Ptr = nil then Exit;
+  o := TObject(p^.Ptr);
+  if o is TVariantArray then Result := TVariantArray(o);
+end;
+
 function VarType(const V: Variant): TVarType;
 begin
   { The facade seam: internal tag in, FPC code out. Both text tags fold onto
@@ -257,6 +307,11 @@ begin
     VT_CHAR:   Result := varString;
     VT_STRING: Result := varString;
   else
+    if ArrayIn(V) <> nil then
+    begin
+      Result := varArray or ArrayIn(V).FType;
+      Exit;
+    end;
     { A tag this unit does not know. Reporting varEmpty would be a lie that reads
       as "no value"; varError is FPC's own "something is wrong here". }
     Result := varError;
@@ -464,6 +519,21 @@ begin
     Result := CmpInt(la, lb);
 end;
 
+{ the element a new array of that type is full of; False: Unassigned }
+function ArrayZero(t: TVarType; var z: Variant): Boolean;
+var d: Double; b: Boolean;
+begin
+  Result := True;
+  case t of
+    varSmallint, varInteger, varShortInt, varByte, varWord, varLongWord, varInt64, varQWord: z := 0;
+    varSingle, varDouble, varCurrency, varDate: begin d := 0; z := d; end;
+    varBoolean: begin b := False; z := b; end;
+    varString, varUString, varOleStr: z := '';
+  else
+    Result := False;
+  end;
+end;
+
 function VarTypeDeRef(const V: Variant): TVarType;
 begin
   Result := VarType(V);
@@ -526,7 +596,174 @@ end;
 
 function VarIsArray(const V: Variant): Boolean;
 begin
-  Result := False;
+  Result := ArrayIn(V) <> nil;
+end;
+
+function NeedArray(const V: Variant): TVariantArray;
+begin
+  Result := ArrayIn(V);
+  if Result = nil then raise EVariantInvalidArgError.Create('Invalid argument');
+end;
+
+function VarArrayCreate(const Bounds: array of SizeInt; aVarType: TVarType): Variant;
+var a: TVariantArray; i, n, total: Integer; hold: IInterface; z: Variant;
+begin
+  n := Length(Bounds) div 2;
+  if (n = 0) or Odd(Length(Bounds)) then
+    raise EVariantArrayCreateError.Create('Variant array creation error');
+  a := TVariantArray.Create;
+  hold := a;
+  a.FType := aVarType;
+  SetLength(a.FLow, n);
+  SetLength(a.FSpan, n);
+  total := 1;
+  for i := 0 to n - 1 do
+  begin
+    a.FLow[i] := Bounds[2 * i];
+    a.FSpan[i] := Bounds[2 * i + 1] - Bounds[2 * i] + 1;
+    if a.FSpan[i] < 0 then raise EVariantArrayCreateError.Create('Variant array creation error');
+    total := total * a.FSpan[i];
+  end;
+  SetLength(a.FData, total);
+  if ArrayZero(aVarType, z) then
+    for i := 0 to total - 1 do a.FData[i] := z;
+  Result := hold;
+end;
+
+function VarArrayOf(const Values: array of Variant): Variant;
+var a: TVariantArray; i: Integer; hold: IInterface;
+begin
+  a := TVariantArray.Create;
+  hold := a;
+  a.FType := varVariant;
+  SetLength(a.FLow, 1);
+  SetLength(a.FSpan, 1);
+  a.FSpan[0] := Length(Values);
+  SetLength(a.FData, Length(Values));
+  for i := 0 to High(Values) do a.FData[i] := Values[i];
+  Result := hold;
+end;
+
+function VarArrayDimCount(const A: Variant): LongInt;
+begin
+  Result := 0;
+  if ArrayIn(A) <> nil then Result := Length(ArrayIn(A).FSpan);
+end;
+
+function VarArrayLowBound(const A: Variant; Dim: LongInt): LongInt;
+var o: TVariantArray;
+begin
+  o := NeedArray(A);
+  if (Dim < 1) or (Dim > Length(o.FLow)) then
+    raise EVariantBadIndexError.Create('Variant array index out of bounds');
+  Result := o.FLow[Dim - 1];
+end;
+
+function VarArrayHighBound(const A: Variant; Dim: LongInt): LongInt;
+begin
+  Result := VarArrayLowBound(A, Dim) + ArrayIn(A).FSpan[Dim - 1] - 1;
+end;
+
+{ the array V holds, for a store: its own copy when others hold it too }
+function OwnArray(V: Pointer): TVariantArray;
+var old: TVariantArray; i: Integer; hold: IInterface;
+begin
+  old := NeedArray(PVariantSlot(V)^);
+  Result := old;
+  hold := old;
+  i := hold._AddRef - 2;   { without hold and this one }
+  hold._Release;
+  if i <= 1 then Exit;
+  Result := TVariantArray.Create;
+  hold := Result;
+  Result.FType := old.FType;
+  SetLength(Result.FLow, Length(old.FLow));
+  SetLength(Result.FSpan, Length(old.FSpan));
+  for i := 0 to High(old.FLow) do
+  begin
+    Result.FLow[i] := old.FLow[i];
+    Result.FSpan[i] := old.FSpan[i];
+  end;
+  SetLength(Result.FData, Length(old.FData));
+  for i := 0 to High(old.FData) do Result.FData[i] := old.FData[i];
+  PVariantSlot(V)^ := hold;
+end;
+
+procedure VarArrayRedim(var A: Variant; HighBound: SizeInt);
+var o: TVariantArray; d, i, was: Integer; z: Variant;
+begin
+  o := OwnArray(@A);
+  d := High(o.FSpan);
+  if HighBound - o.FLow[d] + 1 < 0 then
+    raise EVariantArrayCreateError.Create('Variant array creation error');
+  o.FSpan[d] := HighBound - o.FLow[d] + 1;
+  was := 1;
+  for i := 0 to d do was := was * o.FSpan[i];
+  i := Length(o.FData);
+  SetLength(o.FData, was);
+  if ArrayZero(o.FType, z) then
+    while i < was do
+    begin
+      o.FData[i] := z;
+      Inc(i);
+    end;
+end;
+
+function ElemAt(o: TVariantArray; const ix: array of LongInt; n: Integer): Integer;
+var i, k, step: Integer;
+begin
+  if n <> Length(o.FSpan) then
+    raise EVariantInvalidArgError.Create('Invalid argument');
+  Result := 0;
+  step := 1;
+  for i := 0 to n - 1 do
+  begin
+    k := ix[i] - o.FLow[i];
+    if (k < 0) or (k >= o.FSpan[i]) then
+      raise EVariantBadIndexError.Create('Variant array index out of bounds');
+    Result := Result + k * step;
+    step := step * o.FSpan[i];
+  end;
+end;
+
+{ an element holds what was stored; the array's type is applied when it is read }
+function TypedElem(o: TVariantArray; i: Integer): Pointer;
+begin
+  if (o.FType <> varVariant) and (VarType(o.FData[i]) <> o.FType) then
+    o.FData[i] := VarAsType(o.FData[i], o.FType);
+  Result := @o.FData[i];
+end;
+
+function VarArrayGet(const A: Variant; const Indices: array of LongInt): Variant;
+var o: TVariantArray;
+begin
+  o := NeedArray(A);
+  Result := PVariantSlot(TypedElem(o, ElemAt(o, Indices, Length(Indices))))^;
+end;
+
+procedure VarArrayPut(var A: Variant; const Value: Variant; const Indices: array of LongInt);
+var o: TVariantArray; i: Integer; hold: Variant;
+begin
+  hold := Value;
+  o := OwnArray(@A);
+  i := ElemAt(o, Indices, Length(Indices));
+  o.FData[i] := hold;
+end;
+
+function __VarArrayElem(const V: Variant; N, I, J, K, L: LongInt): Pointer;
+var o: TVariantArray; ix: array[0..3] of LongInt;
+begin
+  o := NeedArray(V);
+  ix[0] := I; ix[1] := J; ix[2] := K; ix[3] := L;
+  Result := TypedElem(o, ElemAt(o, ix, N));
+end;
+
+function __VarArrayElemW(V: Pointer; N, I, J, K, L: LongInt): Pointer;
+var o: TVariantArray; ix: array[0..3] of LongInt;
+begin
+  o := OwnArray(V);
+  ix[0] := I; ix[1] := J; ix[2] := K; ix[3] := L;
+  Result := @o.FData[ElemAt(o, ix, N)];
 end;
 
 function VarIsError(const V: Variant): Boolean;

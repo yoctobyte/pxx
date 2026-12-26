@@ -435,6 +435,84 @@ begin
   Result := True;
 end;
 
+function PasSubIntLit(v: Integer): Integer;
+begin
+  Result := AllocNode(AN_INT_LIT);
+  ASTIVal[Result] := v;
+  ASTTk[Result] := Ord(tyInteger);
+end;
+
+function PasVariantSubscript(var node: Integer; tk: TTypeKind): Boolean;
+{ `v[i]`, `v[i, j]` with v a Variant: a variant array's element,
+  __VarArrayElem(v, n, i, j, 0, 0)^. It indexed the slot's bytes.
+  feature-p-variant-arrays }
+var pi, call, arg, first, last, n, j, lev, k: Integer; store: Boolean;
+begin
+  Result := False;
+  if (tk <> tyVariant) or (not PasSourceNow) or (CurTok.Kind <> tkLBrack) or (node < 0) then Exit;
+  if IsNodeArray(node) or (NodeDynDepth(node) > 0) then Exit;
+  if IntToTypeKind(ASTTk[node]) <> tyVariant then Exit;
+  { a store? the [ ] groups end at an assignment }
+  j := TokPos - 1; lev := 0;
+  while j < TokCount do
+  begin
+    if Tokens[j].Kind in [tkLBrack, tkLParen] then Inc(lev)
+    else if Tokens[j].Kind in [tkRBrack, tkRParen] then Dec(lev);
+    Inc(j);
+    if (lev = 0) and ((j >= TokCount) or (Tokens[j].Kind <> tkLBrack)) then break;
+  end;
+  store := False;
+  if j < TokCount then
+    store := Tokens[j].Kind in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq];
+  if store then pi := FindProc('__VarArrayElemW') else pi := FindProc('__VarArrayElem');
+  if pi < 0 then Error('an index on a Variant needs the unit Variants');
+  call := AllocNode(AN_CALL);
+  ASTIVal[call] := pi;
+  ASTTk[call] := Ord(tyPointer);
+  ASTRight[call] := -1;
+  first := node;
+  if store then
+  begin
+    first := AllocNode(AN_ADDR);
+    ASTLeft[first] := node;
+    ASTTk[first] := Ord(tyPointer);
+  end;
+  arg := AllocNode(AN_ARG);
+  ASTLeft[arg] := first;
+  ASTRight[arg] := -1;
+  ASTLeft[call] := arg;
+  last := AllocNode(AN_ARG);
+  ASTRight[arg] := last;
+  k := last;     { the count, known behind the ] }
+  n := 0;
+  Next;
+  repeat
+    if n > 3 then Error('a variant array takes at most four indexes here');
+    ParseExpr;
+    Inc(n);
+    arg := AllocNode(AN_ARG);
+    ASTLeft[arg] := CurASTNode;
+    ASTRight[arg] := -1;
+    ASTRight[last] := arg;
+    last := arg;
+  until not Eat(tkComma);
+  Expect(tkRBrack, ']');
+  ASTLeft[k] := PasSubIntLit(n);
+  for j := n to 3 do
+  begin
+    arg := AllocNode(AN_ARG);
+    ASTLeft[arg] := PasSubIntLit(0);
+    ASTRight[arg] := -1;
+    ASTRight[last] := arg;
+    last := arg;
+  end;
+  node := AllocNode(AN_DEREF);
+  ASTLeft[node] := call;
+  ASTTk[node] := Ord(tyVariant);
+  CurASTNode := node;
+  Result := True;
+end;
+
 function AutoDerefRec(node, derefNode: Integer): Integer;
 { The record `p.field` means when p is one level from it, else REC_NONE;
   derefNode is a deref of node. `list^[1].Name`, a pointer element behind a
@@ -2328,7 +2406,7 @@ begin
          (TokPos - 1 <> AtStopDotTok)) do
   begin
     if CurTok.Kind = tkLBrack then
-      if DelphiArrPtrSubscript(node, tk) then continue;
+      if DelphiArrPtrSubscript(node, tk) or PasVariantSubscript(node, tk) then continue;
     if CurTok.Kind = tkCaret then
     begin
       Next;
@@ -6224,7 +6302,8 @@ begin
         ((AtStopDotTok < 0) or (TokPos - 1 <> AtStopDotTok)) do
   begin
     if CurTok.Kind = tkLBrack then
-      if DelphiArrPtrSubscript(node, tk) then break;   { the caller's loop takes the caret }
+      if DelphiArrPtrSubscript(node, tk) then break   { the caller's loop takes the caret }
+      else if PasVariantSubscript(node, tk) then begin recId := REC_NONE; outTk := tyVariant; continue; end;
     if (CurTok.Kind = tkDot) or (TokPos - 1 = SelMemberTok) then
     begin
       { A dotless entry (SelMemberTok, the with-helper arm) stands ON the name
@@ -7323,6 +7402,15 @@ begin
   remDepth := ProcRetPtrDepth[procIdx];
   ptrBaseTk := ProcRetPtrBaseTk[procIdx];
   ptrBaseRec := ProcRetPtrBaseRec[procIdx];
+
+  { `Mk[1]`, Mk a function that returns a variant array }
+  if PasVariantSubscript(node, tk) then
+  begin
+    while PasVariantSubscript(node, tyVariant) do ;
+    CurASTNode := node;
+    LastExprTk := tyVariant;
+    Exit;
+  end;
 
   { CALLING WHAT THE CALL RETURNED -- `fo()(41)` for `TOuter = function: TInner`,
     and `MkOuter()(41)`, the direct spelling of the same thing. fpc 3.2.2 answers
@@ -11178,7 +11266,7 @@ begin
   while CurTok.Kind in [tkCaret, tkDot, tkLBrack] do
   begin
     if CurTok.Kind = tkLBrack then
-      if DelphiArrPtrSubscript(node, tk) then continue;
+      if DelphiArrPtrSubscript(node, tk) or PasVariantSubscript(node, tk) then continue;
     if CurTok.Kind = tkCaret then
     begin
       Next;

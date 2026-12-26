@@ -22178,6 +22178,12 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_implicit_dereference_of_array_elements26 | diff test/test_implicit_dereference_of_array_elements.expected -
 	./$(COMPILER) test/test_an_object_to_text_and_back_by_type_info.pas $(TESTTMP)/test_an_object_to_text_and_back_by_type_info26 > /dev/null
 	$(TESTTMP)/test_an_object_to_text_and_back_by_type_info26 | diff test/test_an_object_to_text_and_back_by_type_info.expected -
+	./$(COMPILER) test/test_variant_arrays.pas $(TESTTMP)/test_variant_arrays26 > /dev/null
+	$(TESTTMP)/test_variant_arrays26 | diff test/test_variant_arrays.expected -
+	./$(COMPILER) test/test_a_data_set_with_variant_arrays.pas $(TESTTMP)/test_a_data_set_with_variant_arrays26 > /dev/null
+	$(TESTTMP)/test_a_data_set_with_variant_arrays26 | diff test/test_a_data_set_with_variant_arrays.expected -
+	./$(COMPILER) test/test_variant_arrays_are_released.pas $(TESTTMP)/test_variant_arrays_are_released26 > /dev/null
+	$(TESTTMP)/test_variant_arrays_are_released26 | diff test/test_variant_arrays_are_released.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

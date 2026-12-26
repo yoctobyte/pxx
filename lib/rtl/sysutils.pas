@@ -464,6 +464,7 @@ type
     Null converts quietly (owner 2026-12-10), so the runtime does not raise
     it; it is here for code that names it. feature-a-a-variant-has-no-null-tag }
   EVariantTypeCastError = class(EVariantError) end;
+  EVariantInvalidArgError = class(EVariantError) end;
 {$ifndef PXX_PLATFORM_ESP}
   { the rarer names; a class costs some 300 bytes of data whether used or not,
     and that is RAM on an ESP32 }
