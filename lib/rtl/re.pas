@@ -884,6 +884,9 @@ begin
     raise TypeError.Create('first argument must be string or compiled pattern');
   key := flags;
   if b then key := key or RE_BYTES;
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then if PyCacheEnter then begin try Result := MakePattern(pattern, flags); finally PyCacheLeave; end; Exit; end;
+  {$endif}
   n := Length(PatCacheSrc);
   if (PatLast < n) and (PatCacheFlg[PatLast] = key) and (PatCacheSrc[PatLast] = s) then
   begin

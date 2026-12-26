@@ -1329,7 +1329,7 @@ test-nilpy: $(COMPILER)
 	grep -q "class statement inside a def is not supported" $(TESTTMP)/test_nilpy_localcls.log
 	# import of a stdlib name that a C header answers says so, once (--no-shims: lib/rtl has a curses)
 	./$(COMPILER) --no-shims test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
-	test "$$(grep -c '^note: import curses is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
+	tools/expect_same.sh hdrnote26 "$$(grep -c '^note: import curses is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" 1
 	./$(COMPILER) test/test_nilpy_a_repr_dunder_taken_as_a_value.py $(TESTTMP)/test_nilpy_reprval26
 	$(TESTTMP)/test_nilpy_reprval26 | diff -u test/test_nilpy_a_repr_dunder_taken_as_a_value.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_nested_in_a_def.py $(TESTTMP)/test_nilpy_gennest26
@@ -5431,7 +5431,7 @@ test-nilpy: $(COMPILER)
 	# star list and the mapping were bound by one routine (PyStarFillFromMapping).
 	printf 'class K:\n    def m(self, a, b, c=30):\n        return a, b, c\nk = K()\nxs = [1, 2]\nprint(k.m(*xs, **{"c": 7}))\n' > $(TESTTMP)/nilpy_starmeth_kw.npy
 	./$(COMPILER) $(TESTTMP)/nilpy_starmeth_kw.npy $(TESTTMP)/nilpy_starmeth_kw26
-	test "$$($(TESTTMP)/nilpy_starmeth_kw26)" = "(1, 2, 7)"
+	tools/expect_same.sh nilpy_starmeth_kw26 "$$($(TESTTMP)/nilpy_starmeth_kw26)" "(1, 2, 7)"
 	./$(COMPILER) test/test_nilpy_a_method_passes_a_list_to_a_method.npy $(TESTTMP)/test_nilpy_mlist26
 	$(TESTTMP)/test_nilpy_mlist26 | diff -u test/test_nilpy_a_method_passes_a_list_to_a_method.expected -
 	./$(COMPILER) -Futest test/test_nilpy_bound_method_field_from_expression.npy $(TESTTMP)/test_nilpy_bmfield26
@@ -6370,6 +6370,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) --threadsafe test/test_nilpy_state_kept_between_steps_in_threads.npy $(TESTTMP)/test_nilpy_b84_91_1_26
+	$(TESTTMP)/test_nilpy_b84_91_1_26 | diff -u test/test_nilpy_state_kept_between_steps_in_threads.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_containers_shared_by_threads.npy $(TESTTMP)/test_nilpy_b84_90_1_26
 	$(TESTTMP)/test_nilpy_b84_90_1_26 | diff -u test/test_nilpy_containers_shared_by_threads.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_four_threads_change_one_list_and_one_dict.npy $(TESTTMP)/test_nilpy_b84_89_1_26

@@ -364,6 +364,7 @@ begin
   PyThreadLiveDec;
   { The retain taken in _native_start, given back: the LAST use of `t` here. }
   PXXObjRelease(Pointer(t));
+  PyThreadEnd;
 end;
 
 { ---- the thread ------------------------------------------------------------- }
@@ -421,7 +422,7 @@ begin
     down -- and the up now happens before the child exists. }
   PyThreadIdHook := @PyLockId;
   PyThreadYieldHook := @PyLockYield;
-  PyThreadsOn := True;     { from here on lists and dicts lock: pylib.PyListEnter }
+  PyThreadsBegin;     { from here on lists and dicts lock: pylib.PyListEnter }
   PyThreadLiveInc;
   { THE RUNNING THREAD OWNS A REFERENCE TO THE OBJECT IT DEREFERENCES, and
     until 2026-09-16 nothing did. ThreadLauncher receives `Self` as a RAW

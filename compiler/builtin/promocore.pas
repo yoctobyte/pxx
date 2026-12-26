@@ -1357,6 +1357,9 @@ type
   end;
 var
   FromStrCache: array[0..3] of TFromStrCacheEntry;
+  {$ifdef PXX_THREADSAFE}
+  FromStrBusy: Integer;
+  {$endif}
 
 function PromoFromStrSlot(const s: AnsiString): Integer;
 begin
@@ -1372,7 +1375,15 @@ begin
   PromoFromStrCached := False;
   if Length(s) > 40 then Exit;
   c := PromoFromStrSlot(s);
-  if (FromStrCache[c].Key = '') or (s <> FromStrCache[c].Key) then Exit;
+  {$ifdef PXX_THREADSAFE}
+  { another thread is in it: not found }
+  if Integer(__pxxatomic_xchg(@FromStrBusy, 1)) <> 0 then Exit;
+  {$endif}
+  if (FromStrCache[c].Key = '') or (s <> FromStrCache[c].Key) then
+  begin
+    {$ifdef PXX_THREADSAFE} if Integer(__pxxatomic_xchg(@FromStrBusy, 0)) = 0 then ; {$endif}
+    Exit;
+  end;
   if FromStrCache[c].Tag = PROMO_TAG_INLINE then
     PXXPromoFromInt(dst, FromStrCache[c].InlineVal)
   else
@@ -1383,6 +1394,7 @@ begin
     sp := PPromoStr(SlotPayloadAddr(dst));
     sp^ := FromStrCache[c].Payload;
   end;
+  {$ifdef PXX_THREADSAFE} if Integer(__pxxatomic_xchg(@FromStrBusy, 0)) = 0 then ; {$endif}
   PromoFromStrCached := True;
 end;
 
@@ -1390,6 +1402,9 @@ procedure PromoFromStrRemember(dst: Pointer; const s: AnsiString);
 var sp: PPromoStr; c: Integer;
 begin
   c := PromoFromStrSlot(s);
+  {$ifdef PXX_THREADSAFE}
+  if Integer(__pxxatomic_xchg(@FromStrBusy, 1)) <> 0 then Exit;
+  {$endif}
   FromStrCache[c].Key := s;
   FromStrCache[c].Tag := SlotTag(dst);
   if FromStrCache[c].Tag = PROMO_TAG_INLINE then
@@ -1399,6 +1414,7 @@ begin
     sp := PPromoStr(SlotPayloadAddr(dst));
     FromStrCache[c].Payload := sp^;
   end;
+  {$ifdef PXX_THREADSAFE} if Integer(__pxxatomic_xchg(@FromStrBusy, 0)) = 0 then ; {$endif}
 end;
 
 procedure PXXPromoFromStr(dst: Pointer; const s: AnsiString);

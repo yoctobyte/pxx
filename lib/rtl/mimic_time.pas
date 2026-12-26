@@ -554,7 +554,6 @@ var
   TzOff: array of Int64;         { ttinfo: seconds EAST of UTC }
   TzDst: array of Integer;       { ttinfo: is_dst }
   TzAbbr: array of AnsiString;   { ttinfo: CET, CEST }
-  TzNameNow: AnsiString;         { the name TzOffsetAt last answered for }
   TzRule: AnsiString;            { POSIX footer, '' when absent }
 
 function TzBE(const b: AnsiString; at, n: Integer): Int64;
@@ -627,7 +626,6 @@ end;
 procedure TzLoad;
 var tz, data: AnsiString; i: Integer;
 begin
-  TzLoaded := True;
   TzRule := '';
   if TzGiven then tz := TzNamed else tz := GetEnvironmentVariable('TZ');
   { SET but EMPTY is UTC (glibc, and so CPython) -- not the same as unset }
@@ -727,12 +725,12 @@ begin
 end;
 
 { The offset (seconds east) and dst flag a POSIX rule gives instant t. }
-function TzRuleOffset(const r: AnsiString; t: Int64; out isdst: Integer): Int64;
+function TzRuleOffset(const r: AnsiString; t: Int64; out isdst: Integer; out name: AnsiString): Int64;
 var i: Integer; dstName: AnsiString; stdOff, dstOff, y, mo, d, s1, s2: Int64; hasDst: Boolean;
 begin
   isdst := 0;
   i := 1;
-  TzNameNow := TzRuleName(r, i);
+  name := TzRuleName(r, i);
   TzSkipName(r, i);
   stdOff := -TzHms(r, i);                          { POSIX offsets are WEST }
   Result := stdOff;
@@ -751,7 +749,7 @@ begin
   if not TzRuleInstant(r, i, y, dstOff, s2) then Exit;
   if s1 < s2 then hasDst := (t >= s1) and (t < s2)     { northern }
   else hasDst := not ((t >= s2) and (t < s1));         { southern }
-  if hasDst then begin Result := dstOff; isdst := 1; TzNameNow := dstName; end;
+  if hasDst then begin Result := dstOff; isdst := 1; name := dstName; end;
 end;
 
 procedure _tz_set(const zone: Variant);
@@ -766,16 +764,34 @@ begin
   SetLength(TzOff, 0); SetLength(TzDst, 0); SetLength(TzAbbr, 0);
 end;
 
-function TzOffsetAt(t: Int64; out isdst: Integer): Int64;
+function TzOffsetAt(t: Int64; out isdst: Integer; out name: AnsiString): Int64;
 var lo, hi, mid, k: Integer;
+{$ifdef PXX_THREADSAFE}
+  ours: Boolean;
+{$endif}
 begin
-  if not TzLoaded then TzLoad;
-  TzNameNow := 'UTC';
+  if not TzLoaded then
+  begin
+    {$ifdef PXX_THREADSAFE}
+    if PyThreadsOn then
+    begin
+      ours := PyCacheEnter;
+      if not TzLoaded then TzLoad;
+      TzLoaded := True;
+      if ours then PyCacheLeave;
+    end else
+    {$endif}
+    begin
+      TzLoad;
+      TzLoaded := True;
+    end;
+  end;
+  name := 'UTC';
   isdst := 0;
   Result := 0;
   if Length(TzOff) = 0 then
   begin
-    if TzRule <> '' then Result := TzRuleOffset(TzRule, t, isdst);
+    if TzRule <> '' then Result := TzRuleOffset(TzRule, t, isdst, name);
     Exit;
   end;
   if (Length(TzTrans) = 0) or (t < TzTrans[0]) then
@@ -786,15 +802,15 @@ begin
     if k >= Length(TzDst) then k := 0;
     if (Length(TzTrans) = 0) and (TzRule <> '') then
     begin
-      Result := TzRuleOffset(TzRule, t, isdst);
+      Result := TzRuleOffset(TzRule, t, isdst, name);
       Exit;
     end;
-    Result := TzOff[k]; isdst := TzDst[k]; TzNameNow := TzAbbr[k];
+    Result := TzOff[k]; isdst := TzDst[k]; name := TzAbbr[k];
     Exit;
   end;
   if (t >= TzTrans[High(TzTrans)]) and (TzRule <> '') then
   begin
-    Result := TzRuleOffset(TzRule, t, isdst);
+    Result := TzRuleOffset(TzRule, t, isdst, name);
     Exit;
   end;
   lo := 0; hi := High(TzTrans);
@@ -806,19 +822,19 @@ begin
   k := TzTransType[lo];
   if (k >= 0) and (k < Length(TzOff)) then
   begin
-    Result := TzOff[k]; isdst := TzDst[k]; TzNameNow := TzAbbr[k];
+    Result := TzOff[k]; isdst := TzDst[k]; name := TzAbbr[k];
   end;
 end;
 
 function localtime(secs: Double): struct_time;
-var whole, off: Int64; dst: Integer;
+var whole, off: Int64; dst: Integer; nm: AnsiString;
 begin
   whole := Trunc(secs);
   if Double(whole) > secs then whole := whole - 1;
-  off := TzOffsetAt(whole, dst);
+  off := TzOffsetAt(whole, dst, nm);
   Result := gmtime(Double(whole + off));
   Result.tm_isdst := dst;
-  Result.tm_zone := TzNameNow;
+  Result.tm_zone := nm;
   Result.tm_gmtoff := off;
 end;
 
@@ -833,9 +849,9 @@ begin
 end;
 
 function _utc_offset(secs: Int64): Int64;
-var dst: Integer;
+var dst: Integer; nm: AnsiString;
 begin
-  Result := TzOffsetAt(secs, dst);
+  Result := TzOffsetAt(secs, dst, nm);
 end;
 
 const
@@ -866,21 +882,21 @@ end;
 { Seconds since the epoch of a local wall clock; isdst says which pass when the
   hour is there twice, and which side when it is not there at all. }
 function LocalToEpoch(wall: Int64; isdst: Integer): Int64;
-var a, b, o1, o2: Int64; d1, d2: Integer;
+var a, b, o1, o2: Int64; d1, d2: Integer; nm: AnsiString;
 begin
-  o1 := TzOffsetAt(wall - 86400, d1);
-  o2 := TzOffsetAt(wall + 86400, d2);
+  o1 := TzOffsetAt(wall - 86400, d1, nm);
+  o2 := TzOffsetAt(wall + 86400, d2, nm);
   a := wall - o1;
   b := wall - o2;
-  if TzOffsetAt(a, d1) = o1 then
+  if TzOffsetAt(a, d1, nm) = o1 then
   begin
     { unsaid is standard time, glibc's answer }
-    if (o1 <> o2) and (TzOffsetAt(b, d2) = o2) and ((d2 <> 0) = (isdst > 0)) and (d1 <> d2) then
+    if (o1 <> o2) and (TzOffsetAt(b, d2, nm) = o2) and ((d2 <> 0) = (isdst > 0)) and (d1 <> d2) then
       Result := b
     else
       Result := a;
   end
-  else if TzOffsetAt(b, d2) = o2 then Result := b
+  else if TzOffsetAt(b, d2, nm) = o2 then Result := b
   else Result := a;
 end;
 
@@ -1026,8 +1042,7 @@ begin
   if pyvartag(st.tm_zone) = 0 then
   begin
     { a tuple says nothing of its zone: the local one, by its own tm_isdst }
-    off := TzOffsetAt(DaysFromCivil(st.tm_year, AtLeast1(st.tm_mon), AtLeast1(st.tm_mday)) * 86400, dst);
-    zone := TzNameNow;
+    off := TzOffsetAt(DaysFromCivil(st.tm_year, AtLeast1(st.tm_mon), AtLeast1(st.tm_mday)) * 86400, dst, zone);
   end
   else
   begin
@@ -1159,6 +1174,7 @@ end;
 
 function _parse(const s, fmt: AnsiString): TPyList;
 var i, j, k, n: Integer; c: Char; f, zone: AnsiString; ok, haveOff: Boolean;
+    tzn: AnsiString;
     y, m, d, h, mi, sec, us, h12, ap, yday, wd, wkU, wkW, iy, iw, v, off, offUs, first: Int64;
 begin
   { the composite directives, written out }
@@ -1273,12 +1289,12 @@ begin
           if not ok then
           begin
             { this zone's own two names }
-            TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC, k);
-            ok := LowerCase(zone) = LowerCase(TzNameNow);
+            TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC, k, tzn);
+            ok := LowerCase(zone) = LowerCase(tzn);
             if not ok then
             begin
-              TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC + 182 * 86400, k);
-              ok := LowerCase(zone) = LowerCase(TzNameNow);
+              TzOffsetAt(ReadClockNs(PY_CLOCK_REALTIME) div NSEC_PER_SEC + 182 * 86400, k, tzn);
+              ok := LowerCase(zone) = LowerCase(tzn);
             end;
           end;
         end;

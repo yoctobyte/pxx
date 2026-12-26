@@ -4905,18 +4905,6 @@ begin
   BSS_HEAP_OWNER := BSSSize; Inc(BSSSize, 8);
   BSS_HEAP_DEPTH := BSSSize; Inc(BSSSize, 8);
 
-  { THE STAMP IS NOT HERE, AND IT WAS, AND THAT SHIPPED A RACE. This procedure
-    runs from the PROLOGUE -- before builtinheap.pas is parsed -- so
-    FindProc('PXXClassFinalizeManaged') answers -1 (measured, not inferred), the
-    `if >= 0` guard quietly did nothing, and HeapLockedCallProcIdx1 stayed 0.
-    Every call to the managed walk then emitted with NO heap lock around it,
-    which is exactly the defect test_threadsafe_class_finalize_race.pas exists
-    to catch. The comment immediately below about forwards says this unit has
-    not parsed yet; that was true when written and I stamped here anyway.
-    It is resolved at the CALL SITE now (IR_CALL, this file), where the callee
-    is in hand and a name lookup cannot answer -1 about a proc it is looking
-    straight at. }
-
   if PasDefineExists('PXX_NO_REENTRANT_HEAPLOCK') then Exit;   { A/B probe }
 
   { The alt-stack bounds are read below to tell ASYNC re-entry from SYNC. This is
@@ -6073,10 +6061,8 @@ begin
       WHAT THE LOCK WAS ACTUALLY BUYING, checked rather than assumed: only
       mutual exclusion between refcount writers, because it never covered the
       refcount READERS. PXXStrUnique's COW decision (`rc := PWord(oldHandle -
-      16)^; if rc <= 1`, builtinheap.pas:3371) is a plain unlocked load, and
-      HeapLockedCallProcIdx1 -- the one call site that acquires this spinlock on
-      a runtime routine's behalf -- names PXXClassFinalizeManaged and nothing
-      else. So the lock was not serialising rc against COW before this change
+      16)^; if rc <= 1`, builtinheap.pas:3371) is a plain unlocked load.
+      So the lock was not serialising rc against COW before this change
       and does not stop doing so after it. Every writer becoming atomic is
       therefore a strict improvement over a lock that half the participants
       never took. }
@@ -13324,20 +13310,11 @@ begin
             + ' is not supported yet (its address, as an EFI protocol member, is)');
         if procIdx >= 0 then
         begin
-          { RESOLVED HERE, AGAINST THE CALLEE ITSELF, and the form is the point.
-            This used to be a FindProc stamp in EmitHeapLockStubs; that runs in
-            the prologue, before builtinheap.pas is parsed, so it answered -1 and
-            the `if >= 0` guard silently left HeapLockedCallProcIdx1 at 0 -- every
-            managed-field walk emitted UNLOCKED, and both
-            test_threadsafe_class_finalize_* rows segfaulted. A lookup by name
-            can be wrong about which proc it found; a comparison against the proc
-            we are emitting a call TO cannot. One string compare per emitted call
-            until it matches, compile-time only. }
-          if ThreadSafeMode and (TargetArch = TARGET_X86_64) and
-             (HeapLockedCallProcIdx1 = 0) and
-             (Procs[procIdx].Name = 'PXXClassFinalizeManaged') then
-            HeapLockedCallProcIdx1 := procIdx + 1;
-
+          { PXXClassFinalizeManaged is an ordinary call. It ran under the heap
+            lock while nothing below it locked for itself; PXXAlloc and PXXFree
+            have their own lock since 2026-09-14 and the counts are atomic. Held,
+            the lock was around every __del__ of a field's object: a __del__ that
+            waits for a list (pylib.PyListEnter) whose owner waits for the heap. }
           { PXXVarClear(@slot) -> the variant-clear BLOB. IR builds this call
             to re-prepare the hidden-destination temp of EVERY variant-returning
             call (IRAppendCall), so it runs once per variant operation: in a
@@ -13357,23 +13334,7 @@ begin
             Exit;
           end;
 
-          if procIdx + 1 = HeapLockedCallProcIdx1 then
-          begin
-            { The one call that must run under the heap lock (defs.inc,
-              HeapLockedCallProcIdx1): PXXClassFinalizeManaged under x86-64
-              --threadsafe. Emitted here rather than through the general path
-              below because the ARGUMENT MUST BE EVALUATED OUTSIDE THE LOCK —
-              the general path would put arg emission inside the acquire, and an
-              argument that allocates would then deadlock against the blob it
-              calls. Both lock helpers preserve rax, so the instance pointer
-              survives the acquire. }
-            IREmitNode(IRA[IRB[node]]);              { rax = instance }
-            EmitAcquireHeapLock;
-            EmitAsmX64(['mov rdi, rax']);
-            EmitCallProc(procIdx);
-            EmitReleaseHeapLock;
-          end
-          else if ProcExternal[procIdx] or ProcCdecl[procIdx] then
+          if ProcExternal[procIdx] or ProcCdecl[procIdx] then
           begin
             { C call — SysV AMD64 ABI. Integer/pointer args fill
               rdi,rsi,rdx,rcx,r8,r9; floating args fill xmm0..xmm7 (the two

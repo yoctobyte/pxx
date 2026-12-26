@@ -21625,9 +21625,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             because those frees are self-locking in Pascal (PXX_TS_SOFTLOCK).
             bug-a-threadsafe-on-x86-64-leaks-every-managed-class-field-and-it-is-not-benign }
           { NO SECOND CALL HERE ANY MORE. PXXClassFinalize makes it itself, for
-            every route to it rather than only for this desugar, and
-            HeapLockedCallProcIdx1 -- stamped once per compilation in
-            EmitHeapLockStubs -- still puts it under the lock. Emitting it here
+            every route to it rather than only for this desugar. Emitting it here
             as well would be a DOUBLE finalize of every managed field, which is
             a double free and not a leak. feature-a-make-the-heap-lock-reentrant }
         end;

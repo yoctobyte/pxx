@@ -6544,25 +6544,17 @@ begin
 end;
 
 procedure PXXClassFinalizeManaged(inst: Pointer);
-{ The kinds-1/2/3/5/6 half of PXXClassFinalize — string, dynarray, record,
-  variant and NilPy-object fields — split out because it is the half whose LOCK
-  DISCIPLINE differs from the kind-4 (COM interface) half above it, and the two
-  therefore cannot share a caller on every target.
+{ The kinds-1/2/3/5/6 half of PXXClassFinalize: string, dynarray, record,
+  variant and NilPy-object fields. The kind-4 half (COM interfaces) stays in
+  PXXClassFinalize.
 
-  Nothing here runs user code: the whole subtree is PXXStrDecRef,
-  PXXDynArrayRelease, PXXRecordRelease, PXXVarClear and PXXObjRelease, all
-  runtime, none of them taking a lock of its own on x86-64. That is what makes
-  it safe to call with the heap lock ALREADY HELD, which is how the x86-64
-  --threadsafe path reaches it: the lock there is the codegen BSS spinlock,
-  unreachable from Pascal, so the acquire is emitted at the CALL SITE
-  (ir_codegen.inc, HeapLockedCallProcIdx) rather than taken here.
-
-  The kind-4 half must NOT be under the lock — it runs the referenced object's
-  destructor chain and a self-locking FreeMem — which is the whole reason for
-  the split. It stays in PXXClassFinalize, unlocked, exactly as before.
+  NO LOCK AROUND IT. The x86-64 --threadsafe call used to be emitted under the
+  heap lock, from before PXXAlloc and PXXFree took that lock themselves and the
+  counts were atomic. A NilPy field's release can run a __del__, which may wait
+  for a list whose holder waits for the heap: a deadlock (Runtime error 212).
 
   It re-derives the descriptor from [inst] rather than taking it as a parameter
-  because the emitted call site has only the instance pointer. Two loads.
+  because it once had a call site with only the instance pointer. Two loads.
   bug-a-threadsafe-on-x86-64-leaks-every-managed-class-field-and-it-is-not-benign }
 var
   vmt, desc: Pointer;
@@ -6730,9 +6722,7 @@ begin
     PXXClassFinalize did not do -- so every managed field of an instance
     finalized any other way leaked. The lock is reentrant since
     feature-a-make-the-heap-lock-reentrant, so the call belongs here, once,
-    for every route. HeapLockedCallProcIdx1 still wraps it: the walk must
-    be mutually excluded, it just no longer has to be the OUTERMOST thing
-    holding the lock. }
+    for every route. }
   PXXClassFinalizeManaged(inst);
 end;
 

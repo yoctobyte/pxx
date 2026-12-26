@@ -151,6 +151,7 @@ class _CacheInfo:
                 "maxsize": self.maxsize, "currsize": self.currsize}
 
 
+_GONE = object()             # not in the cache
 _KW = object()               # between the positional part of a key and the keywords
 
 
@@ -168,12 +169,18 @@ class _LruCache:
         key: Any = args
         if len(kw) > 0 or self.typed:
             key = self._key(args, kw)
-        if key in self.cache:
+        # one dict operation a step: another thread may be in here too
+        if self.maxsize is None:
+            value: Any = self.cache.get(key, _GONE)
+        else:
+            value = self.cache.pop(key, _GONE)
+        if value is not _GONE:
             self.hits += 1
-            value = self.cache[key]
             if self.maxsize is not None:
-                del self.cache[key]
                 self.cache[key] = value
+                # taken out above, and another thread may have used the room
+                while len(self.cache) > self.maxsize:
+                    self.cache.popitem(False)
             return value
         self.misses += 1
         if len(kw) > 0:
@@ -183,8 +190,8 @@ class _LruCache:
         if self.maxsize is not None and self.maxsize <= 0:
             return value
         self.cache[key] = value
-        if self.maxsize is not None and len(self.cache) > self.maxsize:
-            del self.cache[next(iter(self.cache))]
+        while self.maxsize is not None and len(self.cache) > self.maxsize:
+            self.cache.popitem(False)
         return value
 
     def _key(self, args, kw):

@@ -1,0 +1,73 @@
+# What a routine keeps for the next step, per thread: repr, generators, big ints, caches, weakrefs.
+import threading
+def run(f, k=4):
+    err = []
+    def w(i):
+        try: f(i)
+        except Exception as e: err.append(type(e).__name__ + ": " + str(e))
+    ts = [threading.Thread(target=w, args=(i,)) for i in range(k)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    return sorted(set(err))
+N = 2000
+import copy, dataclasses, datetime, functools, re, time, weakref
+class R:
+    def __init__(self, k): self.k = k
+    def __repr__(self): return "R(" + repr(self.k) + ")"
+sh = [1, [2, [3]], {"a": [4]}, R([5])]
+def part_p1(i):
+    for j in range(N): assert repr(sh) == "[1, [2, [3]], {'a': [4]}, R([5])]"; assert str({"z": sh})[-1] == "}"
+print("p1", run(part_p1))
+def acc():
+    t = 0
+    while True:
+        x = yield t
+        if x is None: return "done%d" % t
+        t += x
+def outer(res): r = yield from acc(); res.append(r)
+def part_p2(i):
+    for j in range(N // 5):
+        g = acc(); next(g); s = 0
+        for k in range(5): s += k + i; assert g.send(k + i) == s
+        try: g.send(None); assert False
+        except StopIteration as e: assert e.value == "done%d" % s
+        res = []; h = outer(res); next(h); h.send(j); assert list(h) == [] and res == ["done%d" % j]
+print("p2", run(part_p2))
+def part_p3(i):
+    for j in range(N // 5):
+        s = str(7 ** 40 + j * 10 ** 25 + i); assert str(int(s)) == s; assert int(s) + 1 > int(s); assert 2 ** 64 + j == 18446744073709551616 + j; assert (2 ** 70 + i) % 97 == pow(2, 70, 97 * (2 ** 40)) % 97 + i - (97 if pow(2, 70, 97) + i >= 97 else 0)
+print("p3", run(part_p3))
+@dataclasses.dataclass
+class A: x: list; y: dict
+def part_p4(i):
+    for j in range(N // 5):
+        a = A([j, [i]], {"k": (j, i)}); b = copy.deepcopy(a); assert a == b and b.x is not a.x; assert repr(a) == repr(b); assert dataclasses.asdict(a)["x"][0] == j
+        assert time.strftime("%Y", time.gmtime(j * 86400 * 365)) >= "1970"; assert datetime.datetime.fromtimestamp(j * 1000).year < 1980; assert type(len).__name__[0] == "b"; assert type(part_p4).__name__ == "function"
+print("p4", run(part_p4))
+def part_p5(i):
+    for j in range(N // 25): assert eval("a + b * 2", {"a": i, "b": j}) == i + 2 * j; d = {"x": j}; exec("y = x + 1\nfor q in range(3): y += q", d); assert d["y"] == j + 4
+print("p5", run(part_p5))
+def part_p6(i):
+    for j in range(N): b = bytes([j % 256, i]); assert b[:1] == bytes([j % 256]); assert b[0:1][0] == j % 256; s = "h\u00e9llo\u20ac%d" % j; assert s[1] == "\u00e9" and s[5] == "\u20ac" and len(s) == 6 + len(str(j)); assert s.encode().decode() == s
+print("p6", run(part_p6))
+class N_:
+    def __init__(self, p): self.p = p; self.k = []
+    def __del__(self): dead.append(1)
+dead = []
+def part_o3(i):
+    for j in range(N): n = N_(None); m = N_(n); n.k.append(j); del n, m
+print("o3", run(part_o3), len(dead))
+class W:
+    def __init__(self, p): self.p = p
+def refs(i):
+    for j in range(N): n = W(None); w = weakref.ref(n); assert w() is n; del n; assert w() is None
+print("weakref", run(refs))
+@functools.lru_cache(maxsize=16)
+def sq(x): return x * x
+def cached(i):
+    for j in range(N): assert sq(j % 20) == (j % 20) ** 2
+print("lru_cache", run(cached), sq.cache_info().currsize <= 16)
+def regex(i):
+    for j in range(N // 4): assert re.sub("[a-c]+%d" % (j % 9), "z", "abc%d" % (j % 9)) == "z"; m = re.match(r"(\w+)-(\d+)", "ab-%d" % j); assert m[2] == str(j)
+print("re", run(regex))
+

@@ -2510,7 +2510,6 @@ var
   PyCall0Hook: TPyCall0;
   PyMethCallHook: TPyMethCall;
   PyMethCallKwHook: TPyMethCallKw;
-  PyGenThrown: BaseException;   { see pygen_take_thrown }
   { Written by every routine that makes a callable VALUE (see
     PyEvalDispatchMark). Nothing reads it: the address taken is the point. }
   PyEvalDispatchWitness: Pointer;
@@ -4282,7 +4281,13 @@ var
   PyThreadsOn: Boolean;                  { a second thread has been started }
   PyThreadIdHook: function: Int64;       { both set by whoever starts it }
   PyThreadYieldHook: procedure;
+{ around a table of a library unit that every thread uses; False: this thread
+  is in already }
+function PyCacheEnter: Boolean;
+procedure PyCacheLeave;
 {$endif}
+procedure PyThreadsBegin;
+procedure PyThreadEnd;
 
 implementation
 
@@ -6144,6 +6149,21 @@ procedure PyDequeLeave(d: TPyDeque);
 begin
   d.FLockOwner := nil;
   if Integer(__pxxatomic_xchg(@d.FLockWord, 0)) = 0 then Exit;
+end;
+
+var
+  PyCacheWord: Integer;
+  PyCacheOwner: Pointer;
+
+function PyCacheEnter: Boolean;
+begin
+  Result := PyLockTake(@PyCacheWord, @PyCacheOwner);
+end;
+
+procedure PyCacheLeave;
+begin
+  PyCacheOwner := nil;
+  if Integer(__pxxatomic_xchg(@PyCacheWord, 0)) = 0 then Exit;
 end;
 
 { Two at once: always the lower address first, or `a |= b` beside `b |= a`
@@ -18024,10 +18044,67 @@ begin
   PXXObjRelease(Pointer(wb));
 end;
 
-{ The containers being written: one that is met again inside itself is `[...]`. }
+{ What a routine leaves for the next one of the same thread. With one thread, and
+  for the main thread, that is PyThOne. }
+type
+  PPyThState = ^TPyThState;
+  TPyThState = record
+    ReprObj: array[0..127] of Pointer;   { the containers being written: one met again inside itself is `[...]` }
+    ReprN: Integer;
+    DcDepth: Integer;             { > 0: inside an object that is no dataclass, being copied }
+    CallableBuiltin: Boolean;     { PyCallableName's last answer names a built-in }
+    GenThrown: BaseException;     { see pygen_take_thrown }
+    GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
+  end;
 var
-  PyReprObj: array[0..127] of Pointer;
-  PyReprN: Integer;
+  PyThOne: TPyThState;
+{$if defined(PXX_THREADSAFE) and defined(CPUX86_64)}
+threadvar
+  PyThP: Pointer;
+{$endif}
+
+function PyTh: PPyThState;
+begin
+  Result := @PyThOne;
+  {$if defined(PXX_THREADSAFE) and defined(CPUX86_64)}
+  if not PyThreadsOn then Exit;
+  if PyThP = nil then
+  begin
+    PyThP := GetMem(SizeOf(TPyThState));
+    FillChar(PyThP^, SizeOf(TPyThState), 0);
+  end;
+  Result := PPyThState(PyThP);
+  {$endif}
+end;
+
+{ the main thread, as it starts the first other one }
+procedure PyThreadsBegin;
+begin
+  {$if defined(PXX_THREADSAFE) and defined(CPUX86_64)}
+  if not PyThreadsOn then PyThP := @PyThOne;
+  {$endif}
+  {$ifdef PXX_THREADSAFE}
+  PyThreadsOn := True;
+  {$endif}
+end;
+
+{ the last thing a thread does }
+procedure PyThreadEnd;
+{$if defined(PXX_THREADSAFE) and defined(CPUX86_64)}
+var p: PPyThState;
+{$endif}
+begin
+  {$if defined(PXX_THREADSAFE) and defined(CPUX86_64)}
+  p := PPyThState(PyThP);
+  if (p = nil) or (p = @PyThOne) then Exit;
+  p^.GenSend := pynone;
+  p^.GenSent := pynone;
+  p^.GenRet := pynone;
+  PyThP := nil;
+  FreeMem(p);
+  {$endif}
+end;
+
 
 function PyReprInside(o: Pointer): Boolean; forward;
 procedure PyReprPush(o: Pointer); forward;
@@ -18043,7 +18120,7 @@ begin
   try
     Result := Result + '(' + pylist_repr(w);
   finally
-    Dec(PyReprN);
+    Dec(PyTh^.ReprN);
   end;
   if d.FMaxLen >= 0 then Result := Result + ', maxlen=' + pystr_of(Int64(d.FMaxLen));
   Result := Result + ')';
@@ -18313,7 +18390,6 @@ end;
 
 { One value of asdict/astuple: a dataclass becomes a dict or a tuple, a
   container is rebuilt with its elements converted. }
-var PyDcDepth: Integer = 0;   { > 0: inside an object that is no dataclass, being copied }
 
 function PyDcConvert(const v: Variant; asTuple: Boolean): Variant; forward;
 
@@ -18328,16 +18404,16 @@ begin
     PXXObjRelease(Pointer(memo));
     Exit;
   end;
-  if not pyobj_copyable(v) or (PyDcDepth > 100) then
+  if not pyobj_copyable(v) or (PyTh^.DcDepth > 100) then
     raise TypeError.Create('dataclasses.asdict/astuple: a field holds a ''' +
       PyObjTypeName(pyvarobj(v)) + ''' object, which this runtime does not deep-copy here');
   Result := pyobj_clone(v);
-  Inc(PyDcDepth);
+  Inc(PyTh^.DcDepth);
   try
     for i := 0 to pyobj_slot_count(v) - 1 do
       pyobj_slot_set(Result, i, PyDcConvert(pyobj_slot_get(v, i), False));
   finally
-    Dec(PyDcDepth);
+    Dec(PyTh^.DcDepth);
   end;
 end;
 
@@ -18345,7 +18421,7 @@ function PyDcConvert(const v: Variant; asTuple: Boolean): Variant;
 var names, n: AnsiString; d, src: TPyDict; l, ls, ks: TPyList; i: Integer; o: TObject;
 begin
   if (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then begin Result := v; Exit; end;
-  if (PyDcDepth = 0) and PyDcNames(v, names) then
+  if (PyTh^.DcDepth = 0) and PyDcNames(v, names) then
   begin
     d := nil; l := nil;
     if asTuple then l := TPyList.Create else d := TPyDict.Create;
@@ -27662,7 +27738,7 @@ begin
     raise BaseException(o);
   end;
   FHas := False;
-  PyGenThrown := BaseException(o);
+  PyTh^.GenThrown := BaseException(o);
   if not pyiter_has(Self) then
     raise StopIteration.Create('');
   throw := pyiter_take(Self);
@@ -27750,9 +27826,9 @@ end;
 procedure pygen_take_thrown;
 var e: BaseException;
 begin
-  if PyGenThrown = nil then Exit;
-  e := PyGenThrown;
-  PyGenThrown := nil;
+  if PyTh^.GenThrown = nil then Exit;
+  e := PyTh^.GenThrown;
+  PyTh^.GenThrown := nil;
   raise e;
 end;
 
@@ -27786,35 +27862,34 @@ begin
 end;
 
 { One step of a generator cursor, in the shape its step function takes. }
-var
-  PyGenSend, PyGenSent, PyGenRet: Variant;   { to the next step, in this one, from its return }
-
 function PyGenStepOnce(it: TPyIter): Boolean;
+var st: PPyThState;
 begin
-  PyGenSent := PyGenSend;
-  PyGenSend := pynone;
-  PyGenRet := pynone;
+  st := PyTh;
+  st^.GenSent := st^.GenSend;
+  st^.GenSend := pynone;
+  st^.GenRet := pynone;
   if it.FGenWide then
     Result := TPyGenStepWide(it.FGenStep)(it.FGenInst, nil, nil, nil, nil, nil, nil)
   else
     Result := TPyGenStep(it.FGenStep)(it.FGenInst);
-  if (not Result) and (pyvartag(PyGenRet) <> 0) then
+  if (not Result) and (pyvartag(st^.GenRet) <> 0) then
   begin
     if it.FBox = nil then it.FBox := TPyList.Create;
-    it.FBox.append(PyGenRet);
-    PyGenRet := pynone;
+    it.FBox.append(st^.GenRet);
+    st^.GenRet := pynone;
   end;
 end;
 
 { read as the first thing after a yield, before another generator can run }
 function pygen_sent: Variant;
 begin
-  Result := PyGenSent;
+  Result := PyTh^.GenSent;
 end;
 
 procedure pygen_return(const v: Variant);
 begin
-  PyGenRet := v;
+  PyTh^.GenRet := v;
 end;
 
 function pygen_from(const v: Variant): TPyIter;
@@ -27828,9 +27903,9 @@ function pygen_more(it: TPyIter; const sent: Variant): Boolean;
 begin
   if (pyvartag(sent) <> 0) and (it.FKind <> PYITER_K_SLGEN) then
     raise AttributeError.Create('''' + PyObjTypeName(Pointer(it)) + ''' object has no attribute ''send''');
-  PyGenSend := sent;
+  PyTh^.GenSend := sent;
   Result := pyiter_has(it);
-  PyGenSend := pynone;
+  PyTh^.GenSend := pynone;
 end;
 
 procedure pygen_deliver(it: TPyIter; e: BaseException);
@@ -27842,7 +27917,7 @@ begin
     raise e;
   end;
   it.FHas := False;
-  PyGenThrown := e;
+  PyTh^.GenThrown := e;
 end;
 
 function pygen_result(it: TPyIter): Variant;
@@ -27868,10 +27943,10 @@ begin
     raise AttributeError.Create('''' + PyObjTypeName(Pointer(Self)) + ''' object has no attribute ''send''');
   if (pyvartag(v) <> 0) and (not FEnd) and (FGenInst <> nil) and (PInt64(FGenInst)^ = 0) then
     raise TypeError.Create('can''t send non-None value to a just-started generator');
-  PyGenSend := v;
+  PyTh^.GenSend := v;
   if not pyiter_has(Self) then
   begin
-    PyGenSend := pynone;
+    PyTh^.GenSend := pynone;
     PyIterStop(Self);
   end;
   send := pyiter_take(Self);
@@ -30413,6 +30488,27 @@ type
 var
   PyWeakHead: array[0..1023] of Pointer;
   PyWeakLen: Integer;
+  {$ifdef PXX_THREADSAFE}
+  PyWeakWord: Integer;       { the table is every thread's: PyLockTake }
+  PyWeakOwner: Pointer;
+  {$endif}
+
+function PyWeakEnter: Boolean;
+begin
+  Result := False;
+  {$ifdef PXX_THREADSAFE}
+  if PyThreadsOn then Result := PyLockTake(@PyWeakWord, @PyWeakOwner);
+  {$endif}
+end;
+
+procedure PyWeakLeave(got: Boolean);
+begin
+  {$ifdef PXX_THREADSAFE}
+  if not got then Exit;
+  PyWeakOwner := nil;
+  if Integer(__pxxatomic_xchg(@PyWeakWord, 0)) = 0 then Exit;
+  {$endif}
+end;
 
 procedure PyWeakUnlink(c: TPyWeakCell);
 var h: Integer; p: TPyWeakCell;
@@ -30433,12 +30529,14 @@ end;
 procedure PyWeakGone(objp: Pointer);
 var
   c, nxt: TPyWeakCell; owners: TPyList; v, res: Variant; i: Integer;
-  exObj, exCls: Pointer;
+  exObj, exCls: Pointer; got: Boolean;
 begin
+  got := PyWeakEnter;
   if TObject(objp) is TPyWeakCell then
   begin
     if TPyWeakCell(objp).FTarget <> nil then PyWeakUnlink(TPyWeakCell(objp));
     TPyWeakCell(objp).FTarget := nil;
+    PyWeakLeave(got);
     Exit;
   end;
   owners := nil;
@@ -30462,6 +30560,7 @@ begin
     end;
     c := nxt;
   end;
+  PyWeakLeave(got);
   if owners = nil then Exit;
   exObj := __pxxExceptObject;
   exCls := __pxxExceptClass;
@@ -30479,7 +30578,7 @@ begin
 end;
 
 function pyweak_new(const obj, owner: Variant; call: Boolean): Variant;
-var c: TPyWeakCell; nm: AnsiString; h: Integer;
+var c: TPyWeakCell; nm: AnsiString; h: Integer; got: Boolean;
 begin
   nm := pytype_name_v(obj);
   c := TPyWeakCell.Create;
@@ -30494,9 +30593,11 @@ begin
     c.FOwner := pyvarobj(owner);
     c.FCall := call;
     h := PyDynHash(c.FTarget) and 1023;
+    got := PyWeakEnter;
     c.FNext := PyWeakHead[h];
     PyWeakHead[h] := Pointer(c);
     Inc(PyWeakLen);
+    PyWeakLeave(got);
   end
   else if pyvartag(obj) >= 10 then c.FKeep := obj
   else if (pyvartag(obj) = 8) and (PPyBoundRec(pyvarobj(obj))^.Recv = nil) then c.FKeep := obj
@@ -30505,26 +30606,39 @@ begin
 end;
 
 function pyweak_get(const cell: Variant): Variant;
-var c: TPyWeakCell;
+var c: TPyWeakCell; got: Boolean; p: Pointer;
 begin
   c := TPyWeakCell(pyvarobj(cell));
-  if c.FTarget = nil then
+  got := PyWeakEnter;
+  p := c.FTarget;
+  if p <> nil then
+  begin
+    { another thread may have released the last reference just now, and wait in
+      PyWeakGone for this lock }
+    {$ifdef PXX_THREADSAFE}
+    if __pxxatomic_add(Pointer(Int64(NativeInt(p)) - PXX_HDR_SIZE + PXX_HDR_RC), 1) <= 0 then p := nil;
+    {$else}
+    PXXObjRetain(p);
+    {$endif}
+  end;
+  PyWeakLeave(got);
+  if p = nil then
   begin
     Result := c.FKeep;
     Exit;
   end;
-  PXXObjRetain(c.FTarget);
   PPyVarRec(@Result)^.VType := 7;
-  PPyVarRec(@Result)^.Payload := Int64(c.FTarget);
+  PPyVarRec(@Result)^.Payload := Int64(p);
 end;
 
 function pyweak_count(const obj: Variant): Int64;
-var c: TPyWeakCell; p: Pointer; plain: Integer;
+var c: TPyWeakCell; p: Pointer; plain: Integer; got: Boolean;
 begin
   Result := 0;
   plain := 0;
   if (PyWeakLen = 0) or (pyvartag(obj) <> 7) then Exit;
   p := pyvarobj(obj);
+  got := PyWeakEnter;
   c := TPyWeakCell(PyWeakHead[PyDynHash(p) and 1023]);
   while c <> nil do
   begin
@@ -30533,6 +30647,7 @@ begin
       if c.FCall then Inc(Result) else plain := 1;
     c := TPyWeakCell(c.FNext);
   end;
+  PyWeakLeave(got);
   Result := Result + plain;
 end;
 
@@ -31040,7 +31155,6 @@ end;
   tell them apart. CPython spells them 'method' and 'function'. Everything else
   defers to the tag-level answer unchanged -- this is the one refinement, not a
   second table. }
-var PyCallableBuiltin: Boolean;    { PyCallableName's last answer names a built-in }
 
 function PyVarTypeNameOf(const v: Variant): AnsiString;
 var t: Int64;
@@ -31051,7 +31165,7 @@ begin
   if Result = 'function' then
   begin
     t := Length(PyCallableName(v));
-    if PyCallableBuiltin and (t > 0) then
+    if PyTh^.CallableBuiltin and (t > 0) then
       if Pos(':' + PyCallableName(v) + ':', ':range:type:enumerate:filter:reversed:zip:map:Counter:OrderedDict:deque:defaultdict:') > 0 then
         Result := 'type'
       else Result := 'builtin_function_or_method';
@@ -39335,7 +39449,7 @@ function PyCallableName(const v: Variant): AnsiString;
 var sig: Pointer; sr: PPySigRec;
 begin
   Result := '';
-  PyCallableBuiltin := False;
+  PyTh^.CallableBuiltin := False;
   sig := nil;
   if PPyVarRec(@v)^.Payload = 0 then Exit;
   if (pyvartag(v) = 8) and (pybound_code(v) = Pointer(@PyHostMethCall)) then
@@ -39353,7 +39467,7 @@ begin
   if (Length(Result) > 1) and (Result[1] = #1) then
   begin
     Delete(Result, 1, 1);
-    PyCallableBuiltin := True;
+    PyTh^.CallableBuiltin := True;
   end;
 end;
 
@@ -39443,7 +39557,7 @@ begin
   else if PyCallableName(v) <> '' then
   begin
     Result := PyCallableName(v);
-    if not PyCallableBuiltin then Result := '<function ' + PyCallableQual(v) + ' at 0x' + hx + '>'
+    if not PyTh^.CallableBuiltin then Result := '<function ' + PyCallableQual(v) + ' at 0x' + hx + '>'
     else if Pos(':' + Result + ':', ':range:type:enumerate:filter:reversed:zip:map:') > 0 then Result := '<class ''' + Result + '''>'
     else if Pos(':' + Result + ':', ':Counter:OrderedDict:deque:defaultdict:') > 0 then
       Result := '<class ''collections.' + Result + '''>'
@@ -41868,20 +41982,23 @@ end;
 
 
 function PyReprInside(o: Pointer): Boolean;
-var i: Integer;
+var i: Integer; st: PPyThState;
 begin
+  st := PyTh;
   PyReprInside := True;
-  for i := 0 to PyReprN - 1 do
-    if (i <= High(PyReprObj)) and (PyReprObj[i] = o) then Exit;
+  for i := 0 to st^.ReprN - 1 do
+    if (i <= High(st^.ReprObj)) and (st^.ReprObj[i] = o) then Exit;
   PyReprInside := False;
 end;
 
 { A cycle is found again within as many levels as it has containers, so past
   the table's end nothing needs noting. }
 procedure PyReprPush(o: Pointer);
+var st: PPyThState;
 begin
-  if PyReprN <= High(PyReprObj) then PyReprObj[PyReprN] := o;
-  Inc(PyReprN);
+  st := PyTh;
+  if st^.ReprN <= High(st^.ReprObj) then st^.ReprObj[st^.ReprN] := o;
+  Inc(st^.ReprN);
 end;
 
 function PyListReprIn(l: TPyList): AnsiString; forward;
@@ -41911,7 +42028,7 @@ begin
       try
         Result := PyListReprIn(l);
       finally
-        Dec(PyReprN);
+        Dec(PyTh^.ReprN);
       end;
       Exit;
     end;
@@ -42095,7 +42212,7 @@ begin
     try
       Result := PyDictReprIn(d);
     finally
-      Dec(PyReprN);
+      Dec(PyTh^.ReprN);
     end;
   end
   else Result := PyDictReprIn(d);
