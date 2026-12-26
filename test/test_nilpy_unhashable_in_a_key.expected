@@ -1,0 +1,29 @@
+cannot use 'U' as a dict key (unhashable type: 'U')
+cannot use 'U' as a dict key (unhashable type: 'U')
+cannot use 'U' as a set element (unhashable type: 'U')
+cannot use 'U' as a set element (unhashable type: 'U')
+cannot use 'U' as a dict key (unhashable type: 'U')
+unhashable type: 'list'
+cannot use 'tuple' as a dict key (unhashable type: 'list')
+cannot use 'tuple' as a set element (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'list' as a set element (unhashable type: 'list')
+unhashable type: 'dict'
+unhashable type: 'dict'
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'list' as a dict key (unhashable type: 'list')
+cannot use 'tuple' as a dict key (unhashable type: 'list')
+cannot use 'tuple' as a set element (unhashable type: 'list')
+unhashable type: 'list'
+5
+cannot use 'list' as a dict key (unhashable type: 'list')
+unhashable type: 'list'
+4

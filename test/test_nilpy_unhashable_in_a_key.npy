@@ -1,0 +1,26 @@
+# what an unhashable key or element is called
+class U:
+    def __eq__(self, o): return True
+class H:
+    def __init__(self, v): self.v = v
+    def __eq__(self, o): return self.v == o.v
+    def __hash__(self): return hash((self.v, frozenset([1]))) + len({(1, 2): 3})
+u = U()
+def t(f):
+    try: print(f())
+    except TypeError as e: print(e)
+def d():
+    x = {}; del x[[]]
+def e():
+    x = {}; x[[]] = 1
+t(lambda: {u: 1}); t(lambda: {}[u]); t(lambda: {u}); t(lambda: u in {1}); t(lambda: u in {}); t(lambda: hash([]))
+t(lambda: {([],): 1}); t(lambda: {(1, [])}); t(lambda: set([[]])); t(lambda: frozenset([[]])); t(lambda: {1}.remove([]))
+t(lambda: {1}.discard([])); t(lambda: dict([([], 1)])); t(lambda: {1}.add([])); t(lambda: {}.get([]))
+t(lambda: {}.setdefault([], 1)); t(lambda: dict.fromkeys([[]])); t(lambda: {1}.union([[]]))
+t(lambda: hash({})); t(lambda: hash((1, {}))); t(d); t(e)
+t(lambda: {(H(1), []): 2}); t(lambda: {(H(1), [])}); t(lambda: hash((H(1), []))); t(lambda: {H(1): 5}[H(1)])
+class V:
+    def __init__(self, x): self.x = x
+    def __eq__(self, o): return self.x == o.x
+    def __hash__(self): return hash(self.x)
+t(lambda: {[]: 1}); t(lambda: hash(V([]))); t(lambda: {V(3): 4}[V(3)])

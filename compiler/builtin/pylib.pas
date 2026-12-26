@@ -7200,6 +7200,11 @@ begin
 end;
 
 function PyVarHashKey(p: PPyVarRec): NativeUInt; forward;
+
+{ What an object is being hashed for: the message of an unhashable one names it.
+  Set only for objects, and not at all where threads would share it. }
+var PyHashFor: Integer = 0;            { 0 hash(), 1 a dict's key, 2 a set's element }
+    PyHashWhole: Pointer = nil;        { ...and that key or element }
 function PyUserSet2Call(selfObj: TObject; const dunder: AnsiString; const k: Variant;
                         const val: Variant): Boolean; forward;
 procedure pynt_store(const name: AnsiString);
@@ -11380,6 +11385,7 @@ end;
 function PySetFind(l: TPyList; q: PPyVarRec): Integer;
 var i, pos: Integer; h: NativeUInt; p: PInteger;
 begin
+  {$ifndef PXX_THREADSAFE}if q^.VType = 7 then begin PyHashFor := 2; PyHashWhole := Pointer(NativeInt(q^.Payload)); end;{$endif}
   if (l.FLen <= PYIDX_MIN)
      {$ifdef PXX_THREADSAFE} or (l.FIdx = nil) or (l.FIdx[1] <> l.FLen) {$endif} then
   begin
@@ -14084,8 +14090,12 @@ end;
   built from managed strings, which gave every hash an implicit cleanup
   frame (a setjmp per dict lookup). }
 procedure PyRaiseUnhashable(o: TObject);
+var t: AnsiString;
 begin
-  raise TypeError.Create('unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''');
+  t := 'unhashable type: ''' + PyObjTypeName(Pointer(o)) + '''';
+  if PyHashFor = 1 then t := 'cannot use ''' + PyObjTypeName(PyHashWhole) + ''' as a dict key (' + t + ')'
+  else if PyHashFor = 2 then t := 'cannot use ''' + PyObjTypeName(PyHashWhole) + ''' as a set element (' + t + ')';
+  raise TypeError.Create(t);
 end;
 
 function PyCharKeyHash(p: PPyVarRec): NativeUInt;
@@ -14098,6 +14108,17 @@ end;
 function PyIntHash(v: Int64): Int64; forward;
 function PyFloatHash(d: Double; var h: Int64): Boolean; forward;
 function PyBigHash(p: PPyVarRec): Int64; forward;
+
+{ PyUserObjHash, which runs the program's code and so hashes in between. }
+function PyUserObjHashIn(o: TObject; var h: NativeUInt): Boolean;
+var f: Integer; w: Pointer;
+begin
+  f := PyHashFor;
+  w := PyHashWhole;
+  Result := PyUserObjHash(o, h);
+  PyHashFor := f;
+  PyHashWhole := w;
+end;
 
 function PyVarHashRaw(p: PPyVarRec): NativeUInt;
 { What hash() answers, unless the key is an object with a __hash__ of its own.
@@ -14159,7 +14180,7 @@ begin
     h := PyStrBytesHash(PChar(TPyBytes(Pointer(NativeInt(p^.Payload))).FData),
                         TPyBytes(Pointer(NativeInt(p^.Payload))).FLen) + 1
   else if (p^.VType = 7) and (p^.Payload <> 0) and
-          PyUserObjHash(TObject(Pointer(NativeInt(p^.Payload))), h) then
+          PyUserObjHashIn(TObject(Pointer(NativeInt(p^.Payload))), h) then
   begin
     { a USER class's own __hash__. Required for consistency the moment PyVarEq
       started consulting __eq__: equal keys MUST hash equal, and two distinct
@@ -14376,6 +14397,7 @@ var h: NativeUInt; n: Int64;
   is the INVARIANT: equal values hash equal within one run.
   bug-n-hash-builtin-is-not-implemented }
 begin
+  PyHashFor := 0;
   { an int is its own hash and an object's is what its __hash__ returned; the
     table's bit mixing is not part of the answer }
   case PPyVarRec(@v)^.VType of
@@ -14562,6 +14584,7 @@ function PyDictFind(d: TPyDict; q: PPyVarRec; hk: NativeUInt): Integer; forward;
 
 function TPyDict.indexof(const k: Variant): Integer;
 begin
+  {$ifndef PXX_THREADSAFE}if PPyVarRec(@k)^.VType = 7 then begin PyHashFor := 1; PyHashWhole := Pointer(NativeInt(PPyVarRec(@k)^.Payload)); end;{$endif}
   Result := PyDictFind(Self, PPyVarRec(@k), PyVarHashKey(PPyVarRec(@k)));
 end;
 
@@ -14757,6 +14780,7 @@ var
   src, dst: PPyVarRec;
   hk: NativeUInt;
 begin
+  {$ifndef PXX_THREADSAFE}if PPyVarRec(@k)^.VType = 7 then begin PyHashFor := 1; PyHashWhole := Pointer(NativeInt(PPyVarRec(@k)^.Payload)); end;{$endif}
   hk := PyVarHashKey(PPyVarRec(@k));
   i := PyDictFind(Self, PPyVarRec(@k), hk);
   fresh := i < 0;
