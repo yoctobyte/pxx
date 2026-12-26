@@ -1,0 +1,2 @@
+Config(host='localhost', port=8080, debug=True, ratio=2.0, tags=None) 80 localhost
+['str', 'int', 'bool', 'float', 'Optional[list[str]]'] {'host': 'localhost', 'port': 80, 'debug': False, 'ratio': 0.5, 'tags': None}

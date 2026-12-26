@@ -6370,6 +6370,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_iter_of_a_returned_iterator.npy $(TESTTMP)/test_nilpy_b84_17_1_26
+	$(TESTTMP)/test_nilpy_b84_17_1_26 | diff -u test/test_nilpy_iter_of_a_returned_iterator.expected -
+	./$(COMPILER) test/test_nilpy_a_context_manager_decorates_a_function.npy $(TESTTMP)/test_nilpy_b84_16_1_26
+	$(TESTTMP)/test_nilpy_b84_16_1_26 | diff -u test/test_nilpy_a_context_manager_decorates_a_function.expected -
+	./$(COMPILER) test/test_nilpy_throw_through_yield_from.npy $(TESTTMP)/test_nilpy_b84_15_1_26
+	$(TESTTMP)/test_nilpy_b84_15_1_26 | diff -u test/test_nilpy_throw_through_yield_from.expected -
+	./$(COMPILER) test/test_nilpy_program_queue_template_generators.npy $(TESTTMP)/test_nilpy_b84_14_1_26
+	$(TESTTMP)/test_nilpy_b84_14_1_26 | diff -u test/test_nilpy_program_queue_template_generators.expected -
+	./$(COMPILER) test/test_nilpy_program_pipeline_tx_vector_json.npy $(TESTTMP)/test_nilpy_b84_13_1_26
+	$(TESTTMP)/test_nilpy_b84_13_1_26 | diff -u test/test_nilpy_program_pipeline_tx_vector_json.expected -
+	./$(COMPILER) test/test_nilpy_program_record_mapper_with_field_metadata.npy $(TESTTMP)/test_nilpy_b84_12_1_26
+	$(TESTTMP)/test_nilpy_b84_12_1_26 | diff -u test/test_nilpy_program_record_mapper_with_field_metadata.expected -
+	./$(COMPILER) test/test_nilpy_program_interpreter_cron_grid_trie_undo.npy $(TESTTMP)/test_nilpy_b84_11_1_26
+	$(TESTTMP)/test_nilpy_b84_11_1_26 | diff -u test/test_nilpy_program_interpreter_cron_grid_trie_undo.expected -
+	./$(COMPILER) test/test_nilpy_a_def_that_makes_a_dataclass_field.npy $(TESTTMP)/test_nilpy_b84_10_1_26
+	$(TESTTMP)/test_nilpy_b84_10_1_26 | diff -u test/test_nilpy_a_def_that_makes_a_dataclass_field.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_config_read_through_its_fields.npy $(TESTTMP)/test_nilpy_b84_9_1_26
+	$(TESTTMP)/test_nilpy_b84_9_1_26 | diff -u test/test_nilpy_dataclass_config_read_through_its_fields.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_fields_tell_type_default_and_metadata.npy $(TESTTMP)/test_nilpy_b84_8_1_26
+	$(TESTTMP)/test_nilpy_b84_8_1_26 | diff -u test/test_nilpy_dataclass_fields_tell_type_default_and_metadata.expected -
 	./$(COMPILER) test/test_nilpy_defaults_and_decorators_with_lambdas.npy $(TESTTMP)/test_nilpy_b84_7_1_26
 	$(TESTTMP)/test_nilpy_b84_7_1_26 | diff -u test/test_nilpy_defaults_and_decorators_with_lambdas.expected -
 	./$(COMPILER) test/test_nilpy_program_config_bank_regex_matrix.npy $(TESTTMP)/test_nilpy_b84_6_1_26

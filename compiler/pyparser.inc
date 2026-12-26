@@ -587,6 +587,16 @@ var
   PyPSLastCi: Integer;   { set beside a tyClass result of PyParamTypeFromSites, like PyAnnLastCi }
   PyUsesSliceObj: Boolean;     { the program calls slice(..): a subscript's key may be one (PySubEllipsis) }
   PyKeyTuple: Boolean;         { the tuple PyMakeTupleFrom builds next is a subscript's key, whose items may be slices }
+  { the answers inside one outermost question, by the depth they were asked at:
+    the depth limit cuts an answer short, so it holds for its own depth only.
+    Without them a parser class, whose parse() calls itself with what it was
+    given, took (sites) ** 6 questions: a minute for 45 lines }
+  PyPSNestN: Integer;
+  PyPSNestDef: array[0..1023] of Integer;
+  PyPSNestAt: array[0..1023] of Integer;
+  PyPSNestName: array[0..1023] of AnsiString;
+  PyPSNestTk: array[0..1023] of TTypeKind;
+  PyPSNestCi: array[0..1023] of Integer;
   PyPSDepth: Integer;          { PyParamTypeFromSites re-entry depth (a bare argument that is the caller's own parameter) }
   PyPSEnclN: Integer;          { memo: def token -> (mode, class name) }
   { PyClassDeclTok memo: class name -> its `class` token, over every lexed
@@ -56210,7 +56220,18 @@ procedure PyCollectHeldClasses;
 var j, k, rIdx, lo, hi, depth: Integer;
     nm, names: AnsiString;
     atStart, skipStmt, inHdr, inAnn, grew: Boolean;
+    isCls: array[0..4095] of Boolean;   { by length, first and last letter: what cannot be a class }
+
+  function Slot(i: Integer): Integer;
+  begin
+    Result := 0;
+    if Tokens[i].SLen > 0 then
+      Result := (Tokens[i].SLen * 577 + Ord(TokChars[Tokens[i].SOffset]) * 61 +
+                 Ord(TokChars[Tokens[i].SOffset + Tokens[i].SLen - 1])) and 4095;
+  end;
+
 begin
+  for j := 0 to 4095 do isCls[j] := False;
   names := ':';
   PyHeldNames := ':';
   PyHeldTokCount := TokCount;
@@ -56220,7 +56241,10 @@ begin
     Inc(rIdx);
     for j := lo to hi - 2 do
       if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) then
+      begin
         names := names + GetTokenStr(j + 1) + ':';
+        isCls[Slot(j + 1)] := True;
+      end;
   end;
   if names = ':' then Exit;
   rIdx := 0;
@@ -56258,6 +56282,7 @@ begin
       end;
       if inAnn and (Tokens[j].Kind = tkAssign) then inAnn := False;
       if skipStmt or inAnn or (Tokens[j].Kind <> tkIdent) then continue;
+      if not isCls[Slot(j)] then continue;
       if Tokens[j + 1].Kind in [tkLParen, tkDot, tkEq, tkNeq] then continue;
       if j > lo then
       begin
@@ -56699,6 +56724,15 @@ begin
       PyPSLastCi := PyPSMemoCi[m];
       Exit;
     end;
+  if PyPSDepth = 0 then PyPSNestN := 0
+  else
+    for m := 0 to PyPSNestN - 1 do
+      if (PyPSNestDef[m] = defTok) and (PyPSNestAt[m] = PyPSDepth) and (PyPSNestName[m] = pname) then
+      begin
+        Result := PyPSNestTk[m];
+        PyPSLastCi := PyPSNestCi[m];
+        Exit;
+      end;
   methodStart := defTok;
   hdrStop := TokCount;
   if mode = 0 then siteName := clsName else siteName := GetTokenStr(defTok + 1);
@@ -57292,6 +57326,15 @@ begin
     PyPSMemoTk[PyPSMemoN] := Result;
     PyPSMemoCi[PyPSMemoN] := PyPSLastCi;
     Inc(PyPSMemoN);
+  end;
+  if (PyPSDepth > 0) and (PyPSNestN < 1024) then
+  begin
+    PyPSNestDef[PyPSNestN] := defTok;
+    PyPSNestAt[PyPSNestN] := PyPSDepth;
+    PyPSNestName[PyPSNestN] := pname;
+    PyPSNestTk[PyPSNestN] := Result;
+    PyPSNestCi[PyPSNestN] := PyPSLastCi;
+    Inc(PyPSNestN);
   end;
   if PxxDbgEnabled('n.psites') then
   begin

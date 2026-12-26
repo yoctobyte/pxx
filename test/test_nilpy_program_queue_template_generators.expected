@@ -1,0 +1,9 @@
+{'a': 0, 'b': 4, 'c': 3, 'd': 6} a->c->b->d 5 o
+0 1 2 3
+r ['a', 'boom', 'b']
+end dflt
+closing [1]
+[1, 2, 3, 4] [1, 2, [3]]
+stop None ()
+Hi ZED: 1=x, 2=y; - 9 x, y
+err missing endfor

@@ -1,0 +1,4 @@
+P(sku='a', qty=1) P(sku='b', qty=2) [('sku', None, True), ('qty', 'n', False)]
+x True True
+y False True
+z True False

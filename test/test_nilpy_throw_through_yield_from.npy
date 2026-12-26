@@ -1,0 +1,51 @@
+# throw through yield from
+def gen0():
+    got = []
+    while True:
+        try: x = yield len(got)
+        except ValueError as e: got.append(str(e)); continue
+        if x is None: return got
+        got.append(x)
+g0 = gen0(); print(next(g0), g0.send("a"), g0.throw(ValueError("boom")), g0.send("b"))
+def gen1():
+    while True:
+        try: x = yield 1
+        except ValueError as e: print(e); continue
+def outer1(): r = yield from gen1()
+g1 = outer1(); print(next(g1), g1.throw(ValueError("boom")))
+def gen2():
+    try: x = yield 1
+    except GeneratorExit: print("closing"); raise
+    except ValueError as e: print(e)
+    yield 2
+g2 = gen2(); print(next(g2), g2.throw(ValueError("boom"))); g2.close()
+def gen3():
+    while True:
+        try: x = yield 1
+        except GeneratorExit: print("closing"); raise
+        except ValueError as e: print(e); continue
+g3 = gen3(); print(next(g3), g3.throw(ValueError("boom"))); g3.close()
+import contextlib
+def inner4():
+    try: yield 5
+    except KeyError as e: print("inner4 caught", e)
+    finally: print("inner4 done")
+    return "ret"
+@contextlib.contextmanager
+def cm():
+    r = yield from inner4(); print("cm", r)
+with cm() as v: print(v); raise KeyError("k")
+print("after")
+try:
+    with cm(): raise ValueError("v")
+except ValueError as e: print("out", e)
+def o4(): yield from inner4()
+g4 = o4(); next(g4); g4.close(); print("closed")
+g4 = o4(); next(g4)
+try: g4.throw(OSError("os"))
+except OSError as e: print("os", e)
+def lst4():
+    try: yield from [1, 2]
+    except ValueError as e: print("lst", e); yield 9
+g4 = lst4(); print(next(g4), g4.throw(ValueError("q")), next(g4, "end"))
+

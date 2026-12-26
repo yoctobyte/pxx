@@ -1,0 +1,27 @@
+# dataclasses.fields() beside a field's name; C.x of a default; larger programs.
+import csv, dataclasses as dc, fractions, typing as t, io
+# --- mapper with metadata, generics, converters
+F = t.TypeVar("F")
+def column(conv=str, *, name=None, default=dc.MISSING): return dc.field(default=default, metadata={"conv": conv, "name": name})
+@dc.dataclass
+class Row:
+    @classmethod
+    def load(cls: type[F], rec: dict[str, str]) -> F:
+        kw = {}
+        for f in dc.fields(cls):
+            key = f.metadata.get("name") or f.name
+            if key in rec and rec[key] != "": kw[f.name] = f.metadata["conv"](rec[key])
+            elif f.default is dc.MISSING: raise LookupError(f"{cls.__name__}.{f.name}")
+        return cls(**kw)
+@dc.dataclass
+class Part(Row):
+    sku: str = column()
+    qty: int = column(int, name="n", default=1)
+    price: fractions.Fraction = column(fractions.Fraction, default=fractions.Fraction(1, 2))
+    tags: frozenset = column(lambda s: frozenset(s.split("|")), default=frozenset())
+    total = property(lambda self: self.qty * self.price)
+data = 'sku,n,price,tags\n"a,1",3,1.25,x|y\nb,,,\n,4,2,\n'
+for rec in csv.DictReader(io.StringIO(data)):
+    try: p = Part.load(rec); print(p.sku, p.qty, p.price, sorted(p.tags), p.total, float(p.total))
+    except LookupError as e: print("missing", e)
+

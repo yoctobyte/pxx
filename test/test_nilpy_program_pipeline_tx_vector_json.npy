@@ -1,0 +1,90 @@
+# program pipeline tx vector json
+import re, json, functools
+from collections import Counter, OrderedDict, ChainMap
+class Pipeline:
+    """fluent, lazily evaluated"""
+    def __init__(self, src): self._src = src; self._ops = []
+    def __getattr__(self, name):
+        if name.startswith("_"): raise AttributeError(name)
+        fn = {"map": map, "filter": filter}.get(name)
+        if fn is None: raise AttributeError(f"no stage {name!r}")
+        def add(f, *more): self._ops.append((fn, f)); return self
+        return add
+    def __iter__(self): return iter(functools.reduce(lambda acc, o: o[0](o[1], acc), self._ops, self._src))
+    def __or__(self, sink): return sink(self)
+p = Pipeline(range(10)).filter(lambda x: x % 3).map(lambda x: x * x)
+print(p | list, p | sum, p | (lambda q: Counter(x % 2 for x in q)))
+try: p.zap(1)
+except AttributeError as e: print(e)
+print(hasattr(p, "zap"), hasattr(p, "map"), getattr(p, "_x", "none"))
+import contextlib, time, sys, io
+class Tx:
+    depth = 0; log = []
+    def __enter__(self): type(self).depth += 1; self.log.append(f"begin{self.depth}"); return self
+    def __exit__(self, et, ev, tb): self.log.append("rollback" if et else "commit"); type(self).depth -= 1; return et is KeyError
+@contextlib.contextmanager
+def tag(name, out):
+    out.append(f"<{name}>")
+    try: yield out
+    except ZeroDivisionError as e: out.append(f"!{e}")
+    finally: out.append(f"</{name}>")
+with Tx() as t, Tx(): {}["x"]
+print(Tx.log, Tx.depth, t.depth)
+out = []
+with tag("a", out), tag("b", out) as o: o.append("hi"); 1 / 0
+print("".join(out))
+with contextlib.redirect_stdout(io.StringIO()) as buf: print("captured", end="!")
+print(repr(buf.getvalue()))
+with contextlib.suppress(ValueError, TypeError): int("x"); print("never")
+@tag("deco", out)
+def work(n): return n * 2
+print(work(4), out[-2:])
+class Vec:
+    __match_args__ = ("x", "y"); __slots__ = "x", "y"
+    def __init__(self, x=0, y=0): self.x, self.y = x, y
+    def __eq__(self, o): return isinstance(o, Vec) and (self.x, self.y) == (o.x, o.y)
+    def __hash__(self): return hash((self.x, self.y))
+    def __repr__(self): return f"{type(self).__name__}({self.x!r}, {self.y!r})"
+    def __iter__(self): yield self.x; yield self.y
+    __add__ = lambda s, o: Vec(*(a + b for a, b in zip(s, o)))
+    __neg__ = lambda s: Vec(-s.x, -s.y)
+    __sub__ = lambda s, o: s + -o
+    def __mul__(s, k): return Vec(s.x * k, s.y * k) if isinstance(k, (int, float)) else NotImplemented
+    __rmul__ = __mul__
+    def __format__(s, spec): return f"<{s.x:{spec}}|{s.y:{spec}}>" if spec else str(s)
+    def __abs__(s): return (s.x ** 2 + s.y ** 2) ** .5
+    def __bool__(s): return any(s)
+    def __getitem__(s, i): return tuple(s)[i]
+    def __matmul__(s, o): return sum(a * b for a, b in zip(s, o))
+def where(v):
+    match v:
+        case Vec(0, 0): return "origin"
+        case Vec(x, 0) | Vec(0, x) if x > 0: return f"axis {x}"
+        case Vec(x=int() as a, y=float(b)): return f"mixed {a} {b}"
+        case [Vec() as first, *rest]: return f"{first} +{len(rest)}"
+        case {"v": Vec(x, y), **kw}: return f"dict {x},{y} {kw}"
+        case str() | bytes(): return "text"
+        case _: return "?"
+for v in (Vec(), Vec(3), Vec(0, 2), Vec(1, 2.5), [Vec(1, 1), 2, 3], {"v": Vec(7, 8), "z": 1}, "s", b"", 4): print(where(v), end="; ")
+print()
+a, b = Vec(1, 2), Vec(3, 4.5)
+print(a + b, a - b, 2 * a, a * .5, f"{b:.2f} {a}", abs(Vec(3, 4)), bool(Vec()), a[0], a[-1], b[:], a @ b, {a: 1}[Vec(1, 2)], sorted([b, a], key=abs), a != b, a in [b, Vec(1, 2)], max(a), [*a, *b])
+try: a * "x"
+except TypeError as e: print(e)
+import json
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if isinstance(o, (set, frozenset)): return sorted(o)
+        if hasattr(o, "__json__"): return o.__json__()
+        return super().default(o)
+class Money:
+    def __init__(self, amt, cur="EUR"): self.__dict__.update(amt=amt, cur=cur)
+    def __json__(self): return {"$": [self.amt, self.cur]}
+s = json.dumps({"b": {3, 1}, "m": Money(5), "n": [None, True, 1e3, "é\n"], 4: (1,)}, cls=Enc, indent=1, ensure_ascii=False)
+print(s); back = json.loads(s, object_hook=lambda d: Money(*d["$"]) if "$" in d else d); print(back["m"].cur, vars(back["m"]), back["4"])
+try: json.dumps(object(), cls=Enc)
+except TypeError as e: print(e)
+for bad in ('{"a": }', "[1, 2", "nul", '{"a" 1}'):
+    try: json.loads(bad)
+    except json.JSONDecodeError as e: print(e.msg, e.lineno, e.colno, e.pos)
+

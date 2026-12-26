@@ -1,0 +1,12 @@
+once
+q 2.5 None -4 (1, 'b') 6 True A(x=1, y='q', a=6, z=[1], d=2.5, n=None, neg=-4, t=(1, 'b'))
+x <class 'int'> - True True None Field
+y <class 'str'> q True True None Field
+a <class 'int'> 6 True True None Field
+z <class 'list'> - False True None Field
+d <class 'float'> 2.5 True True cm Field
+n object None True True None Field
+neg <class 'int'> -4 True True None Field
+t tuple[int, str] (1, 'b') True True None Field
+f <class 'object'> - True False None Field
+8 ['int', 'str', 'int', 'list', 'float', 'int', 'object']

@@ -1,0 +1,12 @@
+# iter of a returned iterator
+def mk(src): return map(lambda x: x * x, src)
+def pick(f, *a): return f(*a)
+def f(src): return iter(pick(mk, src))
+print(list(f(range(3))))
+print(list(iter(pick(mk, [1, 2]))))
+def h(src):
+    x = pick(mk, src)
+    return iter(x)
+print(list(h(range(3))))
+y = iter(pick(mk, [1, 2])); print(next(y), list(y))
+

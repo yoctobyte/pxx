@@ -1,0 +1,21 @@
+in x 1
+out
+in x 2
+out
+2 3
+< a
+> a
+< a
+> a
+4 15 f1
+< a
+> a
+no
+< m
+> m
+7
+None
+KeyError
+2 None
+sup
+None

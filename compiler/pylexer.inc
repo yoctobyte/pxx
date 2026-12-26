@@ -1633,11 +1633,25 @@ begin
 end;
 
 { The token after the suite of the class or def statement at k; -1 if it has
-  no indented suite. }
+  no indented suite. The token passes ask it over and over while they walk a
+  class, so an answer is kept until the stream changes. }
+var
+  PyNcEndAt: array[0..255] of Integer;     { k + 1; 0 = nothing kept }
+  PyNcEndIs: array[0..255] of Integer;
+  PyNcEndGen: array[0..255] of Integer;
+  PyNcEndCnt: array[0..255] of Integer;
+
 function PyNcEnd(k: Integer): Integer;
-var br, d: Integer;
+var br, d, slot, k0: Integer;
 begin
   Result := -1;
+  slot := k and 255;
+  k0 := k;
+  if (PyNcEndAt[slot] = k + 1) and (PyNcEndGen[slot] = TokEditGen) and (PyNcEndCnt[slot] = TokCount) then
+  begin
+    Result := PyNcEndIs[slot];
+    Exit;
+  end;
   br := 0;
   while (k < TokCount) and not ((br = 0) and (Tokens[k].Kind = tkColon)) do
   begin
@@ -1656,7 +1670,12 @@ begin
     else if Tokens[k].Kind = tkDedent then Dec(d);
     Inc(k);
   end;
-  if d = 0 then Result := k;
+  if d <> 0 then Exit;
+  Result := k;
+  PyNcEndAt[slot] := k0 + 1;
+  PyNcEndIs[slot] := k;
+  PyNcEndGen[slot] := TokEditGen;
+  PyNcEndCnt[slot] := TokCount;
 end;
 
 { Do the statements in [a, b), outside [xa, xb), bind the name? Parameters,
@@ -1848,6 +1867,7 @@ begin
   if (n <= 0) or (at >= s) then Exit;
   SetLength(tmp, n);
   for i := 0 to n - 1 do tmp[i] := Tokens[s + i];
+  Inc(TokEditGen);
   for i := s - 1 downto at do Tokens[i + n] := Tokens[i];
   for i := 0 to n - 1 do Tokens[at + i] := tmp[i];
 end;
@@ -2696,6 +2716,7 @@ begin
   Add(tkRParen, '');
   Add(tkRParen, '');
   { the first n over the name itself, the rest inserted after it }
+  Inc(TokEditGen);
   for i := 0 to n - 1 do Tokens[at + i] := out[i];
   for i := n to cnt - 1 do out[i - n] := out[i];
   InsertTokens(at + n, out, cnt - n);

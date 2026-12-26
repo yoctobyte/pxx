@@ -1,0 +1,22 @@
+# dataclasses.fields() beside a field's name; C.x of a default; larger programs.
+from __future__ import annotations
+from dataclasses import dataclass, fields
+from typing import Optional
+@dataclass
+class Config:
+    host: str = "localhost"
+    port: int = 80
+    debug: bool = False
+    ratio: float = 0.5
+    tags: Optional[list[str]] = None
+    @classmethod
+    def from_env(cls, env):
+        conv = {"int": int, "float": float, "bool": lambda s: s == "1", "str": str}
+        kw = {}
+        for f in fields(cls):
+            raw = env.get("APP_" + f.name.upper())
+            kw[f.name] = conv[f.type](raw) if raw is not None else f.default
+        return cls(**kw)
+print(Config.from_env({"APP_PORT": "8080", "APP_DEBUG": "1", "APP_RATIO": "2"}), Config.port, Config.host)
+print([f.type for f in fields(Config)], {f.name: f.default for f in fields(Config)})
+

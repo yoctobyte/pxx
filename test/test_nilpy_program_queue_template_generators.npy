@@ -1,0 +1,84 @@
+# program queue template generators
+import heapq, itertools, math
+from typing import Generic, TypeVar, Iterable
+K = TypeVar("K")
+class PQ(Generic[K]):
+    def __init__(self, items: Iterable[K] = (), *, key=lambda x: x): self._key = key; self._n = itertools.count(); self._h = []; [self.push(i) for i in items]
+    def push(self, x: K) -> None: heapq.heappush(self._h, (self._key(x), next(self._n), x))
+    def pop(self) -> K: return heapq.heappop(self._h)[-1]
+    def __bool__(self): return bool(self._h)
+    def __len__(self): return len(self._h)
+def dijkstra(g, s):
+    dist = {s: 0}; prev = {}; q = PQ[tuple]([(0, s)], key=lambda t: t[0])
+    while q:
+        d, u = q.pop()
+        if d > dist.get(u, math.inf): continue
+        for v, w in g.get(u, {}).items():
+            if (nd := d + w) < dist.get(v, math.inf): dist[v], prev[v] = nd, u; q.push((nd, v))
+    def path(t): return path(prev[t]) + [t] if t in prev else [t]
+    return dist, path
+dist, path = dijkstra({"a": {"b": 7, "c": 3}, "c": {"b": 1, "d": 8.5}, "b": {"d": 2}}, "a")
+print(dist, "->".join(path("d")), len(PQ("hello", key=ord)), PQ("hello", key=lambda c: -ord(c)).pop())
+def gen():
+    got = []
+    while True:
+        try: x = yield len(got)
+        except GeneratorExit: print("closing", got); raise
+        except ValueError as e: got.append(str(e)); continue
+        if x is None: return got
+        got.append(x)
+def outer(): r = yield from gen(); print("r", r); yield "end"
+g = outer(); print(next(g), g.send("a"), g.throw(ValueError("boom")), g.send("b")); print(g.send(None), next(g, "dflt"))
+h = gen(); next(h); h.send(1); h.close()
+def flatten(x, depth=-1):
+    for i in x:
+        if isinstance(i, (list, tuple)) and depth: yield from flatten(i, depth - 1)
+        else: yield i
+print([*flatten([1, [2, (3, [4])], []])], [*flatten([1, [2, [3]]], 1)])
+try: next(iter([]))
+except StopIteration as e: print("stop", e.value, e.args)
+import re
+class Template:
+    TOK = re.compile(r"(\{\{.*?\}\}|\{%.*?%\})", re.S)
+    def __init__(self, s): self.toks = [t for t in self.TOK.split(s) if t]; self.root, rest = self.parse(0); assert rest == len(self.toks)
+    def parse(self, i, *ends):
+        out = []
+        while i < len(self.toks):
+            t = self.toks[i]
+            if t.startswith("{{"):
+                expr, *filters = map(str.strip, t[2:-2].split("|")); out.append(("var", expr, filters))
+            elif t.startswith("{%"):
+                w = t[2:-2].split()
+                if w[0] in ends: return out, i
+                if w[0] == "for": body, i = self.parse(i + 1, "endfor"); out.append(("for", w[1], w[3], body))
+                elif w[0] == "if":
+                    body, i = self.parse(i + 1, "endif", "else"); alt = []
+                    if "else" in self.toks[i]: alt, i = self.parse(i + 1, "endif")
+                    out.append(("if", " ".join(w[1:]), body, alt))
+            else: out.append(("text", t))
+            i += 1
+        if ends: raise SyntaxError("missing " + "/".join(ends))
+        return out, i
+    FILTERS = dict(upper=str.upper, len=len, join=", ".join, title=lambda s: s.title(), default=lambda s: s or "-")
+    def look(self, expr, ctx):
+        neg = expr.startswith("not "); cur = ctx
+        for part in expr.removeprefix("not ").split("."): cur = cur.get(part) if isinstance(cur, dict) else getattr(cur, part, None) if not part.isdigit() else cur[int(part)]
+        return not cur if neg else cur
+    def render(self, **ctx): return "".join(self._r(self.root, ctx))
+    def _r(self, nodes, ctx):
+        for n in nodes:
+            match n:
+                case ("text", s): yield s
+                case ("var", e, fs):
+                    v = self.look(e, ctx)
+                    for f in fs: v = self.FILTERS[f](v)
+                    yield str(v)
+                case ("for", name, it, body):
+                    seq = self.look(it, ctx)
+                    for k, x in enumerate(seq): yield from self._r(body, {**ctx, name: x, "loop": {"index": k + 1, "last": k == len(seq) - 1}})
+                case ("if", e, a, b): yield from self._r(a if self.look(e, ctx) else b, ctx)
+class U: name = "zed"; tags = ("x", "y")
+print(Template("Hi {{ u.name|upper }}: {% for t in u.tags %}{{loop.index}}={{t}}{% if not loop.last %}, {% endif %}{% endfor %}; {% if n %}n{% else %}{{ missing|default }}{% endif %} {{ d.k.0 }} {{ u.tags|join }}").render(u=U(), n=0, d={"k": [9]}))
+try: Template("{% for x in y %}")
+except SyntaxError as e: print("err", e)
+

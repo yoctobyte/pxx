@@ -13,6 +13,21 @@ def contextmanager(func):
     return func
 
 
+class ContextDecorator:
+    """A base for context managers that may decorate a function too."""
+
+    def _recreate_cm(self) -> Any:
+        return self
+
+    def __call__(self, func: Any) -> Any:
+        def inner(*args: Any, **kwds: Any) -> Any:
+            cm: Any = self._recreate_cm()
+            with cm:
+                return func(*args, **kwds)
+        inner.__name__ = func.__name__
+        return inner
+
+
 class suppress:
     """`with suppress(KeyError, OSError):` -- those exceptions end the block."""
 

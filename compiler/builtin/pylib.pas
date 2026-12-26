@@ -1299,6 +1299,7 @@ type
     constructor Create;
     { generator.close() and .throw(e) }
     procedure close;
+    function takes_throw: Boolean;
     function throw(const e: Variant): Variant;
     function send(const v: Variant): Variant;
     function __next__: Variant;      { `default_factory=count().__next__` }
@@ -2469,6 +2470,8 @@ function pygen_sent: Variant;
 procedure pygen_return(const v: Variant);
 function pygen_from(const v: Variant): TPyIter;
 function pygen_more(it: TPyIter; const sent: Variant): Boolean;
+{ e was thrown at a `yield from it`: `it` raises it when it goes on }
+procedure pygen_deliver(it: TPyIter; e: BaseException);
 function pygen_result(it: TPyIter): Variant;
 procedure pygen_take_thrown;
 procedure pygen_raise_exit;
@@ -11119,7 +11122,8 @@ end;
 
 function iter(const v: Variant): TPyIter; overload;
 begin
-  Result := pyiter_v(v);
+  { an iterator is handed back with a reference of its own: `return iter(x)` }
+  Result := pyiter_own_v(v);
 end;
 
 function TPyIter.__next__: Variant;
@@ -26632,6 +26636,15 @@ begin
     raise RuntimeError.Create('generator ignored GeneratorExit');
 end;
 
+function TPyIter.takes_throw: Boolean;
+{ offset 32: the generator stands at a yield and has a try somewhere
+  (SLLowerYield); without one the exception goes straight through it }
+begin
+  Result := (FKind = PYITER_K_SLGEN) and (FGenInst <> nil) and (not FEnd) and
+           (PInt64(Pointer(Int64(FGenInst) + 24))^ = 0) and
+           (PInt64(Pointer(Int64(FGenInst) + 32))^ = 1);
+end;
+
 function TPyIter.throw(const e: Variant): Variant;
 var o: TObject; takes: Boolean; made: Variant;
 begin
@@ -26646,11 +26659,7 @@ begin
   if (pyvartag(e) >= VT_OBJ_FIRST) and (pyvartag(e) <= VT_OBJ_LAST) then o := TObject(pyvarobj(e));
   if not (o is BaseException) then
     raise TypeError.Create('exceptions must be instances of a class deriving from BaseException');
-  { offset 32: the generator stands at a yield and has a try somewhere
-    (SLLowerYield); without one the exception goes straight through it }
-  takes := (FKind = PYITER_K_SLGEN) and (FGenInst <> nil) and (not FEnd) and
-           (PInt64(Pointer(Int64(FGenInst) + 24))^ = 0) and
-           (PInt64(Pointer(Int64(FGenInst) + 32))^ = 1);
+  takes := takes_throw;
   PXXObjRetain(Pointer(o));
   if not takes then
   begin
@@ -26827,6 +26836,18 @@ begin
   PyGenSend := sent;
   Result := pyiter_has(it);
   PyGenSend := pynone;
+end;
+
+procedure pygen_deliver(it: TPyIter; e: BaseException);
+begin
+  PXXObjRetain(Pointer(e));
+  if (e is GeneratorExit) or not it.takes_throw then
+  begin
+    it.close;
+    raise e;
+  end;
+  it.FHas := False;
+  PyGenThrown := e;
 end;
 
 function pygen_result(it: TPyIter): Variant;

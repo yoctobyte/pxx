@@ -1,0 +1,195 @@
+# dataclasses.fields() beside a field's name; C.x of a default; larger programs.
+"""Interpreter for a small language, an ORM-ish mapper, a cron parser, sparse grid, trie, undo stack, table formatter."""
+from __future__ import annotations
+import collections.abc as cabc, contextlib, csv, dataclasses as dc, enum, fractions, functools as ft, io, itertools as it, math, operator as op, re, statistics as st, string, typing as t
+from collections import defaultdict, deque
+
+# --- Pratt parser + tree-walking interpreter with scopes and exceptions as control flow
+class Return(Exception):
+    def __init__(self, value): super().__init__(value); self.value = value
+class Env(dict):
+    def __init__(self, params=(), args=(), outer: Env | None = None):
+        super().__init__(zip(params, args)); self.outer = outer
+    def find(self, name) -> Env:
+        if name in self: return self
+        if self.outer is None: raise NameError(name)
+        return self.outer.find(name)
+Token = t.NamedTuple("Token", [("k", str), ("v", t.Any), ("line", int)])
+class Lang:
+    KW = {"let", "fn", "if", "else", "while", "return", "print"}
+    PREC = {"or": 1, "and": 2, "==": 3, "<": 4, ">": 4, "+": 5, "-": 5, "*": 6, "/": 6, "%": 6}
+    OPS: t.ClassVar[dict[str, t.Callable]] = {"+": op.add, "-": op.sub, "*": op.mul, "/": op.truediv, "%": op.mod, "<": op.lt, ">": op.gt, "==": op.eq}
+    RX = re.compile(r'(?P<n>\d+)|(?P<s>"[^"]*")|(?P<w>\w+)|(?P<o>==|[-+*/%<>=(){},;\[\]])|(?P<nl>\n)|\s+')
+    def __init__(self, src):
+        self.toks = deque(); line = 1; self.out = []
+        for m in self.RX.finditer(src):
+            match m.lastgroup:
+                case "nl": line += 1
+                case "n": self.toks.append(Token("num", int(m[0]), line))
+                case "s": self.toks.append(Token("str", m[0][1:-1], line))
+                case "w": self.toks.append(Token("kw" if m[0] in self.KW else "op" if m[0] in self.PREC else "id", m[0], line))
+                case "o": self.toks.append(Token("op", m[0], line))
+        self.toks.append(Token("eof", None, line))
+        self.glob = Env(); self.glob.update(len=len, str=str, push=lambda xs, x: xs.append(x) or xs)
+    def eat(self, v=None):
+        tok = self.toks.popleft()
+        if v is not None and tok.v != v: raise SyntaxError(f"line {tok.line}: expected {v!r}, got {tok.v!r}")
+        return tok
+    def at(self, *vs): return self.toks[0].v in vs and self.toks[0].k != "str"
+    def block(self):
+        self.eat("{"); body = []
+        while not self.at("}"): body.append(self.stmt())
+        self.eat("}"); return ("block", body)
+    def stmt(self):
+        if self.at("let"): self.eat(); name = self.eat().v; self.eat("="); e = self.expr(); self.eat(";"); return ("let", name, e)
+        if self.at("if"):
+            self.eat(); c = self.expr(); a = self.block(); b = None
+            if self.at("else"): self.eat(); b = self.stmt() if self.at("if") else self.block()
+            return ("if", c, a, b)
+        if self.at("while"): self.eat(); return ("while", self.expr(), self.block())
+        if self.at("return", "print"): k = self.eat().v; e = self.expr(); self.eat(";"); return (k, e)
+        e = self.expr()
+        if self.at("="): self.eat(); e = ("set", e, self.expr())
+        self.eat(";"); return e
+    def expr(self, prec=0):
+        left = self.atom()
+        while True:
+            if self.at("("):
+                self.eat(); args = []
+                while not self.at(")"):
+                    args.append(self.expr())
+                    if not self.at(")"): self.eat(",")
+                self.eat(")"); left = ("call", left, args)
+            elif self.at("["): self.eat(); left = ("idx", left, self.expr()); self.eat("]")
+            elif self.toks[0].k == "op" and (p := self.PREC.get(self.toks[0].v, 0)) > prec: left = ("bin", self.eat().v, left, self.expr(p))
+            else: return left
+    def atom(self):
+        tok = self.eat()
+        match tok:
+            case Token("num" | "str", v): return ("lit", v)
+            case Token("id", v): return ("var", v)
+            case Token("op", "("): e = self.expr(); self.eat(")"); return e
+            case Token("op", "-"): return ("bin", "-", ("lit", 0), self.expr(6))
+            case Token("op", "["):
+                xs = []
+                while not self.at("]"):
+                    xs.append(self.expr())
+                    if self.at(","): self.eat()
+                self.eat(); return ("list", xs)
+            case Token(k="kw", v="fn"):
+                self.eat("("); ps = []
+                while not self.at(")"):
+                    ps.append(self.eat().v)
+                    if self.at(","): self.eat()
+                self.eat(); return ("fn", ps, self.block())
+            case Token(line=n): raise SyntaxError(f"line {n}: unexpected {tok.v!r}")
+    def ev(self, n, env):
+        match n:
+            case ("lit", v): return v
+            case ("var", v): return env.find(v)[v]
+            case ("list", xs): return [self.ev(x, env) for x in xs]
+            case ("idx", a, i): return self.ev(a, env)[self.ev(i, env)]
+            case ("bin", "and" | "or" as o, a, b): l = self.ev(a, env); return self.ev(b, env) if bool(l) == (o == "and") else l
+            case ("bin", o, a, b): return self.OPS[o](self.ev(a, env), self.ev(b, env))
+            case ("block", body):
+                r = None
+                for s in body: r = self.ev(s, env)
+                return r
+            case ("let", v, e): env[v] = self.ev(e, env)
+            case ("set", ("var", v), e): env.find(v)[v] = self.ev(e, env)
+            case ("set", ("idx", a, i), e): self.ev(a, env)[self.ev(i, env)] = self.ev(e, env)
+            case ("if", c, a, b): return self.ev(a, env) if self.ev(c, env) else b and self.ev(b, env)
+            case ("while", c, b):
+                while self.ev(c, env): self.ev(b, env)
+            case ("print", e): self.out.append(str(self.ev(e, env)))
+            case ("return", e): raise Return(self.ev(e, env))
+            case ("fn", ps, body):
+                def call(*args):
+                    if len(args) != len(ps): raise TypeError(f"want {len(ps)} args, got {len(args)}")
+                    try: return self.ev(body, Env(ps, args, env))
+                    except Return as r: return r.value
+                return call
+            case ("call", f, args): return self.ev(f, env)(*(self.ev(a, env) for a in args))
+            case _: raise ValueError(n)
+    def run(self):
+        while self.toks[0].k != "eof": self.ev(self.stmt(), self.glob)
+        return self.out
+print(Lang("""
+let fib = fn(n) { if n < 2 { return n; } return fib(n - 1) + fib(n - 2); };
+let counter = fn() { let c = 0; return fn() { c = c + 1; return c; }; };
+let a = counter(); a(); a();
+print a() * 100 + fib(12);
+let xs = [3, 1, 2]; let i = 0; let s = "";
+while i < len(xs) { s = s + str(xs[i]) + ","; xs[i] = xs[i] * xs[i]; i = i + 1; }
+print s; print push(xs, "z"); print 7 / 2 - -1 * 3 % 2; print 1 > 2 or "dflt";
+if i == 2 { print "two"; } else if i == 3 { print "three"; } else { print "?"; }
+""").run())
+for bad in ("let 5 = ", "print nope;", "let f = fn(a) { return a; }; f(1, 2);", "\n\n)"):
+    try: Lang(bad).run()
+    except (SyntaxError, NameError, TypeError) as e: print(type(e).__name__, e)
+
+w = io.StringIO(); cw = csv.writer(w, delimiter=";", quoting=csv.QUOTE_MINIMAL); cw.writerows([[1, "a;b", None], [2.5, 'q"q', True]]); print(repr(w.getvalue()))
+
+# --- cron field parser, ranges and iterators
+class Cron:
+    LIM = dict(zip(("minute", "hour", "dom", "month", "dow"), ((0, 59), (0, 23), (1, 31), (1, 12), (0, 6))))
+    def __init__(self, spec): self.f = {k: self._parse(p, *lim) for p, (k, lim) in zip(spec.split(), self.LIM.items(), strict=True)}
+    @staticmethod
+    def _parse(p, lo, hi):
+        out = set()
+        for part in p.split(","):
+            rng, _, step = part.partition("/"); a, b = (lo, hi) if rng == "*" else (map(int, rng.split("-")) if "-" in rng else (int(rng),) * 2)
+            if not lo <= a <= b <= hi: raise ValueError(f"{part!r} outside {lo}-{hi}")
+            out.update(range(a, b + 1, int(step or 1)))
+        return tuple(sorted(out))
+    def __contains__(self, when): return all(v in self.f[k] for k, v in when.items())
+c = Cron("*/20 9-17/4 1,15 * 1-5"); print(c.f["minute"], c.f["hour"], c.f["dom"], len(c.f["month"]), {"hour": 13, "dow": 2} in c, {"dow": 0} in c)
+for bad in ("61 * * * *", "* * *"):
+    try: Cron(bad)
+    except ValueError as e: print("cron:", e)
+
+# --- sparse grid as MutableMapping, trie with __slots__, undo
+class Grid(cabc.MutableMapping):
+    def __init__(self, s=""): self.d = {}; self.update({(x, y): ch for y, row in enumerate(s.split("/")) for x, ch in enumerate(row) if ch != "."})
+    def __getitem__(self, k): return self.d.get(k, ".")
+    def __setitem__(self, k, v): self.d[k] = v
+    def __delitem__(self, k): del self.d[k]
+    def __iter__(self): return iter(sorted(self.d, key=lambda p: p[::-1]))
+    def __len__(self): return len(self.d)
+    def near(self, x, y): return sum((x + dx, y + dy) in self.d for dx, dy in it.product((-1, 0, 1), repeat=2) if (dx, dy) != (0, 0))
+    def step(self):
+        g = Grid(); g.update({p: "#" for p in {(x + dx, y + dy) for x, y in self for dx in (-1, 0, 1) for dy in (-1, 0, 1)} if (n := self.near(*p)) == 3 or n == 2 and p in self.d}); return g
+    def __str__(self):
+        xs, ys = zip(*self.d); return "/".join("".join(self[x, y] for x in range(min(xs), max(xs) + 1)) for y in range(min(ys), max(ys) + 1))
+g = Grid(".#./..#/###")
+for _ in range(4): g = g.step()
+print(g, len(g), list(g)[:2], g[99, 99], g.pop((1, 3), None), (2, 2) in g)
+class Trie:
+    __slots__ = ("kids", "end")
+    def __init__(self): self.kids: dict[str, Trie] = {}; self.end = False
+    def add(self, w): ft.reduce(lambda n, ch: n.kids.setdefault(ch, Trie()), w, self).end = True; return self
+    def words(self, pre=""):
+        if self.end: yield pre
+        for ch in sorted(self.kids): yield from self.kids[ch].words(pre + ch)
+    def __getitem__(self, pre): return list(ft.reduce(lambda n, ch: n.kids[ch], pre, self).words(pre))
+tr = Trie()
+for w_ in "tea ten inn in to".split(): tr.add(w_)
+print(tr["te"], tr["i"], tr[""])
+class Doc:
+    def __init__(self): self.text, self._undo, self._redo = "", [], []
+    def do(self, fn, inv): fn(self); self._undo.append((fn, inv)); self._redo.clear()
+    def insert(self, at, s):
+        def ins(d): d.text = d.text[:at] + s + d.text[at:]
+        def rem(d): d.text = d.text[:at] + d.text[at + len(s):]
+        self.do(ins, rem)
+    def undo(self): fn, inv = self._undo.pop(); inv(self); self._redo.append((fn, inv)); return self
+    def redo(self): fn, inv = self._redo.pop(); fn(self); self._undo.append((fn, inv)); return self
+d = Doc(); d.insert(0, "world"); d.insert(0, "hello "); d.insert(5, ","); print(d.text, "|", d.undo().undo().text, "|", d.redo().redo().text)
+
+# --- statistics, formatting, string.Template, iter with sentinel
+xs = [2.5, 3.5, 1, 4, 4]; print(st.mean(xs), st.median(xs), st.mode(xs), round(st.pstdev(xs), 4), st.quantiles(range(1, 12), n=4), st.fmean([1, 2]))
+print(string.Template("$who owes $$${amt} ${x}").safe_substitute(who="Al", amt=5), "{0[1]}-{a.real:>5}-{0}".format([1, 2], a=3), "%-5s|%+.2e|%03d|%x|%%|%r" % ("ab", 12345.678, 7, 255, "q"))
+rd = ft.partial(io.StringIO("abcdefgh").read, 3); print(list(iter(rd, "")), [*it.pairwise("abc")], [*it.batched(range(5), 2)], list(it.accumulate([1, 2, 3], op.mul, initial=10)), dict(it.groupby("aabbb", key=ord)).keys())
+class Color(enum.StrEnum): RED = enum.auto(); BLUE = "b"
+print(Color.RED, f"{Color.BLUE!r:>18}", Color("b").name, "red" == Color.RED, [m.value for m in Color], math.prod(range(1, 6)), divmod(-7, 2), -7 // 2, -7 % 3, round(2.5), round(-3.5), 1e16, 1e-5, 123456789.123456789, 0.1 + 0.2)
+

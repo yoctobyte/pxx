@@ -1115,9 +1115,12 @@ begin
   if TokPos >= atPos then TokPos := TokPos + delta;
 end;
 
+var TokEditGen: Integer;   { one more for each insertion or removal: what was measured in the stream is old }
+
 procedure InsertTokens(insertPos: Integer; const srcTokens: array of TRawToken; count: Integer);
 var i: Integer;
 begin
+  Inc(TokEditGen);
   EnsureTokCapacity(TokCount + count + 1);
   { Shift right }
   if TokCount > insertPos then
@@ -1135,6 +1138,7 @@ end;
   the mode-Delphi generics desugar to excise `<...>` groups it rewrote. }
 procedure RemoveTokens(atPos, count: Integer);
 begin
+  Inc(TokEditGen);
   ShiftTokParallel(atPos, -count);
   if TokCount - count > atPos then
     Move(Tokens[atPos + count], Tokens[atPos], (TokCount - count - atPos) * SizeOf(Tokens[0]));

@@ -1,0 +1,16 @@
+# dataclasses.fields() beside a field's name; C.x of a default; larger programs.
+import dataclasses as dc
+def column(conv=str, *, name=None, default=dc.MISSING): return dc.field(default=default, metadata={"conv": conv, "name": name})
+@dc.dataclass
+class P:
+    sku: str = column()
+    qty: int = column(int, name="n", default=1)
+print(P("a"), P("b", 2), [(f.name, f.metadata["name"], f.default is dc.MISSING) for f in dc.fields(P)])
+from dataclasses import MISSING, dataclass, field, fields
+@dataclass
+class A3:
+    x: int
+    y: int = 3
+    z: list = field(default_factory=list)
+for f in fields(A3): print(f.name, f.default is MISSING, f.default_factory is MISSING)
+

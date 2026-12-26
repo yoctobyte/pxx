@@ -1,0 +1,18 @@
+# dataclasses.fields() beside a field's name; C.x of a default; larger programs.
+from dataclasses import dataclass, field, fields, MISSING
+def mk(): print("once"); return 5
+@dataclass
+class A:
+    x: int
+    y: str = "q"
+    a: int = mk() + 1
+    z: list = field(default_factory=lambda: [1])
+    d: float = field(default=2.5, metadata={"unit": "cm", "f": lambda v: v * 2})
+    n: "object" = None
+    neg: int = -4
+    t: tuple[int, str] = (1, "b")
+    f: object = field(default=mk, repr=False)
+print(A.y, A.d, A.n, A.neg, A.t, A.a, A.f is mk, A(1))
+for f in fields(A): print(f.name, f.type, f.default if f.name != "f" and f.default is not MISSING else "-", f.default_factory is MISSING, f.repr, f.metadata.get("unit"), type(f).__name__)
+print(fields(A)[4].metadata["f"](4), [f.type.__name__ for f in fields(A(3)) if isinstance(f.type, type)])
+

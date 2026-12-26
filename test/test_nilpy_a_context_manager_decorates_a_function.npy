@@ -1,0 +1,38 @@
+# a context manager decorates a function
+from contextlib import ContextDecorator
+class timer(ContextDecorator):
+    def __init__(self, n): self.n = n; self.k = 0
+    def __enter__(self): self.k += 1; print("in", self.n, self.k); return self
+    def __exit__(self, *a): print("out"); return False
+@timer("x")
+def f0(a): return a + 1
+print(f0(1), f0(2))
+import contextlib
+@contextlib.contextmanager
+def tag1(n):
+    print("<", n)
+    try: yield
+    finally: print(">", n)
+@tag1("a")
+def f1(x, *, y=2):
+    """doc"""
+    if x: return x * y
+    raise ValueError("no")
+print(f1(2), f1(3, y=5), f1.__name__)
+try: f1(0)
+except ValueError as e: print(e)
+class K1:
+    @tag1("m")
+    def go(self): return self.v
+    v = 7
+print(K1().go())
+from contextlib import ContextDecorator
+class sup(ContextDecorator):
+    def __enter__(self): return self
+    def __exit__(self, et, e, tb): print(et.__name__ if et else None); return et is KeyError
+class K2:
+    @sup()
+    def go(self, k): return {1: 2}[k]
+print(K2().go(1), K2().go(5))
+with sup() as s: print(type(s).__name__)
+
