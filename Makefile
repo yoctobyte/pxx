@@ -12270,6 +12270,8 @@ test-threads: $(COMPILER)
 	tools/assert_no_leak.sh riscv32/nilpy_sort_raises_releases 200 tools/run_target.sh riscv32 $(TESTTMP)/sortraise_rv32
 	@if tools/assert_no_leak.sh riscv32/nilpy_sort_raises_control 200 tools/run_target.sh riscv32 $(TESTTMP)/sortraise_rv32 keep >/dev/null 2>&1; then \
 	  echo "FAIL: riscv32/nilpy_sort_raises control (keep) did not trip the bound -- the census cannot see these lists"; exit 1; fi
+	./$(COMPILER) --threadsafe test/test_sync_objects_between_threads.pas $(TESTTMP)/test_sync_objects26
+	tools/expect_same.sh test_sync_objects26 "$$($(TESTTMP)/test_sync_objects26 | tail -2)" "$$(printf 'TRUE TRUE TRUE 6003\n22')"
 	./$(COMPILER) --threadsafe test/test_critsec_once.pas $(TESTTMP)/test_critsec_once26
 	tools/expect_same.sh test_critsec_once26 "$$($(TESTTMP)/test_critsec_once26)" "$$(printf 'critsec=400000 expected=400000\ninit ran=1 expected=1\nCRITSEC_ONCE OK')"
 	# data-parallel loop runtime (palparallel PXXParallelFor): exact partition (each index once), values, edge ranges. worker count is host-dependent, so gate on the deterministic tail.
@@ -22662,6 +22664,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_untyped_places_and_containers_together26 | diff test/test_untyped_places_and_containers_together.expected -
 	./$(COMPILER) test/test_integer_casts_of_untyped_dereferences.pas $(TESTTMP)/test_integer_casts_of_untyped_dereferences26 > /dev/null
 	$(TESTTMP)/test_integer_casts_of_untyped_dereferences26 | diff test/test_integer_casts_of_untyped_dereferences.expected -
+	./$(COMPILER) test/test_critical_sections_and_events.pas $(TESTTMP)/test_critical_sections_and_events26 > /dev/null
+	$(TESTTMP)/test_critical_sections_and_events26 | diff test/test_critical_sections_and_events.expected -
+	./$(COMPILER) test/test_memory_streams_and_their_descendants.pas $(TESTTMP)/test_memory_streams_and_their_descendants26 > /dev/null
+	$(TESTTMP)/test_memory_streams_and_their_descendants26 | diff test/test_memory_streams_and_their_descendants.expected -
+	./$(COMPILER) test/test_property_info_default_index_and_stored.pas $(TESTTMP)/test_property_info_default_index_and_stored26 > /dev/null
+	$(TESTTMP)/test_property_info_default_index_and_stored26 | diff test/test_property_info_default_index_and_stored.expected -
+	./$(COMPILER) test/test_virtual_property_accessors_through_rtti.pas $(TESTTMP)/test_virtual_property_accessors_through_rtti26 > /dev/null
+	$(TESTTMP)/test_virtual_property_accessors_through_rtti26 | diff test/test_virtual_property_accessors_through_rtti.expected -
+	./$(COMPILER) test/test_range_checks_through_pointers_and_fields.pas $(TESTTMP)/test_range_checks_through_pointers_and_fields26 > /dev/null
+	$(TESTTMP)/test_range_checks_through_pointers_and_fields26 | diff test/test_range_checks_through_pointers_and_fields.expected -
+	./$(COMPILER) test/test_redeclared_properties_with_new_accessors.pas $(TESTTMP)/test_redeclared_properties_with_new_accessors26 > /dev/null
+	$(TESTTMP)/test_redeclared_properties_with_new_accessors26 | diff test/test_redeclared_properties_with_new_accessors.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

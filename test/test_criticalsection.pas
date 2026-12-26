@@ -3,17 +3,17 @@
   nothing and lost updates in silence
   (bug-b-criticalsection-was-a-no-op-stub).
 
-  Single-threaded on purpose: the multi-threaded lost-update case lives in
-  tools/fpc_diff_probe.sh (thread-critical-section, 4x2000 increments = 8000).
-  What a stub cannot fake is TryEnter answering False while the lock is held,
-  and that needs no threads at all. }
+  Single-threaded: the lost-update case lives in tools/fpc_diff_probe.sh
+  (thread-critical-section, 4x2000 increments = 8000). The holder may enter
+  again, as in fpc. }
 program test_criticalsection;
 uses syncobjs;
 var c: TCriticalSection; a, b, d: Boolean;
 begin
   c := TCriticalSection.Create;
   a := c.TryEnter;      { free -> takes it }
-  b := c.TryEnter;      { held -> must fail }
+  b := c.TryEnter;      { held by this thread -> takes it again }
+  c.Release;
   c.Release;
   d := c.TryEnter;      { free again }
   c.Release;
@@ -22,6 +22,6 @@ begin
   c.Enter;
   c.Leave;
   writeln(a, '|', b, '|', d);
-  if a and (not b) and d then writeln('PASS') else writeln('FAIL');
+  if a and b and d then writeln('PASS') else writeln('FAIL');
   c.Free;
 end.

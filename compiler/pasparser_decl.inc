@@ -546,6 +546,13 @@ begin
     ResolvePendingPointerAliases fills it in. Record which alias this was
     so a field declared here can be re-read then. }
   LastTypePointerAlias := aliasIdx;
+  { as `^T` leaves them: the bounds of what it points at }
+  LastTypeIsSub := AliasPtrIsSub[aliasIdx];
+  if LastTypeIsSub then
+  begin
+    LastTypeSubLo := AliasSubLo[aliasIdx];
+    LastTypeSubHi := AliasSubHi[aliasIdx];
+  end;
   LastTypePointerElemArrAi := AliasPtrElemArrAi[aliasIdx];
   LastTypePointerElemAlias := AliasPtrElemAlias[aliasIdx];
   LastTypePointerDepth := AliasPtrDepth[aliasIdx];
@@ -8381,7 +8388,7 @@ end;
   a read/write name always lands in the METHOD slot, which is the correct
   reading for an interface property with no further work.
   bug-p-a-property-in-an-interface-declaration-is-rejected }
-procedure ParsePropertyTailDirectives(var isDefaultIndexed: Boolean; isClassProp: Boolean);
+procedure ParsePropertyTailDirectives(ci: Integer; var isDefaultIndexed: Boolean; isClassProp: Boolean);
 { Everything a property declaration may carry after its accessors: `stored`,
   `default <value>` / `nodefault`, and the hint directives. One copy, called from
   both the ordinary and the REDECLARATION branch of ParsePropertyDecl, which had
@@ -8409,13 +8416,12 @@ procedure ParsePropertyTailDirectives(var isDefaultIndexed: Boolean; isClassProp
   THE VALUE IS A CONSTANT EXPRESSION AND WAS A LITERAL. `default DefaultDepth` and
   `default DefaultDepth + 1` were refused with `expected ':' before ';'` -- fpc's
   own pscanner.pp:893 uses the named-constant form. `nodefault` was refused
-  outright. It is parsed and DISCARDED: pxx has no RTTI streaming, so the value
-  has no consumer; the bug was the flag and the refusal, not the semantics.
+  outright. The value goes to TPropInfo.Default (StorePropTail).
 
   `stored` decides whether a streaming system writes a property out, so its
   consumer is lib/pcl and any .lfm round-trip. It takes ONE token -- a constant, a
-  field name, or a parameterless boolean method name -- which is likewise parsed
-  and discarded.
+  field name, or a parameterless boolean method name -- which
+  goes to TPropInfo.StoredProc.
   feature-p-a-property-stored-clause-is-not-supported
 
   WHY `default 16` APPEARED TO WORK WHILE `default DefaultDepth` WAS A HARD ERROR,
@@ -8427,8 +8433,9 @@ procedure ParsePropertyTailDirectives(var isDefaultIndexed: Boolean; isClassProp
   spelling you probe decides whether you see a bug at all. The catch-all is its
   own defect and is filed rather than changed here, because what legitimately
   reaches it has not been counted. }
-var discarded: Int64;
+var v: Int64; lo, hi, k: Integer;
 begin
+  PropTailStored := -1; PropTailHasDef := -1; PropTailDef := 0;
   if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'stored') then
   begin
     { A CLASS PROPERTY CANNOT BE STORED, and that is the SAME RULE as the
@@ -8457,8 +8464,16 @@ begin
     Next;
     if CurTok.Kind = tkSemicolon then
       Error('"stored" needs a constant, a field name or a parameterless boolean method')
+    else if (CurTok.Kind = tkIdent) and
+            ((FindUField(ci, CurTok.SVal) >= 0) or (FindUMeth(ci, CurTok.SVal) >= 0)) then
+    begin
+      PropTailStored := 2;
+      PropTailStOff := Tokens[TokPos-1].SOffset;
+      PropTailStLen := Tokens[TokPos-1].SLen;
+      Next;
+    end
     else
-      Next;                { the single operand, discarded }
+      PropTailStored := Ord(ConstEval = 0);
     Eat(tkSemicolon);
   end;
   Eat(tkSemicolon);
@@ -8473,13 +8488,31 @@ begin
     end
     else
     begin
-      discarded := ConstEval;       { `default <const expr>` -- a VALUE }
+      PropTailHasDef := 1;          { `default <const expr>` -- a VALUE }
+      if CurTok.Kind = tkLBrack then
+      begin
+        { a set: its first 32 members, as fpc has it }
+        Next;
+        v := 0;
+        while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do
+        begin
+          lo := Integer(ConstEval); hi := lo;
+          if CurTok.Kind = tkDotDot then begin Next; hi := Integer(ConstEval); end;
+          for k := lo to hi do
+            if (k >= 0) and (k < 32) then v := v or (Int64(1) shl k);
+          if CurTok.Kind = tkComma then Next;
+        end;
+        Expect(tkRBrack, ']');
+      end
+      else v := ConstEval;
+      PropTailDef := LongInt(v and $FFFFFFFF);
       Eat(tkSemicolon);
     end;
   end
   else if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'nodefault') then
   begin
     Next;
+    PropTailHasDef := 0;
     Eat(tkSemicolon);
   end;
   { Trailing hint directives -- `property Tests: TFPList read FTests;
@@ -8498,6 +8531,18 @@ begin
     Next;
     Eat(tkSemicolon);
   end;
+end;
+
+procedure StorePropTail(pri: Integer);
+{ the `stored` and `default` clauses just read, into property row pri }
+begin
+  if PropTailStored >= 0 then
+  begin
+    UPropStored[pri] := PropTailStored;
+    UPropStOff[pri] := PropTailStOff; UPropStLen[pri] := PropTailStLen;
+  end;
+  if PropTailHasDef = 1 then UPropDef[pri] := PropTailDef
+  else if PropTailHasDef = 0 then UPropDef[pri] := -2147483647 - 1;
 end;
 
 procedure ParseAccessorPath(ci: Integer; const first: AnsiString; var nOff, nLen: Integer);
@@ -8677,6 +8722,54 @@ var
   propTyName: AnsiString;
   propIsIndexed, propIsDefault, propHasIndex, propRedecl: Boolean;
   implIntf: array[0..15] of Integer; implCnt: Integer;   { `implements I1, I2` }
+
+  procedure ReadAccessors;
+  { `read X write Y` }
+  begin
+    rFOff := 0; rFLen := 0;
+    rMOff := 0; rMLen := 0;
+    wFOff := 0; wFLen := 0;
+    wMOff := 0; wMLen := 0;
+
+    if CurTok.Kind = tkRead then
+    begin
+      Next;
+      if CurTok.Kind <> tkIdent then Error('expected read field or method name');
+      readName := CurTok.SVal;
+      rnOff := Tokens[TokPos-1].SOffset;
+      rnLen := Tokens[TokPos-1].SLen;
+      Next;
+      if FindUField(ci, readName) >= 0 then
+      begin
+        if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, readName, rnOff, rnLen);
+        rFOff := rnOff; rFLen := rnLen;
+      end
+      else
+      begin
+        rMOff := rnOff; rMLen := rnLen;
+      end;
+    end;
+
+    if CurTok.Kind = tkwrite then
+    begin
+      Next;
+      if CurTok.Kind <> tkIdent then Error('expected write field or method name');
+      writeName := CurTok.SVal;
+      wnOff := Tokens[TokPos-1].SOffset;
+      wnLen := Tokens[TokPos-1].SLen;
+      Next;
+      if FindUField(ci, writeName) >= 0 then
+      begin
+        if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, writeName, wnOff, wnLen);
+        wFOff := wnOff; wFLen := wnLen;
+      end
+      else
+      begin
+        wMOff := wnOff; wMLen := wnLen;
+      end;
+    end;
+  end;
+
 begin
   Next;
   if not IsMemberNameTok then Error('expected property name');
@@ -8702,11 +8795,15 @@ begin
     than just letting FindUProp find the ancestor's entry -- because the point of
     the redeclaration is usually to CHANGE something (here, `default`), and that
     change must not be written onto the ancestor's row. }
-  propRedecl := (CurTok.Kind = tkSemicolon);
+  propRedecl := (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkLBrack);
   if propRedecl then
   begin
-    Next;                                { the ';' after the name }
-    ParsePropertyTailDirectives(propIsDefault, isClassProp);
+    { `property P write SetP;`, `property P stored False;`: what is given here
+      replaces the ancestor's
+      bug-p-a-redeclared-property-takes-no-accessors-or-stored-clause }
+    ReadAccessors;
+    Eat(tkSemicolon);
+    ParsePropertyTailDirectives(ci, propIsDefault, isClassProp);
 
     propBase := FindUProp(ci, propName);
     if propBase < 0 then
@@ -8716,6 +8813,16 @@ begin
     UPropReadMOff[i] := UPropReadMOff[propBase]; UPropReadMLen[i] := UPropReadMLen[propBase];
     UPropWriteFOff[i] := UPropWriteFOff[propBase]; UPropWriteFLen[i] := UPropWriteFLen[propBase];
     UPropWriteMOff[i] := UPropWriteMOff[propBase]; UPropWriteMLen[i] := UPropWriteMLen[propBase];
+    if (rFLen > 0) or (rMLen > 0) then
+    begin
+      UPropReadFOff[i] := rFOff; UPropReadFLen[i] := rFLen;
+      UPropReadMOff[i] := rMOff; UPropReadMLen[i] := rMLen;
+    end;
+    if (wFLen > 0) or (wMLen > 0) then
+    begin
+      UPropWriteFOff[i] := wFOff; UPropWriteFLen[i] := wFLen;
+      UPropWriteMOff[i] := wMOff; UPropWriteMLen[i] := wMLen;
+    end;
     UPropPub[i] := curPublished;
     UPropEnumId[i] := UPropEnumId[propBase];
     UPropSetEnumId[i] := UPropSetEnumId[propBase];
@@ -8724,6 +8831,9 @@ begin
     UPropIsDefault[i] := propIsDefault or UPropIsDefault[propBase];
     UPropHasIndex[i] := UPropHasIndex[propBase];
     UPropIndexVal[i] := UPropIndexVal[propBase];
+    UPropDef[i] := UPropDef[propBase]; UPropStored[i] := UPropStored[propBase];
+    UPropStOff[i] := UPropStOff[propBase]; UPropStLen[i] := UPropStLen[propBase];
+    StorePropTail(i);
   end
   else
   begin
@@ -8757,48 +8867,7 @@ begin
     propHasIndex := True;
   end;
 
-  rFOff := 0; rFLen := 0;
-  rMOff := 0; rMLen := 0;
-  wFOff := 0; wFLen := 0;
-  wMOff := 0; wMLen := 0;
-
-  if CurTok.Kind = tkRead then
-  begin
-    Next;
-    if CurTok.Kind <> tkIdent then Error('expected read field or method name');
-    readName := CurTok.SVal;
-    rnOff := Tokens[TokPos-1].SOffset;
-    rnLen := Tokens[TokPos-1].SLen;
-    Next;
-    if FindUField(ci, readName) >= 0 then
-    begin
-      if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, readName, rnOff, rnLen);
-      rFOff := rnOff; rFLen := rnLen;
-    end
-    else
-    begin
-      rMOff := rnOff; rMLen := rnLen;
-    end;
-  end;
-
-  if CurTok.Kind = tkwrite then
-  begin
-    Next;
-    if CurTok.Kind <> tkIdent then Error('expected write field or method name');
-    writeName := CurTok.SVal;
-    wnOff := Tokens[TokPos-1].SOffset;
-    wnLen := Tokens[TokPos-1].SLen;
-    Next;
-    if FindUField(ci, writeName) >= 0 then
-    begin
-      if (CurTok.Kind = tkDot) or (CurTok.Kind = tkLBrack) then ParseAccessorPath(ci, writeName, wnOff, wnLen);
-      wFOff := wnOff; wFLen := wnLen;
-    end
-    else
-    begin
-      wMOff := wnOff; wMLen := wnLen;
-    end;
-  end;
+  ReadAccessors;
 
   implCnt := 0;
   if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'implements') then
@@ -8812,7 +8881,7 @@ begin
       Inc(implCnt);
       Next;
     until CurTok.Kind <> tkComma;
-  ParsePropertyTailDirectives(propIsDefault, isClassProp);
+  ParsePropertyTailDirectives(ci, propIsDefault, isClassProp);
   i := AddUProperty(ci, pnOff, pnLen, Ord(propTk), propRec);
   UPropReadFOff[i] := rFOff; UPropReadFLen[i] := rFLen;
   UPropReadMOff[i] := rMOff; UPropReadMLen[i] := rMLen;
@@ -8826,6 +8895,9 @@ begin
   UPropIsDefault[i] := propIsDefault;
   UPropHasIndex[i] := propHasIndex;
   UPropIndexVal[i] := propIndexVal;
+  { without a clause: 0 for a string or a real, as in fpc }
+  if not ((propTk in [tyString, tyAnsiString]) or TypeIsFrozenString(propTk) or TypeIsFloat(propTk)) then UPropDef[i] := -2147483647 - 1;
+  StorePropTail(i);
   for i := 0 to implCnt - 1 do DelegateInterface(ci, implIntf[i], propName);
   end;   { close the non-redeclaration branch }
 end;
@@ -11180,6 +11252,12 @@ begin
            IsNestedTypeOfOther(LastTypeRecId - REC_UCLASS_BASE, ParsingClassBodyCi) then
           LastTypeRecId := REC_NONE;
         RegisterPtrAlias(tnOff, tnLen, Ord(fTk), LastTypeRecId, targetNOff, targetNLen);
+        if (aPtrArrAi < 0) and LastTypeIsSub and (fTk <> tyPointer) then
+        begin
+          AliasPtrIsSub[AliasCount - 1] := True;
+          AliasSubLo[AliasCount - 1] := LastTypeSubLo;
+          AliasSubHi[AliasCount - 1] := LastTypeSubHi;
+        end;
         AliasPtrElemArrAi[AliasCount-1] := aPtrArrAi;
         { ...and AFTER the call, for the same reason the line above is:
           RegisterPtrAlias clears both slots itself, so a value written before

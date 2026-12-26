@@ -1640,11 +1640,13 @@ procedure GetDir(DriveNr: Byte; var Dir: AnsiString);
   trailing slash on the input is PRESERVED. }
 function ExpandFileName(const FileName: string): string;
 
-{ Temp-file naming (FPC SysUtils; Synapse's GetTempFile). No TMPDIR probe --
-  this RTL has no env access yet; '/tmp/' is the POSIX default. The name is
-  unique against FileExists at pick time (same guarantee FPC gives). }
+{ Temp-file naming (FPC SysUtils; Synapse's GetTempFile): the directory of
+  TEMP, TMP or TMPDIR, else '/tmp/'. The name is unique against FileExists at
+  pick time (same guarantee FPC gives). }
 function GetTempDir: string;
+function GetTempDir(Global: Boolean): string;
 function GetTempFileName(const Dir, Prefix: string): string;
+function GetTempFileName: string;
 
 
 type
@@ -5811,7 +5813,21 @@ end;
 
 function GetTempDir: string;
 begin
-  Result := '/tmp/';
+  Result := GetEnvironmentVariable('TEMP');
+  if Result = '' then Result := GetEnvironmentVariable('TMP');
+  if Result = '' then Result := GetEnvironmentVariable('TMPDIR');
+  if Result = '' then Result := '/tmp/'
+  else if Result[Length(Result)] <> '/' then Result := Result + '/';
+end;
+
+function GetTempDir(Global: Boolean): string;
+begin
+  Result := GetTempDir();
+end;
+
+function GetTempFileName: string;
+begin
+  Result := GetTempFileName('', '');
 end;
 
 
@@ -5824,10 +5840,11 @@ begin
   if (Length(base) > 0) and (base[Length(base)] <> '/') then
     base := base + '/';
   if Prefix = '' then base := base + 'TMP' else base := base + Prefix;
-  { seed from the monotonic clock so restarts don't retrace old names }
-  n := Integer(PalMonotonicMillis mod 100000);
+  n := 0;
   repeat
-    Result := base + IntToStr(n);
+    Result := IntToStr(n);
+    while Length(Result) < 5 do Result := '0' + Result;
+    Result := base + Result + '.tmp';
     Inc(n);
   until not FileExists(Result);
 end;

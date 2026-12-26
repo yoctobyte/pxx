@@ -1032,6 +1032,9 @@ begin
   { a TPropInfo has a ninth word, PropType }
   name := 'PXX_PROPINFO_PROPTYPE';
   PasDefine(name);
+  { and three more: StoredProc, Index and Default, PropProcs }
+  name := 'PXX_PROPINFO_STORED';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';

@@ -347,11 +347,27 @@ type
     PropType: PTypeInfo; { TypeInfo() of the property's type }
     {$ifdef CPU32} _pad_proptype: LongInt; {$endif}
     {$endif}
+    {$ifdef PXX_PROPINFO_STORED}
+    StoredProc: Pointer; { `stored`: a field offset, a method or 0/1; see PropProcs }
+    {$ifdef CPU32} _pad_stored: LongInt; {$endif}
+    Index:   LongInt;    { of `index N` }
+    Default: LongInt;    { of `default N`; Low(LongInt) for none }
+    PropProcs: Byte;     { as in FPC: bits 0-1 getter, 2-3 setter, 4-5 StoredProc, 6 has an index }
+    _pad_procs: array[0..6] of Byte;
+    {$endif}
     function GetName: string;
     property Name: string read GetName;
   end;
   PPropInfo = ^TPropInfo;
 
+const
+  { the two-bit parts of TPropInfo.PropProcs }
+  ptField   = 0;
+  ptStatic  = 1;
+  ptVirtual = 2;
+  ptConst   = 3;
+
+type
   TRTTIEntry = record
     NamePtr: PString;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
@@ -547,13 +563,7 @@ function PropIsType(cls: PClassRTTI; const name: string; kind: TTypeKind): Boole
 { Is there a published property of this name on the class or an ancestor? }
 function IsPublishedProp(cls: PClassRTTI; const name: string): Boolean; overload;
 
-{ FPC's IsStoredProp. **We do not record a `stored` specifier in the blob**, so
-  this answers True for every existing property and False only for a nil
-  PPropInfo. That is FPC's answer for a property with no `stored` clause, which
-  is nearly all of them — but a `stored False` property WILL be reported stored
-  here, and a streamer using this to decide what to write out will write it.
-  Declared rather than omitted because streaming code calls it unconditionally;
-  the divergence is stated here so nobody reads a True as authoritative. }
+{ What the property's `stored` clause says; True without one. }
 function IsStoredProp(instance: Pointer; p: PPropInfo): Boolean; overload;
 
 { GetPropList filtered by kind — FPC's three-argument form. The unfiltered
@@ -959,16 +969,85 @@ type
   TDoubleSetter = procedure(Self: Pointer; v: Double);
   TObjGetter    = function(Self: Pointer): Pointer;
   TObjSetter    = procedure(Self: Pointer; v: Pointer);
+{$ifdef PXX_PROPINFO_STORED}
+  { the same for `property P: T index N`: N comes first }
+  TIdxGetter32     = function(Self: Pointer; i: LongInt): LongInt;
+  TIdxGetter64     = function(Self: Pointer; i: LongInt): Int64;
+  TIdxSetter8      = procedure(Self: Pointer; i: LongInt; v: Byte);
+  TIdxSetter16     = procedure(Self: Pointer; i: LongInt; v: Word);
+  TIdxSetter32     = procedure(Self: Pointer; i: LongInt; v: LongInt);
+  TIdxSetter64     = procedure(Self: Pointer; i: LongInt; v: Int64);
+  TIdxStrGetter    = function(Self: Pointer; i: LongInt): string;
+  TIdxStrSetter    = procedure(Self: Pointer; i: LongInt; const v: string);
+  TIdxSingleGetter = function(Self: Pointer; i: LongInt): Single;
+  TIdxDoubleGetter = function(Self: Pointer; i: LongInt): Double;
+  TIdxSingleSetter = procedure(Self: Pointer; i: LongInt; v: Single);
+  TIdxDoubleSetter = procedure(Self: Pointer; i: LongInt; v: Double);
+  TIdxObjGetter    = function(Self: Pointer; i: LongInt): Pointer;
+  TIdxObjSetter    = procedure(Self: Pointer; i: LongInt; v: Pointer);
+
+function PropCode(instance: Pointer; ref: Int64; kind: Integer): Pointer;
+{ the method: ref itself, or what the VMT of the instance has at offset ref }
+var vmt: PUInt8;
+begin
+  if (kind and 3) = ptVirtual then
+  begin
+    vmt := PPointer(instance)^;
+    Result := PPointer(@vmt[ref])^;
+  end
+  else Result := Pointer(ref);
+end;
+
+function HasIndex(p: PPropInfo): Boolean;
+begin
+  Result := (p^.PropProcs and 64) <> 0;
+end;
+{$endif}
+
+function GetterCode(instance: Pointer; p: PPropInfo): Pointer;
+begin
+{$ifdef PXX_PROPINFO_STORED}
+  Result := PropCode(instance, p^.GetRef, p^.PropProcs);
+{$else}
+  Result := Pointer(p^.GetRef);
+{$endif}
+end;
+
+function SetterCode(instance: Pointer; p: PPropInfo): Pointer;
+begin
+{$ifdef PXX_PROPINFO_STORED}
+  Result := PropCode(instance, p^.SetRef, p^.PropProcs shr 2);
+{$else}
+  Result := Pointer(p^.SetRef);
+{$endif}
+end;
+
+function NoGetter(p: PPropInfo): Boolean;
+begin
+  Result := (p = nil){$ifdef PXX_PROPINFO_STORED} or ((p^.PropProcs and 3) = ptConst){$endif};
+end;
+
+function NoSetter(p: PPropInfo): Boolean;
+begin
+  Result := (p = nil){$ifdef PXX_PROPINFO_STORED} or (((p^.PropProcs shr 2) and 3) = ptConst){$endif};
+end;
+
+type
+  TEvtGetter    = function: TMethod of object;
+  TEvtSetter    = procedure(v: TMethod) of object;
+  TIdxEvtGetter = function(i: LongInt): TMethod of object;
+  TIdxEvtSetter = procedure(i: LongInt; v: TMethod) of object;
 
 function GetOrdProp(instance: Pointer; p: PPropInfo): Int64;
 var
   addr: Pointer;
   code: Pointer;
   sz, tk: Integer;
+  r: LongInt;
   sgn: Boolean;
 begin
   GetOrdProp := 0;
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   tk := Integer(p^.OrdType);
   sz := TypeKindSize(tk);
   sgn := TypeKindSigned(tk);
@@ -1002,7 +1081,23 @@ begin
       trampoline of the property's OWN width — see the type block above for why
       one Int64-shaped getter would not do. Until 2026-08-28 this branch did not
       exist and every read-method property answered 0. }
-    code := Pointer(p^.GetRef);
+    code := GetterCode(instance, p);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then
+    begin
+      if sz > 4 then GetOrdProp := TIdxGetter64(code)(instance, p^.Index)
+      else
+      begin
+        r := TIdxGetter32(code)(instance, p^.Index);
+        case sz of
+          1: if sgn then GetOrdProp := ShortInt(r) else GetOrdProp := Byte(r);
+          2: if sgn then GetOrdProp := SmallInt(r) else GetOrdProp := Word(r);
+        else if sgn then GetOrdProp := r else GetOrdProp := LongWord(r);
+        end;
+      end;
+      Exit;
+    end;
+{$endif}
     if sz = 1 then
     begin
       if sgn then GetOrdProp := TOrdGetter8s(code)(instance)
@@ -1029,7 +1124,7 @@ var
   code: Pointer;
   sz, tk: Integer;
 begin
-  if p = nil then Exit;
+  if NoSetter(p) then Exit;
   tk := Integer(p^.OrdType);
   sz := TypeKindSize(tk);
 
@@ -1052,7 +1147,19 @@ begin
       Through a trampoline of the property's own width: this call used to be
       `procedure(Self; v: Integer)` for every width, which truncated an Int64
       property's value on the way in. }
-    code := Pointer(p^.SetRef);
+    code := SetterCode(instance, p);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then
+    begin
+      case sz of
+        1: TIdxSetter8(code)(instance, p^.Index, Byte(v));
+        2: TIdxSetter16(code)(instance, p^.Index, Word(v));
+        4: TIdxSetter32(code)(instance, p^.Index, LongInt(v));
+      else TIdxSetter64(code)(instance, p^.Index, v);
+      end;
+      Exit;
+    end;
+{$endif}
     if sz = 1 then
       TOrdSetter8(code)(instance, Byte(v))
     else if sz = 2 then
@@ -1069,16 +1176,20 @@ var
   addr: Pointer;
 begin
   GetStrProp := '';
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
     GetStrProp := PAnsiStr(addr)^;
   end
+{$ifdef PXX_PROPINFO_STORED}
+  else if HasIndex(p) then
+    GetStrProp := TIdxStrGetter(GetterCode(instance, p))(instance, p^.Index)
+{$endif}
   else
     { GetKind=1: a read METHOD. Absent until 2026-08-28, so every
       `property S: string read GetS` answered '' through RTTI. }
-    GetStrProp := TStrGetter(Pointer(p^.GetRef))(instance);
+    GetStrProp := TStrGetter(GetterCode(instance, p))(instance);
 end;
 
 procedure SetStrProp(instance: Pointer; p: PPropInfo; const v: string);
@@ -1089,16 +1200,20 @@ begin
   { Every sibling accessor guards this and this one did not, which was
     unreachable while a PPropInfo could only come from a lookup the caller
     checked. The by-name arm below makes a nil p reachable from a typo. }
-  if p = nil then Exit;
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.SetRef];
     PAnsiStr(addr)^ := v;
   end
+{$ifdef PXX_PROPINFO_STORED}
+  else if HasIndex(p) then
+    TIdxStrSetter(SetterCode(instance, p))(instance, p^.Index, v)
+{$endif}
   else
   begin
     { SetKind=1: SetRef is the setter method's code pointer (e.g. SetCaption). }
-    setter := TStrSetter(Pointer(p^.SetRef));
+    setter := TStrSetter(SetterCode(instance, p));
     setter(instance, v);
   end;
 end;
@@ -1108,10 +1223,11 @@ end;
 function GetMethodProp(instance: Pointer; p: PPropInfo): TMethod;
 var
   addr: Pointer;
-  m: TMethod;
+  m, g: TMethod;
 begin
   m.Code := nil;
   m.Data := nil;
+  if NoGetter(p) then Exit;
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
@@ -1119,6 +1235,15 @@ begin
       casted-pointer deref currently moves only 8 bytes (drops Data). }
     m.Code := PMethod(addr)^.Code;
     m.Data := PMethod(addr)^.Data;
+  end
+  else
+  begin
+    g.Code := GetterCode(instance, p);
+    g.Data := instance;
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then m := TIdxEvtGetter(g)(p^.Index) else
+{$endif}
+    m := TEvtGetter(g)();
   end;
   GetMethodProp := m;
 end;
@@ -1126,7 +1251,9 @@ end;
 procedure SetMethodProp(instance: Pointer; p: PPropInfo; const v: TMethod);
 var
   addr: Pointer;
+  g: TMethod;
 begin
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.SetRef];
@@ -1134,6 +1261,15 @@ begin
       casted-pointer deref currently moves only 8 bytes (drops Data). }
     PMethod(addr)^.Code := v.Code;
     PMethod(addr)^.Data := v.Data;
+  end
+  else
+  begin
+    g.Code := SetterCode(instance, p);
+    g.Data := instance;
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then TIdxEvtSetter(g)(p^.Index, v) else
+{$endif}
+    TEvtSetter(g)(v);
   end;
 end;
 
@@ -1246,6 +1382,7 @@ var
   addr: PUInt8;
   byteIdx, bitIdx, mask, k: Integer;
 begin
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
   begin
     if (ordinal < 0) or (ordinal > 255) then Exit;
@@ -1436,11 +1573,32 @@ begin
   IsPublishedProp := GetPropInfo(cls, name) <> nil;
 end;
 
+{$ifdef PXX_PROPINFO_STORED}
+type
+  TStoredFunc    = function: Boolean of object;
+  TIdxStoredFunc = function(i: LongInt): Boolean of object;
+
+function IsStoredProp(instance: Pointer; p: PPropInfo): Boolean;
+var m: TMethod;
+begin
+  Result := False;
+  if p = nil then Exit;
+  case (p^.PropProcs shr 4) and 3 of
+    ptField: Result := PUInt8(instance)[PtrUInt(p^.StoredProc)] <> 0;
+    ptConst: Result := p^.StoredProc <> nil;
+  else
+    m.Code := PropCode(instance, PtrUInt(p^.StoredProc), p^.PropProcs shr 4);
+    m.Data := instance;
+    if HasIndex(p) then Result := TIdxStoredFunc(m)(p^.Index)
+    else Result := TStoredFunc(m)();
+  end;
+end;
+{$else}
 function IsStoredProp(instance: Pointer; p: PPropInfo): Boolean;
 begin
-  { No `stored` specifier is recorded in the blob — see the declaration. }
   IsStoredProp := p <> nil;
 end;
+{$endif}
 
 function GetClassPropList(cls: PClassRTTI; kinds: TTypeKinds; list: PPropList): Integer;
 var
@@ -1479,7 +1637,7 @@ var
   code: Pointer;
 begin
   GetFloatProp := 0.0;
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
@@ -1488,7 +1646,15 @@ begin
   end
   else
   begin
-    code := Pointer(p^.GetRef);
+    code := GetterCode(instance, p);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then
+    begin
+      if p^.OrdType = pxxTkSingle then GetFloatProp := TIdxSingleGetter(code)(instance, p^.Index)
+      else GetFloatProp := TIdxDoubleGetter(code)(instance, p^.Index);
+      Exit;
+    end;
+{$endif}
     if p^.OrdType = pxxTkSingle then GetFloatProp := TSingleGetter(code)(instance)
     else GetFloatProp := TDoubleGetter(code)(instance);
   end;
@@ -1499,7 +1665,7 @@ var
   addr: Pointer;
   code: Pointer;
 begin
-  if p = nil then Exit;
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.SetRef];
@@ -1508,7 +1674,15 @@ begin
   end
   else
   begin
-    code := Pointer(p^.SetRef);
+    code := SetterCode(instance, p);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then
+    begin
+      if p^.OrdType = pxxTkSingle then TIdxSingleSetter(code)(instance, p^.Index, v)
+      else TIdxDoubleSetter(code)(instance, p^.Index, v);
+      Exit;
+    end;
+{$endif}
     if p^.OrdType = pxxTkSingle then TSingleSetter(code)(instance, v)
     else TDoubleSetter(code)(instance, v);
   end;
@@ -1518,27 +1692,35 @@ function GetObjectProp(instance: Pointer; p: PPropInfo): TObject;
 var addr: Pointer;
 begin
   GetObjectProp := nil;
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   if p^.GetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.GetRef];
     GetObjectProp := TObject(PPointer(addr)^);
   end
+{$ifdef PXX_PROPINFO_STORED}
+  else if HasIndex(p) then
+    GetObjectProp := TObject(TIdxObjGetter(GetterCode(instance, p))(instance, p^.Index))
+{$endif}
   else
-    GetObjectProp := TObject(TObjGetter(Pointer(p^.GetRef))(instance));
+    GetObjectProp := TObject(TObjGetter(GetterCode(instance, p))(instance));
 end;
 
 procedure SetObjectProp(instance: Pointer; p: PPropInfo; v: Pointer);
 var addr: Pointer;
 begin
-  if p = nil then Exit;
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
   begin
     addr := @PUInt8(instance)[p^.SetRef];
     PPointer(addr)^ := v;
   end
+{$ifdef PXX_PROPINFO_STORED}
+  else if HasIndex(p) then
+    TIdxObjSetter(SetterCode(instance, p))(instance, p^.Index, v)
+{$endif}
   else
-    TObjSetter(Pointer(p^.SetRef))(instance, v);
+    TObjSetter(SetterCode(instance, p))(instance, v);
 end;
 
 function GetEnumProp(instance: Pointer; p: PPropInfo): string;
@@ -1605,7 +1787,7 @@ function GetSetProp(instance: Pointer; p: PPropInfo; brackets: Boolean = False):
 var et: PEnumRTTI;
 begin
   GetSetProp := '';
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   et := PEnumRTTI(p^.TypeRef);
   { See the declaration for why these answer '' rather than an empty set. }
   if (et = nil) or (p^.GetKind <> 0) then Exit;
@@ -1681,7 +1863,7 @@ var
   addr: PUInt8;
   bits, i, byteIdx, bitIdx, mask, k: Integer;
 begin
-  if p = nil then Exit;
+  if NoSetter(p) then Exit;
   et := PEnumRTTI(p^.TypeRef);
   if (et = nil) or (p^.SetKind <> 0) then Exit;
   SetNamesFold(et, v, bits);
@@ -1944,6 +2126,8 @@ end;
 type
   TVariantGetter = function: Variant of object;
   TVariantSetter = procedure(const v: Variant) of object;
+  TIdxVariantGetter = function(i: LongInt): Variant of object;
+  TIdxVariantSetter = procedure(i: LongInt; const v: Variant) of object;
   PVariantSlot = ^Variant;
 
 { a compiler text tag: VT_CHAR or VT_STRING (see variants.pas) }
@@ -1958,13 +2142,16 @@ function GetVariantProp(instance: TObject; p: PPropInfo): Variant;
 var m: TMethod; g: TVariantGetter; none: Variant;
 begin
   Result := none;
-  if p = nil then Exit;
+  if NoGetter(p) then Exit;
   if p^.GetKind = 0 then
     Result := PVariantSlot(@PUInt8(Pointer(instance))[p^.GetRef])^
   else
   begin
-    m.Code := Pointer(p^.GetRef);
+    m.Code := GetterCode(instance, p);
     m.Data := Pointer(instance);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then begin Result := TIdxVariantGetter(m)(p^.Index); Exit; end;
+{$endif}
     g := TVariantGetter(m);
     Result := g();
   end;
@@ -1978,13 +2165,16 @@ end;
 procedure SetVariantProp(instance: TObject; p: PPropInfo; const v: Variant);
 var m: TMethod; g: TVariantSetter;
 begin
-  if (p = nil) or (p^.SetRef = 0) and (p^.SetKind = 1) then Exit;
+  if NoSetter(p) then Exit;
   if p^.SetKind = 0 then
     PVariantSlot(@PUInt8(Pointer(instance))[p^.SetRef])^ := v
   else
   begin
-    m.Code := Pointer(p^.SetRef);
+    m.Code := SetterCode(instance, p);
     m.Data := Pointer(instance);
+{$ifdef PXX_PROPINFO_STORED}
+    if HasIndex(p) then begin TIdxVariantSetter(m)(p^.Index, v); Exit; end;
+{$endif}
     g := TVariantSetter(m);
     g(v);
   end;

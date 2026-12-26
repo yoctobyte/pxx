@@ -11660,6 +11660,54 @@ begin
   IRRangeChkStrIdx := IRAppendCall(pi, a, -1, Ord(tyInt64));
 end;
 
+function IRSubBoundsOf(b: Integer; elem: Boolean; var lo, hi: Int64): Boolean;
+{ b, an array (elem) or a pointer value: the bounds of the subrange its elements
+  have or it points at.
+  bug-p-range-checks-skip-named-pointers-and-array-fields }
+var fi, rec: Integer;
+begin
+  Result := False;
+  if elem then
+    while (ASTKind[b] = AN_INDEX) and IsNodeArray(b) do b := ASTLeft[b];
+  if ASTKind[b] = AN_IDENT then
+  begin
+    b := ASTIVal[b];
+    if (b < 0) or not SymIsSub[b] then Exit;
+    if elem <> Syms[b].IsArray then Exit;
+    if (not elem) and (Syms[b].TypeKind <> tyPointer) then Exit;
+    lo := SymSubLo[b]; hi := SymSubHi[b];
+    Result := True;
+  end
+  else if ASTKind[b] = AN_FIELD then
+  begin
+    rec := ResolveNodeRec(ASTLeft[b]);
+    if rec < REC_UCLASS_BASE then Exit;
+    fi := FindUField(rec - REC_UCLASS_BASE, GetASTIdentName(b));
+    if (fi < 0) or not UFldIsSub[fi] then Exit;
+    if elem <> UFldIsArray[fi] then Exit;
+    lo := UFldSubLo[fi]; hi := UFldSubHi[fi];
+    Result := True;
+  end
+  else if elem then
+  begin
+    if ASTKind[b] <> AN_DEREF then Exit;
+    fi := PtrPointeeArrAi(ASTLeft[b]);
+    if (fi < 0) or not ArrTypeElemIsSub[fi] then Exit;
+    lo := ArrTypeElemSubLo[fi]; hi := ArrTypeElemSubHi[fi];
+    Result := True;
+  end
+  else if ASTKind[b] = AN_INDEX then
+    { an array of pointers has the bounds of what they point at }
+    Result := IRSubBoundsOf(ASTLeft[b], True, lo, hi)
+  else
+  begin
+    fi := NodePtrAlias(b);
+    if (fi < 0) or not AliasPtrIsSub[fi] then Exit;
+    lo := AliasSubLo[fi]; hi := AliasSubHi[fi];
+    Result := True;
+  end;
+end;
+
 function IRStoreRangeOf(dest, src: Integer; var lo, hi: Int64): Boolean;
 { Under R+, the bounds of a destination that is an element of an array of a
   subrange type, what a pointer to one points at, or an enum variable that gets
@@ -11668,20 +11716,17 @@ var b, eid, i: Integer; v: Int64;
 begin
   IRStoreRangeOf := False;
   if not TypeIsOrdinal(IntToTypeKind(ASTTk[dest])) then Exit;
+  if IntToTypeKind(ASTTk[dest]) = tyPointer then Exit;   { the bounds are those of what it points at }
   if (ASTKind[dest] = AN_INDEX) or (ASTKind[dest] = AN_DEREF) then
   begin
     b := ASTLeft[dest];
-    if (ASTKind[b] = AN_IDENT) and (ASTIVal[b] >= 0) then
+    { `p[0]` on a pointer is `p^` }
+    if (b >= 0) and (not IsNodeArray(dest)) and
+       IRSubBoundsOf(b, (ASTKind[dest] = AN_INDEX) and
+                        (IsNodeArray(b) or (IntToTypeKind(ASTTk[b]) <> tyPointer)), lo, hi) then
     begin
-      b := ASTIVal[b];
-      if SymIsSub[b] and
-         (((ASTKind[dest] = AN_INDEX) and Syms[b].IsArray) or
-          ((ASTKind[dest] = AN_DEREF) and (Syms[b].TypeKind = tyPointer) and not Syms[b].IsArray)) then
-      begin
-        lo := SymSubLo[b]; hi := SymSubHi[b];
-        IRStoreRangeOf := True;
-        Exit;
-      end;
+      IRStoreRangeOf := True;
+      Exit;
     end;
   end;
   if (ASTKind[src] <> AN_BINOP) or (IntToTypeKind(ASTTk[dest]) = tyBoolean) then Exit;

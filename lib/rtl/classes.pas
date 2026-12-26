@@ -321,27 +321,41 @@ type
     property Size: Int64 read GetSize write SetSize64;
   end;
 
-  TMemoryStream = class(TStream)
+  { a stream over memory that somebody else may own: Read, Seek and Save }
+  TCustomMemoryStream = class(TStream)
   private
-    FData: TBytes;
+    FMemory: Pointer;
     FSize: Int64;
     FPosition: Int64;
-    procedure EnsureCapacity(needed: Int64);
   protected
     function GetSize: Int64; override;
     function GetPosition: Int64; override;
+    procedure SetPointer(Ptr: Pointer; ASize: PtrInt);
   public
-    procedure SetSize(NewSize: Longint); overload; override;
-    procedure SetSize(const NewSize: Int64); overload; override;
     function Read(var Buffer; Count: Longint): Longint; override;
     function Write(const Buffer; Count: Longint): Longint; override;
     function Seek(const Offset: Int64; Origin: TSeekOrigin): Int64; override;
-    procedure Clear;
-    function Memory: Pointer;
-    procedure LoadFromStream(Stream: TStream);
     procedure SaveToStream(Stream: TStream);
-    procedure LoadFromFile(const FileName: string);
     procedure SaveToFile(const FileName: string);
+    property Memory: Pointer read FMemory;
+  end;
+
+  TMemoryStream = class(TCustomMemoryStream)
+  private
+    FCapacity: PtrInt;
+    procedure SetCapacity(NewCapacity: PtrInt);
+  protected
+    { the block for NewCapacity bytes, which it may round up }
+    function Realloc(var NewCapacity: PtrInt): Pointer; virtual;
+    property Capacity: PtrInt read FCapacity write SetCapacity;
+  public
+    destructor Destroy; override;
+    procedure SetSize(NewSize: Longint); overload; override;
+    procedure SetSize(const NewSize: Int64); overload; override;
+    function Write(const Buffer; Count: Longint): Longint; override;
+    procedure Clear;
+    procedure LoadFromStream(Stream: TStream);
+    procedure LoadFromFile(const FileName: string);
   end;
 
 const
@@ -363,14 +377,25 @@ const
   MaxListSize = MaxInt div 16;
 
 type
+  TBytesStream = class(TMemoryStream)
+  private
+    FBytes: TBytes;
+  protected
+    function Realloc(var NewCapacity: PtrInt): Pointer; override;
+  public
+    constructor Create(const ABytes: TBytes); virtual;
+    { may be longer than Size }
+    property Bytes: TBytes read FBytes;
+  end;
+
   { ---- TStringStream: a stream over a string ----
     FPC's TStringStream is a TStream whose contents ARE a string: construct it with the text
     to read, or write into it and read the accumulated text back out of DataString. fpjson's
     TJSONData.AsJSON formats through one.
 
-    Built on TMemoryStream, which already has the buffer, the growth and the seek discipline
+    Built on TBytesStream, which already has the buffer, the growth and the seek discipline
     -- this only adds the string <-> bytes ends. }
-  TStringStream = class(TMemoryStream)
+  TStringStream = class(TBytesStream)
   private
     function GetDataString: string;
   public
@@ -382,15 +407,6 @@ type
     procedure WriteString(const AString: string);
     { FPC convenience: read Count bytes from the current position as a string. }
     function ReadString(Count: Longint): string;
-  end;
-
-  TBytesStream = class(TMemoryStream)
-  private
-    function GetBytes: TBytes;
-  public
-    constructor Create(const ABytes: TBytes); virtual;
-    { may be longer than Size }
-    property Bytes: TBytes read GetBytes;
   end;
 
   { a stream over another one, which it can own }
@@ -1305,48 +1321,44 @@ end;
 
 { ============================ TMemoryStream ============================ }
 
-procedure TMemoryStream.EnsureCapacity(needed: Int64);
-var cap: Int64;
+procedure TCustomMemoryStream.SetPointer(Ptr: Pointer; ASize: PtrInt);
 begin
-  cap := Length(FData);
-  if needed <= cap then Exit;
-  if cap = 0 then cap := 64;
-  while cap < needed do cap := cap * 2;
-  SetLength(FData, cap);
+  FMemory := Ptr;
+  FSize := ASize;
 end;
 
-function TMemoryStream.GetSize: Int64;
+function TCustomMemoryStream.GetSize: Int64;
 begin
   Result := FSize;
 end;
 
-function TMemoryStream.Read(var Buffer; Count: Longint): Longint;
-var avail: Int64;
-begin
-  avail := FSize - FPosition;
-  if avail <= 0 then begin Result := 0; Exit; end;
-  if Count > avail then Count := Longint(avail);
-  if Count > 0 then Move(FData[FPosition], Buffer, Count);
-  FPosition := FPosition + Count;
-  Result := Count;
-end;
-
-function TMemoryStream.Write(const Buffer; Count: Longint): Longint;
-begin
-  if Count <= 0 then begin Result := 0; Exit; end;
-  EnsureCapacity(FPosition + Count);
-  Move(Buffer, FData[FPosition], Count);
-  FPosition := FPosition + Count;
-  if FPosition > FSize then FSize := FPosition;
-  Result := Count;
-end;
-
-function TMemoryStream.GetPosition: Int64;
+function TCustomMemoryStream.GetPosition: Int64;
 begin
   Result := FPosition;
 end;
 
-function TMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
+function TCustomMemoryStream.Read(var Buffer; Count: Longint): Longint;
+var avail: Int64; src: PByte;
+begin
+  avail := FSize - FPosition;
+  if avail <= 0 then begin Result := 0; Exit; end;
+  if Count > avail then Count := Longint(avail);
+  if Count > 0 then
+  begin
+    src := PByte(FMemory);
+    Inc(src, FPosition);
+    Move(src^, Buffer, Count);
+    FPosition := FPosition + Count;
+  end;
+  Result := Count;
+end;
+
+function TCustomMemoryStream.Write(const Buffer; Count: Longint): Longint;
+begin
+  Result := 0;
+end;
+
+function TCustomMemoryStream.Seek(const Offset: Int64; Origin: TSeekOrigin): Int64;
 begin
   case Origin of
     soBeginning: FPosition := Offset;
@@ -1357,37 +1369,107 @@ begin
   Result := FPosition;
 end;
 
+procedure TCustomMemoryStream.SaveToStream(Stream: TStream);
+var src: PByte;
+begin
+  src := PByte(FMemory);
+  if FSize > 0 then Stream.WriteBuffer(src^, Longint(FSize));
+end;
+
+procedure TCustomMemoryStream.SaveToFile(const FileName: string);
+var f: TFileStream;
+begin
+  f := TFileStream.Create(FileName, fmCreate);
+  try
+    SaveToStream(f);
+  finally
+    f.Free;
+  end;
+end;
+
+{ What a stream of capacity Cap takes when it needs n bytes: twice as much
+  while small, a quarter more later, in steps of 64. }
+function StreamCapacityFor(n, Cap: PtrInt): PtrInt;
+var g: PtrInt;
+begin
+  if n <= 0 then begin Result := 0; Exit; end;
+  if Cap < 65536 then g := Cap * 2 else g := Cap + Cap div 4;
+  if (n > Cap) and (n < g) then n := g;
+  Result := (n + 63) and not PtrInt(63);
+end;
+
+function TMemoryStream.Realloc(var NewCapacity: PtrInt): Pointer;
+var p: PByte;
+begin
+  NewCapacity := StreamCapacityFor(NewCapacity, FCapacity);
+  Result := FMemory;
+  if NewCapacity = FCapacity then Exit;
+  if NewCapacity = 0 then
+  begin
+    FreeMem(FMemory);
+    Result := nil;
+    Exit;
+  end;
+  ReallocMem(Result, NewCapacity);
+  if Result = nil then raise EStreamError.Create('Out of memory while expanding memory stream');
+  if NewCapacity > FCapacity then
+  begin
+    p := PByte(Result);
+    Inc(p, FCapacity);
+    FillChar(p^, NewCapacity - FCapacity, 0);
+  end;
+end;
+
+procedure TMemoryStream.SetCapacity(NewCapacity: PtrInt);
+var n: PtrInt;
+begin
+  n := NewCapacity;
+  FMemory := Realloc(n);
+  FCapacity := n;
+end;
+
+destructor TMemoryStream.Destroy;
+begin
+  Clear;
+  inherited Destroy;
+end;
+
 procedure TMemoryStream.Clear;
 begin
-  SetLength(FData, 0);
   FSize := 0;
   FPosition := 0;
+  SetCapacity(0);
 end;
 
 procedure TMemoryStream.SetSize(const NewSize: Int64);
 begin
-  EnsureCapacity(NewSize);
+  SetCapacity(PtrInt(NewSize));
   FSize := NewSize;
   if FPosition > FSize then FPosition := FSize;
 end;
 
-function TMemoryStream.Memory: Pointer;
+function TMemoryStream.Write(const Buffer; Count: Longint): Longint;
+var dst: PByte; last: Int64;
 begin
-  if Length(FData) > 0 then Result := @FData[0] else Result := nil;
+  if Count <= 0 then begin Result := 0; Exit; end;
+  last := FPosition + Count;
+  if last > FCapacity then SetCapacity(PtrInt(last));
+  dst := PByte(FMemory);
+  Inc(dst, FPosition);
+  Move(Buffer, dst^, Count);
+  FPosition := last;
+  if last > FSize then FSize := last;
+  Result := Count;
 end;
 
 procedure TMemoryStream.LoadFromStream(Stream: TStream);
-var n: Int64;
+var n: Int64; dst: PByte;
 begin
   Stream.Position := 0;
   n := Stream.Size;
   SetSize(n);
-  if n > 0 then Stream.ReadBuffer(FData[0], Longint(n));
-end;
-
-procedure TMemoryStream.SaveToStream(Stream: TStream);
-begin
-  if FSize > 0 then Stream.WriteBuffer(FData[0], Longint(FSize));
+  dst := PByte(FMemory);
+  if n > 0 then Stream.ReadBuffer(dst^, Longint(n));
 end;
 
 procedure TMemoryStream.LoadFromFile(const FileName: string);
@@ -1401,27 +1483,19 @@ begin
   end;
 end;
 
-procedure TMemoryStream.SaveToFile(const FileName: string);
-var f: TFileStream;
-begin
-  f := TFileStream.Create(FileName, fmCreate);
-  try
-    SaveToStream(f);
-  finally
-    f.Free;
-  end;
-end;
-
 constructor TBytesStream.Create(const ABytes: TBytes);
 begin
   inherited Create;
-  FData := ABytes;
-  FSize := Length(ABytes);
+  FBytes := ABytes;
+  SetPointer(Pointer(FBytes), Length(FBytes));
+  FCapacity := Length(FBytes);
 end;
 
-function TBytesStream.GetBytes: TBytes;
+function TBytesStream.Realloc(var NewCapacity: PtrInt): Pointer;
 begin
-  Result := FData;
+  NewCapacity := StreamCapacityFor(NewCapacity, FCapacity);
+  if NewCapacity <> FCapacity then SetLength(FBytes, NewCapacity);
+  Result := Pointer(FBytes);
 end;
 
 constructor TOwnerStream.Create(ASource: TStream);

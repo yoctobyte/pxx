@@ -708,6 +708,8 @@ begin
   AliasTk[AliasCount] := Ord(tyPointer);
   AliasElemTk[AliasCount] := elemTk;
   AliasElemRec[AliasCount] := elemRec;
+  AliasIsSub[AliasCount] := False;
+  AliasPtrIsSub[AliasCount] := False;
   AliasPtrDepth[AliasCount] := 0;
   AliasPtrBaseTk[AliasCount] := Ord(tyUnknown);
   AliasPtrBaseRec[AliasCount] := REC_NONE;
@@ -861,7 +863,8 @@ begin
     for the first, INT_MIN and INT_MAX for the second, from the same source
     file. ParseTypeKind has just run for the right-hand side, so LastTypeIsSub
     and its bounds are live here exactly as LastTypeStrCap is below. }
-  AliasIsSub[AliasCount] := LastTypeIsSub;
+  AliasIsSub[AliasCount] := LastTypeIsSub and (tk <> Ord(tyPointer));
+  AliasPtrIsSub[AliasCount] := LastTypeIsSub and (tk = Ord(tyPointer));   { `type PA = PB` }
   if LastTypeIsSub then
   begin
     AliasSubLo[AliasCount] := LastTypeSubLo;
@@ -3193,6 +3196,8 @@ begin
     UPropHasIndex[dst] := UPropHasIndex[src];
     UPropVis[dst] := UPropVis[src];  UPropIsClass[dst] := UPropIsClass[src];
     UPropIndexVal[dst] := UPropIndexVal[src];
+    UPropDef[dst] := UPropDef[src]; UPropStored[dst] := UPropStored[src];
+    UPropStOff[dst] := UPropStOff[src]; UPropStLen[dst] := UPropStLen[src];
     UPropIsDefault[dst] := UPropIsDefault[src];
   end;
   if (n > 0) and (UClsEnumCurrentP[ci] >= UClsPBase[ci]) and (UClsEnumCurrentP[ci] < UClsPBase[ci] + n) then
@@ -3212,6 +3217,7 @@ begin
   if UPropCount >= MAX_UPROP then Error('too many class properties (MAX_UPROP)');
   pri := UPropCount;
   UPropNOff[pri] := noff; UPropNLen[pri] := nlen;
+  UPropDef[pri] := 0; UPropStored[pri] := 0; UPropStOff[pri] := 0; UPropStLen[pri] := 0;
   UPropTk[pri] := tk; UPropRec[pri] := recId;
   UPropReadFOff[pri] := 0; UPropReadFLen[pri] := 0;
   UPropReadMOff[pri] := 0; UPropReadMLen[pri] := 0;

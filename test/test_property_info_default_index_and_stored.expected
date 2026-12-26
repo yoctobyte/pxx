@@ -1,0 +1,58 @@
+41 42 41 42
+onethreeone!three!
+TRUETRUE
+2.50 2.50
+1234567890123
+-5 -5
+hit1TBase
+hit2TBase
+hit3TBase
+FALSEFALSETRUE
+A def=7 stored=TRUE ix=0 ixd=0 st=FALSE
+B def=-2147483648 stored=TRUE ix=0 ixd=0 st=FALSE
+Bo def=1 stored=TRUE ix=0 ixd=0 st=TRUE
+By1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+C def=-2147483648 stored=TRUE ix=0 ixd=0 st=TRUE
+D def=-3 stored=FALSE ix=0 ixd=0 st=TRUE
+D1 def=0 stored=TRUE ix=1 ixd=1 st=TRUE
+E def=3 stored=FALSE ix=0 ixd=0 st=FALSE
+E0 def=-2147483648 stored=TRUE ix=0 ixd=0 st=TRUE
+E1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+I1 def=5 stored=TRUE ix=1 ixd=1 st=TRUE
+I2 def=-2147483648 stored=TRUE ix=2 ixd=1 st=FALSE
+K def=1 stored=TRUE ix=0 ixd=0 st=TRUE
+Ks def=5 stored=TRUE ix=0 ixd=0 st=TRUE
+L1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+O1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+S def=0 stored=TRUE ix=0 ixd=0 st=TRUE
+S1 def=0 stored=TRUE ix=1 ixd=1 st=TRUE
+S3 def=0 stored=TRUE ix=3 ixd=1 st=TRUE
+41 42 41 42
+onethreeone!three!
+TRUETRUE
+2.50 2.50
+1234567890123
+-5 -5
+hit1TSub
+hit2TSub
+hit3TSub
+FALSETRUETRUE
+A def=9 stored=FALSE ix=0 ixd=0 st=TRUE
+B def=-2147483648 stored=TRUE ix=0 ixd=0 st=FALSE
+Bo def=1 stored=TRUE ix=0 ixd=0 st=TRUE
+By1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+C def=11 stored=TRUE ix=0 ixd=0 st=TRUE
+D def=-3 stored=FALSE ix=0 ixd=0 st=TRUE
+D1 def=0 stored=TRUE ix=1 ixd=1 st=TRUE
+E def=3 stored=TRUE ix=0 ixd=0 st=FALSE
+E0 def=-2147483648 stored=TRUE ix=0 ixd=0 st=TRUE
+E1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+I1 def=5 stored=TRUE ix=1 ixd=1 st=TRUE
+I2 def=-2147483648 stored=TRUE ix=2 ixd=1 st=FALSE
+K def=1 stored=TRUE ix=0 ixd=0 st=TRUE
+Ks def=5 stored=TRUE ix=0 ixd=0 st=TRUE
+L1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+O1 def=-2147483648 stored=TRUE ix=1 ixd=1 st=TRUE
+S def=0 stored=TRUE ix=0 ixd=0 st=TRUE
+S1 def=0 stored=TRUE ix=1 ixd=1 st=TRUE
+S3 def=0 stored=TRUE ix=3 ixd=1 st=TRUE

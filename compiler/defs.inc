@@ -767,7 +767,7 @@ const
                             interface value's IMT from it by ID at run time — which is
                             what lets an interface VALUE be a single instance pointer
                             (FPC's ABI) instead of a fat {IMT,instance} pair. }
-  RTTI_PROP_SIZE   = 72;  { name,kind,typeRef,getKind,getRef,setKind,setRef,ordType,propType }
+  RTTI_PROP_SIZE   = 96;  { name,kind,typeRef,getKind,getRef,setKind,setRef,ordType,propType,storedProc,index+default,propProcs }
   RTTI_METH_SIZE   = 48;  { name,code,arity,retKind,paramKindsPtr,flags — ALL
                             methods (not just published), so method invoke-by-name
                             reaches any class incl. NilPy-lowered ones, and the
@@ -9654,6 +9654,12 @@ var
   UPropHasIndex : array[0..MAX_UPROP-1] of Boolean;  { `property P: T index N read GetO write SetO` — a COMPILE-TIME constant passed to the accessor as its first argument, so several properties can share one getter/setter (fcl-json's scanner: `Strict: Boolean index joStrict read GetO write SetO`). Distinct from UPropIsIndexed, whose index is a runtime SUBSCRIPT. }
   UPropIndexVal : array[0..MAX_UPROP-1] of Int64;    { that constant }
   UPropIsDefault : array[0..MAX_UPROP-1] of Boolean;  { `default;` indexed property: `obj[i]` lowers through it }
+  UPropDef      : array[0..MAX_UPROP-1] of Integer;   { TPropInfo.Default }
+  UPropStored   : array[0..MAX_UPROP-1] of Integer;   { stored: 0 True, 1 False, 2 the field or method UPropStOff/Len }
+  UPropStOff    : array[0..MAX_UPROP-1] of Integer;
+  UPropStLen    : array[0..MAX_UPROP-1] of Integer;
+  { what ParsePropertyTailDirectives read; -1 = no such clause }
+  PropTailStored, PropTailStOff, PropTailStLen, PropTailHasDef, PropTailDef: Integer;
   UPropCount  : Integer;
 
   { Named enum types (ordinal<->name). This table records identity + value names
@@ -9775,6 +9781,7 @@ var
   AliasSemId : array[0..MAX_TYPEALIAS-1] of Integer; { named ENUM alias (`type TDays = D`): the enum type index PLUS ONE, 0 = not an enum alias. The sixth fact in RegisterGeneralAlias's list and the one that was missing -- a variable declared through the alias printed its ORDINAL (`1`) where fpc prints the member name (`tue`), because an enum is tyInteger plus an id and the alias table had no column for the id. The `case` statement still worked, since members resolve globally, which is what hid it. STORED +1 ON PURPOSE, unlike its five neighbours: they use 0 as "not one" because 0 is not a valid capacity or kind, but 0 IS a valid enum index, so a row that nobody wrote would read as enum 0 -- and a row nobody wrote is exactly how this fact went missing in the first place. With the bias, an unwritten row means NONE and the omission is inert. MEASURED 2026-09-05: SIX procedures bump AliasCount and exactly ONE writes this column, so five alias kinds leave it at whatever the global array holds -- which is 0, because AliasCount never decreases and no row is ever recycled, so an unwritten row has never been written. That is the bias paying off rather than luck, but it is only true WHILE rows are not recycled: if anything ever resets AliasCount or reuses a row, every one of the five becomes a stale read that fails OPEN (a set or file alias inheriting a previous enum alias's identity). Do not add five copies of the write -- a rule spelled once per allocator is the missing-copy shape this column already documents. Clear the row at the allocation, once, or keep the no-recycle invariant. bug-p-a-type-alias-drops-the-enum-identity-and-a-set-drops-its-char-element-kind }
   AliasStrElemTk : array[0..MAX_TYPEALIAS-1] of Integer; { named managed-STRING alias (`TW = WideString`): the ELEMENT TTypeKind ordinal, 0 = unset (read as tyChar). Exactly AliasStrCap's problem one type over — a USE of the alias is far from where the string type was parsed, so LastTypeStrElemTk is whatever the last unrelated declaration left behind. Without it `type TW = WideString; var x: TW; x[i]` indexes a UTF-16 string at stride 1, silently. feature-unicodestring-model }
   AliasIsSub : array[0..MAX_TYPEALIAS-1] of Boolean; { named SUBRANGE alias (T = lo..hi): bounds retained for {$R+}. BSS-false default keeps every other Register*Alias site honest without touching them (feature-pascal-range-checks-r-plus). }
+  AliasPtrIsSub : array[0..MAX_TYPEALIAS-1] of Boolean; { a pointer alias whose POINTEE is a subrange: its bounds are in AliasSubLo/Hi }
   AliasSubLo : array[0..MAX_TYPEALIAS-1] of Int64;
   AliasSubHi : array[0..MAX_TYPEALIAS-1] of Int64;
   AliasTargetNOff : array[0..MAX_TYPEALIAS-1] of Integer;

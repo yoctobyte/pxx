@@ -287,13 +287,43 @@ begin
   EmitEnumRTTI := hdr;
 end;
 
+function AccessorPart(ci, pri, fLen, mOff, mLen: Integer; setter: Boolean; at: Integer): Integer;
+{ Write the getter or setter of property pri: the kind (0 field or none, 1
+  method) at at - 8, the reference at at. The result is its part of PropProcs.
+  A virtual method is given by its slot: the record serves the descendants too.
+  bug-p-a-virtual-property-accessor-called-through-rtti-is-the-base-classs }
+var mIdx, fIdx: Integer; nm: AnsiString;
+begin
+  Result := 3;
+  if fLen > 0 then
+  begin
+    if setter then nm := TokSliceStr(UPropWriteFOff[pri], fLen) else nm := TokSliceStr(UPropReadFOff[pri], fLen);
+    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
+    if fIdx >= 0 then PatchDataU64(at, UFldOff_[fIdx]);
+    Result := 0;
+  end
+  else if mLen > 0 then
+  begin
+    PatchDataU64(at - 8, 1);
+    Result := 1;
+    mIdx := FindPropMeth(ci, pri, TokSliceStr(mOff, mLen), setter);
+    if mIdx < 0 then Exit;
+    if UMthVirSlot[mIdx] >= 0 then
+    begin
+      PatchDataU64(at, UMthVirSlot[mIdx] * 8);
+      Result := 2;
+    end
+    else if UMthProc_[mIdx] >= 0 then AddMethodFix(at, UMthProc_[mIdx], MFK_RTTIPROP);
+  end;
+end;
+
 { Fill a PropInfo record at the already-reserved offset piPos for property pri
   belonging to ci. The record (RTTI_PROP_SIZE bytes) must be reserved by the
   caller BEFORE calling this: InternStr appends string data to Data[], so any
   interning done here would otherwise land between consecutive records and
   break the runtime's fixed-stride props[i] indexing. }
 procedure EmitPropInfo(ci, pri, piPos: Integer);
-var tk, kind, tci, eid, strIdx, fIdx, mIdx, procIdx: Integer;
+var tk, kind, tci, eid, strIdx, fIdx, mIdx, procIdx, procs: Integer;
     nm: AnsiString;
 begin
   { name }
@@ -340,50 +370,42 @@ begin
       AddDataPtrFix(piPos + 16, EnumTypeRTTIOff[eid]);
   end;
 
-  { getter: field (getKind=0, getRef=byte offset) or method (getKind=1, getRef=code) }
-  if UPropReadFLen[pri] > 0 then
-  begin
-    nm := TokSliceStr(UPropReadFOff[pri], UPropReadFLen[pri]);
-    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
-    PatchDataU64(piPos + 24, 0);
-    if fIdx >= 0 then PatchDataU64(piPos + 32, UFldOff_[fIdx]);
-  end
-  else if UPropReadMLen[pri] > 0 then
-  begin
-    nm := TokSliceStr(UPropReadMOff[pri], UPropReadMLen[pri]);
-    mIdx := FindPropMeth(ci, pri, nm, False);
-    PatchDataU64(piPos + 24, 1);
-    if mIdx >= 0 then
-    begin
-      procIdx := UMthProc_[mIdx];
-      if UMthVirSlot[mIdx] >= 0 then procIdx := ResolveVMTSlotProc(ci, UMthVirSlot[mIdx]);
-      if procIdx >= 0 then AddMethodFix(piPos + 32, procIdx, MFK_RTTIPROP);
-    end;
-  end;
-
-  { setter }
-  if UPropWriteFLen[pri] > 0 then
-  begin
-    nm := TokSliceStr(UPropWriteFOff[pri], UPropWriteFLen[pri]);
-    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
-    PatchDataU64(piPos + 40, 0);
-    if fIdx >= 0 then PatchDataU64(piPos + 48, UFldOff_[fIdx]);
-  end
-  else if UPropWriteMLen[pri] > 0 then
-  begin
-    nm := TokSliceStr(UPropWriteMOff[pri], UPropWriteMLen[pri]);
-    mIdx := FindPropMeth(ci, pri, nm, True);
-    PatchDataU64(piPos + 40, 1);
-    if mIdx >= 0 then
-    begin
-      procIdx := UMthProc_[mIdx];
-      if UMthVirSlot[mIdx] >= 0 then procIdx := ResolveVMTSlotProc(ci, UMthVirSlot[mIdx]);
-      if procIdx >= 0 then AddMethodFix(piPos + 48, procIdx, MFK_RTTIPROP);
-    end;
-  end;
-
   { ordType: type-kind hint (size/sign for ordinals) }
   PatchDataU64(piPos + 56, tk);
+
+  { StoredProc, Index, Default and PropProcs, the last as fpc packs it: bits 0-1
+    the getter, 2-3 the setter, 4-5 stored (0 field, 1 method, 2 virtual method: its byte offset
+    in the VMT, 3 constant, and for an accessor none) and
+    6 for an index }
+  procs := AccessorPart(ci, pri, UPropReadFLen[pri], UPropReadMOff[pri], UPropReadMLen[pri], False, piPos + 32)
+           + 4 * AccessorPart(ci, pri, UPropWriteFLen[pri], UPropWriteMOff[pri], UPropWriteMLen[pri], True, piPos + 48);
+  if UPropHasIndex[pri] then procs := procs + 64;
+  if UPropStored[pri] = 2 then
+  begin
+    nm := TokSliceStr(UPropStOff[pri], UPropStLen[pri]);
+    fIdx := FindUField(PropAccessorClass(ci, pri), nm);
+    if fIdx >= 0 then PatchDataU64(piPos + 72, UFldOff_[fIdx])
+    else
+    begin
+      mIdx := FindUMeth(ci, nm);
+      procs := procs + 16;
+      if mIdx >= 0 then
+        if UMthVirSlot[mIdx] >= 0 then
+        begin
+          procs := procs + 16;
+          PatchDataU64(piPos + 72, UMthVirSlot[mIdx] * 8);
+        end
+        else if UMthProc_[mIdx] >= 0 then AddMethodFix(piPos + 72, UMthProc_[mIdx], MFK_RTTIPROP);
+    end;
+  end
+  else
+  begin
+    procs := procs + 48;
+    if UPropStored[pri] = 0 then PatchDataU64(piPos + 72, 1);
+  end;
+  { Index in the low half, Default in the high one }
+  PatchDataU64(piPos + 80, (Int64(UPropDef[pri]) shl 32) or (UPropIndexVal[pri] and $FFFFFFFF));
+  PatchDataU64(piPos + 88, procs);
   UPropRttiOff[pri] := piPos;   { EmitTypeInfoHeaders fills PropType }
 end;
 
