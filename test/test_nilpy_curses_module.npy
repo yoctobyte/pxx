@@ -1,0 +1,174 @@
+# curses, with its submodules ascii, textpad and panel: a child on a
+# pseudo-terminal draws and reads keys, this side types them.
+import os, pty, sys, signal, time, io, struct, fcntl, termios
+import curses
+import curses.ascii as a
+import curses.panel
+from curses.textpad import Textbox, rectangle
+
+def show(*a):
+    os.write(LOG, (" ".join([str(x) for x in a]) + "\n").encode())
+
+def bad(f, *a):
+    try:
+        show("no error:", f(*a))
+    except (curses.error, ValueError, TypeError, OverflowError) as e:
+        show(type(e).__name__ + ":", e)
+
+def ask(keys):
+    "tells the other side what to type"
+    os.write(LOG, b"KEYS " + keys.hex().encode() + b"\n")
+
+def draw(s, name):
+    curses.init_pair(1, curses.COLOR_RED, curses.COLOR_BLACK)
+    s.addstr(0, 0, "Hello " + name, curses.A_BOLD | curses.color_pair(1))
+    s.addstr(1, 2, "é中→")
+    s.addch(2, 1, "ü", curses.A_REVERSE)
+    s.hline(3, 0, curses.ACS_HLINE, 20)
+    s.vline(3, 21, "|", 3)
+    s.refresh()
+    show(s.getyx(), s.getmaxyx(), curses.LINES, curses.COLS, s.instr(0, 0, 9), s.inch(0, 0), curses.ACS_HLINE, curses.ACS_ULCORNER)
+    w = curses.newwin(4, 20, 4, 3)
+    w.box()
+    w.addnstr(1, 1, "abcdefgh", 4)
+    w.insstr(1, 1, "ins")
+    w.border("a", "b", "c")
+    w.noutrefresh()
+    curses.doupdate()
+    show([w.instr(i, 0) for i in range(3)], w.getbegyx(), w.getparyx(), w.enclose(5, 5), w.is_wintouched())
+    d = w.derwin(1, 5, 1, 1)
+    d.addstr("DE")
+    show(w.instr(1, 0, 6), d.getparyx())
+    f = io.BytesIO()
+    w.putwin(f)
+    f.seek(0)
+    g = curses.getwin(f)
+    show(g.getmaxyx(), g.instr(1, 0, 6))
+    pad = curses.newpad(30, 30)
+    for i in range(29): pad.addstr(i, 0, "line %d" % i)
+    pad.refresh(5, 0, 0, 30, 3, 38)
+    p1 = curses.panel.new_panel(w)
+    p2 = curses.panel.new_panel(curses.newwin(3, 9, 5, 5))
+    curses.panel.update_panels()
+    p1.top()
+    show(p1.above(), p1.below() is p2, curses.panel.top_panel() is p1, p2.hidden())
+    p1.hide()
+    show(p1.hidden(), curses.panel.bottom_panel() is p2)
+    return w
+
+def keys(s):
+    ask(b"a\x1bOA\x1b[B\n\x7fb\xc3\xa9\x1bOC")
+    first = [s.getch() for _ in range(6)]
+    show(first, s.getkey(), s.getkey(), s.get_wch(), s.get_wch() == curses.KEY_RIGHT)
+    s.timeout(50)
+    show(s.getch())
+    bad(s.getkey)
+    s.timeout(-1)
+    curses.echo()
+    ask(b"hey\n")
+    show(s.getstr(6, 0, 5))
+    curses.noecho()
+    rectangle(s, 0, 20, 4, 34)
+    ask(b"one\ntwo\x01\x0bXY\x10\x05!\x07")
+    show(repr(Textbox(curses.newwin(3, 12, 1, 21), insert_mode=True).edit()))
+    ask(b"zz\x02Q\n")
+    show(repr(Textbox(curses.newwin(1, 10, 8, 0)).edit(lambda c: c)))
+    curses.ungetch("q")
+    show(s.getch(), curses.keyname(259), curses.keyname(1), curses.unctrl(1), curses.has_key(curses.KEY_UP))
+
+def signals(s):
+    def handler(n, f): show("alarm")
+    def fails(n, f): raise ValueError("out")
+    signal.signal(signal.SIGALRM, handler)
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    show(s.getch())
+    s.timeout(50)            # an endless wait would miss a signal that comes just before it
+    signal.signal(signal.SIGALRM, fails)
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    try:
+        while True: s.getch()
+    except ValueError as e:
+        show("ValueError", e)
+    fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 20, 50, 0, 0))
+    os.kill(os.getpid(), signal.SIGWINCH)
+    c = -1
+    while c == -1: c = s.getch()
+    show(c == curses.KEY_RESIZE, s.getmaxyx())
+    signal.signal(signal.SIGALRM, lambda n, f: os.kill(os.getpid(), signal.SIGINT))
+    signal.setitimer(signal.ITIMER_REAL, 0.1)
+    while True: s.getch()
+
+def errors(s):
+    w = curses.newwin(3, 5)
+    bad(s.move, 99, 0)
+    bad(s.addstr, 99, 0, "x")
+    bad(s.addch, 0, 0, "ab")
+    bad(s.addch, 0, 0, 1.5)
+    bad(s.addstr, 5)
+    bad(w.addstr, 2, 0, "too long")
+    bad(w.refresh, 1, 2, 3, 4, 5, 6)
+    bad(curses.newpad(3, 3).refresh)
+    bad(curses.init_pair, 1, 99999, 0)
+    bad(curses.init_pair, 0, 1, 1)
+    bad(curses.color_content, -1)
+    bad(curses.keyname, -1)
+    bad(curses.ungetch, "é")
+    bad(w.mvwin, 50, 50)
+    show(curses.color_pair(3), curses.pair_number(768), curses.COLORS, curses.pair_content(1), curses.termname(), curses.tigetnum("cols"), curses.tigetstr("cup"), curses.tparm(curses.tigetstr("cup"), 4, 9))
+    curses.curs_set(0)
+
+def child():
+    bad(curses.newwin, 3, 3)
+    bad(curses.tigetstr, "cup")
+    w = curses.wrapper(draw, "you")
+    curses.wrapper(keys)
+    curses.wrapper(errors)
+    try:
+        curses.wrapper(lambda s: 1 / 0)
+    except ZeroDivisionError as e:
+        show(e, curses.isendwin())
+    try:
+        curses.wrapper(signals)
+    except KeyboardInterrupt:
+        show("interrupted", curses.isendwin())
+
+r, LOG = os.pipe()
+pid, fd = pty.fork()
+if pid == 0:
+    os.close(r)
+    signal.alarm(20)
+    time.sleep(0.1)
+    for name in ("LINES", "COLUMNS", "NO_COLOR"): os.environ.pop(name, None)
+    os.environ["TERM"] = "xterm-256color"
+    code = 1
+    try:
+        child()
+        code = 0
+    except Exception as e:
+        show(type(e).__name__, e)
+    os._exit(code)
+os.close(LOG)
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 12, 40, 0, 0))
+import select
+screen = b""
+log = b""
+while True:
+    ready = select.select([r, fd], [], [])[0]
+    if fd in ready:
+        try:
+            screen += os.read(fd, 65536)
+        except OSError:
+            break
+    if r in ready:
+        data = os.read(r, 65536)
+        if not data:
+            break
+        log += data
+        while b"\n" in log:
+            line, log = log.split(b"\n", 1)
+            if line.startswith(b"KEYS "):
+                os.write(fd, bytes.fromhex(line[5:].decode()))
+            else:
+                print(line.decode())
+print(os.waitpid(pid, 0)[1], [x in screen for x in (b"Hello you", "é中→".encode(), b"\x1b[31m", b"\x1b[?1049h", b"\x1b[?1049l", b"line 5", b"nothing")])
+print([f(c) for c in (0, 65, "a", 127, 200, "\t") for f in (a.isalnum, a.iscntrl, a.isgraph, a.ispunct, a.isspace, a.isxdigit, a.ismeta, a.ascii, a.ctrl, a.alt, a.unctrl)], a.controlnames[32], a.ESC)

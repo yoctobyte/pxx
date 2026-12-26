@@ -1,0 +1,14 @@
+one 3 True 7 7 1 [2, 3]
+two 3 True 10 c x {'y': 1}
+('/dev/null', False)
+('/dev/null', True)
+(1, 'q', (4, 6.0))
+4 5 5 2
+([0, 1, 2, (0, 'x'), (1, 'y'), 'a', 'b', 3, False], 8, {'z': 1}, {0: 0, 1: 1})
+None None None 1 q
+[2, 3, 1]
+[5, 4]
+10 6 4
+21.5
+2
+ss

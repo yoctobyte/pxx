@@ -6368,7 +6368,7 @@ function PyDefBlockEnd(i: Integer; var bodyAt: Integer): Integer; forward;
 
 procedure PyScanDefGlobals(bodyStart: Integer);
 { Collect the `global` / `nonlocal` names declared anywhere in the def body that
-  starts at bodyStart, into PyDefGlobalName. Token-scanned rather than collected
+  starts at bodyStart, into PyDefGlobals. Token-scanned rather than collected
   while parsing, because the answer is needed by the FIRST assignment in the
   body and Python's rule is whole-function: `g = 1` on line 2 is still a module
   write when `global g` appears on line 9. Statement-start only, so a variable
@@ -6380,7 +6380,7 @@ procedure PyScanDefGlobals(bodyStart: Integer);
   body when it is parsed, and PyParseDef saves/restores the list around it. }
 var i, depth, bodyAt: Integer;
 begin
-  PyDefGlobalCount := 0;
+  PyDefGlobals := '';
   { bodyStart is already INSIDE the block — PyParseDefHeader / PyParseMethod
     consume the tkIndent before recording it — so the scan starts at depth 1
     rather than hunting for an INDENT that has already gone by. Getting this
@@ -6408,11 +6408,8 @@ begin
       Inc(i);
       while (i < TokCount) and (Tokens[i].Kind = tkIdent) do
       begin
-        if PyDefGlobalCount < PY_MAX_DEF_GLOBALS then
-        begin
-          PyDefGlobalName[PyDefGlobalCount] := GetTokenStr(i);
-          Inc(PyDefGlobalCount);
-        end;
+        if PyDefGlobals = '' then PyDefGlobals := ':';
+        PyDefGlobals := PyDefGlobals + GetTokenStr(i) + ':';
         Inc(i);
         if (i < TokCount) and (Tokens[i].Kind = tkComma) then Inc(i) else Break;
       end;
@@ -6423,11 +6420,8 @@ begin
 end;
 
 function PyDefDeclaresGlobal(const nm: AnsiString): Boolean;
-var i: Integer;
 begin
-  Result := False;
-  for i := 0 to PyDefGlobalCount - 1 do
-    if PyDefGlobalName[i] = nm then begin Result := True; Exit; end;
+  Result := (PyDefGlobals <> '') and (Pos(':' + nm + ':', PyDefGlobals) > 0);
 end;
 
 function PyAssignTargetSym(const nm: AnsiString): Integer;
@@ -12287,9 +12281,8 @@ end;
   construction: a factory default is re-parsed per construction site, so a
   second copy would quietly diverge. }
 const
-  { widest dataclass argument list the keyword binder handles; the ctor
-    synthesiser already caps a dataclass at 15 fields }
-  PY_MAX_DC_KW = 32;
+  { widest argument list the keyword binder of a constructor handles }
+  PY_MAX_DC_KW = MAX_PROC_PARAMS;
 
 { Evaluate a dataclass field's EXPRESSION default at the class statement, into
   a hidden global named after the class and the field.
@@ -43139,7 +43132,7 @@ begin
              (Syms[csym].TypeKind <> tyRecord) then
           begin
             if nCaps >= PY_MAX_CAPS then
-              Error('Nil Python: a nested def may capture at most 8 enclosing names');
+              Error('Nil Python: a nested def may capture at most ' + PyIntLiteralText(PY_MAX_CAPS) + ' enclosing names');
             capNames[nCaps] := cname;
             { A PROMOTABLE INT is captured as a VARIANT. Its rvalue is the
               frame SLOT ADDRESS, so a by-value promo parameter hands the
@@ -43191,7 +43184,7 @@ begin
                      not Syms[csym2].IsArray and (Syms[csym2].TypeKind <> tyRecord) then
                   begin
                     if nCaps >= PY_MAX_CAPS then
-                      Error('Nil Python: a nested def may capture at most 8 enclosing names');
+                      Error('Nil Python: a nested def may capture at most ' + PyIntLiteralText(PY_MAX_CAPS) + ' enclosing names');
                     capNames[nCaps] := cn2;
                     capTypes[nCaps] := Syms[csym2].TypeKind;
                     { promo -> variant, same reason as the site above }
@@ -51399,8 +51392,8 @@ var isGenDef: Boolean;
     pbLocal: array[0..MAX_PROC_PARAMS - 1] of Integer;
     savedNest, savedTok, savedLam, savedHoist, savedSelf2: Integer;
     defTok0: Integer;   { this def's `def` token — the redefinition key }
-    savedDefGlobals: array[0..PY_MAX_DEF_GLOBALS-1] of AnsiString;
-    savedDefGlobalCount, dgI, cellInit: Integer;
+    savedDefGlobals: AnsiString;
+    cellInit: Integer;
     retType: TTypeKind; isProc, capByRef: Boolean;
     cleanupPad: Integer; savedCleanupActive: Boolean;
 begin
@@ -51436,8 +51429,7 @@ begin
   { Python's binding rule is per-FUNCTION, so the `global`/`nonlocal` set is a
     property of THIS body — saved and restored so a nested def (drained at the
     end of this routine) cannot leak its declarations into the enclosing one. }
-  savedDefGlobalCount := PyDefGlobalCount;
-  for dgI := 0 to PyDefGlobalCount - 1 do savedDefGlobals[dgI] := PyDefGlobalName[dgI];
+  savedDefGlobals := PyDefGlobals;
   { The REAL header parse — non-constant defaults are evaluated here, at the
     point the def statement stands, which is where Python evaluates them.
 
@@ -51891,8 +51883,7 @@ begin
     Next;
   end;
   PyDrainPendingLambdas(savedLam);
-  PyDefGlobalCount := savedDefGlobalCount;
-  for dgI := 0 to savedDefGlobalCount - 1 do PyDefGlobalName[dgI] := savedDefGlobals[dgI];
+  PyDefGlobals := savedDefGlobals;
 end;
 
 { Is the `def` at token index defIdx decorated with @property or @x.setter?
@@ -60539,8 +60530,8 @@ var isGenDef: Boolean;
     psigs: array[0..MAX_PROC_PARAMS - 1] of Integer;   { Callable signature per parameter, or -1 }
     isCtor: Boolean; isKwP: Boolean; starCi: Integer;
     savedNest, savedTok, savedLam, savedSelf2: Integer; savedPfx, savedPfx2: AnsiString;
-    savedDefGlobals: array[0..PY_MAX_DEF_GLOBALS-1] of AnsiString;
-    savedDefGlobalCount, dgI, cellInit: Integer;
+    savedDefGlobals: AnsiString;
+    cellInit: Integer;
     pbInit, pbAsgn: Integer;
     pbRedo: Boolean; pbTk: TTypeKind;
     pbLocal: array[0..MAX_PROC_PARAMS - 1] of Integer;
@@ -60586,8 +60577,7 @@ begin
   { Python's binding rule is per-FUNCTION, so the `global`/`nonlocal` set is a
     property of THIS body — saved and restored so a nested def (drained at the
     end of this routine) cannot leak its declarations into the enclosing one. }
-  savedDefGlobalCount := PyDefGlobalCount;
-  for dgI := 0 to PyDefGlobalCount - 1 do savedDefGlobals[dgI] := PyDefGlobalName[dgI];
+  savedDefGlobals := PyDefGlobals;
 
   Expect(tkFunction, 'def');
   origName := CurTok.SVal; name := PyMethodName(origName);
@@ -61078,8 +61068,7 @@ begin
     Next;
   end;
   PyDrainPendingLambdas(savedLam);
-  PyDefGlobalCount := savedDefGlobalCount;
-  for dgI := 0 to savedDefGlobalCount - 1 do PyDefGlobalName[dgI] := savedDefGlobals[dgI];
+  PyDefGlobals := savedDefGlobals;
 end;
 
 { Emit the synthesized @dataclass ctor body: spill params, then
@@ -65924,11 +65913,11 @@ end;
   `nm` never reads the module global, and its uses must not force that global
   into existence. `global nm` takes it back: then the body really does write the
   module global and its uses DO count, so that wins wherever it appears.
-  Covers plain `nm =` and `for nm in`; `with ... as nm` and comprehension
-  targets are not detected yet and stay conservative (treated as NOT binding,
-  i.e. today's behaviour). Cost note: def bodies do not overlap, so summing
+  A comprehension's own names are PyTokOfInnerScope's. Cost note: def bodies do not overlap, so summing
   these scans over one caller pass is still one pass over the tokens — this does
   NOT reintroduce the PyFindBodyEnd-per-construct blowup. }
+function PyTokBindsName(i: Integer; handlers: Boolean): Boolean; forward;
+
 function PyDefBindsNameLocally(defTok: Integer; const nm: AnsiString): Boolean;
 var j, k, bdepth: Integer; atStart: Boolean;
 begin
@@ -65973,16 +65962,103 @@ begin
               ((Tokens[j].Kind = tkFor) or TokenCaseEqual(j, 'for')) and
               (j + 1 < MainProgramTokCount) and (Tokens[j + 1].Kind = tkIdent) and
               (GetTokenStr(j + 1) = nm) then
-        Result := True;
+        Result := True
+      else if not Result and (Tokens[j].Kind = tkIdent) and PyTokenIsName(j, nm) then
+        Result := PyTokBindsName(j, True);
     end;
     Inc(j);
+  end;
+end;
+
+{ Does the statement around token i bind the name there other than by a plain
+  `NAME =`: a target of a tuple, a chain or a `for`, a `with`'s `as`, with
+  handlers an `except`'s, a walrus? }
+function PyTokBindsName(i: Integer; handlers: Boolean): Boolean;
+var st, j, b: Integer;
+begin
+  Result := False;
+  if (Tokens[i].Kind <> tkIdent) or (i <= PyScanLo) or (Tokens[i - 1].Kind = tkDot) then Exit;
+  if (Tokens[i + 1].Kind = tkColon) and (Tokens[i + 2].Kind = tkAssign) then
+  begin Result := True; Exit; end;
+  if Tokens[i + 1].Kind in [tkDot, tkLBrack, tkLParen] then Exit;
+  st := i;
+  while (st > PyScanLo) and
+        not (Tokens[st - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(st);
+  if (Tokens[i - 1].Kind = tkIdent) and TokenCaseEqual(i - 1, 'as') then
+    Result := (Tokens[st].Kind = tkWith) or (handlers and (Tokens[st].Kind = tkExcept)) or
+              ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'with'))
+  else if (Tokens[st].Kind = tkFor) or ((Tokens[st].Kind = tkIdent) and TokenCaseEqual(st, 'for')) then
+  begin
+    b := 0;
+    for j := st + 1 to i do
+      if Tokens[j].Kind = tkIn then Exit
+      else if Tokens[j].Kind = tkLBrack then Inc(b)
+      else if Tokens[j].Kind = tkRBrack then Dec(b);
+    Result := (b = 0) and (i > st);
+  end
+  else
+    Result := PyBindsInGroup(i);
+end;
+
+{ Is the name at token j, inside a def, one that a comprehension or a lambda
+  around it binds, or a keyword of a call? }
+function PyTokOfInnerScope(j: Integer; const nm: AnsiString): Boolean;
+var st, p, q, b: Integer; tgt: Boolean;
+begin
+  Result := False;
+  st := j;
+  while (st > PyScanLo) and
+        not (Tokens[st - 1].Kind in [tkIndent, tkDedent, tkSemicolon]) and
+        ((Tokens[st - 1].Kind <> tkNewline)) do Dec(st);
+  if (j > st) and (Tokens[j + 1].Kind = tkAssign) and (Tokens[j - 1].Kind in [tkLParen, tkComma]) then
+  begin
+    b := 0;
+    for p := st to j do
+      if Tokens[p].Kind = tkLParen then Inc(b) else if Tokens[p].Kind = tkRParen then Dec(b);
+    if b > 0 then begin Result := True; Exit; end;
+  end;
+  { each bracket around j, from the inside out }
+  b := 0;
+  p := j;
+  while p >= st do
+  begin
+    if (p < j) and (Tokens[p].Kind in [tkRParen, tkRBrack, tkEnd]) then Inc(b)
+    else if (p < j) and (Tokens[p].Kind in [tkLParen, tkLBrack, tkBegin]) then
+    begin
+      if b > 0 then Dec(b)
+      else
+      begin
+        q := p + 1;
+        tgt := False;
+        while (q < MainProgramTokCount) and not ((b = 0) and (Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd])) do
+        begin
+          if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(b)
+          else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(b);
+          if (b = 0) and ((Tokens[q].Kind = tkFor) or ((Tokens[q].Kind = tkIdent) and TokenCaseEqual(q, 'for'))) then tgt := True
+          else if (b = 0) and (Tokens[q].Kind = tkIn) then tgt := False
+          else if tgt and PyTokenIsName(q, nm) then begin Result := True; Exit; end;
+          Inc(q);
+        end;
+        b := 0;
+      end;
+    end
+    else if (b = 0) and (Tokens[p].Kind = tkIdent) and (p < j) and TokenCaseEqual(p, 'lambda') then
+    begin
+      q := p + 1;
+      while (q < MainProgramTokCount) and not (Tokens[q].Kind in [tkColon, tkNewline]) do
+      begin
+        if PyTokenIsName(q, nm) then begin Result := True; Exit; end;
+        Inc(q);
+      end;
+    end;
+    Dec(p);
   end;
 end;
 
 procedure PyAllocModuleGlobals;
 const PY_ALLOCMOD_MAXDEPTH = 255;
 var i, j, k, depth, idx, ci, pci: Integer; nm: AnsiString;
-    usedEarlier, pendingDef, pendingShadow: Boolean;
+    usedEarlier, pendingDef, pendingShadow, group: Boolean;
     inDefStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     shadowStack: array[0..PY_ALLOCMOD_MAXDEPTH] of Boolean;
     { opq[d]: the suite at depth d is a def or class body (or inside one), so an
@@ -66027,14 +66103,16 @@ begin
     else if Tokens[i].Kind = tkDedent then Dec(depth)
     else if (depth >= 0) and (depth <= PY_ALLOCMOD_MAXDEPTH) and (not opq[depth]) and
             (Tokens[i].Kind = tkIdent) and
-            (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkAssign) and
+            (i + 1 < MainProgramTokCount) and
             { a STATEMENT BOUNDARY — see the note in PyCollectModuleLocalsAST:
               a keyword argument inside a call is not an assignment }
-            ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent,
-                                                       tkDedent, tkSemicolon])) then
+            (((Tokens[i + 1].Kind = tkAssign) and
+              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent,
+                                                         tkDedent, tkSemicolon]))) or
+             PyTokBindsName(i, False)) then
     begin
       nm := GetTokenStr(i);
-      if (PyProgSym(nm) < 0) and not PyIsModuleUnpackTarget(nm) then
+      if PyProgSym(nm) < 0 then
       begin
         { the read has to be INSIDE A DEF (a routine), not merely inside any
           indented block: a module-level use before the assignment is a
@@ -66102,7 +66180,8 @@ begin
                     tyVariant, and `-z` then lost the sign of zero through the
                     variant's `0 - v` rewrite (Mat4.look_at, found by the
                     lekkerzeilen parity sweep 2026-09-16) }
-                  not ((j > PyScanLo) and (Tokens[j - 1].Kind = tkDot)) then
+                  not ((j > PyScanLo) and (Tokens[j - 1].Kind = tkDot)) and
+                  not PyTokOfInnerScope(j, nm) then
           begin
             usedEarlier := True;
             Break;
@@ -66130,7 +66209,9 @@ begin
             assignment, but a name it has resolved to a user CLASS is exactly
             the information being discarded here. }
           pci := PyFindConstraint(nm);
-          if (pci >= 0) and (PyLocals[pci].TypeKind = tyClass) and
+          { what a tuple, a `for` or an `as` puts there is known when it is }
+          group := (Tokens[i + 1].Kind <> tkAssign) or PyTokBindsName(i, False) or PyIsModuleUnpackTarget(nm);
+          if not group and (pci >= 0) and (PyLocals[pci].TypeKind = tyClass) and
              (PyLocals[pci].RecCi >= 0) then
           begin
             ci := AllocVar(nm, tyClass);

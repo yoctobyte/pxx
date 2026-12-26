@@ -1,0 +1,66 @@
+# A module name that something other than `NAME = value` binds -- a tuple, a
+# loop, a `with`, a chain, a walrus -- is there for a def that stands above it.
+import os
+
+def show(what):
+    print(what, r, w > r, total, last, first, rest)
+
+def reads_file():
+    return f.name, f.closed
+
+def loops():
+    # its own names, whatever the module calls so
+    out = []
+    for i in range(3): out.append(i)
+    for a, i in enumerate("xy"): out.append((a, i))
+    out += [n for n in "ab"] + [k + v for k, v in [(1, 2)]]
+    g = lambda q: q * 2
+    with open("/dev/null") as h: out.append(h.closed)
+    return out, g(4), dict(z=1), {m: m for m in range(2)}
+
+class Reader:
+    def get(self):
+        return i, n, (z, m)
+
+def sets():
+    global count
+    count += 1
+    return count
+
+r, w = os.pipe()
+total = last = 7
+first, *rest = [1, 2, 3]
+show("one")
+for last in "abc":
+    total += 1
+first, rest = "x", {"y": 1}
+show("two")
+with open("/dev/null") as f:
+    print(reads_file())
+print(reads_file())
+for i, n in enumerate("pq"): pass
+if (z := len("four")) > 3:
+    m = z * 1.5
+print(Reader().get())
+count, k = divmod(17, 5)
+print(sets(), sets(), count, k)
+print(loops())
+q = h = v = None
+print(q, h, v, i, n)
+
+def later():
+    return [t for t in ts] + [u]
+for u, ts in [(1, [2, 3]), (4, [5])]:
+    print(later())
+
+class Point:
+    def __init__(self, x): self.x = x
+    def twice(self): return self.x * 2
+def use(): return p1.twice() + p2.x
+p1, p2 = Point(3), Point(4)
+print(use(), p1.twice(), p2.x)
+p1.x = 10
+p2 = Point(1.5)
+print(use())
+for p1 in (Point(1), Point("s")):
+    print(p1.twice())

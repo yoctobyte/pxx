@@ -1,0 +1,38 @@
+error: must call initscr() first
+error: must call setupterm() first
+(3, 21) (12, 40) 12 40 b'Hello you' 2097480 4194417 4194412
+[b'lcccccccccccccccccck', b'ainsabcd           b', b'a                  b'] (4, 3) (-1, -1) True False
+b'aDEsab' (1, 1)
+(4, 20) b'aDEsab'
+None True True False
+True True
+[97, 259, 27, 91, 66, 10] KEY_BACKSPACE b é True
+-1
+error: no input
+b'hey'
+'one! \n XY \n'
+'zQ '
+113 b'KEY_UP' b'^A' b'^A' True
+error: wmove() returned ERR
+error: addwstr() returned ERR
+TypeError: expect int or bytes or str of length 1, got a str of length 2
+TypeError: expect int or bytes or str of length 1, got float
+TypeError: expect bytes or str, got int
+error: addwstr() returned ERR
+TypeError: refresh() takes no arguments (6 given)
+error: refresh() for a pad requires 6 arguments
+ValueError: Color number is greater than COLORS-1 (255).
+error: init_extended_pair() returned ERR
+ValueError: Color number is less than 0.
+ValueError: invalid key number
+OverflowError: byte doesn't fit in chtype
+error: mvwin() returned ERR
+768 3 256 (1, 0) b'xterm-256color' 40 b'\x1b[%i%p1%d;%p2%dH' b'\x1b[5;10H'
+division by zero True
+alarm
+-1
+ValueError out
+True (20, 50)
+interrupted True
+0 [True, True, True, True, True, True, False]
+[False, True, False, False, False, False, False, 0, 0, 128, '^@', True, False, True, False, False, True, False, 65, 1, 193, 'A', True, False, True, False, False, True, False, 'a', '\x01', 'á', 'a', False, True, False, False, False, False, False, 127, 31, 255, '^?', False, False, False, False, False, False, True, 72, 8, 200, '!H', False, True, False, False, True, False, False, '\t', '\t', '\x89', '^I'] SP 27

@@ -1,3 +1,3 @@
-# curses is a Python module, and here the C header; the build says so.
+# with --no-shims curses is the C header, not the Python module; the build says so.
 import curses
 print(1)

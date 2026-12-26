@@ -180,8 +180,7 @@ const
   HIDE_RANK_SELF = 100000;
   PY_MAX_NESTED = 512;  { queued nested defs per enclosing body (feature-nilpy-nested-defs); uforth registers ~100 native-word bodies in one setup function }
   PY_MAX_CAPS = 20;     { enclosing locals one nested def may capture }
-  PY_MAX_DEF_GLOBALS = 32;
-  PY_MAX_MODULE_BINDINGS = 32;  { module-level bindings of ONE name the field pre-pass will look at (PyModuleBindingsOf); a name rebound more often than this at module scope keeps the first 32 }  { `global`/`nonlocal` names one def body may declare }
+  PY_MAX_MODULE_BINDINGS = 32;  { module-level bindings of ONE name the field pre-pass will look at (PyModuleBindingsOf); a name rebound more often than this at module scope keeps the first 32 }
   { An AN_ARG whose value is a `*xs` operand SPLICED into a collecting callee's
     packing — `f(*xs)` where `f` itself declares `*args`. Rides ASTIVal, whose
     other meanings on an AN_ARG are 0 = positional, >0 = a parameter SLOT
@@ -6562,8 +6561,7 @@ var
     def's declarations do not leak into its enclosing one. `nonlocal` is kept
     in the same list because a nonlocal name must not become a fresh local
     either — its write propagation is feature-nilpy-nonlocal-write-propagation. }
-  PyDefGlobalCount : Integer;
-  PyDefGlobalName : array[0..PY_MAX_DEF_GLOBALS-1] of AnsiString;
+  PyDefGlobals : AnsiString;   { the names one def body declares `global`/`nonlocal`: ':a:b:', '' without }
   { 1 + token index of a NESTED def's `def` token, 0 = none. Recorded so the
     def taken AS A VALUE (`target.native = does_runtime`) can be re-lowered as
     a pyeval closure binding its default-arg/captured values at that point

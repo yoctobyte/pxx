@@ -1,0 +1,189 @@
+# A def may declare any number of names global, and a constructor take any number
+# of keywords: names past the 32nd were locals, without a word.
+G0: int = 0
+G1: int = 0
+G2: int = 0
+G3: int = 0
+G4: int = 0
+G5: int = 0
+G6: int = 0
+G7: int = 0
+G8: int = 0
+G9: int = 0
+G10: int = 0
+G11: int = 0
+G12: int = 0
+G13: int = 0
+G14: int = 0
+G15: int = 0
+G16: int = 0
+G17: int = 0
+G18: int = 0
+G19: int = 0
+G20: int = 0
+G21: int = 0
+G22: int = 0
+G23: int = 0
+G24: int = 0
+G25: int = 0
+G26: int = 0
+G27: int = 0
+G28: int = 0
+G29: int = 0
+G30: int = 0
+G31: int = 0
+G32: int = 0
+G33: int = 0
+G34: int = 0
+G35: int = 0
+G36: int = 0
+G37: int = 0
+G38: int = 0
+G39: int = 0
+G40: int = 0
+G41: int = 0
+G42: int = 0
+G43: int = 0
+G44: int = 0
+G45: int = 0
+G46: int = 0
+G47: int = 0
+G48: int = 0
+G49: int = 0
+G50: int = 0
+G51: int = 0
+G52: int = 0
+G53: int = 0
+G54: int = 0
+G55: int = 0
+G56: int = 0
+G57: int = 0
+G58: int = 0
+G59: int = 0
+def f():
+    global G0, G1, G2, G3, G4, G5
+    global G6, G7, G8, G9, G10, G11
+    global G12, G13, G14, G15, G16, G17
+    global G18, G19, G20, G21, G22, G23
+    global G24, G25, G26, G27, G28, G29
+    global G30, G31, G32, G33, G34, G35
+    global G36, G37, G38, G39, G40, G41
+    global G42, G43, G44, G45, G46, G47
+    global G48, G49, G50, G51, G52, G53
+    global G54, G55, G56, G57, G58, G59
+    G0 = 1
+    G1 = 2
+    G2 = 3
+    G3 = 4
+    G4 = 5
+    G5 = 6
+    G6 = 7
+    G7 = 8
+    G8 = 9
+    G9 = 10
+    G10 = 11
+    G11 = 12
+    G12 = 13
+    G13 = 14
+    G14 = 15
+    G15 = 16
+    G16 = 17
+    G17 = 18
+    G18 = 19
+    G19 = 20
+    G20 = 21
+    G21 = 22
+    G22 = 23
+    G23 = 24
+    G24 = 25
+    G25 = 26
+    G26 = 27
+    G27 = 28
+    G28 = 29
+    G29 = 30
+    G30 = 31
+    G31 = 32
+    G32 = 33
+    G33 = 34
+    G34 = 35
+    G35 = 36
+    G36 = 37
+    G37 = 38
+    G38 = 39
+    G39 = 40
+    G40 = 41
+    G41 = 42
+    G42 = 43
+    G43 = 44
+    G44 = 45
+    G45 = 46
+    G46 = 47
+    G47 = 48
+    G48 = 49
+    G49 = 50
+    G50 = 51
+    G51 = 52
+    G52 = 53
+    G53 = 54
+    G54 = 55
+    G55 = 56
+    G56 = 57
+    G57 = 58
+    G58 = 59
+    G59 = 60
+f()
+print(G0, G1, G2, G3, G4, G5, G6, G7, G8, G9, G10, G11, G12, G13, G14, G15, G16, G17, G18, G19, G20, G21, G22, G23, G24, G25, G26, G27, G28, G29, G30, G31, G32, G33, G34, G35, G36, G37, G38, G39, G40, G41, G42, G43, G44, G45, G46, G47, G48, G49, G50, G51, G52, G53, G54, G55, G56, G57, G58, G59)
+class C:
+    def __init__(self, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16, a17, a18, a19, a20, a21, a22, a23, a24, a25, a26, a27, a28, a29, a30, a31, a32, a33, a34, a35, a36, a37, a38, a39, a40, a41, a42, a43, a44, a45, a46, a47, a48, a49):
+        self.a0 = a0
+        self.a1 = a1
+        self.a2 = a2
+        self.a3 = a3
+        self.a4 = a4
+        self.a5 = a5
+        self.a6 = a6
+        self.a7 = a7
+        self.a8 = a8
+        self.a9 = a9
+        self.a10 = a10
+        self.a11 = a11
+        self.a12 = a12
+        self.a13 = a13
+        self.a14 = a14
+        self.a15 = a15
+        self.a16 = a16
+        self.a17 = a17
+        self.a18 = a18
+        self.a19 = a19
+        self.a20 = a20
+        self.a21 = a21
+        self.a22 = a22
+        self.a23 = a23
+        self.a24 = a24
+        self.a25 = a25
+        self.a26 = a26
+        self.a27 = a27
+        self.a28 = a28
+        self.a29 = a29
+        self.a30 = a30
+        self.a31 = a31
+        self.a32 = a32
+        self.a33 = a33
+        self.a34 = a34
+        self.a35 = a35
+        self.a36 = a36
+        self.a37 = a37
+        self.a38 = a38
+        self.a39 = a39
+        self.a40 = a40
+        self.a41 = a41
+        self.a42 = a42
+        self.a43 = a43
+        self.a44 = a44
+        self.a45 = a45
+        self.a46 = a46
+        self.a47 = a47
+        self.a48 = a48
+        self.a49 = a49
+c = C(a49=49, a48=48, a47=47, a46=46, a45=45, a44=44, a43=43, a42=42, a41=41, a40=40, a39=39, a38=38, a37=37, a36=36, a35=35, a34=34, a33=33, a32=32, a31=31, a30=30, a29=29, a28=28, a27=27, a26=26, a25=25, a24=24, a23=23, a22=22, a21=21, a20=20, a19=19, a18=18, a17=17, a16=16, a15=15, a14=14, a13=13, a12=12, a11=11, a10=10, a9=9, a8=8, a7=7, a6=6, a5=5, a4=4, a3=3, a2=2, a1=1, a0=0)
+print(c.a0, c.a25, c.a49)

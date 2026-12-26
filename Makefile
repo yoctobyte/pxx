@@ -1327,8 +1327,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_unclosed26 | diff -u test/test_nilpy_a_write_to_a_file_never_closed_lands.expected -
 	! ./$(COMPILER) test/test_nilpy_a_class_statement_inside_a_def_is_refused_fail.py $(TESTTMP)/test_nilpy_localcls26 > $(TESTTMP)/test_nilpy_localcls.log 2>&1
 	grep -q "class statement inside a def is not supported" $(TESTTMP)/test_nilpy_localcls.log
-	# import of a stdlib name that a C header answers says so, once
-	./$(COMPILER) test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
+	# import of a stdlib name that a C header answers says so, once (--no-shims: lib/rtl has a curses)
+	./$(COMPILER) --no-shims test/test_nilpy_import_header_note.npy $(TESTTMP)/test_nilpy_hdrnote26 > $(TESTTMP)/test_nilpy_hdrnote.log
 	test "$$(grep -c '^note: import curses is the C header' $(TESTTMP)/test_nilpy_hdrnote.log)" = 1
 	./$(COMPILER) test/test_nilpy_a_repr_dunder_taken_as_a_value.py $(TESTTMP)/test_nilpy_reprval26
 	$(TESTTMP)/test_nilpy_reprval26 | diff -u test/test_nilpy_a_repr_dunder_taken_as_a_value.expected -
@@ -7569,6 +7569,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n81_0 | diff -u test/test_nilpy_sqlite3_cursors_and_functions.expected -
 	./$(COMPILER) test/test_nilpy_sqlite3_types_and_files.npy $(TESTTMP)/test_nilpy_n81_1
 	$(TESTTMP)/test_nilpy_n81_1 | diff -u test/test_nilpy_sqlite3_types_and_files.expected -
+	./$(COMPILER) test/test_nilpy_curses_module.npy $(TESTTMP)/test_nilpy_n82_0
+	$(TESTTMP)/test_nilpy_n82_0 | diff -u test/test_nilpy_curses_module.expected -
+	./$(COMPILER) test/test_nilpy_names_bound_below_the_def_that_reads_them.npy $(TESTTMP)/test_nilpy_n82_1
+	$(TESTTMP)/test_nilpy_n82_1 | diff -u test/test_nilpy_names_bound_below_the_def_that_reads_them.expected -
+	./$(COMPILER) test/test_nilpy_more_than_32_globals_in_a_def.npy $(TESTTMP)/test_nilpy_n82_2
+	$(TESTTMP)/test_nilpy_n82_2 | diff -u test/test_nilpy_more_than_32_globals_in_a_def.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -
