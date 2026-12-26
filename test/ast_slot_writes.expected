@@ -1281,9 +1281,11 @@ AN_MANAGED_INIT Right -1
 AN_MANAGED_INIT Right miCnt
 AN_METACLASS_NEW Right crefNode
 AN_METHODREF Left WithOperandOfMethod(name, mmi)
+AN_METHODREF Left a
 AN_METHODREF Left node
 AN_METHODREF Left opNode
 AN_METHODREF Left valNode
+AN_METHODREF Right UMthVirSlot[RoutineMethodRow(pi)]
 AN_METHODREF Right UMthVirSlot[mmi]
 AN_METHODREF Right UMthVirSlot[rmmi]
 AN_MULHI Left CurASTNode

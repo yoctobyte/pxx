@@ -1858,19 +1858,23 @@ begin
           rather than growing a fourth: default properties, virtual methods, properties and the
           class-reference ops all come along for free, and cannot drift again. }
         { `(p + 1)^`, `(p + 1)[i]`: the walker of the casts knows arrays, their
-          low bounds and their rows }
+          low bounds and their rows; a short string keeps the general path,
+          which knows its capacity }
         if PasSourceNow and (CurTok.Kind in [tkCaret, tkLBrack]) and (ASTKind[node] = AN_BINOP) and
            (IntToTypeKind(ASTTk[node]) = tyPointer) then
         begin
           tk := tyInteger; recName := REC_NONE;
           ResolveDerefShape(node, tk, recName, derefRem, derefBaseTk, derefBaseRec);
-          if recName <> REC_NONE then ASTSOffset[node] := recName;   { for ResolveNodeRec }
-          if derefRem > 0 then Inc(derefRem);
           prevTok := Ord(tk); baseRec := recName;
           tk := tyPointer; recName := REC_NONE;
-          ParseCastPostfixSuffix(node, tk, recName, -1, IntToTypeKind(prevTok), baseRec,
-                                 derefRem, derefBaseTk, derefBaseRec);
-          Continue;
+          if not (IntToTypeKind(prevTok) in [tyString, tyShortString, tyFixedString]) then
+          begin
+            if baseRec <> REC_NONE then ASTSOffset[node] := baseRec;   { for ResolveNodeRec }
+            if derefRem > 0 then Inc(derefRem);
+            ParseCastPostfixSuffix(node, tk, recName, -1, IntToTypeKind(prevTok), baseRec,
+                                   derefRem, derefBaseTk, derefBaseRec);
+            Continue;
+          end;
         end;
         { `(p + 1).A`: the record p points at
           bug-p-a-member-of-a-parenthesised-pointer-sum-is-refused }
