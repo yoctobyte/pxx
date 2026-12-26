@@ -4215,6 +4215,25 @@ begin
         end;
       end;
     end;
+    { outside a probe too, when the explicit ones make it ambiguous: gmock's
+      `return polymorphic_matcher_or_value;` (nullptr) to Matcher<const
+      Instruction *> tied `explicit Matcher (const MatcherInterface<const T
+      &> *)` with `Matcher (T value)` (llvm CtxProfAnalysisTest) }
+    if not direct and (CxtProbe = 0) and (CxoResolve(cs, args, -1, -1, CxsScope) < 0) and (CxoWhy = 'ambiguous') then
+    begin
+      cnt := 0;
+      for i := 0 to CtListLen(cs) - 1 do
+        if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then Inc(cnt);
+      nc := CtList(cnt);
+      cnt := 0;
+      for i := 0 to CtListLen(cs) - 1 do
+        if (CtDFlagsOf(CxsTarget(CtListAt(cs, i))) and cdfExplicit) = 0 then
+        begin
+          CtListSet(nc, cnt, CtListAt(cs, i));
+          Inc(cnt);
+        end;
+      if (cnt > 0) and (CxoResolve(nc, args, -1, -1, CxsScope) >= 0) then cs := nc;
+    end;
     CtNDecl[n] := CxsResolveOrDie(n, cs, args, -1, -1, CtDName[cls]);
     if CtNDecl[n] < 0 then Exit;   { a failed SFINAE probe }
     CtNDecl[n] := CxsInheritChosen(cls, CtNDecl[n]);
