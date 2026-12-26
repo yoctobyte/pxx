@@ -3385,6 +3385,22 @@ begin
       multi-dim array, whose element kind may well be a pointer, or a dyn
       array) is not a pointer value and keeps the paths below.
       bug-p-indexing-an-array-of-pointers-element-indexes-the-array }
+    { `ps^[1] := 'S'`, ps a PString: the string in that slot is made unique
+      first, by the shape of the cast arm above -- element 0 of an array of
+      strings
+      bug-p-a-character-store-through-a-string-pointer-writes-the-shared-text }
+    if IsPascalFrontend and (ASTKind[baseNode] = AN_DEREF) and
+       (IntToTypeKind(ASTTk[baseNode]) = tyAnsiString) and
+       (IntToTypeKind(ASTTk[node]) = tyChar) and
+       (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) then
+    begin
+      baseAddr := IRAppend(IR_INDEX, IRLowerAddress(baseNode),
+                    IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyInteger)),
+                    0, TypeSlotSize(tyPointer), Ord(tyAnsiString));
+      indexNode := IRLowerAST(ASTRight[node]);
+      Result := IRAppend(IR_INDEX, baseAddr, indexNode, 1, 1, Ord(tyChar));
+      Exit;
+    end;
     if (not CProgramMode) and (ASTKind[baseNode] = AN_INDEX) and
        (IntToTypeKind(ASTTk[baseNode]) = tyPointer) and
        (not IsNodeArray(baseNode)) and (NodeDynDepth(baseNode) = 0) and
@@ -8091,7 +8107,8 @@ begin
     if (Syms[sym].Kind = skParam) and Syms[sym].IsRef then
       slot := IRAppend(IR_LOAD_MEM, slot, -1, -1, 0, Ord(tyPointer));
   end
-  else if (ASTKind[base] = AN_FIELD) or (ASTKind[base] = AN_INDEX) then
+  else if (ASTKind[base] = AN_FIELD) or (ASTKind[base] = AN_INDEX) or
+          (IsPascalFrontend and (ASTKind[base] = AN_DEREF)) then
     slot := IRLowerAddress(base)
   else
     Exit;
@@ -17311,7 +17328,7 @@ begin
         end;
       end
       else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and
-              (miTk in [tyInteger..tyDouble, tyPointer, tyClass]) and (ManagedElemKind(Ord(miTk), REC_NONE) = 0) then
+              (TypeIsOrdinal(miTk) or TypeIsFloat(miTk) or (miTk = tyPointer) or (miTk = tyClass)) and (ManagedElemKind(Ord(miTk), REC_NONE) = 0) then
         { n copies of nothing }
         Result := IRAppend(IR_NOP, -1, -1, -1, 0, Ord(tyInteger))
       else if (miCnt >= 0) and (NodeDynDepth(miArg) = 0) and (miTk in [tyAnsiString, tyVariant]) and

@@ -22230,6 +22230,14 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_inc_of_a_place_behind_a_call26 | diff test/test_inc_of_a_place_behind_a_call.expected -
 	./$(COMPILER) test/test_inc_runs_a_call_in_its_target_once.pas $(TESTTMP)/test_inc_runs_a_call_in_its_target_once26 > /dev/null
 	$(TESTTMP)/test_inc_runs_a_call_in_its_target_once26 | diff test/test_inc_runs_a_call_in_its_target_once.expected -
+	./$(COMPILER) test/test_a_character_store_through_a_string_pointer.pas $(TESTTMP)/test_a_character_store_through_a_string_pointer26 > /dev/null
+	$(TESTTMP)/test_a_character_store_through_a_string_pointer26 | diff test/test_a_character_store_through_a_string_pointer.expected -
+	./$(COMPILER) test/test_trees_lists_and_arrays_behind_pointers.pas $(TESTTMP)/test_trees_lists_and_arrays_behind_pointers26 > /dev/null
+	$(TESTTMP)/test_trees_lists_and_arrays_behind_pointers26 | diff test/test_trees_lists_and_arrays_behind_pointers.expected -
+	./$(COMPILER) test/test_a_config_parser_class.pas $(TESTTMP)/test_a_config_parser_class26 > /dev/null
+	$(TESTTMP)/test_a_config_parser_class26 | diff test/test_a_config_parser_class.expected -
+	./$(COMPILER) test/test_a_maze_a_calculator_and_a_typed_file.pas $(TESTTMP)/test_a_maze_a_calculator_and_a_typed_file26 > /dev/null
+	$(TESTTMP)/test_a_maze_a_calculator_and_a_typed_file26 | diff test/test_a_maze_a_calculator_and_a_typed_file.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -1,0 +1,5 @@
+36|name=Bob;x.y=a b;n=1;Bob?
+line 2: = expected @2
+line 1: open quote @1
+line 1: bad char '?' @1
+00|??
