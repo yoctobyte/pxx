@@ -1617,7 +1617,7 @@ begin
   i := 0;
   while i < CDRCount do
   begin
-    if CDRKind[i] = CDR_PROC then DceMark(CDRTarget[i]);
+    if (CDRKind[i] = CDR_PROC) and (AsmSecGlobAt(CDRPos[i]) < 0) then DceMark(CDRTarget[i]);
     Inc(i);
   end;
   DceWhyNow := DCE_WHY_IRAM;

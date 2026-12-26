@@ -5810,6 +5810,19 @@ begin
   end;
 end;
 
+{ the AsmSecGlob* entry whose Data[] span holds pos, else -1 }
+function AsmSecGlobAt(pos: Integer): Integer;
+var k: Integer;
+begin
+  Result := -1;
+  for k := 0 to AsmSecGlobCount - 1 do
+    if (pos >= AsmSecGlobPos[k]) and (pos < AsmSecGlobPos[k] + AsmSecGlobLen[k]) then
+    begin
+      Result := k;
+      Exit;
+    end;
+end;
+
 procedure CBakeDropRelocsIn(pos, size: Integer);
 { A later initialiser store overwrites an earlier one (a designator naming
   the same member twice): its relocation must go with its bytes. }

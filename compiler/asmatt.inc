@@ -52,6 +52,16 @@ var
   { ATTBIND_IMM only: the Syms index of a global whose ADDRESS the operand is
     (`"i"(&var)`), AttBindImm its addend; -1 for a plain constant. }
   AttBindGlob: array[0..MAX_CASM_OPERANDS-1] of Integer;
+  { ATTBIND_IMM only: the Procs index of a function the operand names
+    (`"i"(fn)`, alternative_call's [old]), for `call %c[old]`; else -1 }
+  AttBindProc: array[0..MAX_CASM_OPERANDS-1] of Integer;
+  { `call %cN` of such an operand: the AsmBytes offset of the placeholder,
+    its length, and the function. AsmBlitBuffered emits the real call
+    there; CAsmEncodeSectioned turns one in a replacement section into a
+    PC32 (AttRegionEncode: the placeholder is E8 rel32 then). }
+  AsmProcFixPos, AsmProcFixLen, AsmProcFixProc: array of Integer;
+  AsmProcFixCount: Integer;
+  AttRegionEncode: Boolean;
   { `[name] "c"(expr)` -- the name a template spells as %[name]. }
   AttBindName: array[0..MAX_CASM_OPERANDS-1] of AnsiString;
   AttBindCount: Integer;
@@ -88,6 +98,7 @@ begin
     AttBindOff[i] := 0;
     AttBindImm[i] := 0;
     AttBindGlob[i] := -1;
+    AttBindProc[i] := -1;
     AttBindName[i] := '';
   end;
   AttBindCount := 0;
@@ -1932,7 +1943,7 @@ end;
 
 procedure AttEncodeOne;
 var mn, base: AnsiString;
-    size, nops, i, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize: Integer;
+    size, nops, i, n, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize: Integer;
     movxSrc, movxDst: Integer; movxSigned: Boolean;
     tmpVal, v: Int64;
 begin
@@ -2105,6 +2116,36 @@ begin
     Exit;
   end;
   if AttCode32 and AttCode32Special(mn) then Exit;
+  { `call %c[old]` / `call %P1` of a "i"(fn) operand (Linux's
+    alternative_call): a placeholder of the call's own length, replaced at
+    the blit by the call the compiler emits for fn (AsmProcFix*) }
+  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq')) and (AttPeek = '%') and
+     (AttPeek2 in ['c', 'P', 'p']) then
+  begin
+    Inc(AttPos, 2);
+    if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
+    if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindProc[n] < 0) then
+      Error('C: inline asm template calls operand %' + AIntToStr(n)
+            + ', which is not a function ("i"(fn))');
+    if AsmProcFixCount >= Length(AsmProcFixPos) then
+    begin
+      SetLength(AsmProcFixPos, AsmProcFixCount * 2 + 16);
+      SetLength(AsmProcFixLen, AsmProcFixCount * 2 + 16);
+      SetLength(AsmProcFixProc, AsmProcFixCount * 2 + 16);
+    end;
+    AsmProcFixPos[AsmProcFixCount] := AsmBytesCount;
+    AsmProcFixProc[AsmProcFixCount] := AttBindProc[n];
+    { 5: E8 rel32, a body here or a replacement section; 6: addr32 call, as
+      the object writer spells a call to an external }
+    if AttRegionEncode or not ProcExternal[AttBindProc[n]] then AsmProcFixLen[AsmProcFixCount] := 5
+    else AsmProcFixLen[AsmProcFixCount] := 6;
+    if AsmProcFixLen[AsmProcFixCount] = 6 then AsmB($67);
+    AsmB($E8); AsmB(0); AsmB(0); AsmB(0); AsmB(0);
+    Inc(AsmProcFixCount);
+    AttSkipSpace;
+    if not AttAtSeparator then Error('C: inline asm template: text after call %c' + AIntToStr(n));
+    Exit;
+  end;
 
   if AttX87(mn) then
   begin
@@ -2545,6 +2586,27 @@ begin
   begin
     at[i] := CodeLen;
     found := False;
+    for q := 0 to AsmProcFixCount - 1 do
+      if (AsmProcFixPos[q] = start + i) and (AsmProcFixProc[q] >= 0) then
+      begin
+        k := CodeLen;
+        { an external: the bare 6-byte call through its slot (the object
+          writer makes it addr32 call rel32); the template owns the stack,
+          as gcc's does, so none of EmitCallProc's realignment }
+        if ProcExternal[AsmProcFixProc[q]] then
+          EmitExternalIndirectCall(RegisterExternal(AsmProcFixProc[q]))
+        else
+          EmitCallProc(AsmProcFixProc[q]);
+        if CodeLen - k <> AsmProcFixLen[q] then
+          Error('C: inline asm call to ' + Procs[AsmProcFixProc[q]].Name + ' came out '
+                + AIntToStr(CodeLen - k) + ' bytes, its placeholder ' + AIntToStr(AsmProcFixLen[q]));
+        for k := 1 to AsmProcFixLen[q] - 1 do
+          if i + k < len then at[i + k] := CodeLen;
+        Inc(i, AsmProcFixLen[q]);
+        found := True;
+        Break;
+      end;
+    if found then Continue;
     for q := 0 to AsmGlobFixCount - 1 do
       if AsmGlobFix[q].AsmOff = start + i then
       begin

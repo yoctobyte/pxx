@@ -4957,6 +4957,15 @@ begin
     RecordEntryRoot(FbsdSyscallProcIdx);
   end;
   DceRun;
+  { a dead routine's asm section entries go with it: AsmSecGlob* }
+  if DceLiveValid then
+    for i := 0 to AsmSecGlobCount - 1 do
+      if (AsmSecGlobOwner[i] >= 0) and (AsmSecGlobOwner[i] < Length(DceLive)) and
+         not DceLive[AsmSecGlobOwner[i]] then
+      begin
+        SymSectionName[AsmSecGlobSym[i]] := '';
+        CBakeDropRelocsIn(AsmSecGlobPos[i], AsmSecGlobLen[i]);
+      end;
   { a kept body that could not be compiled: see CProcDeferredErr }
   for i := 0 to Length(CProcDeferredErr) - 1 do
     if (CProcDeferredErr[i] <> '') and (i < ProcCount) and

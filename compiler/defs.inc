@@ -3083,6 +3083,7 @@ type
     FlagCC  : AnsiString;   { x86 flag output `=@ccCOND`: COND (e, c, nz, ...),
                               stored after the template by setCOND; else '' }
     ImmGlob : Integer;      { "i"(&var): Syms index of the global var, else -1 }
+    ImmProc : Integer;      { "i"(fn): Procs index of the function, else -1 }
   end;
 
   TCallFix = record
@@ -4431,6 +4432,13 @@ var
     (CurBodyProc). }
   AsmSecPendAbs, AsmSecPendData : array of Integer;
   AsmSecPendCount : Integer;
+  { The globals CAsmEncodeSectioned made, their Data[] span and the routine
+    whose asm wrote them. An entry names its own routine (`.long 771b - .`),
+    which must not keep the routine alive: gcc emits no entry for a function
+    it never emits. After DCE a dead owner's globals leave their section and
+    lose their relocations (AsmSecDropDead). }
+  AsmSecGlobSym, AsmSecGlobPos, AsmSecGlobLen, AsmSecGlobOwner : array of Integer;
+  AsmSecGlobCount : Integer;
   CurBodyProc : Integer;
   CDRCount    : Integer;
   { __attribute__((aligned(N))) on a C global: AllocVar/AllocArray align the

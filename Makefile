@@ -21455,6 +21455,20 @@ test-core: $(COMPILER)
 	  gcc -O0 -w -o $(TESTTMP)/c_scdda_gcc test/c_switch_constant_drops_dead_arms.c && \
 	  tools/expect_same.sh c_switch_constant_drops_dead_arms "$$($(TESTTMP)/c_scdda)" "$$($(TESTTMP)/c_scdda_gcc)" && \
 	  tools/expect_same.sh c_switch_constant_drops_dead_arms_O0 "$$($(TESTTMP)/c_scdda0)" "$$($(TESTTMP)/c_scdda_gcc)"
+	@gcc -c -o $(TESTTMP)/c_aac_ext.o test/c_asm_alternative_call_ext.c && \
+	  ./$(COMPILER) -O2 --emit-obj test/c_asm_alternative_call.c $(TESTTMP)/c_aac.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_aac $(TESTTMP)/c_aac.o $(TESTTMP)/c_aac_ext.o && \
+	  gcc -O2 -w -fno-pie -no-pie -o $(TESTTMP)/c_aac_gcc test/c_asm_alternative_call.c $(TESTTMP)/c_aac_ext.o && \
+	  tools/expect_same.sh c_asm_alternative_call "$$($(TESTTMP)/c_aac | sort)" "$$($(TESTTMP)/c_aac_gcc | sort)"
+	@./$(COMPILER) test/c_unnamed_bitfield_then_named.c $(TESTTMP)/c_ubtn > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_ubtn_gcc test/c_unnamed_bitfield_then_named.c && \
+	  tools/expect_same.sh c_unnamed_bitfield_then_named "$$($(TESTTMP)/c_ubtn)" "$$($(TESTTMP)/c_ubtn_gcc)"
+	@./$(COMPILER) test/c_auto_type.c $(TESTTMP)/c_aut > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_aut_gcc test/c_auto_type.c && \
+	  tools/expect_same.sh c_auto_type "$$($(TESTTMP)/c_aut)" "$$($(TESTTMP)/c_aut_gcc)"
+	@./$(COMPILER) test/c_typeof_address_of_function.c $(TESTTMP)/c_taof > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_taof_gcc test/c_typeof_address_of_function.c && \
+	  tools/expect_same.sh c_typeof_address_of_function "$$($(TESTTMP)/c_taof)" "$$($(TESTTMP)/c_taof_gcc)"
 	@./$(COMPILER) test/c_typeof_array_type_name.c $(TESTTMP)/c_tatn > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_tatn_gcc test/c_typeof_array_type_name.c && \
 	  tools/expect_same.sh c_typeof_array_type_name "$$($(TESTTMP)/c_tatn)" "$$($(TESTTMP)/c_tatn_gcc)"

@@ -10398,6 +10398,7 @@ function CIsTypeofWord(const w: AnsiString): Boolean;
 { GNU `typeof` and its reserved spellings (C23 `typeof` too). }
 begin
   Result := (w = 'typeof') or (w = '__typeof__') or (w = '__typeof') or
+            (w = '__auto_type') or
             { C23 typeof_unqual, gcc 14's spellings (NetBSD sys/atomic.h):
               this frontend does not carry qualifiers in the type, so it is
               the same thing as typeof here }
@@ -10961,6 +10962,7 @@ var
   tdPaNDims: Integer; tdPaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { a pointer-to-array typedef's pointee dims (CTypedefPtrArrNDims) }
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
   tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyArrN, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyAutoTok: Integer;   { __auto_type: the token index of its declarator name, else -1 }
   tyArrDims: array[0..MAX_ARR_DIMS - 1] of Int64;   { typeof(T [N]...): the abstract declarator's extents }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
@@ -11109,9 +11111,25 @@ begin
               not carry in one place, so those are refused by name rather than
               given a type that is right in size and wrong in what it points at.
               feature-c-typeof }
-            Next;
-            Expect(tkLParen, '(');
-            if IsCTypeTok then
+            { GNU `__auto_type x = e`: typeof(e). The initializer is read
+              here for its type only, then the parse rewinds to x; the
+              declaration reads it again as the initializer. Linux's
+              string_64.h: `const __auto_type s0 = s;` }
+            tyAutoTok := -1;
+            if (CurTok.SVal = '__auto_type') or (CurTok.SVal = '__auto_type__') then
+            begin
+              if not ((Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkAssign)) then
+                Error('C: __auto_type needs `name = initializer`');
+              tyAutoTok := TokPos;
+              TokPos := TokPos + 2;
+              Next;
+            end
+            else
+            begin
+              Next;
+              Expect(tkLParen, '(');
+            end;
+            if (tyAutoTok < 0) and IsCTypeTok then
             begin
               { the parentheses are the recursion: a bare ParseCDeclType inside
                 its own body is the function's RESULT variable }
@@ -11172,6 +11190,12 @@ begin
               while (tyNode >= 0) and (ASTKind[tyNode] = AN_DEREF) and (ASTLeft[tyNode] >= 0) and
                     (ASTKind[ASTLeft[tyNode]] = AN_ADDR) and (ASTLeft[ASTLeft[tyNode]] >= 0) do
                 tyNode := ASTLeft[ASTLeft[tyNode]];
+              { `&fn` is fn: the same function pointer (C 6.3.2.1p4). Linux's
+                initcalls assert __same_type(initcall_t, &fn), and typeof(&fn)
+                was a plain pointer with no call signature. }
+              if (tyNode >= 0) and (ASTKind[tyNode] = AN_ADDR) and (ASTLeft[tyNode] >= 0) and
+                 (ASTKind[ASTLeft[tyNode]] = AN_PROCADDR) then
+                tyNode := ASTLeft[tyNode];
               base := IntToTypeKind(ASTTk[tyNode]);
               { `typeof(arr)` of an ARRAY object is the array type, not its
                 element: the dims go where an array typedef's go, so a
@@ -11308,7 +11332,13 @@ begin
                 Error('C: typeof of an untyped expression is not supported (feature-c-typeof)');
               if (base = tyBoolean) or (base = tyInteger) then base := tyInt32;   { a comparison has type int in C }
             end;
-            Expect(tkRParen, ')');
+            if tyAutoTok >= 0 then
+            begin
+              TokPos := tyAutoTok;   { back to the declarator }
+              Next;
+            end
+            else
+              Expect(tkRParen, ')');
             if (base = tyInt64) or (base = tyUInt64) then tdLongRank := 1;
             if base = tySingle then isFloatTy := True;
             if base = tyDouble then isFloatTy := True;
@@ -14932,7 +14962,9 @@ var lines: array of AnsiString;
     secSym, secLen: array of Integer;
     secBytes: array of array of Byte;
     lNum, lLine, lSec, lOff: array of Integer;
-    nl, nsec, nlab, i, j, k, cur, stackN, st, ln, pass, sv0, sv1, sv2, sv3, mainLab, rs, refs, osec, n, p: Integer;
+    nl, nsec, nlab, i, j, k, cur, stackN, st, ln, pass, sv0, sv1, sv2, sv3, sv4, mainLab, rs, refs, osec, n, p: Integer;
+    callSec, callOff, callProc: array of Integer;   { a replacement section's `call %c[fn]`s }
+    ncall: Integer;
     stack: array[0..15] of Integer;
     skipV, skipNew: array of Int64;
     w, rest, nm, fl, mainTxt, t, e, rtxt: AnsiString;
@@ -14982,11 +15014,13 @@ var lines: array of AnsiString;
   procedure SaveCounts;
   begin
     sv0 := AsmBytesCount; sv1 := AsmGlobFixCount; sv2 := AsmLblFixCount; sv3 := AsmObjCallCount;
+    sv4 := AsmProcFixCount;
   end;
 
   procedure RestoreCounts;
   begin
     AsmBytesCount := sv0; AsmGlobFixCount := sv1; AsmLblFixCount := sv2; AsmObjCallCount := sv3;
+    AsmProcFixCount := sv4;
   end;
 
   { the numeric labels the last encoding defined, matched in order to the
@@ -15016,6 +15050,14 @@ var lines: array of AnsiString;
         Inc(m);
       end;
     nlab := m;
+  end;
+
+  function CAsmSecHasLabel(sc: Integer): Boolean;
+  var q: Integer;
+  begin
+    Result := False;
+    for q := 0 to nlab - 1 do
+      if lSec[q] = sc then Result := True;
   end;
 
   procedure PutB(sc: Integer; b: Int64; size: Integer);
@@ -15089,15 +15131,29 @@ begin
   end;
   if cur <> 0 then Error('C: inline asm template ends in another section than its code');
   nlab := 0;
+  ncall := 0;
   { 2. code regions: encoded on their own, then taken back out }
   for j := 1 to nsec - 1 do
     if secCode[j] then
     begin
       SaveCounts;
+      AttRegionEncode := True;
       AttEncodeTemplate(SecText(j), isExt, st, ln);
+      AttRegionEncode := False;
       if (AsmGlobFixCount <> sv1) or (AsmObjCallCount <> sv3) then
         Error('C: inline asm code in section ' + secName[j]
               + ' refers to a symbol, which is not supported there');
+      for k := sv4 to AsmProcFixCount - 1 do
+      begin
+        if ncall >= Length(callSec) then
+        begin
+          SetLength(callSec, ncall * 2 + 8); SetLength(callOff, ncall * 2 + 8); SetLength(callProc, ncall * 2 + 8);
+        end;
+        callSec[ncall] := j;
+        callOff[ncall] := AsmProcFixPos[k] - st;
+        callProc[ncall] := AsmProcFixProc[k];
+        Inc(ncall);
+      end;
       TakeLabels(j, st);
       SetLength(secBytes[j], ln + 1);
       for k := 0 to ln - 1 do secBytes[j][k] := AsmBytes[st + k];
@@ -15217,7 +15273,19 @@ begin
               end;
               t := CAsmSecSubstLabels(CAsmSecSubstOperands(e), i, -1, lNum, lLine, lSec, lOff, nlab, osec, refs);
               if not CAsmSecEval(t, v) then
-                Error('C: inline asm value "' + e + '" in section ' + secName[j] + ': ' + CAsmSecErr);
+              begin
+                { a name (`.4byte X86_FEATURE_RDPID` where cpufeatures.h was
+                  never included): gas would make it a symbol, and gcc never
+                  emits the unused static inline it sits in. Refused only
+                  if the body is kept, as CProcDeferredErr does. }
+                if CurProc < 0 then
+                  Error('C: inline asm value "' + e + '" in section ' + secName[j] + ': ' + CAsmSecErr);
+                if Length(CProcDeferredErr) <= CurProc then SetLength(CProcDeferredErr, CurProc + 256);
+                if CProcDeferredErr[CurProc] = '' then
+                  CProcDeferredErr[CurProc] := 'C: ' + Procs[CurProc].Name + ': inline asm value "' + e
+                    + '" in section ' + secName[j] + ': ' + CAsmSecErr;
+                v := 0;
+              end;
               if (refs = 1) then
                 Error('C: inline asm value "' + e + '" in section ' + secName[j]
                       + ' is one label, an address; only `label - .` is read');
@@ -15227,8 +15295,12 @@ begin
     end;
   { 5. each region a global in its section }
   for j := 1 to nsec - 1 do
-    if secLen[j] > 0 then
+    if (secLen[j] > 0) or CAsmSecHasLabel(j) then
     begin
+      { an EMPTY section a label is in (ALTERNATIVE with an empty
+        replacement: 774: 775: and nothing between) still needs an address:
+        one zero byte, which no length counts }
+      if secLen[j] = 0 then PutB(j, 0, 1);
       wasStatic := AllocStaticLocal;
       AllocStaticLocal := True;      { a global, also inside a function body }
       secSym[j] := AllocArray('', tyUInt8, 0, secLen[j] - 1);
@@ -15241,7 +15313,24 @@ begin
         Error('C: inline asm: the data for section ' + secName[j] + ' could not be placed in .data');
       p := Syms[secSym[j]].Offset - DATA_SYM_BIAS;
       for k := 0 to secLen[j] - 1 do Data[p + k] := secBytes[j][k];
+      if AsmSecGlobCount >= Length(AsmSecGlobSym) then
+      begin
+        SetLength(AsmSecGlobSym, AsmSecGlobCount * 2 + 16); SetLength(AsmSecGlobPos, AsmSecGlobCount * 2 + 16);
+        SetLength(AsmSecGlobLen, AsmSecGlobCount * 2 + 16); SetLength(AsmSecGlobOwner, AsmSecGlobCount * 2 + 16);
+      end;
+      AsmSecGlobSym[AsmSecGlobCount] := secSym[j];
+      AsmSecGlobPos[AsmSecGlobCount] := p;
+      AsmSecGlobLen[AsmSecGlobCount] := secLen[j];
+      AsmSecGlobOwner[AsmSecGlobCount] := CurProc;
+      Inc(AsmSecGlobCount);
     end;
+  { a replacement's call: E8, then rel32 = fn - 4 - here (gas's PLT32/PC32) }
+  for i := 0 to ncall - 1 do
+  begin
+    p := Syms[secSym[callSec[i]]].Offset - DATA_SYM_BIAS + callOff[i] + 1;
+    CBakeAddReloc(p, CDR_PROC, callProc[i], -4);
+    CDRPc32[CDRCount - 1] := True;
+  end;
   { 6. the PC32 slots }
   i := 0;
   while i < Length(dataPos) do
@@ -15449,7 +15538,21 @@ begin
     CAsmOps[CAsmOpCount].FixReg := '';
     CAsmOps[CAsmOpCount].FlagCC := flagCC;
     CAsmOps[CAsmOpCount].ImmGlob := -1;
-    if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CAsmAddrOfGlobalTok >= 0) then
+    CAsmOps[CAsmOpCount].ImmProc := -1;
+    if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurTok.Kind = tkIdent) and
+       (Tokens[TokPos].Kind = tkRParen) and (FindSym(CurTok.SVal) < 0) and
+       (FindProc(CurTok.SVal) >= 0) then
+    begin
+      { `"i"(fn)`: the function's address, a link-time constant; the
+        template calls it as `call %c[old]` (alternative_call) }
+      CAsmOps[CAsmOpCount].ImmProc := FindProc(CurTok.SVal);
+      CMarkUsedProc(CAsmOps[CAsmOpCount].ImmProc);
+      Next;
+      CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
+      ASTIVal[CAsmOps[CAsmOpCount].Expr] := 0;
+      ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
+    end
+    else if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CAsmAddrOfGlobalTok >= 0) then
     begin
       { `"i"(&var)` or `"i"(&(var))`: a link-time constant, the variable's
         address. The template may use it as `%c1(%rip)` or `%a1`
@@ -16479,6 +16582,7 @@ begin
               + '" must be an integer constant');
       AttBindImmOperand(i, immV);
       AttBindGlob[i] := CAsmOps[i].ImmGlob;
+      AttBindProc[i] := CAsmOps[i].ImmProc;
     end
     else if memReg[i] then
       AttBindOperand(i, ATTBIND_MEMREG, opReg[i], opSz[i], memDisp[i])
@@ -33140,7 +33244,12 @@ begin
             end;
           end;
           if maxAlign < 1 then maxAlign := 1;
-          if not Eat(tkComma) then Break;    { `T : 3, name : 4;` is legal }
+          { `T : 3, name : 4;` is legal (Linux's `u32 : 31, invalid : 1;`).
+            Continue goes to the `until not Eat(tkComma)`, which eats the
+            comma: eating it here as well ended the list after the
+            unnamed field, and `invalid` was never declared. }
+          if CurTok.Kind <> tkComma then Break;
+          firstDecl := False;
           Continue;
         end;
         parenDecl := False;

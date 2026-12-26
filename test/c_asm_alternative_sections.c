@@ -27,6 +27,10 @@ extern struct alt __start_pxx_alt[], __stop_pxx_alt[];
 extern struct ext __start_pxx_ext[], __stop_pxx_ext[];
 static __attribute__((noinline)) int f1(int x) { int r; __asm__ volatile(ALT("movl %1, %0", "leal 1(%1), %0", (3*32+16)) : "=r"(r) : "r"(x)); return r; }
 static __attribute__((noinline)) long f2(long x) { __asm__ volatile(ALT("nop", "imulq $3, %0, %0", 7) : "+r"(x)); return x; }
+static __attribute__((noinline)) void f4(void) { __asm__ volatile(ALT("nop; nop", "", 9)); }
+/* never called, so never emitted -- by gcc either: its feature name is
+   not a macro here (segment.h's vdso_read_cpunode without cpufeatures.h) */
+static inline void unused_helper(void) { __asm__ volatile(ALT("nop", "pause", FEATURE_NOT_DEFINED_HERE)); }
 static __attribute__((noinline)) int f3(int *p)
 {
     int v;
@@ -40,13 +44,15 @@ static int tailnops(const unsigned char *p, int n) { int k = 0; while (k < n && 
 int main(void)
 {
     struct alt *a; struct ext *e; int k = 41;
+    f4();
     printf("%d %ld %d\n", f1(5), f2(7), f3(&k));
     for (a = __start_pxx_alt; a < __stop_pxx_alt; a++) {
         const unsigned char *o = (unsigned char *)&a->instr + a->instr;
         const unsigned char *n = (unsigned char *)&a->repl + a->repl;
-        const void *fn = a->ft == 7 ? (void *)f2 : (void *)f1;
+        const void *fn = a->ft == 7 ? (void *)f2 : a->ft == 9 ? (void *)f4 : (void *)f1;
         printf("ft=%u in-own-function=%d padded=%d new-not-nops=%d\n", a->ft, inside(o, fn),
-               a->instrlen == a->replen && (a->ft != 7 || tailnops(o, a->instrlen) == a->instrlen),
+               a->ft == 9 ? a->instrlen == 2 && a->replen == 0
+                          : a->instrlen == a->replen && (a->ft != 7 || tailnops(o, a->instrlen) == a->instrlen),
                tailnops(n, a->replen) == 0);
     }
     for (e = __start_pxx_ext; e < __stop_pxx_ext; e++)
