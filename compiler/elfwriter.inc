@@ -11823,6 +11823,21 @@ begin
   i := 1;
   while i <= Length(src) do
   begin
+    { The paren-star spelling of a directive: rewritten in place, at the same
+      width, so this pass and the lexer both read the brace form.
+      bug-p-a-paren-star-directive-is-taken-for-a-comment }
+    if (i + 2 <= Length(src)) and (src[i] = '(') and (src[i + 1] = '*') and (src[i + 2] = '$') then
+    begin
+      k := i + 3;
+      while (k < Length(src)) and not ((src[k] = '*') and (src[k + 1] = ')')) do Inc(k);
+      if k < Length(src) then
+      begin
+        src[i] := ' '; src[i + 1] := '{';
+        src[k] := '}'; src[k + 1] := ' ';
+        AppendChar(IncExpanded, ' ');
+        Inc(i);
+      end;
+    end;
     if (i < Length(src)) and (src[i] = '{') and (src[i + 1] = '$') then
     begin
       j := i + 2;
@@ -12028,10 +12043,11 @@ begin
           AppendChar(IncExpanded, '''');
           i := j + 1;                   { past the closing brace }
         end
-        else if (Length(fname) = 1) and ((fname[1] = '+') or (fname[1] = '-')) or
+        else if ((Length(fname) > 0) and ((fname[1] = '+') or (fname[1] = '-')) and
+                 ((Length(fname) = 1) or (fname[2] = ',') or (fname[2] = ' '))) or
            ((Length(fname) > 0) and (fname[1] = '%')) then
         begin
-          { NOT an include: `{$I+}` / `{$I-}` IO-checking switches -- leave them
+          { NOT an include: `{$I+}` / `{$I-,R-}` IO-checking switches -- leave them
             in the text for the lexer (the hard miss-error below must not fire
             on them). A malformed macro with no closing percent sign stays
             here too. }
@@ -12131,6 +12147,8 @@ begin
       begin
         if (k < Length(src)) and (src[k] = '{') and (src[k + 1] = '$') then
           Break;                            { real directive boundary }
+        if (k > i) and (k + 2 <= Length(src)) and (src[k] = '(') and (src[k + 1] = '*') and
+           (src[k + 2] = '$') then Break;
         if src[k] = #39 then
         begin
           { String literal: a "{$...}" inside it is text, not a directive (an

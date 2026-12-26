@@ -405,6 +405,7 @@ AN_ASSIGN Left CloneAST(lhsNode)
 AN_ASSIGN Left CloneAST(target)
 AN_ASSIGN Left CloneAST(valNode)
 AN_ASSIGN Left IRStrIdent(sym)
+AN_ASSIGN Left PendOAWBDest[k]
 AN_ASSIGN Left PyDcFieldRef(Procs[procIdx].Params[0].SymIdx, k)
 AN_ASSIGN Left PyMakeCellPtr(si)
 AN_ASSIGN Left PyMakeIdent(Procs[procIdx].RetSymIdx)
@@ -620,6 +621,7 @@ AN_ASSIGN Right expr
 AN_ASSIGN Right exprNode
 AN_ASSIGN Right fieldNode
 AN_ASSIGN Right first
+AN_ASSIGN Right id
 AN_ASSIGN Right ident
 AN_ASSIGN Right idn
 AN_ASSIGN Right imE
@@ -1106,6 +1108,7 @@ AN_DEREF Left a
 AN_DEREF Left a2
 AN_DEREF Left addrNode
 AN_DEREF Left c
+AN_DEREF Left caArg1
 AN_DEREF Left caIdent
 AN_DEREF Left call
 AN_DEREF Left callCur

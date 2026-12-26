@@ -1496,7 +1496,7 @@ type
 
   TWO OVERLOADS BECAUSE FPC HAS TWO, AND THEY DIFFER IN A WAY THAT MATTERS. The
   array form hands argv straight through. The string form SPLITS on whitespace
-  and is quote-naive — deliberately, because fpc's is: cfileutl.pas:142 marks
+  and knows only "double quotes" around a whole word, as fpc's: cfileutl.pas:142 marks
   `ExecuteProcess = 'Do not use' deprecated 'ExecuteProcess cannot deal with
   single quotes as used by Unix command lines'`, which is FPC documenting this
   exact limitation in its own compiler. Matching a splitter nobody should rely
@@ -5479,9 +5479,9 @@ end;
 
 function ExecuteProcess(const Path: AnsiString; const ComLine: AnsiString;
                         Flags: TExecuteFlags = []): Integer;
-{ The QUOTE-NAIVE form, and deliberately so — see the interface header. fpc's
-  own compiler deprecates this overload in cfileutl.pas:142 for exactly the
-  limitation reproduced here, so a faithful splitter is a whitespace splitter.
+{ Splits on whitespace; a word that starts with a double quote runs to the next
+  one, as in fpc's StringToPPChar. Single quotes mean nothing here -- see the
+  interface header.
 
   argv[0] IS THE PATH AND NO WORD OF ComLine IS LOST — measured against fpc
   3.2.2, which is the only reason this is right. Reading
@@ -5500,6 +5500,16 @@ begin
   begin
     while (i <= Length(ComLine)) and (ComLine[i] <= ' ') do Inc(i);
     if i > Length(ComLine) then Break;
+    if ComLine[i] = '"' then
+    begin                       { "a word with spaces": the quotes go }
+      Inc(i);
+      j := i;
+      while (j <= Length(ComLine)) and (ComLine[j] <> '"') do Inc(j);
+      parts[n] := Copy(ComLine, i, j - i);
+      Inc(n);
+      i := j + 1;
+      Continue;
+    end;
     j := i;
     while (j <= Length(ComLine)) and (ComLine[j] > ' ') do Inc(j);
     parts[n] := Copy(ComLine, i, j - i);

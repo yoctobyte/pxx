@@ -3677,8 +3677,10 @@ end;
 procedure ProcessPasDirective;
 var command, name, fname, messageText: AnsiString; parent, cond, optOn: Boolean;
     idx, msgSev: Integer; dsign, asign: Char;
+    listPos, listLine: Integer;   { the next switch of a list, `R-,I-`; 0 = none }
 begin
   Inc(SrcPos); { dollar sign }
+  listPos := 0; listLine := 0;
   ReadPasDirectiveWord(command);
   name := '';
   cond := False;
@@ -3764,6 +3766,28 @@ begin
       messageText := Copy(messageText, 1, Length(messageText) - 1);
     if not CaseEqual(command, 'message') then
       messageText := PasStripQuotes(messageText);
+  end;
+  { A LIST of switches behind one dollar sign: this one is a letter with its
+    sign (or `A4`), the next one follows the comma and gets its own turn below.
+    bug-p-only-the-first-switch-of-a-directive-list-counts }
+  if (name = '') and (Length(command) >= 1) and (Length(command) <= 3) and
+     (((Length(command) = 1) and (dsign <> Chr(0))) or
+      ((Length(command) > 1) and (command[2] in ['0'..'9']))) then
+  begin
+    idx := SrcPos;
+    if (dsign <> Chr(0)) and (idx <= Length(Source)) and (Source[idx] = dsign) then Inc(idx);
+    listLine := SrcLine;
+    while (idx <= Length(Source)) and (Source[idx] in [' ', #9, #13, #10, ',']) do
+    begin
+      if Source[idx] = ',' then listPos := idx
+      else if Source[idx] = #10 then Inc(listLine);
+      Inc(idx);
+    end;
+    if (listPos > 0) and
+       not ((idx <= Length(Source)) and (Source[idx] in ['a'..'z', 'A'..'Z'])) then
+      listPos := 0
+    else if listPos > 0 then
+      listPos := idx;
   end;
   while (SrcPos <= Length(Source)) and (Source[SrcPos] <> '}') do
   begin
@@ -4536,6 +4560,12 @@ begin
     end;
   end;
   if DebugTrace and (command <> '') then writeln('Pascal directive: ', command, ' ', name);
+  if listPos > 0 then
+  begin
+    SrcPos := listPos - 1;
+    SrcLine := listLine;
+    ProcessPasDirective;
+  end;
 end;
 
 procedure SkipSpace;
@@ -4871,6 +4901,97 @@ begin
     WideCharTokCode := t.IVal;
 end;
 
+function ForwardBehindHeading: Boolean;
+{ `FORWARD;` in capitals just lexed: the directive behind a routine heading (and
+  its other directives), not a call of a procedure that has the name
+  bug-p-forward-and-shr-in-capitals-are-refused }
+var k, lev, last, p: Integer; heading: Boolean;
+begin
+  ForwardBehindHeading := False;
+  if TokCount < 3 then Exit;
+  if Tokens[TokCount - 1].Kind <> tkSemicolon then Exit;
+  p := SrcPos;
+  while (p <= Length(Source)) and (Source[p] in [' ', #9, #10, #13]) do Inc(p);
+  if (p > Length(Source)) or (Source[p] <> ';') then Exit;
+  k := TokCount - 2;
+  repeat
+    last := k; lev := 0; heading := False;
+    while (k >= 0) and not ((lev = 0) and (Tokens[k].Kind = tkSemicolon)) do
+    begin
+      if Tokens[k].Kind = tkRParen then Inc(lev)
+      else if Tokens[k].Kind = tkLParen then Dec(lev)
+      else if (lev = 0) and (Tokens[k].Kind in [tkProcedure, tkFunction]) and
+              ((k = 0) or not (Tokens[k - 1].Kind in [tkEq, tkColon, tkTo])) then heading := True
+      else if (lev = 0) and (Tokens[k].Kind in [tkBegin, tkAssign]) then Exit;
+      Dec(k);
+    end;
+    if heading then
+    begin
+      ForwardBehindHeading := True;
+      Exit;
+    end;
+    if last - k <> 1 then Exit;      { more than one word: no directive }
+    Dec(k);
+  until k < 0;
+end;
+
+function CaretCharHere: Boolean;
+{ `^M` at SrcPos: a caret and ONE character, a letter or a bracket sign }
+var c: Char;
+begin
+  CaretCharHere := False;
+  if (SrcPos >= Length(Source)) or (Source[SrcPos] <> '^') then Exit;
+  c := Source[SrcPos + 1];
+  if not (c in ['A'..'Z', 'a'..'z', '[', ']', '_']) and (Ord(c) <> 92) then Exit;
+  if (c in ['A'..'Z', 'a'..'z', '_']) and (SrcPos + 2 <= Length(Source)) and
+     (Source[SrcPos + 2] in ['A'..'Z', 'a'..'z', '_', '0'..'9', '.']) and
+     not ((Source[SrcPos + 2] = '.') and (SrcPos + 3 <= Length(Source)) and
+          (Source[SrcPos + 3] = '.')) then Exit;
+  CaretCharHere := True;
+end;
+
+function CaretStartsLiteral: Boolean;
+{ Is the ^ at SrcPos the character ^M, not a dereference or a pointer type? By
+  what stands before it, as fpc's scanner does; behind a semicolon or `of` a
+  case label shows by what follows, and `C = ^M;` is a constant in a const
+  section and a pointer type in a type section.
+  feature-p-control-character-literals }
+var p, k, lev: Integer; isLabel: Boolean;
+begin
+  CaretStartsLiteral := False;
+  if (TokCount = 0) or not CaretCharHere then Exit;
+  p := SrcPos + 2;
+  while (p < Length(Source)) and (Source[p] in [' ', #9]) do Inc(p);
+  isLabel := (p < Length(Source)) and
+             ((Source[p] = ',') or ((Source[p] = ':') and (Source[p + 1] <> '=')) or
+              ((Source[p] = '.') and (Source[p + 1] = '.')));
+  case Tokens[TokCount - 1].Kind of
+    tkAssign, tkLParen, tkLBrack, tkComma, tkDotDot, tkPlus, tkNeq, tkLt, tkLe,
+    tkGt, tkGe, tkCase, tkPlusEq:
+      CaretStartsLiteral := True;
+    tkSemicolon, tkOf:
+      CaretStartsLiteral := isLabel;
+    tkEq:
+      begin
+        if (p <= Length(Source)) and (Source[p] <> ';') then
+        begin
+          CaretStartsLiteral := True;
+          Exit;
+        end;
+        k := TokCount - 2;
+        lev := 0;                   { `const` in a parameter list opens no section }
+        while (k >= 0) and ((lev > 0) or
+              not (Tokens[k].Kind in [tkType, tkConst, tkVar, tkBegin])) do
+        begin
+          if Tokens[k].Kind = tkRParen then Inc(lev)
+          else if (Tokens[k].Kind = tkLParen) and (lev > 0) then Dec(lev);
+          Dec(k);
+        end;
+        CaretStartsLiteral := (k >= 0) and (Tokens[k].Kind <> tkType);
+      end;
+  end;
+end;
+
 procedure LexOne(var tokStart: Integer);
 { `tokStart` is where the token's SOURCE TEXT begins -- SrcPos once whitespace,
   comments, directives and include markers are behind us. With SrcPos on return
@@ -4918,6 +5039,9 @@ begin
     AppendRange(s, Source, fpos, SrcPos - 1);
     if DebugTrace then writeln('Scanned token s: ', s, ' len: ', Length(s));
     CurTok.Kind := Keyword(s);
+    if (CurTok.Kind = tkIdent) and (Length(s) = 7) and not CaseSensitiveMode then
+      if CaseEqual(s, 'forward') then
+        if ForwardBehindHeading then CurTok.Kind := tkForward;
     { An asm block under a mode whose syntax we cannot read. Deferred to here
       from the {$asmMode} directive above, so a defensive directive over a unit
       with no asm costs nothing. }
@@ -5025,7 +5149,7 @@ begin
     CurTok.Kind := tkInteger; CurTok.IVal := n; Exit;
   end;
 
-  if (c = '''') or (c = '#') then
+  if (c = '''') or (c = '#') or ((c = '^') and CaretStartsLiteral) then
   begin
     { String literal: a run of adjacent quoted segments and #nn char codes
       forms ONE literal ('a'#10'b'). Previously each segment was its own
@@ -5119,6 +5243,13 @@ begin
         end
         else
           AppendChar(s, Chr(n));
+      end
+      else if CaretCharHere then
+      begin
+        c := Source[SrcPos + 1];
+        if c in ['a'..'z'] then c := Chr(Ord(c) - 32);
+        AppendChar(s, Chr(Ord(c) xor 64));
+        SrcPos := SrcPos + 2;
       end
       else
         break;

@@ -1,5 +1,6 @@
 { SPDX-License-Identifier: Zlib }
 unit textfile;
+{$I-}         { a failure in here is reported to the caller: IOResult, or its own check }
 {$MODE PXX}   { our dialect; the FPC-parity strict-* flags do not judge this file }
 { Classic text-file primitives on top of PAL byte handles.
 

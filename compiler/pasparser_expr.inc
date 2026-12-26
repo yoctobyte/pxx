@@ -11893,7 +11893,7 @@ var op: TTokenKind; left, right, node, opSOffset, opSLen, opci: Integer;
 begin
   ParsePowTerm;   { the `**` level sits between here and ParseFactor -- see ParsePowTerm }
   while (((CurTok.Kind in [tkStar, tkSlash, tkDiv, tkMod, tkAnd, tkShl]) or
-        ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'shr'))) and
+        ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'shr'))) and
         not (PyExprMode and (CurTok.Kind in [tkAnd, tkShl]))) or
         { Python's `@` (matrix multiply) binds at THIS precedence. Only in
           NilPy: `@` is Pascal's address-of prefix, which ParseFactor owns.
@@ -14353,7 +14353,7 @@ begin
   r := ConstEvalFactor;
   lTk := CEOrdTk; lEid := CEEnumId;
   while (CurTok.Kind in [tkStar, tkDiv, tkMod, tkAnd, tkShl]) or
-        ((CurTok.Kind = tkIdent) and (CurTok.SVal = 'shr')) do
+        ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'shr')) do
   begin
     if CurTok.Kind = tkIdent then
     begin

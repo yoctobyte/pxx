@@ -22302,6 +22302,24 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_config_parser_class26 | diff test/test_a_config_parser_class.expected -
 	./$(COMPILER) test/test_a_maze_a_calculator_and_a_typed_file.pas $(TESTTMP)/test_a_maze_a_calculator_and_a_typed_file26 > /dev/null
 	$(TESTTMP)/test_a_maze_a_calculator_and_a_typed_file26 | diff test/test_a_maze_a_calculator_and_a_typed_file.expected -
+	./$(COMPILER) test/test_a_var_array_through_every_kind_of_call.pas $(TESTTMP)/test_a_var_array_through_every_kind_of_call26 > /dev/null
+	$(TESTTMP)/test_a_var_array_through_every_kind_of_call26 | diff test/test_a_var_array_through_every_kind_of_call.expected -
+	./$(COMPILER) test/test_a_var_string_and_a_var_array_with_every_result.pas $(TESTTMP)/test_a_var_string_and_a_var_array_with_every_result26 > /dev/null
+	$(TESTTMP)/test_a_var_string_and_a_var_array_with_every_result26 | diff test/test_a_var_string_and_a_var_array_with_every_result.expected -
+	./$(COMPILER) test/test_a_var_string_and_a_var_array_of_plain_methods.pas $(TESTTMP)/test_a_var_string_and_a_var_array_of_plain_methods26 > /dev/null
+	$(TESTTMP)/test_a_var_string_and_a_var_array_of_plain_methods26 | diff test/test_a_var_string_and_a_var_array_of_plain_methods.expected -
+	./$(COMPILER) test/test_switch_lists_and_paren_star_directives.pas $(TESTTMP)/test_switch_lists_and_paren_star_directives26 > /dev/null
+	$(TESTTMP)/test_switch_lists_and_paren_star_directives26 | diff test/test_switch_lists_and_paren_star_directives.expected -
+	./$(COMPILER) test/test_directives_and_shr_in_capitals.pas $(TESTTMP)/test_directives_and_shr_in_capitals26 > /dev/null
+	$(TESTTMP)/test_directives_and_shr_in_capitals26 | diff test/test_directives_and_shr_in_capitals.expected -
+	./$(COMPILER) test/lib_dos_unit.pas $(TESTTMP)/lib_dos_unit26 > /dev/null
+	$(TESTTMP)/lib_dos_unit26 | diff test/lib_dos_unit.expected -
+	./$(COMPILER) test/test_a_turbo_pascal_phone_book.pas $(TESTTMP)/test_a_turbo_pascal_phone_book26 > /dev/null
+	$(TESTTMP)/test_a_turbo_pascal_phone_book26 | diff test/test_a_turbo_pascal_phone_book.expected -
+	./$(COMPILER) test/test_control_character_literals.pas $(TESTTMP)/test_control_character_literals26 > /dev/null
+	$(TESTTMP)/test_control_character_literals26 | diff test/test_control_character_literals.expected -
+	./$(COMPILER) test/test_an_expression_evaluator.pas $(TESTTMP)/test_an_expression_evaluator26 > /dev/null
+	$(TESTTMP)/test_an_expression_evaluator26 | diff test/test_an_expression_evaluator.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

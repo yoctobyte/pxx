@@ -6962,6 +6962,62 @@ begin
       Ord(tkPlus), 0, Ord(tyPointer));
 end;
 
+{ One copy-out: the bytes of an open-array temp, or (size -1) the text of a
+  string temp stored back into the argument it stood in for. }
+procedure PendOAWBCopyOut(k: Integer);
+var asg, id, t: Integer;
+begin
+  if PendOAWBSize[k] >= 0 then
+  begin
+    IRAppend(IR_COPY_REC,
+      IRLowerAddress(PendOAWBDest[k]),
+      PendOAWBSrcAddr(PendOAWBTemp[k]),
+      -1, PendOAWBSize[k], Ord(tyRecord));
+    Exit;
+  end;
+  t := PendOAWBTemp[k];
+  id := AllocNode(AN_IDENT);
+  ASTIVal[id] := t;
+  ASTTk[id] := Ord(Syms[t].TypeKind);
+  asg := AllocNode(AN_ASSIGN);
+  ASTLeft[asg] := PendOAWBDest[k];
+  ASTRight[asg] := id;
+  IRLowerAST(asg);
+end;
+
+{ All copy-outs above `base`, in argument order: of two that name the same
+  variable the later one stays, as when the callee wrote it directly. }
+procedure PendOAWBCopyOutAll(base: Integer);
+var k: Integer;
+begin
+  for k := base to PendOAWBCount - 1 do PendOAWBCopyOut(k);
+  PendOAWBCount := base;
+end;
+
+{ The result of a call that is followed by copy-outs, kept over them. A short
+  string result already has a home, the hidden destination. }
+function PendOAWBKeepResult(callIR: Integer; tk: TTypeKind; var keep: Integer): Boolean;
+var dest: Integer;
+begin
+  keep := -1;
+  dest := IRCallDest[callIR];
+  if (IRKind[callIR] = IR_CALL) and (IRA[callIR] >= 0) and TypeIsFrozenString(tk) then
+    if ABIRetViaHiddenDestProc(IRA[callIR]) then dest := IRC[callIR];   { a direct call keeps it there }
+  PendOAWBKeepResult := False;
+  if TypeIsFrozenString(tk) and (dest >= 0) then
+    if IRKind[dest] = IR_LEA then PendOAWBKeepResult := True;
+  if PendOAWBKeepResult then
+  begin
+    IRMarkStatementNode(callIR);
+    keep := IRA[dest];
+  end
+  else
+  begin
+    keep := AllocVar('', tk);
+    IRAppend(IR_STORE_SYM, keep, callIR, -1, 0, Ord(tk));
+  end;
+end;
+
 { Type for the function-result SPILL temp both open-array writeback flushes
   mint (a copy-out would clobber rax/xmm0, so the result is parked in a temp
   across it). A call STATEMENT's AST node carries NO type -- ASTTk is 0,
@@ -9004,9 +9060,8 @@ begin
     the param wants a frozen slot ADDRESS, a managed handle is never the right
     layout. Convert through a hidden frozen temp — the store coerces
     managed -> frozen (the ordinary assignment path), the arg is the temp's
-    slot address. Applies to var/out too: the callee sees a temp, matching
-    FPC's implicit-conversion-then-by-ref-const semantics for `const`;
-    genuine var/out params keep erroring in the front end's lvalue check. }
+    slot address. Applies to var/out too: the callee sees the temp, and its
+    text is stored back into the argument after the call (PendOAWBCopyOut). }
   if (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      TypeIsFrozenString(Procs[cpi].Params[pathIdx].TypeKind) and
      (IntToTypeKind(ASTTk[argAST]) = tyAnsiString) then
@@ -9044,6 +9099,32 @@ begin
     ASTTk[caIdent] := Ord(Procs[cpi].Params[pathIdx].TypeKind);
     caSlCall := AllocNode(AN_ASSIGN);
     ASTLeft[caSlCall] := caIdent;
+    { a `var`/`out` parameter: the text goes back into the argument after the
+      call, whose address is taken once
+      bug-p-a-string-passed-to-a-var-parameter-of-a-short-string-type-keeps-its-old-value }
+    if ProcParamExplicitByRef[cpi * MAX_PROC_PARAMS + pathIdx] and
+       (not ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx]) and
+       (PendOAWBCount < 64) and IsPascalFrontend and
+       ((ASTKind[argAST] = AN_IDENT) or (ASTKind[argAST] = AN_FIELD) or
+        (ASTKind[argAST] = AN_INDEX) or (ASTKind[argAST] = AN_DEREF)) then
+    begin
+      if ASTKind[argAST] <> AN_IDENT then
+      begin
+        caSym := AllocVar('', tyPointer);
+        SymIsHiddenArgTemp[caSym] := True;
+        IRAppend(IR_STORE_SYM, caSym, IRLowerAddress(argAST), -1, 0, Ord(tyPointer));
+        caArg1 := AllocNode(AN_IDENT);
+        ASTIVal[caArg1] := caSym;
+        ASTTk[caArg1] := Ord(tyPointer);
+        argAST := AllocNode(AN_DEREF);
+        ASTLeft[argAST] := caArg1;
+        ASTTk[argAST] := Ord(tyAnsiString);
+      end;
+      PendOAWBTemp[PendOAWBCount] := tmpSym;
+      PendOAWBDest[PendOAWBCount] := argAST;
+      PendOAWBSize[PendOAWBCount] := -1;
+      Inc(PendOAWBCount);
+    end;
     ASTRight[caSlCall] := argAST;
     IRLowerAST(caSlCall);
     Result := IRAppend(IR_LEA, tmpSym, -1, -1, 0, Ord(Procs[cpi].Params[pathIdx].TypeKind));
@@ -14162,6 +14243,55 @@ begin
 end;
 
 var IRAfterSkipPlus1: Integer;   { the construction IRAfterConstruct is lowering, +1 }
+    IRCopyOutSkipPlus1: Integer; { the call IRCallThenCopyOut is lowering, +1 }
+
+function IRCallHasOwnCopyOut(node: Integer): Boolean;
+{ False for the calls whose arms leave the `var` array/string copy-outs their
+  arguments registered to IRCallThenCopyOut: virtual, class virtual and
+  interface calls and constructions.
+  bug-p-an-array-passed-to-a-var-array-parameter-of-a-virtual-method-keeps-its-old-values }
+begin
+  IRCallHasOwnCopyOut := True;
+  case ASTKind[node] of
+    AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL, AN_METACLASS_NEW:
+      IRCallHasOwnCopyOut := False;
+    AN_CALL:
+      IRCallHasOwnCopyOut := not ((ASTIVal[node] = -Ord(tkGetMem)) and (ASTRight[node] >= REC_UCLASS_BASE));
+  end;
+end;
+
+function IRCallThenCopyOut(node: Integer): Integer;
+var base, save, cpi, v, r: Integer; tk: TTypeKind;
+begin
+  save := IRCopyOutSkipPlus1;
+  IRCopyOutSkipPlus1 := node + 1;
+  base := PendOAWBCount;
+  r := IRLowerAST(node);
+  IRCopyOutSkipPlus1 := save;
+  if PendOAWBCount > base then
+  begin
+    cpi := -1;
+    if (ASTKind[node] <> AN_METACLASS_NEW) and (ASTKind[node] <> AN_CALL) then cpi := ASTIVal[node];
+    tk := PendOAWBSpillTk(ASTTk[node], cpi);
+    if cpi < 0 then tk := tyPointer;           { a construction: the instance }
+    if (cpi >= 0) and not Procs[cpi].IsFunc then
+    begin
+      IRMarkStatementNode(r);
+      PendOAWBCopyOutAll(base);
+    end
+    else if PendOAWBKeepResult(r, tk, v) then
+    begin
+      PendOAWBCopyOutAll(base);
+      r := IRAppend(IR_LEA, v, -1, -1, 0, Ord(tk));
+    end
+    else
+    begin
+      PendOAWBCopyOutAll(base);
+      r := IRAppend(IR_LOAD_SYM, v, -1, -1, 0, Ord(tk));
+    end;
+  end;
+  IRCallThenCopyOut := r;
+end;
 
 function IRAfterConstructProc(node: Integer): Integer;
 { What the construction `node` calls once its constructor returned, or -1: the
@@ -14423,6 +14553,12 @@ begin
         Result := IRAfterConstruct(node, procIdx);
         Exit;
       end;
+    end;
+  if IRCopyOutSkipPlus1 <> node + 1 then
+    if not IRCallHasOwnCopyOut(node) then
+    begin
+      Result := IRCallThenCopyOut(node);
+      Exit;
     end;
   { A fresh-or-argument Pascal call (IRCallFreshOrArgSym): lower the call once,
     then PXXObjRetainIfSame(result, argument) so it is owned on both arms. The
@@ -22463,32 +22599,24 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         this point and the COPY_REC would clobber it, so spill it to a temp before
         the writeback and reload it afterwards (the reload node has a higher index
         and therefore emits after the COPY_REC). }
-      if PendOAWBCount > pendBase then
+      if (PendOAWBCount > pendBase) and (ASTIVal[node] >= 0) then
       begin
         if Procs[ASTIVal[node]].IsFunc then
         begin
           spillTk := PendOAWBSpillTk(ASTTk[node], ASTIVal[node]);
-          value := AllocVar('', spillTk);
-          IRAppend(IR_STORE_SYM, value, Result, -1, 0, Ord(spillTk));
-          while PendOAWBCount > pendBase do
+          if PendOAWBKeepResult(Result, spillTk, value) then
           begin
-            Dec(PendOAWBCount);
-            IRAppend(IR_COPY_REC,
-              IRLowerAddress(PendOAWBDest[PendOAWBCount]),
-              PendOAWBSrcAddr(PendOAWBTemp[PendOAWBCount]),
-              -1, PendOAWBSize[PendOAWBCount], Ord(tyRecord));
+            PendOAWBCopyOutAll(pendBase);
+            Result := IRAppend(IR_LEA, value, -1, -1, 0, Ord(spillTk));
+          end
+          else
+          begin
+            PendOAWBCopyOutAll(pendBase);
+            Result := IRAppend(IR_LOAD_SYM, value, -1, -1, 0, Ord(spillTk));
           end;
-          Result := IRAppend(IR_LOAD_SYM, value, -1, -1, 0, Ord(spillTk));
         end
         else
-          while PendOAWBCount > pendBase do
-          begin
-            Dec(PendOAWBCount);
-            IRAppend(IR_COPY_REC,
-              IRLowerAddress(PendOAWBDest[PendOAWBCount]),
-              PendOAWBSrcAddr(PendOAWBTemp[PendOAWBCount]),
-              -1, PendOAWBSize[PendOAWBCount], Ord(tyRecord));
-          end;
+          PendOAWBCopyOutAll(pendBase);
       end;
       { {$I+}: a Text-I/O call inside the region gets PXXIoCheck sequenced
         right after it — raises EInOutError (sysutils hook) / halts with the
@@ -22609,27 +22737,19 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
         if (cpi >= 0) and Procs[cpi].IsFunc then
         begin
           spillTk := PendOAWBSpillTk(ASTTk[node], cpi);
-          value := AllocVar('', spillTk);
-          IRAppend(IR_STORE_SYM, value, Result, -1, 0, Ord(spillTk));
-          while PendOAWBCount > pendBase do
+          if PendOAWBKeepResult(Result, spillTk, value) then
           begin
-            Dec(PendOAWBCount);
-            IRAppend(IR_COPY_REC,
-              IRLowerAddress(PendOAWBDest[PendOAWBCount]),
-              PendOAWBSrcAddr(PendOAWBTemp[PendOAWBCount]),
-              -1, PendOAWBSize[PendOAWBCount], Ord(tyRecord));
+            PendOAWBCopyOutAll(pendBase);
+            Result := IRAppend(IR_LEA, value, -1, -1, 0, Ord(spillTk));
+          end
+          else
+          begin
+            PendOAWBCopyOutAll(pendBase);
+            Result := IRAppend(IR_LOAD_SYM, value, -1, -1, 0, Ord(spillTk));
           end;
-          Result := IRAppend(IR_LOAD_SYM, value, -1, -1, 0, Ord(spillTk));
         end
         else
-          while PendOAWBCount > pendBase do
-          begin
-            Dec(PendOAWBCount);
-            IRAppend(IR_COPY_REC,
-              IRLowerAddress(PendOAWBDest[PendOAWBCount]),
-              PendOAWBSrcAddr(PendOAWBTemp[PendOAWBCount]),
-              -1, PendOAWBSize[PendOAWBCount], Ord(tyRecord));
-          end;
+          PendOAWBCopyOutAll(pendBase);
       end;
     end;
 

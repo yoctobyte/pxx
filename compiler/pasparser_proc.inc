@@ -2416,9 +2416,9 @@ begin
   sawWeakExternal := False;
   sawStackful := False; sawReintroduce := False;
   while ((CurTok.Kind = tkIdent) and
-         ((CurTok.SVal = 'inline') or (CurTok.SVal = 'Inline') or (CurTok.SVal = 'INLINE') or
-          (CurTok.SVal = 'register') or (CurTok.SVal = 'Register') or (CurTok.SVal = 'REGISTER') or
-          (CurTok.SVal = 'cdecl') or (CurTok.SVal = 'Cdecl') or (CurTok.SVal = 'CDECL') or
+         (CaseEqual(CurTok.SVal, 'inline') or
+          CaseEqual(CurTok.SVal, 'register') or
+          CaseEqual(CurTok.SVal, 'cdecl') or
           CaseEqual(CurTok.SVal, 'assembler') or
           CaseEqual(CurTok.SVal, 'generator') or
           CaseEqual(CurTok.SVal, 'async') or
@@ -10102,7 +10102,7 @@ begin
     InInterface. }
   InUnitImpl := False;
 
-  while (CurTok.Kind <> tkEOF) and not ((CurTok.Kind = tkIdent) and ((CurTok.SVal = 'implementation') or (CurTok.SVal = 'Implementation'))) do
+  while (CurTok.Kind <> tkEOF) and not ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'implementation')) do
   begin
     case CurTok.Kind of
       tkUses:     ParseUsesClause;
