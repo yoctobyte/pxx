@@ -82,3 +82,19 @@ forward-declared one, so Loop is likely incomplete where pxx makes that
 Info in DAGCombiner (alignof an incomplete class taken as 1): the same
 eager-instantiation question as vector<const T>. If Loop were complete
 there it would be a real mask bug; not confirmed either way.
+
+Who makes vector<const unsigned char> (llvm Local.cpp; a CpError trap
+in CxtInstantiateClass0 for a const vector element, outside probes, and
+gdb): the first one comes at PassManager.h:655 (an explicit
+specialization of FunctionAnalysisManagerModuleProxy::Result::invalidate)
+through CxtFoldArg -> CxeEval -> CxrValueTrait -> CxrConvertible
+(cxx_traits.inc:491) -> CxsResolveT -> CxsPrepClass (several levels) ->
+CxtInstantiateClass -> CxtCloneMembers (cxx_template.inc:4680) ->
+CxtSubstType of a member's type -> CxtInstantiateClass (1819) of
+vector<const unsigned char>. That is, cloning the members of an instance
+over `const unsigned char` (most likely ArrayRef<const uint8_t>, whose
+`std::vector<T> vec () const` names it) instantiates every class a
+member's type names, where g++ only names it until the member is used.
+A fix makes CxtSubstType of a member's declared type not instantiate a
+template-id (or a check skips instances made only that way); either is a
+large change for a warning, so it waits for the error step.
