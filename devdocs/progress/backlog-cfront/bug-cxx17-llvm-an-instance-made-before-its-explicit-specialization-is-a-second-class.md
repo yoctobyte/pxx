@@ -42,3 +42,16 @@ name outside a template instantiation); that one was fixed by
 92111214ca.
 
 Found by claude-cxx, 2026-12-26.
+
+## Second unit: MemProfContextDisambiguation.cpp (claude-cxx, 2026-12-26)
+
+Same cause. `DenseMapInfo<CallsiteContextGraph<ModuleCallsiteContextGraph,
+Function, Instruction *>::CallInfo>` is specialized at line 1018, after
+ModuleCallsiteContextGraph (derived from that instance, around line 870)
+made the primary's. updateStackNodes' `DenseMap<CallInfo, CallInfo>
+CallToMatchingCall` (line 1821) names the specialization;
+assignStackNodesPostOrder's parameter (line 642) names the primary's:
+line 2029 has "no viable function for a call to
+assignStackNodesPostOrder". The notes print both maps as
+`DenseMap<CCG::CallInfo, CCG::CallInfo, DenseMapInfo<CCG::CallInfo, void>,
+...>`: one spelling, two classes.
