@@ -182,7 +182,10 @@ begin
   rk := Syms[rs].TypeKind;
   vk := IntToTypeKind(ASTTk[value]);
   if rk = tyRecord then
-    Result := (vk <> tyRecord) or (ResolveNodeRec(value) <> Syms[rs].RecName)
+    { always: an interface is a record here, and the raw copy took no reference
+      for it or for the strings of a record
+      bug-p-exit-with-an-interface-takes-no-reference }
+    Result := True
   else if rk = tyClass then
     Result := RecIsComInterface(Syms[rs].RecName)
   else if rk = vk then
@@ -2140,6 +2143,53 @@ end;
   each use (Length bound + element access) so the two occurrences don't alias.
   v1 covers array and string fields/vars; set / GetEnumerator / nested-index
   (jagged) sources through a member-access still fall through to an error. }
+function ParseForInRowAST(varIdx, contNode: Integer): Integer;
+{ `for x in m[i] do`, a row of an array with more dimensions; -1 when
+  contNode is none. The row's place is worked out once.
+  bug-p-for-in-over-a-row-of-an-array-is-refused }
+var pre, k, d, rowCount, lo, span, scale, elemRec, posSym, iSym, elem, cond, body, w: Integer;
+    elemTk: TTypeKind;
+begin
+  Result := -1;
+  pre := -1;
+  if (ASTKind[contNode] = AN_COMMA) and (ASTRight[contNode] >= 0) then
+    if NDRowSourceInfo(ASTRight[contNode], rowCount, elemTk, elemRec) then
+    begin
+      pre := ASTLeft[contNode];
+      contNode := ASTRight[contNode];
+    end;
+  if not NDRowSourceInfo(contNode, rowCount, elemTk, elemRec) then Exit;
+  if not NDRowDimBounds(contNode, lo, span) then Exit;
+  scale := rowCount div span;
+  k := ASTNDRowSubs[contNode];
+  if (Syms[varIdx].TypeKind = tyAuto) and (scale = 1) then
+  begin
+    Syms[varIdx].TypeKind := elemTk;
+    if elemTk = tyRecord then Syms[varIdx].RecName := elemRec;
+    SymSyncTypeRef(varIdx);
+  end;
+  posSym := AllocVar('', tyInteger);
+  iSym := AllocVar('', tyInteger);
+  Expect(tkDo, 'do');
+  body := ParseStatementAST;
+  elem := AllocNode(AN_INDEX);
+  ASTLeft[elem] := ASTLeft[contNode];
+  ASTRight[elem] := GenMakeBinop(tkPlus, GenMakeIdent(posSym, tyInteger),
+    GenMakeBinop(tkStar, GenMakeIdent(iSym, tyInteger), GenMakeIntLit(scale), tyInteger), tyInteger);
+  ASTTk[elem] := Ord(elemTk);
+  if scale > 1 then ASTNDRowSubs[elem] := k + 1;
+  cond := GenMakeBinop(tkLt, GenMakeIdent(iSym, tyInteger), GenMakeIntLit(span - 1), tyBoolean);
+  d := GenMakeAssign(GenMakeIdent(iSym, tyInteger),
+    GenMakeBinop(tkPlus, GenMakeIdent(iSym, tyInteger), GenMakeIntLit(1), tyInteger));
+  w := AllocNode(AN_WHILE);
+  ASTLeft[w] := cond;
+  ASTRight[w] := GenMakeSeq(d, GenMakeSeq(
+    GenMakeAssign(GenMakeIdent(varIdx, Syms[varIdx].TypeKind), elem), GenMakeSeq(body, -1)));
+  Result := GenMakeSeq(GenMakeAssign(GenMakeIdent(posSym, tyInteger), ASTRight[contNode]),
+    GenMakeSeq(GenMakeAssign(GenMakeIdent(iSym, tyInteger), GenMakeIntLit(-1)), GenMakeSeq(w, -1)));
+  if pre >= 0 then Result := GenMakeSeq(pre, GenMakeSeq(Result, -1));
+end;
+
 function ParseForInNodeAST(varIdx, contNode: Integer): Integer;
 var
   fnRec, fnSym, fnAssign, fnLoop, fnSeq: Integer;   { class container w/ GetEnumerator }
@@ -2165,6 +2215,8 @@ begin
 
     Materialise the node into a hidden local and drive the existing loop with that. The
     container is evaluated exactly ONCE, which a property getter with side effects requires. }
+  Result := ParseForInRowAST(varIdx, contNode);
+  if Result >= 0 then Exit;
   fnRec := ResolveNodeRec(contNode);
   if (fnRec >= REC_UCLASS_BASE) and (not UClsIsRecord[fnRec - REC_UCLASS_BASE]) and
      (FindUMeth(fnRec - REC_UCLASS_BASE, 'GetEnumerator') >= 0) then
@@ -4797,6 +4849,12 @@ begin
       element kind is also tyAnsiString — has already been taken by the
       dyn-array arm and never reaches here.
       bug-p-for-in-over-a-named-string-constant-is-refused }
+    forcLoop := ParseForInRowAST(varIdx, forcNode);
+    if forcLoop >= 0 then
+    begin
+      Result := forcLoop;
+      Exit;
+    end;
     if IntToTypeKind(ASTTk[forcNode]) in
          [tyString, tyAnsiString, tyShortString, tyFixedString] then
     begin

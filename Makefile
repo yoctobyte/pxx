@@ -22552,6 +22552,28 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_bare_routine_names_in_constructors_and_interfaces26 | diff test/test_bare_routine_names_in_constructors_and_interfaces.expected -
 	./$(COMPILER) test/test_tlist_sort_order_of_equal_items.pas $(TESTTMP)/test_tlist_sort_order_of_equal_items26 > /dev/null
 	$(TESTTMP)/test_tlist_sort_order_of_equal_items26 | diff test/test_tlist_sort_order_of_equal_items.expected -
+	./$(COMPILER) test/test_exit_with_an_interface_keeps_its_reference.pas $(TESTTMP)/test_exit_with_an_interface_keeps_its_reference26 > /dev/null
+	$(TESTTMP)/test_exit_with_an_interface_keeps_its_reference26 | diff test/test_exit_with_an_interface_keeps_its_reference.expected -
+	./$(COMPILER) test/test_exit_with_a_managed_record.pas $(TESTTMP)/test_exit_with_a_managed_record26 > /dev/null
+	$(TESTTMP)/test_exit_with_a_managed_record26 | diff test/test_exit_with_a_managed_record.expected -
+	./$(COMPILER) test/test_guid_constants_from_text.pas $(TESTTMP)/test_guid_constants_from_text26 > /dev/null
+	$(TESTTMP)/test_guid_constants_from_text26 | diff test/test_guid_constants_from_text.expected -
+	./$(COMPILER) test/test_routine_names_in_constants_in_mode_delphi.pas $(TESTTMP)/test_routine_names_in_constants_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_routine_names_in_constants_in_mode_delphi26 | diff test/test_routine_names_in_constants_in_mode_delphi.expected -
+	./$(COMPILER) test/test_script_interpreter_with_a_table_of_functions.pas $(TESTTMP)/test_script_interpreter_with_a_table_of_functions26 > /dev/null
+	$(TESTTMP)/test_script_interpreter_with_a_table_of_functions26 | diff test/test_script_interpreter_with_a_table_of_functions.expected -
+	./$(COMPILER) test/test_for_in_over_a_row.pas $(TESTTMP)/test_for_in_over_a_row26 > /dev/null
+	$(TESTTMP)/test_for_in_over_a_row26 | diff test/test_for_in_over_a_row.expected -
+	./$(COMPILER) test/test_for_in_over_a_row_of_many_shapes.pas $(TESTTMP)/test_for_in_over_a_row_of_many_shapes26 > /dev/null
+	$(TESTTMP)/test_for_in_over_a_row_of_many_shapes26 | diff test/test_for_in_over_a_row_of_many_shapes.expected -
+	./$(COMPILER) test/test_command_dispatch_by_method_address.pas $(TESTTMP)/test_command_dispatch_by_method_address26 > /dev/null
+	$(TESTTMP)/test_command_dispatch_by_method_address26 | diff test/test_command_dispatch_by_method_address.expected -
+	./$(COMPILER) test/test_method_address_of_a_class.pas $(TESTTMP)/test_method_address_of_a_class26 > /dev/null
+	$(TESTTMP)/test_method_address_of_a_class26 | diff test/test_method_address_of_a_class.expected -
+	./$(COMPILER) test/test_pointer_sums_and_short_strings.pas $(TESTTMP)/test_pointer_sums_and_short_strings26 > /dev/null
+	$(TESTTMP)/test_pointer_sums_and_short_strings26 | diff test/test_pointer_sums_and_short_strings.expected -
+	./$(COMPILER) test/test_a_character_behind_two_pointers_to_a_short_string.pas $(TESTTMP)/test_a_character_behind_two_pointers_to_a_short_string26 > /dev/null
+	$(TESTTMP)/test_a_character_behind_two_pointers_to_a_short_string26 | diff test/test_a_character_behind_two_pointers_to_a_short_string.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

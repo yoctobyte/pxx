@@ -252,6 +252,8 @@ procedure __pxxStrInsert(const src: AnsiString; var s: AnsiString; index: Intege
   (enumerate, bind-and-call) lives in the RTL's `rtti` unit. }
 function __pxxMethodAddress(Instance: Pointer; const Name: AnsiString): Pointer;
 function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
+function __pxxClassMethodAddress(rtti: Pointer; const Name: AnsiString): Pointer;
+function __pxxClassMethodName(rtti: Pointer; Address: Pointer): AnsiString;
 
 { FPC's TObject.GetInterface(const IID: TGUID; out Obj): Boolean — look an
   implemented interface up BY GUID at runtime and hand back the interface value.
@@ -3014,10 +3016,19 @@ begin
 end;
 
 function __pxxMethodAddress(Instance: Pointer; const Name: AnsiString): Pointer;
-var rtti, meths, e: Pointer; cnt, i: Integer;
+begin
+  Result := __pxxClassMethodAddress(__pxxRttiOf(Instance), Name);
+end;
+
+function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
+begin
+  Result := __pxxClassMethodName(__pxxRttiOf(Instance), Address);
+end;
+
+function __pxxClassMethodAddress(rtti: Pointer; const Name: AnsiString): Pointer;
+var meths, e: Pointer; cnt, i: Integer;
 begin
   Result := nil;
-  rtti := __pxxRttiOf(Instance);
   while rtti <> nil do
   begin
     cnt := Integer(PPxxInt_(PtrUInt(rtti) + PXX_RTTI_METHCOUNT)^);
@@ -3038,12 +3049,11 @@ begin
   end;
 end;
 
-function __pxxMethodName(Instance: Pointer; Address: Pointer): AnsiString;
-var rtti, meths, e: Pointer; cnt, i: Integer;
+function __pxxClassMethodName(rtti: Pointer; Address: Pointer): AnsiString;
+var meths, e: Pointer; cnt, i: Integer;
 begin
   Result := '';
   if Address = nil then Exit;
-  rtti := __pxxRttiOf(Instance);
   while rtti <> nil do
   begin
     cnt := Integer(PPxxInt_(PtrUInt(rtti) + PXX_RTTI_METHCOUNT)^);

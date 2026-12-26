@@ -2856,6 +2856,26 @@ begin
   else Result := -1;
 end;
 
+function GuidLiteralBytes(const s: AnsiString): AnsiString;
+{ the 16 bytes of a GUID in text, in the order ParseGuidLiteral describes; ''
+  when it is none }
+var hex: AnsiString; i: Integer; b: array[0..15] of Byte;
+begin
+  Result := '';
+  hex := '';
+  for i := 1 to Length(s) do
+  begin
+    if HexDigitVal(s[i]) >= 0 then hex := hex + s[i]
+    else if (s[i] <> '{') and (s[i] <> '}') and (s[i] <> '-') then Exit;
+  end;
+  if Length(hex) <> 32 then Exit;
+  for i := 0 to 15 do
+    b[i] := Byte(HexDigitVal(hex[i * 2 + 1]) * 16 + HexDigitVal(hex[i * 2 + 2]));
+  for i := 3 downto 0 do Result := Result + Chr(b[i]);
+  Result := Result + Chr(b[5]) + Chr(b[4]) + Chr(b[7]) + Chr(b[6]);
+  for i := 8 to 15 do Result := Result + Chr(b[i]);
+end;
+
 procedure ParseGuidLiteral(ci: Integer; const s: AnsiString);
 { Record an interface's `['{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}']` as the 16 raw
   bytes in TGuid MEMORY order — D1 is a little-endian u32, D2/D3 little-endian u16,
@@ -2865,38 +2885,11 @@ procedure ParseGuidLiteral(ci: Integer; const s: AnsiString);
 
   A malformed literal is ignored rather than an error: the GUID is optional, and a
   source that carries a broken one still compiled before this. }
-var
-  hex: AnsiString;
-  i, hi, lo, n: Integer;
-  b: array[0..15] of Byte;
+var b: AnsiString; i: Integer;
 begin
-  hex := '';
-  for i := 1 to Length(s) do
-  begin
-    if HexDigitVal(s[i]) >= 0 then hex := hex + s[i]
-    else if (s[i] <> '{') and (s[i] <> '}') and (s[i] <> '-') then Exit;  { junk }
-  end;
-  if Length(hex) <> 32 then Exit;
-
-  { pack the 32 hex digits into 16 big-endian bytes first }
-  for i := 0 to 15 do
-  begin
-    hi := HexDigitVal(hex[i * 2 + 1]);
-    lo := HexDigitVal(hex[i * 2 + 2]);
-    if (hi < 0) or (lo < 0) then Exit;
-    b[i] := Byte(hi * 16 + lo);
-  end;
-
-  n := ci * 16;
-  { D1: u32, byte-swapped to little-endian }
-  UClsGuidB[n + 0] := b[3]; UClsGuidB[n + 1] := b[2];
-  UClsGuidB[n + 2] := b[1]; UClsGuidB[n + 3] := b[0];
-  { D2: u16 }
-  UClsGuidB[n + 4] := b[5]; UClsGuidB[n + 5] := b[4];
-  { D3: u16 }
-  UClsGuidB[n + 6] := b[7]; UClsGuidB[n + 7] := b[6];
-  { D4: 8 bytes, written order }
-  for i := 0 to 7 do UClsGuidB[n + 8 + i] := b[8 + i];
+  b := GuidLiteralBytes(s);
+  if b = '' then Exit;
+  for i := 0 to 15 do UClsGuidB[ci * 16 + i] := Ord(b[i + 1]);
   UClsHasGuid[ci] := True;
 end;
 
@@ -3061,6 +3054,19 @@ begin
     if pi < 0 then Exit;
     outTk := tyBoolean;
   end
+  else if PasSourceNow and CaseEqual(op, 'MethodAddress') then
+  begin
+    { bug-p-methodaddress-without-an-object-in-front-is-refused }
+    pi := FindProc('__pxxClassMethodAddress');
+    if pi < 0 then Exit;
+    outTk := tyPointer;
+  end
+  else if PasSourceNow and CaseEqual(op, 'MethodName') then
+  begin
+    pi := FindProc('__pxxClassMethodName');
+    if pi < 0 then Exit;
+    outTk := tyAnsiString;
+  end
   else
     Exit;
 
@@ -3071,7 +3077,8 @@ begin
   ASTLeft[argSeq] := blobNode;
   ASTLeft[callNode] := argSeq;
 
-  if CaseEqual(op, 'InheritsFrom') or CaseEqual(op, 'ClassNameIs') then
+  if CaseEqual(op, 'InheritsFrom') or CaseEqual(op, 'ClassNameIs') or
+     CaseEqual(op, 'MethodAddress') or CaseEqual(op, 'MethodName') then
   begin
     { the one argument: a class reference (blob pointer) for InheritsFrom, a
       string for ClassNameIs. Same shape, so the same arm builds it. }
@@ -3112,7 +3119,9 @@ begin
   IsClassRefOpName := CaseEqual(m, 'ClassName') or CaseEqual(m, 'ClassType') or
                       CaseEqual(m, 'InheritsFrom') or CaseEqual(m, 'ClassParent') or
                       CaseEqual(m, 'InstanceSize') or CaseEqual(m, 'ClassNameIs') or
-                      CaseEqual(m, 'UnitName') or CaseEqual(m, 'ClassInfo') or IsMsgOpName(nm);
+                      CaseEqual(m, 'UnitName') or CaseEqual(m, 'ClassInfo') or IsMsgOpName(nm) or
+                      PasSourceNow and
+                      (CaseEqual(m, 'MethodAddress') or CaseEqual(m, 'MethodName'));
 end;
 
 { The class RTTI blob of an INSTANCE expression. An IR node, not a builtin call:

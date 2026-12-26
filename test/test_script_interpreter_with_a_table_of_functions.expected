@@ -1,0 +1,17 @@
+1 + 2 * 3 -> 7
+x = 7 / 2 -> x := 3.5
+x * 2 - 1 -> 6
+"a" + x + "b" -> a3.5b
+[1, "two", [3, 4.25]] -> [1, two, [3, 4.25]]
+len("hello") == 5 -> true
+max(1, x, 2) > 3 -> true
+upper("abc" + "d") -> ABCD
+y + 1 -> error unknown y @1 (1)
+(1 + 2 -> error expected ) @7 (7)
+1 2 -> error trailing @3 (3)
+nope(1) -> error no nope @1 (1)
+"open -> error unterminated @1 (1)
+len([1,2,3]) -> 3
+x = 5 -> x := 5
+x < 6 -> true
+) -> error unexpected ")" @1 (1)

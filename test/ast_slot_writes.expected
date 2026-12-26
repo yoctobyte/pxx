@@ -434,6 +434,7 @@ AN_ASSIGN Left PyMakeIdent(hidSym)
 AN_ASSIGN Left PyMakeIdent(i)
 AN_ASSIGN Left PyMakeIdent(iSym)
 AN_ASSIGN Left PyMakeIdent(itSym)
+AN_ASSIGN Left PyMakeIdent(kept)
 AN_ASSIGN Left PyMakeIdent(listSym)
 AN_ASSIGN Left PyMakeIdent(nSym)
 AN_ASSIGN Left PyMakeIdent(owner)
@@ -454,6 +455,7 @@ AN_ASSIGN Left PyMakeIdent(sym)
 AN_ASSIGN Left PyMakeIdent(sym2)
 AN_ASSIGN Left PyMakeIdent(symIdx)
 AN_ASSIGN Left PyMakeIdent(targetSym)
+AN_ASSIGN Left PyMakeIdent(tmp)
 AN_ASSIGN Left PyMakeIdent(tmpSym)
 AN_ASSIGN Left PyMakeIdent(tmps[i])
 AN_ASSIGN Left PyMakeIdent(userSym)
@@ -599,6 +601,7 @@ AN_ASSIGN Right args[k]
 AN_ASSIGN Right atDflt
 AN_ASSIGN Right bNode
 AN_ASSIGN Right baseNode
+AN_ASSIGN Right build
 AN_ASSIGN Right caIdent
 AN_ASSIGN Right caRhs
 AN_ASSIGN Right callN
@@ -697,7 +700,9 @@ AN_BINOP Left PyMakeIdent(ASTIVal[node])
 AN_BINOP Left PyMakeIdent(bSym)
 AN_BINOP Left PyMakeIdent(caN)
 AN_BINOP Left PyMakeIdent(iSym)
+AN_BINOP Left PyMakeIdent(kept)
 AN_BINOP Left PyMakeIdent(rngStepSym)
+AN_BINOP Left PyMakeIdent(sym)
 AN_BINOP Left PyMakeIdent(sym) else ASTLeft[cmp] := CloneAST(left)
 AN_BINOP Left PyMakeIdent(symIdx)
 AN_BINOP Left PyMakeLenOf(PyMakeIdent(tmps[0]), unpCi)
@@ -1024,6 +1029,7 @@ AN_COMMA Left c
 AN_COMMA Left call
 AN_COMMA Left callNode
 AN_COMMA Left chAssign
+AN_COMMA Left cmp
 AN_COMMA Left dupSide
 AN_COMMA Left e
 AN_COMMA Left frAsn
@@ -1056,6 +1062,7 @@ AN_COMMA Right GenMakeIdent(acTmp, tyAnsiString)
 AN_COMMA Right GenMakeIdent(newTmp, tyPointer)
 AN_COMMA Right GenMakeIdent(t, tk)
 AN_COMMA Right ParseCExpr
+AN_COMMA Right PyMakeIdent(kept)
 AN_COMMA Right PyMakeIdent(setTmpSym)
 AN_COMMA Right PyMakeIdent(sym)
 AN_COMMA Right PyMakeIdent(tmpSym)
@@ -1226,6 +1233,7 @@ AN_IF Right pairNode
 AN_IF Right unpElem
 AN_INCDEC Left CurASTNode
 AN_INCDEC Left lv
+AN_INDEX Left ASTLeft[contNode]
 AN_INDEX Left ASTLeft[node]
 AN_INDEX Left CVecMember(e, rec, 0)
 AN_INDEX Left CloneAST(baseNode)
@@ -1332,6 +1340,7 @@ AN_PAIR Left PyForceVariant(slotN)
 AN_PAIR Left PyMakeDynAttrGet(atRecv, atName)
 AN_PAIR Left PyMakeIdent(bSym)
 AN_PAIR Left PyMakeIdent(caN)
+AN_PAIR Left PyMakeIdent(kept)
 AN_PAIR Left REnumField(baseNode, optRec, 'Some.0')
 AN_PAIR Left Result
 AN_PAIR Left WriteLit('true')
@@ -1419,6 +1428,7 @@ AN_PAIR Right back
 AN_PAIR Right bodyN
 AN_PAIR Right bodyNode
 AN_PAIR Right boxCall
+AN_PAIR Right build
 AN_PAIR Right chain
 AN_PAIR Right d
 AN_PAIR Right defCall
@@ -1561,6 +1571,7 @@ AN_TERNARY Left left
 AN_TERNARY Left node
 AN_TERNARY Left rbCall
 AN_TERNARY Left rngDown
+AN_TERNARY Left tern
 AN_TERNARY Left truthNode
 AN_TERNARY Right argSeq2
 AN_TERNARY Right clsPairN
@@ -1615,6 +1626,7 @@ AN_WHILE Left RParseExpr
 AN_WHILE Left callNext
 AN_WHILE Left cmpNode
 AN_WHILE Left cnd
+AN_WHILE Left cond
 AN_WHILE Left condN
 AN_WHILE Left condNode
 AN_WHILE Left mnCall

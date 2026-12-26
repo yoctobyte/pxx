@@ -1952,6 +1952,23 @@ begin
         end
         else if CurTok.Kind = tkLBrack then
         begin
+          if PasSourceNow and (ASTKind[node] = AN_DEREF) and
+             (IntToTypeKind(ASTTk[node]) in [tyString, tyShortString, tyFixedString]) and
+             (PtrPointeeStrCap(ASTLeft[node]) > 0) then
+          begin
+            { `(p + 1)^[i]` is a place in memory: an assignment to it went to
+              the copy below }
+            Next;
+            ParseExpr;
+            indexNode := AllocNode(AN_INDEX);
+            ASTLeft[indexNode] := node;
+            ASTRight[indexNode] := CurASTNode;
+            ASTTk[indexNode] := Ord(tyChar);
+            Expect(tkRBrack, ']');
+            node := indexNode;
+            tk := tyChar;
+            Continue;
+          end;
           if NodeIsIndexableStringValue(node) then
           begin
             { A grouped STRING has no addressable base, so a raw AN_INDEX over
@@ -14785,6 +14802,27 @@ end;
 
   Returns True and sets kind/val/aux with the tokens consumed; returns False with
   NOTHING consumed, so the caller falls through to the ordinal path unchanged. }
+function NamedStrConstText(const nm: AnsiString): AnsiString;
+var k, i: Integer;
+begin
+  Result := '';
+  k := FindStrConst(nm);
+  if k >= 0 then
+    for i := 0 to StrConstSLen[k] - 1 do
+      Result := Result + TokChars[StrConstSOff[k] + i];
+end;
+
+function InitIsGuidText(tk: TTypeKind): Boolean;
+{ the next token is a GUID as text, for a record }
+begin
+  Result := False;
+  if tk <> tyRecord then Exit;
+  if CurTok.Kind = tkString then Result := GuidLiteralBytes(CurTok.SVal) <> ''
+  else if CurTok.Kind = tkIdent then
+    if FindStrConst(CurTok.SVal) >= 0 then
+      Result := GuidLiteralBytes(NamedStrConstText(CurTok.SVal)) <> '';
+end;
+
 function TryParseInitValForm(tk: TTypeKind; ptrElemTk: Integer;
                              var kind: Integer; var val: Int64; var aux: Integer): Boolean;
 var pi, si, ci, mi, gNode: Integer;
@@ -14883,6 +14921,38 @@ begin
       ASTTk[gNode] := Ord(tyRecord);
       val := gNode;
       if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+      Next;
+      TryParseInitValForm := True;
+      Exit;
+    end;
+  end;
+
+  { `const IID_X: TGUID = '(brace)...'`, the text or the name of a constant
+    bug-p-a-guid-constant-cannot-be-written-as-text }
+  if PasSourceNow and InitIsGuidText(tk) then
+  begin
+    if CurTok.Kind = tkString then ci := InternStr(GuidLiteralBytes(CurTok.SVal))
+    else ci := InternStr(GuidLiteralBytes(NamedStrConstText(CurTok.SVal)));
+    kind := 10;
+    gNode := AllocNode(AN_GUIDCONST);
+    ASTIVal[gNode] := ci;
+    ASTTk[gNode] := Ord(tyRecord);
+    val := gNode;
+    if ASTNodeCount > ASTArenaFloor then ASTArenaFloor := ASTNodeCount;
+    Next;
+    TryParseInitValForm := True;
+    Exit;
+  end;
+
+  { mode delphi: `F: NLen` for `F: @NLen`; a call is no constant }
+  if DelphiMode and PasSourceNow and (tk = tyPointer) and (CurTok.Kind = tkIdent) and
+     (Tokens[TokPos].Kind in [tkSemicolon, tkComma, tkRParen]) and
+     (FindSym(CurTok.SVal) < 0) then
+  begin
+    pi := FindProc(CurTok.SVal);
+    if pi >= 0 then
+    begin
+      kind := 2; val := pi;
       Next;
       TryParseInitValForm := True;
       Exit;

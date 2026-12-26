@@ -1,0 +1,20 @@
+{ MethodAddress of a class, and commands found by it. }
+program sb1;
+{$mode delphi}
+{ text adventure / command dispatcher style: published methods, MethodAddress, sets, streams, resourcestring }
+uses SysUtils, Classes, TypInfo, StrUtils;
+resourcestring SUnknown = 'Unknown command "%s"'; SDone = 'Done';
+type
+  TCmdProc = procedure(const Args: TStringList) of object; TCmdFunc = procedure(Sender: TObject; const Args: TStringList; var Handled: Boolean) of object;
+  {$M+} TShell = class private FOut: TStringList; FVars: TStringList; FOnUnknown: TCmdFunc; FDepth: Integer; protected procedure Emit(const Fmt: string; const A: array of const); public constructor Create; destructor Destroy; override; procedure Exec(const Line: string); property Output: TStringList read FOut; property OnUnknown: TCmdFunc read FOnUnknown write FOnUnknown; published procedure DoSet(const Args: TStringList); procedure DoPrint(const Args: TStringList); procedure DoCalc(const Args: TStringList); procedure DoRepeat(const Args: TStringList); end; {$M-}
+  THelper1 = class procedure Unknown(Sender: TObject; const Args: TStringList; var Handled: Boolean); end;
+constructor TShell.Create; begin inherited Create; FOut := TStringList.Create; FVars := TStringList.Create; FVars.CaseSensitive := False; end; destructor TShell.Destroy; begin FOut.Free; FVars.Free; inherited Destroy; end;
+procedure TShell.Emit(const Fmt: string; const A: array of const); begin FOut.Add(StringOfChar(' ', FDepth * 2) + Format(Fmt, A)); end;
+procedure TShell.Exec(const Line: string); var L: TStringList; M: TMethod; P: TCmdProc; H: Boolean; I: Integer; begin L := TStringList.Create; try L.Delimiter := ' '; L.QuoteChar := '"'; L.DelimitedText := Line; if L.Count = 0 then Exit; for I := 1 to L.Count - 1 do if AnsiStartsStr('$', L[I]) then L[I] := FVars.Values[Copy(L[I], 2, MaxInt)]; M.Code := MethodAddress('Do' + L[0]); M.Data := Self; if M.Code <> nil then begin P := TCmdProc(M); L.Delete(0); P(L); end else begin H := False; if Assigned(FOnUnknown) then FOnUnknown(Self, L, H); if not H then raise Exception.CreateResFmt(@SUnknown, [L[0]]); end; finally L.Free; end; end;
+procedure TShell.DoSet(const Args: TStringList); begin FVars.Values[Args[0]] := Args[1]; Emit('%s=%s', [Args[0], Args[1]]); end; procedure TShell.DoPrint(const Args: TStringList); begin Emit('%s', [Args.CommaText]); end;
+procedure TShell.DoCalc(const Args: TStringList); var A, B, R: Integer; begin A := StrToInt(Args[0]); B := StrToInt(Args[2]); case Args[1][1] of '+': R := A + B; '-': R := A - B; '*': R := A * B; '/': R := A div B; else R := 0; end; Emit('%d %s %d = %d', [A, Args[1], B, R]); end;
+procedure TShell.DoRepeat(const Args: TStringList); var N, I: Integer; S: string; begin N := StrToInt(Args[0]); Args.Delete(0); S := ''; for I := 0 to Args.Count - 1 do S := S + '"' + Args[I] + '" '; Inc(FDepth); try for I := 1 to N do Exec(S); finally Dec(FDepth); end; end;
+procedure THelper1.Unknown(Sender: TObject; const Args: TStringList; var Handled: Boolean); begin Handled := Args[0] = 'noop'; if Handled then (Sender as TShell).Output.Add('noop!'); end;
+const Script: array[1..9] of string = ('set name "World Wide"', 'print hello $NAME', 'calc 6 * 7', 'repeat 2 repeat 2 calc 1 + 2', 'noop', 'bogus 1', 'calc 1 / 0', 'calc x + 1', '');
+var S: TShell; H: THelper1; I: Integer; T: TStringList; MS: TMemoryStream; W: string;
+begin S := TShell.Create; H := THelper1.Create; S.OnUnknown := H.Unknown; for I := Low(Script) to High(Script) do try S.Exec(Script[I]); except on E: EDivByZero do S.Output.Add('div'); on E: EConvertError do S.Output.Add('conv: ' + E.Message); on E: Exception do S.Output.Add(E.ClassName + ': ' + E.Message); end; MS := TMemoryStream.Create; S.Output.SaveToStream(MS); MS.Position := 0; T := TStringList.Create; T.LoadFromStream(MS); WriteLn(T.Count, T.Text = S.Output.Text); for W in T do WriteLn(W); WriteLn(SDone, S.MethodName(S.MethodAddress('docalc')), S.MethodAddress('Exec') = nil); T.Sorted := True; T.Duplicates := dupIgnore; WriteLn(T.Add('noop!') = T.IndexOf('noop!')); T.Free; MS.Free; H.Free; S.Free; end.

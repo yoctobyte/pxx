@@ -1,0 +1,14 @@
+11TRUE
+name=World Wide
+hello,"World Wide"
+6 * 7 = 42
+    1 + 2 = 3
+    1 + 2 = 3
+    1 + 2 = 3
+    1 + 2 = 3
+noop!
+Exception: Unknown command "bogus"
+div
+conv: "x" is an invalid integer
+DoneDoCalcTRUE
+TRUE

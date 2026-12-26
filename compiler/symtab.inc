@@ -23538,6 +23538,13 @@ begin
     end;
   end
   else if ASTKind[node] = AN_PTR_CAST then ai := ASTIVal[node]
+  else if ASTKind[node] = AN_DEREF then
+  begin
+    { `pp^[1]`, `(pp^ + 1)^` with pp a pointer to a pointer to string[N]
+      bug-p-short-strings-behind-two-pointers-or-a-pointer-sum }
+    ai := NodePtrAlias(node);
+    if (ai < 0) and (ASTSLen[node] = Ord(tyShortString)) then Result := 255;
+  end
   else if (ASTKind[node] = AN_CALL) or (ASTKind[node] = AN_VIRTUAL_CALL) or
           (ASTKind[node] = AN_INTF_CALL) or (ASTKind[node] = AN_CALL_IND) then
   begin

@@ -3997,7 +3997,7 @@ begin
 	          PendingInitKind[PendingInitCount] := 5;
 	          PendingInitTk[PendingInitCount]   := Ord(tyPointer);
 	        end
-	        else if CurTok.Kind = tkString then
+	        else if (CurTok.Kind = tkString) and not InitIsGuidText(tk) then
 	        begin
 	          { initialised STRING var `s: String = 'seeded';` (b335) — the
 	            LOCAL twin landed with b329; the global path lacked the case.
@@ -5369,8 +5369,9 @@ begin
             Inc(PendingInitCount);
           end;
         end
-        else if (cTk = tyRecord) and (CurTok.Kind = tkIdent) and
-                IsInterfaceTypeName(CurTok.SVal) then
+        else if (cTk = tyRecord) and
+                ((CurTok.Kind = tkIdent) and IsInterfaceTypeName(CurTok.SVal) or
+                 InitIsGuidText(cTk)) then
         begin
           { `const g: TGUID = ICom` -- the CONST half of the same cell as the var
             arm above. A record-typed const goes straight to the parenthesised
@@ -9277,7 +9278,9 @@ begin
           begin
             Next;                          { now on the string literal }
             ParseGuidLiteral(ci, CurTok.SVal);
-          end;
+          end
+          else if (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) then
+            ParseGuidLiteral(ci, NamedStrConstText(GetTokenStr(TokPos)));
           while (CurTok.Kind <> tkRBrack) and (CurTok.Kind <> tkEOF) do Next;
           Expect(tkRBrack, ']');
         end;
