@@ -1,0 +1,20 @@
+import base64, binascii, zlib, array, io, heapq, hashlib
+def t(f, *a):
+    try: r = f(*a); print("->", r)
+    except Exception as e: print(type(e).__name__, e)
+class S(str): pass
+for v in (None, 5, 1.5, [1, 2], {"a": 1}, (1,), b"ab", bytearray(b"ab"), memoryview(b"ab"), array.array("B", [97, 98]), array.array("H", [1, 2])):
+    t(lambda x: base64.b64encode(x), v)
+    t(lambda x: binascii.hexlify(x), v)
+    t(lambda x: binascii.crc32(x), v)
+    t(lambda x: zlib.crc32(x), v)
+    t(lambda x: zlib.decompress(zlib.compress(x)), v)
+    t(lambda x: base64.urlsafe_b64encode(x), v)
+    t(lambda x: io.BytesIO(x).getvalue(), v)
+for v in ("YWI=", b"YWI=", bytearray(b"YWI="), S("YWI=")):
+    print(base64.b64decode(v), binascii.a2b_base64(v))
+for v in (None, 5, [1]):
+    try: base64.b64decode(v)
+    except TypeError as e: print("TypeError")
+h = [3, 1, 2]; heapq.heapify(h); print(h)
+t(heapq.heapify, "abc"); t(heapq.heapify, (3, 1))

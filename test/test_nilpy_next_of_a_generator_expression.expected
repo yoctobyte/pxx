@@ -1,0 +1,17 @@
+a
+none
+b
+6
+5
+0 1
+0 30 []
+0 1
+4 7 3 k 2 (0, 'x') (1, 2) 5 6
+'list' object is not an iterator
+'tuple' object is not an iterator
+'str' object is not an iterator
+'set' object is not an iterator
+'dict' object is not an iterator
+'range' object is not an iterator
+'int' object is not an iterator
+'NoneType' object is not an iterator

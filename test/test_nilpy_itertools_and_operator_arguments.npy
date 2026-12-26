@@ -1,0 +1,11 @@
+import itertools as it, operator
+def t(f):
+    try: print(f())
+    except (TypeError, ValueError) as e: print(type(e).__name__)
+N = [None, 1.5, "a"][0]; M = [-1][0]
+t(lambda: list(it.repeat(1, N))); t(lambda: list(it.repeat(1, M))); t(lambda: list(it.repeat(7, 3)))
+t(lambda: list(it.permutations([1, 2], M))); t(lambda: list(it.combinations([1, 2], M))); t(lambda: list(it.combinations_with_replacement([1, 2], M)))
+t(lambda: list(it.permutations([1, 2], N))); t(lambda: list(it.combinations([1, 2, 3], 2)))
+t(lambda: list(it.islice([1, 2, 3], M))); t(lambda: list(it.islice([1, 2, 3], N))); t(lambda: list(it.batched([1, 2, 3], 0))); t(lambda: list(it.batched([1, 2, 3], 2)))
+t(lambda: next(it.count("a"))); t(lambda: next(it.count(1.5)))
+t(lambda: operator.index(True)); t(lambda: operator.index(1.5)); t(lambda: operator.concat(1, 2)); t(lambda: operator.concat([1], [2]))

@@ -101,6 +101,8 @@ function perf_counter: Double;
   day before. The no-argument form is the current time. }
 function gmtime(secs: Double): struct_time; overload;
 function gmtime: struct_time; overload;
+function gmtime(const secs: Variant): struct_time; overload;
+function localtime(const secs: Variant): struct_time; overload;
 
 { Seconds since the epoch to LOCAL time: the zone TZ names, else
   /etc/localtime (a TZif file, footer rule included), with tm_isdst set. No
@@ -836,6 +838,19 @@ begin
   Result.tm_isdst := dst;
   Result.tm_zone := nm;
   Result.tm_gmtoff := off;
+end;
+
+{ an untyped argument, where None is the time now }
+function gmtime(const secs: Variant): struct_time;
+begin
+  if pyvartag(secs) = 0 then Result := gmtime(time())
+  else Result := gmtime(pyvar_to_float(secs));
+end;
+
+function localtime(const secs: Variant): struct_time;
+begin
+  if pyvartag(secs) = 0 then Result := localtime(time())
+  else Result := localtime(pyvar_to_float(secs));
 end;
 
 function gmtime: struct_time;

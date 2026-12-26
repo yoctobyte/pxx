@@ -7751,6 +7751,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n94_8 | diff -u test/test_nilpy_bytes_from_ints.expected -
 	./$(COMPILER) test/test_nilpy_many_lambdas_in_one_module.npy $(TESTTMP)/test_nilpy_n94_9
 	$(TESTTMP)/test_nilpy_n94_9 | diff -u test/test_nilpy_many_lambdas_in_one_module.expected -
+	./$(COMPILER) test/test_nilpy_next_of_a_generator_expression.npy $(TESTTMP)/test_nilpy_n95_0
+	$(TESTTMP)/test_nilpy_n95_0 | diff -u test/test_nilpy_next_of_a_generator_expression.expected -
+	./$(COMPILER) test/test_nilpy_sets_and_views_unpack.npy $(TESTTMP)/test_nilpy_n95_1
+	$(TESTTMP)/test_nilpy_n95_1 | diff -u test/test_nilpy_sets_and_views_unpack.expected -
+	./$(COMPILER) test/test_nilpy_os_path_of_bytes.npy $(TESTTMP)/test_nilpy_n95_2
+	$(TESTTMP)/test_nilpy_n95_2 | diff -u test/test_nilpy_os_path_of_bytes.expected -
+	./$(COMPILER) test/test_nilpy_only_bytes_are_encoded.npy $(TESTTMP)/test_nilpy_n95_3
+	$(TESTTMP)/test_nilpy_n95_3 | diff -u test/test_nilpy_only_bytes_are_encoded.expected -
+	./$(COMPILER) test/test_nilpy_nan_sign_and_time_of_none.npy $(TESTTMP)/test_nilpy_n95_4
+	$(TESTTMP)/test_nilpy_n95_4 | diff -u test/test_nilpy_nan_sign_and_time_of_none.expected -
+	./$(COMPILER) test/test_nilpy_itertools_and_operator_arguments.npy $(TESTTMP)/test_nilpy_n95_5
+	$(TESTTMP)/test_nilpy_n95_5 | diff -u test/test_nilpy_itertools_and_operator_arguments.expected -
+	./$(COMPILER) test/test_nilpy_logarithms_of_huge_integers.npy $(TESTTMP)/test_nilpy_n95_6
+	$(TESTTMP)/test_nilpy_n95_6 | diff -u test/test_nilpy_logarithms_of_huge_integers.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

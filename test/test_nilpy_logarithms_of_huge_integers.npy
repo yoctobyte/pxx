@@ -1,0 +1,16 @@
+import math
+def t(f, *a):
+    try: r = f(*a); print("->", r)
+    except Exception as e: print(type(e).__name__, e)
+big = 10**400
+def lg(x): return math.log(x)
+t(lg, big); t(lambda x: math.log10(x), big); t(lambda x: math.log2(x), big); t(lambda x: math.log(x, 10), big); t(lambda x: math.log(8, x), big)
+print(math.log10(10**350), math.log2(2**5000), math.log(3**900))
+t(lg, "a"); t(lg, 1e308); t(lg, 2**1000)
+n = 2**2000
+print(math.log2(n), math.log10(n) == 2000 * math.log10(2), math.log(100, 10), math.log(n, 2))
+t(lambda x: math.gcd(x, 4), None); t(lambda x: math.lcm(4, x), None); t(lambda x: math.gcd(x, 4), 6)
+print(math.gcd(), math.lcm(), math.gcd(12), math.gcd(12, 18, 9), math.lcm(2, 3, 4))
+for e in (3, -3, 5000, -5000, True, 1.5, None, "a", 10**30, -10**30): t(lambda x: math.ldexp(1.0, x), e)
+print(math.ldexp(0.5, 4), math.ldexp(1.0, -1074), math.ldexp(0.0, 9999))
+for x in (-1.0, 1.0, 2.5, -2.5, 0.0, -0.0, float("inf"), float("-inf"), float("nan"), -0.25): print(math.modf(x))

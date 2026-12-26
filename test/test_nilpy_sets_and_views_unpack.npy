@@ -1,0 +1,17 @@
+def pr(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+L = [{1, 2}, {3: "x", 4: "y"}.keys(), {5: "x", 6: "y"}.values(), {7: 8, 9: 10}.items(), frozenset([1, 2]), range(2), "ab", (1, 2), [3, 4], b"ab"]
+pr(lambda: [(a, b) for a, b in L])
+for a, b in L: print(a, b, end=";")
+print()
+for v in L:
+    a, b = v; print(a, b, end=";")
+print()
+pr(lambda: {a: b for a, b in [{1, 2}]})
+pr(lambda: [a for a, (b, c) in [(1, {2, 3})]])
+pr(lambda: [a for a, b in [{1, 2, 3}]]); pr(lambda: [a for a, b in [{1}]])
+s = {1, 2}
+for i in range(1000):
+    for a, b in (s, s): pass
+print(s, len(L[3]))

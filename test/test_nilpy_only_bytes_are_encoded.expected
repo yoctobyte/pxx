@@ -1,0 +1,87 @@
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError a bytes-like object is required, not 'NoneType'
+TypeError a bytes-like object is required, not 'NoneType'
+-> b''
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'int'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'float'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'list'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'dict'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+TypeError a bytes-like object is required, not 'tuple'
+-> b'YWI='
+-> b'6162'
+-> 2659403885
+-> 2659403885
+-> b'ab'
+-> b'YWI='
+-> b'ab'
+-> b'YWI='
+-> b'6162'
+-> 2659403885
+-> 2659403885
+-> b'ab'
+-> b'YWI='
+-> b'ab'
+-> b'YWI='
+-> b'6162'
+-> 2659403885
+-> 2659403885
+-> b'ab'
+-> b'YWI='
+-> b'ab'
+-> b'YWI='
+-> b'6162'
+-> 2659403885
+-> 2659403885
+-> b'ab'
+-> b'YWI='
+-> b'ab'
+-> b'AQACAA=='
+-> b'01000200'
+-> 2882460411
+-> 2882460411
+-> b'\x01\x00\x02\x00'
+-> b'AQACAA=='
+-> b'\x01\x00\x02\x00'
+b'ab' b'ab'
+b'ab' b'ab'
+b'ab' b'ab'
+b'ab' b'ab'
+TypeError
+TypeError
+TypeError
+[1, 3, 2]
+TypeError heapify() argument must be list, not str
+TypeError heapify() argument must be list, not tuple

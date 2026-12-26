@@ -908,6 +908,7 @@ type
       what CPython REJECTS and therefore laxity rather than a defect — see the
       ticket. bug-nilpy-bytearray-and-bytes-are-the-same-type }
     FIsByteArray: Boolean;
+    FWritable: Boolean;       { of a class of its own whose bytes change: mmap }
     { A MEMORYVIEW is a TPyBytes that BORROWS: FData points into FViewOf's
       buffer (retained, so it outlives the view), and nothing here frees it.
       Enough for what MicroPython drivers do with one -- slice it without
@@ -1620,6 +1621,7 @@ function pyunpack_one(const v: Variant): TPyList;
 function pyunpack_star(const v: Variant; before, after: Integer): TPyList;
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;
 procedure pyunpack_pair(var v: Variant; n: Integer);
+procedure PyBytesSetWritable(b: TPyBytes);
 function pylist_mark_tuple(l: TPyList): TPyList;
 function pylist_mark_set(l: TPyList): TPyList;
 function pylist_mark_frozenset(l: TPyList): TPyList;   { ...and the frozenset stamp }
@@ -2205,6 +2207,9 @@ function pyos_path_isfile(const p: AnsiString): Boolean;
 { os.path.split(p) -> (head, tail), the pair os.path.dirname/basename already
   answer separately. A TUPLE, like splitext beside it.
   feature-nilpy-stdlib-coverage-gaps-measured }
+function pyos_path_text(const v: Variant): AnsiString;
+function pyos_path_bytes(const s: AnsiString): TPyBytes;
+function pyos_path_bytes_l(l: TPyList): TPyList;
 function pyos_path_split(const p: AnsiString): TPyList;
 { os.path.normpath — collapse '.', '..' and repeated slashes, textually and
   without touching the filesystem, exactly as CPython's does. }
@@ -2271,7 +2276,7 @@ function pyclsref_isa(const v: Variant; cls: Pointer): Boolean;
 { v's object for a method call resolved to class cls; AttributeError when its own
   class has no method `name` (PyParseVariantMethod). }
 function pyvarobj_meth(const v: Variant; cls: Pointer; const name: AnsiString): Pointer;
-function pyseq_recv(const v: Variant; mask: Integer; const name: AnsiString): Pointer;
+function pyseq_recv(const v: Variant; code: Integer): Pointer;
 function pyseq_recv_meth(const v: Variant; cls: Pointer; const name: AnsiString; mask: Integer): Pointer;
 procedure pysys_exit; overload;
 procedure pysys_exit(const code: Variant); overload;
@@ -3570,6 +3575,9 @@ type
 var
   PyBytesUnmapHook: TPyUnmapFn;
 function pymath_modf(x: Double): TPyList;
+function pymath_lognum(const v: Variant): Double;
+function pymath_logfix(x: Double; kind: Integer): Double;
+function pymath_ldexp_arg(const v: Variant): Integer;
 { math.frexp / math.isqrt / math.isfinite — the three of the ticket's four
   "exact operations, no rounding question" that were still missing (ldexp
   already resolved, by luck rather than by design: NilPy's `import math` binds
@@ -3621,6 +3629,8 @@ function pynext_first_or(l: TPyList; const dflt: Variant): Variant;
   arity, deciding at run time, rather than a static pick the frontend cannot
   always make. }
 function pynext_v(const v: Variant): Variant;
+function pynext_comp_v(const v: Variant): Variant;
+function pynext_comp_or_v(const v: Variant; const dflt: Variant): Variant;
 function pynext_or_v(const v: Variant; const dflt: Variant): Variant;
 function sum(l: TPyList): Variant;
 function sum(r: TPyRange): Variant; overload;
@@ -9098,10 +9108,31 @@ begin
   if TObject(obj).ClassType = TPyList then pydynattr_no_method(v, name);
 end;
 
-function pyseq_recv(const v: Variant; mask: Integer; const name: AnsiString): Pointer;
+{ v holds a TPyList (it was asked). code: the mask, and above bit 7 which word
+  of PY_SEQ_METHS the method is -- a text would be made at every call }
+const PY_SEQ_METHS = 'append extend insert sort reverse index count pop remove clear copy add discard '
+  + 'update difference_update intersection_update symmetric_difference_update union intersection '
+  + 'difference symmetric_difference issubset issuperset isdisjoint ';
+
+procedure PySeqLacksCode(const v: Variant; obj: Pointer; k: Integer);
+var i, a: Integer; w: AnsiString;
 begin
-  Result := pyvarobj(v);
-  if ((mask shr TPyList(Result).FKind) and 1) = 0 then PySeqLacks(v, Result, name);
+  w := PY_SEQ_METHS;
+  i := 1;
+  while k > 0 do
+  begin
+    if w[i] = ' ' then Dec(k);
+    Inc(i);
+  end;
+  a := i;
+  while w[i] <> ' ' do Inc(i);
+  PySeqLacks(v, obj, Copy(w, a, i - a));
+end;
+
+function pyseq_recv(const v: Variant; code: Integer): Pointer;
+begin
+  Result := Pointer(NativeInt(PPyVarRec(@v)^.Payload));
+  if ((code shr TPyList(Result).FKind) and 1) = 0 then PySeqLacksCode(v, Result, code shr 7);
 end;
 
 function pyseq_recv_meth(const v: Variant; cls: Pointer; const name: AnsiString; mask: Integer): Pointer;
@@ -11569,7 +11600,12 @@ end;
 
 function PyBytesMayChange(b: TPyBytes): Boolean;
 begin
-  Result := b.FIsByteArray or (b.FViewOf <> nil);
+  Result := b.FIsByteArray or b.FWritable or (b.FViewOf <> nil);
+end;
+
+procedure PyBytesSetWritable(b: TPyBytes);
+begin
+  b.FWritable := True;
 end;
 
 procedure pyvar_setitem(const v: Variant; const key: Variant; const val: Variant);
@@ -16381,6 +16417,55 @@ begin
   pymath_num := pyvar_to_float(v);
 end;
 
+{ log/log2/log10 of an int too large for a float: the log of its first bits,
+  and pymath_logfix adds what the others count for }
+function pymath_lognum(const v: Variant): Double;
+var n: Int64;
+begin
+  PyTh^.LogShift := 0;
+  if PPyVarRec(@v)^.VType = 8193 then
+  begin
+    n := pyint_bit_length(v);
+    if n > 1000 then
+    begin
+      n := n - 64;
+      pymath_lognum := pyvar_to_float(pyshr_v(v, n)) / 18446744073709551616.0;
+      PyTh^.LogShift := n + 64;
+      Exit;
+    end;
+  end;
+  pymath_lognum := pymath_num(v);
+end;
+
+function pymath_logfix(x: Double; kind: Integer): Double;
+var n: Int64;
+begin
+  n := PyTh^.LogShift;
+  if n <> 0 then
+  begin
+    PyTh^.LogShift := 0;
+    if kind = 2 then x := x + n
+    else if kind = 10 then x := x + n * 0.30102999566398119521
+    else x := x + n * 0.69314718055994530942;
+  end;
+  pymath_logfix := x;
+end;
+
+{ ldexp's exponent: any int, past the range of a float all the same }
+function pymath_ldexp_arg(const v: Variant): Integer;
+var t: Int64;
+begin
+  t := pyvartag(v);
+  if (t = 8193) then
+  begin
+    if pyvar_as_index(v) < 0 then t := -5000 else t := 5000;
+  end
+  else if (t = 1) or (t = 2) or (t = 4) or (t = 7) then t := pyvar_as_index(v)
+  else raise TypeError.Create('Expected an int as second argument to ldexp.');
+  if t > 5000 then t := 5000 else if t < -5000 then t := -5000;
+  pymath_ldexp_arg := t;
+end;
+
 { sin/cos/tan of an infinity; a nan is one }
 function pymath_dom_finite(x: Double): Double;
 begin
@@ -16544,7 +16629,10 @@ begin
   if (pb^ < 0) and (ip = 0.0) then ip := -0.0;
   Result := TPyList.Create;
   Result.FKind := PYSEQ_TUPLE;
-  Result.append(x - ip);
+  { a whole number's fraction is a zero of its sign }
+  if (x = ip) and (pb^ < 0) then Result.append(-0.0)
+  else if (x > 1.7976931348623157e308) then Result.append(0.0)
+  else Result.append(x - ip);
   Result.append(ip);
 end;
 
@@ -16948,6 +17036,13 @@ begin
   w := pyvar_to_int(v);
 end;
 
+{ an argument left out is a 0 or 1; None is refused }
+function PyMathGiven(const v: Variant): Boolean;
+begin
+  if pyvartag(v) = 0 then pyvar_as_int(v);
+  Result := True;
+end;
+
 function PyMathGcd2(const a, b: Variant): Variant;
 var x, y, t: Int64; u, v, w: Variant; xw, yw: Boolean;
 begin
@@ -16970,12 +17065,12 @@ end;
 function pymath_gcd(const a, b, c, d, e, f: Variant): Variant;
 begin
   Result := Int64(0);
-  if pyvartag(a) <> 0 then Result := PyMathGcd2(Result, a);
-  if pyvartag(b) <> 0 then Result := PyMathGcd2(Result, b);
-  if pyvartag(c) <> 0 then Result := PyMathGcd2(Result, c);
-  if pyvartag(d) <> 0 then Result := PyMathGcd2(Result, d);
-  if pyvartag(e) <> 0 then Result := PyMathGcd2(Result, e);
-  if pyvartag(f) <> 0 then Result := PyMathGcd2(Result, f);
+  if PyMathGiven(a) then Result := PyMathGcd2(Result, a);
+  if PyMathGiven(b) then Result := PyMathGcd2(Result, b);
+  if PyMathGiven(c) then Result := PyMathGcd2(Result, c);
+  if PyMathGiven(d) then Result := PyMathGcd2(Result, d);
+  if PyMathGiven(e) then Result := PyMathGcd2(Result, e);
+  if PyMathGiven(f) then Result := PyMathGcd2(Result, f);
 end;
 
 function PyMathLcm2(const a, b: Variant): Variant;
@@ -16991,12 +17086,12 @@ end;
 function pymath_lcm(const a, b, c, d, e, f: Variant): Variant;
 begin
   Result := Int64(1);
-  if pyvartag(a) <> 0 then Result := PyMathLcm2(Result, a);
-  if pyvartag(b) <> 0 then Result := PyMathLcm2(Result, b);
-  if pyvartag(c) <> 0 then Result := PyMathLcm2(Result, c);
-  if pyvartag(d) <> 0 then Result := PyMathLcm2(Result, d);
-  if pyvartag(e) <> 0 then Result := PyMathLcm2(Result, e);
-  if pyvartag(f) <> 0 then Result := PyMathLcm2(Result, f);
+  if PyMathGiven(a) then Result := PyMathLcm2(Result, a);
+  if PyMathGiven(b) then Result := PyMathLcm2(Result, b);
+  if PyMathGiven(c) then Result := PyMathLcm2(Result, c);
+  if PyMathGiven(d) then Result := PyMathLcm2(Result, d);
+  if PyMathGiven(e) then Result := PyMathLcm2(Result, e);
+  if PyMathGiven(f) then Result := PyMathLcm2(Result, f);
 end;
 
 { gcd, lcm and hypot of any number of arguments }
@@ -17425,6 +17520,22 @@ begin
   finally
     if l <> nil then PXXObjRelease(Pointer(l));
   end;
+end;
+
+{ next(x for x in …): the compiler makes the generator a list that stops at its
+  first element, and a list is what next() itself refuses }
+function pynext_comp_v(const v: Variant): Variant;
+begin
+  if (pyvartag(v) = 7) and (TObject(pyvarobj(v)) is TPyList) then
+    pynext_comp_v := pynext_first(TPyList(pyvarobj(v)))
+  else pynext_comp_v := pynext_v(v);
+end;
+
+function pynext_comp_or_v(const v: Variant; const dflt: Variant): Variant;
+begin
+  if (pyvartag(v) = 7) and (TObject(pyvarobj(v)) is TPyList) then
+    pynext_comp_or_v := pynext_first_or(TPyList(pyvarobj(v)), dflt)
+  else pynext_comp_or_v := pynext_or_v(v, dflt);
 end;
 
 { Is every element of this list a plain int/bool/float, with at least one
@@ -18434,6 +18545,7 @@ type
     ReprObj: array[0..127] of Pointer;   { the containers being written: one met again inside itself is `[...]` }
     ReprN: Integer;
     DcDepth: Integer;             { > 0: inside an object that is no dataclass, being copied }
+    LogShift: Int64;              { see pymath_lognum }
     CallableBuiltin: Boolean;     { PyCallableName's last answer names a built-in }
     GenThrown: BaseException;     { see pygen_take_thrown }
     GenSend, GenSent, GenRet: Variant;   { to the next generator step, in this one, from its return }
@@ -26184,7 +26296,12 @@ begin
     infv := 1.0e308;
     infv := infv * 10.0;
     if (lowbody = 'nan') or (lowbody = '+nan') or (lowbody = '-nan') then
-      Result := infv - infv
+    begin
+      { inf - inf has the sign bit set on x86, which CPython's nan has not }
+      Result := infv - infv;
+      if lowbody = '-nan' then PInt64(@Result)^ := Int64($FFF8000000000000)
+      else PInt64(@Result)^ := Int64($7FF8000000000000);
+    end
     else if (lowbody = '-inf') or (lowbody = '-infinity') then
       Result := -infv
     else
@@ -26987,6 +27104,35 @@ begin
   end;
 end;
 
+{ a bytes path as text, one character for each byte, and back }
+function pyos_path_text(const v: Variant): AnsiString;
+var b: TPyBytes; i: Integer;
+begin
+  b := TPyBytes(pyvarobj(v));
+  SetLength(Result, b.FLen);
+  for i := 0 to b.FLen - 1 do Result[i + 1] := Chr(PByte(NativeInt(b.FData) + i)^);
+end;
+
+function pyos_path_bytes(const s: AnsiString): TPyBytes;
+var i: Integer;
+begin
+  Result := TPyBytes.Create(Length(s));
+  for i := 1 to Length(s) do PByte(NativeInt(Result.FData) + i - 1)^ := Ord(s[i]);
+end;
+
+function pyos_path_bytes_l(l: TPyList): TPyList;
+var i: Integer; b: TPyBytes;
+begin
+  Result := TPyList.Create;
+  Result.FKind := PYSEQ_TUPLE;
+  for i := 0 to l.count - 1 do
+  begin
+    b := pyos_path_bytes(pystr_of(l.at(i)));
+    Result.append(b);
+    PXXObjRelease(Pointer(b));
+  end;
+end;
+
 function pyos_path_split(const p: AnsiString): TPyList;
 begin
   Result := TPyList.Create;
@@ -26996,7 +27142,7 @@ begin
 end;
 
 function pyos_path_normpath(const p: AnsiString): AnsiString;
-var parts: array[0..255] of AnsiString; n, i, st: Integer;
+var parts: array of AnsiString; n, i, st: Integer;
     seg, drv: AnsiString; absPath: Boolean; d: Integer;
 begin
   if p = '' then begin Result := '.'; Exit; end;
@@ -27004,6 +27150,7 @@ begin
   drv := Copy(p, 1, d);            { 'C:' on NT, kept as it is }
   absPath := (Length(p) > d) and PyPathSep(p[d + 1]);
   n := 0; st := d + 1;
+  SetLength(parts, 16);
   for i := d + 1 to Length(p) + 1 do
     if (i > Length(p)) or PyPathSep(p[i]) then
     begin
@@ -27018,11 +27165,15 @@ begin
         if (n > 0) and (parts[n - 1] <> '..') then Dec(n)
         else if not absPath then
         begin
-          if n <= High(parts) then begin parts[n] := seg; Inc(n); end;
+          if n > High(parts) then SetLength(parts, n * 2);
+          parts[n] := seg;
+          Inc(n);
         end;
         Continue;
       end;
-      if n <= High(parts) then begin parts[n] := seg; Inc(n); end;
+      if n > High(parts) then SetLength(parts, n * 2);
+      parts[n] := seg;
+      Inc(n);
     end;
   Result := '';
   for i := 0 to n - 1 do
@@ -27030,20 +27181,30 @@ begin
     if Result <> '' then Result := Result + '/';
     Result := Result + parts[i];
   end;
-  if absPath then Result := drv + '/' + Result
+  if absPath then
+  begin
+    Result := drv + '/' + Result;
+    {$ifndef PXX_OS_WINDOWS}
+    { POSIX leaves two slashes at the front, and no other number, to the system }
+    if (Length(p) >= 2) and (p[2] = '/') and ((Length(p) = 2) or (p[3] <> '/')) then
+      Result := '/' + Result;
+    {$endif}
+  end
   else if Result = '' then Result := drv + '.'
   else Result := drv + Result;
 end;
 
 function pyos_path_relpath(const p: AnsiString; const startDir: AnsiString = '.'): AnsiString;
 var pa, sa, seg: AnsiString;
-    pParts, sParts: array[0..255] of AnsiString;
+    pParts, sParts: array of AnsiString;
     pn, sn, i, st, common: Integer;
 begin
   { both sides absolute and normalised first -- CPython does exactly this, and
     it is what makes the answer independent of how either side was spelled }
   pa := pyos_path_normpath(pyos_path_abspath(p));
   sa := pyos_path_normpath(pyos_path_abspath(startDir));
+  SetLength(pParts, 16);
+  SetLength(sParts, 16);
   pn := 0; st := 1;
   for i := 1 to Length(pa) + 1 do
     if (i > Length(pa)) or (pa[i] = '/') then
@@ -27051,7 +27212,9 @@ begin
       seg := Copy(pa, st, i - st);
       st := i + 1;
       if seg = '' then Continue;
-      if pn <= High(pParts) then begin pParts[pn] := seg; Inc(pn); end;
+      if pn > High(pParts) then SetLength(pParts, pn * 2);
+      pParts[pn] := seg;
+      Inc(pn);
     end;
   sn := 0; st := 1;
   for i := 1 to Length(sa) + 1 do
@@ -27060,7 +27223,9 @@ begin
       seg := Copy(sa, st, i - st);
       st := i + 1;
       if seg = '' then Continue;
-      if sn <= High(sParts) then begin sParts[sn] := seg; Inc(sn); end;
+      if sn > High(sParts) then SetLength(sParts, sn * 2);
+      sParts[sn] := seg;
+      Inc(sn);
     end;
   common := 0;
   while (common < pn) and (common < sn) and (pParts[common] = sParts[common]) do
@@ -42525,7 +42690,15 @@ begin
     if o is TPyList then
     begin
       if PyListVMT = nil then if o.ClassName = 'TPyList' then PyListVMT := PPointer(o)^;
-      if TPyList(o).count <> n then r := pyunpack_exact(TPyList(o).count, n, True);
+      if TPyList(o).count <> n then
+        r := pyunpack_exact(TPyList(o).count, n, TPyList(o).FKind <= PYSEQ_TUPLE);
+      { a set or a view has no elements by number: a list of them has }
+      if TPyList(o).FKind > PYSEQ_TUPLE then
+      begin
+        l := pyiter_drain(pyiter_v(v));
+        v := l;
+        PXXObjRelease(Pointer(l));
+      end;
       Exit;
     end;
   end;
@@ -42540,7 +42713,8 @@ procedure pyunpack_pair(var v: Variant; n: Integer);
 begin
   if PPyVarRec(@v)^.VType = 7 then
     if PPointer(NativeInt(PPyVarRec(@v)^.Payload))^ = PyListVMT then
-      if TPyList(Pointer(NativeInt(PPyVarRec(@v)^.Payload))).FLen = n then Exit;
+      if (TPyList(Pointer(NativeInt(PPyVarRec(@v)^.Payload))).FLen = n) and
+         (TPyList(Pointer(NativeInt(PPyVarRec(@v)^.Payload))).FKind <= PYSEQ_TUPLE) then Exit;
   pyunpack_pair_slow(v, n);
 end;
 

@@ -1,0 +1,20 @@
+def inf():
+    n = 0
+    while True: yield n; n += 1
+print(next((c for c in "abc"), "?"))
+print(next((x for x in [1, 2] if x > 5), "none"))
+d = {"a": 1, "b": 2}
+print(next(k for k, v in d.items() if v == 2))
+print(next(x for x in inf() if x > 5))
+def f(xs, lim): return next(x for x in xs if x > lim)
+print(f([1, 5, 9], 4))
+b = [[1, 0], [0, 1]]
+r, c = next((r, c) for r in range(2) for c in range(2) if not b[r][c]); print(r, c)
+g = (x * x for x in range(5)); print(next(g), sum(g), list(g))
+z = [(i for i in range(3))][0]; print(next(z), next(z))
+class It:
+    def __iter__(self): return iter([4, 5])
+print(next(iter(It())), next(iter([7])), next(iter({3})), next(iter({"k": 1})), next(reversed([1, 2])), next(enumerate("x")), next(zip([1], [2])), next(map(str, [5])), next(filter(None, [0, 6])))
+for bad in ([1], (1,), "a", {1}, {1: 2}, range(3), 5, None):
+    try: print(next(bad))
+    except TypeError as e: print(e)

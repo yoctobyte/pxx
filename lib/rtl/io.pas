@@ -589,7 +589,7 @@ end;
 
 { The bytes in v; name says what was given when it holds none }
 function BytesOf(const v: Variant): AnsiString;
-var o: TObject; b: TPyBytes;
+var o: TObject; b: TPyBytes; r: Variant;
 begin
   if pyvar_is_objtag(v) then
   begin
@@ -599,6 +599,12 @@ begin
       b := TPyBytes(o);
       SetLength(Result, b.FLen);
       if b.FLen > 0 then Move(PByte(b.FData)^, Result[1], b.FLen);
+      Exit;
+    end;
+    { an array.array }
+    if (o <> nil) and PyUserObjNoArgDunder(o, 'tobytes', r) then
+    begin
+      Result := BytesOf(r);
       Exit;
     end;
   end;
@@ -611,7 +617,7 @@ begin
   FBuf := '';
   { left out, or None }
   if (pyvartag(initial_bytes) <> 0) and
-     (pyvar_is_objtag(initial_bytes) or (pyvartag(initial_bytes) = 6)) then
+     not ((pyvartag(initial_bytes) in [1, 2]) and (Int64(initial_bytes) = 0)) then
     FBuf := BytesOf(initial_bytes);
   FLen := Length(FBuf);
   FPos := 0;

@@ -1,0 +1,10 @@
+7ff8000000000000 fff8000000000000 7ff8000000000000 1.0 -1.0
+fff8000000000000 7fc00000 7e00
+(1970, True) (1970, True) (1971, True) True
+True True 1 True
+TypeError
+TypeError
+'NoneType' object has no attribute 'expandtabs'
+'int' object has no attribute 'expandtabs'
+'list' object has no attribute 'expandtabs'
+['a b', 'c d'] 1970

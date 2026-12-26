@@ -1,0 +1,12 @@
+import os
+print(os.path.join(b"a", b"b"), os.path.join(b"a", b"b", b"c"), os.path.basename(b"x/y"), os.path.dirname(b"x/y"))
+print(os.path.splitext(b"a.tar.gz"), os.path.split(b"/q/r"), os.path.normpath(b"/a/../b"), os.path.isabs(b"/a"), os.path.exists(b"/etc"), os.path.isdir(b"/etc/passwd"))
+r, e = os.path.splitext(b"a.b"); print(r + b"!" + e)
+p = b"/tmp/\xff"; print(os.path.basename(p), os.path.abspath(b"/a/./b"), os.path.join(p, b"k").endswith(b"/k"))
+print(os.path.join("a", os.path.basename("q/w")), "/".join(["s"] * 300) == os.path.normpath("/".join(["s"] * 300)))
+def f():
+    b = os.path.join(b"a", os.path.basename(b"q/w")); return b[0], len(b), b
+print(f())
+q = "/".join(["d%d" % i for i in range(700)])
+print(os.path.normpath(q + "/..") == "/".join(["d%d" % i for i in range(699)]), os.path.relpath("/" + q, "/d0/x") == "../" + q[3:], len(os.path.relpath("/a", "/" + q)))
+for x in ("//a", "///a", "//", "/..", "../..", "a/../..", "", "a//b/", "./a", "/a/b/../../.."): print(repr(os.path.normpath(x)))

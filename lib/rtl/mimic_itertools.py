@@ -43,7 +43,24 @@ from typing import Any
 
 
 
-def count(start=0, step=1):
+def _size(n: Any) -> Any:
+    if not isinstance(n, int):
+        raise TypeError(f"'{type(n).__name__}' object cannot be interpreted as an integer")
+    if n > 9223372036854775807 or n < -9223372036854775808:
+        raise OverflowError("Python int too large to convert to C ssize_t")
+    return n
+
+
+def count(start: Any = 0, step: Any = 1) -> Any:
+    for v in (start, step):
+        if v is None or isinstance(v, (str, bytes, bytearray, list, tuple, dict, set)):
+            raise TypeError("a number is required")
+    if start is True or start is False:
+        start = int(start)
+    return _count(start, step)
+
+
+def _count(start, step):
     n = start
     while True:
         yield n
@@ -60,13 +77,23 @@ def cycle(iterable):
             yield element
 
 
-def repeat(obj, times=None):
-    if times is None:
-        while True:
-            yield obj
-    else:
-        for i in range(times):
-            yield obj
+_always = object()
+
+
+def repeat(object: Any, times: Any = _always) -> Any:
+    if times is _always:
+        return _repeat(object)
+    return _repeat_times(object, _size(times))
+
+
+def _repeat(obj):
+    while True:
+        yield obj
+
+
+def _repeat_times(obj, times):
+    for i in range(times):
+        yield obj
 
 
 def _accumulate(iterable, func, initial):
@@ -177,6 +204,10 @@ def _islice(iterable, start, stop, step):
             return
 
 
+def _index_ok(n: Any) -> bool:
+    return isinstance(n, int) and 0 <= n <= 9223372036854775807
+
+
 def islice(iterable, *args):
     start = 0
     stop = None
@@ -195,8 +226,12 @@ def islice(iterable, *args):
         raise TypeError("islice expected 2 to 4 arguments")
     if start is None:
         start = 0
-    if start < 0 or (stop is not None and stop < 0) or step < 1:
+    if not _index_ok(start) or (stop is not None and not _index_ok(stop)):
+        if len(args) == 1:
+            raise ValueError("Stop argument for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
         raise ValueError("Indices for islice() must be None or an integer: 0 <= x <= sys.maxsize.")
+    if not _index_ok(step) or step < 1:
+        raise ValueError("Step for islice() must be a positive integer or None.")
     return _islice(iterable, start, stop, step)
 
 
@@ -307,6 +342,10 @@ def permutations(iterable, r=None):
     pool = list(iterable)
     if r is None:
         r = len(pool)
+    elif not isinstance(r, int):
+        raise TypeError("Expected int as r")
+    if _size(r) < 0:
+        raise ValueError("r must be non-negative")
     return _permutations(pool, r)
 
 
@@ -332,7 +371,10 @@ def _combinations(pool, r):
 
 
 def combinations(iterable, r):
-    return _combinations(list(iterable), r)
+    pool = list(iterable)
+    if _size(r) < 0:
+        raise ValueError("r must be non-negative")
+    return _combinations(pool, r)
 
 
 def _combinations_with_replacement(pool, r):
@@ -357,12 +399,15 @@ def _combinations_with_replacement(pool, r):
 
 
 def combinations_with_replacement(iterable, r):
-    return _combinations_with_replacement(list(iterable), r)
+    pool = list(iterable)
+    if _size(r) < 0:
+        raise ValueError("r must be non-negative")
+    return _combinations_with_replacement(pool, r)
 
 
 def batched(iterable: Any, n, *, strict=False) -> Any:
     """Tuples of n items; the last one may be shorter, unless strict."""
-    if n < 1:
+    if _size(n) < 1:
         raise ValueError("n must be at least one")
     return _batched(iterable, n, strict)
 

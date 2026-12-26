@@ -1,0 +1,17 @@
+b'a/b' b'a/b/c' b'y' b'x'
+(b'a.tar', b'.gz') (b'/q', b'r') b'/b' True True False
+b'a!.b'
+b'\xff' b'/a/b' True
+a/w True
+(97, 3, b'a/w')
+True True 2101
+'//a'
+'/a'
+'//'
+'/'
+'../..'
+'..'
+'.'
+'a/b'
+'a'
+'/'

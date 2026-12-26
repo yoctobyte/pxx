@@ -127,10 +127,12 @@ def rshift(a, b):
 def index(a):
     if not isinstance(a, int):
         raise TypeError(f"'{type(a).__name__}' object cannot be interpreted as an integer")
-    return a
+    return int(a)
 
 
 def concat(a, b):
+    if a is None or isinstance(a, (int, float, dict, set)):
+        raise TypeError(f"'{type(a).__name__}' object can't be concatenated")
     return a + b
 
 

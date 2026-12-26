@@ -1,0 +1,35 @@
+-> 921.0340371976182
+-> 400.0
+-> 1328.771237954945
+-> 399.99999999999994
+-> 0.002257724967479859
+350.0 5000.0 988.7510598012988
+TypeError must be real number, not str
+-> 709.1962086421661
+-> 693.1471805599454
+2000.0 True 2.0 2000.0000000000002
+TypeError 'NoneType' object cannot be interpreted as an integer
+TypeError 'NoneType' object cannot be interpreted as an integer
+-> 2
+0 1 12 3 12
+-> 8.0
+-> 0.125
+OverflowError math range error
+-> 0.0
+-> 2.0
+TypeError Expected an int as second argument to ldexp.
+TypeError Expected an int as second argument to ldexp.
+TypeError Expected an int as second argument to ldexp.
+OverflowError math range error
+-> 0.0
+8.0 5e-324 0.0
+(-0.0, -1.0)
+(0.0, 1.0)
+(0.5, 2.0)
+(-0.5, -2.0)
+(0.0, 0.0)
+(-0.0, -0.0)
+(0.0, inf)
+(-0.0, -inf)
+(nan, nan)
+(-0.25, -0.0)

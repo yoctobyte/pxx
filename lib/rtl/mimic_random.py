@@ -74,6 +74,8 @@ class Random:
         return data
 
     def _below(self, n):
+        if not isinstance(n, int):
+            raise TypeError(f"'{type(n).__name__}' object cannot be interpreted as an integer")
         if n < 4611686018427387904:
             return self._mt.below(n)
         k = n.bit_length()

@@ -66,6 +66,8 @@ class TextWrapper:
         self.placeholder: Any = placeholder
 
     def _munge_whitespace(self, text: Any) -> str:
+        if not isinstance(text, str):
+            raise AttributeError(f"'{type(text).__name__}' object has no attribute 'expandtabs'")
         t: str = text
         if self.expand_tabs:
             t = t.expandtabs(self.tabsize)

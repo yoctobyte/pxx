@@ -96,6 +96,9 @@ var info: TPalFileStat;
     m: Pointer;
 begin
   inherited Create(0);
+  {$if declared(PyBytesSetWritable)}
+  PyBytesSetWritable(Self);
+  {$endif}
   closed := False;
   FFd := -1;
   if length < 0 then

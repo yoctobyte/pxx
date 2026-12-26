@@ -1,0 +1,8 @@
+[(1, 2), (3, 4), ('x', 'y'), ((7, 8), (9, 10)), (1, 2), (0, 1), ('a', 'b'), (1, 2), (3, 4), (97, 98)]
+1 2;3 4;x y;(7, 8) (9, 10);1 2;0 1;a b;1 2;3 4;97 98;
+1 2;3 4;x y;(7, 8) (9, 10);1 2;0 1;a b;1 2;3 4;97 98;
+{1: 2}
+[1]
+ValueError too many values to unpack (expected 2)
+ValueError not enough values to unpack (expected 2, got 1)
+{1, 2} 2

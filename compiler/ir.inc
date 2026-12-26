@@ -9346,7 +9346,7 @@ begin
       refused, not cut to an integer }
     PyStrictIndex := PyProgramMode and NilPyUserCode and
       (Procs[cpi].Params[pathIdx].TypeKind in [tyInteger, tyInt64]) and (ProcUnitIdx[cpi] >= 0) and
-      (ProcUnitIdx[cpi] = InternStr('pylib'));
+      ((ProcUnitIdx[cpi] = InternStr('pylib')) or (ProcUnitIdx[cpi] = InternStr('re')));
     Result := IRLowerVariantAsScalar(argAST, Procs[cpi].Params[pathIdx].TypeKind);
     PyStrictIndex := False;
     Exit;

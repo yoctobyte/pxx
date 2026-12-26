@@ -114,6 +114,8 @@ def heappushpop(heap, item):
 
 def heapify(x):
     """Transform list x into a heap, in place, in linear time."""
+    if not isinstance(x, list):
+        raise TypeError(f"heapify() argument must be list, not {type(x).__name__}")
     n = len(x)
     i = n // 2 - 1
     while i >= 0:

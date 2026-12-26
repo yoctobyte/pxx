@@ -1,0 +1,14 @@
+import struct, math
+x = float("nan"); y = float("-nan"); print(struct.pack(">d", x).hex(), struct.pack(">d", y).hex(), struct.pack(">d", math.nan).hex(), math.copysign(1, x), math.copysign(1.0, float("-nan")))
+z = float("inf") - float("inf"); print(struct.pack(">d", -math.nan).hex(), struct.pack(">f", x).hex(), struct.pack(">e", x).hex())
+import time, textwrap
+def f(x): return time.gmtime(x).tm_year, time.localtime(x).tm_year >= 1970
+print(f(0), f(1.5), f(86400 * 366), f(None)[0] > 2000)
+print(time.gmtime(None).tm_year > 2000, time.localtime(None).tm_year > 2000, time.gmtime(0).tm_mday, time.gmtime(time.time()).tm_year > 2000)
+for v in ("a", [1]):
+    try: f(v)
+    except TypeError: print("TypeError")
+for v in (None, 5, [1]):
+    try: textwrap.wrap(v)
+    except AttributeError as e: print(e)
+print(textwrap.wrap("a b c d", 3), time.strftime("%Y", time.gmtime(0)))

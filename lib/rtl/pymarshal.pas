@@ -94,8 +94,18 @@ function PyArgInt(const value: Variant; whenAbsent: Int64): Int64;
 
 implementation
 
+{ the tag of the value inside an object of a str subclass }
+function pystr_plain_tag(const v: Variant): Int64;
+begin
+  {$if declared(pyvar_plain)}
+  Result := pyvartag(pyvar_plain(v));
+  {$else}
+  Result := pyvartag(v);
+  {$endif}
+end;
+
 function PyToBytes(const data: Variant): TByteArray;
-var o: TObject; by: TPyBytes; raw: AnsiString; i: Integer;
+var o: TObject; by: TPyBytes; raw: AnsiString; i: Integer; r: Variant;
 begin
   o := nil;
   if pyvar_is_objtag(data) then o := TObject(pyvarobj(data));
@@ -107,6 +117,15 @@ begin
       Result[i] := by.at(i);
     Exit;
   end;
+  { an array.array and what else can give its bytes }
+  if (o <> nil) and PyUserObjNoArgDunder(o, 'tobytes', r) then
+  begin
+    Result := PyToBytes(r);
+    Exit;
+  end;
+  { None, a number, a list: their printed form was taken for the data }
+  if (pyvartag(data) <> 5) and (pyvartag(data) <> 6) and (pystr_plain_tag(data) <> 6) then
+    raise TypeError.Create('a bytes-like object is required, not ''' + pytype_name_v(data) + '''');
   raw := pystr_of(data);
   SetLength(Result, Length(raw));
   for i := 1 to Length(raw) do

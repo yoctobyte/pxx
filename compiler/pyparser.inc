@@ -14598,6 +14598,22 @@ end;
 
   Carved out of pasparser_expr.inc:8449-8622 on 2026-08-31.
   refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops }
+var PyPathOfBytes: Boolean;   { set by PyParseStdlibCall for the call it made }
+
+function PyPathResult(n: Integer): Integer;
+begin
+  if PyPathOfBytes then
+  begin
+    if ResolveNodeRec(n) = REC_UCLASS_BASE + FindUClass('TPyList') then
+      Result := PyCallProc1('pyos_path_bytes_l', n)
+    else
+      Result := PyCallProc1('pyos_path_bytes', n);
+    PyPathOfBytes := False;
+    LastExprTk := tyClass;
+  end
+  else Result := n;
+end;
+
 function PyParseFactorForm(var stop: Boolean): Boolean;
 var smNameTok, smBase, sdTok: Integer;
     sdName: AnsiString;
@@ -14617,7 +14633,7 @@ begin
   end
   else if PyExprMode and PyStdlibCallAhead(sdName, sdTok) then
     { `os.path.join(...)`, `sys.exit(...)` — mapped by name onto a pylib shim. }
-    CurASTNode := PyParseStdlibCall(sdName, sdTok)
+    CurASTNode := PyPathResult(PyParseStdlibCall(sdName, sdTok))
   else if PyExprMode and (CurTok.Kind = tkIdent) and
           PyBuiltinValueHelperAhead then
     { `map(abs, xs)` -- a name-keyed intrinsic in ARGUMENT position, with no `(`
@@ -20061,8 +20077,20 @@ begin
     Result := PyCallProc1('pyfspath_arg', PyForceVariant(n));
 end;
 
+{ pymath_logfix(call, kind) }
+function PyLogFix(call, kind: Integer): Integer;
+var b: Integer;
+begin
+  Result := PyCallProc1('pymath_logfix', call);
+  b := AllocNode(AN_ARG);
+  ASTLeft[b] := PyMakeIntLit(kind);
+  ASTRight[b] := -1;
+  ASTRight[ASTLeft[Result]] := b;
+end;
+
 function PyParseStdlibCall(const pname: AnsiString; nTok: Integer): Integer;
-var procIdx, callNode, argNode, lastArg, i, nArgs: Integer;
+var logKind: Integer; logBig: Boolean;
+    procIdx, callNode, argNode, lastArg, i, nArgs: Integer;
     kwIdx, kwHead: Integer; anyKw: Boolean; dotted: AnsiString;   { keyword arguments }
     lnA, lnB, lnArg, divNode: Integer;   { math.log(x, base) — see below }
     domPi, domArg, domArg2, domCall: Integer;   { math domain guard — see below }
@@ -20119,6 +20147,7 @@ begin
     ASTIVal[callNode] := FindProc('pyos_path_join_l');
     lastArg := -1;
     ASTLeft[callNode] := PyKwTakeArg(lastArg, PyMakeIdent(i), tyUnknown);
+    PyPathOfBytes := False;
     Result := callNode;
     Exit;
   end;
@@ -20213,6 +20242,24 @@ begin
     reason math.log is lowered here — a BUILTIN unit cannot reach the RTL's
     transcendentals at all.
     bug-n-math-pow-domain-error-raises-the-wrong-exception }
+  { os.path of bytes is bytes: the text of each goes in, and what comes out is
+    turned back by the caller }
+  PyPathOfBytes := False;
+  if Copy(pname, 1, 10) = 'pyos_path_' then
+  begin
+    argNode := ASTLeft[callNode];
+    while argNode >= 0 do
+    begin
+      if (ASTLeft[argNode] >= 0) and
+         (ResolveNodeRec(ASTLeft[argNode]) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
+      begin
+        ASTLeft[argNode] := PyCallProc1('pyos_path_text', PyForceVariant(ASTLeft[argNode]));
+        PyPathOfBytes := (ProcRetRecId[procIdx] = REC_UCLASS_BASE + FindUClass('TPyList')) or
+                         PyIsStrBaseTk(Procs[procIdx].RetType);
+      end;
+      argNode := ASTRight[argNode];
+    end;
+  end;
   { what is not a float when it is compiled may be a big int, or an object with
     a __floor__ }
   if ((pname = 'pymath_floor') or (pname = 'pymath_ceil') or (pname = 'pymath_trunc')) and
@@ -20230,6 +20277,14 @@ begin
   end;
   { math.sqrt(obj) handed the object's address on as the number }
   argNode := ASTLeft[callNode];
+  logKind := 0;
+  if pname = 'Ln' then logKind := 1
+  else if pname = 'Log2' then logKind := 2
+  else if pname = 'Log10' then logKind := 10
+  else if (pname = 'Ldexp') and (nArgs = 2) and
+          (IntToTypeKind(ASTTk[ASTLeft[ASTRight[argNode]]]) <> tyInteger) then
+    ASTLeft[ASTRight[argNode]] := PyCallProc1('pymath_ldexp_arg', PyForceVariant(ASTLeft[ASTRight[argNode]]));
+  logBig := False;
   i := 0;
   while (argNode >= 0) and (i < Procs[procIdx].ParamCount) do
   begin
@@ -20243,7 +20298,13 @@ begin
       if PyIsStrBaseTk(IntToTypeKind(ASTTk[ASTLeft[argNode]])) or
          (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyVariant) or
          (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyClass) and PyRecIsPylibOwnClass(ResolveNodeRec(ASTLeft[argNode])) then
-        ASTLeft[argNode] := PyCallProc1('pymath_num', PyForceVariant(ASTLeft[argNode]));
+        if logKind = 0 then
+          ASTLeft[argNode] := PyCallProc1('pymath_num', PyForceVariant(ASTLeft[argNode]))
+        else
+        begin
+          ASTLeft[argNode] := PyCallProc1('pymath_lognum', PyForceVariant(ASTLeft[argNode]));
+          logBig := True;
+        end;
     argNode := ASTRight[argNode];
     Inc(i);
   end;
@@ -20337,6 +20398,11 @@ begin
   if (pname = 'Ln') and (nArgs = 2) then
   begin
     lnArg := ASTLeft[callNode];                  { arg 0 = x }
+    if IntToTypeKind(ASTTk[ASTLeft[ASTRight[lnArg]]]) = tyVariant then
+    begin
+      ASTLeft[ASTRight[lnArg]] := PyCallProc1('pymath_lognum', ASTLeft[ASTRight[lnArg]]);
+      logBig := True;
+    end;
     { each in the domain of Ln: a negative base gave nan }
     ASTLeft[lnArg] := PyCallProc1('pymath_dom_pos', ASTLeft[lnArg]);
     ASTLeft[ASTRight[lnArg]] := PyCallProc1('pymath_dom_pos', ASTLeft[ASTRight[lnArg]]);
@@ -20351,6 +20417,11 @@ begin
     ASTRight[lnB] := ProcRetRecId[procIdx];
     ASTLeft[lnB] := ASTRight[lnArg];             { arg 1 = base }
     ASTRight[lnArg] := -1;                       { each Ln takes ONE argument }
+    if logBig then
+    begin
+      lnA := PyLogFix(lnA, 1);
+      lnB := PyLogFix(lnB, 1);
+    end;
     divNode := AllocNode(AN_BINOP);
     ASTIVal[divNode] := Ord(tkSlash);
     ASTTk[divNode] := Ord(tyDouble);
@@ -20378,6 +20449,12 @@ begin
     else if nArgs > Procs[procIdx].ParamCount then
       Error('Nil Python: ' + pname + ' takes ' +
             'fewer arguments than were given');
+  end;
+  if logBig then
+  begin
+    LastExprTk := tyDouble;
+    Result := PyLogFix(callNode, logKind);
+    Exit;
   end;
   { the overflow guard prepared above — wraps the finished call }
   if rngA >= 0 then
@@ -28556,6 +28633,19 @@ begin
   else if m = 'isdisjoint' then Result := 92;
 end;
 
+{ Its place in pylib's PY_SEQ_METHS }
+function PySeqMethCode(const m: AnsiString): Integer;
+var w: AnsiString; i, at: Integer;
+begin
+  w := ' append extend insert sort reverse index count pop remove clear copy add discard '
+    + 'update difference_update intersection_update symmetric_difference_update union intersection '
+    + 'difference symmetric_difference issubset issuperset isdisjoint ';
+  at := Pos(' ' + m + ' ', w);
+  Result := 0;
+  for i := 2 to at do
+    if w[i] = ' ' then Inc(Result);
+end;
+
 { The receiver v as a TPyList that has the method m. cls < 0: v is known to be
   a TPyList; else it is checked, too. }
 function PySeqRecvNode(vNode, ci: Integer; const m: AnsiString; checked: Boolean): Integer;
@@ -28584,7 +28674,8 @@ begin
   else
   begin
     ASTIVal[Result] := FindProc('pyseq_recv');
-    ASTRight[a] := d; ASTRight[d] := c;
+    ASTLeft[d] := PyMakeIntLit(PySeqMethMask(m) + 128 * PySeqMethCode(m));
+    ASTRight[a] := d;
   end;
 end;
 
@@ -73326,7 +73417,7 @@ var modName: AnsiString;   { __name__ of an imported module }
     qcSegs, qcUnitIdx, qcI: Integer;         { the qualified-construction arm }
     clsScopeSym: Integer;   { a class attribute visible in a method's DEFAULT }
     rndRawArg: Integer;      { round(x, n): the argument node before the float unbox }
-    intBaseArg, atRecv, atFld, atDflt, atProp: Integer; trialProcMark, trialLamMark, trialSymMark, trialFrameMark: Integer; atIsGet, atExists, atSeq: Boolean; atName: AnsiString; name, grpAcc: AnsiString; recName: Integer; idx, procIdx, i, node, left, prevTok, valNode: Integer; tk: TTypeKind; op, argSeq, argSeq2, argSeq3, lastArg, argIdx, exprNode, szArg: Integer;
+    intBaseArg, atRecv, atFld, atDflt, atProp: Integer; trialProcMark, trialLamMark, trialSymMark, trialFrameMark: Integer; atIsGet, atExists, atSeq, atComp: Boolean; atName: AnsiString; name, grpAcc: AnsiString; recName: Integer; idx, procIdx, i, node, left, prevTok, valNode: Integer; tk: TTypeKind; op, argSeq, argSeq2, argSeq3, lastArg, argIdx, exprNode, szArg: Integer;
     smmiS, smSelfNode, mselfArg, mcCtorCi, parenRec, ctorCi, ctorArgN: Integer;
     nestCtorCi: Integer;   { `TOuter.TInner.Create` — the nested class, resolved by scope }
     nestScanCi, nestScanPos, nestDepth, nestI: Integer;   { …walking N levels of it }
@@ -76952,16 +77043,17 @@ begin
         { the argument may be a BARE generator, which has to be diverted before
           its element expression is parsed (the loop variable is not in scope
           until the `for`) }
-        if PyBareGenExprAhead then
+        atComp := PyBareGenExprAhead;
+        if atComp then
         begin
           PyCompStopWant := PYSTOP_FIRST;
           CurASTNode := PyParseCompExprValue(False);
         end
         else
         begin
-          if PyIsParenCompAhead and
-             (Tokens[PyArgGroupEnd(TokPos - 1) + 1].Kind in [tkComma, tkRParen]) then
-            PyCompStopWant := PYSTOP_FIRST;
+          atComp := PyIsParenCompAhead and
+             (Tokens[PyArgGroupEnd(TokPos - 1) + 1].Kind in [tkComma, tkRParen]);
+          if atComp then PyCompStopWant := PYSTOP_FIRST;
           ParseArgExpr;
         end;
         { boxed, and the RUN-TIME entry point: the argument may be a list, a
@@ -76980,8 +77072,10 @@ begin
           atDflt := AllocNode(AN_ARG); ASTLeft[atDflt] := PyForceVariant(CurASTNode);
           ASTRight[atDflt] := -1;
           ASTRight[argSeq] := atDflt;
-          procIdx := FindProc('pynext_or_v');
+          if atComp then procIdx := FindProc('pynext_comp_or_v')
+          else procIdx := FindProc('pynext_or_v');
         end
+        else if atComp then procIdx := FindProc('pynext_comp_v')
         else
           procIdx := FindProc('pynext_v');
         if procIdx < 0 then Error('Nil Python: pylib (pynext_first) not loaded');
