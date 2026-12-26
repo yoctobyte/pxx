@@ -5047,7 +5047,7 @@ begin
 end;
 
 function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer;
-var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest: Integer; params: Integer; bases: array of Integer;
+var key: AnsiString; i, j, nb, bt, pat, c, m, nm, l, nl, b, spec, sargs, pushed, base, encP, encA, nest, e: Integer; params: Integer; bases: array of Integer;
     failed: Boolean;
 begin
   targs := CxtCompleteArgs(tmpl, targs);
@@ -5082,7 +5082,18 @@ begin
     CxtSpecEpoch[i] := CtClassSpecEpoch;
     if (CtDPattern[CxtSpecDecl[i]] >= 0) and (CtDSpecFirst[tmpl] >= 0) then begin
       spec := CxtChooseSpec(tmpl, targs, sargs);
-      if (spec >= 0) and (sargs < 0) and (spec <> CxtSpecDecl[i]) then CxtSpecDecl[i] := spec;
+      if (spec >= 0) and (sargs < 0) and (spec <> CxtSpecDecl[i]) then begin
+        { the instance takes the specialization's members and bases, and
+          stays the one class: types made before the specialization name
+          it (llvm DenseMapInfo<AA::RangeTy> in AttributorAttributes.cpp,
+          named by Attributor.h's DenseMap<AA::RangeTy, ...>). Switched to
+          the specialization's decl instead, the two were different
+          classes, and DenseMapIterator<..., true> did not convert }
+        e := CxtSpecDecl[i];
+        CtDInner[e] := CtDInner[spec];
+        CtDBases[e] := CtDBases[spec];
+        CtDFlags[e] := CtDFlags[e] or (CtDFlags[spec] and cdfDefined);
+      end;
     end;
   end;
   if i >= 0 then begin Result := CxtSpecDecl[i]; Exit; end;
