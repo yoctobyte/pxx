@@ -10859,13 +10859,41 @@ begin
 {$endif}
 end;
 
+{ The names in dir, each followed by '/'; '' for a truncated listing. Read once
+  per directory. }
+function DirNamesOnce(const dir: AnsiString): AnsiString;
+var i, k: Integer; all: AnsiString;
+begin
+  for i := 0 to DirSeenCount - 1 do
+    if DirSeenPath[i] = dir then
+    begin
+      Result := DirSeenNames[i];
+      Exit;
+    end;
+  PxxListDir(dir);
+  all := '';
+  if not DirEntTruncated then
+    for i := 0 to DirEntCount - 1 do
+    begin
+      for k := 1 to Length(DirEntNames[i]) do AppendChar(all, DirEntNames[i][k]);
+      AppendChar(all, '/');
+    end;
+  if DirSeenCount < MAX_DIR_SEEN then
+  begin
+    DirSeenPath[DirSeenCount] := dir;
+    DirSeenNames[DirSeenCount] := all;
+    Inc(DirSeenCount);
+  end;
+  Result := all;
+end;
+
 { 'lib/RTL/SysUtils.pas' -> 'lib/rtl/sysutils.pas', when EXACTLY ONE entry of
   the directory matches case-insensitively. Two matches is not a resolution: on
   a case-sensitive filesystem both are real files and picking either is a guess,
   so it stays unresolved. }
 function ResolveCaseInsensitivePath(const path: AnsiString; var resolved: AnsiString): Boolean;
-var dir, want, candidate: AnsiString;
-    matches, i, off: Integer;
+var dir, want, candidate, names: AnsiString;
+    matches, i, off, first: Integer;
 begin
   Result := False;
   resolved := path;
@@ -10876,25 +10904,25 @@ begin
     AppendChar(want, path[off]);
   if Length(want) = 0 then Exit;
 
-  PxxListDir(dir);
+  names := DirNamesOnce(dir);
   { A truncated scan cannot answer this: the one entry that matches may be the
     one past the cap, and "no match" would then read as "the file is missing"
     when it is a case mismatch we simply did not look at. }
-  if DirEntTruncated then Exit;
+  if Length(names) = 0 then Exit;
 
   matches := 0;
   candidate := '';
-  for i := 0 to DirEntCount - 1 do
-  begin
-    if CaseEqual(DirEntNames[i], want) then
+  first := 1;
+  for i := 1 to Length(names) do
+    if names[i] = '/' then
     begin
-      Inc(matches);
-      if Length(dir) = 0 then
-        candidate := DirEntNames[i]
-      else
-        ConcatThree(dir, DirEntNames[i], '', candidate);
+      if (i - first = Length(want)) and CaseEqual(Copy(names, first, i - first), want) then
+      begin
+        Inc(matches);
+        candidate := dir + Copy(names, first, i - first);
+      end;
+      first := i + 1;
     end;
-  end;
 
   if matches = 1 then
   begin

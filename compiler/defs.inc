@@ -434,6 +434,7 @@ const
   MAX_PXXLIB_CACHE   = 64;   { directories remembered by the pxxlib.cfg walk }
   MAX_UNIT_ALIAS     = 64;   { `unitalias` rows across all pxxlib.cfg manifests }
   MAX_PAS_UNIT_DIRS  = 256;   { user `-Fu`/`-I` Pascal unit search roots; an ESP-IDF header import needs the IDF TU's 81 -I }
+  MAX_DIR_SEEN       = 64;
   MAX_DIRENT         = 4096;  { entries one PxxListDir scan reports; lib/rtl is 109 }
   { The compiler's own GENERATION number, tracking the pinned-stable line. ONE
     owner: the {$IF} preset PXX_VERSION (lexer.inc) and `pxx --version` both read
@@ -10395,6 +10396,12 @@ var
   DirEntNames     : array[0..MAX_DIRENT-1] of AnsiString;
   DirEntCount     : Integer;
   DirEntTruncated : Boolean;
+  { What ResolveCaseInsensitivePath has listed already: every unit name that is
+    not found asks every search directory. Names joined by '/', '' = truncated.
+    bug-a-a-missing-unit-lists-every-search-directory-again }
+  DirSeenPath  : array[0..MAX_DIR_SEEN-1] of AnsiString;
+  DirSeenNames : array[0..MAX_DIR_SEEN-1] of AnsiString;
+  DirSeenCount : Integer;
 
   { The host system `<>` fallback search list — see BuildCSysIncludeDirs. }
   CSysIncludeDirs  : array[0..MAX_C_SYS_INCLUDE_DIRS-1] of AnsiString;
