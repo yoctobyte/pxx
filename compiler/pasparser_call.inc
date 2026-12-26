@@ -414,6 +414,7 @@ begin
       Tokens[j].SLen := Tokens[j + 1].SLen;
     end;
     Dec(TokCount);
+    AdjustPass2Spans(i, -1);
     { the file map is keyed on absolute token indices — move it with the tokens
       (bug-a-a-diagnostic-in-a-used-unit-names-the-wrong-source-file) }
     AdjustSrcRanges(i, -1);
@@ -488,6 +489,7 @@ begin
     Tokens[j + 2].SLen := Tokens[j].SLen;
   end;
   Inc(TokCount, 2);
+  AdjustPass2Spans(TokPos, 2);
   AdjustSrcRanges(TokPos, 2);   { …and the same for the insert }
   { No AdjustPass2Spans, for the reason spelled out at the splice in
     pasparser_generic.inc: ParseOperatorDef is reached only from ParseProgram
@@ -4435,6 +4437,12 @@ begin
       MatchArgDynDepth[i] := NodeDynDepth(node);
       if NodeDynBaseTk(node) <> tyUnknown then MatchArgArrayElemTk[i] := NodeDynBaseTk(node);
     end;
+    if MatchArgArrayElemTk[i] = tyUnknown then MatchArgArrayElemTk[i] := argTk;
+  end;
+  NodeArrTypeOf(node, MatchArgArrAi[i], MatchArgArrBytes[i], MatchArgArrDyn[i], MatchArgArrRow[i]);
+  if (not MatchArgArray[i]) and (MatchArgArrBytes[i] > 0) then
+  begin
+    MatchArgArray[i] := True;
     if MatchArgArrayElemTk[i] = tyUnknown then MatchArgArrayElemTk[i] := argTk;
   end;
   { ...and the mirror. An AN_ARRAY_CTOR in ARGUMENT position is one of exactly

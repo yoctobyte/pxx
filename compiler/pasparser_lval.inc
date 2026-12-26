@@ -11899,6 +11899,18 @@ begin
         end;
         Continue;
       end;
+      { a number, a text: its helper's member. The field built below read
+        `F()^.Count.ToString` as Count.
+        bug-p-a-helper-method-behind-a-field-of-a-dereferenced-result-is-dropped }
+      if (recName < REC_UCLASS_BASE) and PasSourceNow and
+         not (tk in [tyUnknown, tyRecord, tyClass, tyVariant, tyPointer]) then
+      begin
+        fieldNode := TypeHelperOnValue(node, tk);
+        if fieldNode < 0 then Error('a value of this type has no members');
+        node := fieldNode;
+        recName := REC_NONE;
+        Continue;
+      end;
       Next;
       if TClassCastOp(node, tk) then Break;
       if CurTok.Kind in [tkEOF, tkSemicolon, tkAssign, tkRBrack, tkRParen] then

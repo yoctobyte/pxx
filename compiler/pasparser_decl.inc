@@ -6104,8 +6104,8 @@ begin
   tk := IntToTypeKind(ArrTypeElemTk[pnAi]);
   LastTypeRecId := ArrTypeElemRec[pnAi];
   LoadPointeeFromArrType(pnAi);
-  { -1: a FIXED array type, which the argument of a var or const parameter needs to know }
-  if ArrTypeIsDyn[pnAi] then dynDepth := ArrTypeDynDepth[pnAi] else dynDepth := -1;
+  { below zero: a FIXED array type, minus its row plus one }
+  if ArrTypeIsDyn[pnAi] then dynDepth := ArrTypeDynDepth[pnAi] else dynDepth := -1 - pnAi;
   Next;                      { consume the type name }
   Result := True;
 end;
@@ -6617,6 +6617,7 @@ begin
   begin
     Procs[mpi].Params[i].IsRef := pRef[i] or ParamGoesByAddress(pt[i], ptRec[i], rmArr[i]);
     if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := rmArr[i] and (rmDynA[i] < 0);
+    if (i < MAX_PROC_PARAMS) and rmArr[i] and (rmDynA[i] < 0) then ProcParamArrAi[mpi * MAX_PROC_PARAMS + i] := -rmDynA[i];
     Procs[mpi].Params[i].IsArray := rmArr[i];
     { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
       `var`/`out`/`const` from a parameter the >8-byte record ABI promoted to
@@ -8263,6 +8264,7 @@ begin
       for i := 0 to mNParams-1 do
       begin
         if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
+        if (i < MAX_PROC_PARAMS) and mPArr[i] and (mPDynA[i] < 0) then ProcParamArrAi[mpi * MAX_PROC_PARAMS + i] := -mPDynA[i];
         Procs[mpi].Params[i].IsArray := mPArr[i];
         Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
         { ...and ProcParamExplicitByRef, the column that tells a genuine source-level
@@ -9575,6 +9577,7 @@ begin
           for i := 0 to mNParams-1 do
           begin
             if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
+            if (i < MAX_PROC_PARAMS) and mPArr[i] and (mPDynA[i] < 0) then ProcParamArrAi[mpi * MAX_PROC_PARAMS + i] := -mPDynA[i];
             { `out Obj` takes any argument; without this it was a Pointer }
             if i < MAX_PROC_PARAMS then ProcParamUntyped[mpi * MAX_PROC_PARAMS + i] := mPUntyped[i];
             Procs[mpi].Params[i].IsArray := mPArr[i]; Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
@@ -10513,6 +10516,9 @@ begin
             for i := mOpenStart to OpenElemTop - 1 do
               mPElemDyn[OpenElemParam[i] + mOpenShift] := OpenElemDyn[i];
             SigNoSelf := Ord(mNoSelf);
+            SigArrOn := True;
+            for i := 0 to mNParams - 1 do
+              if i < MAX_PROC_PARAMS then SigArrAi[i] := -mPDynA[i];
             mpi := FindProcOverloadRec(mFullName, mNParams, mPTypes, mPTypesRec, mPStrElemTk, mPPtrElemTk, mPPtrRec, mPArr, mPByRef, mPAliases, mPDynA, mPElemDyn);
             if mpi >= 0 then OpenElemTop := mOpenStart;
             if mpi < 0 then
@@ -10582,6 +10588,7 @@ begin
                   ProcParamDefaultSLen[mpi * MAX_PROC_PARAMS + i] := mPDefaultSLen[i];
                 end;
                 if i < MAX_PROC_PARAMS then ProcParamFixedArr[mpi * MAX_PROC_PARAMS + i] := mPArr[i] and (mPDynA[i] < 0);
+                if (i < MAX_PROC_PARAMS) and mPArr[i] and (mPDynA[i] < 0) then ProcParamArrAi[mpi * MAX_PROC_PARAMS + i] := -mPDynA[i];
                 Procs[mpi].Params[i].IsArray := mPArr[i];
                 Procs[mpi].Params[i].IsRef := mPByRef[i] or ParamGoesByAddress(mPTypes[i], mPTypesRec[i], mPArr[i]);
                 { ...and ProcParamExplicitByRef: see the note in

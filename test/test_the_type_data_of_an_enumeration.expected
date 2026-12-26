@@ -1,0 +1,6 @@
+TColor 0..2 5 cRed cBlue cG
+TP 0..1 5 pa pb
+TColor 0..2 5 cRed cBlue cG
+TP 0..1 5 pa pb
+Boolean 0..1 1 False True
+2 cRed 2

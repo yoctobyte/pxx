@@ -1074,7 +1074,20 @@ var k: Integer;
 begin
   for k := 0 to LazyCount - 1 do
     if LazyTok[k] >= atPos then LazyTok[k] := LazyTok[k] + delta;
-  if not Pass2Active then Exit;
+  if not Pass2Active then
+  begin
+    { the pre-scan: only the nested routines of the operators and generic routines
+      it has parsed in full. They stand at the end of the stream, ahead of every
+      edit it makes; what lies behind the cursor is AdjustPreScanSpans' part.
+      bug-p-two-operators-the-first-with-a-nested-routine-are-refused }
+    for k := 0 to DeclItemCount - 1 do
+      if DeclItemOwnerProc[k] >= 0 then
+      begin
+        if DeclItemStart[k] >= atPos then DeclItemStart[k] := DeclItemStart[k] + delta;
+        if DeclItemEnd[k]   >= atPos then DeclItemEnd[k]   := DeclItemEnd[k]   + delta;
+      end;
+    Exit;
+  end;
   for k := 0 to DeclItemCount - 1 do
   begin
     if DeclItemStart[k] >= atPos then DeclItemStart[k] := DeclItemStart[k] + delta;
@@ -1108,6 +1121,7 @@ var k: Integer;
 begin
   if Pass2Active then Exit;   { pass 2 has its own adjuster, wired into the edit }
   for k := 0 to DeclItemCount - 1 do
+  if DeclItemOwnerProc[k] < 0 then   { the others: AdjustPass2Spans, at the edit itself }
   begin
     if DeclItemStart[k] >= atPos then DeclItemStart[k] := DeclItemStart[k] + delta;
     if DeclItemEnd[k]   >= atPos then DeclItemEnd[k]   := DeclItemEnd[k]   + delta;

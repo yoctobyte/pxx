@@ -2195,7 +2195,7 @@ end;
   2026-11-19 (TYPEINFO_REQ_CAT_ENUM); NilPy's still takes the legacy blob
   path, which typinfo.pas's enum readers also accept. }
 procedure EmitTypeInfoHeaders;
-var i, hdr, strIdx, ci, kind: Integer; nm: AnsiString;
+var i, hdr, strIdx, ci, kind, enLo, enHi: Integer; nm: AnsiString; enumTd: Boolean;
     tdOff, elemTk, elemEnum, elemRec, elemSz: Integer;
     ordTy, fltTy, loV, hiV: Int64;
     reqIdx: Integer; propsToo: Boolean;
@@ -2227,13 +2227,15 @@ begin
   for i := 0 to TypeInfoReqCount - 1 do
   begin
     hdr := DataLen;
-    DataPutZeros(24);
+    { an enumeration has a fourth word, its TTypeData: DataPtr is its names }
+    enumTd := (TypeInfoReqCat[i] = TYPEINFO_REQ_CAT_ENUM) and (propsToo or EmitObjMode);
+    if enumTd then DataPutZeros(32) else DataPutZeros(24);
     { Never written at run time (kind, name and DataPtr are filled here and by
       the backlink pass below), so it is RTTI for placement purposes: read-only
       on an executable, a flash candidate on an ESP object. Marked before the
       name is interned so ranges ascend. 83 headers, 1,992 B of SRAM on the
       NilPy C3 demo. feature-a-a-table-filled-at-startup-is-sram-that-could-have-been-flash }
-    RttiRoMark(hdr, hdr + 24);
+    RttiRoMark(hdr, DataLen);
     if TypeInfoReqCat[i] = TYPEINFO_REQ_CAT_ORD then
     begin
       kind := PxxTkToFPCKind(TypeInfoReqKey[i]);
@@ -2402,6 +2404,13 @@ begin
       end;
       if EnumTypeRTTIOff[ci] >= 0 then
         AddDataPtrFix(hdr + 16, EnumTypeRTTIOff[ci]);
+      { bug-p-the-type-data-of-an-enumeration-has-no-bounds }
+      if enumTd then
+      begin
+        EnumTypeOrdRange(ci, enLo, enHi);
+        tdOff := EmitTypeData(hdr + 8, OrdTypeCode(EnumTypeSize[ci], enLo < 0), 0,
+                              enLo, enHi, 0, 0, 0, 0, -1);
+      end;
     end
     else if TypeInfoReqCat[i] = TYPEINFO_REQ_CAT_RECORD then
     begin

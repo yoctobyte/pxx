@@ -1282,6 +1282,11 @@ function GetTypeData(TypeInfo: PTypeInfo): PTypeData;
 begin
   if TypeInfo = nil then
     GetTypeData := nil
+  {$ifdef PXX_ENUM_TYPEDATA}
+  { an enumeration's DataPtr is its names; its numbers are in a fourth word }
+  else if TypeInfo^.Kind = tkEnumeration then
+    GetTypeData := PTypeData(PPointer(PAnsiChar(TypeInfo) + 24)^)
+  {$endif}
   else
     GetTypeData := PTypeData(TypeInfo^.DataPtr);
 end;

@@ -2891,7 +2891,8 @@ begin
     a := pi * MAX_PROC_PARAMS + k; b := p * MAX_PROC_PARAMS + k;
     if (Procs[p].Params[k].TypeKind = Procs[pi].Params[k].TypeKind) and
        (Procs[p].Params[k].IsArray = Procs[pi].Params[k].IsArray) and
-       (ProcParamDynDepth[a] = ProcParamDynDepth[b]) then Result := Result + 8;
+       (ProcParamDynDepth[a] = ProcParamDynDepth[b]) and
+       not ArrTypesDiffer(ProcParamArrAi[a], ProcParamArrAi[b]) then Result := Result + 8;
     if ProcParamRecId[a] = ProcParamRecId[b] then Result := Result + 1;
     if ProcParamSemId[a] = ProcParamSemId[b] then Result := Result + 1;
     if Procs[p].Params[k].IsRef = Procs[pi].Params[k].IsRef then Result := Result + 1;
@@ -13311,9 +13312,28 @@ end;
   both sides are known (<> REC_NONE), so registration paths that never stored
   ProcParamRecId keep matching as before. }
 
-function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const pptrrec: array of Integer; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
-var i, j, wantNoSelf: Integer; match: Boolean;
+function ArrTypesDiffer(a, b: Integer): Boolean;
+{ Rows of two named array types, each plus one (0: not known): two shapes? }
 begin
+  ArrTypesDiffer := False;
+  if (a <= 0) or (b <= 0) or (a = b) then Exit;
+  Dec(a); Dec(b);
+  if ArrTypeIsDyn[a] <> ArrTypeIsDyn[b] then ArrTypesDiffer := True
+  else if ArrTypeIsDyn[a] then
+    ArrTypesDiffer := (ArrTypeDynDepth[a] <> ArrTypeDynDepth[b]) or
+                      (ArrTypeElemRowLen[a] <> ArrTypeElemRowLen[b])
+  else
+    ArrTypesDiffer := (ArrTypeByteSize(a) <> ArrTypeByteSize(b)) or
+                      (ArrTypeLo[a] <> ArrTypeLo[b]) or
+                      ((ArrTypeNDims[a] >= 2) <> (ArrTypeNDims[b] >= 2)) or
+                      (ArrTypeElemDynDepth[a] <> ArrTypeElemDynDepth[b]);
+end;
+
+function FindProcOverloadRec(const name: AnsiString; nParams: Integer; const ptypes: array of TTypeKind; const precs: array of Integer; const pstrelem: array of Integer; const pptrelem: array of TTypeKind; const pptrrec: array of Integer; const parr: array of Boolean; const pbyref: array of Boolean; const paliases: array of Integer; const pdyn: array of Integer; const pelemdyn: array of Integer): Integer;
+var i, j, wantNoSelf: Integer; match, arrOn: Boolean;
+begin
+  arrOn := SigArrOn;
+  SigArrOn := False;
   { Hash-chain walk (FIFO = registration order) instead of the full Procs scan
     — this runs once per RegisterProc, so the linear version made registering
     N procs O(N^2) string compares: the 12000-proc token-growth test spent
@@ -13484,6 +13504,13 @@ begin
              (j < Length(pelemdyn)) and
              ((pelemdyn[j] > 0) <>
               (ProcParamElemDynDepth[i * MAX_PROC_PARAMS + j] > 0)) then
+            match := False;
+          { `P(const m: TMatrix)` and `P(const v: TVector)`, both of Integer:
+            the later body took both names
+            bug-p-overloads-over-two-array-types-of-one-element-are-one-routine }
+          if arrOn and parr[j] and Procs[i].Params[j].IsArray and (j < MAX_PROC_PARAMS) and
+             (ArrTypesDiffer(SigArrAi[j], ProcParamArrAi[i * MAX_PROC_PARAMS + j]) or
+              ((pdyn[j] > 0) and (pdyn[j] <> ProcParamDynDepth[i * MAX_PROC_PARAMS + j]))) then
             match := False;
         end;
         if match then
@@ -13983,6 +14010,7 @@ begin
 end;
 
 function MatchParamAccepted(i, j: Integer; aTk: TTypeKind): Boolean; forward;
+function ArrArgFit(i, j: Integer): Integer; forward;
 
 function MatchArgRowsOk(i, j: Integer): Boolean;
 { A fixed array given to an open array of rows that are hidden records: the
@@ -14758,6 +14786,7 @@ begin
     AliasProcMismatch(ProcParamAliasIdx[x], ProcParamAliasIdx[y]) or
     (StrElemIsWide(ProcParamStrElemTk[x]) <> StrElemIsWide(ProcParamStrElemTk[y])) or
     (ProcParamDynDepth[x] <> ProcParamDynDepth[y]) or
+    ArrTypesDiffer(ProcParamArrAi[x], ProcParamArrAi[y]) or
     ((Procs[a].Params[k].TypeKind = tyPointer) and (pa <> pb) and
      (((pa <> Ord(tyUnknown)) and (pb <> Ord(tyUnknown))) or
       (ProcParamAliasIdx[x] = ALIAS_UNTYPED_PTR) or (ProcParamAliasIdx[y] = ALIAS_UNTYPED_PTR)));
@@ -15961,6 +15990,7 @@ begin
      MatchArgOpenCtor[j] and
      (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] > 0) then
     Result := False;
+  if Result and (ArrArgFit(i, j) = 2) then Result := False;
   { ...and one level in: an element list whose elements are certainly dynamic
     arrays stops exactly matching an open array of plain elements, and one whose
     elements are certainly scalars stops exactly matching an open array of
@@ -16110,6 +16140,37 @@ const
 var
   RankKey, RankBest: array[0..RANK_KEYS-1] of Int64;
 
+function ArrArgFit(i, j: Integer): Integer;
+{ A whole-array argument against an array parameter: 0 the parameter's own type,
+  1 an open array of it, 2 another array type, -1 not known here.
+  bug-p-overloads-over-two-array-types-of-one-element-are-one-routine }
+var k, ai: Integer;
+begin
+  Result := -1;
+  if (not IsPascalFrontend) or (not MatchArgArrayValid) or (j < 0) or (j >= MAX_PROC_PARAMS) then Exit;
+  k := i * MAX_PROC_PARAMS + j;
+  if (not Procs[i].Params[j].IsArray) or ProcParamUntyped[k] then Exit;
+  if (MatchArgArrBytes[j] <= 0) and (MatchArgArrDyn[j] <= 0) then Exit;
+  ai := ProcParamArrAi[k];
+  if (ai > 0) and (ai = MatchArgArrAi[j]) then begin Result := 0; Exit; end;
+  if MatchArgArrBytes[j] > 0 then
+  begin
+    if ProcParamDynDepth[k] > 0 then Result := 2
+    else if ai > 0 then
+      Result := 2 * Ord((ArrTypeByteSize(ai - 1) <> MatchArgArrBytes[j]) or
+                        (ArrTypeElemDynDepth[ai - 1] <> MatchArgArrRow[j]))
+    else if not ProcParamFixedArr[k] then Result := 1;
+    Exit;
+  end;
+  if (ai > 0) and not ArrTypeIsDyn[ai - 1] then Result := 2
+  else if ProcParamDynDepth[k] > 0 then
+  begin
+    if ProcParamDynDepth[k] <> MatchArgArrDyn[j] then Result := 2
+    else if (ai > 0) and (MatchArgArrRow[j] >= 0) then
+      Result := 2 * Ord(ArrTypeElemRowLen[ai - 1] <> MatchArgArrRow[j]);
+  end;
+end;
+
 function PasFloatScore(tk: TTypeKind): Integer;
 begin
   if tk = tySingle then PasFloatScore := 1 else PasFloatScore := 2;
@@ -16135,6 +16196,8 @@ begin
       else if (aTk = tyPointer) and (ProcParamDynDepth[k] > 0) then PasConvLevel := 7
       else PasConvLevel := 9;
     end
+    else if ArrArgFit(i, j) = 2 then PasConvLevel := 9
+    else if ArrArgFit(i, j) = 1 then PasConvLevel := 3
     else if MatchParamExact(i, j, aTk) then PasConvLevel := 0
     { a dynamic array for an open one of the same element is not exact; one of
       another element is not the same thing at all
@@ -17161,6 +17224,7 @@ begin
   SetLength(ProcParamCapRef, n*MAX_PROC_PARAMS);  SetLength(ProcParamPyListAnn, n*MAX_PROC_PARAMS);  SetLength(ProcParamProcSig, n*MAX_PROC_PARAMS);  SetLength(ProcParamUntyped, n*MAX_PROC_PARAMS);
   SetLength(ProcParamHasDefault, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLen, n*MAX_PROC_PARAMS);  SetLength(ProcParamFixedArr, n*MAX_PROC_PARAMS);  SetLength(ProcParamElemRowLo, n*MAX_PROC_PARAMS);
   SetLength(ProcParamElemDynDepth, n*MAX_PROC_PARAMS);
+  SetLength(ProcParamArrAi, n*MAX_PROC_PARAMS);
   SetLength(ProcParamStrElemTk, n*MAX_PROC_PARAMS);  SetLength(ProcParamStrCap, n*MAX_PROC_PARAMS);
   SetLength(ProcParamDefaultVal, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultIsStr, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultIsNone, n*MAX_PROC_PARAMS);
   SetLength(ProcParamDefaultIsFloat, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultIsBool, n*MAX_PROC_PARAMS);  SetLength(ProcParamDefaultSym, n*MAX_PROC_PARAMS);
@@ -17304,6 +17368,7 @@ begin
     ProcParamElemRowLen[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamFixedArr[ProcCount * MAX_PROC_PARAMS + i] := False;
     ProcParamElemDynDepth[ProcCount * MAX_PROC_PARAMS + i] := 0;
+    ProcParamArrAi[ProcCount * MAX_PROC_PARAMS + i] := 0;
     ProcParamElemRowLo[ProcCount * MAX_PROC_PARAMS + i] := 0;
   end;
   for i := 0 to nParams-1 do

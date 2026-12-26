@@ -1657,6 +1657,7 @@ var
   pFixedLen : array[0..MAX_PROC_PARAMS-1] of Integer;
   pElemRowLen : array[0..MAX_PROC_PARAMS-1] of Integer; { open-array param `array of T`, T a named FIXED array: elements per row (0 = scalar element) }
   pElemRowLo  : array[0..MAX_PROC_PARAMS-1] of Integer; { the row's low bound }
+  pArrAi      : array[0..MAX_PROC_PARAMS-1] of Integer; { the named array type + 1, else 0 }
   pElemRowAi  : array[0..MAX_PROC_PARAMS-1] of Integer; { a multi-dimensional row's array type + 1, else 0 }
   pElemDynDepth : array[0..MAX_PROC_PARAMS-1] of Integer; { open-array param `array of T`, T a named DYNAMIC array: the element's dyn depth (0 = element not dynamic) }
   pFixedLo : array[0..MAX_PROC_PARAMS-1] of Integer; { named fixed-array param's LOW BOUND — dropped before, so a[1] on a var 1..3 param indexed off by lo (silent neighbour write; found by the {$R+} arc) }  { named FIXED 1-D array param: its real element count (0 = unknown/open — keep AllocParam's placeholder) }
@@ -1734,7 +1735,7 @@ begin
     pFixedLen[pzi] := 0;
     pFixedLo[pzi] := 0;
     pElemRowLen[pzi] := 0;
-    pElemRowLo[pzi] := 0; pElemRowAi[pzi] := 0;
+    pElemRowLo[pzi] := 0; pElemRowAi[pzi] := 0; pArrAi[pzi] := 0;
     pElemDynDepth[pzi] := 0;
   end;
   { require-forward: the header's SOffset (stable under pass-2 token edits,
@@ -2049,7 +2050,7 @@ begin
       ptypesStrCap[nparams] := 0;   { synthesized param: no declared capacity }
       pout[nparams] := False;
       pNDims[nparams] := 0; pDynDepth[nparams] := 0;
-      pElemRowLen[nparams] := 0; pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0;
+      pElemRowLen[nparams] := 0; pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0; pArrAi[nparams] := 0;
       pElemDynDepth[nparams] := 0;
       Inc(nparams);
     end;
@@ -2087,7 +2088,7 @@ begin
       pFixedLen[nparams] := LiftCapFixedLen[lcb + i];
       pFixedLo[nparams] := LiftCapFixedLo[lcb + i];
       pElemRowLen[nparams] := 0;
-      pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0;
+      pElemRowLo[nparams] := 0; pElemRowAi[nparams] := 0; pArrAi[nparams] := 0;
       pElemDynDepth[nparams] := 0;
       Inc(nparams);
     end;
@@ -2376,7 +2377,7 @@ begin
         pFixedLen[i] := paramFixedLen;
         pFixedLo[i] := paramFixedLo;
         pElemRowLen[i] := paramElemRowLen;
-        pElemRowLo[i] := paramElemRowLo; pElemRowAi[i] := paramElemRowAi;
+        pElemRowLo[i] := paramElemRowLo; pElemRowAi[i] := paramElemRowAi; pArrAi[i] := paramAi + 1;
         pElemDynDepth[i] := paramElemDynDepth;
         for pdi := 0 to paramNDims - 1 do
         begin
@@ -2597,6 +2598,9 @@ begin
       Next;
       Eat(tkSemicolon);
     end;
+    SigArrOn := True;
+    for i := 0 to nparams - 1 do
+      if i < MAX_PROC_PARAMS then SigArrAi[i] := pArrAi[i];
     procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
     if procIdx < 0 then
       procIdx := RegisterProc(name, isFunc, retType, nparams, pnames, ptypes);
@@ -2668,6 +2672,7 @@ begin
         if pDynDepth[i] > 0 then ProcParamDynDepth[procIdx * MAX_PROC_PARAMS + i] := pDynDepth[i];
         ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
         ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
+        if i < MAX_PROC_PARAMS then ProcParamArrAi[procIdx * MAX_PROC_PARAMS + i] := pArrAi[i];
         ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
         ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
         if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
@@ -2820,7 +2825,7 @@ begin
       pNDims[i] := pNDims[i-1];
       pDynDepth[i] := pDynDepth[i-1];
       pElemRowLen[i] := pElemRowLen[i-1];
-      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1];
+      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1]; pArrAi[i] := pArrAi[i-1];
       pElemDynDepth[i] := pElemDynDepth[i-1];
       { THE REST OF THE PER-PARAM FAMILY. Found by asking the CONCEPT -- "which
         arrays are indexed by parameter slot?" -- rather than by grepping the
@@ -2972,7 +2977,7 @@ begin
     pNDims[0] := 0;
     pDynDepth[0] := 0;
     pElemRowLen[0] := 0;
-    pElemRowLo[0] := 0; pElemRowAi[0] := 0;
+    pElemRowLo[0] := 0; pElemRowAi[0] := 0; pArrAi[0] := 0;
     pElemDynDepth[0] := 0;
     pFixedLen[0] := 0;
     pFixedLo[0] := 0;
@@ -3064,7 +3069,7 @@ begin
       pNDims[i] := pNDims[i-1];
       pDynDepth[i] := pDynDepth[i-1];
       pElemRowLen[i] := pElemRowLen[i-1];
-      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1];
+      pElemRowLo[i] := pElemRowLo[i-1]; pElemRowAi[i] := pElemRowAi[i-1]; pArrAi[i] := pArrAi[i-1];
       pElemDynDepth[i] := pElemDynDepth[i-1];
       { ...the same family, and at this site also the DEFAULTS and ptypesStrCap,
         which the twin loop above already shifts. The default arrays carry
@@ -3108,7 +3113,7 @@ begin
     pNDims[0] := 0;
     pDynDepth[0] := 0;
     pElemRowLen[0] := 0;
-    pElemRowLo[0] := 0; pElemRowAi[0] := 0;
+    pElemRowLo[0] := 0; pElemRowAi[0] := 0; pArrAi[0] := 0;
     pElemDynDepth[0] := 0;
     pFixedLen[0] := 0;
     pFixedLo[0] := 0;
@@ -3142,10 +3147,18 @@ begin
     if CurTok.Kind = tkForward then
     begin
       Next; Eat(tkSemicolon);
+      { `forward; overload;`: the directives in the other order }
+      while (CurTok.Kind = tkOverload) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkSemicolon) do
+      begin
+        Next; Eat(tkSemicolon);
+      end;
     end;
     if (not PreScanPass) or (methOwnerCi < 0) then
     begin
       if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
+      SigArrOn := True;
+      for i := 0 to nparams - 1 do
+        if i < MAX_PROC_PARAMS then SigArrAi[i] := pArrAi[i];
       procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
       if procIdx < 0 then
       begin
@@ -3216,6 +3229,7 @@ begin
             end;
             ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
             ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
+            if i < MAX_PROC_PARAMS then ProcParamArrAi[procIdx * MAX_PROC_PARAMS + i] := pArrAi[i];
             ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
             ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
             if (ptypes[i] = tyClass) or (ptypes[i] = tyRecord) then
@@ -3309,6 +3323,9 @@ begin
 
   { Register or resolve }
   if methOwnerCi >= 0 then SigNoSelf := Ord(implNoSelf);
+  SigArrOn := True;
+  for i := 0 to nparams - 1 do
+    if i < MAX_PROC_PARAMS then SigArrAi[i] := pArrAi[i];
   procIdx := FindProcOverloadRec(name, nparams, ptypes, ptypesRec, ptypesStrElemTk, ptypesPtrElemTk, ptypesPtrElemRec, parr, pbyref, ptypesAlias, pDynDepth, pElemDynDepth);
   if procIdx < 0 then
   begin
@@ -3728,6 +3745,7 @@ begin
     begin
       ProcParamElemRowLen[procIdx * MAX_PROC_PARAMS + i] := pElemRowLen[i];
       ProcParamFixedArr[procIdx * MAX_PROC_PARAMS + i] := parr[i] and (pFixedLen[i] > 0) and (pDynDepth[i] = 0);
+      if i < MAX_PROC_PARAMS then ProcParamArrAi[procIdx * MAX_PROC_PARAMS + i] := pArrAi[i];
       ProcParamElemRowLo[procIdx * MAX_PROC_PARAMS + i] := pElemRowLo[i];
       ProcParamElemDynDepth[procIdx * MAX_PROC_PARAMS + i] := pElemDynDepth[i];
       if ptypes[i] = tySet then

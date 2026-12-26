@@ -1,0 +1,33 @@
+create TVec 30
+base T3 4
+base TVec 20
+base TD 4
+base TDD 2
+create T3 9
+base T3 4
+kid TVec 10
+base TVec 20
+base TD 4
+kid TDD 2
+base TD 0
+kid TVec 3
+base TVec 6
+T2 TVec TVec
+foo T3 2
+foo TVec 10
+foo TVec 2
+F T3 04
+F TVec 020
+F TVec 02
+open 2
+open 3
+open 4
+open 2
+F TVec 020
+F T3 04
+F TVec 04
+kid TVec 10
+base TVec 20
+base T3 4
+open 3
+open 3

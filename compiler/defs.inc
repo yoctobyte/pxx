@@ -4775,6 +4775,14 @@ var
     from `P(a: array of TDynOfT)` at the exact phase. Gated by
     MatchArgArrayValid. bug-p-an-open-array-of-a-dynamic-array-and-an-open-array-of-its-element-are-one-signature }
   MatchArgListElemDyn : array[0..MAX_PROC_PARAMS-1] of Integer;
+  { an argument that is a whole array of a certain shape: its named type's row
+    plus one (0: not known), the bytes of a fixed one (0: not fixed or not
+    known), the depth of a dynamic one and the length of its fixed rows; of a
+    fixed one, in the same word, the depth of its dynamic elements }
+  MatchArgArrAi : array[0..MAX_PROC_PARAMS-1] of Integer;
+  MatchArgArrBytes : array[0..MAX_PROC_PARAMS-1] of Integer;
+  MatchArgArrDyn : array[0..MAX_PROC_PARAMS-1] of Integer;
+  MatchArgArrRow : array[0..MAX_PROC_PARAMS-1] of Integer;
   MatchArgArrayValid : Boolean;
   { For a MANAGED-STRING argument (tyAnsiString), its ELEMENT WIDTH — Ord(tyChar)
     or Ord(tyWideChar); 0 when the argument is not a managed string. The SIXTH
@@ -5907,6 +5915,7 @@ var
   ProcParamElemRowLen : array of Integer; { open-array param whose element is a named FIXED array (`a: array of T`): the row's flattened element count; 0 = scalar element. Drives the call-site `[..]` ctor stride and static-array copy-in count. }
   ProcParamFixedArr   : array of Boolean; { a param of a FIXED array type (`var a: T5`), not an open array: its length is static, so the argument's own address will do }
   ProcParamElemRowLo  : array of Integer; { the row's low bound, paired with ProcParamElemRowLen }
+  ProcParamArrAi : array of Integer; { the parameter's named array type: its row PLUS ONE, 0 = none or not known. bug-p-overloads-over-two-array-types-of-one-element-are-one-routine }
   ProcParamElemDynDepth : array of Integer; { open-array param whose element is a named DYNAMIC array (`a: array of TRow`): the element's dyn depth; 0 = element not dynamic. Mutually exclusive with ProcParamElemRowLen. Drives the call-site `[..]` ctor temp's nesting. }
   ProcParamDefaultVal : array of Int64;   { the constant-folded default ordinal value (when ProcParamHasDefault). }
   ProcParamDefaultIsStr : array of Boolean; { default is a STRING literal (`msg: string = ''`), not an ordinal; the text is (SOff,SLen) below. }
@@ -8131,6 +8140,8 @@ var
     comment at the check. }
   CompSeed : array[0..1] of Integer; { `a += e` read as `a := a + e`: the operands ParseFactor hands out without reading a token; -1 = none. See FinishCompoundAssign. }
   CompSeedOp : TTokenKind;
+  SigArrOn : Boolean;    { SigArrAi holds the array types of the parameters for the next FindProcOverloadRec }
+  SigArrAi : array[0..MAX_PROC_PARAMS-1] of Integer;
   SigNoSelf : Integer;   { for the next FindProcOverloadRec: 1 a `static` method, 0 one with a Self, -1 not a method. An instance F(R) and a static F(R1, R2) have the same parameter kinds. }
   CompSeedTok : Integer;             { the token after e }
   StmtCallDepth : Integer;

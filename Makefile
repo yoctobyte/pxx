@@ -22725,6 +22725,16 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_variants_and_interfaces_in_an_array_of_const26 | diff test/test_variants_and_interfaces_in_an_array_of_const.expected -
 	./$(COMPILER) test/test_message_methods_with_a_text.pas $(TESTTMP)/test_message_methods_with_a_text26 > /dev/null
 	$(TESTTMP)/test_message_methods_with_a_text26 | diff test/test_message_methods_with_a_text.expected -
+	./$(COMPILER) test/test_overloads_over_array_types_of_one_element.pas $(TESTTMP)/test_overloads_over_array_types_of_one_element26 > /dev/null
+	$(TESTTMP)/test_overloads_over_array_types_of_one_element26 | diff test/test_overloads_over_array_types_of_one_element.expected -
+	./$(COMPILER) test/test_methods_overloaded_over_array_types.pas $(TESTTMP)/test_methods_overloaded_over_array_types26 > /dev/null
+	$(TESTTMP)/test_methods_overloaded_over_array_types26 | diff test/test_methods_overloaded_over_array_types.expected -
+	./$(COMPILER) test/test_operators_with_nested_routines.pas $(TESTTMP)/test_operators_with_nested_routines26 > /dev/null
+	$(TESTTMP)/test_operators_with_nested_routines26 | diff test/test_operators_with_nested_routines.expected -
+	./$(COMPILER) test/test_a_helper_method_behind_a_dereferenced_result.pas $(TESTTMP)/test_a_helper_method_behind_a_dereferenced_result26 > /dev/null
+	$(TESTTMP)/test_a_helper_method_behind_a_dereferenced_result26 | diff test/test_a_helper_method_behind_a_dereferenced_result.expected -
+	./$(COMPILER) test/test_the_type_data_of_an_enumeration.pas $(TESTTMP)/test_the_type_data_of_an_enumeration26 > /dev/null
+	$(TESTTMP)/test_the_type_data_of_an_enumeration26 | diff test/test_the_type_data_of_an_enumeration.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

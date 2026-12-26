@@ -221,6 +221,61 @@ begin
             ((ASTKind[n] in [AN_INDEX, AN_FIELD, AN_DEREF]) and IsNodeArray(n));
 end;
 
+procedure NodeArrTypeOf(n: Integer; var ai, bytes, dyn, row: Integer);
+{ What is certain of the array type of the whole array n; see MatchArgArrAi }
+var cnt, rec: Integer; tk: TTypeKind;
+begin
+  ai := 0; bytes := 0; dyn := 0; row := -1;
+  if (not PasSourceNow) or (n < 0) then Exit;
+  if not (ASTKind[n] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL,
+                         AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL]) then Exit;
+  if not NodeIsArrValue(n) then
+  begin
+    { a row of a dynamic array of fixed rows }
+    if (ASTKind[n] = AN_INDEX) and (NodeDynDepth(n) = 0) then bytes := NodeArrayByteSize(n);
+    row := 0;
+    Exit;
+  end;
+  if ASTKind[n] = AN_IDENT then
+  begin
+    { an open array parameter has no type of its own }
+    if (Syms[ASTIVal[n]].Kind = skParam) and (SymDynDepth[ASTIVal[n]] = 0) and
+       not SymFixedArrParam[ASTIVal[n]] then Exit;
+    ai := SymArrAi[ASTIVal[n]];
+  end
+  else if ASTKind[n] in [AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL] then
+    if (ASTIVal[n] >= 0) and (ASTIVal[n] < ProcCount) then ai := ProcRetArrAi[ASTIVal[n]] + 1;
+  dyn := NodeDynDepth(n);
+  if dyn > 0 then
+  begin
+    if ai > 0 then row := ArrTypeElemRowLen[ai - 1]
+    else if ASTKind[n] = AN_IDENT then row := SymDynElemRowLen[ASTIVal[n]];
+    Exit;
+  end;
+  if (ASTKind[n] = AN_INDEX) and NDRowSourceInfo(n, cnt, tk, rec) then
+    bytes := cnt * TypeStorageSize(tk, rec)
+  else if (ai > 0) and not ArrTypeIsDyn[ai - 1] then bytes := ArrTypeByteSize(ai - 1)
+  else
+  begin
+    if ASTKind[n] = AN_DEREF then
+    begin
+      ai := PtrPointeeArrAi(ASTLeft[n]) + 1;
+      if ai > 0 then
+      begin
+        if ArrTypeIsDyn[ai - 1] then ai := 0 else bytes := ArrTypeByteSize(ai - 1);
+        if ai > 0 then row := ArrTypeElemDynDepth[ai - 1];
+        Exit;
+      end;
+    end;
+    bytes := NodeArrayByteSize(n);
+    if (bytes <= 0) and (ASTKind[n] = AN_IDENT) then bytes := CastTargetBytes(n);
+  end;
+  if bytes < 0 then bytes := 0;
+  if ai > 0 then row := ArrTypeElemDynDepth[ai - 1]
+  else if ASTKind[n] in [AN_IDENT, AN_FIELD] then row := NodeArrElemDynDepth(n)
+  else row := 0;
+end;
+
 function ArrOperandFit(n, ai, tk: Integer): Integer;
 { How operand n fits an operator's operand of array type row ai (-1: a scalar
   of kind tk): 0 = exactly, higher = worse, -1 = not at all. }
