@@ -6370,6 +6370,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_observable_and_avl.npy $(TESTTMP)/test_nilpy_b84_34_1_26
+	$(TESTTMP)/test_nilpy_b84_34_1_26 | diff -u test/test_nilpy_program_observable_and_avl.expected -
+	./$(COMPILER) test/test_nilpy_program_json_dataclasses.npy $(TESTTMP)/test_nilpy_b84_33_1_26
+	$(TESTTMP)/test_nilpy_b84_33_1_26 | diff -u test/test_nilpy_program_json_dataclasses.expected -
+	./$(COMPILER) test/test_nilpy_program_matrix_and_tags.npy $(TESTTMP)/test_nilpy_b84_32_1_26
+	$(TESTTMP)/test_nilpy_b84_32_1_26 | diff -u test/test_nilpy_program_matrix_and_tags.expected -
+	./$(COMPILER) test/test_nilpy_math_isclose_keywords.npy $(TESTTMP)/test_nilpy_b84_31_1_26
+	$(TESTTMP)/test_nilpy_b84_31_1_26 | diff -u test/test_nilpy_math_isclose_keywords.expected -
+	./$(COMPILER) test/test_nilpy_walrus_in_ternary_beside_lambda.npy $(TESTTMP)/test_nilpy_b84_30_1_26
+	$(TESTTMP)/test_nilpy_b84_30_1_26 | diff -u test/test_nilpy_walrus_in_ternary_beside_lambda.expected -
+	./$(COMPILER) test/test_nilpy_class_body_calls_its_def.npy $(TESTTMP)/test_nilpy_b84_29_1_26
+	$(TESTTMP)/test_nilpy_b84_29_1_26 | diff -u test/test_nilpy_class_body_calls_its_def.expected -
 	./$(COMPILER) test/test_nilpy_program_csv_struct_argparse.npy $(TESTTMP)/test_nilpy_b84_28_1_26
 	$(TESTTMP)/test_nilpy_b84_28_1_26 | diff -u test/test_nilpy_program_csv_struct_argparse.expected -
 	./$(COMPILER) test/test_nilpy_exception_name.npy $(TESTTMP)/test_nilpy_b84_27_1_26

@@ -1,0 +1,6 @@
+[(3, 4), (4, 5)] 9
+{'square': <class '__main__.Sq'>, 'circ': <class '__main__.Circ'>} ['9.00', '12.57'] Sq(s=2)
+Can't instantiate abstract class Shape without an implementation for abstract method 'area'
+[0, 1, 2, 3, 4, 5, 6, 7] 31 6 2 False True
+new 31
+TypeError

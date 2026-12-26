@@ -1,0 +1,67 @@
+# a def that its own class body calls: decorators, registries, values
+class C:
+    OPS = {}
+    def op(name, OPS=OPS):
+        def deco(f): OPS[name] = f; return f
+        return deco
+    @op("a")
+    def _a(self): return 1
+    @op("b")
+    def _b(self): return 2
+    del op
+print(sorted(C.OPS), C.OPS["b"](C()), C()._a(), hasattr(C, "op"))
+class D:
+    def log(f):
+        def w(self, *a): print("call", f.__name__, a); return f(self, *a)
+        return w
+    @log
+    def add(self, x): return x + 1
+    @log
+    def sub(self, x, y): return x - y
+print(D().add(1), D().sub(5, 3))
+class E:
+    def _conv(x): return x * 2
+    A = _conv(3)
+    B = [_conv(i) for i in (1, 2)] if False else _conv(4)
+print(E.A, E.B)
+import collections, itertools, re, sys
+class Machine:
+    OPS = {}
+    def op(name, n=0, OPS=OPS):
+        def deco(f): OPS[name] = (f, n); return f
+        return deco
+    def __init__(self, src): self.prog = [self._parse(l) for l in src.strip().splitlines() if l.strip()]; self.stack, self.pc, self.out, self.vars = [], 0, [], {}; self.labels = {a[0]: i for i, (o, a) in enumerate(self.prog) if o == "label"}
+    def _parse(self, l):
+        o, *a = l.split(); return o, [int(x) if x.lstrip("-").isdigit() else x for x in a]
+    @op("push", 1)
+    def _push(self, v): self.stack.append(v)
+    @op("add")
+    def _add(self): b, a = self.stack.pop(), self.stack.pop(); self.stack.append(a + b)
+    @op("lt")
+    def _lt(self): b, a = self.stack.pop(), self.stack.pop(); self.stack.append(a < b)
+    @op("store", 1)
+    def _store(self, n): self.vars[n] = self.stack.pop()
+    @op("load", 1)
+    def _load(self, n): self.stack.append(self.vars[n])
+    @op("jnz", 1)
+    def _jnz(self, l):
+        if self.stack.pop(): self.pc = self.labels[l]
+    @op("label", 1)
+    def _label(self, l): pass
+    @op("print")
+    def _print(self): self.out.append(str(self.stack.pop()))
+    def run(self, limit=1000):
+        while self.pc < len(self.prog):
+            o, a = self.prog[self.pc]; self.pc += 1; limit -= 1
+            if limit < 0: raise RuntimeError("too long")
+            try: f, n = self.OPS[o]
+            except KeyError: raise SyntaxError(f"line {self.pc}: {o}") from None
+            if len(a) != n: raise SyntaxError(f"line {self.pc}: {o} takes {n}")
+            f(self, *a)
+        return " ".join(self.out)
+src = "push 0\nstore i\nlabel top\nload i\nprint\nload i\npush 1\nadd\nstore i\nload i\npush 5\nlt\njnz top"
+m = Machine(src); print(m.run(), m.vars, m.labels, sorted(m.OPS)[:3])
+for s in ("nope", "push", "label a\npush 1\njnz a"):
+    try: print(Machine(s).run())
+    except (SyntaxError, RuntimeError) as e: print(type(e).__name__, e)
+

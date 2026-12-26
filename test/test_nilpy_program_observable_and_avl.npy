@@ -1,0 +1,79 @@
+# an observable, registered shapes, an AVL tree
+from __future__ import annotations
+import abc, typing as t, weakref, copy, pickle, operator, itertools
+T = t.TypeVar("T")
+class Observable(t.Generic[T]):
+    def __init__(self, v: T) -> None: self._v = v; self._subs: list[t.Callable[[T, T], None]] = []
+    @property
+    def value(self) -> T: return self._v
+    @value.setter
+    def value(self, new: T) -> None:
+        old, self._v = self._v, new
+        if old != new:
+            for s in tuple(self._subs): s(old, new)
+    def subscribe(self, fn): self._subs.append(fn); return lambda: self._subs.remove(fn)
+o = Observable(3); log = []; un = o.subscribe(lambda a, b: log.append((a, b))); o.value = 4; o.value = 4; o.value += 1; un(); o.value = 9; print(log, o.value)
+class Shape(abc.ABC):
+    registry: t.ClassVar[dict[str, type[Shape]]] = {}
+    def __init_subclass__(cls, /, tag=None, **kw): super().__init_subclass__(**kw); cls.tag = tag or cls.__name__.lower(); Shape.registry[cls.tag] = cls
+    @abc.abstractmethod
+    def area(self) -> float: ...
+    @classmethod
+    def make(cls, tag, *a, **k): return cls.registry[tag](*a, **k)
+    def __format__(self, spec): return format(self.area(), spec) if spec else repr(self)
+    def __repr__(self): return f"{type(self).__name__}({', '.join(f'{k}={v!r}' for k, v in vars(self).items())})"
+class Sq(Shape, tag="square"):
+    def __init__(self, s): self.s = s
+    def area(self): return self.s ** 2
+class Circ(Shape):
+    def __init__(self, r=1): self.r = r
+    def area(self): return 3.14159 * self.r ** 2
+print(Shape.registry, [f"{x:.2f}" for x in (Shape.make("square", 3), Shape.make("circ", r=2))], f"{Sq(2)}")
+try: Shape()
+except TypeError as e: print(e)
+class Node:
+    __slots__ = ("k", "v", "l", "r", "h")
+    def __init__(self, k, v): self.k, self.v, self.l, self.r, self.h = k, v, None, None, 1
+class AVL:
+    def __init__(self, items=()): self.root = None; self.n = 0; [self.__setitem__(k, v) for k, v in items]
+    @staticmethod
+    def _h(n): return n.h if n else 0
+    def _fix(self, n):
+        n.h = 1 + max(self._h(n.l), self._h(n.r)); b = self._h(n.l) - self._h(n.r)
+        if b > 1:
+            if self._h(n.l.l) < self._h(n.l.r): n.l = self._rot(n.l, "r", "l")
+            return self._rot(n, "l", "r")
+        if b < -1:
+            if self._h(n.r.r) < self._h(n.r.l): n.r = self._rot(n.r, "l", "r")
+            return self._rot(n, "r", "l")
+        return n
+    def _rot(self, n, a, b):
+        m = getattr(n, a); setattr(n, a, getattr(m, b)); setattr(m, b, n)
+        for x in (n, m): x.h = 1 + max(self._h(x.l), self._h(x.r))
+        return m
+    def _ins(self, n, k, v):
+        if n is None: self.n += 1; return Node(k, v)
+        if k == n.k: n.v = v
+        elif k < n.k: n.l = self._ins(n.l, k, v)
+        else: n.r = self._ins(n.r, k, v)
+        return self._fix(n)
+    def __setitem__(self, k, v): self.root = self._ins(self.root, k, v)
+    def __getitem__(self, k):
+        n = self.root
+        while n and n.k != k: n = n.l if k < n.k else n.r
+        if n is None: raise KeyError(k)
+        return n.v
+    def __iter__(self):
+        def go(n):
+            if n: yield from go(n.l); yield n.k; yield from go(n.r)
+        return go(self.root)
+    def __len__(self): return self.n
+    def __contains__(self, k):
+        try: self[k]
+        except KeyError: return False
+        else: return True
+tr = AVL((i * 7 % 31, str(i)) for i in range(31)); print(list(tr)[:8], len(tr), tr.root.h, tr[14], 40 in tr, 3 in tr)
+tr[3] = "new"; print(tr[3], len(tr))
+try: tr["x"]
+except (KeyError, TypeError) as e: print(type(e).__name__)
+

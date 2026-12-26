@@ -1,0 +1,27 @@
+# the := of a ternary beside lambdas and comprehensions that use the name
+import re
+f = lambda m: "k"
+rx = re.compile(r"(\d)(x)?"); print([m.groups("??") if (m := rx.match(s)) else None for s in ("1", "y")])
+
+import re
+f = lambda m: "k"
+rx = re.compile(r"(\d)(x)?"); print([(1, m.group(0)) if (m := rx.match(s)) else None for s in ("1", "y")])
+
+import re
+f = lambda m: "k"
+rx = re.compile(r"(\d)(x)?")
+print(m.groups("??") if (m := rx.match("1")) else None)
+
+import re
+print([m for m in "ab"], {k: m for k, m in [(1, 2)]}, [(m, j) for m in "a" for j in "b"])
+rx = re.compile(r"(\d)(x)?")
+print(m.groups("??") if (m := rx.match("1")) else None)
+
+def g(xs):
+    m = 5
+    y = m if (m := 7) > 8 else m + 1
+    f = lambda q: q
+    z = [q for q in xs if q > 1]
+    return y, z, (q.upper() if (q := "a") else None)
+print(g([1, 2]))
+

@@ -1,0 +1,48 @@
+# a matrix class and an HTML builder
+import random, math, functools, operator, itertools
+class Matrix:
+    def __init__(self, rows): self.rows = [list(map(float, r)) for r in rows]
+    @classmethod
+    def identity(cls, n): return cls([[int(i == j) for j in range(n)] for i in range(n)])
+    shape = property(lambda s: (len(s.rows), len(s.rows[0])))
+    T = property(lambda s: Matrix(zip(*s.rows)))
+    def __matmul__(self, o): return Matrix([[sum(map(operator.mul, r, c)) for c in o.T.rows] for r in self.rows])
+    def __mul__(self, k): return Matrix([[x * k for x in r] for r in self.rows]) if isinstance(k, (int, float)) else NotImplemented
+    __rmul__ = __mul__
+    def __add__(self, o): return Matrix([map(operator.add, a, b) for a, b in zip(self.rows, o.rows, strict=True)])
+    def __neg__(self): return -1 * self
+    def __pow__(self, n): return functools.reduce(operator.matmul, itertools.repeat(self, n), Matrix.identity(len(self.rows)))
+    def __getitem__(self, ij): i, j = ij; return self.rows[i][j]
+    def __eq__(self, o): return all(math.isclose(a, b, abs_tol=1e-9) for a, b in zip(itertools.chain(*self.rows), itertools.chain(*o.rows)))
+    def det(self):
+        m = [r[:] for r in self.rows]; d = 1
+        for i in range(len(m)):
+            p = max(range(i, len(m)), key=lambda r: abs(m[r][i]))
+            if not m[p][i]: return 0.0
+            if p != i: m[i], m[p] = m[p], m[i]; d = -d
+            d *= m[i][i]
+            for r in range(i + 1, len(m)):
+                k = m[r][i] / m[i][i]; m[r] = [a - k * b for a, b in zip(m[r], m[i])]
+        return d
+    def __repr__(self): return "[" + "; ".join(" ".join(f"{x:g}" for x in r) for r in self.rows) + "]"
+a = Matrix([[1, 2], [3, 4]]); print(a @ a, 2 * a, a + -a, a ** 3, a.T, a.det(), a[1, 0], a.shape, a == Matrix.identity(2), (a @ Matrix.identity(2)) == a)
+try: a * "x"
+except TypeError as e: print(e)
+try: a + Matrix([[1, 2]])
+except ValueError as e: print(e)
+import re, html, collections
+class Tag:
+    def __init__(self, name, *kids, **attrs): self.name, self.kids, self.attrs = name, list(kids), {k.rstrip("_").replace("_", "-"): v for k, v in attrs.items()}
+    def __getitem__(self, kids): self.kids.extend(kids if isinstance(kids, (list, tuple)) else (kids,)); return self
+    def render(self, ind=0):
+        pad = "  " * ind; at = "".join(f' {k}="{html.escape(str(v), quote=True)}"' if v is not True else f" {k}" for k, v in self.attrs.items() if v not in (None, False))
+        if not self.kids: return f"{pad}<{self.name}{at}/>"
+        if all(isinstance(k, str) for k in self.kids): return f"{pad}<{self.name}{at}>{''.join(map(html.escape, self.kids))}</{self.name}>"
+        return "\n".join([f"{pad}<{self.name}{at}>", *(k.render(ind + 1) if isinstance(k, Tag) else "  " * (ind + 1) + html.escape(k) for k in self.kids), f"{pad}</{self.name}>"])
+class _H:
+    def __getattr__(self, n): return lambda *k, **a: Tag(n, *k, **a)
+h = _H(); page = h.div(class_="a b", id="x")[h.h1("T & <t>"), h.ul()[[h.li(str(i), data_n=i, hidden=i == 1) for i in range(3)]], h.br(), "text"]; print(page.render())
+def slug(s): return re.sub(r"[^\w]+", "-", s.lower()).strip("-")
+print(slug("Hello,  World! 2x"), re.sub(r"(?P<a>\w)(\d)", r"\2\g<a>", "a1 b2"), re.split(r"(,)\s*", "a, b,c"), re.findall(r"(\w)=(\d)", "a=1 b=2"), re.sub("a", lambda m: m[0].upper() + str(m.start()), "banana", count=2))
+rx = re.compile(r"""^ (\d{4}) - (\d\d) (?: - (\d\d) )? $""", re.X); print([m.groups("??") if (m := rx.match(s)) else None for s in ("2024-05", "2024-05-06", "x")], rx.groups, rx.fullmatch("2024-05").span(2))
+

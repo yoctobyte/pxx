@@ -1,0 +1,26 @@
+# nested dataclasses through JSON and back; fields on one line
+import json, enum, dataclasses as dc, datetime as dt, decimal
+class Color(str, enum.Enum): RED = "r"; BLUE = "b"
+@dc.dataclass
+class Inner: x: int = 0; y: list = dc.field(default_factory=list)
+@dc.dataclass
+class Outer: name: str; when: object; color: object; inner: Inner; amt: object = decimal.Decimal("0")
+class Enc(json.JSONEncoder):
+    def default(self, o):
+        if dc.is_dataclass(o): return {"__t": type(o).__name__, **{f.name: getattr(o, f.name) for f in dc.fields(o)}}
+        if isinstance(o, (dt.date, decimal.Decimal)): return str(o)
+        if isinstance(o, (set, frozenset)): return sorted(o)
+        return super().default(o)
+v = Outer("n", dt.date(2024, 1, 2), Color.BLUE, Inner(3, [1, 2]), decimal.Decimal("1.50"))
+s = json.dumps({"v": v, "s": {3, 1}}, cls=Enc, indent=1); print(s)
+def hook(d):
+    k = d.pop("__t", None)
+    return {"Inner": Inner, "Outer": Outer}[k](**d) if k else d
+back = json.loads(s, object_hook=hook); print(back["v"], back["v"].inner == v.inner, dc.asdict(v)["inner"], json.dumps(Color.RED))
+try: json.dumps(object(), cls=Enc)
+except TypeError as e: print(e)
+try: json.loads('{"a": [1, 2,, 3]}')
+except json.JSONDecodeError as e: print(e, e.lineno, e.colno, e.pos)
+print(json.dumps({"b": 1, "a": [None, True, 1.5, "é\n"]}, sort_keys=True, separators=(",", ":"), ensure_ascii=False), json.loads("[1e3, -0, \"\\u00e9\"]"), json.loads("1", parse_int=float))
+
+
