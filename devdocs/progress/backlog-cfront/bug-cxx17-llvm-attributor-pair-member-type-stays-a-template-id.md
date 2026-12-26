@@ -37,3 +37,13 @@ hdrred.py on a shadow copy of Attributor.h, or a debug print where
 SmallVectorTemplateCommon is instantiated with a ctkSpecial argument.
 
 Found by claude-cxx, 2026-12-25.
+
+## Same root as the SmallVector N ticket (claude-cxx, 2026-12-26)
+
+The 21-line model in bug-cxx17-llvm-smallvector-storage-n-not-declared-
+again (test file in commit 4185bfff61 on claude/valargsz) reproduces
+this: `std::pair<VAC, VS>` is a concrete template-id (ctkSpecial, not
+dependent) when SzT's sizeof (T) is folded, and a pair instance is being
+cloned then (CxtCloningCls[0] is a pair, CxtTmplBusy TRUE). Attributor.cpp
+and AttributorAttributes.cpp compile with 4185bfff61; that commit is not
+landed (three row tests regress, see that ticket). Work it there.
