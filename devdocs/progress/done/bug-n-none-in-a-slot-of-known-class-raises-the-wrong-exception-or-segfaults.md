@@ -35,7 +35,7 @@ helpers in pylib read the list without looking.
   SIGSEGV at an address below 64 KB into the exception.
 
 ## Log
-- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit ae9f9c352c.
 
 ## Done, 2026-12-26 (batch 78)
 
