@@ -1704,6 +1704,21 @@ begin
   end;
 end;
 
+function PyNcCaptures(k, j: Integer): Boolean;
+{ `case ("name", n):` at k: does its pattern bind the name at j? }
+var i, br: Integer;
+begin
+  Result := False;
+  if not PyNcIs(k, 'case') or (j <= k) or (Tokens[k + 1].Kind in [tkAssign, tkDot, tkComma, tkColon, tkNewline]) then Exit;
+  if (Tokens[j - 1].Kind = tkDot) or (Tokens[j + 1].Kind in [tkDot, tkLParen, tkAssign]) then Exit;
+  br := 0;
+  for i := k + 1 to j - 1 do
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+    else if (Tokens[i].Kind = tkNewline) or (br = 0) and (Tokens[i].Kind in [tkColon, tkIf]) then Exit;
+  Result := True;
+end;
+
 function PyNcBinds(a, b, xa, xb: Integer; const nm: AnsiString): Boolean;
 var k, j, e, br, use, ann: Integer; hdr: Boolean;
 begin
@@ -1721,6 +1736,9 @@ begin
       if Tokens[e].Kind = tkFunction then hdr := True;
       Inc(e);
     end;
+    if PyNcIs(k, 'case') then
+      for j := k + 1 to e - 1 do
+        if PyNcIs(j, nm) and PyNcCaptures(k, j) then Exit;
     ann := PyNcAnnColon(k, e);
     br := 0;
     for j := k to e - 1 do

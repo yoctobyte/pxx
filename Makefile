@@ -6370,6 +6370,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_csv_struct_argparse.npy $(TESTTMP)/test_nilpy_b84_28_1_26
+	$(TESTTMP)/test_nilpy_b84_28_1_26 | diff -u test/test_nilpy_program_csv_struct_argparse.expected -
+	./$(COMPILER) test/test_nilpy_exception_name.npy $(TESTTMP)/test_nilpy_b84_27_1_26
+	$(TESTTMP)/test_nilpy_b84_27_1_26 | diff -u test/test_nilpy_exception_name.expected -
+	./$(COMPILER) test/test_nilpy_case_captures_and_name_error.npy $(TESTTMP)/test_nilpy_b84_26_1_26
+	$(TESTTMP)/test_nilpy_b84_26_1_26 | diff -u test/test_nilpy_case_captures_and_name_error.expected -
+	./$(COMPILER) test/test_nilpy_def_given_new_value.npy $(TESTTMP)/test_nilpy_b84_25_1_26
+	$(TESTTMP)/test_nilpy_b84_25_1_26 | diff -u test/test_nilpy_def_given_new_value.expected -
+	./$(COMPILER) test/test_nilpy_attrs_of_numbers.npy $(TESTTMP)/test_nilpy_b84_24_1_26
+	$(TESTTMP)/test_nilpy_b84_24_1_26 | diff -u test/test_nilpy_attrs_of_numbers.expected -
 	./$(COMPILER) test/test_nilpy_exec_many_args.npy $(TESTTMP)/test_nilpy_b84_23_1_26
 	$(TESTTMP)/test_nilpy_b84_23_1_26 | diff -u test/test_nilpy_exec_many_args.expected -
 	./$(COMPILER) test/test_nilpy_slice_method_calls.npy $(TESTTMP)/test_nilpy_b84_22_1_26

@@ -1,0 +1,5 @@
+'P' object has no attribute 'y' y ("'P' object has no attribute 'y'",)
+'int' object has no attribute 'foo' foo ("'int' object has no attribute 'foo'",)
+'list' object has no attribute 'bar' bar ("'list' object has no attribute 'bar'",)
+'str' object has no attribute 'baz' baz ("'str' object has no attribute 'baz'",)
+name 'undefined_thing' is not defined undefined_thing

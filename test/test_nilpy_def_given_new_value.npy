@@ -1,0 +1,55 @@
+# a def whose name gets a new value in an if, a try, a for or another def
+def f0(x): return x
+f0 = lambda: 7
+print(f0())
+
+def f1(x): return x
+f1 = lambda *a: a
+print(f1(1, 2))
+
+def f2(x): return x
+if len("a"): f2 = lambda: 7
+print(f2())
+
+def f3(x): return x
+if len("a"): f3 = lambda: 7
+print(f3())
+
+def f4(x): return x
+def swap():
+    global f4
+    f4 = lambda a, b: a + b
+print(f4(1)); swap(); print(f4(1, 2))
+
+def f5(x): return x
+try: import nosuchthing
+except ImportError: f5 = lambda: 3
+print(f5())
+
+def f6(x): return x
+def user(): return f6(1)
+print(user()); f6 = lambda x: x + 100; print(user())
+
+def f7(x): return x
+for f7 in (len, str.upper): print(f7("abc"))
+
+def f8(x, y=2): return x + y
+def g(): return f8(1, y=5)
+old = f8
+f8 = lambda *a, **k: ("w", old(*a, **k))
+print(g(), f8(3), old(1))
+
+import functools
+def f9(x): "doc"; return x
+f9 = functools.lru_cache(None)(f9)
+def h(): return f9(2)
+print(f9(1), h(), f9.cache_info().misses)
+
+def f10(n): return 1 if n < 2 else n * f10(n - 1)
+calls = []
+orig = f10
+def traced(n): calls.append(n); return orig(n)
+if True:
+    f10 = traced
+print(f10(4), calls)
+

@@ -1,0 +1,18 @@
+'int' object has no attribute 'foo'
+5
+'float' object has no attribute 'foo'
+'int' object has no attribute 'foo'
+'int' object has no attribute 'foo'
+'NoneType' object has no attribute 'foo'
+'tuple' object has no attribute 'foo'
+'dict' object has no attribute 'foo'
+'bytes' object has no attribute 'foo'
+'bool' object has no attribute 'foo'
+1
+'int' object has no attribute 'foo'
+'NoneType' object has no attribute 'foo'
+'int' object has no attribute 'foo'
+'int' object has no attribute 'foo'
+5 2 True 8 0 2.5 b'\x00\xff' (1, 2) 5 0x1.0000000000000p-1
+4 1 1 4
+<class 'int'> float 8 5

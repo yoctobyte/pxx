@@ -3850,6 +3850,30 @@ begin
                                        PyScalarTypeName(tk), attr);
 end;
 
+{ The attributes behind a number in brackets; its methods are read elsewhere. }
+function PyNumberAttrs(node: Integer): Integer;
+var nm: AnsiString; k: TTypeKind; r: Integer; num: Boolean;
+begin
+  Result := node;
+  while NilPyUserCode and (CurTok.Kind = tkDot) and (Tokens[TokPos].Kind = tkIdent) do
+  begin
+    k := IntToTypeKind(ASTTk[Result]);
+    if TypeIsPromoInt(k) then k := tyInt64;
+    num := (k in [tyInteger, tyInt8, tyUInt8, tyInt16, tyUInt16, tyInt32, tyUInt32, tyInt64, tyUInt64,
+                  tyNativeInt, tyNativeUInt, tyBoolean, tySingle, tyDouble, tyExtended]);
+    if not num then Exit;
+    nm := GetTokenStr(TokPos);
+    if (Tokens[TokPos + 1].Kind = tkLParen) and
+       (PyIsIntMethodName(LowerCase(nm)) or PyIsFloatMethodName(LowerCase(nm))) then Exit;
+    Next;
+    Next;
+    r := PyScalarRealAttr(Result, Ord(k), nm);
+    if r < 0 then r := PyMakeDynAttrGet(PyForceVariant(Result), nm);
+    Result := r;
+    LastExprTk := IntToTypeKind(ASTTk[r]);
+  end;
+end;
+
 { isinstance(x, T) / isinstance(x, (T1, T2, ...)) — desugared to tag checks
   on variants (int also accepts bool, like CPython) and closed-world
   AN_IS_TEST class checks; a variant operand is unboxed via pylib pyvarobj.
@@ -72423,10 +72447,12 @@ begin
     tkTrue:
     begin
       node := AllocNode(AN_BOOL_LIT); ASTIVal[node] := 1; ASTTk[node] := Ord(tyBoolean); CurASTNode := node; Next; LastExprTk := tyBoolean;
+      CurASTNode := PyNumberAttrs(node);
     end;
     tkFalse:
     begin
       node := AllocNode(AN_BOOL_LIT); ASTIVal[node] := 0; ASTTk[node] := Ord(tyBoolean); CurASTNode := node; Next; LastExprTk := tyBoolean;
+      CurASTNode := PyNumberAttrs(node);
     end;
     tkString:
     begin
@@ -72489,6 +72515,9 @@ begin
         comment below makes about not writing a fourth copy of member dispatch.
         `^` stays: it has no Python spelling and no Python loop.
         bug-nilpy-postfix-after-a-parenthesised-expression }
+      { `(5).real`, `(n + 1).foo`: an attribute of a number in brackets }
+      node := PyNumberAttrs(node);
+      CurASTNode := node;
       while (CurTok.Kind = tkCaret) and
             not (PyIsIntMethodSuffixAhead) do
       begin

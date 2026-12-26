@@ -1,0 +1,16 @@
+8080 True localhost [] 72 .json conf
+no setting 'nope' True
+['a', 'a/conf.json'] False 5
+conf.bak q.txt False conf.json
+1 + 2 * 3 => 7
+2 ** 3 ** 2 => 512
+-2 ** 2 => -4
+x = (1 + 2) / 4 => 0.75
+x * 4 => 3.0
+max(1, x, abs(-7)) => 7
+1 + !! SyntaxError unexpected ''
+y !! NameError name 'y' is not defined
+2 $ 3 !! SyntaxError bad char at 1: ' '
+(1 !! SyntaxError expected ), got ''
+10 - 4 - 3 => 3
+pi * 2 => 6.28318

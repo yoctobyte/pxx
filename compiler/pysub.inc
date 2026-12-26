@@ -2947,7 +2947,7 @@ procedure PySubExcChain(lo: Integer);
 var i: Integer;
 begin
   for i := lo + 1 to TokCount - 1 do
-    if (Tokens[i].Kind = tkIdent) and (PyNcIs(i, '__cause__') or PyNcIs(i, '__context__')) then
+    if (Tokens[i].Kind = tkIdent) and (PyNcIs(i, '__cause__') or PyNcIs(i, '__context__') or PyNcIs(i, '__suppress_context__')) then
     begin
       PyExcChain := True;
       Exit;
@@ -8847,7 +8847,8 @@ end;
 
 { `for h in (f, g): h(1)` and `h = f` with a `def h` further down the module:
   until that def runs the name is a variable, and its calls are no calls of the
-  def. So the def gets a name of its own, bound where it stands. }
+  def. So the def gets a name of its own, bound where it stands. The same for a
+  def that `if fast: f = g` or a `global f` in another def gives a new value. }
 procedure PySubLateDefs(lo: Integer);
 const NL = #10;
 var i, j, k, d, di, e, line, br, st: Integer; nm, id: AnsiString; b: TPyTokBuf; bound: Boolean;
@@ -8899,11 +8900,16 @@ begin
             if (k < 0) and (not (Tokens[st].Kind in [tkFunction, tkClass])) and PyNcIs(j, nm) then
               if (br = 0) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind in [tkAssign, tkComma]) then
               begin
-                if (j < i) or (d = 0) and (Tokens[j + 1].Kind = tkAssign) and
+                { ahead of the def, or in an `if` or a `try` behind it }
+                if (j < i) or (d > 0) or (d = 0) and (Tokens[j + 1].Kind = tkAssign) and
                    (Copy(PyLexTokText(j + 2), 1, 12) = '__pxxdec9100') and Between(j) then bound := True;
               end
               else if PyNcIs(st, 'for') and (Tokens[j - 1].Kind <> tkDot) and
-                      (PySubTop(st, TokCount - 1, tkIn, '') > j) then bound := True;
+                      (PySubTop(st, TokCount - 1, tkIn, '') > j) then bound := True
+              else
+            else if (j > i) and not bound and (br = 0) and (Tokens[j + 1].Kind = tkAssign) and PyNcIs(j, nm) and
+                    PyNcLineStart(j, lo) and (PySubDefOf(j, lo) >= 0) then
+              bound := PySubSaysGlobal(PySubDefOf(j, lo), nm, lo);
         end;
       end;
       if (di <> 0) or not bound then Continue;
@@ -11992,6 +11998,7 @@ var i, j, k, h, d, first, line: Integer; risky, nm: AnsiString; b: TPyTokBuf; st
       Exit;
     end;
     if (Tokens[k + 1].Kind = tkColon) and (Tokens[k + 2].Kind = tkAssign) then begin Result := 1; Exit; end;
+    if PyNcCaptures(at, k) then begin Result := 1; Exit; end;
     stop := PySubLineEnd(k);
     if (k = at) and (Tokens[k + 1].Kind = tkColon) then begin Result := 1; Exit; end;
     if PySubIsFor(at) and (PySubTop(at, stop, tkIn, '') > k) then begin Result := 1; Exit; end;

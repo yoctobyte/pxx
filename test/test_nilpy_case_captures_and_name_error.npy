@@ -1,0 +1,73 @@
+# a name captured by case beside except NameError; from None
+import json, re, sys, os, tempfile
+from pathlib import Path
+class Config:
+    DEFAULTS = {"host": "localhost", "port": 80, "tags": []}
+    def __init__(self, path=None, **over):
+        self.path = Path(path) if path else None
+        self.data = {**self.DEFAULTS, **over}
+        if self.path and self.path.exists(): self.data.update(json.loads(self.path.read_text()))
+    def __getattr__(self, k):
+        try: return self.data[k]
+        except KeyError: raise AttributeError(f"no setting {k!r}") from None
+    def save(self): self.path.parent.mkdir(parents=True, exist_ok=True); self.path.write_text(json.dumps(self.data, indent=2, sort_keys=True)); return self
+with tempfile.TemporaryDirectory() as d:
+    p = Path(d) / "a" / "conf.json"
+    c = Config(p, port=8080, debug=True).save()
+    e = Config(p); print(e.port, e.debug, e.host, e.tags, p.stat().st_size, p.suffix, p.stem)
+    try: e.nope
+    except AttributeError as x: print(x, x.__suppress_context__)
+    print(sorted(str(q.relative_to(d)) for q in Path(d).rglob("*")), hasattr(e, "zz"), getattr(e, "zz", 5))
+    print(p.with_suffix(".bak").name, p.with_name("q.txt").name, (Path(d) / "b").exists(), list(Path(d).glob("*/*.json"))[0].name)
+import re
+TOKEN = re.compile(r"\s*(?:(?P<num>\d+(?:\.\d+)?)|(?P<name>[a-z_]\w*)|(?P<op>\*\*|[-+*/()=,]))")
+class Lexer:
+    def __init__(self, src): self.src = src; self.toks = list(self._lex()); self.i = 0
+    def _lex(self):
+        pos = 0
+        while pos < len(self.src):
+            m = TOKEN.match(self.src, pos)
+            if not m: raise SyntaxError(f"bad char at {pos}: {self.src[pos]!r}")
+            yield m.lastgroup, m[m.lastgroup]; pos = m.end()
+        yield "end", ""
+    @property
+    def cur(self): return self.toks[self.i]
+    def take(self, kind=None, val=None):
+        k, v = self.cur
+        if kind and k != kind or val and v != val: raise SyntaxError(f"expected {val or kind}, got {v!r}")
+        self.i += 1; return v
+class Calc:
+    prec = {"+": (1, lambda a, b: a + b), "-": (1, lambda a, b: a - b), "*": (2, lambda a, b: a * b), "/": (2, lambda a, b: a / b), "**": (4, pow)}
+    def __init__(self): self.env = {"pi": 3.14159, "max": max, "min": min, "abs": abs}
+    def run(self, src):
+        lx = Lexer(src)
+        if len(lx.toks) > 2 and lx.toks[1] == ("op", "="): n = lx.take("name"); lx.take(); v = self.env[n] = self.expr(lx, 0)
+        else: v = self.expr(lx, 0)
+        lx.take("end"); return v
+    def expr(self, lx, lim):
+        left = self.atom(lx)
+        while lx.cur[0] == "op" and lx.cur[1] in self.prec and self.prec[lx.cur[1]][0] >= lim:
+            p, f = self.prec[op := lx.take()]
+            left = f(left, self.expr(lx, p + (op != "**")))
+        return left
+    def atom(self, lx):
+        k, v = lx.cur; lx.i += 1
+        match (k, v):
+            case ("num", s): return float(s) if "." in s else int(s)
+            case ("op", "-"): return -self.expr(lx, 3)
+            case ("op", "("): r = self.expr(lx, 0); lx.take("op", ")"); return r
+            case ("name", n):
+                if lx.cur == ("op", "("):
+                    lx.take(); args = []
+                    while lx.cur != ("op", ")"):
+                        args.append(self.expr(lx, 0))
+                        if lx.cur == ("op", ","): lx.take()
+                    lx.take(); return self.env[n](*args)
+                try: return self.env[n]
+                except KeyError: raise NameError(f"name {n!r} is not defined") from None
+            case _: raise SyntaxError(f"unexpected {v!r}")
+c = Calc()
+for s in ("1 + 2 * 3", "2 ** 3 ** 2", "-2 ** 2", "x = (1 + 2) / 4", "x * 4", "max(1, x, abs(-7))", "1 +", "y", "2 $ 3", "(1", "10 - 4 - 3", "pi * 2"):
+    try: print(s, "=>", c.run(s))
+    except (SyntaxError, NameError) as e: print(s, "!!", type(e).__name__, e)
+

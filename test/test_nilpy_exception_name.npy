@@ -1,0 +1,10 @@
+# name of AttributeError and NameError
+class P:
+    __slots__ = ("x",)
+    def __init__(self): self.x = 1
+for f in (lambda: P().y, lambda: (5).foo, lambda: [].bar, lambda: "s".baz):
+    try: f()
+    except AttributeError as e: print(e, e.name, e.args)
+try: print(undefined_thing)
+except NameError as e: print(e, e.name)
+

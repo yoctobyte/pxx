@@ -1,0 +1,69 @@
+# csv, struct, an LRU decorator and argparse
+import socket, struct, io, csv
+rows = [{"id": 1, "name": "Ann, B", "score": 9.5}, {"id": 2, "name": 'Q "x"', "score": None}]
+buf = io.StringIO(newline=""); w = csv.DictWriter(buf, fieldnames=["id", "name", "score"], extrasaction="ignore"); w.writeheader(); w.writerows(rows); print(repr(buf.getvalue()))
+buf.seek(0); r = csv.DictReader(buf); print(r.fieldnames, [dict(x) for x in r], r.line_num)
+print(list(csv.reader(["a;b;'c;d'"], delimiter=";", quotechar="'")), next(csv.reader(["1,2.5,x"], quoting=csv.QUOTE_NONE)))
+hdr = struct.Struct("!BHI"); p = hdr.pack(1, 512, 70000) + b"payload"; print(hdr.size, p, hdr.unpack_from(p), struct.unpack("<3h", b"\1\0\2\0\xff\xff"), struct.calcsize("=bq"))
+class Packet:
+    FMT = struct.Struct(">4sBxH")
+    def __init__(self, tag, ver, body): self.tag, self.ver, self.body = tag, ver, body
+    def __bytes__(self): return self.FMT.pack(self.tag, self.ver, len(self.body)) + self.body
+    @classmethod
+    def parse(cls, raw):
+        view = memoryview(raw); tag, ver, n = cls.FMT.unpack(view[:cls.FMT.size]); body = bytes(view[cls.FMT.size:cls.FMT.size + n])
+        if len(body) < n: raise EOFError(f"want {n}, have {len(body)}")
+        return cls(tag, ver, body)
+q = Packet(b"PKT1", 3, b"abc"); raw = bytes(q); print(raw, len(raw)); z = Packet.parse(raw + b"zz"); print(z.tag, z.ver, z.body)
+try: Packet.parse(raw[:-1])
+except EOFError as e: print("eof", e)
+import logging, contextlib, time, functools, collections
+class LRU:
+    def __init__(self, n): self.n, self.d, self.stats = n, collections.OrderedDict(), collections.Counter()
+    def __call__(self, f):
+        @functools.wraps(f)
+        def w(*a, **k):
+            key = a + tuple(sorted(k.items()))
+            if key in self.d: self.stats["hit"] += 1; self.d.move_to_end(key); return self.d[key]
+            self.stats["miss"] += 1; v = self.d[key] = f(*a, **k)
+            if len(self.d) > self.n: self.stats["evict"] += 1; self.d.popitem(last=False)
+            return v
+        w.cache = self; return w
+@LRU(2)
+def slow(x, *, k=1): "doc"; return x * k
+print([slow(i) for i in (1, 2, 1, 3, 2)], slow(2, k=3), dict(slow.cache.stats), slow.__name__, slow.__doc__, list(slow.cache.d))
+class Timer(contextlib.ContextDecorator):
+    log = []
+    def __enter__(self): self.log.append("in"); return self
+    def __exit__(self, t, v, tb): self.log.append(t.__name__ if t else "out"); return t is ValueError
+@Timer()
+def bad(): raise ValueError
+print(bad(), Timer.log)
+with contextlib.suppress(KeyError, IndexError), Timer() as t: [][1]
+print(t.log, isinstance(t, Timer))
+@contextlib.contextmanager
+def cd(stack, d):
+    stack.append(d)
+    try: yield "/".join(stack)
+    finally: stack.pop()
+st = []
+with cd(st, "a") as p, cd(st, "b") as q: print(p, q, st)
+print(st)
+import argparse, sys, io, contextlib, shlex
+def build():
+    p = argparse.ArgumentParser(prog="tool", description="A tool")
+    p.add_argument("-v", "--verbose", action="count", default=0, help="more output")
+    p.add_argument("--version", action="version", version="%(prog)s 1.2")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="CMD")
+    a = sub.add_parser("add", help="add things"); a.add_argument("items", nargs="+", type=int); a.add_argument("--scale", type=float, default=1.0); a.set_defaults(func=lambda ns: sum(ns.items) * ns.scale)
+    b = sub.add_parser("ls", help="list"); g = b.add_mutually_exclusive_group(); g.add_argument("--long", action="store_true"); g.add_argument("--short", action="store_true"); b.add_argument("path", nargs="?", default="."); b.add_argument("--sort", choices=["name", "size"], default="name"); b.set_defaults(func=lambda ns: (ns.path, ns.long, ns.sort))
+    return p
+def main(line):
+    err = io.StringIO(); out = io.StringIO()
+    try:
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(out): ns = build().parse_args(shlex.split(line))
+        print(line, "->", ns.cmd, ns.verbose, ns.func(ns))
+    except SystemExit as e: print(line, "-> exit", e.code, (err.getvalue() or out.getvalue()).strip().splitlines()[-1])
+for l in ("add 1 2 3", "-vv add 1 --scale 2.5", "ls", "ls /tmp --long --sort size", "ls --long --short", "ls --sort x", "add x", "", "--version", "add", "nope"): main(l)
+print(build().format_help())
+

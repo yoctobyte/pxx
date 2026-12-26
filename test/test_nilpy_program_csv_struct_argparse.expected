@@ -1,0 +1,37 @@
+'id,name,score\r\n1,"Ann, B",9.5\r\n2,"Q ""x""",\r\n'
+['id', 'name', 'score'] [{'id': '1', 'name': 'Ann, B', 'score': '9.5'}, {'id': '2', 'name': 'Q "x"', 'score': ''}] 3
+[['a', 'b', 'c;d']] ['1', '2.5', 'x']
+7 b'\x01\x02\x00\x00\x01\x11ppayload' (1, 512, 70000) (1, 2, -1) 9
+b'PKT1\x03\x00\x00\x03abc' 11
+b'PKT1' 3 b'abc'
+eof want 3, have 2
+[1, 2, 1, 3, 2] 6 {'miss': 5, 'hit': 1, 'evict': 3} slow doc [(2,), (2, ('k', 3))]
+None ['in', 'ValueError']
+['in', 'ValueError', 'in', 'IndexError'] True
+a a/b ['a', 'b']
+[]
+add 1 2 3 -> add 0 6.0
+-vv add 1 --scale 2.5 -> add 2 2.5
+ls -> ls 0 ('.', False, 'name')
+ls /tmp --long --sort size -> ls 0 ('/tmp', True, 'size')
+ls --long --short -> exit 2 tool ls: error: argument --short: not allowed with argument --long
+ls --sort x -> exit 2 tool ls: error: argument --sort: invalid choice: 'x' (choose from name, size)
+add x -> exit 2 tool add: error: argument items: invalid int value: 'x'
+ -> exit 2 tool: error: the following arguments are required: CMD
+--version -> exit 0 tool 1.2
+add -> exit 2 tool add: error: the following arguments are required: items
+nope -> exit 2 tool: error: argument CMD: invalid choice: 'nope' (choose from add, ls)
+usage: tool [-h] [-v] [--version] CMD ...
+
+A tool
+
+positional arguments:
+  CMD
+    add          add things
+    ls           list
+
+options:
+  -h, --help     show this help message and exit
+  -v, --verbose  more output
+  --version      show program's version number and exit
+

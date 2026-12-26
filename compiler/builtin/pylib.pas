@@ -8747,6 +8747,20 @@ end;
   it (`C.go = go`); anything else is itself. }
 function PyBindSlotFn(obj: Pointer; const v: Variant): Variant; forward;
 
+{ The `name` of an AttributeError or a NameError: the word quoted in its message }
+function PyExcNameOf(const m: AnsiString): Variant;
+var k, e: Integer;
+begin
+  Result := pynone;
+  k := Pos('has no attribute ''', m);
+  if k > 0 then k := k + 18
+  else if Copy(m, 1, 6) = 'name ''' then k := 7
+  else Exit;
+  e := k;
+  while (e <= Length(m)) and (m[e] <> '''') do Inc(e);
+  if e <= Length(m) then Result := Copy(m, k, e - k);
+end;
+
 function pyclsattr_inst_get(obj: Pointer; const name: AnsiString): Variant;
 { A class ATTRIBUTE read through an INSTANCE, resolved on the receiver's RUNTIME
   class. The compile-time route resolves it on the class that declares the
@@ -9133,6 +9147,11 @@ begin
        (TObject(obj) is ExceptionBase) then
     begin
       Result := pynone;
+      Exit;
+    end;
+    if (name = 'name') and ((TObject(obj) is AttributeError) or (TObject(obj) is NameError)) then
+    begin
+      Result := PyExcNameOf(ExceptionBase(TObject(obj)).Message);
       Exit;
     end;
     if (name = '__suppress_context__') and (TObject(obj) is ExceptionBase) then
@@ -9843,6 +9862,11 @@ begin
        (TObject(obj) is ExceptionBase) then
     begin
       Result := pynone;
+      Exit;
+    end;
+    if (name = 'name') and ((TObject(obj) is AttributeError) or (TObject(obj) is NameError)) then
+    begin
+      Result := PyExcNameOf(ExceptionBase(TObject(obj)).Message);
       Exit;
     end;
     if (name = '__suppress_context__') and (TObject(obj) is ExceptionBase) then
