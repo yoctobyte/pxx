@@ -3942,7 +3942,7 @@ var
   { where THIS lex started writing. Not always 0: PyLexAppend leaves the stream
     in place and appends a `.py` module after it, so "no token emitted yet, hence
     a line start" has to be asked about this invocation, not about the stream. }
-  streamBase: Integer;
+  streamBase, savedTbLo: Integer;
   HasSpaceIndent: Boolean;
   HasTabIndent: Boolean;
   IndentWidth: Integer;
@@ -4727,7 +4727,10 @@ begin
   PyEmitToken(tkEOF, 0, SrcLine, '');
   PyNoteStreamsMove(streamBase);
   PySlashMarkers(streamBase);
+  savedTbLo := PyTbLo;         { a snippet of a pass comes past here, too }
+  PyTbLo := streamBase;
   PySubLower(streamBase);
+  PyTbLo := savedTbLo;
   PyMatchStatements(streamBase);
   PyNestedClassHoist(streamBase);
   PyClassRebind(streamBase);

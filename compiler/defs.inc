@@ -11244,6 +11244,9 @@ var
     and not the program again. MainProgramTokCount is its upper bound and is
     likewise re-pointed for the module. }
   PyScanLo: Integer;
+  PyTbLo : Integer = -1;   { the first token of the Python file whose token passes run }
+  PyTextUnit2: Integer;     { unit + 2 of the text a mix-in's body is replayed from, or 0 }
+  PyModBinds: AnsiString;   { `|unit.name=unit`: a name an import binds to a module }
   PyDocWanted: Boolean;   { a file read so far asks for a `__doc__` (PySubClassDocs) }
 
 const

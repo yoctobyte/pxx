@@ -45,6 +45,9 @@ function GetFileBaseName(const path: AnsiString): AnsiString; forward;
   PyDunderFileRel in pasparser_proc.inc, with the rest of the __file__ logic. }
 procedure PyEmitDunderFile; forward;
 procedure NormalizePath(var p: AnsiString); forward;
+function PySubmoduleUnit(u: Integer; const sub: AnsiString): Integer; forward;
+function PySourceExists(const path: AnsiString): Boolean; forward;
+function PyQualClassName(const name: AnsiString; u: Integer): AnsiString; forward;
 procedure ExpandIncludes(var src: AnsiString; const baseDir, selfPath: AnsiString); forward;
 function IRRangeChkStrIdx(baseNode, idx: Integer): Integer; forward;
 procedure ExpandPasMacros(var src: AnsiString); forward;

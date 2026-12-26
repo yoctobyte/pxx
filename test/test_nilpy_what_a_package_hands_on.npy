@@ -1,0 +1,17 @@
+# submodules, functions and generic classes through a package
+import handpk.ri.bb
+from handpk import ri
+from handpk.use import go, Host
+from handpk.cat import Cc
+from handpk.ri import Box
+print(go(), Cc.REGEX)
+h = Host()
+print(h.box.v, h.text, h.cats, h.ri.cc(), h.ri.qq())
+f = ri.aa.tok
+print(callable(f), f(), callable(handpk.ri.bb.tok), [ri.aa.tok, ri.bb.tok][1]())
+b = Box[int](4)
+C = Box[str]
+print(b.v, C("s").v)
+from handpk.use import opt
+print(opt(), opt(2))
+

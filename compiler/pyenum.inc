@@ -72,8 +72,16 @@ begin
 end;
 
 procedure PyTbInsert(at: Integer; const b: TPyTokBuf);
+var i: Integer;
 begin
-  if b.N > 0 then InsertTokens(at, b.T, b.N);
+  if b.N <= 0 then Exit;
+  InsertTokens(at, b.T, b.N);
+  { in front of the file's first token: still in this file }
+  if (at <> PyTbLo) or (at < 0) then Exit;
+  for i := 0 to PasSrcRangeCount - 1 do
+    if PasSrcRangeStart[i] = at + b.N then PasSrcRangeStart[i] := at;
+  for i := 0 to DbgRangeCount - 1 do
+    if DbgRangeStart[i] = at + b.N then DbgRangeStart[i] := at;
 end;
 
 { `$` becomes the class, a placeholder until PyEnumSnippet: the name of a nested

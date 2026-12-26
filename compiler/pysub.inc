@@ -2676,14 +2676,8 @@ end;
   start of the file too, and the new line would belong to the file before it: its
   names were unknown in the module they were meant for. }
 procedure PySubInsertTop(at, lo: Integer; const b: TPyTokBuf);
-var i: Integer;
 begin
-  PyTbInsert(at, b);
-  if at <> lo then Exit;
-  for i := 0 to PasSrcRangeCount - 1 do
-    if PasSrcRangeStart[i] = lo + b.N then PasSrcRangeStart[i] := lo;
-  for i := 0 to DbgRangeCount - 1 do
-    if DbgRangeStart[i] = lo + b.N then DbgRangeStart[i] := lo;
+  PyTbInsert(at, b);           { which moves the start of the file }
 end;
 
 { An imported module that raises to a power: `import _pxxpow` at its head, whose
@@ -4392,7 +4386,7 @@ end;
 { The first token of the line k is on }
 function PyNcLineOf(k: Integer): Integer;
 begin
-  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(k);
+  while (k > 0) and not (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]) do Dec(k);
   Result := k;
 end;
 
@@ -8393,6 +8387,182 @@ begin
   Dec(b.N);
 end;
 
+var
+  PyMvText: AnsiString;       { the source of the module that is looked at }
+  PyMvPas: Boolean;           { ...a Pascal unit of the library }
+  PyMvOwn: Boolean;           { ...a file of the program or of a package, no shim }
+
+function PySubFindModule(const path: AnsiString; level: Integer): Boolean; forward;
+{ `from .sub import a, nm` at the top of a source text: `sub`; '' when there is
+  none. all: every name such imports bind, `:a:nm:` }
+function PySubBroughtBy(const t, nm: AnsiString; var all: AnsiString): AnsiString;
+var p, e, q: Integer; w, sub: AnsiString; paren, asNow: Boolean;
+
+  procedure Name_;
+  begin
+    if w = 'as' then asNow := True
+    else if w <> '' then
+    begin
+      if (w = nm) and (Result = '') then Result := sub;
+      if asNow then
+      begin
+        { the name in front of `as` is not bound }
+        Delete(all, Length(all), 1);
+        while (all <> '') and (all[Length(all)] <> ':') do Delete(all, Length(all), 1);
+        asNow := False;
+      end;
+      all := all + w + ':';
+    end;
+    w := '';
+  end;
+
+begin
+  Result := '';
+  all := ':';
+  p := 1;
+  while p <= Length(t) do
+  begin
+    e := p;
+    while (e <= Length(t)) and (t[e] <> #10) do Inc(e);
+    if (t[p] = 'f') and (e - p > 12) and (Copy(t, p, 6) = 'from .') and (t[p + 6] in ['a'..'z', 'A'..'Z', '_']) then
+    begin
+      q := p + 6;
+      sub := '';
+      while t[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.'] do begin sub := sub + t[q]; Inc(q); end;
+      if Copy(t, q, 8) = ' import ' then
+      begin
+        q := q + 8;
+        paren := False;
+        asNow := False;
+        w := '';
+        while (q <= Length(t)) and (t[q] <> '#') and (paren or (t[q] <> #10)) do
+        begin
+          if t[q] in ['a'..'z', 'A'..'Z', '0'..'9', '_'] then w := w + t[q]
+          else
+          begin
+            Name_;
+            if t[q] = '(' then paren := True
+            else if t[q] = ')' then paren := False;
+          end;
+          Inc(q);
+          { a comment between the names }
+          if paren and (q <= Length(t)) and (t[q] = '#') then
+          begin
+            Name_;
+            while (q <= Length(t)) and (t[q] <> #10) do Inc(q);
+          end;
+        end;
+        Name_;
+        if q > e then e := q;
+      end;
+    end;
+    p := e + 1;
+  end;
+end;
+
+{ Is nm, of the module `path`, a class with type parameters and no
+  __class_getitem__? Through the from-imports of a package too. }
+function PySubGenericIn(const nm, path: AnsiString; level, depth: Integer): Boolean;
+var t, ln, sub: AnsiString; p, e, q: Integer;
+
+  function WordAt(at: Integer): AnsiString;
+  begin
+    Result := '';
+    while (at <= Length(ln)) and (ln[at] in ['a'..'z', 'A'..'Z', '0'..'9', '_', '.']) do
+    begin
+      Result := Result + ln[at];
+      Inc(at);
+    end;
+  end;
+
+begin
+  Result := False;
+  if (depth > 3) or not PySubFindModule(path, level) or PyMvPas then Exit;
+  t := PyMvText;
+  p := 1;
+  while p <= Length(t) do
+  begin
+    e := p;
+    while (e <= Length(t)) and (t[e] <> #10) do Inc(e);
+    if t[p] = 'c' then
+    begin
+      ln := Copy(t, p, e - p);
+      { not the `class Ruler` of a docstring }
+      if (Copy(ln, 1, 6) = 'class ') and (WordAt(7) = nm) and
+         (Pos(Copy(ln + ' ', 7 + Length(nm), 1), '([:') > 0) then
+      begin
+        q := 7 + Length(nm);
+        Result := (Copy(ln, q, 1) = '[') or (Pos('Generic[', ln) > 0) or (Pos('Protocol[', ln) > 0);
+        if Result then
+        begin
+          { its body, up to the next line that starts a statement }
+          while e < Length(t) do
+          begin
+            p := e + 1;
+            e := p;
+            while (e <= Length(t)) and (t[e] <> #10) do Inc(e);
+            if (e > p) and (t[p] in ['a'..'z', 'A'..'Z', '_', '@']) then Break;
+            if Pos('def __class_getitem__', Copy(t, p, e - p)) > 0 then Result := False;
+          end;
+        end;
+        Exit;
+      end;
+    end;
+    p := e + 1;
+  end;
+  sub := PySubBroughtBy(t, nm, ln);
+  if sub = '' then Exit;
+  if path <> '' then sub := path + '/' + sub;
+  Result := PySubGenericIn(nm, sub, level, depth + 1);
+end;
+
+{ `Ruler[Rule]()` and `R = Ruler[Rule]` of a class that `from .ruler import
+  Ruler` brings: the subscript goes. }
+procedure PySubImportedGenerics(lo: Integer);
+var i, k, z, level: Integer; nm, path, done: AnsiString;
+begin
+  done := ':';
+  for i := TokCount - 4 downto lo + 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLBrack) and (Tokens[i - 1].Kind <> tkDot) and
+       (PyLexTokText(i)[1] in ['A'..'Z']) then
+    begin
+      z := PySubClose(i + 1);
+      if (z < 0) or (z + 1 >= TokCount) then Continue;
+      if not ((Tokens[z + 1].Kind = tkLParen) or
+              ((Tokens[z + 1].Kind in [tkNewline, tkSemicolon]) and (Tokens[i - 1].Kind = tkAssign))) then Continue;
+      nm := PyLexTokText(i);
+      if Pos(':-' + nm + ':', done) > 0 then Continue;
+      if Pos(':+' + nm + ':', done) = 0 then
+      begin
+        { the import that brings it }
+        path := '';
+        level := -1;
+        for k := lo + 1 to TokCount - 2 do
+          if PyNcIs(k, nm) and ((Tokens[k - 1].Kind = tkUses) or (Tokens[k - 1].Kind = tkComma) or (Tokens[k - 1].Kind = tkLParen) or
+             (Tokens[k - 1].Kind = tkNewline)) and not PyNcIs(k + 1, 'as') and (level < 0) then
+          begin
+            z := PyNcLineOf(k);
+            if not PyNcIs(z, 'from') then Continue;
+            Inc(z);
+            level := 0;
+            while Tokens[z].Kind = tkDot do begin Inc(z); Inc(level); end;
+            while (Tokens[z].Kind in [tkIdent, tkDot]) and (z < k) do
+            begin
+              if Tokens[z].Kind = tkDot then path := path + '/' else path := path + PyLexTokText(z);
+              Inc(z);
+            end;
+          end;
+        if (level < 0) or (path = 'typing') or not PySubGenericIn(nm, path, level, 0) then
+        begin
+          done := done + '-' + nm + ':';
+          Continue;
+        end;
+        done := done + '+' + nm + ':';
+      end;
+      RemoveTokens(i + 1, PySubClose(i + 1) - i);
+    end;
+end;
+
 { `class Stack(Generic[T])`, `class Stack[T]`, `def f[T](x: T)`: the type
   parameters say nothing at run time. `Stack[int]` is Stack wherever it stands. }
 procedure PySubGenerics(lo: Integer);
@@ -11616,7 +11786,10 @@ begin
       k := e;
       while k < TokCount - 1 do
       begin
-        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then
+        { `Ruler[Handler]()` makes a Ruler, whatever the name is }
+        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
+           not (typ and (Tokens[k - 1].Kind = tkLBrack) and (Tokens[k + 1].Kind = tkRBrack) and
+                (Tokens[k + 2].Kind = tkLParen)) then
         begin
           PyTbInit(b);
           for j := r to e - 1 do PyTbTok(b, Tokens[j]);
@@ -12023,10 +12196,6 @@ end;
 
 { --- a module as a value ------------------------------------------------- }
 
-var
-  PyMvText: AnsiString;       { the source of the module that is looked at }
-  PyMvPas: Boolean;           { ...a Pascal unit of the library }
-
 { The module `path` (its dots as slashes) of `level` leading dots: its source to
   PyMvText. False: none found, or one that is built in. }
 function PySubFindModule(const path: AnsiString; level: Integer): Boolean;
@@ -12035,6 +12204,7 @@ begin
   Result := False;
   PyMvText := '';
   PyMvPas := False;
+  PyMvOwn := level > 0;
   if level = 0 then
   begin
     if path = 'sys' then
@@ -12056,7 +12226,11 @@ begin
   if level > 0 then PyTryPackageSource(PyRelativeDir(CurUnitDir, level), path, True, where, PyMvText)
   else
   begin
-    PyTryPackageSource(CurUnitDir, path, True, where, PyMvText);
+    { a module of a package asks for a top-level one }
+    if (CurUnitDir = SourceFileDir) or not PySourceExists(CurUnitDir + '__init__.py') then
+      PyTryPackageSource(CurUnitDir, path, True, where, PyMvText);
+    PyTryPackageSource(SourceFileDir, path, True, where, PyMvText);
+    PyMvOwn := True;
     for i := 0 to PasUnitDirCount - 1 do PyTryPackageSource(PasUnitDirs[i], path, True, where, PyMvText);
     if (PyMvText = '') and (Pos('/', path) = 0) then
     begin
@@ -12073,6 +12247,7 @@ begin
         end;
         PyMvPas := True;
       end;
+      PyMvOwn := False;
     end;
   end;
   Result := PyMvText <> '';
@@ -12234,7 +12409,7 @@ var
 
   { tokens a..z are the name in the import statement at imp }
   procedure One(imp, a, z: Integer);
-  var x, q, at: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
+  var x, q, at, mainEnd: Integer; names, vars, id, key, entries: AnsiString; many, alone, dict, old: Boolean;
   begin
     d := PySubDefOf(imp, lo);
     key := ':' + nm + '@:';
@@ -12273,7 +12448,11 @@ var
       names := '__init__';
       if q > 1 then names := Copy(sub, 1, q - 1);
       if PySubFindModule(names, level) then
-        if Pos(':' + Copy(sub, q + 1, Length(sub)) + ':', PySubModuleNames(vars)) > 0 then Exit;
+      begin
+        id := Copy(sub, q + 1, Length(sub));
+        { `from .normalize import normalize`: the function }
+        if (Pos(':' + id + ':', PySubModuleNames(vars)) > 0) or (PySubBroughtBy(PyMvText, id, vars) <> '') then Exit;
+      end;
     end;
     if not PySubFindModule(sub, level) then Exit;
     if many then key := '+' + key;
@@ -12296,7 +12475,13 @@ var
       vars := ':';
       PyMvPas := True;
     end
-    else names := PySubModuleNames(vars);
+    else
+    begin
+      names := PySubModuleNames(vars);
+      { what a package has from its modules }
+      if not PyMvPas and (PySubBroughtBy(PyMvText, '', key) = '') and (key <> ':') then
+        names := names + Copy(key, 2, Length(key));
+    end;
     computed := False;
     dict := False;
     for x := lo + 1 to TokCount - 3 do
@@ -12317,7 +12502,20 @@ var
       while names[x] <> ':' do Inc(x);
       w := Copy(names, q, x - q);
       q := x + 1;
-      ok := (computed and (not PyMvPas or (m = 'math')) and (w[1] <> '_'));
+      ok := (computed and (not PyMvPas or (m = 'math')) and (w[1] <> '_')) or
+            { a package's module that is handed on: who asks is in another file }
+            (PyMvOwn and (lo > 0) and (w[1] <> '_'));
+      { the main program's words first, which is lexed before its modules }
+      if not ok and (lo > 0) and not PyMvPas then
+      begin
+        if not PyPyRangeAt(0, x, mainEnd) then begin x := 0; mainEnd := 0; end;
+        while (x < mainEnd) and not ok do
+        begin
+          if (Tokens[x].SLen = Length(w)) and (Tokens[x].Kind = tkIdent) then
+            if (Tokens[x + 1].Kind <> tkAssign) and (PyLexTokText(x) = w) then ok := True;
+          Inc(x);
+        end;
+      end;
       for x := lo + 1 to TokCount - 2 do
         if Tokens[x].SLen = Length(w) then
           if ((Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind = tkDot) or (Tokens[x].Kind = tkString)) and
@@ -17572,6 +17770,11 @@ begin
       while (k - 2 >= lo) and (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
       if k > lo then
         if PySubAnnColon(k - 1, lo) then Continue;
+      { a parameter, `def f(a: t.Any = None)` }
+      if k > lo + 2 then
+        if (Tokens[k - 1].Kind = tkColon) and (Tokens[k - 2].Kind = tkIdent) and
+           (Tokens[k - 3].Kind in [tkLParen, tkComma, tkStar, tkPow, tkNewline]) and not PyNcIs(k - 2, 'else') and
+           not PyNcIs(k - 2, 'try') then Continue;
       nm := PyLexTokText(i + 2);
       if i > lo then
         if Tokens[i - 1].Kind = tkDot then
@@ -17812,6 +18015,7 @@ begin
   PySubClassDocs(lo);
   PySubStarAnns(lo);
   PySubGenerics(lo);
+  PySubImportedGenerics(lo);
   PySubClassItems(lo);
   PySubBareTuples(lo);
   PySubTupleKeys(lo);

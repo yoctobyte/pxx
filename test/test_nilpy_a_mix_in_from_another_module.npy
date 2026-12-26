@@ -1,0 +1,10 @@
+# its imports, and results of other types than the base's
+import mixfar
+class S0(mixfar.T): pass
+class S(mixfar.Mix, S0): pass
+s = S()
+print(s.a(), s.p(), s.w())
+print(s.d(), s.e(), s.g())
+def f(t: mixfar.T): print(t.d(), t.e(), t.g())
+f(s); f(mixfar.T()); f(S0())
+

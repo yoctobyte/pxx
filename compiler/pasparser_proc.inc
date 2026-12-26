@@ -6712,6 +6712,13 @@ begin
     relProbe := lo;
     if (pyRelLevel >= 1) and pyDottedIsPath then
       relProbe := PyDottedToRelPath(pyDotted);
+    { `import x` in a module of a PACKAGE is absolute: the file beside it is
+      `.x` and not `x` (packaging/_manylinux.py asks for a top-level module of
+      its own name). The program's directory answers instead. }
+    if (pyRelLevel = 0) and (CurUnitDir <> SourceFileDir) and (CurUnitDir <> '') and
+       (PySourceExists(CurUnitDir + '__init__.py') or PySourceExists(CurUnitDir + '__init__.npy')) then
+      PyTryPackageSource(SourceFileDir, relProbe, True, path, UnitContent)
+    else
     PyTryPackageSource(PyRelativeDir(CurUnitDir, pyRelLevel), relProbe, True,
                        path, UnitContent);
     { ...and the module's OWN spelling. `lo` is lowercased, and a Python module

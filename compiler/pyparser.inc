@@ -5000,10 +5000,12 @@ begin
   end
   else if not (((Tokens[k - 2].Kind in [tkIf, tkWhile, tkNot, tkAnd, tkOr]) or
                 ((Tokens[k - 2].Kind = tkIdent) and (GetTokenStr(k - 2) = 'elif'))) and
-               (Tokens[k].Kind in [tkColon, tkAnd, tkOr])) then Exit
+               ((Tokens[k].Kind in [tkColon, tkAnd, tkOr, tkElse]) or
+                ((Tokens[k - 2].Kind = tkNot) and (Tokens[k].Kind in [tkNewline, tkRParen, tkComma])))) then Exit
   else neg := True;
   if (FindSym(nm) >= 0) or (FindProc(nm) >= 0) or (FindUClass(nm) >= 0) then Exit;
-  if not PyNameIsImportedModule(nm, PyScanLo, MainProgramTokCount) then Exit;
+  { or by the file of the text: a mix-in's method is compiled with its heir }
+  if not PyNameIsImportedModule(nm, PyScanLo, MainProgramTokCount) and not PyImportsHere(nm) then Exit;
   TokPos := k;
   Next;
   CurASTNode := PyMakeBoolLit(neg);
@@ -8099,6 +8101,9 @@ begin
         Result := FindUClassInUnit(rsv, u);
       if (Result >= 0) and UClsIsRecord[Result] then Result := -1;
     end;
+    { one it has from another module }
+    if (Result < 0) and PyIsExactCtorName(nm) then Result := PyClassOfUnit(nm, u);
+    if (Result >= 0) and UClsIsRecord[Result] then Result := -1;
     { its own function of that name, then: no class of another module }
     if (Result < 0) and (FindProcInUnit(nm, u) >= 0) then Exit;
   end;
@@ -11606,7 +11611,6 @@ var
 
 function PyClassCreate: Integer; forward;
 function PyOwnScopeClassAlias(const name: AnsiString): Integer; forward;
-function PyClassOfUnit(const name: AnsiString; u: Integer): Integer; forward;
 { Defined far below, next to the method-call paths that were its first callers;
   PyClassCreate uses it too, and the FPC SEED needs the forward because it
   compiles this include top-down (bug-a-fpc-seed-drift-emitasmx64-forward — the
@@ -13022,14 +13026,14 @@ begin
   begin
     rsvCtor := PyMapReservedMember(name);
     if (rsvCtor <> name) and
-       (FindUClassInUnit(name, PyCtorQualUnit) < 0) and
+       (PyClassOfUnit(name, PyCtorQualUnit) < 0) and
        (FindUClassInUnit(rsvCtor, PyCtorQualUnit) >= 0) then
       name := rsvCtor;
   end;
   ci := -1;
   excArgsTup := -1;
   wasQual := PyCtorQualUnit >= 0;
-  if PyCtorQualUnit >= 0 then ci := FindUClassInUnit(name, PyCtorQualUnit);
+  if PyCtorQualUnit >= 0 then ci := PyClassOfUnit(name, PyCtorQualUnit);
   { A qualifier binds the ONE class name it precedes — never the constructions
     nested in that class's own ARGUMENTS. It was left set across the argument
     parse, so `codecs.CodecInfo(Codec().m)` resolved the inner `Codec` in
@@ -34060,6 +34064,23 @@ begin
     end;
 end;
 
+{ The name to look up for `name` of the module `u`: another module's class of the
+  same name would answer for it, so the right one gets a name of its own. }
+function PyQualClassName(const name: AnsiString; u: Integer): AnsiString;
+var ci, own: Integer;
+begin
+  Result := name;
+  ci := PyClassOfUnit(name, u);
+  if (ci < 0) or (not UnitIsPyModule(UClsUnitIdx[ci])) then Exit;
+  if FindUClass(name) = ci then Exit;
+  Result := '_pxxqc' + AIntToStr(ci);
+  if FindUClass(Result) = ci then Exit;
+  own := ParsingClassBodyCi;
+  ParsingClassBodyCi := -1;
+  RegisterUClassAlias(StoredName(Result), Length(Result), ci);
+  ParsingClassBodyCi := own;
+end;
+
 function PyNameOfALibModule(const lo: AnsiString): Boolean;
 { Does the library serve a Python module of this name? }
 var cdir, bdir, rtldir, lcldir, asmdir: AnsiString;
@@ -34088,14 +34109,15 @@ var aStrIdx, realStrIdx, u: Integer;
 begin
   aStrIdx := InternStr(LowerCase(aliasName));
   u := FindUnitOrAlias(realKey);
+  if u >= 0 then PyModBinds := PyModBinds + '|' + AIntToStr(CurrentUnitIdx) + '.' + aliasName + '=' + AIntToStr(u);
   if u >= 0 then realStrIdx := InternStr(LowerCase(Strs[u].Text))
   else realStrIdx := InternStr(LowerCase(realKey));
   if (UnitAliasCount < MAX_UNIT_ALIASES) and (aStrIdx <> realStrIdx) then
   begin
     UnitAliasName[UnitAliasCount] := aStrIdx;
     UnitAliasReal[UnitAliasCount] := realStrIdx;
-    { `json` for something else than the library's stays this module's word }
-    if PyNameOfALibModule(LowerCase(aliasName)) then UnitAliasFor[UnitAliasCount] := CurrentUnitIdx + 2;
+    { the name an import binds is this module's word, and no other's }
+    UnitAliasFor[UnitAliasCount] := CurrentUnitIdx + 2;
     Inc(UnitAliasCount);
   end;
 end;
@@ -34236,26 +34258,67 @@ end;
 
 { `from .json import f` and `from . import json` in the package pkg: a module of
   the library has the name, and one unit may have it. The package's goes by
-  `..pkg.json`, unit pkg_json. }
+  `..pkg.json`, unit pkg_json. So does one whose name another file has already:
+  a module beside the program, or `rx` in p/a and in p/b. }
 procedure PyRelQualify(var impName, impRoot: AnsiString; var impLevel: Integer);
-var dir: AnsiString; i: Integer;
+var dir, dotted, base, full: AnsiString; i, rounds: Integer;
+
+  { the unit that goes by `nm` is not the file `base` }
+  function Taken(const nm: AnsiString): Boolean;
+  var u, k: Integer; p: AnsiString;
+  begin
+    Result := False;
+    u := FindUnitOrAlias(nm);
+    if u < 0 then Exit;
+    for k := 0 to CompiledUnitCount - 1 do
+      if (CompiledUnits[k] = u) and (CompiledUnitFile[k] >= 0) then
+      begin
+        p := KeyStrs[CompiledUnitFile[k]];
+        NormalizePath(p);
+        Result := (p <> base + '.py') and (p <> base + '.npy') and
+                  (p <> base + '/__init__.py') and (p <> base + '/__init__.npy');
+        Exit;
+      end;
+  end;
+
+  function BesideTheProgram: Boolean;
+  var p: AnsiString;
+  begin
+    p := SourceFileDir + impName;
+    NormalizePath(p);
+    Result := (p <> base) and (PySourceExists(p + '.py') or PySourceExists(p + '.npy') or
+              PySourceExists(p + '/__init__.py') or PySourceExists(p + '/__init__.npy'));
+  end;
+
 begin
   if impLevel < 1 then Exit;
-  for i := 1 to Length(impName) do if impName[i] = '.' then Exit;
-  if not PyNameOfALibModule(LowerCase(impName)) then Exit;
+  dotted := impName;
+  if PyDottedMangled(PyDottedImport) = LowerCase(impName) then dotted := PyDottedImport;
   dir := PyRelativeDir(CurUnitDir, impLevel);
   if Length(dir) < 2 then Exit;
-  if not (PySourceExists(dir + impName + '.py') or PySourceExists(dir + impName + '.npy') or
-          PySourceExists(dir + impName + '/__init__.py') or PySourceExists(dir + impName + '/__init__.npy')) then Exit;
-  dir := Copy(dir, 1, Length(dir) - 1);
-  i := Length(dir);
-  while (i > 0) and (dir[i] <> '/') do Dec(i);
-  dir := Copy(dir, i + 1, Length(dir) - i);
-  if (dir = '.') or (dir = '..') or (dir = '') then Exit;
-  PyDottedImport := dir + '.' + impName;
-  impName := PyDottedMangled(PyDottedImport);
-  impRoot := dir;
-  Inc(impLevel);
+  base := dir + PyDottedToRelPath(dotted);
+  if not (PySourceExists(base + '.py') or PySourceExists(base + '.npy') or
+          PySourceExists(base + '/__init__.py') or PySourceExists(base + '/__init__.npy')) then Exit;
+  NormalizePath(base);
+  if not ((Pos('.', dotted) = 0) and (PyNameOfALibModule(LowerCase(impName)) or BesideTheProgram)) and
+     not Taken(LowerCase(impName)) then Exit;
+  full := dir;
+  NormalizePath(full);
+  if (Length(full) > 0) and (full[Length(full)] = '/') then full := Copy(full, 1, Length(full) - 1);
+  for rounds := 1 to 8 do
+  begin
+    i := Length(full);
+    while (i > 0) and (full[i] <> '/') do Dec(i);
+    dir := Copy(full, i + 1, Length(full) - i);
+    if (dir = '.') or (dir = '..') or (dir = '') then Exit;
+    dotted := dir + '.' + dotted;
+    PyDottedImport := dotted;
+    impName := PyDottedMangled(dotted);
+    impRoot := dir;
+    Inc(impLevel);
+    if (i < 2) or not Taken(LowerCase(impName)) then Exit;
+    full := Copy(full, 1, i - 1);
+  end;
 end;
 
 { `from . import NAME` has TWO readings in Python and this frontend knew one.
@@ -41337,7 +41400,9 @@ begin
   { `for x in range(...)` keeps the counted-loop lowering below; anything else
     is a container and goes through the desugar. }
   if not (PyIsIdent('range') and (TokPos < TokCount) and
-          (Tokens[TokPos].Kind = tkLParen)) then
+          (Tokens[TokPos].Kind = tkLParen) and
+          { `range(n)[::-1]` }
+          not (Tokens[PySubClose(TokPos) + 1].Kind in [tkLBrack, tkDot])) then
   begin
     { `for i, v in enumerate(xs):` — the first name is the INDEX the counted-loop
       desugar already keeps, so enumerate needs no iterator and no tuple; it is
@@ -55511,7 +55576,46 @@ function PyLateOverrideWidens(const cls, mname: AnsiString; late: Boolean; at, d
   bases, another file). `late` is True from the caller, for all of them.
   By name, so a class of the same name elsewhere can answer: that widens a
   result that need not be, and no more. }
-var c, k, bs, be, d, rec: Integer; lt: Boolean; r: TTypeKind; nm: AnsiString;
+var c, j: Integer; lt: Boolean; nm: AnsiString;
+
+  { a method mname in the class at ct whose result ret does not hold }
+  function BodyWidens(ct: Integer): Boolean;
+  var k, bs, be, d, rec: Integer; r: TTypeKind;
+  begin
+    Result := False;
+    if not PyTokClassBody(ct, TokCount, bs, be) then Exit;
+    d := 0;
+    for k := bs to be - 1 do
+      if Tokens[k].Kind = tkIndent then Inc(d)
+      else if Tokens[k].Kind = tkDedent then Dec(d)
+      else if (d <= 1) and (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and
+              (GetTokenStr(k + 1) = mname) then
+      begin
+        r := PyMethodRetType(k, rec);
+        if r = tyString then r := tyAnsiString;
+        if (r <> tyUnknown) and (r <> ret) and PyOverrideRetJoinsToVariant(r, ret) then
+        begin
+          Result := True;
+          Exit;
+        end;
+      end;
+  end;
+
+  { the same in a class of the name b, the other base of a class below cls }
+  function MixWidens(const b: AnsiString): Boolean;
+  var t: Integer;
+  begin
+    Result := False;
+    if b = cls then Exit;
+    t := 0;
+    while (t < TokCount - 3) and not Result do
+    begin
+      if (Tokens[t].Kind = tkClass) and (Tokens[t + 1].Kind = tkIdent) and
+         (Tokens[t + 2].Kind in [tkLParen, tkColon]) and (GetTokenStr(t + 1) = b) then Result := BodyWidens(t);
+      Inc(t);
+    end;
+  end;
+
 begin
   Result := False;
   if depth > 8 then Exit;
@@ -55521,23 +55625,24 @@ begin
     begin
       lt := late or PyLoMany[c] or (PyLexedRangeEnd(PyLoTok[c]) <> PyLexedRangeEnd(at));
       nm := GetTokenStr(PyLoTok[c] + 1);
-      if lt and PyTokClassBody(PyLoTok[c], TokCount, bs, be) then
+      if lt and BodyWidens(PyLoTok[c]) then
       begin
-        d := 0;
-        for k := bs to be - 1 do
-          if Tokens[k].Kind = tkIndent then Inc(d)
-          else if Tokens[k].Kind = tkDedent then Dec(d)
-          else if (d <= 1) and (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and
-                  (GetTokenStr(k + 1) = mname) then
-          begin
-            r := PyMethodRetType(k, rec);
-            if r = tyString then r := tyAnsiString;
-            if (r <> tyUnknown) and (r <> ret) and PyOverrideRetJoinsToVariant(r, ret) then
+        Result := True;
+        Exit;
+      end;
+      if PyLoMany[c] then
+      begin
+        j := PyLoTok[c] + 3;
+        while not (Tokens[j].Kind in [tkColon, tkNewline, tkEOF]) do
+        begin
+          if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkRParen]) then
+            if MixWidens(GetTokenStr(j)) then
             begin
               Result := True;
               Exit;
             end;
-          end;
+          Inc(j);
+        end;
       end;
       if (nm <> cls) and PyLateOverrideWidens(nm, mname, lt, at, depth + 1, ret) then
       begin
@@ -62908,7 +63013,7 @@ begin
   u := ConsumeUnitQualifier(nm);
   if u >= 0 then
   begin
-    Result := FindUClassInUnit(CurTok.SVal, u);
+    Result := PyClassOfUnit(CurTok.SVal, u);
     if Result = ci then Result := -1;
   end;
   TokPos := saved - 1;
@@ -63815,7 +63920,7 @@ begin
     begin
       { qualified: the named MODULE's class, so a same-named class being
         declared here cannot be the answer }
-      baseCi := FindUClassInUnit(CurTok.SVal, baseQUnit);
+      baseCi := PyClassOfUnit(CurTok.SVal, baseQUnit);
       { ...and the same name under the RESERVED-WORD spelling: `class
         Grid(array.array)`. A unit cannot declare a class called `array`, so a
         shim spells it `array_`, the trailing-underscore convention the
@@ -64384,11 +64489,13 @@ begin
     begin PyMixCi[k] := myMixCi[k]; PyMixBeforeParent[k] := myMixBP[k]; end;
     PyMixBuildSkip(ci, bodyStart, bodyEnd, mixK);
     PyMixReplay := True;
+    PyTextUnit2 := UClsUnitIdx[myMixCi[mixK]] + 2;
     TokPos := PyClsBodyS[myMixCi[mixK]];
     Next;                { CurTok := the base body's first token }
     Inc(mixK);
     PySkipNewlines;
   end;
+  PyTextUnit2 := 0;
   if myMixN > 0 then begin PyMixReplay := False; PyMixN := 0; TokPos := savedTokPos - 1; Next; end;
   if isDC then begin PyEmitDataclassCtor(ci); PyEmitDataclassEq(ci); PyEmitDataclassRepr(ci, False); PyEmitDataclassRepr(ci, True); PyEmitDataclassHash(ci); PyEmitDataclassOrder(ci, 0); PyEmitDataclassOrder(ci, 1); PyEmitDataclassOrder(ci, 2); PyEmitDataclassOrder(ci, 3); end;
     PyEmitGeneratorIterCursor(ci);   { a generator __iter__ makes the object iterable }
@@ -65233,6 +65340,54 @@ begin
      PySourceExists(dir + sub + '/__init__.py') or
      PySourceExists(dir + sub + '/__init__.npy') then
     Result := pkgName + '_' + sub;
+end;
+
+{ The compiled unit of the submodule `sub` of the package u, by its file, or -1.
+  What the package itself binds to the name wins. }
+function PySubmoduleUnit(u: Integer; const sub: AnsiString): Integer;
+var i, j: Integer; path, dir: AnsiString;
+begin
+  Result := -1;
+  if u < 0 then Exit;
+  if (PyClassOfUnit(sub, u) >= 0) or (FindSymInUnit(sub, u) >= 0) or (FindProcInUnit(sub, u) >= 0) then Exit;
+  { `from .cat import leaf as sub`, in it }
+  path := '|' + AIntToStr(u) + '.' + sub + '=';
+  i := Pos(path, PyModBinds);
+  if i > 0 then
+  begin
+    i := i + Length(path);
+    Result := 0;
+    while (i <= Length(PyModBinds)) and (PyModBinds[i] in ['0'..'9']) do
+    begin
+      Result := Result * 10 + Ord(PyModBinds[i]) - Ord('0');
+      Inc(i);
+    end;
+    Exit;
+  end;
+  dir := '';
+  for i := 0 to CompiledUnitCount - 1 do
+    if (dir = '') and (CompiledUnits[i] = u) and (CompiledUnitFile[i] >= 0) then
+    begin
+      path := KeyStrs[CompiledUnitFile[i]];
+      j := Length(path);
+      while (j > 0) and (path[j] <> '/') do Dec(j);
+      if (Copy(path, j + 1, 12) = '__init__.py') or (Copy(path, j + 1, 13) = '__init__.npy') then dir := Copy(path, 1, j) + sub;
+    end;
+  if dir = '' then Exit;
+  for i := 0 to CompiledUnitCount - 1 do
+    if CompiledUnitFile[i] >= 0 then
+    begin
+      path := KeyStrs[CompiledUnitFile[i]];
+      if Copy(path, 1, Length(dir)) = dir then
+      begin
+        path := Copy(path, Length(dir) + 1, Length(path));
+        if (path = '.py') or (path = '.npy') or (path = '/__init__.py') or (path = '/__init__.npy') then
+        begin
+          Result := CompiledUnits[i];
+          Exit;
+        end;
+      end;
+    end;
 end;
 
 { Does unit `u` serve `nm` at all -- as a class, class alias, routine, symbol,
@@ -66235,13 +66390,13 @@ begin
     PyClosureTextImports(src, path);
     Exit;
   end;
+  savedDir := CurUnitDir;
+  CurUnitDir := GetFilePath(path);         { the token passes look for modules, too }
   startPos := PyLexAppend(src, path);
   DbgMarkTokFile(startPos, DbgFileId(path));
   endPos := TokCount;
   if PxxDbgEnabled('n.closure') then
     WriteLn('PXXDBG n.closure lexed ', path, ' tokens ', startPos, '..', endPos);
-  savedDir := CurUnitDir;
-  CurUnitDir := GetFilePath(path);
   PyLexImportClosureRange(startPos, endPos);
   CurUnitDir := savedDir;
 end;
@@ -69649,7 +69804,7 @@ begin
   begin
     ci := -1;
     if (PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) then
-      ci := FindUClassInUnit(fieldName, PyQualNameUnit);
+      ci := PyClassOfUnit(fieldName, PyQualNameUnit);
     if (ci < 0) and PyIsClassTypeExact(fieldName) then ci := FindUClass(fieldName);
     if ci >= 0 then
     begin
@@ -70010,7 +70165,7 @@ begin
           `from other import Counter` registers an alias row that outranks it. }
         ci := -1;
         if (PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) then
-          ci := FindUClassInUnit(fieldName, PyQualNameUnit);
+          ci := PyClassOfUnit(fieldName, PyQualNameUnit);
         if ci < 0 then ci := FindUClass(fieldName);
         if PxxDbgEnabled('a.qual') then WriteLn('PXXDBG a.qual MEMBER field=', fieldName, ' flat=', ci);
         { …case-SENSITIVELY under NilPy. FindUClass is Pascal-style
@@ -70026,7 +70181,7 @@ begin
         if (ci >= 0) and (not PyIsClassTypeExact(fieldName)) and
            { `configparser.Error` beside os's `error`: asked in its own module }
            not ((PyQualNameTok = prevTok) and (PyQualNameUnit >= 0) and
-                (FindUClassInUnit(fieldName, PyQualNameUnit) = ci) and
+                (PyClassOfUnit(fieldName, PyQualNameUnit) = ci) and
                 PyIsExactCtorNameInUnit(fieldName, PyQualNameUnit)) then
           ci := -1;
         { A BUILTIN type name as a RECEIVER — `list.append(self, x)`,
@@ -75044,6 +75199,17 @@ begin
         end;
         { segments that led to no unit are attributes of what was found }
         if qvAt > 0 then qvMore := qvAt else qvMore := 0;
+        { `ri.strike.tokenize`: a submodule that ri has by an import }
+        while (qvUnit >= 0) and (TokPos + 3 + 2 * qvMore < TokCount) and
+              (Tokens[TokPos + 2 + 2 * qvMore].Kind = tkDot) and
+              (Tokens[TokPos + 3 + 2 * qvMore].Kind = tkIdent) do
+        begin
+          qvPi := PySubmoduleUnit(qvUnit, qvMemb);
+          if qvPi < 0 then Break;
+          qvUnit := qvPi;
+          Inc(qvMore);
+          qvMemb := GetTokenStr(TokPos + 1 + 2 * qvMore);
+        end;
         if (TokPos + 2 + 2 * qvMore < TokCount) and
            (Tokens[TokPos + 2 + 2 * qvMore].Kind = tkLParen) then qvUnit := -1;
         if qvUnit >= 0 then
@@ -77523,7 +77689,7 @@ begin
         if (rsvMapped <> name) and
            (FindSymInUnit(name, qUnit) < 0) and
            (FindProcInUnit(name, qUnit) < 0) and
-           (FindUClassInUnit(name, qUnit) < 0) and
+           (PyClassOfUnit(name, qUnit) < 0) and
            ((FindSymInUnit(rsvMapped, qUnit) >= 0) or
             (FindProcInUnit(rsvMapped, qUnit) >= 0) or
             (FindUClassInUnit(rsvMapped, qUnit) >= 0)) then
@@ -77540,7 +77706,7 @@ begin
         else if (rsvMapped = name) and (FindStrConstIn(name, qUnit) < 0) and
            (FindSymInUnit(name, qUnit) < 0) and
            (FindProcInUnit(name, qUnit) < 0) and
-           (FindUClassInUnit(name, qUnit) < 0) and
+           (PyClassOfUnit(name, qUnit) < 0) and
            ((FindStrConstIn(name + '_', qUnit) >= 0) or
             (FindSymInUnit(name + '_', qUnit) >= 0)) then
           name := name + '_';
@@ -80595,10 +80761,10 @@ begin
           as before. }
         ctorCi := -1;
         if nestCtorCi >= 0 then ctorCi := nestCtorCi;   { the nested hop above }
-        if (ctorCi < 0) and (qUnit >= 0) then ctorCi := FindUClassInUnit(name, qUnit);
+        if (ctorCi < 0) and (qUnit >= 0) then ctorCi := PyClassOfUnit(name, qUnit);
         if ctorCi < 0 then ctorCi := FindUClass(name);
         if PxxDbgEnabled('a.qual') then WriteLn('PXXDBG a.qual CTOR name=', name,
-          ' qunit=', qUnit, ' inunit=', FindUClassInUnit(name, qUnit),
+          ' qunit=', qUnit, ' inunit=', PyClassOfUnit(name, qUnit),
           ' flat=', FindUClass(name), ' -> ctorCi=', ctorCi);
         ctorArgN := 0;
         if CurTok.Kind = tkLParen then
@@ -80746,7 +80912,7 @@ begin
           FindUClass here is flat, so `sysutils.Exception.CreateFmt` picked
           whichever unit's `Exception` registered first. }
         ci := -1;
-        if qUnit >= 0 then ci := FindUClassInUnit(name, qUnit);
+        if qUnit >= 0 then ci := PyClassOfUnit(name, qUnit);
         if ci < 0 then ci := FindUClass(name);
         if PxxDbgEnabled('a.qual') then WriteLn('PXXDBG a.qual STATICM name=', name,
           ' mem=', GetTokenStr(TokPos+1), ' qunit=', qUnit, ' flat=', FindUClass(name),

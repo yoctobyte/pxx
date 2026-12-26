@@ -1153,3 +1153,12 @@ netaddr (`globals()[..]`, owner), itsdangerous (super() in a flattened base), bl
 argument type()), jinja2 (marshal), yaml (class X(type), owner), click (names of a
 circular import inside a def), tqdm (class in a def under a condition), inflect
 (typeguard), linkify_it (`from categories import Cf`).
+
+## Batch 105 (2026-12-26)
+
+Also the same output as CPython: markdown_it (with mdurl), linkify_it (with uc_micro).
+
+The silent wrong result found on the way, older than the pin: two packages that each
+have a module of the same name (`p/a/rx.py`, `p/b/rx.py`) shared the first one's
+unit, and `b.K` was `a.K` when both packages export a class K. linkify_it built its
+patterns from the wrong character classes that way.

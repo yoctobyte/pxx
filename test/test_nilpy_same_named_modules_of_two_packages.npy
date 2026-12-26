@@ -1,0 +1,23 @@
+# p.a and p.b each have a module rx and a class K
+from twinpk import a, b, c
+import twinpk.a.rx, twinpk.b.rx
+print(a.R, b.R, c.T, twinpk.a.rx.R, twinpk.b.rx.R)
+print(a.K.v, b.K.v, a.K(3).m(), b.K(4).m(), a.mk().m(), b.mk().m(), a.K.s("1"), b.K.s("2"))
+class Ca(a.K):
+    def z(self): return "z" + self.m()
+class Cb(b.K):
+    def z(self): return "z" + self.m()
+print(Ca().z(), Cb().z(), Ca.v, Cb.v)
+x = a.K(3); y = b.K(4)
+print(isinstance(x, a.K), isinstance(x, b.K), isinstance(y, a.K), isinstance(y, b.K), isinstance(Ca(), b.K))
+for f in (a.fail, b.fail):
+    try:
+        f()
+    except a.Err as e: print("a", e, e.code)
+    except b.Err as e: print("b", e, e.code)
+def g(k: a.K) -> str: return k.m()
+def h(k: b.K) -> str: return k.m()
+print(g(a.K(1)), h(b.K(2)), [c(9).m() for c in (a.K, b.K)])
+d = {a.K: 1, b.K: 2}
+print(d[a.K], d[b.K], type(x) is a.K, type(y) is a.K, a.K is b.K)
+

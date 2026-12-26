@@ -1,0 +1,1 @@
+def cc(): return "cc"

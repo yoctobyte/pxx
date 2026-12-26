@@ -576,6 +576,17 @@ begin
     Next;                 { consume identifier (CurTok -> '.') }
     Expect(tkDot, '.');   { consume '.'        (CurTok -> next ident) }
   end;
+  { `import pkg.sub as p`, `p.zero.Z`: sub has `from . import zero` }
+  if isNilPy then
+    while (CurTok.Kind = tkIdent) and (TokPos + 1 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
+          (Tokens[TokPos + 1].Kind = tkIdent) do
+    begin
+      u := PySubmoduleUnit(Result, CurTok.SVal);
+      if u < 0 then Break;
+      Result := u;
+      Next;
+      Next;
+    end;
   if CurTok.Kind = tkIdent then
   begin
     name := CurTok.SVal;
@@ -591,6 +602,11 @@ begin
     if isNilPy and (FindStrConst(name) < 0) and
        (FindStrConst(name + '_') >= 0) then
       name := name + '_';
+    if isNilPy then
+    begin
+      cand := PyQualClassName(name, Result);
+      if cand <> name then begin name := cand; CurTok.SVal := cand; end;
+    end;
   end
   else
     name := GetTokenStr(TokPos - 1) + '_';   { `tk.END` -> END_ }

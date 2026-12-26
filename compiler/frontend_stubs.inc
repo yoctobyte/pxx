@@ -967,6 +967,16 @@ begin
   Error('internal: PyOwnImportMissing reached in a build without the NilPy frontend');
 end;
 
+function PyQualClassName(const name: AnsiString; u: Integer): AnsiString;
+begin
+  Result := name;
+end;
+
+function PySubmoduleUnit(u: Integer; const sub: AnsiString): Integer;
+begin
+  Error('internal: PySubmoduleUnit reached in a build without the NilPy frontend');
+end;
+
 function PySourceExists(const path: AnsiString): Boolean;
 begin
   Error('internal: PySourceExists reached in a build without the NilPy frontend');

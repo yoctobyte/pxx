@@ -7447,11 +7447,13 @@ end;
 
 function UnitAliasRow(const lo: AnsiString): Integer;
 { The newest alias row `lo` that the module being parsed sees, its own first; -1 }
-var i, any: Integer;
+var i, any, here: Integer;
 begin
   any := -1;
+  here := CurrentUnitIdx + 2;
+  if PyTextUnit2 <> 0 then here := PyTextUnit2;
   for i := UnitAliasCount - 1 downto 0 do
-    if ((UnitAliasFor[i] = CurrentUnitIdx + 2) or ((UnitAliasFor[i] = 0) and (any < 0))) and
+    if ((UnitAliasFor[i] = here) or ((UnitAliasFor[i] = 0) and (any < 0))) and
        (Strs[UnitAliasName[i]].Text = lo) then
     begin
       if UnitAliasFor[i] <> 0 then begin Result := i; Exit; end;

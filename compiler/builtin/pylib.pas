@@ -4354,7 +4354,6 @@ function pylibpatch_get(const nm: Variant): Variant;
 
 implementation
 
-function PyIsOtherCodec(const enc: AnsiString): Boolean; forward;
 
 var PyValObjs: Boolean = False;    { the program has a class over str, int or float }
 
@@ -24192,11 +24191,6 @@ begin
 {$endif}
 end;
 
-{ not one of ours: codecs.py has punycode, idna and what codecs.register added }
-function PyIsOtherCodec(const enc: AnsiString): Boolean;
-begin
-  Result := (PyEncCode(enc) = PYENC_UNKNOWN) and not PyIsUtf8Sig(enc) and (PyEscCodec(enc) = 0);
-end;
 
 procedure PyEncRequire(const enc: AnsiString; code: Integer);
 begin

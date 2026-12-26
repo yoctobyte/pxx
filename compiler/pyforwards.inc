@@ -131,6 +131,7 @@ function PyHiddenName(const stem: AnsiString): AnsiString; forward; { hidden tem
 function PyMakeSubscriptRead(selfNode, idxArgs, ci, pri: Integer): Integer; forward; { the read half of `d[k] += v` (pyparser.inc) }
 function PyCloneArgChain(head: Integer): Integer; forward;
 function PyMakeStrIndex(baseNode, idxNode: Integer): Integer; forward; { Nil Python s[i] (pyparser.inc) }
+function PyClassOfUnit(const name: AnsiString; u: Integer): Integer; forward;
 function PyImportsHere(const nm: AnsiString): Boolean; forward; { does the file at the cursor say `import nm`? }
 function PyQualifyNested(const name: AnsiString): AnsiString; forward; { Nil Python nested-def name lookup (pyparser.inc) }
 function PyNestedDefOutranksSym(const name: AnsiString): Boolean; forward; { Nil Python: a nested def shadows a module global (pyparser.inc) }

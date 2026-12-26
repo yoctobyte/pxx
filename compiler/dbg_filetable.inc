@@ -254,10 +254,17 @@ var i: Integer;
 begin
   for i := 0 to PasSrcRangeCount - 1 do
     if PasSrcRangeStart[i] >= atPos then
+    begin
       PasSrcRangeStart[i] := PasSrcRangeStart[i] + delta;
+      { the file's own first tokens went: it starts where they stood }
+      if PasSrcRangeStart[i] < atPos then PasSrcRangeStart[i] := atPos;
+    end;
   for i := 0 to DbgRangeCount - 1 do
     if DbgRangeStart[i] >= atPos then
+    begin
       DbgRangeStart[i] := DbgRangeStart[i] + delta;
+      if DbgRangeStart[i] < atPos then DbgRangeStart[i] := atPos;
+    end;
   { ...and the C module table, which answers "whose `static` is this". It did
     not move: a declaration split near the end of an included `.c` pushed the
     file's last definition past its module's end, into the main source, where

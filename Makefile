@@ -6373,6 +6373,14 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_a_slice_of_a_range_in_a_loop.npy $(TESTTMP)/test_nilpy_b84_97_1_26
+	$(TESTTMP)/test_nilpy_b84_97_1_26 | diff -u test/test_nilpy_a_slice_of_a_range_in_a_loop.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_mix_in_from_another_module.npy $(TESTTMP)/test_nilpy_b84_96_1_26
+	$(TESTTMP)/test_nilpy_b84_96_1_26 | diff -u test/test_nilpy_a_mix_in_from_another_module.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_what_a_package_hands_on.npy $(TESTTMP)/test_nilpy_b84_95_1_26
+	$(TESTTMP)/test_nilpy_b84_95_1_26 | diff -u test/test_nilpy_what_a_package_hands_on.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_same_named_modules_of_two_packages.npy $(TESTTMP)/test_nilpy_b84_94_1_26
+	$(TESTTMP)/test_nilpy_b84_94_1_26 | diff -u test/test_nilpy_same_named_modules_of_two_packages.expected -
 	./$(COMPILER) test/test_nilpy_a_list_inside_the_subscript_of_a_target.npy $(TESTTMP)/test_nilpy_b84_93_1_26
 	$(TESTTMP)/test_nilpy_b84_93_1_26 | diff -u test/test_nilpy_a_list_inside_the_subscript_of_a_target.expected -
 	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_class_attribute_made_by_a_name_for_a_class.npy $(TESTTMP)/test_nilpy_b84_92_1_26
