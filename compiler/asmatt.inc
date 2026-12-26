@@ -1169,7 +1169,25 @@ begin
         `lea %c[off](%q[p]), %[t]` (xz-utils' range decoder). Only that
         shape is read; a bare constant standing alone would be an absolute
         address and is refused as the plain-number spelling is below. }
-      if (AttPeek = 'c') and (AttIsDigit(AttPeek2) or (AttPeek2 = '[')) then
+      { %a<n>: an operand printed as an ADDRESS. For "i"(&var) gcc writes
+        `var(%rip)` (Linux's !SMP per-CPU reads: `movq %a[var], %[val]`). }
+      if (AttPeek = 'a') and (AttIsDigit(AttPeek2) or (AttPeek2 = '[')) then
+      begin
+        Inc(AttPos);
+        if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
+        if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindGlob[n] < 0) then
+          Error('C: inline asm template applies %a to operand %' + AIntToStr(n)
+                + ', which is not the address of a variable ("i"(&var))');
+        AsmOpKind[slot] := AOP_GLOBAL;
+        AsmOpVal[slot] := Int64(Syms[AttBindGlob[n]].Offset) + AttBindImm[n];
+        AsmOpReg[slot] := -1;
+        AsmOpIndex[slot] := -1;
+        AsmOpScale[slot] := 1;
+        AsmOpSize[slot] := 0;
+        Exit;
+      end;
+      { %P<n> / %p<n> print a constant bare, as %c does }
+      if ((AttPeek = 'c') or (AttPeek = 'P') or (AttPeek = 'p')) and (AttIsDigit(AttPeek2) or (AttPeek2 = '[')) then
       begin
         Inc(AttPos);
         if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
@@ -2514,6 +2532,8 @@ end;
   every label displacement inside the span is written again from the final
   layout. The operand stays rip-relative, which an object linked into a PIE
   needs. bug-c-an-asm-label-past-a-rip-relative-global-lands-one-byte-late }
+procedure CBakeAddReloc(pos, kind, target: Integer; addend: Int64); forward;   { ir.inc }
+
 procedure AsmBlitBuffered(start, len: Integer);
 var i, q, k: Integer;
     found: Boolean;
@@ -2548,6 +2568,18 @@ begin
     end;
   end;
   at[len] := CodeLen;
+  { another section's `.long Nb - .` into this code (CAsmEncodeSectioned) }
+  for k := 0 to AsmSecPendCount - 1 do
+    if (AsmSecPendAbs[k] >= start) and (AsmSecPendAbs[k] <= start + len) and
+       (AsmSecPendData[k] >= 0) then
+    begin
+      if CurBodyProc < 0 then
+        Error('C: inline asm: a section entry names a label outside a function');
+      CBakeAddReloc(AsmSecPendData[k], CDR_PROC, CurBodyProc,
+                    at[AsmSecPendAbs[k] - start] - Procs[CurBodyProc].BodyAddr);
+      CDRPc32[CDRCount - 1] := True;
+      AsmSecPendData[k] := -1;
+    end;
   for k := 0 to AsmLblFixCount - 1 do
     if (AsmLblFixPos[k] >= start) and (AsmLblFixPos[k] < start + len) and
        (AsmLblFixEnd[k] >= start) and (AsmLblFixEnd[k] <= start + len) and

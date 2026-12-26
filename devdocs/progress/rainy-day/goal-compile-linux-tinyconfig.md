@@ -213,3 +213,32 @@ function read $0 silently. It is refused by name now
 kernel's `asm("leaq %c1(%%rip), %0" : "=r"(p) : "i"(p))` (asm.h) and the
 static_branch helpers need "i" of a symbol address and always_inline
 inlining, both OPEN.
+
+## 2026-12-26 (pxx2): the census
+
+`tools/nodisx/linux/census.py BUILD PXX OUT` replays every C compile of a
+finished gcc build (its `.*.o.cmd`) through pxx, -I/-D/-include kept, and
+writes OUT/summary.txt (count, first error grouped, per file). On seven:
+`seven -w -c 10 -- 'bash tools/nodisx/linux/.census-job.sh'` (writes
+`$SEVEN_CACHE/lx/census1`). 511 C files in lx/t64.
+
+- census 1 (master f1119579e3): 8 of 511. 387 stopped on asm.h's
+  rip_rel_ptr ("i" of a parameter in an always_inline helper nobody calls).
+- census 2 (2e06182a41: the refusal waits for DCE, PREL32 initcalls,
+  "i"(&var), typeof(T [N])): 37 of 511. Then: 150 cmpxchgb with a 32-bit
+  register (the other-size arms of `switch (sizeof(*p))`), 127 `.byte
+  773b-771b` (ALTERNATIVE: sections inside a function's asm), 85 `%a[var]`
+  (the !SMP per-CPU read), 9 __pxx_assert_fail in host tools, 3
+  .static_call.text, 3 clear_page_orig as a constant, 2 IR_UNSUPPORTED.
+- then: constant switches drop their dead arms while parsing
+  (c_switch_constant_drops_dead_arms); `%a`/`%P`, `"i"(&(var))`
+  (c_asm_immediate_address_of_global); inline asm writing other sections:
+  ALTERNATIVE's .altinstructions/.altinstr_replacement with .skip padding
+  and label differences, _ASM_EXTABLE's `.long (1b) - .`
+  (c_asm_alternative_sections, CAsmEncodeSectioned).
+
+Known limits of CAsmEncodeSectioned: a replacement that names a symbol
+(`call %c[new]`, alternative_call) is refused; `.org` and string
+addresses (__bug_table's `%c0` of __FILE__) are refused; an entry whose
+asm is never emitted (the statement dropped as unreachable) keeps a zero
+PC32 slot -- the kernel would read it as pointing at the table itself.

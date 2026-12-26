@@ -4420,6 +4420,17 @@ var
     every kernel file includes asm.h's rip_rel_ptr and most never call it.
     Raised after DCE for a body that survives (or always, without DCE). }
   CProcDeferredErr : array of AnsiString;
+  { Parsing an arm of a constant switch that no case reaches (ParseCSwitchAST):
+    its statements are dropped, and its asm is not encoded. }
+  CParseDeadArm : Boolean;
+  { An inline asm's `.long Nb - .` in another section (CAsmEncodeSectioned)
+    naming a label in the asm's own code: the AsmBytes offset of the label
+    and the Data[] offset of the slot. AsmBlitBuffered records the PC32 once
+    the code offset is known, against the routine being emitted
+    (CurBodyProc). }
+  AsmSecPendAbs, AsmSecPendData : array of Integer;
+  AsmSecPendCount : Integer;
+  CurBodyProc : Integer;
   CDRCount    : Integer;
   { __attribute__((aligned(N))) on a C global: AllocVar/AllocArray align the
     slot to at least AllocMinAlign while it is non-zero, and ReqBssAlign /

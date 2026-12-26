@@ -21408,6 +21408,19 @@ test-core: $(COMPILER)
 	  echo 'c_asm_immediate_not_constant_fail: FAIL - compiled; an "i" operand that is a parameter must be refused'; exit 1; fi; \
 	  grep -q 'must be an integer constant expression' $(TESTTMP)/c_aincf.log \
 	  || { echo 'c_asm_immediate_not_constant_fail: FAIL - refused, but not by name'; exit 1; }
+	@./$(COMPILER) -O2 --emit-obj test/c_asm_alternative_sections.c $(TESTTMP)/c_aas.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_aas $(TESTTMP)/c_aas.o && \
+	  ./$(COMPILER) -O2 -ffreestanding --function-sections --emit-obj test/c_asm_alternative_sections.c $(TESTTMP)/c_aas_ff.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_aas_ff $(TESTTMP)/c_aas_ff.o && \
+	  gcc -O2 -w -o $(TESTTMP)/c_aas_gcc test/c_asm_alternative_sections.c && \
+	  tools/expect_same.sh c_asm_alternative_sections "$$($(TESTTMP)/c_aas | sort)" "$$($(TESTTMP)/c_aas_gcc | sort)" && \
+	  tools/expect_same.sh c_asm_alternative_sections_ff "$$($(TESTTMP)/c_aas_ff | sort)" "$$($(TESTTMP)/c_aas_gcc | sort)"
+	@./$(COMPILER) -O2 --emit-obj test/c_switch_constant_drops_dead_arms.c $(TESTTMP)/c_scdda.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_scdda $(TESTTMP)/c_scdda.o && \
+	  ./$(COMPILER) test/c_switch_constant_drops_dead_arms.c $(TESTTMP)/c_scdda0 > /dev/null && \
+	  gcc -O0 -w -o $(TESTTMP)/c_scdda_gcc test/c_switch_constant_drops_dead_arms.c && \
+	  tools/expect_same.sh c_switch_constant_drops_dead_arms "$$($(TESTTMP)/c_scdda)" "$$($(TESTTMP)/c_scdda_gcc)" && \
+	  tools/expect_same.sh c_switch_constant_drops_dead_arms_O0 "$$($(TESTTMP)/c_scdda0)" "$$($(TESTTMP)/c_scdda_gcc)"
 	@./$(COMPILER) test/c_typeof_array_type_name.c $(TESTTMP)/c_tatn > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_tatn_gcc test/c_typeof_array_type_name.c && \
 	  tools/expect_same.sh c_typeof_array_type_name "$$($(TESTTMP)/c_tatn)" "$$($(TESTTMP)/c_tatn_gcc)"

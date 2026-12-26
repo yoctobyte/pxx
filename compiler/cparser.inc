@@ -14568,6 +14568,695 @@ begin
             (c = 'p') or (c = 's') or (c = 'z');
 end;
 
+{ ---- inline asm that writes other sections ---------------------------------
+
+  Linux's ALTERNATIVE (arch/x86/include/asm/alternative.h) and its exception
+  tables push entries into other sections from inside a function's asm:
+
+    771: <old>  772:  .skip -(((775f-774f)-(772b-771b)) > 0) * (...),0x90  773:
+    .pushsection .altinstructions,"a"
+      .long 771b - . ; .long 774f - . ; .4byte FT ; .byte 773b-771b ; .byte 775f-774f
+    .popsection
+    .pushsection .altinstr_replacement, "ax"
+      774: <new> 775:
+    .popsection
+
+  CAsmEncodeSectioned splits the template by section. A code region ("x" in
+  its flags) is encoded on its own to learn its bytes and labels, then taken
+  back out of AsmBytes. The main code is encoded until its `.skip` padding is
+  stable (the padding depends on label offsets, which depend on the padding),
+  and then for real. Each other region becomes one global in its section
+  (as CFsaEmitData's do), its numbers from label differences; `.long Nb - .`
+  is an R_X86_64_PC32 -- to the replacement global, or, for a label in the
+  main code, recorded in AsmSecPend* for AsmBlitBuffered, which knows where
+  the code landed. Numeric labels resolve by text order across all sections,
+  as gas's do. x86-64 only; anything else in a region is refused by name.
+  goal-compile-linux-tinyconfig }
+
+const CASM_SEC_MAX = 64;
+
+function CFsaTrim(const s: AnsiString): AnsiString; forward;
+function CFsaCommentPos(const s: AnsiString): Integer; forward;
+
+var
+  CAsmSecErr : AnsiString;   { CAsmSecEval's complaint }
+
+{ gas expression over numbers: | ^ & (== != < > <= >=, true = -1) << >>
+  + - * / % unary - ~ !, parentheses. }
+function CAsmSecEval(const s: AnsiString; var v: Int64): Boolean;
+var p: Integer;
+
+  procedure Sk;
+  begin
+    while (p <= Length(s)) and (s[p] in [' ', #9]) do Inc(p);
+  end;
+
+  function Prim: Int64; forward;
+
+  function Un: Int64;
+  begin
+    Sk;
+    if (p <= Length(s)) and (s[p] = '-') then begin Inc(p); Result := -Un(); end
+    else if (p <= Length(s)) and (s[p] = '~') then begin Inc(p); Result := not Un(); end
+    else if (p <= Length(s)) and (s[p] = '!') then
+    begin
+      Inc(p);
+      if Un() = 0 then Result := 1 else Result := 0;
+    end
+    else if (p <= Length(s)) and (s[p] = '+') then begin Inc(p); Result := Un(); end
+    else Result := Prim;
+  end;
+
+  function Mul: Int64;
+  var r, b: Int64;
+  begin
+    r := Un;
+    Sk;
+    while (p <= Length(s)) and (s[p] in ['*', '/', '%']) do
+    begin
+      Inc(p);
+      if s[p - 1] = '*' then r := r * Un
+      else
+      begin
+        b := Un;
+        if b = 0 then begin CAsmSecErr := 'division by zero'; b := 1; end;
+        if s[p - 1] = '/' then r := r div b else r := r mod b;
+      end;
+      Sk;
+    end;
+    Result := r;
+  end;
+
+  function Add: Int64;
+  var r: Int64;
+  begin
+    r := Mul;
+    Sk;
+    while (p <= Length(s)) and (s[p] in ['+', '-']) do
+    begin
+      Inc(p);
+      if s[p - 1] = '+' then r := r + Mul else r := r - Mul;
+      Sk;
+    end;
+    Result := r;
+  end;
+
+  function Shf: Int64;
+  var r: Int64;
+  begin
+    r := Add;
+    Sk;
+    while (p < Length(s)) and (((s[p] = '<') and (s[p + 1] = '<')) or ((s[p] = '>') and (s[p + 1] = '>'))) do
+    begin
+      Inc(p, 2);
+      if s[p - 1] = '<' then r := r shl Add else r := r shr Add;
+      Sk;
+    end;
+    Result := r;
+  end;
+
+  function Cmp: Int64;
+  var r, b: Int64; op: AnsiString; t: Boolean;
+  begin
+    r := Shf;
+    Sk;
+    while (p <= Length(s)) and (s[p] in ['<', '>', '=', '!']) and
+          not ((p < Length(s)) and (s[p] = s[p + 1]) and (s[p] in ['<', '>'])) do
+    begin
+      op := s[p];
+      Inc(p);
+      if (p <= Length(s)) and (s[p] = '=') then begin op := op + '='; Inc(p); end;
+      if (op = '=') or (op = '!') then begin CAsmSecErr := 'bad operator ' + op; Result := 0; Exit; end;
+      b := Shf;
+      if op = '<' then t := r < b
+      else if op = '>' then t := r > b
+      else if op = '<=' then t := r <= b
+      else if op = '>=' then t := r >= b
+      else if op = '==' then t := r = b
+      else t := r <> b;
+      if t then r := -1 else r := 0;
+      Sk;
+    end;
+    Result := r;
+  end;
+
+  function BAnd: Int64;
+  var r: Int64;
+  begin
+    r := Cmp; Sk;
+    while (p <= Length(s)) and (s[p] = '&') and not ((p < Length(s)) and (s[p + 1] = '&')) do
+    begin Inc(p); r := r and Cmp; Sk; end;
+    Result := r;
+  end;
+
+  function BXor: Int64;
+  var r: Int64;
+  begin
+    r := BAnd; Sk;
+    while (p <= Length(s)) and (s[p] = '^') do begin Inc(p); r := r xor BAnd; Sk; end;
+    Result := r;
+  end;
+
+  function BOr: Int64;
+  var r: Int64;
+  begin
+    r := BXor; Sk;
+    while (p <= Length(s)) and (s[p] = '|') and not ((p < Length(s)) and (s[p + 1] = '|')) do
+    begin Inc(p); r := r or BXor; Sk; end;
+    Result := r;
+  end;
+
+  function Prim: Int64;
+  var q, code: Integer; r: Int64; t: AnsiString;
+  begin
+    Result := 0;
+    Sk;
+    if p > Length(s) then begin CAsmSecErr := 'missing operand'; Exit; end;
+    if s[p] = '(' then
+    begin
+      Inc(p);
+      Result := BOr;
+      Sk;
+      if (p > Length(s)) or (s[p] <> ')') then begin CAsmSecErr := 'missing )'; Exit; end;
+      Inc(p);
+      Exit;
+    end;
+    if not (s[p] in ['0'..'9']) then
+    begin
+      CAsmSecErr := 'not a number: ' + Copy(s, p, 24);
+      p := Length(s) + 1;
+      Exit;
+    end;
+    q := p;
+    while (p <= Length(s)) and (s[p] in ['0'..'9', 'a'..'f', 'A'..'F', 'x', 'X']) do Inc(p);
+    t := Copy(s, q, p - q);
+    if (Length(t) > 2) and (t[1] = '0') and (t[2] in ['x', 'X']) then t := '$' + Copy(t, 3, Length(t));
+    Val(t, r, code);
+    if code <> 0 then CAsmSecErr := 'not a number: ' + Copy(s, q, p - q);
+    Result := r;
+  end;
+
+begin
+  CAsmSecErr := '';
+  p := 1;
+  v := BOr;
+  Sk;
+  if (CAsmSecErr = '') and (p <= Length(s)) then CAsmSecErr := 'trailing text: ' + Copy(s, p, 24);
+  Result := CAsmSecErr = '';
+end;
+
+function CAsmHasSections(const tpl: AnsiString): Boolean;
+begin
+  Result := (Pos('.pushsection', tpl) > 0) or (Pos('.section', tpl) > 0);
+end;
+
+{ Replace each numeric label reference `Nb` / `Nf` in s, read at line ln,
+  with the label's offset (labels: num/line/sec/off, n of them). Every
+  reference must name a label of section sec, or of any section when sec <
+  0 (then outSec says which, and only one reference is allowed). }
+function CAsmSecSubstLabels(const s: AnsiString; ln, sec: Integer;
+                            const lNum, lLine, lSec, lOff: array of Integer; n: Integer;
+                            var outSec, refs: Integer): AnsiString;
+var i, j, k, num, best, code: Integer; dir: Char; prevOk: Boolean;
+begin
+  Result := '';
+  refs := 0;
+  outSec := -1;
+  i := 1;
+  while i <= Length(s) do
+  begin
+    prevOk := (i = 1) or not (s[i - 1] in ['0'..'9', 'a'..'z', 'A'..'Z', '_', '.', '$']);
+    if prevOk and (s[i] in ['0'..'9']) then
+    begin
+      j := i;
+      while (j <= Length(s)) and (s[j] in ['0'..'9']) do Inc(j);
+      if (j <= Length(s)) and (s[j] in ['b', 'f']) and
+         ((j = Length(s)) or not (s[j + 1] in ['0'..'9', 'a'..'z', 'A'..'Z', '_'])) then
+      begin
+        Val(Copy(s, i, j - i), num, code);
+        dir := s[j];
+        best := -1;
+        for k := 0 to n - 1 do
+          if lNum[k] = num then
+          begin
+            if (dir = 'b') and (lLine[k] <= ln) then best := k;
+            if (dir = 'f') and (lLine[k] > ln) and (best < 0) then best := k;
+          end;
+        if best < 0 then
+          Error('C: inline asm: the label ' + Copy(s, i, j - i + 1) + ' is not defined');
+        if (sec >= 0) and (lSec[best] <> sec) then
+          Error('C: inline asm: ' + Copy(s, i, j - i + 1) + ' is in another section than this expression');
+        outSec := lSec[best];
+        Inc(refs);
+        Result := Result + AIntToStr(lOff[best]);
+        i := j + 1;
+        Continue;
+      end;
+      Result := Result + Copy(s, i, j - i);
+      i := j;
+      Continue;
+    end;
+    Result := Result + s[i];
+    Inc(i);
+  end;
+end;
+
+{ `%cN`, `%PN`, `%N`, `%c[name]`: an "i" constant operand, as its number (a
+  region's directives are read here, not by the template reader) }
+function CAsmSecSubstOperands(const s: AnsiString): AnsiString;
+var i, j, n, code: Integer; nm: AnsiString;
+begin
+  Result := '';
+  i := 1;
+  while i <= Length(s) do
+  begin
+    if (s[i] = '%') and (i < Length(s)) then
+    begin
+      j := i + 1;
+      if s[j] in ['c', 'P', 'p'] then Inc(j);
+      n := -1;
+      if (j <= Length(s)) and (s[j] = '[') then
+      begin
+        Inc(j);
+        nm := '';
+        while (j <= Length(s)) and (s[j] <> ']') do begin nm := nm + s[j]; Inc(j); end;
+        for code := 0 to AttBindCount - 1 do
+          if AttBindName[code] = nm then n := code;
+        Inc(j);
+      end
+      else if (j <= Length(s)) and (s[j] in ['0'..'9']) then
+      begin
+        n := 0;
+        while (j <= Length(s)) and (s[j] in ['0'..'9']) do begin n := n * 10 + Ord(s[j]) - 48; Inc(j); end;
+      end;
+      if n >= 0 then
+      begin
+        if (n >= AttBindCount) or (AttBindKind[n] <> ATTBIND_IMM) or (AttBindGlob[n] >= 0) then
+          Error('C: inline asm: a section entry uses operand ' + Copy(s, i, j - i)
+                + ', which is not an integer constant ("i") operand');
+        Result := Result + '(' + AIntToStr(AttBindImm[n]) + ')';
+        i := j;
+        Continue;
+      end;
+    end;
+    Result := Result + s[i];
+    Inc(i);
+  end;
+end;
+
+{ The template's lines, split at newlines and at `;` outside quotes, with
+  `#` comments removed and trimmed. }
+procedure CAsmSecSplit(const tpl: AnsiString; var lines: array of AnsiString; var n: Integer);
+var i, p, k: Integer; inQ: Boolean; line: AnsiString;
+begin
+  n := 0; p := 1; inQ := False;
+  for i := 1 to Length(tpl) + 1 do
+  begin
+    if (i <= Length(tpl)) and (tpl[i] = '"') and ((i = 1) or (tpl[i - 1] <> '\')) then inQ := not inQ;
+    if (i > Length(tpl)) or (((tpl[i] = #10) or (tpl[i] = ';')) and not inQ) then
+    begin
+      line := Copy(tpl, p, i - p);
+      p := i + 1;
+      k := CFsaCommentPos(line);
+      if k > 0 then line := Copy(line, 1, k - 1);
+      line := CFsaTrim(line);
+      if line = '' then Continue;
+      if n > High(lines) then Error('C: inline asm template has too many lines for its sections');
+      lines[n] := line;
+      Inc(n);
+    end;
+  end;
+end;
+
+function CAsmSecWord(const line: AnsiString; var rest: AnsiString): AnsiString;
+var k: Integer;
+begin
+  k := 1;
+  while (k <= Length(line)) and not (line[k] in [' ', #9]) do Inc(k);
+  Result := Copy(line, 1, k - 1);
+  rest := CFsaTrim(Copy(line, k, Length(line)));
+end;
+
+{ the label a line defines, `771:` (possibly followed by more), else -1 }
+function CAsmSecLabelOf(const line: AnsiString): Integer;
+var k, code: Integer;
+begin
+  Result := -1;
+  k := 1;
+  while (k <= Length(line)) and (line[k] in ['0'..'9']) do Inc(k);
+  if (k > 1) and (k <= Length(line)) and (line[k] = ':') then Val(Copy(line, 1, k - 1), Result, code);
+end;
+
+{ Encode tpl, which writes other sections, into the current block. True if
+  it did; False if tpl has no section directive (the caller encodes it). }
+function CAsmEncodeSectioned(const tpl: AnsiString; isExt: Boolean): Boolean;
+var lines: array of AnsiString;
+    lineSec: array of Integer;            { 0 = the function's code }
+    secName, secFlags: array of AnsiString;
+    secCode: array of Boolean;
+    secSym, secLen: array of Integer;
+    secBytes: array of array of Byte;
+    lNum, lLine, lSec, lOff: array of Integer;
+    nl, nsec, nlab, i, j, k, cur, stackN, st, ln, pass, sv0, sv1, sv2, sv3, mainLab, rs, refs, osec, n, p: Integer;
+    stack: array[0..15] of Integer;
+    skipV, skipNew: array of Int64;
+    w, rest, nm, fl, mainTxt, t, e, rtxt: AnsiString;
+    v, fillV: Int64;
+    changed, wasStatic: Boolean;
+    dataPos: array of Integer;
+
+  function FindSec(const name: AnsiString): Integer;
+  var q: Integer;
+  begin
+    for q := 0 to nsec - 1 do
+      if secName[q] = name then begin Result := q; Exit; end;
+    Result := -1;
+  end;
+
+  procedure AddLabel(num, line, sec, off: Integer);
+  begin
+    if nlab >= Length(lNum) then
+    begin
+      SetLength(lNum, nlab * 2 + 16); SetLength(lLine, nlab * 2 + 16);
+      SetLength(lSec, nlab * 2 + 16); SetLength(lOff, nlab * 2 + 16);
+    end;
+    lNum[nlab] := num; lLine[nlab] := line; lSec[nlab] := sec; lOff[nlab] := off;
+    Inc(nlab);
+  end;
+
+  { text of the lines of section sc, with `.skip` (main only) as its padding }
+  function SecText(sc: Integer): AnsiString;
+  var q, r, sk: Integer;
+  begin
+    Result := '';
+    sk := 0;
+    for q := 0 to nl - 1 do
+      if lineSec[q] = sc then
+      begin
+        if CAsmSecWord(lines[q], rest) = '.skip' then
+        begin
+          if sc <> 0 then Error('C: inline asm: .skip is only read in the code itself');
+          for r := 1 to skipV[sk] do Result := Result + '.byte ' + AIntToStr(fillV) + #10;
+          Inc(sk);
+        end
+        else
+          Result := Result + lines[q] + #10;
+      end;
+  end;
+
+  procedure SaveCounts;
+  begin
+    sv0 := AsmBytesCount; sv1 := AsmGlobFixCount; sv2 := AsmLblFixCount; sv3 := AsmObjCallCount;
+  end;
+
+  procedure RestoreCounts;
+  begin
+    AsmBytesCount := sv0; AsmGlobFixCount := sv1; AsmLblFixCount := sv2; AsmObjCallCount := sv3;
+  end;
+
+  { the numeric labels the last encoding defined, matched in order to the
+    label lines of section sc; offsets from base }
+  procedure TakeLabels(sc, base: Integer);
+  var q, a: Integer;
+  begin
+    a := 0;
+    for q := 0 to nl - 1 do
+      if (lineSec[q] = sc) and (CAsmSecLabelOf(lines[q]) >= 0) then
+      begin
+        if (a >= AttLblCount) or (AttLblNum[a] <> CAsmSecLabelOf(lines[q])) then
+          Error('C: inline asm: the labels of a sectioned template do not line up');
+        AddLabel(AttLblNum[a], q, sc, AttLblPos[a] - base);
+        Inc(a);
+      end;
+  end;
+
+  procedure DropLabelsOf(sc: Integer);
+  var q, m: Integer;
+  begin
+    m := 0;
+    for q := 0 to nlab - 1 do
+      if lSec[q] <> sc then
+      begin
+        lNum[m] := lNum[q]; lLine[m] := lLine[q]; lSec[m] := lSec[q]; lOff[m] := lOff[q];
+        Inc(m);
+      end;
+    nlab := m;
+  end;
+
+  procedure PutB(sc: Integer; b: Int64; size: Integer);
+  var q: Integer;
+  begin
+    for q := 0 to size - 1 do
+    begin
+      if secLen[sc] >= Length(secBytes[sc]) then SetLength(secBytes[sc], secLen[sc] * 2 + 64);
+      secBytes[sc][secLen[sc]] := Byte((b shr (8 * q)) and $FF);
+      Inc(secLen[sc]);
+    end;
+  end;
+
+begin
+  Result := False;
+  if (TargetArch <> TARGET_X86_64) or AttSinkText or not CAsmHasSections(tpl) then Exit;
+  Result := True;
+  SetLength(lines, 1024);
+  CAsmSecSplit(tpl, lines, nl);
+  SetLength(lineSec, nl);
+  nsec := 1;
+  SetLength(secName, CASM_SEC_MAX); SetLength(secFlags, CASM_SEC_MAX);
+  SetLength(secCode, CASM_SEC_MAX); SetLength(secSym, CASM_SEC_MAX);
+  SetLength(secLen, CASM_SEC_MAX); SetLength(secBytes, CASM_SEC_MAX);
+  secName[0] := '.text'; secCode[0] := True; secLen[0] := 0;
+  cur := 0; stackN := 0;
+  { 1. which section each line is in; the switch lines themselves are none }
+  for i := 0 to nl - 1 do
+  begin
+    w := CAsmSecWord(lines[i], rest);
+    lineSec[i] := -1;
+    if (w = '.pushsection') or (w = '.section') then
+    begin
+      k := Pos(',', rest);
+      if k > 0 then begin nm := CFsaTrim(Copy(rest, 1, k - 1)); fl := CFsaTrim(Copy(rest, k + 1, Length(rest))); end
+      else begin nm := rest; fl := ''; end;
+      if (Length(nm) >= 2) and (nm[1] = '"') and (nm[Length(nm)] = '"') then nm := Copy(nm, 2, Length(nm) - 2);
+      k := Pos(',', fl); if k > 0 then fl := Copy(fl, 1, k - 1);
+      fl := CFsaTrim(fl);
+      if (Length(fl) >= 2) and (fl[1] = '"') then fl := Copy(fl, 2, Length(fl) - 2);
+      if (nm = '.text') or (Copy(nm, 1, 6) = '.text.') then
+        Error('C: inline asm switches to section ' + nm + ', which is the code; that is not supported');
+      j := FindSec(nm);
+      if j < 0 then
+      begin
+        if nsec >= CASM_SEC_MAX then Error('C: inline asm writes too many sections');
+        j := nsec; Inc(nsec);
+        secName[j] := nm; secFlags[j] := fl; secCode[j] := Pos('x', fl) > 0; secLen[j] := 0;
+        secSym[j] := -1;
+        SetLength(secBytes[j], 64);
+      end;
+      if w = '.pushsection' then
+      begin
+        if stackN > High(stack) then Error('C: inline asm nests .pushsection too deep');
+        stack[stackN] := cur; Inc(stackN);
+      end
+      else
+      begin
+        stack[0] := 0; stackN := 1;   { `.section` ... `.previous` }
+      end;
+      cur := j;
+    end
+    else if (w = '.popsection') or (w = '.previous') then
+    begin
+      if stackN = 0 then Error('C: inline asm ' + w + ' without a section to return to');
+      Dec(stackN);
+      cur := stack[stackN];
+    end
+    else
+      lineSec[i] := cur;
+  end;
+  if cur <> 0 then Error('C: inline asm template ends in another section than its code');
+  nlab := 0;
+  { 2. code regions: encoded on their own, then taken back out }
+  for j := 1 to nsec - 1 do
+    if secCode[j] then
+    begin
+      SaveCounts;
+      AttEncodeTemplate(SecText(j), isExt, st, ln);
+      if (AsmGlobFixCount <> sv1) or (AsmObjCallCount <> sv3) then
+        Error('C: inline asm code in section ' + secName[j]
+              + ' refers to a symbol, which is not supported there');
+      TakeLabels(j, st);
+      SetLength(secBytes[j], ln + 1);
+      for k := 0 to ln - 1 do secBytes[j][k] := AsmBytes[st + k];
+      secLen[j] := ln;
+      RestoreCounts;
+    end;
+  { 3. the code itself, until its .skip padding is stable }
+  n := 0;
+  for i := 0 to nl - 1 do
+    if (lineSec[i] = 0) and (CAsmSecWord(lines[i], rest) = '.skip') then Inc(n);
+  SetLength(skipV, n + 1); SetLength(skipNew, n + 1);
+  for i := 0 to n do skipV[i] := 0;
+  fillV := 0;
+  pass := 0;
+  repeat
+    Inc(pass);
+    SaveCounts;
+    mainTxt := SecText(0);
+    DropLabelsOf(0);
+    AttEncodeTemplate(mainTxt, isExt, st, ln);
+    TakeLabels(0, st);
+    RestoreCounts;
+    changed := False;
+    k := 0;
+    for i := 0 to nl - 1 do
+      if (lineSec[i] = 0) and (CAsmSecWord(lines[i], rest) = '.skip') then
+      begin
+        p := Pos(',', rest);
+        if p > 0 then
+        begin
+          e := Copy(rest, 1, p - 1);
+          if not CAsmSecEval(CAsmSecSubstOperands(Copy(rest, p + 1, Length(rest))), fillV) then
+            Error('C: inline asm .skip fill: ' + CAsmSecErr);
+        end
+        else begin e := rest; fillV := 0; end;
+        { a label difference across sections is a number too: each label is
+          read as its own section's offset }
+        t := CAsmSecSubstLabels(CAsmSecSubstOperands(e), i, -1, lNum, lLine, lSec, lOff, nlab, osec, refs);
+        if not CAsmSecEval(t, v) then Error('C: inline asm .skip ' + e + ': ' + CAsmSecErr);
+        if (v < 0) or (v > 4096) then Error('C: inline asm .skip of ' + AIntToStr(v) + ' bytes');
+        skipNew[k] := v;
+        if skipNew[k] <> skipV[k] then changed := True;
+        Inc(k);
+      end;
+    for i := 0 to n - 1 do skipV[i] := skipNew[i];
+    if pass > 8 then Error('C: inline asm .skip padding does not settle');
+  until not changed;
+  mainTxt := SecText(0);
+  DropLabelsOf(0);
+  AttEncodeTemplate(mainTxt, isExt, st, ln);
+  TakeLabels(0, 0);   { absolute AsmBytes offsets: AsmSecPend wants them }
+  mainLab := st;
+  { 4. data regions: lay out, labels first (a region's own), then values }
+  SetLength(dataPos, 0);
+  for j := 1 to nsec - 1 do
+    if not secCode[j] then
+    begin
+      secLen[j] := 0;
+      for i := 0 to nl - 1 do
+        if lineSec[i] = j then
+        begin
+          rs := CAsmSecLabelOf(lines[i]);
+          if rs >= 0 then
+          begin
+            AddLabel(rs, i, j, secLen[j]);
+            p := Pos(':', lines[i]);
+            rtxt := CFsaTrim(Copy(lines[i], p + 1, Length(lines[i])));
+            if rtxt = '' then Continue;
+          end
+          else rtxt := lines[i];
+          w := CAsmSecWord(rtxt, rest);
+          if (w = '.byte') then n := 1
+          else if (w = '.short') or (w = '.2byte') or (w = '.word') or (w = '.value') then n := 2
+          else if (w = '.long') or (w = '.4byte') or (w = '.int') then n := 4
+          else if (w = '.quad') or (w = '.8byte') then n := 8
+          else if (w = '.balign') or (w = '.align') or (w = '.p2align') then
+          begin
+            k := Pos(',', rest); if k > 0 then rest := Copy(rest, 1, k - 1);
+            if not CAsmSecEval(rest, v) then Error('C: inline asm ' + w + ': ' + CAsmSecErr);
+            if w = '.p2align' then v := Int64(1) shl v;
+            while (v > 0) and ((secLen[j] mod v) <> 0) do PutB(j, 0, 1);
+            Continue;
+          end
+          else
+            Error('C: inline asm writes "' + rtxt + '" into section ' + secName[j]
+                  + '; only numbers, label differences and `label - .` are read there');
+          { the values, one after another }
+          p := 1;
+          rest := rest + ',';
+          for k := 1 to Length(rest) do
+            if rest[k] = ',' then
+            begin
+              e := CFsaTrim(Copy(rest, p, k - p));
+              p := k + 1;
+              if e = '' then Continue;
+              t := StringReplace(e, ' ', '', [rfReplaceAll]);
+              t := StringReplace(t, #9, '', [rfReplaceAll]);
+              if (n = 4) and (Length(t) > 2) and (Copy(t, Length(t) - 1, 2) = '-.') then
+              begin
+                { `label - .`: an R_X86_64_PC32, resolved below }
+                t := Copy(t, 1, Length(t) - 2);
+                while (Length(t) >= 2) and (t[1] = '(') and (t[Length(t)] = ')') do t := Copy(t, 2, Length(t) - 2);
+                SetLength(dataPos, Length(dataPos) + 4);
+                dataPos[Length(dataPos) - 4] := j;
+                dataPos[Length(dataPos) - 3] := secLen[j];
+                dataPos[Length(dataPos) - 2] := i;
+                dataPos[Length(dataPos) - 1] := 0;
+                { the label, kept as text in lines[] would be lost: park it }
+                lines[i] := lines[i];
+                PutB(j, 0, 4);
+                { remember the text by index: k-th entry -> t }
+                SetLength(secFlags, Length(secFlags) + 1);
+                secFlags[High(secFlags)] := t;
+                dataPos[Length(dataPos) - 1] := High(secFlags);
+                Continue;
+              end;
+              t := CAsmSecSubstLabels(CAsmSecSubstOperands(e), i, -1, lNum, lLine, lSec, lOff, nlab, osec, refs);
+              if not CAsmSecEval(t, v) then
+                Error('C: inline asm value "' + e + '" in section ' + secName[j] + ': ' + CAsmSecErr);
+              if (refs = 1) then
+                Error('C: inline asm value "' + e + '" in section ' + secName[j]
+                      + ' is one label, an address; only `label - .` is read');
+              PutB(j, v, n);
+            end;
+        end;
+    end;
+  { 5. each region a global in its section }
+  for j := 1 to nsec - 1 do
+    if secLen[j] > 0 then
+    begin
+      wasStatic := AllocStaticLocal;
+      AllocStaticLocal := True;      { a global, also inside a function body }
+      secSym[j] := AllocArray('', tyUInt8, 0, secLen[j] - 1);
+      AllocStaticLocal := wasStatic;
+      if Length(SymObjDataScope) > secSym[j] then SymObjDataScope[secSym[j]] := True;
+      if Length(SymCStaticLink) > secSym[j] then SymCStaticLink[secSym[j]] := True;
+      Syms[secSym[j]].Name := '__pxx_asmsec_' + AIntToStr(secSym[j]);
+      CApplyGlobalSection(secSym[j], secName[j], False);
+      if not CPlaceGlobalInData(secSym[j], 8) then
+        Error('C: inline asm: the data for section ' + secName[j] + ' could not be placed in .data');
+      p := Syms[secSym[j]].Offset - DATA_SYM_BIAS;
+      for k := 0 to secLen[j] - 1 do Data[p + k] := secBytes[j][k];
+    end;
+  { 6. the PC32 slots }
+  i := 0;
+  while i < Length(dataPos) do
+  begin
+    j := dataPos[i];
+    t := CAsmSecSubstLabels(secFlags[dataPos[i + 3]], dataPos[i + 2], -1, lNum, lLine, lSec, lOff, nlab, osec, refs);
+    if (refs <> 1) or not CAsmSecEval(t, v) then
+      Error('C: inline asm `' + secFlags[dataPos[i + 3]] + ' - .` in section ' + secName[j]
+            + ' must name one label');
+    p := Syms[secSym[j]].Offset - DATA_SYM_BIAS + dataPos[i + 1];
+    if osec = 0 then
+    begin
+      if AsmSecPendCount >= Length(AsmSecPendAbs) then
+      begin
+        SetLength(AsmSecPendAbs, AsmSecPendCount * 2 + 16);
+        SetLength(AsmSecPendData, AsmSecPendCount * 2 + 16);
+      end;
+      AsmSecPendAbs[AsmSecPendCount] := Integer(v);
+      AsmSecPendData[AsmSecPendCount] := p;
+      Inc(AsmSecPendCount);
+    end
+    else
+    begin
+      if secSym[osec] < 0 then Error('C: inline asm: a label in an empty section');
+      CBakeAddReloc(p, CDR_SYM, secSym[osec], v);
+      CDRPc32[CDRCount - 1] := True;
+    end;
+    Inc(i, 4);
+  end;
+end;
+
 { The Syms index of a plain (not thread-local) global variable `name`, for
   an asm "i"(&name) operand; -1 if it is anything else. }
 function CAsmGlobalForAddr(const name: AnsiString): Integer;
@@ -14581,6 +15270,25 @@ begin
   Result := g;
 end;
 
+{ CurTok `&` then `var )` or `( var ) )`, var a global CAsmGlobalForAddr
+  accepts: the offset from TokPos of var's token (0 or 1), else -1. }
+function CAsmAddrOfGlobalTok: Integer;
+begin
+  Result := -1;
+  if CurTok.Kind <> tkAmp then Exit;
+  if (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkRParen) then
+  begin
+    if CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen)) >= 0 then
+      Result := 0;
+  end
+  else if (Tokens[TokPos].Kind = tkLParen) and (Tokens[TokPos + 1].Kind = tkIdent) and
+          (Tokens[TokPos + 2].Kind = tkRParen) and (Tokens[TokPos + 3].Kind = tkRParen) then
+  begin
+    if CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos + 1].SOffset, Tokens[TokPos + 1].SLen)) >= 0 then
+      Result := 1;
+  end;
+end;
+
 { One `[sym] "constraint" ( expr )` list, comma-separated, up to the next colon
   or the closing paren. }
 procedure CAsmParseOperandSection(isOutSection: Boolean);
@@ -14588,6 +15296,7 @@ var raw, cls, sym, flagCC: AnsiString;
     isOut, isInOut, early: Boolean;
     tied, immHi, addrN: Integer;
     wasN, savedImmNonConst: Boolean;
+    immSkip: Integer;
 begin
   while (CurTok.Kind <> tkColon) and (CurTok.Kind <> tkRParen) and
         (CurTok.Kind <> tkEOF) do
@@ -14724,16 +15433,17 @@ begin
     CAsmOps[CAsmOpCount].FixReg := '';
     CAsmOps[CAsmOpCount].FlagCC := flagCC;
     CAsmOps[CAsmOpCount].ImmGlob := -1;
-    if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurTok.Kind = tkAmp) and
-       (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkRParen) and
-       (CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen)) >= 0) then
+    if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CAsmAddrOfGlobalTok >= 0) then
     begin
-      { `"i"(&var)`: a link-time constant, the variable's address. The
-        template may use it as `%c1(%rip)` (AttBindGlob). }
+      { `"i"(&var)` or `"i"(&(var))`: a link-time constant, the variable's
+        address. The template may use it as `%c1(%rip)` or `%a1`
+        (AttBindGlob). }
+      immSkip := CAsmAddrOfGlobalTok;
       CAsmOps[CAsmOpCount].ImmGlob :=
-        CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen));
-      Next;
-      Next;
+        CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos + immSkip].SOffset, Tokens[TokPos + immSkip].SLen));
+      { to the operand's closing `)`: `& var` or `& ( var )` }
+      immSkip := 2 + 2 * immSkip;
+      while immSkip > 0 do begin Next; Dec(immSkip); end;
       CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
       ASTIVal[CAsmOps[CAsmOpCount].Expr] := 0;
       ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
@@ -15782,7 +16492,8 @@ begin
       AttEmitFrameMove(opReg[i], TARGET_PTR_SIZE, Syms[tmpSym[i]].Offset, True)
     else if CAsmClassWantsReg(CAsmOps[i].Cons) then
       AttEmitFrameMove(opReg[i], opSz[i], Syms[tmpSym[i]].Offset, True);
-  AttEncodeTemplateInner(CAsmTemplate, isExt);
+  if not CAsmEncodeSectioned(CAsmTemplate, isExt) then
+    AttEncodeTemplateInner(CAsmTemplate, isExt);
   { flag outputs: the condition the template left, as 0 or 1 in the operand's
     register, before the stores drain it (feature-c-inline-asm-flag-outputs) }
   for i := 0 to CAsmOutCount - 1 do
@@ -17096,6 +17807,15 @@ begin
     end;
     Expect(tkRParen, ')');
     Eat(tkSemicolon);
+    { an arm of a constant switch that cannot run (CParseDeadArm): gcc
+      never emits it, and its operands may not fit its template --
+      Linux's cmpxchg arms for the other operand sizes }
+    if CParseDeadArm then
+    begin
+      node := AllocNode(AN_BLOCK); ASTLeft[node] := -1;
+      Result := node;
+      Exit;
+    end;
     { "+r": a read-write operand is an output plus an input TIED to it, which
       is what gcc does internally too. The hidden input goes AFTER every
       explicit operand, so the %N numbering the template uses is unchanged;
@@ -17234,7 +17954,11 @@ begin
       AttResetBindings;
       AttPoisonable := CAsmMayPoison;
       AttUnknown := '';
-      AttEncodeTemplate(CAsmTemplate, asmSections > 0, asmStart, asmLen);
+      AttBeginBlock(asmStart);
+      if CAsmEncodeSectioned(CAsmTemplate, asmSections > 0) then
+        AttEndBlock(asmStart, asmLen)
+      else
+        AttEncodeTemplate(CAsmTemplate, asmSections > 0, asmStart, asmLen);
       if CAsmX86Poisoned(asmStart) then
       begin
         node := AllocNode(AN_BLOCK); ASTLeft[node] := -1;
@@ -17627,8 +18351,51 @@ end;
   statement sequence (fallthrough is implicit — bodies run on into the next).
   AN_SWITCH lowering (ir.inc) turns the markers into dispatch targets + a break
   scope. }
+{ Does the statement tree at n hold a label or a case/default marker? A
+  walk over Left/Right, bounded; a non-node payload can only make it answer
+  True, which refuses a drop rather than allowing one. }
+function CNodeHasLabel(n, depth: Integer): Boolean;
+begin
+  Result := False;
+  if (n < 0) or (n >= ASTNodeCount) then Exit;
+  if depth > 400 then begin Result := True; Exit; end;
+  if (ASTKind[n] = AN_LABEL) or (ASTKind[n] = AN_DEFAULT) or
+     ((ASTKind[n] = AN_CASE) and (ASTSLen[n] = 1)) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (ASTKind[n] = AN_INT_LIT) then Exit;
+  Result := CNodeHasLabel(ASTLeft[n], depth + 1) or CNodeHasLabel(ASTRight[n], depth + 1);
+end;
+
+{ Does statement n end in break/goto/continue, itself or as the last
+  statement of a block (`case 1: { ...; break; }`)? }
+function CStmtEndsInJump(n, depth: Integer): Boolean;
+var s, last: Integer;
+begin
+  Result := False;
+  if (n < 0) or (n >= ASTNodeCount) or (depth > 64) then Exit;
+  if (ASTKind[n] = AN_BREAK) or (ASTKind[n] = AN_GOTO) or (ASTKind[n] = AN_CONTINUE) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if ASTKind[n] <> AN_BLOCK then Exit;
+  s := ASTLeft[n];
+  last := -1;
+  while (s >= 0) and (s < ASTNodeCount) and (ASTKind[s] = AN_SEQ) do
+  begin
+    if ASTLeft[s] >= 0 then last := ASTLeft[s];
+    s := ASTRight[s];
+  end;
+  Result := CStmtEndsInJump(last, depth + 1);
+end;
+
 function ParseCSwitchAST: Integer;
 var node, selNode, bodyNode, seqNode, stmtNode, lastSeq: Integer;
+    constSel, reachable, anyMatch, outerDead, thisDead: Boolean;
+    selV: Int64;
 begin
   Next;                          { consume 'switch' }
   Expect(tkLParen, '(');
@@ -17636,12 +18403,63 @@ begin
   Expect(tkRParen, ')');
   bodyNode := AllocNode(AN_BLOCK);
   lastSeq := -1;
+  { A CONSTANT selector, `switch (sizeof(*p))`: the arms no case reaches are
+    dropped as they are parsed (CParseDeadArm), as gcc drops them. Linux
+    relies on it twice over: each arm's asm fits only its own operand size,
+    and the default calls a function nobody defines (__cmpxchg_wrong_size).
+    Top-level arms only: a statement holding a label (a goto target, or a
+    case inside a block) is refused rather than dropped. }
+  constSel := (selNode >= 0) and (ASTKind[selNode] = AN_INT_LIT);
+  selV := 0;
+  if constSel then selV := ASTIVal[selNode];
+  reachable := False;
+  anyMatch := False;
+  outerDead := CParseDeadArm;
   if CurTok.Kind = tkBegin then
   begin
     Next;                        { consume the opening brace }
     while CBlockContinues do
     begin
-      stmtNode := ParseCStatementAST;
+      { a constant switch reads its labels HERE, as flat markers, so the
+        statement after them is parsed knowing whether it can run (the
+        statement parser would attach it to the labels first) }
+      if constSel and CIsSwitchLabelAhead then
+        stmtNode := CParseSwitchLabel
+      else
+      begin
+        thisDead := constSel and not reachable;
+        CParseDeadArm := outerDead or thisDead;
+        stmtNode := ParseCStatementAST;
+        CParseDeadArm := outerDead;
+      end;
+      if constSel and (stmtNode >= 0) then
+      begin
+        if (ASTKind[stmtNode] = AN_CASE) and (ASTSLen[stmtNode] = 1) then
+        begin
+          if ((ASTLeft[stmtNode] < 0) and (ASTIVal[stmtNode] = selV)) or
+             ((ASTLeft[stmtNode] >= 0) and (ASTIVal[stmtNode] <= selV) and
+              (selV <= ASTIVal[ASTLeft[stmtNode]])) then
+          begin
+            reachable := True;
+            anyMatch := True;
+          end;
+          thisDead := False;
+        end
+        else if ASTKind[stmtNode] = AN_DEFAULT then
+        begin
+          if not anyMatch then reachable := True;
+          thisDead := False;
+        end
+        else if thisDead then
+        begin
+          if CNodeHasLabel(stmtNode, 0) then
+            Error('C: a statement of a switch arm no case reaches holds a label;'
+                  + ' pxx drops such arms of a constant switch and cannot drop this one');
+          stmtNode := -1;          { dropped }
+        end
+        else if CStmtEndsInJump(stmtNode, 0) then
+          reachable := False;
+      end;
       if stmtNode <> -1 then
       begin
         seqNode := AllocNode(AN_SEQ);

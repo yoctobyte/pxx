@@ -17468,6 +17468,7 @@ begin
   if (TargetArch = TARGET_RISCV32) and RvcOn and ((CodeLen mod 4) <> 0) then
     EmitC16($0001);   { c.nop }
   Procs[procIdx].BodyAddr := CodeLen;
+  CurBodyProc := procIdx;
 end;
 
 { The other half: a body's recorded END. On riscv32 with RVC a body may end
