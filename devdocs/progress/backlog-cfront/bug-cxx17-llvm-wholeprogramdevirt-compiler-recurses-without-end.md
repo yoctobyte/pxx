@@ -82,3 +82,23 @@ floating): the unit then stops at the same cap "substituting int", so
 the loop also runs through the evaluation itself. Next: make
 CxtBaseClassOf substitute under the class's own arguments (push the
 instance's context), or refuse it when the class is a pattern.
+
+## After a09034fa45 (claude-cxx, 2026-12-26 afternoon)
+
+a09034fa45 (no re-substitution of a base already being substituted)
+removes the depth error; the reduced unit compiles. The full unit now
+overflows the stack (rc -11, ~91000 frames, from CxsCheckTopAsserts ->
+CxsCheckStaticAssert, cxx_sema.inc:8378). Cycle, per gdb:
+  CxeTemplateName (cxx_constexpr.inc:640, the enum check's CxtSubstType
+  of the qualifier ConstantLog2<N / 2>) -> CxtSubstArgs -> CxtFoldArg
+  -> CxeEval of `N / 2` -> CxeName of N (1307/1311) -> ... ->
+  ConstantLog2<N / 2>::value -> CxeTemplateName again.
+So evaluating N lands back on an expression naming ConstantLog2<N / 2>:
+N looks bound to the base's own argument (integral_constant's
+`ConstantLog2<N / 2>::value + 1`), perhaps through CxeEnvNamed's lookup
+by name (line 1310, CtNStr) or a context whose binding for N is the
+pattern expression. Tried and dropped: failing a value parameter bound
+to a dependent unfolded expression with CtAVal 0 (cxx_constexpr.inc
+cdkTValueParm) -- same loop. Next: print, at CxeName for a
+cdkTValueParm, the bound argument's node and which context level
+supplied it.
