@@ -4980,11 +4980,27 @@ function CxtInstantiateClass0(tmpl, targs: Integer; sigCtx: Boolean): Integer; f
 
 { (the instance's own bases, fields and nested classes are not in the
   signature context of whoever asked for it) }
+var CxtSigOnlyN: Integer = 0;          { requests running under one from a signature }
+    CxtWanted: array of Boolean;        { by decl: an instance asked for outside any signature }
+
+function CxtInstanceWanted(c: Integer): Boolean;
+begin
+  Result := (c >= 0) and (c < Length(CxtWanted)) and CxtWanted[c];
+end;
+
 function CxtInstantiateClass(tmpl, targs: Integer): Integer;
 var sc: Boolean;
 begin
   sc := CxtSigCtx; CxtSigCtx := False;
+  if sc then Inc(CxtSigOnlyN);
   Result := CxtInstantiateClass0(tmpl, targs, sc);
+  if sc then Dec(CxtSigOnlyN);
+  { asked for by code, not only by a declaration's signature (or by what
+    such an instance needs itself): an instance g++ would make }
+  if not sc and (CxtSigOnlyN = 0) and (Result >= 0) then begin
+    if Result >= Length(CxtWanted) then SetLength(CxtWanted, Result * 2 + 1024);
+    CxtWanted[Result] := True;
+  end;
   CxtSigCtx := sc;
 end;
 

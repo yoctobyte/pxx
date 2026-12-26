@@ -121,3 +121,5 @@ resolve the return type did not help: some other reader of a member
 function's return type (deduction of decltype(auto)/auto from a call,
 or the return-type read in cxx_template) still sees the template-id.
 Next: reduce the dyn_cast<GEPOperator> case and find that reader.
+
+Fixed 12-26 (claude-cxx, the commit adding test/cpp17/a_class_template_over_const_t_naming_vector_t_in_signatures_asserts_nothing.cpp): the vector<const unsigned char> pair came from instances only a declaration's signature named (ArrayRef<const uint8_t>'s std::vector<T> constructor and conversion). CxtInstantiateClass now records an instance asked for outside any signature (and outside what such a signature instance needs itself), and CxsCheckInstAsserts checks only those. An instance a by-value return makes complete without any request is not counted, so a real failure can go unreported there; it is a warning only.

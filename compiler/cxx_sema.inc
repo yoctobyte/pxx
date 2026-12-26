@@ -8497,6 +8497,11 @@ begin
       one: its assert is not checked (libstdc++ chrono.h:519 warned for
       common_type's duration<..., ratio<__static_gcd<...>::value, ...>>) }
     if CxsArgsNamePatternValues(CtDTArgs[c], 0) then Continue;
+    { an instance only a declaration's signature named is one g++ never
+      makes: llvm's ArrayRef<const uint8_t> (const std::vector<T, A> &)
+      names std::vector<const unsigned char>, whose value_type assert
+      fails (CodeGen/Analysis.cpp and most llvm units warned) }
+    if not CxtInstanceWanted(c) then Continue;
     failed := CxtSubstFailed;
     sargs := -1;
     spec := CxtChooseSpec(tmpl, CtDTArgs[c], sargs);
