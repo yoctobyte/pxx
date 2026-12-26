@@ -1,0 +1,6 @@
+limit: x+100 > 20 ('x', 100) True nilpy_invpkg.errors
+bolt    |  5
+nut     |  3
+total   |  8
+DONE! ~3.14 1.2 1 ['MemoryStore', 'Null', 'Store']
+21 21 True

@@ -691,6 +691,26 @@ begin
 end;
 {$endif}
 
+{ ...and `.__module__`: the names of the modules stand before those of the defs }
+function PyProgramReadsModule: Boolean;
+{$ifdef PXX_NO_NILPY}
+begin
+  Result := False;
+end;
+{$else}
+var rIdx, lo, hi, j: Integer;
+begin
+  Result := False;
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    for j := lo + 1 to hi - 1 do
+      if (Tokens[j].Kind in [tkIdent, tkString]) and (GetTokenStr(j) = '__module__') then begin Result := True; Exit; end;
+  end;
+end;
+{$endif}
+
 function PyProgramReadsDoc: Boolean;
 { The same for a docstring: `.__doc__`, or its name in a string. }
 {$ifdef PXX_NO_NILPY}
@@ -780,7 +800,7 @@ end;
 procedure EmitPySignatures;
 var pi, k, j, nUser, reqN, dfltOff, firstUser, slot, pend, namesOff: Integer;
     lastDecl: Integer;   { one past the last DECLARED (non-collector) parameter }
-    wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer; nm: AnsiString;
+    readsMod, wantDoc, wantHdr: Boolean; docAt, hdrAt: Integer; nm: AnsiString;
     wantFName: Boolean;  { PYSIG_STAR_HASFNAME -- see PyProgramReadsFuncName }
     starWord: Int64;
     kwWord: Int64;       { the `**kwargs` slot, PYSIG_STAR_KWSHIFT-shifted; 0 = none }
@@ -799,6 +819,7 @@ begin
     Pascal, so the test has to be here. }
   if not isNilPy then Exit;
   wantDoc := (PyDocN > 0) and PyProgramReadsDoc;
+  readsMod := (PyUnitMods <> '') and PyProgramReadsModule;
   wantHdr := (PyHdrTxN > 0) and PyProgramReadsHdr;
   wantFName := PyProgramReadsFuncName or wantDoc or wantHdr;
   for pi := 0 to ProcCount - 1 do
@@ -1049,6 +1070,16 @@ begin
         else if docAt >= 0 then DataPutZeros(8);
         AddDataPtrFix(ProcSigOff[pi] + PYSIG_OFF_NAMES, namesOff);
       end;
+      { [0 module] 2-or-1 0 qualname-prefix name 0 }
+      nm := '';
+      if readsMod and (ProcUnitIdx[pi] >= 0) then nm := PyUnitModName(ProcUnitIdx[pi]);
+      if nm <> '' then
+      begin
+        DataPutB(0);
+        for k := 1 to Length(nm) do DataPutB(Ord(nm[k]));
+        DataPutB(2);
+      end
+      else DataPutB(1);
       DataPutB(0);
       nm := PyProcQualPrefix(pi, firstUser = 1);
       for k := 1 to Length(nm) do DataPutB(Ord(nm[k]));
@@ -1482,6 +1513,9 @@ begin
         TObject -> 'System'. }
       if UClsUnitIdx[ci] >= 0 then nm := Strs[UClsUnitIdx[ci]].Text
       else nm := DbgProgName;
+      { `K.__module__` of a class in a package: its dotted name }
+      if isNilPy and (UClsUnitIdx[ci] >= 0) and (Copy(nm, 1, 6) <> 'mimic_') and (Pos('.', PyUnitModName(UClsUnitIdx[ci])) > 0) then
+        nm := PyUnitModName(UClsUnitIdx[ci]);
       { TObject is minted by RegisterBuiltinTObject with no declaring unit, and
         FPC answers 'System' for it -- said here rather than by faking a
         UClsUnitIdx, because that field is the VISIBILITY scope and a fake unit

@@ -69379,6 +69379,17 @@ begin
             Pascal has no unresolved-import path that reaches it this way.
             bug-n-an-attribute-on-an-unresolved-import-degrades-to-a-bare-name }
           qualRecv := PyQualifierBefore(prevTok);
+          { `import pkg.mod`: `pkg.mod.__name__` }
+          if (fieldName = '__name__') and (Pos('=' + LowerCase(qualRecv) + '|', LowerCase(PyUnitMods)) > 0) then
+          begin
+            node := AllocNode(AN_STR_LIT);
+            ASTSOffset[node] := StoredName(qualRecv); ASTSLen[node] := Length(qualRecv);
+            ASTTk[node] := Ord(tyString);
+            CurASTNode := node;
+            LastExprTk := tyString;
+            Result := node;
+            Exit;
+          end;
           if HiddenByDeclOrder(fieldName) then
             Error('undefined variable — it is a global declared later, declare it before use')
           else if HiddenByForwardOrder(fieldName) then
@@ -73942,6 +73953,29 @@ begin
         ASTLeft[node] := CurASTNode;
         ASTTk[node]   := Ord(LastExprTk);
         CurASTNode := node;
+        Exit;
+      end;
+      if (name = '__package__') then
+      begin
+        { None in the program itself }
+        Next;
+        if CurrentUnitIdx < 0 then
+        begin
+          CurASTNode := PyMakeNone;
+          LastExprTk := tyVariant;
+          Exit;
+        end;
+        modName := PyModuleNameOfUnit;
+        if Copy(CurUnitPyRel, Length(CurUnitPyRel) - 10, 11) <> '__init__.py' then
+        begin
+          node := Length(modName);
+          while (node > 0) and (modName[node] <> '.') do Dec(node);
+          modName := Copy(modName, 1, node - 1);
+        end;
+        node := AllocNode(AN_STR_LIT);
+        ASTSOffset[node] := StoredName(modName); ASTSLen[node] := Length(modName);
+        ASTTk[node] := Ord(tyString);
+        CurASTNode := node; LastExprTk := tyString;
         Exit;
       end;
       if (name = '__name__') then

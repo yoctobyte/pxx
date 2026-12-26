@@ -8442,6 +8442,7 @@ begin
     CurUnitPyRel := PyDunderFileRel(path);
     savedCurrentUnitIdx := CurrentUnitIdx;
     CurrentUnitIdx := strIdx;
+    PyUnitMods := PyUnitMods + '|' + AIntToStr(strIdx) + '=' + PyModuleNameOfUnit + '|';
     { A `.py` MODULE has no interface/implementation split, so nothing it
       declares is section-private -- but the ENCLOSING scope may be a Pascal
       unit's implementation section, and InUnitImpl is global. Cleared here for

@@ -1,0 +1,21 @@
+# relative imports, __all__ and star imports in a package
+import sys
+from nilpy_invpkg import Inventory, __version__, errors
+from nilpy_invpkg.util import text as T, pretty
+from nilpy_invpkg.store import *
+import nilpy_invpkg.store.memory as mem
+import nilpy_invpkg.config
+def main(argv=None):
+    argv = argv if argv is not None else sys.argv[1:]
+    inv_ = Inventory(MemoryStore(), limit=nilpy_invpkg.config.LIMIT)
+    inv_.add("nut", 3).add("bolt", 5)
+    try: inv_.add("x", 100)
+    except errors.LimitError as e: print("limit:", e, e.args, isinstance(e, errors.InvError), type(e).__module__)
+    for line in inv_.report(): print(line)
+    print(T.shout("done"), pretty(3.14159), __version__, mem.COUNT, sorted(n for n in nilpy_invpkg.store.__all__))
+    nilpy_invpkg.config.LIMIT += 1
+    print(nilpy_invpkg.config.LIMIT, nilpy_invpkg.config.get(), inv_.store is mem.LAST[0])
+    return 0
+if __name__ == "__main__":
+    raise SystemExit(main([]))
+

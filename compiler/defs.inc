@@ -7320,6 +7320,8 @@ var
     expects `.py`. test_nilpy_file_dunder asserts exactly that.
     decide-n-what-does-dunder-file-mean-for-a-module-inside-a-package }
   CurUnitPyRel : AnsiString;
+  { The dotted names of the Python modules read, by unit: `|12=pkg.sub.mod|`. }
+  PyUnitMods : AnsiString;
   { -fsigned-char / -funsigned-char: 1 = signed, 0 = unsigned, -1 = follow the
     target's psABI (see CPlainCharSigned in cparser.inc). }
   CCharSignedOpt : Integer;

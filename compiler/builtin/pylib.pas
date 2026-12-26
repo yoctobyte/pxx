@@ -9235,6 +9235,7 @@ end;
 function pytype_look(const x: Variant): Variant; forward;
 
 function PyCallableName(const v: Variant): AnsiString; forward;
+function PyCallableModule(const v: Variant): AnsiString; forward;
 function PyCallableQual(const v: Variant): AnsiString; forward;
 function PyCallableDoc(const v: Variant): Variant; forward;
 
@@ -9578,7 +9579,7 @@ begin
       if name = '__name__' then Result := PyCallableName(v) else Result := PyCallableQual(v);
   end
   else if name = '__doc__' then Result := PyCallableDoc(v)
-  else if name = '__module__' then Result := '__main__'
+  else if name = '__module__' then Result := PyCallableModule(v)
   else if name = '__self__' then
   begin
     found := PyCallableParts(v, code, recv) and (recv <> nil) and PXXObjIsInstance(recv);
@@ -38589,6 +38590,23 @@ begin
     Delete(Result, 1, 1);
     PyCallableBuiltin := True;
   end;
+end;
+
+function PyCallableModule(const v: Variant): AnsiString;
+{ The module of a def, in front of its qualifier (rtti_emit) }
+var sr: PPySigRec; p: PChar;
+begin
+  Result := '__main__';
+  sr := PPySigRec(PyFnSigRec(v));
+  if sr = nil then Exit;
+  if ((sr^.Star and 256) = 0) or (sr^.Names = nil) then Exit;
+  p := PChar(PPointer(NativeInt(sr^.Names) + sr^.TotN * 8)^);
+  while PChar(NativeInt(p) - 1)^ <> #0 do Dec(p);
+  Dec(p, 2);
+  if p^ <> #2 then Exit;
+  Result := '';
+  Dec(p);
+  while p^ <> #0 do begin Result := p^ + Result; Dec(p); end;
 end;
 
 function PyCallableQual(const v: Variant): AnsiString;

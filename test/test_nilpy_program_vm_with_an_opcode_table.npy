@@ -1,0 +1,70 @@
+# a VM: registry in the class body, IntEnum, dataclasses
+# a small VM and assembler
+from enum import IntEnum, auto, Flag
+from dataclasses import dataclass, field, replace, asdict
+from typing import Callable, ClassVar, Optional, Union
+class Op(IntEnum):
+    PUSH = 0
+    ADD = auto()
+    MUL = auto()
+    JNZ = auto()
+    DUP = auto()
+    DEC = auto()
+    HALT = 99
+    @property
+    def argc(self): return 1 if self in (Op.PUSH, Op.JNZ) else 0
+@dataclass(order=True)
+class Ins:
+    op: Op
+    arg: Optional[int] = None
+    line: int = field(default=0, compare=False, repr=False)
+    count: ClassVar[int] = 0
+    def __post_init__(self): type(self).count += 1
+@dataclass
+class VM:
+    prog: list[Ins]
+    stack: list[int] = field(default_factory=list)
+    pc: int = 0
+    trace: Callable[[str], None] | None = None
+    OPS: ClassVar[dict] = {}
+    def op(kind, OPS=OPS):
+        def reg(f): OPS[kind] = f; return f
+        return reg
+    @op(Op.PUSH)
+    def _push(self, a): self.stack.append(a)
+    @op(Op.ADD)
+    def _add(self, _): b, a = self.stack.pop(), self.stack.pop(); self.stack.append(a + b)
+    @op(Op.DUP)
+    def _dup(self, _): self.stack.append(self.stack[-1])
+    @op(Op.DEC)
+    def _dec(self, _): self.stack[-1] -= 1
+    @op(Op.JNZ)
+    def _jnz(self, a):
+        if self.stack[-1]: self.pc = a
+    def run(self):
+        while (i := self.prog[self.pc]).op is not Op.HALT:
+            self.pc += 1
+            self.OPS[i.op](self, i.arg)
+            if self.trace: self.trace(f"{i.op.name.lower():<5}{self.stack}")
+        return self.stack
+def asm(src):
+    labels, out = {}, []
+    for n, l in enumerate(src.strip().splitlines(), 1):
+        l = l.split(";")[0].strip()
+        if not l: continue
+        if l.endswith(":"): labels[l[:-1]] = len(out); continue
+        name, *rest = l.split()
+        out.append((Op[name.upper()], rest[0] if rest else None, n))
+    return [Ins(o, labels.get(a, None) if a in labels else int(a) if a else None, n) for o, a, n in out]
+p = asm("""
+  push 3
+top:
+  dec     ; count down
+  jnz top
+  halt
+""")
+log = []
+print(VM(p, trace=log.append).run(), log, Ins.count, p[1], replace(p[0], arg=5), p[0] < p[1], Op.JNZ.argc, sorted(VM.OPS))
+print(asdict(p[0]), Op(99), Op.HALT + 1, repr(Op.ADD), f"{Op.ADD} {Op.ADD!r} {Op.ADD:03d}")
+
+

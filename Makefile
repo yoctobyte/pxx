@@ -6370,6 +6370,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_program_vm_with_an_opcode_table.npy $(TESTTMP)/test_nilpy_b84_71_1_26
+	$(TESTTMP)/test_nilpy_b84_71_1_26 | diff -u test/test_nilpy_program_vm_with_an_opcode_table.expected -
+	./$(COMPILER) test/test_nilpy_package_with_subpackages.npy $(TESTTMP)/test_nilpy_b84_70_1_26
+	$(TESTTMP)/test_nilpy_b84_70_1_26 | diff -u test/test_nilpy_package_with_subpackages.expected -
+	./$(COMPILER) test/test_nilpy_package_module_names.npy $(TESTTMP)/test_nilpy_b84_69_1_26
+	$(TESTTMP)/test_nilpy_b84_69_1_26 | diff -u test/test_nilpy_package_module_names.expected -
 	./$(COMPILER) test/test_nilpy_hypot_dist_and_chainmap_alias.npy $(TESTTMP)/test_nilpy_b84_68_1_26
 	$(TESTTMP)/test_nilpy_b84_68_1_26 | diff -u test/test_nilpy_hypot_dist_and_chainmap_alias.expected -
 	./$(COMPILER) test/test_nilpy_called_attribute_receiver_runs_once.npy $(TESTTMP)/test_nilpy_b84_67_1_26

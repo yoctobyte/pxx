@@ -25,6 +25,18 @@ begin
   NilPyUserCode := isNilPy and ((CurrentUnitIdx < 0) or PyExprMode);
 end;
 
+{ The dotted name of the Python module that is unit idx, '' for another unit }
+function PyUnitModName(idx: Integer): AnsiString;
+var p: Integer; key: AnsiString;
+begin
+  Result := '';
+  key := '|' + AIntToStr(idx) + '=';
+  p := Pos(key, PyUnitMods);
+  if p = 0 then Exit;
+  p := p + Length(key);
+  while PyUnitMods[p] <> '|' do begin AppendChar(Result, PyUnitMods[p]); Inc(p); end;
+end;
+
 function PasSourceNow: Boolean;
 { Pascal is being compiled: a Pascal program and its units, or a Pascal unit in
   a NilPy program, which IsPascalFrontend does not cover. }

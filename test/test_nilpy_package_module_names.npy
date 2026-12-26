@@ -1,0 +1,10 @@
+# __module__, mod.__name__ and __package__ in a package
+import nilpy_modnames.a
+from nilpy_modnames import b
+from nilpy_modnames.sub import c
+from nilpy_modnames.sub.c import K
+print(nilpy_modnames.a.who(), b.who(), c.who(), K.__module__, repr(K), nilpy_modnames.a.A.__module__, nilpy_modnames.a.who.__module__)
+print(nilpy_modnames.a.__name__, b.__name__, c.__name__, nilpy_modnames.__name__)
+try: raise c.Err("x")
+except Exception as e: print(repr(type(e)), type(e).__module__, type(e).__qualname__)
+

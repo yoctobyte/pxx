@@ -1,0 +1,2 @@
+[0] ['push [3]', 'dec  [2]', 'jnz  [2]', 'dec  [1]', 'jnz  [1]', 'dec  [0]', 'jnz  [0]'] 4 Ins(op=<Op.DEC: 5>, arg=None) Ins(op=<Op.PUSH: 0>, arg=5) True 1 [<Op.PUSH: 0>, <Op.ADD: 1>, <Op.JNZ: 3>, <Op.DUP: 4>, <Op.DEC: 5>]
+{'op': <Op.PUSH: 0>, 'arg': 3, 'line': 1} 99 100 <Op.ADD: 1> 1 <Op.ADD: 1> 001

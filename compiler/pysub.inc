@@ -13981,7 +13981,7 @@ end;
 procedure PySubBodyCalls(lo: Integer);
 var c, k, e, f, q, z, n, line: Integer; nm, pre, w: AnsiString; b, v: TPyTokBuf; used, dotted, gone: Boolean;
 
-  { the depth-0 token of the body of the class at c that starts `w = ..` }
+  { the value of `w = ..`, `w: T = ..` in the body of the class at c }
   function Assigned(const w: AnsiString; stop: Integer): Integer;
   var k: Integer;
   begin
@@ -14001,7 +14001,10 @@ var c, k, e, f, q, z, n, line: Integer; nm, pre, w: AnsiString; b, v: TPyTokBuf;
         end;
         Continue;
       end;
-      if (Tokens[k].Kind = tkIdent) and PyNcLineStart(k, lo) and PyNcIs(k, w) and (Tokens[k + 1].Kind = tkAssign) then Result := k;
+      if (Tokens[k].Kind = tkIdent) and PyNcLineStart(k, lo) and PyNcIs(k, w) then
+        if Tokens[k + 1].Kind = tkAssign then Result := k + 2
+        else if (Tokens[k + 1].Kind = tkColon) and (PySubTop(k + 2, PySubLineEnd(k), tkAssign, '') >= 0) then
+          Result := PySubTop(k + 2, PySubLineEnd(k), tkAssign, '') + 1;
       Inc(k);
     end;
   end;
@@ -14091,17 +14094,17 @@ begin
           w := PyLexTokText(k);
           q := Assigned(w, f);
           if q < 0 then Continue;
-          if not PyNcIs(q + 2, pre + w) then
+          if not PyNcIs(q, pre + w) then
           begin
             PyTbInit(b);
             PyTbAdd(b, tkIdent, pre + w, line);
             PyTbAdd(b, tkAssign, '', line);
-            for n := q + 2 to PySubLineEnd(q) do PyTbTok(b, Tokens[n]);
-            n := PySubLineEnd(q) - (q + 2);
-            RemoveTokens(q + 2, n);
+            for n := q to PySubLineEnd(q) do PyTbTok(b, Tokens[n]);
+            n := PySubLineEnd(q) - q;
+            RemoveTokens(q, n);
             PyTbInit(v);
             PyTbAdd(v, tkIdent, pre + w, line);
-            PyTbInsert(q + 2, v);
+            PyTbInsert(q, v);
             n := PySubDecorated(c, lo);
             if n = lo then PySubInsertTop(n, lo, b) else PyTbInsert(n, b);
             { start over: every place has moved }
