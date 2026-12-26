@@ -1,0 +1,13 @@
+from unittest.mock import Mock, MagicMock
+class K:
+    def __init__(self): self.v = 1
+    def go(self, x: int) -> int: return x + 1
+class U:
+    def __init__(self, k: K): self.k = k
+    def run(self, n: int) -> int: return self.k.go(n) * 2
+def f(k: K) -> int:
+    return k.go(3)
+m = Mock(); m.go.return_value = 7
+print(f(m))
+u = U(m); print(u.run(4)); m.go.assert_called_with(4)
+def g(s: str) -> str: return s

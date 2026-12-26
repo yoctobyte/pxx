@@ -1,0 +1,27 @@
+import io
+l = [3, 1, 2]; print(l.pop(*[]), l.pop(*[0]), l)
+d = {1: 2}; print(d.get(*[1]), d.get(*[5, 6]), d.pop(*[9, 8]), d.setdefault(*[7, []]))
+q = "a b c"; print(q.split(*[]), q.split(*[" ", 1]), q.strip(*[]), " x ".strip(*[]).split(*["x"]), q.find(*["b"]), q.count(*[" "]), q.startswith(*["b", 2]))
+def f(o, *a): return o.pop(*a)
+print(f([1, 2, 3]), f([1, 2, 3], 0), f({1: 2}, 1), f({1: 2}, 5, 6))
+def g(o, *a): return o.split(*a)
+print(g("a b"), g("a b c", " ", 1), g(b"a b"))
+def h(o, *a): return o.update(*a)
+d = {}; h(d, {1: 2}); h(d); s = set(); h(s, [1], [2]); print(d, s)
+def e(o, *a): return o.encode(*a)
+print(e("a"), e("a", "utf-8"), "x".join(*[["a", "b"]]))
+s = io.BytesIO(b"abc"); print(s.read(*[1]), s.read(*[])); s.seek(*[0]); s.seek(*[0, 2]); print(s.tell())
+s = io.StringIO("abcdef\nz\n")
+def rd(o, *a): return o.read(*a)
+print(rd(s, 2), rd(s)); s.seek(0)
+print((lambda *a: s.readline(*a))(3), (lambda *a: s.readline(*a))())
+class R:
+    def __init__(self): self.n = {"k": [1, 2]}
+    def read(self, a=1, *b): return a, b
+    def pop(self, x): return x
+    def go(self, *a): return self.read(*a), self.n["k"].pop(*a[1:]), [self.n.get(*[z]) for z in ["k", "q"]]
+r = R(); print(r.go(5), r.read(*[1, 2, 3]), r.pop(*[4]), rd(r, 9))
+try: r.pop(*[1, 2])
+except TypeError as x: print("TypeError")
+try: print([].pop(*[]))
+except IndexError as x: print(x)

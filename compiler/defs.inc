@@ -6078,6 +6078,10 @@ var
   PyMarkNode: Integer = -1;   { the compound statement IRLowerAST has just wrapped }
   PyFnAttrNames: AnsiString;   { `:calls:reset:`, stored on a def (PySubFnAttrs) }
   PyEnumMixed: Boolean;      { an enumeration with int, str or float mixed in }
+  PyModStores: AnsiString;   { `:mod.x:`, for each `mod.x = ..` seen (PySubModStores) }
+  PyMockUsed: Boolean;       { the program uses unittest.mock (PySubMockProgram) }
+  PyClsStores: AnsiString;   { `:mod.K:`, classes that are stored over }
+  PyLibStores: AnsiString;   { `:time.sleep:`, library functions that are stored over (PySubLibStores) }
   PyStoredNames: AnsiString; { `:x:y:`, stored over in a class body or an object where no def of the file has the name (PySubReassigned) }
   PyValueNames: AnsiString;   { `:T:U:`, the classes over str, int or float (PySubValues) }
   PyReNames, PyNewNames, PyPlainNames: AnsiString; { `:A:B:`, the classes with a __new__, own or inherited, and those whose bases are ordinary ones (PySubNew) }

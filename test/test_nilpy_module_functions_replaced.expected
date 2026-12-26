@@ -1,0 +1,4 @@
+('real t', 'real ureal k', 'real g', True, 'dd', 'real m')
+('Ft', 'real ureal k', 'real g', True, 'DD', 'M') Fbox
+((1, 2), {'z': 3}) (1, (2,), 1, {'z': 3})
+('real t', 'real ureal k', 'real g', True, 'DD', 'real m') real box

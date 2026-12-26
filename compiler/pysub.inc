@@ -6901,22 +6901,24 @@ begin
   end;
 end;
 
-{ `mod.Cls.attr, z = 1, 2`: the unpacking parser takes a name, an attribute and
+{ `mod.Cls.attr, z = 1, 2`, `mod.x, z = ..`: the unpacking parser takes a name, an attribute and
   a subscript. A module in front goes through a name of its own. }
 procedure PySubModTargets(lo: Integer);
-var i, k, e, br, line: Integer; b: TPyTokBuf; nm, num: AnsiString; many: Boolean;
+var i, k, e, br, line, len: Integer; b: TPyTokBuf; nm, num: AnsiString; many: Boolean;
 begin
   i := TokCount - 6;
   while i > lo do
   begin
+    len := 5;
+    if Tokens[i + 3].Kind <> tkDot then len := 3;
     if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and
-       (Tokens[i + 3].Kind = tkDot) and (Tokens[i + 4].Kind = tkIdent) and
-       (Tokens[i + 5].Kind in [tkComma, tkAssign]) and
+       ((len = 3) or (Tokens[i + 4].Kind = tkIdent)) and
+       (Tokens[i + len].Kind in [tkComma, tkAssign]) and
        ((Tokens[i - 1].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) or (Tokens[i - 1].Kind = tkComma)) and
        PyNameIsImportedModule(PyLexTokText(i), lo, TokCount) then
     begin
       { back to the start of the statement and on to its `=`, no brackets }
-      many := Tokens[i + 5].Kind = tkComma;
+      many := Tokens[i + len].Kind = tkComma;
       k := i - 1;
       while (k > lo) and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent, tkColon, tkAssign,
                                                  tkLParen, tkLBrack, tkBegin]) do
@@ -6927,7 +6929,7 @@ begin
       if (Tokens[k].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) and many and
          not (Tokens[k + 1].Kind in [tkUses, tkExit]) then
       begin
-        e := i + 5;
+        e := i + len;
         while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF, tkAssign, tkLParen, tkLBrack, tkBegin]) do Inc(e);
         if Tokens[e].Kind = tkAssign then
         begin
@@ -6938,13 +6940,13 @@ begin
           nm := '_pxxmt_' + num;
           PyTbInit(b);
           PyTbAdd(b, tkSemicolon, '', line);
-          for br := i to i + 4 do PyTbTok(b, Tokens[br]);
+          for br := i to i + len - 1 do PyTbTok(b, Tokens[br]);
           PyTbAdd(b, tkAssign, '', line);
           PyTbAdd(b, tkIdent, nm, line);
           PyTbInsert(e, b);
           PyTbInit(b);
           PyTbAdd(b, tkIdent, nm, line);
-          RemoveTokens(i, 5);
+          RemoveTokens(i, len);
           PyTbInsert(i, b);
         end;
       end;
@@ -10857,7 +10859,7 @@ var i, j, c, d, k, z, line: Integer; nm, r, names, cn: AnsiString; ok, foreign, 
   begin
     t := PyLexTokText(k);
     Result := (Tokens[k].Kind = tkIdent) and
-      ((t = 'str') or (t = 'lambda') or (t = 'int') or (t = 'float') or (t = 'repr') or (t = 'staticmethod'));
+      ((t = 'str') or (t = 'lambda') or (t = 'int') or (t = 'float') or (t = 'repr') or (t = 'staticmethod') or (t = '_pxxfn'));
     if not Result and (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkNewline, tkSemicolon]) then
       for q := lo to TokCount - 3 do
         if (Tokens[q].Kind = tkFunction) and PyNcIs(q + 1, t) and not PySubInClassBody(q, lo) then Result := True;
@@ -16236,9 +16238,1066 @@ begin
   end;
 end;
 
+{ `import os.path as osp`, `from os import path as osp`: the compiler knows
+  os.path itself, there is no module to name. `osp.x` is `os.path.x`. }
+procedure PySubOsPathAs(lo: Integer);
+var i, k, at: Integer; q: AnsiString; b: TPyTokBuf;
+begin
+  if lo < 0 then lo := 0;
+  i := lo;
+  while i < TokCount - 5 do
+  begin
+    at := -1;
+    if PyNcIs(i, 'os') and (Tokens[i + 1].Kind = tkDot) and PyNcIs(i + 2, 'path') and PyNcIs(i + 3, 'as') and (i > lo) then
+    begin
+      if Tokens[i - 1].Kind in [tkUses, tkComma] then at := i + 3;
+    end
+    else if (Tokens[i].Kind = tkUses) and (i >= lo + 2) then
+      if PyNcIs(i - 1, 'os') and PyNcIs(i - 2, 'from') then
+      begin
+        { among others: it goes, and `import os` stands in front }
+        k := i + 1;
+        while Tokens[k].Kind in [tkIdent, tkComma, tkLParen] do
+        begin
+          if PyNcIs(k, 'path') and PyNcIs(k + 1, 'as') and (Tokens[k + 3].Kind in [tkComma, tkNewline]) and
+             ((k > i + 1) or (Tokens[k + 3].Kind = tkComma)) then
+          begin
+            q := PyLexTokText(k + 2);
+            if k > i + 1 then RemoveTokens(k - 1, 4) else RemoveTokens(k, 4);
+            PySubSnippet('from os import path as ' + q + #10, Tokens[i].Line, b);
+            while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+            PyTbInsert(i - 2, b);
+            Break;
+          end;
+          Inc(k);
+        end;
+        if PyNcIs(i + 1, 'path') and PyNcIs(i + 2, 'as') and (Tokens[i + 4].Kind = tkNewline) then at := i + 2;
+      end;
+    if at >= 0 then
+    begin
+      q := PyLexTokText(at + 1);
+      if at = i + 2 then
+      begin
+        { import os }
+        RemoveTokens(i + 1, 3);
+        RemoveTokens(i - 2, 2);
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'os', Tokens[i - 2].Line);
+        PyTbInsert(i - 1, b);
+      end
+      else
+      begin
+        RemoveTokens(at, 2);
+        RemoveTokens(i + 1, 2);
+      end;
+      for k := TokCount - 3 downto i do
+        if PyNcIs(k, q) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k - 1].Kind <> tkDot) then
+        begin
+          PyTbInit(b);
+          PyTbAdd(b, tkIdent, 'os', Tokens[k].Line);
+          PyTbAdd(b, tkDot, '', Tokens[k].Line);
+          PyTbInsert(k, b);
+          PyNcSetName(k + 2, 'path');
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
+function PySubRealName(s, e, lo: Integer): AnsiString; forward;
+
+{ Is the colon at c the one of `x: T`, `self.x: T = v`? }
+function PySubAnnColon(c, lo: Integer): Boolean;
+begin
+  Result := False;
+  if (c <= lo) or (Tokens[c].Kind <> tkColon) then Exit;
+  Dec(c);
+  if Tokens[c].Kind <> tkIdent then Exit;
+  while (c - 2 >= lo) and (Tokens[c - 1].Kind = tkDot) and (Tokens[c - 2].Kind = tkIdent) do c := c - 2;
+  if PyNcIs(c, 'try') or PyNcIs(c, 'else') or PyNcIs(c, 'finally') then Exit;
+  if c <= lo then Result := True
+  else Result := Tokens[c - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon];
+end;
+
+function PySubThisModule(lo: Integer): AnsiString; forward;
+
+{ Does this file use unittest.mock? }
+function PySubUsesMock(lo: Integer): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  if lo < 0 then lo := 0;
+  for i := lo + 1 to TokCount - 3 do
+    if PyNcIs(i, 'mock') then
+      if ((Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, 'unittest')) or
+         ((Tokens[i - 1].Kind = tkUses) and PyNcIs(i - 2, 'unittest')) then begin Result := True; Exit; end;
+end;
+
+{ `m.__enter__.return_value = f`: of a mock, that is the mock in the place of
+  the method, where an object would give its class's method. }
+procedure PySubMockNames(lo: Integer);
+var i: Integer; w: AnsiString;
+begin
+  if not PySubUsesMock(lo) then Exit;
+  if lo < 0 then lo := 0;
+  for i := lo + 2 to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind in [tkDot, tkAssign]) then
+    begin
+      w := PyLexTokText(i);
+      if Length(w) > 4 then
+        if (Copy(w, 1, 2) = '__') and (Copy(w, Length(w) - 1, 2) = '__') then
+          if (Tokens[i + 1].Kind = tkAssign) or PyNcIs(i + 2, 'return_value') or PyNcIs(i + 2, 'side_effect') or
+             (Copy(PyLexTokText(i + 2), 1, 6) = 'assert') or (Copy(PyLexTokText(i + 2), 1, 4) = 'call') or
+             PyNcIs(i + 2, 'mock_calls') then
+            if (w <> '__name__') and (w <> '__doc__') and (w <> '__dict__') and (w <> '__class__') and (w <> '__module__') then
+              PyNcSetName(i, '_pxxdun' + w);
+    end;
+end;
+
+{ `o.read(*a)`: built-in methods that come in several shapes, read() and
+  read(n), are chosen by the number of arguments, and that is known when the
+  program runs: pydyn_methd(o, "read", [*a], {}) }
+procedure PySubStarShapes(lo: Integer);
+const NAMES = ':pop:read:readline:readlines:split:rsplit:strip:lstrip:rstrip:get:setdefault:update:index:find:' +
+              'rfind:rindex:count:startswith:endswith:encode:decode:splitlines:seek:';
+      TYPES = ':str:bytes:list:dict:set:tuple:int:float:bytearray:frozenset:object:cls:';
+var i, j, k, s, d, e, line: Integer; ok: Boolean; w: AnsiString; b: TPyTokBuf;
+begin
+  if lo < 0 then lo := 0;
+  i := TokCount - 3;
+  while i >= lo + 2 do
+  begin
+    ok := (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkLParen);
+    if ok then ok := Pos(':' + PyLexTokText(i) + ':', NAMES) > 0;
+    e := 0;
+    if ok then
+    begin
+      { a star at the front of an argument, and no keyword }
+      e := PySubClose(i + 1);
+      ok := False;
+      k := i + 2;
+      while k < e do
+      begin
+        if (Tokens[k].Kind = tkStar) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) then
+        begin
+          if Tokens[k + 1].Kind = tkStar then begin ok := False; Break; end;
+          ok := True;
+        end
+        else if (Tokens[k].Kind = tkAssign) or (Tokens[k].Kind = tkFor) then begin ok := False; Break; end;
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k);
+        k := PyLambdaColon(k) + 1;
+      end;
+    end;
+    if ok then
+    begin
+      { the start of what the method is of }
+      s := i - 2;
+      while ok do
+      begin
+        if Tokens[s].Kind in [tkRParen, tkRBrack, tkEnd] then
+        begin
+          d := 0;
+          j := s;
+          while j >= lo do
+          begin
+            if Tokens[j].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+            else if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(d);
+            if d = 0 then Break;
+            Dec(j);
+          end;
+          if j <= lo then begin ok := False; Break; end;
+          s := j;
+          if (Tokens[j].Kind <> tkBegin) and (Tokens[j - 1].Kind in [tkIdent, tkRParen, tkRBrack, tkString]) and
+             not (PyNcIs(j - 1, 'is') or PyNcIs(j - 1, 'yield') or PyNcIs(j - 1, 'assert') or PyNcIs(j - 1, 'raise') or
+                  PyNcIs(j - 1, 'del') or PyNcIs(j - 1, 'lambda') or PyNcIs(j - 1, 'await')) then
+          begin
+            s := j - 1;
+            Continue;
+          end;
+          Break;
+        end;
+        if not (Tokens[s].Kind in [tkIdent, tkString]) then begin ok := False; Break; end;
+        if s <= lo then Break;
+        if Tokens[s - 1].Kind <> tkDot then
+        begin
+          if (Tokens[s].Kind = tkString) and (Tokens[s - 1].Kind = tkString) then ok := False;
+          Break;
+        end;
+        s := s - 2;
+      end;
+      if ok and (Tokens[s].Kind = tkIdent) then
+      begin
+        w := PyLexTokText(s);
+        if (w = 'super') or PyNameIsImportedModule(w, lo, TokCount) then ok := False
+        else if (s = i - 2) and ((Pos(':' + w + ':', TYPES) > 0) or (w = 'self')) then ok := False;
+      end;
+    end;
+    if ok then
+    begin
+      line := Tokens[s].Line;
+      w := PyLexTokText(i);
+      PyTbInit(b);
+      PyTbAdd(b, tkRBrack, '', line);
+      PyTbAdd(b, tkComma, '', line);
+      PyTbAdd(b, tkBegin, '', line);
+      PyTbAdd(b, tkEnd, '', line);
+      PyTbInsert(e, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkComma, '', line);
+      PyTbAdd(b, tkString, w, line);
+      PyTbAdd(b, tkComma, '', line);
+      PyTbAdd(b, tkLBrack, '', line);
+      RemoveTokens(i - 1, 3);
+      PyTbInsert(i - 1, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkIdent, 'pydyn_methd', line);
+      PyTbAdd(b, tkLParen, '', line);
+      PyTbInsert(s, b);
+    end;
+    Dec(i);
+  end;
+end;
+
+{ A program with unittest.mock hands its mocks to code whose parameters name a
+  class. An annotation that does is Any in all of the program's own files. }
+procedure PySubMockProgram(lo: Integer);
+const KEEP = ':int:str:float:bool:bytes:bytearray:list:dict:set:tuple:frozenset:None:List:Dict:Set:Tuple:Optional:Union:' +
+             'Any:Callable:Iterator:Iterable:Generator:Sequence:Mapping:MutableMapping:Type:Literal:object:typing:t:' +
+             'collections:abc:ClassVar:InitVar:Final:deque:Deque:DefaultDict:defaultdict:self:complex:type:FrozenSet:';
+var i, j, e, d: Integer; src: AnsiString; own: Boolean; b: TPyTokBuf;
+
+  { the annotation at a..b-1 }
+  procedure Relax(a, b: Integer);
+  var q: Integer; own: Boolean;
+  begin
+    if (b <= a) or (b - a > 60) then Exit;
+    own := False;
+    for q := a to b - 1 do
+      if Tokens[q].Kind = tkIdent then
+      begin
+        if Pos(':' + PyLexTokText(q) + ':', KEEP) = 0 then own := True;
+        if PyNcIs(q, 'ClassVar') or PyNcIs(q, 'InitVar') then Exit;
+      end
+      else if (Tokens[q].Kind = tkString) and (b = a + 1) then own := True;
+    if not own then Exit;
+    if b > a + 1 then RemoveTokens(a + 1, b - a - 1);
+    Tokens[a].Kind := tkIdent;
+    PyNcSetName(a, 'Any');
+  end;
+
+begin
+  if not PyMockUsed then PyMockUsed := PySubUsesMock(lo);
+  if not PyMockUsed then Exit;
+  if lo < 0 then lo := 0;
+  src := PasSrcOfTok(lo);
+  if Pos('/lib/rtl/', src) > 0 then Exit;
+  { isinstance(m, K): a mock with K for its spec passes for one }
+  own := False;
+  for i := TokCount - 4 downto lo + 1 do
+    if PyNcIs(i, 'isinstance') and (Tokens[i + 1].Kind = tkLParen) and not (Tokens[i - 1].Kind in [tkDot, tkFunction]) then
+    begin
+      e := PySubClose(i + 1);
+      j := i + 2;
+      while (j < e) and (Tokens[j].Kind <> tkComma) do
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j) + 1 else Inc(j);
+      for d := j + 1 to e - 1 do
+        if Tokens[d].Kind = tkIdent then
+          if Pos(':' + PyLexTokText(d) + ':', KEEP) = 0 then
+          begin
+            PyNcSetName(i, '_pxxmkisi');
+            own := True;
+            Break;
+          end;
+    end;
+  if own then
+  begin
+    PySubSnippet('from unittest.mock import _isinst as _pxxmkisi' + #10, Tokens[lo].Line, b);
+    while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+    PySubInsertTop(PySubTopLine(lo), lo, b);
+  end;
+  i := TokCount - 3;
+  while i >= lo do
+  begin
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      { from the end: the result, then the parameters }
+      e := PySubClose(i + 2);
+      j := e + 1;
+      while not (Tokens[j].Kind in [tkColon, tkNewline, tkEOF]) do
+        if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j) + 1 else Inc(j);
+      if (j > e + 3) and (Tokens[j].Kind = tkColon) then Relax(e + 3, j)
+      else if (j = e + 3) and (Tokens[j].Kind = tkColon) then Relax(e + 2, j);
+      d := i + 3;
+      while d < PySubClose(i + 2) do
+      begin
+        if Tokens[d].Kind = tkColon then
+        begin
+          j := d + 1;
+          while not (Tokens[j].Kind in [tkComma, tkAssign, tkRParen]) do
+            if Tokens[j].Kind in [tkLParen, tkLBrack, tkBegin] then j := PySubClose(j) + 1 else Inc(j);
+          Relax(d + 1, j);
+          d := d + 1;
+        end
+        else if Tokens[d].Kind = tkAssign then
+          while not (Tokens[d + 1].Kind in [tkComma, tkRParen]) do
+            if Tokens[d + 1].Kind in [tkLParen, tkLBrack, tkBegin] then d := PySubClose(d + 1)
+            else if PyLambdaColon(d + 1) > d + 1 then d := PyLambdaColon(d + 1)
+            else Inc(d);
+        Inc(d);
+      end;
+    end
+    else if (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      { x: T, self.x: T = v }
+      j := i;
+      while (Tokens[j + 1].Kind = tkDot) and (Tokens[j + 2].Kind = tkIdent) do j := j + 2;
+      if Tokens[j + 1].Kind = tkColon then
+      begin
+        e := j + 2;
+        while not (Tokens[e].Kind in [tkAssign, tkNewline, tkSemicolon, tkEOF]) do
+          if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then e := PySubClose(e) + 1 else Inc(e);
+        if Tokens[j + 2].Kind = tkIdent then Relax(j + 2, e);
+      end;
+    end;
+    Dec(i);
+  end;
+end;
+
+{ The module that the source t calls x, by a line `import x`, `import a, m as x`;
+  '' when none does. }
+function PySubTextImport(const t, x: AnsiString): AnsiString;
+var i, j: Integer; w, l: AnsiString;
+begin
+  Result := '';
+  i := 1;
+  while i < Length(t) do
+  begin
+    j := i;
+    while (j <= Length(t)) and (t[j] <> #10) do Inc(j);
+    if Copy(t, i, 7) = 'import ' then
+    begin
+      l := Copy(t, i + 7, j - i - 7) + ',';
+      w := '';
+      for i := 1 to Length(l) do
+        if l[i] = ',' then
+        begin
+          if (w = x) or (Copy(w, 1, Length(x) + 1) = x + '.') then begin Result := x; Exit; end;
+          if Pos(' as ' + x + '|', w + '|') > 0 then begin Result := Copy(w, 1, Pos(' as ', w) - 1); Exit; end;
+          w := '';
+        end
+        else if (l[i] <> ' ') or (w <> '') then
+          if (l[i] <> #13) and (l[i] <> '#') then w := w + l[i];
+    end;
+    i := j + 1;
+  end;
+end;
+
+{ `patch("a.b.f")` names its target in a text. At the head of the file stand
+      import a.b as _pxxpm1
+      def _pxxpg1(): return _pxxpm1.f
+      def _pxxps1(v): _pxxpm1.f = v
+  and the text is _pxxmkT("a.b.f", _pxxpg1, _pxxps1). `patch.object(m, "f")` of
+  a module is the same; of a class or an object, the store makes the name one
+  that is looked up (PyStoredNames). }
+procedure PySubMockPatch(lo: Integer);
+var i, k, n, a, e, line, at, p: Integer; w, nm, md, rest, head, num, f: AnsiString; b: TPyTokBuf; isDict, isObj, own, again: Boolean; rnm: AnsiString;
+begin
+  if not PySubUsesMock(lo) then Exit;
+  if lo < 0 then lo := 0;
+  if Pos('/lib/rtl/', PasSrcOfTok(lo)) > 0 then Exit;
+  n := 0;
+  head := '';
+  line := Tokens[lo].Line;
+  i := TokCount - 5;
+  while i >= lo do
+  begin
+    if PyNcIs(i, 'patch') then
+    begin
+      isDict := False; isObj := False;
+      a := i + 1;
+      if Tokens[a].Kind = tkDot then
+      begin
+        isDict := PyNcIs(a + 1, 'dict');
+        isObj := PyLexTokText(a + 1) = 'object';     { a word of Pascal's }
+        if isDict or isObj then a := a + 2;
+      end;
+      if Tokens[a].Kind = tkLParen then
+      begin
+        nm := '';
+        e := a + 1;
+        if isObj then
+        begin
+          { the thing, and its attribute }
+          k := e;
+          while not (Tokens[k].Kind in [tkComma, tkRParen, tkEOF]) do
+            if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then k := PySubClose(k) + 1 else Inc(k);
+          if (Tokens[k].Kind = tkComma) and (Tokens[k + 1].Kind = tkString) then
+          begin
+            w := PyLexTokText(k + 1);
+            if Tokens[e].Kind = tkIdent then nm := PySubRealName(e, k - 1, lo);
+            if nm <> '' then
+            begin
+              md := nm;
+              for p := 1 to Length(md) do if md[p] = '.' then md[p] := '/';
+              if (md <> 'sys') and not PySubFindModule(md, 0) then nm := '';
+            end;
+            if nm <> '' then nm := nm + '.' + w
+            else if PySubTop(e, k, tkString, '') < 0 then
+            begin
+              Inc(n);
+              num := PyIntLiteralText(n);
+              head := head + 'def _pxxpn' + num + '(o, _pxxfn):' + #10 + ' o.' + w + ' = _pxxfn' + #10;
+              { patch.object(_pxxmkO(thing, _pxxpn1), "f") }
+              PyTbInit(b);
+              PyTbAdd(b, tkComma, '', Tokens[e].Line);
+              PyTbAdd(b, tkIdent, '_pxxpn' + num, Tokens[e].Line);
+              PyTbAdd(b, tkRParen, '', Tokens[e].Line);
+              PyTbInsert(k, b);
+              PyTbInit(b);
+              PyTbAdd(b, tkIdent, '_pxxmkO', Tokens[e].Line);
+              PyTbAdd(b, tkLParen, '', Tokens[e].Line);
+              PyTbInsert(e, b);
+            end;
+            { the thing itself stays, behind the text, for no one }
+            if nm <> '' then RemoveTokens(e + 1, k - 1 - e);
+          end;
+        end
+        else if (Tokens[e].Kind = tkString) and (Tokens[e + 1].Kind in [tkComma, tkRParen]) then
+          nm := PyLexTokText(e);
+        rnm := nm;
+        repeat
+          again := False;
+          if (nm = '') or (Pos('.', nm) < 2) or (Pos(' ', nm) > 0) then Break;
+          { "app.time.sleep" is time.sleep; the longest part that is a module: }
+          md := nm; rest := '';
+          repeat
+            p := 0;
+            for k := 1 to Length(md) do if md[k] = '.' then p := k;
+            if p = 0 then Break;
+            if rest = '' then rest := Copy(md, p + 1, Length(md)) else rest := Copy(md, p + 1, Length(md)) + '.' + rest;
+            md := Copy(md, 1, p - 1);
+            f := md;
+            for k := 1 to Length(f) do if f[k] = '.' then f[k] := '/';
+          until PySubFindModule(f, 0);
+          k := Pos('.', rest);
+          if (p > 0) and (k > 0) and not PyMvPas then
+          begin
+            w := PySubTextImport(PyMvText, Copy(rest, 1, k - 1));
+            if (w <> '') and (w <> md) then
+            begin
+              nm := w + Copy(rest, k, Length(rest));
+              again := True;
+            end;
+          end;
+        until not again;
+        if (nm <> '') and (Pos('.', nm) > 1) and (Pos(' ', nm) = 0) then
+        begin
+          { the longest part that is a module }
+          md := nm; rest := ''; own := False;
+          repeat
+            p := 0;
+            for k := 1 to Length(md) do if md[k] = '.' then p := k;
+            if p = 0 then Break;
+            if rest = '' then rest := Copy(md, p + 1, Length(md)) else rest := Copy(md, p + 1, Length(md)) + '.' + rest;
+            md := Copy(md, 1, p - 1);
+            f := md;
+            for k := 1 to Length(f) do if f[k] = '.' then f[k] := '/';
+            own := (md = '__main__') or (md = 'sys') or (md = 'builtins') or PySubFindModule(f, 0);
+          until own;
+          if own then
+          begin
+            Inc(n);
+            num := PyIntLiteralText(n);
+            if md = '__main__' then
+            begin
+              head := head + 'def _pxxpg' + num + '():' + #10 + ' return ' + rest + #10;
+              if not isDict then
+                if Pos('.', rest) = 0 then
+                  head := head + 'def _pxxps' + num + '(_pxxfn):' + #10 + ' global ' + rest + #10 + ' ' + rest + ' = _pxxfn' + #10
+                else head := head + 'def _pxxps' + num + '(_pxxfn):' + #10 + ' ' + rest + ' = _pxxfn' + #10;
+            end
+            else if md = 'builtins' then
+            begin
+              if PyLibStores = '' then PyLibStores := ':';
+              if Pos(':' + nm + ':', PyLibStores) = 0 then PyLibStores := PyLibStores + nm + ':';
+              head := head + '_pxxpo' + num + ' = ' + rest + #10 + 'def _pxxpg' + num + '():' + #10 +
+                      ' return pylibpatch_get("' + nm + '") if pylibpatch_has("' + nm + '") else _pxxpo' + num + #10 +
+                      'def _pxxps' + num + '(_pxxfn):' + #10 + ' pylibpatch_set("' + nm + '", _pxxfn)' + #10;
+            end
+            else
+            begin
+              if (md = 'sys') or (md = 'os') then begin head := head + 'import ' + md + #10; f := md; end
+              else
+              begin
+                f := '_pxxpm' + num;
+                head := head + 'import ' + md + ' as ' + f + #10;
+              end;
+              head := head + 'def _pxxpg' + num + '():' + #10 + ' return ' + f + '.' + rest + #10;
+              if not isDict then head := head + 'def _pxxps' + num + '(_pxxfn):' + #10 + ' ' + f + '.' + rest + ' = _pxxfn' + #10;
+            end;
+            if isDict then w := '_pxxmkT("' + rnm + '", _pxxpg' + num + ', None)'
+            else w := '_pxxmkT("' + rnm + '", _pxxpg' + num + ', _pxxps' + num + ')';
+            PySubSnippet(w + #10, Tokens[e].Line, b);
+            while b.T[b.N - 1].Kind <> tkRParen do Dec(b.N);
+            RemoveTokens(e, 1);
+            PyTbInsert(e, b);
+          end;
+        end;
+      end;
+    end;
+    Dec(i);
+  end;
+  if head = '' then Exit;
+  head := 'from unittest.mock import _Target as _pxxmkT, _Object as _pxxmkO' + #10 + head;
+  PySubSnippet(head, line, b);
+  while not (b.T[b.N - 1].Kind in [tkNewline, tkDedent]) do Dec(b.N);
+  at := PySubImportSpot(lo);
+  PySubInsertTop(at, lo, b);
+end;
+
+{ Does the source t say `from x import nm`, or `.. import y as nm`? }
+function PySubTextFrom(const t, nm: AnsiString): Boolean;
+var i, j: Integer; w: AnsiString; imp, par: Boolean;
+begin
+  Result := False;
+  i := 1;
+  while i < Length(t) do
+  begin
+    if Copy(t, i, 5) = 'from ' then
+    begin
+      imp := False; par := False; w := '';
+      j := i + 5;
+      while j <= Length(t) + 1 do
+      begin
+        if (j <= Length(t)) and (t[j] in ['a'..'z', 'A'..'Z', '0'..'9', '_', #128..#255]) then w := w + t[j]
+        else
+        begin
+          if w = 'import' then imp := True
+          else if imp and (w = nm) then begin Result := True; Exit; end;
+          w := '';
+          if j > Length(t) then Break;
+          if t[j] = '(' then par := True;
+          if t[j] = ')' then Break;
+          if (t[j] = #10) and not par then Break;
+        end;
+        Inc(j);
+      end;
+      i := j;
+    end;
+    while (i <= Length(t)) and (t[i] <> #10) do Inc(i);
+    Inc(i);
+  end;
+end;
+
+{ `mod.K = v` where K is a class of mod, or a name mod imports: calls of K there, and of mod.K, go
+  through a variable, `_pxxcv_K = K` behind the class, and the store is to it. }
+procedure PySubClassStores(lo: Integer);
+var i, k, s, e, line: Integer; nm, md, this: AnsiString; b: TPyTokBuf; ok: Boolean;
+begin
+  if lo < 0 then lo := 0;
+  for i := lo + 2 to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+       (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      s := i;
+      while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+      if s > lo then
+        if (Tokens[s - 1].Kind in [tkLParen, tkComma]) or PySubAnnColon(s - 1, lo) then Continue;
+      md := PySubRealName(s, i - 2, lo);
+      if md = '' then Continue;
+      nm := md;
+      for k := 1 to Length(nm) do if nm[k] = '.' then nm[k] := '/';
+      if not PySubFindModule(nm, 0) then Continue;
+      if PyMvPas or (PyMvText = '') then Continue;
+      nm := PyLexTokText(i);
+      if (Pos(#10 + 'class ' + nm + ':', PyMvText) = 0) and (Pos(#10 + 'class ' + nm + '(', PyMvText) = 0) and
+         (Copy(PyMvText, 1, Length(nm) + 7) <> 'class ' + nm + ':') and (Copy(PyMvText, 1, Length(nm) + 7) <> 'class ' + nm + '(') and
+         not PySubTextFrom(PyMvText, nm) then Continue;
+      if PyClsStores = '' then PyClsStores := ':';
+      nm := PyLexTokText(i - 2) + '.' + nm;
+      { by the module's own last name }
+      for k := Length(md) downto 1 do if md[k] = '.' then begin md := Copy(md, k + 1, Length(md)); Break; end;
+      nm := md + '.' + PyLexTokText(i);
+      if Pos(':' + nm + ':', PyClsStores) = 0 then PyClsStores := PyClsStores + nm + ':';
+    end;
+  if PyClsStores = '' then Exit;
+  this := PySubThisModule(lo);
+  i := TokCount - 3;
+  while i >= lo do
+  begin
+    if Tokens[i].Kind = tkIdent then
+    begin
+      nm := PyLexTokText(i);
+      if Pos('.' + nm + ':', PyClsStores) > 0 then
+      begin
+        ok := False;
+        if i >= lo + 2 then
+          if (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) then
+          begin
+            s := i;
+            while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+            md := PySubRealName(s, i - 2, lo);
+            for k := Length(md) downto 1 do if md[k] = '.' then begin md := Copy(md, k + 1, Length(md)); Break; end;
+            ok := (md <> '') and (Pos(':' + md + '.' + nm + ':', PyClsStores) > 0);
+            if ok and (s > lo) then
+              if (Tokens[s - 1].Kind in [tkClass, tkUses, tkExcept]) or PyNcIs(s - 1, 'from') then ok := False;
+          end;
+        if not ok and (Pos(':' + this + '.' + nm + ':', PyClsStores) > 0) then
+        begin
+          { in the module itself: calls, and K.make(..) }
+          ok := (Tokens[i + 1].Kind in [tkLParen, tkDot]);
+          if not ok and (i > lo) then
+            ok := (Tokens[i - 1].Kind in [tkAssign, tkExit]) and (Tokens[i + 1].Kind in [tkNewline, tkSemicolon]);
+          if ok and (i > lo) then
+            ok := not (Tokens[i - 1].Kind in [tkClass, tkDot, tkUses, tkFunction, tkExcept]) and not PyNcIs(i - 1, 'from');
+        end;
+        if ok then
+        begin
+          { a base class, and the class isinstance asks for, stay }
+          k := i - 1;
+          while (k > lo) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do
+          begin
+            if Tokens[k].Kind = tkClass then ok := False;
+            Dec(k);
+          end;
+        end;
+        if ok then PyNcSetName(i, '_pxxcv_' + nm);
+      end;
+    end
+    else if (Tokens[i].Kind = tkUses) and (i >= lo + 2) and not PyNcLineStart(i, lo) then
+    begin
+      { from x import K, y as z }
+      e := i + 1;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) or (Tokens[i + 1].Kind = tkLParen) and
+            (Tokens[e].Kind = tkNewline) and (PySubClose(i + 1) > e) do Inc(e);
+      md := '';
+      for k := i + 1 to e - 1 do
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkComma, tkRParen, tkNewline, tkSemicolon]) then
+          if Pos(':' + this + '.' + PyLexTokText(k) + ':', PyClsStores) > 0 then
+            md := md + '_pxxcv_' + PyLexTokText(k) + ' = [' + PyLexTokText(k) + '][0]' + #10;
+      if (md <> '') and (Tokens[e].Kind = tkNewline) then
+      begin
+        PySubSnippet(md, Tokens[i].Line, b);
+        while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+        PyTbInsert(e + 1, b);
+      end;
+    end
+    else if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      nm := PyLexTokText(i + 1);
+      if Pos(':' + this + '.' + nm + ':', PyClsStores) > 0 then
+        if PySubOuter(i, lo) < 0 then
+        begin
+          e := PyNcEnd(i);
+          line := Tokens[i].Line;
+          PySubSnippet('_pxxcv_' + nm + ' = [' + nm + '][0]' + #10, line, b);
+          while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+          if e >= 0 then PyTbInsert(e, b);
+        end;
+    end;
+    Dec(i);
+  end;
+end;
+
+{ The last word of the name of the module at lo: `c` for a/b/c.py, for
+  a/b/c/__init__.py and for mimic_a_b_c.py. }
+function PySubThisModule(lo: Integer): AnsiString;
+var i, a: Integer; p: AnsiString;
+begin
+  p := PasSrcOfTok(lo);
+  if p = '' then p := DbgSrcName;
+  i := Length(p);
+  while (i > 0) and (p[i] <> '.') and (p[i] <> '/') do Dec(i);
+  if (i > 0) and (p[i] = '.') then p := Copy(p, 1, i - 1);
+  if Copy(p, Length(p) - 8, 9) = '/__init__' then p := Copy(p, 1, Length(p) - 9);
+  a := 1;
+  for i := 1 to Length(p) do if p[i] = '/' then a := i + 1;
+  p := Copy(p, a, Length(p));
+  if Copy(p, 1, 6) = 'mimic_' then
+  begin
+    a := 7;
+    for i := 8 to Length(p) - 1 do if (p[i] = '_') and (p[7] <> '_') then a := i + 1;
+    p := Copy(p, a, Length(p));
+  end;
+  Result := p;
+end;
+
+{ The last word of the module that q is in this file, or '' }
+function PySubModOfName(const q: AnsiString; lo: Integer): AnsiString;
+var i, k: Integer;
+begin
+  Result := '';
+  for i := lo to TokCount - 2 do
+    if Tokens[i].Kind = tkUses then
+    begin
+      k := i + 1;
+      if Tokens[k].Kind = tkLParen then Inc(k);
+      while Tokens[k].Kind in [tkIdent, tkDot, tkComma] do
+      begin
+        if PyNcIs(k, 'as') then
+        begin
+          if PyNcIs(k + 1, q) then begin Result := PyLexTokText(k - 1); Exit; end;
+          Inc(k);
+        end
+        else if PyNcIs(k, q) and not PyNcIs(k + 1, 'as') and (Tokens[k + 1].Kind <> tkDot) then
+        begin Result := q; Exit; end;
+        Inc(k);
+      end;
+    end;
+end;
+
+{ The dotted name of a.b.c at s..e by the imports of this file: `t.sleep` is
+  time.sleep after `import time as t`. '' when a is no module. }
+function PySubRealName(s, e, lo: Integer): AnsiString;
+var i, k, n: Integer; q, full, pkg: AnsiString;
+begin
+  Result := '';
+  q := PyLexTokText(s);
+  full := '';
+  if lo < 0 then lo := 0;
+  i := lo;
+  while (i < TokCount - 2) and (full = '') do
+  begin
+    if Tokens[i].Kind = tkUses then
+    begin
+      pkg := '';
+      k := i - 1;
+      while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot]) and not PyNcIs(k, 'from') do Dec(k);
+      if k >= lo then
+        if (k < i - 1) and PyNcIs(k, 'from') then
+          for n := k + 1 to i - 1 do
+            if Tokens[n].Kind = tkDot then pkg := pkg + '.' else pkg := pkg + PyLexTokText(n);
+      k := i + 1;
+      if Tokens[k].Kind = tkLParen then Inc(k);
+      while (Tokens[k].Kind = tkIdent) and (full = '') do
+      begin
+        n := k;
+        while (Tokens[n + 1].Kind = tkDot) and (Tokens[n + 2].Kind = tkIdent) do n := n + 2;
+        if PyNcIs(n + 1, 'as') then
+        begin
+          if PyNcIs(n + 2, q) then
+            while k <= n do
+            begin
+              if Tokens[k].Kind = tkDot then full := full + '.' else full := full + PyLexTokText(k);
+              Inc(k);
+            end;
+          n := n + 2;
+        end
+        else if PyNcIs(k, q) then full := q;
+        k := n + 1;
+        if Tokens[k].Kind = tkComma then Inc(k) else Break;
+      end;
+      if (full <> '') and (pkg <> '') then full := pkg + '.' + full;
+    end;
+    Inc(i);
+  end;
+  if full = '' then Exit;
+  for k := s + 1 to e do
+    if Tokens[k].Kind = tkDot then full := full + '.' else full := full + PyLexTokText(k);
+  Result := full;
+end;
+
+{ Is the dotted name nm a function of a library module in Pascal, or of one the
+  compiler knows by itself? }
+function PySubPasFunc(const nm: AnsiString): Boolean;
+var i, p: Integer; md, f, t: AnsiString;
+begin
+  Result := False;
+  p := 0;
+  for i := 1 to Length(nm) do if nm[i] = '.' then p := i;
+  if p < 2 then Exit;
+  md := Copy(nm, 1, p - 1);
+  f := Copy(nm, p + 1, Length(nm));
+  if (md = 'sys') or (f = 'environ') or (f = 'path') or (f = 'name') or (f = 'sep') or (f = 'linesep') or
+     (f = 'pathsep') or (f = 'devnull') or (f = 'pi') or (f = 'tau') or (f = 'inf') or (f = 'nan') or (f = 'e') then Exit;
+  for i := 1 to Length(md) do if md[i] = '.' then md[i] := '/';
+  if not PySubFindModule(md, 0) then Exit;
+  if PyMvText[1] = ':' then
+  begin
+    Result := Pos(':' + f + ':', PyMvText) > 0;
+    Exit;
+  end;
+  if not PyMvPas then
+  begin
+    { `random.random`, `glob.glob`: a variable of that name would hide the module }
+    p := 0;
+    for i := 1 to Length(md) do if md[i] = '/' then p := i;
+    if Copy(md, p + 1, Length(md)) = f then
+      Result := (Pos(#10 + 'def ' + f + '(', PyMvText) > 0) or (Pos(#10 + f + ' = ', PyMvText) > 0);
+    Exit;
+  end;
+  t := LowerCase(PyMvText);
+  f := LowerCase(f);
+  p := Pos(#10 + 'implementation', t);
+  if p > 0 then t := Copy(t, 1, p);
+  Result := (Pos('function ' + f + '(', t) > 0) or (Pos('function ' + f + ':', t) > 0) or
+            (Pos('procedure ' + f + '(', t) > 0) or (Pos('procedure ' + f + ';', t) > 0);
+end;
+
+{ `time.sleep = f`. The library is compiled as it is, so the store goes to a
+  table, `pylibpatch_set("time.sleep", f)`, and each use of time.sleep in this
+  file and in those read after it looks there first. }
+procedure PySubLibStores(lo: Integer);
+const NOARG = ':getcwd:getpid:cpu_count:getppid:getlogin:times:';
+      TWO = ':rename:replace:kill:link:symlink:chmod:samefile:relpath:atan2:copysign:fmod:pow:';
+var i, s, e, k, line: Integer; nm, w: AnsiString; b: TPyTokBuf;
+
+  procedure Key(const f: AnsiString);
+  begin
+    PyTbAdd(b, tkIdent, f, line);
+    PyTbAdd(b, tkLParen, '', line);
+    PyTbAdd(b, tkString, nm, line);
+    PyTbAdd(b, tkRParen, '', line);
+  end;
+
+  procedure Orig;
+  var q: Integer;
+  begin
+    for q := s to i do PyTbTok(b, Tokens[q]);
+  end;
+
+begin
+  if lo < 0 then lo := 0;
+  for i := lo + 2 to TokCount - 3 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkAssign) and
+       (Tokens[i - 2].Kind = tkIdent) then
+    begin
+      s := i;
+      while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+      if s > lo then
+        if not (Tokens[s - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) then Continue;
+      if s > lo then
+        if PySubAnnColon(s - 1, lo) then Continue;
+      nm := PySubRealName(s, i, lo);
+      if nm = '' then Continue;
+      if Pos(':' + nm + ':', PyLibStores) = 0 then
+        if PySubPasFunc(nm) then
+        begin
+          if PyLibStores = '' then PyLibStores := ':';
+          PyLibStores := PyLibStores + nm + ':';
+        end;
+    end;
+  if PyLibStores = '' then Exit;
+  i := TokCount - 2;
+  while i >= lo + 2 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) and
+       (Pos('.' + PyLexTokText(i) + ':', PyLibStores) > 0) then
+    begin
+      s := i;
+      while (s - 2 >= lo) and (Tokens[s - 1].Kind = tkDot) and (Tokens[s - 2].Kind = tkIdent) do s := s - 2;
+      nm := '';
+      if s = lo then nm := PySubRealName(s, i, lo)
+      else if not (Tokens[s - 1].Kind in [tkDot, tkUses, tkFunction]) and not PyNcIs(s - 1, 'from') then nm := PySubRealName(s, i, lo);
+      if nm <> '' then
+        if Pos(':' + nm + ':', PyLibStores) = 0 then nm := '';
+      if (nm <> '') and (Tokens[i + 1].Kind in [tkUses, tkDot]) then nm := '';
+      if nm <> '' then
+      begin
+        line := Tokens[s].Line;
+        PyTbInit(b);
+        if Tokens[i + 1].Kind = tkAssign then
+        begin
+          e := i + 2;
+          while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+            if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then e := PySubClose(e) + 1 else Inc(e);
+          if (PySubTop(i + 2, e, tkAssign, '') < 0) and (PySubTop(i + 2, e, tkComma, '') < 0) and
+             ((s = lo) or (Tokens[s - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) and
+              not PySubAnnColon(s - 1, lo)) then
+          begin
+            PyTbAdd(b, tkRParen, '', line);
+            PyTbInsert(e, b);
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, 'pylibpatch_set', line);
+            PyTbAdd(b, tkLParen, '', line);
+            PyTbAdd(b, tkString, nm, line);
+            PyTbAdd(b, tkComma, '', line);
+            RemoveTokens(s, i + 2 - s);
+            PyTbInsert(s, b);
+          end;
+        end
+        else
+        begin
+          PyTbAdd(b, tkLParen, '', line);
+          Key('pylibpatch_get');
+          e := i;
+          if Tokens[i + 1].Kind = tkLParen then
+          begin
+            e := PySubClose(i + 1);
+            for k := i + 1 to e do PyTbTok(b, Tokens[k]);
+          end;
+          PyTbAdd(b, tkIf, '', line);
+          Key('pylibpatch_has');
+          PyTbAdd(b, tkElse, '', line);
+          if e > i then
+          begin
+            Orig;
+            for k := i + 1 to e do PyTbTok(b, Tokens[k]);
+          end
+          else if (Copy(nm, 1, 3) = 'os.') or (Copy(nm, 1, 5) = 'math.') then
+          begin
+            { those can only be called }
+            w := ':' + PyLexTokText(i) + ':';
+            PyTbAdd(b, tkIdent, 'lambda', line);
+            if Pos(w, NOARG) = 0 then PyTbAdd(b, tkIdent, '_pxxa', line);
+            if Pos(w, TWO) > 0 then
+            begin
+              PyTbAdd(b, tkComma, '', line);
+              PyTbAdd(b, tkIdent, '_pxxb', line);
+            end;
+            PyTbAdd(b, tkColon, '', line);
+            Orig;
+            PyTbAdd(b, tkLParen, '', line);
+            if Pos(w, NOARG) = 0 then PyTbAdd(b, tkIdent, '_pxxa', line);
+            if Pos(w, TWO) > 0 then
+            begin
+              PyTbAdd(b, tkComma, '', line);
+              PyTbAdd(b, tkIdent, '_pxxb', line);
+            end;
+            PyTbAdd(b, tkRParen, '', line);
+          end
+          else Orig;
+          PyTbAdd(b, tkRParen, '', line);
+          RemoveTokens(s, e + 1 - s);
+          PyTbInsert(s, b);
+        end;
+        i := s;
+      end;
+    end;
+    { open(..), when builtins.open is }
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and (Pos(':builtins.', PyLibStores) > 0) then
+      if not (Tokens[i - 1].Kind in [tkDot, tkFunction, tkClass]) and (Pos('/lib/rtl/', PasSrcOfTok(lo)) = 0) then
+        if Pos(':builtins.' + PyLexTokText(i) + ':', PyLibStores) > 0 then
+        begin
+          line := Tokens[i].Line;
+          nm := 'builtins.' + PyLexTokText(i);
+          s := i;
+          e := PySubClose(i + 1);
+          PyTbInit(b);
+          PyTbAdd(b, tkLParen, '', line);
+          Key('pylibpatch_get');
+          for k := i + 1 to e do PyTbTok(b, Tokens[k]);
+          PyTbAdd(b, tkIf, '', line);
+          Key('pylibpatch_has');
+          PyTbAdd(b, tkElse, '', line);
+          for k := i to e do PyTbTok(b, Tokens[k]);
+          PyTbAdd(b, tkRParen, '', line);
+          RemoveTokens(i, e + 1 - i);
+          PyTbInsert(i, b);
+        end;
+    Dec(i);
+  end;
+end;
+
+{ `mod.f = g`, where f is a def of mod, or a name that mod imports: calls in
+  mod, and of mod.f, were bound to the def when compiling and the store changed
+  nothing. In the module, read after the file that stores,
+      def f(..): ..      is   def __pxxdec..f(..): ..
+                              f = __pxxdec..f
+  and `from m import f` is `from m import f as g`, `f = g`. }
+procedure PySubModStores(lo: Integer);
+var i, k, e, n, line: Integer; m, nm, this, num: AnsiString; b: TPyTokBuf;
+begin
+  if lo < 0 then lo := 0;
+  for i := lo to TokCount - 7 do
+  begin
+    m := '';
+    if i < 0 then Continue;
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and (Tokens[i + 2].Kind = tkIdent) and
+       (Tokens[i + 3].Kind = tkAssign) then
+    begin
+      if i > lo then
+        if not (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkDot, tkComma, tkAssign]) then Continue;
+      k := i;
+      while (k - 2 >= lo) and (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
+      if k > lo then
+        if PySubAnnColon(k - 1, lo) then Continue;
+      nm := PyLexTokText(i + 2);
+      if i > lo then
+        if Tokens[i - 1].Kind = tkDot then
+        begin
+          { a.b.f = g }
+          k := i;
+          while (k - 2 >= lo) and (Tokens[k - 1].Kind = tkDot) and (Tokens[k - 2].Kind = tkIdent) do k := k - 2;
+          if (Tokens[k].Kind = tkIdent) and PyNameIsImportedModule(PyLexTokText(k), lo, TokCount) then m := PyLexTokText(i);
+        end;
+      if m = '' then m := PySubModOfName(PyLexTokText(i), lo);
+    end
+    else if PyNcIs(i, 'setattr') and (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkIdent) and
+            (Tokens[i + 3].Kind = tkComma) and (Tokens[i + 4].Kind = tkString) and (Tokens[i + 5].Kind = tkComma) then
+    begin
+      nm := PyLexTokText(i + 4);
+      m := PySubModOfName(PyLexTokText(i + 2), lo);
+    end;
+    if (m = '') or (m = nm) then Continue;
+    if PyModStores = '' then PyModStores := ':';
+    if Pos(':' + m + '.' + nm + ':', PyModStores) = 0 then PyModStores := PyModStores + m + '.' + nm + ':';
+  end;
+  if PyModStores = '' then Exit;
+  this := PySubThisModule(lo);
+  n := 0;
+  for i := TokCount - 4 downto lo do
+  begin
+    if i < 0 then Break;
+    line := Tokens[i].Line;
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) then
+    begin
+      nm := PyLexTokText(i + 1);
+      if Pos(':' + this + '.' + nm + ':', PyModStores) = 0 then Continue;
+      if (PySubOuter(i, lo) >= 0) or (PySubDecorated(i, lo) <> i) then Continue;
+      e := PyNcEnd(i);
+      if e < 0 then Continue;
+      Inc(n);
+      num := PyIntLiteralText(n);
+      PySubSnippet(nm + ' = __pxxdec9200' + num + '_' + nm + #10, line, b);
+      while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+      PyTbInsert(e, b);
+      PyNcSetName(i + 1, '__pxxdec9200' + num + '_' + nm);
+    end
+    else if (Tokens[i].Kind = tkUses) and (i >= lo + 2) and (Tokens[i - 1].Kind = tkIdent) and not PyNcLineStart(i, lo) then
+    begin
+      { from a.m import f, g as h }
+      k := i - 1;
+      while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot]) and not PyNcIs(k, 'from') do Dec(k);
+      if not PyNcIs(k, 'from') then Continue;
+      if PySubOuter(k, lo) >= 0 then Continue;
+      m := PyLexTokText(i - 1);
+      e := i + 1;
+      while not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkEOF]) or (Tokens[i + 1].Kind = tkLParen) and
+            (Tokens[e].Kind = tkNewline) and (PySubClose(i + 1) > e) do Inc(e);
+      num := '';
+      k := e - 1;
+      while k > i do
+      begin
+        if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkUses, tkComma, tkLParen, tkNewline]) and
+           not PyNcIs(k + 1, 'as') then
+        begin
+          nm := PyLexTokText(k);
+          if (Pos(':' + this + '.' + nm + ':', PyModStores) > 0) or (Pos(':' + m + '.' + nm + ':', PyModStores) > 0) then
+          begin
+            num := num + nm + ' = _pxxfi_' + nm + #10;
+            PyTbInit(b);
+            PyTbAdd(b, tkIdent, 'as', line);
+            PyTbAdd(b, tkIdent, '_pxxfi_' + nm, line);
+            PyTbInsert(k + 1, b);
+            e := e + 2;
+          end;
+        end;
+        Dec(k);
+      end;
+      if num = '' then Continue;
+      PySubSnippet(num, line, b);
+      while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+      if Tokens[e].Kind = tkSemicolon then Continue;
+      PyTbInsert(e + 1, b);
+    end;
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then PySubDoctest(lo);
+  if not PySubBusy then PySubMockProgram(lo);
   PySubFromFile(lo);
   PySubPrivate(lo);
   if not PySubBusy then PySubLocalMakers(lo);
@@ -16265,8 +17324,15 @@ begin
   PySubTypedDicts(lo);
   if PySubBusy then Exit;
   PySubBusy := True;
+  PySubMockPatch(lo);
   PySubModValues(lo);
   PySubTargets(lo);
+  PySubOsPathAs(lo);
+  PySubStarShapes(lo);
+  PySubMockNames(lo);
+  PySubClassStores(lo);
+  PySubModStores(lo);
+  PySubLibStores(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
   PySubModSplit(lo, 'time', '_pxxtz');

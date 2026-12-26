@@ -1,0 +1,17 @@
+2 3 [1]
+2 6 8 []
+['a', 'b', 'c'] ['a', 'b c'] a b c ['', ''] 2 2 True
+3 1 2 6
+['a', 'b'] ['a', 'b c'] [b'a', b'b']
+{1: 2} {1, 2}
+b'a' b'a' axb
+b'a' b'bc'
+3
+ab cdef
+z
+
+abc def
+
+((5, ()), 2, [[1], None]) (1, (2, 3)) 4 (9, ())
+TypeError
+pop from empty list

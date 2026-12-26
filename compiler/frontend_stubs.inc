@@ -346,6 +346,11 @@ begin
   Error('internal: PyCloneArgChain reached in a build without the NilPy frontend');
 end;
 
+function PyImportsHere(const nm: AnsiString): Boolean;
+begin
+  PyImportsHere := False;
+end;
+
 function PyQualifyNested(const name: AnsiString): AnsiString;
 begin
   Error('internal: PyQualifyNested reached in a build without the NilPy frontend');

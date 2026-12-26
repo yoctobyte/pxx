@@ -1,0 +1,52 @@
+3 True 1 call(1, a=2) [call(1, a=2)] [call(1, a=2)]
+AssertionError expected call not found.
+Expected: mock(2)
+  Actual: mock(1, a=2)
+AssertionError Expected 'mock' to have been called once. Called 2 times.
+Calls: [call(1, a=2), call(5)].
+AssertionError Expected 'mock' to not have been called. Called 2 times.
+Calls: [call(1, a=2), call(5)].
+AssertionError Calls not found.
+Expected: [call(9)]
+  Actual: [call(1, a=2), call(5)]
+AssertionError mock(7) call not found
+(5,) {} True True True
+[call.a.b(1), call.a.b().c('x', k=1), call.d()] [call.a.b(1), call.d()] call(1)
+True
+1
+ValueError bad
+3
+KeyError 'k'
+8
+r
+9
+AttributeError Mock object has no attribute 'nope'
+True True
+3
+AttributeError Mock object has no attribute 'b'
+0 True [] False 1
+4
+it call('q')
+8
+True
+[1, 2] [1, 2]
+7 1
+3 4
+OSError o
+1
+False 3
+sentinel.foo True <ANY> call(1, b=2) call.a.b(3) x sentinel.DEFAULT
+8 True
+AttributeError mock.new
+AttributeError 'assert_foo' is not a valid assertion. Use a spec for the mock if 'assert_foo' is meant to be an attribute.
+AttributeError 'called_once' is not a valid assertion. Use a spec for the mock if 'called_once' is meant to be an attribute.
+l1
+l2
+
+l1
+ ['l2\n']
+[call.kid(1)]
+[call(1), call().foo(2)] False True
+False True
+5
+AttributeError Mock object has no attribute 'zork'

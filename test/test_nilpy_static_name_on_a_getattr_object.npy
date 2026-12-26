@@ -1,0 +1,12 @@
+class St:
+    @staticmethod
+    def make(p): return 1
+class G:
+    def __getattr__(self, n):
+        if n.startswith("__"): raise AttributeError(n)
+        return lambda *a: "called"
+for S in [G()]:
+    try: print(S.make.__class__ is not None)
+    except AttributeError as e: print("R", e)
+    try: print(S.make(1))
+    except AttributeError as e: print("C", e)

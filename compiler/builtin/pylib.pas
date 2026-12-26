@@ -4305,6 +4305,11 @@ function PyMethCallStaged(obj: Pointer; mi: PMethInfo; nPos: Integer; const a0, 
 function PySigBind(sig: Pointer; args, kwNames: TPyList; n: Integer): Boolean;
 function PySigPosMax(sig: Pointer): Integer;   { how many go by position }
 
+{ `time.sleep = f`: what is in the place of a library function, by its name }
+procedure pylibpatch_set(const nm, v: Variant);
+function pylibpatch_has(const nm: Variant): Boolean;
+function pylibpatch_get(const nm: Variant): Variant;
+
 implementation
 
 var PyValObjs: Boolean = False;    { the program has a class over str, int or float }
@@ -31701,6 +31706,25 @@ begin
     end;
   if star <> nil then PXXObjRelease(Pointer(star));
   if kwd <> nil then PXXObjRelease(Pointer(kwd));
+end;
+
+var PyLibPatches: TPyDict = nil;
+
+procedure pylibpatch_set(const nm, v: Variant);
+begin
+  if PyLibPatches = nil then PyLibPatches := TPyDict.Create;
+  PyLibPatches.store(nm, v);
+end;
+
+function pylibpatch_has(const nm: Variant): Boolean;
+begin
+  Result := False;
+  if PyLibPatches <> nil then Result := PyLibPatches.__dcontains(nm);
+end;
+
+function pylibpatch_get(const nm: Variant): Variant;
+begin
+  Result := PyLibPatches.fetch(nm);
 end;
 
 function PySigPosMax(sig: Pointer): Integer;

@@ -12457,7 +12457,7 @@ end;
 function IRPySetattrStore(node: Integer): Integer;
 { `o.x = v` where o's class, an ancestor or a subclass of it has a `__setattr__`:
   the call that runs it, or -1. }
-var ci, c, lhs, a0, a1, a2, nm: Integer; hit: Boolean;
+var ci, c, lhs, a0, a1, a2, nm, base: Integer; hit: Boolean;
 begin
   Result := -1;
   if ASTSLen[node] = PY_ASSIGN_UNGUARDED then Exit;
@@ -12474,7 +12474,17 @@ begin
   ASTSLen[nm] := ASTSLen[lhs];
   ASTTk[nm] := Ord(tyString);
   a0 := AllocNode(AN_ARG);
-  ASTLeft[a0] := PyForceVariant(ASTLeft[lhs]);
+  { `h.x.y = v`: the receiver is C(pyvarobj(value)), a pointer that nobody
+    counted. Put into a variant again it would be released once too often: the
+    value itself goes along. }
+  base := ASTLeft[lhs];
+  while (base >= 0) and (ASTKind[base] in [AN_PTR_CAST, AN_CLASS_CAST]) do base := ASTLeft[base];
+  c := -1;
+  if base >= 0 then
+    if (ASTKind[base] = AN_CALL) and (ASTIVal[base] >= 0) then
+      if ASTIVal[base] = FindProc('pyvarobj') then c := ASTLeft[ASTLeft[base]];
+  if c >= 0 then ASTLeft[a0] := c
+  else ASTLeft[a0] := PyForceVariant(ASTLeft[lhs]);
   a1 := AllocNode(AN_ARG);
   ASTLeft[a1] := nm;
   a2 := AllocNode(AN_ARG);

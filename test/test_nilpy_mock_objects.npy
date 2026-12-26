@@ -1,0 +1,44 @@
+from unittest.mock import Mock, MagicMock, call, ANY, sentinel, DEFAULT, patch, seal, mock_open, PropertyMock, create_autospec, NonCallableMock
+import unittest.mock as um
+def sh(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+m = Mock(return_value=3)
+print(m(1, a=2), m.called, m.call_count, m.call_args, m.call_args_list, m.mock_calls)
+m.assert_called_once_with(1, a=2); m.assert_called_with(1, a=ANY)
+sh(lambda: m.assert_called_with(2)); m(5); sh(m.assert_called_once); sh(m.assert_not_called)
+m.assert_any_call(1, a=2); m.assert_has_calls([call(1, a=2), call(5)]); sh(lambda: m.assert_has_calls([call(9)])); sh(lambda: m.assert_any_call(7))
+print(m.call_args.args, m.call_args.kwargs, m.call_args == call(5), m.call_args == ((5,),), m.call_args_list == [call(1, a=2), call(5)])
+r = Mock(name="root"); r.a.b(1).c("x", k=1); r.d()
+print(r.mock_calls, r.method_calls, r.a.b.call_args); print(r.mock_calls == [call.a.b(1), call.a.b().c("x", k=1), call.d()])
+s = Mock(side_effect=[1, ValueError("bad"), 3]); print(s()); sh(s); print(s()); sh(s) if False else None
+e = Mock(side_effect=KeyError("k")); sh(e); e.side_effect = lambda x: x * 2; print(e(4)); e.side_effect = None; e.return_value = "r"; print(e(1))
+e2 = Mock(side_effect=lambda *a: DEFAULT, return_value=9); print(e2(1))
+class K:
+    z = 5
+    def go(self, x): return x
+    @property
+    def p(self): return 1
+sp = Mock(spec=K); sp.go(1); sh(lambda: sp.nope); print(isinstance(sp, K), sp.go.called); sp.extra = 1
+ss = Mock(spec_set=["a"]); ss.a = 3; print(ss.a); 
+def bad(): ss.b = 1
+sh(bad)
+mm = MagicMock(); print(len(mm), bool(mm), list(mm), 3 in mm, int(mm)); mm.__len__.return_value = 4; print(len(mm))
+mm.__getitem__.return_value = "it"; print(mm["q"], mm.__getitem__.call_args); mm.__getitem__.side_effect = lambda k: k * 2; print(mm[4])
+with mm as x: print(x is mm.__enter__.return_value)
+mm.__iter__.return_value = [1, 2]; print(list(mm), [i for i in mm]); mm["a"] = 5; mm.__setitem__.assert_called_with("a", 5)
+mm.x.y.return_value = 7; print(mm.x.y(), mm.x.y.call_count)
+c = Mock(**{"meth.return_value": 3, "other": 4, "e.side_effect": OSError("o")}); print(c.meth(), c.other); sh(c.e)
+c.configure_mock(z=1); print(c.z); c.reset_mock(); print(c.meth.called, c.meth())
+print(sentinel.foo, sentinel.foo is sentinel.foo, ANY, call(1, b=2), call.a.b(3), call.x, DEFAULT)
+w = Mock(wraps=K()); print(w.go(8), w.z is not None); w.go.assert_called_once_with(8)
+seal(c); sh(lambda: c.new)
+sh(lambda: Mock().assert_foo()); sh(lambda: Mock().called_once)
+mo = mock_open(read_data="l1\nl2\n")
+with mo("f", "r") as f: print(f.read())
+with mo("f") as f: print(f.readline(), [q for q in f])
+mo.assert_called_with("f"); h = mo(); h.write("z"); h.write.assert_called_once_with("z")
+p = Mock(); q = Mock(return_value=None); p.attach_mock(q, "kid"); q(1); print(p.mock_calls)
+print(call(1).foo(2).call_list(), callable(NonCallableMock()), callable(Mock()))
+del m.gone; print(hasattr(m, "gone"), hasattr(m, "there"))
+a = create_autospec(K); i = a(); i.go.return_value = 5; print(i.go(1)); sh(lambda: a.zork)

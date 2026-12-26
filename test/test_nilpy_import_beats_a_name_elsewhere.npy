@@ -1,0 +1,3 @@
+import same_names_mod
+import glob, time
+print(len(glob.glob("/etc/host*")) > 0, time.time() > 5, same_names_mod.x())

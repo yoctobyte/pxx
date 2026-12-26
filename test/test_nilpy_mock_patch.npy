@@ -1,0 +1,51 @@
+import os, unittest
+from unittest import mock
+from unittest.mock import patch, MagicMock, Mock, mock_open, call
+import mock_patch_app
+from mock_patch_app import Store, Svc
+def here(x): return "here " + x
+with patch("mock_patch_app.helper") as h:
+    h.return_value = "faked"; print(mock_patch_app.run(3)); h.assert_called_once_with(3)
+print(mock_patch_app.run(3))
+with patch("mock_patch_app.Store") as S:
+    S.return_value.load.return_value = "sl"; print(mock_patch_app.save("k"), S.call_args); S.make.return_value.load.return_value = "mm"; print(mock_patch_app.made())
+print(mock_patch_app.save("k"), mock_patch_app.made())
+with patch("mock_patch_app.Client") as C, patch("mock_patch_app.fetch", return_value=5):
+    C.return_value.get.side_effect = lambda p: "<" + p; print(mock_patch_app.get("u")); print(C.mock_calls)
+print(mock_patch_app.get("u"))
+with patch("mock_patch_app.time.sleep") as sl, patch("mock_patch_app.os.getcwd", return_value="/nowhere"): print(mock_patch_app.nap()); sl.assert_called_with(3)
+with patch("time.sleep"), patch("os.getcwd", lambda: "/w2"): print(mock_patch_app.nap(), os.getcwd())
+with patch("builtins.open", mock_open(read_data="data!")) as o:
+    print(mock_patch_app.rd("nofile")); o.assert_called_once_with("nofile")
+    with open("zz") as f: print(f.read())
+s = Mock(); s.load.return_value = "typed"; print(mock_patch_app.use(s, 2), s.load.call_args); print(Svc(s).go())
+m = MagicMock(spec=Store); m.load.return_value = "spec"; print(mock_patch_app.use(m, 1))
+with patch.object(Store, "load", return_value="po") as l: print(mock_patch_app.save("k"), l.call_count)
+print(mock_patch_app.save("k"))
+with patch.object(mock_patch_app, "helper", lambda x: "ob"): print(mock_patch_app.run(1))
+print(mock_patch_app.run(1))
+st = Store("i")
+with patch.object(st, "load") as l: l.return_value = "inst"; print(st.load("a"))
+print(st.load("a"))
+with patch.dict(mock_patch_app.CONF, {"b": 2}): print(mock_patch_app.CONF)
+with patch.dict("mock_patch_app.CONF", {"c": 2}, clear=True): print(mock_patch_app.CONF)
+print(mock_patch_app.CONF)
+with patch.dict(os.environ, {"PXXQ": "7"}): print(os.environ["PXXQ"], os.getenv("PXXQ"))
+with patch.dict("os.environ", PXXQ="8"): print(os.environ["PXXQ"])
+print("PXXQ" in os.environ)
+with patch("mock_patch_app.LIMIT", 9): print(mock_patch_app.lim())
+print(mock_patch_app.lim())
+with patch("mock_patch_app.Store.load", return_value="deep"): print(mock_patch_app.save("k"))
+print(mock_patch_app.save("k"))
+@patch("mock_patch_app.helper")
+@patch("mock_patch_app.fetch")
+def two(f, h, z=1):
+    h.return_value = "H"; return mock_patch_app.run(1), f is mock_patch_app.fetch, z
+print(two(), two(z=3), two.__name__)
+class T(unittest.TestCase):
+    @mock.patch("mock_patch_app.helper", return_value="cls")
+    def test_a(self, h): self.assertEqual(mock_patch_app.run(0), "cls"); h.assert_called_once()
+    def setUp(self):
+        p = patch("mock_patch_app.LIMIT", new=1); p.start(); self.addCleanup(p.stop)
+    def test_b(self): self.assertEqual(mock_patch_app.lim(), 1)
+r = unittest.TextTestRunner(stream=open(os.devnull, "w")).run(unittest.defaultTestLoader.loadTestsFromTestCase(T)); print(r.testsRun, len(r.failures), len(r.errors)); print(mock_patch_app.lim())

@@ -1,0 +1,11 @@
+import os
+from os import path as osp
+print(osp.exists("/tmp"), osp.join("a", "b"))
+def f(x): return osp.basename(x)
+print(f("a/b"))
+from os import path as osp, getcwd
+import os.path as p2, sys as s
+print(osp.exists("/tmp"), p2.join("a", "b"), s.argv is not None, getcwd() != "")
+import os.path
+import os.path as osp, sys
+print(os.path.exists("/tmp"))

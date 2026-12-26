@@ -7683,6 +7683,30 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n91_0 | diff -u test/test_nilpy_log_places.expected -
 	./$(COMPILER) --threadsafe test/test_nilpy_logging_queue_listener.npy $(TESTTMP)/test_nilpy_n91_1
 	$(TESTTMP)/test_nilpy_n91_1 | diff -u test/test_nilpy_logging_queue_listener.expected -
+	./$(COMPILER) test/test_nilpy_mock_objects.npy $(TESTTMP)/test_nilpy_n92_0
+	$(TESTTMP)/test_nilpy_n92_0 | diff -u test/test_nilpy_mock_objects.expected -
+	./$(COMPILER) test/test_nilpy_mock_objects_more.npy $(TESTTMP)/test_nilpy_n92_1
+	$(TESTTMP)/test_nilpy_n92_1 | diff -u test/test_nilpy_mock_objects_more.expected -
+	./$(COMPILER) test/test_nilpy_mock_patch.npy $(TESTTMP)/test_nilpy_n92_2
+	$(TESTTMP)/test_nilpy_n92_2 | diff -u test/test_nilpy_mock_patch.expected -
+	./$(COMPILER) test/test_nilpy_library_functions_replaced.npy $(TESTTMP)/test_nilpy_n92_3
+	$(TESTTMP)/test_nilpy_n92_3 | diff -u test/test_nilpy_library_functions_replaced.expected -
+	./$(COMPILER) test/test_nilpy_module_functions_replaced.npy $(TESTTMP)/test_nilpy_n92_4
+	$(TESTTMP)/test_nilpy_n92_4 | diff -u test/test_nilpy_module_functions_replaced.expected -
+	./$(COMPILER) test/test_nilpy_starred_calls_of_builtin_methods.npy $(TESTTMP)/test_nilpy_n92_5
+	$(TESTTMP)/test_nilpy_n92_5 | diff -u test/test_nilpy_starred_calls_of_builtin_methods.expected -
+	./$(COMPILER) test/test_nilpy_store_through_a_made_up_attribute.npy $(TESTTMP)/test_nilpy_n92_6
+	$(TESTTMP)/test_nilpy_n92_6 | diff -u test/test_nilpy_store_through_a_made_up_attribute.expected -
+	./$(COMPILER) test/test_nilpy_import_beats_a_name_elsewhere.npy $(TESTTMP)/test_nilpy_n92_7
+	$(TESTTMP)/test_nilpy_n92_7 | diff -u test/test_nilpy_import_beats_a_name_elsewhere.expected -
+	./$(COMPILER) test/test_nilpy_constructor_of_a_later_base.npy $(TESTTMP)/test_nilpy_n92_8
+	$(TESTTMP)/test_nilpy_n92_8 | diff -u test/test_nilpy_constructor_of_a_later_base.expected -
+	./$(COMPILER) test/test_nilpy_static_name_on_a_getattr_object.npy $(TESTTMP)/test_nilpy_n92_9
+	$(TESTTMP)/test_nilpy_n92_9 | diff -u test/test_nilpy_static_name_on_a_getattr_object.expected -
+	./$(COMPILER) test/test_nilpy_mocks_for_typed_parameters.npy $(TESTTMP)/test_nilpy_n92_10
+	$(TESTTMP)/test_nilpy_n92_10 | diff -u test/test_nilpy_mocks_for_typed_parameters.expected -
+	./$(COMPILER) test/test_nilpy_os_path_by_another_name.npy $(TESTTMP)/test_nilpy_n92_11
+	$(TESTTMP)/test_nilpy_n92_11 | diff -u test/test_nilpy_os_path_by_another_name.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

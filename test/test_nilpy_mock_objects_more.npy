@@ -1,0 +1,43 @@
+import unittest
+from unittest import mock
+from unittest.mock import *
+class A:
+    x = 1
+    def f(self, a, b=2): return a + b
+    def _priv(self): return 1
+def sh(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+m = mock.Mock(spec=A()); print(isinstance(m, A), isinstance(m, (int, A)), isinstance(m, int), hasattr(m, "x"), hasattr(m, "y"))
+m = Mock(); m.a = 1; m.b.c = 2; print(m.a, m.b.c)
+m.method.side_effect = [1, 2]; print(m.method(), m.method()); sh(m.method)
+m = Mock(side_effect=ValueError); sh(m); m.reset_mock(); print(m.called)
+m = MagicMock(); m.a.b.c(1).d(2); print(m.mock_calls); m.assert_has_calls([call.a.b.c(1), call.a.b.c().d(2)])
+m = Mock(); m(1); m(2); m(3); m.assert_has_calls([call(3), call(1)], any_order=True); sh(lambda: m.assert_has_calls([call(3), call(1)])); print(m.call_args_list[0], m.call_args_list[-1][0], m.call_args_list[1].args[0], len(m.call_args_list))
+a, k = m.call_args; print(a, k); print([c.args for c in m.call_args_list])
+m = Mock(return_value={"a": [1]}); print(m()["a"], m(x=1, y="s"), m.call_args.kwargs["y"], m.mock_calls)
+m.reset_mock(); print(m.call_count, m.call_args, m())
+m.reset_mock(return_value=True); print(type(m()).__name__)
+m = MagicMock(); print(m == m, m == 3, m != 3, m < 3 if False else "-", str(m)[:10], repr(m)[:10], m + 1 is not None, -m is not None); m.__str__.return_value = "S"; print(str(m), f"{m}")
+m.__eq__.return_value = True; print(m == 5); m.__contains__.return_value = True; print(4 in m); m.__bool__.return_value = False; print(bool(m))
+for q in [MagicMock()]:
+    q.__exit__.return_value = True
+    with q: raise ValueError
+    print(q.__exit__.call_count, q.__enter__.called)
+class Sub(MagicMock):
+    def extra(self): return "ex"
+s = Sub(); print(s.extra(), type(s.zz).__name__, s.zz(1) is s.zz.return_value)
+print(mock.ANY == 5, [1, 2] == [1, mock.ANY], {"a": 1} == {"a": ANY}); sh(lambda: Mock(spec=["a"], b=1).b)
+pp = mock.patch.dict({"a": 1}, {"b": 2}); print(pp.start()); pp.stop(); mock.patch.stopall()
+def cb(f): return f(1, z=2)
+c = Mock(return_value="cbv"); print(cb(c), c.call_args == call(1, z=2), c.call_args == ((1,), {"z": 2}), c.call_args[1]); print(sorted([1, 2], key=Mock(side_effect=lambda v: -v)))
+print(list(map(Mock(side_effect=[7, 8]), [1, 2])), callable(c), bool(Mock()))
+f = create_autospec(cb); f.return_value = 1; print(f(2))
+sh(lambda: Mock().assert_called_with(1)); sh(lambda: Mock(name="nm").assert_called_once()); sh(lambda: mock.Mock(name="nn").foo.assert_called_once_with(2))
+class T(unittest.TestCase):
+    def test_x(self):
+        with self.assertRaises(AssertionError): Mock().assert_called()
+        with mock.patch.object(A, "f", autospec=True) as f: f.return_value = 3; self.assertEqual(A().f(1), 3)
+        self.assertEqual(A().f(1), 3)
+unittest.TextTestRunner(verbosity=0)
+print(unittest.defaultTestLoader.loadTestsFromTestCase(T).run(unittest.TestResult()))

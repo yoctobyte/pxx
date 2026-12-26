@@ -1,0 +1,18 @@
+class X:
+    def a(self): return 1
+class A:
+    def __init__(self, p=0, **kw): self.p = p; self.kw = kw
+class B(A):
+    def b(self): return 2
+class M(X, B): pass
+m = M(3, z=4); print(m.p, m.kw, m.a(), m.b())
+class N(X, A): pass
+class N(X, A): pass
+n = N(3, z=1); print(n.p, n.kw)
+class Y:
+    z = 1
+class Q(X, Y): pass
+print(Q().a())
+d = {"p": 4, "z": 5}
+n = N(**d); print(n.p, n.kw)
+n = N(*[6]); print(n.p, n.kw)

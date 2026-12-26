@@ -1,0 +1,13 @@
+import replaced_user_mod, replaced_plain_mod
+from replaced_user_mod import Box, fetch2
+o, o2 = replaced_user_mod.fetch, replaced_plain_mod.fetch
+print(replaced_user_mod.top())
+replaced_user_mod.fetch = lambda u: "F" + u
+replaced_user_mod.dd = lambda: "DD"
+replaced_plain_mod.fetch = str.upper
+print(replaced_user_mod.top(), Box().get())
+replaced_user_mod.fetch2 = lambda *a, **k: (a, k)
+print(replaced_user_mod.fetch2(1, 2, z=3), fetch2(1, 2, z=3))
+def reset():
+    replaced_user_mod.fetch, replaced_plain_mod.fetch = o, o2
+reset(); print(replaced_user_mod.top(), Box().get())

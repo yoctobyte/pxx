@@ -1,0 +1,36 @@
+True True False True False
+1 2
+1 2
+StopIteration 
+ValueError 
+False
+[call.a.b.c(1), call.a.b.c().d(2)]
+AssertionError Calls not found.
+Expected: [call(3), call(1)]
+  Actual: [call(1), call(2), call(3)]
+call(1) (3,) 2 3
+(3,) {}
+[(1,), (2,), (3,)]
+[1] {'a': [1]} s [call(), call(x=1, y='s')]
+0 None {'a': [1]}
+Mock
+True False True - <MagicMock <MagicMock True True
+S S
+True
+True
+False
+1 True
+ex Sub True
+True True True
+1
+{'a': 1, 'b': 2}
+cbv True True {'z': 2}
+[2, 1]
+[7, 8] True True
+1
+AssertionError expected call not found.
+Expected: mock(1)
+  Actual: not called.
+AssertionError Expected 'nm' to have been called once. Called 0 times.
+AssertionError Expected 'foo' to be called once. Called 0 times.
+<unittest.result.TestResult run=1 errors=0 failures=0>

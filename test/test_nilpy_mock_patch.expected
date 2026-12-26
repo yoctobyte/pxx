@@ -1,0 +1,34 @@
+faked
+real 3
+sl call('p')
+mm
+p/k q/z
+('</x', 5)
+[call('u'), call().get('/x')]
+('u/x', 'fetched u')
+/nowhere
+/w2 /w2
+data!
+data!
+typed call('uu')
+typed
+spec
+po 1
+p/k
+ob
+real 1
+inst
+i/a
+{'a': 1, 'b': 2}
+{'c': 2}
+{'a': 1}
+7 7
+8
+False
+9
+5
+deep
+p/k
+('H', True, 1) ('H', True, 3) two
+2 0 0
+5

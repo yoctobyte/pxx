@@ -13079,6 +13079,24 @@ begin
     CurASTNode := node;
     Exit;
   end;
+  if (CurTok.Kind = tkStar) and (ctorMi < 0) and (not noParens) and PyTypingPass and
+     (PyDcCtorClass(ci) < 0) and not UClsIsRecord[ci] then
+  begin
+    { the typing pass reads the module before a class with several bases has its
+      methods: the real pass checks these }
+    while CurTok.Kind <> tkRParen do
+    begin
+      while CurTok.Kind = tkStar do Next;
+      if (CurTok.Kind = tkIdent) and (TokPos < TokCount) and (Tokens[TokPos].Kind = tkAssign) then begin Next; Next; end;
+      PyParseArgValue;
+      if not Eat(tkComma) then Break;
+    end;
+    Expect(tkRParen, ')');
+    Result := node;
+    LastExprTk := tyClass;
+    CurASTNode := node;
+    Exit;
+  end;
   if (CurTok.Kind = tkStar) and
      not ((TokPos < TokCount) and (Tokens[TokPos].Kind = tkStar)) then
   begin
@@ -29429,6 +29447,11 @@ begin
     clsOnlyMmi := clsOwnMmi;
     clsAnyInst := False;
   end;
+  { an object whose __getattr__ makes one up is a receiver as well }
+  if clsRefOk and (not clsAnyInst) and not clsOwnRecv then
+    for k := 0 to UClsCount - 1 do
+      if not UClsIsRecord[k] and UClsCaseSensFields[k] then
+        if FindUMeth(k, '__getattr__') >= 0 then clsAnyInst := True;
   clsOnly := clsRefOk and (not clsAnyInst);
   clsArm := clsRefOk and clsAnyInst;
   clsCarN := 0;
@@ -56372,10 +56395,39 @@ begin
   Result := PyClassNameDescends(a, b, 0) or PyClassNameDescends(b, a, 0);
 end;
 
+function PyImportsHere(const nm: AnsiString): Boolean;
+{ `import nm`, `import a, b as nm` in the file the cursor is in; not the names
+  of a `from x import nm` }
+var r, lo, hi, i, k: Integer; found: Boolean;
+begin
+  Result := False;
+  r := 0;
+  found := False;
+  while not found and PyPyRangeAt(r, lo, hi) do
+  begin
+    found := (TokPos - 1 >= lo) and (TokPos - 1 < hi);
+    Inc(r);
+  end;
+  if not found then Exit;
+  for i := lo to hi - 2 do
+    if Tokens[i].Kind = tkUses then
+      if (i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon, tkEOF]) then
+      begin
+        k := i + 1;
+        while Tokens[k].Kind in [tkIdent, tkComma, tkDot] do
+        begin
+          if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind <> tkDot) then
+            if GetTokenStr(k) = nm then
+              if Tokens[k + 1].Kind <> tkIdent then begin Result := True; Exit; end;
+          Inc(k);
+        end;
+      end;
+end;
+
 function PyNameIsImportedModule(const q: AnsiString; lo, hi: Integer): Boolean;
 { Is `q` bound by an import statement in the tokens [lo, hi) -- `import q`,
   `import q.x`, `import a.b as q`, `from x import q`? Token-only. }
-var i: Integer;
+var i, k: Integer;
 begin
   Result := False;
   i := lo;
@@ -56391,7 +56443,17 @@ begin
       Result := True
     else if (Tokens[i].Kind = tkUses) and (Tokens[i + 1].Kind = tkIdent) and
             (GetTokenStr(i + 1) = q) and (i >= 2) then
-      Result := True;      { `from x import q` }
+      Result := True       { `from x import q` }
+    else if (Tokens[i].Kind = tkComma) and (Tokens[i + 1].Kind = tkIdent) and (i + 2 < hi) and
+            (GetTokenStr(i + 1) = q) and
+            ((Tokens[i + 2].Kind in [tkComma, tkNewline, tkSemicolon, tkDot, tkEOF])) then
+    begin
+      { `import a, q` }
+      k := i;
+      while (k > lo) and (Tokens[k].Kind in [tkIdent, tkDot, tkComma]) do Dec(k);
+      if Tokens[k].Kind = tkUses then
+        Result := (k = lo) or (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkEOF]);
+    end;
     Inc(i);
   end;
 end;
@@ -62857,6 +62919,16 @@ begin
         while (h >= lo + 4) and (Tokens[h].Kind = tkDot) do h := h - 2;
         if (h < lo + 2) or (Tokens[h].Kind <> tkLParen) or
            (Tokens[h - 2].Kind <> tkClass) then Continue;
+        { T is one of several bases itself: nm is what it brings along }
+        for j := lo + 1 to hi - 2 do
+          if (Tokens[j].Kind = tkIdent) and (Tokens[j].SLen = Tokens[h - 1].SLen) then
+            if ((Tokens[j - 1].Kind = tkComma) and (Tokens[j + 1].Kind in [tkComma, tkRParen])) or
+               ((Tokens[j - 1].Kind = tkLParen) and (Tokens[j + 1].Kind = tkComma)) then
+              if GetTokenStr(j) = GetTokenStr(h - 1) then
+              begin
+                Result := True;
+                Exit;
+              end;
         e := PyNcEnd(h - 2);
         for j := i + 2 to e - 2 do
           if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkLParen) and

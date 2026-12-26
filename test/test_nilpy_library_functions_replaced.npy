@@ -1,0 +1,17 @@
+import time, os
+import os.path as osp
+from time import sleep as real_sleep
+import replaced_lib_mod
+seen = []
+old = time.sleep
+def fake(s): seen.append(s)
+time.sleep = fake
+time.sleep(5); replaced_lib_mod.nap(6); print(seen, time.sleep is fake)
+time.sleep = old; print(time.sleep is fake)
+g = os.getcwd; os.getcwd = lambda: "/here"; print(os.getcwd(), replaced_lib_mod.where()); os.getcwd = g; print(replaced_lib_mod.where() == os.getcwd())
+e = os.path.exists
+def setup():
+    os.path.exists = lambda p: p == "/x"
+setup(); print(os.path.exists("/x"), osp.exists("/tmp"), replaced_lib_mod.has("/x"), replaced_lib_mod.has("/tmp")); os.path.exists = e; print(replaced_lib_mod.has("/tmp"))
+import random
+r = random.random; random.random = lambda: 0.25; print(random.random(), replaced_lib_mod.rnd()); random.random = r; print(0 <= replaced_lib_mod.rnd() < 1)
