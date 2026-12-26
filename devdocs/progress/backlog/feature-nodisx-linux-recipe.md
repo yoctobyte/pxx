@@ -88,11 +88,34 @@ Found on the way (the on-site build in test-onsite.sh), fixed:
   vpbroadcastd, vpinsrq, vpextrq, vpblendvb with four operands, enclu,
   Intel-syntax movzx in twofish); defconfig builds none of them.
 
+- nodisx ld -r padded code between input sections with zeros (GNU ld:
+  its NOPs). objtool decodes vmlinux.o's .text from the start, the zeros
+  put it out of step: "secondary_startup_64(): can't find starting
+  instruction". With NOPs, .text is GNU ld -r's byte for byte and objtool
+  gives GNU's warnings.
+- readelf: objcopy is also `readelf -r[W]` by its name (GNU's layout),
+  lib/vdso's vdso_check greps it; before, with no readelf, the check
+  passed silently.
+
+The ladder gcc 15 that test-onsite.sh used (lx/gd2) was configured when
+ld.sh's --version did not say "GNU ld": no HAVE_GAS_HIDDEN. Two effects
+on the kernel: every visibility attribute warns ("not supported in this
+configuration"; fatal under CONFIG_WERROR, also in the EFI stub, which
+builds its own CFLAGS without KCFLAGS), and gcc has no
+USE_HIDDEN_LINKONCE, so -mfunction-return=thunk-extern emits
+`jmp .LRT0`, an internal label it never defines, instead of
+`jmp __x86_return_thunk` (every function return of a retpoline kernel).
+That kernel cannot link. onsite.sh probes the visibility attribute and
+builds without -Werror if the gcc lacks it, but the real fix is a ladder
+gcc 15 built with the ld.sh of d13f4711b9 (it says "GNU ld" now).
+First on-site run (defconfig + pc.config, seven, JOBS=8, the old ladder
+gcc): 24:28 wall, peak RSS 1.36 GB, every object built, objtool stopped at
+vmlinux.o (the ld -r padding above).
+
 Left:
 
-- readelf is not in tools/nodisx: lib/vdso's cmd_vdso_check runs
-  `readelf -rW` and, without it, passes silently (no dynamic relocation
-  check of the vDSO on site).
+- `.set alias, sym` does not copy sym's type and size (gas: the
+  __pi_* aliases of head_64.S are OBJECT with a size; pxx's are NOTYPE 0).
 
 - the on-site build itself (test-onsite.sh), its memory and times at 1
   and 4 jobs; whatever crtl or the tools lack under a defconfig.

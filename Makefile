@@ -26627,14 +26627,23 @@ test-core: $(COMPILER)
 	  done; \
 	  tools/expect_same.sh pxx_ld_T_syms "$$(nm $(TESTTMP)/nld/sp | sort -k3)" "$$(nm $(TESTTMP)/nld/sg | sort -k3)"; \
 	fi
+	# ... and ld -r pads code between input sections with GNU ld's NOPs, not zeros (objtool decodes vmlinux.o's .text from its start)
+	gcc -O1 -falign-functions=64 -c test/nodisx_ld/a.c -o $(TESTTMP)/nld/al_a.o
+	gcc -O1 -falign-functions=64 -c test/nodisx_ld/c.c -o $(TESTTMP)/nld/al_c.o
+	$(TESTTMP)/pxxld -m elf_x86_64 -r -o $(TESTTMP)/nld/al_p.o $(TESTTMP)/nld/al_a.o $(TESTTMP)/nld/al_c.o
+	@if command -v ld > /dev/null; then \
+	  ld -m elf_x86_64 -r -o $(TESTTMP)/nld/al_g.o $(TESTTMP)/nld/al_a.o $(TESTTMP)/nld/al_c.o || exit 1; \
+	  objcopy -O binary -j .text $(TESTTMP)/nld/al_p.o $(TESTTMP)/nld/al_p.bin; objcopy -O binary -j .text $(TESTTMP)/nld/al_g.o $(TESTTMP)/nld/al_g.bin; \
+	  cmp $(TESTTMP)/nld/al_p.bin $(TESTTMP)/nld/al_g.bin || { echo "pxx_ld_r_nop_padding: .text differs from GNU ld -r"; exit 1; }; \
+	fi
 	# ... and i386 PIC: R_386_GOTPC and GOTOFF against a .got.plt the linker makes for _GLOBAL_OFFSET_TABLE_ (Linux's 32-bit vDSO)
 	$(COMPILER) --target=i386 --emit-obj test/gas_gotoff_i386.s $(TESTTMP)/nld/got.o > /dev/null
 	$(TESTTMP)/pxxld -m elf_i386 -shared -T test/nodisx_ld/got.lds -o $(TESTTMP)/nld/got.so $(TESTTMP)/nld/got.o
 	tools/expect_same.sh pxx_ld_got386 "$$(python3 test/nodisx_ld/got_check.py $(TESTTMP)/nld/got.so)" "ok"
-	# tools/nodisx/nm and objcopy (strip, objdump -r), built by pxx, against binutils on the same files
+	# tools/nodisx/nm and objcopy (strip, objdump -r, readelf -r), built by pxx, against binutils on the same files
 	$(COMPILER) tools/nodisx/nm/nm.c $(TESTTMP)/nld/nm > /dev/null
 	$(COMPILER) tools/nodisx/objcopy/objcopy.c $(TESTTMP)/nld/objcopy > /dev/null
-	ln -sf objcopy $(TESTTMP)/nld/strip; ln -sf objcopy $(TESTTMP)/nld/objdump
+	ln -sf objcopy $(TESTTMP)/nld/strip; ln -sf objcopy $(TESTTMP)/nld/objdump; ln -sf objcopy $(TESTTMP)/nld/readelf
 	@if command -v nm > /dev/null && command -v objcopy > /dev/null; then \
 	  for f in $(TESTTMP)/nld/vml.o $(TESTTMP)/nld/sp $(TESTTMP)/nld/vml; do for o in "" -n -S -g -u; do \
 	    LC_ALL=C $(TESTTMP)/nld/nm $$o $$f > $(TESTTMP)/nld/nm_p.txt 2>&1; LC_ALL=C nm $$o $$f > $(TESTTMP)/nld/nm_g.txt 2>&1; \
@@ -26648,6 +26657,7 @@ test-core: $(COMPILER)
 	  $(TESTTMP)/nld/objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_p.o; objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_g.o; \
 	  tools/expect_same.sh pxx_objcopy_prefix "$$(nm $(TESTTMP)/nld/oc_pi_p.o)" "$$(nm $(TESTTMP)/nld/oc_pi_g.o)"; \
 	  tools/expect_same.sh pxx_objdump_r "$$($(TESTTMP)/nld/objdump -r $(TESTTMP)/nld/sm.o)" "$$(objdump -r $(TESTTMP)/nld/sm.o)"; \
+	  for f in $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/sp; do tools/expect_same.sh pxx_readelf_r "$$($(TESTTMP)/nld/readelf -rW $$f)" "$$(readelf -rW $$f)" || exit 1; done; \
 	  $(TESTTMP)/nld/strip --strip-debug -o $(TESTTMP)/nld/st_p.o $(TESTTMP)/nld/sm.o; \
 	  tools/expect_same.sh pxx_strip_debug "$$(objdump -dr $(TESTTMP)/nld/st_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/nld/sm.o | sed 1,3d)"; \
 	fi

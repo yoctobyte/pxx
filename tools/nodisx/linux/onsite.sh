@@ -5,7 +5,7 @@
 # Environment: DL (the directory with linux-VERSION.tar.xz), JOBS (default
 # 1), HOSTPATH (the target's own bin directories; default PATH), PXX (pxx,
 # default `pxx` on PATH), CC (default gcc). In WORK: pxx builds
-# tools/nodisx's ld, ar, nm and objcopy (strip and objdump are objcopy
+# tools/nodisx's ld, ar, nm and objcopy (strip, objdump and readelf are objcopy
 # under those names), gcc builds libelf for objtool, the recorded
 # generators are put where flex, bison, bc, perl and the rest would be,
 # and the kernel is built with the recorded config. The result:
@@ -27,6 +27,7 @@ echo "onsite: the binutils part, by pxx"
 for t in ld ar nm objcopy; do "$P" "$R/tools/$t/$t.c" "$W/bin/$t" > "$W/$t.log" 2>&1 || { cat "$W/$t.log"; exit 1; }; done
 ln -sf objcopy "$W/bin/strip"
 ln -sf objcopy "$W/bin/objdump"
+ln -sf objcopy "$W/bin/readelf"
 ln -sf ar "$W/bin/ranlib"
 cp "$R/tools/libelf/libelf.h" "$R/tools/libelf/gelf.h" "$W/libelf/include/"
 $CC -O2 -I"$W/libelf/include" -c "$R/tools/libelf/libelf.c" -o "$W/libelf/libelf.o"
@@ -47,7 +48,7 @@ rm -rf "$W/linux-$V" "$W/obj"
 xz -dc "$DL/linux-$V.tar.xz" | tar -C "$W" -xf -
 mkdir -p "$W/obj"
 cp "$R/config" "$W/obj/.config"
-K="ARCH=x86_64 CC=$CC HOSTCC=$CC LD=ld AR=ar NM=nm OBJCOPY=objcopy OBJDUMP=objdump STRIP=strip"
+K="ARCH=x86_64 CC=$CC HOSTCC=$CC LD=ld AR=ar NM=nm OBJCOPY=objcopy OBJDUMP=objdump READELF=readelf STRIP=strip"
 K="$K HOSTPKG_CONFIG=pkg-config KBUILD_BUILD_USER=nodisx KBUILD_BUILD_HOST=nodisx"
 # a ladder gcc configured before ld.sh called itself GNU ld has no
 # HAVE_GAS_HIDDEN and warns at every visibility attribute; defconfig's

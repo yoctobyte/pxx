@@ -23,7 +23,9 @@
    Called `strip`: strip [-g|--strip-debug|-s|--strip-all] [-o OUT] IN
    (the EFI stub's `$(STRIP) --strip-debug -o OUT IN`). Called `objdump`:
    objdump -r FILE..., the relocations in GNU objdump's layout (the stub
-   greps it for R_X86_64_64). feature-nodisx-linux-recipe */
+   greps it for R_X86_64_64). Called `readelf`: readelf -r[W] FILE..., every
+   relocation section in GNU readelf's wide layout (lib/vdso's vdso_check).
+   feature-nodisx-linux-recipe */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -569,6 +571,7 @@ static const char *reltype(unsigned m, unsigned t)
     static char buf[32];
     if (m == 62 && t < sizeof x64 / sizeof x64[0]) return x64[t];
     if (m == 3 && t < sizeof x86 / sizeof x86[0]) return x86[t];
+    if (m == 3 && t == 43) return "R_386_GOT32X";
     if (m == 3 && t >= 20 && t <= 23) { static const char *w[] = { "R_386_16", "R_386_PC16", "R_386_8", "R_386_PC8" }; return w[t - 20]; }
     snprintf(buf, sizeof buf, "unknown %u", t);
     return buf;
@@ -613,6 +616,58 @@ static int objdump_r(const char *path)
     return 0;
 }
 
+/* readelf -r: every relocation section, the dynamic ones too, in GNU
+   readelf's -W layout (lib/vdso's vdso_check greps it for R_ names) */
+static int readelf_r(const char *path)
+{
+    int i, m, any = 0;
+    load(path);
+    m = (int)rd(f + 18, 2);
+    for (i = 1; i < nsec; i++) {
+        sec *r = &ss[i], *sy, *st;
+        unsigned long long k, esz;
+        if (r->type != 4 && r->type != 9) continue;
+        any = 1;
+        sy = r->link < (unsigned)nsec ? &ss[r->link] : NULL;
+        st = sy && sy->link < (unsigned)nsec ? &ss[sy->link] : NULL;
+        esz = r->type == 4 ? (is64 ? 24 : 12) : (is64 ? 16 : 8);
+        printf("\nRelocation section '%s' at offset 0x%llx contains %llu entr%s:\n", r->nm,
+               (unsigned long long)r->off, r->size / esz, r->size / esz == 1 ? "y" : "ies");
+        if (is64) printf("    Offset             Info             Type               Symbol's Value  Symbol's Name%s\n", r->type == 4 ? " + Addend" : "");
+        else printf(" Offset     Info    Type                Sym. Value  Symbol's Name%s\n", r->type == 4 ? " + Addend" : "");
+        for (k = 0; k + esz <= r->size; k += esz) {
+            const unsigned char *e = f + r->off + k;
+            unsigned long long off = is64 ? rd(e, 8) : rd(e, 4), inf = is64 ? rd(e + 8, 8) : rd(e + 4, 4);
+            long long add = r->type == 4 ? (long long)(is64 ? rd(e + 16, 8) : rd(e + 8, 4)) : 0;
+            unsigned sym = is64 ? (unsigned)(inf >> 32) : (unsigned)(inf >> 8), t = is64 ? (unsigned)inf : (unsigned)(inf & 0xff);
+            unsigned long long sv = 0;
+            const char *name = "";
+            if (!is64 && r->type == 4) add = (long long)(int)add;
+            if (sym && sy && st) {
+                const unsigned char *se = f + sy->off + (unsigned long long)sym * symentsz;
+                unsigned nm = (unsigned)rd(se, 4), info = is64 ? se[4] : se[12];
+                unsigned shn = (unsigned)rd(se + (is64 ? 6 : 14), 2);
+                sv = is64 ? rd(se + 8, 8) : rd(se + 4, 4);
+                name = (const char *)f + st->off + nm;
+                if ((info & 15) == 3 && shn < (unsigned)nsec) name = ss[shn].nm;
+            }
+            if (!sym && r->type != 4) {   /* REL without a symbol: the type ends the line */
+                printf(is64 ? "%016llx  %016llx %-22s\n" : "%08llx  %08llx %-22s\n", off, inf, reltype((unsigned)m, t));
+                continue;
+            }
+            if (is64) printf("%016llx  %016llx %-22s ", off, inf, reltype((unsigned)m, t));
+            else printf("%08llx  %08llx %-22s ", off, inf, reltype((unsigned)m, t));
+            if (sym) {
+                printf(is64 ? "%016llx %s" : "%08llx   %s", sv, name);
+                if (r->type == 4) printf(" %c %llx", add < 0 ? '-' : '+', (unsigned long long)(add < 0 ? -add : add));
+            } else if (r->type == 4) printf("%*s%llx", is64 ? 19 : 12, "", (unsigned long long)add);
+            printf("\n");
+        }
+    }
+    if (!any) printf("\nThere are no relocations in this file.\n");
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     const char *in = NULL, *out = NULL, *base = strrchr(argv[0], '/');
@@ -628,6 +683,18 @@ int main(int argc, char **argv)
         }
         if (!any) die("only -r is there", NULL);
         for (i = 1; i < argc; i++) if (argv[i][0] != '-') objdump_r(argv[i]);
+        return 0;
+    }
+    if (strstr(base, "readelf")) {
+        int any = 0;
+        prog = "readelf";
+        for (i = 1; i < argc; i++) {
+            if (!strcmp(argv[i], "-r") || !strcmp(argv[i], "--relocs") || !strcmp(argv[i], "-rW") || !strcmp(argv[i], "-Wr")) any = 1;
+            else if (!strcmp(argv[i], "-W") || !strcmp(argv[i], "--wide")) ;
+            else if (argv[i][0] == '-') die("only -r (and -W):", argv[i]);
+        }
+        if (!any) die("only -r is there", NULL);
+        for (i = 1; i < argc; i++) if (argv[i][0] != '-') readelf_r(argv[i]);
         return 0;
     }
     as_strip = strstr(base, "strip") != NULL;

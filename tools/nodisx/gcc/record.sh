@@ -25,6 +25,11 @@ mkdir -p "$W" && W=$(cd "$W" && pwd -P)
 R=$W/recipe/gcc
 G=$W/gcc47-rec
 rm -rf "$R"
+# the record reads the build's whole make.log and command log: a build
+# resumed in an old tree (gcc47/build.sh keeps a configured one) logs only
+# what it remade, and every older archive member then matches no recorded
+# object. A fresh tree every time. feature-nodisx-linux-recipe
+rm -rf "$G"
 mkdir -p "$R" "$G/dl"
 for f in $(awk '{print $2}' "$N/gcc47/SHA256"); do cp "$W/dl/$f" "$G/dl/"; done
 GCC47_LANGS=c,c++ GCC47_PROBES=pxx PXX=${PXX:-$(cd "$N/../.." && pwd)/compiler/pascal26} \

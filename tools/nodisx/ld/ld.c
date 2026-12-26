@@ -590,6 +590,24 @@ static int out_section(iobj *o, int si)
     return nos++;
 }
 
+/* x86 NOPs over n bytes, as GNU ld pads code: the 10-byte
+   nopw %cs:0L(%rax,%rax,1) repeated, then the one that fits the rest
+   (i386: 66 90 and 90) */
+static int outcls;   /* 64 or 32; set from -m or the first object */
+
+static void nop_fill(unsigned char *p, unsigned long long n, int cls)
+{
+    static const unsigned char nops[10][10] = {
+        { 0x90 }, { 0x66, 0x90 }, { 0x0f, 0x1f, 0x00 }, { 0x0f, 0x1f, 0x40, 0x00 },
+        { 0x0f, 0x1f, 0x44, 0x00, 0x00 }, { 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
+        { 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00 }, { 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+        { 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+        { 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 } };
+    unsigned long long big = cls == 32 ? 2 : 10;
+    while (n >= big) { memcpy(p, nops[big - 1], (size_t)big); p += big; n -= big; }
+    if (n) memcpy(p, nops[n - 1], (size_t)n);
+}
+
 static void append(osec *q, iobj *o, isec *s)
 {
     unsigned long long al = s->align ? s->align : 1, at;
@@ -600,7 +618,11 @@ static void append(osec *q, iobj *o, isec *s)
             q->cap = (long)(at + s->size) * 2 + 64;
             q->data = xrealloc(q->data, q->cap);
         }
-        memset(q->data + q->size, 0, at - q->size);
+        /* ld -r pads code with NOPs too: objtool decodes vmlinux.o's
+           .text from its start, and zeros put it out of step
+           (secondary_startup_64(): can't find starting instruction) */
+        if (q->flags & 4) nop_fill(q->data + q->size, at - q->size, outcls ? outcls : o->cls);
+        else memset(q->data + q->size, 0, at - q->size);
         if (s->size) memcpy(q->data + at, s->data, s->size);
     }
     s->off = at;
@@ -2633,28 +2655,16 @@ static void mark_stmt_refs(stmt *s)
 }
 
 /* The padding of an output section, gap by gap, as GNU ld fills it: the
-   `= FILL` pattern, or in a code section x86 NOPs (the 10-byte
-   nopw %cs:0L(%rax,%rax,1) repeated, then the one that fits the rest; i386
-   output: 66 90 and 90), or zeros. */
+   `= FILL` pattern, or in a code section x86 NOPs (nop_fill), or zeros. */
 static void fill_one(lsec *q, unsigned long long a, unsigned long long b, int hasfill, unsigned long long fv)
 {
-    static const unsigned char nops[10][10] = {
-        { 0x90 }, { 0x66, 0x90 }, { 0x0f, 0x1f, 0x00 }, { 0x0f, 0x1f, 0x40, 0x00 },
-        { 0x0f, 0x1f, 0x44, 0x00, 0x00 }, { 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
-        { 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00 }, { 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
-        { 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
-        { 0x66, 0x2e, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 } };
     unsigned long long m;
     if (b <= a) return;
     if (hasfill) {
         int fw = fv > 0xffffff ? 4 : fv > 0xffff ? 3 : fv > 0xff ? 2 : 1;
         for (m = a; m < b; m++) q->data[m] = (unsigned char)(fv >> (8 * (fw - 1 - (int)((m - a) % fw))));
-    } else if (q->flags & 4) {
-        unsigned long long n = b - a, big = outcls == 64 ? 10 : 2;
-        unsigned char *p = q->data + a;
-        while (n >= big) { memcpy(p, nops[big - 1], (size_t)big); p += big; n -= big; }
-        if (n) memcpy(p, nops[n - 1], (size_t)n);
-    }
+    } else if (q->flags & 4)
+        nop_fill(q->data + a, b - a, outcls);
 }
 
 static void fill_gaps(lsec *q)
