@@ -110,3 +110,17 @@ ar, HOSTCC=host gcc for now.
   tools/nodisx/ld as LD: every object assembles, realmode.elf and the vDSO
   link, vmlinux.o links (ld -r). Next: vmlinux by vmlinux.lds ("the layout
   does not settle").
+- Sixth batch, 2026-12-26: bzImage builds. gcc 15.2 (the ladder), pxx's
+  as (tools/nodisx/gcc47/as.sh), ar and ld (tools/nodisx/ld) do the whole
+  tinyconfig x86_64 build: vmlinux (GNU ld's image but the build id),
+  the vDSO, realmode, compressed/vmlinux (-pie), setup.elf, bzImage
+  (seven job 20261226-010910-ef00, 672768 bytes, protocol 2.15). gas
+  gained .code16gcc, lcallw *mem, rep/66 prefix order, local commons at
+  the end of .bss, pc-relative differences in instructions and bytes,
+  `.balign N, 0x90` as nops, PC32 for .code32 branches, absolute symbols.
+- It boots. A second tree (tinyconfig + PRINTK, TTY, SERIAL_8250_CONSOLE,
+  EARLY_PRINTK, BINFMT_ELF, BLK_DEV_INITRD, a built-in initramfs whose
+  /init is assembled by pxx and linked by tools/nodisx/ld) built the same
+  way boots in qemu-system-x86_64 to "Run /init as init process" and the
+  init's line on ttyS0 (seven job 20261226-011621-ffd4, 869376 bytes).
+  Power off is not there without ACPI; it halts.

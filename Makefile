@@ -22829,6 +22829,26 @@ test-core: $(COMPILER)
 	objcopy -O binary -j .rodata $(TESTTMP)/gas_incbin_p.o $(TESTTMP)/gas_incbin_p.bin
 	objcopy -O binary -j .rodata $(TESTTMP)/gas_incbin_g.o $(TESTTMP)/gas_incbin_g.bin
 	cmp $(TESTTMP)/gas_incbin_p.bin $(TESTTMP)/gas_incbin_g.bin || { echo "gas_incbin: .rodata differs from gcc"; exit 1; }
+	# lcallw/ljmpl *mem: the far pointer's size spelled, in each mode: as --32's bytes and relocations
+	./$(COMPILER) --target=i386 --emit-obj test/gas_far_indirect_sizes.s $(TESTTMP)/gas_farind_p.o > /dev/null
+	as --32 test/gas_far_indirect_sizes.s -o $(TESTTMP)/gas_farind_g.o
+	tools/expect_same.sh gas_far_indirect_sizes "$$(objdump -dr $(TESTTMP)/gas_farind_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_farind_g.o | sed 1,3d)"
+	# a local .comm after all of .bss, as gas places it: as --32's code, relocations and nm -S
+	./$(COMPILER) --target=i386 --emit-obj test/gas_local_comm_after_bss.s $(TESTTMP)/gas_lcomm_p.o > /dev/null
+	as --32 test/gas_local_comm_after_bss.s -o $(TESTTMP)/gas_lcomm_g.o
+	tools/expect_same.sh gas_local_comm_after_bss "$$(objdump -dr $(TESTTMP)/gas_lcomm_p.o | sed 1,3d; nm -S $(TESTTMP)/gas_lcomm_p.o)" "$$(objdump -dr $(TESTTMP)/gas_lcomm_g.o | sed 1,3d; nm -S $(TESTTMP)/gas_lcomm_g.o)"
+	# head_64.S's forms in an x86-64 object: X - B pc-relative in instructions, 0x90 fill, .code32 calls
+	./$(COMPILER) --emit-obj test/gas_pcrel_difference_and_code32_in_x86_64.s $(TESTTMP)/gas_pcdiff_p.o > /dev/null
+	as test/gas_pcrel_difference_and_code32_in_x86_64.s -o $(TESTTMP)/gas_pcdiff_g.o
+	tools/expect_same.sh gas_pcrel_difference "$$(objdump -dr $(TESTTMP)/gas_pcdiff_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_pcdiff_g.o | sed 1,3d)"
+	# constants in the symbol table as absolute symbols, global and local (mkpiggy's piggy.S): gas's nm
+	./$(COMPILER) --emit-obj test/gas_global_absolute_equates.s $(TESTTMP)/gas_abseq_p.o > /dev/null
+	as test/gas_global_absolute_equates.s -o $(TESTTMP)/gas_abseq_g.o
+	tools/expect_same.sh gas_global_absolute_equates "$$(nm $(TESTTMP)/gas_abseq_p.o)" "$$(nm $(TESTTMP)/gas_abseq_g.o)"
+	# .code16gcc, gcc -m16's output (Linux's arch/x86/boot): as --32's bytes and relocations
+	./$(COMPILER) --target=i386 --emit-obj test/gas_code16gcc.s $(TESTTMP)/gas_c16gcc_p.o > /dev/null
+	as --32 test/gas_code16gcc.s -o $(TESTTMP)/gas_c16gcc_g.o
+	tools/expect_same.sh gas_code16gcc "$$(objdump -dr -Mi8086 $(TESTTMP)/gas_c16gcc_p.o | sed 1,3d)" "$$(objdump -dr -Mi8086 $(TESTTMP)/gas_c16gcc_g.o | sed 1,3d)"
 	# .code16, .code32 and .code64 in one i386 object (Linux's realmode trampoline): as --32's bytes and relocations
 	./$(COMPILER) --target=i386 --emit-obj test/gas_i386_code16_code32_code64.s $(TESTTMP)/gas_c64_p.o > /dev/null
 	as --32 test/gas_i386_code16_code32_code64.s -o $(TESTTMP)/gas_c64_g.o

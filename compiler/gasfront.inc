@@ -130,6 +130,7 @@ var
     .word is four bytes. feature-aarch64-kernel-mode-codegen }
   GasA64: Boolean;
   GasCode16: Boolean;     { .code16: GasCode32 is set too (see GasCode16Fix) }
+  GasCode16Gcc: Boolean;  { .code16gcc: 16-bit code whose stack operations are 32-bit (gcc -m16) }
 
   GasSymName: array of AnsiString;
   GasSymSec: array of Integer;       { -1 undefined, -2 an equate's constant,
@@ -143,6 +144,11 @@ var
     alignment, st_size = its size) unless `.local` named it first, which makes
     it a local object in .bss. feature-gas-x87-for-gcc-4-7-4 }
   GasSymComSize, GasSymComAlign: array of Int64;
+  { local commons (.lcomm, .local + .comm): placed at the end of .bss once
+    the source is read, where gas puts them }
+  GasLComSym: array of Integer;
+  GasLComCnt, GasLComAl: array of Int64;
+  GasLComN: Integer;
   { `.size NAME, EXPR`: the st_size written (Linux's objtool finds a
     function's end by it). feature-nodisx-linux-6-18-built-by-the-ladder-gcc-15 }
   GasSymSz: array of Int64;
@@ -595,6 +601,10 @@ begin
   { the third operand: skip the alignment when it needs more than that }
   if (maxSkip >= 0) and (pad > maxSkip) then Exit;
   f := fill;
+  { an explicit 0x90 fill in code is gas's nop padding, long nops and all
+    (`.balign 16, 0x90` in Linux's SYM_FUNC_START) }
+  if useFill and (fill = $90) and (not GasA64) and GasSecIsExec(GasCur) and (GasSecType[GasCur] <> 8) then
+    useFill := False;
   if GasA64 and (not useFill) and GasSecIsExec(GasCur) and (GasSecType[GasCur] <> 8) and (pad > 0) then
   begin
     { zeros up to a word, then nop words (d503201f), as gas does }
@@ -2114,6 +2124,9 @@ begin
     Exit;
   end;
   kind := GFK_PLT;
+  { PLT32 is 64-bit code's: a branch in .code32 of an x86-64 object is
+    R_X86_64_PC32, as gas writes it (Linux's compressed/head_64.S) }
+  if GasCode32 then kind := GFK_PC;
   { .code16 relaxes too, as gas does (GRUB's boot.S is 512 bytes and its
     first `jmp` must be the 2-byte EB); `jmpl` asks for rel32 by name. }
   if not isCall and not (GasCode16 and (mn = 'jmpl')) then
@@ -2281,6 +2294,12 @@ begin
   GasInData := False;
   mn := GasLower(mnIn);
   ops := GasTrim(opsIn);
+  if GasCode16Gcc then
+  begin
+    if (mn = 'call') or (mn = 'ret') or (mn = 'leave') or (mn = 'enter') or (mn = 'pushf') or
+       (mn = 'popf') or (mn = 'iret') or (mn = 'lcall') then mn := mn + 'l'
+    else if ((mn = 'push') or (mn = 'pop')) and (ops <> '') and (ops[1] <> '%') then mn := mn + 'l';
+  end;
   { `inb $0x92` / `outb $0x92`: gas lets the accumulator go unwritten when
     the size suffix names it (GRUB's relocator16.S). Spelled out here, the
     two-operand form the instruction reader knows.
@@ -2312,7 +2331,22 @@ begin
     else if mn = 'lock' then GasEmitByte($F0)
     else if (mn = 'repne') or (mn = 'repnz') then GasEmitByte($F2)
     else GasEmitByte($F3);
+    pos0 := GasCurOff - 1;
     if ops <> '' then GasLineStmt(ops);   { the prefixed instruction }
+    { gas writes the prefixes in its own order: segment, 67, 66 before lock
+      and rep (`rep stosl` in .code16 is 66 F3 AB, Linux's video.c) }
+    if (Ord(GasSecData[GasCur][pos0 + 1]) in [$F0, $F2, $F3]) then
+    begin
+      { r: the prefix's character (offset + 1) }
+      r := Integer(pos0) + 1;
+      while (r < GasCurOff) and (Ord(GasSecData[GasCur][r + 1]) in [$26, $2E, $36, $3E, $64, $65, $66, $67]) do
+      begin
+        a0 := GasSecData[GasCur][r];
+        GasSecData[GasCur][r] := GasSecData[GasCur][r + 1];
+        GasSecData[GasCur][r + 1] := a0[1];
+        Inc(r);
+      end;
+    end;
     Exit;
   end;
   if (mn = 'jmp') or (mn = 'jmpq') or (mn = 'jmpl') or (mn = 'call') or (mn = 'callq') or
@@ -2331,18 +2365,25 @@ begin
     32- and 64-bit code. Encoded as push's FF /6 with the ModRM reg field
     changed, like GasBranch's near forms. GRUB's relocator_common.S
     (RELOAD_GDT). bug-gas-indirect-ljmp-and-a-scale-with-no-index }
-  if ((mn = 'ljmp') or (mn = 'lcall') or (mn = 'ljmpl') or (mn = 'lcalll')) and
+  if ((mn = 'ljmp') or (mn = 'lcall') or (mn = 'ljmpl') or (mn = 'lcalll') or (mn = 'ljmpw') or (mn = 'lcallw')) and
      (GasTrim(ops) <> '') and (GasTrim(ops)[1] = '*') then
   begin
+    { the size says the pointer: ljmpw/lcallw an m16:16 one (Linux's
+      arch/x86/boot/pm.c `lcallw *boot_params+520`), ljmpl/lcalll m16:32,
+      a 66 prefix where it is not the code's own size }
+    if (mn = 'ljmpw') or (mn = 'lcallw') then pos0Int := 2
+    else if (mn = 'ljmpl') or (mn = 'lcalll') then pos0Int := 4
+    else pos0Int := 0;
     { ljmpl/lcalll: the same m16:32 pointer, spelled with its size (Linux's
       reboot.c `ljmpl *24(%rax)`, trampoline_64.S `ljmpl *tr_compat(%rip)`) }
-    if mn = 'ljmpl' then mn := 'ljmp' else if mn = 'lcalll' then mn := 'lcall';
+    if (mn = 'ljmpl') or (mn = 'ljmpw') then mn := 'ljmp' else if (mn = 'lcalll') or (mn = 'lcallw') then mn := 'lcall';
     { .code16 too: an m16:16 pointer, `lcall *%cs:off` in GRUB's
       drivemap_int13h.S, from pushw's FF /6. }
     a0 := GasTrim(Copy(GasTrim(ops), 2, Length(GasTrim(ops)) - 1));
     if GasRegNum64(a0, r) then GasError(mn + ' *%reg is not a far pointer: it needs memory');
     pos0 := GasCurOff;
-    if GasCode16 then GasEncodeGeneric('pushw', a0)
+    if (pos0Int = 2) and not GasCode16 then GasEmitByte($66);
+    if GasCode16 and (pos0Int <> 4) then GasEncodeGeneric('pushw', a0)
     else if GasCode32 then GasEncodeGeneric('pushl', a0) else GasEncodeGeneric('pushq', a0);
     r := pos0;
     while (r < GasCurOff) and (((Ord(GasSecData[GasCur][r + 1]) >= $40) and (Ord(GasSecData[GasCur][r + 1]) <= $4F)) or
@@ -3175,7 +3216,7 @@ begin
     for i := 1 to n do GasEmitByte(Ord(t[k + i]));
     Exit;
   end;
-  if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; Exit; end;
+  if dir = '.code32' then begin GasCode32 := True; GasCode16 := False; GasCode16Gcc := False; Exit; end;
   { aarch64: the architecture level; the encoder knows one instruction set }
   if GasA64 and ((dir = '.arch') or (dir = '.arch_extension') or (dir = '.cpu')) then Exit;
 {$ifndef PXX_NO_AARCH64}
@@ -3186,9 +3227,13 @@ begin
     { 64-bit code in an i386 object, as gas allows: Linux's realmode
       trampoline_64.S ends in `.code64 ... jmpq *tr_start(%rip)`; its
       relocations become i386 ones (GasRelTo386), as gas makes them }
-    GasCode32 := False; GasCode16 := False; Exit;
+    GasCode32 := False; GasCode16 := False; GasCode16Gcc := False; Exit;
   end;
-  if dir = '.code16' then begin GasCode32 := True; GasCode16 := True; Exit; end;
+  if dir = '.code16' then begin GasCode32 := True; GasCode16 := True; GasCode16Gcc := False; Exit; end;
+  { .code16gcc, what gcc -m16 writes (Linux's arch/x86/boot): 16-bit code in
+    which call, ret, push, pop, leave, enter, pushf, popf and iret without a
+    size suffix are the 32-bit ones, as gas has it }
+  if dir = '.code16gcc' then begin GasCode32 := True; GasCode16 := True; GasCode16Gcc := True; Exit; end;
   if (dir = '.intel_syntax') then GasError('.intel_syntax is not supported; this frontend reads AT&T');
   if (dir = '.att_syntax') or (dir = '.file') or (dir = '.ident') or (dir = '.loc') or
      (dir = '.hidden') or (dir = '.protected') or (dir = '.internal') or
@@ -3276,16 +3321,18 @@ begin
     GasSymType[k] := 1;
     if (dir = '.lcomm') or GasSymLocalDecl[k] then
     begin
-      { a local object in .bss }
-      savedPrev := GasPrev; savedCur := GasCur;
-      GasSwitchTo('.bss', '', '', False);
-      GasAlign(v, 0, False, -1);
-      GasDefine(k);
-      GasEmitFill(cnt, 0);
-      GasSubClose;
-      GasCur := savedCur;
-      GasSubOpen(0);
-      GasPrev := savedPrev;
+      { a local object in .bss, after all of .bss the file writes (gas's
+        place: Linux's arch/x86/boot/cpuflags.c `static int loaded_flags`
+        before its other .bss) }
+      if GasLComN >= Length(GasLComSym) then
+      begin
+        SetLength(GasLComSym, 2 * GasLComN + 8);
+        SetLength(GasLComCnt, 2 * GasLComN + 8);
+        SetLength(GasLComAl, 2 * GasLComN + 8);
+      end;
+      GasLComSym[GasLComN] := k; GasLComCnt[GasLComN] := cnt; GasLComAl[GasLComN] := v;
+      Inc(GasLComN);
+      GasSymSz[k] := cnt;
     end
     else
     begin
@@ -3992,9 +4039,13 @@ begin
       end
       else if (p < 0) and ((GasFixKind[i] = GFK_PC) or (GasFixKind[i] = GFK_PLT)) and (GasSymSec[m] = GasFixSec[i]) then
         GasError('a pc-relative value minus a symbol is not supported')
-      else if (p >= 0) and (GasFixKind[i] = GFK_ABS) and (GasSymSec[m] = GasFixSec[i]) and
-              ((GasFixSize[i] = 4) or (GasFixSize[i] = 8)) then
+      else if (p >= 0) and ((GasFixKind[i] = GFK_ABS) or ((GasFixKind[i] = GFK_ABS32S) and (GasFixSize[i] = 4))) and
+              (GasSymSec[m] = GasFixSec[i]) and ((GasFixSize[i] = 4) or (GasFixSize[i] = 8) or
+              (not GasA64 and ((GasFixSize[i] = 1) or (GasFixSize[i] = 2)))) then
       begin
+        { an instruction's imm32 or displacement too: `subl $(_end -
+          startup_32), %ebx` and `leaq (boot_stack_end - startup_32)(%rbx)`
+          in Linux's compressed/head_64.S, R_X86_64_PC32 as gas writes it }
         { `.long X - .`, X elsewhere: the subtrahend is in the section the
           value is written to, so it is pc-relative, R_X86_64_PC32 / PC64
           (S + A - P) with A = c + P - m, as gas writes it. libffi's
@@ -4003,6 +4054,8 @@ begin
         add := c + GasFixPos[i] - GasSymVal[m];
         GasRelTarget(p, sym, add);
         if GasFixSize[i] = 8 then typ := 24 else typ := 2;
+        { `.byte start_of_setup-1f` in Linux's boot/header.S: PC8 (PC16 for a word) }
+        if GasFixSize[i] = 1 then typ := 15 else if GasFixSize[i] = 2 then typ := 13;
         if GasA64 then begin if GasFixSize[i] = 8 then typ := 260 else typ := 261; end;   { PREL64 / PREL32 }
         GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
         Continue;
@@ -4229,6 +4282,7 @@ begin
           end;
       12: begin t := 20; w := 2; end;      { R_386_16 }
       13: begin t := 21; w := 2; end;      { R_386_PC16 }
+      15: begin t := 23; w := 1; end;      { R_386_PC8 }
       14: begin t := 22; w := 1; end;      { R_386_8 }
     else
       begin
@@ -4285,12 +4339,12 @@ begin
   for i := 0 to GasSymCount - 1 do
   begin
     GasSymOut[i] := -1;
-    if GasSymHidden[i] or (GasSymSec[i] <= -2) then Continue;
+    if GasSymHidden[i] or (GasSymSec[i] < -2) then Continue;
     { a defined local named .L... stays out of the table, as GNU as keeps it
       out: relocations reach locals through their section (GasRelTarget), so
       nothing refers to its entry, and gcc writes one per branch target --
       300k of them in gcc 4.8.5's insn-recog.s }
-    if (GasSymSec[i] >= 0) and not GasSymGlobal[i]
+    if ((GasSymSec[i] >= 0) or (GasSymSec[i] = -2)) and not GasSymGlobal[i]
        and not ((Length(GasSymName[i]) >= 2) and (GasSymName[i][1] = '.') and (GasSymName[i][2] = 'L')) then
     begin
       GasSymOut[i] := nSyms;
@@ -4300,7 +4354,9 @@ begin
   firstGlobal := nSyms;
   for i := 0 to GasSymCount - 1 do
   begin
-    if GasSymHidden[i] or (GasSymSec[i] <= -2) then Continue;
+    { a global constant (`.globl z_input_len; z_input_len = 631340`, Linux's
+      mkpiggy output) is an absolute symbol, as gas writes it }
+    if GasSymHidden[i] or (GasSymSec[i] < -2) or ((GasSymSec[i] = -2) and not GasSymGlobal[i]) then Continue;
     if GasSymGlobal[i] or ((GasSymSec[i] = -1) and GasSymUsed[i]) then
     begin
       GasSymOut[i] := nSyms;
@@ -4404,7 +4460,10 @@ begin
   for i := 0 to GasSymCount - 1 do
     if (GasSymOut[i] >= 0) and (GasSymOut[i] < firstGlobal) then
     begin
-      GasPutSymSz(symtabNames[i], GasSymType[i], GasSymSec[i] + 1, GasSymVal[i], GasSymSz[i]);  { STB_LOCAL }
+      if GasSymSec[i] = -2 then   { a constant: absolute, as gas writes it }
+        GasPutSymSz(symtabNames[i], GasSymType[i], $FFF1, GasSymVal[i], GasSymSz[i])
+      else
+        GasPutSymSz(symtabNames[i], GasSymType[i], GasSymSec[i] + 1, GasSymVal[i], GasSymSz[i]);  { STB_LOCAL }
     end;
   for i := 0 to GasSymCount - 1 do
     if GasSymOut[i] >= firstGlobal then
@@ -4413,6 +4472,8 @@ begin
       typ := GasSymType[i];
       if GasSymSec[i] >= 0 then
         GasPutSymSz(symtabNames[i], (bind shl 4) or typ, GasSymSec[i] + 1, GasSymVal[i], GasSymSz[i])
+      else if GasSymSec[i] = -2 then
+        GasPutSymSz(symtabNames[i], (bind shl 4) or typ, $FFF1, GasSymVal[i], GasSymSz[i])
       else if GasSymComSize[i] > 0 then
         GasPutSymSz(symtabNames[i], (bind shl 4) or typ, $FFF2, GasSymComAlign[i], GasSymComSize[i])
       else
@@ -4464,6 +4525,7 @@ begin
   for i := 0 to GAS_SYM_HASH - 1 do GasSymHead[i] := -1;
   GasCode32 := GasElf32;
   GasCode16 := False;
+  GasCode16Gcc := False;
   GasAddSec('.text', 1, 6);
   GasAddSec('.data', 1, 3);
   GasAddSec('.bss', 8, 3);
@@ -4511,8 +4573,16 @@ begin
 {$ifndef PXX_NO_AARCH64}
     GasLitCount := 0; GasLitSeq := 0;
 {$endif}
+    GasLComN := 0;
     GasProcessText(src);
     if GasIfN <> 0 then GasError('.if without .endif');
+    for i := 0 to GasLComN - 1 do
+    begin
+      GasSwitchTo('.bss', '', '', False);
+      GasAlign(GasLComAl[i], 0, False, -1);
+      GasDefine(GasLComSym[i]);
+      GasEmitFill(GasLComCnt[i], 0);
+    end;
 {$ifndef PXX_NO_AARCH64}
     if GasA64 then GasA64FlushLits(-1);
 {$endif}
