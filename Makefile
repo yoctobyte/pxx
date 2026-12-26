@@ -7575,6 +7575,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n82_1 | diff -u test/test_nilpy_names_bound_below_the_def_that_reads_them.expected -
 	./$(COMPILER) test/test_nilpy_more_than_32_globals_in_a_def.npy $(TESTTMP)/test_nilpy_n82_2
 	$(TESTTMP)/test_nilpy_n82_2 | diff -u test/test_nilpy_more_than_32_globals_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_doctest_module.npy $(TESTTMP)/test_nilpy_n83_0
+	$(TESTTMP)/test_nilpy_n83_0 | diff -u test/test_nilpy_doctest_module.expected -
+	./$(COMPILER) test/test_nilpy_doctest_of_a_file.npy $(TESTTMP)/test_nilpy_n83_1
+	$(TESTTMP)/test_nilpy_n83_1 | diff -u test/test_nilpy_doctest_of_a_file.expected -
+	./$(COMPILER) test/test_nilpy_for_over_a_tuple_without_parentheses.npy $(TESTTMP)/test_nilpy_n83_2
+	$(TESTTMP)/test_nilpy_n83_2 | diff -u test/test_nilpy_for_over_a_tuple_without_parentheses.expected -
+	./$(COMPILER) test/test_nilpy_yield_from_behind_a_semicolon.npy $(TESTTMP)/test_nilpy_n83_3
+	$(TESTTMP)/test_nilpy_n83_3 | diff -u test/test_nilpy_yield_from_behind_a_semicolon.expected -
+	./$(COMPILER) test/test_nilpy_exec_reaches_class_level_methods.npy $(TESTTMP)/test_nilpy_n83_4
+	$(TESTTMP)/test_nilpy_n83_4 | diff -u test/test_nilpy_exec_reaches_class_level_methods.expected -
+	./$(COMPILER) -Futest/nilpy_units test/test_nilpy_a_module_that_catches_ctrl_c.npy $(TESTTMP)/test_nilpy_n83_5
+	$(TESTTMP)/test_nilpy_n83_5 | diff -u test/test_nilpy_a_module_that_catches_ctrl_c.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

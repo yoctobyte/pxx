@@ -1,0 +1,311 @@
+**********************************************************************
+File X, line 40, in __main__.bad
+Failed example:
+    print("a b\nc\nd")
+Expected:
+    a b
+    c
+    e
+Got:
+    a b
+    c
+    d
+**********************************************************************
+File X, line 47, in __main__.bad
+Failed example:
+    print("no want")
+Expected nothing
+Got:
+    no want
+**********************************************************************
+1 item had failures:
+   2 of   5 in __main__.bad
+***Test Failed*** 2 failures.
+TestResults(failed=2, attempted=19)
+**********************************************************************
+File X, line 40, in __main__.bad
+Failed example:
+    print("a b\nc\nd")
+Differences (ndiff with -expected +actual):
+      a b
+      c
+    - e
+    + d
+**********************************************************************
+File X, line 44, in __main__.bad
+Failed example:
+    int("x")
+Differences (ndiff with -expected +actual):
+      Traceback (most recent call last):
+    - ValueError: other text
+    +   File X, line 1, in <module>
+    +     int("x")
+    + ValueError: invalid literal for int() with base 10: 'x'
+**********************************************************************
+File X, line 47, in __main__.bad
+Failed example:
+    print("no want")
+Differences (ndiff with -expected +actual):
+    + no want
+**********************************************************************
+File X, line 48, in __main__.bad
+Failed example:
+    print("1    2")
+Differences (ndiff with -expected +actual):
+    - 1 2
+    + 1    2
+**********************************************************************
+File X, line 50, in __main__.bad
+Failed example:
+    print("<Foo object at 0x7f>")
+Differences (ndiff with -expected +actual):
+    - <Foo object at 0x...>
+    ?                  ^^^
+    + <Foo object at 0x7f>
+    ?                  ^^
+TestResults(failed=5, attempted=19)
+**********************************************************************
+File X, line 40, in bad!
+Failed example:
+    print("a b\nc\nd")
+Differences (unified diff with -expected +actual):
+    @@ -1,3 +1,3 @@
+     a b
+     c
+    -e
+    +d
+**********************************************************************
+File X, line 44, in bad!
+Failed example:
+    int("x")
+Expected:
+    Traceback (most recent call last):
+    ValueError: other text
+Got:
+    Traceback (most recent call last):
+      File X, line 1, in <module>
+        int("x")
+    ValueError: invalid literal for int() with base 10: 'x'
+**********************************************************************
+File X, line 47, in bad!
+Failed example:
+    print("no want")
+Expected nothing
+Got:
+    no want
+**********************************************************************
+File X, line 48, in bad!
+Failed example:
+    print("1    2")
+Expected:
+    1 2
+Got:
+    1    2
+**********************************************************************
+File X, line 50, in bad!
+Failed example:
+    print("<Foo object at 0x7f>")
+Expected:
+    <Foo object at 0x...>
+Got:
+    <Foo object at 0x7f>
+Finding tests in NoName
+Trying:
+    1 + 1
+Expecting:
+    3
+**********************************************************************
+Line 1, in NoName
+Failed example:
+    1 + 1
+Expected:
+    3
+Got:
+    2
+Trying:
+    5
+Expecting:
+    5
+ok
+Trying:
+    s = Stack()
+Expecting nothing
+ok
+Trying:
+    s.push(1); s.push('two')
+Expecting nothing
+ok
+Trying:
+    s
+Expecting:
+    <Stack [1, 'two']>
+ok
+Trying:
+    s.pop()
+Expecting:
+    'two'
+ok
+Trying:
+    len(s)
+Expecting:
+    1
+ok
+Trying:
+    s.pop(), s.pop()
+Expecting:
+    Traceback (most recent call last):
+    IndexError: pop from empty list
+ok
+Trying:
+    import collections
+Expecting nothing
+ok
+Trying:
+    collections.Counter("aab")["a"]
+Expecting:
+    2
+ok
+Trying:
+    from math import floor, ceil as up
+Expecting nothing
+ok
+Trying:
+    floor(2.5) + up(2.5)
+Expecting:
+    5
+ok
+Trying:
+    import os.path
+Expecting nothing
+ok
+Trying:
+    os.path.basename("a/b")
+Expecting:
+    'b'
+ok
+Trying:
+    with_all = {'b': 1,
+                'a': [2, 3]}
+Expecting nothing
+ok
+Trying:
+    sorted(with_all.items())
+Expecting:
+    [('a', [2, 3]), ('b', 1)]
+ok
+Trying:
+    print("a b\nc\nd")
+Expecting:
+    a b
+    c
+    e
+**********************************************************************
+File X, line 40, in mine.bad
+Failed example:
+    print("a b\nc\nd")
+Expected:
+    a b
+    c
+    e
+Got:
+    a b
+    c
+    d
+Trying:
+    int("x")
+Expecting:
+    Traceback (most recent call last):
+    ValueError: other text
+**********************************************************************
+File X, line 44, in mine.bad
+Failed example:
+    int("x")
+Expected:
+    Traceback (most recent call last):
+    ValueError: other text
+Got:
+    Traceback (most recent call last):
+      File X, line 1, in <module>
+        int("x")
+    ValueError: invalid literal for int() with base 10: 'x'
+Trying:
+    print("no want")
+Expecting nothing
+**********************************************************************
+File X, line 47, in mine.bad
+Failed example:
+    print("no want")
+Expected nothing
+Got:
+    no want
+Trying:
+    print("1    2")
+Expecting:
+    1 2
+**********************************************************************
+File X, line 48, in mine.bad
+Failed example:
+    print("1    2")
+Expected:
+    1 2
+Got:
+    1    2
+Trying:
+    print("<Foo object at 0x7f>")
+Expecting:
+    <Foo object at 0x...>
+**********************************************************************
+File X, line 50, in mine.bad
+Failed example:
+    print("<Foo object at 0x7f>")
+Expected:
+    <Foo object at 0x...>
+Got:
+    <Foo object at 0x7f>
+Trying:
+    shout('a')
+Expecting:
+    'A!'
+ok
+7 items had no tests:
+    mine
+    mine.Stack.__init__
+    mine.Stack.__len__
+    mine.Stack.__repr__
+    mine.Stack.pop
+    mine.Stack.push
+    mine.flush
+2 items passed all tests:
+  14 tests in mine.Stack
+   1 test in mine.shout
+**********************************************************************
+1 item had failures:
+   5 of   5 in mine.bad
+20 tests in 10 items.
+15 passed and 5 failed.
+***Test Failed*** 5 failures.
+# Text
+#
+1 + 1
+# Expected:
+## 2
+#
+# more
+
+'a b\nc\nd\n' print("a b\nc\nd")
+ a b
+c
+e
+ __main__.bad 38
+'Head\n'
+('f(1,\n  2)\n', '3\n4\n', 1, 2, None, {})
+'\ntail\n'
+('g\n', '', 7, 0, None, {})
+''
+line 1 of the docstring for nm lacks blank after >>>: '>>>x'
+fine
+line 2 of the docstring for nm has inconsistent leading whitespace: '2'
+line 1 of the doctest for nm has an invalid option: '+NOPE'
+line 1 of the doctest for nm has an invalid option: 'ELLIPSIS'
+[True, False, True, True, False, True, True, False]
+

@@ -1,0 +1,36 @@
+# A `yield from`, or a yield whose value is used, further on in a one-line
+# suite. The rewrite of it missed the suite's header, in programs that use
+# contextlib or throw() into a generator.
+import contextlib
+
+def cases(t, depth=0):
+    match t:
+        case [first, *rest]: yield depth; yield from cases(first, depth + 1); yield len(rest)
+        case int() as n if n > 5: yield "big"; yield from "ab"; yield n
+        case _: yield t
+def plain(a):
+    if a: yield 1; yield from [2, 3]; yield 4
+    else: yield 0; yield from (9, 8)
+    for i in range(2): yield i; yield from [i] * 2
+    while a: a = False; yield from "w"
+    try: yield "t"; yield from plain2(a)
+    finally: yield "f"; yield from "gh"
+def plain2(a):
+    with contextlib.nullcontext(5) as c: yield c; yield from [c, a]
+def sent():
+    got = []
+    for i in range(2): got.append(i); x = yield i; got.append(x)
+    if got: got.append("e"); y = (yield "z"); got.append(y)
+    yield got
+print(list(cases([7, [1, 2], 3])), list(cases([[]])))
+print(list(plain(True)), list(plain(False)))
+g = sent()
+print(next(g), g.send("a"), g.send("b"), g.send("c"))
+
+def inner():
+    try: yield 1; yield 2
+    except ValueError as e: yield str(e); yield from "xy"
+def outer(a):
+    if a: yield 0; yield from inner(); yield "after"
+o = outer(1)
+print(next(o), next(o), o.throw(ValueError("in")), list(o))

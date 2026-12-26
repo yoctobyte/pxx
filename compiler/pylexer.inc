@@ -3034,6 +3034,34 @@ begin
           compound := True;
         Inc(inAt);
       end;
+      { `for x in "a", b:`: a tuple without its parentheses }
+      if Tokens[inAt].Kind = tkIn then
+      begin
+        br := 0;
+        e := inAt + 1;
+        body := -1;
+        while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkEOF]) and
+              not ((br = 0) and (Tokens[e].Kind = tkColon)) do
+        begin
+          if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+          else if (br = 0) and (Tokens[e].Kind = tkComma) then body := e
+          { a lambda's own colon }
+          else if (br = 0) and PyNcIs(e, 'lambda') then begin body := -1; Break; end;
+          Inc(e);
+        end;
+        if (body > 0) and (Tokens[e].Kind = tkColon) then
+        begin
+          line := Tokens[i].Line;
+          cnt := 0;
+          SetLength(els, 4);
+          Add(tkRParen, '');
+          InsertTokens(e, els, 1);
+          cnt := 0;
+          Add(tkLParen, '');
+          InsertTokens(inAt + 1, els, 1);
+        end;
+      end;
       if compound and (Tokens[inAt].Kind = tkIn) then
       begin
         line := Tokens[i].Line;

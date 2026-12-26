@@ -1,0 +1,22 @@
+# `for x in "a", "b":` -- the items of a loop as a tuple without parentheses,
+# whatever the first one is.
+def items():
+    for t in "a", "b": yield t
+    for t in b"c", "d" "e", f"{1 + 1}":
+        yield t
+for t in "one", "two": print(t)
+for t in "single",: print(t)
+for t in 1.5, None, [1], {"k": 2}, (3, 4), -1, not True: print(t, end=" ")
+print()
+print(list(items()))
+for a, b in (1, 2), ("x", "y"): print(a, b)
+for n in *range(2), *"xy", 9: print(n, end=" ")
+print()
+d = [0, 0]
+for d[0], d[1] in (5, 6), (7, 8): print(d)
+for f in str.upper, str.title: print(f("abc def"))
+x = 3
+for q in x, x + 1, x if x > 5 else -x: print(q, end=";")
+for q in "ab": print(q, end=";")
+for q in "a", : print(q)
+else: print("done")

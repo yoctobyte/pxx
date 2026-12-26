@@ -1,0 +1,5 @@
+def run(names):
+    try:
+        exec("print(n + 1)", names)
+    except KeyboardInterrupt:
+        raise

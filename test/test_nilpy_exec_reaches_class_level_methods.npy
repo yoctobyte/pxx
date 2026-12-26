@@ -1,0 +1,21 @@
+# exec'd and eval'd code calls the @staticmethods and @classmethods of a class
+# it is handed, whose names no line of the program spells.
+class P:
+    n = 0
+    def __init__(self, x): self.x = x
+    @classmethod
+    def make(cls, v=7): return cls(v)
+    @staticmethod
+    def st(a, b=2): return a + b
+    def up(self): return self.x
+class Q(P):
+    n = 4
+    @classmethod
+    def who(cls): return cls.__name__, cls.n
+d = {"P": P, "Q": Q, "print": print}
+for s in ("P.st(1)", "P.st(1, b=4)", "P.make().x", "P.make(4).x", "P.make(v=2).x", "(P.st)(1)", "getattr(P, 'st')(1)",
+          "P(1).st(5)", "P(1).make().x", "P.up(P(3))", "Q.st(2)", "Q.who()", "Q(1).who()", "Q(1).make().x", "type(Q.make()).__name__"):
+    print(s, eval(s, d))
+def half(x): return x / 2
+import math
+exec("from math import floor as h, ceil\nprint(h(4.5), ceil(4.5), half(5))", {"half": half, "h": math.floor, "ceil": math.ceil})

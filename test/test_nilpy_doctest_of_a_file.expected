@@ -1,0 +1,168 @@
+Trying:
+    add(1, 1)
+Expecting:
+    2
+ok
+Trying:
+    LIMIT
+Expecting:
+    11
+**********************************************************************
+File X, line 5, in __main__
+Failed example:
+    LIMIT
+Expected:
+    11
+Got:
+    10
+Trying:
+    p = P(3)
+Expecting nothing
+ok
+Trying:
+    p.x
+Expecting:
+    3
+ok
+Trying:
+    1 + 1
+Expecting:
+    2
+ok
+Trying:
+    P(4).dbl
+Expecting:
+    8
+ok
+Trying:
+    P.make().x
+Expecting:
+    8
+**********************************************************************
+File X, line 77, in __main__.P.make
+Failed example:
+    P.make().x
+Expected:
+    8
+Got:
+    7
+Trying:
+    P(3).up()
+Expecting:
+    4
+ok
+Trying:
+    P.make().up(n=2)
+Expecting:
+    9
+ok
+Trying:
+    add(1, 2)
+Expecting:
+    3
+ok
+Trying:
+    add('a', 'b')
+Expecting:
+    'ab'
+ok
+Trying:
+    add(1, 2)   # wrong
+Expecting:
+    4
+**********************************************************************
+File X, line 19, in __main__.add
+Failed example:
+    add(1, 2)   # wrong
+Expected:
+    4
+Got:
+    3
+Trying:
+    for i in range(3):
+        print(add(i, 1))
+Expecting:
+    1
+    2
+    3
+ok
+Trying:
+    add(1, 'x')
+Expecting:
+    Traceback (most recent call last):
+        ...
+    TypeError: unsupported operand type(s) for +: 'int' and 'str'
+ok
+Trying:
+    x = add(4, 5)
+Expecting nothing
+ok
+Trying:
+    x
+Expecting:
+    9
+ok
+Trying:
+    1/0
+Expecting:
+    5
+**********************************************************************
+File X, line 34, in __main__.add
+Failed example:
+    1/0
+Exception raised:
+    Traceback (most recent call last):
+      File X, line 1, in <module>
+        1/0
+    ZeroDivisionError: division by zero
+Trying:
+    print("a\n\nb")
+Expecting:
+    a
+    <BLANKLINE>
+    b
+ok
+Trying:
+    math.sqrt(16) # doctest: +ELLIPSIS
+Expecting:
+    4...
+ok
+Trying:
+    [1,   2]  # doctest: +NORMALIZE_WHITESPACE
+Expecting:
+    [1,
+     2]
+ok
+Trying:
+    join("a", "b")
+Expecting:
+    'a/b'
+ok
+Trying:
+    None
+Expecting nothing
+ok
+Trying:
+    add(2, 2) == 4
+Expecting:
+    1
+ok
+3 items had no tests:
+    __main__.P.__init__
+    __main__.nodoc
+    __main__.plain
+4 items passed all tests:
+   2 tests in __main__.P
+   1 test in __main__.P.In
+   1 test in __main__.P.dbl
+   2 tests in __main__.P.up
+**********************************************************************
+3 items had failures:
+   1 of   2 in __main__
+   1 of   1 in __main__.P.make
+   2 of  15 in __main__.add
+24 tests in 10 items.
+20 passed and 4 failed.
+***Test Failed*** 4 failures and 1 skipped test.
+
+TestResults(failed=4, attempted=24, skipped=1) 4 24 (4, 24)

@@ -5568,7 +5568,7 @@ end;
   the inner generator is given the exception (pygen_deliver). `return v` keeps v
   for StopIteration.value. }
 procedure PySubYieldValues(lo: Integer);
-var i, s, e, k, d, line: Integer; sends, throws, yf: Boolean; num: AnsiString; b, t: TPyTokBuf;
+var i, s, h, e, k, d, line: Integer; sends, throws, yf: Boolean; num: AnsiString; b, t: TPyTokBuf;
 begin
   sends := False;
   yf := False;
@@ -5612,12 +5612,14 @@ begin
     s := i;
     while (s > lo) and not (Tokens[s - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do Dec(s);
     line := Tokens[i].Line;
-    { `while True: t += (yield t)`: a suite of its own }
+    { `while True: t += (yield t)`, `if a: b(); yield from c`: a suite of its own }
+    h := s;
+    while (h > lo) and not (Tokens[h - 1].Kind in [tkNewline, tkIndent, tkDedent]) do Dec(h);
     d := 0;
-    for k := s to i - 1 do
+    for k := h to i - 1 do
       if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
       else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
-      else if (d = 0) and (Tokens[k].Kind = tkColon) and PySubHeadWord(s) then
+      else if (d = 0) and (Tokens[k].Kind = tkColon) and (PySubHeadWord(h) or PyNcIs(h, 'case')) then
       begin
         e := i;
         while not (Tokens[e].Kind in [tkNewline, tkEOF]) do Inc(e);
@@ -5629,7 +5631,7 @@ begin
         PyTbAdd(b, tkIndent, '', line);
         PyTbInsert(k + 1, b);
         i := i + 2;
-        s := k + 3;
+        if s <= k then s := k + 3 else s := s + 2;
         Break;
       end;
     e := i + 1;
@@ -10541,7 +10543,7 @@ begin
       while Tokens[i].Kind = tkNewline do Inc(i);
     end;
     PySubSnippet('import _pxxsig as __pxx_signal' + #10 + '__pxx_signal.sg_ctrl_c()' + #10, Tokens[i].Line, b);
-    PyTbInsert(i, b);
+    PySubInsertTop(i, lo, b);
   end;
   if has or wants then PySubSignals := True;
   if not PySubSignals then Exit;
@@ -15100,8 +15102,400 @@ begin
   PySubInsertTop(i, lo, b);
 end;
 
+{ `doctest.testmod()` and `doctest.run_docstring_examples(f, globals())` run
+  the examples of this file's docstrings through exec, which sees no name of a
+  compiled program. The call gets what lib/rtl/mimic_doctest.py needs: each
+  docstring with its qualified name and its line, and the module's names that
+  the examples mention, a module among them as an object that holds what the
+  examples read of it. An import that stands only in an example is added to
+  the file, under a name of its own. }
+procedure PySubDoctestAt(lo, callAt: Integer; var imps: AnsiString);
+var i, k, c, n, at, line, depth, pend, mb, me: Integer;
+    kind: array[0..63] of Byte;             { of the suite: 0 module, 1 class, 2 def }
+    pre: array[0..63] of AnsiString;        { its qualified name }
+    top, mods, subs, chains, names, text, nm, asn, pendName, dtName: AnsiString;
+    docs, b: TPyTokBuf; hit: Boolean; endAt: Integer;
+
+  procedure Import(const line: AnsiString);
+  begin
+    if Pos(#10 + line + #10, #10 + imps) = 0 then imps := imps + line + #10;
+  end;
+
+  function Word(const t: AnsiString; var p: Integer): AnsiString;
+  { the dotted name at p, '' when none is there }
+  var q: Integer;
+  begin
+    q := p;
+    while (p <= Length(t)) and (t[p] in ['a'..'z', 'A'..'Z', '_', '0'..'9', '.', #128..#255]) do Inc(p);
+    Word := Copy(t, q, p - q);
+  end;
+
+  procedure Blanks(const t: AnsiString; var p: Integer);
+  begin
+    while (p <= Length(t)) and (t[p] = ' ') do Inc(p);
+  end;
+
+  procedure Add(var list: AnsiString; const w: AnsiString);
+  begin
+    if (w <> '') and (Pos(':' + w + ':', list) = 0) then list := list + w + ':';
+  end;
+
+  procedure AddName(const w, v: AnsiString);
+  begin
+    if Pos(':' + w + ':', chains) > 0 then Exit;
+    Add(chains, w);
+    names := names + '"' + w + '": ' + v + ', ';
+  end;
+
+  { an import line of an example }
+  procedure ExampleImport(const t: AnsiString; p: Integer);
+  var m, w, a: AnsiString; isFrom: Boolean;
+  begin
+    isFrom := Copy(t, p, 5) = 'from ';
+    if isFrom then Inc(p, 5) else Inc(p, 7);
+    Blanks(t, p);
+    m := Word(t, p);
+    if (m = '') or (m[1] = '.') or (m = '__future__') then Exit;
+    if isFrom then
+    begin
+      Blanks(t, p);
+      if Copy(t, p, 7) <> 'import ' then Exit;
+      Inc(p, 7);
+    end;
+    repeat
+      Blanks(t, p);
+      if (p <= Length(t)) and (t[p] = '(') then begin Inc(p); Blanks(t, p); end;
+      if isFrom then w := Word(t, p) else w := m;
+      if w = '' then Exit;
+      a := w;
+      Blanks(t, p);
+      if Copy(t, p, 3) = 'as ' then begin Inc(p, 3); Blanks(t, p); a := Word(t, p); Blanks(t, p); end
+      else if not isFrom and (Pos('.', a) > 0) then a := Copy(a, 1, Pos('.', a) - 1);
+      if (Pos(':' + a + ':', top) = 0) and (Pos(':' + a + ':', mods) = 0) then
+      begin
+        if isFrom then
+        begin
+          Import('from ' + m + ' import ' + w + ' as _pxxdt_' + a);
+          Add(top, a);
+          AddName(a, '_pxxdt_' + a);
+        end
+        else
+        begin
+          if (a = w) or (Pos('.', w) = 0) then Import('import ' + w + ' as _pxxdt_' + a) else Import('import ' + w);
+          Add(mods, a);
+          if (a = w) or (Pos('.', w) = 0) then Add(subs, '=' + a);
+        end;
+      end;
+      if (p > Length(t)) or (t[p] <> ',') then Exit;
+      Inc(p);
+      Blanks(t, p);
+      if not isFrom then m := Word(t, p);
+    until False;
+  end;
+
+  { the example lines of a docstring; round 0 its imports, 1 its names }
+  procedure Examples(const doc: AnsiString; round: Integer);
+  var p, e: Integer; t, w, h: AnsiString; q: AnsiChar;
+  begin
+    p := 1;
+    while p <= Length(doc) do
+    begin
+      e := p;
+      while (e <= Length(doc)) and (doc[e] <> #10) do Inc(e);
+      t := Copy(doc, p, e - p);
+      p := e + 1;
+      e := 1;
+      Blanks(t, e);
+      if (Copy(t, e, 3) <> '>>>') and (Copy(t, e, 3) <> '...') then Continue;
+      Inc(e, 3);
+      Blanks(t, e);
+      if (Copy(t, e, 7) = 'import ') or (Copy(t, e, 5) = 'from ') then
+      begin
+        if round = 0 then ExampleImport(t, e);
+        Continue;
+      end;
+      if round = 0 then Continue;
+      q := #0;
+      while e <= Length(t) do
+        if q <> #0 then
+        begin
+          if t[e] = '\' then Inc(e) else if t[e] = q then q := #0;
+          Inc(e);
+        end
+        else if t[e] = '#' then Break
+        else if t[e] in [#39, '"'] then begin q := t[e]; Inc(e); end
+        else if t[e] in ['0'..'9'] then
+          while (e <= Length(t)) and (t[e] in ['0'..'9', 'a'..'z', 'A'..'Z', '_', '.']) do Inc(e)
+        else if t[e] = '.' then begin Inc(e); w := Word(t, e); end
+        else
+        begin
+          w := Word(t, e);
+          if w = '' then begin Inc(e); Continue; end;
+          { names in an f-string count: they are read }
+          if (e <= Length(t)) and (t[e] in [#39, '"']) and (Length(w) <= 2) and (w[1] in ['r', 'b', 'u', 'R', 'B', 'U']) then
+          begin
+            q := t[e];
+            Inc(e);
+            Continue;
+          end;
+          h := w;
+          if Pos('.', w) > 0 then h := Copy(w, 1, Pos('.', w) - 1);
+          if Pos(':' + h + ':', mods) > 0 then Add(subs, w)
+          else if Pos(':' + h + ':', top) > 0 then AddName(h, h);
+        end;
+    end;
+  end;
+
+  { the object for module `path` (read as `expr`): what `subs` has below it }
+  function ModObj(const path, expr: AnsiString): AnsiString;
+  var p, q: Integer; w, rest, seen: AnsiString;
+  begin
+    Result := dtName + '._pxx_mod({';
+    seen := ':';
+    p := 1;
+    while p < Length(subs) do
+    begin
+      q := p + 1;
+      while subs[q] <> ':' do Inc(q);
+      w := Copy(subs, p + 1, q - p - 1);
+      p := q;
+      if Copy(w, 1, Length(path) + 1) <> path + '.' then Continue;
+      rest := Copy(w, Length(path) + 2, Length(w));
+      if Pos('.', rest) > 0 then rest := Copy(rest, 1, Pos('.', rest) - 1);
+      if (rest = '') or (Pos(':' + rest + ':', seen) > 0) then Continue;
+      seen := seen + rest + ':';
+      if ((path = 'os') and (rest = 'path')) or (Pos(':@' + path + '.' + rest + ':', subs) > 0) then
+        Result := Result + '"' + rest + '": ' + ModObj(path + '.' + rest, expr + '.' + rest) + ', '
+      else
+        Result := Result + '"' + rest + '": ' + expr + '.' + rest + ', ';
+    end;
+    Result := Result + '})';
+  end;
+
+  { token of the docstring behind the header at h, or -1 }
+  function DocOf(h: Integer): Integer;
+  var d: Integer;
+  begin
+    d := 0;
+    while (Tokens[h].Kind <> tkEOF) and not ((d = 0) and (Tokens[h].Kind = tkColon)) do
+    begin
+      if Tokens[h].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+      else if Tokens[h].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+      Inc(h);
+    end;
+    Inc(h);
+    while Tokens[h].Kind in [tkNewline, tkIndent] do Inc(h);
+    DocOf := -1;
+    if (Tokens[h].Kind = tkString) and (Tokens[h + 1].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) then DocOf := h;
+  end;
+
+  procedure AddDoc(const q: AnsiString; h, line: Integer);
+  begin
+    PyTbAdd(docs, tkLParen, '', line);
+    PyTbAdd(docs, tkString, q, line);
+    PyTbAdd(docs, tkComma, '', line);
+    if h >= 0 then
+    begin
+      PyTbAdd(docs, tkString, PyCleanDoc(PyLexTokText(h)), line);
+      text := PyCleanDoc(PyLexTokText(h));
+      Examples(text, 0);
+      line := Tokens[h].Line;
+    end
+    else PyTbAdd(docs, tkNil, 'None', line);
+    PyTbAdd(docs, tkComma, '', line);
+    PyTbInt(docs, line - 1, line);
+    PyTbAdd(docs, tkRParen, '', line);
+    PyTbAdd(docs, tkComma, '', line);
+  end;
+
+begin
+  { a call of the module's own sees only what is bound in front of it }
+  endAt := callAt;
+  if PySubDefOf(callAt, lo) >= 0 then endAt := TokCount;
+
+  dtName := '_pxxdoctest';
+  top := ':'; mods := ':'; subs := ':'; chains := ':'; names := '{';
+  { first the names of the module's scope, then the docstrings }
+  for n := 0 to 1 do
+  begin
+    if n = 1 then
+    begin
+      PyTbInit(docs);
+      i := lo;
+      while Tokens[i].Kind = tkNewline do Inc(i);
+      line := Tokens[i].Line;
+      PyTbAdd(docs, tkLBrack, '', line);
+      k := -1;
+      if (Tokens[i].Kind = tkString) and (Tokens[i + 1].Kind = tkNewline) then k := i;
+      AddDoc('', k, line);
+    end;
+    depth := 0; kind[0] := 0; pre[0] := '';
+    pend := 0; pendName := '';
+    i := lo;
+    while i < TokCount - 1 do
+    begin
+      if Tokens[i].Kind = tkIndent then
+      begin
+        if depth < 63 then Inc(depth);
+        kind[depth] := kind[depth - 1];
+        pre[depth] := pre[depth - 1];
+        if pend > 0 then begin kind[depth] := pend; pre[depth] := pendName; end;
+        if (kind[depth - 1] = 2) then kind[depth] := 2;
+        pend := 0;
+      end
+      else if Tokens[i].Kind = tkDedent then begin if depth > 0 then Dec(depth); end
+      else if not (Tokens[i].Kind in [tkNewline, tkSemicolon]) and
+              ((i = lo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
+      begin
+        { one statement, up to c }
+        pend := 0;
+        c := i;
+        while not (Tokens[c].Kind in [tkNewline, tkSemicolon, tkEOF, tkIndent, tkDedent]) do Inc(c);
+        k := i;
+        if PyNcIs(k, 'async') then Inc(k);
+        if Tokens[k].Kind in [tkFunction, tkClass] then
+        begin
+          nm := PyLexTokText(k + 1);
+          pendName := pre[depth] + '.' + nm;
+          pend := 2;
+          if Tokens[k].Kind = tkClass then pend := 1;
+          if (n = 0) and (kind[depth] = 0) and (i < endAt) then Add(top, nm);
+          if (n = 1) and (kind[depth] < 2) and (i < endAt) then AddDoc(pendName, DocOf(k), Tokens[k].Line);
+        end
+        else if (n = 0) and (kind[depth] = 0) and (i < endAt) then
+        begin
+          if (Tokens[k].Kind = tkUses) or PyNcIs(k, 'from') then
+          begin
+            hit := PyNcIs(k, 'from');
+            while hit and (k < c) and (Tokens[k].Kind <> tkUses) do Inc(k);
+            Inc(k);
+            nm := ''; asn := '';
+            while k <= c do
+            begin
+              if (Tokens[k].Kind = tkComma) or (k = c) then
+              begin
+                if asn = '' then
+                begin
+                  asn := nm;
+                  if Pos('.', nm) > 0 then
+                  begin
+                    asn := Copy(nm, 1, Pos('.', nm) - 1);
+                    Add(subs, '@' + nm);
+                  end;
+                end;
+                if hit and (nm <> 'path') then Add(top, asn) else Add(mods, asn);
+                nm := ''; asn := '';
+              end
+              else if PyNcIs(k, 'as') then begin asn := PyLexTokText(k + 1); Inc(k); end
+              else if Tokens[k].Kind = tkDot then nm := nm + '.'
+              else if not (Tokens[k].Kind in [tkLParen, tkRParen, tkNewline]) then nm := nm + PyLexTokText(k);
+              Inc(k);
+            end;
+          end
+          else
+          begin
+            { targets: all before the last `=` of the line, a loop's, an `as` }
+            mb := i; me := i;
+            if (Tokens[i].Kind = tkFor) or PyNcIs(i, 'for') then
+              while (me < c) and (Tokens[me].Kind <> tkIn) do Inc(me)
+            else
+            begin
+              line := 0;
+              for k := i to c - 1 do
+                if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(line)
+                else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(line)
+                else if (line = 0) and (Tokens[k].Kind = tkAssign) then me := k;
+              if (me > i) and (Tokens[i + 1].Kind = tkColon) then me := i + 1;
+            end;
+            for k := mb to me - 1 do
+              if (Tokens[k].Kind = tkIdent) and not PyNcIs(k, 'for') and
+                 not (Tokens[k + 1].Kind in [tkDot, tkLBrack, tkLParen]) and
+                 ((k = lo) or not (Tokens[k - 1].Kind in [tkDot, tkLBrack, tkLParen]) or (k = mb)) then
+                Add(top, PyLexTokText(k));
+          end;
+        end;
+        i := c;
+        Continue;
+      end;
+      Inc(i);
+    end;
+  end;
+  PyTbAdd(docs, tkRBrack, '', Tokens[lo].Line);
+  { the names, now that every import is known }
+  i := 0;
+  while i < docs.N do
+  begin
+    if (docs.T[i].Kind = tkString) and (docs.T[i - 1].Kind = tkComma) then
+    begin
+      SetLength(text, docs.T[i].SLen);
+      for k := 1 to docs.T[i].SLen do text[k] := TokChars[docs.T[i].SOffset + k - 1];
+      Examples(text, 1);
+    end;
+    Inc(i);
+  end;
+  i := 1;
+  while i < Length(mods) do
+  begin
+    k := i + 1;
+    while mods[k] <> ':' do Inc(k);
+    nm := Copy(mods, i + 1, k - i - 1);
+    asn := nm;
+    if Pos(':=' + nm + ':', subs) > 0 then asn := '_pxxdt_' + nm;
+    if (Pos(':' + nm + '.', subs) > 0) or (Pos(':=' + nm + ':', subs) > 0) or (Pos(':' + nm + ':', subs) > 0) then
+      AddName(nm, ModObj(nm, asn));
+    i := k;
+  end;
+  names := names + '}';
+
+  i := callAt;
+  c := PySubClose(i + 1);
+  line := Tokens[c].Line;
+  { globals() is these names }
+  for k := c - 1 downto i + 2 do
+    if PyNcIs(k, 'globals') and (Tokens[k + 1].Kind = tkLParen) and (Tokens[k + 2].Kind = tkRParen) then
+    begin
+      RemoveTokens(k, 2);
+      PyNcSetName(k, 'None');
+      Tokens[k].Kind := tkNil;
+      Dec(c, 2);
+    end;
+  PyTbInit(b);
+  if not (Tokens[c - 1].Kind in [tkComma, tkLParen]) then PyTbAdd(b, tkComma, '', line);
+  PyTbAdd(b, tkIdent, '_pxx_docs', line);
+  PyTbAdd(b, tkAssign, '', line);
+  PyTbCat(b, docs);
+  PyTbInsert(c, b);
+  Inc(c, b.N);
+  PySubSnippet(', _pxx_names=' + names + ', _pxx_file=__file__', line, b);
+  while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkEOF]) do Dec(b.N);
+  PyTbInsert(c, b);
+end;
+
+procedure PySubDoctest(lo: Integer);
+var i, at: Integer; hit: Boolean; imps: AnsiString; b: TPyTokBuf;
+begin
+  hit := False;
+  for i := lo to TokCount - 3 do
+    if PyNcIs(i, 'doctest') then begin hit := True; Break; end;
+  if not hit then Exit;
+  imps := 'import doctest as _pxxdoctest' + #10;
+  hit := False;
+  for i := TokCount - 3 downto lo + 1 do
+    if (PyNcIs(i, 'testmod') or PyNcIs(i, 'run_docstring_examples')) and (Tokens[i + 1].Kind = tkLParen) and
+       (Tokens[i - 1].Kind <> tkFunction) then
+    begin
+      PySubDoctestAt(lo, i, imps);
+      hit := True;
+    end;
+  if not hit then Exit;
+  at := PySubImportSpot(lo);
+  PySubSnippet(imps, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 procedure PySubLower(lo: Integer);
 begin
+  if not PySubBusy then PySubDoctest(lo);
   PySubFromFile(lo);
   PySubPrivate(lo);
   if not PySubBusy then PySubLocalMakers(lo);

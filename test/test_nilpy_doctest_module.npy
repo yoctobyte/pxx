@@ -1,0 +1,80 @@
+# doctest: testmod, run_docstring_examples and the parts below them
+'''No examples here.'''
+from doctest import testmod, run_docstring_examples, ELLIPSIS, NORMALIZE_WHITESPACE, IGNORE_EXCEPTION_DETAIL, REPORT_NDIFF, REPORT_UDIFF
+import doctest, io, re, sys
+from contextlib import redirect_stdout
+class Stack:
+    """
+    >>> s = Stack()
+    >>> s.push(1); s.push('two')
+    >>> s
+    <Stack [1, 'two']>
+    >>> s.pop()
+    'two'
+    >>> len(s)
+    1
+    >>> s.pop(), s.pop()
+    Traceback (most recent call last):
+    IndexError: pop from empty list
+    >>> import collections
+    >>> collections.Counter("aab")["a"]
+    2
+    >>> from math import floor, ceil as up
+    >>> floor(2.5) + up(2.5)
+    5
+    >>> import os.path
+    >>> os.path.basename("a/b")
+    'b'
+    >>> with_all = {'b': 1,
+    ...             'a': [2, 3]}
+    >>> sorted(with_all.items())
+    [('a', [2, 3]), ('b', 1)]
+    """
+    def __init__(self): self.items = []
+    def push(self, x): self.items.append(x)
+    def pop(self): return self.items.pop()
+    def __len__(self): return len(self.items)
+    def __repr__(self): return f"<Stack {self.items}>"
+def bad():
+    '''
+    >>> print("a b\\nc\\nd")
+    a b
+    c
+    e
+    >>> int("x")
+    Traceback (most recent call last):
+    ValueError: other text
+    >>> print("no want")
+    >>> print("1    2")
+    1 2
+    >>> print("<Foo object at 0x7f>")
+    <Foo object at 0x...>
+    '''
+caught = io.StringIO()
+real = sys.stdout
+def flush():
+    "what was printed, without the file's name and the carets below a failing line"
+    for line in caught.getvalue().split("\n"):
+        if set(line.strip(" +")) not in ({"~", "^"}, {"^"}): print(re.sub('File ".*?", line', "File X, line", line), file=real)
+    caught.truncate(0); caught.seek(0)
+sys.stdout = caught
+print(testmod(optionflags=ELLIPSIS | NORMALIZE_WHITESPACE | IGNORE_EXCEPTION_DETAIL))
+print(testmod(optionflags=REPORT_NDIFF, report=False))
+run_docstring_examples(bad, globals(), name="bad!", optionflags=REPORT_UDIFF)
+run_docstring_examples(">>> 1 + 1\n3\n>>> 5\n5", {}, verbose=True)
+def shout(s):
+    ">>> shout('a')\n    'A!'"
+    return s.upper() + "!"
+testmod(verbose=True, name="mine")
+print(doctest.script_from_examples("Text\n\n>>> 1 + 1\n2\n\nmore\n"))
+try: testmod(raise_on_error=True)
+except doctest.DocTestFailure as e: print(repr(e.got), e.example.source, e.example.want, e.test.name, e.test.lineno)
+p = doctest.DocTestParser()
+for x in p.parse("Head\n  >>> f(1,\n  ...   2)\n  3\n  4\n\ntail\n>>> g\n"):
+    print(repr(x) if isinstance(x, str) else (x.source, x.want, x.lineno, x.indent, x.exc_msg, x.options))
+for t in ">>>x", ">>> 1\n  2\n ...3", "  >>> 1\n 2", ">>> 1 # doctest: +NOPE", ">>> 1 # doctest: ELLIPSIS":
+    try: p.get_examples(t, "nm"); print("fine")
+    except ValueError as e: print(e)
+c = doctest.OutputChecker()
+print([c.check_output(a, b, f) for a, b, f in [("1\n", "True\n", 0), ("1\n", "True\n", 1), ("a...z", "abcz", 8), ("a...b...c", "abc", 8), ("ab...bc", "abc", 8), ("...", "", 8), ("a\n<BLANKLINE>\n", "a\n\n", 0), ("a\n<BLANKLINE>\n", "a\n\n", 2)]])
+flush()

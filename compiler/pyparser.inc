@@ -24240,6 +24240,45 @@ begin
     end;
 end;
 
+var
+  PyExecClsMeths: AnsiString;       { ':make:of:', the class-level methods of a program that runs exec or eval }
+  PyExecClsMethsN: Integer;         { the tokens looked at for it }
+
+function PyExecReaches(const nm: AnsiString): Boolean;
+{ exec'd and eval'd code names methods that no token of the program spells. An
+  instance's are called by their signature; a @staticmethod or a @classmethod
+  is found through its class only as a published value (PyEmitClsMethBinds). }
+var i, j: Integer; runs: Boolean;
+begin
+  if PyExecClsMethsN = 0 then
+  begin
+    PyExecClsMethsN := TokCount;
+    PyExecClsMeths := ':';
+    runs := False;
+    i := 1;
+    while (i < TokCount - 1) and not runs do
+    begin
+      runs := (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, '_pxxexec');     { PySubExec's }
+      Inc(i);
+    end;
+    i := 0;
+    while runs and (i < TokCount - 4) do
+    begin
+      if (Tokens[i].Kind = tkAt) and (Tokens[i + 1].Kind = tkIdent) and
+         (TokenCaseEqual(i + 1, 'staticmethod') or TokenCaseEqual(i + 1, 'classmethod')) then
+      begin
+        j := i + 2;
+        while (j < TokCount - 1) and not (Tokens[j].Kind in [tkFunction, tkClass, tkIndent, tkDedent]) do Inc(j);
+        if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+          PyExecClsMeths := PyExecClsMeths + GetTokenStr(j + 1) + ':';
+        i := j;
+      end;
+      Inc(i);
+    end;
+  end;
+  Result := (Length(PyExecClsMeths) > 1) and (Pos(':' + nm + ':', PyExecClsMeths) > 0);
+end;
+
 function PyMethodUsedAsValue(const nm: AnsiString): Boolean;
 { True iff the module reads `<something>.nm` WITHOUT calling it — `cb = self.on_key`,
   `root.after(50, self.tick)`. That is a bound-method value, and calling one back
@@ -24259,7 +24298,7 @@ begin
   Result := False;
   if nm = '' then Exit;
   { a generator method's twin (PySubGenMethods) stands in for it as a value }
-  if (Copy(nm, 1, 9) = '__pxxgen_') or (nm = '_pxx_new') or (nm = '_pxx_make') then
+  if (Copy(nm, 1, 9) = '__pxxgen_') or (nm = '_pxx_new') or (nm = '_pxx_make') or PyExecReaches(nm) then
   begin
     Result := True;
     Exit;

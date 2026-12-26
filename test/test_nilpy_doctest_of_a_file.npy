@@ -1,0 +1,99 @@
+"""Module doc.
+
+>>> add(1, 1)
+2
+>>> LIMIT
+11
+"""
+import doctest, io, math, re, sys
+from os.path import join
+LIMIT = 10
+
+def add(a, b):
+    """Adds.
+
+    >>> add(1, 2)
+    3
+    >>> add('a', 'b')
+    'ab'
+    >>> add(1, 2)   # wrong
+    4
+    >>> for i in range(3):
+    ...     print(add(i, 1))
+    ...
+    1
+    2
+    3
+    >>> add(1, 'x')
+    Traceback (most recent call last):
+        ...
+    TypeError: unsupported operand type(s) for +: 'int' and 'str'
+    >>> x = add(4, 5)
+    >>> x
+    9
+    >>> 1/0
+    5
+    >>> print("a\\n\\nb")
+    a
+    <BLANKLINE>
+    b
+    >>> math.sqrt(16) # doctest: +ELLIPSIS
+    4...
+    >>> [1,   2]  # doctest: +NORMALIZE_WHITESPACE
+    [1,
+     2]
+    >>> undefined_name  # doctest: +SKIP
+    >>> join("a", "b")
+    'a/b'
+    >>> None
+    >>> add(2, 2) == 4
+    1
+    """
+    return a + b
+
+def nodoc(): pass
+
+def plain():
+    "no examples"
+
+class P:
+    """A point.
+
+    >>> p = P(3)
+    >>> p.x
+    3
+    """
+    def __init__(self, x: int): self.x = x
+    def up(self, n=1):
+        """
+        >>> P(3).up()
+        4
+        >>> P.make().up(n=2)
+        9
+        """
+        return self.x + n
+    @classmethod
+    def make(cls):
+        """>>> P.make().x
+        8
+        """
+        return cls(7)
+    @property
+    def dbl(self):
+        """
+        >>> P(4).dbl
+        8
+        """
+        return self.x * 2
+    class In:
+        """
+        >>> 1 + 1
+        2
+        """
+
+if __name__ == "__main__":
+    real, sys.stdout = sys.stdout, io.StringIO()
+    r = doctest.testmod(verbose=True)
+    text, sys.stdout = sys.stdout.getvalue(), real
+    print(re.sub(r"\n +[~^]+\n", "\n", re.sub('File ".*?", line', "File X, line", text)))
+    print(r, r.failed, r.attempted, tuple(r))

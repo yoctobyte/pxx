@@ -1,0 +1,5 @@
+# An imported module whose first line is code and that has an
+# `except KeyboardInterrupt`: a line added in front of it went to the module
+# before it.
+import nilpy_ctrl_c_unit
+nilpy_ctrl_c_unit.run({"n": 4})

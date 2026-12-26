@@ -1386,6 +1386,13 @@ class XImport(XNode):
         self.names: list = names    # (name, target); empty: import module as target
         self.target: Any = None
 
+    def held(self, fr: XFrame) -> bool:
+        """Does the namespace have each name of `from m import a, b as c`?"""
+        for name, target in self.names:
+            if not isinstance(target, XName) or target.name not in fr.l and target.name not in fr.g:
+                return False
+        return True
+
     def ex(self, fr: XFrame) -> int:
         m: Any = None
         root = self.module.split(".")[0]
@@ -1395,6 +1402,8 @@ class XImport(XNode):
             m = fr.g[root]
         elif root == "sys":
             m = SYS
+        elif self.names and (root in STDLIB or "_pxx_doctest" in fr.g) and self.held(fr):
+            return NORMAL
         elif root in STDLIB:
             m = XModule(root)
         else:

@@ -1,0 +1,16 @@
+P.st(1) 3
+P.st(1, b=4) 5
+P.make().x 7
+P.make(4).x 4
+P.make(v=2).x 2
+(P.st)(1) 3
+getattr(P, 'st')(1) 3
+P(1).st(5) 7
+P(1).make().x 7
+P.up(P(3)) 3
+Q.st(2) 4
+Q.who() ('Q', 4)
+Q(1).who() ('Q', 4)
+Q(1).make().x 7
+type(Q.make()).__name__ Q
+4 5 2.5
