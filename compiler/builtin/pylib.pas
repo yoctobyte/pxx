@@ -2882,6 +2882,9 @@ function pysys_hexversion: Int64;
 function pysys_version: AnsiString;
 function pysys_implementation: TPyImplementation;
 function pysys_argv: TPyList;
+{ `sys.argv = v` }
+procedure pysys_argv_set(const v: Variant);
+procedure pysys_argv_iadd(const v: Variant);
 { The RESOLVED path of the running executable — /proc/self/exe, not argv[0].
   argv[0] is whatever the exec caller passed: a PATH lookup ('myapp'), a
   relative path, or an outright lie. This is what `sys.executable` is, what
@@ -22961,7 +22964,11 @@ var code, eh, k, n, st, seqLen: Integer; cp, trail, lo, hi: Int64;
   end;
 
 begin
-  if (pyvartag(PyCodecDecHook) <> 0) and (PyErrCode(errors) = 99) then
+  if pyvartag(PyCodecDecHook) = 0 then code := 0
+  else if PyErrCode(errors) = 99 then code := 1
+  else if (PyEncCode(encoding) = PYENC_UNKNOWN) and not PyIsUtf8Sig(encoding) and (PyEscCodec(encoding) <= 0) then code := 1
+  else code := 0;
+  if code = 1 then
   begin
     hooked := PyCodecCall(PyCodecDecHook, Self, encoding, errors);
     decode := pystr_of(hooked);
@@ -24010,7 +24017,11 @@ var code, eh, i, i2, ch, st, chst, max: Integer; cp: Int64; sb: TPyStrBuf;
   end;
 
 begin
-  if (pyvartag(PyCodecEncHook) <> 0) and (PyErrCode(errors) = 99) then
+  if pyvartag(PyCodecEncHook) = 0 then code := 0
+  else if PyErrCode(errors) = 99 then code := 1
+  else if (PyEncCode(enc) = PYENC_UNKNOWN) and not PyIsUtf8Sig(enc) and (PyEscCodec(enc) <= 0) then code := 1
+  else code := 0;
+  if code = 1 then
   begin
     hooked := PyCodecCall(PyCodecEncHook, s, enc, errors);
     Result := TPyBytes(pyvarobj(hooked));
@@ -32322,12 +32333,36 @@ begin
   Result := r;
 end;
 
+var
+  PySysArgvList: TPyList;    { made at the first read, one object from then on }
+
 function pysys_argv: TPyList;
 var r: TPyList; i: Integer;
 begin
-  r := TPyList.Create;
-  for i := 0 to ParamCount do r.append(ParamStr(i));   { argv[0] = program name }
-  Result := r;
+  if PySysArgvList = nil then
+  begin
+    r := TPyList.Create;
+    for i := 0 to ParamCount do r.append(ParamStr(i));   { argv[0] = program name }
+    PXXObjRetain(Pointer(r));
+    PySysArgvList := r;
+  end;
+  Result := PySysArgvList;
+end;
+
+procedure pysys_argv_set(const v: Variant);
+var o, old: TObject;
+begin
+  o := TObject(pyvarobj(v));
+  if (o = nil) or not (o is TPyList) then raise TypeError.Create('sys.argv must be a list');
+  old := PySysArgvList;
+  PXXObjRetain(Pointer(o));
+  PySysArgvList := TPyList(o);
+  if old <> nil then PXXObjRelease(Pointer(old));
+end;
+
+procedure pysys_argv_iadd(const v: Variant);
+begin
+  pysys_argv.extend(v);
 end;
 
 function pysys_executable: AnsiString;

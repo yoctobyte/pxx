@@ -1915,7 +1915,8 @@ begin
           Next;
           indexNode := AllocNode(AN_INDEX);
           ASTLeft[indexNode] := node;
-          ParseExpr;
+          { `T[n & 7]`, `T[a if b else c]` }
+          if isNilPy and not PasSourceNow then PyParseBoolExpr else ParseExpr;
           ASTRight[indexNode] := CurASTNode;
           Expect(tkRBrack, ']');
           ASTTk[indexNode] := Ord(tyChar);
@@ -9964,7 +9965,8 @@ begin
           Next;
           indexNode := AllocNode(AN_INDEX);
           ASTLeft[indexNode] := node;
-          ParseExpr;
+          { `T[n & 7]`, `T[a if b else c]` }
+          if isNilPy and not PasSourceNow then PyParseBoolExpr else ParseExpr;
           ASTRight[indexNode] := CurASTNode;
           Expect(tkRBrack, ']');
           ASTTk[indexNode] := Ord(tyChar);

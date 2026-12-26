@@ -16458,6 +16458,31 @@ begin
   end;
 end;
 
+{ `spec.loader.exec_module(m)`: the interpreter that runs the file comes along }
+procedure PySubExecModule(lo: Integer);
+var i: Integer; b: TPyTokBuf; named: Boolean;
+begin
+  if lo < 0 then lo := 0;
+  named := False;
+  for i := lo + 1 to TokCount - 3 do
+    if PyNcIs(i, 'exec_module') and (Tokens[i - 1].Kind = tkDot) and (Tokens[i + 1].Kind = tkLParen) then named := True;
+  { "x".encode("idna"): that one is in codecs }
+  for i := lo + 1 to TokCount - 3 do
+    if (Tokens[i].Kind = tkString) and (Tokens[i - 1].Kind in [tkLParen, tkAssign]) and (Tokens[i].SLen <= 9) then
+      if (PyLexTokText(i) = 'idna') or (PyLexTokText(i) = 'punycode') or (PyLexTokText(i) = 'utf-7') or (PyLexTokText(i) = 'utf7') then
+        if (Tokens[i - 1].Kind = tkAssign) or PyNcIs(i - 2, 'encode') or PyNcIs(i - 2, 'decode') then
+        begin
+          PySubSnippet('import codecs as _pxxcodecs' + #10, Tokens[lo].Line, b);
+          while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+          PySubInsertTop(PySubTopLine(lo), lo, b);
+          Break;
+        end;
+  if not named or (Pos('/lib/rtl/', PasSrcOfTok(lo)) > 0) then Exit;
+  PySubSnippet('import _pxximpexec' + #10, Tokens[lo].Line, b);
+  while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
+  PySubInsertTop(PySubTopLine(lo), lo, b);
+end;
+
 { A program with unittest.mock hands its mocks to code whose parameters name a
   class. An annotation that does is Any in all of the program's own files. }
 procedure PySubMockProgram(lo: Integer);
@@ -17034,6 +17059,41 @@ begin
             (Pos('procedure ' + f + '(', t) > 0) or (Pos('procedure ' + f + ';', t) > 0);
 end;
 
+{ `sys.argv[i] = v` is a store into what a call gives: written as one. }
+procedure PySubSysArgv(lo: Integer);
+var i, h: Integer; b: TPyTokBuf;
+begin
+  i := lo;
+  while i + 1 < TokCount do
+  begin
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLBrack) and PyNcIs(i, 'argv') then
+    begin
+      h := i;
+      if i - 2 >= lo then
+        if (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent) then h := i - 2;
+      if ((h = lo) or (Tokens[h - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon])) and
+         ((h < i) or (PySubDefOf(i, lo) < 0)) then
+        if PySubRealName(h, i, lo) = 'sys.argv' then
+        begin
+          if h < i then
+          begin
+            Tokens[i - 1].Kind := tkLParen;
+            Tokens[i].Kind := tkRParen;
+          end
+          else
+          begin
+            PyTbInit(b);
+            PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+            PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+            PyTbInsert(i + 1, b);
+          end;
+          PyNcSetName(h, 'pysys_argv');
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 { `time.sleep = f`. The library is compiled as it is, so the store goes to a
   table, `pylibpatch_set("time.sleep", f)`, and each use of time.sleep in this
   file and in those read after it looks there first. }
@@ -17328,10 +17388,12 @@ begin
   PySubModValues(lo);
   PySubTargets(lo);
   PySubOsPathAs(lo);
+  PySubExecModule(lo);
   PySubStarShapes(lo);
   PySubMockNames(lo);
   PySubClassStores(lo);
   PySubModStores(lo);
+  PySubSysArgv(lo);
   PySubLibStores(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');

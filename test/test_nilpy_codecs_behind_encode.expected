@@ -1,0 +1,26 @@
+example.com b'example.com' example.com
+bücher.de b'xn--bcher-kva.de' bücher.de
+Königsgäßchen.example b'xn--knigsgsschen-lcb0w.example' königsgässchen.example
+日本語.jp b'xn--wgv71a119e.jp' 日本語.jp
+a.ü.b b'a.xn--tda.b' a.ü.b
+ÀÉ.com b'xn--0cas.com' àé.com
+b'bcher-kva' bücher
+hi body
+b'xn--bcher-kva' bücher abç b'abc'
+b'ABC' abc qq
+unknown encoding: zork
+'rot13' is not a text encoding; use codecs.encode() to handle arbitrary codecs
+'hex' is not a text encoding; use codecs.decode() to handle arbitrary codecs
+b'Hi Mom -+Jjo--!' True
+b'A+ImIDkQ.' True
+b'a+-b' True
+b'+ZeVnLIqe-' True
+b'+AOkAfgBc-' True
+b'x' True
+b'+-' True
+b'+AOkAKwDp-' True
+b'+AOk--' True
+b'+AOk-a' True
+UnicodeDecodeError
+b'+AOk-' a�b
+b'a?!b' a?!

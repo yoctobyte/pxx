@@ -1,0 +1,19 @@
+import sys
+from unittest import mock
+from unittest.mock import patch
+old = sys.argv
+sys.argv = ["x", "y"]; print(sys.argv); sys.argv = old; print(len(sys.argv), sys.argv is old)
+keep, sys.argv = sys.argv, ["a"]; print(sys.argv); sys.argv = keep
+def main(argv=None):
+    if argv is None: argv = sys.argv[1:]
+    return argv
+with patch("sys.argv", ["p", "q"]): print(main())
+with patch.object(sys, "argv", ["p", "r"]): print(main(), sys.argv)
+with mock.patch.object(sys, "argv", ["p", "s"]): print(main())
+print(main())
+def g():
+    sys.argv = ["in", "g"]
+    try: sys.argv.pop(0)
+    finally: pass
+for i in range(3): g()
+print(sys.argv, len(sys.argv))

@@ -38518,6 +38518,13 @@ begin
     Result := PyKwTakeCall('pysys_assign', v, tyUnknown);
     Exit;
   end;
+  if (attr = 'argv') and (PyUnitAliasRootName(cls) = 'sys') then
+  begin
+    last := -1;
+    v := PyKwTakeArg(last, PyForceVariant(valNode), tyUnknown);
+    Result := PyKwTakeCall('pysys_argv_set', v, tyUnknown);
+    Exit;
+  end;
   v := PyClsVarOf(cls, attr);
   if v < 0 then Exit;
   PyCoerceAssignmentRHS(Syms[v].TypeKind, valNode);
@@ -46015,6 +46022,24 @@ begin
   end;
   if (CurTok.Kind = tkFor) or PyIsIdent('for') then begin Result := PyParseLoopMaybeElse(True); Exit; end;
   if PyIsIdent('pass') then begin Next; Exit; end;
+  if (CurTok.Kind = tkIdent) and (FindSym(CurTok.SVal) < 0) then
+  begin
+    { sys.argv = v, sys.argv += v }
+    if (TokPos + 3 < TokCount) and (Tokens[TokPos].Kind = tkDot) and
+       (Tokens[TokPos + 2].Kind in [tkAssign, tkPlusEq]) and
+       (GetTokenStr(TokPos + 1) = 'argv') and (PyUnitAliasRootName(CurTok.SVal) = 'sys') and
+       not PyChainAssignAhead(asrtA1) then
+    begin
+      asrtProc := Ord(Tokens[TokPos + 2].Kind = tkPlusEq);
+      Next; Next; Next; Next;                   { sys . argv = }
+      asrtA0 := -1;
+      PyParseBoolExpr;
+      asrtA1 := PyKwTakeArg(asrtA0, PyForceVariant(CurASTNode), tyUnknown);
+      if asrtProc = 1 then Result := PyKwTakeCall('pysys_argv_iadd', asrtA1, tyUnknown)
+      else Result := PyKwTakeCall('pysys_argv_set', asrtA1, tyUnknown);
+      Exit;
+    end;
+  end;
   { `sys.stdout = None` / `sys.stderr = None`: the stream is silenced (see
     pysys_stream_to_none), written after a BrokenPipeError. In a program that
     puts an object there, pysys_assign. }
@@ -70733,7 +70758,7 @@ begin
       alreadyResolved := False;
       indexNode := AllocNode(AN_INDEX);
       ASTLeft[indexNode] := node;
-      ParseExpr;
+      PyParseBoolExpr;         { `T[n & 7]`, `T[a if b else c]` }
       { N-D fixed array (variable or record field), both syntaxes folded into one
         flattened 1-D index: m[i0,i1,..]/r.m[..] (commas) and m[i0][i1]..
         (consecutive brackets). Handled here so no bogus intermediate m[i0] is

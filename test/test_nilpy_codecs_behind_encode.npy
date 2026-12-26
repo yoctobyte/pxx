@@ -1,0 +1,23 @@
+for h in ["example.com", "bücher.de", "Königsgäßchen.example", "日本語.jp", "a.ü.b", "ÀÉ.com"]:
+    try:
+        e = h.encode("idna"); print(h, e, e.decode("idna"))
+    except Exception as x: print(type(x).__name__, x)
+print("bücher".encode("punycode"), b"bcher-kva".decode("punycode"))
+import codecs, encodings.idna
+from email.feedparser import FeedParser, BytesFeedParser
+p = FeedParser(); p.feed("Subject: hi\n"); p.feed("\nbody"); m = p.close(); print(m["subject"], m.get_payload())
+print(encodings.idna.ToASCII("Bücher"), encodings.idna.ToUnicode("xn--bcher-kva"), encodings.idna.nameprep("ＡbÇ"), encodings.idna.ToASCII("abc"))
+def find(n):
+    if n != "mine": return None
+    return codecs.CodecInfo(lambda s, e="strict": (s.upper().encode(), len(s)), lambda b, e="strict": (bytes(b).decode().lower(), len(b)), name="mine")
+codecs.register(find)
+print("abc".encode("mine"), b"ABC".decode("mine"), str(b"QQ", "mine"))
+for f in (lambda: "a".encode("zork"), lambda: "a".encode("rot13"), lambda: b"a".decode("hex")):
+    try: print(f())
+    except LookupError as e: print(e)
+for t in ["Hi Mom -☺-!", "A≢Α.", "a+b", "日本語", "é~\\", "x", "+", "é+é", "é-", "éa"]:
+    e = t.encode("utf-7"); print(e, e.decode("utf-7") == t)
+try: b"+AO".decode("utf-7")
+except UnicodeDecodeError as e: print(type(e).__name__)
+print(codecs.encode("é", "utf-7"), b"a\xffb".decode("utf-7", "replace"))
+codecs.register_error("qq", lambda e: ("?!", e.end)); print("aéb".encode("ascii", "qq"), b"a\xff".decode("utf-8", "qq"))

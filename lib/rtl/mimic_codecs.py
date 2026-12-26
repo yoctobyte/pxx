@@ -99,7 +99,6 @@ def register_error(errors, handler):
     if not callable(handler):
         raise TypeError("handler must be callable")
     _HANDLERS[errors] = handler
-    _pxxcodec.set_hooks(_encode_with, _decode_with)
 
 
 def lookup_error(errors):
@@ -121,8 +120,26 @@ def _place(answer: Any, size: int, what: str) -> int:
     return at
 
 
+def _asked(encoding: Any, way: str) -> Any:
+    """The codec when str.encode() does not have it itself, else None."""
+    c: Any = lookup(encoding)
+    if not c._is_text_encoding:
+        raise LookupError("%r is not a text encoding; use codecs.%s() to handle arbitrary codecs" % (encoding, way))
+    return None if encoding.lower().replace(" ", "_").replace("-", "_").replace("_", "-") in _ALIAS else c
+
+
 def _encode_with(text: Any, encoding: Any, errors: Any) -> Any:
-    """str.encode() with a registered handler."""
+    """str.encode() with a registered handler, or a codec of this module."""
+    c: Any = _asked(encoding, "encode")
+    if c is not None:
+        enc: Any = c.encode
+        got: Any = enc(text, errors)
+        if type(got) is not tuple or len(got) != 2:
+            raise TypeError("encoder must return a tuple (object, integer)")
+        if not isinstance(got[0], bytes):
+            raise TypeError("%r encoder returned %r instead of 'bytes'; use codecs.encode() to encode to arbitrary types"
+                            % (encoding, type(got[0]).__name__))
+        return got[0]
     handler: Any = lookup_error(errors)
     s: str = text
     out: Any = b""
@@ -146,7 +163,17 @@ def _encode_with(text: Any, encoding: Any, errors: Any) -> Any:
 
 
 def _decode_with(data: Any, encoding: Any, errors: Any) -> Any:
-    """bytes.decode() with a registered handler."""
+    """bytes.decode() with a registered handler, or a codec of this module."""
+    c: Any = _asked(encoding, "decode")
+    if c is not None:
+        dec: Any = c.decode
+        got: Any = dec(bytes(data), errors)
+        if type(got) is not tuple or len(got) != 2:
+            raise TypeError("decoder must return a tuple (object,integer)")
+        if not isinstance(got[0], str):
+            raise TypeError("%r decoder returned %r instead of 'str'; use codecs.decode() to decode to arbitrary types"
+                            % (encoding, type(got[0]).__name__))
+        return got[0]
     handler: Any = lookup_error(errors)
     b = bytes(data)
     out = ""
@@ -849,7 +876,7 @@ class _Idna(Codec):
                     continue
                 raise UnicodeEncodeError("idna", s, 0, 1, "label empty")
             b: Any = label.encode("ascii") if label.isascii() else \
-                b"xn--" + _puny(label.lower()).encode("ascii")
+                b"xn--" + _puny(label.casefold()).encode("ascii")
             if len(b) > 63:
                 raise UnicodeEncodeError("idna", s, 0, len(s), "label too long")
             out.append(b)
@@ -864,6 +891,88 @@ class _Idna(Codec):
             else:
                 out.append(label)
         return (".".join(out), len(s))
+
+
+_B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+_DIRECT = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'(),-./:? \t\n\r!\"#$%&*;<=>@[]^_`{|}"
+
+
+class _Utf7:
+    def encode(self, input, errors="strict"):
+        s: str = input
+        out: list = []
+        i = 0
+        while i < len(s):
+            c = s[i]
+            if c in _DIRECT:
+                out.append(c)
+                i += 1
+            elif c == "+":
+                out.append("+-")
+                i += 1
+            else:
+                j = i
+                while j < len(s) and s[j] not in _DIRECT and (s[j] != "+" or j > i):
+                    j += 1
+                raw = s[i:j].encode("utf-16-be", "surrogatepass")
+                n = 0
+                bits = 0
+                out.append("+")
+                for b in raw:
+                    n = (n << 8) | b
+                    bits += 8
+                    while bits >= 6:
+                        bits -= 6
+                        out.append(_B64[(n >> bits) & 63])
+                    n = n & 63
+                if bits:
+                    out.append(_B64[(n << (6 - bits)) & 63])
+                if j >= len(s) or s[j] in _B64 or s[j] == "-":
+                    out.append("-")
+                i = j
+        return ("".join(out).encode("ascii"), len(s))
+
+    def decode(self, input, errors="strict"):
+        b = bytes(input)
+        out: list = []
+        i = 0
+        while i < len(b):
+            if b[i] != 43:
+                if b[i] > 127:
+                    if errors == "strict":
+                        raise UnicodeDecodeError("utf7", b, i, i + 1, "unexpected special character")
+                    if errors == "replace":
+                        out.append("\ufffd")
+                else:
+                    out.append(chr(b[i]))
+                i += 1
+                continue
+            j = i + 1
+            if j < len(b) and b[j] == 45:
+                out.append("+")
+                i = j + 1
+                continue
+            raw = bytearray()
+            n = 0
+            bits = 0
+            while j < len(b):
+                k = _B64.find(chr(b[j]))
+                if k < 0:
+                    break
+                n = (n << 6) | k
+                bits += 6
+                if bits >= 8:
+                    bits -= 8
+                    raw.append((n >> bits) & 255)
+                    n = n & ((1 << bits) - 1)
+                j += 1
+            out.append(bytes(raw[:len(raw) // 2 * 2]).decode("utf-16-be", "replace" if errors != "strict" else errors))
+            if j < len(b) and b[j] == 45:
+                j += 1
+            elif j >= len(b) and errors == "strict":
+                raise UnicodeDecodeError("utf7", b, i, len(b), "unterminated shift sequence")
+            i = j
+        return ("".join(out), len(b))
 
 
 # -- the registry ----------------------------------------------------------
@@ -899,6 +1008,9 @@ def _own(norm: str) -> Any:
     if key == "punycode":
         c = _Punycode()
         return CodecInfo(c.encode, c.decode, name="punycode")
+    if key in ("utf-7", "utf7", "u7", "unicode-1-1-utf-7"):
+        c = _Utf7()
+        return CodecInfo(c.encode, c.decode, name="utf-7")
     if key == "idna":
         c = _Idna()
         return CodecInfo(c.encode, c.decode, name="idna")
@@ -1281,3 +1393,6 @@ def charmap_decode(input, errors=None, mapping=None):
         out.append(chr(v) if isinstance(v, int) else v)
         i = i + 1
     return ("".join(out), len(b))
+
+
+_pxxcodec.set_hooks(_encode_with, _decode_with)

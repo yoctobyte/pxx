@@ -1,0 +1,38 @@
+import importlib.util, importlib.machinery, importlib.abc, importlib.resources, pkgutil, marshal, genericpath, os, tempfile, sys, io
+from json.decoder import JSONDecodeError, JSONDecoder
+from json.encoder import JSONEncoder, encode_basestring_ascii, encode_basestring
+from importlib.machinery import ModuleSpec, SourceFileLoader, PathFinder
+import json
+try: json.loads("{")
+except JSONDecodeError as e: print("J", e)
+print(encode_basestring_ascii("é\n"), encode_basestring("é\n"), JSONDecoder().decode("[1]"), JSONEncoder().encode({"a": 1}))
+d = tempfile.mkdtemp()
+def wr(n, t):
+    p = os.path.join(d, n); os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as f: f.write(t)
+wr("plug.py", "X = 5\ndef f(a, b=2): return a * b + X\nclass C:\n    def g(self): return 'g'\n"); wr("pk/__init__.py", ""); wr("pk/sub.py", "y=1"); wr("pk/deep/__init__.py", ""); wr("pk/deep/z.py", ""); wr("pk/data.txt", "héllo\n"); wr("no.txt", "")
+s = importlib.util.spec_from_file_location("plug", os.path.join(d, "plug.py"))
+print(s.name, s.origin == os.path.join(d, "plug.py"), s.has_location, s.submodule_search_locations, repr(s.parent))
+m = importlib.util.module_from_spec(s); print(m.__name__, m.__file__ == s.origin, m.__package__ == "")
+s.loader.exec_module(m); print(m.X, m.f(3), m.C().g(), hasattr(m, "nope"), s.loader.get_source("plug")[:5], s.loader.is_package("plug"))
+print(importlib.util.spec_from_file_location("q", "/x/q.zork"), importlib.util.spec_from_file_location("p", os.path.join(d, "pk/__init__.py")).submodule_search_locations == [os.path.join(d, "pk")])
+print([(x.name, x.ispkg) for x in pkgutil.iter_modules([d])], [x.name for x in pkgutil.walk_packages([d], "a.")] if 0 else "")
+print([x[1] for x in pkgutil.iter_modules([d + "/pk"], "pk.")])
+print(ModuleSpec("a.b", None).parent, importlib.machinery.SOURCE_SUFFIXES, ".py" in importlib.machinery.all_suffixes(), PathFinder.find_spec("zork_q"))
+print(importlib.util.decode_source(b"# coding: latin-1\nx='\xe9'\r\n"), importlib.util.source_from_cache("/a/__pycache__/b.cpython-39.pyc"), importlib.util.cache_from_source("/a/b.py").startswith("/a/__pycache__/b.cpython-3"))
+sys.path.insert(0, d)
+print(importlib.resources.files("pk").joinpath("data.txt").read_text(encoding="utf-8"), importlib.resources.read_text("pk", "data.txt"), importlib.resources.is_resource("pk", "data.txt"), sorted(x for x in importlib.resources.contents("pk") if x != "__pycache__"), pkgutil.get_data("pk", "data.txt"))
+with importlib.resources.as_file(importlib.resources.files("pk") / "sub.py") as p: print(p.name)
+class F(importlib.abc.MetaPathFinder):
+    def find_spec(self, a, b, c=None): return None
+print(isinstance(F(), importlib.abc.MetaPathFinder), F().invalidate_caches())
+for v in [None, True, 5, -5, 2 ** 40, -2 ** 70, 1.5, 1 + 2j, "abc", "é€", b"xy", (1, "a"), [1, [2]], {"a": (1,), 2: None}, {3}, frozenset([4]), "x" * 300]:
+    if marshal.loads(marshal.dumps(v)) != v: print("bad", v)
+print(marshal.loads(b"\xe9\x02\x00\x00\x00") if 0 else marshal.loads(b")\x02\xda\x03abcr\x00\x00\x00\x00"), marshal.loads(b"\xdb\x01\x00\x00\x00i\x07\x00\x00\x00"))
+for b in [b"", b"i\x01", b"?"]:
+    try: marshal.loads(b)
+    except Exception as e: print(type(e).__name__, e)
+try: marshal.dumps(F())
+except ValueError as e: print(e)
+f = io.BytesIO(); marshal.dump([1], f); marshal.dump("b", f); f.seek(0); print(marshal.load(f), marshal.load(f))
+print(genericpath.commonprefix(["/ab/c", "/ab/d"]), genericpath.exists(d), genericpath.getsize(d + "/plug.py"), genericpath.samefile(d, d))

@@ -7707,6 +7707,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n92_10 | diff -u test/test_nilpy_mocks_for_typed_parameters.expected -
 	./$(COMPILER) test/test_nilpy_os_path_by_another_name.npy $(TESTTMP)/test_nilpy_n92_11
 	$(TESTTMP)/test_nilpy_n92_11 | diff -u test/test_nilpy_os_path_by_another_name.expected -
+	./$(COMPILER) test/test_nilpy_import_helpers_and_marshal.npy $(TESTTMP)/test_nilpy_n93_0
+	$(TESTTMP)/test_nilpy_n93_0 | diff -u test/test_nilpy_import_helpers_and_marshal.expected -
+	./$(COMPILER) test/test_nilpy_codecs_behind_encode.npy $(TESTTMP)/test_nilpy_n93_1
+	$(TESTTMP)/test_nilpy_n93_1 | diff -u test/test_nilpy_codecs_behind_encode.expected -
+	./$(COMPILER) test/test_nilpy_running_and_measuring.npy $(TESTTMP)/test_nilpy_n93_2
+	$(TESTTMP)/test_nilpy_n93_2 | diff -u test/test_nilpy_running_and_measuring.expected -
+	./$(COMPILER) test/test_nilpy_sys_argv_is_one_list.npy $(TESTTMP)/test_nilpy_n93_3
+	$(TESTTMP)/test_nilpy_n93_3 | diff -u test/test_nilpy_sys_argv_is_one_list.expected -
+	./$(COMPILER) test/test_nilpy_sys_argv_replaced.npy $(TESTTMP)/test_nilpy_n93_4
+	$(TESTTMP)/test_nilpy_n93_4 | diff -u test/test_nilpy_sys_argv_replaced.expected -
+	./$(COMPILER) test/test_nilpy_subscripts_with_operators.npy $(TESTTMP)/test_nilpy_n93_5
+	$(TESTTMP)/test_nilpy_n93_5 | diff -u test/test_nilpy_subscripts_with_operators.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

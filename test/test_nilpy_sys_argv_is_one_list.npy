@@ -1,0 +1,22 @@
+import sys
+sys.argv[0] = "zz"
+sys.argv.append("k")
+d = {}
+exec("import sys\nq = list(sys.argv)\nsys.argv.append(5)", d)
+print(d["q"], sys.argv)
+def f(): return sys.argv
+print(f() is sys.argv)
+import sys
+x = sys.argv
+x.append("k")
+print(len(sys.argv))
+sys.argv = ["a", "b"]
+print(sys.argv, len(sys.argv))
+del sys.argv[0]; print(sys.argv)
+sys.argv[1:] = ["z"]; print(sys.argv, sys.argv.pop(0), sys.argv)
+from sys import argv
+argv.append(1); print(sys.argv, argv is sys.argv)
+for a in sys.argv: print(a)
+sys.argv += ["q"]; print(sys.argv)
+import argparse
+p = argparse.ArgumentParser(); p.add_argument("v"); sys.argv = ["prog", "val"]; print(p.parse_args().v)

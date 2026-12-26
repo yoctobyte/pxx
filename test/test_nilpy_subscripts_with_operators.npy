@@ -1,0 +1,16 @@
+T = "ABCDEFGH"
+U = "aéz"
+def f(n): return T[n], T[-n], T[n - 5], T[1:3], T[-1], U[1], U[n - 1], T[n if n else 0], T[n or 2]
+print(f(3))
+for g in (lambda n: T[n], lambda n: T[n + 1], lambda n: T[-n]):
+    for k in (8, 9, 20):
+        try: print(g(k))
+        except IndexError as e: print(e)
+L = [1, 2]
+def f() -> list: return L
+def g(): return L
+f()[0] = 5; print(L)
+g()[1] = 6; print(L)
+f()[0] += 2; print(L)
+del f()[0]; print(L)
+f()[:] = [7, 8, 9]; print(L)

@@ -1,0 +1,24 @@
+J Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+"\u00e9\n" "é\n" [1] {"a": 1}
+plug True True None ''
+plug True True
+5 11 g False X = 5 False
+None True
+[('pk', True), ('plug', False)] 
+['pk.deep', 'pk.sub']
+a ['.py'] True None
+# coding: latin-1
+x='é'
+ /a/b.py True
+héllo
+ héllo
+ True ['__init__.py', 'data.txt', 'deep', 'sub.py'] b'h\xc3\xa9llo\n'
+sub.py
+True None
+('abc', 'abc') [7]
+EOFError EOF read where object expected
+EOFError marshal data too short
+ValueError bad marshal data (unknown type code)
+unmarshallable object
+[1] b
+/ab/ True 75 True
