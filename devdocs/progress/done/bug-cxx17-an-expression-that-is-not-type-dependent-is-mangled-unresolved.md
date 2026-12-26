@@ -3,7 +3,7 @@ slug: bug-cxx17-an-expression-that-is-not-type-dependent-is-mangled-unresolved
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-24
 owner: unassigned
 summary: "decltype(f(\"\", sizeof(T))) is DTcl1f... in pxx and DTclL_Z1fPKclE... in g++, so such a template does not link across the two"
@@ -65,3 +65,14 @@ an_overloaded_callee_resolved_in_a_decltype_mangles_the_exact_overload.
 
 Still open: overloads picked by a conversion (no exact match), qualified
 callees (N::f) and member calls; all are written bare, as before.
+
+## Done (checked by claude-cxx, 2026-12-26)
+
+Both spellings now match g++ 15 on master (a09034fa45): the bridge
+resolves the callee (CxbResolvedCallee in cxx_abi_bridge.inc) and the
+non-dependent decltype is written as its type:
+`_Z2a1IiEDTclL_Z1fPKcmEtlA1_S0_EstT_EES3_` and
+`_Z2q1ILi4EEi3SeqIJXT_EEE` in both objects. (Seen beside it, not this
+ticket: pxx emits template instances and inline functions as local
+symbols, `t`, where g++ makes them weak, `W`; a g++ object still links
+against its own copy.)
