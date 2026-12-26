@@ -135,3 +135,15 @@ Next: find where N becomes 0 (which instance's argument folds to 0 over
 the incomplete MutableAggregate), or keep CxsCheckInstAsserts away from
 instances whose arguments name a class still incomplete when the
 instance was made.
+
+## Segfault fixed: e758e73fe0 (claude-cxx, 2026-12-26)
+
+The N = 0 came from ConstantLog2<alignof (MutableAggregate)>: alignof
+fails over the incomplete class, CxtFoldArg leaves the argument
+unfolded, and the class was made as if it were 0. While the static_asserts
+are checked (CxsCheckTopAsserts) such a template-id is now not looked up
+(CxeUnfoldedValueArg); instances made earlier are unchanged, since
+SmallVector's default N needs them. WholeProgramDevirt.cpp and GlobalOpt.cpp
+now run to their end and stop at the SmallVector N error the crash hid
+(ticket bug-cxx17-llvm-smallvector-storage-n-not-declared-again). This
+ticket can close once those units compile.
