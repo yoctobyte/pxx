@@ -8393,6 +8393,66 @@ end;
   template <int N> struct E { static_assert (N > 0); }; E<0> e; is an
   error in g++. An instance made from a partial or explicit
   specialization has that specialization's members, not o's }
+{ does argument list l, or a template-id or instance among its type
+  arguments, hold a value argument that is an expression still naming
+  template parameters (CxsInPatternValueInstance's arguments, one level
+  down: Dur<long, R<G<P1::num, P2::num>::value, 1>>) }
+function CxsArgsNamePatternValues(l, depth: Integer): Boolean; forward;
+
+{ does node e name a member of such an instance (`ratio<...>::num` of a
+  ratio made from G<P1::num, ...>::value: libstdc++'s typename __r::type) }
+function CxsNodeNamesPatternInstance(e, depth: Integer): Boolean;
+var k, d, c, u: Integer;
+begin
+  Result := False;
+  if (e < 0) or (depth > 32) then Exit;
+  if CtNKind[e] = cnkName then begin
+    d := CtNDecl[e];
+    if (d >= 0) and (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) then begin
+      c := CtSOwner[CtDScope[d]];
+      if (c >= 0) and (CtDTArgs[c] >= 0) and CxsArgsNamePatternValues(CtDTArgs[c], depth + 1) then begin Result := True; Exit; end;
+    end;
+    if CtNType2[e] >= 0 then begin
+      u := CtUnqual(CtNType2[e]);
+      if (CtTKind[u] = ctkSpecial) and CxsArgsNamePatternValues(CtTList[u], depth + 1) then begin Result := True; Exit; end;
+      if (CtTKind[u] = ctkClass) and (CtTDecl[u] >= 0) and (CtDTArgs[CtTDecl[u]] >= 0) and
+         CxsArgsNamePatternValues(CtDTArgs[CtTDecl[u]], depth + 1) then begin Result := True; Exit; end;
+    end;
+  end;
+  if CxsNodeNamesPatternInstance(CtNA[e], depth + 1) or CxsNodeNamesPatternInstance(CtNB[e], depth + 1) or
+     CxsNodeNamesPatternInstance(CtNC[e], depth + 1) then begin Result := True; Exit; end;
+  k := CtNKid[e];
+  while k >= 0 do begin
+    if CxsNodeNamesPatternInstance(k, depth + 1) then begin Result := True; Exit; end;
+    k := CtNNext[k];
+  end;
+end;
+
+function CxsArgsNamePatternValues(l, depth: Integer): Boolean;
+var i, a, u: Integer;
+begin
+  Result := False;
+  if (l < 0) or (depth > 8) then Exit;
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if a < 0 then Continue;
+    if (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and
+       not CxtLiteralNode(CtANode[a]) and
+       (CxsNodeDependent(CtANode[a], 0) or CxsNodeNamesPatternInstance(CtANode[a], depth + 1)) then begin Result := True; Exit; end;
+    if (CtAKind[a] = 1) and (CtAType[a] >= 0) then begin
+      u := CtUnqual(CtAType[a]);
+      if (CtTKind[u] = ctkSpecial) and CxsArgsNamePatternValues(CtTList[u], depth + 1) then begin Result := True; Exit; end;
+      if (CtTKind[u] = ctkClass) and (CtTDecl[u] >= 0) and (CtDTArgs[CtTDecl[u]] >= 0) and
+         CxsArgsNamePatternValues(CtDTArgs[CtTDecl[u]], depth + 1) then begin Result := True; Exit; end;
+      { a unique type partial ordering synthesized for a parameter
+        (CxtAtLeastAsSpecialized, CxtSpecAtLeast0): duration<long,
+        __synth9> was made there and its period assert warned }
+      if (CtTKind[u] = ctkClass) and (CtTDecl[u] >= 0) and (CtDScope[CtTDecl[u]] < 0) and
+         (Copy(CtDName[CtTDecl[u]], 1, 7) = '__synth') then begin Result := True; Exit; end;
+    end;
+  end;
+end;
+
 procedure CxsCheckInstAsserts(n, o, tmpl: Integer);
 var i, c, sargs, spec, pushed, a, save, base: Integer; failed: Boolean;
 begin
@@ -8407,6 +8467,10 @@ begin
     c := CxtSpecDecl[i];
     if (c < 0) or (CtDPattern[c] <> tmpl) or (CtDInner[c] < 0) or (CtDTArgs[c] < 0) then Continue;
     if CxtArgsDependent(CtDTArgs[c]) then Continue;
+    { an instance made under a pattern's unbound parameters is no real
+      one: its assert is not checked (libstdc++ chrono.h:519 warned for
+      common_type's duration<..., ratio<__static_gcd<...>::value, ...>>) }
+    if CxsArgsNamePatternValues(CtDTArgs[c], 0) then Continue;
     failed := CxtSubstFailed;
     sargs := -1;
     spec := CxtChooseSpec(tmpl, CtDTArgs[c], sargs);
