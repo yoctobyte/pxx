@@ -3085,6 +3085,10 @@ begin
                (i > 0) and
                ((Tokens[i - 1].Kind = tkProcedure) or
                 (Tokens[i - 1].Kind = tkFunction) or
+                { `class operator TV<T>.Add`
+                  bug-p-an-operator-body-cannot-use-an-operator-whose-body-comes-later }
+                ((i > 1) and (Tokens[i - 2].Kind = tkClass) and
+                 TokenCaseEqual(i - 1, 'operator')) or
                 ((Tokens[i - 1].Kind = tkIdent) and
                  (CaseEqual(GetTokenStrFromRaw(Tokens[i - 1].SOffset,
                                                Tokens[i - 1].SLen), 'constructor') or
@@ -6227,6 +6231,32 @@ begin
   end;
 end;
 
+function LastOperatorBodyEnd(startTokIdx, bodyEnd: Integer): Integer;
+{ Where the instances of a generic record's operator go: behind the template's
+  last operator, so that the operators of one instance stand together and
+  DeclareClassOperatorsAhead finds all of them. bodyEnd for anything else. }
+var i: Integer; q: AnsiString;
+begin
+  Result := bodyEnd;
+  if (Tokens[startTokIdx].Kind <> tkClass) or
+     not TokenCaseEqual(startTokIdx + 1, 'operator') then Exit;
+  q := GetTokenStr(startTokIdx + 2);
+  i := bodyEnd;
+  while (i + 3 < TokCount) and (Tokens[i].Kind <> tkEOF) and
+        not ((Tokens[i].Kind = tkEnd) and (Tokens[i + 1].Kind = tkDot)) do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and
+       ((Tokens[i + 3].Kind = tkDot) or (Tokens[i + 3].Kind = tkLt)) and
+       TokenCaseEqual(i + 1, 'operator') and TokenCaseEqual(i + 2, q) then
+    begin
+      i := GenericMethodBodyEnd(i);
+      Result := i;
+    end
+    else
+      Inc(i);
+  end;
+end;
+
 procedure BufferGenericMethod(ti, startTokIdx: Integer);
 var
   finalCur: Integer;
@@ -6271,7 +6301,7 @@ begin
     position. Only specializations already registered are streamed here; ones
     declared later stream this method from ParseSpecialization, so each
     (method, specialization) pair is materialised exactly once. }
-  TokPos := finalCur;
+  TokPos := LastOperatorBodyEnd(startTokIdx, finalCur);
   for si := 0 to SpecializationCount - 1 do
   begin
     if PxxDbgWants('p.specsplice', '*') and
@@ -6298,7 +6328,8 @@ begin
     end;
   end;
 
-  { TokPos = finalCur (InsertTokens doesn't change it); parser reads from first specialization }
+  { InsertTokens doesn't change TokPos; the parser reads on behind the body }
+  TokPos := finalCur;
   Next;
 end;
 

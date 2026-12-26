@@ -8323,6 +8323,9 @@ var argTk: TTypeKind;
 begin
   behind := IRArgsBehindP1 - 1;
   IRArgsBehindP1 := 0;
+  if DelphiMode and (cpi >= 0) and (pathIdx >= 0) and (argAST >= 0) then
+    if RoutineFitsParam(BareCallRoutine(argAST), cpi, pathIdx) then
+      argAST := BareCallAsRoutine(argAST);
   { `P(F[1])`, a row of a call's result: (tmp := F, tmp[1]) }
   if IsPascalFrontend and (argAST >= 0) and (ASTKind[argAST] = AN_COMMA) and (ASTRight[argAST] >= 0) then
     if (ASTKind[ASTRight[argAST]] = AN_INDEX) and (ASTNDRowSubs[ASTRight[argAST]] > 0) then

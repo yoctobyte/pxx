@@ -1766,28 +1766,44 @@ begin
 end;
 
 procedure TList.Sort(Compare: TListSortCompare);
+{ A quicksort around the middle item, as in Delphi and fpc: items that compare
+  equal come out in the same order there and here. The smaller part recurses,
+  so the depth stays logarithmic.
+  bug-p-tlist-sort-orders-equal-items-unlike-delphi }
 
-  procedure Sift(root, n: Integer);
-  var c: Integer; t: Pointer;
+  procedure Part(lo, hi: Integer);
+  var i, j: Integer; mid, t: Pointer;
   begin
-    while root * 2 + 1 < n do
+    while lo < hi do
     begin
-      c := root * 2 + 1;
-      if (c + 1 < n) and (Compare(FItems[c], FItems[c + 1]) < 0) then c := c + 1;
-      if Compare(FItems[root], FItems[c]) >= 0 then Exit;
-      t := FItems[root]; FItems[root] := FItems[c]; FItems[c] := t;
-      root := c;
+      i := lo;
+      j := hi;
+      mid := FItems[(lo + hi) div 2];
+      repeat
+        while Compare(mid, FItems[i]) > 0 do Inc(i);
+        while Compare(mid, FItems[j]) < 0 do Dec(j);
+        if i <= j then
+        begin
+          t := FItems[i]; FItems[i] := FItems[j]; FItems[j] := t;
+          Inc(i);
+          Dec(j);
+        end;
+      until i > j;
+      if j - lo < hi - i then
+      begin
+        Part(lo, j);
+        lo := i;
+      end
+      else
+      begin
+        Part(i, hi);
+        hi := j;
+      end;
     end;
   end;
 
-var i: Integer; t: Pointer;
 begin
-  for i := FCount div 2 - 1 downto 0 do Sift(i, FCount);
-  for i := FCount - 1 downto 1 do
-  begin
-    t := FItems[0]; FItems[0] := FItems[i]; FItems[i] := t;
-    Sift(0, i);
-  end;
+  Part(0, FCount - 1);
 end;
 
 function TList.GetCapacity: Integer;

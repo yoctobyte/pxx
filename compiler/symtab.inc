@@ -13083,6 +13083,10 @@ procedure SetParamSigAlias(pi, j, sig: Integer);
 begin
   if (j < 0) or (j >= MAX_PROC_PARAMS) then Exit;
   ProcParamAliasIdx[pi * MAX_PROC_PARAMS + j] := sig;
+  { an interface method has no body that would record this later, and a call may
+    stand above the body of any other }
+  if sig <= ALIAS_PROC then
+    ProcParamProcSig[pi * MAX_PROC_PARAMS + j] := ALIAS_PROC - sig;
   if (sig <= ALIAS_ENUM) and (sig > ALIAS_PROC) then ProcParamSemId[pi * MAX_PROC_PARAMS + j] := ALIAS_ENUM - sig;
 end;
 
@@ -13977,6 +13981,80 @@ begin
   MatchArgCharsOk := (Procs[i].Params[j].TypeKind = tyChar) and MatchArgOneOk(i, j, tyChar, aTk);
 end;
 
+function BareCallRoutine(node: Integer): Integer;
+{ mode delphi: the function without parameters, or the method of an object
+  without parameters, that this node calls; -1 for any other node.
+  bug-p-a-parameterless-function-is-refused-as-a-methods-procedural-argument }
+var pi, a, m: Integer;
+begin
+  Result := -1;
+  if (node < 0) or (not DelphiMode) or (not IsPascalFrontend) then Exit;
+  if (ASTKind[node] <> AN_CALL) and (ASTKind[node] <> AN_VIRTUAL_CALL) then Exit;
+  pi := Integer(ASTIVal[node]);
+  if (pi < 0) or (pi >= ProcCount) then Exit;
+  if not Procs[pi].IsFunc then Exit;
+  a := ASTLeft[node];
+  if Procs[pi].ParamCount = 0 then
+  begin
+    if (a < 0) and (ASTKind[node] = AN_CALL) then Result := pi;
+    Exit;
+  end;
+  if (Procs[pi].ParamCount <> 1) or (a < 0) or (ASTRight[node] >= REC_UCLASS_BASE) then Exit;
+  if (ASTKind[a] <> AN_ARG) or (ASTRight[a] >= 0) or (ASTLeft[a] < 0) then Exit;
+  if IntToTypeKind(ASTTk[ASTLeft[a]]) <> tyClass then Exit;
+  m := RoutineMethodRow(pi);
+  if m < 0 then Exit;
+  if UMthIsCtor[m] or UMthIsStatic[m] then Exit;
+  Result := pi;
+end;
+
+function RoutineFitsParam(pi, i, j: Integer): Boolean;
+{ parameter j of routine i is procedural and its type is that of routine pi }
+var slot, skip: Integer;
+begin
+  Result := False;
+  if (pi < 0) or (j < 0) or (j >= MAX_PROC_PARAMS) or (j >= Procs[i].ParamCount) then Exit;
+  slot := i * MAX_PROC_PARAMS + j;
+  if (ProcParamProcSig[slot] < 0) or Procs[i].Params[j].IsArray then Exit;
+  if ByRefArgNeedsLvalue(i, j) then Exit;
+  skip := Procs[pi].ParamCount;   { 1 = the object of a method }
+  if (skip = 1) <> ((MethodPtrRecId <> REC_NONE) and (ProcParamRecId[slot] = MethodPtrRecId)) then Exit;
+  Result := not ProcShapeDiffers(pi, skip, ProcParamProcSig[slot], 0);
+end;
+
+function RoutineMethodRow(pi: Integer): Integer;
+var m: Integer;
+begin
+  Result := -1;
+  for m := 0 to UMthCount - 1 do
+    if UMthProc_[m] = pi then
+    begin
+      Result := m;
+      Exit;
+    end;
+end;
+
+function BareCallAsRoutine(node: Integer): Integer;
+{ the routine or method reference in place of the call BareCallRoutine found }
+var pi, a: Integer;
+begin
+  pi := Integer(ASTIVal[node]);
+  if Procs[pi].ParamCount = 0 then
+  begin
+    Result := AllocNode(AN_PROCADDR);
+    ASTTk[Result] := Ord(tyPointer);
+  end
+  else
+  begin
+    a := ASTLeft[ASTLeft[node]];
+    Result := AllocNode(AN_METHODREF);
+    ASTLeft[Result] := a;
+    ASTRight[Result] := UMthVirSlot[RoutineMethodRow(pi)];
+    ASTTk[Result] := Ord(tyRecord);
+  end;
+  ASTIVal[Result] := pi;
+end;
+
 function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 { "Does argument j work for parameter j of candidate i?" — the ONE place the
   compatible phases of overload matching ask that. It exists because the answer
@@ -13988,6 +14066,8 @@ function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 var si, pe: Integer;
 begin
   if MatchArgRowsOk(i, j) or MatchArgCharsOk(i, j, aTk) then begin Result := True; Exit; end;
+  if MatchArgRecValid and (j < MAX_PROC_PARAMS) then
+    if RoutineFitsParam(MatchArgBareCall[j], i, j) then begin Result := True; Exit; end;
   Result := TypesCompatible(Procs[i].Params[j].TypeKind, aTk) or MatchArgNilOk(i, j) or
             MatchArgProcAddrOk(i, j);
   { ...then NARROW the blanket `tyPointer <- tyClass` rule TypesCompatible grants,

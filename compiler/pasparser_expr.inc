@@ -4156,6 +4156,10 @@ begin
                   (BuiltinTypeNameTk(GetTokenStr(szScan)) <> tyUnknown) then
           begin
             szBd := 0;
+            { `with r do SizeOf(Key)`
+              bug-p-sizeof-does-not-see-the-fields-of-a-with-operand }
+            if PasSourceNow and (WithStackDepth > 0) and (Tokens[szScan].Kind = tkIdent) then
+              szIsExpr := WithScopeTakesName(GetTokenStr(szScan));
             while (not szIsExpr) and (szScan < TokCount) do
             begin
               if Tokens[szScan].Kind = tkLBrack then

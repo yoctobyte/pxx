@@ -21839,8 +21839,8 @@ test-core: $(COMPILER)
 	$(TESTTMP)/iuntyped | diff -u test/test_untyped_out_parameter_of_an_interface_method.expected -
 	./$(COMPILER) test/test_com_result_codes_without_uses.pas $(TESTTMP)/comcodes > /dev/null
 	$(TESTTMP)/comcodes | diff -u test/test_com_result_codes_without_uses.expected -
-	./$(COMPILER) test/test_method_named_default.pas $(TESTTMP)/mdefault > /dev/null
-	$(TESTTMP)/mdefault | diff -u test/test_method_named_default.expected -
+	./$(COMPILER) test/test_default_as_a_bare_method_name.pas $(TESTTMP)/mdefault > /dev/null
+	$(TESTTMP)/mdefault | diff -u test/test_default_as_a_bare_method_name.expected -
 	./$(COMPILER) test/test_function_named_default.pas $(TESTTMP)/fdefault > /dev/null
 	$(TESTTMP)/fdefault | diff -u test/test_function_named_default.expected -
 	./$(COMPILER) test/test_finalize_of_a_dynamic_array.pas $(TESTTMP)/findyn > /dev/null
@@ -22491,6 +22491,20 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_bignum_a_matrix_and_a_flood_fill26 | diff test/test_a_bignum_a_matrix_and_a_flood_fill.expected -
 	./$(COMPILER) test/test_a_tree_a_dictionary_and_class_references.pas $(TESTTMP)/test_a_tree_a_dictionary_and_class_references26 > /dev/null
 	$(TESTTMP)/test_a_tree_a_dictionary_and_class_references26 | diff test/test_a_tree_a_dictionary_and_class_references.expected -
+	./$(COMPILER) test/test_sizeof_of_a_field_inside_with.pas $(TESTTMP)/test_sizeof_of_a_field_inside_with26 > /dev/null
+	$(TESTTMP)/test_sizeof_of_a_field_inside_with26 | diff test/test_sizeof_of_a_field_inside_with.expected -
+	./$(COMPILER) test/test_an_operator_body_uses_a_later_operator.pas $(TESTTMP)/test_an_operator_body_uses_a_later_operator26 > /dev/null
+	$(TESTTMP)/test_an_operator_body_uses_a_later_operator26 | diff test/test_an_operator_body_uses_a_later_operator.expected -
+	./$(COMPILER) test/test_operators_of_a_generic_record_in_mode_delphi.pas $(TESTTMP)/test_operators_of_a_generic_record_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_operators_of_a_generic_record_in_mode_delphi26 | diff test/test_operators_of_a_generic_record_in_mode_delphi.expected -
+	./$(COMPILER) test/test_a_bare_function_name_as_a_method_argument.pas $(TESTTMP)/test_a_bare_function_name_as_a_method_argument26 > /dev/null
+	$(TESTTMP)/test_a_bare_function_name_as_a_method_argument26 | diff test/test_a_bare_function_name_as_a_method_argument.expected -
+	./$(COMPILER) test/test_a_bare_method_name_as_a_procedural_argument.pas $(TESTTMP)/test_a_bare_method_name_as_a_procedural_argument26 > /dev/null
+	$(TESTTMP)/test_a_bare_method_name_as_a_procedural_argument26 | diff test/test_a_bare_method_name_as_a_procedural_argument.expected -
+	./$(COMPILER) test/test_bare_routine_names_in_constructors_and_interfaces.pas $(TESTTMP)/test_bare_routine_names_in_constructors_and_interfaces26 > /dev/null
+	$(TESTTMP)/test_bare_routine_names_in_constructors_and_interfaces26 | diff test/test_bare_routine_names_in_constructors_and_interfaces.expected -
+	./$(COMPILER) test/test_tlist_sort_order_of_equal_items.pas $(TESTTMP)/test_tlist_sort_order_of_equal_items26 > /dev/null
+	$(TESTTMP)/test_tlist_sort_order_of_equal_items26 | diff test/test_tlist_sort_order_of_equal_items.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

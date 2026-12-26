@@ -128,8 +128,11 @@ end;
 
 { Parses: operator < (a, b: TMyType): Boolean; begin...end;
   Called when CurTok = tkIdent('operator') at top level }
+procedure DeclareClassOperatorsAhead; forward;
+
 procedure ParseOperatorDef;
 var
+  headerSeen: Boolean;   { a pass over the headers has put in `function __op__...` }
   opKind: TTokenKind;
   opKey, dupPi: Integer;
   scalarTk2: TTypeKind;
@@ -168,6 +171,7 @@ begin
         BufferGenericMethod(FindNameableTemplate(qualName, -1), TokPos - 1);
         Exit;
       end;
+      if not InInterface then DeclareClassOperatorsAhead;
     end;
   if isClassOp then Next;
   Next; { consume 'operator' }
@@ -459,6 +463,11 @@ begin
   synName := synName + '_' + resultName;
 
   { Insert 'function/procedure synName' at TokPos (before '(') }
+  headerSeen := (TokPos + 1 < TokCount) and
+    (Tokens[TokPos].Kind in [tkFunction, tkProcedure]) and
+    (Tokens[TokPos + 1].Kind = tkIdent);
+  if not headerSeen then
+  begin
   EnsureTokCapacity(TokCount + 3);
   { The same for the INSERT side, and this one is MEASURED: with an `operator`
     definition in the file, a later `if q 2 then` was reported as
@@ -503,6 +512,7 @@ begin
   Tokens[TokPos+1].IVal := 0; Tokens[TokPos+1].Line := 0;
   Tokens[TokPos+1].SOffset := nameOff;
   Tokens[TokPos+1].SLen := nameLen;
+  end;
 
   { A `class operator TRec.<op>` BODY IS A STATIC METHOD OF TRec, and until now
     it was parsed as a bare global `function __op__NN`. So the body could not
@@ -829,6 +839,47 @@ begin
     RegisterOpOverload(opKey, opTypeKind, recId, rightTk, rightRec, procIdx);
   if (scalarTk2 <> tyUnknown) and (not scalarAlreadyReg) then
     RegisterOpOverload(opKey, Ord(scalarTk2), REC_NONE, rightTk, rightRec, procIdx);
+end;
+
+{ An operator's body is compiled where it stands, and it may use an operator of
+  the record whose body comes later: `Result := a + (-b)` in the binary `-`
+  above the unary one. The headers of the class operators that follow are read
+  first, as a unit's interface does, so all of them are registered. Called at
+  the `class` of the first one; a header read before is left alone.
+  bug-p-an-operator-body-cannot-use-an-operator-whose-body-comes-later }
+procedure DeclareClassOperatorsAhead;
+var i, d, savePos: Integer; saveIface: Boolean; q: AnsiString;
+begin
+  savePos := TokPos - 1;
+  saveIface := InInterface;
+  i := TokPos + 3;
+  { the header of this one was read by an earlier call: so were the rest }
+  if (i + 1 < TokCount) and (Tokens[i + 1].Kind in [tkFunction, tkProcedure]) then Exit;
+  while (i + 5 < TokCount) and (Tokens[i].Kind <> tkEOF) and
+        not ((Tokens[i].Kind = tkEnd) and (Tokens[i + 1].Kind = tkDot)) do
+  begin
+    if (Tokens[i].Kind = tkClass) and (Tokens[i + 1].Kind = tkIdent) and
+       (Tokens[i + 2].Kind = tkIdent) and (Tokens[i + 3].Kind = tkDot) and
+       (Tokens[i + 5].Kind = tkLParen) and TokenCaseEqual(i + 1, 'operator') then
+    begin
+      q := GetTokenStr(i + 2);
+      { a named result (`): T z: T`) is cut out of the tokens by the parse, so
+        such a header can be read only once }
+      d := i + 5;
+      while (d < TokCount) and (Tokens[d].Kind <> tkRParen) and (Tokens[d].Kind <> tkEOF) do Inc(d);
+      if (FindUClass(q) >= 0) and (d + 1 < TokCount) and (Tokens[d + 1].Kind <> tkIdent) then
+      begin
+        TokPos := i;
+        Next;
+        InInterface := True;
+        ParseOperatorDef;
+        InInterface := saveIface;
+      end;
+    end;
+    Inc(i);
+  end;
+  TokPos := savePos;
+  Next;
 end;
 
 { Linear (row-major) index of an N-D fixed array element, built from AST nodes so
@@ -4258,6 +4309,7 @@ begin
                          (ASTKind[node] = AN_METHODREF);
   MatchArgSig[i] := -1;
   MatchArgSigSkip[i] := 0;
+  MatchArgBareCall[i] := BareCallRoutine(node);
   if IsPascalFrontend then
   begin
     if MatchArgProcAddr[i] then

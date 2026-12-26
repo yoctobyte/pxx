@@ -4831,6 +4831,9 @@ var
     7/7 -> 3/7, while the identical FREE overloaded call is accepted.
     refactor-p-the-overload-probe-still-cannot-answer-two-argument-shapes }
   MatchArgProcAddr : array[0..MAX_PROC_PARAMS-1] of Boolean;
+  { mode delphi: the parameterless function argument i calls, -1 for anything
+    else. A procedural parameter takes the routine itself (RoutineFitsParam). }
+  MatchArgBareCall : array[0..MAX_PROC_PARAMS-1] of Integer;
   MatchArgProcAddrValid : Boolean;
   { the signature row of a procedural argument (a routine for `@F`), -1 unknown,
     and how many of its parameters come first that a type does not name (Self) }
