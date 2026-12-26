@@ -1,0 +1,93 @@
+None -1 None 1  -1 False
+0 -1 None False
+1 1 None True
+2 1 None True
+2 2 None True
+4 4 None True
+4 -1 (('a', None, None, None, None, None, None), ('bb', None, None, None, None, None, None), ('c', None, None, None, None, None, None)) True
+[(1, 'x', 2)] [(2, 'y', 2), (3, 'q', 2)] [(4, 'r', 2)] None
+4 -1 (('a', None, None, None, None, None, None), ('bb', None, None, None, None, None, None), ('c', None, None, None, None, None, None)) True
+4 -1 (('1', None, None, None, None, None, None),) True
+4 -1 None True
+4 -1 (('user_version', None, None, None, None, None, None),) True
+5 0 (('a', None, None, None, None, None, None),) True
+[(5,)]
+5 1 (('a', None, None, None, None, None, None),) True
+1 1 None True
+1 1 None False
+IntegrityError UNIQUE constraint failed: t.b SQLITE_CONSTRAINT_UNIQUE
+OperationalError near "selec": syntax error SQLITE_ERROR
+OperationalError no such table: nope SQLITE_ERROR
+ProgrammingError Incorrect number of bindings supplied. The current statement uses 1, and there are 0 supplied. None
+ProgrammingError You can only execute one statement at a time. None
+OperationalError unrecognized token: "'a" SQLITE_ERROR
+ProgrammingError Incorrect number of bindings supplied. The current statement uses 1, and there are 0 supplied. None
+ProgrammingError Incorrect number of bindings supplied. The current statement uses 2, and there are 1 supplied. None
+ProgrammingError Error binding parameter 1: type 'list' is not supported None
+OverflowError Python int too large to convert to SQLite INTEGER None
+ProgrammingError parameters are of unsupported type None
+ProgrammingError You did not supply a value for binding parameter :a. None
+ProgrammingError Binding 1 (':a') is a named parameter, but you supplied a sequence which requires nameless (qmark) placeholders. None
+[(1, 2, '3')]
+[(4, 4)]
+ProgrammingError Binding 1 has no name, but you supplied a dictionary (which has only names). None
+[('a',)]
+TypeError execute() argument 1 must be str, not int None
+ProgrammingError the query contains a null character None
+ProgrammingError Error binding parameter 1: type 'type' is not supported None
+ProgrammingError executemany() can only execute DML statements. None
+OperationalError near "selec": syntax error SQLITE_ERROR
+TypeError executescript() argument must be str, not int None
+OperationalError Could not decode to UTF-8 column 'zz' with text '�A' None
+<class 'sqlite3.Row'> 2 3 q q (3,) ['a', 'b'] (3, 'q') [3, 'q'] True True
+IndexError No item with that key None
+IndexError tuple index out of range None
+IndexError Index must be int or string None
+<class 'sqlite3.Row'> True
+[(3, 2.5)]
+[(0, 3)]
+OperationalError user-defined function raised exception SQLITE_ERROR
+OperationalError user-defined function raised exception SQLITE_ERROR
+[(15,)]
+OperationalError user-defined aggregate's 'step' method raised error SQLITE_ERROR
+[(None,)]
+[(1,), (3,), (5,), (7,), (9,)]
+[('z',), ('y',), ('ret',), ('r',), ('q',)]
+['select 1', 'BEGIN ', "insert into t(b) values('w')", 'ROLLBACK']
+OperationalError interrupted SQLITE_INTERRUPT
+DatabaseError not authorized SQLITE_AUTH
+[(5,)]
+['BEGIN TRANSACTION;', 'CREATE TABLE t(a integer primary key,b text unique,c);', 'INSERT INTO "t" VALUES(1,\'z\',NULL);', 'INSERT INTO "t" VALUES(2,\'y\',2);', 'INSERT INTO "t" VALUES(3,\'q\',2);', 'INSERT INTO "t" VALUES(4,\'r\',2);', 'INSERT INTO "t" VALUES(5,\'ret\',NULL);', 'COMMIT;']
+(0, 2, 3)
+(0, 1, 3)
+(101, 0, 3)
+[(1, 'z', None), (2, 'y', 2), (3, 'q', 2), (4, 'r', 2), (5, 'ret', None)]
+0
+(5,)
+10 10 98 b'abc\x00'
+ValueError data longer than blob length None
+b'abc\x00\x00A\x00\x00zz'
+[(b'abc\x00\x00A\x00\x00zz',)]
+OperationalError no such rowid: 9 SQLITE_ERROR
+True True 100
+(5,) False
+ProgrammingError Cannot operate on a closed database. None
+ProgrammingError Cannot operate on a closed database. None
+ProgrammingError Cannot operate on a closed database. None
+ProgrammingError Cannot operate on a closed database. None
+ProgrammingError Cannot operate on a closed database. None
+None
+False None
+True
+False
+ValueError isolation_level string must be '', 'DEFERRED', 'IMMEDIATE', or 'EXCLUSIVE' None
+ProgrammingError Cannot operate on a closed cursor. None
+ProgrammingError Cannot operate on a closed cursor. None
+True False
+True
+False 
+OperationalError unable to open database file SQLITE_CANTOPEN
+TypeError expected str, bytes or os.PathLike object, not int None
+[(b'a',)]
+[('a!', b'\x00')]
+3 qmark 2.0 True

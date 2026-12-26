@@ -59,7 +59,7 @@ type
     merely uses is not found by `except subprocess.TimeoutExpired:` (measured).
     That is also why pylib comes LAST in the uses clause above: with sysutils
     last, a bare `Exception` is sysutils' class and str(e) renders as an object
-    address instead of the message (mimic_sqlite3.pas, note 1). }
+    address instead of the message (two classes named Exception). }
   SubprocessError = class(Exception) end;
 
   { run(timeout=) / communicate(timeout=) ran out of time. str(e) is CPython's

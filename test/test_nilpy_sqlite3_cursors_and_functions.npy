@@ -1,0 +1,56 @@
+# sqlite3: cursors, rows, parameters, errors, functions, blobs, backup, transactions.
+import sqlite3
+def t(f):
+    try: print(repr(f()))
+    except Exception as e: print(type(e).__name__,e,getattr(e,'sqlite_errorname',None))
+c=sqlite3.connect(":memory:"); k=c.cursor(); print(k.lastrowid,k.rowcount,k.description,k.arraysize,c.isolation_level,c.autocommit,c.in_transaction)
+e=k.execute
+def st(): print(k.lastrowid,k.rowcount,k.description,c.in_transaction)
+e("create table t(a integer primary key,b text unique,c)");st()
+e("insert into t(b) values('x')");st(); e("insert into t(b,c) values(?,?)",("y",1.5));st()
+k.executemany("insert into t(b) values(?)",[("q",),("r",)]);st()
+e("update t set c=2");st(); e("select a,b as bb,c from t");st(); print(k.fetchmany(),k.fetchmany(2),k.fetchall(),k.fetchone());st()
+e("select 1 where 0");st();e("");st();e("pragma user_version");st()
+e("insert into t(b) values('ret') returning a");st();print(k.fetchall());st()
+e("replace into t(a,b) values(1,'z')");st(); c.commit();st()
+for q in ["insert into t(b) values('y')","selec","select * from nope","select ?","select 1; select 2","select 'a","select a from t where b=:n"]: t(lambda:e(q))
+t(lambda:e("select ?,?",(1,)));t(lambda:e("select ?",([],)));t(lambda:e("select ?",(1<<70,)));t(lambda:e("select ?",5));t(lambda:e("select :a",{}));t(lambda:e("select :a",(1,)));t(lambda:e("select :a,$b,@c",{"a":1,"b":2,"c":"3"}).fetchall());t(lambda:e("select ?1,?1",(4,)).fetchall());t(lambda:e("select ?",{"a":1}))
+t(lambda:e("select ?","a").fetchall());t(lambda:e(5));t(lambda:e("select 1\0"));t(lambda:e("select ?",(object,)))
+t(lambda:k.executemany("select 1",[()]));t(lambda:c.executescript("select 1; selec"));t(lambda:c.executescript(5))
+t(lambda:e("select cast(x'ff41' as text) as zz").fetchall())
+c.row_factory=sqlite3.Row; r=c.execute("select a,b from t").fetchone(); print(type(r),len(r),r["A"],r[1],r[-1],r[0:1],r.keys(),tuple(r),list(r),r==r, hash(r)==hash(r));t(lambda:r["q"]);t(lambda:r[5]);t(lambda:r[1.5])
+d=c.cursor(); print(d.row_factory, d.connection is c)
+c.row_factory=None
+def boom(): raise ValueError("x")
+c.create_function("f",2,lambda a,b:(a or 0)+b); t(lambda:c.execute("select f(1,2),f(null,2.5)").fetchall())
+c.create_function("g",-1,lambda*a:len(a)); t(lambda:c.execute("select g(),g(1,2,3)").fetchall())
+c.create_function("h",0,boom);t(lambda:c.execute("select h()").fetchall());c.create_function("h2",0,lambda:[]);t(lambda:c.execute("select h2()").fetchall())
+class A:
+    def __init__(s): s.n=0
+    def step(s,v): s.n+=v
+    def finalize(s): return s.n
+c.create_aggregate("su",1,A);t(lambda:c.execute("select su(a) from t").fetchall());t(lambda:c.execute("select su(b) from t").fetchall());t(lambda:c.execute("select su(a) from t where 0").fetchall())
+class W(A):
+    def value(s): return s.n
+    def inverse(s,v): s.n-=v
+c.create_window_function("wi",1,W);t(lambda:c.execute("select wi(a) over (order by a rows between 1 preceding and current row) from t").fetchall())
+c.create_collation("rev",lambda a,b:(a<b)-(a>b));t(lambda:c.execute("select b from t order by b collate rev").fetchall())
+L=[];c.set_trace_callback(L.append);c.execute("select ?",(1,));c.execute("insert into t(b) values('w')");c.rollback();c.set_trace_callback(None);print(L)
+c.set_progress_handler(lambda:1,1);t(lambda:c.execute("select * from t").fetchall());c.set_progress_handler(None,1)
+c.set_authorizer(lambda*a:sqlite3.SQLITE_DENY);t(lambda:c.execute("select * from t"));c.set_authorizer(None);t(lambda:c.execute("select count(*) from t").fetchall())
+print(list(c.iterdump()))
+b=sqlite3.connect(":memory:");c.backup(b,pages=1,progress=lambda*a:print(a));print(b.execute("select * from t").fetchall());print(len(c.serialize())%512);x=sqlite3.connect(":memory:");x.deserialize(c.serialize());print(x.execute("select count(*) from t").fetchone())
+b.execute("create table z(d blob)");b.execute("insert into z values(zeroblob(10))")
+with b.blobopen("z","d",1) as o: o.write(b"abc");o.seek(-2,2);o.write(b"zz");print(len(o),o.tell(),o[1],o[0:4]);o[5]=65;t(lambda:o.write(b"1"*20));o.seek(0);print(o.read())
+print(b.execute("select * from z").fetchall());t(lambda:b.blobopen("z","d",9))
+print(c.getlimit(0)>0,c.setlimit(1,100)>0,c.getlimit(1))
+try:
+    with c: c.execute("insert into t(b) values('tmp')");1/0
+except ZeroDivisionError: pass
+print(c.execute("select count(*) from t").fetchone(),c.in_transaction);c.close();t(lambda:c.execute("select 1"));t(lambda:k.fetchone());t(lambda:c.commit());t(lambda:c.cursor());t(lambda:c.total_changes);t(lambda:c.close())
+n=sqlite3.connect(":memory:",isolation_level=None);n.execute("create table t(a)");n.execute("insert into t values(1)");print(n.in_transaction,n.isolation_level);n.isolation_level="IMMEDIATE";n.execute("insert into t values(1)");print(n.in_transaction);n.isolation_level=None;print(n.in_transaction)
+t(lambda:setattr(n,"isolation_level","xx"));k=n.cursor();k.close();t(lambda:k.fetchone());t(lambda:k.execute("select 1"))
+a=sqlite3.connect(":memory:",autocommit=False);print(a.in_transaction,a.autocommit);a.commit();print(a.in_transaction);a.autocommit=True;print(a.in_transaction,a.isolation_level)
+t(lambda:sqlite3.connect("/nope/x"));t(lambda:sqlite3.connect(5))
+n.text_factory=bytes;print(n.execute("select 'a'").fetchall());n.text_factory=lambda b:b.decode()+"!";print(n.execute("select 'a',x'00'").fetchall())
+print(sqlite3.threadsafety,sqlite3.paramstyle,sqlite3.apilevel,sqlite3.complete_statement("select 1;"))

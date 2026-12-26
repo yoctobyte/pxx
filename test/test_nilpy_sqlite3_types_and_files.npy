@@ -1,0 +1,66 @@
+# sqlite3: dates and converters, adapters, subclasses, files, locks, the statement cache.
+import sqlite3, datetime, os, warnings; warnings.simplefilter("ignore")
+def t(f):
+    try: print(repr(f()))
+    except Exception as e: print(type(e).__name__, e, getattr(e, 'sqlite_errorname', None))
+c = sqlite3.connect(":memory:")
+class B:
+    def __init__(s): 1/0
+class D:
+    def step(s, *a): 1/0
+    def finalize(s): 1/0
+class F:
+    def step(s, *a): pass
+for i, k in enumerate((B, D, F)):
+    c.create_aggregate("a%d" % i, -1, k); t(lambda: c.execute("select a%d(1)" % i).fetchall()); t(lambda: c.execute("select a%d(1) where 0" % i).fetchall())
+d = sqlite3.connect(":memory:", detect_types=3); d.execute("create table t(d date, s timestamp, x mine(3), n int)")
+sqlite3.register_converter("mine", lambda b: b[::-1])
+class P:
+    def __init__(s, v): s.v = v
+    def __conform__(s, p): return s.v if p is sqlite3.PrepareProtocol else None
+class Q: pass
+class T(str): pass
+class I(int): pass
+sqlite3.register_adapter(Q, lambda q: "q!")
+d.execute("insert into t values(?,?,?,?)", (datetime.date(2020, 1, 2), datetime.datetime(2020, 1, 2, 3, 4, 5, 678), "abc", True)); d.execute("insert into t(n,x) values(?,?)", (P(5), Q()))
+print(d.execute("select * from t").fetchall(), d.execute("select n as 'n [mine]',s as 'q [timestamp]', n as 'k [nope]' from t").fetchall(), d.execute("select n as 'n [mine]' from t").description)
+t(lambda: sqlite3.adapt(Q())); t(lambda: sqlite3.adapt(P(3)))
+print(d.execute("select ?,?,?,?,?", (T("tt"), I(7), bytearray(b"ba"), memoryview(b"mv"), 1.5)).fetchall())
+k = d.cursor(); t(lambda: k.executemany("insert into t(n) values(?)", ((i,) for i in range(3))).rowcount); t(lambda: k.executemany("insert into t(n) values(:a)", [{"a": 1}]).rowcount); t(lambda: d.execute("commit; ").rowcount); print(d.in_transaction)
+t(lambda: d.execute("-- c\n/* x */ insert into t(n) values(9) ; -- done").rowcount); print(d.in_transaction); t(lambda: d.execute("with q as (select 1) insert into t(n) select * from q").rowcount); t(lambda: d.execute("begin"))
+k.execute("select n from t"); print(next(k), next(k)); k.arraysize = 2; print(k.fetchmany(), len(k.fetchall())); t(lambda: next(k)); t(lambda: sqlite3.Row(5, (1,)))
+t(lambda: k.executescript("select 1").description); t(lambda: d.cursor(lambda c: 5)); t(lambda: k.setinputsizes(1)); t(lambda: d.execute("select 1;;").fetchall()); t(lambda: d.execute("select 'é' as é; -- ü").fetchall()); t(lambda: d.execute("select 'é'; select 1"))
+print([x.__mro__[1].__name__ for x in (sqlite3.Error, sqlite3.Warning, sqlite3.InterfaceError, sqlite3.DatabaseError, sqlite3.OperationalError, sqlite3.ProgrammingError)])
+class MyCon(sqlite3.Connection):
+    def cursor(self): return super().cursor(MyCur)
+class MyCur(sqlite3.Cursor):
+    def one(self, *a): return self.execute(*a).fetchone()[0]
+m = sqlite3.connect(":memory:", factory=MyCon); print(type(m).__name__, m.cursor().one("select ?+1", (4,)))
+try: m.execute("selec")
+except sqlite3.OperationalError as e: print("con attr", e)
+try: m.execute("selec")
+except (sqlite3.IntegrityError, sqlite3.DatabaseError) as e: print("tuple", e.sqlite_errorcode)
+m.row_factory = lambda cur, row: {d[0]: v for d, v in zip(cur.description, row)}
+print(m.execute("select 1 as a, 'x' as b").fetchone())
+import tempfile
+place = tempfile.mkdtemp(); p = os.path.join(place, "x.db")
+with sqlite3.connect(p) as w: w.execute("create table if not exists u(id integer primary key autoincrement, v text not null check(v<>'bad'))"); w.executemany("insert into u(v) values(?)", [("é",), ("",), ("a\0b",)])
+r = sqlite3.connect("file:%s?mode=ro" % p, uri=True); print(r.execute("select * from u").fetchall()); t(lambda: r.execute("insert into u(v) values(1)")); t(lambda: w.execute("insert into u(v) values(null)")); t(lambda: w.execute("insert into u(v) values('bad')")); t(lambda: w.execute("insert into u values('x','y')"))
+print(list(w.iterdump())); w.rollback(); w.execute("begin immediate"); z = sqlite3.connect(p, timeout=0); t(lambda: z.execute("insert into u(v) values('l')")); w.close(); z.close()
+print([row for row in r.execute("select id from u where id in (:a, :b)", {"a": 1, "b": 3, "unused": 0})]); r.close()
+def gen():
+    yield (1,); raise KeyError("g")
+t(lambda: d.executemany("insert into t(n) values(?)", gen())); t(lambda: sqlite3.connect(":memory:").getconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_FKEY)); d.setconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_FKEY); print(d.getconfig(sqlite3.SQLITE_DBCONFIG_ENABLE_FKEY)); t(lambda: d.getconfig(5))
+r.close(); os.unlink(p); os.rmdir(place)
+import sqlite3
+c = sqlite3.connect(":memory:"); c.execute("create table t(a, b)"); c.execute("insert into t values(1,2)")
+for i in range(3):
+    k = c.execute("select * from t"); print([d[0] for d in k.description], k.fetchall()); c.execute("alter table t add column c%d default %d" % (i, i))
+k = c.execute("select * from t"); j = c.execute("select * from t"); print(next(k), next(j), next(k, None), next(j, None))
+c = sqlite3.connect(":memory:", cached_statements=2)
+for i in range(6): print(c.execute("select %d" % (i % 4)).fetchone(), c.execute("select 9").fetchone())
+c.close()
+c = sqlite3.connect(":memory:", cached_statements=0); print(c.execute("select 1").fetchone(), c.execute("select 1").fetchone())
+import sqlite3.dbapi2 as dba
+from sqlite3 import dbapi2 as dbb
+print(dba.connect(":memory:").execute("select 1").fetchone(), dbb.connect(":memory:").execute("select 2").fetchone())

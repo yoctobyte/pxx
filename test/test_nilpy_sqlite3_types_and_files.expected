@@ -1,0 +1,57 @@
+OperationalError user-defined aggregate's '__init__' method raised error SQLITE_ERROR
+[(None,)]
+OperationalError user-defined aggregate's 'step' method raised error SQLITE_ERROR
+[(None,)]
+OperationalError user-defined aggregate's 'finalize' method not defined SQLITE_ERROR
+[(None,)]
+[(datetime.date(2020, 1, 2), datetime.datetime(2020, 1, 2, 3, 4, 5, 678), b'cba', 1), (None, None, b'!q', 5)] [(b'1', datetime.datetime(2020, 1, 2, 3, 4, 5, 678), 1), (b'5', None, 5)] (('n', None, None, None, None, None, None),)
+'q!'
+3
+[('tt', 7, b'ba', b'mv', 1.5)]
+3
+1
+-1
+False
+1
+True
+-1
+OperationalError cannot start a transaction within a transaction SQLITE_ERROR
+(1,) (5,)
+[(0,), (1,)] 4
+StopIteration  None
+TypeError Row() argument 1 must be sqlite3.Cursor, not int None
+(('n', None, None, None, None, None, None),)
+TypeError factory must return a cursor, not int None
+None
+ProgrammingError You can only execute one statement at a time. None
+[('é',)]
+ProgrammingError You can only execute one statement at a time. None
+['Exception', 'Exception', 'Error', 'Error', 'DatabaseError', 'DatabaseError']
+MyCon 5
+con attr near "selec": syntax error
+tuple 1
+{'a': 1, 'b': 'x'}
+[(1, 'é'), (2, ''), (3, 'a\x00b')]
+OperationalError attempt to write a readonly database SQLITE_READONLY
+IntegrityError NOT NULL constraint failed: u.v SQLITE_CONSTRAINT_NOTNULL
+IntegrityError CHECK constraint failed: v<>'bad' SQLITE_CONSTRAINT_CHECK
+IntegrityError datatype mismatch SQLITE_MISMATCH
+['BEGIN TRANSACTION;', "CREATE TABLE u(id integer primary key autoincrement, v text not null check(v<>'bad'));", 'INSERT INTO "u" VALUES(1,\'é\');', 'INSERT INTO "u" VALUES(2,\'\');', 'INSERT INTO "u" VALUES(3,\'a\');', 'DELETE FROM "sqlite_sequence";', 'INSERT INTO "sqlite_sequence" VALUES(\'u\',3);', 'COMMIT;']
+OperationalError database is locked SQLITE_BUSY
+[(1,), (3,)]
+KeyError 'g' None
+False
+True
+ValueError unknown config 'op': 5 None
+['a', 'b'] [(1, 2)]
+['a', 'b', 'c0'] [(1, 2, 0)]
+['a', 'b', 'c0', 'c1'] [(1, 2, 0, 1)]
+(1, 2, 0, 1, 2) (1, 2, 0, 1, 2) None None
+(0,) (9,)
+(1,) (9,)
+(2,) (9,)
+(3,) (9,)
+(0,) (9,)
+(1,) (9,)
+(1,) (1,)
+(1,) (2,)

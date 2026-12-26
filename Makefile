@@ -7565,6 +7565,10 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n79_6 | diff -u test/test_nilpy_ssl_contexts.expected -
 	./$(COMPILER) test/test_nilpy_poplib_and_ftplib.npy $(TESTTMP)/test_nilpy_n80_0
 	$(TESTTMP)/test_nilpy_n80_0 | diff -u test/test_nilpy_poplib_and_ftplib.expected -
+	./$(COMPILER) test/test_nilpy_sqlite3_cursors_and_functions.npy $(TESTTMP)/test_nilpy_n81_0
+	$(TESTTMP)/test_nilpy_n81_0 | diff -u test/test_nilpy_sqlite3_cursors_and_functions.expected -
+	./$(COMPILER) test/test_nilpy_sqlite3_types_and_files.npy $(TESTTMP)/test_nilpy_n81_1
+	$(TESTTMP)/test_nilpy_n81_1 | diff -u test/test_nilpy_sqlite3_types_and_files.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

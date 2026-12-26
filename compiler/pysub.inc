@@ -5077,17 +5077,20 @@ begin
 end;
 
 { A module without the TLS client, for a file that names what needs it (the
-  class cls, or the method meth): its variant with TLS }
+  class cls, or the method meth): its variant with TLS. cls may be more names,
+  as in ':A:B:'. }
 procedure PySubTlsMod(lo: Integer; const md, target, cls, meth: AnsiString);
 var i, k: Integer; want: Boolean; b: TPyTokBuf;
 begin
   want := False;
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i].Kind = tkIdent) and not (Tokens[i - 1].Kind in [tkFunction, tkClass]) and not PyNcIs(i - 1, 'class') and
-       (PyNcIs(i, meth) and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, cls)) then want := True;
+       (PyNcIs(i, meth) and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, cls) or
+         (cls[1] = ':') and (Tokens[i].Kind = tkIdent) and (Pos(':' + PyLexTokText(i) + ':', cls) > 0) and
+         ((Tokens[i - 1].Kind <> tkNewline) or (Tokens[i + 1].Kind <> tkAssign))) then want := True;
   if not want then Exit;
   for i := TokCount - 2 downto lo + 1 do
-    if PyNcIs(i, md) then
+    if PyNcIs(i, md) and (Tokens[i + 1].Kind <> tkDot) and not PyNcIs(i + 2, 'dbapi2') then
       if PyNcIs(i - 1, 'from') then PyNcSetName(i, target)
       else if Tokens[i - 1].Kind in [tkUses, tkComma] then
       begin
@@ -15131,6 +15134,9 @@ begin
   PySubWholeMod(lo, 'urllib', 'request', '_pxxopener', True);
   PySubWholeMod(lo, 'http', 'client', '_pxxhttps', False);
   PySubTlsMod(lo, 'smtplib', '_pxxsmtps', 'SMTP_SSL', 'starttls');
+  { sqlite3's dates bring the datetime module along }
+  PySubTlsMod(lo, 'sqlite3', '_pxxsqltypes', ':detect_types:PARSE_DECLTYPES:PARSE_COLNAMES:Date:Time:Timestamp:' +
+              'DateFromTicks:TimeFromTicks:TimestampFromTicks:converters:', '');
   PySubTlsMod(lo, 'poplib', '_pxxpops', 'POP3_SSL', 'stls');
   PySubTlsMod(lo, 'ftplib', '_pxxftps', 'FTP_TLS', 'prot_p');
   PySubBuiltinsMod(lo);
