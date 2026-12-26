@@ -1,0 +1,104 @@
+# a, *b = obj; for a, b in xs counts
+class S:
+    def __init__(self, *i): self._d = list(i)
+    def __iter__(self): return iter(self._d)
+s = S(1, 2, 3)
+a, *b = s; print(a, b)
+
+class S_1:
+    def __init__(self, *i): self._d = list(i)
+    def __iter__(self): return iter(self._d)
+s_1 = S_1(1, 2, 3)
+a, b, c = s_1; print(a, b, c)
+
+class S_2:
+    def __init__(self, *i): self._d = list(i)
+    def __iter__(self):
+        for x in self._d: yield x
+s_2 = S_2(1, 2, 3)
+*a, b = s_2; print(a, b)
+a, (b, c), d = 1, S_2(2, 3), 4; print(b, c)
+for (x, y) in [S_2(1, 2), S_2(3, 4)]: print(x, y)
+
+class G_3:
+    def __getitem__(self, i):
+        if i > 2: raise IndexError
+        return i * i
+a, b, c = G_3(); print(a, b, c)
+a, *b = G_3(); print(b, [*G_3()], list(G_3()), 4 in G_3())
+
+try:
+    for x, y in [(1, 2, 3)]: print(x, y)
+except ValueError as e: print(e)
+try:
+    for x, y in [(1, 2), (1,)]: print(x, y)
+except ValueError as e: print(e)
+def f_4(l):
+    try:
+        for x, y in l: print(x, y)
+    except (TypeError, ValueError) as e: print(e)
+f_4([(1, 2), (3, 4, 5)]); f_4([(1,)]); f_4(["ab", "abc"]); f_4([{1: 2, 3: 4}]); f_4([5]); f_4([range(2)]); f_4([iter([1, 2])])
+print([a + b for a, b in ["ab", "cd"]], {k: v for k, v in ({1, 2}, range(3, 5))})
+try: print([a for a, b in [(1, 2, 3)]])
+except ValueError as e: print(e)
+
+d_5 = {"ab": 1, "cd": 2}
+for k, v in d_5: print(k, v)
+for k, v in d_5.items(): print(k, v)
+print([a for a, b in d_5], {b: a for a, b in d_5.items()}, sorted((v, k) for k, v in d_5))
+def f_5(d_5):
+    for a, b in d_5: print(a, b)
+    for a, b, c in {(1, 2, 3): 0}: print(a, b, c)
+    for i, k in enumerate(d_5): print(i, k)
+    for (a, b), v in d_5.items(): print(a, b, v)
+f_5(d_5); f_5({(1, 2): 3})
+class D_5(dict): pass
+e_5 = D_5(xy=1)
+for a, b in e_5: print(a, b)
+for a, b in e_5.items(): print(a, b)
+from collections import Counter, defaultdict, OrderedDict
+for a, b in Counter(["pq"]): print(a, b)
+for a, b in Counter(["pq"]).most_common(): print(a, b)
+for a, b in OrderedDict(d_5).items(): print(a, b)
+try:
+    for a, b in {"abc": 1}: pass
+except ValueError as x: print(x)
+
+for a, (b, c) in [(1, (2, 3))]: print(a, b, c)
+try:
+    for a, (b, c) in [(1, (2, 3, 4))]: print(a, b, c)
+except ValueError as e: print(e)
+for i, (k, v) in enumerate({"a": 1}.items()): print(i, k, v)
+for (a, b), c in zip([(1, 2)], "x"): print(a, b, c)
+for a, *b in [(1, 2, 3), "xyz"]: print(a, b)
+for k, v in {"ab": 1}: print(k, v)
+print([x for x, in [(1,), (2,)]], {a: b for a, b in ["xy"]}, sorted((b, a) for a, b in {"p": 2, "q": 1}.items()))
+def g_6():
+    yield 1, 2
+    yield "ab"
+    yield (1, 2, 3)
+try:
+    for x, y in g_6(): print(x, y)
+except ValueError as e: print(e)
+
+class Stack_7:
+    def __init__(self, *items): self._d = list(items)
+    def __len__(self): return len(self._d)
+    def __iter__(self): return iter(self._d)
+    def __contains__(self, x): return x in self._d
+    def __bool__(self): return bool(self._d)
+    def __iadd__(self, o): self._d.extend(o); return self
+    def __call__(self, *a, **k): return (a, k)
+    def __enter__(self): print("in"); return self
+    def __exit__(self, *e): print("out", e[0] and e[0].__name__); return e[0] is ValueError
+    def __reversed__(self): return reversed(self._d)
+    def __format__(self, s_7): return f"S<{s_7}>"
+    def __index__(self): return 1
+    def __del__(self): pass
+s_7 = Stack_7(1, 2, 3)
+s_7 += [4]
+print(len(s_7), list(s_7), 2 in s_7, bool(Stack_7()), s_7(1, a=2), list(reversed(s_7)), f"{s_7:ab}", [10, 20][s_7], max(s_7), sum(s_7), sorted(s_7, reverse=True), *s_7)
+with s_7 as q: raise ValueError
+a, *b = s_7; print(a, b, tuple(s_7), set(s_7) == {1, 2, 3, 4}, dict.fromkeys(s_7, 0))
+
+

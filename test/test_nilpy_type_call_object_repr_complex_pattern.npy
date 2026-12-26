@@ -1,0 +1,25 @@
+# type(..) with three arguments; object.__repr__; complex literals in match
+X = type("X", (), {"a": 1, "f": lambda self: self.a + 1})
+print(X().f(), X.__name__)
+
+class A_1: pass
+print(object.__repr__(A_1())[:10], isinstance(A_1.__dict__, object), A_1.__mro__[-1], A_1.__bases__)
+
+class P_2:
+    __match_args__ = ("x", "y")
+    def __init__(self, x, y): self.x, self.y = x, y
+def m_2(o):
+    match o:
+        case P_2(0, y): return f"ax {y}"
+        case P_2(x=x, y=y) if x == y: return "diag"
+        case P_2(): return "pt"
+        case [P_2(a, b), *_, {"k": [1, z]}]: return a, b, z
+        case (1 | 2) as n, "x": return n
+        case {"a": 1, **r} if not r: return "only a"
+        case {}: return "map"
+        case "a" "b": return "ab"
+        case -1 | 1.5 | 2j: return "num"
+        case []: return "empty"
+print([m_2(o) for o in (P_2(0, 3), P_2(2, 2), P_2(1, 2), [P_2(5, 6), 0, {"k": [1, 9]}], (2, "x"), {"a": 1}, {"a": 1, "b": 2}, "ab", -1, 2j, [], 77)])
+
+

@@ -1,0 +1,12 @@
+<__main__> <__main__>
+object False True True True
+True False
+dict 2 a-b 3 True 1 append
+L_3[1, 2] 2 {'a': 2} 2
+dict
+2
+a-b
+3 True
+1
+append
+A ['A', 'B'] ['A', 'b'] 3 dict_items([('a', 1)]) 6.0 4 True ab 2

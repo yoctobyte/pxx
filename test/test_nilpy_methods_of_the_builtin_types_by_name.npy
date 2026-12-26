@@ -1,0 +1,38 @@
+# list.__len__(x), str.__add__(a, b)
+class B:
+    def __new__(cls, *a): return object.__new__(cls)
+    def __repr__(self): return "<" + object.__repr__(self)[1:9] + ">"
+    def __str__(self): return object.__str__(self)
+print(B(1), repr(B()))
+
+print(type(object()).__name__, object() == object(), isinstance(3, object), isinstance(None, object), bool(object()))
+sentinel_1 = object()
+def f_1(x=sentinel_1): return x is sentinel_1
+print(f_1(), f_1(None))
+
+print(dict.__name__, list.__len__([1, 2]), str.join("-", ["a", "b"]), int.__add__(1, 2), str.__eq__("a", "a"), dict.get({"a": 1}, "a"), list.append.__name__)
+
+class L_3(list):
+    def __repr__(self): return "L_3" + list.__repr__(self)
+    def __getitem__(self, i): return list.__getitem__(self, i) * 2
+class D_3(dict):
+    def __setitem__(self, k, v): dict.__setitem__(self, k, v + 1)
+    def __missing__(self, k): return dict.get(self, "a")
+l_3 = L_3([1, 2]); d = D_3(); d["a"] = 1
+print(l_3, l_3[0], d, d["zz"])
+
+print(dict.__name__)
+
+print(list.__len__([1, 2]))
+
+print(str.join("-", ["a", "b"]))
+
+print(int.__add__(1, 2), str.__eq__("a", "a"))
+
+print(dict.get({"a": 1}, "a"))
+
+print(list.append.__name__)
+
+print(str.upper("a"), list(map(str.upper, "ab")), sorted("bA", key=str.lower), str.__len__("abc"), dict.items({"a": 1}), float.__mul__(2.0, 3), int.__str__(4), list.__contains__([1], 1), str.__add__("a", "b"), tuple.__getitem__((1, 2), 1))
+
+

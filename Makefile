@@ -6372,6 +6372,16 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
 	./$(COMPILER) test/test_nilpy_a_call_is_the_first_token.npy $(TESTTMP)/test_nilpy_b84_74_1_26
 	$(TESTTMP)/test_nilpy_b84_74_1_26 | diff -u test/test_nilpy_a_call_is_the_first_token.expected -
+	./$(COMPILER) test/test_nilpy_import_by_call.npy $(TESTTMP)/test_nilpy_b84_79_1_26
+	$(TESTTMP)/test_nilpy_b84_79_1_26 | diff -u test/test_nilpy_import_by_call.expected -
+	./$(COMPILER) test/test_nilpy_unpacking_in_loops_and_of_objects.npy $(TESTTMP)/test_nilpy_b84_78_1_26
+	$(TESTTMP)/test_nilpy_b84_78_1_26 | diff -u test/test_nilpy_unpacking_in_loops_and_of_objects.expected -
+	./$(COMPILER) test/test_nilpy_methods_of_the_builtin_types_by_name.npy $(TESTTMP)/test_nilpy_b84_77_1_26
+	$(TESTTMP)/test_nilpy_b84_77_1_26 | diff -u test/test_nilpy_methods_of_the_builtin_types_by_name.expected -
+	./$(COMPILER) test/test_nilpy_del_of_a_global_in_a_def.npy $(TESTTMP)/test_nilpy_b84_76_1_26
+	$(TESTTMP)/test_nilpy_b84_76_1_26 | diff -u test/test_nilpy_del_of_a_global_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_type_call_object_repr_complex_pattern.npy $(TESTTMP)/test_nilpy_b84_75_1_26
+	$(TESTTMP)/test_nilpy_b84_75_1_26 | diff -u test/test_nilpy_type_call_object_repr_complex_pattern.expected -
 	./$(COMPILER) test/test_nilpy_empty_string_literal_beside_a_read_one.npy $(TESTTMP)/test_nilpy_b84_73_1_26
 	$(TESTTMP)/test_nilpy_b84_73_1_26 | diff -u test/test_nilpy_empty_string_literal_beside_a_read_one.expected -
 	./$(COMPILER) test/test_nilpy_exception_groups.npy $(TESTTMP)/test_nilpy_b84_72_1_26

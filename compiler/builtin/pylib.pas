@@ -1597,6 +1597,7 @@ function pyunpack_list(const v: Variant; need: Integer): TPyList;
 function pyunpack_one(const v: Variant): TPyList;
 function pyunpack_star(const v: Variant; before, after: Integer): TPyList;
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;
+procedure pyunpack_pair(var v: Variant; n: Integer);
 function pylist_mark_tuple(l: TPyList): TPyList;
 function pylist_mark_set(l: TPyList): TPyList;
 function pylist_mark_frozenset(l: TPyList): TPyList;   { ...and the frozenset stamp }
@@ -1668,6 +1669,7 @@ function pyvar_eq_lit(const v: Variant; const s: AnsiString): Boolean;
 function pyvar_ne_lit(const v: Variant; const s: AnsiString): Boolean;
 function pyvar_isv(a, b: Pointer; neg: Int64): Int64;
 function pyvar_repr(const v: Variant): AnsiString;
+function pyobj_plain_repr(const v: Variant): AnsiString;   { object.__repr__(v) }
 { The two variant-TAG predicates. Implementation-only while
   lib/rtl/mimic_string.pas and lib/rtl/mimic_urllib_request.pas call them, so
   those two units did not compile at all -- `lib-units: FAIL`, twelve
@@ -40596,6 +40598,14 @@ begin
   else if TObject(o) is ExceptionBase then Result := ExceptionBase(o).Message;
 end;
 
+function pyobj_plain_repr(const v: Variant): AnsiString;
+var o: TObject;
+begin
+  if pyvartag(v) <> 7 then begin Result := pyvar_repr(v); Exit; end;
+  o := TObject(pyvarobj(v));
+  Result := '<' + PyClsModule(PyObjRtti(o)) + '.' + o.ClassName + ' object at ' + hex(Int64(NativeUInt(Pointer(o)))) + '>';
+end;
+
 function pyvar_repr(const v: Variant): AnsiString;
 var o: TObject; us: AnsiString;
 begin
@@ -41021,6 +41031,38 @@ begin
   Result.append(mv);
   for i := l.count - after to l.count - 1 do Result.append(l.at(i));
   PXXObjRelease(Pointer(l));
+end;
+
+{ `for a, b in xs`: the element about to be indexed holds exactly n things. A
+  list or a tuple stays; anything else that can be iterated becomes a list. }
+var PyListVMT: Pointer = nil;    { of a plain TPyList, once one was unpacked }
+
+procedure pyunpack_pair_slow(var v: Variant; n: Integer);
+var l: TPyList; r: Integer; o: TObject;
+begin
+  if PPyVarRec(@v)^.VType = 7 then
+  begin
+    o := TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload)));
+    if o is TPyList then
+    begin
+      if PyListVMT = nil then if o.ClassName = 'TPyList' then PyListVMT := PPointer(o)^;
+      if TPyList(o).count <> n then r := pyunpack_exact(TPyList(o).count, n, True);
+      Exit;
+    end;
+  end;
+  l := pyunpack_list(v, n);
+  r := l.count;
+  v := l;
+  PXXObjRelease(Pointer(l));
+  if r <> n then r := pyunpack_exact(r, n, False);
+end;
+
+procedure pyunpack_pair(var v: Variant; n: Integer);
+begin
+  if PPyVarRec(@v)^.VType = 7 then
+    if PPointer(NativeInt(PPyVarRec(@v)^.Payload))^ = PyListVMT then
+      if TPyList(Pointer(NativeInt(PPyVarRec(@v)^.Payload))).FLen = n then Exit;
+  pyunpack_pair_slow(v, n);
 end;
 
 function pyunpack_exact(have, need: Integer; sized: Boolean): Integer;

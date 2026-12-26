@@ -1,0 +1,9 @@
+# __import__ of a literal
+print(__import__("functools").reduce(lambda a, b: a + b, [1, 2, 3]))
+j = __import__("json"); print(j.dumps([1]), __import__("os").sep)
+import importlib
+print(importlib.import_module("math").floor(2.5))
+m = importlib.import_module("json"); print(m.loads("[2]"))
+def f(): return __import__("math").sqrt(16)
+print(f())
+

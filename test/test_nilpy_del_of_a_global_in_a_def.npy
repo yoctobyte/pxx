@@ -1,0 +1,16 @@
+# del x under global x
+x = 5
+y = 1
+def f():
+    global x, y
+    x += 1; y = 9
+    del x
+def g(): return x
+f()
+try: print(x)
+except NameError as e: print(e, y)
+try: g()
+except NameError as e: print(e)
+x = 3
+print(g(), x)
+

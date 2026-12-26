@@ -3576,7 +3576,16 @@ begin
       begin
         Inc(p);
         while (p + 1 < stop) and (Tokens[p].Kind = tkDot) do Inc(p, 2);
-        if PyNcIs(a, 'bytes') and (p + 2 < stop) and (Tokens[p].Kind = tkLParen) and
+        if PyNcIs(a, 'pycomplex_make') then
+        begin
+          { `2j` }
+          while (p < stop) and (Tokens[p - 1].Kind <> tkRParen) do Inc(p);
+          PyTbAnd(tests, line);
+          PyTbCat(tests, path);
+          PyTbAdd(tests, tkEq, '', line);
+          PyTbPool(tests, a, p);
+        end
+        else if PyNcIs(a, 'bytes') and (p + 2 < stop) and (Tokens[p].Kind = tkLParen) and
            (Tokens[p + 1].Kind = tkString) and (Tokens[p + 2].Kind = tkRParen) then
         begin
           { b"ab", which the lexer has made bytes("ab") }

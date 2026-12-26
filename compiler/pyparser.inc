@@ -792,6 +792,23 @@ begin
   Result := callNode;
 end;
 
+{ The statement that makes sure the element in sym holds n things }
+function PyPairCheck(sym, n: Integer): Integer;
+var argNode, call: Integer;
+begin
+  argNode := AllocNode(AN_ARG);
+  ASTLeft[argNode] := PyMakeIdent(sym);
+  ASTRight[argNode] := AllocNode(AN_ARG);
+  ASTLeft[ASTRight[argNode]] := PyMakeIntLit(n);
+  ASTRight[ASTRight[argNode]] := -1;
+  call := AllocNode(AN_CALL);
+  ASTIVal[call] := FindProc('pyunpack_pair');
+  if ASTIVal[call] < 0 then Error('Nil Python: pylib (pyunpack_pair) not loaded');
+  ASTTk[call] := Ord(tyInteger);
+  ASTLeft[call] := argNode;
+  Result := call;
+end;
+
 function PyAnyProcWithArity(const nm: AnsiString; n: Integer): Boolean;
 { Is there ANY routine of this name that takes exactly n parameters? Used to
   keep the min/max fold from stealing a call an ordinary overload can already
@@ -38250,6 +38267,15 @@ begin
   ASTRight[Result] := valNode;
 end;
 
+{ How many names a group has }
+function PyNestWidth(g: Integer): Integer;
+var r: Integer;
+begin
+  Result := 0;
+  for r := 0 to PyNestRecCount - 1 do
+    if (PyNestRecParent[r] = g) and (PyNestRecIdx[r] >= Result) then Result := PyNestRecIdx[r] + 1;
+end;
+
 { Unpack every group of `owner`'s slot out of hostSym — the variable the slot's
   hidden name was bound to — appending one assignment per element to seq, in
   preorder. The ONE place this is done, for a loop target (PyParseForIn and
@@ -38268,6 +38294,7 @@ begin
     if PyNestRecParent[r] < 0 then
     begin
       PyNestRecSym[r] := hostSym;
+      if Syms[hostSym].TypeKind = tyVariant then Result := PySeqAppend(Result, PyPairCheck(hostSym, PyNestWidth(r)));
       Continue;
     end;
     host := PyNestRecSym[PyNestRecParent[r]];
@@ -38288,6 +38315,7 @@ begin
     ASTLeft[node] := PyMakeIdent(sym);
     ASTRight[node] := PyPairItem(PyMakeIdent(host), PyNestRecIdx[r]);
     Result := PySeqAppend(Result, node);
+    if PyNestRecIsGroup[r] then Result := PySeqAppend(Result, PyPairCheck(sym, PyNestWidth(r)));
     if PyNestRecFld[r] <> '' then
     begin
       host := PyProgSym(PyNestRecObj[r]);
@@ -38346,7 +38374,7 @@ var ownTail: Integer;   { the value of a fold in the for header }
     filtIdx, fj, fdepth, filtPair, filtN, closerPos: Integer;  { comprehension `if` filter }
     elemHoist, thenSeq: Integer;  { the element's own hoists, gated on that filter }
     tailStart, tj, tdepth: Integer;   { where this clause's OWN iterable ends }
-    isStr, pairMode, isIter: Boolean; contTk, tk: TTypeKind;
+    isStr, pairMode, isIter, itemsSaid: Boolean; contTk, tk: TTypeKind;
     elemNode2, pairSym, plistSym, xi, nExtra, cci: Integer;
     extraSyms: array[0..5] of Integer;
     hName, hName2: AnsiString;
@@ -38467,6 +38495,7 @@ begin
   itemsDot := -1;
   if (name2 <> '') and not enumMode then itemsDot := PyItemsSuffixAhead;
   if itemsDot >= 0 then Tokens[itemsDot].Kind := tkColon;
+  itemsSaid := itemsDot >= 0;
   if PyForIterNode >= 0 then
   begin
     CurASTNode := PyForIterNode;      { parsed already: PyParseForZip }
@@ -38703,6 +38732,13 @@ begin
         Error('Nil Python: pylib (pyiter_of_userobj) not loaded');
       ci := iterCi;
       isIter := True;
+    end;
+    if PyCiIsA(ci, dictCi) and (name2 <> '') and not enumMode and not itemsSaid then
+    begin
+      { `for a, b in d`: each KEY is taken apart }
+      contNode := PyCallMeth1(dictCi, 'keylist', contNode, -1);
+      if contNode < 0 then Error('Nil Python: pylib (TPyDict.keylist) not loaded');
+      ci := listCi;
     end;
     if (PyForExtraCount > 0) and PyCiIsA(ci, dictCi) then
       Error('Nil Python: a dict for-target takes two names');
@@ -39038,6 +39074,7 @@ begin
       AN_INLINE_PARAM placeholder into lowering (IR_UNSUPPORTED). pyvar_getitem
       is an ordinary function and takes the variant as it stands, so no unbox is
       needed either. }
+    bodyNode := PySeqAppend(bodyNode, PyPairCheck(pairSym, nExtra + 2));
     node := PyPairItem(PyMakeIdent(pairSym), 0);
     elemNode2 := AllocNode(AN_ASSIGN);
     ASTLeft[elemNode2] := PyMakeIdent(symIdx);
@@ -40343,6 +40380,7 @@ begin
   Result := AllocVar('', tyVariant);   { the hidden element }
   s0 := PyAssignTargetSym(name);
   if s0 < 0 then s0 := AllocVar(name, tyVariant);
+  prologue := PySeqAppend(prologue, PyPairCheck(Result, PyForExtraCount + 2));
   prologue := PySeqAppend(prologue,
                 PyMakeAssignNode(PyMakeIdent(s0), PyPairItem(PyMakeIdent(Result), 0)));
   prologue := PyNestEmit(PyForNestOwner, 0, s0, prologue);
@@ -44207,6 +44245,18 @@ begin
   Next;
 end;
 
+{ `a, *b = obj`: an object of a class of the program that is no list }
+function PyUnpacksByIter(n: Integer): Boolean;
+var r, l: Integer;
+begin
+  Result := False;
+  if IntToTypeKind(ASTTk[n]) <> tyClass then Exit;
+  r := ResolveNodeRec(n);
+  l := FindUClass('TPyList');
+  if (r < REC_UCLASS_BASE) or (l < 0) or PyRecIsPylibOwnClass(r) or (PyNodeListCi(n) >= 0) then Exit;
+  Result := not IsSubclassOf(r - REC_UCLASS_BASE, l);
+end;
+
 { The statements of a chain PyHoistStmt built, behind seq }
 function PyAppendHeld(seq, h: Integer): Integer;
 var nx: Integer;
@@ -44451,7 +44501,8 @@ begin
     { a value of any type, or a dict: its elements }
     if (IntToTypeKind(ASTTk[vals[0]]) = tyVariant) or
        ((IntToTypeKind(ASTTk[vals[0]]) = tyClass) and (FindUClass('TPyDict') >= 0) and
-        (ResolveNodeRec(vals[0]) = REC_UCLASS_BASE + FindUClass('TPyDict'))) then
+        (ResolveNodeRec(vals[0]) = REC_UCLASS_BASE + FindUClass('TPyDict'))) or
+       PyUnpacksByIter(vals[0]) then
     begin
       unpIdx := AllocNode(AN_ARG);
       ASTLeft[unpIdx] := AllocNode(AN_INT_LIT);
