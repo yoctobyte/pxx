@@ -1,0 +1,59 @@
+# constructors, methods and dataclasses
+class C:
+    def __init__(self, a): pass
+    def m(self, x, y=1): return x
+try: C()
+except TypeError as e: print(e)
+
+class C_1:
+    def __init__(self, a): pass
+try: C_1(1, 2)
+except TypeError as e: print(e)
+
+class C_2:
+    def m(self, x, y=1): return x
+c_2 = C_2()
+try: c_2.m()
+except TypeError as e: print(e)
+
+class C_3:
+    def m(self, x, y=1): return x
+c_3 = C_3()
+try: c_3.m(1, 2, 3)
+except TypeError as e: print(e)
+
+class C_4:
+    def m(self, x, y=1): return x
+c_4 = C_4()
+try: c_4.m(1, z=3)
+except TypeError as e: print(e)
+
+class C_5: pass
+try: C_5(1)
+except TypeError as e: print(e)
+
+from dataclasses import dataclass
+@dataclass
+class P_6:
+    x: int
+    y: int = 0
+try: P_6()
+except TypeError as e: print(e)
+
+from dataclasses import dataclass
+@dataclass
+class P_7:
+    x: int
+    y: int = 0
+try: P_7(1, 2, 3)
+except TypeError as e: print(e)
+
+from dataclasses import dataclass
+@dataclass
+class P_8:
+    x: int
+    y: int = 0
+try: P_8(1, z=2)
+except TypeError as e: print(e)
+
+

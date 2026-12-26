@@ -1,0 +1,74 @@
+# a class in a local class, one per branch, imports in the def
+def mk():
+    class Q:
+        class In:
+            def z(self): return 1
+        def m(self): return self.In().z()
+    return Q()
+print(mk().m())
+
+def mk_1():
+    class Q:
+        class In:
+            def z(self): return 1
+    print(Q.In.__qualname__)
+    return Q
+print(mk_1().In().z())
+
+def mk_2(n):
+    class Q:
+        def m(self): return n
+    class R(Q):
+        def m(self): return super().m() + 1
+    return R()
+print(mk_2(3).m(), mk_2(5).m())
+
+def mk_3(n):
+    if n:
+        class Q:
+            def m(self): return n
+    else:
+        class Q:
+            def m(self): return "none"
+    return Q()
+print(mk_3(3).m(), mk_3(0).m())
+
+class A_4:
+    def f(self):
+        class E(Exception): pass
+        try: raise E("x")
+        except E as e: print(type(e).__name__, e)
+        return E
+print(A_4().f().__qualname__)
+
+def f_5():
+    from dataclasses import dataclass
+    @dataclass
+    class P:
+        x: int = 1
+    return P(4)
+print(f_5())
+
+from enum import Enum
+def f_6():
+    class Color(Enum):
+        R = 1
+        G = 2
+    return [c.name for c in Color], Color.R
+print(f_6())
+
+from typing import NamedTuple
+def f_7():
+    class P(NamedTuple):
+        x: int
+        y: int = 2
+    return P(1)
+print(f_7())
+
+from collections import namedtuple
+def f_8():
+    P = namedtuple("P", "x y")
+    return P(1, 2)
+print(f_8(), f_8().x)
+
+

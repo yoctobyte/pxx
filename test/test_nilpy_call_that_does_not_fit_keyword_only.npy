@@ -1,0 +1,29 @@
+# keyword-only and positional-only parameters, inherited constructors; the arguments run
+def h(a, b=1, *, c, d=2): return a
+def p(a, b, /, c): return a
+def v(*a, k): return a, k
+class A:
+    def __init__(self, x, *, y=1): self.x = x
+    def go(self): return self.two(1), 5
+    def two(self, a, b): return a + b
+class B(A): pass
+def tr(f):
+    try: print(f())
+    except TypeError as e: print(e)
+log = []
+def e(x): log.append(x); return x
+tr(lambda: h())
+tr(lambda: h(1, 2, 3, c=4))
+tr(lambda: h(1, 2, 3))
+tr(lambda: h(1, 2))
+tr(lambda: p(1, b=2, c=3))
+tr(lambda: p(1, 2))
+tr(lambda: v(1, 2))
+tr(lambda: v(1, k=2))
+tr(lambda: B())
+tr(lambda: B(1, 2))
+tr(lambda: B(1, z=[e(1)]))
+tr(lambda: A(1).go())
+tr(lambda: h(e(2), e(3), e(4), lambda a, b: a, c=e(5)))
+print(log, h(1, c=2), v(k=1), [h(i, c=i) for i in range(2)])
+

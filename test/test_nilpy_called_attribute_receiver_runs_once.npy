@@ -1,0 +1,33 @@
+# mk().Item() ran mk twice when several classes have an Item
+class V:
+    In = int
+    def __init__(self, cb): self.cb = cb; self.n = None
+class W:
+    In = str
+    class Item:
+        def z(self): return 2
+    def __init__(self): self.cb = None; self.n = 1
+class X:
+    class Item:
+        def z(self): return 3
+log = []
+def mk(c):
+    log.append(c.__name__)
+    return c
+def ob(f):
+    log.append("ob")
+    return V(f)
+print(repr(mk(W).In(5)), repr(mk(V).In("7")), mk(W).Item().z(), mk(X).Item().z())
+print(ob(lambda x: x + 1).cb(4), log)
+log.clear()
+xs = [ob(len), W(), ob(max)]
+print(xs.pop().cb([3, 9]), len(xs), log)
+print([mk(c).Item().z() for c in (W, X)], log)
+r = mk(W).In(1) if len(log) > 90 else "no"
+print(r, log)
+ok = len(log) > 90 and mk(W).In(1)
+print(ok, log)
+i = 0
+while ob(lambda k: k < 3).cb(i): i += 1
+print(i, len(log))
+

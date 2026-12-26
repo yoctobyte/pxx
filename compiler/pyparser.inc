@@ -19514,6 +19514,7 @@ begin
   else if dotted = 'math.prod' then Result := 'pymath_prod'
   else if dotted = 'math.fsum' then Result := 'pymath_fsum'
   else if dotted = 'math.dist' then Result := 'pymath_dist'
+  else if dotted = 'math.hypot' then Result := 'pymath_hypot'
   else if dotted = 'math.perm' then Result := 'pymath_perm'
   else if dotted = 'math.gcd' then Result := 'pymath_gcd'
   else if dotted = 'math.lcm' then Result := 'pymath_lcm'
@@ -22603,7 +22604,7 @@ begin
   ASTLeft[Result] := head;
   ASTTk[Result] := Ord(tyVariant);
 end;
-function PyMakeVariantFieldCall(baseNode, ci: Integer; const fname: AnsiString;
+function PyMakeVariantFieldCall0(baseNode, ci: Integer; const fname: AnsiString;
                                 sigPi: Integer): Integer;
 const MAX_FCALL_CANDS = 16;
 var argsHead, lastArg, argNode, n, i, nc: Integer;
@@ -22812,6 +22813,20 @@ begin
     ASTTk[tern] := Ord(tyVariant);
     Result := tern;
   end;
+end;
+{ ...with the receiver run once: every arm reads it. `mk().Item()` }
+function PyMakeVariantFieldCall(baseNode, ci: Integer; const fname: AnsiString;
+                                sigPi: Integer): Integer;
+var tail: Integer;
+begin
+  if ASTKind[baseNode] = AN_IDENT then
+  begin
+    Result := PyMakeVariantFieldCall0(baseNode, ci, fname, sigPi);
+    Exit;
+  end;
+  tail := PyHoistTail;
+  baseNode := PyEvalOnce(baseNode);
+  Result := PyFoldHoistSince(tail, PyMakeVariantFieldCall0(baseNode, ci, fname, sigPi));
 end;
 
 { `w.meth(args)` where `w` is a VARIANT — a for-in loop variable, a list/dict
@@ -76184,7 +76199,7 @@ begin
         taking the construct arm here answered `inherited call outside method`.
         `inherited` is not in PyMapReservedMember's list, so nothing above
         rewrote it -- this arm was the whole defect for that one name. }
-      if (qUnit < 0) and CaseEqual(name, 'inherited') then
+      if (qUnit < 0) and CaseEqual(name, 'inherited') and not NilPyUserCode then
       begin
         CurASTNode := ParseInheritedCallAST;
         LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);

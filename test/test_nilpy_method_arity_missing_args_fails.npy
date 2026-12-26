@@ -8,7 +8,7 @@
 # NAME receiver is what reaches that route — a literal or constructor receiver
 # goes through PyParseClassMethodCall, which was already checked.
 #
-# Expected: a compile error naming the method. This file must NOT compile.
+# Expected: a warning naming the method, and CPython's TypeError when it runs.
 class C:
     def m(self, a):
         return 99

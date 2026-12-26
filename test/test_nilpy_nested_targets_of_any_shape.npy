@@ -1,0 +1,36 @@
+# a, (d[i], o.x, *r) = v; a def named Inherited
+def Inherited(x): return x + 1
+def Dict(x): return [x]
+print(Inherited(2), Dict(1))
+class O:
+    def __init__(self):
+        self.a = self.b = 0
+        self.l = [0, 0, 0]
+    def set(self, v):
+        n, (self.a, self.l[1]) = v
+        (self.b, _), self.l[0] = v[1], n
+        return n
+d = {}
+q = 0
+a, (d["i"], q) = 1, (2, 3)
+print(a, d, q)
+(x, y), [z, *w] = (1, 2), [3, 4, 5]
+print(x, y, z, w)
+o = O()
+print(o.set((7, (8, 9))), o.a, o.b, o.l)
+l = [0, 0]
+for i, (o.a, l[1]) in enumerate([(1, 2), (3, 4)]): print(i, o.a, l)
+(o.b, (l[0], t)) = 5, (6, 7)
+print(o.b, l, t)
+def f(rows):
+    out = {}
+    for r in rows:
+        k, (out[k0], (o.a, *rest)) = r[0], (r[1], r[2]) if (k0 := r[0]) else None
+        print(k, o.a, rest)
+    return out
+print(f([("a", 1, "xyz"), ("b", 2, [1, 2])]))
+try: a, (d["j"], q) = 1, (2, 3, 4)
+except ValueError as e: print(e)
+if a: a, (d["k"], q) = 3, (8, 9)
+print(a, d, q)
+

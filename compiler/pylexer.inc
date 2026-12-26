@@ -1861,6 +1861,17 @@ begin
           begin
             Inc(j);
             if Tokens[j].Kind = tkMinus then Inc(j);
+            if (Tokens[j].Kind = tkIdent) and (Pos(PY_LOCAL_CLS, PyLexTokText(j)) > 0) and (Tokens[j + 1].Kind = tkNewline) then
+            begin                     { `In = Q.In`: a class of its own, moved }
+              Inc(k);
+              Continue;
+            end;
+            { `field(default_factory=list)`: names of the def are looked for below }
+            if (PyNcIs(j, 'field') or PyNcIs(j, '_pxxdf')) and (Tokens[j + 1].Kind = tkLParen) then
+            begin
+              Inc(k);
+              Continue;
+            end;
             if PyNcIs(j, 'auto') and (Tokens[j + 1].Kind = tkLParen) and (Tokens[j + 2].Kind = tkRParen) then Inc(j, 2)
             else if Tokens[j].Kind = tkLParen then
               while Tokens[j + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(j);

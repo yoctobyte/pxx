@@ -1,0 +1,9 @@
+C.__init__() missing 1 required positional argument: 'a'
+C_1.__init__() takes 2 positional arguments but 3 were given
+C_2.m() missing 1 required positional argument: 'x'
+C_3.m() takes from 2 to 3 positional arguments but 4 were given
+C_4.m() got an unexpected keyword argument 'z'
+C_5() takes no arguments
+P_6.__init__() missing 1 required positional argument: 'x'
+P_7.__init__() takes from 2 to 3 positional arguments but 4 were given
+P_8.__init__() got an unexpected keyword argument 'z'

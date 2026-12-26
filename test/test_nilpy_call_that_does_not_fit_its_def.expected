@@ -1,0 +1,8 @@
+f() takes 1 positional argument but 2 were given
+f_1() missing 1 required keyword-only argument: 'k'
+f_2() got an unexpected keyword argument 'z'
+g_3() missing 1 required positional argument: 'b'
+g_4() takes 2 positional arguments but 3 were given
+g_5() got multiple values for argument 'a'
+outer_6.<locals>.g() missing 1 required positional argument: 'b'
+outer_6.<locals>.g() missing 2 required positional arguments: 'a' and 'b'

@@ -1651,6 +1651,7 @@ function PyClassRefStr(const v: Variant): AnsiString;
   in the interface — ir.inc calls it by name. }
 function pyraise_check(const v: Variant): Variant;
 function pycall_misfit(const msg: AnsiString): Variant;
+function pycall_misfit_l(const msg: AnsiString; l: TPyList): Variant;
 function pyvar_eqv(a, b: Pointer; neq: Int64): Int64;
 { ...and the IDENTITY twin, same 0/1/2 protocol. `is` lowers to the same tkEq
   node `==` does and is told apart only by PY_BINOP_IDENTITY, so it cannot share
@@ -3567,6 +3568,7 @@ function pymath_prod(const src: Variant): Variant;
 function pymath_fsum(const src: Variant): Double;
 function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
+function pymath_hypot(x, y: Double): Double;
 function pymath_perm(const n: Variant; const k: Variant = 2147483647): Variant;
 function pynext_first(l: TPyList): Variant;
 function pynext_first_or(l: TPyList; const dflt: Variant): Variant;
@@ -3668,6 +3670,8 @@ function pyobj_dyn_names(const v: Variant): TPyList;
 function pydc_asdict(const v: Variant): Variant;
 function pydc_astuple(const v: Variant): Variant;
 function pydc_fields(const v: Variant): TPyList;
+function pydc_fieldmap(const v: Variant): TPyDict;
+function pytype_hints(const o, ann: Variant): TPyDict;
 function pydc_is_dataclass(const v: Variant): Boolean;
 function pydeque_new: TPyDeque; overload;
 function pydeque_new(const iterable: Variant): TPyDeque; overload;
@@ -9444,6 +9448,39 @@ begin
   PXXObjRelease(Pointer(d));
 end;
 
+function pytype_hints(const o, ann: Variant): TPyDict;
+{ typing.get_type_hints: the annotations with the text in quotes worked out, a
+  class's behind those of its bases }
+var l: TPyList; i: Integer; c, mro: Variant;
+
+  procedure Take(const a: Variant);
+  var d: TPyDict; ks: TPyList; k: Integer; v: Variant;
+  begin
+    if pyvartag(a) <> 7 then Exit;
+    d := TPyDict(pyvarobj(a));
+    ks := d.keylist;
+    for k := 0 to ks.count - 1 do
+    begin
+      v := d.fetch(ks.at(k));
+      if pyvartag(v) in [5, 6] then v := PyAnnValue(pystr_of(v))
+      else if pyvartag(v) = 0 then v := pybtype_make(PYBT_NONETYPE);
+      Result.store(ks.at(k), v);
+    end;
+    PXXObjRelease(Pointer(ks));
+  end;
+
+begin
+  Result := TPyDict.Create;
+  if pyvartag(o) <> 11 then begin Take(ann); Exit; end;
+  mro := pycls_bases(o, '__mro__');
+  l := TPyList(pyvarobj(mro));
+  for i := l.count - 1 downto 0 do
+  begin
+    c := l.at(i);
+    if pyvartag(c) = 11 then Take(PyClsAnnotations(c));
+  end;
+end;
+
 function PyFnSigAttr(const v: Variant; const name: AnsiString; var found: Boolean): Variant;
 var ps, row, t: TPyList; d: TPyDict; i: Integer; kd: AnsiString; c: TPyCode; stars: TPyList;
 begin
@@ -13311,6 +13348,11 @@ begin
     pydynattr_set(Pointer(o), '__context__', cur);
 end;
 
+function pycall_misfit_l(const msg: AnsiString; l: TPyList): Variant;
+begin
+  raise TypeError.Create(msg);
+end;
+
 function pycall_misfit(const msg: AnsiString): Variant;
 begin
   raise TypeError.Create(msg);
@@ -15901,8 +15943,89 @@ end;
   above PyCxSqrt. }
 function PyCxSqrt(x: Double): Double; forward;
 
+{ The length of the vector x[0..n-1], all of it 0 or more and m the largest:
+  CPython's vector_norm, the squares of the parts scaled to below 1, summed with
+  what each step loses, and one correction of the root. }
+type PPyDbls = ^TPyDbls;
+     TPyDbls = array[0..1023] of Double;
+function PyVecNorm(xp: PDouble; n: Integer; m: Double): Double;
+var i: Integer; x: PPyDbls; d, sum, c, c2, t, v, lo, h, pre, scale: Double; bits: Int64;
+begin
+  x := PPyDbls(xp);
+  pre := 1.0;
+  if m > 1e300 then pre := 7.888609052210118e-31          { 2^-100 }
+  else if m < 1e-280 then pre := 1.6069380442589903e60;   { 2^200 }
+  bits := (Int64(1023) - (((PInt64(@m)^ shr 52) and $7FF) - 1022)) shl 52;
+  if pre <> 1.0 then
+  begin
+    v := m * pre;
+    bits := (Int64(1023) - (((PInt64(@v)^ shr 52) and $7FF) - 1022)) shl 52;
+  end;
+  scale := PDouble(@bits)^;
+  sum := 1.0;
+  c := 0.0;
+  c2 := 0.0;
+  for i := 0 to n - 1 do
+  begin
+    d := x^[i] * pre * scale;
+    v := PyTwoProd(d, d, @lo);
+    t := sum + v;
+    c := c + lo;
+    c2 := c2 + ((sum - t) + v);
+    sum := t;
+  end;
+  h := PyCxSqrt(sum - 1.0 + (c + c2));
+  v := PyTwoProd(-h, h, @lo);
+  t := sum + v;
+  c := c + lo;
+  c2 := c2 + ((sum - t) + v);
+  d := t - 1.0 + (c + c2);
+  h := h + d / (2.0 * h);
+  Result := h / scale / pre;
+end;
+
+function pymath_hypot(x, y: Double): Double;
+var a: array[0..1] of Double; m, p, ph, h1, h2, xx, yy, s, e, r, rr: Double;
+begin
+  xx := Abs(x);
+  yy := Abs(y);
+  if xx < yy then begin m := xx; xx := yy; yy := m; end;
+  if (xx < 1e140) and (yy > 1e-140) then
+  begin
+    { nothing to scale: x*x and y*y in two parts each (Dekker), and the root
+      corrected by what it is off }
+    p := xx * 134217729.0;
+    h1 := p - (p - xx);
+    h2 := xx - h1;
+    ph := xx * xx;
+    e := ((h1 * h1 - ph) + 2.0 * h1 * h2) + h2 * h2;
+    p := yy * 134217729.0;
+    h1 := p - (p - yy);
+    h2 := yy - h1;
+    r := yy * yy;
+    e := e + (((h1 * h1 - r) + 2.0 * h1 * h2) + h2 * h2);
+    s := ph + r;
+    e := e + ((ph - s) + r);
+    r := PyCxSqrt(s + e);
+    p := r * 134217729.0;
+    h1 := p - (p - r);
+    h2 := r - h1;
+    rr := r * r;
+    Result := r + (((s - rr) + e) - (((h1 * h1 - rr) + 2.0 * h1 * h2) + h2 * h2)) / (2.0 * r);
+    Exit;
+  end;
+  a[0] := Abs(x);
+  a[1] := Abs(y);
+  m := a[0];
+  if a[1] > m then m := a[1];
+  if (a[0] - a[0] = 0.0) and (a[1] - a[1] = 0.0) and (m > 0.0) then Result := PyVecNorm(@a[0], 2, m)
+  else if (m > 0.0) and (m - m <> 0.0) and (m = m) then Result := m          { an inf wins over a nan }
+  else if (a[1] = a[1]) and (a[1] > 0.0) and (a[1] - a[1] <> 0.0) then Result := a[1]
+  else Result := x * x + y * y;
+end;
+
 function pymath_dist(const p, q: Variant): Double;
-var i: Integer; lp, lq: TPyList; d, m, sum, c, t, v: Double;
+var i: Integer; lp, lq: TPyList; d, m: Double; xs: array of Double;
 begin
   lp := pylist_v(p);
   lq := pylist_v(q);
@@ -15912,25 +16035,16 @@ begin
     raise TypeError.Create('dist(): expected two sequences of numbers');
   if lp.count <> lq.count then
     raise ValueError.Create('both points must have the same number of dimensions');
+  SetLength(xs, lp.count + 1);
   m := 0.0;
   for i := 0 to lp.count - 1 do
   begin
     d := Abs(pyvar_to_float(lp.at(i)) - pyvar_to_float(lq.at(i)));
+    xs[i] := d;
     if d > m then m := d;
   end;
   if (m = 0.0) or (m <> m) or (m - m <> 0.0) then begin Result := m; Exit; end;
-  sum := 0.0;
-  c := 0.0;
-  for i := 0 to lp.count - 1 do
-  begin
-    d := (pyvar_to_float(lp.at(i)) - pyvar_to_float(lq.at(i))) / m;
-    v := d * d;
-    t := sum + v;
-    if Abs(sum) >= Abs(v) then c := c + ((sum - t) + v)
-    else c := c + ((v - t) + sum);
-    sum := t;
-  end;
-  Result := m * PyCxSqrt(sum + c);
+  Result := PyVecNorm(PDouble(@xs[0]), lp.count, m);
   finally
     if lp <> nil then PXXObjRelease(Pointer(lp));
     if lq <> nil then PXXObjRelease(Pointer(lq));
@@ -17484,6 +17598,20 @@ begin
     Result := Copy(names, 1, i - 1);
     names := Copy(names, i + 1, Length(names) - i);
   end;
+end;
+
+function pydc_fieldmap(const v: Variant): TPyDict;
+{ x.__dataclass_fields__ }
+var l: TPyList; i: Integer; it: Variant;
+begin
+  l := pydc_fields(v);
+  Result := TPyDict.Create;
+  for i := 0 to l.count - 1 do
+  begin
+    it := l.at(i);
+    Result.store(TPyDcField(pyvarobj(it)).name, it);
+  end;
+  PXXObjRelease(Pointer(l));
 end;
 
 function pydc_fields(const v: Variant): TPyList;
@@ -28437,6 +28565,16 @@ var e, i: Integer; m, r: Double;
 begin
   if x < 0.0 then PyRaiseMathDomain;
   if x = 0.0 then begin Result := 0.0; Exit; end;
+{$ifdef CPUX86_64}
+  { one instruction, as in math.pas }
+  asm
+    movsd  xmm0, x
+    sqrtsd xmm0, xmm0
+    movsd  r, xmm0
+  end;
+  Result := r;
+  Exit;
+{$endif}
   { x = m * 4^e with m in [1,4), so sqrt(x) = sqrt(m) * 2^e and the scaling
     back is exact — powers of two never round. }
   e := 0; m := x;

@@ -1,0 +1,95 @@
+# a local class whose base reads names of the def too
+def mk(n, log):
+    class Q:
+        def __init__(self, a): self.a = a
+        def m(self): return n + self.a
+    class R(Q):
+        def __init__(self, a, b):
+            super().__init__(a)
+            self.b = b
+            log.append(b)
+        def m(self): return super().m() + 1
+    class S(R):
+        def z(self): return (n, log, self.a)
+    return [Q(1), R(2, 3), S(4, 5)], R, S
+l = []
+xs, R, S = mk(3, l)
+print([x.m() for x in xs], l, xs[2].z())
+ys, _, _ = mk(5, l)
+print([x.m() for x in ys], l, [x.m() for x in xs])
+print(R(1, 1).m(), S(1, 2).z())
+
+def f_1(kind):
+    if kind == "a":
+        class H:
+            def go(self): return "a"
+    elif kind == "b":
+        class H:
+            def go(self): return "b" + kind
+    else:
+        H = None
+    return H() if H else None
+for k in "abc":
+    r = f_1(k)
+    print(r.go() if r else r)
+
+def f_2():
+    try:
+        class E(Exception): pass
+        raise E(1)
+    except E as e: print("one", e)
+    class E(Exception): pass
+    try: raise E(2)
+    except E as e: print("two", e, type(e).__name__)
+f_2()
+
+def f_3():
+    from dataclasses import dataclass, field
+    from typing import List
+    @dataclass
+    class P:
+        x: int = 1
+        l: List[int] = field(default_factory=list)
+    p = P(4); p.l.append(2)
+    return p
+print(f_3(), f_3() is f_3())
+
+def f_4():
+    class Node:
+        class Leaf:
+            def __init__(self, v): self.v = v
+        KIND = "n"
+        def __init__(self): self.kids = [Node.Leaf(1), self.Leaf(2)]
+    n = Node()
+    print([k.v for k in n.kids], Node.KIND, type(n.kids[0]).__name__, isinstance(n.kids[0], Node.Leaf))
+f_4()
+
+from abc import ABC, abstractmethod
+def make_5(scale):
+    class Shape(ABC):
+        @abstractmethod
+        def area(self): ...
+        def scaled(self): return self.area() * scale
+    class Sq(Shape):
+        def __init__(self, s): self.s = s
+        def area(self): return self.s ** 2
+    class Ci(Shape):
+        def __init__(self, r): self.r = r
+        def area(self): return 3 * self.r ** 2
+    return [Sq(2), Ci(1)]
+print([s.scaled() for s in make_5(2)], [s.scaled() for s in make_5(10)])
+
+def test_6():
+    events = []
+    class Base:
+        def fire(self, x): events.append(("base", x))
+    class Sub(Base):
+        def fire(self, x):
+            super().fire(x)
+            events.append(("sub", x))
+    Sub().fire(1)
+    Base().fire(2)
+    return events
+print(test_6())
+
+

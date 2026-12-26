@@ -1,0 +1,8 @@
+mk.<locals>.Q mk.<locals>.Q.m m
+mk.<locals>.Q Q mk.<locals>.Q.m
+{'a': <class 'int'>, 'b': <class 'str'>, 'return': <class 'NoneType'>}
+{'x': <class 'float'>, 'n': <class '__main__.A'>, 'y': <class 'str'>} True
+['x', 'y'] ['x', 'y']
+True 4
+True False True
+D(x=5, y=6)

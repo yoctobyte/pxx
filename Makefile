@@ -6370,6 +6370,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_hypot_dist_and_chainmap_alias.npy $(TESTTMP)/test_nilpy_b84_68_1_26
+	$(TESTTMP)/test_nilpy_b84_68_1_26 | diff -u test/test_nilpy_hypot_dist_and_chainmap_alias.expected -
+	./$(COMPILER) test/test_nilpy_called_attribute_receiver_runs_once.npy $(TESTTMP)/test_nilpy_b84_67_1_26
+	$(TESTTMP)/test_nilpy_b84_67_1_26 | diff -u test/test_nilpy_called_attribute_receiver_runs_once.expected -
+	./$(COMPILER) test/test_nilpy_classes_in_a_def_below_a_capturing_one.npy $(TESTTMP)/test_nilpy_b84_66_1_26
+	$(TESTTMP)/test_nilpy_b84_66_1_26 | diff -u test/test_nilpy_classes_in_a_def_below_a_capturing_one.expected -
+	./$(COMPILER) test/test_nilpy_classes_in_a_def_of_more_shapes.npy $(TESTTMP)/test_nilpy_b84_65_1_26
+	$(TESTTMP)/test_nilpy_b84_65_1_26 | diff -u test/test_nilpy_classes_in_a_def_of_more_shapes.expected -
+	./$(COMPILER) test/test_nilpy_type_hints_and_dataclass_fields.npy $(TESTTMP)/test_nilpy_b84_64_1_26
+	$(TESTTMP)/test_nilpy_b84_64_1_26 | diff -u test/test_nilpy_type_hints_and_dataclass_fields.expected -
+	./$(COMPILER) test/test_nilpy_nested_targets_of_any_shape.npy $(TESTTMP)/test_nilpy_b84_63_1_26
+	$(TESTTMP)/test_nilpy_b84_63_1_26 | diff -u test/test_nilpy_nested_targets_of_any_shape.expected -
+	./$(COMPILER) test/test_nilpy_call_that_does_not_fit_keyword_only.npy $(TESTTMP)/test_nilpy_b84_62_1_26
+	$(TESTTMP)/test_nilpy_b84_62_1_26 | diff -u test/test_nilpy_call_that_does_not_fit_keyword_only.expected -
+	./$(COMPILER) test/test_nilpy_construction_that_does_not_fit.npy $(TESTTMP)/test_nilpy_b84_61_1_26
+	$(TESTTMP)/test_nilpy_b84_61_1_26 | diff -u test/test_nilpy_construction_that_does_not_fit.expected -
+	./$(COMPILER) test/test_nilpy_call_that_does_not_fit_its_def.npy $(TESTTMP)/test_nilpy_b84_60_1_26
+	$(TESTTMP)/test_nilpy_b84_60_1_26 | diff -u test/test_nilpy_call_that_does_not_fit_its_def.expected -
 	./$(COMPILER) test/test_nilpy_division_by_zero_messages.npy $(TESTTMP)/test_nilpy_b84_59_1_26
 	$(TESTTMP)/test_nilpy_b84_59_1_26 | diff -u test/test_nilpy_division_by_zero_messages.expected -
 	./$(COMPILER) test/test_nilpy_model_with_descriptor_fields.npy $(TESTTMP)/test_nilpy_b84_58_1_26
@@ -10733,8 +10751,9 @@ test-nilpy: $(COMPILER)
 	# callee read an uninitialised frame. Negative case first, then every shape the
 	# guard could have broken.
 	@./$(COMPILER) test/test_nilpy_method_arity_missing_args_fails.npy $(TESTTMP)/test_nilpy_arity_fail26 2>&1 \
-	  | grep -q 'm() requires 1 argument' \
-	  || { echo 'test_nilpy_method_arity_missing_args_fails: FAIL - expected a compile error naming the method'; exit 1; }
+	  | grep -q 'warning: Nil Python: C.m() missing 1 required positional argument' \
+	  || { echo 'test_nilpy_method_arity_missing_args_fails: FAIL - expected a warning naming the method'; exit 1; }
+	$(TESTTMP)/test_nilpy_arity_fail26 2>&1 | grep -q "TypeError: C.m() missing 1 required positional argument: 'a'"
 	./$(COMPILER) test/test_nilpy_method_arity_ok.npy $(TESTTMP)/test_nilpy_arity_ok26
 	$(TESTTMP)/test_nilpy_arity_ok26 | diff -u test/test_nilpy_method_arity_ok.expected -
 	# Mutating a dict while iterating it is NOT DETECTED — a DELIBERATE divergence

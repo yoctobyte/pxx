@@ -1,0 +1,8 @@
+# math.hypot of three, exact hypot and dist, C.ChainMap
+import itertools as it, collections as C
+import math
+from math import hypot
+cm = C.ChainMap({"a": 1}, {"a": 2, "b": 3})
+print(cm["a"], cm["b"], dict(cm), cm.maps, C.Counter("aab"))
+print(math.hypot(3, 4, 12), hypot(3, 4), hypot(1, 2, 2), hypot(*[3, 4]), math.hypot(2, 3, 6, ))
+

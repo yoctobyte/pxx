@@ -86,3 +86,10 @@ def fields(o: Any) -> Any:
                 break
         out.append(g)
     return tuple(out)
+
+
+def fieldmap(o: Any) -> Any:
+    out: Any = {}
+    for f in fields(o):
+        out[f.name] = f
+    return out

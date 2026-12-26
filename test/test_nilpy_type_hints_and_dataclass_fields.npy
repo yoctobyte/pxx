@@ -1,0 +1,35 @@
+# typing.get_type_hints, __dataclass_fields__, qualnames of a class in a def
+from __future__ import annotations
+import typing
+import dataclasses
+from dataclasses import dataclass
+from typing import get_type_hints
+def mk():
+    class Q:
+        def m(self): return 1
+        class In:
+            def z(self): pass
+    print(Q.__qualname__, Q.m.__qualname__, Q.m.__name__)
+    return Q()
+q = mk()
+print(type(q).__qualname__, type(q).__name__, q.m.__qualname__)
+def f(a: int, b: "str" = "x") -> None: pass
+print(typing.get_type_hints(f))
+class A:
+    x: int
+    n: A
+class P(A):
+    y: str = "a"
+    x: float
+print(get_type_hints(P), get_type_hints(P)["n"] is A)
+@dataclass
+class D:
+    x: int
+    y: int = 4
+print(list(D.__dataclass_fields__), [f.name for f in D.__dataclass_fields__.values()])
+print("x" in D.__dataclass_fields__, D(1).__dataclass_fields__["y"].default)
+print(hasattr(D(1), "__dataclass_fields__"), hasattr(q, "__dataclass_fields__"), hasattr(D, "__dataclass_fields__"))
+def conv(cls, d):
+    return cls(**{k: get_type_hints(cls)[k](v) for k, v in d.items() if k in cls.__dataclass_fields__})
+print(conv(D, {"x": "5", "y": "6", "z": 1}))
+

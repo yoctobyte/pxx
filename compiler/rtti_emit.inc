@@ -600,6 +600,27 @@ begin
           Result := #1 + Copy(Procs[pi].Params[k].Name, 8, Length(Procs[pi].Params[k].Name));
 end;
 
+{ A NilPy class hoisted out of a def carries its __qualname__ spelled with
+  identifier characters (PyNestedClassHoist) }
+function PyUnhoist(const s: AnsiString): AnsiString;
+var k: Integer;
+begin
+  Result := s;
+  if Pos('__pxxloc_', Result) = 0 then Exit;
+  k := Pos('__pxxdot_', Result);
+  while k > 0 do
+  begin
+    Result := Copy(Result, 1, k - 1) + '.' + Copy(Result, k + 9, Length(Result));
+    k := Pos('__pxxdot_', Result);
+  end;
+  k := Pos('__pxxloc_', Result);
+  while k > 0 do
+  begin
+    Result := Copy(Result, 1, k - 1) + '.<locals>.' + Copy(Result, k + 9, Length(Result));
+    k := Pos('__pxxloc_', Result);
+  end;
+end;
+
 { What stands before the name in `__qualname__`: `K.`, `outer.<locals>.` }
 function PyProcQualPrefix(pi: Integer; isMeth: Boolean): AnsiString;
 var k, up: Integer; m: Boolean; nm: AnsiString;
@@ -610,7 +631,7 @@ begin
     nm := Procs[pi].Name;
     k := Length(nm);
     while (k > 0) and (nm[k] <> '.') do Dec(k);
-    Result := Copy(nm, 1, k);
+    Result := PyUnhoist(Copy(nm, 1, k));
     Exit;
   end;
   up := ProcLexParent[pi];
@@ -1304,23 +1325,7 @@ begin
     ClassRttiName := SpecCanonName(k, 0);
     if ClassRttiName <> '' then Exit;
   end;
-  { a NilPy class hoisted out of a def carries its __qualname__ spelled with
-    identifier characters (PyNestedClassHoist) }
-  if Pos('__pxxloc_', nm) > 0 then
-  begin
-    k := Pos('__pxxdot_', nm);
-    while k > 0 do
-    begin
-      nm := Copy(nm, 1, k - 1) + '.' + Copy(nm, k + 9, Length(nm));
-      k := Pos('__pxxdot_', nm);
-    end;
-    k := Pos('__pxxloc_', nm);
-    while k > 0 do
-    begin
-      nm := Copy(nm, 1, k - 1) + '.<locals>.' + Copy(nm, k + 9, Length(nm));
-      k := Pos('__pxxloc_', nm);
-    end;
-  end;
+  nm := PyUnhoist(nm);
   { ...and one of several classes of a name its statement number (PyClassRebind) }
   k := Pos('__pxxc', nm);
   if (k > 0) and (k + 6 <= Length(nm)) and (nm[k + 6] >= '0') and (nm[k + 6] <= '9') then
