@@ -307,3 +307,40 @@ claude/valargsz (4185bfff61), not by also skipping names that find a
 cdkTValueParm in CxsCheckUnfolded's bare-name skip. A model of the
 default N over a PointerUnion of an incomplete class (sizeof of it) does
 not reproduce it: g++ and pxx agree.
+
+Evaluator.cpp's mallocForGrow error (master and e758e73fe0), a 30-line repro on llvm's own headers (PointerUnion.h, SmallVector.h, Casting.h; the flags of any llvm unit):
+
+    #include "llvm/ADT/PointerUnion.h"
+    #include "llvm/ADT/SmallVector.h"
+    #include "llvm/Support/Casting.h"
+    using namespace llvm;
+    struct Ty { int k; };
+    struct C { Ty *T; Ty *getType() const { return T; } };
+    class Ev {
+      struct Agg;
+      class Val {
+        PointerUnion<C *, Agg *> V;
+      public:
+        Val(C *c) { V = c; }
+        Val(const Val &) = delete;
+        Val(Val &&O) { V = O.V; O.V = nullptr; }
+        bool makeMutable();
+      };
+      struct Agg {
+        Ty *T;
+        SmallVector<Val> Elements;
+        Agg(Ty *t) : T(t) {}
+      };
+    public:
+      bool run(C *c);
+    };
+    bool Ev::Val::makeMutable() {
+      Agg *A = new Agg(nullptr);
+      A->Elements.reserve(4);
+      A->Elements.push_back(Val(nullptr));
+      V = A;
+      return true;
+    }
+    bool Ev::run(C *c) { Val v(c); return v.makeMutable(); }
+
+pxx: SmallVector.h:444 no viable function for a call to mallocForGrow; the candidate is SmallVectorBase<unsigned int>::mallocForGrow, the object SmallVectorTemplateBase<Val, false>. Needs the PointerUnion over Agg (a PointerUnion<C *, Ty *> compiles) and a Val that is not trivially copyable (the trivially copyable base has no mallocForGrow call). A self-contained model with ConstantLog2, a PointerUnion stand-in and a base chosen by sizeof (T) < 4 does not reproduce it. Guess, unproven: the instance's base SmallVectorBase<SmallVectorSizeType<Val>> was chosen while sizeof (Val) was not known (uint64_t), the qualified name later picks uint32_t.
