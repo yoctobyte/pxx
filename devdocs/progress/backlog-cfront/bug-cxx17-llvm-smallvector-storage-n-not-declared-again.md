@@ -203,3 +203,19 @@ Two directions, neither tried:
    constructors and their noexcept), so the alias folds in time.
 Either is a core change: needs the row, the llvm canaries
 (ConstantFolding, CodeGen/Analysis, Loads, SROA) and the harnesses.
+
+## Direction 1 tried (claude-cxx, 2026-12-26)
+
+In CxtInstantiateClass0, after the arguments are completed: refuse
+(Result -1) while a type argument is an alias specialization that
+CxtDeAlias cannot fold. For att2/m1.cpp, VB's argument is
+`std::conditional_t<...>` with CxtIsAliasSpec TRUE but also CxtDependent
+TRUE (the sizeof (std::pair<...>) operand counts as dependent there), so
+a "not dependent" condition never fired; without it, VC's base stays a
+template-id and layout says "a base is not a class". Resolving a still-
+special base at layout (CxtResolveHook in cxx_abi_bridge.inc's base loop)
+did not help: the type still does not resolve then, so the dependence
+looks sticky in the type itself (the sizeof node marked dependent once),
+not only early. Next: find why CxtDependent is TRUE for
+conditional_t<sizeof (pair<VAC, VS>) < 4, ...> when every name in it is
+concrete; that is probably the real root.
