@@ -1,0 +1,166 @@
+c_int TypeError '_ctypes.CArgObject' object cannot be interpreted as an integer
+c_int ok
+c_int TypeError 'float' object cannot be interpreted as an integer
+c_int TypeError 'str' object cannot be interpreted as an integer
+c_int TypeError 'bytes' object cannot be interpreted as an integer
+c_int TypeError 'bytes' object cannot be interpreted as an integer
+c_int TypeError 'NoneType' object cannot be interpreted as an integer
+c_int TypeError 'list' object cannot be interpreted as an integer
+c_int ok
+c_int TypeError 'c_long' object cannot be interpreted as an integer
+c_int TypeError 'c_int_Array_2' object cannot be interpreted as an integer
+c_int TypeError 'P' object cannot be interpreted as an integer
+c_int TypeError 'Q' object cannot be interpreted as an integer
+c_int TypeError 'LP_c_int' object cannot be interpreted as an integer
+c_ubyte TypeError '_ctypes.CArgObject' object cannot be interpreted as an integer
+c_ubyte ok
+c_ubyte TypeError 'float' object cannot be interpreted as an integer
+c_ubyte TypeError 'str' object cannot be interpreted as an integer
+c_ubyte TypeError 'bytes' object cannot be interpreted as an integer
+c_ubyte TypeError 'bytes' object cannot be interpreted as an integer
+c_ubyte TypeError 'NoneType' object cannot be interpreted as an integer
+c_ubyte TypeError 'list' object cannot be interpreted as an integer
+c_ubyte TypeError 'c_int' object cannot be interpreted as an integer
+c_ubyte TypeError 'c_long' object cannot be interpreted as an integer
+c_ubyte TypeError 'c_int_Array_2' object cannot be interpreted as an integer
+c_ubyte TypeError 'P' object cannot be interpreted as an integer
+c_ubyte TypeError 'Q' object cannot be interpreted as an integer
+c_ubyte TypeError 'LP_c_int' object cannot be interpreted as an integer
+c_double TypeError must be real number, not _ctypes.CArgObject
+c_double ok
+c_double ok
+c_double TypeError must be real number, not str
+c_double TypeError must be real number, not bytes
+c_double TypeError must be real number, not bytes
+c_double TypeError must be real number, not NoneType
+c_double TypeError must be real number, not list
+c_double TypeError must be real number, not c_int
+c_double TypeError must be real number, not c_long
+c_double TypeError must be real number, not c_int_Array_2
+c_double TypeError must be real number, not P
+c_double TypeError must be real number, not Q
+c_double TypeError must be real number, not LP_c_int
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not _ctypes.CArgObject
+c_char ok
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not float
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not str
+c_char ok
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not bytes of length 2
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not NoneType
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not list
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not ctypes.c_int
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not ctypes.c_long
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not c_int_Array_2
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not P
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not Q
+c_char TypeError one character bytes, bytearray, or an integer in range(256) expected, not ctypes.LP_c_int
+c_wchar TypeError a unicode character expected, not instance of _ctypes.CArgObject
+c_wchar TypeError a unicode character expected, not instance of int
+c_wchar TypeError a unicode character expected, not instance of float
+c_wchar ok
+c_wchar TypeError a unicode character expected, not instance of bytes
+c_wchar TypeError a unicode character expected, not instance of bytes
+c_wchar TypeError a unicode character expected, not instance of NoneType
+c_wchar TypeError a unicode character expected, not instance of list
+c_wchar TypeError a unicode character expected, not instance of ctypes.c_int
+c_wchar TypeError a unicode character expected, not instance of ctypes.c_long
+c_wchar TypeError a unicode character expected, not instance of c_int_Array_2
+c_wchar TypeError a unicode character expected, not instance of P
+c_wchar TypeError a unicode character expected, not instance of Q
+c_wchar TypeError a unicode character expected, not instance of ctypes.LP_c_int
+c_char_p TypeError '_ctypes.CArgObject' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'int' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'float' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'str' object cannot be interpreted as ctypes.c_char_p
+c_char_p ok
+c_char_p ok
+c_char_p ok
+c_char_p TypeError 'list' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'c_int' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'c_long' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'c_int_Array_2' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'P' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'Q' object cannot be interpreted as ctypes.c_char_p
+c_char_p TypeError 'LP_c_int' object cannot be interpreted as ctypes.c_char_p
+c_wchar_p TypeError '_ctypes.CArgObject' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'int' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'float' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p ok
+c_wchar_p TypeError 'bytes' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'bytes' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p ok
+c_wchar_p TypeError 'list' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'c_int' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'c_long' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'c_int_Array_2' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'P' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'Q' object cannot be interpreted as ctypes.c_wchar_p
+c_wchar_p TypeError 'LP_c_int' object cannot be interpreted as ctypes.c_wchar_p
+c_void_p ok
+c_void_p ok
+c_void_p TypeError 'float' object cannot be interpreted as ctypes.c_void_p
+c_void_p ok
+c_void_p ok
+c_void_p ok
+c_void_p ok
+c_void_p TypeError 'list' object cannot be interpreted as ctypes.c_void_p
+c_void_p TypeError 'c_int' object cannot be interpreted as ctypes.c_void_p
+c_void_p TypeError 'c_long' object cannot be interpreted as ctypes.c_void_p
+c_void_p ok
+c_void_p TypeError 'P' object cannot be interpreted as ctypes.c_void_p
+c_void_p TypeError 'Q' object cannot be interpreted as ctypes.c_void_p
+c_void_p ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+c_bool ok
+LP_c_int ok
+LP_c_int TypeError expected LP_c_int instance instead of int
+LP_c_int TypeError expected LP_c_int instance instead of float
+LP_c_int TypeError expected LP_c_int instance instead of str
+LP_c_int TypeError expected LP_c_int instance instead of bytes
+LP_c_int TypeError expected LP_c_int instance instead of bytes
+LP_c_int ok
+LP_c_int TypeError expected LP_c_int instance instead of list
+LP_c_int ok
+LP_c_int TypeError expected LP_c_int instance instead of c_long
+LP_c_int ok
+LP_c_int TypeError expected LP_c_int instance instead of P
+LP_c_int TypeError expected LP_c_int instance instead of Q
+LP_c_int ok
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of int
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of float
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of str
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of bytes
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of bytes
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of NoneType
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of list
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of c_int
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of c_long
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of c_int_Array_2
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of P
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of Q
+c_int_Array_3 TypeError expected c_int_Array_3 instance instead of LP_c_int
+P TypeError expected P instance instead of int
+P TypeError expected P instance instead of float
+P TypeError expected P instance instead of str
+P TypeError expected P instance instead of bytes
+P TypeError expected P instance instead of bytes
+P TypeError expected P instance instead of NoneType
+P TypeError expected P instance instead of list
+P TypeError expected P instance instead of c_int
+P TypeError expected P instance instead of c_long
+P TypeError expected P instance instead of c_int_Array_2
+P ok
+P TypeError expected P instance instead of Q
+P TypeError expected P instance instead of LP_c_int

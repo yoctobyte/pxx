@@ -1,0 +1,8 @@
+from urllib.error import ContentTooShortError, URLError, HTTPError
+import urllib.error
+e = ContentTooShortError('short read', b'')
+print(e.reason, e.content, e, repr(str(e)), e.args)
+try: raise ContentTooShortError("m", b"abc")
+except URLError as x: print(x.reason, x.content, type(x).__name__)
+u = URLError("why"); print(u.reason, u, u.args, u.filename)
+h = HTTPError("http://x", 404, "NF", {}, None); print(h.code, h.reason, h, h.url, h.filename)

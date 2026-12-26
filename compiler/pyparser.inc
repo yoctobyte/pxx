@@ -1034,7 +1034,7 @@ begin
   if tail < 0 then PyHoistHead := -1 else ASTRight[tail] := -1;
 end;
 
-type TPyFoldStmts = array[0..63] of Integer;
+type TPyFoldStmts = array of Integer;
 procedure PyOrdPlaceAll(var items: TPyFoldStmts; n, node: Integer); forward;
 
 { Fold the hoisted setup added SINCE `savedTail` into `node`, as a right-nested
@@ -1070,19 +1070,17 @@ begin
   if newHead < 0 then Exit;
   n := 0;
   scan := newHead;
-  while (scan >= 0) and (n <= High(hStmts)) do
+  while scan >= 0 do
   begin
     if ASTLeft[scan] >= 0 then
     begin
+      if n > High(hStmts) then SetLength(hStmts, n * 2 + 16);
       hStmts[n] := ASTLeft[scan];
       Inc(n);
     end;
     scan := ASTRight[scan];
   end;
-  { more than the fold can hold: the remainder goes back on the pending chain
-    rather than being dropped }
-  if scan >= 0 then PyHoistPrepend(scan);
-  PyOrdPlaceAll(hStmts, n, node);
+  if n <= PY_ORD_MAX then PyOrdPlaceAll(hStmts, n, node);
   for k := n - 1 downto 0 do
   if hStmts[k] >= 0 then
   begin
@@ -12164,7 +12162,8 @@ begin
   begin
     if not PyStarTakes(i, srcUnit, hasAll) then Continue;
     nm := PyTopName[i];
-    if not PythonSideDeclaresRoutine(nm, srcUnit) then Continue;
+    { ...and `cast`, which the parser itself answers for typing }
+    if (nm <> 'cast') and not PythonSideDeclaresRoutine(nm, srcUnit) then Continue;
     if PyUnitImportedName(nm, CurrentUnitIdx, srcUnit) then Continue;
     if PyImpNameCount > High(PyImpName) then Exit;
     j := PyImpNameCount;
@@ -36273,7 +36272,7 @@ end;
 
 function PyParseWhile: Integer;
 var node, condHoist, condNode, scan, n, k, cm: Integer;
-    hStmts: array[0..63] of Integer;
+    hStmts: TPyFoldStmts;
 begin
   Next;
   PyParseBoolExpr;
@@ -36305,18 +36304,16 @@ begin
     is what CPython does anyway, in exchange for the condition being true. }
   n := 0;
   scan := condHoist;
-  while (scan >= 0) and (n <= High(hStmts)) do
+  while scan >= 0 do
   begin
     if ASTLeft[scan] >= 0 then
     begin
+      if n > High(hStmts) then SetLength(hStmts, n * 2 + 16);
       hStmts[n] := ASTLeft[scan];
       Inc(n);
     end;
     scan := ASTRight[scan];
   end;
-  { More hoisted setup than the fold can hold — leave the REMAINDER to the
-    enclosing flush, as the whole chain used to be. Never silently dropped. }
-  if scan >= 0 then PyHoistPrepend(scan);
   for k := n - 1 downto 0 do
   begin
     cm := AllocNode(AN_COMMA);

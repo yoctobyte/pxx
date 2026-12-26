@@ -1,0 +1,12 @@
+f = lambda *a: len(a)
+print(f(*range(11)))
+g = [f]
+print(g[0](*range(11)))
+def o(k):
+    def h(*a): return sum(a) + k
+    return h
+print(o(2)(*range(12)))
+def o3(k):
+    def h(a,b,c,d,e,f,g,h,i,j): return a + j + k
+    return h
+q = o3(1); print(q(1,2,3,4,5,6,7,8,9,10)); print(q(*range(10)))

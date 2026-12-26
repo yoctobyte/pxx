@@ -1,0 +1,4 @@
+short read b'' <urlopen error short read> '<urlopen error short read>' ('short read',)
+m b'abc' ContentTooShortError
+why <urlopen error why> ('why',) None
+404 NF HTTP Error 404: NF http://x http://x

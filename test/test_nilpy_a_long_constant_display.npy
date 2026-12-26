@@ -1,0 +1,20 @@
+def f(n):
+    out = 0
+    for v, s in ((0, "0"), (1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5"), (6, "6"), (7, "7"), (8, "8"), (9, "9"), (10, "10"), (11, "11"), (12, "12")):
+        out += v
+    return out
+print(f(1), f(2))
+def roman(n):
+    out = ""
+    for v, s in ((1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v: out += s; n -= v
+    return out
+print([roman(x) for x in (4, 1994, 2026)])
+def m(s):
+    return s in {"a%d" % 1: 1} or s in ("aa", "ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj", "ak", "al", "am", "an", "ao", "ap", "aq", "ar", "as", "at")
+print(m("at"), m("zz"), m("a1"))
+def w(s):
+    n = 0
+    while s[n:].strip().lower().replace("a", "b").replace("c", "d").startswith(("b", "d", "e", "f", "g", "h")) and [(1, 2), (3, 4), (5, 6), (7, 8), (9, 10), (11, 12), (13, 14), (15, 16), (17, 18), (19, 20), (21, 22), (23, 24)][n][1]: n += 1
+    return n
+print(w("Acaczz"))

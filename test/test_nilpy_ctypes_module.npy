@@ -1,0 +1,44 @@
+import ctypes
+from ctypes import *
+from ctypes.util import find_library
+print(find_library("m"), find_library("c"), find_library("nosuchthing"))
+print([sizeof(t) for t in (c_bool, c_char, c_wchar, c_short, c_int, c_long, c_float, c_double, c_char_p, c_void_p, c_int64)])
+i = c_int(42); print(i, i.value, c_int(2**31).value, c_uint(-1).value, c_ulong(-1).value, c_ubyte(300), c_float(1.1), c_char(b"x"), c_bool(5))
+libc = CDLL("libc.so.6")
+print(libc.abs(-5), libc.strlen(b"hello"), libc["atoi"](b"77"))
+libm = CDLL(find_library("m"))
+libm.pow.restype = c_double; libm.pow.argtypes = [c_double, c_double]
+print(libm.pow(2, 0.5), libm.pow(2.0, 10))
+b = create_string_buffer(100)
+print(libc.snprintf(b, 100, b"%d %s %.2f", 5, b"ab", c_double(2.5)), b.value, len(b), b.raw[:12])
+class P(Structure): _fields_ = [("x", c_int), ("y", c_double), ("n", c_char * 5)]
+p = P(1, 2.5, b"abc"); print(p.x, p.y, p.n, sizeof(P), alignment(p)); p.x += 4; print(p.x)
+class R(Structure): _fields_ = [("p", P), ("a", c_short * 3), ("q", POINTER(P))]
+r = R(); r.p.x = 9; r.a[1] = 7; r.q = pointer(p); print(r.p.x, list(r.a), r.q.contents.y, r.q[0].x, sizeof(r))
+class DT(Structure): _fields_ = [("quot", c_int), ("rem", c_int)]
+libc.div.restype = DT; d = libc.div(17, 5); print(d.quot, d.rem)
+class LD(Structure): _fields_ = [("quot", c_long), ("rem", c_long)]
+libc.ldiv.restype = LD; libc.ldiv.argtypes = [c_long, c_long]; d = libc.ldiv(170, 50); print(d.quot, d.rem)
+CMP = CFUNCTYPE(c_int, POINTER(c_int), POINTER(c_int))
+a = (c_int * 5)(5, 1, 4, 2, 3)
+libc.qsort(a, len(a), sizeof(c_int), CMP(lambda x, y: x[0] - y[0])); print(list(a), a[1:3])
+class U(Union): _fields_ = [("i", c_uint32), ("f", c_float)]
+u = U(); u.f = 1.0; print(hex(u.i))
+class B(Structure): _fields_ = [("a", c_int, 3), ("b", c_uint, 5), ("c", c_uint, 24), ("d", c_uint, 1)]
+z = B(-1, 17, 99, 1); print(z.a, z.b, z.c, z.d, sizeof(B), bytes(z))
+class N(Structure): pass
+N._fields_ = [("next", POINTER(N)), ("v", c_int)]
+n2 = N(None, 2); n1 = N(pointer(n2), 1); print(n1.next.contents.v, bool(n2.next), bool(n1.next))
+class BE(BigEndianStructure): _fields_ = [("a", c_uint16), ("b", c_uint32)]; _pack_ = 1
+print(bytes(BE(1, 2)), BE.from_buffer_copy(b"\1\2\3\4\5\6").b, sizeof(BE))
+libc2 = CDLL("libc.so.6", use_errno=True); print(libc2.close(-1), get_errno(), set_errno(0), get_errno())
+libc.strchr.restype = c_char_p; print(libc.strchr(b"abcdef", ord("d")), libc.strchr(b"abc", 0x7a))
+for f in (lambda: libc.nosuch, lambda: libc.abs(1.5), lambda: CDLL("libnosuch.so"), lambda: c_int("a"), lambda: libm.pow("a", 1), lambda: libm.pow(1), lambda: P(1, 2, b"3", 4), lambda: a[9], lambda: POINTER(c_int)().contents, lambda: c_char_p("x")):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+q = cast(b, POINTER(c_ubyte)); print(q[0], q[:3], string_at(b), string_at(b, 3))
+memmove(b, b"XY", 2); memset(byref(b, 2), 65, 2); print(b.value)
+m = pointer(i); m[0] = 6; print(i.value, m.contents); libc.sscanf(b"12 34", b"%d", byref(i)); print(i.value)
+w = create_unicode_buffer("héé", 6); print(w.value, len(w), libc.wcslen(w), sizeof(w))
+ba = bytearray(8); v = c_uint32.from_buffer(ba, 4); v.value = 0x01020304; print(ba)
+print(ctypes.addressof(i) == ctypes.addressof(m.contents), CFUNCTYPE(c_double, c_double, c_int)(lambda x, k: x * k)(1.5, 3))

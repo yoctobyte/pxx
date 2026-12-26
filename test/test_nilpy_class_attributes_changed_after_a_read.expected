@@ -1,0 +1,7 @@
+[1, 1, 1] [None, None, 2] [None, None, None]
+[5, 5, 5]
+[5, 7, 7]
+['new', 'new', 'new']
+[5, 7, 9] [5, 7, 9]
+['new', None, None] True False
+1225

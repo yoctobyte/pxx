@@ -1,0 +1,12 @@
+from ctypes import *
+class P(Structure): _fields_=[("x",c_int)]
+class Q(Structure): _fields_=[("x",c_int)]
+a=(c_int*2)()
+def tn(r):
+    return "ref" if type(r).__name__ in ("CArgObject", "_Ref", "_CParam") else type(r).__name__
+def row(t, more=()):
+    for v in (*more, 1,1.5,"a",b"a",b"ab",None,[],c_int(1),c_long(3),a,P(),Q(),pointer(c_int(2))):
+        try: r=t.from_param(v); print(t.__name__,"ok")
+        except Exception as e: print(t.__name__,type(e).__name__,e)
+for t in (c_int,c_uint8,c_double,c_char,c_wchar,c_char_p,c_wchar_p,c_void_p,c_bool): row(t, (byref(c_int(1)),))
+row(POINTER(c_int), (byref(c_int(1)),)); row(c_int*3); row(P); 

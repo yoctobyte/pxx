@@ -1,0 +1,21 @@
+1 2.5 b'abc'
+5
+0x3f800000 [0, 0, 128, 63]
+-1 17 99 1 8 b'\x8fc\x00\x00\x01\x00\x00\x00'
+2 False True
+b'\x00\x01\x00\x00\x00\x02' 50595078 6
+[5, 8, 9, 0, 0] 20
+5 8 9
+b'XYAA 2.50' b'XYAA 2.50\x00\x00\x00' b'XYA'
+hé 16
+bytearray(b'\x00\x00\x00\x00\x04\x03\x02\x01')
+-2147483648 4294967295 44 -9223372036854775808 18446744073709551615 1.100000023841858
+b'text' b'text'
+None False
+8 c_int(8)
+TypeError 'str' object cannot be interpreted as an integer
+TypeError too many initializers
+IndexError invalid index
+ValueError NULL pointer access
+AttributeError 'P' object has no attribute 'nope'
+IndexError invalid index

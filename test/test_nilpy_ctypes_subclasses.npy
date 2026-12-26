@@ -1,0 +1,19 @@
+import ctypes
+from ctypes import util
+l = ctypes.CDLL("libz.so.1")
+l.zlibVersion.restype = ctypes.c_char_p
+print(l.zlibVersion()[:2])
+class T(ctypes.Structure):
+    _fields_ = [("a", ctypes.c_int)]
+    def twice(self): return self.a * 2
+    @property
+    def neg(self): return -self.a
+    def __repr__(self): return f"T({self.a})"
+t = T(4); print(t.twice(), t.neg, t, [t]); t.other = 5; print(t.other)
+class V(T):
+    def __init__(self, a): super().__init__(a * 10); self.note = "n"
+v = V(3); print(v.a, v.note, isinstance(v, T), ctypes.sizeof(v), v.twice())
+def f(p): p.contents.a += 1
+f(ctypes.pointer(v)); print(v.a)
+b = (T * 3)(); b[1].a = 6; print([x.a for x in b], b[1])
+print(ctypes.c_int.__name__, ctypes.sizeof(ctypes.c_void_p), ctypes.util.find_library("z"))

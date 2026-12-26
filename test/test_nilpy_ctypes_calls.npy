@@ -1,0 +1,62 @@
+from ctypes import *
+import ctypes, struct, sys
+from ctypes import util
+m = CDLL("libm.so.6"); c = CDLL(None)
+class Cx(Structure): _fields_ = [("re", c_double), ("im", c_double)]
+m.cexp.argtypes = [Cx]; m.cexp.restype = Cx
+r = m.cexp(Cx(0.0, 3.141592653589793)); print(round(r.re, 9), round(r.im, 9))
+m.cabs.argtypes = [Cx]; m.cabs.restype = c_double; print(m.cabs(Cx(3, 4)))
+class Fx(Structure): _fields_ = [("re", c_float), ("im", c_float)]
+m.cabsf.argtypes = [Fx]; m.cabsf.restype = c_float; print(m.cabsf(Fx(3, 4)))
+class Mix(Structure): _fields_ = [("a", c_int), ("b", c_float), ("d", c_double)]
+class Big(Structure): _fields_ = [("a", c_long * 4), ("d", c_double)]
+F = CFUNCTYPE(c_double, Mix, c_int, Big, c_double, c_long, c_long, c_long, c_long, Mix, c_short, c_byte)
+@F
+def f(x, i, b, d, p, q, r, s, y, h, z):
+    print(x.a, x.b, x.d, i, list(b.a), b.d, d, p, q, r, s, y.a, y.d, h, z)
+    return x.a + y.a + d
+v = f(Mix(1, 2.5, 3.5), -4, Big((c_long * 4)(1, 2, 3, 4), 9.25), 6.5, 7, 8, -9, 10, Mix(11, 12, 13.5), -14, 15)
+print(v)
+try: CFUNCTYPE(Big, Big)(lambda b: b)
+except TypeError as e: print(e)
+H = CFUNCTYPE(c_double, *[c_double] * 11)
+print(H(lambda *a: sum(x * (i + 1) for i, x in enumerate(a)))(*range(11)))
+K = CFUNCTYPE(None, c_char_p, c_void_p, POINTER(c_int), c_bool, c_uint8, c_float)
+k = K(lambda s, p, i, b, u, fl: print(s, p, i[0], b, u, fl)); k(b"text", 77, byref(c_int(3)), True, 300 & 255, 1.5)
+print(CFUNCTYPE(c_char_p)(lambda: b"ret")(), CFUNCTYPE(c_int)(lambda: -3)(), CFUNCTYPE(c_uint)(lambda: -3)(), CFUNCTYPE(c_bool)(lambda: 5)())
+env = c.getenv; env.restype = c_char_p; print(env(b"NOSUCHVAR"), c.getenv is c.getenv, c["getenv"] is c["getenv"])
+print(env.__name__, env.argtypes, env.restype.__name__, c.abs.restype.__name__)
+def chk(res, fn, args): return (res, fn.__name__, args)
+c.labs.errcheck = chk; print(c.labs(-3))
+class O:
+    _as_parameter_ = 42
+print(c.abs(O()))
+class My(c_int): pass
+print(type(My(3)).__name__, My(3).value); c.abs.restype = My; print(type(c.abs(-8)).__name__, c.abs(-8).value); c.abs.restype = lambda n: n * 100; print(c.abs(-8))
+class A1(Structure): _fields_ = [("u", c_int), ("v", c_int)]
+class A2(Structure): _anonymous_ = ["w"]; _fields_ = [("k", c_int), ("w", A1)]
+a = A2(1, (2, 3)); print(a.k, a.u, a.v, a.w.v); a.v = 9; print(a.w.v)
+class D(A1): _fields_ = [("z", c_double)]
+d = D(1, 2, 3.5); print(d.u, d.v, d.z, sizeof(D), [f[0] for f in D._fields_])
+print(D(v=5).v, D(1, z=2).z)
+class Pk(Structure): _pack_ = 1; _layout_ = "ms"; _fields_ = [("a", c_char), ("b", c_int), ("c", c_short)]
+print(sizeof(Pk), bytes(Pk(b"x", 1, 2)))
+class Wd(Structure):
+    _fields_ = [("s", c_char_p), ("w", c_wchar_p), ("p", c_void_p), ("t", c_char * 4), ("f", CFUNCTYPE(c_int, c_int))]
+x = Wd(b"str", "wide", None, b"abcd"); print(x.s, x.w, x.p, x.t, bool(x.f)); x.f = CFUNCTYPE(c_int, c_int)(lambda n: n + 1); print(x.f(4)); x.p = 12; print(x.p)
+T2 = (c_int * 3) * 2; t = T2((1, 2, 3), (4, 5, 6)); print([list(row) for row in t], t[1][2], len(t), sizeof(t))
+s = (c_char * 5)(); s.value = b"hi"; print(s.value, s.raw, s[0], list(s)); s[1:3] = b"ZZ"; print(s.raw)
+i = (c_int * 4)(1, 2); i[-1] = 8; print(list(i), 8 in i, i[::-1], sum(i)); i[1:3] = [5, 6]; print(i[:])
+p = cast(i, POINTER(c_int)); p[2] = 77; print(i[2], p[1:4], bool(p), bool(POINTER(c_int)()))
+q = cast(p, c_void_p); print(q.value == addressof(i), cast(q, POINTER(c_short))[4])
+print(sizeof(c_int * 0), c_int * 3 is c_int * 3, POINTER(c_int) is POINTER(c_int), (c_int * 3).__name__, POINTER(c_int).__name__, POINTER(None).__name__)
+print(c_int.from_buffer_copy(b"\1\0\0\0\2").value, (c_uint8 * 3).from_buffer_copy(b"abc")[:], c_long.in_dll(c, "timezone").value is not None)
+b = create_string_buffer(3); print(b.raw, len(b), repr(create_string_buffer(b"q", 4).raw))
+for fn in (lambda: create_string_buffer(b"abc", 2), lambda: create_string_buffer("abc"), lambda: (c_int * -1), lambda: (c_int * 2)(1, 2, 3), lambda: setattr(d, "u", "s"), lambda: d.nope, lambda: c_int.from_buffer(bytearray(3)), lambda: c_int.from_buffer_copy(b"a"), lambda: byref(3), lambda: sizeof(int), lambda: m.cabs(3), lambda: c.getenv("a", [])):
+    try: print(fn())
+    except Exception as e: print(type(e).__name__, e)
+print(string_at(b"abc", 2), wstring_at("abc"), c_int(5) == c_int(5), bool(c_int(0)), bool(c_double(2)))
+z = c_ulonglong(2**64 - 1); print(z.value, c_longlong(2**63).value, c_void_p(-1).value, c_size_t(-1).value)
+def swap(a, b): a.contents.value, b.contents.value = b.contents.value, a.contents.value
+e, h = c_int(1), c_int(2); swap(pointer(e), pointer(h)); print(e.value, h.value)
+c.time.restype = c_time_t; print(c.time(None) > 1700000000)

@@ -4547,8 +4547,9 @@ end;
 
 procedure PyBoundFnCallvnMaskBody(objptr: Pointer; var av: TPyBfnArgv;
                                 nargs, suppliedMask: Int64; var res: Variant;
-                                kwd: TPyDict);
-{ Call code(own..., bound...). The own arguments come first because that is the
+                                kwd: TPyDict; more: TPyList);
+{ more: all the arguments of a call of more than eight, for a `*args`.
+  Call code(own..., bound...). The own arguments come first because that is the
   order the compiled body declares them in — its capture parameters were LIFTED
   onto the end of its own signature by the frontend.
 
@@ -4613,7 +4614,8 @@ begin
     if si < nargs then
     begin
       for i := si to nargs - 1 do
-        if i <= 7 then star.append(av[i]);
+        if i <= 7 then star.append(av[i])
+        else if more <> nil then star.append(more.at(i));
     end;
     pylist_mark_tuple(star);
     if si <= 31 then p[si] := Int64(NativeInt(star));
@@ -4710,7 +4712,7 @@ begin
   for i := 3 to 7 do av[i] := pynone;
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, nil);
+    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, nil, nil);
   finally
     PXXObjRelease(objptr);
   end;
@@ -4725,7 +4727,7 @@ procedure pyboundfn_call_argv(objptr: Pointer; var av: TPyBfnArgv;
 begin
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, kwd);
+    PyBoundFnCallvnMaskBody(objptr, av, nargs, suppliedMask, res, kwd, nil);
   finally
     PXXObjRelease(objptr);
   end;
@@ -4747,14 +4749,14 @@ begin
     end;
     Exit;
   end;
-  if n > 8 then
+  if (n > 8) and ((PBoundFnObj(objptr)^.StarIdx < 0) or (PBoundFnObj(objptr)^.StarIdx > 8)) then
     raise TypeError.Create('a compiled closure takes at most 8 arguments, got '
       + pystr_of(Int64(n)));
   for i := 0 to 7 do
     if i < n then av[i] := args.at(i) else av[i] := pynone;
   PXXObjRetain(objptr);
   try
-    PyBoundFnCallvnMaskBody(objptr, av, n, -1, res, nil);
+    PyBoundFnCallvnMaskBody(objptr, av, n, -1, res, nil, args);
   finally
     PXXObjRelease(objptr);
   end;

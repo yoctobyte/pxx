@@ -1,0 +1,9 @@
+8 4 <ctypes.CField 'x' type=c_int, ofs=0, size=4> <ctypes.CField 'c' type=c_int, ofs=16, bit_size=5, bit_offset=3> 327683
+x 0 4
+y 8 8
+b 16 196608
+c 16 327683
+type object 'P' has no attribute 'nope'
+type object 'P' has no attribute 'zz'
+type object 'c_int' has no attribute 'x'
+True False 5

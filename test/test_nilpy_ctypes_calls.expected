@@ -1,0 +1,50 @@
+-1.0 0.0
+5.0
+5.0
+1 2.5 3.5 -4 [1, 2, 3, 4] 9.25 6.5 7 8 -9 10 11 13.5 -14 15
+18.5
+invalid result type for callback function
+440.0
+b'text' 77 3 True 44 1.5
+b'ret' -3 4294967293 True
+None True False
+getenv None c_char_p c_int
+(3, 'labs', (-3,))
+42
+My 3
+My 8
+800
+1 2 3 3
+9
+1 2 3.5 16 ['z']
+5 2.0
+7 b'x\x01\x00\x00\x00\x02\x00'
+b'str' wide None b'abcd' False
+5
+12
+[[1, 2, 3], [4, 5, 6]] 6 2 24
+b'hi' b'hi\x00\x00\x00' b'h' [b'h', b'i', b'\x00', b'\x00', b'\x00']
+b'hZZ\x00\x00'
+[1, 2, 0, 8] True [8, 0, 2, 1] 11
+[1, 5, 6, 8]
+77 [5, 77, 8] True False
+True 77
+0 True True c_int_Array_3 LP_c_int c_void_p
+1 [97, 98, 99] True
+b'\x00\x00\x00' 3 b'q\x00\x00\x00'
+ValueError byte string too long
+TypeError abc
+ValueError Array length must be >= 0, not -1
+IndexError invalid index
+TypeError 'str' object cannot be interpreted as an integer
+AttributeError 'D' object has no attribute 'nope'
+ValueError Buffer size too small (3 instead of at least 4 bytes)
+ValueError Buffer size too small (1 instead of at least 4 bytes)
+TypeError byref() argument 1 must be _ctypes._CData, not int
+TypeError this type has no size
+ArgumentError argument 1: TypeError: expected Cx instance instead of int
+ArgumentError argument 2: TypeError: Don't know how to convert parameter 2
+b'ab' abc False False True
+18446744073709551615 -9223372036854775808 18446744073709551615 18446744073709551615
+2 1
+True

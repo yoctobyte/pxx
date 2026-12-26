@@ -1066,7 +1066,7 @@ def urlretrieve(url: str, filename: Any = None, reporthook: Any = None, data: An
     finally:
         fp.close()
     if size >= 0 and read < size:
-        raise ContentTooShortError("retrieval incomplete: got only %i out of %i bytes" % (read, size), "")
+        raise ContentTooShortError("retrieval incomplete: got only %i out of %i bytes" % (read, size), result)
     return result
 
 

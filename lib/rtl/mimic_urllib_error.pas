@@ -129,8 +129,8 @@ type
     fewer bytes than the Content-Length promised. }
   ContentTooShortError = class(URLError)
   public
-    content: AnsiString;
-    constructor Create(const message: AnsiString; const content: AnsiString = '');
+    content: Variant;      { what did arrive: urlretrieve's (filename, headers) }
+    constructor Create(const message: AnsiString; const content: Variant);
     { NO __str__ override: CPython inherits URLError's, so
       `str(ContentTooShortError('short read'))` is `<urlopen error short read>`.
       Checked against CPython rather than guessed — the first draft here gave it
@@ -252,9 +252,11 @@ begin
 end;
 
 constructor ContentTooShortError.Create(const message: AnsiString;
-                                        const content: AnsiString);
+                                        const content: Variant);
 begin
   inherited Create(message);
+  Self.reason := message;    { `inherited` takes the ancestor that has a string }
+  Self.filename := pynone;
   Self.content := content;
 end;
 

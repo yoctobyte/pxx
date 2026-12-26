@@ -7645,6 +7645,26 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n86_0 | diff -u test/test_nilpy_unhashable_in_a_key.expected -
 	./$(COMPILER) test/test_nilpy_typed_parameters_through_eval.npy $(TESTTMP)/test_nilpy_n87_0
 	$(TESTTMP)/test_nilpy_n87_0 | diff -u test/test_nilpy_typed_parameters_through_eval.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_changed_after_a_read.npy $(TESTTMP)/test_nilpy_n88_0
+	$(TESTTMP)/test_nilpy_n88_0 | diff -u test/test_nilpy_class_attributes_changed_after_a_read.expected -
+	./$(COMPILER) test/test_nilpy_a_long_constant_display.npy $(TESTTMP)/test_nilpy_n88_1
+	$(TESTTMP)/test_nilpy_n88_1 | diff -u test/test_nilpy_a_long_constant_display.expected -
+	./$(COMPILER) test/test_nilpy_more_than_eight_arguments_collected.npy $(TESTTMP)/test_nilpy_n88_2
+	$(TESTTMP)/test_nilpy_n88_2 | diff -u test/test_nilpy_more_than_eight_arguments_collected.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_data.npy $(TESTTMP)/test_nilpy_n88_3
+	$(TESTTMP)/test_nilpy_n88_3 | diff -u test/test_nilpy_ctypes_data.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_module.npy $(TESTTMP)/test_nilpy_n88_4
+	$(TESTTMP)/test_nilpy_n88_4 | diff -u test/test_nilpy_ctypes_module.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_calls.npy $(TESTTMP)/test_nilpy_n88_5
+	$(TESTTMP)/test_nilpy_n88_5 | diff -u test/test_nilpy_ctypes_calls.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_subclasses.npy $(TESTTMP)/test_nilpy_n88_6
+	$(TESTTMP)/test_nilpy_n88_6 | diff -u test/test_nilpy_ctypes_subclasses.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_from_param.npy $(TESTTMP)/test_nilpy_n88_7
+	$(TESTTMP)/test_nilpy_n88_7 | diff -u test/test_nilpy_ctypes_from_param.expected -
+	./$(COMPILER) test/test_nilpy_ctypes_class_fields.npy $(TESTTMP)/test_nilpy_n88_8
+	$(TESTTMP)/test_nilpy_n88_8 | diff -u test/test_nilpy_ctypes_class_fields.expected -
+	./$(COMPILER) test/test_nilpy_urllib_error_fields.npy $(TESTTMP)/test_nilpy_n88_9
+	$(TESTTMP)/test_nilpy_n88_9 | diff -u test/test_nilpy_urllib_error_fields.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386

@@ -1,0 +1,24 @@
+# ctypes without a call: types, memory, structures, arrays, pointers
+from ctypes import *
+class P(Structure): _fields_ = [("x", c_int), ("y", c_double), ("n", c_char * 5)]
+p = P(1, 2.5, b"abc"); print(p.x, p.y, p.n); p.x += 4; print(p.x)
+class U(Union): _fields_ = [("i", c_uint32), ("f", c_float), ("b", c_uint8 * 4)]
+u = U(); u.f = 1.0; print(hex(u.i), list(u.b))
+class B(Structure): _fields_ = [("a", c_int, 3), ("b", c_uint, 5), ("c", c_uint, 24), ("d", c_uint, 1)]
+z = B(-1, 17, 99, 1); print(z.a, z.b, z.c, z.d, sizeof(B), bytes(z))
+class N(Structure): pass
+N._fields_ = [("next", POINTER(N)), ("v", c_int)]
+n2 = N(None, 2); n1 = N(pointer(n2), 1); print(n1.next.contents.v, bool(n2.next), bool(n1.next))
+class BE(BigEndianStructure): _layout_ = "ms"; _pack_ = 1; _fields_ = [("a", c_uint16), ("b", c_uint32)]
+print(bytes(BE(1, 2)), BE.from_buffer_copy(b"\1\2\3\4\5\6").b, sizeof(BE))
+a = (c_int * 5)(5, 1, 4); a[1:3] = [8, 9]; print(list(a), sizeof(a))
+q = cast(a, POINTER(c_ubyte)); print(q[0], q[4], cast(a, POINTER(c_int))[2])
+b = create_string_buffer(b"5 ab 2.50", 12); memmove(b, b"XY", 2); memset(byref(b, 2), 65, 2); print(b.value, b.raw, string_at(b, 3))
+w = create_unicode_buffer("h\u00e9", 4); print(w.value, sizeof(w))
+ba = bytearray(8); v = c_uint32.from_buffer(ba, 4); v.value = 0x01020304; print(ba)
+print(c_int(2**31).value, c_uint(-1).value, c_ubyte(300).value, c_longlong(2**63).value, c_ulonglong(-1).value, c_float(1.1).value)
+c = c_char_p(b"text"); print(c.value, string_at(c)); c.value = None; print(c.value, bool(c))
+i = c_int(3); r = pointer(i); r.contents.value = 7; r[0] += 1; print(i.value, i)
+for fn in (lambda: c_int("a"), lambda: P(1, 2, b"3", 4), lambda: a[9], lambda: POINTER(c_int)().contents, lambda: p.nope, lambda: (c_int * 2)(1, 2, 3)):
+    try: print(fn())
+    except Exception as e: print(type(e).__name__, e)

@@ -4260,6 +4260,12 @@ function PyEnumNamesOf(const v: Variant): Variant;   { its __members__, or None 
 var PyDelOn: Boolean;   { a class of the program has a __del__ }
 procedure pydel_on;
 
+type TPyClassTimes = function(const c: Variant; const n: Variant): Variant;
+{ `C * n` for a class C: ctypes' array types. Nil in every other program. }
+var PyClassTimes: TPyClassTimes = nil;
+{ ...and `P.x` for a field of a ctypes structure; None when it has none. }
+    PyClassField: TPyClassTimes = nil;
+
 implementation
 
 var PyValObjs: Boolean = False;    { the program has a class over str, int or float }
@@ -8628,6 +8634,9 @@ var
   PyClsAttrAddrStore: TPyDict;   { key -> the hidden global's address, as Int64 }
   PyClsAttrKindStore: TPyDict;   { key -> Ord(TTypeKind) of that global }
 
+var PyClsLkUsed: Boolean = False;
+procedure PyClsLkAgain(const name: AnsiString); forward;
+
 procedure pyclsattr_bind(cls: Pointer; const name: AnsiString;
                          addr: Pointer; kind: Int64);
 begin
@@ -8638,10 +8647,71 @@ begin
   end;
   PyClsAttrAddrStore.store(PyDynAttrKey(cls, name), Int64(NativeInt(addr)));
   PyClsAttrKindStore.store(PyDynAttrKey(cls, name), kind);
+  if PyClsLkUsed then PyClsLkAgain(name);
+end;
+
+{ The store's answer for (cls, name), in the lookup cache under kind 4: a
+  record of the address and the kind, or nil for a class without the name.
+  Reading `C.x` through a class value built the store's text key, one for each
+  class up the line, on every read. A bind after the first read corrects the
+  records of that name. }
+type
+  PPyClsSlot = ^TPyClsSlot;
+  TPyClsSlot = record Addr: Pointer; Kind: Int64; end;
+
+function PyClsAttrSlotScan(cls: Pointer; const name: AnsiString;
+                           var kind: Int64): Pointer; forward;
+
+function PyClsSlotNew(cls: Pointer; const name: AnsiString): Pointer;
+var a: Pointer; k: Int64; r: PPyClsSlot;
+begin
+  Result := nil;
+  a := PyClsAttrSlotScan(cls, name, k);
+  if a = nil then Exit;
+  r := PPyClsSlot(GetMem(SizeOf(TPyClsSlot)));
+  r^.Addr := a;
+  r^.Kind := k;
+  Result := r;
+end;
+
+procedure PyClsLkAgain(const name: AnsiString);
+var i: Integer; r: PPyAttrLkRec;
+begin
+  for i := 0 to PY_ATTRLK_SLOTS - 1 do
+  begin
+    r := PyAttrLkSlot[i];
+    if (r <> nil) and (r^.Kind = 4) and PyNameEqAt(r^.NameP, name, False) then
+      r^.Hit := PyClsSlotNew(r^.Cls, name);
+  end;
 end;
 
 function PyClsAttrSlotOf(cls: Pointer; const name: AnsiString;
                          var kind: Int64): Pointer;
+var idx: NativeInt; r: PPyAttrLkRec; h: PPyClsSlot;
+begin
+  kind := 0;
+  Result := nil;
+  if (PyClsAttrAddrStore = nil) or (cls = nil) then Exit;
+  r := PyAttrLkFind(cls, name, 4, False, idx);
+  if r <> nil then h := PPyClsSlot(r^.Hit)
+  else if idx >= 0 then
+  begin
+    h := PPyClsSlot(PyClsSlotNew(cls, name));
+    PyClsLkUsed := True;
+    PyAttrLkPut(idx, cls, h, 4, name);
+  end
+  else
+  begin
+    Result := PyClsAttrSlotScan(cls, name, kind);
+    Exit;
+  end;
+  if h = nil then Exit;
+  kind := h^.Kind;
+  Result := h^.Addr;
+end;
+
+function PyClsAttrSlotScan(cls: Pointer; const name: AnsiString;
+                           var kind: Int64): Pointer;
 { The bound slot for `name` on `cls` or any ancestor — the same parent walk
   PyFindFieldCI does for fields, so an inherited class attribute is reachable
   through a reference to the SUBCLASS. }
@@ -9721,6 +9791,11 @@ end;
 
 { An attribute whose value is only written out or tested, never called or handed
   on: `"{0.name}".format(o)`. }
+function pyclsfield_ask(const v: Variant; const nm: Variant): Variant;
+begin
+  Result := PyClassField(v, nm);
+end;
+
 function pydynattr_look(const v: Variant; const name: AnsiString): Variant;
 var mi: PMethInfo; obj: Pointer; tg: Int64; cn: AnsiString; declFound: Boolean;
     gaRes: Variant; slotAddr: Pointer; slotKind: Int64; sf: Integer;
@@ -9784,6 +9859,12 @@ begin
       if pyvartag(Result) = 7 then Exit;
     end;
     if name = '__annotations__' then begin Result := PyClsAnnotations(v); Exit; end;
+    if PyClassField <> nil then
+    begin
+      gaRes := name;
+      Result := PyClassField(v, gaRes);
+      if pyvartag(Result) <> 0 then Exit;
+    end;
     raise AttributeError.Create('type object ''' + PyClsRefName(v)
       + ''' has no attribute ''' + name + '''');
   end;
@@ -10110,6 +10191,12 @@ begin
       Result := mf or (PyMethUserName(name) and (pyvarobj(v) <> nil) and
                        ((PyClsAttrSlotOf(pyvarobj(v), '_pxxdsc_' + name, k) <> nil) or
                         (PyFindMethByName(PClassRTTI(pyvarobj(v)), name) <> nil)));
+      if not Result and (PyClassField <> nil) then
+      begin
+        mv := name;
+        mv := pyclsfield_ask(v, mv);
+        Result := pyvartag(mv) <> 0;
+      end;
     end;
   end
   else if pyvartag(v) = 13 then
@@ -19115,7 +19202,15 @@ begin
     list/str arms below, matching Python's own precedence.
     bug-nilpy-module-global-rebound-scalar-then-class-loses-dispatch }
   if PyVarUserArith(a, b, '__mul__', '__rmul__', Result) then Exit;
-  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then PyNoneArith(@a, @b, 3);
+  if not (PyIsNumTag(@a) and PyIsNumTag(@b)) then
+  begin
+    if (PyClassTimes <> nil) and (PPyVarRec(@a)^.VType = 11) then
+    begin
+      Result := PyClassTimes(a, b);
+      Exit;
+    end;
+    PyNoneArith(@a, @b, 3);
+  end;
   pa := PPyVarRec(@a); pb := PPyVarRec(@b); r := PPyVarRec(@Result);
   r^.VType := 0; r^.Payload := 0;
   { A SEQUENCE repeats too — `[0] * n` is how Python allocates a fixed-size

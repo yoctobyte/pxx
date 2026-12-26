@@ -1,0 +1,15 @@
+# an attribute read through a class value, before and after it changes
+class A: x = 1
+class B(A): pass
+class C(B): y = 2
+def rd(c, n): return getattr(c, n, None)
+def rx(c): return c.x
+L = [A, B, C]
+print([rx(c) for c in L], [rd(c, "y") for c in L], [rd(c, "z") for c in L])
+A.x = 5; print([rx(c) for c in L])
+setattr(B, "x", 7); print([rx(c) for c in L])
+setattr(L[0], "z", "new"); print([rd(c, "z") for c in L])
+setattr(L[2], "x", 9); print([rx(c) for c in L], [rx(o) for o in (A(), B(), C())])
+setattr(L[1], "z", None); print([rd(c, "z") for c in L], hasattr(L[1], "z"), hasattr(L[1], "q"))
+for i in range(50): setattr(B, "n%d" % i, i)
+print(sum(getattr(L[2], "n%d" % i) for i in range(50)))

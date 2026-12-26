@@ -1,0 +1,10 @@
+from ctypes import *
+class P(Structure): _fields_ = [("x", c_int), ("y", c_double), ("b", c_int, 3), ("c", c_int, 5)]
+print(P.y.offset, P.x.size, P.x, P.c, P.c.size)
+def f(t):
+    for n, *_ in t._fields_: print(n, getattr(t, n).offset, getattr(t, n).size)
+f(P)
+for g in (lambda: P.nope, lambda: getattr(P, "zz"), lambda: c_int.x):
+    try: print(g())
+    except AttributeError as e: print(e)
+print(hasattr(P, "x"), hasattr(P, "q"), getattr(P, "q", 5))

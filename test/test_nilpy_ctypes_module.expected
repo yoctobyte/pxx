@@ -1,0 +1,35 @@
+libm.so.6 libc.so.6 None
+[1, 1, 4, 2, 4, 8, 4, 8, 8, 8, 8]
+c_int(42) 42 -2147483648 4294967295 18446744073709551615 c_ubyte(44) c_float(1.100000023841858) c_char(b'x') c_bool(True)
+5 5 77
+1.4142135623730951 1024.0
+9 b'5 ab 2.50' 100 b'5 ab 2.50\x00\x00\x00'
+1 2.5 b'abc' 24 8
+5
+9 [0, 7, 0] 2.5 5 40
+3 2
+3 20
+[1, 2, 3, 4, 5] [2, 3]
+0x3f800000
+-1 17 99 1 8 b'\x8fc\x00\x00\x01\x00\x00\x00'
+2 False True
+b'\x00\x01\x00\x00\x00\x02' 50595078 6
+-1 9 9 0
+b'def' None
+AttributeError /usr/lib/x86_64-linux-gnu/libc.so.6: undefined symbol: nosuch
+ArgumentError argument 1: TypeError: Don't know how to convert parameter 1
+OSError libnosuch.so: cannot open shared object file: No such file or directory
+TypeError 'str' object cannot be interpreted as an integer
+ArgumentError argument 1: TypeError: must be real number, not str
+TypeError this function takes at least 2 arguments (1 given)
+TypeError too many initializers
+IndexError invalid index
+ValueError NULL pointer access
+TypeError bytes or integer address expected instead of str instance
+53 [53, 32, 97] b'5 ab 2.50' b'5 a'
+b'XYAA 2.50'
+6 c_int(6)
+12
+héé 6 3 24
+bytearray(b'\x00\x00\x00\x00\x04\x03\x02\x01')
+True 4.5
