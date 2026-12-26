@@ -1,0 +1,18 @@
+b'+OK hi <1.2@h>' b'+OK USER me' b'+OK PASS x' (2, 44) (b'+OK', [b'1 20', b'2 24'], 12) b'+OK LIST 2'
+(b'+OK', [b'Subject: a', b'', b'body 1'], 22) (b'+OK', [b'Subject: b', b'', b'.dot', b'last'], 26) {'TOP': [], 'SASL': ['PLAIN', 'X']} b'+OK APOP u c348ebb16b71cc519fd7c6e61d63a669'
+error_proto b'-ERR no such message'
+b'+OK QUIT'
+'220-Welcome\n here\n220 ready' 230 in
+['one', 'two'] ['a.txt', 'b.bin'] 10240 True [('a.txt', {'type': 'file', 'size': '12'}), ('d e', {'type': 'dir'})]
+226 got 20000 20000
+226 got 9 9
+['one', 'two'] ['a.txt', 'b.bin'] 10240 True [('a.txt', {'type': 'file', 'size': '12'}), ('d e', {'type': 'dir'})]
+226 got 20000 20000
+226 got 9 9
+/a "q" b 250 RNTO b 250 DELE q 250 CWD z
+error_perm 550 no such file
+error_reply 350 to?
+ValueError an illegal newline character should not be contained
+221 bye None
+error_perm 530 Login incorrect
+timed out True

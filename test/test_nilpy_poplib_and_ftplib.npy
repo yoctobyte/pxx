@@ -1,0 +1,174 @@
+# poplib and ftplib against two small servers in a child process, and a TLS
+# handshake with a server that never answers, which the timeout must end.
+import ftplib
+import io
+import os
+import poplib
+import signal
+import socket
+import ssl
+import time
+
+
+def pop_server(s):
+    f = s.makefile("rwb", buffering=0)
+    mails = [b"Subject: a\r\n\r\nbody 1", b"Subject: b\r\n\r\n.dot\r\nlast"]
+    f.write(b"+OK hi <1.2@h>\r\n")
+    while True:
+        words = f.readline().decode().split()
+        if not words:
+            break
+        c = words[0]
+        n = int(words[1]) if len(words) > 1 and words[1].isdigit() else 0
+        if c == "CAPA":
+            r = b"+OK\r\nTOP\r\nSASL PLAIN X\r\n."
+        elif c == "STAT":
+            r = b"+OK 2 44"
+        elif c == "LIST" and n == 0:
+            r = b"+OK\r\n1 20\r\n2 24\r\n."
+        elif c == "RETR":
+            r = b"-ERR no such message"
+            if n in (1, 2):
+                r = b"+OK\r\n" + mails[n - 1].replace(b"\r\n.", b"\r\n..") + b"\r\n."
+        else:
+            r = b"+OK " + " ".join(words).encode()
+        f.write(r + b"\r\n")
+        if c == "QUIT":
+            break
+
+
+def ftp_server(s):
+    f = s.makefile("rwb", buffering=0)
+    files = {"a.txt": b"one\r\ntwo\r\n", "b.bin": bytes(range(256)) * 40}
+    listener = None
+    target = None
+    rest = 0
+
+    def say(text):
+        f.write((text + "\r\n").encode())
+
+    def data():
+        if listener is not None:
+            return listener.accept()[0]
+        return socket.create_connection(target)
+
+    say("220-Welcome\r\n here\r\n220 ready")
+    while True:
+        line = f.readline().decode().rstrip("\r\n")
+        if not line:
+            break
+        c, sep, a = line.partition(" ")
+        if c == "USER":
+            say("331 password?")
+        elif c == "PASS":
+            say("530 Login incorrect" if a == "no" else "230 in")
+        elif c == "PASV":
+            listener = socket.create_server(("127.0.0.1", 0))
+            p = listener.getsockname()[1]
+            say("227 Entering (127,0,0,1,%d,%d)" % (p // 256, p % 256))
+        elif c == "PORT":
+            v = a.split(",")
+            listener = None
+            target = (".".join(v[:4]), int(v[4]) * 256 + int(v[5]))
+            say("200 ok")
+        elif c == "REST":
+            rest = int(a)
+            say("350 ok")
+        elif c in ("RETR", "NLST", "MLSD"):
+            if c == "RETR" and a not in files:
+                say("550 no such file")
+                continue
+            if c == "RETR":
+                b = files[a][rest:]
+            elif c == "NLST":
+                b = b"a.txt\r\nb.bin\r\n"
+            else:
+                b = b"Type=file;Size=12; a.txt\r\ntype=dir; d e\r\n"
+            rest = 0
+            say("150 Opening (%d bytes)" % len(b))
+            d = data()
+            d.sendall(b)
+            d.close()
+            say("226 done")
+        elif c == "STOR":
+            say("150 ok")
+            d = data()
+            b = b""
+            while True:
+                part = d.recv(9999)
+                if not part:
+                    break
+                b += part
+            d.close()
+            files[a] = b
+            say("226 got %d" % len(b))
+        elif c == "SIZE":
+            say("213 %d" % len(files[a]) if a in files else "550 none")
+        elif c == "PWD":
+            say('257 "/a ""q"" b" is it')
+        elif c == "RNFR":
+            say("350 to?")
+        elif c == "QUIT":
+            say("221 bye")
+            break
+        else:
+            say("250 " + line)
+
+
+def attempt(f):
+    try:
+        print(f())
+    except (poplib.error_proto, ftplib.Error, OSError, ValueError) as e:
+        print(type(e).__name__, e)
+
+
+pops = socket.create_server(("127.0.0.1", 0))
+ftps = socket.create_server(("127.0.0.1", 0))
+mute = socket.create_server(("127.0.0.1", 0))
+child = os.fork()
+if child == 0:
+    signal.alarm(100)
+    conn = pops.accept()[0]
+    pop_server(conn)
+    conn.close()
+    for i in range(2):
+        conn = ftps.accept()[0]
+        ftp_server(conn)
+        conn.close()
+    os._exit(0)
+
+p = poplib.POP3("127.0.0.1", pops.getsockname()[1], timeout=20)
+print(p.getwelcome(), p.user("me"), p.pass_("x"), p.stat(), p.list(), p.list(2))
+print(p.retr(1), p.retr(2), p.capa(), p.apop("u", "secret"))
+attempt(lambda: p.retr(9))
+print(p.quit())
+
+f = ftplib.FTP(timeout=20)
+print(repr(f.connect("127.0.0.1", ftps.getsockname()[1])), f.login("me", "pw"))
+for passive in (True, False):
+    f.set_pasv(passive)
+    lines = []
+    f.retrlines("RETR a.txt", lines.append)
+    parts = []
+    f.retrbinary("RETR b.bin", parts.append)
+    whole = b"".join(parts)
+    parts.clear()
+    f.retrbinary("RETR b.bin", parts.append, rest=10000)
+    print(lines, f.nlst(), len(whole), whole[10000:] == b"".join(parts), list(f.mlsd()))
+    print(f.storbinary("STOR c", io.BytesIO(b"x" * 20000)), f.size("c"))
+    print(f.storlines("STOR d", io.BytesIO(b"a\nb\r\nc")), f.size("d"))
+print(f.pwd(), f.rename("a", "b"), f.delete("q"), f.cwd("z"))
+for bad in ("RETR none", "RNFR x", "NOOP\r\nX"):
+    attempt(lambda: f.retrlines(bad) if bad[0] == "R" and bad[1] == "E" else f.voidcmd(bad))
+print(f.quit(), f.sock)
+with ftplib.FTP() as g:
+    g.connect("127.0.0.1", ftps.getsockname()[1])
+    attempt(lambda: g.login("me", "no"))
+os.waitpid(child, 0)
+
+start = time.time()
+s = socket.create_connection(("127.0.0.1", mute.getsockname()[1]), 0.5)
+try:
+    ssl.create_default_context().wrap_socket(s, server_hostname="localhost")
+except socket.timeout as e:
+    print("timed out", time.time() - start < 10)

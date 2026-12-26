@@ -16,7 +16,7 @@ pxx-only. See the unit header for why each of these refuses rather than
 approximating.
 """
 
-from urllib.request import urlopen, urlretrieve
+from urllib.request import urlopen
 from urllib.error import URLError
 
 
@@ -46,10 +46,6 @@ refuses("scheme-none", lambda: urlopen("example.com/x"), "unknown url type")
 
 # https needs no backend from the program any more: urlopen installs the
 # native TLS 1.3 one (tools/urllib_https_devtest.sh, hermetic, opt-in).
-
-# urlretrieve without a filename: CPython invents a temp file, which needs a
-# policy a shim should not choose for the program.
-refuses("retrieve-no-filename", lambda: urlretrieve("http://127.0.0.1:9/"), "filename")
 
 # A connection that cannot be made is a URLError, not a Pascal exception
 # escaping — port 9 (discard) is closed on a normal box.

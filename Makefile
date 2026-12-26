@@ -7463,6 +7463,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n79_5 | diff -u test/test_nilpy_a_subclass_of_a_library_exception.expected -
 	./$(COMPILER) test/test_nilpy_ssl_contexts.npy $(TESTTMP)/test_nilpy_n79_6
 	$(TESTTMP)/test_nilpy_n79_6 | diff -u test/test_nilpy_ssl_contexts.expected -
+	./$(COMPILER) test/test_nilpy_poplib_and_ftplib.npy $(TESTTMP)/test_nilpy_n80_0
+	$(TESTTMP)/test_nilpy_n80_0 | diff -u test/test_nilpy_poplib_and_ftplib.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

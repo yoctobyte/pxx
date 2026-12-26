@@ -4674,7 +4674,7 @@ end;
 var PySubOpener: Boolean = False;    { the program works with URL openers }
 
 { urllib.request is a small Pascal unit that knows urlopen. A file that names
-  more of it (build_opener, a handler, urlretrieve, context=) takes all of it
+  more of it (build_opener, a handler, urlretrieve(url), context=) takes all of it
   from _pxxopener, with every file read after it. http.client is without
   HTTPSConnection, which brings TLS along: _pxxhttps has both. }
 procedure PySubWholeMod(lo: Integer; const pkg, md, target: AnsiString; url: Boolean);
@@ -4690,7 +4690,7 @@ var i, k, at: Integer; w, names, add: AnsiString; want, plain, seen: Boolean; b:
     else
       Wanted := (Pos(':' + w + ':', ':build_opener:install_opener:OpenerDirector:HTTPPasswordMgr:addinfourl:' +
                       'HTTPPasswordMgrWithDefaultRealm:HTTPPasswordMgrWithPriorAuth:HTTPCookieProcessor:') > 0) or
-                (Pos(':' + w + ':', ':HTTPErrorProcessor:urlretrieve:urlcleanup:pathname2url:url2pathname:getproxies:' +
+                (Pos(':' + w + ':', ':HTTPErrorProcessor:urlcleanup:getproxies:' +
                       'proxy_bypass:parse_http_list:parse_keqv_list:') > 0) or
                 (Length(w) > 7) and (Copy(w, Length(w) - 6, 7) = 'Handler');
   end;
@@ -4758,7 +4758,13 @@ begin
     for i := lo + 1 to TokCount - 2 do
       if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
          (Tokens[i - 1].Kind in [tkComma, tkLParen]) and PyNcIs(i, 'context') then
-        want := True;
+        want := True
+      { without a file name it makes one, and data= is a request }
+      else if (Tokens[i + 1].Kind = tkLParen) and PyNcIs(i, 'urlretrieve') then
+        if (PySubExprEnd(i + 2) >= PySubClose(i + 1)) then want := True
+        else
+          for k := i + 2 to PySubClose(i + 1) do
+            if PyNcIs(k, 'data') and (Tokens[k + 1].Kind = tkAssign) then want := True;
   if not want then Exit;
   if url then PySubOpener := True;
   plain := False;
@@ -4815,28 +4821,29 @@ begin
   end;
 end;
 
-{ smtplib with SMTP_SSL and starttls is _pxxsmtps }
-procedure PySubMailTls(lo: Integer);
+{ A module without the TLS client, for a file that names what needs it (the
+  class cls, or the method meth): its variant with TLS }
+procedure PySubTlsMod(lo: Integer; const md, target, cls, meth: AnsiString);
 var i, k: Integer; want: Boolean; b: TPyTokBuf;
 begin
   want := False;
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i].Kind = tkIdent) and not (Tokens[i - 1].Kind in [tkFunction, tkClass]) and not PyNcIs(i - 1, 'class') and
-       (PyNcIs(i, 'starttls') and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, 'SMTP_SSL')) then want := True;
+       (PyNcIs(i, meth) and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, cls)) then want := True;
   if not want then Exit;
   for i := TokCount - 2 downto lo + 1 do
-    if PyNcIs(i, 'smtplib') then
-      if PyNcIs(i - 1, 'from') then PyNcSetName(i, '_pxxsmtps')
+    if PyNcIs(i, md) then
+      if PyNcIs(i - 1, 'from') then PyNcSetName(i, target)
       else if Tokens[i - 1].Kind in [tkUses, tkComma] then
       begin
         k := i;
         while (k > lo) and not (Tokens[k].Kind in [tkUses, tkNewline]) do Dec(k);
         if Tokens[k].Kind <> tkUses then Continue;
-        PyNcSetName(i, '_pxxsmtps');
+        PyNcSetName(i, target);
         if PyNcIs(i + 1, 'as') then Continue;
         PyTbInit(b);
         PyTbAdd(b, tkIdent, 'as', Tokens[i].Line);
-        PyTbAdd(b, tkIdent, 'smtplib', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, md, Tokens[i].Line);
         PyTbInsert(i + 1, b);
       end;
 end;
@@ -13468,7 +13475,9 @@ begin
   PySubModSplit(lo, 'shutil', '_pxxarchive');
   PySubWholeMod(lo, 'urllib', 'request', '_pxxopener', True);
   PySubWholeMod(lo, 'http', 'client', '_pxxhttps', False);
-  PySubMailTls(lo);
+  PySubTlsMod(lo, 'smtplib', '_pxxsmtps', 'SMTP_SSL', 'starttls');
+  PySubTlsMod(lo, 'poplib', '_pxxpops', 'POP3_SSL', 'stls');
+  PySubTlsMod(lo, 'ftplib', '_pxxftps', 'FTP_TLS', 'prot_p');
   PySubBuiltinsMod(lo);
   PySubImportlib(lo);
   PySubArgParens(lo);

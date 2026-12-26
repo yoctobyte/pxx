@@ -74,6 +74,11 @@ function Tls13NativeLastError: AnsiString;
   rather than a race between two initialization sections. }
 procedure Tls13NativeRegister;
 
+{ Close for a connection whose fd is no longer the caller's: nothing is sent. }
+procedure Tls13NativeForget(c: TTlsConn);
+{ Say that nothing more follows, and read until the peer says so. }
+procedure Tls13NativeShutdown(c: TTlsConn);
+
 implementation
 
 uses sysutils, net, platform, random, x25519, sha256, tls13_keys, tls13_record,
@@ -93,6 +98,7 @@ type
     RxPlain:  AnsiString;     { decrypted application bytes not yet delivered }
     KtlsTx:   Boolean;
     Dead:     Boolean;        { peer closed or a fatal record error }
+    Broken:   Boolean;        { ...an error: no close_notify goes out }
   end;
 
 var
@@ -142,7 +148,7 @@ end;
 { Wait until `fd` is readable, by whichever mechanism is correct here.
   False = the wait itself failed (poll error); the caller then gives up. }
 function WaitForFd(fd: Integer; forRead: Boolean): Boolean;
-var pr: Integer;
+var pr, ms: Integer;
 begin
   if InCoroutine then
   begin
@@ -150,8 +156,13 @@ begin
     WaitForFd := True;
     Exit;
   end;
-  if forRead then pr := PalPoll(fd, PAL_POLL_IN, -1)
-  else pr := PalPoll(fd, PAL_POLL_OUT, -1);
+  ms := -1;
+  if TlsTimeoutMs > 0 then ms := TlsTimeoutMs;
+  repeat
+    if forRead then pr := PalPoll(fd, PAL_POLL_IN, ms)
+    else pr := PalPoll(fd, PAL_POLL_OUT, ms);
+  until pr <> -4;                                    { EINTR }
+  if pr = 0 then TlsTimedOut := True;
   WaitForFd := pr > 0;
 end;
 
@@ -162,6 +173,9 @@ begin
   while need > 0 do
   begin
     chunk := need; if chunk > 4096 then chunk := 4096;
+    { a blocking socket does not say EAGAIN before its own time is over }
+    if (TlsTimeoutMs > 0) and not InCoroutine then
+      if not WaitForFd(fd, True) then begin RecvN := False; Exit; end;
     got := NetRecv(fd, @buf[0], chunk);
     if got = PAL_NET_EAGAIN then
     begin
@@ -171,7 +185,9 @@ begin
       Continue;
     end;
     if got <= 0 then begin RecvN := False; Exit; end;
-    for k := 0 to Integer(got) - 1 do out_ := out_ + Chr(buf[k]);
+    k := Length(out_);
+    SetLength(out_, k + Integer(got));
+    Move(buf[0], out_[k + 1], Integer(got));
     need := need - Integer(got);
   end;
   RecvN := True;
@@ -522,13 +538,41 @@ end;
 
 { ---- record I/O ----------------------------------------------------------- }
 
+function AlertName(n: Integer): AnsiString;
+begin
+  case n of
+    10: AlertName := 'unexpected_message';
+    20: AlertName := 'bad_record_mac';
+    22: AlertName := 'record_overflow';
+    40: AlertName := 'handshake_failure';
+    42: AlertName := 'bad_certificate';
+    43: AlertName := 'unsupported_certificate';
+    44: AlertName := 'certificate_revoked';
+    45: AlertName := 'certificate_expired';
+    46: AlertName := 'certificate_unknown';
+    47: AlertName := 'illegal_parameter';
+    48: AlertName := 'unknown_ca';
+    49: AlertName := 'access_denied';
+    50: AlertName := 'decode_error';
+    51: AlertName := 'decrypt_error';
+    70: AlertName := 'protocol_version';
+    71: AlertName := 'insufficient_security';
+    80: AlertName := 'internal_error';
+    109: AlertName := 'missing_extension';
+    112: AlertName := 'unrecognized_name';
+    116: AlertName := 'certificate_required';
+    120: AlertName := 'no_application_protocol';
+  else
+    AlertName := 'number ' + IntToStr(n);
+  end;
+end;
+
 function TTls13Native.Read(c: TTlsConn; buf: Pointer; len: Integer;
                            var got: Integer): TTlsResult;
 var
   conn: TNativeConn;
   ctype: Byte; payload, rec, ptext: AnsiString; rct: Byte;
-  n, i: Integer;
-  p: ^Byte;
+  n: Integer;
   aead: Integer;
 begin
   got := 0;
@@ -541,9 +585,25 @@ begin
   begin
     if conn.Dead then begin Read := tlsClosed; Exit; end;
     if not ReadRecord(conn.Fd, ctype, payload) then
-    begin conn.Dead := True; Read := tlsClosed; Exit; end;
+    begin
+      conn.Dead := True;
+      Read := tlsClosed;
+      if TlsTimedOut then
+      begin
+        conn.Broken := True;
+        gLastError := 'timed out';
+        Read := tlsError;
+      end;
+      Exit;
+    end;
     if ctype = 20 then Continue;                     { CCS: ignore }
-    if ctype <> 23 then begin conn.Dead := True; Read := tlsError; Exit; end;
+    if ctype <> 23 then begin
+      conn.Dead := True;
+      conn.Broken := True;
+      gLastError := 'unexpected record type ' + IntToStr(ctype);
+      Read := tlsError;
+      Exit;
+    end;
     rec := RecHdr(23, Length(payload)) + payload;
     if conn.Suite = CS_CHACHA20_POLY1305 then aead := TLS_CHACHA20_POLY1305
     else aead := TLS_AES_128_GCM;
@@ -553,24 +613,35 @@ begin
         do not implement, but continuing would desynchronise the sequence
         number and every later record would fail too. }
       conn.Dead := True;
+      conn.Broken := True;
       gLastError := 'could not decrypt an application record';
       Read := tlsError;
       Exit;
     end;
     conn.SeqS := conn.SeqS + 1;
-    if rct = 21 then begin conn.Dead := True; Read := tlsClosed; Exit; end;  { alert }
+    if rct = 21 then
+    begin
+      { an alert: level, description. 0 is close_notify, 90 (user_canceled)
+        comes ahead of one }
+      if (Length(ptext) >= 2) and (Ord(ptext[2]) = 90) then Continue;
+      conn.Dead := True;
+      Read := tlsClosed;
+      if (Length(ptext) < 2) or (Ord(ptext[2]) <> 0) then
+      begin
+        conn.Broken := True;
+        gLastError := 'the peer sent an alert';
+        if Length(ptext) >= 2 then gLastError := gLastError + ': ' + AlertName(Ord(ptext[2]));
+        Read := tlsError;
+      end;
+      Exit;
+    end;
     if rct = 23 then conn.RxPlain := conn.RxPlain + ptext;
     { rct = 22 is a post-handshake message (NewSessionTicket): consume it }
   end;
 
   n := Length(conn.RxPlain);
   if n > len then n := len;
-  p := buf;
-  for i := 1 to n do
-  begin
-    p^ := Ord(conn.RxPlain[i]);
-    p := Pointer(Int64(p) + 1);
-  end;
+  Move(conn.RxPlain[1], buf^, n);
   conn.RxPlain := Copy(conn.RxPlain, n + 1, Length(conn.RxPlain) - n);
   got := n;
   Read := tlsOk;
@@ -581,21 +652,15 @@ function TTls13Native.Write(c: TTlsConn; buf: Pointer; len: Integer;
 var
   conn: TNativeConn;
   s, rec: AnsiString;
-  i, aead: Integer;
-  p: ^Byte;
+  aead: Integer;
 begin
   put := 0;
   if (c = nil) or (buf = nil) or (len <= 0) then begin Write := tlsError; Exit; end;
   conn := TNativeConn(c);
   if conn.Dead then begin Write := tlsClosed; Exit; end;
 
-  s := '';
-  p := buf;
-  for i := 1 to len do
-  begin
-    s := s + Chr(p^);
-    p := Pointer(Int64(p) + 1);
-  end;
+  SetLength(s, len);
+  Move(buf^, s[1], len);
 
   if conn.KtlsTx then
     SendBytes(conn.Fd, s)                            { the kernel seals it }
@@ -611,14 +676,47 @@ begin
   Write := tlsOk;
 end;
 
+{ close_notify, once, without waiting for room. The kernel's record layer would
+  want it as a control message, and goes without. }
+procedure Farewell(conn: TNativeConn);
+var aead: Integer; rec: AnsiString;
+begin
+  if conn.Broken or conn.KtlsTx then Exit;
+  conn.Broken := True;
+  if PalPoll(conn.Fd, PAL_POLL_OUT, 0) <= 0 then Exit;
+  if conn.Suite = CS_CHACHA20_POLY1305 then aead := TLS_CHACHA20_POLY1305
+  else aead := TLS_AES_128_GCM;
+  rec := Tls13Seal(aead, conn.CKey, conn.CIv, conn.SeqC, CT_ALERT, Chr(1) + Chr(0));
+  conn.SeqC := conn.SeqC + 1;
+  if NetSend(conn.Fd, @rec[1], Length(rec)) < 0 then { it has gone already };
+end;
+
 procedure TTls13Native.Close(c: TTlsConn);
 var conn: TNativeConn;
 begin
   { Releases the TLS layer, not the fd — the seam's contract. }
   if c = nil then Exit;
   conn := TNativeConn(c);
+  Farewell(conn);
   conn.Dead := True;
   conn.Free;
+end;
+
+procedure Tls13NativeForget(c: TTlsConn);
+begin
+  if c <> nil then TNativeConn(c).Free;
+end;
+
+procedure Tls13NativeShutdown(c: TTlsConn);
+var conn: TNativeConn; buf: array[0..4095] of Byte; got: Integer; r: TTlsResult;
+begin
+  if c = nil then Exit;
+  conn := TNativeConn(c);
+  Farewell(conn);
+  repeat
+    got := 0;
+    r := gBackend.Read(c, @buf[0], 4096, got);
+  until r <> tlsOk;
 end;
 
 procedure Tls13NativeRegister;

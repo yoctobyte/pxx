@@ -13,7 +13,12 @@ procedure px_ctx_set(const v: Variant);
 
 implementation
 
+{ where the target has thread variables }
+{$if defined(CPUX86_64) or defined(CPUI386) or defined(CPUAARCH64) or defined(CPUARM)}
 threadvar
+{$else}
+var
+{$endif}
   Current: Pointer;
 
 function px_ctx_get: Variant;

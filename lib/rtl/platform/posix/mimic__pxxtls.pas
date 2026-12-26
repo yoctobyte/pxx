@@ -18,6 +18,7 @@ type
     FTls: TTlsConn;
     FHave: AnsiString;     { decrypted and not read yet }
     FAt: Integer;
+    procedure Bound;
     procedure Wait(events: Integer); override;
     function RawRecv(p: PByte; len: Integer): Int64; override;
     function RawSend(p: PByte; len: Integer): Int64; override;
@@ -63,6 +64,18 @@ begin
   raise OSError.Create(why);
 end;
 
+procedure Failed(const what: AnsiString);
+begin
+  if TlsTimedOut then raise TimeoutError.Create('The ' + what + ' operation timed out');
+  Bad(Tls13NativeLastError);
+end;
+
+procedure SSLSocket.Bound;
+begin
+  TlsTimedOut := False;
+  if FTimeoutMs > 0 then TlsTimeoutMs := FTimeoutMs else TlsTimeoutMs := 0;
+end;
+
 procedure SSLSocket.Wait(events: Integer);
 begin
   { RawRecv and RawSend wait: a poll here would not see what is decrypted }
@@ -79,9 +92,11 @@ begin
       poll of the socket does not show }
     inherited Wait(PAL_POLL_IN);
     n := 0;
+    Bound;
     r := TlsRead(FTls, @buf[0], 16640, n);
+    TlsTimeoutMs := 0;
     if r = tlsClosed then begin RawRecv := 0; Exit; end;
-    if r <> tlsOk then Bad(Tls13NativeLastError);
+    if r <> tlsOk then Failed('read');
     SetLength(FHave, n);
     if n > 0 then Move(buf[0], FHave[1], n);
     FAt := 0;
@@ -102,9 +117,11 @@ begin
   if len > 16384 then len := 16384;        { what one record holds }
   inherited Wait(PAL_POLL_OUT);
   n := 0;
+  Bound;
   r := TlsWrite(FTls, p, len, n);
+  TlsTimeoutMs := 0;
   if r = tlsClosed then begin RawSend := -32; Exit; end;
-  if r <> tlsOk then Bad(Tls13NativeLastError);
+  if r <> tlsOk then Failed('write');
   RawSend := n;
 end;
 
@@ -121,7 +138,8 @@ end;
 
 destructor SSLSocket.Destroy;
 begin
-  if FTls <> nil then TlsClose(FTls);
+  if FHandle < 0 then Tls13NativeForget(FTls)
+  else TlsClose(FTls);
   FTls := nil;
   inherited Destroy;
 end;
@@ -161,8 +179,18 @@ begin
 end;
 
 function SSLSocket.unwrap: Variant;
+var s: socket; me: TObject;
 begin
-  raise NotImplementedError.Create('SSLSocket.unwrap');
+  if FTls = nil then raise ValueError.Create('No SSL wrapper around ' + pystr_of(TObject(Self)));
+  Bound;
+  Tls13NativeShutdown(FTls);
+  TlsTimeoutMs := 0;
+  Tls13NativeForget(FTls);
+  FTls := nil;
+  s := socket.Adopt(detach, FTimeoutMs);
+  s.family := family;
+  me := s;
+  unwrap := me;
 end;
 
 function tls_wrap(sock: socket; const host, cafiles: AnsiString; system: Boolean): SSLSocket;
@@ -179,7 +207,8 @@ begin
   end;
   if tmo = 0 then raise NotImplementedError.Create('ssl: a non-blocking socket');
   fd := sock.fileno;
-  if tmo > 0 then PalSetSocketTimeoutMs(fd, tmo);
+  TlsTimedOut := False;
+  if tmo > 0 then TlsTimeoutMs := tmo else TlsTimeoutMs := 0;
   TrustFiles := cafiles;
   TrustSystem := system;
   h := nil;
@@ -189,8 +218,8 @@ begin
     TrustFiles := '';
     TrustSystem := True;
   end;
-  if tmo > 0 then PalSetSocketTimeoutMs(fd, 0);
-  if r <> tlsOk then Bad(Tls13NativeLastError);
+  TlsTimeoutMs := 0;
+  if r <> tlsOk then Failed('handshake');
   s := SSLSocket.Adopt(sock.detach, tmo);
   s.FTls := h;
   s.session := pynone;

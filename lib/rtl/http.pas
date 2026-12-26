@@ -959,6 +959,8 @@ begin
   tlsc := nil;
   Result := False;
   if not TlsAvailable then Exit;
+  TlsTimedOut := False;
+  if timeoutMs > 0 then TlsTimeoutMs := timeoutMs;
   r := TlsHandshake(fd, tlsClient, host, tlsc);
   while (r = tlsWantRead) or (r = tlsWantWrite) do
   begin
@@ -969,6 +971,7 @@ begin
     end;
     r := TlsHandshakeResume(tlsc);
   end;
+  TlsTimeoutMs := 0;
   Result := r = tlsOk;
   if not Result and (tlsc <> nil) then
   begin
@@ -987,7 +990,9 @@ begin
     off := 0;
     while off < len do
     begin
+      if timeoutMs > 0 then TlsTimeoutMs := timeoutMs;
       r := TlsWrite(tlsc, Pointer(Int64(buf) + off), len - off, put);
+      TlsTimeoutMs := 0;
       if r = tlsOk then off := off + put
       else if (r = tlsWantWrite) or (r = tlsWantRead) then
       begin
@@ -1016,7 +1021,9 @@ begin
   if isTls then
   begin
     repeat
+      if timeoutMs > 0 then TlsTimeoutMs := timeoutMs;
       r := TlsRead(tlsc, buf, len, got);
+      TlsTimeoutMs := 0;
       if (r = tlsWantRead) or (r = tlsWantWrite) then
         if not HttpIoWaitMs(fd, async, r = tlsWantRead, timeoutMs) then
           r := tlsError;
@@ -1080,6 +1087,7 @@ begin
 
   if isTls and not HttpTlsConnect(sock, host, False, tlsc, timeoutMs) then
   begin
+    if bounded and TlsTimedOut then timedOut := HTTP_TIMEOUT_CONNECT;
     NetClose(sock); Exit;             { https requested but no/failed TLS backend }
   end;
 

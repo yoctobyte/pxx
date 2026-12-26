@@ -901,7 +901,7 @@ begin
         once the request is sent escapes as TimeoutError itself. Both are
         OSErrors, which is what a caller usually catches. }
       if timedOut = HTTP_TIMEOUT_CONNECT then
-        raise URLError.Create('timed out');
+        raise URLError.Create(TObject(TimeoutError.Create('timed out')));
       if timedOut = HTTP_TIMEOUT_IO then
         raise TimeoutError.Create('timed out');
       if timedOut = HTTP_TIMEOUT_UNSUPPORTED then

@@ -83,6 +83,18 @@ function  TlsRead (c: TTlsConn; buf: Pointer; len: Integer; var got: Integer): T
 function  TlsWrite(c: TTlsConn; buf: Pointer; len: Integer; var put: Integer): TTlsResult;
 procedure TlsClose(c: TTlsConn);
 
+{ one per thread where the target has thread variables }
+{$if defined(CPUX86_64) or defined(CPUI386) or defined(CPUAARCH64) or defined(CPUARM)}
+threadvar
+{$else}
+var
+{$endif}
+  { How long one wait for the peer inside the calls above may take, in ms; 0 is
+    without a bound. TlsTimedOut: one ran out, and the call failed for it. For a
+    backend that waits itself. }
+  TlsTimeoutMs: Integer;
+  TlsTimedOut: Boolean;
+
 implementation
 
 var
