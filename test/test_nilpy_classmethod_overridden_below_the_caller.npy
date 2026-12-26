@@ -1,0 +1,111 @@
+# self.make(..) in a base runs the class method of the object's own class
+class S:
+    @classmethod
+    def mk(cls): return "S", cls.__name__
+    def go(self): return self.mk()
+class K(S):
+    @classmethod
+    def mk(cls): return "K", cls.__name__
+print(K().go(), S().go())
+
+class S_1:
+    @staticmethod
+    def st(x): return "S_1", x
+    def go(self): return self.st(1)
+class K_1(S_1):
+    @staticmethod
+    def st(x): return "K_1", x
+print(K_1().go(), S_1().go())
+
+class S_2:
+    @classmethod
+    def mk(cls): return "S_2"
+    @classmethod
+    def go(cls): return cls.mk()
+class K_2(S_2):
+    @classmethod
+    def mk(cls): return "K_2"
+print(K_2.go(), S_2.go(), K_2().go())
+
+class S_3:
+    @classmethod
+    def mk(cls, it): return "S_3"
+    def go(self): return self.mk([1])
+class K_3(S_3):
+    def __init__(self, m): self.m = m
+    @classmethod
+    def mk(cls, it): return "K_3"
+print(K_3(3).go())
+
+class S_4:
+    @classmethod
+    def mk(cls, it): return "S_4"
+    def go(self): return self.mk([1])
+class K_4(S_4):
+    @classmethod
+    def mk(cls, it): return {1}
+print(K_4().go())
+
+class S_5:
+    @classmethod
+    def mk(cls, it): return cls(it)
+    def go(self): return self.mk([1])
+class K_5(S_5):
+    def __init__(self, m=1): self.m = m
+    @classmethod
+    def mk(cls, it): return "K_5"
+print(K_5().go())
+
+class S_6:
+    @classmethod
+    def mk(cls, it): return cls(it)
+    def go(self): return self.mk(1)
+class K_6(S_6):
+    def __init__(self, m=1): self.m = m
+class J_6(S_6):
+    def __init__(self, m=1): self.m = -m
+print(K_6().go().m, J_6().go().m)
+
+class S_7:
+    def clone(self, v): return type(self)(v)
+    def cl2(self, v): return self.__class__(v)
+class K_7(S_7):
+    def __init__(self, m): self.m = m
+class J_7(K_7): pass
+class L_7(J_7):
+    def __init__(self, q): super().__init__(q)
+print(K_7(3).clone("a").m, K_7(3).cl2([1]).m, J_7(1).clone("j").m, L_7(2).clone("l").m)
+
+class S_8:
+    @classmethod
+    def mk(cls, it): return cls(it)
+    def go(self): return self.mk([1])
+    @staticmethod
+    def st(x): return "base", x
+    def gs(self): return self.st(1)
+class K_8(S_8):
+    def __init__(self, m): self.m = m
+    @classmethod
+    def mk(cls, it): return set(it)
+    @staticmethod
+    def st(x): return "k", x
+class J_8(S_8):
+    def __init__(self, m): self.m = m
+print(K_8(3).go(), K_8(3).gs(), J_8(4).go().m, J_8(2).gs())
+
+class S_9:
+    @classmethod
+    def mk(cls, it): return cls(it)
+    def __and__(self, other): return self.mk([v for v in other if v in self])
+    def __contains__(self, x): raise NotImplementedError
+class K_9(S_9):
+    def __init__(self, m): self.m = m
+    @classmethod
+    def mk(cls, it): return set(it)
+    def __contains__(self, x): return x in self.m
+class Z_9(S_9):
+    def __init__(self, m): self.m = m
+    def __contains__(self, x): return x in self.m
+print(K_9([3]) & {3, 4}, (Z_9([3]) & [3]).m)
+
+

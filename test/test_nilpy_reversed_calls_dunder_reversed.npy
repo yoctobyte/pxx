@@ -1,0 +1,28 @@
+# reversed(obj) asks __reversed__, a plain method or a generator
+class K:
+    def __reversed__(self): return iter([3, 2])
+def f(x): return list(reversed(x))
+print(f(K()), list(reversed(K())), f([1, 2]))
+
+class K_1:
+    def __init__(self, xs): self.xs = xs
+    def __iter__(self): return iter(self.xs)
+    def __reversed__(self):
+        for i in range(len(self.xs) - 1, -1, -1): yield self.xs[i]
+class L_1:
+    def __init__(self, xs): self.xs = xs
+    def __len__(self): return len(self.xs)
+    def __getitem__(self, i): return self.xs[i]
+class M_1:
+    def __init__(self, xs): self.xs = xs
+    def __reversed__(self): return reversed(self.xs)
+    def back(self): return [v for v in reversed(self)]
+print(list(reversed(K_1([1, 2]))), list(reversed(L_1([1, 2]))), M_1([4, 5]).back())
+for v in reversed(K_1("ab")): print(v)
+for v in reversed(M_1("ab")): print(v)
+for v in reversed(L_1("ab")): print(v)
+k_1 = K_1([1, 2, 3]); r = reversed(k_1); print(next(r), list(r))
+def f_1(o): return [*reversed(o)], sorted(reversed(o))
+print(f_1(K_1([1, 2])), f_1(M_1((1, 2))), f_1(L_1("xy")))
+
+

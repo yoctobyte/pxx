@@ -1,0 +1,5 @@
+('A', 'A', 1) ('B', 'B', 1, 2) A.st ('A', 'A', 1) ('B', 'B', 1, 2) ('A', 'A', 1) ('B', 'B', 3, 4)
+TypeError A.mk() takes 2 positional arguments but 3 were given
+TypeError B.mk() missing 1 required positional argument: 'y'
+TypeError B.st() missing 1 required positional argument: 'z'
+('A', 'A', 5) ('B', 'B', 5, 6) ('B.st', 1) ['A.st']

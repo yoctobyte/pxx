@@ -1,0 +1,26 @@
+31 [2, 3, 5, 7, 11] 11
+o 5 True 2 2 ['o', 'l', 'l', 'e', 'h'] ['e', 'l']
+idx 9
+1 0 True {'a': 1, 'b': 2} [('a', 1), ('b', 2)] True 1 {'a': 1, 'b': 2, 'c': 3} ['a']
+Bag(['b', 'c', 'd']) Bag(['b']) Bag(['c', 'd']) True True Bag(['c', 'd', 'q'])
+key 'zz'
+True True True True True False
+['i', 'in', 'inn', 'tea', 'ten', 'to'] ['tea', 'ten'] [] True False
+Khoor, Zruog! Hello
+a3bc2d 
+3 3
+['IV', 'IX', 'MCMXCIV', 'MMXXIV'] 11111111 0xff 1_234_567 12.3% **x** -005 3.14    | 1e+10    12|
+ab   |003.1|ff|%|z|(1,) 1 5   'q' a   b SS True ...abc... ('x=1', ';', 'y=2') ['', 'a', 'b', ''] ['a,b', '', '']
+[('high_2', 3), ('low_2', 3)] [(1, 2)] [] ('low_2', 1)
+12586269025 51 fib_2 fib_2 doc
+('ok', 2)
+flaky_2 failed 3x ValueError(2)
+KeysView(F_3{'a': 1, 'b': 2}) ItemsView(F_3{'a': 1, 'b': 2}) ValuesView(F_3{'a': 1, 'b': 2}) 2 True True True
+['a'] ['a', 'b', 'z'] ['b'] True True [('a', 1), ('b', 2)] [1, 2] b
+3 ['a', 'b', 'c_3'] ['a1', 'b2', 'c_33'] True {'a': 1, 'b': 2, 'c_3': 3} {'a': 1, 'b': 2, 'c_3': 3} 6
+a 1 b 2 c_3 3 ('c_3', 3) {'a'} ('a', 1)
+KeysView({'x': 1, 'y': 2}) [('x', 1), ('y', 2)] [1, 2] {'x': 1, 'y': 2}
+3 ['x', 'y', 'z']
+['a', 'b'] [('a', 1), ('b', 2)] [1, 2]
+b
+b a b ['b', 'a']

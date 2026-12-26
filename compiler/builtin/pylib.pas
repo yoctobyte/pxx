@@ -1650,6 +1650,7 @@ function PyClassRefStr(const v: Variant): AnsiString;
   is involved, so a user __eq__ is reached; declines everything else. Must stay
   in the interface — ir.inc calls it by name. }
 function pyraise_check(const v: Variant): Variant;
+function pycall_misfit(const msg: AnsiString): Variant;
 function pyvar_eqv(a, b: Pointer; neq: Int64): Int64;
 { ...and the IDENTITY twin, same 0/1/2 protocol. `is` lowers to the same tkEq
   node `==` does and is told apart only by PY_BINOP_IDENTITY, so it cannot share
@@ -13308,6 +13309,11 @@ begin
   cur := TObject(__pxxExceptObject);
   if (cur <> nil) and (cur <> o) then
     pydynattr_set(Pointer(o), '__context__', cur);
+end;
+
+function pycall_misfit(const msg: AnsiString): Variant;
+begin
+  raise TypeError.Create(msg);
 end;
 
 function pyraise_check(const v: Variant): Variant;
@@ -34859,7 +34865,7 @@ begin
 end;
 
 function reversed(const v: Variant): TPyIter; overload;
-var o: TObject; seq, dks: TPyList;
+var o: TObject; seq, dks: TPyList; itv: Variant;
 begin
   if pyvartag(v) = 7 then
   begin
@@ -34883,6 +34889,21 @@ begin
       dks := TPyDict(o).keylist;
       Result := reversed(dks);
       PXXObjRelease(Pointer(dks));
+      Exit;
+    end;
+    { the object's own answer }
+    if PyUserObjNoArgDunder(o, '__reversed__', itv) then
+    begin
+      if pyvartag(itv) = 7 then
+        if TObject(pyvarobj(itv)) is TPyIter then
+        begin
+          Result := TPyIter(pyvarobj(itv));
+          PXXObjRetain(Pointer(Result));
+          Exit;
+        end;
+      seq := pylist_v(itv);
+      Result := pyiter_v(seq);
+      PXXObjRelease(Pointer(seq));
       Exit;
     end;
     { any other USER object that is ITERABLE -- by `__iter__` or by the

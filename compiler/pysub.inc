@@ -13535,6 +13535,197 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+{ What a class does with self that only a class below it can do: `len(self)`,
+  `for x in self`, `self[i]`, `self + o`. The method is looked up in the class
+  that says it, so that one gets a def that raises, and the call goes by the
+  object's own class. }
+procedure PySubLateDunders(lo: Integer);
+var c, k, e, q, z: Integer; need, nm, w, cn, pars, body: AnsiString; b: TPyTokBuf; foreign, iter: Boolean;
+
+  procedure Want(const w: AnsiString);
+  begin
+    if Pos(':' + w + ':', need) = 0 then need := need + w + ':';
+  end;
+
+  function Below(d, depth: Integer): Boolean;
+  { is the class at d below the one at c }
+  var k, z, b: Integer;
+  begin
+    Result := False;
+    if (depth > 20) or (Tokens[d + 2].Kind <> tkLParen) then Exit;
+    z := PySubClose(d + 2);
+    for k := d + 3 to z - 1 do
+      if (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and not Result then
+      begin
+        b := PySubClassAt(PyLexTokText(k), lo);
+        if (b >= 0) and (b <> d) then Result := (b = c) or Below(b, depth + 1);
+      end;
+  end;
+
+  function HasBelow(const w: AnsiString): Boolean;
+  var d: Integer;
+  begin
+    Result := False;
+    for d := lo to TokCount - 4 do
+      if not Result and (Tokens[d].Kind = tkClass) and (d <> c) and PyNcLineStart(d, lo) then
+        if PySubOwnDef(d, w, lo) >= 0 then Result := Below(d, 0);
+  end;
+
+  function OpName(k: TTokenKind; second: Boolean): AnsiString;
+  begin
+    Result := '';
+    case k of
+      tkPlus: Result := 'add';
+      tkMinus: Result := 'sub';
+      tkStar: if second then Result := 'pow' else Result := 'mul';
+      tkSlash: Result := 'truediv';
+      tkDiv: Result := 'floordiv';
+      tkLt: Result := 'lt';
+      tkGt: Result := 'gt';
+      tkLe: Result := 'le';
+      tkGe: Result := 'ge';
+      tkPipe: Result := 'or';
+      tkAmp: Result := 'and';
+      tkXor: Result := 'xor';
+      tkAt: Result := 'matmul';
+    end;
+    if Result <> '' then Result := '__' + Result + '__';
+  end;
+
+const FNS = ':len:iter:next:abs:int:float:round:hash:reversed:divmod:bool:complex:';
+begin
+  c := TokCount - 6;
+  while c >= lo do
+  begin
+    if (Tokens[c].Kind <> tkClass) or not PyNcLineStart(c, lo) or (PySubBody(c) < 0) or (PySubOuter(c, lo) >= 0) then
+    begin Dec(c); Continue; end;
+    need := ':';
+    e := PyNcEnd(c) - 1;
+    for k := PySubBody(c) to e - 1 do
+    begin
+      if (Tokens[k].Kind <> tkIdent) or (Tokens[k].SLen <> 4) or (Tokens[k - 1].Kind = tkDot) then Continue;
+      if not PyNcIs(k, 'self') or (Tokens[k - 2].Kind = tkFunction) then Continue;
+      if Tokens[k + 1].Kind = tkLParen then Want('__call__')
+      else if Tokens[k + 1].Kind = tkLBrack then
+      begin
+        z := PySubClose(k + 1);
+        if (Tokens[z + 1].Kind = tkAssign) and PyNcLineStart(k, lo) then Want('__setitem__')
+        else if PyNcIs(k - 1, 'del') then Want('__delitem__')
+        else
+        begin
+          Want('__getitem__');
+          if Tokens[z + 1].Kind in [tkPlusEq, tkMinusEq, tkStarEq] then Want('__setitem__');
+        end;
+      end
+      else if Tokens[k + 1].Kind <> tkDot then
+      begin
+        if (Tokens[k - 1].Kind = tkIn) or PyNcIs(k - 1, 'in') then
+        begin
+          { of a for, or the test }
+          q := k - 2;
+          while (q > lo) and ((Tokens[q].Kind in [tkIdent, tkComma, tkLParen, tkRParen, tkStar])) and not PyNcIs(q, 'for') do Dec(q);
+          if PyNcIs(q, 'for') then Want('__iter__') else Want('__contains__');
+        end
+        else if (Tokens[k - 1].Kind = tkLParen) and (Tokens[k - 2].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkRParen, tkComma]) then
+        begin
+          w := PyLexTokText(k - 2);
+          if Pos(':' + w + ':', FNS) > 0 then Want('__' + w + '__');
+        end
+        else if PyNcIs(k - 1, 'with') then begin Want('__enter__'); Want('__exit__'); end;
+        if (Tokens[k - 1].Kind = tkMinus) and (Tokens[k - 2].Kind in [tkExit, tkAssign, tkLParen, tkComma]) then Want('__neg__');
+        w := OpName(Tokens[k + 1].Kind, Tokens[k + 2].Kind = tkStar);
+        if w <> '' then Want(w);
+      end;
+    end;
+    cn := PyLexTokText(c + 1);
+    PyTbInit(b);
+    body := '';
+    iter := False;
+    while need <> ':' do
+    begin
+      need := Copy(need, 2, Length(need));
+      nm := Copy(need, 1, Pos(':', need) - 1);
+      need := Copy(need, Pos(':', need), Length(need));
+      foreign := False;
+      if PySubChainDef(c, nm, lo, 0, foreign) or foreign or not HasBelow(nm) then Continue;
+      w := Copy(nm, 3, Length(nm) - 4);
+      if Pos(':' + w + ':', ':len:iter:next:abs:int:float:hash:reversed:bool:complex:neg:enter:') > 0 then pars := ''
+      else if w = 'round' then pars := ', n=None'
+      else if w = 'setitem' then pars := ', a, b'
+      else if w = 'exit' then pars := ', a, b, c'
+      else if w = 'call' then pars := ', *a, **k'
+      else pars := ', a';
+      if w = 'len' then pars := pars + '):' + #10 + '    raise TypeError("object of type ' + #39 + cn + #39 + ' has no len()")'
+      else if (w = 'iter') or (w = 'contains') then
+      begin
+        pars := pars + '):' + #10;
+        if (w = 'contains') and HasBelow('__iter__') then
+          pars := pars + '    for x in self.__iter__():' + #10 + '        if x is a or x == a: return True' + #10 + '    return False'
+        else pars := pars + '    raise TypeError("' + #39 + cn + #39 + ' object is not iterable")';
+        if w = 'contains' then iter := HasBelow('__iter__');
+        if iter then Want('__iter__');
+        iter := False;
+      end
+      else if w = 'getitem' then pars := pars + '):' + #10 + '    raise TypeError("' + #39 + cn + #39 + ' object is not subscriptable")'
+      else if w = 'call' then pars := pars + '):' + #10 + '    raise TypeError("' + #39 + cn + #39 + ' object is not callable")'
+      else pars := pars + '):' + #10 + '    raise TypeError("' + #39 + cn + #39 + ' object does not support ' + nm + '")';
+      if Pos('def ' + nm + '(', body) = 0 then body := body + 'def ' + nm + '(self' + pars + #10;
+    end;
+    if Pos('def __len__(', body) > 0 then
+    begin
+      { what has no length is true }
+      foreign := False;
+      if not PySubChainDef(c, '__bool__', lo, 0, foreign) then
+        body := body + 'def __bool__(self):' + #10 + '    try: return self.__len__() != 0' + #10 +
+                '    except TypeError: return True' + #10;
+    end;
+    if body <> '' then
+    begin
+      PySubSnippet(body, Tokens[c].Line, b);
+      PyTbInsert(PyNcEnd(c) - 1, b);
+    end;
+    Dec(c);
+  end;
+end;
+
+{ `__getitem__ = lambda s, k: s.d[k]` in a class body is a def of the name, and
+  so is another name that a class of the file has a def for. }
+procedure PySubLambdaDefs(lo: Integer);
+var i, c, e, k: Integer; nm: AnsiString; b: TPyTokBuf; other: Boolean;
+begin
+  for i := TokCount - 6 downto lo + 1 do
+  begin
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind <> tkAssign) or not PyNcIs(i + 2, 'lambda') or
+       not PyNcLineStart(i, lo) or not PySubInClassBody(i, lo) then Continue;
+    nm := PyLexTokText(i);
+    if (Copy(nm, 1, 2) <> '__') or (Copy(nm, Length(nm) - 1, 2) <> '__') then
+    begin
+      other := False;
+      for k := lo to TokCount - 3 do
+        if (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, nm) and PySubInClassBody(k, lo) then other := True;
+      if not other then Continue;
+    end;
+    c := PyLambdaColon(i + 2);
+    e := PySubLineEnd(i);
+    if (c < 0) or (c > e) or (c = i + 3) or (PySubTop(c, e, tkSemicolon, '') >= 0) or
+       (PySubTop(c, e, tkComma, '') >= 0) then Continue;
+    PyTbInit(b);
+    PyTbAdd(b, tkFunction, '', Tokens[i].Line);
+    PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+    PyTbAdd(b, tkLParen, '', Tokens[i].Line);
+    for k := i + 3 to c - 1 do PyTbTok(b, Tokens[k]);
+    PyTbAdd(b, tkRParen, '', Tokens[i].Line);
+    PyTbTok(b, Tokens[c]);
+    PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+    PyTbAdd(b, tkIndent, '', Tokens[i].Line);
+    PyTbAdd(b, tkExit, '', Tokens[i].Line);
+    for k := c + 1 to e do PyTbTok(b, Tokens[k]);
+    PyTbAdd(b, tkDedent, '', Tokens[i].Line);
+    RemoveTokens(i, e - i + 1);
+    PyTbInsert(i, b);
+  end;
+end;
+
 { A def that its own class body calls, as a decorator or for a value:
 
       class C:                          _pxxcb_C_OPS = {}
@@ -13810,7 +14001,9 @@ begin
   PySubArgParens(lo);
   PySubViews(lo);
   PySubOneLineSuites(lo);
+  PySubLambdaDefs(lo);
   PySubBodyCalls(lo);
+  PySubLateDunders(lo);
   PySubSliceCalls(lo);
   PySubSliceTargets(lo);
   PySubSliceKeys(lo);

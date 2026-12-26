@@ -125,21 +125,6 @@ class MappingView:
         pass
 
 
-class KeysView(MappingView):
-    def __pxxabc__(self):
-        pass
-
-
-class ItemsView(MappingView):
-    def __pxxabc__(self):
-        pass
-
-
-class ValuesView(MappingView):
-    def __pxxabc__(self):
-        pass
-
-
 class Sequence:
     """Supply `__getitem__` and `__len__`."""
 
@@ -324,6 +309,76 @@ class Set:
         return True
 
 
+class KeysView(Set):
+    """The live keys of a Mapping; with a set operator, a plain set."""
+
+    def __init__(self, mapping: Any):
+        self._mapping = mapping
+
+    @classmethod
+    def _from_iterable(cls, it):
+        return set(it)
+
+    def __contains__(self, key):
+        return key in self._mapping
+
+    def __iter__(self):
+        return iter(self._mapping)
+
+    def __len__(self):
+        return len(self._mapping)
+
+    def __repr__(self):
+        return "KeysView(" + repr(self._mapping) + ")"
+
+
+class ItemsView(Set):
+    def __init__(self, mapping: Any):
+        self._mapping = mapping
+
+    @classmethod
+    def _from_iterable(cls, it):
+        return set(it)
+
+    def __contains__(self, item):
+        try:
+            v = self._mapping[item[0]]
+        except KeyError:
+            return False
+        return v == item[1]
+
+    def __iter__(self):
+        for k in self._mapping:
+            yield (k, self._mapping[k])
+
+    def __len__(self):
+        return len(self._mapping)
+
+    def __repr__(self):
+        return "ItemsView(" + repr(self._mapping) + ")"
+
+
+class ValuesView(MappingView):
+    def __init__(self, mapping: Any):
+        self._mapping = mapping
+
+    def __contains__(self, value):
+        for k in self._mapping:
+            if self._mapping[k] == value:
+                return True
+        return False
+
+    def __iter__(self):
+        for k in self._mapping:
+            yield self._mapping[k]
+
+    def __len__(self):
+        return len(self._mapping)
+
+    def __repr__(self):
+        return "ValuesView(" + repr(self._mapping) + ")"
+
+
 class MutableSet(Set):
     """Supply `add` and `discard` as well."""
 
@@ -404,27 +459,13 @@ class Mapping:
         return True
 
     def keys(self):
-        """CPython returns a KeysView -- a live, set-like object. This returns a
-        list, which is a real divergence and a deliberate one: a view needs
-        `__and__`/`__or__`/`__sub__` and a live tie to the mapping, nothing in
-        the corpora uses either, and a half-view that looked live and was not
-        would be worse than a list that obviously is not one."""
-        out = []
-        for k in self:
-            out.append(k)
-        return out
+        return KeysView(self)
 
     def items(self):
-        out = []
-        for k in self:
-            out.append((k, self[k]))
-        return out
+        return ItemsView(self)
 
     def values(self):
-        out = []
-        for k in self:
-            out.append(self[k])
-        return out
+        return ValuesView(self)
 
     def __eq__(self, other):
         if not (isinstance(other, dict) or isinstance(other, Mapping)):

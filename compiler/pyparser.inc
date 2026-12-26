@@ -17150,7 +17150,7 @@ end;
   bug-nilpy-class-attribute-through-a-class-reference-reads-garbage }
 function PyMethodUsedAsValue(const nm: AnsiString): Boolean; forward;
 type
-  TPyClsCarriers = array[0..15] of Integer;
+  TPyClsCarriers = array[0..127] of Integer;
 
 function PyClassPtrNode(ci: Integer): Integer;
 { class ci's RTTI blob as a raw POINTER -- ASTRight 0, i.e. NOT the
@@ -26957,6 +26957,30 @@ begin
   end;
 end;
 
+{ Is the static or class method mmi defined again in a class below its own? }
+function PyStaticOverridden(mmi: Integer): Boolean;
+var c, d, own, j: Integer; nm: AnsiString;
+begin
+  Result := False;
+  if (mmi < 0) or not UMthIsStatic[mmi] then Exit;
+  own := -1;
+  for c := 0 to UClsCount - 1 do
+    if (mmi >= UClsMBase[c]) and (mmi < UClsMBase[c] + UClsMCount[c]) then own := c;
+  if own < 0 then Exit;
+  if not UClsCaseSensFields[own] then Exit;
+  nm := PyRawName(UMthNOff[mmi], UMthNLen[mmi]);
+  for c := 0 to UClsCount - 1 do
+  begin
+    if (c = own) or UClsIsRecord[c] then Continue;
+    d := UClsParent[c];
+    while (d >= 0) and (d <> own) do d := UClsParent[d];
+    if d <> own then Continue;
+    for j := UClsMBase[c] to UClsMBase[c] + UClsMCount[c] - 1 do
+      if UMthIsStatic[j] then
+        if PyRawName(UMthNOff[j], UMthNLen[j]) = nm then begin Result := True; Exit; end;
+  end;
+end;
+
 function PyFamilyDefaultsDiffer(mmi, own: Integer): Boolean;
 { `o.go()` with nobody knowing o's class: does an override below class own have
   another default than method mmi? The default is the running function's. }
@@ -27848,6 +27872,45 @@ begin
     mmis[Result] := m;
     Inc(Result);
   end;
+end;
+
+{ What CPython says of a call with n arguments to the static or class method pi,
+  as a string node. }
+function PyClsMisfitMsg(pi, n: Integer; const who: AnsiString): Integer;
+var k, lo, hi, own: Integer; msg, nm: AnsiString;
+begin
+  own := 1;                           { cls counts, the hidden one of a static does not }
+  if Copy(Procs[pi].Params[0].Name, 1, 1) = '$' then own := 0;
+  hi := Procs[pi].ParamCount - 1;
+  lo := 0;
+  for k := 1 to hi do
+    if not ProcParamHasDefault[pi * MAX_PROC_PARAMS + k] then Inc(lo);
+  if n < lo then
+  begin
+    msg := who + '() missing ' + AIntToStr(lo - n) + ' required positional argument';
+    if lo - n > 1 then msg := msg + 's';
+    for k := n + 1 to lo do
+    begin
+      nm := #39 + Procs[pi].Params[k].Name + #39;
+      if k = n + 1 then msg := msg + ': ' + nm
+      else if k < lo then msg := msg + ', ' + nm
+      else if lo - n > 2 then msg := msg + ', and ' + nm
+      else msg := msg + ' and ' + nm;
+    end;
+  end
+  else
+  begin
+    msg := who + '() takes ';
+    if lo < hi then msg := msg + 'from ' + AIntToStr(lo + own) + ' to ';
+    msg := msg + AIntToStr(hi + own) + ' positional argument';
+    if hi + own <> 1 then msg := msg + 's';
+    msg := msg + ' but ' + AIntToStr(n + own);
+    if n + own = 1 then msg := msg + ' was given' else msg := msg + ' were given';
+  end;
+  Result := AllocNode(AN_STR_LIT);
+  ASTSOffset[Result] := StoredName(msg);
+  ASTSLen[Result] := Length(msg);
+  ASTTk[Result] := Ord(tyString);
 end;
 
 { `pyclsref_isa(recv, C)`: recv holds class C or a subclass of it }
@@ -30290,6 +30353,7 @@ begin
   begin
     clsArmPi := UMthProc_[clsCarMmi[clsCarK]];
     if clsArmPi < 0 then Continue;
+    clsRefCall := -1;
     clsArmArgs := i;
     k := clsArmArgs + 1;
     while (k < Procs[clsArmPi].ParamCount) and (k < MAX_PROC_PARAMS) and
@@ -30298,7 +30362,19 @@ begin
       Inc(clsArmArgs);
       Inc(k);
     end;
-    if clsArmArgs + 1 = Procs[clsArmPi].ParamCount then
+    if clsArmArgs + 1 <> Procs[clsArmPi].ParamCount then
+    begin
+      { it does not take this call; the other classes may }
+      clsRefSelf := AllocNode(AN_ARG);
+      ASTLeft[clsRefSelf] := PyClsMisfitMsg(clsArmPi, i, PyRawName(UClsNOff[clsCarCi[clsCarK]], UClsNLen[clsCarCi[clsCarK]]) + '.' + mname);
+      ASTRight[clsRefSelf] := -1;
+      clsRefCall := AllocNode(AN_CALL);
+      ASTIVal[clsRefCall] := FindProc('pycall_misfit');
+      if ASTIVal[clsRefCall] < 0 then Error('Nil Python: pylib (pycall_misfit) not loaded');
+      ASTTk[clsRefCall] := Ord(tyVariant);
+      ASTLeft[clsRefCall] := clsRefSelf;
+    end
+    else
     begin
       { slot 0: the blob pointer straight out of the variant, as the
         single-carrier direct call above does it. }
@@ -30334,7 +30410,9 @@ begin
       ASTIVal[clsRefCall] := clsArmPi;
       ASTTk[clsRefCall] := Ord(Procs[clsArmPi].RetType);
       ASTLeft[clsRefCall] := clsRefSelf;
-
+    end;
+    if clsRefCall >= 0 then
+    begin
       { cond: the receiver holds this carrier's class, or a subclass of it }
       clsCondCall := PyClsRefIsaNode(vtTmpSym, clsCarCi[clsCarK]);
       clsPairN := AllocNode(AN_PAIR);
@@ -56323,7 +56401,7 @@ procedure PyCollectHeldClasses;
   Unlike PyClassUsedAsValue this must not be loose: a false positive costs the
   class its typed fields. }
 var j, k, rIdx, lo, hi, depth: Integer;
-    nm, names: AnsiString;
+    nm, names, makers: AnsiString;
     atStart, skipStmt, inHdr, inAnn, grew: Boolean;
     isCls: array[0..4095] of Boolean;   { by length, first and last letter: what cannot be a class }
 
@@ -56418,7 +56496,7 @@ begin
       PyHeldNames := PyHeldNames + nm + ':';
     end;
   end;
-  if PyHeldNames = ':' then Exit;
+  if PyHeldNames <> ':' then
   { A held class may have its __init__ from a base, so its bases are held too.
     From the headers: this is asked before the classes have their parents. }
   repeat
@@ -56447,6 +56525,55 @@ begin
             Inc(k);
           end;
         end;
+    end;
+  until not grew;
+  { `cls(..)` in a class makes the classes below it as well, `type(self)(..)`
+    and `self.__class__(..)` too }
+  makers := ':';
+  rIdx := 0;
+  while PyPyRangeAt(rIdx, lo, hi) do
+  begin
+    Inc(rIdx);
+    nm := '';
+    k := 0;        { the end of the class body around j }
+    for j := lo to hi - 3 do
+    begin
+      if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and (j >= k) then
+      begin
+        nm := GetTokenStr(j + 1);
+        k := PySkipNestedSuite(j);
+      end;
+      if (j < k) and (j > lo + 1) and (nm <> '') and (Tokens[j].Kind = tkLParen) and (Tokens[j + 1].Kind <> tkRParen) then
+        if (PyNcIs(j - 1, 'cls') or PyNcIs(j - 1, '__class__')) and (Tokens[j - 2].Kind <> tkFunction) or
+           (Tokens[j - 1].Kind = tkRParen) and PyNcIs(j - 2, 'self') and (Tokens[j - 3].Kind = tkLParen) and
+           PyNcIs(j - 4, 'type') then
+          if Pos(':' + nm + ':', makers) = 0 then makers := makers + nm + ':';
+    end;
+  end;
+  if makers = ':' then Exit;
+  repeat
+    grew := False;
+    rIdx := 0;
+    while PyPyRangeAt(rIdx, lo, hi) do
+    begin
+      Inc(rIdx);
+      for j := lo to hi - 3 do
+        if (Tokens[j].Kind = tkClass) and (Tokens[j + 1].Kind = tkIdent) and (Tokens[j + 2].Kind = tkLParen) then
+          if Pos(':' + GetTokenStr(j + 1) + ':', PyHeldNames) = 0 then
+          begin
+            k := j + 3;
+            while (k < hi) and not (Tokens[k].Kind in [tkRParen, tkNewline]) do
+            begin
+              if (Tokens[k].Kind = tkIdent) and (Pos(':' + GetTokenStr(k) + ':', makers) > 0) then
+              begin
+                PyHeldNames := PyHeldNames + GetTokenStr(j + 1) + ':';
+                makers := makers + GetTokenStr(j + 1) + ':';
+                grew := True;
+                Break;
+              end;
+              Inc(k);
+            end;
+          end;
     end;
   until not grew;
 end;
@@ -71178,6 +71305,14 @@ begin
             allows it, and Self is the instance's RUNTIME class -- not the static type
             of the variable -- so it comes from __pxxRttiOf(obj), not a fixed
             AN_CLASSREF. }
+          { ...and a class below may have a method of its own for it }
+          if (CurTok.Kind = tkLParen) and PyStaticOverridden(mmi) then
+          begin
+            node := PyMakeDynMethCall(PyForceVariant(node), PyRawName(UMthNOff[mmi], UMthNLen[mmi]));
+            tk := IntToTypeKind(ASTTk[node]);
+            recName := REC_NONE;
+            Continue;
+          end;
           if (ProcPyStarIdx[mpi] < 0) and (CurTok.Kind = tkLParen) and PyCallHasStarArgAt(TokPos - 1) then
           begin
             { `self.make(*xs)`: how many there are is known at run time only }
@@ -79669,6 +79804,12 @@ begin
           what picks the overload (bug-nilpy-a-builtin-type-as-a-key-callback-
           segfaults) }
         PyFixCallableTypeArgs(name, argsHead, nArgs);
+        { `max(obj, key=f)`: as an object of a class of the program it met
+          max(a, b), which compared it with the key }
+        if (nArgs = 2) and (CaseEqual(name, 'max') or CaseEqual(name, 'min')) then
+          if PyProcParamNamedFrom(procIdx, 'key', 0) and (IntToTypeKind(ASTTk[ASTLeft[argsHead]]) = tyClass) then
+            if not PyRecIsPylibOwnClass(ResolveNodeRec(ASTLeft[argsHead])) then
+              ASTLeft[argsHead] := PyForceVariant(ASTLeft[argsHead]);
         currArg := argsHead;
         for i := 0 to nArgs - 1 do
         begin

@@ -1,0 +1,22 @@
+# classes whose class methods of one name take different parameters
+class A:
+    @classmethod
+    def mk(cls, x): return "A", cls.__name__, x
+    @staticmethod
+    def st(): return "A.st"
+class B:
+    @classmethod
+    def mk(cls, x, y): return "B", cls.__name__, x, y
+    @staticmethod
+    def st(z): return "B.st", z
+def f(c, *a): return c.mk(*a)
+def g(c): return c.mk(1)
+def h(c): return c.mk(1, 2)
+def s(c): return c.st()
+print(g(A), h(B), s(A), g(A()), h(B()), f(A, 1), f(B, 3, 4))
+for c, w in ((A, h), (B, g), (B, s)):
+    try: w(c)
+    except TypeError as e: print("TypeError", e)
+reg = {"a": A, "b": B}
+print(reg["a"].mk(5), reg["b"].mk(5, 6), reg["b"].st(1), [k.st() for k in (A,)])
+

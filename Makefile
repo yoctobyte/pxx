@@ -6370,6 +6370,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_classmethods_of_one_name_with_other_parameters.npy $(TESTTMP)/test_nilpy_b84_45_1_26
+	$(TESTTMP)/test_nilpy_b84_45_1_26 | diff -u test/test_nilpy_classmethods_of_one_name_with_other_parameters.expected -
+	./$(COMPILER) test/test_nilpy_reversed_calls_dunder_reversed.npy $(TESTTMP)/test_nilpy_b84_44_1_26
+	$(TESTTMP)/test_nilpy_b84_44_1_26 | diff -u test/test_nilpy_reversed_calls_dunder_reversed.expected -
+	./$(COMPILER) test/test_nilpy_protocol_of_self_defined_below.npy $(TESTTMP)/test_nilpy_b84_43_1_26
+	$(TESTTMP)/test_nilpy_b84_43_1_26 | diff -u test/test_nilpy_protocol_of_self_defined_below.expected -
+	./$(COMPILER) test/test_nilpy_classmethod_overridden_below_the_caller.npy $(TESTTMP)/test_nilpy_b84_42_1_26
+	$(TESTTMP)/test_nilpy_b84_42_1_26 | diff -u test/test_nilpy_classmethod_overridden_below_the_caller.expected -
+	./$(COMPILER) test/test_nilpy_mapping_views_and_max_of_an_iterable_object.npy $(TESTTMP)/test_nilpy_b84_41_1_26
+	$(TESTTMP)/test_nilpy_b84_41_1_26 | diff -u test/test_nilpy_mapping_views_and_max_of_an_iterable_object.expected -
+	./$(COMPILER) test/test_nilpy_lambda_as_an_operator_method.npy $(TESTTMP)/test_nilpy_b84_40_1_26
+	$(TESTTMP)/test_nilpy_b84_40_1_26 | diff -u test/test_nilpy_lambda_as_an_operator_method.expected -
 	./$(COMPILER) test/test_nilpy_program_json_and_forth.npy $(TESTTMP)/test_nilpy_b84_39_1_26
 	$(TESTTMP)/test_nilpy_b84_39_1_26 | diff -u test/test_nilpy_program_json_and_forth.expected -
 	./$(COMPILER) test/test_nilpy_program_graph_and_money.npy $(TESTTMP)/test_nilpy_b84_38_1_26

@@ -1,0 +1,42 @@
+# an operator written as a lambda in the class body
+class F:
+    def __init__(self, d): self._d = d
+    __getitem__ = lambda s, k: s._d[k]
+print(F({"a": 1})["a"])
+
+class F_1:
+    def __init__(self, d): self._d = d
+    __getitem__ = lambda s, k: s._d[k]
+    __len__ = lambda s: len(s._d)
+    __iter__ = lambda s: iter(s._d)
+f_1 = F_1({"a": 1}); print(f_1["a"], len(f_1), list(f_1))
+
+import collections.abc as cabc
+class F_2(cabc.Mapping):
+    def __init__(self, d): self._d = d
+    def __getitem__(self, k): return self._d[k]
+    def __iter__(self): return iter(self._d)
+    def __len__(self): return len(self._d)
+print(F_2({"a": 1})["a"])
+
+from collections.abc import Mapping
+class F_3(Mapping):
+    def __init__(self, d): self._d = d
+    __getitem__ = lambda self, k: self._d[k]
+    __iter__ = lambda s: iter(s._d)
+    __len__ = lambda s: len(s._d)
+print(F_3({"a": 1})["a"])
+
+class M_4:
+    def __getitem__(self, k): raise KeyError(k)
+class F_4(M_4):
+    __getitem__ = lambda self, k: k + 1
+print(F_4()[1])
+
+class M_5:
+    def go(self, k): raise KeyError(k)
+class F_5(M_5):
+    go = lambda self, k: k + 1
+print(F_5().go(1))
+
+

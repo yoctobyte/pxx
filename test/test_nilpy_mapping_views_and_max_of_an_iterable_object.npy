@@ -1,0 +1,161 @@
+# keys(), items() and values() of a Mapping are views; max(obj, key=..)
+import abc, collections.abc as cabc, functools, itertools, operator
+class LazySeq(cabc.Sequence):
+    def __init__(self, it): self._it, self._buf = iter(it), []
+    def _fill(self, n):
+        while n is None or len(self._buf) <= n:
+            try: self._buf.append(next(self._it))
+            except StopIteration: return False
+        return True
+    def __getitem__(self, i):
+        if isinstance(i, slice): self._fill(None if i.stop is None or i.stop < 0 else i.stop); return self._buf[i]
+        if i < 0: self._fill(None)
+        elif not self._fill(i): raise IndexError(i)
+        return self._buf[i]
+    def __len__(self): self._fill(None); return len(self._buf)
+def primes():
+    yield 2; found = [2]
+    for n in itertools.count(3, 2):
+        if all(n % p for p in itertools.takewhile(lambda p: p * p <= n, found)): found.append(n); yield n
+p = LazySeq(primes()); print(p[10], p[:5], len(p._buf)); q = LazySeq("hello"); print(q[-1], len(q), "l" in q, q.index("l"), q.count("l"), list(reversed(q)), q[1:3])
+try: q[9]
+except IndexError as e: print("idx", e)
+class Frozen(cabc.Mapping):
+    def __init__(self, *a, **k): self._d = dict(*a, **k)
+    __getitem__ = lambda s, k: s._d[k]
+    __iter__ = lambda s: iter(s._d)
+    __len__ = lambda s: len(s._d)
+    def __hash__(self): return functools.reduce(operator.xor, map(hash, self.items()), 0)
+f = Frozen(a=1, b=2); print(f["a"], f.get("z", 0), "b" in f, dict(f), list(f.items()), f == {"a": 1, "b": 2}, {f: 1}[Frozen(b=2, a=1)], {**f, "c": 3}, sorted(f.keys() & {"a"}))
+class Bag(cabc.MutableSet):
+    def __init__(self, it=()): self.d = {}; [self.add(x) for x in it]
+    def add(self, x): self.d[x] = 1
+    def discard(self, x): self.d.pop(x, None)
+    def __contains__(self, x): return x in self.d
+    def __iter__(self): return iter(self.d)
+    def __len__(self): return len(self.d)
+    def __repr__(self): return f"Bag({sorted(self.d)})"
+b = Bag("abc"); b |= Bag("cd"); b.remove("a"); print(b, b & Bag("bz"), b - Bag("b"), b <= Bag("bcde"), b.isdisjoint(Bag("x")), b ^ Bag("bq"))
+try: b.remove("zz")
+except KeyError as e: print("key", e)
+print(isinstance(b, cabc.Set), isinstance(f, cabc.Mapping), isinstance([], cabc.Sequence), isinstance(p, cabc.Iterable), isinstance(3, cabc.Hashable), callable(f))
+
+import string, random
+class Trie_1:
+    def __init__(self): self.kids, self.end = {}, False
+    def add(self, w):
+        n = self
+        for c in w: n = n.kids.setdefault(c, Trie_1())
+        n.end = True; return self
+    def walk(self, pre=""):
+        if self.end: yield pre
+        for c, k in sorted(self.kids.items()): yield from k.walk(pre + c)
+    def find(self, pre):
+        n = self
+        for c in pre:
+            if c not in n.kids: return
+            n = n.kids[c]
+        yield from n.walk(pre)
+    def __contains__(self, w): return any(x == w for x in self.find(w))
+t_1 = Trie_1()
+for w in "to tea ten i in inn".split(): t_1.add(w)
+print(list(t_1.walk()), list(t_1.find("te")), list(t_1.find("x")), "tea" in t_1, "te" in t_1)
+def caesar_1(s, k): a = string.ascii_lowercase; return s.translate(str.maketrans(a + a.upper(), a[k:] + a[:k] + (a[k:] + a[:k]).upper()))
+print(caesar_1("Hello, World!", 3), caesar_1(caesar_1("Hello", 3), -3 % 26))
+def rle_1(s):
+    out = []
+    for c in s:
+        if out and out[-1][0] == c: out[-1][1] += 1
+        else: out.append([c, 1])
+    return "".join(f"{c}{n if n > 1 else ''}" for c, n in out)
+print(rle_1("aaabccd"), rle_1(""))
+def edit_1(a, b):
+    p = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        c = [i]
+        for j, y in enumerate(b, 1): c.append(min(p[j] + 1, c[-1] + 1, p[j - 1] + (x != y)))
+        p = c
+    return p[-1]
+print(edit_1("kitten", "sitting"), edit_1("", "abc"))
+def roman_1(n):
+    out = ""
+    for v, r in zip((1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1), "M CM D CD C XC L XL X IX V IV I".split()): q, n = divmod(n, v); out += r * q
+    return out
+print([roman_1(n) for n in (4, 9, 1994, 2024)], f"{255:08b} {255:#x} {1234567:_} {0.1234:.1%} {'x':*^5} {-5:+04d} {3.14159:<8.2f}| {1e10:g} {12:>5}|")
+print("%-5s|%05.1f|%x|%%|%c|%s" % ("ab", 3.14159, 255, "z", (1,)), "{0[a]} {1.real} {2!r:>5}".format({"a": 1}, 5, "q"), "a\tb".expandtabs(4), "ß".upper(), "İ".lower() == "i̇", "abc".center(9, "."), "x=1;y=2".partition(";"), " a b ".split(" "), "a,b,,".rsplit(",", 2))
+
+import time, functools, collections, random
+class Event_2:
+    def __init__(self): self.h = collections.defaultdict(list)
+    def on(self, name, fn=None, *, prio=0):
+        if fn is None: return functools.partial(self.on, name, prio=prio)
+        self.h[name].append((prio, fn)); self.h[name].sort(key=lambda t: -t[0]); return fn
+    def emit(self, name, *a, **k): return [f(*a, **k) for _, f in self.h[name]]
+ev_2 = Event_2()
+@ev_2.on("x")
+def low_2(v): return ("low_2", v)
+@ev_2.on("x", prio=5)
+def high_2(v): return ("high_2", v)
+ev_2.on("y", lambda *a: a); print(ev_2.emit("x", 3), ev_2.emit("y", 1, 2), ev_2.emit("z"), low_2(1))
+class cached_2:
+    def __init__(self, f): self.f, self.m = f, {}; functools.update_wrapper(self, f)
+    def __call__(self, *a):
+        if a not in self.m: self.m[a] = self.f(*a)
+        return self.m[a]
+@cached_2
+def fib_2(n): "fib_2 doc"; return n if n < 2 else fib_2(n - 1) + fib_2(n - 2)
+print(fib_2(50), len(fib_2.m), fib_2.__name__, fib_2.__doc__)
+def retry_2(times, exc=Exception):
+    def deco(f):
+        @functools.wraps(f)
+        def w(*a, **k):
+            last = None
+            for i in range(times):
+                try: return f(*a, **k, attempt=i)
+                except exc as e: last = e
+            raise RuntimeError(f"{f.__name__} failed {times}x") from last
+        return w
+    return deco
+@retry_2(3, ValueError)
+def flaky_2(n, attempt=0):
+    if attempt < n: raise ValueError(attempt)
+    return "ok", attempt
+print(flaky_2(2))
+try: flaky_2(5)
+except RuntimeError as e: print(e, repr(e.__cause__))
+
+from collections.abc import Mapping, MutableMapping, KeysView, ItemsView
+import collections
+class F_3(Mapping):
+    def __init__(self, d): self._d = d
+    def __getitem__(self, k): return self._d[k]
+    def __iter__(self): return iter(self._d)
+    def __len__(self): return len(self._d)
+    def __repr__(self): return "F_3" + repr(self._d)
+f_3 = F_3({"a": 1, "b": 2}); ks = f_3.keys(); print(ks, f_3.items(), f_3.values(), len(ks), "a" in ks, ("a", 1) in f_3.items(), 2 in f_3.values())
+print(sorted(ks & {"a", "z"}), sorted(ks | {"z"}), sorted(ks - {"a"}), ks == {"a", "b"}, ks <= {"a", "b", "c_3"}, list(f_3.items()), sorted(f_3.values()), max(f_3, key=f_3.get))
+f_3._d["c_3"] = 3; print(len(ks), list(ks), [k + str(v) for k, v in f_3.items()], isinstance(ks, KeysView), dict(f_3.items()), {**f_3}, sum(f_3.values()))
+for k, v in f_3.items(): print(k, v, end=" ")
+print(sorted(f_3.items(), key=lambda t: -t[1])[0], {"a": 1}.keys() & f_3.keys(), list(zip(f_3.keys(), f_3.values()))[0])
+u_3 = collections.UserDict(x=1, y=2); print(u_3.keys(), sorted(u_3.items()), list(u_3.values()), u_3); u_3.update(z=3); print(len(u_3), list(u_3))
+c_3 = collections.ChainMap({"a": 1}, {"b": 2}); print(sorted(c_3.keys()), sorted(c_3.items()), sorted(c_3.values()))
+
+class M_4:
+    def get(self, k, d=None):
+        try: return self[k]
+        except KeyError: return d
+class F_4(M_4):
+    def __init__(self, d): self._d = d
+    def __getitem__(self, k): return self._d[k]
+    def __iter__(self): return iter(self._d)
+f_4 = F_4({"a": 1, "b": 2})
+print(max(f_4, key=f_4.get))
+
+class F_5:
+    def __init__(self, d): self._d = d
+    def g(self, k): return self._d[k]
+    def __iter__(self): return iter(self._d)
+f_5 = F_5({"a": 1, "b": 2})
+print(max(f_5, key=lambda k: f_5.g(k)), min(f_5, key=f_5.g), max(f_5), sorted(f_5, key=f_5.g, reverse=True))
+
+
