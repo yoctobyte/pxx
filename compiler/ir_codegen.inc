@@ -8503,7 +8503,8 @@ begin
 end;
 
 { A C call's register argument that loads straight into its SysV register,
-  with no `rax; push; ... pop <reg>` round trip: an integer constant, a
+  with no `rax; push; ... pop <reg>` round trip: an integer constant, a C
+  string literal's address (IR_CONST_DATA), a
   plain scalar local or by-value parameter whose address is never taken
   (ArgSymAddrClean: no sibling argument's call can write it), or the address
   of a plain local. Such an argument has no side effects and reads nothing a
@@ -8519,6 +8520,8 @@ begin
   case IRKind[n] of
     IR_CONST_INT:
       Result := True;
+    IR_CONST_DATA:
+      Result := IRIVal[n] >= 0;   { a C string literal; not a dataref sentinel }
     IR_LOAD_SYM:
       begin
         si := IRA[n];
@@ -8603,6 +8606,18 @@ begin
       end;
     IR_LEA:
       EmitAsmX64(['lea %r64, [rbp+%]', reg, Syms[IRA[n]].Offset]);
+    IR_CONST_DATA:
+      { a C string literal's address, as IR_CONST_DATA's own `mov rax, @data` }
+      case reg of
+        0: EmitAsmX64(['mov rax, @data', Integer(IRIVal[n])]);
+        1: EmitAsmX64(['mov rcx, @data', Integer(IRIVal[n])]);
+        2: EmitAsmX64(['mov rdx, @data', Integer(IRIVal[n])]);
+        6: EmitAsmX64(['mov rsi, @data', Integer(IRIVal[n])]);
+        7: EmitAsmX64(['mov rdi, @data', Integer(IRIVal[n])]);
+        8: EmitAsmX64(['mov r8, @data', Integer(IRIVal[n])]);
+        9: EmitAsmX64(['mov r9, @data', Integer(IRIVal[n])]);
+      else Error('compiler error: CArgRegDirectLoad: no data-address form for register ' + AIntToStr(reg));
+      end;
   end;
 end;
 
