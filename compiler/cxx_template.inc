@@ -490,13 +490,25 @@ procedure CxtResolveInstanceBases(cls: Integer); forward;
   SmallPtrSet<typename GraphTraits<GraphT>::NodeRef, 8> failed: the
   instance lost that argument and its operator== took no po_iterator.
   Substituted again it is concrete, and kept }
+{ the bases being substituted here, outermost first: one met again
+  inside its own substitution is the pattern's base reached through its
+  own argument (llvm ConstantLog2<N> : integral_constant<size_t,
+  ConstantLog2<N / 2>::value + 1>, its value's type asked while N / 2 is
+  folded), which asked again without end (WholeProgramDevirt.cpp). An
+  instance's chain (<8>, <4>, ...) goes through each instance's own base }
+var CxtBaseSubstB: array[0..63] of Integer;
+    CxtBaseSubstN: Integer = 0;
 function CxtBaseClassOf(b: Integer): Integer;
-var t: Integer; failed: Boolean; why: AnsiString;
+var t, k: Integer; failed: Boolean; why: AnsiString;
 begin
   Result := CxtClassOf(CtBType[b]);
   if (Result >= 0) or (CtBType[b] < 0) or (CtTKind[CtUnqual(CtBType[b])] <> ctkSpecial) then Exit;
+  for k := 0 to CxtBaseSubstN - 1 do if CxtBaseSubstB[k] = b then Exit;
+  if CxtBaseSubstN > High(CxtBaseSubstB) then Exit;
+  CxtBaseSubstB[CxtBaseSubstN] := b; Inc(CxtBaseSubstN);
   failed := CxtSubstFailed; why := CxtWhy;
   t := CxtSubstType(CtBType[b]);
+  Dec(CxtBaseSubstN);
   if not CxtSubstFailed and (t >= 0) and not CtIsDependent(t) then
   begin
     Result := CxtClassOf(t);
