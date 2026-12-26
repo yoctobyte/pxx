@@ -768,7 +768,7 @@ const
                             interface value's IMT from it by ID at run time — which is
                             what lets an interface VALUE be a single instance pointer
                             (FPC's ABI) instead of a fat {IMT,instance} pair. }
-  RTTI_PROP_SIZE   = 64;  { name,kind,typeRef,getKind,getRef,setKind,setRef,ordType }
+  RTTI_PROP_SIZE   = 72;  { name,kind,typeRef,getKind,getRef,setKind,setRef,ordType,propType }
   RTTI_METH_SIZE   = 48;  { name,code,arity,retKind,paramKindsPtr,flags — ALL
                             methods (not just published), so method invoke-by-name
                             reaches any class incl. NilPy-lowered ones, and the
@@ -2371,6 +2371,9 @@ const
   TYPEINFO_KEY_CLASSREF = 1000;  { TYPEINFO_REQ_CAT_ORD keys that are no TTypeKind: TClass, }
   TYPEINFO_KEY_WIDESTR  = 1001;  { WideString / UnicodeString, }
   TYPEINFO_KEY_WIDECHAR = 1002;  { WideChar / UnicodeChar }
+  TYPEINFO_KEY_DATETIME = 1003;  { TDateTime, then TDate and TTime: Doubles with a name of their own }
+  TYPEINFO_KEY_DATE = 1004;
+  TYPEINFO_KEY_TIME = 1005;
   TYPEINFO_REQ_CAT_CLASS  = 2;  { class type: key = UCls index }
   TYPEINFO_REQ_CAT_RECORD = 3;  { record type: key = UCls index (UClsIsRecord) }
   { A NAMED structural type — subrange, set, procedural type, string[N] — where
@@ -3518,6 +3521,7 @@ type
     the DCE_WHY_IMT..DCE_WHY_PYSIG block. It is REPORTING ONLY: every kind is
     marked exactly as before, so no kind here changes what survives. }
 const
+  PACKENUM_CORBA = 32;   { ... and the interfaces-corba bit }
   PACKENUM_MPLUS = 16;   { the $M+ bit in PackEnumVal and the TokPackEnum words }
   MFK_VMT      = 0;   { UClsVMTOffset[ci] + slot*8 -- a real dispatch slot }
   MFK_IMT      = 1;   { an interface method table entry }
@@ -9645,6 +9649,9 @@ var
   UPropWriteMLen: array[0..MAX_UPROP-1] of Integer;
   UPropPub    : array[0..MAX_UPROP-1] of Integer;  { 1 = published, 0 = other }
   UPropEnumId : array[0..MAX_UPROP-1] of Integer;  { enum type index if prop is enum-typed, else -1 }
+  UPropTiCat  : array[0..MAX_UPROP-1] of Integer;  { TypeInfo of its type: TYPEINFO_REQ_CAT_* and key; 0 = unknown }
+  UPropTiKey  : array[0..MAX_UPROP-1] of Integer;
+  UPropRttiOff: array[0..MAX_UPROP-1] of Integer;  { its TPropInfo in Data[], 0 = none }
   UPropSetEnumId : array[0..MAX_UPROP-1] of Integer;  { element enum type index if prop is set-typed, else -1 }
   UPropIsIndexed : array[0..MAX_UPROP-1] of Boolean;  { array property: `property Items[i: TIdx]: T` — getter/setter take the index as an extra arg }
   UPropIsClass  : array[0..MAX_UPROP-1] of Boolean;  { `class property` }

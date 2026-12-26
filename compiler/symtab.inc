@@ -1206,6 +1206,7 @@ function RegisterTypeInfoReq(cat, key: Integer): Integer;
   EmitRTTI (class/record TypeInfo needs UClsRTTIOff, only known by then). }
 var i: Integer;
 begin
+  if (cat = TYPEINFO_REQ_CAT_ORD) and (key = Ord(tyInt32)) then key := Ord(tyInteger);
   i := 0;
   while i < TypeInfoReqCount do
   begin
@@ -1222,6 +1223,87 @@ begin
   TypeInfoReqKey[Result] := key;
   TypeInfoReqOff[Result] := -1;
   Inc(TypeInfoReqCount);
+end;
+
+function TypeInfoOrdKey(const nm: AnsiString; tk: TTypeKind): Integer;
+{ the key of the ordinal or float type nm. TypeInfo(TDateTime) is not
+  TypeInfo(Double) in fpc; NativeInt is a type of its own, PtrInt is Int64 }
+begin
+  TypeInfoOrdKey := Ord(tk);
+  if (tk in [tyNativeInt, tyNativeUInt]) and not (CaseEqual(nm, 'nativeint') or CaseEqual(nm, 'nativeuint')) then
+  begin
+    if TARGET_PTR_SIZE = 8 then
+    begin if tk = tyNativeInt then TypeInfoOrdKey := Ord(tyInt64) else TypeInfoOrdKey := Ord(tyUInt64); end
+    else if tk = tyNativeInt then TypeInfoOrdKey := Ord(tyInteger)
+    else TypeInfoOrdKey := Ord(tyUInt32);
+  end;
+  if tk <> tyDouble then Exit;
+  if CaseEqual(nm, 'tdatetime') then TypeInfoOrdKey := TYPEINFO_KEY_DATETIME
+  else if CaseEqual(nm, 'tdate') then TypeInfoOrdKey := TYPEINFO_KEY_DATE
+  else if CaseEqual(nm, 'ttime') then TypeInfoOrdKey := TYPEINFO_KEY_TIME;
+end;
+
+function AliasIsItsTarget(ai: Integer): Boolean;
+{ `TMyInt = Integer`: a plain scalar rename, which defines no type.
+  bug-a-a-plain-type-alias-gets-its-own-rtti-blob-so-typeinfo-pointer-dispatch-misses }
+begin
+  AliasIsItsTarget := (ai >= 0) and (not AliasIsDistinct[ai]) and
+    (not AliasIsSub[ai]) and (AliasProcSig[ai] < 0) and
+    (AliasStrCap[ai] = 0) and (AliasFileRecSize[ai] = 0) and
+    (AliasSemId[ai] = 0) and
+    ((AliasStrElemTk[ai] = 0) or (AliasStrElemTk[ai] = Ord(tyChar))) and
+    (AliasTk[ai] <> Ord(tySet)) and (AliasTk[ai] <> Ord(tyRecord)) and
+    (AliasTk[ai] <> Ord(tyClass)) and (AliasTk[ai] <> Ord(tyUnknown)) and
+    ((AliasTk[ai] <> Ord(tyPointer)) or
+     ((AliasPtrDepth[ai] = 0) and (AliasElemRec[ai] < REC_UCLASS_BASE)));
+end;
+
+procedure PropTypeInfoReq(const nm: AnsiString; tk: TTypeKind; recId, semId: Integer; var cat, key: Integer);
+{ what TypeInfo(nm) would register for a property declared `: nm`; tk, recId and
+  semId are what the type parser said of it, nm = '' when it is no single name }
+var ai: Integer;
+begin
+  cat := 0; key := 0;
+  if (semId >= 0) and (semId < EnumTypeCount) then
+  begin
+    cat := TYPEINFO_REQ_CAT_ENUM; key := semId;
+    Exit;
+  end;
+  ai := -1;
+  if nm <> '' then
+  begin
+    ai := FindArrayType(nm);
+    if ai >= 0 then
+    begin
+      cat := TYPEINFO_REQ_CAT_ARRAY; key := ai;
+      Exit;
+    end;
+    ai := FindTypeAlias(nm);
+  end;
+  if (ai >= 0) and (AliasProcSig[ai] < 0) and (recId >= REC_UCLASS_BASE) and (tk in [tyClass, tyRecord]) then ai := -1;
+  if (ai >= 0) and (not AliasIsItsTarget(ai)) then
+  begin
+    cat := TYPEINFO_REQ_CAT_ALIAS; key := ai;
+    if (AliasTk[ai] = Ord(tyAnsiString)) and (not AliasIsDistinct[ai]) and (AliasStrElemTk[ai] <> 0) and
+       (AliasStrElemTk[ai] <> Ord(tyChar)) then
+    begin
+      cat := TYPEINFO_REQ_CAT_ORD; key := TYPEINFO_KEY_WIDESTR;
+    end;
+    Exit;
+  end;
+  if (tk in [tyClass, tyRecord]) then
+  begin
+    if (recId < REC_UCLASS_BASE) or (recId - REC_UCLASS_BASE >= UClsCount) then Exit;
+    key := recId - REC_UCLASS_BASE;
+    if UClsIsRecord[key] then cat := TYPEINFO_REQ_CAT_RECORD else cat := TYPEINFO_REQ_CAT_CLASS;
+    Exit;
+  end;
+  if tk in [tyUnknown, tySet] then Exit;
+  cat := TYPEINFO_REQ_CAT_ORD;
+  if CaseEqual(nm, 'widestring') or CaseEqual(nm, 'unicodestring') then key := TYPEINFO_KEY_WIDESTR
+  else if CaseEqual(nm, 'widechar') or CaseEqual(nm, 'unicodechar') then key := TYPEINFO_KEY_WIDECHAR
+  else if tk = tyString then key := Ord(tyAnsiString)
+  else key := TypeInfoOrdKey(nm, tk);
 end;
 
 procedure AddEnumVal(noff, nlen, ordVal: Integer);
@@ -3093,6 +3175,7 @@ begin
     UPropPub[dst] := UPropPub[src];
     UPropEnumId[dst] := UPropEnumId[src];
     UPropSetEnumId[dst] := UPropSetEnumId[src];
+    UPropTiCat[dst] := UPropTiCat[src]; UPropTiKey[dst] := UPropTiKey[src]; UPropRttiOff[dst] := 0;
     UPropIsIndexed[dst] := UPropIsIndexed[src];
     UPropHasIndex[dst] := UPropHasIndex[src];
     UPropVis[dst] := UPropVis[src];  UPropIsClass[dst] := UPropIsClass[src];
@@ -3124,6 +3207,7 @@ begin
   UPropPub[pri] := 0;
   UPropEnumId[pri] := -1;
   UPropSetEnumId[pri] := -1;
+  UPropTiCat[pri] := 0; UPropTiKey[pri] := 0; UPropRttiOff[pri] := 0;
   UPropIsIndexed[pri] := False;
   UPropIsDefault[pri] := False;
   UPropCount := UPropCount + 1;
@@ -15589,6 +15673,14 @@ begin
      (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown)) and
      (Ord(MatchArgPtrElemTk[j]) <> ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j]) then
     Result := False;
+  { an untyped pointer is no class reference: GetPropList(TypeInfo(T), l) has a
+    TClass overload beside the PTypeInfo one
+    bug-p-an-untyped-pointer-runs-the-tclass-overload }
+  if Result and PasSourceNow and MatchArgElemValid and (paramTk = tyPointer) and
+     (argTk = tyPointer) and (j >= 0) and (j < MAX_PROC_PARAMS) and
+     (MatchArgPtrElemTk[j] = tyUnknown) and (not (MatchArgNilValid and MatchArgNil[j])) and
+     (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] = Ord(tyClass)) then
+    Result := False;
   { pointers to two records are two types
     bug-p-overloads-on-pointers-to-different-records-run-the-first }
   if Result and PasSourceNow and MatchArgElemValid and (paramTk = tyPointer) and
@@ -15883,7 +15975,8 @@ begin
     else if (pe = Ord(tyRecord)) and (ae = tyRecord) and
             RecIdsDistinctNamed(MatchArgPtrElemRec[j], ProcParamPtrElemRec[k]) then PasConvLevel := 9
     else if pe = Ord(ae) then PasConvLevel := 0
-    else if ae = tyUnknown then PasConvLevel := 2
+    else if ae = tyUnknown then
+    begin if pe = Ord(tyClass) then PasConvLevel := 3 else PasConvLevel := 2; end
     else PasConvLevel := 9;
     Exit;
   end;

@@ -5472,15 +5472,7 @@ begin
           typed pointer, a non-byte string element. The enum and record aliases
           are routed above.
           bug-a-a-plain-type-alias-gets-its-own-rtti-blob-so-typeinfo-pointer-dispatch-misses }
-        if (tiAlias >= 0) and (not AliasIsDistinct[tiAlias]) and
-           (not AliasIsSub[tiAlias]) and (AliasProcSig[tiAlias] < 0) and
-           (AliasStrCap[tiAlias] = 0) and (AliasFileRecSize[tiAlias] = 0) and
-           (AliasSemId[tiAlias] = 0) and
-           ((AliasStrElemTk[tiAlias] = 0) or (AliasStrElemTk[tiAlias] = Ord(tyChar))) and
-           (AliasTk[tiAlias] <> Ord(tySet)) and (AliasTk[tiAlias] <> Ord(tyRecord)) and
-           (AliasTk[tiAlias] <> Ord(tyClass)) and (AliasTk[tiAlias] <> Ord(tyUnknown)) and
-           ((AliasTk[tiAlias] <> Ord(tyPointer)) or
-            ((AliasPtrDepth[tiAlias] = 0) and (AliasElemRec[tiAlias] < REC_UCLASS_BASE))) then
+        if AliasIsItsTarget(tiAlias) then
         begin
           tiTk := IntToTypeKind(AliasTk[tiAlias]);
           tiAlias := -1;
@@ -5515,7 +5507,7 @@ begin
         else if tiTk <> tyUnknown then
         begin
           ASTLeft[node] := 1;
-          ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ORD, Ord(tiTk));
+          ASTIVal[node] := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_ORD, TypeInfoOrdKey(tiName, tiTk));
         end
         else if tiArr >= 0 then
         begin

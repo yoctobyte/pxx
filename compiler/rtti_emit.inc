@@ -384,6 +384,7 @@ begin
 
   { ordType: type-kind hint (size/sign for ordinals) }
   PatchDataU64(piPos + 56, tk);
+  UPropRttiOff[pri] := piPos;   { EmitTypeInfoHeaders fills PropType }
 end;
 
 { Fill a MethInfo record (RTTI_METH_SIZE bytes) at the already-reserved offset
@@ -1896,11 +1897,11 @@ function PxxTkToFPCKind(tk: Integer): Integer;
 begin
   case tk of
     Ord(tyInteger), Ord(tyInt8), Ord(tyUInt8), Ord(tyInt16), Ord(tyUInt16),
-    Ord(tyInt32), Ord(tyUInt32), Ord(tyNativeInt), Ord(tyNativeUInt),
-    Ord(tyPromoInt32):
+    Ord(tyInt32), Ord(tyUInt32), Ord(tyPromoInt32):
       Result := 1;                                        { tkInteger }
     Ord(tyChar): Result := 2;                              { tkChar }
-    Ord(tySingle), Ord(tyDouble), Ord(tyExtended): Result := 4; { tkFloat }
+    Ord(tySingle), Ord(tyDouble), Ord(tyExtended),
+    TYPEINFO_KEY_DATETIME, TYPEINFO_KEY_DATE, TYPEINFO_KEY_TIME: Result := 4; { tkFloat }
     Ord(tySet): Result := 5;                               { tkSet }
     Ord(tyShortString), Ord(tyFixedString), Ord(tyString): Result := 7; { tkSString }
     Ord(tyAnsiString): Result := 9;                        { tkAString }
@@ -1910,6 +1911,8 @@ begin
     Ord(tyBoolean): Result := 18;                          { tkBool }
     Ord(tyInt64), Ord(tyPromoInt64): Result := 19;         { tkInt64 }
     Ord(tyUInt64): Result := 20;                           { tkQWord }
+    Ord(tyNativeInt): if TARGET_PTR_SIZE = 8 then Result := 19 else Result := 1;
+    Ord(tyNativeUInt): if TARGET_PTR_SIZE = 8 then Result := 20 else Result := 1;
     Ord(tyPointer): Result := 29;                          { tkPointer }
     TYPEINFO_KEY_CLASSREF: Result := 28;                   { tkClassRef }
     TYPEINFO_KEY_WIDESTR: Result := 24;                    { tkUString }
@@ -1927,7 +1930,10 @@ begin
     TYPEINFO_KEY_CLASSREF: Result := 'TClass';
     TYPEINFO_KEY_WIDESTR: Result := 'UnicodeString';
     TYPEINFO_KEY_WIDECHAR: Result := 'WideChar';
-    Ord(tyInteger):     Result := 'Integer';
+    TYPEINFO_KEY_DATETIME: Result := 'TDateTime';
+    TYPEINFO_KEY_DATE: Result := 'TDate';
+    TYPEINFO_KEY_TIME: Result := 'TTime';
+    Ord(tyInteger):     Result := 'LongInt';
     Ord(tyInt8):        Result := 'ShortInt';
     Ord(tyUInt8):       Result := 'Byte';
     Ord(tyInt16):       Result := 'SmallInt';
@@ -1992,7 +1998,8 @@ begin
   ordTy := 0; fltTy := 0; loV := 0; hiV := 0; Result := False;
   case tk of
     Ord(tySingle):   begin fltTy := 0; Result := True; Exit; end;  { ftSingle }
-    Ord(tyDouble):   begin fltTy := 1; Result := True; Exit; end;  { ftDouble }
+    Ord(tyDouble), TYPEINFO_KEY_DATETIME, TYPEINFO_KEY_DATE, TYPEINFO_KEY_TIME:
+                     begin fltTy := 1; Result := True; Exit; end;  { ftDouble }
     Ord(tyExtended): begin fltTy := 2; Result := True; Exit; end;  { ftExtended }
     { Boolean is not "an unsigned byte 0..255": FPC reports 0..1 and so do we. }
     Ord(tyBoolean), Ord(tyBool8):
@@ -2130,7 +2137,7 @@ procedure EmitTypeInfoHeaders;
 var i, hdr, strIdx, ci, kind: Integer; nm: AnsiString;
     tdOff, elemTk, elemEnum, elemRec, elemSz: Integer;
     ordTy, fltTy, loV, hiV: Int64;
-    reqIdx: Integer;
+    reqIdx: Integer; propsToo: Boolean;
 begin
   { EVERY class with a blob gets a header, whether or not the program ever
     wrote TypeInfo() for it -- because `x.ClassInfo` is a RUNTIME member on a
@@ -2149,6 +2156,12 @@ begin
   for ci := 0 to UClsCount - 1 do
     if (not UClsIsRecord[ci]) and (UClsRTTIOff[ci] >= 0) then
       reqIdx := RegisterTypeInfoReq(TYPEINFO_REQ_CAT_CLASS, ci);
+  { the types of published properties, for PPropInfo^.PropType }
+  propsToo := FindCompiledUnit('typinfo') >= 0;
+  if propsToo then
+    for i := 0 to UPropCount - 1 do
+      if (UPropRttiOff[i] > 0) and (UPropTiCat[i] > 0) then
+        reqIdx := RegisterTypeInfoReq(UPropTiCat[i], UPropTiKey[i]);
 
   for i := 0 to TypeInfoReqCount - 1 do
   begin
@@ -2181,7 +2194,11 @@ begin
     else if TypeInfoReqCat[i] = TYPEINFO_REQ_CAT_CLASS then
     begin
       ci := TypeInfoReqKey[i];
-      PatchDataU64(hdr + 0, 15); { tkClass }
+      { tkClass, tkInterface, and tkInterfaceRaw for a CORBA one }
+      if not UClsIsInterface[ci] then kind := 15
+      else if UClsIsComInterface[ci] then kind := 14
+      else kind := 22;
+      PatchDataU64(hdr + 0, kind);
       nm := TokSliceStr(UClsNOff[ci], UClsNLen[ci]);
       strIdx := InternStr(nm);
       AddDataPtrFix(hdr + 8, Strs[strIdx].Offset);
@@ -2210,7 +2227,7 @@ begin
       else if AliasStrCap[ci] > 0 then kind := 7      { tkSString }
       else kind := PxxTkToFPCKind(AliasTk[ci]);       { subrange -> 1, set -> 5, … }
       PatchDataU64(hdr + 0, kind);
-      if (AliasProcSig[ci] >= 0) or (AliasStrCap[ci] > 0) or AliasIsSub[ci] or
+      if (AliasProcSig[ci] >= 0) or (AliasStrCap[ci] > 0) or AliasIsSub[ci] or AliasIsDistinct[ci] or
          (AliasTk[ci] = Ord(tySet)) then
         nm := GetSliceName(AliasNOff[ci], AliasNLen[ci])   { defines a type: own name }
       else
@@ -2352,6 +2369,10 @@ begin
       if (ci >= 0) and (ci < UClsCount) and (UClsRTTIOff[ci] >= 0) then
         AddDataPtrFix(UClsRTTIOff[ci] + 104, TypeInfoReqOff[i]);
     end;
+  if propsToo then
+    for i := 0 to UPropCount - 1 do
+      if (UPropRttiOff[i] > 0) and (UPropTiCat[i] > 0) then
+        AddDataPtrFix(UPropRttiOff[i] + 64, TypeInfoReqOff[RegisterTypeInfoReq(UPropTiCat[i], UPropTiKey[i])]);
 end;
 
 { One kind-8 member and its side block: `cnt` consecutive instances of record

@@ -16105,7 +16105,7 @@ test-core: $(COMPILER)
 	# -Mobjfpc makes `string` a ShortString and answers 7, so an oracle run
 	# without {$H+} will disagree with this row and is the wrong oracle.
 	./$(COMPILER) -Fulib/rtl test/test_typeinfo_scalar_names.pas $(TESTTMP)/test_typeinfo_names26
-	tools/expect_same.sh test_typeinfo_names26 "$$($(TESTTMP)/test_typeinfo_names26)" "$$(printf 'Byte 1 Byte\nUInt8 1 Byte\nInteger 1 Integer\nWord 1 Word\nLongWord 1 LongWord\nInt64 19 Int64\nChar 2 Char\nBoolean 18 Boolean\nDouble 4 Double\nSingle 4 Single\nReal 4 Double\nstring 9 AnsiString')"
+	tools/expect_same.sh test_typeinfo_names26 "$$($(TESTTMP)/test_typeinfo_names26)" "$$(printf 'Byte 1 Byte\nUInt8 1 Byte\nInteger 1 LongInt\nWord 1 Word\nLongWord 1 LongWord\nInt64 19 Int64\nChar 2 Char\nBoolean 18 Boolean\nDouble 4 Double\nSingle 4 Single\nReal 4 Double\nstring 9 AnsiString')"
 	# TypeInfo(T) over the NAMED types the alias table carries — subrange, set,
 	# procedural type, method pointer, string[N], plain rename. All six were a
 	# hard "TypeInfo is not supported for type:" before this. Kinds are FPC's
@@ -16113,7 +16113,7 @@ test-core: $(COMPILER)
 	# is the interesting one: FPC gives a plain rename the BASE type's name, not
 	# its own, so `TMyInt = Integer` must NOT report "TMyInt".
 	./$(COMPILER) -Fulib/rtl test/test_typeinfo_named_types.pas $(TESTTMP)/test_typeinfo_named26
-	tools/expect_same.sh test_typeinfo_named26 "$$($(TESTTMP)/test_typeinfo_named26)" "$$(printf 'TSub 1\nTSet 5\nTProc 23\nTMeth 6\nTStr20 7\nInteger 1')"
+	tools/expect_same.sh test_typeinfo_named26 "$$($(TESTTMP)/test_typeinfo_named26)" "$$(printf 'TSub 1\nTSet 5\nTProc 23\nTMeth 6\nTStr20 7\nLongInt 1')"
 	# …and over named ARRAY types (their own name table, so their own category)
 	# plus the builtin non-ordinals this path used to keep a private subset of:
 	# TypeInfo(Pointer)/TypeInfo(Variant) were refused while SizeOf of the same
@@ -16130,7 +16130,7 @@ test-core: $(COMPILER)
 	# narrows to 1 — its bounds still match), and LongWord's max is honest at
 	# 4294967295 where FPC's 32-bit MaxValue slot truncates it to -1.
 	./$(COMPILER) -Fulib/rtl test/test_typeinfo_typedata.pas $(TESTTMP)/test_typeinfo_typedata26
-	tools/expect_same.sh test_typeinfo_typedata26 "$$($(TESTTMP)/test_typeinfo_typedata26)" "$$(printf 'ShortInt kind=1 name=ShortInt ord=0 min=-128 max=127\nByte kind=1 name=Byte ord=1 min=0 max=255\nSmallInt kind=1 name=SmallInt ord=2 min=-32768 max=32767\nWord kind=1 name=Word ord=3 min=0 max=65535\nInteger kind=1 name=Integer ord=4 min=-2147483648 max=2147483647\nLongWord kind=1 name=LongWord ord=5 min=0 max=4294967295\nInt64 kind=19 name=Int64 ord=6 min=-9223372036854775808 max=9223372036854775807\nBoolean kind=18 name=Boolean ord=1 min=0 max=1\nChar kind=2 name=Char ord=1 min=0 max=255\nSingle kind=4 name=Single float=0\nDouble kind=4 name=Double float=1\nTSub kind=1 name=TSub ord=0 min=1 max=10\nTSubB kind=1 name=TSubB ord=0 min=-5 max=5\nTMyInt kind=1 name=Integer ord=4 min=-2147483648 max=2147483647\nTStr20 kind=7 name=TStr20 ord=0 min=0 max=20\nTS kind=5 name=TS ord=5 elemkind=3 elemsize=4 min=0 max=2 comp=TEn compcount=3\nTArr kind=12 name=TArr elemkind=1 elemsize=4 elemcount=4 dims=1 [0..3]\nTArr2 kind=12 name=TArr2 elemkind=1 elemsize=1 elemcount=6 dims=2 [1..2] [1..3]\nTDyn kind=21 name=TDyn elemkind=1 elemsize=4 elemcount=0 dims=1\nPointer kind=29 name=Pointer <no typedata>\nVariant kind=11 name=Variant <no typedata>')"
+	tools/expect_same.sh test_typeinfo_typedata26 "$$($(TESTTMP)/test_typeinfo_typedata26)" "$$(printf 'ShortInt kind=1 name=ShortInt ord=0 min=-128 max=127\nByte kind=1 name=Byte ord=1 min=0 max=255\nSmallInt kind=1 name=SmallInt ord=2 min=-32768 max=32767\nWord kind=1 name=Word ord=3 min=0 max=65535\nInteger kind=1 name=LongInt ord=4 min=-2147483648 max=2147483647\nLongWord kind=1 name=LongWord ord=5 min=0 max=4294967295\nInt64 kind=19 name=Int64 ord=6 min=-9223372036854775808 max=9223372036854775807\nBoolean kind=18 name=Boolean ord=1 min=0 max=1\nChar kind=2 name=Char ord=1 min=0 max=255\nSingle kind=4 name=Single float=0\nDouble kind=4 name=Double float=1\nTSub kind=1 name=TSub ord=0 min=1 max=10\nTSubB kind=1 name=TSubB ord=0 min=-5 max=5\nTMyInt kind=1 name=LongInt ord=4 min=-2147483648 max=2147483647\nTStr20 kind=7 name=TStr20 ord=0 min=0 max=20\nTS kind=5 name=TS ord=5 elemkind=3 elemsize=4 min=0 max=2 comp=TEn compcount=3\nTArr kind=12 name=TArr elemkind=1 elemsize=4 elemcount=4 dims=1 [0..3]\nTArr2 kind=12 name=TArr2 elemkind=1 elemsize=1 elemcount=6 dims=2 [1..2] [1..3]\nTDyn kind=21 name=TDyn elemkind=1 elemsize=4 elemcount=0 dims=1\nPointer kind=29 name=Pointer <no typedata>\nVariant kind=11 name=Variant <no typedata>')"
 	# TypeInfo(T) where T is a GENERIC PARAMETER — the case the ticket was opened
 	# for. Needs no separate path (pxx substitutes the parameter's token
 	# textually before the parser sees the body), and this proves it instead of
@@ -16138,7 +16138,7 @@ test-core: $(COMPILER)
 	# kind, and answering "Integer" for both is how this path was broken. TSub
 	# proves the substitution reaches the named-type tables too.
 	./$(COMPILER) -Fulib/rtl test/test_typeinfo_generic_param.pas $(TESTTMP)/test_typeinfo_gen26
-	tools/expect_same.sh test_typeinfo_gen26 "$$($(TESTTMP)/test_typeinfo_gen26)" "$$(printf 'Integer 1\nByte 1\nAnsiString 9\nTSub 1')"
+	tools/expect_same.sh test_typeinfo_gen26 "$$($(TESTTMP)/test_typeinfo_gen26)" "$$(printf 'LongInt 1\nByte 1\nAnsiString 9\nTSub 1')"
 	# An INLINE typed-pointer cast must not lose a pointer FIELD's pointee type.
 	# PRec(raw)^.n^ typed the second ^ from the CAST's alias instead of from the
 	# field the ^ applies to, so the bytes were right and only the tag was
@@ -22070,6 +22070,30 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_copy_of_a_fixed_array26 | diff test/test_copy_of_a_fixed_array.expected -
 	./$(COMPILER) test/test_a_type_named_slice.pas $(TESTTMP)/test_a_type_named_slice26 > /dev/null
 	$(TESTTMP)/test_a_type_named_slice26 | diff test/test_a_type_named_slice.expected -
+	./$(COMPILER) test/test_the_type_info_of_a_published_property.pas $(TESTTMP)/test_the_type_info_of_a_published_property26 > /dev/null
+	$(TESTTMP)/test_the_type_info_of_a_published_property26 | diff test/test_the_type_info_of_a_published_property.expected -
+	./$(COMPILER) test/test_type_info_kinds_and_names.pas $(TESTTMP)/test_type_info_kinds_and_names26 > /dev/null
+	$(TESTTMP)/test_type_info_kinds_and_names26 | diff test/test_type_info_kinds_and_names.expected -
+	./$(COMPILER) test/test_com_and_corba_interfaces_in_one_file.pas $(TESTTMP)/test_com_and_corba_interfaces_in_one_file26 > /dev/null
+	$(TESTTMP)/test_com_and_corba_interfaces_in_one_file26 | diff test/test_com_and_corba_interfaces_in_one_file.expected -
+	./$(COMPILER) test/test_iunknown_of_a_class_that_delegates.pas $(TESTTMP)/test_iunknown_of_a_class_that_delegates26 > /dev/null
+	$(TESTTMP)/test_iunknown_of_a_class_that_delegates26 | diff test/test_iunknown_of_a_class_that_delegates.expected -
+	./$(COMPILER) test/test_exceptions_with_a_help_context.pas $(TESTTMP)/test_exceptions_with_a_help_context26 > /dev/null
+	$(TESTTMP)/test_exceptions_with_a_help_context26 | diff test/test_exceptions_with_a_help_context.expected -
+	./$(COMPILER) test/test_tclass_overloads_beside_pointers.pas $(TESTTMP)/test_tclass_overloads_beside_pointers26 > /dev/null
+	$(TESTTMP)/test_tclass_overloads_beside_pointers26 | diff test/test_tclass_overloads_beside_pointers.expected -
+	./$(COMPILER) test/test_an_account_with_events_and_currency.pas $(TESTTMP)/test_an_account_with_events_and_currency26 > /dev/null
+	$(TESTTMP)/test_an_account_with_events_and_currency26 | diff test/test_an_account_with_events_and_currency.expected -
+	./$(COMPILER) test/test_visitors_over_corba_interfaces.pas $(TESTTMP)/test_visitors_over_corba_interfaces26 > /dev/null
+	$(TESTTMP)/test_visitors_over_corba_interfaces26 | diff test/test_visitors_over_corba_interfaces.expected -
+	./$(COMPILER) test/test_a_configuration_from_ini_lines.pas $(TESTTMP)/test_a_configuration_from_ini_lines26 > /dev/null
+	$(TESTTMP)/test_a_configuration_from_ini_lines26 | diff test/test_a_configuration_from_ini_lines.expected -
+	./$(COMPILER) test/test_an_avl_tree_in_an_object_type.pas $(TESTTMP)/test_an_avl_tree_in_an_object_type26 > /dev/null
+	$(TESTTMP)/test_an_avl_tree_in_an_object_type26 | diff test/test_an_avl_tree_in_an_object_type.expected -
+	./$(COMPILER) test/test_a_generic_cache_and_comparers.pas $(TESTTMP)/test_a_generic_cache_and_comparers26 > /dev/null
+	$(TESTTMP)/test_a_generic_cache_and_comparers26 | diff test/test_a_generic_cache_and_comparers.expected -
+	./$(COMPILER) test/test_generic_vectors_and_matrix_operators.pas $(TESTTMP)/test_generic_vectors_and_matrix_operators26 > /dev/null
+	$(TESTTMP)/test_generic_vectors_and_matrix_operators26 | diff test/test_generic_vectors_and_matrix_operators.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:
@@ -37887,18 +37911,18 @@ test-core: $(COMPILER)
 	# field-pointer bug). Comparing here keeps the assertion and drops the
 	# dependency on an operator this target gets wrong.
 	./$(COMPILER) -Fulib/rtl test/test_cross_typeinfo_dataref.pas $(TESTTMP)/tidref26
-	tools/expect_same.sh tidref26/native "$$($(TESTTMP)/tidref26)" "$$(printf 'enums OK\nheader Integer\nheader TPoint')"
+	tools/expect_same.sh tidref26/native "$$($(TESTTMP)/tidref26)" "$$(printf 'enums OK\nheader LongInt\nheader TPoint')"
 	./$(COMPILER) -Fulib/rtl --target=wasm32 test/test_cross_typeinfo_dataref.pas $(TESTTMP)/tidref.wasm
-	tools/expect_same.sh tidref26/wasm32 "$$(tools/run_target.sh wasm32 $(TESTTMP)/tidref.wasm)" "$$(printf 'enums OK\nheader Integer\nheader TPoint')"
+	tools/expect_same.sh tidref26/wasm32 "$$(tools/run_target.sh wasm32 $(TESTTMP)/tidref.wasm)" "$$(printf 'enums OK\nheader LongInt\nheader TPoint')"
 	@for t in i386 arm32 aarch64 riscv32; do \
 	  case $$t in i386) q=qemu-i386;; arm32) q=qemu-arm;; aarch64) q=qemu-aarch64;; riscv32) q=qemu-riscv32;; esac; \
 	  if ! command -v $$q >/dev/null 2>&1; then echo "  tidref: $$q absent, $$t NOT verified"; continue; fi; \
 	  ./$(COMPILER) -Fulib/rtl --target=$$t --platform=posix test/test_cross_typeinfo_dataref.pas $(TESTTMP)/tidref_$$t >/dev/null || { echo "tidref $$t compile FAIL"; exit 1; }; \
-	  tools/expect_same.sh tidref/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/tidref_$$t)" "$$(printf 'enums OK\nheader Integer\nheader TPoint')" || exit 1; \
+	  tools/expect_same.sh tidref/$$t "$$(tools/run_target.sh $$t $(TESTTMP)/tidref_$$t)" "$$(printf 'enums OK\nheader LongInt\nheader TPoint')" || exit 1; \
 	done; \
 	if command -v qemu-xtensa >/dev/null 2>&1; then \
 	  ./$(COMPILER) -Fulib/rtl --target=xtensa --platform=posix --xtensa-soft-mulhigh --xtensa-long-calls test/test_cross_typeinfo_dataref.pas $(TESTTMP)/tidref_xt >/dev/null || { echo "tidref xtensa compile FAIL"; exit 1; }; \
-	  tools/expect_same.sh tidref/xtensa "$$(tools/run_target.sh xtensa $(TESTTMP)/tidref_xt)" "$$(printf 'enums OK\nheader Integer\nheader TPoint')" || exit 1; \
+	  tools/expect_same.sh tidref/xtensa "$$(tools/run_target.sh xtensa $(TESTTMP)/tidref_xt)" "$$(printf 'enums OK\nheader LongInt\nheader TPoint')" || exit 1; \
 	else echo "  tidref: qemu-xtensa absent, xtensa NOT verified"; fi
 	# A FROZEN STRING THROUGH A POINTER HELD IN A RECORD FIELD, on all seven
 	# targets. wasm32 answered FALSE for every such compare while PRINTING the

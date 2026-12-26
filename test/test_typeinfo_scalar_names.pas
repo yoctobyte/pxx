@@ -36,7 +36,7 @@ var
 procedure S(const w: string; q: Pointer);
 begin
   p := PTypeInfo(q);
-  WriteLn(w, ' ', p^.Kind, ' ', p^.NamePtr^);
+  WriteLn(w, ' ', Ord(p^.Kind), ' ', p^.NamePtr^);
 end;
 
 begin

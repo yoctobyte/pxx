@@ -38,7 +38,7 @@ procedure TBox.Show;
 var p: PTypeInfo;
 begin
   p := TypeInfo(T);
-  Writeln(p^.NamePtr^, ' ', p^.Kind);
+  Writeln(p^.NamePtr^, ' ', Ord(p^.Kind));
 end;
 var a: TBoxInt; b: TBoxByte; c: TBoxStr; d: TBoxSub;
 begin

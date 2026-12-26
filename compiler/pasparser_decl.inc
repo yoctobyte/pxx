@@ -8624,6 +8624,11 @@ var i, c: Integer;
 begin
   for i := 0 to DelegCount - 1 do
     if (DelegCls[i] = ci) and (DelegIntf[i] = intf) then begin DelegRowFor := i; Exit; end;
+  DelegRowFor := -1;
+  { IUnknown is the object's own, not that of the property's
+    bug-p-as-iunknown-of-a-class-with-implements-answers-the-delegate }
+  if CaseEqual(GetTokenStrFromRaw(UClsNOff[intf], UClsNLen[intf]), 'IInterface') and
+     (FindUMeth(ci, '_AddRef') >= 0) then Exit;
   for i := 0 to DelegCount - 1 do
     if DelegCls[i] = ci then
     begin
@@ -8641,6 +8646,8 @@ var
   rFOff, rFLen, rMOff, rMLen, wFOff, wFLen, wMOff, wMLen: Integer;
   propTk: TTypeKind;
   propRec, propEnumId, propSetEnumId, propIndexVal, propBase, i: Integer;
+  propTyTok, propTiCat, propTiKey: Integer;
+  propTyName: AnsiString;
   propIsIndexed, propIsDefault, propHasIndex, propRedecl: Boolean;
   implIntf: array[0..15] of Integer; implCnt: Integer;   { `implements I1, I2` }
 begin
@@ -8685,6 +8692,7 @@ begin
     UPropPub[i] := curPublished;
     UPropEnumId[i] := UPropEnumId[propBase];
     UPropSetEnumId[i] := UPropSetEnumId[propBase];
+    UPropTiCat[i] := UPropTiCat[propBase]; UPropTiKey[i] := UPropTiKey[propBase];
     UPropIsIndexed[i] := UPropIsIndexed[propBase];
     UPropIsDefault[i] := propIsDefault or UPropIsDefault[propBase];
     UPropHasIndex[i] := UPropHasIndex[propBase];
@@ -8701,10 +8709,14 @@ begin
   end;
   Expect(tkColon, ':');
   LastTypeSetEnumId := -1;
+  propTyTok := TokPos;
+  propTyName := GetTokenStr(TokPos - 1);
   propTk := ParseTypeKind;
   propRec := LastTypeRecId;
   propEnumId := LastTypeSemId;
   propSetEnumId := LastTypeSetEnumId;
+  if TokPos <> propTyTok + 1 then propTyName := '';
+  PropTypeInfoReq(propTyName, propTk, propRec, propEnumId, propTiCat, propTiKey);
 
   { `index N` — a COMPILE-TIME constant handed to the accessor as its first
     argument, so several properties can share one getter/setter. Distinct from an
@@ -8782,6 +8794,7 @@ begin
   UPropPub[i] := curPublished;
   UPropEnumId[i] := propEnumId;
   UPropSetEnumId[i] := propSetEnumId;
+  UPropTiCat[i] := propTiCat; UPropTiKey[i] := propTiKey;
   UPropIsIndexed[i] := propIsIndexed;
   UPropIsDefault[i] := propIsDefault;
   UPropHasIndex[i] := propHasIndex;
@@ -8841,6 +8854,7 @@ end;
 procedure ParseTypeSection;
 { Handles enum types, record/class type declarations }
 var
+  intfCom: Boolean;   { the interfaces directive in force at the declaration }
   ordinal: Int64;
   tname: AnsiString;
   done, stopTypes: Boolean; loVal, hiVal, arrLen: Integer; isArr: Boolean; isPackedRecord: Boolean;
@@ -9129,6 +9143,7 @@ begin
           signatures (declaration order = IMT slot). A var of it is ONE MACHINE
           WORD -- the instance pointer; the IMT is recovered per call from the
           instance's RTTI by PXXIntfIMTOf. }
+        intfCom := (TokPackEnum[TokPos - 1] and PACKENUM_CORBA) = 0;
         Next;
         { FORWARD declaration: `IFoo = interface;` with nothing after it. The
           CLASS arm two hundred lines down has had this since forever
@@ -9148,8 +9163,8 @@ begin
         begin
           ci := AddClassLikeType(FindUClass(tname), tnOff, tnLen, tname);
           UClsIsInterface[ci] := True;
-          UClsIsComInterface[ci] := InterfacesComMode;
-          if InterfacesComMode then ComInterfaceUsed := True;
+          UClsIsComInterface[ci] := intfCom;
+          if intfCom then ComInterfaceUsed := True;
           UClsSize_[ci] := TARGET_PTR_SIZE;
           UClsAlign[ci] := TARGET_PTR_SIZE;
           UClsParent[ci] := -1;
@@ -9177,7 +9192,7 @@ begin
           _AddRef / _Release occupy IMT slots 0..2 (ARC dispatches _Release via
           slot 2). IInterface's own declaration finds no prior IInterface, so it
           does not self-parent and supplies the three slots itself. }
-        if InterfacesComMode and (parentIntfCi < 0) then
+        if intfCom and (parentIntfCi < 0) then
         begin
           parentIntfCi := FindUClass('IInterface');
           if parentIntfCi < 0 then parentIntfCi := FindUClass('IUnknown');
@@ -9204,8 +9219,8 @@ begin
         else
           ci := AddClassLikeType(ci, tnOff, tnLen, tname);
         UClsIsInterface[ci] := True;
-        UClsIsComInterface[ci] := InterfacesComMode;
-        if InterfacesComMode then ComInterfaceUsed := True;
+        UClsIsComInterface[ci] := intfCom;
+        if intfCom then ComInterfaceUsed := True;
         { An interface VALUE is ONE pointer — the instance (FPC's ABI), so
           Pointer(intf) roundtrips and an interface fits any pointer-shaped
           container (fcl-fpcunit stores its listeners in a TFPList exactly so).

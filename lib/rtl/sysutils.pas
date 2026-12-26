@@ -376,6 +376,10 @@ type
       THROUGH the pointer works in both. }
     constructor CreateRes(ResString: PResStringRec);
     constructor CreateResFmt(ResString: PResStringRec; const args: array of const);
+    constructor CreateHelp(const msg: string; AHelpContext: Integer);
+    constructor CreateFmtHelp(const msg: string; const args: array of const; AHelpContext: Integer);
+    constructor CreateResHelp(ResString: PResStringRec; AHelpContext: Integer);
+    constructor CreateResFmtHelp(ResString: PResStringRec; const args: array of const; AHelpContext: Integer);
     { `EFoo: message`, as in FPC }
     function ToString: AnsiString; {$ifndef PXX_COMPACT_CLASSES}override;{$endif}
   end;
@@ -2411,6 +2415,30 @@ begin
   if ResString = nil then FMessage := ''
   else FMessage := Format(ResString^, args);
   FHelpContext := 0;
+end;
+
+constructor Exception.CreateHelp(const msg: string; AHelpContext: Integer);
+begin
+  Create(msg);
+  FHelpContext := AHelpContext;
+end;
+
+constructor Exception.CreateFmtHelp(const msg: string; const args: array of const; AHelpContext: Integer);
+begin
+  CreateFmt(msg, args);
+  FHelpContext := AHelpContext;
+end;
+
+constructor Exception.CreateResHelp(ResString: PResStringRec; AHelpContext: Integer);
+begin
+  CreateRes(ResString);
+  FHelpContext := AHelpContext;
+end;
+
+constructor Exception.CreateResFmtHelp(ResString: PResStringRec; const args: array of const; AHelpContext: Integer);
+begin
+  CreateResFmt(ResString, args);
+  FHelpContext := AHelpContext;
 end;
 
 { The TRuntimeError -> our-exception mapping. See the declaration: raising is

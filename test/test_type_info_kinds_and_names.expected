@@ -1,0 +1,12 @@
+IA tkInterface tkInterface FALSE
+TS2 tkAString tkAString FALSE
+TD2 tkFloat tkFloat FALSE
+TI3 tkInteger tkInteger TRUE
+TDateTime tkFloat tkFloat FALSE
+TDate tkFloat tkFloat FALSE
+NativeInt tkInt64 tkInt64 TRUE
+QWord tkQWord tkQWord FALSE
+LongInt tkInteger tkInteger TRUE
+TObject tkClass tkClass FALSE
+FALSEFALSETRUEFALSETRUE
+int

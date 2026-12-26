@@ -42,7 +42,7 @@ procedure O(const w: string; q: Pointer);
 begin
   p := PTypeInfo(q);
   d := GetTypeData(p);
-  Write(w, ' kind=', p^.Kind, ' name=', p^.NamePtr^);
+  Write(w, ' kind=', Ord(p^.Kind), ' name=', p^.NamePtr^);
   if d = nil then WriteLn(' <no typedata>')
   else WriteLn(' ord=', Ord(d^.OrdType), ' min=', d^.MinValue,
                ' max=', d^.MaxValue);
@@ -53,7 +53,7 @@ procedure F(const w: string; q: Pointer);
 begin
   p := PTypeInfo(q);
   d := GetTypeData(p);
-  Write(w, ' kind=', p^.Kind, ' name=', p^.NamePtr^);
+  Write(w, ' kind=', Ord(p^.Kind), ' name=', p^.NamePtr^);
   if d = nil then WriteLn(' <no typedata>')
   else WriteLn(' float=', Ord(d^.FloatType));
 end;
@@ -63,7 +63,7 @@ procedure S(const w: string; q: Pointer);
 begin
   p := PTypeInfo(q);
   d := GetTypeData(p);
-  Write(w, ' kind=', p^.Kind, ' name=', p^.NamePtr^);
+  Write(w, ' kind=', Ord(p^.Kind), ' name=', p^.NamePtr^);
   if d = nil then WriteLn(' <no typedata>')
   else
   begin
@@ -87,7 +87,7 @@ procedure A(const w: string; q: Pointer);
 begin
   p := PTypeInfo(q);
   d := GetTypeData(p);
-  Write(w, ' kind=', p^.Kind, ' name=', p^.NamePtr^);
+  Write(w, ' kind=', Ord(p^.Kind), ' name=', p^.NamePtr^);
   if d = nil then begin WriteLn(' <no typedata>'); Exit; end;
   Write(' elemkind=', d^.ElemKind, ' elemsize=', d^.ElemSize,
         ' elemcount=', d^.ElemCount, ' dims=', d^.DimCount);

@@ -1029,6 +1029,9 @@ begin
   { `class operator TRec.+` bodies in a unit: Types }
   name := 'PXX_UNIT_CLASS_OPERATOR';
   PasDefine(name);
+  { a TPropInfo has a ninth word, PropType }
+  name := 'PXX_PROPINFO_PROPTYPE';
+  PasDefine(name);
   name := 'CPU64';
   PasDefine(name);
   name := 'CPUX86_64';
@@ -3662,12 +3665,12 @@ end;
 procedure SetPackEnum(size: Integer);
 { the enum minimum size, keeping the $M bit that shares its word }
 begin
-  PackEnumVal := (PackEnumVal and PACKENUM_MPLUS) or size;
+  PackEnumVal := (PackEnumVal and (PACKENUM_MPLUS or PACKENUM_CORBA)) or size;
 end;
 
 procedure SetMPlus(isOn: Boolean);
 begin
-  PackEnumVal := PackEnumVal and (PACKENUM_MPLUS - 1);
+  PackEnumVal := PackEnumVal and (PACKENUM_MPLUS - 1 + PACKENUM_CORBA);
   if isOn then PackEnumVal := PackEnumVal or PACKENUM_MPLUS;
 end;
 
@@ -3985,6 +3988,10 @@ begin
       if CaseEqual(name, 'com') then InterfacesComMode := True
       else if CaseEqual(name, 'corba') then InterfacesComMode := False
       else ErrorAt(SrcLine, 'interfaces requires com or corba');
+      { per token, for a file that has both
+        bug-p-the-last-interfaces-directive-rules-the-whole-file }
+      PackEnumVal := PackEnumVal and (2 * PACKENUM_MPLUS - 1);
+      if not InterfacesComMode then PackEnumVal := PackEnumVal or PACKENUM_CORBA;
     end
     else if CaseEqual(command, 'fastdoubles') then
     begin

@@ -28,7 +28,7 @@ type
   TMyInt = Integer;
 procedure Show(p: PTypeInfo);
 begin
-  Writeln(p^.NamePtr^, ' ', p^.Kind);
+  Writeln(p^.NamePtr^, ' ', Ord(p^.Kind));
 end;
 begin
   Show(TypeInfo(TSub));

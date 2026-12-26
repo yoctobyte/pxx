@@ -22,7 +22,7 @@ type
   TArr2 = array[1..2, 1..3] of Byte;
 procedure S(p: PTypeInfo);
 begin
-  Writeln(p^.NamePtr^, ' ', p^.Kind);
+  Writeln(p^.NamePtr^, ' ', Ord(p^.Kind));
 end;
 begin
   S(TypeInfo(TArr));

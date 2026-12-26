@@ -3989,6 +3989,15 @@ end;
   METHOD overload rankers, which do not fill the channels (they parse their
   arguments speculatively and rewind, so there is no AN_ARG chain to walk).
   bug-p-a-pchar-and-a-pwidechar-parameter-are-one-overload }
+function NodeIsClassRefOp(node: Integer): Boolean;
+begin
+  NodeIsClassRefOp := False;
+  if (ASTKind[node] = AN_CALL) and (ASTIVal[node] >= 0) then
+    NodeIsClassRefOp := ASTIVal[node] = FindProc('__pxxClassParent');
+  if (ASTKind[node] = AN_PTR_CAST) and (ASTIVal[node] >= 0) then   { TClass(p) }
+    NodeIsClassRefOp := IntToTypeKind(AliasElemTk[Integer(ASTIVal[node])]) = tyClass;
+end;
+
 function NodePtrElemTkCertain(node: Integer; argTk: TTypeKind): TTypeKind;
 begin
   Result := tyUnknown;
@@ -3996,7 +4005,7 @@ begin
   { a class name, `o.ClassType`: a class reference
     bug-p-overloads-on-pointers-to-different-records-run-the-first }
   if PasSourceNow then
-    if (ASTKind[node] = AN_CLASSREF) or (NodeMetaclassCi(node) >= 0) then
+    if (ASTKind[node] in [AN_CLASSREF, AN_RTTIOF]) or (NodeMetaclassCi(node) >= 0) or NodeIsClassRefOp(node) then
     begin
       Result := tyClass;
       Exit;

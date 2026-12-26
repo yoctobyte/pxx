@@ -63,7 +63,7 @@ begin
   piInt := PTypeInfo(TypeInfo(Integer));
   Check(piInt <> nil, 'TypeInfo(Integer) nil');
   Check(piInt^.Kind = 1, 'TypeInfo(Integer).Kind <> tkInteger');
-  Check(piInt^.NamePtr^ = 'Integer', 'TypeInfo(Integer) name');
+  Check(piInt^.NamePtr^ = 'LongInt', 'TypeInfo(Integer) name');
 
   piBool := PTypeInfo(TypeInfo(Boolean));
   Check(piBool^.Kind = 18, 'TypeInfo(Boolean).Kind <> tkBool');

@@ -1,0 +1,27 @@
+I LongInt tkInteger TRUE
+C TC tkEnumeration TRUE
+Cs TCs tkSet TRUE
+S AnsiString tkAString TRUE
+Sub TSub tkInteger TRUE
+I2 LongInt tkInteger TRUE
+S2 TS2 tkAString TRUE
+T8 TStr8 tkSString TRUE
+A TArr tkDynArray TRUE
+E TEv tkMethod TRUE
+N TNotifyEvent tkMethod TRUE
+O TO2 tkClass TRUE
+D Double tkFloat TRUE
+Si Single tkFloat TRUE
+Dt TDateTime tkFloat TRUE
+L6 Int64 tkInt64 TRUE
+B Byte tkInteger TRUE
+Bo Boolean tkBool TRUE
+Ch Char tkChar TRUE
+V Variant tkVariant TRUE
+U UnicodeString tkUString TRUE
+Q QWord tkQWord TRUE
+Cd LongWord tkInteger TRUE
+Sm SmallInt tkInteger TRUE
+TX
+TRUE
+26

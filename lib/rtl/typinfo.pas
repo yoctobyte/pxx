@@ -209,7 +209,8 @@ type
     PEnumRTTI, unchanged, so GetEnumName/GetEnumNameCount below keep working
     exactly as they did before this widening (fpjson's RTTI streaming gate). }
   TTypeInfoHdr = record
-    Kind:    Int64;      { Ord(TTypeKind) }
+    Kind:    TTypeKind;  { a word of eight bytes }
+    _pad_kind: LongInt;
     NamePtr: PString;
     {$ifdef CPU32} _pad_name: LongInt; {$endif}
     DataPtr: Pointer;    { category-specific, see above; nil if none }
@@ -342,6 +343,10 @@ type
                            ordinal's WIDTH and SIGN out of it (TypeKindSize /
                            TypeKindSigned), which is why it cannot be FPC's
                            coarser numbering: tkInteger spans 1, 2 and 4 bytes. }
+    {$ifdef PXX_PROPINFO_PROPTYPE}
+    PropType: PTypeInfo; { TypeInfo() of the property's type }
+    {$ifdef CPU32} _pad_proptype: LongInt; {$endif}
+    {$endif}
     function GetName: string;
     property Name: string read GetName;
   end;
@@ -879,7 +884,24 @@ begin
   GetPropInfo := other;
 end;
 
+function PropIndexIn(plist: PPPropInfo; n: Integer; const nm: string): Integer;
+{ where the first n entries of the list have the property nm; -1 = nowhere }
+var i: Integer; p: PPropInfo;
+begin
+  PropIndexIn := -1;
+  for i := 0 to n - 1 do
+  begin
+    p := plist[i];   { the pinned compiler refuses plist[i]^.NamePtr^ }
+    if TiCompareText(p^.NamePtr^, nm) = 0 then
+    begin
+      PropIndexIn := i;
+      Exit;
+    end;
+  end;
+end;
+
 function GetClassPropList(cls: PClassRTTI; list: PPropList): Integer;
+{ a property a descendant declares again is listed once }
 var
   curr: PClassRTTI;
   props: PPropInfo;
@@ -895,10 +917,11 @@ begin
     begin
       props := PPropInfo(curr^.PropsPtr);
       for i := 0 to Integer(curr^.PropCount) - 1 do
-      begin
-        plist[count] := @props[i];
-        Inc(count);
-      end;
+        if PropIndexIn(plist, count, props[i].NamePtr^) < 0 then
+        begin
+          plist[count] := @props[i];
+          Inc(count);
+        end;
     end;
     curr := PClassRTTI(curr^.ParentRTTI);
   end;
@@ -1690,7 +1713,7 @@ function ClassRttiOf(TypeInfo: PTypeInfo): PClassRTTI;
 begin
   ClassRttiOf := nil;
   if TypeInfo = nil then Exit;
-  if TypeInfo^.Kind = Ord(tkClass) then ClassRttiOf := PClassRTTI(TypeInfo^.DataPtr);
+  if TypeInfo^.Kind = tkClass then ClassRttiOf := PClassRTTI(TypeInfo^.DataPtr);
 end;
 
 function ClassRttiOfRef(cls: TClass): PClassRTTI;
@@ -1707,16 +1730,26 @@ begin
 end;
 
 function FillPropList(cls: PClassRTTI; list: PPPropInfo): Integer;
-{ the ancestors' first; without a list only the number }
+{ the ancestors' first; without a list only the number. A property declared
+  again takes the place of the inherited one. }
 var n, i: Integer; props: PPropInfo;
 begin
   FillPropList := 0;
   if cls = nil then Exit;
   n := FillPropList(PClassRTTI(cls^.ParentRTTI), list);
   props := PPropInfo(cls^.PropsPtr);
-  if list <> nil then
-    for i := 0 to Integer(cls^.PropCount) - 1 do list[n + i] := @props[i];
-  FillPropList := n + Integer(cls^.PropCount);
+  for i := 0 to Integer(cls^.PropCount) - 1 do
+    if (cls^.ParentRTTI <> nil) and
+       (GetPropInfo(PClassRTTI(cls^.ParentRTTI), props[i].NamePtr^) <> nil) then
+    begin
+      if list <> nil then list[PropIndexIn(list, n, props[i].NamePtr^)] := @props[i];
+    end
+    else
+    begin
+      if list <> nil then list[n] := @props[i];
+      Inc(n);
+    end;
+  FillPropList := n;
 end;
 
 function NewPropList(cls: PClassRTTI; out list: PPropList): Integer;

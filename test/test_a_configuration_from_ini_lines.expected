@@ -1,0 +1,5 @@
+file a.txt
+unknown 'what'
+net.host=example;net.port=8080;ui.dark=1;ui.font=mono 9;
+example<none> TRUEFALSE TRUE TRUE
+8081TRUEFALSETRUE
