@@ -1,0 +1,7 @@
+# reversed(b'ab')
+print(bytes(reversed(b"abc")), list(reversed(b"ab")), list(reversed(bytearray(b"xy"))), [c for c in reversed(b"ab")], list(reversed("ab")), list(reversed((1, 2))), list(reversed({"a": 1, "b": 2})))
+def r(x): return list(reversed(x))
+print(r(b"abc"), r("abc"), r({1: 2}), r(range(3)), r(bytearray(b"a")))
+try: r({1, 2})
+except TypeError as e: print(e)
+

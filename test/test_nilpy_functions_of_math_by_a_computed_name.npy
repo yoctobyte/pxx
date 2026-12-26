@@ -1,0 +1,93 @@
+# getattr(math, name)
+import math
+for n in ["sqrt", "floor", "pi", "nope"]:
+    v = getattr(math, n, None); print(n, v if n in ("pi", "nope") else v(16))
+
+import math, os, json, string
+def g_1(m, n): return getattr(m, n)
+print(g_1(math, "cos")(0), g_1(json, "dumps")([1]), g_1(string, "digits"), g_1(os, "sep"), hasattr(math, "s" + "in"))
+print([n for n in ("sin", "foo") if hasattr(math, n)])
+
+import math
+env_2 = {k: getattr(math, k) for k in dir(math) if not k.startswith("_")}
+print(len(env_2) > 40, env_2["sqrt"](9), env_2["e"] > 2)
+env_2 = {k: v for k, v in vars(math).items() if k[0] != "_"}; print(env_2["sin"](0))
+env_2 = {k: v for k, v in math.__dict__.items() if not k.startswith("_")}; print(env_2["gcd"](4, 6))
+print(eval("sqrt(16) + 1", {"__builtins__": {}}, env_2))
+
+import operator
+OPS_3 = {n: getattr(operator, n) for n in ("add", "sub", "mul")}; print(OPS_3["mul"](3, 4))
+
+import math
+def f_4(n, a): return getattr(math, n)(*a)
+print(f_4("sqrt", [16]))
+
+import math, operator
+def f_5(n, a): return getattr(math, n)(*a)
+print(f_5("sqrt", [16]))
+
+import math
+def f_6(n, *a): return getattr(math, n)(*(x + 1 for x in a))
+print(f_6("sq" + "rt", 15))
+
+import math
+def f_7(t):
+    match t:
+        case ("call", n, *a): return getattr(math, n)(*(x + 1 for x in a))
+print(f_7(("call", "sqrt", 15)))
+
+import math
+print(math.sqrt(4))
+def f_8(n, a): return getattr(math, n)(a)
+print(f_8("s" + "qrt", 16))
+
+import math
+def f_9(n, *a): return getattr(math, n)(*a)
+for w in "acos acosh asin asinh atan cbrt ceil cos cosh degrees erf erfc exp exp2 expm1 fabs floor gamma lgamma log log10 log1p log2 radians sin sinh sqrt tan tanh trunc ulp isfinite isinf isnan modf frexp".split(): r = f_9(w, 1.0); print(w, "%.12g" % r if type(r) is float else r, end="; ")
+print(f_9("comb", 5, 2), f_9("perm", 5, 2), f_9("gcd", 4, 6), f_9("lcm", 4, 6), f_9("isqrt", 17), f_9("factorial", 5), f_9("prod", [2, 3]), f_9("fsum", [.1] * 10), f_9("dist", (0, 0), (3, 4)), f_9("hypot", 3, 4), f_9("pow", 2, 3), f_9("fmod", 7, 3), f_9("atan2", 1, 1), f_9("copysign", 1, -2), f_9("ldexp", 1, 3), f_9("remainder", 7, 4), f_9("nextafter", 1, 2), f_9("isclose", 1, 1.1), f_9("sumprod", [1, 2], [3, 4]), math.nan != getattr(math, "n" + "an"))
+
+import tokenize, io, re, collections
+class Lexer_10:
+    SPEC = [("NUM", r"\d+(\.\d*)?"), ("ID", r"[A-Za-z_]\w*"), ("OP", r"[-+*/()=^,]"), ("WS", r"\s+"), ("BAD", r".")]
+    rx = re.compile("|".join(f"(?P<{n}>{p})" for n, p in SPEC))
+    def __init__(self, s): self.toks = [(m.lastgroup, m.group()) for m in self.rx.finditer(s) if m.lastgroup != "WS"]; self.i = 0
+    def peek(self): return self.toks[self.i] if self.i < len(self.toks) else ("EOF", "")
+    def next(self): t = self.peek(); self.i += 1; return t
+class Parser_10(Lexer_10):
+    PREC = {"+": 1, "-": 1, "*": 2, "/": 2, "^": 3}
+    def expr(self, m=0):
+        k, v = self.next()
+        if k == "NUM": l = float(v)
+        elif v == "(":
+            l = self.expr()
+            if self.next()[1] != ")": raise SyntaxError("expected )")
+        elif v == "-": l = ("neg", self.expr(3))
+        elif k == "ID":
+            if self.peek()[1] == "(":
+                self.next(); args = []
+                while self.peek()[1] != ")":
+                    args.append(self.expr())
+                    if self.peek()[1] == ",": self.next()
+                self.next(); l = ("call", v, *args)
+            else: l = ("var", v)
+        else: raise SyntaxError(f"unexpected {v!r}")
+        while (op := self.peek()[1]) in self.PREC and (q := self.PREC[op]) >= m + (op != "^") * 0 and q > m - (op == "^"):
+            self.next(); l = (op, l, self.expr(q))
+        return l
+import math, operator
+OPS_10 = {"+": operator.add, "-": operator.sub, "*": operator.mul, "/": operator.truediv, "^": operator.pow}
+def ev_10(t, env):
+    match t:
+        case float() | int(): return t
+        case ("neg", x): return -ev_10(x, env)
+        case ("var", n):
+            if n not in env: raise NameError(n)
+            return env[n]
+        case ("call", f, *a): return getattr(math, f)(*(ev_10(x, env) for x in a))
+        case (op, a, b) if op in OPS_10: return OPS_10[op](ev_10(a, env), ev_10(b, env))
+        case _: raise ValueError(t)
+for s in ["1 + 2 * 3", "-(2 ^ 3 ^ 2)", "x * (y - 1) / 4", "sqrt(16) + hypot(3, 4)", "2 *", "q", "1 / 0", "$"]:
+    try: t = Parser_10(s).expr(); print(s, "=>", t, ev_10(t, {"x": 8, "y": 3}))
+    except (SyntaxError, NameError, ArithmeticError) as e: print(s, "!!", type(e).__name__, e)
+
+

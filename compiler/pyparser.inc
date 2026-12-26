@@ -19674,6 +19674,12 @@ begin
   else if dotted = 'math.lgamma' then Result := 'PyLGamma'
   else if dotted = 'math.sumprod' then Result := 'pymath_sumprod'
   else if dotted = 'math.sinh' then Result := 'Sinh'
+  else if dotted = 'math.sin' then Result := 'Sin'
+  else if dotted = 'math.cos' then Result := 'Cos'
+  else if dotted = 'math.tan' then Result := 'Tan'
+  else if dotted = 'math.expm1' then Result := 'ExpM1'
+  else if dotted = 'math.ldexp' then Result := 'Ldexp'
+  else if dotted = 'math.fmod' then Result := 'FMod'
   else if dotted = 'math.cosh' then Result := 'Cosh'
   { `collections.deque()` — the QUALIFIED spelling, which is the only one a real
     program writes: every use site in the lekkerzeilen corpus is `module.name`,
@@ -20005,6 +20011,12 @@ begin
         ASTLeft[argNode] := PyFloatCoerce(ASTLeft[argNode])
       else if Procs[procIdx].Params[i].TypeKind in [tyInteger, tyInt64] then
         ASTLeft[argNode] := PyIndexCoerce(ASTLeft[argNode]);
+    { math.sqrt("4") took the string's address }
+    if TypeIsFloat(Procs[procIdx].Params[i].TypeKind) and not Procs[procIdx].Params[i].IsArray then
+      if PyIsStrBaseTk(IntToTypeKind(ASTTk[ASTLeft[argNode]])) or
+         (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyVariant) or
+         (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyClass) and PyRecIsPylibOwnClass(ResolveNodeRec(ASTLeft[argNode])) then
+        ASTLeft[argNode] := PyCallProc1('pymath_num', PyForceVariant(ASTLeft[argNode]));
     argNode := ASTRight[argNode];
     Inc(i);
   end;
@@ -20019,13 +20031,13 @@ begin
     is EMITTED twice.
     bug-nilpy-float-overflow-answers-inf-where-cpython-raises }
   rngA := -1; rngB := -1;
-  if ((pname = 'Power') and (nArgs = 2)) or
-     (((pname = 'Exp') or (pname = 'Sinh') or (pname = 'Cosh') or (pname = 'PyExp2') or
+  if (((pname = 'Power') or (pname = 'Ldexp')) and (nArgs = 2)) or
+     (((pname = 'Exp') or (pname = 'ExpM1') or (pname = 'Sinh') or (pname = 'Cosh') or (pname = 'PyExp2') or
        (pname = 'PyGamma') or (pname = 'PyLGamma')) and (nArgs = 1)) then
   begin
     ASTLeft[ASTLeft[callNode]] := PyEvalOnce(ASTLeft[ASTLeft[callNode]]);
     rngA := ASTLeft[ASTLeft[callNode]];
-    if nArgs = 2 then
+    if (nArgs = 2) and (pname <> 'Ldexp') then
     begin
       ASTLeft[ASTRight[ASTLeft[callNode]]] :=
         PyEvalOnce(ASTLeft[ASTRight[ASTLeft[callNode]]]);
@@ -20036,6 +20048,7 @@ begin
   begin
     domName := '';
     if pname = 'Sqrt' then domName := 'pymath_dom_nonneg'
+    else if (pname = 'Sin') or (pname = 'Cos') or (pname = 'Tan') then domName := 'pymath_dom_finite'
     else if (pname = 'Ln') and (nArgs = 1) then domName := 'pymath_dom_pos'
     else if (pname = 'Log10') or (pname = 'Log2') then domName := 'pymath_dom_pos'
     else if (pname = 'ArcSin') or (pname = 'ArcCos') then domName := 'pymath_dom_unit'
@@ -20044,6 +20057,7 @@ begin
     else if pname = 'PyAtanh' then domName := 'pymath_dom_atanh'
     else if pname = 'PyGamma' then domName := 'pymath_dom_gamma'
     else if pname = 'PyLGamma' then domName := 'pymath_dom_lgamma'
+    else if (pname = 'FMod') and (nArgs = 2) then domName := 'pymath_dom_fmod'
     else if (pname = 'Power') and (nArgs = 2) then domName := 'pymath_dom_pow';
     if domName <> '' then
     begin
@@ -20052,7 +20066,7 @@ begin
       domArg := AllocNode(AN_ARG);
       ASTLeft[domArg] := ASTLeft[ASTLeft[callNode]];
       ASTRight[domArg] := -1;
-      if domName = 'pymath_dom_pow' then
+      if (domName = 'pymath_dom_pow') or (domName = 'pymath_dom_fmod') then
       begin
         { the EXPONENT reaches both the guard and Power itself, so it is parked
           in a temp first — an AST node used twice is EMITTED twice, and
@@ -20096,6 +20110,9 @@ begin
   if (pname = 'Ln') and (nArgs = 2) then
   begin
     lnArg := ASTLeft[callNode];                  { arg 0 = x }
+    { each in the domain of Ln: a negative base gave nan }
+    ASTLeft[lnArg] := PyCallProc1('pymath_dom_pos', ASTLeft[lnArg]);
+    ASTLeft[ASTRight[lnArg]] := PyCallProc1('pymath_dom_pos', ASTLeft[ASTRight[lnArg]]);
     lnA := AllocNode(AN_CALL);
     ASTIVal[lnA] := procIdx;
     ASTTk[lnA] := Ord(Procs[procIdx].RetType);

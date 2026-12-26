@@ -1,0 +1,7 @@
+# self.shape = a, b beside f(1), f(2)
+class A:
+    def __init__(self, a, b): self.shape = a, b; d = {}; d["k"] = a, b; print(self.shape, d)
+A(1, 2)
+def f(x): print(x)
+f(1), f(2)
+

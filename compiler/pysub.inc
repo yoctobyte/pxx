@@ -3104,7 +3104,7 @@ const
   PYSUB_MATH1 = ',acos,acosh,asin,asinh,atan,atanh,cbrt,ceil,cos,cosh,degrees,erf,erfc,exp,exp2,expm1,fabs,'
               + 'factorial,floor,frexp,fsum,gamma,isfinite,isinf,isnan,isqrt,lgamma,log,log10,log1p,log2,'
               + 'modf,prod,radians,sin,sinh,sqrt,tan,tanh,trunc,ulp,';
-  PYSUB_MATH2 = ',atan2,comb,copysign,dist,fmod,gcd,hypot,lcm,ldexp,nextafter,perm,pow,remainder,';
+  PYSUB_MATH2 = ',atan2,comb,copysign,dist,isclose,sumprod,fmod,gcd,hypot,lcm,ldexp,nextafter,perm,pow,remainder,';
 
 { A function of math as a value, `f = math.atan2` or `map(sin, xs)`, is a lambda
   that calls it: the calls are checked at the call site, there is no routine to
@@ -3113,17 +3113,22 @@ const
 procedure PySubMathValues(lo: Integer);
 var i, j, at, line: Integer; nm, md: AnsiString; b, t: TPyTokBuf; two, dotted, ok: Boolean;
 begin
-  md := '';
+  md := ':';             { the names math has here }
   for i := lo + 1 to TokCount - 2 do
     if (Tokens[i - 1].Kind = tkUses) and PyNcIs(i, 'math') and PyNcLineStart(i - 1, lo) then
-      if PyNcIs(i + 1, 'as') then md := PyLexTokText(i + 2) else md := 'math';
+      if PyNcIs(i + 1, 'as') then md := md + PyLexTokText(i + 2) + ':' else md := md + 'math:';
   for i := TokCount - 2 downto lo + 1 do
   begin
-    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind in [tkLParen, tkAssign, tkDot]) then Continue;
+    if (Tokens[i].Kind <> tkIdent) or (Tokens[i + 1].Kind in [tkAssign, tkDot]) then Continue;
+    { `math.pow(*xs)` calls the value }
+    if Tokens[i + 1].Kind = tkLParen then
+      if (i + 3 >= TokCount) or (Tokens[i + 2].Kind <> tkStar) or (Tokens[i + 3].Kind = tkLBrack) then Continue;
     nm := PyLexTokText(i);
     two := Pos(',' + nm + ',', PYSUB_MATH2) > 0;
     if (not two) and (Pos(',' + nm + ',', PYSUB_MATH1) = 0) then Continue;
-    dotted := (md <> '') and (Tokens[i - 1].Kind = tkDot) and PyNcIs(i - 2, md) and (Tokens[i - 3].Kind <> tkDot);
+    dotted := (Length(md) > 1) and (i > lo + 2) and (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 2].Kind = tkIdent);
+    if dotted then dotted := Pos(':' + PyLexTokText(i - 2) + ':', md) > 0;
+    if dotted and (i > 2) then dotted := Tokens[i - 3].Kind <> tkDot;
     at := i;
     if dotted then at := i - 2
     else
@@ -11544,7 +11549,12 @@ begin
       PyMvText := ':getcwd:getpid:environ:sep:listdir:mkdir:makedirs:remove:unlink:rename:rmdir:stat:getenv:walk:urandom:name:' +
                   'linesep:scandir:chdir:cpu_count:pathsep:devnull:replace:kill:F_OK:umask:chmod:fspath:get_terminal_size:path:'
     else if path = 'os/path' then
-      PyMvText := ':join:exists:basename:dirname:isfile:isdir:abspath:splitext:split:getsize:normpath:relpath:expanduser:realpath:sep:isabs:islink:';
+      PyMvText := ':join:exists:basename:dirname:isfile:isdir:abspath:splitext:split:getsize:normpath:relpath:expanduser:realpath:sep:isabs:islink:'
+    else if path = 'math' then
+      PyMvText := ':acos:acosh:asin:asinh:atan:atan2:atanh:cbrt:ceil:comb:copysign:cos:cosh:degrees:dist:e:erf:erfc:exp:exp2:' +
+                  'expm1:fabs:factorial:floor:fmod:frexp:fsum:gamma:gcd:hypot:inf:isclose:isfinite:isinf:isnan:isqrt:lcm:' +
+                  'ldexp:lgamma:log:log10:log1p:log2:modf:nan:nextafter:perm:pi:pow:prod:radians:remainder:sin:sinh:sqrt:' +
+                  'sumprod:tan:tanh:tau:trunc:ulp:';
     Result := PyMvText <> '';
     if Result then Exit;
   end;
@@ -11698,6 +11708,7 @@ var
     end;
     { the compiler answers these itself }
     if (Tokens[k - 1].Kind = tkLParen) and (Tokens[k + 1].Kind = tkComma) and (Tokens[k + 2].Kind = tkString) and
+       (Tokens[k + 3].Kind in [tkRParen, tkComma]) and
        (PyNcIs(k - 2, 'getattr') or PyNcIs(k - 2, 'hasattr')) then Exit;
     s := PySubDefOf(k, lo);
     if (s >= 0) and (s <> d) then
@@ -11798,7 +11809,7 @@ var
       if (PyNcIs(x, 'getattr') or PyNcIs(x, 'hasattr')) and (Tokens[x + 1].Kind = tkLParen) then computed := True;
       if (PyNcIs(x, 'dir') or PyNcIs(x, 'vars')) and (Tokens[x + 1].Kind = tkLParen) or PyNcIs(x, '__dict__') then dict := True;
     end;
-    dict := dict and not PyMvPas;
+    dict := dict and (not PyMvPas or (m = 'math'));
     computed := computed or dict;
     entries := '';
     { the pairs `if n == "x": return M.x` }
@@ -11811,7 +11822,7 @@ var
       while names[x] <> ':' do Inc(x);
       w := Copy(names, q, x - q);
       q := x + 1;
-      ok := (computed and not PyMvPas and (w[1] <> '_'));
+      ok := (computed and (not PyMvPas or (m = 'math')) and (w[1] <> '_'));
       for x := lo + 1 to TokCount - 2 do
         if Tokens[x].SLen = Length(w) then
           if ((Tokens[x].Kind = tkIdent) and (Tokens[x - 1].Kind = tkDot) or (Tokens[x].Kind = tkString)) and
@@ -14958,6 +14969,42 @@ begin
     end;
 end;
 
+{ `math.gcd(*xs)`, and gcd of more than the six that pylib takes one by one:
+  `pymath_gcdn([*xs])`. }
+procedure PySubMathMany(lo: Integer; const nm: AnsiString);
+var i, z, k, n: Integer; b: TPyTokBuf; imp, star: Boolean;
+begin
+  imp := PySubImports(lo, 'math', nm);
+  for i := TokCount - 5 downto lo + 1 do
+    if PyNcIs(i, nm) and (Tokens[i + 1].Kind = tkLParen) and
+       ((Tokens[i - 1].Kind = tkDot) and (i > lo + 1) and PyNcIs(i - 2, 'math') or
+        imp and not (Tokens[i - 1].Kind in [tkDot, tkFunction])) then
+    begin
+      z := PySubClose(i + 1);
+      if z < 0 then Continue;
+      star := False;
+      n := 1;
+      k := i + 2;
+      while k < z do
+      begin
+        if Tokens[k].Kind = tkStar then star := True;
+        k := PySubTop(k, z, tkComma, '');
+        if k < 0 then Break;
+        Inc(n);
+        Inc(k);
+      end;
+      if not (star or (n > 6) or (z = i + 2)) then Continue;
+      PyTbInit(b);
+      PyTbAdd(b, tkRBrack, '', Tokens[i].Line);
+      PyTbInsert(z, b);
+      PyTbInit(b);
+      PyTbAdd(b, tkLBrack, '', Tokens[i].Line);
+      PyTbInsert(i + 2, b);
+      PyNcSetName(i, 'pymath_' + nm + 'n');
+      if Tokens[i - 1].Kind = tkDot then RemoveTokens(i - 2, 2);
+    end;
+end;
+
 { `math.hypot(a, b, c)` is `math.dist((a, b, c), (0, 0, 0))`: math.pas has the
   one of two. }
 procedure PySubHypot(lo: Integer);
@@ -15003,6 +15050,9 @@ begin
       PyNcSetName(i, 'dist');
       if Tokens[i - 1].Kind <> tkDot then PyNcSetName(i, '_pxxdist');
     end;
+  PySubMathMany(lo, 'hypot');
+  PySubMathMany(lo, 'gcd');
+  PySubMathMany(lo, 'lcm');
   { `from math import hypot`: dist with it }
   k := 0;
   for i := lo + 1 to TokCount - 3 do if PyNcIs(i, '_pxxdist') then k := 1;
@@ -15560,6 +15610,29 @@ const N = 40;
         '(~(__a0__))', 'abs(__a0__)', 'int(__a0__)', 'float(__a0__)', 'int(__a0__)', 'reversed(__a0__)', 'format(__a0__, __d0__)',
         'divmod(__a0__, __d0__)', '((__d0__) + (__a0__))', '((__d0__) * (__a0__))', 'next(__a0__)', 'round(__a0__)');
 var i, z, k, h, d_, line: Integer; w, tx: AnsiString; b: TPyTokBuf; obj, two: Boolean;
+
+  { Has a class over the type t its own w? `dict.__len__(d)` steps past it }
+  function Overridden(const t, w: AnsiString): Boolean;
+  var c, k, z: Integer;
+  begin
+    Result := True;
+    for c := lo + 1 to TokCount - 4 do
+      if (Tokens[c].Kind = tkFunction) and PyNcIs(c + 1, w) then
+      begin
+        k := PySubOuter(c, lo);
+        if (k < 0) or (Tokens[k].Kind <> tkClass) or (Tokens[k + 2].Kind <> tkLParen) then Continue;
+        z := PySubClose(k + 2);
+        Inc(k, 3);
+        while k < z do
+        begin
+          { a base that is a class of the program may have the type below it }
+          if (Tokens[k].Kind = tkIdent) and (PyNcIs(k, t) or (PySubClassAt(PyLexTokText(k), lo) >= 0)) then Exit;
+          Inc(k);
+        end;
+      end;
+    Result := False;
+  end;
+
 begin
   for i := TokCount - 6 downto lo + 1 do
   begin
@@ -15609,6 +15682,7 @@ begin
       d_ := PySubDefOf(i, lo);
       if d_ >= 0 then
         if (Tokens[d_ + 3].Kind = tkIdent) and PySubInClassBody(d_, lo) and PyNcIs(i + 4, PyLexTokText(d_ + 3)) then Continue;
+      if Overridden(PyLexTokText(i), PyLexTokText(i + 2)) then Continue;
       for h := 0 to N - 1 do
         if (D[h] = w) and (two = (Pos('__d0__', T[h]) > 0)) then tx := T[h];
     end;
@@ -15707,6 +15781,176 @@ begin
   end;
 end;
 
+{ `f(x), g(y)` as a statement is `f(x); g(y)`; `@staticmethod` on a def that is
+  in no class says nothing. }
+procedure PySubCommaStmts(lo: Integer);
+var i, k, e, br: Integer; ok: Boolean;
+begin
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 3 do
+  begin
+    if (Tokens[i].Kind = tkAt) and PyNcIs(i + 1, 'staticmethod') and (Tokens[i + 2].Kind = tkNewline) and
+       (Tokens[i + 3].Kind = tkFunction) then
+    begin
+      if not PySubInClassBody(i + 3, lo) then RemoveTokens(i, 3);
+    end
+    else if (Tokens[i].Kind in [tkIdent, tkInteger, tkString, tkFloat, tkLParen]) and PyNcLineStart(i, lo) then
+    begin
+      ok := Tokens[i].Kind <> tkIdent;
+      if not ok then
+        ok := Pos(':' + PyLexTokText(i) + ':', ':from:for:elif:with:del:yield:global:nonlocal:assert:async:match:case:type:await:lambda:') = 0;
+      e := i;
+      br := 0;
+      k := -1;
+      while ok and not (Tokens[e].Kind in [tkNewline, tkEOF, tkIndent, tkDedent, tkSemicolon]) do
+      begin
+        if Tokens[e].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+        else if Tokens[e].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+        else if br = 0 then
+          if Tokens[e].Kind = tkComma then begin if k < 0 then k := e; end
+          else if (Tokens[e].Kind in [tkAssign, tkColon, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq, tkTrueDivEq,
+                   tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq]) or
+                  (Tokens[e].Kind = tkIdent) and PyNcIs(e, 'lambda') then ok := False
+          else if (Tokens[e].Kind = tkStar) and (Tokens[e - 1].Kind = tkComma) then ok := False;
+        Inc(e);
+      end;
+      if ok and (k >= 0) then
+      begin
+        br := 0;
+        while k < e do
+        begin
+          if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+          else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+          else if (br = 0) and (Tokens[k].Kind = tkComma) then
+            if k = e - 1 then begin RemoveTokens(k, 1); Dec(e); Continue; end
+            else Tokens[k].Kind := tkSemicolon;
+          Inc(k);
+        end;
+      end;
+      if e > i then i := e - 1;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ The parameter nm of the def whose bracket closes at z is called alt in its
+  body [z + 1, b), except in a def or lambda with an nm of its own. }
+procedure PySubRenameIn(z, b: Integer; const nm, alt: AnsiString);
+var k, p, q, j, e: Integer; own: Boolean;
+begin
+  k := z + 1;
+  while k < b do
+  begin
+    p := -1;
+    q := -1;
+    if (Tokens[k].Kind = tkFunction) and (Tokens[k + 2].Kind = tkLParen) then
+    begin
+      p := k + 2;
+      q := PySubClose(p);
+    end
+    else if PyNcIs(k, 'lambda') then
+    begin
+      p := k;
+      q := PyLambdaColon(k);
+    end;
+    if (p >= 0) and (q >= 0) then
+    begin
+      { its header: a default value is still the outer name }
+      own := False;
+      j := p + 1;
+      while j < q do
+      begin
+        e := PySubTop(j, q, tkComma, '');
+        if e < 0 then e := q;
+        while Tokens[j].Kind in [tkStar, tkPow] do Inc(j);
+        if PyNcIs(j, nm) then own := True;
+        PyNcRename(j + 1, e, -1, nm, alt);
+        j := e + 1;
+      end;
+      if own and (Tokens[k].Kind = tkFunction) then
+      begin
+        e := PyNcEnd(k);
+        if e > q then q := e - 1;
+      end
+      else if own then q := PySubExprEnd(q + 1) - 1;
+      if q < k then q := k;
+      k := q + 1;
+      Continue;
+    end;
+    { a keyword of a call keeps its name }
+    if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
+       not ((Tokens[k + 1].Kind = tkAssign) and (Tokens[k - 1].Kind in [tkComma, tkLParen])) then PyNcSetName(k, alt);
+    Inc(k);
+  end;
+end;
+
+{ Does a call in the program pass a keyword nm? The files that import this one
+  are lexed before it. A name inside of `**{..}` counts, and a `dict(nm=..)`. }
+function PySubPassesKey(const nm: AnsiString): Boolean;
+var k, z: Integer;
+begin
+  Result := True;
+  k := 1;
+  while k < TokCount - 1 do
+  begin
+    if (Tokens[k].Kind = tkFunction) and (Tokens[k + 2].Kind = tkLParen) then
+    begin
+      z := PySubClose(k + 2);
+      if z > k then k := z;
+    end
+    else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkAssign) then
+    begin
+      if (Tokens[k - 1].Kind in [tkLParen, tkComma]) and PyNcIs(k, nm) then Exit;
+    end
+    else if (Tokens[k].Kind = tkString) and (Tokens[k + 1].Kind = tkColon) and
+            (Tokens[k - 1].Kind in [tkBegin, tkComma]) then
+      if PyLexTokText(k) = nm then Exit;
+    Inc(k);
+  end;
+  Result := False;
+end;
+
+{ `def f(a, /, **kw)`: a name of the caller's keywords may be `a` too, and it
+  goes to kw. The parameter takes a name that nobody passes. }
+procedure PySubPosOnly(lo: Integer);
+var i, p, z, k, e, e2, n: Integer; kw: Boolean; nm: AnsiString;
+begin
+  for i := lo to TokCount - 4 do
+    if (i >= 0) and (Tokens[i].Kind = tkFunction) and (Tokens[i].IVal > 0) and (Tokens[i + 2].Kind = tkLParen) then
+    begin
+      p := i + 2;
+      z := PySubClose(p);
+      if z < 0 then Continue;
+      kw := False;
+      k := p + 1;
+      while k < z do
+      begin
+        e := PySubTop(k, z, tkComma, '');
+        if e < 0 then e := z;
+        if (Tokens[k].Kind = tkPow) or ((Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar)) then kw := True;
+        k := e + 1;
+      end;
+      if not kw then Continue;
+      n := 0;
+      k := p + 1;
+      while (k < z) and (n < Tokens[i].IVal) do
+      begin
+        e := PySubTop(k, z, tkComma, '');
+        if e < 0 then e := z;
+        nm := PyLexTokText(k);
+        if (Tokens[k].Kind = tkIdent) and (nm <> 'self') and (nm <> 'cls') and PySubPassesKey(nm) then
+        begin
+          PyNcSetName(k, '_pxpo_' + nm);
+          e2 := PyNcEnd(i);
+          PySubRenameIn(z, e2, nm, '_pxpo_' + nm);
+        end;
+        Inc(n);
+        k := e + 1;
+      end;
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then PySubDoctest(lo);
@@ -15752,6 +15996,8 @@ begin
   PySubArgParens(lo);
   PySubViews(lo);
   PySubOneLineSuites(lo);
+  PySubPosOnly(lo);
+  PySubCommaStmts(lo);
   PySubExceptStar(lo);
   PySubTypeCalls(lo);
   PySubTypeDunders(lo);

@@ -1,0 +1,9 @@
+function True False False True
+method False True False False
+builtin_function_or_method False False True False
+builtin_function_or_method False False True False
+builtin_function_or_method False False True False
+function True False False True
+builtin_function_or_method False False True False
+builtin_function_or_method False False True False
+False <class 'builtin_function_or_method'> <class 'builtin_function_or_method'> True False

@@ -1,0 +1,18 @@
+# math.sin(inf), math.sqrt('4')
+import math
+def v(x): return x
+def t(f, *a):
+    try: print(f(*a))
+    except Exception as e: print(type(e).__name__)
+t(lambda x: math.sqrt(x), "a"); t(lambda x: math.sin(x), None); t(lambda x: math.sin(x), [1])
+t(lambda: math.sqrt("4")); t(lambda: math.pow("a", 2)); t(lambda: math.log("a")); t(lambda: math.exp("a"))
+for x in (math.inf, -math.inf):
+    t(math.sin, x); t(math.cos, x); t(math.tan, x)
+t(lambda: math.sin(math.nan)); t(lambda: math.fmod(1, 0)); t(lambda: math.fmod(math.inf, 1)); t(lambda: math.fmod(math.nan, 0)); t(lambda: math.fmod(7.5, -2))
+t(lambda: math.ldexp(1, 5000)); t(lambda: math.ldexp(1, -5000)); t(lambda: math.ldexp(3, 4)); t(lambda: math.ldexp(math.inf, 4))
+t(lambda: math.log(8, -2)); t(lambda: math.log(8, 0)); t(lambda: math.log(-8, 2)); t(lambda: math.log(8, 2)); t(lambda: math.log(8, 1))
+t(lambda: math.expm1(1000)); t(lambda: math.expm1(-1000)); t(lambda: math.expm1(1e-10))
+class D:
+    def __float__(self): return 4.0
+t(lambda: math.sqrt(D())); t(lambda: math.sqrt(True)); t(lambda: math.sqrt(10 ** 40))
+

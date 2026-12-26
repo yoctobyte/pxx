@@ -1,0 +1,29 @@
+# f(x), g(y) as a statement; @staticmethod on a def
+def d(f): return f
+@d
+def a(): return 1
+print(a())
+
+@staticmethod
+def f0_1(): return 1
+print(f0_1())
+
+import functools
+@functools.lru_cache
+def f0_2(): return 1
+print(f0_2())
+
+x_3 = 1
+@staticmethod
+def f0_3(): return 1
+print(f0_3())
+
+x_4 = 1
+len("a"), 3
+x_4, 2
+print("a"), print("b")
+def f_4():
+    x_4, print("c")
+f_4()
+
+

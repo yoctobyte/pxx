@@ -1,0 +1,26 @@
+sqrt 4.0
+floor 16
+pi 3.141592653589793
+nope None
+1.0 [1] 0123456789 / True
+['sin']
+True 3.0 True
+0.0
+2
+5.0
+12
+4.0
+4.0
+4.0
+4.0
+2.0
+4.0
+acos 0; acosh 0; asin 1.57079632679; asinh 0.88137358702; atan 0.785398163397; cbrt 1; ceil 1; cos 0.540302305868; cosh 1.54308063482; degrees 57.2957795131; erf 0.84270079295; erfc 0.15729920705; exp 2.71828182846; exp2 2; expm1 1.71828182846; fabs 1; floor 1; gamma 1; lgamma 0; log 0; log10 0; log1p 0.69314718056; log2 0; radians 0.0174532925199; sin 0.841470984808; sinh 1.17520119364; sqrt 1; tan 1.55740772465; tanh 0.761594155956; trunc 1; ulp 2.22044604925e-16; isfinite True; isinf False; isnan False; modf (0.0, 1.0); frexp (0.5, 1); 10 20 2 12 4 120 6 1.0 5.0 5.0 8.0 1.0 0.7853981633974483 -1.0 8.0 -1.0 1.0000000000000002 False 11 True
+1 + 2 * 3 => ('+', 1.0, ('*', 2.0, 3.0)) 7.0
+-(2 ^ 3 ^ 2) => ('neg', ('^', 2.0, ('^', 3.0, 2.0))) -512.0
+x * (y - 1) / 4 => ('/', ('*', ('var', 'x'), ('-', ('var', 'y'), 1.0)), 4.0) 4.0
+sqrt(16) + hypot(3, 4) => ('+', ('call', 'sqrt', 16.0), ('call', 'hypot', 3.0, 4.0)) 9.0
+2 * !! SyntaxError unexpected ''
+q !! NameError q
+1 / 0 !! ZeroDivisionError division by zero
+$ !! SyntaxError unexpected '$'

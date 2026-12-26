@@ -1,0 +1,35 @@
+# def f(a, /, **k) called with a=
+def f(a, /, **k):
+    b = [a for _ in range(2)]
+    def h(a=a): return a + 1
+    return f"{a} {a!r:>3}", b, h(), h(a=5), (lambda: a)(), k
+print(f(1, a=5), f(1), f(1, b=2))
+def g(a, b=2, /, c=3, *, d=4, **k): return a, b, c, d, k
+print(g(1, a=7, b=8), g(1, 2, 3, d=5, a=6), g(1, **{"a": 2, "c": 9}))
+class C:
+    def m(self, x, /, **k): self.x = x; return self.x, k
+    def __init__(self, src=(), /, **k): self.d = dict(src, **k)
+print(C().m(1, x=2), C({"a": 1}, src=3).d)
+def deco(fn, /, *a, **k): return lambda: fn(*a, **k)
+print(deco(max, 1, 2)(), deco(sorted, [2, 1], key=lambda x: x)(), deco(f, 3, fn=2)())
+def one(a, /, **k): return a, k
+print(one(2, a=3), getattr(C(), "m")(3, x=4), (lambda q: q(1, a=2))(one))
+try: f(**{"a": 1})
+except TypeError as e: print("TypeError")
+
+class C_1:
+    def __init__(self, /, **k): self.d = k
+    def u(self, other=(), /, **k): self.d.update(other, **k); return self.d
+print(C_1(self=4).d, C_1(a=1).u({"b": 2}, self=3, other=4))
+
+def f_2(x): return x
+def w_2(a, /, *b, **k):
+    m = lambda a, c=a: a + c
+    n = lambda c: a + c
+    r = list(map(lambda a: a * 2, b)) + [a]
+    a += 1
+    for a in b: pass
+    return m(5), n(1), r, a, dict(a=a), k
+print(w_2(1, 2, 3, a=9))
+
+

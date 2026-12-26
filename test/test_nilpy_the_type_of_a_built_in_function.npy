@@ -1,0 +1,11 @@
+# type(len), types.BuiltinFunctionType
+import types
+class A:
+    def m(self): pass
+def f(): pass
+def g(): yield 1
+a = A()
+def v(x): return x
+for x in (f, a.m, len, [].append, print, lambda: 1, max, "a".upper): print(type(x).__name__, isinstance(x, types.FunctionType), isinstance(x, types.MethodType), isinstance(x, types.BuiltinFunctionType), type(x) is types.FunctionType)
+print(type(v(f)) is type(v(len)), type(len), type([].append), isinstance(g(), types.GeneratorType), isinstance(g, types.GeneratorType))
+

@@ -1,0 +1,9 @@
+# nan != nan
+import math
+class P:
+    def __ne__(self, o): return True
+    def __eq__(self, o): return False
+def v(x): return x
+n = v(math.nan)
+print(math.nan != getattr(math, 'n' + 'an'), n != n, n == n, n in [n], v(1.0) == v(1), v('a') != v('a'), P() == P(), P() != 1, v(P()) != n)
+

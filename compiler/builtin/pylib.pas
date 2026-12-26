@@ -128,7 +128,8 @@ const
   PYBT_OBJECT    = 16;
   PYBT_COMPLEX   = 17;
   PYBT_MEMVIEW   = 18;
-  PYBT_LAST      = 18;
+  PYBT_BUILTINFN = 19;     { len, [].append }
+  PYBT_LAST      = 19;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
   PYBT_ELLIPSIS  = 98;
@@ -3505,6 +3506,9 @@ function pymath_copysign(x, y: Double): Double;
   bug-n-math-pow-domain-error-raises-the-wrong-exception }
 function pymath_dom_nonneg(x: Double): Double;
 function pymath_dom_pos(x: Double): Double;
+function pymath_dom_finite(x: Double): Double;
+function pymath_dom_fmod(x: Double; y: Double): Double;
+function pymath_num(const v: Variant): Double;
 function pymath_dom_unit(x: Double): Double;
 function pymath_dom_log1p(x: Double): Double;
 function pymath_dom_acosh(x: Double): Double;
@@ -3573,6 +3577,9 @@ function pymath_fsum(const src: Variant): Double;
 function pymath_sumprod(const p, q: Variant): Variant;
 function pymath_dist(const p, q: Variant): Double;
 function pymath_hypot(x, y: Double): Double;
+function pymath_hypotn(l: TPyList): Double;
+function pymath_gcdn(l: TPyList): Variant;
+function pymath_lcmn(l: TPyList): Variant;
 function pymath_perm(const n: Variant; const k: Variant = 2147483647): Variant;
 function pynext_first(l: TPyList): Variant;
 function pynext_first_or(l: TPyList; const dflt: Variant): Variant;
@@ -15541,6 +15548,40 @@ begin
   pymath_dom_pos := x;
 end;
 
+{ fmod(x, 0) and fmod(inf, y), unless the other is a nan }
+function pymath_dom_fmod(x: Double; y: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if ((y = 0.0) and (x = x)) or ((y = y) and ((x > 1.7976931348623157e308) or (x < -1.7976931348623157e308))) then
+    PyRaiseMathDomain;
+  {$endif}
+  pymath_dom_fmod := x;
+end;
+
+procedure PyRaiseNotReal(const v: Variant);
+begin
+  raise TypeError.Create('must be real number, not ' + pytype_name_v(v));
+end;
+
+{ An argument of a math function whose type is not known }
+function pymath_num(const v: Variant): Double;
+begin
+  if PPyVarRec(@v)^.VType in [0, 5, 6, 8, 10, 11, 12, 13] then PyRaiseNotReal(v);
+  if PPyVarRec(@v)^.VType = 7 then
+    if (TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload))) is TPyList) or (TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload))) is TPyDict) or
+       (TObject(Pointer(NativeInt(PPyVarRec(@v)^.Payload))) is TPyBytes) then PyRaiseNotReal(v);
+  pymath_num := pyvar_to_float(v);
+end;
+
+{ sin/cos/tan of an infinity; a nan is one }
+function pymath_dom_finite(x: Double): Double;
+begin
+  {$ifndef PXX_PLATFORM_ESP}
+  if (x > 1.7976931348623157e308) or (x < -1.7976931348623157e308) then PyRaiseMathDomain;
+  {$endif}
+  pymath_dom_finite := x;
+end;
+
 { asin/acos: [-1, 1]. }
 function pymath_dom_unit(x: Double): Double;
 begin
@@ -16148,6 +16189,32 @@ begin
   if pyvartag(d) <> 0 then Result := PyMathLcm2(Result, d);
   if pyvartag(e) <> 0 then Result := PyMathLcm2(Result, e);
   if pyvartag(f) <> 0 then Result := PyMathLcm2(Result, f);
+end;
+
+{ gcd, lcm and hypot of any number of arguments }
+function pymath_gcdn(l: TPyList): Variant;
+var i: Integer; g: Variant;
+begin
+  g := Int64(0);
+  for i := 0 to l.count - 1 do g := PyMathGcd2(g, l.at(i));
+  Result := g;
+end;
+
+function pymath_lcmn(l: TPyList): Variant;
+var i: Integer; g: Variant;
+begin
+  g := Int64(1);
+  for i := 0 to l.count - 1 do g := PyMathLcm2(g, l.at(i));
+  Result := g;
+end;
+
+function pymath_hypotn(l: TPyList): Double;
+var i: Integer; z: TPyList;
+begin
+  z := TPyList.Create;
+  for i := 0 to l.count - 1 do z.append(Int64(0));
+  Result := pymath_dist(l, z);
+  PXXObjRelease(Pointer(z));
 end;
 
 function pymath_factorial(const n: Variant): Variant;
@@ -20986,6 +21053,19 @@ begin
   if not PyVarUserOrd(a, b, 3, Result) then Result := pyvar_of_bool(pyge_v(a, b));
 end;
 
+{ `a == b`. A container takes one nan for equal to itself (PyVarEq); == does not }
+function PyVarSame(const a, b: Variant): Boolean;
+var d: Double;
+begin
+  Result := False;
+  if PPyVarRec(@a)^.VType = 3 then
+  begin
+    d := PPyDouble(@PPyVarRec(@a)^.Payload)^;
+    if d <> d then Exit;
+  end;
+  Result := PyVarEq(PPyVarRec(@a), PPyVarRec(@b));
+end;
+
 function pyeqv_v(const a: Variant; const b: Variant): Variant;
 var pa, pb: TObject;
 begin
@@ -20993,7 +21073,7 @@ begin
   pb := PyVarUserObj(PPyVarRec(@b));
   if (pa <> nil) or (pb <> nil) then
     if PyUserObjArith(pa, pb, a, b, '__eq__', '__eq__', Result) then Exit;
-  Result := pyvar_of_bool(PyVarEq(PPyVarRec(@a), PPyVarRec(@b)));
+  Result := pyvar_of_bool(PyVarSame(a, b));
 end;
 
 { `!=` where a class over a builtin wrote `__ne__` itself }
@@ -21023,7 +21103,7 @@ begin
       Exit;
     end;
   end;
-  Result := pyvar_of_bool(not PyVarEq(PPyVarRec(@a), PPyVarRec(@b)));
+  Result := pyvar_of_bool(not PyVarSame(a, b));
 end;
 
 function pylt_v_slow(const a: Variant; const b: Variant): Boolean;
@@ -30337,12 +30417,22 @@ end;
   tell them apart. CPython spells them 'method' and 'function'. Everything else
   defers to the tag-level answer unchanged -- this is the one refinement, not a
   second table. }
+var PyCallableBuiltin: Boolean;    { PyCallableName's last answer names a built-in }
+
 function PyVarTypeNameOf(const v: Variant): AnsiString;
 var t: Int64;
 begin
   t := pyvartag(v);
   if (t = 8) and (pybound_recv(v) = nil) then Result := 'function'
   else Result := PyVarTypeName(t);
+  if Result = 'function' then
+  begin
+    t := Length(PyCallableName(v));
+    if PyCallableBuiltin and (t > 0) then
+      if Pos(':' + PyCallableName(v) + ':', ':range:type:enumerate:filter:reversed:zip:map:Counter:OrderedDict:deque:defaultdict:') > 0 then
+        Result := 'type'
+      else Result := 'builtin_function_or_method';
+  end;
 end;
 
 function pybound_star(const v: Variant): Integer;
@@ -35042,7 +35132,13 @@ begin
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
-    if o is TPyList then begin Result := reversed(TPyList(o)); Exit; end;
+    if o is TPyList then
+    begin
+      if (TPyList(o).FKind = PYSEQ_SET) or (TPyList(o).FKind = PYSEQ_FROZENSET) then
+        raise TypeError.Create('''' + pytype_name_v(v) + ''' object is not reversible');
+      Result := reversed(TPyList(o));
+      Exit;
+    end;
     { reversed(<cursor>) is a TypeError in CPython — an iterator has no known
       end to walk back from — but NilPy is allowed to be laxer where CPython
       REJECTS the code: drain and reverse what came out. }
@@ -35097,6 +35193,14 @@ begin
     end;
   end;
   if pyvartag(v) = 6 then begin Result := reversed(pystr_of(v)); Exit; end;
+  if pyvartag(v) = 7 then
+    if TObject(pyvarobj(v)) is TPyBytes then
+    begin
+      seq := pylist_v(v);
+      Result := reversed(seq);
+      PXXObjRelease(Pointer(seq));
+      Exit;
+    end;
   seq := PyEnumMembersOf(v);
   if seq <> nil then
   begin
@@ -37301,8 +37405,8 @@ begin
     nm := Copy(nm, 2, Length(nm));
   end;
   res := pynone;
-  if nm = 'eq' then res := pyvar_of_bool(PyVarEq(PPyVarRec(@a), PPyVarRec(@b)))
-  else if nm = 'ne' then res := pyvar_of_bool(not PyVarEq(PPyVarRec(@a), PPyVarRec(@b)))
+  if nm = 'eq' then res := pyvar_of_bool(PyVarSame(a, b))
+  else if nm = 'ne' then res := pyvar_of_bool(not PyVarSame(a, b))
   else if (nm = 'lt') or (nm = 'le') or (nm = 'gt') or (nm = 'ge') then
     res := pyvar_of_bool(PyCmpByName(a, b, nm))
   else if nm = 'hash' then res := pyhash_v(a)
@@ -38593,7 +38697,6 @@ end;
 { The Python NAME of a function value, from its signature record's FName --
   '' when the carrier has no record (a plain code address, tag 12, or a
   pyeval closure). bug-n-a-function-value-has-no-name }
-var PyCallableBuiltin: Boolean;    { PyCallableName's last answer names a built-in }
 
 function PyCallableName(const v: Variant): AnsiString;
 var sig: Pointer; sr: PPySigRec;
@@ -38792,6 +38895,7 @@ begin
     PYBT_NONETYPE:  Result := 'NoneType';
     PYBT_FUNCTION:  Result := 'function';
     PYBT_METHOD:    Result := 'method';
+    PYBT_BUILTINFN: Result := 'builtin_function_or_method';
     PYBT_OBJECT:    Result := 'object';
     PYBT_COMPLEX:   Result := 'complex';
     PYBT_MEMVIEW:   Result := 'memoryview';

@@ -1,0 +1,22 @@
+# math.gcd(*xs), math.hypot(*xs)
+import math
+xs = [3.0, 4.0]
+print(math.hypot(*xs), math.hypot(*[1, 2, 2]), math.hypot(1, *xs), math.hypot(3, 4), math.hypot(), math.hypot(-2))
+print(math.gcd(*[12, 18]), math.lcm(*[4, 6]), math.pow(*xs), math.gcd(12, 18, 27), math.gcd(), max(*xs))
+print(math.dist(*[(0, 0), (3, 4)]), math.log(*[8, 2]), math.atan2(*xs), math.isclose(*[1, 1.0]), math.comb(*[5, 2]))
+
+from math import hypot, gcd
+import math as m
+p_1 = (3, 4)
+print(hypot(*p_1), m.hypot(*p_1), gcd(*p_1), hypot(*(a - b for a, b in zip((1, 2), (4, 6)))))
+
+import math
+def nums_2():
+    yield from (12, 18, 24, 30, 36, 42, 48)
+ns_2 = [12, 18, 24, 30, 36, 42, 48]
+print(math.gcd(*nums_2()), math.lcm(*ns_2), math.gcd(12, 18, 24, 30, 36, 42, 48), math.lcm(1, 2, 3, 4, 5, 6, 7, 8), math.gcd(6, *ns_2), math.gcd(*[]), math.lcm(*()), math.hypot(*[]))
+print(math.gcd(*[10**30, 10**20]), math.copysign(*(1.0, -2.0)), math.ldexp(*(1.0, 3)))
+try: print(math.gcd(*[1.5, 2]))
+except TypeError as e: print(e)
+
+

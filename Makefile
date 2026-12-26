@@ -6370,6 +6370,24 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_math_functions_with_a_starred_argument.npy $(TESTTMP)/test_nilpy_b84_88_1_26
+	$(TESTTMP)/test_nilpy_b84_88_1_26 | diff -u test/test_nilpy_math_functions_with_a_starred_argument.expected -
+	./$(COMPILER) test/test_nilpy_the_type_of_a_built_in_function.npy $(TESTTMP)/test_nilpy_b84_87_1_26
+	$(TESTTMP)/test_nilpy_b84_87_1_26 | diff -u test/test_nilpy_the_type_of_a_built_in_function.expected -
+	./$(COMPILER) test/test_nilpy_bare_tuple_values_and_statements.npy $(TESTTMP)/test_nilpy_b84_86_1_26
+	$(TESTTMP)/test_nilpy_b84_86_1_26 | diff -u test/test_nilpy_bare_tuple_values_and_statements.expected -
+	./$(COMPILER) test/test_nilpy_positional_only_names_as_keywords.npy $(TESTTMP)/test_nilpy_b84_85_1_26
+	$(TESTTMP)/test_nilpy_b84_85_1_26 | diff -u test/test_nilpy_positional_only_names_as_keywords.expected -
+	./$(COMPILER) test/test_nilpy_nan_is_not_equal_to_itself_beside_a_class_with_ne.npy $(TESTTMP)/test_nilpy_b84_84_1_26
+	$(TESTTMP)/test_nilpy_b84_84_1_26 | diff -u test/test_nilpy_nan_is_not_equal_to_itself_beside_a_class_with_ne.expected -
+	./$(COMPILER) test/test_nilpy_reversed_of_bytes_and_of_a_set.npy $(TESTTMP)/test_nilpy_b84_83_1_26
+	$(TESTTMP)/test_nilpy_b84_83_1_26 | diff -u test/test_nilpy_reversed_of_bytes_and_of_a_set.expected -
+	./$(COMPILER) test/test_nilpy_math_functions_refuse_what_they_cannot_take.npy $(TESTTMP)/test_nilpy_b84_82_1_26
+	$(TESTTMP)/test_nilpy_b84_82_1_26 | diff -u test/test_nilpy_math_functions_refuse_what_they_cannot_take.expected -
+	./$(COMPILER) test/test_nilpy_functions_of_math_by_a_computed_name.npy $(TESTTMP)/test_nilpy_b84_81_1_26
+	$(TESTTMP)/test_nilpy_b84_81_1_26 | diff -u test/test_nilpy_functions_of_math_by_a_computed_name.expected -
+	./$(COMPILER) test/test_nilpy_bare_tuple_statements_staticmethod_outside_a_class.npy $(TESTTMP)/test_nilpy_b84_80_1_26
+	$(TESTTMP)/test_nilpy_b84_80_1_26 | diff -u test/test_nilpy_bare_tuple_statements_staticmethod_outside_a_class.expected -
 	./$(COMPILER) test/test_nilpy_a_call_is_the_first_token.npy $(TESTTMP)/test_nilpy_b84_74_1_26
 	$(TESTTMP)/test_nilpy_b84_74_1_26 | diff -u test/test_nilpy_a_call_is_the_first_token.expected -
 	./$(COMPILER) test/test_nilpy_import_by_call.npy $(TESTTMP)/test_nilpy_b84_79_1_26
