@@ -5821,6 +5821,7 @@ begin
     begin
       CDRPos[n] := CDRPos[k]; CDRKind[n] := CDRKind[k];
       CDRTarget[n] := CDRTarget[k]; CDRAddend[n] := CDRAddend[k];
+      CDRPc32[n] := CDRPc32[k];
       Inc(n);
     end;
   CDRCount := n;
@@ -5835,7 +5836,9 @@ begin
     SetLength(CDRKind, CDRCount * 2 + 64);
     SetLength(CDRTarget, CDRCount * 2 + 64);
     SetLength(CDRAddend, CDRCount * 2 + 64);
+    SetLength(CDRPc32, CDRCount * 2 + 64);
   end;
+  CDRPc32[CDRCount] := False;
   CDRPos[CDRCount] := pos;
   CDRKind[CDRCount] := kind;
   CDRTarget[CDRCount] := target;

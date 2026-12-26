@@ -198,8 +198,8 @@ of 72 files:
   `.long fn - .`) and `.static_call.text` (code). The data shape is DONE
   for x86-64 objects (CFsaEmitData, test c_file_scope_asm_data_section):
   the block's bytes become one global named after its label, in that
-  section, with `.quad sym` as R_X86_64_64. Still OPEN: the PC-relative
-  `.long sym - .` of the initcalls (CDataReloc has no PC32 kind), code in
+  section, with `.quad sym` as R_X86_64_64. The initcalls' `.long sym - .`
+  is DONE too (CDRPc32, an R_X86_64_PC32). Still OPEN: code in
   `.static_call.text`, and one section per block (gas merges same-named
   sections into one; the linker does the same with pxx's, so only the
   object differs).

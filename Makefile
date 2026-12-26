@@ -21408,6 +21408,12 @@ test-core: $(COMPILER)
 	  echo 'c_asm_immediate_not_constant_fail: FAIL - compiled; an "i" operand that is a parameter must be refused'; exit 1; fi; \
 	  grep -q 'must be an integer constant expression' $(TESTTMP)/c_aincf.log \
 	  || { echo 'c_asm_immediate_not_constant_fail: FAIL - refused, but not by name'; exit 1; }
+	@./$(COMPILER) test/c_typeof_array_type_name.c $(TESTTMP)/c_tatn > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_tatn_gcc test/c_typeof_array_type_name.c && \
+	  tools/expect_same.sh c_typeof_array_type_name "$$($(TESTTMP)/c_tatn)" "$$($(TESTTMP)/c_tatn_gcc)"
+	@./$(COMPILER) -O2 test/c_asm_immediate_param_in_unused_helper.c $(TESTTMP)/c_aipuh > /dev/null && \
+	  ./$(COMPILER) -O2 -ffreestanding --emit-obj test/c_asm_immediate_param_in_unused_helper.c $(TESTTMP)/c_aipuh.o > /dev/null && \
+	  tools/expect_same.sh c_asm_immediate_param_in_unused_helper "$$($(TESTTMP)/c_aipuh)" "ok"
 	@./$(COMPILER) -O2 test/c_asm_rip_relative_displacement.c $(TESTTMP)/c_arrd > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_arrd_gcc test/c_asm_rip_relative_displacement.c && \
 	  tools/expect_same.sh c_asm_rip_relative_displacement "$$($(TESTTMP)/c_arrd)" "$$($(TESTTMP)/c_arrd_gcc)"
@@ -21418,6 +21424,12 @@ test-core: $(COMPILER)
 	  gcc -O2 -w -o $(TESTTMP)/c_fsads_gcc test/c_file_scope_asm_data_section.c 2>/dev/null && \
 	  tools/expect_same.sh c_file_scope_asm_data_section "$$($(TESTTMP)/c_fsads)" "$$($(TESTTMP)/c_fsads_gcc)" && \
 	  tools/expect_same.sh c_file_scope_asm_data_section_ff "$$($(TESTTMP)/c_fsads_ff)" "$$($(TESTTMP)/c_fsads_gcc)"
+	@./$(COMPILER) -O2 test/c_asm_immediate_address_of_global.c $(TESTTMP)/c_aiag > /dev/null && \
+	  ./$(COMPILER) -O2 --emit-obj test/c_asm_immediate_address_of_global.c $(TESTTMP)/c_aiag_o.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_aiag_o $(TESTTMP)/c_aiag_o.o && \
+	  gcc -O2 -w -o $(TESTTMP)/c_aiag_gcc test/c_asm_immediate_address_of_global.c && \
+	  tools/expect_same.sh c_asm_immediate_address_of_global "$$($(TESTTMP)/c_aiag)" "$$($(TESTTMP)/c_aiag_gcc)" && \
+	  tools/expect_same.sh c_asm_immediate_address_of_global_obj "$$($(TESTTMP)/c_aiag_o)" "$$($(TESTTMP)/c_aiag_gcc)"
 	@./$(COMPILER) test/c_packed_enum_size.c $(TESTTMP)/c_pes > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_pes_gcc test/c_packed_enum_size.c && \
 	  tools/expect_same.sh c_packed_enum_size "$$($(TESTTMP)/c_pes)" "$$($(TESTTMP)/c_pes_gcc)"

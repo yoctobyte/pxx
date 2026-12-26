@@ -9555,6 +9555,15 @@ var
     feature-c-toybox-size-gap-literal-headers-call-realign-no-regalloc }
   X64CallCdqeEnd: Integer = -1;
 
+var
+  { CodeLen just after EmitReExtendRax's last extension, and which one it was
+    (size * 2 + signed). A second identical extension of rax with nothing
+    emitted between them does nothing: `x = e; return x;` re-extended once for
+    the reload of x and again for the cut Result store. IR_LABEL resets it, so
+    a jump never lands between the two. }
+  X64ReExtEnd: Integer = -1;
+  X64ReExtKind: Integer = 0;
+
 procedure EmitReExtendRax(idx: Integer);
 var tk: TTypeKind; sz: Integer; sgn: Boolean;
 begin
@@ -9562,6 +9571,9 @@ begin
   sz := TypeSlotSize(tk);
   sgn := TypeSigned(tk);
   if sz >= 8 then Exit;
+  if (X64ReExtEnd = CodeLen) and (X64ReExtKind = sz * 2 + Ord(sgn)) then Exit;
+  if (sz = 4) and sgn and (X64CallCdqeEnd = CodeLen) then Exit;   { the call's cdqe }
+  X64ReExtKind := sz * 2 + Ord(sgn);
   if sz = 1 then
   begin
     if sgn then
@@ -9583,6 +9595,7 @@ begin
     else
       begin EmitAsmX64(['mov eax, eax']); end; { (zero-extends) }
   end;
+  X64ReExtEnd := CodeLen;
 end;
 
 { -O1 pass 2 (leaf-sym operand direct load): load a plain scalar local/param/

@@ -8676,7 +8676,10 @@ begin
   for i := 0 to CDRCount-1 do
   begin
     ObjCDataRelaSym(i, firstGlobal, numExportProcs, extSym0, impSym0, cdrSym, cdrAdd);
-    ObjDRelPush(CDRPos[i], cdrSym, rAbs64, cdrAdd);
+    if CDRPc32[i] and (machine = 62) then
+      ObjDRelPush(CDRPos[i], cdrSym, 2, cdrAdd)       { R_X86_64_PC32 }
+    else
+      ObjDRelPush(CDRPos[i], cdrSym, rAbs64, cdrAdd);
   end;
   ObjGroupDataRelocs;
   relaDataCount := ODRHeadN;
@@ -9465,6 +9468,7 @@ begin
       CDRKind[n] := CDRKind[i];
       CDRTarget[n] := CDRTarget[i];
       CDRAddend[n] := CDRAddend[i];
+      CDRPc32[n] := CDRPc32[i];
       Inc(n);
     end;
   end;

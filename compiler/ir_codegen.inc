@@ -16936,6 +16936,8 @@ begin
           lblId := Integer(IRIVal[i]);
           if (lblId >= 0) and (lblId < MAX_IR) then
             LabelPositions[lblId] := CodeLen;
+          X64ReExtEnd := -1;      { a jump lands here: see EmitReExtendRax }
+          X64CallCdqeEnd := -1;
         end;
 
       IR_JUMP_INDIRECT:

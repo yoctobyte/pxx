@@ -4957,6 +4957,11 @@ begin
     RecordEntryRoot(FbsdSyscallProcIdx);
   end;
   DceRun;
+  { a kept body that could not be compiled: see CProcDeferredErr }
+  for i := 0 to Length(CProcDeferredErr) - 1 do
+    if (CProcDeferredErr[i] <> '') and (i < ProcCount) and
+       ((not DceLiveValid) or (i >= Length(DceLive)) or DceLive[i]) then
+      ErrorNoPos(CProcDeferredErr[i]);
   { AFTER DceRun for the same reason as the vector table below, and BEFORE it
     so that nothing reads BSSSize between the two. Drops the 64 KiB bare-ESP
     heap arena when DCE has proved HeapMmap -- its only reader -- dead. No-op

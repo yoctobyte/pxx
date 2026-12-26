@@ -10960,7 +10960,8 @@ var
   shortCount, longCount, tdIdx, depth, baseRec, tdElemTk, tdElemRec: Integer;
   tdPaNDims: Integer; tdPaDims: array[0..MAX_ARR_DIMS-1] of Integer;   { a pointer-to-array typedef's pointee dims (CTypedefPtrArrNDims) }
   tdPtrDepth, tdPtrBaseTk: Integer;   { a `T **` typedef's own depth and the kind under its stars (CTypedefPtrDepth) }
-  tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyNode, tyCallee, tyCg, tyCgSaved, tyArrD, tyArrN, tyDepth, tyBaseTk, tyBaseRec: Integer;   { typeof(expr): the expression's node (and CNodeProcSig's callee out-param) }
+  tyArrDims: array[0..MAX_ARR_DIMS - 1] of Int64;   { typeof(T [N]...): the abstract declarator's extents }
   tdLongRank: Integer;   { long rank carried by a typedef-name base; see the CTypeLong assignment }
   tdDimI: Integer;       { copies an array typedef's dims out of CTypedefDims into CTypeTypedefDims }
   base, fpRet, fpPType: TTypeKind;
@@ -11128,6 +11129,37 @@ begin
               begin
                 tdElemTk := CTypeElemTk;
                 tdElemRec := CTypeElemRec;
+              end;
+              { `typeof(u64 [N])`, an abstract array declarator: the dims go
+                where typeof(arr)'s go (below), ahead of an array typedef's
+                own. Linux's DECLARE_PER_CPU(u64 [X86_PMC_IDX_MAX], ...)
+                spells __typeof__(u64 [X86_PMC_IDX_MAX]). }
+              if CurTok.Kind = tkLBrack then
+              begin
+                tyArrN := 0;
+                while CurTok.Kind = tkLBrack do
+                begin
+                  Next;
+                  if tyArrN >= MAX_ARR_DIMS then
+                    Error('C: typeof of an array type with more than ' + AIntToStr(MAX_ARR_DIMS) + ' dimensions');
+                  tyArrDims[tyArrN] := CEvalConstExpr;
+                  if tyArrDims[tyArrN] <= 0 then
+                    Error('C: typeof of an array type needs a positive constant extent');
+                  Inc(tyArrN);
+                  Expect(tkRBrack, ']');
+                end;
+                { `T *[N]`, an array of pointers, would need the pointer
+                  typedef's array path; it read as one pointer (sizeof 8) }
+                if CTypePtrDepth > 0 then
+                  Error('C: typeof of an array of pointers (`typeof(T *[N])`) is not supported');
+                if tyArrN + CTypeTypedefNDims > MAX_ARR_DIMS then
+                  Error('C: typeof of an array type with more than ' + AIntToStr(MAX_ARR_DIMS) + ' dimensions');
+                for tyArrD := CTypeTypedefNDims - 1 downto 0 do
+                  CTypeTypedefDims[tyArrD + tyArrN] := CTypeTypedefDims[tyArrD];
+                for tyArrD := 0 to tyArrN - 1 do CTypeTypedefDims[tyArrD] := tyArrDims[tyArrD];
+                CTypeTypedefNDims := CTypeTypedefNDims + tyArrN;
+                CTypeTypedefArrLen := CTypeTypedefDims[0];
+                CTypeTdDimsOuter := 0;
               end;
             end
             else
@@ -14536,6 +14568,19 @@ begin
             (c = 'p') or (c = 's') or (c = 'z');
 end;
 
+{ The Syms index of a plain (not thread-local) global variable `name`, for
+  an asm "i"(&name) operand; -1 if it is anything else. }
+function CAsmGlobalForAddr(const name: AnsiString): Integer;
+var g: Integer;
+begin
+  Result := -1;
+  g := FindSym(name);
+  if (g < 0) or (Syms[g].Kind <> skGlobal) then Exit;
+  if (g < Length(SymTlsOffset)) and (SymTlsOffset[g] >= 0) then Exit;
+  if (g < Length(SymElfTls)) and SymElfTls[g] then Exit;
+  Result := g;
+end;
+
 { One `[sym] "constraint" ( expr )` list, comma-separated, up to the next colon
   or the closing paren. }
 procedure CAsmParseOperandSection(isOutSection: Boolean);
@@ -14678,7 +14723,22 @@ begin
     CAsmOps[CAsmOpCount].TiedTo := tied;
     CAsmOps[CAsmOpCount].FixReg := '';
     CAsmOps[CAsmOpCount].FlagCC := flagCC;
-    if cls = 'i' then
+    CAsmOps[CAsmOpCount].ImmGlob := -1;
+    if (cls = 'i') and (TargetArch = TARGET_X86_64) and (CurTok.Kind = tkAmp) and
+       (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkRParen) and
+       (CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen)) >= 0) then
+    begin
+      { `"i"(&var)`: a link-time constant, the variable's address. The
+        template may use it as `%c1(%rip)` (AttBindGlob). }
+      CAsmOps[CAsmOpCount].ImmGlob :=
+        CAsmGlobalForAddr(GetTokenStrFromRaw(Tokens[TokPos].SOffset, Tokens[TokPos].SLen));
+      Next;
+      Next;
+      CAsmOps[CAsmOpCount].Expr := AllocNode(AN_INT_LIT);
+      ASTIVal[CAsmOps[CAsmOpCount].Expr] := 0;
+      ASTTk[CAsmOps[CAsmOpCount].Expr] := Ord(tyInt64);
+    end
+    else if cls = 'i' then
     begin
       { An immediate is a constant expression -- `FOUR * 10`, `KERNEL_CS`,
         `(1 << 5) | 1` -- so it is EVALUATED here, by the evaluator array
@@ -14691,7 +14751,18 @@ begin
         function, which gcc's inlining turns into one -- folded to 0 here and
         the asm read `$0`, silently. pxx does not inline, so refuse it.
         bug-c-asm-immediate-operand-that-is-not-a-constant-reads-0 }
-      if CConstExprSawNonConst or (CurTok.Kind <> tkRParen) then
+      if (CConstExprSawNonConst or (CurTok.Kind <> tkRParen)) and (CurProc >= 0) and
+         (CurTok.Kind = tkRParen) then
+      begin
+        { the body may be dropped unused: refuse it only if it is kept }
+        if Length(CProcDeferredErr) <= CurProc then SetLength(CProcDeferredErr, CurProc + 256);
+        if CProcDeferredErr[CurProc] = '' then
+          CProcDeferredErr[CurProc] := 'C: ' + Procs[CurProc].Name + ' (line '
+            + AIntToStr(CurTok.Line) + '): inline asm operand "' + raw
+            + '" must be an integer constant expression (pxx does not inline'
+            + ' always_inline functions, so a parameter is not one)';
+      end
+      else if CConstExprSawNonConst or (CurTok.Kind <> tkRParen) then
         Error('C: inline asm operand "' + raw + '" must be an integer constant expression'
               + ' (pxx does not inline always_inline functions, so a parameter is not one)');
       CConstExprSawNonConst := savedImmNonConst;
@@ -15681,6 +15752,7 @@ begin
         Error('C: inline asm operand "' + CAsmOps[i].Raw
               + '" must be an integer constant');
       AttBindImmOperand(i, immV);
+      AttBindGlob[i] := CAsmOps[i].ImmGlob;
     end
     else if memReg[i] then
       AttBindOperand(i, ATTBIND_MEMREG, opReg[i], opSz[i], memDisp[i])
@@ -24494,6 +24566,19 @@ begin
   CFsaCallCount := 0;
 end;
 
+{ `sym - .` (spaces anywhere): sym, else '' }
+function CFsaPcRelName(const item: AnsiString): AnsiString;
+var t: AnsiString;
+begin
+  Result := '';
+  t := CFsaTrim(item);
+  if (t = '') or (t[Length(t)] <> '.') then Exit;
+  t := CFsaTrim(Copy(t, 1, Length(t) - 1));
+  if (t = '') or (t[Length(t)] <> '-') then Exit;
+  t := CFsaTrim(Copy(t, 1, Length(t) - 1));
+  if CFsaIsName(t) then Result := t;
+end;
+
 { File-scope asm that only puts DATA into one other section, the shape
   Linux's EXPORT_SYMBOL writes:
     .section ".export_symbol","a" ; __export_symbol_foo: ; .asciz "GPL" ;
@@ -24512,6 +24597,7 @@ var lines: array of AnsiString;
     blen: Integer;
     relPos: array of Integer;
     relName: array of AnsiString;
+    relPc: array of Boolean;
     nrel: Integer;
     inQ, ended, isGlobl: Boolean;
     v: Int64; code: Integer;
@@ -24617,7 +24703,7 @@ begin
     sec := Copy(sec, 2, Length(sec) - 2);
   if (sec = '') or (sec = '.text') or (Copy(sec, 1, 6) = '.text.') then Exit;
   blen := 0; SetLength(buf, 64);
-  nrel := 0; SetLength(relPos, 0); SetLength(relName, 0);
+  nrel := 0; SetLength(relPos, 0); SetLength(relName, 0); SetLength(relPc, 0);
   align := 1; lbl := ''; ended := False; isGlobl := False;
   for i := 1 to nl - 1 do
   begin
@@ -24681,10 +24767,19 @@ begin
           end
           else if (n = 8) and CFsaIsName(item) then
           begin
-            SetLength(relPos, nrel + 1); SetLength(relName, nrel + 1);
-            relPos[nrel] := blen; relName[nrel] := item;
+            SetLength(relPos, nrel + 1); SetLength(relName, nrel + 1); SetLength(relPc, nrel + 1);
+            relPos[nrel] := blen; relName[nrel] := item; relPc[nrel] := False;
             Inc(nrel);
             for k := 0 to 7 do Put(0);
+          end
+          else if (n = 4) and (CFsaPcRelName(item) <> '') then
+          begin
+            { `.long fn - .`: Linux's PREL32 initcall entry }
+            SetLength(relPos, nrel + 1); SetLength(relName, nrel + 1); SetLength(relPc, nrel + 1);
+            relPos[nrel] := blen; relName[nrel] := CFsaPcRelName(item);
+            relPc[nrel] := True;
+            Inc(nrel);
+            for k := 0 to 3 do Put(0);
           end
           else
             Exit;                   { an expression: `fn - .` and the like }
@@ -24726,6 +24821,7 @@ begin
     end
     else
       CBakeAddReloc(p + relPos[i], CDR_SYM, FindSym(relName[i]), 0);
+    CDRPc32[CDRCount - 1] := relPc[i];
   end;
   Result := True;
 end;

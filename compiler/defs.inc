@@ -3081,6 +3081,7 @@ type
                               register it is pinned to, else '' }
     FlagCC  : AnsiString;   { x86 flag output `=@ccCOND`: COND (e, c, nz, ...),
                               stored after the template by setCOND; else '' }
+    ImmGlob : Integer;      { "i"(&var): Syms index of the global var, else -1 }
   end;
 
   TCallFix = record
@@ -4409,6 +4410,16 @@ var
   CDRKind     : array of Integer;
   CDRTarget   : array of Integer;
   CDRAddend   : array of Int64;
+  { The slot is 4 bytes holding target - slot address (`.long fn - .` in a
+    file-scope asm, Linux's PREL32 initcalls): R_X86_64_PC32 in an object.
+    Only CFsaEmitData makes one, and only for an x86-64 object. }
+  CDRPc32     : array of Boolean;
+  { By Procs index: a refusal that only matters if the body is kept. An
+    always_inline helper's `"i"(param)` is a constant only once gcc inlines
+    it, and pxx does not inline, so such a body cannot be compiled -- but
+    every kernel file includes asm.h's rip_rel_ptr and most never call it.
+    Raised after DCE for a body that survives (or always, without DCE). }
+  CProcDeferredErr : array of AnsiString;
   CDRCount    : Integer;
   { __attribute__((aligned(N))) on a C global: AllocVar/AllocArray align the
     slot to at least AllocMinAlign while it is non-zero, and ReqBssAlign /

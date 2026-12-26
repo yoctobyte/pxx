@@ -49,6 +49,9 @@ var
     field named Reg is how a value gets read as the thing its name promises. }
   AttBindOff : array[0..MAX_CASM_OPERANDS-1] of Integer;
   AttBindImm : array[0..MAX_CASM_OPERANDS-1] of Int64;
+  { ATTBIND_IMM only: the Syms index of a global whose ADDRESS the operand is
+    (`"i"(&var)`), AttBindImm its addend; -1 for a plain constant. }
+  AttBindGlob: array[0..MAX_CASM_OPERANDS-1] of Integer;
   { `[name] "c"(expr)` -- the name a template spells as %[name]. }
   AttBindName: array[0..MAX_CASM_OPERANDS-1] of AnsiString;
   AttBindCount: Integer;
@@ -84,6 +87,7 @@ begin
     AttBindSize[i] := 0;
     AttBindOff[i] := 0;
     AttBindImm[i] := 0;
+    AttBindGlob[i] := -1;
     AttBindName[i] := '';
   end;
   AttBindCount := 0;
@@ -972,6 +976,10 @@ begin
   end
   else if AttBindKind[n] = ATTBIND_IMM then
   begin
+    if AttBindGlob[n] >= 0 then
+      Error('C: inline asm template uses operand %' + AIntToStr(n)
+            + ', the address of a variable, as an immediate; only %c'
+            + AIntToStr(n) + '(%rip) is supported');
     { gcc prints an "i" operand as `$value` in AT&T, so %0 IS the immediate }
     AsmOpKind[slot] := AOP_IMM;
     AsmOpVal[slot] := AttBindImm[n];
@@ -1170,6 +1178,34 @@ begin
                 + ', which is not a constant ("i"/"n") operand');
         disp := AttBindImm[n];
         AttSkipSpace;
+        if AttBindGlob[n] >= 0 then
+        begin
+          { `"i"(&var)` as `%c1(%rip)`: the variable, addressed rip-relative,
+            as `var(%rip)` is (AOP_GLOBAL) }
+          if AttPeek = '(' then
+          begin
+            Inc(AttPos);
+            AttSkipSpace;
+            if AttPeek = '%' then Inc(AttPos);
+            if AttPeek = '%' then Inc(AttPos);
+            if not CaseEqual(AttReadWord, 'rip') then
+              Error('C: inline asm template: the address of a variable (%c'
+                    + AIntToStr(n) + ') may only be used as %c' + AIntToStr(n) + '(%rip)');
+            AttSkipSpace;
+            if AttPeek <> ')' then Error('C: inline asm template expected ) after %rip');
+            Inc(AttPos);
+          end
+          else
+            Error('C: inline asm template: the address of a variable (%c'
+                  + AIntToStr(n) + ') may only be used as %c' + AIntToStr(n) + '(%rip)');
+          AsmOpKind[slot] := AOP_GLOBAL;
+          AsmOpVal[slot] := Int64(Syms[AttBindGlob[n]].Offset) + disp;
+          AsmOpReg[slot] := -1;
+          AsmOpIndex[slot] := -1;
+          AsmOpScale[slot] := 1;
+          AsmOpSize[slot] := 0;
+          Exit;
+        end;
         if AttPeek <> '(' then
           Error('C: inline asm template uses %c outside a displacement;'
                 + ' a bare constant operand is an absolute address, which is not supported');
