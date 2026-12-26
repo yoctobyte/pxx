@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: 0BSD
-# smtplib: hand a message to a mail server. There is no ssl module here, so no
-# SMTP_SSL, and starttls says so.
+# smtplib: hand a message to a mail server. SMTP_SSL and starttls are in
+# mimic__pxxsmtps.py, which a file that names one of them gets instead.
 import base64
 import copy
 import datetime

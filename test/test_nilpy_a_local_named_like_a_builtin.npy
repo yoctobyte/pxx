@@ -1,0 +1,40 @@
+# `all: list = []` in a def is that def's name, not the built-in.
+from typing import Any
+class A:
+    def f(self) -> Any:
+        all: list = []
+        all.append(1)
+        return iter(all)
+    def g(self) -> Any:
+        any: list = [2]
+        return any
+def h():
+    all = [3]
+    return iter(all)
+def k():
+    sum: list = [4]
+    x = sum
+    return x, len(sum), list(sum), iter(sum)
+print(A().g(), k()[:3])
+print(list(A().f()))
+print(list(h()))
+def k1():
+    sum = [4]
+    print(len(sum))
+def k2():
+    all = [3]
+    print(list(all))
+def k3():
+    all = [3]
+    print(list(iter(all)))
+def k4():
+    sum = [3]
+    y = iter(sum)
+    print(list(y))
+def k5(max):
+    print(len(max), list(iter(max)), sorted(max))
+for f in (k1, k2, k3, k4):
+    try: f()
+    except TypeError as e: print(f.__name__, e)
+try: k5([2, 1])
+except TypeError as e: print(e)

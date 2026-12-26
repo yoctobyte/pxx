@@ -1,0 +1,16 @@
+# ssl without a connection: contexts, constants, PEM. The connections are in
+# tools/urllib_https_devtest.sh.
+import ssl, os
+from ssl import SSLError, CERT_NONE, CERT_REQUIRED
+c = ssl.create_default_context()
+print(c.verify_mode == CERT_REQUIRED, c.check_hostname, c.protocol == ssl.PROTOCOL_TLS_CLIENT, int(ssl.CERT_OPTIONAL))
+try: c.verify_mode = CERT_NONE
+except ValueError as e: print(e)
+c.check_hostname = False; c.verify_mode = CERT_NONE; print(c.verify_mode == CERT_NONE)
+c.check_hostname = True; print(c.verify_mode == CERT_REQUIRED)
+print(issubclass(ssl.SSLCertVerificationError, SSLError), issubclass(SSLError, OSError), ssl.CertificateError is ssl.SSLCertVerificationError)
+p = ssl.DER_cert_to_PEM_cert(bytes(range(100))); print(p, ssl.PEM_cert_to_DER_cert(p) == bytes(range(100)))
+for f in (lambda: ssl.PEM_cert_to_DER_cert("x"), lambda: c.load_verify_locations()):
+    try: f()
+    except (ValueError, TypeError, OSError) as e: print(type(e).__name__, e)
+print(ssl.TLSVersion.TLSv1_3 > ssl.TLSVersion.TLSv1_2, ssl.HAS_SNI, len(ssl.RAND_bytes(5)), hasattr(ssl.get_default_verify_paths(), "cafile"))

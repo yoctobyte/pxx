@@ -7449,6 +7449,20 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n78_1 | diff -u test/test_nilpy_memoryview_in_full.expected -
 	./$(COMPILER) test/test_nilpy_none_where_an_object_belongs.npy $(TESTTMP)/test_nilpy_n78_2
 	$(TESTTMP)/test_nilpy_n78_2 | diff -u test/test_nilpy_none_where_an_object_belongs.expected -
+	./$(COMPILER) test/test_nilpy_urllib_request_openers.npy $(TESTTMP)/test_nilpy_n79_0
+	$(TESTTMP)/test_nilpy_n79_0 | diff -u test/test_nilpy_urllib_request_openers.expected -
+	./$(COMPILER) test/test_nilpy_http_cookiejar_module.npy $(TESTTMP)/test_nilpy_n79_1
+	$(TESTTMP)/test_nilpy_n79_1 | diff -u test/test_nilpy_http_cookiejar_module.expected -
+	./$(COMPILER) test/test_nilpy_a_method_only_another_type_has.npy $(TESTTMP)/test_nilpy_n79_2
+	$(TESTTMP)/test_nilpy_n79_2 | diff -u test/test_nilpy_a_method_only_another_type_has.expected -
+	./$(COMPILER) test/test_nilpy_calls_with_many_typed_arguments.npy $(TESTTMP)/test_nilpy_n79_3
+	$(TESTTMP)/test_nilpy_n79_3 | diff -u test/test_nilpy_calls_with_many_typed_arguments.expected -
+	./$(COMPILER) test/test_nilpy_a_local_named_like_a_builtin.npy $(TESTTMP)/test_nilpy_n79_4
+	$(TESTTMP)/test_nilpy_n79_4 | diff -u test/test_nilpy_a_local_named_like_a_builtin.expected -
+	./$(COMPILER) test/test_nilpy_a_subclass_of_a_library_exception.npy $(TESTTMP)/test_nilpy_n79_5
+	$(TESTTMP)/test_nilpy_n79_5 | diff -u test/test_nilpy_a_subclass_of_a_library_exception.expected -
+	./$(COMPILER) test/test_nilpy_ssl_contexts.npy $(TESTTMP)/test_nilpy_n79_6
+	$(TESTTMP)/test_nilpy_n79_6 | diff -u test/test_nilpy_ssl_contexts.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

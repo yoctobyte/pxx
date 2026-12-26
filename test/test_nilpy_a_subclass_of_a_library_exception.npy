@@ -1,0 +1,22 @@
+# super().__init__ of urllib.error.HTTPError fills its fields; reason keeps its object.
+from typing import Any
+import io, socket, urllib.error
+class E(urllib.error.HTTPError):
+    def __init__(self, url: Any, code: Any, msg: Any, hdrs: Any, fp: Any):
+        super().__init__(url, code, str(msg), hdrs, io.BytesIO(b"body"))
+        self.extra: Any = fp
+def f(h: Any):
+    raise E("u", 3, "m", h, 7)
+try: f({"a": 1})
+except urllib.error.HTTPError as e: print(e.code, e.headers, e.url, e.extra)
+try: f({"a": 1})
+except E as e: print(e.code, e.headers, e.url, e.extra)
+e = urllib.error.HTTPError("http://u/", 404, "Not", {"a": "b"}, io.BytesIO(b"one\ntwo\n"))
+print(e.readline(), e.read(2), e.read(), e.read(), e.headers["a"], e.hdrs, e, e.code)
+e.close()
+def g():
+    raise urllib.error.HTTPError("http://u/", 500, "Bad", {}, None)
+try: g()
+except urllib.error.HTTPError as x: print(x.code, x.fp is None or x.read())
+u = urllib.error.URLError(socket.timeout("timed out"))
+print(isinstance(u.reason, socket.timeout), u, isinstance(u, OSError), urllib.error.URLError("x").reason)

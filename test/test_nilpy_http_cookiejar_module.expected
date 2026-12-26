@@ -1,0 +1,36 @@
+[('.acme.com', '/foo', 'c', '3', False, True, True, None), ('www.acme.com', '/', 'b', '2', False, True, False, None), ('www.acme.com', '/', 'h', None, False, True, False, None), ('www.acme.com', '/foo', 'a', '1', False, True, False, None), ('www.acme.com', '/foo', 'e', '5', True, True, False, None), ('www.acme.com', '/foo', 'f', '6', False, False, False, True), ('www.acme.com', '/foo', 'i', '"x y"', False, True, False, None)] 7
+http://www.acme.com/foo/bar a=1; f=6; i="x y"; c=3; b=2; h
+http://www.acme.com/foox b=2; h
+http://acme.com/foo/ c=3
+https://www.acme.com/foo a=1; e=5; f=6; i="x y"; c=3; b=2; h
+http://x.acme.com/foo/z c=3
+http://acme.org/ None
+6
+760832612.0 760716929 760320235 760752000 760702260 None None None None 
+760288529 760284929 760233600 None 2001-09-09 01:46:40Z Thu, 01-Jan-1970 00:00:00 GMT
+[[('foo', 'bar'), ('port', '80,81'), ('DISCARD', None)], [('bar', 'baz')], [('Basic', None), ('realm', '"x"')], [('a', None), ('b', None)], [('c', 'd')]] a="b c"; d, e="q\""
+True False /a%20b%2F/%C3%BC .acme.com False
+0o600
+[('.acme.com', '/foo', 'v', None, True, False, True, True), ('www.acme.com', '/', 'z', 'q w', False, False, False, True), ('www.acme.com', '/foo', 'a', '1', False, False, False, True)] 3
+[('.acme.com', '/foo', 'v', None, True, False, True, True), ('www.acme.com', '/', 'z', 'q w', False, False, False, True), ('www.acme.com', '/foo', 'a', '1', False, False, False, True), ('www.acme.com', '/foo', 's', '2', False, True, False, None)] 4
+3
+3
+['www.acme.com\tFALSE\t/\tFALSE\t13564969960\tz\tq w']
+False
+0o600
+[('.acme.com', '/foo', 'v', None, True, False, True, True), ('www.acme.com', '/', 'z', 'q w', False, False, False, True), ('www.acme.com', '/foo', 'a', '1', False, False, False, True)] 3
+[('.acme.com', '/foo', 'v', None, True, False, True, True), ('www.acme.com', '/', 'z', 'q w', False, False, False, True), ('www.acme.com', '/foo', 'a', '1', False, False, False, True), ('www.acme.com', '/foo', 's', '2', False, True, False, None)] 4
+3
+3
+[]
+True
+'/dev/null' does not look like a Set-Cookie3 (LWP) format file True
+a filename was not supplied (nor was the CookieJar instance initialised with one)
+<Cookie a=1 for www.acme.com/foo>
+Cookie(version=0, name='a', value='1', port=None, port_specified=False, domain='www.acme.com', domain_specified=False, domain_initial_dot=False, path='/foo', path_specified=False, secure=False, expires=None, discard=False, comment=None, comment_url=None, rest={}, rfc2109=False)
+<Cookie n=v for d.com:80/>
+0 None None True
+1 a=1 a=1 False
+3 $Version=1; b=2; $Domain=".acme.com"; a=1; n=v w; $Path="/a"; $Port="80" $Version=1; b=2; $Domain=".acme.com"; a=1 False
+2 b=2; a=1 b=2 False
+<CookieJar[]> <CookieJar[]>

@@ -1,0 +1,32 @@
+# Calls found at run time (eval, an untyped receiver) of methods with typed
+# parameters: any number, order and width.
+class H:
+    def __init__(self): self.k = 100
+    def wide(self, a, b, c, d, e, f): return a + b + c + d + e + f
+    def m1(self, a: float, b: int, c: str, d: float = 2.5, e: bool = True): return (a, b, c, d, e, self.k)
+    def m2(self, a: str, b: float, c: int, d: float, e: int, f: str, g: float) -> str: return "%s %s %s %s %s %s %s" % (a, b, c, d, e, f, g)
+    def m3(self, a: int, b: float) -> float: return a * b
+    def m4(self, a: float, b: int) -> int: return int(a * b)
+    def m5(self, a: float, b: "H", c, d: float) -> "H": print(a, b is self, c, d); return b
+    def m6(self, a, b, c, d, e, f, g): return [a, b, c, d, e, f, g]
+    def m7(self, a: float) -> None: self.k = a
+    def m8(self, a: int, b: int) -> bool: return a > b
+    def m9(self, a: str, *r, z=3): return a, r, z
+    def m10(self, a: str, b: str, c: str, d: str, e: str, f: str, g: str): return a + b + c + d + e + f + g
+    def m11(self) -> float: return self.k / 8
+h = H()
+print(h.wide(1,2,3,4,5,6))
+env = {"h": h, "print": print}
+for src in ("h.wide(1,2,3,4,5,6)", "h.m1(1.5, 2, 'x')", "h.m1(1.0, 2, 'x', 3.5, False)", "h.m2('a', 1.5, 2**40, 2.5, -7, 'zz', 1e300)", "h.m3(3, 0.5)", "h.m4(2.5, 4)",
+            "h.m5(1.25, h, [1], 9.5) is h", "h.m6('s',2,3,4,5,6,7)", "h.m7(12.5)", "h.k", "h.m8(3, 2)", "h.m9('q', 1, 2, z=4)", "h.m10('a','b','c','d','e','f','g'*3)", "h.m11()"):
+    print(src, "->", eval(src, env))
+def dyn(o, s):
+    print(o.m1(1.5, 2, s), o.m2(s, 1.5, 2, 2.5, 3, s, 4.5), o.m3(2, 1.5), o.m6(s, 2, 3, 4, 5, 6, 7), o.m8(1, 2))
+dyn(h, "str" + str(h.k))
+for i in range(3): dyn(h, "x" * i)
+class P:
+    def a(self, p: str, a: int, b: int, c: int, d: float, e: int): return p, a, b, c, d, e
+    def b(self, a: int, p: str, b: float, c: int, q: str, d: int): return a, p, b, c, q, d
+    def c(self, p: str, q: str, a: int, b: int, c: float, r: str, d: int): return p, q, a, b, c, r, d
+env["p"] = P()
+for src in ("p.a('p', 2**33, -2, 3, 4.5, 2**62)", "p.b(1, 'p', 2.5, 3, 'q', -2**40)", "p.c('p', 'q', 1, 2, 3.5, 'r', 4)"): print(eval(src, env))

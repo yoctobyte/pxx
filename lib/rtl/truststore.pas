@@ -68,6 +68,14 @@ function PemSplit(const pem: AnsiString; var ders: array of AnsiString): Integer
 
 { Read and parse a concatenated-PEM bundle. Unparseable entries are skipped. }
 function LoadTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
+{ ...added to what the store has }
+function AddTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
+
+{ For the next handshake: PEM files to trust, separated by #10, and whether the
+  system's roots count beside them. Python's ssl sets them from its context. }
+var
+  TrustFiles: AnsiString = '';
+  TrustSystem: Boolean = True;
 
 { Try SSL_CERT_FILE, then the known system bundle locations in order. An
   unreadable store is not an error here — the caller gets an empty store, which
@@ -174,18 +182,16 @@ begin
   PemSplit := n;
 end;
 
-function LoadTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
+function AddTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
 var
   pem: AnsiString;
   ders: array[0..MAX_ROOTS - 1] of AnsiString;
   count, i: Integer;
   c: TCert;
 begin
-  store.Count := 0;
-  store.Source := '';
   if not TrustReadFile(path, pem) then
   begin
-    LoadTrustFile := False;
+    AddTrustFile := False;
     Exit;
   end;
 
@@ -201,13 +207,39 @@ begin
     store.Count := store.Count + 1;
   end;
 
-  store.Source := path;
-  LoadTrustFile := store.Count > 0;
+  if store.Source <> '' then store.Source := store.Source + ', ' + path
+  else store.Source := path;
+  AddTrustFile := store.Count > 0;
+end;
+
+function LoadTrustFile(const path: AnsiString; var store: TTrustStore): Boolean;
+begin
+  store.Count := 0;
+  store.Source := '';
+  LoadTrustFile := AddTrustFile(path, store);
 end;
 
 function LoadSystemTrust(var store: TTrustStore): Boolean;
-var envPath: AnsiString;
+var envPath: AnsiString; i, at: Integer; mine: AnsiString;
 begin
+  if TrustFiles <> '' then
+  begin
+    { the named files, and the system's roots only when asked for }
+    mine := TrustFiles;
+    TrustFiles := '';
+    if TrustSystem then LoadSystemTrust(store)
+    else begin store.Count := 0; store.Source := ''; end;
+    TrustFiles := mine;
+    at := 1;
+    for i := 1 to Length(mine) + 1 do
+      if (i > Length(mine)) or (mine[i] = #10) then
+      begin
+        if i > at then AddTrustFile(Copy(mine, at, i - at), store);
+        at := i + 1;
+      end;
+    LoadSystemTrust := store.Count > 0;
+    Exit;
+  end;
   store.Count := 0;
   store.Source := '';
   envPath := GetEnvironmentVariable('SSL_CERT_FILE');

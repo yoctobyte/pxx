@@ -36473,7 +36473,7 @@ end;
 
 procedure PyNoSuchMeth(obj: Pointer; const recv: Variant; const name: AnsiString);
 begin
-  if (PyBoxKindWalk(TObject(obj), GetInstanceRTTI(obj)) > 0) and not pydynattr_has(obj, name) then
+  if (TObject(obj) is TPyBytes) and not pydynattr_has(obj, name) then
     raise AttributeError.Create('''' + pytype_name_v(recv) + ''' object has no attribute ''' + name + '''');
 end;
 

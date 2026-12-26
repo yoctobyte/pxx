@@ -4671,6 +4671,176 @@ begin
   PySubInsertTop(at, lo, b);
 end;
 
+var PySubOpener: Boolean = False;    { the program works with URL openers }
+
+{ urllib.request is a small Pascal unit that knows urlopen. A file that names
+  more of it (build_opener, a handler, urlretrieve, context=) takes all of it
+  from _pxxopener, with every file read after it. http.client is without
+  HTTPSConnection, which brings TLS along: _pxxhttps has both. }
+procedure PySubWholeMod(lo: Integer; const pkg, md, target: AnsiString; url: Boolean);
+var i, k, at: Integer; w, names, add: AnsiString; want, plain, seen: Boolean; b: TPyTokBuf;
+
+  function Wanted(k: Integer): Boolean;
+  var w: AnsiString;
+  begin
+    Wanted := False;
+    if Tokens[k].Kind <> tkIdent then Exit;
+    w := PyLexTokText(k);
+    if not url then Wanted := w = 'HTTPSConnection'
+    else
+      Wanted := (Pos(':' + w + ':', ':build_opener:install_opener:OpenerDirector:HTTPPasswordMgr:addinfourl:' +
+                      'HTTPPasswordMgrWithDefaultRealm:HTTPPasswordMgrWithPriorAuth:HTTPCookieProcessor:') > 0) or
+                (Pos(':' + w + ':', ':HTTPErrorProcessor:urlretrieve:urlcleanup:pathname2url:url2pathname:getproxies:' +
+                      'proxy_bypass:parse_http_list:parse_keqv_list:') > 0) or
+                (Length(w) > 7) and (Copy(w, Length(w) - 6, 7) = 'Handler');
+  end;
+
+  function Dotted(k: Integer): Boolean;
+  begin
+    Dotted := PyNcIs(k, pkg) and (Tokens[k + 1].Kind = tkDot) and PyNcIs(k + 2, md);
+  end;
+
+begin
+  want := url and PySubOpener;
+  seen := False;
+  names := ':';
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    if (Tokens[i].Kind = tkUses) and (i >= lo + 2) and PyNcIs(i - 1, pkg) and PyNcIs(i - 2, 'from') then
+    begin
+      k := i + 1;
+      while (k < TokCount - 2) and (Tokens[k].Kind in [tkIdent, tkComma, tkLParen, tkNewline]) and
+            ((Tokens[k].Kind <> tkNewline) or (Tokens[i + 1].Kind = tkLParen)) do
+      begin
+        if PyNcIs(k, md) and not PyNcIs(k - 1, 'as') then
+        begin
+          seen := True;
+          if PyNcIs(k + 1, 'as') then names := names + PyLexTokText(k + 2) + ':'
+          else names := names + md + ':';
+        end;
+        Inc(k);
+      end;
+    end
+    else if Dotted(i) and ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) then
+    begin
+      if Tokens[i + 3].Kind = tkUses then
+      begin
+        seen := True;
+        k := i + 4;
+        while (k < TokCount - 1) and (Tokens[k].Kind in [tkIdent, tkComma, tkLParen, tkNewline]) and
+              ((Tokens[k].Kind <> tkNewline) or (Tokens[i + 4].Kind = tkLParen)) do
+        begin
+          if Wanted(k) then want := True;
+          Inc(k);
+        end;
+      end
+      else if (Tokens[i + 3].Kind = tkDot) and Wanted(i + 4) then want := True
+      else if (i > lo) and (Tokens[i - 1].Kind in [tkUses, tkComma]) then
+      begin
+        k := i;
+        while (k > lo) and not (Tokens[k].Kind in [tkUses, tkNewline]) do Dec(k);
+        if Tokens[k].Kind = tkUses then
+        begin
+          seen := True;
+          if PyNcIs(i + 3, 'as') then names := names + PyLexTokText(i + 4) + ':';
+        end;
+      end;
+    end
+    else if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkDot) and Wanted(i + 2) and
+            ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) and
+            (Pos(':' + PyLexTokText(i) + ':', names) > 0) then
+      want := True;
+    Inc(i);
+  end;
+  if not seen then Exit;
+  if url and not want then
+    for i := lo + 1 to TokCount - 2 do
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkAssign) and
+         (Tokens[i - 1].Kind in [tkComma, tkLParen]) and PyNcIs(i, 'context') then
+        want := True;
+  if not want then Exit;
+  if url then PySubOpener := True;
+  plain := False;
+  add := '';
+  i := lo;
+  while i < TokCount - 3 do
+  begin
+    if Dotted(i) and ((i = lo) or (Tokens[i - 1].Kind <> tkDot)) then
+    begin
+      if (i > lo) and (Tokens[i - 1].Kind in [tkUses, tkComma]) and not PyNcIs(i + 3, 'as') then plain := True;
+      RemoveTokens(i + 1, 2);
+      PyNcSetName(i, target);
+    end
+    else if (Tokens[i].Kind = tkUses) and (i >= lo + 2) and PyNcIs(i - 1, pkg) and PyNcIs(i - 2, 'from') then
+    begin
+      k := i + 1;
+      while (k < TokCount - 2) and (Tokens[k].Kind in [tkIdent, tkComma, tkLParen, tkNewline]) and
+            ((Tokens[k].Kind <> tkNewline) or (Tokens[i + 1].Kind = tkLParen)) do
+      begin
+        if PyNcIs(k, md) and not PyNcIs(k - 1, 'as') then
+        begin
+          at := 1;
+          w := md;
+          if PyNcIs(k + 1, 'as') then
+          begin
+            at := 3;
+            w := PyLexTokText(k + 2);
+          end;
+          PySubSnippet('import ' + target + ' as ' + w + #10, Tokens[i].Line, b);
+          if Tokens[k + at].Kind = tkComma then RemoveTokens(k, at + 1)
+          else if Tokens[k - 1].Kind = tkComma then RemoveTokens(k - 1, at + 1)
+          else
+          begin
+            { the only name: `import target as w` stands in its place }
+            RemoveTokens(i - 2, k + at - i + 2);
+            while (b.N > 0) and (b.T[b.N - 1].Kind in [tkNewline, tkEOF]) do Dec(b.N);
+          end;
+          PyTbInsert(i - 2, b);
+          i := i + b.N;
+          Break;
+        end;
+        Inc(k);
+      end;
+    end;
+    Inc(i);
+  end;
+  if plain then
+  begin
+    add := 'import ' + target + #10;
+    if url then add := 'import ' + target + ', urllib.error, urllib.parse' + #10;
+    at := PySubTopLine(lo);
+    PySubSnippet(add, Tokens[at].Line, b);
+    PySubInsertTop(at, lo, b);
+  end;
+end;
+
+{ smtplib with SMTP_SSL and starttls is _pxxsmtps }
+procedure PySubMailTls(lo: Integer);
+var i, k: Integer; want: Boolean; b: TPyTokBuf;
+begin
+  want := False;
+  for i := lo + 1 to TokCount - 2 do
+    if (Tokens[i].Kind = tkIdent) and not (Tokens[i - 1].Kind in [tkFunction, tkClass]) and not PyNcIs(i - 1, 'class') and
+       (PyNcIs(i, 'starttls') and (Tokens[i - 1].Kind = tkDot) or PyNcIs(i, 'SMTP_SSL')) then want := True;
+  if not want then Exit;
+  for i := TokCount - 2 downto lo + 1 do
+    if PyNcIs(i, 'smtplib') then
+      if PyNcIs(i - 1, 'from') then PyNcSetName(i, '_pxxsmtps')
+      else if Tokens[i - 1].Kind in [tkUses, tkComma] then
+      begin
+        k := i;
+        while (k > lo) and not (Tokens[k].Kind in [tkUses, tkNewline]) do Dec(k);
+        if Tokens[k].Kind <> tkUses then Continue;
+        PyNcSetName(i, '_pxxsmtps');
+        if PyNcIs(i + 1, 'as') then Continue;
+        PyTbInit(b);
+        PyTbAdd(b, tkIdent, 'as', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, 'smtplib', Tokens[i].Line);
+        PyTbInsert(i + 1, b);
+      end;
+end;
+
 { `import builtins [as b]`: `b.print` is print, the import goes. In a module that
   has a print of its own it is _pxxbuiltins.b_print, which calls the builtin.
   `builtins._ = f` at the top level is `_ = f`, for this module only. }
@@ -7362,6 +7532,8 @@ begin
              ((k > lo) and (PyNcIs(k - 1, 'as') or PyNcIs(k - 1, 'for') or PyNcIs(k - 1, 'class'))) then
           begin ok := False; Break; end;
           z := PyNcLineStartOf(k, lo);
+          { `all: list = []` }
+          if (z = k) and (Tokens[k + 1].Kind = tkColon) and not PySubInClassBody(k, lo) then begin ok := False; Break; end;
           if (PyNcIs(z, 'from') and not ((q >= 16) and PyNcIs(z + 1, 'collections'))) or
              ((Tokens[z].Kind = tkFunction) and not (Tokens[k - 1].Kind in [tkAssign, tkColon, tkDot]) and (k < PySubClose(z + 2)) and (i > z) and
               ((PyNcEnd(z) < 0) or (i < PyNcEnd(z)))) then
@@ -13294,6 +13466,9 @@ begin
   PySubModValues(lo);
   PySubModSplit(lo, 'sys', '_pxxsys');
   PySubModSplit(lo, 'shutil', '_pxxarchive');
+  PySubWholeMod(lo, 'urllib', 'request', '_pxxopener', True);
+  PySubWholeMod(lo, 'http', 'client', '_pxxhttps', False);
+  PySubMailTls(lo);
   PySubBuiltinsMod(lo);
   PySubImportlib(lo);
   PySubArgParens(lo);

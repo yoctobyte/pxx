@@ -65,7 +65,7 @@ type
     `except OSError` around urlopen, so the ancestry is load-bearing. }
   URLError = class(OSError)
   public
-    reason: AnsiString;
+    reason: Variant;      { the text, or the exception that says why }
     { CPython sets .filename only when the opener knows one and leaves it
       **None** otherwise. This field used to be an AnsiString initialised to
       '', which is a filename that IS the empty string rather than no filename
@@ -82,7 +82,7 @@ type
       `pynone` sidesteps every one of them and is the honest type for a field
       CPython documents as None-or-str. }
     filename: Variant;
-    constructor Create(const reason: AnsiString);
+    constructor Create(const reason: Variant);
     function __str__: AnsiString;
   end;
 
@@ -105,13 +105,17 @@ type
       urlopen answers with — a Variant because that class lives in
       mimic_urllib_request, which uses THIS unit and so cannot be used by it. }
     headers: Variant;
-    body: AnsiString;
+    hdrs: Variant;
+    { the body: text still to be read, or the file it is read from }
+    fp: Variant;
     constructor Create(const url: AnsiString; code: Integer;
                        const msg: AnsiString; const hdrs: Variant = 0;
-                       const body: AnsiString = '');
+                       const fp: Variant = nil);
     function __str__: AnsiString;
     { the response face: CPython's HTTPError answers these because it IS one }
     function read(n: Integer = -1): TPyBytes;
+    function readline(n: Integer = -1): TPyBytes;
+    function take(const how: AnsiString; n: Integer): TPyBytes;
     function geturl: AnsiString;
     function getcode: Integer;
     function info: Variant;
@@ -135,10 +139,10 @@ type
 
 implementation
 
-constructor URLError.Create(const reason: AnsiString);
+constructor URLError.Create(const reason: Variant);
 begin
   { the base carries `msg`, which is what a bare `except Exception as e` reads }
-  inherited Create(reason);
+  inherited Create(pystr_of(reason));
   Self.reason := reason;
   Self.filename := pynone;   { CPython: no filename unless the opener knows one }
 end;
@@ -147,12 +151,12 @@ function URLError.__str__: AnsiString;
 begin
   { CPython: '<urlopen error %s>' % self.reason — the angle brackets are part
     of it and appear in real logs, so they are not decoration to drop. }
-  __str__ := '<urlopen error ' + reason + '>';
+  __str__ := '<urlopen error ' + pystr_of(reason) + '>';
 end;
 
 constructor HTTPError.Create(const url: AnsiString; code: Integer;
                              const msg: AnsiString; const hdrs: Variant;
-                             const body: AnsiString);
+                             const fp: Variant);
 begin
   { CPython's HTTPError sets .reason to msg, not to a transport reason. }
   inherited Create(msg);
@@ -161,8 +165,10 @@ begin
   Self.code := code;
   Self.status := code;
   Self.msg := msg;
+  Self.reason := msg;    { `inherited` takes the ancestor that has a string }
   Self.headers := hdrs;
-  Self.body := body;
+  Self.hdrs := hdrs;
+  if pyvartag(fp) = 0 then Self.fp := '' else Self.fp := fp;
 end;
 
 function HTTPError.__str__: AnsiString;
@@ -171,14 +177,43 @@ begin
   __str__ := 'HTTP Error ' + IntToStr(code) + ': ' + msg;
 end;
 
-function HTTPError.read(n: Integer): TPyBytes;
-var i, take: Integer; r: TPyBytes;
+function HTTPError.take(const how: AnsiString; n: Integer): TPyBytes;
+var i, last: Integer; body: AnsiString; args: TPyList; v: Variant; none: TPyBytes;
 begin
-  take := Length(body);
-  if (n >= 0) and (n < take) then take := n;
-  r := TPyBytes.Create(take);
-  for i := 1 to take do r.put(i - 1, Ord(body[i]));
-  read := r;
+  if pyvartag(fp) = 7 then
+  begin
+    args := TPyList.Create;
+    if n >= 0 then args.append(n);
+    v := PyMethCallHook(pyvarobj(fp), how, Pointer(args));
+    PXXObjRelease(Pointer(args));
+    none := TPyBytes(pyvarobj(v));
+    PXXObjRetain(Pointer(none));
+    take := none;
+    Exit;
+  end;
+  body := '';
+  if pyvartag(fp) in [5, 6] then body := fp;
+  last := Length(body);
+  if how = 'readline' then
+  begin
+    i := Pos(#10, body);
+    if i > 0 then last := i;
+  end;
+  if (n >= 0) and (n < last) then last := n;
+  none := TPyBytes.Create(last);
+  for i := 1 to last do none.put(i - 1, Ord(body[i]));
+  if last > 0 then fp := Copy(body, last + 1, Length(body));
+  take := none;
+end;
+
+function HTTPError.read(n: Integer): TPyBytes;
+begin
+  read := take('read', n);
+end;
+
+function HTTPError.readline(n: Integer): TPyBytes;
+begin
+  readline := take('readline', n);
 end;
 
 function HTTPError.geturl: AnsiString;
@@ -197,8 +232,14 @@ begin
 end;
 
 procedure HTTPError.close;
+var none: TPyList;
 begin
-  { the body is already in hand — there is no socket left to release }
+  if (pyvartag(fp) = 7) then
+  begin
+    none := TPyList.Create;
+    PyMethCallHook(pyvarobj(fp), 'close', Pointer(none));
+    PXXObjRelease(Pointer(none));
+  end;
 end;
 
 function HTTPError.__enter__: HTTPError;

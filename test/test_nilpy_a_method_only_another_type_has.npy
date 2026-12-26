@@ -1,0 +1,25 @@
+# A method name one built-in type has, called on an untyped value of another:
+# AttributeError, where it ran that type's body on the wrong object.
+class U:
+    pass
+def tr(n, f):
+    try: print(n, f())
+    except (AttributeError, TypeError, ValueError) as e: print(n, type(e).__name__, e)
+for x in ([1], {1: 2}, {1}, b"a", "s", 5, U()):
+    n = type(x).__name__
+    tr(n, lambda: x.tolist()); tr(n, lambda: x.cast("B")); tr(n, lambda: x.tobytes()); tr(n, lambda: x.release()); tr(n, lambda: x.toreadonly())
+    tr(n, lambda: x.hex()); tr(n, lambda: x.popitem()); tr(n, lambda: x.splitlines()); tr(n, lambda: x.appendleft(1))
+    tr(n, lambda: x.nbytes)
+def f(x):
+    return x.popitem()
+def g(x):
+    try: print(f(x))
+    except AttributeError as e: print(e)
+g({1: 2}); g([1]); g({1}); g(b"ab"); g("s"); g(5)
+for x in ([1], {1: 2}):
+    fl = lambda: x.popitem()
+    try: print(fl())
+    except AttributeError as e: print(e)
+for x in ({1: 2}, [1]):
+    try: print(x.popitem())
+    except AttributeError as e: print(e)

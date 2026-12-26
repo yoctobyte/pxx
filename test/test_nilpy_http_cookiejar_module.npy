@@ -1,0 +1,40 @@
+# http.cookiejar: what is taken, what is sent back, dates, both file formats.
+import http.cookiejar as C, urllib.request, email, os, tempfile
+os.chdir(tempfile.gettempdir())
+from http.cookiejar import CookieJar, MozillaCookieJar, LWPCookieJar, DefaultCookiePolicy
+class R:
+    def __init__(self, *h): self.h = email.message_from_string("".join(x + "\n" for x in h))
+    def info(self): return self.h
+def show(j): print(sorted((c.domain, c.path, c.name, c.value, c.secure, c.discard, c.domain_specified, c.expires and c.expires > 9e9) for c in j), len(j))
+def cook(j, url):
+    q = urllib.request.Request(url); j.add_cookie_header(q); return q.get_header("Cookie")
+def take(j, url, *h): j.extract_cookies(R(*["Set-Cookie: " + x for x in h]), urllib.request.Request(url))
+j = CookieJar()
+take(j, "http://www.acme.com/foo/bar", "a=1", "b=2; path=/", "c=3; Domain=acme.com; Path=/foo", "d=4; domain=.other.com", "e=5; secure",
+     "f=6; expires=Wednesday, 09-Nov-2399 23:12:40 GMT", "g=7; max-age=0", "h; Path=/", 'i="x y"; HttpOnly', "k=8; domain=com", "l=9; Max-Age=bad", "=x")
+show(j)
+for u in ("http://www.acme.com/foo/bar", "http://www.acme.com/foox", "http://acme.com/foo/", "https://www.acme.com/foo", "http://x.acme.com/foo/z", "http://acme.org/"): print(u, cook(j, u))
+take(j, "http://www.acme.com/", "b=0; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT"); print(len(j))
+for t in ("Wed, 09 Feb 1994 22:23:32 GMT", "Tuesday, 08-Feb-94 14:15:29 GMT", "03/Feb/1994:17:03:55 -0700", "09 Feb 1994", "8-Feb-1994 10:11", "x", "Wed, 99 Feb 1994 22:23:32 GMT", "09 Foo 1994", "Tue 5 Mar 2024 10:00:00 +01:30"): print(C.http2time(t), end=" ")
+print()
+for t in ("1994-02-03 14:15:29 -0100", "1994-02-03T14:15:29Z", "19940203", "no"): print(C.iso2time(t), end=" ")
+print(C.time2isoz(1e9), C.time2netscape(0))
+print(C.split_header_words(['foo="bar"; port="80,81"; DISCARD, bar=baz', 'Basic realm="\\"x\\""', "a;b, c = d"]), C.join_header_words([[("a", "b c"), ("d", None)], [("e", 'q"')]]))
+print(C.domain_match("x.y.com", ".y.com"), C.domain_match("x.y.com", "y.com"), C.escape_path("/a b%2f/ü"), C.reach("www.acme.com"), C.is_HDN("1.2.3.4"))
+for K in (MozillaCookieJar, LWPCookieJar):
+    f = K("hk.txt")
+    take(f, "http://www.acme.com/foo/bar", "a=1; max-age=10000000000", "s=2", "z=q w; path=/; HttpOnly; expires=Wednesday, 09-Nov-2399 23:12:40 GMT", "v; max-age=10000000000; domain=.acme.com; secure")
+    f.save(); print(oct(os.stat("hk.txt").st_mode & 0o777)); g = K(); g.load("hk.txt"); show(g)
+    f.save(ignore_discard=True); g = K("hk.txt"); g.load(ignore_discard=True); show(g); g.clear_session_cookies(); print(len(g)); g.revert(); print(len(g))
+    print([l for l in open("hk.txt").read().split("\n") if "z" in l[-40:]][-1:])
+    print(g._cookies["www.acme.com"]["/"]["z"].has_nonstandard_attr("HttpOnly"))
+try: LWPCookieJar().load("/dev/null")
+except C.LoadError as e: print(e, isinstance(e, OSError))
+try: LWPCookieJar().save()
+except ValueError as e: print(e)
+c = next(iter(g)); print(str(c)); c.expires = None; print(repr(c)); print(C.Cookie(0, "n", "v", "80", True, "D.com", True, False, "/", True, False, "12.7", False, None, None, {}))
+for p in (DefaultCookiePolicy(blocked_domains=["acme.com", ".acme.com"]), DefaultCookiePolicy(allowed_domains=["www.acme.com"]), DefaultCookiePolicy(rfc2965=True), DefaultCookiePolicy(strict_ns_domain=DefaultCookiePolicy.DomainStrict, netscape=True)):
+    j = CookieJar(policy=p); take(j, "http://www.acme.com/a/b", "a=1", "b=2; domain=.acme.com; version=1")
+    j.extract_cookies(R('Set-Cookie2: n="v w"; Version="1"; Path="/a"; Port="80"; Discard'), urllib.request.Request("http://www.acme.com/a/b"))
+    print(len(j), cook(j, "http://www.acme.com/a/b"), cook(j, "http://x.www.acme.com/a/b"), p.is_blocked("www.acme.com"))
+j.clear(); print(j, repr(j)); os.remove("hk.txt")

@@ -61,5 +61,22 @@ row "trusted chain, timeout=5"  "$D/good.ca"  "https://localhost:$PORT/" "^HTTPS
 row "untrusted root refused"    "$D/other.ca" "https://localhost:$PORT/" "^URLError TLS: "
 row "hostname mismatch refused" "$D/good.ca"  "https://127.0.0.1:$PORT/" "^URLError TLS: "
 
+# ssl itself, HTTPSConnection and urlopen(context=...)
+if ! "$PXX" "$ROOT/test/lib_ssl_client.npy" "$D/client2" >"$D/build.log" 2>&1; then
+  say "FAIL  ssl client build"; tail -3 "$D/build.log"; fail=1
+else
+  cat > "$D/want" <<'EOT'
+b'200 TLSv1.3' refused refused
+200 True
+200 True
+URLError True
+EOT
+  if timeout 60 "$D/client2" "$PORT" "$D/good.ca" "$D/other.ca" 2>&1 | diff - "$D/want" > "$D/diff"; then
+    say "OK    ssl, HTTPSConnection, urlopen(context=)"
+  else
+    say "FAIL  ssl, HTTPSConnection, urlopen(context=)"; sed 's/^/      /' "$D/diff"; fail=1
+  fi
+fi
+
 if [ $fail -ne 0 ]; then say "urllib-https-devtest: RED"; exit 1; fi
 say "urllib-https-devtest: GREEN"

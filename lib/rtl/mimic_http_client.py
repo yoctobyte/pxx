@@ -215,7 +215,7 @@ class HTTPResponse:
         self.fp: Any = sock.makefile("rb")
         self.debuglevel: Any = debuglevel
         self._method: Any = method
-        self._url: Any = url
+        self.url: Any = url
         self.headers: Any = None
         self.msg: Any = None
         self.version: Any = "UNKNOWN"
@@ -555,7 +555,7 @@ class HTTPResponse:
         return self.headers
 
     def geturl(self) -> Any:
-        return self._url
+        return self.url
 
     def getcode(self) -> Any:
         return self.status

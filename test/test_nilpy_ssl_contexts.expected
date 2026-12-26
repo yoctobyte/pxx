@@ -1,0 +1,14 @@
+True True True 1
+Cannot set verify_mode to CERT_NONE when check_hostname is enabled.
+True
+True
+True True True
+-----BEGIN CERTIFICATE-----
+AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v
+MDEyMzQ1Njc4OTo7PD0+P0BBQkNERUZHSElKS0xNTk9QUVJTVFVWV1hZWltcXV5f
+YGFiYw==
+-----END CERTIFICATE-----
+ True
+ValueError Invalid PEM encoding; must start with -----BEGIN CERTIFICATE-----
+TypeError cafile, capath and cadata cannot be all omitted
+True True 5 True

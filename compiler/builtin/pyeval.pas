@@ -475,13 +475,15 @@ const
   PK_DEDENT = 8;
   PK_BIGINT = 9;   { integer/hex literal that overflows Int64; TkText = its text }
 
-{ Targets whose narrowed reflected host calls go through the WORD family (see
-  the TPW* types): the 32-bit ones whose word layout was measured. xtensa and
-  wasm32 were not, and keep the refusals in PyHostCall.
+{ Targets whose reflected host calls go through the WORD family (see the TPW*
+  types): those whose word layout was measured. xtensa and wasm32 were not, and
+  keep the older route with its refusals in PyHostCall.
   bug-a-pyeval-host-calls-pass-int64-words-to-one-word-params-on-32-bit-targets }
 {$ifdef CPUI386}{$define PY_HOST_WORDS}{$define PY_HOST_WORDS_HIFIRST}{$endif}
 {$ifdef CPUARM}{$define PY_HOST_WORDS}{$endif}
 {$ifdef CPURISCV32}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUX86_64}{$define PY_HOST_WORDS}{$endif}
+{$ifdef CPUAARCH64}{$define PY_HOST_WORDS}{$endif}
 type
   { Its own alias, not `builtin`'s. Every unit that needs a pointer alias
     declares one: they are deliberately NOT exported, because an alias in an
@@ -593,9 +595,6 @@ type
   TSFn3 = function(self: Pointer; const a, b, c: Variant): AnsiString;
   TSFn4 = function(self: Pointer; const a, b, c, d: Variant): AnsiString;
   TSFn5 = function(self: Pointer; const a, b, c, d, e: Variant): AnsiString;
-  TSFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): AnsiString;
-  TSFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): AnsiString;
-  TSFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): AnsiString;
   { Int64-return, N Variant args. The families used to stop at 2 while the
     Variant and void ones went to 5, so an ordinary three-parameter method was
     refused by ARITY — `pyeval: int-return arity 3 unsupported for put` — with
@@ -617,9 +616,6 @@ type
   TIFn3 = function(self: Pointer; const a, b, c: Variant): Int64;
   TIFn4 = function(self: Pointer; const a, b, c, d: Variant): Int64;
   TIFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Int64;
-  TIFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Int64;
-  TIFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Int64;
-  TIFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Int64;
   { Double-return and CLASS/pointer-return, which had no arm at all: a host
     method answering a float or an object died on "unsupported host-call return
     kind" rather than on arity. Same Variant-argument ABI as the families above. }
@@ -629,18 +625,12 @@ type
   TDFn3 = function(self: Pointer; const a, b, c: Variant): Double;
   TDFn4 = function(self: Pointer; const a, b, c, d: Variant): Double;
   TDFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Double;
-  TDFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Double;
-  TDFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Double;
-  TDFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Double;
   TOFn0 = function(self: Pointer): Pointer;
   TOFn1 = function(self: Pointer; const a: Variant): Pointer;
   TOFn2 = function(self: Pointer; const a, b: Variant): Pointer;
   TOFn3 = function(self: Pointer; const a, b, c: Variant): Pointer;
   TOFn4 = function(self: Pointer; const a, b, c, d: Variant): Pointer;
   TOFn5 = function(self: Pointer; const a, b, c, d, e: Variant): Pointer;
-  TOFn6 = function(self: Pointer; const a, b, c, d, e, f: Variant): Pointer;
-  TOFn7 = function(self: Pointer; const a, b, c, d, e, f, g: Variant): Pointer;
-  TOFn8 = function(self: Pointer; const a, b, c, d, e, f, g, h: Variant): Pointer;
   { Register-family shape: every param travels as ONE pointer-sized value in an
     integer register, so one set of thunk types calls them all —
     int/int64/bool/char/pointer/class directly, AnsiString as its data pointer,
@@ -667,31 +657,23 @@ type
   TPFn3 = function(self: Pointer; a, b, c: Int64): Int64;
   TPFn4 = function(self: Pointer; a, b, c, d: Int64): Int64;
   TPFn5 = function(self: Pointer; a, b, c, d, e: Int64): Int64;
-  TPFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): Int64;
-  TPFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): Int64;
-  TPFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): Int64;
   TPVFn0 = function(self: Pointer): Variant;
   TPVFn1 = function(self: Pointer; a: Int64): Variant;
   TPVFn2 = function(self: Pointer; a, b: Int64): Variant;
   TPVFn3 = function(self: Pointer; a, b, c: Int64): Variant;
   TPVFn4 = function(self: Pointer; a, b, c, d: Int64): Variant;
   TPVFn5 = function(self: Pointer; a, b, c, d, e: Int64): Variant;
-  TPVFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): Variant;
-  TPVFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): Variant;
-  TPVFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): Variant;
   TPSFn0 = function(self: Pointer): AnsiString;
   TPSFn1 = function(self: Pointer; a: Int64): AnsiString;
   TPSFn2 = function(self: Pointer; a, b: Int64): AnsiString;
   TPSFn3 = function(self: Pointer; a, b, c: Int64): AnsiString;
   TPSFn4 = function(self: Pointer; a, b, c, d: Int64): AnsiString;
   TPSFn5 = function(self: Pointer; a, b, c, d, e: Int64): AnsiString;
-  TPSFn6 = function(self: Pointer; a, b, c, d, e, f: Int64): AnsiString;
-  TPSFn7 = function(self: Pointer; a, b, c, d, e, f, g: Int64): AnsiString;
-  TPSFn8 = function(self: Pointer; a, b, c, d, e, f, g, h: Int64): AnsiString;
 {$ifdef PY_HOST_WORDS}
-  { THE WORD FAMILY, 32-bit only. pxx's own convention on i386, arm32 and
-    riscv32 passes every parameter as consecutive machine WORDS in declaration
-    order: one per pointer-sized kind, two per Int64 AND per Double, packed --
+  { THE WORD FAMILY. pxx's own convention passes every parameter as consecutive
+    machine WORDS in declaration order. On x86-64 and aarch64 that is one word
+    each, a Double's bits included (measured 2026-12-26). On i386, arm32 and
+    riscv32 it is one per pointer-sized kind, two per Int64 AND per Double, packed --
     no even-pair padding, no separate float file. The two halves of an 8-byte
     value go lo-first on arm32 and riscv32 and HI-first on i386, whose
     left-to-right pushes put the first word highest. Measured with a probe
@@ -701,10 +683,7 @@ type
     its four argument registers, the callee addresses its parameters from the
     far end, so a trailing filler word shifts every argument by one.
 
-    This replaces BOTH 32-bit refusal faces. The width face is the 8-byte slot
-    that the pointer family gave a 4-byte parameter; the order face is the
-    mixed family passing doubles after non-doubles. Words in declaration order
-    have neither problem. }
+    So any order and any width of parameters goes. }
   TPWI_0 = function(self: Pointer): Int64;
   TPWI_1 = function(self: Pointer; w0: NativeInt): Int64;
   TPWI_2 = function(self: Pointer; w0, w1: NativeInt): Int64;
@@ -1596,26 +1575,33 @@ end;
 {$ifdef PY_HOST_WORDS}
 type TPyHostWords = array[0..16] of NativeInt;
 
-{ One 8-byte value as two words, in this target's order. }
+{ One 8-byte value as this target passes it. }
 procedure PyHostPut64(v: Int64; var w: TPyHostWords; var nw: Integer);
 begin
 {$ifdef CPURISCV32}
-  { eight words travel in registers, self among them; on the stack an 8-byte
-    value starts at a multiple of eight }
-  if (nw > 7) and not Odd(nw) then
+  { on the stack (self and seven words are in registers) it starts at an even
+    slot: Rv32PadStackPair }
+  if (nw >= 8) and (nw < 17) and not Odd(nw) then
   begin
     w[nw] := 0;
     Inc(nw);
   end;
 {$endif}
+  if nw + 8 div SizeOf(Pointer) <= 17 then
+  begin
 {$ifdef PY_HOST_WORDS_HIFIRST}
-  w[nw] := NativeInt(v shr 32);
-  w[nw + 1] := NativeInt(v and $FFFFFFFF);
+    w[nw] := NativeInt(v shr 32);
+    w[nw + 1] := NativeInt(v and $FFFFFFFF);
 {$else}
-  w[nw] := NativeInt(v and $FFFFFFFF);
-  w[nw + 1] := NativeInt(v shr 32);
+    if SizeOf(Pointer) = 8 then w[nw] := NativeInt(v)
+    else
+    begin
+      w[nw] := NativeInt(v and $FFFFFFFF);
+      w[nw + 1] := NativeInt(v shr 32);
+    end;
 {$endif}
-  Inc(nw, 2);
+  end;
+  Inc(nw, 8 div SizeOf(Pointer));
 end;
 
 function PyHostWordsI(code, self: Pointer; const w: TPyHostWords; nw: Integer): Int64;
@@ -1714,7 +1700,107 @@ begin
   end;
 end;
 
-{$endif}
+{ Call the method mi of vmobj with the first nargs of its n parameters. }
+procedure PyHostByWords(cls: PClassRTTI; mi: PMethInfo; const name: AnsiString; vmobj: Pointer;
+                        args: TPyList; n, nargs: Integer; rk: Int64; owned: Boolean; var res: Variant);
+var pk: PInt64; i, nw: Integer; kind, q: Int64; d: Double; a: Variant;
+    w: TPyHostWords;
+    { VARIANT args, whose ADDRESS is what travels. A raw record, deliberately not
+      a Variant: a marshalling buffer, not an owner. `args` owns the value for
+      the whole call }
+    hold: array[0..16] of TPyRec;
+    texts: array of AnsiString;     { AnsiString-by-value args, kept alive across the call }
+    why: AnsiString;
+begin
+  pk := PInt64(mi^.ParamKinds);
+  nw := 0;
+  for i := 1 to n do
+  begin
+    kind := TK_VARIANT;
+    if pk <> nil then kind := pk[i];
+    if (nw >= 17) or not (kind in [1, 2, 3, 6, 13, 17, 23, TK_VARIANT, TK_DOUBLE]) then
+    begin
+      why := ' is refused: its parameter shape is not one this bridge can pass (arity ' + pystr_of(Int64(n)) + '), kinds:';
+      if pk <> nil then
+        for nw := 1 to n do why := why + ' [param ' + pystr_of(Int64(nw)) + ' kind ' + pystr_of(pk[nw]) + ']';
+      raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + why);
+    end;
+    if i <= nargs then a := args.at(i - 1);
+    if kind = TK_VARIANT then
+    begin
+      { an omitted one is a real None, not a nil address }
+      hold[i - 1].VType := 0;
+      hold[i - 1].Payload := 0;
+      if i <= nargs then
+      begin
+        hold[i - 1].VType := PPyRec(@a)^.VType;       { RAW copy: no retain, }
+        hold[i - 1].Payload := PPyRec(@a)^.Payload;   { and so no release }
+      end;
+      w[nw] := NativeInt(@hold[i - 1]);
+      Inc(nw);
+    end
+    else if kind = TK_DOUBLE then
+    begin
+      d := 0;
+      if i <= nargs then d := pyvar_to_float(a);
+      Move(d, q, 8);
+      PyHostPut64(q, w, nw);
+    end
+    else if kind = 13 then
+    begin
+      q := 0;
+      if i <= nargs then q := pyvar_to_int(a);
+      PyHostPut64(q, w, nw);
+    end
+    else
+    begin
+      w[nw] := 0;               { omitted -> per-kind zero default }
+      if i > nargs then
+      else if kind = 23 then
+      begin
+        if Length(texts) = 0 then SetLength(texts, n);
+        texts[i - 1] := pystr_of(a);
+        w[nw] := NativeInt(Pointer(texts[i - 1]));
+      end
+      else if (kind = 17) or (kind = 6) then
+        { a Pointer/Callable/class param: a closure -> its object pointer, an
+          object/function value -> its payload pointer, None -> nil }
+        case PPyRec(@a)^.VType of
+          VT_PYCLOSURE, 7: w[nw] := NativeInt(PPyRec(@a)^.Payload);
+          0: ;
+        else
+          { a number or a str read as an object's address was a crash }
+          if (kind = 6) and (PPyRec(@a)^.VType in [1, 2, 3, 4, 5, 6]) then
+            raise TypeError.Create(PyHostClsName(cls) + '.' + name + '(): argument ' + pystr_of(Int64(i)) +
+                                   ' must not be ''' + pytype_name_v(a) + '''');
+          w[nw] := NativeInt(pyvar_to_int(a));
+        end
+      else w[nw] := NativeInt(pyvar_to_int(a));       { int/bool/char }
+      Inc(nw);
+    end;
+  end;
+  if nw > 17 then
+    raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name + ' is refused: arity '
+            + pystr_of(Int64(n)) + ' is more than this bridge has thunks for');
+  if rk = TK_VARIANT then res := PyHostWordsV(mi^.Code, vmobj, w, nw)
+  else if rk = 23 then res := MakeStr(PyHostWordsS(mi^.Code, vmobj, w, nw))
+  else if rk = TK_DOUBLE then res := MakeFloat(PyHostWordsD(mi^.Code, vmobj, w, nw))
+  else
+  begin
+    q := PyNarrowRet(PyHostWordsI(mi^.Code, vmobj, w, nw), rk);   { the callee set only its own width }
+    if (rk = 6) or (rk = 17) then
+    begin
+      PPyRec(@res)^.VType := 7;
+      PPyRec(@res)^.Payload := q;
+      if not owned then PXXObjRetain(Pointer(NativeInt(q)));      { slot owns +1 (magic-guarded) }
+    end
+    else if rk = 0 then res := MakeNone
+    else if rk = 2 then res := pyvar_of_bool(q <> 0)
+    else res := pyvar_of_int(q);
+  end;
+end;
+
+{$else}
 type
   { methods of 9 to 12 parameters, each of them a Variant and so an address }
   TPLongV_9 = function(self: Pointer; p1, p2, p3, p4, p5, p6, p7, p8, p9: NativeInt): Variant;
@@ -1799,6 +1885,7 @@ begin
   end;
 end;
 
+{$endif}
 procedure PyHostCall(vmobj: Pointer; const name: AnsiString;
                      args: TPyList; kwNames: TPyList; var res: Variant);
 var
@@ -1806,22 +1893,23 @@ var
   mi:  PMethInfo;
   fpushfn: TFpushFn; fpopfn: TFpopFn;
   n, nargs: Integer;    { n = user args (Arity - 1) }
-  a0, a1, a2, a3, a4, a5, a6, a7: Variant;
   pk: PInt64;
   allVariant: Boolean;
   i: Integer;
   rk: Int64;
   owned: Boolean;
+{$ifndef PY_HOST_WORDS}
+  a0, a1, a2, a3, a4, a5, a6, a7: Variant;
   code: Pointer;
   vf0: TVFn0; vf1: TVFn1; vf2: TVFn2; vf3: TVFn3; vf4: TVFn4; vf5: TVFn5; vf6: TVFn6; vf7: TVFn7; vf8: TVFn8;
   vp0: TVPr0; vp1: TVPr1; vp2: TVPr2; vp3: TVPr3; vp4: TVPr4; vp5: TVPr5; vp6: TVPr6; vp7: TVPr7; vp8: TVPr8;
-  sf0: TSFn0; sf1: TSFn1; sf2: TSFn2; sf3: TSFn3; sf4: TSFn4; sf5: TSFn5; sf6: TSFn6; sf7: TSFn7; sf8: TSFn8;
-  if0: TIFn0; if1: TIFn1; if2: TIFn2; if3: TIFn3; if4: TIFn4; if5: TIFn5; if6: TIFn6; if7: TIFn7; if8: TIFn8;
-  df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4; df5: TDFn5; df6: TDFn6; df7: TDFn7; df8: TDFn8;
-  of0: TOFn0; of1: TOFn1; of2: TOFn2; of3: TOFn3; of4: TOFn4; of5: TOFn5; of6: TOFn6; of7: TOFn7; of8: TOFn8;
-  pf0: TPFn0; pf1: TPFn1; pf2: TPFn2; pf3: TPFn3; pf4: TPFn4; pf5: TPFn5; pf6: TPFn6; pf7: TPFn7; pf8: TPFn8;
-  pvf0: TPVFn0; pvf1: TPVFn1; pvf2: TPVFn2; pvf3: TPVFn3; pvf4: TPVFn4; pvf5: TPVFn5; pvf6: TPVFn6; pvf7: TPVFn7; pvf8: TPVFn8;
-  psf0: TPSFn0; psf1: TPSFn1; psf2: TPSFn2; psf3: TPSFn3; psf4: TPSFn4; psf5: TPSFn5; psf6: TPSFn6; psf7: TPSFn7; psf8: TPSFn8;
+  sf0: TSFn0; sf1: TSFn1; sf2: TSFn2; sf3: TSFn3; sf4: TSFn4; sf5: TSFn5;
+  if0: TIFn0; if1: TIFn1; if2: TIFn2; if3: TIFn3; if4: TIFn4; if5: TIFn5;
+  df0: TDFn0; df1: TDFn1; df2: TDFn2; df3: TDFn3; df4: TDFn4; df5: TDFn5;
+  of0: TOFn0; of1: TOFn1; of2: TOFn2; of3: TOFn3; of4: TOFn4; of5: TOFn5;
+  pf0: TPFn0; pf1: TPFn1; pf2: TPFn2; pf3: TPFn3; pf4: TPFn4; pf5: TPFn5;
+  pvf0: TPVFn0; pvf1: TPVFn1; pvf2: TPVFn2; pvf3: TPVFn3; pvf4: TPVFn4; pvf5: TPVFn5;
+  psf0: TPSFn0; psf1: TPSFn1; psf2: TPSFn2; psf3: TPSFn3; psf4: TPSFn4; psf5: TPSFn5;
   pmd_0_0: TPMD_0_0;
   pmv_0_1: TPMV_0_1;
   pms_0_1: TPMS_0_1;
@@ -1888,29 +1976,27 @@ var
   pmi_4_1: TPMI_4_1;
   pmd_4_1: TPMD_4_1;
   pmd_5_0: TPMD_5_0;
-  pd: array[0..4] of Double; mc, kc: Integer; hasDouble, mixedInt: Boolean; dret: Double; wide: Integer;
+  pd: array[0..4] of Double; mc, kc: Integer; hasDouble, mixedInt: Boolean; dret: Double;
   ptrFamily: Boolean;
-  pa: array[0..7] of Int64;
-  psHold: array[0..7] of AnsiString;   { keep AnsiString-by-value args alive across the call }
+  pa: array[0..4] of Int64;
+  psHold: array[0..4] of AnsiString;   { keep AnsiString-by-value args alive across the call }
   { VARIANT args, whose ADDRESS is what travels. A raw TPyRec, deliberately NOT
     a Variant: this is a marshalling BUFFER, not an owner. The value is owned by
     `args` for the whole call, and a managed Variant local here would release it
     a second time on the way out — the callee's own copy then dangled and the
     block came back as some list's element storage, so calling through it jumped
     into a variant array. `-dPXX_HEAP_DEBUG` says WRITE AFTER FREE. }
-  pvHold: array[0..7] of TPyRec;
+  pvHold: array[0..4] of TPyRec;
   pret: Int64;
-{$ifdef PY_HOST_WORDS}
-  pw: TPyHostWords; nw, wa, wd: Integer; dq: Int64;
-{$endif}
   { The measured shape refusal below. sawDouble tracks whether a double has been
     seen yet while scanning the parameters left to right, which is all the order
     rule needs; shapeBad is empty for a shape this bridge passes correctly and
     otherwise says WHY, because "unsupported param shape" with no reason is what
     the older refusal here cost a bisect to read. }
-  sig: Pointer; other: PMethInfo;
   sawDouble: Boolean;
   shapeBad: AnsiString;
+{$endif}
+  sig: Pointer; other: PMethInfo;
 begin
   cls := GetInstanceRTTI(vmobj);
   { INVARIANT, AND DELIBERATELY STILL A HALT. No RTTI means the compiler did not
@@ -2011,6 +2097,13 @@ begin
     for i := 1 to n do
       if pk[i] <> TK_VARIANT then allVariant := False;
 
+{$ifdef PY_HOST_WORDS}
+  if allVariant and (nargs < n) then
+    raise TypeError.Create(name + '() missing positional argument(s): its '
+            + 'parameter list holds ' + pystr_of(Int64(n)) + ' and only '
+            + pystr_of(Int64(nargs)) + ' could be bound');
+  PyHostByWords(cls, mi, name, vmobj, args, n, nargs, rk, owned, res);
+{$else}
   { --- pointer-family shape: an annotated host method whose params are all
         pointer-sized register values (int/int64/bool/char/pointer/class/
         AnsiString-by-value). uforth's `define_word(name: str, native: Callable,
@@ -2020,20 +2113,14 @@ begin
         False -> 0), matching Python's defaults. --- }
   if not allVariant then
   begin
-    ptrFamily := (n <= 8) and (pk <> nil);
+    ptrFamily := (n <= 5) and (pk <> nil);
     hasDouble := False;
-    wide := 0;     { machine words on a 32-bit target }
     if ptrFamily then
       for i := 1 to n do
         if pk[i] = TK_DOUBLE then hasDouble := True
         else if not ((pk[i] = 1) or (pk[i] = 2) or (pk[i] = 3) or (pk[i] = 13) or
                 (pk[i] = 17) or (pk[i] = 6) or (pk[i] = 23) or
-                (pk[i] = TK_VARIANT)) then ptrFamily := False
-        else if pk[i] = 13 then Inc(wide, 2)
-        else Inc(wide);
-    { six to eight arguments: whole numbers and pointers only, and on a 32-bit
-      target no more than the words there are calls for }
-    if (n > 5) and (hasDouble or (rk = TK_DOUBLE) or ((SizeOf(Pointer) < 8) and (wide > 16))) then ptrFamily := False;
+                (pk[i] = TK_VARIANT)) then ptrFamily := False;
     if not ptrFamily then
     begin
       { Name the offending parameter. "unsupported param shape" on its own cost
@@ -2152,9 +2239,6 @@ begin
                     + pystr_of(pk[i]) + ') is not 64-bit, so the arguments would '
                     + 'be misaligned: a reflected call with pointer-sized '
                     + 'parameters is not supported on 32-bit targets yet';
-{$ifdef PY_HOST_WORDS}
-    shapeBad := '';   { neither face exists for words in declaration order (TPW* types) }
-{$endif}
     if shapeBad <> '' then
       raise TypeError.Create('reflected call to ' + name + ' is refused: '
               + shapeBad + '. This shape returned WRONG VALUES, or crashed, '
@@ -2163,8 +2247,7 @@ begin
               + 'call sites. Call it directly, or keep its parameters Variant, '
               + 'until the call bridge is fixed');
 
-    for i := 0 to 7 do pa[i] := 0;
-    for i := 0 to 4 do pd[i] := 0.0;
+    for i := 0 to 4 do begin pa[i] := 0; pd[i] := 0.0; end;
     mc := 0; kc := 0;
     for i := 1 to n do
     begin
@@ -2231,37 +2314,6 @@ begin
       end;
     end;
     code := mi^.Code;
-{$ifdef PY_HOST_WORDS}
-    { --- the WORD family (TPW* types): every parameter in declaration order,
-          non-doubles from pa[], doubles from pd[], each at its own width --- }
-    nw := 0; wa := 0; wd := 0;
-    for i := 1 to n do
-      if pk[i] = TK_DOUBLE then
-      begin
-        Move(pd[wd], dq, 8);
-        PyHostPut64(dq, pw, nw);
-        Inc(wd);
-      end
-      else
-      begin
-        if (pk[i] = 13) or (pk[i] = 14) then PyHostPut64(pa[wa], pw, nw)
-        else begin pw[nw] := NativeInt(pa[wa]); Inc(nw); end;
-        Inc(wa);
-      end;
-    if rk = TK_VARIANT then begin res := PyHostWordsV(code, vmobj, pw, nw); Exit; end;
-    if rk = 23 then begin res := MakeStr(PyHostWordsS(code, vmobj, pw, nw)); Exit; end;
-    if rk = TK_DOUBLE then begin res := MakeFloat(PyHostWordsD(code, vmobj, pw, nw)); Exit; end;
-    pret := PyNarrowRet(PyHostWordsI(code, vmobj, pw, nw), rk);
-    if (rk = 6) or (rk = 17) then
-    begin
-      PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
-      if not owned then PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
-    end
-    else if rk = 0 then res := MakeNone
-    else if rk = 2 then res := pyvar_of_bool(pret <> 0)
-    else res := pyvar_of_int(pret);
-    Exit;
-{$endif}
     { --- the mixed family (see the TPM* types): m pointer-class args in
           pa[], k doubles in pd[], one thunk per (m, k, result) --- }
     if hasDouble or ((rk = TK_DOUBLE) and (n > 0)) then
@@ -2422,9 +2474,6 @@ begin
         3: begin pvf3 := TPVFn3(code); res := pvf3(vmobj, pa[0], pa[1], pa[2]); end;
         4: begin pvf4 := TPVFn4(code); res := pvf4(vmobj, pa[0], pa[1], pa[2], pa[3]); end;
         5: begin pvf5 := TPVFn5(code); res := pvf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4]); end;
-        6: begin pvf6 := TPVFn6(code); res := pvf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]); end;
-        7: begin pvf7 := TPVFn7(code); res := pvf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6]); end;
-        8: begin pvf8 := TPVFn8(code); res := pvf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7]); end;
       end;
       Exit;
     end;
@@ -2437,9 +2486,6 @@ begin
         3: begin psf3 := TPSFn3(code); res := MakeStr(psf3(vmobj, pa[0], pa[1], pa[2])); end;
         4: begin psf4 := TPSFn4(code); res := MakeStr(psf4(vmobj, pa[0], pa[1], pa[2], pa[3])); end;
         5: begin psf5 := TPSFn5(code); res := MakeStr(psf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4])); end;
-        6: begin psf6 := TPSFn6(code); res := MakeStr(psf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5])); end;
-        7: begin psf7 := TPSFn7(code); res := MakeStr(psf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6])); end;
-        8: begin psf8 := TPSFn8(code); res := MakeStr(psf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7])); end;
       end;
       Exit;
     end;
@@ -2450,9 +2496,6 @@ begin
       3: begin pf3 := TPFn3(code); pret := pf3(vmobj, pa[0], pa[1], pa[2]); end;
       4: begin pf4 := TPFn4(code); pret := pf4(vmobj, pa[0], pa[1], pa[2], pa[3]); end;
       5: begin pf5 := TPFn5(code); pret := pf5(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4]); end;
-      6: begin pf6 := TPFn6(code); pret := pf6(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5]); end;
-      7: begin pf7 := TPFn7(code); pret := pf7(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6]); end;
-      8: begin pf8 := TPFn8(code); pret := pf8(vmobj, pa[0], pa[1], pa[2], pa[3], pa[4], pa[5], pa[6], pa[7]); end;
     end;
     pret := PyNarrowRet(pret, rk);   { the callee set only its own width }
     { box the result by its kind: class/pointer -> VT_OBJECT; ordinal -> int;
@@ -2566,9 +2609,6 @@ begin
       3: begin sf3 := TSFn3(code); res := MakeStr(sf3(vmobj, a0, a1, a2)); end;
       4: begin sf4 := TSFn4(code); res := MakeStr(sf4(vmobj, a0, a1, a2, a3)); end;
       5: begin sf5 := TSFn5(code); res := MakeStr(sf5(vmobj, a0, a1, a2, a3, a4)); end;
-      6: begin sf6 := TSFn6(code); res := MakeStr(sf6(vmobj, a0, a1, a2, a3, a4, a5)); end;
-      7: begin sf7 := TSFn7(code); res := MakeStr(sf7(vmobj, a0, a1, a2, a3, a4, a5, a6)); end;
-      8: begin sf8 := TSFn8(code); res := MakeStr(sf8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7)); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2593,9 +2633,6 @@ begin
       3: begin if3 := TIFn3(code); res := pyvar_of_int(PyNarrowRet(if3(vmobj, a0, a1, a2), rk)); end;
       4: begin if4 := TIFn4(code); res := pyvar_of_int(PyNarrowRet(if4(vmobj, a0, a1, a2, a3), rk)); end;
       5: begin if5 := TIFn5(code); res := pyvar_of_int(PyNarrowRet(if5(vmobj, a0, a1, a2, a3, a4), rk)); end;
-      6: begin if6 := TIFn6(code); res := pyvar_of_int(PyNarrowRet(if6(vmobj, a0, a1, a2, a3, a4, a5), rk)); end;
-      7: begin if7 := TIFn7(code); res := pyvar_of_int(PyNarrowRet(if7(vmobj, a0, a1, a2, a3, a4, a5, a6), rk)); end;
-      8: begin if8 := TIFn8(code); res := pyvar_of_int(PyNarrowRet(if8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7), rk)); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2621,9 +2658,6 @@ begin
       3: begin df3 := TDFn3(code); res := df3(vmobj, a0, a1, a2); end;
       4: begin df4 := TDFn4(code); res := df4(vmobj, a0, a1, a2, a3); end;
       5: begin df5 := TDFn5(code); res := df5(vmobj, a0, a1, a2, a3, a4); end;
-      6: begin df6 := TDFn6(code); res := df6(vmobj, a0, a1, a2, a3, a4, a5); end;
-      7: begin df7 := TDFn7(code); res := df7(vmobj, a0, a1, a2, a3, a4, a5, a6); end;
-      8: begin df8 := TDFn8(code); res := df8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2645,9 +2679,6 @@ begin
       3: begin of3 := TOFn3(code); pret := of3(vmobj, a0, a1, a2); end;
       4: begin of4 := TOFn4(code); pret := of4(vmobj, a0, a1, a2, a3); end;
       5: begin of5 := TOFn5(code); pret := of5(vmobj, a0, a1, a2, a3, a4); end;
-      6: begin of6 := TOFn6(code); pret := of6(vmobj, a0, a1, a2, a3, a4, a5); end;
-      7: begin of7 := TOFn7(code); pret := of7(vmobj, a0, a1, a2, a3, a4, a5, a6); end;
-      8: begin of8 := TOFn8(code); pret := of8(vmobj, a0, a1, a2, a3, a4, a5, a6, a7); end;
     else
       raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
               + ' is refused: arity ' + pystr_of(Int64(n)) + ' is more than this '
@@ -2661,6 +2692,7 @@ begin
   raise TypeError.Create('reflected call to ' + PyHostClsName(cls) + '.' + name
           + ' is refused: this bridge cannot box a return value of kind '
           + pystr_of(Int64(rk)));
+{$endif}
 end;
 
 { ---- field (attribute) reflection: M2 ---- }

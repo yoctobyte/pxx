@@ -25751,7 +25751,7 @@ begin
   end;
 end;
 
-{ Has a Python class above `ci` an `__init__` of its own? }
+{ Has a class above `ci`, not one of Python's own, an `__init__` of its own? }
 function PyBaseHasOwnInit(ci: Integer): Boolean;
 var p, mine, up: Integer;
 begin
@@ -25762,6 +25762,17 @@ begin
     mine := FindUMeth(p, '__init__');
     up := -1;
     if UClsParent[p] >= 0 then up := FindUMeth(UClsParent[p], '__init__');
+    if (mine >= 0) and (mine <> up) then begin Result := True; Exit; end;
+    p := UClsParent[p];
+  end;
+  { a class of a Pascal library module, urllib.error.HTTPError: its constructor }
+  while p >= 0 do
+  begin
+    if UClsUnitIdx[p] >= 0 then
+      if (Strs[UClsUnitIdx[p]].Text = 'pylib') or (Strs[UClsUnitIdx[p]].Text = 'exceptions') then Exit;
+    mine := FindUMeth(p, 'Create');
+    up := -1;
+    if UClsParent[p] >= 0 then up := FindUMeth(UClsParent[p], 'Create');
     if (mine >= 0) and (mine <> up) then begin Result := True; Exit; end;
     p := UClsParent[p];
   end;
@@ -29254,9 +29265,8 @@ begin
     without it that receiver ran hitCi's body. The value and the static type of
     the arm are unchanged.
     bug-n-a-method-the-receiver-class-lacks-segfaults-instead-of-raising }
-  ASTIVal[unboxCall] := -1;
-  if not PyRecIsPylibOwnClass(REC_UCLASS_BASE + hitCi) then
-    ASTIVal[unboxCall] := FindProc('pyvarobj_meth');
+  { a class of the runtime, too: `[1].popitem()` ran dict's }
+  ASTIVal[unboxCall] := FindProc('pyvarobj_meth');
   if ASTIVal[unboxCall] >= 0 then
   begin
     argNode := AllocNode(AN_ARG);

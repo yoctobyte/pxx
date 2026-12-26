@@ -1,0 +1,48 @@
+get 200 OK B/a?b=c#frag b'GET /a?b=c\nAccept-Encoding: identity\nConnection: close\n'
+post 200 OK B/p b'POST /p\nAccept-Encoding: identity\nConnection: close\nContent-Length: 3\nContent-Type: application/x-www-form-urlencoded\nk=v'
+put 200 OK B/p b'PUT /p\nAccept-Encoding: identity\nConnection: close\nContent-Length: 2\nContent-Type: application/x-www-form-urlencoded\nX-Ab: 1\nzz'
+file body 200 OK B/p b'POST /p\nAccept-Encoding: identity\nConnection: close\nContent-Type: application/x-www-form-urlencoded\nTransfer-Encoding: chunked\nfrom a file'
+str TypeError POST data should be bytes, an iterable of bytes, or a file object. It cannot be of type str.
+r301 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+p301 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+r302 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+p302 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+r303 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+p303 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+r307 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+p307 HTTPError 307 Temporary Redirect b'moved' None HTTP Error 307: Temporary Redirect
+r308 200 OK B/to b'GET /to\nAccept-Encoding: identity\nConnection: close\n'
+p308 HTTPError 308 Permanent Redirect b'moved' None HTTP Error 308: Permanent Redirect
+loop HTTPError 302 The HTTP server returned a redirect error that would lead to an infinite loop.
+The last 30x error message was:
+Found b'' None HTTP Error 302: The HTTP server returned a redirect error that would lead to an infinite loop.
+The last 30x error message was:
+Found
+miss HTTPError 404 Not Found b'nothing here' z HTTP Error 404: Not Found
+scheme URLError unknown url type: foo
+noscheme ValueError unknown url type: 'x/y'
+nohost URLError no host given
+refused URLError [Errno 111] Connection refused
+[('Content-type', 'text/plain;charset=US-ASCII'), ('Content-length', '3')] b'a b' data:,a%20b
+[('Content-type', 'text/html'), ('Content-length', '3')] b'<b>' data:text/html;base64,PGI+
+text/plain 14 b'line 1\n' b'line 2\n'
+nofile URLError [Errno 2] No such file or directory: '/no/such'
+basic 200 OK B/basic b'in'
+digest 200 OK B/digest b'digest ok'
+bad HTTPError 401 Unauthorized b'no' None HTTP Error 401: Unauthorized
+proxy 200 OK http://example.com/q?x=1 b'proxied http://example.com/q?x=1 Basic bWU6cHc='
+noredir HTTPError 302 Found b'moved' None HTTP Error 302: Found
+b'foo:bar'
+foo 200 OK B/f b'GET /f\nAccept-Encoding: identity\nConnection: close\nX-Foo: yes\nX-One: 1\n'
+http User@Host.com:8080 /a/b?c d HTTP://User@Host.com:8080/a/b?c#d user@host.com {'Content-type': 'x'} GET True 3
+POST [('Content-type', 'x')]
+https x /y None
+hb.out 51 51
+[(0, 8192, 51), (1, 8192, 51)] True
+False
+['a', '"b, c"', 'd="x"y, z"'] {'a': '1', 'b': '2'}
+///a%20b/%C3%BC /a b /x
+inst 200 OK B/f b'GET /f\nAccept-Encoding: identity\nConnection: close\nX-Foo: yes\n'
+True
+b'GET /x/y\nAccept-Encoding: identity\nConnection: close\nCookie: b=2; a=1\n'
+True text/plain
