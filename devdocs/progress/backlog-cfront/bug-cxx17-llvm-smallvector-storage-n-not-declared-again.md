@@ -269,3 +269,16 @@ Narrowing tried after that (all on top of 4185bfff61, none kept):
   waits on a constexpr initializer_list call). Next try: make layout fold
   such a base's argument again (CxbClassOf of a VB keyed by an unfolded
   but now-foldable value), instead of choosing in CxtSubstArgs.
+
+Why the using-declaration test and m1 differ: in the test the dependent
+base is substituted again during member lookup, under the right context;
+in m1 only at layout, under whatever context is in force. Tried (on
+master, without 4185bfff61): in CxbClass0's base loop, a base whose type
+is CxtDependent is substituted under the class's own arguments
+(CxtPushEnclosing (CtDInner[d]) ... CxtPopCtx). Both row tests keep
+passing, m1 still "cannot lay out VC ... a base cannot be laid out": so
+VC's base is already a VB instance that is not CxtDependent at that level
+(its Size_T argument, the unfolded conditional_t, is what fails in VB's
+own layout). Next: the same own-context substitution in VB's layout for
+a member whose type is such an argument, or key the VB instance by the
+DeAliased argument once it folds.
