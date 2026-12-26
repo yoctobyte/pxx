@@ -3,7 +3,7 @@ slug: bug-cxx17-llvm-an-instance-made-before-its-explicit-specialization-is-a-se
 track: C
 prio: 30
 type: bug
-status: backlog
+status: done
 created: 2026-12-26
 owner: unassigned
 summary: "an implicit instance made before a later explicit specialization (llvm DenseMapInfo<AA::RangeTy>) and the specialization are two classes: AttributorAttributes.cpp:861 no viable DenseMapIterator"
@@ -55,3 +55,5 @@ line 2029 has "no viable function for a call to
 assignStackNodesPostOrder". The notes print both maps as
 `DenseMap<CCG::CallInfo, CCG::CallInfo, DenseMapInfo<CCG::CallInfo, void>,
 ...>`: one spelling, two classes.
+
+Fixed in f13c40f95e (claude-cxx, 2026-12-26): the memo entry keeps the early instance, which takes the specialization's inner scope and bases (one identity). Test an_instance_made_before_its_explicit_specialization_takes_the_specializations_members. AttributorAttributes now stops at the SmallVector mallocForGrow layer, MemProfContextDisambiguation got past both errors (then the std::get ambiguity, fixed in cd2ac8b5c0).
