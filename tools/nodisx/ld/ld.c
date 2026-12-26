@@ -2191,8 +2191,18 @@ typedef struct { unsigned long long off; unsigned type, sym; long long add; } ir
 
 static int rel32_width(unsigned t)
 {
-    switch (t) { case 1: case 2: return 4; case 20: case 21: return 2; case 22: case 23: return 1; }
+    switch (t) { case 1: case 2: case 9: case 10: return 4; case 20: case 21: return 2; case 22: case 23: return 1; }
     return 0;
+}
+
+/* where _GLOBAL_OFFSET_TABLE_ is: the GOTOFF and GOTPC base */
+static unsigned long long got_vma(iobj *o)
+{
+    int g = gfind("_GLOBAL_OFFSET_TABLE_", 0);
+    val gv;
+    if (g >= 0 && gval(g, &gv)) return (unsigned long long)gv.v;
+    fprintf(stderr, "%s: %s: a GOT-relative relocation, but no _GLOBAL_OFFSET_TABLE_\n", prog, o->path);
+    exit(1);
 }
 
 static long rel_count(iobj *o, isec *r)
@@ -2340,6 +2350,8 @@ static void apply_relocs(void)
                     case 0: continue;
                     case 1: v = S + A; w = 4; break;
                     case 2: v = S + A - P; w = 4; break;
+                    case 9: v = S + A - got_vma(o); w = 4; break;           /* GOTOFF */
+                    case 10: v = got_vma(o) + A - P; w = 4; break;          /* GOTPC */
                     case 20: v = S + A; w = 2; chk = 3; break;
                     case 21: v = S + A - P; w = 2; chk = 3; break;
                     case 22: v = S + A; w = 1; chk = 3; break;
@@ -2513,10 +2525,10 @@ static void make_synth(void)
     memset(o, 0, sizeof *o);
     o->path = "(linker)";
     o->cls = outcls;
-    o->nsec = 9;
-    o->sec = xmalloc(9 * sizeof *o->sec);
-    memset(o->sec, 0, 9 * sizeof *o->sec);
-    for (g = 3; g < 9; g++) o->sec[g].name = "";
+    o->nsec = 10;
+    o->sec = xmalloc(10 * sizeof *o->sec);
+    memset(o->sec, 0, 10 * sizeof *o->sec);
+    for (g = 3; g < 10; g++) o->sec[g].name = "";
     o->sec[0].type = SHT_NULL;
     o->sec[0].name = "";
     o->sec[1].name = "COMMON";
@@ -2536,8 +2548,8 @@ static void make_synth(void)
     }
     for (g = 0; g < ngs; g++) if (gs[g].defined == 3) n++;
     o->nsym = n + 1;
-    o->sym = xmalloc((n + 1) * sizeof *o->sym);
-    memset(o->sym, 0, (n + 1) * sizeof *o->sym);
+    o->sym = xmalloc((n + 2) * sizeof *o->sym);
+    memset(o->sym, 0, (n + 2) * sizeof *o->sym);
     n = 1;
     for (g = 0; g < ngs; g++) {
         isym *y;
@@ -2561,8 +2573,29 @@ static void make_synth(void)
     }
     o->sec[1].size = off;
     o->sec[1].align = al;
+    /* _GLOBAL_OFFSET_TABLE_ referenced and nobody's: a .got.plt of its
+       three reserved words, the symbol at its start, as GNU ld makes it
+       (i386 PIC code: Linux's 32-bit vDSO, R_386_GOTPC and GOTOFF against
+       it). The first word is _DYNAMIC's address in a shared object.
+       feature-nodisx-linux-recipe */
+    g = gfind("_GLOBAL_OFFSET_TABLE_", 0);
+    if (g >= 0 && gs[g].defined == 0) {
+        isym *y = &o->sym[o->nsym];
+        synth_sec(o, 9, ".got.plt", 1, (unsigned long long)3 * W(), W(), W());
+        o->sec[9].flags = 3;
+        y->name = gs[g].name;
+        y->info = (STB_GLOBAL << 4) | 1;
+        y->other = 2;               /* hidden: not exported */
+        y->shndx = 9;
+        y->value = 0;
+        y->out = -1;
+        gs[g].obj = synth;
+        gs[g].sym = o->nsym;
+        gs[g].defined = 2;
+        o->nsym++;
+    }
     if (shared) make_dyn(o);
-    for (g = 0; g < 9; g++) o->sec[g].out = -1;
+    for (g = 0; g < 10; g++) o->sec[g].out = -1;
 }
 
 /* the symbols the script's expressions name */
@@ -2749,6 +2782,8 @@ static int link_script(const char *outpath)
     shnum = 1;
     for (i = 0; i < nls; i++) if (ls[i].keep) ls[i].index = shnum++;
     if (shared) fill_dyn();
+    if (objs[synth].sec[9].data && shared)
+        wr((unsigned char *)objs[synth].sec[9].data, synth_addr(6), W());
 
     /* section data */
     for (i = 0; i < nls; i++) {

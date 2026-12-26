@@ -33,3 +33,4 @@ gmp-6.2.1.tar.bz2  eae9326beb4158c386e39a356818031bd28f3124cf915f8c5b1dc4c7a36b4
 mpfr-4.1.0.tar.bz2  feced2d430dd5a97805fa289fed3fc8ff2b094c02d05287fd6133e7f1f0ec926  https://ftp.gnu.org/gnu/mpfr/mpfr-4.1.0.tar.bz2
 mpc-1.2.1.tar.gz  17503d2c395dfcf106b622dc142683c1199431d095367c6aacba6eec30340459  https://ftp.gnu.org/gnu/mpc/mpc-1.2.1.tar.gz
 gcc-15.2.0.tar.xz  438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e  https://ftp.gnu.org/gnu/gcc/gcc-15.2.0/gcc-15.2.0.tar.xz
+linux-6.18.70.tar.xz  92226180b2aebb92a50e71842f84d94d032ac5bbca38adbb9fd975ddeba4c31c  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.18.70.tar.xz

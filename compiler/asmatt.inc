@@ -759,7 +759,7 @@ begin
     during operand parsing, because nothing of this instruction has been
     emitted yet (only a lock prefix, which may precede it). The index, if
     any, must then be 32-bit too, as gas requires. }
-  addr32 := (not AttSinkText) and (not AttGasMode) and (addrSize = 8) and (size = 4);
+  addr32 := (not AttSinkText) and (addrSize = 8) and (size = 4);
   if addr32 then
     AsmB($67)
   else if size <> addrSize then
@@ -789,7 +789,7 @@ begin
     AttParseBaseOrOperand(slot);
     idxNum := AsmOpReg[slot];
     idxSize := AsmOpSize[slot];
-    if AttGasMode and (idxSize <> addrSize) then
+    if AttGasMode and (not addr32) and (idxSize <> addrSize) then
       Error('asm: needs a ' + AIntToStr(addrSize * 8) + '-bit index register inside ( )');
     if addr32 and (idxSize <> 4) then
       Error('C: inline asm template mixes a 32-bit base with a '
@@ -1291,6 +1291,9 @@ begin
            the descriptor-register reads. rdtscp takes no operands, so it
            never reaches this list (the zero-operand arm passes it on). }
          or CaseEqual(b,'cmpxchg') or CaseEqual(b,'xadd')
+         { the double-width compare-exchange, memory only (Linux's
+           this_cpu_cmpxchg128); whole names, so the trailing b is no suffix }
+         or CaseEqual(b,'cmpxchg8b') or CaseEqual(b,'cmpxchg16b')
          or CaseEqual(b,'bsf') or CaseEqual(b,'bsr')
          or CaseEqual(b,'popcnt') or CaseEqual(b,'tzcnt') or CaseEqual(b,'lzcnt')
          or CaseEqual(b,'bt') or CaseEqual(b,'bts') or CaseEqual(b,'btr') or CaseEqual(b,'btc')
@@ -1366,13 +1369,17 @@ begin
            intrinsics). feature-c-x86-simd-intrinsics-for-pixman }
          or AsmSseIntOp(b, k, k2) or CaseEqual(b,'pmovmskb')
          or CaseEqual(b,'pextrw') or CaseEqual(b,'pinsrw')
+         or CaseEqual(b,'pextrb') or CaseEqual(b,'pextrd') or CaseEqual(b,'pextrq')
+         or CaseEqual(b,'pinsrb') or CaseEqual(b,'pinsrd') or CaseEqual(b,'pinsrq')
          { libgcrypt's SHA-NI path (GRUB). feature-c-inline-asm-ssse3-and-sha-ni }
          or CaseEqual(b,'paddd') or CaseEqual(b,'paddq')
          or CaseEqual(b,'psubd') or CaseEqual(b,'psubq')
          or CaseEqual(b,'pshufb') or (AsmSseImmOp(b) >= 0) or CaseEqual(b,'shufps')
          or CaseEqual(b,'crc32b') or CaseEqual(b,'crc32w') or CaseEqual(b,'crc32l') or CaseEqual(b,'crc32q')
          or CaseEqual(b,'sha256msg1') or CaseEqual(b,'sha256msg2')
-         or CaseEqual(b,'sha256rnds2')
+         or CaseEqual(b,'sha256rnds2') or CaseEqual(b,'crc32')
+         or CaseEqual(b,'sha1nexte') or CaseEqual(b,'sha1msg1') or CaseEqual(b,'sha1msg2')
+         or CaseEqual(b,'sha1rnds4')
          { the AVX moves (Rainyday's avxtest; asmenc.inc has the encoding).
            feature-c-inline-asm-int3-not-and-rainyday-units }
          or CaseEqual(b,'vmovdqu') or CaseEqual(b,'vmovdqa')

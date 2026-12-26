@@ -86,6 +86,8 @@ if [ "$MODE" = pxx ]; then
     cp "$HERE/ld.sh" "$WORK/pxxbin/ld" && chmod +x "$WORK/pxxbin/ld"
     "$PXX" --emit-obj --shared-runtime "$HERE/pxxrt-anchor.c" "$WORK/pxxbin/pxxrt-anchor.o" \
       > "$WORK/pxxbin/anchor.log" 2>&1 || { cat "$WORK/pxxbin/anchor.log"; exit 1; }
+    "$PXX" --emit-obj --shared-runtime --threadsafe "$HERE/pxxrt-anchor.c" "$WORK/pxxbin/pxxrt-anchor-ts.o" \
+      > "$WORK/pxxbin/anchor.log" 2>&1 || { cat "$WORK/pxxbin/anchor.log"; exit 1; }
     # and crtl's headers as the new gcc's system headers (libgcc is compiled
     # against them, as are its programs); a copy, so the installed gcc does
     # not name the checkout's path

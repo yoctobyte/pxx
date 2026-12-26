@@ -19,6 +19,9 @@
 #define _CRTL_ASM_TYPES_H
 
 #include <stdint.h>
+/* as the kernel's (asm-generic/int-ll64.h): tools that test BITS_PER_LONG
+   after <asm/types.h> rely on it (Linux's tools/include) */
+#include <asm/bitsperlong.h>
 
 typedef int8_t   __s8;
 typedef uint8_t  __u8;

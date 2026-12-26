@@ -44,7 +44,7 @@ esac
 log=${TMPDIR:-/tmp}/pxxas.$$.log
 "$pxx" $target --emit-obj "$src" "$out" > "$log" 2>&1
 rc=$?
-if [ $rc -ne 0 ] || [ ! -f "$out" ]; then
+if [ $rc -ne 0 ] || [ ! -e "$out" ]; then
   cat "$log" >&2
   [ $rc -ne 0 ] || rc=1
 fi

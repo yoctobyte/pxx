@@ -35,7 +35,7 @@ cp -Rp "$G47/pxxbin" "$T/pxxbin"
 cp -Rp "$G47/crtl-include" "$T/crtl-include"
 X=$T/libexec/gcc/$tgt/$ver
 mkdir -p "$X"
-for f in as ld pxxrt-anchor.o; do cp -p "$G47/pxxbin/$f" "$X/$f"; done
+for f in as ld pxxrt-anchor.o pxxrt-anchor-ts.o; do cp -p "$G47/pxxbin/$f" "$X/$f"; done
 # the specs file: gcc's own, with crtl's headers after everything else
 S=$T/lib/gcc/$tgt/$ver/specs
 "$P/bin/gcc" -dumpspecs | awk -v inc="$L/crtl-include" '

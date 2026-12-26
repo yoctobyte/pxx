@@ -57,6 +57,10 @@ const
   GFK_GOTPC  = 5;   { sym@GOTPCREL(%rip): the GOT slot, never resolved here }
   GFK_ULEB4  = 6;   { .uleb128 of a symbol difference: four bytes, padded }
   GFK_SLEB4  = 7;   { .sleb128 likewise }
+  GFK_GOTPC32 = 9;  { $_GLOBAL_OFFSET_TABLE_ in an i386 immediate: R_386_GOTPC, the
+                      field's offset in its instruction in the addend, as gas }
+  GFK_GOTOFF = 8;   { sym@GOTOFF(%ebx), i386 only: R_386_GOTOFF, never resolved here.
+                      Linux's 32-bit vDSO. feature-nodisx-linux-recipe }
   { aarch64 (--target=aarch64): one per relocation field of a 32-bit word.
     The branch-like ones are resolved here when the target is a local label
     of the same section; ADRP and the :lo12: ones are always relocations.
@@ -215,8 +219,9 @@ var
     Anywhere else the suffix is refused rather than dropped.
     feature-gas-x87-for-gcc-4-7-4 }
   GasExReloc: Integer;
-  GasExPltOk, GasExGotOk: Boolean;
+  GasExPltOk, GasExGotOk, GasExGotOffOk: Boolean;
   GasRipGot: Boolean;
+  GasPhGotOff: array[0..1] of Boolean;   { the displacement was sym@GOTOFF }
   GasPhMem: array[0..1] of Boolean;   { .code16: the placeholder is an absolute address }
   GasPhImm: array[0..1] of Boolean;   { the placeholder is a `$` immediate }
   GasNeed67: Boolean;                 { .code16: a memory operand names a 32-bit register }
@@ -405,6 +410,13 @@ begin
   GasSubEnterLen := GasSubSecLen;
 end;
 
+{ nm is the special section p, or p followed by `.` and more }
+function GasSpecialName(const nm, p: AnsiString): Boolean;
+begin
+  Result := (nm = p) or ((Length(nm) > Length(p)) and (Copy(nm, 1, Length(p)) = p) and
+            (nm[Length(p) + 1] = '.'));
+end;
+
 procedure GasSwitchTo(const nm: AnsiString; const flagStr, typStr: AnsiString; haveFlags: Boolean);
 var k, typ, flags, i: Integer;
 begin
@@ -433,6 +445,16 @@ begin
         else
           GasError('section flag ''' + flagStr[i] + ''' is not supported');
         end;
+      { a special section's name, alone or followed by `.`, brings its
+        attributes, as gas has them: `.section .data..relocate_kernel,"a"`
+        is writable (Linux's relocate_kernel_64.S, whose data kexec writes).
+        feature-nodisx-linux-recipe }
+      if GasSpecialName(nm, '.data') or GasSpecialName(nm, '.data1') then flags := flags or 3
+      else if GasSpecialName(nm, '.bss') then flags := flags or 3
+      else if GasSpecialName(nm, '.text') then flags := flags or 6
+      else if GasSpecialName(nm, '.rodata') or GasSpecialName(nm, '.rodata1') then flags := flags or 2
+      else if GasSpecialName(nm, '.init_array') or GasSpecialName(nm, '.fini_array') or
+              GasSpecialName(nm, '.preinit_array') then flags := flags or 3;
     end;
     if typStr <> '' then
     begin
@@ -951,6 +973,7 @@ begin
       nm := Copy(GasEx, st, GasExPos - st);
       if CaseEqual(nm, 'PLT') and GasExPltOk then GasExReloc := 1
       else if CaseEqual(nm, 'GOTPCREL') and GasExGotOk then GasExReloc := 2
+      else if CaseEqual(nm, 'GOTOFF') and GasExGotOffOk then GasExReloc := 3
       else GasError('the relocation @' + nm + ' is not supported here: ' + GasEx);
     end;
     Exit;
@@ -1024,8 +1047,10 @@ begin
       GasExUnary(c2, p2, m2);
       GasNeedConst(c, p, m, ch + ch2); GasNeedConst(c2, p2, m2, ch + ch2);
       if ch = '<' then c := c shl Integer(c2)
-      else if c >= 0 then c := c shr Integer(c2)
-      else c := not ((not c) shr Integer(c2));   { gas shifts right arithmetically }
+      { gas shifts right logically, as an unsigned 64-bit value: -16 >> 2
+        is 0x3ffffffffffffffc (Linux's GENMASK_ULL, ~0 >> N in
+        arch/x86/virt/vmx/tdx/seamcall.S). feature-nodisx-linux-recipe }
+      else c := Int64(QWord(c) shr Integer(c2));
     end
     else Break;
   end;
@@ -1671,6 +1696,14 @@ var i, j, k, n, pfx, found, base, ripPos: Integer; v: Int64; insnEnd: Int64; kin
 begin
   what := mn + ' ' + ops;
   n := AsmBytesCount;
+  { 32-bit addressing in 64-bit code: the reader put 0x67 first; gas puts a
+    segment override before it (`movl %gs:4(%edi), %ecx` is 65 67 ...) }
+  if (not GasCode32) and (n >= 2) and (AsmBytes[0] = $67) and
+     (AsmBytes[1] in [$2E, $36, $3E, $26, $64, $65]) then
+  begin
+    AsmBytes[0] := AsmBytes[1];
+    AsmBytes[1] := $67;
+  end;
   if GasCode32 then
   begin
     pfx := 0;
@@ -1767,6 +1800,17 @@ begin
       if (j < n) and ((AsmBytes[j] and $F0) = $40) then Inc(j);
       if (j < n) and (AsmBytes[j] = $68) then kind := GFK_ABS32S;
     end;
+    if GasPhGotOff[k] then kind := GFK_GOTOFF;
+    { `addl $_GLOBAL_OFFSET_TABLE_, %ebx` after the pc thunk: gas makes the
+      name PC-relative, R_386_GOTPC, with the field's offset from the
+      instruction's start added (the thunk returned the instruction's
+      address). Linux's 32-bit vDSO. feature-nodisx-linux-recipe }
+    if GasElf32 and (GasPhP[k] >= 0) and (GasPhM[k] < 0) and
+       (GasSymName[GasPhP[k]] = '_GLOBAL_OFFSET_TABLE_') then
+    begin
+      GasAddFix(GasCur, base + found, 4, GFK_GOTPC32, GasPhC[k] + found, GasPhP[k], GasPhM[k], insnEnd);
+      Continue;
+    end;
     GasAddFix(GasCur, base + found, 4, kind, GasPhC[k], GasPhP[k], GasPhM[k], insnEnd);
   end;
   if GasHaveRip then
@@ -1811,6 +1855,7 @@ begin
     if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
     GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
     GasPhMem[GasPhCount] := False;
+    GasPhGotOff[GasPhCount] := False;
     GasPhImm[GasPhCount] := True;
     GasPh16Rm[GasPhCount] := -1;
     if GasPhCount = 0 then Result := '$' + AIntToStr(GAS_PH0) else Result := '$' + AIntToStr(GAS_PH1);
@@ -1891,6 +1936,7 @@ begin
       if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
       GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
       GasPhMem[GasPhCount] := True;
+      GasPhGotOff[GasPhCount] := False;
       GasPhImm[GasPhCount] := False;
       GasPh16Rm[GasPhCount] := rm16;
       if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) else Result := AIntToStr(GAS_PH1);
@@ -1900,7 +1946,10 @@ begin
     GasNeed67 := True;
   end;
   if disp = '' then begin Result := spec; Exit; end;
+  GasExReloc := 0; GasExGotOffOk := True;
   GasEval(disp, c, p, m);
+  GasExGotOffOk := False;
+  if (GasExReloc = 3) and ((p < 0) or (m >= 0)) then GasError('@GOTOFF needs a symbol: ' + op);
   if (p < 0) and (m < 0) and not (GasCode32 and (spec = '')) then
   begin
     { a displacement is a disp32: say so instead of truncating it }
@@ -1912,6 +1961,7 @@ begin
   if GasPhCount >= 2 then GasError('more than two symbolic operands in one instruction');
   GasPhC[GasPhCount] := c; GasPhP[GasPhCount] := p; GasPhM[GasPhCount] := m;
   GasPhMem[GasPhCount] := spec = '';
+  GasPhGotOff[GasPhCount] := GasExReloc = 3;
   GasPhImm[GasPhCount] := False;
   GasPh16Rm[GasPhCount] := -1;
   if GasPhCount = 0 then Result := AIntToStr(GAS_PH0) + spec else Result := AIntToStr(GAS_PH1) + spec;
@@ -1959,6 +2009,10 @@ begin
     if k = 0 then text := text + ' ' else text := text + ', ';
     o := GasSplitItem(ops, k);
     if hasCr then o := GasCode32CrOperand(o);
+    { `inl (%dx), %eax`: gas takes the port register in parentheses too
+      (Linux's vmware.c hypercalls). feature-nodisx-linux-recipe }
+    if (GasLower(GasTrim(o)) = '(%dx)') and
+       (GasStartsWith(GasLower(mn), 'in') or GasStartsWith(GasLower(mn), 'out')) then o := '%dx';
     text := text + GasRewriteOperand(o);
   end;
   CurTok.Line := GasLineNo;   { errors raised inside the AT&T reader name this line }
@@ -2681,6 +2735,17 @@ begin
         Break;
       end;
       if item[j] = '"' then q := not q
+      else if (not q) and (item[j] = '''') and (j < Length(item)) then
+      begin
+        { a character constant, 'c or 'c', whole: Linux's
+          `print_reg 'r', '8', ' ', ':', %r8` (relocate_kernel_64.S) passes
+          a blank as one. feature-nodisx-linux-recipe }
+        Inc(j);
+        if (item[j] = '\') and (j < Length(item)) then Inc(j);
+        Inc(j);
+        if (j <= Length(item)) and (item[j] = '''') then Inc(j);
+        Continue;
+      end
       else if not q then
       begin
         if item[j] = '(' then Inc(depth)
@@ -2692,7 +2757,10 @@ begin
             the next argument }
           t := j;
           while (t <= Length(item)) and ((item[t] = ' ') or (item[t] = #9)) do Inc(t);
-          if (t <= Length(item)) and not GasArgOpChar(item[t]) then
+          { `%` before a letter is a register, not modulo: Linux's
+            `SWITCH_TO_USER_CR3 \scratch_reg \scratch_reg2` passes two }
+          if (t <= Length(item)) and (not GasArgOpChar(item[t]) or
+             ((item[t] = '%') and (t < Length(item)) and (GasLower(item[t + 1])[1] in ['a'..'z']))) then
           begin
             if cnt = k then begin Result := GasTrim(Copy(item, st, j - st)); present := True; Exit; end;
             Inc(cnt);
@@ -3392,6 +3460,12 @@ begin
     fill := 0;
     if (dir <> '.zero') and (GasSplitCount(rest) >= 2) then fill := GasEvalConst(GasSplitItem(rest, 1));
     if cnt < 0 then GasError(dir + ' of a negative size');
+    { gas ignores `.skip 0` but it still counts as data before an
+      alignment's nops (one 0x90 first): Linux's ALTERNATIVE ends every
+      original with a `.skip` that is usually 0 (retpoline.S).
+      feature-nodisx-linux-recipe }
+    if (cnt = 0) and (GasCur < GasSecCount) and (GasSecType[GasCur] <> 8) then
+      GasSecTailData[GasCur] := True;
     GasEmitFill(cnt, Integer(fill));
     Exit;
   end;
@@ -3773,6 +3847,14 @@ begin
   while (i <= Length(s)) and GasIsIdChar(s[i]) do Inc(i);
   w := Copy(s, 1, i - 1);
   rest := GasTrim(Copy(s, i, Length(s) - i + 1));
+  { `. = expr` moves the location counter, as .org (Linux's
+    relocate_kernel_64.S lays out its exception vectors so); it was taken
+    for an equate and made a symbol named `.`. feature-nodisx-linux-recipe }
+  if (w = '.') and (rest <> '') and (rest[1] = '=') and ((Length(rest) < 2) or (rest[2] <> '=')) then
+  begin
+    GasDirective('.org', GasTrim(Copy(rest, 2, Length(rest) - 1)));
+    Exit;
+  end;
   if (w <> '') and (rest <> '') and (rest[1] = '=') and ((Length(rest) < 2) or (rest[2] <> '=')) then
   begin
     d := GasTrim(Copy(rest, 2, Length(rest) - 1));
@@ -4085,6 +4167,22 @@ begin
       Continue;
     end;
 {$endif}
+    if GasFixKind[i] = GFK_GOTPC32 then
+    begin
+      GasSymUsed[p] := True;
+      GasAddRel(GasFixSec[i], GasFixPos[i], 1010, p, c);
+      Continue;
+    end;
+    if GasFixKind[i] = GFK_GOTOFF then
+    begin
+      { the offset from the GOT, which only the linker knows: always a
+        relocation, R_386_GOTOFF (an i386 object only, as gas: x86-64 has
+        no 32-bit GOTOFF) -- 1009 here, made 9 by GasRelTo386 }
+      if not GasElf32 then GasError('@GOTOFF in a 32-bit field needs an i386 object (--32)');
+      GasSymUsed[p] := True;
+      GasAddRel(GasFixSec[i], GasFixPos[i], 1009, p, c);
+      Continue;
+    end;
     if GasFixKind[i] = GFK_GOTPC then
     begin
       { always a relocation against the symbol itself: R_X86_64_REX_GOTPCRELX
@@ -4154,7 +4252,12 @@ begin
           if GasFixSize[i] = 1 then GasError('loop/jecxz reach only a label in the same section');
           add := c - (GasFixEnd[i] - GasFixPos[i]);
           GasRelTarget(p, sym, add);
-          if GasFixKind[i] = GFK_PLT then typ := 4 else typ := 2;
+          { PLT32 only for a symbol that may live elsewhere (global, weak
+            or undefined); a branch to a local symbol of another section
+            is PC32, as gas has it (Linux's head_64.S calling verify_cpu).
+            feature-nodisx-linux-recipe }
+          if (GasFixKind[i] = GFK_PLT) and (GasSymGlobal[p] or GasSymWeak[p] or (GasSymSec[p] = -1)) then typ := 4
+          else typ := 2;
           if GasFixSize[i] = 2 then typ := 13;   { R_X86_64_PC16: a .code16 branch }
           GasAddRel(GasFixSec[i], GasFixPos[i], typ, sym, add);
         end;
@@ -4283,6 +4386,8 @@ begin
       12: begin t := 20; w := 2; end;      { R_386_16 }
       13: begin t := 21; w := 2; end;      { R_386_PC16 }
       15: begin t := 23; w := 1; end;      { R_386_PC8 }
+      1009: begin t := 9; w := 4; end;     { R_386_GOTOFF (GFK_GOTOFF) }
+      1010: begin t := 10; w := 4; end;    { R_386_GOTPC (GFK_GOTPC32) }
       14: begin t := 22; w := 1; end;      { R_386_8 }
     else
       begin

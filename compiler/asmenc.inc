@@ -904,6 +904,7 @@ var b: AnsiString; m, o, e: Integer;
 begin
   Result := False;
   if CaseEqual(mn, 'rorx') then b := 'rorx'
+  else if CaseEqual(mn, 'andn') then b := 'andn'
   else
   begin
     if (Length(mn) < 3) or not ((mn[1] = 'v') or (mn[1] = 'V')) then Exit;
@@ -911,7 +912,7 @@ begin
   end;
   Result := (b = 'prord') or (b = 'prold') or (b = 'permi2d') or (b = 'permi2q') or
             (b = 'movd') or (b = 'movq') or (b = 'pshufd') or (b = 'pshufhw') or (b = 'pshuflw') or
-            (b = 'extracti128') or (b = 'extractf128') or (b = 'rorx') or
+            (b = 'extracti128') or (b = 'extractf128') or (b = 'rorx') or (b = 'andn') or
             AsmAvxShiftImm(b, o, e) or AsmAvx4Imm(b, o, e) or AsmAvxIntBase(b, m, o);
 end;
 
@@ -945,6 +946,7 @@ var b: AnsiString; map, op, ext, l, lfix, pp, w: Integer;
 begin
   Result := False;
   if CaseEqual(mn, 'rorx') then b := 'rorx'
+  else if CaseEqual(mn, 'andn') then b := 'andn'
   else
   begin
     if (Length(mn) < 3) or not ((mn[1] = 'v') or (mn[1] = 'V')) then Exit;
@@ -999,6 +1001,17 @@ begin
     if AsmOpSize[0] = 8 then w := 1 else w := 0;
     AsmVexEmit(3, 3, w, 0, $F0, AsmOpReg[0], VEX_NO_VVVV, 1);
     AsmB(Imm(2));
+    Exit;
+  end;
+  if b = 'andn' then
+  begin
+    { BMI1: VEX.LZ.0F38.W0/W1 F2 /r, dest = ~src1 & src2: the first
+      source in vvvv, the second the r/m. Linux's lib/crypto (sha) code.
+      feature-nodisx-linux-recipe }
+    if (nops <> 3) or (AsmOpKind[0] <> AOP_REG) or (AsmOpKind[1] <> AOP_REG) then
+      Error('asm: andn takes a register or memory, a register, a register');
+    if AsmOpSize[0] = 8 then w := 1 else w := 0;
+    AsmVexEmit(0, 2, w, 0, $F2, AsmOpReg[0], AsmOpReg[1], 2);
     Exit;
   end;
   if (b = 'extracti128') or (b = 'extractf128') then
@@ -1309,6 +1322,23 @@ begin
     AsmPrefixAndREX(0, ext and 7, 0, 0);
     AsmB($0F); AsmB($AE);
     AsmModRM(ext and 7, 0);
+    Exit;
+  end;
+
+  { cmpxchg8b m64 = 0F C7 /1, cmpxchg16b m128 = REX.W 0F C7 /1: compare
+    edx:eax (rdx:rax) with the memory, store ecx:ebx (rcx:rbx) if equal.
+    Memory operand only; a lock goes in front as its own prefix. Linux's
+    this_cpu_cmpxchg128 (kernel/unwind/deferred.c, mm/slub.c).
+    feature-nodisx-linux-recipe }
+  if (CaseEqual(mn,'cmpxchg8b') or CaseEqual(mn,'cmpxchg16b')) and (nops = 1) then
+  begin
+    if not ((AsmOpKind[0] = AOP_MEM) or (AsmOpKind[0] = AOP_MEMR) or
+            (AsmOpKind[0] = AOP_GLOBAL) or (AsmOpKind[0] = AOP_RIPLBL)) then
+      Error('asm: ' + mn + ' needs a memory operand');
+    if CaseEqual(mn,'cmpxchg16b') then AsmPrefixAndREX(8, 1, 0, 0)
+    else AsmPrefixAndREX(0, 1, 0, 0);
+    AsmB($0F); AsmB($C7);
+    AsmModRM(1, 0);
     Exit;
   end;
 
@@ -1694,6 +1724,31 @@ begin
     Exit;
   end;
 
+  { SSE4.1 pinsrb/d/q xmm, r/m, imm8 = 66 [REX.W] 0F 3A 20/22 /r ib (the
+    xmm is ModRM.reg) and pextrb/d/q r/m, xmm, imm8 = 66 [REX.W] 0F 3A 14/16
+    /r ib (the xmm is ModRM.reg, the destination the r/m). Linux's
+    arch/x86/crypto. feature-nodisx-linux-recipe }
+  if CaseEqual(mn,'pinsrb') or CaseEqual(mn,'pinsrd') or CaseEqual(mn,'pinsrq') or
+     CaseEqual(mn,'pextrb') or CaseEqual(mn,'pextrd') or CaseEqual(mn,'pextrq') then
+  begin
+    if (nops <> 3) or (AsmOpKind[2] <> AOP_IMM) then Error('asm: ' + mn + ' takes $imm, two operands');
+    if CaseEqual(Copy(mn, 1, 5), 'pinsr') then begin k := 0; ext := 1; end else begin k := 1; ext := 0; end;
+    if (AsmOpKind[k] <> AOP_REG) or (AsmOpSize[k] <> 16) then
+      Error('asm: ' + mn + ' needs an xmm register');
+    case LowerCase(mn)[6] of
+      'b': if k = 0 then sseOp := $20 else sseOp := $14;
+      'd': if k = 0 then sseOp := $22 else sseOp := $16;
+    else  if k = 0 then sseOp := $22 else sseOp := $16;
+    end;
+    AsmB($66);
+    if CaseEqual(Copy(mn, 6, 1), 'q') then AsmPrefixAndREX(8, AsmOpReg[k] and 7, Ord(AsmOpReg[k] >= 8), ext)
+    else AsmPrefixAndREX(4, AsmOpReg[k] and 7, Ord(AsmOpReg[k] >= 8), ext);
+    AsmB($0F); AsmB($3A); AsmB(sseOp);
+    AsmModRM(AsmOpReg[k] and 7, ext);
+    AsmB(Integer(AsmOpVal[2] and $FF));
+    Exit;
+  end;
+
   { ---- scalar SSE ---- }
   if AsmSseOpcode(mn, ssePfx, sseOp) then
   begin
@@ -1739,6 +1794,12 @@ begin
   else if CaseEqual(mn,'sha256msg1') then begin ssePfx := 0; sseSt := $38; sseOp := $CC; end
   else if CaseEqual(mn,'sha256msg2') then begin ssePfx := 0; sseSt := $38; sseOp := $CD; end
   else if CaseEqual(mn,'sha256rnds2') then begin ssePfx := 0; sseSt := $38; sseOp := $CB; end
+  { SHA-1's: sha1nexte/msg1/msg2 0F 38 C8/C9/CA, sha1rnds4 0F 3A CC ib
+    (Linux's lib/crypto/x86/sha1-ni-asm.S). feature-nodisx-linux-recipe }
+  else if CaseEqual(mn,'sha1nexte') then begin ssePfx := 0; sseSt := $38; sseOp := $C8; end
+  else if CaseEqual(mn,'sha1msg1') then begin ssePfx := 0; sseSt := $38; sseOp := $C9; end
+  else if CaseEqual(mn,'sha1msg2') then begin ssePfx := 0; sseSt := $38; sseOp := $CA; end
+  else if CaseEqual(mn,'sha1rnds4') then begin ssePfx := 0; sseSt := $3A; sseOp := $CC; end
   else if AsmSseImmOp(mn) >= 0 then begin ssePfx := $66; sseSt := $3A; sseOp := AsmSseImmOp(mn); end
   else if CaseEqual(mn,'shufps') then begin ssePfx := 0; sseSt := 0; sseOp := $C6; end
   else if CaseEqual(mn,'shufpd') then begin ssePfx := $66; sseSt := 0; sseOp := $C6; end;
@@ -2239,9 +2300,17 @@ begin
   { crc32b/w/l/q r32/r64, r/m: F2 0F 38 F0 (a byte) / F1. The suffix is the
     SOURCE's size. }
   if (CaseEqual(mn,'crc32b') or CaseEqual(mn,'crc32w') or CaseEqual(mn,'crc32l') or
-      CaseEqual(mn,'crc32q')) and (nops = 2) then
+      CaseEqual(mn,'crc32q') or CaseEqual(mn,'crc32')) and (nops = 2) then
   begin
-    if CaseEqual(mn,'crc32b') then opSize := 1
+    { bare crc32 takes its size from a register source (Linux's
+      crc32c-3way.S `crc32 %rax, %rdi`). feature-nodisx-linux-recipe }
+    if CaseEqual(mn,'crc32') then
+    begin
+      if AsmOpKind[1] <> AOP_REG then
+        Error('asm: crc32 of memory needs a size suffix (crc32b/w/l/q)');
+      opSize := AsmOpSize[1];
+    end
+    else if CaseEqual(mn,'crc32b') then opSize := 1
     else if CaseEqual(mn,'crc32w') then opSize := 2
     else if CaseEqual(mn,'crc32l') then opSize := 4 else opSize := 8;
     if (AsmOpKind[0] <> AOP_REG) or ((AsmOpSize[0] <> 4) and (AsmOpSize[0] <> 8)) or
@@ -2495,7 +2564,11 @@ begin
         size already; verified vs host `as` -- 0xFF 0x70 0x10 for
         "push qword [rax+0x10]", no 48 prefix). opSize=0 is an inert
         sentinel here: not 2 (no $66) and not 8 (no REX.W). }
-      AsmPrefixAndREX(0, 6, 0, 0);
+      { pushw m16: 66 FF /6 (Linux's relocate_kernel_64.S builds a
+        descriptor-table pointer so); it was the 64-bit push, silently.
+        feature-nodisx-linux-recipe }
+      if AsmOpSize[0] = 2 then AsmPrefixAndREX(2, 6, 0, 0)
+      else AsmPrefixAndREX(0, 6, 0, 0);
       AsmB($FF);
       AsmModRM(6, 0);
       Exit;
@@ -2517,7 +2590,8 @@ begin
     if AsmOpKind[0] = AOP_MEMR then
     begin
       { pop r/m64 = 8F /0. Same no-REX.W note as push above. }
-      AsmPrefixAndREX(0, 0, 0, 0);
+      if AsmOpSize[0] = 2 then AsmPrefixAndREX(2, 0, 0, 0)   { popw m16 }
+      else AsmPrefixAndREX(0, 0, 0, 0);
       AsmB($8F);
       AsmModRM(0, 0);
       Exit;

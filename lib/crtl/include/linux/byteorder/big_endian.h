@@ -1,0 +1,81 @@
+/* SPDX-License-Identifier: Zlib */
+/*
+ * C runtime: <linux/byteorder/big_endian.h> -- the byte order conversions on a
+ * big-endian target: __cpu_to_be32 and the rest, __BIG_ENDIAN_BITFIELD.
+ *
+ * Found building Linux's host tools on site with the ladder's gcc, whose
+ * only system headers are crtl's. feature-nodisx-linux-recipe
+ */
+#ifndef _CRTL_LINUX_BYTEORDER_BIG_ENDIAN_H
+#define _CRTL_LINUX_BYTEORDER_BIG_ENDIAN_H
+
+#ifndef __force
+#define __force
+#endif
+#ifndef __BIG_ENDIAN
+#define __BIG_ENDIAN 4321
+#endif
+#ifndef __BIG_ENDIAN_BITFIELD
+#define __BIG_ENDIAN_BITFIELD
+#endif
+
+#include <linux/types.h>
+#include <linux/swab.h>
+
+#define __constant_cpu_to_be16(x) ((__force __be16)(__u16)(x))
+#define __constant_be16_to_cpu(x) ((__force __u16)(__be16)(x))
+#define __constant_cpu_to_le16(x) ((__force __le16)__constant_swab16((x)))
+#define __constant_le16_to_cpu(x) __constant_swab16((__force __u16)(__le16)(x))
+#define __cpu_to_be16(x) ((__force __be16)(__u16)(x))
+#define __be16_to_cpu(x) ((__force __u16)(__be16)(x))
+#define __cpu_to_le16(x) ((__force __le16)__swab16((x)))
+#define __le16_to_cpu(x) __swab16((__force __u16)(__le16)(x))
+static __inline__ __be16 __cpu_to_be16p(const __u16 *p) { return (__force __be16)*p; }
+static __inline__ __u16 __be16_to_cpup(const __be16 *p) { return (__force __u16)*p; }
+static __inline__ __le16 __cpu_to_le16p(const __u16 *p) { return (__force __le16)__swab16p(p); }
+static __inline__ __u16 __le16_to_cpup(const __le16 *p) { return __swab16p((__u16 *)p); }
+#define __cpu_to_be16s(x) do { (void)(x); } while (0)
+#define __be16_to_cpus(x) do { (void)(x); } while (0)
+#define __cpu_to_le16s(x) __swab16s((x))
+#define __le16_to_cpus(x) __swab16s((x))
+
+#define __constant_cpu_to_be32(x) ((__force __be32)(__u32)(x))
+#define __constant_be32_to_cpu(x) ((__force __u32)(__be32)(x))
+#define __constant_cpu_to_le32(x) ((__force __le32)__constant_swab32((x)))
+#define __constant_le32_to_cpu(x) __constant_swab32((__force __u32)(__le32)(x))
+#define __cpu_to_be32(x) ((__force __be32)(__u32)(x))
+#define __be32_to_cpu(x) ((__force __u32)(__be32)(x))
+#define __cpu_to_le32(x) ((__force __le32)__swab32((x)))
+#define __le32_to_cpu(x) __swab32((__force __u32)(__le32)(x))
+static __inline__ __be32 __cpu_to_be32p(const __u32 *p) { return (__force __be32)*p; }
+static __inline__ __u32 __be32_to_cpup(const __be32 *p) { return (__force __u32)*p; }
+static __inline__ __le32 __cpu_to_le32p(const __u32 *p) { return (__force __le32)__swab32p(p); }
+static __inline__ __u32 __le32_to_cpup(const __le32 *p) { return __swab32p((__u32 *)p); }
+#define __cpu_to_be32s(x) do { (void)(x); } while (0)
+#define __be32_to_cpus(x) do { (void)(x); } while (0)
+#define __cpu_to_le32s(x) __swab32s((x))
+#define __le32_to_cpus(x) __swab32s((x))
+
+#define __constant_cpu_to_be64(x) ((__force __be64)(__u64)(x))
+#define __constant_be64_to_cpu(x) ((__force __u64)(__be64)(x))
+#define __constant_cpu_to_le64(x) ((__force __le64)__constant_swab64((x)))
+#define __constant_le64_to_cpu(x) __constant_swab64((__force __u64)(__le64)(x))
+#define __cpu_to_be64(x) ((__force __be64)(__u64)(x))
+#define __be64_to_cpu(x) ((__force __u64)(__be64)(x))
+#define __cpu_to_le64(x) ((__force __le64)__swab64((x)))
+#define __le64_to_cpu(x) __swab64((__force __u64)(__le64)(x))
+static __inline__ __be64 __cpu_to_be64p(const __u64 *p) { return (__force __be64)*p; }
+static __inline__ __u64 __be64_to_cpup(const __be64 *p) { return (__force __u64)*p; }
+static __inline__ __le64 __cpu_to_le64p(const __u64 *p) { return (__force __le64)__swab64p(p); }
+static __inline__ __u64 __le64_to_cpup(const __le64 *p) { return __swab64p((__u64 *)p); }
+#define __cpu_to_be64s(x) do { (void)(x); } while (0)
+#define __be64_to_cpus(x) do { (void)(x); } while (0)
+#define __cpu_to_le64s(x) __swab64s((x))
+#define __le64_to_cpus(x) __swab64s((x))
+
+#define __constant_htonl(x) __constant_cpu_to_be32(x)
+#define __constant_ntohl(x) __constant_be32_to_cpu(x)
+#define __constant_htons(x) __constant_cpu_to_be16(x)
+#define __constant_ntohs(x) __constant_be16_to_cpu(x)
+
+#endif

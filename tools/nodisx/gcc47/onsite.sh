@@ -73,6 +73,7 @@ mkdir -p "$B"
 ln -sf ar "$B/ranlib"
 cp "$R/as.sh" "$B/as" && cp "$R/ld.sh" "$B/ld" && chmod +x "$B/as" "$B/ld"
 "$PXX" --emit-obj --shared-runtime "$R/pxxrt-anchor.c" "$B/pxxrt-anchor.o" > "$B/anchor.log" 2>&1 || { cat "$B/anchor.log"; exit 1; }
+"$PXX" --emit-obj --shared-runtime --threadsafe "$R/pxxrt-anchor.c" "$B/pxxrt-anchor-ts.o" > "$B/anchor.log" 2>&1 || { cat "$B/anchor.log"; exit 1; }
 rm -rf "$W/crtl-include" && cp -r "$PXX_HOME/lib/crtl/include" "$W/crtl-include"
 sh "$R/crtl-cxx-fix.sh" "$W/crtl-include"
 PATH=$B:$PATH

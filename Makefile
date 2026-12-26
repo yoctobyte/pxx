@@ -23227,6 +23227,40 @@ test-core: $(COMPILER)
 	./$(COMPILER) --emit-obj test/gas_global_absolute_equates.s $(TESTTMP)/gas_abseq_p.o > /dev/null
 	as test/gas_global_absolute_equates.s -o $(TESTTMP)/gas_abseq_g.o
 	tools/expect_same.sh gas_global_absolute_equates "$$(nm $(TESTTMP)/gas_abseq_p.o)" "$$(nm $(TESTTMP)/gas_abseq_g.o)"
+	# sym@GOTOFF(%ebx) in an i386 object (Linux's 32-bit vDSO): R_386_GOTOFF, as as --32 writes it
+	./$(COMPILER) --target=i386 --emit-obj test/gas_gotoff_i386.s $(TESTTMP)/gas_gotoff_p.o > /dev/null
+	as --32 test/gas_gotoff_i386.s -o $(TESTTMP)/gas_gotoff_g.o
+	tools/expect_same.sh gas_gotoff_i386 "$$(objdump -dr $(TESTTMP)/gas_gotoff_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_gotoff_g.o | sed 1,3d)"
+	# macro arguments that are registers, separated by blanks: as's bytes
+	./$(COMPILER) --emit-obj test/gas_macro_register_args_by_blanks.s $(TESTTMP)/gas_mrab_p.o > /dev/null
+	as test/gas_macro_register_args_by_blanks.s -o $(TESTTMP)/gas_mrab_g.o
+	tools/expect_same.sh gas_macro_register_args_by_blanks "$$(objdump -d $(TESTTMP)/gas_mrab_p.o | sed 1,3d)" "$$(objdump -d $(TESTTMP)/gas_mrab_g.o | sed 1,3d)"
+	# in/out with the port register in parentheses: as's bytes
+	./$(COMPILER) --emit-obj test/gas_in_out_dx_in_parentheses.s $(TESTTMP)/gas_iodx_p.o > /dev/null
+	as test/gas_in_out_dx_in_parentheses.s -o $(TESTTMP)/gas_iodx_g.o
+	tools/expect_same.sh gas_in_out_dx_in_parentheses "$$(objdump -d $(TESTTMP)/gas_iodx_p.o | sed 1,3d)" "$$(objdump -d $(TESTTMP)/gas_iodx_g.o | sed 1,3d)"
+	# SSE4.1 pinsr/pextr b/d/q and BMI1 andn: as's bytes
+	./$(COMPILER) --emit-obj test/gas_sse41_insert_extract_and_andn.s $(TESTTMP)/gas_s41_p.o > /dev/null
+	as test/gas_sse41_insert_extract_and_andn.s -o $(TESTTMP)/gas_s41_g.o
+	tools/expect_same.sh gas_sse41_insert_extract_and_andn "$$(objdump -d $(TESTTMP)/gas_s41_p.o | sed 1,3d)" "$$(objdump -d $(TESTTMP)/gas_s41_g.o | sed 1,3d)"
+	# 32-bit addressing in 64-bit code, character constants as macro arguments: as's bytes
+	./$(COMPILER) --emit-obj test/gas_addr32_in_64bit_and_char_macro_args.s $(TESTTMP)/gas_a32_p.o > /dev/null
+	as test/gas_addr32_in_64bit_and_char_macro_args.s -o $(TESTTMP)/gas_a32_g.o
+	tools/expect_same.sh gas_addr32_in_64bit_and_char_macro_args "$$(objdump -d $(TESTTMP)/gas_a32_p.o | sed 1,3d)" "$$(objdump -d $(TESTTMP)/gas_a32_g.o | sed 1,3d)"
+	# `. = label + N`, pushw/popw of memory, a special section's attributes: as's bytes, symbols and flags
+	./$(COMPILER) --emit-obj test/gas_dot_assign_and_pushw_mem.s $(TESTTMP)/gas_dota_p.o > /dev/null
+	as test/gas_dot_assign_and_pushw_mem.s -o $(TESTTMP)/gas_dota_g.o
+	tools/expect_same.sh gas_dot_assign_and_pushw_mem "$$(objdump -dr $(TESTTMP)/gas_dota_p.o | sed 1,3d; nm $(TESTTMP)/gas_dota_p.o)" "$$(objdump -dr $(TESTTMP)/gas_dota_g.o | sed 1,3d; nm $(TESTTMP)/gas_dota_g.o)"
+	tools/expect_same.sh gas_dot_assign_shift_data "$$(objdump -s -j .data $(TESTTMP)/gas_dota_p.o | tail -n +4)" "$$(objdump -s -j .data $(TESTTMP)/gas_dota_g.o | tail -n +4)"
+	tools/expect_same.sh gas_dot_assign_section_flags "$$(readelf -SW $(TESTTMP)/gas_dota_p.o | sed 's/\[ */[/' | awk '/\.data\.\.|\.text\.extra/ {print $$2,$$8}')" "$$(readelf -SW $(TESTTMP)/gas_dota_g.o | sed 's/\[ */[/' | awk '/\.data\.\.|\.text\.extra/ {print $$2,$$8}')"
+	# crc32 without a suffix, SHA-1's SHA-NI: as's bytes
+	./$(COMPILER) --emit-obj test/gas_crc32_bare_and_sha1_ni.s $(TESTTMP)/gas_crcsha_p.o > /dev/null
+	as test/gas_crc32_bare_and_sha1_ni.s -o $(TESTTMP)/gas_crcsha_g.o
+	tools/expect_same.sh gas_crc32_bare_and_sha1_ni "$$(objdump -d $(TESTTMP)/gas_crcsha_p.o | sed 1,3d)" "$$(objdump -d $(TESTTMP)/gas_crcsha_g.o | sed 1,3d)"
+	# cmpxchg8b/cmpxchg16b (Linux's this_cpu_cmpxchg128): as's bytes and relocations
+	./$(COMPILER) --emit-obj test/gas_cmpxchg8b_16b.s $(TESTTMP)/gas_cx16_p.o > /dev/null
+	as test/gas_cmpxchg8b_16b.s -o $(TESTTMP)/gas_cx16_g.o
+	tools/expect_same.sh gas_cmpxchg8b_16b "$$(objdump -dr $(TESTTMP)/gas_cx16_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/gas_cx16_g.o | sed 1,3d)"
 	# .code16gcc, gcc -m16's output (Linux's arch/x86/boot): as --32's bytes and relocations
 	./$(COMPILER) --target=i386 --emit-obj test/gas_code16gcc.s $(TESTTMP)/gas_c16gcc_p.o > /dev/null
 	as --32 test/gas_code16gcc.s -o $(TESTTMP)/gas_c16gcc_g.o
@@ -26490,6 +26524,36 @@ test-core: $(COMPILER)
 	  done; \
 	  tools/expect_same.sh pxx_ld_T_syms "$$(nm $(TESTTMP)/nld/sp | sort -k3)" "$$(nm $(TESTTMP)/nld/sg | sort -k3)"; \
 	fi
+	# ... and i386 PIC: R_386_GOTPC and GOTOFF against a .got.plt the linker makes for _GLOBAL_OFFSET_TABLE_ (Linux's 32-bit vDSO)
+	$(COMPILER) --target=i386 --emit-obj test/gas_gotoff_i386.s $(TESTTMP)/nld/got.o > /dev/null
+	$(TESTTMP)/pxxld -m elf_i386 -shared -T test/nodisx_ld/got.lds -o $(TESTTMP)/nld/got.so $(TESTTMP)/nld/got.o
+	tools/expect_same.sh pxx_ld_got386 "$$(python3 test/nodisx_ld/got_check.py $(TESTTMP)/nld/got.so)" "ok"
+	# tools/nodisx/nm and objcopy (strip, objdump -r), built by pxx, against binutils on the same files
+	$(COMPILER) tools/nodisx/nm/nm.c $(TESTTMP)/nld/nm > /dev/null
+	$(COMPILER) tools/nodisx/objcopy/objcopy.c $(TESTTMP)/nld/objcopy > /dev/null
+	ln -sf objcopy $(TESTTMP)/nld/strip; ln -sf objcopy $(TESTTMP)/nld/objdump
+	@if command -v nm > /dev/null && command -v objcopy > /dev/null; then \
+	  for f in $(TESTTMP)/nld/vml.o $(TESTTMP)/nld/sp $(TESTTMP)/nld/vml; do for o in "" -n -S -g -u; do \
+	    LC_ALL=C $(TESTTMP)/nld/nm $$o $$f > $(TESTTMP)/nld/nm_p.txt 2>&1; LC_ALL=C nm $$o $$f > $(TESTTMP)/nld/nm_g.txt 2>&1; \
+	    cmp -s $(TESTTMP)/nld/nm_p.txt $(TESTTMP)/nld/nm_g.txt || { echo "pxx_nm: nm $$o $$f differs from GNU nm"; exit 1; }; \
+	  done; done; \
+	  $(TESTTMP)/nld/objcopy -O binary $(TESTTMP)/nld/sp $(TESTTMP)/nld/oc_p.bin; objcopy -O binary $(TESTTMP)/nld/sp $(TESTTMP)/nld/oc_g.bin; \
+	  cmp $(TESTTMP)/nld/oc_p.bin $(TESTTMP)/nld/oc_g.bin || { echo "pxx_objcopy: -O binary differs"; exit 1; }; \
+	  cp $(TESTTMP)/nld/sp $(TESTTMP)/nld/oc_p; cp $(TESTTMP)/nld/sp $(TESTTMP)/nld/oc_g; \
+	  $(TESTTMP)/nld/objcopy -R .comment -S $(TESTTMP)/nld/oc_p; objcopy -R .comment -S $(TESTTMP)/nld/oc_g; \
+	  cmp $(TESTTMP)/nld/oc_p $(TESTTMP)/nld/oc_g || { echo "pxx_objcopy: -R .comment -S differs from GNU objcopy"; exit 1; }; \
+	  $(TESTTMP)/nld/objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_p.o; objcopy --prefix-symbols=__pi_ $(TESTTMP)/nld/sm.o $(TESTTMP)/nld/oc_pi_g.o; \
+	  tools/expect_same.sh pxx_objcopy_prefix "$$(nm $(TESTTMP)/nld/oc_pi_p.o)" "$$(nm $(TESTTMP)/nld/oc_pi_g.o)"; \
+	  tools/expect_same.sh pxx_objdump_r "$$($(TESTTMP)/nld/objdump -r $(TESTTMP)/nld/sm.o)" "$$(objdump -r $(TESTTMP)/nld/sm.o)"; \
+	  $(TESTTMP)/nld/strip --strip-debug -o $(TESTTMP)/nld/st_p.o $(TESTTMP)/nld/sm.o; \
+	  tools/expect_same.sh pxx_strip_debug "$$(objdump -dr $(TESTTMP)/nld/st_p.o | sed 1,3d)" "$$(objdump -dr $(TESTTMP)/nld/sm.o | sed 1,3d)"; \
+	fi
+	# tools/nodisx/libelf as objtool uses it: an object rewritten in place with a new section still links and runs
+	gcc -O1 -Itools/nodisx/libelf -o $(TESTTMP)/nld/lrt test/nodisx_ld/libelf_roundtrip.c tools/nodisx/libelf/libelf.c
+	cp $(TESTTMP)/nld/a.o $(TESTTMP)/nld/lrt_a.o
+	tools/expect_same.sh pxx_libelf "$$($(TESTTMP)/nld/lrt $(TESTTMP)/nld/lrt_a.o | tail -1)" "new name: .nodisx"
+	gcc -o $(TESTTMP)/nld/lrt_run $(TESTTMP)/nld/lrt_a.o $(TESTTMP)/nld/sub/b.o $(TESTTMP)/nld/sub/c.o
+	tools/expect_same.sh pxx_libelf_runs "$$($(TESTTMP)/nld/lrt_run)" "hello 22 7 42"
 	$(COMPILER) test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i > /dev/null
 	tools/expect_same.sh c_crtl_sse2_ssse3_intrinsics "$$($(TESTTMP)/c_sse2i)" "$$(cat test/c_crtl_sse2_ssse3_intrinsics.expected)"
 	$(COMPILER) -O2 test/c_crtl_sse2_ssse3_intrinsics.c $(TESTTMP)/c_sse2i2 > /dev/null
