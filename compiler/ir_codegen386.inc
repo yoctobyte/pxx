@@ -6869,6 +6869,8 @@ begin
           EmitMovGlobAcc($A1, BSS_EXC_TOP);                { mov eax, [BSS_EXC_TOP] }
           EmitAsm386([
             'mov [esp], eax',
+            'push eax',              { see the x86-64 arm }
+            'pop eax',
             'mov eax, esp'
           ]);
           EmitMovGlobAcc($A3, BSS_EXC_TOP);                { mov [BSS_EXC_TOP], eax }

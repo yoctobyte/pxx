@@ -4888,6 +4888,24 @@ begin
   end;
 end;
 
+{ A module that casts a memoryview, or takes one of an array: the views of
+  lib/rtl/mimic__pxxview.py }
+procedure PySubViews(lo: Integer);
+var i, at: Integer; view, more: Boolean; b: TPyTokBuf;
+begin
+  view := False;
+  more := False;
+  for i := lo + 1 to TokCount - 2 do
+    if Tokens[i].Kind = tkIdent then
+      if PyNcIs(i, 'memoryview') then view := True
+      else if PyNcIs(i, 'cast') and (Tokens[i - 1].Kind = tkDot) or
+              PyNcIs(i, 'array') and (Tokens[i - 1].Kind in [tkUses, tkComma]) then more := True;
+  if not (view and more) then Exit;
+  at := PySubTopLine(lo);
+  PySubSnippet('import _pxxview' + #10, Tokens[at].Line, b);
+  PySubInsertTop(at, lo, b);
+end;
+
 { Is one of the bases of the class at c an enumeration's? }
 function PySubEnumBase(c, lo, deep: Integer): Boolean;
 var k, z, j: Integer; w: AnsiString;
@@ -13279,6 +13297,7 @@ begin
   PySubBuiltinsMod(lo);
   PySubImportlib(lo);
   PySubArgParens(lo);
+  PySubViews(lo);
   PySubOneLineSuites(lo);
   PySubSliceCalls(lo);
   PySubSliceTargets(lo);

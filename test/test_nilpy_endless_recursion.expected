@@ -1,0 +1,19 @@
+3
+AE
+again 0
+fin
+again 1
+fin
+again 2
+fin
+([], {}, 0, [], ())
+([1, 2], {'z': 3}, 3, [1, 2], (2,))
+maximum recursion depth exceeded
+RE in comp
+RE in repr
+RE in getattr
+RE in eq
+302
+[[...]]
+ValueError
+ok ('maximum recursion depth exceeded',)

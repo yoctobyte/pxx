@@ -7120,6 +7120,7 @@ begin
     bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
   else if nm = 'object' then Result := 16
   else if nm = 'complex' then Result := 17
+  else if nm = 'memoryview' then Result := 18
   else Result := 0;
 end;
 
@@ -7133,6 +7134,7 @@ begin
   pi := FindProc('pybtype');
   if pi < 0 then Error('Nil Python: pylib (pybtype) not loaded');
   litNode := AllocNode(AN_INT_LIT);
+  if (code = 18) and (FindProc('pybtype_memoryview') >= 0) then pi := FindProc('pybtype_memoryview');
   ASTIVal[litNode] := code;
   ASTTk[litNode] := Ord(tyInt64);
   argNode := AllocNode(AN_ARG);

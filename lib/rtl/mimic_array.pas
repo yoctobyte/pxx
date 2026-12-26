@@ -25,8 +25,7 @@ unit mimic_array;
   pointer cast and which pure Python can only do by hand-rolling IEEE-754. A
   `.py` shim would also have needed `struct`, which does not exist here yet.
 
-  Not here: `buffer_info`'s address is the storage's, and an array is no buffer
-  for memoryview.
+  `buffer_info`'s address is the storage's.
 
   ENDIANNESS. The buffer is always the HOST's byte order, exactly as CPython's
   is; `byteswap` reverses each element in place and is the only thing that
@@ -59,6 +58,7 @@ type
     FData: Pointer;
     FIsFloat: Boolean;
     FSigned: Boolean;
+    FShared: Boolean;
 
     { `array("h", b"..")` takes raw bytes, `array("h", [1, 2])` values: which
       it is depends on the value, so one constructor takes any. }
@@ -75,6 +75,9 @@ type
 
     procedure frombytes(b: TPyBytes);
     function tobytes: TPyBytes;
+    { the storage itself, for memoryview (mimic__pxxview). An array that grows
+      after this leaves the old block to the views }
+    function pxx_storage: TPyBytes;
     procedure byteswap;
     procedure append(const v: Variant);
     procedure extend(const v: Variant);
@@ -246,7 +249,8 @@ begin
     if FData <> nil then
     begin
       Move(FData^, nd^, FLen * itemsize);
-      FreeMem(FData);
+      if not FShared then FreeMem(FData);
+      FShared := False;
     end;
     FData := nd;
   end;
@@ -319,6 +323,12 @@ begin
   oldLen := FLen;
   SetCount(oldLen + addN);
   Move(b.FData^, PA_U8(NativeInt(FData) + oldLen * itemsize)^, b.FLen);
+end;
+
+function array_.pxx_storage: TPyBytes;
+begin
+  FShared := True;
+  Result := pymemview_on(Self, FData, FLen * itemsize);
 end;
 
 function array_.tobytes: TPyBytes;

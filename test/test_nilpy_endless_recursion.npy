@@ -1,0 +1,61 @@
+import sys
+from typing import Optional
+class Node:
+    def __init__(self, v: int, next: "Node" = None): self.v = v; self.next = next
+def total(n: Node) -> int:
+    s = 0
+    while n is not None: s += n.v; n = n.next
+    return s
+print(total(Node(1, Node(2))))
+def bad(n: Node): return n.next.next.v
+try: bad(Node(1))
+except AttributeError as e: print("AE")
+for i in range(3):
+    try: bad(Node(i))
+    except AttributeError: print("again", i)
+    finally: print("fin")
+def f(*a, **k): return list(a), dict(k), sum(a), sorted(a), a[1:]
+print(f()); print(f(1, 2, z=3))
+def deep(n):
+    try: return deep(n + 1)
+    finally: n = 0
+try: deep(0)
+except RecursionError as e: print(e)
+d = {"a": []}
+x = d
+while len(repr(x)) < 100: x = {"a": x}
+def rec(o):
+    return {k: rec(o) for k in o}
+try: rec({"a": 1})
+except RecursionError: print("RE in comp")
+class R:
+    def __repr__(self): return repr(self)
+try: repr(R())
+except RecursionError: print("RE in repr")
+class G:
+    def __getattr__(self, n): return getattr(self, n + "x")
+try: G().a
+except RecursionError: print("RE in getattr")
+class E:
+    def __eq__(self, o): return self == o
+try: E() == E()
+except RecursionError: print("RE in eq")
+def gen(n):
+    yield n
+    yield from gen(n + 1)
+a = []
+try:
+    for v in gen(0):
+        a.append(v)
+        if v > 300: break
+    print(len(a))
+except RecursionError: print("RE in gen")
+import json
+l = []
+l.append(l)
+print(repr(l))
+try: json.dumps(l)
+except (ValueError, RecursionError) as e: print(type(e).__name__)
+def dd(n): return "a" * 3 + dd(n + 1)
+try: dd(0)
+except RecursionError as e: print("ok", e.args)

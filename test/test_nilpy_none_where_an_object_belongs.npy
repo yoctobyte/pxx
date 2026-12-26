@@ -1,0 +1,64 @@
+class B:
+    def __init__(self, n: list = None, d: dict = None, t: tuple = None, b: bytes = None): self.n = n; self.d = d; self.t = t; self.b = b
+b = B()
+def ds(): b.d["a"] = 1
+def dl(): del b.d["a"]
+def dit():
+    for k in b.d: pass
+def dg(): return b.d["a"]
+def un():
+    x, y = b.n
+def star(): print(*b.n)
+def f1(): return sum(b.n)
+def f2(): return sorted(b.n)
+def f3(): return ",".join(b.n)
+def f4(): return list(b.n)
+def f5(): return b.n + [1]
+def f6(): return max(b.n)
+def f7(): return list(enumerate(b.n))
+def f8(): return list(zip(b.n, [1]))
+def f9(): return b.n[1:]
+def fa(): return b.b[1:]
+def fb(): return list(reversed(b.n))
+def fc(): return b.n * 2
+def fd(): return tuple(b.n)
+def fe(): return set(b.n)
+def ff(): return dict(b.d)
+def fg(): return any(b.n)
+def fh(): return b.n == [1]
+def fi(): return b.n[::2]
+def fj(): b.n[1:2] = [3]
+def fk(): del b.n[0]
+def fl(): return len(b.d)
+def fm(): return "%s" % b.t
+def fn(): b.n += [1]
+def fo(): return {**b.d}
+def fp(): return [*b.n]
+def fq(): return b.d | {}
+for n, f in [("ds",ds),("dl",dl),("dit",dit),("dg",dg),("sum",f1),("sorted",f2),("join",f3),("list",f4),("add",f5),("enum",f7),("zip",f8),("sl",f9),("slb",fa),("rev",fb),("mul",fc),("tuple",fd),("set",fe),("dict",ff),("any",fg),("eq",fh),("step",fi),("setsl",fj),("deli",fk),("len",fl),("fmt",fm),("dstar",fo),("dor",fq)]:
+    try: print(n, f())
+    except Exception as e: print(n, type(e).__name__, str(e)[:24])
+class C:
+    def __init__(self): self.v = 1
+class B:
+    def __init__(self, n: list = None, c: C = None):
+        self.n = n; self.c = c
+b = B()
+def t(name, f):
+    try: print(name, f())
+    except Exception as e: print(name, type(e).__name__, str(e)[:24])
+def it():
+    for x in b.n: pass
+def sub(): return b.n[0]
+def app(): b.n.append(1)
+def fld(): return b.c.v
+def sto(): b.c.v = 3
+def sl(): return b.n[1:]
+def ln(): return len(b.n)
+def comp(): return [x for x in b.n]
+t("it", it); t("sub", sub); t("app", app); t("sl", sl); t("len", ln); t("comp", comp)
+t("fld", fld)
+t("sto", sto)
+def isin(): return 1 in b.n
+t("in", isin)
+print("end")

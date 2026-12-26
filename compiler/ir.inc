@@ -11514,7 +11514,7 @@ function IRWrapNilChk(ptrVal, astNode: Integer; defaultOn: Boolean): Integer;
   a value the front end already knows is not nil — which is not modelled yet and
   is where the cost goes when it is (the ticket's own "unmeasured" list).
   feature-a-emitted-nil-checks }
-var pi, tmp, chk, znode, isnil, endLbl, seq, tk: Integer;
+var pi, tmp, chk, znode, isnil, endLbl, seq, tk, arg, k: Integer; nm: AnsiString; own: Boolean;
 begin
   Result := ptrVal;
   if not NilChkWanted(astNode, defaultOn) then Exit;
@@ -11555,7 +11555,27 @@ begin
   znode := IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyPointer));
   isnil := IRAppend(IR_BINOP, chk, znode, Ord(tkEq), 0, Ord(tyBoolean));
   IRAppend(IR_JUMP_IF_FALSE, endLbl, isnil, -1, 0, 0);
-  seq := IRAppendCall(pi, -1, -1, Ord(tyUnknown));
+  arg := -1;
+  if NilPyUserCode and (astNode >= 0) and
+     ((ASTKind[astNode] = AN_CALL) or (ASTKind[astNode] = AN_VIRTUAL_CALL)) and
+     (ASTIVal[astNode] >= 0) and (ASTIVal[astNode] < ProcCount) and (FindProc('PyNilMeth') >= 0) then
+  begin
+    { Python names the method; pylib words the exception }
+    pi := FindProc('PyNilMeth');
+    nm := Procs[Integer(ASTIVal[astNode])].Name;
+    k := Length(nm);
+    while (k > 0) and (nm[k] <> '.') do Dec(k);
+    own := Copy(nm, 1, 3) = 'TPy';
+    nm := Copy(nm, k + 1, Length(nm) - k);
+    if own then
+      if (nm = 'at') or (nm = 'fetch') then nm := '[]'
+      else if (nm = 'put') or (nm = 'store') then nm := '[]='
+      else if (nm = 'remove') and (CaseEqual(Copy(Procs[Integer(ASTIVal[astNode])].Name, 1, 8), 'TPyDict.')) then nm := '[]del'
+      else if nm = 'keylist' then nm := 'iter'
+      else if (nm = 'count') and (Procs[Integer(ASTIVal[astNode])].ParamCount = 1) then nm := 'iter';
+    arg := IRAppend(IR_ARG, IRSyntheticConstStr(nm), -1, -1, 0, Ord(tyPointer));
+  end;
+  seq := IRAppendCall(pi, arg, -1, Ord(tyUnknown));
   IRIVal[seq] := 1;   { statement-level: side-effect call, result discarded }
   IRAppend(IR_LABEL, -1, -1, -1, endLbl, 0);
 

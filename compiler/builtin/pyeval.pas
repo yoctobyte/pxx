@@ -9190,6 +9190,8 @@ begin
   { raises AttributeError on a genuine miss -- after the split above, so the
     split list is released on the way out }
   try
+    { a name its table has and no method answers: the value would come back here }
+    PyNoSuchMeth(obj, recv, name);
     cb := pydynattr_get(obj, name);
   except
     if kwNames <> nil then kwNames.Free;
@@ -10062,6 +10064,7 @@ end;
 function sorted(l: TPyList; key: Pointer; reverse: Boolean): TPyList;
 var r, keys: TPyList; i, n: Integer; ev: Variant; idx: Pointer;
 begin
+  if l = nil then PyNilIter('iterable');
   r := TPyList.Create;
   Result := r;
   if l = nil then Exit;

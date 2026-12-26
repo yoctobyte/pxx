@@ -4,7 +4,7 @@ type: bug
 track: N
 blocked-by: []
 prio: 45
-status: backlog
+status: done
 ---
 
 # None in a slot of known class: the wrong exception, or a segfault
@@ -33,3 +33,16 @@ helpers in pylib read the list without looking.
   it can pass a reason to the check.
 - field reads: a check costs a compare per read. Measure it first, or turn
   SIGSEGV at an address below 64 KB into the exception.
+
+## Log
+- 2026-12-26 — resolved; this names the commit that carried the resolve, which is not always the one that carried the change — commit PENDING-COMMIT.
+
+## Done, 2026-12-26 (batch 78)
+
+- `in`, iteration, subscripts, slices, and the builtins that take a list raise
+  CPython's TypeError; a checked call names its method (PyNilMeth).
+- A field read has no check. pylib's SIGSEGV handler (PyFault) turns an access
+  below 64 KB into AttributeError, without the field's name.
+- The same handler turns a full stack into RecursionError. When the heap's code
+  was running it gets 64 KB more and then returns into the raise.
+- Every other bad access still ends the program.

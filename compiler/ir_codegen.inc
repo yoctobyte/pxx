@@ -17160,7 +17160,9 @@ begin
           FloatPoolSave;
           EmitAsmX64(['sub rsp, %', EXC_FRAME_SIZE]);
           EmitStatusSlotX64(0, BSS_EXC_TOP, False);
-          EmitAsmX64(['mov [rsp], rax', 'mov rax, rsp']);
+          { push, pop: touch where the call of setjmp pushes. A stack that is full
+            there faults now, before the unfilled frame is on the chain. }
+          EmitAsmX64(['mov [rsp], rax', 'push rax', 'pop rax', 'mov rax, rsp']);
           EmitStatusSlotX64(0, BSS_EXC_TOP, True);
           EmitAsmX64(['lea rdi, [rsp+%]', EXC_JMP_OFFSET]);
           IREmitCodeCall(ExcSetJmpAddr);
@@ -19665,6 +19667,7 @@ begin
     EmitStatusSlotX64(0, BSS_EXC_TOP, False);
     EmitAsmX64([
       'mov [rsp], rax',
+      'push rax', 'pop rax',         { a full stack faults here: see IR_EXC_ENTER }
       'mov rax, rsp']);
     EmitStatusSlotX64(0, BSS_EXC_TOP, True);
     EmitAsmX64(['lea rdi, [rsp+%]', EXC_JMP_OFFSET]);
@@ -19689,6 +19692,7 @@ begin
     EmitB($83); EmitB($EC); EmitB(EXC_FRAME_SIZE_386);           { sub esp, 32 }
     EmitMovGlobAcc($A1, BSS_EXC_TOP);                        { mov eax, [EXC_TOP] }
     EmitB($89); EmitB($04); EmitB($24);                          { mov [esp], eax }
+    EmitB($50); EmitB($58);                                      { push eax; pop eax }
     EmitB($89); EmitB($E0);                                      { mov eax, esp }
     EmitMovGlobAcc($A3, BSS_EXC_TOP);                        { mov [EXC_TOP], eax }
     EmitB($8D); EmitB($44); EmitB($24); EmitB(EXC_JMP_OFFSET_386);

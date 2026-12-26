@@ -7443,6 +7443,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n77_9 | diff -u test/test_nilpy_conditional_arguments_of_builtins.expected -
 	./$(COMPILER) test/test_nilpy_readline_module.npy $(TESTTMP)/test_nilpy_n77_10
 	$(TESTTMP)/test_nilpy_n77_10 | diff -u test/test_nilpy_readline_module.expected -
+	./$(COMPILER) test/test_nilpy_endless_recursion.npy $(TESTTMP)/test_nilpy_n78_0
+	$(TESTTMP)/test_nilpy_n78_0 | diff -u test/test_nilpy_endless_recursion.expected -
+	./$(COMPILER) test/test_nilpy_memoryview_in_full.npy $(TESTTMP)/test_nilpy_n78_1
+	$(TESTTMP)/test_nilpy_n78_1 | diff -u test/test_nilpy_memoryview_in_full.expected -
+	./$(COMPILER) test/test_nilpy_none_where_an_object_belongs.npy $(TESTTMP)/test_nilpy_n78_2
+	$(TESTTMP)/test_nilpy_n78_2 | diff -u test/test_nilpy_none_where_an_object_belongs.expected -
 	# a 32-bit word is where the two forms of one integer meet
 	./$(COMPILER) --target=i386 test/test_nilpy_integers_between_32_and_64_bits.npy $(TESTTMP)/test_nilpy_n69c_i386
 	tools/run_target.sh i386 $(TESTTMP)/test_nilpy_n69c_i386 | diff -u test/test_nilpy_integers_between_32_and_64_bits.expected -

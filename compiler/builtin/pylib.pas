@@ -39,6 +39,28 @@ interface
   the whole RTL into every .npy). Naming it makes the dependency real. }
 uses builtin, exceptions, pypal, promocore, typinfo;
 
+{$ifdef PXX_HAS_SIGNALS}{$ifndef PXX_OS_WINDOWS}{$ifndef PXX_OS_FREEBSD}{$ifndef PXX_OS_NETBSD}{$ifndef PXX_OS_OPENBSD}{$ifndef PXX_OS_DRAGONFLY}{$ifndef CPU_XTENSA}
+{$define PXX_PY_FAULTS}
+{$endif}{$endif}{$endif}{$endif}{$endif}{$endif}{$endif}
+{$ifdef PXX_PY_FAULTS}
+const PY_NR_prlimit = {$ifdef CPUX86_64}302{$else}{$ifdef CPU_I386}340{$else}{$ifdef CPU_ARM32}369{$else}261{$endif}{$endif}{$endif};
+{ in the ucontext: the saved frame pointer and link register; in a frame: the
+  caller's frame and the return address; and a routine's first push }
+{$ifdef CPUX86_64}
+      PY_BP = 120; PY_PREV = 0; PY_RET = 8; PY_PUSH = $55;
+{$else}{$ifdef CPU_I386}
+      PY_BP = 44; PY_PREV = 0; PY_RET = 4; PY_PUSH = $55;
+{$else}
+{$define PY_LR_AT}
+{$ifdef CPU_ARM32}
+      PY_BP = 76; PY_LR = 88; PY_PREV = 0; PY_RET = 4; PY_PUSH = $E92D4800;
+{$else}{$ifdef CPU_AARCH64}
+      PY_BP = 416; PY_LR = 424; PY_PREV = 0; PY_RET = 8; PY_PUSH = $A9BF7BFD;
+{$else}
+      PY_BP = 192; PY_LR = 164; PY_PREV = 8; PY_RET = 12; PY_PUSH = $00112623;
+{$endif}{$endif}{$endif}{$endif}
+{$endif}
+
 const
   { MIRRORS compiler/defs.inc's VT_OBJ_FIRST / VT_OBJ_LAST — which variant tags
     carry a refcounted object. A builtin unit cannot see defs.inc, so the two
@@ -105,7 +127,8 @@ const
     bug-n-object-is-the-one-builtin-type-name-that-is-not-a-value }
   PYBT_OBJECT    = 16;
   PYBT_COMPLEX   = 17;
-  PYBT_LAST      = 17;
+  PYBT_MEMVIEW   = 18;
+  PYBT_LAST      = 18;
   { not a type: the value NotImplemented }
   PYBT_NOTIMPL   = 99;
   PYBT_ELLIPSIS  = 98;
@@ -885,6 +908,7 @@ type
       is-retained-by-the-caller), so its export never came back and a correct
       program's later resize raised. Add the guard when that leak is fixed. }
     FViewOf: TObject;
+    FReadOnly: Boolean;      { a view of bytes, or toreadonly's }
     { > 0: FData is a FILE MAPPING of this many bytes (mimic_mmap), not a heap
       block, so it goes back through PyBytesUnmapHook instead of FreeMem. }
     FMapLen: Int64;
@@ -1086,6 +1110,14 @@ type
     function isupper: Boolean;
     function islower: Boolean;
     property Items[i: Integer]: Integer read at write put; default;
+    { a memoryview's }
+    function tobytes: TPyBytes;
+    function tolist: TPyList;
+    function toreadonly: TPyBytes;
+    function release: Variant;
+    function cast(const fmt: AnsiString): Variant;
+    function __enter__: TPyBytes;
+    procedure __exit__(const t: Variant; const v: Variant; const tb: Variant);
   end;
 
   { A real OS file (raw x86-64 syscalls, no libc) backing NilPy's open(path,
@@ -1895,8 +1927,13 @@ function bytearray(const v: Variant): TPyBytes; overload;
   feature (bug-nilpy-bytearray-constructor-only-accepts-a-length). }
 function bytearray(b: TPyBytes): TPyBytes; overload;
 { memoryview(b): a view of b's bytes, sharing them -- see TPyBytes.FViewOf. }
-function memoryview(const v: Variant): TPyBytes; overload;
+function memoryview(const v: Variant): Variant; overload;
 function memoryview(b: TPyBytes): TPyBytes; overload;
+{ views of anything but bytes, and in other formats: lib/rtl/mimic__pxxview.py }
+var PyViewMaker: function(const v: Variant; const fmt: AnsiString): Variant = nil;
+function pymemview_on(root: TObject; data: Pointer; n: Integer): TPyBytes;
+{ raises when obj is a builtin container without the method }
+procedure PyNoSuchMeth(obj: Pointer; const recv: Variant; const name: AnsiString);
 { bytearray([1, 2, 3]) — an iterable of ints. An element outside 0..255 raises
   ValueError as CPython does, rather than truncating to a byte: a truncation
   here would be a wrong VALUE in a buffer, which is exactly the failure mode
@@ -3044,6 +3081,9 @@ function pyissubclass_v(const c: Variant; const t: Variant): Boolean;
   name, rides in a tuple or a dict, and reaches isinstance exactly as a user
   class object already does. bug-n-a-type-name-is-not-a-first-class-value }
 function pybtype(code: Int64): Variant;
+{ the name memoryview as a value: only this brings its code in }
+function pybtype_memoryview(code: Int64): Variant;
+var PyViewNew: function(const v: Variant): Variant;
 function pybtype_is(const v: Variant): Boolean;
 function pybtype_code(const v: Variant): Int64;
 { `str`, `int`, ... — the Python spelling, which is both what repr shows and
@@ -3747,6 +3787,12 @@ function pysig_fill_defaults(sig: Pointer; args: TPyList; want: Integer): Boolea
 function pydc_omitted(const v: Variant): Boolean;
 function pysig_default_slot(sig: Pointer; i: Integer): Pointer;
 function pyvar_holds(const v: Variant; k: Int64): Boolean;
+{ `None.name(...)` where the class was known: nm is a literal of the compiler,
+  8 bytes of length and the text }
+procedure PyNilMeth(nm: Pointer);
+procedure PyNilIn;
+procedure PyNilIter(const what: AnsiString);
+procedure PyNilSet(del: Boolean);
 function pycontains(l: TPyList; const v: Variant): Boolean;
 { `x in <bytes>`. Python allows BOTH a bytes subsequence (`b"ell" in b"hello"`)
   and an integer byte value (`104 in b"hello"`). Without this the bytes receiver
@@ -6760,6 +6806,7 @@ function pystr_join(const sep: AnsiString; l: TPyList): AnsiString;
   they lie, not copied out first. }
 var i, n, k, m, totalLen, pos: Integer; p: PPyVarRec; plain: TPyList;
 begin
+  if l = nil then raise TypeError.Create('can only join an iterable');
   n := l.count;
   m := Length(sep);
   totalLen := 0;
@@ -7764,6 +7811,11 @@ const
 
 { Has a value of the builtin class b the name? 1 yes, 0 no, -1 no table. obj
   tells the types that share one class apart. }
+function PyViewAttr(b: TPyBytes; const name: AnsiString; const arg: Variant; var res: Variant): Boolean; forward;
+
+{ @PyViewAttr in a program that makes a memoryview }
+var PyViewAttrs: function(b: TPyBytes; const name: AnsiString; const arg: Variant; var res: Variant): Boolean;
+
 function PySurfaceOf(b, obj: Pointer; const nm: AnsiString): Integer;
 var key: AnsiString; yes: Boolean; dct: TPyDict;
 begin
@@ -9182,6 +9234,7 @@ function pyisinst_named(const v: Variant; const nm: AnsiString): Boolean;
 var o: TObject;
 begin
   Result := pytype_name_v(v) = nm;
+  if nm = 'memoryview' then Result := Result or (pytype_name_v(v) = 'memoryview_');   { mimic__pxxview's }
   if Result or (pyvartag(v) <> 7) or (pyvarobj(v) = nil) then Exit;
   o := TObject(pyvarobj(v));               { a class derived from it }
   if (nm = 'Counter') and (o is TPyDict) then Result := TPyDict(o).FCounterMode
@@ -9776,6 +9829,8 @@ begin
        or (TObject(obj) is TPyBytes) or (TObject(obj) is TPyDeque) or (TObject(obj) is TPyRange))
        and (Copy(name, 1, 2) <> '__') and pyseq_hasattr_v(v, name, False) then
     begin
+      if (TObject(obj) is TPyBytes) and (TPyBytes(obj).FViewOf <> nil) and Assigned(PyViewAttrs) then
+        if PyViewAttrs(TPyBytes(obj), name, pynone, Result) then Exit;
       PyBuiltinMethodNew(v, name, Result);
       Exit;
     end;
@@ -10808,6 +10863,7 @@ begin
       PYBT_FROZENSET: PyDirWords(d, SF_FSET);
       PYBT_TUPLE: PyDirWords(d, SF_TUP);
       PYBT_COMPLEX: PyDirWords(d, SF_CPLX);
+      PYBT_MEMVIEW: PyDirWords(d, SF_MV);
     end
   else PyDirWords(d, '__call__ __name__ __qualname__');
   Result := TPyList.Create;
@@ -11745,7 +11801,7 @@ var
   src, dst: PPyVarRec;
 begin
   Result := pynone;   { Python returns None }
-  if other = nil then Exit;
+  if other = nil then PyNilIter('iterable');
   { snapshot the source length FIRST: xs.extend(xs) must copy the ORIGINAL
     elements and terminate, not chase its own growth }
   n := other.FLen;
@@ -13383,6 +13439,7 @@ var
   q: PPyVarRec;
 begin
   Result := False;
+  if l = nil then PyNilIn;
   q := PPyVarRec(@v);
   if (l.FKind = PYSEQ_SET) or (l.FKind = PYSEQ_FROZENSET) then
   begin
@@ -13401,7 +13458,7 @@ function pybytes_contains(b: TPyBytes; const v: Variant): Boolean;
 var o: TObject; k: Integer; p: PByte; want: Int64;
 begin
   Result := False;
-  if b = nil then Exit;
+  if b = nil then PyNilIn;
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
@@ -13608,6 +13665,7 @@ end;
 
 function pydict_or(a: TPyDict; b: TPyDict): TPyDict;
 begin
+  if a = nil then raise TypeError.Create('unsupported operand type(s) for |: ''NoneType'' and ''dict''');
   if (a <> nil) and (b <> nil) and a.FCounterMode and b.FCounterMode then
   begin
     Result := PyCounterOp(a, b, 0, '|');
@@ -16345,6 +16403,7 @@ end;
 function sum(l: TPyList): Variant;
 var i: Integer; sawFloat: Boolean;
 begin
+  if l = nil then PyNilIter('iterable');
   Result := pyvar_of_int(0);
   if l = nil then Exit;
   if PySumAllFloatish(l, sawFloat) then
@@ -16358,6 +16417,7 @@ end;
 function sum(l: TPyList; const start: Variant): Variant; overload;
 var i, st: Integer; sawFloat: Boolean;
 begin
+  if l = nil then PyNilIter('iterable');
   Result := start;
   if l = nil then Exit;
   { the START joins the float path only when it is itself a plain number —
@@ -16489,6 +16549,7 @@ end;
 function any(l: TPyList): Boolean;
 var i: Integer;
 begin
+  if l = nil then PyNilIter('iterable');
   Result := False;
   if l = nil then Exit;
   for i := 0 to l.count - 1 do
@@ -16498,6 +16559,7 @@ end;
 function all(l: TPyList): Boolean;
 var i: Integer;
 begin
+  if l = nil then PyNilIter('iterable');
   Result := True;
   if l = nil then Exit;
   for i := 0 to l.count - 1 do
@@ -17850,6 +17912,7 @@ end;
 
 function pydictcontains(d: TPyDict; const k: Variant): Boolean;
 begin
+  if d = nil then PyNilIn;
   Result := d.indexof(k) >= 0;
 end;
 
@@ -21372,6 +21435,7 @@ end;
 
 procedure PyBytesIndexError(b: TPyBytes);
 begin
+  if b.FViewOf <> nil then raise IndexError.Create('index out of bounds on dimension 1');
   if b.FIsByteArray then raise IndexError.Create('bytearray index out of range');
   raise IndexError.Create('index out of range');
 end;
@@ -21548,6 +21612,7 @@ procedure TPyBytes.put(i: Integer; v: Integer);
 var p: PByte;
 begin
   i := PyBytesFix(Self, i);
+  if FReadOnly then PyViewWritable(Self);
   p := PByte(NativeInt(FData) + i);
   { Python stores 0..255 and raises outside that; masking would silently
     accept 256 as 0, so it is rejected }
@@ -21556,6 +21621,11 @@ begin
     raise ValueError.Create('byte must be in range(0, 256)');
   end;
   p^ := v;
+end;
+
+procedure PyViewWritable(b: TPyBytes);
+begin
+  if b.FReadOnly then raise TypeError.Create('cannot modify read-only memory');
 end;
 
 procedure PyBytesNoResize(b: TPyBytes);
@@ -21576,23 +21646,46 @@ begin
   PXXObjRetain(Pointer(root));
 end;
 
-function memoryview(const v: Variant): TPyBytes;
-var o: TObject;
+function pymemview_on(root: TObject; data: Pointer; n: Integer): TPyBytes;
+begin
+  PyViewAttrs := @PyViewAttr;
+  Result := PyMemView(TPyBytes(root), data, n);
+end;
+
+function memoryview(const v: Variant): Variant;
+var o: TObject; w: TPyBytes;
 begin
   o := nil;
   if pyvartag(v) = 7 then o := TObject(pyvarobj(v));
   if not (o is TPyBytes) then
+  begin
+    if (o <> nil) and Assigned(PyViewMaker) then
+    begin
+      Result := PyViewMaker(v, '');
+      if pyvartag(Result) <> 0 then Exit;
+    end;
     raise TypeError.Create('memoryview: a bytes-like object is required, not ''' + pytype_name_v(v) + '''');
-  Result := memoryview(TPyBytes(o));
+  end;
+  w := memoryview(TPyBytes(o));
+  o := w;
+  Result := o;
+  PXXObjRelease(Pointer(w));
 end;
 
 function memoryview(b: TPyBytes): TPyBytes;
 begin
+  PyViewAttrs := @PyViewAttr;
   if b = nil then raise TypeError.Create('memoryview: a bytes-like object is required');
   if b.FViewOf <> nil then
-    Result := PyMemView(TPyBytes(b.FViewOf), b.FData, b.FLen)
+  begin
+    Result := PyMemView(TPyBytes(b.FViewOf), b.FData, b.FLen);
+    Result.FReadOnly := b.FReadOnly;
+  end
   else
+  begin
     Result := PyMemView(b, b.FData, b.FLen);
+    Result.FReadOnly := (not b.FIsByteArray) and (b.FMapLen = 0);
+  end;
 end;
 
 procedure PyBytesEnsure(b: TPyBytes; need: Integer);
@@ -22301,8 +22394,9 @@ begin
 end;
 
 function pybytes_slice_step(b: TPyBytes; lo, hi, step: Integer): TPyBytes;
-var i, k, cnt: Integer; src, dst: PByte;
+var i, k, cnt: Integer; src, dst: PByte; all: TPyBytes;
 begin
+  if b = nil then PyNilIter('subscriptable');
   cnt := PySliceBoundsStep(b.FLen, lo, hi, step);
   Result := TPyBytes.Create(cnt);
   if b <> nil then Result.FIsByteArray := b.FIsByteArray;   { see pybytes_slice }
@@ -22313,6 +22407,14 @@ begin
     dst := PByte(NativeInt(Result.FData) + k);
     dst^ := src^;
     i := i + step;
+  end;
+  if b.FViewOf <> nil then
+  begin
+    all := Result;
+    all.FIsByteArray := True;
+    Result := PyMemView(all, all.FData, all.FLen);
+    Result.FReadOnly := b.FReadOnly;
+    PXXObjRelease(Pointer(all));
   end;
 end;
 
@@ -23001,11 +23103,13 @@ end;
 
 function pybytes_slice(b: TPyBytes; lo, hi: Integer): TPyBytes;
 begin
+  if b = nil then PyNilIter('subscriptable');
   PySliceBounds(b.FLen, lo, hi);
   { a slice of a VIEW is a view -- no copy, which is the reason to have one }
   if b.FViewOf <> nil then
   begin
     Result := PyMemView(TPyBytes(b.FViewOf), Pointer(NativeInt(b.FData) + lo), hi - lo);
+    Result.FReadOnly := b.FReadOnly;
     Exit;
   end;
   Result := TPyBytes.Create(hi - lo);
@@ -26886,6 +26990,7 @@ end;
 
 function pyiter_of_list(l: TPyList): TPyIter;
 begin
+  if l = nil then PyNilIter('iterable');
   Result := TPyIter.Create;
   Result.FKind := PYITER_K_LIST;
   Result.FSrc := l;
@@ -34605,6 +34710,7 @@ begin
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
+    if o = nil then PyNilIter('iterable');
     Result := pyseq_of_obj(o);
     if Result <> nil then Exit;
   end;
@@ -34679,6 +34785,7 @@ end;
 function list(l: TPyList): TPyList;
 var r: TPyList;
 begin
+  if l = nil then PyNilIter('iterable');
   r := TPyList.Create;
   if l <> nil then
   begin
@@ -34691,6 +34798,7 @@ end;
 function tuple(l: TPyList): TPyList;
 var r: TPyList;
 begin
+  if l = nil then PyNilIter('iterable');
   r := TPyList.Create;
   r.FKind := PYSEQ_TUPLE;
   if l <> nil then
@@ -34795,6 +34903,7 @@ end;
 function list(b: TPyBytes): TPyList; overload;
 var r: TPyList; i: Integer;
 begin
+  if b = nil then PyNilIter('iterable');
   r := TPyList.Create;
   if b <> nil then
     for i := 0 to b.count - 1 do r.append(b.at(i));
@@ -34980,6 +35089,7 @@ end;
 
 function dict(d: TPyDict): TPyDict; overload;
 begin
+  if d = nil then PyNilIter('iterable');
   Result := TPyDict.Create;
   PyDictAddAll(Result, d);
 end;
@@ -35054,6 +35164,7 @@ end;
 function dict(l: TPyList): TPyDict; overload;
 var r: TPyDict;
 begin
+  if l = nil then PyNilIter('iterable');
   r := TPyDict.Create;
   r.update(l);
   Result := r;
@@ -35061,6 +35172,7 @@ end;
 
 function reversed(l: TPyList): TPyIter;
 begin
+  if l = nil then PyNilIter('reversible');
   Result := pyiter_rev_list(l);
 end;
 
@@ -35148,6 +35260,7 @@ end;
 function pylist_slice(l: TPyList; lo, hi: Integer): TPyList;
 var r: TPyList;
 begin
+  if l = nil then PyNilIter('subscriptable');
   r := TPyList.Create;
   if l <> nil then
   begin
@@ -35167,6 +35280,7 @@ end;
 function pylist_slice_step(l: TPyList; lo, hi, step: Integer): TPyList;
 var r: TPyList; i, k, cnt: Integer;
 begin
+  if l = nil then PyNilIter('subscriptable');
   r := TPyList.Create;
   if l <> nil then
   begin
@@ -35190,6 +35304,7 @@ end;
 function pylist_del_slice(l: TPyList; lo, hi: Integer): TPyList;
 var i, gap: Integer; old: Pointer;
 begin
+  if l = nil then PyNilSet(True);
   if (l <> nil) and (l.FKind <> PYSEQ_LIST) then
     raise TypeError.Create('''' + PySeqKindName(l.FKind) + ''' object does not support item deletion');
   Result := l;
@@ -35280,6 +35395,7 @@ end;
 function pylist_del_at(l: TPyList; i: Integer): TPyList;
 var k: Integer;
 begin
+  if l = nil then PyNilSet(True);
   if (l <> nil) and (l.FKind <> PYSEQ_LIST) then PySeqFixed(l, True);
   Result := l;
   if l = nil then Exit;
@@ -35295,6 +35411,7 @@ end;
 procedure pylist_setslice(l: TPyList; lo, hi: Integer; src: TPyList);
 var keep: TPyList; i: Integer;
 begin
+  if l = nil then PyNilSet(False);
   if l = nil then Exit;
   if l.FKind <> PYSEQ_LIST then PySeqFixed(l, False);
   PySliceBounds(l.count, lo, hi);
@@ -35433,6 +35550,7 @@ end;
 function pylist_repeat(l: TPyList; n: Int64): TPyList;
 var r: TPyList; k: Int64;
 begin
+  if l = nil then raise TypeError.Create('unsupported operand type(s) for *: ''NoneType'' and ''int''');
   if (l <> nil) and (l.FKind > PYSEQ_TUPLE) then PyKindArith(l, nil, 3);
   r := TPyList.Create;
   { `(1, 2) * 2` is a TUPLE. The variant-dispatch repeat path already carried
@@ -35452,6 +35570,7 @@ end;
 function pylist_concat(a, b: TPyList): TPyList;
 var r: TPyList; n: Integer;
 begin
+  if a = nil then raise TypeError.Create('unsupported operand type(s) for +: ''NoneType'' and ''list''');
   if (a <> nil) and (b <> nil) and ((a.FKind <> b.FKind) or (a.FKind > PYSEQ_TUPLE)) then
     PyKindArith(a, b, 1);
   r := TPyList.Create;
@@ -36343,6 +36462,140 @@ begin
   PyBytesOnlyArray(Self, 'clear');
   Result := pynone;
   if FLen > 0 then PyBytesCut(Self, 0, FLen);
+end;
+
+procedure PyViewOnly(b: TPyBytes; const name: AnsiString);
+begin
+  if b.FViewOf = nil then
+    raise AttributeError.Create('''' + PyObjTypeName(b) + ''' object has no attribute ''' + name + '''');
+  if b.FData = nil then raise ValueError.Create('operation forbidden on released memoryview object');
+end;
+
+procedure PyNoSuchMeth(obj: Pointer; const recv: Variant; const name: AnsiString);
+begin
+  if (PyBoxKindWalk(TObject(obj), GetInstanceRTTI(obj)) > 0) and not pydynattr_has(obj, name) then
+    raise AttributeError.Create('''' + pytype_name_v(recv) + ''' object has no attribute ''' + name + '''');
+end;
+
+function PyViewAttr(b: TPyBytes; const name: AnsiString; const arg: Variant; var res: Variant): Boolean;
+var t: TPyList; o: TObject; w: TPyBytes; i: Integer; fmt: AnsiString; me: Variant;
+begin
+  Result := False;
+  if Pos(' ' + name + ' ', ' nbytes itemsize ndim format readonly obj contiguous c_contiguous f_contiguous shape ' +
+                           'strides suboffsets tobytes tolist toreadonly release cast ') = 0 then Exit;
+  if pyvartag(arg) = 0 then       { an attribute read: a method is a value to call }
+    if Pos(' ' + name + ' ', ' tobytes tolist toreadonly release cast ') > 0 then Exit;
+  Result := True;
+  if (name = 'release') and (b.FViewOf <> nil) then
+  begin
+    b.FData := nil;
+    b.FLen := 0;
+    res := pynone;
+    Exit;
+  end;
+  PyViewOnly(b, name);
+  o := nil;
+  if (name = 'shape') or (name = 'strides') or (name = 'suboffsets') or (name = 'tolist') then
+  begin
+    t := TPyList.Create;
+    if name = 'tolist' then
+      for i := 0 to b.FLen - 1 do t.append(PByte(NativeInt(b.FData) + i)^)
+    else
+    begin
+      t.FKind := PYSEQ_TUPLE;
+      if name = 'shape' then t.append(b.FLen)
+      else if name = 'strides' then t.append(1);
+    end;
+    o := t;
+  end
+  else if name = 'tobytes' then
+  begin
+    w := TPyBytes.Create(b.FLen);
+    if b.FLen > 0 then Move(b.FData^, w.FData^, b.FLen);
+    o := w;
+  end
+  else if name = 'toreadonly' then
+  begin
+    w := memoryview(b);
+    w.FReadOnly := True;
+    o := w;
+  end;
+  if o <> nil then
+  begin
+    res := o;
+    PXXObjRelease(Pointer(o));
+    Exit;
+  end;
+  if name = 'nbytes' then res := b.FLen
+  else if (name = 'itemsize') or (name = 'ndim') then res := 1
+  else if name = 'format' then res := 'B'
+  else if name = 'readonly' then res := b.FReadOnly
+  else if name = 'obj' then res := b.FViewOf
+  else if name <> 'cast' then res := True
+  else
+  begin
+    fmt := pystr_of(arg);
+    o := b;
+    me := o;
+    if (fmt = 'B') or (fmt = '@B') then res := memoryview(me)
+    else if Assigned(PyViewMaker) then res := PyViewMaker(me, fmt)
+    else raise ValueError.Create('memoryview: destination format must be a native single character format prefixed with an optional ''@''');
+  end;
+end;
+
+{ A method of a memoryview: PyViewAttr, in a program that makes one }
+function PyViewAsk(b: TPyBytes; const name, arg: AnsiString): Variant;
+var a: Variant;
+begin
+  a := arg;
+  if Assigned(PyViewAttrs) then
+    if PyViewAttrs(b, name, a, Result) then Exit;
+  PyViewOnly(b, name);
+end;
+
+{ ...that answers an object, the caller's }
+function PyViewObj(b: TPyBytes; const name: AnsiString): Pointer;
+var v: Variant;
+begin
+  v := PyViewAsk(b, name, '');
+  Result := pyvarobj(v);
+  PXXObjRetain(Result);
+end;
+
+function TPyBytes.tobytes: TPyBytes;
+begin
+  Result := TPyBytes(PyViewObj(Self, 'tobytes'));
+end;
+
+function TPyBytes.tolist: TPyList;
+begin
+  Result := TPyList(PyViewObj(Self, 'tolist'));
+end;
+
+function TPyBytes.toreadonly: TPyBytes;
+begin
+  Result := TPyBytes(PyViewObj(Self, 'toreadonly'));
+end;
+
+function TPyBytes.release: Variant;
+begin
+  Result := PyViewAsk(Self, 'release', '');
+end;
+
+function TPyBytes.__enter__: TPyBytes;
+begin
+  PyViewOnly(Self, '__enter__');
+  Result := Self;
+end;
+
+procedure TPyBytes.__exit__(const t: Variant; const v: Variant; const tb: Variant);
+begin
+  release;
+end;
+
+function TPyBytes.cast(const fmt: AnsiString): Variant;
+begin
+  Result := PyViewAsk(Self, 'cast', fmt);
 end;
 
 function TPyBytes.copy: TPyBytes;
@@ -38248,6 +38501,17 @@ begin
   Result := pybtype_make(code);
 end;
 
+function PyViewOf(const v: Variant): Variant;
+begin
+  Result := memoryview(v);
+end;
+
+function pybtype_memoryview(code: Int64): Variant;
+begin
+  PyViewNew := @PyViewOf;
+  Result := pybtype(code);
+end;
+
 function pybtype_is(const v: Variant): Boolean;
 begin
   Result := pyvartag(v) = 13;
@@ -38296,6 +38560,7 @@ begin
     PYBT_METHOD:    Result := 'method';
     PYBT_OBJECT:    Result := 'object';
     PYBT_COMPLEX:   Result := 'complex';
+    PYBT_MEMVIEW:   Result := 'memoryview';
   else
     Result := '?';
   end;
@@ -38344,6 +38609,8 @@ begin
     PYBT_INT:       res := pyint_v(a0);
     PYBT_FLOAT:     res := pyfloat_any(a0);   { parses a str too, as float() does }
     PYBT_BOOL:      res := pyvar_of_bool(pyvar_to_bool(a0));
+    PYBT_MEMVIEW:
+      if Assigned(PyViewNew) then begin tmp := PyViewNew(a0); res := tmp; end;
     PYBT_COMPLEX:
       begin
         z := complex(a0);
@@ -39874,6 +40141,8 @@ begin
   end;
   if o is TPyBytes then
   begin
+    if (TPyBytes(o).FViewOf <> nil) and not TPyBytes(o).FReadOnly then
+      raise ValueError.Create('cannot hash writable memoryview object');
     PyUserObjUnhashable := TPyBytes(o).FIsByteArray;
     Exit;
   end;
@@ -40195,6 +40464,7 @@ end;
 function pyprint_star(l: TPyList; leadSep: Boolean): AnsiString;
 var i: Integer;
 begin
+  if l = nil then raise TypeError.Create('print() argument after * must be an iterable, not NoneType');
   Result := '';
   if l = nil then Exit;
   for i := 0 to l.count - 1 do
@@ -40563,7 +40833,8 @@ begin
   o := pyvarobj(v);
   if o = nil then Exit;
   if not (TObject(o) is TPyBytes) then Exit;
-  if TPyBytes(TObject(o)).FIsByteArray then pybytes_kind_v := 1
+  if TPyBytes(TObject(o)).FViewOf <> nil then pybytes_kind_v := 2      { a memoryview is neither }
+  else if TPyBytes(TObject(o)).FIsByteArray then pybytes_kind_v := 1
   else pybytes_kind_v := 0;
 end;
 
@@ -40873,9 +41144,21 @@ begin
 end;
 
 function pybytes_repr(b: TPyBytes): AnsiString;
-var i, c: Integer; q: Char; hasSq, hasDq: Boolean; sb: TPyStrBuf;
+var i, c: Integer; q: Char; hasSq, hasDq: Boolean; sb: TPyStrBuf; a: Int64;
 const HexD: array[0..15] of Char = ('0','1','2','3','4','5','6','7','8','9','a','b','c','d','e','f');
 begin
+  if (b <> nil) and (b.FViewOf <> nil) then
+  begin
+    a := Int64(NativeUInt(Pointer(b)));
+    Result := '>';
+    while a > 0 do
+    begin
+      Result := HexD[a and 15] + Result;
+      a := a shr 4;
+    end;
+    Result := '<memory at 0x' + Result;
+    Exit;
+  end;
   hasSq := False; hasDq := False;
   if b <> nil then
     for i := 0 to b.count - 1 do
@@ -40953,15 +41236,142 @@ begin
   Result := VariantToStr(v);
 end;
 
-{ A method called on None, where the class was known when it was compiled. }
+procedure PyNilIter(const what: AnsiString);
+begin
+  raise TypeError.Create('''NoneType'' object is not ' + what);
+end;
+
+procedure PyNilSet(del: Boolean);
+begin
+  if del then raise TypeError.Create('''NoneType'' object does not support item deletion');
+  raise TypeError.Create('''NoneType'' object does not support item assignment');
+end;
+
+procedure PyNilIn;
+begin
+  raise TypeError.Create('argument of type ''NoneType'' is not a container or iterable');
+end;
+
+{ An attribute of None, where the class was known when it was compiled. }
 procedure PyNilRefRaise;
 begin
   raise AttributeError.Create('''NoneType'' object has no such attribute');
 end;
 
+procedure PyNilMeth(nm: Pointer);
+var s: AnsiString; i, n: Integer;
+begin
+  n := PInt64(nm)^;
+  s := '';
+  for i := 0 to n - 1 do s := s + Chr(PByte(PtrUInt(nm) + 8 + PtrUInt(i))^);
+  if s = 'iter' then PyNilIter('iterable');
+  if s = '[]' then PyNilIter('subscriptable');
+  if s = '[]=' then PyNilSet(False);
+  if s = '[]del' then PyNilSet(True);
+  raise AttributeError.Create('''NoneType'' object has no attribute ''' + s + '''');
+end;
+
+{$ifdef PXX_PY_FAULTS}
+{ A read through None in the program or in this library, and a stack that is
+  full, raise what they raise in CPython: the handler sends the program to one of
+  the two procedures below. Every other bad access ends the program as before,
+  and so does one inside the heap's own code, whose lists may be half changed. }
+var
+  PyFaultStack: array[0..32767] of Byte;
+  PyFaultLim: array[0..1] of Int64;
+  PyFaultMore: Integer;      { how often the stack got more room }
+
+procedure PyDeepRaise;
+begin
+  raise RecursionError.Create('maximum recursion depth exceeded');
+end;
+
+function PyInHeap(pc: PtrUInt): Boolean;
+begin
+  Result := (pc >= PtrUInt(@PXXHdrInit)) and (pc < PtrUInt(@PXXExitProcess));
+end;
+
+function PyHeapReturns(pc, sp: PtrUInt): Boolean;
+{ The heap's code is at work for somebody: have it return to PyDeepRaise. At its
+  first push a routine has no frame yet, and where it returns to is on top of the
+  stack or in the link register. }
+var bp, slot, ctx: PtrUInt; n: Integer;
+begin
+  Result := False;
+  ctx := PtrUInt(__pxxSigContext);
+  bp := PPtrUInt(ctx + PY_BP)^;
+  slot := bp + PY_RET;
+{$ifdef PY_LR_AT}
+  if PLongWord(pc)^ = PY_PUSH then slot := ctx + PY_LR;
+{$else}
+  if PByte(pc)^ = PY_PUSH then slot := sp;
+{$endif}
+  for n := 1 to 64 do
+  begin
+    if not PyInHeap(PPtrUInt(slot)^) then
+    begin
+      PPtrUInt(slot)^ := PtrUInt(@PyDeepRaise);
+      Result := True;
+      Exit;
+    end;
+    if (n > 1) or (slot = bp + PY_RET) then bp := PPtrUInt(bp + PY_PREV)^;
+    if (bp < sp) or (bp > sp + 65536) then Exit;
+    slot := bp + PY_RET;
+  end;
+end;
+
+function PyMoreStack: Boolean;
+begin
+  Result := False;
+  Inc(PyFaultMore);
+  if PyFaultMore >= 1000 then Exit;
+  if __pxxrawsyscall(PY_NR_prlimit, 0, 3, 0, Int64(PtrUInt(@PyFaultLim)), 0, 0) <> 0 then Exit;
+  if (PyFaultLim[0] <= 0) or ((PyFaultLim[1] >= 0) and (PyFaultLim[0] + 65536 > PyFaultLim[1])) then Exit;
+  PyFaultLim[0] := PyFaultLim[0] + 65536;
+  Result := __pxxrawsyscall(PY_NR_prlimit, 0, 3, Int64(PtrUInt(@PyFaultLim)), 0, 0, 0) = 0;
+end;
+
+procedure PyFault;
+var a, pc, sp: PtrUInt; heap: Boolean;
+begin
+  a := PtrUInt(__pxxSigAddr);
+  pc := PPtrUInt(__pxxSigPCPtr)^;
+  sp := PPtrUInt(__pxxSigSPPtr)^;
+  heap := PyInHeap(pc);
+  if (pc >= PtrUInt(@PXXHdrInit)) and (pc < PtrUInt(@PXXHdrInit) + $10000000) then
+    if a < 65536 then
+    begin
+      if not heap then
+      begin
+        PPtrUInt(__pxxSigSPPtr)^ := ((sp - 256) and not PtrUInt(15)) - SizeOf(Pointer);
+        PPtrUInt(__pxxSigPCPtr)^ := PtrUInt(@PyNilRefRaise);
+        Exit;
+      end;
+    end
+    else if (a + 65536 > sp) and (a < sp + 65536) then
+    begin
+      if heap then
+      begin
+        if PyHeapReturns(pc, sp) and PyMoreStack then Exit;
+      end
+      else
+      begin
+        PyMoreStack;      { room for what cleans up on the way out }
+        PPtrUInt(__pxxSigSPPtr)^ := ((PtrUInt(@PyFaultStack) + 32000) and not PtrUInt(15)) - SizeOf(Pointer);
+        PPtrUInt(__pxxSigPCPtr)^ := PtrUInt(@PyDeepRaise);
+        Exit;
+      end;
+    end;
+  SetSignalHandler(11, nil);      { the access is repeated and ends the program }
+end;
+{$endif}
+
 initialization
   PXXNoneArithHook := @PyNoneArith;
   PXXNilRefHook := @PyNilRefRaise;
+{$ifdef PXX_PY_FAULTS}
+  SetSignalHandler(11, @PyFault);
+{$endif}
   { The instance finalizer, published for the WHOLE run rather than only while
     some container happens to have been built. Every other install site is a
     pylib/pyeval CONSTRUCTOR (pylist_new, pydict_new, pybound_new, ...), so a

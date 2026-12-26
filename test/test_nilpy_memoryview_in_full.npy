@@ -1,0 +1,560 @@
+class Img:
+    format = "png"
+    def __init__(self, w, h):
+        self.shape = (w, h); self.obj = "o"; self.readonly = 3
+class T:
+    def cast(self, x): return "cast " + x
+    def release(self): return "rel"
+    def tolist(self): return [1]
+    def tobytes(self): return "tb"
+def f(o): return o.shape, o.obj, o.readonly, o.format
+def g(o): return o.cast("x"), o.release(), o.tolist(), o.tobytes()
+print(f(Img(1, 2)), g(T()))
+def h(m): return m.nbytes, m.format, m.readonly, m.tolist()
+print(h(memoryview(b"ab")))
+with memoryview(bytearray(b"abc")) as m:
+    m[1] = 90
+    print(bytes(m), m.tobytes())
+try: h(b"ab")
+except AttributeError as e: print(e)
+class V:
+    def __init__(self, b): self.mv = memoryview(b); self.b = b
+    def put(self, i, v): self.mv[i] = v
+    def part(self, a, b): return self.mv[a:b]
+v = V(bytearray(8)); v.put(2, 5); v.part(4, 6)[0] = 7
+p = v.part(3, 7); p[1:3] = b"zz"; print(v.b, len(p), p == b"\0zz\0")
+import struct, io
+struct.pack_into("<H", v.mv, 0, 513); print(v.b[:2])
+r = io.BytesIO(b"0123456789"); print(r.readinto(v.mv[:4]), v.b)
+import struct, array
+b = b"hello world"
+ba = bytearray(b"hello world")
+class O: pass
+def t0():
+    try:
+        print('#0', memoryview(b).tobytes())
+    except Exception as ex:
+        print('#0', type(ex).__name__, ex)
+t0()
+def t1():
+    try:
+        m = memoryview(b)
+        print('#1', m.tobytes())
+    except Exception as ex:
+        print('#1', type(ex).__name__, ex)
+t1()
+def t2():
+    try:
+        m = memoryview(b)
+        print('#2', m.tolist())
+    except Exception as ex:
+        print('#2', type(ex).__name__, ex)
+t2()
+def t3():
+    try:
+        m = memoryview(ba)
+        print('#3', m[1:4].tobytes())
+    except Exception as ex:
+        print('#3', type(ex).__name__, ex)
+t3()
+def t4():
+    try:
+        m = memoryview(ba)
+        print('#4', m[::2].tobytes())
+    except Exception as ex:
+        print('#4', type(ex).__name__, ex)
+t4()
+def t5():
+    try:
+        m = memoryview(ba)
+        print('#5', m[::-1].tobytes())
+    except Exception as ex:
+        print('#5', type(ex).__name__, ex)
+t5()
+def t6():
+    try:
+        m = memoryview(ba)
+        print('#6', (m.nbytes, m.itemsize, m.format, m.ndim, m.shape, m.strides, m.readonly, m.contiguous))
+    except Exception as ex:
+        print('#6', type(ex).__name__, ex)
+t6()
+def t7():
+    try:
+        print('#7', memoryview(b).readonly)
+    except Exception as ex:
+        print('#7', type(ex).__name__, ex)
+t7()
+def t8():
+    try:
+        print('#8', memoryview(b).obj is b)
+    except Exception as ex:
+        print('#8', type(ex).__name__, ex)
+t8()
+def t9():
+    try:
+        m = memoryview(b)
+        print('#9', (m[0], m[-1], len(m)))
+    except Exception as ex:
+        print('#9', type(ex).__name__, ex)
+t9()
+def t10():
+    try:
+        m = memoryview(b)
+        print('#10', m[50])
+    except Exception as ex:
+        print('#10', type(ex).__name__, ex)
+t10()
+def t11():
+    try:
+        m = memoryview(b)
+        m[0] = 1
+        print('#11', 0)
+    except Exception as ex:
+        print('#11', type(ex).__name__, ex)
+t11()
+def t12():
+    try:
+        m = memoryview(bytearray(b"abc"))
+        m[0] = 65
+        print('#12', m.obj)
+    except Exception as ex:
+        print('#12', type(ex).__name__, ex)
+t12()
+def t13():
+    try:
+        m = memoryview(bytearray(b"abc"))
+        m[0:2] = b"XY"
+        print('#13', m.obj)
+    except Exception as ex:
+        print('#13', type(ex).__name__, ex)
+t13()
+def t14():
+    try:
+        m = memoryview(bytearray(b"abc"))
+        m[0:2] = b"XYZ"
+        print('#14', m.obj)
+    except Exception as ex:
+        print('#14', type(ex).__name__, ex)
+t14()
+def t15():
+    try:
+        m = memoryview(b)
+        print('#15', m == b)
+    except Exception as ex:
+        print('#15', type(ex).__name__, ex)
+t15()
+def t16():
+    try:
+        print('#16', memoryview(b) == memoryview(ba))
+    except Exception as ex:
+        print('#16', type(ex).__name__, ex)
+t16()
+def t17():
+    try:
+        print('#17', memoryview(b"a") != b"a")
+    except Exception as ex:
+        print('#17', type(ex).__name__, ex)
+t17()
+def t18():
+    try:
+        print('#18', isinstance(memoryview(b), memoryview))
+    except Exception as ex:
+        print('#18', type(ex).__name__, ex)
+t18()
+def t19():
+    try:
+        print('#19', isinstance(b, memoryview))
+    except Exception as ex:
+        print('#19', type(ex).__name__, ex)
+t19()
+def t20():
+    try:
+        print('#20', isinstance(memoryview(b), bytes))
+    except Exception as ex:
+        print('#20', type(ex).__name__, ex)
+t20()
+def t21():
+    try:
+        print('#21', isinstance(memoryview(b), (bytes, bytearray)))
+    except Exception as ex:
+        print('#21', type(ex).__name__, ex)
+t21()
+def t22():
+    try:
+        print('#22', isinstance(memoryview(b), (bytes, memoryview)))
+    except Exception as ex:
+        print('#22', type(ex).__name__, ex)
+t22()
+def t23():
+    try:
+        print('#23', type(memoryview(b)))
+    except Exception as ex:
+        print('#23', type(ex).__name__, ex)
+t23()
+def t24():
+    try:
+        print('#24', type(memoryview(b)) is memoryview)
+    except Exception as ex:
+        print('#24', type(ex).__name__, ex)
+t24()
+def t25():
+    try:
+        print('#25', type(memoryview(b)).__name__)
+    except Exception as ex:
+        print('#25', type(ex).__name__, ex)
+t25()
+def t26():
+    try:
+        print('#26', bytes(memoryview(b)))
+    except Exception as ex:
+        print('#26', type(ex).__name__, ex)
+t26()
+def t27():
+    try:
+        print('#27', bytearray(memoryview(b)))
+    except Exception as ex:
+        print('#27', type(ex).__name__, ex)
+t27()
+def t28():
+    try:
+        print('#28', list(memoryview(b"abc")))
+    except Exception as ex:
+        print('#28', type(ex).__name__, ex)
+t28()
+def t29():
+    try:
+        print('#29', [x for x in memoryview(b"abc")])
+    except Exception as ex:
+        print('#29', type(ex).__name__, ex)
+t29()
+def t30():
+    try:
+        print('#30', 104 in memoryview(b))
+    except Exception as ex:
+        print('#30', type(ex).__name__, ex)
+t30()
+def t31():
+    try:
+        print('#31', memoryview(b).hex())
+    except Exception as ex:
+        print('#31', type(ex).__name__, ex)
+t31()
+def t32():
+    try:
+        print('#32', memoryview(b"abcd").hex(":"))
+    except Exception as ex:
+        print('#32', type(ex).__name__, ex)
+t32()
+def t33():
+    try:
+        m = memoryview(struct.pack("4H", 1, 2, 3, 4)).cast("H")
+        print('#33', (m.tolist(), len(m), m[1], m.itemsize, m.format, m.nbytes))
+    except Exception as ex:
+        print('#33', type(ex).__name__, ex)
+t33()
+def t34():
+    try:
+        m = memoryview(struct.pack("2d", 1.5, 2.5)).cast("d")
+        print('#34', m.tolist())
+    except Exception as ex:
+        print('#34', type(ex).__name__, ex)
+t34()
+def t35():
+    try:
+        m = memoryview(bytearray(8)).cast("I")
+        m[1] = 0x01020304
+        print('#35', m.cast("B").tolist())
+    except Exception as ex:
+        print('#35', type(ex).__name__, ex)
+t35()
+def t36():
+    try:
+        m = memoryview(b"12345678").cast("I")
+        print('#36', m[0:1].tobytes())
+    except Exception as ex:
+        print('#36', type(ex).__name__, ex)
+t36()
+def t37():
+    try:
+        print('#37', memoryview(b"123").cast("H"))
+    except Exception as ex:
+        print('#37', type(ex).__name__, ex)
+t37()
+def t38():
+    try:
+        m = memoryview(b)
+        m.release()
+        print('#38', m.tobytes())
+    except Exception as ex:
+        print('#38', type(ex).__name__, ex)
+t38()
+def t39():
+    try:
+        print('#39', memoryview(b).toreadonly().readonly)
+    except Exception as ex:
+        print('#39', type(ex).__name__, ex)
+t39()
+def t40():
+    try:
+        print('#40', memoryview(ba).toreadonly().readonly)
+    except Exception as ex:
+        print('#40', type(ex).__name__, ex)
+t40()
+def t41():
+    try:
+        print('#41', hash(memoryview(b"abc")) == hash(b"abc"))
+    except Exception as ex:
+        print('#41', type(ex).__name__, ex)
+t41()
+def t42():
+    try:
+        print('#42', hash(memoryview(ba)))
+    except Exception as ex:
+        print('#42', type(ex).__name__, ex)
+t42()
+def t43():
+    try:
+        print('#43', memoryview("abc"))
+    except Exception as ex:
+        print('#43', type(ex).__name__, ex)
+t43()
+def t44():
+    try:
+        print('#44', memoryview(5))
+    except Exception as ex:
+        print('#44', type(ex).__name__, ex)
+t44()
+def t45():
+    try:
+        print('#45', memoryview(array.array("i", [1, 2, 3])).tolist())
+    except Exception as ex:
+        print('#45', type(ex).__name__, ex)
+t45()
+def t46():
+    try:
+        print('#46', memoryview(array.array("i", [1, 2, 3])).format)
+    except Exception as ex:
+        print('#46', type(ex).__name__, ex)
+t46()
+def t47():
+    try:
+        print('#47', memoryview(array.array("h", [1, 2])).tobytes())
+    except Exception as ex:
+        print('#47', type(ex).__name__, ex)
+t47()
+def t48():
+    try:
+        print('#48', struct.unpack_from("2s", memoryview(b), 1))
+    except Exception as ex:
+        print('#48', type(ex).__name__, ex)
+t48()
+def t49():
+    try:
+        print('#49', struct.unpack("5s", memoryview(b)[:5]))
+    except Exception as ex:
+        print('#49', type(ex).__name__, ex)
+t49()
+def t50():
+    try:
+        print('#50', int.from_bytes(memoryview(b"\1\2"), "big"))
+    except Exception as ex:
+        print('#50', type(ex).__name__, ex)
+t50()
+def t51():
+    try:
+        print('#51', b"".join([memoryview(b"a"), b"b"]))
+    except Exception as ex:
+        print('#51', type(ex).__name__, ex)
+t51()
+def t52():
+    try:
+        print('#52', b"x" + memoryview(b"y"))
+    except Exception as ex:
+        print('#52', type(ex).__name__, ex)
+t52()
+def t53():
+    try:
+        print('#53', bytearray(b"x") + memoryview(b"y"))
+    except Exception as ex:
+        print('#53', type(ex).__name__, ex)
+t53()
+def t54():
+    try:
+        print('#54', str(memoryview(b"abc"), "ascii"))
+    except Exception as ex:
+        print('#54', type(ex).__name__, ex)
+t54()
+def t55():
+    try:
+        print('#55', memoryview(b"a,b").tobytes().split(b","))
+    except Exception as ex:
+        print('#55', type(ex).__name__, ex)
+t55()
+def t56():
+    try:
+        print('#56', memoryview(b"abc").count(97))
+    except Exception as ex:
+        print('#56', type(ex).__name__, ex)
+t56()
+def t57():
+    try:
+        print('#57', memoryview(b"abc").index(98))
+    except Exception as ex:
+        print('#57', type(ex).__name__, ex)
+t57()
+def t58():
+    try:
+        print('#58', str(memoryview(b))[:11])
+    except Exception as ex:
+        print('#58', type(ex).__name__, ex)
+t58()
+def t59():
+    try:
+        print('#59', bool(memoryview(b"")))
+    except Exception as ex:
+        print('#59', type(ex).__name__, ex)
+t59()
+def t60():
+    try:
+        print('#60', hasattr(memoryview(b), "tobytes"))
+    except Exception as ex:
+        print('#60', type(ex).__name__, ex)
+t60()
+def t61():
+    try:
+        print('#61', hasattr(b, "tobytes"))
+    except Exception as ex:
+        print('#61', type(ex).__name__, ex)
+t61()
+def t62():
+    try:
+        print('#62', memoryview(memoryview(b)[2:5]).tobytes())
+    except Exception as ex:
+        print('#62', type(ex).__name__, ex)
+t62()
+def t63():
+    try:
+        print('#63', memoryview(b)[2:][1:].tobytes())
+    except Exception as ex:
+        print('#63', type(ex).__name__, ex)
+t63()
+def t64():
+    try:
+        print('#64', memoryview(ba)[1:3].obj is ba)
+    except Exception as ex:
+        print('#64', type(ex).__name__, ex)
+t64()
+def t65():
+    try:
+        print('#65', memoryview(b).c_contiguous)
+    except Exception as ex:
+        print('#65', type(ex).__name__, ex)
+t65()
+def t66():
+    try:
+        print('#66', memoryview(b).suboffsets)
+    except Exception as ex:
+        print('#66', type(ex).__name__, ex)
+t66()
+def t67():
+    try:
+        m = memoryview(bytearray(b"abcdef"))
+        m[::2] = b"XYZ"
+        print('#67', m.obj)
+    except Exception as ex:
+        print('#67', type(ex).__name__, ex)
+t67()
+def t68():
+    try:
+        print('#68', max(memoryview(b)))
+    except Exception as ex:
+        print('#68', type(ex).__name__, ex)
+t68()
+def t69():
+    try:
+        print('#69', sorted(memoryview(b"cab")))
+    except Exception as ex:
+        print('#69', type(ex).__name__, ex)
+t69()
+def t70():
+    try:
+        print('#70', memoryview(b).nonsense)
+    except Exception as ex:
+        print('#70', type(ex).__name__, ex)
+t70()
+def t71():
+    try:
+        f = memoryview
+        print('#71', f(b"ab").tolist())
+    except Exception as ex:
+        print('#71', type(ex).__name__, ex)
+t71()
+def t72():
+    try:
+        print('#72', isinstance(memoryview(array.array("i", [1])), memoryview))
+    except Exception as ex:
+        print('#72', type(ex).__name__, ex)
+t72()
+def t73():
+    try:
+        print('#73', isinstance(bytearray(b"a"), (memoryview, bytearray)))
+    except Exception as ex:
+        print('#73', type(ex).__name__, ex)
+t73()
+def t74():
+    try:
+        print('#74', callable(memoryview))
+    except Exception as ex:
+        print('#74', type(ex).__name__, ex)
+t74()
+def t75():
+    try:
+        print('#75', memoryview)
+    except Exception as ex:
+        print('#75', type(ex).__name__, ex)
+t75()
+def t76():
+    try:
+        print('#76', {memoryview: 1}[type(memoryview(b))])
+    except Exception as ex:
+        print('#76', type(ex).__name__, ex)
+t76()
+def t77():
+    try:
+        print('#77', [type(x) is memoryview for x in (b, ba, memoryview(b))])
+    except Exception as ex:
+        print('#77', type(ex).__name__, ex)
+t77()
+def t78():
+    try:
+        a = array.array("h", [1, 2, 3])
+        m = memoryview(a)
+        m[1] = 9
+        print('#78', a)
+    except Exception as ex:
+        print('#78', type(ex).__name__, ex)
+t78()
+def t79():
+    try:
+        a = array.array("h", [1, 2, 3])
+        m = memoryview(a)
+        m[0:2] = array.array("h", [7, 8])
+        print('#79', (a, m[-1], m[::2].tolist(), m == a))
+    except Exception as ex:
+        print('#79', type(ex).__name__, ex)
+t79()
+def t80():
+    try:
+        m = memoryview(bytearray(4)).cast("H")
+        m[0] = 70000
+        print('#80', 0)
+    except Exception as ex:
+        print('#80', type(ex).__name__, ex)
+t80()
+def t81():
+    try:
+        m = memoryview(bytearray(4)).cast("H")
+        print('#81', m[5])
+    except Exception as ex:
+        print('#81', type(ex).__name__, ex)
+t81()
