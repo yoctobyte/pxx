@@ -1,0 +1,38 @@
+# private methods, properties, nested classes, a dataclass and an enum
+import dataclasses, enum
+class C:
+    __slots__ = ("__x", "y", "__cb")
+    __n = 0
+    def __init__(self): self.__x = [1]; C.__n += 1; self.__cb = lambda v: v + self.__x[0]
+    def s(self): return f"{self.__x} {self.__n!r:>3} {self.__cb(2)}"
+    @staticmethod
+    def __help(a): return a * 2
+    @classmethod
+    def make(cls): o = cls(); o.__x.append(cls.__help(4)); return o
+    @property
+    def __p(self): return len(self.__x)
+    def p(self): return self.__p, [self.__p for _ in range(2)]
+    class In:
+        __z = 1
+        def f(self): return self.__z, self._In__z
+    def loc(self, __a, *, __k=2):
+        __v = __a + __k; return __v
+c = C.make(); print(c.s(), c.p(), C.In().f(), c.loc(1), C._C__n, C._C__help(3))
+class D(C):
+    def __help(self): return "mine"
+    def t(self): return self.__help(), self._C__help(1), self._C__x
+print(D().t())
+class One: __q = 5; r = __q + 1
+print(One.r, One._One__q)
+@dataclasses.dataclass
+class Dc:
+    a: int
+    __b: int = 4
+    def tot(self): return self.a + self.__b
+print(Dc(1), Dc(1).tot(), [f.name for f in dataclasses.fields(Dc)])
+class E(enum.Enum):
+    A = 1
+    __hid = 9
+    def h(self): return self.__hid
+print(list(E))
+

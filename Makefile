@@ -6370,6 +6370,12 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_private_names_of_methods_and_nested_classes.npy $(TESTTMP)/test_nilpy_b84_55_1_26
+	$(TESTTMP)/test_nilpy_b84_55_1_26 | diff -u test/test_nilpy_private_names_of_methods_and_nested_classes.expected -
+	./$(COMPILER) test/test_nilpy_private_names_in_dict_and_copies.npy $(TESTTMP)/test_nilpy_b84_54_1_26
+	$(TESTTMP)/test_nilpy_b84_54_1_26 | diff -u test/test_nilpy_private_names_in_dict_and_copies.expected -
+	./$(COMPILER) test/test_nilpy_private_names_carry_their_class.npy $(TESTTMP)/test_nilpy_b84_53_1_26
+	$(TESTTMP)/test_nilpy_b84_53_1_26 | diff -u test/test_nilpy_private_names_carry_their_class.expected -
 	./$(COMPILER) test/test_nilpy_comparison_that_returns_a_lambda.npy $(TESTTMP)/test_nilpy_b84_52_1_26
 	$(TESTTMP)/test_nilpy_b84_52_1_26 | diff -u test/test_nilpy_comparison_that_returns_a_lambda.expected -
 	./$(COMPILER) test/test_nilpy_search_with_an_eq_that_answers_a_list.npy $(TESTTMP)/test_nilpy_b84_51_1_26

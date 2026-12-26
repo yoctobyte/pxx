@@ -229,7 +229,7 @@ _none_
 | task-a-add-fu-to-the-compiler-usage-line | A | 40 | task | One line: `-FuDIR` is missing from the compiler's own `usage:` output, so the flag that makes a third-party Python package resolvable is undiscoverable from the compiler itself. The docs half is done (doc-n-fu-is-how-a-python-package-is-found); this is the code half that ticket split off. | — |
 | task-a-devdocs-developer-is-83-unowned-pages-and-73-are-two-months-stale | A | 40 | task | devdocs/developer/ is 83 .md files that CLAUDE.md and devdocs/dev/README.md both fail to name, so no lane owns it. 73 of 83 were last touched on 2026-06-26 by the commit that CREATED the tree, and that same commit broke citations inside it: 35 of 157 distinct cited paths do not resolve, including one that points at docs/historic/ for a file the split moved to devdocs/developer/historic/. Rationale is measured, not assumed: across the whole night's audit, doc accuracy tracked WHO IS ACCOUNTABLE for a page, not how many people read it -- docs/** (owned by D, fewer readers who could check it) was more accurate than devdocs/dev/** (heavily read, unowned). | — |
 
-## backlog-nilpy (34)
+## backlog-nilpy (33)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
@@ -238,7 +238,6 @@ _none_
 | bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test | N | 30 | bug | A variant argument to a typed receiver's overload set picks the CLASS overload by declaration order; ttk Notebook.select(idx) with idx from JSON raises TypeError | — |
 | bug-n-an-argument-object-dies-later-than-in-cpython | N | 25 | bug | f(C()) keeps the C in a hidden temp until its slot is reused or the scope ends; generators alone are released when the statement ends (PyHoldGenValue). | — |
 | bug-n-async-def-and-await-are-not-implemented | N | 60 | bug | `async def` is refused -- `undefined variable (async)`, so the keyword is not in the grammar at all. Python 3.5. Distinct from yield-from in that a correct implementation needs an event loop and not just a parser arm, so the honest first step may be deciding how far to go rather than typing. Found by the same probe suite as the sys.version_info ruling. | — |
-| bug-n-none-in-a-slot-of-known-class-raises-the-wrong-exception-or-segfaults | N | 45 | bug | A field declared `list = None` or a class: iterating, indexing it while None raises AttributeError instead of TypeError; `x in o.f` and `o.c.v` segfault | — |
 | bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver | N | 30 | bug | `pyparser.inc` has ~9 hand-written copies of the property-accessor call decision, and each knows exactly two answers (AN_VIRTUAL_CALL / AN_CALL, Self at argument 0). The choice is three-way: an interface receiver needs AN_INTF_CALL, slot in ASTSOffset, Self from the fat pointer. The Pascal-side twins had the identical defect and were fixed by extracting one MakeAccessorCall (0f0fd6642); pyparser.inc was deliberately NOT touched because it is Track N's file and N is parked. NOT KNOWN TO BE REACHABLE from NilPy today -- this is the sibling half of a fixed double case, filed so it is not rediscovered, not a measured failure. | — |
 | bug-n-the-dunder-subscript-arm-is-duplicated-verbatim-in-two-lvalue-parsers | N | 40 | bug | The ~60-line __getitem__/__setitem__ subscript arm exists TWICE, character for character: compiler/pyparser.inc ~38087 and compiler/pasparser_lval.inc ~1290. Which one a NilPy statement reaches depends on which lvalue parser its statement path entered, so a fix applied to one and not the other silently leaves a shape behind. Both copies had to be edited to close the augmented-subscript ticket. | — |
 | bug-n-two-return-type-inference-passes-answer-different-kinds-for-one-def | N | 35 | bug | > | — |
@@ -344,20 +343,17 @@ _none_
 | task-t-run-c-crtl-wait-on-borg-under-qemu-10-2-1 | T | 40→55 | task | ONE COMMAND ON borg DECIDES A p55 TRACK-A TICKET, AND NO SEAT CAN REACH THE BOX. Run `test/c_crtl_wait.c` for riscv32 on borg under a **qemu-riscv32 10.2.1** invoked from a path (NOT installed system-wide, NOT a package change, NO sudo) and diff against borg's own gcc oracle, then report the verdict on `bug-a-wait4-does-not-write-rusage-on-riscv32`. WHY IT IS WORTH A TICKET RATHER THAN A MESSAGE: that row has only ever failed under qemu 8.2.2, which across the 1,082 of 2,971 tstate reports recording a toolchain is PERFECTLY COLLINEAR with both the host and gcc — every row is `gcc=13.3.0 qemu=8.2.2` (700, borg, RED) or `gcc=15.2.0 qemu=10.2.1` (382, seven, GREEN), no other pair exists. Three variables move together, so the archive has ZERO rows that could separate them and no amount of further sampling will make one. On borg, gcc and the host and the kernel hold still and **qemu moves alone**, which is why this single run breaks a three-way collinearity that 2,971 reports cannot. GREEN indicts the emulator and the A ticket is not a syscall bug; RED leaves gcc and an unnamed host difference standing together and the A ticket keeps its current shape. WHY NOBODY HAS DONE IT: all ten interactive sessions are tmux panes on plexus, which was retired 2026-09-11T20:19:53Z to borg, so there is NO interactive seat on borg — this is a borg-side operation by construction, which is what makes it T's and not A's. Do NOT satisfy this by installing or upgrading a package: that is sudo, therefore the owner's, and it is not what the question needs. frankb-8e already ran the plexus arm (GREEN, qemu 10.2.1, gcc 15.2.0) and it REPLICATES seven's cell rather than adding one, so it does not answer this. | — |
 | task-t-two-standalone-checks-are-written-and-unwired-price-them-together | T | 35 | task | `tools/lowering_passthrough_census.py` (frankA, `c1961bc63`) is written, controlled and deliberately NOT wired into `gate.sh` -- a new fleet-wide gate step is Track T's to price, not a passing agent's to add. It finds AST kinds whose value arm is a pass-through but which have no arm in `IRLowerAddress`, the shape that made `v := Variant(y)` segfault, where a consumer asking for an address silently gets contents. It runs standalone, exits 1, carries two branched-on controls, and wiring it is one line. Its sibling landed (`ef96b48f8`, the HEAD-side lib/rtl sweep) so this is the remaining half. RECOMMENDED SHAPE, and the one `ef96b48f8` used: arm off the MERGE-BASE with origin/master, so committed-but-unpushed counts, and sort failures against the pin rather than keeping an exclusion list. | — |
 
-## backlog-pascal (12)
+## backlog-pascal (9)
 
 | Ticket | Track | Prio | Type | Summary | Blocked-by |
 | --- | --- | --- | --- | --- | --- |
 | bug-p-a-conditional-sizeof-of-a-record-a-used-unit-declares-is-refused | P | 40 | bug | FPC nadd.pas:1352 `{$if sizeof(bestrealrec) = sizeof(bestreal)}` (bestrealrec = TDoubleRec, from cpuinfo/floatrec) dies with `sizeof cannot size this type here: bestrealrec`. The obvious fix, asking the record table from the lexer, is wrong: tried 2026-12-05 and dropped. Needs a design choice. | — |
-| bug-p-a-pointer-element-of-a-dereferenced-array-has-no-implicit-dereference | P | 30 | bug | q^[1].K through a pointer to an array of record pointers needs a caret | — |
-| bug-p-high-of-a-row-of-a-two-dimensional-function-result | P | 25 | bug | High(F[2]) and Length(F[1]), F returning array[1..2, 0..3], crash at run time | — |
 | compat-p-get-pc-addr-is-the-return-address-not-the-pc | P | 20 | compat | pxx's get_pc_addr returns the CURRENT FUNCTION'S return address (the same node as C's __builtin_return_address(0); feature-system-stack-frame-intrinsics). FPC 3.2.2 returns the PC at the call to get_pc_addr, a point inside the current function. In `function Where: Pointer; begin Where := get_pc_addr end;` called twice, FPC gives the same value both times and pxx two different ones. | — |
 | compat-pascal-consider-strict-fpc-free-keeps-the-variable | P | 8 | compat | x.Free nils the variable in pxx; FPC leaves it dangling and has FreeAndNil for that. The owner decided 2026-12-10 to keep pxx's behaviour, and asked for a ticket to CONSIDER whether a strict-FPC mode should cover deviations like this one. Not to build now. Measured: after x.Free with y := x, pxx prints Assigned(x)=FALSE, Assigned(y)=TRUE; FPC 3.2.2 prints TRUE TRUE. | — |
 | compat-pascal-the-strict-fpc-flag-family-is-incomplete | P | 15 | compat | RE-SCOPED 2026-09-05 (frankS) after measuring all three named gaps at e6aea92825d0 -- the umbrella WORKS and two of the three items are gone. --strict-fpc and --strict-visibility both refuse cross-UNIT private access where the default accepts, which is the positive control, and it must be CROSS-UNIT: FPC private is unit-scoped, so a same-file probe is accepted under every flag AND under FPC and cannot discriminate. Abs/Sqr WIDTHS is OUT OF SCOPE, not unimplemented -- SizeOf reporting 8 for a double-width intermediate is the operator working, per the settled rule; drop the item. Pointer difference did NOT reproduce: 16 bytes over four Integers, which is what FPC gives for typed pointers -- whoever wants it must name the spelling that diverges. WHAT IS LEFT is ONE item: TypeInfo name, established here only as non-nil and genuinely unmeasured. --strict-fpc/--strict-visibility were missing from --help and are listed now. | — |
 | feature-p-bitpacked-arrays | P | 25 | feature | bitpacked array[0..15] of Boolean: elements share bytes | — |
 | feature-p-procedural-types-that-are-nested | P | 25 | feature | type TF = function(x: Integer): Integer is nested; | — |
 | feature-p-tcomponent-publishes-name-and-tag | P | 20 | feature | GetPropInfo(TComponent, 'Tag') is nil: Name and Tag are public here, published in fpc | — |
-| feature-p-variant-arrays | P | 30 | feature | VarArrayCreate, VarArrayOf, v[i] on a Variant | — |
 | feature-pascal-corpus-passrc | P | 30 | feature | Pascal corpus: fcl-passrc — ENDGAME. Deep class hierarchy + resolver (60k src, 40k tests) | feature-pascal-corpus-fpcunit, feature-pascal-corpus-fpjson |
 | task-pascal-conformance-long-tail | P | 15 | task | FPC-conformance long tail: RTL gaps, runtime faults, small parser holes | — |
 
@@ -889,9 +885,9 @@ _none_
 | decide-x86-64-baseline-for-arch-level-dispatch | U | 40 | decide | What x86-64 baseline does pxx target? The ticket says outright that the baseline row is the user's call, not an engineering one — and the gate box constrains it hard: plexus is Ivy Bridge (AVX, no FMA) = x86-64-v2, so a v3 baseline would SIGILL on the machine that gates every push. Whoever claims the feature otherwise has to guess something the project cannot un-choose. | — |
 | decide-xml-etree-thin-tree-model-or-a-real-xml-library | U | 62 | decide | The last shim row on the corpus is xml.etree.ElementTree (4 files). MEASURED: html5lib uses it as a TREE MODEL, not as an XML library — 3 factories and 10 element members, no parse, no fromstring, no XPath, and html5lib writes its own tostring. So a ~60-line thin shim would serve every corpus caller. The fork is not effort, it is NAMING: may a module called xml.etree.ElementTree ship without the ability to parse XML? Recommendation: yes, thin, with the parser surface absent and loud. | — |
 
-## done (5978)
+## done (6003)
 
-5978 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
+6003 ticket(s) — full table in [`BOARD-done.md`](./BOARD-done.md), generated alongside this file.
 
 ## rejected (90)
 
@@ -1110,7 +1106,6 @@ _none_
 - [p 45] [A] refactor-a-carve-the-nilpy-arms-out-of-the-shared-pascal-argument-loops (unblocks 1) [parked — re-claim, do not duplicate]
 - [p 45] [A] bug-a-the-compilers-own-source-means-two-different-things-to-fpc-and-to-pxx
 - [p 45] [D] bug-d-claude-md-still-prescribes-a-touch-the-stamp-fix-made-unnecessary
-- [p 45] [N] bug-n-none-in-a-slot-of-known-class-raises-the-wrong-exception-or-segfaults
 - [p 45] [N] bug-n-type-of-a-member-read-on-a-bare-receiver-jumps-through-a-null-pointer-in-the-lekkerzeilen-demo
 - [p 45] [T] bug-t-177-slug-citations-in-compiler-and-lib-comments-resolve-to-no-ticket [!! DO NOT CLAIM — the ticket says so; read it]
 - [p 45] [T] bug-t-25-of-56-make-test-targets-are-reachable-from-no-tier
@@ -1234,7 +1229,6 @@ _none_
 - [p 30] [C] bug-cxx17-llvm-wholeprogramdevirt-compiler-recurses-without-end
 - [p 30] [N] bug-n-a-variant-argument-picks-the-class-overload-without-a-tag-test
 - [p 30] [N] bug-n-pyparser-property-accessor-sites-do-not-know-an-interface-receiver
-- [p 30] [P] bug-p-a-pointer-element-of-a-dereferenced-array-has-no-implicit-dereference
 - [p 30] [P] bug-p-an-enum-or-array-type-cannot-be-named-as-an-operator-operand [parked — re-claim, do not duplicate]
 - [p 30] [P] bug-p-an-operator-enumerator-cannot-be-declared-for-an-array-type [parked — re-claim, do not duplicate]
 - [p 30] [T] bug-t-a-close-publish-dies-when-the-clones-local-branch-lacks-the-stub-being-closed
@@ -1260,7 +1254,6 @@ _none_
 - [p 30] [N] feature-nilpy-cpyext-cycle-collector
 - [p 30] [O] feature-opt-a-non-accumulator-instruction-selector
 - [p 30] [A+O] feature-opt-a-wide-string-literal-should-be-a-static-block-not-a-runtime-transcode
-- [p 30] [P] feature-p-variant-arrays
 - [p 30] [P] feature-pascal-corpus-passrc
 - [p 30] [B] feature-pcl-cross-platform-gui
 - [p 30] [W] feature-web-syndication-feeds
@@ -1283,7 +1276,6 @@ _none_
 - [p 25] [A] bug-a-two-dozen-comments-describe-an-interface-value-as-a-16-byte-fat-pointer-and-it-is-one-pointer
 - [p 25] [N] bug-n-an-argument-object-dies-later-than-in-cpython
 - [p 25] [O] bug-o-uforth-blocktest-runs-slower-under-pxx-than-under-cpython [parked — re-claim, do not duplicate] [!! DO NOT CLAIM — the ticket says so; read it] [umbrella — a GOAL, not a unit of work; take something it blocks]
-- [p 25] [P] bug-p-high-of-a-row-of-a-two-dimensional-function-result
 - [p 25] [T] bug-t-the-c-conformance-corpus-is-absent-from-this-checkout-so-make-test-c-covers-less-than-its-name
 - [p 25] [A] chore-a-decide-whether-widestring-can-come-out-from-behind-pxx-wide-payload
 - [p 25] [A] chore-progress-flag-prose-only-track-decl

@@ -1,0 +1,19 @@
+# __x in class A is _A__x: vars, getattr, a class below
+class _A:
+    __cls = 7
+    def __init__(self): self.__b = 1; self.c = 2; self.__d__ = 3
+    def __priv(self): return self.__b + self.__cls
+    def go(self): return self.__priv()
+    def st(self, v): self.__b = v; return self
+class B(_A):
+    def __init__(self): super().__init__(); self.__b = 10
+    def __priv(self): return "B"
+    def g2(self): return self.__b, self.__priv(), self.go()
+a = _A(); b = B()
+print(a.go(), b.g2(), a._A__b, b._B__b, b._A__b)
+print(vars(a), a.__dict__, sorted(vars(b)), getattr(a, "_A__b"), hasattr(a, "__b"), hasattr(a, "_A__cls"))
+b._A__b = 5; print(b.go(), b._A__priv(), _A._A__cls)
+try: a.__b
+except AttributeError as e: print(e)
+setattr(a, "_A__b", 9); print(a.go(), [n for n in dir(a) if n.startswith("_A")])
+

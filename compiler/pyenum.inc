@@ -693,9 +693,9 @@ begin
     if eq < 0 then begin k := le + 1; Continue; end;
     nm := PyLexTokText(k);
     if (Length(nm) > 2) and (nm[1] = '_') and
-       ((nm[2] = '_') or (nm[Length(nm)] = '_')) then
+       ((nm[2] = '_') or (nm[Length(nm)] = '_') or (Pos('__', nm) > 2)) then
     begin
-      { __slots__, _ignore_, __private: no member }
+      { __slots__, _ignore_, __private (by now _Cls__private): no member }
       if nAttr > High(attr) then SetLength(attr, nAttr * 2 + 8);
       attr[nAttr] := nm;
       Inc(nAttr);

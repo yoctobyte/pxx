@@ -65,10 +65,12 @@ AN_ARG Left IRStrIdent(tAdd)
 AN_ARG Left IRStrIdent(tOld)
 AN_ARG Left ImplicitOpArgNode(mpi, argNo, CurASTNode)
 AN_ARG Left MakeVarRecArrayFromArgs(tailHead)
+AN_ARG Left PasSubIntLit(0)
 AN_ARG Left PyBuildKeywordDictHere
 AN_ARG Left PyCapRefPtr(lamSyms[j])
 AN_ARG Left PyClassPtrNode(ci)
 AN_ARG Left PyClassPtrNode(hitCi)
+AN_ARG Left PyClsMisfitMsg(clsArmPi, i, PyRawName(UClsNOff[clsCarCi[clsCarK]], UClsNLen[clsC
 AN_ARG Left PyComplexCoerce(a)
 AN_ARG Left PyComplexCoerce(b)
 AN_ARG Left PyComplexCoerce(lhsNode)
@@ -227,6 +229,7 @@ AN_ARG Left exprNode
 AN_ARG Left faIdx
 AN_ARG Left fcBox
 AN_ARG Left fieldNode
+AN_ARG Left first
 AN_ARG Left flNotNode
 AN_ARG Left fmtNode
 AN_ARG Left hi
@@ -520,7 +523,6 @@ AN_ASSIGN Left valNode
 AN_ASSIGN Left vbLhs
 AN_ASSIGN Left vcLhs
 AN_ASSIGN Left vrIndex
-AN_ASSIGN Left wIdent
 AN_ASSIGN Right ASTLeft[ASTLeft[node]]
 AN_ASSIGN Right ASTLeft[argHead]
 AN_ASSIGN Right ASTLeft[currArg]
@@ -666,7 +668,6 @@ AN_ASSIGN Right valNode
 AN_ASSIGN Right vals[i]
 AN_ASSIGN Right value
 AN_ASSIGN Right valueNode
-AN_ASSIGN Right varNode
 AN_ASSIGN Right vlaAlloc
 AN_ASSIGN Right vlaMul
 AN_ASSIGN Right vlaSzLit
@@ -681,6 +682,7 @@ AN_AWAIT Left CurASTNode
 AN_AWAIT Left ParseStatementAST()
 AN_BINOP Left ASTLeft[node]
 AN_BINOP Left ASTLeft[nx]
+AN_BINOP Left ASTRight[node]
 AN_BINOP Left CloneAST(SetLenDimNode[0])
 AN_BINOP Left CloneAST(SetLenDimNode[k])
 AN_BINOP Left DRef
@@ -816,6 +818,7 @@ AN_BINOP Right rhs
 AN_BINOP Right right
 AN_BINOP Right rngStep
 AN_BINOP Right sbZero
+AN_BINOP Right slot
 AN_BINOP Right smGuardCall
 AN_BINOP Right spanLit
 AN_BINOP Right stepConstNode
@@ -1085,6 +1088,7 @@ AN_COMPOUND_ASSIGN Left left
 AN_COMPOUND_ASSIGN Left valNode
 AN_COMPOUND_ASSIGN Right rhs
 AN_COMPOUND_ASSIGN Right right
+AN_COMPOUND_ASSIGN Right stepsNode
 AN_COMPOUND_LITERAL Left frSeq
 AN_COMPOUND_LITERAL Left seq
 AN_COMPOUND_LITERAL Left sq
@@ -1094,6 +1098,7 @@ AN_DEREF Left CloneAST(ptrNode)
 AN_DEREF Left CloneAST(valNode)
 AN_DEREF Left GenMakeIdent(idx, tyPointer)
 AN_DEREF Left GenMakeIdent(ps, tyPointer)
+AN_DEREF Left GenMakeIdent(tmp, tyPointer)
 AN_DEREF Left GenMakeSlotAddr(i)
 AN_DEREF Left PyMakeCellPtr(si)
 AN_DEREF Left PyMakeCellPtr(symIdx)
@@ -1102,6 +1107,7 @@ AN_DEREF Left a2
 AN_DEREF Left addrNode
 AN_DEREF Left c
 AN_DEREF Left caIdent
+AN_DEREF Left call
 AN_DEREF Left callCur
 AN_DEREF Left callNode
 AN_DEREF Left e
@@ -1432,6 +1438,7 @@ AN_PAIR Right v
 AN_PAIR Right y
 AN_PAIR Right zeroNode
 AN_PARFOR Left callNode
+AN_PTR_CAST Left ASTRight[node]
 AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
 AN_PTR_CAST Left e

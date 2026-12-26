@@ -1,0 +1,11 @@
+# private names in vars, json and copies
+class P:
+    def __init__(self, x): self.__x = x; self.y = 1
+    def __repr__(self): return f"P({', '.join(f'{k}={v}' for k, v in self.__dict__.items())})"
+    def copy(self): q = P.__new__(P); q.__dict__.update(self.__dict__); return q
+    def get(self): return self.__x
+    def cmp(self, o): return self.__x == o.__x
+p = P(3); print(p, p.copy(), p.copy().get(), p.cmp(p.copy()), vars(p) == vars(p.copy()))
+import json, copy, pickle
+print(json.dumps(vars(p)), copy.copy(p), copy.deepcopy(p).get())
+

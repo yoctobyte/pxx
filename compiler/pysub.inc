@@ -13986,9 +13986,68 @@ begin
   end;
 end;
 
+{ `__x` in the body of class C is `_C__x`, whatever it names: Python's private
+  names. The class is the innermost one; `__x__` stays. }
+procedure PySubPrivate(lo: Integer);
+const MAXD = 40;
+var i, d, n, j: Integer; w, c: AnsiString; pend: Boolean;
+    name: array[0..MAXD] of AnsiString; at: array[0..MAXD] of Integer;   { the depth its body closes at }
+begin
+  d := 0;
+  n := 0;
+  pend := False;       { a one-line class: to the end of its line }
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 1 do
+  begin
+    case Tokens[i].Kind of
+      tkIndent: Inc(d);
+      tkDedent:
+      begin
+        Dec(d);
+        while (n > 0) and (at[n - 1] >= d) do Dec(n);
+      end;
+      tkNewline:
+        if pend then
+        begin
+          pend := False;
+          if n > 0 then Dec(n);
+        end;
+      tkClass:
+        if (Tokens[i + 1].Kind = tkIdent) and PyNcLineStart(i, lo) and (n < MAXD) then
+        begin
+          c := PyLexTokText(i + 1);
+          j := 1;
+          while (j <= Length(c)) and (c[j] = '_') do Inc(j);
+          c := Copy(c, j, Length(c));
+          j := i + 2;
+          if Tokens[j].Kind = tkLParen then j := PySubClose(j) + 1;
+          if Tokens[j].Kind = tkColon then
+          begin
+            name[n] := c;
+            at[n] := d;
+            Inc(n);
+            pend := Tokens[j + 1].Kind <> tkNewline;
+            i := j;
+          end;
+        end;
+      tkIdent:
+        if (n > 0) and (Tokens[i].SLen > 2) and (TokChars[Tokens[i].SOffset] = '_') and
+           (TokChars[Tokens[i].SOffset + 1] = '_') and (name[n - 1] <> '') then
+        begin
+          w := PyLexTokText(i);
+          if (Copy(w, Length(w) - 1, 2) <> '__') and (Copy(w, 1, 5) <> '__pxx') then
+            PyNcSetName(i, '_' + name[n - 1] + w);
+        end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   PySubFromFile(lo);
+  PySubPrivate(lo);
   PySubDcAlias(lo);
   PySubBaseAccessors(lo);
   PySubModAlias(lo);
