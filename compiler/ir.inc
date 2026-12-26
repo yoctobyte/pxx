@@ -8166,6 +8166,10 @@ begin
   if ProcParamIsConst[cpi * MAX_PROC_PARAMS + pathIdx] then Exit;
   base := ASTLeft[argAST];
   if (base < 0) or (IntToTypeKind(ASTTk[base]) <> tyAnsiString) then Exit;
+  { an array has its element's kind: `r.Names[i]` is a string, not a character,
+    and the array's handle is no string to make unique
+    bug-p-a-string-element-of-an-array-field-passed-by-reference-corrupts-the-array }
+  if IsNodeArray(base) or (NodeDynDepth(base) > 0) then Exit;
   pi := FindProc('PXXStrUnique');
   if pi < 0 then Exit;
   slot := -1;
@@ -11589,8 +11593,8 @@ begin
     the durable carrier (a param SYMBOL does not outlive the callee's scope);
     when it is unset the guard simply does not fire, which is the safe
     direction. feature-pascal-typed-and-untyped-files }
-  if (not Result) and (IsRecordType('filerec') <> REC_NONE) and
-     (ProcParamRecId[pi * MAX_PROC_PARAMS + 0] = IsRecordType('filerec')) then
+  if (not Result) and (IORecType('filerec') <> REC_NONE) and
+     (ProcParamRecId[pi * MAX_PROC_PARAMS + 0] = IORecType('filerec')) then
     if CaseEqual(Procs[pi].Name, 'FileReadRec') or
        CaseEqual(Procs[pi].Name, 'FileWriteRec') or
        CaseEqual(Procs[pi].Name, 'Seek') or

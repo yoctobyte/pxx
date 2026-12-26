@@ -6461,7 +6461,7 @@ var
   offset, kind, arrayCount, typeRef: Integer;
   memberAddr, itemAddr: Pointer;
   subDesc: Pointer;
-  memberSize: Int64;
+  memberSize, w0, w1: Int64;
 begin
   if (recAddr = nil) or (desc = nil) then Exit;
   memberCount := PInt32(Int64(desc) + 8)^;
@@ -6514,7 +6514,16 @@ begin
              through PXXObjRelease's finalizer for a held container
              (feature-nilpy-object-reclamation) }
 {$ifndef PXX_ESP}
-          PXXVarClear(itemAddr);
+          begin
+            { the slot keeps its bytes, as every other kind's does: for `a := a`
+              the copy that follows reads them
+              bug-p-assigning-a-record-to-itself-empties-its-variants }
+            w0 := PInt64(itemAddr)^;
+            w1 := PInt64(Int64(itemAddr) + 8)^;
+            PXXVarClear(itemAddr);
+            PInt64(itemAddr)^ := w0;
+            PInt64(Int64(itemAddr) + 8)^ := w1;
+          end;
 {$else}
           itemAddr := itemAddr   { ESP: no variants; see the decl guard }
 {$endif}
@@ -6703,7 +6712,19 @@ begin
 {$endif}
         PMachineWord(Pointer(Int64(inst) + offset + j * SizeOf(Pointer)))^ := 0;
       end;
-    end;
+    end
+{$ifndef PXX_ESP}
+    else if kind = 3 then
+    begin
+      { the interfaces inside a record field
+        bug-p-an-interface-in-a-record-field-of-an-object-is-never-released }
+      desc := Pointer(memberPtr + 12 + PInt32(memberPtr + 12)^);
+      for j := 0 to PInt32(memberPtr + 8)^ - 1 do
+        PXXRecordReleaseIntf(Pointer(Int64(inst) + PInt32(memberPtr)^ +
+          Int64(j) * PInt32(Int64(desc) + 4)^), desc);
+    end
+{$endif}
+    ;
     memberPtr := memberPtr + 16;
     i := i + 1;
   end;

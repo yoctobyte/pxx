@@ -5563,14 +5563,14 @@ function CallFirstArgIsIOHandle: Boolean;
 begin
   Result := False;
   if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkLParen) then Exit;
-  Result := (IOHandleSymAt(TokPos + 1, IsRecordType('text')) >= 0) or
-            (IOHandleSymAt(TokPos + 1, IsRecordType('filerec')) >= 0) or
+  Result := (IOHandleSymAt(TokPos + 1, IORecType('text')) >= 0) or
+            (IOHandleSymAt(TokPos + 1, IORecType('filerec')) >= 0) or
             { ...and the same question for a handle reached through a field --
               see IOHandleDesigAt. Without this arm a class with its own `Write`
               member takes the member for `Write(FLog, x)` on the same reasoning
               the bare case already rejects. }
-            IOHandleDesigAt(TokPos + 1, IsRecordType('text')) or
-            IOHandleDesigAt(TokPos + 1, IsRecordType('filerec'));
+            IOHandleDesigAt(TokPos + 1, IORecType('text')) or
+            IOHandleDesigAt(TokPos + 1, IORecType('filerec'));
 end;
 
 function IntrinsicNamesSelfMethodHere: Boolean;

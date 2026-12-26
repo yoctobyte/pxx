@@ -1017,6 +1017,7 @@ AN_COMMA Left CComplexValue(rec, seq, CFloatZero, -1)
 AN_COMMA Left CKeepDiscardedMemRead(Result)
 AN_COMMA Left CVecValue(seq, sym)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(acTmp, tyAnsiString), CurASTNode)
+AN_COMMA Left GenMakeAssign(GenMakeIdent(s, Syms[s].TypeKind), valNode)
 AN_COMMA Left GenMakeAssign(GenMakeIdent(t, tk), node)
 AN_COMMA Left IRStrAssignTo(tOld, lhs)
 AN_COMMA Left PyOrdItem[i]

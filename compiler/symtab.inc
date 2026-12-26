@@ -3369,6 +3369,10 @@ begin
     have := UClsHelperTk[i];
     if have < 0 then continue;
     if UClsHelperSem[i] <> sem then continue;
+    { a helper of an array type is found by FindHelperForArrayType; its kind
+      here is the element's or a handle's
+      bug-p-a-helper-of-an-array-type-hides-the-helpers-of-other-types }
+    if UClsHelperArrAi[i] > 0 then continue;
     if sem <> SEM_NONE then have := want
     else if have = Ord(tyInt32) then have := Ord(tyInteger);
     if hDbg then
@@ -3925,6 +3929,26 @@ begin
       unknown-type and forward-pointer paths answer instead.
       bug-a-fourteen-compiler-internal-record-names-are-reserved-in-every-user-program }
     Result := REC_NONE;
+end;
+
+function IORecType(const lo: AnsiString): Integer;
+{ the record behind `Text` or `file` ('text', 'filerec'), whatever the program
+  has declared under that name
+  bug-p-a-type-named-filerec-or-text-breaks-the-programs-files }
+var i: Integer;
+begin
+  Result := IsRecordType(lo);
+  i := FindUClass(lo);
+  if i < 0 then Exit;
+  if UClsUnitIdx[i] >= 0 then
+    if Strs[UClsUnitIdx[i]].Text = 'textfile' then Exit;
+  for i := 0 to UClsCount - 1 do
+    if (UClsUnitIdx[i] >= 0) and UNameMatch(UClsNOff[i], UClsNLen[i], lo) then
+      if Strs[UClsUnitIdx[i]].Text = 'textfile' then
+      begin
+        Result := REC_UCLASS_BASE + i;
+        Exit;
+      end;
 end;
 
 function RecordCastTarget(const lo: AnsiString): Integer;
@@ -13221,10 +13245,10 @@ begin
     record holding one is the same construct wearing the other spelling — the
     second path that stays broken if only the first is asked.
     feature-pascal-typed-and-untyped-files }
-  Result := (IsRecordType('text') <> REC_NONE) and
-            RecContainsRecIdDepth(ri, IsRecordType('text'), 0);
-  if (not Result) and (IsRecordType('filerec') <> REC_NONE) then
-    Result := RecContainsRecIdDepth(ri, IsRecordType('filerec'), 0);
+  Result := (IORecType('text') <> REC_NONE) and
+            RecContainsRecIdDepth(ri, IORecType('text'), 0);
+  if (not Result) and (IORecType('filerec') <> REC_NONE) then
+    Result := RecContainsRecIdDepth(ri, IORecType('filerec'), 0);
 end;
 
 function RecIdsDistinctNamed(a, b: Integer): Boolean;

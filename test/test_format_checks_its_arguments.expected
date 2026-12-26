@@ -1,0 +1,42 @@
+%p -> [0000000000001234]
+%20p| -> [    0000000000001234|]
+%-20p| -> [0000000000001234    |]
+%P -> [0000000000000000]
+%D %S %X %F %G %E %N %U -> [1 a FF 1.50 2.5 3.5000000000000000E+000 4.50 6]
+%M -> [1.50$]
+%d -> [%d !! EConvertError: Invalid argument index in format "%d"
+%s %s -> [%s %s !! EConvertError: Invalid argument index in format "%s %s"
+%5:d -> [%5:d !! EConvertError: Invalid argument index in format "%5:d"
+% -> []
+abc % -> [abc ]
+%d% -> [1]
+%- -> [%- !! EConvertError: Invalid format specifier : "%-"
+%f -> [%f !! EConvertError: Invalid argument index in format "%f"
+%d -> [%d !! EConvertError: Invalid argument index in format "%d"
+%p -> [%p !! EConvertError: Invalid argument index in format "%p"
+%s -> [%s !! EConvertError: Invalid argument index in format "%s"
+%x -> [%x !! EConvertError: Invalid argument index in format "%x"
+%d -> [%d !! EConvertError: Invalid argument index in format "%d"
+%s -> [%s !! EConvertError: Invalid argument index in format "%s"
+%s -> [q]
+%.3s -> [abc]
+%10.3s| -> [       abc|]
+%8.3d| -> [    -005|]
+%-8.3d| -> [-005    |]
+%x -> [FFFFFFFFFFFFFFFF]
+%x -> [FFFFFFFF]
+%.4x -> [000A]
+%1:s %0:s %s -> [b a b]
+100%% %d%% -> [100% 5%]
+%*d -> [   42]
+%-*d| -> [42   |]
+%.*f -> [1.500]
+%n -> [1,234,567.89]
+%.0n -> [1,234,568]
+%d -> [-1]
+%u -> [18446744073709551615]
+%s -> [ws]
+%s -> [pc]
+%s -> [A]
+%g -> [1E20]
+%f -> [1.25]

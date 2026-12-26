@@ -3783,6 +3783,32 @@ begin
   Result := r;
 end;
 
+procedure FmtBadArg(const fmt: AnsiString);
+begin
+  raise EConvertError.Create('Invalid argument index in format "' + fmt + '"');
+end;
+
+procedure FmtCheckArg(c: Char; const args: array of const; ai: Integer; const fmt: AnsiString);
+{ `%d` without an argument, or with text, is an error and not a 0. More forms
+  than fpc's are let through where the value has one meaning: `%s` of a number,
+  `%f` of an integer, `%d` of a Char. }
+var t: Integer; ok: Boolean;
+begin
+  if (ai < 0) or (ai > High(args)) then FmtBadArg(fmt);
+  t := args[ai].VType;
+  case c of
+    'd', 'u', 'x': ok := (t = vtInteger) or (t = vtInt64) or (t = vtQWord) or
+                         (t = vtBoolean) or (t = vtChar);
+    'f', 'g', 'e', 'n', 'm': ok := (t = vtExtended) or (t = vtInteger) or
+                         (t = vtInt64) or (t = vtQWord);
+    'p': ok := t = vtPointer;
+    's': ok := t <> vtPointer;
+  else
+    ok := True;
+  end;
+  if not ok then FmtBadArg(fmt);
+end;
+
 { Read one array-of-const element as Int64 / string / double. }
 function FmtArgInt(const v: TVarRec): Int64;
 begin
@@ -3807,7 +3833,7 @@ end;
 function FmtArgStr(const v: TVarRec): AnsiString;
 begin
   case v.VType of
-    vtAnsiString: Result := FmtPCharStr(v.VAnsiString);
+    vtAnsiString: Result := AnsiString(v.VAnsiString);
     vtPChar:      Result := FmtPCharStr(v.VPChar);
     vtChar:       Result := v.VChar;
     vtInteger:    Result := IntToStr(v.VInteger);
@@ -4409,7 +4435,8 @@ begin
       six on the right, it does not left-align — so take the magnitude. }
     if (i <= n) and (fmt[i] = '*') then
     begin
-      if argIdx < Length(args) then width := Integer(FmtArgInt(args[argIdx]));
+      FmtCheckArg('d', args, argIdx, fmt);
+      width := Integer(FmtArgInt(args[argIdx]));
       if width < 0 then width := -width;
       Inc(argIdx); Inc(i);
     end
@@ -4422,7 +4449,8 @@ begin
       Inc(i); hasPrec := True;
       if (i <= n) and (fmt[i] = '*') then
       begin
-        if argIdx < Length(args) then prec := Integer(FmtArgInt(args[argIdx]));
+        FmtCheckArg('d', args, argIdx, fmt);
+        prec := Integer(FmtArgInt(args[argIdx]));
         if prec < 0 then prec := 0;
         Inc(argIdx); Inc(i);
       end
@@ -4430,11 +4458,26 @@ begin
         while (i <= n) and (fmt[i] >= '0') and (fmt[i] <= '9') do
         begin prec := prec * 10 + (Ord(fmt[i]) - Ord('0')); Inc(i); end;
     end;
-    if i > n then Break;
+    if i > n then
+    begin
+      if fmt[n] <> '%' then
+        raise EConvertError.Create('Invalid format specifier : "' + fmt + '"');
+      Break;
+    end;
     c := fmt[i]; Inc(i);
 
     piece := '';
+    if c in ['A'..'Z'] then c := Chr(Ord(c) + 32);
+    if c in ['c', 'd', 'e', 'f', 'g', 'm', 'n', 'p', 's', 'u', 'x'] then
+      FmtCheckArg(c, args, argIdx, fmt)
+    else
+      c := fmt[i - 1];
     case c of
+      'p':
+        begin
+          piece := IntToHex(Int64(PtrUInt(args[argIdx].VPointer)), SizeOf(Pointer) * 2);
+          Inc(argIdx);
+        end;
       'd':
         begin
           if argIdx < Length(args) then
@@ -4457,7 +4500,7 @@ begin
           end;
           Inc(argIdx);
         end;
-      'x', 'X':
+      'x':
         begin
           if argIdx < Length(args) then
           begin

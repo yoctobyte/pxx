@@ -1202,11 +1202,13 @@ begin
       tnUserDecl := (FindTypeAlias(lo) >= 0) or (IsRecordType(lo) <> REC_NONE) or
                     (FindUClass(lo) >= 0) or IsClassType(lo) or
                     (FindArrayType(lo) >= 0) or (FindEnumType(lo) >= 0);
-      if (not tnUserDecl) and (CaseEqual(lo, 'textfile') and (IsRecordType('text') <> REC_NONE)) then
+      if ((not tnUserDecl) and CaseEqual(lo, 'textfile') or
+          (tkQUnit = -2) and (CaseEqual(lo, 'textfile') or CaseEqual(lo, 'text'))) and
+         (IORecType('text') <> REC_NONE) then
       begin
         { FPC: TextFile = Text. Resolve to the RTL `text` record — previously
           the unknown name fell through to a 4-byte integer slot. }
-        LastTypeRecId := IsRecordType('text');
+        LastTypeRecId := IORecType('text');
         Result := tyRecord;
       end
       else if (not tnUserDecl) and (CaseEqual(lo, 'file')) then
@@ -1252,7 +1254,7 @@ begin
           if LastTypeFileRecSize <= 0 then
             Error('file element type has no known size');
         end;
-        LastTypeRecId := IsRecordType('filerec');
+        LastTypeRecId := IORecType('filerec');
         if LastTypeRecId = REC_NONE then
           { --no-default-rtl, or an ESP target, where neither textfile nor
             filerec is compilable: the old refusal is still the honest answer. }
@@ -5515,7 +5517,8 @@ begin
         SetConstOff[SetConstCount]    := BakeSetConst;
         SetConstUnitIdx[SetConstCount] := CurrentUnitIdx; SetConstDeclImpl[SetConstCount] := DeclInImplNow; Inc(SetConstCount);
       end
-      else if ((CurTok.Kind = tkString) and
+      else if (ConstSpanRel(TokPos - 1, ConstSpanEnd(TokPos - 1)) < 0) and
+              (((CurTok.Kind = tkString) and
                { `const K = #1234` is a WideChar, an ordinal }
                (not ((WideCharTokCode(CurTok) > 0) and (Tokens[TokPos].Kind <> tkPlus))) and
                { …but a ONE-CHARACTER literal followed by a RELATIONAL operator
@@ -5531,7 +5534,7 @@ begin
                      (Tokens[TokPos].Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe])))) or
               ((CurTok.Kind = tkIdent) and (NearStrConst(CurTok.SVal) >= 0)) or
               ((CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkPlus) and
-               (CharConstSymOf(CurTok.SVal) >= 0)) then
+               (CharConstSymOf(CurTok.SVal) >= 0))) then
       begin
         if (CurTok.Kind = tkIdent) or (Tokens[TokPos].Kind = tkPlus) then
         begin
@@ -5656,10 +5659,7 @@ begin
           Next;
         end;
       end
-      else if (CurTok.Kind = tkFloat) or
-              ((CurTok.Kind = tkMinus) and (Tokens[TokPos].Kind = tkFloat)) or
-              ((CurTok.Kind = tkPlus) and (Tokens[TokPos].Kind = tkFloat)) or
-              ConstExprIsFloat then
+      else if ConstExprIsFloat then
       begin
         { Untyped real constant (`const EPS = 0.001;` / `= -2.5` / `= 1e-9`). FPC
           infers a real-typed const. Store the IEEE-754 double bits tagged

@@ -1189,7 +1189,9 @@ begin
      ((not Syms[idx].IsArray) or
       ((SymArrAi[idx] > 0) and (FindHelperForArrayType(SymArrAi[idx] - 1) >= 0))) and
      not (Syms[idx].TypeKind in [tyRecord, tyClass, tyVariant, tyPointer]) and
-     (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) then
+     (TokPos < TokCount) and (Tokens[TokPos].Kind = tkIdent) and
+     { a field of the with operand is nearer than a variable of its name }
+     not (PasSourceNow and WithScopeTakesName(fieldName)) then
   begin
     if Syms[idx].IsArray then
       mci := FindHelperForArrayType(SymArrAi[idx] - 1)
@@ -3290,9 +3292,13 @@ begin
         of its own to follow: `r.v.Bump(1)`, `p^.Twice` }
       { ...and for a method's result: `c.Name.Length` read the string's bytes
         bug-p-a-helper-on-a-methods-string-result-reads-its-bytes }
-      if (not isNilPy) and (recName = REC_NONE) and
-         (ASTKind[node] in [AN_FIELD, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL,
-                            AN_INTF_CALL, AN_CALL_IND, AN_COMMA]) then
+      if (not isNilPy) and
+         (((recName = REC_NONE) and
+           (ASTKind[node] in [AN_FIELD, AN_DEREF, AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL,
+                              AN_INTF_CALL, AN_CALL_IND, AN_COMMA])) or
+          { an array of records has its element's record }
+          ((recName <> REC_NONE) and (ASTKind[node] in [AN_FIELD, AN_DEREF, AN_INDEX]) and
+           (IsNodeArray(node) or (NodeDynDepth(node) > 0)))) then
       begin
         idxHelperNode := TypeHelperOnValue(node, tk);
         if idxHelperNode >= 0 then
@@ -6246,6 +6252,60 @@ end;
   caller can ask before falling through to its own member path. CurTok must be
   the '.', with the member name at TokPos.
   feature-p-delphi-string-helpers }
+function HelperForArrNode(node: Integer): Integer;
+{ The helper of a named array type for a field or an element: the newest one
+  whose type has the same shape. }
+var i, ai, dd: Integer; tk, rec: Integer;
+begin
+  Result := -1;
+  dd := NodeDynDepth(node);
+  if dd > 0 then begin tk := Ord(NodeDynBaseTk(node)); rec := NodeDynBaseRec(node); end
+  else begin tk := ASTTk[node]; rec := ResolveNodeRec(node); end;
+  for i := UClsCount - 1 downto 0 do
+    if UClsHelperArrAi[i] > 0 then
+    begin
+      ai := UClsHelperArrAi[i] - 1;
+      if ArrTypeIsDyn[ai] <> (dd > 0) then continue;
+      if (dd > 0) and (ArrTypeDynDepth[ai] <> dd) and not ((dd = 1) and (ArrTypeDynDepth[ai] = 0)) then continue;
+      if ArrTypeElemTk[ai] <> tk then continue;
+      if (IntToTypeKind(tk) in [tyRecord, tyClass]) and (ArrTypeElemRec[ai] <> rec) then continue;
+      if not HelperRowVisibleHere(i) then continue;
+      Result := i;
+      Exit;
+    end;
+end;
+
+function ArrHelperOnCall(valNode: Integer; var tk: TTypeKind): Integer;
+{ `F(x).Join('-')`: a helper of the dynamic array type F returns, on the result
+  in a hidden variable. -1 when it is none.
+  bug-p-a-helper-of-an-array-type-is-refused-on-a-function-result }
+var ai, mci, s, callN: Integer; callTk: TTypeKind;
+begin
+  Result := -1;
+  if not (ASTKind[valNode] in [AN_CALL, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL]) then Exit;
+  if (Integer(ASTIVal[valNode]) < 0) or (Integer(ASTIVal[valNode]) >= ProcCount) then Exit;
+  ai := ProcRetArrAi[Integer(ASTIVal[valNode])];
+  if ai < 0 then Exit;
+  if not ArrTypeIsDyn[ai] then Exit;
+  mci := FindHelperForArrayType(ai);
+  if mci < 0 then Exit;
+  if (FindUMeth(mci, GetTokenStr(TokPos)) < 0) and
+     (FindUProp(mci, GetTokenStr(TokPos)) < 0) then Exit;
+  LastTypeRecId := NodeDynBaseRec(valNode);
+  s := AllocDynArray('', NodeDynBaseTk(valNode), NodeDynDepth(valNode));
+  SymStrCap[s] := NodeDynBaseStrCap(valNode);
+  Syms[s].ElemRecName := NodeDynBaseRec(valNode);
+  SymArrAi[s] := ai + 1;
+  SymSyncTypeRef(s);
+  callTk := Syms[s].TypeKind;
+  callN := ParseClassRecordSelectors(GenMakeIdent(s, callTk), REC_UCLASS_BASE + mci, callTk);
+  Result := AllocNode(AN_COMMA);
+  ASTLeft[Result] := GenMakeAssign(GenMakeIdent(s, Syms[s].TypeKind), valNode);
+  ASTRight[Result] := callN;
+  ASTTk[Result] := Ord(callTk);
+  tk := callTk;
+end;
+
 function TypeHelperOnValue(valNode: Integer; var tk: TTypeKind): Integer;
 var mci, tmpSym, tmpN, asgn, comma, callN: Integer; callTk, tmpTk: TTypeKind;
 begin
@@ -6254,6 +6314,20 @@ begin
   if valNode < 0 then Exit;
   if CurTok.Kind <> tkDot then Exit;
   if (TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkIdent) then Exit;
+  Result := ArrHelperOnCall(valNode, tk);
+  if Result >= 0 then Exit;
+  if (ASTKind[valNode] in [AN_FIELD, AN_INDEX, AN_DEREF]) and
+     (IsNodeArray(valNode) or (NodeDynDepth(valNode) > 0)) then
+  begin
+    mci := HelperForArrNode(valNode);
+    if mci < 0 then Exit;
+    if (FindUMeth(mci, GetTokenStr(TokPos)) < 0) and
+       (FindUProp(mci, GetTokenStr(TokPos)) < 0) then Exit;
+    callTk := tk;
+    Result := ParseClassRecordSelectors(valNode, REC_UCLASS_BASE + mci, callTk);
+    tk := callTk;
+    Exit;
+  end;
   { Only the shapes with no member path of their own. A record/class/interface
     value resolves through the real selector machinery, and asking a helper
     first would shadow a genuine member. }

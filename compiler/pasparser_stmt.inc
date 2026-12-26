@@ -5010,7 +5010,18 @@ begin
     bug-p-a-case-label-takes-no-boolean-and-no-expression }
   prevTok := TokPos;
   if CurTok.Kind = tkMinus then Inc(prevTok);
-  if (CurTok.Kind in [tkTrue, tkFalse, tkLParen, tkNot, tkPlus]) or
+  { `Trunc(X):`, `Ord('a') + 1:` }
+  isChrFold := False;
+  if (CurTok.Kind = tkIdent) and (Tokens[TokPos].Kind = tkLParen) then
+  begin
+    isChrFold := CaseEqual(CurTok.SVal, 'trunc') or CaseEqual(CurTok.SVal, 'round') or
+                 CaseEqual(CurTok.SVal, 'abs') or CaseEqual(CurTok.SVal, 'sqr') or
+                 CaseEqual(CurTok.SVal, 'odd');
+    si := ConstSpanEnd(TokPos + 1) + 1;
+    if si < TokCount then
+      isChrFold := isChrFold or (Tokens[si].Kind in [tkPlus, tkMinus, tkStar, tkDiv, tkMod, tkShl, tkAnd, tkOr, tkXor]);
+  end;
+  if isChrFold or (CurTok.Kind in [tkTrue, tkFalse, tkLParen, tkNot, tkPlus]) or
      ((CurTok.Kind = tkMinus) and (Tokens[TokPos].Kind <> tkInteger)) or
      ((CurTok.Kind in [tkInteger, tkIdent, tkMinus]) and
       (Tokens[prevTok].Kind in [tkPlus, tkMinus, tkStar, tkDiv, tkMod, tkShl, tkAnd, tkOr, tkXor])) then
@@ -5276,7 +5287,7 @@ end;
   Text` declaration), Write/WriteLn/Read/ReadLn with a Text-typed first argument
   are rewritten to calls into the textfile RTL (TextWrite/TextWriteLn/
   TextReadLn) instead of the console builtins. The console path is untouched when
-  no `Text` record exists (IsRecordType('text') = REC_NONE), so the compiler
+  no `Text` record exists (IORecType('text') = REC_NONE), so the compiler
   self-host output is byte-identical. }
 
 function EnumNameTableLit(eid: Integer): Integer;
@@ -5701,7 +5712,7 @@ end;
   token's index is TokPos - 1. }
 function TextIOFileSym: Integer;
 begin
-  Result := IOHandleSymAt(TokPos - 1, IsRecordType('text'));
+  Result := IOHandleSymAt(TokPos - 1, IORecType('text'));
 end;
 
 { The FileRec twin of TextIOFileSym, and deliberately its exact shape — bare
@@ -5711,7 +5722,7 @@ end;
   to be asked at every read/write site and neither may answer for the other. }
 function FileIOFileSym: Integer;
 begin
-  Result := IOHandleSymAt(TokPos - 1, IsRecordType('filerec'));
+  Result := IOHandleSymAt(TokPos - 1, IORecType('filerec'));
 end;
 
 { Bytes ONE `Read(f, v)` / `Write(f, v)` moves. This is the destination's own
@@ -5878,7 +5889,7 @@ begin
       find. Parsed with the expression parser rather than more token surgery:
       IOHandleDesigAt has already established that what follows is a designator
       of Text type ending at the separator. }
-    if IOHandleDesigAt(TokPos - 1, IsRecordType('text')) then
+    if IOHandleDesigAt(TokPos - 1, IORecType('text')) then
     begin
       ParseExpr;
       Result := ParseTextReadRest(isLn, CurASTNode);
@@ -6055,7 +6066,7 @@ begin
       Exit;
     end;
     { ...and a handle reached through a FIELD — see the read twin. }
-    if IOHandleDesigAt(TokPos - 1, IsRecordType('text')) then
+    if IOHandleDesigAt(TokPos - 1, IORecType('text')) then
     begin
       ParseExpr;
       Result := ParseTextWriteRest(isLn, CurASTNode);
@@ -10190,11 +10201,11 @@ begin
         Next; Expect(tkLParen, '(');
         ParseExpr; exprNode := CurASTNode;
         procIdx := FindProc('TextOpenString');
-        if (procIdx < 0) or (IsRecordType('text') < REC_UCLASS_BASE) then
+        if (procIdx < 0) or (IORecType('text') < REC_UCLASS_BASE) then
           Error('ReadStr: the textfile RTL is not loaded');
         if CurTok.Kind <> tkComma then
           Error('ReadStr: wrong number of parameters (a destination is required)');
-        idx := AllocRecVar('', IsRecordType('text'));
+        idx := AllocRecVar('', IORecType('text'));
         opNode := GenMakeCall6(procIdx, tyUnknown, GenMakeIdent(idx, tyRecord),
                                exprNode, -1, -1, -1, -1);
         node := GenMakeSeq(opNode, ParseTextReadRest(False, GenMakeIdent(idx, tyRecord)));

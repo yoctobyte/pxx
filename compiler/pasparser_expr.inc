@@ -14084,6 +14084,186 @@ begin
   TryConstSizeOfSymbol := bytes > 0;
 end;
 
+function ConstSymIsFloat(idx: Integer): Boolean; forward;
+function ConstEvalAdd: Int64; forward;
+
+function ConstTokText(off, len: Integer): AnsiString;
+var i: Integer;
+begin
+  Result := '';
+  for i := 0 to len - 1 do Result := Result + TokChars[off + i];
+end;
+
+function ConstSpanEnd(i: Integer): Integer;
+{ the token that ends the constant expression beginning at token i }
+var depth: Integer; k: TTokenKind;
+begin
+  depth := 0;
+  while i < TokCount do
+  begin
+    k := Tokens[i].Kind;
+    if (k = tkLParen) or (k = tkLBrack) then Inc(depth)
+    else if (k = tkRParen) or (k = tkRBrack) then
+    begin
+      if depth = 0 then break;
+      Dec(depth);
+    end
+    else if k in [tkSemicolon, tkEOF] then break
+    else if (depth = 0) and (k in [tkComma, tkColon, tkDotDot]) then break;
+    Inc(i);
+  end;
+  ConstSpanEnd := i;
+end;
+
+function ConstSpanRel(i, e: Integer): Integer;
+{ the comparison in tokens i..e-1 outside every bracket, or -1 }
+var depth: Integer; k: TTokenKind;
+begin
+  ConstSpanRel := -1;
+  depth := 0;
+  while i < e do
+  begin
+    k := Tokens[i].Kind;
+    if (k = tkLParen) or (k = tkLBrack) then Inc(depth)
+    else if (k = tkRParen) or (k = tkRBrack) then Dec(depth)
+    else if (depth = 0) and (k in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe, tkIn]) then
+    begin
+      ConstSpanRel := i;
+      Exit;
+    end;
+    Inc(i);
+  end;
+end;
+
+function ConstSpanKind(i, e: Integer): Integer;
+{ What tokens i..e-1 of a constant expression evaluate to: 1 = a real, 2 = a
+  string, 0 = an ordinal. A `/` always gives a real, a comparison never.
+  bug-p-constant-expressions-cannot-compare-reals-or-strings }
+var k: TTokenKind; g, inner: Integer; nm: AnsiString;
+begin
+  ConstSpanKind := 0;
+  if ConstSpanRel(i, e) >= 0 then Exit;
+  while i < e do
+  begin
+    k := Tokens[i].Kind;
+    nm := '';
+    if (k = tkFloat) or (k = tkSlash) then begin ConstSpanKind := 1; Exit; end;
+    if k = tkString then
+      if (Tokens[i].SLen <> 1) or
+         ((i + 1 < e) and (Tokens[i + 1].Kind = tkPlus)) then begin ConstSpanKind := 2; Exit; end;
+    if k in [tkReal_T, tkSingle_T, tkDouble_T, tkExtended_T] then begin ConstSpanKind := 1; Exit; end;
+    if k = tkIdent then
+    begin
+      nm := GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen);
+      if ConstSymIsFloat(FindSym(nm)) or (CaseEqual(nm, 'Pi') and (FindSym(nm) < 0)) then
+      begin ConstSpanKind := 1; Exit; end;
+      if NearStrConst(nm) >= 0 then begin ConstSpanKind := 2; Exit; end;
+      if (i + 1 < e) and (Tokens[i + 1].Kind = tkLParen) then
+      begin
+        if CaseEqual(nm, 'Double') or CaseEqual(nm, 'Single') or CaseEqual(nm, 'Extended') or
+           CaseEqual(nm, 'Real') or CaseEqual(nm, 'Sqrt') or CaseEqual(nm, 'Int') or
+           CaseEqual(nm, 'Frac') then begin ConstSpanKind := 1; Exit; end;
+        Inc(i);
+        k := tkLParen;
+      end;
+    end;
+    if (k = tkLParen) or (k = tkLBrack) then
+    begin
+      g := ConstSpanEnd(i + 1);
+      if (k = tkLParen) and ((nm = '') or CaseEqual(nm, 'Abs') or CaseEqual(nm, 'Sqr')) then
+      begin
+        inner := ConstSpanKind(i + 1, g);
+        if inner <> 0 then begin ConstSpanKind := inner; Exit; end;
+      end;
+      i := g;
+    end;
+    Inc(i);
+  end;
+end;
+
+function ConstEvalF: Double; forward;
+
+function ConstEvalS: AnsiString;
+{ a string constant expression: literals and names joined by `+` }
+var k: Integer;
+begin
+  Result := '';
+  repeat
+    if CurTok.Kind = tkString then begin Result := Result + CurTok.SVal; Next; end
+    else if CurTok.Kind = tkLParen then
+    begin
+      Next; Result := Result + ConstEvalS(); Expect(tkRParen, ')');
+    end
+    else if (CurTok.Kind = tkIdent) and (NearStrConst(CurTok.SVal) >= 0) then
+    begin
+      k := NearStrConst(CurTok.SVal);
+      Result := Result + ConstTokText(StrConstSOff[k], StrConstSLen[k]);
+      Next;
+    end
+    else if (CurTok.Kind = tkIdent) and (CharConstSymOf(CurTok.SVal) >= 0) then
+    begin
+      Result := Result + Chr(Syms[CharConstSymOf(CurTok.SVal)].ConstVal and $FF);
+      Next;
+    end
+    else Error('a string constant is expected here');
+  until not Eat(tkPlus);
+end;
+
+function ConstEvalRel(rel, e: Integer; var r: Int64): Boolean;
+{ A comparison at token rel whose operands are reals or strings, or `in`.
+  False, and nothing consumed, for two ordinals. }
+var op: TTokenKind; k, v: Integer; a, b: Double; sa, sb: AnsiString; ok: Boolean;
+begin
+  ConstEvalRel := False;
+  op := Tokens[rel].Kind;
+  ok := False;
+  if op = tkIn then
+  begin
+    v := Integer(ConstEvalAdd());
+    Next;
+    k := BakeSetConst;
+    ok := (v >= 0) and (v <= 255);
+    if ok then ok := (Data[k + v div 8] shr (v mod 8)) and 1 <> 0;
+  end
+  else
+  begin
+    k := ConstSpanKind(TokPos - 1, rel);
+    if k = 0 then k := ConstSpanKind(rel + 1, e);
+    if k = 0 then Exit;
+    if k = 1 then
+    begin
+      a := ConstEvalF();
+      Next;
+      b := ConstEvalF();
+      case op of
+        tkEq:  ok := a = b;
+        tkNeq: ok := a <> b;
+        tkLt:  ok := a < b;
+        tkLe:  ok := a <= b;
+        tkGt:  ok := a > b;
+        tkGe:  ok := a >= b;
+      end;
+    end
+    else
+    begin
+      sa := ConstEvalS();
+      Next;
+      sb := ConstEvalS();
+      case op of
+        tkEq:  ok := sa = sb;
+        tkNeq: ok := sa <> sb;
+        tkLt:  ok := sa < sb;
+        tkLe:  ok := sa <= sb;
+        tkGt:  ok := sa > sb;
+        tkGe:  ok := sa >= sb;
+      end;
+    end;
+  end;
+  if ok then r := 1 else r := 0;
+  CEOrdTk := tyBoolean; CEEnumId := -1;
+  ConstEvalRel := True;
+end;
+
 function ConstEvalFactor: Int64;
 { Primary of a const expression: literal / true / false / single-char literal /
   named const / parenthesised expr / integer typecast. Unary +/- binds tightest
@@ -14297,6 +14477,32 @@ begin
     r := ConstEval();
     Expect(tkRParen, ')');
     CEOrdTk := tyChar; CEEnumId := -1;   { Chr is the operator that ADDS the char type }
+  end
+  else if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'length') and
+          (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
+          (ConstSpanKind(TokPos + 1, ConstSpanEnd(TokPos + 1)) = 2) then
+  begin
+    { of a string constant: a name, a literal, a sum }
+    Next; Next;
+    r := Length(ConstEvalS());
+    Expect(tkRParen, ')');
+  end
+  else if (CurTok.Kind = tkIdent) and PasSourceNow and
+          (CaseEqual(CurTok.SVal, 'trunc') or CaseEqual(CurTok.SVal, 'round') or
+           CaseEqual(CurTok.SVal, 'abs') or CaseEqual(CurTok.SVal, 'sqr') or
+           CaseEqual(CurTok.SVal, 'odd')) and
+          (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) then
+  begin
+    cName := CurTok.SVal;
+    Next; Next;
+    if CaseEqual(cName, 'trunc') then r := Trunc(ConstEvalF())
+    else if CaseEqual(cName, 'round') then r := Round(ConstEvalF())
+    else r := ConstEval();
+    Expect(tkRParen, ')');
+    CEOrdTk := tyInteger; CEEnumId := -1;
+    if CaseEqual(cName, 'abs') then begin if r < 0 then r := -r; end
+    else if CaseEqual(cName, 'sqr') then r := r * r
+    else if CaseEqual(cName, 'odd') then begin r := r and 1; CEOrdTk := tyBoolean; end;
   end
   else if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'length') and
           (TokPos < TokCount) and (Tokens[TokPos].Kind = tkLParen) and
@@ -14543,8 +14749,19 @@ function ConstEval: Int64;
   fact is carried out of band in CEOrdTk for the const declaration to read --
   otherwise the const is declared tyInteger and `WriteLn(F)` prints 1 rather
   than TRUE. }
-var r, v: Int64; op: TTokenKind; unsg: Boolean;
+var r, v: Int64; op: TTokenKind; unsg: Boolean; relAt, relEnd: Integer;
 begin
+  if PasSourceNow then
+  begin
+    relEnd := ConstSpanEnd(TokPos - 1);
+    relAt := ConstSpanRel(TokPos - 1, relEnd);
+    if relAt >= 0 then
+      if ConstEvalRel(relAt, relEnd, r) then
+      begin
+        ConstEval := r;
+        Exit;
+      end;
+  end;
   r := ConstEvalAdd;
   if CurTok.Kind in [tkEq, tkNeq, tkLt, tkLe, tkGt, tkGe] then
   begin
@@ -14615,8 +14832,6 @@ end;
   provably real (ConstExprIsFloat). When it is not, the integer path runs
   exactly as before -- which is what keeps every existing const byte-identical. }
 
-function ConstEvalF: Double; forward;
-
 function ConstSymIsFloat(idx: Integer): Boolean;
 begin
   ConstSymIsFloat := (idx >= 0) and (Syms[idx].Kind = skConst) and
@@ -14626,40 +14841,57 @@ begin
 end;
 
 function ConstExprIsFloat: Boolean;
-{ Lookahead from the CURRENT token over one const expression: is a real
-  involved? A real literal, a `/` (real division always yields a real, so
-  `6 / 3` is 2.0 and not 2), or a bare name that already resolves to a real
-  const. Stops at the expression's terminator at paren depth 0.
-
-  Deliberately conservative: a false answer costs nothing (the integer path is
-  unchanged), a true answer only routes to an evaluator that also handles pure
-  integers. Bare names only -- a qualified `unit.RealConst` falls through to the
-  integer path and its old behaviour rather than resolving units in lookahead. }
-var i, depth: Integer; k: TTokenKind;
+{ Is the constant expression that starts at the current token a real one? }
 begin
-  ConstExprIsFloat := False;
-  i := TokPos - 1;   { CurTok is Tokens[TokPos-1] }
-  depth := 0;
-  while i < TokCount do
+  ConstExprIsFloat := ConstSpanKind(TokPos - 1, ConstSpanEnd(TokPos - 1)) = 1;
+end;
+
+function ConstRealFunc(const nm: AnsiString; var r: Double): Boolean;
+{ `Abs(x)`, `Double(3)`, `Pi` ... as an operand of a real constant; consumes it }
+var x, y: Double; k: Integer;
+begin
+  Result := False;
+  if CaseEqual(nm, 'Pi') and (FindSym(nm) < 0) then
   begin
-    k := Tokens[i].Kind;
-    if (k = tkLParen) or (k = tkLBrack) then Inc(depth)
-    else if (k = tkRParen) or (k = tkRBrack) then
-    begin
-      if depth = 0 then Exit;
-      Dec(depth);
-    end
-    else if depth = 0 then
-    begin
-      if (k = tkSemicolon) or (k = tkComma) or (k = tkEq) then Exit;
-    end;
-    if k = tkFloat then begin ConstExprIsFloat := True; Exit; end;
-    if k = tkSlash then begin ConstExprIsFloat := True; Exit; end;
-    if (k = tkIdent) and
-       ConstSymIsFloat(FindSym(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen))) then
-      begin ConstExprIsFloat := True; Exit; end;
-    Inc(i);
+    Next;
+    if CurTok.Kind = tkLParen then begin Next; Expect(tkRParen, ')'); end;
+    r := 3.14159265358979323846;
+    Result := True;
+    Exit;
   end;
+  if Tokens[TokPos].Kind <> tkLParen then Exit;
+  if not (CaseEqual(nm, 'Double') or CaseEqual(nm, 'Extended') or CaseEqual(nm, 'Real') or
+          CaseEqual(nm, 'Abs') or CaseEqual(nm, 'Sqr') or CaseEqual(nm, 'Sqrt') or
+          CaseEqual(nm, 'Int') or CaseEqual(nm, 'Frac')) then Exit;
+  Next; Next;
+  x := ConstEvalF();
+  Expect(tkRParen, ')');
+  if CaseEqual(nm, 'Abs') then begin if x < 0 then x := -x; end
+  else if CaseEqual(nm, 'Sqr') then x := x * x
+  else if CaseEqual(nm, 'Int') or CaseEqual(nm, 'Frac') then
+  begin
+    y := x;
+    if (x < 9.0e15) and (x > -9.0e15) then y := Trunc(x);
+    if CaseEqual(nm, 'Int') then x := y else x := x - y;
+  end
+  else if CaseEqual(nm, 'Sqrt') then
+  begin
+    if x < 0 then Error('square root of a negative constant');
+    if x > 0 then
+    begin
+      y := x;
+      if y < 1 then y := 1;
+      for k := 1 to 1100 do
+      begin
+        r := (y + x / y) / 2;
+        if r >= y then break;
+        y := r;
+      end;
+      x := y;
+    end;
+  end;
+  r := x;
+  Result := True;
 end;
 
 function ConstEvalFFactor: Double;
@@ -14691,6 +14923,7 @@ begin
     r := ExDecBitsToDouble(Syms[idx].ConstVal);
     Next;
   end
+  else if PasSourceNow and ConstRealFunc(GetTokenStr(TokPos - 1), r) then
   else
     { Anything this evaluator does not model itself -- SizeOf, Ord/Chr/Succ, an
       integer typecast, an enum member, a unit-qualified or class const -- is an
@@ -14803,13 +15036,11 @@ end;
   Returns True and sets kind/val/aux with the tokens consumed; returns False with
   NOTHING consumed, so the caller falls through to the ordinal path unchanged. }
 function NamedStrConstText(const nm: AnsiString): AnsiString;
-var k, i: Integer;
+var k: Integer;
 begin
   Result := '';
   k := FindStrConst(nm);
-  if k >= 0 then
-    for i := 0 to StrConstSLen[k] - 1 do
-      Result := Result + TokChars[StrConstSOff[k] + i];
+  if k >= 0 then Result := ConstTokText(StrConstSOff[k], StrConstSLen[k]);
 end;
 
 function InitIsGuidText(tk: TTypeKind): Boolean;

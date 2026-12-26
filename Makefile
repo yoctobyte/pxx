@@ -22586,6 +22586,28 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_pointer_sums_and_short_strings26 | diff test/test_pointer_sums_and_short_strings.expected -
 	./$(COMPILER) test/test_a_character_behind_two_pointers_to_a_short_string.pas $(TESTTMP)/test_a_character_behind_two_pointers_to_a_short_string26 > /dev/null
 	$(TESTTMP)/test_a_character_behind_two_pointers_to_a_short_string26 | diff test/test_a_character_behind_two_pointers_to_a_short_string.expected -
+	./$(COMPILER) test/test_records_of_records_with_every_managed_kind.pas $(TESTTMP)/test_records_of_records_with_every_managed_kind26 > /dev/null
+	$(TESTTMP)/test_records_of_records_with_every_managed_kind26 | diff test/test_records_of_records_with_every_managed_kind.expected -
+	./$(COMPILER) test/test_assigning_a_record_to_itself_keeps_its_variants.pas $(TESTTMP)/test_assigning_a_record_to_itself_keeps_its_variants26 > /dev/null
+	$(TESTTMP)/test_assigning_a_record_to_itself_keeps_its_variants26 | diff test/test_assigning_a_record_to_itself_keeps_its_variants.expected -
+	./$(COMPILER) test/test_an_interface_in_a_record_field_of_an_object.pas $(TESTTMP)/test_an_interface_in_a_record_field_of_an_object26 > /dev/null
+	$(TESTTMP)/test_an_interface_in_a_record_field_of_an_object26 | diff test/test_an_interface_in_a_record_field_of_an_object.expected -
+	./$(COMPILER) test/test_iinterface_with_the_classes_unit.pas $(TESTTMP)/test_iinterface_with_the_classes_unit26 > /dev/null
+	$(TESTTMP)/test_iinterface_with_the_classes_unit26 | diff test/test_iinterface_with_the_classes_unit.expected -
+	./$(COMPILER) test/test_types_named_filerec_and_text.pas $(TESTTMP)/test_types_named_filerec_and_text26 > /dev/null
+	$(TESTTMP)/test_types_named_filerec_and_text26 | diff test/test_types_named_filerec_and_text.expected -
+	./$(COMPILER) test/test_format_checks_its_arguments.pas $(TESTTMP)/test_format_checks_its_arguments26 > /dev/null
+	$(TESTTMP)/test_format_checks_its_arguments26 | diff test/test_format_checks_its_arguments.expected -
+	./$(COMPILER) test/test_uses_cwstring.pas $(TESTTMP)/test_uses_cwstring26 > /dev/null
+	$(TESTTMP)/test_uses_cwstring26 | diff test/test_uses_cwstring.expected -
+	./$(COMPILER) test/test_helpers_of_array_types_on_fields_and_elements.pas $(TESTTMP)/test_helpers_of_array_types_on_fields_and_elements26 > /dev/null
+	$(TESTTMP)/test_helpers_of_array_types_on_fields_and_elements26 | diff test/test_helpers_of_array_types_on_fields_and_elements.expected -
+	./$(COMPILER) test/test_type_helpers_of_many_types_together.pas $(TESTTMP)/test_type_helpers_of_many_types_together26 > /dev/null
+	$(TESTTMP)/test_type_helpers_of_many_types_together26 | diff test/test_type_helpers_of_many_types_together.expected -
+	./$(COMPILER) test/test_constant_expressions_of_reals_strings_and_sets.pas $(TESTTMP)/test_constant_expressions_of_reals_strings_and_sets26 > /dev/null
+	$(TESTTMP)/test_constant_expressions_of_reals_strings_and_sets26 | diff test/test_constant_expressions_of_reals_strings_and_sets.expected -
+	./$(COMPILER) test/test_with_and_globals_of_the_same_name.pas $(TESTTMP)/test_with_and_globals_of_the_same_name26 > /dev/null
+	$(TESTTMP)/test_with_and_globals_of_the_same_name26 | diff test/test_with_and_globals_of_the_same_name.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

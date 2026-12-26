@@ -85,6 +85,11 @@ type
     that the COM lifetime calls through. }
   HResult = LongInt;
 
+{$ifdef PXX_ESP}
+  { Everywhere else the built-in runtime declares it, and TInterfacedObject with
+    it: a second one here hid that, and `var i: IInterface; i :=
+    TInterfacedObject.Create` was refused.
+    bug-p-iinterface-of-classes-is-not-the-one-tinterfacedobject-implements }
   IInterface = interface
     ['{00000000-0000-0000-C000-000000000046}']   { the canonical IUnknown GUID }
     function QueryInterface(constref IID: TGuid; out Obj): HResult;
@@ -92,6 +97,7 @@ type
     function _Release: Integer;
   end;
   IUnknown = IInterface;
+{$endif}
 
 const
   { The COM HRESULT codes, for the same reason IInterface and HResult are here:
