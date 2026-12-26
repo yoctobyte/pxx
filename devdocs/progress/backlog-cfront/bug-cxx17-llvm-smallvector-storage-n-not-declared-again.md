@@ -219,3 +219,13 @@ looks sticky in the type itself (the sizeof node marked dependent once),
 not only early. Next: find why CxtDependent is TRUE for
 conditional_t<sizeof (pair<VAC, VS>) < 4, ...> when every name in it is
 concrete; that is probably the real root.
+
+Why it is dependent: CxtSubstArgs keeps the PATTERN's node for a value
+argument that does not fold (only a local of the body being cloned is
+substituted, CxiNode), so `sizeof (T) < 4` still names T. Substituting
+every unfolded dependent value node there (CxiNodeFresh / CxiNode when
+CxtCtxN > CxtCtxBase) turns m1.cpp into "template instantiation depth
+exceeds the maximum of 600 ... at StateWrapper": too broad as is. A
+narrower form (only a sizeof/alignof operand naming a class still being
+instantiated, or substituting the node only when the instance is keyed)
+is the next try.
