@@ -14602,166 +14602,181 @@ var
   CAsmSecErr : AnsiString;   { CAsmSecEval's complaint }
 
 { gas expression over numbers: | ^ & (== != < > <= >=, true = -1) << >>
-  + - * / % unary - ~ !, parentheses. }
+  + - * / % unary - ~ !, parentheses. Top-level routines over CAsmEvS /
+  CAsmEvP: pxx's own parser takes no `forward` of a nested routine. }
+var
+  CAsmEvS : AnsiString;
+  CAsmEvP : Integer;
+
+function CAsmEvBOr: Int64; forward;
+
+procedure CAsmEvSk;
+begin
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] in [' ', #9]) do Inc(CAsmEvP);
+end;
+
+function CAsmEvPrim: Int64;
+var q, code: Integer; r: Int64; t: AnsiString;
+begin
+  Result := 0;
+  CAsmEvSk;
+  if CAsmEvP > Length(CAsmEvS) then begin CAsmSecErr := 'missing operand'; Exit; end;
+  if CAsmEvS[CAsmEvP] = '(' then
+  begin
+    Inc(CAsmEvP);
+    Result := CAsmEvBOr;
+    CAsmEvSk;
+    if (CAsmEvP > Length(CAsmEvS)) or (CAsmEvS[CAsmEvP] <> ')') then begin CAsmSecErr := 'missing )'; Exit; end;
+    Inc(CAsmEvP);
+    Exit;
+  end;
+  if not (CAsmEvS[CAsmEvP] in ['0'..'9']) then
+  begin
+    CAsmSecErr := 'not a number: ' + Copy(CAsmEvS, CAsmEvP, 24);
+    CAsmEvP := Length(CAsmEvS) + 1;
+    Exit;
+  end;
+  q := CAsmEvP;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] in ['0'..'9', 'a'..'f', 'A'..'F', 'x', 'X']) do Inc(CAsmEvP);
+  t := Copy(CAsmEvS, q, CAsmEvP - q);
+  if (Length(t) > 2) and (t[1] = '0') and (t[2] in ['x', 'X']) then t := '$' + Copy(t, 3, Length(t));
+  r := 0;
+  Val(t, r, code);
+  if code <> 0 then CAsmSecErr := 'not a number: ' + Copy(CAsmEvS, q, CAsmEvP - q);
+  Result := r;
+end;
+
+function CAsmEvUn: Int64;
+begin
+  CAsmEvSk;
+  if (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '-') then begin Inc(CAsmEvP); Result := -CAsmEvUn(); end
+  else if (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '~') then begin Inc(CAsmEvP); Result := not CAsmEvUn(); end
+  else if (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '!') then
+  begin
+    Inc(CAsmEvP);
+    if CAsmEvUn() = 0 then Result := 1 else Result := 0;
+  end
+  else if (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '+') then begin Inc(CAsmEvP); Result := CAsmEvUn(); end
+  else Result := CAsmEvPrim;
+end;
+
+function CAsmEvMul: Int64;
+var r, b: Int64; op: Char;
+begin
+  r := CAsmEvUn;
+  CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] in ['*', '/', '%']) do
+  begin
+    op := CAsmEvS[CAsmEvP];
+    Inc(CAsmEvP);
+    b := CAsmEvUn;
+    if op = '*' then r := r * b
+    else
+    begin
+      if b = 0 then begin CAsmSecErr := 'division by zero'; b := 1; end;
+      if op = '/' then r := r div b else r := r mod b;
+    end;
+    CAsmEvSk;
+  end;
+  Result := r;
+end;
+
+function CAsmEvAdd: Int64;
+var r: Int64; op: Char;
+begin
+  r := CAsmEvMul;
+  CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] in ['+', '-']) do
+  begin
+    op := CAsmEvS[CAsmEvP];
+    Inc(CAsmEvP);
+    if op = '+' then r := r + CAsmEvMul else r := r - CAsmEvMul;
+    CAsmEvSk;
+  end;
+  Result := r;
+end;
+
+function CAsmEvShf: Int64;
+var r: Int64; op: Char;
+begin
+  r := CAsmEvAdd;
+  CAsmEvSk;
+  while (CAsmEvP < Length(CAsmEvS)) and
+        (((CAsmEvS[CAsmEvP] = '<') and (CAsmEvS[CAsmEvP + 1] = '<')) or
+         ((CAsmEvS[CAsmEvP] = '>') and (CAsmEvS[CAsmEvP + 1] = '>'))) do
+  begin
+    op := CAsmEvS[CAsmEvP];
+    Inc(CAsmEvP, 2);
+    if op = '<' then r := r shl CAsmEvAdd else r := r shr CAsmEvAdd;
+    CAsmEvSk;
+  end;
+  Result := r;
+end;
+
+function CAsmEvCmp: Int64;
+var r, b: Int64; op: AnsiString; t: Boolean;
+begin
+  r := CAsmEvShf;
+  CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] in ['<', '>', '=', '!']) and
+        not ((CAsmEvP < Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = CAsmEvS[CAsmEvP + 1]) and
+             (CAsmEvS[CAsmEvP] in ['<', '>'])) do
+  begin
+    op := CAsmEvS[CAsmEvP];
+    Inc(CAsmEvP);
+    if (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '=') then begin op := op + '='; Inc(CAsmEvP); end;
+    if (op = '=') or (op = '!') then begin CAsmSecErr := 'bad operator ' + op; Result := 0; Exit; end;
+    b := CAsmEvShf;
+    if op = '<' then t := r < b
+    else if op = '>' then t := r > b
+    else if op = '<=' then t := r <= b
+    else if op = '>=' then t := r >= b
+    else if op = '==' then t := r = b
+    else t := r <> b;
+    if t then r := -1 else r := 0;
+    CAsmEvSk;
+  end;
+  Result := r;
+end;
+
+function CAsmEvAnd: Int64;
+var r: Int64;
+begin
+  r := CAsmEvCmp; CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '&') and
+        not ((CAsmEvP < Length(CAsmEvS)) and (CAsmEvS[CAsmEvP + 1] = '&')) do
+  begin Inc(CAsmEvP); r := r and CAsmEvCmp; CAsmEvSk; end;
+  Result := r;
+end;
+
+function CAsmEvXor: Int64;
+var r: Int64;
+begin
+  r := CAsmEvAnd; CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '^') do
+  begin Inc(CAsmEvP); r := r xor CAsmEvAnd; CAsmEvSk; end;
+  Result := r;
+end;
+
+function CAsmEvBOr: Int64;
+var r: Int64;
+begin
+  r := CAsmEvXor; CAsmEvSk;
+  while (CAsmEvP <= Length(CAsmEvS)) and (CAsmEvS[CAsmEvP] = '|') and
+        not ((CAsmEvP < Length(CAsmEvS)) and (CAsmEvS[CAsmEvP + 1] = '|')) do
+  begin Inc(CAsmEvP); r := r or CAsmEvXor; CAsmEvSk; end;
+  Result := r;
+end;
+
 function CAsmSecEval(const s: AnsiString; var v: Int64): Boolean;
-var p: Integer;
-
-  procedure Sk;
-  begin
-    while (p <= Length(s)) and (s[p] in [' ', #9]) do Inc(p);
-  end;
-
-  function Prim: Int64; forward;
-
-  function Un: Int64;
-  begin
-    Sk;
-    if (p <= Length(s)) and (s[p] = '-') then begin Inc(p); Result := -Un(); end
-    else if (p <= Length(s)) and (s[p] = '~') then begin Inc(p); Result := not Un(); end
-    else if (p <= Length(s)) and (s[p] = '!') then
-    begin
-      Inc(p);
-      if Un() = 0 then Result := 1 else Result := 0;
-    end
-    else if (p <= Length(s)) and (s[p] = '+') then begin Inc(p); Result := Un(); end
-    else Result := Prim;
-  end;
-
-  function Mul: Int64;
-  var r, b: Int64;
-  begin
-    r := Un;
-    Sk;
-    while (p <= Length(s)) and (s[p] in ['*', '/', '%']) do
-    begin
-      Inc(p);
-      if s[p - 1] = '*' then r := r * Un
-      else
-      begin
-        b := Un;
-        if b = 0 then begin CAsmSecErr := 'division by zero'; b := 1; end;
-        if s[p - 1] = '/' then r := r div b else r := r mod b;
-      end;
-      Sk;
-    end;
-    Result := r;
-  end;
-
-  function Add: Int64;
-  var r: Int64;
-  begin
-    r := Mul;
-    Sk;
-    while (p <= Length(s)) and (s[p] in ['+', '-']) do
-    begin
-      Inc(p);
-      if s[p - 1] = '+' then r := r + Mul else r := r - Mul;
-      Sk;
-    end;
-    Result := r;
-  end;
-
-  function Shf: Int64;
-  var r: Int64;
-  begin
-    r := Add;
-    Sk;
-    while (p < Length(s)) and (((s[p] = '<') and (s[p + 1] = '<')) or ((s[p] = '>') and (s[p + 1] = '>'))) do
-    begin
-      Inc(p, 2);
-      if s[p - 1] = '<' then r := r shl Add else r := r shr Add;
-      Sk;
-    end;
-    Result := r;
-  end;
-
-  function Cmp: Int64;
-  var r, b: Int64; op: AnsiString; t: Boolean;
-  begin
-    r := Shf;
-    Sk;
-    while (p <= Length(s)) and (s[p] in ['<', '>', '=', '!']) and
-          not ((p < Length(s)) and (s[p] = s[p + 1]) and (s[p] in ['<', '>'])) do
-    begin
-      op := s[p];
-      Inc(p);
-      if (p <= Length(s)) and (s[p] = '=') then begin op := op + '='; Inc(p); end;
-      if (op = '=') or (op = '!') then begin CAsmSecErr := 'bad operator ' + op; Result := 0; Exit; end;
-      b := Shf;
-      if op = '<' then t := r < b
-      else if op = '>' then t := r > b
-      else if op = '<=' then t := r <= b
-      else if op = '>=' then t := r >= b
-      else if op = '==' then t := r = b
-      else t := r <> b;
-      if t then r := -1 else r := 0;
-      Sk;
-    end;
-    Result := r;
-  end;
-
-  function BAnd: Int64;
-  var r: Int64;
-  begin
-    r := Cmp; Sk;
-    while (p <= Length(s)) and (s[p] = '&') and not ((p < Length(s)) and (s[p + 1] = '&')) do
-    begin Inc(p); r := r and Cmp; Sk; end;
-    Result := r;
-  end;
-
-  function BXor: Int64;
-  var r: Int64;
-  begin
-    r := BAnd; Sk;
-    while (p <= Length(s)) and (s[p] = '^') do begin Inc(p); r := r xor BAnd; Sk; end;
-    Result := r;
-  end;
-
-  function BOr: Int64;
-  var r: Int64;
-  begin
-    r := BXor; Sk;
-    while (p <= Length(s)) and (s[p] = '|') and not ((p < Length(s)) and (s[p + 1] = '|')) do
-    begin Inc(p); r := r or BXor; Sk; end;
-    Result := r;
-  end;
-
-  function Prim: Int64;
-  var q, code: Integer; r: Int64; t: AnsiString;
-  begin
-    Result := 0;
-    Sk;
-    if p > Length(s) then begin CAsmSecErr := 'missing operand'; Exit; end;
-    if s[p] = '(' then
-    begin
-      Inc(p);
-      Result := BOr;
-      Sk;
-      if (p > Length(s)) or (s[p] <> ')') then begin CAsmSecErr := 'missing )'; Exit; end;
-      Inc(p);
-      Exit;
-    end;
-    if not (s[p] in ['0'..'9']) then
-    begin
-      CAsmSecErr := 'not a number: ' + Copy(s, p, 24);
-      p := Length(s) + 1;
-      Exit;
-    end;
-    q := p;
-    while (p <= Length(s)) and (s[p] in ['0'..'9', 'a'..'f', 'A'..'F', 'x', 'X']) do Inc(p);
-    t := Copy(s, q, p - q);
-    if (Length(t) > 2) and (t[1] = '0') and (t[2] in ['x', 'X']) then t := '$' + Copy(t, 3, Length(t));
-    Val(t, r, code);
-    if code <> 0 then CAsmSecErr := 'not a number: ' + Copy(s, q, p - q);
-    Result := r;
-  end;
-
 begin
   CAsmSecErr := '';
-  p := 1;
-  v := BOr;
-  Sk;
-  if (CAsmSecErr = '') and (p <= Length(s)) then CAsmSecErr := 'trailing text: ' + Copy(s, p, 24);
+  CAsmEvS := s;
+  CAsmEvP := 1;
+  v := CAsmEvBOr;
+  CAsmEvSk;
+  if (CAsmSecErr = '') and (CAsmEvP <= Length(CAsmEvS)) then
+    CAsmSecErr := 'trailing text: ' + Copy(CAsmEvS, CAsmEvP, 24);
   Result := CAsmSecErr = '';
 end;
 
@@ -15178,8 +15193,9 @@ begin
               e := CFsaTrim(Copy(rest, p, k - p));
               p := k + 1;
               if e = '' then Continue;
-              t := StringReplace(e, ' ', '', [rfReplaceAll]);
-              t := StringReplace(t, #9, '', [rfReplaceAll]);
+              t := '';
+              for rs := 1 to Length(e) do
+                if not (e[rs] in [' ', #9]) then t := t + e[rs];
               if (n = 4) and (Length(t) > 2) and (Copy(t, Length(t) - 1, 2) = '-.') then
               begin
                 { `label - .`: an R_X86_64_PC32, resolved below }
