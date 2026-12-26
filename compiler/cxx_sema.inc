@@ -8967,6 +8967,30 @@ var
 
 { analyse everything marked used and not analysed yet; the emitter calls it
   again, since emitting (an implicit constructor, a vtable) can use more }
+{ is d a member of a class instance one of whose value arguments is an
+  expression still naming template parameters (`G<P1::num, P1::num>`
+  made while a partial specialization's alias was substituted with P1
+  unbound): that instance is no real one. Its static member's
+  initializer `B == 0 ? A : G<B, A % B>::value` made another such G, and
+  that one another, without end (libstdc++ chrono's common_type of two
+  durations, std::ratio over __static_gcd) }
+function CxsInPatternValueInstance(d: Integer): Boolean;
+var c, l, i, a: Integer;
+begin
+  Result := False;
+  if (CtDScope[d] < 0) or (CtSKind[CtDScope[d]] <> cskClass) then Exit;
+  c := CtSOwner[CtDScope[d]];
+  if (c < 0) or (CtDTArgs[c] < 0) then Exit;
+  l := CtDTArgs[c];
+  for i := 0 to CtListLen(l) - 1 do begin
+    a := CtListAt(l, i);
+    if (a >= 0) and (CtAKind[a] = 2) and (CtADecl[a] < 0) and (CtANode[a] >= 0) and
+       not CxtLiteralNode(CtANode[a]) and CxsNodeDependent(CtANode[a], 0) then begin
+      Result := True; Exit;
+    end;
+  end;
+end;
+
 procedure CxsDrain;
 var d: Integer;
 begin
@@ -8975,6 +8999,7 @@ begin
     d := CxsWork[CxsWorkPos];
     Inc(CxsWorkPos);
     if CxsIsTemplated(d) then Continue;
+    if CxsInPatternValueInstance(d) then Continue;
     CxsSynthDefaulted(d);
     if ((CtDKind[d] = cdkFunc) or (CtDKind[d] = cdkVar)) and (CtDBody[d] < 0) and (CtDPattern[d] >= 0) then
     begin
