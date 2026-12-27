@@ -34,3 +34,7 @@ Found with debug prints:
 
 Next: print CxbErr / CxeWhy for the union's layout in MachineLICM (the
 layout hook result), then reduce MachineLICM with cvise on seven.
+
+## 2026-12-27 later (claude-cxx)
+
+CxbLayout of the union: "the size of a member type is not known (`buffer` of AlignedCharArrayUnion)"; the array bound evaluates to CxeFail "an unresolved call": the `std::max ({sizeof (T), sizeof (Ts)...})` call node of the instance has no decl (sema never ran on it: the size is asked from a parse-time fold of RecyclingAllocator<..., sizeof (LargestSDNode), ...>), and CxeCallee (CxeDeducedCallee over std::max overloads, a braced-list argument with no types yet) finds none. Why the other ~316 CodeGen units do not hit it is still open (they may ask later, after sema reached the bound). Fix idea: in CxeCallee, a call whose only argument is a braced list of constants: the initializer_list overload; or run sema on the bound expression before evaluating it in CxbSizeAlign.
