@@ -5675,6 +5675,16 @@ begin
     Result := False;
 end;
 
+function CBakeFieldIsArray(node: Integer): Boolean;
+var rec, fi: Integer;
+begin
+  Result := False;
+  rec := ResolveNodeRec(ASTLeft[node]);
+  if rec < REC_UCLASS_BASE then Exit;
+  fi := FindUField(rec - REC_UCLASS_BASE, GetASTIdentName(node));
+  Result := (fi >= 0) and UFldIsArray[fi];
+end;
+
 function CBakeAddrValue(node: Integer; var kind, target: Integer; var addend: Int64): Boolean;
 { A constant ADDRESS value: a string literal, a function, `&global...`, an
   array name (it decays), or one of those plus a byte offset the frontend has
@@ -5743,6 +5753,16 @@ begin
         target := ASTIVal[node];
         addend := 0;
         Result := (target >= 0) and (target < ProcCount);
+      end;
+    AN_FIELD:
+      { an ARRAY member decays to its address: fs/file.c's
+        `.close_on_exec = init_files.close_on_exec_init` }
+      if CBakeFieldIsArray(node) and CBakeAddrOf(node, sym, off) then
+      begin
+        kind := CDR_SYM;
+        target := sym;
+        addend := off;
+        Result := True;
       end;
     AN_ADDR:
       if CBakeAddrOf(ASTLeft[node], sym, off) then
@@ -6058,7 +6078,15 @@ begin
   rec := ResolveNodeRec(target);
   if rec = REC_NONE then Exit;
   rsz := RecSize(rec);
-  if (rsz <= 0) or (off + rsz > SymAllocSize[sym]) then Exit;
+  { an EMPTY struct (GNU C, size 0 as in gcc): no bytes to bake, whatever
+    its initialiser -- Linux's UP arch_spinlock_t inside every
+    DEFINE_MUTEX, `.wait_lock = (raw_spinlock_t) { .raw_lock = { }, }` }
+  if rsz = 0 then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (rsz < 0) or (off + rsz > SymAllocSize[sym]) then Exit;
   dst := SymOffDataPart(Syms[sym].Offset) + Integer(off);
   if (value >= 0) and (ASTKind[value] = AN_DEFAULT) then
   begin

@@ -96,10 +96,125 @@ begin
   Result := $8000 or k;
 end;
 
+{ An aligned(...) argument the lexer cannot evaluate because it names a
+  struct (`__aligned__(sizeof(struct __call_single_data))`, Linux's
+  call_single_data_t): kept as text, its value $8040 + id, and evaluated
+  when the parser first asks (CAttrAlignOf), with the parser's types
+  (CAttrParserTypeSize). }
+const CATTR_PEND_BASE = $8040;
+var
+  CAttrPendText: array of AnsiString;
+  CAttrPendVal: array of Integer;
+  CAttrPendCount: Integer;
+  CAttrAtParseTime: Boolean;   { CAttrAlignExprAt may ask the parser about a type }
+
+function CAttrParserTypeSize(const ty: AnsiString; isAlign: Boolean): Integer; forward;
+function CAttrAlignExprAt(const s: AnsiString; var j: Integer): Integer; forward;
+
+function CAttrPendResolve(id: Integer): Integer;
+var j, v: Integer; t: AnsiString;
+begin
+  if CAttrPendVal[id] > 0 then
+  begin
+    Result := CAttrPendVal[id];
+    Exit;
+  end;
+  t := CAttrPendText[id];
+  j := 1;
+  CAttrAtParseTime := True;
+  v := CAttrAlignExprAt(t, j);
+  CAttrAtParseTime := False;
+  while (j <= Length(t)) and (t[j] in [' ', #9, #10, #13]) do Inc(j);
+  if (v <= 0) or (j <= Length(t)) then
+  begin
+    Warn('C: cannot evaluate the argument of __attribute__((aligned(...))) in "(' +
+         t + ')"; using the target''s biggest alignment');
+    if TargetArch = TARGET_ARM32 then v := 8 else v := 16;
+  end;
+  CAttrPendVal[id] := v;
+  Result := v;
+end;
+
 function CAttrAlignOf(w: Integer): Integer;
 begin
   Result := w and $FFFF;
-  if (Result > $8000) and (Result <= $8000 + 30) then Result := 1 shl (Result and 31);
+  if (Result >= CATTR_PEND_BASE) and (Result - CATTR_PEND_BASE < CAttrPendCount) then
+    Result := CAttrPendResolve(Result - CATTR_PEND_BASE)
+  else if (Result > $8000) and (Result <= $8000 + 30) then Result := 1 shl (Result and 31);
+end;
+
+{ Scalar typedefs the lexer has read (`typedef unsigned long kernel_ulong_t;`,
+  `typedef __u32 u32;`), so an attribute argument naming one --
+  Linux's aligned(sizeof(kernel_ulong_t)), __aligned__(__alignof__(u32)) --
+  is evaluated here, where the parser's types do not exist yet. It fell back
+  to 16 where gcc lays out 8 and 4. }
+var
+  CLexTdName: array of AnsiString;
+  CLexTdSize, CLexTdAlign: array of Integer;
+  CLexTdCount: Integer;
+
+function CLexTypedefIdx(const name: AnsiString): Integer;
+var q: Integer;
+begin
+  Result := -1;
+  for q := CLexTdCount - 1 downto 0 do
+    if CLexTdName[q] = name then
+    begin
+      Result := q;
+      Exit;
+    end;
+end;
+
+{ at a `;`: `typedef W... NAME ;` of plain words (no star, paren, bracket or brace) is noted with
+  the size and alignment those words give }
+procedure CLexNoteTypedef(semi: Integer);
+var q, k, sz, al: Integer; words, t: AnsiString;
+begin
+  if (semi < 3) or (Tokens[semi - 1].Kind <> tkIdent) then Exit;
+  q := semi - 2;
+  words := '';
+  while (q >= 0) and (semi - q <= 8) do
+  begin
+    { the type keywords are kinds of their own, with no text }
+    case Tokens[q].Kind of
+      tkCShort: t := 'short';
+      tkCLong: t := 'long';
+      tkCSigned: t := 'signed';
+      tkCUnsigned: t := 'unsigned';
+      tkCFloat: t := 'float';
+      tkCDouble: t := 'double';
+      tkConst: t := 'const';
+      tkInteger_T: t := 'int';
+      tkChar_T: t := 'char';
+    else
+      if Tokens[q].SLen <= 0 then Exit;
+      t := GetTokenStrFromRaw(Tokens[q].SOffset, Tokens[q].SLen);
+    end;
+    if t = 'typedef' then Break;
+    for k := 1 to Length(t) do
+      if not (t[k] in ['a'..'z', 'A'..'Z', '0'..'9', '_']) then Exit;
+    if (t = 'struct') or (t = 'union') or (t = 'enum') then Exit;
+    words := t + ' ' + words;
+    Dec(q);
+  end;
+  if (q < 0) or (semi - q > 8) or (words = '') then Exit;
+  t := 'sizeof(' + words + ')';
+  k := 1;
+  sz := CAttrAlignExprAt(t, k);
+  t := '__alignof__(' + words + ')';
+  k := 1;
+  al := CAttrAlignExprAt(t, k);
+  if (sz <= 0) or (al <= 0) then Exit;
+  if CLexTdCount >= Length(CLexTdName) then
+  begin
+    SetLength(CLexTdName, CLexTdCount * 2 + 64);
+    SetLength(CLexTdSize, CLexTdCount * 2 + 64);
+    SetLength(CLexTdAlign, CLexTdCount * 2 + 64);
+  end;
+  CLexTdName[CLexTdCount] := GetTokenStrFromRaw(Tokens[semi - 1].SOffset, Tokens[semi - 1].SLen);
+  CLexTdSize[CLexTdCount] := sz;
+  CLexTdAlign[CLexTdCount] := al;
+  Inc(CLexTdCount);
 end;
 
 function CAttrAlignExprAt(const s: AnsiString; var j: Integer): Integer;
@@ -169,6 +284,23 @@ var f, k: Integer; w, ty: AnsiString; ptrSz, depth: Integer; isAlign: Boolean;
     end;
     if (TargetArch = TARGET_X86_64) or (TargetArch = TARGET_AARCH64) then ptrSz := 8 else ptrSz := 4;
     if CStrContains(ty, '*') then begin Result := ptrSz; Exit; end;
+    { one word that is a typedef the lexer noted (CLexNoteTypedef) }
+    w := ty;
+    while (w <> '') and (w[1] in [' ', #9, #10, #13]) do w := Copy(w, 2, Length(w));
+    while (w <> '') and (w[Length(w)] in [' ', #9, #10, #13]) do w := Copy(w, 1, Length(w) - 1);
+    k := CLexTypedefIdx(w);
+    if k >= 0 then
+    begin
+      if isAlign then Result := CLexTdAlign[k] else Result := CLexTdSize[k];
+      Exit;
+    end;
+    { `struct X`, `union X`, a typedef of one: only the parser knows it }
+    if CAttrAtParseTime then
+    begin
+      Result := CAttrParserTypeSize(w, isAlign);
+      if Result > 0 then Exit;
+      Result := 0;
+    end;
     { word by word: the size is decided by the words present, as in a decl }
     k := 0;
     w := ' ' + ty + ' ';
@@ -213,11 +345,50 @@ var f, k: Integer; w, ty: AnsiString; ptrSz, depth: Integer; isAlign: Boolean;
   begin
     Result := Factor;
     SkipWs;
-    while (Result > 0) and (j <= Length(s)) and (s[j] = '*') do
+    while (Result > 0) and (j <= Length(s)) and ((s[j] = '*') or (s[j] = '/')) do
     begin
-      Inc(j);
-      f := Factor;
-      Result := Result * f;
+      { and a quotient: Linux's __aligned__(64/8) (a cache line in bytes
+        from its bits) }
+      if s[j] = '/' then
+      begin
+        Inc(j);
+        f := Factor;
+        if f <= 0 then begin Result := 0; Exit; end;
+        Result := Result div f;
+      end
+      else
+      begin
+        Inc(j);
+        f := Factor;
+        Result := Result * f;
+      end;
+      SkipWs;
+    end;
+  end;
+
+  { a sum of products: Linux's THREAD_SIZE alignment,
+    `((1ul) << 12) << (2 + 0)` }
+  function AlignSum: Integer;
+  var g: Integer;
+  begin
+    Result := AlignTerm;
+    SkipWs;
+    while (Result > 0) and (j <= Length(s)) and ((s[j] = '+') or (s[j] = '-')) do
+    begin
+      if s[j] = '+' then
+      begin
+        Inc(j);
+        g := AlignTerm;
+        if g < 0 then begin Result := 0; Exit; end;
+        Result := Result + g;
+      end
+      else
+      begin
+        Inc(j);
+        g := AlignTerm;
+        if g < 0 then begin Result := 0; Exit; end;
+        Result := Result - g;
+      end;
       SkipWs;
     end;
   end;
@@ -227,12 +398,12 @@ begin
     `(1 << CACHE_LINE_SHIFT)`, so `__aligned(CACHE_LINE_SIZE)` reads
     `(1 << 6)`. Not reading it fell back to 16 where gcc lays out 64.
     bug-c-aligned-with-a-shifted-argument-falls-back-to-16 }
-  Result := AlignTerm;
+  Result := AlignSum;
   SkipWs;
   while (Result > 0) and (j < Length(s)) and (s[j] = '<') and (s[j+1] = '<') do
   begin
     j := j + 2;
-    f := AlignTerm;
+    f := AlignSum;
     if (f < 0) or (f > 30) then begin Result := 0; Exit; end;
     Result := Result shl f;
     SkipWs;
@@ -278,7 +449,7 @@ begin
 end;
 
 function CAttrAlignedValueOf(const s: AnsiString): Integer;
-var i, j, v: Integer;
+var i, j, v, argStart, depthA: Integer;
 begin
   Result := 0;
   i := 1;
@@ -297,8 +468,30 @@ begin
       if (j <= Length(s)) and (s[j] = '(') then
       begin
         Inc(j);
+        argStart := j;
         v := CAttrAlignExprAt(s, j);
         while (j <= Length(s)) and (s[j] in [' ', #9, #10, #13]) do Inc(j);
+        if ((v <= 0) or (j > Length(s)) or (s[j] <> ')')) and (CAttrPendCount < 30000) and
+           ((Pos('struct', s) > 0) or (Pos('union', s) > 0)) then
+        begin
+          { names a struct: the parser evaluates it (CAttrPendResolve) }
+          j := argStart; depthA := 1;
+          while (j <= Length(s)) and (depthA > 0) do
+          begin
+            if s[j] = '(' then Inc(depthA) else if s[j] = ')' then Dec(depthA);
+            if depthA > 0 then Inc(j);
+          end;
+          if CAttrPendCount >= Length(CAttrPendText) then
+          begin
+            SetLength(CAttrPendText, CAttrPendCount * 2 + 16);
+            SetLength(CAttrPendVal, CAttrPendCount * 2 + 16);
+          end;
+          CAttrPendText[CAttrPendCount] := Copy(s, argStart, j - argStart);
+          CAttrPendVal[CAttrPendCount] := 0;
+          Result := CATTR_PEND_BASE + CAttrPendCount;
+          Inc(CAttrPendCount);
+          Exit;
+        end;
         if (v <= 0) or (j > Length(s)) or (s[j] <> ')') then
         begin
           { gcc's own rule for an argument it cannot use is an error; ours
@@ -1874,6 +2067,8 @@ begin
   CAttrConv386 := 0; CAttrConvTokCount := 0;
   CAttrSection := '';
   TokCount := 0; TokCharLen := 0;
+  CLexTdCount := 0;
+  CAttrPendCount := 0;
   CLexVolatilePending := False;
   CLexPendingDouble := False;
   CLexFloatN := CPGnucMajor >= 7;
@@ -2025,6 +2220,7 @@ begin
       CLexCleanOff[CLexCleanCount - 1] := Tokens[TokCount].SOffset;
       CLexCleanLine[CLexCleanCount - 1] := Tokens[TokCount].Line;
     end;
+    if Tokens[TokCount].Kind = tkSemicolon then CLexNoteTypedef(TokCount);
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until k = tkEOF;
   { The C region ENDS HERE, and saying so is what keeps its tkEOF alive.
@@ -2226,6 +2422,7 @@ begin
       CLexCleanOff[CLexCleanCount - 1] := Tokens[TokCount].SOffset;
       CLexCleanLine[CLexCleanCount - 1] := Tokens[TokCount].Line;
     end;
+    if Tokens[TokCount].Kind = tkSemicolon then CLexNoteTypedef(TokCount);
     Inc(TokCount); EnsureTokCapacity(TokCount+1);
   until k = tkEOF;
 

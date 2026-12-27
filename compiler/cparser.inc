@@ -4367,7 +4367,11 @@ begin
           converting it, and every conversion (assignment, cast, a void *
           parameter such as memcpy's) lands on the target's type either way.
           xz-utils' tuklib_memcpy_aligned (Nodisx). }
-        if (name = '__builtin_assume_aligned') and (argHead >= 0) then
+        { `__builtin_extract_return_addr(a)` / `__builtin_frob_return_addr(a)`:
+          a return address as the target stores it, which on every target
+          pxx has is the address itself (lib/vsprintf.c's %pS) }
+        if ((name = '__builtin_assume_aligned') or (name = '__builtin_extract_return_addr') or
+            (name = '__builtin_frob_return_addr')) and (argHead >= 0) then
         begin
           Result := ASTLeft[argHead];
           Exit;
@@ -6552,11 +6556,20 @@ end;
   distinct C types one kind (`long` and `long long` on LP64), and those
   compare equal here where gcc says 0. NetBSD's rump sources use it inside
   type-checking macros (__type_fit and friends). }
+var
+  { typeof(p->flex) of a flexible array member: the incomplete array type
+    T[], which only the type key below sees (Linux's __must_be_array in
+    struct_size(p, flex, n)). Set by ParseCDeclType's typeof arm. }
+  CTypeofFlexArr: Boolean;
+
 function CParseOneTypeKey: AnsiString;
-var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst: Boolean;
+var tk: TTypeKind; depth, baseTk, baseRec, tdNd, d, outer: Integer; isVoid, pteConst, flexArr: Boolean;
     tdDims: AnsiString;
 begin
+  CTypeofFlexArr := False;
   tk := ParseCDeclType;
+  flexArr := CTypeofFlexArr;
+  CTypeofFlexArr := False;
   isVoid := CTypeIsVoid;
   pteConst := CTypeBaseConst;
   { An ARRAY TYPE that came whole from a typedef or from typeof(array): its
@@ -6627,6 +6640,8 @@ begin
   Result := Result + ':*' + AIntToStr(depth);
   if (tdDims <> '') and (outer = 0) then
     Result := Result + tdDims;            { the array type itself }
+  if flexArr and (tdDims = '') and (outer = 0) then
+    Result := Result + '[]';
   while CurTok.Kind = tkLBrack do
   begin
     Next;
@@ -8900,6 +8915,10 @@ begin
       supplies the signature. The callee stays the whole assignment, so the
       store still happens, as the comma arm keeps its left operand. }
     Result := CNodeProcSig(ASTLeft[inner], commaCallee);
+    { a statement expression's value copied into its temporary
+      (READ_ONCE(n->output)(n, skb)): the temporary has no signature of its
+      own, the value does }
+    if Result < 0 then Result := CNodeProcSig(ASTRight[inner], commaCallee);
     Exit;
   end;
   if ASTKind[inner] = AN_TERNARY then
@@ -8985,6 +9004,15 @@ begin
       procaddr node. Enables the C `(gzgetc)(g)` parenthesized-function-name
       call idiom (zlib's gzgetc macro fallback arm). }
     Result := ASTIVal[inner]
+  else if (ASTKind[inner] = AN_ADDR) and (ASTLeft[inner] >= 0) and
+          (ASTKind[ASTLeft[inner]] = AN_PROCADDR) then
+  begin
+    { `(&fn)(args)`, and so `({ ...; &fn; })(args)` through the comma arm:
+      Linux's static_call(name) is a statement expression whose value is
+      &__SCT__name. `&fn` is fn's address, the procaddr node itself }
+    Result := ASTIVal[ASTLeft[inner]];
+    callee := ASTLeft[inner];
+  end
   else if (ASTKind[inner] = AN_CALL) and (derefCount >= 1) and
           (ProcRetProcSig[ASTIVal[inner]] < 0) and (ProcRetPtrElemProcSig[ASTIVal[inner]] >= 0) then
   begin
@@ -9946,6 +9974,22 @@ var idx: Integer;
 begin
   idx := FindCTagIdx(name);
   if idx >= 0 then Result := CTagRec[idx] else Result := -1;  { -1 also for a closed block's tag }
+end;
+
+{ for an aligned(...) argument the lexer kept (CAttrPendResolve): the size
+  or alignment of `struct X` / `union X` as declared so far, else 0 }
+function CAttrParserTypeSize(const ty: AnsiString; isAlign: Boolean): Integer;
+var w: AnsiString; rec: Integer;
+begin
+  Result := 0;
+  w := ty;
+  if Copy(w, 1, 7) = 'struct ' then w := Copy(w, 8, Length(w))
+  else if Copy(w, 1, 6) = 'union ' then w := Copy(w, 7, Length(w))
+  else Exit;
+  while (w <> '') and (w[1] = ' ') do w := Copy(w, 2, Length(w));
+  rec := FindCTag(w);
+  if rec < 0 then Exit;
+  if isAlign then Result := CRecAlign(rec) else Result := RecSize(rec);
 end;
 
 procedure AddCTag(const name: AnsiString; recId: Integer);
@@ -11216,7 +11260,11 @@ begin
                   for tyArrD := 0 to NDInfoNDims - 1 do CTypeTypedefDims[tyArrD] := NDInfoSpan[tyArrD];
                   CTypeTypedefArrLen := NDInfoSpan[0];
                   CTypeTdDimsOuter := 0;
-                end;
+                end
+                else if (ASTKind[tyNode] = AN_FIELD) and (CNodeFieldIdx(tyNode) >= 0) and
+                        UFldIsArray[CNodeFieldIdx(tyNode)] and
+                        (UFldArrLen[CNodeFieldIdx(tyNode)] = 0) then
+                  CTypeofFlexArr := True;   { `T m[]`: the type key's T[] }
               end
               { `typeof(&arr)`: a pointer to the array type. Only the type key
                 reads these dims (CTypeTdDimsOuter), so `typeof(&ia)` and
@@ -12461,6 +12509,9 @@ begin
       j := CRegVarBase[k];
       while (j < idx) and (Syms[j].Name <> CRegVarName[k]) do Inc(j);
       if j = idx then Result := CRegVarReg[k];
+      { `asm("%rdx")`: gcc takes the register with its % (Linux's get_user,
+        `asm("%"_ASM_DX)`) }
+      if (Result <> '') and (Result[1] = '%') then Result := Copy(Result, 2, Length(Result));
       Exit;
     end;
 end;
@@ -14881,7 +14932,10 @@ begin
     if (s[i] = '%') and (i < Length(s)) then
     begin
       j := i + 1;
-      if s[j] in ['c', 'P', 'p'] then Inc(j);
+      { %c/%P/%p, and the register width ones (%k[sel], extable_type_reg's
+        reg=): the register's number does not depend on its width }
+      if (s[j] in ['c', 'P', 'p', 'b', 'w', 'k', 'q', 'h']) and (j < Length(s)) and
+         (s[j + 1] in ['[', '0'..'9']) then Inc(j);
       n := -1;
       if (j <= Length(s)) and (s[j] = '[') then
       begin
@@ -15448,7 +15502,10 @@ begin
   while i < Length(dataPos) do
   begin
     j := dataPos[i];
-    t := CAsmSecSubstLabels(secFlags[dataPos[i + 3]], dataPos[i + 2], -1, lNum, lLine, lSec, lOff, nlab, osec, refs);
+    { `1b - %c2 - .` (runtime_const_ptr: the imm64 8 bytes before 1:)
+      is a label plus a constant, so the operands are read first }
+    t := CAsmSecSubstLabels(CAsmSecSubstOperands(secFlags[dataPos[i + 3]]), dataPos[i + 2], -1,
+                            lNum, lLine, lSec, lOff, nlab, osec, refs);
     if (refs <> 1) or not CAsmSecEval(t, v) then
       Error('C: inline asm `' + secFlags[dataPos[i + 3]] + ' - .` in section ' + secName[j]
             + ' must name one label');
@@ -18603,19 +18660,40 @@ end;
 { Does the statement tree at n hold a label or a case/default marker? A
   walk over Left/Right, bounded; a non-node payload can only make it answer
   True, which refuses a drop rather than allowing one. }
-function CNodeHasLabel(n, depth: Integer): Boolean;
+{ inner: n is inside a switch of its own, whose case/default are its own }
+function CNodeHasLabelIn(n, depth: Integer; inner: Boolean): Boolean;
 begin
   Result := False;
   if (n < 0) or (n >= ASTNodeCount) then Exit;
   if depth > 400 then begin Result := True; Exit; end;
-  if (ASTKind[n] = AN_LABEL) or (ASTKind[n] = AN_DEFAULT) or
-     ((ASTKind[n] = AN_CASE) and (ASTSLen[n] = 1)) then
+  if ASTKind[n] = AN_LABEL then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (not inner) and ((ASTKind[n] = AN_DEFAULT) or
+     ((ASTKind[n] = AN_CASE) and (ASTSLen[n] = 1))) then
   begin
     Result := True;
     Exit;
   end;
   if (ASTKind[n] = AN_INT_LIT) then Exit;
-  Result := CNodeHasLabel(ASTLeft[n], depth + 1) or CNodeHasLabel(ASTRight[n], depth + 1);
+  { `x := Default(T)` (CMakeZeroLocal, a local's zero-fill) is an AN_DEFAULT
+    too, and no label: only the target side can hold one }
+  if (ASTKind[n] = AN_ASSIGN) and (ASTRight[n] >= 0) and (ASTKind[ASTRight[n]] = AN_DEFAULT) then
+  begin
+    Result := CNodeHasLabelIn(ASTLeft[n], depth + 1, inner);
+    Exit;
+  end;
+  { an inner switch (percpu's switch (sizeof(...)) in a dropped arm): its
+    case and default labels are its own; a goto label still counts }
+  if ASTKind[n] = AN_SWITCH then inner := True;
+  Result := CNodeHasLabelIn(ASTLeft[n], depth + 1, inner) or CNodeHasLabelIn(ASTRight[n], depth + 1, inner);
+end;
+
+function CNodeHasLabel(n, depth: Integer): Boolean;
+begin
+  Result := CNodeHasLabelIn(n, depth, False);
 end;
 
 { Does statement n end in break/goto/continue, itself or as the last
@@ -24737,6 +24815,114 @@ begin
     end;
 end;
 
+{ `typeof(*X->m)` / `typeof(*X.m)` where X is declared `struct T *X` (or
+  `struct T X`) and T's body has the member `RET (*m)(PARAMS);`: the
+  member's tokens, as CTyFnFindDecl gives a function's. retStart..nameTok-1
+  is RET, lpar..rpar the parameter list, and endTok the `;` after T's body.
+  Linux's DECLARE_STATIC_CALL(apic_call_read, *apic->read) writes
+  `extern typeof(*apic->read) __SCT__apic_call_read;`. }
+{ Is f a name some `typedef ... ;` before `before` declares? Its OWN
+  declarator, not a parameter name inside it: f at paren depth 0 followed by
+  `(`, `;`, `[` or `,` (`typedef void fn_t(void)`), or `(f)` at depth 1
+  (`typedef void (fn_t)(void)`). A parameter named like a variable
+  (`typedef int cmp_t(struct rb_node *node)`) once turned rb_entry_safe's
+  typeof(node) into a type name. }
+function CTyFnIsTypedefName(const f: AnsiString; fromIdx, before: Integer): Boolean;
+var k, q, d, pd: Integer;
+begin
+  Result := False;
+  for k := fromIdx to before - 1 do
+    if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = 'typedef') then
+    begin
+      q := k + 1; d := 0; pd := 0;
+      while (q < before) and not ((Tokens[q].Kind = tkSemicolon) and (d = 0)) do
+      begin
+        if Tokens[q].Kind = tkBegin then Inc(d)
+        else if Tokens[q].Kind = tkEnd then Dec(d)
+        else if Tokens[q].Kind = tkLParen then Inc(pd)
+        else if Tokens[q].Kind = tkRParen then Dec(pd)
+        else if (d = 0) and (Tokens[q].Kind = tkIdent) and (CTyFnStr(q) = f) then
+        begin
+          if ((pd = 0) and (Tokens[q + 1].Kind in [tkLParen, tkSemicolon, tkLBrack, tkComma])) or
+             ((pd = 1) and (Tokens[q - 1].Kind = tkLParen) and (Tokens[q + 1].Kind = tkRParen) and
+              (Tokens[q + 2].Kind = tkLParen)) then
+          begin
+            Result := True;
+            Exit;
+          end;
+        end;
+        Inc(q);
+      end;
+    end;
+end;
+
+{ `struct` (its own token kind) or `union` }
+function CTyFnIsTagWord(k: Integer): Boolean;
+begin
+  Result := (Tokens[k].Kind = tkRecord) or
+            ((Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = 'union'));
+end;
+
+function CTyFnFindMember(const x, m: AnsiString; fromIdx, before: Integer;
+  var retStart, nameTok, lpar, rpar, endTok: Integer): Boolean;
+var k, q, tagTok, body, bodyEnd, d: Integer; tag: AnsiString;
+begin
+  Result := False;
+  tag := '';
+  for k := fromIdx + 2 to before - 1 do
+    if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = x) then
+    begin
+      q := k - 1;
+      if Tokens[q].Kind = tkStar then Dec(q);
+      if (q >= 1) and (Tokens[q].Kind = tkIdent) and CTyFnIsTagWord(q - 1) then
+        tag := CTyFnStr(q);
+    end;
+  if tag = '' then Exit;
+  body := -1;
+  for k := fromIdx + 1 to before - 2 do
+    if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = tag) and (Tokens[k + 1].Kind = tkBegin) and
+       CTyFnIsTagWord(k - 1) then
+    begin
+      tagTok := k;
+      body := k + 1;
+    end;
+  if body < 0 then Exit;
+  d := 0; bodyEnd := -1;
+  for k := body to before - 1 do
+  begin
+    if Tokens[k].Kind = tkBegin then Inc(d)
+    else if Tokens[k].Kind = tkEnd then
+    begin
+      Dec(d);
+      if d = 0 then begin bodyEnd := k; Break; end;
+    end;
+  end;
+  if bodyEnd < 0 then Exit;
+  endTok := bodyEnd + 1;
+  while (endTok < before) and (Tokens[endTok].Kind <> tkSemicolon) do Inc(endTok);
+  if endTok >= before then Exit;
+  for k := body + 3 to bodyEnd - 3 do
+    if (Tokens[k].Kind = tkIdent) and (CTyFnStr(k) = m) and (Tokens[k - 1].Kind = tkStar) and
+       (Tokens[k - 2].Kind = tkLParen) and (Tokens[k + 1].Kind = tkRParen) and
+       (Tokens[k + 2].Kind = tkLParen) then
+    begin
+      nameTok := k - 2;
+      lpar := k + 2;
+      q := CTyFnSkipParens(lpar, bodyEnd);
+      if q < 0 then Exit;
+      rpar := q - 1;
+      retStart := nameTok - 1;
+      while (retStart > body) and not (Tokens[retStart - 1].Kind in [tkSemicolon, tkBegin]) do
+      begin
+        if Tokens[retStart - 1].Kind in [tkComma, tkRParen, tkEnd] then Exit;
+        Dec(retStart);
+      end;
+      if retStart >= nameTok then Exit;
+      Result := True;
+      Exit;
+    end;
+end;
+
 function CRewriteTypeofOfFunction(fromIdx, toIdx: Integer): Integer;
 var i, n, j, retStart, nameTok, lpar, rpar, endTok, delta: Integer;
     f, tname: AnsiString;
@@ -24772,7 +24958,18 @@ begin
        (Tokens[i + 3].Kind = tkRParen) then
     begin
       f := CTyFnStr(i + 2);
-      if (not CTyFnShadowedLocally(f, fromIdx, i)) and
+      if CTyFnIsTypedefName(f, fromIdx, i) and not CTyFnShadowedLocally(f, fromIdx, i) then
+      begin
+        { typeof(T) of a type name is T: `extern typeof(fn_t) x;` with a
+          function typedef (DEFINE_STATIC_CALL_NULL(name, name_t)) is then
+          the declaration `extern fn_t x;` makes a prototype of }
+        t := Tokens[i + 2];
+        RemoveTokens(i, 4);
+        SetLength(out, 1); out[0] := t;
+        InsertTokens(i, out, 1);
+        delta := delta - 3;
+      end
+      else if (not CTyFnShadowedLocally(f, fromIdx, i)) and
          CTyFnFindDecl(f, fromIdx, i, retStart, nameTok, lpar, rpar, endTok) then
       begin
         tname := '__pxx_typeof_fn_' + f;
@@ -24810,6 +25007,43 @@ begin
         SetLength(out, 1); out[0] := t;
         InsertTokens(i, out, 1);
         delta := delta - 3;
+      end;
+    end
+    else if (i + 6 <= toIdx + delta) and (Tokens[i].Kind = tkIdent) and CIsTypeofWord(CTyFnStr(i)) and
+       (Tokens[i + 1].Kind = tkLParen) and (Tokens[i + 2].Kind = tkStar) and
+       (Tokens[i + 3].Kind = tkIdent) and (Tokens[i + 4].Kind = tkDot) and
+       (Tokens[i + 5].Kind = tkIdent) and (Tokens[i + 6].Kind = tkRParen) then
+    begin
+      { typeof(*X->m): a function type, from the member's declarator }
+      f := CTyFnStr(i + 3) + '__' + CTyFnStr(i + 5);
+      if CTyFnFindMember(CTyFnStr(i + 3), CTyFnStr(i + 5), fromIdx, i,
+                         retStart, nameTok, lpar, rpar, endTok) then
+      begin
+        tname := '__pxx_typeof_mfn_' + f;
+        if TokCharLen + 2 * Length(tname) + 16 > TOKCHAR_CAP then Exit;
+        have := False;
+        for d := 0 to nDone - 1 do if done[d] = '.' + f then have := True;
+        if not have then
+        begin
+          n := 0; SetLength(out, 32);
+          Put(CTyFnIdentTok('typedef', Tokens[nameTok]));
+          for j := retStart to nameTok - 1 do
+            if not ((Tokens[j].Kind = tkIdent) and CIsTopLevelSkipIdent(CTyFnStr(j))) then
+              Put(Tokens[j]);
+          Put(CTyFnIdentTok(tname, Tokens[nameTok]));
+          for j := lpar to rpar do Put(Tokens[j]);
+          t := Tokens[rpar]; t.Kind := tkSemicolon; t.SLen := 0;
+          Put(t);
+          InsertTokens(endTok + 1, out, n);
+          i := i + n; delta := delta + n;
+          if nDone >= Length(done) then SetLength(done, nDone * 2 + 8);
+          done[nDone] := '.' + f; Inc(nDone);
+        end;
+        t := CTyFnIdentTok(tname, Tokens[i]);
+        RemoveTokens(i, 7);
+        SetLength(out, 1); out[0] := t;
+        InsertTokens(i, out, 1);
+        delta := delta - 6;
       end;
     end;
     Inc(i);
@@ -34710,6 +34944,18 @@ begin
   Result := CAttrAlignInRange(first, k);
 end;
 
+{ `typedef struct S T __attribute__((aligned(32)));` (Linux's
+  call_single_data_t): the attribute after the typedef's name aligns T,
+  not S. first is the name's token. }
+procedure CTypedefAlignFromDecl(const nm: AnsiString; first: Integer);
+var a, ci: Integer;
+begin
+  a := CAttrAlignInDecl(first);
+  if a <= 0 then Exit;
+  ci := FindCTypedef(nm);
+  if (ci >= 0) and (a > CTypedefAlign[ci]) then CTypedefAlign[ci] := a;
+end;
+
 function CApplyAttrMode(tk: TTypeKind; bytes: Integer): TTypeKind;
 var uns: Boolean;
 begin
@@ -35203,6 +35449,7 @@ begin
           UClsIndexInvalidate;   { the row's NAME changed / table reset: the name index must rebuild }
           UClsNLen[ci] := nmLen;
           AddCTypedefEx(nm, tyRecord, Ord(tyUnknown), REC_UCLASS_BASE + ci);
+          CTypedefAlignFromDecl(nm, TokPos - 1);
           CTypedefReadDims(nm);
         end;
       end;
@@ -35238,6 +35485,7 @@ begin
         else
         begin
           AddCTypedefEx(nm, tyRecord, Ord(tyUnknown), REC_UCLASS_BASE + ci);
+          CTypedefAlignFromDecl(nm, TokPos - 1);
           CTypedefReadDims(nm);
         end;
       end

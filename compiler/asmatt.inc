@@ -1964,7 +1964,8 @@ end;
 
 procedure AttEncodeOne;
 var mn, base: AnsiString;
-    size, nops, i, n, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize: Integer;
+    size, nops, i, n, tmpKind, tmpReg, tmpIdx, tmpScale, tmpSize, callProc, savePos: Integer;
+    callName: AnsiString;
     movxSrc, movxDst: Integer; movxSigned: Boolean;
     tmpVal, v: Int64;
 begin
@@ -2140,14 +2141,45 @@ begin
   { `call %c[old]` / `call %P1` of a "i"(fn) operand (Linux's
     alternative_call): a placeholder of the call's own length, replaced at
     the blit by the call the compiler emits for fn (AsmProcFix*) }
-  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq')) and (AttPeek = '%') and
-     (AttPeek2 in ['c', 'P', 'p']) then
+  { `call NAME` of a function this unit declares (Linux's
+    ALTERNATIVE("call __sw_hweight64", ...), `call rep_movs_alternative`):
+    the same placeholder, the callee found by name }
+  callProc := -1;
+  if (CaseEqual(mn, 'call') or CaseEqual(mn, 'callq')) and
+     (AttIsAlpha(AttPeek) or (AttPeek = '_')) and (AttPeek <> '%') then
   begin
-    Inc(AttPos, 2);
-    if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
-    if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindProc[n] < 0) then
-      Error('C: inline asm template calls operand %' + AIntToStr(n)
-            + ', which is not a function ("i"(fn))');
+    savePos := AttPos;
+    callName := AttReadWord;
+    { `call __put_user_%c[size]` (uaccess.h's do_put_user_call): an "i"
+      operand's value is part of the name }
+    while (AttPeek = '%') and (AttPeek2 = 'c') and AttExtended do
+    begin
+      Inc(AttPos, 2);
+      if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
+      if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindGlob[n] >= 0) or (AttBindProc[n] >= 0) then
+      begin
+        callName := '';
+        Break;
+      end;
+      callName := callName + AIntToStr(AttBindImm[n]) + AttReadWord;
+    end;
+    AttSkipSpace;
+    if AttAtSeparator and (callName <> '') then callProc := FindProc(callName);
+    if callProc < 0 then AttPos := savePos;
+  end;
+  if (callProc >= 0) or ((CaseEqual(mn, 'call') or CaseEqual(mn, 'callq')) and (AttPeek = '%') and
+     (AttPeek2 in ['c', 'P', 'p'])) then
+  begin
+    if callProc < 0 then
+    begin
+      Inc(AttPos, 2);
+      if AttPeek = '[' then n := AttReadNamedOperand else n := AttReadOperandNumber;
+      if (AttBindKind[n] <> ATTBIND_IMM) or (AttBindProc[n] < 0) then
+        Error('C: inline asm template calls operand %' + AIntToStr(n)
+              + ', which is not a function ("i"(fn))');
+      callProc := AttBindProc[n];
+    end;
+    n := callProc;
     if AsmProcFixCount >= Length(AsmProcFixPos) then
     begin
       SetLength(AsmProcFixPos, AsmProcFixCount * 2 + 16);
@@ -2155,16 +2187,16 @@ begin
       SetLength(AsmProcFixProc, AsmProcFixCount * 2 + 16);
     end;
     AsmProcFixPos[AsmProcFixCount] := AsmBytesCount;
-    AsmProcFixProc[AsmProcFixCount] := AttBindProc[n];
+    AsmProcFixProc[AsmProcFixCount] := n;
     { 5: E8 rel32, a body here or a replacement section; 6: addr32 call, as
       the object writer spells a call to an external }
-    if AttRegionEncode or not ProcExternal[AttBindProc[n]] then AsmProcFixLen[AsmProcFixCount] := 5
+    if AttRegionEncode or not ProcExternal[n] then AsmProcFixLen[AsmProcFixCount] := 5
     else AsmProcFixLen[AsmProcFixCount] := 6;
     if AsmProcFixLen[AsmProcFixCount] = 6 then AsmB($67);
     AsmB($E8); AsmB(0); AsmB(0); AsmB(0); AsmB(0);
     Inc(AsmProcFixCount);
     AttSkipSpace;
-    if not AttAtSeparator then Error('C: inline asm template: text after call %c' + AIntToStr(n));
+    if not AttAtSeparator then Error('C: inline asm template: text after a call');
     Exit;
   end;
 

@@ -21467,7 +21467,7 @@ test-core: $(COMPILER)
 	tools/expect_same.sh test_generic_implsect_dup26 "$$($(TESTTMP)/test_generic_implsect_dup26)" "42 202 4"
 	# C: a file-scope variable used above its declaration is undeclared there; an extern above makes it legal
 	@./$(COMPILER) test/c_use_before_declaration_fail.c $(TESTTMP)/c_ubd 2>&1 \
-	  | grep -q "'later' undeclared here: its declaration comes later" \
+	  | grep -q "'later' undeclared here.*: its declaration comes later" \
 	  || { echo 'c_use_before_declaration_fail: FAIL - expected an undeclared error'; exit 1; }
 	@./$(COMPILER) test/c_use_after_extern_declaration.c $(TESTTMP)/c_uaed > /dev/null && \
 	  tools/expect_same.sh c_use_after_extern_declaration "$$($(TESTTMP)/c_uaed)" "42"
@@ -21502,6 +21502,29 @@ test-core: $(COMPILER)
 	  ./$(COMPILER) -O2 --emit-obj test/c_asm_extable_type_reg.c $(TESTTMP)/c_aetr.o > /dev/null && \
 	  gcc -no-pie -o $(TESTTMP)/c_aetr $(TESTTMP)/c_aetr.o && \
 	  tools/expect_same.sh c_asm_extable_type_reg "$$($(TESTTMP)/c_aetr | sort)" "$$($(TESTTMP)/c_aetr_gcc | sort)"
+	@./$(COMPILER) -O2 -ffreestanding --emit-obj test/c_compound_literal_of_empty_struct_member.c $(TESTTMP)/c_cloes.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_cloes $(TESTTMP)/c_cloes.o && \
+	  gcc -w -o $(TESTTMP)/c_cloes_gcc test/c_compound_literal_of_empty_struct_member.c && \
+	  tools/expect_same.sh c_compound_literal_of_empty_struct_member "$$($(TESTTMP)/c_cloes)" "$$($(TESTTMP)/c_cloes_gcc)"
+	@./$(COMPILER) -O2 test/c_static_call_typeof_member.c $(TESTTMP)/c_sctm > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_sctm_gcc test/c_static_call_typeof_member.c && \
+	  tools/expect_same.sh c_static_call_typeof_member "$$($(TESTTMP)/c_sctm)" "$$($(TESTTMP)/c_sctm_gcc)"
+	@./$(COMPILER) test/c_aligned_sizeof_typedef.c $(TESTTMP)/c_ast > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_ast_gcc test/c_aligned_sizeof_typedef.c && \
+	  tools/expect_same.sh c_aligned_sizeof_typedef "$$($(TESTTMP)/c_ast)" "$$($(TESTTMP)/c_ast_gcc)"
+	@./$(COMPILER) test/c_aligned_struct_typedef.c $(TESTTMP)/c_astd > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_astd_gcc test/c_aligned_struct_typedef.c && \
+	  tools/expect_same.sh c_aligned_struct_typedef "$$($(TESTTMP)/c_astd)" "$$($(TESTTMP)/c_astd_gcc)"
+	@./$(COMPILER) -O2 test/c_read_once_member_call.c $(TESTTMP)/c_romc > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_romc_gcc test/c_read_once_member_call.c && \
+	  tools/expect_same.sh c_read_once_member_call "$$($(TESTTMP)/c_romc)" "$$($(TESTTMP)/c_romc_gcc)"
+	@./$(COMPILER) -O2 test/c_must_be_array_flexible_member.c $(TESTTMP)/c_mbafm > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_mbafm_gcc test/c_must_be_array_flexible_member.c && \
+	  tools/expect_same.sh c_must_be_array_flexible_member "$$($(TESTTMP)/c_mbafm)" "$$($(TESTTMP)/c_mbafm_gcc)"
+	@./$(COMPILER) -O2 -ffreestanding --emit-obj test/c_static_init_array_member_decay.c $(TESTTMP)/c_siamd.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_siamd $(TESTTMP)/c_siamd.o && \
+	  gcc -O2 -w -o $(TESTTMP)/c_siamd_gcc test/c_static_init_array_member_decay.c && \
+	  tools/expect_same.sh c_static_init_array_member_decay "$$($(TESTTMP)/c_siamd)" "$$($(TESTTMP)/c_siamd_gcc)"
 	@./$(COMPILER) test/c_unnamed_bitfield_then_named.c $(TESTTMP)/c_ubtn > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_ubtn_gcc test/c_unnamed_bitfield_then_named.c && \
 	  tools/expect_same.sh c_unnamed_bitfield_then_named "$$($(TESTTMP)/c_ubtn)" "$$($(TESTTMP)/c_ubtn_gcc)"

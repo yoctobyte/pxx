@@ -41,6 +41,19 @@ static int classify(int v)
 {
     switch (v) { case 1: return 10; case 2 ... 5: return 20; default: return 30; }
 }
+/* percpu's shape: a dead arm holding a switch of its own (its case and
+   default are its own) and a zero-filled struct local (mm/vmalloc.c) */
+struct pair { long a, b; };
+static long nested(void)
+{
+    long r = 0;
+    switch (sizeof(int)) {
+    case 4: r = 4; break;
+    case 8: { struct pair p = { 0 }; switch (r) { case 1: p.a = 1; break; default: p.b = 2; } r = p.a + p.b; break; }
+    default: r = -1;
+    }
+    return r;
+}
 int main(void)
 {
     int i = 5; unsigned char c = 7; long l = 9;
@@ -51,6 +64,6 @@ int main(void)
     switch (3) { case 1: t += 1; case 3: t += 3; case 4: t += 4; break; case 5: t += 5; }
     switch (4) { case 2 ... 6: t += 100; break; default: t += 1000; }
     switch (7) { default: t += 10000; break; case 7: t += 20000; }
-    printf("%d %d %d %d %ld %ld %d %d %d\n", r1, i, r2, c, r3, l, t, classify(1), classify(4));
+    printf("%d %d %d %d %ld %ld %d %d %d %ld\n", r1, i, r2, c, r3, l, t, classify(1), classify(4), nested());
     return 0;
 }

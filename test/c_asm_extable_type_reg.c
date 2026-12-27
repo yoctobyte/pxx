@@ -58,9 +58,26 @@ static inline void unused_cross_section(void)
 {
     asm volatile("jmp 6f\n7:\n.pushsection .pxx_aux,\"ax\"\n6: jmp 7b\n.popsection\n");
 }
+/* runtime_const_ptr: `.long 1b - %c2 - .` names the imm64 of the mov,
+   %c2 bytes before the label, for the kernel to patch at boot */
+extern int __start_pxx_rc[], __stop_pxx_rc[];
+static __attribute__((noinline)) unsigned long rc(void)
+{
+    unsigned long r;
+    asm("mov %1,%0\n1:\n.pushsection pxx_rc,\"a\"\n\t.long 1b - %c2 - .\n.popsection"
+        : "=r"(r) : "i"((unsigned long)0x0123456789abcdefull), "i"(sizeof(long)));
+    return r;
+}
 int main(void)
 {
     struct ex *e;
+    int *q;
+    printf("rc=%lx\n", rc());
+    for (q = __start_pxx_rc; q < __stop_pxx_rc; q++) {
+        unsigned long imm;
+        __builtin_memcpy(&imm, (const char *)q + *q, 8);
+        printf("rc-entry-names-imm64=%d\n", imm == 0x0123456789abcdefull);
+    }
     printf("%d %ld\n", rd(41), rq(40));
     for (e = __start_pxx_ex; e < __stop_pxx_ex; e++) {
         const unsigned char *f = (const unsigned char *)&e->from + e->from;

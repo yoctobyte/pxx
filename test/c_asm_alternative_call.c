@@ -31,10 +31,16 @@ static __attribute__((noinline)) void c2(long *p)
     __asm__ volatile(ALT("call %P[old]", "call %P[new]", 6) : "+D"(p) : [old] "i"(loc_fn), [new] "i"(ext_new)
                      : "rax", "rcx", "rdx", "rsi", "r8", "r9", "r10", "r11", "memory", "cc");
 }
+/* `call NAME` by name, as __arch_hweight64 and copy_user_generic write it */
+static __attribute__((noinline)) void c3(long *p)
+{
+    __asm__ volatile(ALT("call ext_orig", "call ext_new", 8) : "+D"(p) :
+                     : "rax", "rcx", "rdx", "rsi", "r8", "r9", "r10", "r11", "memory", "cc");
+}
 int main(void)
 {
     long v = 1; struct alt *a;
-    c1(&v); c2(&v);
+    c1(&v); c2(&v); c3(&v);
     printf("v=%ld\n", v);
     for (a = __start_pxx_alt2; a < __stop_pxx_alt2; a++) {
         unsigned char *n = (unsigned char *)&a->repl + a->repl;

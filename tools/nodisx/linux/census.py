@@ -6,7 +6,8 @@ Usage: census.py BUILD_DIR PXX OUT_DIR [-j N] [--only LIST] [--keep]
 BUILD_DIR is a finished gcc build (O=... of Linux, with the .*.o.cmd files
 kbuild writes). For every C source there, pxx compiles it to an object with
 the command's -I/-D/-U/-include/-isystem/-nostdinc and the kernel's own code
-model flags; the rest of gcc's flags are left out. OUT_DIR gets one .log per
+model flags (none for a host program: no -nostdinc); the rest of gcc's
+flags are left out. OUT_DIR gets one .log per
 file, the objects (with --keep), and summary.txt: the count of files that
 compiled and the first error line of each that did not, grouped.
 
@@ -17,6 +18,13 @@ from concurrent.futures import ThreadPoolExecutor
 
 PXX_FLAGS = ['--emit-obj', '-O2', '-ffreestanding', '-mcmodel=kernel',
              '-mno-red-zone', '-mgeneral-regs-only']
+# a host program (scripts/kconfig, scripts/basic): built against the host
+# libc, so none of the kernel's code model flags
+HOST_FLAGS = ['--emit-obj', '-O2']
+
+
+def flags_for(cmd):
+    return PXX_FLAGS if '-nostdinc' in shlex.split(cmd) else HOST_FLAGS
 
 
 def commands(build):
@@ -81,7 +89,7 @@ def main():
         name = rel.replace('/', '__').replace('.o.cmd', '')
         obj = os.path.join(out, name + '.o')
         log = os.path.join(out, name + '.log')
-        argv = ['timeout', '-k', '5', '300', pxx] + PXX_FLAGS + pxx_args(cmd) + [src, obj]
+        argv = ['timeout', '-k', '5', '300', pxx] + flags_for(cmd) + pxx_args(cmd) + [src, obj]
         p = subprocess.run(argv, cwd=build, stdout=subprocess.PIPE,
                            stderr=subprocess.STDOUT, errors='replace')
         with open(log, 'w') as fh:
