@@ -2691,6 +2691,15 @@ begin
   if CtIsRef(p) then Result := CtDType[d] else Result := CtTyPtr(CtDType[d]);
 end;
 
+{ the same type, also once resolved (a typedef'd `Stmt::child_range`, an
+  iterator_range<...> specialization, against the instance class) }
+function CxtShapeSameT(a, b: Integer): Boolean;
+begin
+  Result := a = b;
+  if not Result and (a >= 0) and (b >= 0) and Assigned(CxtResolveHook) then
+    Result := CxtResolveHook(a) = CxtResolveHook(b);
+end;
+
 { does A's function type have P's shape where P names no parameter: the
   same cv and ref qualifiers, the same non-dependent return and parameter
   types (children () beside children () const) }
@@ -2706,9 +2715,9 @@ begin
   if (CtTCv[p] <> CtTCv[a]) or (CtTRefQ[p] <> CtTRefQ[a]) or (CtListLen(CtTList[p]) <> CtListLen(CtTList[a])) then begin
     Result := False; Exit;
   end;
-  if (CtTSub[p] >= 0) and not CxtDependent(CtTSub[p]) and (CtTSub[p] <> CtTSub[a]) then begin Result := False; Exit; end;
+  if (CtTSub[p] >= 0) and not CxtDependent(CtTSub[p]) and not CxtShapeSameT(CtTSub[p], CtTSub[a]) then begin Result := False; Exit; end;
   for i := 0 to CtListLen(CtTList[p]) - 1 do
-    if not CxtDependent(CtListAt(CtTList[p], i)) and (CtListAt(CtTList[p], i) <> CtListAt(CtTList[a], i)) then begin
+    if not CxtDependent(CtListAt(CtTList[p], i)) and not CxtShapeSameT(CtListAt(CtTList[p], i), CtListAt(CtTList[a], i)) then begin
       Result := False; Exit;
     end;
 end;
