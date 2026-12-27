@@ -7676,7 +7676,11 @@ begin
       CtNKid[CtNList[n]] := c;
       k := CtNode(cnkName, CtNTok[n]);
       CtNStr[k] := 'operator new';
-      if cq >= 0 then CtNQual[k] := cq;
+      { else the global one, not an enclosing class's: clang
+        DeclTemplate.cpp's `new (C) Common` in a member of a Decl, whose
+        operator new (size_t, const ASTContext &, DeclContext *, ...)
+        unqualified lookup found first }
+      if cq >= 0 then CtNQual[k] := cq else CtNQual[k] := CtGlobal;
       CtNA[CtNList[n]] := k;
       CxsSetDone(CtNList[n]);
       CxsDone[CtNList[n]] := False;
