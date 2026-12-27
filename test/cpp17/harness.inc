@@ -112,3 +112,22 @@ function CxsConvFnTo(c, cls, depth: Integer): Integer;
 begin
   Result := -1;
 end;
+
+procedure CxsAnalyseVarSpec(v: Integer);
+begin
+end;
+
+function CxsVarInitDoneOf(v: Integer): Boolean;
+begin
+  Result := True;
+end;
+
+function CxsTmplFunc(d: Integer): Integer;
+begin
+  Result := -1;
+end;
+
+function CxsResolveArgTypes(l: Integer): Integer;
+begin
+  Result := l;
+end;
