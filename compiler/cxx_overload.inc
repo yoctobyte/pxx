@@ -134,8 +134,13 @@ begin
   Result := False;
   if c < 0 then Exit;
   l := CtDBases[c];
+  { a base still a template-id (an instance's `BaseType` that was not a
+    class yet when the instance was made: llvm IRAttribute<Alignment,
+    StateWrapper<...>, AAAlign>) resolved here, as member lookup does
+    (CxtBaseClassOf): AAAlignFloating's `indicatePessimisticFixpoint ()`
+    found the member of IntegerStateBase, and *this did not convert to it }
   for i := 0 to CtListLen(l) - 1 do begin
-    bt := CxoClassOf(CtBType[CtListAt(l, i)]);
+    bt := CxtBaseClassOf(CtListAt(l, i));
     if (bt = b) or CxoIsBaseOf(b, bt) then begin Result := True; Exit; end;
   end;
 end;
@@ -1549,6 +1554,21 @@ begin
     first := 1;
   end else if member and (objNode >= 0) then begin
     CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, tmp); CxoCandIcs[r * CxoCandW] := tmp;
+    { the object's class chain made while a class it needs was not
+      complete: its bases substituted again, and the conversion tried once
+      more (CxtBasesUnresolved) }
+    if CxoCandIcs[r * CxoCandW].Kind = cxcNone then begin
+      pt := CxtClassOf(CtNType[objNode]);
+      ok := False;
+      for i := 1 to 8 do begin
+        if (pt < 0) or (CtDBases[pt] < 0) or (CtListLen(CtDBases[pt]) = 0) then Break;
+        if CxtBasesUnresolved(pt) and CxtRedoBases(pt) then ok := True;
+        pt := CxtClassOf(CtBType[CtListAt(CtDBases[pt], 0)]);
+      end;
+      if ok then begin
+        CxoObjIcs(CtNType[objNode], CtNCat[objNode], d, tmp); CxoCandIcs[r * CxoCandW] := tmp;
+      end;
+    end;
     if CxoCandIcs[r * CxoCandW].Kind = cxcNone then Exit;
   end;
   if na - first > np then begin if not variadic then Exit; end;

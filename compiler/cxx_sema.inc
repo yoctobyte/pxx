@@ -1909,10 +1909,11 @@ begin
   Result := cls = base;
   if Result or (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
   bl := CtDBases[cls];
+  { a base still a template-id resolved, as CxoIsBaseOf does }
   for i := 0 to CtListLen(bl) - 1 do
   begin
-    bt := CtUnqual(CtBType[CtListAt(bl, i)]);
-    if CxsIsClassT(bt) and CxsDerivesFrom(CtTDecl[bt], base, depth + 1) then
+    bt := CxtBaseClassOf(CtListAt(bl, i));
+    if (bt >= 0) and CxsDerivesFrom(bt, base, depth + 1) then
     begin
       Result := True;
       Exit;
