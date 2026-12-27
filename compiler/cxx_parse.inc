@@ -2002,6 +2002,10 @@ begin
     begin
       depTy := CtTyDependent(via, name, -1);
       Result := -2;
+      { its members' kinds, for what follows: `Analysis::Result (Function
+        &, ...)` in a MOCK_METHOD2 of llvm PassBuilderCallbacksTest is a
+        function type, Result a member type of the base's nested class }
+      if (CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) then CpQualScope := CtDInner[d];
       Continue;
     end;
     { ...and one found in the primary's scope behind a concrete
