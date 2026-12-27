@@ -8484,7 +8484,7 @@ end;
 
 procedure writeELFRelX64General(const outPath: AnsiString);
 var
-  i, wkI, k: Integer;
+  i, wkI, k, e: Integer;
   slotRead: array of Boolean;
   numLocalProcs, numExportProcs, numSyms, firstGlobal, extSym0: Integer;
   numLocalData, numExportData, numImportData, impSym0, dsym: Integer;
@@ -8507,6 +8507,20 @@ var
   f: Integer;
 {$endif}
 begin
+  { AN INLINE ASM WHOSE CODE WAS NEVER EMITTED: the optimiser folded away
+    the arm it was in (Linux's __access_ok, `if (__builtin_constant_p(..))`
+    with an asm in each arm), but its .pushsection data was laid out when
+    the template was read. Its `661b - .` was never resolved, and objtool
+    refused vmlinux.o (".altinstructions: can't find orig reloc"). gcc emits
+    no section entry for code it dropped; here the region goes to a section
+    a kernel link discards. }
+  for i := 0 to AsmSecPendCount - 1 do
+    if AsmSecPendData[i] >= 0 then
+      for e := 0 to AsmSecGlobCount - 1 do
+        if (AsmSecPendData[i] >= AsmSecGlobPos[e]) and
+           (AsmSecPendData[i] < AsmSecGlobPos[e] + AsmSecGlobLen[e]) and
+           (AsmSecGlobSym[e] >= 0) and (AsmSecGlobSym[e] < Length(SymSectionName)) then
+          SymSectionName[AsmSecGlobSym[e]] := '.discard.pxx.deadasm';
   { A weak C DEFINITION only means something if the calls to it can be
     re-bound: a strong definition in another object must win, and in one
     .text section the call was already a resolved rel32 to this object's own
