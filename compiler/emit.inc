@@ -1326,11 +1326,13 @@ begin
           SetLength(CDRKind, CDRCount * 2 + 64);
           SetLength(CDRTarget, CDRCount * 2 + 64);
           SetLength(CDRAddend, CDRCount * 2 + 64);
+          SetLength(CDRPc32, CDRCount * 2 + 64);
         end;
         CDRPos[CDRCount] := DataLen;
         CDRKind[CDRCount] := CDR_SYM;
         CDRTarget[CDRCount] := k;
         CDRAddend[CDRCount] := 0;
+        CDRPc32[CDRCount] := False;
         Inc(CDRCount);
         DataEnsure(4);
         Data[DataLen] := 0; Data[DataLen + 1] := 0; Data[DataLen + 2] := 0; Data[DataLen + 3] := 0;
@@ -1527,11 +1529,13 @@ begin
       SetLength(CDRKind, CDRCount * 2 + 64);
       SetLength(CDRTarget, CDRCount * 2 + 64);
       SetLength(CDRAddend, CDRCount * 2 + 64);
+      SetLength(CDRPc32, CDRCount * 2 + 64);
     end;
     CDRPos[CDRCount] := DataLen;
     CDRKind[CDRCount] := CDR_SYM;
     CDRTarget[CDRCount] := sym;
     CDRAddend[CDRCount] := 0;
+    CDRPc32[CDRCount] := False;
     Inc(CDRCount);
     DataEnsure(8);
     for k := 0 to 7 do Data[DataLen + k] := 0;

@@ -8516,6 +8516,8 @@ var
   initArrSec, finiArrSec, numSects, shstrSize: Integer;
   initArrNm, relaInitArrNm, finiArrNm, relaFiniArrNm: Integer;
   hasInitArr, hasFiniArr: Boolean;
+  headDead: Boolean;
+  headNm: Integer;
     nThunkSym, initThunkSym, finiThunkSym: Integer;
     thunkInitStrOff, thunkFiniStrOff, thunkNext: Integer;
   nSecSym, c, extraRelaOff, extraRelaCount: Integer;
@@ -8792,7 +8794,36 @@ begin
     the A/B caught it -- every object grew 58 bytes and e_shoff moved, which is a
     change to every consumer of every object for the benefit of objects that do
     not use the feature. 12 = len('.init_array')+1, 17 = len('.rela.init_array')+1. }
+  { THE HEAD NOBODY CALLS. With function sections every routine is a
+    section of its own; what stays in .text is the code before the first
+    one, pxx's fixed runtime stubs (exit by syscall, refcount and string
+    thunks). A C object that uses none of them (Linux: every one) carried
+    1.2 KiB of them, and since a .text is merged with every gcc object's,
+    objtool decoded them in vmlinux.o and stopped at their calls between
+    each other ("unannotated intra-function call", no function symbol
+    covers them). When nothing outside the head refers to it -- no
+    relocation of another section names its symbol, no routine body lies
+    in it, no init/fini array -- it is .discard.pxx.head, allocated but
+    not code, which a kernel link discards. }
+  headDead := FunctionSections and (ObjCutCount > 1) and (not hasInitArr) and
+              (not hasFiniArr) and (InitThunkOff < 0) and (FiniThunkOff < 0) and
+              (ObjCutEnd(0) > 0);
+  if headDead then
+    for i := ObjCutRelN[0] to ObjRelCount - 1 do
+      if ObjRelSym[i] = ObjCutSym[0] then headDead := False;
+  if headDead then
+    for i := 0 to ODRCount - 1 do
+      if ODRSym[i] = ObjCutSym[0] then headDead := False;
+  if headDead then
+    for i := 0 to ProcCount - 1 do
+      if ObjProcIsDefined(i) and (ObjCutOf(Procs[i].BodyAddr) = 0) then headDead := False;
   shstrSize := 66;
+  headNm := 0;
+  if headDead then
+  begin
+    headNm := shstrSize;   { '.rela.discard.pxx.head', the section from +5 }
+    shstrSize := shstrSize + 23;
+  end;
   initArrNm := 0; relaInitArrNm := 0; finiArrNm := 0; relaFiniArrNm := 0;
   if hasInitArr then
   begin
@@ -9008,6 +9039,7 @@ begin
   writeStrZ(f, '.symtab');          { 40 }
   writeStrZ(f, '.strtab');          { 48 }
   writeStrZ(f, '.shstrtab');        { 56 }
+  if headDead then writeStrZ(f, '.rela.discard.pxx.head');
   if hasInitArr then
   begin
     writeStrZ(f, '.init_array');
@@ -9033,8 +9065,14 @@ begin
   { shdrs. $40 = SHF_INFO_LINK on rela sections; 6 = ALLOC|EXEC, 3 = ALLOC|WRITE. }
   writeShdrA64(f, 0, 0, 0, 0, 0);
   writeShdrB64(f, 0, 0, 0, 0);
-  writeShdrA64(f, 1, 1, 6, textOff, ObjCutEnd(0));
+  if headDead then
+    writeShdrA64(f, headNm + 5, 1, 2, textOff, ObjCutEnd(0))
+  else
+    writeShdrA64(f, 1, 1, 6, textOff, ObjCutEnd(0));
   writeShdrB64(f, 0, 0, ObjCutAlign(0), 0);
+  if headDead then
+    writeShdrA64(f, headNm, 4, $40, relaTextOff, relaTextCount*24)
+  else
   writeShdrA64(f, 7, 4, $40, relaTextOff, relaTextCount*24);
   writeShdrB64(f, 6, 1, 8, 24);
   writeShdrA64(f, 18, 1, 3, dataOff, ObjDHeadEnd(0));

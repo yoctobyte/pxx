@@ -21791,6 +21791,13 @@ test-core: $(COMPILER)
 	  ld -r -o $(TESTTMP)/c_aern_r.o $(TESTTMP)/c_aern.o && \
 	  objcopy -O binary --only-section=.altinstr_replacement $(TESTTMP)/c_aern_r.o $(TESTTMP)/c_aern.bin && \
 	  tools/expect_same.sh c_asm_empty_replacement_is_a_nop "$$(objdump -D -b binary -mi386:x86-64 $(TESTTMP)/c_aern.bin | awk -F'\t' 'NF>=3{split($$3,a," "); printf "%s ", a[1]}')" "nop swapgs nop "
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_freestanding_unused_runtime_head_is_discarded.c $(TESTTMP)/c_furh.o > /dev/null && \
+	  printf '#include <stdio.h>\nint twice(int);\nint main(void) { printf("%%d\\n", twice(20)); return 0; }\n' > $(TESTTMP)/c_furh_main.c && \
+	  gcc -w -o $(TESTTMP)/c_furh $(TESTTMP)/c_furh_main.c $(TESTTMP)/c_furh.o 2>/dev/null && \
+	  tools/expect_same.sh c_freestanding_unused_runtime_head_is_discarded "$$(readelf -SW $(TESTTMP)/c_furh.o | awk '/\[ *1\]/{print $$3, $$(NF-3)}') $$(readelf -SW $(TESTTMP)/c_furh.o | grep -c ' \.text .* AX ') $$($(TESTTMP)/c_furh)" ".discard.pxx.head A 0 40"
+	@./$(COMPILER) --target=i386 --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevi.o > /dev/null && \
+	  ./$(COMPILER) -mcmodel=large --emit-obj test/c_object_extern_variable_i386_and_large.c $(TESTTMP)/c_oevl.o > /dev/null && \
+	  tools/expect_same.sh c_object_extern_variable_i386_and_large "$$(readelf -rW $(TESTTMP)/c_oevi.o | grep -c ' x$$') $$(readelf -rW $(TESTTMP)/c_oevl.o | grep -c ' x + 0$$')" "1 1"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
