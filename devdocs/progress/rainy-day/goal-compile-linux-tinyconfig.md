@@ -391,7 +391,7 @@ with different flags is a flags mismatch between pxx and gcc/gas):
    condition is constant (`i_flags & 0`, a static inline returning
    false). Fixed e5bc25c5d0.
 16. The link again: mm/memory.c's try_to_free_pte and two more, under a
-   local only ever assigned false. Fixed ae908a2fe9 (a local given one
+   local only ever assigned false. Fixed c5a1d771a4 (a local given one
    constant reads as it; a constant call with impure arguments).
 
 A third check, without a boot: undefscan.sh (seven) lists, per swapped-in
@@ -402,7 +402,7 @@ arch/x86/kernel/fpu/signal.o and alternative.o still listed some.
 alternative.o's are linker-script symbols, and the link takes them.
 17. The link: fpu/signal.o's fpregs_soft_get, under
    `!static_cpu_has(X86_FEATURE_FPU)`, constant for a required feature.
-   Fixed ed319b63f2 (literal arithmetic, a constant `?:`, and
+   Fixed f0bdc59446 (literal arithmetic, a constant `?:`, and
    __builtin_constant_p of a literal). Its convert_to_fxsr and
    convert_from_fxsr remain: `ia32_frame &= 0` on a parameter kills the
    branch holding the only `ia32_fxstate = true`, and the constant false
@@ -410,3 +410,12 @@ alternative.o's are linker-script symbols, and the link takes them.
    That is gcc's flow-sensitive propagation plus inlining, which pxx does
    not have. The boot job keeps that one object gcc's (SKIP=, the file
    tools/nodisx/linux/.boot-skip.txt) until it does.
+18. The link: alternative.o's int3_selftest_ip (a named inline-asm label
+   lost when the BUG_ON template after it reset the label table) and
+   __retpoline_sites and friends (calls to functions that do nothing
+   without CONFIG_MITIGATION_RETPOLINE). Fixed 7dd58d9c2f. The undefined
+   symbol scan then lists only fpu/signal.o, which the boot keeps gcc's.
+
+Goal 1, confirmed on seven: the boot job's census pass compiles every
+object of the tinyconfig ("compiled 660 of 660"; 659 objects in
+census-b) with pxx. The 511 above counted C files of lx/t64 only.
