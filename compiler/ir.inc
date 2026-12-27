@@ -5837,6 +5837,21 @@ begin
         if ASTIVal[node] = Ord(tkPlus) then addend := addend + k
         else addend := addend - k;
         Result := True;
+      end
+      { `(unsigned long)&init_stack + sizeof(init_stack) - 0`, Linux's
+        TOP_OF_INIT_STACK: INTEGER arithmetic on an address cast to an
+        integer, so the constant is bytes. The sum's kind says integer; a
+        pointer sum would scale and is not this arm. }
+      else if (ASTSLen[node] <> 1) and
+         ((ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus))) and
+         (IntToTypeKind(ASTTk[node]) in [tyInt64, tyUInt64, tyInt32, tyUInt32]) and
+         (TARGET_PTR_SIZE = 8) = (IntToTypeKind(ASTTk[node]) in [tyInt64, tyUInt64]) and
+         CBakeAddrValue(ASTLeft[node], kind, target, addend) and
+         CBakeIntValue(ASTRight[node], k) then
+      begin
+        if ASTIVal[node] = Ord(tkPlus) then addend := addend + k
+        else addend := addend - k;
+        Result := True;
       end;
   end;
 end;

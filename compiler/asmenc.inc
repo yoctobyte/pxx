@@ -1325,6 +1325,23 @@ begin
     Exit;
   end;
 
+  { A far jump or call through memory, `ljmpl *%0` (Linux's
+    machine_real_restart jumps to the real-mode trampoline through a
+    m16:32): FF /5 and FF /3. The suffix is the offset's width: w a 66
+    (from the mnemonic, as the operand keeps its C width), l (or none)
+    the 32-bit default; gas has no q form without rex64. }
+  if (CaseEqual(mn,'ljmp') or CaseEqual(mn,'lcall')) and (nops = 1) then
+  begin
+    if not ((AsmOpKind[0] = AOP_MEM) or (AsmOpKind[0] = AOP_MEMR) or
+            (AsmOpKind[0] = AOP_GLOBAL) or (AsmOpKind[0] = AOP_RIPLBL)) then
+      Error('asm: ' + mn + ' needs a memory operand (the immediate form is not encoded)');
+    if CaseEqual(mn,'ljmp') then ext := 5 else ext := 3;
+    AsmPrefixAndREX(0, ext, 0, 0);   { a w suffix's 66 went out in AttParse }
+    AsmB($FF);
+    AsmModRM(ext, 0);
+    Exit;
+  end;
+
   { cmpxchg8b m64 = 0F C7 /1, cmpxchg16b m128 = REX.W 0F C7 /1: compare
     edx:eax (rdx:rax) with the memory, store ecx:ebx (rcx:rbx) if equal.
     Memory operand only; a lock goes in front as its own prefix. Linux's

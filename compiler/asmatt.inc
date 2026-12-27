@@ -1431,7 +1431,7 @@ begin
          or CaseEqual(b,'lgdt') or CaseEqual(b,'lidt') or CaseEqual(b,'ltr')
          or CaseEqual(b,'invlpg') or CaseEqual(b,'invpcid')
          or CaseEqual(b,'clflush') or CaseEqual(b,'clflushopt')
-         or CaseEqual(b,'clwb')
+         or CaseEqual(b,'clwb') or CaseEqual(b,'ljmp') or CaseEqual(b,'lcall')
          or CaseEqual(b,'prefetchnta') or CaseEqual(b,'prefetcht0')
          or CaseEqual(b,'prefetcht1') or CaseEqual(b,'prefetcht2')
          or CaseEqual(b,'prefetchw') or CaseEqual(b,'prefetch')
@@ -2279,6 +2279,17 @@ begin
     Exit;
   end;
 
+  { `ljmpl *%0` / `lcalll *%0`: the far forms take only memory, and the
+    star is spelling; the operand is read as usual (AsmEncode's ljmp) }
+  if ((Length(mn) >= 4) and (CaseEqual(Copy(mn, 1, 4), 'ljmp')) or
+      (Length(mn) >= 5) and CaseEqual(Copy(mn, 1, 5), 'lcall')) and (AttPeek = '*') then
+  begin
+    if CaseEqual(mn, 'ljmpq') or CaseEqual(mn, 'lcallq') then
+      Error('C: inline asm ' + mn + ': gas has no q form of a far jump or call');
+    if CaseEqual(mn, 'ljmpw') or CaseEqual(mn, 'lcallw') then AsmB($66);
+    Inc(AttPos);
+    AttSkipSpace;
+  end;
   { An INDIRECT call or jump through a 64-bit register, `callq *%rax` /
     `jmp *%r11` (GRUB's lib/i386/backtrace.c): FF /2 and FF /4, REX.B for
     r8-r15. Only the register form; a memory operand is refused by name.
@@ -2487,8 +2498,17 @@ begin
           CaseEqual(base,'cvtsd2si') or CaseEqual(base,'cvtss2si')) then
         Continue;
       if (AsmOpKind[i] = AOP_REG) and (AsmOpSize[i] <> size) then
+      begin
+        { poisonable like an unknown word: `popl %0` of a 64-bit register
+          sits in Linux's 32-bit-only branch after `return` }
+        if AttPoisonable then
+        begin
+          AttUnsupported(mn + ' with a ' + AIntToStr(AsmOpSize[i] * 8) + '-bit register');
+          Exit;
+        end;
         Error('C: inline asm template writes ' + mn + ' with a '
               + AIntToStr(AsmOpSize[i] * 8) + '-bit register');
+      end;
     end;
 
   { movabs $imm64, %r64: the mov encoder already picks B8+r imm64 whenever

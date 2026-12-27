@@ -21535,6 +21535,18 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_typeof_of_a_sub_array.c $(TESTTMP)/c_tosa > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_tosa_gcc test/c_typeof_of_a_sub_array.c && \
 	  tools/expect_same.sh c_typeof_of_a_sub_array "$$($(TESTTMP)/c_tosa)" "$$($(TESTTMP)/c_tosa_gcc)"
+	@./$(COMPILER) --freestanding --emit-obj test/c_freestanding_init_integer_address_sum.c $(TESTTMP)/c_fiias.o > /dev/null && \
+	  tools/expect_same.sh c_freestanding_init_integer_address_sum "$$(readelf -rW $(TESTTMP)/c_fiias.o | awk '$$3=="R_X86_64_64"{print $$5,$$6,$$7}' | tr '\n' ' ')" "init_stack + 4000 x + 18 init_stack - 8 "
+	@./$(COMPILER) test/c_asm_after_return_is_dropped.c $(TESTTMP)/c_aard > /dev/null && \
+	  tools/expect_same.sh c_asm_after_return_is_dropped "$$($(TESTTMP)/c_aard)" "1 5 3 9"
+	@./$(COMPILER) --emit-obj test/c_asm_far_jump_through_memory.c $(TESTTMP)/c_afjm.o > /dev/null && \
+	  tools/expect_same.sh c_asm_far_jump_through_memory "$$(objdump -d $(TESTTMP)/c_afjm.o | grep -oE 'l(jmp|call)w? ' | tr '\n' '|')" "ljmp |lcall |ljmpw |ljmp |"
+	@./$(COMPILER) -O2 test/c_asm_named_matching_constraint.c $(TESTTMP)/c_anmc > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_anmc_gcc test/c_asm_named_matching_constraint.c && \
+	  tools/expect_same.sh c_asm_named_matching_constraint "$$($(TESTTMP)/c_anmc)" "$$($(TESTTMP)/c_anmc_gcc)"
+	@./$(COMPILER) -O2 test/c_asm_fixed_register_set.c $(TESTTMP)/c_afrs > /dev/null && \
+	  gcc -O2 -w -o $(TESTTMP)/c_afrs_gcc test/c_asm_fixed_register_set.c && \
+	  tools/expect_same.sh c_asm_fixed_register_set "$$($(TESTTMP)/c_afrs)" "$$($(TESTTMP)/c_afrs_gcc)"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

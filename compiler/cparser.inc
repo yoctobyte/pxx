@@ -14650,6 +14650,49 @@ begin
   Result := v;
 end;
 
+{ True when every letter of s names a fixed register (a b c d S D), none
+  twice: a set the operand may take any one of }
+function CAsmFixedSet(const s: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 1 to Length(s) do
+  begin
+    if not (s[i] in ['a', 'b', 'c', 'd', 'S', 'D']) then Exit;
+    if Pos(s[i], Copy(s, i + 1, Length(s))) > 0 then Exit;
+  end;
+  Result := True;
+end;
+
+{ The first letter of a fixed set whose register no earlier operand has
+  fixed; the first letter when all are taken (the clash is then reported
+  as for two equal letters) }
+function CAsmPickFromSet(const s: AnsiString): AnsiString;
+var i, k: Integer; used: Boolean;
+begin
+  Result := s[1];
+  for i := 1 to Length(s) do
+  begin
+    used := False;
+    for k := 0 to CAsmOpCount - 1 do
+      if (Length(CAsmOps[k].Cons) = 1) and (CAsmOps[k].Cons[1] = s[i]) then used := True;
+    if not used then begin Result := s[i]; Exit; end;
+  end;
+end;
+
+{ A matching constraint by NAME, `"[sum]" (rest)` (Linux's csum_ipv6_magic
+  in arch/x86/lib/csum-wrappers_64.c): the number of the earlier operand
+  declared `[sum]`, or -1 when the text is not one or names none. }
+function CAsmNamedOperand(const s: AnsiString): Integer;
+var k: Integer; nm: AnsiString;
+begin
+  Result := -1;
+  if (Length(s) < 3) or (s[1] <> '[') or (s[Length(s)] <> ']') then Exit;
+  nm := Copy(s, 2, Length(s) - 2);
+  for k := 0 to CAsmOpCount - 1 do
+    if (CAsmOps[k].TiedTo < 0) and (CAsmOps[k].SymName = nm) then begin Result := k; Exit; end;
+end;
+
 { `(c ? a : b).f` as `c ? a.f : b.f`, the member taken in each arm. tern is
   an AN_TERNARY whose arms are struct values of one type; fldOff/fldLen name
   the member and tk is its type. See the call site in the postfix parser. }
@@ -15902,10 +15945,16 @@ begin
       compiles). "Q" (%h, the high byte) is still a b c d everywhere.
       bug-c-inline-asm-q-is-any-register-on-x86-64 }
     if (cls = 'q') and (TargetArch = TARGET_X86_64) then cls := 'r';
+    { a SET of fixed registers, "bdS" (Linux's boot/video.c: any of bx, dx,
+      si): the first one no earlier operand has fixed. A later operand or a
+      clobber that wants the same register is not looked ahead to. }
+    if (Length(cls) >= 2) and (TargetArch = TARGET_X86_64) and CAsmFixedSet(cls) then
+      cls := CAsmPickFromSet(cls);
     { A digit constraint names an earlier operand's location. It is only legal
       in the INPUT section -- an output tied to an output has no meaning -- and
       it must name an operand that already exists. }
     tied := CAsmDigitOperand(cls);
+    if tied < 0 then tied := CAsmNamedOperand(cls);
     if tied >= 0 then
     begin
       if isOutSection then
@@ -16553,6 +16602,34 @@ begin
   Result := True;
 end;
 
+{ True when the statement before, in this block, never falls through: a
+  `return`, or `if (constant) return ..;` with no else (Linux's
+  `if (!IS_ENABLED(CONFIG_X86_32)) return true;` ahead of 32-bit-only
+  asm). Cleared at a label, `case` or `default`, which a jump can reach.
+  Only inline asm reads it: a template that would not assemble there is
+  dropped, as gcc never assembles a statement it removed. }
+function CStmtNoFallThrough(node: Integer): Boolean;
+var t: Integer;
+begin
+  Result := False;
+  if node < 0 then Exit;
+  if ASTKind[node] = AN_EXIT then begin Result := True; Exit; end;
+  if (ASTKind[node] = AN_IF) and (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_INT_LIT) and
+     (ASTIVal[ASTLeft[node]] <> 0) and (ASTRight[node] >= 0) then
+  begin
+    t := ASTRight[node];
+    if ASTKind[t] = AN_PAIR then
+    begin
+      if ASTRight[t] >= 0 then Exit;
+      t := ASTLeft[t];
+    end;
+    if (t >= 0) and (ASTKind[t] = AN_BLOCK) and (ASTLeft[t] >= 0) and
+       (ASTKind[ASTLeft[t]] = AN_SEQ) and (ASTRight[ASTLeft[t]] < 0) then
+      t := ASTLeft[ASTLeft[t]];
+    Result := (t >= 0) and (ASTKind[t] = AN_EXIT);
+  end;
+end;
+
 function CAsmMayPoison: Boolean;
 begin
   Result := (CurProc >= 0) and (CHeaderMode or
@@ -16568,6 +16645,9 @@ begin
   if not Result then Exit;
   if AttSinkText then InlineAsmLineCount := spanStart
   else AsmBytesCount := spanStart;
+  { in a statement no path reaches (CStmtDead) the span is dropped and
+    nothing else: the routine stays callable }
+  if CStmtDead then begin AttUnknown := ''; Exit; end;
   if Length(ProcAsmPoison) <= CurProc then SetLength(ProcAsmPoison, CurProc + 256);
   ProcAsmPoison[CurProc] := 'its inline asm uses "' + AttUnknown + '", which the '
       + TargetArchName(TargetArch) + ' assembler in pxx does not encode';
@@ -17010,7 +17090,7 @@ begin
   end;
 
   { ---- encode: loads, the template, stores ---- }
-  AttPoisonable := CAsmMayPoison;
+  AttPoisonable := CAsmMayPoison or CStmtDead;
   AttUnknown := '';
   AttBeginBlock(startOff);
   { Saves first and restores last, so a callee-saved register is live as an
@@ -18487,7 +18567,7 @@ begin
       end;
       AttSinkText := TargetArch = TARGET_I386;
       AttResetBindings;
-      AttPoisonable := CAsmMayPoison;
+      AttPoisonable := CAsmMayPoison or CStmtDead;
       AttUnknown := '';
       AttBeginBlock(asmStart);
       if CAsmEncodeSectioned(CAsmTemplate, asmSections > 0) then
@@ -18643,6 +18723,7 @@ end;
 
 function ParseCBlockAST: Integer;
 var blockNode, seqNode, stmtNode, lastSeq, scopeMark, si, hh, hj, tagMark, enumMark, labMark, fsMark: Integer;
+    deadOuter: Boolean;   { CStmtDead of the enclosing block, back at the brace }
 begin
   Expect(tkBegin, '{');
   labMark := CLocalLabCount;
@@ -18666,12 +18747,20 @@ begin
   scopeMark := SymCount;
   blockNode := AllocNode(AN_BLOCK);
   lastSeq := -1;
+  deadOuter := CStmtDead;
+  CStmtDead := False;
   while CBlockContinues do
   begin
     { `#pragma pack` in a function body (libarchive's zipx_lzma_alone_init
       packs a local struct): the marker is no statement }
     if CIsPackMarker then begin CApplyPackMarker; Continue; end;
+    if CStmtDead and (CurTok.Kind = tkIdent) and
+       ((Tokens[TokPos].Kind = tkColon) or
+        (GetTokenStrFromRaw(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen) = 'case') or
+        (GetTokenStrFromRaw(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen) = 'default')) then
+      CStmtDead := False;
     stmtNode := ParseCStatementAST;
+    if CStmtNoFallThrough(stmtNode) then CStmtDead := True;
     if stmtNode <> -1 then
     begin
       seqNode := AllocNode(AN_SEQ);
@@ -18694,6 +18783,7 @@ begin
     end;
     CCleanPop(CBlockDepth - 1);
   end;
+  CStmtDead := deadOuter;
   Expect(tkEnd, '}');
   CTagLeaveBlock(tagMark);
   CEnumLeaveBlock(enumMark);

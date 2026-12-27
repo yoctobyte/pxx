@@ -256,6 +256,13 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   about 499 of 511. Left: rip_rel_ptr (2), lcallw, ljmpl, popl, "bdS",
   "[sum]", .pci_fixup_header, int3_magic, cleanup past a struct return,
   ms_abi, `$1f`, intel/core.c's call through an undetermined type.
+- then cpu/common.c (dead 32-bit asm after `return`, an integer sum on
+  an address in a static initialiser), reboot.c (ljmpl *mem),
+  csum-wrappers_64.c ("[sum]"), boot/video.c ("bdS"), boot/pm.c
+  (lcallw *mem): about 504 of 511. NOTE: arch/x86/boot/ is 16-bit setup
+  code (-m16); pxx compiles it as 64-bit code, which counts for goal 1
+  only. A booting image keeps gcc's objects there until pxx has a code16
+  mode.
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

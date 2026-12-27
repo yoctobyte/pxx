@@ -4448,6 +4448,7 @@ var
     the code offset is known, against the routine being emitted
     (CurBodyProc). }
   AsmSecPendAbs, AsmSecPendData : array of Integer;
+  CStmtDead : Boolean;   { the statement being parsed follows a `return` in its block: CStmtNoFallThrough }
   AsmSecPendAdj : array of Int64;   { added to the PC32 (-4 for a jmp's rel32) }
   AsmSecPendCount : Integer;
   { The globals CAsmEncodeSectioned made, their Data[] span and the routine
