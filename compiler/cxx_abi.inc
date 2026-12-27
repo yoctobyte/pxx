@@ -490,27 +490,73 @@ function CxaArgRefTo(n, fnTy: Integer): Integer;       begin Result := CxaArgNew
 
 { ---- substitutions ---- }
 
+{ one symbol's mangling is a generation: the substitution table and the
+  raw (substitution-free) strings of types and prefixes, computed again
+  and again as substitution keys, last that long. A std::variant of ~100
+  alternatives in a lambda's enclosing function (llvm
+  OpenMPDecompositionTest) made every key a full re-mangle and every
+  lookup a linear scan: 40 minutes and not done }
+var
+  CxaGen: Integer = 1;
+  CxaSubHash: array of Integer;      { slot -> index + 1, 0 = empty }
+  CxaSubHashGen: array of Integer;
+  CxaRawTGen, CxaRawPGen: array of Integer;
+  CxaRawTStr, CxaRawPStr: array of AnsiString;
+
 procedure CxaSubReset;
 begin
   CxaSubN := 0;
+  Inc(CxaGen);
+end;
+
+function CxaSubHashOf(const key: AnsiString): Integer;
+var i: Integer; h: LongWord;
+begin
+  h := 2166136261;
+  for i := 1 to Length(key) do h := (h xor Ord(key[i])) * 16777619;
+  Result := Integer(h and LongWord(Length(CxaSubHash) - 1));
+end;
+
+procedure CxaSubRehash;
+var i, j, n: Integer;
+begin
+  n := Length(CxaSubHash) * 2;
+  if n < 256 then n := 256;
+  SetLength(CxaSubHash, n); SetLength(CxaSubHashGen, n);
+  for i := 0 to n - 1 do CxaSubHashGen[i] := 0;
+  for i := 0 to CxaSubN - 1 do begin
+    j := CxaSubHashOf(CxaSubKey[i]);
+    while CxaSubHashGen[j] = CxaGen do j := (j + 1) and (n - 1);
+    CxaSubHashGen[j] := CxaGen; CxaSubHash[j] := i + 1;
+  end;
 end;
 
 function CxaSubFind(const key: AnsiString): Integer;
-var i: Integer;
+var j: Integer;
 begin
   Result := -1;
-  if CxaRawMode then Exit;
-  for i := 0 to CxaSubN - 1 do
-    if CxaSubKey[i] = key then begin Result := i; Exit; end;
+  if CxaRawMode or (Length(CxaSubHash) = 0) then Exit;
+  j := CxaSubHashOf(key);
+  while CxaSubHashGen[j] = CxaGen do begin
+    if CxaSubKey[CxaSubHash[j] - 1] = key then begin Result := CxaSubHash[j] - 1; Exit; end;
+    j := (j + 1) and (Length(CxaSubHash) - 1);
+  end;
 end;
 
 procedure CxaSubAdd(const key: AnsiString);
+var j: Integer;
 begin
   if CxaRawMode then Exit;
   if CxaSubFind(key) >= 0 then Exit;
   if CxaSubN >= Length(CxaSubKey) then SetLength(CxaSubKey, CxaSubN * 2 + 32);
   CxaSubKey[CxaSubN] := key;
   CxaSubN := CxaSubN + 1;
+  if CxaSubN * 2 > Length(CxaSubHash) then CxaSubRehash
+  else begin
+    j := CxaSubHashOf(key);
+    while CxaSubHashGen[j] = CxaGen do j := (j + 1) and (Length(CxaSubHash) - 1);
+    CxaSubHashGen[j] := CxaGen; CxaSubHash[j] := CxaSubN;
+  end;
 end;
 
 { S_, S0_, ..., S9_, SA_, ..., SZ_, S10_, ... }
@@ -540,20 +586,48 @@ begin
   if (cv and 1) <> 0 then Result := Result + 'K';
 end;
 
-function CxaRawType(t: Integer): AnsiString;
-var save: Boolean;
+{ (the generation is negated under CxaNoTags: its strings differ) }
+function CxaRawGen: Integer;
 begin
+  if CxaNoTags then Result := -CxaGen else Result := CxaGen;
+end;
+
+function CxaRawType(t: Integer): AnsiString;
+var save: Boolean; i: Integer;
+begin
+  if (t >= 0) and (t < Length(CxaRawTGen)) and (CxaRawTGen[t] = CxaRawGen) then begin
+    Result := CxaRawTStr[t]; Exit;
+  end;
   save := CxaRawMode; CxaRawMode := True;
   Result := CxaMType(t);
   CxaRawMode := save;
+  if t >= 0 then begin
+    if t >= Length(CxaRawTGen) then begin
+      i := Length(CxaRawTGen);
+      SetLength(CxaRawTGen, t * 2 + 64); SetLength(CxaRawTStr, t * 2 + 64);
+      while i < Length(CxaRawTGen) do begin CxaRawTGen[i] := 0; Inc(i); end;
+    end;
+    CxaRawTGen[t] := CxaRawGen; CxaRawTStr[t] := Result;
+  end;
 end;
 
 function CxaRawPrefix(n: Integer): AnsiString;
-var save: Boolean;
+var save: Boolean; i: Integer;
 begin
+  if (n >= 0) and (n < Length(CxaRawPGen)) and (CxaRawPGen[n] = CxaRawGen) then begin
+    Result := CxaRawPStr[n]; Exit;
+  end;
   save := CxaRawMode; CxaRawMode := True;
   Result := CxaMPrefix(n, True);
   CxaRawMode := save;
+  if n >= 0 then begin
+    if n >= Length(CxaRawPGen) then begin
+      i := Length(CxaRawPGen);
+      SetLength(CxaRawPGen, n * 2 + 64); SetLength(CxaRawPStr, n * 2 + 64);
+      while i < Length(CxaRawPGen) do begin CxaRawPGen[i] := 0; Inc(i); end;
+    end;
+    CxaRawPGen[n] := CxaRawGen; CxaRawPStr[n] := Result;
+  end;
 end;
 
 function CxaMTArgs(lst: Integer): AnsiString; forward;
