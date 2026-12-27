@@ -6,11 +6,13 @@ unit baseunix;
   Files, directories, processes, users and time over the platform layer, so it
   runs wherever that does. A call answers -1 on failure and leaves the error
   number in fpgeterrno, as FPC's do. Not here: signal actions (unit Signals has
-  fpSignal), fpSelect/fpPoll, resource limits, fpOpenDir. }
+  fpSignal), resource limits, fpOpenDir. }
 
 interface
 
 type
+  cint8 = ShortInt; cuint8 = Byte; cint16 = SmallInt; cuint16 = Word;
+  cint32 = LongInt; cuint32 = LongWord; cint64 = Int64; cuint64 = QWord;
   cint    = LongInt;
   pcint   = ^cint;
   cuint   = LongWord;
@@ -146,6 +148,32 @@ function fpDup2(fildes, fildes2: cint): cint;
 function fpFcntl(fildes, cmd: cint): cint;
 function fpFcntl(fildes, cmd, arg: cint): cint;
 function fpIOCtl(handle: cint; ndx: culong; data: Pointer): cint;
+
+const
+  FD_MAXFDSET = 1024;
+  BITSINWORD = 8 * SizeOf(culong);
+  POLLIN = 1; POLLPRI = 2; POLLOUT = 4; POLLERR = 8; POLLHUP = 16; POLLNVAL = 32;
+
+type
+  TFDSetEl = culong;
+  TFDSet = array[0..FD_MAXFDSET div BITSINWORD - 1] of TFDSetEl;
+  PFDSet = ^TFDSet;
+  pollfd = record
+    fd: cint;
+    events, revents: SmallInt;
+  end;
+  TPollFd = pollfd;
+  PPollFd = ^pollfd;
+
+function fpPoll(fds: PPollFd; nfds: cuint; timeout: clong): cint;
+{ over poll: what is left of the time is not written back }
+function fpSelect(N: cint; readfds, writefds, exceptfds: PFDSet; TimeOut: PTimeVal): cint; overload;
+function fpSelect(N: cint; readfds, writefds, exceptfds: PFDSet; TimeOut: cint): cint; overload;
+function fpFD_SET(fdno: cint; var nset: TFDSet): cint;
+function fpFD_CLR(fdno: cint; var nset: TFDSet): cint;
+function fpFD_ZERO(out nset: TFDSet): cint;
+function fpFD_ISSET(fdno: cint; const nset: TFDSet): cint;
+function fpfdFillSet(var nset: TFDSet): cint;
 function fpPipe(var fildes: TFilDes): cint;
 function fpPipe(var pipe_in, pipe_out: cint): cint;
 function fpStat(const path: RawByteString; var info: stat): cint;
@@ -407,6 +435,100 @@ end;
 function fpIOCtl(handle: cint; ndx: culong; data: Pointer): cint;
 begin
   Result := SysRet(PalIoctl(handle, ndx, data));
+end;
+
+function fpPoll(fds: PPollFd; nfds: cuint; timeout: clong): cint;
+begin
+  Result := SysRet(PalPollSet(fds, nfds, timeout));
+end;
+
+function fpFD_SET(fdno: cint; var nset: TFDSet): cint;
+begin
+  Result := -1;
+  if (fdno < 0) or (fdno >= FD_MAXFDSET) then Exit;
+  nset[fdno div BITSINWORD] := nset[fdno div BITSINWORD] or (TFDSetEl(1) shl (fdno mod BITSINWORD));
+  Result := 0;
+end;
+
+function fpFD_CLR(fdno: cint; var nset: TFDSet): cint;
+begin
+  Result := -1;
+  if (fdno < 0) or (fdno >= FD_MAXFDSET) then Exit;
+  nset[fdno div BITSINWORD] := nset[fdno div BITSINWORD] and not (TFDSetEl(1) shl (fdno mod BITSINWORD));
+  Result := 0;
+end;
+
+function fpFD_ZERO(out nset: TFDSet): cint;
+var i: Integer;
+begin
+  for i := 0 to High(nset) do nset[i] := 0;
+  Result := 0;
+end;
+
+function fpfdFillSet(var nset: TFDSet): cint;
+var i: Integer;
+begin
+  for i := 0 to High(nset) do nset[i] := not TFDSetEl(0);
+  Result := 0;
+end;
+
+function fpFD_ISSET(fdno: cint; const nset: TFDSet): cint;
+begin
+  Result := -1;
+  if (fdno < 0) or (fdno >= FD_MAXFDSET) then Exit;
+  if nset[fdno div BITSINWORD] and (TFDSetEl(1) shl (fdno mod BITSINWORD)) <> 0 then Result := 1
+  else Result := 0;
+end;
+
+function fpSelect(N: cint; readfds, writefds, exceptfds: PFDSet; TimeOut: cint): cint;
+var p: array of pollfd; i, cnt, ev, rc: Integer;
+begin
+  if N > FD_MAXFDSET then N := FD_MAXFDSET;
+  if N < 0 then N := 0;
+  SetLength(p, N + 1);
+  cnt := 0;
+  for i := 0 to N - 1 do
+  begin
+    ev := 0;
+    if (readfds <> nil) and (fpFD_ISSET(i, readfds^) = 1) then ev := POLLIN;
+    if (writefds <> nil) and (fpFD_ISSET(i, writefds^) = 1) then ev := ev or POLLOUT;
+    if (exceptfds <> nil) and (fpFD_ISSET(i, exceptfds^) = 1) then ev := ev or POLLPRI;
+    if ev <> 0 then
+    begin
+      p[cnt].fd := i;
+      p[cnt].events := ev;
+      p[cnt].revents := 0;
+      Inc(cnt);
+    end;
+  end;
+  rc := PalPollSet(@p[0], cnt, TimeOut);
+  for i := 0 to cnt - 1 do
+    if (rc > 0) and (p[i].revents and POLLNVAL <> 0) then rc := -9;   { EBADF }
+  Result := SysRet(rc);
+  if rc < 0 then Exit;
+  Result := 0;
+  for i := 0 to cnt - 1 do
+  begin
+    ev := p[i].revents;
+    if p[i].events and POLLIN <> 0 then
+      if ev and (POLLIN or POLLHUP or POLLERR) <> 0 then Inc(Result) else fpFD_CLR(p[i].fd, readfds^);
+    if p[i].events and POLLOUT <> 0 then
+      if ev and (POLLOUT or POLLERR) <> 0 then Inc(Result) else fpFD_CLR(p[i].fd, writefds^);
+    if p[i].events and POLLPRI <> 0 then
+      if ev and POLLPRI <> 0 then Inc(Result) else fpFD_CLR(p[i].fd, exceptfds^);
+  end;
+end;
+
+function fpSelect(N: cint; readfds, writefds, exceptfds: PFDSet; TimeOut: PTimeVal): cint;
+var ms: Int64;
+begin
+  if TimeOut = nil then ms := -1
+  else
+  begin
+    ms := Int64(TimeOut^.tv_sec) * 1000 + (TimeOut^.tv_usec + 999) div 1000;
+    if ms > $7FFFFFFF then ms := $7FFFFFFF;
+  end;
+  Result := fpSelect(N, readfds, writefds, exceptfds, cint(ms));
 end;
 
 function fpPipe(var fildes: TFilDes): cint;

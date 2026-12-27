@@ -22,6 +22,21 @@ type
   cfloat  = Single;            pCFloat  = ^cfloat;
   cdouble = Double;            pCDouble = ^cdouble;
 
+  cint8   = ShortInt;          pcint8   = ^cint8;
+  cuint8  = Byte;              pcuint8  = ^cuint8;
+  cint16  = SmallInt;          pcint16  = ^cint16;
+  cuint16 = Word;              pcuint16 = ^cuint16;
+  cint32  = LongInt;           pcint32  = ^cint32;
+  cuint32 = LongWord;          pcuint32 = ^cuint32;
+  cint64  = Int64;             pcint64  = ^cint64;
+  cuint64 = QWord;             pcuint64 = ^cuint64;
+  cbool   = LongBool;          pcbool   = ^cbool;
+  cschar  = ShortInt;          pcschar  = ^cschar;
+  csint   = LongInt;           pcsint   = ^csint;
+  cunsigned = LongWord;        pcunsigned = ^cunsigned;
+  wchar_t = LongInt;           pwchar_t = ^wchar_t;
+  wint_t  = LongInt;
+
   size_t  = baseunix.size_t;   TSize   = size_t;    pSize   = ^size_t;
   ssize_t = baseunix.ssize_t;  TSSize  = ssize_t;   pSSize  = ^ssize_t;
   off_t   = baseunix.off_t;    TOff    = off_t;     pOff    = ^off_t;

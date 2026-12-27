@@ -35,6 +35,7 @@ const
 {$else}
   TF_BUFSIZE = 4096;
 {$endif}
+  TF_CLOSED = $D7B0; TF_INPUT = $D7B1; TF_OUTPUT = $D7B2; TF_INOUT = $D7B3;
 
 type
   Text = record
@@ -74,6 +75,8 @@ type
       now", BufForced is "did the caller ask us to". Folding them would mean
       TFOpened could not tell a caller's instruction from its own last verdict. }
     BufForced: Boolean;
+    { fmClosed and so on, for TextRec(f).Mode; feature-p-textrec-and-filerec }
+    Mode: Integer;
     DefBuf: array[0..TF_BUFSIZE - 1] of Byte;
   end;
 
@@ -98,7 +101,13 @@ type
       `Rewrite(f, n)` says otherwise — FPC's default block size. NEVER 0: every
       position query divides by it, so Assign floors it. }
     RecSize: Integer;
+    Mode: Integer;
   end;
+
+  { FPC's views of a file variable; here they are the variable itself }
+  TextRec = Text;
+  TTextRec = Text;
+  TFileRec = FileRec;
 
 procedure Assign(var f: Text; const path: AnsiString);
 procedure AssignFile(var f: Text; const path: AnsiString);
@@ -390,14 +399,14 @@ var
     already do, and masking them off is what lets `filemode := $40 or 0` mean
     read-only here as it does there. }
   FileMode: Integer = 2;
+  { FPC's name for the result of the last operation; IOResult reads and clears it }
+  InOutRes: Integer;
 
 implementation
 
 const
   TF_OK = 0;
 
-var
-  LastIOResult: Integer;
 
 { {$I+} call-site check: raise (via the sysutils hook) or halt with the IO
   code when the LAST Text operation failed. The compiler sequences a call to
@@ -406,9 +415,9 @@ var
 procedure PXXIoCheck;
 var code: Integer;
 begin
-  code := LastIOResult;
+  code := InOutRes;
   if code = 0 then Exit;
-  LastIOResult := 0;
+  InOutRes := 0;
   PXXIoErrorCode := code;
   if PXXIoErrorHook <> nil then PXXIoErrorHook();
   writeln('Runtime error ', code, ' (I/O error)');
@@ -461,9 +470,9 @@ end;
 procedure SetIO(code: Integer);
 begin
   if code < 0 then
-    LastIOResult := ErrnoToIOResult(-code)
+    InOutRes := ErrnoToIOResult(-code)
   else
-    LastIOResult := code;
+    InOutRes := code;
 end;
 
 { Every reader in this unit goes through the buffer below — there is no second
@@ -472,7 +481,7 @@ end;
   before touching the fd, or they would disagree about where the cursor was.
 
   TextReadLn still carries its own copy of the loop, and still for its original
-  reason: it is the one reader that must NOT set LastIOResult when it succeeds,
+  reason: it is the one reader that must NOT set InOutRes when it succeeds,
   because folding it in would clear a stale I/O code a {$I+} region's
   PXXIoCheck can still see. That distinction now lives in TFFillEx's `quiet`
   flag rather than in a duplicated read — same contract, one mechanism. }
@@ -512,7 +521,7 @@ begin
 end;
 
 { Make at least one byte available at f.BufPtr[f.BufPos]. False at end of file or
-  on an I/O error, with the code in LastIOResult.
+  on an I/O error, with the code in InOutRes.
 
   `quiet` suppresses the success-path SetIO. TextReadLn needs that and is the
   only caller that does: it must not clear a stale I/O code that a {$I+}
@@ -602,6 +611,7 @@ procedure TextOpenString(var f: Text; const s: AnsiString);
   "not open" refusal below it. Nothing writes through BufPtr on a read. }
 begin
   f.Handle := -1;
+  f.Mode := TF_INPUT;
   f.Name := s;
   f.HitEof := True;
   f.Buffered := True;
@@ -614,7 +624,7 @@ begin
 end;
 
 { One byte from the cursor, False at end of file (or on an I/O error, with the
-  code in LastIOResult). }
+  code in InOutRes). }
 function TFNextByte(var f: Text; var c: Byte): Boolean;
 begin
   if not TFFill(f) then
@@ -661,6 +671,7 @@ end;
 procedure Assign(var f: Text; const path: AnsiString);
 begin
   f.Handle := -1;
+  f.Mode := TF_CLOSED;
   f.Name := path;
   f.HitEof := False;
   f.Buffered := False;
@@ -688,7 +699,7 @@ begin
   f.Handle := PalOpen(PChar(f.Name), PAL_OPEN_READ, 0);
   f.HitEof := False;
   TFOpened(f);
-  if f.Handle < 0 then SetIO(f.Handle) else SetIO(TF_OK);
+  if f.Handle < 0 then SetIO(f.Handle) else begin f.Mode := TF_INPUT; SetIO(TF_OK); end;
 end;
 
 procedure Rewrite(var f: Text);
@@ -697,7 +708,7 @@ begin
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_TRUNC, 438);
   f.HitEof := False;
   TFOpened(f);
-  if f.Handle < 0 then SetIO(f.Handle) else SetIO(TF_OK);
+  if f.Handle < 0 then SetIO(f.Handle) else begin f.Mode := TF_OUTPUT; SetIO(TF_OK); end;
 end;
 
 procedure Append(var f: Text);
@@ -706,7 +717,7 @@ begin
     PAL_OPEN_WRITE or PAL_OPEN_CREATE or PAL_OPEN_APPEND, 438);
   f.HitEof := False;
   TFOpened(f);
-  if f.Handle < 0 then SetIO(f.Handle) else SetIO(TF_OK);
+  if f.Handle < 0 then SetIO(f.Handle) else begin f.Mode := TF_OUTPUT; SetIO(TF_OK); end;
 end;
 
 procedure Close(var f: Text);
@@ -728,6 +739,7 @@ begin
   else
     SetIO(TF_OK);
   f.Handle := -1;
+  f.Mode := TF_CLOSED;
   f.Buffered := False;
   TFResetBuf(f);
 end;
@@ -799,7 +811,7 @@ begin
       Exit;
     end;
   { TFNextByte answers False at end of file AND on an I/O error, leaving the
-    code in LastIOResult — the same conflation Eof makes, on purpose. }
+    code in InOutRes — the same conflation Eof makes, on purpose. }
   Result := True;
 end;
 
@@ -849,8 +861,8 @@ end;
 
 function IOResult: Integer;
 begin
-  Result := LastIOResult;
-  LastIOResult := TF_OK;
+  Result := InOutRes;
+  InOutRes := TF_OK;
 end;
 
 { errno -> IOResult FOR THE DIRECTORY ROUTINES, which is NOT the same table the
@@ -889,14 +901,14 @@ end;
   for in this RTL. }
 procedure DirSetIO(rc, enoentCode: Integer);
 begin
-  if rc < 0 then LastIOResult := DirErrnoToIO(-rc, enoentCode)
-  else LastIOResult := TF_OK;
+  if rc < 0 then InOutRes := DirErrnoToIO(-rc, enoentCode)
+  else InOutRes := TF_OK;
 end;
 
 procedure MkDir(const Path: AnsiString);
 var p: AnsiString;
 begin
-  if Length(Path) = 0 then begin LastIOResult := TF_OK; Exit; end;
+  if Length(Path) = 0 then begin InOutRes := TF_OK; Exit; end;
   p := Path;
   { 0o777; the process umask narrows it, which is what fpc's do_mkdir does. }
   DirSetIO(PalMkdir(PChar(p), 511), 2);
@@ -905,7 +917,7 @@ end;
 procedure RmDir(const Path: AnsiString);
 var p: AnsiString;
 begin
-  if Length(Path) = 0 then begin LastIOResult := TF_OK; Exit; end;
+  if Length(Path) = 0 then begin InOutRes := TF_OK; Exit; end;
   p := Path;
   DirSetIO(PalRmdir(PChar(p)), 2);
 end;
@@ -913,7 +925,7 @@ end;
 procedure ChDir(const Path: AnsiString);
 var p: AnsiString;
 begin
-  if Length(Path) = 0 then begin LastIOResult := TF_OK; Exit; end;
+  if Length(Path) = 0 then begin InOutRes := TF_OK; Exit; end;
   p := Path;
   { 3, not 2: fpc answers "path not found" for a missing directory here and
     "file not found" for the other two. Measured, not inferred. }
@@ -952,7 +964,7 @@ procedure TextWriteLn(var f: Text; const s: AnsiString);
 var nl: array[0..0] of Byte; n: Int64;
 begin
   TextWrite(f, s);
-  if LastIOResult <> TF_OK then Exit;
+  if InOutRes <> TF_OK then Exit;
   nl[0] := 10;
   n := PalWrite(f.Handle, @nl[0], 1);
   if n < 0 then SetIO(Integer(n)) else SetIO(TF_OK);
@@ -965,7 +977,7 @@ begin
   done := False;
   while not done do
   begin
-    { The quiet fill: on SUCCESS this must not touch LastIOResult, or a stale
+    { The quiet fill: on SUCCESS this must not touch InOutRes, or a stale
       code a {$I+} region can still see would be cleared here. That is the whole
       reason this loop is not just TFNextByte. }
     if TFFillEx(f, True) then
@@ -1116,6 +1128,7 @@ end;
 procedure Assign(var f: FileRec; const path: AnsiString; __recsize: Integer);
 begin
   f.Handle := -1;
+  f.Mode := TF_CLOSED;
   f.Name := path;
   if __recsize > 0 then f.RecSize := __recsize else f.RecSize := 128;
   SetIO(TF_OK);
@@ -1147,7 +1160,11 @@ begin
     exactly the error the caller set it to surface. }
   if (f.Handle < 0) and (mode <> 0) and (mode <> 1) then
     f.Handle := PalOpen(PChar(f.Name), PAL_OPEN_READ, 0);
-  if f.Handle < 0 then SetIO(f.Handle) else SetIO(TF_OK);
+  if f.Handle < 0 then begin SetIO(f.Handle); Exit; end;
+  if mode = 0 then f.Mode := TF_INPUT
+  else if mode = 1 then f.Mode := TF_OUTPUT
+  else f.Mode := TF_INOUT;
+  SetIO(TF_OK);
 end;
 
 procedure Reset(var f: FileRec; recSize: Integer);
@@ -1161,7 +1178,7 @@ procedure Rewrite(var f: FileRec);
 begin
   f.Handle := PalOpen(PChar(f.Name),
     PAL_OPEN_RDWR or PAL_OPEN_CREATE or PAL_OPEN_TRUNC, 438);
-  if f.Handle < 0 then SetIO(f.Handle) else SetIO(TF_OK);
+  if f.Handle < 0 then SetIO(f.Handle) else begin f.Mode := TF_INOUT; SetIO(TF_OK); end;
 end;
 
 procedure Rewrite(var f: FileRec; recSize: Integer);
@@ -1181,6 +1198,7 @@ begin
   else
     SetIO(TF_OK);
   f.Handle := -1;
+  f.Mode := TF_CLOSED;
 end;
 
 procedure CloseFile(var f: FileRec);
@@ -1343,7 +1361,7 @@ begin
     an ERROR here where the four-argument form makes it a count. Same call, two
     contracts, chosen by arity. }
   BlockRead(f, Buf, count, got);
-  if (LastIOResult = TF_OK) and (got < count) then SetIO(TF_ERR_READ);
+  if (InOutRes = TF_OK) and (got < count) then SetIO(TF_ERR_READ);
 end;
 
 procedure BlockWrite(var f: FileRec; var Buf; count: Int64; var numWritten: Int64);
@@ -1383,7 +1401,7 @@ procedure BlockWrite(var f: FileRec; var Buf; count: Int64);
 var put: Int64;
 begin
   BlockWrite(f, Buf, count, put);
-  if (LastIOResult = TF_OK) and (put < count) then SetIO(TF_ERR_WRITE);
+  if (InOutRes = TF_OK) and (put < count) then SetIO(TF_ERR_WRITE);
 end;
 
 initialization
@@ -1395,6 +1413,7 @@ initialization
     keeps exactly today's one-byte reads — this change buys file I/O, and buys
     it without touching the case where read-ahead is observable. }
   Input.Handle := 0;
+  Input.Mode := TF_INPUT;
   Input.Name := '';
   Input.HitEof := False;
   Input.Buffered := False;
@@ -1404,6 +1423,7 @@ initialization
   PXXStdinTakeHook := @TFStdinTake;   { see PXX_BUILTIN_STDIN_HOOK in paslexer.inc }
   {$endif}
   Output.Handle := 1;
+  Output.Mode := TF_OUTPUT;
   Output.Name := '';
   Output.HitEof := False;
   Output.Buffered := False;
@@ -1416,18 +1436,21 @@ initialization
     aliases because FPC's are separate too, so a program that redirects one by
     assigning its Handle must not silently move the other. }
   ErrOutput.Handle := 2;
+  ErrOutput.Mode := TF_OUTPUT;
   ErrOutput.Name := '';
   ErrOutput.HitEof := False;
   ErrOutput.Buffered := False;
   TFEnsureBuf(ErrOutput);
   TFResetBuf(ErrOutput);
   StdOut.Handle := 1;
+  StdOut.Mode := TF_OUTPUT;
   StdOut.Name := '';
   StdOut.HitEof := False;
   StdOut.Buffered := False;
   TFEnsureBuf(StdOut);
   TFResetBuf(StdOut);
   StdErr.Handle := 2;
+  StdErr.Mode := TF_OUTPUT;
   StdErr.Name := '';
   StdErr.HitEof := False;
   StdErr.Buffered := False;

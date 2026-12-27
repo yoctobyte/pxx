@@ -23738,6 +23738,18 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_system_names_without_uses26 | diff test/test_system_names_without_uses.expected -
 	./$(COMPILER) test/test_system_types_without_uses.pas $(TESTTMP)/test_system_types_without_uses26 > /dev/null
 	$(TESTTMP)/test_system_types_without_uses26 | diff test/test_system_types_without_uses.expected -
+	./$(COMPILER) test/test_textrec_and_filerec_modes.pas $(TESTTMP)/test_textrec_and_filerec_modes26 > /dev/null
+	$(TESTTMP)/test_textrec_and_filerec_modes26 | diff test/test_textrec_and_filerec_modes.expected -
+	./$(COMPILER) test/test_external_variables_of_the_c_library.pas $(TESTTMP)/test_external_variables_of_the_c_library26 > /dev/null
+	$(TESTTMP)/test_external_variables_of_the_c_library26 | diff test/test_external_variables_of_the_c_library.expected -
+	./$(COMPILER) test/test_external_variable_without_the_first_semicolon.pas $(TESTTMP)/test_external_variable_without_the_first_semicolon26 > /dev/null
+	$(TESTTMP)/test_external_variable_without_the_first_semicolon26 | diff test/test_external_variable_without_the_first_semicolon.expected -
+	./$(COMPILER) test/test_fpselect_and_fppoll.pas $(TESTTMP)/test_fpselect_and_fppoll26 > /dev/null
+	$(TESTTMP)/test_fpselect_and_fppoll26 | diff test/test_fpselect_and_fppoll.expected -
+	./$(COMPILER) test/test_crt_with_output_in_a_file.pas $(TESTTMP)/test_crt_with_output_in_a_file26 > /dev/null
+	$(TESTTMP)/test_crt_with_output_in_a_file26 | diff test/test_crt_with_output_in_a_file.expected -
+	./$(COMPILER) test/test_termio_attributes_and_numbers.pas $(TESTTMP)/test_termio_attributes_and_numbers26 > /dev/null
+	$(TESTTMP)/test_termio_attributes_and_numbers26 | diff test/test_termio_attributes_and_numbers.expected -
 	./$(COMPILER) test/test_own_names_win_over_system_names.pas $(TESTTMP)/test_own_names_win_over_system_names26 > /dev/null
 	$(TESTTMP)/test_own_names_win_over_system_names26 | diff test/test_own_names_win_over_system_names.expected -
 	./$(COMPILER) test/test_a_record_with_a_tarray_of_itself.pas $(TESTTMP)/test_a_record_with_a_tarray_of_itself26 > /dev/null

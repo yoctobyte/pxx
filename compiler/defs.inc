@@ -8872,6 +8872,11 @@ var
     parser and restored after. }
   PyInDelTarget : Boolean;
 
+  { variables that live in a shared library: the symbol here and the imported
+    `procedure` whose address is theirs. feature-p-external-variables-in-executables }
+  ExtVarSym: array of Integer;
+  ExtVarProc: array of Integer;   { -1 until first used }
+  ExtVarCount: Integer;
   PasLexFileStart: Integer; { first token of the Pascal file being lexed: what a
                          conditional may see, beside the units the file names }
   PyExprMode : Boolean;  { True only while parsing Nil Python expressions: gives `and`/`or`/`not`

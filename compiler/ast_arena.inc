@@ -250,6 +250,7 @@ begin
   ASTStrElemTk[Result] := ASTStrElemTk[node];
   ASTCtorDynDepth[Result] := ASTCtorDynDepth[node];
   ASTNDRowSubs[Result] := ASTNDRowSubs[node];
+  ASTProcCast[Result] := ASTProcCast[node];
   { ...and the SEMANTIC IDENTITY, which was MISSING from this list. It is
     AST-indexed and AllocNode initialises it two lines below the ones copied
     above, so a clone got SEM_NONE where the original had an identity.

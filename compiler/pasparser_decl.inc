@@ -2526,7 +2526,8 @@ begin
       while not (CurTok.Kind in [tkSemicolon, tkEq, tkBegin, tkVar, tkConst, tkType,
                  tkProcedure, tkFunction, tkEnd, tkEOF]) and
             not ((CurTok.Kind = tkIdent) and
-                 (CaseEqual(CurTok.SVal, 'absolute') or
+                 (CaseEqual(CurTok.SVal, 'absolute') or CaseEqual(CurTok.SVal, 'cvar') or
+                  CaseEqual(CurTok.SVal, 'external') or CaseEqual(CurTok.SVal, 'public') or
                   { …and at a HINT DIRECTIVE, for the same reason `absolute`
                     stops it: both are plain identifiers, and handing one to
                     ParseTypeKind reads it as a second type name. }
@@ -3358,8 +3359,76 @@ begin
   TlsStrictUsed := True;
 end;
 
+procedure ImportExternVars(const idx: array of Integer; n: Integer);
+{ `external ['lib'] [name 'sym'];` behind variables, CurTok behind `external`.
+  Each gets an imported procedure of that link name, declared by tokens put in
+  front of what follows: its address, which the dynamic linker fills in, is the
+  variable's. IRAppend redirects every access.
+  feature-p-external-variables-in-executables }
+var lib, sym: AnsiString; i, at, m, sOff, sLen: Integer;
+    t: array[0..15] of TRawToken;
+  procedure Put(k: TTokenKind; const s: AnsiString);
+  begin
+    t[m] := Tokens[at - 1];
+    t[m].Kind := k;
+    t[m].SOffset := TokCharsAppend(s);
+    t[m].SLen := Length(s);
+    Inc(m);
+  end;
+begin
+  lib := ''; sym := '';
+  if (CurTok.Kind <> tkSemicolon) and not ((CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'name')) then
+  begin
+    if not TakeStrInitSpan(sOff, sLen) then Error('external: expected the name of a library');
+    lib := GetTokenStrFromRaw(sOff, sLen);
+  end;
+  if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'name') then
+  begin
+    Next;
+    if not TakeStrInitSpan(sOff, sLen) then Error('external name: expected a string');
+    sym := GetTokenStrFromRaw(sOff, sLen);
+  end;
+  if CurTok.Kind <> tkSemicolon then Error('external: expected '';'' after a variable directive');
+  { CurTok is the `;`; what follows it starts at TokPos }
+  at := TokPos;
+  { back into the var section, if more of it follows }
+  if (Tokens[at].Kind = tkIdent) and
+     ((Tokens[at + 1].Kind = tkColon) or (Tokens[at + 1].Kind = tkComma)) then
+  begin
+    m := 0;
+    Put(tkVar, 'var');
+    InsertTokens(at, t, m);
+  end;
+  for i := 0 to n - 1 do
+    if idx[i] >= 0 then
+    begin
+      if ExtVarCount >= Length(ExtVarSym) then
+      begin
+        SetLength(ExtVarSym, ExtVarCount + 16);
+        SetLength(ExtVarProc, ExtVarCount + 16);
+      end;
+      ExtVarSym[ExtVarCount] := idx[i];
+      ExtVarProc[ExtVarCount] := -1;
+      m := 0;
+      Put(tkProcedure, 'procedure');
+      Put(tkIdent, '__pxxextvar' + AIntToStr(ExtVarCount));
+      Put(tkSemicolon, ';');
+      Put(tkIdent, 'cdecl');
+      Put(tkSemicolon, ';');
+      Put(tkIdent, 'external');
+      if lib <> '' then Put(tkString, lib);
+      Put(tkIdent, 'name');
+      if sym <> '' then Put(tkString, sym) else Put(tkString, Syms[idx[i]].Name);
+      Put(tkSemicolon, ';');
+      InsertTokens(at, t, m);
+      Inc(ExtVarCount);
+    end;
+  Next;
+end;
+
 procedure ParseVarSection;
-var names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTypeKind;
+var semiTok: array[0..0] of TRawToken;
+    names: array[0..MAX_DECL_NAMES-1] of AnsiString; n, i, idx: Integer; tk: TTypeKind;
     isArr, isDyn: Boolean; arrLo, arrHi: Integer; elemTk: TTypeKind;
     initElem: Integer; initVal: Int64;
     absTarget: Integer;   { `x: T absolute y` — y's symbol, or -1 }
@@ -3464,15 +3533,16 @@ begin
         bug-a-a-pascal-global-cannot-import-a-c-global }
       if CaseEqual(dirName, 'external') then
       begin
-        if not EmitObjMode then
-          Error('external on a variable needs --emit-obj: in an executable '
-                + 'there is no import for it to bind to, so it would allocate '
-                + 'local storage and read zero. Declare it in the defining '
-                + 'language, or reach it through an exported accessor');
         if grpHadInit then
           Error('external: an imported variable cannot have an initializer -- '
                 + 'the definition is elsewhere and this value would never be '
                 + 'written anywhere');
+        if not EmitObjMode then
+        begin
+          if CurProc >= 0 then Error('external: a local variable has no linkage');
+          ImportExternVars(grpIdx, grpN);
+          Continue;
+        end;
       end;
       if (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'name') then
         Error(dirName + ' name ''...'': an explicit link name for a variable is '
@@ -3547,6 +3617,18 @@ begin
       skip runs here and again before the terminating `;`. Both calls are
       no-ops when there is nothing to skip. }
     SkipHintDirectives;
+    { `x: cint cvar; external;` -- fpc wants no semicolon in front of the first
+      directive either. feature-p-external-variables-in-executables }
+    if (CurTok.Kind = tkIdent) and (CurProc < 0) and
+       (CaseEqual(CurTok.SVal, 'cvar') or CaseEqual(CurTok.SVal, 'external') or
+        CaseEqual(CurTok.SVal, 'public')) then
+    begin
+      semiTok[0] := Tokens[TokPos - 1];
+      semiTok[0].Kind := tkSemicolon;
+      InsertTokens(TokPos - 1, semiTok, 1);
+      Dec(TokPos);
+      Next;
+    end;
 
     { `b: Integer absolute a;` — b SHARES a's storage (a classic Pascal overlay).
       `absolute` was not recognised at all and was silently swallowed, so b became an

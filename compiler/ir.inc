@@ -542,9 +542,44 @@ begin
   IRCapacity := n;
 end;
 
+function IRLowerAST(node: Integer): Integer; forward;
+
+function ExtVarAddr(sym: Integer): Integer;
+{ The address of an imported variable, or -1 when sym is none.
+  feature-p-external-variables-in-executables }
+var i, n: Integer;
+begin
+  Result := -1;
+  for i := 0 to ExtVarCount - 1 do
+    if ExtVarSym[i] = sym then
+    begin
+      if ExtVarProc[i] < 0 then ExtVarProc[i] := FindProc('__pxxextvar' + AIntToStr(i));
+      if ExtVarProc[i] < 0 then Error('internal: no import for the external variable ' + Syms[sym].Name);
+      n := AllocNode(AN_PROCADDR);
+      ASTIVal[n] := ExtVarProc[i];
+      ASTTk[n] := Ord(tyPointer);
+      Result := IRLowerAST(n);
+      Exit;
+    end;
+end;
+
 function IRAppend(kind, a, b, c: Integer; ival: Int64; tk: Integer): Integer;
 var tlsBase: Integer;
 begin
+  if (ExtVarCount > 0) and (a >= 0) and
+     ((kind = IR_LEA) or (kind = IR_LOAD_SYM) or (kind = IR_STORE_SYM) or
+      (kind = IR_SLOTADDR) or (kind = IR_ZERO_SYM)) then
+  begin
+    tlsBase := ExtVarAddr(a);
+    if tlsBase >= 0 then
+    begin
+      if kind = IR_LOAD_SYM then tlsBase := IRAppend(IR_LOAD_MEM, tlsBase, b, c, ival, tk)
+      else if kind = IR_STORE_SYM then tlsBase := IRAppend(IR_STORE_MEM, tlsBase, b, c, ival, tk)
+      else if kind = IR_ZERO_SYM then Error('external variable ' + Syms[a].Name + ': its type cannot be cleared here');
+      Result := tlsBase;
+      Exit;
+    end;
+  end;
   { An undefined WEAK variable in an x86-64 object is reached only through its
     address, and its address comes from the GOT (CWeakDataViaGot). This is
     the same single door the thread-local arm below uses. bug-c-weak-data-references-bind-locally-and-skip-the-got }
@@ -1363,7 +1398,6 @@ begin
   end;
 end;
 
-function IRLowerAST(node: Integer): Integer; forward;
 
 { `i++` / `i--` / `++i` whose VALUE nobody uses -- a statement, a for-loop
   step, a comma's left operand -- on a plain scalar variable is just

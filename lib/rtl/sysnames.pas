@@ -12,7 +12,7 @@ const
   CP_UTF16 = 1200;
   CP_UTF8  = 65001;
   CP_NONE  = $FFFF;
-  fmClosed = $D7B0; fmInput = $D7B1; fmOutput = $D7B2; fmInOut = $D7B3;
+  fmClosed = $D7B0; fmInput = $D7B1; fmOutput = $D7B2; fmInOut = $D7B3; fmAppend = $D7B4;
   varEmpty     = 0;
   varNull      = 1;
   varSmallint  = 2;

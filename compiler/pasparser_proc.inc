@@ -2728,6 +2728,8 @@ begin
     end;
     if PasSourceNow and (CurTok.Kind = tkIdent) and CaseEqual(CurTok.SVal, 'delayed') then Next;
     Eat(tkSemicolon);
+    { `external libncurses; overload;` }
+    while PasSourceNow and (CurTok.Kind = tkOverload) do begin Next; Eat(tkSemicolon); end;
     { The other legal order: `external 'c'; varargs;`. The directive loop above
       ran before the external clause, so this spelling arrives here. Both are in
       the wild -- FPC's own headers use each. }
@@ -6483,9 +6485,16 @@ begin
   Result := 0;
   if Tokens[i].Kind <> tkIdent then Exit;
   if (i > 0) and (Tokens[i - 1].Kind = tkDot) then Exit;
-  if (Tokens[i].SLen = 8) and TokenCaseEqual(i, 'filemode') then begin Result := 2; Exit; end;
-  if (Tokens[i].SLen = 9) and TokenCaseEqual(i, 'erroutput') then begin Result := 2; Exit; end;
-  hit := False;
+  hit := ((Tokens[i].SLen = 7) and (TokenCaseEqual(i, 'textrec') or TokenCaseEqual(i, 'filerec'))) or
+         ((Tokens[i].SLen = 8) and (TokenCaseEqual(i, 'filemode') or TokenCaseEqual(i, 'ttextrec') or
+                                    TokenCaseEqual(i, 'inoutres') or
+                                    TokenCaseEqual(i, 'tfilerec'))) or
+         ((Tokens[i].SLen = 9) and TokenCaseEqual(i, 'erroutput'));
+  if hit then
+  begin
+    if not PasCondNameDeclaredIn(GetTokenStr(i), 0, lo, TokCount) then Result := 2;
+    Exit;
+  end;
   case Tokens[i].SLen of
     5: hit := TokenCaseEqual(i, 'pguid');
     6: hit := TokenCaseEqual(i, 'cp_acp');
@@ -6499,7 +6508,7 @@ begin
               TokenCaseEqual(i, 'vardate') or
               TokenCaseEqual(i, 'varbyte') or
               TokenCaseEqual(i, 'varword');
-    8: hit := TokenCaseEqual(i, 'cp_utf16') or
+    8: hit := TokenCaseEqual(i, 'cp_utf16') or TokenCaseEqual(i, 'fmappend') or
               TokenCaseEqual(i, 'fmclosed') or
               TokenCaseEqual(i, 'fmoutput') or
               TokenCaseEqual(i, 'ucs2char') or
