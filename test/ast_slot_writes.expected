@@ -1489,6 +1489,7 @@ AN_PTR_CAST Left CurASTNode
 AN_PTR_CAST Left Result
 AN_PTR_CAST Left a
 AN_PTR_CAST Left adr
+AN_PTR_CAST Left argAST
 AN_PTR_CAST Left e
 AN_PTR_CAST Left left
 AN_PTR_CAST Left lit

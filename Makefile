@@ -23584,6 +23584,64 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_a_tree_of_pointers_to_pointers26 | diff test/test_a_tree_of_pointers_to_pointers.expected -
 	./$(COMPILER) test/test_number_prefixes_of_val_and_strtoint.pas $(TESTTMP)/test_number_prefixes_of_val_and_strtoint26 > /dev/null
 	$(TESTTMP)/test_number_prefixes_of_val_and_strtoint26 | diff test/test_number_prefixes_of_val_and_strtoint.expected -
+	./$(COMPILER) test/test_an_interface_chain_is_released_in_order.pas $(TESTTMP)/test_an_interface_chain_is_released_in_order26 > /dev/null
+	$(TESTTMP)/test_an_interface_chain_is_released_in_order26 | diff test/test_an_interface_chain_is_released_in_order.expected -
+	./$(COMPILER) test/test_names_of_two_units_the_last_wins.pas $(TESTTMP)/test_names_of_two_units_the_last_wins26 > /dev/null
+	$(TESTTMP)/test_names_of_two_units_the_last_wins26 | diff test/test_names_of_two_units_the_last_wins.expected -
+	./$(COMPILER) test/test_names_of_two_units_in_the_other_order.pas $(TESTTMP)/test_names_of_two_units_in_the_other_order26 > /dev/null
+	$(TESTTMP)/test_names_of_two_units_in_the_other_order26 | diff test/test_names_of_two_units_in_the_other_order.expected -
+	./$(COMPILER) test/test_names_of_the_implementations_units.pas $(TESTTMP)/test_names_of_the_implementations_units26 > /dev/null
+	$(TESTTMP)/test_names_of_the_implementations_units26 | diff test/test_names_of_the_implementations_units.expected -
+	./$(COMPILER) test/test_names_of_the_interfaces_units.pas $(TESTTMP)/test_names_of_the_interfaces_units26 > /dev/null
+	$(TESTTMP)/test_names_of_the_interfaces_units26 | diff test/test_names_of_the_interfaces_units.expected -
+	./$(COMPILER) test/test_a_units_own_names_before_a_used_units.pas $(TESTTMP)/test_a_units_own_names_before_a_used_units26 > /dev/null
+	$(TESTTMP)/test_a_units_own_names_before_a_used_units26 | diff test/test_a_units_own_names_before_a_used_units.expected -
+	./$(COMPILER) test/test_a_units_own_enumeration_before_a_used_units.pas $(TESTTMP)/test_a_units_own_enumeration_before_a_used_units26 > /dev/null
+	$(TESTTMP)/test_a_units_own_enumeration_before_a_used_units26 | diff test/test_a_units_own_enumeration_before_a_used_units.expected -
+	./$(COMPILER) test/test_a_pointer_cast_of_an_interface_expression.pas $(TESTTMP)/test_a_pointer_cast_of_an_interface_expression26 > /dev/null
+	$(TESTTMP)/test_a_pointer_cast_of_an_interface_expression26 | diff test/test_a_pointer_cast_of_an_interface_expression.expected -
+	./$(COMPILER) test/test_own_types_named_like_a_used_units_classes.pas $(TESTTMP)/test_own_types_named_like_a_used_units_classes26 > /dev/null
+	$(TESTTMP)/test_own_types_named_like_a_used_units_classes26 | diff test/test_own_types_named_like_a_used_units_classes.expected -
+	./$(COMPILER) test/test_local_types_named_like_a_used_units_classes.pas $(TESTTMP)/test_local_types_named_like_a_used_units_classes26 > /dev/null
+	$(TESTTMP)/test_local_types_named_like_a_used_units_classes26 | diff test/test_local_types_named_like_a_used_units_classes.expected -
+	./$(COMPILER) test/test_an_interface_result_of_an_interface_method.pas $(TESTTMP)/test_an_interface_result_of_an_interface_method26 > /dev/null
+	$(TESTTMP)/test_an_interface_result_of_an_interface_method26 | diff test/test_an_interface_result_of_an_interface_method.expected -
+	./$(COMPILER) test/test_an_interface_result_of_every_kind_of_call.pas $(TESTTMP)/test_an_interface_result_of_every_kind_of_call26 > /dev/null
+	$(TESTTMP)/test_an_interface_result_of_every_kind_of_call26 | diff test/test_an_interface_result_of_every_kind_of_call.expected -
+	./$(COMPILER) test/test_a_method_overload_on_a_procedural_type_or_an_interface.pas $(TESTTMP)/test_a_method_overload_on_a_procedural_type_or_an_interface26 > /dev/null
+	$(TESTTMP)/test_a_method_overload_on_a_procedural_type_or_an_interface26 | diff test/test_a_method_overload_on_a_procedural_type_or_an_interface.expected -
+	./$(COMPILER) test/test_overloads_on_a_method_pointer_and_an_interface.pas $(TESTTMP)/test_overloads_on_a_method_pointer_and_an_interface26 > /dev/null
+	$(TESTTMP)/test_overloads_on_a_method_pointer_and_an_interface26 | diff test/test_overloads_on_a_method_pointer_and_an_interface.expected -
+	./$(COMPILER) test/test_a_corba_interface_for_a_pointer_parameter.pas $(TESTTMP)/test_a_corba_interface_for_a_pointer_parameter26 > /dev/null
+	$(TESTTMP)/test_a_corba_interface_for_a_pointer_parameter26 | diff test/test_a_corba_interface_for_a_pointer_parameter.expected -
+	./$(COMPILER) test/test_an_interface_for_a_pointer_parameter.pas $(TESTTMP)/test_an_interface_for_a_pointer_parameter26 > /dev/null
+	$(TESTTMP)/test_an_interface_for_a_pointer_parameter26 | diff test/test_an_interface_for_a_pointer_parameter.expected -
+	./$(COMPILER) test/test_for_in_over_record_values.pas $(TESTTMP)/test_for_in_over_record_values26 > /dev/null
+	$(TESTTMP)/test_for_in_over_record_values26 | diff test/test_for_in_over_record_values.expected -
+	./$(COMPILER) test/test_for_in_over_an_interface.pas $(TESTTMP)/test_for_in_over_an_interface26 > /dev/null
+	$(TESTTMP)/test_for_in_over_an_interface26 | diff test/test_for_in_over_an_interface.expected -
+	./$(COMPILER) test/test_range_checks_on_a_part_of_an_enumeration.pas $(TESTTMP)/test_range_checks_on_a_part_of_an_enumeration26 > /dev/null
+	$(TESTTMP)/test_range_checks_on_a_part_of_an_enumeration26 | diff test/test_range_checks_on_a_part_of_an_enumeration.expected -
+	./$(COMPILER) test/test_settostring_with_type_information.pas $(TESTTMP)/test_settostring_with_type_information26 > /dev/null
+	$(TESTTMP)/test_settostring_with_type_information26 | diff test/test_settostring_with_type_information.expected -
+	./$(COMPILER) test/test_the_default_property_of_an_interface_everywhere.pas $(TESTTMP)/test_the_default_property_of_an_interface_everywhere26 > /dev/null
+	$(TESTTMP)/test_the_default_property_of_an_interface_everywhere26 | diff test/test_the_default_property_of_an_interface_everywhere.expected -
+	./$(COMPILER) test/test_anonymous_routines.pas $(TESTTMP)/test_anonymous_routines26 > /dev/null
+	$(TESTTMP)/test_anonymous_routines26 | diff test/test_anonymous_routines.expected -
+	./$(COMPILER) test/test_anonymous_routines_in_methods.pas $(TESTTMP)/test_anonymous_routines_in_methods26 > /dev/null
+	$(TESTTMP)/test_anonymous_routines_in_methods26 | diff test/test_anonymous_routines_in_methods.expected -
+	./$(COMPILER) test/test_anonymous_routines_release_what_they_capture.pas $(TESTTMP)/test_anonymous_routines_release_what_they_capture26 > /dev/null
+	$(TESTTMP)/test_anonymous_routines_release_what_they_capture26 | diff test/test_anonymous_routines_release_what_they_capture.expected -
+	./$(COMPILER) test/test_anonymous_routines_in_generic_classes.pas $(TESTTMP)/test_anonymous_routines_in_generic_classes26 > /dev/null
+	$(TESTTMP)/test_anonymous_routines_in_generic_classes26 | diff test/test_anonymous_routines_in_generic_classes.expected -
+	./$(COMPILER) test/test_anonymous_routines_of_a_unit.pas $(TESTTMP)/test_anonymous_routines_of_a_unit26 > /dev/null
+	$(TESTTMP)/test_anonymous_routines_of_a_unit26 | diff test/test_anonymous_routines_of_a_unit.expected -
+	./$(COMPILER) test/test_a_comparer_from_an_anonymous_routine.pas $(TESTTMP)/test_a_comparer_from_an_anonymous_routine26 > /dev/null
+	$(TESTTMP)/test_a_comparer_from_an_anonymous_routine26 | diff test/test_a_comparer_from_an_anonymous_routine.expected -
+	./$(COMPILER) test/test_overloads_on_a_reference_to_type.pas $(TESTTMP)/test_overloads_on_a_reference_to_type26 > /dev/null
+	$(TESTTMP)/test_overloads_on_a_reference_to_type26 | diff test/test_overloads_on_a_reference_to_type.expected -
+	./$(COMPILER) test/test_an_unrelated_interface_is_refused.pas $(TESTTMP)/test_an_unrelated_interface_is_refused26 2>&1 | grep -q 'is not a IB'
+	./$(COMPILER) test/test_an_object_for_a_procedural_variable_is_refused.pas $(TESTTMP)/test_an_object_for_a_procedural_variable_is_refused26 2>&1 | grep -q 'cannot be assigned to this procedural'
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

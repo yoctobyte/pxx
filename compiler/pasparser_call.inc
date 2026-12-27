@@ -5452,6 +5452,14 @@ begin
         `Test(la)` separates from `Test(array of LongInt)` at all. The two
         meanings are both wanted here, one per IsArray state. }
       rank := OverloadArgRank(ParamStoredKind(pi, pj), argTk[j]);
+      if (rank >= 3) and (argTk[j] = tyRecord) and (argNode[j] >= 0) then
+        if IntfFitsPointer(pi, pj, ResolveNodeRec(argNode[j])) then rank := 2;
+      { an object is no routine
+        bug-p-a-method-overload-on-a-procedural-type-takes-an-object }
+      if PasSourceNow and (argTk[j] = tyClass) and not Procs[pi].Params[pj].IsArray then
+        if (ProcParamProcSig[pi * MAX_PROC_PARAMS + pj] >= 0) or
+           ((MethodPtrRecId <> REC_NONE) and (ProcParamRecId[pi * MAX_PROC_PARAMS + pj] = MethodPtrRecId)) then
+          rank := 3;
       { CLASS-IDENTITY-aware refinement: two tyClass params tie at rank 0, so
         `Add(TJSONData)` vs `Add(TJSONObject)` picked whichever was declared
         first regardless of the argument's class. FPC picks the EXACT class,

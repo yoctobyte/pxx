@@ -4347,6 +4347,7 @@ begin
     copy. refactor-a-the-missing-layer-between-frontends-and-backends }
   EmitParamSpillsForTarget(procIdx, nparams);
 
+  if methOwnerCi >= 0 then AnonOuterMembers(methOwnerCi);
   { Optional var/const/type/label sections, in any order — `label` included,
     because ISO Pascal puts it FIRST and it used to be handled only by a
     separate loop further down, i.e. only when it came last.
@@ -7602,7 +7603,7 @@ begin
   Result := unread;
 end;
 
-function PasCondProbeUsedUnits(const nm: AnsiString;
+function PasCondProbeUsedUnitsNow(const nm: AnsiString;
                                arity, question: Integer): Boolean;
 { `{$if declared(X)}` WHERE X LIVES IN A USED UNIT.
 
@@ -7746,6 +7747,58 @@ begin
     Inc(k);
   end;
   PasCondUnitsUnread := unreadable;
+end;
+
+const PCC_MAX = 64;
+var PccKey: array[0..PCC_MAX - 1] of AnsiString;
+    PccStr: array[0..PCC_MAX - 1] of AnsiString;
+    PccInt: array[0..PCC_MAX - 1] of Int64;
+    PccUnread: array[0..PCC_MAX - 1] of Integer;
+    PccYes: array[0..PCC_MAX - 1] of Boolean;
+    PccSet: array[0..PCC_MAX - 1, 0..31] of Byte;
+    PccCount: Integer = 0;
+
+function PasCondProbeUsedUnits(const nm: AnsiString;
+                               arity, question: Integer): Boolean;
+{ The probe reads every used unit, so its answers are kept: a unit that asks
+  `$if datatype<>single` in an include it reads nine times took minutes. The
+  answer depends on the question and on the units that are named so far.
+  bug-p-a-conditional-reads-the-used-units-again-each-time }
+var key: AnsiString; k, i, at: Integer; inUses: Boolean;
+begin
+  if ProbeDepth > 0 then
+  begin
+    PasCondProbeUsedUnits := PasCondProbeUsedUnitsNow(nm, arity, question);
+    Exit;
+  end;
+  key := ULower(nm) + ' ' + AIntToStr(question) + ' ' + AIntToStr(arity);
+  inUses := False;
+  for k := 0 to TokCount - 1 do
+    if Tokens[k].Kind = tkUses then inUses := True
+    else if inUses then
+    begin
+      if Tokens[k].Kind = tkSemicolon then inUses := False
+      else key := key + ' ' + PasCondTokText(k);
+    end;
+  for i := 0 to PccCount - 1 do
+    if (i < PCC_MAX) and (PccKey[i] = key) then
+    begin
+      PasCondProbeInt := PccInt[i];
+      PasCondProbeStr := PccStr[i];
+      for k := 0 to 31 do PasCondProbeSet[k] := PccSet[i][k];
+      PasCondUnitsUnread := PccUnread[i];
+      PasCondProbeUsedUnits := PccYes[i];
+      Exit;
+    end;
+  Result := PasCondProbeUsedUnitsNow(nm, arity, question);
+  at := PccCount mod PCC_MAX;
+  PccKey[at] := key;
+  PccInt[at] := PasCondProbeInt;
+  PccStr[at] := PasCondProbeStr;
+  for k := 0 to 31 do PccSet[at][k] := PasCondProbeSet[k];
+  PccUnread[at] := PasCondUnitsUnread;
+  PccYes[at] := Result;
+  if PccCount < PCC_MAX then Inc(PccCount) else PccCount := PCC_MAX;
 end;
 
 function PasCondNameDeclaredInUses(const nm: AnsiString; arity: Integer): Boolean;
@@ -9259,6 +9312,7 @@ begin
 
     { Append tokens to global Token stream }
     startPos := LexAppend(UnitContent);
+    DesugarAnonymousRoutines(startPos);
     i := startPos;
     unitNeedsText := False;
     unitNeedsRootMeth := False;

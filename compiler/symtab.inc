@@ -594,7 +594,7 @@ begin
   else if (unitIdx = CurrentUnitIdx) or (SymUnitIdx[idx] = CurrentUnitIdx) then
     SymHidesConst := SymUnitIdx[idx] = CurrentUnitIdx
   else
-    SymHidesConst := SymUnitIdx[idx] > unitIdx;
+    SymHidesConst := UsesRankOf(CurrentUnitIdx, SymUnitIdx[idx]) >= UsesRankOf(CurrentUnitIdx, unitIdx);
 end;
 
 function FindTypeAlias(const name: AnsiString): Integer;
@@ -1066,8 +1066,9 @@ function FindStrConstIn(const name: AnsiString; qUnit: Integer): Integer;
   The table was flat and searched oldest-first, so a routine-local const leaked into every
   routine parsed after it AND beat that routine's own const of the same name -- the wrong
   text, silently. bug-pascal-string-const-not-scoped. }
-var i, hop, bestHop: Integer;
+var i, hop, bestHop, r, bestR: Integer;
 begin
+  bestR := -2;
   { THE TWO TIERS HERE USED TO BE `own routine` AND `global`, WITH NOTHING IN
     BETWEEN, and that middle is a real Pascal scope: a nested routine reading
     the ENCLOSING routine's const was refused outright — `undefined variable`
@@ -1084,8 +1085,10 @@ begin
        DeclVisibleSect(StrConstUnitIdx[i], StrConstDeclImpl[i], IMPLTAB_STRCONST, i) then
     begin
       hop := ScopeHopsToProc(StrConstOwner[i]);
-      if (hop >= 0) and ((Result < 0) or (hop < bestHop)) then
-      begin Result := i; bestHop := hop; end;
+      r := UsesRankOf(CurrentUnitIdx, StrConstUnitIdx[i]);
+      if (hop >= 0) and ((Result < 0) or (hop < bestHop) or
+         ((hop = bestHop) and PasSourceNow and (r > bestR))) then
+      begin Result := i; bestHop := hop; bestR := r; end;
     end;
 end;
 
@@ -1107,18 +1110,21 @@ function FindSetConstIn(const name: AnsiString; qUnit: Integer): Integer;
   the same day and it fails WORSE: a shadowed `qunit.Thing('x')` whose shadow is
   a set constant yielded the baked mask's ADDRESS printed as a string, i.e. a
   memory dump rather than a wrong string. }
-var i, hop, bestHop: Integer;
+var i, hop, bestHop, r, bestR: Integer;
 begin
   Result := -1;
   bestHop := 0;
+  bestR := -2;
   for i := SetConstCount - 1 downto 0 do
     if CaseEqual(SetConstName[i], name) and
        ((qUnit < 0) or (SetConstUnitIdx[i] = qUnit)) and
        DeclVisibleSect(SetConstUnitIdx[i], SetConstDeclImpl[i], IMPLTAB_SETCONST, i) then
     begin
       hop := ScopeHopsToProc(SetConstOwner[i]);
-      if (hop >= 0) and ((Result < 0) or (hop < bestHop)) then
-      begin Result := i; bestHop := hop; end;
+      r := UsesRankOf(CurrentUnitIdx, SetConstUnitIdx[i]);
+      if (hop >= 0) and ((Result < 0) or (hop < bestHop) or
+         ((hop = bestHop) and PasSourceNow and (r > bestR))) then
+      begin Result := i; bestHop := hop; bestR := r; end;
     end;
 end;
 
@@ -2528,6 +2534,29 @@ begin
   end;
 end;
 
+function OtherTypeNearer(const name: AnsiString; ci: Integer): Boolean;
+{ Class ci of a used unit, and a type of another kind by its name that is nearer:
+  the source's own, or one of a unit named later. `TList = array[0..3] of Integer`
+  beside `uses Classes` was the class.
+  bug-p-a-used-units-class-hides-the-programs-own-type }
+var r, k: Integer;
+begin
+  OtherTypeNearer := False;
+  if (UClsUnitIdx[ci] = CurrentUnitIdx) or (UClsOwnerProc[ci] >= 0) then Exit;
+  r := UsesRankOf(CurrentUnitIdx, UClsUnitIdx[ci]);
+  k := FindTypeAlias(name);
+  if k >= 0 then
+    if (AliasTk[k] <> Ord(tyClass)) and ((AliasTk[k] <> Ord(tyRecord)) or (AliasProcSig[k] >= 0)) and
+       (UsesRankOf(CurrentUnitIdx, AliasUnitIdx[k]) > r) then
+    begin OtherTypeNearer := True; Exit; end;
+  k := FindEnumType(name);
+  if k >= 0 then
+    if UsesRankOf(CurrentUnitIdx, EnumTypeUnitIdx[k]) > r then
+    begin OtherTypeNearer := True; Exit; end;
+  k := FindArrayType(name);
+  if k >= 0 then OtherTypeNearer := UsesRankOf(CurrentUnitIdx, ArrTypeUnitIdx[k]) > r;
+end;
+
 function FindUClass(const name: AnsiString): Integer;
 { The index arm is what ships. Under -dPXX_UCLSIDX_CROSSCHECK both arms run on
   every call and any disagreement is reported -- and -dPXX_UCLSIDX_BREAK chains
@@ -2551,6 +2580,8 @@ begin
 {$ENDIF}
 {$ENDIF}
   if NilPyUserCode then FindUClass := UClassOfTheCase(name, Result);
+  if PasSourceNow and (Result >= 0) then
+    if OtherTypeNearer(name, Result) then FindUClass := -1;
 end;
 
 { The user class `name` binds in the unit being compiled: its own class, or one
@@ -2631,6 +2662,9 @@ begin
   end;
 end;
 
+function AnonGainInterface(classCi, intfCi: Integer): Integer; forward;
+function FindUMethForSig(ci: Integer; const name: AnsiString; sigProc: Integer): Integer; forward;
+
 function FindIMT(classCi, intfCi: Integer): Integer;
 { Index into the IMT table for (classCi, intfCi), walking the parent chain so a
   subclass inherits a parent's interface implementation. -1 if none. }
@@ -2644,6 +2678,7 @@ begin
       if (IMTClass[i] = cur) and (IMTIntf[i] = intfCi) then begin Result := i; Exit; end;
     cur := UClsParent[cur];
   end;
+  Result := AnonGainInterface(classCi, intfCi);
 end;
 
 function FindUMeth(ci: Integer; const name: AnsiString): Integer; forward;
@@ -2679,6 +2714,63 @@ begin
   if IMTMthCount >= Length(IMTMth) then SetLength(IMTMth, IMTMthCount * 2 + 64);
   IMTMth[IMTMthCount] := mmi;
   Inc(IMTMthCount);
+end;
+
+function ProcShapeDiffers(a, aSkip, b, bSkip: Integer): Boolean; forward;
+
+function InterfaceIsRoot(ci: Integer): Boolean;
+{ IInterface, by either name }
+var s: AnsiString;
+begin
+  s := GetSliceName(UClsNOff[ci], UClsNLen[ci]);
+  InterfaceIsRoot := CaseEqual(s, 'IInterface') or CaseEqual(s, 'IUnknown');
+end;
+
+function IntfIsInvokable(ci: Integer): Boolean;
+{ an interface of one method, Invoke: what `reference to` makes }
+var m: Integer;
+begin
+  IntfIsInvokable := False;
+  if (ci < 0) or (ci >= UClsCount) then Exit;
+  if not UClsIsInterface[ci] or (UClsMCount[ci] < 1) then Exit;
+  m := UClsMBase[ci] + UClsMCount[ci] - 1;
+  if (UMthNLen[m] <> 6) or not CaseEqual(GetSliceName(UMthNOff[m], UMthNLen[m]), 'Invoke') then Exit;
+  { IInterface's own come first where that is declared }
+  IntfIsInvokable := (UClsMCount[ci] = 1) or
+    ((UClsMCount[ci] = 4) and CaseEqual(GetSliceName(UMthNOff[m - 3], UMthNLen[m - 3]), 'QueryInterface'));
+end;
+
+function AnonGainInterface(classCi, intfCi: Integer): Integer;
+{ An anonymous routine is an object of a class of its own, which implements every
+  `reference to` type of its shape that it meets. The row of FindIMT, or -1.
+  feature-p-reference-to-and-anonymous-routines }
+var m, p, q, n, k: Integer;
+begin
+  Result := -1;
+  if (classCi < 0) or (UClsNLen[classCi] < 4) or not IntfIsInvokable(intfCi) then Exit;
+  if Copy(GetSliceName(UClsNOff[classCi], UClsNLen[classCi]), 1, 3) <> 'TA$' then Exit;
+  m := FindUMeth(classCi, 'Invoke');
+  if m < 0 then Exit;
+  p := UMthProc_[m];
+  n := UClsMCount[intfCi];
+  q := UMthProc_[UClsMBase[intfCi] + n - 1];
+  if ProcShapeDiffers(p, 1, q, 1) then Exit;
+  if IMTCount >= MAX_IMT then Error('too many interface method tables');
+  Result := IMTCount;
+  IMTClass[IMTCount] := classCi;
+  IMTIntf[IMTCount] := intfCi;
+  IMTOff[IMTCount] := DataLen;
+  IMTMthBase[IMTCount] := IMTMthCount;
+  IMTDeleg[IMTCount] := 0;
+  Inc(IMTCount);
+  for k := 0 to n - 1 do
+  begin
+    q := UClsMBase[intfCi] + k;
+    if k = n - 1 then p := m
+    else p := FindUMethForSig(classCi, GetSliceName(UMthNOff[q], UMthNLen[q]), UMthProc_[q]);
+    if p < 0 then Error('an anonymous routine cannot be this interface');
+    AddIMTSlot(p, UMthProc_[p]);
+  end;
 end;
 
 procedure InheritIMTs(ci: Integer);
@@ -4133,7 +4225,17 @@ begin
       if (Result < 0) or (r > bestRank) then begin Result := i; bestRank := r; end;
     end;
   if NilPyUserCode then Result := UClassOfTheCase(name, Result);
-  if Result >= 0 then Exit;
+  if Result >= 0 then
+  begin
+    { ...and a nearer type that is no class hides it }
+    if PasSourceNow then
+    begin
+      i := FindUClass(name);
+      if i < 0 then Result := -1
+      else if UClsIsRecord[i] then Result := -1;
+    end;
+    Exit;
+  end;
   { Class-name ALIASES too, exactly as FindUClass resolves them. Without this
     the two predicates disagree about the same name, and the NilPy construction
     intercept (pasparser_lval.inc, `FindUClassNonRecord(...) and next is '('`) stood
@@ -7391,6 +7493,31 @@ begin
        and IsBlockVisible(SymBlockId[i], CurBlockId) and SymBindableHere(i);
 end;
 
+function NearestUnitSym(first: Integer; const lo: AnsiString): Integer;
+{ Symbol `first` is the newest of its name. Of several units' own the current
+  unit's is meant, then the one of the unit its `uses` names last -- not the one
+  that was loaded last: a unit loads its own implementation's units after its
+  interface, and theirs hid its variables and constants from itself.
+  bug-p-a-used-units-variable-hides-the-units-own }
+var j, r, bestR: Integer;
+begin
+  Result := first;
+  if (Syms[first].Kind = skLocal) or (Syms[first].Kind = skParam) or SymStaticLocal[first] or
+     (first < SysConstSymTop) or (SymUnitIdx[first] = CurrentUnitIdx) then Exit;
+  bestR := UsesRankOf(CurrentUnitIdx, SymUnitIdx[first]);
+  j := SymHashPrev[first];
+  while j >= 0 do
+  begin
+    if (j >= SysConstSymTop) and (SymUnitIdx[j] <> SymUnitIdx[Result]) then
+      if FindSymMatches(j, lo) then
+      begin
+        r := UsesRankOf(CurrentUnitIdx, SymUnitIdx[j]);
+        if r > bestR then begin Result := j; bestR := r; end;
+      end;
+    j := SymHashPrev[j];
+  end;
+end;
+
 function FindSym(const name: AnsiString): Integer;
 var i: Integer; lo: AnsiString;
 begin
@@ -7451,6 +7578,7 @@ begin
   begin
     if FindSymMatches(i, lo) then
     begin
+      if PasSourceNow then i := NearestUnitSym(i, lo);
 {$ifndef PXX_NO_NILPY}
       if PyProgramMode and (Syms[i].Kind = skGlobal) and (SymUnitIdx[i] >= 0) and
          (SymUnitIdx[i] <> CurrentUnitIdx) and UnitIsPyModule(SymUnitIdx[i]) then
@@ -13496,8 +13624,12 @@ function RecIdsDistinctNamed(a, b: Integer): Boolean;
 begin
   Result := False;
   if (a = REC_NONE) or (b = REC_NONE) or (a = b) then Exit;
-  if (a >= REC_UCLASS_BASE) and (UClsNLen[a - REC_UCLASS_BASE] = 0) then Exit;
-  if (b >= REC_UCLASS_BASE) and (UClsNLen[b - REC_UCLASS_BASE] = 0) then Exit;
+  { a method pointer's record has no name and is no other record all the same
+    bug-p-a-method-pointer-and-an-interface-overload-are-one-routine }
+  if (a >= REC_UCLASS_BASE) and (UClsNLen[a - REC_UCLASS_BASE] = 0) and
+     not (PasSourceNow and (a = MethodPtrRecId)) then Exit;
+  if (b >= REC_UCLASS_BASE) and (UClsNLen[b - REC_UCLASS_BASE] = 0) and
+     not (PasSourceNow and (b = MethodPtrRecId)) then Exit;
   Result := True;
 end;
 
@@ -14376,6 +14508,18 @@ begin
   ASTIVal[Result] := pi;
 end;
 
+function IntfFitsPointer(i, j, rec: Integer): Boolean;
+{ An interface for a `Pointer` parameter j of routine i: the pointer it is.
+  bug-p-an-interface-is-refused-for-a-pointer-parameter }
+begin
+  IntfFitsPointer := False;
+  if not PasSourceNow or (rec < REC_UCLASS_BASE) or (Procs[i].Params[j].TypeKind <> tyPointer) then Exit;
+  if Procs[i].Params[j].IsArray or Procs[i].Params[j].IsRef then Exit;
+  if ProcParamProcSig[i * MAX_PROC_PARAMS + j] >= 0 then Exit;
+  if ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown) then Exit;
+  IntfFitsPointer := UClsIsInterface[rec - REC_UCLASS_BASE];
+end;
+
 function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 { "Does argument j work for parameter j of candidate i?" — the ONE place the
   compatible phases of overload matching ask that. It exists because the answer
@@ -14387,6 +14531,8 @@ function MatchParamCompatible(i, j: Integer; aTk: TTypeKind): Boolean;
 var si, pe: Integer;
 begin
   if MatchArgRowsOk(i, j) or MatchArgCharsOk(i, j, aTk) or MatchArgArrToPtr(i, j) then begin Result := True; Exit; end;
+  if (aTk = tyRecord) and MatchArgRecValid and (j < MAX_PROC_PARAMS) then
+    if IntfFitsPointer(i, j, MatchArgRec[j]) then begin Result := True; Exit; end;
   if MatchArgRecValid and (j < MAX_PROC_PARAMS) then
     if RoutineFitsParam(MatchArgBareCall[j], i, j) then begin Result := True; Exit; end;
   Result := TypesCompatible(Procs[i].Params[j].TypeKind, aTk) or MatchArgNilOk(i, j) or
@@ -14438,6 +14584,8 @@ begin
     end;
     if (pe <> Ord(tyUnknown)) and (pe <> Ord(tyClass)) then
       Result := False;
+    { a procedural parameter takes no object: the call would go into it }
+    if PasSourceNow and (ProcParamProcSig[i * MAX_PROC_PARAMS + j] >= 0) then Result := False;
   end;
 
   { ...and the SAME narrowing for a STRING argument, which is the third channel
@@ -16776,8 +16924,8 @@ begin
       end;
       if ok then
         if (best < 0) or RankBetter or
-           ((ProcUnitIdx[i] = CurrentUnitIdx) and (ProcUnitIdx[best] <> CurrentUnitIdx) and
-            RankSame) then
+           (RankSame and (UsesRankOf(CurrentUnitIdx, ProcUnitIdx[i]) >
+                          UsesRankOf(CurrentUnitIdx, ProcUnitIdx[best]))) then
         begin
           best := i;
           RankTake;

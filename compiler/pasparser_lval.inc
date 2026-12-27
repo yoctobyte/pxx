@@ -6609,7 +6609,7 @@ end;
 
 function ParseClassRecordSelectors(node, recId: Integer; var outTk: TTypeKind): Integer;
 var crBlob, crNode: Integer;   { class-reference ops on a chained value }
-var dfCi, dfPri, dfMmi, dfMpi, dfI, dfSelf, dfIdxHead, dfIdxTail: Integer;   { default property on a chained value }
+var dfCi, dfPri, dfMmi, dfMpi, dfI, dfIdxHead, dfIdxTail: Integer;   { default property on a chained value }
     dfName: AnsiString;
 var sub, prevTok: Integer; fieldName, accName: AnsiString; tk: TTypeKind;
     frLen, frLo: Integer;
@@ -7398,21 +7398,8 @@ begin
         dfIdxHead := -1; dfIdxTail := -1;
         ParsePropIndexArgs(dfIdxHead, dfIdxTail);   { consumes [ .. ] }
 
-        if UMthVirSlot[dfMmi] >= 0 then
-        begin
-          sub := AllocNode(AN_VIRTUAL_CALL);
-          ASTRight[sub] := UMthVirSlot[dfMmi];
-        end
-        else
-          sub := AllocNode(AN_CALL);
-        ASTIVal[sub] := dfMpi;
-        ASTTk[sub] := Ord(Procs[dfMpi].RetType);
-        dfSelf := AllocNode(AN_ARG);
-        ASTLeft[dfSelf] := node;
-        ASTLeft[sub] := dfSelf;
-        ASTRight[dfSelf] := dfIdxHead;       { self, index... }
-
-        node := sub;
+        { bug-p-the-default-property-of-an-interface-that-a-call-returned }
+        node := MakeAccessorCall(dfCi, dfMmi, dfMpi, node, dfIdxHead);
         tk := Procs[dfMpi].RetType;
         if (tk = tyClass) or (tk = tyRecord) then recId := ProcRetRecId[dfMpi]
         else recId := REC_NONE;

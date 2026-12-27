@@ -1407,6 +1407,21 @@ end;
     try while __e.MoveNext do begin X := __e.Current; BODY end;
     finally __e.Free end;       { __e.Free only when the enumerator has one }
   Duck-typed on the three names; no base class required. }
+function ForInHolder(rec: Integer): Integer;
+{ a hidden variable for a container that is no variable: an object, a record or
+  an interface
+  bug-p-for-in-over-a-record-value-is-refused }
+begin
+  if UClsIsRecord[rec - REC_UCLASS_BASE] or UClsIsInterface[rec - REC_UCLASS_BASE] then
+  begin
+    ForInHolder := AllocRecVar('', rec);
+    Exit;
+  end;
+  Result := AllocVar('', tyClass);
+  Syms[Result].RecName := rec;
+  SymSyncTypeRef(Result);
+end;
+
 function ParseForInEnumeratorAST(varIdx, contSym, contClassIdx: Integer): Integer;
 var
   bodyNode, gepi, enumRec, enumIdx, eSym, mnMi: Integer;
@@ -2218,13 +2233,11 @@ begin
   Result := ParseForInRowAST(varIdx, contNode);
   if Result >= 0 then Exit;
   fnRec := ResolveNodeRec(contNode);
-  if (fnRec >= REC_UCLASS_BASE) and (not UClsIsRecord[fnRec - REC_UCLASS_BASE]) and
+  if (fnRec >= REC_UCLASS_BASE) and not IsNodeArray(contNode) and
      (FindUMeth(fnRec - REC_UCLASS_BASE, 'GetEnumerator') >= 0) then
   begin
-    fnSym := AllocVar('', tyClass);
-    Syms[fnSym].RecName := fnRec;
-    SymSyncTypeRef(fnSym);
-    fnAssign := GenMakeAssign(GenMakeIdent(fnSym, tyClass), contNode);
+    fnSym := ForInHolder(fnRec);
+    fnAssign := GenMakeAssign(GenMakeIdent(fnSym, Syms[fnSym].TypeKind), contNode);
     fnLoop := ParseForInEnumeratorAST(varIdx, fnSym, fnRec - REC_UCLASS_BASE);
     Result := AllocNode(AN_SEQ);
     ASTLeft[Result] := fnAssign;
@@ -4797,10 +4810,8 @@ begin
     if (forcRec >= REC_UCLASS_BASE) and
        (FindUMeth(forcRec - REC_UCLASS_BASE, 'GetEnumerator') >= 0) then
     begin
-      forcSym := AllocVar('', tyClass);
-      Syms[forcSym].RecName := forcRec;
-      SymSyncTypeRef(forcSym);
-      forcAssign := GenMakeAssign(GenMakeIdent(forcSym, tyClass), forcNode);
+      forcSym := ForInHolder(forcRec);
+      forcAssign := GenMakeAssign(GenMakeIdent(forcSym, Syms[forcSym].TypeKind), forcNode);
       forcLoop := ParseForInEnumeratorAST(varIdx, forcSym, forcRec - REC_UCLASS_BASE);
       Result := AllocNode(AN_SEQ);
       ASTLeft[Result] := forcAssign;
@@ -11493,6 +11504,7 @@ begin
                 ASTLeft[Result] := -1;
                 Exit;
               end;
+              valNode := InvokeSuffix(valNode, True);
               if ASTNodeIsCall(valNode) or
                  { with-scoped `Free;` desugars to a nil-guarded IF — a
                    statement, never an lvalue }

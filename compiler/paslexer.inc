@@ -1087,6 +1087,7 @@ begin
   PasDefine(name);
   name := 'PXX_ENUM_TYPEDATA';
   PasDefine(name);
+  name := 'PXX_REFERENCE_TO'; PasDefine(name);
   name := 'PXX_FLOAT_TEXT';
   PasDefine(name);
   name := 'CPU64';

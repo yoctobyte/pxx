@@ -268,6 +268,7 @@ procedure BuildCSysIncludeDirs; forward;    { the host `<>` fallback table — c
 {$include pasparser_expr.inc}
 {$include pasparser_stmt.inc}
 {$include pasparser_decl.inc}
+{$include pasparser_anon.inc}
 {$include elfdynsym.inc}   { the ELF .dynsym reader — BEFORE pasparser_proc.inc, whose LdCacheDirCandidate calls ElfIsNative64/ElfLoadMemo to pick a candidate library of this machine's own architecture. Its own file so test/test_elfdynsym.pas can include it standalone and assert the refusal arm, which no header on this box can reach }
 {$include pasparser_proc.inc}
 {$include pasparser_prog.inc}
@@ -4809,6 +4810,7 @@ begin
   else
   begin
     LexAll;
+    DesugarAnonymousRoutines(0);
     DbgMainTokEnd := TokCount;   { -g: main-file token boundary (units appended after) }
     { -g: CLOSE the include-marker ranges. The last `{$I}` in the main file
       leaves its .inc as the open range, and DbgFileOfTok answers with the last

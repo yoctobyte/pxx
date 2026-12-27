@@ -4348,6 +4348,84 @@ begin
   else IRHiddenRetStrCap := DEFAULT_STR_CAP;
 end;
 
+
+
+procedure IRIntfDestReady(procIdx, scratchSym: Integer);
+{ The result temporary of a call that returns a counted interface: let go of what
+  the last trip left in it, and have it released in the end. IRAppendCall says why.
+  bug-p-an-interface-returned-through-an-interface-call-is-released-twice }
+var savedRecId, intfA0, intfA1: Integer;
+begin
+  if (Procs[procIdx].RetType = tyRecord) and
+     (ProcRetRecId[procIdx] >= REC_UCLASS_BASE) and
+     UClsIsInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] and
+     UClsIsComInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] then
+  begin
+    SymIsHiddenArgTemp[scratchSym] := True;
+    savedRecId := FindProc('PXXIntfRelease');
+    if savedRecId >= 0 then
+    begin
+      intfA0 := IRAppend(IR_ARG,
+                  IRAppend(IR_LEA, scratchSym, -1, -1, 0, Ord(tyPointer)),
+                  -1, -1, 0, Ord(tyPointer));
+      intfA1 := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1,
+                  ProcRetRecId[procIdx] - REC_UCLASS_BASE, Ord(tyNativeInt)),
+                  -1, -1, 0, Ord(tyNativeInt));
+      IRB[intfA0] := intfA1;
+      IRIVal[IRAppendCall(savedRecId, intfA0, -1, Ord(tyNativeInt))] := 1;
+      IRAppend(IR_STORE_MEM,
+        IRAppend(IR_LEA, scratchSym, -1, -1, 0, Ord(tyPointer)),
+        IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyPointer)),
+        -1, 0, Ord(tyPointer));
+    end;
+    { the same main-body backstop the argument temp keeps — and now it is the
+      only thing that releases the LAST occupant in the main body, which has
+      no scope exit of its own. }
+    if Syms[scratchSym].Kind = skGlobal then
+    begin
+      if MainBodyIntfTempCount > High(MainBodyIntfTempSym) then
+        Error('too many main-body interface result temps');
+      MainBodyIntfTempSym[MainBodyIntfTempCount] := scratchSym;
+      Inc(MainBodyIntfTempCount);
+    end;
+  end;
+end;
+
+procedure CheckProcValueSource(node: Integer);
+{ `f := x` with f a procedural variable: x is an address, nil or another of f's
+  kind. Anything else was stored as it came, and the call went into it.
+  bug-p-any-value-is-assignable-to-a-procedural-variable }
+var r: Integer; tl, tr: TTypeKind; what: AnsiString;
+begin
+  r := ASTRight[node];
+  if (r < 0) or IsNodeArray(ASTLeft[node]) or IsNodeArray(r) then Exit;
+  tl := IntToTypeKind(ASTTk[ASTLeft[node]]);
+  tr := IntToTypeKind(ASTTk[r]);
+  what := '';
+  if ASTKind[r] in [AN_PROCADDR, AN_METHODREF] then Exit;
+  if PasNodeProcSig(r) >= 0 then
+  begin
+    if (tl = tyPointer) and (tr = tyRecord) then what := 'a method pointer'
+    else if (tl = tyRecord) and (tr = tyPointer) and (ASTKind[r] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
+      what := 'a plain procedural value';
+  end
+  else if tr = tyClass then what := 'an object'
+  else if tr = tyRecord then
+  begin
+    if ResolveNodeRec(r) >= REC_UCLASS_BASE then
+      if UClsIsInterface[ResolveNodeRec(r) - REC_UCLASS_BASE] then what := 'an interface';
+    if (what = '') and (tl = tyPointer) and (ASTKind[r] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF]) then
+      what := 'a record';
+  end
+  else if (tr = tyPointer) and (tl = tyRecord) then
+  begin
+    if ASTKind[r] in [AN_IDENT, AN_FIELD, AN_INDEX, AN_DEREF] then what := 'a pointer';
+  end
+  else if tr in [tyAnsiString, tyString, tySingle, tyDouble] then what := 'text or a number';
+  if what <> '' then
+    Error('incompatible types: ' + what + ' cannot be assigned to this procedural variable');
+end;
+
 function IRBuildHiddenDest(procIdx: Integer): Integer;
 { Allocate the caller-owned scratch destination for a call that returns an
   aggregate / frozen string by hidden pointer, and return its IR_LEA address node.
@@ -4418,6 +4496,7 @@ begin
                  -1, -1, 0, Ord(tyPointer)),
                -1, 0, Ord(tyUnknown))] := 1;
   end;
+  IRIntfDestReady(procIdx, scratchSym);
   Result := IRAppend(IR_LEA, scratchSym, -1, -1, 0, Ord(tyPointer));
 end;
 
@@ -4435,7 +4514,7 @@ begin
 end;
 
 function IRAppendCall(procIdx, firstArg, classIdx, tk: Integer): Integer;
-var scratchSym, scratchAddr, savedRecId, savedStrCap: Integer; intfA0, intfA1: Integer;
+var scratchSym, scratchAddr, savedRecId, savedStrCap: Integer;
 begin
   if ABIRetViaHiddenDestProc(procIdx) then
   begin
@@ -4518,39 +4597,7 @@ begin
       otherwise dispatch on stack garbage.
       bug-a-an-interface-returned-by-a-function-leaks-unless-it-is-assigned
       bug-a-an-interface-function-result-temp-is-released-a-statement-too-early }
-    if (Procs[procIdx].RetType = tyRecord) and
-       (ProcRetRecId[procIdx] >= REC_UCLASS_BASE) and
-       UClsIsInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] and
-       UClsIsComInterface[ProcRetRecId[procIdx] - REC_UCLASS_BASE] then
-    begin
-      SymIsHiddenArgTemp[scratchSym] := True;
-      savedRecId := FindProc('PXXIntfRelease');
-      if savedRecId >= 0 then
-      begin
-        intfA0 := IRAppend(IR_ARG,
-                    IRAppend(IR_LEA, scratchSym, -1, -1, 0, Ord(tyPointer)),
-                    -1, -1, 0, Ord(tyPointer));
-        intfA1 := IRAppend(IR_ARG, IRAppend(IR_CONST_INT, -1, -1, -1,
-                    ProcRetRecId[procIdx] - REC_UCLASS_BASE, Ord(tyNativeInt)),
-                    -1, -1, 0, Ord(tyNativeInt));
-        IRB[intfA0] := intfA1;
-        IRIVal[IRAppendCall(savedRecId, intfA0, -1, Ord(tyNativeInt))] := 1;
-        IRAppend(IR_STORE_MEM,
-          IRAppend(IR_LEA, scratchSym, -1, -1, 0, Ord(tyPointer)),
-          IRAppend(IR_CONST_INT, -1, -1, -1, 0, Ord(tyPointer)),
-          -1, 0, Ord(tyPointer));
-      end;
-      { the same main-body backstop the argument temp keeps — and now it is the
-        only thing that releases the LAST occupant in the main body, which has
-        no scope exit of its own. }
-      if Syms[scratchSym].Kind = skGlobal then
-      begin
-        if MainBodyIntfTempCount > High(MainBodyIntfTempSym) then
-          Error('too many main-body interface result temps');
-        MainBodyIntfTempSym[MainBodyIntfTempCount] := scratchSym;
-        Inc(MainBodyIntfTempCount);
-      end;
-    end;
+    IRIntfDestReady(procIdx, scratchSym);
     { A variant hidden-dest call OVERWRITES the temp raw (the callee copies 16
       bytes into [dest]), so a managed payload from the temp's previous life —
       the SAME sym on every trip through a loop — leaked once per call: ~40
@@ -7252,7 +7299,7 @@ var r: Integer;
 begin
   Result := False;
   if CProgramMode or (n < 0) or (IntToTypeKind(ASTTk[n]) <> tyRecord) then Exit;
-  if not (ASTKind[n] in [AN_AS_CAST, AN_CALL, AN_CALL_IND, AN_VIRTUAL_CALL, AN_INTF_CALL]) then Exit;
+  if not (ASTKind[n] in [AN_AS_CAST, AN_CALL, AN_CALL_IND, AN_VIRTUAL_CALL, AN_CLASS_VIRTUAL_CALL, AN_INTF_CALL]) then Exit;
   r := ResolveNodeRec(n) - REC_UCLASS_BASE;
   if (r >= 0) and (r < UClsCount) then Result := UClsIsInterface[r];
 end;
@@ -8549,6 +8596,7 @@ end;
 
 function IRLowerCallArg(cpi: Integer; pathIdx: Integer; argAST: Integer; isRefArg: Boolean): Integer;
 var argTk: TTypeKind;
+    pcNode: Integer;
     needTemp: Boolean;
     argIsWholeArray: Boolean;
     argRecId: Integer;
@@ -8591,7 +8639,18 @@ begin
     if (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and (not Procs[cpi].Params[pathIdx].IsArray) and
        (not Procs[cpi].Params[pathIdx].IsRef) and
        (not ProcParamUntyped[cpi * MAX_PROC_PARAMS + pathIdx]) then
+    begin
       argAST := PasRowAsPtr(argAST);
+      if (IntToTypeKind(ASTTk[argAST]) = tyRecord) and not IsNodeArray(argAST) then
+        if IntfFitsPointer(cpi, pathIdx, ResolveNodeRec(argAST)) then
+        begin
+          pcNode := AllocNode(AN_PTR_CAST);
+          ASTLeft[pcNode] := argAST;
+          ASTIVal[pcNode] := -1;
+          ASTTk[pcNode] := Ord(tyPointer);
+          argAST := pcNode;
+        end;
+    end;
   { one value for an open array, ahead of every conversion to the element type }
   if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and
      Procs[cpi].Params[pathIdx].IsArray and (not Procs[cpi].Params[pathIdx].IsRef) then
@@ -12001,7 +12060,7 @@ function IRStoreRangeOf(dest, src: Integer; var lo, hi: Int64): Boolean;
 { Under R+, the bounds of a destination that is an element of an array of a
   subrange type, what a pointer to one points at, or an enum variable that gets
   a computed value (Succ, Pred). }
-var b, eid, i: Integer; v: Int64;
+var b, eid, i: Integer; v, vh: Int64;
 begin
   IRStoreRangeOf := False;
   if not TypeIsOrdinal(IntToTypeKind(ASTTk[dest])) then Exit;
@@ -12027,6 +12086,25 @@ begin
     v := EnumValOrd[EnumTypeValBase[eid] + i];
     if (i = 0) or (v < lo) then lo := v;
     if (i = 0) or (v > hi) then hi := v;
+  end;
+  { ...or a part of the enumeration
+    bug-p-succ-out-of-an-enumeration-subrange-is-not-checked }
+  if ASTKind[dest] = AN_IDENT then
+  begin
+    b := Integer(ASTIVal[dest]);
+    if (b >= 0) and (b < SymCount) and SymIsSub[b] and not Syms[b].IsArray then
+    begin
+      lo := SymSubLo[b]; hi := SymSubHi[b];
+    end;
+  end
+  else if ASTKind[dest] = AN_FIELD then
+  begin
+    b := ResolveNodeRec(ASTLeft[dest]);
+    if (b <> REC_NONE) and not IsNodeArray(dest) then
+      if RecFieldSubBounds(b, GetASTIdentName(dest), v, vh) then
+      begin
+        lo := v; hi := vh;
+      end;
   end;
   IRStoreRangeOf := True;
 end;
@@ -16584,6 +16662,15 @@ begin
         the address — so the operand is not a procvar sink. }
       ASTLeft[node] := IRProcVarAutoCall(ASTLeft[node], False);
       castTk := IntToTypeKind(ASTTk[node]);
+      { `Pointer(s as IFoo)`: the interface, not the address of the temporary it is in
+        bug-p-a-pointer-cast-of-an-interface-expression-is-its-temporary }
+      if PasSourceNow and (ASTIVal[node] = -1) and (castTk in [tyPointer, tyInt64, tyUInt64, tyNativeInt, tyNativeUInt]) then
+        if IsIntfExprNode(ASTLeft[node]) then
+        begin
+          Result := IRAppend(IR_LOAD_MEM, IRLowerAST(ASTLeft[node]), -1, -1, 0, Ord(tyPointer));
+          IRTk[Result] := Ord(castTk);
+          Exit;
+        end;
       { `Integer(s)`, s a set: its first bytes; it was the set's address.
         `TSet(i)`: a set with the integer's bits
         bug-p-a-set-cast-to-an-integer-is-its-address }
@@ -19651,6 +19738,8 @@ begin
           ASTRight[node] := IRAnsiTempOf(ASTRight[node]);
       if IsPascalFrontend and (ASTKind[ASTRight[node]] in [AN_PROCADDR, AN_METHODREF]) then
         PickAddressedOverload(ASTRight[node], PasNodeProcSig(ASTLeft[node]));
+      if PasSourceNow and not PyExprMode and (PasNodeProcSig(ASTLeft[node]) >= 0) then
+        CheckProcValueSource(node);
       if IsPascalFrontend and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) then
         if not IsNodeArray(ASTLeft[node]) then ASTRight[node] := PasRowAsPtr(ASTRight[node]);
       if ASTStrLenByte(ASTLeft[node]) then
@@ -20726,6 +20815,24 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
                      UClsIsInterface[varIdx - REC_UCLASS_BASE] and
                      UClsIsComInterface[varIdx - REC_UCLASS_BASE] and
                      (not lhsWholeArray);
+        { one interface to another: only to itself or to one it extends. The value
+          is the object, and an object looks the table up by interface: there is
+          none to find
+          bug-p-an-interface-is-assignable-to-an-unrelated-interface }
+        if PasSourceNow and (varIdx >= REC_UCLASS_BASE) and
+           UClsIsInterface[varIdx - REC_UCLASS_BASE] and (not lhsWholeArray) and
+           (IntToTypeKind(ASTTk[ASTRight[node]]) = tyRecord) and
+           not ASTNodeIsWholeArray(ASTRight[node]) then
+        begin
+          classIdx := ResolveNodeRec(ASTRight[node]);
+          if (classIdx >= REC_UCLASS_BASE) and (classIdx <> varIdx) and
+             UClsIsInterface[classIdx - REC_UCLASS_BASE] and
+             not IsSubclassOf(classIdx - REC_UCLASS_BASE, varIdx - REC_UCLASS_BASE) and
+             not InterfaceIsRoot(varIdx - REC_UCLASS_BASE) then
+            Error('incompatible types: ' + GetSliceName(UClsNOff[classIdx - REC_UCLASS_BASE], UClsNLen[classIdx - REC_UCLASS_BASE])
+                  + ' is not a ' + GetSliceName(UClsNOff[varIdx - REC_UCLASS_BASE], UClsNLen[varIdx - REC_UCLASS_BASE])
+                  + ' (use `as` to ask the object for it)');
+        end;
         if (varIdx >= REC_UCLASS_BASE) and UClsIsInterface[varIdx - REC_UCLASS_BASE] and
            (IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant) and
            (FindProc('PXXIntfFromVariant') >= 0) then
@@ -20946,7 +21053,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
           object f already holds cannot drop it to zero here.
           bug-a-two-function-result-interfaces-into-a-local-dyn-array-segfault }
         if isComIntf and
-           ((ASTKind[ASTRight[node]] = AN_CALL) or (ASTKind[ASTRight[node]] = AN_VIRTUAL_CALL)) and
+           ASTNodeIsCall(ASTRight[node]) and
            (ResolveNodeRec(ASTRight[node]) >= REC_UCLASS_BASE) and
            UClsIsInterface[ResolveNodeRec(ASTRight[node]) - REC_UCLASS_BASE] then
         begin

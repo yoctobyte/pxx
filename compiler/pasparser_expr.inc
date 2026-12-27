@@ -11047,6 +11047,8 @@ begin
   end;
   ParseFactorInner;
   QualTypeOwnerCi := pfSavedQTO;
+  if (CurTok.Kind = tkLParen) and PasSourceNow and not PyExprMode then
+    CurASTNode := InvokeSuffix(CurASTNode, False);
 end;
 
 procedure ParseFactorInner;

@@ -18,6 +18,9 @@ type
 
   TOnComparison<T> = function(constref Left, Right: T): Integer of object;
   TComparisonFunc<T> = function(constref Left, Right: T): Integer;
+{$ifdef PXX_REFERENCE_TO}
+  TComparison<T> = reference to function(const Left, Right: T): Integer;
+{$endif}
 
   TComparer<T> = class(TInterfacedObject, IComparer<T>)
   public
@@ -25,6 +28,9 @@ type
     function Compare(constref Left, Right: T): Integer; virtual; abstract;
     class function Construct(const AComparison: TOnComparison<T>): IComparer<T>; overload;
     class function Construct(const AComparison: TComparisonFunc<T>): IComparer<T>; overload;
+{$ifdef PXX_REFERENCE_TO}
+    class function Construct(const AComparison: TComparison<T>): IComparer<T>; overload;
+{$endif}
   end;
 
   TDefaultComparer<T> = class(TComparer<T>)
@@ -51,6 +57,16 @@ type
     function Compare(constref Left, Right: T): Integer; override;
   end;
 
+{$ifdef PXX_REFERENCE_TO}
+  TDelegatedComparer<T> = class(TComparer<T>)
+  private
+    FComparison: TComparison<T>;
+  public
+    constructor Create(const AComparison: TComparison<T>);
+    function Compare(constref Left, Right: T): Integer; override;
+  end;
+{$endif}
+
   IEqualityComparer<T> = interface
     function Equals(constref Left, Right: T): Boolean;
     function GetHashCode(constref Value: T): UInt32;
@@ -60,6 +76,10 @@ type
   TEqualityComparisonFunc<T> = function(constref Left, Right: T): Boolean;
   TOnHasher<T> = function(constref Value: T): UInt32 of object;
   THasherFunc<T> = function(constref Value: T): UInt32;
+{$ifdef PXX_REFERENCE_TO}
+  TEqualityComparison<T> = reference to function(const Left, Right: T): Boolean;
+  THasher<T> = reference to function(const Value: T): Integer;
+{$endif}
 
   TEqualityComparer<T> = class(TInterfacedObject, IEqualityComparer<T>)
   public
@@ -68,6 +88,10 @@ type
     function GetHashCode(constref Value: T): UInt32; virtual; abstract;
     class function Construct(const AEquality: TOnEqualityComparison<T>;
       const AHasher: TOnHasher<T>): IEqualityComparer<T>; overload;
+{$ifdef PXX_REFERENCE_TO}
+    class function Construct(const AEquality: TEqualityComparison<T>;
+      const AHasher: THasher<T>): IEqualityComparer<T>; overload;
+{$endif}
     class function Construct(const AEquality: TEqualityComparisonFunc<T>;
       const AHasher: THasherFunc<T>): IEqualityComparer<T>; overload;
   end;
@@ -90,6 +114,18 @@ type
     function Equals(constref Left, Right: T): Boolean; override;
     function GetHashCode(constref Value: T): UInt32; override;
   end;
+
+{$ifdef PXX_REFERENCE_TO}
+  TDelegatedEqualityComparer<T> = class(TEqualityComparer<T>)
+  private
+    FEquality: TEqualityComparison<T>;
+    FHasher: THasher<T>;
+  public
+    constructor Create(const AEquality: TEqualityComparison<T>; const AHasher: THasher<T>);
+    function Equals(constref Left, Right: T): Boolean; override;
+    function GetHashCode(constref Value: T): UInt32; override;
+  end;
+{$endif}
 
   TDelegatedEqualityComparerFunc<T> = class(TEqualityComparer<T>)
   private
@@ -309,6 +345,23 @@ begin
   Result := TDelegatedComparerFunc<T>.Create(AComparison);
 end;
 
+{$ifdef PXX_REFERENCE_TO}
+class function TComparer<T>.Construct(const AComparison: TComparison<T>): IComparer<T>;
+begin
+  Result := TDelegatedComparer<T>.Create(AComparison);
+end;
+
+constructor TDelegatedComparer<T>.Create(const AComparison: TComparison<T>);
+begin
+  FComparison := AComparison;
+end;
+
+function TDelegatedComparer<T>.Compare(constref Left, Right: T): Integer;
+begin
+  Result := FComparison(Left, Right);
+end;
+{$endif}
+
 constructor TDefaultComparer<T>.Create;
 begin
   FKind := KindOf(TypeInfo(T));
@@ -357,6 +410,31 @@ class function TEqualityComparer<T>.Construct(const AEquality: TEqualityComparis
 begin
   Result := TDelegatedEqualityComparerFunc<T>.Create(AEquality, AHasher);
 end;
+
+{$ifdef PXX_REFERENCE_TO}
+class function TEqualityComparer<T>.Construct(const AEquality: TEqualityComparison<T>;
+  const AHasher: THasher<T>): IEqualityComparer<T>;
+begin
+  Result := TDelegatedEqualityComparer<T>.Create(AEquality, AHasher);
+end;
+
+constructor TDelegatedEqualityComparer<T>.Create(const AEquality: TEqualityComparison<T>;
+  const AHasher: THasher<T>);
+begin
+  FEquality := AEquality;
+  FHasher := AHasher;
+end;
+
+function TDelegatedEqualityComparer<T>.Equals(constref Left, Right: T): Boolean;
+begin
+  Result := FEquality(Left, Right);
+end;
+
+function TDelegatedEqualityComparer<T>.GetHashCode(constref Value: T): UInt32;
+begin
+  Result := UInt32(FHasher(Value));
+end;
+{$endif}
 
 constructor TDefaultEqualityComparer<T>.Create;
 begin

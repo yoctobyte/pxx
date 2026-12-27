@@ -656,8 +656,10 @@ procedure SetSetProp(instance: Pointer; p: PPropInfo; const v: string); overload
   as a bitmask, which is how a set of up to 32 members is held in an ordinal.
   StringToSet ignores names the element enum does not have rather than failing —
   FPC's behaviour, and the one that lets a newer file load into an older type. }
-function SetToString(p: PPropInfo; value: Integer; brackets: Boolean = False): string;
-function StringToSet(p: PPropInfo; const v: string): Integer;
+function SetToString(TypeInfo: PTypeInfo; Value: Integer; Brackets: Boolean = False): string; overload;
+function StringToSet(TypeInfo: PTypeInfo; const Value: string): Integer; overload;
+function SetToString(p: PPropInfo; value: Integer; brackets: Boolean = False): string; overload;
+function StringToSet(p: PPropInfo; const v: string): Integer; overload;
 
 { Decode the COMPILER's type-kind numbering (`pxxTk*`) into an ordinal's WIDTH
   and SIGN -- the pair the doc comment at the top of this interface already
@@ -1844,6 +1846,28 @@ begin
   et := PEnumRTTI(p^.TypeRef);
   if et = nil then Exit;
   SetNamesFold(et, v, bits);
+  StringToSet := bits;
+end;
+
+function SetToString(TypeInfo: PTypeInfo; Value: Integer; Brackets: Boolean = False): string;
+var
+  bytes: array[0..3] of Byte;
+  i: Integer;
+begin
+  SetToString := '';
+  if TypeInfo = nil then Exit;
+  if (TypeInfo^.Kind <> tkSet) or (GetTypeData(TypeInfo)^.ElemRef = nil) then Exit;
+  for i := 0 to 3 do bytes[i] := Byte((Value shr (8 * i)) and 255);
+  SetToString := SetPropBitsToString(PEnumRTTI(GetTypeData(TypeInfo)^.ElemRef), @bytes[0], Brackets);
+end;
+
+function StringToSet(TypeInfo: PTypeInfo; const Value: string): Integer;
+var bits: Integer;
+begin
+  StringToSet := 0;
+  if TypeInfo = nil then Exit;
+  if (TypeInfo^.Kind <> tkSet) or (GetTypeData(TypeInfo)^.ElemRef = nil) then Exit;
+  SetNamesFold(PEnumRTTI(GetTypeData(TypeInfo)^.ElemRef), Value, bits);
   StringToSet := bits;
 end;
 
