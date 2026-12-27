@@ -21596,6 +21596,7 @@ var savedAllowCall: Boolean;
 begin
   gZeroLen := False;
   gHadInit := False;
+  fnHadDesig := False;   { read below for an array with no `= {..}` too }
   { PXXDBG=c.staticdata turns CStaticDataMode on for a whole test run, which
     is how the C corpus exercises the baker without a flag on every row. }
   if (not CStaticDataMode) and PxxDbgEnabled('c.staticdata') then CStaticDataMode := True;

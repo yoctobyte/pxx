@@ -21611,6 +21611,8 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_attribute_marks_follow_a_token_splice.c $(TESTTMP)/c_amfts > /dev/null && \
 	  gcc -O2 -w -o $(TESTTMP)/c_amfts_gcc test/c_attribute_marks_follow_a_token_splice.c && \
 	  tools/expect_same.sh c_attribute_marks_follow_a_token_splice "$$($(TESTTMP)/c_amfts)" "$$($(TESTTMP)/c_amfts_gcc)"
+	@./$(COMPILER) --emit-obj --freestanding test/c_freestanding_init_integer_pointer_plus_constant.c $(TESTTMP)/c_fipc.o > /dev/null && \
+	  tools/expect_same.sh c_freestanding_init_integer_pointer_plus_constant "$$(readelf -x .data.n $(TESTTMP)/c_fipc.o | awk '/0x00000000/{print $$2,$$3,$$4,$$5}') $$(readelf -rW $(TESTTMP)/c_fipc.o | sed -n "/rela.data.n' at/,/^$$/p" | grep -c R_X86)" "00030000 00000000 32010000 00000000 0"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
