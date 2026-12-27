@@ -3412,6 +3412,35 @@ begin
 end;
 
 { a class-typed operand used by a builtin operator: through its conversion function }
+{ a non-const conversion function of cls (or a base) to an lvalue
+  reference to an arithmetic or enum type, -1 }
+function CxsConvFnToLRefScalar(cls: Integer; depth: Integer): Integer;
+var d, bl, i, rt: Integer;
+begin
+  Result := -1;
+  if (cls < 0) or (depth > CXX_CLASS_DEPTH) then Exit;
+  if CtDInner[cls] >= 0 then
+  begin
+    d := CtSFirst[CtDInner[cls]];
+    while d >= 0 do
+    begin
+      if (CtDKind[d] = cdkFunc) and ((CtDFlags[d] and cdfConv) <> 0) and (CtDType[d] >= 0) and
+         (CtTSub[CtDType[d]] >= 0) and (CtTKind[CtTSub[CtDType[d]]] = ctkLRef) then
+      begin
+        rt := CtTSub[CtTSub[CtDType[d]]];
+        if (rt >= 0) and ((CtTCv[rt] and CtCvConst) = 0) and CxsIsScalarArith(CtUnqual(rt)) then begin Result := d; Exit; end;
+      end;
+      d := CtDNextInScope[d];
+    end;
+  end;
+  bl := CtDBases[cls];
+  for i := 0 to CtListLen(bl) - 1 do
+  begin
+    Result := CxsConvFnToLRefScalar(CtTDecl[CtUnqual(CtBType[CtListAt(bl, i)])], depth + 1);
+    if Result >= 0 then Exit;
+  end;
+end;
+
 procedure CxsClassToScalar(n, want: Integer);
 var f: Integer;
 begin
@@ -5496,7 +5525,7 @@ begin
 end;
 
 procedure CxsAssign(n: Integer);
-var a, b, t: Integer; op: AnsiString;
+var a, b, t, f: Integer; op: AnsiString;
 begin
   op := CtNOp[n];
   a := CtNA[n];
@@ -5519,9 +5548,18 @@ begin
       Exit;
     end;
     if CxsTryOperator(n, op, a, b) then Exit;
+    { x op= v with x a class converting to an lvalue reference to a
+      scalar: the built-in operator on what it refers to (llvm
+      ARMJITSymbolFlags' `operator TargetFlagsType & ()`, `Flags |=
+      ARMJITSymbolFlags::Thumb`) }
+    if op <> '=' then begin
+      f := CxsConvFnToLRefScalar(CtTDecl[CtUnqual(t)], 0);
+      if f < 0 then begin CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t)); Exit; end;
+      CxsConvertArg(a, CtTSub[CtDType[f]], cxcUser, f);
+      t := CtNonRef(CtNType[a]);
+    end else begin
     { the implicit copy assignment; the implicit move assignment from an
       rvalue (CtNIVal 1) }
-    if op <> '=' then begin CxsError(n, 'no `operator' + op + '` for ' + CtTypeStr(t)); Exit; end;
     { `tok = {}`, `r = { a, b }`: a T list-initialized, then moved in }
     if CtNKind[b] = cnkInitList then CxsInitListTo(b, CtUnqual(t));
     if CtNCat[b] <> ccLvalue then CtNIVal[n] := 1 else CtNIVal[n] := 0;
@@ -5529,6 +5567,7 @@ begin
     CtNType[n] := t;
     CtNCat[n] := ccLvalue;
     Exit;
+    end;
   end;
   if CxsTryOperator(n, op, a, b) then Exit;
   if CtNCat[a] = ccPrvalue then begin CxsError(n, 'assignment to a temporary'); Exit; end;
