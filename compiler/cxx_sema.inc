@@ -6923,6 +6923,34 @@ begin
   end;
 end;
 
+{ the initializer_list<E> parameter type of the initializer-list
+  constructor of cls that braced list n converts to best, -1 when none
+  is viable. With one, CxsListCtor's. llvm Orc SymbolLookupSet has
+  initializer_list<pair<SymbolStringPtr, SymbolLookupFlags>> and
+  initializer_list<SymbolStringPtr> (a defaulted Flags after it):
+  `SymbolLookupSet SLS{A, B}` is the second, and only the first was
+  tried }
+function CxsListCtorFor(cls, n: Integer): Integer;
+var d, pl, l, i, pt: Integer; s, bs: TCxoIcs;
+  procedure TryCtor(c: Integer);
+  begin
+    if (CtDKind[c] <> cdkFunc) or ((CtDFlags[c] and cdfCtor) = 0) then Exit;
+    pl := CxoParams(c);
+    if (CtListLen(pl) < 1) or (CxoRequired(c) > 1) or (CxsInitListElem(CtListAt(pl, 0)) < 0) then Exit;
+    pt := CtUnqual(CtNonRef(CtListAt(pl, 0)));
+    if not CxoListIcs(n, pt, s) then Exit;
+    if (Result < 0) or (CxoBetterIcs(s, bs) > 0) then begin Result := pt; bs := s; end;
+  end;
+begin
+  Result := CxsListCtor(cls);
+  if Result < 0 then Exit;
+  Result := -1;
+  d := CtSFirst[CtDInner[cls]];
+  while d >= 0 do begin TryCtor(d); d := CtDNextInScope[d]; end;
+  l := CxsInheritedCtors(cls);
+  for i := 0 to CtListLen(l) - 1 do TryCtor(CtListAt(l, i));
+end;
+
 { braced list n as a std::initializer_list<E> prvalue of type t
   ([dcl.init.list]/5): a backing array of the converted elements, and
   { pointer to it, count } in the order libstdc++ declares the members
@@ -7277,9 +7305,8 @@ begin
       constructors, with the elements as the arguments (gcc lto-partition
       `partition_set (p.data, {it + begin, it + end})`, a vector<int> from
       two iterators). }
-    if ((CtNKid[n] >= 0) or not CxsHasDefaultCtor(cls)) and (CxsListCtor(cls) >= 0) and
-       CxoListIcs(n, CxsListCtor(cls), lics) then
-      f := CxsListConstruct(n, cls, CxsListCtor(cls))
+    if ((CtNKid[n] >= 0) or not CxsHasDefaultCtor(cls)) and (CxsListCtorFor(cls, n) >= 0) then
+      f := CxsListConstruct(n, cls, CxsListCtorFor(cls, n))
     else
       f := CxsConstructNode(CtNTok[n], cls, CxsKids(n), True);
     CtNKind[n] := cnkConstruct;
@@ -8092,10 +8119,10 @@ begin
         constructor ([over.match.list]/1): llvm json::Value has none,
         so `Value D = {}` is Value (initializer_list<Value>) of nothing }
       if (st <> 2) and (CtNKind[i] = cnkInitList) and ((k >= 0) or not CxsHasDefaultCtor(cls)) and
-         (CxsListCtor(cls) >= 0) and CxoListIcs(i, CxsListCtor(cls), lics) then
+         (CxsListCtorFor(cls, i) >= 0) then
       begin
         { `std::list<int> l = {1, 2, 3}`, `V v{4, 5}` }
-        Result := CxsListConstruct(i, cls, CxsListCtor(cls));
+        Result := CxsListConstruct(i, cls, CxsListCtorFor(cls, i));
         Exit;
       end;
       k := CtNKid[i];
