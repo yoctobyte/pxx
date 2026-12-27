@@ -5930,6 +5930,7 @@ var
                                           calls its handler as an ordinary function, so a handler registered there must be `iram;`
                                           and NOT `interrupt;` — an `interrupt;` proc would mret/rfe out of a normal call.
                                           devdocs/dev/esp32-hardening-map.md }
+  ProcEntryStubLen : array of Integer;  { bytes of an entry stub that calls the body right after it (CEmitFrameAlignStub, the ms_abi one); the body gets a symbol of its own }
   ProcBodyEnd     : array of Integer;   { Code[] offset just past this proc's body (set at proc end); the iram byte-range is [BodyAddr, ProcBodyEnd) }
   ProcDbgMain     : array of Boolean;   { DWARF -g: proc defined in the main source file (gets a DW_TAG_subprogram DIE) }
   ProcGenElemTk   : array of TTypeKind; { stackless: declared (yielded) element type; the proc's own RetType is Boolean (has-next) }

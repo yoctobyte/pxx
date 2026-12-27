@@ -6265,6 +6265,24 @@ begin
     Result := 0;
 end;
 
+{ An entry stub that calls the body right after it (ProcEntryStubLen): the
+  body is a local function of its own, <name>.pxx_body, and the routine's
+  symbol covers the stub. A call inside one symbol is "unannotated
+  intra-function call" to objtool (Linux's x86_pmu_handle_irq). 0 = none. }
+function ObjProcStubLen(procIdx: Integer): Integer;
+begin
+  Result := 0;
+  if (procIdx < Length(ProcEntryStubLen)) and (ProcEntryStubLen[procIdx] > 0) and
+     (ObjProcSize(procIdx) > ProcEntryStubLen[procIdx]) then
+    Result := ProcEntryStubLen[procIdx];
+end;
+
+function ObjProcSymSize(procIdx: Integer): Int64;
+begin
+  if ObjProcStubLen(procIdx) > 0 then Result := ObjProcStubLen(procIdx)
+  else Result := ObjProcSize(procIdx);
+end;
+
 function ObjDataIsCandidate(i: Integer): Boolean;
 { Is symbol `i` a C file-scope variable that took global storage?
 
@@ -8581,6 +8599,7 @@ var
   headNm: Integer;
     nThunkSym, initThunkSym, finiThunkSym: Integer;
     thunkInitStrOff, thunkFiniStrOff, thunkNext: Integer;
+    stubStrOff: array of Integer;   { a stub body's name in .strtab, -1 if none (ObjProcStubLen) }
   nSecSym, c, extraRelaOff, extraRelaCount: Integer;
   dataRelaOff, dataRelaCount, dshstr: Integer;
   machine, rAbs64: Integer;
@@ -8721,6 +8740,20 @@ begin
     begin
       thunkFiniStrOff := strSize;
       strSize := strSize + Length(OBJ_FINI_THUNK_NAME) + 1;
+    end;
+  end;
+
+  { the entry stubs' bodies, LOCAL FUNC after the thunk symbols; their
+    names at the end of .strtab, as the thunks' }
+  SetLength(stubStrOff, ProcCount + 1);
+  for i := 0 to ProcCount - 1 do
+  begin
+    stubStrOff[i] := -1;
+    if ObjProcIsDefined(i) and (ObjProcStubLen(i) > 0) then
+    begin
+      stubStrOff[i] := strSize;
+      strSize := strSize + Length(Procs[i].Name) + Length('.pxx_body') + 1;
+      Inc(nThunkSym);
     end;
   end;
 
@@ -8972,7 +9005,7 @@ begin
   for i := 0 to ProcCount-1 do
     if ObjProcIsDefined(i) and (not ObjProcIsExported(i)) then
       writeSym64(f, ObjProcStrOff[i], $02, ObjTextShndx(Procs[i].BodyAddr),
-                 ObjTextRel(Procs[i].BodyAddr), ObjProcSize(i));
+                 ObjTextRel(Procs[i].BodyAddr), ObjProcSymSize(i));
   { LOCAL data ($01 = LOCAL OBJECT), shndx 5 = .bss. A `static` file-scope
     variable must never become an export -- it is the control that catches a
     pass which simply exports everything. }
@@ -8994,6 +9027,11 @@ begin
     writeSym64(f, thunkInitStrOff, $02, ObjTextShndx(InitThunkOff), ObjTextRel(InitThunkOff), 0);
   if finiThunkSym >= 0 then
     writeSym64(f, thunkFiniStrOff, $02, ObjTextShndx(FiniThunkOff), ObjTextRel(FiniThunkOff), 0);
+  for i := 0 to ProcCount - 1 do
+    if stubStrOff[i] >= 0 then
+      writeSym64(f, stubStrOff[i], $02, ObjTextShndx(Procs[i].BodyAddr),
+                 ObjTextRel(Procs[i].BodyAddr) + ObjProcStubLen(i),
+                 ObjProcSize(i) - ObjProcStubLen(i));
   { the cut sections' own symbols ($03 = LOCAL SECTION), in cut order }
   for c := 1 to ObjCutCount - 1 do
     writeSym64(f, 0, $03, ObjCutShndx[c], 0, 0);
@@ -9003,7 +9041,7 @@ begin
     if ObjProcIsDefined(i) and ObjProcIsExported(i) then
       writeSym64O(f, ObjProcStrOff[i], Byte(ObjProcBind(i) or 2),
                  ObjSymVisOther(ProcCVis[i], ProcObjRuntimeCopy[i] or ObjProcIsBuiltinRtl(i)), ObjTextShndx(Procs[i].BodyAddr),
-                 ObjTextRel(Procs[i].BodyAddr), ObjProcSize(i));
+                 ObjTextRel(Procs[i].BodyAddr), ObjProcSymSize(i));
   { EXPORTED data ($11 = GLOBAL OBJECT). A tentative definition is a definition
     (C 6.9.2) and lands here with the rest -- and as a real .bss OBJECT, not
     SHN_COMMON, which is -fno-common semantics and matches gcc 10 and later. }
@@ -9053,6 +9091,8 @@ begin
     if ObjDataIsImport(i) and ObjDataIsReferenced(i) then writeStrZ(f, Syms[i].Name);
   if initThunkSym >= 0 then writeStrZ(f, OBJ_INIT_THUNK_NAME);
   if finiThunkSym >= 0 then writeStrZ(f, OBJ_FINI_THUNK_NAME);
+  for i := 0 to ProcCount - 1 do
+    if stubStrOff[i] >= 0 then writeStrZ(f, Procs[i].Name + '.pxx_body');
   for i := 0 to CFsaAliasCount - 1 do
     if not OFsaSlot[i] then writeStrZ(f, CFsaAliasName[i]);
   writePad(f, relaTextOff - (strOff + strSize));

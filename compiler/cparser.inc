@@ -30868,6 +30868,15 @@ begin
   if fnMsAbi then CEmitMsAbiEntryStub(procIdx, nparams, ptypes, retType)
   else CFrameAlign := CBodyFrameAlign;
   if CFrameAlign > 0 then CEmitFrameAlignStub(CFrameAlign);
+  { the stub calls the body inside the same symbol, which objtool refuses
+    ("unannotated intra-function call", Linux's x86_pmu_handle_irq with its
+    cacheline-aligned perf_sample_data): the writer gives the body a local
+    symbol of its own (ObjProcStubLen) }
+  if fnMsAbi or (CFrameAlign > 0) then
+  begin
+    if Length(ProcEntryStubLen) <= procIdx then SetLength(ProcEntryStubLen, procIdx * 2 + 64);
+    ProcEntryStubLen[procIdx] := CodeLen - Procs[procIdx].BodyAddr;
+  end;
   
   { Save scope }
   savedSC := SymCount;

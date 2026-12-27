@@ -21851,6 +21851,9 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_attr_section_name_with_aligned_is_no_alignment "$$(readelf -SW $(TESTTMP)/c_asnal.o | grep -E ' \.(bss\.\.page_aligned|data\.aligned_odd) ' | awk '{printf "%s ", $$NF}')$$(readelf -SW $(TESTTMP)/c_asnal.o | grep -c ' \.bss\.\.page_aligned *NOBITS ') $$($(TESTTMP)/c_asnal)" "4096 1 1 0 1"
 	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_call_reloc_survives_the_next_section.c $(TESTTMP)/c_acrs.o > /dev/null && \
 	  tools/expect_same.sh c_asm_call_reloc_survives_the_next_section "$$(readelf -rW $(TESTTMP)/c_acrs.o | sed -n '/rela.altinstr_replacement/,/^$$/p' | grep -c ' helper - 4')" "2"
+	@./$(COMPILER) --emit-obj --function-sections test/c_frame_align_stub_body_has_its_own_symbol.c $(TESTTMP)/c_fasb.o > /dev/null && \
+	  gcc -o $(TESTTMP)/c_fasb $(TESTTMP)/c_fasb.o && \
+	  tools/expect_same.sh c_frame_align_stub_body_has_its_own_symbol "$$(readelf -sW $(TESTTMP)/c_fasb.o | awk '$$8 == "sum.pxx_body" {printf "%s %s %s ", $$8, $$4, $$5} $$8 == "sum" {printf "%s %s %s ", $$8, $$4, $$3}')$$($(TESTTMP)/c_fasb)" "sum.pxx_body FUNC LOCAL sum FUNC 25 240"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
