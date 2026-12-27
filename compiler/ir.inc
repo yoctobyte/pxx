@@ -8636,6 +8636,10 @@ begin
           (ASTKind[ASTLeft[argAST]] = AN_IDENT) then
   begin
     { a cell: some nested def stores in it }
+    { the thunk that calls a lambda or def through a value only passes on what it
+      was given, and the slot of a parameter nobody filled is nil }
+    if CurProc >= 0 then
+      if Copy(Procs[CurProc].Name, 1, 13) = '$pywordthunk_' then Exit;
     sym := ASTIVal[ASTLeft[argAST]];
     if (sym < 0) or (sym >= SymCount) or (PyRebindLocals = '') then Exit;
     nm := '';

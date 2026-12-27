@@ -1,0 +1,30 @@
+# a lambda without parameters that captures, called through a variable, in a
+# program where some def rebinds a name of the def around it (crashed on i386,
+# arm32 and riscv32)
+def nl(x):
+    y = x
+    def g():
+        nonlocal y
+        y += 1
+        return y
+    return g
+def mixed(a, b):
+    f = lambda: a + b
+    return f()
+def strs(a, b):
+    f = lambda: a + b
+    g = lambda c: c + a
+    h = lambda c=b: [a, c]
+    def k(): return b + a
+    return f(), g("!"), h(), k(), list(map(lambda q: q + a + b, "xy"))
+def call(f, *a): return f(*a)
+def passed(o, y):
+    def set_():
+        nonlocal y
+        y = [9]
+        return y
+    def two(p, q): return p, q, y
+    return two(y, set_()), call(lambda: (o, y)), call(two, y, 3)
+g = nl(3)
+print("int+float", mixed(2, 0.5), mixed("a", "b"), mixed([1], [2]))
+print(strs("s", "t"), g(), g(), passed("o", [1]))

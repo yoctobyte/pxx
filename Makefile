@@ -6375,6 +6375,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_defrb26 | diff -u test/test_nilpy_a_def_whose_name_is_rebound_later.expected -
 	./$(COMPILER) test/test_nilpy_a_method_only_a_subclass_has.npy $(TESTTMP)/test_nilpy_subonly26
 	$(TESTTMP)/test_nilpy_subonly26 | diff -u test/test_nilpy_a_method_only_a_subclass_has.expected -
+	./$(COMPILER) test/test_nilpy_captures_beside_a_nonlocal.npy $(TESTTMP)/test_nilpy_b88_35_1_26
+	$(TESTTMP)/test_nilpy_b88_35_1_26 | diff -u test/test_nilpy_captures_beside_a_nonlocal.expected -
 	./$(COMPILER) test/test_nilpy_object_special_methods_as_values.npy $(TESTTMP)/test_nilpy_b88_34_1_26
 	$(TESTTMP)/test_nilpy_b88_34_1_26 | diff -u test/test_nilpy_object_special_methods_as_values.expected -
 	./$(COMPILER) test/test_nilpy_property_over_a_field_of_a_base.npy $(TESTTMP)/test_nilpy_b88_33_1_26
@@ -42468,6 +42470,8 @@ test-i386: $(COMPILER)
 	tools/expect_same.sh i386/test_nilpy_pyeval_host_arity_and_returns "$$(tools/run_target.sh i386 $(TESTTMP)/test_nilpy_pyeval_host_arity_and_returns_i386)" "$$(cat test/test_nilpy_pyeval_host_arity_and_returns.expected)"
 	./$(COMPILER) --target=i386 test/test_nilpy_container_element_repr.npy $(TESTTMP)/test_nilpy_container_element_repr_i386
 	tools/expect_same.sh i386/test_nilpy_container_element_repr "$$(tools/run_target.sh i386 $(TESTTMP)/test_nilpy_container_element_repr_i386)" "$$(cat test/test_nilpy_container_element_repr.expected)"
+	./$(COMPILER) --target=i386 test/test_nilpy_captures_beside_a_nonlocal.npy $(TESTTMP)/test_nilpy_captures_beside_a_nonlocal_i386
+	tools/expect_same.sh i386/test_nilpy_captures_beside_a_nonlocal "$$(tools/run_target.sh i386 $(TESTTMP)/test_nilpy_captures_beside_a_nonlocal_i386)" "$$(cat test/test_nilpy_captures_beside_a_nonlocal.expected)"
 	# The calling-convention refusal on i386 (where the mismatch printed Nan) and
 	# the accepted half running there.
 	# bug-p-a-routine-assigned-to-a-procedural-type-of-another-calling-convention-is-accepted
