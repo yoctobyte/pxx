@@ -3658,7 +3658,18 @@ begin
       packSlot := -1;
       packSlot := CxtPackPatternSlot(CtTSub[pt]);
       pl := CtList(na - j);
+      { the elements given explicitly are not deduced: their arguments
+        convert ([temp.arg.explicit]/9), a braced list too. It deduced no
+        element, which then replaced the explicit one:
+        std::make_unique<std::set<StringRef>, std::set<StringRef>> ({...})
+        had no viable function (clang UnsafeBufferUsage.cpp) }
+      pk := -1;
+      if (packSlot >= 0) and (CxtDedPack[packSlot] >= 0) and (CxtDedType[packSlot] < 0) then pk := CxtDedPack[packSlot];
       for k := j to na - 1 do begin
+        if (pk >= 0) and (k - j < CtListLen(pk)) and (CtListAt(pk, k - j) >= 0) then begin
+          CtListSet(pl, k - j, CtListAt(pk, k - j));
+          Continue;
+        end;
         if packSlot >= 0 then CxtDedType[packSlot] := -1;
         if not CxtDeduceArg(CtTSub[pt], CtListAt(args, k)) then begin ok := False; Break; end;
         if packSlot >= 0 then CtListSet(pl, k - j, CxtDedType[packSlot]);
