@@ -3393,6 +3393,9 @@ begin
   if (TypeIsPromoInt(a) and TypeIsFloat(b)) or
      (TypeIsPromoInt(b) and TypeIsFloat(a)) then
     Result := tyVariant
+  { True stays True when the name later holds a big int }
+  else if (TypeIsPromoInt(a) and (b = tyBoolean)) or (TypeIsPromoInt(b) and (a = tyBoolean)) then
+    Result := tyVariant
   else if PyNumeric(a) and PyNumeric(b) and (a <> b) and
           (TypeIsFloat(a) <> TypeIsFloat(b)) then
     Result := tyVariant
@@ -3418,6 +3421,9 @@ function PyWidenValue(a, b: TTypeKind): TTypeKind;
 begin
   if (TypeIsPromoInt(a) and TypeIsFloat(b)) or
      (TypeIsFloat(a) and TypeIsPromoInt(b)) then
+    Result := tyVariant
+  { True stays True when the name later holds a big int }
+  else if (TypeIsPromoInt(a) and (b = tyBoolean)) or (TypeIsPromoInt(b) and (a = tyBoolean)) then
     Result := tyVariant
   else if PyNumeric(a) and PyNumeric(b) and (a <> b) and
           (TypeIsFloat(a) <> TypeIsFloat(b)) then
@@ -8534,6 +8540,16 @@ begin
       if ternElse >= 0 then
       begin
         ternTk := PyInferArmType(ternElse + 1, endIdx);
+        { `y if y else 0` with a y nobody can tell is no int }
+        if ((Result = tyUnknown) and (PyNumeric(ternTk) or TypeIsPromoInt(ternTk) or
+             (ternTk in [tyBoolean, tyString, tyAnsiString]))) or
+           ((ternTk = tyUnknown) and (PyNumeric(Result) or TypeIsPromoInt(Result) or
+             (Result in [tyBoolean, tyString, tyAnsiString]))) then
+        begin
+          Result := tyVariant;
+          PyInferLastCi := -1;
+          Exit;
+        end;
         Result := PyJoinInferTk(Result, ternCi, ternTk, PyInferLastCi, ternCi);
       end;
       PyInferLastCi := ternCi;
@@ -8578,6 +8594,16 @@ begin
         Result := PyInferArmType(startIdx, i);
         ternCi := PyInferLastCi;
         ternTk := PyInferArmType(i + 1, endIdx);
+        { nor is `y or 0` }
+        if ((Result = tyUnknown) and (PyNumeric(ternTk) or TypeIsPromoInt(ternTk) or
+             (ternTk in [tyBoolean, tyString, tyAnsiString]))) or
+           ((ternTk = tyUnknown) and (PyNumeric(Result) or TypeIsPromoInt(Result) or
+             (Result in [tyBoolean, tyString, tyAnsiString]))) then
+        begin
+          Result := tyVariant;
+          PyInferLastCi := -1;
+          Exit;
+        end;
         Result := PyJoinInferTk(Result, ternCi, ternTk, PyInferLastCi, ternCi);
         PyInferLastCi := ternCi;
         Exit;
@@ -10807,6 +10833,13 @@ begin
   Result := (d = 0) and (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'pytype_of_v');
 end;
 
+function PyStoreOnCls(j: Integer): Boolean;
+{ Is it `cls.attr = ..`, a class method's store on its class? }
+begin
+  Result := (j >= 3) and (Tokens[j - 2].Kind = tkIdent) and (Tokens[j - 3].Kind <> tkDot) and
+            (GetTokenStr(j - 2) = 'cls');
+end;
+
 function PyClsAttrSlotType(const clsName, attrName: AnsiString; tk: TTypeKind;
                            annotated: Boolean): TTypeKind;
 { The type of the shared slot of a class attribute that starts as a literal of
@@ -10825,7 +10858,7 @@ begin
     j := PyAttrStoreTok[k];
     if (j >= 2) and (Tokens[j].SLen = Length(attrName)) and (GetTokenStr(j) = attrName) and
        (((Tokens[j - 2].Kind = tkIdent) and (Tokens[j - 2].SLen = Length(clsName)) and
-         (GetTokenStr(j - 2) = clsName)) or PyStoreOnTypeOf(j)) then
+         (GetTokenStr(j - 2) = clsName)) or PyStoreOnTypeOf(j) or PyStoreOnCls(j)) then
     begin
       a := j + 2;
       e := a;
@@ -10972,7 +11005,7 @@ begin
       if (j >= 2) and (Tokens[j - 2].Kind = tkIdent) and (GetTokenStr(j - 2) = clsName) then
         classW := True
       { `type(self).n += 1`, `self.__class__.n = 0`: some class's own }
-      else if PyStoreOnTypeOf(j) then
+      else if PyStoreOnTypeOf(j) or PyStoreOnCls(j) then
         classW := True
       { `V.b = ..` is no instance's write: it is a store to V's own slot }
       else
@@ -21343,6 +21376,8 @@ begin
     if UClsIsRecord[c] then Continue;
     if FindUProp(c, pname) < 0 then Continue;
     if PyIsPascalExcProp(c, pname) then Continue;
+    { nothing stores to a dict's `items`: `cls.items = v` is another class's }
+    if forStore and PyRecIsPylibOwnClass(REC_UCLASS_BASE + c) then Continue;
     if root < 0 then root := c
     else if IsSubclassOf(root, c) then root := c        { c is the more basic }
     else if not IsSubclassOf(c, root) then
@@ -49393,6 +49428,46 @@ begin
   end;
 end;
 
+function PyModuleAnnotates(const nm: AnsiString): Boolean;
+{ Is there an `nm: T` at the start of a line? }
+var k: Integer;
+begin
+  Result := True;
+  for k := PyScanLo + 1 to MainProgramTokCount - 2 do
+    if (Tokens[k + 1].Kind = tkColon) and (Tokens[k].Kind = tkIdent) and
+       (Tokens[k - 1].Kind in [tkNewline, tkIndent, tkDedent]) and (GetTokenStr(k) = nm) then Exit;
+  Result := False;
+end;
+
+function PyRhsKeepsClass(k, limit, c: Integer; isLocal: Boolean; op: TTokenKind): Boolean;
+{ Does the store of the expression at k surely leave an object of the class the
+  name (constraint or symbol c) has? A display of its kind, a construction. }
+var ci, e: Integer;
+begin
+  Result := True;
+  if op <> tkAssign then Exit;
+  Result := False;
+  if isLocal then ci := PyLocals[c].RecCi
+  else ci := Syms[c].RecName - REC_UCLASS_BASE;
+  if ci < 0 then Exit;
+  if Tokens[k].Kind = tkLBrack then
+  begin
+    if ci <> FindUClass('TPyList') then Exit;
+    e := PyEndOfGroup(k, limit);
+  end
+  else if Tokens[k].Kind = tkBegin then
+  begin
+    if (ci <> FindUClass('TPyDict')) or not (PyDictLiteralAt(k) or (Tokens[k + 1].Kind = tkEnd)) then Exit;
+    e := PyEndOfGroup(k, limit);
+  end
+  else if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkLParen) and
+          (GetTokenStr(k) = PyRawName(UClsNOff[ci], UClsNLen[ci])) then
+    e := PyEndOfGroup(k + 1, limit)
+  else
+    Exit;
+  Result := (e >= limit) or (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]);
+end;
+
 { `x = ...` in a def that says `global x`, or `x OP= ...` there or at module
   level, at token i: a name that has been an int (or a float) so far becomes a
   big int or a value of any kind when the store can give it one. Without this
@@ -49410,8 +49485,25 @@ begin
     tk := Syms[c].TypeKind;
   end;
   isInt := PyIntKind(tk) or TypeIsPromoInt(tk) or (tk = tyBoolean);
-  if not (isInt or TypeIsFloat(tk)) then Exit;
   opk := Tokens[i + 1].Kind;
+  if tk = tyClass then
+  begin
+    if not PyRhsKeepsClass(i + 2, limit, c, PyFindConstraint(nm) >= 0, opk) and not PyModuleAnnotates(nm) then
+      PyNoteLocalType(nm, tyVariant, REC_NONE);
+    Exit;
+  end;
+  { a str or a bool that gets anything else, an int that gets a bool }
+  if (tk = tyAnsiString) or (tk = tyString) or (tk = tyBoolean) then
+  begin
+    if not PyRhsKeepsKind(i + 2, nm, tk, opk) then PyNoteLocalType(nm, tyVariant, REC_NONE);
+    Exit;
+  end;
+  if not (isInt or TypeIsFloat(tk)) then Exit;
+  if (opk = tkAssign) and (Tokens[i + 2].Kind in [tkTrue, tkFalse]) then
+  begin
+    PyNoteLocalType(nm, tyVariant, REC_NONE);
+    Exit;
+  end;
   op := tyUnknown;
   if opk = tkPowEq then op := tyVariant
   else if opk = tkTrueDivEq then
@@ -59437,6 +59529,7 @@ begin
 end;
 
 function PyFJDeclaringEntry(ci: Integer; const nm: AnsiString): Integer; forward;
+function PyFldRhsMayBeBig(s, e: Integer): Boolean; forward;
 
 { An operand of [s, e) whose type nobody knows, in the right-hand side of a
   field store of the def at defTok. PyInferExprType leaves such an operand out,
@@ -59837,7 +59930,7 @@ begin
       tk := tyVariant;
   end;
   if (fldAnn <= 0) and (PyIsMachineIntTk(tk) or TypeIsPromoInt(tk)) and (fldRhsEnd > j + 5) and
-     PyFldRhsUnsure(methodStart, j + 4, fldRhsEnd) then
+     (PyFldRhsUnsure(methodStart, j + 4, fldRhsEnd) or PyFldRhsMayBeBig(j + 4, fldRhsEnd)) then
   begin
     tk := tyVariant;
     fldRec := REC_NONE;
@@ -59884,6 +59977,38 @@ begin
     WriteLn('PXXDBG n.flddecl self.', GetTokenStr(j + 2),
             ' tk=', Ord(tk), ' rec=', fldRec, ' sig=', fldSig,
             ' annotated=', Ord(fldAnn > 0));
+end;
+
+function PyFldRhsMayBeBig(s, e: Integer): Boolean;
+{ A power or a left shift in the int expression [s, e) that need not fit a
+  machine word: `1 << n`, `10 ** n`, `2 ** 70`; not `1 << 5` or `10 ** 6`, nor a
+  value cut off by `& 255`. }
+var k, r, d: Integer;
+begin
+  Result := False;
+  d := 0;
+  for k := s to e - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkAmp) and (k + 2 = e) and (Tokens[k + 1].Kind = tkInteger) then Exit;
+  d := 0;
+  for k := s to e - 1 do
+    if Tokens[k].Kind = tkLBrack then Inc(d)
+    else if Tokens[k].Kind = tkRBrack then Dec(d)
+    else if (d = 0) and (k > s) then
+    begin
+      r := -1;
+      if Tokens[k].Kind = tkShl then r := k + 1
+      else if (Tokens[k].Kind = tkStar) and (Tokens[k + 1].Kind = tkStar) then r := k + 2;
+      if r >= 0 then
+        if not ((Tokens[k - 1].Kind = tkInteger) and (Tokens[r].Kind = tkInteger) and
+                (Tokens[k - 1].IVal >= 0) and (Tokens[k - 1].IVal <= 1024) and
+                (Tokens[r].IVal <= 6 + 26 * Ord(Tokens[k].Kind = tkShl))) then
+        begin
+          Result := True;
+          Exit;
+        end;
+    end;
 end;
 
 procedure PyCollectClassFieldJoins(ci, bodyStart, bodyEnd: Integer);
@@ -60063,6 +60188,16 @@ var hdr, body, k, ent, rci: Integer;
     t: TTypeKind;
 begin
   Result := PyInferExprType(lo, hi);
+  if (hi > lo + 1) and (PyIsMachineIntTk(Result) or TypeIsPromoInt(Result)) then
+  begin
+    if PyFldRhsMayBeBig(lo, hi) then Result := tyVariant
+    else
+    begin
+      PyFJEnclosingDef(p, hdr, body);
+      if hdr >= 0 then
+        if PyFldRhsUnsure(hdr, lo, hi) then Result := tyVariant;
+    end;
+  end;
   if Result <> tyUnknown then Exit;
   if (hi = lo + 1) and (Tokens[lo].Kind = tkIdent) then
   begin

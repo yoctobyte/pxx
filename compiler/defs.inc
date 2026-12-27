@@ -2402,7 +2402,7 @@ const
     typinfo.pas's enum readers accept either shape (EnumBlobOf).
     bug-a-typeinfo-does-not-return-one-shape-of-pointer }
   TYPEINFO_REQ_CAT_ENUM   = 6;
-  MAX_TYPEINFO_REQ = 512;
+  MAX_TYPEINFO_REQ = 4096;
   { The TTypeData payload a TypeInfo header's DataPtr points at: TEN uniform
     8-byte slots, the same discipline TTypeInfoHdr itself uses
     (feature-typeinfo-ttypedata-payloads). FPC's TTypeData is a VARIANT record

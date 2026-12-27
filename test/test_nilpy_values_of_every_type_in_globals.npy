@@ -1,0 +1,1350 @@
+import copy
+g_i_none = 2
+def pq_i_none(y):
+    global g_i_none
+    g_i_none = None
+def q_i_none(y):
+    r = g_i_none; pq_i_none(y); return r, g_i_none
+g_i_str = 2
+def pq_i_str(y):
+    global g_i_str
+    g_i_str = "zz"
+def q_i_str(y):
+    r = g_i_str; pq_i_str(y); return r, g_i_str
+g_i_flt = 2
+def pq_i_flt(y):
+    global g_i_flt
+    g_i_flt = 1.5
+def q_i_flt(y):
+    r = g_i_flt; pq_i_flt(y); return r, g_i_flt
+g_i_int = 2
+def pq_i_int(y):
+    global g_i_int
+    g_i_int = 7
+def q_i_int(y):
+    r = g_i_int; pq_i_int(y); return r, g_i_int
+g_i_bool = 2
+def pq_i_bool(y):
+    global g_i_bool
+    g_i_bool = False
+def q_i_bool(y):
+    r = g_i_bool; pq_i_bool(y); return r, g_i_bool
+g_i_lst = 2
+def pq_i_lst(y):
+    global g_i_lst
+    g_i_lst = [3]
+def q_i_lst(y):
+    r = g_i_lst; pq_i_lst(y); return r, g_i_lst
+g_i_par = 2
+def pq_i_par(y):
+    global g_i_par
+    g_i_par = y
+def q_i_par(y):
+    r = g_i_par; pq_i_par(y); return r, g_i_par
+g_i_len = 2
+def pq_i_len(y):
+    global g_i_len
+    g_i_len = len(str(y))
+def q_i_len(y):
+    r = g_i_len; pq_i_len(y); return r, g_i_len
+g_i_div = 2
+def pq_i_div(y):
+    global g_i_div
+    g_i_div = 7 / 2
+def q_i_div(y):
+    r = g_i_div; pq_i_div(y); return r, g_i_div
+g_i_call = 2
+def pq_i_call(y):
+    global g_i_call
+    g_i_call = str(y)
+def q_i_call(y):
+    r = g_i_call; pq_i_call(y); return r, g_i_call
+g_i_big = 2
+def pq_i_big(y):
+    global g_i_big
+    g_i_big = 2 ** 70
+def q_i_big(y):
+    r = g_i_big; pq_i_big(y); return r, g_i_big
+g_i_cond = 2
+def pq_i_cond(y):
+    global g_i_cond
+    g_i_cond = y if y else 0
+def q_i_cond(y):
+    r = g_i_cond; pq_i_cond(y); return r, g_i_cond
+g_i_x = 2
+def pq_i_x(y):
+    global g_i_x
+    g_i_x = [g_i_x]
+def q_i_x(y):
+    r = g_i_x; pq_i_x(y); return r, g_i_x
+g_i_or = 2
+def pq_i_or(y):
+    global g_i_or
+    g_i_or = y or 0
+def q_i_or(y):
+    r = g_i_or; pq_i_or(y); return r, g_i_or
+g_i_and = 2
+def pq_i_and(y):
+    global g_i_and
+    g_i_and = y and 1.5
+def q_i_and(y):
+    r = g_i_and; pq_i_and(y); return r, g_i_and
+g_i_neg = 2
+def pq_i_neg(y):
+    global g_i_neg
+    g_i_neg = -y if y == 5 else not y
+def q_i_neg(y):
+    r = g_i_neg; pq_i_neg(y); return r, g_i_neg
+g_i_add = 2
+def pq_i_add(y):
+    global g_i_add
+    g_i_add = y + y
+def q_i_add(y):
+    r = g_i_add; pq_i_add(y); return r, g_i_add
+g_i_mul = 2
+def pq_i_mul(y):
+    global g_i_mul
+    g_i_mul = y * 2
+def q_i_mul(y):
+    r = g_i_mul; pq_i_mul(y); return r, g_i_mul
+g_i_cmp = 2
+def pq_i_cmp(y):
+    global g_i_cmp
+    g_i_cmp = y == 5
+def q_i_cmp(y):
+    r = g_i_cmp; pq_i_cmp(y); return r, g_i_cmp
+g_i_idx = 2
+def pq_i_idx(y):
+    global g_i_idx
+    g_i_idx = (y, 1)[0]
+def q_i_idx(y):
+    r = g_i_idx; pq_i_idx(y); return r, g_i_idx
+g_i_lam = 2
+def pq_i_lam(y):
+    global g_i_lam
+    g_i_lam = (lambda: y)()
+def q_i_lam(y):
+    r = g_i_lam; pq_i_lam(y); return r, g_i_lam
+g_i_fs = 2
+def pq_i_fs(y):
+    global g_i_fs
+    g_i_fs = f"{y}"
+def q_i_fs(y):
+    r = g_i_fs; pq_i_fs(y); return r, g_i_fs
+g_i_max = 2
+def pq_i_max(y):
+    global g_i_max
+    g_i_max = max(y, y)
+def q_i_max(y):
+    r = g_i_max; pq_i_max(y); return r, g_i_max
+g_i_wal = 2
+def pq_i_wal(y):
+    global g_i_wal
+    g_i_wal = (w_ := y)
+def q_i_wal(y):
+    r = g_i_wal; pq_i_wal(y); return r, g_i_wal
+g_i_lc = 2
+def pq_i_lc(y):
+    global g_i_lc
+    g_i_lc = [y for _ in range(2)]
+def q_i_lc(y):
+    r = g_i_lc; pq_i_lc(y); return r, g_i_lc
+g_i_shl = 2
+def pq_i_shl(y):
+    global g_i_shl
+    g_i_shl = 1 << 70
+def q_i_shl(y):
+    r = g_i_shl; pq_i_shl(y); return r, g_i_shl
+g_i_sum = 2
+def pq_i_sum(y):
+    global g_i_sum
+    g_i_sum = sum([1, 0.5])
+def q_i_sum(y):
+    r = g_i_sum; pq_i_sum(y); return r, g_i_sum
+g_i_abs = 2
+def pq_i_abs(y):
+    global g_i_abs
+    g_i_abs = abs(-3)
+def q_i_abs(y):
+    r = g_i_abs; pq_i_abs(y); return r, g_i_abs
+g_f_none = 2.5
+def pq_f_none(y):
+    global g_f_none
+    g_f_none = None
+def q_f_none(y):
+    r = g_f_none; pq_f_none(y); return r, g_f_none
+g_f_str = 2.5
+def pq_f_str(y):
+    global g_f_str
+    g_f_str = "zz"
+def q_f_str(y):
+    r = g_f_str; pq_f_str(y); return r, g_f_str
+g_f_flt = 2.5
+def pq_f_flt(y):
+    global g_f_flt
+    g_f_flt = 1.5
+def q_f_flt(y):
+    r = g_f_flt; pq_f_flt(y); return r, g_f_flt
+g_f_int = 2.5
+def pq_f_int(y):
+    global g_f_int
+    g_f_int = 7
+def q_f_int(y):
+    r = g_f_int; pq_f_int(y); return r, g_f_int
+g_f_bool = 2.5
+def pq_f_bool(y):
+    global g_f_bool
+    g_f_bool = False
+def q_f_bool(y):
+    r = g_f_bool; pq_f_bool(y); return r, g_f_bool
+g_f_lst = 2.5
+def pq_f_lst(y):
+    global g_f_lst
+    g_f_lst = [3]
+def q_f_lst(y):
+    r = g_f_lst; pq_f_lst(y); return r, g_f_lst
+g_f_par = 2.5
+def pq_f_par(y):
+    global g_f_par
+    g_f_par = y
+def q_f_par(y):
+    r = g_f_par; pq_f_par(y); return r, g_f_par
+g_f_len = 2.5
+def pq_f_len(y):
+    global g_f_len
+    g_f_len = len(str(y))
+def q_f_len(y):
+    r = g_f_len; pq_f_len(y); return r, g_f_len
+g_f_div = 2.5
+def pq_f_div(y):
+    global g_f_div
+    g_f_div = 7 / 2
+def q_f_div(y):
+    r = g_f_div; pq_f_div(y); return r, g_f_div
+g_f_call = 2.5
+def pq_f_call(y):
+    global g_f_call
+    g_f_call = str(y)
+def q_f_call(y):
+    r = g_f_call; pq_f_call(y); return r, g_f_call
+g_f_big = 2.5
+def pq_f_big(y):
+    global g_f_big
+    g_f_big = 2 ** 70
+def q_f_big(y):
+    r = g_f_big; pq_f_big(y); return r, g_f_big
+g_f_cond = 2.5
+def pq_f_cond(y):
+    global g_f_cond
+    g_f_cond = y if y else 0
+def q_f_cond(y):
+    r = g_f_cond; pq_f_cond(y); return r, g_f_cond
+g_f_x = 2.5
+def pq_f_x(y):
+    global g_f_x
+    g_f_x = [g_f_x]
+def q_f_x(y):
+    r = g_f_x; pq_f_x(y); return r, g_f_x
+g_f_or = 2.5
+def pq_f_or(y):
+    global g_f_or
+    g_f_or = y or 0
+def q_f_or(y):
+    r = g_f_or; pq_f_or(y); return r, g_f_or
+g_f_and = 2.5
+def pq_f_and(y):
+    global g_f_and
+    g_f_and = y and 1.5
+def q_f_and(y):
+    r = g_f_and; pq_f_and(y); return r, g_f_and
+g_f_neg = 2.5
+def pq_f_neg(y):
+    global g_f_neg
+    g_f_neg = -y if y == 5 else not y
+def q_f_neg(y):
+    r = g_f_neg; pq_f_neg(y); return r, g_f_neg
+g_f_add = 2.5
+def pq_f_add(y):
+    global g_f_add
+    g_f_add = y + y
+def q_f_add(y):
+    r = g_f_add; pq_f_add(y); return r, g_f_add
+g_f_mul = 2.5
+def pq_f_mul(y):
+    global g_f_mul
+    g_f_mul = y * 2
+def q_f_mul(y):
+    r = g_f_mul; pq_f_mul(y); return r, g_f_mul
+g_f_cmp = 2.5
+def pq_f_cmp(y):
+    global g_f_cmp
+    g_f_cmp = y == 5
+def q_f_cmp(y):
+    r = g_f_cmp; pq_f_cmp(y); return r, g_f_cmp
+g_f_idx = 2.5
+def pq_f_idx(y):
+    global g_f_idx
+    g_f_idx = (y, 1)[0]
+def q_f_idx(y):
+    r = g_f_idx; pq_f_idx(y); return r, g_f_idx
+g_f_lam = 2.5
+def pq_f_lam(y):
+    global g_f_lam
+    g_f_lam = (lambda: y)()
+def q_f_lam(y):
+    r = g_f_lam; pq_f_lam(y); return r, g_f_lam
+g_f_fs = 2.5
+def pq_f_fs(y):
+    global g_f_fs
+    g_f_fs = f"{y}"
+def q_f_fs(y):
+    r = g_f_fs; pq_f_fs(y); return r, g_f_fs
+g_f_max = 2.5
+def pq_f_max(y):
+    global g_f_max
+    g_f_max = max(y, y)
+def q_f_max(y):
+    r = g_f_max; pq_f_max(y); return r, g_f_max
+g_f_wal = 2.5
+def pq_f_wal(y):
+    global g_f_wal
+    g_f_wal = (w_ := y)
+def q_f_wal(y):
+    r = g_f_wal; pq_f_wal(y); return r, g_f_wal
+g_f_lc = 2.5
+def pq_f_lc(y):
+    global g_f_lc
+    g_f_lc = [y for _ in range(2)]
+def q_f_lc(y):
+    r = g_f_lc; pq_f_lc(y); return r, g_f_lc
+g_f_shl = 2.5
+def pq_f_shl(y):
+    global g_f_shl
+    g_f_shl = 1 << 70
+def q_f_shl(y):
+    r = g_f_shl; pq_f_shl(y); return r, g_f_shl
+g_f_sum = 2.5
+def pq_f_sum(y):
+    global g_f_sum
+    g_f_sum = sum([1, 0.5])
+def q_f_sum(y):
+    r = g_f_sum; pq_f_sum(y); return r, g_f_sum
+g_f_abs = 2.5
+def pq_f_abs(y):
+    global g_f_abs
+    g_f_abs = abs(-3)
+def q_f_abs(y):
+    r = g_f_abs; pq_f_abs(y); return r, g_f_abs
+g_b_none = True
+def pq_b_none(y):
+    global g_b_none
+    g_b_none = None
+def q_b_none(y):
+    r = g_b_none; pq_b_none(y); return r, g_b_none
+g_b_str = True
+def pq_b_str(y):
+    global g_b_str
+    g_b_str = "zz"
+def q_b_str(y):
+    r = g_b_str; pq_b_str(y); return r, g_b_str
+g_b_flt = True
+def pq_b_flt(y):
+    global g_b_flt
+    g_b_flt = 1.5
+def q_b_flt(y):
+    r = g_b_flt; pq_b_flt(y); return r, g_b_flt
+g_b_int = True
+def pq_b_int(y):
+    global g_b_int
+    g_b_int = 7
+def q_b_int(y):
+    r = g_b_int; pq_b_int(y); return r, g_b_int
+g_b_bool = True
+def pq_b_bool(y):
+    global g_b_bool
+    g_b_bool = False
+def q_b_bool(y):
+    r = g_b_bool; pq_b_bool(y); return r, g_b_bool
+g_b_lst = True
+def pq_b_lst(y):
+    global g_b_lst
+    g_b_lst = [3]
+def q_b_lst(y):
+    r = g_b_lst; pq_b_lst(y); return r, g_b_lst
+g_b_par = True
+def pq_b_par(y):
+    global g_b_par
+    g_b_par = y
+def q_b_par(y):
+    r = g_b_par; pq_b_par(y); return r, g_b_par
+g_b_len = True
+def pq_b_len(y):
+    global g_b_len
+    g_b_len = len(str(y))
+def q_b_len(y):
+    r = g_b_len; pq_b_len(y); return r, g_b_len
+g_b_div = True
+def pq_b_div(y):
+    global g_b_div
+    g_b_div = 7 / 2
+def q_b_div(y):
+    r = g_b_div; pq_b_div(y); return r, g_b_div
+g_b_call = True
+def pq_b_call(y):
+    global g_b_call
+    g_b_call = str(y)
+def q_b_call(y):
+    r = g_b_call; pq_b_call(y); return r, g_b_call
+g_b_big = True
+def pq_b_big(y):
+    global g_b_big
+    g_b_big = 2 ** 70
+def q_b_big(y):
+    r = g_b_big; pq_b_big(y); return r, g_b_big
+g_b_cond = True
+def pq_b_cond(y):
+    global g_b_cond
+    g_b_cond = y if y else 0
+def q_b_cond(y):
+    r = g_b_cond; pq_b_cond(y); return r, g_b_cond
+g_b_x = True
+def pq_b_x(y):
+    global g_b_x
+    g_b_x = [g_b_x]
+def q_b_x(y):
+    r = g_b_x; pq_b_x(y); return r, g_b_x
+g_b_or = True
+def pq_b_or(y):
+    global g_b_or
+    g_b_or = y or 0
+def q_b_or(y):
+    r = g_b_or; pq_b_or(y); return r, g_b_or
+g_b_and = True
+def pq_b_and(y):
+    global g_b_and
+    g_b_and = y and 1.5
+def q_b_and(y):
+    r = g_b_and; pq_b_and(y); return r, g_b_and
+g_b_neg = True
+def pq_b_neg(y):
+    global g_b_neg
+    g_b_neg = -y if y == 5 else not y
+def q_b_neg(y):
+    r = g_b_neg; pq_b_neg(y); return r, g_b_neg
+g_b_add = True
+def pq_b_add(y):
+    global g_b_add
+    g_b_add = y + y
+def q_b_add(y):
+    r = g_b_add; pq_b_add(y); return r, g_b_add
+g_b_mul = True
+def pq_b_mul(y):
+    global g_b_mul
+    g_b_mul = y * 2
+def q_b_mul(y):
+    r = g_b_mul; pq_b_mul(y); return r, g_b_mul
+g_b_cmp = True
+def pq_b_cmp(y):
+    global g_b_cmp
+    g_b_cmp = y == 5
+def q_b_cmp(y):
+    r = g_b_cmp; pq_b_cmp(y); return r, g_b_cmp
+g_b_idx = True
+def pq_b_idx(y):
+    global g_b_idx
+    g_b_idx = (y, 1)[0]
+def q_b_idx(y):
+    r = g_b_idx; pq_b_idx(y); return r, g_b_idx
+g_b_lam = True
+def pq_b_lam(y):
+    global g_b_lam
+    g_b_lam = (lambda: y)()
+def q_b_lam(y):
+    r = g_b_lam; pq_b_lam(y); return r, g_b_lam
+g_b_fs = True
+def pq_b_fs(y):
+    global g_b_fs
+    g_b_fs = f"{y}"
+def q_b_fs(y):
+    r = g_b_fs; pq_b_fs(y); return r, g_b_fs
+g_b_max = True
+def pq_b_max(y):
+    global g_b_max
+    g_b_max = max(y, y)
+def q_b_max(y):
+    r = g_b_max; pq_b_max(y); return r, g_b_max
+g_b_wal = True
+def pq_b_wal(y):
+    global g_b_wal
+    g_b_wal = (w_ := y)
+def q_b_wal(y):
+    r = g_b_wal; pq_b_wal(y); return r, g_b_wal
+g_b_lc = True
+def pq_b_lc(y):
+    global g_b_lc
+    g_b_lc = [y for _ in range(2)]
+def q_b_lc(y):
+    r = g_b_lc; pq_b_lc(y); return r, g_b_lc
+g_b_shl = True
+def pq_b_shl(y):
+    global g_b_shl
+    g_b_shl = 1 << 70
+def q_b_shl(y):
+    r = g_b_shl; pq_b_shl(y); return r, g_b_shl
+g_b_sum = True
+def pq_b_sum(y):
+    global g_b_sum
+    g_b_sum = sum([1, 0.5])
+def q_b_sum(y):
+    r = g_b_sum; pq_b_sum(y); return r, g_b_sum
+g_b_abs = True
+def pq_b_abs(y):
+    global g_b_abs
+    g_b_abs = abs(-3)
+def q_b_abs(y):
+    r = g_b_abs; pq_b_abs(y); return r, g_b_abs
+g_s_none = "a"
+def pq_s_none(y):
+    global g_s_none
+    g_s_none = None
+def q_s_none(y):
+    r = g_s_none; pq_s_none(y); return r, g_s_none
+g_s_str = "a"
+def pq_s_str(y):
+    global g_s_str
+    g_s_str = "zz"
+def q_s_str(y):
+    r = g_s_str; pq_s_str(y); return r, g_s_str
+g_s_flt = "a"
+def pq_s_flt(y):
+    global g_s_flt
+    g_s_flt = 1.5
+def q_s_flt(y):
+    r = g_s_flt; pq_s_flt(y); return r, g_s_flt
+g_s_int = "a"
+def pq_s_int(y):
+    global g_s_int
+    g_s_int = 7
+def q_s_int(y):
+    r = g_s_int; pq_s_int(y); return r, g_s_int
+g_s_bool = "a"
+def pq_s_bool(y):
+    global g_s_bool
+    g_s_bool = False
+def q_s_bool(y):
+    r = g_s_bool; pq_s_bool(y); return r, g_s_bool
+g_s_lst = "a"
+def pq_s_lst(y):
+    global g_s_lst
+    g_s_lst = [3]
+def q_s_lst(y):
+    r = g_s_lst; pq_s_lst(y); return r, g_s_lst
+g_s_par = "a"
+def pq_s_par(y):
+    global g_s_par
+    g_s_par = y
+def q_s_par(y):
+    r = g_s_par; pq_s_par(y); return r, g_s_par
+g_s_len = "a"
+def pq_s_len(y):
+    global g_s_len
+    g_s_len = len(str(y))
+def q_s_len(y):
+    r = g_s_len; pq_s_len(y); return r, g_s_len
+g_s_div = "a"
+def pq_s_div(y):
+    global g_s_div
+    g_s_div = 7 / 2
+def q_s_div(y):
+    r = g_s_div; pq_s_div(y); return r, g_s_div
+g_s_call = "a"
+def pq_s_call(y):
+    global g_s_call
+    g_s_call = str(y)
+def q_s_call(y):
+    r = g_s_call; pq_s_call(y); return r, g_s_call
+g_s_big = "a"
+def pq_s_big(y):
+    global g_s_big
+    g_s_big = 2 ** 70
+def q_s_big(y):
+    r = g_s_big; pq_s_big(y); return r, g_s_big
+g_s_cond = "a"
+def pq_s_cond(y):
+    global g_s_cond
+    g_s_cond = y if y else 0
+def q_s_cond(y):
+    r = g_s_cond; pq_s_cond(y); return r, g_s_cond
+g_s_x = "a"
+def pq_s_x(y):
+    global g_s_x
+    g_s_x = [g_s_x]
+def q_s_x(y):
+    r = g_s_x; pq_s_x(y); return r, g_s_x
+g_s_or = "a"
+def pq_s_or(y):
+    global g_s_or
+    g_s_or = y or 0
+def q_s_or(y):
+    r = g_s_or; pq_s_or(y); return r, g_s_or
+g_s_and = "a"
+def pq_s_and(y):
+    global g_s_and
+    g_s_and = y and 1.5
+def q_s_and(y):
+    r = g_s_and; pq_s_and(y); return r, g_s_and
+g_s_neg = "a"
+def pq_s_neg(y):
+    global g_s_neg
+    g_s_neg = -y if y == 5 else not y
+def q_s_neg(y):
+    r = g_s_neg; pq_s_neg(y); return r, g_s_neg
+g_s_add = "a"
+def pq_s_add(y):
+    global g_s_add
+    g_s_add = y + y
+def q_s_add(y):
+    r = g_s_add; pq_s_add(y); return r, g_s_add
+g_s_mul = "a"
+def pq_s_mul(y):
+    global g_s_mul
+    g_s_mul = y * 2
+def q_s_mul(y):
+    r = g_s_mul; pq_s_mul(y); return r, g_s_mul
+g_s_cmp = "a"
+def pq_s_cmp(y):
+    global g_s_cmp
+    g_s_cmp = y == 5
+def q_s_cmp(y):
+    r = g_s_cmp; pq_s_cmp(y); return r, g_s_cmp
+g_s_idx = "a"
+def pq_s_idx(y):
+    global g_s_idx
+    g_s_idx = (y, 1)[0]
+def q_s_idx(y):
+    r = g_s_idx; pq_s_idx(y); return r, g_s_idx
+g_s_lam = "a"
+def pq_s_lam(y):
+    global g_s_lam
+    g_s_lam = (lambda: y)()
+def q_s_lam(y):
+    r = g_s_lam; pq_s_lam(y); return r, g_s_lam
+g_s_fs = "a"
+def pq_s_fs(y):
+    global g_s_fs
+    g_s_fs = f"{y}"
+def q_s_fs(y):
+    r = g_s_fs; pq_s_fs(y); return r, g_s_fs
+g_s_max = "a"
+def pq_s_max(y):
+    global g_s_max
+    g_s_max = max(y, y)
+def q_s_max(y):
+    r = g_s_max; pq_s_max(y); return r, g_s_max
+g_s_wal = "a"
+def pq_s_wal(y):
+    global g_s_wal
+    g_s_wal = (w_ := y)
+def q_s_wal(y):
+    r = g_s_wal; pq_s_wal(y); return r, g_s_wal
+g_s_lc = "a"
+def pq_s_lc(y):
+    global g_s_lc
+    g_s_lc = [y for _ in range(2)]
+def q_s_lc(y):
+    r = g_s_lc; pq_s_lc(y); return r, g_s_lc
+g_s_shl = "a"
+def pq_s_shl(y):
+    global g_s_shl
+    g_s_shl = 1 << 70
+def q_s_shl(y):
+    r = g_s_shl; pq_s_shl(y); return r, g_s_shl
+g_s_sum = "a"
+def pq_s_sum(y):
+    global g_s_sum
+    g_s_sum = sum([1, 0.5])
+def q_s_sum(y):
+    r = g_s_sum; pq_s_sum(y); return r, g_s_sum
+g_s_abs = "a"
+def pq_s_abs(y):
+    global g_s_abs
+    g_s_abs = abs(-3)
+def q_s_abs(y):
+    r = g_s_abs; pq_s_abs(y); return r, g_s_abs
+g_l_none = [1]
+def pq_l_none(y):
+    global g_l_none
+    g_l_none = None
+def q_l_none(y):
+    r = g_l_none; pq_l_none(y); return r, g_l_none
+g_l_str = [1]
+def pq_l_str(y):
+    global g_l_str
+    g_l_str = "zz"
+def q_l_str(y):
+    r = g_l_str; pq_l_str(y); return r, g_l_str
+g_l_flt = [1]
+def pq_l_flt(y):
+    global g_l_flt
+    g_l_flt = 1.5
+def q_l_flt(y):
+    r = g_l_flt; pq_l_flt(y); return r, g_l_flt
+g_l_int = [1]
+def pq_l_int(y):
+    global g_l_int
+    g_l_int = 7
+def q_l_int(y):
+    r = g_l_int; pq_l_int(y); return r, g_l_int
+g_l_bool = [1]
+def pq_l_bool(y):
+    global g_l_bool
+    g_l_bool = False
+def q_l_bool(y):
+    r = g_l_bool; pq_l_bool(y); return r, g_l_bool
+g_l_lst = [1]
+def pq_l_lst(y):
+    global g_l_lst
+    g_l_lst = [3]
+def q_l_lst(y):
+    r = g_l_lst; pq_l_lst(y); return r, g_l_lst
+g_l_par = [1]
+def pq_l_par(y):
+    global g_l_par
+    g_l_par = y
+def q_l_par(y):
+    r = g_l_par; pq_l_par(y); return r, g_l_par
+g_l_len = [1]
+def pq_l_len(y):
+    global g_l_len
+    g_l_len = len(str(y))
+def q_l_len(y):
+    r = g_l_len; pq_l_len(y); return r, g_l_len
+g_l_div = [1]
+def pq_l_div(y):
+    global g_l_div
+    g_l_div = 7 / 2
+def q_l_div(y):
+    r = g_l_div; pq_l_div(y); return r, g_l_div
+g_l_call = [1]
+def pq_l_call(y):
+    global g_l_call
+    g_l_call = str(y)
+def q_l_call(y):
+    r = g_l_call; pq_l_call(y); return r, g_l_call
+g_l_big = [1]
+def pq_l_big(y):
+    global g_l_big
+    g_l_big = 2 ** 70
+def q_l_big(y):
+    r = g_l_big; pq_l_big(y); return r, g_l_big
+g_l_cond = [1]
+def pq_l_cond(y):
+    global g_l_cond
+    g_l_cond = y if y else 0
+def q_l_cond(y):
+    r = g_l_cond; pq_l_cond(y); return r, g_l_cond
+g_l_x = [1]
+def pq_l_x(y):
+    global g_l_x
+    g_l_x = [g_l_x]
+def q_l_x(y):
+    r = g_l_x; pq_l_x(y); return r, g_l_x
+g_l_or = [1]
+def pq_l_or(y):
+    global g_l_or
+    g_l_or = y or 0
+def q_l_or(y):
+    r = g_l_or; pq_l_or(y); return r, g_l_or
+g_l_and = [1]
+def pq_l_and(y):
+    global g_l_and
+    g_l_and = y and 1.5
+def q_l_and(y):
+    r = g_l_and; pq_l_and(y); return r, g_l_and
+g_l_neg = [1]
+def pq_l_neg(y):
+    global g_l_neg
+    g_l_neg = -y if y == 5 else not y
+def q_l_neg(y):
+    r = g_l_neg; pq_l_neg(y); return r, g_l_neg
+g_l_add = [1]
+def pq_l_add(y):
+    global g_l_add
+    g_l_add = y + y
+def q_l_add(y):
+    r = g_l_add; pq_l_add(y); return r, g_l_add
+g_l_mul = [1]
+def pq_l_mul(y):
+    global g_l_mul
+    g_l_mul = y * 2
+def q_l_mul(y):
+    r = g_l_mul; pq_l_mul(y); return r, g_l_mul
+g_l_cmp = [1]
+def pq_l_cmp(y):
+    global g_l_cmp
+    g_l_cmp = y == 5
+def q_l_cmp(y):
+    r = g_l_cmp; pq_l_cmp(y); return r, g_l_cmp
+g_l_idx = [1]
+def pq_l_idx(y):
+    global g_l_idx
+    g_l_idx = (y, 1)[0]
+def q_l_idx(y):
+    r = g_l_idx; pq_l_idx(y); return r, g_l_idx
+g_l_lam = [1]
+def pq_l_lam(y):
+    global g_l_lam
+    g_l_lam = (lambda: y)()
+def q_l_lam(y):
+    r = g_l_lam; pq_l_lam(y); return r, g_l_lam
+g_l_fs = [1]
+def pq_l_fs(y):
+    global g_l_fs
+    g_l_fs = f"{y}"
+def q_l_fs(y):
+    r = g_l_fs; pq_l_fs(y); return r, g_l_fs
+g_l_max = [1]
+def pq_l_max(y):
+    global g_l_max
+    g_l_max = max(y, y)
+def q_l_max(y):
+    r = g_l_max; pq_l_max(y); return r, g_l_max
+g_l_wal = [1]
+def pq_l_wal(y):
+    global g_l_wal
+    g_l_wal = (w_ := y)
+def q_l_wal(y):
+    r = g_l_wal; pq_l_wal(y); return r, g_l_wal
+g_l_lc = [1]
+def pq_l_lc(y):
+    global g_l_lc
+    g_l_lc = [y for _ in range(2)]
+def q_l_lc(y):
+    r = g_l_lc; pq_l_lc(y); return r, g_l_lc
+g_l_shl = [1]
+def pq_l_shl(y):
+    global g_l_shl
+    g_l_shl = 1 << 70
+def q_l_shl(y):
+    r = g_l_shl; pq_l_shl(y); return r, g_l_shl
+g_l_sum = [1]
+def pq_l_sum(y):
+    global g_l_sum
+    g_l_sum = sum([1, 0.5])
+def q_l_sum(y):
+    r = g_l_sum; pq_l_sum(y); return r, g_l_sum
+g_l_abs = [1]
+def pq_l_abs(y):
+    global g_l_abs
+    g_l_abs = abs(-3)
+def q_l_abs(y):
+    r = g_l_abs; pq_l_abs(y); return r, g_l_abs
+g_n_none = None
+def pq_n_none(y):
+    global g_n_none
+    g_n_none = None
+def q_n_none(y):
+    r = g_n_none; pq_n_none(y); return r, g_n_none
+g_n_str = None
+def pq_n_str(y):
+    global g_n_str
+    g_n_str = "zz"
+def q_n_str(y):
+    r = g_n_str; pq_n_str(y); return r, g_n_str
+g_n_flt = None
+def pq_n_flt(y):
+    global g_n_flt
+    g_n_flt = 1.5
+def q_n_flt(y):
+    r = g_n_flt; pq_n_flt(y); return r, g_n_flt
+g_n_int = None
+def pq_n_int(y):
+    global g_n_int
+    g_n_int = 7
+def q_n_int(y):
+    r = g_n_int; pq_n_int(y); return r, g_n_int
+g_n_bool = None
+def pq_n_bool(y):
+    global g_n_bool
+    g_n_bool = False
+def q_n_bool(y):
+    r = g_n_bool; pq_n_bool(y); return r, g_n_bool
+g_n_lst = None
+def pq_n_lst(y):
+    global g_n_lst
+    g_n_lst = [3]
+def q_n_lst(y):
+    r = g_n_lst; pq_n_lst(y); return r, g_n_lst
+g_n_par = None
+def pq_n_par(y):
+    global g_n_par
+    g_n_par = y
+def q_n_par(y):
+    r = g_n_par; pq_n_par(y); return r, g_n_par
+g_n_len = None
+def pq_n_len(y):
+    global g_n_len
+    g_n_len = len(str(y))
+def q_n_len(y):
+    r = g_n_len; pq_n_len(y); return r, g_n_len
+g_n_div = None
+def pq_n_div(y):
+    global g_n_div
+    g_n_div = 7 / 2
+def q_n_div(y):
+    r = g_n_div; pq_n_div(y); return r, g_n_div
+g_n_call = None
+def pq_n_call(y):
+    global g_n_call
+    g_n_call = str(y)
+def q_n_call(y):
+    r = g_n_call; pq_n_call(y); return r, g_n_call
+g_n_big = None
+def pq_n_big(y):
+    global g_n_big
+    g_n_big = 2 ** 70
+def q_n_big(y):
+    r = g_n_big; pq_n_big(y); return r, g_n_big
+g_n_cond = None
+def pq_n_cond(y):
+    global g_n_cond
+    g_n_cond = y if y else 0
+def q_n_cond(y):
+    r = g_n_cond; pq_n_cond(y); return r, g_n_cond
+g_n_x = None
+def pq_n_x(y):
+    global g_n_x
+    g_n_x = [g_n_x]
+def q_n_x(y):
+    r = g_n_x; pq_n_x(y); return r, g_n_x
+g_n_or = None
+def pq_n_or(y):
+    global g_n_or
+    g_n_or = y or 0
+def q_n_or(y):
+    r = g_n_or; pq_n_or(y); return r, g_n_or
+g_n_and = None
+def pq_n_and(y):
+    global g_n_and
+    g_n_and = y and 1.5
+def q_n_and(y):
+    r = g_n_and; pq_n_and(y); return r, g_n_and
+g_n_neg = None
+def pq_n_neg(y):
+    global g_n_neg
+    g_n_neg = -y if y == 5 else not y
+def q_n_neg(y):
+    r = g_n_neg; pq_n_neg(y); return r, g_n_neg
+g_n_add = None
+def pq_n_add(y):
+    global g_n_add
+    g_n_add = y + y
+def q_n_add(y):
+    r = g_n_add; pq_n_add(y); return r, g_n_add
+g_n_mul = None
+def pq_n_mul(y):
+    global g_n_mul
+    g_n_mul = y * 2
+def q_n_mul(y):
+    r = g_n_mul; pq_n_mul(y); return r, g_n_mul
+g_n_cmp = None
+def pq_n_cmp(y):
+    global g_n_cmp
+    g_n_cmp = y == 5
+def q_n_cmp(y):
+    r = g_n_cmp; pq_n_cmp(y); return r, g_n_cmp
+g_n_idx = None
+def pq_n_idx(y):
+    global g_n_idx
+    g_n_idx = (y, 1)[0]
+def q_n_idx(y):
+    r = g_n_idx; pq_n_idx(y); return r, g_n_idx
+g_n_lam = None
+def pq_n_lam(y):
+    global g_n_lam
+    g_n_lam = (lambda: y)()
+def q_n_lam(y):
+    r = g_n_lam; pq_n_lam(y); return r, g_n_lam
+g_n_fs = None
+def pq_n_fs(y):
+    global g_n_fs
+    g_n_fs = f"{y}"
+def q_n_fs(y):
+    r = g_n_fs; pq_n_fs(y); return r, g_n_fs
+g_n_max = None
+def pq_n_max(y):
+    global g_n_max
+    g_n_max = max(y, y)
+def q_n_max(y):
+    r = g_n_max; pq_n_max(y); return r, g_n_max
+g_n_wal = None
+def pq_n_wal(y):
+    global g_n_wal
+    g_n_wal = (w_ := y)
+def q_n_wal(y):
+    r = g_n_wal; pq_n_wal(y); return r, g_n_wal
+g_n_lc = None
+def pq_n_lc(y):
+    global g_n_lc
+    g_n_lc = [y for _ in range(2)]
+def q_n_lc(y):
+    r = g_n_lc; pq_n_lc(y); return r, g_n_lc
+g_n_shl = None
+def pq_n_shl(y):
+    global g_n_shl
+    g_n_shl = 1 << 70
+def q_n_shl(y):
+    r = g_n_shl; pq_n_shl(y); return r, g_n_shl
+g_n_sum = None
+def pq_n_sum(y):
+    global g_n_sum
+    g_n_sum = sum([1, 0.5])
+def q_n_sum(y):
+    r = g_n_sum; pq_n_sum(y); return r, g_n_sum
+g_n_abs = None
+def pq_n_abs(y):
+    global g_n_abs
+    g_n_abs = abs(-3)
+def q_n_abs(y):
+    r = g_n_abs; pq_n_abs(y); return r, g_n_abs
+g_t_none = (1, 2)
+def pq_t_none(y):
+    global g_t_none
+    g_t_none = None
+def q_t_none(y):
+    r = g_t_none; pq_t_none(y); return r, g_t_none
+g_t_str = (1, 2)
+def pq_t_str(y):
+    global g_t_str
+    g_t_str = "zz"
+def q_t_str(y):
+    r = g_t_str; pq_t_str(y); return r, g_t_str
+g_t_flt = (1, 2)
+def pq_t_flt(y):
+    global g_t_flt
+    g_t_flt = 1.5
+def q_t_flt(y):
+    r = g_t_flt; pq_t_flt(y); return r, g_t_flt
+g_t_int = (1, 2)
+def pq_t_int(y):
+    global g_t_int
+    g_t_int = 7
+def q_t_int(y):
+    r = g_t_int; pq_t_int(y); return r, g_t_int
+g_t_bool = (1, 2)
+def pq_t_bool(y):
+    global g_t_bool
+    g_t_bool = False
+def q_t_bool(y):
+    r = g_t_bool; pq_t_bool(y); return r, g_t_bool
+g_t_lst = (1, 2)
+def pq_t_lst(y):
+    global g_t_lst
+    g_t_lst = [3]
+def q_t_lst(y):
+    r = g_t_lst; pq_t_lst(y); return r, g_t_lst
+g_t_par = (1, 2)
+def pq_t_par(y):
+    global g_t_par
+    g_t_par = y
+def q_t_par(y):
+    r = g_t_par; pq_t_par(y); return r, g_t_par
+g_t_len = (1, 2)
+def pq_t_len(y):
+    global g_t_len
+    g_t_len = len(str(y))
+def q_t_len(y):
+    r = g_t_len; pq_t_len(y); return r, g_t_len
+g_t_div = (1, 2)
+def pq_t_div(y):
+    global g_t_div
+    g_t_div = 7 / 2
+def q_t_div(y):
+    r = g_t_div; pq_t_div(y); return r, g_t_div
+g_t_call = (1, 2)
+def pq_t_call(y):
+    global g_t_call
+    g_t_call = str(y)
+def q_t_call(y):
+    r = g_t_call; pq_t_call(y); return r, g_t_call
+g_t_big = (1, 2)
+def pq_t_big(y):
+    global g_t_big
+    g_t_big = 2 ** 70
+def q_t_big(y):
+    r = g_t_big; pq_t_big(y); return r, g_t_big
+g_t_cond = (1, 2)
+def pq_t_cond(y):
+    global g_t_cond
+    g_t_cond = y if y else 0
+def q_t_cond(y):
+    r = g_t_cond; pq_t_cond(y); return r, g_t_cond
+g_t_x = (1, 2)
+def pq_t_x(y):
+    global g_t_x
+    g_t_x = [g_t_x]
+def q_t_x(y):
+    r = g_t_x; pq_t_x(y); return r, g_t_x
+g_t_or = (1, 2)
+def pq_t_or(y):
+    global g_t_or
+    g_t_or = y or 0
+def q_t_or(y):
+    r = g_t_or; pq_t_or(y); return r, g_t_or
+g_t_and = (1, 2)
+def pq_t_and(y):
+    global g_t_and
+    g_t_and = y and 1.5
+def q_t_and(y):
+    r = g_t_and; pq_t_and(y); return r, g_t_and
+g_t_neg = (1, 2)
+def pq_t_neg(y):
+    global g_t_neg
+    g_t_neg = -y if y == 5 else not y
+def q_t_neg(y):
+    r = g_t_neg; pq_t_neg(y); return r, g_t_neg
+g_t_add = (1, 2)
+def pq_t_add(y):
+    global g_t_add
+    g_t_add = y + y
+def q_t_add(y):
+    r = g_t_add; pq_t_add(y); return r, g_t_add
+g_t_mul = (1, 2)
+def pq_t_mul(y):
+    global g_t_mul
+    g_t_mul = y * 2
+def q_t_mul(y):
+    r = g_t_mul; pq_t_mul(y); return r, g_t_mul
+g_t_cmp = (1, 2)
+def pq_t_cmp(y):
+    global g_t_cmp
+    g_t_cmp = y == 5
+def q_t_cmp(y):
+    r = g_t_cmp; pq_t_cmp(y); return r, g_t_cmp
+g_t_idx = (1, 2)
+def pq_t_idx(y):
+    global g_t_idx
+    g_t_idx = (y, 1)[0]
+def q_t_idx(y):
+    r = g_t_idx; pq_t_idx(y); return r, g_t_idx
+g_t_lam = (1, 2)
+def pq_t_lam(y):
+    global g_t_lam
+    g_t_lam = (lambda: y)()
+def q_t_lam(y):
+    r = g_t_lam; pq_t_lam(y); return r, g_t_lam
+g_t_fs = (1, 2)
+def pq_t_fs(y):
+    global g_t_fs
+    g_t_fs = f"{y}"
+def q_t_fs(y):
+    r = g_t_fs; pq_t_fs(y); return r, g_t_fs
+g_t_max = (1, 2)
+def pq_t_max(y):
+    global g_t_max
+    g_t_max = max(y, y)
+def q_t_max(y):
+    r = g_t_max; pq_t_max(y); return r, g_t_max
+g_t_wal = (1, 2)
+def pq_t_wal(y):
+    global g_t_wal
+    g_t_wal = (w_ := y)
+def q_t_wal(y):
+    r = g_t_wal; pq_t_wal(y); return r, g_t_wal
+g_t_lc = (1, 2)
+def pq_t_lc(y):
+    global g_t_lc
+    g_t_lc = [y for _ in range(2)]
+def q_t_lc(y):
+    r = g_t_lc; pq_t_lc(y); return r, g_t_lc
+g_t_shl = (1, 2)
+def pq_t_shl(y):
+    global g_t_shl
+    g_t_shl = 1 << 70
+def q_t_shl(y):
+    r = g_t_shl; pq_t_shl(y); return r, g_t_shl
+g_t_sum = (1, 2)
+def pq_t_sum(y):
+    global g_t_sum
+    g_t_sum = sum([1, 0.5])
+def q_t_sum(y):
+    r = g_t_sum; pq_t_sum(y); return r, g_t_sum
+g_t_abs = (1, 2)
+def pq_t_abs(y):
+    global g_t_abs
+    g_t_abs = abs(-3)
+def q_t_abs(y):
+    r = g_t_abs; pq_t_abs(y); return r, g_t_abs
+g_d_none = {"k": 1}
+def pq_d_none(y):
+    global g_d_none
+    g_d_none = None
+def q_d_none(y):
+    r = g_d_none; pq_d_none(y); return r, g_d_none
+g_d_str = {"k": 1}
+def pq_d_str(y):
+    global g_d_str
+    g_d_str = "zz"
+def q_d_str(y):
+    r = g_d_str; pq_d_str(y); return r, g_d_str
+g_d_flt = {"k": 1}
+def pq_d_flt(y):
+    global g_d_flt
+    g_d_flt = 1.5
+def q_d_flt(y):
+    r = g_d_flt; pq_d_flt(y); return r, g_d_flt
+g_d_int = {"k": 1}
+def pq_d_int(y):
+    global g_d_int
+    g_d_int = 7
+def q_d_int(y):
+    r = g_d_int; pq_d_int(y); return r, g_d_int
+g_d_bool = {"k": 1}
+def pq_d_bool(y):
+    global g_d_bool
+    g_d_bool = False
+def q_d_bool(y):
+    r = g_d_bool; pq_d_bool(y); return r, g_d_bool
+g_d_lst = {"k": 1}
+def pq_d_lst(y):
+    global g_d_lst
+    g_d_lst = [3]
+def q_d_lst(y):
+    r = g_d_lst; pq_d_lst(y); return r, g_d_lst
+g_d_par = {"k": 1}
+def pq_d_par(y):
+    global g_d_par
+    g_d_par = y
+def q_d_par(y):
+    r = g_d_par; pq_d_par(y); return r, g_d_par
+g_d_len = {"k": 1}
+def pq_d_len(y):
+    global g_d_len
+    g_d_len = len(str(y))
+def q_d_len(y):
+    r = g_d_len; pq_d_len(y); return r, g_d_len
+g_d_div = {"k": 1}
+def pq_d_div(y):
+    global g_d_div
+    g_d_div = 7 / 2
+def q_d_div(y):
+    r = g_d_div; pq_d_div(y); return r, g_d_div
+g_d_call = {"k": 1}
+def pq_d_call(y):
+    global g_d_call
+    g_d_call = str(y)
+def q_d_call(y):
+    r = g_d_call; pq_d_call(y); return r, g_d_call
+g_d_big = {"k": 1}
+def pq_d_big(y):
+    global g_d_big
+    g_d_big = 2 ** 70
+def q_d_big(y):
+    r = g_d_big; pq_d_big(y); return r, g_d_big
+g_d_cond = {"k": 1}
+def pq_d_cond(y):
+    global g_d_cond
+    g_d_cond = y if y else 0
+def q_d_cond(y):
+    r = g_d_cond; pq_d_cond(y); return r, g_d_cond
+g_d_x = {"k": 1}
+def pq_d_x(y):
+    global g_d_x
+    g_d_x = [g_d_x]
+def q_d_x(y):
+    r = g_d_x; pq_d_x(y); return r, g_d_x
+g_d_or = {"k": 1}
+def pq_d_or(y):
+    global g_d_or
+    g_d_or = y or 0
+def q_d_or(y):
+    r = g_d_or; pq_d_or(y); return r, g_d_or
+g_d_and = {"k": 1}
+def pq_d_and(y):
+    global g_d_and
+    g_d_and = y and 1.5
+def q_d_and(y):
+    r = g_d_and; pq_d_and(y); return r, g_d_and
+g_d_neg = {"k": 1}
+def pq_d_neg(y):
+    global g_d_neg
+    g_d_neg = -y if y == 5 else not y
+def q_d_neg(y):
+    r = g_d_neg; pq_d_neg(y); return r, g_d_neg
+g_d_add = {"k": 1}
+def pq_d_add(y):
+    global g_d_add
+    g_d_add = y + y
+def q_d_add(y):
+    r = g_d_add; pq_d_add(y); return r, g_d_add
+g_d_mul = {"k": 1}
+def pq_d_mul(y):
+    global g_d_mul
+    g_d_mul = y * 2
+def q_d_mul(y):
+    r = g_d_mul; pq_d_mul(y); return r, g_d_mul
+g_d_cmp = {"k": 1}
+def pq_d_cmp(y):
+    global g_d_cmp
+    g_d_cmp = y == 5
+def q_d_cmp(y):
+    r = g_d_cmp; pq_d_cmp(y); return r, g_d_cmp
+g_d_idx = {"k": 1}
+def pq_d_idx(y):
+    global g_d_idx
+    g_d_idx = (y, 1)[0]
+def q_d_idx(y):
+    r = g_d_idx; pq_d_idx(y); return r, g_d_idx
+g_d_lam = {"k": 1}
+def pq_d_lam(y):
+    global g_d_lam
+    g_d_lam = (lambda: y)()
+def q_d_lam(y):
+    r = g_d_lam; pq_d_lam(y); return r, g_d_lam
+g_d_fs = {"k": 1}
+def pq_d_fs(y):
+    global g_d_fs
+    g_d_fs = f"{y}"
+def q_d_fs(y):
+    r = g_d_fs; pq_d_fs(y); return r, g_d_fs
+g_d_max = {"k": 1}
+def pq_d_max(y):
+    global g_d_max
+    g_d_max = max(y, y)
+def q_d_max(y):
+    r = g_d_max; pq_d_max(y); return r, g_d_max
+g_d_wal = {"k": 1}
+def pq_d_wal(y):
+    global g_d_wal
+    g_d_wal = (w_ := y)
+def q_d_wal(y):
+    r = g_d_wal; pq_d_wal(y); return r, g_d_wal
+g_d_lc = {"k": 1}
+def pq_d_lc(y):
+    global g_d_lc
+    g_d_lc = [y for _ in range(2)]
+def q_d_lc(y):
+    r = g_d_lc; pq_d_lc(y); return r, g_d_lc
+g_d_shl = {"k": 1}
+def pq_d_shl(y):
+    global g_d_shl
+    g_d_shl = 1 << 70
+def q_d_shl(y):
+    r = g_d_shl; pq_d_shl(y); return r, g_d_shl
+g_d_sum = {"k": 1}
+def pq_d_sum(y):
+    global g_d_sum
+    g_d_sum = sum([1, 0.5])
+def q_d_sum(y):
+    r = g_d_sum; pq_d_sum(y); return r, g_d_sum
+g_d_abs = {"k": 1}
+def pq_d_abs(y):
+    global g_d_abs
+    g_d_abs = abs(-3)
+def q_d_abs(y):
+    r = g_d_abs; pq_d_abs(y); return r, g_d_abs
+def run(q, y):
+    try: return repr(q(y))
+    except Exception as e: return 'EXC ' + type(e).__name__
+for q in (q_i_none, q_i_str, q_i_flt, q_i_int, q_i_bool, q_i_lst, q_i_par, q_i_len, q_i_div, q_i_call, q_i_big, q_i_cond, q_i_x, q_i_or, q_i_and, q_i_neg, q_i_add, q_i_mul, q_i_cmp, q_i_idx, q_i_lam, q_i_fs, q_i_max, q_i_wal, q_i_lc, q_i_shl, q_i_sum, q_i_abs, q_f_none, q_f_str, q_f_flt, q_f_int, q_f_bool, q_f_lst, q_f_par, q_f_len, q_f_div, q_f_call, q_f_big, q_f_cond, q_f_x, q_f_or, q_f_and, q_f_neg, q_f_add, q_f_mul, q_f_cmp, q_f_idx, q_f_lam, q_f_fs, q_f_max, q_f_wal, q_f_lc, q_f_shl, q_f_sum, q_f_abs, q_b_none, q_b_str, q_b_flt, q_b_int, q_b_bool, q_b_lst, q_b_par, q_b_len, q_b_div, q_b_call, q_b_big, q_b_cond, q_b_x, q_b_or, q_b_and, q_b_neg, q_b_add, q_b_mul, q_b_cmp, q_b_idx, q_b_lam, q_b_fs, q_b_max, q_b_wal, q_b_lc, q_b_shl, q_b_sum, q_b_abs, q_s_none, q_s_str, q_s_flt, q_s_int, q_s_bool, q_s_lst, q_s_par, q_s_len, q_s_div, q_s_call, q_s_big, q_s_cond, q_s_x, q_s_or, q_s_and, q_s_neg, q_s_add, q_s_mul, q_s_cmp, q_s_idx, q_s_lam, q_s_fs, q_s_max, q_s_wal, q_s_lc, q_s_shl, q_s_sum, q_s_abs, q_l_none, q_l_str, q_l_flt, q_l_int, q_l_bool, q_l_lst, q_l_par, q_l_len, q_l_div, q_l_call, q_l_big, q_l_cond, q_l_x, q_l_or, q_l_and, q_l_neg, q_l_add, q_l_mul, q_l_cmp, q_l_idx, q_l_lam, q_l_fs, q_l_max, q_l_wal, q_l_lc, q_l_shl, q_l_sum, q_l_abs, q_n_none, q_n_str, q_n_flt, q_n_int, q_n_bool, q_n_lst, q_n_par, q_n_len, q_n_div, q_n_call, q_n_big, q_n_cond, q_n_x, q_n_or, q_n_and, q_n_neg, q_n_add, q_n_mul, q_n_cmp, q_n_idx, q_n_lam, q_n_fs, q_n_max, q_n_wal, q_n_lc, q_n_shl, q_n_sum, q_n_abs, q_t_none, q_t_str, q_t_flt, q_t_int, q_t_bool, q_t_lst, q_t_par, q_t_len, q_t_div, q_t_call, q_t_big, q_t_cond, q_t_x, q_t_or, q_t_and, q_t_neg, q_t_add, q_t_mul, q_t_cmp, q_t_idx, q_t_lam, q_t_fs, q_t_max, q_t_wal, q_t_lc, q_t_shl, q_t_sum, q_t_abs, q_d_none, q_d_str, q_d_flt, q_d_int, q_d_bool, q_d_lst, q_d_par, q_d_len, q_d_div, q_d_call, q_d_big, q_d_cond, q_d_x, q_d_or, q_d_and, q_d_neg, q_d_add, q_d_mul, q_d_cmp, q_d_idx, q_d_lam, q_d_fs, q_d_max, q_d_wal, q_d_lc, q_d_shl, q_d_sum, q_d_abs):
+    print(q.__name__, *[run(q, y) for y in (5, 'p', [9], 2.5)], sep=' ; ')

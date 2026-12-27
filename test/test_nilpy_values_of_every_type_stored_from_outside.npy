@@ -1,0 +1,1126 @@
+import copy
+class Kinone:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_none(y):
+    o = Kinone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Kistr:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_str(y):
+    o = Kistr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Kiflt:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_flt(y):
+    o = Kiflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Kiint:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_int(y):
+    o = Kiint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Kibool:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_bool(y):
+    o = Kibool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kilst:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_lst(y):
+    o = Kilst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Kipar:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_par(y):
+    o = Kipar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kilen:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_len(y):
+    o = Kilen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kidiv:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_div(y):
+    o = Kidiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kicall:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_call(y):
+    o = Kicall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Kibig:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_big(y):
+    o = Kibig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kicond:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_cond(y):
+    o = Kicond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Kix:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_x(y):
+    o = Kix(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Kior:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_or(y):
+    o = Kior(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Kiand:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_and(y):
+    o = Kiand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Kineg:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_neg(y):
+    o = Kineg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Kiadd:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_add(y):
+    o = Kiadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Kimul:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_mul(y):
+    o = Kimul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kicmp:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_cmp(y):
+    o = Kicmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Kiidx:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_idx(y):
+    o = Kiidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kilam:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_lam(y):
+    o = Kilam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Kifs:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_fs(y):
+    o = Kifs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Kimax:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_max(y):
+    o = Kimax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Kiwal:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_wal(y):
+    o = Kiwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kilc:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_lc(y):
+    o = Kilc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Kishl:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_shl(y):
+    o = Kishl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Kisum:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_sum(y):
+    o = Kisum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Kiabs:
+    def __init__(self): self.x = 2
+    def get(self): return self.x
+def q_i_abs(y):
+    o = Kiabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Kfnone:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_none(y):
+    o = Kfnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Kfstr:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_str(y):
+    o = Kfstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Kfflt:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_flt(y):
+    o = Kfflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Kfint:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_int(y):
+    o = Kfint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Kfbool:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_bool(y):
+    o = Kfbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kflst:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_lst(y):
+    o = Kflst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Kfpar:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_par(y):
+    o = Kfpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kflen:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_len(y):
+    o = Kflen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kfdiv:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_div(y):
+    o = Kfdiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kfcall:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_call(y):
+    o = Kfcall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Kfbig:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_big(y):
+    o = Kfbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kfcond:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_cond(y):
+    o = Kfcond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Kfx:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_x(y):
+    o = Kfx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Kfor:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_or(y):
+    o = Kfor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Kfand:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_and(y):
+    o = Kfand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Kfneg:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_neg(y):
+    o = Kfneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Kfadd:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_add(y):
+    o = Kfadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Kfmul:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_mul(y):
+    o = Kfmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kfcmp:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_cmp(y):
+    o = Kfcmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Kfidx:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_idx(y):
+    o = Kfidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kflam:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_lam(y):
+    o = Kflam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Kffs:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_fs(y):
+    o = Kffs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Kfmax:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_max(y):
+    o = Kfmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Kfwal:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_wal(y):
+    o = Kfwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kflc:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_lc(y):
+    o = Kflc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Kfshl:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_shl(y):
+    o = Kfshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Kfsum:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_sum(y):
+    o = Kfsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Kfabs:
+    def __init__(self): self.x = 2.5
+    def get(self): return self.x
+def q_f_abs(y):
+    o = Kfabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Kbnone:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_none(y):
+    o = Kbnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Kbstr:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_str(y):
+    o = Kbstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Kbflt:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_flt(y):
+    o = Kbflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Kbint:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_int(y):
+    o = Kbint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Kbbool:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_bool(y):
+    o = Kbbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kblst:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_lst(y):
+    o = Kblst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Kbpar:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_par(y):
+    o = Kbpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kblen:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_len(y):
+    o = Kblen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kbdiv:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_div(y):
+    o = Kbdiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kbcall:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_call(y):
+    o = Kbcall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Kbbig:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_big(y):
+    o = Kbbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kbcond:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_cond(y):
+    o = Kbcond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Kbx:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_x(y):
+    o = Kbx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Kbor:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_or(y):
+    o = Kbor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Kband:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_and(y):
+    o = Kband(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Kbneg:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_neg(y):
+    o = Kbneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Kbadd:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_add(y):
+    o = Kbadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Kbmul:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_mul(y):
+    o = Kbmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kbcmp:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_cmp(y):
+    o = Kbcmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Kbidx:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_idx(y):
+    o = Kbidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kblam:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_lam(y):
+    o = Kblam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Kbfs:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_fs(y):
+    o = Kbfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Kbmax:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_max(y):
+    o = Kbmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Kbwal:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_wal(y):
+    o = Kbwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kblc:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_lc(y):
+    o = Kblc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Kbshl:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_shl(y):
+    o = Kbshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Kbsum:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_sum(y):
+    o = Kbsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Kbabs:
+    def __init__(self): self.x = True
+    def get(self): return self.x
+def q_b_abs(y):
+    o = Kbabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Ksnone:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_none(y):
+    o = Ksnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Ksstr:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_str(y):
+    o = Ksstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Ksflt:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_flt(y):
+    o = Ksflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Ksint:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_int(y):
+    o = Ksint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Ksbool:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_bool(y):
+    o = Ksbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kslst:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_lst(y):
+    o = Kslst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Kspar:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_par(y):
+    o = Kspar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kslen:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_len(y):
+    o = Kslen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Ksdiv:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_div(y):
+    o = Ksdiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kscall:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_call(y):
+    o = Kscall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Ksbig:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_big(y):
+    o = Ksbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kscond:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_cond(y):
+    o = Kscond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Ksx:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_x(y):
+    o = Ksx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Ksor:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_or(y):
+    o = Ksor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Ksand:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_and(y):
+    o = Ksand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Ksneg:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_neg(y):
+    o = Ksneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Ksadd:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_add(y):
+    o = Ksadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Ksmul:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_mul(y):
+    o = Ksmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kscmp:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_cmp(y):
+    o = Kscmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Ksidx:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_idx(y):
+    o = Ksidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kslam:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_lam(y):
+    o = Kslam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Ksfs:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_fs(y):
+    o = Ksfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Ksmax:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_max(y):
+    o = Ksmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Kswal:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_wal(y):
+    o = Kswal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kslc:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_lc(y):
+    o = Kslc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Ksshl:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_shl(y):
+    o = Ksshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Kssum:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_sum(y):
+    o = Kssum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Ksabs:
+    def __init__(self): self.x = "a"
+    def get(self): return self.x
+def q_s_abs(y):
+    o = Ksabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Klnone:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_none(y):
+    o = Klnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Klstr:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_str(y):
+    o = Klstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Klflt:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_flt(y):
+    o = Klflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Klint:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_int(y):
+    o = Klint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Klbool:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_bool(y):
+    o = Klbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kllst:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_lst(y):
+    o = Kllst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Klpar:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_par(y):
+    o = Klpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kllen:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_len(y):
+    o = Kllen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kldiv:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_div(y):
+    o = Kldiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Klcall:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_call(y):
+    o = Klcall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Klbig:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_big(y):
+    o = Klbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Klcond:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_cond(y):
+    o = Klcond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Klx:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_x(y):
+    o = Klx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Klor:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_or(y):
+    o = Klor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Kland:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_and(y):
+    o = Kland(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Klneg:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_neg(y):
+    o = Klneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Kladd:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_add(y):
+    o = Kladd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Klmul:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_mul(y):
+    o = Klmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Klcmp:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_cmp(y):
+    o = Klcmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Klidx:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_idx(y):
+    o = Klidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kllam:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_lam(y):
+    o = Kllam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Klfs:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_fs(y):
+    o = Klfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Klmax:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_max(y):
+    o = Klmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Klwal:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_wal(y):
+    o = Klwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kllc:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_lc(y):
+    o = Kllc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Klshl:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_shl(y):
+    o = Klshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Klsum:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_sum(y):
+    o = Klsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Klabs:
+    def __init__(self): self.x = [1]
+    def get(self): return self.x
+def q_l_abs(y):
+    o = Klabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Knnone:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_none(y):
+    o = Knnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Knstr:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_str(y):
+    o = Knstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Knflt:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_flt(y):
+    o = Knflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Knint:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_int(y):
+    o = Knint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Knbool:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_bool(y):
+    o = Knbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Knlst:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_lst(y):
+    o = Knlst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Knpar:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_par(y):
+    o = Knpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Knlen:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_len(y):
+    o = Knlen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kndiv:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_div(y):
+    o = Kndiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kncall:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_call(y):
+    o = Kncall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Knbig:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_big(y):
+    o = Knbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kncond:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_cond(y):
+    o = Kncond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Knx:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_x(y):
+    o = Knx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Knor:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_or(y):
+    o = Knor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Knand:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_and(y):
+    o = Knand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Knneg:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_neg(y):
+    o = Knneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Knadd:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_add(y):
+    o = Knadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Knmul:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_mul(y):
+    o = Knmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kncmp:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_cmp(y):
+    o = Kncmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Knidx:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_idx(y):
+    o = Knidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Knlam:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_lam(y):
+    o = Knlam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Knfs:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_fs(y):
+    o = Knfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Knmax:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_max(y):
+    o = Knmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Knwal:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_wal(y):
+    o = Knwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Knlc:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_lc(y):
+    o = Knlc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Knshl:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_shl(y):
+    o = Knshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Knsum:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_sum(y):
+    o = Knsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Knabs:
+    def __init__(self): self.x = None
+    def get(self): return self.x
+def q_n_abs(y):
+    o = Knabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Ktnone:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_none(y):
+    o = Ktnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Ktstr:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_str(y):
+    o = Ktstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Ktflt:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_flt(y):
+    o = Ktflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Ktint:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_int(y):
+    o = Ktint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Ktbool:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_bool(y):
+    o = Ktbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Ktlst:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_lst(y):
+    o = Ktlst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Ktpar:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_par(y):
+    o = Ktpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Ktlen:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_len(y):
+    o = Ktlen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Ktdiv:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_div(y):
+    o = Ktdiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Ktcall:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_call(y):
+    o = Ktcall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Ktbig:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_big(y):
+    o = Ktbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Ktcond:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_cond(y):
+    o = Ktcond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Ktx:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_x(y):
+    o = Ktx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Ktor:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_or(y):
+    o = Ktor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Ktand:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_and(y):
+    o = Ktand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Ktneg:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_neg(y):
+    o = Ktneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Ktadd:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_add(y):
+    o = Ktadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Ktmul:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_mul(y):
+    o = Ktmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Ktcmp:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_cmp(y):
+    o = Ktcmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Ktidx:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_idx(y):
+    o = Ktidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Ktlam:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_lam(y):
+    o = Ktlam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Ktfs:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_fs(y):
+    o = Ktfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Ktmax:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_max(y):
+    o = Ktmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Ktwal:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_wal(y):
+    o = Ktwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Ktlc:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_lc(y):
+    o = Ktlc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Ktshl:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_shl(y):
+    o = Ktshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Ktsum:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_sum(y):
+    o = Ktsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Ktabs:
+    def __init__(self): self.x = (1, 2)
+    def get(self): return self.x
+def q_t_abs(y):
+    o = Ktabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+class Kdnone:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_none(y):
+    o = Kdnone(); r = o.x; o.x = None; return r, o.x, o.get()
+class Kdstr:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_str(y):
+    o = Kdstr(); r = o.x; o.x = "zz"; return r, o.x, o.get()
+class Kdflt:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_flt(y):
+    o = Kdflt(); r = o.x; o.x = 1.5; return r, o.x, o.get()
+class Kdint:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_int(y):
+    o = Kdint(); r = o.x; o.x = 7; return r, o.x, o.get()
+class Kdbool:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_bool(y):
+    o = Kdbool(); r = o.x; o.x = False; return r, o.x, o.get()
+class Kdlst:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_lst(y):
+    o = Kdlst(); r = o.x; o.x = [3]; return r, o.x, o.get()
+class Kdpar:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_par(y):
+    o = Kdpar(); r = o.x; o.x = y; return r, o.x, o.get()
+class Kdlen:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_len(y):
+    o = Kdlen(); r = o.x; o.x = len(str(y)); return r, o.x, o.get()
+class Kddiv:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_div(y):
+    o = Kddiv(); r = o.x; o.x = 7 / 2; return r, o.x, o.get()
+class Kdcall:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_call(y):
+    o = Kdcall(); r = o.x; o.x = str(y); return r, o.x, o.get()
+class Kdbig:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_big(y):
+    o = Kdbig(); r = o.x; o.x = 2 ** 70; return r, o.x, o.get()
+class Kdcond:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_cond(y):
+    o = Kdcond(); r = o.x; o.x = y if y else 0; return r, o.x, o.get()
+class Kdx:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_x(y):
+    o = Kdx(); r = o.x; o.x = [o.x]; return r, o.x, o.get()
+class Kdor:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_or(y):
+    o = Kdor(); r = o.x; o.x = y or 0; return r, o.x, o.get()
+class Kdand:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_and(y):
+    o = Kdand(); r = o.x; o.x = y and 1.5; return r, o.x, o.get()
+class Kdneg:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_neg(y):
+    o = Kdneg(); r = o.x; o.x = -y if y == 5 else not y; return r, o.x, o.get()
+class Kdadd:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_add(y):
+    o = Kdadd(); r = o.x; o.x = y + y; return r, o.x, o.get()
+class Kdmul:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_mul(y):
+    o = Kdmul(); r = o.x; o.x = y * 2; return r, o.x, o.get()
+class Kdcmp:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_cmp(y):
+    o = Kdcmp(); r = o.x; o.x = y == 5; return r, o.x, o.get()
+class Kdidx:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_idx(y):
+    o = Kdidx(); r = o.x; o.x = (y, 1)[0]; return r, o.x, o.get()
+class Kdlam:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_lam(y):
+    o = Kdlam(); r = o.x; o.x = (lambda: y)(); return r, o.x, o.get()
+class Kdfs:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_fs(y):
+    o = Kdfs(); r = o.x; o.x = f"{y}"; return r, o.x, o.get()
+class Kdmax:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_max(y):
+    o = Kdmax(); r = o.x; o.x = max(y, y); return r, o.x, o.get()
+class Kdwal:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_wal(y):
+    o = Kdwal(); r = o.x; o.x = (w_ := y); return r, o.x, o.get()
+class Kdlc:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_lc(y):
+    o = Kdlc(); r = o.x; o.x = [y for _ in range(2)]; return r, o.x, o.get()
+class Kdshl:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_shl(y):
+    o = Kdshl(); r = o.x; o.x = 1 << 70; return r, o.x, o.get()
+class Kdsum:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_sum(y):
+    o = Kdsum(); r = o.x; o.x = sum([1, 0.5]); return r, o.x, o.get()
+class Kdabs:
+    def __init__(self): self.x = {"k": 1}
+    def get(self): return self.x
+def q_d_abs(y):
+    o = Kdabs(); r = o.x; o.x = abs(-3); return r, o.x, o.get()
+def run(q, y):
+    try: return repr(q(y))
+    except Exception as e: return 'EXC ' + type(e).__name__
+for q in (q_i_none, q_i_str, q_i_flt, q_i_int, q_i_bool, q_i_lst, q_i_par, q_i_len, q_i_div, q_i_call, q_i_big, q_i_cond, q_i_x, q_i_or, q_i_and, q_i_neg, q_i_add, q_i_mul, q_i_cmp, q_i_idx, q_i_lam, q_i_fs, q_i_max, q_i_wal, q_i_lc, q_i_shl, q_i_sum, q_i_abs, q_f_none, q_f_str, q_f_flt, q_f_int, q_f_bool, q_f_lst, q_f_par, q_f_len, q_f_div, q_f_call, q_f_big, q_f_cond, q_f_x, q_f_or, q_f_and, q_f_neg, q_f_add, q_f_mul, q_f_cmp, q_f_idx, q_f_lam, q_f_fs, q_f_max, q_f_wal, q_f_lc, q_f_shl, q_f_sum, q_f_abs, q_b_none, q_b_str, q_b_flt, q_b_int, q_b_bool, q_b_lst, q_b_par, q_b_len, q_b_div, q_b_call, q_b_big, q_b_cond, q_b_x, q_b_or, q_b_and, q_b_neg, q_b_add, q_b_mul, q_b_cmp, q_b_idx, q_b_lam, q_b_fs, q_b_max, q_b_wal, q_b_lc, q_b_shl, q_b_sum, q_b_abs, q_s_none, q_s_str, q_s_flt, q_s_int, q_s_bool, q_s_lst, q_s_par, q_s_len, q_s_div, q_s_call, q_s_big, q_s_cond, q_s_x, q_s_or, q_s_and, q_s_neg, q_s_add, q_s_mul, q_s_cmp, q_s_idx, q_s_lam, q_s_fs, q_s_max, q_s_wal, q_s_lc, q_s_shl, q_s_sum, q_s_abs, q_l_none, q_l_str, q_l_flt, q_l_int, q_l_bool, q_l_lst, q_l_par, q_l_len, q_l_div, q_l_call, q_l_big, q_l_cond, q_l_x, q_l_or, q_l_and, q_l_neg, q_l_add, q_l_mul, q_l_cmp, q_l_idx, q_l_lam, q_l_fs, q_l_max, q_l_wal, q_l_lc, q_l_shl, q_l_sum, q_l_abs, q_n_none, q_n_str, q_n_flt, q_n_int, q_n_bool, q_n_lst, q_n_par, q_n_len, q_n_div, q_n_call, q_n_big, q_n_cond, q_n_x, q_n_or, q_n_and, q_n_neg, q_n_add, q_n_mul, q_n_cmp, q_n_idx, q_n_lam, q_n_fs, q_n_max, q_n_wal, q_n_lc, q_n_shl, q_n_sum, q_n_abs, q_t_none, q_t_str, q_t_flt, q_t_int, q_t_bool, q_t_lst, q_t_par, q_t_len, q_t_div, q_t_call, q_t_big, q_t_cond, q_t_x, q_t_or, q_t_and, q_t_neg, q_t_add, q_t_mul, q_t_cmp, q_t_idx, q_t_lam, q_t_fs, q_t_max, q_t_wal, q_t_lc, q_t_shl, q_t_sum, q_t_abs, q_d_none, q_d_str, q_d_flt, q_d_int, q_d_bool, q_d_lst, q_d_par, q_d_len, q_d_div, q_d_call, q_d_big, q_d_cond, q_d_x, q_d_or, q_d_and, q_d_neg, q_d_add, q_d_mul, q_d_cmp, q_d_idx, q_d_lam, q_d_fs, q_d_max, q_d_wal, q_d_lc, q_d_shl, q_d_sum, q_d_abs):
+    print(q.__name__, *[run(q, y) for y in (5, 'p', [9], 2.5)], sep=' ; ')

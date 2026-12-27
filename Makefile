@@ -7900,6 +7900,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n100_12 | diff -u test/test_nilpy_own_defs_named_like_library_names.expected -
 	./$(COMPILER) test/test_nilpy_a_generator_named_like_a_constant_of_math.npy $(TESTTMP)/test_nilpy_n100_13
 	$(TESTTMP)/test_nilpy_n100_13 | diff -u test/test_nilpy_a_generator_named_like_a_constant_of_math.expected -
+	./$(COMPILER) test/test_nilpy_values_of_every_type_in_class_attributes.npy $(TESTTMP)/test_nilpy_n101_0
+	$(TESTTMP)/test_nilpy_n101_0 | diff -u test/test_nilpy_values_of_every_type_in_class_attributes.expected -
+	./$(COMPILER) test/test_nilpy_values_of_every_type_in_fields.npy $(TESTTMP)/test_nilpy_n101_1
+	$(TESTTMP)/test_nilpy_n101_1 | diff -u test/test_nilpy_values_of_every_type_in_fields.expected -
+	./$(COMPILER) test/test_nilpy_values_of_every_type_stored_from_outside.npy $(TESTTMP)/test_nilpy_n101_2
+	$(TESTTMP)/test_nilpy_n101_2 | diff -u test/test_nilpy_values_of_every_type_stored_from_outside.expected -
+	./$(COMPILER) test/test_nilpy_values_of_every_type_in_globals.npy $(TESTTMP)/test_nilpy_n101_3
+	$(TESTTMP)/test_nilpy_n101_3 | diff -u test/test_nilpy_values_of_every_type_in_globals.expected -
+	./$(COMPILER) test/test_nilpy_integers_that_outgrow_a_field.npy $(TESTTMP)/test_nilpy_n101_4
+	$(TESTTMP)/test_nilpy_n101_4 | diff -u test/test_nilpy_integers_that_outgrow_a_field.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_set_by_class_methods.npy $(TESTTMP)/test_nilpy_n101_5
+	$(TESTTMP)/test_nilpy_n101_5 | diff -u test/test_nilpy_class_attributes_set_by_class_methods.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

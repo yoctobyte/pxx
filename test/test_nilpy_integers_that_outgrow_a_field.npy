@@ -1,0 +1,33 @@
+class H:
+    def __init__(self): self.h = 7; self.f = 1; self.g = 1; self.s = 1; self.k = 3
+    def add(self, c):
+        self.h = self.h * 31 + ord(c); self.f *= 10; self.g += self.g; self.s <<= 3
+h = H()
+for c in "abcdefghijklmnopqrstuvwxyz": h.add(c)
+print(h.h); print(h.f); print(h.g); print(h.s)
+class C:
+    n = 1
+    def up(self): self.n = self.n * 1000
+c = C()
+for i in range(9): c.up()
+print(c.n)
+class D:
+    def __init__(self, n): self.n = n; self.m = 1 << n; self.p = 10 ** n
+print(D(5).m, D(70).m, D(3).p, D(30).p)
+def a(n):
+    x = True
+    r = [x]
+    x = 1 << n
+    r.append(x)
+    return r
+def b():
+    x = False
+    print(x)
+    x = 2 ** 80
+    print(x)
+def c(n):
+    x = 1 << n
+    print(x)
+    x = n > 3
+    print(x)
+print(a(70), a(3)); b(); c(70); c(2)

@@ -32254,8 +32254,7 @@ end;
 
 function pyname_ck(const v: Variant; const nm: AnsiString): Variant;
 begin
-  if (pyvartag(v) = 7) and (PyNoValueObj <> nil) and
-     (PPyVarRec(@v)^.Payload = Int64(NativeInt(Pointer(PyNoValueObj)))) then
+  if (pyvartag(v) = 7) and (PyNoValueObj <> nil) and (TObject(pyvarobj(v)) = PyNoValueObj) then
     raise NameError.Create('name ''' + nm + ''' is not defined');
   Result := v;
 end;

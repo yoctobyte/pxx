@@ -1,0 +1,1574 @@
+import copy
+class Kinone:
+    x = 2
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_i_none(y):
+    o = Kinone(); p = Kinone(); r = o.x; o.put(y); z = p.x; Kinone.cput(y); return r, o.x, z, p.x, Kinone.x
+class Kistr:
+    x = 2
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_i_str(y):
+    o = Kistr(); p = Kistr(); r = o.x; o.put(y); z = p.x; Kistr.cput(y); return r, o.x, z, p.x, Kistr.x
+class Kiflt:
+    x = 2
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_i_flt(y):
+    o = Kiflt(); p = Kiflt(); r = o.x; o.put(y); z = p.x; Kiflt.cput(y); return r, o.x, z, p.x, Kiflt.x
+class Kiint:
+    x = 2
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_i_int(y):
+    o = Kiint(); p = Kiint(); r = o.x; o.put(y); z = p.x; Kiint.cput(y); return r, o.x, z, p.x, Kiint.x
+class Kibool:
+    x = 2
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_i_bool(y):
+    o = Kibool(); p = Kibool(); r = o.x; o.put(y); z = p.x; Kibool.cput(y); return r, o.x, z, p.x, Kibool.x
+class Kilst:
+    x = 2
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_i_lst(y):
+    o = Kilst(); p = Kilst(); r = o.x; o.put(y); z = p.x; Kilst.cput(y); return r, o.x, z, p.x, Kilst.x
+class Kipar:
+    x = 2
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_i_par(y):
+    o = Kipar(); p = Kipar(); r = o.x; o.put(y); z = p.x; Kipar.cput(y); return r, o.x, z, p.x, Kipar.x
+class Kilen:
+    x = 2
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_i_len(y):
+    o = Kilen(); p = Kilen(); r = o.x; o.put(y); z = p.x; Kilen.cput(y); return r, o.x, z, p.x, Kilen.x
+class Kidiv:
+    x = 2
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_i_div(y):
+    o = Kidiv(); p = Kidiv(); r = o.x; o.put(y); z = p.x; Kidiv.cput(y); return r, o.x, z, p.x, Kidiv.x
+class Kicall:
+    x = 2
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_i_call(y):
+    o = Kicall(); p = Kicall(); r = o.x; o.put(y); z = p.x; Kicall.cput(y); return r, o.x, z, p.x, Kicall.x
+class Kibig:
+    x = 2
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_i_big(y):
+    o = Kibig(); p = Kibig(); r = o.x; o.put(y); z = p.x; Kibig.cput(y); return r, o.x, z, p.x, Kibig.x
+class Kicond:
+    x = 2
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_i_cond(y):
+    o = Kicond(); p = Kicond(); r = o.x; o.put(y); z = p.x; Kicond.cput(y); return r, o.x, z, p.x, Kicond.x
+class Kix:
+    x = 2
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_i_x(y):
+    o = Kix(); p = Kix(); r = o.x; o.put(y); z = p.x; Kix.cput(y); return r, o.x, z, p.x, Kix.x
+class Kior:
+    x = 2
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_i_or(y):
+    o = Kior(); p = Kior(); r = o.x; o.put(y); z = p.x; Kior.cput(y); return r, o.x, z, p.x, Kior.x
+class Kiand:
+    x = 2
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_i_and(y):
+    o = Kiand(); p = Kiand(); r = o.x; o.put(y); z = p.x; Kiand.cput(y); return r, o.x, z, p.x, Kiand.x
+class Kineg:
+    x = 2
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_i_neg(y):
+    o = Kineg(); p = Kineg(); r = o.x; o.put(y); z = p.x; Kineg.cput(y); return r, o.x, z, p.x, Kineg.x
+class Kiadd:
+    x = 2
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_i_add(y):
+    o = Kiadd(); p = Kiadd(); r = o.x; o.put(y); z = p.x; Kiadd.cput(y); return r, o.x, z, p.x, Kiadd.x
+class Kimul:
+    x = 2
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_i_mul(y):
+    o = Kimul(); p = Kimul(); r = o.x; o.put(y); z = p.x; Kimul.cput(y); return r, o.x, z, p.x, Kimul.x
+class Kicmp:
+    x = 2
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_i_cmp(y):
+    o = Kicmp(); p = Kicmp(); r = o.x; o.put(y); z = p.x; Kicmp.cput(y); return r, o.x, z, p.x, Kicmp.x
+class Kiidx:
+    x = 2
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_i_idx(y):
+    o = Kiidx(); p = Kiidx(); r = o.x; o.put(y); z = p.x; Kiidx.cput(y); return r, o.x, z, p.x, Kiidx.x
+class Kilam:
+    x = 2
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_i_lam(y):
+    o = Kilam(); p = Kilam(); r = o.x; o.put(y); z = p.x; Kilam.cput(y); return r, o.x, z, p.x, Kilam.x
+class Kifs:
+    x = 2
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_i_fs(y):
+    o = Kifs(); p = Kifs(); r = o.x; o.put(y); z = p.x; Kifs.cput(y); return r, o.x, z, p.x, Kifs.x
+class Kimax:
+    x = 2
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_i_max(y):
+    o = Kimax(); p = Kimax(); r = o.x; o.put(y); z = p.x; Kimax.cput(y); return r, o.x, z, p.x, Kimax.x
+class Kiwal:
+    x = 2
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_i_wal(y):
+    o = Kiwal(); p = Kiwal(); r = o.x; o.put(y); z = p.x; Kiwal.cput(y); return r, o.x, z, p.x, Kiwal.x
+class Kilc:
+    x = 2
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_i_lc(y):
+    o = Kilc(); p = Kilc(); r = o.x; o.put(y); z = p.x; Kilc.cput(y); return r, o.x, z, p.x, Kilc.x
+class Kishl:
+    x = 2
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_i_shl(y):
+    o = Kishl(); p = Kishl(); r = o.x; o.put(y); z = p.x; Kishl.cput(y); return r, o.x, z, p.x, Kishl.x
+class Kisum:
+    x = 2
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_i_sum(y):
+    o = Kisum(); p = Kisum(); r = o.x; o.put(y); z = p.x; Kisum.cput(y); return r, o.x, z, p.x, Kisum.x
+class Kiabs:
+    x = 2
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_i_abs(y):
+    o = Kiabs(); p = Kiabs(); r = o.x; o.put(y); z = p.x; Kiabs.cput(y); return r, o.x, z, p.x, Kiabs.x
+class Kfnone:
+    x = 2.5
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_f_none(y):
+    o = Kfnone(); p = Kfnone(); r = o.x; o.put(y); z = p.x; Kfnone.cput(y); return r, o.x, z, p.x, Kfnone.x
+class Kfstr:
+    x = 2.5
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_f_str(y):
+    o = Kfstr(); p = Kfstr(); r = o.x; o.put(y); z = p.x; Kfstr.cput(y); return r, o.x, z, p.x, Kfstr.x
+class Kfflt:
+    x = 2.5
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_f_flt(y):
+    o = Kfflt(); p = Kfflt(); r = o.x; o.put(y); z = p.x; Kfflt.cput(y); return r, o.x, z, p.x, Kfflt.x
+class Kfint:
+    x = 2.5
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_f_int(y):
+    o = Kfint(); p = Kfint(); r = o.x; o.put(y); z = p.x; Kfint.cput(y); return r, o.x, z, p.x, Kfint.x
+class Kfbool:
+    x = 2.5
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_f_bool(y):
+    o = Kfbool(); p = Kfbool(); r = o.x; o.put(y); z = p.x; Kfbool.cput(y); return r, o.x, z, p.x, Kfbool.x
+class Kflst:
+    x = 2.5
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_f_lst(y):
+    o = Kflst(); p = Kflst(); r = o.x; o.put(y); z = p.x; Kflst.cput(y); return r, o.x, z, p.x, Kflst.x
+class Kfpar:
+    x = 2.5
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_f_par(y):
+    o = Kfpar(); p = Kfpar(); r = o.x; o.put(y); z = p.x; Kfpar.cput(y); return r, o.x, z, p.x, Kfpar.x
+class Kflen:
+    x = 2.5
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_f_len(y):
+    o = Kflen(); p = Kflen(); r = o.x; o.put(y); z = p.x; Kflen.cput(y); return r, o.x, z, p.x, Kflen.x
+class Kfdiv:
+    x = 2.5
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_f_div(y):
+    o = Kfdiv(); p = Kfdiv(); r = o.x; o.put(y); z = p.x; Kfdiv.cput(y); return r, o.x, z, p.x, Kfdiv.x
+class Kfcall:
+    x = 2.5
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_f_call(y):
+    o = Kfcall(); p = Kfcall(); r = o.x; o.put(y); z = p.x; Kfcall.cput(y); return r, o.x, z, p.x, Kfcall.x
+class Kfbig:
+    x = 2.5
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_f_big(y):
+    o = Kfbig(); p = Kfbig(); r = o.x; o.put(y); z = p.x; Kfbig.cput(y); return r, o.x, z, p.x, Kfbig.x
+class Kfcond:
+    x = 2.5
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_f_cond(y):
+    o = Kfcond(); p = Kfcond(); r = o.x; o.put(y); z = p.x; Kfcond.cput(y); return r, o.x, z, p.x, Kfcond.x
+class Kfx:
+    x = 2.5
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_f_x(y):
+    o = Kfx(); p = Kfx(); r = o.x; o.put(y); z = p.x; Kfx.cput(y); return r, o.x, z, p.x, Kfx.x
+class Kfor:
+    x = 2.5
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_f_or(y):
+    o = Kfor(); p = Kfor(); r = o.x; o.put(y); z = p.x; Kfor.cput(y); return r, o.x, z, p.x, Kfor.x
+class Kfand:
+    x = 2.5
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_f_and(y):
+    o = Kfand(); p = Kfand(); r = o.x; o.put(y); z = p.x; Kfand.cput(y); return r, o.x, z, p.x, Kfand.x
+class Kfneg:
+    x = 2.5
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_f_neg(y):
+    o = Kfneg(); p = Kfneg(); r = o.x; o.put(y); z = p.x; Kfneg.cput(y); return r, o.x, z, p.x, Kfneg.x
+class Kfadd:
+    x = 2.5
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_f_add(y):
+    o = Kfadd(); p = Kfadd(); r = o.x; o.put(y); z = p.x; Kfadd.cput(y); return r, o.x, z, p.x, Kfadd.x
+class Kfmul:
+    x = 2.5
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_f_mul(y):
+    o = Kfmul(); p = Kfmul(); r = o.x; o.put(y); z = p.x; Kfmul.cput(y); return r, o.x, z, p.x, Kfmul.x
+class Kfcmp:
+    x = 2.5
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_f_cmp(y):
+    o = Kfcmp(); p = Kfcmp(); r = o.x; o.put(y); z = p.x; Kfcmp.cput(y); return r, o.x, z, p.x, Kfcmp.x
+class Kfidx:
+    x = 2.5
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_f_idx(y):
+    o = Kfidx(); p = Kfidx(); r = o.x; o.put(y); z = p.x; Kfidx.cput(y); return r, o.x, z, p.x, Kfidx.x
+class Kflam:
+    x = 2.5
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_f_lam(y):
+    o = Kflam(); p = Kflam(); r = o.x; o.put(y); z = p.x; Kflam.cput(y); return r, o.x, z, p.x, Kflam.x
+class Kffs:
+    x = 2.5
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_f_fs(y):
+    o = Kffs(); p = Kffs(); r = o.x; o.put(y); z = p.x; Kffs.cput(y); return r, o.x, z, p.x, Kffs.x
+class Kfmax:
+    x = 2.5
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_f_max(y):
+    o = Kfmax(); p = Kfmax(); r = o.x; o.put(y); z = p.x; Kfmax.cput(y); return r, o.x, z, p.x, Kfmax.x
+class Kfwal:
+    x = 2.5
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_f_wal(y):
+    o = Kfwal(); p = Kfwal(); r = o.x; o.put(y); z = p.x; Kfwal.cput(y); return r, o.x, z, p.x, Kfwal.x
+class Kflc:
+    x = 2.5
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_f_lc(y):
+    o = Kflc(); p = Kflc(); r = o.x; o.put(y); z = p.x; Kflc.cput(y); return r, o.x, z, p.x, Kflc.x
+class Kfshl:
+    x = 2.5
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_f_shl(y):
+    o = Kfshl(); p = Kfshl(); r = o.x; o.put(y); z = p.x; Kfshl.cput(y); return r, o.x, z, p.x, Kfshl.x
+class Kfsum:
+    x = 2.5
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_f_sum(y):
+    o = Kfsum(); p = Kfsum(); r = o.x; o.put(y); z = p.x; Kfsum.cput(y); return r, o.x, z, p.x, Kfsum.x
+class Kfabs:
+    x = 2.5
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_f_abs(y):
+    o = Kfabs(); p = Kfabs(); r = o.x; o.put(y); z = p.x; Kfabs.cput(y); return r, o.x, z, p.x, Kfabs.x
+class Kbnone:
+    x = True
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_b_none(y):
+    o = Kbnone(); p = Kbnone(); r = o.x; o.put(y); z = p.x; Kbnone.cput(y); return r, o.x, z, p.x, Kbnone.x
+class Kbstr:
+    x = True
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_b_str(y):
+    o = Kbstr(); p = Kbstr(); r = o.x; o.put(y); z = p.x; Kbstr.cput(y); return r, o.x, z, p.x, Kbstr.x
+class Kbflt:
+    x = True
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_b_flt(y):
+    o = Kbflt(); p = Kbflt(); r = o.x; o.put(y); z = p.x; Kbflt.cput(y); return r, o.x, z, p.x, Kbflt.x
+class Kbint:
+    x = True
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_b_int(y):
+    o = Kbint(); p = Kbint(); r = o.x; o.put(y); z = p.x; Kbint.cput(y); return r, o.x, z, p.x, Kbint.x
+class Kbbool:
+    x = True
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_b_bool(y):
+    o = Kbbool(); p = Kbbool(); r = o.x; o.put(y); z = p.x; Kbbool.cput(y); return r, o.x, z, p.x, Kbbool.x
+class Kblst:
+    x = True
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_b_lst(y):
+    o = Kblst(); p = Kblst(); r = o.x; o.put(y); z = p.x; Kblst.cput(y); return r, o.x, z, p.x, Kblst.x
+class Kbpar:
+    x = True
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_b_par(y):
+    o = Kbpar(); p = Kbpar(); r = o.x; o.put(y); z = p.x; Kbpar.cput(y); return r, o.x, z, p.x, Kbpar.x
+class Kblen:
+    x = True
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_b_len(y):
+    o = Kblen(); p = Kblen(); r = o.x; o.put(y); z = p.x; Kblen.cput(y); return r, o.x, z, p.x, Kblen.x
+class Kbdiv:
+    x = True
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_b_div(y):
+    o = Kbdiv(); p = Kbdiv(); r = o.x; o.put(y); z = p.x; Kbdiv.cput(y); return r, o.x, z, p.x, Kbdiv.x
+class Kbcall:
+    x = True
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_b_call(y):
+    o = Kbcall(); p = Kbcall(); r = o.x; o.put(y); z = p.x; Kbcall.cput(y); return r, o.x, z, p.x, Kbcall.x
+class Kbbig:
+    x = True
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_b_big(y):
+    o = Kbbig(); p = Kbbig(); r = o.x; o.put(y); z = p.x; Kbbig.cput(y); return r, o.x, z, p.x, Kbbig.x
+class Kbcond:
+    x = True
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_b_cond(y):
+    o = Kbcond(); p = Kbcond(); r = o.x; o.put(y); z = p.x; Kbcond.cput(y); return r, o.x, z, p.x, Kbcond.x
+class Kbx:
+    x = True
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_b_x(y):
+    o = Kbx(); p = Kbx(); r = o.x; o.put(y); z = p.x; Kbx.cput(y); return r, o.x, z, p.x, Kbx.x
+class Kbor:
+    x = True
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_b_or(y):
+    o = Kbor(); p = Kbor(); r = o.x; o.put(y); z = p.x; Kbor.cput(y); return r, o.x, z, p.x, Kbor.x
+class Kband:
+    x = True
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_b_and(y):
+    o = Kband(); p = Kband(); r = o.x; o.put(y); z = p.x; Kband.cput(y); return r, o.x, z, p.x, Kband.x
+class Kbneg:
+    x = True
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_b_neg(y):
+    o = Kbneg(); p = Kbneg(); r = o.x; o.put(y); z = p.x; Kbneg.cput(y); return r, o.x, z, p.x, Kbneg.x
+class Kbadd:
+    x = True
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_b_add(y):
+    o = Kbadd(); p = Kbadd(); r = o.x; o.put(y); z = p.x; Kbadd.cput(y); return r, o.x, z, p.x, Kbadd.x
+class Kbmul:
+    x = True
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_b_mul(y):
+    o = Kbmul(); p = Kbmul(); r = o.x; o.put(y); z = p.x; Kbmul.cput(y); return r, o.x, z, p.x, Kbmul.x
+class Kbcmp:
+    x = True
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_b_cmp(y):
+    o = Kbcmp(); p = Kbcmp(); r = o.x; o.put(y); z = p.x; Kbcmp.cput(y); return r, o.x, z, p.x, Kbcmp.x
+class Kbidx:
+    x = True
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_b_idx(y):
+    o = Kbidx(); p = Kbidx(); r = o.x; o.put(y); z = p.x; Kbidx.cput(y); return r, o.x, z, p.x, Kbidx.x
+class Kblam:
+    x = True
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_b_lam(y):
+    o = Kblam(); p = Kblam(); r = o.x; o.put(y); z = p.x; Kblam.cput(y); return r, o.x, z, p.x, Kblam.x
+class Kbfs:
+    x = True
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_b_fs(y):
+    o = Kbfs(); p = Kbfs(); r = o.x; o.put(y); z = p.x; Kbfs.cput(y); return r, o.x, z, p.x, Kbfs.x
+class Kbmax:
+    x = True
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_b_max(y):
+    o = Kbmax(); p = Kbmax(); r = o.x; o.put(y); z = p.x; Kbmax.cput(y); return r, o.x, z, p.x, Kbmax.x
+class Kbwal:
+    x = True
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_b_wal(y):
+    o = Kbwal(); p = Kbwal(); r = o.x; o.put(y); z = p.x; Kbwal.cput(y); return r, o.x, z, p.x, Kbwal.x
+class Kblc:
+    x = True
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_b_lc(y):
+    o = Kblc(); p = Kblc(); r = o.x; o.put(y); z = p.x; Kblc.cput(y); return r, o.x, z, p.x, Kblc.x
+class Kbshl:
+    x = True
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_b_shl(y):
+    o = Kbshl(); p = Kbshl(); r = o.x; o.put(y); z = p.x; Kbshl.cput(y); return r, o.x, z, p.x, Kbshl.x
+class Kbsum:
+    x = True
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_b_sum(y):
+    o = Kbsum(); p = Kbsum(); r = o.x; o.put(y); z = p.x; Kbsum.cput(y); return r, o.x, z, p.x, Kbsum.x
+class Kbabs:
+    x = True
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_b_abs(y):
+    o = Kbabs(); p = Kbabs(); r = o.x; o.put(y); z = p.x; Kbabs.cput(y); return r, o.x, z, p.x, Kbabs.x
+class Ksnone:
+    x = "a"
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_s_none(y):
+    o = Ksnone(); p = Ksnone(); r = o.x; o.put(y); z = p.x; Ksnone.cput(y); return r, o.x, z, p.x, Ksnone.x
+class Ksstr:
+    x = "a"
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_s_str(y):
+    o = Ksstr(); p = Ksstr(); r = o.x; o.put(y); z = p.x; Ksstr.cput(y); return r, o.x, z, p.x, Ksstr.x
+class Ksflt:
+    x = "a"
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_s_flt(y):
+    o = Ksflt(); p = Ksflt(); r = o.x; o.put(y); z = p.x; Ksflt.cput(y); return r, o.x, z, p.x, Ksflt.x
+class Ksint:
+    x = "a"
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_s_int(y):
+    o = Ksint(); p = Ksint(); r = o.x; o.put(y); z = p.x; Ksint.cput(y); return r, o.x, z, p.x, Ksint.x
+class Ksbool:
+    x = "a"
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_s_bool(y):
+    o = Ksbool(); p = Ksbool(); r = o.x; o.put(y); z = p.x; Ksbool.cput(y); return r, o.x, z, p.x, Ksbool.x
+class Kslst:
+    x = "a"
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_s_lst(y):
+    o = Kslst(); p = Kslst(); r = o.x; o.put(y); z = p.x; Kslst.cput(y); return r, o.x, z, p.x, Kslst.x
+class Kspar:
+    x = "a"
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_s_par(y):
+    o = Kspar(); p = Kspar(); r = o.x; o.put(y); z = p.x; Kspar.cput(y); return r, o.x, z, p.x, Kspar.x
+class Kslen:
+    x = "a"
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_s_len(y):
+    o = Kslen(); p = Kslen(); r = o.x; o.put(y); z = p.x; Kslen.cput(y); return r, o.x, z, p.x, Kslen.x
+class Ksdiv:
+    x = "a"
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_s_div(y):
+    o = Ksdiv(); p = Ksdiv(); r = o.x; o.put(y); z = p.x; Ksdiv.cput(y); return r, o.x, z, p.x, Ksdiv.x
+class Kscall:
+    x = "a"
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_s_call(y):
+    o = Kscall(); p = Kscall(); r = o.x; o.put(y); z = p.x; Kscall.cput(y); return r, o.x, z, p.x, Kscall.x
+class Ksbig:
+    x = "a"
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_s_big(y):
+    o = Ksbig(); p = Ksbig(); r = o.x; o.put(y); z = p.x; Ksbig.cput(y); return r, o.x, z, p.x, Ksbig.x
+class Kscond:
+    x = "a"
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_s_cond(y):
+    o = Kscond(); p = Kscond(); r = o.x; o.put(y); z = p.x; Kscond.cput(y); return r, o.x, z, p.x, Kscond.x
+class Ksx:
+    x = "a"
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_s_x(y):
+    o = Ksx(); p = Ksx(); r = o.x; o.put(y); z = p.x; Ksx.cput(y); return r, o.x, z, p.x, Ksx.x
+class Ksor:
+    x = "a"
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_s_or(y):
+    o = Ksor(); p = Ksor(); r = o.x; o.put(y); z = p.x; Ksor.cput(y); return r, o.x, z, p.x, Ksor.x
+class Ksand:
+    x = "a"
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_s_and(y):
+    o = Ksand(); p = Ksand(); r = o.x; o.put(y); z = p.x; Ksand.cput(y); return r, o.x, z, p.x, Ksand.x
+class Ksneg:
+    x = "a"
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_s_neg(y):
+    o = Ksneg(); p = Ksneg(); r = o.x; o.put(y); z = p.x; Ksneg.cput(y); return r, o.x, z, p.x, Ksneg.x
+class Ksadd:
+    x = "a"
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_s_add(y):
+    o = Ksadd(); p = Ksadd(); r = o.x; o.put(y); z = p.x; Ksadd.cput(y); return r, o.x, z, p.x, Ksadd.x
+class Ksmul:
+    x = "a"
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_s_mul(y):
+    o = Ksmul(); p = Ksmul(); r = o.x; o.put(y); z = p.x; Ksmul.cput(y); return r, o.x, z, p.x, Ksmul.x
+class Kscmp:
+    x = "a"
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_s_cmp(y):
+    o = Kscmp(); p = Kscmp(); r = o.x; o.put(y); z = p.x; Kscmp.cput(y); return r, o.x, z, p.x, Kscmp.x
+class Ksidx:
+    x = "a"
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_s_idx(y):
+    o = Ksidx(); p = Ksidx(); r = o.x; o.put(y); z = p.x; Ksidx.cput(y); return r, o.x, z, p.x, Ksidx.x
+class Kslam:
+    x = "a"
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_s_lam(y):
+    o = Kslam(); p = Kslam(); r = o.x; o.put(y); z = p.x; Kslam.cput(y); return r, o.x, z, p.x, Kslam.x
+class Ksfs:
+    x = "a"
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_s_fs(y):
+    o = Ksfs(); p = Ksfs(); r = o.x; o.put(y); z = p.x; Ksfs.cput(y); return r, o.x, z, p.x, Ksfs.x
+class Ksmax:
+    x = "a"
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_s_max(y):
+    o = Ksmax(); p = Ksmax(); r = o.x; o.put(y); z = p.x; Ksmax.cput(y); return r, o.x, z, p.x, Ksmax.x
+class Kswal:
+    x = "a"
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_s_wal(y):
+    o = Kswal(); p = Kswal(); r = o.x; o.put(y); z = p.x; Kswal.cput(y); return r, o.x, z, p.x, Kswal.x
+class Kslc:
+    x = "a"
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_s_lc(y):
+    o = Kslc(); p = Kslc(); r = o.x; o.put(y); z = p.x; Kslc.cput(y); return r, o.x, z, p.x, Kslc.x
+class Ksshl:
+    x = "a"
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_s_shl(y):
+    o = Ksshl(); p = Ksshl(); r = o.x; o.put(y); z = p.x; Ksshl.cput(y); return r, o.x, z, p.x, Ksshl.x
+class Kssum:
+    x = "a"
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_s_sum(y):
+    o = Kssum(); p = Kssum(); r = o.x; o.put(y); z = p.x; Kssum.cput(y); return r, o.x, z, p.x, Kssum.x
+class Ksabs:
+    x = "a"
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_s_abs(y):
+    o = Ksabs(); p = Ksabs(); r = o.x; o.put(y); z = p.x; Ksabs.cput(y); return r, o.x, z, p.x, Ksabs.x
+class Klnone:
+    x = [1]
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_l_none(y):
+    o = Klnone(); p = Klnone(); r = o.x; o.put(y); z = p.x; Klnone.cput(y); return r, o.x, z, p.x, Klnone.x
+class Klstr:
+    x = [1]
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_l_str(y):
+    o = Klstr(); p = Klstr(); r = o.x; o.put(y); z = p.x; Klstr.cput(y); return r, o.x, z, p.x, Klstr.x
+class Klflt:
+    x = [1]
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_l_flt(y):
+    o = Klflt(); p = Klflt(); r = o.x; o.put(y); z = p.x; Klflt.cput(y); return r, o.x, z, p.x, Klflt.x
+class Klint:
+    x = [1]
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_l_int(y):
+    o = Klint(); p = Klint(); r = o.x; o.put(y); z = p.x; Klint.cput(y); return r, o.x, z, p.x, Klint.x
+class Klbool:
+    x = [1]
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_l_bool(y):
+    o = Klbool(); p = Klbool(); r = o.x; o.put(y); z = p.x; Klbool.cput(y); return r, o.x, z, p.x, Klbool.x
+class Kllst:
+    x = [1]
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_l_lst(y):
+    o = Kllst(); p = Kllst(); r = o.x; o.put(y); z = p.x; Kllst.cput(y); return r, o.x, z, p.x, Kllst.x
+class Klpar:
+    x = [1]
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_l_par(y):
+    o = Klpar(); p = Klpar(); r = o.x; o.put(y); z = p.x; Klpar.cput(y); return r, o.x, z, p.x, Klpar.x
+class Kllen:
+    x = [1]
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_l_len(y):
+    o = Kllen(); p = Kllen(); r = o.x; o.put(y); z = p.x; Kllen.cput(y); return r, o.x, z, p.x, Kllen.x
+class Kldiv:
+    x = [1]
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_l_div(y):
+    o = Kldiv(); p = Kldiv(); r = o.x; o.put(y); z = p.x; Kldiv.cput(y); return r, o.x, z, p.x, Kldiv.x
+class Klcall:
+    x = [1]
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_l_call(y):
+    o = Klcall(); p = Klcall(); r = o.x; o.put(y); z = p.x; Klcall.cput(y); return r, o.x, z, p.x, Klcall.x
+class Klbig:
+    x = [1]
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_l_big(y):
+    o = Klbig(); p = Klbig(); r = o.x; o.put(y); z = p.x; Klbig.cput(y); return r, o.x, z, p.x, Klbig.x
+class Klcond:
+    x = [1]
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_l_cond(y):
+    o = Klcond(); p = Klcond(); r = o.x; o.put(y); z = p.x; Klcond.cput(y); return r, o.x, z, p.x, Klcond.x
+class Klx:
+    x = [1]
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_l_x(y):
+    o = Klx(); p = Klx(); r = o.x; o.put(y); z = p.x; Klx.cput(y); return r, o.x, z, p.x, Klx.x
+class Klor:
+    x = [1]
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_l_or(y):
+    o = Klor(); p = Klor(); r = o.x; o.put(y); z = p.x; Klor.cput(y); return r, o.x, z, p.x, Klor.x
+class Kland:
+    x = [1]
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_l_and(y):
+    o = Kland(); p = Kland(); r = o.x; o.put(y); z = p.x; Kland.cput(y); return r, o.x, z, p.x, Kland.x
+class Klneg:
+    x = [1]
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_l_neg(y):
+    o = Klneg(); p = Klneg(); r = o.x; o.put(y); z = p.x; Klneg.cput(y); return r, o.x, z, p.x, Klneg.x
+class Kladd:
+    x = [1]
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_l_add(y):
+    o = Kladd(); p = Kladd(); r = o.x; o.put(y); z = p.x; Kladd.cput(y); return r, o.x, z, p.x, Kladd.x
+class Klmul:
+    x = [1]
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_l_mul(y):
+    o = Klmul(); p = Klmul(); r = o.x; o.put(y); z = p.x; Klmul.cput(y); return r, o.x, z, p.x, Klmul.x
+class Klcmp:
+    x = [1]
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_l_cmp(y):
+    o = Klcmp(); p = Klcmp(); r = o.x; o.put(y); z = p.x; Klcmp.cput(y); return r, o.x, z, p.x, Klcmp.x
+class Klidx:
+    x = [1]
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_l_idx(y):
+    o = Klidx(); p = Klidx(); r = o.x; o.put(y); z = p.x; Klidx.cput(y); return r, o.x, z, p.x, Klidx.x
+class Kllam:
+    x = [1]
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_l_lam(y):
+    o = Kllam(); p = Kllam(); r = o.x; o.put(y); z = p.x; Kllam.cput(y); return r, o.x, z, p.x, Kllam.x
+class Klfs:
+    x = [1]
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_l_fs(y):
+    o = Klfs(); p = Klfs(); r = o.x; o.put(y); z = p.x; Klfs.cput(y); return r, o.x, z, p.x, Klfs.x
+class Klmax:
+    x = [1]
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_l_max(y):
+    o = Klmax(); p = Klmax(); r = o.x; o.put(y); z = p.x; Klmax.cput(y); return r, o.x, z, p.x, Klmax.x
+class Klwal:
+    x = [1]
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_l_wal(y):
+    o = Klwal(); p = Klwal(); r = o.x; o.put(y); z = p.x; Klwal.cput(y); return r, o.x, z, p.x, Klwal.x
+class Kllc:
+    x = [1]
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_l_lc(y):
+    o = Kllc(); p = Kllc(); r = o.x; o.put(y); z = p.x; Kllc.cput(y); return r, o.x, z, p.x, Kllc.x
+class Klshl:
+    x = [1]
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_l_shl(y):
+    o = Klshl(); p = Klshl(); r = o.x; o.put(y); z = p.x; Klshl.cput(y); return r, o.x, z, p.x, Klshl.x
+class Klsum:
+    x = [1]
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_l_sum(y):
+    o = Klsum(); p = Klsum(); r = o.x; o.put(y); z = p.x; Klsum.cput(y); return r, o.x, z, p.x, Klsum.x
+class Klabs:
+    x = [1]
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_l_abs(y):
+    o = Klabs(); p = Klabs(); r = o.x; o.put(y); z = p.x; Klabs.cput(y); return r, o.x, z, p.x, Klabs.x
+class Knnone:
+    x = None
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_n_none(y):
+    o = Knnone(); p = Knnone(); r = o.x; o.put(y); z = p.x; Knnone.cput(y); return r, o.x, z, p.x, Knnone.x
+class Knstr:
+    x = None
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_n_str(y):
+    o = Knstr(); p = Knstr(); r = o.x; o.put(y); z = p.x; Knstr.cput(y); return r, o.x, z, p.x, Knstr.x
+class Knflt:
+    x = None
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_n_flt(y):
+    o = Knflt(); p = Knflt(); r = o.x; o.put(y); z = p.x; Knflt.cput(y); return r, o.x, z, p.x, Knflt.x
+class Knint:
+    x = None
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_n_int(y):
+    o = Knint(); p = Knint(); r = o.x; o.put(y); z = p.x; Knint.cput(y); return r, o.x, z, p.x, Knint.x
+class Knbool:
+    x = None
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_n_bool(y):
+    o = Knbool(); p = Knbool(); r = o.x; o.put(y); z = p.x; Knbool.cput(y); return r, o.x, z, p.x, Knbool.x
+class Knlst:
+    x = None
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_n_lst(y):
+    o = Knlst(); p = Knlst(); r = o.x; o.put(y); z = p.x; Knlst.cput(y); return r, o.x, z, p.x, Knlst.x
+class Knpar:
+    x = None
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_n_par(y):
+    o = Knpar(); p = Knpar(); r = o.x; o.put(y); z = p.x; Knpar.cput(y); return r, o.x, z, p.x, Knpar.x
+class Knlen:
+    x = None
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_n_len(y):
+    o = Knlen(); p = Knlen(); r = o.x; o.put(y); z = p.x; Knlen.cput(y); return r, o.x, z, p.x, Knlen.x
+class Kndiv:
+    x = None
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_n_div(y):
+    o = Kndiv(); p = Kndiv(); r = o.x; o.put(y); z = p.x; Kndiv.cput(y); return r, o.x, z, p.x, Kndiv.x
+class Kncall:
+    x = None
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_n_call(y):
+    o = Kncall(); p = Kncall(); r = o.x; o.put(y); z = p.x; Kncall.cput(y); return r, o.x, z, p.x, Kncall.x
+class Knbig:
+    x = None
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_n_big(y):
+    o = Knbig(); p = Knbig(); r = o.x; o.put(y); z = p.x; Knbig.cput(y); return r, o.x, z, p.x, Knbig.x
+class Kncond:
+    x = None
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_n_cond(y):
+    o = Kncond(); p = Kncond(); r = o.x; o.put(y); z = p.x; Kncond.cput(y); return r, o.x, z, p.x, Kncond.x
+class Knx:
+    x = None
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_n_x(y):
+    o = Knx(); p = Knx(); r = o.x; o.put(y); z = p.x; Knx.cput(y); return r, o.x, z, p.x, Knx.x
+class Knor:
+    x = None
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_n_or(y):
+    o = Knor(); p = Knor(); r = o.x; o.put(y); z = p.x; Knor.cput(y); return r, o.x, z, p.x, Knor.x
+class Knand:
+    x = None
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_n_and(y):
+    o = Knand(); p = Knand(); r = o.x; o.put(y); z = p.x; Knand.cput(y); return r, o.x, z, p.x, Knand.x
+class Knneg:
+    x = None
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_n_neg(y):
+    o = Knneg(); p = Knneg(); r = o.x; o.put(y); z = p.x; Knneg.cput(y); return r, o.x, z, p.x, Knneg.x
+class Knadd:
+    x = None
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_n_add(y):
+    o = Knadd(); p = Knadd(); r = o.x; o.put(y); z = p.x; Knadd.cput(y); return r, o.x, z, p.x, Knadd.x
+class Knmul:
+    x = None
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_n_mul(y):
+    o = Knmul(); p = Knmul(); r = o.x; o.put(y); z = p.x; Knmul.cput(y); return r, o.x, z, p.x, Knmul.x
+class Kncmp:
+    x = None
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_n_cmp(y):
+    o = Kncmp(); p = Kncmp(); r = o.x; o.put(y); z = p.x; Kncmp.cput(y); return r, o.x, z, p.x, Kncmp.x
+class Knidx:
+    x = None
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_n_idx(y):
+    o = Knidx(); p = Knidx(); r = o.x; o.put(y); z = p.x; Knidx.cput(y); return r, o.x, z, p.x, Knidx.x
+class Knlam:
+    x = None
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_n_lam(y):
+    o = Knlam(); p = Knlam(); r = o.x; o.put(y); z = p.x; Knlam.cput(y); return r, o.x, z, p.x, Knlam.x
+class Knfs:
+    x = None
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_n_fs(y):
+    o = Knfs(); p = Knfs(); r = o.x; o.put(y); z = p.x; Knfs.cput(y); return r, o.x, z, p.x, Knfs.x
+class Knmax:
+    x = None
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_n_max(y):
+    o = Knmax(); p = Knmax(); r = o.x; o.put(y); z = p.x; Knmax.cput(y); return r, o.x, z, p.x, Knmax.x
+class Knwal:
+    x = None
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_n_wal(y):
+    o = Knwal(); p = Knwal(); r = o.x; o.put(y); z = p.x; Knwal.cput(y); return r, o.x, z, p.x, Knwal.x
+class Knlc:
+    x = None
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_n_lc(y):
+    o = Knlc(); p = Knlc(); r = o.x; o.put(y); z = p.x; Knlc.cput(y); return r, o.x, z, p.x, Knlc.x
+class Knshl:
+    x = None
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_n_shl(y):
+    o = Knshl(); p = Knshl(); r = o.x; o.put(y); z = p.x; Knshl.cput(y); return r, o.x, z, p.x, Knshl.x
+class Knsum:
+    x = None
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_n_sum(y):
+    o = Knsum(); p = Knsum(); r = o.x; o.put(y); z = p.x; Knsum.cput(y); return r, o.x, z, p.x, Knsum.x
+class Knabs:
+    x = None
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_n_abs(y):
+    o = Knabs(); p = Knabs(); r = o.x; o.put(y); z = p.x; Knabs.cput(y); return r, o.x, z, p.x, Knabs.x
+class Ktnone:
+    x = (1, 2)
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_t_none(y):
+    o = Ktnone(); p = Ktnone(); r = o.x; o.put(y); z = p.x; Ktnone.cput(y); return r, o.x, z, p.x, Ktnone.x
+class Ktstr:
+    x = (1, 2)
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_t_str(y):
+    o = Ktstr(); p = Ktstr(); r = o.x; o.put(y); z = p.x; Ktstr.cput(y); return r, o.x, z, p.x, Ktstr.x
+class Ktflt:
+    x = (1, 2)
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_t_flt(y):
+    o = Ktflt(); p = Ktflt(); r = o.x; o.put(y); z = p.x; Ktflt.cput(y); return r, o.x, z, p.x, Ktflt.x
+class Ktint:
+    x = (1, 2)
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_t_int(y):
+    o = Ktint(); p = Ktint(); r = o.x; o.put(y); z = p.x; Ktint.cput(y); return r, o.x, z, p.x, Ktint.x
+class Ktbool:
+    x = (1, 2)
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_t_bool(y):
+    o = Ktbool(); p = Ktbool(); r = o.x; o.put(y); z = p.x; Ktbool.cput(y); return r, o.x, z, p.x, Ktbool.x
+class Ktlst:
+    x = (1, 2)
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_t_lst(y):
+    o = Ktlst(); p = Ktlst(); r = o.x; o.put(y); z = p.x; Ktlst.cput(y); return r, o.x, z, p.x, Ktlst.x
+class Ktpar:
+    x = (1, 2)
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_t_par(y):
+    o = Ktpar(); p = Ktpar(); r = o.x; o.put(y); z = p.x; Ktpar.cput(y); return r, o.x, z, p.x, Ktpar.x
+class Ktlen:
+    x = (1, 2)
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_t_len(y):
+    o = Ktlen(); p = Ktlen(); r = o.x; o.put(y); z = p.x; Ktlen.cput(y); return r, o.x, z, p.x, Ktlen.x
+class Ktdiv:
+    x = (1, 2)
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_t_div(y):
+    o = Ktdiv(); p = Ktdiv(); r = o.x; o.put(y); z = p.x; Ktdiv.cput(y); return r, o.x, z, p.x, Ktdiv.x
+class Ktcall:
+    x = (1, 2)
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_t_call(y):
+    o = Ktcall(); p = Ktcall(); r = o.x; o.put(y); z = p.x; Ktcall.cput(y); return r, o.x, z, p.x, Ktcall.x
+class Ktbig:
+    x = (1, 2)
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_t_big(y):
+    o = Ktbig(); p = Ktbig(); r = o.x; o.put(y); z = p.x; Ktbig.cput(y); return r, o.x, z, p.x, Ktbig.x
+class Ktcond:
+    x = (1, 2)
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_t_cond(y):
+    o = Ktcond(); p = Ktcond(); r = o.x; o.put(y); z = p.x; Ktcond.cput(y); return r, o.x, z, p.x, Ktcond.x
+class Ktx:
+    x = (1, 2)
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_t_x(y):
+    o = Ktx(); p = Ktx(); r = o.x; o.put(y); z = p.x; Ktx.cput(y); return r, o.x, z, p.x, Ktx.x
+class Ktor:
+    x = (1, 2)
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_t_or(y):
+    o = Ktor(); p = Ktor(); r = o.x; o.put(y); z = p.x; Ktor.cput(y); return r, o.x, z, p.x, Ktor.x
+class Ktand:
+    x = (1, 2)
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_t_and(y):
+    o = Ktand(); p = Ktand(); r = o.x; o.put(y); z = p.x; Ktand.cput(y); return r, o.x, z, p.x, Ktand.x
+class Ktneg:
+    x = (1, 2)
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_t_neg(y):
+    o = Ktneg(); p = Ktneg(); r = o.x; o.put(y); z = p.x; Ktneg.cput(y); return r, o.x, z, p.x, Ktneg.x
+class Ktadd:
+    x = (1, 2)
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_t_add(y):
+    o = Ktadd(); p = Ktadd(); r = o.x; o.put(y); z = p.x; Ktadd.cput(y); return r, o.x, z, p.x, Ktadd.x
+class Ktmul:
+    x = (1, 2)
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_t_mul(y):
+    o = Ktmul(); p = Ktmul(); r = o.x; o.put(y); z = p.x; Ktmul.cput(y); return r, o.x, z, p.x, Ktmul.x
+class Ktcmp:
+    x = (1, 2)
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_t_cmp(y):
+    o = Ktcmp(); p = Ktcmp(); r = o.x; o.put(y); z = p.x; Ktcmp.cput(y); return r, o.x, z, p.x, Ktcmp.x
+class Ktidx:
+    x = (1, 2)
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_t_idx(y):
+    o = Ktidx(); p = Ktidx(); r = o.x; o.put(y); z = p.x; Ktidx.cput(y); return r, o.x, z, p.x, Ktidx.x
+class Ktlam:
+    x = (1, 2)
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_t_lam(y):
+    o = Ktlam(); p = Ktlam(); r = o.x; o.put(y); z = p.x; Ktlam.cput(y); return r, o.x, z, p.x, Ktlam.x
+class Ktfs:
+    x = (1, 2)
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_t_fs(y):
+    o = Ktfs(); p = Ktfs(); r = o.x; o.put(y); z = p.x; Ktfs.cput(y); return r, o.x, z, p.x, Ktfs.x
+class Ktmax:
+    x = (1, 2)
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_t_max(y):
+    o = Ktmax(); p = Ktmax(); r = o.x; o.put(y); z = p.x; Ktmax.cput(y); return r, o.x, z, p.x, Ktmax.x
+class Ktwal:
+    x = (1, 2)
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_t_wal(y):
+    o = Ktwal(); p = Ktwal(); r = o.x; o.put(y); z = p.x; Ktwal.cput(y); return r, o.x, z, p.x, Ktwal.x
+class Ktlc:
+    x = (1, 2)
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_t_lc(y):
+    o = Ktlc(); p = Ktlc(); r = o.x; o.put(y); z = p.x; Ktlc.cput(y); return r, o.x, z, p.x, Ktlc.x
+class Ktshl:
+    x = (1, 2)
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_t_shl(y):
+    o = Ktshl(); p = Ktshl(); r = o.x; o.put(y); z = p.x; Ktshl.cput(y); return r, o.x, z, p.x, Ktshl.x
+class Ktsum:
+    x = (1, 2)
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_t_sum(y):
+    o = Ktsum(); p = Ktsum(); r = o.x; o.put(y); z = p.x; Ktsum.cput(y); return r, o.x, z, p.x, Ktsum.x
+class Ktabs:
+    x = (1, 2)
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_t_abs(y):
+    o = Ktabs(); p = Ktabs(); r = o.x; o.put(y); z = p.x; Ktabs.cput(y); return r, o.x, z, p.x, Ktabs.x
+class Kdnone:
+    x = {"k": 1}
+    def put(self, y): self.x = None
+    @classmethod
+    def cput(cls, y): cls.x = None
+def q_d_none(y):
+    o = Kdnone(); p = Kdnone(); r = o.x; o.put(y); z = p.x; Kdnone.cput(y); return r, o.x, z, p.x, Kdnone.x
+class Kdstr:
+    x = {"k": 1}
+    def put(self, y): self.x = "zz"
+    @classmethod
+    def cput(cls, y): cls.x = "zz"
+def q_d_str(y):
+    o = Kdstr(); p = Kdstr(); r = o.x; o.put(y); z = p.x; Kdstr.cput(y); return r, o.x, z, p.x, Kdstr.x
+class Kdflt:
+    x = {"k": 1}
+    def put(self, y): self.x = 1.5
+    @classmethod
+    def cput(cls, y): cls.x = 1.5
+def q_d_flt(y):
+    o = Kdflt(); p = Kdflt(); r = o.x; o.put(y); z = p.x; Kdflt.cput(y); return r, o.x, z, p.x, Kdflt.x
+class Kdint:
+    x = {"k": 1}
+    def put(self, y): self.x = 7
+    @classmethod
+    def cput(cls, y): cls.x = 7
+def q_d_int(y):
+    o = Kdint(); p = Kdint(); r = o.x; o.put(y); z = p.x; Kdint.cput(y); return r, o.x, z, p.x, Kdint.x
+class Kdbool:
+    x = {"k": 1}
+    def put(self, y): self.x = False
+    @classmethod
+    def cput(cls, y): cls.x = False
+def q_d_bool(y):
+    o = Kdbool(); p = Kdbool(); r = o.x; o.put(y); z = p.x; Kdbool.cput(y); return r, o.x, z, p.x, Kdbool.x
+class Kdlst:
+    x = {"k": 1}
+    def put(self, y): self.x = [3]
+    @classmethod
+    def cput(cls, y): cls.x = [3]
+def q_d_lst(y):
+    o = Kdlst(); p = Kdlst(); r = o.x; o.put(y); z = p.x; Kdlst.cput(y); return r, o.x, z, p.x, Kdlst.x
+class Kdpar:
+    x = {"k": 1}
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+def q_d_par(y):
+    o = Kdpar(); p = Kdpar(); r = o.x; o.put(y); z = p.x; Kdpar.cput(y); return r, o.x, z, p.x, Kdpar.x
+class Kdlen:
+    x = {"k": 1}
+    def put(self, y): self.x = len(str(y))
+    @classmethod
+    def cput(cls, y): cls.x = len(str(y))
+def q_d_len(y):
+    o = Kdlen(); p = Kdlen(); r = o.x; o.put(y); z = p.x; Kdlen.cput(y); return r, o.x, z, p.x, Kdlen.x
+class Kddiv:
+    x = {"k": 1}
+    def put(self, y): self.x = 7 / 2
+    @classmethod
+    def cput(cls, y): cls.x = 7 / 2
+def q_d_div(y):
+    o = Kddiv(); p = Kddiv(); r = o.x; o.put(y); z = p.x; Kddiv.cput(y); return r, o.x, z, p.x, Kddiv.x
+class Kdcall:
+    x = {"k": 1}
+    def put(self, y): self.x = str(y)
+    @classmethod
+    def cput(cls, y): cls.x = str(y)
+def q_d_call(y):
+    o = Kdcall(); p = Kdcall(); r = o.x; o.put(y); z = p.x; Kdcall.cput(y); return r, o.x, z, p.x, Kdcall.x
+class Kdbig:
+    x = {"k": 1}
+    def put(self, y): self.x = 2 ** 70
+    @classmethod
+    def cput(cls, y): cls.x = 2 ** 70
+def q_d_big(y):
+    o = Kdbig(); p = Kdbig(); r = o.x; o.put(y); z = p.x; Kdbig.cput(y); return r, o.x, z, p.x, Kdbig.x
+class Kdcond:
+    x = {"k": 1}
+    def put(self, y): self.x = y if y else 0
+    @classmethod
+    def cput(cls, y): cls.x = y if y else 0
+def q_d_cond(y):
+    o = Kdcond(); p = Kdcond(); r = o.x; o.put(y); z = p.x; Kdcond.cput(y); return r, o.x, z, p.x, Kdcond.x
+class Kdx:
+    x = {"k": 1}
+    def put(self, y): self.x = [self.x]
+    @classmethod
+    def cput(cls, y): cls.x = [cls.x]
+def q_d_x(y):
+    o = Kdx(); p = Kdx(); r = o.x; o.put(y); z = p.x; Kdx.cput(y); return r, o.x, z, p.x, Kdx.x
+class Kdor:
+    x = {"k": 1}
+    def put(self, y): self.x = y or 0
+    @classmethod
+    def cput(cls, y): cls.x = y or 0
+def q_d_or(y):
+    o = Kdor(); p = Kdor(); r = o.x; o.put(y); z = p.x; Kdor.cput(y); return r, o.x, z, p.x, Kdor.x
+class Kdand:
+    x = {"k": 1}
+    def put(self, y): self.x = y and 1.5
+    @classmethod
+    def cput(cls, y): cls.x = y and 1.5
+def q_d_and(y):
+    o = Kdand(); p = Kdand(); r = o.x; o.put(y); z = p.x; Kdand.cput(y); return r, o.x, z, p.x, Kdand.x
+class Kdneg:
+    x = {"k": 1}
+    def put(self, y): self.x = -y if y == 5 else not y
+    @classmethod
+    def cput(cls, y): cls.x = -y if y == 5 else not y
+def q_d_neg(y):
+    o = Kdneg(); p = Kdneg(); r = o.x; o.put(y); z = p.x; Kdneg.cput(y); return r, o.x, z, p.x, Kdneg.x
+class Kdadd:
+    x = {"k": 1}
+    def put(self, y): self.x = y + y
+    @classmethod
+    def cput(cls, y): cls.x = y + y
+def q_d_add(y):
+    o = Kdadd(); p = Kdadd(); r = o.x; o.put(y); z = p.x; Kdadd.cput(y); return r, o.x, z, p.x, Kdadd.x
+class Kdmul:
+    x = {"k": 1}
+    def put(self, y): self.x = y * 2
+    @classmethod
+    def cput(cls, y): cls.x = y * 2
+def q_d_mul(y):
+    o = Kdmul(); p = Kdmul(); r = o.x; o.put(y); z = p.x; Kdmul.cput(y); return r, o.x, z, p.x, Kdmul.x
+class Kdcmp:
+    x = {"k": 1}
+    def put(self, y): self.x = y == 5
+    @classmethod
+    def cput(cls, y): cls.x = y == 5
+def q_d_cmp(y):
+    o = Kdcmp(); p = Kdcmp(); r = o.x; o.put(y); z = p.x; Kdcmp.cput(y); return r, o.x, z, p.x, Kdcmp.x
+class Kdidx:
+    x = {"k": 1}
+    def put(self, y): self.x = (y, 1)[0]
+    @classmethod
+    def cput(cls, y): cls.x = (y, 1)[0]
+def q_d_idx(y):
+    o = Kdidx(); p = Kdidx(); r = o.x; o.put(y); z = p.x; Kdidx.cput(y); return r, o.x, z, p.x, Kdidx.x
+class Kdlam:
+    x = {"k": 1}
+    def put(self, y): self.x = (lambda: y)()
+    @classmethod
+    def cput(cls, y): cls.x = (lambda: y)()
+def q_d_lam(y):
+    o = Kdlam(); p = Kdlam(); r = o.x; o.put(y); z = p.x; Kdlam.cput(y); return r, o.x, z, p.x, Kdlam.x
+class Kdfs:
+    x = {"k": 1}
+    def put(self, y): self.x = f"{y}"
+    @classmethod
+    def cput(cls, y): cls.x = f"{y}"
+def q_d_fs(y):
+    o = Kdfs(); p = Kdfs(); r = o.x; o.put(y); z = p.x; Kdfs.cput(y); return r, o.x, z, p.x, Kdfs.x
+class Kdmax:
+    x = {"k": 1}
+    def put(self, y): self.x = max(y, y)
+    @classmethod
+    def cput(cls, y): cls.x = max(y, y)
+def q_d_max(y):
+    o = Kdmax(); p = Kdmax(); r = o.x; o.put(y); z = p.x; Kdmax.cput(y); return r, o.x, z, p.x, Kdmax.x
+class Kdwal:
+    x = {"k": 1}
+    def put(self, y): self.x = (w_ := y)
+    @classmethod
+    def cput(cls, y): cls.x = (w_ := y)
+def q_d_wal(y):
+    o = Kdwal(); p = Kdwal(); r = o.x; o.put(y); z = p.x; Kdwal.cput(y); return r, o.x, z, p.x, Kdwal.x
+class Kdlc:
+    x = {"k": 1}
+    def put(self, y): self.x = [y for _ in range(2)]
+    @classmethod
+    def cput(cls, y): cls.x = [y for _ in range(2)]
+def q_d_lc(y):
+    o = Kdlc(); p = Kdlc(); r = o.x; o.put(y); z = p.x; Kdlc.cput(y); return r, o.x, z, p.x, Kdlc.x
+class Kdshl:
+    x = {"k": 1}
+    def put(self, y): self.x = 1 << 70
+    @classmethod
+    def cput(cls, y): cls.x = 1 << 70
+def q_d_shl(y):
+    o = Kdshl(); p = Kdshl(); r = o.x; o.put(y); z = p.x; Kdshl.cput(y); return r, o.x, z, p.x, Kdshl.x
+class Kdsum:
+    x = {"k": 1}
+    def put(self, y): self.x = sum([1, 0.5])
+    @classmethod
+    def cput(cls, y): cls.x = sum([1, 0.5])
+def q_d_sum(y):
+    o = Kdsum(); p = Kdsum(); r = o.x; o.put(y); z = p.x; Kdsum.cput(y); return r, o.x, z, p.x, Kdsum.x
+class Kdabs:
+    x = {"k": 1}
+    def put(self, y): self.x = abs(-3)
+    @classmethod
+    def cput(cls, y): cls.x = abs(-3)
+def q_d_abs(y):
+    o = Kdabs(); p = Kdabs(); r = o.x; o.put(y); z = p.x; Kdabs.cput(y); return r, o.x, z, p.x, Kdabs.x
+def run(q, y):
+    try: return repr(q(y))
+    except Exception as e: return 'EXC ' + type(e).__name__
+for q in (q_i_none, q_i_str, q_i_flt, q_i_int, q_i_bool, q_i_lst, q_i_par, q_i_len, q_i_div, q_i_call, q_i_big, q_i_cond, q_i_x, q_i_or, q_i_and, q_i_neg, q_i_add, q_i_mul, q_i_cmp, q_i_idx, q_i_lam, q_i_fs, q_i_max, q_i_wal, q_i_lc, q_i_shl, q_i_sum, q_i_abs, q_f_none, q_f_str, q_f_flt, q_f_int, q_f_bool, q_f_lst, q_f_par, q_f_len, q_f_div, q_f_call, q_f_big, q_f_cond, q_f_x, q_f_or, q_f_and, q_f_neg, q_f_add, q_f_mul, q_f_cmp, q_f_idx, q_f_lam, q_f_fs, q_f_max, q_f_wal, q_f_lc, q_f_shl, q_f_sum, q_f_abs, q_b_none, q_b_str, q_b_flt, q_b_int, q_b_bool, q_b_lst, q_b_par, q_b_len, q_b_div, q_b_call, q_b_big, q_b_cond, q_b_x, q_b_or, q_b_and, q_b_neg, q_b_add, q_b_mul, q_b_cmp, q_b_idx, q_b_lam, q_b_fs, q_b_max, q_b_wal, q_b_lc, q_b_shl, q_b_sum, q_b_abs, q_s_none, q_s_str, q_s_flt, q_s_int, q_s_bool, q_s_lst, q_s_par, q_s_len, q_s_div, q_s_call, q_s_big, q_s_cond, q_s_x, q_s_or, q_s_and, q_s_neg, q_s_add, q_s_mul, q_s_cmp, q_s_idx, q_s_lam, q_s_fs, q_s_max, q_s_wal, q_s_lc, q_s_shl, q_s_sum, q_s_abs, q_l_none, q_l_str, q_l_flt, q_l_int, q_l_bool, q_l_lst, q_l_par, q_l_len, q_l_div, q_l_call, q_l_big, q_l_cond, q_l_x, q_l_or, q_l_and, q_l_neg, q_l_add, q_l_mul, q_l_cmp, q_l_idx, q_l_lam, q_l_fs, q_l_max, q_l_wal, q_l_lc, q_l_shl, q_l_sum, q_l_abs, q_n_none, q_n_str, q_n_flt, q_n_int, q_n_bool, q_n_lst, q_n_par, q_n_len, q_n_div, q_n_call, q_n_big, q_n_cond, q_n_x, q_n_or, q_n_and, q_n_neg, q_n_add, q_n_mul, q_n_cmp, q_n_idx, q_n_lam, q_n_fs, q_n_max, q_n_wal, q_n_lc, q_n_shl, q_n_sum, q_n_abs, q_t_none, q_t_str, q_t_flt, q_t_int, q_t_bool, q_t_lst, q_t_par, q_t_len, q_t_div, q_t_call, q_t_big, q_t_cond, q_t_x, q_t_or, q_t_and, q_t_neg, q_t_add, q_t_mul, q_t_cmp, q_t_idx, q_t_lam, q_t_fs, q_t_max, q_t_wal, q_t_lc, q_t_shl, q_t_sum, q_t_abs, q_d_none, q_d_str, q_d_flt, q_d_int, q_d_bool, q_d_lst, q_d_par, q_d_len, q_d_div, q_d_call, q_d_big, q_d_cond, q_d_x, q_d_or, q_d_and, q_d_neg, q_d_add, q_d_mul, q_d_cmp, q_d_idx, q_d_lam, q_d_fs, q_d_max, q_d_wal, q_d_lc, q_d_shl, q_d_sum, q_d_abs):
+    print(q.__name__, *[run(q, y) for y in (5, 'p', [9], 2.5)], sep=' ; ')

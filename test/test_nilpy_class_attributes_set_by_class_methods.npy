@@ -1,0 +1,28 @@
+class K:
+    x = 2
+    def put(self, y): self.x = y
+    @classmethod
+    def cput(cls, y): cls.x = y
+    @classmethod
+    def show(cls): return cls.x
+o = K(); print(o.x, K.x, K.show())
+K.cput("s"); print(o.x, K.x, K.show())
+K.cput(None); print(o.x, K.x, K.show())
+o.put([1]); print(o.x, K.x, K().x)
+class L:
+    n = 0; name = "a"; ok = True; items = [1]
+    @classmethod
+    def none(cls): cls.n = None; cls.name = None; cls.ok = None; cls.items = None
+    @classmethod
+    def other(cls): cls.n = 1.5; cls.name = 7; cls.ok = "yes"; cls.items = (1, 2)
+print(L.n, L.name, L.ok, L.items); L.none(); print(L.n, L.name, L.ok, L.items); L.other(); print(L.n, L.name, L.ok, L.items)
+class M:
+    n = 0; name = "a"; ok = True; items = [1]
+M.n = None; M.name = None; M.ok = 5; M.items = None; print(M.n, M.name, M.ok, M.items)
+class L:
+    n = 0; items = [1]; keys = 5
+    @classmethod
+    def none(cls): cls.n = None; cls.keys = 6; cls.items = None; print(cls.items, cls.keys)
+    @classmethod
+    def add(cls, x): cls.items.append(x); return cls.items
+print(L.add(2)); L.none(); print(L.n, L.items, L.keys, L().items)
