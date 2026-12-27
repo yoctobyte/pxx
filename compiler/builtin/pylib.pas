@@ -42713,6 +42713,7 @@ begin
       So self is handed back owned too, and one release still balances it.
       bug-n-a-user-operator-on-a-variant-operand-leaks-its-result }
     r^.VType := 7; r^.Payload := Int64(NativeInt(ores));
+    if ores = nil then r^.VType := 0;
   end
   else
     Exit;
@@ -42733,6 +42734,7 @@ procedure PyObjAsVar(o: TObject; var v: Variant);
 begin
   PPyVarRec(@v)^.VType := 7;
   PPyVarRec(@v)^.Payload := Int64(NativeInt(Pointer(o)));
+  if o = nil then PPyVarRec(@v)^.VType := 0;
   PXXObjRetain(Pointer(o));
 end;
 
@@ -43176,6 +43178,7 @@ begin
   if pyvartag(v) = 7 then
   begin
     o := TObject(pyvarobj(v));
+    if o = nil then begin Result := 'None'; Exit; end;
     if o is TPyList then
     begin
       if not PyUserObjStr(o, False, us) then us := pylist_repr(TPyList(o));

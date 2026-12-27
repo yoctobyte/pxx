@@ -1,0 +1,12 @@
+g: float = 0.5
+print(g)
+def g(b): return b
+for f in (g, g): print(f(3))
+h: str = "a"; k: int
+print(h)
+def h(): return "h"
+print([x() for x in (h,)], h())
+n: int = 3
+def use(): return n
+def m(): return n + 1
+print(use(), m())

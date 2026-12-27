@@ -208,6 +208,11 @@ function IRRecUnaryOpCall(recId, opKind, addr: Integer): Integer; forward;   { a
 function RecordHasFinalizeOp(recId: Integer): Boolean; forward;   { does this record declare `class operator Finalize`; the by-value argument temp must be QUEUED on exactly the condition the post-call flush later acts on }   { promo -> machine int for a value CAST; defined beside PromoWidenToDouble, below its three call sites (FPC is strict about declaration order, pxx is not — bug-a-fpc-seed-drift-emitasmx64-forward) }
 function ArgTempTakesManagementOps(cpi, pathIdx: Integer; byValueCopy: Boolean): Boolean; forward;   { is this argument temp a BY-VALUE parameter -- the only event fpc runs AddRef/callee-Finalize for -- or merely an address for a const/var parameter given a non-lvalue }
 {$ifndef PXX_NO_NILPY}
+function PyWidenAug(a, b: TTypeKind): TTypeKind; forward;
+function PyAugOperandGroup(n: Integer): Integer; forward;
+function PyUnboxVariantForStore(varNode, ci: Integer): Integer; forward;
+function PyAugKindGroup(tk: Integer): Integer; forward;
+function PyAugFldTok(k: TTokenKind): TTokenKind; forward;
 function PyWiden(a, b: TTypeKind): TTypeKind; forward;   { Nil Python numeric-kind widening (pyparser.inc) }
 function PyAugMarkedTok(k: TTokenKind): Boolean; forward;   { Nil Python: does this augmented operator get PY_BINOP_AUGMENTED on a variant target? ONE definition, because pasparser_expr.inc's compound-assign arm is a THIRD site for the same rule and a second copy of the set is how the first two drifted (pyparser.inc) }
 function PyRawName(off, len: Integer): AnsiString; forward;           { name text from the token pool (pyparser.inc) }                                   { Nil Python None literal node (pyparser.inc) }

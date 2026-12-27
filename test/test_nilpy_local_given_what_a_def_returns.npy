@@ -1,0 +1,395 @@
+class Q:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return "Q%d" % self.n
+def f0b(): return 2.5
+def f0():
+    t = 2
+    t = f0b()
+    return t
+try: print("int float", f0())
+except Exception as e: print("exc", type(e).__name__, e)
+def f1b(): return True
+def f1():
+    t = 2
+    t = f1b()
+    return t
+try: print("int bool", f1())
+except Exception as e: print("exc", type(e).__name__, e)
+def f2b(): return "ab"
+def f2():
+    t = 2
+    t = f2b()
+    return t
+try: print("int str", f2())
+except Exception as e: print("exc", type(e).__name__, e)
+def f3b(): return None
+def f3():
+    t = 2
+    t = f3b()
+    return t
+try: print("int none", f3())
+except Exception as e: print("exc", type(e).__name__, e)
+def f4b(): return [1, 2]
+def f4():
+    t = 2
+    t = f4b()
+    return t
+try: print("int list", f4())
+except Exception as e: print("exc", type(e).__name__, e)
+def f5b(): return {"k": 1}
+def f5():
+    t = 2
+    t = f5b()
+    return t
+try: print("int dict", f5())
+except Exception as e: print("exc", type(e).__name__, e)
+def f6b(): return Q(3)
+def f6():
+    t = 2
+    t = f6b()
+    return t
+try: print("int cls", f6())
+except Exception as e: print("exc", type(e).__name__, e)
+def f7b(): return 2
+def f7():
+    t = 2.5
+    t = f7b()
+    return t
+try: print("float int", f7())
+except Exception as e: print("exc", type(e).__name__, e)
+def f8b(): return True
+def f8():
+    t = 2.5
+    t = f8b()
+    return t
+try: print("float bool", f8())
+except Exception as e: print("exc", type(e).__name__, e)
+def f9b(): return "ab"
+def f9():
+    t = 2.5
+    t = f9b()
+    return t
+try: print("float str", f9())
+except Exception as e: print("exc", type(e).__name__, e)
+def f10b(): return None
+def f10():
+    t = 2.5
+    t = f10b()
+    return t
+try: print("float none", f10())
+except Exception as e: print("exc", type(e).__name__, e)
+def f11b(): return [1, 2]
+def f11():
+    t = 2.5
+    t = f11b()
+    return t
+try: print("float list", f11())
+except Exception as e: print("exc", type(e).__name__, e)
+def f12b(): return {"k": 1}
+def f12():
+    t = 2.5
+    t = f12b()
+    return t
+try: print("float dict", f12())
+except Exception as e: print("exc", type(e).__name__, e)
+def f13b(): return Q(3)
+def f13():
+    t = 2.5
+    t = f13b()
+    return t
+try: print("float cls", f13())
+except Exception as e: print("exc", type(e).__name__, e)
+def f14b(): return 2
+def f14():
+    t = True
+    t = f14b()
+    return t
+try: print("bool int", f14())
+except Exception as e: print("exc", type(e).__name__, e)
+def f15b(): return 2.5
+def f15():
+    t = True
+    t = f15b()
+    return t
+try: print("bool float", f15())
+except Exception as e: print("exc", type(e).__name__, e)
+def f16b(): return "ab"
+def f16():
+    t = True
+    t = f16b()
+    return t
+try: print("bool str", f16())
+except Exception as e: print("exc", type(e).__name__, e)
+def f17b(): return None
+def f17():
+    t = True
+    t = f17b()
+    return t
+try: print("bool none", f17())
+except Exception as e: print("exc", type(e).__name__, e)
+def f18b(): return [1, 2]
+def f18():
+    t = True
+    t = f18b()
+    return t
+try: print("bool list", f18())
+except Exception as e: print("exc", type(e).__name__, e)
+def f19b(): return {"k": 1}
+def f19():
+    t = True
+    t = f19b()
+    return t
+try: print("bool dict", f19())
+except Exception as e: print("exc", type(e).__name__, e)
+def f20b(): return Q(3)
+def f20():
+    t = True
+    t = f20b()
+    return t
+try: print("bool cls", f20())
+except Exception as e: print("exc", type(e).__name__, e)
+def f21b(): return 2
+def f21():
+    t = "ab"
+    t = f21b()
+    return t
+try: print("str int", f21())
+except Exception as e: print("exc", type(e).__name__, e)
+def f22b(): return 2.5
+def f22():
+    t = "ab"
+    t = f22b()
+    return t
+try: print("str float", f22())
+except Exception as e: print("exc", type(e).__name__, e)
+def f23b(): return True
+def f23():
+    t = "ab"
+    t = f23b()
+    return t
+try: print("str bool", f23())
+except Exception as e: print("exc", type(e).__name__, e)
+def f24b(): return None
+def f24():
+    t = "ab"
+    t = f24b()
+    return t
+try: print("str none", f24())
+except Exception as e: print("exc", type(e).__name__, e)
+def f25b(): return [1, 2]
+def f25():
+    t = "ab"
+    t = f25b()
+    return t
+try: print("str list", f25())
+except Exception as e: print("exc", type(e).__name__, e)
+def f26b(): return {"k": 1}
+def f26():
+    t = "ab"
+    t = f26b()
+    return t
+try: print("str dict", f26())
+except Exception as e: print("exc", type(e).__name__, e)
+def f27b(): return Q(3)
+def f27():
+    t = "ab"
+    t = f27b()
+    return t
+try: print("str cls", f27())
+except Exception as e: print("exc", type(e).__name__, e)
+def f28b(): return 2
+def f28():
+    t = None
+    t = f28b()
+    return t
+try: print("none int", f28())
+except Exception as e: print("exc", type(e).__name__, e)
+def f29b(): return 2.5
+def f29():
+    t = None
+    t = f29b()
+    return t
+try: print("none float", f29())
+except Exception as e: print("exc", type(e).__name__, e)
+def f30b(): return True
+def f30():
+    t = None
+    t = f30b()
+    return t
+try: print("none bool", f30())
+except Exception as e: print("exc", type(e).__name__, e)
+def f31b(): return "ab"
+def f31():
+    t = None
+    t = f31b()
+    return t
+try: print("none str", f31())
+except Exception as e: print("exc", type(e).__name__, e)
+def f32b(): return [1, 2]
+def f32():
+    t = None
+    t = f32b()
+    return t
+try: print("none list", f32())
+except Exception as e: print("exc", type(e).__name__, e)
+def f33b(): return {"k": 1}
+def f33():
+    t = None
+    t = f33b()
+    return t
+try: print("none dict", f33())
+except Exception as e: print("exc", type(e).__name__, e)
+def f34b(): return Q(3)
+def f34():
+    t = None
+    t = f34b()
+    return t
+try: print("none cls", f34())
+except Exception as e: print("exc", type(e).__name__, e)
+def f35b(): return 2
+def f35():
+    t = [1, 2]
+    t = f35b()
+    return t
+try: print("list int", f35())
+except Exception as e: print("exc", type(e).__name__, e)
+def f36b(): return 2.5
+def f36():
+    t = [1, 2]
+    t = f36b()
+    return t
+try: print("list float", f36())
+except Exception as e: print("exc", type(e).__name__, e)
+def f37b(): return True
+def f37():
+    t = [1, 2]
+    t = f37b()
+    return t
+try: print("list bool", f37())
+except Exception as e: print("exc", type(e).__name__, e)
+def f38b(): return "ab"
+def f38():
+    t = [1, 2]
+    t = f38b()
+    return t
+try: print("list str", f38())
+except Exception as e: print("exc", type(e).__name__, e)
+def f39b(): return None
+def f39():
+    t = [1, 2]
+    t = f39b()
+    return t
+try: print("list none", f39())
+except Exception as e: print("exc", type(e).__name__, e)
+def f40b(): return {"k": 1}
+def f40():
+    t = [1, 2]
+    t = f40b()
+    return t
+try: print("list dict", f40())
+except Exception as e: print("exc", type(e).__name__, e)
+def f41b(): return Q(3)
+def f41():
+    t = [1, 2]
+    t = f41b()
+    return t
+try: print("list cls", f41())
+except Exception as e: print("exc", type(e).__name__, e)
+def f42b(): return 2
+def f42():
+    t = {"k": 1}
+    t = f42b()
+    return t
+try: print("dict int", f42())
+except Exception as e: print("exc", type(e).__name__, e)
+def f43b(): return 2.5
+def f43():
+    t = {"k": 1}
+    t = f43b()
+    return t
+try: print("dict float", f43())
+except Exception as e: print("exc", type(e).__name__, e)
+def f44b(): return True
+def f44():
+    t = {"k": 1}
+    t = f44b()
+    return t
+try: print("dict bool", f44())
+except Exception as e: print("exc", type(e).__name__, e)
+def f45b(): return "ab"
+def f45():
+    t = {"k": 1}
+    t = f45b()
+    return t
+try: print("dict str", f45())
+except Exception as e: print("exc", type(e).__name__, e)
+def f46b(): return None
+def f46():
+    t = {"k": 1}
+    t = f46b()
+    return t
+try: print("dict none", f46())
+except Exception as e: print("exc", type(e).__name__, e)
+def f47b(): return [1, 2]
+def f47():
+    t = {"k": 1}
+    t = f47b()
+    return t
+try: print("dict list", f47())
+except Exception as e: print("exc", type(e).__name__, e)
+def f48b(): return Q(3)
+def f48():
+    t = {"k": 1}
+    t = f48b()
+    return t
+try: print("dict cls", f48())
+except Exception as e: print("exc", type(e).__name__, e)
+def f49b(): return 2
+def f49():
+    t = Q(3)
+    t = f49b()
+    return t
+try: print("cls int", f49())
+except Exception as e: print("exc", type(e).__name__, e)
+def f50b(): return 2.5
+def f50():
+    t = Q(3)
+    t = f50b()
+    return t
+try: print("cls float", f50())
+except Exception as e: print("exc", type(e).__name__, e)
+def f51b(): return True
+def f51():
+    t = Q(3)
+    t = f51b()
+    return t
+try: print("cls bool", f51())
+except Exception as e: print("exc", type(e).__name__, e)
+def f52b(): return "ab"
+def f52():
+    t = Q(3)
+    t = f52b()
+    return t
+try: print("cls str", f52())
+except Exception as e: print("exc", type(e).__name__, e)
+def f53b(): return None
+def f53():
+    t = Q(3)
+    t = f53b()
+    return t
+try: print("cls none", f53())
+except Exception as e: print("exc", type(e).__name__, e)
+def f54b(): return [1, 2]
+def f54():
+    t = Q(3)
+    t = f54b()
+    return t
+try: print("cls list", f54())
+except Exception as e: print("exc", type(e).__name__, e)
+def f55b(): return {"k": 1}
+def f55():
+    t = Q(3)
+    t = f55b()
+    return t
+try: print("cls dict", f55())
+except Exception as e: print("exc", type(e).__name__, e)

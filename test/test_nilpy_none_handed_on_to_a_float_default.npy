@@ -1,0 +1,7 @@
+def go(t=None): return wait(t)
+def wait(timeout=2.5): return timeout
+def go3(t="x"): return wait2(t)
+def wait2(timeout=2.5): return timeout
+for f in (lambda: go(), lambda: go(1.5), lambda: go3()):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)

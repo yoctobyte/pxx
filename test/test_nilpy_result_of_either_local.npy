@@ -1,0 +1,451 @@
+class Q:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return "Q%d" % self.n
+def f0(c):
+    t = 2
+    u = 2.5
+    return t if c else u
+try: print("int float", f0(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int float", f0(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f1(c):
+    t = 2
+    u = True
+    return t if c else u
+try: print("int bool", f1(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int bool", f1(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f2(c):
+    t = 2
+    u = "ab"
+    return t if c else u
+try: print("int str", f2(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int str", f2(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f3(c):
+    t = 2
+    u = None
+    return t if c else u
+try: print("int none", f3(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int none", f3(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f4(c):
+    t = 2
+    u = [1, 2]
+    return t if c else u
+try: print("int list", f4(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int list", f4(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f5(c):
+    t = 2
+    u = {"k": 1}
+    return t if c else u
+try: print("int dict", f5(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int dict", f5(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f6(c):
+    t = 2
+    u = Q(3)
+    return t if c else u
+try: print("int cls", f6(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int cls", f6(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f7(c):
+    t = 2.5
+    u = 2
+    return t if c else u
+try: print("float int", f7(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float int", f7(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f8(c):
+    t = 2.5
+    u = True
+    return t if c else u
+try: print("float bool", f8(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float bool", f8(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f9(c):
+    t = 2.5
+    u = "ab"
+    return t if c else u
+try: print("float str", f9(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float str", f9(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f10(c):
+    t = 2.5
+    u = None
+    return t if c else u
+try: print("float none", f10(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float none", f10(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f11(c):
+    t = 2.5
+    u = [1, 2]
+    return t if c else u
+try: print("float list", f11(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float list", f11(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f12(c):
+    t = 2.5
+    u = {"k": 1}
+    return t if c else u
+try: print("float dict", f12(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float dict", f12(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f13(c):
+    t = 2.5
+    u = Q(3)
+    return t if c else u
+try: print("float cls", f13(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float cls", f13(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f14(c):
+    t = True
+    u = 2
+    return t if c else u
+try: print("bool int", f14(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool int", f14(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f15(c):
+    t = True
+    u = 2.5
+    return t if c else u
+try: print("bool float", f15(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool float", f15(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f16(c):
+    t = True
+    u = "ab"
+    return t if c else u
+try: print("bool str", f16(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool str", f16(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f17(c):
+    t = True
+    u = None
+    return t if c else u
+try: print("bool none", f17(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool none", f17(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f18(c):
+    t = True
+    u = [1, 2]
+    return t if c else u
+try: print("bool list", f18(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool list", f18(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f19(c):
+    t = True
+    u = {"k": 1}
+    return t if c else u
+try: print("bool dict", f19(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool dict", f19(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f20(c):
+    t = True
+    u = Q(3)
+    return t if c else u
+try: print("bool cls", f20(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool cls", f20(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f21(c):
+    t = "ab"
+    u = 2
+    return t if c else u
+try: print("str int", f21(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str int", f21(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f22(c):
+    t = "ab"
+    u = 2.5
+    return t if c else u
+try: print("str float", f22(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str float", f22(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f23(c):
+    t = "ab"
+    u = True
+    return t if c else u
+try: print("str bool", f23(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str bool", f23(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f24(c):
+    t = "ab"
+    u = None
+    return t if c else u
+try: print("str none", f24(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str none", f24(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f25(c):
+    t = "ab"
+    u = [1, 2]
+    return t if c else u
+try: print("str list", f25(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str list", f25(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f26(c):
+    t = "ab"
+    u = {"k": 1}
+    return t if c else u
+try: print("str dict", f26(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str dict", f26(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f27(c):
+    t = "ab"
+    u = Q(3)
+    return t if c else u
+try: print("str cls", f27(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str cls", f27(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f28(c):
+    t = None
+    u = 2
+    return t if c else u
+try: print("none int", f28(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none int", f28(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f29(c):
+    t = None
+    u = 2.5
+    return t if c else u
+try: print("none float", f29(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none float", f29(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f30(c):
+    t = None
+    u = True
+    return t if c else u
+try: print("none bool", f30(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none bool", f30(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f31(c):
+    t = None
+    u = "ab"
+    return t if c else u
+try: print("none str", f31(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none str", f31(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f32(c):
+    t = None
+    u = [1, 2]
+    return t if c else u
+try: print("none list", f32(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none list", f32(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f33(c):
+    t = None
+    u = {"k": 1}
+    return t if c else u
+try: print("none dict", f33(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none dict", f33(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f34(c):
+    t = None
+    u = Q(3)
+    return t if c else u
+try: print("none cls", f34(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none cls", f34(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f35(c):
+    t = [1, 2]
+    u = 2
+    return t if c else u
+try: print("list int", f35(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list int", f35(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f36(c):
+    t = [1, 2]
+    u = 2.5
+    return t if c else u
+try: print("list float", f36(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list float", f36(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f37(c):
+    t = [1, 2]
+    u = True
+    return t if c else u
+try: print("list bool", f37(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list bool", f37(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f38(c):
+    t = [1, 2]
+    u = "ab"
+    return t if c else u
+try: print("list str", f38(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list str", f38(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f39(c):
+    t = [1, 2]
+    u = None
+    return t if c else u
+try: print("list none", f39(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list none", f39(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f40(c):
+    t = [1, 2]
+    u = {"k": 1}
+    return t if c else u
+try: print("list dict", f40(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list dict", f40(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f41(c):
+    t = [1, 2]
+    u = Q(3)
+    return t if c else u
+try: print("list cls", f41(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list cls", f41(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f42(c):
+    t = {"k": 1}
+    u = 2
+    return t if c else u
+try: print("dict int", f42(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict int", f42(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f43(c):
+    t = {"k": 1}
+    u = 2.5
+    return t if c else u
+try: print("dict float", f43(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict float", f43(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f44(c):
+    t = {"k": 1}
+    u = True
+    return t if c else u
+try: print("dict bool", f44(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict bool", f44(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f45(c):
+    t = {"k": 1}
+    u = "ab"
+    return t if c else u
+try: print("dict str", f45(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict str", f45(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f46(c):
+    t = {"k": 1}
+    u = None
+    return t if c else u
+try: print("dict none", f46(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict none", f46(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f47(c):
+    t = {"k": 1}
+    u = [1, 2]
+    return t if c else u
+try: print("dict list", f47(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict list", f47(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f48(c):
+    t = {"k": 1}
+    u = Q(3)
+    return t if c else u
+try: print("dict cls", f48(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict cls", f48(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f49(c):
+    t = Q(3)
+    u = 2
+    return t if c else u
+try: print("cls int", f49(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls int", f49(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f50(c):
+    t = Q(3)
+    u = 2.5
+    return t if c else u
+try: print("cls float", f50(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls float", f50(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f51(c):
+    t = Q(3)
+    u = True
+    return t if c else u
+try: print("cls bool", f51(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls bool", f51(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f52(c):
+    t = Q(3)
+    u = "ab"
+    return t if c else u
+try: print("cls str", f52(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls str", f52(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f53(c):
+    t = Q(3)
+    u = None
+    return t if c else u
+try: print("cls none", f53(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls none", f53(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f54(c):
+    t = Q(3)
+    u = [1, 2]
+    return t if c else u
+try: print("cls list", f54(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls list", f54(False))
+except Exception as e: print("exc", type(e).__name__, e)
+def f55(c):
+    t = Q(3)
+    u = {"k": 1}
+    return t if c else u
+try: print("cls dict", f55(True))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls dict", f55(False))
+except Exception as e: print("exc", type(e).__name__, e)

@@ -528,6 +528,12 @@ begin
   Error('internal: PyMakeTruthy reached in a build without the NilPy frontend');
 end;
 
+function PyUnboxVariantForStore(varNode, ci: Integer): Integer;
+begin PyUnboxVariantForStore := varNode; end;
+function PyAugOperandGroup(n: Integer): Integer;
+begin PyAugOperandGroup := 0; end;
+function PyWidenAug(a, b: TTypeKind): TTypeKind;
+begin PyWidenAug := a; end;
 function PyWiden(a, b: TTypeKind): TTypeKind;
 begin
   Error('internal: PyWiden reached in a build without the NilPy frontend');

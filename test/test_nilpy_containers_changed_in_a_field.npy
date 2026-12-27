@@ -1,0 +1,34 @@
+class C:
+    def __init__(self): self.t = (1, 2)
+    def f(self):
+        self.t *= 3
+        return self.t
+class D:
+    t = (1, 2)
+    def f(self, n):
+        self.t *= n
+        return self.t
+class E:
+    def __init__(self): self.l = [1]; self.s = "ab"
+    def f(self): self.l *= 3; self.s *= 2; return self.l, self.s
+print(C().f(), D().f(2), D.t, E().f())
+c = C(); c.t *= 2; print(c.t)
+class H:
+    def __init__(self): self.xs = [1, 2]; self.b = b"ab"
+h = H(); a = h.xs; h.xs *= 2; print(h.xs, a, a is h.xs)
+for i in range(3): h.xs *= 1
+h.xs *= 0; print(h.xs, a); h.b *= 2; print(h.b)
+def many():
+    h = H()
+    for i in range(5): h.xs *= 2; h.xs += [i]
+    return len(h.xs), h.xs[-6:]
+print(many())
+class H:
+    def __init__(self): self.s = {1, 2, 3}; self.d = {"a": 1}; self.l = [1]; self.b = b"a"; self.f = frozenset([1, 2]); self.t = (1,)
+    def go(self):
+        a = self.s
+        self.s -= {1}; self.s |= {5}; self.s &= {2, 5, 7}; self.s ^= {7, 2}
+        self.d |= {"b": 2}; self.b += b"xy"; self.f -= {1}; self.f |= {9}; self.t += (2, 3); self.l += [4]
+        return sorted(self.s), a is self.s, self.d, self.b, sorted(self.f), self.t, self.l
+print(H().go())
+h = H(); h.s -= {2}; h.d |= {"z": 0}; h.t += (5,); h.f &= {2}; print(h.s, h.d, h.t, h.f)

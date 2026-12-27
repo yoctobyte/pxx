@@ -1,0 +1,563 @@
+class Q:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return "Q%d" % self.n
+def f0():
+    t = 2
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("int float", f0())
+except Exception as e: print("exc", type(e).__name__, e)
+def f1():
+    t = 2
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("int bool", f1())
+except Exception as e: print("exc", type(e).__name__, e)
+def f2():
+    t = 2
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("int str", f2())
+except Exception as e: print("exc", type(e).__name__, e)
+def f3():
+    t = 2
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("int none", f3())
+except Exception as e: print("exc", type(e).__name__, e)
+def f4():
+    t = 2
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("int list", f4())
+except Exception as e: print("exc", type(e).__name__, e)
+def f5():
+    t = 2
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("int dict", f5())
+except Exception as e: print("exc", type(e).__name__, e)
+def f6():
+    t = 2
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("int cls", f6())
+except Exception as e: print("exc", type(e).__name__, e)
+def f7():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("float int", f7())
+except Exception as e: print("exc", type(e).__name__, e)
+def f8():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("float bool", f8())
+except Exception as e: print("exc", type(e).__name__, e)
+def f9():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("float str", f9())
+except Exception as e: print("exc", type(e).__name__, e)
+def f10():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("float none", f10())
+except Exception as e: print("exc", type(e).__name__, e)
+def f11():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("float list", f11())
+except Exception as e: print("exc", type(e).__name__, e)
+def f12():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("float dict", f12())
+except Exception as e: print("exc", type(e).__name__, e)
+def f13():
+    t = 2.5
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("float cls", f13())
+except Exception as e: print("exc", type(e).__name__, e)
+def f14():
+    t = True
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("bool int", f14())
+except Exception as e: print("exc", type(e).__name__, e)
+def f15():
+    t = True
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("bool float", f15())
+except Exception as e: print("exc", type(e).__name__, e)
+def f16():
+    t = True
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("bool str", f16())
+except Exception as e: print("exc", type(e).__name__, e)
+def f17():
+    t = True
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("bool none", f17())
+except Exception as e: print("exc", type(e).__name__, e)
+def f18():
+    t = True
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("bool list", f18())
+except Exception as e: print("exc", type(e).__name__, e)
+def f19():
+    t = True
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("bool dict", f19())
+except Exception as e: print("exc", type(e).__name__, e)
+def f20():
+    t = True
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("bool cls", f20())
+except Exception as e: print("exc", type(e).__name__, e)
+def f21():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("str int", f21())
+except Exception as e: print("exc", type(e).__name__, e)
+def f22():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("str float", f22())
+except Exception as e: print("exc", type(e).__name__, e)
+def f23():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("str bool", f23())
+except Exception as e: print("exc", type(e).__name__, e)
+def f24():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("str none", f24())
+except Exception as e: print("exc", type(e).__name__, e)
+def f25():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("str list", f25())
+except Exception as e: print("exc", type(e).__name__, e)
+def f26():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("str dict", f26())
+except Exception as e: print("exc", type(e).__name__, e)
+def f27():
+    t = "ab"
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("str cls", f27())
+except Exception as e: print("exc", type(e).__name__, e)
+def f28():
+    t = None
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("none int", f28())
+except Exception as e: print("exc", type(e).__name__, e)
+def f29():
+    t = None
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("none float", f29())
+except Exception as e: print("exc", type(e).__name__, e)
+def f30():
+    t = None
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("none bool", f30())
+except Exception as e: print("exc", type(e).__name__, e)
+def f31():
+    t = None
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("none str", f31())
+except Exception as e: print("exc", type(e).__name__, e)
+def f32():
+    t = None
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("none list", f32())
+except Exception as e: print("exc", type(e).__name__, e)
+def f33():
+    t = None
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("none dict", f33())
+except Exception as e: print("exc", type(e).__name__, e)
+def f34():
+    t = None
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("none cls", f34())
+except Exception as e: print("exc", type(e).__name__, e)
+def f35():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("list int", f35())
+except Exception as e: print("exc", type(e).__name__, e)
+def f36():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("list float", f36())
+except Exception as e: print("exc", type(e).__name__, e)
+def f37():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("list bool", f37())
+except Exception as e: print("exc", type(e).__name__, e)
+def f38():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("list str", f38())
+except Exception as e: print("exc", type(e).__name__, e)
+def f39():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("list none", f39())
+except Exception as e: print("exc", type(e).__name__, e)
+def f40():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("list dict", f40())
+except Exception as e: print("exc", type(e).__name__, e)
+def f41():
+    t = [1, 2]
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("list cls", f41())
+except Exception as e: print("exc", type(e).__name__, e)
+def f42():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("dict int", f42())
+except Exception as e: print("exc", type(e).__name__, e)
+def f43():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("dict float", f43())
+except Exception as e: print("exc", type(e).__name__, e)
+def f44():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("dict bool", f44())
+except Exception as e: print("exc", type(e).__name__, e)
+def f45():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("dict str", f45())
+except Exception as e: print("exc", type(e).__name__, e)
+def f46():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("dict none", f46())
+except Exception as e: print("exc", type(e).__name__, e)
+def f47():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("dict list", f47())
+except Exception as e: print("exc", type(e).__name__, e)
+def f48():
+    t = {"k": 1}
+    def g():
+        nonlocal t
+        t = Q(3)
+        return t
+    r = g()
+    return t, r
+try: print("dict cls", f48())
+except Exception as e: print("exc", type(e).__name__, e)
+def f49():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = 2
+        return t
+    r = g()
+    return t, r
+try: print("cls int", f49())
+except Exception as e: print("exc", type(e).__name__, e)
+def f50():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = 2.5
+        return t
+    r = g()
+    return t, r
+try: print("cls float", f50())
+except Exception as e: print("exc", type(e).__name__, e)
+def f51():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = True
+        return t
+    r = g()
+    return t, r
+try: print("cls bool", f51())
+except Exception as e: print("exc", type(e).__name__, e)
+def f52():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = "ab"
+        return t
+    r = g()
+    return t, r
+try: print("cls str", f52())
+except Exception as e: print("exc", type(e).__name__, e)
+def f53():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = None
+        return t
+    r = g()
+    return t, r
+try: print("cls none", f53())
+except Exception as e: print("exc", type(e).__name__, e)
+def f54():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = [1, 2]
+        return t
+    r = g()
+    return t, r
+try: print("cls list", f54())
+except Exception as e: print("exc", type(e).__name__, e)
+def f55():
+    t = Q(3)
+    def g():
+        nonlocal t
+        t = {"k": 1}
+        return t
+    r = g()
+    return t, r
+try: print("cls dict", f55())
+except Exception as e: print("exc", type(e).__name__, e)

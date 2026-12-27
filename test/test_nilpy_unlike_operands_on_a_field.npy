@@ -1,0 +1,601 @@
+# operands of two kinds: fld
+class C1:
+    def __init__(self): self.a1 = 7
+    def f(self):
+        self.a1 += "ab"
+        return self.a1
+try: print("int + str", C1().f())
+except TypeError: print("int + str", 'TE')
+except Exception as e: print("int + str", type(e).__name__)
+class C3:
+    def __init__(self): self.a3 = 7
+    def f(self):
+        self.a3 *= "ab"
+        return self.a3
+try: print("int * str", C3().f())
+except TypeError: print("int * str", 'TE')
+except Exception as e: print("int * str", type(e).__name__)
+class C13:
+    def __init__(self): self.a13 = 7
+    def f(self):
+        self.a13 += None
+        return self.a13
+try: print("int + none", C13().f())
+except TypeError: print("int + none", 'TE')
+except Exception as e: print("int + none", type(e).__name__)
+class C15:
+    def __init__(self): self.a15 = 7
+    def f(self):
+        self.a15 *= None
+        return self.a15
+try: print("int * none", C15().f())
+except TypeError: print("int * none", 'TE')
+except Exception as e: print("int * none", type(e).__name__)
+class C25:
+    def __init__(self): self.a25 = 7
+    def f(self):
+        self.a25 += [1]
+        return self.a25
+try: print("int + list", C25().f())
+except TypeError: print("int + list", 'TE')
+except Exception as e: print("int + list", type(e).__name__)
+class C27:
+    def __init__(self): self.a27 = 7
+    def f(self):
+        self.a27 *= [1]
+        return self.a27
+try: print("int * list", C27().f())
+except TypeError: print("int * list", 'TE')
+except Exception as e: print("int * list", type(e).__name__)
+class C37:
+    def __init__(self): self.a37 = 7
+    def f(self):
+        self.a37 += (1, 2)
+        return self.a37
+try: print("int + tuple", C37().f())
+except TypeError: print("int + tuple", 'TE')
+except Exception as e: print("int + tuple", type(e).__name__)
+class C39:
+    def __init__(self): self.a39 = 7
+    def f(self):
+        self.a39 *= (1, 2)
+        return self.a39
+try: print("int * tuple", C39().f())
+except TypeError: print("int * tuple", 'TE')
+except Exception as e: print("int * tuple", type(e).__name__)
+class C73:
+    def __init__(self): self.a73 = 7
+    def f(self):
+        self.a73 += b"x"
+        return self.a73
+try: print("int + bytes", C73().f())
+except TypeError: print("int + bytes", 'TE')
+except Exception as e: print("int + bytes", type(e).__name__)
+class C75:
+    def __init__(self): self.a75 = 7
+    def f(self):
+        self.a75 *= b"x"
+        return self.a75
+try: print("int * bytes", C75().f())
+except TypeError: print("int * bytes", 'TE')
+except Exception as e: print("int * bytes", type(e).__name__)
+class C85:
+    def __init__(self): self.a85 = 2.5
+    def f(self):
+        self.a85 += "ab"
+        return self.a85
+try: print("float + str", C85().f())
+except TypeError: print("float + str", 'TE')
+except Exception as e: print("float + str", type(e).__name__)
+class C87:
+    def __init__(self): self.a87 = 2.5
+    def f(self):
+        self.a87 *= "ab"
+        return self.a87
+try: print("float * str", C87().f())
+except TypeError: print("float * str", 'TE')
+except Exception as e: print("float * str", type(e).__name__)
+class C97:
+    def __init__(self): self.a97 = 2.5
+    def f(self):
+        self.a97 += None
+        return self.a97
+try: print("float + none", C97().f())
+except TypeError: print("float + none", 'TE')
+except Exception as e: print("float + none", type(e).__name__)
+class C99:
+    def __init__(self): self.a99 = 2.5
+    def f(self):
+        self.a99 *= None
+        return self.a99
+try: print("float * none", C99().f())
+except TypeError: print("float * none", 'TE')
+except Exception as e: print("float * none", type(e).__name__)
+class C109:
+    def __init__(self): self.a109 = 2.5
+    def f(self):
+        self.a109 += [1]
+        return self.a109
+try: print("float + list", C109().f())
+except TypeError: print("float + list", 'TE')
+except Exception as e: print("float + list", type(e).__name__)
+class C111:
+    def __init__(self): self.a111 = 2.5
+    def f(self):
+        self.a111 *= [1]
+        return self.a111
+try: print("float * list", C111().f())
+except TypeError: print("float * list", 'TE')
+except Exception as e: print("float * list", type(e).__name__)
+class C121:
+    def __init__(self): self.a121 = 2.5
+    def f(self):
+        self.a121 += (1, 2)
+        return self.a121
+try: print("float + tuple", C121().f())
+except TypeError: print("float + tuple", 'TE')
+except Exception as e: print("float + tuple", type(e).__name__)
+class C123:
+    def __init__(self): self.a123 = 2.5
+    def f(self):
+        self.a123 *= (1, 2)
+        return self.a123
+try: print("float * tuple", C123().f())
+except TypeError: print("float * tuple", 'TE')
+except Exception as e: print("float * tuple", type(e).__name__)
+class C157:
+    def __init__(self): self.a157 = 2.5
+    def f(self):
+        self.a157 += b"x"
+        return self.a157
+try: print("float + bytes", C157().f())
+except TypeError: print("float + bytes", 'TE')
+except Exception as e: print("float + bytes", type(e).__name__)
+class C159:
+    def __init__(self): self.a159 = 2.5
+    def f(self):
+        self.a159 *= b"x"
+        return self.a159
+try: print("float * bytes", C159().f())
+except TypeError: print("float * bytes", 'TE')
+except Exception as e: print("float * bytes", type(e).__name__)
+class C253:
+    def __init__(self): self.a253 = "ab"
+    def f(self):
+        self.a253 += 7
+        return self.a253
+try: print("str + int", C253().f())
+except TypeError: print("str + int", 'TE')
+except Exception as e: print("str + int", type(e).__name__)
+class C255:
+    def __init__(self): self.a255 = "ab"
+    def f(self):
+        self.a255 *= 7
+        return self.a255
+try: print("str * int", C255().f())
+except TypeError: print("str * int", 'TE')
+except Exception as e: print("str * int", type(e).__name__)
+class C257:
+    def __init__(self): self.a257 = "ab"
+    def f(self):
+        self.a257 //= 7
+        return self.a257
+try: print("str // int", C257().f())
+except TypeError: print("str // int", 'TE')
+except Exception as e: print("str // int", type(e).__name__)
+class C264:
+    def __init__(self): self.a264 = "ab"
+    def f(self):
+        self.a264 += 2.5
+        return self.a264
+try: print("str + float", C264().f())
+except TypeError: print("str + float", 'TE')
+except Exception as e: print("str + float", type(e).__name__)
+class C266:
+    def __init__(self): self.a266 = "ab"
+    def f(self):
+        self.a266 *= 2.5
+        return self.a266
+try: print("str * float", C266().f())
+except TypeError: print("str * float", 'TE')
+except Exception as e: print("str * float", type(e).__name__)
+class C286:
+    def __init__(self): self.a286 = "ab"
+    def f(self):
+        self.a286 += None
+        return self.a286
+try: print("str + none", C286().f())
+except TypeError: print("str + none", 'TE')
+except Exception as e: print("str + none", type(e).__name__)
+class C288:
+    def __init__(self): self.a288 = "ab"
+    def f(self):
+        self.a288 *= None
+        return self.a288
+try: print("str * none", C288().f())
+except TypeError: print("str * none", 'TE')
+except Exception as e: print("str * none", type(e).__name__)
+class C297:
+    def __init__(self): self.a297 = "ab"
+    def f(self):
+        self.a297 += [1]
+        return self.a297
+try: print("str + list", C297().f())
+except TypeError: print("str + list", 'TE')
+except Exception as e: print("str + list", type(e).__name__)
+class C299:
+    def __init__(self): self.a299 = "ab"
+    def f(self):
+        self.a299 *= [1]
+        return self.a299
+try: print("str * list", C299().f())
+except TypeError: print("str * list", 'TE')
+except Exception as e: print("str * list", type(e).__name__)
+class C308:
+    def __init__(self): self.a308 = "ab"
+    def f(self):
+        self.a308 += (1, 2)
+        return self.a308
+try: print("str + tuple", C308().f())
+except TypeError: print("str + tuple", 'TE')
+except Exception as e: print("str + tuple", type(e).__name__)
+class C310:
+    def __init__(self): self.a310 = "ab"
+    def f(self):
+        self.a310 *= (1, 2)
+        return self.a310
+try: print("str * tuple", C310().f())
+except TypeError: print("str * tuple", 'TE')
+except Exception as e: print("str * tuple", type(e).__name__)
+class C341:
+    def __init__(self): self.a341 = "ab"
+    def f(self):
+        self.a341 += b"x"
+        return self.a341
+try: print("str + bytes", C341().f())
+except TypeError: print("str + bytes", 'TE')
+except Exception as e: print("str + bytes", type(e).__name__)
+class C343:
+    def __init__(self): self.a343 = "ab"
+    def f(self):
+        self.a343 *= b"x"
+        return self.a343
+try: print("str * bytes", C343().f())
+except TypeError: print("str * bytes", 'TE')
+except Exception as e: print("str * bytes", type(e).__name__)
+class C356:
+    def __init__(self): self.a356 = None
+    def f(self):
+        self.a356 //= 7
+        return self.a356
+try: print("none // int", C356().f())
+except TypeError: print("none // int", 'TE')
+except Exception as e: print("none // int", type(e).__name__)
+class C460:
+    def __init__(self): self.a460 = [1]
+    def f(self):
+        self.a460 += 7
+        return self.a460
+try: print("list + int", C460().f())
+except TypeError: print("list + int", 'TE')
+except Exception as e: print("list + int", type(e).__name__)
+class C462:
+    def __init__(self): self.a462 = [1]
+    def f(self):
+        self.a462 *= 7
+        return self.a462
+try: print("list * int", C462().f())
+except TypeError: print("list * int", 'TE')
+except Exception as e: print("list * int", type(e).__name__)
+class C464:
+    def __init__(self): self.a464 = [1]
+    def f(self):
+        self.a464 //= 7
+        return self.a464
+try: print("list // int", C464().f())
+except TypeError: print("list // int", 'TE')
+except Exception as e: print("list // int", type(e).__name__)
+class C472:
+    def __init__(self): self.a472 = [1]
+    def f(self):
+        self.a472 += 2.5
+        return self.a472
+try: print("list + float", C472().f())
+except TypeError: print("list + float", 'TE')
+except Exception as e: print("list + float", type(e).__name__)
+class C474:
+    def __init__(self): self.a474 = [1]
+    def f(self):
+        self.a474 *= 2.5
+        return self.a474
+try: print("list * float", C474().f())
+except TypeError: print("list * float", 'TE')
+except Exception as e: print("list * float", type(e).__name__)
+class C496:
+    def __init__(self): self.a496 = [1]
+    def f(self):
+        self.a496 += "ab"
+        return self.a496
+try: print("list + str", C496().f())
+except TypeError: print("list + str", 'TE')
+except Exception as e: print("list + str", type(e).__name__)
+class C498:
+    def __init__(self): self.a498 = [1]
+    def f(self):
+        self.a498 *= "ab"
+        return self.a498
+try: print("list * str", C498().f())
+except TypeError: print("list * str", 'TE')
+except Exception as e: print("list * str", type(e).__name__)
+class C508:
+    def __init__(self): self.a508 = [1]
+    def f(self):
+        self.a508 += None
+        return self.a508
+try: print("list + none", C508().f())
+except TypeError: print("list + none", 'TE')
+except Exception as e: print("list + none", type(e).__name__)
+class C510:
+    def __init__(self): self.a510 = [1]
+    def f(self):
+        self.a510 *= None
+        return self.a510
+try: print("list * none", C510().f())
+except TypeError: print("list * none", 'TE')
+except Exception as e: print("list * none", type(e).__name__)
+class C520:
+    def __init__(self): self.a520 = [1]
+    def f(self):
+        self.a520 += (1, 2)
+        return self.a520
+try: print("list + tuple", C520().f())
+except TypeError: print("list + tuple", 'TE')
+except Exception as e: print("list + tuple", type(e).__name__)
+class C522:
+    def __init__(self): self.a522 = [1]
+    def f(self):
+        self.a522 *= (1, 2)
+        return self.a522
+try: print("list * tuple", C522().f())
+except TypeError: print("list * tuple", 'TE')
+except Exception as e: print("list * tuple", type(e).__name__)
+class C556:
+    def __init__(self): self.a556 = [1]
+    def f(self):
+        self.a556 += b"x"
+        return self.a556
+try: print("list + bytes", C556().f())
+except TypeError: print("list + bytes", 'TE')
+except Exception as e: print("list + bytes", type(e).__name__)
+class C558:
+    def __init__(self): self.a558 = [1]
+    def f(self):
+        self.a558 *= b"x"
+        return self.a558
+try: print("list * bytes", C558().f())
+except TypeError: print("list * bytes", 'TE')
+except Exception as e: print("list * bytes", type(e).__name__)
+class C568:
+    def __init__(self): self.a568 = (1, 2)
+    def f(self):
+        self.a568 += 7
+        return self.a568
+try: print("tuple + int", C568().f())
+except TypeError: print("tuple + int", 'TE')
+except Exception as e: print("tuple + int", type(e).__name__)
+class C570:
+    def __init__(self): self.a570 = (1, 2)
+    def f(self):
+        self.a570 *= 7
+        return self.a570
+try: print("tuple * int", C570().f())
+except TypeError: print("tuple * int", 'TE')
+except Exception as e: print("tuple * int", type(e).__name__)
+class C572:
+    def __init__(self): self.a572 = (1, 2)
+    def f(self):
+        self.a572 //= 7
+        return self.a572
+try: print("tuple // int", C572().f())
+except TypeError: print("tuple // int", 'TE')
+except Exception as e: print("tuple // int", type(e).__name__)
+class C580:
+    def __init__(self): self.a580 = (1, 2)
+    def f(self):
+        self.a580 += 2.5
+        return self.a580
+try: print("tuple + float", C580().f())
+except TypeError: print("tuple + float", 'TE')
+except Exception as e: print("tuple + float", type(e).__name__)
+class C582:
+    def __init__(self): self.a582 = (1, 2)
+    def f(self):
+        self.a582 *= 2.5
+        return self.a582
+try: print("tuple * float", C582().f())
+except TypeError: print("tuple * float", 'TE')
+except Exception as e: print("tuple * float", type(e).__name__)
+class C604:
+    def __init__(self): self.a604 = (1, 2)
+    def f(self):
+        self.a604 += "ab"
+        return self.a604
+try: print("tuple + str", C604().f())
+except TypeError: print("tuple + str", 'TE')
+except Exception as e: print("tuple + str", type(e).__name__)
+class C606:
+    def __init__(self): self.a606 = (1, 2)
+    def f(self):
+        self.a606 *= "ab"
+        return self.a606
+try: print("tuple * str", C606().f())
+except TypeError: print("tuple * str", 'TE')
+except Exception as e: print("tuple * str", type(e).__name__)
+class C616:
+    def __init__(self): self.a616 = (1, 2)
+    def f(self):
+        self.a616 += None
+        return self.a616
+try: print("tuple + none", C616().f())
+except TypeError: print("tuple + none", 'TE')
+except Exception as e: print("tuple + none", type(e).__name__)
+class C618:
+    def __init__(self): self.a618 = (1, 2)
+    def f(self):
+        self.a618 *= None
+        return self.a618
+try: print("tuple * none", C618().f())
+except TypeError: print("tuple * none", 'TE')
+except Exception as e: print("tuple * none", type(e).__name__)
+class C628:
+    def __init__(self): self.a628 = (1, 2)
+    def f(self):
+        self.a628 += [1]
+        return self.a628
+try: print("tuple + list", C628().f())
+except TypeError: print("tuple + list", 'TE')
+except Exception as e: print("tuple + list", type(e).__name__)
+class C630:
+    def __init__(self): self.a630 = (1, 2)
+    def f(self):
+        self.a630 *= [1]
+        return self.a630
+try: print("tuple * list", C630().f())
+except TypeError: print("tuple * list", 'TE')
+except Exception as e: print("tuple * list", type(e).__name__)
+class C664:
+    def __init__(self): self.a664 = (1, 2)
+    def f(self):
+        self.a664 += b"x"
+        return self.a664
+try: print("tuple + bytes", C664().f())
+except TypeError: print("tuple + bytes", 'TE')
+except Exception as e: print("tuple + bytes", type(e).__name__)
+class C666:
+    def __init__(self): self.a666 = (1, 2)
+    def f(self):
+        self.a666 *= b"x"
+        return self.a666
+try: print("tuple * bytes", C666().f())
+except TypeError: print("tuple * bytes", 'TE')
+except Exception as e: print("tuple * bytes", type(e).__name__)
+class C680:
+    def __init__(self): self.a680 = {"k": 1}
+    def f(self):
+        self.a680 //= 7
+        return self.a680
+try: print("dict // int", C680().f())
+except TypeError: print("dict // int", 'TE')
+except Exception as e: print("dict // int", type(e).__name__)
+class C788:
+    def __init__(self): self.a788 = {1}
+    def f(self):
+        self.a788 //= 7
+        return self.a788
+try: print("set // int", C788().f())
+except TypeError: print("set // int", 'TE')
+except Exception as e: print("set // int", type(e).__name__)
+class C892:
+    def __init__(self): self.a892 = b"x"
+    def f(self):
+        self.a892 += 7
+        return self.a892
+try: print("bytes + int", C892().f())
+except TypeError: print("bytes + int", 'TE')
+except Exception as e: print("bytes + int", type(e).__name__)
+class C894:
+    def __init__(self): self.a894 = b"x"
+    def f(self):
+        self.a894 *= 7
+        return self.a894
+try: print("bytes * int", C894().f())
+except TypeError: print("bytes * int", 'TE')
+except Exception as e: print("bytes * int", type(e).__name__)
+class C896:
+    def __init__(self): self.a896 = b"x"
+    def f(self):
+        self.a896 //= 7
+        return self.a896
+try: print("bytes // int", C896().f())
+except TypeError: print("bytes // int", 'TE')
+except Exception as e: print("bytes // int", type(e).__name__)
+class C903:
+    def __init__(self): self.a903 = b"x"
+    def f(self):
+        self.a903 += 2.5
+        return self.a903
+try: print("bytes + float", C903().f())
+except TypeError: print("bytes + float", 'TE')
+except Exception as e: print("bytes + float", type(e).__name__)
+class C905:
+    def __init__(self): self.a905 = b"x"
+    def f(self):
+        self.a905 *= 2.5
+        return self.a905
+try: print("bytes * float", C905().f())
+except TypeError: print("bytes * float", 'TE')
+except Exception as e: print("bytes * float", type(e).__name__)
+class C925:
+    def __init__(self): self.a925 = b"x"
+    def f(self):
+        self.a925 += "ab"
+        return self.a925
+try: print("bytes + str", C925().f())
+except TypeError: print("bytes + str", 'TE')
+except Exception as e: print("bytes + str", type(e).__name__)
+class C927:
+    def __init__(self): self.a927 = b"x"
+    def f(self):
+        self.a927 *= "ab"
+        return self.a927
+try: print("bytes * str", C927().f())
+except TypeError: print("bytes * str", 'TE')
+except Exception as e: print("bytes * str", type(e).__name__)
+class C936:
+    def __init__(self): self.a936 = b"x"
+    def f(self):
+        self.a936 += None
+        return self.a936
+try: print("bytes + none", C936().f())
+except TypeError: print("bytes + none", 'TE')
+except Exception as e: print("bytes + none", type(e).__name__)
+class C938:
+    def __init__(self): self.a938 = b"x"
+    def f(self):
+        self.a938 *= None
+        return self.a938
+try: print("bytes * none", C938().f())
+except TypeError: print("bytes * none", 'TE')
+except Exception as e: print("bytes * none", type(e).__name__)
+class C947:
+    def __init__(self): self.a947 = b"x"
+    def f(self):
+        self.a947 += [1]
+        return self.a947
+try: print("bytes + list", C947().f())
+except TypeError: print("bytes + list", 'TE')
+except Exception as e: print("bytes + list", type(e).__name__)
+class C949:
+    def __init__(self): self.a949 = b"x"
+    def f(self):
+        self.a949 *= [1]
+        return self.a949
+try: print("bytes * list", C949().f())
+except TypeError: print("bytes * list", 'TE')
+except Exception as e: print("bytes * list", type(e).__name__)
+class C958:
+    def __init__(self): self.a958 = b"x"
+    def f(self):
+        self.a958 += (1, 2)
+        return self.a958
+try: print("bytes + tuple", C958().f())
+except TypeError: print("bytes + tuple", 'TE')
+except Exception as e: print("bytes + tuple", type(e).__name__)
+class C960:
+    def __init__(self): self.a960 = b"x"
+    def f(self):
+        self.a960 *= (1, 2)
+        return self.a960
+try: print("bytes * tuple", C960().f())
+except TypeError: print("bytes * tuple", 'TE')
+except Exception as e: print("bytes * tuple", type(e).__name__)

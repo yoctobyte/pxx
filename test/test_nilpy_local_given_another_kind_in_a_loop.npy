@@ -1,0 +1,993 @@
+class Q:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return "Q%d" % self.n
+def f0(n):
+    t = 2
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("int float", f0(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int float", f0(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f1(n):
+    t = 2
+    for i in range(n):
+        t = True
+    return t
+try: print("int bool", f1(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int bool", f1(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f2(n):
+    t = 2
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("int str", f2(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int str", f2(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f3(n):
+    t = 2
+    for i in range(n):
+        t = None
+    return t
+try: print("int none", f3(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int none", f3(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f4(n):
+    t = 2
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("int list", f4(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int list", f4(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f5(n):
+    t = 2
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("int tuple", f5(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int tuple", f5(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f6(n):
+    t = 2
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("int dict", f6(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int dict", f6(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f7(n):
+    t = 2
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("int bytes", f7(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int bytes", f7(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f8(n):
+    t = 2
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("int big", f8(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int big", f8(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f9(n):
+    t = 2
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("int cls", f9(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int cls", f9(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f10(n):
+    t = 2.5
+    for i in range(n):
+        t = 2
+    return t
+try: print("float int", f10(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float int", f10(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f11(n):
+    t = 2.5
+    for i in range(n):
+        t = True
+    return t
+try: print("float bool", f11(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float bool", f11(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f12(n):
+    t = 2.5
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("float str", f12(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float str", f12(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f13(n):
+    t = 2.5
+    for i in range(n):
+        t = None
+    return t
+try: print("float none", f13(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float none", f13(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f14(n):
+    t = 2.5
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("float list", f14(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float list", f14(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f15(n):
+    t = 2.5
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("float tuple", f15(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float tuple", f15(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f16(n):
+    t = 2.5
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("float dict", f16(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float dict", f16(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f17(n):
+    t = 2.5
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("float bytes", f17(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float bytes", f17(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f18(n):
+    t = 2.5
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("float big", f18(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float big", f18(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f19(n):
+    t = 2.5
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("float cls", f19(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float cls", f19(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f20(n):
+    t = True
+    for i in range(n):
+        t = 2
+    return t
+try: print("bool int", f20(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool int", f20(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f21(n):
+    t = True
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("bool float", f21(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool float", f21(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f22(n):
+    t = True
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("bool str", f22(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool str", f22(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f23(n):
+    t = True
+    for i in range(n):
+        t = None
+    return t
+try: print("bool none", f23(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool none", f23(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f24(n):
+    t = True
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("bool list", f24(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool list", f24(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f25(n):
+    t = True
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("bool tuple", f25(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool tuple", f25(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f26(n):
+    t = True
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("bool dict", f26(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool dict", f26(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f27(n):
+    t = True
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("bool bytes", f27(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool bytes", f27(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f28(n):
+    t = True
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("bool big", f28(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool big", f28(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f29(n):
+    t = True
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("bool cls", f29(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool cls", f29(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f30(n):
+    t = "ab"
+    for i in range(n):
+        t = 2
+    return t
+try: print("str int", f30(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str int", f30(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f31(n):
+    t = "ab"
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("str float", f31(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str float", f31(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f32(n):
+    t = "ab"
+    for i in range(n):
+        t = True
+    return t
+try: print("str bool", f32(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str bool", f32(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f33(n):
+    t = "ab"
+    for i in range(n):
+        t = None
+    return t
+try: print("str none", f33(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str none", f33(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f34(n):
+    t = "ab"
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("str list", f34(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str list", f34(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f35(n):
+    t = "ab"
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("str tuple", f35(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str tuple", f35(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f36(n):
+    t = "ab"
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("str dict", f36(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str dict", f36(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f37(n):
+    t = "ab"
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("str bytes", f37(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str bytes", f37(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f38(n):
+    t = "ab"
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("str big", f38(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str big", f38(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f39(n):
+    t = "ab"
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("str cls", f39(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("str cls", f39(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f40(n):
+    t = None
+    for i in range(n):
+        t = 2
+    return t
+try: print("none int", f40(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none int", f40(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f41(n):
+    t = None
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("none float", f41(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none float", f41(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f42(n):
+    t = None
+    for i in range(n):
+        t = True
+    return t
+try: print("none bool", f42(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none bool", f42(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f43(n):
+    t = None
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("none str", f43(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none str", f43(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f44(n):
+    t = None
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("none list", f44(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none list", f44(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f45(n):
+    t = None
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("none tuple", f45(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none tuple", f45(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f46(n):
+    t = None
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("none dict", f46(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none dict", f46(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f47(n):
+    t = None
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("none bytes", f47(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none bytes", f47(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f48(n):
+    t = None
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("none big", f48(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none big", f48(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f49(n):
+    t = None
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("none cls", f49(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("none cls", f49(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f50(n):
+    t = [1, 2]
+    for i in range(n):
+        t = 2
+    return t
+try: print("list int", f50(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list int", f50(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f51(n):
+    t = [1, 2]
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("list float", f51(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list float", f51(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f52(n):
+    t = [1, 2]
+    for i in range(n):
+        t = True
+    return t
+try: print("list bool", f52(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list bool", f52(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f53(n):
+    t = [1, 2]
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("list str", f53(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list str", f53(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f54(n):
+    t = [1, 2]
+    for i in range(n):
+        t = None
+    return t
+try: print("list none", f54(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list none", f54(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f55(n):
+    t = [1, 2]
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("list tuple", f55(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list tuple", f55(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f56(n):
+    t = [1, 2]
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("list dict", f56(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list dict", f56(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f57(n):
+    t = [1, 2]
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("list bytes", f57(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list bytes", f57(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f58(n):
+    t = [1, 2]
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("list big", f58(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list big", f58(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f59(n):
+    t = [1, 2]
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("list cls", f59(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("list cls", f59(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f60(n):
+    t = (1, "x")
+    for i in range(n):
+        t = 2
+    return t
+try: print("tuple int", f60(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple int", f60(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f61(n):
+    t = (1, "x")
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("tuple float", f61(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple float", f61(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f62(n):
+    t = (1, "x")
+    for i in range(n):
+        t = True
+    return t
+try: print("tuple bool", f62(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple bool", f62(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f63(n):
+    t = (1, "x")
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("tuple str", f63(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple str", f63(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f64(n):
+    t = (1, "x")
+    for i in range(n):
+        t = None
+    return t
+try: print("tuple none", f64(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple none", f64(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f65(n):
+    t = (1, "x")
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("tuple list", f65(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple list", f65(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f66(n):
+    t = (1, "x")
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("tuple dict", f66(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple dict", f66(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f67(n):
+    t = (1, "x")
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("tuple bytes", f67(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple bytes", f67(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f68(n):
+    t = (1, "x")
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("tuple big", f68(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple big", f68(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f69(n):
+    t = (1, "x")
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("tuple cls", f69(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("tuple cls", f69(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f70(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = 2
+    return t
+try: print("dict int", f70(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict int", f70(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f71(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("dict float", f71(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict float", f71(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f72(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = True
+    return t
+try: print("dict bool", f72(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict bool", f72(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f73(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("dict str", f73(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict str", f73(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f74(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = None
+    return t
+try: print("dict none", f74(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict none", f74(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f75(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("dict list", f75(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict list", f75(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f76(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("dict tuple", f76(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict tuple", f76(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f77(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("dict bytes", f77(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict bytes", f77(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f78(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("dict big", f78(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict big", f78(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f79(n):
+    t = {"k": 1}
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("dict cls", f79(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("dict cls", f79(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f80(n):
+    t = b"xy"
+    for i in range(n):
+        t = 2
+    return t
+try: print("bytes int", f80(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes int", f80(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f81(n):
+    t = b"xy"
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("bytes float", f81(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes float", f81(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f82(n):
+    t = b"xy"
+    for i in range(n):
+        t = True
+    return t
+try: print("bytes bool", f82(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes bool", f82(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f83(n):
+    t = b"xy"
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("bytes str", f83(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes str", f83(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f84(n):
+    t = b"xy"
+    for i in range(n):
+        t = None
+    return t
+try: print("bytes none", f84(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes none", f84(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f85(n):
+    t = b"xy"
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("bytes list", f85(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes list", f85(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f86(n):
+    t = b"xy"
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("bytes tuple", f86(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes tuple", f86(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f87(n):
+    t = b"xy"
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("bytes dict", f87(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes dict", f87(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f88(n):
+    t = b"xy"
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("bytes big", f88(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes big", f88(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f89(n):
+    t = b"xy"
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("bytes cls", f89(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bytes cls", f89(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f90(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = 2
+    return t
+try: print("big int", f90(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big int", f90(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f91(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("big float", f91(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big float", f91(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f92(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = True
+    return t
+try: print("big bool", f92(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big bool", f92(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f93(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("big str", f93(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big str", f93(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f94(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = None
+    return t
+try: print("big none", f94(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big none", f94(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f95(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("big list", f95(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big list", f95(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f96(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("big tuple", f96(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big tuple", f96(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f97(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("big dict", f97(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big dict", f97(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f98(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("big bytes", f98(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big bytes", f98(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f99(n):
+    t = 2 ** 70
+    for i in range(n):
+        t = Q(3)
+    return t
+try: print("big cls", f99(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big cls", f99(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f100(n):
+    t = Q(3)
+    for i in range(n):
+        t = 2
+    return t
+try: print("cls int", f100(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls int", f100(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f101(n):
+    t = Q(3)
+    for i in range(n):
+        t = 2.5
+    return t
+try: print("cls float", f101(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls float", f101(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f102(n):
+    t = Q(3)
+    for i in range(n):
+        t = True
+    return t
+try: print("cls bool", f102(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls bool", f102(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f103(n):
+    t = Q(3)
+    for i in range(n):
+        t = "ab"
+    return t
+try: print("cls str", f103(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls str", f103(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f104(n):
+    t = Q(3)
+    for i in range(n):
+        t = None
+    return t
+try: print("cls none", f104(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls none", f104(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f105(n):
+    t = Q(3)
+    for i in range(n):
+        t = [1, 2]
+    return t
+try: print("cls list", f105(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls list", f105(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f106(n):
+    t = Q(3)
+    for i in range(n):
+        t = (1, "x")
+    return t
+try: print("cls tuple", f106(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls tuple", f106(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f107(n):
+    t = Q(3)
+    for i in range(n):
+        t = {"k": 1}
+    return t
+try: print("cls dict", f107(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls dict", f107(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f108(n):
+    t = Q(3)
+    for i in range(n):
+        t = b"xy"
+    return t
+try: print("cls bytes", f108(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls bytes", f108(2))
+except Exception as e: print("exc", type(e).__name__, e)
+def f109(n):
+    t = Q(3)
+    for i in range(n):
+        t = 2 ** 70
+    return t
+try: print("cls big", f109(0))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("cls big", f109(2))
+except Exception as e: print("exc", type(e).__name__, e)

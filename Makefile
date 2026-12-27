@@ -8132,6 +8132,50 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n113_15 | diff -u test/test_nilpy_annotated_operators_12.expected -
 	./$(COMPILER) test/test_nilpy_script_with_games_and_banks.npy $(TESTTMP)/test_nilpy_n113_16
 	$(TESTTMP)/test_nilpy_n113_16 | diff -u test/test_nilpy_script_with_games_and_banks.expected -
+	./$(COMPILER) test/test_nilpy_round_of_whole_numbers.npy $(TESTTMP)/test_nilpy_n114_0
+	$(TESTTMP)/test_nilpy_n114_0 | diff -u test/test_nilpy_round_of_whole_numbers.expected -
+	./$(COMPILER) test/test_nilpy_local_given_two_kinds.npy $(TESTTMP)/test_nilpy_n114_1
+	$(TESTTMP)/test_nilpy_n114_1 | diff -u test/test_nilpy_local_given_two_kinds.expected -
+	./$(COMPILER) test/test_nilpy_local_given_another_kind_in_a_loop.npy $(TESTTMP)/test_nilpy_n114_2
+	$(TESTTMP)/test_nilpy_n114_2 | diff -u test/test_nilpy_local_given_another_kind_in_a_loop.expected -
+	./$(COMPILER) test/test_nilpy_local_changed_by_every_operator.npy $(TESTTMP)/test_nilpy_n114_3
+	$(TESTTMP)/test_nilpy_n114_3 | diff -u test/test_nilpy_local_changed_by_every_operator.expected -
+	./$(COMPILER) test/test_nilpy_local_given_what_a_def_returns.npy $(TESTTMP)/test_nilpy_n114_4
+	$(TESTTMP)/test_nilpy_n114_4 | diff -u test/test_nilpy_local_given_what_a_def_returns.expected -
+	./$(COMPILER) test/test_nilpy_result_of_either_local.npy $(TESTTMP)/test_nilpy_n114_5
+	$(TESTTMP)/test_nilpy_n114_5 | diff -u test/test_nilpy_result_of_either_local.expected -
+	./$(COMPILER) test/test_nilpy_result_of_a_nonlocal_of_two_kinds.npy $(TESTTMP)/test_nilpy_n114_6
+	$(TESTTMP)/test_nilpy_n114_6 | diff -u test/test_nilpy_result_of_a_nonlocal_of_two_kinds.expected -
+	./$(COMPILER) test/test_nilpy_class_attributes_given_other_kinds.npy $(TESTTMP)/test_nilpy_n114_7
+	$(TESTTMP)/test_nilpy_n114_7 | diff -u test/test_nilpy_class_attributes_given_other_kinds.expected -
+	./$(COMPILER) test/test_nilpy_bool_fields_counted_up.npy $(TESTTMP)/test_nilpy_n114_8
+	$(TESTTMP)/test_nilpy_n114_8 | diff -u test/test_nilpy_bool_fields_counted_up.expected -
+	./$(COMPILER) test/test_nilpy_bool_locals_counted_up.npy $(TESTTMP)/test_nilpy_n114_9
+	$(TESTTMP)/test_nilpy_n114_9 | diff -u test/test_nilpy_bool_locals_counted_up.expected -
+	./$(COMPILER) test/test_nilpy_float_and_bool_in_place.npy $(TESTTMP)/test_nilpy_n114_10
+	$(TESTTMP)/test_nilpy_n114_10 | diff -u test/test_nilpy_float_and_bool_in_place.expected -
+	./$(COMPILER) test/test_nilpy_none_handed_on_to_a_float_default.npy $(TESTTMP)/test_nilpy_n114_11
+	$(TESTTMP)/test_nilpy_n114_11 | diff -u test/test_nilpy_none_handed_on_to_a_float_default.expected -
+	./$(COMPILER) test/test_nilpy_parameters_compared_with_another_kind.npy $(TESTTMP)/test_nilpy_n114_12
+	$(TESTTMP)/test_nilpy_n114_12 | diff -u test/test_nilpy_parameters_compared_with_another_kind.expected -
+	./$(COMPILER) test/test_nilpy_twenty_classes_with_a_method.npy $(TESTTMP)/test_nilpy_n114_13
+	$(TESTTMP)/test_nilpy_n114_13 | diff -u test/test_nilpy_twenty_classes_with_a_method.expected -
+	./$(COMPILER) test/test_nilpy_fields_and_reflected_operators.npy $(TESTTMP)/test_nilpy_n114_14
+	$(TESTTMP)/test_nilpy_n114_14 | diff -u test/test_nilpy_fields_and_reflected_operators.expected -
+	./$(COMPILER) test/test_nilpy_unlike_operands_on_a_field.npy $(TESTTMP)/test_nilpy_n114_15
+	$(TESTTMP)/test_nilpy_n114_15 | diff -u test/test_nilpy_unlike_operands_on_a_field.expected -
+	./$(COMPILER) test/test_nilpy_unlike_operands.npy $(TESTTMP)/test_nilpy_n114_16
+	$(TESTTMP)/test_nilpy_n114_16 | diff -u test/test_nilpy_unlike_operands.expected -
+	./$(COMPILER) test/test_nilpy_containers_changed_in_a_field.npy $(TESTTMP)/test_nilpy_n114_17
+	$(TESTTMP)/test_nilpy_n114_17 | diff -u test/test_nilpy_containers_changed_in_a_field.expected -
+	./$(COMPILER) test/test_nilpy_none_out_of_an_indirect_call.npy $(TESTTMP)/test_nilpy_n114_18
+	$(TESTTMP)/test_nilpy_n114_18 | diff -u test/test_nilpy_none_out_of_an_indirect_call.expected -
+	./$(COMPILER) test/test_nilpy_annotated_name_then_a_def.npy $(TESTTMP)/test_nilpy_n114_19
+	$(TESTTMP)/test_nilpy_n114_19 | diff -u test/test_nilpy_annotated_name_then_a_def.expected -
+	./$(COMPILER) test/test_nilpy_fields_of_an_untyped_receiver_in_place.npy $(TESTTMP)/test_nilpy_n114_20
+	$(TESTTMP)/test_nilpy_n114_20 | diff -u test/test_nilpy_fields_of_an_untyped_receiver_in_place.expected -
+	./$(COMPILER) test/test_nilpy_unlike_operands_on_an_untyped_receiver.npy $(TESTTMP)/test_nilpy_n114_21
+	$(TESTTMP)/test_nilpy_n114_21 | diff -u test/test_nilpy_unlike_operands_on_an_untyped_receiver.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

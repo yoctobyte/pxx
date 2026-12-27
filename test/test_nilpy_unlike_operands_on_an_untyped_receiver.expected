@@ -1,0 +1,75 @@
+int + str TE
+int * str ababababababab
+int + none TE
+int * none TE
+int + list TE
+int * list [1, 1, 1, 1, 1, 1, 1]
+int + tuple TE
+int * tuple (1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2)
+int + bytes TE
+int * bytes b'xxxxxxx'
+float + str TE
+float * str TE
+float + none TE
+float * none TE
+float + list TE
+float * list TE
+float + tuple TE
+float * tuple TE
+float + bytes TE
+float * bytes TE
+str + int TE
+str * int ababababababab
+str // int TE
+str + float TE
+str * float TE
+str + none TE
+str * none TE
+str + list TE
+str * list TE
+str + tuple TE
+str * tuple TE
+str + bytes TE
+str * bytes TE
+none // int TE
+list + int TE
+list * int [1, 1, 1, 1, 1, 1, 1]
+list // int TE
+list + float TE
+list * float TE
+list + str [1, 'a', 'b']
+list * str TE
+list + none TE
+list * none TE
+list + tuple [1, 1, 2]
+list * tuple TE
+list + bytes [1, 120]
+list * bytes TE
+tuple + int TE
+tuple * int (1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2, 1, 2)
+tuple // int TE
+tuple + float TE
+tuple * float TE
+tuple + str TE
+tuple * str TE
+tuple + none TE
+tuple * none TE
+tuple + list TE
+tuple * list TE
+tuple + bytes TE
+tuple * bytes TE
+dict // int TE
+set // int TE
+bytes + int TE
+bytes * int b'xxxxxxx'
+bytes // int TE
+bytes + float TE
+bytes * float TE
+bytes + str TE
+bytes * str TE
+bytes + none TE
+bytes * none TE
+bytes + list TE
+bytes * list TE
+bytes + tuple TE
+bytes * tuple TE

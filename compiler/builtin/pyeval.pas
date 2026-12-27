@@ -886,6 +886,7 @@ var r: PPyRec;
 begin
   r := PPyRec(@Result);
   r^.VType := 7; r^.Payload := Int64(p);
+  if p = nil then r^.VType := 0;
   { slot takes its own +1 (magic-guarded; see the borrow-everywhere note in
     feature-nilpy-object-reclamation slice 2) }
   PXXObjRetain(p);
@@ -901,6 +902,7 @@ var r: PPyRec;
 begin
   r := PPyRec(@Result);
   r^.VType := 7; r^.Payload := Int64(p);
+  if p = nil then r^.VType := 0;
 end;
 
 { ---- promotable-int (bignum) integer layer --------------------------------
@@ -1795,6 +1797,7 @@ begin
     begin
       PPyRec(@res)^.VType := 7;
       PPyRec(@res)^.Payload := q;
+      if q = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
       if not owned then PXXObjRetain(Pointer(NativeInt(q)));      { slot owns +1 (magic-guarded) }
     end
     else if rk = 0 then res := MakeNone
@@ -1880,6 +1883,7 @@ begin
       if q <> 0 then
       begin
         PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := q;
+        if q = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
         if not owned then PXXObjRetain(Pointer(NativeInt(q)));
       end;
     end
@@ -2462,6 +2466,7 @@ begin
         if (rk = 6) or (rk = 17) then
         begin
           PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
+          if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
           if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
         end
         else if rk = 0 then res := MakeNone
@@ -2513,6 +2518,7 @@ begin
     if (rk = 6) or (rk = 17) then
     begin
       PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
+      if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
       if not owned then PXXObjRetain(Pointer(NativeInt(pret)));   { slot owns +1 (magic-guarded) }
     end
     else if rk = 0 then res := MakeNone
@@ -2695,6 +2701,7 @@ begin
               + 'bridge has thunks for');
     end;
     PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := pret;
+    if pret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
     if not owned then PXXObjRetain(Pointer(NativeInt(pret)));
     Exit;
   end;
@@ -2780,6 +2787,7 @@ begin
       (no-op on unheadered Pascal instances; the variant's scope-exit release
       balances it once the object arms are live). }
     r^.VType := 7; r^.Payload := PInt64(p)^;
+    if r^.Payload = 0 then r^.VType := 0;
     PXXObjRetain(Pointer(NativeInt(r^.Payload)));
   end;
 end;
@@ -9448,6 +9456,7 @@ begin
     begin
       res := MakeNone;
       PPyRec(@res)^.VType := 7; PPyRec(@res)^.Payload := ret;
+      if ret = 0 then PPyRec(@res)^.VType := 0;      { a None in the slot of a class }
       if (mi^.Flags and RTTI_METH_FLAG_HASSIG) = 0 then PXXObjRetain(Pointer(NativeInt(ret)));
     end
     else if rk = 2 then res := pyvar_of_bool(ret <> 0)

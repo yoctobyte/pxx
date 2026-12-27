@@ -3411,6 +3411,19 @@ end;
   side, so `x = x + 1` in a loop with no float in sight never reaches it and
   keeps the promo width it exists for.
   bug-n-rebinding-an-int-parameter-twice-across-the-float-boundary-is-refused }
+{ what `x op= y` computes: a float with a bool is a float, an int with one an
+  int, and no value that is one or the other }
+function PyRetIsIntDefault(tk: TTypeKind): Boolean; forward;
+function PyRetSureKind(lo, hi: Integer): Integer; forward;
+function PyWidenAug(a, b: TTypeKind): TTypeKind;
+begin
+  if (TypeIsFloat(a) and (b = tyBoolean)) or ((a = tyBoolean) and TypeIsFloat(b)) then
+    PyWidenAug := tyDouble
+  else if (PyRetIsIntDefault(a) and (b = tyBoolean)) or ((a = tyBoolean) and PyRetIsIntDefault(b)) then
+    PyWidenAug := tyInt64
+  else PyWidenAug := PyWiden(a, b);
+end;
+
 function PyWidenBinding(a, b: TTypeKind): TTypeKind;
 begin
   if (TypeIsPromoInt(a) and TypeIsFloat(b)) or
@@ -11048,6 +11061,39 @@ begin
             (GetTokenStr(j - 2) = 'cls');
 end;
 
+{ Does some store in the program surely put another kind into `.attrName`, a
+  class attribute annotated as the scalar tk: `n: int = 0` and `c.n = None`,
+  `self.n += 0.5`, `on: bool = False` and `self.on += 1`? What cannot be told
+  leaves the annotation its word, and a whole number a float field its type. }
+function PyAnnAttrOutgrown(const attrName: AnsiString; tk: TTypeKind): Boolean;
+var k, j, e, b, a: Integer; op: TTokenKind;
+begin
+  Result := False;
+  if TypeIsFloat(tk) then a := 2
+  else if tk = tyBoolean then a := 3
+  else if (tk = tyInt64) or (tk = tyInteger) then a := 1
+  else if tk = tyAnsiString then a := 4
+  else Exit;
+  PyIndexAttrStores;
+  for k := 0 to PyAttrStoreCount - 1 do
+  begin
+    j := PyAttrStoreTok[k];
+    if (Tokens[j].SLen <> Length(attrName)) or (GetTokenStr(j) <> attrName) then Continue;
+    op := Tokens[j + 1].Kind;
+    if (op <> tkAssign) and (PyAugFldTok(op) = tkEOF) then Continue;
+    e := j + 2;
+    while (e < TokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e);
+    b := PyRetSureKind(j + 2, e);
+    if op = tkAssign then
+      Result := (b <> 0) and (b <> 8) and (b <> a) and not ((a = 2) and (b = 1))
+    else if a = 3 then
+      Result := not ((op in [tkAmpEq, tkPipeEq, tkXorEq]) and (b in [0, 3, 8]))
+    else if a = 1 then
+      Result := (op in [tkTrueDivEq, tkPowEq]) or (b = 2);
+    if Result then Exit;
+  end;
+end;
+
 function PyClsAttrSlotType(const clsName, attrName: AnsiString; tk: TTypeKind;
                            annotated: Boolean): TTypeKind;
 { The type of the shared slot of a class attribute that starts as a literal of
@@ -11101,7 +11147,8 @@ begin
               (PyInferExprType(a, e) in [tyInt64, tyInteger]) then vt := tk
       else if tk in [tyDouble, tyAnsiString] then vt := tk
       else vt := tyVariant;
-      if (vt <> tk) and not (annotated and (vt in [tyUnknown, tyVariant])) then
+      if (vt <> tk) and not (annotated and (vt in [tyUnknown, tyVariant]) and
+                             not PyAnnAttrOutgrown(attrName, tk)) then
         Result := tyVariant;
     end;
     Inc(k);
@@ -22136,6 +22183,12 @@ begin
     ASTRight[binN] := valNode;
     ASTTk[binN] := UFldTk[fi];
     if augOp = Ord(tkPowEq) then binN := PyAugValue(lhsN, valNode, tkPowEq, True)
+    else
+    { `h.xs *= 2`, `h.name += 3`: the operator of the two is found when it runs.
+      The node above doubled the address of the list. }
+    if (PyAugKindGroup(UFldTk[fi]) <> 0) and (PyAugOperandGroup(valNode) <> 0) and
+       ((PyAugKindGroup(UFldTk[fi]) <> PyAugOperandGroup(valNode)) or (PyAugKindGroup(UFldTk[fi]) = 3)) then
+      binN := PyAugValue(PyForceVariant(lhsN), PyForceVariant(valNode), TTokenKind(augOp), False)
     else
     { a Variant operand makes a Variant sum; typed as the field's int, the
       store took the ADDRESS of the sum }
@@ -43160,6 +43213,22 @@ begin
     ASTSLen[Result] := PY_BINOP_AUGMENTED;
 end;
 
+function PyAugOperandGroup(n: Integer): Integer;
+begin
+  Result := PyAugKindGroup(ASTTk[n]);
+end;
+
+function PyAugKindGroup(tk: Integer): Integer;
+{ 1 a number, 2 a str, 3 an object, 0 what is known when it runs }
+var t: TTypeKind;
+begin
+  t := IntToTypeKind(tk);
+  if TypeIsFloat(t) or PyIsMachineIntTk(t) or TypeIsPromoInt(t) then Result := 1
+  else if (t = tyString) or (t = tyAnsiString) then Result := 2
+  else if t = tyClass then Result := 3
+  else Result := 0;
+end;
+
 function PyAugFldTok(k: TTokenKind): TTokenKind;
 { PyAugBinTok with `**=`, which has no binary token, as itself }
 begin
@@ -48585,8 +48654,8 @@ begin
         { widen, don't copy the lhs type: `n -= 0x10000000000000000` on an int
           target must type the binop PROMO or the wide literal is machine-lowered
           (out of range); the promo->int store then narrows mod 2^64 }
-        ASTTk[node] := Ord(PyWiden(IntToTypeKind(ASTTk[lhsNode]),
-                                   IntToTypeKind(ASTTk[CurASTNode])));
+        ASTTk[node] := Ord(PyWidenAug(IntToTypeKind(ASTTk[lhsNode]),
+                                      IntToTypeKind(ASTTk[CurASTNode])));
       rhsNode := node;
     end
     else
@@ -48876,8 +48945,8 @@ begin
       ASTTk[node] := Ord(PyTrueDivResultTk(Syms[symIdx].TypeKind,
                                             IntToTypeKind(ASTTk[CurASTNode])))
     else
-      ASTTk[node] := Ord(PyWiden(Syms[symIdx].TypeKind,
-                                 IntToTypeKind(ASTTk[CurASTNode])));
+      ASTTk[node] := Ord(PyWidenAug(Syms[symIdx].TypeKind,
+                                    IntToTypeKind(ASTTk[CurASTNode])));
     { An accumulator written the AUGMENTED way is still an accumulator, and
       Python ints have no ceiling. The PLAIN spelling already promotes — module
       scope through PyBlkIntArith ("an accumulator: `n = n * 2`"), inside a def
@@ -54551,6 +54620,146 @@ begin
     Result := PyClsAttrEqIdx(k, TokCount);
 end;
 
+{ What the tokens lo..hi - 1 of an assignment surely are: 1 an int, 2 a float,
+  3 a bool, 4 a str, 5 None, 6 an object, 7 bytes, 8 what
+  a def above gives that is typed nothing; 0 where a name has a say }
+function PyRetSureKind(lo, hi: Integer): Integer;
+var k, pi: Integer; t: TTypeKind; names: Boolean;
+begin
+  Result := 0;
+  if lo >= hi then Exit;
+  if (hi = lo + 1) and (Tokens[lo].Kind = tkNil) then begin Result := 5; Exit; end;
+  { `b"xy"`, as the lexer writes it }
+  if (hi = lo + 4) and (Tokens[lo].Kind = tkIdent) and (Tokens[lo + 1].Kind = tkLParen) and
+     (Tokens[lo + 2].Kind = tkString) and (GetTokenStr(lo) = 'bytes') then begin Result := 7; Exit; end;
+  { `g()` of a def further up: both passes know its result }
+  if (Tokens[lo].Kind = tkIdent) and (lo + 2 < hi) and (Tokens[lo + 1].Kind = tkLParen) and
+     (PyEndOfGroup(lo + 1, hi) = hi) then
+  begin
+    pi := PyOwnDefProc(GetTokenStr(lo));
+    if (pi >= 0) and (ProcPyDefTok[pi] < lo) then
+    begin
+      t := Procs[pi].RetType;
+      if TypeIsFloat(t) then Result := 2
+      else if t = tyBoolean then Result := 3
+      else if (t = tyString) or (t = tyAnsiString) then Result := 4
+      else if t = tyClass then Result := 6
+      else if PyRetIsIntDefault(t) or TypeIsPromoInt(t) then Result := 1
+      else Result := 8;
+      Exit;
+    end;
+  end;
+  names := False;
+  for k := lo to hi - 1 do
+    if Tokens[k].Kind in [tkIdent, tkIf, tkAnd, tkOr, tkFor, tkNil, tkAssign] then names := True;
+  { `Q(3)` }
+  if names and not ((Tokens[lo].Kind = tkIdent) and (lo + 1 < hi) and (Tokens[lo + 1].Kind = tkLParen) and
+                    IsClassType(GetTokenStr(lo)) and (PyEndOfGroup(lo + 1, hi) = hi)) and
+     not (Tokens[lo].Kind in [tkLBrack, tkBegin]) then Exit;
+  if (Tokens[lo].Kind in [tkLBrack, tkBegin]) and (PyEndOfGroup(lo, hi) <> hi) then Exit;
+  t := PyInferExprType(lo, hi);
+  if TypeIsFloat(t) then Result := 2
+  else if t = tyBoolean then Result := 3
+  else if (t = tyString) or (t = tyAnsiString) then Result := 4
+  else if t = tyClass then Result := 6
+  else if PyRetIsIntDefault(t) or TypeIsPromoInt(t) then
+  begin
+    { the default as well: only of numbers }
+    for k := lo to hi - 1 do
+      if not (Tokens[k].Kind in [tkInteger, tkPlus, tkMinus, tkStar, tkShl, tkShr, tkLParen, tkRParen]) then Exit;
+    Result := 1;
+  end;
+end;
+
+{ Does this body give the local nm values no one machine type holds, `t = 2.5`
+  and `t = 2`, `t = True` and `t += 1`? The local is a variant then, and so is
+  what `return t` gives: the scan took the last type it knew. }
+function PyRetTwoKinds(scanFrom, scanTo: Integer; const nm: AnsiString; out a: Integer): Boolean;
+var k, e2, b, eq: Integer;
+begin
+  Result := False;
+  a := 0;
+  for k := scanFrom to scanTo - 1 do
+    if (Tokens[k].Kind = tkIdent) and (k + 2 < TokCount) and PyWholeTargetAt(k, scanFrom) and
+       (GetTokenStr(k) = nm) then
+    begin
+      if (a = 3) and (PyAugFldTok(Tokens[k + 1].Kind) <> tkEOF) then begin Result := True; Exit; end;
+      eq := PyLocalAsgEqIdx(k, scanFrom);
+      if eq < 0 then Continue;
+      e2 := eq + 1;
+      while (e2 < TokCount) and not (Tokens[e2].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF]) do Inc(e2);
+      b := PyRetSureKind(eq + 1, e2);
+      if b = 0 then Continue;
+      if (a <> 0) and (a <> b) and
+         { an object or a str slot holds None }
+         not (((a = 5) and (b in [4, 6])) or ((b = 5) and (a in [4, 6]))) then
+      begin
+        Result := True;
+        Exit;
+      end;
+      if b <> 5 then a := b else if a = 0 then a := 5;
+    end;
+end;
+
+{ `return a if c else b`: do the arms, literals or locals, differ in that way?
+  kind gets what they are }
+function PyRetArmsDiffer(lo, hi, scanFrom: Integer; out kind: Integer): Boolean;
+var k, d, qi, qe, b: Integer;
+begin
+  Result := False;
+  kind := 0;
+  d := 0; qi := -1; qe := -1;
+  for k := lo to hi - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d)
+    else if d = 0 then
+    begin
+      if (Tokens[k].Kind = tkComma) or (Tokens[k].Kind = tkColon) then Exit;
+      if (Tokens[k].Kind = tkIf) and (qi < 0) then qi := k;
+      if (Tokens[k].Kind = tkElse) and (qi >= 0) and (qe < 0) then qe := k;
+    end;
+  if qe < 0 then
+  begin
+    if (hi = lo + 1) and (Tokens[lo].Kind = tkIdent) then
+      Result := PyRetTwoKinds(scanFrom, lo, GetTokenStr(lo), kind)
+    else kind := PyRetSureKind(lo, hi);
+    Exit;
+  end;
+  if PyRetArmsDiffer(lo, qi, scanFrom, kind) or PyRetArmsDiffer(qe + 1, hi, scanFrom, b) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (kind = 0) or (b = 0) then Exit;
+  Result := (kind <> b) and not (((kind = 5) and (b in [4, 6])) or ((b = 5) and (kind in [4, 6])));
+  if kind = 5 then kind := b;
+end;
+
+procedure PyFJEnclosingDef(p: Integer; out hdrFrom, bodyFrom: Integer); forward;
+
+{ `return t` in a nested def with `nonlocal t`: what the def around it, and all
+  in it, give the name }
+function PyRetNonlocalKinds(j, bodyFrom: Integer; const nm: AnsiString): Boolean;
+var h, b, at, stop, k: Integer; own: Boolean;
+begin
+  Result := False;
+  own := False;
+  for k := bodyFrom to j - 1 do
+    if (Tokens[k].Kind = tkIdent) and PyNcIs(k, 'nonlocal') then own := True;
+  if not own then Exit;
+  if not PyBodyDeclaresNonlocal(bodyFrom, j, nm) then Exit;
+  h := j;
+  while True do
+  begin
+    PyFJEnclosingDef(h, h, b);
+    if h < 0 then Exit;
+    if b <> bodyFrom then
+      if not PyBodyDeclaresNonlocal(b, PyDefBlockEnd(h, at), nm) then Break;
+  end;
+  stop := PyDefBlockEnd(h, at);
+  Result := PyRetTwoKinds(b, stop, nm, k);
+end;
+
 function PyRetRecvClass(scanFrom, scanTo: Integer; const recvNm: AnsiString): Integer;
 { The class a local of this body was last bound to, from its `recv = ClassName(`
   assignment. Token-only, like every other chase in this scan: PyInferExprType's
@@ -55511,6 +55720,18 @@ begin
           cur := tyVariant;
           PyInferLastCi := -1;
         end;
+      end;
+      if (cur <> tyVariant) and (e = j + 2) and (Tokens[j + 1].Kind = tkIdent) and
+         (PyRetTwoKinds(bodyScanStart, j, GetTokenStr(j + 1), k) or
+          PyRetNonlocalKinds(j, bodyScanStart, GetTokenStr(j + 1))) then
+      begin
+        cur := tyVariant;
+        PyInferLastCi := -1;
+      end;
+      if (cur <> tyVariant) and (e > j + 5) and PyRetArmsDiffer(j + 1, e, bodyScanStart, k) then
+      begin
+        cur := tyVariant;
+        PyInferLastCi := -1;
       end;
       { `return 2 ** 70` — and any `**` at all. It has no binary token in this
         frontend: PyMakePow lowers it to a `pypow_v` CALL, whose result is a
@@ -59512,6 +59733,26 @@ begin
   Result := True;
 end;
 
+{ Is the name at token a, in the def at token d, a parameter whose default is no
+  number, or a local that surely gets something else? }
+function PyHandsOnNoNumber(d, a: Integer): Boolean;
+var k, ind, dep, kind: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GetTokenStr(a);
+  ind := PyFindSuiteIndent(d, TokCount);
+  if ind < 0 then Exit;
+  dep := 0;
+  for k := d + 1 to ind - 1 do
+    if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(dep)
+    else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(dep)
+    else if (dep = 1) and (Tokens[k].Kind = tkIdent) and (Tokens[k - 1].Kind in [tkLParen, tkComma]) and
+            (Tokens[k + 1].Kind = tkAssign) and
+            (Tokens[k + 2].Kind in [tkNil, tkString, tkLBrack, tkBegin, tkLParen]) then
+      if GetTokenStr(k) = nm then begin Result := True; Exit; end;
+  Result := PyRetTwoKinds(ind + 1, a, nm, kind) or (kind >= 4);
+end;
+
 function PyParamTypeFromSites(defTok: Integer; const pname: AnsiString;
                               mode: Integer; const clsName: AnsiString): TTypeKind;
 { A BARE parameter of the def at defTok: what type do its CALL SITES pass?
@@ -60116,7 +60357,10 @@ begin
         { Only a FLOAT default stands beside a site nobody can type. An int
           claim cut 2.5 to 2 and a big int to its low 64 bits, and str() of a
           list is its text, all without a word. }
-        if (dfltS < 0) or (agreed <> tyDouble) or (t <> tyUnknown) then gaveUp := True;
+        if (dfltS < 0) or (agreed <> tyDouble) or (t <> tyUnknown) then gaveUp := True
+        { ...and one that hands on what is no number: `def go(t=None): wait(t)` }
+        else if (argE = argS + 1) and (Tokens[argS].Kind = tkIdent) and (best >= 0) and
+                PyHandsOnNoNumber(best, argS) then gaveUp := True;
       end
       else if nSites = 0 then agreed := t
       else if agreed <> t then gaveUp := True;
@@ -61164,6 +61408,8 @@ var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; n
   var nt: TTypeKind;
   begin
     After := ft;
+    { `self.s += V(1)`: what its __radd__ gives }
+    if (vt = tyClass) and (TypeIsFloat(ft) or (ft = tyAnsiString) or (ft = tyString)) then After := tyVariant;
     if not (PyIsMachineIntTk(ft) or (ft = tyBoolean)) then Exit;
     nt := ft;
     if op in [tkTrueDivEq, tkPowEq] then
@@ -61179,9 +61425,12 @@ var k, j, e, ci, best, ent, st, memoN: Integer; op: TTokenKind; vt: TTypeKind; n
     else if op in [tkStarEq, tkShlEq] then nt := tyVariant
     else if op in [tkSlashEq, tkModEq] then
     begin
-      if not PyIsMachineIntTk(vt) then nt := tyVariant;
+      if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant
+      else if ft = tyBoolean then nt := tyInt64;
     end
-    else if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant;
+    else if not (PyIsMachineIntTk(vt) or (vt = tyBoolean)) then nt := tyVariant
+    { `on |= 1` is an int, `on |= True` a bool }
+    else if (ft = tyBoolean) and (vt <> tyBoolean) then nt := tyInt64;
     After := nt;
   end;
 
@@ -61736,6 +61985,7 @@ begin
         if j >= 0 then
           if not (PyClsAttrAnnIs(i, tk) and (IntToTypeKind(PyFJTk[j]) = tyVariant)) then
             tk := PyWidenBinding(tk, IntToTypeKind(PyFJTk[j]));
+        if PyClsAttrAnnIs(i, tk) and PyAnnAttrOutgrown(GetTokenStr(i), tk) then tk := tyVariant;
       end;
       PyClsAttrEnsureGlobal(ci, Tokens[i].SOffset, Tokens[i].SLen, tk, REC_NONE,
                             caClassW and caInstW);
@@ -79533,6 +79783,13 @@ begin
           at its own site. }
         if ((prevTok = -203) or (prevTok = -204)) and
            TypeIsPromoInt(IntToTypeKind(ASTTk[CurASTNode])) then
+        begin
+          LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
+          Exit;
+        end;
+        { and of a machine int: i386 and riscv32 rounded its lower half only }
+        if not PasSourceNow and (prevTok = -204) and PyIsMachineIntTk(IntToTypeKind(ASTTk[CurASTNode])) and
+           (IntToTypeKind(ASTTk[CurASTNode]) <> tyBoolean) then
         begin
           LastExprTk := IntToTypeKind(ASTTk[CurASTNode]);
           Exit;

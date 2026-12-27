@@ -1,0 +1,675 @@
+class Q:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return "Q%d" % self.n
+def f0(o, big):
+    t = 2
+    t += 1
+    return t
+try: print("int += 1", f0(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int += 1", f0(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f1(o, big):
+    t = 2
+    t += 1.5
+    return t
+try: print("int += 1.5", f1(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int += 1.5", f1(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f2(o, big):
+    t = 2
+    t -= 1
+    return t
+try: print("int -= 1", f2(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int -= 1", f2(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f3(o, big):
+    t = 2
+    t *= 2
+    return t
+try: print("int *= 2", f3(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int *= 2", f3(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f4(o, big):
+    t = 2
+    t *= 0.5
+    return t
+try: print("int *= 0.5", f4(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int *= 0.5", f4(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f5(o, big):
+    t = 2
+    t //= 2
+    return t
+try: print("int //= 2", f5(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int //= 2", f5(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f6(o, big):
+    t = 2
+    t %= 2
+    return t
+try: print("int %= 2", f6(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int %= 2", f6(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f7(o, big):
+    t = 2
+    t **= 2
+    return t
+try: print("int **= 2", f7(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int **= 2", f7(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f8(o, big):
+    t = 2
+    t /= 2
+    return t
+try: print("int /= 2", f8(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int /= 2", f8(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f9(o, big):
+    t = 2
+    t |= 1
+    return t
+try: print("int |= 1", f9(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int |= 1", f9(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f10(o, big):
+    t = 2
+    t &= 1
+    return t
+try: print("int &= 1", f10(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int &= 1", f10(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f11(o, big):
+    t = 2
+    t ^= 1
+    return t
+try: print("int ^= 1", f11(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int ^= 1", f11(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f12(o, big):
+    t = 2
+    t <<= 3
+    return t
+try: print("int <<= 3", f12(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int <<= 3", f12(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f13(o, big):
+    t = 2
+    t >>= 1
+    return t
+try: print("int >>= 1", f13(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int >>= 1", f13(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f14(o, big):
+    t = 2
+    t += True
+    return t
+try: print("int += True", f14(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int += True", f14(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f15(o, big):
+    t = 2
+    t -= True
+    return t
+try: print("int -= True", f15(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int -= True", f15(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f16(o, big):
+    t = 2
+    t *= True
+    return t
+try: print("int *= True", f16(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int *= True", f16(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f17(o, big):
+    t = 2
+    t += big
+    return t
+try: print("int += big", f17(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int += big", f17(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f18(o, big):
+    t = 2
+    t *= big
+    return t
+try: print("int *= big", f18(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int *= big", f18(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f19(o, big):
+    t = 2
+    t += o
+    return t
+try: print("int += o", f19(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("int += o", f19(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f20(o, big):
+    t = 2.5
+    t += 1
+    return t
+try: print("float += 1", f20(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float += 1", f20(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f21(o, big):
+    t = 2.5
+    t += 1.5
+    return t
+try: print("float += 1.5", f21(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float += 1.5", f21(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f22(o, big):
+    t = 2.5
+    t -= 1
+    return t
+try: print("float -= 1", f22(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float -= 1", f22(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f23(o, big):
+    t = 2.5
+    t *= 2
+    return t
+try: print("float *= 2", f23(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float *= 2", f23(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f24(o, big):
+    t = 2.5
+    t *= 0.5
+    return t
+try: print("float *= 0.5", f24(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float *= 0.5", f24(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f25(o, big):
+    t = 2.5
+    t //= 2
+    return t
+try: print("float //= 2", f25(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float //= 2", f25(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f26(o, big):
+    t = 2.5
+    t %= 2
+    return t
+try: print("float %= 2", f26(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float %= 2", f26(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f27(o, big):
+    t = 2.5
+    t **= 2
+    return t
+try: print("float **= 2", f27(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float **= 2", f27(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f28(o, big):
+    t = 2.5
+    t /= 2
+    return t
+try: print("float /= 2", f28(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float /= 2", f28(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f29(o, big):
+    t = 2.5
+    t += True
+    return t
+try: print("float += True", f29(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float += True", f29(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f30(o, big):
+    t = 2.5
+    t -= True
+    return t
+try: print("float -= True", f30(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float -= True", f30(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f31(o, big):
+    t = 2.5
+    t *= True
+    return t
+try: print("float *= True", f31(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float *= True", f31(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f32(o, big):
+    t = 2.5
+    t += big
+    return t
+try: print("float += big", f32(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float += big", f32(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f33(o, big):
+    t = 2.5
+    t *= big
+    return t
+try: print("float *= big", f33(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float *= big", f33(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f34(o, big):
+    t = 2.5
+    t += o
+    return t
+try: print("float += o", f34(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("float += o", f34(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f35(o, big):
+    t = True
+    t += 1
+    return t
+try: print("bool += 1", f35(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool += 1", f35(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f36(o, big):
+    t = True
+    t += 1.5
+    return t
+try: print("bool += 1.5", f36(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool += 1.5", f36(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f37(o, big):
+    t = True
+    t -= 1
+    return t
+try: print("bool -= 1", f37(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool -= 1", f37(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f38(o, big):
+    t = True
+    t *= 2
+    return t
+try: print("bool *= 2", f38(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool *= 2", f38(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f39(o, big):
+    t = True
+    t *= 0.5
+    return t
+try: print("bool *= 0.5", f39(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool *= 0.5", f39(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f40(o, big):
+    t = True
+    t //= 2
+    return t
+try: print("bool //= 2", f40(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool //= 2", f40(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f41(o, big):
+    t = True
+    t %= 2
+    return t
+try: print("bool %= 2", f41(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool %= 2", f41(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f42(o, big):
+    t = True
+    t **= 2
+    return t
+try: print("bool **= 2", f42(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool **= 2", f42(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f43(o, big):
+    t = True
+    t /= 2
+    return t
+try: print("bool /= 2", f43(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool /= 2", f43(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f44(o, big):
+    t = True
+    t |= 1
+    return t
+try: print("bool |= 1", f44(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool |= 1", f44(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f45(o, big):
+    t = True
+    t &= 1
+    return t
+try: print("bool &= 1", f45(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool &= 1", f45(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f46(o, big):
+    t = True
+    t ^= 1
+    return t
+try: print("bool ^= 1", f46(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool ^= 1", f46(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f47(o, big):
+    t = True
+    t <<= 3
+    return t
+try: print("bool <<= 3", f47(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool <<= 3", f47(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f48(o, big):
+    t = True
+    t >>= 1
+    return t
+try: print("bool >>= 1", f48(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool >>= 1", f48(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f49(o, big):
+    t = True
+    t += True
+    return t
+try: print("bool += True", f49(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool += True", f49(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f50(o, big):
+    t = True
+    t -= True
+    return t
+try: print("bool -= True", f50(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool -= True", f50(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f51(o, big):
+    t = True
+    t *= True
+    return t
+try: print("bool *= True", f51(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool *= True", f51(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f52(o, big):
+    t = True
+    t += big
+    return t
+try: print("bool += big", f52(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool += big", f52(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f53(o, big):
+    t = True
+    t *= big
+    return t
+try: print("bool *= big", f53(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool *= big", f53(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f54(o, big):
+    t = True
+    t += o
+    return t
+try: print("bool += o", f54(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("bool += o", f54(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f55(o, big):
+    t = 2 ** 70
+    t += 1
+    return t
+try: print("big += 1", f55(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big += 1", f55(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f56(o, big):
+    t = 2 ** 70
+    t += 1.5
+    return t
+try: print("big += 1.5", f56(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big += 1.5", f56(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f57(o, big):
+    t = 2 ** 70
+    t -= 1
+    return t
+try: print("big -= 1", f57(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big -= 1", f57(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f58(o, big):
+    t = 2 ** 70
+    t *= 2
+    return t
+try: print("big *= 2", f58(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big *= 2", f58(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f59(o, big):
+    t = 2 ** 70
+    t *= 0.5
+    return t
+try: print("big *= 0.5", f59(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big *= 0.5", f59(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f60(o, big):
+    t = 2 ** 70
+    t //= 2
+    return t
+try: print("big //= 2", f60(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big //= 2", f60(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f61(o, big):
+    t = 2 ** 70
+    t %= 2
+    return t
+try: print("big %= 2", f61(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big %= 2", f61(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f62(o, big):
+    t = 2 ** 70
+    t **= 2
+    return t
+try: print("big **= 2", f62(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big **= 2", f62(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f63(o, big):
+    t = 2 ** 70
+    t /= 2
+    return t
+try: print("big /= 2", f63(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big /= 2", f63(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f64(o, big):
+    t = 2 ** 70
+    t |= 1
+    return t
+try: print("big |= 1", f64(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big |= 1", f64(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f65(o, big):
+    t = 2 ** 70
+    t &= 1
+    return t
+try: print("big &= 1", f65(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big &= 1", f65(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f66(o, big):
+    t = 2 ** 70
+    t ^= 1
+    return t
+try: print("big ^= 1", f66(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big ^= 1", f66(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f67(o, big):
+    t = 2 ** 70
+    t <<= 3
+    return t
+try: print("big <<= 3", f67(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big <<= 3", f67(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f68(o, big):
+    t = 2 ** 70
+    t >>= 1
+    return t
+try: print("big >>= 1", f68(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big >>= 1", f68(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f69(o, big):
+    t = 2 ** 70
+    t += True
+    return t
+try: print("big += True", f69(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big += True", f69(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f70(o, big):
+    t = 2 ** 70
+    t -= True
+    return t
+try: print("big -= True", f70(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big -= True", f70(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f71(o, big):
+    t = 2 ** 70
+    t *= True
+    return t
+try: print("big *= True", f71(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big *= True", f71(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f72(o, big):
+    t = 2 ** 70
+    t += big
+    return t
+try: print("big += big", f72(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big += big", f72(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f73(o, big):
+    t = 2 ** 70
+    t *= big
+    return t
+try: print("big *= big", f73(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big *= big", f73(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f74(o, big):
+    t = 2 ** 70
+    t += o
+    return t
+try: print("big += o", f74(2.5, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+try: print("big += o", f74(3, 2 ** 65))
+except Exception as e: print("exc", type(e).__name__, e)
+def f75(o):
+    t = "ab"
+    t += "ab"
+    return t
+try: print("str += 'ab'", f75("ab"))
+except Exception as e: print("exc", type(e).__name__, e)
+def f76(o):
+    t = "ab"
+    t *= 2
+    return t
+try: print("str *= 2", f76("ab"))
+except Exception as e: print("exc", type(e).__name__, e)
+def f77(o):
+    t = "ab"
+    t += o
+    return t
+try: print("str += o", f77("ab"))
+except Exception as e: print("exc", type(e).__name__, e)
+def f78(o):
+    t = [1, 2]
+    t += [1, 2]
+    return t
+try: print("list += [1, 2]", f78([1, 2]))
+except Exception as e: print("exc", type(e).__name__, e)
+def f79(o):
+    t = [1, 2]
+    t *= 2
+    return t
+try: print("list *= 2", f79([1, 2]))
+except Exception as e: print("exc", type(e).__name__, e)
+def f80(o):
+    t = [1, 2]
+    t += o
+    return t
+try: print("list += o", f80([1, 2]))
+except Exception as e: print("exc", type(e).__name__, e)
+def f81(o):
+    t = (1, "x")
+    t += (1, "x")
+    return t
+try: print("tuple += (1, 'x')", f81((1, "x")))
+except Exception as e: print("exc", type(e).__name__, e)
+def f82(o):
+    t = (1, "x")
+    t *= 2
+    return t
+try: print("tuple *= 2", f82((1, "x")))
+except Exception as e: print("exc", type(e).__name__, e)
+def f83(o):
+    t = (1, "x")
+    t += o
+    return t
+try: print("tuple += o", f83((1, "x")))
+except Exception as e: print("exc", type(e).__name__, e)
+def f84(o):
+    t = b"xy"
+    t += b"xy"
+    return t
+try: print("bytes += b'xy'", f84(b"xy"))
+except Exception as e: print("exc", type(e).__name__, e)
+def f85(o):
+    t = b"xy"
+    t *= 2
+    return t
+try: print("bytes *= 2", f85(b"xy"))
+except Exception as e: print("exc", type(e).__name__, e)
+def f86(o):
+    t = b"xy"
+    t += o
+    return t
+try: print("bytes += o", f86(b"xy"))
+except Exception as e: print("exc", type(e).__name__, e)

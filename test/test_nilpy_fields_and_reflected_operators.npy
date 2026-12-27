@@ -1,0 +1,19 @@
+class V:
+    def __init__(self, n): self.n = n
+    def __radd__(self, o): return ("radd", o, self.n)
+    def __rmul__(self, o): return V(self.n * 2)
+    def __repr__(self): return "V%d" % self.n
+class S:
+    def __radd__(self, o): return "s"
+class H:
+    def __init__(self): self.s = "a"; self.n = 1; self.l = [1]; self.f = 1.5; self.t = (1,); self.d = {}
+    def go(self):
+        self.s += V(1); self.n += V(2); self.f *= V(3)
+        return self.s, self.n, self.f
+    def g2(self): self.s *= V(5); return self.s
+class K:
+    def __init__(self): self.q = "a"
+    def go(self): self.q += S(); return self.q
+for f in (H().go, H().g2, K().go):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)

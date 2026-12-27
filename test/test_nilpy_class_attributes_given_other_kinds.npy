@@ -1,0 +1,2865 @@
+# a class attribute that a method or the outside gives another type; each class has a name of its own for it
+class C1:
+    f1 = False
+    def h(self):
+        self.f1 += 3
+        return self.f1
+try:
+    c = C1(); print(1, c.h(), c.f1, C1.f1)
+except Exception as e: print(1, type(e).__name__)
+class C2:
+    f2 = False
+    def g(self): return self.f2
+c2 = C2()
+try:
+    c2.f2 += 3
+    print(2, c2.f2, c2.g(), C2.f2)
+except Exception as e: print(2, type(e).__name__)
+class C3:
+    f3 = False
+    def h(self):
+        self.f3 += 1.5
+        return self.f3
+try:
+    c = C3(); print(3, c.h(), c.f3, C3.f3)
+except Exception as e: print(3, type(e).__name__)
+class C4:
+    f4 = False
+    def g(self): return self.f4
+c4 = C4()
+try:
+    c4.f4 += 1.5
+    print(4, c4.f4, c4.g(), C4.f4)
+except Exception as e: print(4, type(e).__name__)
+class C5:
+    f5 = False
+    def h(self):
+        self.f5 -= 1
+        return self.f5
+try:
+    c = C5(); print(5, c.h(), c.f5, C5.f5)
+except Exception as e: print(5, type(e).__name__)
+class C6:
+    f6 = False
+    def g(self): return self.f6
+c6 = C6()
+try:
+    c6.f6 -= 1
+    print(6, c6.f6, c6.g(), C6.f6)
+except Exception as e: print(6, type(e).__name__)
+class C7:
+    f7 = False
+    def h(self):
+        self.f7 *= 2
+        return self.f7
+try:
+    c = C7(); print(7, c.h(), c.f7, C7.f7)
+except Exception as e: print(7, type(e).__name__)
+class C8:
+    f8 = False
+    def g(self): return self.f8
+c8 = C8()
+try:
+    c8.f8 *= 2
+    print(8, c8.f8, c8.g(), C8.f8)
+except Exception as e: print(8, type(e).__name__)
+class C9:
+    f9 = False
+    def h(self):
+        self.f9 *= 0.5
+        return self.f9
+try:
+    c = C9(); print(9, c.h(), c.f9, C9.f9)
+except Exception as e: print(9, type(e).__name__)
+class C10:
+    f10 = False
+    def g(self): return self.f10
+c10 = C10()
+try:
+    c10.f10 *= 0.5
+    print(10, c10.f10, c10.g(), C10.f10)
+except Exception as e: print(10, type(e).__name__)
+class C11:
+    f11 = False
+    def h(self):
+        self.f11 /= 2
+        return self.f11
+try:
+    c = C11(); print(11, c.h(), c.f11, C11.f11)
+except Exception as e: print(11, type(e).__name__)
+class C12:
+    f12 = False
+    def g(self): return self.f12
+c12 = C12()
+try:
+    c12.f12 /= 2
+    print(12, c12.f12, c12.g(), C12.f12)
+except Exception as e: print(12, type(e).__name__)
+class C13:
+    f13 = False
+    def h(self):
+        self.f13 //= 2
+        return self.f13
+try:
+    c = C13(); print(13, c.h(), c.f13, C13.f13)
+except Exception as e: print(13, type(e).__name__)
+class C14:
+    f14 = False
+    def g(self): return self.f14
+c14 = C14()
+try:
+    c14.f14 //= 2
+    print(14, c14.f14, c14.g(), C14.f14)
+except Exception as e: print(14, type(e).__name__)
+class C15:
+    f15 = False
+    def h(self):
+        self.f15 **= 2
+        return self.f15
+try:
+    c = C15(); print(15, c.h(), c.f15, C15.f15)
+except Exception as e: print(15, type(e).__name__)
+class C16:
+    f16 = False
+    def g(self): return self.f16
+c16 = C16()
+try:
+    c16.f16 **= 2
+    print(16, c16.f16, c16.g(), C16.f16)
+except Exception as e: print(16, type(e).__name__)
+class C17:
+    f17 = False
+    def h(self):
+        self.f17 %= 2
+        return self.f17
+try:
+    c = C17(); print(17, c.h(), c.f17, C17.f17)
+except Exception as e: print(17, type(e).__name__)
+class C18:
+    f18 = False
+    def g(self): return self.f18
+c18 = C18()
+try:
+    c18.f18 %= 2
+    print(18, c18.f18, c18.g(), C18.f18)
+except Exception as e: print(18, type(e).__name__)
+class C19:
+    f19 = False
+    def h(self):
+        self.f19 |= 1
+        return self.f19
+try:
+    c = C19(); print(19, c.h(), c.f19, C19.f19)
+except Exception as e: print(19, type(e).__name__)
+class C20:
+    f20 = False
+    def g(self): return self.f20
+c20 = C20()
+try:
+    c20.f20 |= 1
+    print(20, c20.f20, c20.g(), C20.f20)
+except Exception as e: print(20, type(e).__name__)
+class C21:
+    f21 = False
+    def h(self):
+        self.f21 = 3
+        return self.f21
+try:
+    c = C21(); print(21, c.h(), c.f21, C21.f21)
+except Exception as e: print(21, type(e).__name__)
+class C22:
+    f22 = False
+    def g(self): return self.f22
+c22 = C22()
+try:
+    c22.f22 = 3
+    print(22, c22.f22, c22.g(), C22.f22)
+except Exception as e: print(22, type(e).__name__)
+class C23:
+    f23 = False
+    def h(self):
+        self.f23 = 1.5
+        return self.f23
+try:
+    c = C23(); print(23, c.h(), c.f23, C23.f23)
+except Exception as e: print(23, type(e).__name__)
+class C24:
+    f24 = False
+    def g(self): return self.f24
+c24 = C24()
+try:
+    c24.f24 = 1.5
+    print(24, c24.f24, c24.g(), C24.f24)
+except Exception as e: print(24, type(e).__name__)
+class C25:
+    f25 = False
+    def h(self):
+        self.f25 = None
+        return self.f25
+try:
+    c = C25(); print(25, c.h(), c.f25, C25.f25)
+except Exception as e: print(25, type(e).__name__)
+class C26:
+    f26 = False
+    def g(self): return self.f26
+c26 = C26()
+try:
+    c26.f26 = None
+    print(26, c26.f26, c26.g(), C26.f26)
+except Exception as e: print(26, type(e).__name__)
+class C27:
+    f27 = False
+    def h(self):
+        self.f27 = "s"
+        return self.f27
+try:
+    c = C27(); print(27, c.h(), c.f27, C27.f27)
+except Exception as e: print(27, type(e).__name__)
+class C28:
+    f28 = False
+    def g(self): return self.f28
+c28 = C28()
+try:
+    c28.f28 = "s"
+    print(28, c28.f28, c28.g(), C28.f28)
+except Exception as e: print(28, type(e).__name__)
+class C29:
+    f29 = False
+    def h(self):
+        self.f29 = [2]
+        return self.f29
+try:
+    c = C29(); print(29, c.h(), c.f29, C29.f29)
+except Exception as e: print(29, type(e).__name__)
+class C30:
+    f30 = False
+    def g(self): return self.f30
+c30 = C30()
+try:
+    c30.f30 = [2]
+    print(30, c30.f30, c30.g(), C30.f30)
+except Exception as e: print(30, type(e).__name__)
+class C31:
+    f31 = False
+    def h(self):
+        self.f31 = True
+        return self.f31
+try:
+    c = C31(); print(31, c.h(), c.f31, C31.f31)
+except Exception as e: print(31, type(e).__name__)
+class C32:
+    f32 = False
+    def g(self): return self.f32
+c32 = C32()
+try:
+    c32.f32 = True
+    print(32, c32.f32, c32.g(), C32.f32)
+except Exception as e: print(32, type(e).__name__)
+class C33:
+    f33 = False
+    def h(self):
+        self.f33 += True
+        return self.f33
+try:
+    c = C33(); print(33, c.h(), c.f33, C33.f33)
+except Exception as e: print(33, type(e).__name__)
+class C34:
+    f34 = False
+    def g(self): return self.f34
+c34 = C34()
+try:
+    c34.f34 += True
+    print(34, c34.f34, c34.g(), C34.f34)
+except Exception as e: print(34, type(e).__name__)
+class C35:
+    f35 = False
+    def h(self):
+        self.f35 <<= 2
+        return self.f35
+try:
+    c = C35(); print(35, c.h(), c.f35, C35.f35)
+except Exception as e: print(35, type(e).__name__)
+class C36:
+    f36 = False
+    def g(self): return self.f36
+c36 = C36()
+try:
+    c36.f36 <<= 2
+    print(36, c36.f36, c36.g(), C36.f36)
+except Exception as e: print(36, type(e).__name__)
+class C37:
+    f37: bool = False
+    def h(self):
+        self.f37 += 3
+        return self.f37
+try:
+    c = C37(); print(37, c.h(), c.f37, C37.f37)
+except Exception as e: print(37, type(e).__name__)
+class C38:
+    f38: bool = False
+    def g(self): return self.f38
+c38 = C38()
+try:
+    c38.f38 += 3
+    print(38, c38.f38, c38.g(), C38.f38)
+except Exception as e: print(38, type(e).__name__)
+class C39:
+    f39: bool = False
+    def h(self):
+        self.f39 += 1.5
+        return self.f39
+try:
+    c = C39(); print(39, c.h(), c.f39, C39.f39)
+except Exception as e: print(39, type(e).__name__)
+class C40:
+    f40: bool = False
+    def g(self): return self.f40
+c40 = C40()
+try:
+    c40.f40 += 1.5
+    print(40, c40.f40, c40.g(), C40.f40)
+except Exception as e: print(40, type(e).__name__)
+class C41:
+    f41: bool = False
+    def h(self):
+        self.f41 -= 1
+        return self.f41
+try:
+    c = C41(); print(41, c.h(), c.f41, C41.f41)
+except Exception as e: print(41, type(e).__name__)
+class C42:
+    f42: bool = False
+    def g(self): return self.f42
+c42 = C42()
+try:
+    c42.f42 -= 1
+    print(42, c42.f42, c42.g(), C42.f42)
+except Exception as e: print(42, type(e).__name__)
+class C43:
+    f43: bool = False
+    def h(self):
+        self.f43 *= 2
+        return self.f43
+try:
+    c = C43(); print(43, c.h(), c.f43, C43.f43)
+except Exception as e: print(43, type(e).__name__)
+class C44:
+    f44: bool = False
+    def g(self): return self.f44
+c44 = C44()
+try:
+    c44.f44 *= 2
+    print(44, c44.f44, c44.g(), C44.f44)
+except Exception as e: print(44, type(e).__name__)
+class C45:
+    f45: bool = False
+    def h(self):
+        self.f45 *= 0.5
+        return self.f45
+try:
+    c = C45(); print(45, c.h(), c.f45, C45.f45)
+except Exception as e: print(45, type(e).__name__)
+class C46:
+    f46: bool = False
+    def g(self): return self.f46
+c46 = C46()
+try:
+    c46.f46 *= 0.5
+    print(46, c46.f46, c46.g(), C46.f46)
+except Exception as e: print(46, type(e).__name__)
+class C47:
+    f47: bool = False
+    def h(self):
+        self.f47 /= 2
+        return self.f47
+try:
+    c = C47(); print(47, c.h(), c.f47, C47.f47)
+except Exception as e: print(47, type(e).__name__)
+class C48:
+    f48: bool = False
+    def g(self): return self.f48
+c48 = C48()
+try:
+    c48.f48 /= 2
+    print(48, c48.f48, c48.g(), C48.f48)
+except Exception as e: print(48, type(e).__name__)
+class C49:
+    f49: bool = False
+    def h(self):
+        self.f49 //= 2
+        return self.f49
+try:
+    c = C49(); print(49, c.h(), c.f49, C49.f49)
+except Exception as e: print(49, type(e).__name__)
+class C50:
+    f50: bool = False
+    def g(self): return self.f50
+c50 = C50()
+try:
+    c50.f50 //= 2
+    print(50, c50.f50, c50.g(), C50.f50)
+except Exception as e: print(50, type(e).__name__)
+class C51:
+    f51: bool = False
+    def h(self):
+        self.f51 **= 2
+        return self.f51
+try:
+    c = C51(); print(51, c.h(), c.f51, C51.f51)
+except Exception as e: print(51, type(e).__name__)
+class C52:
+    f52: bool = False
+    def g(self): return self.f52
+c52 = C52()
+try:
+    c52.f52 **= 2
+    print(52, c52.f52, c52.g(), C52.f52)
+except Exception as e: print(52, type(e).__name__)
+class C53:
+    f53: bool = False
+    def h(self):
+        self.f53 %= 2
+        return self.f53
+try:
+    c = C53(); print(53, c.h(), c.f53, C53.f53)
+except Exception as e: print(53, type(e).__name__)
+class C54:
+    f54: bool = False
+    def g(self): return self.f54
+c54 = C54()
+try:
+    c54.f54 %= 2
+    print(54, c54.f54, c54.g(), C54.f54)
+except Exception as e: print(54, type(e).__name__)
+class C55:
+    f55: bool = False
+    def h(self):
+        self.f55 |= 1
+        return self.f55
+try:
+    c = C55(); print(55, c.h(), c.f55, C55.f55)
+except Exception as e: print(55, type(e).__name__)
+class C56:
+    f56: bool = False
+    def g(self): return self.f56
+c56 = C56()
+try:
+    c56.f56 |= 1
+    print(56, c56.f56, c56.g(), C56.f56)
+except Exception as e: print(56, type(e).__name__)
+class C57:
+    f57: bool = False
+    def h(self):
+        self.f57 = 3
+        return self.f57
+try:
+    c = C57(); print(57, c.h(), c.f57, C57.f57)
+except Exception as e: print(57, type(e).__name__)
+class C58:
+    f58: bool = False
+    def g(self): return self.f58
+c58 = C58()
+try:
+    c58.f58 = 3
+    print(58, c58.f58, c58.g(), C58.f58)
+except Exception as e: print(58, type(e).__name__)
+class C59:
+    f59: bool = False
+    def h(self):
+        self.f59 = 1.5
+        return self.f59
+try:
+    c = C59(); print(59, c.h(), c.f59, C59.f59)
+except Exception as e: print(59, type(e).__name__)
+class C60:
+    f60: bool = False
+    def g(self): return self.f60
+c60 = C60()
+try:
+    c60.f60 = 1.5
+    print(60, c60.f60, c60.g(), C60.f60)
+except Exception as e: print(60, type(e).__name__)
+class C61:
+    f61: bool = False
+    def h(self):
+        self.f61 = None
+        return self.f61
+try:
+    c = C61(); print(61, c.h(), c.f61, C61.f61)
+except Exception as e: print(61, type(e).__name__)
+class C62:
+    f62: bool = False
+    def g(self): return self.f62
+c62 = C62()
+try:
+    c62.f62 = None
+    print(62, c62.f62, c62.g(), C62.f62)
+except Exception as e: print(62, type(e).__name__)
+class C63:
+    f63: bool = False
+    def h(self):
+        self.f63 = "s"
+        return self.f63
+try:
+    c = C63(); print(63, c.h(), c.f63, C63.f63)
+except Exception as e: print(63, type(e).__name__)
+class C64:
+    f64: bool = False
+    def g(self): return self.f64
+c64 = C64()
+try:
+    c64.f64 = "s"
+    print(64, c64.f64, c64.g(), C64.f64)
+except Exception as e: print(64, type(e).__name__)
+class C65:
+    f65: bool = False
+    def h(self):
+        self.f65 = [2]
+        return self.f65
+try:
+    c = C65(); print(65, c.h(), c.f65, C65.f65)
+except Exception as e: print(65, type(e).__name__)
+class C66:
+    f66: bool = False
+    def g(self): return self.f66
+c66 = C66()
+try:
+    c66.f66 = [2]
+    print(66, c66.f66, c66.g(), C66.f66)
+except Exception as e: print(66, type(e).__name__)
+class C67:
+    f67: bool = False
+    def h(self):
+        self.f67 = True
+        return self.f67
+try:
+    c = C67(); print(67, c.h(), c.f67, C67.f67)
+except Exception as e: print(67, type(e).__name__)
+class C68:
+    f68: bool = False
+    def g(self): return self.f68
+c68 = C68()
+try:
+    c68.f68 = True
+    print(68, c68.f68, c68.g(), C68.f68)
+except Exception as e: print(68, type(e).__name__)
+class C69:
+    f69: bool = False
+    def h(self):
+        self.f69 += True
+        return self.f69
+try:
+    c = C69(); print(69, c.h(), c.f69, C69.f69)
+except Exception as e: print(69, type(e).__name__)
+class C70:
+    f70: bool = False
+    def g(self): return self.f70
+c70 = C70()
+try:
+    c70.f70 += True
+    print(70, c70.f70, c70.g(), C70.f70)
+except Exception as e: print(70, type(e).__name__)
+class C71:
+    f71: bool = False
+    def h(self):
+        self.f71 <<= 2
+        return self.f71
+try:
+    c = C71(); print(71, c.h(), c.f71, C71.f71)
+except Exception as e: print(71, type(e).__name__)
+class C72:
+    f72: bool = False
+    def g(self): return self.f72
+c72 = C72()
+try:
+    c72.f72 <<= 2
+    print(72, c72.f72, c72.g(), C72.f72)
+except Exception as e: print(72, type(e).__name__)
+class C73:
+    f73 = 7
+    def h(self):
+        self.f73 += 3
+        return self.f73
+try:
+    c = C73(); print(73, c.h(), c.f73, C73.f73)
+except Exception as e: print(73, type(e).__name__)
+class C74:
+    f74 = 7
+    def g(self): return self.f74
+c74 = C74()
+try:
+    c74.f74 += 3
+    print(74, c74.f74, c74.g(), C74.f74)
+except Exception as e: print(74, type(e).__name__)
+class C75:
+    f75 = 7
+    def h(self):
+        self.f75 += 1.5
+        return self.f75
+try:
+    c = C75(); print(75, c.h(), c.f75, C75.f75)
+except Exception as e: print(75, type(e).__name__)
+class C76:
+    f76 = 7
+    def g(self): return self.f76
+c76 = C76()
+try:
+    c76.f76 += 1.5
+    print(76, c76.f76, c76.g(), C76.f76)
+except Exception as e: print(76, type(e).__name__)
+class C77:
+    f77 = 7
+    def h(self):
+        self.f77 -= 1
+        return self.f77
+try:
+    c = C77(); print(77, c.h(), c.f77, C77.f77)
+except Exception as e: print(77, type(e).__name__)
+class C78:
+    f78 = 7
+    def g(self): return self.f78
+c78 = C78()
+try:
+    c78.f78 -= 1
+    print(78, c78.f78, c78.g(), C78.f78)
+except Exception as e: print(78, type(e).__name__)
+class C79:
+    f79 = 7
+    def h(self):
+        self.f79 *= 2
+        return self.f79
+try:
+    c = C79(); print(79, c.h(), c.f79, C79.f79)
+except Exception as e: print(79, type(e).__name__)
+class C80:
+    f80 = 7
+    def g(self): return self.f80
+c80 = C80()
+try:
+    c80.f80 *= 2
+    print(80, c80.f80, c80.g(), C80.f80)
+except Exception as e: print(80, type(e).__name__)
+class C81:
+    f81 = 7
+    def h(self):
+        self.f81 *= 0.5
+        return self.f81
+try:
+    c = C81(); print(81, c.h(), c.f81, C81.f81)
+except Exception as e: print(81, type(e).__name__)
+class C82:
+    f82 = 7
+    def g(self): return self.f82
+c82 = C82()
+try:
+    c82.f82 *= 0.5
+    print(82, c82.f82, c82.g(), C82.f82)
+except Exception as e: print(82, type(e).__name__)
+class C83:
+    f83 = 7
+    def h(self):
+        self.f83 /= 2
+        return self.f83
+try:
+    c = C83(); print(83, c.h(), c.f83, C83.f83)
+except Exception as e: print(83, type(e).__name__)
+class C84:
+    f84 = 7
+    def g(self): return self.f84
+c84 = C84()
+try:
+    c84.f84 /= 2
+    print(84, c84.f84, c84.g(), C84.f84)
+except Exception as e: print(84, type(e).__name__)
+class C85:
+    f85 = 7
+    def h(self):
+        self.f85 //= 2
+        return self.f85
+try:
+    c = C85(); print(85, c.h(), c.f85, C85.f85)
+except Exception as e: print(85, type(e).__name__)
+class C86:
+    f86 = 7
+    def g(self): return self.f86
+c86 = C86()
+try:
+    c86.f86 //= 2
+    print(86, c86.f86, c86.g(), C86.f86)
+except Exception as e: print(86, type(e).__name__)
+class C87:
+    f87 = 7
+    def h(self):
+        self.f87 **= 2
+        return self.f87
+try:
+    c = C87(); print(87, c.h(), c.f87, C87.f87)
+except Exception as e: print(87, type(e).__name__)
+class C88:
+    f88 = 7
+    def g(self): return self.f88
+c88 = C88()
+try:
+    c88.f88 **= 2
+    print(88, c88.f88, c88.g(), C88.f88)
+except Exception as e: print(88, type(e).__name__)
+class C89:
+    f89 = 7
+    def h(self):
+        self.f89 %= 2
+        return self.f89
+try:
+    c = C89(); print(89, c.h(), c.f89, C89.f89)
+except Exception as e: print(89, type(e).__name__)
+class C90:
+    f90 = 7
+    def g(self): return self.f90
+c90 = C90()
+try:
+    c90.f90 %= 2
+    print(90, c90.f90, c90.g(), C90.f90)
+except Exception as e: print(90, type(e).__name__)
+class C91:
+    f91 = 7
+    def h(self):
+        self.f91 |= 1
+        return self.f91
+try:
+    c = C91(); print(91, c.h(), c.f91, C91.f91)
+except Exception as e: print(91, type(e).__name__)
+class C92:
+    f92 = 7
+    def g(self): return self.f92
+c92 = C92()
+try:
+    c92.f92 |= 1
+    print(92, c92.f92, c92.g(), C92.f92)
+except Exception as e: print(92, type(e).__name__)
+class C93:
+    f93 = 7
+    def h(self):
+        self.f93 = 3
+        return self.f93
+try:
+    c = C93(); print(93, c.h(), c.f93, C93.f93)
+except Exception as e: print(93, type(e).__name__)
+class C94:
+    f94 = 7
+    def g(self): return self.f94
+c94 = C94()
+try:
+    c94.f94 = 3
+    print(94, c94.f94, c94.g(), C94.f94)
+except Exception as e: print(94, type(e).__name__)
+class C95:
+    f95 = 7
+    def h(self):
+        self.f95 = 1.5
+        return self.f95
+try:
+    c = C95(); print(95, c.h(), c.f95, C95.f95)
+except Exception as e: print(95, type(e).__name__)
+class C96:
+    f96 = 7
+    def g(self): return self.f96
+c96 = C96()
+try:
+    c96.f96 = 1.5
+    print(96, c96.f96, c96.g(), C96.f96)
+except Exception as e: print(96, type(e).__name__)
+class C97:
+    f97 = 7
+    def h(self):
+        self.f97 = None
+        return self.f97
+try:
+    c = C97(); print(97, c.h(), c.f97, C97.f97)
+except Exception as e: print(97, type(e).__name__)
+class C98:
+    f98 = 7
+    def g(self): return self.f98
+c98 = C98()
+try:
+    c98.f98 = None
+    print(98, c98.f98, c98.g(), C98.f98)
+except Exception as e: print(98, type(e).__name__)
+class C99:
+    f99 = 7
+    def h(self):
+        self.f99 = "s"
+        return self.f99
+try:
+    c = C99(); print(99, c.h(), c.f99, C99.f99)
+except Exception as e: print(99, type(e).__name__)
+class C100:
+    f100 = 7
+    def g(self): return self.f100
+c100 = C100()
+try:
+    c100.f100 = "s"
+    print(100, c100.f100, c100.g(), C100.f100)
+except Exception as e: print(100, type(e).__name__)
+class C101:
+    f101 = 7
+    def h(self):
+        self.f101 = [2]
+        return self.f101
+try:
+    c = C101(); print(101, c.h(), c.f101, C101.f101)
+except Exception as e: print(101, type(e).__name__)
+class C102:
+    f102 = 7
+    def g(self): return self.f102
+c102 = C102()
+try:
+    c102.f102 = [2]
+    print(102, c102.f102, c102.g(), C102.f102)
+except Exception as e: print(102, type(e).__name__)
+class C103:
+    f103 = 7
+    def h(self):
+        self.f103 = True
+        return self.f103
+try:
+    c = C103(); print(103, c.h(), c.f103, C103.f103)
+except Exception as e: print(103, type(e).__name__)
+class C104:
+    f104 = 7
+    def g(self): return self.f104
+c104 = C104()
+try:
+    c104.f104 = True
+    print(104, c104.f104, c104.g(), C104.f104)
+except Exception as e: print(104, type(e).__name__)
+class C105:
+    f105 = 7
+    def h(self):
+        self.f105 += True
+        return self.f105
+try:
+    c = C105(); print(105, c.h(), c.f105, C105.f105)
+except Exception as e: print(105, type(e).__name__)
+class C106:
+    f106 = 7
+    def g(self): return self.f106
+c106 = C106()
+try:
+    c106.f106 += True
+    print(106, c106.f106, c106.g(), C106.f106)
+except Exception as e: print(106, type(e).__name__)
+class C107:
+    f107 = 7
+    def h(self):
+        self.f107 <<= 2
+        return self.f107
+try:
+    c = C107(); print(107, c.h(), c.f107, C107.f107)
+except Exception as e: print(107, type(e).__name__)
+class C108:
+    f108 = 7
+    def g(self): return self.f108
+c108 = C108()
+try:
+    c108.f108 <<= 2
+    print(108, c108.f108, c108.g(), C108.f108)
+except Exception as e: print(108, type(e).__name__)
+class C109:
+    f109: int = 7
+    def h(self):
+        self.f109 += 3
+        return self.f109
+try:
+    c = C109(); print(109, c.h(), c.f109, C109.f109)
+except Exception as e: print(109, type(e).__name__)
+class C110:
+    f110: int = 7
+    def g(self): return self.f110
+c110 = C110()
+try:
+    c110.f110 += 3
+    print(110, c110.f110, c110.g(), C110.f110)
+except Exception as e: print(110, type(e).__name__)
+class C111:
+    f111: int = 7
+    def h(self):
+        self.f111 += 1.5
+        return self.f111
+try:
+    c = C111(); print(111, c.h(), c.f111, C111.f111)
+except Exception as e: print(111, type(e).__name__)
+class C112:
+    f112: int = 7
+    def g(self): return self.f112
+c112 = C112()
+try:
+    c112.f112 += 1.5
+    print(112, c112.f112, c112.g(), C112.f112)
+except Exception as e: print(112, type(e).__name__)
+class C113:
+    f113: int = 7
+    def h(self):
+        self.f113 -= 1
+        return self.f113
+try:
+    c = C113(); print(113, c.h(), c.f113, C113.f113)
+except Exception as e: print(113, type(e).__name__)
+class C114:
+    f114: int = 7
+    def g(self): return self.f114
+c114 = C114()
+try:
+    c114.f114 -= 1
+    print(114, c114.f114, c114.g(), C114.f114)
+except Exception as e: print(114, type(e).__name__)
+class C115:
+    f115: int = 7
+    def h(self):
+        self.f115 *= 2
+        return self.f115
+try:
+    c = C115(); print(115, c.h(), c.f115, C115.f115)
+except Exception as e: print(115, type(e).__name__)
+class C116:
+    f116: int = 7
+    def g(self): return self.f116
+c116 = C116()
+try:
+    c116.f116 *= 2
+    print(116, c116.f116, c116.g(), C116.f116)
+except Exception as e: print(116, type(e).__name__)
+class C117:
+    f117: int = 7
+    def h(self):
+        self.f117 *= 0.5
+        return self.f117
+try:
+    c = C117(); print(117, c.h(), c.f117, C117.f117)
+except Exception as e: print(117, type(e).__name__)
+class C118:
+    f118: int = 7
+    def g(self): return self.f118
+c118 = C118()
+try:
+    c118.f118 *= 0.5
+    print(118, c118.f118, c118.g(), C118.f118)
+except Exception as e: print(118, type(e).__name__)
+class C119:
+    f119: int = 7
+    def h(self):
+        self.f119 /= 2
+        return self.f119
+try:
+    c = C119(); print(119, c.h(), c.f119, C119.f119)
+except Exception as e: print(119, type(e).__name__)
+class C120:
+    f120: int = 7
+    def g(self): return self.f120
+c120 = C120()
+try:
+    c120.f120 /= 2
+    print(120, c120.f120, c120.g(), C120.f120)
+except Exception as e: print(120, type(e).__name__)
+class C121:
+    f121: int = 7
+    def h(self):
+        self.f121 //= 2
+        return self.f121
+try:
+    c = C121(); print(121, c.h(), c.f121, C121.f121)
+except Exception as e: print(121, type(e).__name__)
+class C122:
+    f122: int = 7
+    def g(self): return self.f122
+c122 = C122()
+try:
+    c122.f122 //= 2
+    print(122, c122.f122, c122.g(), C122.f122)
+except Exception as e: print(122, type(e).__name__)
+class C123:
+    f123: int = 7
+    def h(self):
+        self.f123 **= 2
+        return self.f123
+try:
+    c = C123(); print(123, c.h(), c.f123, C123.f123)
+except Exception as e: print(123, type(e).__name__)
+class C124:
+    f124: int = 7
+    def g(self): return self.f124
+c124 = C124()
+try:
+    c124.f124 **= 2
+    print(124, c124.f124, c124.g(), C124.f124)
+except Exception as e: print(124, type(e).__name__)
+class C125:
+    f125: int = 7
+    def h(self):
+        self.f125 %= 2
+        return self.f125
+try:
+    c = C125(); print(125, c.h(), c.f125, C125.f125)
+except Exception as e: print(125, type(e).__name__)
+class C126:
+    f126: int = 7
+    def g(self): return self.f126
+c126 = C126()
+try:
+    c126.f126 %= 2
+    print(126, c126.f126, c126.g(), C126.f126)
+except Exception as e: print(126, type(e).__name__)
+class C127:
+    f127: int = 7
+    def h(self):
+        self.f127 |= 1
+        return self.f127
+try:
+    c = C127(); print(127, c.h(), c.f127, C127.f127)
+except Exception as e: print(127, type(e).__name__)
+class C128:
+    f128: int = 7
+    def g(self): return self.f128
+c128 = C128()
+try:
+    c128.f128 |= 1
+    print(128, c128.f128, c128.g(), C128.f128)
+except Exception as e: print(128, type(e).__name__)
+class C129:
+    f129: int = 7
+    def h(self):
+        self.f129 = 3
+        return self.f129
+try:
+    c = C129(); print(129, c.h(), c.f129, C129.f129)
+except Exception as e: print(129, type(e).__name__)
+class C130:
+    f130: int = 7
+    def g(self): return self.f130
+c130 = C130()
+try:
+    c130.f130 = 3
+    print(130, c130.f130, c130.g(), C130.f130)
+except Exception as e: print(130, type(e).__name__)
+class C131:
+    f131: int = 7
+    def h(self):
+        self.f131 = 1.5
+        return self.f131
+try:
+    c = C131(); print(131, c.h(), c.f131, C131.f131)
+except Exception as e: print(131, type(e).__name__)
+class C132:
+    f132: int = 7
+    def g(self): return self.f132
+c132 = C132()
+try:
+    c132.f132 = 1.5
+    print(132, c132.f132, c132.g(), C132.f132)
+except Exception as e: print(132, type(e).__name__)
+class C133:
+    f133: int = 7
+    def h(self):
+        self.f133 = None
+        return self.f133
+try:
+    c = C133(); print(133, c.h(), c.f133, C133.f133)
+except Exception as e: print(133, type(e).__name__)
+class C134:
+    f134: int = 7
+    def g(self): return self.f134
+c134 = C134()
+try:
+    c134.f134 = None
+    print(134, c134.f134, c134.g(), C134.f134)
+except Exception as e: print(134, type(e).__name__)
+class C135:
+    f135: int = 7
+    def h(self):
+        self.f135 = "s"
+        return self.f135
+try:
+    c = C135(); print(135, c.h(), c.f135, C135.f135)
+except Exception as e: print(135, type(e).__name__)
+class C136:
+    f136: int = 7
+    def g(self): return self.f136
+c136 = C136()
+try:
+    c136.f136 = "s"
+    print(136, c136.f136, c136.g(), C136.f136)
+except Exception as e: print(136, type(e).__name__)
+class C137:
+    f137: int = 7
+    def h(self):
+        self.f137 = [2]
+        return self.f137
+try:
+    c = C137(); print(137, c.h(), c.f137, C137.f137)
+except Exception as e: print(137, type(e).__name__)
+class C138:
+    f138: int = 7
+    def g(self): return self.f138
+c138 = C138()
+try:
+    c138.f138 = [2]
+    print(138, c138.f138, c138.g(), C138.f138)
+except Exception as e: print(138, type(e).__name__)
+class C139:
+    f139: int = 7
+    def h(self):
+        self.f139 = True
+        return self.f139
+try:
+    c = C139(); print(139, c.h(), c.f139, C139.f139)
+except Exception as e: print(139, type(e).__name__)
+class C140:
+    f140: int = 7
+    def g(self): return self.f140
+c140 = C140()
+try:
+    c140.f140 = True
+    print(140, c140.f140, c140.g(), C140.f140)
+except Exception as e: print(140, type(e).__name__)
+class C141:
+    f141: int = 7
+    def h(self):
+        self.f141 += True
+        return self.f141
+try:
+    c = C141(); print(141, c.h(), c.f141, C141.f141)
+except Exception as e: print(141, type(e).__name__)
+class C142:
+    f142: int = 7
+    def g(self): return self.f142
+c142 = C142()
+try:
+    c142.f142 += True
+    print(142, c142.f142, c142.g(), C142.f142)
+except Exception as e: print(142, type(e).__name__)
+class C143:
+    f143: int = 7
+    def h(self):
+        self.f143 <<= 2
+        return self.f143
+try:
+    c = C143(); print(143, c.h(), c.f143, C143.f143)
+except Exception as e: print(143, type(e).__name__)
+class C144:
+    f144: int = 7
+    def g(self): return self.f144
+c144 = C144()
+try:
+    c144.f144 <<= 2
+    print(144, c144.f144, c144.g(), C144.f144)
+except Exception as e: print(144, type(e).__name__)
+class C145:
+    f145 = 2.5
+    def h(self):
+        self.f145 += 3
+        return self.f145
+try:
+    c = C145(); print(145, c.h(), c.f145, C145.f145)
+except Exception as e: print(145, type(e).__name__)
+class C146:
+    f146 = 2.5
+    def g(self): return self.f146
+c146 = C146()
+try:
+    c146.f146 += 3
+    print(146, c146.f146, c146.g(), C146.f146)
+except Exception as e: print(146, type(e).__name__)
+class C147:
+    f147 = 2.5
+    def h(self):
+        self.f147 += 1.5
+        return self.f147
+try:
+    c = C147(); print(147, c.h(), c.f147, C147.f147)
+except Exception as e: print(147, type(e).__name__)
+class C148:
+    f148 = 2.5
+    def g(self): return self.f148
+c148 = C148()
+try:
+    c148.f148 += 1.5
+    print(148, c148.f148, c148.g(), C148.f148)
+except Exception as e: print(148, type(e).__name__)
+class C149:
+    f149 = 2.5
+    def h(self):
+        self.f149 -= 1
+        return self.f149
+try:
+    c = C149(); print(149, c.h(), c.f149, C149.f149)
+except Exception as e: print(149, type(e).__name__)
+class C150:
+    f150 = 2.5
+    def g(self): return self.f150
+c150 = C150()
+try:
+    c150.f150 -= 1
+    print(150, c150.f150, c150.g(), C150.f150)
+except Exception as e: print(150, type(e).__name__)
+class C151:
+    f151 = 2.5
+    def h(self):
+        self.f151 *= 2
+        return self.f151
+try:
+    c = C151(); print(151, c.h(), c.f151, C151.f151)
+except Exception as e: print(151, type(e).__name__)
+class C152:
+    f152 = 2.5
+    def g(self): return self.f152
+c152 = C152()
+try:
+    c152.f152 *= 2
+    print(152, c152.f152, c152.g(), C152.f152)
+except Exception as e: print(152, type(e).__name__)
+class C153:
+    f153 = 2.5
+    def h(self):
+        self.f153 *= 0.5
+        return self.f153
+try:
+    c = C153(); print(153, c.h(), c.f153, C153.f153)
+except Exception as e: print(153, type(e).__name__)
+class C154:
+    f154 = 2.5
+    def g(self): return self.f154
+c154 = C154()
+try:
+    c154.f154 *= 0.5
+    print(154, c154.f154, c154.g(), C154.f154)
+except Exception as e: print(154, type(e).__name__)
+class C155:
+    f155 = 2.5
+    def h(self):
+        self.f155 /= 2
+        return self.f155
+try:
+    c = C155(); print(155, c.h(), c.f155, C155.f155)
+except Exception as e: print(155, type(e).__name__)
+class C156:
+    f156 = 2.5
+    def g(self): return self.f156
+c156 = C156()
+try:
+    c156.f156 /= 2
+    print(156, c156.f156, c156.g(), C156.f156)
+except Exception as e: print(156, type(e).__name__)
+class C157:
+    f157 = 2.5
+    def h(self):
+        self.f157 //= 2
+        return self.f157
+try:
+    c = C157(); print(157, c.h(), c.f157, C157.f157)
+except Exception as e: print(157, type(e).__name__)
+class C158:
+    f158 = 2.5
+    def g(self): return self.f158
+c158 = C158()
+try:
+    c158.f158 //= 2
+    print(158, c158.f158, c158.g(), C158.f158)
+except Exception as e: print(158, type(e).__name__)
+class C159:
+    f159 = 2.5
+    def h(self):
+        self.f159 **= 2
+        return self.f159
+try:
+    c = C159(); print(159, c.h(), c.f159, C159.f159)
+except Exception as e: print(159, type(e).__name__)
+class C160:
+    f160 = 2.5
+    def g(self): return self.f160
+c160 = C160()
+try:
+    c160.f160 **= 2
+    print(160, c160.f160, c160.g(), C160.f160)
+except Exception as e: print(160, type(e).__name__)
+class C161:
+    f161 = 2.5
+    def h(self):
+        self.f161 %= 2
+        return self.f161
+try:
+    c = C161(); print(161, c.h(), c.f161, C161.f161)
+except Exception as e: print(161, type(e).__name__)
+class C162:
+    f162 = 2.5
+    def g(self): return self.f162
+c162 = C162()
+try:
+    c162.f162 %= 2
+    print(162, c162.f162, c162.g(), C162.f162)
+except Exception as e: print(162, type(e).__name__)
+class C163:
+    f163 = 2.5
+    def h(self):
+        self.f163 |= 1
+        return self.f163
+try:
+    c = C163(); print(163, c.h(), c.f163, C163.f163)
+except Exception as e: print(163, type(e).__name__)
+class C164:
+    f164 = 2.5
+    def g(self): return self.f164
+c164 = C164()
+try:
+    c164.f164 |= 1
+    print(164, c164.f164, c164.g(), C164.f164)
+except Exception as e: print(164, type(e).__name__)
+class C165:
+    f165 = 2.5
+    def h(self):
+        self.f165 = 3
+        return self.f165
+try:
+    c = C165(); print(165, c.h(), c.f165, C165.f165)
+except Exception as e: print(165, type(e).__name__)
+class C166:
+    f166 = 2.5
+    def g(self): return self.f166
+c166 = C166()
+try:
+    c166.f166 = 3
+    print(166, c166.f166, c166.g(), C166.f166)
+except Exception as e: print(166, type(e).__name__)
+class C167:
+    f167 = 2.5
+    def h(self):
+        self.f167 = 1.5
+        return self.f167
+try:
+    c = C167(); print(167, c.h(), c.f167, C167.f167)
+except Exception as e: print(167, type(e).__name__)
+class C168:
+    f168 = 2.5
+    def g(self): return self.f168
+c168 = C168()
+try:
+    c168.f168 = 1.5
+    print(168, c168.f168, c168.g(), C168.f168)
+except Exception as e: print(168, type(e).__name__)
+class C169:
+    f169 = 2.5
+    def h(self):
+        self.f169 = None
+        return self.f169
+try:
+    c = C169(); print(169, c.h(), c.f169, C169.f169)
+except Exception as e: print(169, type(e).__name__)
+class C170:
+    f170 = 2.5
+    def g(self): return self.f170
+c170 = C170()
+try:
+    c170.f170 = None
+    print(170, c170.f170, c170.g(), C170.f170)
+except Exception as e: print(170, type(e).__name__)
+class C171:
+    f171 = 2.5
+    def h(self):
+        self.f171 = "s"
+        return self.f171
+try:
+    c = C171(); print(171, c.h(), c.f171, C171.f171)
+except Exception as e: print(171, type(e).__name__)
+class C172:
+    f172 = 2.5
+    def g(self): return self.f172
+c172 = C172()
+try:
+    c172.f172 = "s"
+    print(172, c172.f172, c172.g(), C172.f172)
+except Exception as e: print(172, type(e).__name__)
+class C173:
+    f173 = 2.5
+    def h(self):
+        self.f173 = [2]
+        return self.f173
+try:
+    c = C173(); print(173, c.h(), c.f173, C173.f173)
+except Exception as e: print(173, type(e).__name__)
+class C174:
+    f174 = 2.5
+    def g(self): return self.f174
+c174 = C174()
+try:
+    c174.f174 = [2]
+    print(174, c174.f174, c174.g(), C174.f174)
+except Exception as e: print(174, type(e).__name__)
+class C175:
+    f175 = 2.5
+    def h(self):
+        self.f175 = True
+        return self.f175
+try:
+    c = C175(); print(175, c.h(), c.f175, C175.f175)
+except Exception as e: print(175, type(e).__name__)
+class C176:
+    f176 = 2.5
+    def g(self): return self.f176
+c176 = C176()
+try:
+    c176.f176 = True
+    print(176, c176.f176, c176.g(), C176.f176)
+except Exception as e: print(176, type(e).__name__)
+class C177:
+    f177 = 2.5
+    def h(self):
+        self.f177 += True
+        return self.f177
+try:
+    c = C177(); print(177, c.h(), c.f177, C177.f177)
+except Exception as e: print(177, type(e).__name__)
+class C178:
+    f178 = 2.5
+    def g(self): return self.f178
+c178 = C178()
+try:
+    c178.f178 += True
+    print(178, c178.f178, c178.g(), C178.f178)
+except Exception as e: print(178, type(e).__name__)
+class C179:
+    f179 = 2.5
+    def h(self):
+        self.f179 <<= 2
+        return self.f179
+try:
+    c = C179(); print(179, c.h(), c.f179, C179.f179)
+except Exception as e: print(179, type(e).__name__)
+class C180:
+    f180 = 2.5
+    def g(self): return self.f180
+c180 = C180()
+try:
+    c180.f180 <<= 2
+    print(180, c180.f180, c180.g(), C180.f180)
+except Exception as e: print(180, type(e).__name__)
+class C181:
+    f181: float = 2.5
+    def h(self):
+        self.f181 += 3
+        return self.f181
+try:
+    c = C181(); print(181, c.h(), c.f181, C181.f181)
+except Exception as e: print(181, type(e).__name__)
+class C182:
+    f182: float = 2.5
+    def g(self): return self.f182
+c182 = C182()
+try:
+    c182.f182 += 3
+    print(182, c182.f182, c182.g(), C182.f182)
+except Exception as e: print(182, type(e).__name__)
+class C183:
+    f183: float = 2.5
+    def h(self):
+        self.f183 += 1.5
+        return self.f183
+try:
+    c = C183(); print(183, c.h(), c.f183, C183.f183)
+except Exception as e: print(183, type(e).__name__)
+class C184:
+    f184: float = 2.5
+    def g(self): return self.f184
+c184 = C184()
+try:
+    c184.f184 += 1.5
+    print(184, c184.f184, c184.g(), C184.f184)
+except Exception as e: print(184, type(e).__name__)
+class C185:
+    f185: float = 2.5
+    def h(self):
+        self.f185 -= 1
+        return self.f185
+try:
+    c = C185(); print(185, c.h(), c.f185, C185.f185)
+except Exception as e: print(185, type(e).__name__)
+class C186:
+    f186: float = 2.5
+    def g(self): return self.f186
+c186 = C186()
+try:
+    c186.f186 -= 1
+    print(186, c186.f186, c186.g(), C186.f186)
+except Exception as e: print(186, type(e).__name__)
+class C187:
+    f187: float = 2.5
+    def h(self):
+        self.f187 *= 2
+        return self.f187
+try:
+    c = C187(); print(187, c.h(), c.f187, C187.f187)
+except Exception as e: print(187, type(e).__name__)
+class C188:
+    f188: float = 2.5
+    def g(self): return self.f188
+c188 = C188()
+try:
+    c188.f188 *= 2
+    print(188, c188.f188, c188.g(), C188.f188)
+except Exception as e: print(188, type(e).__name__)
+class C189:
+    f189: float = 2.5
+    def h(self):
+        self.f189 *= 0.5
+        return self.f189
+try:
+    c = C189(); print(189, c.h(), c.f189, C189.f189)
+except Exception as e: print(189, type(e).__name__)
+class C190:
+    f190: float = 2.5
+    def g(self): return self.f190
+c190 = C190()
+try:
+    c190.f190 *= 0.5
+    print(190, c190.f190, c190.g(), C190.f190)
+except Exception as e: print(190, type(e).__name__)
+class C191:
+    f191: float = 2.5
+    def h(self):
+        self.f191 /= 2
+        return self.f191
+try:
+    c = C191(); print(191, c.h(), c.f191, C191.f191)
+except Exception as e: print(191, type(e).__name__)
+class C192:
+    f192: float = 2.5
+    def g(self): return self.f192
+c192 = C192()
+try:
+    c192.f192 /= 2
+    print(192, c192.f192, c192.g(), C192.f192)
+except Exception as e: print(192, type(e).__name__)
+class C193:
+    f193: float = 2.5
+    def h(self):
+        self.f193 //= 2
+        return self.f193
+try:
+    c = C193(); print(193, c.h(), c.f193, C193.f193)
+except Exception as e: print(193, type(e).__name__)
+class C194:
+    f194: float = 2.5
+    def g(self): return self.f194
+c194 = C194()
+try:
+    c194.f194 //= 2
+    print(194, c194.f194, c194.g(), C194.f194)
+except Exception as e: print(194, type(e).__name__)
+class C195:
+    f195: float = 2.5
+    def h(self):
+        self.f195 **= 2
+        return self.f195
+try:
+    c = C195(); print(195, c.h(), c.f195, C195.f195)
+except Exception as e: print(195, type(e).__name__)
+class C196:
+    f196: float = 2.5
+    def g(self): return self.f196
+c196 = C196()
+try:
+    c196.f196 **= 2
+    print(196, c196.f196, c196.g(), C196.f196)
+except Exception as e: print(196, type(e).__name__)
+class C197:
+    f197: float = 2.5
+    def h(self):
+        self.f197 %= 2
+        return self.f197
+try:
+    c = C197(); print(197, c.h(), c.f197, C197.f197)
+except Exception as e: print(197, type(e).__name__)
+class C198:
+    f198: float = 2.5
+    def g(self): return self.f198
+c198 = C198()
+try:
+    c198.f198 %= 2
+    print(198, c198.f198, c198.g(), C198.f198)
+except Exception as e: print(198, type(e).__name__)
+class C199:
+    f199: float = 2.5
+    def h(self):
+        self.f199 |= 1
+        return self.f199
+try:
+    c = C199(); print(199, c.h(), c.f199, C199.f199)
+except Exception as e: print(199, type(e).__name__)
+class C200:
+    f200: float = 2.5
+    def g(self): return self.f200
+c200 = C200()
+try:
+    c200.f200 |= 1
+    print(200, c200.f200, c200.g(), C200.f200)
+except Exception as e: print(200, type(e).__name__)
+class C203:
+    f203: float = 2.5
+    def h(self):
+        self.f203 = 1.5
+        return self.f203
+try:
+    c = C203(); print(203, c.h(), c.f203, C203.f203)
+except Exception as e: print(203, type(e).__name__)
+class C204:
+    f204: float = 2.5
+    def g(self): return self.f204
+c204 = C204()
+try:
+    c204.f204 = 1.5
+    print(204, c204.f204, c204.g(), C204.f204)
+except Exception as e: print(204, type(e).__name__)
+class C205:
+    f205: float = 2.5
+    def h(self):
+        self.f205 = None
+        return self.f205
+try:
+    c = C205(); print(205, c.h(), c.f205, C205.f205)
+except Exception as e: print(205, type(e).__name__)
+class C206:
+    f206: float = 2.5
+    def g(self): return self.f206
+c206 = C206()
+try:
+    c206.f206 = None
+    print(206, c206.f206, c206.g(), C206.f206)
+except Exception as e: print(206, type(e).__name__)
+class C207:
+    f207: float = 2.5
+    def h(self):
+        self.f207 = "s"
+        return self.f207
+try:
+    c = C207(); print(207, c.h(), c.f207, C207.f207)
+except Exception as e: print(207, type(e).__name__)
+class C208:
+    f208: float = 2.5
+    def g(self): return self.f208
+c208 = C208()
+try:
+    c208.f208 = "s"
+    print(208, c208.f208, c208.g(), C208.f208)
+except Exception as e: print(208, type(e).__name__)
+class C209:
+    f209: float = 2.5
+    def h(self):
+        self.f209 = [2]
+        return self.f209
+try:
+    c = C209(); print(209, c.h(), c.f209, C209.f209)
+except Exception as e: print(209, type(e).__name__)
+class C210:
+    f210: float = 2.5
+    def g(self): return self.f210
+c210 = C210()
+try:
+    c210.f210 = [2]
+    print(210, c210.f210, c210.g(), C210.f210)
+except Exception as e: print(210, type(e).__name__)
+class C211:
+    f211: float = 2.5
+    def h(self):
+        self.f211 = True
+        return self.f211
+try:
+    c = C211(); print(211, c.h(), c.f211, C211.f211)
+except Exception as e: print(211, type(e).__name__)
+class C212:
+    f212: float = 2.5
+    def g(self): return self.f212
+c212 = C212()
+try:
+    c212.f212 = True
+    print(212, c212.f212, c212.g(), C212.f212)
+except Exception as e: print(212, type(e).__name__)
+class C213:
+    f213: float = 2.5
+    def h(self):
+        self.f213 += True
+        return self.f213
+try:
+    c = C213(); print(213, c.h(), c.f213, C213.f213)
+except Exception as e: print(213, type(e).__name__)
+class C214:
+    f214: float = 2.5
+    def g(self): return self.f214
+c214 = C214()
+try:
+    c214.f214 += True
+    print(214, c214.f214, c214.g(), C214.f214)
+except Exception as e: print(214, type(e).__name__)
+class C215:
+    f215: float = 2.5
+    def h(self):
+        self.f215 <<= 2
+        return self.f215
+try:
+    c = C215(); print(215, c.h(), c.f215, C215.f215)
+except Exception as e: print(215, type(e).__name__)
+class C216:
+    f216: float = 2.5
+    def g(self): return self.f216
+c216 = C216()
+try:
+    c216.f216 <<= 2
+    print(216, c216.f216, c216.g(), C216.f216)
+except Exception as e: print(216, type(e).__name__)
+class C217:
+    f217 = "ab"
+    def h(self):
+        self.f217 += 3
+        return self.f217
+try:
+    c = C217(); print(217, c.h(), c.f217, C217.f217)
+except Exception as e: print(217, type(e).__name__)
+class C218:
+    f218 = "ab"
+    def g(self): return self.f218
+c218 = C218()
+try:
+    c218.f218 += 3
+    print(218, c218.f218, c218.g(), C218.f218)
+except Exception as e: print(218, type(e).__name__)
+class C219:
+    f219 = "ab"
+    def h(self):
+        self.f219 += 1.5
+        return self.f219
+try:
+    c = C219(); print(219, c.h(), c.f219, C219.f219)
+except Exception as e: print(219, type(e).__name__)
+class C220:
+    f220 = "ab"
+    def g(self): return self.f220
+c220 = C220()
+try:
+    c220.f220 += 1.5
+    print(220, c220.f220, c220.g(), C220.f220)
+except Exception as e: print(220, type(e).__name__)
+class C221:
+    f221 = "ab"
+    def h(self):
+        self.f221 -= 1
+        return self.f221
+try:
+    c = C221(); print(221, c.h(), c.f221, C221.f221)
+except Exception as e: print(221, type(e).__name__)
+class C222:
+    f222 = "ab"
+    def g(self): return self.f222
+c222 = C222()
+try:
+    c222.f222 -= 1
+    print(222, c222.f222, c222.g(), C222.f222)
+except Exception as e: print(222, type(e).__name__)
+class C223:
+    f223 = "ab"
+    def h(self):
+        self.f223 *= 2
+        return self.f223
+try:
+    c = C223(); print(223, c.h(), c.f223, C223.f223)
+except Exception as e: print(223, type(e).__name__)
+class C224:
+    f224 = "ab"
+    def g(self): return self.f224
+c224 = C224()
+try:
+    c224.f224 *= 2
+    print(224, c224.f224, c224.g(), C224.f224)
+except Exception as e: print(224, type(e).__name__)
+class C225:
+    f225 = "ab"
+    def h(self):
+        self.f225 *= 0.5
+        return self.f225
+try:
+    c = C225(); print(225, c.h(), c.f225, C225.f225)
+except Exception as e: print(225, type(e).__name__)
+class C226:
+    f226 = "ab"
+    def g(self): return self.f226
+c226 = C226()
+try:
+    c226.f226 *= 0.5
+    print(226, c226.f226, c226.g(), C226.f226)
+except Exception as e: print(226, type(e).__name__)
+class C227:
+    f227 = "ab"
+    def h(self):
+        self.f227 /= 2
+        return self.f227
+try:
+    c = C227(); print(227, c.h(), c.f227, C227.f227)
+except Exception as e: print(227, type(e).__name__)
+class C228:
+    f228 = "ab"
+    def g(self): return self.f228
+c228 = C228()
+try:
+    c228.f228 /= 2
+    print(228, c228.f228, c228.g(), C228.f228)
+except Exception as e: print(228, type(e).__name__)
+class C229:
+    f229 = "ab"
+    def h(self):
+        self.f229 //= 2
+        return self.f229
+try:
+    c = C229(); print(229, c.h(), c.f229, C229.f229)
+except Exception as e: print(229, type(e).__name__)
+class C230:
+    f230 = "ab"
+    def g(self): return self.f230
+c230 = C230()
+try:
+    c230.f230 //= 2
+    print(230, c230.f230, c230.g(), C230.f230)
+except Exception as e: print(230, type(e).__name__)
+class C231:
+    f231 = "ab"
+    def h(self):
+        self.f231 **= 2
+        return self.f231
+try:
+    c = C231(); print(231, c.h(), c.f231, C231.f231)
+except Exception as e: print(231, type(e).__name__)
+class C232:
+    f232 = "ab"
+    def g(self): return self.f232
+c232 = C232()
+try:
+    c232.f232 **= 2
+    print(232, c232.f232, c232.g(), C232.f232)
+except Exception as e: print(232, type(e).__name__)
+class C233:
+    f233 = "ab"
+    def h(self):
+        self.f233 %= 2
+        return self.f233
+try:
+    c = C233(); print(233, c.h(), c.f233, C233.f233)
+except Exception as e: print(233, type(e).__name__)
+class C234:
+    f234 = "ab"
+    def g(self): return self.f234
+c234 = C234()
+try:
+    c234.f234 %= 2
+    print(234, c234.f234, c234.g(), C234.f234)
+except Exception as e: print(234, type(e).__name__)
+class C235:
+    f235 = "ab"
+    def h(self):
+        self.f235 |= 1
+        return self.f235
+try:
+    c = C235(); print(235, c.h(), c.f235, C235.f235)
+except Exception as e: print(235, type(e).__name__)
+class C236:
+    f236 = "ab"
+    def g(self): return self.f236
+c236 = C236()
+try:
+    c236.f236 |= 1
+    print(236, c236.f236, c236.g(), C236.f236)
+except Exception as e: print(236, type(e).__name__)
+class C237:
+    f237 = "ab"
+    def h(self):
+        self.f237 = 3
+        return self.f237
+try:
+    c = C237(); print(237, c.h(), c.f237, C237.f237)
+except Exception as e: print(237, type(e).__name__)
+class C238:
+    f238 = "ab"
+    def g(self): return self.f238
+c238 = C238()
+try:
+    c238.f238 = 3
+    print(238, c238.f238, c238.g(), C238.f238)
+except Exception as e: print(238, type(e).__name__)
+class C239:
+    f239 = "ab"
+    def h(self):
+        self.f239 = 1.5
+        return self.f239
+try:
+    c = C239(); print(239, c.h(), c.f239, C239.f239)
+except Exception as e: print(239, type(e).__name__)
+class C240:
+    f240 = "ab"
+    def g(self): return self.f240
+c240 = C240()
+try:
+    c240.f240 = 1.5
+    print(240, c240.f240, c240.g(), C240.f240)
+except Exception as e: print(240, type(e).__name__)
+class C241:
+    f241 = "ab"
+    def h(self):
+        self.f241 = None
+        return self.f241
+try:
+    c = C241(); print(241, c.h(), c.f241, C241.f241)
+except Exception as e: print(241, type(e).__name__)
+class C242:
+    f242 = "ab"
+    def g(self): return self.f242
+c242 = C242()
+try:
+    c242.f242 = None
+    print(242, c242.f242, c242.g(), C242.f242)
+except Exception as e: print(242, type(e).__name__)
+class C243:
+    f243 = "ab"
+    def h(self):
+        self.f243 = "s"
+        return self.f243
+try:
+    c = C243(); print(243, c.h(), c.f243, C243.f243)
+except Exception as e: print(243, type(e).__name__)
+class C244:
+    f244 = "ab"
+    def g(self): return self.f244
+c244 = C244()
+try:
+    c244.f244 = "s"
+    print(244, c244.f244, c244.g(), C244.f244)
+except Exception as e: print(244, type(e).__name__)
+class C245:
+    f245 = "ab"
+    def h(self):
+        self.f245 = [2]
+        return self.f245
+try:
+    c = C245(); print(245, c.h(), c.f245, C245.f245)
+except Exception as e: print(245, type(e).__name__)
+class C246:
+    f246 = "ab"
+    def g(self): return self.f246
+c246 = C246()
+try:
+    c246.f246 = [2]
+    print(246, c246.f246, c246.g(), C246.f246)
+except Exception as e: print(246, type(e).__name__)
+class C247:
+    f247 = "ab"
+    def h(self):
+        self.f247 = True
+        return self.f247
+try:
+    c = C247(); print(247, c.h(), c.f247, C247.f247)
+except Exception as e: print(247, type(e).__name__)
+class C248:
+    f248 = "ab"
+    def g(self): return self.f248
+c248 = C248()
+try:
+    c248.f248 = True
+    print(248, c248.f248, c248.g(), C248.f248)
+except Exception as e: print(248, type(e).__name__)
+class C249:
+    f249 = "ab"
+    def h(self):
+        self.f249 += True
+        return self.f249
+try:
+    c = C249(); print(249, c.h(), c.f249, C249.f249)
+except Exception as e: print(249, type(e).__name__)
+class C250:
+    f250 = "ab"
+    def g(self): return self.f250
+c250 = C250()
+try:
+    c250.f250 += True
+    print(250, c250.f250, c250.g(), C250.f250)
+except Exception as e: print(250, type(e).__name__)
+class C251:
+    f251 = "ab"
+    def h(self):
+        self.f251 <<= 2
+        return self.f251
+try:
+    c = C251(); print(251, c.h(), c.f251, C251.f251)
+except Exception as e: print(251, type(e).__name__)
+class C252:
+    f252 = "ab"
+    def g(self): return self.f252
+c252 = C252()
+try:
+    c252.f252 <<= 2
+    print(252, c252.f252, c252.g(), C252.f252)
+except Exception as e: print(252, type(e).__name__)
+class C253:
+    f253: str = "ab"
+    def h(self):
+        self.f253 += 3
+        return self.f253
+try:
+    c = C253(); print(253, c.h(), c.f253, C253.f253)
+except Exception as e: print(253, type(e).__name__)
+class C254:
+    f254: str = "ab"
+    def g(self): return self.f254
+c254 = C254()
+try:
+    c254.f254 += 3
+    print(254, c254.f254, c254.g(), C254.f254)
+except Exception as e: print(254, type(e).__name__)
+class C255:
+    f255: str = "ab"
+    def h(self):
+        self.f255 += 1.5
+        return self.f255
+try:
+    c = C255(); print(255, c.h(), c.f255, C255.f255)
+except Exception as e: print(255, type(e).__name__)
+class C256:
+    f256: str = "ab"
+    def g(self): return self.f256
+c256 = C256()
+try:
+    c256.f256 += 1.5
+    print(256, c256.f256, c256.g(), C256.f256)
+except Exception as e: print(256, type(e).__name__)
+class C257:
+    f257: str = "ab"
+    def h(self):
+        self.f257 -= 1
+        return self.f257
+try:
+    c = C257(); print(257, c.h(), c.f257, C257.f257)
+except Exception as e: print(257, type(e).__name__)
+class C258:
+    f258: str = "ab"
+    def g(self): return self.f258
+c258 = C258()
+try:
+    c258.f258 -= 1
+    print(258, c258.f258, c258.g(), C258.f258)
+except Exception as e: print(258, type(e).__name__)
+class C259:
+    f259: str = "ab"
+    def h(self):
+        self.f259 *= 2
+        return self.f259
+try:
+    c = C259(); print(259, c.h(), c.f259, C259.f259)
+except Exception as e: print(259, type(e).__name__)
+class C260:
+    f260: str = "ab"
+    def g(self): return self.f260
+c260 = C260()
+try:
+    c260.f260 *= 2
+    print(260, c260.f260, c260.g(), C260.f260)
+except Exception as e: print(260, type(e).__name__)
+class C261:
+    f261: str = "ab"
+    def h(self):
+        self.f261 *= 0.5
+        return self.f261
+try:
+    c = C261(); print(261, c.h(), c.f261, C261.f261)
+except Exception as e: print(261, type(e).__name__)
+class C262:
+    f262: str = "ab"
+    def g(self): return self.f262
+c262 = C262()
+try:
+    c262.f262 *= 0.5
+    print(262, c262.f262, c262.g(), C262.f262)
+except Exception as e: print(262, type(e).__name__)
+class C263:
+    f263: str = "ab"
+    def h(self):
+        self.f263 /= 2
+        return self.f263
+try:
+    c = C263(); print(263, c.h(), c.f263, C263.f263)
+except Exception as e: print(263, type(e).__name__)
+class C264:
+    f264: str = "ab"
+    def g(self): return self.f264
+c264 = C264()
+try:
+    c264.f264 /= 2
+    print(264, c264.f264, c264.g(), C264.f264)
+except Exception as e: print(264, type(e).__name__)
+class C265:
+    f265: str = "ab"
+    def h(self):
+        self.f265 //= 2
+        return self.f265
+try:
+    c = C265(); print(265, c.h(), c.f265, C265.f265)
+except Exception as e: print(265, type(e).__name__)
+class C266:
+    f266: str = "ab"
+    def g(self): return self.f266
+c266 = C266()
+try:
+    c266.f266 //= 2
+    print(266, c266.f266, c266.g(), C266.f266)
+except Exception as e: print(266, type(e).__name__)
+class C267:
+    f267: str = "ab"
+    def h(self):
+        self.f267 **= 2
+        return self.f267
+try:
+    c = C267(); print(267, c.h(), c.f267, C267.f267)
+except Exception as e: print(267, type(e).__name__)
+class C268:
+    f268: str = "ab"
+    def g(self): return self.f268
+c268 = C268()
+try:
+    c268.f268 **= 2
+    print(268, c268.f268, c268.g(), C268.f268)
+except Exception as e: print(268, type(e).__name__)
+class C269:
+    f269: str = "ab"
+    def h(self):
+        self.f269 %= 2
+        return self.f269
+try:
+    c = C269(); print(269, c.h(), c.f269, C269.f269)
+except Exception as e: print(269, type(e).__name__)
+class C270:
+    f270: str = "ab"
+    def g(self): return self.f270
+c270 = C270()
+try:
+    c270.f270 %= 2
+    print(270, c270.f270, c270.g(), C270.f270)
+except Exception as e: print(270, type(e).__name__)
+class C271:
+    f271: str = "ab"
+    def h(self):
+        self.f271 |= 1
+        return self.f271
+try:
+    c = C271(); print(271, c.h(), c.f271, C271.f271)
+except Exception as e: print(271, type(e).__name__)
+class C272:
+    f272: str = "ab"
+    def g(self): return self.f272
+c272 = C272()
+try:
+    c272.f272 |= 1
+    print(272, c272.f272, c272.g(), C272.f272)
+except Exception as e: print(272, type(e).__name__)
+class C273:
+    f273: str = "ab"
+    def h(self):
+        self.f273 = 3
+        return self.f273
+try:
+    c = C273(); print(273, c.h(), c.f273, C273.f273)
+except Exception as e: print(273, type(e).__name__)
+class C274:
+    f274: str = "ab"
+    def g(self): return self.f274
+c274 = C274()
+try:
+    c274.f274 = 3
+    print(274, c274.f274, c274.g(), C274.f274)
+except Exception as e: print(274, type(e).__name__)
+class C275:
+    f275: str = "ab"
+    def h(self):
+        self.f275 = 1.5
+        return self.f275
+try:
+    c = C275(); print(275, c.h(), c.f275, C275.f275)
+except Exception as e: print(275, type(e).__name__)
+class C276:
+    f276: str = "ab"
+    def g(self): return self.f276
+c276 = C276()
+try:
+    c276.f276 = 1.5
+    print(276, c276.f276, c276.g(), C276.f276)
+except Exception as e: print(276, type(e).__name__)
+class C277:
+    f277: str = "ab"
+    def h(self):
+        self.f277 = None
+        return self.f277
+try:
+    c = C277(); print(277, c.h(), c.f277, C277.f277)
+except Exception as e: print(277, type(e).__name__)
+class C278:
+    f278: str = "ab"
+    def g(self): return self.f278
+c278 = C278()
+try:
+    c278.f278 = None
+    print(278, c278.f278, c278.g(), C278.f278)
+except Exception as e: print(278, type(e).__name__)
+class C279:
+    f279: str = "ab"
+    def h(self):
+        self.f279 = "s"
+        return self.f279
+try:
+    c = C279(); print(279, c.h(), c.f279, C279.f279)
+except Exception as e: print(279, type(e).__name__)
+class C280:
+    f280: str = "ab"
+    def g(self): return self.f280
+c280 = C280()
+try:
+    c280.f280 = "s"
+    print(280, c280.f280, c280.g(), C280.f280)
+except Exception as e: print(280, type(e).__name__)
+class C281:
+    f281: str = "ab"
+    def h(self):
+        self.f281 = [2]
+        return self.f281
+try:
+    c = C281(); print(281, c.h(), c.f281, C281.f281)
+except Exception as e: print(281, type(e).__name__)
+class C282:
+    f282: str = "ab"
+    def g(self): return self.f282
+c282 = C282()
+try:
+    c282.f282 = [2]
+    print(282, c282.f282, c282.g(), C282.f282)
+except Exception as e: print(282, type(e).__name__)
+class C283:
+    f283: str = "ab"
+    def h(self):
+        self.f283 = True
+        return self.f283
+try:
+    c = C283(); print(283, c.h(), c.f283, C283.f283)
+except Exception as e: print(283, type(e).__name__)
+class C284:
+    f284: str = "ab"
+    def g(self): return self.f284
+c284 = C284()
+try:
+    c284.f284 = True
+    print(284, c284.f284, c284.g(), C284.f284)
+except Exception as e: print(284, type(e).__name__)
+class C285:
+    f285: str = "ab"
+    def h(self):
+        self.f285 += True
+        return self.f285
+try:
+    c = C285(); print(285, c.h(), c.f285, C285.f285)
+except Exception as e: print(285, type(e).__name__)
+class C286:
+    f286: str = "ab"
+    def g(self): return self.f286
+c286 = C286()
+try:
+    c286.f286 += True
+    print(286, c286.f286, c286.g(), C286.f286)
+except Exception as e: print(286, type(e).__name__)
+class C287:
+    f287: str = "ab"
+    def h(self):
+        self.f287 <<= 2
+        return self.f287
+try:
+    c = C287(); print(287, c.h(), c.f287, C287.f287)
+except Exception as e: print(287, type(e).__name__)
+class C288:
+    f288: str = "ab"
+    def g(self): return self.f288
+c288 = C288()
+try:
+    c288.f288 <<= 2
+    print(288, c288.f288, c288.g(), C288.f288)
+except Exception as e: print(288, type(e).__name__)
+class C289:
+    f289 = None
+    def h(self):
+        self.f289 += 3
+        return self.f289
+try:
+    c = C289(); print(289, c.h(), c.f289, C289.f289)
+except Exception as e: print(289, type(e).__name__)
+class C290:
+    f290 = None
+    def g(self): return self.f290
+c290 = C290()
+try:
+    c290.f290 += 3
+    print(290, c290.f290, c290.g(), C290.f290)
+except Exception as e: print(290, type(e).__name__)
+class C291:
+    f291 = None
+    def h(self):
+        self.f291 += 1.5
+        return self.f291
+try:
+    c = C291(); print(291, c.h(), c.f291, C291.f291)
+except Exception as e: print(291, type(e).__name__)
+class C292:
+    f292 = None
+    def g(self): return self.f292
+c292 = C292()
+try:
+    c292.f292 += 1.5
+    print(292, c292.f292, c292.g(), C292.f292)
+except Exception as e: print(292, type(e).__name__)
+class C293:
+    f293 = None
+    def h(self):
+        self.f293 -= 1
+        return self.f293
+try:
+    c = C293(); print(293, c.h(), c.f293, C293.f293)
+except Exception as e: print(293, type(e).__name__)
+class C294:
+    f294 = None
+    def g(self): return self.f294
+c294 = C294()
+try:
+    c294.f294 -= 1
+    print(294, c294.f294, c294.g(), C294.f294)
+except Exception as e: print(294, type(e).__name__)
+class C295:
+    f295 = None
+    def h(self):
+        self.f295 *= 2
+        return self.f295
+try:
+    c = C295(); print(295, c.h(), c.f295, C295.f295)
+except Exception as e: print(295, type(e).__name__)
+class C296:
+    f296 = None
+    def g(self): return self.f296
+c296 = C296()
+try:
+    c296.f296 *= 2
+    print(296, c296.f296, c296.g(), C296.f296)
+except Exception as e: print(296, type(e).__name__)
+class C297:
+    f297 = None
+    def h(self):
+        self.f297 *= 0.5
+        return self.f297
+try:
+    c = C297(); print(297, c.h(), c.f297, C297.f297)
+except Exception as e: print(297, type(e).__name__)
+class C298:
+    f298 = None
+    def g(self): return self.f298
+c298 = C298()
+try:
+    c298.f298 *= 0.5
+    print(298, c298.f298, c298.g(), C298.f298)
+except Exception as e: print(298, type(e).__name__)
+class C299:
+    f299 = None
+    def h(self):
+        self.f299 /= 2
+        return self.f299
+try:
+    c = C299(); print(299, c.h(), c.f299, C299.f299)
+except Exception as e: print(299, type(e).__name__)
+class C300:
+    f300 = None
+    def g(self): return self.f300
+c300 = C300()
+try:
+    c300.f300 /= 2
+    print(300, c300.f300, c300.g(), C300.f300)
+except Exception as e: print(300, type(e).__name__)
+class C301:
+    f301 = None
+    def h(self):
+        self.f301 //= 2
+        return self.f301
+try:
+    c = C301(); print(301, c.h(), c.f301, C301.f301)
+except Exception as e: print(301, type(e).__name__)
+class C302:
+    f302 = None
+    def g(self): return self.f302
+c302 = C302()
+try:
+    c302.f302 //= 2
+    print(302, c302.f302, c302.g(), C302.f302)
+except Exception as e: print(302, type(e).__name__)
+class C303:
+    f303 = None
+    def h(self):
+        self.f303 **= 2
+        return self.f303
+try:
+    c = C303(); print(303, c.h(), c.f303, C303.f303)
+except Exception as e: print(303, type(e).__name__)
+class C304:
+    f304 = None
+    def g(self): return self.f304
+c304 = C304()
+try:
+    c304.f304 **= 2
+    print(304, c304.f304, c304.g(), C304.f304)
+except Exception as e: print(304, type(e).__name__)
+class C305:
+    f305 = None
+    def h(self):
+        self.f305 %= 2
+        return self.f305
+try:
+    c = C305(); print(305, c.h(), c.f305, C305.f305)
+except Exception as e: print(305, type(e).__name__)
+class C306:
+    f306 = None
+    def g(self): return self.f306
+c306 = C306()
+try:
+    c306.f306 %= 2
+    print(306, c306.f306, c306.g(), C306.f306)
+except Exception as e: print(306, type(e).__name__)
+class C307:
+    f307 = None
+    def h(self):
+        self.f307 |= 1
+        return self.f307
+try:
+    c = C307(); print(307, c.h(), c.f307, C307.f307)
+except Exception as e: print(307, type(e).__name__)
+class C308:
+    f308 = None
+    def g(self): return self.f308
+c308 = C308()
+try:
+    c308.f308 |= 1
+    print(308, c308.f308, c308.g(), C308.f308)
+except Exception as e: print(308, type(e).__name__)
+class C309:
+    f309 = None
+    def h(self):
+        self.f309 = 3
+        return self.f309
+try:
+    c = C309(); print(309, c.h(), c.f309, C309.f309)
+except Exception as e: print(309, type(e).__name__)
+class C310:
+    f310 = None
+    def g(self): return self.f310
+c310 = C310()
+try:
+    c310.f310 = 3
+    print(310, c310.f310, c310.g(), C310.f310)
+except Exception as e: print(310, type(e).__name__)
+class C311:
+    f311 = None
+    def h(self):
+        self.f311 = 1.5
+        return self.f311
+try:
+    c = C311(); print(311, c.h(), c.f311, C311.f311)
+except Exception as e: print(311, type(e).__name__)
+class C312:
+    f312 = None
+    def g(self): return self.f312
+c312 = C312()
+try:
+    c312.f312 = 1.5
+    print(312, c312.f312, c312.g(), C312.f312)
+except Exception as e: print(312, type(e).__name__)
+class C313:
+    f313 = None
+    def h(self):
+        self.f313 = None
+        return self.f313
+try:
+    c = C313(); print(313, c.h(), c.f313, C313.f313)
+except Exception as e: print(313, type(e).__name__)
+class C314:
+    f314 = None
+    def g(self): return self.f314
+c314 = C314()
+try:
+    c314.f314 = None
+    print(314, c314.f314, c314.g(), C314.f314)
+except Exception as e: print(314, type(e).__name__)
+class C315:
+    f315 = None
+    def h(self):
+        self.f315 = "s"
+        return self.f315
+try:
+    c = C315(); print(315, c.h(), c.f315, C315.f315)
+except Exception as e: print(315, type(e).__name__)
+class C316:
+    f316 = None
+    def g(self): return self.f316
+c316 = C316()
+try:
+    c316.f316 = "s"
+    print(316, c316.f316, c316.g(), C316.f316)
+except Exception as e: print(316, type(e).__name__)
+class C317:
+    f317 = None
+    def h(self):
+        self.f317 = [2]
+        return self.f317
+try:
+    c = C317(); print(317, c.h(), c.f317, C317.f317)
+except Exception as e: print(317, type(e).__name__)
+class C318:
+    f318 = None
+    def g(self): return self.f318
+c318 = C318()
+try:
+    c318.f318 = [2]
+    print(318, c318.f318, c318.g(), C318.f318)
+except Exception as e: print(318, type(e).__name__)
+class C319:
+    f319 = None
+    def h(self):
+        self.f319 = True
+        return self.f319
+try:
+    c = C319(); print(319, c.h(), c.f319, C319.f319)
+except Exception as e: print(319, type(e).__name__)
+class C320:
+    f320 = None
+    def g(self): return self.f320
+c320 = C320()
+try:
+    c320.f320 = True
+    print(320, c320.f320, c320.g(), C320.f320)
+except Exception as e: print(320, type(e).__name__)
+class C321:
+    f321 = None
+    def h(self):
+        self.f321 += True
+        return self.f321
+try:
+    c = C321(); print(321, c.h(), c.f321, C321.f321)
+except Exception as e: print(321, type(e).__name__)
+class C322:
+    f322 = None
+    def g(self): return self.f322
+c322 = C322()
+try:
+    c322.f322 += True
+    print(322, c322.f322, c322.g(), C322.f322)
+except Exception as e: print(322, type(e).__name__)
+class C323:
+    f323 = None
+    def h(self):
+        self.f323 <<= 2
+        return self.f323
+try:
+    c = C323(); print(323, c.h(), c.f323, C323.f323)
+except Exception as e: print(323, type(e).__name__)
+class C324:
+    f324 = None
+    def g(self): return self.f324
+c324 = C324()
+try:
+    c324.f324 <<= 2
+    print(324, c324.f324, c324.g(), C324.f324)
+except Exception as e: print(324, type(e).__name__)
+class C325:
+    f325 = [1]
+    def h(self):
+        self.f325 += 3
+        return self.f325
+try:
+    c = C325(); print(325, c.h(), c.f325, C325.f325)
+except Exception as e: print(325, type(e).__name__)
+class C326:
+    f326 = [1]
+    def g(self): return self.f326
+c326 = C326()
+try:
+    c326.f326 += 3
+    print(326, c326.f326, c326.g(), C326.f326)
+except Exception as e: print(326, type(e).__name__)
+class C327:
+    f327 = [1]
+    def h(self):
+        self.f327 += 1.5
+        return self.f327
+try:
+    c = C327(); print(327, c.h(), c.f327, C327.f327)
+except Exception as e: print(327, type(e).__name__)
+class C328:
+    f328 = [1]
+    def g(self): return self.f328
+c328 = C328()
+try:
+    c328.f328 += 1.5
+    print(328, c328.f328, c328.g(), C328.f328)
+except Exception as e: print(328, type(e).__name__)
+class C329:
+    f329 = [1]
+    def h(self):
+        self.f329 -= 1
+        return self.f329
+try:
+    c = C329(); print(329, c.h(), c.f329, C329.f329)
+except Exception as e: print(329, type(e).__name__)
+class C330:
+    f330 = [1]
+    def g(self): return self.f330
+c330 = C330()
+try:
+    c330.f330 -= 1
+    print(330, c330.f330, c330.g(), C330.f330)
+except Exception as e: print(330, type(e).__name__)
+class C331:
+    f331 = [1]
+    def h(self):
+        self.f331 *= 2
+        return self.f331
+try:
+    c = C331(); print(331, c.h(), c.f331, C331.f331)
+except Exception as e: print(331, type(e).__name__)
+class C332:
+    f332 = [1]
+    def g(self): return self.f332
+c332 = C332()
+try:
+    c332.f332 *= 2
+    print(332, c332.f332, c332.g(), C332.f332)
+except Exception as e: print(332, type(e).__name__)
+class C333:
+    f333 = [1]
+    def h(self):
+        self.f333 *= 0.5
+        return self.f333
+try:
+    c = C333(); print(333, c.h(), c.f333, C333.f333)
+except Exception as e: print(333, type(e).__name__)
+class C334:
+    f334 = [1]
+    def g(self): return self.f334
+c334 = C334()
+try:
+    c334.f334 *= 0.5
+    print(334, c334.f334, c334.g(), C334.f334)
+except Exception as e: print(334, type(e).__name__)
+class C335:
+    f335 = [1]
+    def h(self):
+        self.f335 /= 2
+        return self.f335
+try:
+    c = C335(); print(335, c.h(), c.f335, C335.f335)
+except Exception as e: print(335, type(e).__name__)
+class C336:
+    f336 = [1]
+    def g(self): return self.f336
+c336 = C336()
+try:
+    c336.f336 /= 2
+    print(336, c336.f336, c336.g(), C336.f336)
+except Exception as e: print(336, type(e).__name__)
+class C337:
+    f337 = [1]
+    def h(self):
+        self.f337 //= 2
+        return self.f337
+try:
+    c = C337(); print(337, c.h(), c.f337, C337.f337)
+except Exception as e: print(337, type(e).__name__)
+class C338:
+    f338 = [1]
+    def g(self): return self.f338
+c338 = C338()
+try:
+    c338.f338 //= 2
+    print(338, c338.f338, c338.g(), C338.f338)
+except Exception as e: print(338, type(e).__name__)
+class C339:
+    f339 = [1]
+    def h(self):
+        self.f339 **= 2
+        return self.f339
+try:
+    c = C339(); print(339, c.h(), c.f339, C339.f339)
+except Exception as e: print(339, type(e).__name__)
+class C340:
+    f340 = [1]
+    def g(self): return self.f340
+c340 = C340()
+try:
+    c340.f340 **= 2
+    print(340, c340.f340, c340.g(), C340.f340)
+except Exception as e: print(340, type(e).__name__)
+class C341:
+    f341 = [1]
+    def h(self):
+        self.f341 %= 2
+        return self.f341
+try:
+    c = C341(); print(341, c.h(), c.f341, C341.f341)
+except Exception as e: print(341, type(e).__name__)
+class C342:
+    f342 = [1]
+    def g(self): return self.f342
+c342 = C342()
+try:
+    c342.f342 %= 2
+    print(342, c342.f342, c342.g(), C342.f342)
+except Exception as e: print(342, type(e).__name__)
+class C343:
+    f343 = [1]
+    def h(self):
+        self.f343 |= 1
+        return self.f343
+try:
+    c = C343(); print(343, c.h(), c.f343, C343.f343)
+except Exception as e: print(343, type(e).__name__)
+class C344:
+    f344 = [1]
+    def g(self): return self.f344
+c344 = C344()
+try:
+    c344.f344 |= 1
+    print(344, c344.f344, c344.g(), C344.f344)
+except Exception as e: print(344, type(e).__name__)
+class C345:
+    f345 = [1]
+    def h(self):
+        self.f345 = 3
+        return self.f345
+try:
+    c = C345(); print(345, c.h(), c.f345, C345.f345)
+except Exception as e: print(345, type(e).__name__)
+class C346:
+    f346 = [1]
+    def g(self): return self.f346
+c346 = C346()
+try:
+    c346.f346 = 3
+    print(346, c346.f346, c346.g(), C346.f346)
+except Exception as e: print(346, type(e).__name__)
+class C347:
+    f347 = [1]
+    def h(self):
+        self.f347 = 1.5
+        return self.f347
+try:
+    c = C347(); print(347, c.h(), c.f347, C347.f347)
+except Exception as e: print(347, type(e).__name__)
+class C348:
+    f348 = [1]
+    def g(self): return self.f348
+c348 = C348()
+try:
+    c348.f348 = 1.5
+    print(348, c348.f348, c348.g(), C348.f348)
+except Exception as e: print(348, type(e).__name__)
+class C349:
+    f349 = [1]
+    def h(self):
+        self.f349 = None
+        return self.f349
+try:
+    c = C349(); print(349, c.h(), c.f349, C349.f349)
+except Exception as e: print(349, type(e).__name__)
+class C350:
+    f350 = [1]
+    def g(self): return self.f350
+c350 = C350()
+try:
+    c350.f350 = None
+    print(350, c350.f350, c350.g(), C350.f350)
+except Exception as e: print(350, type(e).__name__)
+class C351:
+    f351 = [1]
+    def h(self):
+        self.f351 = "s"
+        return self.f351
+try:
+    c = C351(); print(351, c.h(), c.f351, C351.f351)
+except Exception as e: print(351, type(e).__name__)
+class C352:
+    f352 = [1]
+    def g(self): return self.f352
+c352 = C352()
+try:
+    c352.f352 = "s"
+    print(352, c352.f352, c352.g(), C352.f352)
+except Exception as e: print(352, type(e).__name__)
+class C353:
+    f353 = [1]
+    def h(self):
+        self.f353 = [2]
+        return self.f353
+try:
+    c = C353(); print(353, c.h(), c.f353, C353.f353)
+except Exception as e: print(353, type(e).__name__)
+class C354:
+    f354 = [1]
+    def g(self): return self.f354
+c354 = C354()
+try:
+    c354.f354 = [2]
+    print(354, c354.f354, c354.g(), C354.f354)
+except Exception as e: print(354, type(e).__name__)
+class C355:
+    f355 = [1]
+    def h(self):
+        self.f355 = True
+        return self.f355
+try:
+    c = C355(); print(355, c.h(), c.f355, C355.f355)
+except Exception as e: print(355, type(e).__name__)
+class C356:
+    f356 = [1]
+    def g(self): return self.f356
+c356 = C356()
+try:
+    c356.f356 = True
+    print(356, c356.f356, c356.g(), C356.f356)
+except Exception as e: print(356, type(e).__name__)
+class C357:
+    f357 = [1]
+    def h(self):
+        self.f357 += True
+        return self.f357
+try:
+    c = C357(); print(357, c.h(), c.f357, C357.f357)
+except Exception as e: print(357, type(e).__name__)
+class C358:
+    f358 = [1]
+    def g(self): return self.f358
+c358 = C358()
+try:
+    c358.f358 += True
+    print(358, c358.f358, c358.g(), C358.f358)
+except Exception as e: print(358, type(e).__name__)
+class C359:
+    f359 = [1]
+    def h(self):
+        self.f359 <<= 2
+        return self.f359
+try:
+    c = C359(); print(359, c.h(), c.f359, C359.f359)
+except Exception as e: print(359, type(e).__name__)
+class C360:
+    f360 = [1]
+    def g(self): return self.f360
+c360 = C360()
+try:
+    c360.f360 <<= 2
+    print(360, c360.f360, c360.g(), C360.f360)
+except Exception as e: print(360, type(e).__name__)

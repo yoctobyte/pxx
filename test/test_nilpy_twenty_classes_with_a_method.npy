@@ -1,0 +1,104 @@
+# more classes with a method of one name than a call tells apart in place
+class C0:
+    def __init__(self): self.v = [0]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C1:
+    def __init__(self): self.v = [1]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C2:
+    def __init__(self): self.v = [2]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C3:
+    def __init__(self): self.v = [3]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C4:
+    def __init__(self): self.v = [4]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C5:
+    def __init__(self): self.v = [5]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C6:
+    def __init__(self): self.v = [6]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C7:
+    def __init__(self): self.v = [7]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C8:
+    def __init__(self): self.v = [8]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C9:
+    def __init__(self): self.v = [9]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C10:
+    def __init__(self): self.v = [10]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C11:
+    def __init__(self): self.v = [11]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C12:
+    def __init__(self): self.v = [12]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C13:
+    def __init__(self): self.v = [13]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C14:
+    def __init__(self): self.v = [14]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C15:
+    def __init__(self): self.v = [15]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C16:
+    def __init__(self): self.v = [16]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C17:
+    def __init__(self): self.v = [17]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C18:
+    def __init__(self): self.v = [18]
+    def h(self, k):
+        if k: return self.v
+        return None
+class C19:
+    def __init__(self): self.v = [19]
+    def h(self, k):
+        if k: return self.v
+        return None
+for K in (C0, C1, C2, C3, C4, C5, C6, C7, C8, C9, C10, C11, C12, C13, C14, C15, C16, C17, C18, C19):
+    c = K()
+    print(c.h(0), c.h(1), c.h(0) is None)

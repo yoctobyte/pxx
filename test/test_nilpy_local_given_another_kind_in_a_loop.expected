@@ -1,0 +1,220 @@
+int float 2
+int float 2.5
+int bool 2
+int bool True
+int str 2
+int str ab
+int none 2
+int none None
+int list 2
+int list [1, 2]
+int tuple 2
+int tuple (1, 'x')
+int dict 2
+int dict {'k': 1}
+int bytes 2
+int bytes b'xy'
+int big 2
+int big 1180591620717411303424
+int cls 2
+int cls Q3
+float int 2.5
+float int 2
+float bool 2.5
+float bool True
+float str 2.5
+float str ab
+float none 2.5
+float none None
+float list 2.5
+float list [1, 2]
+float tuple 2.5
+float tuple (1, 'x')
+float dict 2.5
+float dict {'k': 1}
+float bytes 2.5
+float bytes b'xy'
+float big 2.5
+float big 1180591620717411303424
+float cls 2.5
+float cls Q3
+bool int True
+bool int 2
+bool float True
+bool float 2.5
+bool str True
+bool str ab
+bool none True
+bool none None
+bool list True
+bool list [1, 2]
+bool tuple True
+bool tuple (1, 'x')
+bool dict True
+bool dict {'k': 1}
+bool bytes True
+bool bytes b'xy'
+bool big True
+bool big 1180591620717411303424
+bool cls True
+bool cls Q3
+str int ab
+str int 2
+str float ab
+str float 2.5
+str bool ab
+str bool True
+str none ab
+str none None
+str list ab
+str list [1, 2]
+str tuple ab
+str tuple (1, 'x')
+str dict ab
+str dict {'k': 1}
+str bytes ab
+str bytes b'xy'
+str big ab
+str big 1180591620717411303424
+str cls ab
+str cls Q3
+none int None
+none int 2
+none float None
+none float 2.5
+none bool None
+none bool True
+none str None
+none str ab
+none list None
+none list [1, 2]
+none tuple None
+none tuple (1, 'x')
+none dict None
+none dict {'k': 1}
+none bytes None
+none bytes b'xy'
+none big None
+none big 1180591620717411303424
+none cls None
+none cls Q3
+list int [1, 2]
+list int 2
+list float [1, 2]
+list float 2.5
+list bool [1, 2]
+list bool True
+list str [1, 2]
+list str ab
+list none [1, 2]
+list none None
+list tuple [1, 2]
+list tuple (1, 'x')
+list dict [1, 2]
+list dict {'k': 1}
+list bytes [1, 2]
+list bytes b'xy'
+list big [1, 2]
+list big 1180591620717411303424
+list cls [1, 2]
+list cls Q3
+tuple int (1, 'x')
+tuple int 2
+tuple float (1, 'x')
+tuple float 2.5
+tuple bool (1, 'x')
+tuple bool True
+tuple str (1, 'x')
+tuple str ab
+tuple none (1, 'x')
+tuple none None
+tuple list (1, 'x')
+tuple list [1, 2]
+tuple dict (1, 'x')
+tuple dict {'k': 1}
+tuple bytes (1, 'x')
+tuple bytes b'xy'
+tuple big (1, 'x')
+tuple big 1180591620717411303424
+tuple cls (1, 'x')
+tuple cls Q3
+dict int {'k': 1}
+dict int 2
+dict float {'k': 1}
+dict float 2.5
+dict bool {'k': 1}
+dict bool True
+dict str {'k': 1}
+dict str ab
+dict none {'k': 1}
+dict none None
+dict list {'k': 1}
+dict list [1, 2]
+dict tuple {'k': 1}
+dict tuple (1, 'x')
+dict bytes {'k': 1}
+dict bytes b'xy'
+dict big {'k': 1}
+dict big 1180591620717411303424
+dict cls {'k': 1}
+dict cls Q3
+bytes int b'xy'
+bytes int 2
+bytes float b'xy'
+bytes float 2.5
+bytes bool b'xy'
+bytes bool True
+bytes str b'xy'
+bytes str ab
+bytes none b'xy'
+bytes none None
+bytes list b'xy'
+bytes list [1, 2]
+bytes tuple b'xy'
+bytes tuple (1, 'x')
+bytes dict b'xy'
+bytes dict {'k': 1}
+bytes big b'xy'
+bytes big 1180591620717411303424
+bytes cls b'xy'
+bytes cls Q3
+big int 1180591620717411303424
+big int 2
+big float 1180591620717411303424
+big float 2.5
+big bool 1180591620717411303424
+big bool True
+big str 1180591620717411303424
+big str ab
+big none 1180591620717411303424
+big none None
+big list 1180591620717411303424
+big list [1, 2]
+big tuple 1180591620717411303424
+big tuple (1, 'x')
+big dict 1180591620717411303424
+big dict {'k': 1}
+big bytes 1180591620717411303424
+big bytes b'xy'
+big cls 1180591620717411303424
+big cls Q3
+cls int Q3
+cls int 2
+cls float Q3
+cls float 2.5
+cls bool Q3
+cls bool True
+cls str Q3
+cls str ab
+cls none Q3
+cls none None
+cls list Q3
+cls list [1, 2]
+cls tuple Q3
+cls tuple (1, 'x')
+cls dict Q3
+cls dict {'k': 1}
+cls bytes Q3
+cls bytes b'xy'
+cls big Q3
+cls big 1180591620717411303424

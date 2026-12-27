@@ -1,0 +1,20 @@
+class H:
+    def __init__(self): self.xs = [1, 2]; self.b = b"ab"; self.t = (1,); self.s = "x"; self.n = 3
+class G:
+    def __init__(self): self.xs = 5
+def f(h):
+    a = h.xs
+    h.xs *= 2
+    return h.xs, a
+def g(h):
+    h.b *= 2; h.t *= 3; h.s *= 2; h.n *= 2
+    return h.b, h.t, h.s, h.n
+def k(h):
+    h.xs += [3]; h.t += (2,); h.s += "y"; h.b += b"c"; h.n += 1
+    return h.xs, h.t, h.s, h.b, h.n
+for x in (H(), G()): print(f(x))
+print(g(H())); print(k(H()))
+h = H(); h.xs *= 2; print(h.xs)
+for i in range(3): h.xs *= 1
+h.xs *= 0; print(h.xs); h.b *= 2; print(h.b)
+h = G(); print(h.xs)

@@ -14286,7 +14286,20 @@ begin
           released the list before the append ran and `h.xs *= 2` came out
           EMPTY, while the identical local was right. }
         if PyAugMulInPlace then
-          caRhs := node
+        begin
+          { ...of a list. A tuple is a new one, to be stored: as a variant the
+            repeat tells them apart; a name of its own holds it, for the store
+            lets go of the old value first }
+          if (ASTKind[left] = AN_FIELD) and (FindProc('pymul_v_inplace') >= 0) then
+          begin
+            caRhs := AllocNode(AN_ASSIGN);
+            ASTLeft[caRhs] := CloneAST(left);
+            ASTRight[caRhs] := PyUnboxVariantForStore(PyEvalOnce(PyBitVariantCall('pymul_v_inplace', PyForceVariant(left), PyForceVariant(right))),
+                                 ResolveNodeRec(left) - REC_UCLASS_BASE);
+          end
+          else
+            caRhs := node;
+        end
         else
         begin
           caRhs := AllocNode(AN_ASSIGN);
@@ -14297,6 +14310,21 @@ begin
     end;
     if (caRhs < 0) and NilPyUserCode then
       caRhs := PyAugClassDunderNode(left, caBinTk, right);
+    { `self.name += 3` on a str, `self.n += "a"`: operands no one operator takes
+      ask as variants, and raise. The node below pasted memory to the text. }
+    if (caRhs < 0) and NilPyUserCode and
+       (PyAugOperandGroup(left) <> 0) and (PyAugOperandGroup(right) <> 0) and
+       ((PyAugOperandGroup(left) <> PyAugOperandGroup(right)) or (PyAugOperandGroup(left) = 3)) then
+    begin
+      node := AllocNode(AN_BINOP);
+      ASTIVal[node] := caOp;
+      ASTLeft[node] := PyForceVariant(left);
+      ASTRight[node] := PyForceVariant(right);
+      ASTTk[node] := Ord(tyVariant);
+      caRhs := AllocNode(AN_ASSIGN);
+      ASTLeft[caRhs] := CloneAST(left);
+      ASTRight[caRhs] := node;
+    end;
     if caRhs >= 0 then
       CurASTNode := caRhs
     else if NilPyUserCode and ((IntToTypeKind(ASTTk[left]) = tyVariant) or
@@ -14313,8 +14341,8 @@ begin
         a machine word and yields a pointer; taking tyVariant unconditionally
         would box the result into a scalar field. The widen is what the written
         out `self.n = self.n + v` gets, and that spelling is measured correct. }
-      ASTTk[node] := Ord(PyWiden(IntToTypeKind(ASTTk[left]),
-                                 IntToTypeKind(ASTTk[right])));
+      ASTTk[node] := Ord(PyWidenAug(IntToTypeKind(ASTTk[left]),
+                                    IntToTypeKind(ASTTk[right])));
       { THE THIRD SITE FOR ONE RULE, and it was `+`-only after the other two were
         generalised on 2026-09-15 -- which is the same miss, in the same hour,
         that the generalisation was written to stop. Measured here: with the

@@ -1,0 +1,74 @@
+def l1():
+    b: bool = True
+    x = [2.5]; x[0] += b
+    return x
+def l2():
+    b: bool = True
+    y = {"k": 2.5}; y["k"] += b
+    return y
+def l3():
+    a: float = 2.5; b: bool = True
+    a += b
+    return a
+def l4():
+    a: float = 2.5; b: bool = True
+    x = [a]; x[0] += b
+    return x
+def l5():
+    b = True
+    x = [2.5]; x[0] += b
+    return x[0] + b
+for f in (l1, l2, l3, l4, l5):
+    try: print(f())
+    except Exception as e: print(f.__name__, type(e).__name__, e)
+def l6(flag: bool):
+    a: float = 2.5
+    a -= flag; print(a, end=" "); a *= flag; print(a, end=" "); a /= flag; print(a, end=" "); a //= flag; print(a, end=" "); a %= flag; print(a, end=" "); a **= flag; print(a)
+l6(True)
+t: bool = True
+g: float = 0.5
+g += t; g *= t; print(g)
+def l7():
+    t: bool = True
+    t += 1.5
+    return t
+def l8():
+    f = True; f *= 2.5; f -= True
+    return f
+print(l7(), l8())
+class P:
+    f: float = 1.5
+    def go(self, b: bool): self.f += b; self.f //= b; return self.f
+print(P().go(True))
+from typing import List, Dict
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+def a(b: bool):
+    x: List[float] = [2.5]
+    x[0] += b
+    return x
+def c(b: bool):
+    d: Dict[str, float] = {"k": 2.5}
+    d["k"] -= b
+    return d
+def e(b: bool):
+    x = [2.5, 1]
+    x[1] += b; x[0] *= b
+    return x
+def g(b: bool):
+    x: List[int] = [5]
+    x[0] += b; x[0] -= b; x[0] <<= b; x[0] |= b
+    return x
+def h(b: bool):
+    x: List[float] = [7.5]
+    x[0] //= b; x[0] %= b; x[0] **= b
+    return x
+def i(b: bool):
+    x: List[float] = [7.5]
+    return x[0] + b, b + x[0], x[0] * b, x[0] // b, x[0] < b, x[0] == b
+def j(b: bool):
+    x: List[bool] = [True]
+    x[0] += b; x[0] += 0.5
+    return x
+for f in (a, c, e, g, h, i, j): t(lambda: f(True))

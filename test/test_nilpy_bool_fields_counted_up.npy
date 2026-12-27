@@ -1,0 +1,39 @@
+class A:
+    t: bool = False
+    def h(self): self.t += 3; return self.t
+class B:
+    t = False
+    def h(self): self.t += 3; return self.t
+class C:
+    def __init__(self): self.t = False
+    def h(self): self.t += 3; return self.t
+class D:
+    n = 0
+    def h(self): self.n += 1.5; return self.n
+class E:
+    f = 1.5
+    def h(self): self.f = 2; return self.f
+class F:
+    n: int = 0
+    def h(self): self.n += 1.5; return self.n
+class G:
+    t = False
+    def h(self): self.t = 5; return self.t
+class H:
+    def __init__(self): self.t = False
+    def h(self): self.t -= 1.5; self.t = self.t * 2; return self.t
+for K in (A, B, C, D, E, F, G, H): print(K.__name__, K().h())
+print(A().h(), B().h(), C().h(), D().h(), E().h(), F().h(), G().h(), H().h())
+a = A(); a.h(); print(a.t); b = B(); b.h(); b.h(); print(b.t, B.t)
+class M:
+    on = True
+    off = False
+    def a(self): self.on //= 2; self.off |= 1; self.on %= 3; return self.on, self.off
+    def b(self): self.off ^= True; self.on &= False; return self.on, self.off
+print(M().a(), M().b())
+class N:
+    on: bool = True
+    n: int = 3
+    f: float = 1.5
+    def a(self): self.on //= 2; self.n = None; self.f = None; return self.on, self.n, self.f
+print(N().a(), N.n, N.f, N.on)

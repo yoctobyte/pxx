@@ -1,0 +1,33 @@
+def l7():
+    t: bool = True
+    t += 1.5
+    return t
+def l8():
+    f = True; f *= 2.5; f -= True
+    return f
+def l9():
+    f = True; f += 1
+    return f
+def l10():
+    f: bool = True; f += 1; f += f
+    return f
+def l11():
+    f = False
+    for i in range(3): f += 0.5
+    return f
+def l12():
+    f = True; f /= 2
+    return f
+def l13(f: bool): f += 1.5; return f
+def l14(f: bool): f -= 3; return f
+def l15(f=False): f += 1; return f
+def l16():
+    f = False; f |= True; f &= True; f ^= False
+    return f
+def l17():
+    f = True; f <<= 3
+    return f
+for q in (l7, l8, l9, l10, l11, l12, l15, l16, l17): print(q.__name__, q())
+print(l13(True), l14(True))
+u = True; u += 1.5; print(u)
+w = True; w += 1; print(w)

@@ -1,0 +1,29 @@
+class Node:
+    def __init__(self, n): self.n = n; self.nxt = None
+    def find(self, k):
+        if k == self.n: return self
+        return None
+    def first(self) -> "Node": return None
+    def lst(self, a):
+        if a: return [1]
+        return None
+    def __add__(self, o):
+        if o: return Node(5)
+        return None
+    def __repr__(self): return "N%d" % self.n
+a: Node = Node(1)
+def show(v): print(v, v is None, not v, repr(v), type(v).__name__, [v])
+for nm in ("find", "lst"):
+    show(getattr(a, nm)(0)); show(getattr(a, nm)(1))
+show(getattr(a, "first")())
+f = a.find; show(f(0)); g = a.lst; show(g(0))
+show(getattr(a, "nxt"))
+b = [a][0]; show(b + 0); show(b + 1); show(b.first()); show(b.find(2))
+ns = {"a": a}
+exec("x = a.find(0)\ny = a.first()\nz = a.nxt\nw = a.lst(0)\nv = a + 0", ns)
+for k in "xyzwv": show(ns[k])
+print(eval("a.first() is None", {"a": a}), list(map(a.find, [0, 1])))
+class T:
+    r: Node = None
+    l: list = None
+t = T(); show(getattr(t, "r")); show(getattr(t, "l")); show(vars(t).get("r")); u = [t][0]; show(u.r); show(u.l)

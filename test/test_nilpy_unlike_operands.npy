@@ -1,0 +1,1213 @@
+# operands of two kinds: exp
+def f1():
+    x = 7; y = "ab"
+    return x + y
+try: print("int + str", f1())
+except TypeError: print("int + str", 'TE')
+except Exception as e: print("int + str", type(e).__name__)
+def f3():
+    x = 7; y = "ab"
+    return x * y
+try: print("int * str", f3())
+except TypeError: print("int * str", 'TE')
+except Exception as e: print("int * str", type(e).__name__)
+def f13():
+    x = 7; y = None
+    return x + y
+try: print("int + none", f13())
+except TypeError: print("int + none", 'TE')
+except Exception as e: print("int + none", type(e).__name__)
+def f15():
+    x = 7; y = None
+    return x * y
+try: print("int * none", f15())
+except TypeError: print("int * none", 'TE')
+except Exception as e: print("int * none", type(e).__name__)
+def f25():
+    x = 7; y = [1]
+    return x + y
+try: print("int + list", f25())
+except TypeError: print("int + list", 'TE')
+except Exception as e: print("int + list", type(e).__name__)
+def f27():
+    x = 7; y = [1]
+    return x * y
+try: print("int * list", f27())
+except TypeError: print("int * list", 'TE')
+except Exception as e: print("int * list", type(e).__name__)
+def f37():
+    x = 7; y = (1, 2)
+    return x + y
+try: print("int + tuple", f37())
+except TypeError: print("int + tuple", 'TE')
+except Exception as e: print("int + tuple", type(e).__name__)
+def f39():
+    x = 7; y = (1, 2)
+    return x * y
+try: print("int * tuple", f39())
+except TypeError: print("int * tuple", 'TE')
+except Exception as e: print("int * tuple", type(e).__name__)
+def f49():
+    x = 7; y = {"k": 1}
+    return x + y
+try: print("int + dict", f49())
+except TypeError: print("int + dict", 'TE')
+except Exception as e: print("int + dict", type(e).__name__)
+def f51():
+    x = 7; y = {"k": 1}
+    return x * y
+try: print("int * dict", f51())
+except TypeError: print("int * dict", 'TE')
+except Exception as e: print("int * dict", type(e).__name__)
+def f61():
+    x = 7; y = {1}
+    return x + y
+try: print("int + set", f61())
+except TypeError: print("int + set", 'TE')
+except Exception as e: print("int + set", type(e).__name__)
+def f62():
+    x = 7; y = {1}
+    return x - y
+try: print("int - set", f62())
+except TypeError: print("int - set", 'TE')
+except Exception as e: print("int - set", type(e).__name__)
+def f63():
+    x = 7; y = {1}
+    return x * y
+try: print("int * set", f63())
+except TypeError: print("int * set", 'TE')
+except Exception as e: print("int * set", type(e).__name__)
+def f69():
+    x = 7; y = {1}
+    return x | y
+try: print("int | set", f69())
+except TypeError: print("int | set", 'TE')
+except Exception as e: print("int | set", type(e).__name__)
+def f73():
+    x = 7; y = b"x"
+    return x + y
+try: print("int + bytes", f73())
+except TypeError: print("int + bytes", 'TE')
+except Exception as e: print("int + bytes", type(e).__name__)
+def f75():
+    x = 7; y = b"x"
+    return x * y
+try: print("int * bytes", f75())
+except TypeError: print("int * bytes", 'TE')
+except Exception as e: print("int * bytes", type(e).__name__)
+def f85():
+    x = 2.5; y = "ab"
+    return x + y
+try: print("float + str", f85())
+except TypeError: print("float + str", 'TE')
+except Exception as e: print("float + str", type(e).__name__)
+def f87():
+    x = 2.5; y = "ab"
+    return x * y
+try: print("float * str", f87())
+except TypeError: print("float * str", 'TE')
+except Exception as e: print("float * str", type(e).__name__)
+def f97():
+    x = 2.5; y = None
+    return x + y
+try: print("float + none", f97())
+except TypeError: print("float + none", 'TE')
+except Exception as e: print("float + none", type(e).__name__)
+def f99():
+    x = 2.5; y = None
+    return x * y
+try: print("float * none", f99())
+except TypeError: print("float * none", 'TE')
+except Exception as e: print("float * none", type(e).__name__)
+def f109():
+    x = 2.5; y = [1]
+    return x + y
+try: print("float + list", f109())
+except TypeError: print("float + list", 'TE')
+except Exception as e: print("float + list", type(e).__name__)
+def f111():
+    x = 2.5; y = [1]
+    return x * y
+try: print("float * list", f111())
+except TypeError: print("float * list", 'TE')
+except Exception as e: print("float * list", type(e).__name__)
+def f121():
+    x = 2.5; y = (1, 2)
+    return x + y
+try: print("float + tuple", f121())
+except TypeError: print("float + tuple", 'TE')
+except Exception as e: print("float + tuple", type(e).__name__)
+def f123():
+    x = 2.5; y = (1, 2)
+    return x * y
+try: print("float * tuple", f123())
+except TypeError: print("float * tuple", 'TE')
+except Exception as e: print("float * tuple", type(e).__name__)
+def f133():
+    x = 2.5; y = {"k": 1}
+    return x + y
+try: print("float + dict", f133())
+except TypeError: print("float + dict", 'TE')
+except Exception as e: print("float + dict", type(e).__name__)
+def f135():
+    x = 2.5; y = {"k": 1}
+    return x * y
+try: print("float * dict", f135())
+except TypeError: print("float * dict", 'TE')
+except Exception as e: print("float * dict", type(e).__name__)
+def f145():
+    x = 2.5; y = {1}
+    return x + y
+try: print("float + set", f145())
+except TypeError: print("float + set", 'TE')
+except Exception as e: print("float + set", type(e).__name__)
+def f146():
+    x = 2.5; y = {1}
+    return x - y
+try: print("float - set", f146())
+except TypeError: print("float - set", 'TE')
+except Exception as e: print("float - set", type(e).__name__)
+def f147():
+    x = 2.5; y = {1}
+    return x * y
+try: print("float * set", f147())
+except TypeError: print("float * set", 'TE')
+except Exception as e: print("float * set", type(e).__name__)
+def f153():
+    x = 2.5; y = {1}
+    return x | y
+try: print("float | set", f153())
+except TypeError: print("float | set", 'TE')
+except Exception as e: print("float | set", type(e).__name__)
+def f157():
+    x = 2.5; y = b"x"
+    return x + y
+try: print("float + bytes", f157())
+except TypeError: print("float + bytes", 'TE')
+except Exception as e: print("float + bytes", type(e).__name__)
+def f159():
+    x = 2.5; y = b"x"
+    return x * y
+try: print("float * bytes", f159())
+except TypeError: print("float * bytes", 'TE')
+except Exception as e: print("float * bytes", type(e).__name__)
+def f169():
+    x = True; y = "ab"
+    return x + y
+try: print("bool + str", f169())
+except TypeError: print("bool + str", 'TE')
+except Exception as e: print("bool + str", type(e).__name__)
+def f171():
+    x = True; y = "ab"
+    return x * y
+try: print("bool * str", f171())
+except TypeError: print("bool * str", 'TE')
+except Exception as e: print("bool * str", type(e).__name__)
+def f181():
+    x = True; y = None
+    return x + y
+try: print("bool + none", f181())
+except TypeError: print("bool + none", 'TE')
+except Exception as e: print("bool + none", type(e).__name__)
+def f183():
+    x = True; y = None
+    return x * y
+try: print("bool * none", f183())
+except TypeError: print("bool * none", 'TE')
+except Exception as e: print("bool * none", type(e).__name__)
+def f193():
+    x = True; y = [1]
+    return x + y
+try: print("bool + list", f193())
+except TypeError: print("bool + list", 'TE')
+except Exception as e: print("bool + list", type(e).__name__)
+def f195():
+    x = True; y = [1]
+    return x * y
+try: print("bool * list", f195())
+except TypeError: print("bool * list", 'TE')
+except Exception as e: print("bool * list", type(e).__name__)
+def f205():
+    x = True; y = (1, 2)
+    return x + y
+try: print("bool + tuple", f205())
+except TypeError: print("bool + tuple", 'TE')
+except Exception as e: print("bool + tuple", type(e).__name__)
+def f207():
+    x = True; y = (1, 2)
+    return x * y
+try: print("bool * tuple", f207())
+except TypeError: print("bool * tuple", 'TE')
+except Exception as e: print("bool * tuple", type(e).__name__)
+def f217():
+    x = True; y = {"k": 1}
+    return x + y
+try: print("bool + dict", f217())
+except TypeError: print("bool + dict", 'TE')
+except Exception as e: print("bool + dict", type(e).__name__)
+def f219():
+    x = True; y = {"k": 1}
+    return x * y
+try: print("bool * dict", f219())
+except TypeError: print("bool * dict", 'TE')
+except Exception as e: print("bool * dict", type(e).__name__)
+def f229():
+    x = True; y = {1}
+    return x + y
+try: print("bool + set", f229())
+except TypeError: print("bool + set", 'TE')
+except Exception as e: print("bool + set", type(e).__name__)
+def f230():
+    x = True; y = {1}
+    return x - y
+try: print("bool - set", f230())
+except TypeError: print("bool - set", 'TE')
+except Exception as e: print("bool - set", type(e).__name__)
+def f231():
+    x = True; y = {1}
+    return x * y
+try: print("bool * set", f231())
+except TypeError: print("bool * set", 'TE')
+except Exception as e: print("bool * set", type(e).__name__)
+def f237():
+    x = True; y = {1}
+    return x | y
+try: print("bool | set", f237())
+except TypeError: print("bool | set", 'TE')
+except Exception as e: print("bool | set", type(e).__name__)
+def f241():
+    x = True; y = b"x"
+    return x + y
+try: print("bool + bytes", f241())
+except TypeError: print("bool + bytes", 'TE')
+except Exception as e: print("bool + bytes", type(e).__name__)
+def f243():
+    x = True; y = b"x"
+    return x * y
+try: print("bool * bytes", f243())
+except TypeError: print("bool * bytes", 'TE')
+except Exception as e: print("bool * bytes", type(e).__name__)
+def f253():
+    x = "ab"; y = 7
+    return x + y
+try: print("str + int", f253())
+except TypeError: print("str + int", 'TE')
+except Exception as e: print("str + int", type(e).__name__)
+def f254():
+    x = "ab"; y = 7
+    return x - y
+try: print("str - int", f254())
+except TypeError: print("str - int", 'TE')
+except Exception as e: print("str - int", type(e).__name__)
+def f255():
+    x = "ab"; y = 7
+    return x * y
+try: print("str * int", f255())
+except TypeError: print("str * int", 'TE')
+except Exception as e: print("str * int", type(e).__name__)
+def f260():
+    x = "ab"; y = 7
+    return x | y
+try: print("str | int", f260())
+except TypeError: print("str | int", 'TE')
+except Exception as e: print("str | int", type(e).__name__)
+def f264():
+    x = "ab"; y = 2.5
+    return x + y
+try: print("str + float", f264())
+except TypeError: print("str + float", 'TE')
+except Exception as e: print("str + float", type(e).__name__)
+def f266():
+    x = "ab"; y = 2.5
+    return x * y
+try: print("str * float", f266())
+except TypeError: print("str * float", 'TE')
+except Exception as e: print("str * float", type(e).__name__)
+def f275():
+    x = "ab"; y = True
+    return x + y
+try: print("str + bool", f275())
+except TypeError: print("str + bool", 'TE')
+except Exception as e: print("str + bool", type(e).__name__)
+def f277():
+    x = "ab"; y = True
+    return x * y
+try: print("str * bool", f277())
+except TypeError: print("str * bool", 'TE')
+except Exception as e: print("str * bool", type(e).__name__)
+def f297():
+    x = "ab"; y = None
+    return x + y
+try: print("str + none", f297())
+except TypeError: print("str + none", 'TE')
+except Exception as e: print("str + none", type(e).__name__)
+def f299():
+    x = "ab"; y = None
+    return x * y
+try: print("str * none", f299())
+except TypeError: print("str * none", 'TE')
+except Exception as e: print("str * none", type(e).__name__)
+def f308():
+    x = "ab"; y = [1]
+    return x + y
+try: print("str + list", f308())
+except TypeError: print("str + list", 'TE')
+except Exception as e: print("str + list", type(e).__name__)
+def f310():
+    x = "ab"; y = [1]
+    return x * y
+try: print("str * list", f310())
+except TypeError: print("str * list", 'TE')
+except Exception as e: print("str * list", type(e).__name__)
+def f319():
+    x = "ab"; y = (1, 2)
+    return x + y
+try: print("str + tuple", f319())
+except TypeError: print("str + tuple", 'TE')
+except Exception as e: print("str + tuple", type(e).__name__)
+def f321():
+    x = "ab"; y = (1, 2)
+    return x * y
+try: print("str * tuple", f321())
+except TypeError: print("str * tuple", 'TE')
+except Exception as e: print("str * tuple", type(e).__name__)
+def f330():
+    x = "ab"; y = {"k": 1}
+    return x + y
+try: print("str + dict", f330())
+except TypeError: print("str + dict", 'TE')
+except Exception as e: print("str + dict", type(e).__name__)
+def f332():
+    x = "ab"; y = {"k": 1}
+    return x * y
+try: print("str * dict", f332())
+except TypeError: print("str * dict", 'TE')
+except Exception as e: print("str * dict", type(e).__name__)
+def f341():
+    x = "ab"; y = {1}
+    return x + y
+try: print("str + set", f341())
+except TypeError: print("str + set", 'TE')
+except Exception as e: print("str + set", type(e).__name__)
+def f342():
+    x = "ab"; y = {1}
+    return x - y
+try: print("str - set", f342())
+except TypeError: print("str - set", 'TE')
+except Exception as e: print("str - set", type(e).__name__)
+def f343():
+    x = "ab"; y = {1}
+    return x * y
+try: print("str * set", f343())
+except TypeError: print("str * set", 'TE')
+except Exception as e: print("str * set", type(e).__name__)
+def f348():
+    x = "ab"; y = {1}
+    return x | y
+try: print("str | set", f348())
+except TypeError: print("str | set", 'TE')
+except Exception as e: print("str | set", type(e).__name__)
+def f352():
+    x = "ab"; y = b"x"
+    return x + y
+try: print("str + bytes", f352())
+except TypeError: print("str + bytes", 'TE')
+except Exception as e: print("str + bytes", type(e).__name__)
+def f354():
+    x = "ab"; y = b"x"
+    return x * y
+try: print("str * bytes", f354())
+except TypeError: print("str * bytes", 'TE')
+except Exception as e: print("str * bytes", type(e).__name__)
+def f363():
+    x = None; y = 7
+    return x + y
+try: print("none + int", f363())
+except TypeError: print("none + int", 'TE')
+except Exception as e: print("none + int", type(e).__name__)
+def f364():
+    x = None; y = 7
+    return x - y
+try: print("none - int", f364())
+except TypeError: print("none - int", 'TE')
+except Exception as e: print("none - int", type(e).__name__)
+def f365():
+    x = None; y = 7
+    return x * y
+try: print("none * int", f365())
+except TypeError: print("none * int", 'TE')
+except Exception as e: print("none * int", type(e).__name__)
+def f371():
+    x = None; y = 7
+    return x | y
+try: print("none | int", f371())
+except TypeError: print("none | int", 'TE')
+except Exception as e: print("none | int", type(e).__name__)
+def f375():
+    x = None; y = 2.5
+    return x + y
+try: print("none + float", f375())
+except TypeError: print("none + float", 'TE')
+except Exception as e: print("none + float", type(e).__name__)
+def f377():
+    x = None; y = 2.5
+    return x * y
+try: print("none * float", f377())
+except TypeError: print("none * float", 'TE')
+except Exception as e: print("none * float", type(e).__name__)
+def f387():
+    x = None; y = True
+    return x + y
+try: print("none + bool", f387())
+except TypeError: print("none + bool", 'TE')
+except Exception as e: print("none + bool", type(e).__name__)
+def f389():
+    x = None; y = True
+    return x * y
+try: print("none * bool", f389())
+except TypeError: print("none * bool", 'TE')
+except Exception as e: print("none * bool", type(e).__name__)
+def f399():
+    x = None; y = "ab"
+    return x + y
+try: print("none + str", f399())
+except TypeError: print("none + str", 'TE')
+except Exception as e: print("none + str", type(e).__name__)
+def f401():
+    x = None; y = "ab"
+    return x * y
+try: print("none * str", f401())
+except TypeError: print("none * str", 'TE')
+except Exception as e: print("none * str", type(e).__name__)
+def f423():
+    x = None; y = [1]
+    return x + y
+try: print("none + list", f423())
+except TypeError: print("none + list", 'TE')
+except Exception as e: print("none + list", type(e).__name__)
+def f425():
+    x = None; y = [1]
+    return x * y
+try: print("none * list", f425())
+except TypeError: print("none * list", 'TE')
+except Exception as e: print("none * list", type(e).__name__)
+def f435():
+    x = None; y = (1, 2)
+    return x + y
+try: print("none + tuple", f435())
+except TypeError: print("none + tuple", 'TE')
+except Exception as e: print("none + tuple", type(e).__name__)
+def f437():
+    x = None; y = (1, 2)
+    return x * y
+try: print("none * tuple", f437())
+except TypeError: print("none * tuple", 'TE')
+except Exception as e: print("none * tuple", type(e).__name__)
+def f447():
+    x = None; y = {"k": 1}
+    return x + y
+try: print("none + dict", f447())
+except TypeError: print("none + dict", 'TE')
+except Exception as e: print("none + dict", type(e).__name__)
+def f449():
+    x = None; y = {"k": 1}
+    return x * y
+try: print("none * dict", f449())
+except TypeError: print("none * dict", 'TE')
+except Exception as e: print("none * dict", type(e).__name__)
+def f459():
+    x = None; y = {1}
+    return x + y
+try: print("none + set", f459())
+except TypeError: print("none + set", 'TE')
+except Exception as e: print("none + set", type(e).__name__)
+def f460():
+    x = None; y = {1}
+    return x - y
+try: print("none - set", f460())
+except TypeError: print("none - set", 'TE')
+except Exception as e: print("none - set", type(e).__name__)
+def f461():
+    x = None; y = {1}
+    return x * y
+try: print("none * set", f461())
+except TypeError: print("none * set", 'TE')
+except Exception as e: print("none * set", type(e).__name__)
+def f467():
+    x = None; y = {1}
+    return x | y
+try: print("none | set", f467())
+except TypeError: print("none | set", 'TE')
+except Exception as e: print("none | set", type(e).__name__)
+def f471():
+    x = None; y = b"x"
+    return x + y
+try: print("none + bytes", f471())
+except TypeError: print("none + bytes", 'TE')
+except Exception as e: print("none + bytes", type(e).__name__)
+def f473():
+    x = None; y = b"x"
+    return x * y
+try: print("none * bytes", f473())
+except TypeError: print("none * bytes", 'TE')
+except Exception as e: print("none * bytes", type(e).__name__)
+def f483():
+    x = [1]; y = 7
+    return x + y
+try: print("list + int", f483())
+except TypeError: print("list + int", 'TE')
+except Exception as e: print("list + int", type(e).__name__)
+def f484():
+    x = [1]; y = 7
+    return x - y
+try: print("list - int", f484())
+except TypeError: print("list - int", 'TE')
+except Exception as e: print("list - int", type(e).__name__)
+def f485():
+    x = [1]; y = 7
+    return x * y
+try: print("list * int", f485())
+except TypeError: print("list * int", 'TE')
+except Exception as e: print("list * int", type(e).__name__)
+def f491():
+    x = [1]; y = 7
+    return x | y
+try: print("list | int", f491())
+except TypeError: print("list | int", 'TE')
+except Exception as e: print("list | int", type(e).__name__)
+def f495():
+    x = [1]; y = 2.5
+    return x + y
+try: print("list + float", f495())
+except TypeError: print("list + float", 'TE')
+except Exception as e: print("list + float", type(e).__name__)
+def f497():
+    x = [1]; y = 2.5
+    return x * y
+try: print("list * float", f497())
+except TypeError: print("list * float", 'TE')
+except Exception as e: print("list * float", type(e).__name__)
+def f507():
+    x = [1]; y = True
+    return x + y
+try: print("list + bool", f507())
+except TypeError: print("list + bool", 'TE')
+except Exception as e: print("list + bool", type(e).__name__)
+def f509():
+    x = [1]; y = True
+    return x * y
+try: print("list * bool", f509())
+except TypeError: print("list * bool", 'TE')
+except Exception as e: print("list * bool", type(e).__name__)
+def f519():
+    x = [1]; y = "ab"
+    return x + y
+try: print("list + str", f519())
+except TypeError: print("list + str", 'TE')
+except Exception as e: print("list + str", type(e).__name__)
+def f521():
+    x = [1]; y = "ab"
+    return x * y
+try: print("list * str", f521())
+except TypeError: print("list * str", 'TE')
+except Exception as e: print("list * str", type(e).__name__)
+def f531():
+    x = [1]; y = None
+    return x + y
+try: print("list + none", f531())
+except TypeError: print("list + none", 'TE')
+except Exception as e: print("list + none", type(e).__name__)
+def f533():
+    x = [1]; y = None
+    return x * y
+try: print("list * none", f533())
+except TypeError: print("list * none", 'TE')
+except Exception as e: print("list * none", type(e).__name__)
+def f555():
+    x = [1]; y = (1, 2)
+    return x + y
+try: print("list + tuple", f555())
+except TypeError: print("list + tuple", 'TE')
+except Exception as e: print("list + tuple", type(e).__name__)
+def f557():
+    x = [1]; y = (1, 2)
+    return x * y
+try: print("list * tuple", f557())
+except TypeError: print("list * tuple", 'TE')
+except Exception as e: print("list * tuple", type(e).__name__)
+def f567():
+    x = [1]; y = {"k": 1}
+    return x + y
+try: print("list + dict", f567())
+except TypeError: print("list + dict", 'TE')
+except Exception as e: print("list + dict", type(e).__name__)
+def f569():
+    x = [1]; y = {"k": 1}
+    return x * y
+try: print("list * dict", f569())
+except TypeError: print("list * dict", 'TE')
+except Exception as e: print("list * dict", type(e).__name__)
+def f579():
+    x = [1]; y = {1}
+    return x + y
+try: print("list + set", f579())
+except TypeError: print("list + set", 'TE')
+except Exception as e: print("list + set", type(e).__name__)
+def f580():
+    x = [1]; y = {1}
+    return x - y
+try: print("list - set", f580())
+except TypeError: print("list - set", 'TE')
+except Exception as e: print("list - set", type(e).__name__)
+def f581():
+    x = [1]; y = {1}
+    return x * y
+try: print("list * set", f581())
+except TypeError: print("list * set", 'TE')
+except Exception as e: print("list * set", type(e).__name__)
+def f587():
+    x = [1]; y = {1}
+    return x | y
+try: print("list | set", f587())
+except TypeError: print("list | set", 'TE')
+except Exception as e: print("list | set", type(e).__name__)
+def f591():
+    x = [1]; y = b"x"
+    return x + y
+try: print("list + bytes", f591())
+except TypeError: print("list + bytes", 'TE')
+except Exception as e: print("list + bytes", type(e).__name__)
+def f593():
+    x = [1]; y = b"x"
+    return x * y
+try: print("list * bytes", f593())
+except TypeError: print("list * bytes", 'TE')
+except Exception as e: print("list * bytes", type(e).__name__)
+def f603():
+    x = (1, 2); y = 7
+    return x + y
+try: print("tuple + int", f603())
+except TypeError: print("tuple + int", 'TE')
+except Exception as e: print("tuple + int", type(e).__name__)
+def f604():
+    x = (1, 2); y = 7
+    return x - y
+try: print("tuple - int", f604())
+except TypeError: print("tuple - int", 'TE')
+except Exception as e: print("tuple - int", type(e).__name__)
+def f605():
+    x = (1, 2); y = 7
+    return x * y
+try: print("tuple * int", f605())
+except TypeError: print("tuple * int", 'TE')
+except Exception as e: print("tuple * int", type(e).__name__)
+def f611():
+    x = (1, 2); y = 7
+    return x | y
+try: print("tuple | int", f611())
+except TypeError: print("tuple | int", 'TE')
+except Exception as e: print("tuple | int", type(e).__name__)
+def f615():
+    x = (1, 2); y = 2.5
+    return x + y
+try: print("tuple + float", f615())
+except TypeError: print("tuple + float", 'TE')
+except Exception as e: print("tuple + float", type(e).__name__)
+def f617():
+    x = (1, 2); y = 2.5
+    return x * y
+try: print("tuple * float", f617())
+except TypeError: print("tuple * float", 'TE')
+except Exception as e: print("tuple * float", type(e).__name__)
+def f627():
+    x = (1, 2); y = True
+    return x + y
+try: print("tuple + bool", f627())
+except TypeError: print("tuple + bool", 'TE')
+except Exception as e: print("tuple + bool", type(e).__name__)
+def f629():
+    x = (1, 2); y = True
+    return x * y
+try: print("tuple * bool", f629())
+except TypeError: print("tuple * bool", 'TE')
+except Exception as e: print("tuple * bool", type(e).__name__)
+def f639():
+    x = (1, 2); y = "ab"
+    return x + y
+try: print("tuple + str", f639())
+except TypeError: print("tuple + str", 'TE')
+except Exception as e: print("tuple + str", type(e).__name__)
+def f641():
+    x = (1, 2); y = "ab"
+    return x * y
+try: print("tuple * str", f641())
+except TypeError: print("tuple * str", 'TE')
+except Exception as e: print("tuple * str", type(e).__name__)
+def f651():
+    x = (1, 2); y = None
+    return x + y
+try: print("tuple + none", f651())
+except TypeError: print("tuple + none", 'TE')
+except Exception as e: print("tuple + none", type(e).__name__)
+def f653():
+    x = (1, 2); y = None
+    return x * y
+try: print("tuple * none", f653())
+except TypeError: print("tuple * none", 'TE')
+except Exception as e: print("tuple * none", type(e).__name__)
+def f663():
+    x = (1, 2); y = [1]
+    return x + y
+try: print("tuple + list", f663())
+except TypeError: print("tuple + list", 'TE')
+except Exception as e: print("tuple + list", type(e).__name__)
+def f665():
+    x = (1, 2); y = [1]
+    return x * y
+try: print("tuple * list", f665())
+except TypeError: print("tuple * list", 'TE')
+except Exception as e: print("tuple * list", type(e).__name__)
+def f687():
+    x = (1, 2); y = {"k": 1}
+    return x + y
+try: print("tuple + dict", f687())
+except TypeError: print("tuple + dict", 'TE')
+except Exception as e: print("tuple + dict", type(e).__name__)
+def f689():
+    x = (1, 2); y = {"k": 1}
+    return x * y
+try: print("tuple * dict", f689())
+except TypeError: print("tuple * dict", 'TE')
+except Exception as e: print("tuple * dict", type(e).__name__)
+def f699():
+    x = (1, 2); y = {1}
+    return x + y
+try: print("tuple + set", f699())
+except TypeError: print("tuple + set", 'TE')
+except Exception as e: print("tuple + set", type(e).__name__)
+def f700():
+    x = (1, 2); y = {1}
+    return x - y
+try: print("tuple - set", f700())
+except TypeError: print("tuple - set", 'TE')
+except Exception as e: print("tuple - set", type(e).__name__)
+def f701():
+    x = (1, 2); y = {1}
+    return x * y
+try: print("tuple * set", f701())
+except TypeError: print("tuple * set", 'TE')
+except Exception as e: print("tuple * set", type(e).__name__)
+def f707():
+    x = (1, 2); y = {1}
+    return x | y
+try: print("tuple | set", f707())
+except TypeError: print("tuple | set", 'TE')
+except Exception as e: print("tuple | set", type(e).__name__)
+def f711():
+    x = (1, 2); y = b"x"
+    return x + y
+try: print("tuple + bytes", f711())
+except TypeError: print("tuple + bytes", 'TE')
+except Exception as e: print("tuple + bytes", type(e).__name__)
+def f713():
+    x = (1, 2); y = b"x"
+    return x * y
+try: print("tuple * bytes", f713())
+except TypeError: print("tuple * bytes", 'TE')
+except Exception as e: print("tuple * bytes", type(e).__name__)
+def f723():
+    x = {"k": 1}; y = 7
+    return x + y
+try: print("dict + int", f723())
+except TypeError: print("dict + int", 'TE')
+except Exception as e: print("dict + int", type(e).__name__)
+def f724():
+    x = {"k": 1}; y = 7
+    return x - y
+try: print("dict - int", f724())
+except TypeError: print("dict - int", 'TE')
+except Exception as e: print("dict - int", type(e).__name__)
+def f725():
+    x = {"k": 1}; y = 7
+    return x * y
+try: print("dict * int", f725())
+except TypeError: print("dict * int", 'TE')
+except Exception as e: print("dict * int", type(e).__name__)
+def f731():
+    x = {"k": 1}; y = 7
+    return x | y
+try: print("dict | int", f731())
+except TypeError: print("dict | int", 'TE')
+except Exception as e: print("dict | int", type(e).__name__)
+def f735():
+    x = {"k": 1}; y = 2.5
+    return x + y
+try: print("dict + float", f735())
+except TypeError: print("dict + float", 'TE')
+except Exception as e: print("dict + float", type(e).__name__)
+def f737():
+    x = {"k": 1}; y = 2.5
+    return x * y
+try: print("dict * float", f737())
+except TypeError: print("dict * float", 'TE')
+except Exception as e: print("dict * float", type(e).__name__)
+def f747():
+    x = {"k": 1}; y = True
+    return x + y
+try: print("dict + bool", f747())
+except TypeError: print("dict + bool", 'TE')
+except Exception as e: print("dict + bool", type(e).__name__)
+def f749():
+    x = {"k": 1}; y = True
+    return x * y
+try: print("dict * bool", f749())
+except TypeError: print("dict * bool", 'TE')
+except Exception as e: print("dict * bool", type(e).__name__)
+def f759():
+    x = {"k": 1}; y = "ab"
+    return x + y
+try: print("dict + str", f759())
+except TypeError: print("dict + str", 'TE')
+except Exception as e: print("dict + str", type(e).__name__)
+def f761():
+    x = {"k": 1}; y = "ab"
+    return x * y
+try: print("dict * str", f761())
+except TypeError: print("dict * str", 'TE')
+except Exception as e: print("dict * str", type(e).__name__)
+def f771():
+    x = {"k": 1}; y = None
+    return x + y
+try: print("dict + none", f771())
+except TypeError: print("dict + none", 'TE')
+except Exception as e: print("dict + none", type(e).__name__)
+def f773():
+    x = {"k": 1}; y = None
+    return x * y
+try: print("dict * none", f773())
+except TypeError: print("dict * none", 'TE')
+except Exception as e: print("dict * none", type(e).__name__)
+def f783():
+    x = {"k": 1}; y = [1]
+    return x + y
+try: print("dict + list", f783())
+except TypeError: print("dict + list", 'TE')
+except Exception as e: print("dict + list", type(e).__name__)
+def f785():
+    x = {"k": 1}; y = [1]
+    return x * y
+try: print("dict * list", f785())
+except TypeError: print("dict * list", 'TE')
+except Exception as e: print("dict * list", type(e).__name__)
+def f795():
+    x = {"k": 1}; y = (1, 2)
+    return x + y
+try: print("dict + tuple", f795())
+except TypeError: print("dict + tuple", 'TE')
+except Exception as e: print("dict + tuple", type(e).__name__)
+def f797():
+    x = {"k": 1}; y = (1, 2)
+    return x * y
+try: print("dict * tuple", f797())
+except TypeError: print("dict * tuple", 'TE')
+except Exception as e: print("dict * tuple", type(e).__name__)
+def f819():
+    x = {"k": 1}; y = {1}
+    return x + y
+try: print("dict + set", f819())
+except TypeError: print("dict + set", 'TE')
+except Exception as e: print("dict + set", type(e).__name__)
+def f820():
+    x = {"k": 1}; y = {1}
+    return x - y
+try: print("dict - set", f820())
+except TypeError: print("dict - set", 'TE')
+except Exception as e: print("dict - set", type(e).__name__)
+def f821():
+    x = {"k": 1}; y = {1}
+    return x * y
+try: print("dict * set", f821())
+except TypeError: print("dict * set", 'TE')
+except Exception as e: print("dict * set", type(e).__name__)
+def f827():
+    x = {"k": 1}; y = {1}
+    return x | y
+try: print("dict | set", f827())
+except TypeError: print("dict | set", 'TE')
+except Exception as e: print("dict | set", type(e).__name__)
+def f831():
+    x = {"k": 1}; y = b"x"
+    return x + y
+try: print("dict + bytes", f831())
+except TypeError: print("dict + bytes", 'TE')
+except Exception as e: print("dict + bytes", type(e).__name__)
+def f833():
+    x = {"k": 1}; y = b"x"
+    return x * y
+try: print("dict * bytes", f833())
+except TypeError: print("dict * bytes", 'TE')
+except Exception as e: print("dict * bytes", type(e).__name__)
+def f843():
+    x = {1}; y = 7
+    return x + y
+try: print("set + int", f843())
+except TypeError: print("set + int", 'TE')
+except Exception as e: print("set + int", type(e).__name__)
+def f844():
+    x = {1}; y = 7
+    return x - y
+try: print("set - int", f844())
+except TypeError: print("set - int", 'TE')
+except Exception as e: print("set - int", type(e).__name__)
+def f845():
+    x = {1}; y = 7
+    return x * y
+try: print("set * int", f845())
+except TypeError: print("set * int", 'TE')
+except Exception as e: print("set * int", type(e).__name__)
+def f851():
+    x = {1}; y = 7
+    return x | y
+try: print("set | int", f851())
+except TypeError: print("set | int", 'TE')
+except Exception as e: print("set | int", type(e).__name__)
+def f855():
+    x = {1}; y = 2.5
+    return x + y
+try: print("set + float", f855())
+except TypeError: print("set + float", 'TE')
+except Exception as e: print("set + float", type(e).__name__)
+def f857():
+    x = {1}; y = 2.5
+    return x * y
+try: print("set * float", f857())
+except TypeError: print("set * float", 'TE')
+except Exception as e: print("set * float", type(e).__name__)
+def f867():
+    x = {1}; y = True
+    return x + y
+try: print("set + bool", f867())
+except TypeError: print("set + bool", 'TE')
+except Exception as e: print("set + bool", type(e).__name__)
+def f869():
+    x = {1}; y = True
+    return x * y
+try: print("set * bool", f869())
+except TypeError: print("set * bool", 'TE')
+except Exception as e: print("set * bool", type(e).__name__)
+def f879():
+    x = {1}; y = "ab"
+    return x + y
+try: print("set + str", f879())
+except TypeError: print("set + str", 'TE')
+except Exception as e: print("set + str", type(e).__name__)
+def f881():
+    x = {1}; y = "ab"
+    return x * y
+try: print("set * str", f881())
+except TypeError: print("set * str", 'TE')
+except Exception as e: print("set * str", type(e).__name__)
+def f891():
+    x = {1}; y = None
+    return x + y
+try: print("set + none", f891())
+except TypeError: print("set + none", 'TE')
+except Exception as e: print("set + none", type(e).__name__)
+def f893():
+    x = {1}; y = None
+    return x * y
+try: print("set * none", f893())
+except TypeError: print("set * none", 'TE')
+except Exception as e: print("set * none", type(e).__name__)
+def f903():
+    x = {1}; y = [1]
+    return x + y
+try: print("set + list", f903())
+except TypeError: print("set + list", 'TE')
+except Exception as e: print("set + list", type(e).__name__)
+def f905():
+    x = {1}; y = [1]
+    return x * y
+try: print("set * list", f905())
+except TypeError: print("set * list", 'TE')
+except Exception as e: print("set * list", type(e).__name__)
+def f915():
+    x = {1}; y = (1, 2)
+    return x + y
+try: print("set + tuple", f915())
+except TypeError: print("set + tuple", 'TE')
+except Exception as e: print("set + tuple", type(e).__name__)
+def f917():
+    x = {1}; y = (1, 2)
+    return x * y
+try: print("set * tuple", f917())
+except TypeError: print("set * tuple", 'TE')
+except Exception as e: print("set * tuple", type(e).__name__)
+def f927():
+    x = {1}; y = {"k": 1}
+    return x + y
+try: print("set + dict", f927())
+except TypeError: print("set + dict", 'TE')
+except Exception as e: print("set + dict", type(e).__name__)
+def f929():
+    x = {1}; y = {"k": 1}
+    return x * y
+try: print("set * dict", f929())
+except TypeError: print("set * dict", 'TE')
+except Exception as e: print("set * dict", type(e).__name__)
+def f940():
+    x = {1}; y = {1}
+    return x - y
+try: print("set - set", f940())
+except TypeError: print("set - set", 'TE')
+except Exception as e: print("set - set", type(e).__name__)
+def f947():
+    x = {1}; y = {1}
+    return x | y
+try: print("set | set", f947())
+except TypeError: print("set | set", 'TE')
+except Exception as e: print("set | set", type(e).__name__)
+def f951():
+    x = {1}; y = b"x"
+    return x + y
+try: print("set + bytes", f951())
+except TypeError: print("set + bytes", 'TE')
+except Exception as e: print("set + bytes", type(e).__name__)
+def f953():
+    x = {1}; y = b"x"
+    return x * y
+try: print("set * bytes", f953())
+except TypeError: print("set * bytes", 'TE')
+except Exception as e: print("set * bytes", type(e).__name__)
+def f963():
+    x = b"x"; y = 7
+    return x + y
+try: print("bytes + int", f963())
+except TypeError: print("bytes + int", 'TE')
+except Exception as e: print("bytes + int", type(e).__name__)
+def f964():
+    x = b"x"; y = 7
+    return x - y
+try: print("bytes - int", f964())
+except TypeError: print("bytes - int", 'TE')
+except Exception as e: print("bytes - int", type(e).__name__)
+def f965():
+    x = b"x"; y = 7
+    return x * y
+try: print("bytes * int", f965())
+except TypeError: print("bytes * int", 'TE')
+except Exception as e: print("bytes * int", type(e).__name__)
+def f970():
+    x = b"x"; y = 7
+    return x | y
+try: print("bytes | int", f970())
+except TypeError: print("bytes | int", 'TE')
+except Exception as e: print("bytes | int", type(e).__name__)
+def f974():
+    x = b"x"; y = 2.5
+    return x + y
+try: print("bytes + float", f974())
+except TypeError: print("bytes + float", 'TE')
+except Exception as e: print("bytes + float", type(e).__name__)
+def f976():
+    x = b"x"; y = 2.5
+    return x * y
+try: print("bytes * float", f976())
+except TypeError: print("bytes * float", 'TE')
+except Exception as e: print("bytes * float", type(e).__name__)
+def f985():
+    x = b"x"; y = True
+    return x + y
+try: print("bytes + bool", f985())
+except TypeError: print("bytes + bool", 'TE')
+except Exception as e: print("bytes + bool", type(e).__name__)
+def f987():
+    x = b"x"; y = True
+    return x * y
+try: print("bytes * bool", f987())
+except TypeError: print("bytes * bool", 'TE')
+except Exception as e: print("bytes * bool", type(e).__name__)
+def f996():
+    x = b"x"; y = "ab"
+    return x + y
+try: print("bytes + str", f996())
+except TypeError: print("bytes + str", 'TE')
+except Exception as e: print("bytes + str", type(e).__name__)
+def f998():
+    x = b"x"; y = "ab"
+    return x * y
+try: print("bytes * str", f998())
+except TypeError: print("bytes * str", 'TE')
+except Exception as e: print("bytes * str", type(e).__name__)
+def f1007():
+    x = b"x"; y = None
+    return x + y
+try: print("bytes + none", f1007())
+except TypeError: print("bytes + none", 'TE')
+except Exception as e: print("bytes + none", type(e).__name__)
+def f1009():
+    x = b"x"; y = None
+    return x * y
+try: print("bytes * none", f1009())
+except TypeError: print("bytes * none", 'TE')
+except Exception as e: print("bytes * none", type(e).__name__)
+def f1018():
+    x = b"x"; y = [1]
+    return x + y
+try: print("bytes + list", f1018())
+except TypeError: print("bytes + list", 'TE')
+except Exception as e: print("bytes + list", type(e).__name__)
+def f1020():
+    x = b"x"; y = [1]
+    return x * y
+try: print("bytes * list", f1020())
+except TypeError: print("bytes * list", 'TE')
+except Exception as e: print("bytes * list", type(e).__name__)
+def f1029():
+    x = b"x"; y = (1, 2)
+    return x + y
+try: print("bytes + tuple", f1029())
+except TypeError: print("bytes + tuple", 'TE')
+except Exception as e: print("bytes + tuple", type(e).__name__)
+def f1031():
+    x = b"x"; y = (1, 2)
+    return x * y
+try: print("bytes * tuple", f1031())
+except TypeError: print("bytes * tuple", 'TE')
+except Exception as e: print("bytes * tuple", type(e).__name__)
+def f1040():
+    x = b"x"; y = {"k": 1}
+    return x + y
+try: print("bytes + dict", f1040())
+except TypeError: print("bytes + dict", 'TE')
+except Exception as e: print("bytes + dict", type(e).__name__)
+def f1042():
+    x = b"x"; y = {"k": 1}
+    return x * y
+try: print("bytes * dict", f1042())
+except TypeError: print("bytes * dict", 'TE')
+except Exception as e: print("bytes * dict", type(e).__name__)
+def f1051():
+    x = b"x"; y = {1}
+    return x + y
+try: print("bytes + set", f1051())
+except TypeError: print("bytes + set", 'TE')
+except Exception as e: print("bytes + set", type(e).__name__)
+def f1052():
+    x = b"x"; y = {1}
+    return x - y
+try: print("bytes - set", f1052())
+except TypeError: print("bytes - set", 'TE')
+except Exception as e: print("bytes - set", type(e).__name__)
+def f1053():
+    x = b"x"; y = {1}
+    return x * y
+try: print("bytes * set", f1053())
+except TypeError: print("bytes * set", 'TE')
+except Exception as e: print("bytes * set", type(e).__name__)
+def f1058():
+    x = b"x"; y = {1}
+    return x | y
+try: print("bytes | set", f1058())
+except TypeError: print("bytes | set", 'TE')
+except Exception as e: print("bytes | set", type(e).__name__)

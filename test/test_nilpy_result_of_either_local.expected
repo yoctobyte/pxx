@@ -1,0 +1,112 @@
+int float 2
+int float 2.5
+int bool 2
+int bool True
+int str 2
+int str ab
+int none 2
+int none None
+int list 2
+int list [1, 2]
+int dict 2
+int dict {'k': 1}
+int cls 2
+int cls Q3
+float int 2.5
+float int 2
+float bool 2.5
+float bool True
+float str 2.5
+float str ab
+float none 2.5
+float none None
+float list 2.5
+float list [1, 2]
+float dict 2.5
+float dict {'k': 1}
+float cls 2.5
+float cls Q3
+bool int True
+bool int 2
+bool float True
+bool float 2.5
+bool str True
+bool str ab
+bool none True
+bool none None
+bool list True
+bool list [1, 2]
+bool dict True
+bool dict {'k': 1}
+bool cls True
+bool cls Q3
+str int ab
+str int 2
+str float ab
+str float 2.5
+str bool ab
+str bool True
+str none ab
+str none None
+str list ab
+str list [1, 2]
+str dict ab
+str dict {'k': 1}
+str cls ab
+str cls Q3
+none int None
+none int 2
+none float None
+none float 2.5
+none bool None
+none bool True
+none str None
+none str ab
+none list None
+none list [1, 2]
+none dict None
+none dict {'k': 1}
+none cls None
+none cls Q3
+list int [1, 2]
+list int 2
+list float [1, 2]
+list float 2.5
+list bool [1, 2]
+list bool True
+list str [1, 2]
+list str ab
+list none [1, 2]
+list none None
+list dict [1, 2]
+list dict {'k': 1}
+list cls [1, 2]
+list cls Q3
+dict int {'k': 1}
+dict int 2
+dict float {'k': 1}
+dict float 2.5
+dict bool {'k': 1}
+dict bool True
+dict str {'k': 1}
+dict str ab
+dict none {'k': 1}
+dict none None
+dict list {'k': 1}
+dict list [1, 2]
+dict cls {'k': 1}
+dict cls Q3
+cls int Q3
+cls int 2
+cls float Q3
+cls float 2.5
+cls bool Q3
+cls bool True
+cls str Q3
+cls str ab
+cls none Q3
+cls none None
+cls list Q3
+cls list [1, 2]
+cls dict Q3
+cls dict {'k': 1}

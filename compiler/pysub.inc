@@ -10652,7 +10652,7 @@ end;
   def that `if fast: f = g` or a `global f` in another def gives a new value. }
 procedure PySubLateDefs(lo: Integer);
 const NL = #10;
-var i, j, k, d, di, e, line, br, st: Integer; nm, id: AnsiString; b: TPyTokBuf; bound: Boolean;
+var i, j, k, d, di, e, line, br, st, ann, annEq: Integer; nm, id: AnsiString; b: TPyTokBuf; bound: Boolean;
 
   { the name is used between the def at i and another one of the name }
   function Between(j: Integer): Boolean;
@@ -10672,6 +10672,8 @@ begin
     begin
       nm := PyLexTokText(i + 1);
       bound := False;
+      ann := -1;
+      annEq := -1;
       d := 0;       { suites open at j, and the first of them that is a def's or a class's }
       k := -1;
       br := 0;
@@ -10699,7 +10701,18 @@ begin
           tkRParen, tkRBrack, tkEnd: Dec(br);
           tkIdent:
             if (k < 0) and (not (Tokens[st].Kind in [tkFunction, tkClass])) and PyNcIs(j, nm) then
-              if (br = 0) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind in [tkAssign, tkComma]) then
+              { `g: float = 0.5` ahead of the def }
+              if (br = 0) and (d = 0) and (j < i) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind = tkColon) then
+              begin
+                e := PySubTop(j + 2, PySubLineEnd(j), tkAssign, '');
+                if (e > j) and (e < PySubLineEnd(j)) then
+                begin
+                  bound := True;
+                  ann := j + 1;
+                  annEq := e;
+                end;
+              end
+              else if (br = 0) and PyNcLineStart(j, lo) and (Tokens[j + 1].Kind in [tkAssign, tkComma]) then
               begin
                 { ahead of the def, or in an `if` or a `try` behind it }
                 if (j < i) or (d > 0) or (d = 0) and (Tokens[j + 1].Kind = tkAssign) and
@@ -10727,6 +10740,8 @@ begin
       while b.T[b.N - 1].Kind <> tkNewline do Dec(b.N);
       PyTbInsert(e, b);
       PyNcSetName(i + 1, '__pxxdec9100' + id + '_' + nm);
+      { the name holds a def as well now }
+      if ann >= 0 then RemoveTokens(ann, annEq - ann);
     end;
 end;
 

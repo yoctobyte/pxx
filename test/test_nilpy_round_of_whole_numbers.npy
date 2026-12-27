@@ -1,0 +1,15 @@
+def r(a: int, b: int): return round(a, b)
+def r0(a: int): return round(a)
+def m(a: int, b: int): return abs(a), max(a, b), min(a, b), divmod(a, 7), pow(a, 1), sum([a, b]), hash(a) == a
+def r2(a: int): return round(a, 0), round(a, 2), round(a, -3), round(a, -10)
+def r3(a: int) -> int: return round(a, 1)
+n = 2 ** 33 + 1551
+print(r(n, 0), r0(n), r2(n), r3(n), m(n, 1), m(-n, 5))
+print(round(8589936143, 0), round(8589936143), round(8589936143, -2), round(n, -2), round(-n, -4))
+x: int = n
+print(round(x, 0), round(x, -1), round(x + 1, 0))
+big = 2 ** 60 + 1
+def rb(a: int): return round(a), round(-a), round(a) == a
+print(rb(2 ** 60 + 1), round(big), round(True), round(7), type(round(True)).__name__, round(2.5), round(3.5), round(-0.5))
+for i in range(3): print(round(i), round(i * 2 ** 40 + 1), end=" ")
+print()
