@@ -4669,6 +4669,20 @@ begin
           mis-fires under deep recursion, debugged in the wrong file. A compile
           error costs one line instead.
           bug-c-malloc-usable-size-is-undeclared-so-quickjs-cannot-compile }
+        { gcc 14's __builtin_stack_address (): the same address inside
+          this frame (CRewriteGlobalRegVars reads current_stack_pointer
+          through it) }
+        if (name = '__builtin_stack_address') and (argHead < 0) then
+        begin
+          fraSym := AllocVar('', tyInteger);
+          fraIdn := AllocNode(AN_IDENT);
+          ASTIVal[fraIdn] := fraSym;
+          ASTTk[fraIdn] := Ord(tyInteger);
+          Result := AllocNode(AN_ADDR);
+          ASTLeft[Result] := fraIdn;
+          ASTTk[Result] := Ord(tyPointer);
+          Exit;
+        end;
         if name = '__builtin_frame_address' then
         begin
           fraArg := -1;
@@ -26144,6 +26158,109 @@ begin
   end;
 end;
 
+{ A global register variable on the stack pointer, Linux's
+  `register unsigned long current_stack_pointer asm("rsp");` (asm.h). gcc
+  gives it no storage: a read is %rsp, and in an asm operand list
+  (ASM_CALL_CONSTRAINT, `"+r" (current_stack_pointer)`) it names the
+  register, which the template leaves as it was. pxx gave it storage under
+  the asm name, a global `rsp` in every object, so the kernel's link
+  stopped on "multiple definition of rsp" and a read was 0. Rewritten here:
+  the declaration becomes `static T __pxx_greg_NAME;` (a dummy for the asm
+  operands, whose write-back is dropped as gcc's leaves rsp alone), and
+  every other use `((T) __builtin_stack_address ())`, an address inside
+  the current frame. Another register is left as it was. }
+function CRewriteGlobalRegVars(fromIdx, toIdx: Integer): Integer;
+var i, j, nameTok, semi, tyS, tyE, depth, nNew, q: Integer;
+    nm: AnsiString;
+    nt: array of TRawToken;
+
+  function TxtTok(kind: TTokenKind; const txt: AnsiString; const like: TRawToken): TRawToken;
+  var c: Integer;
+  begin
+    Result := like;
+    Result.Kind := kind; Result.IVal := 0;
+    Result.SOffset := TokCharLen; Result.SLen := Length(txt);
+    for c := 1 to Length(txt) do
+    begin
+      TokChars[TokCharLen] := txt[c];
+      Inc(TokCharLen);
+    end;
+  end;
+
+  function TokTxt(x: Integer): AnsiString;
+  begin
+    Result := GetTokenStrFromRaw(Tokens[x].SOffset, Tokens[x].SLen);
+  end;
+
+begin
+  Result := 0;
+  i := fromIdx;
+  depth := 0;
+  while i <= toIdx do
+  begin
+    if Tokens[i].Kind = tkBegin then Inc(depth)
+    else if Tokens[i].Kind = tkEnd then Dec(depth)
+    else if (depth = 0) and (Tokens[i].Kind = tkIdent) and (TokTxt(i) = 'register') and
+            ((i = fromIdx) or (Tokens[i - 1].Kind in [tkSemicolon, tkEnd])) then
+    begin
+      { register T... NAME asm ( "rsp" ) ; }
+      semi := i + 1;
+      while (semi <= toIdx) and (semi < i + 16) and (Tokens[semi].Kind <> tkSemicolon) do Inc(semi);
+      if (semi <= toIdx) and (Tokens[semi].Kind = tkSemicolon) and (semi - i >= 6) and
+         (Tokens[semi - 1].Kind = tkRParen) and (Tokens[semi - 2].Kind = tkString) and
+         (TokTxt(semi - 2) = 'rsp') and (Tokens[semi - 3].Kind = tkLParen) and
+         (Tokens[semi - 4].Kind = tkIdent) and
+         ((TokTxt(semi - 4) = 'asm') or (TokTxt(semi - 4) = '__asm__') or (TokTxt(semi - 4) = '__asm')) and
+         (Tokens[semi - 5].Kind = tkIdent) then
+      begin
+        nameTok := semi - 5;
+        nm := TokTxt(nameTok);
+        tyS := i + 1; tyE := nameTok - 1;
+        if tyE >= tyS then
+        begin
+          { the declaration: static T __pxx_greg_NAME ; }
+          Tokens[i] := TxtTok(tkIdent, 'static', Tokens[i]);
+          Tokens[nameTok] := TxtTok(tkIdent, '__pxx_greg_' + nm, Tokens[nameTok]);
+          RemoveTokens(nameTok + 1, 4);
+          Result := Result - 4; toIdx := toIdx - 4;
+          { the uses }
+          j := nameTok + 2;
+          while j <= toIdx do
+          begin
+            if (Tokens[j].Kind = tkIdent) and (Tokens[j - 1].Kind <> tkDot) and (TokTxt(j) = nm) then
+            begin
+              if (Tokens[j - 1].Kind = tkLParen) and (j >= 2) and (Tokens[j - 2].Kind = tkString) and
+                 (j + 1 <= toIdx) and (Tokens[j + 1].Kind = tkRParen) then
+                Tokens[j] := TxtTok(tkIdent, '__pxx_greg_' + nm, Tokens[j])
+              else
+              begin
+                { ( ( T ) __builtin_stack_address ( ) ) }
+                nNew := 0;
+                SetLength(nt, (tyE - tyS + 1) + 8);
+                nt[nNew] := TxtTok(tkLParen, '(', Tokens[j]); Inc(nNew);
+                nt[nNew] := TxtTok(tkLParen, '(', Tokens[j]); Inc(nNew);
+                for q := tyS to tyE do begin nt[nNew] := Tokens[q]; Inc(nNew); end;
+                nt[nNew] := TxtTok(tkRParen, ')', Tokens[j]); Inc(nNew);
+                nt[nNew] := TxtTok(tkIdent, '__builtin_stack_address', Tokens[j]); Inc(nNew);
+                nt[nNew] := TxtTok(tkLParen, '(', Tokens[j]); Inc(nNew);
+                nt[nNew] := TxtTok(tkRParen, ')', Tokens[j]); Inc(nNew);
+                nt[nNew] := TxtTok(tkRParen, ')', Tokens[j]); Inc(nNew);
+                RemoveTokens(j, 1);
+                InsertTokens(j, nt, nNew);
+                Result := Result + nNew - 1; toIdx := toIdx + nNew - 1;
+                j := j + nNew - 1;
+              end;
+            end;
+            Inc(j);
+          end;
+          i := nameTok;
+        end;
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
 function CRewriteBracedCharStrInit(fromIdx, toIdx: Integer): Integer;
 var i, j, k, e, nm, lb: Integer;
     sawChar, ok: Boolean;
@@ -28336,6 +28453,7 @@ begin
   knrDelta := knrDelta + CRewriteKnRDefs(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteBracedCharStrInit(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteInfNan(firstIdx, userTokEnd + knrDelta);
+  knrDelta := knrDelta + CRewriteGlobalRegVars(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteTypeofOfFunction(firstIdx, userTokEnd + knrDelta);
   knrDelta := knrDelta + CRewriteAlwaysInlineImmediates(firstIdx, userTokEnd + knrDelta);
   if knrDelta <> 0 then

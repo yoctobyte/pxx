@@ -21687,6 +21687,9 @@ test-core: $(COMPILER)
 	@./$(COMPILER) --emit-obj test/c_asm_named_label_in_a_function.c $(TESTTMP)/c_anlf.o > /dev/null && \
 	  gcc -no-pie -o $(TESTTMP)/c_anlf test/c_asm_named_label_in_a_function_main.c $(TESTTMP)/c_anlf.o && \
 	  tools/expect_same.sh c_asm_named_label_in_a_function "$$($(TESTTMP)/c_anlf)" "1 42"
+	@./$(COMPILER) test/c_global_register_variable_rsp.c $(TESTTMP)/c_grvr > /dev/null && \
+	  ./$(COMPILER) --emit-obj test/c_global_register_variable_rsp.c $(TESTTMP)/c_grvr.o > /dev/null && \
+	  tools/expect_same.sh c_global_register_variable_rsp "$$($(TESTTMP)/c_grvr) $$(nm $(TESTTMP)/c_grvr.o | grep -cw rsp)" "1 0"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
