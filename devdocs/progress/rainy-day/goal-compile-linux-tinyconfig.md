@@ -286,6 +286,12 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   the declarator). Fixed; pxx writes each note as its own PROGBITS "WA"
   section aligned 8, where gcc writes one NOTE "A" section aligned 4.
   The bytes agree; check this when vmlinux's PT_NOTE is linked.
+- census 11 (2026-12-27, master 4f25f6a821, pxx-built compiler): 509 of
+  511. The two left are fixed by the next two commits: version.c (the
+  ELFNOTE struct) and alternative.c (a named label in inline asm, and
+  x86_nops[]'s `x86nops + 1 + 2` table). By local replay all 511 compile:
+  GOAL 1 reached, pending census 12 to confirm. Remember the caveat
+  above: arch/x86/boot is -m16 code compiled as 64-bit.
 - Lesson: the census uses the pxx-built compiler, so replay with one
   (`make compiler/pascal26`) as well as the FPC seed. A layout-dependent
   crash shows only there; `--map` names the routine.

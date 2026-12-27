@@ -21640,6 +21640,13 @@ test-core: $(COMPILER)
 	@./$(COMPILER) test/c_elf_note_struct_shapes.c $(TESTTMP)/c_enss > /dev/null && \
 	  gcc -w -o $(TESTTMP)/c_enss_gcc test/c_elf_note_struct_shapes.c && \
 	  tools/expect_same.sh c_elf_note_struct_shapes "$$($(TESTTMP)/c_enss)" "$$($(TESTTMP)/c_enss_gcc)"
+	@./$(COMPILER) test/c_init_pointer_table_of_nested_array_sums.c $(TESTTMP)/c_iptn > /dev/null && \
+	  gcc -w -o $(TESTTMP)/c_iptn_gcc test/c_init_pointer_table_of_nested_array_sums.c && \
+	  ./$(COMPILER) --emit-obj --freestanding test/c_init_pointer_table_of_nested_array_sums.c $(TESTTMP)/c_iptn.o > /dev/null && \
+	  tools/expect_same.sh c_init_pointer_table_of_nested_array_sums "$$($(TESTTMP)/c_iptn) $$(readelf -rW $(TESTTMP)/c_iptn.o | grep -E 'rodata.(nops|wide)' | awk '{print $$7}' | tr '\n' ' ')" "$$($(TESTTMP)/c_iptn_gcc) 0 1 3 6 6 "
+	@./$(COMPILER) --emit-obj test/c_asm_named_label_in_a_function.c $(TESTTMP)/c_anlf.o > /dev/null && \
+	  gcc -no-pie -o $(TESTTMP)/c_anlf test/c_asm_named_label_in_a_function_main.c $(TESTTMP)/c_anlf.o && \
+	  tools/expect_same.sh c_asm_named_label_in_a_function "$$($(TESTTMP)/c_anlf)" "1 42"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

@@ -2175,6 +2175,25 @@ begin
     Inc(AttPos);
     Exit;
   end;
+  { a named label: in an x86-64 object it becomes a symbol at its code
+    offset (AsmBlitBuffered, then an alias in the object writer). Linux's
+    alternative.c takes the address of `int3_selftest_ip:` through an
+    `extern void int3_selftest_ip(void)`. Jumps to it from the template
+    are not resolved. }
+  if (not AttAtSeparator) and (AttPeek = ':') and EmitObjMode and (not EmitSharedMode) and
+     (TargetArch = TARGET_X86_64) and (not AttSinkText) and (mn[1] <> '.') then
+  begin
+    if Length(AttNamedLblName) <= AttNamedLblCount then
+    begin
+      SetLength(AttNamedLblName, AttNamedLblCount + 8);
+      SetLength(AttNamedLblPos, AttNamedLblCount + 8);
+    end;
+    AttNamedLblName[AttNamedLblCount] := mn;
+    AttNamedLblPos[AttNamedLblCount] := AsmBytesCount;
+    Inc(AttNamedLblCount);
+    Inc(AttPos);
+    Exit;
+  end;
   if (not AttAtSeparator) and (AttPeek = ':') then
     Error('C: inline asm template defines the label "' + mn
           + '", which is not supported — only numeric local labels are');
@@ -2598,6 +2617,7 @@ begin
   AttBeginBlock(startOff);
   AttInstrOrd := 0;
   AttLblCount := 0;
+  AttNamedLblCount := 0;
   AttFixCount := 0;
   AsmRipFixPos := -1;
   AttCode32 := False;
@@ -2699,6 +2719,7 @@ end;
   layout. The operand stays rip-relative, which an object linked into a PIE
   needs. bug-c-an-asm-label-past-a-rip-relative-global-lands-one-byte-late }
 procedure CBakeAddReloc(pos, kind, target: Integer; addend: Int64); forward;   { ir.inc }
+procedure CFsaAlias(const a, b: AnsiString); forward;   { cparser.inc }
 
 procedure AsmBlitBuffered(start, len: Integer);
 var i, q, k: Integer;
@@ -2755,6 +2776,26 @@ begin
     end;
   end;
   at[len] := CodeLen;
+  { named labels in these bytes: an alias at the routine plus the offset.
+    A second copy of the routine (an inlined one) would define the name
+    twice, as gas would refuse; the first one stays. }
+  for k := 0 to AttNamedLblCount - 1 do
+    if (AttNamedLblPos[k] >= start) and (AttNamedLblPos[k] <= start + len) and
+       (AttNamedLblName[k] <> '') then
+    begin
+      if CurBodyProc < 0 then
+        Error('C: inline asm: the label ' + AttNamedLblName[k] + ' is outside a function');
+      found := False;
+      for q := 0 to CFsaAliasCount - 1 do
+        if CFsaAliasName[q] = AttNamedLblName[k] then found := True;
+      if not found then
+      begin
+        CFsaAlias(AttNamedLblName[k], Procs[CurBodyProc].Name);
+        CFsaAliasProc[CFsaAliasCount - 1] := CurBodyProc;
+        CFsaAliasOff[CFsaAliasCount - 1] := at[AttNamedLblPos[k] - start] - Procs[CurBodyProc].BodyAddr;
+      end;
+      AttNamedLblName[k] := '';
+    end;
   { another section's `.long Nb - .` into this code (CAsmEncodeSectioned) }
   for k := 0 to AsmSecPendCount - 1 do
     if (AsmSecPendAbs[k] >= start) and (AsmSecPendAbs[k] <= start + len) and

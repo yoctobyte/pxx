@@ -5712,6 +5712,21 @@ begin
     Result := False;
 end;
 
+{ The global array at the bottom of an unscaled `buf + 1 + 2` chain (Linux's
+  x86_nops[] = { .., x86nops + 1 + 2, .. }), or -1: each step is an element
+  of it. }
+function CBakeArrBase(node: Integer): Integer;
+var b: Integer;
+begin
+  Result := -1;
+  b := ASTLeft[node];
+  while (b >= 0) and (ASTKind[b] = AN_BINOP) and (ASTSLen[b] <> 1) and
+        ((ASTIVal[b] = Ord(tkPlus)) or (ASTIVal[b] = Ord(tkMinus))) do
+    b := ASTLeft[b];
+  if (b >= 0) and (ASTKind[b] = AN_IDENT) and (ASTIVal[b] >= 0) and
+     Syms[ASTIVal[b]].IsArray then Result := b;
+end;
+
 function CBakeAddrValue(node: Integer; var kind, target: Integer; var addend: Int64): Boolean;
 { A constant ADDRESS value: a string literal, a function, `&global...`, an
   array name (it decays), or one of those plus a byte offset the frontend has
@@ -5828,12 +5843,11 @@ begin
         (unscaled, ASTSLen 0): the step is the array's element stride }
       else if (ASTSLen[node] <> 1) and
          ((ASTIVal[node] = Ord(tkPlus)) or (ASTIVal[node] = Ord(tkMinus))) and
-         (ASTLeft[node] >= 0) and (ASTKind[ASTLeft[node]] = AN_IDENT) and
-         (ASTIVal[ASTLeft[node]] >= 0) and Syms[ASTIVal[ASTLeft[node]]].IsArray and
+         (CBakeArrBase(node) >= 0) and
          CBakeAddrValue(ASTLeft[node], kind, target, addend) and
          CBakeIntValue(ASTRight[node], k) then
       begin
-        k := k * IRArrayElemStride(ASTLeft[node]);
+        k := k * IRArrayElemStride(CBakeArrBase(node));
         if ASTIVal[node] = Ord(tkPlus) then addend := addend + k
         else addend := addend - k;
         Result := True;

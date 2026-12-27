@@ -22400,6 +22400,9 @@ begin
             CGIArrKind[nArrElems] := 2;
           end;
           Next;
+          { `nops + 1` (Linux's x86_nops[]): an expression, for the walker,
+            as `"abc" + 1` above; it stopped at the `+`, expecting the close brace }
+          if not (CurTok.Kind in [tkComma, tkEnd]) then begin nArrElems := -1; Break; end;
         end
         else if CurTok.Kind = tkInteger then
         begin
@@ -26223,9 +26226,13 @@ begin
   begin
     SetLength(CFsaAliasName, CFsaAliasCount + 32);
     SetLength(CFsaAliasTarget, CFsaAliasCount + 32);
+    SetLength(CFsaAliasProc, CFsaAliasCount + 32);
+    SetLength(CFsaAliasOff, CFsaAliasCount + 32);
   end;
   CFsaAliasName[CFsaAliasCount] := a;
   CFsaAliasTarget[CFsaAliasCount] := b;
+  CFsaAliasProc[CFsaAliasCount] := -1;
+  CFsaAliasOff[CFsaAliasCount] := 0;
   Inc(CFsaAliasCount);
 end;
 

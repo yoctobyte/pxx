@@ -8559,6 +8559,14 @@ var
     object writer. feature-c-file-scope-asm-symbol-aliases }
   CFsaAliasName, CFsaAliasTarget : array of AnsiString;
   CFsaAliasCount : Integer;
+  { a NAMED label inside a function's inline asm (Linux's alternative.c
+    `int3_selftest_ip:`) is an alias too: the routine itself (CFsaAliasProc,
+    -1 = find CFsaAliasTarget by name) and the label's code offset in it }
+  CFsaAliasProc, CFsaAliasOff : array of Integer;
+  { named labels of the template being encoded: name, AsmBytes position }
+  AttNamedLblName : array of AnsiString;
+  AttNamedLblPos : array of Integer;
+  AttNamedLblCount : Integer;
   { __attribute__((alias("target"))) on a declaration, as the LEXER finds it
     (name = the declarator just before the attribute). ParseCProgram files
     them as file-scope asm aliases after it resets those, since lexing runs

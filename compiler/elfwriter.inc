@@ -8385,10 +8385,16 @@ begin
     a := CFsaAliasName[k];
     t := CFsaAliasTarget[k];
     b := ObjFsaBindOf(a);
+    { an inline asm label: gas makes it local, but here it takes over the
+      import slot of the `extern` that names it, and a local symbol cannot
+      sit among the globals; it is global }
+    if (b = 0) and (CFsaAliasProc[k] >= 0) then b := 1;
     if b = 0 then
       ErrorNoPos('C: file-scope asm alias ' + a + ' = ' + t + ' has no .globl or .weak:'
                  + ' a local alias is not supported');
     OFsaProc[k] := -1; OFsaSym[k] := -1;
+    if CFsaAliasProc[k] >= 0 then OFsaProc[k] := CFsaAliasProc[k]
+    else
     for j := 0 to ProcCount - 1 do
       if (Procs[j].Name = t) and ObjProcIsDefined(j) then begin OFsaProc[k] := j; Break; end;
     if OFsaProc[k] < 0 then
@@ -8427,7 +8433,12 @@ procedure ObjWriteFsaAliasSym(var f: File; strOff, k: Integer);
 procedure ObjWriteFsaAliasSym(f: Integer; strOff, k: Integer);
 {$endif}
 begin
-  if OFsaProc[k] >= 0 then
+  if (OFsaProc[k] >= 0) and (CFsaAliasOff[k] <> 0) then
+    { an inline asm label inside the routine: no size, as gas's }
+    writeSym64(f, strOff, Byte((OFsaBind[k] shl 4) or 2),
+               ObjTextShndx(Procs[OFsaProc[k]].BodyAddr),
+               ObjTextRel(Procs[OFsaProc[k]].BodyAddr) + CFsaAliasOff[k], 0)
+  else if OFsaProc[k] >= 0 then
     writeSym64(f, strOff, Byte((OFsaBind[k] shl 4) or 2),
                ObjTextShndx(Procs[OFsaProc[k]].BodyAddr),
                ObjTextRel(Procs[OFsaProc[k]].BodyAddr), ObjProcSize(OFsaProc[k]))
