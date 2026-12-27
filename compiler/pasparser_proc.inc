@@ -2646,9 +2646,11 @@ begin
       for a spelling that is already versioned (feature-dynamic-soname-discovery). }
     if (Length(extLib) > 3) and (Copy(extLib, Length(extLib) - 2, 3) = '.so') then
       extLib := ResolveHostSoname(extLib)
-    else if PasSourceNow and (extLib <> '') and (Pos('.', extLib) = 0) and (Pos('/', extLib) = 0) then
+    else if PasSourceNow and (TargetArch <> TARGET_WASM32) and (extLib <> '') and (Pos('.', extLib) = 0) and (Pos('/', extLib) = 0) then
       { `external 'c'`: the name a linker takes behind -l
-        bug-p-external-c-asks-the-loader-for-a-library-named-c }
+        bug-p-external-c-asks-the-loader-for-a-library-named-c
+        Not for wasm, where it names a module (`external 'wasm'` an instruction).
+        bug-p-wasm32-external-module-name-becomes-a-shared-library }
     begin
       extSym := extLib;
       CSonameForStem(extSym, extLib);
