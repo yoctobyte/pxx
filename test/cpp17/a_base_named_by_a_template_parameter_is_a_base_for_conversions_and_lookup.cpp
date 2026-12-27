@@ -11,7 +11,11 @@ template <class T> struct IntegerStateBase : AbstractState {
   int indicatePessimisticFixpoint() override { return int(Known) + 100; }
 };
 template <class T, T Best> struct IncIntegerState : IntegerStateBase<T> {};
-struct AbstractAttribute : IRPosition { virtual ~AbstractAttribute() = default; };
+struct AbstractAttribute;
+struct AADepGraphNode { operator AbstractAttribute *(); };
+struct AbstractAttribute : IRPosition, AADepGraphNode { virtual ~AbstractAttribute() = default; };
+AADepGraphNode::operator AbstractAttribute *() { return static_cast<AbstractAttribute *>(this); }
+static int simplified(const AbstractAttribute *aa) { return aa->kind * 10; }
 template <class StateTy, class BaseType> struct StateWrapper : BaseType, StateTy {};
 template <int AK, class BaseType, class Derived> struct IRAttribute : BaseType {
   int ak() const { return AK; }
@@ -25,8 +29,9 @@ static int kindOf(const IRPosition &p) { return p.kind; }
 struct AAAlignCallSiteArgument : AAAlignFloating {
   int run() { Known = 5; return kindOf(*this) * 1000 + update(true) + ak(); }
   IRPosition pos() { return IRPosition(*this); }
+  int simp() { return simplified(*this); }
 };
 int main() {
   AAAlignCallSiteArgument a;
-  std::printf("%d %d\n", a.run(), a.pos().kind);
+  std::printf("%d %d %d\n", a.run(), a.pos().kind, a.simp());
 }

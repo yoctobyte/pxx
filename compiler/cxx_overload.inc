@@ -542,8 +542,12 @@ var m, c, rt, nb, cmp, sp, il, q: Integer; first, second, bestFirst, bestSecond:
     m := CtDNextInScope[m];
     end;
     bl := CtDBases[c];
+    { a base still a template-id resolved (CxtBaseClassOf): llvm
+      AADepGraphNode's operator AbstractAttribute *, under
+      IRAttribute<K, StateWrapper<...>, D>, was not offered for
+      AANoFPClassFloating's `*this` to a const AbstractAttribute * }
     for q := 0 to CtListLen(bl) - 1 do
-      ConvOf(CxoClassOf(CtUnqual(CtBType[CtListAt(bl, q)])), depth + 1);
+      ConvOf(CxtBaseClassOf(CtListAt(bl, q)), depth + 1);
   end;
 
 begin
