@@ -2004,6 +2004,21 @@ begin
       Result := -2;
       Continue;
     end;
+    { ...and one found in the primary's scope behind a concrete
+      template-id (`Ret<Info>::Plain::Inner`): the pattern's Plain, whose
+      Inner names R. Dependent on the qualifier, as a member template is
+      there; sema takes the instance's (googlemock's
+      ReturnAction<R>::Impl<U>::State, llvm MemProfTest and two more) }
+    if (Result >= 0) and (depTy >= 0) and (CtTKind[depTy] = ctkSpecial) and not CtIsDependent(depTy) and
+       not CpArgsDependent(CtTList[depTy]) and (d >= 0) and
+       ((CtDKind[d] = cdkClass) or (CtDKind[d] = cdkUnion) or (CtDKind[d] = cdkEnum)) and
+       CpNestedInPattern(d) and not CpDeclQual then
+    begin
+      depTy := CtTyDependent(depTy, name, -1);
+      Result := -2;
+      CpQualScope := CtDInner[d];
+      Continue;
+    end;
     sc := CpInnerOf(d);
     { a declarator's (or an explicit specialization's) qualifier naming an
       alias of a concrete template-id
