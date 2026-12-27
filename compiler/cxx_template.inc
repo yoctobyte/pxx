@@ -505,9 +505,16 @@ var CxtBaseSubstB: array[0..63] of Integer;
 function CxtBaseClassOf(b: Integer): Integer;
 var t, k: Integer; failed: Boolean; why: AnsiString;
 begin
-  Result := CxtClassOf(CtBType[b]);
-  if (Result >= 0) or (CtBType[b] < 0) or (CtTKind[CtUnqual(CtBType[b])] <> ctkSpecial) then Exit;
+  { ...and one met again while CxtClassOf instantiates it below: the
+    instance's arguments fold through a static member found through this
+    base (llvm DIETest overflowed the stack in CxtMemberDecl (..., 'value')) }
+  Result := -1;
   for k := 0 to CxtBaseSubstN - 1 do if CxtBaseSubstB[k] = b then Exit;
+  if CxtBaseSubstN > High(CxtBaseSubstB) then Exit;
+  CxtBaseSubstB[CxtBaseSubstN] := b; Inc(CxtBaseSubstN);
+  Result := CxtClassOf(CtBType[b]);
+  Dec(CxtBaseSubstN);
+  if (Result >= 0) or (CtBType[b] < 0) or (CtTKind[CtUnqual(CtBType[b])] <> ctkSpecial) then Exit;
   if CxtBaseSubstN > High(CxtBaseSubstB) then Exit;
   CxtBaseSubstB[CxtBaseSubstN] := b; Inc(CxtBaseSubstN);
   failed := CxtSubstFailed; why := CxtWhy;
