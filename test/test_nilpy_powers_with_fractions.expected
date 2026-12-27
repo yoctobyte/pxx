@@ -1,0 +1,24 @@
+0.8333333333333333
+0.16666666666666669
+0.08333333333333333 0.75 3.0 4 2.0 2.0 1.2599210498948732 1/4
+2.1666666666666665
+0.5216049382716048
+9 Fraction
+8/3
+1 0.08333333333333333
+2 0.75
+3 3.0
+4 4
+5 2.0
+6 2.0
+7 1.2599210498948732
+8 1/4
+9 0.5773502691896257
+10 6.0
+11 0.0
+12 0.08333333333333331
+13 1.1102230246251565e-16
+unsupported operand type(s) for ** or pow(): 'str' and 'float'
+unsupported operand type(s) for ** or pow(): 'NoneType' and 'float'
+unsupported operand type(s) for ** or pow(): 'list' and 'float'
+unsupported operand type(s) for ** or pow(): 'tuple' and 'float'

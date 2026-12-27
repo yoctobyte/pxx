@@ -42607,9 +42607,17 @@ begin
   if PyExprMode and
      (TypeIsFloat(IntToTypeKind(ASTTk[ppBase])) or
       TypeIsFloat(IntToTypeKind(ASTTk[ppExp]))) and
-     not PyNodeIsIntegralConst(ppExp) then
+     ((IntToTypeKind(ASTTk[ppBase]) = tyVariant) or (IntToTypeKind(ASTTk[ppExp]) = tyVariant) or
+      not PyNodeIsIntegralConst(ppExp)) then
   begin
-    ppPi := FindProc('pypow_cx');
+    { an untyped operand may be an object with a `**` of its own }
+    if (IntToTypeKind(ASTTk[ppBase]) = tyVariant) or (IntToTypeKind(ASTTk[ppExp]) = tyVariant) then
+    begin
+      ppPi := FindProc('pypow_fv');
+      ppBase := PyForceVariant(ppBase);
+      ppExp := PyForceVariant(ppExp);
+    end
+    else ppPi := FindProc('pypow_cx');
     if ppPi >= 0 then
     begin
       ppArgSeq := AllocNode(AN_ARG); ASTLeft[ppArgSeq] := ppBase;

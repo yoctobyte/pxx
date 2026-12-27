@@ -2751,6 +2751,7 @@ function pycomplex_is(const v: Variant): Boolean;
   non-negative base and a COMPLEX for a negative one, and which it is depends on
   the VALUES, so no static type can express it. Returns a Variant for exactly
   that reason. bug-nilpy-no-complex-number-type }
+function pypow_fv(const a: Variant; const b: Variant): Variant;   { one is a float }
 function pypow_cx(b: Double; e: Double): Variant;
 
 { Iterating one yields a CURSOR — a fresh one each time, which is what makes a
@@ -30561,6 +30562,13 @@ begin
     Result := pypow_range(PyPowHook(b, e), b, e)
   else
     Result := pypow_range(PyMathExp(e * PyMathLn(b)), b, e);
+end;
+
+function pypow_fv(const a: Variant; const b: Variant): Variant;
+begin
+  if (pyvartag(a) in [1, 2, 3, 4]) and (pyvartag(b) in [1, 2, 3, 4]) then
+    Result := pypow_cx(pyvar_to_float(a), pyvar_to_float(b))
+  else Result := pypow_v(a, b);
 end;
 
 function pycomplex_pow(a, b: TPyComplex): TPyComplex;
