@@ -21962,6 +21962,8 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_local_helper_follows_its_callers_section "$$(for s in alloc_node alloc_inner alloc_both alloc_plain alloc_taken; do n=$$(readelf -sW $(TESTTMP)/c_lhfc.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_lhfc.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)" ".init.text .init.text .ref.text .text.alloc_plain .text.alloc_taken "
 	@./$(COMPILER) test/c_constant_condition_drops_a_call_to_a_missing_function.c $(TESTTMP)/c_ccdm > /dev/null && \
 	  tools/expect_same.sh c_constant_condition_drops_a_call_to_a_missing_function "$$($(TESTTMP)/c_ccdm 2>&1)" "12 3 0 0 2"
+	@./$(COMPILER) test/c_local_always_one_constant_reads_as_it.c $(TESTTMP)/c_laoc > /dev/null && \
+	  tools/expect_same.sh c_local_always_one_constant_reads_as_it "$$($(TESTTMP)/c_laoc 2>&1)" "3 5 1 1 2 9"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

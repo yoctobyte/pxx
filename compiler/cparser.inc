@@ -1715,6 +1715,16 @@ begin
       CMakeBinop := CMakeTruthy(r);
       Exit;
     end;
+    { a constant RIGHT operand that decides the answer, after a left one
+      free of side effects: `p && 0` is 0 and `p || 1` is 1. dax.h's
+      dax_mapping() is `mapping->host && IS_DAX(mapping->host)`, and IS_DAX
+      is `... & 0` without CONFIG_FS_DAX; mm/truncate.c's DAX calls hang on
+      it, and their callees do not exist. }
+    if CConstIntLit(r, cv) and CAsmExprIsPure(l) then
+    begin
+      if (cTok = Ord(tkAnd)) and (cv = 0) then begin CMakeBinop := CBoolLit(False); Exit; end;
+      if (cTok = Ord(tkOr)) and (cv <> 0) then begin CMakeBinop := CBoolLit(True); Exit; end;
+    end;
     l := CMakeTruthy(l);
     r := CMakeTruthy(r);
   end;
@@ -3599,6 +3609,7 @@ var chooseCond: Int64; chooseA, chooseB: Integer;
     node, idx, procIdx, argHead, argTail, argNode, valNode, calleeNode: Integer;
     apNode, addrNode, callNode, helper, a2, a3, a4, a5, a5arg: Integer;
     vaK, vaPIdx, vaGpBytes, vaRegSz: Integer;
+    cretK, cretN: Integer;   { the constant-call fold: an impure argument, its comma }
     genCtrl, genCtrlCG, genSel, genDefault, genVal, genAssocCG: Integer;
     vaPtrDepth, vaElemTk, vaElemRec, vaBaseTk, vaBaseRec: Integer;
     vaRecId, ptrNode, diagIdx: Integer;
@@ -4983,13 +4994,47 @@ begin
           if (node < 0) and (procIdx < Length(ProcConstRetSet)) and ProcConstRetSet[procIdx] and
              not SourceOneToOne then
           begin
-            argNode := argHead;
-            while (argNode >= 0) and CAsmExprIsPure(ASTLeft[argNode]) do argNode := ASTRight[argNode];
-            if argNode < 0 then
+            { an argument with side effects is still evaluated, in order:
+              `(a1, (a2, CONST))`, which the IR's constant branch still
+              folds (kernel/sched/fair.c's is_rd_overutilized(this_rq()->rd),
+              whose per-cpu address is an asm). A struct-valued one is not
+              made a comma operand: the call stays. }
+            vaK := 0; argNode := argHead;
+            while argNode >= 0 do
+            begin
+              if not CAsmExprIsPure(ASTLeft[argNode]) then
+              begin
+                if (ASTLeft[argNode] < 0) or (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyRecord) then
+                  vaK := -1
+                else if vaK >= 0 then Inc(vaK);
+              end;
+              argNode := ASTRight[argNode];
+            end;
+            if vaK >= 0 then
             begin
               node := AllocNode(AN_INT_LIT);
               ASTIVal[node] := ProcConstRetVal[procIdx];
               ASTTk[node] := Ord(Procs[procIdx].RetType);
+              { wrap from the last impure argument back to the first }
+              while vaK > 0 do
+              begin
+                argNode := argHead; cretK := 0;
+                while argNode >= 0 do
+                begin
+                  if not CAsmExprIsPure(ASTLeft[argNode]) then
+                  begin
+                    Inc(cretK);
+                    if cretK = vaK then Break;
+                  end;
+                  argNode := ASTRight[argNode];
+                end;
+                cretN := AllocNode(AN_COMMA);
+                ASTLeft[cretN] := ASTLeft[argNode];
+                ASTRight[cretN] := node;
+                ASTTk[cretN] := ASTTk[node];
+                node := cretN;
+                Dec(vaK);
+              end;
             end;
           end;
           if node < 0 then
@@ -29618,6 +29663,136 @@ begin
   end;
 end;
 
+{ A local scalar every assignment of which stores the same integer constant,
+  and whose address nothing takes, reads as that constant. Linux:
+  `bool can_reclaim_pt = reclaim_pt_is_enabled(...)` (a static inline that
+  returns false without CONFIG_PT_RECLAIM) and later `can_reclaim_pt =
+  false`, so mm/memory.c's `if (can_reclaim_pt) ... try_to_free_pte(...)`
+  is dead, and gcc drops it; try_to_free_pte does not exist there.
+  kernel/dma/direct.c's set_uncached is the same. Every node of the body is
+  in [firstNode, ASTNodeCount), and Left/Right are a node's only children,
+  so one scan finds each identifier's parent. An identifier with no parent
+  found, under an asm, an operand of & or ++/--, or the target of a compound
+  assignment keeps the variable as it is. Then the comparisons, `!` and
+  `&&` that became constant fold in place, for the IR's constant branch. }
+procedure CFoldConstLocals(firstNode: Integer);
+var i, n, k, sym, par, nn: Integer;
+    parentOf: array of Integer;
+    state: array of Integer;     { per sym: 0 unseen, 1 candidate, 2 refused }
+    val: array of Int64;
+    cv, cv2: Int64;
+    changed: Boolean;
+  procedure Refuse(sy: Integer);
+  begin
+    if (sy >= 0) and (sy < Length(state)) then state[sy] := 2;
+  end;
+  procedure RefuseUnder(node, depth: Integer);
+  begin
+    if (node < firstNode) or (node >= ASTNodeCount) or (depth > 200) then Exit;
+    if ASTKind[node] = AN_IDENT then Refuse(ASTIVal[node]);
+    RefuseUnder(ASTLeft[node], depth + 1);
+    RefuseUnder(ASTRight[node], depth + 1);
+  end;
+  function Lit(node: Integer; var v: Int64): Boolean;
+  begin
+    Result := (node >= 0) and (node < ASTNodeCount) and (ASTKind[node] = AN_INT_LIT);
+    if Result then v := ASTIVal[node];
+  end;
+  procedure MakeLit(node: Integer; v: Int64);
+  begin
+    ASTKind[node] := AN_INT_LIT;
+    ASTIVal[node] := v;
+    ASTLeft[node] := -1;
+    ASTRight[node] := -1;
+  end;
+begin
+  if SourceOneToOne or (firstNode < 0) then Exit;
+  n := ASTNodeCount;
+  if n <= firstNode then Exit;
+  SetLength(parentOf, n - firstNode);
+  for i := 0 to n - firstNode - 1 do parentOf[i] := -1;
+  for i := firstNode to n - 1 do
+  begin
+    k := ASTLeft[i];
+    if (k >= firstNode) and (k < n) then parentOf[k - firstNode] := i;
+    k := ASTRight[i];
+    if (k >= firstNode) and (k < n) then parentOf[k - firstNode] := i;
+  end;
+  SetLength(state, SymCount);
+  SetLength(val, SymCount);
+  for i := 0 to SymCount - 1 do state[i] := 0;
+  for i := firstNode to n - 1 do
+  begin
+    if ASTKind[i] = AN_ASM then RefuseUnder(i, 0);
+    if ASTKind[i] <> AN_IDENT then Continue;
+    sym := ASTIVal[i];
+    if (sym < 0) or (sym >= SymCount) or (state[sym] = 2) then Continue;
+    if (Syms[sym].Kind <> skLocal) or not TypeIsOrdinal(Syms[sym].TypeKind) or
+       (Syms[sym].TypeKind = tyPointer) or TypeIsFloat(Syms[sym].TypeKind) then
+    begin state[sym] := 2; Continue; end;
+    par := parentOf[i - firstNode];
+    if par < 0 then begin state[sym] := 2; Continue; end;
+    case ASTKind[par] of
+      AN_ADDR, AN_INCDEC, AN_COMPOUND_ASSIGN, AN_ASM, AN_SET_INCL:
+        state[sym] := 2;
+      AN_ASSIGN:
+        if ASTLeft[par] = i then
+        begin
+          if not Lit(ASTRight[par], cv) then state[sym] := 2
+          else if state[sym] = 0 then begin state[sym] := 1; val[sym] := cv; end
+          else if val[sym] <> cv then state[sym] := 2;
+        end;
+    end;
+  end;
+  { a candidate needs an assignment: state 1 is set only by one }
+  for i := firstNode to n - 1 do
+  begin
+    if ASTKind[i] <> AN_IDENT then Continue;
+    sym := ASTIVal[i];
+    if (sym < 0) or (sym >= SymCount) or (state[sym] <> 1) then Continue;
+    par := parentOf[i - firstNode];
+    if (ASTKind[par] = AN_ASSIGN) and (ASTLeft[par] = i) then Continue;
+    MakeLit(i, val[sym]);
+  end;
+  { fold what became constant, twice over for nodes built out of order }
+  for k := 1 to 3 do
+  begin
+    changed := False;
+    for i := firstNode to n - 1 do
+    begin
+      if (ASTKind[i] = AN_NOT) and Lit(ASTLeft[i], cv) and
+         ((ASTTk[i] = Ord(tyBoolean)) or (ASTTk[i] = Ord(tyBool8))) then
+      begin
+        if cv = 0 then MakeLit(i, 1) else MakeLit(i, 0);
+        changed := True;
+      end
+      else if ASTKind[i] = AN_BINOP then
+      begin
+        nn := ASTIVal[i];
+        if Lit(ASTLeft[i], cv) and Lit(ASTRight[i], cv2) and (cv >= 0) and (cv2 >= 0) then
+        begin
+          if nn = Ord(tkEq) then begin MakeLit(i, Ord(cv = cv2)); changed := True; end
+          else if nn = Ord(tkNeq) then begin MakeLit(i, Ord(cv <> cv2)); changed := True; end
+          else if nn = Ord(tkLt) then begin MakeLit(i, Ord(cv < cv2)); changed := True; end
+          else if nn = Ord(tkLe) then begin MakeLit(i, Ord(cv <= cv2)); changed := True; end
+          else if nn = Ord(tkGt) then begin MakeLit(i, Ord(cv > cv2)); changed := True; end
+          else if nn = Ord(tkGe) then begin MakeLit(i, Ord(cv >= cv2)); changed := True; end
+          else if nn = Ord(tkAnd) then begin MakeLit(i, cv and cv2); changed := True; end
+          else if nn = Ord(tkOr) then begin MakeLit(i, cv or cv2); changed := True; end;
+        end
+        else if nn = Ord(tkAnd) then
+        begin
+          { 0 and x, x and 0: 0 for `&&` and `&` alike, when x has no side effects }
+          if (Lit(ASTLeft[i], cv) and (cv = 0) and CAsmExprIsPure(ASTRight[i])) or
+             (Lit(ASTRight[i], cv) and (cv = 0) and CAsmExprIsPure(ASTLeft[i])) then
+          begin MakeLit(i, 0); changed := True; end;
+        end;
+      end;
+    end;
+    if not changed then Break;
+  end;
+end;
+
 function CSspNeedsProtection(procIdx, firstNode: Integer): Boolean;
 { gcc's -fstack-protector-strong rule, read after the body is parsed and before
   any of its code is generated: protect a function that has a local array, a
@@ -31767,6 +31942,7 @@ begin
   savedPeak := CFramePeak;
   CFramePeak := FrameSize;
   node := ParseCBlockAST;
+  CFoldConstLocals(sspFirstNode);
   { `static inline bool arch_vmap_p4d_supported(pgprot_t prot) { return
     false; }`: a static function whose whole body returns an integer
     constant. A call to it is that constant (see the call site), so
