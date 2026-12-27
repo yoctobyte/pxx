@@ -118,7 +118,9 @@ begin
     Exit;
   end;
   { an array.array and what else can give its bytes }
-  {$if declared(PyUserObjNoArgDunder)}
+  { the pin has this routine too, but only inside its pylib, and its declared()
+    says yes to that: ask for a name that came later }
+  {$if declared(pysuper_missing)}
   if (o <> nil) and PyUserObjNoArgDunder(o, 'tobytes', r) then
   begin
     Result := PyToBytes(r);
