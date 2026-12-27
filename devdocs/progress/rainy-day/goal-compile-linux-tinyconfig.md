@@ -398,7 +398,15 @@ A third check, without a boot: undefscan.sh (seven) lists, per swapped-in
 object, the undefined symbols gcc's object of the same file lacks and
 vmlinux does not define: the link failures to come. undeflocal.sh replays
 the files it named with a given compiler. After 16, only
-arch/x86/kernel/fpu/signal.o and alternative.o still list some, and the
-link does not complain of either (alternative.o's are linker-script
-symbols; fpu/signal.o's calls are under `ia32_fxstate &= 0`, a compound
-assignment the local fold does not take).
+arch/x86/kernel/fpu/signal.o and alternative.o still listed some.
+alternative.o's are linker-script symbols, and the link takes them.
+17. The link: fpu/signal.o's fpregs_soft_get, under
+   `!static_cpu_has(X86_FEATURE_FPU)`, constant for a required feature.
+   Fixed ed319b63f2 (literal arithmetic, a constant `?:`, and
+   __builtin_constant_p of a literal). Its convert_to_fxsr and
+   convert_from_fxsr remain: `ia32_frame &= 0` on a parameter kills the
+   branch holding the only `ia32_fxstate = true`, and the constant false
+   then reaches the static callee __fpu_restore_sig through its parameter.
+   That is gcc's flow-sensitive propagation plus inlining, which pxx does
+   not have. The boot job keeps that one object gcc's (SKIP=, the file
+   tools/nodisx/linux/.boot-skip.txt) until it does.
