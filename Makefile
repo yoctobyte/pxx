@@ -21787,6 +21787,10 @@ test-core: $(COMPILER)
 	  tools/expect_same.sh c_asm_section_flags_are_the_asks "$$(readelf -SW $(TESTTMP)/c_asfl.o | awk '$$2==".altinstructions"||$$2==".altinstr_replacement"||$$2==".asm_rw"{print $$2, $$(NF-3)}' | tr '\n' ' ')" ".altinstructions A .altinstr_replacement AX .asm_rw WA "
 	@./$(COMPILER) -O2 --emit-obj -ffreestanding test/c_asm_section_of_dead_code_is_not_code.c $(TESTTMP)/c_asdc.o > /dev/null && \
 	  tools/expect_same.sh c_asm_section_of_dead_code_is_not_code "$$(readelf -SW $(TESTTMP)/c_asdc.o | grep -c '__pxx_asmsec.* AX ') $$(readelf -SW $(TESTTMP)/c_asdc.o | grep -c 'altinstr_replacement.* AX ')" "0 1"
+	@./$(COMPILER) --emit-obj -ffreestanding test/c_asm_empty_replacement_is_a_nop.c $(TESTTMP)/c_aern.o > /dev/null && \
+	  ld -r -o $(TESTTMP)/c_aern_r.o $(TESTTMP)/c_aern.o && \
+	  objcopy -O binary --only-section=.altinstr_replacement $(TESTTMP)/c_aern_r.o $(TESTTMP)/c_aern.bin && \
+	  tools/expect_same.sh c_asm_empty_replacement_is_a_nop "$$(objdump -D -b binary -mi386:x86-64 $(TESTTMP)/c_aern.bin | awk -F'\t' 'NF>=3{split($$3,a," "); printf "%s ", a[1]}')" "nop swapgs nop "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

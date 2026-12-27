@@ -15702,8 +15702,13 @@ begin
     begin
       { an EMPTY section a label is in (ALTERNATIVE with an empty
         replacement: 774: 775: and nothing between) still needs an address:
-        one zero byte, which no length counts }
-      if secLen[j] = 0 then PutB(j, 0, 1);
+        one byte, which no length counts. In a code section a nop: objtool
+        decodes Linux's merged .altinstr_replacement from its start, and a
+        zero byte took the next object's first byte into an `add`, so that
+        replacement no longer began an instruction ("special: can't find
+        new instruction", apic.c's weak_wrmsr_fence before it) }
+      if secLen[j] = 0 then
+        if secCode[j] then PutB(j, $90, 1) else PutB(j, 0, 1);
       wasStatic := AllocStaticLocal;
       AllocStaticLocal := True;      { a global, also inside a function body }
       secSym[j] := AllocArray('', tyUInt8, 0, secLen[j] - 1);
