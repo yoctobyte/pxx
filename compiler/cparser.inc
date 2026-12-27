@@ -15781,6 +15781,11 @@ begin
   for i := 0 to ncall - 1 do
   begin
     p := Syms[secSym[callSec[i]]].Offset - DATA_SYM_BIAS + callOff[i] + 1;
+    { the callee is used, as a file-scope asm's (CFsaEmitData): an extern
+      nothing else in the unit names was pruned and its relocation with it,
+      `call write_ibpb` became `e8 00 00 00 00` (syscall_64.c's
+      indirect_branch_prediction_barrier; objtool: call to non-function) }
+    CMarkUsedProc(callProc[i]);
     CBakeAddReloc(p, CDR_PROC, callProc[i], -4);
     CDRPc32[CDRCount - 1] := True;
   end;

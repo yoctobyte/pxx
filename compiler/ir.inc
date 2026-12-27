@@ -5994,18 +5994,25 @@ end;
 procedure CBakeDropRelocsIn(pos, size: Integer);
 { A later initialiser store overwrites an earlier one (a designator naming
   the same member twice): its relocation must go with its bytes. }
-var k, n: Integer;
+{ A PC32 relocation is 4 bytes, not a pointer's: asm sections are packed
+  at alignment 1, and the store of the section after a `call write_ibpb`
+  (syscall_64.c) took the call's relocation with it. }
+var k, n, w: Integer;
 begin
   if not CDRAnyIn(pos, size) then Exit;
   n := 0;
   for k := 0 to CDRCount - 1 do
-    if (CDRPos[k] + TARGET_PTR_SIZE <= pos) or (CDRPos[k] >= pos + size) then
+  begin
+    w := TARGET_PTR_SIZE;
+    if CDRPc32[k] then w := 4;
+    if (CDRPos[k] + w <= pos) or (CDRPos[k] >= pos + size) then
     begin
       CDRPos[n] := CDRPos[k]; CDRKind[n] := CDRKind[k];
       CDRTarget[n] := CDRTarget[k]; CDRAddend[n] := CDRAddend[k];
       CDRPc32[n] := CDRPc32[k];
       Inc(n);
     end;
+  end;
   CDRCount := n;
   CDRIdxN := -1;
 end;

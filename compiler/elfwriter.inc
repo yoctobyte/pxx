@@ -6983,6 +6983,21 @@ begin
   Result := True;
 end;
 
+{ A named section gcc would write NOBITS: a `.bss` or `.bss.<x>` name
+  (__attribute__((section(".bss..page_aligned")))) whose bytes are all zero
+  and hold no address. pxx placed it in .data, PROGBITS, and a kernel link
+  made the whole output .bss file contents. }
+function ObjDCutNamedBss(c: Integer): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if (ODCFull[c] <> '.bss') and (Copy(ODCFull[c], 1, 5) <> '.bss.') then Exit;
+  if ODCRelN[c] > 0 then Exit;
+  for k := ODCOff[c] to ObjDCutEnd(c) - 1 do
+    if (k < Length(Data)) and (Data[k] <> 0) then Exit;
+  Result := True;
+end;
+
 { The alignment the cut's start had inside its section, up to the section's
   own: a linker that places it on that boundary keeps every offset inside it
   aligned as it was. }
@@ -9181,6 +9196,8 @@ begin
         writeShdrA64(f, ODCNm[c] + 5, 1, 2, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else if ObjDCutAsmSecFlags(c) > 0 then
         writeShdrA64(f, ODCNm[c] + 5, 1, ObjDCutAsmSecFlags(c), dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
+      else if ObjDCutNamedBss(c) then
+        writeShdrA64(f, ODCNm[c] + 5, 8, 3, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c])
       else
       writeShdrA64(f, ODCNm[c] + 5, 1, 3, dataOff + ODCOff[c], ObjDCutEnd(c) - ODCOff[c]);
       writeShdrB64(f, 0, 0, ObjDCutAlign(c), ObjDCutAsmSecEnt(c));
