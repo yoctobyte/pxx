@@ -2107,6 +2107,23 @@ begin
           Continue;
         end;
       end;
+      { the first name, a base template's injected class name seen from a
+        member of the derived class, lookup having found the base's
+        constructor template of that name (clang DeclOpenMP.cpp's
+        `OMPDeclarativeDirective::createDirective<...> (...)` in
+        OMPThreadPrivateDecl::Create, the base with a variadic constructor) }
+      if Result < 0 then
+      begin
+        k := CpScope;
+        while (k >= 0) and not ((CtSKind[k] = cskClass) and (CtSOwner[k] >= 0)) do k := CtSParent[k];
+        if k >= 0 then k := CpBaseNamed(CtSOwner[k], name);
+        if k >= 0 then
+        begin
+          depTy := k;
+          Result := -2;
+          Continue;
+        end;
+      end;
       CpError('`' + name + '` is not a namespace or class');
     end;
     { a typedef of a concrete specialization names that specialization's
