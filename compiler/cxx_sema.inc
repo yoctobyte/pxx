@@ -3572,7 +3572,7 @@ begin
 end;
 
 function CxsAddrOfOverload(n, ft: Integer): Integer;
-var l, i, j, d, f, targs, spec, nt, nf: Integer; mem: Boolean; seen: array of Integer;
+var l, i, j, d, f, targs, spec, nt, nf, mcls, dcls: Integer; mem: Boolean; seen: array of Integer;
 begin
   Result := -1;
   if (n < 0) or (ft < 0) then Exit;
@@ -3581,6 +3581,8 @@ begin
     the non-static members of that function type }
   ft := CxsResolveT(CtUnqual(ft));
   mem := (CtTKind[ft] = ctkMemPtr) and (CtTSub[ft] >= 0);
+  mcls := -1;
+  if mem and (CtTSub2[ft] >= 0) then mcls := CxsClassOf(CtUnqual(CtTSub2[ft]));
   if mem then ft := CtTSub[ft];
   if CtTKind[ft] = ctkPtr then ft := CtTSub[ft];
   if CtIsRef(ft) then ft := CtTSub[ft];
@@ -3595,6 +3597,12 @@ begin
     if (CtDKind[d] = cdkFunc) and (CxsIsNonStaticMember(d) = mem) and
        CxsSameFuncType(CxsResolveT(CtDType[d]), ft) then
     begin
+      { a member of the target's class or of one of its bases only
+        ([conv.mem]/2): clang Stmt.cpp's `children_t Stmt::*` took
+        WhileStmt's own children, and the Stmt overload meant to lose won }
+      dcls := -1;
+      if mem and (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) then dcls := CtSOwner[CtDScope[d]];
+      if (mcls >= 0) and (dcls >= 0) and (dcls <> mcls) and not CxoIsBaseOf(dcls, mcls) then Continue;
       Inc(nf); f := d;
     end;
   end;

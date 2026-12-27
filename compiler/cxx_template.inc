@@ -2673,6 +2673,72 @@ begin
 end;
 
 { one call argument (node n) against function parameter type p ([temp.deduct.call]/2-4) }
+{ the type deduction sees for function d of an overload set: a pointer to
+  member for `&C::f` of a non-static member, else a pointer to the function
+  (P a reference: the function type); -1 when none }
+function CxtOverloadSetType(p, n, d: Integer): Integer;
+var c: Integer;
+begin
+  Result := -1;
+  if (d < 0) or (CtDKind[d] <> cdkFunc) or (CtDType[d] < 0) then Exit;
+  if (CtDScope[d] >= 0) and (CtSKind[CtDScope[d]] = cskClass) and ((CtDFlags[d] and cdfStatic) = 0) then begin
+    if CtNKind[n] <> cnkUnary then Exit;
+    c := CtSOwner[CtDScope[d]];
+    if c < 0 then Exit;
+    Result := CtTyMemPtr(CtDType[d], CtTyClass(c));
+    Exit;
+  end;
+  if CtIsRef(p) then Result := CtDType[d] else Result := CtTyPtr(CtDType[d]);
+end;
+
+{ does A's function type have P's shape where P names no parameter: the
+  same cv and ref qualifiers, the same non-dependent return and parameter
+  types (children () beside children () const) }
+function CxtFuncShapeOk(p, a: Integer): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  p := CtUnqual(p); a := CtUnqual(a);
+  while (p >= 0) and (a >= 0) and (CtTKind[p] = CtTKind[a]) and (CtTKind[p] in [ctkPtr, ctkMemPtr, ctkLRef, ctkRRef]) do begin
+    p := CtUnqual(CtTSub[p]); a := CtUnqual(CtTSub[a]);
+  end;
+  if (p < 0) or (a < 0) or (CtTKind[p] <> ctkFunc) or (CtTKind[a] <> ctkFunc) then Exit;
+  if (CtTCv[p] <> CtTCv[a]) or (CtTRefQ[p] <> CtTRefQ[a]) or (CtListLen(CtTList[p]) <> CtListLen(CtTList[a])) then begin
+    Result := False; Exit;
+  end;
+  if (CtTSub[p] >= 0) and not CxtDependent(CtTSub[p]) and (CtTSub[p] <> CtTSub[a]) then begin Result := False; Exit; end;
+  for i := 0 to CtListLen(CtTList[p]) - 1 do
+    if not CxtDependent(CtListAt(CtTList[p], i)) and (CtListAt(CtTList[p], i) <> CtListAt(CtTList[a], i)) then begin
+      Result := False; Exit;
+    end;
+end;
+
+function CxtDeduceOverloadSet(p, n: Integer): Boolean;
+var l, i, d, t, cnt, good, k, cnt2, good2: Integer; pp: Integer;
+begin
+  Result := True;
+  l := CtNList[n];
+  pp := CtUnqual(CtNonRef(p));
+  cnt := 0; good := -1; cnt2 := 0; good2 := -1;
+  for i := 0 to CtListLen(l) - 1 do begin
+    d := CtListAt(l, i);
+    k := 0;
+    while (d >= 0) and (CtDKind[d] = cdkUsing) and (CtDTarget[d] >= 0) and (k < 8) do begin d := CtDTarget[d]; Inc(k); end;
+    if d < 0 then Continue;
+    if CtDKind[d] = cdkTemplate then Exit;   { non-deduced }
+    t := CxtOverloadSetType(p, n, d);
+    if t < 0 then Continue;
+    CxtDedPush;
+    if CxtDeduceType(pp, t) then begin
+      Inc(cnt); good := t;
+      if CxtFuncShapeOk(pp, t) then begin Inc(cnt2); good2 := t; end;
+    end;
+    CxtDedPop;
+  end;
+  if cnt = 1 then Result := CxtDeduceType(pp, good)
+  else if (cnt > 1) and (cnt2 = 1) then Result := CxtDeduceType(pp, good2);
+end;
+
 function CxtDeduceArg(p, n: Integer): Boolean;
 var a, ref, k: Integer;
 begin
@@ -2723,6 +2789,17 @@ begin
     default_splay_tree<insn_call_clobbers_note *>) }
   if (n >= 0) and not CxtDependent(p) then begin
     Result := True; Exit;
+  end;
+  { an overload set ([temp.deduct.call]/6): each function tried, the
+    deduction kept when exactly one succeeds; a set holding a template, or
+    none or several succeeding, deduce nothing. clang Stmt.cpp's
+    implements_children (&WhileStmt::children), children () beside
+    children () const against `children_t T::*`: the template was
+    dropped, and the Stmt::* overload's `bad` met is_good (good) }
+  if (n >= 0) and (CtNType[n] < 0) and (CtNList[n] >= 0) and
+     ((CtNKind[n] = cnkName) or ((CtNKind[n] = cnkUnary) and (CtNOp[n] = '&'))) then begin
+    Result := CxtDeduceOverloadSet(p, n);
+    Exit;
   end;
   a := CtNType[n];
   if CtIsRef(p) then begin
