@@ -477,12 +477,16 @@ begin
   Result := CtTSub[ft];
 end;
 
-{ an undeduced `auto` (`auto&`, `const auto&`, `auto&&`) return type }
+{ an undeduced `auto` (`auto&`, `const auto&`, `auto&&`, `auto *`) return type }
 function CxsIsAutoRet(rt: Integer): Boolean;
 begin
   Result := False;
   if rt < 0 then Exit;
   if (CtTKind[rt] = ctkLRef) or (CtTKind[rt] = ctkRRef) then rt := CtTSub[rt];
+  { `auto *` (clang ASTContext.cpp's getCommonSizeExpr): undeduced, its
+    calls' type was `auto *` and matched no parameter }
+  if (CtTKind[CtUnqual(rt)] = ctkPtr) and (CtTSub[CtUnqual(rt)] >= 0) and
+     (CtTKind[CtUnqual(CtTSub[CtUnqual(rt)])] = ctkAuto) then begin Result := True; Exit; end;
   Result := CtTKind[CtUnqual(rt)] = ctkAuto;
 end;
 
@@ -8540,6 +8544,16 @@ begin
   begin
     { a forwarding reference: an lvalue gives T&, else T&& }
     if CtNCat[e] = ccLvalue then Result := CtTyLRef(et) else Result := CtTyRRef(CtUnqual(et));
+  end
+  else if CtTKind[CtUnqual(rt)] = ctkPtr then
+  begin
+    { `auto *`: the decayed pointer, `const auto *` adding its const to
+      the pointee }
+    CxsDecay(e);
+    et := CtUnqual(CtNType[e]);
+    if (et >= 0) and (CtTKind[et] = ctkPtr) and (CtTSub[et] >= 0) then
+      Result := CtTyPtr(CtTyCv(CtUnqual(CtTSub[et]), CtTCv[CtTSub[et]] or CtTCv[CtTSub[CtUnqual(rt)]]))
+    else Result := et;
   end
   else if CtTN[CtUnqual(rt)] = 1 then
   begin
