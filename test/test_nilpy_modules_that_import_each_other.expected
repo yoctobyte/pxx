@@ -1,0 +1,8 @@
+FileErr a h 5
+FileErr  unknown 5
+("a+b['k']", 3, 6, [0, 1, 2], 10, ['n1', 'n2'])
+5 5! (True, False, True) (False, True, True) ('FileErr', 'h', 3) 42
+circ.util circ.util circ
+['opt:a', 'opt:b', 'help:help/True/7']
+[['opt:a', 'opt:b', 'help:help/True/7'], ['a', 'b'], True, 'opt:new', 'posix']
+no plat

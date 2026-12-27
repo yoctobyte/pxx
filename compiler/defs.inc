@@ -4912,6 +4912,11 @@ var
   PyQualNameTok, PyQualNameUnit: Integer;
   PyCtorQualUnit : Integer;  { the unit named by a QUALIFIED NilPy construction (`canvas.Canvas(...)`), so the class resolves in that unit rather than by first match; -1 when unqualified. }
   PyStarSpliceDepth : Integer;  { open `f(*[...])` argument splices: the elements are parsed as ordinary comma-separated arguments and the closing ']' is consumed by the ParseExpr call that lands on it. }
+  PyOpenN : Integer = 0;   { the Python modules being read, the outermost first }
+  PyOpenName : array[0..63] of AnsiString;     { dotted name }
+  PyOpenUnit : array[0..63] of Integer;
+  PyOpenReady : array[0..63] of Boolean;       { its classes have their members }
+  PySoftOuter : Boolean;   { a Python module is being read for an import that may miss }
   SoftUnitResolve : Boolean;  { while resolving the imports in a `try:` that has an `except ImportError:` — a module that cannot be found sets SoftUnitMissed instead of erroring, so the fallback branch can be compiled instead (feature-nilpy-fallback-import). }
   SoftUnitMissed : Boolean;
   TokSpliceGen : Integer;   { counts the edits of the token stream: a cached token position is good while it stands }

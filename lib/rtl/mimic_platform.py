@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: 0BSD
 """platform for Nil Python, on Linux."""
+from typing import NamedTuple
 import os
 import sys
 
@@ -93,6 +94,30 @@ def libc_ver(executable=None, lib="", version="", chunksize=16384):
 
 def mac_ver(release="", versioninfo=("", "", ""), machine=""):
     return (release, versioninfo, machine)
+
+
+class IOSVersionInfo(NamedTuple):
+    system: str
+    release: str
+    model: str
+    is_simulator: bool
+
+
+class AndroidVer(NamedTuple):
+    release: str
+    api_level: int
+    manufacturer: str
+    model: str
+    device: str
+    is_emulator: bool
+
+
+def ios_ver(system="", release="", model="", is_simulator=False):
+    return IOSVersionInfo(system, release, model, is_simulator)
+
+
+def android_ver(release="", api_level=0, manufacturer="", model="", device="", is_emulator=False):
+    return AndroidVer(release, api_level, manufacturer, model, device, is_emulator)
 
 
 def win32_ver(release="", version="", csd="", ptype=""):

@@ -1,0 +1,111 @@
+# cast(..)(), Callable[..., Any] parameters of nested defs, DateTime beside datetime, collections.abc, __debug__, platform.ios_ver
+import typing as t
+from typing import cast
+from collections import abc, deque
+from collections import abc as cabc
+from datetime import datetime
+
+
+class DateTime:
+    def __init__(self, *a): self.a = a
+    def __repr__(self): return f"DT{self.a}"
+    def read(self, v, f):
+        try: return datetime.strptime(v, f)
+        except ValueError: return None
+
+
+print(DateTime(1, 2), DateTime().read("2024-01-02", "%Y-%m-%d"), DateTime().read("x", "%Y"), datetime(2020, 5, 6).year)
+
+
+class FooParamType:
+    def short(self): return type(self).__name__.partition("Param")[0], type(self).__name__.rsplit("P", 1)[1]
+
+
+print(FooParamType().short(), type(1).__name__.upper(), type("a").__name__.split("t"))
+
+
+def gen():
+    yield 1
+    yield 2
+
+
+def texts(x: t.Union[t.Iterable[str], t.Callable[[], t.Iterable[str]], str,]):
+    if callable(x): i = t.cast("t.Callable[[], t.Iterable[str]]", x)()
+    elif isinstance(x, str): i = [x]
+    else: i = iter(t.cast("t.Iterable[str]", x))
+    return [str(e) for e in i]
+
+
+print(texts(gen), texts("q"), texts([1, 2]), t.cast(int, "ab").upper(), cast(list, [3, 4])[1])
+print(isinstance([1], abc.Sequence), isinstance({}, cabc.Mapping), isinstance(3, abc.Iterable), deque([1]))
+
+
+class Cmd:
+    def __init__(self, name, callback=None, **kw): self.name = name; self.callback = callback; self.kw = kw
+
+
+Any = t.Callable[..., t.Any]
+
+
+def command(name: t.Union[t.Optional[str], Any] = None, cls: t.Optional[t.Type[Cmd]] = None,
+            **attrs: t.Any) -> t.Union[Cmd, t.Callable[[Any], Cmd]]:
+    func: t.Optional[t.Callable[[Any], t.Any]] = None
+    if callable(name):
+        func = name
+        name = None
+    if cls is None: cls = t.cast(t.Type[Cmd], Cmd)
+
+    def decorator(f: Any) -> Cmd:
+        attrs["help"] = f.__doc__
+        return cls(name=name or f.__name__.replace("_", "-"), callback=f, **attrs)
+
+    if func is not None: return decorator(func)
+    return decorator
+
+
+@command()
+def he_llo(a):
+    "doc"
+    return a
+
+
+@command
+def two(): return 2
+
+
+@command("nm", x=1)
+def three(): return 3
+
+
+for c in (he_llo, two, three): print(c.name, c.kw)
+print(he_llo.callback(5), two.callback(), __debug__)
+
+
+def outer(k):
+    def inner(d: t.Dict[str, int], f: t.Callable[[int, str,], str,] = None): return k, d
+    return inner
+
+
+print(outer(4)({"a": 1}))
+
+
+class Base:
+    def __init__(self, default: t.Any = None): self.default = default
+
+
+class Sub(Base):
+    def __init__(self, multi=False, k=0, **kw):
+        super().__init__(**kw)
+        self.default: t.Union[t.Any, t.Callable[[], t.Any]]
+        if k == 1:
+            if multi: self.default = ()
+            else: self.default = False
+
+
+print([a.default for a in (Sub(), Sub(True, 1), Sub(False, 1), Sub(default="q"))])
+
+import platform
+print(platform.ios_ver(), platform.android_ver())
+_, release, _, _ = platform.ios_ver("iOS", "17.1")
+print(release, platform.android_ver(api_level=30).api_level, platform.mac_ver()[0] == "")
+

@@ -9487,6 +9487,11 @@ begin
             else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br);
             if (br = 1) and PyNcIs(q, w) and (Tokens[q - 1].Kind in [tkLParen, tkComma, tkStar]) then Exit;
           end;
+          { `from .errors import E` in the def: perhaps from a module that is
+            still being read (PyLateImports), and E a variable }
+          for q := PySubClose(d + 2) to a do
+            if PyNcIs(q, w) and not PyNcIs(q + 1, 'as') and PyNcIs(PyNcLineOf(q), 'from') and
+               (Tokens[PyNcLineOf(q) + 1].Kind = tkDot) then Exit;
           d := PySubOuter(d, lo);
         end;
         for q := lo to TokCount - 3 do
@@ -11636,7 +11641,8 @@ begin
       if free then
         for k := lo + 1 to TokCount - 2 do
           if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) and
-             ((Tokens[k - 1].Kind in [tkClass, tkFunction, tkUses]) or PyNcIs(k - 1, 'as') or
+             ((Tokens[k - 1].Kind in [tkClass, tkFunction]) or PyNcIs(k - 1, 'as') or
+              (Tokens[k - 1].Kind = tkUses) and not PyNcIs(k - 2, 'typing') or
               (Tokens[k + 1].Kind in [tkAssign, tkColon])) then free := False;
       if free then RemoveTokens(i, 2);
     end;
@@ -17912,6 +17918,126 @@ begin
   end;
 end;
 
+{ `t.cast(T, v)(1)`, `cast(T, v).x`: the value, with what follows it. A cast
+  that stands alone is the parser's. }
+procedure PySubCastSuffix(lo: Integer);
+var i, k, z, d, a: Integer; own: Boolean; w: AnsiString;
+begin
+  for i := TokCount - 6 downto lo + 1 do
+    if (Tokens[i].Kind = tkIdent) and (Tokens[i + 1].Kind = tkLParen) and PyNcIs(i, 'cast') then
+    begin
+      z := PySubClose(i + 1);
+      if (z < 0) or not (Tokens[z + 1].Kind in [tkLParen, tkLBrack, tkDot]) then Continue;
+      own := False;
+      a := i;
+      if Tokens[i - 1].Kind = tkDot then
+      begin
+        if (i - 2 < lo) or (Tokens[i - 2].Kind <> tkIdent) then Continue;
+        a := i - 2;
+        if (a > 0) and (Tokens[a - 1].Kind = tkDot) then Continue;
+        w := PyLexTokText(a);
+        own := w = 'typing';
+        for k := lo to TokCount - 5 do
+          if (Tokens[k].Kind = tkUses) and PyNcIs(k + 1, 'typing') and PyNcIs(k + 2, 'as') and PyNcIs(k + 3, w) then own := True;
+      end
+      else own := (Tokens[i - 1].Kind <> tkFunction) and PySubImports(lo, 'typing', 'cast');
+      if not own then Continue;
+      k := i + 2;
+      d := 0;
+      while (k < z) and ((d > 0) or (Tokens[k].Kind <> tkComma)) do
+      begin
+        if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(d)
+        else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(d);
+        Inc(k);
+      end;
+      if k + 1 >= z then Continue;
+      if Tokens[z - 1].Kind = tkComma then RemoveTokens(z - 1, 1);
+      RemoveTokens(i + 2, k - i - 1);
+      RemoveTokens(a, i + 1 - a);
+    end;
+end;
+
+{ `from collections import abc, deque` is `import collections.abc as abc` and
+  `from collections import deque`. }
+procedure PySubFromAbc(lo: Integer);
+var i, k, n: Integer; nm: AnsiString; b: TPyTokBuf;
+begin
+  i := lo;
+  if i < 0 then i := 0;
+  while i < TokCount - 4 do
+  begin
+    if (Tokens[i].Kind = tkIdent) and PyNcIs(i, 'from') and PyNcIs(i + 1, 'collections') and
+       (Tokens[i + 2].Kind = tkUses) and PyNcLineStart(i, lo) then
+    begin
+      k := i + 3;
+      while not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) and not PyNcIs(k, 'abc') do Inc(k);
+      if PyNcIs(k, 'abc') and not PyNcIs(k - 1, 'as') then
+      begin
+        nm := 'abc';
+        n := 1;
+        if PyNcIs(k + 1, 'as') then
+        begin
+          nm := PyLexTokText(k + 2);
+          n := 3;
+        end;
+        PyTbInit(b);
+        PyTbAdd(b, tkUses, 'import', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, 'collections', Tokens[i].Line);
+        PyTbAdd(b, tkDot, '', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, 'abc', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, 'as', Tokens[i].Line);
+        PyTbAdd(b, tkIdent, nm, Tokens[i].Line);
+        if (Tokens[k + n].Kind = tkComma) and (Tokens[k + n + 1].Kind = tkIdent) then
+        begin
+          RemoveTokens(k, n + 1);
+          PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+        end
+        else if Tokens[k - 1].Kind = tkComma then
+        begin
+          RemoveTokens(k - 1, n + 1);
+          PyTbAdd(b, tkNewline, '', Tokens[i].Line);
+        end
+        else
+        begin
+          { the only name, perhaps in parentheses }
+          n := k;
+          while not (Tokens[n].Kind in [tkNewline, tkSemicolon, tkEOF]) do Inc(n);
+          RemoveTokens(i, n - i);
+        end;
+        PyTbInsert(i, b);
+        Inc(i, b.N);
+      end;
+    end;
+    Inc(i);
+  end;
+end;
+
+{ `Union[int, str,]`, `Callable[[int, str,], str,]`: the last comma of a type
+  says nothing. }
+procedure PySubAnnCommas(lo: Integer);
+var i, k, d: Integer;
+begin
+  for i := TokCount - 3 downto lo + 3 do
+    if (Tokens[i].Kind = tkComma) and (Tokens[i + 1].Kind = tkRBrack) then
+    begin
+      d := 0;
+      k := i - 1;
+      while (k > lo + 1) and ((d > 0) or (Tokens[k].Kind <> tkLBrack)) do
+      begin
+        if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+        else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Dec(d);
+        if d < 0 then Break;
+        Dec(k);
+      end;
+      if (d <> 0) or (k <= lo + 1) then Continue;
+      if (Tokens[k - 1].Kind = tkLBrack) and PyNcIs(k - 2, 'Callable') then Dec(k);
+      if (Tokens[k - 1].Kind = tkIdent) and
+         (Pos(':' + PyLexTokText(k - 1) + ':', ':Union:Optional:Callable:Dict:dict:Tuple:tuple:List:list:Mapping:MutableMapping:' +
+              'Set:FrozenSet:Type:Literal:Generator:Iterator:Iterable:Sequence:MutableSequence:Generic:Annotated:Awaitable:Coroutine:') > 0) then
+        RemoveTokens(i, 1);
+    end;
+end;
+
 procedure PySubLower(lo: Integer);
 begin
   if not PySubBusy then PySubRebinds(lo);
@@ -17925,6 +18051,8 @@ begin
   PySubDcAlias(lo);
   PySubHints(lo);
   PySubBaseAccessors(lo);
+  PySubAnnCommas(lo);
+  PySubFromAbc(lo);
   PySubModAlias(lo);
   if not PySubBusy then
   begin
@@ -17933,6 +18061,7 @@ begin
     PySubCtxDecorators(lo);
     PySubBusy := False;
   end;
+  PySubCastSuffix(lo);
   PySubTypingNames(lo);
   PySubTypeAliases(lo);
   PySubTypeVars(lo);

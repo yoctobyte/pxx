@@ -2490,6 +2490,24 @@ begin
   Result := FindUClassAliasCi(lo);
 end;
 
+function UClassOfTheCase(const name: AnsiString; ci: Integer): Integer;
+{ `datetime` beside a `class DateTime`: Python means the one that is spelled so.
+  ci when it is, or when no class is. }
+var i: Integer; nm: AnsiString;
+begin
+  Result := ci;
+  if ci < 0 then Exit;
+  nm := GetTokenStrFromRaw(UClsNOff[ci], UClsNLen[ci]);
+  if (nm = name) or not CaseEqual(nm, name) then Exit;
+  i := UClsBHead[UClsHashStr(ULower(name))];
+  while i >= 0 do
+  begin
+    if (UClsNLen[i] = Length(name)) and (UClsOwnerProc[i] < 0) and
+       (GetTokenStrFromRaw(UClsNOff[i], UClsNLen[i]) = name) then Result := i;
+    i := UClsBNext[i];
+  end;
+end;
+
 function FindUClass(const name: AnsiString): Integer;
 { The index arm is what ships. Under -dPXX_UCLSIDX_CROSSCHECK both arms run on
   every call and any disagreement is reported -- and -dPXX_UCLSIDX_BREAK chains
@@ -2512,6 +2530,7 @@ begin
   FindUClass := FindUClassImpl(name, True);
 {$ENDIF}
 {$ENDIF}
+  if NilPyUserCode then FindUClass := UClassOfTheCase(name, Result);
 end;
 
 { The user class `name` binds in the unit being compiled: its own class, or one
@@ -4064,6 +4083,7 @@ begin
       r := UsesRankOf(CurrentUnitIdx, UClsUnitIdx[i]);
       if (Result < 0) or (r > bestRank) then begin Result := i; bestRank := r; end;
     end;
+  if NilPyUserCode then Result := UClassOfTheCase(name, Result);
   if Result >= 0 then Exit;
   { Class-name ALIASES too, exactly as FindUClass resolves them. Without this
     the two predicates disagree about the same name, and the NilPy construction
@@ -7462,11 +7482,31 @@ begin
   Result := any;
 end;
 
+procedure PyModUnbind(const lo: AnsiString);
+{ The last binding of the name in the module being parsed is off again: the arm
+  of a `try` it stands in is dead. PyModBinds is `|unit.Name=unit` in a row. }
+var i, k, e: Integer; pre: AnsiString;
+begin
+  pre := '|' + AIntToStr(CurrentUnitIdx) + '.';
+  for i := Length(PyModBinds) - Length(pre) - Length(lo) downto 1 do
+    if (PyModBinds[i] = '|') and (PyModBinds[i + Length(pre) + Length(lo)] = '=') and
+       (Copy(PyModBinds, i, Length(pre)) = pre) then
+    begin
+      k := i + Length(pre);
+      if not CaseEqual(Copy(PyModBinds, k, Length(lo)), lo) then Continue;
+      e := k;
+      while (e <= Length(PyModBinds)) and (PyModBinds[e] <> '|') do Inc(e);
+      PyModBinds := Copy(PyModBinds, 1, i - 1) + Copy(PyModBinds, e, Length(PyModBinds));
+      Exit;
+    end;
+end;
+
 procedure UnitAliasRollback(n: Integer);
 begin
   while UnitAliasCount > n do
   begin
     Dec(UnitAliasCount);
+    if UnitAliasFor[UnitAliasCount] = CurrentUnitIdx + 2 then PyModUnbind(Strs[UnitAliasName[UnitAliasCount]].Text);
     UnitAliasFor[UnitAliasCount] := 0;
   end;
 end;

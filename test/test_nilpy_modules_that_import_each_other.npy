@@ -1,0 +1,18 @@
+# a def imports from a module that is still loading; a TYPE_CHECKING import that leads back; __name__ under -Fu
+import circ
+from circ.util import many
+for n in ("a", ""):
+    try: circ.op(n)
+    except circ.FileErr as e: print(type(e).__name__, e.f, e.message, e.z)
+print(many())
+t = circ.Tool()
+n = t.node(4)
+print(n.v, n.up(), t.check(n), t.check(circ.FileErr("q")), t.catch(), t.inner())
+print(circ.util.where, circ.Tool.__module__, circ.__name__)
+from circ.core import Cmd, Opt
+c = Cmd([Opt("a"), Opt("b")])
+print(c.parse())
+print(c.complete())
+from circ.plat import own_name
+print(own_name())
+

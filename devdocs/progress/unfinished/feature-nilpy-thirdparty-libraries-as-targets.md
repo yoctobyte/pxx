@@ -1162,3 +1162,19 @@ The silent wrong result found on the way, older than the pin: two packages that 
 have a module of the same name (`p/a/rx.py`, `p/b/rx.py`) shared the first one's
 unit, and `b.K` was `a.K` when both packages export a class K. linkify_it built its
 patterns from the wrong character classes that way.
+
+## Batch 106 (2026-12-27)
+
+Also the same output as CPython: click (a command with options, arguments and
+`--help` through CliRunner) and packaging.
+
+What they needed most: modules that import each other. A def that imports from a
+module still being read gets the names from a variable that module fills at its end;
+an import inside a def or under `if TYPE_CHECKING:` of a module that imports this one
+back waits until this one's classes have their members (a class over a class known
+by name only had a wrong layout: a silent wrong object).
+
+Next blockers: itsdangerous (super() in a flattened base), pyparsing (class body loop
+over a decorated def), pygments and mutagen (three-argument type()), attrs
+(`_GenericAlias`), tqdm (class in a def under a condition), inflect (typeguard);
+netaddr, yaml, blinker, jinja2 wait for the owner (globals(), class X(type), async).

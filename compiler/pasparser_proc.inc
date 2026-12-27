@@ -6007,10 +6007,22 @@ end;
   reading __file__ expects .py. `__init__` keeps its own name, so a package's
   own module reports `mypkg/__init__.py` as CPython does. }
 function PyDunderFileRel(const path: AnsiString): AnsiString;
-var dir, base: AnsiString; i: Integer;
+var dir, base: AnsiString; i, best: Integer;
 begin
   dir := GetFilePath(path);
   base := GetFileBaseName(path);
+  { a package under a -Fu root: from the root on, the deepest one that fits.
+    Its modules' __name__ comes from here too. }
+  best := 0;
+  for i := 0 to PasUnitDirCount - 1 do
+    if (Length(PasUnitDirs[i]) > best) and (Length(PasUnitDirs[i]) < Length(dir)) and
+       (Copy(dir, 1, Length(PasUnitDirs[i])) = PasUnitDirs[i]) then best := Length(PasUnitDirs[i]);
+  if (best > 0) and ((best > Length(SourceFileDir)) or
+                     (Copy(dir, 1, Length(SourceFileDir)) <> SourceFileDir)) then
+  begin
+    Result := Copy(dir, best + 1, Length(dir) - best) + base + '.py';
+    Exit;
+  end;
   { Strip the main script's directory when the module sits below it. Compared as
     a literal prefix because both sides are built by this resolver from the same
     roots -- neither is user input and neither has been normalised away. }
@@ -8052,6 +8064,19 @@ begin
      (not isPath) and (compIdx >= 0) and (CompiledUnitFile[compIdx] >= 0) and
      PathIsPascalSource(KeyStrs[CompiledUnitFile[compIdx]]) then
     isCompiled := False;
+  { `import _manylinux` in packaging/_manylinux.py is absolute: the file beside
+    it, itself here, is `._manylinux` and no answer }
+  if isCompiled and NilPyUserCode and pyLookupOK and (pyRelLevel = 0) and (Pos('.', pyDotted) = 0) and
+     (not isPath) and (compIdx >= 0) and (CompiledUnitFile[compIdx] >= 0) and
+     (CurUnitDir <> SourceFileDir) and (CurUnitDir <> '') and
+     (GetFilePath(KeyStrs[CompiledUnitFile[compIdx]]) = CurUnitDir) and
+     (PySourceExists(CurUnitDir + '__init__.py') or PySourceExists(CurUnitDir + '__init__.npy')) then
+  begin
+    isCompiled := False;
+    { ...unless the package's directory is a root of its own }
+    for i := 0 to PasUnitDirCount - 1 do
+      if PasUnitDirs[i] = CurUnitDir then isCompiled := True;
+  end;
   { A shim whose alias went with a `try: from itertools import izip` that missed
     (UnitAliasRollback): the unit is here, its name is not }
   if isCompiled and isNilPy and pyLookupOK and (not isPath) and (not PyLexClosureMode) and (compIdx >= 0) then
@@ -8506,6 +8531,11 @@ begin
         run out — MAX_UNIT_ALIASES exhaustion is an Error, not a degradation. }
       if CompiledUnits[pyDupIdx] <> strIdx then
       begin
+        { what was bound to this spelling while its file was not known yet
+          (`import pkg.util as util` in a module pkg/__init__ imports) means the
+          file's unit. Left alone, util -> pkg_util -> util would be a circle. }
+        for i := 0 to UnitAliasCount - 1 do
+          if UnitAliasReal[i] = strIdx then UnitAliasReal[i] := CompiledUnits[pyDupIdx];
         if UnitAliasCount < MAX_UNIT_ALIASES then
         begin
           UnitAliasName[UnitAliasCount] := strIdx;

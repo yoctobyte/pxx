@@ -95,6 +95,9 @@ begin
     7: begin
       if lower = 'finally' then Result := tkFinally;
     end;
+    9: begin
+      if lower = '__debug__' then Result := tkTrue;   { there is no -O; and it takes no assignment }
+    end;
   end;
 end;
 

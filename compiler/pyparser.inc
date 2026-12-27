@@ -2574,6 +2574,16 @@ begin
   Result := nFloat > 0;
 end;
 
+function PyClsIsBareShell(ci: Integer): Boolean;
+{ A class of a module that is still at its imports, and one of those led here:
+  the class has a name and no members yet. }
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to PyOpenN - 2 do
+    if not PyOpenReady[i] and (PyOpenUnit[i] = UClsUnitIdx[ci]) then Result := True;
+end;
+
 function PyIsAbcName(const nm: AnsiString): Boolean;
 { Sequence, Mapping, Number: a class of collections.abc or numbers. It says what
   a value can do; lists, dicts and ints are not of the class. }
@@ -2938,6 +2948,11 @@ begin
       the predicate answers about the CLASS and the ci names the RECORD.
       bug-nilpy-text-class-name-binds-the-rtl-file-record. }
     PyAnnLastCi := FindUClassNonRecord(GetTokenStr(i));
+    if (PyOpenN > 1) and (PyAnnLastCi >= 0) and PyClsIsBareShell(PyAnnLastCi) then
+    begin
+      Result := tyVariant;
+      PyAnnLastCi := -1;
+    end;
     Inc(i);
     { `Queue[int]`: what is in it does not matter here }
     if (i < MainProgramTokCount) and (Tokens[i].Kind = tkLBrack) then i := PySubClose(i) + 1;
@@ -2983,8 +2998,9 @@ function PyClsMixedInSomewhere(const nm: AnsiString): Boolean; forward;
   (`int | str`) keeps the first: NilPy has no union type, and the alternative is
   rejecting code whose annotation it would have thrown away anyway. }
 function PyAnnTypeAt(var i: Integer): TTypeKind;
-var termT: TTypeKind; before, ci, sig: Integer; sawNone, first: Boolean;
+var termT: TTypeKind; before, ci, sig: Integer; sawNone, first, unread: Boolean;
 begin
+  unread := False;
   PyAnnLastElemTk := tyUnknown;
   Result := tyUnknown;
   ci := -1;
@@ -2997,6 +3013,7 @@ begin
     if (i < MainProgramTokCount) and (Tokens[i].Kind = tkNil) then
       sawNone := True;
     termT := PyAnnTypeTermAt(i);
+    if (termT = tyUnknown) and (before < MainProgramTokCount) and (Tokens[before].Kind <> tkNil) then unread := True;
     { `int | str`, `A | B`: neither of them says what the value is }
     if not first and (Result <> tyUnknown) and (termT <> tyUnknown) and
        ((Result <> termT) or ((termT = tyClass) and (ci <> PyAnnLastCi))) then
@@ -3020,6 +3037,13 @@ begin
       Inc(i)
     else
       Break;
+  end;
+  { `Command | Callable[..., Command]`: a Command, or something else }
+  if unread and (Result <> tyUnknown) then
+  begin
+    Result := tyVariant;
+    ci := -1;
+    sig := -1;
   end;
   { an instance of X(B, M) is an M that is not laid out as one }
   if (Result = tyClass) and (ci >= 0) and (UClsCaseSensFields[ci]) and
@@ -14414,7 +14438,12 @@ begin
     tpObjNode := PySubClose(TokPos);
     if (tpObjNode + 2 < TokCount) and
        ((Tokens[tpObjNode + 1].Kind = tkLParen) or
-        (Tokens[tpObjNode + 1].Kind = tkDot) and not TokenCaseEqual(tpObjNode + 2, '__name__')) then
+        (Tokens[tpObjNode + 1].Kind = tkDot) and
+        (not TokenCaseEqual(tpObjNode + 2, '__name__') or
+         { `type(x).__name__.partition("T")[0]`: no text any more }
+         (Tokens[tpObjNode + 3].Kind = tkDot) and
+         (TokenCaseEqual(tpObjNode + 4, 'partition') or TokenCaseEqual(tpObjNode + 4, 'rpartition') or
+          TokenCaseEqual(tpObjNode + 4, 'split') or TokenCaseEqual(tpObjNode + 4, 'rsplit')))) then
     begin
       PyNcSetName(TokPos - 1, 'pytype_of_v');
       CurTok.SVal := 'pytype_of_v';
@@ -16951,8 +16980,8 @@ begin
   depth := 1;
   while (i < TokCount) and (depth > 0) do
   begin
-    if Tokens[i].Kind = tkLParen then Inc(depth)
-    else if Tokens[i].Kind = tkRParen then
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then   { `f: Callable[..., t.Any]` is one }
     begin
       Dec(depth);
       if depth = 0 then Break;
@@ -43901,8 +43930,8 @@ begin
     depth := 0;
     while i < bS do
     begin
-      if Tokens[i].Kind = tkLParen then Inc(depth)
-      else if Tokens[i].Kind = tkRParen then
+      if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+      else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then
       begin
         Dec(depth);
         if depth = 0 then Break;
@@ -46357,7 +46386,7 @@ var chainN: Integer;   { targets in a chained assignment `a = b = v` }
     delSavedInDel: Boolean;
     setOp: AnsiString;                 { the in-place set op for |= &= ^= -= }
     impStart, impK, impLine, impSavedAliases, impSavedHoist: Integer;   { an import in a function body }
-    impInBlock: Boolean;
+    impInBlock, impSoft, impMissed, impGone: Boolean;
     impMod: AnsiString;
 begin
   Result := -1;
@@ -46707,7 +46736,7 @@ begin
       the same decision on the same tokens. The same in a block of the module
       level, `if WINDOWS: import colorama`. An import at the module's own level
       that misses stays the error it was: nothing could run past it. }
-    if ((CurProc >= 0) or PyInModuleBlock(TokPos - 1)) and not SoftUnitResolve then
+    if ((CurProc >= 0) or PyInModuleBlock(TokPos - 1)) and (PySoftOuter or not SoftUnitResolve) then
     begin
       impStart := TokPos - 1;
       impInBlock := (impStart > 0) and
@@ -46723,13 +46752,16 @@ begin
       impLine := CurTok.Line;
       impSavedAliases := UnitAliasCount;
       impSavedHoist := PyHoistHead;
+      impSoft := SoftUnitResolve;
+      impMissed := SoftUnitMissed;
       SoftUnitResolve := True;
       SoftUnitMissed := False;
       PyParseOneImport;
-      SoftUnitResolve := False;
-      if SoftUnitMissed then
+      SoftUnitResolve := impSoft;
+      impGone := SoftUnitMissed;
+      SoftUnitMissed := impMissed;
+      if impGone then
       begin
-        SoftUnitMissed := False;
         UnitAliasRollback(impSavedAliases);
         PyHoistHead := impSavedHoist;
         if Pos('|' + impMod + ':' + AIntToStr(impLine) + '|', PyImportMissWarned) = 0 then
@@ -53130,8 +53162,8 @@ begin
   depth := 0;
   for i := methodStart to stopIdx - 1 do
   begin
-    if Tokens[i].Kind = tkLParen then Inc(depth)
-    else if Tokens[i].Kind = tkRParen then
+    if Tokens[i].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(depth)
+    else if Tokens[i].Kind in [tkRParen, tkRBrack, tkEnd] then
     begin
       Dec(depth);
       if depth <= 0 then Exit;         { past the parameter list }
@@ -59260,6 +59292,8 @@ begin
       { `self.out = sys.stdout`, an attribute of a module or an object: a name
         that does not exist is reported where the statement is compiled }
       tk := tyVariant
+    else if (Tokens[rhsAt].Kind = tkLParen) and (Tokens[rhsAt + 1].Kind = tkRParen) then
+      tk := tyVariant   { `self.default = ()` }
     else
       ErrorAt(Tokens[j].Line,
               'Nil Python: cannot infer the type of field self.'
@@ -65352,7 +65386,8 @@ begin
   if (PyClassOfUnit(sub, u) >= 0) or (FindSymInUnit(sub, u) >= 0) or (FindProcInUnit(sub, u) >= 0) then Exit;
   { `from .cat import leaf as sub`, in it }
   path := '|' + AIntToStr(u) + '.' + sub + '=';
-  i := Pos(path, PyModBinds);
+  i := Length(PyModBinds) - Length(path) + 1;     { the last one counts }
+  while (i > 0) and ((PyModBinds[i] <> '|') or (Copy(PyModBinds, i, Length(path)) <> path)) do Dec(i);
   if i > 0 then
   begin
     i := i + Length(path);
@@ -65362,6 +65397,13 @@ begin
       Result := Result * 10 + Ord(PyModBinds[i]) - Ord('0');
       Inc(i);
     end;
+    { a spelling of a file that another unit has }
+    for j := 0 to CompiledUnitCount - 1 do
+      if (CompiledUnits[j] = Result) and (CompiledUnitFile[j] < 0) then
+      begin
+        Result := FindUnitOrAlias(Strs[Result].Text);
+        Exit;
+      end;
     Exit;
   end;
   dir := '';
@@ -65431,7 +65473,7 @@ var impName, impAlias, impRoot, impReal: AnsiString; isCount: Boolean;
     { the package a `from . import NAME` names when NAME is a member of its
       `__init__`, or ''; see PyRelImportMemberPackage }
     impPkg: AnsiString;
-    aStrIdx, realStrIdx, optSym, impLevel: Integer;
+    optSym, impLevel: Integer;
     aliasSym, aliasCi, aliasRealSym, aliasRealProc, aliasPi, aliasUnit: Integer; aliasConst: Boolean;
     mainClsFix: Boolean;   { see the main-program class arm below }
     aliasUnitTarget: Integer;   { the unit a from-imported SUBMODULE name really names }
@@ -66129,7 +66171,8 @@ begin
               (ttk names no unit, so the import's own module is the right
               target and behaviour is unchanged).
               bug-n-from-import-with-an-as-rename-loses-what-it-renames }
-            aliasUnitTarget := FindUnitOrAlias(impReal);
+            aliasUnitTarget := PySubmoduleUnit(FindUnitOrAlias(impName), impReal);   { what the package calls so }
+            if aliasUnitTarget < 0 then aliasUnitTarget := FindUnitOrAlias(impReal);
             UnitAliasName[UnitAliasCount] := InternStr(LowerCase(impAlias));
             if aliasUnitTarget >= 0 then
               UnitAliasReal[UnitAliasCount] := aliasUnitTarget
@@ -66245,15 +66288,8 @@ begin
           Next;
           if CurTok.Kind <> tkIdent then
             Error('Nil Python: expected a name after `as` in an import');
-          aStrIdx := InternStr(LowerCase(CurTok.SVal));
           { impKey, not impName — see the twin site in PyParseOneImport }
-          realStrIdx := InternStr(LowerCase(impKey));
-          if (UnitAliasCount < MAX_UNIT_ALIASES) and (aStrIdx <> realStrIdx) then
-          begin
-            UnitAliasName[UnitAliasCount] := aStrIdx;
-            UnitAliasReal[UnitAliasCount] := realStrIdx;
-            Inc(UnitAliasCount);
-          end;
+          PyAddImportUnitAlias(CurTok.SVal, impKey);
           Next;
         end;
         if not Eat(tkComma) then Break;
@@ -66318,6 +66354,66 @@ end;
   feature-n-lex-the-import-closure-before-parsing-so-call-site-typing-sees-every-caller }
 procedure PyLexImportClosureRange(lo, hi: Integer); forward;
 
+{ Which file imports which at its top level, as the closure walk finds it. }
+var
+  PyEdgeN: Integer = 0;
+  PyEdgeFrom, PyEdgeTo: array of AnsiString;
+  PyClosureMe: AnsiString;       { the file whose imports are walked }
+  PyClosureTarget: AnsiString;   { the file the import just asked about names, or '' }
+  PyClosureAsk: Boolean;         { nothing is recorded: does the import lead back here? }
+  PyClosureBack: Boolean;        { ...it does }
+
+{ Does reading the file a bring the reading of b with it? }
+function PyFileLeadsTo(const a, b: AnsiString): Boolean;
+var seen: array of AnsiString; n, k, i, j: Integer; known: Boolean;
+begin
+  Result := False;
+  SetLength(seen, PyEdgeN + 1);
+  seen[0] := a;
+  n := 1;
+  k := 0;
+  while k < n do
+  begin
+    for i := 0 to PyEdgeN - 1 do
+      if PyEdgeFrom[i] = seen[k] then
+      begin
+        if PyEdgeTo[i] = b then begin Result := True; Exit; end;
+        known := False;
+        for j := 0 to n - 1 do if seen[j] = PyEdgeTo[i] then known := True;
+        if not known then begin seen[n] := PyEdgeTo[i]; Inc(n); end;
+      end;
+    Inc(k);
+  end;
+end;
+
+procedure PyClosureEdge(top: Boolean);
+var i: Integer; p: AnsiString;
+begin
+  if (PyClosureTarget = '') or (PyClosureMe = '') then Exit;
+  if PyClosureAsk then
+  begin
+    { a file that is read, or being read, is not read again }
+    for i := 0 to CompiledUnitCount - 1 do
+      if CompiledUnitFile[i] >= 0 then
+      begin
+        p := KeyStrs[CompiledUnitFile[i]];
+        NormalizePath(p);
+        if p = PyClosureTarget then Exit;
+      end;
+    if PyFileLeadsTo(PyClosureTarget, PyClosureMe) then PyClosureBack := True;
+    Exit;
+  end;
+  if not top then Exit;
+  if PyEdgeN > High(PyEdgeFrom) then
+  begin
+    SetLength(PyEdgeFrom, PyEdgeN * 2 + 64);
+    SetLength(PyEdgeTo, PyEdgeN * 2 + 64);
+  end;
+  PyEdgeFrom[PyEdgeN] := PyClosureMe;
+  PyEdgeTo[PyEdgeN] := PyClosureTarget;
+  Inc(PyEdgeN);
+end;
+
 procedure PyClosureImport(const name: AnsiString; level: Integer);
 { Ask the unit resolver to LEX the module `name`, as an import statement at
   relative level `level` would resolve it, and nothing more. A miss is
@@ -66332,6 +66428,7 @@ begin
   PyImportLang := 'py';
   SoftUnitResolve := True;
   PyLexClosureMode := True;
+  PyClosureTarget := '';
   ParseUsesUnit(name);
   PyLexClosureMode := savedMode;
   PyImportLang := savedLang;
@@ -66379,9 +66476,12 @@ procedure PyLexModuleForClosure(const src, path: AnsiString);
   once (a second importer finds it by path), mark its -g range in stream
   order, and walk ITS imports with the module's own directory as the
   relative-import root, exactly as the real import sets CurUnitDir. }
-var startPos, endPos: Integer; savedDir: AnsiString;
+var startPos, endPos: Integer; savedDir, savedMe, me: AnsiString;
 begin
-  if PyLexedRangeStart(path) >= 0 then Exit;
+  me := path;
+  NormalizePath(me);
+  PyClosureTarget := me;
+  if PyClosureAsk or (PyLexedRangeStart(path) >= 0) then Exit;
   { a library module is lexed at its import, except one with enumerations: the
     programs' uses of those are rewritten with the classes (PyEnumLower) }
   if (Pos('/mimic_', path) > 0) and (Pos(#10 + 'from enum import', src) = 0) and
@@ -66397,7 +66497,11 @@ begin
   endPos := TokCount;
   if PxxDbgEnabled('n.closure') then
     WriteLn('PXXDBG n.closure lexed ', path, ' tokens ', startPos, '..', endPos);
+  savedMe := PyClosureMe;
+  PyClosureMe := me;
   PyLexImportClosureRange(startPos, endPos);
+  PyClosureMe := savedMe;
+  PyClosureTarget := me;
   CurUnitDir := savedDir;
 end;
 
@@ -66409,14 +66513,16 @@ procedure PyLexImportClosureRange(lo, hi: Integer);
   only add a veto, or type a def nobody else calls. The statement shapes are
   PyParseOneImport's, read with the same cursor helpers; the cursor is
   borrowed and put back. }
-var i, savedTokPos, level, savedLine: Integer; impName, impRoot: AnsiString;
+var i, savedTokPos, level, savedLine, d: Integer; impName, impRoot: AnsiString;
     savedKind: TTokenKind; savedSVal: AnsiString; savedIVal: Int64;
 begin
   savedTokPos := TokPos; savedKind := CurTok.Kind; savedSVal := CurTok.SVal;
   savedIVal := CurTok.IVal; savedLine := CurTok.Line;
   i := lo;
+  d := 0;
   while i < hi do
   begin
+    if Tokens[i].Kind = tkIndent then Inc(d) else if Tokens[i].Kind = tkDedent then Dec(d);
     if ((Tokens[i].Kind = tkUses) or
         ((Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from') and
          (i + 1 < hi) and (Tokens[i + 1].Kind in [tkIdent, tkDot]))) and
@@ -66432,7 +66538,10 @@ begin
         begin
           impName := PyConsumeDottedModule(impRoot);
           if not PyImportIsConsumedOnly(impRoot, impName) then
+          begin
             PyClosureImport(impName, level);
+            PyClosureEdge(d = 0);
+          end
         end
         else if (level > 0) and (CurTok.Kind = tkUses) then
         begin
@@ -66445,6 +66554,7 @@ begin
             Next;
             PyDottedImport := '';
             PyClosureImport(impName, level);
+            PyClosureEdge(d = 0);
             if PyIsIdent('as') then
             begin
               Next;
@@ -66462,7 +66572,10 @@ begin
         begin
           impName := PyConsumeDottedModule(impRoot);
           if not PyImportRootPlainIsConsumedOnly(impRoot) then
+          begin
             PyClosureImport(impName, 0);
+            PyClosureEdge(d = 0);
+          end;
           if PyIsIdent('as') then
           begin
             Next;
@@ -66631,6 +66744,76 @@ begin
   end;
 end;
 
+{ An import inside a def, or under `if TYPE_CHECKING:`, of a module that imports
+  this one at its top: CPython reads that module when this one is complete.
+  Read from here, its `class HelpOption(Option)` would stand on an Option that
+  has no members yet. Such imports wait until this module's classes have theirs. }
+var PyLateRuns: array of Integer; PyLateRunN: Integer = 0;
+
+function PyIsImportAt(i: Integer): Boolean;
+begin
+  Result := (Tokens[i].Kind = tkUses) or
+            (Tokens[i].Kind = tkIdent) and TokenCaseEqual(i, 'from') and (Tokens[i + 1].Kind in [tkIdent, tkDot]);
+end;
+
+{ The run of import lines at i: does one lead back? e is the end of the run. }
+function PyRunLeadsBack(i: Integer; out e: Integer): Boolean;
+var k: Integer; savedMe: AnsiString;
+begin
+  Result := False;
+  e := i;
+  if CurrentUnitIdx < 0 then Exit;
+  savedMe := PyClosureMe;
+  PyClosureMe := '';
+  for k := 0 to CompiledUnitCount - 1 do
+    if (CompiledUnits[k] = CurrentUnitIdx) and (CompiledUnitFile[k] >= 0) then PyClosureMe := KeyStrs[CompiledUnitFile[k]];
+  if PyClosureMe <> '' then
+  begin
+    NormalizePath(PyClosureMe);
+    PyClosureAsk := True;
+    PyClosureBack := False;
+    while (e < MainProgramTokCount) and PyIsImportAt(e) do
+    begin
+      PyLexImportClosureRange(e, e + 2);
+      while (e < MainProgramTokCount) and not (Tokens[e].Kind in [tkNewline, tkSemicolon]) do Inc(e);
+      while (e < MainProgramTokCount) and (Tokens[e].Kind in [tkNewline, tkSemicolon]) do Inc(e);
+    end;
+    PyClosureAsk := False;
+    Result := PyClosureBack;
+  end;
+  PyClosureMe := savedMe;
+end;
+
+procedure PyLateRunImports(from: Integer);
+var k, stop: Integer; savedSoft, savedMissed: Boolean; savedTok, aliases: Integer;
+begin
+  savedTok := TokPos;
+  stop := -1;
+  k := from;
+  while k < PyLateRunN do
+  begin
+    if PyLateRuns[k] >= stop then
+    begin
+      TokPos := PyLateRuns[k];
+      Next;
+      savedSoft := SoftUnitResolve;
+      savedMissed := SoftUnitMissed;
+      aliases := UnitAliasCount;
+      SoftUnitResolve := True;
+      SoftUnitMissed := False;
+      PyParseImportRun;
+      if SoftUnitMissed then UnitAliasRollback(aliases);
+      SoftUnitResolve := savedSoft;
+      SoftUnitMissed := savedMissed;
+      stop := TokPos - 1;
+    end;
+    Inc(k);
+  end;
+  PyLateRunN := from;
+  TokPos := savedTok - 1;
+  Next;
+end;
+
 procedure PyPreScanImports;
 { THIS WALK HAS NO NOTION OF REACHABILITY, and that is the whole of
   bug-n-an-import-on-a-path-made-dead-by-a-failed-guarded-import-is-still-resolved.
@@ -66684,8 +66867,9 @@ var i, depth, savedTok, tryAt, j, tryHandlerAt, deadFrom: Integer;
       module it names that does not exist is CPython's runtime ImportError at
       that line, not a compile error. See the import arm. }
     defEndS: array[0..63] of Integer;
-    defTop, restEnd, rd: Integer; inner: Boolean;
+    defTop, restEnd, rd, tcEnd: Integer; inner: Boolean;
 begin
+  tcEnd := -1;
   skipTop := 0;
   defTop := 0;
   savedTok := TokPos;
@@ -66707,6 +66891,10 @@ begin
     end;
     if i >= MainProgramTokCount then Break;
     while (defTop > 0) and (i > defEndS[defTop - 1]) do Dec(defTop);
+    if (Tokens[i].Kind = tkIdent) and (i + 1 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkColon) and
+       TokenCaseEqual(i, 'TYPE_CHECKING') and
+       ((Tokens[i - 1].Kind = tkIf) or (Tokens[i - 1].Kind = tkDot) and (Tokens[i - 3].Kind = tkIf)) then
+      tcEnd := PySuiteEndAt(i + 1);
     if Tokens[i].Kind = tkIndent then Inc(depth)
     else if Tokens[i].Kind = tkDedent then
     begin
@@ -66955,6 +67143,14 @@ begin
               (Tokens[i + 1].Kind in [tkIdent, tkDot]))) and
             ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) then
     begin
+      if (tryAt < 0) and ((defTop > 0) or (i <= tcEnd)) and PyRunLeadsBack(i, j) then
+      begin
+        if PyLateRunN > High(PyLateRuns) then SetLength(PyLateRuns, PyLateRunN * 2 + 16);
+        PyLateRuns[PyLateRunN] := i;
+        Inc(PyLateRunN);
+        i := j;
+        Continue;
+      end;
       TokPos := i;
       Next;
       { in a `try:` the module may legitimately be absent — resolve softly and
@@ -67528,12 +67724,151 @@ begin
   ASTRight[Result] := val;
 end;
 
+{ ---- `from .errors import E` inside a def, where errors is still loading ----
+
+  errors imports this module at its top, and this module imports from errors in
+  a def: the usual way out of a circle. Nothing of errors is known here yet, but
+  the def runs later. So it takes the names from a variable:
+
+      E, F = _pxxlate_3
+
+  and errors, when it is read to its end, stores (E, F) in it. }
+var
+  PyLateN: Integer = 0;
+  PyLateOf: array of AnsiString;               { the module that has the names }
+  PyLateSym: array of Integer;                 { the variable }
+  PyLateBuf: array of TPyTokBuf;               { (E, F) }
+
+function PyLateOpen(const nm: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := False;
+  for i := 0 to PyOpenN - 2 do
+    if PyOpenName[i] = nm then Result := True;
+end;
+
+procedure PyLateImports(lo, hi: Integer);
+var i, k, e, level, n, p, sym, w: Integer; path, own, nm: AnsiString; src, names: TPyTokBuf; ok: Boolean;
+begin
+  if PyOpenN < 2 then Exit;
+  for i := lo + 1 to hi - 5 do
+    if (Tokens[i].Kind = tkIdent) and PyNcLineStart(i, lo) and PyNcIs(i, 'from') and
+       (Tokens[i + 1].Kind in [tkDot, tkIdent]) and (PySubDefOf(i, lo) >= 0) then
+    begin
+      k := i + 1;
+      level := 0;
+      while Tokens[k].Kind = tkDot do begin Inc(k); Inc(level); end;
+      path := '';
+      while (k < hi) and (Tokens[k].Kind in [tkIdent, tkDot]) do
+      begin
+        if Tokens[k].Kind = tkDot then path := path + '.' else path := path + GetTokenStr(k);
+        Inc(k);
+      end;
+      if (path = '') or (Tokens[k].Kind <> tkUses) then Continue;
+      if level > 0 then
+      begin
+        own := PyModuleNameOfUnit;
+        w := level;
+        if (Length(CurUnitPyRel) >= 11) and (Copy(CurUnitPyRel, Length(CurUnitPyRel) - 10, 11) = '__init__.py') then Dec(w);
+        while w > 0 do
+        begin
+          p := Length(own);
+          while (p > 0) and (own[p] <> '.') do Dec(p);
+          own := Copy(own, 1, p - 1);
+          Dec(w);
+        end;
+        if own <> '' then path := own + '.' + path;
+      end;
+      if not PyLateOpen(path) then Continue;
+      { the names, up to the end of the line }
+      PyTbInit(src);
+      PyTbInit(names);
+      ok := True;
+      n := 0;
+      Inc(k);
+      while ok and not (Tokens[k].Kind in [tkNewline, tkSemicolon, tkEOF]) do
+      begin
+        if Tokens[k].Kind = tkIdent then
+        begin
+          if n > 0 then
+          begin
+            PyTbAdd(src, tkComma, '', Tokens[k].Line);
+            PyTbAdd(names, tkComma, '', Tokens[k].Line);
+          end;
+          Inc(n);
+          PyTbTok(src, Tokens[k]);
+          if PyNcIs(k + 1, 'as') and (Tokens[k + 2].Kind = tkIdent) then Inc(k, 2);
+          PyTbTok(names, Tokens[k]);
+        end
+        else ok := Tokens[k].Kind in [tkComma, tkLParen, tkRParen];
+        Inc(k);
+      end;
+      e := k;
+      if not ok or (n = 0) or (names.N + 2 > e - i) then Continue;
+      if PyLateN > High(PyLateOf) then
+      begin
+        SetLength(PyLateOf, PyLateN * 2 + 16);
+        SetLength(PyLateSym, PyLateN * 2 + 16);
+        SetLength(PyLateBuf, PyLateN * 2 + 16);
+      end;
+      nm := '_pxxlate_' + AIntToStr(PyLateN);
+      sym := AllocVar(nm, tyVariant);
+      SymUnitIdx[sym] := CurrentUnitIdx;
+      PyLateOf[PyLateN] := path;
+      PyLateSym[PyLateN] := sym;
+      PyTbInit(PyLateBuf[PyLateN]);
+      if n > 1 then PyTbAdd(PyLateBuf[PyLateN], tkLParen, '', Tokens[i].Line);
+      for p := 0 to src.N - 1 do PyTbTok(PyLateBuf[PyLateN], src.T[p]);
+      if n > 1 then PyTbAdd(PyLateBuf[PyLateN], tkRParen, '', Tokens[i].Line);
+      PyTbAdd(PyLateBuf[PyLateN], tkNewline, '', Tokens[i].Line);
+      PyTbAdd(PyLateBuf[PyLateN], tkEOF, '', Tokens[i].Line);
+      Inc(PyLateN);
+      { over the statement, as many tokens as it had: positions behind it are in use }
+      PyTbInit(src);
+      PyTbAdd(src, tkAssign, '', Tokens[i].Line);
+      PyTbAdd(src, tkIdent, nm, Tokens[i].Line);
+      PyTbAdd(src, tkNewline, '', Tokens[i].Line);
+      for p := 0 to names.N - 1 do Tokens[i + p] := names.T[p];
+      Tokens[i + names.N] := src.T[0];
+      Tokens[i + names.N + 1] := src.T[1];
+      for p := i + names.N + 2 to e - 1 do Tokens[p] := src.T[2];
+    end;
+end;
+
+{ The module that ends here gives the names that defs elsewhere wait for. }
+function PyLateStores: Integer;
+var i, at, back, asg, id: Integer; me: AnsiString;
+begin
+  Result := -1;
+  me := PyOpenName[PyOpenN - 1];
+  for i := 0 to PyLateN - 1 do
+    if PyLateOf[i] = me then
+    begin
+      PyLateOf[i] := '';
+      at := TokCount;
+      PyTbInsert(at, PyLateBuf[i]);
+      back := TokPos;
+      TokPos := at;
+      Next;
+      PyParseBoolExpr;
+      id := AllocNode(AN_IDENT);
+      ASTIVal[id] := PyLateSym[i];
+      ASTTk[id] := Ord(tyVariant);
+      asg := AllocNode(AN_ASSIGN);
+      ASTLeft[asg] := id;
+      ASTRight[asg] := PyForceVariant(CurASTNode);
+      Result := PySeqAppend(PyFlushHoist(Result), asg);
+      TokPos := back - 1;
+      Next;
+    end;
+end;
+
 procedure ParsePyUnit(const uname: AnsiString);
 var stmt, seqNode, lastSeq, procIdx, patchPos, savedSC, savedFS, tmark, stTok: Integer;
     dbgI: Integer;
     savedScanLo, savedMainTok, savedNest, savedLam, savedHoist, savedFloor: Integer;
-    savedSelf2, savedImpAlias: Integer;
-    savedExprMode: Boolean;
+    savedSelf2, savedImpAlias, savedLate: Integer;
+    savedExprMode, savedSoftOuter: Boolean;
     dummyNames: array[0..0] of AnsiString;
     dummyTypes: array[0..0] of TTypeKind;
 begin
@@ -67557,6 +67892,17 @@ begin
     first, other modules' tokens sit after this one (PyLexedRangeEnd). Before,
     a module was always the last thing lexed, so TokCount was its end. }
   MainProgramTokCount := PyLexedRangeEnd(PyScanLo);
+  { `from .im import g` in a def looks for im softly. What im itself imports
+    under an `if` is a question of its own. }
+  savedSoftOuter := PySoftOuter;
+  PySoftOuter := SoftUnitResolve;
+  if PyOpenN > High(PyOpenName) then Error('Nil Python: too many modules that import one another');
+  PyOpenName[PyOpenN] := PyModuleNameOfUnit;
+  PyOpenUnit[PyOpenN] := CurrentUnitIdx;
+  PyOpenReady[PyOpenN] := False;
+  savedLate := PyLateRunN;
+  Inc(PyOpenN);
+  PyLateImports(PyScanLo, MainProgramTokCount);
 
   { The pre-passes TRIAL-PARSE: they emit no code, and anything they queue on
     the global hoist list is a leftover of a parse that is about to be redone.
@@ -67585,6 +67931,9 @@ begin
   PyRegisterClassAliases;         { `B = A` names a class too — after imports }
   PyRegisterClassFieldsPrepass;
   PyRegisterDefShells;
+  PyOpenReady[PyOpenN - 1] := True;
+  PyLateRunImports(savedLate);
+  PyPullSlgenIfGenerators;        { one of those may have brought a generator }
   PyCollectModuleLocalsAST;
   PyAllocModuleGlobals;           { a def may read a global assigned further down }
   PyHoistHead := savedHoist;
@@ -67753,7 +68102,7 @@ begin
     READING file is fine — there, any use of the class is itself a following
     statement, which flushes the queue.
     bug-n-the-last-class-in-a-module-reads-every-attribute-as-zero }
-  stmt := PyFlushHoist(-1);
+  stmt := PySeqAppend(PyFlushHoist(-1), PyLateStores);
   if stmt >= 0 then
   begin
     if ASTLeft[lastSeq] = -1 then ASTLeft[lastSeq] := stmt
@@ -67828,6 +68177,8 @@ begin
   end;
   { every generator of this module has its body now -- see PyGenFactoryFor }
   PyDrainGenFactories;
+  Dec(PyOpenN);
+  PySoftOuter := savedSoftOuter;
 
   ASTArenaFloor := savedFloor;
   PyExprMode := savedExprMode;
@@ -68000,7 +68351,6 @@ var lazyProc, lazySym: Integer; mainNode, stmt, blockNode, jmpPatch, i, savedUni
     dummyTypes: array[0..3] of TTypeKind;
     impName: AnsiString; isCount: Boolean;
     docRaw: AnsiString;
-    aStrIdx, realStrIdx: Integer;
     pyWantsPow: Boolean;
     powSym, powPi, powAddr, powAsgn: Integer;
     nestSelf: Integer;

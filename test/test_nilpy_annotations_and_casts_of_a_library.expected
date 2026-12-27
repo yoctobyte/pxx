@@ -1,0 +1,12 @@
+DT(1, 2) 2024-01-02 00:00:00 None 2020
+('Foo', 'aramType') INT ['s', 'r']
+['1', '2'] ['q'] ['1', '2'] AB 4
+True True False deque([1])
+he-llo {'help': 'doc'}
+two {'help': None}
+nm {'x': 1, 'help': None}
+5 2 True
+(4, {'a': 1})
+[None, (), False, 'q']
+IOSVersionInfo(system='', release='', model='', is_simulator=False) AndroidVer(release='', api_level=0, manufacturer='', model='', device='', is_emulator=False)
+17.1 30 True
