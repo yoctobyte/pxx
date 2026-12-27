@@ -2844,6 +2844,11 @@ begin
     Result := CpInjectedBase(CpTemplateOf(d));
     Exit;
   end;
+  { a class template named through a using-declaration, its arguments
+    deduced (clang's `using llvm::ArrayRef;`, then `ArrayRef
+    (CurrentModuleReaders).slice (...)`): the template's }
+  if (CtDKind[d] = cdkUsing) and (CpTemplateOf(d) >= 0) and (CtDKind[CpTemplateOf(d)] = cdkTemplate) then
+    d := CpTemplateOf(d);
   if CtDKind[d] = cdkTemplate then
   begin
     { the injected class name inside its own template: X means X<params>;
