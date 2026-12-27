@@ -1,0 +1,30 @@
+TE 'A' object is not iterable
+TE 'A' object is not iterable
+TE 'B' object is not iterable
+TE 'A' object is not iterable
+[1, 2, 3]
+[1, 2, 3]
+[1, 2, 3]
+True
+[1, 2, 3]
+6
+[3, 2, 1]
+{0: 1, 1: 2, 2: 3}
+[1]
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+TypeError 'NoneType' object is not iterable
+1
+end
+TypeError iter() returned non-iterator of type 'Bad'
+TypeError iter() returned non-iterator of type 'int'
+TypeError iter() returned non-iterator of type 'int'
+TypeError 'NoneType' object is not iterable
+(1, 2, 3)
+3
+1
+[(1, 'a'), (2, 'b'), (3, 'c')]
+['1', '2', '3']
+TypeError 'int' object is not iterable
+1
+(1,)

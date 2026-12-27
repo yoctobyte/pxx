@@ -1,0 +1,95 @@
+# everyday scripts, part 3
+import sys, re, collections, itertools, functools, operator, math, string
+from typing import Any, Callable, Generic, Iterable, NamedTuple, Optional, Protocol, TypeVar, Union
+T = TypeVar("T")
+class Stack(Generic[T]):
+    def __init__(self) -> None: self._d: list[T] = []
+    def push(self, x: T) -> "Stack[T]": self._d.append(x); return self
+    def pop(self) -> T: return self._d.pop()
+    def __bool__(self) -> bool: return bool(self._d)
+    def __len__(self) -> int: return len(self._d)
+s = Stack[int]().push(1).push(2); print(s.pop(), len(s), bool(s), not Stack())
+class Pt(NamedTuple):
+    x: int
+    y: int = 0
+    def dist(self) -> float: return math.hypot(self.x, self.y)
+p = Pt(3, 4); print(p, p.dist(), p._replace(x=0), p._asdict(), p[0], p == (3, 4), Pt._fields, [*p])
+class Draw(Protocol):
+    def draw(self) -> str: ...
+class Ci:
+    def draw(self) -> str: return "o"
+def render(xs: Iterable[Draw]) -> str: return "".join(x.draw() for x in xs)
+print(render([Ci(), Ci()]))
+def retry(n: int = 3, exc: tuple = (ValueError,)) -> Callable:
+    def deco(f):
+        @functools.wraps(f)
+        def w(*a, **k):
+            for i in range(n):
+                try: return f(*a, **k)
+                except exc as e: last = e; print("try", i, e)
+            raise RuntimeError(f"gave up after {n}") from last
+        return w
+    return deco
+cnt = 0
+@retry(2)
+def flaky(ok: bool, *, v: Optional[int] = None) -> Union[int, None]:
+    global cnt; cnt += 1
+    if not ok or cnt < 2: raise ValueError(f"c{cnt}")
+    return v
+print(flaky(True, v=7), flaky.__name__)
+try: flaky(False)
+except RuntimeError as e: print(e, "|", repr(e.__cause__))
+def tok(s: str):
+    spec = [("NUM", r"\d+(?:\.\d+)?"), ("ID", r"[a-z]\w*"), ("OP", r"[-+*/()^]"), ("WS", r"\s+"), ("BAD", r".")]
+    for m in re.finditer("|".join(f"(?P<{n}>{r})" for n, r in spec), s):
+        k = m.lastgroup
+        if k == "WS": continue
+        if k == "BAD": raise SyntaxError(f"bad {m.group()!r} at {m.start()}")
+        yield k, m.group()
+PREC = {"+": (1, operator.add), "-": (1, operator.sub), "*": (2, operator.mul), "/": (2, operator.truediv), "^": (3, operator.pow)}
+def parse(src, env={}):
+    ts = collections.deque(tok(src))
+    def atom():
+        k, v = ts.popleft()
+        if v == "(":
+            r = expr(0); assert ts.popleft()[1] == ")"; return r
+        if v == "-": return -atom()
+        return float(v) if k == "NUM" and "." in v else int(v) if k == "NUM" else env[v]
+    def expr(mn):
+        l = atom()
+        while ts and ts[0][1] in PREC and PREC[ts[0][1]][0] >= mn:
+            pr, f = PREC[ts.popleft()[1]]
+            l = f(l, expr(pr + (f is not operator.pow)))
+        return l
+    return expr(0)
+for e in ("1 + 2 * 3", "(1+2)*3 - 4/2", "2^3^2", "-x * 2.5", "7 $ 1", "y"):
+    try: print(e, "=", parse(e, {"x": 4}))
+    except (SyntaxError, KeyError) as ex: print(e, "!", type(ex).__name__, ex)
+def matmul(a, b): return [[sum(x * y for x, y in zip(r, c)) for c in zip(*b)] for r in a]
+print(matmul([[1, 2], [3, 4]], [[5, 6], [7, 8]]), [list(r) for r in zip(*[[1, 2], [3, 4]])], list(map(list, itertools.zip_longest([1, 2], [3], fillvalue=0))))
+words = "the cat sat on the mat the end".split()
+idx = collections.defaultdict(list)
+for i, w in enumerate(words): idx[w].append(i)
+print({k: v for k, v in sorted(idx.items(), key=lambda kv: (-len(kv[1]), kv[0]))}, max(idx, key=lambda k: len(idx[k])))
+print("\n".join(f"{n:<6}|{v:>8.2f}|{'#' * int(v)}" for n, v in [("a", 1.5), ("bcd", 4)]))
+def coins(amt, cs, memo=None):
+    memo = {} if memo is None else memo
+    if amt in memo: return memo[amt]
+    if amt == 0: return []
+    best = None
+    for c in cs:
+        if c <= amt:
+            r = coins(amt - c, cs, memo)
+            if r is not None and (best is None or len(r) + 1 < len(best)): best = [c, *r]
+    memo[amt] = best; return best
+print(coins(11, (5, 2, 1)), coins(3, (2,)))
+print(*sorted({"b": 2, "a": 1}.items()), sep=";", end="!\n"); print(f"{1_000_000:_}", 0x_ff, 1e3, 5 // 2 * 2.0, True + True, "a" "b", not [], [] or "z", 3 if [] else 4)
+a, *b, c = range(5); (d, e), f = (1, 2), 3; print(a, b, c, d, e, f); a, b = b, a; print(a, b); x = y = []; x.append(1); print(y, x is y)
+i = 10
+while i := i - 3:
+    if i < 0: break
+else: print("else")
+print(i); del i
+try: print(i)
+except NameError as e: print(e)
+print([*range(3)], {**{"a": 1}, "b": 2}, (lambda *a, k=1, **kw: (a, k, kw))(1, 2, k=3, z=4), [i for i in range(10) if i % 2 if i > 3], sum([[1], [2]], []))

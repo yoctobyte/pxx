@@ -1,0 +1,14 @@
+import itertools as it, math
+def f(x): return x
+def inf(n=0): return "v"
+def e(): return [1]
+def tau(a, b): return (a, b)
+def sqrt(q): return "s" + q
+print(f(inf(3)), f(e()), f(tau(1, "x")), f(sqrt("a")), math.sqrt(4))
+class K:
+    def __init__(self): self.a = inf(3); self.b = e(); self.c = sqrt("z")
+k = K(); print(k.a, k.b, k.c)
+def loc():
+    x = inf(); y = e(); z = sqrt("w")
+    return x, y, z, x + "!"
+print(loc())

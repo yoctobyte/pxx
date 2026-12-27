@@ -1,0 +1,24 @@
+def mk():
+    n = 1
+    def set(v): return v
+    return set
+print(mk()("k"))
+def mk2():
+    def list(v): return v
+    f = list
+    return f, list
+a, b = mk2(); print(a("ab"), b("cd"))
+def mk3():
+    def len(v): return "L"
+    g = [len, len]
+    return g[0]("xx"), len("yy")
+print(mk3())
+
+def esc(y):
+    n = 1
+    def set(v):
+        nonlocal n
+        n = v
+    def get(): return n
+    return set, get
+a, g = esc(1); a("k"); print(g())

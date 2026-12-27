@@ -1,0 +1,1032 @@
+class C:
+    def __enter__(self): return 'ent'
+    def __exit__(self, *a): pass
+def q_i_none(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_str(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_flt(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_int(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_bool(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_lst(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_par(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_tup(y):
+    x = 2
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_for(y):
+    x = 2
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_aug(y):
+    x = 2
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_augf(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_len(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_div(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_call(y):
+    x = 2
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_with(y):
+    x = 2
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_i_wal(y):
+    x = 2
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_none(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_str(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_flt(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_int(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_bool(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_lst(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_par(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_tup(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_for(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_aug(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_augf(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_len(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_div(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_call(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_with(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_f_wal(y):
+    x = 2.5
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_none(y):
+    x = True
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_str(y):
+    x = True
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_flt(y):
+    x = True
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_int(y):
+    x = True
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_bool(y):
+    x = True
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_lst(y):
+    x = True
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_par(y):
+    x = True
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_tup(y):
+    x = True
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_for(y):
+    x = True
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_aug(y):
+    x = True
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_augf(y):
+    x = True
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_len(y):
+    x = True
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_div(y):
+    x = True
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_call(y):
+    x = True
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_with(y):
+    x = True
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_b_wal(y):
+    x = True
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_none(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_str(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_flt(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_int(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_bool(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_lst(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_par(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_tup(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_for(y):
+    x = "a"
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_aug(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_augf(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_len(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_div(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_call(y):
+    x = "a"
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_with(y):
+    x = "a"
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_s_wal(y):
+    x = "a"
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_none(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_str(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_flt(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_int(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_bool(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_lst(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_par(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_tup(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_for(y):
+    x = [1]
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_aug(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_augf(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_len(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_div(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_call(y):
+    x = [1]
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_with(y):
+    x = [1]
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_l_wal(y):
+    x = [1]
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_none(y):
+    x = None
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_str(y):
+    x = None
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_flt(y):
+    x = None
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_int(y):
+    x = None
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_bool(y):
+    x = None
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_lst(y):
+    x = None
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_par(y):
+    x = None
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_tup(y):
+    x = None
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_for(y):
+    x = None
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_aug(y):
+    x = None
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_augf(y):
+    x = None
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_len(y):
+    x = None
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_div(y):
+    x = None
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_call(y):
+    x = None
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_with(y):
+    x = None
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_n_wal(y):
+    x = None
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_none(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_str(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_flt(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_int(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_bool(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_lst(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_par(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_tup(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_for(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_aug(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_augf(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_len(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_div(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_call(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_with(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_t_wal(y):
+    x = (1, 2)
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_none(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = None
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_str(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = "zz"
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_flt(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = 1.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_int(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = 7
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_bool(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = False
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_lst(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = [3]
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_par(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_tup(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x, z = y, 1
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_for(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        for x in (y, y): pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_aug(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x += y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_augf(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = x and 0.5
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_len(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = len(str(y))
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_div(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = 7 / 2
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_call(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        x = str(y)
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_with(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        with C() as x: pass
+    try: h()
+    except TypeError: return 'TE'
+    return x
+def q_d_wal(y):
+    x = {"k": 1}
+    def h():
+        nonlocal x
+        z = 1; x = z and y
+    try: h()
+    except TypeError: return 'TE'
+    return x
+for q in (q_i_none, q_i_str, q_i_flt, q_i_int, q_i_bool, q_i_lst, q_i_par, q_i_tup, q_i_for, q_i_aug, q_i_augf, q_i_len, q_i_div, q_i_call, q_i_with, q_i_wal, q_f_none, q_f_str, q_f_flt, q_f_int, q_f_bool, q_f_lst, q_f_par, q_f_tup, q_f_for, q_f_aug, q_f_augf, q_f_len, q_f_div, q_f_call, q_f_with, q_f_wal, q_b_none, q_b_str, q_b_flt, q_b_int, q_b_bool, q_b_lst, q_b_par, q_b_tup, q_b_for, q_b_aug, q_b_augf, q_b_len, q_b_div, q_b_call, q_b_with, q_b_wal, q_s_none, q_s_str, q_s_flt, q_s_int, q_s_bool, q_s_lst, q_s_par, q_s_tup, q_s_for, q_s_aug, q_s_augf, q_s_len, q_s_div, q_s_call, q_s_with, q_s_wal, q_l_none, q_l_str, q_l_flt, q_l_int, q_l_bool, q_l_lst, q_l_par, q_l_tup, q_l_for, q_l_aug, q_l_augf, q_l_len, q_l_div, q_l_call, q_l_with, q_l_wal, q_n_none, q_n_str, q_n_flt, q_n_int, q_n_bool, q_n_lst, q_n_par, q_n_tup, q_n_for, q_n_aug, q_n_augf, q_n_len, q_n_div, q_n_call, q_n_with, q_n_wal, q_t_none, q_t_str, q_t_flt, q_t_int, q_t_bool, q_t_lst, q_t_par, q_t_tup, q_t_for, q_t_aug, q_t_augf, q_t_len, q_t_div, q_t_call, q_t_with, q_t_wal, q_d_none, q_d_str, q_d_flt, q_d_int, q_d_bool, q_d_lst, q_d_par, q_d_tup, q_d_for, q_d_aug, q_d_augf, q_d_len, q_d_div, q_d_call, q_d_with, q_d_wal):
+    for y in (5, 'p', [9]):
+        try: print(q.__name__, repr(q(y)), end='; ')
+        except Exception as e: print(q.__name__, 'EXC', type(e).__name__, end='; ')
+    print()

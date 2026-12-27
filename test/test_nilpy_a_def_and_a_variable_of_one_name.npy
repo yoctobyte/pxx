@@ -1,0 +1,85 @@
+def a(): return 1
+def mk(): return (lambda v: v), 2
+print(a())
+a, g = mk()
+print(a("k"), g)
+
+def a(): return 1
+print(a())
+a = lambda v: v
+print(a("k"))
+def b(): return 1
+for b in (len, str): print(b("xy"))
+
+def a(): return 1
+def mk(): return (lambda v: v), 2
+print(a())
+[a, z] = mk()
+print(a("k"))
+
+def a(): return 1
+print(a())
+with open("/dev/null") as a: pass
+print(a.closed)
+def b(): return 1
+b, q = b, 5
+print(b(), q)
+def f():
+    def h(): return 1
+    x = h()
+    h, y = (lambda v: v), 3
+    return x, h("s"), y
+print(f())
+
+def deco(f):
+    def w(*a): return ("w", f(*a))
+    return w
+def f():
+    def h(q): return q
+    x = h(1)
+    h = deco(h)
+    return x, h(2)
+print(f())
+def g(c):
+    def h(q): return q
+    if c: h = deco(h)
+    return h(3)
+print(g(0), g(1))
+def k():
+    def h(): return 1
+    def user(): return h()
+    x = user()
+    h = lambda: 9
+    return x, user(), h()
+print(k())
+def n():
+    def key(x): return -x
+    r = sorted([1, 3, 2], key=key)
+    for key in "ab": pass
+    return r, key
+print(n())
+def m():
+    def h(): return "d"
+    a = h()
+    h = 5
+    return a, h
+print(m())
+def rec():
+    def fact(n): return 1 if n < 2 else n * fact(n - 1)
+    a = fact(5)
+    fact, z = (lambda n: "new"), 0
+    return a, fact(3)
+print(rec())
+
+def mk(): return (lambda v=0: "lam"), 1
+g, q = mk()
+print(g())
+def g(): return "def"
+print(g())
+g, q = mk()
+print(g())
+
+def mk(): return (lambda v=0: "lam"), 1
+g, q = mk(); print(g())
+def g(): return "def"
+

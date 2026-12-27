@@ -1,0 +1,160 @@
+def esc():
+    n = 1
+    def put(v): nonlocal n; n = v
+    put("k"); return n
+def esc2():
+    n = 1
+    def put(v):
+        nonlocal n
+        n = v
+    def get(): return n
+    put("k"); return get()
+def esc3():
+    n = 1
+    def put(v):
+        nonlocal n
+        n = v
+    def get(): return n
+    return put, get
+print(esc()); print(esc2())
+p, g = esc3(); p("k"); print(g()); p(3.5); print(g())
+
+class R:
+    def __init__(self, n): self.n = n
+    def __repr__(self): return f"R{self.n}"
+def a():
+    n = 0
+    def get(): return n
+    def inc():
+        nonlocal n
+        n = n + 1 if n else R(n)
+    r = get(); inc(); q = get()
+    return r, q
+print(a())
+def b():
+    s = "x"; total = 0; best = -1; items = [3, 9, 4]; who = ""
+    def see(i, v):
+        nonlocal total, best, who
+        total += v
+        if v > best: best = v; who = f"i{i}"
+    for i, v in enumerate(items): see(i, v)
+    return total, best, who, best + 1, who + "!"
+print(b())
+def c():
+    st = "idle"; n = 0; last = None; flag = False; rate = 1.0
+    def step(e):
+        nonlocal st, n, last, flag, rate
+        n += 1; flag = not flag; rate *= 2; last, st = st, e
+    for e in ("go", "stop", 5): step(e)
+    return st, n, last, flag, rate, n * 2, not flag, len(last), rate / 2
+print(c())
+def d(k):
+    x = k
+    y = [x]
+    def f():
+        nonlocal x, y
+        x = {"a": 1}; y = y + [x]
+        return len(y)
+    m = f()
+    return m, x["a"], y, [i for i in y]
+print(d(3), d("s"))
+def e():
+    depth = 0; mx = 0
+    def rec(n):
+        nonlocal depth, mx
+        depth += 1; mx = max(mx, depth)
+        if n: rec(n - 1); rec(n - 2) if n > 1 else None
+        depth -= 1
+    rec(6); return depth, mx, mx << 2, "x" * mx, [0] * mx, range(mx)
+print(e())
+def f():
+    big = 1
+    def mul(k):
+        nonlocal big
+        big *= k
+    for i in range(1, 30): mul(i)
+    return big
+print(f())
+def h():
+    p = (1, 2)
+    def sw(): nonlocal p; p = p[1], p[0]
+    sw(); a, b = p; return a, b, p
+print(h())
+def it():
+    done = False; cur = 0
+    def nx():
+        nonlocal cur, done
+        cur += 1
+        if cur == 3: done = True
+        return cur
+    out = []
+    while not done: out.append(nx())
+    return out, done is True, cur == 3, type(cur).__name__, type(done).__name__
+print(it())
+
+x = 2
+f = 2.5
+b = True
+s = "a"
+def h(y):
+    global x, f, b, s
+    x = y; f = y; b = y; s = y
+h("q"); print(x, f, b, s)
+h([1]); print(x, f, b, s)
+h(None); print(x, f, b, s)
+class A:
+    def m(self, y, p=3, q="d"):
+        n = 0; r = 1.5
+        def h():
+            nonlocal n, r, p, q
+            n = r = p = q = y
+        h(); return n, r, p, q
+    def g(self, y):
+        n = 0
+        def h():
+            nonlocal n
+            n = y
+        yield n; h(); yield n
+print(A().m("s"), A().m(None), A().m([2]), list(A().g("w")))
+def two(y):
+    n = 1
+    def a():
+        def b():
+            nonlocal n
+            n = y
+        b()
+    a(); return n
+print(two("z"), two(None))
+def esc(y):
+    n = 1
+    def set(v): nonlocal n; n = v
+    def get(): return n
+    return set, get
+a, g = esc(1); a("k"); print(g()); a(None); print(g()); a(3.5); print(g())
+def typed(p: int, y):
+    def h():
+        nonlocal p
+        p = y
+    h(); return p
+print(typed(1, 9), typed(1, 8))
+def cnt(n):
+    c = 0; t = 0.0
+    def w(k):
+        nonlocal c, t
+        if k: c += 1; t += 0.5; w(k - 1)
+    w(n); return c, t
+print(cnt(5))
+
+def typed(p: int, y):
+    def h():
+        nonlocal p
+        p = y
+    h(); return p
+print(typed(1, 9), typed(1, 8))
+def cnt(n):
+    c = 0; t = 0.0
+    def w(k):
+        nonlocal c, t
+        if k: c += 1; t += 0.5; w(k - 1)
+    w(n); return c, t
+print(cnt(5))

@@ -1,0 +1,101 @@
+class VM:
+    OPS = {}
+    def op(name, OPS=OPS):
+        def d(f): OPS[name] = f; return f
+        return d
+    def __init__(self, code): self.st, self.pc, self.code, self.out, self.env = [], 0, code, [], {}
+    @op("push")
+    def _push(self, v): self.st.append(v)
+    @op("add")
+    def _add(self): b, a = self.st.pop(), self.st.pop(); self.st.append(a + b)
+    @op("lt")
+    def _lt(self): b, a = self.st.pop(), self.st.pop(); self.st.append(a < b)
+    @op("load")
+    def _load(self, n): self.st.append(self.env[n])
+    @op("store")
+    def _store(self, n): self.env[n] = self.st.pop()
+    @op("jf")
+    def _jf(self, t):
+        if not self.st.pop(): self.pc = t
+    @op("jmp")
+    def _jmp(self, t): self.pc = t
+    @op("print")
+    def _print(self): self.out.append(str(self.st.pop()))
+    def run(self):
+        while self.pc < len(self.code):
+            o, *a = self.code[self.pc]; self.pc += 1
+            self.OPS[o](self, *a)
+        return " ".join(self.out)
+print(VM([("push", 0), ("store", "i"), ("load", "i"), ("push", 4), ("lt",), ("jf", 12), ("load", "i"), ("print",), ("load", "i"), ("push", 1), ("add",), ("jmp", 1)]).run())
+class Expr:
+    def __add__(s, o): return Bin("+", s, wrap(o))
+    def __radd__(s, o): return Bin("+", wrap(o), s)
+    def __mul__(s, o): return Bin("*", s, wrap(o))
+    __rmul__ = lambda s, o: Bin("*", wrap(o), s)
+    def __pow__(s, n): return Bin("^", s, wrap(n))
+class Num(Expr):
+    def __init__(s, v): s.v = v
+    def ev(s, **e): return s.v
+    def d(s, x): return Num(0)
+    def __str__(s): return str(s.v)
+class Var(Expr):
+    def __init__(s, n): s.n = n
+    def ev(s, **e): return e[s.n]
+    def d(s, x): return Num(int(s.n == x))
+    def __str__(s): return s.n
+class Bin(Expr):
+    F = {"+": lambda a, b: a + b, "*": lambda a, b: a * b, "^": lambda a, b: a ** b}
+    def __init__(s, o, a, b): s.o, s.a, s.b = o, a, b
+    def ev(s, **e): return s.F[s.o](s.a.ev(**e), s.b.ev(**e))
+    def d(s, x):
+        if s.o == "+": return s.a.d(x) + s.b.d(x)
+        if s.o == "*": return s.a.d(x) * s.b + s.a * s.b.d(x)
+        return s.b * s.a ** (s.b.v - 1) * s.a.d(x)
+    def __str__(s): return f"({s.a} {s.o} {s.b})"
+def wrap(x): return x if isinstance(x, Expr) else Num(x)
+x, y = Var("x"), Var("y"); e = 3 * x ** 2 + x * y + 1
+print(e, e.ev(x=2, y=5), e.d("x").ev(x=2, y=5), e.d("y").ev(x=2, y=5), e.d("x"))
+class State:
+    def __init__(self, m): self.m = m
+    def on(self, ev): h = getattr(self, "on_" + ev, None); return h() if h else self
+class Off(State):
+    def on_press(self): self.m.log.append("on"); return On(self.m)
+class On(State):
+    n = 0
+    def on_press(self): self.m.log.append(f"off{self.n}"); return Off(self.m)
+    def on_tick(self): self.n += 1; return self
+class Mach:
+    def __init__(self): self.log = []; self.s = Off(self)
+    def send(self, *evs):
+        for e in evs: self.s = self.s.on(e)
+        return type(self.s).__name__, self.log
+print(Mach().send("tick", "press", "tick", "tick", "press", "press"))
+class Obs:
+    def __init__(self): self._s = []
+    def __get__(self, o, t=None): return self if o is None else BoundObs(self, o)
+class BoundObs:
+    def __init__(self, ob, o): self.ob, self.o = ob, o
+    def __iadd__(self, f): self.ob._s.append((self.o, f)); return self
+    def __call__(self, *a): return [f(self.o, *a) for o, f in self.ob._s if o is self.o]
+    def fire(self, *a): return self(*a)
+class Btn:
+    click = Obs()
+    def __init__(self, n): self.n = n
+b = Btn("ok"); b2 = Btn("no"); c = b.click; c += lambda s, v: (s.n, v); print(b.click(1), b2.click(2), b.click.fire(3))
+class Vec(tuple):
+    def __new__(cls, *a): return super().__new__(cls, a)
+    def __add__(self, o): return Vec(*(a + b for a, b in zip(self, o)))
+    def __mul__(self, k): return Vec(*(a * k for a in self))
+    @property
+    def norm(self): return sum(a * a for a in self) ** .5
+v = Vec(3, 4); print(v + (1, 1), v * 2, v.norm, len(v), v == (3, 4), isinstance(v, tuple), {v: 1}[(3, 4)], [*v], v[0], max(v))
+class DD(dict):
+    def __missing__(self, k): self[k] = r = len(k) * "x"; return r
+d = DD(a="1"); print(d["a"], d["abc"], d, d.get("q"), "%(a)s-%(zz)s" % d, "{a}".format_map(d))
+class Str(str):
+    def shout(self): return Str(self.upper() + "!")
+s = Str("hi"); print(s.shout().shout(), s + "x", type(s + "x").__name__, s[0], s == "hi", {s: 1}["hi"], f"{s:>5}", isinstance(s, str), len(s), "h" in s)
+class L2(list):
+    def push(self, *a): self.extend(a); return self
+    def __getitem__(self, i): return super().__getitem__(i % len(self)) if isinstance(i, int) else L2(super().__getitem__(i))
+q = L2([1]).push(2, 3); print(q, q[4], q[1:], type(q[1:]).__name__, sorted(q, key=lambda v: -v), q + [4], q == [1, 2, 3], sum(q))

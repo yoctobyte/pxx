@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Huffman, LRU, sudoku, JSON parser, life, bank, trie."""
+import heapq, random, sys
+from collections import OrderedDict, Counter, deque, defaultdict
+from functools import reduce, partial, lru_cache
+
+class HNode:
+    __slots__ = "w", "c", "l", "r"
+    def __init__(self, w, c=None, l=None, r=None):
+        self.w, self.c, self.l, self.r = w, c, l, r
+    def __lt__(self, o): return (self.w, self.c or "") < (o.w, o.c or "")
+def huff(s):
+    h = [HNode(w, c) for c, w in Counter(s).items()]
+    heapq.heapify(h)
+    while len(h) > 1:
+        a, b = heapq.heappop(h), heapq.heappop(h)
+        heapq.heappush(h, HNode(a.w + b.w, min(a.c, b.c), a, b))
+    codes = {}
+    def walk(n, p=""):
+        if n.l is None: codes[n.c] = p or "0"
+        else: walk(n.l, p + "0"); walk(n.r, p + "1")
+    walk(h[0])
+    return codes
+c = huff("abracadabra"); enc = "".join(c[x] for x in "abracadabra"); print(sorted(c.items()), len(enc))
+
+class LRU:
+    def __init__(self, cap): self.cap, self.d, self.hits = cap, OrderedDict(), 0
+    def __getitem__(self, k):
+        self.d.move_to_end(k); self.hits += 1
+        return self.d[k]
+    def __setitem__(self, k, v):
+        if k in self.d: self.d.move_to_end(k)
+        self.d[k] = v
+        if len(self.d) > self.cap: self.d.popitem(last=False)
+    def __contains__(self, k): return k in self.d
+    def __repr__(self): return f"LRU({', '.join(f'{k}={v}' for k, v in self.d.items())})"
+l = LRU(2); l["a"] = 1; l["b"] = 2; l["a"]; l["c"] = 3; print(l, "b" in l, l.hits)
+try: l["zz"]
+except KeyError as e: print("KeyError", e)
+
+def solve(b):
+    for i in range(81):
+        if b[i] == 0:
+            r, k = divmod(i, 9)
+            used = {b[r * 9 + j] for j in range(9)} | {b[j * 9 + k] for j in range(9)} | {b[(r // 3 * 3 + a) * 9 + k // 3 * 3 + z] for a in range(3) for z in range(3)}
+            for v in range(1, 10):
+                if v not in used:
+                    b[i] = v
+                    if solve(b): return True
+            b[i] = 0
+            return False
+    return True
+p = "530070000600195000098000060800060003400803001700020006060000280000419005000080079"
+b = [int(x) for x in p]; print(solve(b), "".join(map(str, b))[:27])
+
+class JP:
+    def __init__(self, s): self.s, self.i = s, 0
+    def ws(self):
+        while self.i < len(self.s) and self.s[self.i] in " \n\t": self.i += 1
+    def val(self):
+        self.ws(); ch = self.s[self.i]
+        if ch == "{": return self.obj()
+        if ch == "[": return self.arr()
+        if ch == '"': return self.st()
+        for w, v in (("true", True), ("false", False), ("null", None)):
+            if self.s.startswith(w, self.i): self.i += len(w); return v
+        j = self.i
+        while j < len(self.s) and self.s[j] in "+-.eE0123456789": j += 1
+        t, self.i = self.s[self.i:j], j
+        if not t: raise ValueError(f"bad {ch!r} at {self.i}")
+        return float(t) if any(q in t for q in ".eE") else int(t)
+    def st(self):
+        out = []; self.i += 1
+        while self.s[self.i] != '"':
+            if self.s[self.i] == "\\": self.i += 1; out.append({"n": "\n", "t": "\t"}.get(self.s[self.i], self.s[self.i]))
+            else: out.append(self.s[self.i])
+            self.i += 1
+        self.i += 1
+        return "".join(out)
+    def seq(self, end, item):
+        self.i += 1; self.ws()
+        while self.s[self.i] != end:
+            item(); self.ws()
+            if self.s[self.i] == ",": self.i += 1; self.ws()
+        self.i += 1
+    def arr(self): r = []; self.seq("]", lambda: r.append(self.val())); return r
+    def obj(self):
+        r = {}
+        def item():
+            self.ws(); k = self.st(); self.ws(); assert self.s[self.i] == ":"; self.i += 1; r[k] = self.val()
+        self.seq("}", item); return r
+print(JP('{"a": [1, 2.5, -3e2, "x\\ny"], "b": {"c": null, "d": true}, "e": []}').val())
+try: JP("[1, ?]").val()
+except ValueError as e: print(e)
+
+def life(cells, n):
+    for _ in range(n):
+        cnt = Counter((x + dx, y + dy) for x, y in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1) if (dx, dy) != (0, 0))
+        cells = {q for q, k in cnt.items() if k == 3 or (k == 2 and q in cells)}
+    return cells
+print(sorted(life({(1, 0), (2, 1), (0, 2), (1, 2), (2, 2)}, 4)))
+
+class Trie:
+    def __init__(self): self.root = {}
+    def add(self, *ws):
+        for w in ws: reduce(lambda d, ch: d.setdefault(ch, {}), w, self.root)["$"] = w
+        return self
+    def find(self, p):
+        n = self.root
+        for ch in p:
+            n = n.get(ch)
+            if n is None: return []
+        out, st = [], [n]
+        while st:
+            q = st.pop()
+            for k, v in q.items(): out.append(v) if k == "$" else st.append(v)
+        return sorted(out)
+print(Trie().add("car", "cat", "dog", "ca").find("ca"))
+
+class Account:
+    rate = 0.02
+    def __init__(self, owner, bal=0): self.owner = owner; self._b = bal; self.log = []
+    @property
+    def balance(self): return round(self._b, 2)
+    @balance.setter
+    def balance(self, v):
+        if v < 0: raise ValueError("overdrawn")
+        self.log.append((self._b, v)); self._b = v
+    def __iadd__(self, n): self.balance += n; return self
+    def __isub__(self, n): self.balance -= n; return self
+class Savings(Account):
+    rate = 0.05
+    def month(self): self += self._b * self.rate / 12
+a = Savings("ann", 100); a += 50; a -= 20
+for _ in range(3): a.month()
+print(a.balance, len(a.log), a.log[0])
+try: a -= 1e6
+except ValueError as e: print(e, a.balance)
+@lru_cache(None)
+def lev(a, b):
+    if not a or not b: return len(a) + len(b)
+    return min(lev(a[1:], b) + 1, lev(a, b[1:]) + 1, lev(a[1:], b[1:]) + (a[0] != b[0]))
+print(lev("kitten", "sitting"), partial(pow, 2)(10), partial(int, base=2)("101"))
+def bfs(g, s, t):
+    q, seen = deque([(s, [s])]), {s}
+    while q:
+        n, path = q.popleft()
+        if n == t: return path
+        for m in g.get(n, ()):
+            if m not in seen: seen.add(m); q.append((m, path + [m]))
+print(bfs({"a": "bc", "b": "d", "c": "de", "d": "f", "e": "f"}, "a", "f"), bfs({}, 1, 2))
+def perms(xs): return [[x] + p for i, x in enumerate(xs) for p in perms(xs[:i] + xs[i + 1:])] if xs else [[]]
+print(len(perms([1, 2, 3, 4])), perms("abc" and [1, 2]))
+def prime(n):
+    s = bytearray([1]) * (n + 1); s[:2] = b"\0\0"
+    for i in range(2, int(n ** .5) + 1):
+        if s[i]: s[i * i::i] = bytes(len(range(i * i, n + 1, i)))
+    return [i for i, v in enumerate(s) if v]
+print(prime(50), sum(prime(1000)))
+if __name__ == "__main__": print(__doc__, file=sys.stdout)

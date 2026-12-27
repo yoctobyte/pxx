@@ -1,0 +1,30 @@
+class Base:
+    reg = []
+    def __init_subclass__(cls, tag=None, **k): super().__init_subclass__(**k); cls.tag = tag; Base.reg.append(cls.__name__)
+class A(Base, tag="a"):
+    pass
+from abc import ABC, abstractmethod
+class Sh(ABC):
+    def d(self): return f"{self.nm}:{self.area():.2f}"
+try: Sh()
+except TypeError as e: print("TE", str(e)[:40])
+def gen():
+    try:
+        r = yield 1
+        while r: r = yield r * 2
+    finally: print("fin")
+g = gen(); print(next(g), g.send(3), g.send(4))
+try: g.send(0)
+except StopIteration as e: print(e.value)
+def inf(n=0):
+    while True: yield n; n += 1
+import itertools as it
+print(list(it.islice(inf(3), 3)), list(it.takewhile(lambda x: x < 3, inf())), [*zip(inf(), "abc")])
+def cor():
+    tot = 0; n = 0; avg = None
+    while True:
+        x = yield avg
+class Tree:
+    def __init__(s, v, l=None, r=None): s.v, s.l, s.r = v, l, r
+    def __iter__(s):
+        if s.r: yield from s.r

@@ -1,0 +1,44 @@
+x = "é'"; n = 5; L = ["ü", 1]; k = {"z": "ñ"}
+print(f"{x!a}|{n!a}|{L!a:>14}|{x!a:*<12}|{x=!a}|{k['z']!a}|{x!r}|{x!s:>4}|{x!a}{x!a}", f"{None!a}")
+def f(q): return f"{q!a}"
+print(f(x), f(L), f(1.5))
+
+class E:
+    def __init__(self): self.h = []
+    def __iadd__(self, f): self.h.append(f); return self
+    def __isub__(self, f): self.h.remove(f); return self
+    def __add__(self, f): return [*self.h, f]
+    def __radd__(self, f): return ["r", f]
+    def fire(self, *a): return [f(*a) for f in self.h]
+def g(x): return x + 1
+def h(x): return x * 2
+def u(e):
+    e += lambda x: x
+    e += g
+    e += h
+    e -= h
+    return e.fire(4), (e + g)[-1](1), (g + e)[1](5)
+print(u(E()))
+class W:
+    def __init__(self): self.ev = E()
+w = W(); w.ev += g; w.ev += lambda x: -x; w.ev += h; w.ev -= g; print(w.ev.fire(3))
+D = {"e": E()}; D["e"] += g; D["e"] += lambda x: "l"; print(D["e"].fire(1))
+
+class A:
+    def __init__(self): self.cnt = 0
+class B(A):
+    def m(self):
+        self.cnt = (lambda z=self.cnt: (z, 1))()
+        return self.cnt
+    def n(self):
+        self.k = (lambda: 5)()
+        self.j = (lambda x: x + 1)(self.k)
+        self.f = lambda: self.k
+        return self.k, self.j, self.f()
+print(B().m(), B().n())
+
+i = 10
+print(i); del i; print("x")
+try: print(i)
+except NameError as e: print(e)
+a = 1; b = 2; del a, b

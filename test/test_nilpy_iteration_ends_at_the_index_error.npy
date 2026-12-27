@@ -1,0 +1,44 @@
+class A:
+    def __len__(self): return 2
+class B:
+    def __contains__(self, o): return True
+def t(f):
+    try: print(f())
+    except TypeError as e: print("TE", e)
+o = A(); b = B()
+t(lambda: [y for y in o])
+t(lambda: list(o))
+t(lambda: [y for y in b])
+def g():
+    for x in o: print(x)
+t(g)
+
+class S:
+    def __len__(self): return 1
+    def __getitem__(self, k): return [1, 2, 3][k]
+class N:
+    def __iter__(self): return iter([1])
+class Bad:
+    def __iter__(self): return self
+class Bad2:
+    def __iter__(self): return 5
+class Un:
+    __iter__ = None
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+def u(o): return list(o)
+t(lambda: [x for x in S()]); t(lambda: list(S())); t(lambda: u(S())); t(lambda: 3 in S()); t(lambda: [*S()]); t(lambda: sum(S())); t(lambda: sorted(S(), reverse=True)); t(lambda: dict(enumerate(S())))
+class H:
+    def __init__(self, n=None): self.n = n
+    def go(self): return [x for x in self.n]
+    def lo(self):
+        for x in self.n: print(x)
+h = H(N()); t(h.go); t(H().go); t(H().lo)
+def opt(n: N = None):
+    for x in n: print(x)
+    return "end"
+t(opt); t(lambda: opt(N())); t(lambda: list(Bad())); t(lambda: [x for x in Bad2()]); t(lambda: u(Bad2())); t(lambda: u(None))
+def a3():
+    a, b, c = S(); return a, b, c
+t(a3); t(lambda: max(S())); t(lambda: S().__len__()); t(lambda: list(zip(S(), "abcd"))); t(lambda: list(map(str, S()))); t(lambda: iter(5)); t(lambda: next(iter(S()))); t(lambda: tuple(reversed(S())))

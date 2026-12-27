@@ -7872,6 +7872,34 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n99_8 | diff -u test/test_nilpy_everyday_library.expected -
 	./$(COMPILER) test/test_nilpy_pow_with_none.npy $(TESTTMP)/test_nilpy_n99_9
 	$(TESTTMP)/test_nilpy_n99_9 | diff -u test/test_nilpy_pow_with_none.expected -
+	./$(COMPILER) test/test_nilpy_nonlocal_of_another_type.npy $(TESTTMP)/test_nilpy_n100_0
+	$(TESTTMP)/test_nilpy_n100_0 | diff -u test/test_nilpy_nonlocal_of_another_type.expected -
+	./$(COMPILER) test/test_nilpy_nonlocal_in_everyday_closures.npy $(TESTTMP)/test_nilpy_n100_1
+	$(TESTTMP)/test_nilpy_n100_1 | diff -u test/test_nilpy_nonlocal_in_everyday_closures.expected -
+	./$(COMPILER) test/test_nilpy_defaults_of_names_that_change.npy $(TESTTMP)/test_nilpy_n100_2
+	$(TESTTMP)/test_nilpy_n100_2 | diff -u test/test_nilpy_defaults_of_names_that_change.expected -
+	./$(COMPILER) test/test_nilpy_nested_defs_named_like_builtins.npy $(TESTTMP)/test_nilpy_n100_3
+	$(TESTTMP)/test_nilpy_n100_3 | diff -u test/test_nilpy_nested_defs_named_like_builtins.expected -
+	./$(COMPILER) test/test_nilpy_iteration_ends_at_the_index_error.npy $(TESTTMP)/test_nilpy_n100_4
+	$(TESTTMP)/test_nilpy_n100_4 | diff -u test/test_nilpy_iteration_ends_at_the_index_error.expected -
+	./$(COMPILER) test/test_nilpy_small_syntax_in_values.npy $(TESTTMP)/test_nilpy_n100_5
+	$(TESTTMP)/test_nilpy_n100_5 | diff -u test/test_nilpy_small_syntax_in_values.expected -
+	./$(COMPILER) test/test_nilpy_everyday_programs.npy $(TESTTMP)/test_nilpy_n100_6
+	$(TESTTMP)/test_nilpy_n100_6 | diff -u test/test_nilpy_everyday_programs.expected -
+	./$(COMPILER) test/test_nilpy_everyday_objects.npy $(TESTTMP)/test_nilpy_n100_7
+	$(TESTTMP)/test_nilpy_n100_7 | diff -u test/test_nilpy_everyday_objects.expected -
+	./$(COMPILER) test/test_nilpy_everyday_scripts.npy $(TESTTMP)/test_nilpy_n100_8
+	$(TESTTMP)/test_nilpy_n100_8 | diff -u test/test_nilpy_everyday_scripts.expected -
+	./$(COMPILER) test/test_nilpy_everyday_generators.npy $(TESTTMP)/test_nilpy_n100_9
+	$(TESTTMP)/test_nilpy_n100_9 | diff -u test/test_nilpy_everyday_generators.expected -
+	./$(COMPILER) test/test_nilpy_everyday_text_and_time.npy $(TESTTMP)/test_nilpy_n100_10
+	$(TESTTMP)/test_nilpy_n100_10 | diff -u test/test_nilpy_everyday_text_and_time.expected -
+	./$(COMPILER) test/test_nilpy_a_def_and_a_variable_of_one_name.npy $(TESTTMP)/test_nilpy_n100_11
+	$(TESTTMP)/test_nilpy_n100_11 | diff -u test/test_nilpy_a_def_and_a_variable_of_one_name.expected -
+	./$(COMPILER) test/test_nilpy_own_defs_named_like_library_names.npy $(TESTTMP)/test_nilpy_n100_12
+	$(TESTTMP)/test_nilpy_n100_12 | diff -u test/test_nilpy_own_defs_named_like_library_names.expected -
+	./$(COMPILER) test/test_nilpy_a_generator_named_like_a_constant_of_math.npy $(TESTTMP)/test_nilpy_n100_13
+	$(TESTTMP)/test_nilpy_n100_13 | diff -u test/test_nilpy_a_generator_named_like_a_constant_of_math.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

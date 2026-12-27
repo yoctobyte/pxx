@@ -15380,6 +15380,49 @@ end;
   Cached in ProcPyRebindTok — this is asked once per identifier occurrence, and
   scanning the module for each would be quadratic in a file like the uforth
   corpus. }
+function PyUnpacksInto(i: Integer): Boolean;
+{ Is the name at token i a target of `a, b = v`, `(a, b), c = v`, `[a, b] = v`? }
+var k, depth: Integer; comma: Boolean;
+begin
+  Result := False;
+  comma := False;
+  depth := 0;
+  k := i - 1;
+  while (k >= 0) and not (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) do
+  begin
+    case Tokens[k].Kind of
+      tkComma: comma := True;
+      tkStar: ;
+      tkIdent: if Tokens[k + 1].Kind in [tkLParen, tkLBrack] then Exit;   { a call, a subscript }
+      tkLParen, tkLBrack: Inc(depth);
+      tkRParen, tkRBrack: Dec(depth);
+    else
+      Exit;
+    end;
+    Dec(k);
+  end;
+  comma := comma or (depth > 0);
+  k := i + 1;
+  while k < TokCount do
+  begin
+    case Tokens[k].Kind of
+      tkComma: comma := True;
+      tkStar: ;
+      tkIdent: if Tokens[k + 1].Kind in [tkLParen, tkLBrack, tkDot] then Exit;
+      tkLParen, tkLBrack: Inc(depth);
+      tkRParen, tkRBrack: Dec(depth);
+      tkAssign:
+        begin
+          Result := comma and (depth = 0);
+          Exit;
+        end;
+    else
+      Exit;
+    end;
+    Inc(k);
+  end;
+end;
+
 function PyDefRebindTok(pi: Integer): Integer;
 var i, depth: Integer; nm: AnsiString; crossUnit: Boolean;
 begin
@@ -15427,10 +15470,14 @@ begin
       if depth < 0 then Break;    { left the level the def was written at }
     end
     else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
-            (i + 1 < TokCount) and (Tokens[i + 1].Kind = tkAssign) and
-            (i > 0) and
-            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) and
-            (GetTokenStr(i) = nm) then
+            (i + 1 < TokCount) and (i > 0) and
+            (((Tokens[i + 1].Kind = tkAssign) and
+              (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent])) or
+             ((Tokens[i + 1].Kind in [tkAssign, tkComma, tkRParen, tkRBrack]) and
+              (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkComma, tkLParen, tkLBrack, tkStar]))) and
+            (GetTokenStr(i) = nm) and
+            ((Tokens[i + 1].Kind = tkAssign) and
+             (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent]) or PyUnpacksInto(i)) then
     begin
       Result := i;
       Break;

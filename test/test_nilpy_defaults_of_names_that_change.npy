@@ -1,0 +1,77 @@
+import traceback
+class A:
+    def __init__(self): self.cnt = 0; self.items = [1, 2, 3]
+    def p1(self):
+        x = 2
+        while self.cnt < 3:
+            self.cnt += 1
+            x = [(2 if 3.5 else len(self.items)), *self.items]
+            while self.cnt < 3:
+                self.cnt += 1
+                if x == 2: raise IndexError
+                def h(y, k=x):
+                    nonlocal x; x = y
+                x = h(None)
+        return x
+    def p2(self):
+        x = 2
+        for i in range(2):
+            x = [1]
+            def h(y, k=x):
+                nonlocal x; x = y
+            x = h(None)
+        return x
+    def p3(self):
+        x = 2
+        def h(y, k=x):
+            nonlocal x; x = y
+        h(None)
+        return x
+    def p4(self):
+        x = 2
+        x = None
+        return x
+    def p5(self):
+        x = 2
+        def h(y): return None
+        x = h(None)
+        return x
+def t(f):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)
+t(A().p1); t(A().p2); t(A().p3); t(A().p4); t(A().p5)
+
+def p2():
+    x = 2
+    for i in range(2):
+        x = [1]
+        def h(y, k=x): return k, y
+        r = h(None)
+    return r
+def p3():
+    x = 2
+    def h(y, k=x): return k, y
+    x = "s"
+    return h(1), x
+def p4():
+    x = 2
+    x = [1]
+    def h(y, k=x): return k, y
+    return h(1)
+def p5():
+    x = 2
+    def g(): nonlocal x; x = [5]
+    g()
+    def h(y, k=x): return k, y
+    return h(1)
+def p6():
+    def g():
+        nonlocal x
+        x = [5]
+    x = 2
+    g()
+    h = lambda y, k=x: (k, y)
+    return h(1), x
+for f in (p2, p3, p4, p5, p6):
+    try: print(f())
+    except Exception as e: print(type(e).__name__, e)

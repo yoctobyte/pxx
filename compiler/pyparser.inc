@@ -952,6 +952,7 @@ procedure PyNoteStmtTemp(tmpSym: Integer); forward;
 procedure PyNoteDelTemp(sym: Integer); forward;
 function PyDropGlobals(seq: Integer): Integer; forward;
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean; forward;
+function PyMainFileDefines(at: Integer; const name: AnsiString): Boolean; forward;
 function PyTokClassBody(ct, limit: Integer; var bs, be: Integer): Boolean; forward;
 var PyForIterNode: Integer = -1;   { PyParseForIn's iterable, when its caller has parsed it }
 function PyDefBodyHasYield(bodyStart: Integer): Boolean; forward;
@@ -3251,6 +3252,12 @@ begin
       (tyClass) the next widens to variant rather than erroring. }
     if ((a = tyVariant) or PyVariantScalar(a) or (a = tyClass)) and
        ((b = tyVariant) or PyVariantScalar(b) or (b = tyClass)) then
+    begin
+      Result := tyVariant;
+      Exit;
+    end;
+    { `e += lambda x: x`: a def is a value a variant holds }
+    if (a = tyPointer) or (b = tyPointer) then
     begin
       Result := tyVariant;
       Exit;
@@ -7360,6 +7367,14 @@ begin
   end;
 end;
 
+function PyNestedDefNamed(const nm: AnsiString): Boolean;
+{ Is nm a def nested in the def being compiled? }
+var q: AnsiString;
+begin
+  q := PyQualifyNested(nm);
+  Result := (q <> nm) and (FindProc(q) >= 0);
+end;
+
 function PyBuiltinTypeCode(const nm: AnsiString): Integer;
 { The PYBT_* code for a builtin TYPE name, or 0. Mirrors pylib's own table —
   the two are a pair, and pylib's pybtype_name is the one that must answer the
@@ -8426,6 +8441,13 @@ begin
     Result := tyVariant;
     Exit;
   end;
+  { `(lambda z=self.cnt: (z, 1))()` is what the lambda answers }
+  if (startIdx + 1 < endIdx) and (Tokens[startIdx].Kind = tkLParen) and
+     (Tokens[startIdx + 1].Kind = tkIdent) and TokenCaseEqual(startIdx + 1, 'lambda') then
+  begin
+    Result := tyVariant;
+    Exit;
+  end;
   { REDUNDANT PARENTHESES first, once, for every rule below. Every arm of this
     scan looks for its operator at DEPTH 0, so a whole expression wrapped in
     parentheses hid all of them at once: `return (x > 1)` typed itself Integer
@@ -9305,7 +9327,16 @@ begin
               `parse(response.read())` was typed Int64 from one of them. }
             if (procIdx < 0) and
                not ((i - 2 >= startIdx) and (Tokens[i - 1].Kind = tkDot)) then
-              procIdx := FindProc(name);
+            begin
+              { the program's own `def inf()` before a `math.inf` that is only
+                in scope where the scan was asked from }
+              if isNilPy and (i < PyLexedRangeEnd(0)) then procIdx := FindProcInUnit(name, -1);
+              if procIdx < 0 then
+              begin
+                procIdx := FindProc(name);
+                if isNilPy and (procIdx >= 0) and PyMainFileDefines(i, name) then procIdx := -1;
+              end;
+            end;
             { a class the token's own file declares, not registered yet: the
               global of that name (pylib's `Counter`) is not what it calls }
             if (procIdx >= 0) and PyFileDeclaresClass(i, name) then procIdx := -1;
@@ -11944,6 +11975,9 @@ begin
   end;
   gname := PyParamDefaultGlobalName(pname);
   gsym := FindSym(gname);
+  { one an earlier round typed by what the name held then does not do }
+  if (gsym >= 0) and (Syms[gsym].TypeKind <> PyStorageTk(ASTTk[valNode])) and
+     (PyStorageTk(ASTTk[valNode]) = tyVariant) then gsym := -1;
   if gsym < 0 then
   begin
     { Force a BSS GLOBAL even when this runs INSIDE a routine, which it does for
@@ -24461,6 +24495,8 @@ begin
     `str` is not a proc — one construct, two answers, decided by an accident of
     which builtins happen to exist. bug-n-a-type-name-is-not-a-first-class-value }
   if (PyBuiltinTypeCode(CurTok.SVal) > 0) and
+     { `def set(v)` in this def is the def }
+     not PyNestedDefNamed(CurTok.SVal) and
      ((TokPos >= TokCount) or (Tokens[TokPos].Kind <> tkDot)) and
      (not PyUserShadowsProc(CurTok.SVal)) then
   begin
@@ -39683,7 +39719,9 @@ begin
     if (not isIter) and (ci >= 0) and (iterCi >= 0) and
        ((FindUMeth(ci, '__iter__') >= 0) or
         { a class of the program: its __len__ says nothing of where it ends }
-        ((FindUMeth(ci, '__getitem__') >= 0) and (UClsCaseSensFields[ci] or (FindUMeth(ci, '__len__') < 0)))) then
+        ((FindUMeth(ci, '__getitem__') >= 0) and (UClsCaseSensFields[ci] or (FindUMeth(ci, '__len__') < 0))) or
+        { ...and one with neither: a TypeError when the loop starts }
+        (UClsCaseSensFields[ci] and not UClsIsRecord[ci])) then
     begin
       { A FRESH instance (`for x in Cls(...)`) is the loop's to release, and
         the loop holds only the cursor -- the _owned entry drops the
@@ -43509,6 +43547,17 @@ begin
   Result := True;
 end;
 
+{ Is token i the `nonlocal` of a def nested in the body at bodyStart? One
+  right behind a colon is that of a one-line def, `def put(v): nonlocal n; n = v`. }
+function PyNestedNonlocalAt(i, bodyStart, depth: Integer): Boolean;
+begin
+  Result := False;
+  if (Tokens[i].Kind <> tkIdent) or (i <= bodyStart) then Exit;
+  if Tokens[i - 1].Kind = tkColon then Result := GetTokenStr(i) = 'nonlocal'
+  else if (depth >= 2) and (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) then
+    Result := GetTokenStr(i) = 'nonlocal';
+end;
+
 { Does a nested def in this body declare `nm` nonlocal? The same depth >= 2
   statement-start scan PyPromoteNonlocalCells makes. }
 function PyNestedDeclaresNonlocal(bodyStart: Integer; const nm: AnsiString): Boolean;
@@ -43525,9 +43574,7 @@ begin
       Dec(depth);
       if depth <= 0 then Break;
     end
-    else if (depth >= 2) and (Tokens[i].Kind = tkIdent) and (i > 0) and
-            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
-            (GetTokenStr(i) = 'nonlocal') then
+    else if PyNestedNonlocalAt(i, bodyStart, depth) then
     begin
       Inc(i);
       while (i < TokCount) and (Tokens[i].Kind = tkIdent) do
@@ -43810,9 +43857,161 @@ end;
   list's own header and the process died (pin v452, SIGSEGV), and `x = [v]`
   was silently lost. A variant holds a list or str with its own reference, so
   nothing else about the name changes. }
+function PyRhsKeepsKind(k: Integer; const nm: AnsiString; tk: TTypeKind; op: TTokenKind): Boolean;
+{ Does the expression at token k, stored to nm by op, surely leave a value a tk
+  slot holds? Literals, nm itself and len() only: any other name may hold
+  anything, and nm times nm need not fit 64 bits. }
+var depth, seen, floats, inner: Integer;
+begin
+  Result := False;
+  if tk = tyBoolean then
+  begin
+    if op <> tkAssign then Exit;
+    if (Tokens[k].Kind = tkNot) and (Tokens[k + 1].Kind = tkIdent) and (GetTokenStr(k + 1) = nm) then k := k + 2
+    else if Tokens[k].Kind in [tkTrue, tkFalse] then Inc(k)
+    else Exit;
+    Result := Tokens[k].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF];
+    Exit;
+  end;
+  if (tk = tyAnsiString) or (tk = tyString) then
+  begin
+    if (op <> tkAssign) and (op <> tkPlusEq) then Exit;
+  end
+  else if (tk = tyDouble) or (tk = tySingle) then
+  begin
+    if not (op in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq]) then Exit;
+  end
+  else if PyIntKind(tk) then
+  begin
+    if not (op in [tkAssign, tkPlusEq, tkMinusEq]) then Exit;
+  end
+  else Exit;
+  depth := 0;
+  seen := 0;
+  floats := 0;
+  if op <> tkAssign then seen := 1;
+  while (k < TokCount) and not ((depth = 0) and (Tokens[k].Kind in [tkNewline, tkSemicolon, tkDedent, tkEOF])) do
+  begin
+    case Tokens[k].Kind of
+      tkLParen: Inc(depth);
+      tkRParen: Dec(depth);
+      tkNewline: ;
+      tkPlus: ;
+      tkString: if (tk <> tyAnsiString) and (tk <> tyString) then Exit;
+      tkMinus: if (tk = tyAnsiString) or (tk = tyString) then Exit;
+      tkInteger:
+        if (tk = tyAnsiString) or (tk = tyString) or (GetTokenStr(k) <> '') then Exit;
+      tkFloat:
+        begin
+          if (tk <> tyDouble) and (tk <> tySingle) then Exit;
+          Inc(floats);
+        end;
+      tkIdent:
+        if GetTokenStr(k) = nm then
+        begin
+          Inc(seen);
+          if seen > 1 then Exit;
+        end
+        else if PyIntKind(tk) and (GetTokenStr(k) = 'len') and (Tokens[k + 1].Kind = tkLParen) then
+        begin
+          Inc(k);
+          inner := 1;
+          while (k + 1 < TokCount) and (inner > 0) do
+          begin
+            Inc(k);
+            if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(inner)
+            else if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(inner);
+          end;
+        end
+        else Exit;
+    else
+      Exit;
+    end;
+    Inc(k);
+  end;
+  if ((tk = tyDouble) or (tk = tySingle)) and (seen + floats = 0) then Exit;
+  Result := True;
+end;
+
+function PyNestedStoresOther(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): Boolean;
+{ Does a nested def that declares nm `nonlocal` store to it what a tk slot
+  need not hold? `x = 2` here and `nonlocal x; x = None` there laid x out as an
+  int, and the owner read 0, an address or a double's bits. }
+var i, j, depth, br, d2: Integer; op: TTokenKind; found, oneLine: Boolean;
+begin
+  Result := False;
+  if (tk = tyVariant) or (tk = tyUnknown) or TypeIsPromoInt(tk) then Exit;
+  i := bodyStart;
+  depth := 1;
+  while i < TokCount do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(depth)
+    else if Tokens[i].Kind = tkDedent then
+    begin
+      Dec(depth);
+      if depth <= 0 then Exit;
+    end
+    else if PyNestedNonlocalAt(i, bodyStart, depth) then
+    begin
+      found := False;
+      oneLine := Tokens[i - 1].Kind = tkColon;
+      Inc(i);
+      while (i < TokCount) and (Tokens[i].Kind in [tkIdent, tkComma]) do
+      begin
+        if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then found := True;
+        Inc(i);
+      end;
+      if found then
+      begin
+        { the rest of that def }
+        j := i;
+        d2 := 0;
+        br := 0;
+        while j + 2 < TokCount do
+        begin
+          case Tokens[j].Kind of
+            tkIndent: Inc(d2);
+            tkNewline: if oneLine and (br = 0) then Break;
+            tkDedent:
+              begin
+                Dec(d2);
+                if d2 < 0 then Break;
+              end;
+            tkLParen, tkLBrack, tkBegin: Inc(br);
+            tkRParen, tkRBrack, tkEnd: Dec(br);
+            tkIdent:
+              if (Tokens[j - 1].Kind <> tkDot) and (GetTokenStr(j) = nm) then
+              begin
+                op := Tokens[j + 1].Kind;
+                if (op = tkColon) and (Tokens[j + 2].Kind = tkAssign) then
+                begin Result := True; Exit; end;
+                if (br = 0) and (op in [tkAssign, tkPlusEq, tkMinusEq, tkStarEq, tkSlashEq, tkModEq,
+                     tkTrueDivEq, tkAmpEq, tkPipeEq, tkXorEq, tkShlEq, tkShrEq, tkPowEq, tkAtEq]) then
+                begin
+                  if not PyRhsKeepsKind(j + 2, nm, tk, op) then begin Result := True; Exit; end;
+                end
+                else if (op in [tkComma, tkRParen, tkRBrack, tkAssign, tkIn, tkColon]) or
+                        ((op = tkIdent) and (GetTokenStr(j + 1) = 'in')) then
+                begin
+                  { an unpacking, `for nm in`, `as nm`: whatever comes }
+                  if PyTokBindsName(j, bodyStart) or PyInUnpackTarget(j, bodyStart, TokCount) then
+                  begin Result := True; Exit; end;
+                end;
+              end;
+          end;
+          Inc(j);
+        end;
+      end;
+      Continue;
+    end;
+    Inc(i);
+  end;
+end;
+
 function PyNonlocalCellTk(bodyStart: Integer; const nm: AnsiString; tk: TTypeKind): TTypeKind;
 begin
   Result := tk;
+  if PyNestedStoresOther(bodyStart, nm, tk) then begin Result := tyVariant; Exit; end;
   { ...and a PROMOTABLE INT, escaping or not: a capture parameter for one is a
     variant, so the by-ref `nonlocal` got the address of a boxed copy and the
     write was lost (`k = k + 1` anywhere in the owner made k promotable). }
@@ -43853,9 +44052,7 @@ begin
       Dec(depth);
       if depth <= 0 then Break;
     end
-    else if (depth >= 2) and (Tokens[i].Kind = tkIdent) and (i > 0) and
-            (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon]) and
-            (GetTokenStr(i) = 'nonlocal') then
+    else if PyNestedNonlocalAt(i, bodyStart, depth) then
     begin
       Inc(i);
       while (i < TokCount) and (Tokens[i].Kind = tkIdent) do
@@ -44183,7 +44380,7 @@ end;
   only makes the binding dynamic where it was already correct.
   bug-n-two-same-named-defs-in-exclusive-branches-of-one-function-collapse-silently }
 function PyNestedDefIsMultiBound(defTok: Integer; const nm: AnsiString): Boolean;
-var j, depth, ls, bodyEnd, n: Integer;
+var j, depth, ls, bodyEnd, bodyAt, at, n: Integer;
 begin
   Result := False;
   depth := 0;
@@ -44209,6 +44406,7 @@ begin
   if j < 0 then Exit;
   bodyEnd := PyFindBodyEnd(j + 1);
   n := 0;
+  at := j + 1;
   while j < bodyEnd do
   begin
     if (Tokens[j].Kind = tkFunction) and (j + 1 < bodyEnd) and
@@ -44216,6 +44414,30 @@ begin
     Inc(j);
   end;
   Result := n >= 2;
+  if Result then Exit;
+  { ...or a def and an assignment: `def h()`, `x = h()`, `h, y = f, 3` }
+  j := at;
+  while j < bodyEnd do
+  begin
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+    begin
+      bodyAt := j;
+      n := PyDefBlockEnd(j, bodyAt);
+      if n > j then begin j := n; Continue; end;
+    end
+    else if (Tokens[j].Kind = tkIdent) and (GetTokenStr(j) = nm) and
+            (Tokens[j - 1].Kind <> tkDot) and
+            ((Tokens[j + 1].Kind = tkAssign) and
+             (Tokens[j - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon, tkColon]) or
+             PyTokIsFor(j - 1) or
+             ((Tokens[j - 1].Kind = tkIdent) and (GetTokenStr(j - 1) = 'as')) or
+             PyInUnpackTarget(j, at, bodyEnd)) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    Inc(j);
+  end;
 end;
 
 function PyQueueNestedDef: Integer;
@@ -44442,6 +44664,28 @@ begin
     end;
   end
   else
+  begin
+    { ...and a result: `def get(): return n` was an int until n was not }
+    if (PyHdrRetType = tyVariant) and (Procs[procIdx].RetType <> tyVariant) and
+       not PyHdrIsProc and not isGenNest then
+    begin
+      Procs[procIdx].RetType := tyVariant;
+      PyTypingChanged := True;
+    end;
+    { a default whose name got its final type after the first round: `x = 2`,
+      `x = [1]`, `def h(y, k=x)` left k an int }
+    for j := 0 to PyHdrNParams - 1 do
+      if (j < MAX_PROC_PARAMS) and (j < Procs[procIdx].ParamCount - PyCapCount[procIdx]) and
+         PyHdrDefHas[j] and (PyHdrPTypes[j] = tyVariant) and
+         (Procs[procIdx].Params[j].TypeKind <> tyVariant) and not isGenNest then
+      begin
+        Procs[procIdx].Params[j].TypeKind := tyVariant;
+        if Procs[procIdx].Params[j].SymIdx >= 0 then
+        begin
+          Syms[Procs[procIdx].Params[j].SymIdx].TypeKind := tyVariant;
+          SymSyncTypeRef(Procs[procIdx].Params[j].SymIdx);
+        end;
+      end;
     { ALREADY REGISTERED — by the enclosing body's local-typing TRIAL parse,
       which runs BEFORE the frame's cells exist. The by-ref decision above was
       therefore taken without them, and a read-only sibling of a cell name
@@ -44506,6 +44750,7 @@ begin
         end;
       end;
     end;
+  end;
   for j := 0 to PyCapCount[procIdx] - 1 do
   begin
     nOwn := Procs[procIdx].ParamCount - PyCapCount[procIdx];
@@ -48623,6 +48868,14 @@ begin
         end;
       end;
     end;
+    { a nested def's `nonlocal` store counts as one of this body's }
+    for i := 0 to PyLocalCount - 1 do
+      if PyNestedStoresOther(bodyStart, PyLocals[i].Name, PyLocals[i].TypeKind) then
+      begin
+        PyLocals[i].TypeKind := tyVariant;
+        PyLocals[i].RecCi := -1;
+        changed := True;
+      end;
     PyTypingPass := False;
     if PyTypingChanged then changed := True;
     SymRollbackTo(savedSC);
@@ -57056,6 +57309,40 @@ begin
       Result := PasSrcRangeStart[m];
 end;
 
+
+function PyWrittenNonlocal(at: Integer): Boolean;
+{ Is the name at this token declared `nonlocal` anywhere in its file? A default
+  `k=x` then takes no type from the assignments its reader can see. }
+var idx, lo, hi, k: Integer; nm: AnsiString;
+begin
+  Result := False;
+  nm := GetTokenStr(at);
+  idx := 0;
+  while PyPyRangeAt(idx, lo, hi) do
+  begin
+    if (at >= lo) and (at < hi) then
+    begin
+      k := lo;
+      while k < hi do
+      begin
+        if (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = 'nonlocal') then
+        begin
+          Inc(k);
+          while (k < hi) and (Tokens[k].Kind in [tkIdent, tkComma]) do
+          begin
+            if (Tokens[k].Kind = tkIdent) and (GetTokenStr(k) = nm) then
+            begin Result := True; Exit; end;
+            Inc(k);
+          end;
+        end;
+        Inc(k);
+      end;
+      Exit;
+    end;
+    Inc(idx);
+  end;
+end;
+
 function PyPyRangeAt(idx: Integer; var lo, hi: Integer): Boolean;
 { The idx-th PYTHON source range of the token stream, in stream order: 0 is
   the main file when the program is NilPy, then every appended .py/.npy
@@ -57159,6 +57446,23 @@ begin
   end;
   PyClsDeclTok[found] := Result;
   PyClsDeclSeen[found] := TokCount;
+end;
+
+function PyMainFileDefines(at: Integer; const name: AnsiString): Boolean;
+{ Is token `at` in the main file, and does that hold a `def name`? A module's
+  scan may ask before the program's defs are registered. }
+var hi, k: Integer;
+begin
+  Result := False;
+  hi := PyLexedRangeEnd(0);
+  if at >= hi then Exit;
+  for k := 0 to hi - 2 do
+    if (Tokens[k].Kind = tkFunction) and (Tokens[k + 1].Kind = tkIdent) and
+       (GetTokenStr(k + 1) = name) then
+    begin
+      Result := True;
+      Exit;
+    end;
 end;
 
 function PyFileDeclaresClass(at: Integer; const name: AnsiString): Boolean;
@@ -58611,7 +58915,10 @@ begin
   begin
     PyInferHdrLo := -1; PyInferHdrHi := -1;
     PyInferBodyLo := -1; PyInferBodyHi := -1;
-    t := PyInferExprType(dfltS, dfltE);
+    if (dfltE = dfltS + 1) and (Tokens[dfltS].Kind = tkIdent) and PyWrittenNonlocal(dfltS) then
+      t := tyVariant
+    else
+      t := PyInferExprType(dfltS, dfltE);
     if (t = tyClass) and (PyInferLastCi >= 0) then
       agreedCls := PyRawName(UClsNOff[PyInferLastCi], UClsNLen[PyInferLastCi]);
     PyInferLastCi := -1;
@@ -75661,6 +75968,7 @@ begin
       if (TokPos <= TokCount) and
          (Tokens[TokPos].Kind <> tkLParen) and (Tokens[TokPos].Kind <> tkDot) and
          (PyBuiltinTypeCode(name) > 0) and (not PyShadowedHere(name)) and
+         not PyNestedDefNamed(name) and
          (FindSym(name) < 0) then
       begin
         Next;

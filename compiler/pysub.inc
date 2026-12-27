@@ -14176,7 +14176,7 @@ var i, j, k, h, d, first, line: Integer; risky, nm: AnsiString; b: TPyTokBuf; st
 
   function LineAt(k: Integer): Integer;
   begin
-    while (k > lo) and not PyNcLineStart(k, lo) do Dec(k);
+    while (k > lo) and not PyNcLineStart(k, lo) and (Tokens[k - 1].Kind <> tkSemicolon) do Dec(k);
     Result := k;
   end;
 
@@ -14354,10 +14354,10 @@ begin
         end;
       end;
     end
-    else if PyNcIs(i, 'del') and PyNcLineStart(i, lo) then
+    else if PyNcIs(i, 'del') and (PyNcLineStart(i, lo) or (Tokens[i - 1].Kind = tkSemicolon)) then
     begin
       j := i + 1;
-      while (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkNewline]) do
+      while (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind in [tkComma, tkNewline, tkSemicolon]) do
       begin
         nm := PyLexTokText(j);
         if (Pos(':' + nm + ':', risky) = 0) and OfModule(i, nm) and (BoundBefore(nm, TokCount - 1) = 1) then
@@ -14373,8 +14373,9 @@ begin
   while k >= lo do
   begin
     line := Tokens[k].Line;
-    if PyNcIs(k, 'del') and PyNcLineStart(k, lo) and (Tokens[k + 1].Kind = tkIdent) and
-       (Tokens[k + 2].Kind = tkNewline) and (Pos(':' + PyLexTokText(k + 1) + ':', risky) > 0) and
+    if PyNcIs(k, 'del') and (PyNcLineStart(k, lo) or (Tokens[k - 1].Kind = tkSemicolon)) and
+       (Tokens[k + 1].Kind = tkIdent) and
+       (Tokens[k + 2].Kind in [tkNewline, tkSemicolon]) and (Pos(':' + PyLexTokText(k + 1) + ':', risky) > 0) and
        OfModule(k, PyLexTokText(k + 1)) then
     begin
       PySubSnippet(PyLexTokText(k + 1) + ' = pyname_unbound()' + #10, line, b);

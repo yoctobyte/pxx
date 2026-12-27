@@ -829,7 +829,7 @@ begin
           Dec(depth);
         end
         else if (depth = 0) and (c = '!') and (i + 1 <= n) and
-                ((Source[i + 1] = 'r') or (Source[i + 1] = 's')) and
+                (Source[i + 1] in ['r', 's', 'a']) and
                 (i + 2 <= n) and (Source[i + 2] = '}') then
         begin
           { !r / !s. !s is str(), which is what the hole already emits; !r has
@@ -838,6 +838,8 @@ begin
             overload set as pystr_of. }
           if Source[i + 1] = 'r' then
             PyFStrSwapLastCall('pyrepr_of(')
+          else if Source[i + 1] = 'a' then
+            PyFStrSwapLastCall('ascii(')
           else
             { !s used to be a no-op, because the hole was always pystr_of
               already. The self-documenting `expr=` form opens as pyrepr_of, so
@@ -868,19 +870,20 @@ begin
           continue;
         end
         else if (depth = 0) and (c = '!') and (i + 2 <= n) and
-                ((Source[i + 1] = 'r') or (Source[i + 1] = 's')) and
+                (Source[i + 1] in ['r', 's', 'a']) and
                 (Source[i + 2] = ':') then
         begin
           { `{x!r:>8}` -- a conversion AND a format spec, which CPython applies
             in that order: the spec formats the converted STRING. Remembered
             here and applied by the ':' arm below, which wraps the hole as
             pyformat_of(pyrepr_of(x), ">8"). }
-          if Source[i + 1] = 'r' then convCall := 'pyrepr_of' else convCall := 'pystr_of';
+          if Source[i + 1] = 'r' then convCall := 'pyrepr_of'
+          else if Source[i + 1] = 'a' then convCall := 'ascii' else convCall := 'pystr_of';
           Inc(i, 2);       { onto the ':' }
           continue;
         end
         else if (depth = 0) and (c = '!') then
-          ErrorAt(ln, 'Nil Python: only the !r and !s f-string conversions are supported')
+          ErrorAt(ln, 'Nil Python: an f-string conversion is !r, !s or !a')
         else if (depth = 0) and (c = ':') then
         begin
           { A format spec. Captured verbatim and passed to the runtime as a

@@ -1,0 +1,110 @@
+class Base:
+    reg = []
+    def __init_subclass__(cls, tag=None, **k): super().__init_subclass__(**k); cls.tag = tag; Base.reg.append(cls.__name__)
+class A(Base, tag="a"):
+    def __new__(cls, *a, **k): o = super().__new__(cls); o.made = True; return o
+    def __init__(self, x=0): self.x = x
+class B(A, tag="b"): pass
+print(Base.reg, A.tag, B.tag, B(3).made, B(3).x)
+class Single:
+    _i = None
+    def __new__(cls):
+        if cls._i is None: cls._i = super().__new__(cls); cls._i.n = 0
+        return cls._i
+s1 = Single(); s1.n += 1; s2 = Single(); print(s1 is s2, s2.n)
+class C:
+    def __class_getitem__(cls, k): return (cls.__name__, k)
+print(C[1], C["a", 2])
+from abc import ABC, abstractmethod
+class Sh(ABC):
+    @abstractmethod
+    def area(self): ...
+    @property
+    @abstractmethod
+    def nm(self): ...
+    def d(self): return f"{self.nm}:{self.area():.2f}"
+class Sq(Sh):
+    def __init__(self, a): self.a = a
+    def area(self): return self.a ** 2
+    nm = "sq"
+try: Sh()
+except TypeError as e: print("TE", str(e)[:40])
+print(Sq(2).d(), isinstance(Sq(1), Sh), issubclass(Sq, ABC))
+class Mix:
+    def hello(self): return "mix " + super().hello()
+class Root:
+    def hello(self): return "root"
+class M(Mix, Root):
+    def hello(self): return "m " + super().hello()
+print(M().hello(), [c.__name__ for c in M.__mro__])
+class Acc:
+    total = 0
+    def __init__(self, n): self.n = n; type(self).total += n; Acc.last = self
+    def __del__(self): Acc.total -= self.n
+a = Acc(5); b = Acc(6); print(Acc.total, Acc.last.n); del a; print(Acc.total)
+x = [c() for c in (A, B)]; print([type(i).__name__ for i in x], type(x[0]) is A, x[1].__class__.__bases__[0].__name__)
+def make(n):
+    class L:
+        k = n
+        def get(self): return self.k * n
+    return L
+print(make(2)().get(), make(3)().get())
+class Op:
+    ops = {"+": lambda a, b: a + b}
+    def go(self, o, *a): return self.ops[o](*a)
+print(Op().go("+", 1, 2), getattr(Op(), "go")("+", "a", "b"))
+
+def gen():
+    try:
+        r = yield 1
+        while r: r = yield r * 2
+        return "done"
+    finally: print("fin")
+g = gen(); print(next(g), g.send(3), g.send(4))
+try: g.send(0)
+except StopIteration as e: print(e.value)
+def dele(): v = yield from gen(); print("v", v); yield v
+d = dele(); print(next(d), d.send(5), d.send(None), list(d))
+def thr():
+    while True:
+        try: yield 1
+        except ValueError as e: yield f"caught {e}"
+t = thr(); print(next(t), t.throw(ValueError("x")), next(t)); t.close()
+print(sum(i * i for i in range(5) if i % 2), max((len(w), w) for w in "a bbb cc".split()), any(x > 3 for x in [1, 5]), dict((k, v) for v, k in enumerate("ab")))
+def inf(n=0):
+    while True: yield n; n += 1
+import itertools as it
+print(list(it.islice(inf(3), 3)), list(it.takewhile(lambda x: x < 3, inf())), [*zip(inf(), "abc")])
+def tree(t):
+    if isinstance(t, list):
+        for x in t: yield from tree(x)
+    else: yield t
+print(list(tree([1, [2, [3, 4]], 5])))
+def pipeline(src, *fs):
+    for f in fs: src = f(src)
+    return src
+print(list(pipeline(range(6), lambda s: (x + 1 for x in s), lambda s: (x for x in s if x % 2), lambda s: map(str, s))))
+def cor():
+    tot = 0; n = 0; avg = None
+    while True:
+        x = yield avg
+        tot += x; n += 1; avg = tot / n
+c = cor(); next(c); print([c.send(v) for v in (10, 20, 30)])
+class Tree:
+    def __init__(s, v, l=None, r=None): s.v, s.l, s.r = v, l, r
+    def __iter__(s):
+        if s.l: yield from s.l
+        yield s.v
+        if s.r: yield from s.r
+print(list(Tree(2, Tree(1), Tree(3))), 3 in Tree(2, None, Tree(3)))
+def early():
+    for i in range(3):
+        try: yield i
+        finally: print("cl", i)
+for q in early():
+    if q == 1: break
+print("after", q)
+nested = [[r * c for c in range(3)] for r in range(3)]; print([x for row in nested for x in row if x], {r: {c for c in range(r)} for r in range(3)})
+print(*(f"{i}{j}" for i in "ab" for j in range(2)))
+match (1, [2, 3], {"k": 4, "z": 5}):
+    case (a, [b, *c], {"k": d, **e}) if a < b: print(a, b, c, d, e)

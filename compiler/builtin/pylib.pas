@@ -30456,7 +30456,8 @@ begin
   if (ito = o) and (o <> nil) then
     if PyUserObjNoArgDunder(o, '__iter__', itv) then
     begin
-      if pyvartag(itv) = 7 then ito := TObject(pyvarobj(itv));
+      if pyvartag(itv) = 7 then ito := TObject(pyvarobj(itv))
+      else raise TypeError.Create('iter() returned non-iterator of type ''' + pytype_name_v(itv) + '''');
     end;
   { `def __iter__(self): return iter(self.items)` — the most common way to
     write __iter__ at all — hands back a pylib CURSOR, which IS an iterator.
@@ -30505,11 +30506,14 @@ begin
       { Both methods found ONCE: the step below had looked each up by name
         per element, three class-chain walks per item. The class of an
         instance does not change under it, so the answer cannot go stale. }
-      Result.FSeqLen := PyFindDunder(GetInstanceRTTI(Pointer(ito)), '__len__');
+      { its __len__ is not asked: the walk ends at the IndexError }
+      Result.FSeqLen := nil;
       Result.FSeqGet := PyFindDunder(GetInstanceRTTI(Pointer(ito)), '__getitem__');
       PXXObjRetain(Pointer(ito));
       Exit;
     end;
+    if (ito = o) and not PyUserObjHasDunder(o, '__iter__') then
+      raise TypeError.Create('''' + PyObjTypeName(Pointer(o)) + ''' object is not iterable');
     raise TypeError.Create('iter() returned non-iterator of type ''' +
                            PyObjTypeName(Pointer(ito)) + '''');
   end;
@@ -37006,7 +37010,7 @@ begin
 end;
 
 function reversed(const v: Variant): TPyIter; overload;
-var o: TObject; seq, dks: TPyList; itv: Variant;
+var o: TObject; seq, dks: TPyList; itv, idx, got: Variant; k: Int64;
 begin
   if pyvartag(v) = 7 then
   begin
@@ -37060,6 +37064,21 @@ begin
       object every other consumer iterates: the silent wrong value, again, in
       the last of the chain's copies.
       bug-n-the-old-style-iteration-protocol-reaches-only-the-for-loop }
+    { by position from its __len__ down, an __iter__ is not asked }
+    if PyUserObjHasDunder(o, '__getitem__') and PyUserObjNoArgDunder(o, '__len__', itv) then
+    begin
+      seq := TPyList.Create;
+      for k := pyvar_to_int(itv) - 1 downto 0 do
+      begin
+        idx := k;
+        if not PyUserArithCallMeth(o, PyFindDunder(GetInstanceRTTI(Pointer(o)), '__getitem__'), idx, got) then
+          raise TypeError.Create('''' + PyObjTypeName(Pointer(o)) + ''' object is not reversible');
+        seq.append(got);
+      end;
+      Result := pyiter_v(seq);
+      PXXObjRelease(Pointer(seq));
+      Exit;
+    end;
     if PyUserObjIterable(o) then
     begin
       seq := pyseq_of_obj(o);

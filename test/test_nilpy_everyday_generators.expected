@@ -1,0 +1,30 @@
+['A', 'B'] a b True 3
+True 1
+('C', 1) ('C', ('a', 2))
+TE Can't instantiate abstract class Sh with
+sq:4.00 True True
+m mix root ['M', 'Mix', 'Root', 'object']
+11 6
+6
+['A', 'B'] True A
+4 9
+3 ab
+1 6 8
+fin
+done
+fin
+v done
+1 10 done []
+1 caught x 1
+10 (3, 'bbb') True {'a': 0, 'b': 1}
+[3, 4, 5] [0, 1, 2] [(0, 'a'), (1, 'b'), (2, 'c')]
+[1, 2, 3, 4, 5]
+['1', '3', '5']
+[10.0, 15.0, 20.0]
+[1, 2, 3] True
+cl 0
+cl 1
+after 1
+[1, 2, 2, 4] {0: set(), 1: {0}, 2: {0, 1}}
+a0 a1 b0 b1
+1 2 [3] 4 {'z': 5}
