@@ -337,18 +337,33 @@ Each attempt stopped at the vmlinux.o link (objtool), in this order:
    and no symbol. Fixed c33a270286 (an unused head is .discard.pxx.head);
    slub.o still had one, because a fini thunk lived in it, and that
    thunk came from a misparsed typedef (`size_t (size)`) plus a
-   "destructor" word match. Fixed 99317c61a0.
+   "destructor" word match. Fixed cdf3159406.
 9. ".altinstr_replacement+0xc: unannotated intra-function call" in
    entry.o (gas's): pxx's .discard.annotate_insn was WA with entsize 0,
    gas's M with 8, so ld -r kept two and objtool read only gas's. Fixed
-   7af0e5ac5f (merge flags and entry size from the flag string).
+   ac0f305f9a (merge flags and entry size from the flag string).
    The nld on seven was also stale (zero padding between code input
    sections, "__pxx_longjmp(): can't find starting instruction" in a
    hand objtool run); the boot job now rebuilds nld from the checkout.
 10. The same, from file-scope asm (early_printk.c's ASM_ANNOTATE: the
-   CFsaEmitData path). Fixed in 7af0e5ac5f too. 8c3a4701ce makes a
+   CFsaEmitData path). Fixed in ac0f305f9a too. 6a657126b8 makes a
    const object in a named section A, as gcc does (.init.rodata was
    split in two), and the dead head non-allocated.
+
+11. "__pxx_asmsec_N+0x0: unsupported call to non-function": the
+   replacement `call write_ibpb` was `e8 00 00 00 00` in five objects. A
+   dead static inline's asm entry, filled at the end of the unit, dropped
+   every relocation within 8 bytes of it, and the call's 4-byte PC32 was
+   one. Fixed 0de1710983. The same landing has the section comparison's
+   fixes: `section(".bss..page_aligned"), aligned(4096)` gave alignment 16
+   (the lexer read "aligned" in the section name), const named sections
+   are A, a zero named .bss is NOBITS (e54218fa53, 5596c37279).
+
+Two checks that find these without a boot (scripts in /data/tmp/testtmp/bs,
+run on seven over census-b and t64b): seccmp.py lists every section name
+whose type, flags, entry size or alignment differ between the pxx object
+and gcc's; relscan.py lists replacement calls and jumps with no
+relocation.
 
 Check for a split section after a hand ld -r (any name listed twice
 with different flags is a flags mismatch between pxx and gcc/gas):
