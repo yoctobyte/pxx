@@ -3,7 +3,7 @@ slug: bug-cxx17-fpc-built-and-self-built-pxx-disagree-on-attributorattributes
 track: C
 prio: 40
 type: bug
-status: backlog
+status: done
 created: 2026-12-27
 owner: unassigned
 summary: "pxx built by FPC alone and pxx built by itself, same source (6fb9dc9da1), stop at different first errors on llvm AttributorAttributes.cpp"
@@ -35,3 +35,5 @@ Next: build both with the same debug prints at CxoResolve0's "no
 viable function" and at the first CxtInstantiateClass0 calls, and diff
 the traces to find the first decision that differs; then a Pascal
 reduction of that function.
+
+Found and fixed 12-27 (claude-cxx): CxsPrepClass did `CtBType[CtListAt(bl, i)] := CxsResolveT(CtBType[CtListAt(bl, i)])`. Resolving a base instantiates classes and grows CtBType; with a call in the index FPC computes the element address before the right side runs, so the store went into the freed old array and LoopInfo kept its base a template-id (CxoIsBaseOf false: getLoopsInPreorder no viable). pascal26 stores into the new array. Found by logging every CxoResolve in both builds: the first 8712 agreed, the 8713th differed. Through locals now; the FPC-only build then stops where the self-built one does. The only such site in the compiler (grep for an index with a call assigned a call). The language difference itself: ticket bug-pascal-a-store-whose-index-is-a-call-lands-in-the-array-before-the-right-side-grows-it.

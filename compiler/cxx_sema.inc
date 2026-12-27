@@ -556,7 +556,7 @@ end;
 
 { resolve the types of class cls's fields, bases and member functions }
 procedure CxsPrepClass(cls: Integer);
-var d, bl, i, save, sp: Integer; sc: Boolean;
+var d, bl, i, save, sp, bk, bt: Integer; sc: Boolean;
 begin
   if cls < 0 then Exit;
   if cls >= Length(CxsPrepped) then
@@ -581,8 +581,16 @@ begin
   save := CxsScope;
   if CtDScope[cls] >= 0 then CxsScope := CtDScope[cls];
   CxtResolveInstanceBases(cls);   { an instance's decltype bases, under its arguments }
-  for i := 0 to CtListLen(bl) - 1 do
-    CtBType[CtListAt(bl, i)] := CxsResolveT(CtBType[CtListAt(bl, i)]);
+  { through locals: resolving a base can instantiate classes and grow
+    CtBType, and FPC takes the element's address before the call when
+    the index is a call, storing into the old array (an FPC-built
+    compiler then kept llvm LoopInfo's base LoopInfoBase<...> a
+    template-id: AttributorAttributes.cpp, getLoopsInPreorder no viable) }
+  for i := 0 to CtListLen(bl) - 1 do begin
+    bk := CtListAt(bl, i);
+    bt := CxsResolveT(CtBType[bk]);
+    CtBType[bk] := bt;
+  end;
   CxsScope := save;
   if CtDInner[cls] < 0 then Exit;
   CxsScope := CtDInner[cls];
