@@ -6672,7 +6672,7 @@ var
   Rv32PendBr: array[0..RV32_MAX_PENDING_BR - 1] of Integer;   { LabelFixup index }
   Rv32PendBrCount: Integer;
 
-function Rv32CodeWord(pos: Integer): Integer;
+function Rv32CodeInt(pos: Integer): Integer;
 begin
   Result := Code[pos] or (Code[pos + 1] shl 8) or (Code[pos + 2] shl 16) or
             (Integer(Code[pos + 3]) shl 24);
@@ -6759,7 +6759,7 @@ begin
     begin
       veneer := CodeLen;
       EmitRv32JumpToLabel(LabelFixupTarget[f], fixCount);
-      w := Rv32CodeWord(LabelFixupPos[f]);
+      w := Rv32CodeInt(LabelFixupPos[f]);
       Patch32(LabelFixupPos[f], EncodeRISCVBranch((w shr 12) and 7, (w shr 15) and 31,
         (w shr 20) and 31, veneer - LabelFixupPos[f]));
       LabelFixupTarget[f] := -1;                  { resolved: the veneer is }
@@ -7123,7 +7123,7 @@ begin
     else if (Code[pos] and $7F) = $63 then
     begin
       { Rv32BranchToLabel's forward branch: same test and registers, aimed }
-      w := Rv32CodeWord(pos);
+      w := Rv32CodeInt(pos);
       Patch32(pos, EncodeRISCVBranch((w shr 12) and 7, (w shr 15) and 31,
         (w shr 20) and 31, targetOffset - pos));
     end

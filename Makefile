@@ -23540,6 +23540,50 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_properties_of_a_unit26 | diff test/test_properties_of_a_unit.expected -
 	./$(COMPILER) test/test_typed_constants_over_constants_of_a_unit.pas $(TESTTMP)/test_typed_constants_over_constants_of_a_unit26 > /dev/null
 	$(TESTTMP)/test_typed_constants_over_constants_of_a_unit26 | diff test/test_typed_constants_over_constants_of_a_unit.expected -
+	./$(COMPILER) test/test_forwards_overloads_and_nested_routines_of_one_name.pas $(TESTTMP)/test_forwards_overloads_and_nested_routines_of_one_name26 > /dev/null
+	$(TESTTMP)/test_forwards_overloads_and_nested_routines_of_one_name26 | diff test/test_forwards_overloads_and_nested_routines_of_one_name.expected -
+	./$(COMPILER) test/test_an_element_of_a_pointer_array_field_of_a_function_result.pas $(TESTTMP)/test_an_element_of_a_pointer_array_field_of_a_function_result26 > /dev/null
+	$(TESTTMP)/test_an_element_of_a_pointer_array_field_of_a_function_result26 | diff test/test_an_element_of_a_pointer_array_field_of_a_function_result.expected -
+	./$(COMPILER) test/test_a_pointer_array_field_through_a_function_result.pas $(TESTTMP)/test_a_pointer_array_field_through_a_function_result26 > /dev/null
+	$(TESTTMP)/test_a_pointer_array_field_through_a_function_result26 | diff test/test_a_pointer_array_field_through_a_function_result.expected -
+	./$(COMPILER) test/test_the_address_of_an_overload_by_array_type.pas $(TESTTMP)/test_the_address_of_an_overload_by_array_type26 > /dev/null
+	$(TESTTMP)/test_the_address_of_an_overload_by_array_type26 | diff test/test_the_address_of_an_overload_by_array_type.expected -
+	./$(COMPILER) test/test_the_address_of_an_overload_by_type.pas $(TESTTMP)/test_the_address_of_an_overload_by_type26 > /dev/null
+	$(TESTTMP)/test_the_address_of_an_overload_by_type26 | diff test/test_the_address_of_an_overload_by_type.expected -
+	./$(COMPILER) test/test_the_address_of_an_overload_everywhere.pas $(TESTTMP)/test_the_address_of_an_overload_everywhere26 > /dev/null
+	$(TESTTMP)/test_the_address_of_an_overload_everywhere26 | diff test/test_the_address_of_an_overload_everywhere.expected -
+	./$(COMPILER) test/test_tables_of_routines_and_method_events.pas $(TESTTMP)/test_tables_of_routines_and_method_events26 > /dev/null
+	$(TESTTMP)/test_tables_of_routines_and_method_events26 | diff test/test_tables_of_routines_and_method_events.expected -
+	./$(COMPILER) test/test_routines_as_values_in_mode_delphi.pas $(TESTTMP)/test_routines_as_values_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_routines_as_values_in_mode_delphi26 | diff test/test_routines_as_values_in_mode_delphi.expected -
+	./$(COMPILER) test/test_a_static_method_as_a_value_in_mode_delphi.pas $(TESTTMP)/test_a_static_method_as_a_value_in_mode_delphi26 > /dev/null
+	$(TESTTMP)/test_a_static_method_as_a_value_in_mode_delphi26 | diff test/test_a_static_method_as_a_value_in_mode_delphi.expected -
+	./$(COMPILER) test/test_forward_nested_routines.pas $(TESTTMP)/test_forward_nested_routines26 > /dev/null
+	$(TESTTMP)/test_forward_nested_routines26 | diff test/test_forward_nested_routines.expected -
+	./$(COMPILER) test/test_forward_nested_routines_that_capture.pas $(TESTTMP)/test_forward_nested_routines_that_capture26 > /dev/null
+	$(TESTTMP)/test_forward_nested_routines_that_capture26 | diff test/test_forward_nested_routines_that_capture.expected -
+	./$(COMPILER) test/test_forward_nested_routines_without_a_second_header.pas $(TESTTMP)/test_forward_nested_routines_without_a_second_header26 > /dev/null
+	$(TESTTMP)/test_forward_nested_routines_without_a_second_header26 | diff test/test_forward_nested_routines_without_a_second_header.expected -
+	./$(COMPILER) test/test_two_forward_nested_routines.pas $(TESTTMP)/test_two_forward_nested_routines26 > /dev/null
+	$(TESTTMP)/test_two_forward_nested_routines26 | diff test/test_two_forward_nested_routines.expected -
+	./$(COMPILER) test/test_open_arrays_in_nested_routines.pas $(TESTTMP)/test_open_arrays_in_nested_routines26 > /dev/null
+	$(TESTTMP)/test_open_arrays_in_nested_routines26 | diff test/test_open_arrays_in_nested_routines.expected -
+	./$(COMPILER) test/test_captured_arrays_of_every_kind.pas $(TESTTMP)/test_captured_arrays_of_every_kind26 > /dev/null
+	$(TESTTMP)/test_captured_arrays_of_every_kind26 | diff test/test_captured_arrays_of_every_kind.expected -
+	./$(COMPILER) test/test_a_parameter_changed_by_a_call_in_the_same_expression.pas $(TESTTMP)/test_a_parameter_changed_by_a_call_in_the_same_expression26 > /dev/null
+	$(TESTTMP)/test_a_parameter_changed_by_a_call_in_the_same_expression26 | diff test/test_a_parameter_changed_by_a_call_in_the_same_expression.expected -
+	./$(COMPILER) -O3 test/test_a_parameter_changed_by_a_call_in_the_same_expression.pas $(TESTTMP)/test_a_parameter_changed_by_a_call_in_the_same_expression3 > /dev/null
+	$(TESTTMP)/test_a_parameter_changed_by_a_call_in_the_same_expression3 | diff test/test_a_parameter_changed_by_a_call_in_the_same_expression.expected -
+	./$(COMPILER) test/test_critical_sections_without_a_unit.pas $(TESTTMP)/test_critical_sections_without_a_unit26 > /dev/null
+	$(TESTTMP)/test_critical_sections_without_a_unit26 | diff test/test_critical_sections_without_a_unit.expected -
+	./$(COMPILER) test/test_critical_sections_in_a_unit.pas $(TESTTMP)/test_critical_sections_in_a_unit26 > /dev/null
+	$(TESTTMP)/test_critical_sections_in_a_unit26 | diff test/test_critical_sections_in_a_unit.expected -
+	./$(COMPILER) test/test_a_pointer_to_a_pointer_to_the_open_record.pas $(TESTTMP)/test_a_pointer_to_a_pointer_to_the_open_record26 > /dev/null
+	$(TESTTMP)/test_a_pointer_to_a_pointer_to_the_open_record26 | diff test/test_a_pointer_to_a_pointer_to_the_open_record.expected -
+	./$(COMPILER) test/test_a_tree_of_pointers_to_pointers.pas $(TESTTMP)/test_a_tree_of_pointers_to_pointers26 > /dev/null
+	$(TESTTMP)/test_a_tree_of_pointers_to_pointers26 | diff test/test_a_tree_of_pointers_to_pointers.expected -
+	./$(COMPILER) test/test_number_prefixes_of_val_and_strtoint.pas $(TESTTMP)/test_number_prefixes_of_val_and_strtoint26 > /dev/null
+	$(TESTTMP)/test_number_prefixes_of_val_and_strtoint26 | diff test/test_number_prefixes_of_val_and_strtoint.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

@@ -8267,6 +8267,11 @@ begin
   { `obj.Meth` whose method cannot be a value here: it is the method reference }
   if Tokens[TokPos].Kind = tkDot then
   begin
+    if TryStaticMethodValue then
+    begin
+      Result := CurASTNode;
+      Exit;
+    end;
     rmmi := LastDotOfDesignator(TokPos - 1);
     if (rmmi < TokPos) or not (Tokens[rmmi + 2].Kind in [tkComma, tkRParen]) or
        not IsMethodNameTokAt(rmmi + 1) then Exit;

@@ -27,7 +27,7 @@ unit syncobjs;
 
 interface
 
-uses SysUtils, palfutex, palsync;
+uses SysUtils, palfutex, palsync, critsect;
 
 const
   INFINITE = Cardinal($FFFFFFFF);

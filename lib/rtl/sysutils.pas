@@ -2680,7 +2680,7 @@ end;
   that structure is the fix, not just the individual behaviours.
 
   Accepts, per FPC: leading spaces but NOT trailing, an optional sign BEFORE the
-  radix prefix ('-$FF'), and the prefixes '$' / '0x' / '0X' hex, '&' octal, '%'
+  radix prefix ('-$FF'), and the prefixes '$' / 'x' / '0x' hex, '&' octal, '%'
   binary; otherwise decimal. A digit outside the base ('&19', '%12') is
   rejected, as is a prefix with no digits after it ('$', '0x').
 
@@ -2704,6 +2704,7 @@ begin
     if s[i] = '$' then begin base := 16; i := i + 1; end
     else if s[i] = '&' then begin base := 8; i := i + 1; end
     else if s[i] = '%' then begin base := 2; i := i + 1; end
+    else if (s[i] = 'x') or (s[i] = 'X') then begin base := 16; i := i + 1; end
     else if (s[i] = '0') and (i < Length(s)) and ((s[i + 1] = 'x') or (s[i + 1] = 'X')) then
     begin base := 16; i := i + 2; end;
   end;

@@ -20,7 +20,7 @@ unit classes;
 
 interface
 
-uses sysutils, types, platform{$ifdef PXX_THREADSAFE}, palthreadobj, palsync{$endif};
+uses sysutils, types, platform{$ifdef PXX_THREADSAFE}, palthreadobj, palsync, critsect{$endif};
   { CompareStr for Sort; PAL file API for TFileStream. palthreadobj ONLY under
     PXX_THREADSAFE — see the TThread note below. }
 
@@ -78,6 +78,7 @@ type
     `is`/`as` must distinguish them. fcl-json's scanner derives EScannerError from EParserError. }
   EParserError    = class(Exception) end;
   EStreamError    = class(Exception) end;
+  EObserver       = class(Exception) end;
   EComponentError = class(Exception) end;
   EFilerError     = class(EStreamError) end;
   EReadError      = class(EFilerError) end;

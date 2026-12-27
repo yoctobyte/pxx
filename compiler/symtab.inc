@@ -15204,6 +15204,59 @@ begin
   end;
 end;
 
+function ProcSameAsSig(pi, skip, sig: Integer): Boolean;
+{ Routine pi, less its first skip parameters, has exactly the type sig names. }
+var i, a, b: Integer;
+begin
+  Result := False;
+  if ProcShapeDiffers(pi, skip, sig, 0) then Exit;
+  for i := 0 to Procs[sig].ParamCount - 1 do
+    if i + skip < MAX_PROC_PARAMS then
+    begin
+      a := pi * MAX_PROC_PARAMS + i + skip;
+      b := sig * MAX_PROC_PARAMS + i;
+      if ProcParamDynDepth[a] <> ProcParamDynDepth[b] then Exit;
+      if ProcParamFixedArr[a] <> ProcParamFixedArr[b] then Exit;
+      if ArrTypesDiffer(ProcParamArrAi[a], ProcParamArrAi[b]) then Exit;
+      if SemEnumOf(ProcParamSemId[a]) <> SemEnumOf(ProcParamSemId[b]) then Exit;
+      if (Procs[pi].Params[i + skip].TypeKind = tyPointer) and
+         ((ProcParamPtrElemTk[a] <> ProcParamPtrElemTk[b]) or
+          (ProcParamPtrElemRec[a] <> ProcParamPtrElemRec[b])) then Exit;
+      if Procs[pi].Params[i + skip].IsRef <> Procs[sig].Params[i].IsRef then Exit;
+    end;
+  Result := True;
+end;
+
+procedure PickAddressedOverload(node, sig: Integer);
+{ `p := @F` with several F is the one of p's type. The name alone has taken the
+  first that was declared.
+  bug-p-the-address-of-an-overload-ignores-the-type-of-its-target }
+var pi, k, m, skip: Integer;
+begin
+  if not PasSourceNow or (node < 0) or (sig < 0) or (sig >= ProcCount) then Exit;
+  if not (ASTKind[node] in [AN_PROCADDR, AN_METHODREF]) then Exit;
+  pi := Integer(ASTIVal[node]);
+  if (pi < 0) or (pi >= ProcCount) then Exit;
+  skip := Ord(ASTKind[node] = AN_METHODREF);
+  if not ProcHasNamesake(pi) or ProcSameAsSig(pi, skip, sig) then Exit;
+  k := ProcChainHead(Procs[pi].Name);
+  while k >= 0 do
+  begin
+    if (k <> pi) and CaseEqual(Procs[k].Name, Procs[pi].Name) then
+      if ProcSameAsSig(k, skip, sig) then
+      begin
+        ASTIVal[node] := k;
+        if skip = 1 then
+        begin
+          m := RoutineMethodRow(k);
+          if m >= 0 then ASTRight[node] := UMthVirSlot[m];
+        end;
+        Exit;
+      end;
+    k := ProcHashNext[k];
+  end;
+end;
+
 function MatchArgSigMismatch(i, j: Integer): Boolean;
 { Argument j is a routine or a procedural value of another signature than the
   parameter, and there is another routine to choose. }

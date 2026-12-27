@@ -8584,6 +8584,9 @@ begin
       IRDiscardValue(ASTLeft[argAST], IRLowerForEffect(ASTLeft[argAST]));
       argAST := ASTRight[argAST];
     end;
+  if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) and (argAST >= 0) then
+    if ASTKind[argAST] in [AN_PROCADDR, AN_METHODREF] then
+      PickAddressedOverload(argAST, ProcParamProcSig[cpi * MAX_PROC_PARAMS + pathIdx]);
   if IsPascalFrontend and (cpi >= 0) and (pathIdx >= 0) and (pathIdx < Procs[cpi].ParamCount) then
     if (Procs[cpi].Params[pathIdx].TypeKind = tyPointer) and (not Procs[cpi].Params[pathIdx].IsArray) and
        (not Procs[cpi].Params[pathIdx].IsRef) and
@@ -19646,6 +19649,8 @@ begin
         else if (IntToTypeKind(ASTTk[ASTRight[node]]) = tyVariant) and (ASTKind[ASTLeft[node]] <> AN_IDENT) and
                 TypeIsFrozenString(IntToTypeKind(ASTTk[ASTLeft[node]])) then
           ASTRight[node] := IRAnsiTempOf(ASTRight[node]);
+      if IsPascalFrontend and (ASTKind[ASTRight[node]] in [AN_PROCADDR, AN_METHODREF]) then
+        PickAddressedOverload(ASTRight[node], PasNodeProcSig(ASTLeft[node]));
       if IsPascalFrontend and (IntToTypeKind(ASTTk[ASTLeft[node]]) = tyPointer) then
         if not IsNodeArray(ASTLeft[node]) then ASTRight[node] := PasRowAsPtr(ASTRight[node]);
       if ASTStrLenByte(ASTLeft[node]) then

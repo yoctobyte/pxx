@@ -68,6 +68,7 @@ procedure EmitAnsiStringRuntime; forward;
   forward is load-bearing rather than tidy.
   bug-p-a-bare-routine-name-is-refused-as-a-method-argument }
 function TryDelphiBareProcArg: Integer; forward;
+function TryStaticMethodValue: Boolean; forward;   { pasparser_expr.inc }
 procedure EmitVariantBlobs; forward;   { emitted at EmitAnsiStringRuntime's tail; defined after the two bodies it splices }
 procedure EmitHeapLockSlowStub; forward;
 procedure EmitHeapLockStubs; forward;   { the reentrant owner+depth layer; planted by EmitHeapLockSlowStub so every driver gets both }

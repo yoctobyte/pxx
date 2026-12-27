@@ -237,6 +237,10 @@ begin
         while argN <> -1 do
         begin
           if ASTKind[argN] <> AN_ARG then Exit;
+          { the call may change what it gets by reference, and a constant argument
+            stands for the parameter at each of its other uses.
+            bug-a-an-inlined-routine-keeps-a-constant-argument-its-body-changed-by-reference }
+          if (argCnt < Procs[cpi2].ParamCount) and Procs[cpi2].Params[argCnt].IsRef then Exit;
           if not InlineExprSimple(ASTLeft[argN], procIdx, allowLocals, retSym, allowResRead) then Exit;
           argN := ASTRight[argN];
           Inc(argCnt);

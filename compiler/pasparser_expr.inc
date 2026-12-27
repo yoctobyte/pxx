@@ -10994,6 +10994,31 @@ begin
     Result := Tokens[j + 1].Kind in [tkCaret, tkLBrack];
 end;
 
+function TryStaticMethodValue: Boolean;
+{ Mode delphi: `TA.Cmp` without arguments, Cmp a static method that needs some,
+  is the routine itself. bug-p-a-static-method-is-no-procedural-value-in-mode-delphi }
+var ci, m, pi: Integer;
+begin
+  Result := False;
+  if (CurTok.Kind <> tkIdent) or (TokPos + 2 >= TokCount) then Exit;
+  if (Tokens[TokPos].Kind <> tkDot) or not IsMethodNameTokAt(TokPos + 1) or
+     (Tokens[TokPos + 2].Kind in [tkLParen, tkDot, tkCaret, tkLBrack]) then Exit;
+  if FindSym(CurTok.SVal) >= 0 then Exit;
+  ci := FindUClass(CurTok.SVal);
+  if ci < 0 then Exit;
+  m := FindUMeth(ci, GetTokenStr(TokPos + 1));
+  if m < 0 then Exit;
+  if not UMthNoSelf[m] then Exit;   { `static`: a class method has a hidden class }
+  pi := UMthProc_[m];
+  if (pi < 0) or (Procs[pi].ParamCount = 0) or ProcParamHasDefault[pi * MAX_PROC_PARAMS] then Exit;
+  Next; Next; Next;
+  CurASTNode := AllocNode(AN_PROCADDR);
+  ASTIVal[CurASTNode] := pi;
+  ASTTk[CurASTNode] := Ord(tyPointer);
+  LastExprTk := tyPointer;
+  Result := True;
+end;
+
 procedure ParseFactor;
 var pfSavedQTO: Integer;
 begin
@@ -11015,6 +11040,11 @@ begin
   end;
   pfSavedQTO := QualTypeOwnerCi;
   if UnitPropCount > 0 then ExpandUnitProperty(False);
+  if DelphiMode and TryStaticMethodValue then
+  begin
+    QualTypeOwnerCi := pfSavedQTO;
+    Exit;
+  end;
   ParseFactorInner;
   QualTypeOwnerCi := pfSavedQTO;
 end;

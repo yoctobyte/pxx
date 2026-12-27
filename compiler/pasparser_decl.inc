@@ -1020,6 +1020,26 @@ begin
       end;
       LastTypePointerElemArrAi := ptrArrAi;
       LastTypePointerElemAlias := childPtrAlias;
+      { `m: ^PM` where the record PM points at is still open: as a named `^PM`,
+        which ResolvePendingPointerAliases completes.
+        bug-p-a-pointer-to-a-pointer-to-the-record-itself }
+      if PasSourceNow and (elemTk = tyPointer) and (childPtrAlias >= 0) and (childPtrAlias < AliasCount) then
+        if (AliasTk[childPtrAlias] = Ord(tyPointer)) and (AliasElemRec[childPtrAlias] = REC_NONE) and
+           (AliasTargetNLen[childPtrAlias] > 0) and (Tokens[TokPos - 2].Kind = tkIdent) then
+        begin
+          ptrArrAi := FindTypeAlias('^' + GetTokenStr(TokPos - 2));
+          if ptrArrAi < 0 then
+          begin
+            ptrArrAi := AliasCount;
+            RegisterPtrAlias(NestStrOff('^' + GetTokenStr(TokPos - 2)), Tokens[TokPos - 2].SLen + 1,
+                             Ord(tyPointer), REC_NONE, Tokens[TokPos - 2].SOffset, Tokens[TokPos - 2].SLen);
+            AliasPtrElemAlias[ptrArrAi] := childPtrAlias;
+            AliasPtrDepth[ptrArrAi] := LastTypePointerDepth;
+            AliasPtrBaseTk[ptrArrAi] := LastTypePointerBaseTk;
+            AliasPtrBaseRec[ptrArrAi] := LastTypePointerBaseRec;
+          end;
+          LastTypePointerAlias := ptrArrAi;
+        end;
       Result := tyPointer;
       Exit;
     end;
@@ -12429,6 +12449,52 @@ begin
   NestConstDecl := True;
 end;
 
+function NestIsForward(at: Integer; var hdrEnd, declEnd: Integer): Boolean;
+{ Is the nested routine declared at `at` a `forward`? Its header's `;` and the
+  first token after the declaration. }
+var depth: Integer;
+begin
+  hdrEnd := at; depth := 0;
+  while (hdrEnd < TokCount) and ((Tokens[hdrEnd].Kind <> tkSemicolon) or (depth > 0)) do
+  begin
+    if Tokens[hdrEnd].Kind = tkLParen then Inc(depth)
+    else if Tokens[hdrEnd].Kind = tkRParen then Dec(depth);
+    Inc(hdrEnd);
+  end;
+  declEnd := NestBodyBeginAt(hdrEnd);
+  NestIsForward := False;
+  if declEnd >= TokCount then Exit;
+  if Tokens[declEnd].Kind <> tkForward then Exit;
+  declEnd := NestRoutineEndAt(at);
+  NestIsForward := True;
+end;
+
+procedure NestCompleteHeader(at, hdrEnd, from: Integer; const nm: AnsiString);
+{ The body of a forward routine may leave out the parameters and the result:
+  write them there. }
+var i, k, n: Integer; hdr: array of TRawToken;
+begin
+  i := from;
+  while (i < TokCount) and (Tokens[i].Kind <> tkBegin) do
+    if NestIsRoutineDecl(i) then
+    begin
+      if CaseEqual(GetTokenStrFromRaw(Tokens[i + 1].SOffset, Tokens[i + 1].SLen), nm) then
+      begin
+        n := hdrEnd - at - 2;
+        if (n > 0) and (Tokens[i + 2].Kind = tkSemicolon) then
+        begin
+          SetLength(hdr, n);
+          for k := 0 to n - 1 do hdr[k] := Tokens[at + 2 + k];
+          InsertTokens(i + 2, hdr, n);
+        end;
+        Exit;
+      end;
+      i := NestRoutineEndAt(i);
+    end
+    else Inc(i);
+  Error('nested routine: ' + nm + ' is forward and has no body');
+end;
+
 procedure ParseNestedRoutine;
 const MAX_NEST_REFS = 4096; MAX_NEST_CAPS = 64; MAX_NEST_DEPTH = 32;
       MAX_NEST_SKIPS = 64;
@@ -12500,6 +12566,7 @@ var
   frmCnt: Integer;
   frameNm: AnsiString;
   grp: Integer;   { the lift of this routine's first overload, -1 for that one }
+  isFwd: Boolean;
 begin
   cstCount := 0;
   nestedStart := TokPos - 1;   { the 'procedure'/'function' token (= CurTok) }
@@ -12510,7 +12577,18 @@ begin
   if not IsMemberNameTokAt(nameTokIdx) then Error('nested routine: expected name');
   nestedName := GetTokenStrFromRaw(Tokens[nameTokIdx].SOffset, Tokens[nameTokIdx].SLen);
 
-  NestScanSpans(nestedStart, hdrEnd, bodyBegin, finalCur);
+  { `procedure B; forward;` is an overload group without a first member: it gives
+    B its name, its frame and the form of its calls, and then it goes. What B
+    captures is known at its body; a routine between the two that calls B
+    captures the frame. bug-p-a-nested-routine-cannot-be-forward }
+  isFwd := PasSourceNow and NestIsForward(nestedStart, hdrEnd, finalCur);
+  if isFwd then
+  begin
+    bodyBegin := finalCur;
+    NestCompleteHeader(nestedStart, hdrEnd, finalCur, nestedName);
+  end
+  else
+    NestScanSpans(nestedStart, hdrEnd, bodyBegin, finalCur);
 
   { Param-list parens (if any). }
   parenOpen := -1; parenClose := -1;
@@ -12940,6 +13018,15 @@ begin
               capDyn[capCount] := 0;
               capFixedLen[capCount] := Syms[sidx].ArrLen;
               capFixedLo[capCount] := Syms[sidx].ConstVal;
+              { an open array has no length of its own to pass: its slot holds the
+                array, and High asks that.
+                bug-p-high-of-an-outer-routines-open-array-is-999 }
+              if PasSourceNow and (Syms[sidx].Kind = skParam) and (Syms[sidx].ArrLen = 1000) and
+                 not SymFixedArrParam[sidx] then
+              begin
+                capFixedLen[capCount] := 0;
+                capFixedLo[capCount] := 0;
+              end;
             end
             else
             begin
@@ -13104,7 +13191,7 @@ begin
   frameNm := '';
   LiftNameOff[descIdx] := mOff;
   LiftFrameBase[descIdx] := 0;
-  LiftIsGroup[descIdx] := (grp >= 0) or (PasSourceNow and NestHasOverload(finalCur, nestedName));
+  LiftIsGroup[descIdx] := (grp >= 0) or isFwd or (PasSourceNow and NestHasOverload(finalCur, nestedName));
   if grp >= 0 then
   begin
     LiftEsc[descIdx] := True;
@@ -13118,6 +13205,8 @@ begin
   begin
     LiftEsc[descIdx] := True;
     frameNm := '__frame$' + MangleSuffix(nestedStart);
+    { a forward goes, and leaves its place to the next }
+    if isFwd then frameNm := frameNm + 'f' + MangleSuffix(descIdx);
     LiftFrameNext[descIdx] := capCount + 1;
     LiftFrameCap[descIdx] := capCount + 33;
     AllocArray(frameNm, tyPointer, 0, LiftFrameCap[descIdx] - 1);
@@ -13481,6 +13570,13 @@ begin
     end;
   end;
 
+  if isFwd then
+  begin
+    RemoveTokens(nestedStart, finalCur - nestedStart);
+    TokPos := nestedStart;
+    Next;
+    Exit;
+  end;
   if LiftEsc[descIdx] then
   begin
     { the parent fills the frame first thing }

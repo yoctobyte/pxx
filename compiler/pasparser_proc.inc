@@ -204,6 +204,39 @@ end;
   empty FPC prints, and a record has no empty literal at all), so they need the
   finalize primitive this pass was written to avoid.
   bug-a-an-out-parameter-of-a-managed-type-is-not-cleared }
+function OverloadsBySameTypes(const nm: AnsiString): Boolean;
+{ Does a routine nm take one of the types that are the same as another here and
+  not in fpc (UnicodeString, Extended)? }
+var i, ai: Integer;
+begin
+  Result := True;
+  i := 0;
+  while i < TokCount do
+  begin
+    if NestIsRoutineDecl(i) and TokenCaseEqual(i + 1, nm) then
+      while (i < TokCount) and (Tokens[i].Kind <> tkRParen) do
+      begin
+        if (Tokens[i].Kind = tkIdent) and
+           (TokenCaseEqual(i, 'UnicodeString') or TokenCaseEqual(i, 'WideString') or
+            TokenCaseEqual(i, 'RawByteString') or TokenCaseEqual(i, 'UTF8String') or
+            TokenCaseEqual(i, 'ShortString') or TokenCaseEqual(i, 'PWideChar') or
+            TokenCaseEqual(i, 'PUnicodeChar') or TokenCaseEqual(i, 'AnsiString') or
+            TokenCaseEqual(i, 'Extended') or TokenCaseEqual(i, 'Currency') or
+            TokenCaseEqual(i, 'Comp')) then Exit;
+        { ...or a name of one's own for it }
+        if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind in [tkColon, tkOf]) then
+        begin
+          ai := FindTypeAlias(GetTokenStr(i));
+          if ai >= 0 then
+            if IntToTypeKind(AliasTk[ai]) in [tyAnsiString, tyString, tyDouble, tyInt64, tyPointer] then Exit;
+        end;
+        Inc(i);
+      end;
+    Inc(i);
+  end;
+  Result := False;
+end;
+
 procedure FillCapturedSlot(upSym, capSym, k, base: Integer);
 { The slot of capture capSym := entry base + k of the frame upSym points at. Entry 0 is
   the address of the parent's Self, whose slot takes the instance; a record's
@@ -3588,6 +3621,12 @@ begin
     genuine overload -- different parameter types -- never lands here. That is
     also why --strict-overload cannot catch this case: its check sits under
     `if procIdx < 0`, which a duplicate never satisfies. }
+  { bug-p-a-second-routine-with-the-same-parameters-is-accepted }
+  if (Procs[procIdx].BodyAddr >= 0) and PasSourceNow and (not PyExprMode) and (methOwnerCi < 0) and
+     (liftIdx < 0) and (nparams = Procs[procIdx].ParamCount) and (ProcUnitIdx[procIdx] = CurrentUnitIdx) and
+     (not ProcExternal[procIdx]) and CaseEqual(Procs[procIdx].Name, name) and
+     not OverloadsBySameTypes(name) then
+    Error('routine ' + name + ' has a body already: overloaded routines need different parameters');
   if (Procs[procIdx].BodyAddr >= 0) and (not CProcHasLocalDef[procIdx])
      and (ProcUnitIdx[procIdx] = CurrentUnitIdx) then
     Warn('duplicate definition of ''' + Procs[procIdx].Name
@@ -8112,6 +8151,7 @@ var
   unitNeedsMath: Boolean;       { …and sqrt/ln/exp/sin/cos/arctan/pi }
   unitNeedsFloatRec: Boolean;   { …and TDoubleRec/TSingleRec/TFloatSpecial }
   unitNeedsWide: Boolean;       { …and Utf8ToUnicode/UnicodeToUtf8 (builtinwide) }
+  unitNeedsCritSect: Boolean;
   unitNeedsThreads: Boolean;    { …and BeginThread/TThreadID/… }
   unitIsBuiltin: Boolean;       { resolved from compiler/builtin/ -- no guessed pulls }
   unitTnm: AnsiString;
@@ -9227,6 +9267,7 @@ begin
     unitNeedsFloatRec := False;
     unitNeedsWide := False;
     unitNeedsThreads := False;
+    unitNeedsCritSect := False;
     while i < TokCount do
     begin
       if Tokens[i].Kind in [tkTry, tkRaise] then EnableExceptionRuntime;
@@ -9342,6 +9383,9 @@ begin
         it is refused at `pi`. Two clauses that looked like one class, and only
         one of them had ever been able to fail.
         task-b-nineteen-sysutils-names-that-fpc-keeps-in-system }
+      if (Tokens[i].Kind = tkIdent) and (Tokens[i].SLen = 19) then
+        if TokenCaseEqual(i, 'TRTLCriticalSection') or TokenCaseEqual(i, 'PRTLCriticalSection') then
+          unitNeedsCritSect := True;
       if ThreadSafeMode and (Tokens[i].Kind = tkIdent) and
          (Tokens[i].SLen >= 9) and (Tokens[i].SLen <= 22) then
       begin
@@ -9396,6 +9440,8 @@ begin
     if unitNeedsThreads and (not unitIsBuiltin) and (not NoDefaultRtl) and
        (not TargetIsEspClass) then
       ParseUsesUnitAmbient('palthreadobj');
+    if unitNeedsCritSect and (not unitIsBuiltin) and (not NoDefaultRtl) then
+      ParseUsesUnitAmbient('critsect');
     if unitNeedsFloatRec and (not unitIsBuiltin) and (not NoDefaultRtl) then
       ParseUsesUnitAmbient('floatrec');
     { builtinheap first, which builtinwide uses; never on a bare ESP boot, for
