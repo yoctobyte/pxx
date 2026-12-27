@@ -330,3 +330,26 @@ Each attempt stopped at the vmlinux.o link (objtool), in this order:
    .altinstr_replacement was not code. Fixed bcb984364a (flags as asked).
 6. "can't decode instruction at .data.__pxx_asmsec_N": a dead routine's
    asm sections, now AX. Fixed 791829b620.
+7. "special: can't find new instruction" again: an empty replacement's
+   placeholder byte was 00, and objtool's linear decode of the merged
+   .altinstr_replacement went out of step. Fixed b78966db64 (a nop).
+8. "unannotated intra-function call" at .text: the runtime head had code
+   and no symbol. Fixed c33a270286 (an unused head is .discard.pxx.head);
+   slub.o still had one, because a fini thunk lived in it, and that
+   thunk came from a misparsed typedef (`size_t (size)`) plus a
+   "destructor" word match. Fixed 99317c61a0.
+9. ".altinstr_replacement+0xc: unannotated intra-function call" in
+   entry.o (gas's): pxx's .discard.annotate_insn was WA with entsize 0,
+   gas's M with 8, so ld -r kept two and objtool read only gas's. Fixed
+   7af0e5ac5f (merge flags and entry size from the flag string).
+   The nld on seven was also stale (zero padding between code input
+   sections, "__pxx_longjmp(): can't find starting instruction" in a
+   hand objtool run); the boot job now rebuilds nld from the checkout.
+10. The same, from file-scope asm (early_printk.c's ASM_ANNOTATE: the
+   CFsaEmitData path). Fixed in 7af0e5ac5f too. 8c3a4701ce makes a
+   const object in a named section A, as gcc does (.init.rodata was
+   split in two), and the dead head non-allocated.
+
+Check for a split section after a hand ld -r (any name listed twice
+with different flags is a flags mismatch between pxx and gcc/gas):
+`readelf -SW vmlinux.o | grep -v ' RELA \| GROUP '` and count names.
