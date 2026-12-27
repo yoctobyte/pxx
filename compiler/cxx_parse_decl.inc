@@ -1672,7 +1672,10 @@ begin
   d := -1;
   if name <> '' then
   begin
-    if sc >= 0 then d := CtLookupHere(sc, name)
+    { qualified (`enum CU::Stage s`): the enum, not a data member of the
+      name declared after it, which redeclared CU::Stage as a new empty
+      enum (llvm DWARFLinker CompileUnit's `std::atomic<Stage> Stage;`) }
+    if sc >= 0 then d := CpPreferType(CtLookupHere(sc, name))
     else if CpIs('{') or CpIs(';') then d := CtLookupHere(CpScope, name)
     else d := CpLookupTag(name);
     { an elaborated name ignores the variables and functions that hide the

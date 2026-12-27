@@ -649,6 +649,20 @@ begin
             ((CtDKind[d] = cdkUsing) and CpDeclIsType(CtDTarget[d])));
 end;
 
+{ d, or a type, template or namespace of its name that d shadows (same
+  scope: CtDShadow), when d itself is none }
+function CpPreferType(d: Integer): Integer;
+var e: Integer;
+begin
+  Result := d;
+  if (d < 0) or CpDeclIsType(d) or (CtDKind[d] = cdkTemplate) or (CtDKind[d] = cdkNamespace) then Exit;
+  e := CtDShadow[d];
+  while e >= 0 do begin
+    if CpDeclIsType(e) or (CtDKind[e] = cdkTemplate) or (CtDKind[e] = cdkNamespace) then begin Result := e; Exit; end;
+    e := CtDShadow[e];
+  end;
+end;
+
 { the template a name refers to: a template, a template template parameter,
   a using of one, or -- the injected class name -- the pattern class of a
   class template seen from inside it (`X<U>` inside `template<class T> struct X`) }
@@ -1795,6 +1809,10 @@ begin
     end;
     CpFoundViaSpec := -1;
     if Result >= 0 then d := CpLookupIn(Result, name) else d := CpLookup(name);
+    { before `::` only types, templates and namespaces count
+      ([basic.lookup.qual]/1): llvm DWARFLinker's `CompileUnit::Stage::
+      Cleaned`, Stage also the data member declared after the enum }
+    if CpPeek(1) = '::' then d := CpPreferType(d);
     via := CpFoundViaSpec;
     { an inheriting constructor's using-declaration (`using Base::Base;`)
       is no scope: before `::` the name is still the alias it hides
@@ -2613,6 +2631,9 @@ begin
   end;
   CpFoundViaSpec := -1;
   if sc >= 0 then d := CpLookupIn(sc, name) else d := CpLookup(name);
+  { a qualified type name: a data member of that name declared later
+    does not hide the type (`enum CU::Stage until`, CU's `Stage Stage;`) }
+  if sc >= 0 then d := CpPreferType(d);
   via := CpFoundViaSpec;
   { `using R<A<T>, T *, T>::R;` declares no type R in the class: R<...>
     as a type (a mem-initializer `: R<A<T>, T *, T> (d, s, n)`) is the
