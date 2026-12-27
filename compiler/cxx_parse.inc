@@ -3479,6 +3479,17 @@ begin
           Break;
         end;
       end;
+      { ...nor one holding a binary operator no declarator has, outside a
+        default argument, an array bound or template arguments: llvm
+        lli's `ExitOnError ExitOnErr (std::string (*argv) + ": ...")`
+        was a function taking std::string *argv }
+      if (k = 1) and (ang = 0) and (sq = 0) and not seenEq and not atStart and
+         (CpIs('+') or CpIs('-') or CpIs('/') or CpIs('%') or CpIs('|') or CpIs('^') or
+          CpIs('?') or CpIs('==') or CpIs('!=') or CpIs('||') or CpIs('<<') or CpIs('.')) then
+      begin
+        Result := False;
+        Break;
+      end;
       afterCall := CpIs('(') and prevIdent;
       atStart := False;
       if CpIs('[') then Inc(sq)
