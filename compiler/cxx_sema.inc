@@ -1346,19 +1346,22 @@ begin
     { a pointer or reference to a class that is not an instance: nothing
       to resolve, and its members are not wanted, so it is not prepared
       (an instance still is: code after it counts on its members cloned,
-      llvm Recycler<T, sizeof (T)> in CodeGen/Analysis.cpp).
+      llvm Recycler<T, sizeof (T)> in CodeGen/Analysis.cpp). Only while
+      a class's members are cloned: a function body's `AAType *AAPtr`
+      needs the class's bases for *AAPtr to convert to its base (llvm
+      Attributor.h updateAA).
       PointerUnion<C *, Agg *> cloned inside Val's layout reached a
       signature naming Agg *, prepared Agg, and made its SmallVector<Val>
       field while sizeof (Val) was not known: N did not fold, the base
       SmallVectorBase<SmallVectorSizeType<T>> kept T (llvm Evaluator.h) }
     ctkPtr:
-      if CxsPlainClassType(CtTSub[t]) then r := t
+      if (CxtCloningN > 0) and CxsPlainClassType(CtTSub[t]) then r := t
       else begin
         r := CtTyPtr(CxsResolveT(CtTSub[t]));
         if CtTCv[t] <> 0 then r := CtTyCv(r, CtTCv[t]);
       end;
-    ctkLRef: if CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyLRef(CxsResolveT(CtTSub[t]));
-    ctkRRef: if CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyRRef(CxsResolveT(CtTSub[t]));
+    ctkLRef: if (CxtCloningN > 0) and CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyLRef(CxsResolveT(CtTSub[t]));
+    ctkRRef: if (CxtCloningN > 0) and CxsPlainClassType(CtTSub[t]) then r := t else r := CtTyRRef(CxsResolveT(CtTSub[t]));
     { a member pointer's member type and class resolved as a pointer's
       target is: `W<char> A::*` as written stayed a template-id while
       decltype (&A::w) had the instance, and they were not the same type
