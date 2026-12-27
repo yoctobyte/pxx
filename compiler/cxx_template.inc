@@ -5432,10 +5432,64 @@ begin
 end;
 
 { CpSpecScopeHook: the inner scope of tm<args>'s instance, -1 when it has none }
+{ t with each concrete class template-id inside a function type (its
+  return or parameter types, through pointers and references) made the
+  instance it names; inFn: already inside one. Only there: a
+  template-id elsewhere in an argument stays, as instantiating at parse
+  time can be too early }
+function CxtFnArgConcrete(t: Integer; inFn: Boolean; depth: Integer): Integer;
+var i, r, x: Integer; l: Integer; ch: Boolean;
+begin
+  Result := t;
+  if (t < 0) or (depth > 8) then Exit;
+  case CtTKind[t] of
+    ctkPtr: begin r := CxtFnArgConcrete(CtTSub[t], inFn, depth + 1); if r <> CtTSub[t] then Result := CtTyCv(CtTyPtr(r), CtTCv[t]); end;
+    ctkLRef: begin r := CxtFnArgConcrete(CtTSub[t], inFn, depth + 1); if r <> CtTSub[t] then Result := CtTyLRef(r); end;
+    ctkRRef: begin r := CxtFnArgConcrete(CtTSub[t], inFn, depth + 1); if r <> CtTSub[t] then Result := CtTyRRef(r); end;
+    ctkFunc: begin
+      ch := False;
+      l := CtTList[t];
+      for i := 0 to CtListLen(CtTList[t]) - 1 do
+        if CxtFnArgConcrete(CtListAt(CtTList[t], i), True, depth + 1) <> CtListAt(CtTList[t], i) then ch := True;
+      r := CxtFnArgConcrete(CtTSub[t], True, depth + 1);
+      if ch then begin
+        l := CtList(CtListLen(CtTList[t]));
+        for i := 0 to CtListLen(CtTList[t]) - 1 do CtListSet(l, i, CxtFnArgConcrete(CtListAt(CtTList[t], i), True, depth + 1));
+      end;
+      if ch or (r <> CtTSub[t]) then Result := CtTyFunc(r, l, CtTFlags[t], CtTCv[t], CtTRefQ[t]);
+    end;
+    ctkSpecial:
+      if inFn and (CtTList[t] >= 0) and (CtTDecl[t] >= 0) and not CtIsDependent(t) and
+         (CxtAliasOf(CtTDecl[t]) < 0) and (CtDPattern[CtTDecl[t]] >= 0) and
+         (CtDKind[CtDPattern[CtTDecl[t]]] = cdkClass) then begin
+        x := CxtInstantiateClass(CtTDecl[t], CtTList[t]);
+        if x >= 0 then Result := CtTyCv(CtTyClass(x), CtTCv[t]);
+      end;
+  end;
+end;
+
 function CxtSpecScope(tm, args: Integer): Integer;
-var c, i, a: Integer; failed: Boolean;
+var c, i, j, a, nt: Integer; failed: Boolean;
 begin
   Result := -1;
+  { the instance sema will name: a function type in an argument with its
+    template-ids as instances (llvm Interpreter ExternalFunctions.cpp's
+    std::map<const Function *, ExFunc>::iterator, ExFunc a pointer to a
+    function taking ArrayRef<GenericValue>: made from the template-id, it
+    was another _Rb_tree than m's, and `iterator FI = m.find (F)` had no
+    viable constructor) }
+  for i := 0 to CtListLen(args) - 1 do begin
+    a := CtListAt(args, i);
+    if (CtAKind[a] = 1) and (CtAType[a] >= 0) then begin
+      nt := CxtFnArgConcrete(CtAType[a], False, 0);
+      if nt <> CtAType[a] then begin
+        c := CtList(CtListLen(args));
+        for j := 0 to CtListLen(args) - 1 do CtListSet(c, j, CtListAt(args, j));
+        CtListSet(c, i, CtArg(1, nt, -1, -1, 0));
+        args := c;
+      end;
+    end;
+  end;
   { a value argument that does not fold yet is value-dependent
     (ic<bool, local> where local's initializer uses F): no instance now,
     or it would be keyed by a value it does not have }

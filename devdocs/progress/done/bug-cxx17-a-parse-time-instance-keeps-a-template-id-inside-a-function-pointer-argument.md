@@ -51,3 +51,9 @@ in ~/.claude/projects/-home-neo-pxx/scripts/wip/parse-time-instance-with-templat
    parse time too early (see CpSameRedeclType's note on gcc's splay-tree-utils).
 3. In sema, map a class whose instance arguments still hold resolvable template-ids to the instance
    of its resolved arguments (outer and nested classes).
+
+## Fixed 2026-12-27
+
+Way out 2, narrowed: CxtSpecScope makes the instances of concrete class template-ids found inside a
+function type in an argument (CxtFnArgConcrete), before instantiating at parse time. Elsewhere in an
+argument a template-id stays. Test: test/cpp17/a_qualified_member_type_written_with_a_function_pointer_argument_names_the_same_instance.cpp.
