@@ -1304,6 +1304,17 @@ begin
       if a < 0 then Exit;
       CtListSet(args, i, a);
     end;
+    { a member template of a class template's pattern: the enclosing
+      instance's copy of it, whose members have the outer arguments
+      (googlemock's ReturnAction<R>::Impl<U>::State in a member of
+      ReturnAction<DIInliningInfo>::Impl<...>: the pattern's Impl<U>
+      left State's `const R &` as R) }
+    if (CxtNIDepth < 32) and (CtDScope[tmpl] >= 0) and (CtSKind[CtDScope[tmpl]] = cskClass) then begin
+      Inc(CxtNIDepth);
+      i := CxtNestedInstance(tmpl);
+      Dec(CxtNIDepth);
+      if (i >= 0) and (i <> tmpl) and (CtDKind[i] = cdkTemplate) then tmpl := i;
+    end;
     o := CxtInstantiateClass(tmpl, args);
   end
   else if (ts >= 0) and (CtSKind[ts] = cskTemplate) and (CtSOwner[ts] < 0) and (CtDTArgs[o] >= 0) and
