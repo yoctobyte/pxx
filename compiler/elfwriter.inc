@@ -6038,6 +6038,100 @@ end;
 { The cuts and their symbol indices; section indices come later, once the
   relocations are counted. `firstSecSym` is where the section symbols start --
   after the thunk symbols, inside the LOCAL block. }
+{ A local function every caller of which sits in one named section, and
+  whose address nothing takes, is code of that section: it goes there too.
+  gcc inlines such a helper (memblock.h's `static inline` memblock_alloc_node,
+  called from __init code, calling __init memblock_alloc_try_nid); pxx emits
+  it out of line, and in .text it is a reference from .text to .init.text
+  that modpost refuses (boot attempt 14). Repeated until nothing moves, so a
+  helper of such a helper follows. Only under --function-sections. }
+procedure ObjPropagateProcSections;
+var i, k, n, lo, hi, mid, caller, callee: Integer;
+    order: array of Integer;
+    sec: array of AnsiString;
+    taken, mixed: array of Boolean;
+    changed: Boolean;
+  function OwnerOf(pos: Integer): Integer;
+  begin
+    Result := -1;
+    lo := 0; hi := n - 1;
+    while lo <= hi do
+    begin
+      mid := (lo + hi) div 2;
+      if Procs[order[mid]].BodyAddr <= pos then
+      begin
+        if pos < ProcBodyEnd[order[mid]] then begin Result := order[mid]; Exit; end;
+        lo := mid + 1;
+      end
+      else hi := mid - 1;
+    end;
+  end;
+  function SecOf(p: Integer): AnsiString;
+  begin
+    Result := '';
+    if (p < Length(ProcSectionName)) then Result := ProcSectionName[p];
+  end;
+  { Linux's init-time sections, between which .ref.text may stand: it may
+    reference them and they may call it (modpost's whitelist; mm/sparse.c's
+    __ref sparse_index_alloc and __init sparse_init_nid both call the helper) }
+  function InitLike(const t: AnsiString): Boolean;
+  begin
+    Result := (t = '.init.text') or (t = '.ref.text') or (t = '.meminit.text');
+  end;
+begin
+  if not FunctionSections or (ProcCount = 0) then Exit;
+  { the defined procs by body address }
+  SetLength(order, ProcCount);
+  n := 0;
+  for i := 0 to ProcCount - 1 do
+    if ObjProcIsDefined(i) and (ProcBodyEnd[i] > Procs[i].BodyAddr) then
+    begin
+      k := n;
+      while (k > 0) and (Procs[order[k - 1]].BodyAddr > Procs[i].BodyAddr) do
+      begin order[k] := order[k - 1]; Dec(k); end;
+      order[k] := i;
+      Inc(n);
+    end;
+  if n = 0 then Exit;
+  SetLength(taken, ProcCount);
+  for i := 0 to ProcCount - 1 do taken[i] := ObjProcIsExported(i) or not ObjProcIsDefined(i);
+  for i := 0 to ProcAddrFixCount - 1 do
+    if (ProcAddrFix[i].ProcIdx >= 0) and (ProcAddrFix[i].ProcIdx < ProcCount) then
+      taken[ProcAddrFix[i].ProcIdx] := True;
+  for i := 0 to CDRCount - 1 do
+    if (CDRKind[i] = CDR_PROC) and (CDRTarget[i] >= 0) and (CDRTarget[i] < ProcCount) and
+       not (CDRPc32[i] and (CDRAddend[i] <> 0) and (CDRAddend[i] <> -4)) then
+      taken[CDRTarget[i]] := True;
+  SetLength(sec, ProcCount);
+  SetLength(mixed, ProcCount);
+  repeat
+    changed := False;
+    for i := 0 to ProcCount - 1 do begin sec[i] := ''; mixed[i] := False; end;
+    for i := 0 to CallFixCount - 1 do
+    begin
+      callee := CallFix[i].ProcIdx;
+      if (callee < 0) or (callee >= ProcCount) or taken[callee] then Continue;
+      caller := OwnerOf(CallFix[i].CodePos);
+      if caller = callee then Continue;
+      if caller < 0 then begin mixed[callee] := True; Continue; end;
+      if SecOf(caller) = '' then mixed[callee] := True
+      else if sec[callee] = '' then sec[callee] := SecOf(caller)
+      else if sec[callee] <> SecOf(caller) then
+      begin
+        if InitLike(sec[callee]) and InitLike(SecOf(caller)) then sec[callee] := '.ref.text'
+        else mixed[callee] := True;
+      end;
+    end;
+    for i := 0 to ProcCount - 1 do
+      if (not taken[i]) and (not mixed[i]) and (sec[i] <> '') and (SecOf(i) = '') then
+      begin
+        if Length(ProcSectionName) <= i then SetLength(ProcSectionName, ProcCount + 1);
+        ProcSectionName[i] := sec[i];
+        changed := True;
+      end;
+  until not changed;
+end;
+
 procedure ObjPlanCuts(firstSecSym: Integer);
 var i, j, gap, t: Integer; s, u: AnsiString;
 begin
@@ -8787,6 +8881,7 @@ begin
 
   { --function-sections: one STT_SECTION symbol per cut after the head (whose
     section symbol is the fixed symbol 1), LOCAL, after the thunk symbols. }
+  ObjPropagateProcSections;
   ObjPlanCuts(4 + numLocalProcs + numLocalData + nThunkSym);
   { and the data cuts' after them -- see ObjPlanDataCuts }
   ObjPlanDataCuts(4 + numLocalProcs + numLocalData + nThunkSym + ObjCutCount - 1);

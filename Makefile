@@ -21860,6 +21860,8 @@ test-core: $(COMPILER)
 	  gcc -o $(TESTTMP)/c_fsai $(TESTTMP)/c_fsai.o && \
 	  ./$(COMPILER) --link -o $(TESTTMP)/c_fsai_p $(TESTTMP)/c_fsai.o > /dev/null && \
 	  tools/expect_same.sh c_function_section_attribute_is_its_section "$$(for s in parse setup plain; do n=$$(readelf -sW $(TESTTMP)/c_fsai.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_fsai.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)$$($(TESTTMP)/c_fsai) $$($(TESTTMP)/c_fsai_p)" ".init.text .init.text .text.plain 7 2 7 2"
+	@./$(COMPILER) -O2 --emit-obj --function-sections -ffreestanding -mcmodel=kernel test/c_local_helper_follows_its_callers_section.c $(TESTTMP)/c_lhfc.o > /dev/null && \
+	  tools/expect_same.sh c_local_helper_follows_its_callers_section "$$(for s in alloc_node alloc_inner alloc_both alloc_plain alloc_taken; do n=$$(readelf -sW $(TESTTMP)/c_lhfc.o | awk -v s=$$s '$$8==s {print $$7}'); readelf -SW $(TESTTMP)/c_lhfc.o | sed 's/^ *\[ *\([0-9]*\)\] /\1 /' | awk -v n=$$n '$$1==n {printf "%s ", $$2}'; done)" ".init.text .init.text .ref.text .text.alloc_plain .text.alloc_taken "
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \
