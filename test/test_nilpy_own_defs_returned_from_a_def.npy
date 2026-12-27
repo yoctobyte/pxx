@@ -1,0 +1,18 @@
+def main():
+    g = 7; s = "t"
+    def outer():
+        def g(): return 3
+        def s(a): return a + 1
+        h = g; k = [g, s]
+        return h, k, g() + s(2)
+    a, b, c = outer(); print(a(), b[0](), b[1](4), c, g, s)
+    def o2():
+        def g(): return "x"
+        h = g
+        return h
+    print(o2()(), g + 1)
+    def o3():
+        def s(): return 1.5
+        d = {"s": s}; return d
+    print(o3()["s"](), s)
+main()

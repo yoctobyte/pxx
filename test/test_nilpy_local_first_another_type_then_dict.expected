@@ -1,0 +1,102 @@
+int dict item dict_items([('k', 1)]) {'k': 1}
+int dict get( 1 {'k': 1}
+int dict setd 2 {'k': 1, 'z': 2}
+int dict pop( 1 {}
+int dict upda None {'k': 1, 'q': 1}
+int dict keys dict_keys(['k']) {'k': 1}
+float dict item dict_items([('k', 1)]) {'k': 1}
+float dict get( 1 {'k': 1}
+float dict setd 2 {'k': 1, 'z': 2}
+float dict pop( 1 {}
+float dict upda None {'k': 1, 'q': 1}
+float dict keys dict_keys(['k']) {'k': 1}
+str dict item dict_items([('k', 1)]) {'k': 1}
+str dict get( 1 {'k': 1}
+str dict setd 2 {'k': 1, 'z': 2}
+str dict pop( 1 {}
+str dict upda None {'k': 1, 'q': 1}
+str dict keys dict_keys(['k']) {'k': 1}
+bytes dict item dict_items([('k', 1)]) {'k': 1}
+bytes dict get( 1 {'k': 1}
+bytes dict setd 2 {'k': 1, 'z': 2}
+bytes dict pop( 1 {}
+bytes dict upda None {'k': 1, 'q': 1}
+bytes dict keys dict_keys(['k']) {'k': 1}
+list dict item dict_items([('k', 1)]) {'k': 1}
+list dict get( 1 {'k': 1}
+list dict setd 2 {'k': 1, 'z': 2}
+list dict pop( 1 {}
+list dict upda None {'k': 1, 'q': 1}
+list dict keys dict_keys(['k']) {'k': 1}
+set dict item dict_items([('k', 1)]) {'k': 1}
+set dict get( 1 {'k': 1}
+set dict setd 2 {'k': 1, 'z': 2}
+set dict pop( 1 {}
+set dict upda None {'k': 1, 'q': 1}
+set dict keys dict_keys(['k']) {'k': 1}
+tuple dict item dict_items([('k', 1)]) {'k': 1}
+tuple dict get( 1 {'k': 1}
+tuple dict setd 2 {'k': 1, 'z': 2}
+tuple dict pop( 1 {}
+tuple dict upda None {'k': 1, 'q': 1}
+tuple dict keys dict_keys(['k']) {'k': 1}
+none dict item dict_items([('k', 1)]) {'k': 1}
+none dict get( 1 {'k': 1}
+none dict setd 2 {'k': 1, 'z': 2}
+none dict pop( 1 {}
+none dict upda None {'k': 1, 'q': 1}
+none dict keys dict_keys(['k']) {'k': 1}
+bool dict item dict_items([('k', 1)]) {'k': 1}
+bool dict get( 1 {'k': 1}
+bool dict setd 2 {'k': 1, 'z': 2}
+bool dict pop( 1 {}
+bool dict upda None {'k': 1, 'q': 1}
+bool dict keys dict_keys(['k']) {'k': 1}
+obj dict item dict_items([('k', 1)]) {'k': 1}
+obj dict get( 1 {'k': 1}
+obj dict setd 2 {'k': 1, 'z': 2}
+obj dict pop( 1 {}
+obj dict upda None {'k': 1, 'q': 1}
+obj dict keys dict_keys(['k']) {'k': 1}
+gen dict item dict_items([('k', 1)]) {'k': 1}
+gen dict get( 1 {'k': 1}
+gen dict setd 2 {'k': 1, 'z': 2}
+gen dict pop( 1 {}
+gen dict upda None {'k': 1, 'q': 1}
+gen dict keys dict_keys(['k']) {'k': 1}
+deque dict item dict_items([('k', 1)]) {'k': 1}
+deque dict get( 1 {'k': 1}
+deque dict setd 2 {'k': 1, 'z': 2}
+deque dict pop( 1 {}
+deque dict upda None {'k': 1, 'q': 1}
+deque dict keys dict_keys(['k']) {'k': 1}
+file dict item dict_items([('k', 1)]) {'k': 1}
+file dict get( 1 {'k': 1}
+file dict setd 2 {'k': 1, 'z': 2}
+file dict pop( 1 {}
+file dict upda None {'k': 1, 'q': 1}
+file dict keys dict_keys(['k']) {'k': 1}
+ba dict item dict_items([('k', 1)]) {'k': 1}
+ba dict get( 1 {'k': 1}
+ba dict setd 2 {'k': 1, 'z': 2}
+ba dict pop( 1 {}
+ba dict upda None {'k': 1, 'q': 1}
+ba dict keys dict_keys(['k']) {'k': 1}
+fn dict item dict_items([('k', 1)]) {'k': 1}
+fn dict get( 1 {'k': 1}
+fn dict setd 2 {'k': 1, 'z': 2}
+fn dict pop( 1 {}
+fn dict upda None {'k': 1, 'q': 1}
+fn dict keys dict_keys(['k']) {'k': 1}
+date dict item dict_items([('k', 1)]) {'k': 1}
+date dict get( 1 {'k': 1}
+date dict setd 2 {'k': 1, 'z': 2}
+date dict pop( 1 {}
+date dict upda None {'k': 1, 'q': 1}
+date dict keys dict_keys(['k']) {'k': 1}
+match dict item dict_items([('k', 1)]) {'k': 1}
+match dict get( 1 {'k': 1}
+match dict setd 2 {'k': 1, 'z': 2}
+match dict pop( 1 {}
+match dict upda None {'k': 1, 'q': 1}
+match dict keys dict_keys(['k']) {'k': 1}

@@ -1918,7 +1918,7 @@ begin
   i := PySubOuter(k, m);
   while i > m do
   begin
-    if (Tokens[i].Kind = tkFunction) and PySubDefOwn(i, PyNcEnd(i), w) then Exit;
+    if (Tokens[i].Kind = tkFunction) and PySubDefOwn(i, PyNcEnd(i), w) and not PySubNonlocalOf(i, w) then Exit;
     i := PySubOuter(i, m);
   end;
   { a header's own parameters }
@@ -2472,6 +2472,42 @@ begin
   end;
 end;
 
+{ Does the class body [j, e) bind nm itself? What its methods bind is theirs,
+  and what a comprehension or a lambda in a value binds is that value's. }
+function PySubBodyBinds(j, e, lo: Integer; const nm: AnsiString): Boolean;
+var k, q, br: Integer;
+begin
+  Result := True;
+  k := j;
+  while k < e do
+  begin
+    if not PyNcLineStart(k, lo) or (Tokens[k].Kind in [tkNewline, tkIndent, tkDedent]) then begin Inc(k); Continue; end;
+    if Tokens[k].Kind = tkFunction then
+    begin
+      q := PyNcEnd(k);
+      if (q <= k) or PyNcIs(k + 1, nm) then Exit;
+      k := q;
+      Continue;
+    end;
+    q := k;
+    br := 0;
+    while (q < e) and not (Tokens[q].Kind in [tkNewline, tkIndent, tkDedent]) do
+    begin
+      if Tokens[q].Kind in [tkLParen, tkLBrack, tkBegin] then Inc(br)
+      else if Tokens[q].Kind in [tkRParen, tkRBrack, tkEnd] then Dec(br)
+      else if (br = 0) and (Tokens[q].Kind = tkAssign) and PyNcIs(q - 1, nm) then Exit;
+      Inc(q);
+    end;
+    if (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind in [tkAssign, tkColon]) then
+    begin
+      if PyNcIs(k, nm) then Exit;
+    end
+    else if PyNcBinds(k, q, -1, -1, nm) then Exit;
+    k := q;
+  end;
+  Result := False;
+end;
+
 { `items = []` in the body of a class in a def: evaluated where the class
   statement is, and given to every instance. When the class is a base, or read by
   its name, the value goes into the class behind the statement instead. }
@@ -2557,7 +2593,7 @@ begin
               if (Tokens[i].Kind = tkIdent) and (Tokens[i - 1].Kind <> tkDot) then
               begin
                 { a name of the class body itself }
-                if PyNcBinds(j, e, -1, -1, PyLexTokText(i)) then Exit;
+                if PySubBodyBinds(j, e, lo, PyLexTokText(i)) then Exit;
                 if PyNcBinds(dA, dB, c, e, PyLexTokText(i)) then defNames := True;
               end;
               Inc(i);

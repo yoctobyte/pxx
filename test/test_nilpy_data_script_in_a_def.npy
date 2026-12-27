@@ -1,0 +1,47 @@
+import time, datetime, collections, itertools, re, json, os
+def main():
+    data = """id,name,score
+1,Ann,3.5
+2,Bob,
+3,Cy,7"""
+    rows = [l.split(",") for l in data.splitlines()]
+    head, *rows = rows
+    rows = [dict(zip(head, r)) for r in rows]
+    for r in rows: r["score"] = float(r["score"]) if r["score"] else None
+    print(rows)
+    tot = 0
+    for r in rows:
+        if r["score"] is None: continue
+        tot += r["score"]
+    print(tot, tot / len(rows))
+    r = max(rows, key=lambda r: r["score"] or 0); print(r["name"])
+    name = [r["name"] for r in rows]; name = ", ".join(name); print(name)
+    line = "2024-03-05 12:30:01 ERROR [db] lost: 5 retries"
+    m = re.match(r"(?P<d>\S+) (?P<t>\S+) (?P<lvl>\w+) \[(\w+)\] (.*)", line)
+    print(m.groupdict(), m.group(4), m[5]); m = m.groups(); print(len(m))
+    d = datetime.datetime.strptime(" ".join(m[:2]), "%Y-%m-%d %H:%M:%S"); print(d, d.weekday(), d.isoformat()); d += datetime.timedelta(hours=13); print(d.date()); d = d - datetime.datetime(2024, 1, 1); print(d.days, d)
+    groups = {}
+    for k, g in itertools.groupby(sorted("banana band".split() + ["cat"], key=lambda w: w[0]), key=lambda w: w[0]): groups[k] = list(g)
+    print(groups); k = groups; print(k["b"]); g = 9.5; print(g)
+    stack = []
+    for tok in "3 4 + 2 * 7 /".split():
+        if tok in "+-*/": b = stack.pop(); a = stack.pop(); stack.append({"+": a + b, "-": a - b, "*": a * b, "/": a / b}[tok])
+        else: stack.append(int(tok))
+    print(stack, a, b)
+    def fib(n, memo={}):
+        if n in memo: return memo[n]
+        if n < 2: return n
+        memo[n] = fib(n - 1) + fib(n - 2); return memo[n]
+    print(fib(100), fib.__defaults__[0][10])
+    a = [1, 2, 3]; b = a; b += [4]; print(a is b, a); b = b + [5]; print(len(a), len(b)); a = b = 0; print(a, b); a = b = []; a.append(1); print(b)
+    P = collections.namedtuple("P", "x y"); p = P(1, 2); p = p._replace(x=5); print(p, p.x + p.y); p = p[0]; print(p); p = P(*"ab"); print(p)
+    cfg = {"a": {"b": [1, {"c": "deep"}]}}; v = cfg
+    for step in ("a", "b", 1, "c"): v = v[step]
+    print(v); v = v.upper(); print(v); v = v.encode(); print(v); v = list(v); print(v); v = sum(v); print(v)
+    t = time.time(); t = time.time() - t; print(t < 5); t = "%05.1f|%-6s|%+d|%x" % (3.14159, "ab", 7, 255); print(t)
+    res = None
+    for x in [3, "a", None, 2.5, (1, 2), [1], {"k": 1}]:
+        res = (res or "") + type(x).__name__[0]
+    print(res); x = x["k"]; print(x); x = -x; print(x); x = not x; print(x)
+
+main()

@@ -1,0 +1,84 @@
+import functools, itertools, collections
+def main():
+    def memo(f):
+        c = {}
+        @functools.wraps(f)
+        def w(*a):
+            if a not in c: c[a] = f(*a)
+            return c[a]
+        w.cache = c; return w
+    @memo
+    def fib(n): return n if n < 2 else fib(n - 1) + fib(n - 2)
+    print(fib(30), len(fib.cache), fib.__name__)
+    def make(kind):
+        if kind == "add":
+            def f(a, b): return a + b
+        elif kind == "mul":
+            def f(a, b): return a * b
+        else: f = None
+        return f
+    f = make("add"); print(f(1, 2)); f = make("mul"); print(f(3, 4)); f = make("x"); print(f)
+    f = 3.5; print(f / 2); f = [f]; print(f)
+    def counter(start=0):
+        n = start
+        def inc(by=1):
+            nonlocal n
+            n += by; return n
+        def get(): return n
+        return inc, get
+    inc, get = counter(5); inc(); inc(2.5); print(get()); n = 1; print(n, get())
+    def pipeline(*fs):
+        def run(x):
+            for f in fs: x = f(x)
+            return x
+        return run
+    p = pipeline(str, lambda s: s + "0", int, lambda i: [i] * 2, len); print(p(4)); p = p(9) + 1; print(p)
+    ops = [lambda x, i=i: x + i for i in range(3)]; print([o(10) for o in ops]); ops = {o(1): o for o in ops}; print(sorted(ops), ops[2](5))
+    late = [lambda: i for i in range(3)]; print([g() for g in late])
+    def tree(depth, br=2):
+        def grow(d, path):
+            if d == 0: yield path; return
+            for i in range(br): yield from grow(d - 1, path + (i,))
+        return list(grow(depth, ()))
+    t = tree(2); print(t); t = len(t); print(t); t = str(t) * 2; print(t)
+    class Ev:
+        def __init__(self): self.h = collections.defaultdict(list)
+        def on(self, name):
+            def reg(fn): self.h[name].append(fn); return fn
+            return reg
+        def fire(self, name, *a): return [fn(*a) for fn in self.h[name]]
+    ev = Ev()
+    @ev.on("x")
+    def hx(v): return v * 2
+    @ev.on("x")
+    def hx2(v): return v, v
+    print(ev.fire("x", 4), ev.fire("nope")); name = "x"; ev = ev.fire(name, "s"); print(ev)
+    def curry(f, n):
+        def g(*a):
+            if len(a) >= n: return f(*a)
+            def h(*b): return g(*a, *b)
+            return h
+        return g
+    add3 = curry(lambda a, b, c: a + b + c, 3); print(add3(1)(2)(3), add3(1, 2)(3), add3("a")("b", "c"))
+    h = 1; g = "g"; a = b = c = None; print(h, g, a, b, c)
+    def outer(x):
+        y = x
+        def mid(z):
+            nonlocal y
+            y = [y, z]
+            def inner(): nonlocal y; y = {"y": y}; return y
+            return inner
+        return mid(x * 2)(), y
+    print(outer(2), outer("q")); x = outer(1.5); print(x[0]["y"]); y, z = x; print(z)
+    def gen(n):
+        def sq(k): return k * k
+        for k in range(n):
+            got = yield sq(k)
+            if got: yield got
+    g = gen(4); print(next(g), g.send("hi"), list(g)); sq = 0; k = "k"; print(sq, k)
+    res = []
+    for f in (len, sum, max, sorted): res.append(f([3, 1, 2]))
+    print(res); res = dict(enumerate(res)); print(res); res = res.get(9, "none"); print(res)
+    total = functools.reduce(lambda acc, x: {**acc, x: len(x)}, ["a", "bb"], {}); print(total); total = sum(total.values()); print(total); total /= 2; print(total)
+
+main()

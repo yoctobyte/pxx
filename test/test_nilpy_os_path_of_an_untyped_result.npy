@@ -1,0 +1,21 @@
+import os
+# text from an untyped method call, in a program that also uses bytes
+def base(path):
+    return os.path.basename(path.rstrip("/"))
+def base2(path):
+    sep = "/"
+    return os.path.basename(path.rstrip(sep))
+def mv(src, dst):
+    return os.path.join(dst, base(src))
+def parts(p):
+    return os.path.split(p.strip()), os.path.splitext(p.lower()), os.path.dirname(p.replace("x", "y"))
+def there(p):
+    return os.path.exists(p.rstrip("/")), os.path.isdir(p.strip()), os.path.isabs(p.lstrip())
+print(base("a/one"), base2("a/one/"), mv("one", "dir"))
+print(base(b"a/one"[:1].decode()), base(b"a/c".decode()))
+print(parts(" ax/B.TXT "), there("/tmp/"))
+b = b"q/r.txt"
+print(os.path.basename(b), os.path.join(b, b"s"), os.path.split(b), os.path.exists(b), os.path.basename(b.rstrip(b"t")))
+def typed(p: bytes):
+    return os.path.basename(p.rstrip(b"/")), os.path.dirname(p)
+print(typed(b"u/v/"))

@@ -1,0 +1,32 @@
+[{'id': '1', 'name': 'Ann', 'score': 3.5}, {'id': '2', 'name': 'Bob', 'score': None}, {'id': '3', 'name': 'Cy', 'score': 7.0}]
+10.5 3.5
+Cy
+Ann, Bob, Cy
+{'d': '2024-03-05', 't': '12:30:01', 'lvl': 'ERROR'} db lost: 5 retries
+5
+2024-03-05 12:30:01 1 2024-03-05T12:30:01
+2024-03-06
+65 65 days, 1:30:01
+{'b': ['banana', 'band'], 'c': ['cat']}
+['banana', 'band']
+9.5
+[2.0] 14 7
+354224848179261915075 55
+True [1, 2, 3, 4]
+4 5
+0 0
+[1]
+P(x=5, y=2) 7
+5
+P(x='a', y='b')
+deep
+DEEP
+b'DEEP'
+[68, 69, 69, 80]
+286
+True
+003.1|ab    |+7|ff
+isNftld
+1
+-1
+False

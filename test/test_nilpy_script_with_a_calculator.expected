@@ -1,0 +1,24 @@
+1+2*3 -> 7
+2^3^2 -> 512
+-(4-6)*2.5 -> 5.0
+x = 10 / 4 -> 2.5
+x*2 -> 5.0
+max(1, x, sq(3)) -> 9
+2 $ 3 !! SyntaxError bad char '$' at 2
+nope !! NameError nope
+1 2 !! SyntaxError trailing '2'
+1/0 !! ZeroDivisionError division by zero
+7/4 3.30 2 2j (1, 2)
+b'aaaaaaaa' 891568578 Ll &lt;a&amp;b&gt; {'a': ['1', '3'], 'b': ['2']}
+[' a', '-b', '+x', ' c'] (calendar.THURSDAY, 29) ['a', 'b c', 'd'] ['a.py']
+{'key0': [],
+ 'key1': [0, 1, 2],
+ 'key2': [0, 1, 2, 3, 4, 5],
+ 'key3': [0, 1, 2, 3, 4, 5, 6, 7, 8],
+ 'key4': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]}
+array('i', [1, 2, 3, 4]) 10 [2, 3]
+('fn', (1,), {'b': 2}, 7) docs (x, y=1, *, z=0) docs
+'to_buf\n'
+to_buf
+namespace(a=1, b=[2]) {'a': 1, 'b': [2]}
+[2]

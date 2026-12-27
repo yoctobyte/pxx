@@ -1,0 +1,32 @@
+a/b/x.txt 6 - .txt
+a/b/y.log 11 - .log
+a/b/z.txt 16 - .txt
+33 11.0
+000033
+['x.txt', 'y.log', 'z.txt']
+'ping\n' None 0
+Command '['false']' returned non-zero exit status 1. 1
+Command '['sleep', '5']' timed out after 0.05 seconds
+True No such file or directory FileNotFoundError none
+('a', 2, 3.5) 2 ['n', 'c', 's']
+('b', 1, None) 1 ['n', 'c', 's']
+3
+[{'id': 1, 'n': 'a', 'v': 1.5}, {'id': 3, 'n': 'a', 'v': 2.0}]
+['r', '  a', '    aa', '  b']
+False a
+caught zero
+ret
+K 'k' ValueError cause
+end
+[0, 1, 2, 3]
+(0, 1, 2, 3)
+RuntimeError: outer ZeroDivisionError 1
+True
+[]
+True
+b'x'
+'hidden\n'
+7
+b'1\n'
+['x.txt', 'y.log', 'z.txt']
+False

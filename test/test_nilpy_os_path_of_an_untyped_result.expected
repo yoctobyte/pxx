@@ -1,0 +1,5 @@
+one one dir/one
+a c
+(('ax', 'B.TXT'), (' ax/b', '.txt '), ' ay') (True, True, True)
+b'r.txt' b'q/r.txt/s' (b'q', b'r.txt') False b'r.tx'
+(b'v', b'u/v')

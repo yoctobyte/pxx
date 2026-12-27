@@ -8056,6 +8056,48 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n111_9 | diff -u test/test_nilpy_builtins_wrapped_by_a_decorator.expected -
 	./$(COMPILER) test/test_nilpy_keys_with_their_own_hash.npy $(TESTTMP)/test_nilpy_n111_10
 	$(TESTTMP)/test_nilpy_n111_10 | diff -u test/test_nilpy_keys_with_their_own_hash.expected -
+	./$(COMPILER) test/test_nilpy_short_names_in_long_scripts.npy $(TESTTMP)/test_nilpy_n112_0
+	$(TESTTMP)/test_nilpy_n112_0 | diff -u test/test_nilpy_short_names_in_long_scripts.expected -
+	./$(COMPILER) test/test_nilpy_script_with_reused_names.npy $(TESTTMP)/test_nilpy_n112_1
+	$(TESTTMP)/test_nilpy_n112_1 | diff -u test/test_nilpy_script_with_reused_names.expected -
+	./$(COMPILER) test/test_nilpy_script_that_reads_data.npy $(TESTTMP)/test_nilpy_n112_2
+	$(TESTTMP)/test_nilpy_n112_2 | diff -u test/test_nilpy_script_that_reads_data.expected -
+	./$(COMPILER) test/test_nilpy_script_with_a_calculator.npy $(TESTTMP)/test_nilpy_n112_3
+	$(TESTTMP)/test_nilpy_n112_3 | diff -u test/test_nilpy_script_with_a_calculator.expected -
+	./$(COMPILER) test/test_nilpy_script_with_files_and_processes.npy $(TESTTMP)/test_nilpy_n112_4
+	$(TESTTMP)/test_nilpy_n112_4 | diff -u test/test_nilpy_script_with_files_and_processes.expected -
+	./$(COMPILER) test/test_nilpy_calculator_in_a_method.npy $(TESTTMP)/test_nilpy_n112_5
+	$(TESTTMP)/test_nilpy_n112_5 | diff -u test/test_nilpy_calculator_in_a_method.expected -
+	./$(COMPILER) test/test_nilpy_data_script_in_a_def.npy $(TESTTMP)/test_nilpy_n112_6
+	$(TESTTMP)/test_nilpy_n112_6 | diff -u test/test_nilpy_data_script_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_reused_names_in_a_method.npy $(TESTTMP)/test_nilpy_n112_7
+	$(TESTTMP)/test_nilpy_n112_7 | diff -u test/test_nilpy_reused_names_in_a_method.expected -
+	./$(COMPILER) test/test_nilpy_files_script_in_a_def.npy $(TESTTMP)/test_nilpy_n112_8
+	$(TESTTMP)/test_nilpy_n112_8 | diff -u test/test_nilpy_files_script_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_class_values_in_a_def.npy $(TESTTMP)/test_nilpy_n112_9
+	$(TESTTMP)/test_nilpy_n112_9 | diff -u test/test_nilpy_class_values_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_own_def_named_like_an_outer_local.npy $(TESTTMP)/test_nilpy_n112_10
+	$(TESTTMP)/test_nilpy_n112_10 | diff -u test/test_nilpy_own_def_named_like_an_outer_local.expected -
+	./$(COMPILER) test/test_nilpy_own_defs_returned_from_a_def.npy $(TESTTMP)/test_nilpy_n112_11
+	$(TESTTMP)/test_nilpy_n112_11 | diff -u test/test_nilpy_own_defs_returned_from_a_def.expected -
+	./$(COMPILER) test/test_nilpy_closures_with_reused_names.npy $(TESTTMP)/test_nilpy_n112_12
+	$(TESTTMP)/test_nilpy_n112_12 | diff -u test/test_nilpy_closures_with_reused_names.expected -
+	./$(COMPILER) test/test_nilpy_closures_with_reused_names_in_a_def.npy $(TESTTMP)/test_nilpy_n112_13
+	$(TESTTMP)/test_nilpy_n112_13 | diff -u test/test_nilpy_closures_with_reused_names_in_a_def.expected -
+	./$(COMPILER) test/test_nilpy_names_of_nested_defs.npy $(TESTTMP)/test_nilpy_n112_14
+	$(TESTTMP)/test_nilpy_n112_14 | diff -u test/test_nilpy_names_of_nested_defs.expected -
+	./$(COMPILER) test/test_nilpy_local_first_text_then_date.npy $(TESTTMP)/test_nilpy_n112_15
+	$(TESTTMP)/test_nilpy_n112_15 | diff -u test/test_nilpy_local_first_text_then_date.expected -
+	./$(COMPILER) test/test_nilpy_local_first_another_type_then_list.npy $(TESTTMP)/test_nilpy_n112_16
+	$(TESTTMP)/test_nilpy_n112_16 | diff -u test/test_nilpy_local_first_another_type_then_list.expected -
+	./$(COMPILER) test/test_nilpy_local_first_another_type_then_object.npy $(TESTTMP)/test_nilpy_n112_17
+	$(TESTTMP)/test_nilpy_n112_17 | diff -u test/test_nilpy_local_first_another_type_then_object.expected -
+	./$(COMPILER) test/test_nilpy_local_first_another_type_then_generator.npy $(TESTTMP)/test_nilpy_n112_18
+	$(TESTTMP)/test_nilpy_n112_18 | diff -u test/test_nilpy_local_first_another_type_then_generator.expected -
+	./$(COMPILER) test/test_nilpy_local_first_another_type_then_dict.npy $(TESTTMP)/test_nilpy_n112_19
+	$(TESTTMP)/test_nilpy_n112_19 | diff -u test/test_nilpy_local_first_another_type_then_dict.expected -
+	./$(COMPILER) test/test_nilpy_os_path_of_an_untyped_result.npy $(TESTTMP)/test_nilpy_n112b_0
+	$(TESTTMP)/test_nilpy_n112b_0 | diff -u test/test_nilpy_os_path_of_an_untyped_result.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

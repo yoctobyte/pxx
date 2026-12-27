@@ -1,0 +1,114 @@
+import collections, io, datetime, re
+class Ob:
+    def __init__(self, n): self.n = n; self.kids = []
+    def go(self): return self.n + 1
+    def put(self, k=1): self.n = k; return k
+def mk(n):
+    for i in range(n): yield i
+def lst(n): return [n]
+def sh(x): return type(x).__name__ if type(x).__name__ in ("generator", "function", "Ob") or hasattr(x, "getvalue") else repr(x)
+class App:
+    def main(self):
+        v1 = 5
+        v1 = datetime.date(2024, 1, 2); r = v1.isoformat(); print("int", "date", "isof", sh(r), sh(v1))
+        v2 = 5
+        v2 = datetime.date(2024, 1, 2); r = v2.weekday(); print("int", "date", "week", sh(r), sh(v2))
+        v3 = 5
+        v3 = datetime.date(2024, 1, 2); r = v3.replace(day=5); print("int", "date", "repl", sh(r), sh(v3))
+        v4 = 2.5
+        v4 = datetime.date(2024, 1, 2); r = v4.isoformat(); print("float", "date", "isof", sh(r), sh(v4))
+        v5 = 2.5
+        v5 = datetime.date(2024, 1, 2); r = v5.weekday(); print("float", "date", "week", sh(r), sh(v5))
+        v6 = 2.5
+        v6 = datetime.date(2024, 1, 2); r = v6.replace(day=5); print("float", "date", "repl", sh(r), sh(v6))
+        v7 = "a b"
+        v7 = datetime.date(2024, 1, 2); r = v7.isoformat(); print("str", "date", "isof", sh(r), sh(v7))
+        v8 = "a b"
+        v8 = datetime.date(2024, 1, 2); r = v8.weekday(); print("str", "date", "week", sh(r), sh(v8))
+        v9 = "a b"
+        v9 = datetime.date(2024, 1, 2); r = v9.replace(day=5); print("str", "date", "repl", sh(r), sh(v9))
+        v10 = b"ab"
+        v10 = datetime.date(2024, 1, 2); r = v10.isoformat(); print("bytes", "date", "isof", sh(r), sh(v10))
+        v11 = b"ab"
+        v11 = datetime.date(2024, 1, 2); r = v11.weekday(); print("bytes", "date", "week", sh(r), sh(v11))
+        v12 = b"ab"
+        v12 = datetime.date(2024, 1, 2); r = v12.replace(day=5); print("bytes", "date", "repl", sh(r), sh(v12))
+        v13 = [3, 1]
+        v13 = datetime.date(2024, 1, 2); r = v13.isoformat(); print("list", "date", "isof", sh(r), sh(v13))
+        v14 = [3, 1]
+        v14 = datetime.date(2024, 1, 2); r = v14.weekday(); print("list", "date", "week", sh(r), sh(v14))
+        v15 = [3, 1]
+        v15 = datetime.date(2024, 1, 2); r = v15.replace(day=5); print("list", "date", "repl", sh(r), sh(v15))
+        v16 = {"k": 1}
+        v16 = datetime.date(2024, 1, 2); r = v16.isoformat(); print("dict", "date", "isof", sh(r), sh(v16))
+        v17 = {"k": 1}
+        v17 = datetime.date(2024, 1, 2); r = v17.weekday(); print("dict", "date", "week", sh(r), sh(v17))
+        v18 = {"k": 1}
+        v18 = datetime.date(2024, 1, 2); r = v18.replace(day=5); print("dict", "date", "repl", sh(r), sh(v18))
+        v19 = {1}
+        v19 = datetime.date(2024, 1, 2); r = v19.isoformat(); print("set", "date", "isof", sh(r), sh(v19))
+        v20 = {1}
+        v20 = datetime.date(2024, 1, 2); r = v20.weekday(); print("set", "date", "week", sh(r), sh(v20))
+        v21 = {1}
+        v21 = datetime.date(2024, 1, 2); r = v21.replace(day=5); print("set", "date", "repl", sh(r), sh(v21))
+        v22 = (1, 2)
+        v22 = datetime.date(2024, 1, 2); r = v22.isoformat(); print("tuple", "date", "isof", sh(r), sh(v22))
+        v23 = (1, 2)
+        v23 = datetime.date(2024, 1, 2); r = v23.weekday(); print("tuple", "date", "week", sh(r), sh(v23))
+        v24 = (1, 2)
+        v24 = datetime.date(2024, 1, 2); r = v24.replace(day=5); print("tuple", "date", "repl", sh(r), sh(v24))
+        v25 = None
+        v25 = datetime.date(2024, 1, 2); r = v25.isoformat(); print("none", "date", "isof", sh(r), sh(v25))
+        v26 = None
+        v26 = datetime.date(2024, 1, 2); r = v26.weekday(); print("none", "date", "week", sh(r), sh(v26))
+        v27 = None
+        v27 = datetime.date(2024, 1, 2); r = v27.replace(day=5); print("none", "date", "repl", sh(r), sh(v27))
+        v28 = True
+        v28 = datetime.date(2024, 1, 2); r = v28.isoformat(); print("bool", "date", "isof", sh(r), sh(v28))
+        v29 = True
+        v29 = datetime.date(2024, 1, 2); r = v29.weekday(); print("bool", "date", "week", sh(r), sh(v29))
+        v30 = True
+        v30 = datetime.date(2024, 1, 2); r = v30.replace(day=5); print("bool", "date", "repl", sh(r), sh(v30))
+        v31 = Ob(4)
+        v31 = datetime.date(2024, 1, 2); r = v31.isoformat(); print("obj", "date", "isof", sh(r), sh(v31))
+        v32 = Ob(4)
+        v32 = datetime.date(2024, 1, 2); r = v32.weekday(); print("obj", "date", "week", sh(r), sh(v32))
+        v33 = Ob(4)
+        v33 = datetime.date(2024, 1, 2); r = v33.replace(day=5); print("obj", "date", "repl", sh(r), sh(v33))
+        v34 = mk(3)
+        v34 = datetime.date(2024, 1, 2); r = v34.isoformat(); print("gen", "date", "isof", sh(r), sh(v34))
+        v35 = mk(3)
+        v35 = datetime.date(2024, 1, 2); r = v35.weekday(); print("gen", "date", "week", sh(r), sh(v35))
+        v36 = mk(3)
+        v36 = datetime.date(2024, 1, 2); r = v36.replace(day=5); print("gen", "date", "repl", sh(r), sh(v36))
+        v37 = collections.deque([1])
+        v37 = datetime.date(2024, 1, 2); r = v37.isoformat(); print("deque", "date", "isof", sh(r), sh(v37))
+        v38 = collections.deque([1])
+        v38 = datetime.date(2024, 1, 2); r = v38.weekday(); print("deque", "date", "week", sh(r), sh(v38))
+        v39 = collections.deque([1])
+        v39 = datetime.date(2024, 1, 2); r = v39.replace(day=5); print("deque", "date", "repl", sh(r), sh(v39))
+        v40 = io.StringIO("l1\nl2")
+        v40 = datetime.date(2024, 1, 2); r = v40.isoformat(); print("file", "date", "isof", sh(r), sh(v40))
+        v41 = io.StringIO("l1\nl2")
+        v41 = datetime.date(2024, 1, 2); r = v41.weekday(); print("file", "date", "week", sh(r), sh(v41))
+        v42 = io.StringIO("l1\nl2")
+        v42 = datetime.date(2024, 1, 2); r = v42.replace(day=5); print("file", "date", "repl", sh(r), sh(v42))
+        v43 = bytearray(b"xy")
+        v43 = datetime.date(2024, 1, 2); r = v43.isoformat(); print("ba", "date", "isof", sh(r), sh(v43))
+        v44 = bytearray(b"xy")
+        v44 = datetime.date(2024, 1, 2); r = v44.weekday(); print("ba", "date", "week", sh(r), sh(v44))
+        v45 = bytearray(b"xy")
+        v45 = datetime.date(2024, 1, 2); r = v45.replace(day=5); print("ba", "date", "repl", sh(r), sh(v45))
+        v46 = (lambda q=1: q)
+        v46 = datetime.date(2024, 1, 2); r = v46.isoformat(); print("fn", "date", "isof", sh(r), sh(v46))
+        v47 = (lambda q=1: q)
+        v47 = datetime.date(2024, 1, 2); r = v47.weekday(); print("fn", "date", "week", sh(r), sh(v47))
+        v48 = (lambda q=1: q)
+        v48 = datetime.date(2024, 1, 2); r = v48.replace(day=5); print("fn", "date", "repl", sh(r), sh(v48))
+        v49 = re.match("(a)", "a")
+        v49 = datetime.date(2024, 1, 2); r = v49.isoformat(); print("match", "date", "isof", sh(r), sh(v49))
+        v50 = re.match("(a)", "a")
+        v50 = datetime.date(2024, 1, 2); r = v50.weekday(); print("match", "date", "week", sh(r), sh(v50))
+        v51 = re.match("(a)", "a")
+        v51 = datetime.date(2024, 1, 2); r = v51.replace(day=5); print("match", "date", "repl", sh(r), sh(v51))
+App().main()

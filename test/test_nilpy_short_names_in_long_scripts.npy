@@ -1,0 +1,10 @@
+print({s: dict(a=s) for s in "ab"})
+s = [3]; s.append(4); print(s)
+f = lambda t: str(t) + "!"
+t = 5; t += 1; print(t, f(2))
+x = [1, 2, 3, 4]; b = "3"
+a = 1; print(x[a:int(b)]); a = "now text"; print(a)
+print([k for k in x if (lambda v: float(v))(k) > 2.5]); v = "v"; print(v, {b: int(b)}); b = None; print(b)
+def g():
+    print({q: list(q) for q in ["ab"]}); q = 7; return q
+print(g())

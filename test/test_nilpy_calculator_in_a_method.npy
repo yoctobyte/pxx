@@ -1,0 +1,65 @@
+import re, sys, io, os, tempfile, fractions, decimal, statistics, cmath, struct, base64, zlib, binascii, unicodedata, html, urllib.parse, uuid, secrets, difflib, pprint, calendar, locale, shlex, fnmatch, string, types, inspect, weakref, array
+class App:
+    def __init__(self): self.ok = 1
+    def main(self):
+        class Lexer:
+            TOK = [("NUM", r"\d+(\.\d+)?"), ("ID", r"[A-Za-z_]\w*"), ("OP", r"[-+*/^()=,]"), ("WS", r"\s+")]
+            def __init__(self, s): self.rx = re.compile("|".join(f"(?P<{n}>{p})" for n, p in self.TOK)); self.s = s; self.i = 0
+            def __iter__(self): return self
+            def __next__(self):
+                while self.i < len(self.s):
+                    m = self.rx.match(self.s, self.i)
+                    if not m: raise SyntaxError(f"bad char {self.s[self.i]!r} at {self.i}")
+                    self.i = m.end()
+                    if m.lastgroup != "WS": return m.lastgroup, m.group()
+                raise StopIteration
+        class Calc:
+            PREC = {"+": (1, "L"), "-": (1, "L"), "*": (2, "L"), "/": (2, "L"), "^": (3, "R")}
+            F = {"max": max, "min": min, "abs": abs, "sq": lambda x: x * x}
+            def __init__(self, **v): self.v = v
+            def ev(self, s):
+                self.t = list(Lexer(s)); self.p = 0
+                if len(self.t) > 1 and self.t[1] == ("OP", "="): n = self.t[0][1]; self.p = 2; self.v[n] = r = self.ex(1); return r
+                r = self.ex(1)
+                if self.p != len(self.t): raise SyntaxError("trailing " + repr(self.t[self.p][1]))
+                return r
+            def pk(self): return self.t[self.p][1] if self.p < len(self.t) else None
+            def nx(self): t = self.t[self.p]; self.p += 1; return t
+            def at(self):
+                k, x = self.nx()
+                if k == "NUM": return float(x) if "." in x else int(x)
+                if x == "-": return -self.ex(3)
+                if x == "(": r = self.ex(1); assert self.nx()[1] == ")"; return r
+                if self.pk() == "(":
+                    self.nx(); a = [self.ex(1)]
+                    while self.pk() == ",": self.nx(); a.append(self.ex(1))
+                    self.nx(); return self.F[x](*a)
+                try: return self.v[x]
+                except KeyError: raise NameError(x) from None
+            def ex(self, m):
+                l = self.at()
+                while (o := self.pk()) in self.PREC and self.PREC[o][0] >= m:
+                    p, a = self.PREC[self.nx()[1]]; r = self.ex(p + (a == "L"))
+                    l = {"+": lambda: l + r, "-": lambda: l - r, "*": lambda: l * r, "/": lambda: l / r, "^": lambda: l ** r}[o]()
+                return l
+        c = Calc(pi=3.14)
+        for s in ["1+2*3", "2^3^2", "-(4-6)*2.5", "x = 10 / 4", "x*2", "max(1, x, sq(3))", "2 $ 3", "nope", "1 2", "1/0"]:
+            try: print(s, "->", c.ev(s))
+            except (SyntaxError, NameError, ZeroDivisionError) as e: print(s, "!!", type(e).__name__, e)
+        print(fractions.Fraction(3, 4) + 1, decimal.Decimal("1.10") * 3, statistics.median([3, 1, 2]), cmath.sqrt(-4), struct.unpack("<hB", b"\1\0\2"))
+        print(zlib.decompress(zlib.compress(b"a" * 50))[:8], binascii.crc32(b"abc"), unicodedata.category("é"), html.escape("<a&b>"), urllib.parse.parse_qs("a=1&b=2&a=3"))
+        print(list(difflib.unified_diff("a\nb\nc".split(), "a\nx\nc".split(), lineterm=""))[3:], calendar.monthrange(2024, 2), shlex.split("a 'b c' d"), fnmatch.filter(["a.py", "b.c"], "*.py"))
+        pprint.pprint({"key%d" % i: list(range(i * 3)) for i in range(5)}, width=50)
+        a = array.array("i", [1, 2, 3]); a.extend([4]); print(a, sum(a), a[1:3].tolist())
+        def deco(*da, **dk):
+            def w(f):
+                def g(*a, **k): return (f.__name__, da, dk, f(*a, **k))
+                g.__wrapped__ = f; g.__doc__ = f.__doc__; return g
+            return w
+        @deco(1, b=2)
+        def fn(x, y=1, *, z=0): "docs"; return x + y + z
+        print(fn(1, z=5), fn.__doc__, inspect.signature(fn.__wrapped__), inspect.getdoc(fn))
+        w = io.StringIO(); print("to", "buf", file=w, sep="_"); print(repr(w.getvalue())); w.seek(0); w = w.read(); print(w.strip())
+        s = types.SimpleNamespace(a=1); s.b = [2]; print(s, vars(s)); s = s.b; print(s)
+
+App().main()

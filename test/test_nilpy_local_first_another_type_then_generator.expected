@@ -1,0 +1,68 @@
+5
+int gen send 0 generator
+5
+int gen clos None generator
+2.5
+float gen send 0 generator
+2.5
+float gen clos None generator
+'a b'
+str gen send 0 generator
+'a b'
+str gen clos None generator
+b'ab'
+bytes gen send 0 generator
+b'ab'
+bytes gen clos None generator
+[3, 1]
+list gen send 0 generator
+[3, 1]
+list gen clos None generator
+{'k': 1}
+dict gen send 0 generator
+{'k': 1}
+dict gen clos None generator
+{1}
+set gen send 0 generator
+{1}
+set gen clos None generator
+(1, 2)
+tuple gen send 0 generator
+(1, 2)
+tuple gen clos None generator
+None
+none gen send 0 generator
+None
+none gen clos None generator
+True
+bool gen send 0 generator
+True
+bool gen clos None generator
+Ob
+obj gen send 0 generator
+Ob
+obj gen clos None generator
+deque([1])
+deque gen send 0 generator
+deque([1])
+deque gen clos None generator
+StringIO
+file gen send 0 generator
+StringIO
+file gen clos None generator
+bytearray(b'xy')
+ba gen send 0 generator
+bytearray(b'xy')
+ba gen clos None generator
+function
+fn gen send 0 generator
+function
+fn gen clos None generator
+datetime.date(2024, 1, 2)
+date gen send 0 generator
+datetime.date(2024, 1, 2)
+date gen clos None generator
+<re.Match object; span=(0, 1), match='a'>
+match gen send 0 generator
+<re.Match object; span=(0, 1), match='a'>
+match gen clos None generator

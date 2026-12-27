@@ -1,0 +1,204 @@
+5
+int list appe None [3, 1, 3]
+5
+int list coun 1 [3, 1]
+5
+int list copy [3, 1] [3, 1]
+5
+int list inde 0 [3, 1]
+5
+int list sort None [1, 3]
+5
+int list pop( 1 [3]
+2.5
+float list appe None [3, 1, 3]
+2.5
+float list coun 1 [3, 1]
+2.5
+float list copy [3, 1] [3, 1]
+2.5
+float list inde 0 [3, 1]
+2.5
+float list sort None [1, 3]
+2.5
+float list pop( 1 [3]
+'a b'
+str list appe None [3, 1, 3]
+'a b'
+str list coun 1 [3, 1]
+'a b'
+str list copy [3, 1] [3, 1]
+'a b'
+str list inde 0 [3, 1]
+'a b'
+str list sort None [1, 3]
+'a b'
+str list pop( 1 [3]
+b'ab'
+bytes list appe None [3, 1, 3]
+b'ab'
+bytes list coun 1 [3, 1]
+b'ab'
+bytes list copy [3, 1] [3, 1]
+b'ab'
+bytes list inde 0 [3, 1]
+b'ab'
+bytes list sort None [1, 3]
+b'ab'
+bytes list pop( 1 [3]
+{'k': 1}
+dict list appe None [3, 1, 3]
+{'k': 1}
+dict list coun 1 [3, 1]
+{'k': 1}
+dict list copy [3, 1] [3, 1]
+{'k': 1}
+dict list inde 0 [3, 1]
+{'k': 1}
+dict list sort None [1, 3]
+{'k': 1}
+dict list pop( 1 [3]
+{1}
+set list appe None [3, 1, 3]
+{1}
+set list coun 1 [3, 1]
+{1}
+set list copy [3, 1] [3, 1]
+{1}
+set list inde 0 [3, 1]
+{1}
+set list sort None [1, 3]
+{1}
+set list pop( 1 [3]
+(1, 2)
+tuple list appe None [3, 1, 3]
+(1, 2)
+tuple list coun 1 [3, 1]
+(1, 2)
+tuple list copy [3, 1] [3, 1]
+(1, 2)
+tuple list inde 0 [3, 1]
+(1, 2)
+tuple list sort None [1, 3]
+(1, 2)
+tuple list pop( 1 [3]
+None
+none list appe None [3, 1, 3]
+None
+none list coun 1 [3, 1]
+None
+none list copy [3, 1] [3, 1]
+None
+none list inde 0 [3, 1]
+None
+none list sort None [1, 3]
+None
+none list pop( 1 [3]
+True
+bool list appe None [3, 1, 3]
+True
+bool list coun 1 [3, 1]
+True
+bool list copy [3, 1] [3, 1]
+True
+bool list inde 0 [3, 1]
+True
+bool list sort None [1, 3]
+True
+bool list pop( 1 [3]
+Ob
+obj list appe None [3, 1, 3]
+Ob
+obj list coun 1 [3, 1]
+Ob
+obj list copy [3, 1] [3, 1]
+Ob
+obj list inde 0 [3, 1]
+Ob
+obj list sort None [1, 3]
+Ob
+obj list pop( 1 [3]
+generator
+gen list appe None [3, 1, 3]
+generator
+gen list coun 1 [3, 1]
+generator
+gen list copy [3, 1] [3, 1]
+generator
+gen list inde 0 [3, 1]
+generator
+gen list sort None [1, 3]
+generator
+gen list pop( 1 [3]
+deque([1])
+deque list appe None [3, 1, 3]
+deque([1])
+deque list coun 1 [3, 1]
+deque([1])
+deque list copy [3, 1] [3, 1]
+deque([1])
+deque list inde 0 [3, 1]
+deque([1])
+deque list sort None [1, 3]
+deque([1])
+deque list pop( 1 [3]
+StringIO
+file list appe None [3, 1, 3]
+StringIO
+file list coun 1 [3, 1]
+StringIO
+file list copy [3, 1] [3, 1]
+StringIO
+file list inde 0 [3, 1]
+StringIO
+file list sort None [1, 3]
+StringIO
+file list pop( 1 [3]
+bytearray(b'xy')
+ba list appe None [3, 1, 3]
+bytearray(b'xy')
+ba list coun 1 [3, 1]
+bytearray(b'xy')
+ba list copy [3, 1] [3, 1]
+bytearray(b'xy')
+ba list inde 0 [3, 1]
+bytearray(b'xy')
+ba list sort None [1, 3]
+bytearray(b'xy')
+ba list pop( 1 [3]
+function
+fn list appe None [3, 1, 3]
+function
+fn list coun 1 [3, 1]
+function
+fn list copy [3, 1] [3, 1]
+function
+fn list inde 0 [3, 1]
+function
+fn list sort None [1, 3]
+function
+fn list pop( 1 [3]
+datetime.date(2024, 1, 2)
+date list appe None [3, 1, 3]
+datetime.date(2024, 1, 2)
+date list coun 1 [3, 1]
+datetime.date(2024, 1, 2)
+date list copy [3, 1] [3, 1]
+datetime.date(2024, 1, 2)
+date list inde 0 [3, 1]
+datetime.date(2024, 1, 2)
+date list sort None [1, 3]
+datetime.date(2024, 1, 2)
+date list pop( 1 [3]
+<re.Match object; span=(0, 1), match='a'>
+match list appe None [3, 1, 3]
+<re.Match object; span=(0, 1), match='a'>
+match list coun 1 [3, 1]
+<re.Match object; span=(0, 1), match='a'>
+match list copy [3, 1] [3, 1]
+<re.Match object; span=(0, 1), match='a'>
+match list inde 0 [3, 1]
+<re.Match object; span=(0, 1), match='a'>
+match list sort None [1, 3]
+<re.Match object; span=(0, 1), match='a'>
+match list pop( 1 [3]

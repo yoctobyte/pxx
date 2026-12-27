@@ -976,6 +976,8 @@ function PyBytesCi: Integer; forward;
 function PyNameBoundInDef(hdrFrom, hdrTo, bodyFrom, bodyTo: Integer;
                           const nm: AnsiString): Boolean; forward;
 function PyRetNameType(scanFrom, scanTo: Integer; const nm: AnsiString): TTypeKind; forward;
+function PyBodyOwnDef(a, b: Integer; const nm: AnsiString): Boolean; forward;
+function PyBodyBindsLocal(bodyStart, bodyEnd: Integer; const nm: AnsiString): Boolean; forward;
 function PyChaseBareLocalClass(startIdx, endIdx: Integer;
                                var tk: TTypeKind; var ci: Integer): Boolean; forward;
 { PyAugClassDunderNode / PyAugMarkedTok / PyNodeListCi are forwarded in
@@ -15538,6 +15540,17 @@ begin
     Result := PyMakeImportMissingCall('.''str'' object has no attribute ''decode''. Did you mean: ''encode''?');
     Exit;
   end;
+  { `g = "g"` / `g = [4]` / `g.append(3)`: a str only until the type pass has
+    seen the second line; the real parse says it if it is one }
+  if PyTypingPass and (CurTok.Kind = tkLParen) and
+     (not PyStrMethodInfo(mname, pname, retTk, wantArgs) or
+      { `d.replace(day=5)` } (mname = 'replace') and (Tokens[TokPos].Kind = tkIdent) and (Tokens[TokPos + 1].Kind = tkAssign)) then
+  begin
+    TokPos := PySubClose(TokPos - 1) + 1;
+    Next;
+    Result := PyForceVariant(PyMakeNone);
+    Exit;
+  end;
   if not PyStrMethodInfo(mname, pname, retTk, wantArgs) then
     Error('Nil Python: unsupported str method .' + mname + '() (have: upper, '
       + 'lower, strip, lstrip, rstrip, startswith, endswith, find, isspace, '
@@ -20496,6 +20509,9 @@ begin
   Result := n;
   if (n < 0) or (i < 0) or (i >= Procs[procIdx].ParamCount) or Procs[procIdx].Params[i].IsRef then Exit;
   if Procs[procIdx].Params[i].TypeKind <> tyAnsiString then Exit;
+  { os.path of bytes is bytes: PyParseStdlibCall, with PyPathOfBytes. A dynamic
+    value, `path.rstrip("/")`, may carry the record of bytes and be a str. }
+  if (IntToTypeKind(ASTTk[n]) = tyClass) and PyRecIsCls(ResolveNodeRec(n), 'TPyBytes') and (Copy(Procs[procIdx].Name, 1, 10) = 'pyos_path_') then Exit;
   if (IntToTypeKind(ASTTk[n]) = tyVariant) or
      (IntToTypeKind(ASTTk[n]) = tyClass) or TypeIsFloat(IntToTypeKind(ASTTk[n])) then
     Result := PyCallProc1('pyfspath_arg', PyForceVariant(n));
@@ -20674,7 +20690,7 @@ begin
     argNode := ASTLeft[callNode];
     while argNode >= 0 do
     begin
-      if (ASTLeft[argNode] >= 0) and
+      if (ASTLeft[argNode] >= 0) and (IntToTypeKind(ASTTk[ASTLeft[argNode]]) = tyClass) and
          (ResolveNodeRec(ASTLeft[argNode]) = REC_UCLASS_BASE + FindUClass('TPyBytes')) then
       begin
         ASTLeft[argNode] := PyCallProc1('pyos_path_text', PyForceVariant(ASTLeft[argNode]));
@@ -43550,18 +43566,29 @@ end;
   already reaches directly. }
 function PyBodyDeclaresNonlocal(bodyStart, bodyEnd: Integer;
                                 const nm: AnsiString): Boolean;
-var i: Integer;
+var i, inDef, bodyAt: Integer;
 begin
   Result := False;
   i := bodyStart;
+  inDef := bodyStart;           { the end of the def in this body that i is in }
   while i < bodyEnd do
   begin
+    if (i >= inDef) and (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) then
+    begin
+      bodyAt := i;
+      inDef := PyDefBlockEnd(i, bodyAt);
+    end;
     if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = 'nonlocal') then
     begin
       Inc(i);
       while (i < bodyEnd) and (Tokens[i].Kind = tkIdent) do
       begin
-        if GetTokenStr(i) = nm then begin Result := True; Exit; end;
+        if GetTokenStr(i) = nm then
+        begin
+          { one of a def in here means this body's own name, if it has it }
+          Result := (i >= inDef) or not PyBodyBindsLocal(bodyStart, bodyEnd, nm);
+          Exit;
+        end;
         Inc(i);
         if (i < bodyEnd) and (Tokens[i].Kind = tkComma) then Inc(i) else Break;
       end;
@@ -44080,7 +44107,6 @@ begin
 end;
 
 function PyTokIsFor(k: Integer): Boolean; forward;
-function PyBodyBindsLocal(bodyStart, bodyEnd: Integer; const nm: AnsiString): Boolean; forward;
 function PyTokBindsName(k, lo: Integer): Boolean; forward;
 function PyInUnpackTarget(i, bodyStart, bodyEnd: Integer): Boolean; forward;
 
@@ -44661,13 +44687,20 @@ end;
 
 function PyBodyBindsLocal(bodyStart, bodyEnd: Integer;
                           const nm: AnsiString): Boolean;
-var i, f: Integer; comp: Boolean;
+var i, f, bodyAt: Integer; comp: Boolean;
 begin
   Result := True;
   comp := False;
   i := bodyStart;
   while i < bodyEnd do
   begin
+    { what a def in here binds is that def's }
+    if (Tokens[i].Kind = tkFunction) and (Tokens[i + 1].Kind = tkIdent) then
+    begin
+      bodyAt := i;
+      f := PyDefBlockEnd(i, bodyAt);
+      if f > i then begin i := f; Continue; end;
+    end;
     if (Tokens[i].Kind = tkIdent) and (GetTokenStr(i) = nm) then
     begin
       { `nm = ...` -- an assignment, hence a binding. Not `o.nm = ..`, nor the
@@ -44930,6 +44963,25 @@ begin
   end;
 end;
 
+{ Has the def whose body is [a, b) a `def nm` of its own, not one of a def in it? }
+function PyBodyOwnDef(a, b: Integer; const nm: AnsiString): Boolean;
+var j, e, bodyAt: Integer;
+begin
+  Result := False;
+  j := a;
+  while j < b do
+  begin
+    if (Tokens[j].Kind = tkFunction) and (Tokens[j + 1].Kind = tkIdent) then
+    begin
+      if GetTokenStr(j + 1) = nm then begin Result := True; Exit; end;
+      bodyAt := j;
+      e := PyDefBlockEnd(j, bodyAt);
+      if e > j then begin j := e; Continue; end;
+    end;
+    Inc(j);
+  end;
+end;
+
 function PyQueueNestedDef: Integer;
 var defTok, procIdx, bodyStart, bodyEnd, i, j, k, nCaps, nOwn, csym, csym2, capCi, capSym: Integer;
     capNow: TTypeKind;
@@ -45004,6 +45056,9 @@ begin
             Continue;
           { a parameter of a lambda in there, or a comprehension's own name }
           if (FindSym(cname) >= 0) and PySubBoundIn(i, bodyStart, cname) then Continue;
+          { a def of its own, which the enclosing def's variable of that name is not }
+          if PyBodyOwnDef(bodyStart, bodyEnd, cname) and
+             not PyBodyDeclaresNonlocal(bodyStart, bodyEnd, cname) then Continue;
           csym := FindSym(cname);
           { assigned LATER in the enclosing body — materialise it now so it is
             captured like any other name }
@@ -50842,7 +50897,9 @@ begin
         end;
       end
       else if (depth = 0) and (Tokens[i].Kind = tkIdent) and
-              (i + 3 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkColon) then
+              (i + 3 < MainProgramTokCount) and (Tokens[i + 1].Kind = tkColon) and
+              { a statement, not `{s: dict(x) for s in y}`, `lambda s: str(s)`, `x[a:int(b)]` }
+              ((i = PyScanLo) or (Tokens[i - 1].Kind in [tkNewline, tkIndent, tkDedent, tkSemicolon])) then
       begin
         { ANNOTATED `name: T = expr`. The annotation is authoritative — it is
           in Python too — so it is read directly and the RHS is never parsed.
@@ -55214,6 +55271,9 @@ begin
         (bug-nilpy-function-value-call-gaps). }
       else if (Tokens[j + 1].Kind = tkIdent) and
               TokenCaseEqual(j + 1, 'lambda') then
+        cur := tyVariant
+      { `return g` where g is a def of this body, whatever an enclosing def has }
+      else if (e = j + 2) and (Tokens[j + 1].Kind = tkIdent) and PyBodyOwnDef(bodyScanStart, j, GetTokenStr(j + 1)) then
         cur := tyVariant
       else
         cur := PyInferExprType(j + 1, e);

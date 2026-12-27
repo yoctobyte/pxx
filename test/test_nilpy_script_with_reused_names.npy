@@ -1,0 +1,44 @@
+import sys, math, random, string
+random.seed(4)
+n = 5
+g = [[random.choice(".#") for _ in range(n)] for _ in range(n)]
+for r in g: print("".join(r))
+c = sum(r.count("#") for r in g); print(c)
+r, c = 0, 0
+seen = {(r, c)}; q = [(r, c)]
+while q:
+    r, c = q.pop(0)
+    for dr, dc in (0, 1), (1, 0), (0, -1), (-1, 0):
+        a, b = r + dr, c + dc
+        if 0 <= a < n and 0 <= b < n and (a, b) not in seen and g[a][b] == g[0][0]:
+            seen.add((a, b)); q += [(a, b)]
+print(len(seen), sorted(seen)[-1])
+s = "Hello, World"; t = str.maketrans(string.ascii_lowercase, string.ascii_lowercase[13:] + string.ascii_lowercase[:13])
+s = s.lower().translate(t); print(s); s = s.split(", "); print(s); s = {k: len(k) for k in s}; print(s)
+x = 10; y = 3
+x, y = divmod(x, y); print(x, y); x = x / y; print(x); x = f"{x:.1f}"; print(x * 2)
+p = [i for i in range(2, 50) if all(i % j for j in range(2, int(i ** .5) + 1))]; print(p)
+p = {i: p[i] for i in range(3)}; p[9] = "z"; print(p, max(p), min(p, key=lambda k: -k))
+f = 1
+for i in range(1, 25): f *= i
+print(f, math.factorial(24) == f, len(str(f))); f = str(f)[::-1]; print(f[:5])
+m = [[1, 2, 3], [4, 5, 6]]; m = [list(z) for z in zip(*m)]; print(m); m = sum(m, []); print(m); m = m[0]; print(m)
+e = None
+try: e = int("x")
+except ValueError as err: e = err
+print(type(e).__name__, e)
+d = {}
+for w in "a b a c b a".split(): d[w] = d.get(w, 0) + 1
+d = sorted(d.items(), key=lambda kv: (-kv[1], kv[0])); print(d); d = dict(d); print(d["a"])
+i = 0
+while True:
+    i += 1
+    if i % 2: continue
+    if i > 6: break
+    print(i, end=" ")
+else: print("never")
+print(i); i = [i]; i.append(i[0] / 2); print(i)
+k = lambda *a, **k: (a, k); print(k(1, z=2)); k = k(3); print(k[0])
+o = "a b".split(); l = [o]; l = len(l); print(l)
+h = 0xff; h = hex(h); print(h); h = int(h, 16) >> 3; print(h); h = bytes([h, 65]); print(h); h = h.hex(); print(h)
+u = 5; u = u > 3; print(u); u = u and "yes" or "no"; print(u); u = (u,); print(u); u += (1,); print(u); u = set(u); print(len(u))

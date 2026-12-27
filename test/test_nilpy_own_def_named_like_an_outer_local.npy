@@ -1,0 +1,44 @@
+def main():
+    def mk(d):
+        def w(f): return (d, f)
+        return w
+    print(mk(1)(2))
+    w = 5; print(w)
+    g = 7
+    def outer(g2):
+        if g2:
+            def g(): return 3 + g2
+        else:
+            def g(): return "no"
+        return g
+    print(outer(1)(), outer(0)(), g)
+    def rec(n):
+        def go(k): return 1 if k < 2 else k * go(k - 1)
+        return go(n)
+    go = "text"; print(rec(5), go)
+    def reads(): return w + 1
+    print(reads())
+    def deep():
+        def a():
+            def w(): return "deep"
+            return w()
+        return a()
+    print(deep(), w)
+    w = [w]; print(w)
+class A:
+    def main(self):
+        def deco(*da, **dk):
+            def w(f):
+                def g(*a, **k): return (f.__name__, da, dk, f(*a, **k))
+                g.__wrapped__ = f; g.__doc__ = f.__doc__; return g
+            return w
+        @deco(1, b=2)
+        def fn(x, y=1, *, z=0): "docs"; return x + y + z
+        print(fn(1, z=5), fn.__doc__)
+        w = 5; print(w); w = "x"; print(w)
+        def two(h):
+            def w(x): return h(x)
+            def g(x): return w(x) + 1
+            return g
+        g = two(lambda x: x * 2); print(g(4), w)
+main(); A().main()

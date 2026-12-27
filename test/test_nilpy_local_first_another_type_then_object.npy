@@ -1,0 +1,114 @@
+import collections, io, datetime, re
+class Ob:
+    def __init__(self, n): self.n = n; self.kids = []
+    def go(self): return self.n + 1
+    def put(self, k=1): self.n = k; return k
+def mk(n):
+    for i in range(n): yield i
+def lst(n): return [n]
+def sh(x): return type(x).__name__ if type(x).__name__ in ("generator", "function", "Ob") or hasattr(x, "getvalue") else repr(x)
+class App:
+    def main(self):
+        v1 = 5
+        v1 = Ob(4); r = v1.go(); print("int", "obj", "go()", sh(r), sh(v1))
+        v2 = 5
+        v2 = Ob(4); r = v2.kids.append(1); print("int", "obj", "kids", sh(r), sh(v2))
+        v3 = 5
+        v3 = Ob(4); r = v3.put(k=3); print("int", "obj", "put(", sh(r), sh(v3))
+        v4 = 2.5
+        v4 = Ob(4); r = v4.go(); print("float", "obj", "go()", sh(r), sh(v4))
+        v5 = 2.5
+        v5 = Ob(4); r = v5.kids.append(1); print("float", "obj", "kids", sh(r), sh(v5))
+        v6 = 2.5
+        v6 = Ob(4); r = v6.put(k=3); print("float", "obj", "put(", sh(r), sh(v6))
+        v7 = "a b"
+        v7 = Ob(4); r = v7.go(); print("str", "obj", "go()", sh(r), sh(v7))
+        v8 = "a b"
+        v8 = Ob(4); r = v8.kids.append(1); print("str", "obj", "kids", sh(r), sh(v8))
+        v9 = "a b"
+        v9 = Ob(4); r = v9.put(k=3); print("str", "obj", "put(", sh(r), sh(v9))
+        v10 = b"ab"
+        v10 = Ob(4); r = v10.go(); print("bytes", "obj", "go()", sh(r), sh(v10))
+        v11 = b"ab"
+        v11 = Ob(4); r = v11.kids.append(1); print("bytes", "obj", "kids", sh(r), sh(v11))
+        v12 = b"ab"
+        v12 = Ob(4); r = v12.put(k=3); print("bytes", "obj", "put(", sh(r), sh(v12))
+        v13 = [3, 1]
+        v13 = Ob(4); r = v13.go(); print("list", "obj", "go()", sh(r), sh(v13))
+        v14 = [3, 1]
+        v14 = Ob(4); r = v14.kids.append(1); print("list", "obj", "kids", sh(r), sh(v14))
+        v15 = [3, 1]
+        v15 = Ob(4); r = v15.put(k=3); print("list", "obj", "put(", sh(r), sh(v15))
+        v16 = {"k": 1}
+        v16 = Ob(4); r = v16.go(); print("dict", "obj", "go()", sh(r), sh(v16))
+        v17 = {"k": 1}
+        v17 = Ob(4); r = v17.kids.append(1); print("dict", "obj", "kids", sh(r), sh(v17))
+        v18 = {"k": 1}
+        v18 = Ob(4); r = v18.put(k=3); print("dict", "obj", "put(", sh(r), sh(v18))
+        v19 = {1}
+        v19 = Ob(4); r = v19.go(); print("set", "obj", "go()", sh(r), sh(v19))
+        v20 = {1}
+        v20 = Ob(4); r = v20.kids.append(1); print("set", "obj", "kids", sh(r), sh(v20))
+        v21 = {1}
+        v21 = Ob(4); r = v21.put(k=3); print("set", "obj", "put(", sh(r), sh(v21))
+        v22 = (1, 2)
+        v22 = Ob(4); r = v22.go(); print("tuple", "obj", "go()", sh(r), sh(v22))
+        v23 = (1, 2)
+        v23 = Ob(4); r = v23.kids.append(1); print("tuple", "obj", "kids", sh(r), sh(v23))
+        v24 = (1, 2)
+        v24 = Ob(4); r = v24.put(k=3); print("tuple", "obj", "put(", sh(r), sh(v24))
+        v25 = None
+        v25 = Ob(4); r = v25.go(); print("none", "obj", "go()", sh(r), sh(v25))
+        v26 = None
+        v26 = Ob(4); r = v26.kids.append(1); print("none", "obj", "kids", sh(r), sh(v26))
+        v27 = None
+        v27 = Ob(4); r = v27.put(k=3); print("none", "obj", "put(", sh(r), sh(v27))
+        v28 = True
+        v28 = Ob(4); r = v28.go(); print("bool", "obj", "go()", sh(r), sh(v28))
+        v29 = True
+        v29 = Ob(4); r = v29.kids.append(1); print("bool", "obj", "kids", sh(r), sh(v29))
+        v30 = True
+        v30 = Ob(4); r = v30.put(k=3); print("bool", "obj", "put(", sh(r), sh(v30))
+        v31 = mk(3)
+        v31 = Ob(4); r = v31.go(); print("gen", "obj", "go()", sh(r), sh(v31))
+        v32 = mk(3)
+        v32 = Ob(4); r = v32.kids.append(1); print("gen", "obj", "kids", sh(r), sh(v32))
+        v33 = mk(3)
+        v33 = Ob(4); r = v33.put(k=3); print("gen", "obj", "put(", sh(r), sh(v33))
+        v34 = collections.deque([1])
+        v34 = Ob(4); r = v34.go(); print("deque", "obj", "go()", sh(r), sh(v34))
+        v35 = collections.deque([1])
+        v35 = Ob(4); r = v35.kids.append(1); print("deque", "obj", "kids", sh(r), sh(v35))
+        v36 = collections.deque([1])
+        v36 = Ob(4); r = v36.put(k=3); print("deque", "obj", "put(", sh(r), sh(v36))
+        v37 = io.StringIO("l1\nl2")
+        v37 = Ob(4); r = v37.go(); print("file", "obj", "go()", sh(r), sh(v37))
+        v38 = io.StringIO("l1\nl2")
+        v38 = Ob(4); r = v38.kids.append(1); print("file", "obj", "kids", sh(r), sh(v38))
+        v39 = io.StringIO("l1\nl2")
+        v39 = Ob(4); r = v39.put(k=3); print("file", "obj", "put(", sh(r), sh(v39))
+        v40 = bytearray(b"xy")
+        v40 = Ob(4); r = v40.go(); print("ba", "obj", "go()", sh(r), sh(v40))
+        v41 = bytearray(b"xy")
+        v41 = Ob(4); r = v41.kids.append(1); print("ba", "obj", "kids", sh(r), sh(v41))
+        v42 = bytearray(b"xy")
+        v42 = Ob(4); r = v42.put(k=3); print("ba", "obj", "put(", sh(r), sh(v42))
+        v43 = (lambda q=1: q)
+        v43 = Ob(4); r = v43.go(); print("fn", "obj", "go()", sh(r), sh(v43))
+        v44 = (lambda q=1: q)
+        v44 = Ob(4); r = v44.kids.append(1); print("fn", "obj", "kids", sh(r), sh(v44))
+        v45 = (lambda q=1: q)
+        v45 = Ob(4); r = v45.put(k=3); print("fn", "obj", "put(", sh(r), sh(v45))
+        v46 = datetime.date(2024, 1, 2)
+        v46 = Ob(4); r = v46.go(); print("date", "obj", "go()", sh(r), sh(v46))
+        v47 = datetime.date(2024, 1, 2)
+        v47 = Ob(4); r = v47.kids.append(1); print("date", "obj", "kids", sh(r), sh(v47))
+        v48 = datetime.date(2024, 1, 2)
+        v48 = Ob(4); r = v48.put(k=3); print("date", "obj", "put(", sh(r), sh(v48))
+        v49 = re.match("(a)", "a")
+        v49 = Ob(4); r = v49.go(); print("match", "obj", "go()", sh(r), sh(v49))
+        v50 = re.match("(a)", "a")
+        v50 = Ob(4); r = v50.kids.append(1); print("match", "obj", "kids", sh(r), sh(v50))
+        v51 = re.match("(a)", "a")
+        v51 = Ob(4); r = v51.put(k=3); print("match", "obj", "put(", sh(r), sh(v51))
+App().main()

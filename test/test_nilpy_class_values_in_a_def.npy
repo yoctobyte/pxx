@@ -1,0 +1,27 @@
+def main():
+    n = 4
+    class Ops:
+        F = {"max": max, "sq": lambda x: x * x}
+        T = [i * 2 for i in range(3)]
+        def ev(self, s):
+            k, x = "sq", s
+            for i in self.T: x += i
+            return self.F[k](x), self.F["max"](x, 1)
+        def n2(self):
+            n = 9
+            return n + self.F["sq"](n)
+    class Sub(Ops):
+        def go(self, y): y = y * 2; return self.F["sq"](y)
+    print(Ops().ev(1), Ops().n2(), Sub().go(5), Sub.T is Ops.T)
+    class Own:
+        A = [1, n]
+        def A2(self): A = 7; return A + self.A[1]
+    print(Own().A2())
+main()
+class App:
+    def run(self, base):
+        class Row:
+            ks = dict(a=base, b=lambda base: base + 1)
+            def get(self, k): base = self.ks[k]; return base
+        r = Row(); return r.get("a"), r.get("b")(3)
+print(App().run(8))

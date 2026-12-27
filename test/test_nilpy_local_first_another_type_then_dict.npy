@@ -1,0 +1,216 @@
+import collections, io, datetime, re
+class Ob:
+    def __init__(self, n): self.n = n; self.kids = []
+    def go(self): return self.n + 1
+    def put(self, k=1): self.n = k; return k
+def mk(n):
+    for i in range(n): yield i
+def lst(n): return [n]
+def sh(x): return type(x).__name__ if type(x).__name__ in ("generator", "function", "Ob") or hasattr(x, "getvalue") else repr(x)
+class App:
+    def main(self):
+        v1 = 5
+        v1 = {"k": 1}; r = v1.items(); print("int", "dict", "item", sh(r), sh(v1))
+        v2 = 5
+        v2 = {"k": 1}; r = v2.get("k"); print("int", "dict", "get(", sh(r), sh(v2))
+        v3 = 5
+        v3 = {"k": 1}; r = v3.setdefault("z", 2); print("int", "dict", "setd", sh(r), sh(v3))
+        v4 = 5
+        v4 = {"k": 1}; r = v4.pop("k"); print("int", "dict", "pop(", sh(r), sh(v4))
+        v5 = 5
+        v5 = {"k": 1}; r = v5.update(q=1); print("int", "dict", "upda", sh(r), sh(v5))
+        v6 = 5
+        v6 = {"k": 1}; r = v6.keys(); print("int", "dict", "keys", sh(r), sh(v6))
+        v7 = 2.5
+        v7 = {"k": 1}; r = v7.items(); print("float", "dict", "item", sh(r), sh(v7))
+        v8 = 2.5
+        v8 = {"k": 1}; r = v8.get("k"); print("float", "dict", "get(", sh(r), sh(v8))
+        v9 = 2.5
+        v9 = {"k": 1}; r = v9.setdefault("z", 2); print("float", "dict", "setd", sh(r), sh(v9))
+        v10 = 2.5
+        v10 = {"k": 1}; r = v10.pop("k"); print("float", "dict", "pop(", sh(r), sh(v10))
+        v11 = 2.5
+        v11 = {"k": 1}; r = v11.update(q=1); print("float", "dict", "upda", sh(r), sh(v11))
+        v12 = 2.5
+        v12 = {"k": 1}; r = v12.keys(); print("float", "dict", "keys", sh(r), sh(v12))
+        v13 = "a b"
+        v13 = {"k": 1}; r = v13.items(); print("str", "dict", "item", sh(r), sh(v13))
+        v14 = "a b"
+        v14 = {"k": 1}; r = v14.get("k"); print("str", "dict", "get(", sh(r), sh(v14))
+        v15 = "a b"
+        v15 = {"k": 1}; r = v15.setdefault("z", 2); print("str", "dict", "setd", sh(r), sh(v15))
+        v16 = "a b"
+        v16 = {"k": 1}; r = v16.pop("k"); print("str", "dict", "pop(", sh(r), sh(v16))
+        v17 = "a b"
+        v17 = {"k": 1}; r = v17.update(q=1); print("str", "dict", "upda", sh(r), sh(v17))
+        v18 = "a b"
+        v18 = {"k": 1}; r = v18.keys(); print("str", "dict", "keys", sh(r), sh(v18))
+        v19 = b"ab"
+        v19 = {"k": 1}; r = v19.items(); print("bytes", "dict", "item", sh(r), sh(v19))
+        v20 = b"ab"
+        v20 = {"k": 1}; r = v20.get("k"); print("bytes", "dict", "get(", sh(r), sh(v20))
+        v21 = b"ab"
+        v21 = {"k": 1}; r = v21.setdefault("z", 2); print("bytes", "dict", "setd", sh(r), sh(v21))
+        v22 = b"ab"
+        v22 = {"k": 1}; r = v22.pop("k"); print("bytes", "dict", "pop(", sh(r), sh(v22))
+        v23 = b"ab"
+        v23 = {"k": 1}; r = v23.update(q=1); print("bytes", "dict", "upda", sh(r), sh(v23))
+        v24 = b"ab"
+        v24 = {"k": 1}; r = v24.keys(); print("bytes", "dict", "keys", sh(r), sh(v24))
+        v25 = [3, 1]
+        v25 = {"k": 1}; r = v25.items(); print("list", "dict", "item", sh(r), sh(v25))
+        v26 = [3, 1]
+        v26 = {"k": 1}; r = v26.get("k"); print("list", "dict", "get(", sh(r), sh(v26))
+        v27 = [3, 1]
+        v27 = {"k": 1}; r = v27.setdefault("z", 2); print("list", "dict", "setd", sh(r), sh(v27))
+        v28 = [3, 1]
+        v28 = {"k": 1}; r = v28.pop("k"); print("list", "dict", "pop(", sh(r), sh(v28))
+        v29 = [3, 1]
+        v29 = {"k": 1}; r = v29.update(q=1); print("list", "dict", "upda", sh(r), sh(v29))
+        v30 = [3, 1]
+        v30 = {"k": 1}; r = v30.keys(); print("list", "dict", "keys", sh(r), sh(v30))
+        v31 = {1}
+        v31 = {"k": 1}; r = v31.items(); print("set", "dict", "item", sh(r), sh(v31))
+        v32 = {1}
+        v32 = {"k": 1}; r = v32.get("k"); print("set", "dict", "get(", sh(r), sh(v32))
+        v33 = {1}
+        v33 = {"k": 1}; r = v33.setdefault("z", 2); print("set", "dict", "setd", sh(r), sh(v33))
+        v34 = {1}
+        v34 = {"k": 1}; r = v34.pop("k"); print("set", "dict", "pop(", sh(r), sh(v34))
+        v35 = {1}
+        v35 = {"k": 1}; r = v35.update(q=1); print("set", "dict", "upda", sh(r), sh(v35))
+        v36 = {1}
+        v36 = {"k": 1}; r = v36.keys(); print("set", "dict", "keys", sh(r), sh(v36))
+        v37 = (1, 2)
+        v37 = {"k": 1}; r = v37.items(); print("tuple", "dict", "item", sh(r), sh(v37))
+        v38 = (1, 2)
+        v38 = {"k": 1}; r = v38.get("k"); print("tuple", "dict", "get(", sh(r), sh(v38))
+        v39 = (1, 2)
+        v39 = {"k": 1}; r = v39.setdefault("z", 2); print("tuple", "dict", "setd", sh(r), sh(v39))
+        v40 = (1, 2)
+        v40 = {"k": 1}; r = v40.pop("k"); print("tuple", "dict", "pop(", sh(r), sh(v40))
+        v41 = (1, 2)
+        v41 = {"k": 1}; r = v41.update(q=1); print("tuple", "dict", "upda", sh(r), sh(v41))
+        v42 = (1, 2)
+        v42 = {"k": 1}; r = v42.keys(); print("tuple", "dict", "keys", sh(r), sh(v42))
+        v43 = None
+        v43 = {"k": 1}; r = v43.items(); print("none", "dict", "item", sh(r), sh(v43))
+        v44 = None
+        v44 = {"k": 1}; r = v44.get("k"); print("none", "dict", "get(", sh(r), sh(v44))
+        v45 = None
+        v45 = {"k": 1}; r = v45.setdefault("z", 2); print("none", "dict", "setd", sh(r), sh(v45))
+        v46 = None
+        v46 = {"k": 1}; r = v46.pop("k"); print("none", "dict", "pop(", sh(r), sh(v46))
+        v47 = None
+        v47 = {"k": 1}; r = v47.update(q=1); print("none", "dict", "upda", sh(r), sh(v47))
+        v48 = None
+        v48 = {"k": 1}; r = v48.keys(); print("none", "dict", "keys", sh(r), sh(v48))
+        v49 = True
+        v49 = {"k": 1}; r = v49.items(); print("bool", "dict", "item", sh(r), sh(v49))
+        v50 = True
+        v50 = {"k": 1}; r = v50.get("k"); print("bool", "dict", "get(", sh(r), sh(v50))
+        v51 = True
+        v51 = {"k": 1}; r = v51.setdefault("z", 2); print("bool", "dict", "setd", sh(r), sh(v51))
+        v52 = True
+        v52 = {"k": 1}; r = v52.pop("k"); print("bool", "dict", "pop(", sh(r), sh(v52))
+        v53 = True
+        v53 = {"k": 1}; r = v53.update(q=1); print("bool", "dict", "upda", sh(r), sh(v53))
+        v54 = True
+        v54 = {"k": 1}; r = v54.keys(); print("bool", "dict", "keys", sh(r), sh(v54))
+        v55 = Ob(4)
+        v55 = {"k": 1}; r = v55.items(); print("obj", "dict", "item", sh(r), sh(v55))
+        v56 = Ob(4)
+        v56 = {"k": 1}; r = v56.get("k"); print("obj", "dict", "get(", sh(r), sh(v56))
+        v57 = Ob(4)
+        v57 = {"k": 1}; r = v57.setdefault("z", 2); print("obj", "dict", "setd", sh(r), sh(v57))
+        v58 = Ob(4)
+        v58 = {"k": 1}; r = v58.pop("k"); print("obj", "dict", "pop(", sh(r), sh(v58))
+        v59 = Ob(4)
+        v59 = {"k": 1}; r = v59.update(q=1); print("obj", "dict", "upda", sh(r), sh(v59))
+        v60 = Ob(4)
+        v60 = {"k": 1}; r = v60.keys(); print("obj", "dict", "keys", sh(r), sh(v60))
+        v61 = mk(3)
+        v61 = {"k": 1}; r = v61.items(); print("gen", "dict", "item", sh(r), sh(v61))
+        v62 = mk(3)
+        v62 = {"k": 1}; r = v62.get("k"); print("gen", "dict", "get(", sh(r), sh(v62))
+        v63 = mk(3)
+        v63 = {"k": 1}; r = v63.setdefault("z", 2); print("gen", "dict", "setd", sh(r), sh(v63))
+        v64 = mk(3)
+        v64 = {"k": 1}; r = v64.pop("k"); print("gen", "dict", "pop(", sh(r), sh(v64))
+        v65 = mk(3)
+        v65 = {"k": 1}; r = v65.update(q=1); print("gen", "dict", "upda", sh(r), sh(v65))
+        v66 = mk(3)
+        v66 = {"k": 1}; r = v66.keys(); print("gen", "dict", "keys", sh(r), sh(v66))
+        v67 = collections.deque([1])
+        v67 = {"k": 1}; r = v67.items(); print("deque", "dict", "item", sh(r), sh(v67))
+        v68 = collections.deque([1])
+        v68 = {"k": 1}; r = v68.get("k"); print("deque", "dict", "get(", sh(r), sh(v68))
+        v69 = collections.deque([1])
+        v69 = {"k": 1}; r = v69.setdefault("z", 2); print("deque", "dict", "setd", sh(r), sh(v69))
+        v70 = collections.deque([1])
+        v70 = {"k": 1}; r = v70.pop("k"); print("deque", "dict", "pop(", sh(r), sh(v70))
+        v71 = collections.deque([1])
+        v71 = {"k": 1}; r = v71.update(q=1); print("deque", "dict", "upda", sh(r), sh(v71))
+        v72 = collections.deque([1])
+        v72 = {"k": 1}; r = v72.keys(); print("deque", "dict", "keys", sh(r), sh(v72))
+        v73 = io.StringIO("l1\nl2")
+        v73 = {"k": 1}; r = v73.items(); print("file", "dict", "item", sh(r), sh(v73))
+        v74 = io.StringIO("l1\nl2")
+        v74 = {"k": 1}; r = v74.get("k"); print("file", "dict", "get(", sh(r), sh(v74))
+        v75 = io.StringIO("l1\nl2")
+        v75 = {"k": 1}; r = v75.setdefault("z", 2); print("file", "dict", "setd", sh(r), sh(v75))
+        v76 = io.StringIO("l1\nl2")
+        v76 = {"k": 1}; r = v76.pop("k"); print("file", "dict", "pop(", sh(r), sh(v76))
+        v77 = io.StringIO("l1\nl2")
+        v77 = {"k": 1}; r = v77.update(q=1); print("file", "dict", "upda", sh(r), sh(v77))
+        v78 = io.StringIO("l1\nl2")
+        v78 = {"k": 1}; r = v78.keys(); print("file", "dict", "keys", sh(r), sh(v78))
+        v79 = bytearray(b"xy")
+        v79 = {"k": 1}; r = v79.items(); print("ba", "dict", "item", sh(r), sh(v79))
+        v80 = bytearray(b"xy")
+        v80 = {"k": 1}; r = v80.get("k"); print("ba", "dict", "get(", sh(r), sh(v80))
+        v81 = bytearray(b"xy")
+        v81 = {"k": 1}; r = v81.setdefault("z", 2); print("ba", "dict", "setd", sh(r), sh(v81))
+        v82 = bytearray(b"xy")
+        v82 = {"k": 1}; r = v82.pop("k"); print("ba", "dict", "pop(", sh(r), sh(v82))
+        v83 = bytearray(b"xy")
+        v83 = {"k": 1}; r = v83.update(q=1); print("ba", "dict", "upda", sh(r), sh(v83))
+        v84 = bytearray(b"xy")
+        v84 = {"k": 1}; r = v84.keys(); print("ba", "dict", "keys", sh(r), sh(v84))
+        v85 = (lambda q=1: q)
+        v85 = {"k": 1}; r = v85.items(); print("fn", "dict", "item", sh(r), sh(v85))
+        v86 = (lambda q=1: q)
+        v86 = {"k": 1}; r = v86.get("k"); print("fn", "dict", "get(", sh(r), sh(v86))
+        v87 = (lambda q=1: q)
+        v87 = {"k": 1}; r = v87.setdefault("z", 2); print("fn", "dict", "setd", sh(r), sh(v87))
+        v88 = (lambda q=1: q)
+        v88 = {"k": 1}; r = v88.pop("k"); print("fn", "dict", "pop(", sh(r), sh(v88))
+        v89 = (lambda q=1: q)
+        v89 = {"k": 1}; r = v89.update(q=1); print("fn", "dict", "upda", sh(r), sh(v89))
+        v90 = (lambda q=1: q)
+        v90 = {"k": 1}; r = v90.keys(); print("fn", "dict", "keys", sh(r), sh(v90))
+        v91 = datetime.date(2024, 1, 2)
+        v91 = {"k": 1}; r = v91.items(); print("date", "dict", "item", sh(r), sh(v91))
+        v92 = datetime.date(2024, 1, 2)
+        v92 = {"k": 1}; r = v92.get("k"); print("date", "dict", "get(", sh(r), sh(v92))
+        v93 = datetime.date(2024, 1, 2)
+        v93 = {"k": 1}; r = v93.setdefault("z", 2); print("date", "dict", "setd", sh(r), sh(v93))
+        v94 = datetime.date(2024, 1, 2)
+        v94 = {"k": 1}; r = v94.pop("k"); print("date", "dict", "pop(", sh(r), sh(v94))
+        v95 = datetime.date(2024, 1, 2)
+        v95 = {"k": 1}; r = v95.update(q=1); print("date", "dict", "upda", sh(r), sh(v95))
+        v96 = datetime.date(2024, 1, 2)
+        v96 = {"k": 1}; r = v96.keys(); print("date", "dict", "keys", sh(r), sh(v96))
+        v97 = re.match("(a)", "a")
+        v97 = {"k": 1}; r = v97.items(); print("match", "dict", "item", sh(r), sh(v97))
+        v98 = re.match("(a)", "a")
+        v98 = {"k": 1}; r = v98.get("k"); print("match", "dict", "get(", sh(r), sh(v98))
+        v99 = re.match("(a)", "a")
+        v99 = {"k": 1}; r = v99.setdefault("z", 2); print("match", "dict", "setd", sh(r), sh(v99))
+        v100 = re.match("(a)", "a")
+        v100 = {"k": 1}; r = v100.pop("k"); print("match", "dict", "pop(", sh(r), sh(v100))
+        v101 = re.match("(a)", "a")
+        v101 = {"k": 1}; r = v101.update(q=1); print("match", "dict", "upda", sh(r), sh(v101))
+        v102 = re.match("(a)", "a")
+        v102 = {"k": 1}; r = v102.keys(); print("match", "dict", "keys", sh(r), sh(v102))
+App().main()

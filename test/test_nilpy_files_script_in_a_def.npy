@@ -1,0 +1,65 @@
+import os, sys, subprocess, tempfile, shutil, signal, time, sqlite3, pickle, copy, contextlib, traceback, errno, stat, select, io, collections
+def main():
+    tmp = tempfile.mkdtemp(prefix="zz"); p = os.path.join(tmp, "a", "b"); os.makedirs(p)
+    for i, n in enumerate(["x.txt", "y.log", "z.txt"]):
+        with open(os.path.join(p, n), "w") as fh: fh.write(n * (i + 1) + "\n")
+    tot = 0
+    for root, dirs, files in os.walk(tmp):
+        dirs.sort(); files.sort()
+        for f in files:
+            f = os.path.join(root, f); st = os.stat(f); tot += st.st_size
+            print(os.path.relpath(f, tmp), st.st_size, stat.filemode(st.st_mode)[0], os.path.splitext(f)[1])
+    print(tot, round(tot / 3, 2)); tot = str(tot); print(tot.zfill(6))
+    out = subprocess.check_output(["ls", p]).decode().split(); print(out)
+    pr = subprocess.Popen(["cat"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True); o, e = pr.communicate("ping\n"); print(repr(o), e, pr.returncode)
+    try: subprocess.run(["false"], check=True)
+    except subprocess.CalledProcessError as e: print(e, e.returncode)
+    try: subprocess.run(["sleep", "5"], timeout=0.05)
+    except subprocess.TimeoutExpired as e: print(e)
+    try: open(p + "/none")
+    except OSError as e: print(e.errno == errno.ENOENT, e.strerror, type(e).__name__, os.path.basename(e.filename))
+    db = sqlite3.connect(":memory:"); db.row_factory = sqlite3.Row; cur = db.cursor()
+    cur.execute("create table t(id integer primary key, n text, v real)"); cur.executemany("insert into t(n, v) values(?, ?)", [("a", 1.5), ("b", None), ("a", 2)]); db.commit()
+    for r in db.execute("select n, count(*) c, sum(v) s from t group by n order by n"): print(tuple(r), r["c"], r.keys())
+    r = cur.execute("select max(id) from t").fetchone()[0]; print(r); r = [dict(x) for x in cur.execute("select * from t where v is not null")]; print(r)
+    class Node:
+        __slots__ = ("v", "kids")
+        def __init__(self, v, *kids): self.v = v; self.kids = list(kids)
+        def walk(self, d=0):
+            yield d, self.v
+            for k in self.kids: yield from k.walk(d + 1)
+        def __eq__(self, o): return isinstance(o, Node) and list(self.walk()) == list(o.walk())
+        def __getstate__(self): return self.v, self.kids
+        def __setstate__(self, s): self.v, self.kids = s
+    t = Node("r", Node("a", Node("aa")), Node("b")); print([("  " * d) + v for d, v in t.walk()])
+    t2 = copy.deepcopy(t); t2.kids[0].v = "z"; print(t2 == t, t.kids[0].v)
+    def risky(n):
+        try:
+            if n == 0: raise ValueError("zero")
+            if n == 1: return "ret"
+            if n == 2: raise KeyError("k") from ValueError("cause")
+            return "end"
+        except ValueError as e: return "caught " + str(e)
+        else: return "else"
+        finally: log.append(n)
+    log = []
+    for n in range(4):
+        try: print(risky(n))
+        except KeyError as e: print("K", e, type(e.__cause__).__name__, e.__cause__)
+    print(log); log = tuple(log); print(log)
+    try:
+        try: 1 / 0
+        except ZeroDivisionError: raise RuntimeError("outer")
+    except RuntimeError as e: tb = traceback.format_exc().splitlines(); print(tb[-1], type(e.__context__).__name__, len([l for l in tb if "During" in l]))
+    got = []
+    old = signal.signal(signal.SIGUSR1, lambda s, f: got.append(s)); os.kill(os.getpid(), signal.SIGUSR1); print(got == [signal.SIGUSR1]); signal.signal(signal.SIGUSR1, old)
+    r, w = os.pipe(); print(select.select([r], [], [], 0)[0]); os.write(w, b"x"); print(select.select([r], [], [], 0)[0] == [r]); r = os.read(r, 5); print(r)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf): print("hidden"); help_ = 1
+    print(repr(buf.getvalue())); buf = buf.getvalue(); print(len(buf))
+    with contextlib.suppress(FileNotFoundError): os.remove("/nope/x"); print("not here")
+    e = os.environ.copy(); e["ZZQ"] = "1"; print(subprocess.run("echo $ZZQ", shell=True, env=e, stdout=subprocess.PIPE).stdout)
+    shutil.copytree(tmp, tmp + "2"); print(sorted(os.listdir(tmp + "2/a/b"))); shutil.rmtree(tmp + "2"); shutil.rmtree(tmp); print(os.path.exists(tmp))
+    sys.exit(f"bye {1 + 1}" if 0 else 0)
+
+main()
