@@ -1,0 +1,78 @@
+# Classes in a def that use one another, a variable bound behind them, a built-in's method; targets of a one-line for
+# 1
+def m_1():
+    class A:
+        def __iter__(self):
+            yield 1
+        def items(self): yield 5
+    class B(A):
+        def __iter__(self):
+            for v in A.__iter__(self): yield v + 1
+        def items(self):
+            for v in A.items(self): yield v * 2
+    print(list(B()), list(B().items()))
+m_1()
+
+# 2
+def m_2():
+    v = zip([1], [2])
+    print(isinstance(v, zip), isinstance(3, (int, zip)), isinstance(v, (memoryview, zip)), isinstance(v, (zip, str)))
+m_2()
+print(isinstance(zip([1], [2]), (memoryview, zip)))
+
+# 3
+import re
+def main_3():
+    PAT = re.compile(r"(\w+)=(\d+)")
+    seen = []
+    class Rec:
+        __slots__ = ("k", "v")
+        def __init__(self, **kw):
+            for k, v in kw.items(): setattr(self, k, v)
+        @classmethod
+        def parse(cls, line): return cls(k=m[1], v=m[2]) if (m := PAT.match(line)) else None
+        @staticmethod
+        def many(ls): seen.append(len(ls)); return [Rec.parse(l) for l in ls if PAT.search(l)]
+        def show(self): return self.k + PAT.pattern[:2] + self.v
+    print([r.show() for r in Rec.many(["a=1", "no", "b=22"])], seen)
+def each_3(k):
+    class S:
+        @staticmethod
+        def up(x): return x * k
+        def go(self): return self.up(3) + k
+    print(S.up(2), S().go())
+main_3()
+each_3(2); each_3("ab" and 5)
+
+# 4
+class O_4: pass
+def main_4():
+    o = O_4(); l = [0, 0]
+    for i, (o.a, l[1]) in enumerate([(1, 2), (3, 4)]): print(i, o.a, l)
+    (o.b, (l[0], t)) = 5, (6, 7)
+    print(o.b, l, t)
+main_4()
+
+# 5
+def main_5():
+    class B(dict):
+        __getattr__ = dict.get
+    print(B(q=2).q, B(q=2).zz)
+    class In:
+        def __init__(self, d): self.d = d
+    class Out:
+        def __init__(self, i: In) -> None: self.i = i
+        def me(self, o: "Out") -> In: return In(self.i.d + o.i.d + k)
+    k = 5
+    print(Out(In(3)).me(Out(In(4))).d)
+main_5()
+
+# 6
+def main_6():
+    r = []
+    class A:
+        items = [1]
+        @classmethod
+        def add(cls, x): cls.items = cls.items + [x]; return cls
+    print(A.add(2).items, A.items)
+main_6()

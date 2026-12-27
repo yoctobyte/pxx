@@ -1,0 +1,74 @@
+# What a nested def's parameter defaults hold, asked for by the def itself, a def beside it, a lambda, a recursive call
+# 1
+def main_1():
+    def top(a, c="C", d=5, e=(1, 2), f=2.5, g=True):
+        return a, c, d, e, f, g
+    def inner():
+        return top(1)
+    print(inner())
+main_1()
+
+# 2
+def main_2(k):
+    def top(a, d=k):
+        return a, d
+    def inner():
+        return top(1)
+    print(inner())
+main_2(2)
+main_2("q")
+
+# 3
+def main_3(k):
+    def top(a, d=[]):
+        d.append(a); return d
+    def inner():
+        top(1); return top(k)
+    print(inner(), top(8))
+main_3(2)
+main_3("q")
+
+# 4
+def outer_4(n):
+    def g(a, d=n, e=[]):
+        e.append(a)
+        return a, d, len(e)
+    if n: outer_4(n - 1)
+    print(n, g(5), g(6))
+outer_4(2)
+def rec_4(n):
+    def h(a, d=n * 2):
+        if a: return h(a - 1) + [d]
+        return [d]
+    print(h(2), h(1, 9))
+    return lambda: h(1)
+f_4 = rec_4(3)
+print(f_4())
+class K_4:
+    def m(self, k):
+        def p(x, y=k + "!"): return x + y
+        def q(): return [p(c) for c in "ab"]
+        return q(), list(map(lambda c: p(c), "cd"))
+print(K_4().m("z"))
+
+# 5
+def main_5():
+    q = 4
+    def h(x, r=lambda y, m="r": str(y) + m + str(q)): return r(x)
+    print(h(3))
+    def k(x, r=len): return r(x)
+    print(k("abc"))
+    def up(z): return z * 2
+    def j(x, r=up): return r(x)
+    print(j(3), [j(i) for i in (1, 2)])
+main_5()
+
+# 6
+import os, tempfile
+def main_6():
+    fn = os.path.join(tempfile.mkdtemp(), "x")
+    with open(fn, "w") as f: f.write("hi\n")
+    def h(x, reader=open):
+        return reader(x).read()
+    print(h(fn))
+main_6()

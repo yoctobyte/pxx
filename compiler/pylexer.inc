@@ -1921,6 +1921,15 @@ begin
     else WriteLn('PXXDBG n.move ', nm, ' reason=', r);
 end;
 
+{ `dict.get NEWLINE` at k: a method of a built-in type }
+function PyNcBuiltinMember(k: Integer): Boolean;
+begin
+  Result := (Tokens[k].Kind = tkIdent) and (Tokens[k + 1].Kind = tkDot) and (Tokens[k + 2].Kind = tkIdent) and
+            (Tokens[k + 3].Kind = tkNewline);
+  if Result then
+    Result := Pos(':' + PyLexTokText(k) + ':', ':dict:list:str:int:float:bytes:set:tuple:object:frozenset:bool:') > 0;
+end;
+
 { May the class statement at c (its block is [s, e)) leave the def whose
   statement is [da, db)? [oa, ob) is the outermost enclosing statement. }
 function PyNcLocalMayMove(c, s, e, da, db, oa: Integer; const nm: AnsiString): Boolean;
@@ -1981,6 +1990,11 @@ begin
             if PyNcIs(j, 'auto') and (Tokens[j + 1].Kind = tkLParen) and (Tokens[j + 2].Kind = tkRParen) then Inc(j, 2)
             else if Tokens[j].Kind = tkLParen then
               while Tokens[j + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(j);
+            if PyNcBuiltinMember(j) then
+            begin
+              k := j + 3;
+              Continue;
+            end;
             { `__radd__ = __add__` }
             if (Tokens[j].Kind = tkIdent) and (Tokens[j + 1].Kind = tkNewline) and
                PySubOwnFrom(c, PySubBody(c), e - 1, PyLexTokText(j)) then

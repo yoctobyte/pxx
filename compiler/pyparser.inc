@@ -12324,6 +12324,37 @@ begin
   Result := Result + PyHdrName + '.' + pname;
 end;
 
+var
+  { the hidden globals of nested defs' defaults, by name: where each one lies }
+  PyPdefName: array of AnsiString;
+  PyPdefAddr, PyPdefTk, PyPdefRec: array of Integer;
+
+{ The default of a nested def lives in a global whose symbol goes when the def
+  around it is done; a def beside it, compiled after that, asks again. }
+procedure PyDefaultSymFix(slot: Integer);
+var i, s, saved: Integer; nm: AnsiString;
+begin
+  s := ProcParamDefaultSym[slot];
+  if (s < 0) or (Length(PyPdefName) = 0) or (ProcParamDefaultGName[slot] < 0) then Exit;
+  nm := Strs[ProcParamDefaultGName[slot]].Text;
+  if (nm = '') or (s < SymCount) and (Syms[s].Name = nm) then Exit;
+  s := FindSym(nm);
+  if s < 0 then
+    for i := Length(PyPdefName) - 1 downto 0 do
+      if PyPdefName[i] = nm then
+      begin
+        saved := CurProc;
+        CurProc := -1;
+        s := AllocVar(nm, IntToTypeKind(PyPdefTk[i]));
+        CurProc := saved;
+        Syms[s].Offset := PyPdefAddr[i];
+        Syms[s].RecName := PyPdefRec[i];
+        SymSyncTypeRef(s);
+        Break;
+      end;
+  if s >= 0 then ProcParamDefaultSym[slot] := s;
+end;
+
 function PyEvalParamDefault(var j: Integer; const pname: AnsiString): Integer;
 { Evaluate a NON-CONSTANT parameter default into a hidden global and return that
   global's symbol (-1 if the expression could not be parsed as a value).
@@ -12369,6 +12400,9 @@ begin
     Next;
     Exit;
   end;
+  { a nested def's default becomes a local, by type alone: a callable would come
+    back as a plain address }
+  if (CurProc >= 0) and (ASTTk[valNode] = Ord(tyPointer)) then valNode := PyForceVariant(valNode);
   gname := PyParamDefaultGlobalName(pname);
   gsym := FindSym(gname);
   { one an earlier round typed by what the name held then does not do }
@@ -12392,6 +12426,18 @@ begin
     CurProc := savedCurProc;
     Syms[gsym].RecName := ResolveNodeRec(valNode);
     SymSyncTypeRef(gsym);
+    if savedCurProc >= 0 then
+    begin
+      h := Length(PyPdefName);
+      SetLength(PyPdefName, h + 1);
+      SetLength(PyPdefAddr, h + 1);
+      SetLength(PyPdefTk, h + 1);
+      SetLength(PyPdefRec, h + 1);
+      PyPdefName[h] := gname;
+      PyPdefAddr[h] := Syms[gsym].Offset;
+      PyPdefTk[h] := Ord(Syms[gsym].TypeKind);
+      PyPdefRec[h] := Syms[gsym].RecName;
+    end;
   end;
   { the value's own setup first, then the store — order matters }
   h := PyHoistHead;
@@ -17907,6 +17953,7 @@ begin
     if pDefS[j] >= 0 then
     begin
       k := -1;
+      if j < MAX_PROC_PARAMS then PyDefaultSymFix(procIdx * MAX_PROC_PARAMS + j);
       if (j < MAX_PROC_PARAMS) and
          (ProcParamDefaultSym[procIdx * MAX_PROC_PARAMS + j] >= 0) then
         k := PyMakeIdent(ProcParamDefaultSym[procIdx * MAX_PROC_PARAMS + j]);
@@ -47403,7 +47450,9 @@ begin
       at all. Must clear Result, which a star or a group may already have set —
       otherwise `for n, (p, q) in xs:` (no `=` anywhere) is reported as a nested
       ASSIGNMENT target, stealing the for-loop's own diagnostic. }
-    if Tokens[i].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon] then
+    if (Tokens[i].Kind in [tkNewline, tkDedent, tkEOF, tkSemicolon]) or
+       { `for i, (x, y) in e: a = x` }
+       ((depth = 0) and (Tokens[i].Kind = tkIn)) then
     begin
       Result := False;
       Exit;
@@ -49942,6 +49991,48 @@ begin
   end;
 end;
 
+{ Is the def whose default lives in `$pdef.<..>.<def>.<param>` used inside a
+  nested def or a lambda of the body at bodyStart (itself included)? That code
+  has no access to this frame, so the default stays a global. A default only
+  this body asks for is a local: a recursive call must not change it. }
+function PyDefaultAskedInside(bodyStart: Integer; const gname: AnsiString): Boolean;
+var i, k, e, depth: Integer; nm: AnsiString;
+begin
+  Result := False;
+  k := Length(gname);
+  while (k > 0) and (gname[k] <> '.') do Dec(k);
+  e := k - 1;
+  i := e;
+  while (i > 0) and (gname[i] <> '.') do Dec(i);
+  nm := Copy(gname, i + 1, e - i);
+  if nm = '' then Exit;
+  depth := 0;
+  i := bodyStart;
+  while i < TokCount - 1 do
+  begin
+    if Tokens[i].Kind = tkIndent then Inc(depth)
+    else if Tokens[i].Kind = tkDedent then
+    begin
+      Dec(depth);
+      if depth <= 0 then Exit;
+    end
+    else if (Tokens[i].Kind = tkFunction) or PyNcIs(i, 'lambda') then
+    begin
+      if Tokens[i].Kind = tkFunction then e := PyNcEnd(i)
+      else
+      begin
+        e := i;
+        while (e < TokCount) and (Tokens[e].Kind <> tkNewline) do Inc(e);
+      end;
+      if e < 0 then e := i;
+      for k := i + 2 to e - 1 do
+        if PyNcIs(k, nm) and (Tokens[k - 1].Kind <> tkDot) then begin Result := True; Exit; end;
+      if (Tokens[i].Kind = tkFunction) and (e > i) then begin i := e; Continue; end;
+    end;
+    Inc(i);
+  end;
+end;
+
 procedure PyCollectLocalsAST(bodyStart: Integer);
 var rnd, i, si, savedTok, savedAST, savedSC, savedCur, savedFS: Integer;
     savedDefInit: Integer;
@@ -49994,6 +50085,7 @@ begin
         serials, so harvesting the trial pass's ones would reserve frame slots
         that nothing ever reads — one wasted triple per loop per round. }
       if Copy(nm, 1, 5) = '__py_' then Continue;
+      if (Copy(nm, 1, 6) = '$pdef.') and PyDefaultAskedInside(bodyStart, nm) then Continue;
       tk := Syms[i].TypeKind;
       si := PyFindConstraint(nm);
       if si < 0 then

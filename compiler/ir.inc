@@ -23475,6 +23475,7 @@ NO LONGER x86-64, aarch64 or arm32: on all three, a bodied `cdecl`
             (bug-nilpy-non-constant-parameter-defaults-silently-become-none).
             Checked before every other flavour: the recorded ordinal/None flags
             are meaningless once a symbol is present. }
+          PyDefaultSymFix(cpi * MAX_PROC_PARAMS + pathIdx);
           if ProcParamDefaultSym[cpi * MAX_PROC_PARAMS + pathIdx] >= 0 then
           begin
             dfltAST := AllocNode(AN_IDENT);

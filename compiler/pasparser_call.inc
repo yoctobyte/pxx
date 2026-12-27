@@ -1811,6 +1811,7 @@ begin
     omitted argument therefore READS that global; it does not rebuild a value,
     which would give a fresh container per call and diverge on the accumulator
     idiom (bug-nilpy-non-constant-parameter-defaults-silently-become-none). }
+  PyDefaultSymFix(mpi * MAX_PROC_PARAMS + k);
   if ProcParamDefaultSym[mpi * MAX_PROC_PARAMS + k] >= 0 then
     exprNode := PyMakeIdent(ProcParamDefaultSym[mpi * MAX_PROC_PARAMS + k])
   else if ProcParamDefaultIsStr[mpi * MAX_PROC_PARAMS + k] then

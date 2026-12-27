@@ -276,6 +276,7 @@ function ASTStrElemTkOf(node: Integer): Integer; forward;
 function CTryBakeGlobalInit(asn: Integer): Boolean; forward;
 function PyModuleNameOfUnit: AnsiString; forward;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; forward;
+procedure PyDefaultSymFix(slot: Integer); forward;
 function ASTCharArrayCap(node: Integer): Integer; forward;
 function VariantToTk(n: Integer; target: TTypeKind): Integer; forward;
 procedure NodeArrTypeOf(n: Integer; var ai, bytes, dyn, row: Integer); forward;

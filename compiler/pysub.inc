@@ -2247,6 +2247,68 @@ begin
   end;
 end;
 
+{ Does the def at d run once (a def of the main file, called in one place
+  outside a loop)? fresh: can nothing of a call live on -- no value returned or
+  yielded, no call of itself? }
+procedure PySubRunsHow(d, lo: Integer; var once, fresh: Boolean);
+var k, j, x, calls, dEnd: Integer; w: AnsiString;
+
+  function InLoop(k: Integer): Boolean;
+  begin
+    Result := True;
+    k := PySubOuter(k, lo);
+    while (k >= 0) and not (Tokens[k].Kind in [tkFunction, tkClass]) do
+    begin
+      if PySubIsFor(k) or (Tokens[k].Kind = tkWhile) then Exit;
+      k := PySubOuter(k, lo);
+    end;
+    Result := False;
+  end;
+
+begin
+  once := False;
+  fresh := False;
+  dEnd := PyNcEnd(d);
+  if dEnd < 0 then Exit;
+  w := PyLexTokText(d + 1);
+  { once }
+  once := (lo <= 0) and (PySubOuter(d, lo) < 0) and (PySubDecorated(d, lo) = d);
+  fresh := True;
+  calls := 0;
+  for k := lo + 1 to TokCount - 2 do
+    if PyNcIs(k, w) and (k <> d + 1) then
+      if Tokens[k - 1].Kind = tkDot then
+      begin
+        if (k > d) and (k < dEnd) then fresh := False;
+      end
+      else
+      begin
+        Inc(calls);
+        if (k > d) and (k < dEnd) then fresh := False;
+        x := PyNcLineOf(k);
+        if (Tokens[k + 1].Kind <> tkLParen) or (PySubDefOf(k, lo) >= 0) or InLoop(k) or PySubIsFor(x) or
+           (Tokens[x].Kind in [tkWhile, tkFunction, tkClass]) then once := False;
+        for j := x to k do
+          if PyNcIs(j, 'lambda') or (Tokens[j].Kind in [tkLBrack, tkBegin]) then once := False;
+        for j := k to PySubLineEnd(k) do
+          if PyNcIs(j, 'for') or (Tokens[j].Kind = tkFor) then once := False;
+      end;
+  if calls <> 1 then once := False;
+  { nothing lives on }
+  k := d + 1;
+  while k < dEnd do
+  begin
+    if (k > d) and (Tokens[k].Kind = tkFunction) and PyNcLineStart(k, lo) and (PyNcEnd(k) > k) then
+    begin
+      k := PyNcEnd(k);
+      Continue;
+    end;
+    if (Tokens[k].Kind = tkExit) and not (Tokens[k + 1].Kind in [tkNewline, tkSemicolon]) or PyNcIs(k, 'yield') or
+       PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then fresh := False;
+    Inc(k);
+  end;
+end;
+
 { The same for a dataclass and an Enum in a def, which are not constructed by an
   __init__ this could add to.
       @dataclass                     @dataclass
@@ -2261,16 +2323,50 @@ end;
                                      _pxxmk_C(1)
   The members of an Enum are there once: its methods read a variable of the
   module, which the class statement stores. }
+{ Is the name at k the annotation of a parameter or of a result? }
+function PySubIsAnn(k: Integer): Boolean;
+var x: Integer;
+begin
+  Result := False;
+  if not (Tokens[k - 1].Kind in [tkColon, tkGt]) then Exit;
+  x := PyNcLineOf(k);
+  Result := (Tokens[x].Kind = tkFunction) and (PySubBody(x) > k);
+end;
+
+{ Has the def d a class statement w, other than the one at c? }
+function PySubLocalClass(d, c, lo: Integer; const w: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := True;
+  for k := d + 1 to PyNcEnd(d) - 2 do
+    if (Tokens[k].Kind = tkClass) and PyNcIs(k + 1, w) and PyNcLineStart(k, lo) then
+      if (k <> c) and (PySubDefOf(k, lo) = d) then Exit;
+  Result := False;
+end;
+
+{ Is w, in the class [c, e), another class of the def d that is only looked into
+  there, `A.make()`? That one leaves the def by itself. }
+function PySubOnlyDotted(c, e, d, lo: Integer; const w: AnsiString): Boolean;
+var k: Integer;
+begin
+  Result := False;
+  if not PySubLocalClass(d, c, lo, w) then Exit;
+  for k := PySubBody(c) to e - 1 do
+    if PyNcIs(k, w) and (Tokens[k - 1].Kind <> tkDot) and (Tokens[k + 1].Kind <> tkDot) and
+       not PySubIsAnn(k) then Exit;
+  Result := True;
+end;
+
 procedure PySubCaptureOther(c, lo: Integer; isEnum: Boolean);
 const NL = #10;
 var caps: array[0..PYSUB_CAPS - 1] of AnsiString;
     nCaps, k, e, j, m, me, mb, d, i, q, dEnd, at, line, x, br, bodyDef: Integer;
     nm, w, txt, mk, slf, pre: AnsiString;
     b: TPyTokBuf;
-    again, plain, frozen, inside: Boolean;
+    again, plain, frozen, inside, once, fresh: Boolean;
 
   { the def around the class that has w; -1 none, -2: bound again behind it }
-  function Owner(const w: AnsiString): Integer;
+  function Owner(const w: AnsiString; ann: Boolean): Integer;
   var k, x: Integer;
   begin
     Result := -1;
@@ -2284,6 +2380,7 @@ var caps: array[0..PYSUB_CAPS - 1] of AnsiString;
         if PySubDefOwn(k, x, w) then
         begin
           Result := k;
+          if PySubOnlyDotted(c, e, k, lo, w) or ann and PySubLocalClass(k, c, lo, w) then begin Result := -1; Exit; end;
           if PySubOwnFrom(k, e, x, w) or PySubNonlocal(k, x, w) then Result := -2;
           Exit;
         end;
@@ -2333,7 +2430,7 @@ begin
         if plain then again := True else Exit;
       Continue;
     end;
-    q := Owner(w);
+    q := Owner(w, PySubIsAnn(k));
     if q = -1 then Continue;
     if (q = -2) or (m < 0) or (k < mb) or not (plain or isEnum) then Exit;
     for i := 0 to nCaps - 1 do if caps[i] = w then q := -1;
@@ -2344,6 +2441,15 @@ begin
   end;
   if nCaps = 0 then Exit;
   line := Tokens[c].Line;
+  if isEnum then
+  begin
+    { a class that is handed out: two of them would share what they read }
+    PySubRunsHow(bodyDef, lo, once, fresh);
+    if not once and not fresh then
+      for k := e to dEnd - 1 do
+        if PyNcIs(k, nm) and not (Tokens[k + 1].Kind in [tkDot, tkLParen]) and not (Tokens[k - 1].Kind in [tkDot, tkIn]) then
+          if Tokens[PyNcLineOf(k)].Kind = tkExit then Exit;
+  end;
   Tokens[c].IVal := NC_CAPS;
   Inc(PyDecSeq);
   mk := '_pxxmk' + PyIntLiteralText(PyDecSeq) + '_' + nm;
@@ -2472,6 +2578,41 @@ begin
     w := PyLexTokText(k);
     if (w = 'Enum') or (w = 'IntEnum') or (w = 'StrEnum') or (w = 'Flag') or (w = 'IntFlag') then Result := 2;
   end;
+end;
+
+{ Is w bound in the def d by one statement only, behind the class [c, e) and
+  outside a loop? Whoever constructs the class has the one value then. }
+function PySubBoundLate(d, c, e, lo: Integer; const w: AnsiString): Boolean;
+var k, z, n, o, dEnd: Integer;
+begin
+  Result := False;
+  dEnd := PyNcEnd(d);
+  if PyNcBinds(d, PySubBody(d), -1, -1, w) or PySubOwnFrom(d, PySubBody(d), c, w) then Exit;
+  n := 0;
+  k := e;
+  while k < dEnd - 1 do
+  begin
+    z := k;
+    if (Tokens[k].Kind in [tkFunction, tkClass]) and (PyNcEnd(k) > k) then z := PyNcEnd(k)
+    else
+    begin
+      while (z < dEnd) and not (Tokens[z].Kind in [tkNewline, tkSemicolon, tkIndent, tkDedent]) do Inc(z);
+      Inc(z);
+    end;
+    if (z > k + 1) and PySubOwnFrom(d, k, z, w) then
+    begin
+      Inc(n);
+      if PySubIsFor(k) then Exit;
+      o := PySubOuter(k, lo);
+      while o > d do
+      begin
+        if (Tokens[o].Kind = tkWhile) or PySubIsFor(o) then Exit;
+        o := PySubOuter(o, lo);
+      end;
+    end;
+    k := z;
+  end;
+  Result := n = 1;
 end;
 
 procedure PySubCaptureClass(c, lo: Integer);
@@ -2630,8 +2771,9 @@ begin
           if x < 0 then Exit;
           if PySubDefOwn(defs[i], x, w) then
           begin
+            if PySubOnlyDotted(c, e, defs[i], lo, w) or PySubIsAnn(k) and PySubLocalClass(defs[i], c, lo, w) then Break;
             if (m < 0) or (k < mb) or not plain or (nCaps >= PYSUB_CAPS) then Exit;
-            if PySubOwnFrom(defs[i], e, x, w) or PySubNonlocal(defs[i], x, w) then Exit;
+            if PySubOwnFrom(defs[i], e, x, w) and not PySubBoundLate(defs[i], c, e, lo, w) or PySubNonlocal(defs[i], x, w) then Exit;
             if first[i] >= 0 then
               if PySubOwnFrom(defs[i], first[i], PyNcEnd(first[i]), w) then Exit;
             caps[nCaps] := w;
@@ -2942,7 +3084,8 @@ begin
         begin
           i := x + 1;
           if Tokens[i].Kind = tkMinus then Inc(i);
-          lit := (Tokens[i].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) and (Tokens[i + 1].Kind = tkNewline);
+          lit := (Tokens[i].Kind in [tkInteger, tkFloat, tkString, tkTrue, tkFalse, tkNil]) and (Tokens[i + 1].Kind = tkNewline) or
+                 PyNcBuiltinMember(i);
           if Tokens[i].Kind = tkLParen then
           begin
             while Tokens[i + 1].Kind in [tkComma, tkString, tkInteger, tkRParen] do Inc(i);
@@ -3089,7 +3232,7 @@ end;
   behind the class statement starts each call afresh. The dot of a store that is
   fine is marked, for PyNcLocalMayMove. }
 procedure PySubClassCounters(lo: Integer);
-var c, d, dEnd, e, k, j, x, z, q, calls, own, bs: Integer;
+var c, d, dEnd, e, k, j, x, z, q, own, bs: Integer;
     nm, w, done: AnsiString;
     once, fresh, isBase, isCls, ok: Boolean;
     b: TPyTokBuf;
@@ -3139,43 +3282,7 @@ begin
     e := PyNcEnd(c);
     if (dEnd < 0) or (e < 0) or (PySubBody(c) < 0) then Continue;
     nm := PyLexTokText(c + 1);
-    w := PyLexTokText(d + 1);
-    { once }
-    once := (lo <= 0) and (PySubOuter(d, lo) < 0) and (PySubDecorated(d, lo) = d);
-    fresh := True;
-    calls := 0;
-    for k := lo + 1 to TokCount - 2 do
-      if PyNcIs(k, w) and (k <> d + 1) then
-        if Tokens[k - 1].Kind = tkDot then
-        begin
-          if (k > d) and (k < dEnd) then fresh := False;
-        end
-        else
-        begin
-          Inc(calls);
-          if (k > d) and (k < dEnd) then fresh := False;
-          x := PyNcLineOf(k);
-          if (Tokens[k + 1].Kind <> tkLParen) or (PySubDefOf(k, lo) >= 0) or InLoop(k) or PySubIsFor(x) or
-             (Tokens[x].Kind in [tkWhile, tkFunction, tkClass]) then once := False;
-          for j := x to k do
-            if PyNcIs(j, 'lambda') or (Tokens[j].Kind in [tkLBrack, tkBegin]) then once := False;
-          for j := k to PySubLineEnd(k) do
-            if PyNcIs(j, 'for') or (Tokens[j].Kind = tkFor) then once := False;
-        end;
-    if calls <> 1 then once := False;
-    { nothing lives on }
-    k := d + 1;
-    while k < dEnd do
-    begin
-      if (k > d) and (Tokens[k].Kind = tkFunction) and PyNcLineStart(k, lo) and (PyNcEnd(k) > k) then
-      begin
-        k := PyNcEnd(k);
-        Continue;
-      end;
-      if (Tokens[k].Kind = tkExit) and not (Tokens[k + 1].Kind in [tkNewline, tkSemicolon]) or PyNcIs(k, 'yield') or
-         PyNcIs(k, 'global') or PyNcIs(k, 'nonlocal') then fresh := False;
-      Inc(k);
-    end;
+    PySubRunsHow(d, lo, once, fresh);
     if not once and not fresh then Continue;
     isBase := False;
     for k := d to dEnd - 1 do
@@ -3429,7 +3536,7 @@ begin
 end;
 
 procedure PySubCaptures(lo: Integer);
-var i, c, k, line: Integer; done, w: AnsiString; more: Boolean;
+var i, c, k, line: Integer; done, w: AnsiString; more, once, fresh: Boolean;
 begin
   PySubCapDone := '';
   done := ':';
@@ -3461,7 +3568,17 @@ begin
       case PySubCapKind(c, lo) of
         1: PySubCaptureOther(c, lo, False);
         2: PySubCaptureOther(c, lo, True);
-      else PySubCaptureClass(c, lo);
+      else
+      begin
+        PySubCaptureClass(c, lo);
+        { a class or static method, a __new__ }
+        if (Tokens[c].IVal <> NC_CAPS) and (PySubOuter(c, lo) >= 0) and (PySubDecorated(c, lo) = c) then
+          if (Tokens[PySubOuter(c, lo)].Kind = tkFunction) and (PySubBody(c) >= 0) then
+          begin
+            PySubRunsHow(PySubOuter(c, lo), lo, once, fresh);
+            if once or fresh then PySubCaptureOther(c, lo, True);
+          end;
+      end;
       end;
       if c <> i then i := i + (TokCount - line) + 1;      { and the one below it again }
     end;
@@ -24253,6 +24370,24 @@ begin
   end;
 end;
 
+{ Is k in the second argument of an isinstance or issubclass call? }
+function PySubInIsinstance(k, lo: Integer): Boolean;
+var d: Integer;
+begin
+  Result := False;
+  d := 0;
+  while k > lo + 1 do
+  begin
+    Dec(k);
+    if Tokens[k].Kind in [tkNewline, tkIndent, tkDedent] then Exit;
+    if Tokens[k].Kind in [tkRParen, tkRBrack, tkEnd] then Inc(d)
+    else if Tokens[k].Kind in [tkLParen, tkLBrack, tkBegin] then
+      if d > 0 then Dec(d)
+      else if PyNcIs(k - 1, 'isinstance') or PyNcIs(k - 1, 'issubclass') then begin Result := True; Exit; end
+      else if Tokens[k - 1].Kind <> tkComma then Exit;
+  end;
+end;
+
 { `zip` as a value, `{zip: 1}[op]`: one function of the file, so that it is
   itself wherever it is compared. }
 procedure PySubZipValues(lo: Integer);
@@ -24271,6 +24406,7 @@ begin
   if n = 0 then Exit;
   for i := lo + 1 to TokCount - 2 do
     if PyNcIs(i, 'zip') and not (Tokens[i - 1].Kind in [tkDot, tkUses]) and (Tokens[i + 1].Kind <> tkLParen) and
+       not PySubInIsinstance(i, lo) and
        not ((Tokens[i + 1].Kind = tkAssign) and (Tokens[i - 1].Kind in [tkComma, tkLParen])) then
       PyNcSetName(i, '_pxxzip');
   d := PySubTopLine(lo);

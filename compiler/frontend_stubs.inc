@@ -1143,6 +1143,7 @@ begin
   Error('internal: PyCheckDynArrBoundRead reached in a build without the NilPy frontend');
 end;
 
+procedure PyDefaultSymFix(slot: Integer); begin end;
 function PyDcParamDefault(procIdx, slot: Integer; var node: Integer): Boolean; begin PyDcParamDefault := False; end;
 function PyModuleNameOfUnit: AnsiString; begin PyModuleNameOfUnit := ''; end;
 {$endif}
