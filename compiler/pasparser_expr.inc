@@ -1279,6 +1279,19 @@ begin
           digit span for DECIMAL only, and fpc agrees -- $8000000000000063 is
           negative in both compilers. }
         NormalizeWideUnsignedLiteral(node);
+        { ...and above High(QWord) it is a real, unless the program has promotable
+          integers. bug-p-an-integer-literal-above-high-qword-is-refused-as-a-real }
+        if PasSourceNow and (not PromoIntNamed) and
+           DecDigitsExceed(GetTokenStrFromRaw(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen),
+                           '18446744073709551615') then
+        begin
+          ASTKind[node] := AN_FLOAT_LIT;
+          ASTIVal[node] := StrToDoubleBits(GetTokenStrFromRaw(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen));
+          ASTTk[node] := Ord(tyDouble);
+          ASTSOffset[node] := 0;
+          ASTSLen[node] := 0;
+          LastExprTk := tyDouble;
+        end;
       end;
       CurASTNode := node; Next;
     end;
@@ -4385,6 +4398,15 @@ begin
           Exit;
         end;
 
+        if PasSourceNow and PointerTypePointeeSize(prevTok) then
+        begin
+          Next; Next;                         { the type name, '^' }
+          Expect(tkRParen, ')');
+          EmitSizeOfResult(prevTok, szBitScale);
+          LastExprTk := tyInteger;
+          Exit;
+        end;
+
         szIsExpr := False;
         szScan := TokPos - 1;
         if (szScan >= 0) and (szScan < TokCount) then
@@ -6076,7 +6098,7 @@ begin
           same-named routine instead — `System.Random(i+1)` stopped reaching
           System's generator (test_builtin_name_demote). A qualified call names
           its scope; hiding is for unqualified ones. }
-        procIdx := FindProc(name);
+        procIdx := SystemQualifiedProc(name);
       end
       else
       begin
@@ -14295,6 +14317,25 @@ function ConstEval: Int64; forward;
 function ConstEvalOrdBound: Int64; forward;
 procedure ParseArrayDimBounds(var lo, hi: Integer); forward;   { body sits with the const helpers }
 
+function PointerTypePointeeSize(var bytes: Integer): Boolean;
+{ `SizeOf(PNode^)` with PNode the name of a pointer TYPE, the cursor on it: the
+  size of what it points to.
+  bug-p-sizeof-of-what-a-pointer-type-points-to-is-refused }
+var ai: Integer;
+begin
+  Result := False;
+  if (CurTok.Kind <> tkIdent) or (TokPos + 1 >= TokCount) then Exit;
+  if (Tokens[TokPos].Kind <> tkCaret) or (Tokens[TokPos + 1].Kind <> tkRParen) then Exit;
+  ai := FindTypeAlias(CurTok.SVal);
+  if ai < 0 then Exit;
+  if (AliasTk[ai] <> Ord(tyPointer)) or (AliasProcSig[ai] >= 0) then Exit;
+  if (FindSym(CurTok.SVal) >= 0) or SelfMemberTakesName(CurTok.SVal, -1) then Exit;
+  if AliasPtrElemArrAi[ai] >= 0 then bytes := ArrTypeByteSize(AliasPtrElemArrAi[ai])
+  else if AliasPtrStrCap[ai] > 0 then bytes := SizeOfSlot(IntToTypeKind(AliasElemTk[ai]), AliasPtrStrCap[ai])
+  else bytes := TypeStorageSize(IntToTypeKind(AliasElemTk[ai]), AliasElemRec[ai]);
+  Result := bytes > 0;
+end;
+
 function TryConstSizeOfSymbol(const nm: AnsiString; var bytes: Int64): Boolean;
 { `sizeof(<a variable>)` inside a CONSTANT expression -- an array bound, a
   subrange bound, a default parameter value.
@@ -14400,6 +14441,28 @@ begin
   end;
 end;
 
+function WideRealToken(i: Integer): Boolean;
+{ token i is a decimal integer literal above High(QWord), a real in Pascal }
+begin
+  Result := False;
+  if (Tokens[i].Kind <> tkInteger) or (Tokens[i].SLen < 20) or PromoIntNamed or not PasSourceNow then Exit;
+  Result := DecDigitsExceed(GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen), '18446744073709551615');
+end;
+
+function MathConstNamed(const nm: AnsiString): Boolean;
+{ Math's NaN, Infinity and NegInfinity, functions there and constants in FPC.
+  bug-p-nan-and-infinity-are-refused-in-constants }
+var p: Integer;
+begin
+  Result := False;
+  if not (CaseEqual(nm, 'NaN') or CaseEqual(nm, 'Infinity') or CaseEqual(nm, 'NegInfinity')) then Exit;
+  if not PasSourceNow or (FindSym(nm) >= 0) then Exit;
+  p := FindProcBound(nm);
+  if p < 0 then Exit;
+  if (Procs[p].ParamCount > 0) or (ProcUnitIdx[p] < 0) then Exit;
+  Result := CaseEqual(Strs[ProcUnitIdx[p]].Text, 'math');
+end;
+
 function ConstSpanKind(i, e: Integer): Integer;
 { What tokens i..e-1 of a constant expression evaluate to: 1 = a real, 2 = a
   string, 0 = an ordinal. A `/` always gives a real, a comparison never.
@@ -14412,7 +14475,7 @@ begin
   begin
     k := Tokens[i].Kind;
     nm := '';
-    if (k = tkFloat) or (k = tkSlash) then begin ConstSpanKind := 1; Exit; end;
+    if (k = tkFloat) or (k = tkSlash) or WideRealToken(i) then begin ConstSpanKind := 1; Exit; end;
     if k = tkString then
       if (Tokens[i].SLen <> 1) or
          ((i + 1 < e) and (Tokens[i + 1].Kind = tkPlus)) then begin ConstSpanKind := 2; Exit; end;
@@ -14420,13 +14483,16 @@ begin
     if k = tkIdent then
     begin
       nm := GetTokenStrFromRaw(Tokens[i].SOffset, Tokens[i].SLen);
-      if ConstSymIsFloat(FindSym(nm)) or (CaseEqual(nm, 'Pi') and (FindSym(nm) < 0)) then
+      if ConstSymIsFloat(FindSym(nm)) or (CaseEqual(nm, 'Pi') and (FindSym(nm) < 0)) or
+         MathConstNamed(nm) then
       begin ConstSpanKind := 1; Exit; end;
       if NearStrConst(nm) >= 0 then begin ConstSpanKind := 2; Exit; end;
       if (i + 1 < e) and (Tokens[i + 1].Kind = tkLParen) then
       begin
         if CaseEqual(nm, 'Double') or CaseEqual(nm, 'Single') or CaseEqual(nm, 'Extended') or
            CaseEqual(nm, 'Real') or CaseEqual(nm, 'Sqrt') or CaseEqual(nm, 'Int') or
+           CaseEqual(nm, 'Ln') or CaseEqual(nm, 'Exp') or CaseEqual(nm, 'Sin') or
+           CaseEqual(nm, 'Cos') or CaseEqual(nm, 'ArcTan') or
            CaseEqual(nm, 'Frac') then begin ConstSpanKind := 1; Exit; end;
         Inc(i);
         k := tkLParen;
@@ -14535,6 +14601,7 @@ function ConstEvalFactor: Int64;
   (so -2*3 = -(2)*3 = -6 and 2*-3 = -6). No code emitted. }
 var r: Int64; idx: Integer; castBytes: Integer; castEnumId: Integer; castSigned: Boolean;
     cName: AnsiString; cQUnit, ceOrd: Integer; hasConstCast, hlHigh: Boolean; sofTk: TTypeKind;
+  sofSize: Integer;
     ccBaseCi, ccReg: Integer;
 begin
   r := 0;
@@ -14650,6 +14717,11 @@ begin
        (Tokens[TokPos].Kind = tkRParen) and
        TryConstSizeOfSymbol(CurTok.SVal, r) then
       Next
+    else if PasSourceNow and PointerTypePointeeSize(sofSize) then
+    begin
+      r := sofSize;
+      Next; Next;                             { the type name, '^' }
+    end
     else
     begin
       sofTk := ParseTypeKind;
@@ -15111,6 +15183,87 @@ begin
   ConstExprIsFloat := ConstSpanKind(TokPos - 1, ConstSpanEnd(TokPos - 1)) = 1;
 end;
 
+{ The compiler links no math unit: the functions of a real constant by series. }
+function ConstLn(x: Double): Double;
+var e, n: Integer; z, z2, t, sum: Double;
+begin
+  e := 0;
+  while x > 1.4142135623730951 do begin x := x / 2; Inc(e); end;
+  while x < 0.7071067811865476 do begin x := x * 2; Dec(e); end;
+  z := (x - 1) / (x + 1);
+  z2 := z * z;
+  sum := 0; t := z * z2;
+  for n := 1 to 14 do
+  begin
+    sum := sum + t / (2 * n + 1);
+    t := t * z2;
+  end;
+  { ln 2 in two parts, the first exact when multiplied by e }
+  ConstLn := e * 0.693147180369123816490 + (2 * z + (2 * sum + e * 1.90821492927058770002e-10));
+end;
+
+function ConstExp(x: Double): Double;
+var k, n: Integer; t, sum: Double;
+begin
+  if x > 709.78 then Error('exponential of a constant is too large');
+  if x < -745.2 then begin ConstExp := 0; Exit; end;
+  k := Round(x / 0.6931471805599453);
+  x := (x - k * 0.693147180369123816490) - k * 1.90821492927058770002e-10;
+  sum := 0; t := x * x / 2;
+  for n := 3 to 18 do
+  begin
+    sum := sum + t;
+    t := t * x / n;
+  end;
+  sum := 1 + (x + sum);
+  while k > 0 do begin sum := sum * 2; Dec(k); end;
+  while k < 0 do begin sum := sum / 2; Inc(k); end;
+  ConstExp := sum;
+end;
+
+function ConstSinCos(x: Double; isCos: Boolean): Double;
+var k: Int64; q, n: Integer; t, sum, x2: Double;
+begin
+  if (x > 1.0e6) or (x < -1.0e6) then Error('sine or cosine of a constant beyond a million');
+  k := Round(x / 1.5707963267948966);
+  x := ((x - k * 1.57079632673412561417) - k * 6.07710050630396597660e-11) - k * 2.02226624879595063154e-21;
+  q := Integer(k and 3);
+  if isCos then q := (q + 1) and 3;
+  x2 := x * x;
+  sum := 0;
+  if (q and 1) = 0 then
+  begin
+    t := -x * x2 / 6;
+    for n := 2 to 11 do begin sum := sum + t; t := -t * x2 / ((2 * n) * (2 * n + 1)); end;
+    sum := x + sum;
+  end
+  else
+  begin
+    t := -x2 / 2;
+    for n := 2 to 11 do begin sum := sum + t; t := -t * x2 / ((2 * n) * (2 * n - 1)); end;
+    sum := 1 + sum;
+  end;
+  if q >= 2 then sum := -sum;
+  ConstSinCos := sum;
+end;
+
+function ConstArcTan(x: Double): Double;
+var n: Integer; neg, inv, third: Boolean; t, sum, x2: Double;
+begin
+  neg := x < 0; if neg then x := -x;
+  inv := x > 1; if inv then x := 1 / x;
+  third := x > 0.2679491924311227;
+  if third then x := (x * 1.7320508075688772 - 1) / (x + 1.7320508075688772);
+  x2 := x * x;
+  sum := 0; t := -x * x2;
+  for n := 1 to 16 do begin sum := sum + t / (2 * n + 1); t := -t * x2; end;
+  sum := x + sum;
+  if third then sum := sum + 0.5235987755982989;
+  if inv then sum := 1.5707963267948966 - sum;
+  if neg then sum := -sum;
+  ConstArcTan := sum;
+end;
+
 function ConstRealFunc(const nm: AnsiString; var r: Double): Boolean;
 { `Abs(x)`, `Double(3)`, `Pi` ... as an operand of a real constant; consumes it }
 var x, y: Double; k: Integer;
@@ -15124,14 +15277,35 @@ begin
     Result := True;
     Exit;
   end;
+  if MathConstNamed(nm) then
+  begin
+    Next;
+    if CaseEqual(nm, 'NaN') then r := ExDecBitsToDouble(Int64($7FF8000000000000))
+    else r := ExDecBitsToDouble(Int64($7FF0000000000000));
+    if CaseEqual(nm, 'NegInfinity') then r := -r;
+    Result := True;
+    Exit;
+  end;
   if Tokens[TokPos].Kind <> tkLParen then Exit;
   if not (CaseEqual(nm, 'Double') or CaseEqual(nm, 'Extended') or CaseEqual(nm, 'Real') or
           CaseEqual(nm, 'Abs') or CaseEqual(nm, 'Sqr') or CaseEqual(nm, 'Sqrt') or
+          CaseEqual(nm, 'Ln') or CaseEqual(nm, 'Exp') or CaseEqual(nm, 'Sin') or
+          CaseEqual(nm, 'Cos') or CaseEqual(nm, 'ArcTan') or
           CaseEqual(nm, 'Int') or CaseEqual(nm, 'Frac')) then Exit;
   Next; Next;
   x := ConstEvalF();
   Expect(tkRParen, ')');
   if CaseEqual(nm, 'Abs') then begin if x < 0 then x := -x; end
+  { bug-p-ln-exp-and-the-trigonometric-functions-are-refused-in-constants }
+  else if CaseEqual(nm, 'Ln') then
+  begin
+    if x <= 0 then Error('logarithm of a constant that is not positive');
+    x := ConstLn(x);
+  end
+  else if CaseEqual(nm, 'Exp') then x := ConstExp(x)
+  else if CaseEqual(nm, 'Sin') then x := ConstSinCos(x, False)
+  else if CaseEqual(nm, 'Cos') then x := ConstSinCos(x, True)
+  else if CaseEqual(nm, 'ArcTan') then x := ConstArcTan(x)
   else if CaseEqual(nm, 'Sqr') then x := x * x
   else if CaseEqual(nm, 'Int') or CaseEqual(nm, 'Frac') then
   begin
@@ -15176,7 +15350,9 @@ begin
   end
   else if CurTok.Kind = tkInteger then
   begin
-    r := CurTok.IVal; Next;
+    r := CurTok.IVal;
+    if PasSourceNow and WideRealToken(TokPos - 1) then r := ExDecBitsToDouble(StrToDoubleBits(GetTokenStrFromRaw(Tokens[TokPos - 1].SOffset, Tokens[TokPos - 1].SLen)));
+    Next;
   end
   else if CurTok.Kind = tkLParen then
   begin

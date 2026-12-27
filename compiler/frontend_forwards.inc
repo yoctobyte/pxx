@@ -280,3 +280,6 @@ function NestRoutineEndAt(startIdx: Integer): Integer; forward;
 procedure ReserveLineBreak; forward;
 function AppendStrInitText(var sLen: Integer): Boolean; forward;
 function FindLiftDescAt(const nm: AnsiString; sOff: Integer): Integer; forward;
+function PointerTypePointeeSize(var bytes: Integer): Boolean; forward;   { pasparser_expr.inc }
+function BracketArgElemClass(lp, slot: Integer): Integer; forward;   { pasparser_call.inc }
+function BracketCandRank(pi, pj, cls: Integer): Integer; forward;   { pasparser_call.inc }

@@ -2000,7 +2000,7 @@ begin
     if (Tokens[i].Kind = tkIdent) and
        (TokenCaseEqual(i, 'promoint') or TokenCaseEqual(i, 'promoint64')
         or TokenCaseEqual(i, 'promoint32')) then
-      needsPromoInt := True;
+      begin needsPromoInt := True; PromoIntNamed := True; end;
     { The coroutine context-switch stub must be emitted before the main body
       (it is reached only by `call`), so detect any use of the low-level
       __pxxcoswitch intrinsic up front. }

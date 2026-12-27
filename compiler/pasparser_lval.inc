@@ -112,6 +112,58 @@ begin
   Result := (Tokens[i].Kind = tkComma) or (Tokens[i].Kind = tkRParen) or (Tokens[i].Kind in [tkSemicolon, tkEnd, tkElse, tkUntil]);
 end;
 
+function BracketSlotOwner(procIdx, slot: Integer): Integer;
+{ procIdx is what a call of a plain routine found by NAME; the `[` under the
+  cursor is argument `slot`. The overload whose parameter tells how to read it:
+  of those that take this many arguments the best for the elements (the rule of
+  a method call, BracketCandRank), `array of const` ahead of all.
+  bug-p-an-overload-without-the-directive-hides-its-siblings-from-a-bracket-argument }
+var i, rk, best, bestRk, cls, total, depth: Integer; tk: TTokenKind; hasSet: Boolean;
+begin
+  Result := procIdx;
+  if (procIdx < 0) or (slot < 0) or (slot >= MAX_PROC_PARAMS) or not PasSourceNow then Exit;
+  if Length(LastDotName(Procs[procIdx].Name)) <> Length(Procs[procIdx].Name) then Exit;
+  { the arguments of the whole call }
+  total := slot + 1; depth := 0; i := TokPos - 1;
+  while i < TokCount do
+  begin
+    tk := Tokens[i].Kind;
+    if tk = tkEOF then Exit;
+    if (tk = tkLParen) or (tk = tkLBrack) then Inc(depth)
+    else if (tk = tkRParen) or (tk = tkRBrack) then
+    begin
+      Dec(depth);
+      if depth < 0 then Break;
+    end
+    else if (tk = tkComma) and (depth = 0) then Inc(total);
+    Inc(i);
+  end;
+  cls := BracketArgElemClass(TokPos - 2, 0);
+  best := -1; bestRk := -1; hasSet := False;
+  i := ProcChainHead(Procs[procIdx].Name);
+  while i >= 0 do
+  begin
+    if CaseEqual(Procs[i].Name, Procs[procIdx].Name) and
+       ((ProcUnitIdx[i] = ProcUnitIdx[procIdx]) or ProcOverloadDirective[i]) and
+       (Procs[i].ParamCount >= total) and
+       ((Procs[i].ParamCount = total) or ProcParamHasDefault[i * MAX_PROC_PARAMS + total]) then
+    begin
+      if ParamOwnKind(i, slot) = tySet then hasSet := True;
+      if ParamIsVarRecArrayAt(i, slot) then rk := 1000
+      else
+      begin
+        rk := BracketCandRank(i, slot, cls);
+        if (rk < 0) and Procs[i].Params[slot].IsArray then rk := 0;
+      end;
+      if (rk > bestRk) or ((rk = bestRk) and (i = procIdx)) then
+      begin best := i; bestRk := rk; end;
+    end;
+    i := ProcHashNext[i];
+  end;
+  if (best < 0) or (hasSet and ((bestRk <= 0) or (bestRk = 1000) or (cls = BEC_CHAR))) then Exit;
+  Result := best;
+end;
+
 function TryParseBracketArgForSlot(procIdx, slotIdx: Integer): Integer;
 { THE ONE PLACE THAT DECIDES WHETHER A `[...]` ARGUMENT IS A LITERAL VECTOR OR
   A SET. Returns the parsed node, or -1 for "not mine, parse it normally".
@@ -151,6 +203,7 @@ begin
   { A `[` that is the LEFT OPERAND of an operator is not an argument this door
     can answer for -- see BracketArgIsTheWholeArgument just above. }
   if not BracketArgIsTheWholeArgument then Exit;
+  procIdx := BracketSlotOwner(procIdx, slotIdx);
   if ParamIsVarRecArray(procIdx, slotIdx) then
     Result := ParseVarRecLiteralAST
   else if ParamIsOpenArrayScalar(procIdx, slotIdx) then
@@ -954,7 +1007,7 @@ begin
   begin
     recId := ResolveNodeRec(WithStack[w]);
     ci := recId - REC_UCLASS_BASE;
-    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) then
+    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) and not WithMemberHidden(ci, nm) then
       if (FindUField(ci, nm) >= 0) or (FindUProp(ci, nm) >= 0) or (FindUMeth(ci, nm) >= 0) or
          (FindClassVar(ci, nm) >= 0) or (FindClassConst(ci, nm) >= 0) then
       begin
@@ -1242,6 +1295,8 @@ begin
         are the dotted spelling's, not a copy of it.
         bug-p-with-rec-do-a-helper-member-is-undefined }
       whRec := WithHelperRecFor(recId, fieldName);
+      if (whRec < 0) and (recId >= REC_UCLASS_BASE) then
+        if WithMemberHidden(recId - REC_UCLASS_BASE, fieldName) then Continue;
       { a class method, whose Self is the operand's class, and ClassName & co:
         the dotted spelling's walker again
         bug-p-a-class-method-called-on-a-cast-gets-the-object-as-its-class }
@@ -5979,6 +6034,15 @@ begin
     name := CurTok.SVal;
     Next;
   end
+  else if IsMemberNameKind(CurTok.Kind) and (CurTok.Kind <> tkIdent) and PasSourceNow then
+  begin
+    { `Result := inherited Write(Buffer, Count)`: a word of its own to the lexer.
+      It was taken for a bare `inherited`, with `Write(...)` as the next statement.
+      bug-p-inherited-write-and-read-in-an-expression-run-the-wrong-method }
+    bare := False;
+    name := GetTokenStr(TokPos - 1);
+    Next;
+  end
   else
     name := LastDotName(Procs[CurProc].Name);
 
@@ -9664,7 +9728,22 @@ begin
   else if (tk = tyBoolean) and (n = 1) then Result := tyVariant;
 end;
 
+function MatchCallProcAddrRetry(const name: AnsiString; qUnit, nArgs, argsHead: Integer;
+  const argTypes: array of TTypeKind): Integer; forward;
+
 function MatchCallDelphiProcAddr(const name: AnsiString; qUnit, nArgs, argsHead: Integer;
+  const argTypes: array of TTypeKind): Integer;
+{ `System.Val(s, v, c)` in a routine that is a Val itself: the runtime's.
+  bug-p-a-system-qualified-call-binds-the-programs-own-routine }
+var was: Boolean;
+begin
+  was := MatchSystemOnly;
+  MatchSystemOnly := (qUnit = -2) and PasSourceNow and SystemHasProc(name);
+  Result := MatchCallProcAddrRetry(name, qUnit, nArgs, argsHead, argTypes);
+  MatchSystemOnly := was;
+end;
+
+function MatchCallProcAddrRetry(const name: AnsiString; qUnit, nArgs, argsHead: Integer;
   const argTypes: array of TTypeKind): Integer;
 { ...AND THE ARM WHERE NO CANDIDATE IS EVER NAMED, which the retag alone cannot
   reach. `P([''x''])` against `P(const c: AnsiString)` + `P(const c: array of

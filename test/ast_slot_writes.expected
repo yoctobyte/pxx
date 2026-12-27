@@ -54,6 +54,7 @@ AN_ARG Left DefaultArgValueNode(dualPi, k + 1)
 AN_ARG Left DefaultArgValueNode(mpi, i)
 AN_ARG Left DefaultArgValueNode(mpi, k)
 AN_ARG Left DefaultArgValueNode(mpi, nextSlot)
+AN_ARG Left DefaultArgValueNode(procIdx, k)
 AN_ARG Left DefaultArgValueNode(procIdx, nArgs)
 AN_ARG Left EParseExpr
 AN_ARG Left GenMakeIdent(gIdx, tyPointer)
@@ -507,6 +508,7 @@ AN_ASSIGN Left fldNode
 AN_ASSIGN Left frIdn
 AN_ASSIGN Left fraIdn
 AN_ASSIGN Left icLhs
+AN_ASSIGN Left id
 AN_ASSIGN Left id1
 AN_ASSIGN Left identN
 AN_ASSIGN Left identNode
@@ -595,6 +597,7 @@ AN_ASSIGN Right RParseExpr
 AN_ASSIGN Right Result
 AN_ASSIGN Right ZParseExpr
 AN_ASSIGN Right a
+AN_ASSIGN Right a1
 AN_ASSIGN Right a4
 AN_ASSIGN Right aNode
 AN_ASSIGN Right a[1]
@@ -882,6 +885,7 @@ AN_CALL Left argNode
 AN_CALL Left argSeq
 AN_CALL Left argSeq2
 AN_CALL Left argsHead
+AN_CALL Left asgn
 AN_CALL Left asrtA0
 AN_CALL Left asrtA1
 AN_CALL Left atDflt
@@ -1528,6 +1532,7 @@ AN_SEQ Left jump
 AN_SEQ Left labs[i]
 AN_SEQ Left lblNode
 AN_SEQ Left nd
+AN_SEQ Left node
 AN_SEQ Left outerCall
 AN_SEQ Left prevStmt
 AN_SEQ Left scAssign

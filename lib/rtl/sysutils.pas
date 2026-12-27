@@ -981,9 +981,12 @@ function TextToFloat(Buffer: PChar; var Value: Extended): Boolean;
 { Currency <-> string. CurrToStr has existed in the implementation since the
   Currency type was added but was never declared here, so no caller outside
   this unit could reach it — `CurrToStr(c)` was an "undefined variable". }
-function CurrToStr(C: Currency): AnsiString;
-function StrToCurr(const s: AnsiString): Currency;
-function StrToCurrDef(const s: AnsiString; def: Currency): Currency;
+function CurrToStr(C: Currency): AnsiString; overload;
+function CurrToStr(C: Currency; const fs: TFormatSettings): AnsiString; overload;
+function StrToCurr(const s: AnsiString): Currency; overload;
+function StrToCurr(const s: AnsiString; const fs: TFormatSettings): Currency; overload;
+function StrToCurrDef(const s: AnsiString; def: Currency): Currency; overload;
+function StrToCurrDef(const s: AnsiString; def: Currency; const fs: TFormatSettings): Currency; overload;
 
 { Return the position of substr in s, 1-based; 0 if not found. The offset
   form starts the search there; below 1 or past the end finds nothing (FPC). }
@@ -3205,6 +3208,22 @@ end;
 function FloatToStr(value: Single): AnsiString;
 begin
   Result := FmtSep(FloatToStrSig(value, 10), DefaultFormatSettings);
+end;
+
+function CurrToStr(C: Currency; const fs: TFormatSettings): AnsiString;
+begin
+  if Abs(C) < 1e14 then C := Round(C * 10000) / 10000;
+  Result := FloatToStr(Double(C), fs);
+end;
+
+function StrToCurr(const s: AnsiString; const fs: TFormatSettings): Currency;
+begin
+  Result := StrToFloat(s, fs);
+end;
+
+function StrToCurrDef(const s: AnsiString; def: Currency; const fs: TFormatSettings): Currency;
+begin
+  Result := StrToFloatDef(s, def, fs);
 end;
 
 function CurrToStr(C: Currency): AnsiString;

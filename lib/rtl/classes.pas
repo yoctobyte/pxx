@@ -298,6 +298,10 @@ type
     { a descendant overrides either SetSize and either Seek, as in FPC }
     procedure SetSize(NewSize: Longint); overload; virtual;
     procedure SetSize(const NewSize: Int64); overload; virtual;
+    procedure InvalidSeek;
+    procedure Discard(const Count: Int64);
+    { for a stream that cannot seek: reads on to a place ahead of Pos }
+    procedure FakeSeekForward(Offset: Int64; const Origin: TSeekOrigin; const Pos: Int64);
   public
     function Read(var Buffer; Count: Longint): Longint; virtual; abstract;
     function Write(const Buffer; Count: Longint): Longint; virtual; abstract;
@@ -443,7 +447,9 @@ type
   private
     FFileName: string;
   public
-    constructor Create(const AFileName: string; Mode: Word);
+    constructor Create(const AFileName: string; Mode: Word); overload;
+    { Rights: the access bits of a file that is made here }
+    constructor Create(const AFileName: string; Mode: Word; Rights: Cardinal); overload;
     destructor Destroy; override;
     property FileName: string read FFileName;
   end;
@@ -1178,6 +1184,31 @@ begin
   Seek(p, soBeginning);
 end;
 
+procedure TStream.InvalidSeek;
+begin
+  raise EStreamError.Create(ClassName + ': Invalid stream operation: Seek');
+end;
+
+procedure TStream.Discard(const Count: Int64);
+var left: Int64; n: Longint; buf: array[0..511] of Byte;
+begin
+  left := Count;
+  while left > 0 do
+  begin
+    n := SizeOf(buf);
+    if left < n then n := left;
+    ReadBuffer(buf, n);
+    left := left - n;
+  end;
+end;
+
+procedure TStream.FakeSeekForward(Offset: Int64; const Origin: TSeekOrigin; const Pos: Int64);
+begin
+  if Origin = soBeginning then Offset := Offset - Pos;
+  if (Offset < 0) or (Origin = soEnd) then InvalidSeek;
+  if Offset > 0 then Discard(Offset);
+end;
+
 procedure TStream.ReadBuffer(var Buffer; Count: Longint);
 begin
   if Read(Buffer, Count) < Count then raise EReadError.Create('Stream read error');
@@ -1527,6 +1558,11 @@ begin
 end;
 
 constructor TFileStream.Create(const AFileName: string; Mode: Word);
+begin
+  Create(AFileName, Mode, 438);   { 0666 }
+end;
+
+constructor TFileStream.Create(const AFileName: string; Mode: Word; Rights: Cardinal);
 var flags: Integer;
 begin
   FFileName := AFileName;
@@ -1539,7 +1575,7 @@ begin
     else
       flags := PAL_OPEN_READ;
     end;
-  inherited Create(PalOpen(PChar(AFileName), flags, 438));   { 0666 }
+  inherited Create(PalOpen(PChar(AFileName), flags, Rights));
   if FHandle < 0 then
     if (Mode and fmCreate) = fmCreate then
       raise EFCreateError.Create('Unable to create file "' + AFileName + '": ' + SysErrorMessage(-FHandle))

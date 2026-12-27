@@ -5577,7 +5577,7 @@ begin
         '42  ' both failed and left the destination at 0. }
       if TypeIsFloat(trTk) then procVal := FindProc('ValFloat')
       else if trTk = tyUInt64 then procVal := FindProc('ValQWord')
-      else procVal := FindProc('Val');
+      else procVal := FindSystemProc('Val');
       if procVal < 0 then Error('read(Text): Val builtin not loaded');
       trTmpSym := AllocVar('', tyAnsiString);
       trCodeSym := AllocVar('', tyInteger);
@@ -10552,7 +10552,7 @@ begin
           { QWord destination: the unsigned, RANGE-CHECKED variant — the Int64
             Val cannot know its caller's signedness (tint642 testqwordstr). }
           procIdx := FindProc('ValQWord')
-        else procIdx := FindProc('Val');
+        else procIdx := FindSystemProc('Val');
         ckEnum := EnumDestId(valNode);
         if (ckEnum >= 0) and (FindProc('ValEnum') >= 0) then procIdx := FindProc('ValEnum')
         else ckEnum := -1;
@@ -10634,6 +10634,8 @@ begin
       begin
         if qUnit >= 0 then
           procIdx := FindProcInUnit(name, qUnit)
+        else if qUnit = -2 then
+          procIdx := SystemQualifiedProc(name)
         else
           procIdx := FindProc(name);
         { FPC scoping: the enclosing class's own method shadows a same-name
@@ -11316,6 +11318,9 @@ begin
               if (idx < 0) and (qUnit < 0) and (CurProc >= 0) and
                  (CurSelfClass >= REC_UCLASS_BASE) and
                  CaseEqual(name, 'Free') and
+                 { `with TFoo.Create do ... Free` frees the operand; it freed Self
+                   bug-p-a-free-in-a-with-frees-self }
+                 (not (PasSourceNow and WithHasClassOperand)) and
                  (not UClsIsRecord[CurSelfClass - REC_UCLASS_BASE]) and
                  (Tokens[TokPos].Kind in [tkSemicolon, tkEnd, tkElse]) and
                  (FindUMeth(CurSelfClass - REC_UCLASS_BASE, 'Free') < 0) then

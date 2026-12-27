@@ -1090,10 +1090,17 @@ begin
 end;
 
 function TFPHashList.Expand: TFPHashList;
+var cap, more: Integer;
 begin
+  { FPC's steps, which Capacity shows }
   Result := Self;
-  if FCount < Length(FSlots) then Exit;
-  if FCount = 0 then SetLength(FSlots, 8) else SetLength(FSlots, FCount * 2);
+  cap := Length(FSlots);
+  if FCount < cap then Exit;
+  more := SizeOf(Pointer) * 2;
+  if cap > 127 then more := more + cap shr 2
+  else if cap > SizeOf(Pointer) * 3 then more := more + cap shr 1
+  else if cap >= SizeOf(Pointer) then more := more + SizeOf(Pointer);
+  SetLength(FSlots, cap + more);
 end;
 
 function TFPHashList.Add(const AName: string; Item: Pointer): Integer;

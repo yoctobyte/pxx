@@ -9837,6 +9837,8 @@ var
     refusal moves to the SET lowering, which is the consumer that actually
     cannot use it. AN_SET_LIT carries the flag in ASTSLen. }
   SetLitNonSet   : Boolean;
+  MatchSystemOnly : Boolean;  { a `System.X(...)` call is matched: only the runtime's own units count }
+  PromoIntNamed  : Boolean;   { some source names a promotable-int type }
   LastTypeSetElemTk : Integer;  { set by ParseTypeKind for set types: element TTypeKind ordinal }
   LastTypeSetElemLo : Int64;    { …and the element subrange bounds, when it is one (Hi < Lo = none) }
   LastTypeSetElemHi : Int64;

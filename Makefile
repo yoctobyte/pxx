@@ -22929,6 +22929,38 @@ test-core: $(COMPILER)
 	$(TESTTMP)/test_val_of_every_integer_type26 | diff test/test_val_of_every_integer_type.expected -
 	./$(COMPILER) test/test_a_hash_lists_item_array.pas $(TESTTMP)/test_a_hash_lists_item_array26 > /dev/null
 	$(TESTTMP)/test_a_hash_lists_item_array26 | diff test/test_a_hash_lists_item_array.expected -
+	./$(COMPILER) test/test_a_with_skips_hidden_members.pas $(TESTTMP)/test_a_with_skips_hidden_members26 > /dev/null
+	$(TESTTMP)/test_a_with_skips_hidden_members26 | diff test/test_a_with_skips_hidden_members.expected -
+	./$(COMPILER) test/test_a_free_in_a_with_frees_the_operand.pas $(TESTTMP)/test_a_free_in_a_with_frees_the_operand26 > /dev/null
+	$(TESTTMP)/test_a_free_in_a_with_frees_the_operand26 | diff test/test_a_free_in_a_with_frees_the_operand.expected -
+	./$(COMPILER) test/test_inherited_write_and_read.pas $(TESTTMP)/test_inherited_write_and_read26 > /dev/null
+	$(TESTTMP)/test_inherited_write_and_read26 | diff test/test_inherited_write_and_read.expected -
+	./$(COMPILER) test/test_sizeof_of_what_a_pointer_type_points_to.pas $(TESTTMP)/test_sizeof_of_what_a_pointer_type_points_to26 > /dev/null
+	$(TESTTMP)/test_sizeof_of_what_a_pointer_type_points_to26 | diff test/test_sizeof_of_what_a_pointer_type_points_to.expected -
+	./$(COMPILER) test/test_a_resourcestring_section_behind_any_section.pas $(TESTTMP)/test_a_resourcestring_section_behind_any_section26 > /dev/null
+	$(TESTTMP)/test_a_resourcestring_section_behind_any_section26 | diff test/test_a_resourcestring_section_behind_any_section.expected -
+	./$(COMPILER) test/test_real_functions_in_constants.pas $(TESTTMP)/test_real_functions_in_constants26 > /dev/null
+	$(TESTTMP)/test_real_functions_in_constants26 | diff test/test_real_functions_in_constants.expected -
+	./$(COMPILER) test/test_nan_and_infinity_in_constants.pas $(TESTTMP)/test_nan_and_infinity_in_constants26 > /dev/null
+	$(TESTTMP)/test_nan_and_infinity_in_constants26 | diff test/test_nan_and_infinity_in_constants.expected -
+	./$(COMPILER) test/test_an_integer_literal_above_high_qword_is_a_real.pas $(TESTTMP)/test_an_integer_literal_above_high_qword_is_a_real26 > /dev/null
+	$(TESTTMP)/test_an_integer_literal_above_high_qword_is_a_real26 | diff test/test_an_integer_literal_above_high_qword_is_a_real.expected -
+	./$(COMPILER) test/test_bracket_arguments_of_overloads_without_the_directive.pas $(TESTTMP)/test_bracket_arguments_of_overloads_without_the_directive26 > /dev/null
+	$(TESTTMP)/test_bracket_arguments_of_overloads_without_the_directive26 | diff test/test_bracket_arguments_of_overloads_without_the_directive.expected -
+	./$(COMPILER) test/test_bracket_arguments_of_overloads_with_the_directive.pas $(TESTTMP)/test_bracket_arguments_of_overloads_with_the_directive26 > /dev/null
+	$(TESTTMP)/test_bracket_arguments_of_overloads_with_the_directive26 | diff test/test_bracket_arguments_of_overloads_with_the_directive.expected -
+	./$(COMPILER) test/test_an_element_list_is_no_scalar_overload.pas $(TESTTMP)/test_an_element_list_is_no_scalar_overload26 > /dev/null
+	$(TESTTMP)/test_an_element_list_is_no_scalar_overload26 | diff test/test_an_element_list_is_no_scalar_overload.expected -
+	./$(COMPILER) test/test_a_format_overload_without_the_directive.pas $(TESTTMP)/test_a_format_overload_without_the_directive26 > /dev/null
+	$(TESTTMP)/test_a_format_overload_without_the_directive26 | diff test/test_a_format_overload_without_the_directive.expected -
+	./$(COMPILER) test/test_system_calls_in_routines_of_the_same_name.pas $(TESTTMP)/test_system_calls_in_routines_of_the_same_name26 > /dev/null
+	$(TESTTMP)/test_system_calls_in_routines_of_the_same_name26 | diff test/test_system_calls_in_routines_of_the_same_name.expected -
+	./$(COMPILER) test/test_system_calls_in_routines_of_the_same_name_with_sysutils.pas $(TESTTMP)/test_system_calls_in_routines_of_the_same_name_with_sysutils26 > /dev/null
+	$(TESTTMP)/test_system_calls_in_routines_of_the_same_name_with_sysutils26 | diff test/test_system_calls_in_routines_of_the_same_name_with_sysutils.expected -
+	./$(COMPILER) test/test_class_reference_and_callback_overloads.pas $(TESTTMP)/test_class_reference_and_callback_overloads26 > /dev/null
+	$(TESTTMP)/test_class_reference_and_callback_overloads26 | diff test/test_class_reference_and_callback_overloads.expected -
+	./$(COMPILER) test/test_stream_hash_list_and_currency_leftovers.pas $(TESTTMP)/test_stream_hash_list_and_currency_leftovers26 > /dev/null
+	$(TESTTMP)/test_stream_hash_list_and_currency_leftovers26 | diff test/test_stream_hash_list_and_currency_leftovers.expected -
 	./$(COMPILER) test/test_generic_qualified_arg_delphi.pas $(TESTTMP)/test_generic_qualified_arg_delphi26
 	tools/expect_same.sh test_generic_qualified_arg_delphi26 "$$($(TESTTMP)/test_generic_qualified_arg_delphi26 | tail -1)" "total ok 5 / 5"
 	# a nested type of the ENCLOSING template used as a generic argument:

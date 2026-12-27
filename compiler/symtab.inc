@@ -1909,7 +1909,7 @@ function DeclVisibleBareRoutine(declUnit: Integer; declInImpl: Boolean;
 begin
   DeclVisibleBareRoutine := DeclVisibleSect(declUnit, declInImpl, IMPLTAB_PROC, row);
   if not DeclVisibleBareRoutine then Exit;
-  if QualNameLookup or DeclVisibilityProbe then Exit;
+  if QualNameLookup or DeclVisibilityProbe or MatchSystemOnly then Exit;
   if AmbientMathYields(name, declUnit) then
   begin
     DeclVisibleBareRoutine := False;
@@ -12565,6 +12565,62 @@ end;
   See bug-a-fpc-seed-drift-emitasmx64-forward — the seed canary is what caught
   this, `make compiler/pascal26` was already converging. }
 function ProcScopeRank(idx, bIdx: Integer): Integer; forward;
+function ProcNameMatches(idx: Integer; const name: AnsiString): Boolean; forward;
+
+function ProcIsSystems(idx: Integer): Boolean;
+{ a routine of fpc's System, which our runtime keeps in these units }
+var u: Integer;
+begin
+  Result := False;
+  u := ProcUnitIdx[idx];
+  if u < 0 then Exit;
+  Result := (Strs[u].Text = 'builtin') or (Strs[u].Text = 'builtinheap') or
+            (Strs[u].Text = 'builtinwide') or (Strs[u].Text = 'textfile') or
+            { UpCase, Pos, Sqrt ... are System's in FPC and live there }
+            (((Strs[u].Text = 'sysutils') or (Strs[u].Text = 'math')) and (u <> CurrentUnitIdx) and
+             DeclVisible(u));
+end;
+
+function FindSystemProc(const name: AnsiString): Integer;
+{ the runtime's routine, whatever the program calls its own }
+begin
+  Result := ProcChainHead(name);
+  while Result >= 0 do
+  begin
+    if CaseEqual(Procs[Result].Name, name) and ProcIsSystems(Result) then Exit;
+    Result := ProcHashNext[Result];
+  end;
+  Result := FindProc(name);
+end;
+
+function SystemQualifiedProc(const name: AnsiString): Integer;
+{ what `System.name` can call: a routine of the runtime, or -1 -- an intrinsic
+  then, never the program's own routine of the name }
+begin
+  Result := FindProc(name);
+  if (Result < 0) or not PasSourceNow then Exit;
+  if ProcIsSystems(Result) then Exit;
+  Result := ProcChainHead(name);
+  while Result >= 0 do
+  begin
+    if CaseEqual(Procs[Result].Name, name) and ProcIsSystems(Result) then Exit;
+    Result := ProcHashNext[Result];
+  end;
+end;
+
+function SystemHasProc(const name: AnsiString): Boolean;
+var i: Integer;
+begin
+  Result := True;
+  i := ProcChainHead(name);
+  while i >= 0 do
+  begin
+    if ProcNameMatches(i, name) and ProcIsSystems(i) then Exit;
+    i := ProcHashNext[i];
+  end;
+  Result := False;
+end;
+
 function MatchEligBase(idx: Integer; const name: AnsiString; demote: Boolean;
                   bIdx: Integer; userOnly, dropLateDef: Boolean): Boolean; forward;
 function FindProcBound(const name: AnsiString): Integer; forward;
@@ -13505,6 +13561,17 @@ begin
             bug-p-overloads-that-differ-in-a-procedural-type-are-one-routine }
           if (j < MAX_PROC_PARAMS) and
              AliasProcMismatch(paliases[j], ProcParamAliasIdx[i * MAX_PROC_PARAMS + j]) then
+            match := False;
+          { ...or a procedural type and a class reference or typed pointer:
+            `Add(c: TAClass)` and `Add(p: TCallback)`
+            bug-p-a-routine-address-binds-a-class-reference-overload }
+          if (ptypes[j] = tyPointer) and (j < MAX_PROC_PARAMS) and PasSourceNow and
+             (((paliases[j] <= ALIAS_PROC) and (pptrelem[j] = tyUnknown) and
+               (ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] > ALIAS_PROC) and
+               (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] <> Ord(tyUnknown))) or
+              ((ProcParamAliasIdx[i * MAX_PROC_PARAMS + j] <= ALIAS_PROC) and
+               (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] = Ord(tyUnknown)) and
+               (paliases[j] > ALIAS_PROC) and (pptrelem[j] <> tyUnknown))) then
             match := False;
           if (j < MAX_PROC_PARAMS) and
              AliasIdentityMismatch(paliases[j],
@@ -15102,6 +15169,24 @@ begin
     picks the exact row, and so does this now; a call with NO fitting row is
     refused by CheckVarArgWidth when it is lowered.
     bug-p-a-var-parameter-accepts-a-narrower-actual-and-writes-past-it }
+  { a routine's address is no class reference, and a class no routine: which
+    `Add(c: TAClass)` / `Add(p: TCallback)` ran was the order of declaration
+    bug-p-a-routine-address-binds-a-class-reference-overload }
+  if PasSourceNow and (j < MAX_PROC_PARAMS) and (Procs[i].Params[j].TypeKind in [tyPointer, tyRecord]) and
+     (not Procs[i].Params[j].IsArray) and (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) then
+  begin
+    if (MatchArgProcAddrValid or MatchArgRecValid) and MatchArgProcAddr[j] and
+       (Procs[i].Params[j].TypeKind = tyPointer) and
+       (ProcParamProcSig[i * MAX_PROC_PARAMS + j] < 0) and
+       (ProcParamPtrElemTk[i * MAX_PROC_PARAMS + j] = Ord(tyClass)) then
+      Result := True
+    else if MatchArgElemValid and (aTk = tyPointer) and (MatchArgPtrElemTk[j] = tyClass) and
+       ((ProcParamProcSig[i * MAX_PROC_PARAMS + j] >= 0) or
+        ((MethodPtrRecId <> REC_NONE) and
+         (ProcParamRecId[i * MAX_PROC_PARAMS + j] = MethodPtrRecId))) then
+      Result := True;
+    if Result then Exit;
+  end;
   if VarRowWidthNote(i, j, aTk) <> '' then
   begin
     Result := True;
@@ -15132,6 +15217,18 @@ begin
     handle marshalling to a Pointer formal is a real convention, and an untyped
     parameter is exempt because it takes anything by definition.
     bug-p-an-array-argument-binds-a-scalar-overload }
+  { an element list is no scalar: `G([1, 2])` bound `G(x: Integer)`, the first
+    declared, once BracketSlotOwner had it read as a list }
+  if MatchArgArrayValid and (j < MAX_PROC_PARAMS) and MatchArgOpenCtor[j] and PasSourceNow and
+     (not Procs[i].Params[j].IsArray) and
+     (not ProcParamUntyped[i * MAX_PROC_PARAMS + j]) and
+     (ProcParamDynDepth[i * MAX_PROC_PARAMS + j] = 0) and
+     (TypeIsOrdinal(Procs[i].Params[j].TypeKind) or TypeIsFloat(Procs[i].Params[j].TypeKind) or
+      (Procs[i].Params[j].TypeKind in [tyString, tyAnsiString, tyShortString, tyFixedString])) then
+  begin
+    Result := True;
+    Exit;
+  end;
   if MatchArgArrayValid and (j < MAX_PROC_PARAMS) and MatchArgArray[j] and
      (not Procs[i].Params[j].IsArray) and
      (Procs[i].Params[j].TypeKind <> tyPointer) and
@@ -15493,6 +15590,7 @@ function ProcHideRank(const name: AnsiString; demote: Boolean;
 var i, r, best, flags: Integer; anyOverload: Boolean;
 begin
   flags := Ord(demote) + 2 * Ord(userOnly) + 4 * Ord(dropLateDef) + 8 * (bIdx + 2);
+  if MatchSystemOnly then flags := -1 - flags;
   if HideRankValid and (HideRankProcCount = ProcCount) and
      (HideRankFlags = flags) and (HideRankUnit = CurrentUnitIdx) and
      (HideRankName = name) then
@@ -15561,6 +15659,7 @@ function MatchEligBase(idx: Integer; const name: AnsiString; demote: Boolean;
                   bIdx: Integer; userOnly, dropLateDef: Boolean): Boolean;
 begin
   Result := ProcNameMatches(idx, name) and not (demote and (ProcUnitIdx[idx] = bIdx));
+  if Result and MatchSystemOnly and not ProcIsSystems(idx) then Result := False;
   { ...and, under --strict-uses, a routine declared in a unit this scope cannot
     legitimately see is not a candidate at all — the non-transitive `uses` rule
     applied where CALLS actually resolve. bug-pascal-uses-is-transitive. }

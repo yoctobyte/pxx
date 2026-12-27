@@ -71,6 +71,17 @@ begin
   end;
 end;
 
+function UnitHasDescendant(declCi: Integer): Boolean;
+{ `TMyAccess(x).Prot`: a class of this unit makes the protected members of its
+  ancestors known here. The receiver's class is not at hand, so any will do }
+var c: Integer;
+begin
+  UnitHasDescendant := True;
+  for c := 0 to UClsCount - 1 do
+    if (c <> declCi) and (UClsUnitIdx[c] = CurrentUnitIdx) and IsSubclassOf(c, declCi) then Exit;
+  UnitHasDescendant := False;
+end;
+
 function MemberVisHere(declCi, vis: Integer): Boolean;
 { may the code being compiled name a member of class declCi with this section's
   visibility }
@@ -83,10 +94,45 @@ begin
   inHier := (accCi = declCi) or ((accCi >= 0) and IsSubclassOf(accCi, declCi));
   case vis of
     VIS_PRIVATE: MemberVisHere := sameUnit or (accCi = declCi);
-    VIS_PROTECTED: MemberVisHere := sameUnit or inHier;
+    VIS_PROTECTED: MemberVisHere := sameUnit or inHier or UnitHasDescendant(declCi);
     VIS_STRICT_PRIVATE: MemberVisHere := accCi = declCi;
     VIS_STRICT_PROTECTED: MemberVisHere := inHier;
   end;
+end;
+
+function WithHasClassOperand: Boolean;
+var w, ci: Integer;
+begin
+  WithHasClassOperand := True;
+  for w := WithStackDepth - 1 downto 0 do
+  begin
+    ci := ResolveNodeRec(WithStack[w]) - REC_UCLASS_BASE;
+    if (ci >= 0) and (ci < UClsCount) and not (UClsIsRecord[ci] or UClsIsInterface[ci]) then Exit;
+  end;
+  WithHasClassOperand := False;
+end;
+
+function WithMemberHidden(ci: Integer; const nm: AnsiString): Boolean;
+{ class ci has a member `nm` that this place may not see: a `with` on it passes
+  such a name on to the scope outside, as FPC does. `with r do OnNull := @NullV`
+  took r's own protected NullV.
+  bug-p-a-with-binds-a-private-member-of-its-operand }
+var m, d: Integer;
+begin
+  WithMemberHidden := False;
+  if (ci < 0) or not PasSourceNow then Exit;
+  m := FindUField(ci, nm);
+  if m >= 0 then begin WithMemberHidden := not MemberVisHere(FieldDeclClass(m), UFldVis[m]); Exit; end;
+  m := FindUProp(ci, nm);
+  if m >= 0 then
+  begin
+    d := ci;
+    while (d >= 0) and ((m < UClsPBase[d]) or (m >= UClsPBase[d] + UClsPCount[d])) do d := UClsParent[d];
+    WithMemberHidden := not MemberVisHere(d, UPropVis[m]);
+    Exit;
+  end;
+  m := FindUMeth(ci, nm);
+  if m >= 0 then WithMemberHidden := not MemberVisHere(MethDeclClass(m), UMthVis[m]);
 end;
 
 procedure EnforceMemberVis(declCi, vis: Integer; const memberName: AnsiString);

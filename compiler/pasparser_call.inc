@@ -2180,7 +2180,7 @@ begin
   begin
     recId := ResolveNodeRec(WithStack[w]);
     ci := recId - REC_UCLASS_BASE;
-    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) then
+    if (recId >= REC_UCLASS_BASE) and (ci < UClsCount) and not WithMemberHidden(ci, nm) then
     begin
       if (FindUField(ci, nm) >= 0) or (FindUProp(ci, nm) >= 0) or (FindClassVar(ci, nm) >= 0) then Exit;
       mmi := FindUMeth(ci, nm);

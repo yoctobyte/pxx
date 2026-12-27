@@ -3340,6 +3340,7 @@ begin
           diagnostic about the wrong token, which is how the previous soft
           section words got onto this list too. }
         not CaseEqual(CurTok.SVal, 'threadvar') and
+        not CaseEqual(CurTok.SVal, 'resourcestring') and
         not CaseEqual(CurTok.SVal, 'label') do
   begin
     { A TRAILING VAR DIRECTIVE -- `var GCount: Integer; cvar;` -- which is how a
