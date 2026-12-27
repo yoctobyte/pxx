@@ -7956,6 +7956,8 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n102_5 | diff -u test/test_nilpy_everyday_inventory.expected -
 	./$(COMPILER) test/test_nilpy_everyday_state_machines.npy $(TESTTMP)/test_nilpy_n102_6
 	$(TESTTMP)/test_nilpy_n102_6 | diff -u test/test_nilpy_everyday_state_machines.expected -
+	./$(COMPILER) test/test_nilpy_calls_through_values_with_many_parameters.npy $(TESTTMP)/test_nilpy_n103_0
+	$(TESTTMP)/test_nilpy_n103_0 | diff -u test/test_nilpy_calls_through_values_with_many_parameters.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

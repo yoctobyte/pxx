@@ -1,0 +1,17 @@
+def f7(a, b, c, d, e, f, g): return (a, g)
+def f8(a, b, c, d, e, f, g, h=8): return (a, g, h)
+def f10(a, b, c, d, e, f, g, h, i, j="j"): return (a, i, j)
+def f12(a, b, c, d, e, f, g, h, i, j, k, l=12): return [a, b, c, d, e, f, g, h, i, j, k, l]
+def f18(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r=18): return [a, h, i, q, r]
+def f20(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t="t"): print(a, q, r, s, t)
+def f31(a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, x, y, z, aa, bb, cc, dd=30, *ee, **ff): return (a, z, cc, dd, ee, ff)
+class C:
+    def __init__(self): self.n = 5
+    def m(self, a, b, c, d, e, f, g, h, i, j, k=11, *r, **kw): return self.n, a, k, r, kw
+    def p(self, a, b, c, d, e, f, g, *r): self.n = (a, g, r)
+def go(f, n, **kw):
+    for _ in range(3): r = f(*range(n), **kw)
+    return r
+print(go(f7, 7), go(f8, 7), go(f8, 8), go(f10, 9), go(f12, 11), go(f18, 17), go(f20, 19), go(f31, 29), go(f31, 33, zz=1))
+c = C()
+print(go(c.m, 10), go(c.m, 13, q=3), go(c.p, 9), c.n)

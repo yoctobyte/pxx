@@ -1942,6 +1942,8 @@ begin
   DceCutCalls('PXXArrayReleaseImmediate', 'PXXIntfRelease', ElemKindSeen[4], 'no element kind 4', nop);
   DceCutCalls('PXXDynArrayRetainImmediate', 'PXXVarRetain', ElemKindSeen[6], 'no element kind 6', nop);
   DceCutCalls('PXXDynArrayRetainImmediate', 'PXXIntfAddRef', ElemKindSeen[4], 'no element kind 4', nop);
+  { NilPy's call through a value, one form per parameter count: 14 KB }
+  DceCutCalls('PyBoundCallStarSig', 'PyBoundCallWide', PySigWideSeen, 'no function has nine parameters', nop);
 end;
 
 procedure DceRun;

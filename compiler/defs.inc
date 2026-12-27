@@ -5129,6 +5129,7 @@ var
     record). A dispatch arm for a kind no descriptor carries cannot run, and
     the DCE cuts its calls (DceCutDeadKindArms). }
   DescKindSeen : array[0..8] of Boolean;
+  PySigWideSeen: Boolean;   { a NilPy def of more than eight parameters has a signature }
   { ElemKindSeen[k]: ManagedElemKind answered k for some element type -- the
     baseKind every container element walk switches on (0 .. 6). }
   ElemKindSeen : array[0..7] of Boolean;

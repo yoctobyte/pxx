@@ -1063,6 +1063,7 @@ begin
     if wantDoc then docAt := PyDocIndex(pi);
     hdrAt := -1;
     if wantHdr then hdrAt := PyHdrIndex(pi);
+    if nUser > 8 then PySigWideSeen := True;
     if nUser > 0 then
     begin
       namesOff := DataLen;
