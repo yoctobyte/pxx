@@ -1386,6 +1386,26 @@ begin
             k := CtNNext[k];
           end;
           if ok or (e < 0) then Exit;
+          { ...itself among them, with the list's one element, itself a
+            braced list, as its argument ([over.match.list]/1.2): ArrayRef
+            (initializer_list<ExecutorAddr>) from {{a, b}} (llvm
+            EPCGenericMemoryAccessTest's readUInt8s ({{A, B}})) }
+          if (cnt = 1) and (CtNKid[n] >= 0) and (CtNKind[CtNKid[n]] = cnkInitList) then
+          begin
+            ok := True;
+            k := CtNKid[CtNKid[n]];
+            while ok and (k >= 0) do
+            begin
+              if (CtNKind[k] <> cnkInitList) and (CtNType[k] >= 0) then
+              begin
+                CxoIcs(CxoElemType(k), CtNCat[k], k, e, True, tmp);
+                if tmp.Kind = cxcNone then ok := False;
+              end
+              else ok := False;
+              k := CtNNext[k];
+            end;
+            if ok then Exit;
+          end;
           np := -1;
           Break;
         end;
