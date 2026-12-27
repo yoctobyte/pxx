@@ -21597,6 +21597,12 @@ test-core: $(COMPILER)
 	@./$(COMPILER) -O2 test/c_asm_immediate_address_specialised.c $(TESTTMP)/c_aias > /dev/null && \
 	  gcc -O2 -w -fno-pie -no-pie -o $(TESTTMP)/c_aias_gcc test/c_asm_immediate_address_specialised.c && \
 	  tools/expect_same.sh c_asm_immediate_address_specialised "$$($(TESTTMP)/c_aias)" "$$($(TESTTMP)/c_aias_gcc)"
+	@./$(COMPILER) -O2 test/c_asm_push_local_label.c $(TESTTMP)/c_apll > /dev/null && \
+	  gcc -O2 -w -fno-pie -no-pie -o $(TESTTMP)/c_apll_gcc test/c_asm_push_local_label.c && \
+	  tools/expect_same.sh c_asm_push_local_label "$$($(TESTTMP)/c_apll)" "$$($(TESTTMP)/c_apll_gcc)"
+	@./$(COMPILER) test/c_file_asm_local_function.c $(TESTTMP)/c_falf > /dev/null && \
+	  ./$(COMPILER) --emit-obj test/c_file_asm_local_function.c $(TESTTMP)/c_falf.o > /dev/null && \
+	  tools/expect_same.sh c_file_asm_local_function "$$($(TESTTMP)/c_falf) $$(nm $(TESTTMP)/c_falf.o | awk '$$3=="set_one"{print $$2}')" "1 1 t"
 	@./$(COMPILER) test/c_asm_emms.c $(TESTTMP)/c_aemms > /dev/null && \
 	  tools/expect_same.sh c_asm_emms "$$($(TESTTMP)/c_aemms)" "42"
 	@./$(COMPILER) -O2 test/c_asm_immediate_specialised.c $(TESTTMP)/c_ais > /dev/null && \

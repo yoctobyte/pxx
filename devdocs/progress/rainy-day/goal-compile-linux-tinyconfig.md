@@ -268,6 +268,10 @@ writes OUT/summary.txt (count, first error grouped, per file). On seven:
   argument): about 507 of 511. Left: .pci_fixup_header (quirks.c),
   int3_magic (alternative.c), cleanup past a struct return (io_apic.c),
   ms_abi (the EFI kmsg_dump_desc), `$1f` in iret_to_self.
+- then static_call.c (`pushq $1f` from a rip-relative lea): about 508.
+  alternative.c is past int3_magic (a local .type @function label) and
+  stops at a named label inside inline asm
+  (feature-c-a-named-label-inside-inline-asm).
 
 Known limits of CAsmEncodeSectioned: a replacement that names a symbol
 (`call %c[new]`, alternative_call) is refused; `.org` and string

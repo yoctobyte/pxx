@@ -16644,6 +16644,50 @@ begin
   end;
 end;
 
+{ `pushq $1f` (Linux's iret_to_self): the absolute address of a local
+  label needs an absolute relocation into this body, which the encoder
+  does not make. The same stack and registers, flags untouched, from a
+  rip-relative address: `pushq %rax; leaq 1f(%rip), %rax; xchgq %rax,
+  (%rsp)` (xchg with memory is locked; this is a serialising path). ext:
+  the template's registers are spelled %% (extended asm). }
+function CAsmPushLabelRewrite(const tpl: AnsiString; ext: Boolean): AnsiString;
+var i, j, k: Integer; r, lbl: AnsiString;
+begin
+  Result := tpl;
+  if Pos('$', tpl) = 0 then Exit;
+  if ext then r := '%%' else r := '%';
+  Result := '';
+  i := 1;
+  while i <= Length(tpl) do
+  begin
+    { `push` or `pushq` at the start of an instruction }
+    if ((i = 1) or (tpl[i - 1] in [#10, #9, ' ', ';'])) and
+       (Copy(tpl, i, 4) = 'push') then
+    begin
+      j := i + 4;
+      if (j <= Length(tpl)) and (tpl[j] = 'q') then Inc(j);
+      k := j;
+      while (k <= Length(tpl)) and (tpl[k] in [' ', #9]) do Inc(k);
+      if (k > j) and (k < Length(tpl)) and (tpl[k] = '$') and (tpl[k + 1] in ['0'..'9']) then
+      begin
+        lbl := '';
+        Inc(k);
+        while (k <= Length(tpl)) and (tpl[k] in ['0'..'9']) do begin lbl := lbl + tpl[k]; Inc(k); end;
+        if (k <= Length(tpl)) and (tpl[k] in ['f', 'b']) and
+           ((k = Length(tpl)) or not (tpl[k + 1] in ['0'..'9', 'a'..'z', 'A'..'Z', '_'])) then
+        begin
+          Result := Result + 'pushq ' + r + 'rax' + #10#9 + 'leaq ' + lbl + tpl[k] + '(' + r + 'rip), ' +
+                    r + 'rax' + #10#9 + 'xchgq ' + r + 'rax, (' + r + 'rsp)';
+          i := k + 1;
+          Continue;
+        end;
+      end;
+    end;
+    Result := Result + tpl[i];
+    Inc(i);
+  end;
+end;
+
 function CAsmMayPoison: Boolean;
 begin
   Result := (CurProc >= 0) and (CHeaderMode or
@@ -17104,6 +17148,7 @@ begin
   end;
 
   { ---- encode: loads, the template, stores ---- }
+  if TargetArch = TARGET_X86_64 then CAsmTemplate := CAsmPushLabelRewrite(CAsmTemplate, True);
   AttPoisonable := CAsmMayPoison or CStmtDead;
   AttUnknown := '';
   AttBeginBlock(startOff);
@@ -18581,6 +18626,7 @@ begin
       end;
       AttSinkText := TargetArch = TARGET_I386;
       AttResetBindings;
+      if TargetArch = TARGET_X86_64 then CAsmTemplate := CAsmPushLabelRewrite(CAsmTemplate, asmSections > 0);
       AttPoisonable := CAsmMayPoison or CStmtDead;
       AttUnknown := '';
       AttBeginBlock(asmStart);
@@ -26271,7 +26317,9 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp, alFill: Inte
     line, w, rest, nm, a, pend, t: AnsiString;
     x86: Boolean;
     bv: Int64;
-    globs: array of AnsiString;
+    globs, locFns: array of AnsiString;
+    nLocFn: Integer;
+    isLoc: Boolean;
     noNames: array[0..0] of AnsiString;
     noTypes: array[0..0] of TTypeKind;
     dummyHoles: array[0..0] of Int64;
@@ -26289,6 +26337,14 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp, alFill: Inte
     Result := False;
     for j := 0 to nGlob - 1 do
       if globs[j] = s then begin Result := True; Exit; end;
+  end;
+
+  function IsLocFn(const s: AnsiString): Boolean;
+  var j: Integer;
+  begin
+    Result := False;
+    for j := 0 to nLocFn - 1 do
+      if locFns[j] = s then begin Result := True; Exit; end;
   end;
 
   { x86-64: encode the collected template and copy it into the code, with
@@ -26352,7 +26408,7 @@ var i, p, k, curProc, n, reg, nGlob, pi, st, ln, skipDepth, pendOp, alFill: Inte
 
 begin
   { the global names first: a label is a procedure only if it is exported }
-  nGlob := 0;
+  nGlob := 0; nLocFn := 0;
   SetLength(globs, 0);
   p := 1;
   for i := 1 to Length(text) + 1 do
@@ -26363,8 +26419,9 @@ begin
       k := CFsaCommentPos(line);
       if k > 0 then line := CFsaTrim(Copy(line, 1, k - 1));
       w := line; rest := '';
+      { the first blank of either kind: `.type\t\tf, @function` }
       k := Pos(' ', line);
-      if k = 0 then k := Pos(#9, line);
+      if (Pos(#9, line) > 0) and ((k = 0) or (Pos(#9, line) < k)) then k := Pos(#9, line);
       if k > 0 then begin w := Copy(line, 1, k - 1); rest := CFsaTrim(Copy(line, k + 1, Length(line))); end;
       if (w = '.global') or (w = '.globl') or (w = '.weak') then
       begin
@@ -26373,6 +26430,21 @@ begin
         globs[nGlob] := rest;
         Inc(nGlob);
         if w = '.weak' then CFsaBind(rest, 2);
+      end
+      { `.type NAME, @function` with no .globl: a LOCAL function, which C
+        may still call through an extern declaration in this file (Linux's
+        int3_magic in alternative.c). Its label starts a routine as a
+        global one does, with internal linkage. }
+      else if (w = '.type') and (Pos(',', rest) > 0) and
+              (Pos('function', Copy(rest, Pos(',', rest) + 1, Length(rest))) > 0) then
+      begin
+        nm := CFsaTrim(Copy(rest, 1, Pos(',', rest) - 1));
+        if CFsaIsName(nm) then
+        begin
+          SetLength(locFns, nLocFn + 1);
+          locFns[nLocFn] := nm;
+          Inc(nLocFn);
+        end;
       end;
     end;
 
@@ -26518,7 +26590,8 @@ begin
       if (Length(line) >= 2) and (line[Length(line)] = ':') then
       begin
         nm := Copy(line, 1, Length(line) - 1);
-        if IsGlob(nm) then
+        isLoc := (not IsGlob(nm)) and IsLocFn(nm);
+        if IsGlob(nm) or isLoc then
         begin
           CloseProc;
           pi := CFindProcFromModule(nm);
@@ -26535,6 +26608,7 @@ begin
           ProcExternal[pi] := False;
           CProcHasLocalDef[pi] := True;
           ProcCModule[pi] := CModuleOfTok(TokPos - 1);
+          if isLoc then ProcCStaticLink[pi] := True;
           SetProcBodyAddrHere(pi);
           curProc := pi;
         end
