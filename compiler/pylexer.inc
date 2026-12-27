@@ -3044,7 +3044,7 @@ end;
 { `for b.s in xs:` and `for i, xs[1] in ..`: the loop binds a hidden name and
   the body starts by storing it, which is the order CPython stores in. }
 procedure PyForTargets(lo: Integer);
-var i, j, e, br, inAt, body, n, cnt, line: Integer; hid: AnsiString;
+var i, j, e, br, inAt, body, n, cnt, line, names: Integer; hid: AnsiString;
     els: array of TRawToken; oneLine, compound: Boolean;
 
   procedure Add(k: TTokenKind; const sv: AnsiString);
@@ -3065,13 +3065,15 @@ begin
     begin
       inAt := i + 1;
       br := 0;
+      names := 0;
       compound := False;
       while (inAt < TokCount) and not (Tokens[inAt].Kind in [tkNewline, tkEOF]) and
             not ((br = 0) and (Tokens[inAt].Kind = tkIn)) do
       begin
         if Tokens[inAt].Kind in [tkLParen, tkLBrack] then Inc(br)
         else if Tokens[inAt].Kind in [tkRParen, tkRBrack] then Dec(br);
-        if (Tokens[inAt].Kind = tkDot) or
+        if Tokens[inAt].Kind = tkComma then Inc(names);
+        if (Tokens[inAt].Kind = tkDot) or (names > 6) or
            ((Tokens[inAt].Kind = tkLBrack) and (Tokens[inAt - 1].Kind in [tkIdent, tkRBrack, tkRParen])) then
           compound := True;
         Inc(inAt);

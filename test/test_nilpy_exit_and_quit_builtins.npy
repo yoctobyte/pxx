@@ -1,0 +1,16 @@
+def f(x):
+    if x: exit(3)
+    return 1
+try: f(1)
+except SystemExit as e: print("code", e.code)
+try: quit()
+except SystemExit as e: print("code", e.code)
+try: exit("bye")
+except SystemExit as e: print("code", e.code)
+class C:
+    def exit(self): return "own"
+print(C().exit())
+def g(exit): return exit(1)
+print(g(lambda v: v + 1))
+f(0) or exit(1)
+exit()

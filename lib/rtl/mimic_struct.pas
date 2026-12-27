@@ -153,7 +153,7 @@ function unpack(const fmt: AnsiString; b: TPyBytes): TPyList;
   walks a 32 MB file of fixed-width records with one call per record and never
   slices. The buffer is what `mmap.mmap` hands back, which is a TPyBytes here
   (mimic_mmap), so the one signature serves both. }
-function unpack_from(const fmt: AnsiString; b: TPyBytes; offset: Integer = 0): TPyList;
+function unpack_from(const fmt: AnsiString; buffer: TPyBytes; offset: Integer = 0): TPyList;
 
 { iter_unpack(fmt, buf): one tuple per record }
 function iter_unpack(const fmt: AnsiString; b: TPyBytes): TPyIter;
@@ -1390,27 +1390,27 @@ end;
 
 { CPython's three messages, word for word: a negative offset past the start, a
   negative offset whose item runs off the end, and a non-negative one that does. }
-function unpack_from(const fmt: AnsiString; b: TPyBytes; offset: Integer = 0): TPyList;
+function unpack_from(const fmt: AnsiString; buffer: TPyBytes; offset: Integer = 0): TPyList;
 var need, at: Integer;
 begin
   need := calcsize(fmt);
   at := offset;
   if at < 0 then
   begin
-    if at + b.FLen < 0 then
+    if at + buffer.FLen < 0 then
       raise error.Create('offset ' + IntToStr(offset) + ' out of range for '
-                         + IntToStr(b.FLen) + '-byte buffer');
-    at := at + b.FLen;
-    if at + need > b.FLen then
+                         + IntToStr(buffer.FLen) + '-byte buffer');
+    at := at + buffer.FLen;
+    if at + need > buffer.FLen then
       raise error.Create('not enough data to unpack ' + IntToStr(need)
                          + ' bytes at offset ' + IntToStr(offset));
   end
-  else if at + need > b.FLen then
+  else if at + need > buffer.FLen then
     raise error.Create('unpack_from requires a buffer of at least '
                        + IntToStr(at + need) + ' bytes for unpacking '
                        + IntToStr(need) + ' bytes at offset ' + IntToStr(at)
-                       + ' (actual buffer size is ' + IntToStr(b.FLen) + ')');
-  unpack_from := DecodeAt(fmt, b, at);
+                       + ' (actual buffer size is ' + IntToStr(buffer.FLen) + ')');
+  unpack_from := DecodeAt(fmt, buffer, at);
 end;
 
 { ------------------------------------------------------------- Struct ---- }

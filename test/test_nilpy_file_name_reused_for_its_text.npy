@@ -1,0 +1,20 @@
+def g(p):
+    fh = open(p)
+    fh = fh.readline()
+    return fh[:4]
+print(g("/etc/passwd"), g("/etc/passwd")[1])
+def h(p):
+    with open(p) as f:
+        f = f.read()
+    return f[:4], f.split(":")[0]
+print(h("/etc/passwd"))
+def bad(p):
+    f = open(p)
+    try: return f[0]
+    except TypeError as e: return "not subscriptable" in str(e)
+    finally: f.close()
+print(bad("/etc/passwd"))
+for p in ["/etc/passwd"]:
+    with open(p) as f:
+        f = f.readline()
+    print(f[:4])

@@ -1,0 +1,11 @@
+print(len("abc"), max([1, 2]))
+def early(): return len("xy")
+print(early())
+def show(f): return f()
+print(show(lambda: max([3, 4])))
+class T:
+    n = len("abcd")
+    def m(self): return len("q")
+def len(x): return "own len"
+def max(x): return "own max"
+print(T.n, len("a"), max([1]))

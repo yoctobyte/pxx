@@ -850,7 +850,9 @@ def times():
     return times_result([t / 100 for t in _pxxos.px_times()])
 
 
-def fdopen(fd, mode="r", buffering=-1, encoding: Any = None, errors: Any = None, newline: Any = None):
+def fdopen(fd, mode="r", buffering=-1, encoding: Any = None, errors: Any = None, newline: Any = None, closefd=True):
+    if not closefd:
+        fd = dup(fd)
     if not isinstance(fd, int):
         raise TypeError("invalid fd type (%s, expected integer)" % type(fd).__name__)
     return _pxxos.px_fdopen(fd, mode, encoding, errors, newline)

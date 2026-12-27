@@ -268,7 +268,7 @@ var
     two keep their own variables (the dict/enumerate/zip forms only ever have
     two); anything beyond them lands here and is unpacked from the element by
     index, which is the only form that can serve three. }
-  PyForExtraName: array[0..5] of AnsiString;
+  PyForExtraName: array[0..PY_FOR_NEST_SLOTS - 2] of AnsiString;
   PyForExtraCount: Integer;
   { NESTED target groups — `for k, ((ta, pa), (tf, pf)) in enumerate(legs):` and
     `a, (b, c) = (1, (2, 3))` — as ONE record list shared by the loop and the
@@ -424,6 +424,7 @@ var
     generated constructor's field order can be read before anything is laid
     out. bug-n-a-dataclass-field-coerces-what-its-generated-ctor-is-given-into-the-annotation }
   PyDcIs: array[0..MAX_UCLASS-1] of Boolean;
+  PyDcOwnInit: array[0..MAX_UCLASS-1] of Boolean;   { a dataclass with an __init__ of its own: none is generated }
   PyDcBodyLo, PyDcBodyHi: array[0..MAX_UCLASS-1] of Integer;
   { the four generated comparison methods, ci*4 + (0=lt, 1=le, 2=gt, 3=ge);
     -1 where the class hand-wrote one, which WINS as it does for __eq__ }
@@ -13074,6 +13075,19 @@ begin
   end;
 end;
 
+{ Does the class body lo..hi have a `def __init__`? }
+function PyBodyHasInit(lo, hi: Integer): Boolean;
+var k, d: Integer;
+begin
+  Result := False;
+  d := 0;
+  for k := lo to hi - 1 do
+    if Tokens[k].Kind = tkIndent then Inc(d)
+    else if Tokens[k].Kind = tkDedent then Dec(d)
+    else if (d = 0) and (Tokens[k].Kind = tkFunction) and PyNcIs(k + 1, '__init__') then
+    begin Result := True; Exit; end;
+end;
+
 { The dataclass whose generated __init__ constructs a ci: ci itself, or, with no
   __init__ of its own (`class N(M): pass`), the one it inherits it from. -1: none. }
 function PyDcCtorClass(ci: Integer): Integer;
@@ -13082,6 +13096,7 @@ begin
   Result := -1;
   while ci >= 0 do
   begin
+    if PyDcOwnInit[ci] then Exit;
     if (ci < PY_MAX_DC_FIELDS) and PyDcClassIsDc[ci] then begin Result := ci; Exit; end;
     { its rows are there before its class statement was compiled }
     for k := 0 to PyDcCount - 1 do
@@ -39747,9 +39762,9 @@ var ownTail: Integer;   { the value of a fold in the for header }
     tailStart, tj, tdepth: Integer;   { where this clause's OWN iterable ends }
     isStr, pairMode, isIter, itemsSaid: Boolean; contTk, tk: TTypeKind;
     elemNode2, pairSym, plistSym, xi, nExtra, cci: Integer;
-    extraSyms: array[0..5] of Integer;
+    extraSyms: array[0..PY_FOR_NEST_SLOTS - 2] of Integer;
     hName, hName2: AnsiString;
-    hExtraNames: array[0..5] of AnsiString;
+    hExtraNames: array[0..PY_FOR_NEST_SLOTS - 2] of AnsiString;
     nsSlot, nsHostSym, nestOwner: Integer;   { nested target unpack }
 begin
   { captured BEFORE the iterable is parsed: a comprehension in it parses a
@@ -50810,6 +50825,10 @@ begin
             while the other is stored through the same slot. See
             PyUnkBindNames. }
           PyNoteUnkBinding(blkName);
+          { `f = open(p)` and then `f = f.read()`: a file and what was in it }
+          if PyNcIs(i + 2, blkName) and (Tokens[i + 3].Kind = tkDot) and
+             (PyNcIs(i + 4, 'read') or PyNcIs(i + 4, 'readline') or PyNcIs(i + 4, 'readlines')) then
+            PyNoteLocalType(blkName, tyVariant, REC_NONE);
           if (PyProgSym(blkName) < 0) and (PyFindConstraint(blkName) < 0) and
              (not PyTopTarget(blkName)) then
           begin
@@ -62748,8 +62767,11 @@ begin
     Inc(mixIx);
   end;
   bodyStart := ownBS; bodyEnd := ownBE;
+  if isDC then PyDcOwnInit[ci] := PyBodyHasInit(ownBS, ownBE);
   if isDC and not fieldsOnly then
   begin
+    if not PyDcOwnInit[ci] then
+    begin
     { Synthesize the create ctor: self + one param per field, in order.
       The cap is the PARAMETER LIMIT the ctor is registered against, and it is
       derived rather than spelled: it read 15 -- one less than MAX_PROC_PARAMS
@@ -62780,6 +62802,7 @@ begin
     procIdx := RegisterProc(fullName, False, tyInteger, nparams, pnames, ptypes);
     k := StoredName('__init__');
     AddUMeth(ci, k, 8, procIdx);
+    end;
     { CPython's @dataclass also generates __eq__, comparing the declared fields
       — `P(1) == P(1)` is True there and was False here, an identity compare
       with no method to dispatch to (bug-nilpy-dataclass-no-generated-eq).
@@ -63645,6 +63668,7 @@ var fullName, name: AnsiString;
   end;
 
 begin
+  if PyDcOwnInit[ci] then Exit;
   fullName := PyRawName(UClsNOff[ci], UClsNLen[ci]);
   AppendChar(fullName, '.');
   name := '__init__';
@@ -64552,6 +64576,7 @@ begin
           begin
             PyCollectClassFieldJoins(ci, bs, be);
             PyDcIs[ci] := isDC;
+            PyDcOwnInit[ci] := isDC and PyBodyHasInit(bs, be);
             PyDcBodyLo[ci] := bs;
             PyDcBodyHi[ci] := be;
           end
@@ -69724,6 +69749,7 @@ begin
   PyDcCount := 0;
   for i := 0 to PY_MAX_DC_FIELDS - 1 do PyDcClassIsDc[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyMembersHoisted[i] := False;
+  for i := 0 to MAX_UCLASS - 1 do PyDcOwnInit[i] := False;
   for i := 0 to MAX_UCLASS - 1 do PyLayoutDeferred[i] := False;
   PyInHeaderSweep := False;
   for i := 0 to MAX_UCLASS - 1 do
@@ -72932,9 +72958,12 @@ begin
         else if (mci >= 0) and (not PyInDelTarget) and
                 (FindUMeth(mci, '__getitem__') < 0) and
                 (FindUMeth(mci, '__setitem__') < 0) and
-                (not PyRecIsPylibOwnClass(REC_UCLASS_BASE + mci)) and
+                ((not PyRecIsPylibOwnClass(REC_UCLASS_BASE + mci)) or
+                 PyRecIsCls(REC_UCLASS_BASE + mci, 'TPyFile')) and
                 (PyNotSubscriptableNode(mci) >= 0) then
         begin
+          { a file as well: `f = open(p); f = f.readline(); f[:4]` is read with
+            f a file first }
           { A user class with NO `__getitem__` at all. It used to fall past this
             point to the generic AN_INDEX below — pointer arithmetic on the
             instance handle — and yield a plausible NUMBER or end the program.

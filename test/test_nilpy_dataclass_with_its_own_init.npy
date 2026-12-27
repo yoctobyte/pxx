@@ -1,0 +1,47 @@
+from dataclasses import dataclass, field, asdict, replace
+@dataclass
+class H:
+    a: int
+    b: int = 3
+    c: str = "z"
+    def __init__(self, raw, z=0):
+        self.a = raw * 2
+        if z: self.b = z
+print(H(1), H(1, 5), H(1, z=2).a, H(2) == H(2), H(2) == H(3))
+@dataclass
+class V:
+    a: int
+    def __init__(self, *args, **kw): self.a = len(args) + len(kw)
+print(V(1, 5), V(), V(x=1))
+@dataclass
+class W:
+    a: int
+    def __init__(self, a: int): self.a = a * 2
+def mk(c): return c(3)
+print(W(4), mk(W), asdict(W(5)))
+@dataclass(init=False)
+class N:
+    "doc"
+    a: int
+    b: int = 2
+n = N(); n.a = 4; print(n, N.__doc__)
+@dataclass(order=True)
+class K(W):
+    d: int = 7
+print(K(1, 2), K(1) < K(2))
+class Sub(W):
+    def __init__(self): super().__init__(10); self.e = 1
+print(Sub().a)
+@dataclass(frozen=True)
+class F:
+    x: int
+    y: int = 1
+print(F(1), F(1, 2) == F(1, 2))
+@dataclass
+class L:
+    items: list = field(default_factory=list)
+    def __init__(self, n):
+        self.items = list(range(n))
+print(L(3), W(1).a)
+try: H()
+except TypeError as e: print(e)

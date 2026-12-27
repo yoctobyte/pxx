@@ -1,0 +1,27 @@
+import sys
+v = print("a") or print("b")
+f = lambda x: print("l", x) or x
+print(f(3))
+x = print("c")
+print(x, [print(i) for i in range(2)], print("d") is None)
+v = (print("g"), 1)
+y = 1 and print("h")
+if not print("i"): print("j")
+def g(): return print("k") or 5
+print(g(), v)
+v = print("m") if x else print("n")
+f = lambda x: print("l", x) or x
+print(f(3))
+x = print("c")
+import re
+f = re.RegexFlag(0)
+f |= re.IGNORECASE
+print(re.compile("A", f).search("ba").start(), re.RegexFlag.MULTILINE == re.M)
+import struct
+mv = memoryview(b"\1\0\0\0\2\0\0\0")
+print(struct.unpack_from("<I", buffer=mv, offset=4), struct.unpack_from("<I", mv))
+b = bytearray(8); struct.pack_into("<I", b, 2, 7); print(b)
+import os
+r, w = os.pipe()
+f = os.fdopen(w, "w", encoding="utf-8", closefd=False); f.write("ab"); f.close()
+os.write(w, b"cd"); os.close(w); print(os.read(r, 10))

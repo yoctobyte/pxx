@@ -2114,7 +2114,7 @@ const
     High() over the array: this dialect's High() on the inner dimension of a 2-D
     array does not answer the inner bound, and a nested target of two names was
     refused as "too many names". }
-  PY_FOR_NEST_SLOTS = 7;   { target-list slots that may hold a group }
+  PY_FOR_NEST_SLOTS = 31;   { target-list slots that may hold a group }
   PY_FOR_NEST_NAMES = 7;   { names inside one group }
   PY_NEST_RECS = 1023;     { live nested-target records (PyNestRec*), all depths }
 

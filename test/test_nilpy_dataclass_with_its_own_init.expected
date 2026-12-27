@@ -1,0 +1,9 @@
+H(a=2, b=3, c='z') H(a=2, b=5, c='z') 2 True False
+V(a=2) V(a=0) V(a=1)
+W(a=8) W(a=6) {'a': 10}
+N(a=4, b=2) doc
+K(a=1, d=2) True
+20
+F(x=1, y=1) True
+L(items=[0, 1, 2]) 2
+H.__init__() missing 1 required positional argument: 'raw'

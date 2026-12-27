@@ -1,0 +1,23 @@
+a
+b
+l 3
+3
+c
+0
+1
+d
+None [None, None] True
+g
+h
+i
+j
+k
+5 (None, 1)
+n
+l 3
+3
+c
+1 True
+(2,) (1,)
+bytearray(b'\x00\x00\x07\x00\x00\x00\x00\x00')
+b'abcd'

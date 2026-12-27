@@ -8022,6 +8022,18 @@ test-nilpy: $(COMPILER)
 	$(TESTTMP)/test_nilpy_n108_3 | diff -u test/test_nilpy_imports_with_a_fallback.expected -
 	./$(COMPILER) test/test_nilpy_imports_replaced_later.npy $(TESTTMP)/test_nilpy_n109_0
 	$(TESTTMP)/test_nilpy_n109_0 | diff -u test/test_nilpy_imports_replaced_later.expected -
+	./$(COMPILER) test/test_nilpy_dataclass_with_its_own_init.npy $(TESTTMP)/test_nilpy_n110_0
+	$(TESTTMP)/test_nilpy_n110_0 | diff -u test/test_nilpy_dataclass_with_its_own_init.expected -
+	./$(COMPILER) test/test_nilpy_file_name_reused_for_its_text.npy $(TESTTMP)/test_nilpy_n110_1
+	$(TESTTMP)/test_nilpy_n110_1 | diff -u test/test_nilpy_file_name_reused_for_its_text.expected -
+	./$(COMPILER) test/test_nilpy_exit_and_quit_builtins.npy $(TESTTMP)/test_nilpy_n110_2
+	$(TESTTMP)/test_nilpy_n110_2 | diff -u test/test_nilpy_exit_and_quit_builtins.expected -
+	./$(COMPILER) test/test_nilpy_many_loop_targets.npy $(TESTTMP)/test_nilpy_n110_3
+	$(TESTTMP)/test_nilpy_n110_3 | diff -u test/test_nilpy_many_loop_targets.expected -
+	./$(COMPILER) test/test_nilpy_small_gaps_of_real_programs.npy $(TESTTMP)/test_nilpy_n110_4
+	$(TESTTMP)/test_nilpy_n110_4 | diff -u test/test_nilpy_small_gaps_of_real_programs.expected -
+	./$(COMPILER) test/test_nilpy_own_def_after_builtin_use.npy $(TESTTMP)/test_nilpy_n110_5
+	$(TESTTMP)/test_nilpy_n110_5 | diff -u test/test_nilpy_own_def_after_builtin_use.expected -
 	./$(COMPILER) test/test_nilpy_a_class_out_of_a_conditional_return.npy $(TESTTMP)/test_nilpy_n89_0
 	$(TESTTMP)/test_nilpy_n89_0 | diff -u test/test_nilpy_a_class_out_of_a_conditional_return.expected -
 	./$(COMPILER) --target=i386 test/test_nilpy_wsgiref_module.npy $(TESTTMP)/test_nilpy_n85_i386

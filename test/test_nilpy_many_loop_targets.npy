@@ -1,0 +1,14 @@
+a, b, c, d, e, f, g, h, i, j, k = range(11)
+print(a, k)
+for q in [tuple(range(16))]:
+    a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p = q
+    print(a, p)
+for a, b, c, d, e, f, g, h, i, j, k, (l, m), *n in [tuple(range(11)) + ((1, 2), 3, 4)]: print(a, k, m, n)
+print([a + i for a, b, c, d, e, f, g, h, i in [range(9), range(1, 10)]])
+def z():
+    for a, b, c, d, e, f, g, h, i, j in zip(*[iter(range(10))] * 10):
+        yield a + j
+print(list(z()))
+try:
+    for a, b, c, d, e, f, g, h, i, j in [range(9)]: pass
+except ValueError as e: print(e)
