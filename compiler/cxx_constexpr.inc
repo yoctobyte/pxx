@@ -4395,6 +4395,16 @@ begin
       { T(x): the operand is a kid }
       k := CtNA[n];
       if k < 0 then k := CtNKid[n];
+      { T {x} before sema saw it: the braced list's one element, T {} 0
+        (llvm BitmaskEnum.h's BitWidth, `uint64_t {to_underlying (E::
+        LLVM_BITMASK_LARGEST_ENUMERATOR)}`, met first as a bit-field width
+        in clang Type.h, which dropped the member) }
+      if (k >= 0) and (CtNKind[k] = cnkInitList) then
+      begin
+        if CtNKid[k] < 0 then begin v := 0; Result := True; Exit; end;
+        if CtNNext[CtNKid[k]] >= 0 then begin Result := CxeFail('a braced list of more than one value'); Exit; end;
+        k := CtNKid[k];
+      end;
       { a floating operand converted to an integer: truncated (CxeEvalF) }
       if CxeIsFloatNode(k) then
       begin
