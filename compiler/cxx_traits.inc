@@ -591,8 +591,19 @@ begin
   end;
   l := CxrSubobjectTypes(d);
   nb := CtListLen(CtDBases[d]);
+  m := CxrFirst(d);
   for i := 0 to CtListLen(l) - 1 do begin
     t := CtListAt(l, i);
+    { the data member this is, in CxrSubobjectTypes' order }
+    if i >= nb then begin
+      while (m >= 0) and not CxrIsDataMember(m) do m := CtDNextInScope[m];
+      { one with a default member initializer is built by it, not by its
+        default constructor ([class.default.ctor]/2.5): llvm's
+        `Error Err = Error::success ();`, Error () protected
+        (DWARFDebugArangeSetTest's WarningHandler) }
+      if (k = 1) and (m >= 0) and (CtDBody[m] >= 0) then begin m := CtDNextInScope[m]; Continue; end;
+      if m >= 0 then m := CtDNextInScope[m];
+    end;
     if CtIsRef(t) then Continue;
     t := CxrElem(t);
     sv := CxrForBase;
