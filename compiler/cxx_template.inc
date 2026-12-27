@@ -1048,6 +1048,17 @@ begin
   Result := True;
 end;
 
+{ CxtInstantiateClass's nesting, and for a member clone whose type is
+  being substituted the nesting it started at (0: none) }
+var CxtClassInstDepth: Integer = 0;
+    CxtCloneDepth: array of Integer;
+
+function CxtCloneDepthOf(m: Integer): Integer;
+begin
+  Result := 0;
+  if (m >= 0) and (m < Length(CxtCloneDepth)) then Result := CxtCloneDepth[m];
+end;
+
 function CxtMemberType0(q: Integer; const name: AnsiString; targs: Integer; t: Integer): Integer;
 var c, m, inst, pushed: Integer;
 begin
@@ -1063,6 +1074,14 @@ begin
     base's (llvm's scc_iterator over iterator_facade_base). Found as
     itself, with no type yet, `*I` had none, and binding it to `const
     std::vector<NodeRef> &` found no viable vector (SCCIteratorTest) }
+  { ...but one asked for by another class's instantiation that its own
+    type started (`typedef Map<K, int, Modifying<K>> **ExtraData;`, Map's
+    `using ExtraData = typename Config::ExtraData;`, llvm ValueMapTest):
+    still to come, so the qualified name stays for sema to resolve once
+    it has its type. The base's ExtraData was taken, and no constructor
+    of the map took the pointer }
+  if (m >= 0) and (CtDKind[m] = cdkTypedef) and (CtDType[m] < 0) and (CtDScope[m] = CtDInner[c]) and
+     (CxtCloneDepthOf(m) > 0) and (CxtClassInstDepth > CxtCloneDepthOf(m)) then Exit;
   if (m >= 0) and (CtDKind[m] = cdkTypedef) and (CtDType[m] < 0) and (CtDScope[m] = CtDInner[c]) then begin
     CxtResolveInstanceBases(c);
     m := -1;
@@ -4694,7 +4713,12 @@ begin
     if CtDKind[m] <> cdkUsing then begin
       sl := CxtSigCtx;
       CxtSigCtx := CtDKind[m] = cdkFunc;
+      if CtDKind[m] = cdkTypedef then begin
+        if nm >= Length(CxtCloneDepth) then SetLength(CxtCloneDepth, nm * 2 + 1024);
+        CxtCloneDepth[nm] := CxtClassInstDepth;
+      end;
       CtDType[nm] := CxtSubstType(CtDType[m]);
+      if (CtDKind[m] = cdkTypedef) then CxtCloneDepth[nm] := 0;
       CxtSigCtx := sl;
     end;
     { a member template's clone: its function's type under the instance's
@@ -5010,7 +5034,9 @@ var sc: Boolean;
 begin
   sc := CxtSigCtx; CxtSigCtx := False;
   if sc then Inc(CxtSigOnlyN);
+  Inc(CxtClassInstDepth);
   Result := CxtInstantiateClass0(tmpl, targs, sc);
+  Dec(CxtClassInstDepth);
   if sc then Dec(CxtSigOnlyN);
   { asked for by code, not only by a declaration's signature (or by what
     such an instance needs itself): an instance g++ would make }
